@@ -37,6 +37,21 @@ fn shifted(pc: &PCurve, du: f64, dv: f64) -> PCurve {
     }
 }
 
+/// A start value within this many periods below a full period is on the seam.
+const SEAM_BAND: f64 = 1e-9;
+
+/// The first sample of a loop has no earlier value to unroll from, so it keeps its principal
+/// value, in `[0, period)`. A point on the seam (`u = 0`) projects to `0` or to `period` minus an
+/// ulp depending on the sign of the round-off of its `atan2`, which differs between platforms,
+/// and the whole loop is then unrolled from one branch or the other. A value just below a full
+/// period is therefore taken as `t - period` (a hair below 0): the seam is `0`, never `period`.
+fn seam_snap(period: Option<f64>, t: f64) -> f64 {
+    match period {
+        Some(p) if t >= p * (1.0 - SEAM_BAND) => t - p,
+        _ => t,
+    }
+}
+
 fn period_shift(period: Option<f64>, from: f64, to: f64) -> f64 {
     match period {
         Some(p) => p * ((to - from) / p).round(),
@@ -125,9 +140,9 @@ pub(crate) fn fix_face<E: TopologyEdit + ?Sized>(
                 let u = if at_pole {
                     prev.map_or(f64::NAN, |p| p.u)
                 } else {
-                    dom.u.nearest_to(pr.uv.u, prev.map_or(pr.uv.u, |p| p.u))
+                    prev.map_or_else(|| seam_snap(pu, pr.uv.u), |p| dom.u.nearest_to(pr.uv.u, p.u))
                 };
-                let v = dom.v.nearest_to(pr.uv.v, prev.map_or(pr.uv.v, |p| p.v));
+                let v = prev.map_or_else(|| seam_snap(pv, pr.uv.v), |p| dom.v.nearest_to(pr.uv.v, p.v));
                 let uv = Uv::new(u, v);
                 pts.push((t, uv));
                 prev = if u.is_nan() { prev } else { Some(uv) };
