@@ -51,6 +51,15 @@ pub(crate) struct Measure {
     pub cos_min: f64,
 }
 
+/// Heap priority of a (non-negative) badness: its bit pattern with the low 20 mantissa bits
+/// rounded away (32 bits kept, relative step 2e-10). Symmetric triangles have the same badness
+/// up to the round-off of their lifted coordinates (libm `sin`/`cos` differ between platforms);
+/// rounding makes them tie, and the integer triangle id then orders them the same everywhere.
+fn priority(b: f64) -> u64 {
+    const DROP: u32 = 20;
+    (b.to_bits() + (1u64 << (DROP - 1))) & !((1u64 << DROP) - 1)
+}
+
 impl Measure {
     /// The smallest angle in radians.
     pub fn min_angle(&self) -> f64 {
@@ -200,7 +209,7 @@ impl Cdt {
         for t in live {
             let b = self.badness(g, self.tri[t as usize], sin_limit, size_limit);
             if b > 1.0 {
-                heap.push((b.to_bits(), Reverse(self.tid[t as usize]), t));
+                heap.push((priority(b), Reverse(self.tid[t as usize]), t));
             }
         }
         let mut rejected: Vec<(u32, u32)> = Vec::new();
@@ -232,7 +241,7 @@ impl Cdt {
             for &s in &newt {
                 let bd = self.badness(g, self.tri[s as usize], sin_limit, size_limit);
                 if bd > 1.0 {
-                    heap.push((bd.to_bits(), Reverse(self.tid[s as usize]), s));
+                    heap.push((priority(bd), Reverse(self.tid[s as usize]), s));
                 }
             }
             self.scratch.newt = newt;

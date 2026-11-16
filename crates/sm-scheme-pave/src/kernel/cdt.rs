@@ -6,7 +6,28 @@
 //! vertex `i` (the edge `tv[t][i+1] -> tv[t][i+2]`); `tc[t][i]` flags that edge as constrained.
 
 use core::ops::Range;
-use sm_math::{Sign, incircle, orient2d};
+use sm_math::{Sign, orient2d};
+
+/// Relative size of the in-circle determinant below which four points count as cocircular.
+const COCIRCULAR_TOL: f64 = 1e-10;
+
+/// `sm_math::incircle`, except that a determinant within [`COCIRCULAR_TOL`] of its error bound's
+/// scale reads as `Zero`. Points that are cocircular in exact arithmetic (symmetric regions
+/// such as the sector of a disk) carry a few ulp of libm noise whose sign differs between
+/// platforms; the exact predicate would turn that noise into different flips and so into a
+/// different triangulation. With this band they all read as `Zero`, which never flips.
+fn incircle(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> Sign {
+    let (adx, ady) = (a[0] - d[0], a[1] - d[1]);
+    let (bdx, bdy) = (b[0] - d[0], b[1] - d[1]);
+    let (cdx, cdy) = (c[0] - d[0], c[1] - d[1]);
+    let (al, bl, cl) = (adx * adx + ady * ady, bdx * bdx + bdy * bdy, cdx * cdx + cdy * cdy);
+    let det = al * (bdx * cdy - cdx * bdy) + bl * (cdx * ady - adx * cdy) + cl * (adx * bdy - bdx * ady);
+    let mag = al * ((bdx * cdy).abs() + (cdx * bdy).abs()) + bl * ((cdx * ady).abs() + (adx * cdy).abs()) + cl * ((adx * bdy).abs() + (bdx * ady).abs());
+    if det.abs() <= COCIRCULAR_TOL * mag {
+        return Sign::Zero;
+    }
+    sm_math::incircle(a, b, c, d)
+}
 
 /// "No triangle" / "no vertex".
 pub(crate) const NONE: u32 = u32::MAX;
