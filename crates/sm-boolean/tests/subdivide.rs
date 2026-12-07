@@ -141,8 +141,8 @@ fn make_pin(r: &mut Rig, r_in: f64, r_out: f64) -> EntityId {
         return outer.volume;
     }
     // The annulus is the outer ring of a one-radius cut of the solid pin, with its tag cleared.
-    // (The default-seam webcut at 0.418 in 0.475 works since W4-BOOL-TOOLS; this path keeps the
-    // turned seam of `subdivide_pin`.)
+    // (The cylinder seam of `subdivide_pin` sits at `angle0`; the default-seam webcut at 0.418 in
+    // 0.475 works since W4-BOOL-TOOLS.)
     let d = r
         .run(&pin(
             outer.volume,
@@ -514,4 +514,24 @@ fn a_partitioned_edge_of_the_pin_is_refused_untouched() {
     // The layer's rebase refuses the edit (sm-layer owns that error kind, a typed refusal).
     assert!(invalid(e).contains("virtual topology"));
     assert_eq!(r.hash(), before);
+}
+
+/// With the default `angle0 = 0` the cylinder seam sits on a sector boundary: every sector of a
+/// solid pin is exactly pi r^2 h / S.
+#[test]
+fn default_angle0_gives_exact_sector_volumes() {
+    let (r_out, h) = (0.4096, 1.0);
+    for s in [4u32, 8, 12] {
+        let mut r = rig();
+        let v = make_pin(&mut r, 0.0, r_out);
+        let d = r.run(&pin(v, None, sectors(s, None))).unwrap();
+        let pieces = d.outputs["volumes"].clone();
+        assert_eq!(pieces.len(), s as usize);
+        assert_valid(r.topo());
+        let want = PI * r_out * r_out * h / f64::from(s);
+        for &p in &pieces {
+            let x = vol(&r, p);
+            assert!(rel(x, want) < 1e-12, "S={s}: {x} vs {want}");
+        }
+    }
 }

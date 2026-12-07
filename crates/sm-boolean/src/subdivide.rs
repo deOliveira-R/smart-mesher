@@ -21,16 +21,6 @@ use crate::bodies;
 use crate::pieces::surface_def_of;
 use crate::webcut::{CutTool, WebcutOptions, webcut};
 
-/// Azimuth (radians) of the seam of the cutting cylinders relative to the frame x axis.
-///
-/// The W4-REGIONS-CUT finding (a 0.475 cylinder cut at 0.418 failed with the default frame) was
-/// not a seam coincidence: `faceclass::interior_point` could return a point on the wrong side of
-/// an inscribed boundary polygon (fixed in W4-BOOL-TOOLS; see `tests/bool_tools.rs`). The turn is
-/// kept because it moves the seam off the sector cuts (a seam vertex inside a sector arc would
-/// force a non-uniform node spacing, see `sm-server/tests/regions_split.rs`) and because changing
-/// it moves the hashes of every subdivided pin.
-const SEAM_TURN: f64 = 1.0;
-
 /// Largest ring or sector count per pin.
 pub const MAX_SUBDIVISION: u32 = 1024;
 
@@ -285,13 +275,12 @@ fn cut_pin(
     let mut cur = v;
     // Outermost cut first: the outside of each cut is ring i + 1.
     for i in (0..radii.len()).rev() {
-        // The tool frame's x reference is turned by `SEAM_TURN`: with the default frame, cutting
-        // a 0.475 cylinder at 0.418 (and at 0.476) fails validation; the cause is not established
-        // (see the W4-REGIONS-CUT report), the turned frame passed every case tried.
+        // The cylinder seam sits at `angle0`, on a sector boundary: no sector arc straddles it,
+        // so n % S node spacing and exact sector volumes hold.
         let tool_frame = Frame::from_zx(
             frame.origin,
             frame.z,
-            frame.x * SEAM_TURN.cos() + frame.y * SEAM_TURN.sin(),
+            frame.x * angle0.cos() + frame.y * angle0.sin(),
         )
         .map_err(|e| OpError::Invalid(e.to_string()))?;
         let cyl = sm_geom_api::Cylinder::new(tool_frame, radii[i])
