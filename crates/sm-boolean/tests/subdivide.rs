@@ -535,3 +535,60 @@ fn default_angle0_gives_exact_sector_volumes() {
         }
     }
 }
+
+/// Every vertex off the axis sits at azimuth `k 2 pi / S` (default `angle0 = 0`), so each cutting
+/// circle carries exactly S vertices per z level: no seam vertex splits a sector arc and
+/// n % S node spacing holds. This fails when the cylinder seam is turned off the sector cuts.
+#[test]
+fn default_angle0_puts_every_circle_vertex_on_a_sector_boundary() {
+    use sm_topo_api::{Carrier, Dim};
+    let r_out = 0.4096;
+    for s in [4u32, 8, 12] {
+        for n_rings in [1u32, 3] {
+            let mut r = rig();
+            let v = make_pin(&mut r, 0.0, r_out);
+            let ring_spec = (n_rings > 1).then_some(RingSpec::Count(RingCount {
+                count: n_rings,
+                mode: Some(RingMode::EqualArea),
+            }));
+            r.run(&pin(v, ring_spec, sectors(s, None))).unwrap();
+            let t = r.topo();
+            assert_valid(t);
+            // Radius (rounded to 1e-9) -> sector-boundary indices seen on that circle.
+            let mut circles: BTreeMap<i64, Vec<f64>> = BTreeMap::new();
+            let mut total = 0usize;
+            for &vx in t.cells(Dim::Vertex) {
+                let Carrier::Point(p) = t.carrier(vx) else {
+                    continue;
+                };
+                let rad = p.x.hypot(p.y);
+                if rad < 1e-9 {
+                    continue;
+                }
+                total += 1;
+                let turns = p.y.atan2(p.x).rem_euclid(2.0 * PI) / (2.0 * PI) * f64::from(s);
+                let k = turns.round();
+                assert!(
+                    (turns - k).abs() < 1e-9,
+                    "S={s}: vertex at sector turn {turns}"
+                );
+                circles
+                    .entry((rad * 1e9).round() as i64)
+                    .or_default()
+                    .push(k.rem_euclid(f64::from(s)));
+            }
+            assert_eq!(circles.len(), n_rings as usize, "S={s} rings={n_rings}");
+            for (rad, ks) in &mut circles {
+                ks.sort_by(f64::total_cmp);
+                ks.dedup();
+                assert_eq!(ks.len(), s as usize, "S={s}: circle {rad} azimuths {ks:?}");
+            }
+            // S vertices per circle per z level (two levels).
+            assert_eq!(
+                total,
+                2 * s as usize * n_rings as usize,
+                "S={s} rings={n_rings}"
+            );
+        }
+    }
+}
