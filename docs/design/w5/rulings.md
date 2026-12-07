@@ -8,6 +8,8 @@ These rulings override `plan.md` and the drafts where they differ. The W3b, W3c 
 - **E3** subdivide_pin seam: fix so the default angle0 = 0 gives exact sector volumes, and re-bless the subdivided-pin rows it moves (only those).
 
 ## Orchestrator rulings
+OR-a.. below are W5 rulings; W4 rulings are cited as W4 OR-x.
+
 Design calls with one-sided answers, made by the orchestrator (not user decisions; the user can veto any of them). They bind W5 workers. Numbered OR-a, OR-b, ... as they are made.
 
 (none yet)
