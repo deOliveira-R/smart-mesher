@@ -3,9 +3,10 @@
 //! byte identity, option errors and determinism. Everything is exported inline (no files).
 //!
 //! The pin script rotates the fuel cylinder and its tool by one radian and starts the sectors
-//! there: the cutting cylinders of `model.subdivide_pin` have their seam at one radian (its
-//! `SEAM_TURN`), and a seam vertex inside a sector arc would force a non-uniform node spacing, so
-//! the arcs would not be `2 pi / 16` and the closed form below would not hold.
+//! there (`angle0_deg = 57.29577951308232`). The cutting cylinders' seam follows `angle0`, but
+//! the body's own circle seam stays at azimuth 0 unless the body is rotated by `angle0`; a seam
+//! vertex inside a sector arc would force a non-uniform node spacing, so the arcs would not be
+//! `2 pi / 16` and the closed form below would not hold.
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};

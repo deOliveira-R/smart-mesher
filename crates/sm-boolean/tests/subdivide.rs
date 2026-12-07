@@ -516,8 +516,10 @@ fn a_partitioned_edge_of_the_pin_is_refused_untouched() {
     assert_eq!(r.hash(), before);
 }
 
-/// With the default `angle0 = 0` the cylinder seam sits on a sector boundary: every sector of a
-/// solid pin is exactly pi r^2 h / S.
+/// B-rep sanity check, not the proof of the E3 seam fix (it also passes on the old seam): every
+/// sector of a solid pin at the default `angle0 = 0` has volume pi r^2 h / S. The seam fix is
+/// shown by `default_angle0_puts_every_circle_vertex_on_a_sector_boundary`; exact mesh-level
+/// sector volumes are proven by W5-SEAM-VOLFIT.
 #[test]
 fn default_angle0_gives_exact_sector_volumes() {
     let (r_out, h) = (0.4096, 1.0);

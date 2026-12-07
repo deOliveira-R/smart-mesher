@@ -93,6 +93,7 @@ other; two edges that cross at an interior point of both are reported as "do not
 
 ## Known limits
 
+- **`angle0` and seams.** Only the cutting cylinders of `model.subdivide_pin` follow `angle0` (their seam lies on the sector boundary at `angle0`). The body's own circle seam stays at azimuth 0 unless the body is rotated by `angle0`, as `w4_regions` does.
 - **Near-tangent contact.** A curved operand whose clearance to another surface is below about
   `1e-2` model units (for example a unit-radius cylinder 1e-5..1e-3 from a brick face, with
   `linear = 1e-6`) is not classified robustly: the assembled volume fails its check and the
