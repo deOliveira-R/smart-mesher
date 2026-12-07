@@ -1,6 +1,6 @@
 # W5 plan: better transport meshes and geometry intake (plus backlog hardening)
 
-> **Rulings:** `rulings.md` (E1-E3, 2026-12-07) overrides this plan and the drafts where they differ. The answers to section 10 will be added there; until then each task follows the recommendation of the question that gates it, or waits where section 10 says "gates".
+> **Rulings:** `rulings.md` (E1-E3, 2026-12-07) overrides this plan and the drafts where they differ. The answers to section 10 will be added there. **Blocking questions:** only Q-1 and Q-2 block a start (W5-0.6 and W5-0.4). Every other task proceeds on the recommendation of the question that concerns it and is re-scoped if the user overrules it.
 
 **Base.** `main` at `673fd1b` (W4-INT merged, PR #17). The W5-0 commits (section 3) land on top; every W5a/W5b worker branches from the last W5-0 commit (after the one-time `cargo fmt`), never from `673fd1b`.
 
@@ -24,7 +24,7 @@ Standing principle (W3c): Cubit is a bar to surpass, not a spec. OpenMC is the C
 
 **Facts relied on** (from the drafts' reviewed text and the W5-0 reports; spot-checked here at `673fd1b`): the census has 533 keys and `tools/platform/expected.txt` has 108 data rows; the strict circumcentric gate refuses on any non-Delaunay interior face or outside circumcentre (`crates/sm-poly/src/dual.rs:156-168`); `sm-rt` takes the fast path for convex planar cells up to `CONVEX_CHECK_MAX = 64` faces (`crates/sm-rt/src/core.rs:28`); VOLFIT refuses any face mesh that is not a sweep of its circle (`crates/sm-mesher/src/volfit.rs:383`); `sm-mesher` already depends on `sm-poly` (`crates/sm-mesher/Cargo.toml:22`); `.smsh` stores the f64 geometry cache `gc_face_area` (area vector), `gc_face_centroid`, `gc_face_apex`, `gc_cell_volume`, `gc_cell_centroid` (`crates/sm-meshio/SMSH_FORMAT.md:276`); B-rep import still refuses sphere, cone, torus and elliptic-cylinder quadrics with a stale "(W4-BOOL-TOOLS)" text (`crates/sm-csgbrep/src/deck.rs:301-303`) although `webcut` accepts those tools (`crates/sm-boolean/src/webcut.rs:160-166`); the OpenMC reader requires a `<geometry>` root (`crates/sm-csgio/src/openmc/mod.rs:171-173`), so every `model.xml` is refused.
 
-**Milestones (section 5).** (1) Transport: the OpenMC `pin` deck as an all-hex/polar mesh, every cell convex, every region volume exact to 1e-12, exported to `.smsh` with `gc_*` and checked against OpenMC; a single cylinder (and the STEP pin) as a circumcentric dual after CONFORM; sweep-order tags checked against brute force. (2) Intake: at least 12 of 14 corpus OpenMC decks import (5 today; 11 if the TRISO clearance probe fails), all 11 STEP files import, every `model.xml` export imports, every refusal carries a catalogued code, and a minimum set of 10 models meshes at the recorded sizing.
+**Milestones (section 5).** (1) Transport: the OpenMC `pin` deck as an all-hex/polar mesh, every cell convex, every region volume exact to 1e-12, exported to `.smsh` with `gc_*` and checked against OpenMC; a single cylinder (and the STEP pin) as a circumcentric dual after CONFORM; sweep-order tags checked against brute force. (2) Intake: at least 12 of 14 corpus OpenMC decks import (5 today; 11 if the TRISO clearance probe fails), all 11 STEP files import (with `repair: tolerant`; strict accepts 9), every `model.xml` export imports, every refusal carries a catalogued code, and a minimum set of 10 models meshes at the recorded sizing.
 
 ---
 
@@ -130,7 +130,7 @@ W5-0 is serial because two of its commits touch every crate. Each step merges on
 | W5-0.1 | `rulings.md` (this PR) and the answers to section 10 | none | user answers |
 | W5-0.2 | Merge the seam fix `0ae1533` (E3) and its clean-ups | none (measured) | none |
 | W5-0.3 | CI prints the platform hashes (H5-ROOT item 2, moved here) | none | Q-3 (print only or gate) |
-| W5-0.4 | Portable transcendentals: new crate `sm-fmath`, routing of 168 call sites, `clippy.toml` (ACR-FMATH) | 0 census rows; raw `w4_regions` digests move | **Q-2** |
+| W5-0.4 | Portable transcendentals: new crate `sm-fmath`, routing of 168 call sites, `clippy.toml` (ACR-FMATH) | 0 census rows (measured); raw `w4_regions` digests move; other raw pins checked in this step | **Q-2** |
 | W5-0.5 | ACR-W5-TEXT (three small contract edits) | none | none |
 | W5-0.6 | One-time `cargo fmt --all`, `rustfmt.toml`, `cargo fmt --check` in CI, `.git-blame-ignore-revs` | none | **Q-1** (style) |
 | W5-0.7 | W5 census base `docs/design/w5/census-base.txt` | none | after 0.6 |
@@ -152,14 +152,17 @@ Why this order: 0.3 before 0.4 so the trig PR's CI log shows the Linux x86_64 va
 ### 3.4 W5-0.4 TRIG (ACR-FMATH; Q-2)
 
 - **Source:** `int/trig.md`. Code: scratch commit `0f6bec5` on `w5/W5-0-TRIG-1`, re-done on top of W5-0.3 as one commit.
-- **Scope:** new leaf crate `crates/sm-fmath` (`libm = "=0.2.16"`, the OR-k pin) with the `f64` trait `FMath` (`fm_sin`, `fm_cos`, ... ; the `fm_` prefix is needed because an inherent `f64::sin` wins method resolution); 168 hash-reachable call sites in 23 crates routed (`int/trig.md`, table); `sm-geom-api::fmath` becomes a `pub(crate)` re-export (same bits). Ray tracer runtime, bench and view code (`sm-rt`, `sm-rt-api` `tracker.rs`, `sm-rt-bench`, `sm-tess`, `sm-testkit`) is not routed and gets a crate-level `allow` with a comment. Root `clippy.toml` with `disallowed-methods` (list in `int/trig.md`), and the CI line `cargo clippy --workspace --lib --bins --all-features -- -D clippy::disallowed_methods`.
-- **ACR:** the routing edits frozen crates (`sm-geom-api`, `sm-topo-api`, `sm-model-api`, `sm-scheme-api`), so it is an orchestrator ACR, like OR-k.
-- **Which rows move (measured on macOS arm64 and Linux arm64):**
+- **Scope:** new leaf crate `crates/sm-fmath` (`libm = "=0.2.16"`, the OR-k pin) with the `f64` trait `FMath` (`fm_sin`, `fm_cos`, ... ; the `fm_` prefix is needed because an inherent `f64::sin` wins method resolution); 168 hash-reachable call sites in 23 crates routed (`int/trig.md`, table); `sm-geom-api::fmath` becomes a `pub(crate)` re-export (same bits). Ray tracer runtime, bench and view code (`sm-rt`, `sm-rt-api` `tracker.rs`, `sm-rt-bench`, `sm-tess`, `sm-testkit`) is not routed and gets a crate-level `allow` with a comment (in `sm-rt-api` and `sm-testkit` that is a frozen-crate edit, part of this ACR).
+- **Clippy mechanism** (from `drafts/hardening.md` §H5-CLIPPY, kept): the root `[workspace.lints.clippy] all = warn` (`Cargo.toml:23`) already enables `disallowed_methods`, and `tools/ci.sh:25` runs `--all-targets -D warnings`, so a bare `clippy.toml` would fail on the 632 hits in test code (`int/trig.md`). So: root `clippy.toml` with `disallowed-methods` (list in `int/trig.md`); `disallowed_methods = "allow"` under `[workspace.lints.clippy]`; and a separate CI line `cargo clippy --workspace --lib --bins --all-features -- -D clippy::disallowed_methods`, which turns the ban on for library and binary code only.
+- **ACR:** the routing edits frozen crates (`sm-geom-api`, `sm-topo-api`, `sm-model-api`, `sm-scheme-api`, and the `allow` lines in `sm-rt-api`, `sm-testkit`), so it is an orchestrator ACR, like OR-k.
+- **Which rows move.** `int/trig.md` measured the census, `tools/platform/hashes.sh` and `milestone_w4_regions`, not a full workspace test run; the moves below are the only ones **measured**:
   - census: **0 of 533 keys** (`census.sh --no-linux --compare`, twice); `tools/platform/hashes.sh`: all 1040 lines (the 108 pinned ones included) equal on macOS arm64 and Linux arm64. **No W2, W3a, W3b, W3c or W4 identity row moves.**
   - raw export digests of `milestone_w4_regions` (not census rows; the `PINS` table in `crates/sm-cli/tests/milestone_w4_regions.rs`): macOS arm64 `lattice.smsh` `e46968ca...` -> `d12fee2472064df8296c1a19eef397648689363ad09bc0c4639b54c3d41eefef`, `lattice.smrt` `ef6ae53d...` -> `3e32978c0235d46d436e4a58abc581acad06483e0b05d941ee59864df6d4868b` (Linux arm64 gives the same new values). Linux x86_64 (`acaa5d69...`, `b9fc35eb...`) is **not measured**; the CI run of this step's PR measures it.
+  - **Not yet measured:** other raw byte pins outside the census, for example the macOS-only `pin.smsh`/`pin.smrt` digests of the W3c pin in `crates/sm-server/tests/regions_split.rs:366-368` (OR-f). This step's acceptance is a full `cargo test --workspace` on macOS plus `tools/ci.sh` and GitHub CI green; every raw digest that moves is listed with old -> new. A moved pin of a W2-W3c object (such as that W3c pin) comes back to the user before it is re-blessed.
   - If the x86_64 values equal the new arm64 ones, `PINS` collapses to one entry for all platforms (the backlog's root item). If they differ, the per-os entries stay with the new values.
   - **If CI shows any `expected.txt` row moving on Linux x86_64** (a W2-W3c row or any other), the step stops and goes to the user; nothing is re-blessed without that answer.
-- **Plan delta:** this supersedes `drafts/hardening.md` §H5-TRIG-ROUTE (Phase 1, four per-crate workers, "does not gate fmt") and the root part of §H5-CLIPPY: routing is one orchestrator commit before fmt, because the measurement found no row moves and splitting it would only multiply conflicts. The per-crate `#![deny(clippy::disallowed_methods)]` lines of H5-CLIPPY are replaced by the workspace CI line above.
+  - The `w4_poly` counts that TR-MEASURE and TR-INT pin (9056 of 113300 non-Delaunay faces, 8833 outside circumcentres) were measured at `673fd1b`, before this step; TR-INT re-measures them on the W5 base and pins the measured values.
+- **Plan delta:** this supersedes `drafts/hardening.md` §H5-TRIG-ROUTE (Phase 1, four per-crate workers, "does not gate fmt") and §H5-CLIPPY: routing is one orchestrator commit before fmt, because the measurement found no census row moves and splitting it would only multiply conflicts. The per-crate `#![deny(clippy::disallowed_methods)]` lines of H5-CLIPPY are replaced by the workspace CI line above.
 - **Cost:** libm is about 1.1x to 1.7x slower per call than the platform libm (`docs/design/w4/int/c12.md`), not measured on the meshers. W5-INT reports milestone times before and after.
 
 ### 3.5 W5-0.5 ACR-W5-TEXT
@@ -193,13 +196,13 @@ Each row cites its draft task; the draft's Scope, Acceptance and Hash impact app
 | W5-TR-PROBE | `drafts/transport.md` §W5-TR-PROBE | none | Report only; feeds TR-INT leg A and TR-ORTHO. |
 | W5-TR-MEASURE | §W5-TR-MEASURE | none | none |
 | W5-TR-CONFORM-A | §W5-TR-CONFORM-A | none | Item 4(b) runs in TR-INT. |
-| W5-TR-VOLTET | §W5-TR-VOLTET | none | Waits for Q-7 only if the answer is not (a). |
-| W5-TR-TESS | §W5-TR-TESS | none | Same as VOLTET. |
+| W5-TR-VOLTET | §W5-TR-VOLTET | none | Proceeds on Q-7 (a); re-scoped if overruled. |
+| W5-TR-TESS | §W5-TR-TESS | none | Proceeds on Q-7 (a); re-scoped if overruled. |
 | W5-SEAM-VOLFIT (plan-added) | `drafts/hardening.md` §H5-SEAM acceptance 1-3 and 5 | W5-0.2 | See below. |
 | INT-MODELXML | `drafts/intake.md` §INT-MODELXML | none | First step: citation check (all INT tasks). |
-| INT-TOOLS-WIRE | §INT-TOOLS-WIRE | none | Acceptance 3: the `ex-sphere_with_shielded_pocket` row moves to INT-CODES (it needs the INT-MODELXML fixture); the other nine decks stay here. Also fix the stale `SEAM_TURN` comment in `partition.rs:247-262` (comment only; the constant stays, intake D2). |
+| INT-TOOLS-WIRE | §INT-TOOLS-WIRE | none | Acceptance 3: the `ex-sphere_with_shielded_pocket` row moves to INT-CODES (it needs the INT-MODELXML fixture); the other nine decks stay here. `fixtures_probe.rs` `EXPECTED` is a fixed list of 20 names (it does not enumerate the fixture dir), so INT-MODELXML's new `ex_*` dirs do not break it; rows for `ex_*` decks are added by INT-CODES. Also fix the stale `SEAM_TURN` comment in `partition.rs:247-262` (comment only; the constant stays, intake D2). |
 | INT-CYL-PATCH | §INT-CYL-PATCH | none | none |
-| INT-DEFEATURE | §INT-DEFEATURE | none | File-level owner (section 1), so it runs beside CYL-PATCH. Waits for Q-18 only if the answer is (b). |
+| INT-DEFEATURE | §INT-DEFEATURE | none | File-level owner (section 1), so it runs beside CYL-PATCH. Proceeds on Q-18 (a); if overruled, the op becomes a `model.heal` stage. |
 | INT-STEP-SEW | §INT-STEP-SEW | none | Default per Q-15 (recommended: sewing on in `repair: tolerant`). |
 | W5-SIZE-THIN (plan-added) | intake scout rank 1 | none | See below. Opt-in only. |
 | W5-MESH-PAVE (plan-added) | intake scout, defect list | none | See below. |
@@ -223,7 +226,7 @@ Each row cites its draft task; the draft's Scope, Acceptance and Hash impact app
 | Task | Source | Depends | Plan deltas |
 |---|---|---|---|
 | W5-TR-CONFORM-B | `drafts/transport.md` §W5-TR-CONFORM-B | TR-MEASURE, TR-CONFORM-A | The CONFORM-C contingency (draft bullet and Risk 1) is scheduled in a3 (row in section 1), so INT leg B waits for it only if it triggers. Acceptance 6 decides Q-5's follow-up. |
-| W5-TR-SWEEP | §W5-TR-SWEEP | TR-MEASURE (crate order) | Output format per Q-8. Optional (from review): report, without asserting, whether any SCC of size >= 2 has only cells with no wall node. |
+| W5-TR-SWEEP | §W5-TR-SWEEP | TR-MEASURE (crate order) | Output format per Q-8. |
 | W5-TR-ORTHO | §W5-TR-ORTHO | TR-PROBE | Runs only if Q-10 is (b) (recommended). Kill criterion as drafted. |
 | INT-BOUNDS | `drafts/intake.md` §INT-BOUNDS | INT-TOOLS-WIRE, INT-MODELXML | Key names per Q-14. |
 | INT-KERNEL-REPRO | §INT-KERNEL-REPRO | INT-CYL-PATCH | none |
@@ -259,9 +262,9 @@ Not scheduled: INT-HTGR (Q-16, recommended defer).
 
 Integration agent after the W5b merges; tasks not merged are listed as carried. Owner micro-tasks for any crate edit.
 
-1. **Transport milestone** (W5-TR-INT): `drafts/transport.md` §W5-TR-INT, legs A, B, C, with these plan deltas: leg C check (2) reads "...and every cell of an SCC has the SCC's level (longest-path levels on the condensation); (3) ..." (stray punctuation removed); leg B waits for CONFORM-C only if it ran; the census compare is against `docs/design/w5/census-base.txt`. Under Q-5 (a), the pin and lattice are hex/polar, not circumcentric: the report says so plainly.
+1. **Transport milestone** (W5-TR-INT): `drafts/transport.md` §W5-TR-INT, legs A, B, C, with these plan deltas: leg C check (2) reads "...and every cell of an SCC has the SCC's level (longest-path levels on the condensation); (3) ..." (stray punctuation removed); leg C on leg B also reports, without asserting, whether any SCC of size >= 2 has only cells with no wall node (review suggestion: shows whether cycles on the circumcentric cylinder are only at the wall); the 9056 / 8833 `w4_poly` re-measure is taken on the W5 base (after W5-0.4) and pinned as measured; leg B waits for CONFORM-C only if it ran; the census compare is against `docs/design/w5/census-base.txt`. Under Q-5 (a), the pin and lattice are hex/polar, not circumcentric: the report says so plainly.
 2. **Intake milestone** (INT-MILESTONE): `drafts/intake.md` §INT-MILESTONE. Targets: M1 at least 12 of 14 corpus OpenMC decks import (11 if TRISO probe (b) fails), all 11 STEP, all 9 `model.xml` exports; M2 the minimum set of 10 models; every refusal code in an `ERRORS.md`; `csg.kernel` or `Internal` only with a linked open task id. Plan delta: M2 rows beyond the minimum set are promoted from "printed" to "asserted" for each input W5-SIZE-THIN step 1 named, when run with the opt-in sizing.
-3. **Measurements in the report:** MEASURE's new fields on the `w4_poly` mesh (pinned: 9056 of 113300 non-Delaunay faces, 8833 outside circumcentres); CONFORM-B acceptance 6 (pin deck at gap-scale facets); the post-CONFORM residual and whether it is reflex-bound (E2's VORO-CLIP trigger); milestone wall times before and after W5-0.4.
+3. **Measurements in the report:** MEASURE's new fields on the `w4_poly` mesh (at `673fd1b`: 9056 of 113300 non-Delaunay faces, 8833 outside circumcentres; re-measured after W5-0.4); CONFORM-B acceptance 6 (pin deck at gap-scale facets); the post-CONFORM residual and whether it is reflex-bound (E2's VORO-CLIP trigger); milestone wall times before and after W5-0.4.
 4. **Census:** `tools/census/census.sh --compare docs/design/w5/census-base.txt`; every difference must be a new row or a re-bless listed in section 7; anything else stops integration and goes to the user.
 5. **Goldens:** only catalog goldens gaining new ops or options (OR-e), changed descriptions (OR-g), the sm-py `ops.pyi` regenerated once, and new pins; each diff listed.
 6. **CI:** GitHub CI green on the INT PR (gate, python job, fmt, clippy ban) as well as `tools/ci.sh` locally.
@@ -294,7 +297,7 @@ Links that are easy to miss: INT-MODELXML is the home of every new OpenMC fixtur
 ## 7. Hash census and merge rules
 
 - **Population.** `docs/design/w5/census-base.txt` (W5-0.7): the 533 keys of the W4 census at the W5-0.6 commit (108 `expected.txt` rows and the file's sha256, `w3c_pin`, `submap_graded`, `p0_rows`, `flat_golden` per os-arch, `rtbench`, `export`, `dagmc`, `poly`, `conformance`, `csgio`, `golden-reviewed`). C3 applies: any move not listed below stops the task and goes to the user; no worker re-blesses.
-- **Planned moves.** Only W5-0.4 (Q-2): the raw `w4_regions` digests in `milestone_w4_regions.rs` `PINS` (not census rows). The seam fix (E3) moved nothing (measured). Nothing else is planned to move.
+- **Planned moves.** Only W5-0.4 (Q-2): the raw `w4_regions` digests in `milestone_w4_regions.rs` `PINS` (not census rows) are the only move measured so far; W5-0.4 runs the whole workspace and lists any other raw digest that moves, and a moved W2-W3c pin goes to the user. The seam fix (E3) moved nothing (measured). Nothing else is planned to move.
 - **Named test-expectation changes** (not hash moves; each listed by its worker with old -> new): INT-TOOLS-WIRE (`crates/sm-csgbrep/tests/import.rs:204`, seven `fixtures_probe.rs` `EXPECTED` rows), INT-STEP-SEW (the `repair: tolerant` result of `step-dirty-tol-edge`; no census row), TR-HTET-TEST (the `known_limit_` test becomes positive), H5-MODEL (the pinned text at `vt_tidy.rs:224`), INT-CODES/Q-19 (`csg.invalid` -> `csg.too_large` in sm-csgbrep only; the census row that pins the sm-csgio `outer_structured` error text, `docs/design/w4/census-base.txt:35`, stays unchanged).
 - **Allowed new rows:** `csgio|content_hash.ex_*` and `csgio|oracle.ex_*.sha256` (INT-MODELXML); the `tools.standard.txt` golden-reviewed row (new ops: `mesh.sweep_order`, `model.defeature`, any sizing op), re-blessed once by the combine (OR-e); `ops.pyi` regenerated once; new milestone pins for both W5 milestones (macOS arm64 and Linux CI).
 - **Opt-in rule.** Every geometry-changing feature in W5 is opt-in: new op arguments are omitted from canonical params at their default, so a script that does not use them hashes as before. Exceptions only by a ruling: Q-2 (raw digests) and Q-15 (sewing default, which pins no row).
@@ -345,7 +348,7 @@ Links that are easy to miss: INT-MODELXML is the home of every new OpenMC fixtur
 
 ## 10. Questions for the user
 
-Each question says what it gates. If you agree with every recommendation, "all as recommended" is a full answer. Draft question map: transport Q1 -> Q-5, Q2 -> Q-7, Q3 -> Q-9, Q4 -> Q-8, Q5 -> Q-6, Q6 -> Q-10, Q7 -> Q-11; intake Q1 -> Q-13, Q2 -> Q-12, Q3 -> Q-14, Q4 -> Q-15, Q5 -> Q-16, Q6 -> Q-17, Q7 -> Q-18, Q8 -> Q-19, Q9 -> Q-20; hardening Q1 -> closed by the W5-0.2 measurement (no row moved), Q2 -> Q-2, Q3 -> Q-1, Q4 -> Q-21, Q5 -> Q-22, Q6 -> Q-3. Q-4 and Q-11 are new.
+Each question says what it gates. Only Q-1 and Q-2 block a start; the rest proceed on the recommendation and are re-scoped if you overrule it. If you agree with every recommendation, "all as recommended" is a full answer. Draft question map: transport Q1 -> Q-5, Q2 -> Q-7, Q3 -> Q-9, Q4 -> Q-8, Q5 -> Q-6, Q6 -> Q-10, Q7 -> Q-11; intake Q1 -> Q-13, Q2 -> Q-12, Q3 -> Q-14, Q4 -> Q-15, Q5 -> Q-16, Q6 -> Q-17, Q7 -> Q-18, Q8 -> Q-19, Q9 -> Q-20; hardening Q1 -> closed by the W5-0.2 measurement (no row moved), Q2 -> Q-2, Q3 -> Q-1, Q4 -> Q-21, Q5 -> Q-22, Q6 -> Q-3. Q-4 and Q-11 are new.
 
 **Q-1. Rustfmt style (gates W5-0.6).**
 The tree is far from default rustfmt (20155 hunks; no `rustfmt.toml`, no CI check). The reformat is one commit before any W5 worker branches.
@@ -353,8 +356,8 @@ Options: (a) default rustfmt; (b) `max_width = 140`, `use_small_heuristics = "Ma
 Recommendation: (b), with `cargo fmt --check` in CI and the commit in `.git-blame-ignore-revs`.
 
 **Q-2. Portable transcendentals and the `w4_regions` raw digests (gates W5-0.4).**
-Routing 168 std trig/exp/ln call sites through `libm` (new crate `sm-fmath`) moves 0 of 533 census rows (no W2-W3c row) and makes macOS and Linux arm64 equal on all 1040 hash lines. It moves only the raw `lattice.smsh`/`.smrt` digests pinned per platform in `milestone_w4_regions` (macOS `e46968ca`/`ef6ae53d` -> `d12fee24`/`3e32978c`); Linux x86_64 is measured by CI in that step.
-Options: (a) route, re-bless the raw digests, and collapse `PINS` to one entry if CI x86_64 agrees (any `expected.txt` row that moves on x86_64 comes back to you); (b) route only crates that move no raw digest; (c) do not route, keep per-platform pins.
+Routing 168 std trig/exp/ln call sites through `libm` (new crate `sm-fmath`) moves 0 of 533 census rows (no W2-W3c row) and makes macOS and Linux arm64 equal on all 1040 hash lines. The only move measured is the raw `lattice.smsh`/`.smrt` digests pinned per platform in `milestone_w4_regions` (macOS `e46968ca`/`ef6ae53d` -> `d12fee24`/`3e32978c`); Linux x86_64 and the other raw byte pins (for example the macOS W3c pin digests in `regions_split.rs`) are checked by the step's full test run and CI.
+Options: (a) route, re-bless the `w4_regions` raw digests, and collapse `PINS` to one entry if CI x86_64 agrees; any `expected.txt` row that moves on x86_64, or any moved raw pin of a W2-W3c object, comes back to you; (b) route only crates that move no raw digest; (c) do not route, keep per-platform pins.
 Recommendation: (a); cost to check at W5-INT: libm is 1.1x to 1.7x slower per call.
 
 **Q-3. CI hash printing: print or gate (gates W5-0.3).**
@@ -370,8 +373,21 @@ Please answer each part:
 - (c) **Max faces per cell:** is there a hard limit in the code (fixed arrays)? `sm-rt` takes up to 64 on its fast path.
 - (d) **Sweep order:** does the code sweep (Sn) and need an upwind cell order per direction from the mesh, or does it build its own? If cycles occur, does it break them itself?
 - (e) **Geometry precision:** does it use the stored f64 `gc_*` cache of `.smsh` (face area vector, face centroid, cell volume, cell centroid) or recompute; what closure tolerance does it need (for example the face area vectors of each cell summing to zero within 1e-12 relative)?
-How the answers rank the work: exact orthogonality required -> CONFORM plus gap-scale protection and mirrored generators (W6), and hex/polar pins are not enough; convex with bounded non-orthogonality -> hex/polar for pins plus CONFORM for single volumes is the full answer and VORO-CLIP, RVD and POWER are not needed; non-convex accepted -> the barycentric dual is usable now and CONFORM is optional.
-Recommendation (the plan's assumption until you answer): (a) required, (b) bounded, about 30 degrees, (c) no limit below 64, (d) yes, tags in `.smsh`, cycles reported only, (e) use `gc_*` in f64 with closure to 1e-12.
+How the answers rank the work:
+- Exact orthogonality required, convexity required: CONFORM first (W5), then gap-scale protection and mirrored generators at reflex edges (W6). Hex/polar pins (28 degrees) are not enough.
+- Exact orthogonality required, non-convex cells at walls accepted: CONFORM, then VORO-CLIP for the wall cells CONFORM still refuses (it repairs validity at walls, not convexity at reflex edges; E2 puts it after the post-CONFORM count).
+- Bounded non-orthogonality, convexity required: hex/polar for pins plus CONFORM for single volumes is the full answer; VORO-CLIP, RVD and POWER are not needed.
+- RVD (free generators) moves up only if you need a cell count or cell shape that the mesh nodes cannot give. POWER moves up only if Delaunay flips leave slivers that the quality floor refuses (`drafts/transport.md` Risk 2). The scout found neither in the measured failures.
+- Non-convex accepted: the barycentric dual is usable now, and CONFORM is optional.
+- A face limit below 24 rules out circumcentric cells (24 faces max measured); a limit below 64 also constrains the barycentric dual.
+- Sweep order needs well-defined face normals, so it works on every planar output (TR-SWEEP).
+
+Recommendation (the plan's working assumption until you answer):
+- (a) convexity required;
+- (b) bounded non-orthogonality, at least the 28 degrees the hex/polar pins measure today;
+- (c) no limit below 64 faces;
+- (d) yes: tags in `.smsh`, cycles reported only;
+- (e) the code uses the f64 `gc_*` cache, with closure to 1e-12.
 
 **Q-5. Thin-gap multi-region pins as tets (gates the follow-up of CONFORM-B acceptance 6).**
 On single volumes, Delaunay restoration plus boundary protection gives circumcentric cells; on the pin deck the 0.02 gap needs wall facets at gap scale, about 25x the cylinder nodes (estimate).

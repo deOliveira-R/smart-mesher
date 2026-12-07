@@ -7,10 +7,6 @@ These rulings override `plan.md` and the drafts where they differ. The W3b, W3c 
 - **E2** the W4 decisions are accepted as recommended: circumcentric dual stays opt-in; CONFORM before VORO-CLIP; CONVEX_CHECK_MAX unchanged; Abaqus pyramids default 'error'; OR-j kept.
 - **E3** subdivide_pin seam: fix so the default angle0 = 0 gives exact sector volumes, and re-bless the subdivided-pin rows it moves (only those).
 
-## Process
-- C3 carries over: any move of an existing hash that this file or `plan.md` does not name stops the task and goes to the user.
-- A sub-wave merges only with GitHub CI green on its PR as well as the local run.
-
 ## Orchestrator rulings
 Design calls with one-sided answers, made by the orchestrator (not user decisions; the user can veto any of them). They bind W5 workers. Numbered OR-a, OR-b, ... as they are made.
 
