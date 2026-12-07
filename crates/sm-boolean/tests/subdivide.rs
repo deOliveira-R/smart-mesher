@@ -141,8 +141,8 @@ fn make_pin(r: &mut Rig, r_in: f64, r_out: f64) -> EntityId {
         return outer.volume;
     }
     // The annulus is the outer ring of a one-radius cut of the solid pin, with its tag cleared.
-    // (The default-seam webcut at 0.418 in 0.475 works since W4-BOOL-TOOLS; this path keeps the
-    // turned seam of `subdivide_pin`.)
+    // (The cylinder seam of `subdivide_pin` sits at `angle0`; the default-seam webcut at 0.418 in
+    // 0.475 works since W4-BOOL-TOOLS.)
     let d = r
         .run(&pin(
             outer.volume,
@@ -514,4 +514,81 @@ fn a_partitioned_edge_of_the_pin_is_refused_untouched() {
     // The layer's rebase refuses the edit (sm-layer owns that error kind, a typed refusal).
     assert!(invalid(e).contains("virtual topology"));
     assert_eq!(r.hash(), before);
+}
+
+/// With the default `angle0 = 0` the cylinder seam sits on a sector boundary: every sector of a
+/// solid pin is exactly pi r^2 h / S.
+#[test]
+fn default_angle0_gives_exact_sector_volumes() {
+    let (r_out, h) = (0.4096, 1.0);
+    for s in [4u32, 8, 12] {
+        let mut r = rig();
+        let v = make_pin(&mut r, 0.0, r_out);
+        let d = r.run(&pin(v, None, sectors(s, None))).unwrap();
+        let pieces = d.outputs["volumes"].clone();
+        assert_eq!(pieces.len(), s as usize);
+        assert_valid(r.topo());
+        let want = PI * r_out * r_out * h / f64::from(s);
+        for &p in &pieces {
+            let x = vol(&r, p);
+            assert!(rel(x, want) < 1e-12, "S={s}: {x} vs {want}");
+        }
+    }
+}
+
+/// Every vertex off the axis sits at azimuth `k 2 pi / S` (default `angle0 = 0`), so each cutting
+/// circle carries exactly S vertices per z level: no seam vertex splits a sector arc and
+/// n % S node spacing holds. This fails when the cylinder seam is turned off the sector cuts.
+#[test]
+fn default_angle0_puts_every_circle_vertex_on_a_sector_boundary() {
+    use sm_topo_api::{Carrier, Dim};
+    let r_out = 0.4096;
+    for s in [4u32, 8, 12] {
+        for n_rings in [1u32, 3] {
+            let mut r = rig();
+            let v = make_pin(&mut r, 0.0, r_out);
+            let ring_spec = (n_rings > 1).then_some(RingSpec::Count(RingCount {
+                count: n_rings,
+                mode: Some(RingMode::EqualArea),
+            }));
+            r.run(&pin(v, ring_spec, sectors(s, None))).unwrap();
+            let t = r.topo();
+            assert_valid(t);
+            // Radius (rounded to 1e-9) -> sector-boundary indices seen on that circle.
+            let mut circles: BTreeMap<i64, Vec<f64>> = BTreeMap::new();
+            let mut total = 0usize;
+            for &vx in t.cells(Dim::Vertex) {
+                let Carrier::Point(p) = t.carrier(vx) else {
+                    continue;
+                };
+                let rad = p.x.hypot(p.y);
+                if rad < 1e-9 {
+                    continue;
+                }
+                total += 1;
+                let turns = p.y.atan2(p.x).rem_euclid(2.0 * PI) / (2.0 * PI) * f64::from(s);
+                let k = turns.round();
+                assert!(
+                    (turns - k).abs() < 1e-9,
+                    "S={s}: vertex at sector turn {turns}"
+                );
+                circles
+                    .entry((rad * 1e9).round() as i64)
+                    .or_default()
+                    .push(k.rem_euclid(f64::from(s)));
+            }
+            assert_eq!(circles.len(), n_rings as usize, "S={s} rings={n_rings}");
+            for (rad, ks) in &mut circles {
+                ks.sort_by(f64::total_cmp);
+                ks.dedup();
+                assert_eq!(ks.len(), s as usize, "S={s}: circle {rad} azimuths {ks:?}");
+            }
+            // S vertices per circle per z level (two levels).
+            assert_eq!(
+                total,
+                2 * s as usize * n_rings as usize,
+                "S={s} rings={n_rings}"
+            );
+        }
+    }
 }
