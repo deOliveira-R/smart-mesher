@@ -43,6 +43,7 @@ const FRAME: &str = "lat20";
 /// Raw-byte digests `(lattice.smsh, lattice.smrt)` per os-arch. The identity hashes agree on every
 /// platform (C12, `tools/platform/expected.txt`), but the raw f64 bytes do not: C12 lets raw-bit
 /// hashes stay per platform (OR-k). Other platforms print their digests and assert none.
+/// Since sm-fmath (W5-0.4) the .smsh agrees on both pinned platforms; the .smrt still differs.
 const PINS: &[(&str, &str, &str)] = &[
     (
         "macos-aarch64",
@@ -51,8 +52,8 @@ const PINS: &[(&str, &str, &str)] = &[
     ),
     (
         "linux-x86_64",
-        "acaa5d69d95cece58971c04a180a815d2e44532954f55bb46cd5bcfbc105d8a4",
-        "b9fc35ebd4901712d724e2fd89be32a607a9e1e4c44f260d44c6742585b1edba",
+        "d12fee2472064df8296c1a19eef397648689363ad09bc0c4639b54c3d41eefef",
+        "b3150cf8882d4a75522680959203bfc4664f9062251be20e63f9bc9a900c5b28",
     ),
 ];
 
