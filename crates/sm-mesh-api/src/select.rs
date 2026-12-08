@@ -42,13 +42,8 @@ pub fn matches(m: &dyn MeshRead, k: MeshEntityKind, ix: u32, sel: &Selector) -> 
             MeshEntityKind::Face => s.faces.binary_search(&FaceIx(ix)).is_ok(),
             MeshEntityKind::Cell => s.cells.binary_search(&crate::CellIx(ix)).is_ok(),
         }),
-        Selector::InSet(name) => m
-            .set_by_name(name)
-            .is_some_and(|s| s.members.kind() == k && s.members.contains(ix)),
-        Selector::TagEq(name, v) => m
-            .tag(k, name)
-            .and_then(|t| t.values.as_i64().map(|a| a[ix as usize] == *v))
-            .unwrap_or(false),
+        Selector::InSet(name) => m.set_by_name(name).is_some_and(|s| s.members.kind() == k && s.members.contains(ix)),
+        Selector::TagEq(name, v) => m.tag(k, name).and_then(|t| t.values.as_i64().map(|a| a[ix as usize] == *v)).unwrap_or(false),
         Selector::TagRange(name, lo, hi) => m
             .tag(k, name)
             .and_then(|t| match &t.values {
@@ -65,9 +60,7 @@ pub fn matches(m: &dyn MeshRead, k: MeshEntityKind, ix: u32, sel: &Selector) -> 
 
 /// Ascending indices of all entities of kind `k` matching `sel`.
 pub fn select(m: &dyn MeshRead, k: MeshEntityKind, sel: &Selector) -> Vec<u32> {
-    (0..m.count(k) as u32)
-        .filter(|&i| matches(m, k, i, sel))
-        .collect()
+    (0..m.count(k) as u32).filter(|&i| matches(m, k, i, sel)).collect()
 }
 
 /// Union of two ascending index lists.
@@ -105,16 +98,10 @@ pub fn union(a: &[u32], b: &[u32]) -> Vec<u32> {
 
 /// Intersection of two ascending index lists.
 pub fn intersection(a: &[u32], b: &[u32]) -> Vec<u32> {
-    a.iter()
-        .copied()
-        .filter(|x| b.binary_search(x).is_ok())
-        .collect()
+    a.iter().copied().filter(|x| b.binary_search(x).is_ok()).collect()
 }
 
 /// Elements of `a` not in `b` (both ascending).
 pub fn difference(a: &[u32], b: &[u32]) -> Vec<u32> {
-    a.iter()
-        .copied()
-        .filter(|x| b.binary_search(x).is_err())
-        .collect()
+    a.iter().copied().filter(|x| b.binary_search(x).is_err()).collect()
 }

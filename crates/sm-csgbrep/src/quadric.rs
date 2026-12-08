@@ -9,8 +9,8 @@
 //! Zero and equal eigenvalues are decided with a relative tolerance ([`DEFAULT_TOL`]), so a
 //! cylinder written with round-off still classifies as a cylinder, not an elliptic one.
 
-use sm_fmath::FMath;
 use sm_core::{Point3, Vector3};
+use sm_fmath::FMath;
 use sm_geom_api::{Cone, Cylinder, EllipticCone, EllipticCylinder, Frame, GeomError, Plane, Quadric, Sphere, SurfaceDef};
 
 /// Default relative tolerance for zero and equal eigenvalues and for the constant term.
@@ -482,7 +482,10 @@ mod tests {
             assert!(rel(c.radius, 1.5) < 1e-12, "scale 2^{e}");
         }
         // The decimal magnitudes of the review finding.
-        assert!(matches!(classify(&scaled(Quadric::cylinder(&fr, 2.5), 1e-200), AT).unwrap().surfaces.as_slice(), [SurfaceDef::Cylinder(_)]));
+        assert!(matches!(
+            classify(&scaled(Quadric::cylinder(&fr, 2.5), 1e-200), AT).unwrap().surfaces.as_slice(),
+            [SurfaceDef::Cylinder(_)]
+        ));
         assert!(matches!(classify(&scaled(Quadric::sphere(&fr, 2.5), 1e200), AT).unwrap().surfaces.as_slice(), [SurfaceDef::Sphere(_)]));
     }
 

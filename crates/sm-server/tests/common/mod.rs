@@ -12,8 +12,8 @@ use sm_engine::{FixedClock, WorkspaceBuilder};
 use sm_layer_api::{CoreLayers, MeshEntry, MeshLayer, ModelLayer, insert_mesh};
 use sm_mesh_api::reference::hex_block;
 use sm_op_api::{
-    ApplyCtx, Cardinality, Digest, LayerType, MapLayer, OpError, OutputRole, Plugin, QueryCtx, Registry,
-    RegistryError, State, TypedOp, TypedQuery,
+    ApplyCtx, Cardinality, Digest, LayerType, MapLayer, OpError, OutputRole, Plugin, QueryCtx, Registry, RegistryError, State, TypedOp,
+    TypedQuery,
 };
 
 pub const AUTHOR: &str = "tester";
@@ -49,8 +49,7 @@ pub struct AddItem {
 
 impl TypedOp for AddItem {
     const NAME: &'static str = "demo.add_item";
-    const OUTPUTS: &'static [OutputRole] =
-        &[OutputRole::new("item", &[EntityKind::TopoBody], Cardinality::One, "the new item")];
+    const OUTPUTS: &'static [OutputRole] = &[OutputRole::new("item", &[EntityKind::TopoBody], Cardinality::One, "the new item")];
     const POSITIONAL: Option<&'static str> = Some("name");
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let id = ctx.alloc_as("item", EntityKind::TopoBody)?;
@@ -90,8 +89,7 @@ pub struct AddHex {
 
 impl TypedOp for AddHex {
     const NAME: &'static str = "demo.add_hex";
-    const OUTPUTS: &'static [OutputRole] =
-        &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::One, "the new mesh")];
+    const OUTPUTS: &'static [OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::One, "the new mesh")];
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let quanta = ctx.layer::<ModelLayer>()?.hash_quanta();
         let before = ctx.layer::<MeshLayer>()?.alloc().clone();
@@ -151,11 +149,7 @@ impl Plugin for DemoPlugin {
 
 /// Demo plugins over `CoreLayers`, with a pinned clock and author (node hashes reproducible).
 pub fn demo_builder() -> WorkspaceBuilder {
-    WorkspaceBuilder::new()
-        .plugin(CoreLayers::default())
-        .plugin(DemoPlugin)
-        .clock(FixedClock(TIME.to_owned()))
-        .author(AUTHOR)
+    WorkspaceBuilder::new().plugin(CoreLayers::default()).plugin(DemoPlugin).clock(FixedClock(TIME.to_owned())).author(AUTHOR)
 }
 
 /// A unique scratch directory under the system temp dir, removed on drop.
@@ -164,7 +158,11 @@ pub struct TempDir(PathBuf);
 impl TempDir {
     pub fn new(tag: &str) -> Self {
         static N: AtomicU64 = AtomicU64::new(0);
-        let p = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("sm-server-{tag}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let p = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+            "sm-server-{tag}-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
         std::fs::create_dir_all(&p).expect("temp dir");
         Self(p)
     }

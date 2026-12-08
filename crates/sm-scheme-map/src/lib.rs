@@ -11,10 +11,9 @@ pub mod tfi;
 use sm_geom_api::{ParametricSurface, Uv};
 use sm_scheme_api::geom;
 use sm_scheme_api::{
-    Applicability, Caps, ElemShape, FailureKind, GenCtx, GenerateFailure, IntervalConstraint,
-    IntervalCtx, IntervalSink, LogicalSide, NodeGrid, NodeKey, Param, Params, Patch, PatchBuilder,
-    PlanCtx, Requirements, Scheme, SchemeDim, SchemeError, SchemeRegistry, Target, VertexRule,
-    VertexType,
+    Applicability, Caps, ElemShape, FailureKind, GenCtx, GenerateFailure, IntervalConstraint, IntervalCtx, IntervalSink, LogicalSide,
+    NodeGrid, NodeKey, Param, Params, Patch, PatchBuilder, PlanCtx, Requirements, Scheme, SchemeDim, SchemeError, SchemeRegistry, Target,
+    VertexRule, VertexType,
 };
 use sm_topo_api::{Side, TopologyView};
 
@@ -67,9 +66,7 @@ impl Scheme for SurfaceMap {
         }
         let topo = cx.input.topo;
         if geom::face_loops(topo, f).len() != 1 {
-            return Applicability::no(
-                "map needs exactly one boundary loop (inner loops cannot be mapped)",
-            );
+            return Applicability::no("map needs exactly one boundary loop (inner loops cannot be mapped)");
         }
         if !cx.input.embedded_edges(f).is_empty() || !cx.input.embedded_vertices(f).is_empty() {
             return Applicability::no("map cannot conform to embedded edges or vertices");
@@ -79,10 +76,7 @@ impl Scheme for SurfaceMap {
             Err(e) => return Applicability::no(e.to_string()),
         };
         if corners.len() < 4 {
-            return Applicability::no(format!(
-                "{} corners; map needs at least four",
-                corners.len()
-            ));
+            return Applicability::no(format!("{} corners; map needs at least four", corners.len()));
         }
         let [ends, sides, bends, reversals] = corner_classes(corners.iter().map(|c| c.angle));
         if ends == 4 && ends + sides == corners.len() {
@@ -94,13 +88,7 @@ impl Scheme for SurfaceMap {
         }
     }
 
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _params: &Params,
-        out: &mut Requirements<'_>,
-    ) -> sm_scheme_api::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _params: &Params, out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Map);
         }
@@ -117,9 +105,7 @@ impl Scheme for SurfaceMap {
         let Target::Surface(f) = target else {
             return Ok(());
         };
-        let layout = cx
-            .layout(f)
-            .ok_or_else(|| SchemeError::Input(format!("map face {f} has no layout")))?;
+        let layout = cx.layout(f).ok_or_else(|| SchemeError::Input(format!("map face {f} has no layout")))?;
         if layout.sides.len() != 4 {
             return Err(SchemeError::Generate(GenerateFailure::new(
                 target,
@@ -128,13 +114,11 @@ impl Scheme for SurfaceMap {
                 format!("{} logical sides; map needs four", layout.sides.len()),
             )));
         }
-        let edges =
-            |k: usize| -> Vec<_> { layout.sides[k].coedges.iter().map(|c| c.edge).collect() };
+        let edges = |k: usize| -> Vec<_> { layout.sides[k].coedges.iter().map(|c| c.edge).collect() };
         for (a, b) in [(0, 2), (1, 3)] {
             let (lhs, rhs) = (edges(a), edges(b));
             // A seam used on both opposite sides cancels to an empty row.
-            if matches!(IntervalConstraint::sum_equal(&lhs, &rhs), IntervalConstraint::Linear { terms, .. } if terms.is_empty())
-            {
+            if matches!(IntervalConstraint::sum_equal(&lhs, &rhs), IntervalConstraint::Linear { terms, .. } if terms.is_empty()) {
                 continue;
             }
             out.equal(&lhs, &rhs);
@@ -142,70 +126,38 @@ impl Scheme for SurfaceMap {
         Ok(())
     }
 
-    fn generate(
-        &self,
-        cx: &GenCtx<'_>,
-        target: Target,
-        params: &Params,
-    ) -> Result<Patch, GenerateFailure> {
+    fn generate(&self, cx: &GenCtx<'_>, target: Target, params: &Params) -> Result<Patch, GenerateFailure> {
         let fail = |kind: FailureKind, r: String| GenerateFailure::new(target, NAME, kind, r);
         if !params_empty(params) {
-            return Err(fail(
-                FailureKind::NotApplicable,
-                "map takes no parameters".into(),
-            ));
+            return Err(fail(FailureKind::NotApplicable, "map takes no parameters".into()));
         }
         let Target::Surface(f) = target else {
             return Err(fail(FailureKind::Internal, "not a surface".into()));
         };
-        let layout = cx
-            .plan
-            .layout(f)
-            .ok_or_else(|| fail(FailureKind::Internal, "face has no layout".into()))?;
+        let layout = cx.plan.layout(f).ok_or_else(|| fail(FailureKind::Internal, "face has no layout".into()))?;
         if layout.sides.len() != 4 {
-            return Err(fail(
-                FailureKind::NotApplicable,
-                format!("{} logical sides; map needs four", layout.sides.len()),
-            ));
+            return Err(fail(FailureKind::NotApplicable, format!("{} logical sides; map needs four", layout.sides.len())));
         }
-        let side_keys = |k: usize| {
-            cx.side_nodes(f, k)
-                .ok_or_else(|| fail(FailureKind::Internal, format!("side {k} has no nodes")))
-        };
+        let side_keys = |k: usize| cx.side_nodes(f, k).ok_or_else(|| fail(FailureKind::Internal, format!("side {k} has no nodes")));
         let (s0, s1, s2, s3) = (side_keys(0)?, side_keys(1)?, side_keys(2)?, side_keys(3)?);
         if s0.len() != s2.len() || s1.len() != s3.len() {
-            return Err(fail(
-                FailureKind::Internal,
-                "opposite sides differ in interval sum (solver bug)".into(),
-            ));
+            return Err(fail(FailureKind::Internal, "opposite sides differ in interval sum (solver bug)".into()));
         }
         let (ni, nj) = (s0.len(), s1.len());
         if ni < 2 || nj < 2 {
-            return Err(fail(
-                FailureKind::Internal,
-                format!("sides with {ni} x {nj} nodes; a side has at least two"),
-            ));
+            return Err(fail(FailureKind::Internal, format!("sides with {ni} x {nj} nodes; a side has at least two")));
         }
         if (ni as u64) * (nj as u64) >= u64::from(u32::MAX) {
-            return Err(fail(
-                FailureKind::Unsupported,
-                format!("{ni} x {nj} nodes exceed the key range"),
-            ));
+            return Err(fail(FailureKind::Unsupported, format!("{ni} x {nj} nodes exceed the key range")));
         }
 
         // Boundary keys and 3-D positions.
         let pt = |k: NodeKey| {
-            cx.point(k).map(|p| [p.x, p.y, p.z]).ok_or_else(|| {
-                fail(
-                    FailureKind::Internal,
-                    format!("node {k:?} of an earlier wave is missing"),
-                )
-            })
+            cx.point(k)
+                .map(|p| [p.x, p.y, p.z])
+                .ok_or_else(|| fail(FailureKind::Internal, format!("node {k:?} of an earlier wave is missing")))
         };
-        let line =
-            |keys: &mut dyn Iterator<Item = &NodeKey>| -> Result<Vec<[f64; 3]>, GenerateFailure> {
-                keys.map(|k| pt(*k)).collect()
-            };
+        let line = |keys: &mut dyn Iterator<Item = &NodeKey>| -> Result<Vec<[f64; 3]>, GenerateFailure> { keys.map(|k| pt(*k)).collect() };
         let bottom = line(&mut s0.iter())?;
         let right = line(&mut s1.iter())?;
         let top = line(&mut s2.iter().rev())?;
@@ -262,8 +214,7 @@ impl Scheme for SurfaceMap {
             }
         } else {
             // No usable pcurves: 3-D TFI, projected onto the carrier when there is one.
-            let inner = tfi::coons(&bottom, &top, &left, &right, &w)
-                .map_err(|e| geometry(e.to_string()))?;
+            let inner = tfi::coons(&bottom, &top, &left, &right, &w).map_err(|e| geometry(e.to_string()))?;
             check_grid.resize(ni * nj, [0.0; 3]);
             for i in 0..ni {
                 check_grid[i] = bottom[i];
@@ -278,19 +229,10 @@ impl Scheme for SurfaceMap {
                 let (j, i) = (n / (ni - 2) + 1, n % (ni - 2) + 1);
                 let q = match surface {
                     Some(surf) => {
-                        let h = if i == 1 {
-                            hint_row_start(&interior, ni).or(hint)
-                        } else {
-                            hint
-                        };
-                        let pr = surf
-                            .project(sm_core::Point3::new(p[0], p[1], p[2]), h)
-                            .map_err(|e| geometry(e.to_string()))?;
+                        let h = if i == 1 { hint_row_start(&interior, ni).or(hint) } else { hint };
+                        let pr = surf.project(sm_core::Point3::new(p[0], p[1], p[2]), h).map_err(|e| geometry(e.to_string()))?;
                         hint = Some(pr.uv);
-                        interior.push((
-                            [pr.point.x, pr.point.y, pr.point.z],
-                            Param::Surface([pr.uv.u, pr.uv.v]),
-                        ));
+                        interior.push(([pr.point.x, pr.point.y, pr.point.z], Param::Surface([pr.uv.u, pr.uv.v])));
                         [pr.point.x, pr.point.y, pr.point.z]
                     }
                     None => {
@@ -304,19 +246,10 @@ impl Scheme for SurfaceMap {
         // On the 3-D path a curved face has no single outline normal (a cylinder wider than a
         // half turn, or a periodic face, folds the Newell normal), so compare each quad with
         // the face normal at its centroid. Without a carrier the outline is the only reference.
-        let local_normal = |c: [f64; 3]| {
-            geom::face_normal(topo, f, sm_core::Point3::new(c[0], c[1], c[2]))
-                .ok()
-                .map(|n| [n.x, n.y, n.z])
-        };
+        let local_normal = |c: [f64; 3]| geom::face_normal(topo, f, sm_core::Point3::new(c[0], c[1], c[2])).ok().map(|n| [n.x, n.y, n.z]);
         let reference: Option<&dyn Fn([f64; 3]) -> Option<[f64; 3]>> =
-            if uv_used || surface.is_none() {
-                None
-            } else {
-                Some(&local_normal)
-            };
-        orientation_ok(&check_grid, ni, nj, reference)
-            .map_err(|r| fail(FailureKind::Quality, r))?;
+            if uv_used || surface.is_none() { None } else { Some(&local_normal) };
+        orientation_ok(&check_grid, ni, nj, reference).map_err(|r| fail(FailureKind::Quality, r))?;
 
         // The patch: boundary nodes by reference, interior nodes owned by the face.
         let mut pb = PatchBuilder::new(target);
@@ -337,15 +270,7 @@ impl Scheme for SurfaceMap {
         }
         for j in 0..nj - 1 {
             for i in 0..ni - 1 {
-                pb.push(
-                    ElemShape::Quad,
-                    &[
-                        idx[j * ni + i],
-                        idx[j * ni + i + 1],
-                        idx[(j + 1) * ni + i + 1],
-                        idx[(j + 1) * ni + i],
-                    ],
-                );
+                pb.push(ElemShape::Quad, &[idx[j * ni + i], idx[j * ni + i + 1], idx[(j + 1) * ni + i + 1], idx[(j + 1) * ni + i]]);
             }
         }
         pb.grid(NodeGrid::new(ni as u32, nj as u32, keys));
@@ -383,11 +308,7 @@ fn side_uvs(cx: &GenCtx<'_>, sides: &[LogicalSide]) -> Option<[Vec<[f64; 2]>; 4]
             let (_, cc) = geom::edge_curve(topo, ck.edge).ok()?;
             let nodes = cx.coedge_nodes(*ck)?;
             let n = nodes.len();
-            let (s_start, s_end) = if ck.side == Side::Right {
-                (1.0, 0.0)
-            } else {
-                (0.0, 1.0)
-            };
+            let (s_start, s_end) = if ck.side == Side::Right { (1.0, 0.0) } else { (0.0, 1.0) };
             if n < 2 {
                 return None;
             }
@@ -435,12 +356,7 @@ fn close(a: [f64; 2], b: [f64; 2]) -> bool {
 /// reference is the normal it returns at the quad centroid (3-D grids on a curved carrier);
 /// otherwise it is the Newell normal of the boundary outline, in whatever space `grid` lives
 /// (`(u, v, 0)` or 3-D).
-fn orientation_ok(
-    grid: &[[f64; 3]],
-    ni: usize,
-    nj: usize,
-    local: Option<&dyn Fn([f64; 3]) -> Option<[f64; 3]>>,
-) -> Result<(), String> {
+fn orientation_ok(grid: &[[f64; 3]], ni: usize, nj: usize, local: Option<&dyn Fn([f64; 3]) -> Option<[f64; 3]>>) -> Result<(), String> {
     if ni < 2 || nj < 2 || grid.len() != ni * nj {
         return Err("the grid has fewer than two nodes along a side".into());
     }
@@ -461,33 +377,18 @@ fn orientation_ok(
     }
     for j in 0..nj - 1 {
         for i in 0..ni - 1 {
-            let (p0, p1, p2, p3) = (
-                grid[j * ni + i],
-                grid[j * ni + i + 1],
-                grid[(j + 1) * ni + i + 1],
-                grid[(j + 1) * ni + i],
-            );
-            let (d1, d2) = (
-                [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]],
-                [p3[0] - p1[0], p3[1] - p1[1], p3[2] - p1[2]],
-            );
-            let c = [
-                d1[1] * d2[2] - d1[2] * d2[1],
-                d1[2] * d2[0] - d1[0] * d2[2],
-                d1[0] * d2[1] - d1[1] * d2[0],
-            ];
+            let (p0, p1, p2, p3) = (grid[j * ni + i], grid[j * ni + i + 1], grid[(j + 1) * ni + i + 1], grid[(j + 1) * ni + i]);
+            let (d1, d2) = ([p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]], [p3[0] - p1[0], p3[1] - p1[1], p3[2] - p1[2]]);
+            let c = [d1[1] * d2[2] - d1[2] * d2[1], d1[2] * d2[0] - d1[0] * d2[2], d1[0] * d2[1] - d1[1] * d2[0]];
             let r = match local {
                 Some(normal_at) => {
                     let centroid = std::array::from_fn(|k| (p0[k] + p1[k] + p2[k] + p3[k]) / 4.0);
-                    normal_at(centroid)
-                        .ok_or_else(|| format!("no face normal at quad ({i}, {j})"))?
+                    normal_at(centroid).ok_or_else(|| format!("no face normal at quad ({i}, {j})"))?
                 }
                 None => n,
             };
             if c[0] * r[0] + c[1] * r[1] + c[2] * r[2] <= 0.0 {
-                return Err(format!(
-                    "the interpolation folds over at quad ({i}, {j}); the boundary is not mappable"
-                ));
+                return Err(format!("the interpolation folds over at quad ({i}, {j}); the boundary is not mappable"));
             }
         }
     }
@@ -499,9 +400,7 @@ mod tests {
     use super::orientation_ok;
 
     fn lattice(ni: usize, nj: usize) -> Vec<[f64; 3]> {
-        (0..nj)
-            .flat_map(|j| (0..ni).map(move |i| [i as f64, j as f64, 0.0]))
-            .collect()
+        (0..nj).flat_map(|j| (0..ni).map(move |i| [i as f64, j as f64, 0.0])).collect()
     }
 
     #[test]
@@ -559,9 +458,6 @@ mod tests {
     fn register_is_callable() {
         let mut reg = sm_scheme_api::SchemeRegistry::new();
         super::register(&mut reg).expect("register");
-        assert!(
-            super::register(&mut reg).is_err(),
-            "double registration is rejected"
-        );
+        assert!(super::register(&mut reg).is_err(), "double registration is rejected");
     }
 }

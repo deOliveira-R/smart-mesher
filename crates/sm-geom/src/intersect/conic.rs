@@ -2,13 +2,15 @@
 //! as an exact curve (line, circle, ellipse, or a rational NURBS chain for parabola and
 //! hyperbola branches clipped to a window).
 
-use sm_fmath::FMath;
 use super::ssi::{IntersectionCurve, SsiResult};
 use crate::nurbs::exact::conic_arc;
-use sm_geom_api::roots::{Root, solve_quadratic};
 use core::f64::consts::TAU;
 use sm_core::{Point3, Vector3};
-use sm_geom_api::{Circle, CurveDef, Ellipse, Frame, GeomError, ImplicitSurface, Interval, Line, ModelTolerance, NurbsCurve, Plane, Quadric};
+use sm_fmath::FMath;
+use sm_geom_api::roots::{Root, solve_quadratic};
+use sm_geom_api::{
+    Circle, CurveDef, Ellipse, Frame, GeomError, ImplicitSurface, Interval, Line, ModelTolerance, NurbsCurve, Plane, Quadric,
+};
 
 /// Classified conic in 3D.
 #[derive(Clone, Debug)]
@@ -17,9 +19,26 @@ pub(crate) enum Section {
     /// The plane lies in the quadric (it is a plane quadric equal to it).
     Coincident,
     Point(Point3),
-    Ellipse { center: Point3, x: Vector3, y: Vector3, a: f64, b: f64 },
-    Parabola { vertex: Point3, perp: Vector3, axis: Vector3, focal: f64 },
-    Hyperbola { center: Point3, main: Vector3, other: Vector3, a: f64, b: f64 },
+    Ellipse {
+        center: Point3,
+        x: Vector3,
+        y: Vector3,
+        a: f64,
+        b: f64,
+    },
+    Parabola {
+        vertex: Point3,
+        perp: Vector3,
+        axis: Vector3,
+        focal: f64,
+    },
+    Hyperbola {
+        center: Point3,
+        main: Vector3,
+        other: Vector3,
+        a: f64,
+        b: f64,
+    },
     Lines(Vec<(Point3, Vector3)>),
 }
 
@@ -28,7 +47,11 @@ fn v3(p: Point3) -> Vector3 {
 }
 
 fn quad_form(q: &[[f64; 3]; 3], a: Vector3, b: Vector3) -> f64 {
-    let qb = Vector3::new(q[0][0] * b.x + q[0][1] * b.y + q[0][2] * b.z, q[1][0] * b.x + q[1][1] * b.y + q[1][2] * b.z, q[2][0] * b.x + q[2][1] * b.y + q[2][2] * b.z);
+    let qb = Vector3::new(
+        q[0][0] * b.x + q[0][1] * b.y + q[0][2] * b.z,
+        q[1][0] * b.x + q[1][1] * b.y + q[1][2] * b.z,
+        q[2][0] * b.x + q[2][1] * b.y + q[2][2] * b.z,
+    );
     a.dot(qb)
 }
 
@@ -152,7 +175,8 @@ fn in_box(w: &[f64; 6], p: Point3, pad: f64) -> bool {
 fn box_radius(w: &[f64; 6], from: Point3) -> f64 {
     let mut m = 0.0f64;
     for i in 0..8 {
-        let c = Point3::new(if i & 1 == 0 { w[0] } else { w[3] }, if i & 2 == 0 { w[1] } else { w[4] }, if i & 4 == 0 { w[2] } else { w[5] });
+        let c =
+            Point3::new(if i & 1 == 0 { w[0] } else { w[3] }, if i & 2 == 0 { w[1] } else { w[4] }, if i & 4 == 0 { w[2] } else { w[5] });
         m = m.max((c - from).norm());
     }
     m
@@ -236,7 +260,13 @@ fn nurbs_chain(arcs: Vec<NurbsCurve>) -> Result<NurbsCurve, GeomError> {
 
 /// A conic section as `SsiResult` curves. `window` clips open branches (required for parabola
 /// and hyperbola); `keep` filters closed/open pieces by a point predicate (nappe selection).
-pub(crate) fn section_to_result(sec: &Section, tol: &ModelTolerance, window: Option<&[f64; 6]>, keep: &dyn Fn(Point3) -> bool, ray_from: Option<(Point3, Vector3)>) -> Result<SsiResult, GeomError> {
+pub(crate) fn section_to_result(
+    sec: &Section,
+    tol: &ModelTolerance,
+    window: Option<&[f64; 6]>,
+    keep: &dyn Fn(Point3) -> bool,
+    ray_from: Option<(Point3, Vector3)>,
+) -> Result<SsiResult, GeomError> {
     let curves = |v: Vec<IntersectionCurve>| if v.is_empty() { SsiResult::Empty } else { SsiResult::Curves(v) };
     match sec {
         Section::Empty => Ok(SsiResult::Empty),
@@ -250,7 +280,11 @@ pub(crate) fn section_to_result(sec: &Section, tol: &ModelTolerance, window: Opt
             let x = unit(*x);
             let z = x.cross(unit(*y));
             let frame = Frame { origin: *center, x, y: z.cross(x), z };
-            let def = if (a - b).abs() <= 1e-9 * a.max(*b) { CurveDef::Circle(Circle::new(frame, 0.5 * (a + b))?) } else { CurveDef::Ellipse(Ellipse::new(frame, *a, *b)?) };
+            let def = if (a - b).abs() <= 1e-9 * a.max(*b) {
+                CurveDef::Circle(Circle::new(frame, 0.5 * (a + b))?)
+            } else {
+                CurveDef::Ellipse(Ellipse::new(frame, *a, *b)?)
+            };
             Ok(curves(vec![IntersectionCurve::analytic(def, Interval::new(0.0, TAU), true)]))
         }
         Section::Lines(lines) => {
@@ -325,7 +359,11 @@ pub(crate) fn section_to_result(sec: &Section, tol: &ModelTolerance, window: Opt
                 if !keep(pt(0.0)) {
                     continue;
                 }
-                let (c, am, bm) = ([center.x, center.y, center.z], [main.x * sgn * a, main.y * sgn * a, main.z * sgn * a], [other.x * b, other.y * b, other.z * b]);
+                let (c, am, bm) = (
+                    [center.x, center.y, center.z],
+                    [main.x * sgn * a, main.y * sgn * a, main.z * sgn * a],
+                    [other.x * b, other.y * b, other.z * b],
+                );
                 for (t0, t1) in window_ranges(&pt, hyper_breaks(c, am, bm, w, tol.linear), -tau_max, tau_max, w, tol.linear) {
                     let n = (((t1 - t0) / 1.5).ceil() as usize).max(1);
                     let mut arcs = Vec::with_capacity(n);

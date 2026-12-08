@@ -264,7 +264,8 @@ fn classify_rest<B: MeshBuild>(b: &mut B, all: bool) {
     }
     let m = |k, n| Classification::on(EntityId::new(k, n).unwrap());
     let surface = b.dim() == MeshDim::Two;
-    let (cell_k, face_k) = if surface { (EntityKind::TopoFace, EntityKind::TopoEdge) } else { (EntityKind::TopoVolume, EntityKind::TopoFace) };
+    let (cell_k, face_k) =
+        if surface { (EntityKind::TopoFace, EntityKind::TopoEdge) } else { (EntityKind::TopoVolume, EntityKind::TopoFace) };
     for v in 0..b.vertex_count() {
         if b.vertex_class(VertexIx::new(v)).is_none() {
             let _ = b.set_class(MeshEntityRef::Vertex(VertexIx::new(v)), m(EntityKind::TopoVertex, 1));

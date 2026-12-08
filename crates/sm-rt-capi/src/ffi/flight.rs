@@ -9,7 +9,10 @@ use super::{SmrtTracker, exclusive, guard, shared};
 use crate::convert::*;
 use crate::status::*;
 use crate::types::*;
-use sm_rt_api::{FlightCursor, FlightInput, HierarchyView, MajorantTracker, MaterialSetId, ModePolicy, NodeId, RegionId, RtError, Scratch, TrackState, Tracker};
+use sm_rt_api::{
+    FlightCursor, FlightInput, HierarchyView, MajorantTracker, MaterialSetId, ModePolicy, NodeId, RegionId, RtError, Scratch, TrackState,
+    Tracker,
+};
 use std::sync::Arc;
 
 /// The majorant view of a tracker, or `Unsupported`.
@@ -140,7 +143,13 @@ pub unsafe extern "C" fn smrt_set_regions(tracker: *const SmrtTracker, set: i64,
 /// # Safety
 /// `majorants` is null or valid for `n_nodes` reads of `f64` and `block` is null or valid for
 /// `n_block` reads of `u32`, both for the lifetime `'a` the caller chooses (one call).
-unsafe fn flight_input<'a>(h: &dyn HierarchyView, majorants: *const f64, n_nodes: usize, block: *const u32, n_block: usize) -> Result<FlightInput<'a>, Fail> {
+unsafe fn flight_input<'a>(
+    h: &dyn HierarchyView,
+    majorants: *const f64,
+    n_nodes: usize,
+    block: *const u32,
+    n_block: usize,
+) -> Result<FlightInput<'a>, Fail> {
     if n_nodes != h.node_count() {
         return Err(Fail::Rt(RtError::InvalidInput("majorant slice length must equal the node count")));
     }
@@ -174,7 +183,13 @@ unsafe fn flight_input<'a>(h: &dyn HierarchyView, majorants: *const f64, n_nodes
 /// `tracker` is null or a live handle; `majorants` is null or valid for `n_nodes` reads; `block`
 /// is null or valid for `n_block` reads.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn smrt_flight_input_validate(tracker: *const SmrtTracker, majorants: *const f64, n_nodes: usize, block: *const u32, n_block: usize) -> i32 {
+pub unsafe extern "C" fn smrt_flight_input_validate(
+    tracker: *const SmrtTracker,
+    majorants: *const f64,
+    n_nodes: usize,
+    block: *const u32,
+    n_block: usize,
+) -> i32 {
     guard(|| {
         // SAFETY: caller contract above.
         let t = unsafe { shared(tracker, "tracker")? };
@@ -206,7 +221,12 @@ pub struct SmrtFlight {
 /// `tracker` is null or a live handle; `state` is null or valid for a read; `opts` is null or
 /// valid for a read; `out` is null or valid for a write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn smrt_flight_new(tracker: *const SmrtTracker, state: *const SmrtState, opts: *const SmrtFlightOpts, out: *mut *mut SmrtFlight) -> i32 {
+pub unsafe extern "C" fn smrt_flight_new(
+    tracker: *const SmrtTracker,
+    state: *const SmrtState,
+    opts: *const SmrtFlightOpts,
+    out: *mut *mut SmrtFlight,
+) -> i32 {
     guard(|| {
         // SAFETY: caller contract above.
         let out = unsafe { exclusive(out, "out")? };
@@ -254,7 +274,14 @@ pub unsafe extern "C" fn smrt_flight_free(flight: *mut SmrtFlight) -> i32 {
 /// `n_nodes` reads, `block` is null or valid for `n_block` reads; `out` is null or valid for a
 /// write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn smrt_flight_next(flight: *mut SmrtFlight, majorants: *const f64, n_nodes: usize, block: *const u32, n_block: usize, out: *mut SmrtSegment) -> i32 {
+pub unsafe extern "C" fn smrt_flight_next(
+    flight: *mut SmrtFlight,
+    majorants: *const f64,
+    n_nodes: usize,
+    block: *const u32,
+    n_block: usize,
+    out: *mut SmrtSegment,
+) -> i32 {
     guard(|| {
         // SAFETY: caller contract above.
         let (f, out) = unsafe { (exclusive(flight, "flight")?, exclusive(out, "out")?) };
@@ -280,7 +307,15 @@ pub unsafe extern "C" fn smrt_flight_next(flight: *mut SmrtFlight, majorants: *c
 /// # Safety
 /// As `smrt_flight_next`; `out` is null or valid for a write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn smrt_flight_probe(flight: *mut SmrtFlight, majorants: *const f64, n_nodes: usize, block: *const u32, n_block: usize, t: f64, out: *mut SmrtLocated) -> i32 {
+pub unsafe extern "C" fn smrt_flight_probe(
+    flight: *mut SmrtFlight,
+    majorants: *const f64,
+    n_nodes: usize,
+    block: *const u32,
+    n_block: usize,
+    t: f64,
+    out: *mut SmrtLocated,
+) -> i32 {
     guard(|| {
         // SAFETY: caller contract above.
         let (f, out) = unsafe { (exclusive(flight, "flight")?, exclusive(out, "out")?) };
@@ -302,7 +337,15 @@ pub unsafe extern "C" fn smrt_flight_probe(flight: *mut SmrtFlight, majorants: *
 /// # Safety
 /// As `smrt_flight_next`; `out` is null or valid for a write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn smrt_flight_stop_at(flight: *mut SmrtFlight, majorants: *const f64, n_nodes: usize, block: *const u32, n_block: usize, t: f64, out: *mut SmrtLocated) -> i32 {
+pub unsafe extern "C" fn smrt_flight_stop_at(
+    flight: *mut SmrtFlight,
+    majorants: *const f64,
+    n_nodes: usize,
+    block: *const u32,
+    n_block: usize,
+    t: f64,
+    out: *mut SmrtLocated,
+) -> i32 {
     guard(|| {
         // SAFETY: caller contract above.
         let (f, out) = unsafe { (exclusive(flight, "flight")?, exclusive(out, "out")?) };
@@ -377,7 +420,12 @@ pub unsafe extern "C" fn smrt_flight_get_state(flight: *const SmrtFlight, out: *
 /// `flight` is null or a live handle; `out_kind` is null or valid for a write; `out_event` and
 /// `out_dist` are null or valid for a write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn smrt_flight_end(flight: *const SmrtFlight, out_kind: *mut i32, out_event: *mut SmrtStep, out_dist: *mut f64) -> i32 {
+pub unsafe extern "C" fn smrt_flight_end(
+    flight: *const SmrtFlight,
+    out_kind: *mut i32,
+    out_event: *mut SmrtStep,
+    out_dist: *mut f64,
+) -> i32 {
     guard(|| {
         // SAFETY: caller contract above.
         let (f, kind) = unsafe { (shared(flight, "flight")?, exclusive(out_kind, "out_kind")?) };

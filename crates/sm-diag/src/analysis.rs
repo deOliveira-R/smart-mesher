@@ -7,8 +7,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_mesh_api::{FaceIx, MeshDim, MeshRead};
 use sm_quality::{
-    CHUNK, FvColumn, FvEntity, FvMetric, Grade, Measure, Options, Profile, QualityError, Rule, Sense, compute, fv_compute, fv_geometry, rules,
-    transport_extra_rules,
+    CHUNK, FvColumn, FvEntity, FvMetric, Grade, Measure, Options, Profile, QualityError, Rule, Sense, compute, fv_compute, fv_geometry,
+    rules, transport_extra_rules,
 };
 
 use crate::error::DiagError;
@@ -138,8 +138,22 @@ pub(crate) fn sense_of(measure: Measure, rule: Option<&Rule>) -> Sense {
     }
     match measure {
         Measure::Verdict(
-            M::Volume | M::Jacobian | M::ScaledJacobian | M::Shape | M::ShapeAndSize | M::RelativeSizeSquared | M::Shear | M::ShearAndSize | M::Warpage | M::Stretch
-            | M::Diagonal | M::Distortion | M::CollapseRatio | M::MinAngle | M::Sphericity | M::Starness,
+            M::Volume
+            | M::Jacobian
+            | M::ScaledJacobian
+            | M::Shape
+            | M::ShapeAndSize
+            | M::RelativeSizeSquared
+            | M::Shear
+            | M::ShearAndSize
+            | M::Warpage
+            | M::Stretch
+            | M::Diagonal
+            | M::Distortion
+            | M::CollapseRatio
+            | M::MinAngle
+            | M::Sphericity
+            | M::Starness,
         ) => Sense::LowerIsWorse,
         _ => Sense::HigherIsWorse,
     }
@@ -169,7 +183,10 @@ pub(crate) fn compute_columns(m: &dyn MeshRead, measures: &[Measure]) -> Result<
             },
             Measure::Fv(f) => {
                 if !dim3 {
-                    skipped.push(SkippedMetric { metric: measure.name().into(), reason: "finite-volume metrics need a dimension-3 mesh".into() });
+                    skipped.push(SkippedMetric {
+                        metric: measure.name().into(),
+                        reason: "finite-volume metrics need a dimension-3 mesh".into(),
+                    });
                 } else if let Some(i) = fv_cols.iter().position(|c| c.metric == f) {
                     let c = fv_cols.swap_remove(i);
                     cols.push(MetricColumn { measure, entity: c.entity, values: c.values });

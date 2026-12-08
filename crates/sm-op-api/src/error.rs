@@ -295,13 +295,7 @@ impl ApplyError {
 
     /// True if the op stopped because cancellation was requested.
     pub fn is_cancelled(&self) -> bool {
-        matches!(
-            self,
-            ApplyError::Op {
-                source: OpError::Cancelled,
-                ..
-            }
-        )
+        matches!(self, ApplyError::Op { source: OpError::Cancelled, .. })
     }
 }
 

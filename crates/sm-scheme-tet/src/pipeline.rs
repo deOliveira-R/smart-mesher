@@ -114,7 +114,14 @@ fn pocket_point(points: &[V3], tris: &[[u32; 3]], tri: Option<u32>, edge: Option
 
 /// A Steiner candidate inside the solid next to triangle `tri` (inward normal offset), tried
 /// when recovery fails around it and no other candidate was accepted.
-fn steiner_near(points: &[V3], tris: &[[u32; 3]], tri: Option<u32>, edge: Option<[u32; 2]>, attempt: usize, guard: &Guard<'_>) -> Option<V3> {
+fn steiner_near(
+    points: &[V3],
+    tris: &[[u32; 3]],
+    tri: Option<u32>,
+    edge: Option<[u32; 2]>,
+    attempt: usize,
+    guard: &Guard<'_>,
+) -> Option<V3> {
     use crate::geom::{add, cross, dist, scale, sub};
     let t = tris.get(tri? as usize)?;
     let [a, b, c] = t.map(|i| points[i as usize]);
@@ -158,9 +165,10 @@ fn check_options(o: &TetOptions<'_>) -> Result<(), TetError> {
         return Err(TetError::BadOption(format!("gradation = {} must be finite and >= 1", o.gradation)));
     }
     if let crate::SizeSpec::Constant(h) = o.size
-        && !(h.is_finite() && h > 0.0) {
-            return Err(TetError::BadOption(format!("size = {h} must be finite and positive")));
-        }
+        && !(h.is_finite() && h > 0.0)
+    {
+        return Err(TetError::BadOption(format!("size = {h} must be finite and positive")));
+    }
     Ok(())
 }
 
@@ -222,7 +230,12 @@ pub fn tetrahedralize_without_respace(input: &SurfaceInput, opts: &TetOptions<'_
 
 /// [`tetrahedralize`]; with `complete_only` boundary recovery skips the interior-point recovery
 /// and runs complete recovery ([`crate::steiner`]) right after the Delaunay stage (tests).
-pub(crate) fn tetrahedralize_with(input: &SurfaceInput, opts: &TetOptions<'_>, complete_only: bool, respace: bool) -> Result<TetMesh, TetError> {
+pub(crate) fn tetrahedralize_with(
+    input: &SurfaceInput,
+    opts: &TetOptions<'_>,
+    complete_only: bool,
+    respace: bool,
+) -> Result<TetMesh, TetError> {
     let mut stage_ms = [0.0f64; 5];
     let t0 = Instant::now();
     check_options(opts)?;
@@ -255,7 +268,13 @@ pub(crate) fn tetrahedralize_with(input: &SurfaceInput, opts: &TetOptions<'_>, c
     })
 }
 
-fn run(input: &SurfaceInput, opts: &TetOptions<'_>, mut stage_ms: [f64; 5], complete_only: bool, respace: bool) -> Result<TetMesh, TetError> {
+fn run(
+    input: &SurfaceInput,
+    opts: &TetOptions<'_>,
+    mut stage_ms: [f64; 5],
+    complete_only: bool,
+    respace: bool,
+) -> Result<TetMesh, TetError> {
     let n = input.points.len();
     let max_steiner = if opts.max_steiner == 0 { 8 * n + 100_000 } else { opts.max_steiner };
 
@@ -305,7 +324,8 @@ fn run(input: &SurfaceInput, opts: &TetOptions<'_>, mut stage_ms: [f64; 5], comp
         d.droppable_from = (n + N_FAR) as u32;
         let r = {
             let mut rec = Recover::new(&mut d, &con, &guard, max_steiner, n as u32, attempt);
-            let mut r = if complete_only { Err(TetError::RecoveryFailed { tri: None, edge: None, reason: String::new() }) } else { rec.run() };
+            let mut r =
+                if complete_only { Err(TetError::RecoveryFailed { tri: None, edge: None, reason: String::new() }) } else { rec.run() };
             // A tiny body (a Schönhardt-like pocket) restarts with its centroid; anything else
             // that is stuck goes to complete recovery with temporary boundary Steiner points.
             if let Err(TetError::RecoveryFailed { tri, edge, .. }) = &r {
@@ -462,7 +482,8 @@ fn run(input: &SurfaceInput, opts: &TetOptions<'_>, mut stage_ms: [f64; 5], comp
     let n_steiner_recovery = (n + N_FAR..first_refine.min(dt.pts.len())).filter(|&i| used[i]).count();
     // Ruling S4 over every interior point of the output (disclosed, never silent).
     let spacing = meter.stats(&points[n..]);
-    let (n_quality_violations, quality_diagnostics) = meter.quality_floor(&points, n, &tets, opts.max_diagnostics, (opts.floor_dihedral_deg, opts.floor_mean_ratio));
+    let (n_quality_violations, quality_diagnostics) =
+        meter.quality_floor(&points, n, &tets, opts.max_diagnostics, (opts.floor_dihedral_deg, opts.floor_mean_ratio));
     // Distinct deferred points that are still in the mesh.
     let n_removal_deferred = deferred.iter().filter(|&&v| used[v as usize]).count();
     let margins: Vec<f64> = points[n..].iter().map(|&p| guard.margin(p)).filter(|&m| m < crate::guard::S4).collect();

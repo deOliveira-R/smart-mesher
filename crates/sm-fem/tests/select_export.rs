@@ -19,25 +19,13 @@ fn rig3() -> Rig {
     let v = role(&d, "volume");
     r.apply(MeshIt { volumes: v.clone(), size: 0.5 });
     for (i, vol) in v.iter().enumerate() {
-        r.apply(BlockAdd {
-            block: i as u32 + 1,
-            volumes: vec![*vol],
-            faces: vec![],
-            name: None,
-        });
+        r.apply(BlockAdd { block: i as u32 + 1, volumes: vec![*vol], faces: vec![], name: None });
     }
     let (first, last) = {
         let model = r.state().layer::<ModelLayer>().expect("model");
         let free = |vol| {
-            let others: Vec<_> =
-                v.iter().filter(|o| **o != vol).flat_map(|o| model.topo().volume_faces(*o).to_vec()).collect();
-            model
-                .topo()
-                .volume_faces(vol)
-                .to_vec()
-                .into_iter()
-                .filter(|f| !others.contains(f))
-                .collect::<Vec<_>>()
+            let others: Vec<_> = v.iter().filter(|o| **o != vol).flat_map(|o| model.topo().volume_faces(*o).to_vec()).collect();
+            model.topo().volume_faces(vol).to_vec().into_iter().filter(|f| !others.contains(f)).collect::<Vec<_>>()
         };
         (free(v[0]), free(v[2]))
     };
@@ -48,10 +36,7 @@ fn rig3() -> Rig {
 }
 
 fn sel_blocks(names: &[&str]) -> Select {
-    Select {
-        blocks: Pick::Names(names.iter().map(|s| (*s).to_owned()).collect()),
-        ..Select::default()
-    }
+    Select { blocks: Pick::Names(names.iter().map(|s| (*s).to_owned()).collect()), ..Select::default() }
 }
 
 fn run(r: &Rig, fmt: ExportFormat, sel: Option<Select>) -> Result<(Vec<u8>, sm_fem::ExportReport), FemError> {
@@ -83,8 +68,7 @@ fn two_blocks_of_three_write_their_cells_and_exactly_their_nodes() {
     assert!(rep.sets.iter().all(|s| s.name != "block_3" && s.name != "sideset_9"));
     assert!(rep.notes.is_empty(), "{:?}", rep.notes);
 
-    let x = read_exodus(&run(&r, ExportFormat::Exodus, Some(sel_blocks(&["block_1", "block_2"]))).expect("exo").0)
-        .expect("read");
+    let x = read_exodus(&run(&r, ExportFormat::Exodus, Some(sel_blocks(&["block_1", "block_2"]))).expect("exo").0).expect("read");
     assert_eq!((x.num_elem, x.num_nodes, x.blocks.len()), (16, 45, 2));
     // Analytic: the kept nodes span x in [0, 2].
     let xmax = x.coords[0].iter().cloned().fold(f64::MIN, f64::max);

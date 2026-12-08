@@ -7,8 +7,7 @@ use sm_core::{EntityId, EntityKind};
 use sm_layer_api::ModelLayer;
 use sm_op_api::{ApplyCtx, OpError, TypedOp};
 use sm_scheme_api::{
-    Firm, Firmness, IntervalConstraint, IntervalRequest, Params, Rel, RequestCascade, SchemeChoice,
-    SchemeDim, SizingSpec,
+    Firm, Firmness, IntervalConstraint, IntervalRequest, Params, Rel, RequestCascade, SchemeChoice, SchemeDim, SizingSpec,
 };
 use sm_topo_api::{CellFlags, TopologyView};
 
@@ -40,28 +39,17 @@ impl From<FirmnessArg> for Firmness {
     }
 }
 
-const SIZE_KINDS: [EntityKind; 3] = [
-    EntityKind::TopoVolume,
-    EntityKind::TopoFace,
-    EntityKind::TopoEdge,
-];
+const SIZE_KINDS: [EntityKind; 3] = [EntityKind::TopoVolume, EntityKind::TopoFace, EntityKind::TopoEdge];
 
 /// Live targets of one of `kinds`, sorted and de-duplicated (so parameter order never matters).
-pub(crate) fn live_targets(
-    ctx: &ApplyCtx<'_>,
-    ids: &[EntityId],
-    kinds: &[EntityKind],
-) -> Result<Vec<EntityId>, OpError> {
+pub(crate) fn live_targets(ctx: &ApplyCtx<'_>, ids: &[EntityId], kinds: &[EntityKind]) -> Result<Vec<EntityId>, OpError> {
     if ids.is_empty() {
         return Err(OpError::Invalid("`targets` is empty".into()));
     }
     for &id in ids {
         ctx.require(id)?;
         if !kinds.contains(&id.kind()) {
-            return Err(OpError::Invalid(format!(
-                "{id} is a {:?}; expected one of {kinds:?}",
-                id.kind()
-            )));
+            return Err(OpError::Invalid(format!("{id} is a {:?}; expected one of {kinds:?}", id.kind())));
         }
     }
     let mut v = ids.to_vec();
@@ -87,18 +75,9 @@ fn scheme_err(e: sm_scheme_api::SchemeError) -> OpError {
 /// `level` is the firmness the request is compared at (normally `req.firmness`). A `mesh.size`
 /// of `default` firmness (implicit or explicit) is stored as `default` but compared at `soft`, so it replaces a
 /// `soft` count (the most recent command wins at the same level).
-fn set_intervals(
-    layer: &mut IntentLayer,
-    id: EntityId,
-    req: Firm<IntervalRequest>,
-    level: Firmness,
-) -> bool {
+fn set_intervals(layer: &mut IntentLayer, id: EntityId, req: Firm<IntervalRequest>, level: Firmness) -> bool {
     let i = layer.intent_mut();
-    if i.entities
-        .get(&id)
-        .and_then(|e| e.intervals)
-        .is_some_and(|old| old.firmness > level)
-    {
+    if i.entities.get(&id).and_then(|e| e.intervals).is_some_and(|old| old.firmness > level) {
         return false;
     }
     i.set_intervals(id, req);
@@ -111,11 +90,7 @@ fn edges_of(topo: &dyn TopologyView, id: EntityId) -> Vec<EntityId> {
     let mut v: Vec<EntityId> = match id.kind() {
         EntityKind::TopoEdge => vec![id],
         EntityKind::TopoFace => topo.face_edges(id).to_vec(),
-        EntityKind::TopoVolume => topo
-            .volume_faces(id)
-            .iter()
-            .flat_map(|&f| topo.face_edges(f).iter().copied())
-            .collect(),
+        EntityKind::TopoVolume => topo.volume_faces(id).iter().flat_map(|&f| topo.face_edges(f).iter().copied()).collect(),
         _ => Vec::new(),
     };
     v.retain(|e| !topo.flags(*e).contains(CellFlags::DEGENERATE));
@@ -143,12 +118,7 @@ fn level_of(id: EntityId) -> u8 {
 /// anyway). An identical request (same value and firmness) is no conflict and writes nothing, so
 /// one `mesh.size` over volumes that share edges stays one row per volume. The stored intent
 /// then gives the same plan whatever the history, and after a round trip through serde. Firmness is compared as stored (`default < soft < hard`).
-fn resolve_latest_wins(
-    layer: &mut IntentLayer,
-    topo: &dyn TopologyView,
-    t: EntityId,
-    req: Firm<IntervalRequest>,
-) {
+fn resolve_latest_wins(layer: &mut IntentLayer, topo: &dyn TopologyView, t: EntityId, req: Firm<IntervalRequest>) {
     if t.kind() == EntityKind::TopoEdge {
         return; // the highest level: the plain edge request already wins every tie
     }
@@ -171,9 +141,7 @@ fn resolve_latest_wins(
             }
             if other.firmness > req.firmness {
                 firmer = true;
-            } else if *other != req
-                && (level_of(*x) > level_of(t) || (level_of(*x) == level_of(t) && *x < t))
-            {
+            } else if *other != req && (level_of(*x) > level_of(t) || (level_of(*x) == level_of(t) && *x < t)) {
                 tie_lost = true;
             }
         }
@@ -199,11 +167,7 @@ pub(crate) fn finish(layer: &mut IntentLayer) -> Result<(), OpError> {
 
 pub(crate) fn warn_kept(ctx: &mut ApplyCtx<'_>, op: &str, kept: &[EntityId]) {
     if !kept.is_empty() {
-        ctx.warn(
-            "mesh.firmness_kept",
-            format!("{op}: a firmer request is already set; kept it"),
-            kept,
-        );
+        ctx.warn("mesh.firmness_kept", format!("{op}: a firmer request is already set; kept it"), kept);
     }
 }
 
@@ -254,15 +218,11 @@ impl TypedOp for MeshSize {
                 hook(ctx.layer::<ModelLayer>()?.topo(), &targets, k).map_err(OpError::Invalid)?
             }
             _ => {
-                return Err(OpError::Invalid(
-                    "give exactly one of `size` and `auto`".into(),
-                ));
+                return Err(OpError::Invalid("give exactly one of `size` and `auto`".into()));
             }
         };
         if !(size.is_normal() && size > 0.0) {
-            return Err(OpError::Invalid(format!(
-                "size {size} must be a positive, normal (not subnormal) finite number"
-            )));
+            return Err(OpError::Invalid(format!("size {size} must be a positive, normal (not subnormal) finite number")));
         }
         let firmness = self.firmness.map_or(Firmness::Default, Firmness::from);
         // Stored as given, but any `default`-firmness size (implicit or explicit) competes at
@@ -272,10 +232,7 @@ impl TypedOp for MeshSize {
         let layer = ctx.layer_mut::<IntentLayer>()?;
         let mut kept = Vec::new();
         for &t in &targets {
-            let req = Firm {
-                value: IntervalRequest::Size(size),
-                firmness,
-            };
+            let req = Firm { value: IntervalRequest::Size(size), firmness };
             if !set_intervals(layer, t, req, level) {
                 kept.push(t);
             } else if let Some(m) = &topo {
@@ -321,18 +278,11 @@ impl TypedOp for MeshIntervals {
         for &t in &targets {
             let firmness = self.firmness.map_or_else(
                 || {
-                    if t.kind() == EntityKind::TopoEdge {
-                        Firmness::Hard
-                    } else {
-                        Firmness::Soft
-                    }
+                    if t.kind() == EntityKind::TopoEdge { Firmness::Hard } else { Firmness::Soft }
                 },
                 Firmness::from,
             );
-            let req = Firm {
-                value: IntervalRequest::Count(self.count),
-                firmness,
-            };
+            let req = Firm { value: IntervalRequest::Count(self.count), firmness };
             if !set_intervals(layer, t, req, firmness) {
                 kept.push(t);
             } else if let Some(m) = &topo {
@@ -423,20 +373,13 @@ impl TypedOp for MeshIntervalRelation {
             if c == 0 {
                 continue;
             }
-            let c =
-                i32::try_from(c).map_err(|_| OpError::Invalid("coefficient overflow".into()))?;
+            let c = i32::try_from(c).map_err(|_| OpError::Invalid("coefficient overflow".into()))?;
             terms.push((e, c));
         }
         if terms.is_empty() {
-            return Err(OpError::Invalid(
-                "the relation cancels: every curve is on both sides with equal weight".into(),
-            ));
+            return Err(OpError::Invalid("the relation cancels: every curve is on both sides with equal weight".into()));
         }
-        let row = IntervalConstraint::Linear {
-            terms,
-            rel: self.relation.map_or(Rel::Eq, Rel::from),
-            rhs: 0,
-        };
+        let row = IntervalConstraint::Linear { terms, rel: self.relation.map_or(Rel::Eq, Rel::from), rhs: 0 };
         let layer = ctx.layer_mut::<IntentLayer>()?;
         if !layer.intent().intervals.contains(&row) {
             layer.intent_mut().intervals.push(row);
@@ -455,11 +398,7 @@ pub(crate) fn store_scheme(
     firmness: Firmness,
 ) -> bool {
     let i = layer.intent_mut();
-    if i.entities
-        .get(&t)
-        .and_then(|e| e.scheme.as_ref())
-        .is_some_and(|old| old.firmness > firmness)
-    {
+    if i.entities.get(&t).and_then(|e| e.scheme.as_ref()).is_some_and(|old| old.firmness > firmness) {
         return false;
     }
     let e = i.entity_mut(t);
@@ -514,10 +453,7 @@ impl TypedOp for MeshScheme {
                     && cfg.registry().get(dim, crate::polyscheme::TET).is_some())
         };
         if self.fallbacks.iter().any(|f| f == crate::polyscheme::POLYHEDRON) {
-            return Err(OpError::Invalid(format!(
-                "{} cannot be a fallback; it changes the cell type",
-                crate::polyscheme::POLYHEDRON
-            )));
+            return Err(OpError::Invalid(format!("{} cannot be a fallback; it changes the cell type", crate::polyscheme::POLYHEDRON)));
         }
         if self.scheme == crate::polyscheme::POLYHEDRON
             && let Some(p) = &self.params
@@ -528,9 +464,7 @@ impl TypedOp for MeshScheme {
             let dim = dim_of(t.kind());
             for name in std::iter::once(&self.scheme).chain(&self.fallbacks) {
                 if !known(dim, name) {
-                    return Err(OpError::Invalid(format!(
-                        "no {dim:?} scheme named `{name}` (target {t})"
-                    )));
+                    return Err(OpError::Invalid(format!("no {dim:?} scheme named `{name}` (target {t})")));
                 }
             }
         }
@@ -542,11 +476,7 @@ impl TypedOp for MeshScheme {
             }
             _ => SchemeChoice::new(&self.scheme, firmness),
         };
-        let fallbacks: Vec<SchemeChoice> = self
-            .fallbacks
-            .iter()
-            .map(|n| SchemeChoice::new(n, Firmness::Soft))
-            .collect();
+        let fallbacks: Vec<SchemeChoice> = self.fallbacks.iter().map(|n| SchemeChoice::new(n, Firmness::Soft)).collect();
         let layer = ctx.layer_mut::<IntentLayer>()?;
         let mut kept = Vec::new();
         for &t in &targets {
@@ -587,20 +517,13 @@ impl TypedOp for MeshDefaultSize {
         let spec = match (self.size, &self.function) {
             (Some(size), None) => {
                 if !(size.is_normal() && size > 0.0) {
-                    return Err(OpError::Invalid(format!(
-                        "size {size} must be a positive, normal (not subnormal) finite number"
-                    )));
+                    return Err(OpError::Invalid(format!("size {size} must be a positive, normal (not subnormal) finite number")));
                 }
                 SizingSpec::Constant { size }
             }
-            (None, Some(name)) => SizingSpec::Function {
-                name: name.clone(),
-                params: self.params.clone().unwrap_or_default(),
-            },
+            (None, Some(name)) => SizingSpec::Function { name: name.clone(), params: self.params.clone().unwrap_or_default() },
             _ => {
-                return Err(OpError::Invalid(
-                    "give exactly one of `size` and `function`".into(),
-                ));
+                return Err(OpError::Invalid("give exactly one of `size` and `function`".into()));
             }
         };
         if matches!(spec, SizingSpec::Function { .. }) {
@@ -611,9 +534,7 @@ impl TypedOp for MeshDefaultSize {
             }
             let topo = ctx.layer::<ModelLayer>()?.topo();
             if cfg.build_size_field(topo, &[], &spec).map_err(scheme_err)?.is_none() {
-                return Err(OpError::Invalid(
-                    "the sizing function builds no field".into(),
-                ));
+                return Err(OpError::Invalid("the sizing function builds no field".into()));
             }
         }
         let layer = ctx.layer_mut::<IntentLayer>()?;

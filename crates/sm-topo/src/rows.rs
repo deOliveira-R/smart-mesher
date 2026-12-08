@@ -121,7 +121,6 @@ impl<T: Copy> Rows<T> {
         self.release_block(sp);
         self.span[slot] = Span::default();
     }
-
 }
 
 #[cfg(test)]

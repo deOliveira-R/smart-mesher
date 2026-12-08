@@ -2,9 +2,7 @@
 //! views (`MeshCatalog` / `CatalogEdit`).
 
 use sm_core::{EntityId, EntityKind};
-use sm_mesh_api::{
-    CatalogEdit, ExtrusionMap, InstancedView, LevelMap, MeshCatalog, MeshError, MeshRead, Result,
-};
+use sm_mesh_api::{CatalogEdit, ExtrusionMap, InstancedView, LevelMap, MeshCatalog, MeshError, MeshRead, Result};
 use std::collections::BTreeMap;
 
 /// In-memory [`MeshCatalog`] / [`CatalogEdit`] over boxed [`MeshRead`] meshes.
@@ -37,19 +35,10 @@ impl MeshCatalog for Catalog {
     fn maps_from(&self, fine: EntityId) -> Vec<(EntityId, &LevelMap)> {
         // Smallest possible id (kind byte 1, serial 0), so the scan starts at `(fine, *)`.
         let lo = (fine, EntityId::new(EntityKind::TopoVertex, 0).unwrap_or(fine));
-        self.maps
-            .range(lo..)
-            .take_while(|((f, _), _)| *f == fine)
-            .map(|((_, c), m)| (*c, m))
-            .collect()
+        self.maps.range(lo..).take_while(|((f, _), _)| *f == fine).map(|((_, c), m)| (*c, m)).collect()
     }
     fn maps_to(&self, coarse: EntityId) -> Vec<(EntityId, &LevelMap)> {
-        let mut v: Vec<(EntityId, &LevelMap)> = self
-            .maps
-            .iter()
-            .filter(|((_, c), _)| *c == coarse)
-            .map(|((f, _), m)| (*f, m))
-            .collect();
+        let mut v: Vec<(EntityId, &LevelMap)> = self.maps.iter().filter(|((_, c), _)| *c == coarse).map(|((f, _), m)| (*f, m)).collect();
         v.sort_by_key(|(f, _)| *f);
         v
     }
@@ -57,11 +46,7 @@ impl MeshCatalog for Catalog {
         &self.views
     }
     fn extrusions_of(&self, mesh: EntityId) -> Vec<&ExtrusionMap> {
-        self.extrusions
-            .iter()
-            .filter(|((b, e), _)| *b == mesh || *e == mesh)
-            .map(|(_, m)| m)
-            .collect()
+        self.extrusions.iter().filter(|((b, e), _)| *b == mesh || *e == mesh).map(|(_, m)| m).collect()
     }
 }
 

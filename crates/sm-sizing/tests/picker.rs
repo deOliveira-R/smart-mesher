@@ -4,10 +4,7 @@ mod common;
 use common::{l_face, split_brick};
 use sm_core::EntityId;
 use sm_scheme_api::geom;
-use sm_scheme_api::{
-    ConstraintId, CornerPicker, Firm, Firmness, ReferenceCornerPicker, SchemeError, SideDir,
-    VertexRule, VertexType,
-};
+use sm_scheme_api::{ConstraintId, CornerPicker, Firm, Firmness, ReferenceCornerPicker, SchemeError, SideDir, VertexRule, VertexType};
 use sm_sizing::{AnglePicker, classify_angle};
 use sm_topo_api::{CornerKey, TopologyView};
 
@@ -125,10 +122,7 @@ fn hard_requests_win_and_the_rest_adapts() {
     let face = f.ids.faces[2];
     // The geometric corner at the origin becomes a Side and the mid vertex an End.
     let origin = f.ids.vertices[0];
-    let reqs = [
-        (key_at(&f.topo, face, origin), Firm::hard(VertexType::Side)),
-        (key_at(&f.topo, face, f.mid), Firm::hard(VertexType::End)),
-    ];
+    let reqs = [(key_at(&f.topo, face, origin), Firm::hard(VertexType::Side)), (key_at(&f.topo, face, f.mid), Firm::hard(VertexType::End))];
     let layout = AnglePicker.pick(&f.topo, face, VertexRule::Map, &reqs, &[]).expect("map");
     assert_eq!(type_at(&layout, &f.topo, origin), VertexType::Side);
     assert_eq!(type_at(&layout, &f.topo, f.mid), VertexType::End);

@@ -69,11 +69,7 @@ pub(crate) fn volume_cuts(topo: &dyn TopologyView, volume: EntityId) -> Result<V
     match plan_cuts(topo, volume) {
         Ok(steps) if steps.is_empty() => Ok(row(DecomposeStatus::NoCuts, steps, None)),
         Ok(steps) => Ok(row(DecomposeStatus::Cuts, steps, None)),
-        Err(DecompError::NoDecomposition { reason, .. }) => Ok(row(
-            DecomposeStatus::NoDecomposition,
-            Vec::new(),
-            Some(reason),
-        )),
+        Err(DecompError::NoDecomposition { reason, .. }) => Ok(row(DecomposeStatus::NoDecomposition, Vec::new(), Some(reason))),
         Err(DecompError::NotAVolume(v)) => Err(OpError::Invalid(format!("{v} is not a live volume"))),
     }
 }
@@ -83,9 +79,7 @@ impl TypedQuery for MeshDecomposePlanQuery {
     type Output = DecomposePlanReport;
 
     fn run(&self, state: &State, _cx: &QueryCtx<'_>) -> Result<DecomposePlanReport, OpError> {
-        let model = state
-            .layer::<ModelLayer>()
-            .ok_or_else(|| OpError::MissingLayer("model".into()))?;
+        let model = state.layer::<ModelLayer>().ok_or_else(|| OpError::MissingLayer("model".into()))?;
         let topo = model.topo();
         let mut ids: Vec<EntityId> = match &self.volumes {
             Some(v) if v.is_empty() => return Err(OpError::Invalid("`volumes` is empty".into())),
@@ -94,10 +88,7 @@ impl TypedQuery for MeshDecomposePlanQuery {
         };
         ids.sort_unstable();
         ids.dedup();
-        let volumes = ids
-            .into_iter()
-            .map(|v| volume_cuts(topo, v))
-            .collect::<Result<Vec<_>, _>>()?;
+        let volumes = ids.into_iter().map(|v| volume_cuts(topo, v)).collect::<Result<Vec<_>, _>>()?;
         Ok(DecomposePlanReport { volumes })
     }
 }

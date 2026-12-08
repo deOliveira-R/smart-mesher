@@ -9,8 +9,8 @@ use sm_geom_api::{Frame, GeomStore, ImplicitDef, Quadric, SurfaceDef};
 use sm_rt::{AnalyticTrackerBuilder, check_overlaps};
 use sm_rt_api::stub::{AnalyticWorld, Shape};
 use sm_rt_api::{
-    BoundaryDef, BoundarySelector, BoundarySpec, BuildInput, BuildOptions, CellId, ComplementPolicy, FaceAction, LostCause, RegionId, ResponseKind, RtError, Scratch, StepEnd, TraceEnd,
-    TraceOptions, Tracker, TrackerBuilder,
+    BoundaryDef, BoundarySelector, BoundarySpec, BuildInput, BuildOptions, CellId, ComplementPolicy, FaceAction, LostCause, RegionId,
+    ResponseKind, RtError, Scratch, StepEnd, TraceEnd, TraceOptions, Tracker, TrackerBuilder,
 };
 
 // ---- 7: union cells, disjointness, overlap and gap -------------------------------------------
@@ -139,7 +139,8 @@ fn parity(reflect: bool) {
     let n = shapes.len();
     // Volumes: where the stub knows them.
     let mut fx = Fx::new(30.0);
-    let sph_ids: Vec<EntityId> = (0..4).map(|i| if let Shape::Sphere { center, radius } = shapes[i] { fx.sphere(center, radius) } else { unreachable!() }).collect();
+    let sph_ids: Vec<EntityId> =
+        (0..4).map(|i| if let Shape::Sphere { center, radius } = shapes[i] { fx.sphere(center, radius) } else { unreachable!() }).collect();
     let Shape::Box { lo, hi } = shapes[4] else { unreachable!() };
     let bx = fx.box_planes(lo, hi);
     fx.cell1("s0", &[hs(sph_ids[0], true), hs(sph_ids[1], false), hs(sph_ids[2], false)]);
@@ -175,16 +176,26 @@ fn parity(reflect: bool) {
         let (mut st1, mut st2) = (t.init_state(o, d, None, &mut s1).unwrap(), stub.init_state(o, d, None, &mut s2).unwrap());
         let (mut g1, mut g2) = (Vec::new(), Vec::new());
         let e1 = t
-            .trace(&mut st1, &opts, &mut |s: &sm_rt_api::Segment| {
-                g1.push(*s);
-                sm_rt_api::Flow::Continue
-            }, &mut s1)
+            .trace(
+                &mut st1,
+                &opts,
+                &mut |s: &sm_rt_api::Segment| {
+                    g1.push(*s);
+                    sm_rt_api::Flow::Continue
+                },
+                &mut s1,
+            )
             .unwrap();
         let e2 = stub
-            .trace(&mut st2, &opts, &mut |s: &sm_rt_api::Segment| {
-                g2.push(*s);
-                sm_rt_api::Flow::Continue
-            }, &mut s2)
+            .trace(
+                &mut st2,
+                &opts,
+                &mut |s: &sm_rt_api::Segment| {
+                    g2.push(*s);
+                    sm_rt_api::Flow::Continue
+                },
+                &mut s2,
+            )
             .unwrap();
         assert_eq!(g1.len(), g2.len(), "{o:?} {d:?}");
         for (x, y) in g1.iter().zip(&g2) {
@@ -284,7 +295,10 @@ fn reflective_box_keeps_histories_inside() {
     for by_rule in [false, true] {
         let (mut fx, bx) = pin_box(ComplementPolicy::Outside);
         fx.boundaries = if by_rule {
-            BoundarySpec::new(BoundaryDef::Respond(ResponseKind::Vacuum), bx.iter().map(|&p| (BoundarySelector::Entity(p), BoundaryDef::Reflect)).collect())
+            BoundarySpec::new(
+                BoundaryDef::Respond(ResponseKind::Vacuum),
+                bx.iter().map(|&p| (BoundarySelector::Entity(p), BoundaryDef::Reflect)).collect(),
+            )
         } else {
             BoundarySpec::new(BoundaryDef::Reflect, vec![])
         };
@@ -407,7 +421,10 @@ fn build_checks_and_errors() {
     fx2.boundaries = BoundarySpec::new(BoundaryDef::Reflect, vec![(BoundarySelector::FaceSet("x".into()), BoundaryDef::Reflect)]);
     assert!(matches!(fx2.build_with(&BuildOptions::default()), Err(RtError::Unsupported(_))));
     let ghost = EntityId::new(sm_core::EntityKind::Surface, 77).unwrap();
-    fx2.boundaries = BoundarySpec::new(BoundaryDef::Reflect, vec![(BoundarySelector::Entity(bx[0]), BoundaryDef::Wrap { transform: Transform::IDENTITY, mate: ghost })]);
+    fx2.boundaries = BoundarySpec::new(
+        BoundaryDef::Reflect,
+        vec![(BoundarySelector::Entity(bx[0]), BoundaryDef::Wrap { transform: Transform::IDENTITY, mate: ghost })],
+    );
     let Err(RtError::Build(v)) = fx2.build_with(&BuildOptions::default()) else { panic!() };
     assert_eq!(v[0].code, "boundary.unknown_mate");
     // No cache image.
@@ -420,7 +437,10 @@ fn build_checks_and_errors() {
     part.enabled = true;
     assert!(matches!(fx2.build_with(&BuildOptions::default().with_partition(part)), Err(RtError::Unsupported(_))));
     assert!(fx2.build_with(&BuildOptions::default()).is_ok());
-    assert!(fx2.with_hier(|h| matches!(AnalyticTrackerBuilder.load(&BuildInput::Hier(*h), &BuildOptions::default(), &img), Err(RtError::Unsupported(_)))));
+    assert!(fx2.with_hier(|h| matches!(
+        AnalyticTrackerBuilder.load(&BuildInput::Hier(*h), &BuildOptions::default(), &img),
+        Err(RtError::Unsupported(_))
+    )));
     // A world that places or tiles CSG leaves is not the analytic tracker's: it refuses it and the
     // world walker hosts it (tests/csg_world.rs).
     let spec = sm_rt_api::WorldSpec::new(
@@ -460,7 +480,9 @@ fn determinism_and_handle_permutation_invariance() {
     assert_eq!(t1.info().key.map(|k| k.topology_hash), t2.info().key.map(|k| k.topology_hash));
     // trace_bundle: same bits for 1 and N threads and repeats.
     let mut r = rng("bundle");
-    let rays: Vec<sm_geom_api::Ray> = (0..20_000).map(|_| sm_geom_api::Ray { origin: p3(25.0 * r.unit(), 25.0 * r.unit(), 25.0 * r.unit()), dir: random_dir(&mut r) }).collect();
+    let rays: Vec<sm_geom_api::Ray> = (0..20_000)
+        .map(|_| sm_geom_api::Ray { origin: p3(25.0 * r.unit(), 25.0 * r.unit(), 25.0 * r.unit()), dir: random_dir(&mut r) })
+        .collect();
     let run = |threads: usize| {
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
         pool.install(|| t1.trace_bundle(&rays, &TraceOptions::default().with_max_dist(500.0)).unwrap().content_hash())
@@ -481,13 +503,7 @@ fn closest_distances_are_exact_and_on_the_surface() {
     let ft = random_frame(&mut r, p3(0.0, 5.0, -2.0));
     let half = 0.6;
     let mut fx = Fx::new(50.0);
-    let ids = [
-        fx.plane(fp.origin, fp.z),
-        fx.sphere(fs.origin, 2.5),
-        fx.cylinder(fc, 1.5),
-        fx.cone(fk, half),
-        fx.torus(ft, 3.0, 1.0),
-    ];
+    let ids = [fx.plane(fp.origin, fp.z), fx.sphere(fs.origin, 2.5), fx.cylinder(fc, 1.5), fx.cone(fk, half), fx.torus(ft, 3.0, 1.0)];
     for (i, &s) in ids.iter().enumerate() {
         fx.cell1(&format!("c{i}"), &[hs(s, true)]);
     }

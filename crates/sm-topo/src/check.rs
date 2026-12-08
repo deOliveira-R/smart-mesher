@@ -4,7 +4,9 @@
 use crate::store::TopoStore;
 use rayon::prelude::*;
 use sm_core::EntityId;
-use sm_topo_api::{CellFlags, Dim, Incidence, Rule, Severity, ShellKind, Side, TopoIssue, TopologyView, check_cells, check_cells_with, check_row_entries};
+use sm_topo_api::{
+    CellFlags, Dim, Incidence, Rule, Severity, ShellKind, Side, TopoIssue, TopologyView, check_cells, check_cells_with, check_row_entries,
+};
 use smallvec::SmallVec;
 use std::collections::BTreeMap;
 
@@ -26,7 +28,8 @@ fn v(cell: EntityId, rule: Rule, message: impl Into<String>) -> TopoIssue {
 /// The entries of a long sorted volume/body row that need checking: those inserted in this
 /// operation. `None` for any other cell, which goes through [`check_cells_with`] unchanged.
 fn changed_entries<'a>(view: &'a dyn TopologyView, dim: Dim, c: EntityId, ins: &'a Inserted) -> Option<&'a [Incidence]> {
-    (matches!(dim, Dim::Volume | Dim::Body) && view.boundary(c).len() >= ins.min_len).then(|| ins.map.get(&c).map_or(&[][..], Vec::as_slice))
+    (matches!(dim, Dim::Volume | Dim::Body) && view.boundary(c).len() >= ins.min_len)
+        .then(|| ins.map.get(&c).map_or(&[][..], Vec::as_slice))
 }
 
 /// The `end_op` local checks on the given cells (ascending) with the incremental shell closure.
@@ -183,7 +186,8 @@ impl TopoStore {
             per_dim.push(self.cells(dim));
             ids.extend_from_slice(self.cells(dim));
         }
-        let mut out: Vec<TopoIssue> = ids.par_chunks(CHUNK).map(|c| check_cells(self, c)).collect::<Vec<_>>().into_iter().flatten().collect();
+        let mut out: Vec<TopoIssue> =
+            ids.par_chunks(CHUNK).map(|c| check_cells(self, c)).collect::<Vec<_>>().into_iter().flatten().collect();
         for (d, cells) in Dim::ALL.into_iter().zip(per_dim) {
             let parts: Vec<Vec<TopoIssue>> = cells
                 .par_chunks(CHUNK)

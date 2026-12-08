@@ -12,11 +12,11 @@ mod block;
 #[cfg(test)]
 mod block_tests;
 
-use sm_scheme_api::{
-    Applicability, Caps, FailureKind, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, Params, Patch, PlanCtx,
-    Requirements, Scheme, SchemeDim, SchemeError, SchemeName, SchemeRegistry, Target,
-};
 use sm_core::EntityId;
+use sm_scheme_api::{
+    Applicability, Caps, FailureKind, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, Params, Patch, PlanCtx, Requirements,
+    Scheme, SchemeDim, SchemeError, SchemeName, SchemeRegistry, Target,
+};
 use sm_topo_api::{TopologyView, TopologyViewExt};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -101,7 +101,13 @@ impl Scheme for VolumeMap {
         Ok(())
     }
 
-    fn interval_constraints(&self, cx: &IntervalCtx<'_>, target: Target, _params: &Params, out: &mut IntervalSink<'_>) -> sm_scheme_api::Result<()> {
+    fn interval_constraints(
+        &self,
+        cx: &IntervalCtx<'_>,
+        target: Target,
+        _params: &Params,
+        out: &mut IntervalSink<'_>,
+    ) -> sm_scheme_api::Result<()> {
         let faces = cx.input.piece_faces(target)?;
         let classes = parallel_classes(cx, &faces).map_err(|why| not_applicable(target, why))?;
         for class in &classes {
@@ -222,7 +228,8 @@ mod tests {
         // Each class is one edge direction: x {0,1,2,3}, y {4..8}, z {8..12}.
         let mut firsts: Vec<Vec<EntityId>> = r.expect("ok").iter().map(|c| c.iter().map(|s| s[0]).collect()).collect();
         firsts.sort();
-        let want: Vec<Vec<EntityId>> = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]].iter().map(|c| c.iter().map(|x| e(*x)).collect()).collect();
+        let want: Vec<Vec<EntityId>> =
+            [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]].iter().map(|c| c.iter().map(|x| e(*x)).collect()).collect();
         assert_eq!(firsts, want);
     }
 

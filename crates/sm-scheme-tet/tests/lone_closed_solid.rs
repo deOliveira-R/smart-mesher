@@ -5,8 +5,7 @@
 use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh};
 use sm_mesh_api::{CellIx, CellShape, FaceIx, MeshEntityKind, MeshRead, SerialAlloc, cell_volume, validate};
 use sm_scheme_api::{
-    Driver, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeRegistry, Sequential,
-    SizingSpec, WholeFaces,
+    Driver, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeRegistry, Sequential, SizingSpec, WholeFaces,
 };
 use sm_topo_api::fixtures::{cylinder, nested_spheres, sphere, with_op};
 use sm_topo_api::{CellComplex, OpId};
@@ -29,9 +28,8 @@ fn mesh_volumes(topo: &CellComplex, vols: &[sm_core::EntityId], h: f64) -> (usiz
     let driver = Driver::new(&reg, &solver, &picker);
     let sel = vols;
     let input = MeshInput::new(topo, &model, &WholeFaces, sel);
-    let out = driver
-        .mesh(&input, &intent, &Sequential, ReferenceBuilder::new(), &mut SerialAlloc::new())
-        .expect("lone closed solid meshes");
+    let out =
+        driver.mesh(&input, &intent, &Sequential, ReferenceBuilder::new(), &mut SerialAlloc::new()).expect("lone closed solid meshes");
     let m: &ReferenceMesh = &out.finished.mesh;
     assert!(validate(m).is_empty(), "{:?}", validate(m));
     sm_testkit::check::mesh_valid(m).unwrap();

@@ -10,8 +10,7 @@ use sm_core::Point3;
 use sm_mesh_api::{CellIx, CellShape, FaceIx, FaceKind, MeshRead, validate};
 use sm_scheme_api::stubs::brick_setup;
 use sm_scheme_api::{
-    Applicability, MeshInput, MeshIntent, PlanCtx, SchemeError, ScopedThreads, Sequential, Target,
-    VertexType, WholeFaces, geom,
+    Applicability, MeshInput, MeshIntent, PlanCtx, SchemeError, ScopedThreads, Sequential, Target, VertexType, WholeFaces, geom,
 };
 
 fn near(a: [f64; 3], b: [f64; 3], tol: f64) -> bool {
@@ -34,20 +33,13 @@ fn assert_same_point_set(got: &[[f64; 3]], want: &[[f64; 3]], tol: f64) {
 #[test]
 fn planar_rectangle_5x3_is_the_exact_tfi_lattice_with_area_60() {
     let r = rectangle(10.0, 6.0);
-    let intent = counts(&[
-        (r.edges[0], 5),
-        (r.edges[1], 3),
-        (r.edges[2], 5),
-        (r.edges[3], 3),
-    ]);
+    let intent = counts(&[(r.edges[0], 5), (r.edges[1], 3), (r.edges[2], 5), (r.edges[3], 3)]);
     let out = mesh_faces(&r.topo, &r.model, &[r.face], &intent, &Sequential).expect("mesh");
     let m = &out.finished.mesh;
     assert!(validate(m).is_empty(), "{:?}", validate(m));
     assert_eq!(m.cell_count(), 15);
     assert_eq!(m.vertex_count(), 24);
-    let want: Vec<[f64; 3]> = (0..4)
-        .flat_map(|j| (0..6).map(move |i| [2.0 * i as f64, 2.0 * j as f64, 0.0]))
-        .collect();
+    let want: Vec<[f64; 3]> = (0..4).flat_map(|j| (0..6).map(move |i| [2.0 * i as f64, 2.0 * j as f64, 0.0])).collect();
     assert_same_point_set(&points(m), &want, 1e-12);
     assert!((area(m) - 60.0).abs() < 1e-12, "{}", area(m));
     assert!((0..m.cell_count()).all(|c| m.cell_shape(CellIx::new(c)) == CellShape::Quad));
@@ -56,24 +48,12 @@ fn planar_rectangle_5x3_is_the_exact_tfi_lattice_with_area_60() {
 #[test]
 fn trapezoid_matches_the_bilinear_closed_form() {
     // Counterclockwise: (0,0) (10,0) (8,6) (2,6). Bottom/top 5 intervals, sides 3.
-    let c = [
-        [0.0, 0.0, 0.0],
-        [10.0, 0.0, 0.0],
-        [8.0, 6.0, 0.0],
-        [2.0, 6.0, 0.0],
-    ];
+    let c = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [8.0, 6.0, 0.0], [2.0, 6.0, 0.0]];
     let t = polygon(&c, [0.0, 0.0, 1.0]);
-    let intent = counts(&[
-        (t.edges[0], 5),
-        (t.edges[1], 3),
-        (t.edges[2], 5),
-        (t.edges[3], 3),
-    ]);
+    let intent = counts(&[(t.edges[0], 5), (t.edges[1], 3), (t.edges[2], 5), (t.edges[3], 3)]);
     let out = mesh_faces(&t.topo, &t.model, &[t.face], &intent, &Sequential).expect("mesh");
     let m = &out.finished.mesh;
-    let lerp = |a: [f64; 3], b: [f64; 3], s: f64| {
-        [a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1]), 0.0]
-    };
+    let lerp = |a: [f64; 3], b: [f64; 3], s: f64| [a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1]), 0.0];
     let mut want = Vec::new();
     for j in 0..=3 {
         for i in 0..=5 {
@@ -89,12 +69,7 @@ fn trapezoid_matches_the_bilinear_closed_form() {
 fn quarter_cylinder_nodes_lie_on_the_cylinder_on_the_uv_lattice() {
     let (r, h) = (2.0, 3.0);
     let q = quarter_cylinder(r, h);
-    let intent = counts(&[
-        (q.edges[0], 6),
-        (q.edges[1], 4),
-        (q.edges[2], 6),
-        (q.edges[3], 4),
-    ]);
+    let intent = counts(&[(q.edges[0], 6), (q.edges[1], 4), (q.edges[2], 6), (q.edges[3], 4)]);
     let out = mesh_faces(&q.topo, &q.model, &[q.face], &intent, &Sequential).expect("mesh");
     let m = &out.finished.mesh;
     assert!(validate(m).is_empty(), "{:?}", validate(m));
@@ -109,10 +84,7 @@ fn quarter_cylinder_nodes_lie_on_the_cylinder_on_the_uv_lattice() {
         .collect();
     let got = points(m);
     for p in &got {
-        assert!(
-            (p[0].hypot(p[1]) - r).abs() < 1e-12,
-            "{p:?} is off the cylinder"
-        );
+        assert!((p[0].hypot(p[1]) - r).abs() < 1e-12, "{p:?} is off the cylinder");
     }
     assert_same_point_set(&got, &want, 1e-12);
     // The grid is the (u, v) lattice: every node carries lattice surface parameters, lies on
@@ -122,25 +94,16 @@ fn quarter_cylinder_nodes_lie_on_the_cylinder_on_the_uv_lattice() {
     let grid = patch.grid.as_ref().expect("grid");
     assert_eq!((grid.ni.min(grid.nj), grid.ni.max(grid.nj)), (5, 7));
     let lattice = |i: u32, j: u32| -> (i64, i64) {
-        let (p, param) = out
-            .patches
-            .node(grid.at(i, j).expect("node"))
-            .expect("point");
+        let (p, param) = out.patches.node(grid.at(i, j).expect("node")).expect("point");
         let sm_mesh_api::Param::Surface([u, v]) = param else {
             // Vertex nodes carry no parameters: recover them from the position.
             let a = p.y.atan2(p.x) / (FRAC_PI_2 / 6.0);
             return (a.round() as i64, (p.z / (h / 4.0)).round() as i64);
         };
         let (a, b) = (u / (FRAC_PI_2 / 6.0), v / (h / 4.0));
-        assert!(
-            (a - a.round()).abs() < 1e-9 && (b - b.round()).abs() < 1e-9,
-            "({i},{j}) = ({a}, {b})"
-        );
+        assert!((a - a.round()).abs() < 1e-9 && (b - b.round()).abs() < 1e-9, "({i},{j}) = ({a}, {b})");
         let want = Point3::new(r * u.cos(), r * u.sin(), v);
-        assert!(
-            (p - want).norm() < 1e-12,
-            "node ({i},{j}) is off its parameters"
-        );
+        assert!((p - want).norm() < 1e-12, "node ({i},{j}) is off its parameters");
         (a.round() as i64, b.round() as i64)
     };
     for j in 0..grid.nj {
@@ -180,46 +143,16 @@ fn full_cylinder_lateral_face_crosses_the_seam_in_parameter_space() {
 #[test]
 fn a_mid_edge_vertex_is_a_side_corner_and_the_face_meshes_as_four_sides() {
     // Rectangle with an extra vertex in the middle of the bottom edge.
-    let p = polygon(
-        &[
-            [0.0, 0.0, 0.0],
-            [4.0, 0.0, 0.0],
-            [10.0, 0.0, 0.0],
-            [10.0, 6.0, 0.0],
-            [0.0, 6.0, 0.0],
-        ],
-        [0.0, 0.0, 1.0],
-    );
-    let intent = counts(&[
-        (p.edges[0], 2),
-        (p.edges[1], 3),
-        (p.edges[2], 3),
-        (p.edges[3], 5),
-        (p.edges[4], 3),
-    ]);
+    let p = polygon(&[[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 6.0, 0.0], [0.0, 6.0, 0.0]], [0.0, 0.0, 1.0]);
+    let intent = counts(&[(p.edges[0], 2), (p.edges[1], 3), (p.edges[2], 3), (p.edges[3], 5), (p.edges[4], 3)]);
     let out = mesh_faces(&p.topo, &p.model, &[p.face], &intent, &Sequential).expect("mesh");
     let layout = out.plan.layout(p.face).expect("layout");
     assert_eq!(layout.sides.len(), 4);
     let types: Vec<VertexType> = layout.corners.iter().map(|c| c.vertex_type).collect();
-    assert_eq!(
-        types.iter().filter(|t| **t == VertexType::End).count(),
-        4,
-        "{types:?}"
-    );
-    assert_eq!(
-        types.iter().filter(|t| **t == VertexType::Side).count(),
-        1,
-        "{types:?}"
-    );
-    assert_eq!(
-        layout.sides.iter().map(|s| s.coedges.len()).sum::<usize>(),
-        5
-    );
-    let grid = out
-        .patches
-        .get(Target::Surface(p.face))
-        .and_then(|p| p.grid.as_ref())
-        .expect("grid");
+    assert_eq!(types.iter().filter(|t| **t == VertexType::End).count(), 4, "{types:?}");
+    assert_eq!(types.iter().filter(|t| **t == VertexType::Side).count(), 1, "{types:?}");
+    assert_eq!(layout.sides.iter().map(|s| s.coedges.len()).sum::<usize>(), 5);
+    let grid = out.patches.get(Target::Surface(p.face)).and_then(|p| p.grid.as_ref()).expect("grid");
     assert_eq!((grid.ni.min(grid.nj), grid.ni.max(grid.nj)), (4, 6));
     let m = &out.finished.mesh;
     assert_eq!(m.cell_count(), 15);
@@ -233,41 +166,19 @@ fn applicability(reg: &sm_scheme_api::SchemeRegistry, f: &BareFace) -> Applicabi
     let input = MeshInput::new(&f.topo, &f.model, &WholeFaces, &sel);
     let intent = MeshIntent::default();
     let cx = PlanCtx::new(&input, &intent);
-    let map = reg
-        .get(sm_scheme_api::SchemeDim::Surface, "map")
-        .expect("map");
-    map.applicability(
-        &cx,
-        Target::Surface(f.face),
-        &sm_scheme_api::Params::default(),
-    )
+    let map = reg.get(sm_scheme_api::SchemeDim::Surface, "map").expect("map");
+    map.applicability(&cx, Target::Surface(f.face), &sm_scheme_api::Params::default())
 }
 
 #[test]
 fn faces_that_are_not_four_sided_or_have_holes_are_not_applicable() {
     let reg = registry();
-    let tri = polygon(
-        &[[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0, 3.0, 0.0]],
-        [0.0, 0.0, 1.0],
-    );
-    assert!(matches!(
-        applicability(&reg, &tri),
-        Applicability::NotApplicable { .. }
-    ));
+    let tri = polygon(&[[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0, 3.0, 0.0]], [0.0, 0.0, 1.0]);
+    assert!(matches!(applicability(&reg, &tri), Applicability::NotApplicable { .. }));
     let annulus = polygon_with_holes(
         &[
-            &[
-                [0.0, 0.0, 0.0],
-                [10.0, 0.0, 0.0],
-                [10.0, 10.0, 0.0],
-                [0.0, 10.0, 0.0],
-            ],
-            &[
-                [3.0, 3.0, 0.0],
-                [3.0, 7.0, 0.0],
-                [7.0, 7.0, 0.0],
-                [7.0, 3.0, 0.0],
-            ],
+            &[[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0], [0.0, 10.0, 0.0]],
+            &[[3.0, 3.0, 0.0], [3.0, 7.0, 0.0], [7.0, 7.0, 0.0], [7.0, 3.0, 0.0]],
         ],
         [0.0, 0.0, 1.0],
     );
@@ -277,41 +188,15 @@ fn faces_that_are_not_four_sided_or_have_holes_are_not_applicable() {
     }
     // Through the driver a hard request for `map` on a triangle is a typed error.
     let mut intent = counts(&[]);
-    intent.set_scheme(
-        tri.face,
-        sm_scheme_api::SchemeChoice::new("map", sm_scheme_api::Firmness::Hard),
-    );
-    let err = mesh_faces(&tri.topo, &tri.model, &[tri.face], &intent, &Sequential)
-        .err()
-        .expect("error");
-    assert!(
-        matches!(
-            err,
-            SchemeError::NotApplicable { .. } | SchemeError::NoApplicableScheme { .. }
-        ),
-        "{err:?}"
-    );
+    intent.set_scheme(tri.face, sm_scheme_api::SchemeChoice::new("map", sm_scheme_api::Firmness::Hard));
+    let err = mesh_faces(&tri.topo, &tri.model, &[tri.face], &intent, &Sequential).err().expect("error");
+    assert!(matches!(err, SchemeError::NotApplicable { .. } | SchemeError::NoApplicableScheme { .. }), "{err:?}");
     // The square is exact (score 100); a sphere (two corners) is not applicable.
-    assert!(matches!(
-        applicability(&reg, &rectangle(2.0, 1.0)),
-        Applicability::Applicable { score: 100, .. }
-    ));
+    assert!(matches!(applicability(&reg, &rectangle(2.0, 1.0)), Applicability::Applicable { score: 100, .. }));
     let mut c = sm_topo_api::CellComplex::new();
-    let s = sm_topo_api::fixtures::with_op(&mut c, sm_topo_api::OpId(1), |t| {
-        sm_topo_api::fixtures::sphere(t, 1.0)
-    })
-    .expect("sphere");
-    let sphere = BareFace {
-        topo: c,
-        model: sm_model_api::Model::new(),
-        face: s.face,
-        vertices: vec![],
-        edges: vec![],
-    };
-    assert!(matches!(
-        applicability(&reg, &sphere),
-        Applicability::NotApplicable { .. }
-    ));
+    let s = sm_topo_api::fixtures::with_op(&mut c, sm_topo_api::OpId(1), |t| sm_topo_api::fixtures::sphere(t, 1.0)).expect("sphere");
+    let sphere = BareFace { topo: c, model: sm_model_api::Model::new(), face: s.face, vertices: vec![], edges: vec![] };
+    assert!(matches!(applicability(&reg, &sphere), Applicability::NotApplicable { .. }));
 }
 
 #[test]
@@ -322,37 +207,18 @@ fn parameters_are_rejected_as_not_applicable() {
     let input = MeshInput::new(&r.topo, &r.model, &WholeFaces, &sel);
     let intent = MeshIntent::default();
     let cx = PlanCtx::new(&input, &intent);
-    let map = reg
-        .get(sm_scheme_api::SchemeDim::Surface, "map")
-        .expect("map");
+    let map = reg.get(sm_scheme_api::SchemeDim::Surface, "map").expect("map");
     let p = sm_scheme_api::Params(serde_json::json!({ "bias": 2.0 }));
-    assert!(matches!(
-        map.applicability(&cx, Target::Surface(r.face), &p),
-        Applicability::NotApplicable { .. }
-    ));
-    assert_eq!(
-        map.caps(&p),
-        sm_scheme_api::Caps::QUAD
-            | sm_scheme_api::Caps::STRUCTURED
-            | sm_scheme_api::Caps::BLOCK_STRUCTURED
-    );
+    assert!(matches!(map.applicability(&cx, Target::Surface(r.face), &p), Applicability::NotApplicable { .. }));
+    assert_eq!(map.caps(&p), sm_scheme_api::Caps::QUAD | sm_scheme_api::Caps::STRUCTURED | sm_scheme_api::Caps::BLOCK_STRUCTURED);
 }
 
 #[test]
 fn grid_line_walks_match_the_element_strip_walks() {
     let r = rectangle(10.0, 6.0);
-    let intent = counts(&[
-        (r.edges[0], 5),
-        (r.edges[1], 3),
-        (r.edges[2], 5),
-        (r.edges[3], 3),
-    ]);
+    let intent = counts(&[(r.edges[0], 5), (r.edges[1], 3), (r.edges[2], 5), (r.edges[3], 3)]);
     let out = mesh_faces(&r.topo, &r.model, &[r.face], &intent, &Sequential).expect("mesh");
-    let with_grid = out
-        .patches
-        .get(Target::Surface(r.face))
-        .expect("patch")
-        .clone();
+    let with_grid = out.patches.get(Target::Surface(r.face)).expect("patch").clone();
     let grid = with_grid.grid.clone().expect("grid");
     let mut without = with_grid.clone();
     without.grid = None;
@@ -365,16 +231,8 @@ fn grid_line_walks_match_the_element_strip_walks() {
             }
             let key = grid.at(i, j).expect("key");
             let line = grid.line_from(key);
-            assert_eq!(
-                line,
-                with_grid.strip_from(key),
-                "grid fast path, node ({i},{j})"
-            );
-            assert_eq!(
-                line,
-                without.strip_from(key),
-                "element walk, node ({i},{j})"
-            );
+            assert_eq!(line, with_grid.strip_from(key), "grid fast path, node ({i},{j})");
+            assert_eq!(line, without.strip_from(key), "element walk, node ({i},{j})");
             walked += usize::from(line.is_some());
         }
     }
@@ -391,10 +249,7 @@ fn the_six_brick_faces_close_to_a_surface_with_euler_characteristic_2() {
     assert!(validate(m).is_empty(), "{:?}", validate(m));
     assert_eq!(m.cell_count(), 2 * (12 + 8 + 6));
     assert!((0..m.face_count()).all(|f| m.face_kind(FaceIx::new(f)) == FaceKind::Interior));
-    assert_eq!(
-        m.vertex_count() as i64 - m.face_count() as i64 + m.cell_count() as i64,
-        2
-    );
+    assert_eq!(m.vertex_count() as i64 - m.face_count() as i64 + m.cell_count() as i64, 2);
     assert!((area(m) - 13.0).abs() < 1e-12);
     // Quads follow their face's normal.
     for c in 0..m.cell_count() {
@@ -407,16 +262,8 @@ fn the_six_brick_faces_close_to_a_surface_with_euler_characteristic_2() {
         assert!(n.dot(want) > 0.0, "cell {c} on {face}");
     }
     // Every brick face holds a structured grid with the sides' interval counts.
-    for (f, dims) in ids
-        .faces
-        .iter()
-        .zip([(4, 5), (4, 5), (3, 5), (3, 5), (3, 4), (3, 4)])
-    {
-        let g = out
-            .patches
-            .get(Target::Surface(*f))
-            .and_then(|p| p.grid.as_ref())
-            .expect("grid");
+    for (f, dims) in ids.faces.iter().zip([(4, 5), (4, 5), (3, 5), (3, 5), (3, 4), (3, 4)]) {
+        let g = out.patches.get(Target::Surface(*f)).and_then(|p| p.grid.as_ref()).expect("grid");
         let (a, b) = (g.ni.min(g.nj), g.ni.max(g.nj));
         assert_eq!((a, b), (dims.0 as u32, dims.1 as u32), "face {f}");
     }
@@ -428,61 +275,27 @@ fn faces_without_a_carrier_are_meshed_in_three_dimensions_with_no_parameters() {
     // face with `None`.
     use sm_topo_api::{CoedgeSpec, Sense, TopologyEdit};
     let mut topo = sm_topo_api::CellComplex::new();
-    let (face, edges) =
-        sm_topo_api::fixtures::with_op(&mut topo, sm_topo_api::OpId(1), |t| {
-            let pts = [
-                [0.0, 0.0, 0.0],
-                [4.0, 0.0, 0.0],
-                [4.0, 2.0, 0.0],
-                [0.0, 2.0, 0.0],
-            ];
-            let vs: Vec<_> = pts
-                .iter()
-                .map(|p| t.make_vertex(Point3::new(p[0], p[1], p[2])))
-                .collect::<Result<_, _>>()?;
-            let mut es = Vec::new();
-            for i in 0..4 {
-                let (a, b) = (
-                    Point3::new(pts[i][0], pts[i][1], pts[i][2]),
-                    Point3::new(
-                        pts[(i + 1) % 4][0],
-                        pts[(i + 1) % 4][1],
-                        pts[(i + 1) % 4][2],
-                    ),
-                );
-                let d = b - a;
-                let c = t.shapes_mut()?.add_curve(sm_geom_api::CurveDef::Line(
-                    sm_geom_api::Line::new(a, d * (1.0 / d.norm()))?,
-                ))?;
-                es.push(t.make_edge(
-                    vs[i],
-                    vs[(i + 1) % 4],
-                    Some(sm_topo_api::CurveCarrier {
-                        curve: c,
-                        range: sm_geom_api::Interval::new(0.0, d.norm()),
-                        sense: Sense::Forward,
-                    }),
-                )?);
-            }
-            let lp: Vec<CoedgeSpec> = es
-                .iter()
-                .map(|e| CoedgeSpec {
-                    edge: *e,
-                    sense: Sense::Forward,
-                })
-                .collect();
-            Ok((t.make_face(&[&lp], None)?, es))
-        })
-        .expect("face");
+    let (face, edges) = sm_topo_api::fixtures::with_op(&mut topo, sm_topo_api::OpId(1), |t| {
+        let pts = [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 2.0, 0.0], [0.0, 2.0, 0.0]];
+        let vs: Vec<_> = pts.iter().map(|p| t.make_vertex(Point3::new(p[0], p[1], p[2]))).collect::<Result<_, _>>()?;
+        let mut es = Vec::new();
+        for i in 0..4 {
+            let (a, b) =
+                (Point3::new(pts[i][0], pts[i][1], pts[i][2]), Point3::new(pts[(i + 1) % 4][0], pts[(i + 1) % 4][1], pts[(i + 1) % 4][2]));
+            let d = b - a;
+            let c = t.shapes_mut()?.add_curve(sm_geom_api::CurveDef::Line(sm_geom_api::Line::new(a, d * (1.0 / d.norm()))?))?;
+            es.push(t.make_edge(
+                vs[i],
+                vs[(i + 1) % 4],
+                Some(sm_topo_api::CurveCarrier { curve: c, range: sm_geom_api::Interval::new(0.0, d.norm()), sense: Sense::Forward }),
+            )?);
+        }
+        let lp: Vec<CoedgeSpec> = es.iter().map(|e| CoedgeSpec { edge: *e, sense: Sense::Forward }).collect();
+        Ok((t.make_face(&[&lp], None)?, es))
+    })
+    .expect("face");
     let intent = counts(&[(edges[0], 4), (edges[1], 2), (edges[2], 4), (edges[3], 2)]);
-    let out = mesh_faces(
-        &topo,
-        &sm_model_api::Model::new(),
-        &[face],
-        &intent,
-        &Sequential,
-    )
-    .expect("mesh");
+    let out = mesh_faces(&topo, &sm_model_api::Model::new(), &[face], &intent, &Sequential).expect("mesh");
     assert_eq!(out.finished.mesh.cell_count(), 8);
     assert!((area(&out.finished.mesh) - 8.0).abs() < 1e-12);
 }
@@ -490,31 +303,16 @@ fn faces_without_a_carrier_are_meshed_in_three_dimensions_with_no_parameters() {
 #[test]
 fn output_is_bit_identical_across_executors_runs_and_threads() {
     let q = quarter_cylinder(2.0, 3.0);
-    let intent = counts(&[
-        (q.edges[0], 7),
-        (q.edges[1], 5),
-        (q.edges[2], 7),
-        (q.edges[3], 5),
-    ]);
+    let intent = counts(&[(q.edges[0], 7), (q.edges[1], 5), (q.edges[2], 7), (q.edges[3], 5)]);
     let hash = |threads: usize| {
         let out = if threads <= 1 {
             mesh_faces(&q.topo, &q.model, &[q.face], &intent, &Sequential)
         } else {
-            mesh_faces(
-                &q.topo,
-                &q.model,
-                &[q.face],
-                &intent,
-                &ScopedThreads(threads),
-            )
+            mesh_faces(&q.topo, &q.model, &[q.face], &intent, &ScopedThreads(threads))
         }
         .expect("mesh");
         let m = &out.finished.mesh;
-        (
-            sm_mesh_api::topology_hash(m),
-            sm_mesh_api::geometry_hash(m),
-            sm_testkit::check::mesh_hash(m),
-        )
+        (sm_mesh_api::topology_hash(m), sm_mesh_api::geometry_hash(m), sm_testkit::check::mesh_hash(m))
     };
     sm_testkit::determinism::check(2, 4, hash).expect("deterministic");
 }
@@ -525,12 +323,7 @@ fn sphere_band_nodes_sit_on_the_parameter_lattice_not_on_projected_chords() {
     // a projected 3-D blend of the same boundary is off by orders of magnitude more than 1e-12.
     let (r, lon, lat0, lat1) = (3.0, FRAC_PI_2, PI / 6.0, PI / 3.0);
     let b = sphere_band(r, lon, lat0, lat1);
-    let intent = counts(&[
-        (b.edges[0], 5),
-        (b.edges[1], 4),
-        (b.edges[2], 5),
-        (b.edges[3], 4),
-    ]);
+    let intent = counts(&[(b.edges[0], 5), (b.edges[1], 4), (b.edges[2], 5), (b.edges[3], 4)]);
     let out = mesh_faces(&b.topo, &b.model, &[b.face], &intent, &Sequential).expect("mesh");
     let m = &out.finished.mesh;
     assert!(validate(m).is_empty(), "{:?}", validate(m));
@@ -539,19 +332,12 @@ fn sphere_band_nodes_sit_on_the_parameter_lattice_not_on_projected_chords() {
         .flat_map(|j| {
             (0..=5).map(move |i| {
                 let (lam, phi) = (lon * i as f64 / 5.0, lat0 + (lat1 - lat0) * j as f64 / 4.0);
-                [
-                    r * phi.cos() * lam.cos(),
-                    r * phi.cos() * lam.sin(),
-                    r * phi.sin(),
-                ]
+                [r * phi.cos() * lam.cos(), r * phi.cos() * lam.sin(), r * phi.sin()]
             })
         })
         .collect();
     let got = points(m);
-    assert!(
-        got.iter()
-            .all(|p| ((p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt() - r).abs() < 1e-12)
-    );
+    assert!(got.iter().all(|p| ((p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt() - r).abs() < 1e-12));
     assert_same_point_set(&got, &want, 1e-12);
 }
 
@@ -571,20 +357,13 @@ fn a_five_sided_face_meshes_as_four_logical_sides_once_a_corner_is_demoted() {
     let out = mesh_faces(&p.topo, &p.model, &[p.face], &intent, &Sequential).expect("mesh");
     let layout = out.plan.layout(p.face).expect("layout");
     assert_eq!(layout.sides.len(), 4);
-    assert_eq!(
-        layout.sides.iter().map(|s| s.coedges.len()).sum::<usize>(),
-        5
-    );
+    assert_eq!(layout.sides.iter().map(|s| s.coedges.len()).sum::<usize>(), 5);
     let m = &out.finished.mesh;
     assert!(validate(m).is_empty(), "{:?}", validate(m));
     // The quads are a planar partition of the pentagon: total area is the pentagon's, to the
     // accuracy of the straight-sided cells (exact: all sides are straight).
     let pentagon = 2.5 * (TAU_5).sin();
-    assert!(
-        (area(m) - pentagon).abs() < 1e-9,
-        "{} vs {pentagon}",
-        area(m)
-    );
+    assert!((area(m) - pentagon).abs() < 1e-9, "{} vs {pentagon}", area(m));
 }
 
 const TAU_5: f64 = 2.0 * PI / 5.0;
@@ -610,21 +389,11 @@ fn assert_quads_follow_face_normal(m: &dyn MeshRead, topo: &sm_topo_api::CellCom
 #[test]
 fn quads_follow_the_face_normal_on_the_parameter_space_path() {
     let q = quarter_cylinder(2.0, 3.0);
-    let intent = counts(&[
-        (q.edges[0], 6),
-        (q.edges[1], 4),
-        (q.edges[2], 6),
-        (q.edges[3], 4),
-    ]);
+    let intent = counts(&[(q.edges[0], 6), (q.edges[1], 4), (q.edges[2], 6), (q.edges[3], 4)]);
     let out = mesh_faces(&q.topo, &q.model, &[q.face], &intent, &Sequential).expect("mesh");
     assert_quads_follow_face_normal(&out.finished.mesh, &q.topo);
     let b = sphere_band(3.0, FRAC_PI_2, PI / 6.0, PI / 3.0);
-    let intent = counts(&[
-        (b.edges[0], 5),
-        (b.edges[1], 4),
-        (b.edges[2], 5),
-        (b.edges[3], 4),
-    ]);
+    let intent = counts(&[(b.edges[0], 5), (b.edges[1], 4), (b.edges[2], 5), (b.edges[3], 4)]);
     let out = mesh_faces(&b.topo, &b.model, &[b.face], &intent, &Sequential).expect("mesh");
     assert_quads_follow_face_normal(&out.finished.mesh, &b.topo);
 }
@@ -658,10 +427,7 @@ fn three_quarters_of_a_cylinder_without_pcurves_meshes_through_the_projection_fa
     let patch = out.patches.get(Target::Surface(c.face)).expect("patch");
     let grid = patch.grid.as_ref().expect("grid");
     let key = grid.at(1, 1).expect("interior key");
-    assert!(matches!(
-        out.patches.node(key).expect("node").1,
-        sm_mesh_api::Param::Surface(_)
-    ));
+    assert!(matches!(out.patches.node(key).expect("node").1, sm_mesh_api::Param::Surface(_)));
 }
 
 #[test]
@@ -703,21 +469,9 @@ fn sized(size: f64) -> MeshIntent {
 #[test]
 fn a_re_entrant_l_shape_meshes_validly_with_its_corner_forced() {
     // 270 degree corner: map is the last resort (score 10), the picker forces it to a Side.
-    let l = polygon(
-        &[
-            [0.0, 0.0, 0.0],
-            [4.0, 0.0, 0.0],
-            [4.0, 2.0, 0.0],
-            [2.0, 2.0, 0.0],
-            [2.0, 4.0, 0.0],
-            [0.0, 4.0, 0.0],
-        ],
-        [0.0, 0.0, 1.0],
-    );
-    assert!(matches!(
-        applicability(&registry(), &l),
-        Applicability::Applicable { score: 10, .. }
-    ));
+    let l =
+        polygon(&[[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 2.0, 0.0], [2.0, 2.0, 0.0], [2.0, 4.0, 0.0], [0.0, 4.0, 0.0]], [0.0, 0.0, 1.0]);
+    assert!(matches!(applicability(&registry(), &l), Applicability::Applicable { score: 10, .. }));
     let out = mesh_faces(&l.topo, &l.model, &[l.face], &sized(0.5), &Sequential).expect("mesh");
     let m = &out.finished.mesh;
     assert!(validate(m).is_empty(), "{:?}", validate(m));
@@ -728,27 +482,11 @@ fn a_re_entrant_l_shape_meshes_validly_with_its_corner_forced() {
 #[test]
 fn a_dart_whose_forced_corners_fold_is_a_typed_quality_failure_not_a_panic() {
     // Quadrilateral with one reflex corner: the forced End corners make the blend fold.
-    let d = polygon(
-        &[
-            [0.0, 0.0, 0.0],
-            [4.0, 0.0, 0.0],
-            [1.0, 1.0, 0.0],
-            [0.0, 4.0, 0.0],
-        ],
-        [0.0, 0.0, 1.0],
-    );
-    assert!(matches!(
-        applicability(&registry(), &d),
-        Applicability::Applicable { score: 10, .. }
-    ));
+    let d = polygon(&[[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 4.0, 0.0]], [0.0, 0.0, 1.0]);
+    assert!(matches!(applicability(&registry(), &d), Applicability::Applicable { score: 10, .. }));
     match mesh_faces(&d.topo, &d.model, &[d.face], &sized(0.5), &Sequential) {
         Err(SchemeError::NoApplicableScheme { tried, .. }) => {
-            assert!(
-                tried
-                    .iter()
-                    .any(|a| a.message.contains("Quality") && a.message.contains("folds over")),
-                "{tried:?}"
-            );
+            assert!(tried.iter().any(|a| a.message.contains("Quality") && a.message.contains("folds over")), "{tried:?}");
         }
         other => panic!("expected a Quality fold, got {:?}", other.map(|_| ())),
     }
@@ -782,42 +520,26 @@ fn a_layout_with_three_sides_is_a_not_applicable_failure_in_the_interval_phase()
     let sel = [r.face];
     let input = MeshInput::new(&r.topo, &r.model, &WholeFaces, &sel);
     let err = driver
-        .mesh(
-            &input,
-            &counts(&[]),
-            &Sequential,
-            sm_mesh::MeshBuilder::surface(),
-            &mut sm_mesh_api::SerialAlloc::new(),
-        )
+        .mesh(&input, &counts(&[]), &Sequential, sm_mesh::MeshBuilder::surface(), &mut sm_mesh_api::SerialAlloc::new())
         .err()
         .expect("error");
     let text = err.to_string();
     // The failure is raised by `interval_constraints` (the first place the side count is read).
-    assert!(
-        text.contains("NotApplicable") && text.contains("3 logical sides; map needs four"),
-        "{text}"
-    );
+    assert!(text.contains("NotApplicable") && text.contains("3 logical sides; map needs four"), "{text}");
 }
 
 #[test]
 fn generate_rejects_a_layout_with_a_side_count_other_than_four() {
     use sm_scheme_api::{FailureKind, GenCtx, Params, Scheme};
     let r = rectangle(10.0, 6.0);
-    let intent = counts(&[
-        (r.edges[0], 5),
-        (r.edges[1], 3),
-        (r.edges[2], 5),
-        (r.edges[3], 3),
-    ]);
+    let intent = counts(&[(r.edges[0], 5), (r.edges[1], 3), (r.edges[2], 5), (r.edges[3], 3)]);
     let out = mesh_faces(&r.topo, &r.model, &[r.face], &intent, &Sequential).expect("mesh");
     let mut plan = out.plan.clone();
     plan.layouts[0].sides.pop();
     let sel = [r.face];
     let input = MeshInput::new(&r.topo, &r.model, &WholeFaces, &sel);
     let cx = GenCtx::new(&input, &plan, &out.patches, None);
-    let err = sm_scheme_map::SurfaceMap
-        .generate(&cx, Target::Surface(r.face), &Params::default())
-        .expect_err("three sides");
+    let err = sm_scheme_map::SurfaceMap.generate(&cx, Target::Surface(r.face), &Params::default()).expect_err("three sides");
     assert_eq!(err.kind, FailureKind::NotApplicable, "{err:?}");
     assert!(err.reason.contains("3 logical sides"), "{}", err.reason);
 }
@@ -827,23 +549,13 @@ fn map_agrees_exactly_with_the_reference_stub_on_the_six_brick_faces() {
     let (topo, ids, model) = brick_setup([1.0, 1.5, 2.0]);
     let intent = counts(&[(ids.edges[0], 2), (ids.edges[4], 3), (ids.edges[8], 4)]);
     let mut stub_reg = sm_scheme_api::SchemeRegistry::new();
-    stub_reg
-        .register(Box::new(sm_scheme_api::stubs::Equal))
-        .expect("equal");
-    stub_reg
-        .register(Box::new(sm_scheme_api::stubs::Map))
-        .expect("stub map");
+    stub_reg.register(Box::new(sm_scheme_api::stubs::Equal)).expect("equal");
+    stub_reg.register(Box::new(sm_scheme_api::stubs::Map)).expect("stub map");
     let solver = sm_scheme_api::ReferenceIntervalSolver::default();
     let driver = sm_scheme_api::Driver::new(&stub_reg, &solver, &sm_scheme_api::ReferenceCornerPicker);
     let input = MeshInput::new(&topo, &model, &WholeFaces, &ids.faces);
     let reference = driver
-        .mesh(
-            &input,
-            &intent,
-            &Sequential,
-            sm_mesh::MeshBuilder::surface(),
-            &mut sm_mesh_api::SerialAlloc::new(),
-        )
+        .mesh(&input, &intent, &Sequential, sm_mesh::MeshBuilder::surface(), &mut sm_mesh_api::SerialAlloc::new())
         .expect("stub mesh");
     let real = mesh_faces(&topo, &model, &ids.faces, &intent, &Sequential).expect("real mesh");
     let (a, b) = (&real.finished.mesh, &reference.finished.mesh);
@@ -851,11 +563,7 @@ fn map_agrees_exactly_with_the_reference_stub_on_the_six_brick_faces() {
     assert_eq!(sm_mesh_api::geometry_hash(a), sm_mesh_api::geometry_hash(b));
     let (pa, pb) = (points(a), points(b));
     assert_eq!(pa.len(), pb.len());
-    let max_diff = pa
-        .iter()
-        .zip(&pb)
-        .flat_map(|(p, q)| (0..3).map(move |k| (p[k] - q[k]).abs()))
-        .fold(0.0, f64::max);
+    let max_diff = pa.iter().zip(&pb).flat_map(|(p, q)| (0..3).map(move |k| (p[k] - q[k]).abs())).fold(0.0, f64::max);
     assert_eq!(max_diff, 0.0);
     for f in &ids.faces {
         let ga = real.patches.get(Target::Surface(*f)).and_then(|p| p.grid.as_ref());

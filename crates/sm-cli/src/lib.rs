@@ -25,9 +25,8 @@ use std::path::{Path, PathBuf};
 use clap::Parser;
 use serde_json::Value;
 use sm_protocol::{
-    ApplyResult, Endpoint, EntityId, ExportFormat, ExportResult, ExportSource, Hash256, HashResult,
-    INTERNAL_ERROR, INVALID_PARAMS, RecordCheck, RecordForks, Request, Rev, RpcError,
-    ScriptRecordResult, ScriptResult, StatusResult,
+    ApplyResult, Endpoint, EntityId, ExportFormat, ExportResult, ExportSource, Hash256, HashResult, INTERNAL_ERROR, INVALID_PARAMS,
+    RecordCheck, RecordForks, Request, Rev, RpcError, ScriptRecordResult, ScriptResult, StatusResult,
 };
 
 pub use args::{Cli, Command, Format, Global, OverlapArg, QualityProfile, SourceArg};
@@ -97,19 +96,14 @@ pub fn connect_standard(settings: &Settings) -> Result<Box<dyn Endpoint>, String
     let author = settings.author.clone();
     let time = settings.fixed_time.clone();
     // A factory (not `Server::new`) so `session.open` can build the opened project's workspace.
-    let server = sm_server::Server::from_factory(move || {
-        sm_server::standard_with(author.clone(), time.clone())
-    })
-    .map_err(|e| e.to_string())?;
+    let server =
+        sm_server::Server::from_factory(move || sm_server::standard_with(author.clone(), time.clone())).map_err(|e| e.to_string())?;
     Ok(Box::new(server))
 }
 
 /// The nearest directory at or above `start` that holds a `project.toml`.
 pub fn discover_project(start: &Path) -> Option<PathBuf> {
-    start
-        .ancestors()
-        .find(|d| d.join("project.toml").is_file())
-        .map(Path::to_path_buf)
+    start.ancestors().find(|d| d.join("project.toml").is_file()).map(Path::to_path_buf)
 }
 
 /// A failed command: the exit code and the error reported to the user.
@@ -122,33 +116,17 @@ pub(crate) struct Failure {
 
 impl Failure {
     pub(crate) fn usage(msg: impl Into<String>) -> Self {
-        Self {
-            exit: 2,
-            err: RpcError::new(INVALID_PARAMS, "usage", msg),
-            quiet: false,
-        }
+        Self { exit: 2, err: RpcError::new(INVALID_PARAMS, "usage", msg), quiet: false }
     }
     pub(crate) fn local(msg: impl Into<String>) -> Self {
-        Self {
-            exit: 1,
-            err: RpcError::new(INTERNAL_ERROR, "io", msg),
-            quiet: false,
-        }
+        Self { exit: 1, err: RpcError::new(INTERNAL_ERROR, "io", msg), quiet: false }
     }
     pub(crate) fn rpc(err: RpcError) -> Self {
-        Self {
-            exit: 1,
-            err,
-            quiet: false,
-        }
+        Self { exit: 1, err, quiet: false }
     }
     /// Exit 1 after the report was printed (an invalid mesh); nothing more is written.
     pub(crate) fn reported() -> Self {
-        Self {
-            exit: 1,
-            err: RpcError::new(INVALID_PARAMS, "invalid-mesh", "the mesh is not valid"),
-            quiet: true,
-        }
+        Self { exit: 1, err: RpcError::new(INVALID_PARAMS, "invalid-mesh", "the mesh is not valid"), quiet: true }
     }
 }
 
@@ -162,11 +140,7 @@ where
     T: Into<OsString> + Clone,
 {
     let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
-    let want_json = args
-        .iter()
-        .skip(1)
-        .take_while(|a| *a != "--")
-        .any(|a| a == "--json");
+    let want_json = args.iter().skip(1).take_while(|a| *a != "--").any(|a| a == "--json");
     let cli = match Cli::try_parse_from(&args) {
         Ok(c) => c,
         Err(e) => {
@@ -209,23 +183,15 @@ fn settings_of(cli: &Cli) -> Res<Settings> {
     if let Some(t) = &cli.global.fixed_time
         && !is_rfc3339_utc(t)
     {
-        return Err(Failure::usage(format!(
-            "--fixed-time `{t}` is not YYYY-MM-DDTHH:MM:SSZ"
-        )));
+        return Err(Failure::usage(format!("--fixed-time `{t}` is not YYYY-MM-DDTHH:MM:SSZ")));
     }
     let project = match (&cli.global.project, cli.global.memory) {
         (Some(p), _) => Some(p.clone()),
         (None, true) => None,
         (None, false) if matches!(cli.command, Command::New { .. } | Command::Help { .. }) => None,
-        (None, false) => std::env::current_dir()
-            .ok()
-            .and_then(|d| discover_project(&d)),
+        (None, false) => std::env::current_dir().ok().and_then(|d| discover_project(&d)),
     };
-    Ok(Settings {
-        project,
-        author: cli.global.author.clone(),
-        fixed_time: cli.global.fixed_time.clone(),
-    })
+    Ok(Settings { project, author: cli.global.author.clone(), fixed_time: cli.global.fixed_time.clone() })
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ` with every field in range (day checked against the month and leap years).
@@ -257,16 +223,11 @@ fn is_rfc3339_utc(s: &str) -> bool {
 
 fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
     if let (Command::New { .. }, Some(p)) = (&cli.command, &cli.global.project) {
-        return Err(Failure::usage(format!(
-            "`new` takes the directory as its argument; -p {} would be ignored",
-            p.display()
-        )));
+        return Err(Failure::usage(format!("`new` takes the directory as its argument; -p {} would be ignored", p.display())));
     }
     #[cfg(not(feature = "ws"))]
     if let Command::Serve { ws: Some(addr), .. } = &cli.command {
-        return Err(Failure::usage(format!(
-            "--ws {addr}: this build has no WebSocket transport (sm-server's `ws` feature); use --stdio"
-        )));
+        return Err(Failure::usage(format!("--ws {addr}: this build has no WebSocket transport (sm-server's `ws` feature); use --stdio")));
     }
     let settings = settings_of(cli)?;
     let mut ep = connect(&settings).map_err(Failure::local)?;
@@ -276,29 +237,14 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
         (Command::New { dir }, _) => {
             // `session.open{create:true}` would open an existing project and report it as created.
             if dir.join("project.toml").is_file() {
-                return Err(Failure::local(format!(
-                    "{} already holds a project; `new` does not reuse it",
-                    dir.display()
-                )));
+                return Err(Failure::local(format!("{} already holds a project; `new` does not reuse it", dir.display())));
             }
-            call(
-                ep,
-                Request::Open {
-                    path: path_str(dir),
-                    create: true,
-                },
-            )?;
+            call(ep, Request::Open { path: path_str(dir), create: true })?;
             opened = true;
         }
         (cmd, Some(dir)) => {
             // `run` builds a project from nothing (plan §4.3), so it may create the directory.
-            call(
-                ep,
-                Request::Open {
-                    path: path_str(dir),
-                    create: matches!(cmd, Command::Run { .. }),
-                },
-            )?;
+            call(ep, Request::Open { path: path_str(dir), create: matches!(cmd, Command::Run { .. }) })?;
             opened = true;
         }
         _ => {}
@@ -309,11 +255,7 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
         // followed by an error object (`--json` is exactly one line).
         let mut buf = Vec::new();
         {
-            let mut inner = Io {
-                stdin: &mut *io.stdin,
-                stdout: &mut buf,
-                stderr: &mut *io.stderr,
-            };
+            let mut inner = Io { stdin: &mut *io.stdin, stdout: &mut buf, stderr: &mut *io.stderr };
             dispatch(cli, ep, &mut inner)?;
         }
         call(ep, Request::Save)?;
@@ -357,25 +299,15 @@ pub(crate) fn parse_rev(s: &str) -> Res<Rev> {
 }
 
 fn parse_hash(s: &str) -> Res<Hash256> {
-    s.parse::<Hash256>()
-        .map_err(|_| Failure::usage(format!("`{s}` is not a 64-digit lowercase hex node hash")))
+    s.parse::<Hash256>().map_err(|_| Failure::usage(format!("`{s}` is not a 64-digit lowercase hex node hash")))
 }
 
 fn parse_mesh(m: Option<&str>) -> Res<Option<EntityId>> {
-    m.map(|m| {
-        m.parse::<EntityId>()
-            .map_err(|e| Failure::usage(format!("--mesh `{m}`: {e}")))
-    })
-    .transpose()
+    m.map(|m| m.parse::<EntityId>().map_err(|e| Failure::usage(format!("--mesh `{m}`: {e}")))).transpose()
 }
 
 /// One `Request::Query` whose input is `{mesh?, ...extra}`.
-fn mesh_query(
-    ep: &mut dyn Endpoint,
-    name: &str,
-    mesh: Option<EntityId>,
-    extra: Vec<(&str, Value)>,
-) -> Res<Value> {
+fn mesh_query(ep: &mut dyn Endpoint, name: &str, mesh: Option<EntityId>, extra: Vec<(&str, Value)>) -> Res<Value> {
     let mut input = serde_json::Map::new();
     if let Some(m) = mesh {
         input.insert("mesh".to_owned(), Value::String(m.to_string()));
@@ -383,28 +315,14 @@ fn mesh_query(
     for (k, v) in extra {
         input.insert(k.to_owned(), v);
     }
-    call(
-        ep,
-        Request::Query {
-            name: name.to_owned(),
-            input: Value::Object(input),
-            at: None,
-        },
-    )
+    call(ep, Request::Query { name: name.to_owned(), input: Value::Object(input), at: None })
 }
 
 /// Stage a file through `session.stage` (a script line, so any endpoint can do it): `{sha256, bytes}`.
 fn stage_file(ep: &mut dyn Endpoint, file: &Path) -> Res<Value> {
     let full = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
     let quoted = lang_string(&path_str(&full))?;
-    let v = call(
-        ep,
-        Request::ScriptRun {
-            text: format!("session.stage({quoted})\n"),
-            path: None,
-            includes: BTreeMap::new(),
-        },
-    )?;
+    let v = call(ep, Request::ScriptRun { text: format!("session.stage({quoted})\n"), path: None, includes: BTreeMap::new() })?;
     v["events"]
         .as_array()
         .and_then(|e| e.iter().find(|e| e["event"] == "session"))
@@ -424,15 +342,12 @@ fn lang_string(s: &str) -> Res<String> {
 fn json_arg(s: &str, io: &mut Io<'_>) -> Res<Value> {
     let text = if s == "-" {
         let mut t = String::new();
-        io.stdin
-            .read_to_string(&mut t)
-            .map_err(|e| Failure::local(format!("reading stdin: {e}")))?;
+        io.stdin.read_to_string(&mut t).map_err(|e| Failure::local(format!("reading stdin: {e}")))?;
         t
     } else {
         s.to_owned()
     };
-    serde_json::from_str(&text)
-        .map_err(|e| Failure::usage(format!("params are not valid JSON: {e}")))
+    serde_json::from_str(&text).map_err(|e| Failure::usage(format!("params are not valid JSON: {e}")))
 }
 
 fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
@@ -449,33 +364,18 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             )
         }
         Command::Run { script, print_hash } => {
-            let text = std::fs::read_to_string(script).map_err(|e| {
-                Failure::usage(format!("cannot read script {}: {e}", script.display()))
-            })?;
+            let text =
+                std::fs::read_to_string(script).map_err(|e| Failure::usage(format!("cannot read script {}: {e}", script.display())))?;
             let includes = includes_of(script, &text);
-            let req = Request::ScriptRun {
-                text,
-                path: Some(path_str(script)),
-                includes,
-            };
+            let req = Request::ScriptRun { text, path: Some(path_str(script)), includes };
             let v = call(ep, req)?;
             let r: ScriptResult = typed(v.clone(), "script.run")?;
             render::script(io, json, &r, &v, *print_hash);
             Ok(())
         }
-        Command::Record {
-            forks,
-            check,
-            verify,
-            raw,
-            output,
-        } => {
+        Command::Record { forks, check, verify, raw, output } => {
             let req = Request::ScriptRecord {
-                forks: if forks == "refs" {
-                    RecordForks::Refs
-                } else {
-                    RecordForks::Head
-                },
+                forks: if forks == "refs" { RecordForks::Refs } else { RecordForks::Head },
                 check: match check.as_str() {
                     "none" => RecordCheck::None,
                     "every" => RecordCheck::Every,
@@ -487,41 +387,24 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             let v = call(ep, req)?;
             let r: ScriptRecordResult = typed(v.clone(), "script.record")?;
             if let Some(path) = output {
-                std::fs::write(path, &r.text).map_err(|e| {
-                    Failure::local(format!("cannot write {}: {e}", path.display()))
-                })?;
+                std::fs::write(path, &r.text).map_err(|e| Failure::local(format!("cannot write {}: {e}", path.display())))?;
             }
             render::record(io, json, &r, &v, output.as_deref());
             if r.verified == Some(false) {
                 return Err(Failure {
                     exit: 1,
-                    err: RpcError::new(
-                        INTERNAL_ERROR,
-                        "record-unverified",
-                        "replaying the recorded script did not reproduce the hashes",
-                    ),
+                    err: RpcError::new(INTERNAL_ERROR, "record-unverified", "replaying the recorded script did not reproduce the hashes"),
                     quiet: json,
                 });
             }
             Ok(())
         }
-        Command::Apply {
-            op,
-            params,
-            payload_version,
-        } => {
+        Command::Apply { op, params, payload_version } => {
             let params = json_arg(params, io)?;
             if !params.is_object() {
                 return Err(Failure::usage("params must be a JSON object"));
             }
-            let v = call(
-                ep,
-                Request::Apply {
-                    op: op.clone(),
-                    params,
-                    version: *payload_version,
-                },
-            )?;
+            let v = call(ep, Request::Apply { op: op.clone(), params, version: *payload_version })?;
             let r: ApplyResult = typed(v.clone(), "apply")?;
             render::apply(io, json, op, &r, &v);
             Ok(())
@@ -532,14 +415,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
                 None => Value::Null,
             };
             let at = at.as_deref().map(parse_rev).transpose()?;
-            let v = call(
-                ep,
-                Request::Query {
-                    name: name.clone(),
-                    input,
-                    at,
-                },
-            )?;
+            let v = call(ep, Request::Query { name: name.clone(), input, at })?;
             render::value(io, json, &v);
             Ok(())
         }
@@ -547,24 +423,12 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             let from = from.as_deref().map(parse_hash).transpose()?;
             let st = call(ep, Request::Status)?;
             let status: StatusResult = typed(st.clone(), "timeline.status")?;
-            let log = call(
-                ep,
-                Request::Log {
-                    from,
-                    limit: *limit,
-                },
-            )?;
+            let log = call(ep, Request::Log { from, limit: *limit })?;
             render::log(io, json, &status, &st, &log)
         }
         Command::Status => {
             let v = call(ep, Request::Status)?;
-            render::status(
-                io,
-                json,
-                &typed::<StatusResult>(v.clone(), "timeline.status")?,
-                &v,
-                None,
-            )
+            render::status(io, json, &typed::<StatusResult>(v.clone(), "timeline.status")?, &v, None)
         }
         Command::Hash { at, layers } => {
             let at = at.as_deref().map(parse_rev).transpose()?;
@@ -576,50 +440,20 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
         Command::Checkout { rev } => {
             let rev = parse_rev(rev)?;
             let v = call(ep, Request::Checkout { rev })?;
-            render::status(
-                io,
-                json,
-                &typed::<StatusResult>(v.clone(), "timeline.checkout")?,
-                &v,
-                None,
-            )
+            render::status(io, json, &typed::<StatusResult>(v.clone(), "timeline.checkout")?, &v, None)
         }
         Command::Fork { name, at } => {
             let at = at.as_deref().map(parse_hash).transpose()?;
-            let v = call(
-                ep,
-                Request::Branch {
-                    name: name.clone(),
-                    at,
-                },
-            )?;
-            render::status(
-                io,
-                json,
-                &typed::<StatusResult>(v.clone(), "timeline.branch")?,
-                &v,
-                None,
-            )
+            let v = call(ep, Request::Branch { name: name.clone(), at })?;
+            render::status(io, json, &typed::<StatusResult>(v.clone(), "timeline.branch")?, &v, None)
         }
         Command::Undo => {
             let v = call(ep, Request::Undo)?;
-            render::status(
-                io,
-                json,
-                &typed::<StatusResult>(v.clone(), "timeline.undo")?,
-                &v,
-                None,
-            )
+            render::status(io, json, &typed::<StatusResult>(v.clone(), "timeline.undo")?, &v, None)
         }
         Command::Redo => {
             let v = call(ep, Request::Redo)?;
-            render::status(
-                io,
-                json,
-                &typed::<StatusResult>(v.clone(), "timeline.redo")?,
-                &v,
-                None,
-            )
+            render::status(io, json, &typed::<StatusResult>(v.clone(), "timeline.redo")?, &v, None)
         }
         Command::Export {
             file,
@@ -694,13 +528,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             render::staged(io, json, file, &staged);
             Ok(())
         }
-        Command::ImportOpenmc {
-            geometry,
-            materials,
-            overlap,
-            max_cells,
-            no_reuse_lattices,
-        } => {
+        Command::ImportOpenmc { geometry, materials, overlap, max_cells, no_reuse_lattices } => {
             let by_hash = |ep: &mut dyn Endpoint, f: &Path| -> Res<Value> {
                 let r = stage_file(ep, f)?;
                 Ok(serde_json::json!({ "sha256": r["sha256"] }))
@@ -724,14 +552,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
                 params.insert("options".to_owned(), Value::Object(opts));
             }
             let op = "model.import_openmc";
-            let v = call(
-                ep,
-                Request::Apply {
-                    op: op.to_owned(),
-                    params: Value::Object(params),
-                    version: None,
-                },
-            )?;
+            let v = call(ep, Request::Apply { op: op.to_owned(), params: Value::Object(params), version: None })?;
             let r: ApplyResult = typed(v.clone(), "apply")?;
             render::apply(io, json, op, &r, &v);
             Ok(())
@@ -744,11 +565,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             }
             Ok(())
         }
-        Command::Quality {
-            mesh,
-            profile,
-            worst,
-        } => {
+        Command::Quality { mesh, profile, worst } => {
             let mut extra = Vec::new();
             if let Some(p) = profile {
                 extra.push(("profile", Value::from(p.name())));
@@ -767,8 +584,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             #[cfg(not(feature = "ws"))]
             Some(_) => unreachable!("rejected in execute"),
         },
-        Command::Mcp => sm_mcp::run_stdio(ep, &mut *io.stdin, &mut *io.stdout)
-            .map_err(|e| Failure::local(format!("mcp: {e}"))),
+        Command::Mcp => sm_mcp::run_stdio(ep, &mut *io.stdin, &mut *io.stdout).map_err(|e| Failure::local(format!("mcp: {e}"))),
         Command::Help { op } => {
             let v = call(ep, Request::Catalog)?;
             let cat = typed(v.clone(), "catalog")?;
@@ -781,8 +597,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
 /// connection, static files on plain `GET`.
 #[cfg(feature = "ws")]
 fn serve_ws(ep: &mut dyn Endpoint, addr: &str, io: &mut Io<'_>) -> Res<()> {
-    let listener = std::net::TcpListener::bind(addr)
-        .map_err(|e| Failure::local(format!("cannot listen on {addr}: {e}")))?;
+    let listener = std::net::TcpListener::bind(addr).map_err(|e| Failure::local(format!("cannot listen on {addr}: {e}")))?;
     if let Ok(bound) = listener.local_addr() {
         let _ = writeln!(io.stderr, "smesh: serving the viewer and WebSocket at http://{bound}/");
     }
@@ -796,10 +611,7 @@ fn serve_stdio(ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
     let mut line = String::new();
     loop {
         line.clear();
-        let n = io
-            .stdin
-            .read_line(&mut line)
-            .map_err(|e| Failure::local(format!("reading stdin: {e}")))?;
+        let n = io.stdin.read_line(&mut line).map_err(|e| Failure::local(format!("reading stdin: {e}")))?;
         if n == 0 {
             return Ok(());
         }
@@ -808,9 +620,7 @@ fn serve_stdio(ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
         }
         let resp = ep.handle_text(line.trim_end());
         let text = serde_json::to_string(&resp).map_err(|e| Failure::local(e.to_string()))?;
-        writeln!(io.stdout, "{text}")
-            .and_then(|()| io.stdout.flush())
-            .map_err(|e| Failure::local(format!("writing stdout: {e}")))?;
+        writeln!(io.stdout, "{text}").and_then(|()| io.stdout.flush()).map_err(|e| Failure::local(format!("writing stdout: {e}")))?;
     }
 }
 

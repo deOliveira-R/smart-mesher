@@ -24,9 +24,8 @@ fn block(n: u32) -> ReferenceMesh {
 }
 
 fn benches(c: &mut Criterion) {
-    let hex: Vec<[f64; 3]> = vec![
-        [0., 0., 0.], [1., 0., 0.], [1.1, 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.2], [0., 1., 1.],
-    ];
+    let hex: Vec<[f64; 3]> =
+        vec![[0., 0., 0.], [1., 0., 0.], [1.1, 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.2], [0., 1., 1.]];
     let ctx = Context::default();
     c.bench_function("element/hex_scaled_jacobian", |b| b.iter(|| eval(Metric::ScaledJacobian, CellShape::Hex, black_box(&hex), &ctx)));
     c.bench_function("element/hex_condition", |b| b.iter(|| eval(Metric::Condition, CellShape::Hex, black_box(&hex), &ctx)));

@@ -13,7 +13,7 @@ use crate::core::NONE;
 use crate::tracker::MeshTracker;
 use crate::vec3::{finite3, linf, madd};
 use rayon::prelude::*;
-use sm_rt_api::{CellId, FireResult, RegionId, Result, RtError, Scratch, StepEnd, Tracker, TrackState};
+use sm_rt_api::{CellId, FireResult, RegionId, Result, RtError, Scratch, StepEnd, TrackState, Tracker};
 
 /// Per-region face BVHs.
 #[derive(Debug)]
@@ -221,7 +221,10 @@ mod tests {
         let mut cells = vec![];
         for k in 0..nz {
             for i in 0..ns {
-                cells.push(CellSpec::Template(CellShape::Wedge, vec![ax(k), ix(k, i), ix(k, i + 1), ax(k + 1), ix(k + 1, i), ix(k + 1, i + 1)]));
+                cells.push(CellSpec::Template(
+                    CellShape::Wedge,
+                    vec![ax(k), ix(k, i), ix(k, i + 1), ax(k + 1), ix(k + 1, i), ix(k + 1, i + 1)],
+                ));
             }
         }
         let mut mesh = build_mesh(&pts, &cells, &mut SerialAlloc::new()).expect("fan");

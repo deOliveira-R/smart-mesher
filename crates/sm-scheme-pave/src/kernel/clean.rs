@@ -6,8 +6,8 @@
 //! operation whose neighbourhood an earlier one in the same pass already changed, so the result
 //! is deterministic.
 
-use sm_fmath::FMath;
 use super::smooth::quad_valid;
+use sm_fmath::FMath;
 
 /// A changed quad may have a worst corner sine this fraction of the old one at least.
 const KEEP: f64 = 0.9;

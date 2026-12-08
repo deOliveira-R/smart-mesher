@@ -5,10 +5,10 @@
 //! applied. The IR wants the inverse (universe point to cell frame), `r = M^T u + t`.
 //! `M` comes from three angles `(phi, theta, psi)` in degrees, or from nine row-major entries.
 
-use sm_fmath::FMath;
 use super::{Ctx, invalid, numbers, unsupported};
 use crate::ImportError;
 use sm_core::{Transform, Vector3};
+use sm_fmath::FMath;
 
 /// OpenMC's matrix for the angles (degrees): the product `Rz(-psi) Ry(-theta) Rx(-phi)`.
 fn from_angles(a: [f64; 3]) -> [[f64; 3]; 3] {
@@ -61,7 +61,8 @@ fn check_rotation(cx: &Ctx, m: &[[f64; 3]; 3]) -> Result<(), ImportError> {
             }
         }
     }
-    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
     if det < 0.0 {
         return Err(unsupported(cx, "rotation matrix is a reflection (determinant -1)".into()));
     }

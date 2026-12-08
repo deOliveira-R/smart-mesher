@@ -1,7 +1,7 @@
 //! Smart-Laplacian smoothing of the interior points in the metric frame.
 
-use sm_fmath::FMath;
 use super::metric::Met;
+use sm_fmath::FMath;
 use sm_math::{Sign, orient2d};
 
 /// Minimum corner sine of a quad, in the metric frame of its first vertex. Negative when a

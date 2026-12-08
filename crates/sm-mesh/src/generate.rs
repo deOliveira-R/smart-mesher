@@ -7,10 +7,7 @@
 use crate::{Mesh, MeshBuilder};
 use rayon::prelude::*;
 use sm_core::{EntityId, EntityKind, Point3};
-use sm_mesh_api::{
-    CellShape, Classification, FaceIx, Finished, MeshBuild, MeshEntityRef, MeshError, Result,
-    SerialAlloc, Side, VertexIx,
-};
+use sm_mesh_api::{CellShape, Classification, FaceIx, Finished, MeshBuild, MeshEntityRef, MeshError, Result, SerialAlloc, Side, VertexIx};
 
 fn model(kind: EntityKind, serial: usize) -> Option<Classification> {
     EntityId::new(kind, serial as u64).map(Classification::on)
@@ -54,14 +51,7 @@ fn cell_verts(m: [usize; 3], i: usize, j: usize, k: usize) -> [VertexIx; 8] {
 /// Which model face (axis, side) each template face of cell `(i, j, k)` lies on, if any.
 /// Template face order: -z, +z, -y, +x, +y, -x.
 fn faces_on(n: [usize; 3], i: usize, j: usize, k: usize) -> [(usize, usize, bool); 6] {
-    [
-        (2, 0, k == 0),
-        (2, 1, k + 1 == n[2]),
-        (1, 0, j == 0),
-        (0, 1, i + 1 == n[0]),
-        (1, 1, j + 1 == n[1]),
-        (0, 0, i == 0),
-    ]
+    [(2, 0, k == 0), (2, 1, k + 1 == n[2]), (1, 0, j == 0), (0, 1, i + 1 == n[0]), (1, 1, j + 1 == n[1]), (0, 0, i == 0)]
 }
 
 fn check(n: [u32; 3]) -> Result<[usize; 3]> {
@@ -74,13 +64,7 @@ fn check(n: [u32; 3]) -> Result<[usize; 3]> {
 /// An `n[0] x n[1] x n[2]` block of hexahedra with cell sizes `h`, from the origin, classified
 /// like a CAD box (identical to `sm_mesh_api::reference::hex_block`, and with `edges` to
 /// `hex_block_with_edges`: a fully classified edge table), built cell by cell through `b`.
-pub fn hex_block<B: MeshBuild>(
-    mut b: B,
-    n: [u32; 3],
-    h: [f64; 3],
-    edges: bool,
-    alloc: &mut SerialAlloc,
-) -> Result<Finished<B::Output>> {
+pub fn hex_block<B: MeshBuild>(mut b: B, n: [u32; 3], h: [f64; 3], edges: bool, alloc: &mut SerialAlloc) -> Result<Finished<B::Output>> {
     let n = check(n)?;
     let m = [n[0] + 1, n[1] + 1, n[2] + 1];
     for k in 0..m[2] {
@@ -124,10 +108,7 @@ pub fn hex_block<B: MeshBuild>(
                         }
                         let mut pos = [Some(p[0]), Some(p[1]), Some(p[2])];
                         pos[a] = None;
-                        b.set_class(
-                            MeshEntityRef::Edge(ix(p[0], p[1], p[2]), ix(q[0], q[1], q[2])),
-                            need(class_of(n, pos))?,
-                        )?;
+                        b.set_class(MeshEntityRef::Edge(ix(p[0], p[1], p[2]), ix(q[0], q[1], q[2])), need(class_of(n, pos))?)?;
                     }
                 }
             }
@@ -148,10 +129,8 @@ pub fn hex_block_bulk(n: [u32; 3], h: [f64; 3], alloc: &mut SerialAlloc) -> Resu
         Point3::new(i as f64 * h[0], j as f64 * h[1], k as f64 * h[2])
     })?;
     let nc = n[0] * n[1] * n[2];
-    let verts: Vec<VertexIx> = (0..nc)
-        .into_par_iter()
-        .flat_map_iter(|c| cell_verts(m, c % n[0], (c / n[0]) % n[1], c / (n[0] * n[1])))
-        .collect();
+    let verts: Vec<VertexIx> =
+        (0..nc).into_par_iter().flat_map_iter(|c| cell_verts(m, c % n[0], (c / n[0]) % n[1], c / (n[0] * n[1]))).collect();
     b.reserve(0, nc);
     let shapes = vec![CellShape::Hex; nc];
     let offsets: Vec<u64> = (0..=nc as u64).map(|i| i * 8).collect();

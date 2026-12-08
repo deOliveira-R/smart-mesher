@@ -45,10 +45,7 @@ fn perms(n: usize) -> Vec<(Vec<usize>, i32)> {
     rec(&mut vec![], &mut vec![false; n], n, &mut all);
     all.into_iter()
         .map(|p| {
-            let inv = (0..n)
-                .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
-                .filter(|&(i, j)| p[i] > p[j])
-                .count();
+            let inv = (0..n).flat_map(|i| (i + 1..n).map(move |j| (i, j))).filter(|&(i, j)| p[i] > p[j]).count();
             (p, if inv % 2 == 0 { 1 } else { -1 })
         })
         .collect()

@@ -8,10 +8,10 @@ use core::f64::consts::{PI, TAU};
 
 use common::*;
 use sm_core::{EntityId, Point3, Vector3};
-use sm_geom_api::{Circle, Cone, CurveDef, Frame, Interval, Line, Line2, PCurve, Plane, SurfaceDef, Sphere, Torus, Uv};
+use sm_geom_api::{Circle, Cone, CurveDef, Frame, Interval, Line, Line2, PCurve, Plane, Sphere, SurfaceDef, Torus, Uv};
 use sm_tess::{TessOptions, tessellate};
 use sm_topo_api::fixtures::FixtureError;
-use sm_topo_api::{CellFlags, CellComplex, CoedgeKey, CoedgeSpec, CurveCarrier, Sense, Side, SurfaceCarrier, TopologyEdit};
+use sm_topo_api::{CellComplex, CellFlags, CoedgeKey, CoedgeSpec, CurveCarrier, Sense, Side, SurfaceCarrier, TopologyEdit};
 
 fn add_curve(t: &mut CellComplex, d: CurveDef) -> Result<EntityId, FixtureError> {
     Ok(t.shapes_mut()?.add_curve(d)?)
@@ -47,7 +47,11 @@ fn plate_with_hole() -> (CellComplex, EntityId, EntityId) {
             let (a, b) = (corners[i], corners[(i + 1) % 4]);
             let d = Vector3::new(b.0 - a.0, b.1 - a.1, 0.0);
             let c = add_curve(t, CurveDef::Line(Line::new(Point3::new(a.0, a.1, 0.0), d)?))?;
-            let e = t.make_edge(vs[i], vs[(i + 1) % 4], Some(CurveCarrier { curve: c, range: Interval::new(0.0, 10.0), sense: Sense::Forward }))?;
+            let e = t.make_edge(
+                vs[i],
+                vs[(i + 1) % 4],
+                Some(CurveCarrier { curve: c, range: Interval::new(0.0, 10.0), sense: Sense::Forward }),
+            )?;
             loop_outer.push(fwd(e));
         }
         let vh = t.make_vertex(Point3::new(7.0, 5.0, 0.0))?;
@@ -98,7 +102,8 @@ fn cone_sheet_with(a: f64, vb: f64, vt: Option<f64>, reversed_seam: bool) -> (Ce
         let z = Vector3::new(0.0, 0.0, 1.0);
         let x = Vector3::new(1.0, 0.0, 0.0);
         let base_c = add_curve(t, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(0.0, 0.0, vb * co), z, x)?, vb * s)?))?;
-        let e_base = t.make_edge(v_base, v_base, Some(CurveCarrier { curve: base_c, range: Interval::new(0.0, TAU), sense: Sense::Forward }))?;
+        let e_base =
+            t.make_edge(v_base, v_base, Some(CurveCarrier { curve: base_c, range: Interval::new(0.0, TAU), sense: Sense::Forward }))?;
         let slant = vb - vtop;
         // Line parameter is arc length only for unit directions; Line::new normalises the direction.
         let (seam_c, seam_sense) = if reversed_seam {
@@ -106,7 +111,8 @@ fn cone_sheet_with(a: f64, vb: f64, vt: Option<f64>, reversed_seam: bool) -> (Ce
         } else {
             (add_curve(t, CurveDef::Line(Line::new(at(vb), at(vtop) - at(vb))?))?, Sense::Forward)
         };
-        let e_seam = t.make_edge(v_base, v_top, Some(CurveCarrier { curve: seam_c, range: Interval::new(0.0, slant), sense: seam_sense }))?;
+        let e_seam =
+            t.make_edge(v_base, v_top, Some(CurveCarrier { curve: seam_c, range: Interval::new(0.0, slant), sense: seam_sense }))?;
         let (e_top, top_is_pole) = match vt {
             None => {
                 let e = t.make_edge(v_top, v_top, None)?;
@@ -182,15 +188,21 @@ fn sphere_band(r: f64, b: f64) -> (CellComplex, EntityId) {
         let v_hi = t.make_vertex(Point3::new(r * cb, 0.0, r * sb))?;
         let z = Vector3::new(0.0, 0.0, 1.0);
         let x = Vector3::new(1.0, 0.0, 0.0);
-        let ring = |t: &mut CellComplex, zz: f64| add_curve(t, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(0.0, 0.0, zz), z, x)?, r * cb)?));
+        let ring = |t: &mut CellComplex, zz: f64| {
+            add_curve(t, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(0.0, 0.0, zz), z, x)?, r * cb)?))
+        };
         let (c_lo, c_hi) = (ring(t, -r * sb)?, ring(t, r * sb)?);
         let full = Interval::new(0.0, TAU);
         let e_lo = t.make_edge(v_lo, v_lo, Some(CurveCarrier { curve: c_lo, range: full, sense: Sense::Forward }))?;
         let e_hi = t.make_edge(v_hi, v_hi, Some(CurveCarrier { curve: c_hi, range: full, sense: Sense::Forward }))?;
-        let mer = add_curve(t, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, -1.0, 0.0), x)?, r)?))?;
+        let mer =
+            add_curve(t, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, -1.0, 0.0), x)?, r)?))?;
         let e_seam = t.make_edge(v_lo, v_hi, Some(CurveCarrier { curve: mer, range: Interval::new(-b, b), sense: Sense::Forward }))?;
         let surf = add_surface(t, SurfaceDef::Sphere(Sphere::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), r)?))?;
-        let f = t.make_face(&[&[fwd(e_lo), fwd(e_seam), rev(e_hi), rev(e_seam)]], Some(SurfaceCarrier { surface: surf, sense: Sense::Forward }))?;
+        let f = t.make_face(
+            &[&[fwd(e_lo), fwd(e_seam), rev(e_hi), rev(e_seam)]],
+            Some(SurfaceCarrier { surface: surf, sense: Sense::Forward }),
+        )?;
         let key = |edge, side| CoedgeKey { face: f, edge, side };
         t.set_pcurve(key(e_lo, Side::Left), Some(line2((0.0, -b), (1.0, 0.0), full)))?;
         t.set_pcurve(key(e_seam, Side::Left), Some(line2((TAU, 0.0), (0.0, 1.0), Interval::new(-b, b))))?;
@@ -228,7 +240,10 @@ fn torus_face(rr: f64, r: f64, inner_seam: bool) -> (CellComplex, (EntityId, Ent
         let x = Vector3::new(1.0, 0.0, 0.0);
         let cu = add_curve(t, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(0.0, 0.0, 0.0), z, x)?, rr + sgn * r)?))?;
         // The tube circle starts at the seam; its parameter is v - v0.
-        let cv = add_curve(t, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(rr, 0.0, 0.0), Vector3::new(0.0, -1.0, 0.0), x * sgn)?, r)?))?;
+        let cv = add_curve(
+            t,
+            CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(rr, 0.0, 0.0), Vector3::new(0.0, -1.0, 0.0), x * sgn)?, r)?),
+        )?;
         let full = Interval::new(0.0, TAU);
         let eu = t.make_edge(v, v, Some(CurveCarrier { curve: cu, range: full, sense: Sense::Forward }))?;
         let ev = t.make_edge(v, v, Some(CurveCarrier { curve: cv, range: full, sense: Sense::Forward }))?;
@@ -304,7 +319,11 @@ fn cone_and_frustum_sag_is_within_chord_tol() {
             let t = tessellate(&c, &[f], &o).unwrap();
             let dev = max_deviation(&t, f, dist);
             eprintln!("cone a={a} vb={vb} vt={vt:?} chord={chord}: max deviation {:.3}x chord_tol", dev / chord);
-            assert!(dev <= chord + f32_slack(vb), "cone a={a} vb={vb} vt={vt:?} chord={chord}: deviation {dev} is {:.3}x chord_tol", dev / chord);
+            assert!(
+                dev <= chord + f32_slack(vb),
+                "cone a={a} vb={vb} vt={vt:?} chord={chord}: deviation {dev} is {:.3}x chord_tol",
+                dev / chord
+            );
             check_face_structure(&c, &t, f);
             check_normal_signs(&c, &t, f);
         }
@@ -362,7 +381,8 @@ fn curved_face_with_a_hole_is_flagged_boundary_only() {
         let z = Vector3::new(0.0, 0.0, 1.0);
         let x = Vector3::new(1.0, 0.0, 0.0);
         let cu = add_curve(t, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(0.0, 0.0, 0.0), z, x)?, rr + r)?))?;
-        let cv = add_curve(t, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(rr, 0.0, 0.0), Vector3::new(0.0, -1.0, 0.0), x)?, r)?))?;
+        let cv =
+            add_curve(t, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(rr, 0.0, 0.0), Vector3::new(0.0, -1.0, 0.0), x)?, r)?))?;
         let full = Interval::new(0.0, TAU);
         let eu = t.make_edge(v, v, Some(CurveCarrier { curve: cu, range: full, sense: Sense::Forward }))?;
         let ev = t.make_edge(v, v, Some(CurveCarrier { curve: cv, range: full, sense: Sense::Forward }))?;
@@ -378,7 +398,11 @@ fn curved_face_with_a_hole_is_flagged_boundary_only() {
             let (pa, pb) = (at(a.0, a.1), at(b.0, b.1));
             let len = (pb - pa).norm();
             let c = add_curve(t, CurveDef::Line(Line::new(pa, pb - pa)?))?;
-            he.push(t.make_edge(hv[k], hv[(k + 1) % 4], Some(CurveCarrier { curve: c, range: Interval::new(0.0, len), sense: Sense::Forward }))?);
+            he.push(t.make_edge(
+                hv[k],
+                hv[(k + 1) % 4],
+                Some(CurveCarrier { curve: c, range: Interval::new(0.0, len), sense: Sense::Forward }),
+            )?);
             hole_pc.push(line2(a, ((b.0 - a.0) / len, (b.1 - a.1) / len), Interval::new(0.0, len)));
         }
         let outer = [fwd(eu), fwd(ev), rev(eu), rev(ev)];
@@ -429,7 +453,8 @@ fn stacked_frusta(a: f64, r: [f64; 3]) -> (CellComplex, [EntityId; 2], [EntityId
         for (lo, hi) in [(0, 1), (1, 2)] {
             let slant = v(lo) - v(hi);
             let sc = add_curve(t, CurveDef::Line(Line::new(at(v(lo)), at(v(hi)) - at(v(lo)))?))?;
-            let seam = t.make_edge(vx[lo], vx[hi], Some(CurveCarrier { curve: sc, range: Interval::new(0.0, slant), sense: Sense::Forward }))?;
+            let seam =
+                t.make_edge(vx[lo], vx[hi], Some(CurveCarrier { curve: sc, range: Interval::new(0.0, slant), sense: Sense::Forward }))?;
             let lp = [fwd(ring[lo]), fwd(seam), rev(ring[hi]), rev(seam)];
             let f = t.make_face(&[&lp], Some(SurfaceCarrier { surface: surf, sense: Sense::Reversed }))?;
             let key = |edge, side| CoedgeKey { face: f, edge, side };

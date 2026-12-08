@@ -15,10 +15,10 @@ mod guard;
 mod optimize;
 mod pipeline;
 mod quality;
+mod recover;
 mod refine;
 mod relocate;
 mod scheme;
-mod recover;
 mod spacing;
 mod steiner;
 mod tds;
@@ -26,11 +26,11 @@ mod validate;
 
 pub use error::TetError;
 pub use geom::{in_sphere, ori};
+pub use pipeline::tetrahedralize;
 #[doc(hidden)]
 pub use pipeline::tetrahedralize_without_respace;
-pub use pipeline::tetrahedralize;
-pub use scheme::{DEFAULT_PYRAMID_HEIGHT, NAME, TetParams, TetVolume, Transition, register};
 pub use quality::{TetQ, scaled_jacobian, tet_quality};
+pub use scheme::{DEFAULT_PYRAMID_HEIGHT, NAME, TetParams, TetVolume, Transition, register};
 pub use spacing::{MIN_DIHEDRAL_DEG, MIN_MEAN_RATIO, TARGET_R};
 
 use geom::V3;
@@ -176,7 +176,8 @@ pub enum SuggestedFix {
 impl PartialEq for SuggestedFix {
     fn eq(&self, o: &Self) -> bool {
         match (self, o) {
-            (Self::RefineSizeNear { h: a }, Self::RefineSizeNear { h: b }) | (Self::RefineInputSurface { h: a }, Self::RefineInputSurface { h: b }) => a.to_bits() == b.to_bits(),
+            (Self::RefineSizeNear { h: a }, Self::RefineSizeNear { h: b })
+            | (Self::RefineInputSurface { h: a }, Self::RefineInputSurface { h: b }) => a.to_bits() == b.to_bits(),
             _ => false,
         }
     }
@@ -356,5 +357,10 @@ pub fn delaunay(points: &[[f64; 3]]) -> Result<TetMesh, TetError> {
         }
     }
     canon::canonical_tets(&mut tets);
-    Ok(TetMesh { points: points.to_vec(), n_input: points.len(), tets, stats: TetStats { worst_s4_margin: guard::S4, ..TetStats::default() } })
+    Ok(TetMesh {
+        points: points.to_vec(),
+        n_input: points.len(),
+        tets,
+        stats: TetStats { worst_s4_margin: guard::S4, ..TetStats::default() },
+    })
 }

@@ -7,9 +7,8 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use sm_op_api::{
-    Control, Delta, DerivedCache, Engine, Hash256, Head, Meta, Op, OpRecord, Plugin, PrepareBase,
-    Prepared, QuietControl, Registry, ReplayPolicy, Rev, Services, Session, State, Timeline,
-    TimelineError, TypedOp, Value, valid_ref_name,
+    Control, Delta, DerivedCache, Engine, Hash256, Head, Meta, Op, OpRecord, Plugin, PrepareBase, Prepared, QuietControl, Registry,
+    ReplayPolicy, Rev, Services, Session, State, Timeline, TimelineError, TypedOp, Value, valid_ref_name,
 };
 
 use crate::cache;
@@ -117,10 +116,7 @@ struct Settings {
 
 impl Settings {
     fn ctx(&self) -> WriteCtx<'_> {
-        WriteCtx {
-            durability: self.durability,
-            fault: self.fault.as_deref(),
-        }
+        WriteCtx { durability: self.durability, fault: self.fault.as_deref() }
     }
 }
 
@@ -271,21 +267,11 @@ impl WorkspaceBuilder {
             reg.install(p.as_ref())?;
         }
         let cache = self.cache.clone().unwrap_or_default();
-        Ok(Engine::new(
-            Arc::new(reg),
-            std::mem::take(&mut self.services),
-            cache,
-        )?)
+        Ok(Engine::new(Arc::new(reg), std::mem::take(&mut self.services), cache)?)
     }
 
     fn finish(self, session: Session, project: Option<Project>, report: OpenReport) -> Workspace {
-        Workspace {
-            session,
-            s: self.s,
-            project,
-            warnings: report.warnings.clone(),
-            report,
-        }
+        Workspace { session, s: self.s, project, warnings: report.warnings.clone(), report }
     }
 
     /// A workspace with no project directory (nothing is saved until
@@ -324,11 +310,7 @@ impl WorkspaceBuilder {
         };
         let config = ProjectConfig::from_toml(&text)?;
         let ro = self.s.read_only;
-        let lock = if ro {
-            None
-        } else {
-            Some(ProjectLock::acquire(layout.root(), &layout.cache_dir())?)
-        };
+        let lock = if ro { None } else { Some(ProjectLock::acquire(layout.root(), &layout.cache_dir())?) };
         let mut report = OpenReport::default();
         if !ro {
             for d in [layout.timeline_dir(), layout.cache_dir()] {
@@ -336,37 +318,25 @@ impl WorkspaceBuilder {
             }
         }
         let (timeline, loaded) = fs::load_timeline(&layout)?;
-        report.warnings.extend(
-            loaded
-                .ignored
-                .iter()
-                .map(|r| format!("ignored file timeline/{r}")),
-        );
+        report.warnings.extend(loaded.ignored.iter().map(|r| format!("ignored file timeline/{r}")));
 
         let head_on_disk = cache::read_head(&layout);
         let redo = cache::read_redo(&layout);
         // An unborn branch is a legitimate HEAD in an empty project and after undoing a branch
         // to its root (the top of the redo stack is then a root node). Otherwise a HEAD naming a
         // branch that no longer exists (deleted by a pull, say) must not open as an empty state.
-        let undone_to_root = redo
-            .last()
-            .and_then(|h| timeline.get(*h))
-            .is_some_and(|n| n.body.parent.is_none());
+        let undone_to_root = redo.last().and_then(|h| timeline.get(*h)).is_some_and(|n| n.body.parent.is_none());
         let head = match &head_on_disk {
             Some(Head::Ref(n))
                 if timeline.check_ref_name(n).is_ok()
-                    && (timeline.refs().contains_key(n)
-                        || timeline.refs().is_empty()
-                        || undone_to_root) =>
+                    && (timeline.refs().contains_key(n) || timeline.refs().is_empty() || undone_to_root) =>
             {
                 Head::Ref(n.clone())
             }
             Some(Head::Detached(Some(h))) if timeline.get(*h).is_some() => Head::Detached(Some(*h)),
             Some(Head::Detached(None)) => Head::Detached(None),
             Some(_) => {
-                report
-                    .warnings
-                    .push("HEAD names an unknown branch or node; using the default".into());
+                report.warnings.push("HEAD names an unknown branch or node; using the default".into());
                 timeline.default_head()
             }
             None => timeline.default_head(),
@@ -393,35 +363,22 @@ impl WorkspaceBuilder {
             for h in path_to_root.into_iter().filter(|h| have.contains(h)) {
                 match cache::read_snapshot(&layout, h) {
                     Ok(None) => continue,
-                    Ok(Some(f))
-                        if !versions_current(engine.registry(), engine.services(), &f.versions) =>
-                    {
+                    Ok(Some(f)) if !versions_current(engine.registry(), engine.services(), &f.versions) => {
                         // Not damaged, just written by other code: ignore, keep the file.
-                        report.warnings.push(format!(
-                            "snapshot of {h} was written with other op, layer or service versions; ignored"
-                        ));
+                        report.warnings.push(format!("snapshot of {h} was written with other op, layer or service versions; ignored"));
                         continue;
                     }
                     Ok(Some(f)) => match engine.registry().restore(&f.snap) {
                         // A seed must agree with itself and with the node's recorded check.
-                        Ok(state)
-                            if state.hash() == f.state
-                                && timeline.get(h).is_some_and(|n| n.check.state == f.state) =>
-                        {
+                        Ok(state) if state.hash() == f.state && timeline.get(h).is_some_and(|n| n.check.state == f.state) => {
                             seeds.push((h, state));
                             report.seeded_from = Some(h);
                             break;
                         }
-                        Ok(_) => report.warnings.push(format!(
-                            "snapshot of {h} does not match the node's recorded state; ignored"
-                        )),
-                        Err(_) => report
-                            .warnings
-                            .push(format!("snapshot of {h} does not restore; ignored")),
+                        Ok(_) => report.warnings.push(format!("snapshot of {h} does not match the node's recorded state; ignored")),
+                        Err(_) => report.warnings.push(format!("snapshot of {h} does not restore; ignored")),
                     },
-                    Err(e) => report
-                        .warnings
-                        .push(format!("snapshot of {h} unreadable ({e}); ignored")),
+                    Err(e) => report.warnings.push(format!("snapshot of {h} unreadable ({e}); ignored")),
                 }
                 if !ro {
                     let _ = cache::remove_snapshot(&layout, h, ctx_owned);
@@ -429,15 +386,7 @@ impl WorkspaceBuilder {
             }
         }
         let refs_on_disk = timeline.refs().clone();
-        let mut session = Session::open_with_policy(
-            engine,
-            timeline,
-            head.clone(),
-            seeds,
-            reflog,
-            self.replay,
-            ctl,
-        )?;
+        let mut session = Session::open_with_policy(engine, timeline, head.clone(), seeds, reflog, self.replay, ctl)?;
         let rebaselined = session.take_rebaselined();
         for w in session.take_warnings() {
             report.warnings.push(format!("replay: {w}"));
@@ -445,9 +394,7 @@ impl WorkspaceBuilder {
         report.rebaselined = rebaselined.clone();
         let redo_on_disk = redo.clone();
         if !redo.is_empty() && session.set_redo_stack(redo).is_err() {
-            report
-                .warnings
-                .push("redo stack does not match HEAD; dropped".into());
+            report.warnings.push("redo stack does not match HEAD; dropped".into());
         }
         let project = Project {
             layout,
@@ -461,10 +408,7 @@ impl WorkspaceBuilder {
         };
         let mut ws = self.finish(session, Some(project), report);
         if ws.s.autosave && !ro {
-            ws.persist().map_err(|e| EngineError::NotPersisted {
-                node: None,
-                source: Box::new(e),
-            })?;
+            ws.persist().map_err(|e| EngineError::NotPersisted { node: None, source: Box::new(e) })?;
         }
         Ok(ws)
     }
@@ -540,11 +484,7 @@ impl Workspace {
     }
 
     fn writable(&self) -> Result<()> {
-        if self.s.read_only {
-            Err(EngineError::ReadOnly)
-        } else {
-            Ok(())
-        }
+        if self.s.read_only { Err(EngineError::ReadOnly) } else { Ok(()) }
     }
 
     fn note_replay(&mut self) {
@@ -629,10 +569,7 @@ impl Workspace {
 
     fn autosave(&mut self, node: Option<Hash256>) -> Result<()> {
         if self.s.autosave && self.project.is_some() {
-            self.persist().map_err(|e| EngineError::NotPersisted {
-                node,
-                source: Box::new(e),
-            })?;
+            self.persist().map_err(|e| EngineError::NotPersisted { node, source: Box::new(e) })?;
         }
         Ok(())
     }
@@ -689,11 +626,7 @@ impl Workspace {
             if let Ok(rd) = std::fs::read_dir(root) {
                 for e in rd.flatten() {
                     let p = e.path();
-                    let _ = if p.is_dir() {
-                        std::fs::remove_dir_all(&p)
-                    } else {
-                        std::fs::remove_file(&p)
-                    };
+                    let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
                 }
             }
             if !existed {
@@ -728,16 +661,12 @@ impl Workspace {
         };
         let state = self.session.state();
         if !state.can_snapshot() {
-            self.warnings.push(format!(
-                "no snapshot at {node}: a non-empty layer has no persisted snapshot support"
-            ));
+            self.warnings.push(format!("no snapshot at {node}: a non-empty layer has no persisted snapshot support"));
             return Ok(false);
         }
         let recorded = self.session.timeline().get(node).map(|n| n.check.state);
         if recorded != Some(state.hash()) {
-            self.warnings.push(format!(
-                "no snapshot at {node}: state does not match the node's recorded state"
-            ));
+            self.warnings.push(format!("no snapshot at {node}: state does not match the node's recorded state"));
             return Ok(false);
         }
         let snap = match state.snapshot() {
@@ -747,13 +676,8 @@ impl Workspace {
                 return Ok(false);
             }
         };
-        let versions = snapshot_versions(
-            self.session.engine().registry(),
-            self.session.engine().services(),
-            self.session.timeline(),
-            node,
-            &snap,
-        )?;
+        let versions =
+            snapshot_versions(self.session.engine().registry(), self.session.engine().services(), self.session.timeline(), node, &snap)?;
         cache::write_snapshot(&p.layout, node, state.hash(), &versions, &snap, ctx)?;
         cache::prune_snapshots(&p.layout, self.session.timeline(), keep, Some(node), ctx)?;
         Ok(true)
@@ -777,17 +701,10 @@ impl Workspace {
         )
     }
 
-    fn commit(
-        &mut self,
-        prepared: sm_op_api::Prepared,
-        op: &str,
-        o: &ApplyOptions,
-    ) -> Result<ApplyReport> {
+    fn commit(&mut self, prepared: sm_op_api::Prepared, op: &str, o: &ApplyOptions) -> Result<ApplyReport> {
         let blockers = self.s.policy.blockers(&prepared.delta().diagnostics);
         if !blockers.is_empty() && !o.accept_warnings {
-            return Err(EngineError::StoppedOnWarning {
-                diagnostics: blockers,
-            });
+            return Err(EngineError::StoppedOnWarning { diagnostics: blockers });
         }
         let meta = self.meta(op, o);
         let (node, mut delta) = self.session.commit(prepared, meta)?;
@@ -799,24 +716,14 @@ impl Workspace {
         self.autosave(Some(node))?;
         if let Some(n) = self.s.snapshot_every
             && self.project.is_some()
-            && self
-                .session
-                .timeline()
-                .depth(node)
-                .is_some_and(|d| d % n == 0)
+            && self.session.timeline().depth(node).is_some_and(|d| d % n == 0)
         {
             // The op is recorded and saved; a snapshot is only an accelerator.
             if let Err(e) = self.snapshot_now() {
-                self.warnings
-                    .push(format!("snapshot at {node} failed: {e}"));
+                self.warnings.push(format!("snapshot at {node} failed: {e}"));
             }
         }
-        Ok(ApplyReport {
-            node,
-            state: self.session.state().hash(),
-            delta,
-            hidden_diagnostics: hidden,
-        })
+        Ok(ApplyReport { node, state: self.session.state().hash(), delta, hidden_diagnostics: hidden })
     }
 
     /// Apply a typed op and record it.
@@ -825,12 +732,7 @@ impl Workspace {
     }
 
     /// Apply a decoded op and record it.
-    pub fn apply_dyn(
-        &mut self,
-        op: &dyn Op,
-        o: &ApplyOptions,
-        ctl: &Control<'_>,
-    ) -> Result<ApplyReport> {
+    pub fn apply_dyn(&mut self, op: &dyn Op, o: &ApplyOptions, ctl: &Control<'_>) -> Result<ApplyReport> {
         self.writable()?;
         let prepared = self.session.prepare(op, ctl)?;
         self.commit(prepared, op.name(), o)
@@ -844,13 +746,7 @@ impl Workspace {
     }
 
     /// [`apply_json`](Self::apply_json) with progress and cancellation.
-    pub fn apply_json_with(
-        &mut self,
-        op: &str,
-        params: Value,
-        o: &ApplyOptions,
-        ctl: &Control<'_>,
-    ) -> Result<ApplyReport> {
+    pub fn apply_json_with(&mut self, op: &str, params: Value, o: &ApplyOptions, ctl: &Control<'_>) -> Result<ApplyReport> {
         self.writable()?;
         let version = match o.version {
             Some(v) => v,
@@ -884,20 +780,14 @@ impl Workspace {
 
     /// [`query`](Self::query) with progress and cancellation.
     pub fn query_with(&self, name: &str, input: &Value, ctl: &Control<'_>) -> Result<Value> {
-        Ok(self
-            .session
-            .engine()
-            .run_query(self.session.state(), name, input, ctl)?)
+        Ok(self.session.engine().run_query(self.session.state(), name, input, ctl)?)
     }
 
     /// Run a query against the state at `rev` without moving HEAD.
     pub fn query_at(&mut self, rev: &Rev, name: &str, input: &Value) -> Result<Value> {
         let state = self.state_at(rev)?;
         let q = QuietControl::new();
-        Ok(self
-            .session
-            .engine()
-            .run_query(&state, name, input, &q.control())?)
+        Ok(self.session.engine().run_query(&state, name, input, &q.control())?)
     }
 
     /// The state at `rev`, reconstructed by replay (cached states and snapshots speed it up).
@@ -912,17 +802,8 @@ impl Workspace {
     fn resolve(&self, rev: &Rev) -> Result<Option<Hash256>> {
         match rev {
             Rev::Empty => Ok(None),
-            Rev::Node(h) => self
-                .timeline()
-                .get(*h)
-                .map(|_| Some(*h))
-                .ok_or_else(|| TimelineError::UnknownNode(*h).into()),
-            Rev::Ref(n) => self
-                .timeline()
-                .refs()
-                .get(n)
-                .map(|h| Some(*h))
-                .ok_or_else(|| TimelineError::UnknownRef(n.clone()).into()),
+            Rev::Node(h) => self.timeline().get(*h).map(|_| Some(*h)).ok_or_else(|| TimelineError::UnknownNode(*h).into()),
+            Rev::Ref(n) => self.timeline().refs().get(n).map(|h| Some(*h)).ok_or_else(|| TimelineError::UnknownRef(n.clone()).into()),
             _ => Err(EngineError::BadRequest("unsupported revision".into())),
         }
     }
@@ -946,9 +827,7 @@ impl Workspace {
     /// Create branch `name` at `at` (default: the current node) without moving HEAD.
     pub fn create_branch(&mut self, name: &str, at: Option<Hash256>) -> Result<()> {
         self.writable()?;
-        let at = at
-            .or(self.session.position())
-            .ok_or(TimelineError::EmptyPosition)?;
+        let at = at.or(self.session.position()).ok_or(TimelineError::EmptyPosition)?;
         self.session.create_branch_at(name, at)?;
         self.autosave(None)
     }
@@ -963,9 +842,7 @@ impl Workspace {
     /// branch is removed again.
     pub fn fork_with(&mut self, name: &str, at: Option<Hash256>, ctl: &Control<'_>) -> Result<()> {
         self.writable()?;
-        let at = at
-            .or(self.session.position())
-            .ok_or(TimelineError::EmptyPosition)?;
+        let at = at.or(self.session.position()).ok_or(TimelineError::EmptyPosition)?;
         self.session.create_branch_at(name, at)?;
         let r = self.session.checkout(Rev::Ref(name.to_owned()), ctl);
         self.note_replay();
@@ -1026,11 +903,7 @@ impl Workspace {
         Status {
             head: self.session.head().clone(),
             position: self.session.position(),
-            depth: self
-                .session
-                .position()
-                .and_then(|h| tl.depth(h))
-                .unwrap_or(0),
+            depth: self.session.position().and_then(|h| tl.depth(h)).unwrap_or(0),
             state: self.session.state().hash(),
             nodes: tl.len(),
             branches: tl.refs().clone(),
@@ -1070,8 +943,7 @@ impl Workspace {
     pub fn catalog_json(&self) -> Value {
         fn entry<T: Serialize>(r: std::result::Result<T, sm_op_api::RegistryError>) -> Value {
             match r {
-                Ok(v) => serde_json::to_value(v)
-                    .unwrap_or_else(|_| serde_json::json!({ "error": "serialize" })),
+                Ok(v) => serde_json::to_value(v).unwrap_or_else(|_| serde_json::json!({ "error": "serialize" })),
                 Err(e) => serde_json::json!({ "error": e.code() }),
             }
         }
@@ -1120,12 +992,8 @@ fn snapshot_versions(
                 v.insert(k.clone(), now.map_or(*recorded, |(_, ver)| ver));
             }
         }
-        let names = std::iter::once(n.body.op.name.clone()).chain(
-            n.check
-                .versions
-                .keys()
-                .filter_map(|k| k.strip_prefix("op:").map(str::to_owned)),
-        );
+        let names =
+            std::iter::once(n.body.op.name.clone()).chain(n.check.versions.keys().filter_map(|k| k.strip_prefix("op:").map(str::to_owned)));
         for name in names {
             if let Some(ver) = registry.op_impl_version(&name) {
                 v.insert(format!("op:{name}"), ver);
@@ -1136,11 +1004,7 @@ fn snapshot_versions(
 }
 
 /// Whether every recorded version still equals the current one (unknown names count as changed).
-fn versions_current(
-    registry: &sm_op_api::Registry,
-    services: &Services,
-    recorded: &BTreeMap<String, u32>,
-) -> bool {
+fn versions_current(registry: &sm_op_api::Registry, services: &Services, recorded: &BTreeMap<String, u32>) -> bool {
     recorded.iter().all(|(k, ver)| {
         let now = match k.split_once(':') {
             Some(("op", n)) => registry.op_impl_version(n),

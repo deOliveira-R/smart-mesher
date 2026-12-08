@@ -9,7 +9,10 @@ use proptest::prelude::*;
 use sm_mesh_api::reference::ReferenceMesh;
 use sm_mesh_api::*;
 use sm_meshio::abaqus::*;
-use sm_testkit::meshes::{CellSpec, MeshFixture, SetSpec, build_mesh, dual_patch, hex_block_two_volumes, hexagonal_prism, mixed_transition, single_hex, single_pyramid, single_tet, single_wedge, split_face_cube, tet_block_two_volumes, truncated_octahedron, with_sets};
+use sm_testkit::meshes::{
+    CellSpec, MeshFixture, SetSpec, build_mesh, dual_patch, hex_block_two_volumes, hexagonal_prism, mixed_transition, single_hex,
+    single_pyramid, single_tet, single_wedge, split_face_cube, tet_block_two_volumes, truncated_octahedron, with_sets,
+};
 use sm_testkit::strategies;
 use std::collections::BTreeMap;
 
@@ -54,7 +57,8 @@ fn parse(bytes: &[u8]) -> Inp {
                     None => (p.to_ascii_uppercase(), String::new()),
                 })
                 .collect();
-            let name = params.get("TYPE").or(params.get("ELSET")).or(params.get("NSET")).or(params.get("NAME")).cloned().unwrap_or_default();
+            let name =
+                params.get("TYPE").or(params.get("ELSET")).or(params.get("NSET")).or(params.get("NAME")).cloned().unwrap_or_default();
             if kw == "ELSET" {
                 inp.elsets.entry(name.clone()).or_default();
             }
@@ -127,7 +131,16 @@ fn element_volume(ty: &str, p: &[V3]) -> (f64, f64) {
             (d / 6.0, d)
         }
         "C3D8" => {
-            const R: [[f64; 3]; 8] = [[-1., -1., -1.], [1., -1., -1.], [1., 1., -1.], [-1., 1., -1.], [-1., -1., 1.], [1., -1., 1.], [1., 1., 1.], [-1., 1., 1.]];
+            const R: [[f64; 3]; 8] = [
+                [-1., -1., -1.],
+                [1., -1., -1.],
+                [1., 1., -1.],
+                [-1., 1., -1.],
+                [-1., -1., 1.],
+                [1., -1., 1.],
+                [1., 1., 1.],
+                [-1., 1., 1.],
+            ];
             let jac = |x: [f64; 3]| -> f64 {
                 let mut j = [[0.0; 3]; 3];
                 for (i, r) in R.iter().enumerate() {
@@ -372,7 +385,14 @@ fn boundary_surface_covers_the_boundary_area_and_vertex_sets_are_nsets() {
     // All one-cell faces as one face set, and two corner vertices.
     let bf: Vec<FaceIx> = (0..f.mesh.face_count()).map(FaceIx::new).filter(|&x| f.mesh.face_right(x).is_none()).collect();
     assert_eq!(bf.len(), f.boundary_faces);
-    let f = with_sets(f, &[SetSpec::new("skin", SetMembers::Faces(bf.clone())), SetSpec::new("corners", SetMembers::Vertices(vec![VertexIx::new(0), VertexIx::new(5)]))]).unwrap();
+    let f = with_sets(
+        f,
+        &[
+            SetSpec::new("skin", SetMembers::Faces(bf.clone())),
+            SetSpec::new("corners", SetMembers::Vertices(vec![VertexIx::new(0), VertexIx::new(5)])),
+        ],
+    )
+    .unwrap();
     let (bytes, _) = write(&f.mesh, &AbaqusOptions::default());
     let inp = parse(&bytes);
     let surf = &inp.surfaces["skin"];
@@ -400,11 +420,18 @@ fn boundary_surface_covers_the_boundary_area_and_vertex_sets_are_nsets() {
 fn side_sets_pick_the_named_cell_and_interior_face_sets_use_the_left_cell() {
     let f = two_volume_block();
     // The interior face between volume 1 and 2.
-    let x = (0..f.mesh.face_count()).map(FaceIx::new).find(|&x| f.mesh.face_right(x).is_some() && f.mesh.face_class(x).entity.kind() == sm_core::EntityKind::TopoFace).unwrap();
+    let x = (0..f.mesh.face_count())
+        .map(FaceIx::new)
+        .find(|&x| f.mesh.face_right(x).is_some() && f.mesh.face_class(x).entity.kind() == sm_core::EntityKind::TopoFace)
+        .unwrap();
     let (l, rt) = (f.mesh.face_left(x), f.mesh.face_right(x).unwrap());
     let f = with_sets(
         f,
-        &[SetSpec::new("left", SetMembers::Sides(vec![SignedFace::new(x, Side::Left)])), SetSpec::new("right", SetMembers::Sides(vec![SignedFace::new(x, Side::Right)])), SetSpec::new("both", SetMembers::Faces(vec![x]))],
+        &[
+            SetSpec::new("left", SetMembers::Sides(vec![SignedFace::new(x, Side::Left)])),
+            SetSpec::new("right", SetMembers::Sides(vec![SignedFace::new(x, Side::Right)])),
+            SetSpec::new("both", SetMembers::Faces(vec![x])),
+        ],
     )
     .unwrap();
     let (bytes, r) = write(&f.mesh, &AbaqusOptions::default());
@@ -474,7 +501,10 @@ fn mixed_mesh_counts_per_type_and_volume() {
         let (v, _) = volume(&inp);
         assert!((v - f.volume).abs() <= 1e-14 * f.volume, "{p:?}: {v} vs {}", f.volume);
         // Ids are cell index + 1.
-        assert_eq!(inp.elems.iter().map(|e| e.1).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>(), vec![1, 2, 3, 4]);
+        assert_eq!(
+            inp.elems.iter().map(|e| e.1).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>(),
+            vec![1, 2, 3, 4]
+        );
     }
     // The default refuses the pyramid, typed, and writes nothing.
     let mut out = Vec::new();
@@ -486,10 +516,12 @@ fn mixed_mesh_counts_per_type_and_volume() {
 
 fn hybrid() -> ReferenceMesh {
     // The split-face cube (polyhedron) next to a hexahedron on its +x face.
-    let mut p: Vec<[f64; 3]> = vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+    let mut p: Vec<[f64; 3]> =
+        vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
     p.extend([[2., 0., 0.], [2., 1., 0.], [2., 0., 1.], [2., 1., 1.]]);
     let poly = vec![vec![0, 2, 1], vec![0, 3, 2], vec![4, 5, 6, 7], vec![0, 1, 5, 4], vec![1, 2, 6, 5], vec![2, 3, 7, 6], vec![3, 0, 4, 7]];
-    build_mesh(&p, &[CellSpec::Poly(poly), CellSpec::Template(CellShape::Hex, vec![1, 8, 9, 2, 5, 10, 11, 6])], &mut SerialAlloc::new()).unwrap()
+    build_mesh(&p, &[CellSpec::Poly(poly), CellSpec::Template(CellShape::Hex, vec![1, 8, 9, 2, 5, 10, 11, 6])], &mut SerialAlloc::new())
+        .unwrap()
 }
 
 #[test]
@@ -534,7 +566,8 @@ fn polyhedra_policies() {
 fn a_decomposition_with_an_inverted_tet_is_refused_typed() {
     // The split-face cube with one corner pushed through the opposite side: the faces at that
     // corner fold over, so some fan tets of the face have volume <= 0.
-    let mut p: Vec<[f64; 3]> = vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+    let mut p: Vec<[f64; 3]> =
+        vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
     p[6] = [-0.5, -0.5, -0.5];
     let poly = vec![vec![0, 2, 1], vec![0, 3, 2], vec![4, 5, 6, 7], vec![0, 1, 5, 4], vec![1, 2, 6, 5], vec![2, 3, 7, 6], vec![3, 0, 4, 7]];
     let m = build_mesh(&p, &[CellSpec::Poly(poly)], &mut SerialAlloc::new()).unwrap();
@@ -548,7 +581,11 @@ fn decomposed_boundary_surface_area_equals_the_analytic_boundary() {
     let f = dual_patch().unwrap();
     let bf: Vec<FaceIx> = (0..f.mesh.face_count()).map(FaceIx::new).filter(|&x| f.mesh.face_right(x).is_none()).collect();
     assert_eq!(bf.len(), f.boundary_faces);
-    let f = with_sets(f, &[SetSpec::new("skin", SetMembers::Faces(bf)), SetSpec::new("body", SetMembers::Cells((0..7).map(CellIx::new).collect()))]).unwrap();
+    let f = with_sets(
+        f,
+        &[SetSpec::new("skin", SetMembers::Faces(bf)), SetSpec::new("body", SetMembers::Cells((0..7).map(CellIx::new).collect()))],
+    )
+    .unwrap();
     let (bytes, r) = write(&f.mesh, &AbaqusOptions::default().with_polyhedra(PolyPolicy::Decompose));
     let inp = parse(&bytes);
     let by_id: BTreeMap<u32, &Vec<u32>> = inp.elems.iter().map(|(_, id, n)| (*id, n)).collect();

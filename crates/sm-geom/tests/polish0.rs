@@ -24,7 +24,9 @@ fn marched_points(a: &SurfaceDef, b: &SurfaceDef) -> Vec<Point3> {
 #[test]
 fn march_through_a_vanishing_gradient_terminates_in_reasonable_steps() {
     let cone = SurfaceDef::Cone(Cone::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), 0.0, 0.5).unwrap());
-    let cylinder_at = |x: f64| SurfaceDef::Cylinder(Cylinder::new(Frame::from_z(Point3::new(x, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0)).unwrap(), 1.0).unwrap());
+    let cylinder_at = |x: f64| {
+        SurfaceDef::Cylinder(Cylinder::new(Frame::from_z(Point3::new(x, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0)).unwrap(), 1.0).unwrap())
+    };
     let through = cylinder_at(1.0);
     let regular = cylinder_at(1.3);
     let reference = marched_points(&regular, &cone).len();

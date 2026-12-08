@@ -92,8 +92,7 @@ pub(crate) fn build(src: &dyn MeshRead, tv: &[[u32; 4]], treg: &[u32], ekeys: &[
         .par_iter()
         .map(|t| {
             let p = t.map(|v| pt(src, v));
-            (predicates::orient3d(p3(p[0]), p3(p[1]), p3(p[2]), p3(p[3])) != Sign::Zero)
-                .then(|| tet_circumcentre(p[0], p[1], p[2], p[3]))
+            (predicates::orient3d(p3(p[0]), p3(p[1]), p3(p[2]), p3(p[3])) != Sign::Zero).then(|| tet_circumcentre(p[0], p[1], p[2], p[3]))
         })
         .collect();
     if let Some(c) = tc.iter().position(Option::is_none) {
@@ -151,7 +150,16 @@ pub(crate) fn build(src: &dyn MeshRead, tv: &[[u32; 4]], treg: &[u32], ekeys: &[
     // Anchor of a group: the best of (edge mid, triangle, tet), then the lowest id.
     let rank = |id: u32| -> (u8, u32) {
         let i = id as usize;
-        (if i < nt { 2 } else if i < nt + nf { 1 } else { 0 }, id)
+        (
+            if i < nt {
+                2
+            } else if i < nt + nf {
+                1
+            } else {
+                0
+            },
+            id,
+        )
     };
     let mut best = vec![u32::MAX; n];
     for id in 0..n as u32 {

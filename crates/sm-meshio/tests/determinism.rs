@@ -6,10 +6,10 @@ mod common;
 
 use common::foam::sets_block;
 use common::wrap::Wrap;
-use sm_meshio::foam::*;
-use sm_meshio::SmshWriter;
 use sm_mesh_api::reference::{ReferenceMesh, hex_block};
 use sm_mesh_api::*;
+use sm_meshio::SmshWriter;
+use sm_meshio::foam::*;
 use sm_testkit::determinism;
 use sm_testkit::meshes::{all_mesh_fixtures, dual_patch, nonconvex_poly};
 

@@ -40,8 +40,8 @@ use core::f64::consts::FRAC_PI_4;
 use sm_core::EntityId;
 use sm_scheme_api::geom;
 use sm_scheme_api::{
-    ConstraintId, CornerAssignment, CornerPicker, FaceLayout, Firm, Firmness, Infeasible,
-    LogicalSide, SchemeError, SideDir, VertexRule, VertexType,
+    ConstraintId, CornerAssignment, CornerPicker, FaceLayout, Firm, Firmness, Infeasible, LogicalSide, SchemeError, SideDir, VertexRule,
+    VertexType,
 };
 use sm_topo_api::{CornerKey, TopologyView};
 
@@ -91,9 +91,7 @@ impl CornerPicker for AnglePicker {
         ids: &[ConstraintId],
     ) -> sm_scheme_api::Result<FaceLayout> {
         let corners = geom::corners(topo, face)?;
-        let bad = |reason: String| -> SchemeError {
-            Infeasible::new(reason, ids.to_vec(), vec![face]).into()
-        };
+        let bad = |reason: String| -> SchemeError { Infeasible::new(reason, ids.to_vec(), vec![face]).into() };
         let structured = !matches!(rule, VertexRule::Free);
         let rings = corners.iter().map(|c| c.ring).max().map_or(0, |r| r + 1);
         if structured && rings != 1 {
@@ -105,10 +103,7 @@ impl CornerPicker for AnglePicker {
             if t.firmness != Firmness::Hard {
                 continue;
             }
-            if let Some((_, u)) = requests[..i]
-                .iter()
-                .find(|(k2, u)| k2 == k && u.firmness == Firmness::Hard && u.value != t.value)
-            {
+            if let Some((_, u)) = requests[..i].iter().find(|(k2, u)| k2 == k && u.firmness == Firmness::Hard && u.value != t.value) {
                 let at = corners.iter().find(|c| c.key == *k).map_or_else(String::new, |c| format!(" at {}", c.vertex));
                 return Err(bad(format!(
                     "conflicting hard vertex-type requests{at}: hard {:?} and hard {:?} on the same corner",
@@ -139,12 +134,8 @@ impl CornerPicker for AnglePicker {
             })
             .collect();
         let hard_list = || {
-            let mut v: Vec<String> = corners
-                .iter()
-                .zip(&starts)
-                .filter(|(_, s)| s.hard)
-                .map(|(c, s)| format!("hard {:?} at {}", s.ty, c.vertex))
-                .collect();
+            let mut v: Vec<String> =
+                corners.iter().zip(&starts).filter(|(_, s)| s.hard).map(|(c, s)| format!("hard {:?} at {}", s.ty, c.vertex)).collect();
             v.sort();
             v.join(", ")
         };
@@ -159,10 +150,7 @@ impl CornerPicker for AnglePicker {
                 };
                 for (c, s) in corners.iter().zip(&starts) {
                     if s.hard && !allowed.contains(&s.ty) {
-                        return Err(bad(format!(
-                            "hard {:?} at {} is not allowed by {rule:?}",
-                            s.ty, c.vertex
-                        )));
+                        return Err(bad(format!("hard {:?} at {} is not allowed by {rule:?}", s.ty, c.vertex)));
                     }
                 }
                 match repair(&corners, &starts, allowed, target) {
@@ -192,23 +180,14 @@ impl CornerPicker for AnglePicker {
                 CornerAssignment::new(c.key, t, firmness, c.angle)
             })
             .collect();
-        let sides = if structured {
-            sides_of(&out, matches!(rule, VertexRule::Submap))
-        } else {
-            Vec::new()
-        };
+        let sides = if structured { sides_of(&out, matches!(rule, VertexRule::Submap)) } else { Vec::new() };
         Ok(FaceLayout::new(face, rule, out, sides))
     }
 }
 
 /// Exact repair: final types over `allowed` with corner sum `target`, minimizing
 /// (weighted changes, angular distance), ties to the lowest vertex id, then type order.
-fn repair(
-    corners: &[geom::Corner],
-    starts: &[Start],
-    allowed: &[VertexType],
-    target: i64,
-) -> Option<Vec<VertexType>> {
+fn repair(corners: &[geom::Corner], starts: &[Start], allowed: &[VertexType], target: i64) -> Option<Vec<VertexType>> {
     let m = corners.len();
     let mut order: Vec<usize> = (0..m).collect();
     order.sort_by_key(|&i| (corners[i].vertex, i));
@@ -220,13 +199,7 @@ fn repair(
         let dist = ((corners[i].angle - t.nominal_angle()).abs() * DIST_SCALE).round() as u64;
         (change, dist)
     };
-    let options = |i: usize| -> Vec<VertexType> {
-        if starts[i].hard {
-            vec![starts[i].ty]
-        } else {
-            allowed.to_vec()
-        }
-    };
+    let options = |i: usize| -> Vec<VertexType> { if starts[i].hard { vec![starts[i].ty] } else { allowed.to_vec() } };
     let mut best = vec![INF; (m + 1) * width];
     best[m * width + off as usize] = (0, 0);
     for k in (0..m).rev() {

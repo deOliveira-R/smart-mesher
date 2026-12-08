@@ -125,7 +125,8 @@ fn tet_and_both_dual_modes_report_the_same_volume() {
     assert!(rel(base.regions[0].mesh_volume.unwrap(), chord_volume(n, r, h)) < 1e-12);
     for faces in [FaceMode::Planar, FaceMode::Keep] {
         let mut alloc = SerialAlloc::new();
-        let (fin, _) = dualize(&src, &PolyOptions::new().with_faces(faces), &Pair, sm_mesh::MeshBuilder::new(), &mut alloc).expect("dualize");
+        let (fin, _) =
+            dualize(&src, &PolyOptions::new().with_faces(faces), &Pair, sm_mesh::MeshBuilder::new(), &mut alloc).expect("dualize");
         let rep = volume_report(&fin.mesh, &model);
         assert_eq!(rep.regions.len(), 1);
         assert!(rel(rep.regions[0].mesh_volume.unwrap(), base.regions[0].mesh_volume.unwrap()) < 1e-12, "{faces:?}");
@@ -175,7 +176,11 @@ fn bad_requests_are_refused() {
 fn reply_is_bit_identical_across_threads_and_runs() {
     let (rig, mesh) = cylinder_rig(37, 1.1, 0.9, "tet");
     let run = |t: usize| {
-        rayon::ThreadPoolBuilder::new().num_threads(t).build().unwrap().install(|| serde_json::to_string(&rig.query("mesh.volume_check", json!({"mesh": mesh})).unwrap()).unwrap())
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(t)
+            .build()
+            .unwrap()
+            .install(|| serde_json::to_string(&rig.query("mesh.volume_check", json!({"mesh": mesh})).unwrap()).unwrap())
     };
     let a = check(1, 4, run).unwrap();
     assert_eq!(a, run(1));

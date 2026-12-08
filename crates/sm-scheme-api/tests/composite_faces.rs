@@ -7,14 +7,13 @@ use sm_mesh_api::reference::ReferenceBuilder;
 use sm_mesh_api::{MeshRead, SerialAlloc};
 use sm_scheme_api::stubs::{brick_setup, registry};
 use sm_scheme_api::{
-    BoundaryLoop, Driver, Firm, Firmness, GenCtx, IntervalRequest, MeshInput, MeshIntent, PatchSet,
-    ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice, SchemeError, Sequential, Target,
-    WholeFaces, geom,
+    BoundaryLoop, Driver, Firm, Firmness, GenCtx, IntervalRequest, MeshInput, MeshIntent, PatchSet, ReferenceCornerPicker,
+    ReferenceIntervalSolver, SchemeChoice, SchemeError, Sequential, Target, WholeFaces, geom,
 };
 use sm_topo_api::fixtures::{BrickIds, with_op};
 use sm_topo_api::{
-    Carrier, CellComplex, CoedgeSpec, CurveCarrier, FaceCut, InnerLoopAssign, OpId, Overlay, Sense,
-    SurfaceCarrier, TopologyEdit, TopologyView,
+    Carrier, CellComplex, CoedgeSpec, CurveCarrier, FaceCut, InnerLoopAssign, OpId, Overlay, Sense, SurfaceCarrier, TopologyEdit,
+    TopologyView,
 };
 use std::sync::Arc;
 
@@ -31,27 +30,15 @@ fn all_counts(ids: &BrickIds, n: u32) -> MeshIntent {
 }
 
 /// Loop uvs of face `f` of `topo` (a surface-only selection of `[f]`) and its normal at `p`.
-fn uvs_and_normal(
-    topo: &dyn TopologyView,
-    ids: &BrickIds,
-    f: EntityId,
-    p: Point3,
-) -> (Vec<[f64; 2]>, Vector3) {
+fn uvs_and_normal(topo: &dyn TopologyView, ids: &BrickIds, f: EntityId, p: Point3) -> (Vec<[f64; 2]>, Vector3) {
     let reg = registry();
     let (solver, picker) = (ReferenceIntervalSolver::default(), ReferenceCornerPicker);
     let driver = Driver::new(&reg, &solver, &picker);
     let model = sm_model_api::Model::new();
     let sel = [f];
     let input = MeshInput::new(topo, &model, &WholeFaces, &sel);
-    let out = driver
-        .mesh(
-            &input,
-            &all_counts(ids, 3),
-            &Sequential,
-            ReferenceBuilder::surface(),
-            &mut SerialAlloc::new(),
-        )
-        .expect("surface mesh");
+    let out =
+        driver.mesh(&input, &all_counts(ids, 3), &Sequential, ReferenceBuilder::surface(), &mut SerialAlloc::new()).expect("surface mesh");
     // One face's mesh: 3 x 3 quads.
     assert_eq!(out.finished.mesh.cell_count(), 9);
     let cx = GenCtx::new(&input, &out.plan, &out.patches, None);
@@ -77,17 +64,9 @@ fn planar_composite_meshes_like_the_host_face() {
         let chord = t.make_edge(
             ids2.vertices[4],
             ids2.vertices[7],
-            Some(CurveCarrier {
-                curve,
-                range: Interval::new(0.0, 2f64.sqrt()),
-                sense: Sense::Forward,
-            }),
+            Some(CurveCarrier { curve, range: Interval::new(0.0, 2f64.sqrt()), sense: Sense::Forward }),
         )?;
-        Ok(t.split_face(
-            ids2.faces[5],
-            FaceCut::Chord { edge: chord },
-            InnerLoopAssign::None,
-        )?)
+        Ok(t.split_face(ids2.faces[5], FaceCut::Chord { edge: chord }, InnerLoopAssign::None)?)
     })
     .unwrap();
     let mut ov = Overlay::new(Arc::new(t));
@@ -97,10 +76,7 @@ fn planar_composite_meshes_like_the_host_face() {
 
     assert_eq!(got_uv.len(), want_uv.len());
     for (g, w) in got_uv.iter().zip(&want_uv) {
-        assert!(
-            (g[0] - w[0]).abs() < 1e-12 && (g[1] - w[1]).abs() < 1e-12,
-            "{g:?} vs {w:?}"
-        );
+        assert!((g[0] - w[0]).abs() < 1e-12 && (g[1] - w[1]).abs() < 1e-12, "{g:?} vs {w:?}");
     }
     assert!((got_n - want_n).norm() < 1e-12, "{got_n:?} vs {want_n:?}");
     assert!((got_n - Vector3::new(0.0, 0.0, 1.0)).norm() < 1e-12);
@@ -109,20 +85,9 @@ fn planar_composite_meshes_like_the_host_face() {
 /// Two quads sharing an edge, each on its own surface (topology only), as a composite.
 /// `bend` lifts the outline into a V so it is not planar.
 fn two_quads(surfs: [SurfaceDef; 2], bend: bool) -> (Overlay, EntityId) {
-    let p = [
-        (0.0, 0.0),
-        (1.0, 0.0),
-        (2.0, 0.0),
-        (2.0, 1.0),
-        (1.0, 1.0),
-        (0.0, 1.0),
-    ];
+    let p = [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (0.0, 1.0)];
     let z = |q: (f64, f64)| {
-        if bend {
-            0.5 * (q.0 - 1.0) * (q.0 - 1.0)
-        } else {
-            0.0
-        }
+        if bend { 0.5 * (q.0 - 1.0) * (q.0 - 1.0) } else { 0.0 }
     };
     composite_of(p.map(|q| (q.0, q.1, z(q))), surfs, false, false)
 }
@@ -131,72 +96,34 @@ fn two_quads(surfs: [SurfaceDef; 2], bend: bool) -> (Overlay, EntityId) {
 /// Edges are straight lines, except with `arcs` an edge between two points of equal height on
 /// the unit cylinder is its circular arc (so every member is consistent with a cylinder carrier).
 /// With `one_handle` both faces use the first surface handle (`surfs[1]` is ignored).
-fn composite_of(
-    p: [(f64, f64, f64); 6],
-    surfs: [SurfaceDef; 2],
-    arcs: bool,
-    one_handle: bool,
-) -> (Overlay, EntityId) {
+fn composite_of(p: [(f64, f64, f64); 6], surfs: [SurfaceDef; 2], arcs: bool, one_handle: bool) -> (Overlay, EntityId) {
     let mut t = CellComplex::new();
     let faces = with_op(&mut t, OpId(1), |t| {
-        let v: Vec<EntityId> = p
-            .iter()
-            .map(|q| t.make_vertex(Point3::new(q.0, q.1, q.2)).unwrap())
-            .collect();
+        let v: Vec<EntityId> = p.iter().map(|q| t.make_vertex(Point3::new(q.0, q.1, q.2)).unwrap()).collect();
         let edge = |t: &mut CellComplex, a: usize, b: usize| {
-            let (pa, pb) = (
-                Point3::new(p[a].0, p[a].1, p[a].2),
-                Point3::new(p[b].0, p[b].1, p[b].2),
-            );
+            let (pa, pb) = (Point3::new(p[a].0, p[a].1, p[a].2), Point3::new(p[b].0, p[b].1, p[b].2));
             let arc = arcs && pa.z == pb.z && (pa.x, pa.y) != (pb.x, pb.y);
             let (def, range, sense) = if arc {
                 let c = Circle::new(Frame::at(Point3::new(0.0, 0.0, pa.z)), 1.0).unwrap();
-                let sense = if pa.x > pb.x {
-                    Sense::Forward
-                } else {
-                    Sense::Reversed
-                };
-                (
-                    CurveDef::Circle(c),
-                    Interval::new(0.0, std::f64::consts::FRAC_PI_2),
-                    sense,
-                )
+                let sense = if pa.x > pb.x { Sense::Forward } else { Sense::Reversed };
+                (CurveDef::Circle(c), Interval::new(0.0, std::f64::consts::FRAC_PI_2), sense)
             } else {
                 let line = Line::new(pa, pb - pa).unwrap();
-                (
-                    CurveDef::Line(line),
-                    Interval::new(0.0, 1.0),
-                    Sense::Forward,
-                )
+                (CurveDef::Line(line), Interval::new(0.0, 1.0), Sense::Forward)
             };
             let curve = t.shapes_mut().unwrap().add_curve(def).unwrap();
-            t.make_edge(
-                v[a],
-                v[b],
-                Some(CurveCarrier {
-                    curve,
-                    range,
-                    sense,
-                }),
-            )
+            t.make_edge(v[a], v[b], Some(CurveCarrier { curve, range, sense }))
         };
-        let e = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (1, 4)]
-            .map(|(a, b)| edge(t, a, b).unwrap());
+        let e = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (1, 4)].map(|(a, b)| edge(t, a, b).unwrap());
         let mut sc = [None; 2];
         for (slot, def) in sc.iter_mut().zip(surfs) {
             let surface = t.shapes_mut().unwrap().add_surface(def).unwrap();
-            *slot = Some(SurfaceCarrier {
-                surface,
-                sense: Sense::Forward,
-            });
+            *slot = Some(SurfaceCarrier { surface, sense: Sense::Forward });
         }
         if one_handle {
             sc[1] = sc[0];
         }
-        let f = |i: usize, fwd: bool| CoedgeSpec {
-            edge: e[i],
-            sense: if fwd { Sense::Forward } else { Sense::Reversed },
-        };
+        let f = |i: usize, fwd: bool| CoedgeSpec { edge: e[i], sense: if fwd { Sense::Forward } else { Sense::Reversed } };
         let a = t.make_face(&[&[f(0, true), f(6, true), f(4, true), f(5, true)]], sc[0])?;
         let b = t.make_face(&[&[f(1, true), f(2, true), f(3, true), f(6, false)]], sc[1])?;
         Ok([a, b])
@@ -211,16 +138,8 @@ fn composite_of(
 /// into two faces and composited. Its six corners lie on the plane x + y = 1, so an outline-only
 /// planarity test would wrongly accept it.
 fn cylinder_composite(one_handle: bool) -> (Overlay, EntityId) {
-    let cyl =
-        SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), 1.0).unwrap());
-    let p = [
-        (0.0, 1.0, 0.0),
-        (0.0, 1.0, 1.0),
-        (0.0, 1.0, 2.0),
-        (1.0, 0.0, 2.0),
-        (1.0, 0.0, 1.0),
-        (1.0, 0.0, 0.0),
-    ];
+    let cyl = SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), 1.0).unwrap());
+    let p = [(0.0, 1.0, 0.0), (0.0, 1.0, 1.0), (0.0, 1.0, 2.0), (1.0, 0.0, 2.0), (1.0, 0.0, 1.0), (1.0, 0.0, 0.0)];
     let (ov, vf) = composite_of(p, [cyl.clone(), cyl], true, one_handle);
     // The corners really are coplanar (and on the cylinder).
     for q in p {
@@ -230,9 +149,7 @@ fn cylinder_composite(one_handle: bool) -> (Overlay, EntityId) {
 }
 
 fn plane(z: f64) -> SurfaceDef {
-    SurfaceDef::Plane(Plane {
-        frame: Frame::at(Point3::new(0.0, 0.0, z)),
-    })
+    SurfaceDef::Plane(Plane { frame: Frame::at(Point3::new(0.0, 0.0, z)) })
 }
 
 #[test]
@@ -296,11 +213,7 @@ fn periodic_composite_is_refused_not_guessed() {
     let ov_input = MeshInput::new(&ov, &model, &WholeFaces, &sel);
     let patches = PatchSet::default();
     let cx = GenCtx::new(&ov_input, &plan, &patches, None);
-    let lp = BoundaryLoop {
-        ring: 0,
-        nodes: Vec::new(),
-        uses: Vec::new(),
-    };
+    let lp = BoundaryLoop { ring: 0, nodes: Vec::new(), uses: Vec::new() };
     assert_eq!(cx.loop_uvs(vf, &lp), None);
 }
 
@@ -314,25 +227,13 @@ fn copy_class_root(with_intent: bool) -> (Target, EntityId, EntityId) {
     let split = |t: &mut CellComplex, op: u64, f: usize, a: usize, b: usize, z: f64| {
         with_op(t, OpId(op), |t| {
             let line = Line::new(Point3::new(0.0, 0.0, z), Vector3::new(1.0, 1.0, 0.0)).unwrap();
-            let curve = t
-                .shapes_mut()
-                .unwrap()
-                .add_curve(CurveDef::Line(line))
-                .unwrap();
+            let curve = t.shapes_mut().unwrap().add_curve(CurveDef::Line(line)).unwrap();
             let chord = t.make_edge(
                 ids.vertices[a],
                 ids.vertices[b],
-                Some(CurveCarrier {
-                    curve,
-                    range: Interval::new(0.0, 2f64.sqrt()),
-                    sense: Sense::Forward,
-                }),
+                Some(CurveCarrier { curve, range: Interval::new(0.0, 2f64.sqrt()), sense: Sense::Forward }),
             )?;
-            Ok(t.split_face(
-                ids.faces[f],
-                FaceCut::Chord { edge: chord },
-                InnerLoopAssign::None,
-            )?)
+            Ok(t.split_face(ids.faces[f], FaceCut::Chord { edge: chord }, InnerLoopAssign::None)?)
         })
         .unwrap()
     };
@@ -374,10 +275,7 @@ fn copy_class_root(with_intent: bool) -> (Target, EntityId, EntityId) {
         );
     }
     let plan = driver.plan(&input, &intent).expect("plan");
-    let (class, _) = plan
-        .copy_of(Target::Surface(vb))
-        .or_else(|| plan.copy_of(Target::Surface(vt)))
-        .expect("class");
+    let (class, _) = plan.copy_of(Target::Surface(vb)).or_else(|| plan.copy_of(Target::Surface(vt))).expect("class");
     (class.root, vb, vt)
 }
 
@@ -400,17 +298,9 @@ fn brick_with_composite_top() -> (Overlay, BrickIds, EntityId, sm_model_api::Mod
         let chord = t.make_edge(
             ids.vertices[4],
             ids.vertices[7],
-            Some(CurveCarrier {
-                curve,
-                range: Interval::new(0.0, 2f64.sqrt()),
-                sense: Sense::Forward,
-            }),
+            Some(CurveCarrier { curve, range: Interval::new(0.0, 2f64.sqrt()), sense: Sense::Forward }),
         )?;
-        Ok(t.split_face(
-            ids.faces[5],
-            FaceCut::Chord { edge: chord },
-            InnerLoopAssign::None,
-        )?)
+        Ok(t.split_face(ids.faces[5], FaceCut::Chord { edge: chord }, InnerLoopAssign::None)?)
     })
     .unwrap();
     let mut ov = Overlay::new(Arc::new(t));
@@ -429,16 +319,10 @@ fn volume_with_a_composite_face_plans_it_as_a_surface_target() {
     let sel = [ids.volume];
     let input = MeshInput::new(&ov, &model, &WholeFaces, &sel);
     let plan = driver.plan(&input, &all_counts(&ids, 2)).expect("plan");
-    assert!(
-        plan.target(Target::Surface(vf)).is_some(),
-        "composite not planned"
-    );
+    assert!(plan.target(Target::Surface(vf)).is_some(), "composite not planned");
     assert!(plan.layout(vf).is_some());
     for h in ov.live_cover(vf).into_iter().filter(|h| *h != vf) {
-        assert!(
-            plan.target(Target::Surface(h)).is_none(),
-            "hidden member {h} planned"
-        );
+        assert!(plan.target(Target::Surface(h)).is_none(), "hidden member {h} planned");
     }
 }
 
@@ -458,11 +342,7 @@ fn partition_copy_root(with_intent: bool) -> (Target, EntityId, EntityId) {
     for h in a.iter().chain(&b) {
         intent.set_intervals(*h, Firm::hard(IntervalRequest::Count(2)));
     }
-    let (dst, src, dy) = if with_intent {
-        (a[0], b[0], -1.0)
-    } else {
-        (b[0], a[0], 1.0)
-    };
+    let (dst, src, dy) = if with_intent { (a[0], b[0], -1.0) } else { (b[0], a[0], 1.0) };
     intent.set_scheme(
         dst,
         SchemeChoice::with_params(
@@ -475,10 +355,7 @@ fn partition_copy_root(with_intent: bool) -> (Target, EntityId, EntityId) {
         ),
     );
     let plan = driver.plan(&input, &intent).expect("plan");
-    let (class, _) = plan
-        .copy_of(Target::Curve(a[0]))
-        .or_else(|| plan.copy_of(Target::Curve(b[0])))
-        .expect("class");
+    let (class, _) = plan.copy_of(Target::Curve(a[0])).or_else(|| plan.copy_of(Target::Curve(b[0]))).expect("class");
     (class.root, a[0], b[0])
 }
 

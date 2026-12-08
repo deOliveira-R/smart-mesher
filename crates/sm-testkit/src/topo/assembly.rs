@@ -4,10 +4,13 @@
 use super::{BuildError, ModelFixture, finish_boundaries, run};
 use core::f64::consts::{PI, TAU};
 use sm_core::{EntityId, Point3, Transform, Vector3};
-use sm_geom_api::{Circle, Cylinder, CurveDef, Frame, Interval, Line, Line2, PCurve, Plane, SurfaceDef, Uv};
+use sm_geom_api::{Circle, CurveDef, Cylinder, Frame, Interval, Line, Line2, PCurve, Plane, SurfaceDef, Uv};
 use sm_model_api::{Cluster, ClusterMember, Domain, Fill, InstanceRow, Lattice, Layout, Model};
 use sm_topo_api::fixtures::FixtureError;
-use sm_topo_api::{CellComplex, CoedgeKey, CoedgeSpec, CurveCarrier, FaceUseSpec, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopoError, TopologyEdit};
+use sm_topo_api::{
+    CellComplex, CoedgeKey, CoedgeSpec, CurveCarrier, FaceUseSpec, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopoError,
+    TopologyEdit,
+};
 use std::collections::BTreeMap;
 
 const F: Sense = Sense::Forward;
@@ -192,7 +195,12 @@ pub fn pin_assembly(n: usize, pitch: f64, r_fuel: f64, r_clad: f64, h: f64) -> R
     let mut t = CellComplex::new();
     let cell = run(&mut t, 1, |t| pin_cell(t, r_fuel, Outer::Round(r_clad), h))?;
     let (mut m, proto) = pin_model(&t, &cell)?;
-    let lat = m.add_lattice(Lattice::new(Layout::Cartesian { n: [n as u32, n as u32, 1], pitch: Vector3::new(pitch, pitch, 0.0) }, Transform::IDENTITY, Fill::Prototype(proto), BTreeMap::new()))?;
+    let lat = m.add_lattice(Lattice::new(
+        Layout::Cartesian { n: [n as u32, n as u32, 1], pitch: Vector3::new(pitch, pitch, 0.0) },
+        Transform::IDENTITY,
+        Fill::Prototype(proto),
+        BTreeMap::new(),
+    ))?;
     let span = n as f64 * pitch;
     let members: Vec<ClusterMember> = (0..3)
         .flat_map(|j| (0..3).map(move |i| (i, j)))
@@ -200,7 +208,15 @@ pub fn pin_assembly(n: usize, pitch: f64, r_fuel: f64, r_clad: f64, h: f64) -> R
         .collect();
     let cl = m.add_cluster(Cluster::new(members))?;
     m.add_instance(InstanceRow::new(Fill::Cluster(cl), Transform::IDENTITY))?;
-    Ok(ModelFixture { name: "pin_assembly", complex: t, model: m, flat_paths: 9 * n * n, flat_entries: 18 * n * n, deck_faces: 0, volume: PI * r_clad * r_clad * h })
+    Ok(ModelFixture {
+        name: "pin_assembly",
+        complex: t,
+        model: m,
+        flat_paths: 9 * n * n,
+        flat_entries: 18 * n * n,
+        deck_faces: 0,
+        volume: PI * r_clad * r_clad * h,
+    })
 }
 
 /// Edge length of the `instanced_core` cell and the grid spacing (cells are `2 x 2 x 2` bricks).

@@ -23,7 +23,15 @@ fn debug_hash(m: &sm_cadio::BrepModel) -> u64 {
 
 fn fixtures() -> Vec<(&'static str, Vec<u8>)> {
     let mut v: Vec<(&'static str, Vec<u8>)> = sm_testkit::step::ALL.iter().map(|f| (f.name, f.bytes.to_vec())).collect();
-    for n in ["brick_2x3x4.stp", "brick_inch.stp", "two_bricks.stp", "brick_with_void.stp", "frustum_r2_r1_h3.stp", "sphere_seam_r3.stp", "block_fillet_nurbs.stp"] {
+    for n in [
+        "brick_2x3x4.stp",
+        "brick_inch.stp",
+        "two_bricks.stp",
+        "brick_with_void.stp",
+        "frustum_r2_r1_h3.stp",
+        "sphere_seam_r3.stp",
+        "block_fillet_nurbs.stp",
+    ] {
         v.push((n, data(n)));
     }
     v.push(("many_bricks", common::synth::bricks_step(40)));
@@ -33,7 +41,8 @@ fn fixtures() -> Vec<(&'static str, Vec<u8>)> {
 #[test]
 fn read_step_is_bit_identical_across_runs_and_thread_counts() {
     for (name, bytes) in fixtures() {
-        let got = check(2, 4, |threads| in_pool(threads, || debug_hash(&read_step(&bytes, &ReadOptions::default()).expect("read")))).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let got = check(2, 4, |threads| in_pool(threads, || debug_hash(&read_step(&bytes, &ReadOptions::default()).expect("read"))))
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_ne!(got, 0);
     }
 }
@@ -56,7 +65,18 @@ fn the_import_state_hash_is_bit_identical_across_runs_and_thread_counts() {
                 in_pool(threads, || {
                     let mut s = session(factory, Arc::clone(&st));
                     // The validators are read-only and deterministic; `check` only costs time here.
-                    let op = ImportStep { source: Source::sha256(r.sha256.clone()), name: None, to_unit: None, assume_unit: None, weld_tol: None, solids: None, sheets: None, check: Some(false), attributes: None, repair: None };
+                    let op = ImportStep {
+                        source: Source::sha256(r.sha256.clone()),
+                        name: None,
+                        to_unit: None,
+                        assume_unit: None,
+                        weld_tol: None,
+                        solids: None,
+                        sheets: None,
+                        check: Some(false),
+                        attributes: None,
+                        repair: None,
+                    };
                     run(&mut s, &op).expect("import");
                     (s.state().hash(), s.state().layer_hash("model"))
                 })
@@ -73,7 +93,18 @@ fn cold_replay_from_the_root_does_not_diverge() {
     let r = st.put(sm_testkit::w3a::STEP);
     for factory in [cell_complex as Factory, topo_store] {
         let mut s = sm_op_api::Session::new(engine(factory, Arc::clone(&st), sm_op_api::DerivedCache::disabled()));
-        let op = ImportStep { source: Source::sha256(r.sha256.clone()), name: None, to_unit: None, assume_unit: None, weld_tol: None, solids: None, sheets: None, check: None, attributes: None, repair: None };
+        let op = ImportStep {
+            source: Source::sha256(r.sha256.clone()),
+            name: None,
+            to_unit: None,
+            assume_unit: None,
+            weld_tol: None,
+            solids: None,
+            sheets: None,
+            check: None,
+            attributes: None,
+            repair: None,
+        };
         let (h, _) = run(&mut s, &op).expect("import");
         let q = sm_op_api::QuietControl::new();
         let cold = s.state_at_from_root(h, &q.control()).expect("no Diverged");

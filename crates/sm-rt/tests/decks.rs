@@ -5,7 +5,9 @@ use sm_core::{EntityId, EntityKind, Point3, Vector3};
 use sm_mesh_api::SerialAlloc;
 use sm_mesh_api::reference::hex_block;
 use sm_model_api::{Axis, BoundaryKind, Deck, DeckSide, FaceBoundary, FaceRole, Plane, Turns};
-use sm_rt_api::{BoundaryAction, BoundaryDef, BoundarySelector, BoundarySpec, CellId, FaceAction, ResponseKind, ResponseMap, Scratch, StepEnd, Tracker};
+use sm_rt_api::{
+    BoundaryAction, BoundaryDef, BoundarySelector, BoundarySpec, CellId, FaceAction, ResponseKind, ResponseMap, Scratch, StepEnd, Tracker,
+};
 
 fn face(n: u64) -> EntityId {
     EntityId::new(EntityKind::TopoFace, n).unwrap()
@@ -229,7 +231,11 @@ fn acc06_response_reflective_box_via_resolve_boundary() {
                 StepEnd::Lost(l) => panic!("{l:?}"),
                 _ => {}
             }
-            assert!((-1e-9..=3.0 + 1e-9).contains(&st.pos.x) && (-1e-9..=3.0 + 1e-9).contains(&st.pos.y) && (-1e-9..=3.0 + 1e-9).contains(&st.pos.z));
+            assert!(
+                (-1e-9..=3.0 + 1e-9).contains(&st.pos.x)
+                    && (-1e-9..=3.0 + 1e-9).contains(&st.pos.y)
+                    && (-1e-9..=3.0 + 1e-9).contains(&st.pos.z)
+            );
         }
     }
 }

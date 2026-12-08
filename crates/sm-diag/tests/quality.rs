@@ -22,7 +22,10 @@ fn report(m: &dyn MeshRead, o: &QualityOptions) -> QualityReport {
 }
 
 fn by_name<'a>(r: &'a QualityReport, name: &str) -> &'a sm_diag::MetricReport {
-    r.metrics.iter().find(|m| m.metric == name).unwrap_or_else(|| panic!("no metric {name}: {:?}", r.metrics.iter().map(|m| &m.metric).collect::<Vec<_>>()))
+    r.metrics
+        .iter()
+        .find(|m| m.metric == name)
+        .unwrap_or_else(|| panic!("no metric {name}: {:?}", r.metrics.iter().map(|m| &m.metric).collect::<Vec<_>>()))
 }
 
 fn pair(kind: &str) -> ReferenceMesh {
@@ -94,10 +97,25 @@ fn bad_options_are_errors() {
     assert!(run(QualityOptions { worst_n: 101, ..Default::default() }).contains("worst_n"));
     assert!(run(QualityOptions { bins: 1, ..Default::default() }).contains("bins"));
     assert!(run(QualityOptions { bins: 201, ..Default::default() }).contains("bins"));
-    assert!(run(QualityOptions { thresholds: BTreeMap::from([("nope".into(), ThresholdOverride::default())]), ..Default::default() }).contains("unknown metric"));
-    assert!(run(QualityOptions { thresholds: BTreeMap::from([("volume_ratio".into(), ThresholdOverride { warn: None, fail: Some(2.0) })]), profile: Profile::Fluent, ..Default::default() })
-        .contains("not in the metric set"));
-    assert!(run(QualityOptions { thresholds: BTreeMap::from([("non_orthogonality".into(), ThresholdOverride { warn: Some(f64::NAN), fail: None })]), ..Default::default() }).contains("finite"));
+    assert!(
+        run(QualityOptions { thresholds: BTreeMap::from([("nope".into(), ThresholdOverride::default())]), ..Default::default() })
+            .contains("unknown metric")
+    );
+    assert!(
+        run(QualityOptions {
+            thresholds: BTreeMap::from([("volume_ratio".into(), ThresholdOverride { warn: None, fail: Some(2.0) })]),
+            profile: Profile::Fluent,
+            ..Default::default()
+        })
+        .contains("not in the metric set")
+    );
+    assert!(
+        run(QualityOptions {
+            thresholds: BTreeMap::from([("non_orthogonality".into(), ThresholdOverride { warn: Some(f64::NAN), fail: None })]),
+            ..Default::default()
+        })
+        .contains("finite")
+    );
     let (rig, _) = Rig::with_pair("sheared");
     assert!(rig.query("mesh.quality", json!({"metrics": ["nope"]})).unwrap_err().contains("unknown metric"));
     assert!(rig.query("mesh.quality", json!({"profile": "nope"})).is_err());
@@ -107,7 +125,11 @@ fn bad_options_are_errors() {
 #[test]
 fn ungraded_and_explicit_metrics() {
     let m = pair("sheared");
-    let measures = vec![Measure::from_name("volume").unwrap(), Measure::from_name("non_orthogonality").unwrap(), Measure::from_name("volume").unwrap()];
+    let measures = vec![
+        Measure::from_name("volume").unwrap(),
+        Measure::from_name("non_orthogonality").unwrap(),
+        Measure::from_name("volume").unwrap(),
+    ];
     let r = report(&m, &QualityOptions { metrics: Some(measures), profile: Profile::Fluent, ..Default::default() });
     assert_eq!(r.metrics.len(), 2, "duplicates collapse");
     let v = by_name(&r, "volume");
@@ -126,7 +148,10 @@ fn ungraded_and_explicit_metrics() {
 fn unsupported_metrics_are_skipped_not_errors() {
     // Verdict `Skew` on tets, finite-volume metrics on a 2-D mesh.
     let tet = meshes::single_tet().unwrap();
-    let o = QualityOptions { metrics: Some(vec![Measure::from_name("skew").unwrap(), Measure::from_name("edge_ratio").unwrap()]), ..Default::default() };
+    let o = QualityOptions {
+        metrics: Some(vec![Measure::from_name("skew").unwrap(), Measure::from_name("edge_ratio").unwrap()]),
+        ..Default::default()
+    };
     let r = report(&tet.mesh, &o);
     assert_eq!(r.skipped.len(), 1);
     assert_eq!(r.skipped[0].metric, "skew");
@@ -147,12 +172,16 @@ fn unsupported_metrics_are_skipped_not_errors() {
 fn worst_entries_are_ordered_with_ties_by_index() {
     // A regular block: every cell has the same scaled Jacobian, so ties decide.
     let m = block([3, 3, 3], [1.0; 3], &[], &mut SerialAlloc::new());
-    let r = report(&m, &QualityOptions { metrics: Some(vec![Measure::from_name("scaled_jacobian").unwrap()]), worst_n: 5, ..Default::default() });
+    let r = report(
+        &m,
+        &QualityOptions { metrics: Some(vec![Measure::from_name("scaled_jacobian").unwrap()]), worst_n: 5, ..Default::default() },
+    );
     let idx: Vec<u32> = by_name(&r, "scaled_jacobian").worst.iter().map(|w| w.entity.index).collect();
     assert_eq!(idx, [0, 1, 2, 3, 4]);
     // HigherIsWorse: largest first.
     let t = Tampered::of(&m).move_vertex(5, Point3::new(2.0, 0.2, 0.1));
-    let r = report(&t, &QualityOptions { metrics: Some(vec![Measure::from_name("edge_ratio").unwrap()]), worst_n: 3, ..Default::default() });
+    let r =
+        report(&t, &QualityOptions { metrics: Some(vec![Measure::from_name("edge_ratio").unwrap()]), worst_n: 3, ..Default::default() });
     let w = &by_name(&r, "edge_ratio").worst;
     assert!(w.windows(2).all(|p| p[0].value >= p[1].value));
     assert_eq!(w.len(), 3);
@@ -229,7 +258,8 @@ fn recount(m: &ReferenceMesh, model: sm_core::EntityId, warn: f64) -> (usize, us
     let g = fv_geometry(m).unwrap();
     let col = fv_compute(m, &g, &[FvMetric::NonOrthogonality]).unwrap().remove(0).values;
     let touching = |model: sm_core::EntityId| -> Vec<usize> {
-        let on: std::collections::BTreeSet<u32> = m.classified_on(model).map(|s| s.vertices.iter().map(|v| v.0).collect()).unwrap_or_default();
+        let on: std::collections::BTreeSet<u32> =
+            m.classified_on(model).map(|s| s.vertices.iter().map(|v| v.0).collect()).unwrap_or_default();
         (0..m.face_count()).filter(|&f| col[f].is_finite() && m.face_vertices(FaceIx::new(f)).iter().any(|v| on.contains(&v.0))).collect()
     };
     let t = touching(model);
@@ -278,7 +308,12 @@ fn availability_follows_the_registry_service() {
     // Through the query with and without the service.
     let moves: Vec<(usize, [f64; 3])> = {
         let m0 = block([3, 3, 3], [1.0; 3], &[], &mut SerialAlloc::new());
-        m0.classified_on(id(EntityKind::TopoEdge, 1)).unwrap().vertices.iter().map(|v| (v.get(), [m0.point(v.get()).x + 0.45, m0.point(v.get()).y, m0.point(v.get()).z])).collect()
+        m0.classified_on(id(EntityKind::TopoEdge, 1))
+            .unwrap()
+            .vertices
+            .iter()
+            .map(|v| (v.get(), [m0.point(v.get()).x + 0.45, m0.point(v.get()).y, m0.point(v.get()).z]))
+            .collect()
     };
     let input = json!({"metrics": ["non_orthogonality"], "thresholds": {"non_orthogonality": {"warn": 5.0, "fail": 30.0}}});
     let mk = |names: Option<OpNames>| {
@@ -289,7 +324,12 @@ fn availability_follows_the_registry_service() {
     };
     let avail = |rig: &Rig| {
         let v = rig.query("mesh.quality", input.clone()).unwrap();
-        v["suggestions"].as_array().unwrap().iter().find(|s| s["kind"] == "adjust_intervals").map(|s| (s["available"].as_bool().unwrap(), s["reason"].as_str().unwrap().to_owned()))
+        v["suggestions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["kind"] == "adjust_intervals")
+            .map(|s| (s["available"].as_bool().unwrap(), s["reason"].as_str().unwrap().to_owned()))
     };
     let (a, _) = avail(&mk(Some(OpNames::new(["mesh.intervals"])))).unwrap();
     assert!(a);

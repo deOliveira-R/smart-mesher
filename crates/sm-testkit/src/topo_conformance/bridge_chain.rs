@@ -1,10 +1,9 @@
 //! Conformance scenarios: Inner-loop bridging and chain splits of a holed plate.
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop)]
 
-
+use super::{Mk, Scenario, Sys};
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
 use sm_geom_api::{CurveDef, Frame, Interval, Line, Plane, SurfaceDef};
-use super::{Mk, Scenario, Sys};
 use sm_topo_api::*;
 
 fn v<E: Sys>(t: &mut E, x: f64, y: f64) -> (EntityId, Point3) {
@@ -135,8 +134,14 @@ pub(super) fn polyline_imprint_with_a_chain_cut<E: Sys>(make: &Mk<E>) {
     // on the loop.
     let h = t.canonical_hash();
     assert!(t.split_face(face, FaceCut::Chain { edges: &[fwd(e2), fwd(e1)] }, InnerLoopAssign::None).is_err());
-    assert!(t.split_face(face, FaceCut::Chain { edges: &[fwd(e1), CoedgeSpec { edge: e1, sense: Sense::Reversed }] }, InnerLoopAssign::None).is_err());
-    assert!(t.split_face(face, FaceCut::Chain { edges: &[CoedgeSpec { edge: l[0].edge, sense: Sense::Forward }] }, InnerLoopAssign::None).is_err());
+    assert!(
+        t.split_face(face, FaceCut::Chain { edges: &[fwd(e1), CoedgeSpec { edge: e1, sense: Sense::Reversed }] }, InnerLoopAssign::None)
+            .is_err()
+    );
+    assert!(
+        t.split_face(face, FaceCut::Chain { edges: &[CoedgeSpec { edge: l[0].edge, sense: Sense::Forward }] }, InnerLoopAssign::None)
+            .is_err()
+    );
     assert_eq!(t.canonical_hash(), h);
     let [a, b] = t.split_face(face, FaceCut::Chain { edges: &[fwd(e1), fwd(e2)] }, InnerLoopAssign::None).unwrap();
     t.end_op().unwrap();

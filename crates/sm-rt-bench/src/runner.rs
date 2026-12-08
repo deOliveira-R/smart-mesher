@@ -36,7 +36,13 @@ pub struct Samples {
 
 /// Run `warmup + reps` repetitions of `w`; in each repetition every adapter runs once, in index
 /// order (fairness rule b: ABAB per repetition). Returns per-adapter samples and the call trace.
-pub fn run_interleaved(adapters: &mut [Box<dyn Adapter>], w: Workload, input: &WorkInput<'_>, reps: usize, warmup: usize) -> Result<(Vec<Samples>, Vec<TraceEntry>)> {
+pub fn run_interleaved(
+    adapters: &mut [Box<dyn Adapter>],
+    w: Workload,
+    input: &WorkInput<'_>,
+    reps: usize,
+    warmup: usize,
+) -> Result<(Vec<Samples>, Vec<TraceEntry>)> {
     let mut samples: Vec<Samples> = adapters.iter().map(|_| Samples::default()).collect();
     let mut trace = Vec::new();
     for a in adapters.iter_mut() {
@@ -85,7 +91,16 @@ pub struct RunConfig {
 
 impl Default for RunConfig {
     fn default() -> Self {
-        Self { reps: 7, warmup: 3, threads: vec![1], workloads: vec![Workload::Track, Workload::Fire, Workload::FireLocate, Workload::Flight], histories: 10_000, seed: 0x5eed, fire_tol: None, track_tol: None }
+        Self {
+            reps: 7,
+            warmup: 3,
+            threads: vec![1],
+            workloads: vec![Workload::Track, Workload::Fire, Workload::FireLocate, Workload::Flight],
+            histories: 10_000,
+            seed: 0x5eed,
+            fire_tol: None,
+            track_tol: None,
+        }
     }
 }
 
@@ -94,7 +109,12 @@ pub fn geom_error(data: &CaseData, tracks: &[Track], n: usize) -> Result<(GeomEr
     let Some(scene) = &data.scene else { return Ok((GeomError::default(), Agreement::default())) };
     let truth: Vec<Track> = (0..n).map(|i| scene.track(data.rays.origin[i], data.rays.dir[i])).collect();
     let rep = compare::compare(tracks, &truth, data.manifest.diag, data.manifest.chord_tol)?;
-    let g = GeomError { max_chord_err: rep.max_chord_err, mean_chord_err: rep.mean_chord_err, sequence_failures_per_1e5: if rep.checked == 0 { 0.0 } else { rep.sequence_failures as f64 * 1e5 / rep.checked as f64 }, tracks: rep.checked };
+    let g = GeomError {
+        max_chord_err: rep.max_chord_err,
+        mean_chord_err: rep.mean_chord_err,
+        sequence_failures_per_1e5: if rep.checked == 0 { 0.0 } else { rep.sequence_failures as f64 * 1e5 / rep.checked as f64 },
+        tracks: rep.checked,
+    };
     Ok((g, rep))
 }
 
@@ -143,7 +163,15 @@ pub fn walk_truth(tets: &crate::formats::Tets, rays: &crate::formats::Rays, trac
         failed += usize::from(err > tol);
     }
     let n = tracks.len();
-    Ok((GeomError { max_chord_err: max, mean_chord_err: if n == 0 { 0.0 } else { sum / n as f64 }, sequence_failures_per_1e5: 0.0, tracks: n }, failed))
+    Ok((
+        GeomError {
+            max_chord_err: max,
+            mean_chord_err: if n == 0 { 0.0 } else { sum / n as f64 },
+            sequence_failures_per_1e5: 0.0,
+            tracks: n,
+        },
+        failed,
+    ))
 }
 
 /// Agreement of W-flight tallies (4 sigma): per-region collision counts, leaked and absorbed
@@ -196,7 +224,13 @@ pub fn compare_tallies_with(judged: &Output, reference: &Output, track_length: b
 /// a facet or mesh twin are judged against the first of them (they hold the same twin; their
 /// distance from the truth is the `geom_error` column, not a disagreement). W-flight tallies
 /// are judged against the first adapter's tally ([`compare_tallies`]).
-pub fn run_case(data: &CaseData, adapters: &mut [Box<dyn Adapter>], mode: &str, cfg: &RunConfig, env: Env) -> Result<(ResultFile, Vec<Agreement>)> {
+pub fn run_case(
+    data: &CaseData,
+    adapters: &mut [Box<dyn Adapter>],
+    mode: &str,
+    cfg: &RunConfig,
+    env: Env,
+) -> Result<(ResultFile, Vec<Agreement>)> {
     let mut file = ResultFile::new(&data.case, &data.manifest.scale, env);
     let mut agreements = Vec::new();
     let regions = data.manifest.regions.clone();
@@ -219,7 +253,12 @@ pub fn run_case(data: &CaseData, adapters: &mut [Box<dyn Adapter>], mode: &str, 
                             if r == i {
                                 Agreement { checked: s.output.tracks.len(), ..Agreement::default() }
                             } else {
-                                compare::compare(&s.output.tracks, &samples[r].output.tracks, data.manifest.diag, cfg.track_tol.unwrap_or(data.manifest.chord_tol))?
+                                compare::compare(
+                                    &s.output.tracks,
+                                    &samples[r].output.tracks,
+                                    data.manifest.diag,
+                                    cfg.track_tol.unwrap_or(data.manifest.chord_tol),
+                                )?
                             }
                         }
                         _ => truth_agree,
@@ -236,7 +275,10 @@ pub fn run_case(data: &CaseData, adapters: &mut [Box<dyn Adapter>], mode: &str, 
                         (GeomError::default(), Agreement { checked: s.output.fires.len(), ..Agreement::default() })
                     } else {
                         let (f, _) = compare::compare_fires(&s.output.fires, &samples[r].output.fires, data.manifest.diag, tol)?;
-                        (GeomError::default(), Agreement { checked: f.checked, failed: f.failed, grazing: f.grazing, ..Agreement::default() })
+                        (
+                            GeomError::default(),
+                            Agreement { checked: f.checked, failed: f.failed, grazing: f.grazing, ..Agreement::default() },
+                        )
                     }
                 } else {
                     (GeomError::default(), Agreement::default())
@@ -252,9 +294,19 @@ pub fn run_case(data: &CaseData, adapters: &mut [Box<dyn Adapter>], mode: &str, 
                     threads,
                     precision: adapters[i].precision().to_string(),
                     rays_per_s: Stat::of(&rates),
-                    segments_per_track: if (w == Workload::Track || w == Workload::Walk) && !data.rays.is_empty() { c.segments as f64 / data.rays.len() as f64 } else { 0.0 },
+                    segments_per_track: if (w == Workload::Track || w == Workload::Walk) && !data.rays.is_empty() {
+                        c.segments as f64 / data.rays.len() as f64
+                    } else {
+                        0.0
+                    },
                     ns_per_segment: if c.segments > 0 { median_ns / c.segments as f64 } else { 0.0 },
-                    fires_per_history: if w == Workload::Flight && c.histories > 0 { c.steps as f64 / c.histories as f64 } else if w == Workload::Fire || w == Workload::FireLocate { 1.0 } else { 0.0 },
+                    fires_per_history: if w == Workload::Flight && c.histories > 0 {
+                        c.steps as f64 / c.histories as f64
+                    } else if w == Workload::Fire || w == Workload::FireLocate {
+                        1.0
+                    } else {
+                        0.0
+                    },
                     structure_bytes: bi.structure_bytes,
                     lost: c.lost,
                     geom_error: geom,
@@ -268,7 +320,10 @@ pub fn run_case(data: &CaseData, adapters: &mut [Box<dyn Adapter>], mode: &str, 
                 hashes[i][wi].push(row.determinism.hash.clone());
                 row_of[i][wi].push(file.rows.len());
                 file.rows.push(row);
-                if w == Workload::Track || w == Workload::Walk || (cfg.fire_tol.is_some() && matches!(w, Workload::Fire | Workload::FireLocate)) {
+                if w == Workload::Track
+                    || w == Workload::Walk
+                    || (cfg.fire_tol.is_some() && matches!(w, Workload::Fire | Workload::FireLocate))
+                {
                     agreements.push(agree);
                 }
             }

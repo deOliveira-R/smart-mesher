@@ -15,9 +15,8 @@ impl Drop for Scratch {
 /// Run `text` in a fresh server; returns the script output (or the error text).
 fn run(name: &str, text: &str) -> Result<String, String> {
     let dir = Scratch(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("ogrid-{name}-{}", std::process::id())));
-    let mut s =
-        Server::create(standard_with(Some("t".into()), Some("2026-01-01T00:00:00Z".into())), dir.0.join("proj"), "t")
-            .map_err(|e| e.to_string())?;
+    let mut s = Server::create(standard_with(Some("t".into()), Some("2026-01-01T00:00:00Z".into())), dir.0.join("proj"), "t")
+        .map_err(|e| e.to_string())?;
     let v: Value = s
         .call(Request::ScriptRun { text: text.to_owned(), path: None, includes: Default::default() })
         .map_err(|x| format!("{x} {}", x.data["rendered"].as_str().unwrap_or("")))?;
@@ -51,10 +50,7 @@ fn owner_volumes(out: &str) -> Vec<f64> {
 
 /// Every `circ` line (the solved count of each circle edge); they must all be equal.
 fn circle_count(out: &str) -> f64 {
-    let all: Vec<f64> = out
-        .lines()
-        .filter_map(|l| l.strip_prefix("circ ").map(|v| v.trim().parse().expect("count")))
-        .collect();
+    let all: Vec<f64> = out.lines().filter_map(|l| l.strip_prefix("circ ").map(|v| v.trim().parse().expect("count"))).collect();
     assert!(!all.is_empty() && all.iter().all(|&c| c == all[0]), "circle counts {all:?} in {out}");
     all[0]
 }
@@ -151,19 +147,13 @@ fn polar_mode_is_a_prism_over_the_central_polygon() {
     let want = ngon(n, 0.4);
     assert!((val(&out, "volume") - want).abs() <= 1e-12 * want, "{} vs {want}", val(&out, "volume"));
     assert_eq!(val(&out, "violations"), 0.0);
-    assert!(
-        text(&out, "shapes").contains("Poly") || text(&out, "shapes").contains("Prism"),
-        "{}",
-        text(&out, "shapes")
-    );
+    assert!(text(&out, "shapes").contains("Poly") || text(&out, "shapes").contains("Prism"), "{}", text(&out, "shapes"));
     assert!(val(&out, "cells") >= l * n);
 }
 
 #[test]
 fn bad_parameters_and_other_faces_are_refused_with_the_scheme_named() {
-    for bad in
-        [", params: {mode: \"spiral\"}", ", params: {rings: 0}", ", params: {ratio: 1e9}", ", params: {bogus: 1}"]
-    {
+    for bad in [", params: {mode: \"spiral\"}", ", params: {rings: 0}", ", params: {ratio: 1e9}", ", params: {bogus: 1}"] {
         let e = run("bad", &cyl("0.15", bad)).unwrap_err();
         assert!(e.contains("ogrid"), "{bad}: {e}");
     }
@@ -248,11 +238,7 @@ fn acc1_pin_square_annulus_and_disk_are_conformal_and_exact() {
     // 5 layers x (16 + 2 x 16 fuel + 2 x 16 moderator): ogrid, not a fallback, made the annulus,
     // with two radial layers each (about one size, 0.2, thick).
     assert_eq!(val(&out, "cells"), 400.0, "{out}");
-    assert!(
-        text(&out, "shapes").starts_with("{Hex:") && !text(&out, "shapes").contains(','),
-        "{}",
-        text(&out, "shapes")
-    );
+    assert!(text(&out, "shapes").starts_with("{Hex:") && !text(&out, "shapes").contains(','), "{}", text(&out, "shapes"));
     // The plan names ogrid for the fuel disk and for the square annulus.
     let plan = text(&out, "plan");
     assert!(plan.contains("reason: \"exact disk\""), "{plan}");

@@ -14,7 +14,8 @@ use sm_model::{CreateBrick, CreateCylinder, CreateSphere, Delete, ModelPlugin};
 use sm_op_api::{DerivedCache, Engine, Registry, Services, Session};
 use sm_topo_api::{CellComplex, Dim, TopologyView};
 
-const TOPO_KINDS: [EntityKind; 5] = [EntityKind::TopoVertex, EntityKind::TopoEdge, EntityKind::TopoFace, EntityKind::TopoVolume, EntityKind::TopoBody];
+const TOPO_KINDS: [EntityKind; 5] =
+    [EntityKind::TopoVertex, EntityKind::TopoEdge, EntityKind::TopoFace, EntityKind::TopoVolume, EntityKind::TopoBody];
 
 /// A session whose `model` layer starts from a ready-made complex (ids are not in the entity
 /// table, which `topo.related` does not need).
@@ -80,7 +81,8 @@ fn topo_related_matches_brute_force_on_every_fixture() {
         // A set of sources gives the union.
         let vols = fx.complex.cells(Dim::Volume).to_vec();
         let got = related(&s, EntityKind::TopoFace, &vols);
-        let want: BTreeSet<EntityId> = vols.iter().flat_map(|v| desc[v].iter().copied().filter(|c| c.kind() == EntityKind::TopoFace)).collect();
+        let want: BTreeSet<EntityId> =
+            vols.iter().flat_map(|v| desc[v].iter().copied().filter(|c| c.kind() == EntityKind::TopoFace)).collect();
         assert_eq!(got, want.into_iter().collect::<Vec<_>>(), "{}", fx.name);
     }
 }
@@ -299,7 +301,16 @@ fn every_declared_entity_id_has_a_kind_annotation_and_ops_declare_outputs() {
         let schema = serde_json::to_value(reg.schema(name).expect("schema")).expect("json");
         check_kinds(name, &schema);
         // Ops with no output role: they delete or undo, or only write the lattice-frame and region tables.
-        if !["model.delete", "model.lattice_define", "model.lattice_tag", "model.region_clear", "model.remove_virtual", "model.unsplit_realized"].contains(&name) {
+        if ![
+            "model.delete",
+            "model.lattice_define",
+            "model.lattice_tag",
+            "model.region_clear",
+            "model.remove_virtual",
+            "model.unsplit_realized",
+        ]
+        .contains(&name)
+        {
             assert!(!reg.op_outputs(name).is_empty(), "{name} declares OUTPUTS");
         }
     }

@@ -116,8 +116,8 @@ pub fn node_xyz(d: &sm_exodus::read::ExodusData, i: usize) -> [f64; 3] {
 }
 
 use sm_mesh_api::{
-    CellShape, Classification, ClassSet, Coords, EdgeTable, FaceCurve, FaceKind, HighOrderCell, MeshDim, MeshEntityKind, MeshSet, TagColumn,
-    TopologyColumns, Basis,
+    Basis, CellShape, ClassSet, Classification, Coords, EdgeTable, FaceCurve, FaceKind, HighOrderCell, MeshDim, MeshEntityKind, MeshSet,
+    TagColumn, TopologyColumns,
 };
 
 /// A forwarding `MeshRead` that can mark cells inactive and report a high-order record.

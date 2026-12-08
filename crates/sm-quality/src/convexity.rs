@@ -7,8 +7,8 @@
 //! mean). The metric itself is the largest outside distance of a cell vertex over the face
 //! planes, relative to `V^(1/3)`. It is not a [`crate::Metric`] and is not in any profile.
 
-use sm_fmath::FMath;
 use rayon::prelude::*;
+use sm_fmath::FMath;
 use sm_mesh_api::{CellIx, MeshEntityKind, MeshRead, Side, cell_volume};
 use smallvec::SmallVec;
 

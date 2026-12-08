@@ -22,7 +22,10 @@ fn role_fits(kind: &BoundaryKind, role: &FaceRole) -> bool {
     matches!(
         (kind, role),
         (BoundaryKind::Deck(Deck::Mirror { .. }), FaceRole::Deck { side: DeckSide::SelfPaired, .. })
-            | (BoundaryKind::Deck(Deck::Translation { .. } | Deck::Rotation { .. }), FaceRole::Deck { side: DeckSide::A | DeckSide::B, .. })
+            | (
+                BoundaryKind::Deck(Deck::Translation { .. } | Deck::Rotation { .. }),
+                FaceRole::Deck { side: DeckSide::A | DeckSide::B, .. }
+            )
             | (BoundaryKind::Response, FaceRole::Response)
             | (BoundaryKind::Interface(InterfaceIntent::Conformal), FaceRole::Interface { side: DeckSide::A })
             | (BoundaryKind::Interface(InterfaceIntent::NonConformal { .. }), FaceRole::Interface { .. })
@@ -45,7 +48,11 @@ fn map_plane(p: &Plane, x: &Transform, inv: &Transform) -> Result<Plane> {
     // n' = M^-T n; a point of the plane maps to a point of the image plane.
     let n = p.normal;
     let m = &inv.m;
-    let nn = Vector3::new(m[0][0] * n.x + m[1][0] * n.y + m[2][0] * n.z, m[0][1] * n.x + m[1][1] * n.y + m[2][1] * n.z, m[0][2] * n.x + m[1][2] * n.y + m[2][2] * n.z);
+    let nn = Vector3::new(
+        m[0][0] * n.x + m[1][0] * n.y + m[2][0] * n.z,
+        m[0][1] * n.x + m[1][1] * n.y + m[2][1] * n.z,
+        m[0][2] * n.x + m[1][2] * n.y + m[2][2] * n.z,
+    );
     let q = x.apply_point(pt(n * p.offset));
     Plane::through(q, nn)
 }
@@ -53,7 +60,11 @@ fn map_plane(p: &Plane, x: &Transform, inv: &Transform) -> Result<Plane> {
 fn map_deck(d: &Deck, x: &Transform, inv: &Transform) -> Result<Deck> {
     let out = match d {
         Deck::Translation { vector } => Deck::Translation { vector: x.apply_vector(*vector) },
-        _ if !is_similarity(x) => return Err(ModelError::Invalid("mirror and rotation decks move only under a similarity (rotation, reflection, uniform scale)".into())),
+        _ if !is_similarity(x) => {
+            return Err(ModelError::Invalid(
+                "mirror and rotation decks move only under a similarity (rotation, reflection, uniform scale)".into(),
+            ));
+        }
         Deck::Mirror { plane } => Deck::Mirror { plane: map_plane(plane, x, inv)? },
         Deck::Rotation { axis, angle } => {
             // Conjugating by an improper map reverses the sense of rotation: flip the axis.
@@ -114,7 +125,10 @@ impl Model {
         if !self.boundaries.contains_key(&b) {
             return Err(ModelError::Unknown(b));
         }
-        if self.boundary_faces(b).next().is_some() || self.symmetry.as_ref().is_some_and(|s| s.generators.contains(&b)) || self.group_referring(b).is_some() {
+        if self.boundary_faces(b).next().is_some()
+            || self.symmetry.as_ref().is_some_and(|s| s.generators.contains(&b))
+            || self.group_referring(b).is_some()
+        {
             return Err(ModelError::InUse(b));
         }
         self.boundaries.remove(&b);
@@ -171,7 +185,11 @@ impl Model {
         if !self.instancing.lattices.contains_key(&id) {
             return Err(ModelError::Unknown(id));
         }
-        let in_override = self.instancing.overrides.iter().any(|o| o.prefix.iter().any(|s| matches!(s, PathStep::Slot { lattice, .. } if *lattice == id)));
+        let in_override = self
+            .instancing
+            .overrides
+            .iter()
+            .any(|o| o.prefix.iter().any(|s| matches!(s, PathStep::Slot { lattice, .. } if *lattice == id)));
         if in_override || self.fills().any(|f| f == Fill::Lattice(id)) || self.group_referring(id).is_some() {
             return Err(ModelError::InUse(id));
         }
@@ -186,7 +204,11 @@ impl Model {
         if !self.instancing.clusters.contains_key(&id) {
             return Err(ModelError::Unknown(id));
         }
-        let in_override = self.instancing.overrides.iter().any(|o| o.prefix.iter().any(|s| matches!(s, PathStep::Member { cluster, .. } if *cluster == id)));
+        let in_override = self
+            .instancing
+            .overrides
+            .iter()
+            .any(|o| o.prefix.iter().any(|s| matches!(s, PathStep::Member { cluster, .. } if *cluster == id)));
         if in_override || self.fills().any(|f| f == Fill::Cluster(id)) || self.group_referring(id).is_some() {
             return Err(ModelError::InUse(id));
         }
@@ -262,7 +284,9 @@ impl Model {
             touched_boundaries.insert(row.id);
             let kind = match &row.kind {
                 BoundaryKind::Deck(d) => BoundaryKind::Deck(map_deck(d, x, &inv)?),
-                BoundaryKind::Interface(InterfaceIntent::NonConformal { transform: Some(tr) }) => BoundaryKind::Interface(InterfaceIntent::NonConformal { transform: Some(x.compose(tr).compose(&inv)) }),
+                BoundaryKind::Interface(InterfaceIntent::NonConformal { transform: Some(tr) }) => {
+                    BoundaryKind::Interface(InterfaceIntent::NonConformal { transform: Some(x.compose(tr).compose(&inv)) })
+                }
                 k => *k,
             };
             next_kinds.push((row.id, kind));

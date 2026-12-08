@@ -98,7 +98,11 @@ fn primitives_round_trip() {
     let cases: Vec<(&str, Value, f64)> = vec![
         ("model.create_frustum", json!({"height": 3.0, "radius": 2.0, "top": 1.0}), 7.0 * PI),
         ("model.create_torus", json!({"major": 5.0, "minor": 1.0}), 10.0 * PI * PI),
-        ("model.create_sphere_part", json!({"radius": 2.0, "octants": {"x": "positive", "y": "positive", "z": "positive"}}), PI * 8.0 / 6.0),
+        (
+            "model.create_sphere_part",
+            json!({"radius": 2.0, "octants": {"x": "positive", "y": "positive", "z": "positive"}}),
+            PI * 8.0 / 6.0,
+        ),
         ("model.create_sphere_part", json!({"radius": 2.0, "octants": {"z": "positive"}}), 2.0 * PI * 8.0 / 3.0),
         ("model.create_sphere_part", json!({"radius": 2.0, "inner": 1.0}), 28.0 * PI / 3.0),
     ];
@@ -167,7 +171,10 @@ fn unsupported_carrier_is_a_typed_error_naming_the_cell() {
     let mut cc = CellComplex::new();
     cc.begin_op(OpId(1)).expect("begin");
     let ids = sm_topo_api::fixtures::brick(&mut cc, sm_core::Point3::new(0.0, 0.0, 0.0), [1.0; 3]).expect("brick");
-    let q = sm_geom_api::SurfaceDef::Implicit(sm_geom_api::ImplicitDef::Quadric(sm_geom_api::Quadric::sphere(&sm_geom_api::Frame::at(sm_core::Point3::new(0.0, 0.0, 0.0)), 1.0)));
+    let q = sm_geom_api::SurfaceDef::Implicit(sm_geom_api::ImplicitDef::Quadric(sm_geom_api::Quadric::sphere(
+        &sm_geom_api::Frame::at(sm_core::Point3::new(0.0, 0.0, 0.0)),
+        1.0,
+    )));
     let h = cc.shapes_mut().expect("shapes").add_surface(q).expect("add");
     cc.set_carrier(ids.faces[0], Carrier::Surface(SurfaceCarrier { surface: h, sense: Sense::Forward })).expect("carrier");
     cc.end_op().expect("end");

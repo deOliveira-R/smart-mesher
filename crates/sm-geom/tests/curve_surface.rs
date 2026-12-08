@@ -4,7 +4,9 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI, TAU};
 use sm_core::{Point3, Vector3};
 use sm_geom::exact;
 use sm_geom::{CurveSurface, CurveSurfaceHit, curve_plane, curve_surface};
-use sm_geom_api::{Circle, Cone, CurveDef, Cylinder, Ellipse, Frame, Interval, Line, ModelTolerance, NurbsCurve, Plane, Sphere, SurfaceDef, Torus};
+use sm_geom_api::{
+    Circle, Cone, CurveDef, Cylinder, Ellipse, Frame, Interval, Line, ModelTolerance, NurbsCurve, Plane, Sphere, SurfaceDef, Torus,
+};
 
 fn tol() -> ModelTolerance {
     ModelTolerance::DEFAULT
@@ -70,7 +72,13 @@ fn circle_and_ellipse_plane() {
 fn nurbs_curve_plane() {
     // Rational quarter circle: x = cos, plane x = 0.6 -> y = 0.8.
     let w = FRAC_PI_2.cos().max(0.0) + core::f64::consts::FRAC_1_SQRT_2;
-    let arc = NurbsCurve::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)], Some(vec![1.0, w, 1.0])).unwrap();
+    let arc = NurbsCurve::new(
+        2,
+        vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)],
+        Some(vec![1.0, w, 1.0]),
+    )
+    .unwrap();
     let plane = Plane { frame: Frame::from_z(Point3::new(0.6, 0.0, 0.0), Vector3::new(1.0, 0.0, 0.0)).unwrap() };
     let h = pts(curve_plane(&CurveDef::Nurbs(arc), None, &plane, &tol()).unwrap());
     assert_eq!(h.len(), 1);

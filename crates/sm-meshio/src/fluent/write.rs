@@ -58,7 +58,8 @@ fn real(buf: &mut Vec<u8>, v: f64) {
 
 /// A zone name the lexers of Fluent and OpenFOAM accept: `[a-z][a-z0-9_.-]*`.
 fn clean_name(raw: &str) -> String {
-    let s: String = raw.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-') { c.to_ascii_lowercase() } else { '_' }).collect();
+    let s: String =
+        raw.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-') { c.to_ascii_lowercase() } else { '_' }).collect();
     match s.chars().next() {
         None => "zone".into(),
         Some(c) if c.is_ascii_lowercase() => s,
@@ -166,7 +167,12 @@ pub fn write_fluent<W: Write>(mesh: &dyn MeshRead, opts: &FluentOptions, out: &m
             }
         }
         if lost > 0 {
-            loss.push(LossItem::new("fluent.cell_zone_overlap", LossSeverity::Degraded, lost as u64, format!("cell set '{}': cells already in an earlier zone stay there", z.name)));
+            loss.push(LossItem::new(
+                "fluent.cell_zone_overlap",
+                LossSeverity::Degraded,
+                lost as u64,
+                format!("cell set '{}': cells already in an earlier zone stay there", z.name),
+            ));
         }
         if mine > 0 {
             cell_zone_names.push(names.take(&z.name, &mut loss));
@@ -179,7 +185,12 @@ pub fn write_fluent<W: Write>(mesh: &dyn MeshRead, opts: &FluentOptions, out: &m
         for z in zone_of.iter_mut().filter(|z| **z == NONE) {
             *z = idx;
         }
-        loss.push(LossItem::new("fluent.default_cell_zone", LossSeverity::Info, loose as u64, "cells in no zone go to the cell zone of the last id"));
+        loss.push(LossItem::new(
+            "fluent.default_cell_zone",
+            LossSeverity::Info,
+            loose as u64,
+            "cells in no zone go to the cell zone of the last id",
+        ));
     }
     let nz = cell_zone_names.len();
     // Counting sort of the cells by zone.
@@ -213,10 +224,12 @@ pub fn write_fluent<W: Write>(mesh: &dyn MeshRead, opts: &FluentOptions, out: &m
             census[poly.neighbour[f] as usize][k] += 1;
         }
     }
-    let types: Vec<u8> = (0..nc).map(|n| {
-        let c = census[cell_of_fluent[n] as usize];
-        cell_type(c[0], c[1], c[2])
-    }).collect();
+    let types: Vec<u8> = (0..nc)
+        .map(|n| {
+            let c = census[cell_of_fluent[n] as usize];
+            cell_type(c[0], c[1], c[2])
+        })
+        .collect();
     let mut cells_by_type: BTreeMap<u8, u64> = BTreeMap::new();
     for &t in &types {
         *cells_by_type.entry(t).or_default() += 1;
@@ -225,13 +238,25 @@ pub fn write_fluent<W: Write>(mesh: &dyn MeshRead, opts: &FluentOptions, out: &m
     // ---- ids: node zone 1, cell zones, then face zones -----------------------------------------
     let mut cell_zones: Vec<FluentZone> = Vec::with_capacity(nz);
     for (i, name) in cell_zone_names.into_iter().enumerate() {
-        cell_zones.push(FluentZone { id: 2 + i as u32, name, kind: "fluid", first: zone_first[i] + 1, count: zone_first[i + 1] - zone_first[i] });
+        cell_zones.push(FluentZone {
+            id: 2 + i as u32,
+            name,
+            kind: "fluid",
+            first: zone_first[i] + 1,
+            count: zone_first[i + 1] - zone_first[i],
+        });
     }
     let mut face_zones: Vec<FluentZone> = Vec::with_capacity(poly.patches.len() + 1);
     let mut next_id = 2 + nz as u32;
     let mut bcs: Vec<(u32, &'static str)> = Vec::new(); // bc code and word per face zone
     if n_int > 0 {
-        face_zones.push(FluentZone { id: next_id, name: names.take("interior", &mut loss), kind: "interior", first: 1, count: n_int as u64 });
+        face_zones.push(FluentZone {
+            id: next_id,
+            name: names.take("interior", &mut loss),
+            kind: "interior",
+            first: 1,
+            count: n_int as u64,
+        });
         bcs.push((2, "interior"));
         next_id += 1;
     }
@@ -244,12 +269,23 @@ pub fn write_fluent<W: Write>(mesh: &dyn MeshRead, opts: &FluentOptions, out: &m
                 FluentBc::Wall
             }
         };
-        face_zones.push(FluentZone { id: next_id, name: names.take(&p.name, &mut loss), kind: bc.word(), first: u64::from(p.start_face) + 1, count: u64::from(p.n_faces) });
+        face_zones.push(FluentZone {
+            id: next_id,
+            name: names.take(&p.name, &mut loss),
+            kind: bc.word(),
+            first: u64::from(p.start_face) + 1,
+            count: u64::from(p.n_faces),
+        });
         bcs.push((bc.code(), bc.word()));
         next_id += 1;
     }
     if !defaulted.is_empty() {
-        loss.push(LossItem::new("fluent.boundary_type_default", LossSeverity::Info, defaulted.len() as u64, format!("written as wall: {}", defaulted.join(","))));
+        loss.push(LossItem::new(
+            "fluent.boundary_type_default",
+            LossSeverity::Info,
+            defaulted.len() as u64,
+            format!("written as wall: {}", defaulted.join(",")),
+        ));
     }
 
     // ---- text ------------------------------------------------------------------------------------

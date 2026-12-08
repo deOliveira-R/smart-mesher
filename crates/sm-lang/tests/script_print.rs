@@ -32,7 +32,24 @@ fn canonical(engine: &sm_op_api::Engine, rec: &OpRecord) -> OpRecord {
 fn json_value() -> impl Strategy<Value = Json> {
     let strings = prop::collection::vec(
         prop::sample::select(vec![
-            "\"", "\\", "\n", "\t", "\r", "\u{0}", "\u{1f}", "$", "${x}", "\\$", "\u{1f600}", "Face#3", "$0.body", "{x}", "", "a b", "$$x", "é",
+            "\"",
+            "\\",
+            "\n",
+            "\t",
+            "\r",
+            "\u{0}",
+            "\u{1f}",
+            "$",
+            "${x}",
+            "\\$",
+            "\u{1f600}",
+            "Face#3",
+            "$0.body",
+            "{x}",
+            "",
+            "a b",
+            "$$x",
+            "é",
         ]),
         0..4,
     )
@@ -41,8 +58,12 @@ fn json_value() -> impl Strategy<Value = Json> {
     let leaf = prop_oneof![
         any::<bool>().prop_map(Json::Bool),
         any::<i64>().prop_map(Json::from),
-        any::<u64>().prop_map(f64::from_bits).prop_filter("finite", |f| f.is_finite()).prop_map(|f| Json::Number(serde_json::Number::from_f64(f).unwrap())),
-        prop::sample::select(vec![0.0f64, 1.0, -1.0, 1e-7, 1e16, 1.7976931348623157e308, 5e-324, 123456789.125]).prop_map(|f| Json::Number(serde_json::Number::from_f64(f).unwrap())),
+        any::<u64>()
+            .prop_map(f64::from_bits)
+            .prop_filter("finite", |f| f.is_finite())
+            .prop_map(|f| Json::Number(serde_json::Number::from_f64(f).unwrap())),
+        prop::sample::select(vec![0.0f64, 1.0, -1.0, 1e-7, 1e16, 1.7976931348623157e308, 5e-324, 123456789.125])
+            .prop_map(|f| Json::Number(serde_json::Number::from_f64(f).unwrap())),
         prop::sample::select(vec![i64::MIN, i64::MAX, 0, 1, -1]).prop_map(Json::from),
         strings.prop_map(Json::String),
         printable.prop_map(Json::String),
@@ -51,7 +72,8 @@ fn json_value() -> impl Strategy<Value = Json> {
     leaf.prop_recursive(3, 24, 4, move |inner| {
         prop_oneof![
             prop::collection::vec(inner.clone(), 0..4).prop_map(Json::Array),
-            prop::collection::btree_map(keys.clone(), inner, 0..4).prop_map(|m| Json::Object(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect::<Map<_, _>>())),
+            prop::collection::btree_map(keys.clone(), inner, 0..4)
+                .prop_map(|m| Json::Object(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect::<Map<_, _>>())),
         ]
     })
 }
@@ -122,7 +144,11 @@ fn single_op_golden_and_ids() {
     assert_eq!(lower(&e, &text), canonical(&e, &r));
 
     // Ids in id-typed positions are script ids; the carrier is `GeomSurface`, never `Surface`; a text field stays text.
-    let r = rec(e.registry(), "test.zoo", json!({"name": "Face#2", "n": 1, "x": 1.5, "flag": false, "mode": "beta", "face": "TopoFace#2", "ids": ["TopoVolume#1", "Surface#7", "Curve#4", "TopoBody#1"]}));
+    let r = rec(
+        e.registry(),
+        "test.zoo",
+        json!({"name": "Face#2", "n": 1, "x": 1.5, "flag": false, "mode": "beta", "face": "TopoFace#2", "ids": ["TopoVolume#1", "Surface#7", "Curve#4", "TopoBody#1"]}),
+    );
     let text = print_op(e.registry(), &r, Style::Readable).unwrap();
     assert_eq!(
         text,
@@ -232,7 +258,11 @@ fn record_and_replay_state_only(e: &sm_op_api::Engine, s: &Session, o: &sm_lang:
 #[test]
 fn unprintable_values_are_typed_errors() {
     let e = eng();
-    let r = OpRecord { name: "test.zoo".into(), version: 1, params: json!({"name": "z", "n": 1, "x": 1.5, "flag": true, "mode": "alpha", "extra": u64::MAX}) };
+    let r = OpRecord {
+        name: "test.zoo".into(),
+        version: 1,
+        params: json!({"name": "z", "n": 1, "x": 1.5, "flag": true, "mode": "alpha", "extra": u64::MAX}),
+    };
     let err = print_op(e.registry(), &r, Style::Readable).unwrap_err();
     assert!(matches!(err, PrintError::Unprintable { .. }), "{err}");
     let r = OpRecord { name: "no.such_op".into(), version: 1, params: json!({}) };

@@ -98,14 +98,22 @@ pub(crate) fn scan_skipped(file: &StepFile) -> Skipped {
         };
         for n in names {
             match n {
-                "SHELL_BASED_SURFACE_MODEL" | "OPEN_SHELL" | "MANIFOLD_SURFACE_SHAPE_REPRESENTATION" | "GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION" => *s.sheets.entry(n.to_owned()).or_default() += 1,
+                "SHELL_BASED_SURFACE_MODEL"
+                | "OPEN_SHELL"
+                | "MANIFOLD_SURFACE_SHAPE_REPRESENTATION"
+                | "GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION" => *s.sheets.entry(n.to_owned()).or_default() += 1,
                 "TESSELLATED_SOLID" | "TRIANGULATED_FACE" => *s.unsupported.entry(n.to_owned()).or_default() += 1,
                 "MAPPED_ITEM" | "NEXT_ASSEMBLY_USAGE_OCCURRENCE" => s.assemblies = true,
                 "COLOUR_RGB" | "DRAUGHTING_PRE_DEFINED_COLOUR" => *s.attributes.entry("colors").or_default() += 1,
                 "STYLED_ITEM" | "OVER_RIDING_STYLED_ITEM" => *s.attributes.entry("styled items").or_default() += 1,
                 "PRESENTATION_LAYER_ASSIGNMENT" => *s.attributes.entry("layers").or_default() += 1,
                 _ if n.starts_with("TESSELLATED_") => *s.attributes.entry("tessellation").or_default() += 1,
-                _ if n.contains("TOLERANCE") && n != "UNCERTAINTY_MEASURE_WITH_UNIT" || n.starts_with("DIMENSIONAL_") || n.starts_with("DATUM") => *s.attributes.entry("PMI").or_default() += 1,
+                _ if n.contains("TOLERANCE") && n != "UNCERTAINTY_MEASURE_WITH_UNIT"
+                    || n.starts_with("DIMENSIONAL_")
+                    || n.starts_with("DATUM") =>
+                {
+                    *s.attributes.entry("PMI").or_default() += 1
+                }
                 _ => {}
             }
         }
@@ -189,7 +197,11 @@ pub(crate) fn read_file(file: &StepFile, opts: &ReadOptions, meter: &Meter) -> R
         let (length, declared) = match (&cu.length, opts.assume_unit) {
             (Some(l), _) => (l.clone(), true),
             (None, Some(u)) => (FileLength { name: format!("assumed {}", u.symbol()), um: u.micrometres() }, false),
-            (None, None) => return Err(StepError::Units(format!("solid #{id}: the file declares no length unit (pass assume_unit to read it anyway)"))),
+            (None, None) => {
+                return Err(StepError::Units(format!(
+                    "solid #{id}: the file declares no length unit (pass assume_unit to read it anyway)"
+                )));
+            }
         };
         let target_um = opts.to_unit.map_or(length.um, |u| u.micrometres());
         let scale = if target_um == length.um { 1.0 } else { length.um / target_um };
@@ -263,7 +275,9 @@ pub(crate) fn read_file(file: &StepFile, opts: &ReadOptions, meter: &Meter) -> R
         for (i, (id, kind, report, _)) in preps.iter().enumerate() {
             let body = match file.entities.get(id) {
                 Some(Entity::Simple(r)) => format!("{:?}", &r.params[r.params.len().min(1)..]),
-                Some(Entity::Complex(v)) => format!("{:?}", v.iter().map(|r| (&r.name, &r.params[r.params.len().min(1)..])).collect::<Vec<_>>()),
+                Some(Entity::Complex(v)) => {
+                    format!("{:?}", v.iter().map(|r| (&r.name, &r.params[r.params.len().min(1)..])).collect::<Vec<_>>())
+                }
                 None => format!("missing {id}"),
             };
             let key = format!("{kind:?}|{body}|{report:?}");
@@ -289,7 +303,8 @@ pub(crate) fn read_file(file: &StepFile, opts: &ReadOptions, meter: &Meter) -> R
             Err(e) => Err(e),
         }
     };
-    let bases: Vec<BaseResult> = if firsts.len() >= 8 { firsts.par_iter().map(decode_base).collect() } else { firsts.iter().map(decode_base).collect() };
+    let bases: Vec<BaseResult> =
+        if firsts.len() >= 8 { firsts.par_iter().map(decode_base).collect() } else { firsts.iter().map(decode_base).collect() };
     let mut bases: Vec<Base> = bases.into_iter().collect::<Result<_, _>>()?;
     let mut solids = Vec::with_capacity(preps.len());
     let (mut welded_v, mut welded_e) = (0usize, 0usize);
@@ -306,10 +321,11 @@ pub(crate) fn read_file(file: &StepFile, opts: &ReadOptions, meter: &Meter) -> R
     }
     for (i, (id, _, _, placements)) in preps.iter().enumerate() {
         let Ok((base, _, _)) = &bases[group_of[i]] else { continue };
-        let name = file.entities.get(id).and_then(|e| e.rec("MANIFOLD_SOLID_BREP").or_else(|| e.first())).and_then(|r| match r.params.first() {
-            Some(part21::Param::Str(s)) => Some(s.clone()),
-            _ => None,
-        });
+        let name =
+            file.entities.get(id).and_then(|e| e.rec("MANIFOLD_SOLID_BREP").or_else(|| e.first())).and_then(|r| match r.params.first() {
+                Some(part21::Param::Str(s)) => Some(s.clone()),
+                _ => None,
+            });
         let stamp = |inst: &mut Solid, k: usize| {
             inst.id = *id;
             if let Some(n) = &name {
@@ -335,7 +351,11 @@ pub(crate) fn read_file(file: &StepFile, opts: &ReadOptions, meter: &Meter) -> R
         if let Some(c) = default_ctx {
             let cu = units::context_units(file, c)?;
             if let Some(l) = cu.length {
-                unit_notes.push(Note::info(NoteCode::Units, format!("length unit {}; plane angle unit {}", units::describe_length(&l), cu.angle.name), Vec::new()));
+                unit_notes.push(Note::info(
+                    NoteCode::Units,
+                    format!("length unit {}; plane angle unit {}", units::describe_length(&l), cu.angle.name),
+                    Vec::new(),
+                ));
             }
         }
     }
@@ -353,16 +373,29 @@ pub(crate) fn read_file(file: &StepFile, opts: &ReadOptions, meter: &Meter) -> R
     if skipped.assemblies && !solids.is_empty() {
         match &asm {
             Some(a) if !a.links.is_empty() && a.unsupported.is_empty() && placement_failures == 0 => {
-                notes.push(Note::info(NoteCode::AssemblyFlattened, format!("assembly flattened: {instances} solid instance(s) of {} solid(s) placed in the root representation", selected.len()), Vec::new()));
+                notes.push(Note::info(
+                    NoteCode::AssemblyFlattened,
+                    format!(
+                        "assembly flattened: {instances} solid instance(s) of {} solid(s) placed in the root representation",
+                        selected.len()
+                    ),
+                    Vec::new(),
+                ));
             }
             _ => {
                 let why = match &asm {
                     None => "assembly flattening is off".to_owned(),
-                    Some(a) if a.links.is_empty() && a.unsupported.is_empty() => "the file has assembly entities but no placement this reader understands".to_owned(),
+                    Some(a) if a.links.is_empty() && a.unsupported.is_empty() => {
+                        "the file has assembly entities but no placement this reader understands".to_owned()
+                    }
                     Some(a) if !a.unsupported.is_empty() => format!("{} (#{})", a.unsupported[0].1, a.unsupported[0].0),
                     Some(_) => format!("{placement_failures} placement(s) could not be applied (mirrored or inconsistent)"),
                 };
-                notes.push(Note::warn(NoteCode::AssemblyTransformsIgnored, format!("the file is an assembly: solids are imported in their local coordinates ({why})"), Vec::new()));
+                notes.push(Note::warn(
+                    NoteCode::AssemblyTransformsIgnored,
+                    format!("the file is an assembly: solids are imported in their local coordinates ({why})"),
+                    Vec::new(),
+                ));
             }
         }
     }
@@ -458,7 +491,15 @@ pub(crate) fn solid_shell_refs(ents: Ents<'_>, id: u64, kind: SolidKind) -> Resu
     Ok(srcs)
 }
 
-fn read_solid(ents: Ents<'_>, id: u64, kind: SolidKind, units: UnitReport, opts: &ReadOptions, notes: &mut Vec<Note>, meter: &Meter) -> Result<(Solid, (usize, usize)), StepError> {
+fn read_solid(
+    ents: Ents<'_>,
+    id: u64,
+    kind: SolidKind,
+    units: UnitReport,
+    opts: &ReadOptions,
+    notes: &mut Vec<Note>,
+    meter: &Meter,
+) -> Result<(Solid, (usize, usize)), StepError> {
     if kind == SolidKind::Faceted {
         return read_faceted(ents, id, units, opts, meter);
     }
@@ -471,7 +512,12 @@ fn read_solid(ents: Ents<'_>, id: u64, kind: SolidKind, units: UnitReport, opts:
         (solid_name(ents, id)?, solid_shell_refs(ents, id, kind)?)
     };
     if shell_srcs.is_empty() {
-        return Err(StepError::BadParam { id, entity: "SHELL_BASED_SURFACE_MODEL".into(), index: 1, msg: "a surface model needs at least one shell".into() });
+        return Err(StepError::BadParam {
+            id,
+            entity: "SHELL_BASED_SURFACE_MODEL".into(),
+            index: 1,
+            msg: "a surface model needs at least one shell".into(),
+        });
     }
     let shell_names: &[&str] = if kind == SolidKind::Sheet { &["CLOSED_SHELL", "OPEN_SHELL"] } else { &["CLOSED_SHELL"] };
     let mut face_ids: BTreeMap<u64, (usize, bool)> = BTreeMap::new();
@@ -578,12 +624,21 @@ fn read_solid(ents: Ents<'_>, id: u64, kind: SolidKind, units: UnitReport, opts:
     for (eid, e) in &raw_edges {
         let (s, t) = (v_ix[&e.start], v_ix[&e.end]);
         let ci = curve_ix[&edge_curve[eid]];
-        let fit = fit_edge(&curves[ci].def, vertices[s].point, vertices[t].point, e.same_sense, s == t, limit).map_err(|er| with_id(er, *eid))?;
+        let fit =
+            fit_edge(&curves[ci].def, vertices[s].point, vertices[t].point, e.same_sense, s == t, limit).map_err(|er| with_id(er, *eid))?;
         if fit.gap > opts.weld_tol {
-            notes.push(Note::warn(NoteCode::EdgeGap, format!("edge #{eid}: a vertex lies {:e} from the edge curve (weld tolerance {:e})", fit.gap, opts.weld_tol), vec![*eid]));
+            notes.push(Note::warn(
+                NoteCode::EdgeGap,
+                format!("edge #{eid}: a vertex lies {:e} from the edge curve (weld tolerance {:e})", fit.gap, opts.weld_tol),
+                vec![*eid],
+            ));
         }
         if fit.repaired {
-            notes.push(Note::warn(NoteCode::EdgeSense, format!("edge #{eid}: same_sense contradicts the vertices; the sense was taken from the geometry"), vec![*eid]));
+            notes.push(Note::warn(
+                NoteCode::EdgeSense,
+                format!("edge #{eid}: same_sense contradicts the vertices; the sense was taken from the geometry"),
+                vec![*eid],
+            ));
         }
         edges.push(Edge { id: *eid, start: s, end: t, curve: ci, range: fit.range, sense: fit.sense, merged: Vec::new() });
         edge_ids.push(*eid);
@@ -621,7 +676,15 @@ fn read_solid(ents: Ents<'_>, id: u64, kind: SolidKind, units: UnitReport, opts:
         for &bi in &order {
             let b = &rf.bounds[bi];
             if let Some((loop_id, v)) = b.vertex_loop {
-                let lp = pole_loop(&surfaces[surface_ix[&rf.surface]].def, v_ix[&v], loop_id, opts.weld_tol, &mut vertices, &mut curves, &mut kept)?;
+                let lp = pole_loop(
+                    &surfaces[surface_ix[&rf.surface]].def,
+                    v_ix[&v],
+                    loop_id,
+                    opts.weld_tol,
+                    &mut vertices,
+                    &mut curves,
+                    &mut kept,
+                )?;
                 loops.push(lp);
                 continue;
             }
@@ -651,7 +714,11 @@ fn read_solid(ents: Ents<'_>, id: u64, kind: SolidKind, units: UnitReport, opts:
     let mut shells: Vec<Shell> = shell_srcs
         .iter()
         .enumerate()
-        .map(|(i, (sid, _))| Shell { id: *sid, kind: if i == 0 || kind == SolidKind::Sheet { ShellKind::Outer } else { ShellKind::Void }, faces: Vec::new() })
+        .map(|(i, (sid, _))| Shell {
+            id: *sid,
+            kind: if i == 0 || kind == SolidKind::Sheet { ShellKind::Outer } else { ShellKind::Void },
+            faces: Vec::new(),
+        })
         .collect();
     for (fi, f) in faces.iter().enumerate() {
         shells[f.shell].faces.push(fi);
@@ -669,7 +736,8 @@ fn read_solid(ents: Ents<'_>, id: u64, kind: SolidKind, units: UnitReport, opts:
     if kind == SolidKind::Sheet && opts.repair && !opts.sheets {
         // An open sheet is a repair candidate: closed, it becomes a solid; else it is skipped.
         // Shell roles cannot be guessed, so a multi-shell surface model is not repaired.
-        let multi = (solid.shells.len() > 1).then(|| StepError::Unsupported { id, entity: format!("surface model with {} shells", solid.shells.len()) });
+        let multi = (solid.shells.len() > 1)
+            .then(|| StepError::Unsupported { id, entity: format!("surface model with {} shells", solid.shells.len()) });
         match multi.map_or_else(|| crate::repair::close_shells(&mut solid, opts.weld_tol), Err) {
             Ok(n) => {
                 if n.is_empty() {
@@ -692,7 +760,15 @@ fn read_solid(ents: Ents<'_>, id: u64, kind: SolidKind, units: UnitReport, opts:
 /// A `VERTEX_LOOP` on a sphere at one of its poles bounds the whole sphere: synthesize the
 /// opposite pole vertex, a meridian seam edge (south to north, at `u = 0`) and the seam-pair loop
 /// the pole rule then closes with two `DEGENERATE` edges.
-fn pole_loop(surface: &sm_geom_api::SurfaceDef, pole: usize, loop_id: u64, tol: f64, vertices: &mut Vec<Vertex>, curves: &mut Vec<CurveRec>, edges: &mut Vec<Edge>) -> Result<Vec<Coedge>, StepError> {
+fn pole_loop(
+    surface: &sm_geom_api::SurfaceDef,
+    pole: usize,
+    loop_id: u64,
+    tol: f64,
+    vertices: &mut Vec<Vertex>,
+    curves: &mut Vec<CurveRec>,
+    edges: &mut Vec<Edge>,
+) -> Result<Vec<Coedge>, StepError> {
     use core::f64::consts::FRAC_PI_2;
     let sm_geom_api::SurfaceDef::Sphere(sp) = surface else {
         return Err(StepError::Unsupported { id: loop_id, entity: "VERTEX_LOOP".into() });
@@ -706,12 +782,21 @@ fn pole_loop(surface: &sm_geom_api::SurfaceDef, pole: usize, loop_id: u64, tol: 
     let other = vertices.len();
     vertices.push(Vertex { id: loop_id, point: sp.frame.origin + sp.frame.z * if north { -r } else { r } });
     let (south, north_i) = if north { (other, pole) } else { (pole, other) };
-    let frame = sm_geom_api::Frame::from_zx(sp.frame.origin, sp.frame.y * -1.0, sp.frame.x).map_err(|e| StepError::GeometryMismatch { id: loop_id, msg: e.to_string() })?;
+    let frame = sm_geom_api::Frame::from_zx(sp.frame.origin, sp.frame.y * -1.0, sp.frame.x)
+        .map_err(|e| StepError::GeometryMismatch { id: loop_id, msg: e.to_string() })?;
     let circle = sm_geom_api::Circle::new(frame, r).map_err(|e| StepError::GeometryMismatch { id: loop_id, msg: e.to_string() })?;
     let curve = curves.len();
     curves.push(CurveRec { id: loop_id, def: sm_geom_api::CurveDef::Circle(circle) });
     let edge = edges.len();
-    edges.push(Edge { id: loop_id, start: south, end: north_i, curve, range: sm_geom_api::Interval::new(-FRAC_PI_2, FRAC_PI_2), sense: Sense::Forward, merged: Vec::new() });
+    edges.push(Edge {
+        id: loop_id,
+        start: south,
+        end: north_i,
+        curve,
+        range: sm_geom_api::Interval::new(-FRAC_PI_2, FRAC_PI_2),
+        sense: Sense::Forward,
+        merged: Vec::new(),
+    });
     Ok(vec![Coedge { edge, sense: Sense::Forward }, Coedge { edge, sense: Sense::Reversed }])
 }
 
@@ -727,7 +812,8 @@ pub(crate) fn check_closed(solid: u64, shells: &[Shell], faces: &[Face], edges: 
                 }
             }
         }
-        let mut issues: Vec<OpenEdge> = net.iter().filter(|(_, n)| **n != 0).map(|(e, n)| OpenEdge { edge: edges[*e].id, net_uses: *n }).collect();
+        let mut issues: Vec<OpenEdge> =
+            net.iter().filter(|(_, n)| **n != 0).map(|(e, n)| OpenEdge { edge: edges[*e].id, net_uses: *n }).collect();
         if !issues.is_empty() {
             issues.sort_by_key(|i| i.edge);
             return Err(StepError::OpenShell { solid, issues });
@@ -740,7 +826,13 @@ pub(crate) fn check_closed(solid: u64, shells: &[Shell], faces: &[Face], edges: 
 /// edges the straight segments between consecutive points (one per unordered vertex pair, id =
 /// the `POLY_LOOP` that first used it), each face gets a plane through its outer loop (Newell
 /// normal, so the loop is counter-clockwise seen from outside as in a `FACE_OUTER_BOUND`).
-fn read_faceted(ents: Ents<'_>, id: u64, units: UnitReport, opts: &ReadOptions, meter: &Meter) -> Result<(Solid, (usize, usize)), StepError> {
+fn read_faceted(
+    ents: Ents<'_>,
+    id: u64,
+    units: UnitReport,
+    opts: &ReadOptions,
+    meter: &Meter,
+) -> Result<(Solid, (usize, usize)), StepError> {
     use sm_geom_api::{CurveDef, Frame, Interval, Line, Plane, SurfaceDef};
     let a = ents.rec(id, id, "FACETED_BREP")?;
     let (shell_id, shell_reversed) = shell_of(ents, a.reference(1)?, id)?;
@@ -821,7 +913,15 @@ fn read_faceted(ents: Ents<'_>, id: u64, units: UnitReport, opts: &ReadOptions, 
                         let curve = curves.len();
                         curves.push(CurveRec { id: b.loop_id, def: CurveDef::Line(line) });
                         let ei = edges.len();
-                        edges.push(Edge { id: b.loop_id, start: key.0, end: key.1, curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward, merged: Vec::new() });
+                        edges.push(Edge {
+                            id: b.loop_id,
+                            start: key.0,
+                            end: key.1,
+                            curve,
+                            range: Interval::new(0.0, d.norm()),
+                            sense: Sense::Forward,
+                            merged: Vec::new(),
+                        });
                         edge_ix.insert(key, ei);
                         ei
                     }
@@ -840,7 +940,8 @@ fn read_faceted(ents: Ents<'_>, id: u64, units: UnitReport, opts: &ReadOptions, 
                     n[1] += (p.z - q.z) * (p.x + q.x);
                     n[2] += (p.x - q.x) * (p.y + q.y);
                 }
-                let frame = Frame::from_z(vertices[vs[0]].point, sm_core::Vector3::new(n[0], n[1], n[2])).map_err(|_| StepError::GeometryMismatch { id: *fid, msg: "the outer polygon of the face has no area".into() })?;
+                let frame = Frame::from_z(vertices[vs[0]].point, sm_core::Vector3::new(n[0], n[1], n[2]))
+                    .map_err(|_| StepError::GeometryMismatch { id: *fid, msg: "the outer polygon of the face has no area".into() })?;
                 plane = Some(Plane { frame });
             }
             loops.push(lp);
@@ -892,4 +993,3 @@ fn par_decode<T: Send>(ids: &[u64], f: impl Fn(u64) -> Result<T, StepError> + Sy
     let results: Vec<Result<T, StepError>> = ids.par_iter().map(|&i| f(i)).collect();
     results.into_iter().collect()
 }
-

@@ -24,7 +24,12 @@ pub(crate) type Hop = Option<(f64, Option<StepEnd>)>;
 /// The region change a hop at `st` made, as the event a walk owes for it (`RegionBoundary` with no
 /// surface or face: the hop crossed none).
 pub(crate) fn region_event(before: RegionId, st: &TrackState) -> Option<StepEnd> {
-    (st.region != before).then_some(StepEnd::RegionBoundary { surface: SurfaceId::NONE, face: FaceId::NONE, to_region: st.region, to_cell: st.cell })
+    (st.region != before).then_some(StepEnd::RegionBoundary {
+        surface: SurfaceId::NONE,
+        face: FaceId::NONE,
+        to_region: st.region,
+        to_cell: st.cell,
+    })
 }
 
 /// A trap with `room < tol` left: nothing can hop, so the walk advances by the room and ends at its

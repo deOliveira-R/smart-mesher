@@ -44,7 +44,10 @@ impl W {
         self.rec(&format!("EDGE_CURVE('',#{va},#{vb},#{ln},.T.)"))
     }
     fn face(&mut self, oes: &[(u64, bool)], surf: u64) -> u64 {
-        let list: Vec<String> = oes.iter().map(|&(e, f)| format!("#{}", self.rec(&format!("ORIENTED_EDGE('',*,*,#{e},{})", if f { ".T." } else { ".F." })))).collect();
+        let list: Vec<String> = oes
+            .iter()
+            .map(|&(e, f)| format!("#{}", self.rec(&format!("ORIENTED_EDGE('',*,*,#{e},{})", if f { ".T." } else { ".F." }))))
+            .collect();
         let lp = self.rec(&format!("EDGE_LOOP('',({}))", list.join(",")));
         let fb = self.rec(&format!("FACE_OUTER_BOUND('',#{lp},.T.)"));
         self.rec(&format!("ADVANCED_FACE('',(#{fb}),#{surf},.T.)"))
@@ -81,7 +84,9 @@ fn stack(sides: usize, rows: usize, k: usize, seams: &[usize]) -> (Vec<u8>, f64,
         let a = core::f64::consts::TAU * (i % sides) as f64 / sides as f64;
         [rad * a.cos(), rad * a.sin(), z]
     };
-    let ends = |n: usize, e: &str| -> String { (0..n).map(|i| if i == 0 || i == n - 1 { e.to_owned() } else { "1".to_owned() }).collect::<Vec<_>>().join(",") };
+    let ends = |n: usize, e: &str| -> String {
+        (0..n).map(|i| if i == 0 || i == n - 1 { e.to_owned() } else { "1".to_owned() }).collect::<Vec<_>>().join(",")
+    };
     let knots = |n: usize| -> String { (0..n).map(|i| r(i as f64)).collect::<Vec<_>>().join(",") };
     let m = sides * k;
     let point_at = |q: usize, z: f64| {
@@ -100,11 +105,19 @@ fn stack(sides: usize, rows: usize, k: usize, seams: &[usize]) -> (Vec<u8>, f64,
         let (z0, z1) = (h * l as f64, h * (l + 1) as f64);
         let mut net = Vec::with_capacity(nu);
         for i in 0..nu {
-            let col: Vec<String> = (0..rows).map(|j| format!("#{}", w.point(corner(o + i, z0 + h * j as f64 / (rows - 1) as f64)))).collect();
+            let col: Vec<String> =
+                (0..rows).map(|j| format!("#{}", w.point(corner(o + i, z0 + h * j as f64 / (rows - 1) as f64)))).collect();
             net.push(format!("({})", col.join(",")));
         }
         let nkv = rows - 2;
-        let surf = w.rec(&format!("B_SPLINE_SURFACE_WITH_KNOTS('',1,3,({}),.UNSPECIFIED.,.T.,.F.,.F.,({}),({}),({}),({}),.UNSPECIFIED.)", net.join(","), ends(nu, "2"), ends(nkv, "4"), knots(nu), knots(nkv)));
+        let surf = w.rec(&format!(
+            "B_SPLINE_SURFACE_WITH_KNOTS('',1,3,({}),.UNSPECIFIED.,.T.,.F.,.F.,({}),({}),({}),({}),.UNSPECIFIED.)",
+            net.join(","),
+            ends(nu, "2"),
+            ends(nkv, "4"),
+            knots(nu),
+            knots(nkv)
+        ));
         let top = ring(&mut w, z1);
         let (vb, eb) = &rings[l];
         let (vt, et) = &top;
@@ -147,7 +160,11 @@ fn run(sides: usize, rows: usize, k: usize) -> (sm_cadio::Work, Option<sm_cadio:
     match res {
         Ok(m) => {
             let split = m.notes.iter().any(|n| n.code == NoteCode::SplitClosedFace && n.severity == NoteSeverity::Info);
-            eprintln!("prism sides={sides} rows={rows} k={k}: {} bytes, {edges} edges: read, {dt:?}, {} faces, split={split}", bytes.len(), m.solids[0].faces.len());
+            eprintln!(
+                "prism sides={sides} rows={rows} k={k}: {} bytes, {edges} edges: read, {dt:?}, {} faces, split={split}",
+                bytes.len(),
+                m.solids[0].faces.len()
+            );
             assert!(split, "the closed face was not split: {:?}", m.notes);
             assert_eq!(m.solids[0].faces.len(), 2 + 4);
             (dt, Some(m), vol)
@@ -196,7 +213,8 @@ fn generators_through_boundary_vertices_split_the_face() {
     // (sides, k, seams): square and triangle with one edge per side, corner cuts with sub-vertices,
     // and layers whose seams coincide (the generators of each layer meet the shared ring at the
     // vertices the layer below created).
-    let cases: [(usize, usize, &[usize]); 7] = [(4, 1, &[0]), (3, 1, &[0]), (4, 3, &[1]), (8, 3, &[0]), (4, 1, &[0, 0]), (4, 3, &[0, 0, 0]), (6, 2, &[0, 3, 3])];
+    let cases: [(usize, usize, &[usize]); 7] =
+        [(4, 1, &[0]), (3, 1, &[0]), (4, 3, &[1]), (8, 3, &[0]), (4, 1, &[0, 0]), (4, 3, &[0, 0, 0]), (6, 2, &[0, 3, 3])];
     for (ci, (sides, k, seams)) in cases.into_iter().enumerate() {
         let (bytes, vol, _) = stack(sides, 4, k, seams);
         let m = read_step(&bytes, &ReadOptions::default()).expect("reads");

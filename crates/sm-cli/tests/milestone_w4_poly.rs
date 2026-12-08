@@ -188,7 +188,8 @@ fn cli_project(name: &str) -> R<(Front, PathBuf)> {
     let proj = dir.join("proj");
     ok_text(&["new", &ts(&proj)], Some(&dir), Threads::Inherit)?;
     with_deck(&proj)?;
-    let out = ok_text(&["-p", &ts(&proj), "run", &ts(&script_path()), "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit)?;
+    let out =
+        ok_text(&["-p", &ts(&proj), "run", &ts(&script_path()), "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit)?;
     Ok((Front::new(&out, &proj, false)?, proj))
 }
 
@@ -253,7 +254,14 @@ fn python_lines() -> R<Result<Vec<String>, String>> {
     std::fs::write(&drv, PY_DRIVER).map_err(e)?;
     let out = scratch("python-out");
     with_deck(&out)?;
-    let o = Command::new(py).arg("-I").arg(&drv).args([TIME, AUTHOR]).arg(script_path()).arg(&out).output().map_err(|x| format!("run python driver: {x}"))?;
+    let o = Command::new(py)
+        .arg("-I")
+        .arg(&drv)
+        .args([TIME, AUTHOR])
+        .arg(script_path())
+        .arg(&out)
+        .output()
+        .map_err(|x| format!("run python driver: {x}"))?;
     let text = String::from_utf8_lossy(&o.stdout).into_owned();
     if o.status.code() != Some(0) || !text.lines().any(|l| l == "OK") {
         return Err(format!("python driver exited {:?}:\n{text}\n{}", o.status.code(), String::from_utf8_lossy(&o.stderr)));
@@ -297,7 +305,10 @@ fn export_in_process(s: &mut Server, path: &Path, format: ExportFormat, mesh: Op
 }
 
 /// sha256 of the exported files (every platform).
-const FILE_PINS: [(&str, &str); 2] = [("pin.smrt", "ce02bf55850fcd5c07b2f421a7cc05890f81386c55912479a71d0673428b0c4a"), ("pin.smsh", "1b99be6f3aae029698200664f963ef9ab55e0303338b0f9c200dca990ab753b4")];
+const FILE_PINS: [(&str, &str); 2] = [
+    ("pin.smrt", "ce02bf55850fcd5c07b2f421a7cc05890f81386c55912479a71d0673428b0c4a"),
+    ("pin.smsh", "1b99be6f3aae029698200664f963ef9ab55e0303338b0f9c200dca990ab753b4"),
+];
 
 /// The closed forms of the deck: model volume of fuel, void, clad and water.
 fn model_volumes() -> [f64; 4] {
@@ -343,7 +354,12 @@ fn milestone_w4_poly() {
             panic!("the CLI run failed: {x}");
         }
     };
-    for (label, other) in [("CLI again", again.as_ref().map(|f| (&f.prints, &f.files))), ("CLI 1 thread", one.as_ref().map(|f| (&f.prints, &f.files))), ("MCP", mcp.as_ref().map(|f| (&f.prints, &f.files))), ("project run", project.as_ref().map(|(f, _)| (&f.prints, &f.files)))] {
+    for (label, other) in [
+        ("CLI again", again.as_ref().map(|f| (&f.prints, &f.files))),
+        ("CLI 1 thread", one.as_ref().map(|f| (&f.prints, &f.files))),
+        ("MCP", mcp.as_ref().map(|f| (&f.prints, &f.files))),
+        ("project run", project.as_ref().map(|(f, _)| (&f.prints, &f.files))),
+    ] {
         match other {
             Ok((p, f)) => {
                 rows.eq(6, &format!("{label} prints"), p, &cli.prints);
@@ -367,7 +383,12 @@ fn milestone_w4_poly() {
     match &py {
         Ok(Ok(l)) => {
             for k in KEYS {
-                rows.eq(6, &format!("python {k} vs CLI"), &line_after(l, &format!("py_{k}")), &cli.prints.get(k).cloned().unwrap_or_default());
+                rows.eq(
+                    6,
+                    &format!("python {k} vs CLI"),
+                    &line_after(l, &format!("py_{k}")),
+                    &cli.prints.get(k).cloned().unwrap_or_default(),
+                );
             }
             for (f, d) in &cli.files {
                 rows.eq(6, &format!("python {f} vs CLI"), &line_after(l, &format!("py_file {f}")), d);
@@ -408,13 +429,30 @@ fn milestone_w4_poly() {
                 let (nd, oc) = (el["non_delaunay_faces"].as_u64().unwrap_or(0), el["outside_circumcentres"].as_u64().unwrap_or(0));
                 let want = if nd + oc == 0 { "circumcentric" } else { "barycentric" };
                 rows.eq(1, "dual chosen = the one the eligibility report allows", &pr(&cli.prints, "dual"), &want.to_owned());
-                rows.eq(1, "printed non_delaunay_faces", &cli.prints.get("non_delaunay_faces").and_then(|v| v.parse::<u64>().ok()), &Some(nd));
-                rows.eq(1, "printed outside_circumcentres", &cli.prints.get("outside_circumcentres").and_then(|v| v.parse::<u64>().ok()), &Some(oc));
-                println!("NOTE Q1 eligibility: {nd} non-Delaunay faces of {}, {oc} outside circumcentres of {} tets -> {want}", el["interior_faces"], el["tets"]);
+                rows.eq(
+                    1,
+                    "printed non_delaunay_faces",
+                    &cli.prints.get("non_delaunay_faces").and_then(|v| v.parse::<u64>().ok()),
+                    &Some(nd),
+                );
+                rows.eq(
+                    1,
+                    "printed outside_circumcentres",
+                    &cli.prints.get("outside_circumcentres").and_then(|v| v.parse::<u64>().ok()),
+                    &Some(oc),
+                );
+                println!(
+                    "NOTE Q1 eligibility: {nd} non-Delaunay faces of {}, {oc} outside circumcentres of {} tets -> {want}",
+                    el["interior_faces"], el["tets"]
+                );
                 if want == "barycentric" {
                     // The strict gate refuses the mesh, and a refused op changes nothing.
                     let h0 = s.call(Request::Hash { at: None }).map(|v| v["state"].clone()).map_err(e);
-                    let r = s.call(Request::Apply { op: "mesh.to_poly".into(), params: json!({"mesh": tet.to_string(), "dual": "circumcentric"}), version: None });
+                    let r = s.call(Request::Apply {
+                        op: "mesh.to_poly".into(),
+                        params: json!({"mesh": tet.to_string(), "dual": "circumcentric"}),
+                        version: None,
+                    });
                     rows.check(1, r.is_err(), || "mesh.to_poly circumcentric must be refused on a mesh the report rejects".into());
                     let h1 = s.call(Request::Hash { at: None }).map(|v| v["state"].clone()).map_err(e);
                     rows.eq(1, "refused circumcentric leaves the state", &h1, &h0);
@@ -473,7 +511,10 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
         }
     };
     let vcheck = query(s, "mesh.volume_check", json!({"mesh": tet.to_string()}));
-    let validated = [("tet", query(s, "mesh.validate", json!({"mesh": tet.to_string()}))), ("polyhedral", query(s, "mesh.validate", json!({"mesh": poly.to_string()})))];
+    let validated = [
+        ("tet", query(s, "mesh.validate", json!({"mesh": tet.to_string()}))),
+        ("polyhedral", query(s, "mesh.validate", json!({"mesh": poly.to_string()}))),
+    ];
     let st = s.workspace().state();
     let layer = st.layer::<MeshLayer>().expect("meshes");
     let pm = layer.get(poly).expect("poly").mesh();
@@ -522,7 +563,12 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
                 rows.check(2, k.is_some(), || format!("model volume {model} of {} is not a closed form of the deck", r["region"]));
                 if let Some(k) = k {
                     out.insert(NAMES[k].to_owned(), r["mesh_volume"].as_f64().unwrap_or(f64::NAN));
-                    println!("NOTE Q2 {}: model {model:.9} mesh {:.9} deficit {:.3e}", NAMES[k], r["mesh_volume"].as_f64().unwrap_or(f64::NAN), r["deficit"].as_f64().unwrap_or(f64::NAN));
+                    println!(
+                        "NOTE Q2 {}: model {model:.9} mesh {:.9} deficit {:.3e}",
+                        NAMES[k],
+                        r["mesh_volume"].as_f64().unwrap_or(f64::NAN),
+                        r["deficit"].as_f64().unwrap_or(f64::NAN)
+                    );
                 }
             }
             rows.eq(2, "four regions in the volume check", &out.len(), &4);
@@ -537,7 +583,13 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
     for (k, name) in NAMES.iter().enumerate() {
         // The model volumes are the closed forms (B-rep exactness, 1e-9 after the cuts).
         rows.near(2, &format!("tet {name} vs polyhedral {name}"), get(&tet_vol, name), get(&set_vol, name), 1e-12 * want[k].max(1.0));
-        rows.near(2, &format!(".smsh set {name} vs .smrt region {name}"), get(&set_vol, name), get(&rt_vol, name), 1e-12 * want[k].max(1.0));
+        rows.near(
+            2,
+            &format!(".smsh set {name} vs .smrt region {name}"),
+            get(&set_vol, name),
+            get(&rt_vol, name),
+            1e-12 * want[k].max(1.0),
+        );
     }
     // Sum of the blocks is the box (the outer boundary is planar, so this is exact).
     rows.near(2, "blocks sum to the box", NAMES.iter().map(|n| get(&set_vol, n)).sum::<f64>(), box_volume, 1e-9 * box_volume);
@@ -551,10 +603,17 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
         // (the curvature sizing of the script keeps the lateral triangles to about one interval).
         let h = 2.0 * PI * RADII[k] / 36.0;
         let floor = prism(RADII[k], 6.0, 30.0) - 0.55 * h * h * HEIGHT;
-        rows.check(2, cum >= floor, || format!("the mesh inside radius {} is {cum} < the 36-gon prism less 0.55 h^2 H = {floor} (circle {circle})", RADII[k]));
+        rows.check(2, cum >= floor, || {
+            format!("the mesh inside radius {} is {cum} < the 36-gon prism less 0.55 h^2 H = {floor} (circle {circle})", RADII[k])
+        });
         println!("NOTE Q2 mesh inside r={}: {cum:.6} circle {circle:.6} (excess {:.3e})", RADII[k], circle - cum);
     }
-    println!("NOTE Q2 36-gon prisms (not asserted): fuel {:.6} void+fuel {:.6} to the r=0.46 {:.6}", prism(RADII[0], 6.0, 30.0), prism(RADII[1], 6.0, 30.0), prism(RADII[2], 6.0, 30.0));
+    println!(
+        "NOTE Q2 36-gon prisms (not asserted): fuel {:.6} void+fuel {:.6} to the r=0.46 {:.6}",
+        prism(RADII[0], 6.0, 30.0),
+        prism(RADII[1], 6.0, 30.0),
+        prism(RADII[2], 6.0, 30.0)
+    );
 
     // Q4: the 600 oracle points through the `.smrt`.
     oracle_rows(rows, &tracker);
@@ -570,7 +629,9 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
         }
     }
     let viol = validate_geometry(pm, &GeomTol::default());
-    rows.check(5, viol.is_empty(), || format!("validate_geometry of the polyhedral mesh: {} violations, first {:?}", viol.len(), viol.first()));
+    rows.check(5, viol.is_empty(), || {
+        format!("validate_geometry of the polyhedral mesh: {} violations, first {:?}", viol.len(), viol.first())
+    });
     match &smsh.geometry_cache {
         Some(gc) => {
             rows.eq(5, "gc_cell_volume length", &gc.cell_volume.len(), &pm.count(MeshEntityKind::Cell));
@@ -618,7 +679,11 @@ fn oracle_rows(rows: &mut Rows, t: &sm_rt::MeshTracker) {
             continue;
         };
         compared += 1;
-        let got = t.locate(Point3::new(q[0], q[1], q[2]), None, None, &mut sc).ok().and_then(|l| t.regions().get(l.region).map(|r| r.name.clone())).and_then(|n| region_rank(&n));
+        let got = t
+            .locate(Point3::new(q[0], q[1], q[2]), None, None, &mut sc)
+            .ok()
+            .and_then(|l| t.regions().get(l.region).map(|r| r.name.clone()))
+            .and_then(|n| region_rank(&n));
         match got {
             Some(g) if g == want => equal += 1,
             Some(g) if g > want => {
@@ -627,7 +692,12 @@ fn oracle_rows(rows: &mut Rows, t: &sm_rt::MeshTracker) {
                 let r = q[0].hypot(q[1]);
                 let (hi, lo) = (RADII[want], RADII[want] * (PI / 36.0).cos());
                 min_margin = min_margin.min((r - lo).min(hi - r));
-                rows.check(4, r < hi && r > lo, || format!("point {q:?} (r = {r}) is in OpenMC region {} but the mesh says {}: outside the band ({lo}, {hi})", NAMES[want], NAMES[g]));
+                rows.check(4, r < hi && r > lo, || {
+                    format!(
+                        "point {q:?} (r = {r}) is in OpenMC region {} but the mesh says {}: outside the band ({lo}, {hi})",
+                        NAMES[want], NAMES[g]
+                    )
+                });
             }
             Some(_) => further_in += 1,
             None => rows.fail(4, format!("point {q:?} is outside the mesh but inside OpenMC cell {cell}")),
@@ -635,7 +705,9 @@ fn oracle_rows(rows: &mut Rows, t: &sm_rt::MeshTracker) {
     }
     rows.eq(4, "oracle points inside OpenMC cells + outside", &(compared + outside), &600);
     rows.eq(4, "points further in than OpenMC (inscribed mesh)", &further_in, &0);
-    println!("NOTE Q4 600 points: {outside} outside the deck, {compared} compared, {equal} equal to OpenMC, {further_out} further out (inside the circle band), {further_in} further in");
+    println!(
+        "NOTE Q4 600 points: {outside} outside the deck, {compared} compared, {equal} equal to OpenMC, {further_out} further out (inside the circle band), {further_in} further in"
+    );
     println!("NOTE Q4 band margin of the further-out points: {min_margin:.3e} (circle - r or r - apothem, smallest)");
     println!("MISMATCH w4_poly {further_out}");
     rows.eq(4, "pinned mismatch count", &further_out.to_string(), &PINS[6].to_owned());
@@ -674,7 +746,11 @@ fn replay_rows(rows: &mut Rows, proj: &Path, cli: &Front) {
             rows.fail(7, format!("{label}: {x}"));
             continue;
         }
-        match ok_text(&["--memory", "run", &ts(&path), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit) {
+        match ok_text(
+            &["--memory", "run", &ts(&path), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME],
+            Some(&dir),
+            Threads::Inherit,
+        ) {
             Ok(out) => rows.eq(7, &format!("{label} reaches h_mesh"), &out.lines().last().unwrap_or("").to_owned(), &want),
             Err(x) => rows.fail(7, format!("{label}: {x}")),
         }

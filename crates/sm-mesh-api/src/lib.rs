@@ -36,29 +36,24 @@ pub use classify::{ClassSet, Classification, Param, entity_dim};
 pub use edges::{EdgeTable, FaceEdge};
 pub use error::{MeshError, Result};
 pub use geometry::{
-    FAN_VERTEX_MEAN_V1, FaceGeometry, cell_volume, cell_volume_centroid, compute_geometry_cache,
-    face_apex, face_area_vector, face_centroid, face_geometry,
+    FAN_VERTEX_MEAN_V1, FaceGeometry, cell_volume, cell_volume_centroid, compute_geometry_cache, face_apex, face_area_vector,
+    face_centroid, face_geometry,
 };
 pub use hierarchy::{CatalogEdit, ExtrusionFaceRole, ExtrusionMap, LevelMap, MeshCatalog};
-pub use highorder::{
-    Basis, CellGeometry, FaceCurve, HighOrderCell, NodeRef, NodeSlot, face_node_count, node_count,
-    node_layout,
-};
+pub use highorder::{Basis, CellGeometry, FaceCurve, HighOrderCell, NodeRef, NodeSlot, face_node_count, node_count, node_layout};
 pub use index::{
-    CellIx, EdgeIx, FaceIx, FaceKind, MAX_FACES, MeshDim, MeshEntity, MeshEntityKind, MeshEntityRef,
-    NO_CELL, PointIx, Side, SignedFace, VertexIx,
+    CellIx, EdgeIx, FaceIx, FaceKind, MAX_FACES, MeshDim, MeshEntity, MeshEntityKind, MeshEntityRef, NO_CELL, PointIx, Side, SignedFace,
+    VertexIx,
 };
 pub use instance::{
-    AppendMap, FlattenMap, FlattenOptions, Instance, InstancedView, LossKind, LossNote, MergeCtx,
-    MergeRule, Weld, append_transformed, compose, finalize_welds, flatten, mirror_transform,
-    unfold,
+    AppendMap, FlattenMap, FlattenOptions, Instance, InstancedView, LossKind, LossNote, MergeCtx, MergeRule, Weld, append_transformed,
+    compose, finalize_welds, flatten, mirror_transform, unfold,
 };
 pub use read::{Coords, GeometryCache, MeshRead, TopologyColumns};
 pub use sets::{MeshSet, SetMembers, TagColumn, TagValues};
 pub use shape::{CellShape, FaceShape, LoopRelation, derive_corners, loop_relation};
 pub use validate::{
-    FaceNormals, GeomTol, HashQuanta, Violation, ViolationCode, connectivity_hash, coordinate_hash,
-    geometry_hash, geometry_hash_quantized, quantize_word, topology_hash, validate, validate_geometry,
-    face_loop_ok, validate_classification, validate_classification_with, validate_geometry_with,
-    validate_records, validate_records_with,
+    FaceNormals, GeomTol, HashQuanta, Violation, ViolationCode, connectivity_hash, coordinate_hash, face_loop_ok, geometry_hash,
+    geometry_hash_quantized, quantize_word, topology_hash, validate, validate_classification, validate_classification_with,
+    validate_geometry, validate_geometry_with, validate_records, validate_records_with,
 };

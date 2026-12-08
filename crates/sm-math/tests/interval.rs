@@ -145,15 +145,9 @@ fn edge_cases() {
     let q = Interval::new(1.0, 2.0).unwrap() / Interval::new(-1.0, 1.0).unwrap();
     assert_eq!(q, Interval::ENTIRE);
     assert_eq!(Interval::new(-1.0, 1.0).unwrap().sign(), None);
-    assert_eq!(
-        Interval::new(1.0, 2.0).unwrap().sign(),
-        Some(Sign::Positive)
-    );
+    assert_eq!(Interval::new(1.0, 2.0).unwrap().sign(), Some(Sign::Positive));
     assert_eq!(Interval::point(0.0).sign(), Some(Sign::Zero));
-    assert_eq!(
-        Interval::new(-4.0, -1.0).unwrap().sqrt(),
-        Err(IntervalError::Domain)
-    );
+    assert_eq!(Interval::new(-4.0, -1.0).unwrap().sqrt(), Err(IntervalError::Domain));
     let s = Interval::new(-4.0, 9.0).unwrap().sqrt().unwrap();
     assert!(s.lo() == 0.0 && s.hi() >= 3.0);
     let r = Interval::around(1.0, 0.5);
@@ -162,22 +156,9 @@ fn edge_cases() {
 
 #[test]
 fn constructors_keep_invariants_for_nonfinite_input() {
-    let valid = |i: Interval| {
-        !i.lo().is_nan()
-            && !i.hi().is_nan()
-            && i.lo() < f64::INFINITY
-            && i.hi() > f64::NEG_INFINITY
-            && i.lo() <= i.hi()
-    };
-    let vals = [
-        f64::NAN,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        0.0,
-        1.0,
-        -1.0,
-        f64::MAX,
-    ];
+    let valid =
+        |i: Interval| !i.lo().is_nan() && !i.hi().is_nan() && i.lo() < f64::INFINITY && i.hi() > f64::NEG_INFINITY && i.lo() <= i.hi();
+    let vals = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.0, 1.0, -1.0, f64::MAX];
     for &a in &vals {
         for &b in &vals {
             assert!(valid(Interval::around(a, b)), "around({a},{b})");
@@ -185,10 +166,7 @@ fn constructors_keep_invariants_for_nonfinite_input() {
         }
     }
     assert_eq!(Interval::around(1.0, f64::NAN), Interval::ENTIRE);
-    assert_eq!(
-        Interval::hull_of(f64::INFINITY, f64::INFINITY),
-        Interval::ENTIRE
-    );
+    assert_eq!(Interval::hull_of(f64::INFINITY, f64::INFINITY), Interval::ENTIRE);
 }
 
 #[test]

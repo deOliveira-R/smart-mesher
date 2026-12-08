@@ -53,7 +53,15 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     if cmd != "check" && cmd != "info" {
         return Err(format!("unknown command {cmd:?}"));
     }
-    let mut a = Args { cmd, deck: String::new(), format: "openmc".into(), materials: None, opts: ImportOptions::default(), strict_gaps: false, json: false };
+    let mut a = Args {
+        cmd,
+        deck: String::new(),
+        format: "openmc".into(),
+        materials: None,
+        opts: ImportOptions::default(),
+        strict_gaps: false,
+        json: false,
+    };
     let mut deck = None;
     while let Some(x) = it.next() {
         let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} needs a value"));
@@ -167,14 +175,27 @@ fn check(a: &Args, ir: &CsgIr, out: &mut dyn Write, err: &mut dyn Write) -> i32 
                 });
                 put(out, &serde_json::to_string_pretty(&v).unwrap_or_default());
             } else {
-                put(out, &format!("{}: {} cells, {} regions ({}); no overlap found in {} points and {} chords at seed {}", if code == 1 { "gaps" } else { "ok" }, m.cell_count(), m.region_names().len(), m.region_names().join(", "), c.samples, c.rays, c.seed));
+                put(
+                    out,
+                    &format!(
+                        "{}: {} cells, {} regions ({}); no overlap found in {} points and {} chords at seed {}",
+                        if code == 1 { "gaps" } else { "ok" },
+                        m.cell_count(),
+                        m.region_names().len(),
+                        m.region_names().join(", "),
+                        c.samples,
+                        c.rays,
+                        c.seed
+                    ),
+                );
             }
             code
         }
         Err(ImportError::Overlap { findings }) => {
             let c = a.opts.check;
             if a.json {
-                let f: Vec<Value> = findings.iter().map(|f| json!({"point": f.point, "a": f.a.to_string(), "b": f.b.to_string()})).collect();
+                let f: Vec<Value> =
+                    findings.iter().map(|f| json!({"point": f.point, "a": f.a.to_string(), "b": f.b.to_string()})).collect();
                 let v = json!({"status": "overlap", "overlaps": f, "check": {"samples": c.samples, "rays": c.rays, "seed": c.seed}});
                 put(out, &serde_json::to_string_pretty(&v).unwrap_or_default());
             } else {
@@ -213,7 +234,16 @@ fn info(a: &Args, ir: &CsgIr, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     } else {
         let k: Vec<String> = kinds.iter().map(|(k, n)| format!("{k} {n}")).collect();
         put(out, &format!("surfaces: {} ({})", ir.surfaces.len(), k.join(", ")));
-        put(out, &format!("cells: {}, materials: {}, universes: {}, lattices: {}", ir.cells.len(), ir.materials.len(), universes.len(), ir.lattices.len()));
+        put(
+            out,
+            &format!(
+                "cells: {}, materials: {}, universes: {}, lattices: {}",
+                ir.cells.len(),
+                ir.materials.len(),
+                universes.len(),
+                ir.lattices.len()
+            ),
+        );
         put(out, &format!("flat: {} cells, {} surfaces, regions: {}", m.cell_count(), m.surface_count(), m.region_names().join(", ")));
         if !ir.dropped.is_empty() {
             put(out, &format!("dropped: {}", ir.dropped.join("; ")));

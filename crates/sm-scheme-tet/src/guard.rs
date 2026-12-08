@@ -68,7 +68,11 @@ impl<'a> Guard<'a> {
         let span = ext[0].max(ext[1]).max(ext[2]).max(f64::MIN_POSITIVE);
         let cell = med.max(span / 48.0);
         let dim = ext.map(|e| ((e / cell).ceil() as usize).clamp(1, 48));
-        let inv = [dim[0] as f64 / ext[0].max(f64::MIN_POSITIVE), dim[1] as f64 / ext[1].max(f64::MIN_POSITIVE), dim[2] as f64 / ext[2].max(f64::MIN_POSITIVE)];
+        let inv = [
+            dim[0] as f64 / ext[0].max(f64::MIN_POSITIVE),
+            dim[1] as f64 / ext[1].max(f64::MIN_POSITIVE),
+            dim[2] as f64 / ext[2].max(f64::MIN_POSITIVE),
+        ];
         let mut g = Self { pts, tris, h, grow, lo, inv, dim, start: Vec::new(), items: Vec::new() };
         let ncell = dim[0] * dim[1] * dim[2];
         let mut count = vec![0u32; ncell + 1];
@@ -239,5 +243,4 @@ impl<'a> Guard<'a> {
         let m = self.margin(p);
         if m >= S4 || !self.inside_near(p) { S4 } else { m }
     }
-
 }

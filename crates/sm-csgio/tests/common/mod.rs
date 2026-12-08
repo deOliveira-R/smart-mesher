@@ -5,7 +5,7 @@ use sm_core::{Point3, Vector3};
 use sm_csgio::ir::{BoundaryFlag, Cell, CsgIr, Expr, Material, Surf};
 use sm_csgio::{ImportOptions, ImportedCsg};
 use sm_rt::AnalyticTracker;
-use sm_rt_api::{BuildOptions, Flow, Scratch, Tracker, TraceOptions};
+use sm_rt_api::{BuildOptions, Flow, Scratch, TraceOptions, Tracker};
 use std::collections::BTreeMap;
 
 /// The geometry of OpenMC's "sphere in a box" deck: a unit sphere (material 1) in a box

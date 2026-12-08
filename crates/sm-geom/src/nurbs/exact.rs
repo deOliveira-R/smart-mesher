@@ -4,9 +4,9 @@
 //! *not* the angle, except at the knots, which are placed at the arc ends so `t` equals the angle
 //! there. Compare shapes through the implicit form, projection or the knot parameters.
 
-use sm_fmath::FMath;
 use core::f64::consts::TAU;
 use sm_core::Point3;
+use sm_fmath::FMath;
 use sm_geom_api::{Circle, Cone, Cylinder, Ellipse, Frame, GeomError, Line, NurbsCurve, NurbsSurface, Sphere, Torus};
 
 /// Poles of a unit-circle arc from angle `a0` to `a1` (`0 < a1 - a0 <= 2 pi`): local `(x, y)`,
@@ -156,7 +156,16 @@ pub fn plane_to_nurbs(p: &sm_geom_api::Plane, u: (f64, f64), v: (f64, f64)) -> R
     }
     let f = &p.frame;
     let pt = |a: f64, b: f64| f.origin + f.x * a + f.y * b;
-    NurbsSurface::new(1, 1, vec![u.0, u.0, u.1, u.1], vec![v.0, v.0, v.1, v.1], 2, 2, vec![pt(u.0, v.0), pt(u.0, v.1), pt(u.1, v.0), pt(u.1, v.1)], None)
+    NurbsSurface::new(
+        1,
+        1,
+        vec![u.0, u.0, u.1, u.1],
+        vec![v.0, v.0, v.1, v.1],
+        2,
+        2,
+        vec![pt(u.0, v.0), pt(u.0, v.1), pt(u.1, v.0), pt(u.1, v.1)],
+        None,
+    )
 }
 
 /// Rational quadratic Bezier arc of a conic through the end points `p0`, `p2` with tangent

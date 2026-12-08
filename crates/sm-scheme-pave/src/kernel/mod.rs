@@ -143,7 +143,10 @@ fn segments_touch(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
     if o1 != o2 && o3 != o4 && o1 != Sign::Zero && o2 != Sign::Zero && o3 != Sign::Zero && o4 != Sign::Zero {
         return true;
     }
-    (o1 == Sign::Zero && on(a, b, c)) || (o2 == Sign::Zero && on(a, b, d)) || (o3 == Sign::Zero && on(c, d, a)) || (o4 == Sign::Zero && on(c, d, b))
+    (o1 == Sign::Zero && on(a, b, c))
+        || (o2 == Sign::Zero && on(a, b, d))
+        || (o3 == Sign::Zero && on(c, d, a))
+        || (o4 == Sign::Zero && on(c, d, b))
 }
 
 /// Exact check that no two segments of the loops cross or touch, apart from the shared end

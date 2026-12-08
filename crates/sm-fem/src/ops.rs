@@ -18,15 +18,8 @@ fn invalid(e: ModelError) -> OpError {
 }
 
 /// Resolve `ids` to live ids of `kind`, ascending and distinct.
-fn resolve_all(
-    ctx: &ApplyCtx<'_>,
-    ids: &[EntityId],
-    kind: EntityKind,
-) -> Result<Vec<EntityId>, OpError> {
-    let mut out = ids
-        .iter()
-        .map(|id| ctx.resolve_kind(*id, kind))
-        .collect::<Result<Vec<_>, _>>()?;
+fn resolve_all(ctx: &ApplyCtx<'_>, ids: &[EntityId], kind: EntityKind) -> Result<Vec<EntityId>, OpError> {
+    let mut out = ids.iter().map(|id| ctx.resolve_kind(*id, kind)).collect::<Result<Vec<_>, _>>()?;
     out.sort_unstable();
     out.dedup();
     Ok(out)
@@ -36,22 +29,12 @@ fn is_empty<T>(v: &[T]) -> bool {
     v.is_empty()
 }
 
-const SHELL_REFUSED: &str =
-    "shell blocks (faces) are not supported: W2 meshes hold volume cells only";
+const SHELL_REFUSED: &str = "shell blocks (faces) are not supported: W2 meshes hold volume cells only";
 
-const BLOCK_OUT: &[OutputRole] = &[OutputRole::new(
-    "block",
-    &[EntityKind::Color],
-    Cardinality::One,
-    "the volume color that is the block",
-)];
+const BLOCK_OUT: &[OutputRole] = &[OutputRole::new("block", &[EntityKind::Color], Cardinality::One, "the volume color that is the block")];
 
-const SIDESET_OUT: &[OutputRole] = &[OutputRole::new(
-    "sideset",
-    &[EntityKind::Color],
-    Cardinality::One,
-    "the face color that is the sideset",
-)];
+const SIDESET_OUT: &[OutputRole] =
+    &[OutputRole::new("sideset", &[EntityKind::Color], Cardinality::One, "the face color that is the sideset")];
 
 /// `fem.block_add`: create block `block` (a volume color labelled `block`) or extend it with
 /// `volumes`.
@@ -104,18 +87,13 @@ impl TypedOp for BlockAdd {
                         if let (Some(want), Some(row)) = (&name, model.color(c))
                             && *want != row.name
                         {
-                            return Err(OpError::Invalid(format!(
-                                "block {label} is already named '{}', not '{want}'",
-                                row.name
-                            )));
+                            return Err(OpError::Invalid(format!("block {label} is already named '{}', not '{want}'", row.name)));
                         }
                         c
                     }
                     None => {
                         let name = name.clone().unwrap_or_else(|| format!("block_{label}"));
-                        model
-                            .add_color(label, &name, Domain::Volume)
-                            .map_err(invalid)?
+                        model.add_color(label, &name, Domain::Volume).map_err(invalid)?
                     }
                 };
                 let moved: Vec<(EntityId, u32)> = vols
@@ -131,11 +109,7 @@ impl TypedOp for BlockAdd {
             |(color, _), _| vec![("block", vec![*color])],
         )?;
         for (v, old) in moved {
-            ctx.warn(
-                "block-move",
-                format!("{v} moved from block {old} to block {label}"),
-                &[v],
-            );
+            ctx.warn("block-move", format!("{v} moved from block {old} to block {label}"), &[v]);
         }
         Ok(())
     }
@@ -165,9 +139,7 @@ impl TypedOp for BlockRemove {
         let uncolored = model_txn(
             ctx,
             |model, _| {
-                let c = model
-                    .color_by_label(Domain::Volume, label)
-                    .ok_or_else(|| OpError::Invalid(format!("no block {label}")))?;
+                let c = model.color_by_label(Domain::Volume, label).ok_or_else(|| OpError::Invalid(format!("no block {label}")))?;
                 let vols = model.volumes_of_color(c);
                 model.uncolor_volumes(&vols);
                 model.remove_color(c).map_err(invalid)?;
@@ -176,14 +148,7 @@ impl TypedOp for BlockRemove {
             |_, _| Vec::new(),
         )?;
         if !uncolored.is_empty() {
-            ctx.warn(
-                "block-uncolor",
-                format!(
-                    "block {label} removed: {} volume(s) now belong to no block",
-                    uncolored.len()
-                ),
-                &uncolored,
-            );
+            ctx.warn("block-uncolor", format!("block {label} removed: {} volume(s) now belong to no block", uncolored.len()), &uncolored);
         }
         Ok(())
     }
@@ -218,10 +183,7 @@ impl TypedOp for BlockElementType {
                 self.element_type
             )));
         }
-        if matches!(
-            self.element_type,
-            ElementType::Quad4 | ElementType::Tri3 | ElementType::Polygon
-        ) {
+        if matches!(self.element_type, ElementType::Quad4 | ElementType::Tri3 | ElementType::Polygon) {
             return Err(OpError::Unsupported(SHELL_REFUSED.into()));
         }
         let color = ctx
@@ -229,8 +191,7 @@ impl TypedOp for BlockElementType {
             .model()
             .color_by_label(Domain::Volume, self.block)
             .ok_or_else(|| OpError::Invalid(format!("no block {}", self.block)))?;
-        ctx.layer_mut::<FemLayer>()?
-            .set_element_type(color, self.element_type);
+        ctx.layer_mut::<FemLayer>()?.set_element_type(color, self.element_type);
         Ok(())
     }
 }
@@ -274,10 +235,7 @@ impl TypedOp for SidesetAdd {
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         ctx.layer::<FemLayer>()?;
         let faces = resolve_all(ctx, &self.faces, EntityKind::TopoFace)?;
-        let wrt = self
-            .wrt
-            .map(|v| ctx.resolve_kind(v, EntityKind::TopoVolume))
-            .transpose()?;
+        let wrt = self.wrt.map(|v| ctx.resolve_kind(v, EntityKind::TopoVolume)).transpose()?;
         let (label, name) = (self.sideset, self.name.clone());
         let color = model_txn(
             ctx,
@@ -299,18 +257,13 @@ impl TypedOp for SidesetAdd {
                         if let (Some(want), Some(row)) = (&name, model.color(c))
                             && *want != row.name
                         {
-                            return Err(OpError::Invalid(format!(
-                                "sideset {label} is already named '{}', not '{want}'",
-                                row.name
-                            )));
+                            return Err(OpError::Invalid(format!("sideset {label} is already named '{}', not '{want}'", row.name)));
                         }
                         c
                     }
                     None => {
                         let name = name.clone().unwrap_or_else(|| format!("sideset_{label}"));
-                        model
-                            .add_color(label, &name, Domain::Face)
-                            .map_err(invalid)?
+                        model.add_color(label, &name, Domain::Face).map_err(invalid)?
                     }
                 };
                 model.color_faces(color, &faces).map_err(invalid)?;

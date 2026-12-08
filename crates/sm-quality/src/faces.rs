@@ -3,8 +3,8 @@
 //!
 //! A polyhedron is given as points plus outward-oriented loops (right-hand rule, normal out).
 
-use sm_fmath::FMath;
 use crate::vec::{TINY, V, add, cross, dot, norm, scale, sub, unit};
+use sm_fmath::FMath;
 use smallvec::SmallVec;
 
 /// Local vertex index of a face loop.
@@ -127,9 +127,5 @@ pub(crate) fn dihedral_extrema<I: Ix>(p: &[V], faces: &[&[I]]) -> Option<(f64, f
             hi = hi.max(interior);
         }
     }
-    if lo <= hi {
-        Some((lo, hi))
-    } else {
-        degenerate_edges.then_some((0.0, 180.0))
-    }
+    if lo <= hi { Some((lo, hi)) } else { degenerate_edges.then_some((0.0, 180.0)) }
 }

@@ -15,8 +15,8 @@ use sm_core::{EntityId, EntityKind, Point3};
 use sm_geom_api::SurfaceDef;
 use sm_layer_api::{CoreLayers, ModelLayer};
 use sm_model::{
-    CollapseEdge, CompositeEdges, CompositeFaces, CreateBrick, CreateCylinder, CreateFrustum, CreateSphere, Delete, ModelPlugin, PartitionEdge, PartitionFace,
-    RemoveVirtual, SplitRealized, UnsplitRealized, VirtualInfoOut,
+    CollapseEdge, CompositeEdges, CompositeFaces, CreateBrick, CreateCylinder, CreateFrustum, CreateSphere, Delete, ModelPlugin,
+    PartitionEdge, PartitionFace, RemoveVirtual, SplitRealized, UnsplitRealized, VirtualInfoOut,
 };
 use sm_model_api::PieceRef;
 use sm_op_api::{DerivedCache, Engine, Hash256, Op, OpRecord, QuietControl, Registry, Rev, Services, Session};
@@ -57,7 +57,16 @@ fn list(s: &Session, kind: &str) -> Vec<EntityId> {
 /// regularizing: one volume whose lateral face is in pieces.
 fn halved_cylinder(s: &mut Session, r: f64, h: f64) {
     go(s, &CreateCylinder { height: h, radius: r, center: None });
-    go(s, &WebcutPlane { targets: vec![id(EntityKind::TopoBody, 1)], plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 0.0 }), keep: None, merge: None, imprint: None });
+    go(
+        s,
+        &WebcutPlane {
+            targets: vec![id(EntityKind::TopoBody, 1)],
+            plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 0.0 }),
+            keep: None,
+            merge: None,
+            imprint: None,
+        },
+    );
     let bodies = list(s, "TopoBody");
     go(s, &Unite { bodies, keep: None, regularize: Some(false), tol: None });
 }
@@ -89,7 +98,10 @@ fn view_fingerprint(s: &Session) -> (u64, Vec<Vec<EntityId>>) {
 
 fn long_edge(s: &Session) -> EntityId {
     let t = layer(s).topo();
-    *t.cells(Dim::Edge).iter().find(|&&e| e.kind() == EntityKind::TopoEdge && t.edge_sampler(e).is_some_and(|x| x.length() > 4.0)).expect("edge")
+    *t.cells(Dim::Edge)
+        .iter()
+        .find(|&&e| e.kind() == EntityKind::TopoEdge && t.edge_sampler(e).is_some_and(|x| x.length() > 4.0))
+        .expect("edge")
 }
 
 // ------------------------------------------------------------------ acceptance 1
@@ -136,7 +148,8 @@ fn partition_edge_of_a_circle_splits_the_length_and_puts_the_vertex_on_the_curve
     go(&mut s, &CreateCylinder { height: h, radius: r, center: None });
     let circle = {
         let t = layer(&s).host();
-        let e: Vec<EntityId> = t.cells(Dim::Edge).iter().copied().filter(|&e| (t.edge_sampler(e).unwrap().length() - exact).abs() < 1e-9).collect();
+        let e: Vec<EntityId> =
+            t.cells(Dim::Edge).iter().copied().filter(|&e| (t.edge_sampler(e).unwrap().length() - exact).abs() < 1e-9).collect();
         assert_eq!(e.len(), 2);
         e[0]
     };
@@ -267,7 +280,13 @@ fn partition_face_refuses_a_chord_along_an_existing_edge_but_accepts_one_across_
     // Quarter disc: the chord between the arc's ends bounds a real circular segment.
     let mut s = session_for(cell_complex);
     go(&mut s, &CreateCylinder { height: 2.0, radius: 1.0, center: None });
-    let plane = |s: &Session, axis| WebcutPlane { targets: list(s, "TopoBody"), plane: PlaneSpec::Axis(AxisPlane { axis, offset: 0.0 }), keep: None, merge: None, imprint: None };
+    let plane = |s: &Session, axis| WebcutPlane {
+        targets: list(s, "TopoBody"),
+        plane: PlaneSpec::Axis(AxisPlane { axis, offset: 0.0 }),
+        keep: None,
+        merge: None,
+        imprint: None,
+    };
     let w = plane(&s, PlaneAxis::X);
     go(&mut s, &w);
     let w = plane(&s, PlaneAxis::Y);
@@ -285,7 +304,16 @@ fn partition_face_refuses_a_chord_along_an_existing_edge_but_accepts_one_across_
 fn partition_face_accepts_a_coplanar_composite_and_the_children_cover_it() {
     let mut s = session_for(cell_complex);
     go(&mut s, &CreateBrick { x: 2.0, y: Some(2.0), z: Some(2.0), center: Some([1.0, 1.0, 1.0]) });
-    go(&mut s, &WebcutPlane { targets: vec![id(EntityKind::TopoBody, 1)], plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 1.0 }), keep: None, merge: None, imprint: None });
+    go(
+        &mut s,
+        &WebcutPlane {
+            targets: vec![id(EntityKind::TopoBody, 1)],
+            plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 1.0 }),
+            keep: None,
+            merge: None,
+            imprint: None,
+        },
+    );
     let bodies = list(&s, "TopoBody");
     go(&mut s, &Unite { bodies, keep: None, regularize: Some(false), tol: None });
     let v = |x, y| vertex_at(&s, [x, y, 2.0]);
@@ -318,8 +346,14 @@ fn partition_face_refuses_a_curved_face_with_its_id() {
 fn partition_face_refuses_bent_and_curved_composites_with_the_id() {
     let mut s = session_for(cell_complex);
     go(&mut s, &CreateBrick { x: 2.0, y: Some(2.0), z: Some(2.0), center: Some([1.0, 1.0, 1.0]) });
-    let top = face_with_vertices(&s, &[vertex_at(&s, [0., 0., 2.]), vertex_at(&s, [2., 2., 2.]), vertex_at(&s, [2., 0., 2.]), vertex_at(&s, [0., 2., 2.])]);
-    let front = face_with_vertices(&s, &[vertex_at(&s, [0., 0., 0.]), vertex_at(&s, [2., 0., 0.]), vertex_at(&s, [2., 0., 2.]), vertex_at(&s, [0., 0., 2.])]);
+    let top = face_with_vertices(
+        &s,
+        &[vertex_at(&s, [0., 0., 2.]), vertex_at(&s, [2., 2., 2.]), vertex_at(&s, [2., 0., 2.]), vertex_at(&s, [0., 2., 2.])],
+    );
+    let front = face_with_vertices(
+        &s,
+        &[vertex_at(&s, [0., 0., 0.]), vertex_at(&s, [2., 0., 0.]), vertex_at(&s, [2., 0., 2.]), vertex_at(&s, [0., 0., 2.])],
+    );
     let comp = go(&mut s, &CompositeFaces { faces: vec![top, front] }).outputs["face"][0];
     let (a, b) = (vertex_at(&s, [0., 2., 2.]), vertex_at(&s, [2., 0., 0.]));
     let hash = s.state().hash();
@@ -346,7 +380,8 @@ fn collapse_edge_hides_the_edge_records_the_gap_and_remove_restores() {
     // A thin plate: its four z-edges are 1e-4 long.
     go(&mut s, &CreateBrick { x: 2.0, y: Some(2.0), z: Some(1e-4), center: Some([1.0, 1.0, 0.0]) });
     let t = layer(&s).topo();
-    let short: EntityId = *t.cells(Dim::Edge).iter().find(|&&e| (t.edge_sampler(e).unwrap().length() - 1e-4).abs() < 1e-12).expect("short edge");
+    let short: EntityId =
+        *t.cells(Dim::Edge).iter().find(|&&e| (t.edge_sampler(e).unwrap().length() - 1e-4).abs() < 1e-12).expect("short edge");
     let ends: Vec<EntityId> = t.boundary(short).iter().map(|i| i.cell).collect();
     let pre = view_fingerprint(&s);
     let d = go(&mut s, &CollapseEdge { edge: short, into_vertex: ends[0] });
@@ -385,8 +420,19 @@ fn composite_edges_refusals_are_typed_and_leave_no_overlay() {
 fn scenario() -> Vec<Box<dyn Op>> {
     vec![
         Box::new(CreateCylinder { height: 4.0, radius: 1.5, center: None }),
-        Box::new(WebcutPlane { targets: vec![id(EntityKind::TopoBody, 1)], plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 0.0 }), keep: None, merge: None, imprint: None }),
-        Box::new(Unite { bodies: vec![id(EntityKind::TopoBody, 2), id(EntityKind::TopoBody, 3)], keep: None, regularize: Some(false), tol: None }),
+        Box::new(WebcutPlane {
+            targets: vec![id(EntityKind::TopoBody, 1)],
+            plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 0.0 }),
+            keep: None,
+            merge: None,
+            imprint: None,
+        }),
+        Box::new(Unite {
+            bodies: vec![id(EntityKind::TopoBody, 2), id(EntityKind::TopoBody, 3)],
+            keep: None,
+            regularize: Some(false),
+            tol: None,
+        }),
     ]
 }
 
@@ -494,7 +540,18 @@ fn a_host_edit_that_breaks_the_overlay_is_refused_with_the_cell_and_others_are_r
     assert_eq!(s.state().hash(), hash);
 
     // A boolean on the body (webcut at z = 0) touches the members: refused, never corrupted.
-    let e = try_go(&mut s, &WebcutPlane { targets: vec![body], plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::Z, offset: 0.0 }), keep: None, merge: None, imprint: None }).unwrap_err().to_string();
+    let e = try_go(
+        &mut s,
+        &WebcutPlane {
+            targets: vec![body],
+            plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::Z, offset: 0.0 }),
+            keep: None,
+            merge: None,
+            imprint: None,
+        },
+    )
+    .unwrap_err()
+    .to_string();
     assert!(e.contains("virtual topology"), "{e}");
     assert_eq!(s.state().hash(), hash);
     assert!(layer(&s).topo().is_alive(comp));
@@ -551,7 +608,8 @@ fn realized_splits_replay_with_every_cut_cell_resolving() {
         check(&cold);
 
         // Unsplit in reverse order retires the virtual ids and returns the whole volume.
-        let virt: Vec<EntityId> = layer(&s).overlay().unwrap().cells(Dim::Face).iter().copied().filter(|f| f.kind() == EntityKind::PartitionFace).collect();
+        let virt: Vec<EntityId> =
+            layer(&s).overlay().unwrap().cells(Dim::Face).iter().copied().filter(|f| f.kind() == EntityKind::PartitionFace).collect();
         assert!(!virt.is_empty());
         go(&mut s, &UnsplitRealized { piece: d2.outputs["pieces"][0] });
         go(&mut s, &UnsplitRealized { piece: kids[0] });
@@ -766,7 +824,16 @@ fn chord_checks_use_the_exact_arc_of_a_concave_notch() {
     let mut s = session_for(cell_complex);
     go(&mut s, &CreateBrick { x: 4.0, y: Some(2.0), z: Some(2.0), center: Some([2.0, 1.0, 1.0]) });
     go(&mut s, &CreateCylinder { height: 4.0, radius: 1.0, center: Some([2.0, 0.0, 1.0]) });
-    go(&mut s, &Subtract { targets: vec![id(EntityKind::TopoBody, 1)], tools: vec![id(EntityKind::TopoBody, 2)], keep: None, regularize: None, tol: None });
+    go(
+        &mut s,
+        &Subtract {
+            targets: vec![id(EntityKind::TopoBody, 1)],
+            tools: vec![id(EntityKind::TopoBody, 2)],
+            keep: None,
+            regularize: None,
+            tol: None,
+        },
+    );
     let v = |x, y| vertex_at(&s, [x, y, 2.0]);
     let (p0, p1, p3, p4, p5, p6) = (v(0., 0.), v(1., 0.), v(3., 0.), v(4., 0.), v(0., 2.), v(4., 2.));
     let top = face_with_vertices(&s, &[p0, p1, p3, p4, p5]);
@@ -797,7 +864,15 @@ fn an_overlay_state_hash_is_pinned() {
 
 /// The `Whole` faces a piece lists.
 fn whole_faces(s: &Session, piece: EntityId) -> Vec<EntityId> {
-    layer(s).model().decomposition().piece(piece).expect("piece").faces.iter().filter_map(|pf| if let sm_model_api::PieceFace::Whole(f) = pf { Some(*f) } else { None }).collect()
+    layer(s)
+        .model()
+        .decomposition()
+        .piece(piece)
+        .expect("piece")
+        .faces
+        .iter()
+        .filter_map(|pf| if let sm_model_api::PieceFace::Whole(f) = pf { Some(*f) } else { None })
+        .collect()
 }
 
 fn refused_with_unsplit(s: &mut Session, op: &dyn Op, tag: &str) {
@@ -825,7 +900,8 @@ fn whole_faces_of_realized_pieces_are_refused_for_partition_and_composite() {
     // Corner split: composite_faces of two Whole faces of PartitionCell#2.
     let mut s = session_for(cell_complex);
     go(&mut s, &CreateBrick { x: 4.0, y: Some(2.0), z: Some(2.0), center: Some([2.0, 1.0, 1.0]) });
-    let kids = go(&mut s, &SplitRealized { piece: id(EntityKind::TopoVolume, 1), normal: [1.0, 1.0, 1.0], offset: 0.8 }).outputs["pieces"].clone();
+    let kids =
+        go(&mut s, &SplitRealized { piece: id(EntityKind::TopoVolume, 1), normal: [1.0, 1.0, 1.0], offset: 0.8 }).outputs["pieces"].clone();
     let wf = whole_faces(&s, kids[1]);
     let pair = [id(EntityKind::TopoFace, 2), id(EntityKind::TopoFace, 4)];
     assert!(pair.iter().all(|f| wf.contains(f)), "{wf:?} should hold {pair:?}");
@@ -847,7 +923,16 @@ fn notch_session(cx: f64) -> (Session, EntityId, EntityId, EntityId) {
     let mut s = session_for(cell_complex);
     go(&mut s, &CreateBrick { x: 4.0, y: Some(2.0), z: Some(2.0), center: Some([2.0, 1.0, 1.0]) });
     go(&mut s, &CreateCylinder { height: 4.0, radius: 1.0, center: Some([cx, 0.0, 1.0]) });
-    go(&mut s, &Subtract { targets: vec![id(EntityKind::TopoBody, 1)], tools: vec![id(EntityKind::TopoBody, 2)], keep: None, regularize: None, tol: None });
+    go(
+        &mut s,
+        &Subtract {
+            targets: vec![id(EntityKind::TopoBody, 1)],
+            tools: vec![id(EntityKind::TopoBody, 2)],
+            keep: None,
+            regularize: None,
+            tol: None,
+        },
+    );
     let v = |x, y| vertex_at(&s, [x, y, 2.0]);
     let (p0, p1, p3, p4, p5) = (v(0., 0.), v(cx - 1.0, 0.), v(cx + 1.0, 0.), v(4., 0.), v(0., 2.));
     let top = face_with_vertices(&s, &[p0, p1, p3, p4, p5]);
@@ -864,7 +949,10 @@ fn a_chord_grazing_the_arc_inside_the_32_segment_sagitta_is_refused_and_one_clea
     // 32 fixed samples would have missed it: the inscribed polygon of the half circle does not
     // meet the chord.
     let polygon: Vec<[f64; 2]> = (0..=32).map(|k| (k as f64) * std::f64::consts::PI / 32.0).map(|t| [cx + t.cos(), t.sin()]).collect();
-    assert!(polygon.windows(2).all(|w| !segs_cross([0.0, 2.0], [4.0, 0.0], w[0], w[1])), "the graze must hide inside the 32-sample polygon");
+    assert!(
+        polygon.windows(2).all(|w| !segs_cross([0.0, 2.0], [4.0, 0.0], w[0], w[1])),
+        "the graze must hide inside the 32-sample polygon"
+    );
     let e = assert_refused_untouched(&mut s, top, a, b);
     assert!(e.contains("crosses or touches the face boundary"), "{e}");
     // Clear of the arc by 2e-4: accepted, and the result is valid.
@@ -886,7 +974,8 @@ fn no_planar_face_carries_an_edge_without_a_sampler() {
     let t = layer(&s).topo();
     let (mut bare, mut planar) = (0, 0);
     for &f in t.cells(Dim::Face) {
-        let is_plane = matches!(t.carrier(f), Carrier::Surface(sc) if matches!(t.shapes().surface_def(sc.surface), Some(SurfaceDef::Plane(_))));
+        let is_plane =
+            matches!(t.carrier(f), Carrier::Surface(sc) if matches!(t.shapes().surface_def(sc.surface), Some(SurfaceDef::Plane(_))));
         for l in t.loops(f) {
             for e in l.entries {
                 let has = t.edge_sampler(e.cell).is_some();

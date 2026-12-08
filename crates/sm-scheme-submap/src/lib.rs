@@ -15,9 +15,8 @@ pub use error::SubmapError;
 
 use sm_scheme_api::geom;
 use sm_scheme_api::{
-    Applicability, Caps, FailureKind, Firmness, GenCtx, GenerateFailure, IntervalConstraint,
-    IntervalCtx, IntervalSink, Params, Patch, PlanCtx, Requirements, Scheme, SchemeDim,
-    SchemeError, SchemeRegistry, SideDir, Target, VertexRule, VertexType,
+    Applicability, Caps, FailureKind, Firmness, GenCtx, GenerateFailure, IntervalConstraint, IntervalCtx, IntervalSink, Params, Patch,
+    PlanCtx, Requirements, Scheme, SchemeDim, SchemeError, SchemeRegistry, SideDir, Target, VertexRule, VertexType,
 };
 
 /// Registered name of the scheme.
@@ -64,9 +63,7 @@ impl Scheme for SurfaceSubmap {
         }
         let topo = cx.input.topo;
         if geom::face_loops(topo, f).len() != 1 {
-            return Applicability::no(
-                "submap needs exactly one boundary loop (inner loops are deferred)",
-            );
+            return Applicability::no("submap needs exactly one boundary loop (inner loops are deferred)");
         }
         if !cx.input.embedded_edges(f).is_empty() || !cx.input.embedded_vertices(f).is_empty() {
             return Applicability::no("submap cannot conform to embedded edges or vertices");
@@ -76,10 +73,7 @@ impl Scheme for SurfaceSubmap {
             Err(e) => return Applicability::no(e.to_string()),
         };
         if corners.len() < 4 {
-            return Applicability::no(format!(
-                "{} corners; submap needs at least four",
-                corners.len()
-            ));
+            return Applicability::no(format!("{} corners; submap needs at least four", corners.len()));
         }
         // Types as the picker will see them: the firmest request wins (the later one on a tie),
         // else the nearest nominal angle.
@@ -98,20 +92,10 @@ impl Scheme for SurfaceSubmap {
             }
             sum += ty.submap_weight();
         }
-        if sum == 4 {
-            Applicability::yes(80, "corner sum 4")
-        } else {
-            Applicability::yes(20, "corner types need picking")
-        }
+        if sum == 4 { Applicability::yes(80, "corner sum 4") } else { Applicability::yes(20, "corner types need picking") }
     }
 
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _params: &Params,
-        out: &mut Requirements<'_>,
-    ) -> sm_scheme_api::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _params: &Params, out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Submap);
         }
@@ -128,29 +112,18 @@ impl Scheme for SurfaceSubmap {
         let Target::Surface(f) = target else {
             return Ok(());
         };
-        let layout = cx
-            .layout(f)
-            .ok_or_else(|| SchemeError::Input(format!("submap face {f} has no layout")))?;
+        let layout = cx.layout(f).ok_or_else(|| SchemeError::Input(format!("submap face {f} has no layout")))?;
         if layout.sides.len() < 4 {
-            return Err(SchemeError::Input(format!(
-                "submap face {f} has {} logical sides; at least four are needed",
-                layout.sides.len()
-            )));
+            return Err(SchemeError::Input(format!("submap face {f} has {} logical sides; at least four are needed", layout.sides.len())));
         }
         use sm_scheme_api::SideDir::{MinusI, MinusJ, PlusI, PlusJ};
         let edges = |dir: SideDir| -> Vec<_> {
-            layout
-                .sides
-                .iter()
-                .filter(|s| s.dir == dir)
-                .flat_map(|s| s.coedges.iter().map(|c| c.edge))
-                .collect()
+            layout.sides.iter().filter(|s| s.dir == dir).flat_map(|s| s.coedges.iter().map(|c| c.edge)).collect()
         };
         for (plus, minus) in [(PlusI, MinusI), (PlusJ, MinusJ)] {
             let (lhs, rhs) = (edges(plus), edges(minus));
             // An edge on both sides (a seam) cancels; an empty row is invalid.
-            if matches!(IntervalConstraint::sum_equal(&lhs, &rhs), IntervalConstraint::Linear { terms, .. } if terms.is_empty())
-            {
+            if matches!(IntervalConstraint::sum_equal(&lhs, &rhs), IntervalConstraint::Linear { terms, .. } if terms.is_empty()) {
                 continue;
             }
             out.equal(&lhs, &rhs);
@@ -158,19 +131,9 @@ impl Scheme for SurfaceSubmap {
         Ok(())
     }
 
-    fn generate(
-        &self,
-        cx: &GenCtx<'_>,
-        target: Target,
-        params: &Params,
-    ) -> Result<Patch, GenerateFailure> {
+    fn generate(&self, cx: &GenCtx<'_>, target: Target, params: &Params) -> Result<Patch, GenerateFailure> {
         if !params_empty(params) {
-            return Err(GenerateFailure::new(
-                target,
-                NAME,
-                FailureKind::NotApplicable,
-                "submap takes no parameters",
-            ));
+            return Err(GenerateFailure::new(target, NAME, FailureKind::NotApplicable, "submap takes no parameters"));
         }
         generate::run(cx, target)
     }
@@ -183,9 +146,6 @@ mod tests {
         let mut reg = sm_scheme_api::SchemeRegistry::new();
         super::register(&mut reg).expect("register");
         assert!(super::register(&mut reg).is_err());
-        assert!(
-            reg.get(sm_scheme_api::SchemeDim::Surface, super::NAME)
-                .is_some()
-        );
+        assert!(reg.get(sm_scheme_api::SchemeDim::Surface, super::NAME).is_some());
     }
 }

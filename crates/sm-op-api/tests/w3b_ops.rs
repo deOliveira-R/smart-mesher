@@ -71,9 +71,7 @@ fn canonical_record_replays_with_equal_hash() {
     let e = engine();
     let q = QuietControl::new();
     let mut st = e.registry().new_state();
-    let (_, canon) = e
-        .apply_record_canonical(&mut st, &OpRecord::of(&Auto {}).unwrap(), &q.control())
-        .unwrap();
+    let (_, canon) = e.apply_record_canonical(&mut st, &OpRecord::of(&Auto {}).unwrap(), &q.control()).unwrap();
     let canon = canon.expect("op supplied a record");
     assert_eq!(canon.name, "t.make");
     let mut replay = e.registry().new_state();

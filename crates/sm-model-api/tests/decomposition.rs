@@ -75,10 +75,15 @@ fn undo_restores_the_parent_id_and_never_reuses_child_ids() {
     let all = b.faces.to_vec();
     let [n1, p1] = m.split(PieceRef::Whole(b.volume), cut_plane(), &all, &all, &t).unwrap();
     // Split the negative child again, then undo bottom-up.
-    let [n2, p2] = m.split(PieceRef::Cell(n1), CutGeometry::Plane(Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.5).unwrap()), &all, &all, &t).unwrap();
+    let [n2, p2] =
+        m.split(PieceRef::Cell(n1), CutGeometry::Plane(Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.5).unwrap()), &all, &all, &t).unwrap();
     assert!(n2 > p1 && p2 > n2, "ids increase");
     assert_eq!(m.pieces_of_volume(b.volume).as_slice(), &[PieceRef::Cell(p1), PieceRef::Cell(n2), PieceRef::Cell(p2)]);
-    assert_eq!(m.unsplit(p1), Err(ModelError::Invalid("both children must be unsplit leaves".into())), "p1's parent still has split children");
+    assert_eq!(
+        m.unsplit(p1),
+        Err(ModelError::Invalid("both children must be unsplit leaves".into())),
+        "p1's parent still has split children"
+    );
     assert_eq!(m.unsplit(n2).unwrap(), PieceRef::Cell(n1), "the parent keeps its original id");
     assert_eq!(m.pieces_of_volume(b.volume).as_slice(), &[PieceRef::Cell(n1), PieceRef::Cell(p1)]);
     assert_eq!(m.unsplit(p1).unwrap(), PieceRef::Whole(b.volume));
@@ -127,7 +132,10 @@ fn topology_changes_of_decomposed_volumes_are_refused() {
     let (t, mut m, b, _) = setup();
     let all = b.faces.to_vec();
     m.split(PieceRef::Whole(b.volume), cut_plane(), &all, &all, &t).unwrap();
-    let lineage = [sm_topo_api::Lineage { old: b.volume, new: [b.volume.serial()].iter().map(|s| EntityId::new(sm_core::EntityKind::TopoVolume, *s + 10).unwrap()).collect() }];
+    let lineage = [sm_topo_api::Lineage {
+        old: b.volume,
+        new: [b.volume.serial()].iter().map(|s| EntityId::new(sm_core::EntityKind::TopoVolume, *s + 10).unwrap()).collect(),
+    }];
     let before = m.clone();
     assert_eq!(m.apply_lineage(&lineage, &t), Err(ModelError::DecompositionActive(b.volume)));
     assert_eq!(m, before);

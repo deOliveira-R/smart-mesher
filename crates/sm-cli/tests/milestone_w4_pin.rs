@@ -359,7 +359,14 @@ fn python_driver(py: &Path, name: &str, mode_args: &[String]) -> R<Vec<String>> 
     let dir = scratch(name);
     let drv = dir.join("driver.py");
     std::fs::write(&drv, PY_DRIVER).map_err(e)?;
-    let o = Command::new(py).arg("-I").arg(&drv).arg(TIME).arg(AUTHOR).args(mode_args).output().map_err(|x| format!("run python driver: {x}"))?;
+    let o = Command::new(py)
+        .arg("-I")
+        .arg(&drv)
+        .arg(TIME)
+        .arg(AUTHOR)
+        .args(mode_args)
+        .output()
+        .map_err(|x| format!("run python driver: {x}"))?;
     let out = String::from_utf8_lossy(&o.stdout).into_owned();
     if o.status.code() != Some(0) || !out.lines().any(|l| l == "OK") {
         return Err(format!("python driver exited {:?}:\n{out}\n{}", o.status.code(), String::from_utf8_lossy(&o.stderr)));
@@ -403,7 +410,12 @@ fn line_after(lines: &[String], prefix: &str) -> String {
 /// Python's hashes and export digests for one script against the CLI front.
 fn compare_python(rows: &mut Rows, tag: u8, script: &str, py_tag: &str, lines: &[String], cli: &Front) {
     for k in KEYS {
-        rows.eq(tag, &format!("{script}: python {k} vs CLI"), &line_after(lines, &format!("{py_tag}_{k}")), &one(&cli.prints, k).unwrap_or_default());
+        rows.eq(
+            tag,
+            &format!("{script}: python {k} vs CLI"),
+            &line_after(lines, &format!("{py_tag}_{k}")),
+            &one(&cli.prints, k).unwrap_or_default(),
+        );
     }
     for (f, d) in &cli.files {
         rows.eq(tag, &format!("{script}: python {f} vs CLI"), &line_after(lines, &format!("{py_tag}_file {f}")), d);
@@ -469,7 +481,13 @@ fn invariant_under(pts: &[[f64; 3]], map: impl Fn([f64; 3]) -> [f64; 3], tol: f6
 fn auto_tet_warnings(run: &Value) -> usize {
     run["events"]
         .as_array()
-        .map(|ev| ev.iter().filter(|e| e["op"] == "mesh.auto").flat_map(|e| e["delta"]["diagnostics"].as_array().cloned().unwrap_or_default()).filter(|d| d["code"] == "mesh.auto_tet").count())
+        .map(|ev| {
+            ev.iter()
+                .filter(|e| e["op"] == "mesh.auto")
+                .flat_map(|e| e["delta"]["diagnostics"].as_array().cloned().unwrap_or_default())
+                .filter(|d| d["code"] == "mesh.auto_tet")
+                .count()
+        })
         .unwrap_or(0)
 }
 
@@ -491,7 +509,11 @@ fn all_fronts(rows: &mut Rows, tag: u8, script: &str, files: &[&str]) -> Option<
             return None;
         }
     };
-    for (label, other) in [("CLI again", again.as_ref().map(|f| (&f.prints, &f.files))), ("CLI 1 thread", one_t.as_ref().map(|f| (&f.prints, &f.files))), ("MCP", mcp.as_ref().map(|f| (&f.prints, &f.files)))] {
+    for (label, other) in [
+        ("CLI again", again.as_ref().map(|f| (&f.prints, &f.files))),
+        ("CLI 1 thread", one_t.as_ref().map(|f| (&f.prints, &f.files))),
+        ("MCP", mcp.as_ref().map(|f| (&f.prints, &f.files))),
+    ] {
         match other {
             Ok((p, f)) => {
                 rows.eq(tag, &format!("{script}: {label} prints"), p, &cli.prints);
@@ -521,7 +543,8 @@ fn hashes(rows: &mut Rows, tag: u8, script: &str, f: &Front) {
             Ok(h) => {
                 rows.check(tag, h.len() == 64, || format!("{script}: {k} is not a sha256: {h}"));
                 println!("HASH {script} {k} {h}");
-                let pin = PINS.iter().find(|(n, _)| *n == script).map(|(_, p)| p[KEYS.iter().position(|x| *x == k).unwrap_or(0)].to_owned());
+                let pin =
+                    PINS.iter().find(|(n, _)| *n == script).map(|(_, p)| p[KEYS.iter().position(|x| *x == k).unwrap_or(0)].to_owned());
                 rows.eq(tag, &format!("{script} pinned {k}"), &Some(h), &pin);
             }
             Err(x) => rows.fail(tag, x),
@@ -576,7 +599,13 @@ fn milestone_w4_pin() {
         rows.eq(1, "head", &one(&cli.prints, "head").unwrap_or_default(), &"main".to_owned());
         // Linear mesh (second assertion, same mesh, before VOLFIT): the polygon value.
         let poly = 0.5 * n as f64 * r * r * (2.0 * PI / n.max(1) as f64).sin() * h;
-        rows.near(1, "linear fuel pin = h (n/2) r^2 sin(2 pi / n)", floats(&cli.prints, "fuel_volume_linear").unwrap_or(f64::NAN), poly, 1e-12);
+        rows.near(
+            1,
+            "linear fuel pin = h (n/2) r^2 sin(2 pi / n)",
+            floats(&cli.prints, "fuel_volume_linear").unwrap_or(f64::NAN),
+            poly,
+            1e-12,
+        );
         // After VOLFIT: pi r^2 h, and the total is the lattice.
         rows.near(1, "fuel pin after VOLFIT = pi r^2 h", floats(&cli.prints, "fuel_volume").unwrap_or(f64::NAN), disk * h, 1e-12);
         rows.near(1, "lattice volume", floats(&cli.prints, "mesh_volume").unwrap_or(f64::NAN), 9.0 * 1.26 * 1.26 * h, 1e-12);
@@ -638,7 +667,12 @@ fn milestone_w4_pin() {
         let n = floats(&cli.prints, "n").map_or(0, |v| v as usize);
         rows.eq(2, "circle intervals (from mesh.plan)", &n, &16);
         // The hand-written cuts of the script are the steps `mesh.decompose_plan` returns.
-        rows.eq(2, "cuts equal the plan steps (h_cut == h_ref)", &one(&cli.prints, "h_cut").unwrap_or_default(), &enclosed_reference_hash());
+        rows.eq(
+            2,
+            "cuts equal the plan steps (h_cut == h_ref)",
+            &one(&cli.prints, "h_cut").unwrap_or_default(),
+            &enclosed_reference_hash(),
+        );
         let (core, ring) = ogrid_cells_per_layer(n.max(4));
         // The fuel (0.8) and two caps (0.1 each) are discs; three square-annulus slabs of the same heights.
         let l = layers(0.8, 0.3) + 2 * layers(0.1, 0.3);
@@ -702,7 +736,9 @@ fn resolve(step: &Value, outs: &[Value]) -> R<(String, Value)> {
             ids.push(id.clone());
         } else {
             let (st, role) = (t["step"].as_u64().ok_or("no step")? as usize, t["role"].as_str().ok_or("no role")?);
-            ids.extend(outs.get(st).and_then(|o| o[role].as_array()).ok_or_else(|| format!("no output {role} of step {st}"))?.iter().cloned());
+            ids.extend(
+                outs.get(st).and_then(|o| o[role].as_array()).ok_or_else(|| format!("no output {role} of step {st}"))?.iter().cloned(),
+            );
         }
     }
     params.insert("targets".into(), Value::Array(ids));
@@ -762,7 +798,12 @@ fn decompose_plan_gives_equal_replies_and_hashes_through_cli_and_mcp() {
     let h_ref = s.call(Request::Hash { at: None }).expect("hash")["state"].as_str().unwrap_or_default().to_owned();
     // The script text the query returns reaches the same hash.
     let mut t = Server::new(standard_with(Some(AUTHOR.into()), Some(TIME.into()))).expect("server");
-    t.call(Request::ScriptRun { text: format!("{ENCLOSED_MODEL}{}{IMPRINT_MERGE}", host["script"].as_str().unwrap_or_default()), path: None, includes: Default::default() }).expect("script");
+    t.call(Request::ScriptRun {
+        text: format!("{ENCLOSED_MODEL}{}{IMPRINT_MERGE}", host["script"].as_str().unwrap_or_default()),
+        path: None,
+        includes: Default::default(),
+    })
+    .expect("script");
     let h_script = t.call(Request::Hash { at: None }).expect("hash")["state"].as_str().unwrap_or_default().to_owned();
     rows.eq(6, "query script vs raw ops (in-process)", &h_script, &h_ref);
 
@@ -785,7 +826,11 @@ fn decompose_plan_gives_equal_replies_and_hashes_through_cli_and_mcp() {
         let hst = host_row(&q)?;
         for st in hst["steps"].as_array().ok_or("no steps")? {
             let (op, params) = resolve(st, &couts)?;
-            let r = ok_json(&["--json", "-p", &p, "--author", AUTHOR, "--fixed-time", TIME, "apply", &op, &params.to_string()], Some(&dir), Threads::Inherit)?;
+            let r = ok_json(
+                &["--json", "-p", &p, "--author", AUTHOR, "--fixed-time", TIME, "apply", &op, &params.to_string()],
+                Some(&dir),
+                Threads::Inherit,
+            )?;
             couts.push(r["delta"]["outputs"].clone());
         }
         let sp2 = dir.join("im.smesh");

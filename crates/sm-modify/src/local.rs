@@ -15,8 +15,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use sm_core::Point3;
 use sm_mesh_api::{
-    CellIx, CellShape, Classification, EdgeTable, FaceIx, FaceKind, Finished, MeshBuild, MeshDim, MeshEntityRef, MeshError, MeshRead, NO_CELL,
-    Param, SerialAlloc, Side, VertexIx,
+    CellIx, CellShape, Classification, EdgeTable, FaceIx, FaceKind, Finished, MeshBuild, MeshDim, MeshEntityRef, MeshError, MeshRead,
+    NO_CELL, Param, SerialAlloc, Side, VertexIx,
 };
 use sm_quality::{Context, Metric, eval};
 use sm_topo_api::TopologyView;
@@ -335,7 +335,10 @@ impl Pass<'_> {
                 pf.push(f as u32);
             }
         }
-        if !changed && let Some(cs) = src.cell_corners(ci) && shape != CellShape::Polyhedron {
+        if !changed
+            && let Some(cs) = src.cell_corners(ci)
+            && shape != CellShape::Polyhedron
+        {
             let corners: SmallVec<[u32; 8]> = cs.iter().map(|v| v.0).collect();
             let lf = self.lf2f(&corners, shape);
             let loops = shape.local_faces().iter().map(|l| l.iter().map(|&i| corners[i as usize]).collect()).collect();
@@ -357,7 +360,8 @@ impl Pass<'_> {
         for k in 0..n {
             for j in 0..n {
                 for i in 0..n {
-                    let lc: Vec<Key> = HEX_XYZ.iter().map(|d| hex_pt(&corners, (i + d[0]) * unit, (j + d[1]) * unit, (k + d[2]) * unit)).collect();
+                    let lc: Vec<Key> =
+                        HEX_XYZ.iter().map(|d| hex_pt(&corners, (i + d[0]) * unit, (j + d[1]) * unit, (k + d[2]) * unit)).collect();
                     let mut loops: Vec<SmallVec<[u32; 6]>> = Vec::with_capacity(6);
                     let mut pf: Vec<u32> = Vec::with_capacity(6);
                     let mut plain = true;
@@ -541,7 +545,8 @@ pub fn refine_local<B: MeshBuild>(
     let (pairs, eclass): (Vec<[u32; 2]>, Vec<Classification>) = if let Some(t) = src.edges() {
         (t.vertices.iter().map(|[a, bb]| [a.0, bb.0]).collect(), t.class.clone())
     } else {
-        let t = EdgeTable::derive(src, &mut SerialAlloc::new(), &fallback_edge_classes(src, topo)).map_err(|e| LocalError::EdgeClass(e.to_string()))?;
+        let t = EdgeTable::derive(src, &mut SerialAlloc::new(), &fallback_edge_classes(src, topo))
+            .map_err(|e| LocalError::EdgeClass(e.to_string()))?;
         (t.vertices.iter().map(|[a, bb]| [a.0, bb.0]).collect(), t.class)
     };
     // Grid levels: a face takes the finer of its two cells, an edge the finest around it.
@@ -614,7 +619,8 @@ pub fn refine_local<B: MeshBuild>(
         let pj = Projector::new(topo);
         let mut inc: Vec<Vec<u32>> = vec![Vec::new(); nn - nv];
         for (k, d) in descs.iter().enumerate() {
-            let mut seen: SmallVec<[u32; 32]> = d.corners.iter().copied().chain(d.loops.iter().flatten().copied()).filter(|&n| n as usize >= nv).collect();
+            let mut seen: SmallVec<[u32; 32]> =
+                d.corners.iter().copied().chain(d.loops.iter().flatten().copied()).filter(|&n| n as usize >= nv).collect();
             seen.sort_unstable();
             seen.dedup();
             for n in seen {
@@ -627,7 +633,8 @@ pub fn refine_local<B: MeshBuild>(
             let d = &descs[k];
             if d.shape == CellShape::Hex {
                 let pts: SmallVec<[V; 8]> = d.corners.iter().map(|&v| pos[v as usize]).collect();
-                return eval(Metric::ScaledJacobian, CellShape::Hex, &pts, &Context { normal: None, ref_size: f64::NAN }).unwrap_or(f64::NAN);
+                return eval(Metric::ScaledJacobian, CellShape::Hex, &pts, &Context { normal: None, ref_size: f64::NAN })
+                    .unwrap_or(f64::NAN);
             }
             let mut all: SmallVec<[u32; 32]> = d.loops.iter().flatten().copied().collect();
             all.sort_unstable();
@@ -639,7 +646,8 @@ pub fn refine_local<B: MeshBuild>(
                 for i in 0..l.len() {
                     let (a, bb) = (sub(pos[l[i] as usize], c), sub(pos[l[(i + 1) % l.len()] as usize], c));
                     let ff = sub(f, c);
-                    let det = a[0] * (bb[1] * ff[2] - bb[2] * ff[1]) - a[1] * (bb[0] * ff[2] - bb[2] * ff[0]) + a[2] * (bb[0] * ff[1] - bb[1] * ff[0]);
+                    let det = a[0] * (bb[1] * ff[2] - bb[2] * ff[1]) - a[1] * (bb[0] * ff[2] - bb[2] * ff[0])
+                        + a[2] * (bb[0] * ff[1] - bb[1] * ff[0]);
                     let s = norm(a) * norm(bb) * norm(ff);
                     let v = if s > 0.0 { det / s } else { f64::NAN };
                     if v.is_nan() {

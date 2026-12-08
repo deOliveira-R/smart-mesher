@@ -31,11 +31,7 @@ fn body(mode: u32, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
             ctx.alloc_as("vol", EntityKind::TopoVolume)?;
         }
         m => {
-            let k = if m == 2 {
-                EntityKind::TopoEdge
-            } else {
-                EntityKind::TopoVolume
-            };
+            let k = if m == 2 { EntityKind::TopoEdge } else { EntityKind::TopoVolume };
             ctx.alloc_as("vol", k)?;
             ctx.alloc_as("faces", EntityKind::TopoFace)?;
             ctx.alloc_as("faces", EntityKind::TopoFace)?;
@@ -73,20 +69,11 @@ fn engine() -> Engine {
     let mut r = Registry::new();
     r.register::<Mk>().unwrap();
     r.register::<Free>().unwrap();
-    Engine::new(
-        Arc::new(r),
-        Services::new(),
-        Arc::new(DerivedCache::default()),
-    )
-    .unwrap()
+    Engine::new(Arc::new(r), Services::new(), Arc::new(DerivedCache::default())).unwrap()
 }
 
 fn mk(mode: u32) -> Mk {
-    Mk {
-        target: None,
-        many: vec![],
-        mode,
-    }
+    Mk { target: None, many: vec![], mode }
 }
 
 #[test]
@@ -99,16 +86,7 @@ fn declared_roles_pass_and_violations_are_invalid_without_state_change() {
     let h = st.hash();
     for mode in 1..=4 {
         let err = e.apply(&mut st, &mk(mode), &q.control()).unwrap_err();
-        assert!(
-            matches!(
-                &err,
-                ApplyError::Op {
-                    source: OpError::Invalid(_),
-                    ..
-                }
-            ),
-            "mode {mode}: {err:?}"
-        );
+        assert!(matches!(&err, ApplyError::Op { source: OpError::Invalid(_), .. }), "mode {mode}: {err:?}");
         assert_eq!(st.hash(), h, "state unchanged after a failed op");
     }
 }
@@ -132,14 +110,10 @@ fn nested_batch_members_are_checked() {
     let q = QuietControl::new();
     let mut st = e.registry().new_state();
     let rec = |m| OpRecord::of(&mk(m)).unwrap();
-    let ok = Batch {
-        ops: vec![rec(0), rec(0)],
-    };
+    let ok = Batch { ops: vec![rec(0), rec(0)] };
     e.apply(&mut st, &ok, &q.control()).unwrap();
     let h = st.hash();
-    let bad = Batch {
-        ops: vec![rec(0), rec(2)],
-    };
+    let bad = Batch { ops: vec![rec(0), rec(2)] };
     assert!(e.apply(&mut st, &bad, &q.control()).is_err());
     assert_eq!(st.hash(), h);
 }
@@ -148,12 +122,7 @@ fn nested_batch_members_are_checked() {
 fn info_exposes_roles_and_positional_marker() {
     let e = engine();
     let cat = e.registry().catalog();
-    let find = |n: &str| {
-        cat.iter()
-            .map(|i| i.as_ref().unwrap())
-            .find(|i| i.name == n)
-            .unwrap()
-    };
+    let find = |n: &str| cat.iter().map(|i| i.as_ref().unwrap()).find(|i| i.name == n).unwrap();
     let info = find("t.mk");
     assert_eq!(info.outputs.len(), 3);
     assert_eq!(info.positional.as_deref(), Some("target"));
@@ -172,10 +141,7 @@ fn x_entity_kind_attribute_reaches_the_schema_and_the_batch_schema() {
     let s = e.registry().schema("t.mk").unwrap().to_value();
     let kinds = serde_json::json!(["TopoVolume", "TopoFace"]);
     assert_eq!(s["properties"]["target"][X_ENTITY_KIND], kinds);
-    assert_eq!(
-        s["properties"]["many"][X_ENTITY_KIND],
-        serde_json::json!(["TopoFace"])
-    );
+    assert_eq!(s["properties"]["many"][X_ENTITY_KIND], serde_json::json!(["TopoFace"]));
     // Names are canonical `EntityKind` names.
     for n in kinds.as_array().unwrap() {
         serde_json::from_value::<EntityKind>(n.clone()).unwrap();

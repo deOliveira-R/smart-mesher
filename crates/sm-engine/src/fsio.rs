@@ -43,10 +43,7 @@ impl FaultInjector {
 
     /// Fails when the `n`-th point (0-based) is reached.
     pub fn fail_at(n: usize) -> std::sync::Arc<Self> {
-        std::sync::Arc::new(Self {
-            fail_at: n,
-            seen: AtomicUsize::new(0),
-        })
+        std::sync::Arc::new(Self { fail_at: n, seen: AtomicUsize::new(0) })
     }
 
     /// Points passed so far (including the failing one).
@@ -62,9 +59,7 @@ impl FaultInjector {
     pub(crate) fn hit(&self, what: &str) -> io::Result<()> {
         let i = self.seen.fetch_add(1, Ordering::SeqCst);
         if i == self.fail_at {
-            return Err(io::Error::other(format!(
-                "injected crash at point {i} ({what})"
-            )));
+            return Err(io::Error::other(format!("injected crash at point {i} ({what})")));
         }
         Ok(())
     }
@@ -81,10 +76,7 @@ static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 pub(crate) const TMP_SUFFIX: &str = ".lock";
 
 fn tmp_path(path: &Path) -> PathBuf {
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let n = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     path.with_file_name(format!("{name}.{}-{n}{TMP_SUFFIX}", std::process::id()))
 }
@@ -98,15 +90,8 @@ fn sync_dir(dir: &Path) {
 
 /// Write `data` to `path` so that readers (and a crash at any moment) see either the old file or
 /// the complete new one: temp file in the same directory, optional `fsync`, rename, directory sync.
-pub(crate) fn atomic_write(
-    path: &Path,
-    data: &[u8],
-    dur: Durability,
-    fault: Option<&FaultInjector>,
-) -> io::Result<()> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| io::Error::other("path has no parent directory"))?;
+pub(crate) fn atomic_write(path: &Path, data: &[u8], dur: Durability, fault: Option<&FaultInjector>) -> io::Result<()> {
+    let parent = path.parent().ok_or_else(|| io::Error::other("path has no parent directory"))?;
     fs::create_dir_all(parent)?;
     let tmp = tmp_path(path);
     let mut f = File::create(&tmp)?;
@@ -186,12 +171,7 @@ impl ProjectLock {
     pub(crate) fn acquire(root: &Path, cache: &Path) -> Result<Self> {
         fs::create_dir_all(cache).map_err(|e| EngineError::io(cache, e))?;
         let path = cache.join("lock");
-        let f = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&path)
-            .map_err(|e| EngineError::io(&path, e))?;
+        let f = OpenOptions::new().create(true).truncate(false).write(true).open(&path).map_err(|e| EngineError::io(&path, e))?;
         // A lock that was just released can still look held for a moment (a child process
         // forked by another thread holds a copy of the descriptor until it execs), so wait
         // briefly before reporting contention.
@@ -226,10 +206,7 @@ mod tests {
     }
 
     fn files(d: &Path) -> Vec<String> {
-        let mut v: Vec<String> = fs::read_dir(d)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
+        let mut v: Vec<String> = fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         v.sort();
         v
     }
@@ -257,11 +234,7 @@ mod tests {
             let r = atomic_write(&f, b"brand new content", Durability::Fast, Some(&inj));
             assert!(r.is_err() && inj.tripped());
             let now = fs::read(&f).unwrap();
-            let expect: &[u8] = if point == 2 {
-                b"brand new content"
-            } else {
-                b"old old old"
-            };
+            let expect: &[u8] = if point == 2 { b"brand new content" } else { b"old old old" };
             assert_eq!(now, expect, "point {point}");
             // The dead writer's temp file is recognizable and swept.
             assert_eq!(sweep_tmp(&d).unwrap(), usize::from(point < 2));
@@ -287,10 +260,7 @@ mod tests {
         let d = dir("lock");
         let cache = d.join(".cache");
         let a = ProjectLock::acquire(&d, &cache).unwrap();
-        assert!(matches!(
-            ProjectLock::acquire(&d, &cache),
-            Err(EngineError::Locked(_))
-        ));
+        assert!(matches!(ProjectLock::acquire(&d, &cache), Err(EngineError::Locked(_))));
         drop(a);
         ProjectLock::acquire(&d, &cache).unwrap();
         fs::remove_dir_all(d).unwrap();

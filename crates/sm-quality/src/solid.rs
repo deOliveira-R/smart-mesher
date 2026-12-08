@@ -5,24 +5,15 @@
 //! (Knupp) matrix at a corner is `T = A W^-1`, where the columns of `W` are the corner edge
 //! vectors of the ideal element, so `T` is orthogonal (up to scale) exactly for the ideal shape.
 
-use sm_fmath::FMath;
 use crate::faces;
 use crate::metric::{Context, Metric, relative_size_squared};
 use crate::vec::{DBL_MAX, TINY, V, add, cap, cross, det3, dot, norm, norm2, scale, sub, unit};
+use sm_fmath::FMath;
 use sm_mesh_api::CellShape;
 
-const HEX_CORNERS: &[[u8; 4]] = &[
-    [0, 1, 3, 4],
-    [1, 2, 0, 5],
-    [2, 3, 1, 6],
-    [3, 0, 2, 7],
-    [4, 7, 5, 0],
-    [5, 4, 6, 1],
-    [6, 5, 7, 2],
-    [7, 6, 4, 3],
-];
-const WEDGE_CORNERS: &[[u8; 4]] =
-    &[[0, 1, 2, 3], [1, 2, 0, 4], [2, 0, 1, 5], [3, 5, 4, 0], [4, 3, 5, 1], [5, 4, 3, 2]];
+const HEX_CORNERS: &[[u8; 4]] =
+    &[[0, 1, 3, 4], [1, 2, 0, 5], [2, 3, 1, 6], [3, 0, 2, 7], [4, 7, 5, 0], [5, 4, 6, 1], [6, 5, 7, 2], [7, 6, 4, 3]];
+const WEDGE_CORNERS: &[[u8; 4]] = &[[0, 1, 2, 3], [1, 2, 0, 4], [2, 0, 1, 5], [3, 5, 4, 0], [4, 3, 5, 1], [5, 4, 3, 2]];
 /// Base corners only: the apex has no canonical corner frame.
 const PYRAMID_CORNERS: &[[u8; 4]] = &[[0, 1, 3, 4], [1, 2, 0, 4], [2, 3, 1, 4], [3, 0, 2, 4]];
 const TET_CORNERS: &[[u8; 4]] = &[[0, 1, 2, 3]];
@@ -86,11 +77,7 @@ fn corner_data(f: &[V; 3], wi: &[[f64; 3]; 3]) -> Corner {
     let det_t = det3(t[0], t[1], t[2]);
     let frob2 = norm2(t[0]) + norm2(t[1]) + norm2(t[2]);
     let adj2 = norm2(cross(t[1], t[2])) + norm2(cross(t[2], t[0])) + norm2(cross(t[0], t[1]));
-    Corner {
-        det_t,
-        frob2,
-        inv_frob2: if det_t.abs() <= TINY { f64::INFINITY } else { adj2 / (det_t * det_t) },
-    }
+    Corner { det_t, frob2, inv_frob2: if det_t.abs() <= TINY { f64::INFINITY } else { adj2 / (det_t * det_t) } }
 }
 
 impl Corner {
@@ -317,12 +304,7 @@ fn tet_eval(m: Metric, p: &[V]) -> Option<f64> {
     let (l01, l02, l03, l12, l13, l23) = (l(0, 1), l(0, 2), l(0, 3), l(1, 2), l(1, 3), l(2, 3));
     // Opposite-face areas of vertices 3, 2, 0, 1.
     let area = |u: V, v: V| 0.5 * norm(cross(u, v));
-    let faces_a = [
-        area(a, b),
-        area(a, c),
-        area(sub(p[2], p[1]), sub(p[3], p[1])),
-        area(b, c),
-    ];
+    let faces_a = [area(a, b), area(a, c), area(sub(p[2], p[1]), sub(p[3], p[1])), area(b, c)];
     let sum_a: f64 = faces_a.iter().sum();
     let v = match m {
         Metric::Jacobian => det,
@@ -413,7 +395,12 @@ pub(crate) fn eval(m: Metric, shape: CellShape, p: &[V], ctx: &Context) -> Optio
 
     let v = match m {
         Metric::Volume => vol_fn(),
-        Metric::Jacobian | Metric::ScaledJacobian | Metric::AspectRatio | Metric::AspectGamma | Metric::RadiusRatio | Metric::CollapseRatio
+        Metric::Jacobian
+        | Metric::ScaledJacobian
+        | Metric::AspectRatio
+        | Metric::AspectGamma
+        | Metric::RadiusRatio
+        | Metric::CollapseRatio
             if is_tet =>
         {
             return tet_eval(m, p);
@@ -452,9 +439,7 @@ pub(crate) fn eval(m: Metric, shape: CellShape, p: &[V], ctx: &Context) -> Optio
             if bad { DBL_MAX } else { cap(s / n_corners) }
         }
         // Wedges: tet-style AF of the six corner tetrahedra; Condition == MaxAspectFrobenius.
-        Metric::MaxAspectFrobenius | Metric::Condition if shape == CellShape::Wedge => {
-            wedge_aspect_frobenius(p).0
-        }
+        Metric::MaxAspectFrobenius | Metric::Condition if shape == CellShape::Wedge => wedge_aspect_frobenius(p).0,
         Metric::MeanAspectFrobenius if shape == CellShape::Wedge => wedge_aspect_frobenius(p).1,
         Metric::AspectFrobenius | Metric::MaxAspectFrobenius => {
             let mut mx = 0.0f64;
@@ -517,11 +502,7 @@ pub(crate) fn eval(m: Metric, shape: CellShape, p: &[V], ctx: &Context) -> Optio
                     let c = |i: usize, j: usize| (dot(h.x[i], h.x[j]) / (l[i] * l[j])).abs();
                     c(0, 1).max(c(0, 2)).max(c(1, 2))
                 }
-                _ => cap(
-                    (norm(h.x12) / l[0].min(l[1]))
-                        .max(norm(h.x13) / l[0].min(l[2]))
-                        .max(norm(h.x23) / l[1].min(l[2])),
-                ),
+                _ => cap((norm(h.x12) / l[0].min(l[1])).max(norm(h.x13) / l[0].min(l[2])).max(norm(h.x23) / l[1].min(l[2]))),
             }
         }
         Metric::Stretch => {

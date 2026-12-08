@@ -106,7 +106,8 @@ fn check_cells_is_clean_on_a_valid_complex_and_matches_validate_on_a_broken_one(
     let local = check_cells(&t, &[b.volume]);
     assert!(local.iter().any(|i| i.rule == Rule::ShellOpen && i.cell == b.volume), "{local:?}");
     // The local check is what validate() reports for the same cell (validate sorts by cell and rule).
-    let mut from_validate: Vec<TopoIssue> = validate(&t).into_iter().filter(|i| i.cell == b.volume && i.rule != Rule::CoboundaryMismatch).collect();
+    let mut from_validate: Vec<TopoIssue> =
+        validate(&t).into_iter().filter(|i| i.cell == b.volume && i.rule != Rule::CoboundaryMismatch).collect();
     let mut local_sorted = local.clone();
     from_validate.sort_by_key(|i| i.rule);
     local_sorted.sort_by_key(|i| i.rule);
@@ -161,7 +162,17 @@ fn normalize_row_rotates_face_loops_and_sorts_embedded_entries() {
     let e = |n, side| inc(E, n, side, 0);
     let inner = |n, side| inc(E, n, side, 1);
     let emb = |kind, n| Incidence::new(id(kind, n), Side::Both, Incidence::EMBEDDED);
-    let mut row = vec![e(5, Side::Left), e(2, Side::Right), e(9, Side::Left), inner(8, Side::Left), inner(7, Side::Left), emb(V, 4), emb(E, 6), emb(V, 4), emb(V, 1)];
+    let mut row = vec![
+        e(5, Side::Left),
+        e(2, Side::Right),
+        e(9, Side::Left),
+        inner(8, Side::Left),
+        inner(7, Side::Left),
+        emb(V, 4),
+        emb(E, 6),
+        emb(V, 4),
+        emb(V, 1),
+    ];
     normalize_row(Dim::Face, &mut row);
     assert_eq!(row[..3], [e(2, Side::Right), e(9, Side::Left), e(5, Side::Left)], "outer loop starts at its smallest edge");
     assert_eq!(row[3..5], [inner(7, Side::Left), inner(8, Side::Left)], "inner loop rotated, ring kept");

@@ -121,11 +121,15 @@ impl Layout {
         let pos = b.partition_point(|x| *x <= t);
         b.insert(pos, t);
         let total = newp + p + 1;
-        let mut kn: Vec<f64> = (0..total as isize).map(|i| b[(i - pi).rem_euclid(mp) as usize] + ((i - pi).div_euclid(mp)) as f64 * period).collect();
+        let mut kn: Vec<f64> =
+            (0..total as isize).map(|i| b[(i - pi).rem_euclid(mp) as usize] + ((i - pi).div_euclid(mp)) as f64 * period).collect();
         for i in 1..kn.len() {
             // Only the ulp-level disorder of the periodic extension is repaired; a larger
             // adjustment would change the spline, so catch it in debug builds.
-            debug_assert!(kn[i - 1] - kn[i] <= 8.0 * f64::EPSILON * (kn[i].abs().max(kn[i - 1].abs()).max(period)), "periodic knot extension out of order beyond rounding");
+            debug_assert!(
+                kn[i - 1] - kn[i] <= 8.0 * f64::EPSILON * (kn[i].abs().max(kn[i - 1].abs()).max(period)),
+                "periodic knot extension out of order beyond rounding"
+            );
             kn[i] = kn[i].max(kn[i - 1]);
         }
         Ok((Layout { degree: p, knots: kn, periodic: true }, q))
@@ -161,7 +165,11 @@ impl Layout {
     pub(crate) fn bezierized(&self, poles: &[Hp]) -> Result<(Layout, Vec<Hp>), GeomError> {
         let p = self.degree;
         let k = &self.knots;
-        let is_clamped = !self.periodic && k[0] == k[p] && k[k.len() - 1] == k[self.npoles()] && multiplicity(k, k[p]) > p && multiplicity(k, k[self.npoles()]) > p;
+        let is_clamped = !self.periodic
+            && k[0] == k[p]
+            && k[k.len() - 1] == k[self.npoles()]
+            && multiplicity(k, k[p]) > p
+            && multiplicity(k, k[self.npoles()]) > p;
         let (mut l, mut cur) = if is_clamped { (self.clone(), poles.to_vec()) } else { self.clamped(poles)? };
         let mut distinct: Vec<f64> = Vec::new();
         for kk in &l.knots[p + 1..l.knots.len() - p - 1] {
@@ -288,11 +296,13 @@ mod tests {
         let u = [[0.0, 0.0, 0.0], [2.0, 0.5, 0.2], [3.0, 2.0, -0.3], [1.5, 3.0, 0.4], [-0.5, 2.0, 0.0], [-1.0, 0.7, 0.1]];
         let m = u.len();
         let p = 3;
-        let pts: Vec<Hp> = (0..m + p).map(|i| {
-            let q = u[i % m];
-            let w = 1.0 + 0.2 * ((i % m) as f64);
-            [q[0] * w, q[1] * w, q[2] * w, w]
-        }).collect();
+        let pts: Vec<Hp> = (0..m + p)
+            .map(|i| {
+                let q = u[i % m];
+                let w = 1.0 + 0.2 * ((i % m) as f64);
+                [q[0] * w, q[1] * w, q[2] * w, w]
+            })
+            .collect();
         let knots: Vec<f64> = (0..m + 2 * p + 1).map(|i| i as f64 - p as f64).collect();
         (Layout { degree: p, knots, periodic: true }, pts)
     }

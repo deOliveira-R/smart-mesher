@@ -5,9 +5,12 @@
 use super::{TopoFixture, run};
 use core::f64::consts::{PI, TAU};
 use sm_core::{EntityId, Point3, Vector3};
-use sm_geom_api::{Circle, Cylinder, CurveDef, Frame, Interval, Line, Line2, NurbsSurface, PCurve, Plane, SurfaceDef, Uv};
+use sm_geom_api::{Circle, CurveDef, Cylinder, Frame, Interval, Line, Line2, NurbsSurface, PCurve, Plane, SurfaceDef, Uv};
 use sm_topo_api::fixtures::FixtureError;
-use sm_topo_api::{CellComplex, CoedgeKey, CoedgeSpec, CurveCarrier, FaceUseSpec, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopoError, TopologyEdit};
+use sm_topo_api::{
+    CellComplex, CoedgeKey, CoedgeSpec, CurveCarrier, FaceUseSpec, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopoError,
+    TopologyEdit,
+};
 
 /// A sweepable solid: the fixture plus the ids of its source, target and linking faces.
 #[derive(Clone, Debug)]
@@ -105,7 +108,14 @@ fn bilinear_area(a_b: Point3, b_b: Point3, a_t: Point3, b_t: Point3) -> f64 {
 /// bottom in `z = 0`... any height): `n + 2` faces, `2 n` vertices, `3 n` edges. Linking face `i`
 /// joins bottom edge `i` and top edge `i`; it is planar, or an exact bilinear patch when
 /// `bilinear`. Column `i` runs from bottom vertex `i` to top vertex `i`.
-fn polygon_sweep(name: &'static str, bottom: &[Point3], top: &[Point3], bilinear: bool, volume: f64, area: f64) -> Result<SweepFixture, FixtureError> {
+fn polygon_sweep(
+    name: &'static str,
+    bottom: &[Point3],
+    top: &[Point3],
+    bilinear: bool,
+    volume: f64,
+    area: f64,
+) -> Result<SweepFixture, FixtureError> {
     let n = bottom.len();
     let mut t = CellComplex::new();
     let (source, target, linking, columns, vol) = run(&mut t, 1, |t| {
@@ -242,7 +252,11 @@ pub fn annular_sector(r_in: f64, r_out: f64, h: f64, sweep: f64) -> Result<Sweep
             for r in radii {
                 let frame = Frame::from_zx(Point3::new(0.0, 0.0, zi as f64 * h), z, x)?;
                 let curve = t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, r)?))?;
-                arcs.push(t.make_edge(v(0, zi, arcs.len() % 2), v(1, zi, arcs.len() % 2), Some(CurveCarrier { curve, range: Interval::new(0.0, sweep), sense: F }))?);
+                arcs.push(t.make_edge(
+                    v(0, zi, arcs.len() % 2),
+                    v(1, zi, arcs.len() % 2),
+                    Some(CurveCarrier { curve, range: Interval::new(0.0, sweep), sense: F }),
+                )?);
             }
         }
         let arc = |zi: usize, ri: usize| arcs[zi * 2 + ri];
@@ -262,7 +276,9 @@ pub fn annular_sector(r_in: f64, r_out: f64, h: f64, sweep: f64) -> Result<Sweep
         let s_tgt = plane(t, p(1, 0, 0), Vector3::new(-sweep.sin(), sweep.cos(), 0.0))?;
         let s_bot = plane(t, p(0, 0, 0), Vector3::new(0.0, 0.0, -1.0))?;
         let s_top = plane(t, p(0, 1, 0), z)?;
-        let cyl = |t: &mut CellComplex, r: f64| -> Result<EntityId, FixtureError> { Ok(t.shapes_mut()?.add_surface(SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), r)?))?) };
+        let cyl = |t: &mut CellComplex, r: f64| -> Result<EntityId, FixtureError> {
+            Ok(t.shapes_mut()?.add_surface(SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), r)?))?)
+        };
         let (s_in, s_out) = (cyl(t, r_in)?, cyl(t, r_out)?);
         let source = face(t, &[&lp(&[(radial(0, 0), F), (col(0, 1), F), (radial(0, 1), R), (col(0, 0), R)])], s_src, F)?;
         let target = face(t, &[&lp(&[(col(1, 0), F), (radial(1, 1), F), (col(1, 1), R), (radial(1, 0), R)])], s_tgt, F)?;
@@ -316,7 +332,9 @@ pub fn hollow_cylinder(r_in: f64, r_out: f64, h: f64) -> Result<SweepFixture, Fi
         }
         let s_bot = plane(t, Point3::new(0.0, 0.0, 0.0), -z)?;
         let s_top = plane(t, Point3::new(0.0, 0.0, h), z)?;
-        let cyl = |t: &mut CellComplex, r: f64| -> Result<EntityId, FixtureError> { Ok(t.shapes_mut()?.add_surface(SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), r)?))?) };
+        let cyl = |t: &mut CellComplex, r: f64| -> Result<EntityId, FixtureError> {
+            Ok(t.shapes_mut()?.add_surface(SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), r)?))?)
+        };
         let (s_in, s_out) = (cyl(t, r_in)?, cyl(t, r_out)?);
         let source = face(t, &[&lp(&[(c(0, 1), R)]), &lp(&[(c(0, 0), F)])], s_bot, F)?;
         let target = face(t, &[&lp(&[(c(1, 1), F)]), &lp(&[(c(1, 0), R)])], s_top, F)?;

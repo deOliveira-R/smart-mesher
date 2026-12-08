@@ -62,7 +62,9 @@ pub(crate) fn circumcentre_side(a: P, b: P, c: P, d: P) -> Sign {
     let df = |p: P| [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
     let (bb, cc, dd) = (df(b), df(c), df(d));
     let cr = |u: [f64; 3], v: [f64; 3]| [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    let cra = |u: [f64; 3], v: [f64; 3]| [(u[1] * v[2]).abs() + (u[2] * v[1]).abs(), (u[2] * v[0]).abs() + (u[0] * v[2]).abs(), (u[0] * v[1]).abs() + (u[1] * v[0]).abs()];
+    let cra = |u: [f64; 3], v: [f64; 3]| {
+        [(u[1] * v[2]).abs() + (u[2] * v[1]).abs(), (u[2] * v[0]).abs() + (u[0] * v[2]).abs(), (u[0] * v[1]).abs() + (u[1] * v[0]).abs()]
+    };
     let dt = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
     let (n, na) = (cr(bb, cc), cra(bb, cc));
     let (cd, cda) = (cr(cc, dd), cra(cc, dd));
@@ -197,8 +199,7 @@ pub fn dual_eligibility(m: &dyn MeshRead) -> Option<DualEligibility> {
     if nc == 0 || (0..nc).any(|c| m.cell_shape(CellIx::new(c)) != CellShape::Tet) {
         return None;
     }
-    let parts: Vec<(usize, usize, usize)> =
-        (0..nf.max(nc).div_ceil(CHUNK)).into_par_iter().map(|k| count_chunk(m, k, nf, nc)).collect();
+    let parts: Vec<(usize, usize, usize)> = (0..nf.max(nc).div_ceil(CHUNK)).into_par_iter().map(|k| count_chunk(m, k, nf, nc)).collect();
     let (interior, non_del, outside) = parts.into_iter().fold((0, 0, 0), |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2));
     Some(DualEligibility {
         tets: nc,

@@ -3,7 +3,9 @@
 use super::*;
 use crate::edit::TopologyEdit;
 use crate::geometry::PointClass;
-use crate::types::{CellFlags, Coincidence, CoedgeSpec, CornerKey, CurveCarrier, FaceCut, FaceUseSpec, InnerLoopAssign, ShellAssign, ShellSpec};
+use crate::types::{
+    CellFlags, CoedgeSpec, Coincidence, CornerKey, CurveCarrier, FaceCut, FaceUseSpec, InnerLoopAssign, ShellAssign, ShellSpec,
+};
 use sm_core::{EntityKind, Point3};
 use sm_geom_api::Interval;
 use smallvec::smallvec;
@@ -249,14 +251,25 @@ impl CellComplex {
             return Err(NOT);
         }
         let n = pts.len() as f64;
-        let c = Point3::new(pts.iter().map(|p| p.x).sum::<f64>() / n, pts.iter().map(|p| p.y).sum::<f64>() / n, pts.iter().map(|p| p.z).sum::<f64>() / n);
+        let c = Point3::new(
+            pts.iter().map(|p| p.x).sum::<f64>() / n,
+            pts.iter().map(|p| p.y).sum::<f64>() / n,
+            pts.iter().map(|p| p.z).sum::<f64>() / n,
+        );
         let q = ks.project(c, None).map_err(|_| NOT)?;
         let d = ds.project(q.point, None).map_err(|_| NOT)?.distance;
         if d.is_finite() { Ok(d) } else { Err(NOT) }
     }
 
     /// Assign the existing inner loops of a split face to the two children.
-    fn assign_inner(&mut self, face: EntityId, inner: &[Row], assign: InnerLoopAssign<'_>, children: [EntityId; 2], prefer_second: bool) -> Result<Vec<u8>, TopoError> {
+    fn assign_inner(
+        &mut self,
+        face: EntityId,
+        inner: &[Row],
+        assign: InnerLoopAssign<'_>,
+        children: [EntityId; 2],
+        prefer_second: bool,
+    ) -> Result<Vec<u8>, TopoError> {
         if inner.is_empty() {
             return Ok(Vec::new());
         }
@@ -267,11 +280,17 @@ impl CellComplex {
                 .enumerate()
                 .map(|(i, _)| {
                     let ring = (i + 1) as u16;
-                    list.iter().find(|(r, _)| *r == ring).map(|(_, c)| *c).filter(|c| *c < 2).ok_or(TopoError::InvalidParameter("inner loop without assignment"))
+                    list.iter()
+                        .find(|(r, _)| *r == ring)
+                        .map(|(_, c)| *c)
+                        .filter(|c| *c < 2)
+                        .ok_or(TopoError::InvalidParameter("inner loop without assignment"))
                 })
                 .collect(),
             InnerLoopAssign::ByPointTest => {
-                let Carrier::Surface(sc) = self.carrier(face).clone() else { return Err(TopoError::Unsupported("point test needs a surface carrier")) };
+                let Carrier::Surface(sc) = self.carrier(face).clone() else {
+                    return Err(TopoError::Unsupported("point test needs a surface carrier"));
+                };
                 let surf = self.shapes.surface(sc.surface).ok_or(TopoError::Unsupported("surface not in store"))?;
                 let mut out = Vec::with_capacity(inner.len());
                 for ring in inner {
@@ -281,7 +300,11 @@ impl CellComplex {
                     let order: [u8; 2] = if prefer_second { [1, 0] } else { [0, 1] };
                     let mut found = None;
                     for c in order {
-                        if self.classify_point_on_face(children[usize::from(c)], uv).map_err(|_| TopoError::Unsupported("point test failed"))? == PointClass::In {
+                        if self
+                            .classify_point_on_face(children[usize::from(c)], uv)
+                            .map_err(|_| TopoError::Unsupported("point test failed"))?
+                            == PointClass::In
+                        {
                             found = Some(c);
                             break;
                         }
@@ -295,7 +318,8 @@ impl CellComplex {
 
     fn remove_from_bodies_and_kill(&mut self, cell: EntityId) -> Result<(), TopoError> {
         let (dim, _) = self.live_any(cell)?;
-        let bodies: Vec<EntityId> = self.up(cell).iter().filter(|e| Dim::of_real_kind(e.cell.kind()) == Some(Dim::Body)).map(|e| e.cell).collect();
+        let bodies: Vec<EntityId> =
+            self.up(cell).iter().filter(|e| Dim::of_real_kind(e.cell.kind()) == Some(Dim::Body)).map(|e| e.cell).collect();
         if self.up(cell).iter().any(|e| Dim::of_real_kind(e.cell.kind()) != Some(Dim::Body)) {
             return Err(TopoError::StillReferenced(cell));
         }
@@ -434,7 +458,11 @@ impl CellComplex {
                         return Err(TopoError::Unsupported("closed loop attached to an inner loop"));
                     }
                     let pv = positions(v);
-                    let [a, b] = pv[..] else { return Err(TopoError::Unsupported("closed loop vertex must appear exactly twice in the face loop (periodic seam)")) };
+                    let [a, b] = pv[..] else {
+                        return Err(TopoError::Unsupported(
+                            "closed loop vertex must appear exactly twice in the face loop (periodic seam)",
+                        ));
+                    };
                     // Rotate the chain to start at v.
                     let start = chain.iter().position(|e| self.tail_of(e) == Some(v)).ok_or(TopoError::ChordNotOnLoop)?;
                     let mut ch = chain.clone();
@@ -596,7 +624,8 @@ impl CellComplex {
             let mut verdict: Option<bool> = None; // part 0 on the cut face's left?
             'edges: for ce in crow.iter().filter(|e| e.ring != Incidence::EMBEDDED) {
                 for (pi, comp) in comps.iter().enumerate() {
-                    let sharing: Vec<EntityId> = comp.iter().copied().filter(|f| self.face_edges(*f).binary_search(&ce.cell).is_ok()).collect();
+                    let sharing: Vec<EntityId> =
+                        comp.iter().copied().filter(|f| self.face_edges(*f).binary_search(&ce.cell).is_ok()).collect();
                     let [f] = sharing[..] else { continue };
                     let uses: Vec<&Incidence> = self.row(f).iter().filter(|e| e.cell == ce.cell && e.ring != Incidence::EMBEDDED).collect();
                     let [fe] = uses[..] else { continue };
@@ -621,11 +650,18 @@ impl CellComplex {
         }
         let mut to_child: BTreeMap<u16, u8> = BTreeMap::new();
         match assign {
-            ShellAssign::None if !shell_rows.is_empty() => return Err(TopoError::InvalidParameter("volume has non-outer shells: give a shell assignment")),
+            ShellAssign::None if !shell_rows.is_empty() => {
+                return Err(TopoError::InvalidParameter("volume has non-outer shells: give a shell assignment"));
+            }
             ShellAssign::None => {}
             ShellAssign::Explicit(list) => {
                 for (ring, _) in &shell_rows {
-                    let c = list.iter().find(|(r, _)| r == ring).map(|(_, c)| *c).filter(|c| *c < 2).ok_or(TopoError::InvalidParameter("shell without assignment"))?;
+                    let c = list
+                        .iter()
+                        .find(|(r, _)| r == ring)
+                        .map(|(_, c)| *c)
+                        .filter(|c| *c < 2)
+                        .ok_or(TopoError::InvalidParameter("shell without assignment"))?;
                     to_child.insert(*ring, c);
                 }
             }
@@ -787,7 +823,8 @@ impl TopologyEdit for CellComplex {
         created.sort();
         retired.sort();
         retired.dedup();
-        let summary = OpSummary { op: st.op, created, retired, lineage_start: st.start.lineage, lineage_len: self.lineage.len() - st.start.lineage };
+        let summary =
+            OpSummary { op: st.op, created, retired, lineage_start: st.start.lineage, lineage_len: self.lineage.len() - st.start.lineage };
         self.open = None;
         self.ops_run += 1;
         self.journal.clear();
@@ -847,7 +884,11 @@ impl TopologyEdit for CellComplex {
                 }
             }
             let id = s.alloc(Dim::Edge, curve.map_or(Carrier::None, Carrier::Curve))?;
-            let row = if start == end { vec![Incidence::new(start, Side::Both, 0)] } else { vec![Incidence::new(start, Side::Left, 0), Incidence::new(end, Side::Right, 0)] };
+            let row = if start == end {
+                vec![Incidence::new(start, Side::Both, 0)]
+            } else {
+                vec![Incidence::new(start, Side::Left, 0), Incidence::new(end, Side::Right, 0)]
+            };
             s.set_row(id, &row)?;
             Ok(id)
         })
@@ -902,7 +943,11 @@ impl TopologyEdit for CellComplex {
             }
             s.check_occupancy(&uses)?;
             let id = s.alloc(Dim::Volume, Carrier::None)?;
-            let mut row: Row = shells.iter().enumerate().flat_map(|(ri, sh)| sh.uses.iter().map(move |u| Incidence::new(u.face, u.side, ri as u16))).collect();
+            let mut row: Row = shells
+                .iter()
+                .enumerate()
+                .flat_map(|(ri, sh)| sh.uses.iter().map(move |u| Incidence::new(u.face, u.side, ri as u16)))
+                .collect();
             normalize_row(Dim::Volume, &mut row);
             s.set_row(id, &row)?;
             for (ri, sh) in shells.iter().enumerate() {
@@ -1202,7 +1247,9 @@ impl TopologyEdit for CellComplex {
                     s.set_pcurve_raw(k, None);
                 }
             }
-            s.replace_in_parents(drop, |e| smallvec![Incidence { cell: keep, side: if relative == Sense::Reversed { e.side.flip() } else { e.side }, ring: e.ring }])?;
+            s.replace_in_parents(drop, |e| {
+                smallvec![Incidence { cell: keep, side: if relative == Sense::Reversed { e.side.flip() } else { e.side }, ring: e.ring }]
+            })?;
             s.retire(drop, EntityState::Merged(op))?;
             s.note(drop, LineageKind::Merged { into: keep, gap });
             Ok(())
@@ -1272,7 +1319,9 @@ impl TopologyEdit for CellComplex {
                     s.put_pair(FacePair { a, b, status: p.status, op });
                 }
             }
-            s.replace_in_parents(drop, |e| smallvec![Incidence { cell: keep, side: if relative == Sense::Reversed { e.side.flip() } else { e.side }, ring: e.ring }])?;
+            s.replace_in_parents(drop, |e| {
+                smallvec![Incidence { cell: keep, side: if relative == Sense::Reversed { e.side.flip() } else { e.side }, ring: e.ring }]
+            })?;
             s.drop_face_pcurves(drop, &drow);
             s.retire(drop, EntityState::Merged(op))?;
             s.note(drop, LineageKind::Merged { into: keep, gap });
@@ -1412,7 +1461,10 @@ impl TopologyEdit for CellComplex {
                 for i in old.iter().filter(|i| i.cell == edge && i.ring != Incidence::EMBEDDED) {
                     s.move_pcurve(CoedgeKey { face: f, edge, side: i.side }, CoedgeKey { face: f, edge: copy, side: i.side });
                 }
-                let mut new: Row = old.iter().map(|i| if i.cell == edge && i.ring != Incidence::EMBEDDED { Incidence { cell: copy, ..*i } } else { *i }).collect();
+                let mut new: Row = old
+                    .iter()
+                    .map(|i| if i.cell == edge && i.ring != Incidence::EMBEDDED { Incidence { cell: copy, ..*i } } else { *i })
+                    .collect();
                 normalize_row(Dim::Face, &mut new);
                 s.set_row(f, &new)?;
             }
@@ -1430,7 +1482,8 @@ impl TopologyEdit for CellComplex {
             if side == Side::Both {
                 return Err(TopoError::InvalidParameter("unmerge_face takes Left or Right"));
             }
-            let uses: Vec<Incidence> = s.up(face).iter().copied().filter(|i| Dim::of_real_kind(i.cell.kind()) == Some(Dim::Volume)).collect();
+            let uses: Vec<Incidence> =
+                s.up(face).iter().copied().filter(|i| Dim::of_real_kind(i.cell.kind()) == Some(Dim::Volume)).collect();
             if uses.iter().any(|i| i.side == Side::Both) {
                 return Err(TopoError::Unsupported("unmerge_face of a baffle"));
             }
@@ -1448,11 +1501,20 @@ impl TopologyEdit for CellComplex {
                     s.set_pcurve_raw(CoedgeKey { face: new, ..k }, Some(p));
                 }
             }
-            let mut vrow: Row = s.row(u.cell).iter().map(|i| if i.cell == face && i.side == side && i.ring == u.ring { Incidence { cell: new, ..*i } } else { *i }).collect();
+            let mut vrow: Row = s
+                .row(u.cell)
+                .iter()
+                .map(|i| if i.cell == face && i.side == side && i.ring == u.ring { Incidence { cell: new, ..*i } } else { *i })
+                .collect();
             normalize_row(Dim::Volume, &mut vrow);
             s.set_row(u.cell, &vrow)?;
             // The merge record no longer describes this face.
-            let stale: Vec<FacePair> = s.coincident_faces(face).iter().copied().filter(|p| p.status == Coincidence::Merged && p.other(face).is_some_and(|o| s.state(o) != Some(EntityState::Live))).collect();
+            let stale: Vec<FacePair> = s
+                .coincident_faces(face)
+                .iter()
+                .copied()
+                .filter(|p| p.status == Coincidence::Merged && p.other(face).is_some_and(|o| s.state(o) != Some(EntityState::Live)))
+                .collect();
             for p in stale {
                 s.del_pair(p.a, p.b);
             }
@@ -1619,7 +1681,11 @@ impl TopologyEdit for CellComplex {
             let (d, _) = s.live_any(cell)?;
             let ok = matches!(
                 (d, &carrier),
-                (Dim::Vertex, Carrier::Point(_)) | (Dim::Edge, Carrier::Curve(_) | Carrier::None) | (Dim::Face, Carrier::Surface(_) | Carrier::None) | (Dim::Volume, Carrier::Csg(_) | Carrier::None) | (Dim::Body, Carrier::None)
+                (Dim::Vertex, Carrier::Point(_))
+                    | (Dim::Edge, Carrier::Curve(_) | Carrier::None)
+                    | (Dim::Face, Carrier::Surface(_) | Carrier::None)
+                    | (Dim::Volume, Carrier::Csg(_) | Carrier::None)
+                    | (Dim::Body, Carrier::None)
             );
             if !ok {
                 return Err(TopoError::WrongDim { id: cell, expected: d });
@@ -1655,7 +1721,12 @@ impl TopologyEdit for CellComplex {
         self.atomic(|s| {
             let old = s.shapes.replace_curve(id, def)?;
             s.journal.push(Undo::Curve { id, old });
-            let edges: Vec<EntityId> = s.tables[Dim::Edge.index()].live.iter().copied().filter(|e| matches!(s.carrier(*e), Carrier::Curve(c) if c.curve == id)).collect();
+            let edges: Vec<EntityId> = s.tables[Dim::Edge.index()]
+                .live
+                .iter()
+                .copied()
+                .filter(|e| matches!(s.carrier(*e), Carrier::Curve(c) if c.curve == id))
+                .collect();
             s.dirty_edges.extend(edges);
             s.note(id, LineageKind::Modified(ModKind::Curve));
             Ok(())

@@ -4,9 +4,9 @@
 //! * radius-edge `R / l_min` (circumradius over shortest edge);
 //! * dihedral angles in degrees.
 
-use sm_fmath::FMath;
 use crate::geom::{V3, circumsphere, cross, dot, mean_ratio, norm2, sub};
 use rayon::prelude::*;
+use sm_fmath::FMath;
 
 /// Quality of one tet.
 #[derive(Clone, Copy, Debug)]

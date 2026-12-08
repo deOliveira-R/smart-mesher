@@ -8,8 +8,7 @@ use common::*;
 use sm_core::EntityKind;
 use sm_mesh_api::reference::ReferenceMesh;
 use sm_mesh_api::{
-    CellIx, CellShape, FaceIx, GeomTol, MeshEntityKind, MeshRead, SerialAlloc, geometry_hash, topology_hash, validate,
-    validate_geometry,
+    CellIx, CellShape, FaceIx, GeomTol, MeshEntityKind, MeshRead, SerialAlloc, geometry_hash, topology_hash, validate, validate_geometry,
 };
 use sm_poly::{DualPoints, DualReport, FaceMode, PolyError, PolyOptions};
 use sm_testkit::meshes::{self, CellSpec, build_mesh_volumes};
@@ -74,16 +73,8 @@ fn wedge_tet_stack(n: usize) -> (ReferenceMesh, f64) {
 /// A hex (volume 1) under a pyramid and a tet (volume 2): the hex|pyramid face is a model face,
 /// the pyramid|tet face lies inside volume 2.
 fn hex_pyramid_tet() -> ReferenceMesh {
-    let mut p: Vec<P> = vec![
-        [0., 0., 0.],
-        [1., 0., 0.],
-        [1., 1., 0.],
-        [0., 1., 0.],
-        [0., 0., 1.],
-        [1., 0., 1.],
-        [1., 1., 1.],
-        [0., 1., 1.],
-    ];
+    let mut p: Vec<P> =
+        vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
     p.push([0.5, 0.5, 2.0]); // 8
     p.push([0.5, -1.0, 1.5]); // 9
     let cells = vec![
@@ -165,8 +156,7 @@ fn acc1_transition_triangles_are_shared_and_cut_into_three() {
     let shared: Vec<usize> = (0..out.count(MeshEntityKind::Face))
         .filter(|&f| {
             let fx = FaceIx::new(f);
-            out.face_right(fx).is_some()
-                && out.cell_class(out.face_left(fx)).entity != out.cell_class(out.face_right(fx).unwrap()).entity
+            out.face_right(fx).is_some() && out.cell_class(out.face_left(fx)).entity != out.cell_class(out.face_right(fx).unwrap()).entity
         })
         .collect();
     assert_eq!(shared.len(), 8 * 3);

@@ -69,7 +69,13 @@ fn color_domain_and_color_map_golden() {
     assert_eq!(v(&Domain::Face), json!("Face"));
     let row = ColorRow::new(id(EntityKind::Color, 1), 3, "fuel", Domain::Face);
     assert_eq!(serde_json::from_value::<ColorRow>(v(&row)).unwrap(), row);
-    let (vol, c1, c2, f, fc) = (id(EntityKind::TopoVolume, 1), id(EntityKind::Color, 1), id(EntityKind::Color, 2), id(EntityKind::TopoFace, 1), id(EntityKind::Color, 3));
+    let (vol, c1, c2, f, fc) = (
+        id(EntityKind::TopoVolume, 1),
+        id(EntityKind::Color, 1),
+        id(EntityKind::Color, 2),
+        id(EntityKind::TopoFace, 1),
+        id(EntityKind::Color, 3),
+    );
     assert_eq!(ColorMap::new(), ColorMap::default());
     assert!(ColorMap::new().is_empty());
     let m = ColorMap::new().with_volume(BTreeMap::from([(vol, c1), (c1, c2)])).with_face(BTreeMap::from([(f, fc)]));

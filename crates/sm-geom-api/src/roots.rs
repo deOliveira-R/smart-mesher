@@ -11,7 +11,6 @@ pub struct Root {
     pub double: bool,
 }
 
-
 /// Real roots of `a t^2 + b t + c` (stable form). Returns the count written to `out`
 /// (a double root counts once and is flagged). Degenerates to the linear case when `a` is
 /// negligible.

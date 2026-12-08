@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::foam::{area_vector, cell_stats, faces_on, SIDES};
+use common::foam::{SIDES, area_vector, cell_stats, faces_on};
 use sm_mesh_api::reference::{ReferenceMesh, hex_block};
 use sm_mesh_api::*;
 use sm_meshio::foam::*;
@@ -37,7 +37,16 @@ fn warped_block(n: usize, amp: f64) -> ReferenceMesh {
     for k in 0..n {
         for j in 0..n {
             for i in 0..n {
-                let v = vec![id(i, j, k), id(i + 1, j, k), id(i + 1, j + 1, k), id(i, j + 1, k), id(i, j, k + 1), id(i + 1, j, k + 1), id(i + 1, j + 1, k + 1), id(i, j + 1, k + 1)];
+                let v = vec![
+                    id(i, j, k),
+                    id(i + 1, j, k),
+                    id(i + 1, j + 1, k),
+                    id(i, j + 1, k),
+                    id(i, j, k + 1),
+                    id(i + 1, j, k + 1),
+                    id(i + 1, j + 1, k + 1),
+                    id(i, j + 1, k + 1),
+                ];
                 cells.push(CellSpec::Template(CellShape::Hex, v));
             }
         }
@@ -83,29 +92,31 @@ fn openfoam_volumes(pm: &PolyMesh) -> Vec<f64> {
     let mut x0 = vec![[0.0; 3]; nc];
     let mut cnt = vec![0.0; nc];
     let mut vol = vec![0.0; nc];
-    let geo: Vec<([f64; 3], [f64; 3])> = (0..pm.n_faces()).map(|f| {
-        let l = pm.face(f);
-        let sf = area_vector(pm, f);
-        let k = l.len() as f64;
-        let mut est = [0.0; 3];
-        for &v in l {
-            for d in 0..3 {
-                est[d] += pm.points[v as usize][d] / k;
+    let geo: Vec<([f64; 3], [f64; 3])> = (0..pm.n_faces())
+        .map(|f| {
+            let l = pm.face(f);
+            let sf = area_vector(pm, f);
+            let k = l.len() as f64;
+            let mut est = [0.0; 3];
+            for &v in l {
+                for d in 0..3 {
+                    est[d] += pm.points[v as usize][d] / k;
+                }
             }
-        }
-        let (mut sw, mut swc) = (0.0, [0.0; 3]);
-        for e in 0..l.len() {
-            let (a, b) = (pm.points[l[e] as usize], pm.points[l[(e + 1) % l.len()] as usize]);
-            let (u, v) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [est[0] - a[0], est[1] - a[1], est[2] - a[2]]);
-            let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-            let w = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-            sw += w;
-            for d in 0..3 {
-                swc[d] += w * (a[d] + b[d] + est[d]) / 3.0;
+            let (mut sw, mut swc) = (0.0, [0.0; 3]);
+            for e in 0..l.len() {
+                let (a, b) = (pm.points[l[e] as usize], pm.points[l[(e + 1) % l.len()] as usize]);
+                let (u, v) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [est[0] - a[0], est[1] - a[1], est[2] - a[2]]);
+                let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+                let w = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                sw += w;
+                for d in 0..3 {
+                    swc[d] += w * (a[d] + b[d] + est[d]) / 3.0;
+                }
             }
-        }
-        (sf, [swc[0] / sw, swc[1] / sw, swc[2] / sw])
-    }).collect();
+            (sf, [swc[0] / sw, swc[1] / sw, swc[2] / sw])
+        })
+        .collect();
     for f in 0..pm.n_faces() {
         let mut cells = vec![pm.owner[f] as usize];
         if f < pm.n_internal() {
@@ -202,7 +213,10 @@ fn internal_cells_patches_and_zones_are_untouched() {
     assert!(b.mesh.cell_map.is_empty());
     assert_eq!(a.mesh.cell_zones, b.mesh.cell_zones);
     // The boundary is planar: patches keep their sizes and order, only start faces move.
-    assert_eq!(a.mesh.patches.iter().map(|p| (&p.name, p.n_faces)).collect::<Vec<_>>(), b.mesh.patches.iter().map(|p| (&p.name, p.n_faces)).collect::<Vec<_>>());
+    assert_eq!(
+        a.mesh.patches.iter().map(|p| (&p.name, p.n_faces)).collect::<Vec<_>>(),
+        b.mesh.patches.iter().map(|p| (&p.name, p.n_faces)).collect::<Vec<_>>()
+    );
     let n_bnd = a.mesh.n_faces() - a.mesh.n_internal();
     assert_eq!(b.mesh.n_faces() - b.mesh.n_internal(), n_bnd);
     // Original points keep their indices and coordinates; boundary faces are byte equal.
@@ -271,7 +285,10 @@ fn concave_counts_are_recorded_before_and_after() {
     ] {
         let b = build_polymesh(&m, &on()).unwrap();
         let w = b.report.warp.clone().expect("warp report");
-        rows.push(format!("{name}: faces_split {} cells {} concave {} -> {}", w.faces_split, w.cells_affected, w.concave_before, w.concave_after));
+        rows.push(format!(
+            "{name}: faces_split {} cells {} concave {} -> {}",
+            w.faces_split, w.cells_affected, w.concave_before, w.concave_after
+        ));
         let a = build_polymesh(&m, &off()).unwrap();
         assert_eq!(concave_cell_count(&a.mesh), w.concave_before);
         assert_eq!(concave_cell_count(&b.mesh), w.concave_after);
@@ -331,7 +348,10 @@ fn the_split_survives_the_small_determinant_split() {
     }
     assert_eq!(b.report.shape_counts.hexahedra, 0);
     assert_eq!(b.report.n_cells, u64::from(b.mesh.n_cells));
-    assert_eq!(b.report.shape_counts.pyramids + b.report.shape_counts.tetrahedra + b.report.shape_counts.polyhedra, u64::from(b.mesh.n_cells));
+    assert_eq!(
+        b.report.shape_counts.pyramids + b.report.shape_counts.tetrahedra + b.report.shape_counts.polyhedra,
+        u64::from(b.mesh.n_cells)
+    );
 }
 
 #[test]

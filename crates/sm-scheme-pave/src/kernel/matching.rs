@@ -3,11 +3,11 @@
 //! matching exists the longest interior edge of each unmatched triangle is split (two more
 //! triangles per split, the boundary is never touched) and the matching is retried.
 
-use sm_fmath::FMath;
 use super::PaveError;
 use super::cdt::NONE;
 use super::front::Mesher;
 use super::metric::Ord64;
+use sm_fmath::FMath;
 use sm_math::{Sign, orient2d};
 use std::collections::VecDeque;
 
@@ -43,7 +43,17 @@ struct Blossom<'a> {
 impl<'a> Blossom<'a> {
     fn new(g: &'a Graph, floor: f64, mate: &'a mut Vec<u32>) -> Self {
         let n = mate.len();
-        Blossom { g, floor, mate, p: vec![NONE; n], base: (0..n as u32).collect(), used: vec![false; n], blossom: vec![false; n], mark: vec![false; n], touched: Vec::new() }
+        Blossom {
+            g,
+            floor,
+            mate,
+            p: vec![NONE; n],
+            base: (0..n as u32).collect(),
+            used: vec![false; n],
+            blossom: vec![false; n],
+            mark: vec![false; n],
+            touched: Vec::new(),
+        }
     }
 
     fn lca(&mut self, a: u32, b: u32) -> u32 {

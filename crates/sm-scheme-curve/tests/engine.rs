@@ -4,11 +4,11 @@ use core::f64::consts::{FRAC_PI_2, PI};
 use sm_core::Point3;
 use sm_core::Vector3;
 use sm_geom_api::{Circle, Ellipse, Frame, Interval, Line, NurbsCurve, ParametricCurve};
-use sm_topo_api::Sense;
 use sm_scheme_curve::SpacingError;
 use sm_scheme_curve::engine::{Spec, node_params};
 use sm_scheme_curve::params::{BiasMode, DualMode};
 use sm_topo_api::CurveCarrier;
+use sm_topo_api::Sense;
 
 fn carrier(lo: f64, hi: f64, sense: Sense) -> CurveCarrier {
     CurveCarrier { curve: sm_core::EntityId::new(sm_core::EntityKind::Curve, 0).unwrap(), range: Interval::new(lo, hi), sense }
@@ -18,7 +18,8 @@ fn carrier(lo: f64, hi: f64, sense: Sense) -> CurveCarrier {
 /// panels (the reference NURBS integrator stops well short of 1e-11).
 fn fine_length(c: &dyn ParametricCurve, a: f64, b: f64) -> f64 {
     const X: [f64; 5] = [0.0, -0.538_469_310_105_683_1, 0.538_469_310_105_683_1, -0.906_179_845_938_664, 0.906_179_845_938_664];
-    const W: [f64; 5] = [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
+    const W: [f64; 5] =
+        [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
     let panels = 4000;
     let h = (b - a) / panels as f64;
     let mut s = 0.0;
@@ -57,13 +58,20 @@ fn circle(r: f64) -> Circle {
 }
 
 fn ellipse(a: f64, b: f64) -> Ellipse {
-    Ellipse::new(Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0)).unwrap(), a, b).unwrap()
+    Ellipse::new(Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0)).unwrap(), a, b)
+        .unwrap()
 }
 
 /// Rational quadratic quarter circle of radius 1: parameter is not arc length.
 fn nurbs_quarter() -> NurbsCurve {
     let w = core::f64::consts::FRAC_1_SQRT_2;
-    NurbsCurve::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)], Some(vec![1.0, w, 1.0])).unwrap()
+    NurbsCurve::new(
+        2,
+        vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)],
+        Some(vec![1.0, w, 1.0]),
+    )
+    .unwrap()
 }
 
 /// A cubic with strongly varying speed.
@@ -308,12 +316,14 @@ fn curvature_density_matches_its_definition() {
     let integral = |a: f64, b: f64| {
         let m = 4000;
         let h = (b - a) / m as f64;
-        (0..m).map(|i| {
-            let (x0, x1) = (a + i as f64 * h, a + (i + 1) as f64 * h);
-            // 2-point Gauss
-            let g = 0.5 / 3f64.sqrt();
-            0.5 * h * (rho_ds(0.5 * (x0 + x1) - h * g) + rho_ds(0.5 * (x0 + x1) + h * g))
-        }).sum::<f64>()
+        (0..m)
+            .map(|i| {
+                let (x0, x1) = (a + i as f64 * h, a + (i + 1) as f64 * h);
+                // 2-point Gauss
+                let g = 0.5 / 3f64.sqrt();
+                0.5 * h * (rho_ds(0.5 * (x0 + x1) - h * g) + rho_ds(0.5 * (x0 + x1) + h * g))
+            })
+            .sum::<f64>()
     };
     let mut ts = vec![0.0];
     ts.extend(fr.iter().map(|f| f * FRAC_PI_2));

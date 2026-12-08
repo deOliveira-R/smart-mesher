@@ -20,8 +20,8 @@ mod skin;
 pub use assets::{Asset, assets};
 pub use error::{TOO_LARGE_HINT, ViewError};
 pub use queries::{
-    BodyOut, CellRef, ClipIn, MeshOut, PALETTE_LEN, SCHEMA_VERSION, SceneQuery, SceneReply, ScalarQuery, ScalarReply,
-    SkinQuery, SkinReply, VolumeOut, WorstCell, mesh_digest, metric_names, palette_rgb,
+    BodyOut, CellRef, ClipIn, MeshOut, PALETTE_LEN, SCHEMA_VERSION, ScalarQuery, ScalarReply, SceneQuery, SceneReply, SkinQuery, SkinReply,
+    VolumeOut, WorstCell, mesh_digest, metric_names, palette_rgb,
 };
 pub use skin::{Clip, NO_FACE, Skin, SkinOptions, skin};
 

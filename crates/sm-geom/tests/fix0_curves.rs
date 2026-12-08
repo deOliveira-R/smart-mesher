@@ -6,7 +6,10 @@ use core::f64::consts::{PI, TAU};
 use sm_core::{Point3, Vector3};
 use sm_geom::exact;
 use sm_geom::{CurveSurface, PreparedCurve, PreparedSurface, curve_plane, curve_surface};
-use sm_geom_api::{Circle, CurveDef, Ellipse, Frame, Interval, ModelTolerance, NurbsCurve, NurbsSurface, ParametricCurve, ParametricSurface, Plane, Ray, Sphere, SurfaceDef};
+use sm_geom_api::{
+    Circle, CurveDef, Ellipse, Frame, Interval, ModelTolerance, NurbsCurve, NurbsSurface, ParametricCurve, ParametricSurface, Plane, Ray,
+    Sphere, SurfaceDef,
+};
 
 fn tol() -> ModelTolerance {
     ModelTolerance::DEFAULT
@@ -23,7 +26,8 @@ fn ts(r: CurveSurface) -> Vec<f64> {
 /// two separate parabolic arcs, x in [0, 2] and x in [3, 5].
 fn broken_curve() -> NurbsCurve {
     let ctrl = [[0.0, 0.0], [1.0, 1.0], [2.0, 0.0], [3.0, 0.0], [4.0, 1.0], [5.0, 0.0]];
-    NurbsCurve::new(2, vec![0.0, 0.0, 0.0, 0.5, 0.5, 0.5, 1.0, 1.0, 1.0], ctrl.iter().map(|p| Point3::new(p[0], p[1], 0.0)).collect(), None).unwrap()
+    NurbsCurve::new(2, vec![0.0, 0.0, 0.0, 0.5, 0.5, 0.5, 1.0, 1.0, 1.0], ctrl.iter().map(|p| Point3::new(p[0], p[1], 0.0)).collect(), None)
+        .unwrap()
 }
 
 #[test]
@@ -73,9 +77,28 @@ fn interior_knot_of_multiplicity_degree_plus_one_surface() {
 #[test]
 fn nurbs_curve_just_above_a_plane_is_tangent_within_tolerance() {
     let plane = Plane { frame: Frame::at(Point3::new(0.0, 0.0, 0.0)) };
-    let parabola = |h: f64| NurbsCurve::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![Point3::new(0.0, 0.0, 1.0 + h), Point3::new(1.0, 0.0, -1.0 + h), Point3::new(2.0, 0.0, 1.0 + h)], None).unwrap();
+    let parabola = |h: f64| {
+        NurbsCurve::new(
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![Point3::new(0.0, 0.0, 1.0 + h), Point3::new(1.0, 0.0, -1.0 + h), Point3::new(2.0, 0.0, 1.0 + h)],
+            None,
+        )
+        .unwrap()
+    };
     let cubic = |h: f64| {
-        NurbsCurve::new(3, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], vec![Point3::new(0.0, 0.0, 1.0 + h), Point3::new(1.0, 0.0, -1.0 / 3.0 + h), Point3::new(2.0, 0.0, -1.0 / 3.0 + h), Point3::new(3.0, 0.0, 1.0 + h)], None).unwrap()
+        NurbsCurve::new(
+            3,
+            vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+            vec![
+                Point3::new(0.0, 0.0, 1.0 + h),
+                Point3::new(1.0, 0.0, -1.0 / 3.0 + h),
+                Point3::new(2.0, 0.0, -1.0 / 3.0 + h),
+                Point3::new(3.0, 0.0, 1.0 + h),
+            ],
+            None,
+        )
+        .unwrap()
     };
     for h in [0.0, 1e-9, 1e-7, 5e-7] {
         for c in [parabola(h), cubic(h)] {
@@ -97,7 +120,13 @@ fn nurbs_curve_just_above_a_plane_is_tangent_within_tolerance() {
 /// geometric, not a fraction of the parameter range).
 #[test]
 fn nurbs_curve_through_a_tiny_sphere_has_two_hits() {
-    let line = NurbsCurve::new(3, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], (0..4).map(|i| Point3::new(i as f64 / 3.0, 0.0, 0.0)).collect(), None).unwrap();
+    let line = NurbsCurve::new(
+        3,
+        vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        (0..4).map(|i| Point3::new(i as f64 / 3.0, 0.0, 0.0)).collect(),
+        None,
+    )
+    .unwrap();
     for r in [3e-4, 1e-4, 3e-5, 1e-5] {
         let sphere = SurfaceDef::Sphere(Sphere::new(Frame::at(Point3::new(0.4, 0.0, 0.0)), r).unwrap());
         let h = ts(curve_surface(&CurveDef::Nurbs(line.clone()), None, &sphere, &tol()).unwrap());
@@ -126,7 +155,9 @@ fn periodic_length_over_many_periods_is_analytic_in_the_count() {
     assert!((many - n * one).abs() < 1e-6 * n * one, "{many} vs {}", n * one);
     // A range spanning a fraction of three periods agrees with the sum of its parts.
     let whole = pc.length(Interval::new(-2.5, 2.0 * m as f64 + 1.5), 1e-9).unwrap();
-    let parts = pc.length(Interval::new(-2.5, 0.0), 1e-9).unwrap() + 2.0 * one + pc.length(Interval::new(2.0 * m as f64, 2.0 * m as f64 + 1.5), 1e-9).unwrap();
+    let parts = pc.length(Interval::new(-2.5, 0.0), 1e-9).unwrap()
+        + 2.0 * one
+        + pc.length(Interval::new(2.0 * m as f64, 2.0 * m as f64 + 1.5), 1e-9).unwrap();
     assert!((whole - parts).abs() < 1e-6, "{whole} vs {parts}");
 }
 
@@ -152,7 +183,15 @@ fn circle_and_ellipse_against_nurbs_surfaces_match_analytic_over_any_range() {
     let plane_nurbs = SurfaceDef::Nurbs(exact::plane_to_nurbs(&plane, (-3.0, 3.0), (-3.0, 3.0)).unwrap());
     let sphere = Sphere::new(Frame::at(Point3::new(0.8, 0.0, 0.3)), 1.0).unwrap();
     let sphere_nurbs = SurfaceDef::Nurbs(exact::sphere_to_nurbs(&sphere).unwrap());
-    let ranges = [None, Some(Interval::new(-1.5, 1.5)), Some(Interval::new(-PI, PI)), Some(Interval::new(0.0, 2.0 * TAU)), Some(Interval::new(2.5, 9.0)), Some(Interval::new(-7.0, -1.0)), Some(Interval::new(0.3, 0.9))];
+    let ranges = [
+        None,
+        Some(Interval::new(-1.5, 1.5)),
+        Some(Interval::new(-PI, PI)),
+        Some(Interval::new(0.0, 2.0 * TAU)),
+        Some(Interval::new(2.5, 9.0)),
+        Some(Interval::new(-7.0, -1.0)),
+        Some(Interval::new(0.3, 0.9)),
+    ];
     let cases: [(&CurveDef, SurfaceDef, SurfaceDef, &str); 4] = [
         (&circle, SurfaceDef::Plane(plane), plane_nurbs.clone(), "circle/plane"),
         (&ellipse, SurfaceDef::Plane(plane), plane_nurbs, "ellipse/plane"),

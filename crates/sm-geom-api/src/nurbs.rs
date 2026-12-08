@@ -11,7 +11,10 @@
 
 #![allow(clippy::needless_range_loop)] // index-heavy numeric kernels
 
-use crate::{CurveJet, CurveProjection, Domain1, Domain2, GeomError, Interval, ParamAxis, ParametricCurve, ParametricSurface, Singularity, SurfaceJet, SurfaceProjection, Uv};
+use crate::{
+    CurveJet, CurveProjection, Domain1, Domain2, GeomError, Interval, ParamAxis, ParametricCurve, ParametricSurface, Singularity,
+    SurfaceJet, SurfaceProjection, Uv,
+};
 use sm_core::{Point3, Vector3};
 use smallvec::SmallVec;
 
@@ -215,7 +218,9 @@ impl NurbsCurve {
         check_knots(&self.knots, self.control.len(), self.degree)?;
         check_weights(&self.weights, self.control.len())?;
         if self.periodic {
-            check_periodic(&self.knots, self.control.len(), self.degree, |i, j| self.control[i] == self.control[j] && self.w(i) == self.w(j))?;
+            check_periodic(&self.knots, self.control.len(), self.degree, |i, j| {
+                self.control[i] == self.control[j] && self.w(i) == self.w(j)
+            })?;
         }
         Ok(())
     }
@@ -376,7 +381,13 @@ impl NurbsCurve2 {
     }
 
     fn as_3d(&self) -> NurbsCurve {
-        NurbsCurve { degree: self.degree, knots: self.knots.clone(), control: self.control.iter().map(|c| Point3::new(c.u, c.v, 0.0)).collect(), weights: self.weights.clone(), periodic: self.periodic }
+        NurbsCurve {
+            degree: self.degree,
+            knots: self.knots.clone(),
+            control: self.control.iter().map(|c| Point3::new(c.u, c.v, 0.0)).collect(),
+            weights: self.weights.clone(),
+            periodic: self.periodic,
+        }
     }
 
     /// Parameter range.
@@ -465,14 +476,33 @@ pub struct NurbsSurface {
 impl NurbsSurface {
     /// Build and validate a non-periodic surface (`control` is `u`-major, `nu * nv` points).
     #[allow(clippy::too_many_arguments)]
-    pub fn new(degree_u: usize, degree_v: usize, knots_u: Vec<f64>, knots_v: Vec<f64>, nu: usize, nv: usize, control: Vec<Point3>, weights: Option<Vec<f64>>) -> Result<Self, GeomError> {
+    pub fn new(
+        degree_u: usize,
+        degree_v: usize,
+        knots_u: Vec<f64>,
+        knots_v: Vec<f64>,
+        nu: usize,
+        nv: usize,
+        control: Vec<Point3>,
+        weights: Option<Vec<f64>>,
+    ) -> Result<Self, GeomError> {
         Self::new_periodic(degree_u, degree_v, knots_u, knots_v, nu, nv, control, weights, [false, false])
     }
 
     /// Build and validate a surface periodic in the directions flagged by `periodic` (`[u, v]`;
     /// in a periodic direction the first `degree` rows / columns already repeat as the last).
     #[allow(clippy::too_many_arguments)]
-    pub fn new_periodic(degree_u: usize, degree_v: usize, knots_u: Vec<f64>, knots_v: Vec<f64>, nu: usize, nv: usize, control: Vec<Point3>, weights: Option<Vec<f64>>, periodic: [bool; 2]) -> Result<Self, GeomError> {
+    pub fn new_periodic(
+        degree_u: usize,
+        degree_v: usize,
+        knots_u: Vec<f64>,
+        knots_v: Vec<f64>,
+        nu: usize,
+        nv: usize,
+        control: Vec<Point3>,
+        weights: Option<Vec<f64>>,
+        periodic: [bool; 2],
+    ) -> Result<Self, GeomError> {
         let s = Self { degree_u, degree_v, knots_u, knots_v, nu, nv, control, weights, periodic };
         s.validate()?;
         Ok(s)
@@ -502,7 +532,10 @@ impl NurbsSurface {
     }
 
     fn param_domain(&self) -> (Interval, Interval) {
-        (Interval::new(self.knots_u[self.degree_u], self.knots_u[self.nu]), Interval::new(self.knots_v[self.degree_v], self.knots_v[self.nv]))
+        (
+            Interval::new(self.knots_u[self.degree_u], self.knots_u[self.nu]),
+            Interval::new(self.knots_v[self.degree_v], self.knots_v[self.nv]),
+        )
     }
 }
 
@@ -645,13 +678,25 @@ mod tests {
     use super::*;
 
     fn line() -> NurbsCurve {
-        NurbsCurve { degree: 1, knots: vec![0.0, 0.0, 1.0, 1.0], control: vec![Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)], weights: None, periodic: false }
+        NurbsCurve {
+            degree: 1,
+            knots: vec![0.0, 0.0, 1.0, 1.0],
+            control: vec![Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
+            weights: None,
+            periodic: false,
+        }
     }
 
     /// Exact rational quarter circle of radius 1 (degree 2, weights 1, sqrt2/2, 1).
     fn quarter_circle() -> NurbsCurve {
         let w = core::f64::consts::FRAC_1_SQRT_2;
-        NurbsCurve::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)], Some(vec![1.0, w, 1.0])).unwrap()
+        NurbsCurve::new(
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)],
+            Some(vec![1.0, w, 1.0]),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -715,7 +760,9 @@ mod tests {
         let q = Point3::new(2.0, 2.0, 0.5);
         let pr = c.project(q, None).unwrap();
         // Closest point of the arc to (2,2,.) is at 45 degrees.
-        assert!((pr.point.x - core::f64::consts::FRAC_1_SQRT_2).abs() < 1e-7 && (pr.point.y - core::f64::consts::FRAC_1_SQRT_2).abs() < 1e-7);
+        assert!(
+            (pr.point.x - core::f64::consts::FRAC_1_SQRT_2).abs() < 1e-7 && (pr.point.y - core::f64::consts::FRAC_1_SQRT_2).abs() < 1e-7
+        );
         assert!((pr.distance - (2.0f64 * (2.0 - core::f64::consts::FRAC_1_SQRT_2).powi(2) + 0.25).sqrt()).abs() < 1e-7);
     }
 
@@ -753,7 +800,8 @@ mod tests {
             v.extend([1.0, 1.0]);
             v
         };
-        let s = NurbsSurface { degree_u: 1, degree_v: 1, knots_u: k(nu), knots_v: k(nv), nu, nv, control, weights: None, periodic: [false; 2] };
+        let s =
+            NurbsSurface { degree_u: 1, degree_v: 1, knots_u: k(nu), knots_v: k(nv), nu, nv, control, weights: None, periodic: [false; 2] };
         s.validate().unwrap();
         s
     }
@@ -762,7 +810,18 @@ mod tests {
     fn collapsed_last_v_column_is_one_v_singularity() {
         // 2 x 3 net (u-major): the column iv = 2 collapses to the apex.
         let apex = Point3::new(0.0, 0.0, 1.0);
-        let s = net(2, 3, vec![Point3::new(0.0, 0.0, 0.0), Point3::new(0.5, 0.0, 0.5), apex, Point3::new(0.0, 1.0, 0.0), Point3::new(0.5, 1.0, 0.5), apex]);
+        let s = net(
+            2,
+            3,
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(0.5, 0.0, 0.5),
+                apex,
+                Point3::new(0.0, 1.0, 0.0),
+                Point3::new(0.5, 1.0, 0.5),
+                apex,
+            ],
+        );
         let d = s.domain();
         assert_eq!(d.singularities.len(), 1, "{:?}", d.singularities);
         let sg = d.singularities[0];
@@ -783,7 +842,17 @@ mod tests {
         // A 3 x 3 net whose row iu = 0 collapses to `a`; the column iv = 2 reads (a, b, b), so
         // it is not a pole.
         let (a, b) = (Point3::new(0.0, 0.0, 0.0), Point3::new(9.0, 9.0, 9.0));
-        let c = vec![a, a, a, Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), b, Point3::new(2.0, 0.0, 0.0), Point3::new(2.0, 1.0, 0.0), b];
+        let c = vec![
+            a,
+            a,
+            a,
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(1.0, 1.0, 0.0),
+            b,
+            Point3::new(2.0, 0.0, 0.0),
+            Point3::new(2.0, 1.0, 0.0),
+            b,
+        ];
         let d = net(3, 3, c).domain();
         let got: Vec<(ParamAxis, f64)> = d.singularities.iter().map(|s| (s.along, s.at)).collect();
         assert_eq!(got, vec![(ParamAxis::U, 0.0)]);
@@ -796,7 +865,8 @@ mod tests {
         assert_eq!(ParametricCurve::breakpoints(&c), vec![0.25, 0.75]);
         assert!(ParametricCurve::breakpoints(&line()).is_empty());
         assert!(ParametricCurve::breakpoints(&quarter_circle()).is_empty());
-        let c2 = NurbsCurve2::new(1, vec![0.0, 0.0, 0.5, 1.0, 1.0], vec![Uv::new(0.0, 0.0), Uv::new(1.0, 0.0), Uv::new(1.0, 1.0)], None).unwrap();
+        let c2 = NurbsCurve2::new(1, vec![0.0, 0.0, 0.5, 1.0, 1.0], vec![Uv::new(0.0, 0.0), Uv::new(1.0, 0.0), Uv::new(1.0, 1.0)], None)
+            .unwrap();
         assert_eq!(c2.breakpoints(), vec![0.5]);
     }
 

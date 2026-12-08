@@ -155,7 +155,8 @@ pub(super) fn join_edges_restores_seam_and_closed_circle_with_their_pcurves<E: S
     let mut t = make(None);
     let c = with_op(&mut t, OpId(1), |t| fixtures::cylinder(t, 1.5, 2.0)).unwrap();
     let h = 2.0;
-    let original: Vec<Option<PCurve>> = [Side::Left, Side::Right].iter().map(|&s| t.pcurve(CoedgeKey { face: c.faces[2], edge: c.edges[2], side: s }).cloned()).collect();
+    let original: Vec<Option<PCurve>> =
+        [Side::Left, Side::Right].iter().map(|&s| t.pcurve(CoedgeKey { face: c.faces[2], edge: c.edges[2], side: s }).cloned()).collect();
     let (_, halves) = with_op(&mut t, OpId(2), |t| {
         let m = t.make_vertex(Point3::new(1.5, 0.0, 0.5 * h))?;
         Ok((m, t.split_edge(c.edges[2], m, 0.5 * h)?))
@@ -165,7 +166,8 @@ pub(super) fn join_edges_restores_seam_and_closed_circle_with_their_pcurves<E: S
     assert_valid(&t);
     assert_eq!(signature(&t), signature(&plain));
     let joined = halves[0];
-    let now: Vec<Option<PCurve>> = [Side::Left, Side::Right].iter().map(|&s| t.pcurve(CoedgeKey { face: c.faces[2], edge: joined, side: s }).cloned()).collect();
+    let now: Vec<Option<PCurve>> =
+        [Side::Left, Side::Right].iter().map(|&s| t.pcurve(CoedgeKey { face: c.faces[2], edge: joined, side: s }).cloned()).collect();
     assert_eq!(now, original, "equal pcurves of the halves join to the original");
     assert!(t.pcurve(CoedgeKey { face: c.faces[2], edge: halves[1], side: Side::Left }).is_none());
 
@@ -227,7 +229,11 @@ pub(super) fn join_edges_refuses_what_it_cannot_undo<E: Sys>(make: &Mk<E>) {
     assert_eq!(t.canonical_hash(), h0, "refusals change nothing");
     // Different curves: split an edge, then move one half to another curve.
     let (_, halves) = split_brick_edge(&mut t, &b, 0, 0.5).unwrap();
-    let other_curve = t.shapes_mut().unwrap().add_curve(CurveDef::Line(Line::new(Point3::new(0.0, 0.0, 0.0), Vector3::new(1.0, 0.0, 0.0)).unwrap())).unwrap();
+    let other_curve = t
+        .shapes_mut()
+        .unwrap()
+        .add_curve(CurveDef::Line(Line::new(Point3::new(0.0, 0.0, 0.0), Vector3::new(1.0, 0.0, 0.0)).unwrap()))
+        .unwrap();
     let Carrier::Curve(c1) = t.carrier(halves[1]).clone() else { panic!() };
     t.set_carrier(halves[1], Carrier::Curve(CurveCarrier { curve: other_curve, ..c1 })).unwrap();
     let h2 = t.canonical_hash();
@@ -263,10 +269,16 @@ pub(super) fn join_edges_works_without_curves<E: Sys>(make: &Mk<E>) {
     // A curve-less wire: a - b - c, joined into a - c, then refused to join a closed pair.
     let mut t = make(None);
     let [a, b, c, d] = with_op(&mut t, OpId(1), |t| {
-        Ok([t.make_vertex(Point3::new(0.0, 0.0, 0.0))?, t.make_vertex(Point3::new(1.0, 0.0, 0.0))?, t.make_vertex(Point3::new(2.0, 0.0, 0.0))?, t.make_vertex(Point3::new(3.0, 0.0, 0.0))?])
+        Ok([
+            t.make_vertex(Point3::new(0.0, 0.0, 0.0))?,
+            t.make_vertex(Point3::new(1.0, 0.0, 0.0))?,
+            t.make_vertex(Point3::new(2.0, 0.0, 0.0))?,
+            t.make_vertex(Point3::new(3.0, 0.0, 0.0))?,
+        ])
     })
     .unwrap();
-    let (e1, e2, e3) = with_op(&mut t, OpId(2), |t| Ok((t.make_edge(a, b, None)?, t.make_edge(c, b, None)?, t.make_edge(c, d, None)?))).unwrap();
+    let (e1, e2, e3) =
+        with_op(&mut t, OpId(2), |t| Ok((t.make_edge(a, b, None)?, t.make_edge(c, b, None)?, t.make_edge(c, d, None)?))).unwrap();
     // e1: a->b, e2: c->b (reversed relative to the path a..c): the result keeps e1's direction.
     let j = with_op(&mut t, OpId(3), |t| Ok(t.join_edges(e2, e1)?)).unwrap();
     assert_eq!(j, e1);
@@ -363,7 +375,11 @@ pub(super) fn join_faces_and_edges_undo_a_seam_cut_of_a_cylinder<E: Sys>(make: &
         let frame = Frame::from_zx(Point3::new(0.0, 0.0, 1.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0))?;
         let curve = t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, 1.5)?))?;
         let circle = t.make_edge(m, m, Some(CurveCarrier { curve, range: Interval::new(0.0, TAU), sense: Sense::Forward }))?;
-        let kids = t.split_face(c.faces[2], FaceCut::ClosedLoop { edges: &[CoedgeSpec { edge: circle, sense: Sense::Forward }] }, InnerLoopAssign::None)?;
+        let kids = t.split_face(
+            c.faces[2],
+            FaceCut::ClosedLoop { edges: &[CoedgeSpec { edge: circle, sense: Sense::Forward }] },
+            InnerLoopAssign::None,
+        )?;
         Ok((circle, halves, kids))
     })
     .unwrap();
@@ -442,7 +458,11 @@ pub(super) fn join_faces_refuses_what_it_cannot_undo<E: Sys>(make: &Mk<E>) {
         CoedgeSpec { edge: e_low, sense: Sense::Reversed },
         CoedgeSpec { edge: e_back, sense: Sense::Forward },
     ];
-    let surface = t.shapes_mut().unwrap().add_surface(sm_geom_api::SurfaceDef::Plane(sm_geom_api::Plane { frame: Frame::from_z(p0, Vector3::new(3.0, -2.0, 0.0)).unwrap() })).unwrap();
+    let surface = t
+        .shapes_mut()
+        .unwrap()
+        .add_surface(sm_geom_api::SurfaceDef::Plane(sm_geom_api::Plane { frame: Frame::from_z(p0, Vector3::new(3.0, -2.0, 0.0)).unwrap() }))
+        .unwrap();
     t.make_face(&[&sheet], Some(SurfaceCarrier { surface, sense: Sense::Forward })).unwrap();
     let h = t.canonical_hash();
     assert!(matches!(t.join_faces(kids[0], kids[1]), Err(TopoError::NotCoincident(_))), "the chord borders a third face");
@@ -472,7 +492,10 @@ pub(super) fn join_edges_refuses_a_pcurve_on_one_coedge_only<E: Sys>(make: &Mk<E
 /// lateral face cut by the generator between them. Returns `(complex, ids, chord, kids,
 /// [bottom halves, top halves])`.
 #[allow(clippy::type_complexity)]
-fn periodic_chord_cut<E: Sys>(make: &Mk<E>, chord_pcurves: bool) -> (E, fixtures::CylinderIds, EntityId, [EntityId; 2], [[EntityId; 2]; 2]) {
+fn periodic_chord_cut<E: Sys>(
+    make: &Mk<E>,
+    chord_pcurves: bool,
+) -> (E, fixtures::CylinderIds, EntityId, [EntityId; 2], [[EntityId; 2]; 2]) {
     let mut t = make(None);
     let c = with_op(&mut t, OpId(1), |t| fixtures::cylinder(t, 1.5, 2.0)).unwrap();
     let h = 2.0;
@@ -484,7 +507,8 @@ fn periodic_chord_cut<E: Sys>(make: &Mk<E>, chord_pcurves: bool) -> (E, fixtures
         let chord = line_edge(t, (mb, Point3::new(-1.5, 0.0, 0.0)), (mt, Point3::new(-1.5, 0.0, h)))?;
         let kids = t.split_face(c.faces[2], FaceCut::Chord { edge: chord }, InnerLoopAssign::None)?;
         if chord_pcurves {
-            let line = PCurve::Line2(Line2 { origin: Uv::new(core::f64::consts::PI, 0.0), dir: Uv::new(0.0, 1.0), range: Interval::new(0.0, h) });
+            let line =
+                PCurve::Line2(Line2 { origin: Uv::new(core::f64::consts::PI, 0.0), dir: Uv::new(0.0, 1.0), range: Interval::new(0.0, h) });
             for f in kids {
                 let side = t.boundary(f).iter().find(|i| i.cell == chord).map(|i| i.side).unwrap();
                 t.set_pcurve(CoedgeKey { face: f, edge: chord, side }, Some(line.clone()))?;
@@ -536,9 +560,14 @@ pub(super) fn join_faces_undoes_a_meridian_cut_of_a_sphere<E: Sys>(make: &Mk<E>)
         let [_n1, n2] = t.split_degenerate_edge(pole_n, PI)?;
         let frame = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 1.0, 0.0), Vector3::new(-1.0, 0.0, 0.0))?;
         let curve = t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, r)?))?;
-        let chord = t.make_edge(vs, vn, Some(CurveCarrier { curve, range: Interval::new(-FRAC_PI_2, FRAC_PI_2), sense: Sense::Forward }))?;
+        let chord =
+            t.make_edge(vs, vn, Some(CurveCarrier { curve, range: Interval::new(-FRAC_PI_2, FRAC_PI_2), sense: Sense::Forward }))?;
         let corner = |edge, side| CornerKey { face: s.face, incoming: CoedgeKey { face: s.face, edge, side } };
-        let [f1, f2] = t.split_face(s.face, FaceCut::ChordAt { edge: chord, start: corner(h1, Side::Left), end: corner(n2, Side::Right) }, InnerLoopAssign::None)?;
+        let [f1, f2] = t.split_face(
+            s.face,
+            FaceCut::ChordAt { edge: chord, start: corner(h1, Side::Left), end: corner(n2, Side::Right) },
+            InnerLoopAssign::None,
+        )?;
         let line = PCurve::Line2(Line2 { origin: Uv::new(PI, 0.0), dir: Uv::new(0.0, 1.0), range: Interval::new(-FRAC_PI_2, FRAC_PI_2) });
         for f in [f1, f2] {
             let side = t.boundary(f).iter().find(|i| i.cell == chord).map(|i| i.side).unwrap();
@@ -622,8 +651,14 @@ pub(super) fn join_operators_need_an_open_operation<E: Sys>(make: &Mk<E>) {
 pub(super) fn scenarios<E: Sys>() -> Vec<Scenario<E>> {
     vec![
         ("split_then_join_restores_every_brick_edge", split_then_join_restores_every_brick_edge::<E>),
-        ("join_edges_restores_seam_and_closed_circle_with_their_pcurves", join_edges_restores_seam_and_closed_circle_with_their_pcurves::<E>),
-        ("join_edges_fuses_adjacent_line_pcurves_and_refuses_unfusable_ones", join_edges_fuses_adjacent_line_pcurves_and_refuses_unfusable_ones::<E>),
+        (
+            "join_edges_restores_seam_and_closed_circle_with_their_pcurves",
+            join_edges_restores_seam_and_closed_circle_with_their_pcurves::<E>,
+        ),
+        (
+            "join_edges_fuses_adjacent_line_pcurves_and_refuses_unfusable_ones",
+            join_edges_fuses_adjacent_line_pcurves_and_refuses_unfusable_ones::<E>,
+        ),
         ("join_edges_refuses_what_it_cannot_undo", join_edges_refuses_what_it_cannot_undo::<E>),
         ("join_edges_works_without_curves", join_edges_works_without_curves::<E>),
         ("split_then_join_restores_a_chord_cut_face", split_then_join_restores_a_chord_cut_face::<E>),

@@ -120,21 +120,14 @@ impl Check {
         if op.name == crate::batch::Batch::NAME
             && let Some(list) = op.params.get("ops").and_then(|v| v.as_array())
         {
-            ops.extend(
-                list.iter()
-                    .filter_map(|r| r.get("name").and_then(|n| n.as_str())),
-            );
+            ops.extend(list.iter().filter_map(|r| r.get("name").and_then(|n| n.as_str())));
         }
         for name in ops {
             if let Some(v) = registry.op_impl_version(name) {
                 versions.insert(format!("op:{name}"), v);
             }
         }
-        Self {
-            state: state.hash(),
-            layers,
-            versions,
-        }
+        Self { state: state.hash(), layers, versions }
     }
 
     /// Like [`of`](Self::of), also recording every versioned service of `services`
@@ -142,12 +135,7 @@ impl Check {
     /// records, so a replay mismatch after an injected service changed version reports
     /// [`Upgraded`](TimelineError::Upgraded). Nodes recorded without these keys are unaffected
     /// (`changed_versions` ignores keys present on one side only).
-    pub fn of_with(
-        registry: &crate::Registry,
-        services: &crate::Services,
-        state: &crate::state::State,
-        op: &OpRecord,
-    ) -> Self {
+    pub fn of_with(registry: &crate::Registry, services: &crate::Services, state: &crate::state::State, op: &OpRecord) -> Self {
         let mut c = Self::of(registry, state, op);
         for (name, v) in services.versions() {
             c.versions.insert(format!("service:{name}"), v);
@@ -159,11 +147,7 @@ impl Check {
     /// Only keys present on both sides count: a key on one side only means the content
     /// differs (a layer became non-empty), not that an implementation changed.
     pub fn changed_versions(&self, current: &Check) -> Vec<String> {
-        self.versions
-            .iter()
-            .filter(|(k, v)| current.versions.get(*k).is_some_and(|c| c != *v))
-            .map(|(k, _)| k.clone())
-            .collect()
+        self.versions.iter().filter(|(k, v)| current.versions.get(*k).is_some_and(|c| c != *v)).map(|(k, _)| k.clone()).collect()
     }
 
     /// The error for a replay whose result `actual` does not match this recorded check of
@@ -172,12 +156,7 @@ impl Check {
     pub fn mismatch(&self, node: Hash256, actual: &Check) -> TimelineError {
         let changed = self.changed_versions(actual);
         if changed.is_empty() {
-            TimelineError::Diverged {
-                node,
-                recorded: self.state,
-                actual: actual.state,
-                layers: self.differing_layers(actual),
-            }
+            TimelineError::Diverged { node, recorded: self.state, actual: actual.state, layers: self.differing_layers(actual) }
         } else {
             TimelineError::Upgraded { node, changed }
         }
@@ -189,19 +168,8 @@ impl Check {
         if self.layers.is_empty() || actual.layers.is_empty() {
             return Vec::new();
         }
-        let mut out: Vec<String> = self
-            .layers
-            .iter()
-            .filter(|(n, h)| actual.layers.get(*n) != Some(h))
-            .map(|(n, _)| n.clone())
-            .collect();
-        out.extend(
-            actual
-                .layers
-                .keys()
-                .filter(|n| !self.layers.contains_key(*n))
-                .cloned(),
-        );
+        let mut out: Vec<String> = self.layers.iter().filter(|(n, h)| actual.layers.get(*n) != Some(h)).map(|(n, _)| n.clone()).collect();
+        out.extend(actual.layers.keys().filter(|n| !self.layers.contains_key(*n)).cloned());
         out.sort();
         out
     }
@@ -231,14 +199,7 @@ struct NodeFile {
 
 impl From<NodeFile> for Node {
     fn from(f: NodeFile) -> Self {
-        Self {
-            body: NodeBody {
-                parent: f.parent,
-                op: f.op,
-                meta: f.meta,
-            },
-            check: f.check,
-        }
+        Self { body: NodeBody { parent: f.parent, op: f.op, meta: f.meta }, check: f.check }
     }
 }
 
@@ -303,9 +264,7 @@ pub fn valid_ref_name(name: &str) -> bool {
         && !name.starts_with('/')
         && !name.ends_with('/')
         && name.split('/').all(valid_segment)
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'))
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'))
 }
 
 fn valid_segment(p: &str) -> bool {
@@ -314,9 +273,7 @@ fn valid_segment(p: &str) -> bool {
     }
     let stem = p.split('.').next().unwrap_or(p).to_ascii_uppercase();
     let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (stem.len() == 4
-            && (stem.starts_with("COM") || stem.starts_with("LPT"))
-            && matches!(stem.as_bytes()[3], b'1'..=b'9'));
+        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && matches!(stem.as_bytes()[3], b'1'..=b'9'));
     !reserved
 }
 
@@ -349,13 +306,7 @@ impl Timeline {
     /// [`Diverged`](TimelineError::Diverged) error (the op is not deterministic).
     pub fn insert(&mut self, mut node: Node) -> Result<Hash256, TimelineError> {
         let depth = match node.body.parent {
-            Some(p) => {
-                self.nodes
-                    .get(&p)
-                    .ok_or(TimelineError::UnknownParent(p))?
-                    .depth
-                    + 1
-            }
+            Some(p) => self.nodes.get(&p).ok_or(TimelineError::UnknownParent(p))?.depth + 1,
             None => 1,
         };
         canonicalize(&mut node.body.op.params)?;
@@ -474,11 +425,8 @@ impl Timeline {
         }
         if !self.refs.contains_key(name) {
             let lower = name.to_ascii_lowercase();
-            let nested = |long: &str, short: &str| {
-                long.len() > short.len()
-                    && long.starts_with(short)
-                    && long.as_bytes()[short.len()] == b'/'
-            };
+            let nested =
+                |long: &str, short: &str| long.len() > short.len() && long.starts_with(short) && long.as_bytes()[short.len()] == b'/';
             let clash = self.refs.keys().any(|r| {
                 let r = r.to_ascii_lowercase();
                 r == lower || nested(&r, &lower) || nested(&lower, &r)
@@ -492,9 +440,7 @@ impl Timeline {
 
     /// Delete a ref, returning where it pointed.
     pub fn delete_ref(&mut self, name: &str) -> Result<Hash256, TimelineError> {
-        self.refs
-            .remove(name)
-            .ok_or_else(|| TimelineError::UnknownRef(name.to_owned()))
+        self.refs.remove(name).ok_or_else(|| TimelineError::UnknownRef(name.to_owned()))
     }
 
     /// The HEAD to use when none was recorded: `main` if it exists, else the first branch by
@@ -530,17 +476,14 @@ impl Timeline {
     /// incremental saves: node files are immutable except after `replace_check`, so only new or re-baselined ones need writing).
     pub fn node_file(&self, h: Hash256) -> Result<(String, String), TimelineError> {
         let e = self.nodes.get(&h).ok_or(TimelineError::UnknownNode(h))?;
-        let text = crate::text::node_to_toml(&e.node)
-            .map_err(|e| TimelineError::Format(format!("encode node {h}: {e}")))?;
+        let text = crate::text::node_to_toml(&e.node).map_err(|e| TimelineError::Format(format!("encode node {h}: {e}")))?;
         Ok((format!("{OPS_DIR}{h}.toml"), text))
     }
 
     /// Path and text of one ref file, exactly as [`to_files`](Self::to_files) writes it, or
     /// `None` if no such branch exists.
     pub fn ref_file(&self, name: &str) -> Option<(String, String)> {
-        self.refs
-            .get(name)
-            .map(|h| (format!("{HEADS_DIR}{name}"), format!("{h}\n")))
+        self.refs.get(name).map(|h| (format!("{HEADS_DIR}{name}"), format!("{h}\n")))
     }
 
     /// Parse the layout written by [`to_files`](Self::to_files). Every node's hash is
@@ -556,9 +499,7 @@ impl Timeline {
                 .strip_suffix(".toml")
                 .and_then(|s| s.parse().ok())
                 .ok_or_else(|| TimelineError::Format(format!("bad node file name '{path}'")))?;
-            let node: Node = toml::from_str::<NodeFile>(text)
-                .map_err(|e| TimelineError::Format(format!("{path}: {e}")))?
-                .into();
+            let node: Node = toml::from_str::<NodeFile>(text).map_err(|e| TimelineError::Format(format!("{path}: {e}")))?.into();
             let mut canon = node.clone();
             canonicalize(&mut canon.body.op.params)?;
             let actual = canon.body.hash()?;
@@ -593,10 +534,7 @@ impl Timeline {
             let Some(name) = path.strip_prefix(HEADS_DIR) else {
                 continue;
             };
-            let h: Hash256 = text
-                .trim()
-                .parse()
-                .map_err(|_| TimelineError::Format(format!("bad ref file '{path}'")))?;
+            let h: Hash256 = text.trim().parse().map_err(|_| TimelineError::Format(format!("bad ref file '{path}'")))?;
             t.set_ref(name, h)?;
         }
         Ok(t)

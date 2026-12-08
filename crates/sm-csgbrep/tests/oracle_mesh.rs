@@ -30,18 +30,38 @@ fn b64(s: &str) -> String {
 
 fn server(geometry: &str, materials: &str) -> Server {
     let mut s = Server::new(standard_with(Some("tester".into()), Some("2026-10-24T00:00:00Z".into()))).expect("server");
-    s.call(Request::Apply { op: "model.import_openmc".into(), params: json!({"geometry": {"inline": b64(geometry)}, "materials": {"inline": b64(materials)}}), version: None }).unwrap_or_else(|e| panic!("import: {e} {}", e.data));
+    s.call(Request::Apply {
+        op: "model.import_openmc".into(),
+        params: json!({"geometry": {"inline": b64(geometry)}, "materials": {"inline": b64(materials)}}),
+        version: None,
+    })
+    .unwrap_or_else(|e| panic!("import: {e} {}", e.data));
     s
 }
 
 fn script(s: &mut Server, text: &str) -> String {
-    let out = s.call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() }).unwrap_or_else(|e| panic!("script failed: {e}\n{}", e.data["rendered"].as_str().unwrap_or("")));
+    let out = s
+        .call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() })
+        .unwrap_or_else(|e| panic!("script failed: {e}\n{}", e.data["rendered"].as_str().unwrap_or("")));
     out["output"].as_str().unwrap_or_default().to_owned()
 }
 
 fn export(s: &mut Server, format: ExportFormat, mesh: Option<EntityId>) -> Vec<u8> {
-    let r = Request::Export { path: None, format: Some(format), mesh, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: ExportSource::Mesh };
-    let res: ExportResult = serde_json::from_value(s.call(r).unwrap_or_else(|e| panic!("export {format:?}: {e} {}", e.data))).expect("ExportResult");
+    let r = Request::Export {
+        path: None,
+        format: Some(format),
+        mesh,
+        provenance: false,
+        inline: true,
+        options: None,
+        split_small_determinant: None,
+        empty_patches: vec![],
+        wedge_patches: vec![],
+        split_warped_faces: false,
+        source: ExportSource::Mesh,
+    };
+    let res: ExportResult =
+        serde_json::from_value(s.call(r).unwrap_or_else(|e| panic!("export {format:?}: {e} {}", e.data))).expect("ExportResult");
     base64::engine::general_purpose::STANDARD.decode(res.base64.as_deref().expect("inline data")).expect("b64")
 }
 
@@ -112,7 +132,8 @@ fn openmc_chords(o: &Value) -> Vec<RayChords> {
         .map(|c| {
             let mut per: BTreeMap<String, f64> = BTreeMap::new();
             for s in c["segments"].as_array().expect("segments") {
-                *per.entry(mat[&s["cell"].as_u64().expect("cell").to_string()].as_str().expect("name").to_owned()).or_default() += s["t1"].as_f64().expect("t1") - s["t0"].as_f64().expect("t0");
+                *per.entry(mat[&s["cell"].as_u64().expect("cell").to_string()].as_str().expect("name").to_owned()).or_default() +=
+                    s["t1"].as_f64().expect("t1") - s["t0"].as_f64().expect("t0");
             }
             let total = c["segments"].as_array().expect("segments").last().map_or(0.0, |s| s["t1"].as_f64().expect("t1"));
             (vec3(&c["o"]), vec3(&c["d"]), total, per)
@@ -124,7 +145,10 @@ fn openmc_chords(o: &Value) -> Vec<RayChords> {
 fn a_planar_deck_has_openmcs_chords_through_the_smrt_to_2e_9() {
     let name = "disconnected";
     let mut s = server(&common::fixture(name, "geometry.xml"), &common::fixture(name, "materials.xml"));
-    script(&mut s, "mesh.size(targets: all volumes, size: 0.5)\nmesh.auto(strategy: \"default\")\nlet m = mesh.run(targets: all volumes)\n");
+    script(
+        &mut s,
+        "mesh.size(targets: all volumes, size: 0.5)\nmesh.auto(strategy: \"default\")\nlet m = mesh.run(targets: all volumes)\n",
+    );
     let ids = mesh_ids(&s);
     let vols = block_volumes(&s, ids[0]);
     // Box 3 x 2 x 1, slab |x| < 0.35 of fuel: the cell of two disconnected parts is one block.
@@ -203,13 +227,19 @@ let m = mesh.run(targets: all volumes)
         let st = s.workspace().state();
         let m = st.layer::<MeshLayer>().expect("meshes").get(ids[0]).expect("mesh").mesh();
         let c = m.coords();
-        let mut pts: Vec<(f64, [f64; 2])> = (0..c.x.len()).filter(|&i| c.z[i].abs() < 1e-12 && ((c.x[i] - cx).hypot(c.y[i] - cy) - r).abs() < 1e-9).map(|i| ((c.y[i] - cy).atan2(c.x[i] - cx), [c.x[i], c.y[i]])).collect();
+        let mut pts: Vec<(f64, [f64; 2])> = (0..c.x.len())
+            .filter(|&i| c.z[i].abs() < 1e-12 && ((c.x[i] - cx).hypot(c.y[i] - cy) - r).abs() < 1e-9)
+            .map(|i| ((c.y[i] - cy).atan2(c.x[i] - cx), [c.x[i], c.y[i]]))
+            .collect();
         pts.sort_by(|a, b| a.0.total_cmp(&b.0));
         pts.into_iter().map(|p| p.1).collect()
     };
     assert_eq!(poly.len(), 19, "3 + 16 intervals on the circle");
-    let area = 0.5 * (0..poly.len()).map(|i| poly[i][0] * poly[(i + 1) % poly.len()][1] - poly[(i + 1) % poly.len()][0] * poly[i][1]).sum::<f64>();
-    let h = (0..poly.len()).map(|i| (poly[(i + 1) % poly.len()][0] - poly[i][0]).hypot(poly[(i + 1) % poly.len()][1] - poly[i][1])).fold(0.0, f64::max);
+    let area =
+        0.5 * (0..poly.len()).map(|i| poly[i][0] * poly[(i + 1) % poly.len()][1] - poly[(i + 1) % poly.len()][0] * poly[i][1]).sum::<f64>();
+    let h = (0..poly.len())
+        .map(|i| (poly[(i + 1) % poly.len()][0] - poly[i][0]).hypot(poly[(i + 1) % poly.len()][1] - poly[i][1]))
+        .fold(0.0, f64::max);
     assert!(h < 0.21 && h > 0.19, "equal intervals: longest chord {h}");
 
     // The tet mesher puts Steiner nodes on the cylinder between the circle's nodes, so the fuel is
@@ -299,7 +329,11 @@ assert v.valid and v.total == 0, "the polyhedral mesh validates"
     }
     // VTU: an XML unstructured grid with one cell per polyhedron.
     let vtu = String::from_utf8_lossy(&export(&mut s, ExportFormat::Vtu, Some(poly))).into_owned();
-    assert!(vtu.contains("<VTKFile") && vtu.contains(&format!("NumberOfCells=\"{ncells_poly}\"")), "VTU header: {}", &vtu[..vtu.len().min(300)]);
+    assert!(
+        vtu.contains("<VTKFile") && vtu.contains(&format!("NumberOfCells=\"{ncells_poly}\"")),
+        "VTU header: {}",
+        &vtu[..vtu.len().min(300)]
+    );
     (ncells_tet, ncells_poly)
 }
 
@@ -328,9 +362,16 @@ fn the_pin_fixture_goes_through_to_poly_at_gap_resolution() {
 fn the_exports_are_the_same_with_one_thread_and_with_many() {
     fn bytes() -> Vec<Vec<u8>> {
         let mut s = server(&common::decks::pin_lattice(1, 1.26, (0.3, 0.4, 0.5), 1.0, false), &common::materials(4));
-        script(&mut s, "mesh.size(targets: all volumes, size: 0.15)\nmesh.auto(strategy: \"tet\")\nlet m = mesh.run(targets: all volumes)\nlet p = mesh.to_poly(mesh: m.mesh[0])\n");
+        script(
+            &mut s,
+            "mesh.size(targets: all volumes, size: 0.15)\nmesh.auto(strategy: \"tet\")\nlet m = mesh.run(targets: all volumes)\nlet p = mesh.to_poly(mesh: m.mesh[0])\n",
+        );
         let ids = mesh_ids(&s);
-        vec![export(&mut s, ExportFormat::Smrt, Some(ids[0])), export(&mut s, ExportFormat::Smsh, Some(ids[1])), export(&mut s, ExportFormat::Vtu, Some(ids[1]))]
+        vec![
+            export(&mut s, ExportFormat::Smrt, Some(ids[0])),
+            export(&mut s, ExportFormat::Smsh, Some(ids[1])),
+            export(&mut s, ExportFormat::Vtu, Some(ids[1])),
+        ]
     }
     let first = bytes();
     assert_eq!(first, bytes());

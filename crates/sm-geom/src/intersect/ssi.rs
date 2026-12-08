@@ -284,7 +284,9 @@ fn plane_torus(p: &Plane, t: &sm_geom_api::Torus, o: &SsiOptions) -> Result<Opti
     } else {
         return Ok(None);
     }
-    Ok(Some(SsiResult::Curves(circles.into_iter().map(|c| IntersectionCurve::analytic(CurveDef::Circle(c), Interval::new(0.0, TAU), true)).collect())))
+    Ok(Some(SsiResult::Curves(
+        circles.into_iter().map(|c| IntersectionCurve::analytic(CurveDef::Circle(c), Interval::new(0.0, TAU), true)).collect(),
+    )))
 }
 
 /// Nappe predicate of a cone (all points for other surfaces) and its apex and axis.
@@ -319,23 +321,21 @@ pub fn intersect_surfaces(a: &SurfaceDef, b: &SurfaceDef, options: &SsiOptions) 
     match (a, b) {
         (SurfaceDef::Plane(p), SurfaceDef::Plane(q)) => return plane_plane(p, q, options),
         (SurfaceDef::Sphere(s1), SurfaceDef::Sphere(s2)) => return sphere_sphere(s1, s2, options),
-        (SurfaceDef::Plane(p), other) | (other, SurfaceDef::Plane(p)) => {
-            match other {
-                SurfaceDef::Torus(t) => {
-                    if let Some(r) = plane_torus(p, t, options)? {
-                        return Ok(r);
-                    }
-                }
-                SurfaceDef::Nurbs(_) => {}
-                _ => {
-                    if let Some(ImplicitDef::Quadric(q)) = other.implicit_def() {
-                        let sec = plane_quadric(p, &q, tol);
-                        let (keep, ray) = nappe_keep(other, tol.linear);
-                        return section_to_result(&sec, tol, options.window.as_ref(), &*keep, ray);
-                    }
+        (SurfaceDef::Plane(p), other) | (other, SurfaceDef::Plane(p)) => match other {
+            SurfaceDef::Torus(t) => {
+                if let Some(r) = plane_torus(p, t, options)? {
+                    return Ok(r);
                 }
             }
-        }
+            SurfaceDef::Nurbs(_) => {}
+            _ => {
+                if let Some(ImplicitDef::Quadric(q)) = other.implicit_def() {
+                    let sec = plane_quadric(p, &q, tol);
+                    let (keep, ray) = nappe_keep(other, tol.linear);
+                    return section_to_result(&sec, tol, options.window.as_ref(), &*keep, ray);
+                }
+            }
+        },
         _ => {}
     }
     march::intersect_general(a, b, options)

@@ -8,8 +8,7 @@ use sm_server::{Server, standard_with};
 use sm_topo_api::{Dim, TopologyViewExt};
 
 fn script(s: &mut Server, text: &str) -> Value {
-    s.call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() })
-        .expect("script")
+    s.call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() }).expect("script")
 }
 
 /// Ids of the faces whose outline lies in the plane z = 0.5.
@@ -30,9 +29,7 @@ fn top_faces(s: &Server) -> Vec<String> {
 fn run(composite: bool, threads: usize) -> (Value, String, usize) {
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
     pool.install(|| {
-        let mut s =
-            Server::new(standard_with(Some("t".into()), Some("2026-11-15T00:00:00Z".into())))
-                .expect("server");
+        let mut s = Server::new(standard_with(Some("t".into()), Some("2026-11-15T00:00:00Z".into()))).expect("server");
         script(
             &mut s,
             "let b = model.create_brick(x: 1.0, y: 1.0, z: 1.0)\n\
@@ -45,17 +42,8 @@ fn run(composite: bool, threads: usize) -> (Value, String, usize) {
             let list = tops.iter().map(|f| format!("\"{f}\"")).collect::<Vec<_>>().join(", ");
             script(&mut s, &format!("model.composite_faces(faces: [{list}])\n"));
         }
-        script(
-            &mut s,
-            "mesh.default_size(size: 0.25)\nmesh.auto()\nlet m = mesh.run(targets: all volumes)\n",
-        );
-        let info = s
-            .call(Request::Query {
-                name: "mesh.info".into(),
-                input: json!({"mesh": "Mesh#1"}),
-                at: None,
-            })
-            .expect("mesh.info");
+        script(&mut s, "mesh.default_size(size: 0.25)\nmesh.auto()\nlet m = mesh.run(targets: all volumes)\n");
+        let info = s.call(Request::Query { name: "mesh.info".into(), input: json!({"mesh": "Mesh#1"}), at: None }).expect("mesh.info");
         (info, format!("{:?}", s.workspace().state().hash()), tops.len())
     })
 }

@@ -67,7 +67,9 @@ impl Operand {
     pub fn area(&self) -> f64 {
         match *self {
             Operand::Brick { size, .. } => 2.0 * (size[0] * size[1] + size[1] * size[2] + size[0] * size[2]),
-            Operand::Cylinder { radius, height, .. } | Operand::NurbsCylinder { radius, height, .. } => 2.0 * PI * radius * (radius + height),
+            Operand::Cylinder { radius, height, .. } | Operand::NurbsCylinder { radius, height, .. } => {
+                2.0 * PI * radius * (radius + height)
+            }
             Operand::Sphere { radius, .. } => 4.0 * PI * radius * radius,
         }
     }
@@ -233,5 +235,13 @@ pub fn crossing_cylinders_curve_point(phi: f64, sign: f64) -> [f64; 3] {
 
 /// All cases, in a fixed order.
 pub fn cases() -> Vec<BooleanCase> {
-    vec![overlapping_bricks(), brick_minus_cylinder(), brick_with_cavity(), partial_overlap_bricks(), brick_sphere_half(), crossing_cylinders(), nurbs_cylinder_equiv()]
+    vec![
+        overlapping_bricks(),
+        brick_minus_cylinder(),
+        brick_with_cavity(),
+        partial_overlap_bricks(),
+        brick_sphere_half(),
+        crossing_cylinders(),
+        nurbs_cylinder_equiv(),
+    ]
 }

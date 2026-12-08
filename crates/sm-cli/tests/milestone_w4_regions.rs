@@ -28,8 +28,8 @@ use serde_json::{Value, json};
 use sm_layer_api::MeshLayer;
 use sm_mesh_api::{CellIx, MeshRead, cell_volume};
 use sm_meshio::{SmshFile, SmshMesh};
-use sm_rt_api::Tracker;
 use sm_protocol::{Endpoint, ExportFormat, ExportResult, ExportSource, Request};
+use sm_rt_api::Tracker;
 use sm_server::{Server, standard_with};
 
 use w3a_support::*;
@@ -418,7 +418,11 @@ fn the_smrt_tags_and_regions_read_back_through_the_c_abi() {
         for j in 0..3 {
             for s in 0..4 {
                 let a = ANGLE0 + (s as f64 + 0.5) * PI / 2.0;
-                args.extend([format!("{:.17e}", i as f64 * PITCH + 0.1 * a.cos()), format!("{:.17e}", j as f64 * PITCH + 0.1 * a.sin()), "0.0".into()]);
+                args.extend([
+                    format!("{:.17e}", i as f64 * PITCH + 0.1 * a.cos()),
+                    format!("{:.17e}", j as f64 * PITCH + 0.1 * a.sin()),
+                    "0.0".into(),
+                ]);
                 want_loc.push(format!("fuel@{FRAME}[{i},{j}]/r0/s{s}"));
             }
         }
@@ -525,8 +529,12 @@ fn the_openmc_deck_gives_the_same_lattice_region_names() {
         json!({"sha256": ev["result"]["sha256"]})
     };
     let (gs, ms) = (stage(&g), stage(&m));
-    s.call(Request::Apply { op: "model.import_openmc".into(), params: json!({"geometry": gs, "materials": ms}), version: None }).unwrap_or_else(|x| panic!("import: {x} {}", x.data));
-    run_script(&mut s, "mesh.size(targets: all volumes, size: 0.3)\nmesh.auto(strategy: \"default\")\nlet mm = mesh.run(targets: all volumes)\n");
+    s.call(Request::Apply { op: "model.import_openmc".into(), params: json!({"geometry": gs, "materials": ms}), version: None })
+        .unwrap_or_else(|x| panic!("import: {x} {}", x.data));
+    run_script(
+        &mut s,
+        "mesh.size(targets: all volumes, size: 0.3)\nmesh.auto(strategy: \"default\")\nlet mm = mesh.run(targets: all volumes)\n",
+    );
     let lat = Some(json!({"regions": {"split": ["lattice"]}}));
     let from_deck = smrt_regions(&export(&mut s, ExportFormat::Smrt, lat.clone()).0);
 
@@ -557,11 +565,13 @@ fn the_exports_are_identical_across_front_ends_runs_and_thread_counts() {
     std::fs::write(&script, script_text()).expect("script");
     let proj = dir.0.join("proj");
     ok_text(&["new", &ts(&proj)], Some(&dir.0), Threads::Inherit).expect("new");
-    let out = ok_text(&["-p", &ts(&proj), "run", &ts(&script), "--author", AUTHOR, "--fixed-time", TIME], Some(&dir.0), Threads::Inherit).expect("run");
+    let out = ok_text(&["-p", &ts(&proj), "run", &ts(&script), "--author", AUTHOR, "--fixed-time", TIME], Some(&dir.0), Threads::Inherit)
+        .expect("run");
     assert_eq!(prints(&out)["h_mesh"], a.out["h_mesh"], "CLI session hash");
     for (file, bytes) in [("lattice.smsh", &a.smsh.0), ("lattice.smrt", &a.smrt.0)] {
         let path = dir.0.join(file);
-        ok_text(&["-p", &ts(&proj), "export", &ts(&path), "--regions", "lattice,ring,sector"], Some(&dir.0), Threads::Inherit).expect("export");
+        ok_text(&["-p", &ts(&proj), "export", &ts(&path), "--regions", "lattice,ring,sector"], Some(&dir.0), Threads::Inherit)
+            .expect("export");
         assert_eq!(&read_bytes(&path).expect("file"), bytes, "CLI {file}");
     }
 

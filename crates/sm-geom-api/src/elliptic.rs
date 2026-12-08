@@ -10,7 +10,10 @@
 
 use crate::implicit::{ImplicitDef, Quadric};
 use crate::util::{comb2, unit, wrap_tau};
-use crate::{Domain1, Domain2, Frame, GeomError, ImplicitSurface, Interval, ParamAxis, ParametricSurface, Ray, RayHit, Singularity, SurfaceJet, SurfaceProjection, Uv};
+use crate::{
+    Domain1, Domain2, Frame, GeomError, ImplicitSurface, Interval, ParamAxis, ParametricSurface, Ray, RayHit, Singularity, SurfaceJet,
+    SurfaceProjection, Uv,
+};
 use core::f64::consts::{FRAC_PI_2, TAU};
 use sm_core::{Point3, Vector3};
 use smallvec::smallvec;
@@ -103,7 +106,14 @@ impl ParametricSurface for EllipticCylinder {
         let (s, c) = crate::fmath::sin_cos(uv.u);
         let radial = comb2(self.a * c, f.x, self.b * s, f.y);
         let z = Vector3::default();
-        SurfaceJet { p: f.origin + radial + f.z * uv.v, du: comb2(-self.a * s, f.x, self.b * c, f.y), dv: f.z, duu: -radial, duv: z, dvv: z }
+        SurfaceJet {
+            p: f.origin + radial + f.z * uv.v,
+            du: comb2(-self.a * s, f.x, self.b * c, f.y),
+            dv: f.z,
+            duu: -radial,
+            duv: z,
+            dvv: z,
+        }
     }
     fn normal(&self, uv: Uv) -> Result<Vector3, GeomError> {
         let (s, c) = crate::fmath::sin_cos(uv.u);
@@ -118,7 +128,12 @@ impl ParametricSurface for EllipticCylinder {
         Ok(SurfaceProjection { uv, point, distance: (p - point).norm() })
     }
     fn implicit(&self) -> Option<ImplicitDef> {
-        Some(ImplicitDef::Quadric(Quadric::from_local(&self.frame, [1.0 / (self.a * self.a), 1.0 / (self.b * self.b), 0.0], [0.0; 3], -1.0)))
+        Some(ImplicitDef::Quadric(Quadric::from_local(
+            &self.frame,
+            [1.0 / (self.a * self.a), 1.0 / (self.b * self.b), 0.0],
+            [0.0; 3],
+            -1.0,
+        )))
     }
 }
 
@@ -172,7 +187,14 @@ impl ParametricSurface for EllipticCone {
         let kv = sh / self.a;
         let e = comb2(self.a * c, f.x, self.b * s, f.y);
         let de = comb2(-self.a * s, f.x, self.b * c, f.y);
-        SurfaceJet { p: f.origin + e * k + f.z * (uv.v * ch), du: de * k, dv: e * kv + f.z * ch, duu: e * -k, duv: de * kv, dvv: Vector3::default() }
+        SurfaceJet {
+            p: f.origin + e * k + f.z * (uv.v * ch),
+            du: de * k,
+            dv: e * kv + f.z * ch,
+            duu: e * -k,
+            duv: de * kv,
+            dvv: Vector3::default(),
+        }
     }
     /// The normal is constant along a generator, so it is exact at the apex too.
     fn normal(&self, uv: Uv) -> Result<Vector3, GeomError> {
@@ -197,7 +219,10 @@ impl ParametricSurface for EllipticCone {
             let (s, c) = crate::fmath::sin_cos(u);
             let g = Vector3::new(c * sh, self.b * s * sh / self.a, ch);
             let t = (rel.dot(g) / g.dot(g)).max(0.0);
-            { let d = rel - g * t; (d.dot(d), t) }
+            {
+                let d = rel - g * t;
+                (d.dot(d), t)
+            }
         };
         let ratio = (self.a / self.b).max(self.b / self.a);
         let n = (64.0 * ratio.ceil()).min(4096.0) as usize;
@@ -253,7 +278,12 @@ impl ParametricSurface for EllipticCone {
     fn implicit(&self) -> Option<ImplicitDef> {
         let t = crate::fmath::tan(self.half_angle) / self.a;
         // (x/a)^2 + (y/b)^2 - (1 + t z)^2 = x^2/a^2 + y^2/b^2 - t^2 z^2 - 2 t z - 1.
-        Some(ImplicitDef::Quadric(Quadric::from_local(&self.frame, [1.0 / (self.a * self.a), 1.0 / (self.b * self.b), -t * t], [0.0, 0.0, -2.0 * t], -1.0)))
+        Some(ImplicitDef::Quadric(Quadric::from_local(
+            &self.frame,
+            [1.0 / (self.a * self.a), 1.0 / (self.b * self.b), -t * t],
+            [0.0, 0.0, -2.0 * t],
+            -1.0,
+        )))
     }
     /// Intersect the double-cone quadric, keeping only the nappe `v >= apex_v`.
     fn ray_hits(&self, ray: &Ray, range: Interval, out: &mut Vec<RayHit>) -> Result<(), GeomError> {
@@ -430,13 +460,15 @@ mod tests {
         // Ray along x through the origin hits the cylinder (a = 3, b = 1) at x = +-3.
         let cy = EllipticCylinder::new(Frame::at(Point3::default()), 3.0, 1.0).unwrap();
         let mut out = Vec::new();
-        cy.ray_hits(&Ray { origin: Point3::new(-10.0, 0.0, 0.0), dir: Vector3::new(1.0, 0.0, 0.0) }, Interval::new(0.0, 100.0), &mut out).unwrap();
+        cy.ray_hits(&Ray { origin: Point3::new(-10.0, 0.0, 0.0), dir: Vector3::new(1.0, 0.0, 0.0) }, Interval::new(0.0, 100.0), &mut out)
+            .unwrap();
         assert_eq!(out.len(), 2);
         assert!((out[0].t - 7.0).abs() < 1e-12 && (out[1].t - 13.0).abs() < 1e-12);
         assert!((out[1].uv.unwrap().u).abs() < 1e-12);
         // Only the +z nappe of the cone is kept.
         out.clear();
-        c.ray_hits(&Ray { origin: Point3::new(0.0, 0.0, -10.0), dir: Vector3::new(0.0, 0.0, 1.0) }, Interval::new(0.0, 100.0), &mut out).unwrap();
+        c.ray_hits(&Ray { origin: Point3::new(0.0, 0.0, -10.0), dir: Vector3::new(0.0, 0.0, 1.0) }, Interval::new(0.0, 100.0), &mut out)
+            .unwrap();
         assert_eq!(out.len(), 1);
     }
 
@@ -459,7 +491,11 @@ mod tests {
         let (vals, vecs) = sym_eigen(m);
         for i in 0..3 {
             let v = vecs[i];
-            let mv = Vector3::new(m[0][0] * v.x + m[0][1] * v.y + m[0][2] * v.z, m[1][0] * v.x + m[1][1] * v.y + m[1][2] * v.z, m[2][0] * v.x + m[2][1] * v.y + m[2][2] * v.z);
+            let mv = Vector3::new(
+                m[0][0] * v.x + m[0][1] * v.y + m[0][2] * v.z,
+                m[1][0] * v.x + m[1][1] * v.y + m[1][2] * v.z,
+                m[2][0] * v.x + m[2][1] * v.y + m[2][2] * v.z,
+            );
             assert!((mv - v * vals[i]).norm() < 1e-12);
         }
     }

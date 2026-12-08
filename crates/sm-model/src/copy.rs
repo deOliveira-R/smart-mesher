@@ -17,7 +17,10 @@ use sm_core::{EntityId, EntityKind, Transform};
 use sm_geom_api::{CurveDef, PCurve, SurfaceDef};
 use sm_layer_api::{ModelLayer, TopoHost, commit_topology, model_txn, topo_txn};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
-use sm_topo_api::{Carrier, CellFlags, CoedgeKey, CoedgeSpec, CurveCarrier, FaceUseSpec, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopoError, TopologyView, TopologyViewExt};
+use sm_topo_api::{
+    Carrier, CellFlags, CoedgeKey, CoedgeSpec, CurveCarrier, FaceUseSpec, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopoError,
+    TopologyView, TopologyViewExt,
+};
 
 use crate::region::{Outside, tag_volumes};
 use crate::xform::{Xf, XformError, move_xf, reflect_xf, scale_xf, transform_cells};
@@ -146,7 +149,14 @@ fn sense_of(side: Side) -> Sense {
 }
 
 fn snapshot(topo: &dyn TopologyView, closure: &BTreeSet<EntityId>) -> Result<Snapshot, OpError> {
-    let mut snap = Snapshot { vertices: Vec::new(), edges: Vec::new(), faces: Vec::new(), volumes: Vec::new(), curves: BTreeMap::new(), surfaces: BTreeMap::new() };
+    let mut snap = Snapshot {
+        vertices: Vec::new(),
+        edges: Vec::new(),
+        faces: Vec::new(),
+        volumes: Vec::new(),
+        curves: BTreeMap::new(),
+        surfaces: BTreeMap::new(),
+    };
     for &c in closure {
         let (flags, tol) = (topo.flags(c), topo.tolerance_override(c));
         match c.kind() {
@@ -158,7 +168,10 @@ fn snapshot(topo: &dyn TopologyView, closure: &BTreeSet<EntityId>) -> Result<Sna
                 let ends = topo.edge_ends(c).ok_or_else(|| OpError::Failed(format!("copy: edge {c} has no end vertices")))?;
                 let carrier = match topo.carrier(c) {
                     Carrier::Curve(cc) => {
-                        let def = topo.shapes().curve_def(cc.curve).ok_or_else(|| OpError::Failed(format!("copy: curve {} of {c} is not in the store", cc.curve)))?;
+                        let def = topo
+                            .shapes()
+                            .curve_def(cc.curve)
+                            .ok_or_else(|| OpError::Failed(format!("copy: curve {} of {c} is not in the store", cc.curve)))?;
                         snap.curves.insert(cc.curve, def.clone());
                         Some(*cc)
                     }
@@ -168,10 +181,14 @@ fn snapshot(topo: &dyn TopologyView, closure: &BTreeSet<EntityId>) -> Result<Sna
                 snap.edges.push(EdgeRec { id: c, ends, carrier, flags, tol });
             }
             EntityKind::TopoFace => {
-                let loops: Vec<Vec<(EntityId, Side)>> = topo.loops(c).map(|l| l.entries.iter().map(|e| (e.cell, e.side)).collect()).collect();
+                let loops: Vec<Vec<(EntityId, Side)>> =
+                    topo.loops(c).map(|l| l.entries.iter().map(|e| (e.cell, e.side)).collect()).collect();
                 let carrier = match topo.carrier(c) {
                     Carrier::Surface(sc) => {
-                        let def = topo.shapes().surface_def(sc.surface).ok_or_else(|| OpError::Failed(format!("copy: surface {} of {c} is not in the store", sc.surface)))?;
+                        let def = topo
+                            .shapes()
+                            .surface_def(sc.surface)
+                            .ok_or_else(|| OpError::Failed(format!("copy: surface {} of {c} is not in the store", sc.surface)))?;
                         snap.surfaces.insert(sc.surface, def.clone());
                         Some(*sc)
                     }
@@ -184,7 +201,12 @@ fn snapshot(topo: &dyn TopologyView, closure: &BTreeSet<EntityId>) -> Result<Sna
             EntityKind::TopoVolume => {
                 let shells = topo
                     .shells(c)
-                    .map(|s| (topo.shell_kind(c, s.ring).unwrap_or(ShellKind::Outer), s.entries.iter().map(|e| FaceUseSpec { face: e.cell, side: e.side }).collect()))
+                    .map(|s| {
+                        (
+                            topo.shell_kind(c, s.ring).unwrap_or(ShellKind::Outer),
+                            s.entries.iter().map(|e| FaceUseSpec { face: e.cell, side: e.side }).collect(),
+                        )
+                    })
                     .collect();
                 snap.volumes.push(VolumeRec { id: c, shells, flags, tol });
             }
@@ -226,7 +248,8 @@ fn build_copy(topo: &mut dyn TopoHost, snap: &Snapshot) -> Result<BTreeMap<Entit
         map.insert(e.id, new);
     }
     for f in &snap.faces {
-        let specs: Vec<Vec<CoedgeSpec>> = f.loops.iter().map(|l| l.iter().map(|&(e, side)| CoedgeSpec { edge: map[&e], sense: sense_of(side) }).collect()).collect();
+        let specs: Vec<Vec<CoedgeSpec>> =
+            f.loops.iter().map(|l| l.iter().map(|&(e, side)| CoedgeSpec { edge: map[&e], sense: sense_of(side) }).collect()).collect();
         let refs: Vec<&[CoedgeSpec]> = specs.iter().map(Vec::as_slice).collect();
         let carrier = f.carrier.map(|sc| SurfaceCarrier { surface: surface_map[&sc.surface], ..sc });
         let new = topo.make_face(&refs, carrier).map_err(bad)?;
@@ -237,7 +260,8 @@ fn build_copy(topo: &mut dyn TopoHost, snap: &Snapshot) -> Result<BTreeMap<Entit
         map.insert(f.id, new);
     }
     for v in &snap.volumes {
-        let uses: Vec<Vec<FaceUseSpec>> = v.shells.iter().map(|(_, u)| u.iter().map(|u| FaceUseSpec { face: map[&u.face], side: u.side }).collect()).collect();
+        let uses: Vec<Vec<FaceUseSpec>> =
+            v.shells.iter().map(|(_, u)| u.iter().map(|u| FaceUseSpec { face: map[&u.face], side: u.side }).collect()).collect();
         let shells: Vec<ShellSpec<'_>> = v.shells.iter().zip(&uses).map(|((kind, _), u)| ShellSpec { kind: *kind, uses: u }).collect();
         let new = topo.make_volume(&shells).map_err(bad)?;
         finish(topo, new, v.flags, v.tol)?;
@@ -250,7 +274,9 @@ fn build_copy(topo: &mut dyn TopoHost, snap: &Snapshot) -> Result<BTreeMap<Entit
 fn resolve_xform(ctx: &ApplyCtx<'_>, x: &CopyXform) -> Result<Xf, OpError> {
     Ok(match x {
         CopyXform::Move { delta } => move_xf(*delta)?,
-        CopyXform::Rotate { angle_deg, axis, origin, vertices, face } => resolve_rotation(ctx, &RotationForm { angle_deg: *angle_deg, axis: *axis, origin: *origin, vertices: *vertices, face: *face })?,
+        CopyXform::Rotate { angle_deg, axis, origin, vertices, face } => {
+            resolve_rotation(ctx, &RotationForm { angle_deg: *angle_deg, axis: *axis, origin: *origin, vertices: *vertices, face: *face })?
+        }
         CopyXform::Scale { factor, origin } => scale_xf(*factor, *origin)?,
         CopyXform::Reflect { normal, origin } => reflect_xf(*normal, *origin)?,
     })

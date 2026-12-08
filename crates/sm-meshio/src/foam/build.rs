@@ -1,11 +1,11 @@
 //! Face-first IR -> [`PolyMesh`]: reorder faces, assign patches and zones, collect the report.
 
-use super::{
-    FoamBuild, FoamError, FoamOptions, FoamPatchType, FoamReport, PatchOrigin, PatchSource, PatchSummary, PolyFaceZone, PolyMesh, PolyPatch, PolyZone, ShapeCounts,
-    ZoneSelect, sanitize,
-};
-use super::warp::split_warped_faces;
 use super::split::{CELL_MAP_FILE, SMALL_DETERMINANT, split_small_determinant};
+use super::warp::split_warped_faces;
+use super::{
+    FoamBuild, FoamError, FoamOptions, FoamPatchType, FoamReport, PatchOrigin, PatchSource, PatchSummary, PolyFaceZone, PolyMesh,
+    PolyPatch, PolyZone, ShapeCounts, ZoneSelect, sanitize,
+};
 use crate::error::{MeshioError, Result};
 use crate::report::{LossItem, LossReport, LossSeverity};
 use crate::smsh::{DeckParams, check_columns};
@@ -86,7 +86,8 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
 
     // ---- face kinds and the internal faces ----------------------------------------------------
     let kinds: Vec<u8> = (0..nf).into_par_iter().map(|f| mesh.face_kind(FaceIx::new(f)).code()).collect();
-    let (k_int, k_bnd, k_nc, k_pc) = (FaceKind::Interior.code(), FaceKind::Boundary.code(), FaceKind::NonConformal.code(), FaceKind::PartitionCut.code());
+    let (k_int, k_bnd, k_nc, k_pc) =
+        (FaceKind::Interior.code(), FaceKind::Boundary.code(), FaceKind::NonConformal.code(), FaceKind::PartitionCut.code());
     if let Some(f) = (0..nf).into_par_iter().find_first(|&f| (kinds[f] == k_int) != (right[f] != NO_CELL)) {
         return Err(MeshioError::Inconsistent(format!("face {f}: kind and right cell disagree (only interior faces have a right cell)")));
     }
@@ -106,7 +107,9 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
     let eligible = |members: &SetMembers| -> Option<Vec<u32>> {
         match members {
             SetMembers::Faces(v) => v.iter().all(|f| kinds[f.get()] == k_bnd).then(|| v.iter().map(|f| f.0).collect()),
-            SetMembers::Sides(v) => v.iter().all(|s| kinds[s.face().get()] == k_bnd && s.side() == Side::Left).then(|| v.iter().map(|s| s.face().0).collect()),
+            SetMembers::Sides(v) => {
+                v.iter().all(|s| kinds[s.face().get()] == k_bnd && s.side() == Side::Left).then(|| v.iter().map(|s| s.face().0).collect())
+            }
             _ => None,
         }
     };
@@ -115,7 +118,12 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
         PatchSource::Sets => {
             for s in mesh.sets().iter().filter(|s| is_face_set(&s.members)) {
                 let Some(faces) = eligible(&s.members) else {
-                    note("foam.set_skipped", LossSeverity::Degraded, s.members.len(), format!("set '{}' holds faces that are not model-boundary faces (or right-side entries)", s.name));
+                    note(
+                        "foam.set_skipped",
+                        LossSeverity::Degraded,
+                        s.members.len(),
+                        format!("set '{}' holds faces that are not model-boundary faces (or right-side entries)", s.name),
+                    );
                     continue;
                 };
                 let idx = patches.len() as u32;
@@ -132,9 +140,19 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
                     }
                 }
                 if overlap > 0 {
-                    note("foam.patch_overlap", LossSeverity::Degraded, overlap, format!("set '{}': faces already claimed by an earlier set", s.name));
+                    note(
+                        "foam.patch_overlap",
+                        LossSeverity::Degraded,
+                        overlap,
+                        format!("set '{}': faces already claimed by an earlier set", s.name),
+                    );
                 }
-                patches.push(PatchBuild { name: s.name.clone(), patch_type: FoamPatchType::Patch, origin: PatchOrigin::Set(s.name.clone()), faces: mine });
+                patches.push(PatchBuild {
+                    name: s.name.clone(),
+                    patch_type: FoamPatchType::Patch,
+                    origin: PatchOrigin::Set(s.name.clone()),
+                    faces: mine,
+                });
             }
         }
         PatchSource::Explicit(specs) => {
@@ -190,7 +208,12 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
                     assigned[f as usize] = idx;
                 }
                 let id = mesh.face_class(FaceIx(faces[0])).entity;
-                patches.push(PatchBuild { name: format!("topo_face_{serial}"), patch_type: FoamPatchType::Patch, origin: PatchOrigin::Classification(id), faces });
+                patches.push(PatchBuild {
+                    name: format!("topo_face_{serial}"),
+                    patch_type: FoamPatchType::Patch,
+                    origin: PatchOrigin::Classification(id),
+                    faces,
+                });
                 i = j;
             }
         }
@@ -202,16 +225,46 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
     let nc_faces = collect(k_nc, false);
     let pc_faces = collect(k_pc, false);
     if !default_faces.is_empty() {
-        note("foam.default_patch", LossSeverity::Info, default_faces.len(), format!("boundary faces no patch claims go to '{}'", opts.default_patch));
-        patches.push(PatchBuild { name: opts.default_patch.clone(), patch_type: opts.default_patch_type, origin: PatchOrigin::Default, faces: default_faces });
+        note(
+            "foam.default_patch",
+            LossSeverity::Info,
+            default_faces.len(),
+            format!("boundary faces no patch claims go to '{}'", opts.default_patch),
+        );
+        patches.push(PatchBuild {
+            name: opts.default_patch.clone(),
+            patch_type: opts.default_patch_type,
+            origin: PatchOrigin::Default,
+            faces: default_faces,
+        });
     }
     if !nc_faces.is_empty() {
-        note("foam.nonconformal_as_patch", LossSeverity::Degraded, nc_faces.len(), "non-conformal faces are written as the plain patch 'nonConformal' (no AMI/NCC)".into());
-        patches.push(PatchBuild { name: "nonConformal".into(), patch_type: FoamPatchType::Patch, origin: PatchOrigin::NonConformal, faces: nc_faces });
+        note(
+            "foam.nonconformal_as_patch",
+            LossSeverity::Degraded,
+            nc_faces.len(),
+            "non-conformal faces are written as the plain patch 'nonConformal' (no AMI/NCC)".into(),
+        );
+        patches.push(PatchBuild {
+            name: "nonConformal".into(),
+            patch_type: FoamPatchType::Patch,
+            origin: PatchOrigin::NonConformal,
+            faces: nc_faces,
+        });
     }
     if !pc_faces.is_empty() {
-        note("foam.partition_cut_as_patch", LossSeverity::Degraded, pc_faces.len(), "partition cuts are written as the plain patch 'partitionCut'".into());
-        patches.push(PatchBuild { name: "partitionCut".into(), patch_type: FoamPatchType::Patch, origin: PatchOrigin::PartitionCut, faces: pc_faces });
+        note(
+            "foam.partition_cut_as_patch",
+            LossSeverity::Degraded,
+            pc_faces.len(),
+            "partition cuts are written as the plain patch 'partitionCut'".into(),
+        );
+        patches.push(PatchBuild {
+            name: "partitionCut".into(),
+            patch_type: FoamPatchType::Patch,
+            origin: PatchOrigin::PartitionCut,
+            faces: pc_faces,
+        });
     }
     patches.retain(|p| !p.faces.is_empty());
 
@@ -221,7 +274,10 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
             return Err(fe(FoamError::UnknownSet(set.clone())));
         }
         let Some(p) = patches.iter_mut().find(|p| matches!(&p.origin, PatchOrigin::Set(s) if s == set)) else {
-            return Err(fe(FoamError::IneligibleSet { set: set.clone(), detail: "is not a patch of this export (not a boundary face set, or the patch source does not use it)".into() }));
+            return Err(fe(FoamError::IneligibleSet {
+                set: set.clone(),
+                detail: "is not a patch of this export (not a boundary face set, or the patch source does not use it)".into(),
+            }));
         };
         p.patch_type = *ty;
     }
@@ -239,11 +295,21 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
                     if is_planar(mesh, &p.faces, diag) {
                         p.patch_type = FoamPatchType::SymmetryPlane;
                     } else {
-                        note("foam.symmetry_not_planar", LossSeverity::Degraded, p.faces.len(), format!("mirror deck '{}': patch '{}' is not planar, written as a plain patch", d.name, p.name));
+                        note(
+                            "foam.symmetry_not_planar",
+                            LossSeverity::Degraded,
+                            p.faces.len(),
+                            format!("mirror deck '{}': patch '{}' is not planar, written as a plain patch", d.name, p.name),
+                        );
                     }
                 }
                 DeckParams::Translation { .. } | DeckParams::Rotation { .. } if on_a || on_b => {
-                    note("foam.deck_cyclic_not_emitted", LossSeverity::Degraded, p.faces.len(), format!("deck '{}': patch '{}' is a plain patch, no cyclic pair", d.name, p.name));
+                    note(
+                        "foam.deck_cyclic_not_emitted",
+                        LossSeverity::Degraded,
+                        p.faces.len(),
+                        format!("deck '{}': patch '{}' is a plain patch, no cyclic pair", d.name, p.name),
+                    );
                 }
                 _ => {}
             }
@@ -268,7 +334,13 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
     face_of_foam.extend_from_slice(&internal);
     let mut poly_patches = Vec::with_capacity(patches.len());
     for p in &patches {
-        poly_patches.push(PolyPatch { name: p.name.clone(), patch_type: p.patch_type, start_face: face_of_foam.len() as u32, n_faces: p.faces.len() as u32, origin: p.origin.clone() });
+        poly_patches.push(PolyPatch {
+            name: p.name.clone(),
+            patch_type: p.patch_type,
+            start_face: face_of_foam.len() as u32,
+            n_faces: p.faces.len() as u32,
+            origin: p.origin.clone(),
+        });
         face_of_foam.extend_from_slice(&p.faces);
     }
     debug_assert_eq!(face_of_foam.len(), nf);
@@ -369,7 +441,9 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
         for n in &opts.face_zones {
             match mesh.set_by_name(n) {
                 None => return Err(fe(FoamError::UnknownSet(n.clone()))),
-                Some(s) if !is_face_set(&s.members) => return Err(fe(FoamError::IneligibleSet { set: n.clone(), detail: "not a face or side set".into() })),
+                Some(s) if !is_face_set(&s.members) => {
+                    return Err(fe(FoamError::IneligibleSet { set: n.clone(), detail: "not a face or side set".into() }));
+                }
                 Some(_) => {}
             }
         }
@@ -404,7 +478,12 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
                         i += if two { 2 } else { 1 };
                     }
                     if both > 0 {
-                        note("foam.zone_both_sides", LossSeverity::Degraded, both, format!("faceZone '{}': faces listed on both sides keep the left entry", s.name));
+                        note(
+                            "foam.zone_both_sides",
+                            LossSeverity::Degraded,
+                            both,
+                            format!("faceZone '{}': faces listed on both sides keep the left entry", s.name),
+                        );
                     }
                 }
                 _ => continue,
@@ -417,14 +496,23 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
             if clean != s.name {
                 note("foam.name_sanitized", LossSeverity::Info, 1, format!("faceZone '{}' -> '{clean}'", s.name));
             }
-            face_zones.push(PolyFaceZone { name: clean, labels: pairs.iter().map(|p| p.0).collect(), flips: pairs.iter().map(|p| p.1).collect() });
+            face_zones.push(PolyFaceZone {
+                name: clean,
+                labels: pairs.iter().map(|p| p.0).collect(),
+                flips: pairs.iter().map(|p| p.1).collect(),
+            });
         }
         unique(face_zones.iter().map(|z| z.name.as_str()))?;
     }
 
     let ho = (0..nc).into_par_iter().filter(|&c| mesh.high_order_cell(CellIx::new(c)).is_some()).count();
     if ho > 0 {
-        note("foam.high_order_dropped", LossSeverity::Degraded, ho, "high-order cells are written as their linear corners; extra nodes are not written".into());
+        note(
+            "foam.high_order_dropped",
+            LossSeverity::Degraded,
+            ho,
+            "high-order cells are written as their linear corners; extra nodes are not written".into(),
+        );
     }
 
     // ---- report ----------------------------------------------------------------------------------
@@ -443,14 +531,28 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
                 a
             },
         )
-        .reduce(|| [0u64; 5], |mut a, b| {
-            for i in 0..5 {
-                a[i] += b[i];
-            }
-            a
-        });
+        .reduce(
+            || [0u64; 5],
+            |mut a, b| {
+                for i in 0..5 {
+                    a[i] += b[i];
+                }
+                a
+            },
+        );
     let mut counts = counts;
-    let mut poly = PolyMesh { points, face_offsets, face_points, owner, neighbour, n_cells: nc as u32, patches: poly_patches, cell_zones, face_zones, cell_map: Vec::new() };
+    let mut poly = PolyMesh {
+        points,
+        face_offsets,
+        face_points,
+        owner,
+        neighbour,
+        n_cells: nc as u32,
+        patches: poly_patches,
+        cell_zones,
+        face_zones,
+        cell_map: Vec::new(),
+    };
     let mut point_of_foam = point_of_foam;
     let mut n_int = n_int;
     let mut warp_report = None;
@@ -498,7 +600,9 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
                 "foam.small_det_2d_unsplit",
                 LossSeverity::Degraded,
                 info.unsplit_2d as usize,
-                format!("cells with checkMesh determinant < {SMALL_DETERMINANT} in a 2D case (empty or wedge patches): not split, since the split fails checkMesh's 2D edge-alignment check (the unsplit cells fail its determinant check instead; the exporter keeps the exact cells)"),
+                format!(
+                    "cells with checkMesh determinant < {SMALL_DETERMINANT} in a 2D case (empty or wedge patches): not split, since the split fails checkMesh's 2D edge-alignment check (the unsplit cells fail its determinant check instead; the exporter keeps the exact cells)"
+                ),
             );
         }
         if info.unsplit > 0 {
@@ -506,7 +610,9 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
                 "foam.small_det_unsplit",
                 LossSeverity::Degraded,
                 info.unsplit as usize,
-                format!("cells with checkMesh determinant < {SMALL_DETERMINANT} that cannot be split (faces not a closed manifold, a face pyramid around the centroid has non-positive volume, or the split would not improve the worst determinant): written unsplit"),
+                format!(
+                    "cells with checkMesh determinant < {SMALL_DETERMINANT} that cannot be split (faces not a closed manifold, a face pyramid around the centroid has non-positive volume, or the split would not improve the worst determinant): written unsplit"
+                ),
             );
         }
         if !info.split_cells.is_empty() {
@@ -558,11 +664,23 @@ pub fn build_polymesh(mesh: &dyn MeshRead, opts: &FoamOptions) -> Result<FoamBui
         n_cells: u64::from(poly.n_cells),
         n_faces: poly.n_faces() as u64,
         n_internal_faces: n_int as u64,
-        shape_counts: ShapeCounts { hexahedra: counts[0], prisms: counts[1], pyramids: counts[2], tetrahedra: counts[3], polyhedra: counts[4] },
+        shape_counts: ShapeCounts {
+            hexahedra: counts[0],
+            prisms: counts[1],
+            pyramids: counts[2],
+            tetrahedra: counts[3],
+            polyhedra: counts[4],
+        },
         patches: poly
             .patches
             .iter()
-            .map(|p| PatchSummary { name: p.name.clone(), patch_type: p.patch_type, start_face: p.start_face, n_faces: p.n_faces, origin: p.origin.clone() })
+            .map(|p| PatchSummary {
+                name: p.name.clone(),
+                patch_type: p.patch_type,
+                start_face: p.start_face,
+                n_faces: p.n_faces,
+                origin: p.origin.clone(),
+            })
             .collect(),
         loss,
         warp: warp_report,

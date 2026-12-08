@@ -15,6 +15,5 @@ mod types;
 pub use op::{MeshSmooth, MeshSmoothPreview, SmoothPlugin};
 pub use smooth::{apply_outcome, smooth};
 pub use types::{
-    Method, NodeSelect, Objective, QualityStats, Schedule, SmoothError, SmoothInput, SmoothOutcome, SmoothReport,
-    SmoothRequest,
+    Method, NodeSelect, Objective, QualityStats, Schedule, SmoothError, SmoothInput, SmoothOutcome, SmoothReport, SmoothRequest,
 };

@@ -21,7 +21,8 @@ use crate::derived::TopologyViewExt;
 use crate::error::TopoError;
 use crate::lineage::LineageLog;
 use crate::types::{
-    Carrier, CellFlags, CoedgeKey, Dim, EntityState, FacePair, Incidence, LineageKind, LineageRecord, ModKind, OpId, OpSummary, ShellKind, Side, Sense, SurfaceCarrier,
+    Carrier, CellFlags, CoedgeKey, Dim, EntityState, FacePair, Incidence, LineageKind, LineageRecord, ModKind, OpId, OpSummary, Sense,
+    ShellKind, Side, SurfaceCarrier,
 };
 use crate::validate;
 use crate::view::{EdgeUse, NO_CARRIER, TopologyView};
@@ -230,7 +231,12 @@ impl CellComplex {
     }
 
     fn mark(&self) -> Mark {
-        Mark { journal: self.journal.len(), lineage: self.lineage.len(), curves: self.shapes.curve_count(), surfaces: self.shapes.surface_count() }
+        Mark {
+            journal: self.journal.len(),
+            lineage: self.lineage.len(),
+            curves: self.shapes.curve_count(),
+            surfaces: self.shapes.surface_count(),
+        }
     }
 
     /// Run `f` as one atomic operator: on error everything it did is rolled back.
@@ -581,7 +587,11 @@ impl CellComplex {
         self.set_state(id, state);
         self.set_tol_raw(id, None);
         if let Some((Dim::Face, _)) = self.locate(id) {
-            let doomed: Vec<FacePair> = self.pair_by_face.get(&id).map(|v| v.iter().copied().filter(|p| p.status != crate::types::Coincidence::Merged).collect()).unwrap_or_default();
+            let doomed: Vec<FacePair> = self
+                .pair_by_face
+                .get(&id)
+                .map(|v| v.iter().copied().filter(|p| p.status != crate::types::Coincidence::Merged).collect())
+                .unwrap_or_default();
             for p in doomed {
                 self.del_pair(p.a, p.b);
             }
@@ -643,10 +653,14 @@ impl CellComplex {
                     self.set_shell_raw((v, *n), Some(*k));
                 }
             }
-            let mut row: Vec<Incidence> = self.row(v).iter().map(|e| match map.get(&e.ring) {
-                Some(n) => Incidence { ring: *n, ..*e },
-                None => *e,
-            }).collect();
+            let mut row: Vec<Incidence> = self
+                .row(v)
+                .iter()
+                .map(|e| match map.get(&e.ring) {
+                    Some(n) => Incidence { ring: *n, ..*e },
+                    None => *e,
+                })
+                .collect();
             normalize_row(Dim::Volume, &mut row);
             if row.as_slice() != self.row(v) {
                 self.set_row(v, &row)?;
@@ -792,7 +806,6 @@ impl CellComplex {
             _ => None,
         }
     }
-
 }
 
 /// `a < b`, false if either is NaN (used by operators).
@@ -873,7 +886,8 @@ pub fn canonical_rotate(ring: &mut [Incidence]) {
         best = match best {
             None => Some(i),
             Some(b) => {
-                let less = (0..n).map(|k| (key(&ring[(i + k) % n]), key(&ring[(b + k) % n]))).find(|(x, y)| x != y).is_some_and(|(x, y)| x < y);
+                let less =
+                    (0..n).map(|k| (key(&ring[(i + k) % n]), key(&ring[(b + k) % n]))).find(|(x, y)| x != y).is_some_and(|(x, y)| x < y);
                 Some(if less { i } else { b })
             }
         };
@@ -979,7 +993,6 @@ impl TopologyView for CellComplex {
         }
     }
 }
-
 
 const _: fn() = || {
     fn is_send_sync<T: Send + Sync>() {}

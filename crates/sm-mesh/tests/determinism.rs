@@ -8,8 +8,8 @@ use sm_mesh::{Mesh, MeshBuilder};
 use sm_mesh_api::*;
 use sm_testkit::check::mesh_hash;
 use sm_testkit::determinism::{Fnv, check};
-use std::hash::Hasher;
 use sm_testkit::meshes::all_mesh_fixtures;
+use std::hash::Hasher;
 
 /// Run `f` in a rayon pool of `threads` workers.
 fn pooled<T: Send>(threads: usize, f: impl FnOnce() -> T + Send) -> T {
@@ -109,9 +109,10 @@ fn errors_do_not_depend_on_the_thread_count() {
                     let v = b.add_vertex(sm_core::Point3::new(i as f64, j as f64, k as f64)).unwrap();
                     // Unclassified vertices at several places: the first is vertex 5.
                     if v.get() % 977 != 5 {
-                        b.set_class(MeshEntityRef::Vertex(v), Classification::on(
-                            sm_core::EntityId::new(sm_core::EntityKind::TopoVolume, 1).unwrap(),
-                        ))
+                        b.set_class(
+                            MeshEntityRef::Vertex(v),
+                            Classification::on(sm_core::EntityId::new(sm_core::EntityKind::TopoVolume, 1).unwrap()),
+                        )
                         .unwrap();
                     }
                 }

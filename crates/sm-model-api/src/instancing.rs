@@ -209,7 +209,9 @@ impl Layout {
     /// Slot center relative to the lattice origin.
     pub fn offset(&self, ix: SlotIx) -> Vector3 {
         match *self {
-            Layout::Cartesian { pitch, .. } => Vector3::new(f64::from(ix.i) * pitch.x, f64::from(ix.j) * pitch.y, f64::from(ix.k) * pitch.z),
+            Layout::Cartesian { pitch, .. } => {
+                Vector3::new(f64::from(ix.i) * pitch.x, f64::from(ix.j) * pitch.y, f64::from(ix.k) * pitch.z)
+            }
             Layout::Hex { pitch, orient, dz, .. } => {
                 let (q, r) = (f64::from(ix.i), f64::from(ix.j));
                 let h = 3f64.sqrt() / 2.0;
@@ -745,7 +747,8 @@ impl Model {
                 }
                 PathStep::Member { cluster, ix } => {
                     let c = self.instancing.clusters.get(cluster).ok_or(ModelError::Unknown(*cluster))?;
-                    let m = c.members.get(*ix as usize).ok_or_else(|| ModelError::Invalid(format!("cluster {cluster} has no member {ix}")))?;
+                    let m =
+                        c.members.get(*ix as usize).ok_or_else(|| ModelError::Invalid(format!("cluster {cluster} has no member {ix}")))?;
                     out.push(&m.recolor);
                 }
             }
@@ -925,7 +928,13 @@ impl FlatModel {
             }
             for c in &self.clips {
                 eat(c.volume.to_raw());
-                c.placement.transform.m.iter().flatten().chain([&c.placement.transform.t.x, &c.placement.transform.t.y, &c.placement.transform.t.z]).for_each(|v| eat(num(*v)));
+                c.placement
+                    .transform
+                    .m
+                    .iter()
+                    .flatten()
+                    .chain([&c.placement.transform.t.x, &c.placement.transform.t.y, &c.placement.transform.t.z])
+                    .for_each(|v| eat(num(*v)));
                 eat(u64::from(c.placement.orientation_reversed));
                 eat(opt(c.outer));
             }
@@ -957,7 +966,15 @@ impl<'a> Walk<'a> {
         Ok(())
     }
 
-    fn go(&mut self, fill: Fill, at: Transform, path: &mut InstancePath, levels: &mut Vec<&'a ColorMap>, clip: Option<u32>, depth: usize) -> Result<()> {
+    fn go(
+        &mut self,
+        fill: Fill,
+        at: Transform,
+        path: &mut InstancePath,
+        levels: &mut Vec<&'a ColorMap>,
+        clip: Option<u32>,
+        depth: usize,
+    ) -> Result<()> {
         if depth > MAX_DEPTH {
             return Err(ModelError::Invalid("instancing nesting too deep".into()));
         }
@@ -972,7 +989,8 @@ impl<'a> Walk<'a> {
                 let plix = self.out.placements.len() as u32;
                 let overrides = self.m.matching_overrides(path);
                 for v in &proto.volumes {
-                    let mut c = self.m.volume_color.get(v).copied().ok_or_else(|| ModelError::Invalid(format!("volume {v} has no color")))?;
+                    let mut c =
+                        self.m.volume_color.get(v).copied().ok_or_else(|| ModelError::Invalid(format!("volume {v} has no color")))?;
                     for lv in levels.iter().rev() {
                         c = lv.apply_volume(*v, c);
                     }

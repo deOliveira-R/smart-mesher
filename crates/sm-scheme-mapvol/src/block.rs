@@ -225,7 +225,13 @@ fn signed_volume(b: &Block) -> f64 {
 
 /// The lattice for the frame `verts`: boundary keys and positions from the grids (checked for
 /// agreement on shared nodes), interior keys assigned, interior positions not yet computed.
-fn lattice(owner: EntityId, grids: &[&NodeGrid], corners: &[[EntityId; 4]], verts: &[EntityId; 8], point: &dyn Fn(NodeKey) -> Option<Point3>) -> Result<Block, Failure> {
+fn lattice(
+    owner: EntityId,
+    grids: &[&NodeGrid],
+    corners: &[[EntityId; 4]],
+    verts: &[EntityId; 8],
+    point: &dyn Fn(NodeKey) -> Option<Point3>,
+) -> Result<Block, Failure> {
     let by_corners: BTreeMap<[EntityId; 4], usize> = corners
         .iter()
         .enumerate()
@@ -252,7 +258,8 @@ fn lattice(owner: EntityId, grids: &[&NodeGrid], corners: &[[EntityId; 4]], vert
         let mut key = [ca, cb, cd, ce];
         key.sort_unstable();
         let fi = *by_corners.get(&key).ok_or(Failure { kind: FailureKind::Unsupported, reason: "no face over a lattice face".into() })?;
-        let o = orient(&corners[fi], ca, cb, cd).ok_or(Failure { kind: FailureKind::Unsupported, reason: "a face grid does not match the block corners".into() })?;
+        let o = orient(&corners[fi], ca, cb, cd)
+            .ok_or(Failure { kind: FailureKind::Unsupported, reason: "a face grid does not match the block corners".into() })?;
         let g = grids[fi];
         let (nu, nv) = if o.u_along_i { (g.ni, g.nj) } else { (g.nj, g.ni) };
         views.push((fi, o, nu, nv));
@@ -267,7 +274,10 @@ fn lattice(owner: EntityId, grids: &[&NodeGrid], corners: &[[EntityId; 4]], vert
             _ => (n[0], n[1]),
         };
         if (views[idx].2, views[idx].3) != expect(au, av) {
-            return fail(FailureKind::Constraint, format!("faces disagree on the interval counts: lattice {n:?}, a face has {} x {} nodes", views[idx].2, views[idx].3));
+            return fail(
+                FailureKind::Constraint,
+                format!("faces disagree on the interval counts: lattice {n:?}, a face has {} x {} nodes", views[idx].2, views[idx].3),
+            );
         }
     }
     if n.contains(&0) || (n[0] + 1).checked_mul(n[1] + 1).and_then(|x| x.checked_mul(n[2] + 1)).is_none_or(|t| t >= 1 << 31) {
@@ -393,7 +403,8 @@ fn tfi(b: &mut Block) -> Result<(), Failure> {
         out
     };
     let interior = (n[0] - 1) * (n[1] - 1) * (n[2] - 1);
-    let slabs: Vec<Vec<V3>> = if interior >= PAR_MIN { (1..n[2]).into_par_iter().map(slab).collect() } else { (1..n[2]).map(slab).collect() };
+    let slabs: Vec<Vec<V3>> =
+        if interior >= PAR_MIN { (1..n[2]).into_par_iter().map(slab).collect() } else { (1..n[2]).map(slab).collect() };
     for (s, vals) in slabs.into_iter().enumerate() {
         let k = s + 1;
         let mut it = vals.into_iter();
@@ -438,11 +449,7 @@ fn check_orientation(b: &Block) -> Result<(), Failure> {
         None
     };
     let cells = n[0] * n[1] * n[2];
-    let first = if cells >= PAR_MIN {
-        (0..n[2]).into_par_iter().find_map_first(bad_in_slab)
-    } else {
-        (0..n[2]).find_map(bad_in_slab)
-    };
+    let first = if cells >= PAR_MIN { (0..n[2]).into_par_iter().find_map_first(bad_in_slab) } else { (0..n[2]).find_map(bad_in_slab) };
     match first {
         Some(c) => fail(FailureKind::Quality, format!("the transfinite map inverts or collapses the hexahedron {c:?}")),
         None => Ok(()),

@@ -127,7 +127,11 @@ impl<'a> Lexer<'a> {
             return Ok(Some(Tok::Str(s)));
         }
         let start = self.pos;
-        while self.src.get(self.pos).is_some_and(|c| !matches!(c, b' ' | b'\t' | b'\r' | b'\n' | 0x0b | 0x0c | b'(' | b')' | b'{' | b'}' | b';' | b'"')) {
+        while self
+            .src
+            .get(self.pos)
+            .is_some_and(|c| !matches!(c, b' ' | b'\t' | b'\r' | b'\n' | 0x0b | 0x0c | b'(' | b')' | b'{' | b'}' | b';' | b'"'))
+        {
             self.pos += 1;
         }
         let w = std::str::from_utf8(&self.src[start..self.pos]).map_err(|_| self.err("token is not UTF-8"))?;
@@ -460,7 +464,8 @@ pub fn parse_polymesh(files: &[FoamFile]) -> Result<PolyMesh> {
     let mut patches = Vec::new();
     for p in raw {
         let ty = p.ty.ok_or_else(|| mal(format!("patch '{}' has no type", p.name)))?;
-        let patch_type = FoamPatchType::from_word(&ty).ok_or_else(|| fe(FoamError::Unsupported(format!("patch type '{ty}' (patch '{}')", p.name))))?;
+        let patch_type =
+            FoamPatchType::from_word(&ty).ok_or_else(|| fe(FoamError::Unsupported(format!("patch type '{ty}' (patch '{}')", p.name))))?;
         let (Some(n), Some(start)) = (p.n, p.start) else { return Err(mal(format!("patch '{}' needs nFaces and startFace", p.name))) };
         if u64::from(n) + u64::from(start) > n_faces {
             return Err(mal(format!("patch '{}' runs past the {n_faces} faces", p.name)));

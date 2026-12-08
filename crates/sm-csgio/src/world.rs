@@ -1,16 +1,17 @@
 //! [`ImportedCsg`]: a flattened, canonical CSG model that tracks through `AnalyticTracker`.
 
+use crate::ImportError;
 use crate::error::{CellSource, OverlapFinding};
 use crate::instantiate::{Instantiated, instantiate};
 use crate::ir::{BoundaryFlag, CsgIr, Sign};
 use crate::names::{VOID_REGION, resolve_region_names};
-use crate::ImportError;
 use sm_core::{Aabb, EntityId};
 use sm_geom_api::{CsgCell, GeomAppend, HalfSpace, MemoryStore, SurfaceDef};
 use sm_rt::{AnalyticTracker, AnalyticTrackerBuilder, MAX_FLAT_CELLS, check_overlaps};
 use sm_rt_api::{
-    BoundaryDef, BoundarySelector, BoundarySpec, BuildInput, BuildOptions, BuildReport, ComplementPolicy, ComponentId, ComponentKind, ContentHash, ContentHasher, CsgCellDef, CsgLeafInput, CsgRegion, HierInput,
-    InstancePolicy, LeafInput, ResponseKind, Tracker, WorldSpec,
+    BoundaryDef, BoundarySelector, BoundarySpec, BuildInput, BuildOptions, BuildReport, ComplementPolicy, ComponentId, ComponentKind,
+    ContentHash, ContentHasher, CsgCellDef, CsgLeafInput, CsgRegion, HierInput, InstancePolicy, LeafInput, ResponseKind, Tracker,
+    WorldSpec,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -150,13 +151,22 @@ impl ImportedCsg {
         for d in &defs {
             ids.push(store.add_surface(d.clone()).map_err(|e| ImportError::Invalid(format!("surface: {e}")))?);
         }
-        let mut keyed: Vec<(String, _, CellSource)> = cells.into_iter().map(|c| (cell_name(&names, c.material), c.terms, c.source)).collect();
+        let mut keyed: Vec<(String, _, CellSource)> =
+            cells.into_iter().map(|c| (cell_name(&names, c.material), c.terms, c.source)).collect();
         keyed.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(&b.2)));
         let mut out = Vec::with_capacity(keyed.len());
         let mut sources = Vec::with_capacity(keyed.len());
         for (name, terms, source) in keyed {
             let terms: Vec<CsgCell> =
-                terms.iter().map(|t| CsgCell::new(t.iter().map(|(s, pos)| HalfSpace { surface: ids[*s as usize], sign: if *pos { Sign::Positive } else { Sign::Negative } }))).collect();
+                terms
+                    .iter()
+                    .map(|t| {
+                        CsgCell::new(t.iter().map(|(s, pos)| HalfSpace {
+                            surface: ids[*s as usize],
+                            sign: if *pos { Sign::Positive } else { Sign::Negative },
+                        }))
+                    })
+                    .collect();
             out.push(CsgCellDef::new(CsgRegion::new(terms), name));
             sources.push(source);
         }
@@ -170,7 +180,13 @@ impl ImportedCsg {
                 BoundaryFlag::White => BoundaryDef::Respond(ResponseKind::White),
                 BoundaryFlag::Reflective => {
                     if !matches!(defs[i], SurfaceDef::Plane(_)) {
-                        warnings.push(Warning { code: "import.reflective_curved", message: format!("surface {i} of the flat model is reflective but not planar; reflection is exact on planes only"), point: None });
+                        warnings.push(Warning {
+                            code: "import.reflective_curved",
+                            message: format!(
+                                "surface {i} of the flat model is reflective but not planar; reflection is exact on planes only"
+                            ),
+                            point: None,
+                        });
                     }
                     BoundaryDef::Reflect
                 }
@@ -290,13 +306,22 @@ impl ImportedCsg {
                     let cells = parse_cells(&i.message);
                     // Overlaps come from the plain leaf, whose cells are exactly the `n` flat cells.
                     debug_assert!(cells.is_none_or(|(a, b)| a < n && b < n), "overlap names a cell beyond the flat cells: {}", i.message);
-                    let found = point.zip(cells).and_then(|(point, (a, b))| Some(OverlapFinding { point, a: self.sources.get(a)?.clone(), b: self.sources.get(b)?.clone() }));
+                    let found = point.zip(cells).and_then(|(point, (a, b))| {
+                        Some(OverlapFinding { point, a: self.sources.get(a)?.clone(), b: self.sources.get(b)?.clone() })
+                    });
                     match found {
                         Some(f) => out.overlaps.push(f),
                         None => build.push(i),
                     }
                 }
-                "csg.gap" => out.warnings.push(Warning { code: "import.gap", message: format!("no cell contains the point; the space between cells is not part of the model{}", seed_note(&i.message)), point }),
+                "csg.gap" => out.warnings.push(Warning {
+                    code: "import.gap",
+                    message: format!(
+                        "no cell contains the point; the space between cells is not part of the model{}",
+                        seed_note(&i.message)
+                    ),
+                    point,
+                }),
                 "csg.unbounded" => out.warnings.push(Warning { code: "import.unbounded", message: i.message, point }),
                 _ => build.push(i),
             }

@@ -290,17 +290,29 @@ fn unsupported(id: u32, what: String) -> CsgbrepError {
 impl Placer<'_> {
     /// Store id of `def` placed by `t`, and whether the sense is reversed.
     fn store(&mut self, deck_id: u32, def: &SurfaceDef, t: &Transform, flag: BoundaryFlag) -> Result<(usize, bool), CsgbrepError> {
-        let (mut moved, sense) = if *t == Transform::IDENTITY { (def.clone(), Sense::Forward) } else { def.transformed(t).map_err(|e| CsgbrepError::Invalid(format!("surface {deck_id}: cannot place: {e}")))? };
+        let (mut moved, sense) = if *t == Transform::IDENTITY {
+            (def.clone(), Sense::Forward)
+        } else {
+            def.transformed(t).map_err(|e| CsgbrepError::Invalid(format!("surface {deck_id}: cannot place: {e}")))?
+        };
         let mut flip = sense == Sense::Reversed;
         if let SurfaceDef::Implicit(ImplicitDef::Quadric(q)) = &moved {
-            let c = classify(q, DeckSurface { id: deck_id, line: None }).map_err(|e| CsgbrepError::Unsupported { line: None, what: e.to_string() })?;
+            let c = classify(q, DeckSurface { id: deck_id, line: None })
+                .map_err(|e| CsgbrepError::Unsupported { line: None, what: e.to_string() })?;
             match c.surfaces.as_slice() {
                 [s @ (SurfaceDef::Plane(_) | SurfaceDef::Cylinder(_))] => {
                     moved = s.clone();
                     flip ^= c.sign < 0.0;
                 }
-                [SurfaceDef::Sphere(_)] => return Err(unsupported(deck_id, "a quadric that is a sphere needs the sphere cut tool (W4-BOOL-TOOLS)".into())),
-                [SurfaceDef::EllipticCylinder(_)] => return Err(unsupported(deck_id, "a quadric that is an elliptic cylinder needs the elliptic cut tool (W4-BOOL-TOOLS)".into())),
+                [SurfaceDef::Sphere(_)] => {
+                    return Err(unsupported(deck_id, "a quadric that is a sphere needs the sphere cut tool (W4-BOOL-TOOLS)".into()));
+                }
+                [SurfaceDef::EllipticCylinder(_)] => {
+                    return Err(unsupported(
+                        deck_id,
+                        "a quadric that is an elliptic cylinder needs the elliptic cut tool (W4-BOOL-TOOLS)".into(),
+                    ));
+                }
                 _ => return Err(unsupported(deck_id, "a quadric that is a cone needs the cone cut tool (W4-BOOL-TOOLS)".into())),
             }
         }
@@ -312,7 +324,9 @@ impl Placer<'_> {
             }
             SurfaceDef::Cylinder(c) => moved = canonical_cylinder(c)?,
             SurfaceDef::Sphere(_) => return Err(unsupported(deck_id, "a sphere needs the sphere cut tool (W4-BOOL-TOOLS)".into())),
-            SurfaceDef::Cone(_) | SurfaceDef::EllipticCone(_) => return Err(unsupported(deck_id, "a cone needs the cone cut tool (W4-BOOL-TOOLS)".into())),
+            SurfaceDef::Cone(_) | SurfaceDef::EllipticCone(_) => {
+                return Err(unsupported(deck_id, "a cone needs the cone cut tool (W4-BOOL-TOOLS)".into()));
+            }
             SurfaceDef::Torus(_) => return Err(unsupported(deck_id, "a torus needs the torus cut tool (W4-BOOL-TOOLS)".into())),
             other => return Err(unsupported(deck_id, format!("surface kind {other:?} is not supported by the import"))),
         }
@@ -444,7 +458,21 @@ impl Placer<'_> {
             }
             None => {
                 let geometry = LatticeGeom { dims: lat.dims, pitch: lat.pitch, lower_left: lat.lower_left };
-                self.lattices.insert(id, LatticePlacement { geometry, hex: None, id, xf: *t, parent, placements: 1, parents_differ: false, rotated, universes: lat.universes.clone(), clips: clips.to_vec() });
+                self.lattices.insert(
+                    id,
+                    LatticePlacement {
+                        geometry,
+                        hex: None,
+                        id,
+                        xf: *t,
+                        parent,
+                        placements: 1,
+                        parents_differ: false,
+                        rotated,
+                        universes: lat.universes.clone(),
+                        clips: clips.to_vec(),
+                    },
+                );
             }
         }
     }
@@ -540,8 +568,29 @@ impl Placer<'_> {
             }
             None => {
                 let geometry = LatticeGeom { dims: [l.n_rings, 1, l.n_axial], pitch: [l.pitch, l.pitch, l.z_pitch], lower_left: l.center };
-                let hex = HexGeom { orientation: l.orientation, n_rings: l.n_rings, n_axial: l.n_axial, pitch: l.pitch, z_pitch: l.z_pitch, center: l.center };
-                self.lattices.insert(id, LatticePlacement { geometry, hex: Some(hex), id, xf: *t, parent, placements: 1, parents_differ: false, rotated, universes: l.universes.clone(), clips: clips.to_vec() });
+                let hex = HexGeom {
+                    orientation: l.orientation,
+                    n_rings: l.n_rings,
+                    n_axial: l.n_axial,
+                    pitch: l.pitch,
+                    z_pitch: l.z_pitch,
+                    center: l.center,
+                };
+                self.lattices.insert(
+                    id,
+                    LatticePlacement {
+                        geometry,
+                        hex: Some(hex),
+                        id,
+                        xf: *t,
+                        parent,
+                        placements: 1,
+                        parents_differ: false,
+                        rotated,
+                        universes: l.universes.clone(),
+                        clips: clips.to_vec(),
+                    },
+                );
             }
         }
     }
@@ -560,8 +609,13 @@ impl Placer<'_> {
         for k in 0..l.n_axial {
             for ring in 0..l.n_rings {
                 for pos in 0..HexLattice::ring_len(l.n_rings, ring) as u32 {
-                    let (q, r) = HexLattice::ring_axial(l.orientation, l.n_rings, ring, pos).ok_or_else(|| invalid("hex lattice index out of range"))?;
-                    let uid = l.flat_index(k, ring, pos).and_then(|i| l.universes.get(i)).copied().ok_or_else(|| invalid("hex lattice universes do not match its size"))?;
+                    let (q, r) = HexLattice::ring_axial(l.orientation, l.n_rings, ring, pos)
+                        .ok_or_else(|| invalid("hex lattice index out of range"))?;
+                    let uid = l
+                        .flat_index(k, ring, pos)
+                        .and_then(|i| l.universes.get(i))
+                        .copied()
+                        .ok_or_else(|| invalid("hex lattice universes do not match its size"))?;
                     let mut parts: Vec<Expr> = clips.to_vec();
                     parts.extend(self.hex_prism(l, q, r, t)?);
                     if bounded_z {
@@ -702,9 +756,15 @@ pub fn place(ir: &CsgIr, material_names: &BTreeMap<u32, String>, max_cells: usiz
             return Err(CsgbrepError::Invalid(format!("cell {id} uses undefined material {m}")));
         }
         match &c.fill {
-            Fill::Universe { id: u, .. } if !by_universe.contains_key(u) => return Err(CsgbrepError::Invalid(format!("cell {id} fills with undefined universe {u}"))),
-            Fill::Lattice { id: l, .. } if !ir.lattices.contains_key(l) && !ir.hex_lattices.contains_key(l) => return Err(CsgbrepError::Invalid(format!("cell {id} fills with undefined lattice {l}"))),
-            Fill::Lattice { id: l, .. } if ir.lattices.contains_key(l) && ir.hex_lattices.contains_key(l) => return Err(CsgbrepError::Invalid(format!("id {l} is both a rectangular and a hexagonal lattice"))),
+            Fill::Universe { id: u, .. } if !by_universe.contains_key(u) => {
+                return Err(CsgbrepError::Invalid(format!("cell {id} fills with undefined universe {u}")));
+            }
+            Fill::Lattice { id: l, .. } if !ir.lattices.contains_key(l) && !ir.hex_lattices.contains_key(l) => {
+                return Err(CsgbrepError::Invalid(format!("cell {id} fills with undefined lattice {l}")));
+            }
+            Fill::Lattice { id: l, .. } if ir.lattices.contains_key(l) && ir.hex_lattices.contains_key(l) => {
+                return Err(CsgbrepError::Invalid(format!("id {l} is both a rectangular and a hexagonal lattice")));
+            }
             _ => {}
         }
     }
@@ -764,7 +824,10 @@ pub fn place(ir: &CsgIr, material_names: &BTreeMap<u32, String>, max_cells: usiz
     for (new, old) in order.iter().enumerate() {
         renum[*old as usize] = new as u32;
     }
-    let surfaces = order.iter().map(|o| PSurf { def: p.defs[*o as usize].clone(), flag: p.flags[*o as usize], deck_id: p.deck_ids[*o as usize] }).collect();
+    let surfaces = order
+        .iter()
+        .map(|o| PSurf { def: p.defs[*o as usize].clone(), flag: p.flags[*o as usize], deck_id: p.deck_ids[*o as usize] })
+        .collect();
     let mut cells: Vec<(String, String, PCell)> = p
         .cells
         .iter()

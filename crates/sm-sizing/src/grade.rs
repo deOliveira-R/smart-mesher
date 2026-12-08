@@ -83,10 +83,7 @@ impl Graded {
 impl Node {
     /// Squared distance from `x` to the subtree's bounding box.
     fn box_d2(&self, x: [f64; 3]) -> f64 {
-        (0..3)
-            .map(|k| (self.lo[k] - x[k]).max(x[k] - self.hi[k]).max(0.0))
-            .map(|d| d * d)
-            .sum()
+        (0..3).map(|k| (self.lo[k] - x[k]).max(x[k] - self.hi[k]).max(0.0)).map(|d| d * d).sum()
     }
 }
 

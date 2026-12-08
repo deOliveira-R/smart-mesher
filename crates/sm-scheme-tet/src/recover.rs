@@ -11,7 +11,6 @@
 //! All crossing decisions use symbolic perturbation (generic position); every tet created has
 //! strictly positive exact orientation.
 
-use sm_fmath::FMath;
 use crate::delaunay::Dt;
 use crate::error::TetError;
 use crate::fill::Seeds;
@@ -19,6 +18,7 @@ use crate::flips::FlipScratch;
 use crate::geom::{Pts, V3, add, dot, ori, sanitize, scale, sub};
 use crate::guard::Guard;
 use crate::tds::{FACE, NONE, sorted3};
+use sm_fmath::FMath;
 
 /// Constraint edges and triangles with their owners.
 #[derive(Clone)]
@@ -181,7 +181,6 @@ struct Cavity {
     inner: Vec<u32>,
 }
 
-
 /// Tets crossed by a segment and the crossed faces as `(tet, slot)`.
 type Corridor = (Vec<u32>, Vec<(u32, usize)>);
 
@@ -192,7 +191,26 @@ fn fail(tri: u32, edge: Option<[u32; 2]>, reason: impl Into<String>) -> TetError
 impl<'a> Recover<'a> {
     pub fn new(dt: &'a mut Dt, con: &'a Constraints, guard: &'a Guard<'a>, max_steiner: usize, n_real: u32, attempt: usize) -> Self {
         dt.search_limit = dt.work.load(std::sync::atomic::Ordering::Relaxed).saturating_add(SEARCH_WORK);
-        Self { dt, con, orig: con, complete_mode: false, bnd: crate::steiner::Bnd::default(), n_boundary_steiner: 0, guard, marks: Marks::default(), flips: 0, max_steiner, n_steiner: 0, n_real, hints: Vec::new(), attempt, failed_edges: 0, sc: FlipScratch::default(), buf: Vec::new(), tabu: Vec::new() }
+        Self {
+            dt,
+            con,
+            orig: con,
+            complete_mode: false,
+            bnd: crate::steiner::Bnd::default(),
+            n_boundary_steiner: 0,
+            guard,
+            marks: Marks::default(),
+            flips: 0,
+            max_steiner,
+            n_steiner: 0,
+            n_real,
+            hints: Vec::new(),
+            attempt,
+            failed_edges: 0,
+            sc: FlipScratch::default(),
+            buf: Vec::new(),
+            tabu: Vec::new(),
+        }
     }
 
     /// Input triangle owning constraint edge `(a,b)`: an input edge, or in complete mode a
@@ -762,11 +780,12 @@ impl<'a> Recover<'a> {
                 }
             }
             if let Some((after, _, _, plan)) = best
-                && after < before {
-                    self.dt.apply(&plan)?;
-                    self.flips += 1;
-                    continue;
-                }
+                && after < before
+            {
+                self.dt.apply(&plan)?;
+                self.flips += 1;
+                continue;
+            }
             // 2-3 flips of crossed faces (reshape), best-first, never undone by edge removal.
             let mut best23: Option<(usize, [u32; 2], crate::flips::Plan)> = None;
             for &(t, k) in &faces {
@@ -784,12 +803,13 @@ impl<'a> Recover<'a> {
                 }
             }
             if let Some((after, ne, plan)) = best23
-                && after <= before {
-                    self.dt.apply(&plan)?;
-                    self.flips += 1;
-                    self.tabu.push(ne);
-                    continue;
-                }
+                && after <= before
+            {
+                self.dt.apply(&plan)?;
+                self.flips += 1;
+                self.tabu.push(ne);
+                continue;
+            }
             break;
         }
         Ok(self.dt.tds.find_edge(u, w).is_some())
@@ -897,11 +917,13 @@ impl<'a> Recover<'a> {
             for i in 0..4 {
                 for j in i + 1..4 {
                     let (p, q) = (v[i], v[j]);
-                    if !key.contains(&p) && !key.contains(&q)
+                    if !key.contains(&p)
+                        && !key.contains(&q)
                         && let Some(other) = self.edge_owner(p, q)
-                            && self.edge_hits_face(p, q, key) {
-                                return Err(TetError::SelfIntersection { tri_a: tri.min(other), tri_b: tri.max(other) });
-                            }
+                        && self.edge_hits_face(p, q, key)
+                    {
+                        return Err(TetError::SelfIntersection { tri_a: tri.min(other), tri_b: tri.max(other) });
+                    }
                 }
             }
             for k in 0..4 {
@@ -1182,7 +1204,8 @@ impl<'a> Recover<'a> {
         bverts.dedup();
         // Interior points added earlier that the cavity encloses must be used by the refill
         // unless they are droppable Steiner points; both kinds are candidates.
-        let mut inner: Vec<u32> = r.iter().flat_map(|&t| self.dt.tds.verts[t as usize]).filter(|x| bverts.binary_search(x).is_err()).collect();
+        let mut inner: Vec<u32> =
+            r.iter().flat_map(|&t| self.dt.tds.verts[t as usize]).filter(|x| bverts.binary_search(x).is_err()).collect();
         inner.sort_unstable();
         inner.dedup();
         Ok(Cavity { faces, outside, inner })

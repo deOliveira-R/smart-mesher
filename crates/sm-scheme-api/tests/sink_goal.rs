@@ -3,9 +3,8 @@
 
 use sm_scheme_api::stubs::{brick_setup, registry};
 use sm_scheme_api::{
-    Applicability, Caps, Driver, Firm, Firmness, GenCtx, GenerateFailure, IntervalCtx,
-    IntervalRequest, IntervalSink, MeshInput, MeshIntent, Params, Patch, PlanCtx,
-    ReferenceCornerPicker, ReferenceIntervalSolver, Scheme, SchemeChoice, SchemeDim, Target,
+    Applicability, Caps, Driver, Firm, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalRequest, IntervalSink, MeshInput,
+    MeshIntent, Params, Patch, PlanCtx, ReferenceCornerPicker, ReferenceIntervalSolver, Scheme, SchemeChoice, SchemeDim, Target,
     WholeFaces,
 };
 
@@ -55,14 +54,7 @@ fn solved(goal: f64, req: Option<Firm<IntervalRequest>>) -> u32 {
     let input = MeshInput::new(&topo, &model, &WholeFaces, &sel);
     let mut intent = MeshIntent::default();
     let e = ids.edges[0];
-    intent.set_scheme(
-        e,
-        SchemeChoice::with_params(
-            "goaler",
-            serde_json::json!({ "goal": goal }),
-            Firmness::Hard,
-        ),
-    );
+    intent.set_scheme(e, SchemeChoice::with_params("goaler", serde_json::json!({ "goal": goal }), Firmness::Hard));
     if let Some(r) = req {
         for k in 0..4 {
             intent.set_intervals(ids.edges[k], r);

@@ -96,11 +96,7 @@ fn walk(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf)>) -> io::Result<(
     entries.sort_by_key(|e| e.file_name());
     for e in entries {
         let name = e.file_name().to_string_lossy().into_owned();
-        let rel = if rel.is_empty() {
-            name
-        } else {
-            format!("{rel}/{name}")
-        };
+        let rel = if rel.is_empty() { name } else { format!("{rel}/{name}") };
         if e.file_type()?.is_dir() {
             walk(&e.path(), &rel, out)?;
         } else {
@@ -115,22 +111,15 @@ fn walk(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf)>) -> io::Result<(
 pub fn read_timeline_files(layout: &Layout) -> Result<(BTreeMap<String, String>, LoadReport)> {
     let mut report = LoadReport::default();
     let mut wanted: Vec<(String, PathBuf)> = Vec::new();
-    for (sub, prefix) in [
-        (layout.ops_dir(), "ops"),
-        (layout.heads_dir(), "refs/heads"),
-    ] {
+    for (sub, prefix) in [(layout.ops_dir(), "ops"), (layout.heads_dir(), "refs/heads")] {
         let mut found = Vec::new();
         walk(&sub, prefix, &mut found).map_err(|e| EngineError::io(&sub, e))?;
         for (rel, path) in found {
             let leaf = rel.rsplit('/').next().unwrap_or(&rel);
             let keep = if prefix == "ops" {
-                rel.strip_prefix("ops/")
-                    .and_then(|f| f.strip_suffix(".toml"))
-                    .is_some_and(|h| h.parse::<Hash256>().is_ok())
+                rel.strip_prefix("ops/").and_then(|f| f.strip_suffix(".toml")).is_some_and(|h| h.parse::<Hash256>().is_ok())
             } else {
-                !leaf.ends_with(TMP_SUFFIX)
-                    && !JUNK.contains(&leaf)
-                    && rel.strip_prefix("refs/heads/").is_some_and(valid_ref_name)
+                !leaf.ends_with(TMP_SUFFIX) && !JUNK.contains(&leaf) && rel.strip_prefix("refs/heads/").is_some_and(valid_ref_name)
             };
             if keep {
                 wanted.push((rel, path));
@@ -143,11 +132,8 @@ pub fn read_timeline_files(layout: &Layout) -> Result<(BTreeMap<String, String>,
         let text = fs::read_to_string(path).map_err(|e| EngineError::io(path, e))?;
         Ok((rel.clone(), text))
     };
-    let results: Vec<Result<(String, String)>> = if wanted.len() >= PAR_MIN {
-        wanted.par_iter().map(read).collect()
-    } else {
-        wanted.iter().map(read).collect()
-    };
+    let results: Vec<Result<(String, String)>> =
+        if wanted.len() >= PAR_MIN { wanted.par_iter().map(read).collect() } else { wanted.iter().map(read).collect() };
     let mut files = BTreeMap::new();
     for r in results {
         let (rel, text) = r?; // first error in path order, whatever the scheduling
@@ -176,8 +162,7 @@ pub(crate) struct WriteCtx<'a> {
 
 impl WriteCtx<'_> {
     pub(crate) fn write(&self, path: &Path, data: &[u8]) -> Result<()> {
-        fsio::atomic_write(path, data, self.durability, self.fault)
-            .map_err(|e| EngineError::io(path, e))
+        fsio::atomic_write(path, data, self.durability, self.fault).map_err(|e| EngineError::io(path, e))
     }
     pub(crate) fn remove(&self, path: &Path) -> Result<()> {
         fsio::remove_file(path, self.fault).map_err(|e| EngineError::io(path, e))
@@ -236,16 +221,8 @@ pub(crate) fn sync_refs(
     mid: &mut dyn FnMut() -> Result<()>,
 ) -> Result<()> {
     let now = tl.refs();
-    let changed: Vec<&String> = now
-        .iter()
-        .filter(|(n, h)| on_disk.get(*n) != Some(h))
-        .map(|(n, _)| n)
-        .collect();
-    let gone: Vec<String> = on_disk
-        .keys()
-        .filter(|n| !now.contains_key(*n))
-        .cloned()
-        .collect();
+    let changed: Vec<&String> = now.iter().filter(|(n, h)| on_disk.get(*n) != Some(h)).map(|(n, _)| n).collect();
+    let gone: Vec<String> = on_disk.keys().filter(|n| !now.contains_key(*n)).cloned().collect();
     let remove = |name: &str, on_disk: &mut BTreeMap<String, Hash256>| -> Result<()> {
         let path = layout.timeline_file(&format!("refs/heads/{name}"));
         ctx.remove(&path)?;
@@ -255,9 +232,7 @@ pub(crate) fn sync_refs(
         on_disk.remove(name);
         Ok(())
     };
-    let (early, late): (Vec<String>, Vec<String>) = gone
-        .into_iter()
-        .partition(|g| changed.iter().any(|c| conflicts(g, c)));
+    let (early, late): (Vec<String>, Vec<String>) = gone.into_iter().partition(|g| changed.iter().any(|c| conflicts(g, c)));
     for g in &early {
         remove(g, on_disk)?;
     }
@@ -276,22 +251,11 @@ pub(crate) fn sync_refs(
 
 /// Save a whole timeline into a project directory: every node file that does not exist yet (and
 /// every one in `rewrite`), then the refs.
-pub fn save_timeline(
-    layout: &Layout,
-    tl: &Timeline,
-    rewrite: &[Hash256],
-    durability: Durability,
-) -> Result<()> {
-    let ctx = WriteCtx {
-        durability,
-        fault: None,
-    };
+pub fn save_timeline(layout: &Layout, tl: &Timeline, rewrite: &[Hash256], durability: Durability) -> Result<()> {
+    let ctx = WriteCtx { durability, fault: None };
     let rewrite: BTreeSet<Hash256> = rewrite.iter().copied().collect();
-    let mut todo: Vec<Hash256> = tl
-        .nodes()
-        .map(|(h, _)| h)
-        .filter(|h| rewrite.contains(h) || !layout.timeline_file(&format!("ops/{h}.toml")).exists())
-        .collect();
+    let mut todo: Vec<Hash256> =
+        tl.nodes().map(|(h, _)| h).filter(|h| rewrite.contains(h) || !layout.timeline_file(&format!("ops/{h}.toml")).exists()).collect();
     todo.sort();
     write_nodes(layout, tl, &todo, ctx, |_| {})?;
     let mut disk = read_refs_on_disk(layout)?;
@@ -301,14 +265,10 @@ pub fn save_timeline(
 /// The refs currently stored under `timeline/refs/heads`.
 pub(crate) fn read_refs_on_disk(layout: &Layout) -> Result<BTreeMap<String, Hash256>> {
     let mut found = Vec::new();
-    walk(&layout.heads_dir(), "", &mut found)
-        .map_err(|e| EngineError::io(layout.heads_dir(), e))?;
+    walk(&layout.heads_dir(), "", &mut found).map_err(|e| EngineError::io(layout.heads_dir(), e))?;
     let mut out = BTreeMap::new();
     for (rel, path) in found {
-        if rel.ends_with(TMP_SUFFIX)
-            || JUNK.contains(&rel.rsplit('/').next().unwrap_or(""))
-            || !valid_ref_name(&rel)
-        {
+        if rel.ends_with(TMP_SUFFIX) || JUNK.contains(&rel.rsplit('/').next().unwrap_or("")) || !valid_ref_name(&rel) {
             continue;
         }
         let text = fs::read_to_string(&path).map_err(|e| EngineError::io(&path, e))?;
@@ -336,10 +296,7 @@ mod tests {
     #[test]
     fn layout_maps_timeline_relative_names() {
         let l = Layout::new("/p");
-        assert_eq!(
-            l.timeline_file("refs/heads/feat/x"),
-            PathBuf::from("/p/timeline/refs/heads/feat/x")
-        );
+        assert_eq!(l.timeline_file("refs/heads/feat/x"), PathBuf::from("/p/timeline/refs/heads/feat/x"));
         assert_eq!(l.cache_dir(), PathBuf::from("/p/.cache"));
     }
 }

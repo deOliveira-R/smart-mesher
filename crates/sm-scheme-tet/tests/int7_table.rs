@@ -57,11 +57,26 @@ fn row_with(set: &str, label: &str, inp: &SurfaceInput, opts: &TetOptions<'_>) {
 #[test]
 #[ignore = "round 5 table: four good meshes"]
 fn table_good4() {
-    row_with("good4", "ball icosphere(1,4) h0.1", &input_of(&surf3::icosphere(1.0, 4), 0), &TetOptions { size: SizeSpec::Constant(0.1), ..TetOptions::default() });
+    row_with(
+        "good4",
+        "ball icosphere(1,4) h0.1",
+        &input_of(&surf3::icosphere(1.0, 4), 0),
+        &TetOptions { size: SizeSpec::Constant(0.1), ..TetOptions::default() },
+    );
     let nan_field = |p: [f64; 3]| if p[2] > 0.5 { f64::NAN } else { 0.08 };
-    row_with("good4", "cube(4) NaN/0.08 field", &input_of(&surf3::tri_cube(4), 0), &TetOptions { size: SizeSpec::Field(&nan_field), ..TetOptions::default() });
+    row_with(
+        "good4",
+        "cube(4) NaN/0.08 field",
+        &input_of(&surf3::tri_cube(4), 0),
+        &TetOptions { size: SizeSpec::Field(&nan_field), ..TetOptions::default() },
+    );
     row("good4", "cube_with_cavity(4)", &input_of(&surf3::cube_with_cavity(4), 0));
-    row_with("good4", "ball icosphere(1,3) gradation 1", &input_of(&surf3::icosphere(1.0, 3), 0), &TetOptions { gradation: 1.0, ..TetOptions::default() });
+    row_with(
+        "good4",
+        "ball icosphere(1,3) gradation 1",
+        &input_of(&surf3::icosphere(1.0, 3), 0),
+        &TetOptions { gradation: 1.0, ..TetOptions::default() },
+    );
 }
 
 #[test]

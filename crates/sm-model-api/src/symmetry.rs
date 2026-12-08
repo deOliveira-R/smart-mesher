@@ -10,13 +10,16 @@
 //! the plan, re-keys every table through the lineage, tags the caps as deck faces and records the
 //! generator. After a cut the generators are exactly the decks produced by cuts or declarations.
 
-use sm_fmath::FMath;
 use crate::boundary::{BoundaryKind, Deck, DeckSide};
 use crate::detect::Verification;
 use crate::error::{ModelError, Result, expect_kind};
 use crate::model::Model;
-use crate::xf::{Bins, Turns, GROUP_TOL, GeomCache, Plane, Tolerance, TransformIndex, face_shape_close, transform_face_moments, transforms_close, vec_of, vector_area_sign};
+use crate::xf::{
+    Bins, GROUP_TOL, GeomCache, Plane, Tolerance, TransformIndex, Turns, face_shape_close, transform_face_moments, transforms_close,
+    vec_of, vector_area_sign,
+};
 use sm_core::{EntityId, EntityKind, Point3, Transform, Vector3};
+use sm_fmath::FMath;
 use sm_topo_api::{CutOutcome, Dim, FaceClass, TopologyView, TopologyViewExt};
 use smallvec::SmallVec;
 use std::collections::BTreeSet;
@@ -145,7 +148,14 @@ fn check_plan_shape(plan: &CutPlan) -> Result<()> {
     }
     let want: &[DeckSide] = if plan.spec.deck.is_self_paired() { &[DeckSide::SelfPaired] } else { &[DeckSide::A, DeckSide::B] };
     if plan.half_spaces.len() != want.len() || plan.roles.as_slice() != want {
-        return Err(ModelError::Invalid(format!("cut plan has {} half-spaces and roles {:?}; a {} needs {} with roles {:?}", plan.half_spaces.len(), plan.roles, if want.len() == 1 { "mirror" } else { "slab or wedge" }, want.len(), want)));
+        return Err(ModelError::Invalid(format!(
+            "cut plan has {} half-spaces and roles {:?}; a {} needs {} with roles {:?}",
+            plan.half_spaces.len(),
+            plan.roles,
+            if want.len() == 1 { "mirror" } else { "slab or wedge" },
+            want.len(),
+            want
+        )));
     }
     Ok(())
 }
@@ -220,7 +230,13 @@ pub fn point_group(gens: &[Transform], max: usize) -> Result<Vec<Transform>> {
 
 /// Match faces of `a` to faces of `b` so that `b = g(a)` as regions with opposed outward normals
 /// (`n_B = -g(n_A)`): equal integrated moments of the image, found by spatial binning.
-pub(crate) fn pair_by_moments(c: &mut GeomCache<'_>, a: &[EntityId], b: &[EntityId], g: &Transform, tol: &Tolerance) -> core::result::Result<Vec<(EntityId, EntityId)>, String> {
+pub(crate) fn pair_by_moments(
+    c: &mut GeomCache<'_>,
+    a: &[EntityId],
+    b: &[EntityId],
+    g: &Transform,
+    tol: &Tolerance,
+) -> core::result::Result<Vec<(EntityId, EntityId)>, String> {
     let l = c.length_scale();
     let bm: Vec<_> = b.iter().map(|f| c.face(*f)).collect();
     let mut bins = Bins::new((1e-3 * l).max(100.0 * tol.linear));
@@ -237,7 +253,10 @@ pub(crate) fn pair_by_moments(c: &mut GeomCache<'_>, a: &[EntityId], b: &[Entity
         let img = transform_face_moments(&m, g);
         let p = img.centroid().ok_or_else(|| format!("face {f} has zero area"))?;
         let hit = bins.near(p).into_iter().find(|&i| {
-            !used[i] && bm[i].is_some_and(|bmi| face_shape_close(&img, &bmi, l, tol) && vector_area_sign(img.vector_area, bmi.vector_area, img.area, tol) == -1)
+            !used[i]
+                && bm[i].is_some_and(|bmi| {
+                    face_shape_close(&img, &bmi, l, tol) && vector_area_sign(img.vector_area, bmi.vector_area, img.area, tol) == -1
+                })
         });
         match hit {
             Some(i) => {
@@ -298,7 +317,12 @@ impl Model {
     /// The point part (mirrors, rotations) of the deck generators `gens` must close into a finite
     /// group; translations are not part of the closure.
     fn check_point_closure(&self, gens: &[EntityId]) -> Result<()> {
-        let point: Vec<Transform> = gens.iter().filter_map(|g| self.boundaries.get(g)?.kind.as_deck()).filter(|d| d.order().is_some()).map(Deck::transform).collect();
+        let point: Vec<Transform> = gens
+            .iter()
+            .filter_map(|g| self.boundaries.get(g)?.kind.as_deck())
+            .filter(|d| d.order().is_some())
+            .map(Deck::transform)
+            .collect();
         point_group(&point, MAX_GROUP_ORDER).map(|_| ())
     }
 
@@ -359,7 +383,9 @@ impl Model {
             }
             for f in t.volume_faces(*v) {
                 if let Some(n) = t.face_outline(*f).into_iter().find_map(outside) {
-                    return Err(ModelError::CutInvalid(format!("volume {v} has a corner outside the kept half-space (normal {n:?}); the kernel did not cut it")));
+                    return Err(ModelError::CutInvalid(format!(
+                        "volume {v} has a corner outside the kept half-space (normal {n:?}); the kernel did not cut it"
+                    )));
                 }
             }
         }

@@ -10,11 +10,11 @@
 //! Every column is written one slot per entity over fixed chunks of [`CHUNK`]; there is no
 //! cross-thread accumulation, so the output is bit-identical for any thread count.
 
-use sm_fmath::FMath;
 use crate::error::{QualityError, Result};
 use crate::stats::CHUNK;
 use crate::vec::{DBL_MAX, V, add, cross, dot, norm, scale, sub};
 use rayon::prelude::*;
+use sm_fmath::FMath;
 use sm_mesh_api::{CellIx, Coords, FaceIx, MeshDim, MeshRead, VertexIx, face_geometry};
 
 /// OpenFOAM's `vSmall` (double precision).
@@ -388,10 +388,7 @@ impl Ctx<'_> {
             FvMetric::FaceWarp => self.warp(f),
             FvMetric::FaceConcavity => self.concavity(f),
             FvMetric::EquiangleSkewness => self.equiangle(f),
-            FvMetric::OrthogonalQuality
-            | FvMetric::CellDeterminant
-            | FvMetric::CellAspectRatio
-            | FvMetric::BoundaryFaceCount => f64::NAN,
+            FvMetric::OrthogonalQuality | FvMetric::CellDeterminant | FvMetric::CellAspectRatio | FvMetric::BoundaryFaceCount => f64::NAN,
         }
     }
 
@@ -442,8 +439,7 @@ impl Ctx<'_> {
                 if tr3 <= 0.0 {
                     return 0.0;
                 }
-                let det = mt[0][0] * (mt[1][1] * mt[2][2] - mt[1][2] * mt[2][1])
-                    - mt[0][1] * (mt[1][0] * mt[2][2] - mt[1][2] * mt[2][0])
+                let det = mt[0][0] * (mt[1][1] * mt[2][2] - mt[1][2] * mt[2][1]) - mt[0][1] * (mt[1][0] * mt[2][2] - mt[1][2] * mt[2][0])
                     + mt[0][2] * (mt[1][0] * mt[2][1] - mt[1][1] * mt[2][0]);
                 det / (tr3 * tr3 * tr3)
             }

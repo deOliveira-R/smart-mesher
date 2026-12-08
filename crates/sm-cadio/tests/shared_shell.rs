@@ -105,6 +105,12 @@ fn a_closed_nurbs_face_that_cannot_be_split_is_kept_with_a_warning() {
     assert!(text.contains(lp));
     let text = text.replace(lp, "#19 = EDGE_LOOP('',(#20,#78,#100,#127,#900001,#900002));\n#900001 = ORIENTED_EDGE('',*,*,#21,.T.);\n#900002 = ORIENTED_EDGE('',*,*,#21,.F.);");
     let m = read_step(text.as_bytes(), &ReadOptions::default()).expect("read with a warning");
-    assert!(m.notes.iter().any(|n| n.code == NoteCode::SplitClosedFace && n.severity == NoteSeverity::Warning && n.message.contains("left as is")), "{:?}", m.notes);
+    assert!(
+        m.notes
+            .iter()
+            .any(|n| n.code == NoteCode::SplitClosedFace && n.severity == NoteSeverity::Warning && n.message.contains("left as is")),
+        "{:?}",
+        m.notes
+    );
     assert_eq!(m.solids[0].faces.len(), 3, "the face is not split");
 }

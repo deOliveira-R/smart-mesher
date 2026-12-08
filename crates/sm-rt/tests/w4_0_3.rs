@@ -3,7 +3,10 @@ use sm_core::Aabb;
 use sm_mesh_api::SerialAlloc;
 use sm_mesh_api::reference::hex_block;
 use sm_rt::{MeshTrackerBuilder, read_smrt, write_smrt};
-use sm_rt_api::{BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, ContentHash, ContentHasher, MeshInput, RegionRule, RegionSet, Tracker, TrackerBuilder, TrackerInfo};
+use sm_rt_api::{
+    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, ContentHash, ContentHasher, MeshInput, RegionRule, RegionSet, Tracker,
+    TrackerBuilder, TrackerInfo,
+};
 use sm_testkit::meshes::hex_block_two_volumes;
 
 fn smrt_of(mesh: &dyn sm_mesh_api::MeshRead, rule: &RegionRule) -> (Vec<u8>, Box<dyn Tracker>) {
@@ -49,7 +52,8 @@ fn tagged_cell_sets_name_tag_and_round_trip() {
     let plain = RegionRule::ByCellSets(vec!["volume_1".into(), "volume_2".into()]);
     let key = |r: &RegionRule| MeshInput::new(&fx.mesh, r, &bnd, &comp).topology_content_hash();
     assert_ne!(key(&rule), key(&plain));
-    let other = RegionRule::ByTaggedCellSets(vec![RegionSet::new("volume_1", "fuel").with_tag("group", 7), RegionSet::new("volume_2", "water")]);
+    let other =
+        RegionRule::ByTaggedCellSets(vec![RegionSet::new("volume_1", "fuel").with_tag("group", 7), RegionSet::new("volume_2", "water")]);
     assert_ne!(key(&rule), key(&other));
 }
 

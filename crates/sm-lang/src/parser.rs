@@ -54,8 +54,12 @@ pub fn parse(file: u32, text: &str) -> ParseOutput {
 /// Lex and parse with explicit limits.
 pub fn parse_with(file: u32, text: &str, limits: ParseLimits) -> ParseOutput {
     if text.len() > limits.max_source_bytes || text.len() >= u32::MAX as usize {
-        let d = Diagnostic::error("source-too-large", Span::new(file, 0, 0), format!("source is {} bytes, the limit is {}", text.len(), limits.max_source_bytes))
-            .label("not parsed");
+        let d = Diagnostic::error(
+            "source-too-large",
+            Span::new(file, 0, 0),
+            format!("source is {} bytes, the limit is {}", text.len(), limits.max_source_bytes),
+        )
+        .label("not parsed");
         return ParseOutput { script: Script { file, stmts: Vec::new() }, diagnostics: vec![d] };
     }
     let mut diags = Vec::new();
@@ -93,7 +97,8 @@ struct P<'a> {
     declared: BTreeSet<String>,
 }
 
-const IN_HELP: &str = "`in` needs a plural kind keyword on its left (`volumes in Body#1`); to test membership write `contains(set, Volume#2)`";
+const IN_HELP: &str =
+    "`in` needs a plural kind keyword on its left (`volumes in Body#1`); to test membership write `contains(set, Volume#2)`";
 
 /// Words reserved for entity predicates (`faces in Volume#1 where area > 2`, `volumes named "fuel*"`); see `LANGUAGE.md` §5.5.
 /// Cubit's element-type words, reserved as future plural selectors (`all hexes`, `hexes in Volume#1`).
@@ -305,7 +310,8 @@ impl P<'_> {
         if t.tok != Tok::Error {
             let found = self.describe(&t);
             let at = self.blame(&t);
-            let mut d = Diagnostic::error("expected-token", at, format!("expected {what}, found {found}")).label(format!("expected {what}"));
+            let mut d =
+                Diagnostic::error("expected-token", at, format!("expected {what}, found {found}")).label(format!("expected {what}"));
             if t.tok == Tok::In && (what == "`{`" || what.starts_with("`,` or")) {
                 d = d.help(IN_HELP);
             } else if t.tok == Tok::Ident && matches!(what, "the end of the range" | "a serial number" | "a step number") {
@@ -522,27 +528,29 @@ impl P<'_> {
                     && matches!(self.nth(1), Tok::Newline | Tok::Semi | Tok::Eof | Tok::RBrace | Tok::Ident);
                 if is_help {
                     self.bump();
-                    if *self.tok() == Tok::Ident {
-                        StmtKind::Help(Some(self.path("an op or query name")?))
-                    } else {
-                        StmtKind::Help(None)
-                    }
+                    if *self.tok() == Tok::Ident { StmtKind::Help(Some(self.path("an op or query name")?)) } else { StmtKind::Help(None) }
                 } else {
                     let path = self.path("an op or query name")?;
                     if *self.tok() != Tok::LParen {
                         let t = self.cur().clone();
                         let found = self.describe(&t);
                         if t.tok != Tok::Error {
-                            let mut d = Diagnostic::error("expected-token", t.span, format!("expected `(` after `{}`, found {found}", path.dotted()))
-                                .label("a statement is a call `name(args)` or a keyword statement")
-                                .help("calls look like `model.create_brick(x: 1, y: 1, z: 1)`; variables are bound with `let`");
+                            let mut d = Diagnostic::error(
+                                "expected-token",
+                                t.span,
+                                format!("expected `(` after `{}`, found {found}", path.dotted()),
+                            )
+                            .label("a statement is a call `name(args)` or a keyword statement")
+                            .help("calls look like `model.create_brick(x: 1, y: 1, z: 1)`; variables are bound with `let`");
                             if t.tok == Tok::Assign && path.segs.len() == 1 {
                                 let n = &path.segs[0].name;
                                 let v = self.rest_of_line_text();
                                 d = d.help(if self.declared.contains(n) {
                                     format!("`{n}` is already defined: to change its value write `set {n} = {v}`")
                                 } else {
-                                    format!("to define a new variable write `let {n} = {v}`; to change an existing one write `set {n} = {v}`")
+                                    format!(
+                                        "to define a new variable write `let {n} = {v}`; to change an existing one write `set {n} = {v}`"
+                                    )
                                 });
                             }
                             self.push(d);
@@ -573,14 +581,34 @@ impl P<'_> {
                 let found = self.describe(&start);
                 let is_op = matches!(
                     start.tok,
-                    Tok::Plus | Tok::Minus | Tok::Pipe | Tok::Amp | Tok::Star | Tok::Slash | Tok::Percent | Tok::StarStar | Tok::Except | Tok::And | Tok::Or | Tok::EqEq | Tok::NotEq | Tok::Lt | Tok::Le | Tok::Gt | Tok::Ge
+                    Tok::Plus
+                        | Tok::Minus
+                        | Tok::Pipe
+                        | Tok::Amp
+                        | Tok::Star
+                        | Tok::Slash
+                        | Tok::Percent
+                        | Tok::StarStar
+                        | Tok::Except
+                        | Tok::And
+                        | Tok::Or
+                        | Tok::EqEq
+                        | Tok::NotEq
+                        | Tok::Lt
+                        | Tok::Le
+                        | Tok::Gt
+                        | Tok::Ge
                 );
                 let help = if is_op {
                     "a line break ends a statement: put the operator at the end of the previous line, or wrap the whole expression in parentheses"
                 } else {
                     "statements: a call `name(args)`, `let`, `set`, `alias`, `batch`, `if`, `for`, `include`, `print`, `assert`, `help`"
                 };
-                self.push(Diagnostic::error("expected-statement", start.span, format!("expected a statement, found {found}")).label("a statement cannot start here").help(help));
+                self.push(
+                    Diagnostic::error("expected-statement", start.span, format!("expected a statement, found {found}"))
+                        .label("a statement cannot start here")
+                        .help(help),
+                );
                 return Err(());
             }
         };
@@ -1205,7 +1233,10 @@ impl P<'_> {
             _ => {
                 let found = self.describe(&t);
                 let at = self.blame(&t);
-                self.push(Diagnostic::error("expected-expression", at, format!("expected an expression, found {found}")).label("an expression is needed here"));
+                self.push(
+                    Diagnostic::error("expected-expression", at, format!("expected an expression, found {found}"))
+                        .label("an expression is needed here"),
+                );
                 Err(())
             }
         }
@@ -1227,11 +1258,9 @@ impl P<'_> {
         self.skip_nl_before_else();
         if *self.tok() != Tok::Else {
             let at = self.after_last();
-            self.push(
-                Diagnostic::error("missing-else", at, "an `if` expression needs an `else` branch")
-                    .label("expected `else`")
-                    .help("an expression has a value on both paths: `if c { a } else { b }`; to run statements conditionally use an `if` statement"),
-            );
+            self.push(Diagnostic::error("missing-else", at, "an `if` expression needs an `else` branch").label("expected `else`").help(
+                "an expression has a value on both paths: `if c { a } else { b }`; to run statements conditionally use an `if` statement",
+            ));
             return Err(());
         }
         self.bump();
@@ -1381,11 +1410,13 @@ impl P<'_> {
         let name = self.text_of(kind_span).to_owned();
         let kind = kinds::kind_from_singular(&name);
         if kind.is_none() {
-            let mut d = Diagnostic::error("unknown-entity-kind", kind_span, format!("unknown entity kind `{name}`")).label("not an entity kind");
+            let mut d =
+                Diagnostic::error("unknown-entity-kind", kind_span, format!("unknown entity kind `{name}`")).label("not an entity kind");
             if let Some(s) = suggest(&name, kinds::singular_spellings()) {
                 d = d.help(format!("did you mean `{s}`?"));
             } else {
-                d = d.help("kinds: Vertex, Edge, Face, Volume, Body, Curve, Surface, Color, Group, ... (or a full name such as `MeshCell`)");
+                d = d
+                    .help("kinds: Vertex, Edge, Face, Volume, Body, Curve, Surface, Color, Group, ... (or a full name such as `MeshCell`)");
             }
             self.push(d);
         }
@@ -1421,7 +1452,8 @@ impl P<'_> {
             self.nl -= 1;
             if items.is_empty() && !bad {
                 self.push(
-                    Diagnostic::error("bad-id-range", Span::new(self.file, open.span.lo, close.span.hi), "empty id list").label("list at least one id or range"),
+                    Diagnostic::error("bad-id-range", Span::new(self.file, open.span.lo, close.span.hi), "empty id list")
+                        .label("list at least one id or range"),
                 );
                 bad = true;
             }
@@ -1489,7 +1521,10 @@ impl P<'_> {
         if let Some(st) = step.as_ref().and_then(lit)
             && st < 1
         {
-            self.push(Diagnostic::error("bad-id-range", step.as_ref().map_or(span, |s| s.span), "range step must be at least 1").label("step is zero"));
+            self.push(
+                Diagnostic::error("bad-id-range", step.as_ref().map_or(span, |s| s.span), "range step must be at least 1")
+                    .label("step is zero"),
+            );
             ok = false;
         }
         if let (Some(l), Some(h)) = (lit(&lo_e), lit(&hi_e)) {

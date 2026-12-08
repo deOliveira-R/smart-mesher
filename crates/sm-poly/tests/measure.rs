@@ -40,7 +40,8 @@ fn agree_with_rt(name: &str, mesh: &dyn MeshRead) -> (usize, usize) {
         let mut st = t.init_state(g, Vector3::new(1.0, 0.0, 0.0), None, &mut sc).unwrap();
         if st.cell.get() != c {
             let co = mesh.coords();
-            let mut vs: Vec<usize> = mesh.cell_faces(CellIx::new(c)).iter().flat_map(|sf| mesh.face_vertices(sf.face()).iter().map(|v| v.get())).collect();
+            let mut vs: Vec<usize> =
+                mesh.cell_faces(CellIx::new(c)).iter().flat_map(|sf| mesh.face_vertices(sf.face()).iter().map(|v| v.get())).collect();
             vs.sort_unstable();
             vs.dedup();
             let k = 1.0 / vs.len() as f64;
@@ -83,7 +84,8 @@ fn convexity_rule_agrees_with_sm_rt_cell_by_cell() {
         ("lshape", meshes::tet_lshape(2, 1.0).unwrap()),
     ] {
         for mode in [FaceMode::Planar, FaceMode::Keep] {
-            let (d, _) = dual_ref(&src.mesh, &PolyOptions::new().with_faces(mode), &VertexClassResolver).unwrap_or_else(|e| panic!("{name} {mode:?}: {e}"));
+            let (d, _) = dual_ref(&src.mesh, &PolyOptions::new().with_faces(mode), &VertexClassResolver)
+                .unwrap_or_else(|e| panic!("{name} {mode:?}: {e}"));
             add(&format!("{name}/{mode:?}"), &d);
         }
     }

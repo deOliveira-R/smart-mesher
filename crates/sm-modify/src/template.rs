@@ -66,14 +66,7 @@ fn masks(shape: CellShape, nodes: &[Vec<u8>]) -> Vec<u8> {
 
 fn finish(shape: CellShape, ns: NodeSet, variants: Vec<Vec<(CellShape, Vec<u8>)>>) -> Template {
     let nm = masks(shape, &ns.sets);
-    let variants = variants
-        .into_iter()
-        .map(|v| {
-            v.into_iter()
-                .map(|(cs, nodes)| Child { shape: cs, nodes })
-                .collect()
-        })
-        .collect();
+    let variants = variants.into_iter().map(|v| v.into_iter().map(|(cs, nodes)| Child { shape: cs, nodes }).collect()).collect();
     Template { nodes: ns.sets, variants, nmask: nm }
 }
 
@@ -282,10 +275,7 @@ pub(crate) fn template(shape: CellShape) -> &'static Template {
 
 /// True if `shape` has a template.
 pub(crate) fn supported(shape: CellShape) -> bool {
-    matches!(
-        shape,
-        CellShape::Tet | CellShape::Hex | CellShape::Wedge | CellShape::Pyramid | CellShape::Tri | CellShape::Quad
-    )
+    matches!(shape, CellShape::Tet | CellShape::Hex | CellShape::Wedge | CellShape::Pyramid | CellShape::Tri | CellShape::Quad)
 }
 
 #[cfg(test)]

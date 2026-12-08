@@ -14,7 +14,8 @@ use sm_core::Point3;
 use sm_mesh_api::{FaceIx, MeshRead};
 use sm_rt::{MeshTracker, MeshTrackerBuilder, write_smrt_file};
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, MeshInput, PartitionOptions, RegionRule, Scratch, SurfaceId, TraceOptions, Tracker,
+    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, MeshInput, PartitionOptions, RegionRule, Scratch, SurfaceId, TraceOptions,
+    Tracker,
 };
 use sm_rt_capi::ffi::*;
 use sm_rt_capi::*;
@@ -72,7 +73,11 @@ fn c_handover_flights_equal_the_rust_path_bit_for_bit() {
     bytes.truncate(n);
     std::fs::write(&corrupt, bytes).expect("write corrupt");
 
-    let out = build_and_run_c_args(&crate_dir().join("tests/c/handover.c"), "handover", &[file.to_str().expect("utf8"), corrupt.to_str().expect("utf8")]);
+    let out = build_and_run_c_args(
+        &crate_dir().join("tests/c/handover.c"),
+        "handover",
+        &[file.to_str().expect("utf8"), corrupt.to_str().expect("utf8")],
+    );
     assert!(out.contains("handover: ok"), "{out}");
     // Region names reach the C code: the mesh has two named volumes plus the complement.
     assert!(out.lines().filter(|l| l.starts_with("REGION ")).count() >= 2, "{out}");
@@ -109,7 +114,11 @@ fn opened_tracker_is_the_built_tracker_and_has_names_sets_and_nodes() {
     // SAFETY: live handle and out slot.
     assert_eq!(unsafe { smrt_info(h, &mut info) }, 0);
     let want = t.info().structure_hash.0;
-    assert_eq!(((u128::from(info.structure_hash_hi)) << 64) | u128::from(info.structure_hash_lo), want, "same structure hash as the built tracker");
+    assert_eq!(
+        ((u128::from(info.structure_hash_hi)) << 64) | u128::from(info.structure_hash_lo),
+        want,
+        "same structure hash as the built tracker"
+    );
     let names: Vec<String> = t.regions().0.iter().map(|r| r.name.clone()).collect();
     for (r, want) in names.iter().enumerate() {
         let mut buf = [0u8; 64];
@@ -146,7 +155,10 @@ fn opened_tracker_is_the_built_tracker_and_has_names_sets_and_nodes() {
         assert_eq!(unsafe { smrt_set_regions(h, s, ids.as_mut_ptr(), 8, &mut n) }, 0);
         let want = hv.set_regions(sm_rt_api::MaterialSetId(s as u32)).expect("set");
         assert_eq!(n as usize, want.len());
-        let raw: Vec<i64> = ids[..want.len()].iter().map(|&i| if i == SMRT_COMPLEMENT { i64::from(t.regions().implicit_complement().expect("complement").0) } else { i }).collect();
+        let raw: Vec<i64> = ids[..want.len()]
+            .iter()
+            .map(|&i| if i == SMRT_COMPLEMENT { i64::from(t.regions().implicit_complement().expect("complement").0) } else { i })
+            .collect();
         assert_eq!(raw, want.iter().map(|r| i64::from(r.0)).collect::<Vec<_>>());
     }
     // SAFETY: freed once.
@@ -312,7 +324,15 @@ fn words(h: *const SmrtTracker, threads: usize) -> Vec<u64> {
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
     let cols = &cols;
     pool.install(move || {
-        let r = SmrtRays { x: cols[0].as_ptr(), y: cols[1].as_ptr(), z: cols[2].as_ptr(), u: cols[3].as_ptr(), v: cols[4].as_ptr(), w: cols[5].as_ptr(), start_cell: std::ptr::null() };
+        let r = SmrtRays {
+            x: cols[0].as_ptr(),
+            y: cols[1].as_ptr(),
+            z: cols[2].as_ptr(),
+            u: cols[3].as_ptr(),
+            v: cols[4].as_ptr(),
+            w: cols[5].as_ptr(),
+            start_cell: std::ptr::null(),
+        };
         let mut len = 0u64;
         let h = hp as *const SmrtTracker;
         // SAFETY: arrays hold `n` entries; the null buffer with capacity 0 is the size query.
@@ -351,6 +371,12 @@ fn determinism_runs_and_thread_counts_and_c_output() {
 
     let corrupt = file.with_file_name("corrupt_det.smrt");
     std::fs::write(&corrupt, b"not a tracking image").expect("write");
-    let run = || case_lines(&build_and_run_c_args(&crate_dir().join("tests/c/handover.c"), "handover_det", &[file.to_str().expect("utf8"), corrupt.to_str().expect("utf8")]));
+    let run = || {
+        case_lines(&build_and_run_c_args(
+            &crate_dir().join("tests/c/handover.c"),
+            "handover_det",
+            &[file.to_str().expect("utf8"), corrupt.to_str().expect("utf8")],
+        ))
+    };
     assert_eq!(run(), run(), "the C program prints the same bits on every run");
 }

@@ -102,7 +102,8 @@ fn rotate_90_about_z_maps_vertices_and_keeps_outward_normals() {
 fn rotate_about_an_offset_axis() {
     let mut s = session(cell_complex);
     run(&mut s, &CreateBrick { x: 2.0, y: None, z: None, center: Some([1.0, 0.0, 0.0]) }).expect("brick");
-    run(&mut s, &Rotate { entities: vec![vol1()], axis: [0.0, 0.0, 2.0], angle_deg: 180.0, origin: Some([1.0, 0.0, 0.0]) }).expect("rotate");
+    run(&mut s, &Rotate { entities: vec![vol1()], axis: [0.0, 0.0, 2.0], angle_deg: 180.0, origin: Some([1.0, 0.0, 0.0]) })
+        .expect("rotate");
     // A cube centred on the axis maps onto itself (vertex set unchanged).
     let mut got = vertex_points(&s);
     got.sort_by(|a, b| a.partial_cmp(b).expect("finite"));
@@ -159,7 +160,11 @@ fn scale_brick_cylinder_and_sphere_about_a_point() {
             assert!((g - w).abs() < 1e-12, "{c:?}");
         }
         for k in 0..3 {
-            assert!((m.bbox.lo[k] - ([2.0, -1.0, 0.0][k] - 2.0)).abs() < 1e-12 && (m.bbox.hi[k] - ([2.0, -1.0, 0.0][k] + 2.0)).abs() < 1e-12, "{:?}", m.bbox);
+            assert!(
+                (m.bbox.lo[k] - ([2.0, -1.0, 0.0][k] - 2.0)).abs() < 1e-12 && (m.bbox.hi[k] - ([2.0, -1.0, 0.0][k] + 2.0)).abs() < 1e-12,
+                "{:?}",
+                m.bbox
+            );
         }
         check_sphere(&s, [2.0, -1.0, 0.0], 2.0);
     }
@@ -228,7 +233,8 @@ fn reflect_cylinder_and_sphere_keep_pcurves_and_orientation() {
         assert_eq!(m.bbox.hi, [0.0, 1.0, 1.0]);
         check_sphere(&s, [-1.0, 0.0, 0.0], 1.0);
         // A diagonal mirror (tilted frame).
-        run(&mut s, &Reflect { entities: vec![vol1()], normal: [1.0, 1.0, 1.0], origin: Some([0.0, 0.0, 1.0]) }).expect("reflect sphere diag");
+        run(&mut s, &Reflect { entities: vec![vol1()], normal: [1.0, 1.0, 1.0], origin: Some([0.0, 0.0, 1.0]) })
+            .expect("reflect sphere diag");
         assert_eq!(issues(&s), Vec::<String>::new());
         // c' = c - 2 (n.(c - o)) n, n = (1,1,1)/sqrt3, o = (0,0,1): n.(c-o) = -2/sqrt3.
         let k = 4.0 / 3.0;
@@ -341,7 +347,8 @@ fn transform_without_a_meshes_layer_is_allowed() {
     let mut reg = sm_op_api::Registry::new();
     reg.register_layer_with::<sm_layer_api::ModelLayer>(|| sm_layer_api::ModelLayer::new(cell_complex())).expect("model layer");
     reg.install(&sm_model::ModelPlugin).expect("plugin");
-    let engine = sm_op_api::Engine::new(Arc::new(reg), sm_op_api::Services::new(), Arc::new(sm_op_api::DerivedCache::default())).expect("engine");
+    let engine =
+        sm_op_api::Engine::new(Arc::new(reg), sm_op_api::Services::new(), Arc::new(sm_op_api::DerivedCache::default())).expect("engine");
     let mut s = Session::new(engine);
     run(&mut s, &brick10()).expect("brick");
     run(&mut s, &Move { entities: vec![vol1()], delta: [1.0, 0.0, 0.0] }).expect("move without a mesh layer");

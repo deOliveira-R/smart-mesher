@@ -83,9 +83,7 @@ impl TriError {
     pub fn kind(&self) -> FailureKind {
         match self {
             TriError::Unsupported(_) => FailureKind::Unsupported,
-            TriError::Quality { .. } | TriError::TooManyPoints { .. } | TriError::Stuck { .. } => {
-                FailureKind::Quality
-            }
+            TriError::Quality { .. } | TriError::TooManyPoints { .. } | TriError::Stuck { .. } => FailureKind::Quality,
             _ => FailureKind::Geometry,
         }
     }

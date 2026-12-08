@@ -21,7 +21,16 @@ fn pin_lattice(universes: Vec<u32>, pitch_z: f64, outer: Option<u32>, dims: [u32
     ir.cells.insert(10, Cell::new(1, Expr::signed(&[-1]), Some(1)));
     ir.cells.insert(11, Cell::new(1, Expr::signed(&[1]), Some(2)));
     ir.cells.insert(12, Cell::new(3, Expr::And(vec![]), Some(2)));
-    ir.lattices.insert(5, Lattice { lower_left: [-1.0, -1.0, if pitch_z.is_finite() { -1.0 } else { 0.0 }], pitch: [2.0, 2.0, pitch_z], dims, universes, outer });
+    ir.lattices.insert(
+        5,
+        Lattice {
+            lower_left: [-1.0, -1.0, if pitch_z.is_finite() { -1.0 } else { 0.0 }],
+            pitch: [2.0, 2.0, pitch_z],
+            dims,
+            universes,
+            outer,
+        },
+    );
     let id = Transform::IDENTITY;
     ir.cells.insert(14, Cell::filled(0, Expr::signed(&[2, -3, 4, -5, 6, -7]), Fill::Lattice { id: 5, xf: id }));
     ir

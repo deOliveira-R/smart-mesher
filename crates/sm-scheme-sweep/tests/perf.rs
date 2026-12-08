@@ -7,20 +7,14 @@ use common::registry;
 use sm_mesh_api::SerialAlloc;
 use sm_model_api::Model;
 use sm_scheme_api::{
-    Driver, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker,
-    ReferenceIntervalSolver, SchemeChoice, Sequential, WholeFaces,
+    Driver, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice,
+    Sequential, WholeFaces,
 };
 use std::time::Instant;
 
 fn run(
     label: &str,
-    build: impl Fn() -> (
-        sm_topo_api::CellComplex,
-        sm_core::EntityId,
-        sm_core::EntityId,
-        sm_core::EntityId,
-        Vec<sm_core::EntityId>,
-    ),
+    build: impl Fn() -> (sm_topo_api::CellComplex, sm_core::EntityId, sm_core::EntityId, sm_core::EntityId, Vec<sm_core::EntityId>),
 ) {
     let (topo, vol, src, tgt, edges) = build();
     let reg = registry();
@@ -34,35 +28,16 @@ fn run(
         intent.set_intervals(*e, Firm::hard(IntervalRequest::Count(100)));
         let _ = i;
     }
-    intent.set_scheme(
-        vol,
-        SchemeChoice::with_params(
-            "sweep",
-            serde_json::json!({ "source": [src], "target": [tgt] }),
-            Firmness::Hard,
-        ),
-    );
+    intent.set_scheme(vol, SchemeChoice::with_params("sweep", serde_json::json!({ "source": [src], "target": [tgt] }), Firmness::Hard));
     let t0 = Instant::now();
     let plan = driver.plan(&input, &intent).expect("plan");
     let t_plan = t0.elapsed();
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(4)
-        .build()
-        .expect("pool");
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().expect("pool");
     let t1 = Instant::now();
-    let ps = pool
-        .install(|| driver.generate(&input, &plan, &Sequential))
-        .expect("generate");
+    let ps = pool.install(|| driver.generate(&input, &plan, &Sequential)).expect("generate");
     let t_gen = t1.elapsed();
     let t2 = Instant::now();
-    let out = driver
-        .commit(
-            &input,
-            &ps,
-            sm_mesh::MeshBuilder::new(),
-            &mut SerialAlloc::new(),
-        )
-        .expect("commit");
+    let out = driver.commit(&input, &ps, sm_mesh::MeshBuilder::new(), &mut SerialAlloc::new()).expect("commit");
     let t_commit = t2.elapsed();
     let cells = sm_mesh_api::MeshRead::count(&out.mesh, sm_mesh_api::MeshEntityKind::Cell);
     let share = t_commit.as_secs_f64() / (t_commit + t_gen).as_secs_f64();

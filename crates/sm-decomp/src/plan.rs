@@ -11,11 +11,7 @@ fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 fn norm(a: V3) -> f64 {
     dot(a, a).sqrt()
@@ -78,9 +74,7 @@ pub struct VolumeView {
 }
 
 /// Which output of an earlier step a later step cuts (the `WEBCUT_OUTPUTS` roles of `sm-boolean`).
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
     /// The pieces on the side the tool normal points to (the outside of a cylinder).
@@ -207,35 +201,21 @@ fn span(points: &[V3], d: V3) -> Option<(f64, f64)> {
 /// neither planes nor cylinders parallel to the axis, or with stacked coaxial cavities whose solid
 /// disc between them the kernel cannot cut out (for example blind holes from both faces).
 pub fn plan_cuts_view(v: &VolumeView, tol: f64) -> Result<Vec<CutStep>, DecompError> {
-    let no = |reason: String| DecompError::NoDecomposition {
-        volume: v.id,
-        reason,
-    };
+    let no = |reason: String| DecompError::NoDecomposition { volume: v.id, reason };
     // Cavity walls fix the axis.
     let mut axis: Option<V3> = None;
     for f in &v.faces {
-        if let FaceKind::Cylinder {
-            axis: a,
-            outward: false,
-            ..
-        } = &f.kind
-        {
+        if let FaceKind::Cylinder { axis: a, outward: false, .. } = &f.kind {
             let a = *a;
             match axis {
                 None => {
                     // The sign convention: the first non-negligible component is positive.
-                    let s = a
-                        .iter()
-                        .find(|c| c.abs() > 1e-12)
-                        .map_or(1.0, |c| c.signum());
+                    let s = a.iter().find(|c| c.abs() > 1e-12).map_or(1.0, |c| c.signum());
                     axis = Some(clean([a[0] * s, a[1] * s, a[2] * s]));
                 }
                 Some(d) => {
                     if norm(cross(d, a)) > 1e-9 {
-                        return Err(no(format!(
-                            "cavity {} has a different axis from the other cavities ({a:?} against {d:?})",
-                            f.id
-                        )));
+                        return Err(no(format!("cavity {} has a different axis from the other cavities ({a:?} against {d:?})", f.id)));
                     }
                 }
             }
@@ -244,11 +224,7 @@ pub fn plan_cuts_view(v: &VolumeView, tol: f64) -> Result<Vec<CutStep>, DecompEr
     let Some(d) = axis else { return Ok(Vec::new()) };
 
     // Extent along the axis, and the classification of every face.
-    let all: Vec<V3> = v
-        .faces
-        .iter()
-        .flat_map(|f| f.points.iter().copied())
-        .collect();
+    let all: Vec<V3> = v.faces.iter().flat_map(|f| f.points.iter().copied()).collect();
     let Some((lo, hi)) = span(&all, d) else {
         return Err(no("the volume has no vertices".into()));
     };
@@ -270,29 +246,17 @@ pub fn plan_cuts_view(v: &VolumeView, tol: f64) -> Result<Vec<CutStep>, DecompEr
                         interior_planes.push((f, s));
                     }
                 } else if c > 1e-9 {
-                    return Err(no(format!(
-                        "face {} is a plane that is neither parallel nor normal to the cavity axis",
-                        f.id
-                    )));
+                    return Err(no(format!("face {} is a plane that is neither parallel nor normal to the cavity axis", f.id)));
                 }
             }
-            FaceKind::Cylinder {
-                origin,
-                axis: a,
-                radius,
-                outward,
-            } => {
+            FaceKind::Cylinder { origin, axis: a, radius, outward } => {
                 if norm(cross(d, *a)) > 1e-9 {
-                    return Err(no(format!(
-                        "cylinder {} is not parallel to the cavity axis",
-                        f.id
-                    )));
+                    return Err(no(format!("cylinder {} is not parallel to the cavity axis", f.id)));
                 }
                 if *outward {
                     continue;
                 }
-                let (a0, b0) = span(&f.points, d)
-                    .ok_or_else(|| no(format!("cavity wall {} has no vertices", f.id)))?;
+                let (a0, b0) = span(&f.points, d).ok_or_else(|| no(format!("cavity wall {} has no vertices", f.id)))?;
                 if let Some(area) = f.area {
                     let whole = TAU * radius * (b0 - a0);
                     if (area.abs() - whole).abs() > 1e-6 * whole {
@@ -313,22 +277,13 @@ pub fn plan_cuts_view(v: &VolumeView, tol: f64) -> Result<Vec<CutStep>, DecompEr
     walls.sort_by(|x, y| {
         let key = |w: &(&FaceView, V3, f64, f64, f64)| [w.1[0], w.1[1], w.1[2], w.2, w.3, w.4];
         let (a, b) = (key(x), key(y));
-        a.iter()
-            .zip(&b)
-            .map(|(p, q)| p.total_cmp(q))
-            .find(|o| o.is_ne())
-            .unwrap_or(std::cmp::Ordering::Equal)
+        a.iter().zip(&b).map(|(p, q)| p.total_cmp(q)).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal)
     });
     // Contiguous walls on one circle form a run (one cavity); a gap larger than tol starts a new run.
     let mut cavities: Vec<Cavity> = Vec::new();
     for (_, c, r, a, b) in &walls {
-        let same =
-            |k: &Cavity| (k.radius - r).abs() <= tol && norm(axpy(k.center, -1.0, *c)) <= tol;
-        match cavities
-            .iter_mut()
-            .rev()
-            .find(|k| same(k) && *a <= k.hi + tol)
-        {
+        let same = |k: &Cavity| (k.radius - r).abs() <= tol && norm(axpy(k.center, -1.0, *c)) <= tol;
+        match cavities.iter_mut().rev().find(|k| same(k) && *a <= k.hi + tol) {
             Some(k) => {
                 k.lo = k.lo.min(*a);
                 k.hi = k.hi.max(*b);
@@ -336,14 +291,7 @@ pub fn plan_cuts_view(v: &VolumeView, tol: f64) -> Result<Vec<CutStep>, DecompEr
             }
             None => {
                 let circle = cavities.iter().position(same).unwrap_or(cavities.len());
-                cavities.push(Cavity {
-                    center: *c,
-                    radius: *r,
-                    lo: *a,
-                    hi: *b,
-                    ends: vec![*a, *b],
-                    circle,
-                });
+                cavities.push(Cavity { center: *c, radius: *r, lo: *a, hi: *b, ends: vec![*a, *b], circle });
             }
         }
     }
@@ -354,10 +302,7 @@ pub fn plan_cuts_view(v: &VolumeView, tol: f64) -> Result<Vec<CutStep>, DecompEr
                 continue; // runs of one circle are stacked, not nested
             }
             if norm(axpy(p.center, -1.0, q.center)) < p.radius + q.radius + tol {
-                return Err(no(format!(
-                    "cavities of radius {} and {} overlap or nest (stepped or concentric bore)",
-                    p.radius, q.radius
-                )));
+                return Err(no(format!("cavities of radius {} and {} overlap or nest (stepped or concentric bore)", p.radius, q.radius)));
             }
         }
     }
@@ -365,9 +310,7 @@ pub fn plan_cuts_view(v: &VolumeView, tol: f64) -> Result<Vec<CutStep>, DecompEr
     for (f, s) in &interior_planes {
         let closes = cavities.iter().any(|k| {
             k.ends.iter().any(|e| (e - s).abs() <= tol)
-                && f.points
-                    .iter()
-                    .all(|p| norm(axpy(axpy(*p, -dot(*p, d), d), -1.0, k.center)) <= k.radius + tol)
+                && f.points.iter().all(|p| norm(axpy(axpy(*p, -dot(*p, d), d), -1.0, k.center)) <= k.radius + tol)
         });
         if !closes {
             return Err(no(format!(
@@ -385,11 +328,7 @@ pub fn plan_cuts_view(v: &VolumeView, tol: f64) -> Result<Vec<CutStep>, DecompEr
     // needs nothing.
     let tol_eq = |a: f64, b: f64| (a - b).abs() <= tol;
     let enclosed = |k: &Cavity| k.lo > lo + tol && k.hi < hi - tol;
-    let mut positions: Vec<f64> = cavities
-        .iter()
-        .flat_map(|k| k.ends.iter().copied())
-        .filter(|&s| s > lo + tol && s < hi - tol)
-        .collect();
+    let mut positions: Vec<f64> = cavities.iter().flat_map(|k| k.ends.iter().copied()).filter(|&s| s > lo + tol && s < hi - tol).collect();
     positions.sort_by(f64::total_cmp);
     positions.dedup_by(|b, a| (*b - *a).abs() <= tol);
 
@@ -422,46 +361,24 @@ pub fn plan_cuts_view(v: &VolumeView, tol: f64) -> Result<Vec<CutStep>, DecompEr
     let mut prev = Target::Id { id: v.id };
     fn add(steps: &mut Vec<CutStep>, cut: CutKind, target: Target) -> usize {
         let step = steps.len();
-        steps.push(CutStep {
-            step,
-            cut,
-            targets: vec![target],
-        });
+        steps.push(CutStep { step, cut, targets: vec![target] });
         step
     }
-    let cylinder = |k: &Cavity| CutKind::Cylinder {
-        radius: k.radius,
-        axis: d,
-        center: k.center,
-    };
+    let cylinder = |k: &Cavity| CutKind::Cylinder { radius: k.radius, axis: d, center: k.center };
     // One cylinder cut per circle: it already separates every disc stacked on that circle.
     let mut cut: Vec<usize> = Vec::new();
-    for k in cavities
-        .iter()
-        .filter(|k| enclosed(k) && !stacked_blind.contains(&k.circle))
-    {
+    for k in cavities.iter().filter(|k| enclosed(k) && !stacked_blind.contains(&k.circle)) {
         if cut.contains(&k.circle) {
             continue;
         }
         cut.push(k.circle);
         let i = add(&mut steps, cylinder(k), prev);
-        prev = Target::Step {
-            step: i,
-            role: Role::Positive,
-        };
+        prev = Target::Step { step: i, role: Role::Positive };
     }
     for s in positions {
-        let plane = CutKind::Plane {
-            plane: PlaneArg {
-                origin: clean([d[0] * s, d[1] * s, d[2] * s]),
-                normal: d,
-            },
-        };
+        let plane = CutKind::Plane { plane: PlaneArg { origin: clean([d[0] * s, d[1] * s, d[2] * s]), normal: d } };
         let p = add(&mut steps, plane, prev);
-        prev = Target::Step {
-            step: p,
-            role: Role::Positive,
-        };
+        prev = Target::Step { step: p, role: Role::Positive };
         for k in &cavities {
             if cut.contains(&k.circle) {
                 continue;
@@ -469,29 +386,12 @@ pub fn plan_cuts_view(v: &VolumeView, tol: f64) -> Result<Vec<CutStep>, DecompEr
             if k.lo <= lo + tol && k.hi < hi - tol && tol_eq(k.hi, s) {
                 // Blind from the low end: the solid slab above the cavity.
                 cut.push(k.circle);
-                let i = add(
-                    &mut steps,
-                    cylinder(k),
-                    Target::Step {
-                        step: p,
-                        role: Role::Positive,
-                    },
-                );
-                prev = Target::Step {
-                    step: i,
-                    role: Role::Positive,
-                };
+                let i = add(&mut steps, cylinder(k), Target::Step { step: p, role: Role::Positive });
+                prev = Target::Step { step: i, role: Role::Positive };
             } else if k.hi >= hi - tol && k.lo > lo + tol && tol_eq(k.lo, s) {
                 // Blind from the high end: the solid slab under the cavity.
                 cut.push(k.circle);
-                add(
-                    &mut steps,
-                    cylinder(k),
-                    Target::Step {
-                        step: p,
-                        role: Role::Negative,
-                    },
-                );
+                add(&mut steps, cylinder(k), Target::Step { step: p, role: Role::Negative });
             }
         }
     }

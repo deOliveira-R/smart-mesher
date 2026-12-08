@@ -7,8 +7,8 @@
 //! Geometric series are evaluated with `exp_m1` and scaled exponentials, so ratios near 1 and
 //! very large `n * ln(ratio)` neither cancel nor overflow.
 
-use sm_fmath::FMath;
 use crate::error::{Result, SpacingError};
+use sm_fmath::FMath;
 
 /// Largest accepted `|ln ratio|` of a bias series.
 const LAMBDA_CAP: f64 = 700.0;
@@ -141,7 +141,9 @@ pub fn bias_ratio_from_first(n: u32, alpha: f64) -> Result<f64> {
         return Err(SpacingError::BadValue { what: "first size", value: alpha });
     }
     if alpha >= 1.0 {
-        return Err(SpacingError::Unreachable(format!("first size is {alpha} of the length; with {n} intervals it must be below the length")));
+        return Err(SpacingError::Unreachable(format!(
+            "first size is {alpha} of the length; with {n} intervals it must be below the length"
+        )));
     }
     let nf = f64::from(n);
     let ln_first = |lam: f64| if lam == 0.0 { -nf.fm_ln() } else { ln_abs_expm1(lam) - ln_abs_expm1(nf * lam) };
@@ -160,7 +162,9 @@ pub fn bias_count_from_ratio(length: f64, first: f64, ratio: f64) -> Result<u32>
     } else {
         let x = (length / first) * lam.fm_exp_m1();
         if x <= -1.0 {
-            return Err(SpacingError::Unreachable(format!("a series with first edge {first} and ratio {ratio} sums to less than the length {length}")));
+            return Err(SpacingError::Unreachable(format!(
+                "a series with first edge {first} and ratio {ratio} sums to less than the length {length}"
+            )));
         }
         x.fm_ln_1p() / lam
     };
@@ -259,7 +263,9 @@ pub fn dualbias_ratio_from_first(n: u32, alpha: f64) -> Result<f64> {
         return Err(SpacingError::Unreachable("dualbias with 2 intervals forces first size = length / 2".into()));
     }
     if alpha >= 0.5 {
-        return Err(SpacingError::Unreachable(format!("first size is {alpha} of the length; both end edges must fit, so it must be below half")));
+        return Err(SpacingError::Unreachable(format!(
+            "first size is {alpha} of the length; both end edges must fit, so it must be below half"
+        )));
     }
     let (m, odd) = ((n / 2) as usize, n % 2 == 1);
     let lam = monotone_root(|l| ln_dual_total(m, odd, l) + alpha.fm_ln(), 600.0 / m as f64)?;
@@ -306,7 +312,9 @@ pub fn stretch_fractions(n: u32, spec: &StretchSpec) -> Result<Vec<f64>> {
         let interior: f64 = (1..n_us - 1).map(lin).sum();
         let room = length - first - last;
         if room <= 0.0 {
-            return Err(SpacingError::Unreachable(format!("first size {first} plus last size {last} leave no room on a curve of length {length}")));
+            return Err(SpacingError::Unreachable(format!(
+                "first size {first} plus last size {last} leave no room on a curve of length {length}"
+            )));
         }
         let sigma = room / interior;
         for (k, ek) in e.iter_mut().enumerate().take(n_us - 1).skip(1) {

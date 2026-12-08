@@ -12,8 +12,7 @@ const SHAPES: [CellShape; 8] = [
     CellShape::Quad,
     CellShape::Polygon,
 ];
-const KINDS: [FaceKind; 4] =
-    [FaceKind::Interior, FaceKind::Boundary, FaceKind::NonConformal, FaceKind::PartitionCut];
+const KINDS: [FaceKind; 4] = [FaceKind::Interior, FaceKind::Boundary, FaceKind::NonConformal, FaceKind::PartitionCut];
 const BASES: [Basis; 3] = [Basis::LagrangeEquispaced, Basis::LagrangeGll, Basis::Serendipity];
 
 #[test]

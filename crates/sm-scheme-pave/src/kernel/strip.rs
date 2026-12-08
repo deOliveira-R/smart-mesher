@@ -8,10 +8,10 @@
 //! turning angle from a right angle; the opposite-count condition fixes the rest, since
 //! `a + b = nb / 2` for the two side lengths.
 
-use sm_fmath::FMath;
 use super::metric::Met;
 use super::smooth::{quad_quality, quad_valid};
 use core::f64::consts::FRAC_PI_2;
+use sm_fmath::FMath;
 
 /// Largest boundary the corner search handles (it is quadratic in the node count).
 const MAX_NODES: usize = 8192;

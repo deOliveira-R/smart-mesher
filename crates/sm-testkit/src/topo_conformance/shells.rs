@@ -1,10 +1,9 @@
 //! Conformance scenarios: Shell rings, internal shells and their compaction.
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop)]
 
-
+use super::{Mk, Scenario, Sys};
 use sm_core::EntityId;
 use sm_topo_api::fixtures::{self, with_op};
-use super::{Mk, Scenario, Sys};
 use sm_topo_api::*;
 
 type Ring = (u16, Option<ShellKind>, Vec<EntityId>);
@@ -54,7 +53,8 @@ pub(super) fn removing_the_last_use_of_the_only_inner_shell_drops_it<E: Sys>(mak
     assert_eq!(rings(&t, b.volume).len(), 1);
     assert_eq!(t.shell_kind(b.volume, 1), None);
     t.begin_op(OpId(3)).unwrap();
-    let r = t.add_shell(b.volume, ShellSpec { kind: ShellKind::Internal, uses: &[FaceUseSpec { face: f.face, side: Side::Both }] }).unwrap();
+    let r =
+        t.add_shell(b.volume, ShellSpec { kind: ShellKind::Internal, uses: &[FaceUseSpec { face: f.face, side: Side::Both }] }).unwrap();
     assert_eq!(r, 1);
     t.end_op().unwrap();
 }
@@ -98,8 +98,16 @@ pub(super) fn virtual_op_created_lists_the_ids_remove_retires<E: Sys>(make: &Mk<
     let mut t = make(None);
     let b = with_op(&mut t, OpId(1), |t| fixtures::brick(t, Point3::new(0.0, 0.0, 0.0), [1.0; 3])).unwrap();
     let [f0, f1] = with_op(&mut t, OpId(2), |t| {
-        let line = t.shapes_mut().unwrap().add_curve(CurveDef::Line(Line::new(Point3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 1.0, 0.0)).unwrap())).unwrap();
-        let chord = t.make_edge(b.vertices[4], b.vertices[7], Some(CurveCarrier { curve: line, range: Interval::new(0.0, 2f64.sqrt()), sense: Sense::Forward }))?;
+        let line = t
+            .shapes_mut()
+            .unwrap()
+            .add_curve(CurveDef::Line(Line::new(Point3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 1.0, 0.0)).unwrap()))
+            .unwrap();
+        let chord = t.make_edge(
+            b.vertices[4],
+            b.vertices[7],
+            Some(CurveCarrier { curve: line, range: Interval::new(0.0, 2f64.sqrt()), sense: Sense::Forward }),
+        )?;
         Ok(t.split_face(b.faces[5], FaceCut::Chord { edge: chord }, InnerLoopAssign::None)?)
     })
     .unwrap();

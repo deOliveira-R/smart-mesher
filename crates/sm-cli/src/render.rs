@@ -111,13 +111,7 @@ pub(crate) fn hash(io: &mut Io<'_>, json: bool, r: &HashResult, raw: &Value, lay
     }
 }
 
-pub(crate) fn record(
-    io: &mut Io<'_>,
-    json: bool,
-    r: &ScriptRecordResult,
-    raw: &Value,
-    output: Option<&std::path::Path>,
-) {
+pub(crate) fn record(io: &mut Io<'_>, json: bool, r: &ScriptRecordResult, raw: &Value, output: Option<&std::path::Path>) {
     if json {
         line(io, &compact(raw));
         return;
@@ -126,20 +120,13 @@ pub(crate) fn record(
         let _ = writeln!(io.stderr, "note: {n}");
     }
     match output {
-        Some(p) => line(
-            io,
-            &format!("wrote {} ({} nodes, {} statements)", p.display(), r.nodes, r.statements),
-        ),
+        Some(p) => line(io, &format!("wrote {} ({} nodes, {} statements)", p.display(), r.nodes, r.statements)),
         None => {
             let _ = write!(io.stdout, "{}", r.text);
         }
     }
     if let Some(ok) = r.verified {
-        let _ = writeln!(
-            io.stderr,
-            "verify: {}",
-            if ok { "replay reproduces the hashes" } else { "REPLAY DIFFERS" }
-        );
+        let _ = writeln!(io.stderr, "verify: {}", if ok { "replay reproduces the hashes" } else { "REPLAY DIFFERS" });
     }
 }
 
@@ -163,18 +150,12 @@ pub(crate) fn export(io: &mut Io<'_>, json: bool, r: &ExportResult, raw: &Value)
     }
     let path = r.path.as_deref().unwrap_or("<inline>");
     if r.files.is_empty() {
-        line(
-            io,
-            &format!("wrote {path} ({} bytes, sha256 {})", r.bytes, r.sha256),
-        );
+        line(io, &format!("wrote {path} ({} bytes, sha256 {})", r.bytes, r.sha256));
         return;
     }
     line(io, &format!("wrote {path} ({} files)", r.files.len()));
     for f in &r.files {
-        line(
-            io,
-            &format!("  {} ({} bytes, sha256 {})", f.name, f.bytes, f.sha256),
-        );
+        line(io, &format!("  {} ({} bytes, sha256 {})", f.name, f.bytes, f.sha256));
     }
 }
 
@@ -183,15 +164,7 @@ pub(crate) fn staged(io: &mut Io<'_>, json: bool, file: &std::path::Path, r: &Va
         line(io, &compact(r));
         return;
     }
-    line(
-        io,
-        &format!(
-            "staged {} ({} bytes, sha256 {})",
-            file.display(),
-            r["bytes"],
-            text(&r["sha256"])
-        ),
-    );
+    line(io, &format!("staged {} ({} bytes, sha256 {})", file.display(), r["bytes"], text(&r["sha256"])));
 }
 
 /// A scalar as text, or `-` when absent or null.
@@ -221,8 +194,7 @@ fn point(v: &Value) -> String {
 }
 
 fn num(v: &Value) -> String {
-    v.as_f64()
-        .map_or_else(|| "-".to_owned(), |x| format!("{x:.6e}"))
+    v.as_f64().map_or_else(|| "-".to_owned(), |x| format!("{x:.6e}"))
 }
 
 /// A mesh entity `{id, index}`: its id, else the dense index.
@@ -242,28 +214,10 @@ pub(crate) fn validate(io: &mut Io<'_>, json: bool, v: &Value) {
         return;
     }
     let valid = v["valid"].as_bool().unwrap_or(false);
-    let cut = if v["truncated"] == Value::Bool(true) {
-        ", list truncated"
-    } else {
-        ""
-    };
-    line(
-        io,
-        &format!(
-            "{}: {} ({} violations{cut})",
-            text(&v["mesh"]),
-            if valid { "valid" } else { "INVALID" },
-            v["total"],
-        ),
-    );
+    let cut = if v["truncated"] == Value::Bool(true) { ", list truncated" } else { "" };
+    line(io, &format!("{}: {} ({} violations{cut})", text(&v["mesh"]), if valid { "valid" } else { "INVALID" }, v["total"],));
     if v["geometry_checked"] == Value::Bool(false) {
-        line(
-            io,
-            &format!(
-                "  geometry not checked: {}",
-                text(&v["geometry_skipped_reason"])
-            ),
-        );
+        line(io, &format!("  geometry not checked: {}", text(&v["geometry_skipped_reason"])));
     }
     for x in v["violations"].as_array().into_iter().flatten() {
         line(
@@ -301,13 +255,7 @@ pub(crate) fn quality(io: &mut Io<'_>, json: bool, v: &Value) {
         ),
     );
     let va = &v["validity"];
-    line(
-        io,
-        &format!(
-            "  validity: {} valid, {} degenerate, {} inverted",
-            va["n_valid"], va["n_degenerate"], va["n_inverted"]
-        ),
-    );
+    line(io, &format!("  validity: {} valid, {} degenerate, {} inverted", va["n_valid"], va["n_degenerate"], va["n_inverted"]));
     for m in v["metrics"].as_array().into_iter().flatten() {
         let sm = &m["summary"];
         line(
@@ -345,14 +293,8 @@ pub(crate) fn quality(io: &mut Io<'_>, json: bool, v: &Value) {
         line(io, "  suggestions:");
     }
     for x in &sug {
-        let avail = if x["available"] == Value::Bool(true) {
-            "available"
-        } else {
-            "unavailable"
-        };
-        let op = x["op"]
-            .as_str()
-            .map_or(String::new(), |o| format!(" op={o}"));
+        let avail = if x["available"] == Value::Bool(true) { "available" } else { "unavailable" };
+        let op = x["op"].as_str().map_or(String::new(), |o| format!(" op={o}"));
         line(
             io,
             &format!(
@@ -369,10 +311,7 @@ pub(crate) fn quality(io: &mut Io<'_>, json: bool, v: &Value) {
 fn head_text(raw: &Value) -> String {
     match &raw["head"] {
         Value::String(s) => s.clone(),
-        h => match (
-            h.get("ref").and_then(Value::as_str),
-            h.get("node").and_then(Value::as_str),
-        ) {
+        h => match (h.get("ref").and_then(Value::as_str), h.get("node").and_then(Value::as_str)) {
             (Some(r), _) => r.to_owned(),
             (_, Some(n)) => format!("detached {n}"),
             _ => compact(h),
@@ -386,10 +325,7 @@ fn status_lines(s: &StatusResult, raw: &Value) -> Vec<String> {
         format!("head:     {}", head_text(raw)),
         format!("node:     {pos} (depth {})", s.depth),
         format!("state:    {}", s.state),
-        format!(
-            "nodes:    {}   redo: {}   dirty: {}",
-            s.nodes, s.redo, s.dirty
-        ),
+        format!("nodes:    {}   redo: {}   dirty: {}", s.nodes, s.redo, s.dirty),
     ];
     if let Some(p) = &s.project {
         v.push(format!("project:  {p}"));
@@ -400,13 +336,7 @@ fn status_lines(s: &StatusResult, raw: &Value) -> Vec<String> {
     v
 }
 
-pub(crate) fn status(
-    io: &mut Io<'_>,
-    json: bool,
-    s: &StatusResult,
-    raw: &Value,
-    note: Option<&str>,
-) -> Res<()> {
+pub(crate) fn status(io: &mut Io<'_>, json: bool, s: &StatusResult, raw: &Value, note: Option<&str>) -> Res<()> {
     if json {
         line(io, &compact(raw));
         return Ok(());
@@ -423,13 +353,7 @@ pub(crate) fn status(
 /// `log`: nodes newest first, each tagged with the branches that point at it. The JSON form is
 /// one object `{head, position, branches, nodes}` because the protocol's `timeline.log` returns
 /// the nodes only.
-pub(crate) fn log(
-    io: &mut Io<'_>,
-    json: bool,
-    s: &StatusResult,
-    status_raw: &Value,
-    nodes: &Value,
-) -> Res<()> {
+pub(crate) fn log(io: &mut Io<'_>, json: bool, s: &StatusResult, status_raw: &Value, nodes: &Value) -> Res<()> {
     if json {
         let v = serde_json::json!({
             "head": status_raw["head"],
@@ -444,27 +368,15 @@ pub(crate) fn log(
     let empty = Vec::new();
     for n in nodes.as_array().unwrap_or(&empty) {
         let hash = n["node"].as_str().unwrap_or("?");
-        let tags: Vec<&str> = s
-            .branches
-            .iter()
-            .filter(|(_, tip)| tip.to_string() == hash)
-            .map(|(b, _)| b.as_str())
-            .collect();
-        let tag = if tags.is_empty() {
-            String::new()
-        } else {
-            format!(" ({})", tags.join(", "))
-        };
+        let tags: Vec<&str> = s.branches.iter().filter(|(_, tip)| tip.to_string() == hash).map(|(b, _)| b.as_str()).collect();
+        let tag = if tags.is_empty() { String::new() } else { format!(" ({})", tags.join(", ")) };
         let text = format!(
             "{} {}{tag}  {}  {} {}",
             hash.chars().take(12).collect::<String>(),
             n["op"].as_str().unwrap_or(""),
             n["author"].as_str().unwrap_or(""),
             n["time"].as_str().unwrap_or(""),
-            n["message"]
-                .as_str()
-                .filter(|m| Some(*m) != n["op"].as_str())
-                .unwrap_or("")
+            n["message"].as_str().filter(|m| Some(*m) != n["op"].as_str()).unwrap_or("")
         );
         line(io, text.trim_end());
     }

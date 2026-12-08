@@ -60,10 +60,8 @@ fn assemble(vertices: Vec<[f64; 3]>, raw: Vec<RawTri>, extra_volumes: &[u64]) ->
     }
     let volumes: Vec<DagmcVolume> = vols.iter().map(|&id| DagmcVolume { id }).collect();
     let vix = |id: u64| volumes.binary_search_by_key(&id, |v| v.id).ok().map(|i| i as u32);
-    let surfaces: Vec<DagmcSurface> = senses
-        .iter()
-        .map(|(&id, &(f, b))| DagmcSurface { id, forward: f.and_then(vix), backward: b.and_then(vix) })
-        .collect();
+    let surfaces: Vec<DagmcSurface> =
+        senses.iter().map(|(&id, &(f, b))| DagmcSurface { id, forward: f.and_then(vix), backward: b.and_then(vix) }).collect();
     let six = |id: u64| surfaces.binary_search_by_key(&id, |s| s.id).unwrap_or(0) as u32;
     let mut order: Vec<usize> = (0..tris.len()).collect();
     order.sort_by_key(|&i| tris[i].1);
@@ -187,7 +185,9 @@ pub fn model_from_mesh(mesh: &dyn MeshRead, o: &DagmcOptions) -> Result<(DagmcMo
         let cl = mesh.cell_class(ci).entity;
         match cl.kind() {
             EntityKind::TopoVolume => vol_of.push(cl.serial()),
-            EntityKind::PartitionCell => return unsupported(format!("cell {c} is classified on a partition cell; map partitions to their TopoVolume first")),
+            EntityKind::PartitionCell => {
+                return unsupported(format!("cell {c} is classified on a partition cell; map partitions to their TopoVolume first"));
+            }
             k => return unsupported(format!("cell {c} is classified on {k:?}, not a TopoVolume")),
         }
     }
@@ -221,7 +221,9 @@ pub fn model_from_mesh(mesh: &dyn MeshRead, o: &DagmcOptions) -> Result<(DagmcMo
         let fc = mesh.face_class(fi).entity;
         let surf = match fc.kind() {
             EntityKind::TopoFace => fc.serial(),
-            EntityKind::PartitionFace => return unsupported(format!("face {f} is classified on a partition face; map partitions to their TopoFace first")),
+            EntityKind::PartitionFace => {
+                return unsupported(format!("face {f} is classified on a partition face; map partitions to their TopoFace first"));
+            }
             _ => return Err(DagmcError::Unclassified { face: f as u32 }),
         };
         if mesh.face_curve(fi).is_some() {
@@ -276,7 +278,12 @@ pub fn model_from_mesh(mesh: &dyn MeshRead, o: &DagmcOptions) -> Result<(DagmcMo
     let mut loss = LossReport::new();
     let ho = (0..nc).filter(|&c| mesh.high_order_cell(CellIx::new(c)).is_some()).count();
     if ho > 0 {
-        loss.push(LossItem::new("h5m.high_order_dropped", LossSeverity::Degraded, ho as u64, "cells with high-order geometry are faceted on their linear corners"));
+        loss.push(LossItem::new(
+            "h5m.high_order_dropped",
+            LossSeverity::Degraded,
+            ho as u64,
+            "cells with high-order geometry are faceted on their linear corners",
+        ));
     }
     if curves > 0 {
         loss.push(LossItem::new("h5m.face_curves_dropped", LossSeverity::Dropped, curves, "curved-face records are not written"));
@@ -311,8 +318,20 @@ pub fn model_from_mesh(mesh: &dyn MeshRead, o: &DagmcOptions) -> Result<(DagmcMo
             _ => dropped.push(s.name.clone()),
         }
     }
-    loss_names(&mut loss, "h5m.sets_dropped", LossSeverity::Dropped, &dropped, "only cell sets become material groups; face, vertex and side sets");
-    loss_names(&mut loss, "h5m.set_cuts_volume", LossSeverity::Degraded, &cuts, "a cell set holds part of a volume, the whole volume is in the group (set:volume)");
+    loss_names(
+        &mut loss,
+        "h5m.sets_dropped",
+        LossSeverity::Dropped,
+        &dropped,
+        "only cell sets become material groups; face, vertex and side sets",
+    );
+    loss_names(
+        &mut loss,
+        "h5m.set_cuts_volume",
+        LossSeverity::Degraded,
+        &cuts,
+        "a cell set holds part of a volume, the whole volume is in the group (set:volume)",
+    );
     model.groups = groups.into_iter().map(|(name, v)| DagmcGroup { name, volumes: v.into_iter().collect() }).collect();
     finish(&mut model, o, &mut loss)?;
     Ok((model, loss))
@@ -323,7 +342,11 @@ pub fn model_from_mesh(mesh: &dyn MeshRead, o: &DagmcOptions) -> Result<(DagmcMo
 /// (`TopoVolume` id) to its material set name (group `mat:<name>`; volumes sharing a name share
 /// the group). The same sense normalisation, closed-volume check and loss codes as
 /// [`model_from_mesh`] apply. A name for a volume that has no facet is [`DagmcError::Invalid`].
-pub fn model_from_facets(f: &FacetInput, names: &BTreeMap<EntityId, String>, o: &DagmcOptions) -> Result<(DagmcModel, LossReport), DagmcError> {
+pub fn model_from_facets(
+    f: &FacetInput,
+    names: &BTreeMap<EntityId, String>,
+    o: &DagmcOptions,
+) -> Result<(DagmcModel, LossReport), DagmcError> {
     f.validate().map_err(|e| DagmcError::Invalid(e.to_string()))?;
     let region = |r: Region| -> Result<Option<u64>, DagmcError> {
         match r {
@@ -369,7 +392,12 @@ fn finish(model: &mut DagmcModel, o: &DagmcOptions, loss: &mut LossReport) -> Re
     loss_names(loss, "h5m.volume_in_multiple_groups", LossSeverity::Info, &multi, "volumes in more than one material group (ids)");
     if let Some(g) = &o.graveyard {
         if model.groups.iter().any(|x| x.name == "Graveyard") {
-            loss.push(LossItem::new("h5m.graveyard_exists", LossSeverity::Info, 1, "the model already has a group named Graveyard; none added"));
+            loss.push(LossItem::new(
+                "h5m.graveyard_exists",
+                LossSeverity::Info,
+                1,
+                "the model already has a group named Graveyard; none added",
+            ));
         } else {
             add_graveyard(model, g)?;
         }

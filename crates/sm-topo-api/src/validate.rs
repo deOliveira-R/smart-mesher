@@ -104,7 +104,11 @@ pub fn check_cells(view: &dyn TopologyView, ids: &[EntityId]) -> Vec<TopoIssue> 
 /// that net use, or `None` if the shell is closed (pole edges and baffles cancel as in
 /// [`validate()`]). Implementations that maintain the net uses incrementally pass their own
 /// lookup; the result must equal the reference walk. Issue order is the same as [`check_cells`].
-pub fn check_cells_with(view: &dyn TopologyView, ids: &[EntityId], open_shell: &dyn Fn(EntityId, u16) -> Option<(EntityId, i64)>) -> Vec<TopoIssue> {
+pub fn check_cells_with(
+    view: &dyn TopologyView,
+    ids: &[EntityId],
+    open_shell: &dyn Fn(EntityId, u16) -> Option<(EntityId, i64)>,
+) -> Vec<TopoIssue> {
     let mut out = Vec::new();
     for &c in ids {
         let Some(dim) = view.dim_of(c) else { continue };
@@ -170,7 +174,10 @@ fn check_entries(view: &dyn TopologyView, dim: Dim, c: EntityId, row: &[Incidenc
         let ok = match dim {
             Dim::Vertex => false,
             Dim::Edge => cd == Dim::Vertex && !embedded,
-            Dim::Face => (cd == Dim::Edge && (embedded && e.side == Side::Both || !embedded && e.side != Side::Both)) || (cd == Dim::Vertex && embedded && e.side == Side::Both),
+            Dim::Face => {
+                (cd == Dim::Edge && (embedded && e.side == Side::Both || !embedded && e.side != Side::Both))
+                    || (cd == Dim::Vertex && embedded && e.side == Side::Both)
+            }
             Dim::Volume => (cd == Dim::Face && !embedded) || (cd <= Dim::Face && embedded && e.side == Side::Both),
             Dim::Body => cd < Dim::Body && e.side == Side::Both,
         };
@@ -225,14 +232,23 @@ fn check_face(view: &dyn TopologyView, face: EntityId, out: &mut Vec<TopoIssue>)
     }
     if let Some(s) = view.face_sides(face) {
         match (s.left, s.right) {
-            (Region::Exterior, Region::Volume(_)) => out.push(v(face, Rule::OrientationRule, "boundary face has its volume on the right (normal points into it)")),
-            (Region::Volume(l), Region::Volume(r)) if l > r => out.push(v(face, Rule::OrientationRule, "interface face must have the lower volume id on its left")),
+            (Region::Exterior, Region::Volume(_)) => {
+                out.push(v(face, Rule::OrientationRule, "boundary face has its volume on the right (normal points into it)"))
+            }
+            (Region::Volume(l), Region::Volume(r)) if l > r => {
+                out.push(v(face, Rule::OrientationRule, "interface face must have the lower volume id on its left"))
+            }
             _ => {}
         }
     }
 }
 
-fn check_shells(view: &dyn TopologyView, vol: EntityId, open_shell: &dyn Fn(EntityId, u16) -> Option<(EntityId, i64)>, out: &mut Vec<TopoIssue>) {
+fn check_shells(
+    view: &dyn TopologyView,
+    vol: EntityId,
+    open_shell: &dyn Fn(EntityId, u16) -> Option<(EntityId, i64)>,
+    out: &mut Vec<TopoIssue>,
+) {
     for shell in view.shells(vol) {
         match view.shell_kind(vol, shell.ring) {
             None => out.push(v(vol, Rule::ShellKind, format!("shell {} has no kind", shell.ring))),
@@ -299,7 +315,9 @@ pub fn validate_geometry(view: &dyn TopologyView) -> Vec<TopoIssue> {
         for (vx, par) in [(s, p_start), (t, p_end)] {
             if let Carrier::Point(p) = view.carrier(vx) {
                 let d = (curve.eval(par) - *p).norm();
-                if !view.tolerance().coincident(d, view.tolerance_of(e), view.tolerance_of(vx)) && d > view.tolerance_of(e) + view.tolerance_of(vx) {
+                if !view.tolerance().coincident(d, view.tolerance_of(e), view.tolerance_of(vx))
+                    && d > view.tolerance_of(e) + view.tolerance_of(vx)
+                {
                     out.push(v(e, Rule::GeometryMismatch, format!("curve end is {d:e} from vertex {vx:?}")));
                 }
             }

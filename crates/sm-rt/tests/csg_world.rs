@@ -10,8 +10,9 @@ use csg::*;
 use sm_core::{EntityId, Point3, Transform};
 use sm_rt::{CsgWorldOptions, MAX_FLAT_CELLS, MeshTrackerBuilder, WorldTracker, csg_world};
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, CellId, ComponentId, ComponentKind, CsgLeafInput, HierInput, InstancePolicy, Lattice, LatticeKind, LeafInput, LostCause, PartitionOptions, Placement, RtError, Scratch,
-    StepEnd, TraceEnd, TraceOptions, Tracker, TrackerBuilder, TrackerCaps, WorldSpec,
+    BoundarySpec, BuildInput, BuildOptions, CellId, ComponentId, ComponentKind, CsgLeafInput, HierInput, InstancePolicy, Lattice,
+    LatticeKind, LeafInput, LostCause, PartitionOptions, Placement, RtError, Scratch, StepEnd, TraceEnd, TraceOptions, Tracker,
+    TrackerBuilder, TrackerCaps, WorldSpec,
 };
 use sm_testkit::topo::pin_assembly;
 
@@ -79,7 +80,9 @@ fn p2_hierarchy_has_the_flattened_events_on_seeded_rays() {
     assert_eq!(hier.info().cells, flat.info().cells);
     assert_eq!(hier.info().prototypes, 1);
     assert_eq!(hier.info().copies, 81, "9 n^2 pins");
-    assert!(hier.caps().has(TrackerCaps::HIERARCHY) && hier.caps().has(TrackerCaps::ANALYTIC) && !hier.caps().has(TrackerCaps::EXACT_PLANAR));
+    assert!(
+        hier.caps().has(TrackerCaps::HIERARCHY) && hier.caps().has(TrackerCaps::ANALYTIC) && !hier.caps().has(TrackerCaps::EXACT_PLANAR)
+    );
     // Pins stand on a 9 x 9 grid of the pitch (3 clusters of 3 per side).
     let mut r = rng("csg-world-p2");
     let (mut n, mut chords) = (0, 0usize);
@@ -111,7 +114,9 @@ fn p2_pins_touched_and_structure_bytes_follow_the_closed_forms() {
     assert_eq!((t5.info().prototypes, t17.info().prototypes), (1, 1));
     assert_eq!(t17.info().memory_bytes - t5.info().memory_bytes, 4 * (289 - 25));
     // The flattened tracker grows with the copies.
-    let f = |w: &sm_rt::CsgWorld| w.analytic_tracker(&BoundarySpec::default(), &BuildOptions::default(), MAX_FLAT_CELLS).unwrap().0.info().memory_bytes;
+    let f = |w: &sm_rt::CsgWorld| {
+        w.analytic_tracker(&BoundarySpec::default(), &BuildOptions::default(), MAX_FLAT_CELLS).unwrap().0.info().memory_bytes
+    };
     assert!(f(&w17) > 10 * f(&w5) / 2);
     assert!(t17.info().memory_bytes < f(&w17) / 100);
 }
@@ -251,7 +256,11 @@ fn a_moderated_lattice_has_the_flat_events_and_the_walls_are_slot_changes() {
     let (mut compared, mut slot_changes) = (0, 0usize);
     let mut sc = Scratch::new();
     for k in 0..800 {
-        let o = p3(u01(&mut r) * (n as f64 * PITCH - 0.02) - HALF + 0.01, u01(&mut r) * (n as f64 * PITCH - 0.02) - HALF + 0.01, (2.0 * u01(&mut r) - 1.0) * 4.5);
+        let o = p3(
+            u01(&mut r) * (n as f64 * PITCH - 0.02) - HALF + 0.01,
+            u01(&mut r) * (n as f64 * PITCH - 0.02) - HALF + 0.01,
+            (2.0 * u01(&mut r) - 1.0) * 4.5,
+        );
         let d = random_dir(&mut r);
         let (Some(a), Some(c)) = (events(&w, o, d), events(&flat, o, d)) else { continue };
         assert_same(&a, &c, &format!("ray {k}"));
@@ -314,7 +323,10 @@ fn a_union_of_one_identity_placement_equals_the_bare_leaf() {
         f.build()
     };
     let spec = WorldSpec::new(
-        vec![ComponentKind::Leaf { input: 0 }, ComponentKind::Union { placements: vec![Placement::new(ComponentId(0), Transform::IDENTITY)] }],
+        vec![
+            ComponentKind::Leaf { input: 0 },
+            ComponentKind::Union { placements: vec![Placement::new(ComponentId(0), Transform::IDENTITY)] },
+        ],
         ComponentId(1),
         InstancePolicy::Auto,
     );
@@ -343,7 +355,9 @@ fn overlapping_csg_placements_are_never_resolved_by_order() {
     let spec = WorldSpec::new(
         vec![
             ComponentKind::Leaf { input: 0 },
-            ComponentKind::Union { placements: vec![Placement::new(ComponentId(0), Transform::IDENTITY), Placement::new(ComponentId(0), shifted)] },
+            ComponentKind::Union {
+                placements: vec![Placement::new(ComponentId(0), Transform::IDENTITY), Placement::new(ComponentId(0), shifted)],
+            },
         ],
         ComponentId(1),
         InstancePolicy::Auto,

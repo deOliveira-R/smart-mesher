@@ -185,7 +185,14 @@ impl<'a> Estimator<'a> {
         let ents = self.ents;
         let shells: Vec<u64> = match kind {
             SolidKind::Sheet => ents.rec(id, id, "SHELL_BASED_SURFACE_MODEL").and_then(|a| a.refs(1)).unwrap_or_default(),
-            SolidKind::Faceted => ents.rec(id, id, "FACETED_BREP").and_then(|a| a.reference(1)).ok().and_then(|s| crate::decode::shell_of(ents, s, id).ok()).map(|(s, _)| s).into_iter().collect(),
+            SolidKind::Faceted => ents
+                .rec(id, id, "FACETED_BREP")
+                .and_then(|a| a.reference(1))
+                .ok()
+                .and_then(|s| crate::decode::shell_of(ents, s, id).ok())
+                .map(|(s, _)| s)
+                .into_iter()
+                .collect(),
             _ => crate::decode::solid_shell_refs(ents, id, kind).map(|v| v.into_iter().map(|(s, _)| s).collect()).unwrap_or_default(),
         };
         shells.into_iter().fold(1usize, |c, s| c.saturating_add(self.shell(s)))
@@ -214,7 +221,12 @@ mod tests {
             assert!(r > 0.0 && r < 4.0, "fixture {k}: {r}");
         }
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
-        let mut names: Vec<_> = std::fs::read_dir(&dir).expect("tests/data").filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "stp")).collect();
+        let mut names: Vec<_> = std::fs::read_dir(&dir)
+            .expect("tests/data")
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "stp"))
+            .collect();
         names.sort();
         for p in names {
             let r = ratio(&std::fs::read(&p).expect("read"));
@@ -227,7 +239,9 @@ mod tests {
     /// later reached from the top (the memo is keyed by depth).
     #[test]
     fn geometry_cost_does_not_depend_on_visit_order() {
-        let mut text = String::from("ISO-10303-21;HEADER;ENDSEC;DATA;\n#1=CARTESIAN_POINT('',(0.,0.,0.));\n#2=CARTESIAN_POINT('',(1.,0.,0.));\n#3=DIRECTION('',(1.,0.,0.));\n#4=VECTOR('',#3,1.);\n#5=LINE('',#1,#4);\n");
+        let mut text = String::from(
+            "ISO-10303-21;HEADER;ENDSEC;DATA;\n#1=CARTESIAN_POINT('',(0.,0.,0.));\n#2=CARTESIAN_POINT('',(1.,0.,0.));\n#3=DIRECTION('',(1.,0.,0.));\n#4=VECTOR('',#3,1.);\n#5=LINE('',#1,#4);\n",
+        );
         for k in 6..=14 {
             text += &format!("#{k}=TRIMMED_CURVE('',#{},(#1),(#2),.T.,.CARTESIAN.);\n", k - 1);
         }

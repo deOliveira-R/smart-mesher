@@ -156,7 +156,8 @@ fn auto_size_selection_rules_and_errors() {
 fn auto_size_counts_the_bulge_of_curved_edges() {
     // A cylinder's circular edges: vertices alone would not span the radius.
     let mut topo = sm_topo_api::CellComplex::new();
-    let cyl = sm_topo_api::fixtures::with_op(&mut topo, sm_topo_api::OpId(1), |t| sm_topo_api::fixtures::cylinder(t, 1.0, 4.0)).expect("cylinder");
+    let cyl = sm_topo_api::fixtures::with_op(&mut topo, sm_topo_api::OpId(1), |t| sm_topo_api::fixtures::cylinder(t, 1.0, 4.0))
+        .expect("cylinder");
     let h = auto_size(&topo, &[cyl.volume], 10).expect("size");
     // Bounding box is 2 x 2 x 4: d = sqrt 24; shortest edge is the seam of length 4 or the circle 2 pi.
     let d = 24f64.sqrt();
@@ -169,7 +170,8 @@ fn auto_size_counts_the_bulge_of_curved_edges() {
 #[test]
 fn auto_size_on_a_closed_circular_edge_does_not_panic() {
     let mut topo = sm_topo_api::CellComplex::new();
-    let cyl = sm_topo_api::fixtures::with_op(&mut topo, sm_topo_api::OpId(1), |t| sm_topo_api::fixtures::cylinder(t, 1.0, 4.0)).expect("cylinder");
+    let cyl = sm_topo_api::fixtures::with_op(&mut topo, sm_topo_api::OpId(1), |t| sm_topo_api::fixtures::cylinder(t, 1.0, 4.0))
+        .expect("cylinder");
     for factor in 1..=10 {
         let h = auto_size(&topo, &[cyl.edges[0]], factor).expect("size");
         assert!((h - std::f64::consts::PI / 2.0).abs() < 1e-6, "factor {factor}: {h}");

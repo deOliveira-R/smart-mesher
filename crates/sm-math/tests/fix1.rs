@@ -6,19 +6,13 @@ use sm_math::linalg::*;
 use sm_math::roots::{RootOptions, newton_bisect};
 
 fn maxdiff(a: &Mat3, b: &Mat3) -> f64 {
-    (0..3)
-        .flat_map(|i| (0..3).map(move |j| (i, j)))
-        .map(|(i, j)| (a[i][j] - b[i][j]).abs())
-        .fold(0.0, f64::max)
+    (0..3).flat_map(|i| (0..3).map(move |j| (i, j))).map(|(i, j)| (a[i][j] - b[i][j]).abs()).fold(0.0, f64::max)
 }
 
 fn check_svd(a: &Mat3, tol: f64) {
     let r = svd3(a).expect("svd3 must converge");
     let norm = a.iter().flatten().fold(0.0f64, |m, v| m.max(v.abs()));
-    assert!(
-        maxdiff(&r.reconstruct(), a) <= tol * norm,
-        "reconstruction {a:?}"
-    );
+    assert!(maxdiff(&r.reconstruct(), a) <= tol * norm, "reconstruction {a:?}");
     let id = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     for m in [&r.u, &r.v] {
         let g = mat3_mul(&mat3_transpose(m), m);

@@ -2,7 +2,7 @@
 //! and `faceZones`. Output is a pure function of the [`PolyMesh`]: formatting runs over fixed
 //! 4096-line chunks that are concatenated in order.
 
-use super::{FoamError, FoamOptions, FoamReport, FoamPatchType, PolyMesh, build_polymesh};
+use super::{FoamError, FoamOptions, FoamPatchType, FoamReport, PolyMesh, build_polymesh};
 use crate::error::{MeshioError, Result};
 use rayon::prelude::*;
 use sm_mesh_api::MeshRead;

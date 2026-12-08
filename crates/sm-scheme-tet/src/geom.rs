@@ -5,8 +5,8 @@
 //! of `det(b-a, c-a, d-a)`. For such a tet, `sm_math::insphere` is *negative* when the fifth
 //! point is inside the circumsphere; [`in_sphere`] hides that.
 
-use sm_fmath::FMath;
 use sm_core::Point3;
+use sm_fmath::FMath;
 use sm_math::Sign;
 use sm_math::sos::{Tagged, insphere_sos, orient3d_sos};
 
@@ -36,11 +36,7 @@ pub(crate) fn dot(a: V3, b: V3) -> f64 {
 }
 #[inline]
 pub(crate) fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 #[inline]
 pub(crate) fn norm2(a: V3) -> f64 {
@@ -87,9 +83,7 @@ impl Pts<'_> {
     /// Never-zero "e is inside the sphere of positive tet a,b,c,d" (SoS by index).
     #[inline]
     pub fn in_sphere_s(&self, a: u32, b: u32, c: u32, d: u32, e: u32) -> bool {
-        insphere_sos(self.tag(a), self.tag(b), self.tag(c), self.tag(d), self.tag(e))
-            .map(|s| s == Sign::Negative)
-            .unwrap_or(false)
+        insphere_sos(self.tag(a), self.tag(b), self.tag(c), self.tag(d), self.tag(e)).map(|s| s == Sign::Negative).unwrap_or(false)
     }
     /// Exact orientation (zero allowed).
     #[inline]
@@ -113,10 +107,7 @@ pub(crate) fn circumsphere(a: V3, b: V3, c: V3, d: V3) -> Option<(V3, f64)> {
     if det == 0.0 || !det.is_finite() {
         return None;
     }
-    let t = add(
-        add(scale(cross(ca, da), norm2(ba)), scale(cross(da, ba), norm2(ca))),
-        scale(cross(ba, ca), norm2(da)),
-    );
+    let t = add(add(scale(cross(ca, da), norm2(ba)), scale(cross(da, ba), norm2(ca))), scale(cross(ba, ca), norm2(da)));
     let o = scale(t, 1.0 / (2.0 * det));
     let r2 = norm2(o);
     if !r2.is_finite() {

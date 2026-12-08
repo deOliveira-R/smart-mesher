@@ -253,14 +253,21 @@ impl BoundarySpec {
     ///
     /// A role that contradicts its deck (a mirror with a mate, a translation self-paired,
     /// a missing mate) is a `deck.mismatch` issue.
-    pub fn add_model_face(&mut self, face: EntityId, fb: &FaceBoundary, kind: &BoundaryKind, responses: &ResponseMap) -> Result<(), BuildIssue> {
+    pub fn add_model_face(
+        &mut self,
+        face: EntityId,
+        fb: &FaceBoundary,
+        kind: &BoundaryKind,
+        responses: &ResponseMap,
+    ) -> Result<(), BuildIssue> {
         let def = match (kind, fb.role) {
             (BoundaryKind::Interface(_), _) => return Ok(()),
             (BoundaryKind::Response, FaceRole::Response) => {
-                let r = responses
-                    .get(&fb.boundary)
-                    .copied()
-                    .ok_or_else(|| BuildIssue::new("boundary.unmapped_response", "response boundary has no ResponseKind in the response map").with_entity(face).suggest("add the record to the ResponseMap (vacuum, white, albedo or reflective)"))?;
+                let r = responses.get(&fb.boundary).copied().ok_or_else(|| {
+                    BuildIssue::new("boundary.unmapped_response", "response boundary has no ResponseKind in the response map")
+                        .with_entity(face)
+                        .suggest("add the record to the ResponseMap (vacuum, white, albedo or reflective)")
+                })?;
                 if !r.is_valid() {
                     return Err(BuildIssue::new("boundary.bad_albedo", "albedo must be in [0, 1]").with_entity(face));
                 }
@@ -274,7 +281,9 @@ impl BoundarySpec {
                     BoundaryDef::Reflect
                 } else {
                     let Some(mate) = mate else { return Err(mismatch(face, "a translation or rotation face needs a mate")) };
-                    let Some(transform) = wrap_transform(deck, side) else { return Err(mismatch(face, "deck face has no usable side or the deck transform is singular")) };
+                    let Some(transform) = wrap_transform(deck, side) else {
+                        return Err(mismatch(face, "deck face has no usable side or the deck transform is singular"));
+                    };
                     BoundaryDef::Wrap { transform, mate }
                 }
             }
@@ -341,7 +350,14 @@ mod tests {
         spec.add_model_face(f(1), &fb, &BoundaryKind::Response, &resp).unwrap();
         assert_eq!(spec.rules[0].1, BoundaryDef::Respond(ResponseKind::Albedo(0.5)));
         // missing response is an issue
-        let err = spec.add_model_face(f(2), &FaceBoundary { boundary: e(EntityKind::Boundary, 9), role: FaceRole::Response }, &BoundaryKind::Response, &resp).unwrap_err();
+        let err = spec
+            .add_model_face(
+                f(2),
+                &FaceBoundary { boundary: e(EntityKind::Boundary, 9), role: FaceRole::Response },
+                &BoundaryKind::Response,
+                &resp,
+            )
+            .unwrap_err();
         assert_eq!(err.code, "boundary.unmapped_response");
         // mirror
         let mirror = Deck::Mirror { plane: Plane { normal: Vector3::new(1.0, 0.0, 0.0), offset: 0.0 } };
@@ -359,7 +375,10 @@ mod tests {
         assert_eq!(ta.apply_point(Point3::new(0.0, 0.0, 0.0)).x, 2.0);
         assert_eq!(tb.apply_point(Point3::new(0.0, 0.0, 0.0)).x, -2.0);
         assert_eq!(mate, f(4));
-        assert_eq!(spec.rules[3].1.resolve(|m| (m == f(4)).then_some(FaceId(7))), Some(FaceAction::Wrap { transform: tb, mate: FaceId(7) }));
+        assert_eq!(
+            spec.rules[3].1.resolve(|m| (m == f(4)).then_some(FaceId(7))),
+            Some(FaceAction::Wrap { transform: tb, mate: FaceId(7) })
+        );
         // contradictions
         let bad = FaceBoundary { boundary: bnd, role: FaceRole::Deck { side: DeckSide::SelfPaired, mate: None } };
         assert_eq!(spec.add_model_face(f(8), &bad, &BoundaryKind::Deck(tr), &resp).unwrap_err().code, "deck.mismatch");

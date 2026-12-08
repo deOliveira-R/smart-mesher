@@ -6,8 +6,8 @@
 use sm_core::{Aabb, Point3, Vector3};
 use sm_rt_api::stub::{AnalyticWorld, RectLattice, Shape};
 use sm_rt_api::{
-    BinMap, Flight, FlightInput, FlightOptions, FlightTally, MajorantTracker, ModePolicy, NodeId, ResponseKind, RtError,
-    Scratch, SegmentScale, TraceEnd, TrackMode, TrackState, Tracker, TrackerCaps, validate_partition,
+    BinMap, Flight, FlightInput, FlightOptions, FlightTally, MajorantTracker, ModePolicy, NodeId, ResponseKind, RtError, Scratch,
+    SegmentScale, TraceEnd, TrackMode, TrackState, Tracker, TrackerCaps, validate_partition,
 };
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
@@ -76,10 +76,15 @@ fn chord(w: &AnalyticWorld, o: Point3, d: Vector3) -> f64 {
     let mut sc = Scratch::new();
     let mut st = start(w, o, d, &mut sc);
     let mut total = 0.0;
-    w.trace(&mut st, &Default::default(), &mut |s: &sm_rt_api::Segment| {
-        total += s.length;
-        sm_rt_api::Flow::Continue
-    }, &mut sc)
+    w.trace(
+        &mut st,
+        &Default::default(),
+        &mut |s: &sm_rt_api::Segment| {
+            total += s.length;
+            sm_rt_api::Flow::Continue
+        },
+        &mut sc,
+    )
     .unwrap();
     total
 }
@@ -349,7 +354,13 @@ fn per_call_validation_reads_one_entry_and_scans_nothing() {
     // Wrong length: typed error, nothing moves.
     let short = &ok[..ok.len() - 1];
     assert!(matches!(
-        Flight::new(&w, &mut start(&w, p(-4.9, 0.0, 0.0), d, &mut sc), &mut Scratch::new(), FlightInput::new(short), FlightOptions::default()),
+        Flight::new(
+            &w,
+            &mut start(&w, p(-4.9, 0.0, 0.0), d, &mut sc),
+            &mut Scratch::new(),
+            FlightInput::new(short),
+            FlightOptions::default()
+        ),
         Err(RtError::InvalidInput(_))
     ));
     // A bad entry that no call reads is not found per call (O(1)), only by `validate`.
@@ -372,7 +383,14 @@ fn per_call_validation_reads_one_entry_and_scans_nothing() {
     assert!(FlightInput::new(&ok).with_block(&unsorted).validate(w.hierarchy()).is_err());
     // An unsorted block never panics per call.
     let mut st = start(&w, p(-4.9, 0.0, 0.0), d, &mut sc);
-    let mut fl = Flight::new(&w, &mut st, &mut sc, FlightInput::new(&ok).with_block(&unsorted), FlightOptions::default().with_policy(ModePolicy::Delta)).unwrap();
+    let mut fl = Flight::new(
+        &w,
+        &mut st,
+        &mut sc,
+        FlightInput::new(&ok).with_block(&unsorted),
+        FlightOptions::default().with_policy(ModePolicy::Delta),
+    )
+    .unwrap();
     while fl.next_segment().unwrap().is_some() {}
 }
 
@@ -446,7 +464,8 @@ fn region_scale_segments_never_span_an_element_wall() {
     let (o, d) = (p(-5.9, -3.9, 0.0), Vector3::new(1.0, 0.0, 0.0));
     let mut sc = Scratch::new();
     let mut st = start(&w, o, d, &mut sc);
-    let mut fl = Flight::new(&w, &mut st, &mut sc, FlightInput::new(&m), FlightOptions::default().with_scale(SegmentScale::Region)).unwrap();
+    let mut fl =
+        Flight::new(&w, &mut st, &mut sc, FlightInput::new(&m), FlightOptions::default().with_scale(SegmentScale::Region)).unwrap();
     let mut n = 0;
     while let Some(seg) = fl.next_segment().unwrap() {
         for f in [0.1, 0.5, 0.9] {
@@ -538,7 +557,8 @@ fn hybrid_tally_estimators_agree_on_cell_flux() {
     let mut coll = FlightTally::new(BinMap::identity(3));
     for _ in 0..n {
         let mut st = start(&w, o, d, &mut sc);
-        let mut fl = Flight::new(&w, &mut st, &mut sc, FlightInput::new(&m), FlightOptions::default().with_policy(ModePolicy::Delta)).unwrap();
+        let mut fl =
+            Flight::new(&w, &mut st, &mut sc, FlightInput::new(&m), FlightOptions::default().with_policy(ModePolicy::Delta)).unwrap();
         let seg = fl.next_segment().unwrap().unwrap();
         let mut x = seg.t0;
         loop {

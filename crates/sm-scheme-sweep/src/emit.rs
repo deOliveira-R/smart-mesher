@@ -1,17 +1,15 @@
 //! Generation: column assembly, layer placement, the quality gate and cell emission.
 
-#[cfg(feature = "test-hooks")]
-use sm_fmath::FMath;
 use crate::discover::Columns;
 use crate::error::SweepError;
 use crate::params::{Placement, SweepParams};
 use crate::place::{Boundary, Interior, PAR_MIN, PlaceOptions, place_layers};
 use rayon::prelude::*;
 use sm_core::{EntityId, Point3, Vector3};
+#[cfg(feature = "test-hooks")]
+use sm_fmath::FMath;
 use sm_mesh_api::{CellShape, Param};
-use sm_scheme_api::{
-    ElemShape, FailureKind, GenCtx, GenerateFailure, NodeKey, Patch, PatchNode, Target,
-};
+use sm_scheme_api::{ElemShape, FailureKind, GenCtx, GenerateFailure, NodeKey, Patch, PatchNode, Target};
 use sm_topo_api::{Dim, TopologyView, TopologyViewExt};
 use std::collections::BTreeSet;
 
@@ -19,25 +17,10 @@ type GResult<T> = Result<T, GenerateFailure>;
 
 /// Hex corner frames `[node, a, b, c]`: the determinant of the three edge vectors is positive
 /// for a right-handed element.
-const HEX_CORNERS: [[u8; 4]; 8] = [
-    [0, 1, 3, 4],
-    [1, 2, 0, 5],
-    [2, 3, 1, 6],
-    [3, 0, 2, 7],
-    [4, 7, 5, 0],
-    [5, 4, 6, 1],
-    [6, 5, 7, 2],
-    [7, 6, 4, 3],
-];
+const HEX_CORNERS: [[u8; 4]; 8] =
+    [[0, 1, 3, 4], [1, 2, 0, 5], [2, 3, 1, 6], [3, 0, 2, 7], [4, 7, 5, 0], [5, 4, 6, 1], [6, 5, 7, 2], [7, 6, 4, 3]];
 /// Wedge corner frames.
-const WEDGE_CORNERS: [[u8; 4]; 6] = [
-    [0, 1, 2, 3],
-    [1, 2, 0, 4],
-    [2, 0, 1, 5],
-    [3, 5, 4, 0],
-    [4, 3, 5, 1],
-    [5, 4, 3, 2],
-];
+const WEDGE_CORNERS: [[u8; 4]; 6] = [[0, 1, 2, 3], [1, 2, 0, 4], [2, 0, 1, 5], [3, 5, 4, 0], [4, 3, 5, 1], [5, 4, 3, 2]];
 
 /// Scaled Jacobian of one corner: `det(e_a, e_b, e_c) / (|e_a| |e_b| |e_c|)`; 1 for an
 /// orthogonal corner, 0 for a flat or collapsed one.
@@ -47,11 +30,7 @@ fn corner_jacobian(p: &[Point3], c: [u8; 4]) -> f64 {
     let eb = p[c[2] as usize] - o;
     let ec = p[c[3] as usize] - o;
     let len = ea.norm() * eb.norm() * ec.norm();
-    if len > 0.0 {
-        ea.dot(eb.cross(ec)) / len
-    } else {
-        0.0
-    }
+    if len > 0.0 { ea.dot(eb.cross(ec)) / len } else { 0.0 }
 }
 
 fn newell(ring: &[Point3]) -> Vector3 {
@@ -132,11 +111,7 @@ fn ring_at(n: usize, forward: bool, i: usize) -> usize {
 }
 
 fn ordered<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
-    if n >= PAR_MIN {
-        (0..n).into_par_iter().map(f).collect()
-    } else {
-        (0..n).map(f).collect()
-    }
+    if n >= PAR_MIN { (0..n).into_par_iter().map(f).collect() } else { (0..n).map(f).collect() }
 }
 
 struct Fail {
@@ -161,11 +136,8 @@ fn check_element(
     let ring = elems.nodes(e);
     let n = ring.len();
     // Scratch rings for the polyhedron gate, reused over the layers of this element.
-    let (mut bot, mut top): (Vec<Point3>, Vec<Point3>) = if n > 4 {
-        (Vec::with_capacity(n), Vec::with_capacity(n))
-    } else {
-        (Vec::new(), Vec::new())
-    };
+    let (mut bot, mut top): (Vec<Point3>, Vec<Point3>) =
+        if n > 4 { (Vec::with_capacity(n), Vec::with_capacity(n)) } else { (Vec::new(), Vec::new()) };
     for l in 0..layers {
         let at = |i: usize, layer: usize| ring[ring_at(n, forward, i)] as usize * stride + layer;
         let fail = |what: String| {
@@ -173,12 +145,7 @@ fn check_element(
             for layer in [l, l + 1] {
                 nodes.extend((0..n).map(|i| lk[at(i, layer)]));
             }
-            Fail {
-                elem: e,
-                layer: l,
-                nodes,
-                what,
-            }
+            Fail { elem: e, layer: l, nodes, what }
         };
         if n <= 4 {
             let mut p = [Point3::default(); 8];
@@ -191,9 +158,7 @@ fn check_element(
             for (ci, c) in frames.iter().enumerate() {
                 let sj = corner_jacobian(&p[..2 * n], *c);
                 if sj.is_nan() || sj <= min_sj {
-                    return Some(fail(format!(
-                        "corner {ci} has scaled Jacobian {sj:.6e} (must exceed {min_sj})"
-                    )));
+                    return Some(fail(format!("corner {ci} has scaled Jacobian {sj:.6e} (must exceed {min_sj})")));
                 }
             }
         } else {
@@ -203,9 +168,7 @@ fn check_element(
             top.extend((0..n).map(|i| pos[at(i, l + 1)]));
             let (total, least) = prism_volumes(&bot, &top);
             if !(total > 0.0 && least > 0.0) {
-                return Some(fail(format!(
-                    "polyhedron volume {total:.6e}, smallest face-pyramid volume {least:.6e} (must be positive)"
-                )));
+                return Some(fail(format!("polyhedron volume {total:.6e}, smallest face-pyramid volume {least:.6e} (must be positive)")));
             }
         }
     }
@@ -253,9 +216,7 @@ fn shared_edge_top(
         return Err(format!("edge {e}: ends have no column"));
     };
     if ma == mb {
-        return Err(format!(
-            "imprinted edge {e} is closed; a many-to-many sweep over it is not supported"
-        ));
+        return Err(format!("imprinted edge {e} is closed; a many-to-many sweep over it is not supported"));
     }
     let hits: Vec<(EntityId, bool)> = target_edges
         .iter()
@@ -271,49 +232,27 @@ fn shared_edge_top(
         })
         .collect();
     let [(f, same)] = hits.as_slice() else {
-        return Err(format!(
-            "imprinted edge {e}: {} target edges join the images of its ends (need exactly one)",
-            hits.len()
-        ));
+        return Err(format!("imprinted edge {e}: {} target edges join the images of its ends (need exactly one)", hits.len()));
     };
-    let n = cx
-        .intervals(*f)
-        .ok_or_else(|| format!("edge {f} has no interval count"))?;
+    let n = cx.intervals(*f).ok_or_else(|| format!("edge {f} has no interval count"))?;
     Ok(NodeKey::new(*f, if *same { k.index } else { n - k.index }))
 }
 
 /// Generate the cells of a sweep (the target face is a copy meshed by the driver).
-pub(crate) fn generate_prism(
-    cx: &GenCtx<'_>,
-    target: Target,
-    st: &Columns,
-    sp: &SweepParams,
-) -> GResult<Patch> {
+pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: &SweepParams) -> GResult<Patch> {
     let name = crate::NAME;
     let fatal = |r: String| GenerateFailure::fatal(target, name, r);
     let t: &dyn TopologyView = cx.input.topo;
-    let volume = target
-        .entity()
-        .ok_or_else(|| fatal("a sweep target is a single piece".into()))?;
+    let volume = target.entity().ok_or_else(|| fatal("a sweep target is a single piece".into()))?;
     let pairs = st.pairs();
     let mut srcs: Vec<&Patch> = Vec::with_capacity(pairs.len());
     for [s, _] in &pairs {
-        srcs.push(
-            cx.patches
-                .get(Target::Surface(*s))
-                .ok_or_else(|| fatal(format!("source patch of face {s} missing")))?,
-        );
+        srcs.push(cx.patches.get(Target::Surface(*s)).ok_or_else(|| fatal(format!("source patch of face {s} missing")))?);
     }
-    let first = st
-        .columns
-        .first()
-        .ok_or_else(|| fatal("no columns".into()))?;
+    let first = st.columns.first().ok_or_else(|| fatal("no columns".into()))?;
     let mut layers = 0usize;
     for (e, _) in &first.path {
-        layers += cx
-            .intervals(*e)
-            .ok_or_else(|| fatal(format!("column edge {e} has no interval count")))?
-            as usize;
+        layers += cx.intervals(*e).ok_or_else(|| fatal(format!("column edge {e} has no interval count")))? as usize;
     }
     if layers == 0 {
         return Err(fatal("zero layers".into()));
@@ -331,38 +270,18 @@ pub(crate) fn generate_prism(
     }
 
     // Source nodes in canonical order.
-    let mut keys: Vec<NodeKey> = srcs
-        .iter()
-        .flat_map(|src| {
-            src.nodes
-                .iter()
-                .map(|n| n.key)
-                .chain(src.refs.iter().copied())
-        })
-        .collect();
+    let mut keys: Vec<NodeKey> = srcs.iter().flat_map(|src| src.nodes.iter().map(|n| n.key).chain(src.refs.iter().copied())).collect();
     keys.sort_unstable();
     keys.dedup();
     let n_src = keys.len();
     // Nodes whose column is made of new interior nodes: the inside of a source face, and the
     // nodes of an edge shared by two source faces (an imprinted line, no linking face). `tops`
     // is the end of such a column (a copy node of the target).
-    let source_edges: Vec<BTreeSet<EntityId>> = pairs
-        .iter()
-        .map(|[s, _]| t.face_edges(*s).iter().copied().collect())
-        .collect();
-    let linking_edges: BTreeSet<EntityId> = st
-        .linking
-        .iter()
-        .flat_map(|l| t.face_edges(*l).iter().copied())
-        .collect();
-    let vmap: std::collections::BTreeMap<EntityId, EntityId> =
-        st.vertex_map(t).into_iter().collect();
-    let target_edges: Vec<EntityId> = pairs
-        .iter()
-        .flat_map(|[_, g]| t.face_edges(*g).iter().copied())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    let source_edges: Vec<BTreeSet<EntityId>> = pairs.iter().map(|[s, _]| t.face_edges(*s).iter().copied().collect()).collect();
+    let linking_edges: BTreeSet<EntityId> = st.linking.iter().flat_map(|l| t.face_edges(*l).iter().copied()).collect();
+    let vmap: std::collections::BTreeMap<EntityId, EntityId> = st.vertex_map(t).into_iter().collect();
+    let target_edges: Vec<EntityId> =
+        pairs.iter().flat_map(|[_, g]| t.face_edges(*g).iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
     let mut tops: Vec<Option<NodeKey>> = Vec::with_capacity(n_src);
     for k in &keys {
         let top = if let Some([_, g]) = pairs.iter().find(|p| p[0] == k.owner) {
@@ -390,9 +309,7 @@ pub(crate) fn generate_prism(
         let col: Vec<NodeKey> = if interior[i] {
             let mut c = Vec::with_capacity(stride);
             c.push(*k);
-            c.extend(
-                (1..layers).map(|l| NodeKey::new(volume, (slot * (layers - 1) + l - 1) as u32)),
-            );
+            c.extend((1..layers).map(|l| NodeKey::new(volume, (slot * (layers - 1) + l - 1) as u32)));
             c.push(tops[i].ok_or_else(|| fatal("interior node without a top".into()))?);
             slot += 1;
             c
@@ -403,8 +320,7 @@ pub(crate) fn generate_prism(
                         .columns
                         .binary_search_by_key(&k.owner, |c| c.vertex)
                         .map_err(|_| fatal(format!("no column at vertex {}", k.owner)))?;
-                    column_from_path(cx, &st.columns[ci].path)
-                        .ok_or_else(|| fatal("column edge nodes unavailable".into()))?
+                    column_from_path(cx, &st.columns[ci].path).ok_or_else(|| fatal("column edge nodes unavailable".into()))?
                 }
                 Some(Dim::Edge) => {
                     let mut col = Vec::with_capacity(stride);
@@ -418,15 +334,10 @@ pub(crate) fn generate_prism(
                             .iter()
                             .copied()
                             .find(|l| !used.contains(l) && t.face_edges(*l).contains(&cur.owner))
-                            .ok_or_else(|| {
-                                fatal(format!("edge {} has no linking face", cur.owner))
-                            })?;
+                            .ok_or_else(|| fatal(format!("edge {} has no linking face", cur.owner)))?;
                         used.push(l);
-                        let line = cx.strip_from(l, cur).ok_or_else(|| {
-                            fatal(format!(
-                                "node {cur:?} starts no quad strip of linking face {l}"
-                            ))
-                        })?;
+                        let line =
+                            cx.strip_from(l, cur).ok_or_else(|| fatal(format!("node {cur:?} starts no quad strip of linking face {l}")))?;
                         col.extend_from_slice(&line[1..]);
                         cur = *line.last().ok_or_else(|| fatal("empty strip".into()))?;
                         if end_edges.contains(&cur.owner) {
@@ -436,18 +347,12 @@ pub(crate) fn generate_prism(
                     col
                 }
                 _ => {
-                    return Err(fatal(format!(
-                        "source node {k:?} is owned by {}, outside the source",
-                        k.owner
-                    )));
+                    return Err(fatal(format!("source node {k:?} is owned by {}, outside the source", k.owner)));
                 }
             }
         };
         if col.len() != stride {
-            return Err(fatal(format!(
-                "column at {k:?} has {} nodes, expected {stride}",
-                col.len()
-            )));
+            return Err(fatal(format!("column at {k:?} has {} nodes, expected {stride}", col.len())));
         }
         lk[i * stride..(i + 1) * stride].copy_from_slice(&col);
     }
@@ -460,9 +365,7 @@ pub(crate) fn generate_prism(
                 continue;
             }
             let k = lk[i * stride + l];
-            pos[i * stride + l] = cx
-                .point(k)
-                .ok_or_else(|| fatal(format!("node {k:?} has no position")))?;
+            pos[i * stride + l] = cx.point(k).ok_or_else(|| fatal(format!("node {k:?} has no position")))?;
         }
     }
     #[cfg(feature = "test-hooks")]
@@ -490,20 +393,13 @@ pub(crate) fn generate_prism(
     let i_pos: Vec<Point3> = i_idx.iter().map(|i| pos[*i * stride]).collect();
 
     // Elements and orientation (decided at layer 0).
-    let mut elems = Elems {
-        meta: Vec::with_capacity(srcs.iter().map(|p| p.elements.len()).sum()),
-        ring: Vec::new(),
-    };
+    let mut elems = Elems { meta: Vec::with_capacity(srcs.iter().map(|p| p.elements.len()).sum()), ring: Vec::new() };
     for src in &srcs {
         for (shape, nodes) in src.elements.iter() {
             let start = elems.ring.len() as u32;
             for l in nodes {
-                let k = src
-                    .key(*l)
-                    .ok_or_else(|| fatal("source element index out of range".into()))?;
-                let at = keys.binary_search(&k).map_err(|_| {
-                    fatal(format!("source element node {k:?} not in the node table"))
-                })?;
+                let k = src.key(*l).ok_or_else(|| fatal("source element index out of range".into()))?;
+                let at = keys.binary_search(&k).map_err(|_| fatal(format!("source element node {k:?} not in the node table")))?;
                 elems.ring.push(at as u32);
             }
             elems.meta.push((shape, start, nodes.len() as u32));
@@ -521,25 +417,11 @@ pub(crate) fn generate_prism(
     let mut placed_ok = false;
     for mode in modes {
         let placed = place_layers(
-            &Boundary {
-                keys: &b_keys,
-                src: &b_src,
-                cols: &b_cols,
-                layers,
-            },
-            &Interior {
-                keys: &i_keys,
-                pos: &i_pos,
-            },
-            &PlaceOptions {
-                placement: *mode,
-                shepard_power: sp.shepard_power,
-                support: sp.support as usize,
-            },
+            &Boundary { keys: &b_keys, src: &b_src, cols: &b_cols, layers },
+            &Interior { keys: &i_keys, pos: &i_pos },
+            &PlaceOptions { placement: *mode, shepard_power: sp.shepard_power, support: sp.support as usize },
         )
-        .map_err(|e: SweepError| {
-            GenerateFailure::new(target, name, FailureKind::Geometry, e.to_string())
-        })?;
+        .map_err(|e: SweepError| GenerateFailure::new(target, name, FailureKind::Geometry, e.to_string()))?;
         for (ii, i) in i_idx.iter().enumerate() {
             for l in 1..layers {
                 pos[*i * stride + l] = placed.positions[ii * (layers - 1) + l - 1];
@@ -565,24 +447,9 @@ pub(crate) fn generate_prism(
             nrm.dot(up) > 0.0
         });
         let fails = |forward: &[bool]| -> Option<Fail> {
-            let check = |e: usize| {
-                check_element(
-                    e,
-                    &elems,
-                    forward[e],
-                    &pos,
-                    &lk,
-                    stride,
-                    layers,
-                    sp.min_scaled_jacobian,
-                )
-            };
+            let check = |e: usize| check_element(e, &elems, forward[e], &pos, &lk, stride, layers, sp.min_scaled_jacobian);
             if n_el >= PAR_MIN / 8 {
-                (0..n_el)
-                    .into_par_iter()
-                    .map(check)
-                    .find_first(Option::is_some)
-                    .flatten()
+                (0..n_el).into_par_iter().map(check).find_first(Option::is_some).flatten()
             } else {
                 (0..n_el).find_map(check)
             }
@@ -602,13 +469,8 @@ pub(crate) fn generate_prism(
     }
     if !placed_ok {
         let f = first_fail.ok_or_else(|| fatal("quality gate failed without a record".into()))?;
-        let reason = format!(
-            "layer {}, source element {}: {}; nodes {:?}",
-            f.layer, f.elem, f.what, f.nodes
-        );
-        return Err(
-            GenerateFailure::new(target, name, FailureKind::Quality, reason).with_nodes(f.nodes),
-        );
+        let reason = format!("layer {}, source element {}: {}; nodes {:?}", f.layer, f.elem, f.what, f.nodes);
+        return Err(GenerateFailure::new(target, name, FailureKind::Quality, reason).with_nodes(f.nodes));
     }
 
     // Emit: created nodes, then references, then cells.
@@ -638,11 +500,7 @@ pub(crate) fn generate_prism(
             continue;
         }
         for l in 1..layers {
-            out.nodes.push(PatchNode::new(
-                lk[i * stride + l],
-                pos[i * stride + l],
-                Param::None,
-            ));
+            out.nodes.push(PatchNode::new(lk[i * stride + l], pos[i * stride + l], Param::None));
         }
     }
     let n_cells = n_el * layers;
@@ -661,11 +519,7 @@ pub(crate) fn generate_prism(
                 for layer in [l, l + 1] {
                     buf.extend((0..n).map(|i| at(i, layer)));
                 }
-                let cell = if n == 4 {
-                    CellShape::Hex
-                } else {
-                    CellShape::Wedge
-                };
+                let cell = if n == 4 { CellShape::Hex } else { CellShape::Wedge };
                 out.elements.push(ElemShape::Cell(cell), &buf);
             } else {
                 flat.clear();
@@ -709,10 +563,7 @@ mod tests {
         assert_eq!(first_unsupported(&e), Some((3, ElemShape::Segment)));
         let mut c = Elements::new();
         c.push(ElemShape::Cell(CellShape::Hex), &[0, 1, 2, 3, 4, 5, 6, 7]);
-        assert_eq!(
-            first_unsupported(&c),
-            Some((0, ElemShape::Cell(CellShape::Hex)))
-        );
+        assert_eq!(first_unsupported(&c), Some((0, ElemShape::Cell(CellShape::Hex))));
         let mut d = Elements::new();
         d.push(ElemShape::Polygon, &[0, 1]);
         assert_eq!(first_unsupported(&d), Some((0, ElemShape::Polygon)));

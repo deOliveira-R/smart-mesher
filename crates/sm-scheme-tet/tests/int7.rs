@@ -30,7 +30,11 @@ fn relief_cube(n: u32, seed: u64, depth: f64) -> SurfaceInput {
 /// nearest triangle) on meshes with interior points.
 #[test]
 fn spacing_stats_match_an_independent_measure() {
-    let cases = [("cube 6", input_of(&surf3::tri_cube(6), 0)), ("ico", input_of(&surf3::icosphere(1.0, 2), 0)), ("relief n6", relief_cube(6, 2, 0.9))];
+    let cases = [
+        ("cube 6", input_of(&surf3::tri_cube(6), 0)),
+        ("ico", input_of(&surf3::icosphere(1.0, 2), 0)),
+        ("relief n6", relief_cube(6, 2, 0.9)),
+    ];
     for (label, inp) in &cases {
         let m = mesh(inp, label);
         let s = m.stats.spacing;
@@ -52,7 +56,10 @@ fn spacing_stats_match_an_independent_measure() {
 /// No interior points: all-zero statistic.
 #[test]
 fn spacing_stats_without_steiner_points_are_zero() {
-    let inp = SurfaceInput { points: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], tris: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]] };
+    let inp = SurfaceInput {
+        points: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        tris: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]],
+    };
     let m = mesh(&inp, "single tet");
     assert_eq!(m.stats.n_steiner, 0);
     assert_eq!(m.stats.spacing.count, 0);
@@ -97,7 +104,8 @@ fn quality_floor_violations_are_located_and_sorted() {
         let v: Vec<f64> = st.quality_diagnostics.iter().filter(|d| d.metric == metric).map(|d| d.value).collect();
         assert!(v.windows(2).all(|w| w[0] <= w[1]), "{metric:?} not sorted: {v:?}");
     }
-    let worst = st.quality_diagnostics.iter().filter(|d| d.metric == QualityMetric::MinDihedral).map(|d| d.value).fold(f64::INFINITY, f64::min);
+    let worst =
+        st.quality_diagnostics.iter().filter(|d| d.metric == QualityMetric::MinDihedral).map(|d| d.value).fold(f64::INFINITY, f64::min);
     assert!((worst - st.min_dihedral_deg).abs() < 1e-9, "{worst} vs {}", st.min_dihedral_deg);
 }
 
@@ -214,7 +222,10 @@ fn tiled_relief_n64_recovers_without_restarts() {
     let inp = tiled_cube(64, 8, 2, 0.9);
     let m = mesh(&inp, "tiled n64");
     let st = &m.stats;
-    eprintln!("tiled n64: boundary Steiner {}, restarts {}, hole rounds {}", st.n_boundary_steiner, st.n_recovery_restarts, st.n_facet_hole_rounds);
+    eprintln!(
+        "tiled n64: boundary Steiner {}, restarts {}, hole rounds {}",
+        st.n_boundary_steiner, st.n_recovery_restarts, st.n_facet_hole_rounds
+    );
     assert_eq!((st.n_recovery_restarts, st.n_boundary_steiner_discarded), (0, 0));
     assert!(st.n_facet_hole_rounds > 0, "the hole-triangle stage was not reached: the test no longer guards the cliff");
     assert!(st.n_boundary_steiner > 0 && st.n_boundary_steiner < 1000, "{}", st.n_boundary_steiner);
@@ -242,7 +253,12 @@ const RING_BITS: [[(u64, u64); 3]; 2] = [
 fn tower(rings: &[(f64, f64)]) -> SurfaceInput {
     let mut points = Vec::new();
     for &(z, rot) in rings {
-        let ring = if rot == 0.0 { &RING_BITS[0] } else { assert_eq!(rot, 20.0); &RING_BITS[1] };
+        let ring = if rot == 0.0 {
+            &RING_BITS[0]
+        } else {
+            assert_eq!(rot, 20.0);
+            &RING_BITS[1]
+        };
         for &(c, s) in ring {
             points.push([f64::from_bits(c), f64::from_bits(s), z]);
         }
@@ -299,7 +315,8 @@ fn restart_hint_index_work_is_linear_in_candidates() {
 #[test]
 #[ignore = "performance record"]
 fn record_tiled_relief() {
-    let ns: Vec<u32> = std::env::var("TILED_N").map(|s| s.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or_else(|_| vec![16, 32, 48, 64]);
+    let ns: Vec<u32> =
+        std::env::var("TILED_N").map(|s| s.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or_else(|_| vec![16, 32, 48, 64]);
     for n in ns {
         let inp = tiled_cube(n, 8, 2, 0.9);
         let t = Instant::now();

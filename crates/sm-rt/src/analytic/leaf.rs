@@ -209,7 +209,10 @@ impl Leaf {
                             Err(e) => {
                                 if bad.insert(h.surface, ()).is_none() {
                                     let (code, msg) = match e {
-                                        ClassifyError::Unknown => ("csg.unknown_surface", format!("cell {ci} names a surface the store does not hold as a CSG surface")),
+                                        ClassifyError::Unknown => (
+                                            "csg.unknown_surface",
+                                            format!("cell {ci} names a surface the store does not hold as a CSG surface"),
+                                        ),
                                         ClassifyError::Degenerate(m) => ("csg.degenerate_surface", format!("cell {ci}: {m}")),
                                     };
                                     fatal.push(issue(code, msg).with_entity(h.surface));
@@ -269,7 +272,8 @@ impl Leaf {
         for c in 0..n_cells {
             let (t0, t1) = (term_off[c] as usize, term_off[c + 1] as usize);
             let mut all_empty = true;
-            let mut cb: Option<[f64; 6]> = Some([f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY]);
+            let mut cb: Option<[f64; 6]> =
+                Some([f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY]);
             let mut ib = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
             for t in t0..t1 {
                 let th = &hs[hs_off[t] as usize..hs_off[t + 1] as usize];
@@ -333,7 +337,9 @@ impl Leaf {
             None => {
                 let msg = format!("{unbounded} cell(s) are not provably bounded and the leaf has no bounds");
                 if complement.is_some() {
-                    return Err(RtError::Build(vec![issue("csg.unbounded", msg).suggest("give the leaf `bounds`; a complement region needs them")]));
+                    return Err(RtError::Build(vec![
+                        issue("csg.unbounded", msg).suggest("give the leaf `bounds`; a complement region needs them"),
+                    ]));
                 }
                 warn.push(issue("csg.unbounded", msg).suggest("give the leaf `bounds`"));
                 Aabb { lo: Point3::new(-big, -big, -big), hi: Point3::new(big, big, big) }
@@ -400,7 +406,8 @@ impl Leaf {
     }
     /// The terms of a cell as slices of encoded half-spaces.
     pub(crate) fn terms(&self, c: usize) -> impl Iterator<Item = &[u32]> {
-        (self.term_off[c] as usize..self.term_off[c + 1] as usize).map(move |t| &self.hs[self.hs_off[t] as usize..self.hs_off[t + 1] as usize])
+        (self.term_off[c] as usize..self.term_off[c + 1] as usize)
+            .map(move |t| &self.hs[self.hs_off[t] as usize..self.hs_off[t + 1] as usize])
     }
 
     fn detect_radial(&self) -> Option<Radial> {
@@ -501,14 +508,29 @@ impl Leaf {
     /// surface `keep`: while `p` is within the on-face band of it and `d` is tangential to it,
     /// the ray stays on the cell's side of it (the hashed tie would otherwise end a run along a
     /// face at once, when the hash puts the point outside).
-    pub(crate) fn contains_keeping(&self, c: usize, p: V3, d: V3, force: Option<(u32, i8)>, keep: Option<u32>, cnt: &mut WorkCounters) -> bool {
+    pub(crate) fn contains_keeping(
+        &self,
+        c: usize,
+        p: V3,
+        d: V3,
+        force: Option<(u32, i8)>,
+        keep: Option<u32>,
+        cnt: &mut WorkCounters,
+    ) -> bool {
         'terms: for th in self.terms(c) {
             for &h in th {
                 let s = h >> 1;
                 let sense = match force {
                     Some((fs, fsn)) if fs == s => fsn,
-                    _ if keep == Some(s) && self.surfs[s as usize].sd(p).abs() <= self.tol && dot(self.surfs[s as usize].normal(p), d).abs() <= self.ang => {
-                        if h & 1 == 1 { 1 } else { -1 }
+                    _ if keep == Some(s)
+                        && self.surfs[s as usize].sd(p).abs() <= self.tol
+                        && dot(self.surfs[s as usize].normal(p), d).abs() <= self.ang =>
+                    {
+                        if h & 1 == 1 {
+                            1
+                        } else {
+                            -1
+                        }
                     }
                     _ => self.sense(s as usize, p, d, cnt),
                 };
@@ -591,7 +613,11 @@ impl Leaf {
     /// nearly parallel to (lowest id on a tie): the surface a ray along a face runs on.
     pub(crate) fn on_face_along(&self, c: usize, p: V3, d: V3) -> Option<u32> {
         let key = |s: u32| dot(self.surfs[s as usize].normal(p), d).abs();
-        self.cell_surfs(c).iter().copied().filter(|&s| self.surfs[s as usize].sd(p).abs() <= self.tol).min_by(|&a, &b| key(a).total_cmp(&key(b)).then(a.cmp(&b)))
+        self.cell_surfs(c)
+            .iter()
+            .copied()
+            .filter(|&s| self.surfs[s as usize].sd(p).abs() <= self.tol)
+            .min_by(|&a, &b| key(a).total_cmp(&key(b)).then(a.cmp(&b)))
     }
 
     /// The lowest surface of the leaf within the on-face band of `p` (for a point in the
@@ -637,7 +663,8 @@ impl Leaf {
                 // current cell, and anywhere strictly inside the leaf bounds (a coincident or
                 // duplicate surface leaves the neighbour the CSR does not list); a crossing on
                 // the bounds is a genuine exit.
-                let edge = cur.is_some_and(|c| self.cell_surfs(c as usize).iter().any(|&o| o != s && self.surfs[o as usize].sd(p).abs() <= self.tol));
+                let edge = cur
+                    .is_some_and(|c| self.cell_surfs(c as usize).iter().any(|&o| o != s && self.surfs[o as usize].sd(p).abs() <= self.tol));
                 if edge || self.strictly_inside(p) {
                     match self.locate_scan(p, d, Some((s, sense)), cnt) {
                         Found::One(c) if Some(c) != cur => Next::Cell(c),

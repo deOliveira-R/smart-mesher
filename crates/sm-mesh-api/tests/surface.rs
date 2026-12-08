@@ -13,47 +13,33 @@ const TOL: f64 = 1e-12;
 /// Boundary facets on `TopoEdge#(1 + i)`, cells on `TopoFace#1` (quads) and `TopoFace#2` (tri),
 /// so the facet between the second quad and the triangle needs an explicit class.
 fn strip(b: &mut ReferenceBuilder) -> Vec<CellAdded> {
-    let pts = [
-        [0., 0.],
-        [1., 0.],
-        [2., 0.],
-        [0., 1.],
-        [1., 1.],
-        [2., 1.],
-        [3., 0.5],
-    ];
+    let pts = [[0., 0.], [1., 0.], [2., 0.], [0., 1.], [1., 1.], [2., 1.], [3., 0.5]];
     let vs: Vec<VertexIx> = pts
         .iter()
         .enumerate()
         .map(|(i, p)| {
             let v = b.add_vertex(Point3::new(p[0], p[1], 0.0)).unwrap();
-            b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, 1 + i as u64))
-                .unwrap();
+            b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, 1 + i as u64)).unwrap();
             v
         })
         .collect();
-    let q1 = b
-        .add_cell_from_vertices(CellShape::Quad, &[vs[0], vs[1], vs[4], vs[3]])
-        .unwrap();
+    let q1 = b.add_cell_from_vertices(CellShape::Quad, &[vs[0], vs[1], vs[4], vs[3]]).unwrap();
     let q2 = b.add_polygon(&[vs[1], vs[2], vs[5], vs[4]]).unwrap();
     let t = b.add_polygon(&[vs[2], vs[6], vs[5]]).unwrap();
     for (c, f) in [(q1.cell, 1), (q2.cell, 1), (t.cell, 2)] {
-        b.set_class(MeshEntityRef::Cell(c), on(EntityKind::TopoFace, f))
-            .unwrap();
+        b.set_class(MeshEntityRef::Cell(c), on(EntityKind::TopoFace, f)).unwrap();
     }
     let mut k = 1;
     for f in 0..b.face_count() {
         let f = FaceIx::new(f);
         if b.face_degree(f) == 1 {
-            b.set_class(MeshEntityRef::Face(f), on(EntityKind::TopoEdge, k))
-                .unwrap();
+            b.set_class(MeshEntityRef::Face(f), on(EntityKind::TopoEdge, k)).unwrap();
             k += 1;
         }
     }
     // The facet between q2 and the triangle lies on the curve between the two surfaces.
     let (f, _) = b.find_face(&[vs[2], vs[5]]).unwrap();
-    b.set_class(MeshEntityRef::Face(f), on(EntityKind::TopoEdge, 99))
-        .unwrap();
+    b.set_class(MeshEntityRef::Face(f), on(EntityKind::TopoEdge, 99)).unwrap();
     vec![q1, q2, t]
 }
 
@@ -106,10 +92,8 @@ fn surface_mesh_keeps_the_face_first_invariants_one_level_down() {
     }
     assert_eq!(interior, 2);
     // The interior facet between the quads was derived from their common surface.
-    let quads_shared = (0..m.face_count())
-        .map(FaceIx::new)
-        .find(|f| m.face_right(*f) == Some(CellIx(1)) && m.face_left(*f) == CellIx(0))
-        .unwrap();
+    let quads_shared =
+        (0..m.face_count()).map(FaceIx::new).find(|f| m.face_right(*f) == Some(CellIx(1)) && m.face_left(*f) == CellIx(0)).unwrap();
     assert_eq!(m.face_class(quads_shared).entity, id(EntityKind::TopoFace, 1));
     // Areas and centroids are analytic.
     let areas: Vec<f64> = (0..3).map(|c| cell_volume(&m, CellIx(c))).collect();
@@ -138,39 +122,23 @@ fn surface_mesh_rules_are_enforced() {
     let mut alloc = SerialAlloc::new();
     // A dimension-2 facet has exactly two vertices; a polygon needs three.
     let mut b = ReferenceBuilder::surface();
-    let vs: Vec<VertexIx> = (0..4)
-        .map(|i| b.add_vertex(Point3::new(f64::from(i), f64::from(i % 2), 0.0)).unwrap())
-        .collect();
+    let vs: Vec<VertexIx> = (0..4).map(|i| b.add_vertex(Point3::new(f64::from(i), f64::from(i % 2), 0.0)).unwrap()).collect();
     assert!(b.add_face(&[vs[0], vs[1], vs[2]]).is_err());
     assert!(b.add_polygon(&[vs[0], vs[1]]).is_err());
     assert!(b.add_cell_from_vertices(CellShape::Hex, &vs).is_err());
     // Cells lie on face entities, not volumes; there is no edge table.
     let c = b.add_polygon(&[vs[0], vs[1], vs[2]]).unwrap();
-    assert!(b
-        .set_class(MeshEntityRef::Cell(c.cell), on(EntityKind::TopoVolume, 1))
-        .is_err());
-    assert!(b
-        .set_class(MeshEntityRef::Cell(c.cell), on(EntityKind::PartitionFace, 1))
-        .is_ok());
-    assert!(b
-        .set_class(MeshEntityRef::Edge(vs[0], vs[1]), on(EntityKind::TopoEdge, 1))
-        .is_err());
+    assert!(b.set_class(MeshEntityRef::Cell(c.cell), on(EntityKind::TopoVolume, 1)).is_err());
+    assert!(b.set_class(MeshEntityRef::Cell(c.cell), on(EntityKind::PartitionFace, 1)).is_ok());
+    assert!(b.set_class(MeshEntityRef::Edge(vs[0], vs[1]), on(EntityKind::TopoEdge, 1)).is_err());
     // Two cells traversing a shared facet the same way are inconsistent.
     let mut b2 = ReferenceBuilder::surface();
-    let ws: Vec<VertexIx> = [[0., 0.], [1., 0.], [0., 1.], [1., 1.]]
-        .iter()
-        .map(|p| b2.add_vertex(Point3::new(p[0], p[1], 0.0)).unwrap())
-        .collect();
+    let ws: Vec<VertexIx> =
+        [[0., 0.], [1., 0.], [0., 1.], [1., 1.]].iter().map(|p| b2.add_vertex(Point3::new(p[0], p[1], 0.0)).unwrap()).collect();
     b2.add_polygon(&[ws[0], ws[1], ws[2]]).unwrap();
-    assert!(matches!(
-        b2.add_polygon(&[ws[1], ws[3], ws[2]]).map(|_| ()),
-        Ok(())
-    ));
+    assert!(matches!(b2.add_polygon(&[ws[1], ws[3], ws[2]]).map(|_| ()), Ok(())));
     let bad = b2.add_polygon(&[ws[0], ws[1], ws[3]]);
-    assert!(
-        matches!(bad, Err(MeshError::InconsistentOrientation(_))),
-        "{bad:?}"
-    );
+    assert!(matches!(bad, Err(MeshError::InconsistentOrientation(_))), "{bad:?}");
     // Boundary facets on a TopoFace are rejected by validation in dimension 2.
     let mut b3 = ReferenceBuilder::surface();
     let us: Vec<VertexIx> = [[0., 0.], [1., 0.], [0., 1.]]
@@ -178,23 +146,17 @@ fn surface_mesh_rules_are_enforced() {
         .enumerate()
         .map(|(i, p)| {
             let v = b3.add_vertex(Point3::new(p[0], p[1], 0.0)).unwrap();
-            b3.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, i as u64))
-                .unwrap();
+            b3.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, i as u64)).unwrap();
             v
         })
         .collect();
     let t = b3.add_polygon(&us).unwrap();
-    b3.set_class(MeshEntityRef::Cell(t.cell), on(EntityKind::TopoFace, 1))
-        .unwrap();
+    b3.set_class(MeshEntityRef::Cell(t.cell), on(EntityKind::TopoFace, 1)).unwrap();
     for sf in &t.faces {
-        b3.set_class(MeshEntityRef::Face(sf.face()), on(EntityKind::TopoFace, 2))
-            .unwrap();
+        b3.set_class(MeshEntityRef::Face(sf.face()), on(EntityKind::TopoFace, 2)).unwrap();
     }
     let e = b3.finish(&mut alloc).unwrap_err();
-    assert!(
-        matches!(&e, MeshError::Invalid(v) if v.iter().any(|x| x.code == ViolationCode::ClassKind)),
-        "{e:?}"
-    );
+    assert!(matches!(&e, MeshError::Invalid(v) if v.iter().any(|x| x.code == ViolationCode::ClassKind)), "{e:?}");
 }
 
 #[test]
@@ -206,45 +168,28 @@ fn polygons_and_high_order_triangles() {
     for i in 0..5 {
         let a = std::f64::consts::TAU * f64::from(i) / 5.0;
         let v = b.add_vertex(Point3::new(a.cos(), a.sin(), 0.0)).unwrap();
-        b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoEdge, 1))
-            .unwrap();
+        b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoEdge, 1)).unwrap();
         vs.push(v);
     }
     let p = b.add_polygon(&vs).unwrap();
-    b.set_class(MeshEntityRef::Cell(p.cell), on(EntityKind::TopoFace, 1))
-        .unwrap();
+    b.set_class(MeshEntityRef::Cell(p.cell), on(EntityKind::TopoFace, 1)).unwrap();
     let apex = b.add_vertex(Point3::new(1.5, 0.6, 0.0)).unwrap();
-    b.set_class(MeshEntityRef::Vertex(apex), on(EntityKind::TopoEdge, 1))
-        .unwrap();
+    b.set_class(MeshEntityRef::Vertex(apex), on(EntityKind::TopoEdge, 1)).unwrap();
     // The triangle traverses the shared edge 1 -> 0 (the pentagon runs 0 -> 1).
-    let t = b
-        .add_cell_from_vertices(CellShape::Tri, &[vs[1], vs[0], apex])
-        .unwrap();
-    b.set_class(MeshEntityRef::Cell(t.cell), on(EntityKind::TopoFace, 1))
-        .unwrap();
-    let mids: Vec<NodeRef> = [[1.2, 0.4], [1.3, 0.8], [0.6, 0.6]]
-        .iter()
-        .map(|q| b.add_extra_node(Point3::new(q[0], q[1], 0.0)).unwrap())
-        .collect();
-    let nodes = [
-        NodeRef::Vertex(vs[1]),
-        NodeRef::Vertex(vs[0]),
-        NodeRef::Vertex(apex),
-        mids[0],
-        mids[1],
-        mids[2],
-    ];
+    let t = b.add_cell_from_vertices(CellShape::Tri, &[vs[1], vs[0], apex]).unwrap();
+    b.set_class(MeshEntityRef::Cell(t.cell), on(EntityKind::TopoFace, 1)).unwrap();
+    let mids: Vec<NodeRef> =
+        [[1.2, 0.4], [1.3, 0.8], [0.6, 0.6]].iter().map(|q| b.add_extra_node(Point3::new(q[0], q[1], 0.0)).unwrap()).collect();
+    let nodes = [NodeRef::Vertex(vs[1]), NodeRef::Vertex(vs[0]), NodeRef::Vertex(apex), mids[0], mids[1], mids[2]];
     assert_eq!(node_count(CellShape::Tri, 2, Basis::LagrangeEquispaced), Some(6));
     assert_eq!(node_count(CellShape::Quad, 2, Basis::LagrangeEquispaced), Some(9));
     assert_eq!(node_count(CellShape::Quad, 2, Basis::Serendipity), Some(8));
     assert_eq!(node_count(CellShape::Polygon, 2, Basis::Serendipity), None);
-    b.set_high_order(t.cell, 2, Basis::LagrangeEquispaced, &nodes)
-        .unwrap();
+    b.set_high_order(t.cell, 2, Basis::LagrangeEquispaced, &nodes).unwrap();
     for a in [&p, &t] {
         for sf in &a.faces {
             if b.face_degree(sf.face()) == 1 {
-                b.set_class(MeshEntityRef::Face(sf.face()), on(EntityKind::TopoEdge, 1))
-                    .unwrap();
+                b.set_class(MeshEntityRef::Face(sf.face()), on(EntityKind::TopoEdge, 1)).unwrap();
             }
         }
     }
@@ -259,18 +204,9 @@ fn polygons_and_high_order_triangles() {
     assert!((cell_volume(&m, CellIx(0)) - want).abs() < 1e-12);
     // Dimension-3-only operations refuse a surface mesh.
     let mut m2 = m.clone();
-    assert!(matches!(
-        m2.ensure_edges(&mut alloc, &[]),
-        Err(MeshError::Unsupported(_))
-    ));
+    assert!(matches!(m2.ensure_edges(&mut alloc, &[]), Err(MeshError::Unsupported(_))));
     let mut out = ReferenceBuilder::new();
-    let r = append_transformed(
-        &mut out,
-        &m,
-        id(EntityKind::MeshInstance, 0),
-        &sm_core::Transform::IDENTITY,
-        &FlattenOptions::default(),
-    );
+    let r = append_transformed(&mut out, &m, id(EntityKind::MeshInstance, 0), &sm_core::Transform::IDENTITY, &FlattenOptions::default());
     assert!(matches!(r, Err(MeshError::Unsupported(_))));
 }
 
@@ -278,12 +214,7 @@ fn polygons_and_high_order_triangles() {
 fn surface_meshes_are_deterministic() {
     let run = || {
         let (m, a) = build();
-        (
-            connectivity_hash(&m),
-            topology_hash(&m),
-            geometry_hash(&m),
-            a.state().collect::<Vec<_>>(),
-        )
+        (connectivity_hash(&m), topology_hash(&m), geometry_hash(&m), a.state().collect::<Vec<_>>())
     };
     let first = run();
     assert_eq!(first, run());
@@ -327,44 +258,28 @@ fn classification_onto_decomposition_entities() {
         .enumerate()
         .map(|(i, p)| {
             let v = b.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap();
-            let c = if p[2] == 0.0 {
-                on(EntityKind::PartitionVertex, i as u64)
-            } else {
-                on(EntityKind::TopoVertex, i as u64)
-            };
+            let c = if p[2] == 0.0 { on(EntityKind::PartitionVertex, i as u64) } else { on(EntityKind::TopoVertex, i as u64) };
             b.set_class(MeshEntityRef::Vertex(v), c).unwrap();
             v
         })
         .collect();
     let a = b.add_cell_from_vertices(CellShape::Hex, &vs).unwrap();
-    b.set_class(MeshEntityRef::Cell(a.cell), on(EntityKind::PartitionCell, 7))
-        .unwrap();
+    b.set_class(MeshEntityRef::Cell(a.cell), on(EntityKind::PartitionCell, 7)).unwrap();
     for (i, sf) in a.faces.iter().enumerate() {
         let c = if i == 0 {
-            Classification {
-                entity: id(EntityKind::PartitionFace, 3),
-                param: Param::Surface([0.5, 0.5]),
-            }
+            Classification { entity: id(EntityKind::PartitionFace, 3), param: Param::Surface([0.5, 0.5]) }
         } else {
             on(EntityKind::TopoFace, i as u64)
         };
         b.set_class(MeshEntityRef::Face(sf.face()), c).unwrap();
     }
-    b.set_class(
-        MeshEntityRef::Edge(vs[0], vs[1]),
-        Classification {
-            entity: id(EntityKind::PartitionEdge, 2),
-            param: Param::Curve(0.25),
-        },
-    )
-    .unwrap();
+    b.set_class(MeshEntityRef::Edge(vs[0], vs[1]), Classification { entity: id(EntityKind::PartitionEdge, 2), param: Param::Curve(0.25) })
+        .unwrap();
     for (x, y) in [(1, 2), (2, 3), (3, 0)] {
-        b.set_class(MeshEntityRef::Edge(vs[x], vs[y]), on(EntityKind::PartitionEdge, 2))
-            .unwrap();
+        b.set_class(MeshEntityRef::Edge(vs[x], vs[y]), on(EntityKind::PartitionEdge, 2)).unwrap();
     }
     for (x, y) in [(4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)] {
-        b.set_class(MeshEntityRef::Edge(vs[x], vs[y]), on(EntityKind::TopoEdge, 1))
-            .unwrap();
+        b.set_class(MeshEntityRef::Edge(vs[x], vs[y]), on(EntityKind::TopoEdge, 1)).unwrap();
     }
     let m = b.finish(&mut alloc).unwrap().mesh;
     assert!(validate(&m).is_empty(), "{:?}", validate(&m));

@@ -72,7 +72,12 @@ fn elliptic_cone_projection_is_the_closest_point() {
 /// Uniform periodic cubic B-spline through 6 unique control points on a hexagon (poles 0..2
 /// repeated at the end), knots -3..=6 (spacing 1), domain [0, 6).
 fn periodic_curve() -> NurbsCurve {
-    let mut ctrl: Vec<Point3> = (0..6).map(|i| { let a = TAU * i as f64 / 6.0; Point3::new(a.cos(), a.sin(), 0.0) }).collect();
+    let mut ctrl: Vec<Point3> = (0..6)
+        .map(|i| {
+            let a = TAU * i as f64 / 6.0;
+            Point3::new(a.cos(), a.sin(), 0.0)
+        })
+        .collect();
     ctrl.extend_from_within(0..3);
     let knots: Vec<f64> = (-3..=9).map(f64::from).collect();
     NurbsCurve::new_periodic(3, knots, ctrl, None).unwrap()
@@ -97,7 +102,16 @@ fn periodic_curve_wraps_and_validates() {
     let want = Point3::new((q(0).x + 4.0 * q(1).x + q(2).x) / 6.0, (q(0).y + 4.0 * q(1).y + q(2).y) / 6.0, 0.0);
     assert!((c.eval(0.0) - want).norm() < 1e-12);
     // Projection near the seam picks the wrapped parameter.
-    let pr = c.project({ let j = c.jet(5.999); let n = Vector3::new(j.d1.y, -j.d1.x, 0.0); j.p + n * (0.2 / n.norm()) }, Some(0.01)).unwrap();
+    let pr = c
+        .project(
+            {
+                let j = c.jet(5.999);
+                let n = Vector3::new(j.d1.y, -j.d1.x, 0.0);
+                j.p + n * (0.2 / n.norm())
+            },
+            Some(0.01),
+        )
+        .unwrap();
     assert!((c.eval(pr.t) - c.eval(5.999)).norm() < 1e-6, "t = {}", pr.t);
 
     // Validation.
@@ -108,13 +122,21 @@ fn periodic_curve_wraps_and_validates() {
     bad.knots[0] = -3.5;
     assert!(bad.validate().is_err(), "knot spacing must repeat");
     // A clamped closed curve is fine non-periodic and rejected as periodic.
-    let clamped = NurbsCurve::new(1, vec![0.0, 0.0, 1.0, 2.0, 2.0], vec![Point3::default(), Point3::new(1.0, 0.0, 0.0), Point3::default()], None).unwrap();
+    let clamped =
+        NurbsCurve::new(1, vec![0.0, 0.0, 1.0, 2.0, 2.0], vec![Point3::default(), Point3::new(1.0, 0.0, 0.0), Point3::default()], None)
+            .unwrap();
     assert_eq!(clamped.domain().period, None);
     let mut flagged = clamped.clone();
     flagged.periodic = true;
     assert!(flagged.validate().is_err());
     // Linear periodic polygon: knots [0, 1, 2, 3, 4], 3 poles (first repeated).
-    let tri = NurbsCurve::new_periodic(1, vec![0.0, 1.0, 2.0, 3.0, 4.0], vec![Point3::default(), Point3::new(1.0, 0.0, 0.0), Point3::default()], None).unwrap();
+    let tri = NurbsCurve::new_periodic(
+        1,
+        vec![0.0, 1.0, 2.0, 3.0, 4.0],
+        vec![Point3::default(), Point3::new(1.0, 0.0, 0.0), Point3::default()],
+        None,
+    )
+    .unwrap();
     assert_eq!(tri.domain().period, Some(2.0));
     assert!((tri.eval(3.5) - tri.eval(1.5)).norm() < 1e-15);
 }
@@ -137,7 +159,14 @@ fn periodic_flag_changes_the_geometry_hash() {
     // Pcurves too.
     let control2: Vec<Uv> = c.control.iter().map(|q| Uv::new(q.x, q.y)).collect();
     let mk = |periodic: bool| {
-        PCurve::Nurbs2(if periodic { NurbsCurve2::new_periodic(3, c.knots.clone(), control2.clone(), None) } else { NurbsCurve2::new(3, c.knots.clone(), control2.clone(), None) }.unwrap())
+        PCurve::Nurbs2(
+            if periodic {
+                NurbsCurve2::new_periodic(3, c.knots.clone(), control2.clone(), None)
+            } else {
+                NurbsCurve2::new(3, c.knots.clone(), control2.clone(), None)
+            }
+            .unwrap(),
+        )
     };
     let vals = |pc: &PCurve| {
         let mut v = Vec::new();

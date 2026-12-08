@@ -6,7 +6,10 @@ use rayon::prelude::*;
 use sm_mesh_api::reference::hex_block;
 use sm_mesh_api::{MeshRead, SerialAlloc};
 use sm_rt::MeshTrackerBuilder;
-use sm_rt_api::{BoundaryAction, BoundaryDef, BoundarySelector, BoundarySpec, BuildOptions, CellId, FaceAction, RecoveryPolicy, ResponseKind, Scratch, StepEnd, Tracker};
+use sm_rt_api::{
+    BoundaryAction, BoundaryDef, BoundarySelector, BoundarySpec, BuildOptions, CellId, FaceAction, RecoveryPolicy, ResponseKind, Scratch,
+    StepEnd, Tracker,
+};
 use sm_testkit::meshes::{mixed_transition, nonconvex_poly};
 
 struct Model {
@@ -110,7 +113,11 @@ fn run(models: &[Model], n: usize, steps: usize) -> Tally {
             t
         })
         .collect();
-    parts.iter().fold(Tally::default(), |a, b| Tally { histories: a.histories + b.histories, steps: a.steps + b.steps, lost: a.lost + b.lost })
+    parts.iter().fold(Tally::default(), |a, b| Tally {
+        histories: a.histories + b.histories,
+        steps: a.steps + b.steps,
+        lost: a.lost + b.lost,
+    })
 }
 
 fn audit(n: usize, steps: usize) {

@@ -9,10 +9,9 @@ use sm_mesh_api::reference::ReferenceBuilder;
 use sm_scheme_api::geom;
 use sm_scheme_api::stubs::{brick_setup, registry};
 use sm_scheme_api::{
-    Applicability, Caps, Driver, ElemShape, FailureKind, Firm, Firmness, GenCtx, GenerateFailure,
-    IntervalRequest, MeshInput, MeshIntent, NodeKey, Params, Patch, PatchBuilder, PlanCtx,
-    ReferenceCornerPicker, ReferenceIntervalSolver, Requirements, Scheme, SchemeChoice, SchemeDim,
-    Sequential, Target, WholeFaces,
+    Applicability, Caps, Driver, ElemShape, FailureKind, Firm, Firmness, GenCtx, GenerateFailure, IntervalRequest, MeshInput, MeshIntent,
+    NodeKey, Params, Patch, PatchBuilder, PlanCtx, ReferenceCornerPicker, ReferenceIntervalSolver, Requirements, Scheme, SchemeChoice,
+    SchemeDim, Sequential, Target, WholeFaces,
 };
 use sm_topo_api::fixtures::with_op;
 use sm_topo_api::{Carrier, OpId, TopologyEdit, TopologyView, TopologyViewExt};
@@ -35,21 +34,10 @@ impl Scheme for UvProbe {
     fn applicability(&self, _cx: &PlanCtx<'_>, _t: Target, _p: &Params) -> Applicability {
         Applicability::yes(1, "test probe")
     }
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        _t: Target,
-        _p: &Params,
-        _out: &mut Requirements<'_>,
-    ) -> sm_scheme_api::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, _t: Target, _p: &Params, _out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
         Ok(())
     }
-    fn generate(
-        &self,
-        cx: &GenCtx<'_>,
-        target: Target,
-        _p: &Params,
-    ) -> Result<Patch, GenerateFailure> {
+    fn generate(&self, cx: &GenCtx<'_>, target: Target, _p: &Params) -> Result<Patch, GenerateFailure> {
         let fatal = |r: String| GenerateFailure::fatal(target, "uvprobe", r);
         let Target::Surface(f) = target else {
             return Err(fatal("not a face".into()));
@@ -60,10 +48,7 @@ impl Scheme for UvProbe {
             uv.into_iter()
                 .zip(&lp.nodes)
                 .map(|(uv, k)| {
-                    let p = cx
-                        .point(*k)
-                        .or_else(|| geom::vertex_point(cx.input.topo, k.owner).ok())
-                        .expect("node position");
+                    let p = cx.point(*k).or_else(|| geom::vertex_point(cx.input.topo, k.owner).ok()).expect("node position");
                     (uv, p)
                 })
                 .collect()
@@ -82,22 +67,14 @@ impl Scheme for UvProbe {
     }
 }
 
-fn run_probe(
-    topo: &sm_topo_api::CellComplex,
-    ids: &sm_topo_api::fixtures::BrickIds,
-) -> Option<Vec<([f64; 2], Point3)>> {
+fn run_probe(topo: &sm_topo_api::CellComplex, ids: &sm_topo_api::fixtures::BrickIds) -> Option<Vec<([f64; 2], Point3)>> {
     run_probe_on(topo, ids.faces[4], &ids.edges)
 }
 
-fn run_probe_on(
-    topo: &sm_topo_api::CellComplex,
-    face: EntityId,
-    edges: &[EntityId],
-) -> Option<Vec<([f64; 2], Point3)>> {
+fn run_probe_on(topo: &sm_topo_api::CellComplex, face: EntityId, edges: &[EntityId]) -> Option<Vec<([f64; 2], Point3)>> {
     let probe: Probe = Arc::default();
     let mut reg = registry();
-    reg.register(Box::new(UvProbe(probe.clone())))
-        .expect("register");
+    reg.register(Box::new(UvProbe(probe.clone()))).expect("register");
     let (solver, picker) = (ReferenceIntervalSolver::default(), ReferenceCornerPicker);
     let driver = Driver::new(&reg, &solver, &picker);
     let model = sm_model_api::Model::new();
@@ -108,15 +85,7 @@ fn run_probe_on(
         intent.set_intervals(*e, Firm::hard(IntervalRequest::Count(3)));
     }
     intent.set_scheme(face, SchemeChoice::new("uvprobe", Firmness::Hard));
-    driver
-        .mesh(
-            &input,
-            &intent,
-            &Sequential,
-            ReferenceBuilder::surface(),
-            &mut SerialAlloc::new(),
-        )
-        .expect("mesh");
+    driver.mesh(&input, &intent, &Sequential, ReferenceBuilder::surface(), &mut SerialAlloc::new()).expect("mesh");
     let got = probe.lock().expect("lock");
     assert_eq!(got.len(), 1);
     got[0].clone()
@@ -131,17 +100,8 @@ fn surface_of(topo: &dyn TopologyView, face: EntityId) -> &dyn sm_geom_api::Para
 
 /// Set an exact Line2 pcurve (shifted by `shift`) on every coedge of `face` except those in
 /// `skip_shift`, which get `shift2` instead.
-fn set_pcurves(
-    topo: &mut sm_topo_api::CellComplex,
-    face: EntityId,
-    op: u64,
-    shift: [f64; 2],
-    odd_one: Option<[f64; 2]>,
-) {
-    let keys: Vec<_> = topo
-        .loops(face)
-        .flat_map(|l| l.keys().collect::<Vec<_>>())
-        .collect();
+fn set_pcurves(topo: &mut sm_topo_api::CellComplex, face: EntityId, op: u64, shift: [f64; 2], odd_one: Option<[f64; 2]>) {
+    let keys: Vec<_> = topo.loops(face).flat_map(|l| l.keys().collect::<Vec<_>>()).collect();
     let mut pcs = Vec::new();
     for (i, k) in keys.iter().enumerate() {
         let (c, cc) = geom::edge_curve(topo, k.edge).expect("curve");
@@ -149,11 +109,7 @@ fn set_pcurves(
         let (lo, hi) = (cc.range.lo, cc.range.hi);
         let a = s.project(c.eval(lo), None).expect("proj").uv;
         let b = s.project(c.eval(hi), None).expect("proj").uv;
-        let sh = if i == 0 {
-            odd_one.unwrap_or(shift)
-        } else {
-            shift
-        };
+        let sh = if i == 0 { odd_one.unwrap_or(shift) } else { shift };
         pcs.push((
             *k,
             PCurve::Line2(Line2 {
@@ -205,17 +161,11 @@ fn generate_failure_nodes_roundtrip_and_old_attempts_still_load() {
     let f = GenerateFailure::fallback(t, "pave", "inverted element");
     assert!(f.nodes.is_empty());
     let js = serde_json::to_value(&f).expect("ser");
-    assert!(
-        js.get("nodes").is_none(),
-        "an empty list is not serialized: {js}"
-    );
-    let g = f
-        .clone()
-        .with_nodes(vec![NodeKey::vertex(v), NodeKey::new(v, 2)]);
+    assert!(js.get("nodes").is_none(), "an empty list is not serialized: {js}");
+    let g = f.clone().with_nodes(vec![NodeKey::vertex(v), NodeKey::new(v, 2)]);
     assert_eq!(g.nodes.len(), 2);
     assert_eq!(g.kind, FailureKind::Quality);
-    let back: GenerateFailure =
-        serde_json::from_value(serde_json::to_value(&g).expect("ser")).expect("de");
+    let back: GenerateFailure = serde_json::from_value(serde_json::to_value(&g).expect("ser")).expect("de");
     assert_eq!(back, g);
     // A failure persisted before the field existed deserializes with no nodes.
     let back_old: GenerateFailure = serde_json::from_value(js).expect("old form");
@@ -224,21 +174,14 @@ fn generate_failure_nodes_roundtrip_and_old_attempts_still_load() {
 
 /// Signed shoelace area of a uv polygon.
 fn uv_area(pts: &[([f64; 2], Point3)]) -> f64 {
-    pts.iter()
-        .zip(pts.iter().cycle().skip(1))
-        .map(|((a, _), (b, _))| a[0] * b[1] - b[0] * a[1])
-        .sum::<f64>()
-        / 2.0
+    pts.iter().zip(pts.iter().cycle().skip(1)).map(|((a, _), (b, _))| a[0] * b[1] - b[0] * a[1]).sum::<f64>() / 2.0
 }
 
 #[test]
 fn loop_uvs_on_a_cylinder_follows_the_seam_branches() {
     let (r, h) = (1.5, 2.0);
     let mut topo = sm_topo_api::CellComplex::new();
-    let c = with_op(&mut topo, OpId(1), |t| {
-        sm_topo_api::fixtures::cylinder(t, r, h)
-    })
-    .expect("cylinder");
+    let c = with_op(&mut topo, OpId(1), |t| sm_topo_api::fixtures::cylinder(t, r, h)).expect("cylinder");
     let got = run_probe_on(&topo, c.faces[2], &c.edges).expect("pcurves on the seam");
     // 3 segments on each of bottom, seam, top, seam.
     assert_eq!(got.len(), 12);
@@ -249,21 +192,11 @@ fn loop_uvs_on_a_cylinder_follows_the_seam_branches() {
     }
     // The seam is read as u = 2 pi on the forward side and u = 0 on the backward side.
     let tau = std::f64::consts::TAU;
-    let at_tau = got
-        .iter()
-        .filter(|(uv, _)| (uv[0] - tau).abs() < 1e-12)
-        .count();
+    let at_tau = got.iter().filter(|(uv, _)| (uv[0] - tau).abs() < 1e-12).count();
     let at_zero = got.iter().filter(|(uv, _)| uv[0].abs() < 1e-12).count();
-    assert!(
-        at_tau >= 3 && at_zero >= 3,
-        "seam branches: {at_tau} at 2pi, {at_zero} at 0"
-    );
+    assert!(at_tau >= 3 && at_zero >= 3, "seam branches: {at_tau} at 2pi, {at_zero} at 0");
     let a = uv_area(&got);
-    assert!(
-        (a.abs() - tau * h).abs() < 1e-9,
-        "uv polygon area {a}, want {}",
-        tau * h
-    );
+    assert!((a.abs() - tau * h).abs() < 1e-9, "uv polygon area {a}, want {}", tau * h);
 }
 
 #[test]
@@ -281,23 +214,8 @@ fn loop_uvs_on_a_sphere_puts_poles_on_the_outgoing_coedge() {
     }
     // Poles: the outgoing coedge of the south pole is the seam at u = 2 pi, of the north pole
     // the backward seam at u = 0.
-    let south = got
-        .iter()
-        .find(|(_, p)| (p.z + r).abs() < 1e-9)
-        .expect("south pole node");
-    let north = got
-        .iter()
-        .find(|(_, p)| (p.z - r).abs() < 1e-9)
-        .expect("north pole node");
-    assert!(
-        (south.0[1] + FRAC_PI_2).abs() < 1e-12
-            && (south.0[0] - std::f64::consts::TAU).abs() < 1e-12,
-        "south {:?}",
-        south.0
-    );
-    assert!(
-        (north.0[1] - FRAC_PI_2).abs() < 1e-12 && north.0[0].abs() < 1e-12,
-        "north {:?}",
-        north.0
-    );
+    let south = got.iter().find(|(_, p)| (p.z + r).abs() < 1e-9).expect("south pole node");
+    let north = got.iter().find(|(_, p)| (p.z - r).abs() < 1e-9).expect("north pole node");
+    assert!((south.0[1] + FRAC_PI_2).abs() < 1e-12 && (south.0[0] - std::f64::consts::TAU).abs() < 1e-12, "south {:?}", south.0);
+    assert!((north.0[1] - FRAC_PI_2).abs() < 1e-12 && north.0[0].abs() < 1e-12, "north {:?}", north.0);
 }

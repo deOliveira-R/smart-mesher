@@ -23,11 +23,7 @@ pub struct Envelope {
 impl Envelope {
     /// Wrap a request with `jsonrpc: "2.0"`.
     pub fn new(id: Value, request: Request) -> Self {
-        Self {
-            jsonrpc: "2.0".into(),
-            id,
-            request,
-        }
+        Self { jsonrpc: "2.0".into(), id, request }
     }
 
     /// Parse one JSON text, mapping failures to the JSON-RPC errors: invalid JSON is
@@ -59,14 +55,10 @@ impl Envelope {
         }
         match map.get("id") {
             None => {
-                return Err(RpcError::invalid_request(
-                    "missing `id` (notifications are not supported)",
-                ));
+                return Err(RpcError::invalid_request("missing `id` (notifications are not supported)"));
             }
             Some(id) if !valid_id(id) => {
-                return Err(RpcError::invalid_request(
-                    "`id` must be a string, a number or null",
-                ));
+                return Err(RpcError::invalid_request("`id` must be a string, a number or null"));
             }
             Some(_) => {}
         }
@@ -121,21 +113,11 @@ pub struct Response {
 impl Response {
     /// A success reply.
     pub fn ok(id: Value, result: Value) -> Self {
-        Self {
-            jsonrpc: "2.0".into(),
-            id,
-            result: Some(result),
-            error: None,
-        }
+        Self { jsonrpc: "2.0".into(), id, result: Some(result), error: None }
     }
     /// A failure reply.
     pub fn err(id: Value, error: RpcError) -> Self {
-        Self {
-            jsonrpc: "2.0".into(),
-            id,
-            result: None,
-            error: Some(error),
-        }
+        Self { jsonrpc: "2.0".into(), id, result: None, error: Some(error) }
     }
 }
 
@@ -160,11 +142,8 @@ pub trait Endpoint {
         match Envelope::parse(text) {
             Ok(env) => self.handle(env),
             Err(e) => {
-                let id = serde_json::from_str::<Value>(text)
-                    .ok()
-                    .and_then(|v| v.get("id").cloned())
-                    .filter(valid_id)
-                    .unwrap_or(Value::Null);
+                let id =
+                    serde_json::from_str::<Value>(text).ok().and_then(|v| v.get("id").cloned()).filter(valid_id).unwrap_or(Value::Null);
                 Response::err(id, e)
             }
         }

@@ -16,12 +16,12 @@ use core::f64::consts::TAU;
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh};
 use sm_mesh_api::{
-    CellShape, Classification, FaceIx, MeshBuild, MeshEdit, MeshEntity, MeshEntityKind, MeshEntityRef, MeshError, MeshRead, Param, SerialAlloc,
-    VertexIx,
+    CellShape, Classification, FaceIx, MeshBuild, MeshEdit, MeshEntity, MeshEntityKind, MeshEntityRef, MeshError, MeshRead, Param,
+    SerialAlloc, VertexIx,
 };
 use sm_model_api::{Domain, Model};
 use sm_topo_api::fixtures::{self, FixtureError, with_op};
-use sm_topo_api::{CellComplex, Carrier, OpId, TopologyView};
+use sm_topo_api::{Carrier, CellComplex, OpId, TopologyView};
 
 /// A lattice fixture could not be built.
 #[derive(Debug, thiserror::Error)]
@@ -84,11 +84,9 @@ pub(crate) fn check_size(n: &[usize], size: &[f64]) -> Result<()> {
 /// (`Param::None` for vertices, volumes and entities without a carrier).
 fn param_on(topo: &dyn TopologyView, entity: EntityId, p: Point3) -> Param {
     match (entity.kind(), topo.carrier(entity)) {
-        (EntityKind::TopoEdge, Carrier::Curve(cc)) => topo
-            .shapes()
-            .curve(cc.curve)
-            .and_then(|c| c.project(p, None).ok())
-            .map_or(Param::None, |r| Param::Curve(r.t)),
+        (EntityKind::TopoEdge, Carrier::Curve(cc)) => {
+            topo.shapes().curve(cc.curve).and_then(|c| c.project(p, None).ok()).map_or(Param::None, |r| Param::Curve(r.t))
+        }
         (EntityKind::TopoFace, Carrier::Surface(sc)) => topo
             .shapes()
             .surface(sc.surface)

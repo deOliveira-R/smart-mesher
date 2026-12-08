@@ -36,7 +36,8 @@ fn colored_brick() -> (CellComplex, Model, fixtures::BrickIds) {
 }
 
 fn mirror_z(offset: f64, keep: Keep) -> CutPlan {
-    plan_cut(&CutSpec::new(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), offset).unwrap() }, keep, p3(0.0, 0.0, offset))).unwrap()
+    plan_cut(&CutSpec::new(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), offset).unwrap() }, keep, p3(0.0, 0.0, offset)))
+        .unwrap()
 }
 
 // ------------------------------------------------------------- must fix 1: closure on cuts
@@ -147,7 +148,8 @@ fn bounds_never_stand_in_for_a_recorded_coincidence_without_a_transform() {
     m.assign_interface(i, &[a.faces[1]], &[b.faces[0]]).unwrap();
     finish_boundaries(&mut m, &t, 7, true);
     assert_eq!(validate(&m, &t, tol()).with(IssueCode::InterfaceUnmatched).count(), 2, "touching but unrecorded");
-    with_op(&mut t, OpId(3), |t| Ok(t.record_coincidence(a.faces[1], b.faces[0], sm_topo_api::Coincidence::CoincidentUnimprinted)?)).unwrap();
+    with_op(&mut t, OpId(3), |t| Ok(t.record_coincidence(a.faces[1], b.faces[0], sm_topo_api::Coincidence::CoincidentUnimprinted)?))
+        .unwrap();
     let r = validate(&m, &t, tol());
     assert!(r.is_ok(), "{:#?}", r.issues);
 }
@@ -179,16 +181,23 @@ fn a_cut_face_that_straddles_a_later_cut_gets_distinct_part_keys() {
     m.unsplit(n2).unwrap();
     let neg_cuts: [(CutId, Keep); 0] = [];
     let pos_cuts = [(cut0, Keep::Negative)];
-    let [n3, p3_] = m.split_sides(PieceRef::Cell(n1), plane(0.5), &SplitSides { neg: &all, pos: &all, neg_cuts: &neg_cuts, pos_cuts: &pos_cuts }, &t).unwrap();
+    let [n3, p3_] = m
+        .split_sides(PieceRef::Cell(n1), plane(0.5), &SplitSides { neg: &all, pos: &all, neg_cuts: &neg_cuts, pos_cuts: &pos_cuts }, &t)
+        .unwrap();
     let has_old = |c: EntityId| m.decomposition().piece(c).unwrap().faces.contains(&PieceFace::Cut { cut: cut0, side: Keep::Negative });
     assert!(!has_old(n3) && has_old(p3_));
     assert!(validate(&m, &t, tol()).is_ok());
     // Unlisted or foreign cut faces are refused.
     m.unsplit(n3).unwrap();
     let none: [(CutId, Keep); 0] = [];
-    assert!(m.split_sides(PieceRef::Cell(n1), plane(0.5), &SplitSides { neg: &all, pos: &all, neg_cuts: &none, pos_cuts: &none }, &t).is_err());
+    assert!(
+        m.split_sides(PieceRef::Cell(n1), plane(0.5), &SplitSides { neg: &all, pos: &all, neg_cuts: &none, pos_cuts: &none }, &t).is_err()
+    );
     let alien = [(CutId(77), Keep::Negative)];
-    assert!(m.split_sides(PieceRef::Cell(n1), plane(0.5), &SplitSides { neg: &all, pos: &all, neg_cuts: &alien, pos_cuts: &pos_cuts }, &t).is_err());
+    assert!(
+        m.split_sides(PieceRef::Cell(n1), plane(0.5), &SplitSides { neg: &all, pos: &all, neg_cuts: &alien, pos_cuts: &pos_cuts }, &t)
+            .is_err()
+    );
 }
 
 // ------------------------------------------------------------- should fix 2: kept side by corners
@@ -278,7 +287,10 @@ fn a_slab_cut_tags_a_translation_pair_of_caps() {
     let (t, mut m, b) = colored_brick();
     let spec = CutSpec::new(Deck::Translation { vector: Vector3::new(0.0, 0.0, 1.0) }, Keep::Positive, p3(0.0, 0.0, 0.0));
     let plan = plan_cut(&spec).unwrap();
-    let out = CutOutcome::new(vec![], vec![CapFace { face: b.faces[4], from_surface: surface0() }, CapFace { face: b.faces[5], from_surface: surface0() }]);
+    let out = CutOutcome::new(
+        vec![],
+        vec![CapFace { face: b.faces[4], from_surface: surface0() }, CapFace { face: b.faces[5], from_surface: surface0() }],
+    );
     let cap_color = m.add_color(9, "cap", Domain::Face).unwrap();
     let deck = m.apply_cut(&plan, &out, Some(cap_color), &t).unwrap();
     assert_eq!(m.face_boundary(b.faces[4]).unwrap().role, FaceRole::Deck { side: DeckSide::A, mate: Some(b.faces[5]) });
@@ -296,7 +308,15 @@ fn a_slab_cut_tags_a_translation_pair_of_caps() {
     // Caps on the wrong planes are refused.
     let (t2, mut m2, b2) = colored_brick();
     let shifted = CutSpec::new(spec.deck, spec.keep, p3(0.0, 0.0, 0.25));
-    let bad = m2.apply_cut(&plan_cut(&shifted).unwrap(), &CutOutcome::new(vec![], out.caps.iter().map(|c| CapFace { face: if c.face == b.faces[4] { b2.faces[4] } else { b2.faces[5] }, ..*c }).collect()), None, &t2);
+    let bad = m2.apply_cut(
+        &plan_cut(&shifted).unwrap(),
+        &CutOutcome::new(
+            vec![],
+            out.caps.iter().map(|c| CapFace { face: if c.face == b.faces[4] { b2.faces[4] } else { b2.faces[5] }, ..*c }).collect(),
+        ),
+        None,
+        &t2,
+    );
     assert!(matches!(bad, Err(ModelError::CutInvalid(_))), "{bad:?}");
 }
 
@@ -310,7 +330,10 @@ fn a_wedge_cut_tags_a_rotation_pair_of_caps() {
     let axis = Axis::new(p3(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0)).unwrap();
     let spec = CutSpec::new(Deck::rotation(axis, Turns::new(1, 6).unwrap()), Keep::Positive, p3(1.0, 0.0, 0.0));
     let plan = plan_cut(&spec).unwrap();
-    let out = CutOutcome::new(vec![], vec![CapFace { face: p.sides[0], from_surface: surface0() }, CapFace { face: p.sides[2], from_surface: surface0() }]);
+    let out = CutOutcome::new(
+        vec![],
+        vec![CapFace { face: p.sides[0], from_surface: surface0() }, CapFace { face: p.sides[2], from_surface: surface0() }],
+    );
     let deck = m.apply_cut(&plan, &out, None, &t).unwrap();
     assert_eq!(m.face_boundary(p.sides[0]).unwrap().role, FaceRole::Deck { side: DeckSide::A, mate: Some(p.sides[2]) });
     finish_boundaries(&mut m, &t, 7, true);

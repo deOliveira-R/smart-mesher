@@ -12,11 +12,7 @@ use sm_op_api::{Hash256, Rev};
 use sm_testkit::determinism;
 
 fn in_pool<T: Send>(threads: usize, f: impl FnOnce() -> T + Send) -> T {
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build()
-        .expect("pool")
-        .install(f)
+    rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool").install(f)
 }
 
 /// 200 ops over three branches, saved in bulk (above the parallel-write threshold), reopened
@@ -26,10 +22,7 @@ fn scenario(threads: usize) -> (Vec<Hash256>, Hash256) {
         let dir = TempDir::new("det");
         let p = dir.project("p");
         let (b, _) = builder();
-        let mut ws = b
-            .autosave(false)
-            .create(&p, ProjectConfig::new("det"))
-            .unwrap();
+        let mut ws = b.autosave(false).create(&p, ProjectConfig::new("det")).unwrap();
         let id = create(&mut ws, "a", 0);
         let mut hashes = Vec::new();
         for k in 0..100 {
@@ -75,10 +68,7 @@ fn full_durability_writes_the_same_bytes() {
         let dir = TempDir::new("dur");
         let p = dir.project("p");
         let (b, _) = builder();
-        let mut ws = b
-            .durability(dur)
-            .create(&p, ProjectConfig::new("d"))
-            .unwrap();
+        let mut ws = b.durability(dur).create(&p, ProjectConfig::new("d")).unwrap();
         let id = create(&mut ws, "a", 0);
         add(&mut ws, id, 1);
         ws.close().unwrap();
@@ -99,10 +89,7 @@ fn read_errors_do_not_depend_on_scheduling() {
     }
     ws.close().unwrap();
     // Make several node files unreadable as UTF-8.
-    let mut names: Vec<_> = fs::read_dir(p.join("timeline/ops"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
+    let mut names: Vec<_> = fs::read_dir(p.join("timeline/ops")).unwrap().map(|e| e.unwrap().path()).collect();
     names.sort();
     for f in [&names[10], &names[90], &names[140]] {
         fs::write(f, [0xff, 0xfe, 0xfd]).unwrap();
@@ -114,10 +101,7 @@ fn read_errors_do_not_depend_on_scheduling() {
         })
     };
     let first = msg(1);
-    assert!(
-        first.contains(names[10].file_name().unwrap().to_str().unwrap()),
-        "{first}"
-    );
+    assert!(first.contains(names[10].file_name().unwrap().to_str().unwrap()), "{first}");
     for _ in 0..3 {
         assert_eq!(msg(4), first);
         assert_eq!(msg(1), first);

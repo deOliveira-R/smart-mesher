@@ -196,7 +196,10 @@ fn dag_shims_on_the_sphere() {
     let o = [0.0, 0.0, 0.0];
     let d = [1.0, 0.0, 0.0];
     // SAFETY: as above.
-    assert_eq!(unsafe { smrt_dag_ray_fire(t, c, 0, o.as_ptr(), d.as_ptr(), 5, 0.0, &mut surf, &mut dist, std::ptr::null_mut()) }, SMRT_ERR_BAD_ARG);
+    assert_eq!(
+        unsafe { smrt_dag_ray_fire(t, c, 0, o.as_ptr(), d.as_ptr(), 5, 0.0, &mut surf, &mut dist, std::ptr::null_mut()) },
+        SMRT_ERR_BAD_ARG
+    );
 }
 
 #[test]

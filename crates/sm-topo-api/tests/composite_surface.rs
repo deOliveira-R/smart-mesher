@@ -82,7 +82,8 @@ fn two_quads_on(def: SurfaceDef) -> (Arc<dyn TopologyView>, [EntityId; 2], Surfa
             let curve = t.shapes_mut().unwrap().add_curve(CurveDef::Line(Line::new(pa, pb - pa).unwrap())).unwrap();
             t.make_edge(v[a], v[b], Some(CurveCarrier { curve, range: Interval::new(0.0, 1.0), sense: Sense::Forward }))
         };
-        let (e01, e12, e23, e34, e45, e50, e14) = (edge(t, 0, 1)?, edge(t, 1, 2)?, edge(t, 2, 3)?, edge(t, 3, 4)?, edge(t, 4, 5)?, edge(t, 5, 0)?, edge(t, 1, 4)?);
+        let (e01, e12, e23, e34, e45, e50, e14) =
+            (edge(t, 0, 1)?, edge(t, 1, 2)?, edge(t, 2, 3)?, edge(t, 3, 4)?, edge(t, 4, 5)?, edge(t, 5, 0)?, edge(t, 1, 4)?);
         let surface = t.shapes_mut().unwrap().add_surface(def).unwrap();
         let sc = SurfaceCarrier { surface, sense: Sense::Forward };
         let f = |e: EntityId, fwd: bool| CoedgeSpec { edge: e, sense: if fwd { Sense::Forward } else { Sense::Reversed } };

@@ -1,7 +1,10 @@
 //! [`AnalyticTrackerBuilder`]: the `TrackerBuilder` of CSG leaves.
 
 use super::tracker::{ANALYTIC_BUILDER_VERSION, AnalyticTracker, cache_key};
-use sm_rt_api::{BoundarySpec, ComplementPolicy, ContentHash, BuildInput, BuildOptions, BuildReport, CacheImage, CacheKey, ComponentKind, CsgLeafInput, HierInput, LeafInput, Result, RtError, Tracker, TrackerBuilder};
+use sm_rt_api::{
+    BoundarySpec, BuildInput, BuildOptions, BuildReport, CacheImage, CacheKey, ComplementPolicy, ComponentKind, ContentHash, CsgLeafInput,
+    HierInput, LeafInput, Result, RtError, Tracker, TrackerBuilder,
+};
 
 /// Builds an [`AnalyticTracker`] from a [`BuildInput::Hier`] whose root is one `Csg` leaf.
 ///
@@ -47,7 +50,9 @@ fn root_leaf<'a>(h: &HierInput<'a>) -> Result<CsgLeafInput<'a>> {
 impl AnalyticTrackerBuilder {
     /// Build the concrete tracker (the trait method boxes it).
     pub fn build_concrete(&self, input: &BuildInput<'_>, opts: &BuildOptions) -> Result<(AnalyticTracker, BuildReport)> {
-        let BuildInput::Hier(h) = input else { return Err(RtError::Unsupported("the analytic tracker builds from BuildInput::Hier with a CSG leaf")) };
+        let BuildInput::Hier(h) = input else {
+            return Err(RtError::Unsupported("the analytic tracker builds from BuildInput::Hier with a CSG leaf"));
+        };
         let leaf = root_leaf(h)?;
         if opts.partition.enabled {
             return Err(RtError::Unsupported("majorant partition of a CSG leaf"));
@@ -63,7 +68,9 @@ impl TrackerBuilder for AnalyticTrackerBuilder {
     }
 
     fn cache_key(&self, input: &BuildInput<'_>, opts: &BuildOptions) -> Result<CacheKey> {
-        let BuildInput::Hier(h) = input else { return Err(RtError::Unsupported("the analytic tracker builds from BuildInput::Hier with a CSG leaf")) };
+        let BuildInput::Hier(h) = input else {
+            return Err(RtError::Unsupported("the analytic tracker builds from BuildInput::Hier with a CSG leaf"));
+        };
         let leaf = root_leaf(h)?;
         Ok(cache_key(&leaf, h.spec.content_hash(), h.boundaries, opts))
     }

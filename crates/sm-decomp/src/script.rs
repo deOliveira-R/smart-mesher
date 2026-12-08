@@ -28,11 +28,7 @@ pub fn render_script(steps: &[CutStep], root: &str, prefix: &str) -> String {
             .collect();
         let t = targets.join(", ");
         let _ = match &s.cut {
-            CutKind::Cylinder {
-                radius,
-                axis,
-                center,
-            } => {
+            CutKind::Cylinder { radius, axis, center } => {
                 writeln!(
                     out,
                     "let {prefix}{} = model.webcut_cylinder(targets: {t}, radius: {}, axis: {}, center: {})",

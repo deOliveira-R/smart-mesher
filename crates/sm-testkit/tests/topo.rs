@@ -42,7 +42,8 @@ fn volumes_and_areas_match_closed_forms() {
 fn shared_and_cut_faces() {
     let m = merged_bricks().unwrap();
     // The merged face is shared by both volumes.
-    let shared = m.complex.faces().iter().filter(|f| m.complex.face_sides(**f).is_some_and(|s| s.right != sm_topo_api::Region::Exterior)).count();
+    let shared =
+        m.complex.faces().iter().filter(|f| m.complex.face_sides(**f).is_some_and(|s| s.right != sm_topo_api::Region::Exterior)).count();
     assert_eq!(shared, 1);
     let w = webcut_cube(0.5).unwrap();
     assert_eq!(w.volumes, [0.5, 0.5]);

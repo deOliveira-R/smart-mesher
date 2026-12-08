@@ -130,7 +130,10 @@ pub(crate) fn suggest(
                         op: Some(OP_INTERVALS.into()),
                         args: None,
                         params: json!({ "current_count": current }),
-                        reason: format!("{name}: bad entities cluster on {} ({pct}); change its interval count (now {current}){why}", c.model),
+                        reason: format!(
+                            "{name}: bad entities cluster on {} ({pct}); change its interval count (now {current}){why}",
+                            c.model
+                        ),
                         available,
                     });
                 }
@@ -145,7 +148,10 @@ pub(crate) fn suggest(
                         op: Some(OP_SIZE.into()),
                         args: None,
                         params: json!({ "n_bad": c.n_bad, "n_total": c.n_total }),
-                        reason: format!("{name}: bad entities cluster on {} ({pct}); a finer size on this surface flattens its faces{why}", c.model),
+                        reason: format!(
+                            "{name}: bad entities cluster on {} ({pct}); a finer size on this surface flattens its faces{why}",
+                            c.model
+                        ),
                         available,
                     });
                 }
@@ -222,7 +228,10 @@ pub(crate) fn suggest(
                 op: Some(OP_FLAG.into()),
                 args: None,
                 params: json!({ "n_bad": f.n_bad }),
-                reason: format!("{name}: {} bad entities form a hot spot too small or too specific for a rule; flag them as a set and inspect{why}", f.n_bad),
+                reason: format!(
+                    "{name}: {} bad entities form a hot spot too small or too specific for a rule; flag them as a set and inspect{why}",
+                    f.n_bad
+                ),
                 available,
             });
         }
@@ -237,7 +246,10 @@ pub(crate) fn suggest(
             op: None,
             args: None,
             params: json!({ "n_inverted": i.n_inverted, "n_degenerate": i.n_degenerate }),
-            reason: format!("{} inverted and {} degenerate cells on {}; fix the geometry or pick another scheme", i.n_inverted, i.n_degenerate, i.owner),
+            reason: format!(
+                "{} inverted and {} degenerate cells on {}; fix the geometry or pick another scheme",
+                i.n_inverted, i.n_degenerate, i.owner
+            ),
             available: false,
         });
     }

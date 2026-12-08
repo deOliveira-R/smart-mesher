@@ -1,9 +1,9 @@
 //! High order: node counts and order, HEX27/HEX20, face curvature side table.
 
 mod common;
+use common::shim::{ReferenceBuilder, ReferenceMesh};
 use common::*;
 use sm_core::{EntityKind, Point3};
-use common::shim::{ReferenceBuilder, ReferenceMesh};
 use sm_mesh_api::*;
 
 #[test]
@@ -31,12 +31,7 @@ fn node_counts_follow_the_shape_degree_basis_table() {
         if let Some(n) = want {
             let l = node_layout(s, d, b).unwrap();
             assert_eq!(l.len(), n);
-            assert!(
-                l.iter()
-                    .take(s.vertex_count().unwrap())
-                    .enumerate()
-                    .all(|(i, x)| *x == NodeSlot::Corner(i as u8))
-            );
+            assert!(l.iter().take(s.vertex_count().unwrap()).enumerate().all(|(i, x)| *x == NodeSlot::Corner(i as u8)));
         }
     }
     let l = node_layout(Hex, 2, LagrangeEquispaced).unwrap();
@@ -58,11 +53,7 @@ fn mid(a: Point3, b: Point3) -> Point3 {
 
 fn centroid_of(ps: &[Point3]) -> Point3 {
     let n = ps.len() as f64;
-    Point3::new(
-        ps.iter().map(|p| p.x).sum::<f64>() / n,
-        ps.iter().map(|p| p.y).sum::<f64>() / n,
-        ps.iter().map(|p| p.z).sum::<f64>() / n,
-    )
+    Point3::new(ps.iter().map(|p| p.x).sum::<f64>() / n, ps.iter().map(|p| p.y).sum::<f64>() / n, ps.iter().map(|p| p.z).sum::<f64>() / n)
 }
 
 /// A unit hex with a high-order record of the given basis; extra nodes at their straight positions.
@@ -74,11 +65,7 @@ fn ho_hex(basis: Basis, degree: u8, drop: usize) -> Result<ReferenceMesh> {
         .enumerate()
         .map(|(i, p)| {
             let v = b.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap();
-            b.set_class(
-                MeshEntityRef::Vertex(v),
-                on(EntityKind::TopoVertex, 1 + i as u64),
-            )
-            .unwrap();
+            b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, 1 + i as u64)).unwrap();
             v
         })
         .collect();
@@ -86,10 +73,7 @@ fn ho_hex(basis: Basis, degree: u8, drop: usize) -> Result<ReferenceMesh> {
     b.set_class(MeshEntityRef::Cell(added.cell), vol())?;
     classify_template_edges(&mut b, CellShape::Hex, &vs);
     for (i, sf) in added.faces.iter().enumerate() {
-        b.set_class(
-            MeshEntityRef::Face(sf.face()),
-            on(EntityKind::TopoFace, 1 + i as u64),
-        )?;
+        b.set_class(MeshEntityRef::Face(sf.face()), on(EntityKind::TopoFace, 1 + i as u64))?;
     }
     let p = |i: u8| Point3::new(pts[i as usize][0], pts[i as usize][1], pts[i as usize][2]);
     let layout = node_layout(CellShape::Hex, degree.max(2), basis).unwrap();
@@ -99,9 +83,7 @@ fn ho_hex(basis: Basis, degree: u8, drop: usize) -> Result<ReferenceMesh> {
             NodeSlot::Corner(i) => NodeRef::Vertex(vs[i as usize]),
             NodeSlot::Edge(a, c) => b.add_extra_node(mid(p(a), p(c)))?,
             NodeSlot::Face(q) => b.add_extra_node(centroid_of(&q.map(p)))?,
-            NodeSlot::Interior => {
-                b.add_extra_node(centroid_of(&(0..8).map(p).collect::<Vec<_>>()))?
-            }
+            NodeSlot::Interior => b.add_extra_node(centroid_of(&(0..8).map(p).collect::<Vec<_>>()))?,
             other => panic!("slot {other:?} not used by HEX27/HEX20"),
         });
     }
@@ -117,14 +99,7 @@ fn hex27_and_hex20_build_and_validate() {
     let h = m.high_order_cell(CellIx(0)).unwrap();
     assert_eq!((h.degree, h.nodes.len()), (2, 27));
     assert_eq!(m.coords().len(), 8 + 19);
-    assert_eq!(
-        m.cell_geometry(CellIx(0)),
-        CellGeometry {
-            shape: CellShape::Hex,
-            degree: 2,
-            basis: Basis::LagrangeEquispaced
-        }
-    );
+    assert_eq!(m.cell_geometry(CellIx(0)), CellGeometry { shape: CellShape::Hex, degree: 2, basis: Basis::LagrangeEquispaced });
     // Analytic node positions: every edge node is the midpoint of its edge, face nodes the face centre.
     let layout = node_layout(CellShape::Hex, 2, Basis::LagrangeEquispaced).unwrap();
     let corners = m.cell_corners(CellIx(0)).unwrap();
@@ -132,14 +107,8 @@ fn hex27_and_hex20_build_and_validate() {
         let p = m.point(n.get());
         match *s {
             NodeSlot::Edge(a, c) => {
-                let (pa, pc) = (
-                    m.point(corners[a as usize].get()),
-                    m.point(corners[c as usize].get()),
-                );
-                assert!(
-                    (p.x - (pa.x + pc.x) / 2.0).abs() < 1e-15
-                        && (p.y - (pa.y + pc.y) / 2.0).abs() < 1e-15
-                );
+                let (pa, pc) = (m.point(corners[a as usize].get()), m.point(corners[c as usize].get()));
+                assert!((p.x - (pa.x + pc.x) / 2.0).abs() < 1e-15 && (p.y - (pa.y + pc.y) / 2.0).abs() < 1e-15);
             }
             NodeSlot::Interior => {
                 assert!((p.x - 0.5).abs() + (p.y - 0.5).abs() + (p.z - 0.5).abs() < 1e-15)
@@ -157,62 +126,29 @@ fn hex27_and_hex20_build_and_validate() {
 #[test]
 fn high_order_counts_degrees_and_shapes_are_checked() {
     // One node too few.
-    assert!(matches!(
-        ho_hex(Basis::LagrangeEquispaced, 2, 1),
-        Err(MeshError::OutOfRange(_))
-    ));
+    assert!(matches!(ho_hex(Basis::LagrangeEquispaced, 2, 1), Err(MeshError::OutOfRange(_))));
     // Serendipity needs 20, not 27 (extra 7 dropped from a 20-node layout is fine; 27 nodes is not).
     // Unsupported degrees.
     let mut b = ReferenceBuilder::new();
-    let vs: Vec<VertexIx> = template_points(CellShape::Tet)
-        .iter()
-        .map(|p| b.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap())
-        .collect();
+    let vs: Vec<VertexIx> = template_points(CellShape::Tet).iter().map(|p| b.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap()).collect();
     let added = b.add_cell_from_vertices(CellShape::Tet, &vs).unwrap();
     let nodes: Vec<NodeRef> = vs.iter().map(|&v| NodeRef::Vertex(v)).collect();
     for d in [0u8, 1, 3] {
-        assert!(
-            matches!(
-                b.set_high_order(added.cell, d, Basis::LagrangeEquispaced, &nodes),
-                Err(MeshError::Unsupported(_))
-            ),
-            "degree {d}"
-        );
+        assert!(matches!(b.set_high_order(added.cell, d, Basis::LagrangeEquispaced, &nodes), Err(MeshError::Unsupported(_))), "degree {d}");
     }
     // A cell built from loops has no supplied corners: high order is refused.
     let mut b = ReferenceBuilder::new();
-    let vs: Vec<VertexIx> = template_points(CellShape::Tet)
-        .iter()
-        .map(|p| b.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap())
-        .collect();
-    let loops: Vec<Vec<VertexIx>> = CellShape::Tet
-        .local_faces()
-        .iter()
-        .map(|l| l.iter().map(|&i| vs[i as usize]).collect())
-        .collect();
+    let vs: Vec<VertexIx> = template_points(CellShape::Tet).iter().map(|p| b.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap()).collect();
+    let loops: Vec<Vec<VertexIx>> = CellShape::Tet.local_faces().iter().map(|l| l.iter().map(|&i| vs[i as usize]).collect()).collect();
     let refs: Vec<&[VertexIx]> = loops.iter().map(Vec::as_slice).collect();
     let added = b.add_polyhedron(&refs).unwrap();
-    let nodes: Vec<NodeRef> = (0..10)
-        .map(|i| {
-            if i < 4 {
-                NodeRef::Vertex(vs[i])
-            } else {
-                b.add_extra_node(Point3::default()).unwrap()
-            }
-        })
-        .collect();
-    assert!(matches!(
-        b.set_high_order(added.cell, 2, Basis::LagrangeEquispaced, &nodes),
-        Err(MeshError::Unsupported(_))
-    ));
+    let nodes: Vec<NodeRef> =
+        (0..10).map(|i| if i < 4 { NodeRef::Vertex(vs[i]) } else { b.add_extra_node(Point3::default()).unwrap() }).collect();
+    assert!(matches!(b.set_high_order(added.cell, 2, Basis::LagrangeEquispaced, &nodes), Err(MeshError::Unsupported(_))));
     // Polyhedra (here a pentagonal prism) are rejected by the builder and by MeshEdit.
     let (m, cell) = prism();
     let mut m = m;
-    let r = MeshEdit::set_high_order(
-        &mut m,
-        cell,
-        Some(HighOrderCell::new(2, Basis::Serendipity, vec![PointIx(0); 15])),
-    );
+    let r = MeshEdit::set_high_order(&mut m, cell, Some(HighOrderCell::new(2, Basis::Serendipity, vec![PointIx(0); 15])));
     assert!(r.is_err());
     // MeshEdit checks counts too.
     let mut h = ho_hex(Basis::LagrangeEquispaced, 2, 0).unwrap();
@@ -231,11 +167,7 @@ fn prism() -> (ReferenceMesh, CellIx) {
             .map(|i| {
                 let a = 2.0 * std::f64::consts::PI * i as f64 / 5.0;
                 let v = b.add_vertex(Point3::new(a.cos(), a.sin(), z)).unwrap();
-                b.set_class(
-                    MeshEntityRef::Vertex(v),
-                    on(EntityKind::TopoVertex, base + i),
-                )
-                .unwrap();
+                b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, base + i)).unwrap();
                 v
             })
             .collect()
@@ -251,22 +183,11 @@ fn prism() -> (ReferenceMesh, CellIx) {
     let added = b.add_polyhedron(&refs).unwrap();
     b.set_class(MeshEntityRef::Cell(added.cell), vol()).unwrap();
     for (i, sf) in added.faces.iter().enumerate() {
-        b.set_class(
-            MeshEntityRef::Face(sf.face()),
-            on(EntityKind::TopoFace, 1 + i as u64),
-        )
-        .unwrap();
+        b.set_class(MeshEntityRef::Face(sf.face()), on(EntityKind::TopoFace, 1 + i as u64)).unwrap();
     }
     // The builder refuses high order on the polyhedron.
-    let nodes: Vec<NodeRef> = bot
-        .iter()
-        .chain(&top)
-        .map(|&v| NodeRef::Vertex(v))
-        .collect();
-    assert!(matches!(
-        b.set_high_order(added.cell, 2, Basis::Serendipity, &nodes),
-        Err(MeshError::Unsupported(_))
-    ));
+    let nodes: Vec<NodeRef> = bot.iter().chain(&top).map(|&v| NodeRef::Vertex(v)).collect();
+    assert!(matches!(b.set_high_order(added.cell, 2, Basis::Serendipity, &nodes), Err(MeshError::Unsupported(_))));
     (b.finish(&mut SerialAlloc::new()).unwrap().mesh, added.cell)
 }
 
@@ -280,11 +201,7 @@ fn face_curvature_side_table_follows_loop_reorientation() {
         .enumerate()
         .map(|(i, p)| {
             let v = b.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap();
-            b.set_class(
-                MeshEntityRef::Vertex(v),
-                on(EntityKind::TopoVertex, 1 + i as u64),
-            )
-            .unwrap();
+            b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, 1 + i as u64)).unwrap();
             v
         })
         .collect();
@@ -300,11 +217,7 @@ fn face_curvature_side_table_follows_loop_reorientation() {
     let cell = b.add_cell(&sfs, None).unwrap();
     b.set_class(MeshEntityRef::Cell(cell), vol()).unwrap();
     for (i, f) in inward.iter().enumerate() {
-        b.set_class(
-            MeshEntityRef::Face(*f),
-            on(EntityKind::TopoFace, 1 + i as u64),
-        )
-        .unwrap();
+        b.set_class(MeshEntityRef::Face(*f), on(EntityKind::TopoFace, 1 + i as u64)).unwrap();
     }
     // Curve face 3 (+x): loop corners, then edge midpoints, then the centre, relative to the builder loop.
     let target = inward[3];
@@ -324,32 +237,19 @@ fn face_curvature_side_table_follows_loop_reorientation() {
     }
     let centre = Point3::new(1.2, 0.5, 0.5);
     nodes.push(b.add_extra_node(centre).unwrap());
-    b.set_face_curve(target, 2, Basis::LagrangeEquispaced, &nodes)
-        .unwrap();
+    b.set_face_curve(target, 2, Basis::LagrangeEquispaced, &nodes).unwrap();
     // Wrong counts, wrong prefix and unsupported degrees are rejected.
-    assert!(
-        b.set_face_curve(target, 2, Basis::LagrangeEquispaced, &nodes[..8])
-            .is_err()
-    );
-    assert!(matches!(
-        b.set_face_curve(target, 3, Basis::LagrangeEquispaced, &nodes),
-        Err(MeshError::Unsupported(_))
-    ));
+    assert!(b.set_face_curve(target, 2, Basis::LagrangeEquispaced, &nodes[..8]).is_err());
+    assert!(matches!(b.set_face_curve(target, 3, Basis::LagrangeEquispaced, &nodes), Err(MeshError::Unsupported(_))));
     let mut swapped = nodes.clone();
     swapped.swap(0, 1);
-    assert!(
-        b.set_face_curve(inward[3], 2, Basis::LagrangeEquispaced, &swapped)
-            .is_err()
-    );
+    assert!(b.set_face_curve(inward[3], 2, Basis::LagrangeEquispaced, &swapped).is_err());
     let fin = b.finish(&mut SerialAlloc::new()).unwrap();
     let m = fin.mesh;
     assert_valid(&m);
     let f = fin.face_remap[target.get()];
     let fc = m.face_curve(f).unwrap();
-    assert_eq!(
-        (fc.degree, fc.basis, fc.nodes.len()),
-        (2, Basis::LagrangeEquispaced, 9)
-    );
+    assert_eq!((fc.degree, fc.basis, fc.nodes.len()), (2, Basis::LagrangeEquispaced, 9));
     let l = m.face_vertices(f);
     // Prefix equals the final loop; edge node j sits on final edge j (bulged by +0.1 in x); centre kept.
     for j in 0..4 {
@@ -365,12 +265,7 @@ fn face_curvature_side_table_follows_loop_reorientation() {
     }
     assert_eq!(m.point(fc.nodes[8].get()), centre);
     // Other faces stay flat; the cell carries no volume record.
-    assert_eq!(
-        (0..6)
-            .filter(|&i| m.face_curve(FaceIx::new(i)).is_some())
-            .count(),
-        1
-    );
+    assert_eq!((0..6).filter(|&i| m.face_curve(FaceIx::new(i)).is_some()).count(), 1);
     assert!(m.high_order_cell(CellIx(0)).is_none());
     // The hash sees the curve.
     let mut flat = m.clone();
@@ -393,14 +288,7 @@ fn a_finished_mesh_can_be_curved_with_mesh_edit() {
     assert_eq!(m.face_curve(f).unwrap().nodes.len(), 8);
     assert_valid(&m);
     // Lagrange needs the centre node too.
-    assert!(
-        MeshEdit::set_face_curve(
-            &mut m,
-            f,
-            Some((2, Basis::LagrangeEquispaced, nodes.clone()))
-        )
-        .is_err()
-    );
+    assert!(MeshEdit::set_face_curve(&mut m, f, Some((2, Basis::LagrangeEquispaced, nodes.clone()))).is_err());
     nodes.push(MeshEdit::add_extra_node(&mut m, Point3::new(0.5, 0.5, 0.0)).unwrap());
     MeshEdit::set_face_curve(&mut m, f, Some((2, Basis::LagrangeEquispaced, nodes))).unwrap();
     assert_valid(&m);

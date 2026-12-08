@@ -17,8 +17,9 @@ use sm_core::{Aabb, Point3, Transform, Vector3};
 use sm_geom_api::HalfSpace;
 use sm_rt::{MeshTrackerBuilder, WorldTracker};
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, ComponentId, ComponentKind, CsgLeafInput, FlightInput, FlightOptions, Flow, HierInput, InstancePolicy, Lattice,
-    LatticeKind, LeafInput, LostCause, MeshInput, ModePolicy, PartitionOptions, Placement, RegionRule, Scratch, Segment, StepEnd, TraceEnd, TraceOptions, Tracker, WorldSpec,
+    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, ComponentId, ComponentKind, CsgLeafInput, FlightInput, FlightOptions, Flow,
+    HierInput, InstancePolicy, Lattice, LatticeKind, LeafInput, LostCause, MeshInput, ModePolicy, PartitionOptions, Placement, RegionRule,
+    Scratch, Segment, StepEnd, TraceEnd, TraceOptions, Tracker, WorldSpec,
 };
 use sm_testkit::meshes::hexagonal_prism;
 
@@ -33,11 +34,19 @@ fn mesh_world(n: u32, nz: u32) -> WorldTracker {
     let prism = hexagonal_prism(P / 3f64.sqrt(), H).expect("prism");
     let (rules, bnd, comp) = (RegionRule::ByVolumeClassification, BoundarySpec::default(), ComplementPolicy::Outside);
     let leaves = [LeafInput::Mesh(MeshInput::new(&prism.mesh, &rules, &bnd, &comp))];
-    let lat = Lattice::new(LatticeKind::HexYRows { pitch: P, z_pitch: H }, p3(0.0, 0.0, 0.0), [n, n, nz], vec![ComponentId(1); (n * n * nz) as usize], None);
+    let lat = Lattice::new(
+        LatticeKind::HexYRows { pitch: P, z_pitch: H },
+        p3(0.0, 0.0, 0.0),
+        [n, n, nz],
+        vec![ComponentId(1); (n * n * nz) as usize],
+        None,
+    );
     let spec = WorldSpec::new(
         vec![
             ComponentKind::Leaf { input: 0 },
-            ComponentKind::Union { placements: vec![Placement::new(ComponentId(0), Transform::translation(Vector3::new(0.0, 0.0, -0.5 * H)))] },
+            ComponentKind::Union {
+                placements: vec![Placement::new(ComponentId(0), Transform::translation(Vector3::new(0.0, 0.0, -0.5 * H)))],
+            },
             ComponentKind::Lattice(lat),
         ],
         ComponentId(2),
@@ -272,12 +281,20 @@ fn sector_world(n: u32, nz: u32) -> WorldTracker {
     let spec = WorldSpec::new(
         vec![
             ComponentKind::Leaf { input: 0 },
-            ComponentKind::Lattice(Lattice::new(LatticeKind::HexYRows { pitch: P, z_pitch: 2.0 * ZH }, p3(0.0, 0.0, 0.0), [n, n, nz], fills, None)),
+            ComponentKind::Lattice(Lattice::new(
+                LatticeKind::HexYRows { pitch: P, z_pitch: 2.0 * ZH },
+                p3(0.0, 0.0, 0.0),
+                [n, n, nz],
+                fills,
+                None,
+            )),
         ],
         ComponentId(1),
         InstancePolicy::Auto,
     );
-    let (w, issues) = MeshTrackerBuilder.build_world(&BuildInput::Hier(HierInput::new(&spec, &[leaf], &bnd)), &BuildOptions::default()).expect("sector world builds");
+    let (w, issues) = MeshTrackerBuilder
+        .build_world(&BuildInput::Hier(HierInput::new(&spec, &[leaf], &bnd)), &BuildOptions::default())
+        .expect("sector world builds");
     for i in &issues.issues {
         eprintln!("issue: {i:?}");
     }
@@ -404,7 +421,8 @@ fn fan(ns: usize) -> sm_mesh_api::reference::ReferenceMesh {
     let mut cells = vec![];
     for k in 0..nz {
         for i in 0..ns {
-            cells.push(CellSpec::Template(CellShape::Wedge, vec![ax(k), ix(k, i), ix(k, i + 1), ax(k + 1), ix(k + 1, i), ix(k + 1, i + 1)]));
+            cells
+                .push(CellSpec::Template(CellShape::Wedge, vec![ax(k), ix(k, i), ix(k, i + 1), ax(k + 1), ix(k + 1, i), ix(k + 1, i + 1)]));
         }
     }
     build_mesh(&pts, &cells, &mut SerialAlloc::new()).expect("fan mesh")

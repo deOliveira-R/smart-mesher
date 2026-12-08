@@ -1,17 +1,15 @@
 //! The mesh-driver node (`mesh.run`) and `mesh.delete`.
 
-use sm_fmath::FMath;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind};
+use sm_fmath::FMath;
 use sm_layer_api::{MeshEntry, MeshLayer, ModelLayer, insert_mesh, retire_mesh};
-use sm_poly::{DualPoints, PolyOptions, TopologyResolver};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::{MeshEntityKind, MeshRead, SerialAlloc};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
-use sm_scheme_api::{
-    Driver, DriverOptions, MeshInput, MeshIntent, Plan, SchemeError, SizeField, WholeFaces,
-};
+use sm_poly::{DualPoints, PolyOptions, TopologyResolver};
+use sm_scheme_api::{Driver, DriverOptions, MeshInput, MeshIntent, Plan, SchemeError, SizeField, WholeFaces};
 use sm_topo_api::{Dim, TopologyView};
 
 use crate::config::MesherConfig;
@@ -44,19 +42,13 @@ pub struct MeshRun {
     pub targets: Vec<EntityId>,
 }
 
-const RUN_OUTPUTS: &[OutputRole] = &[OutputRole::new(
-    "mesh",
-    &[EntityKind::Mesh],
-    Cardinality::One,
-    "the new mesh",
-)];
+const RUN_OUTPUTS: &[OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::One, "the new mesh")];
 
 pub(crate) fn failed(e: SchemeError) -> OpError {
     match e {
-        SchemeError::Input(_)
-        | SchemeError::BadParams { .. }
-        | SchemeError::OverBudget { .. }
-        | SchemeError::UnknownScheme { .. } => OpError::Invalid(e.to_string()),
+        SchemeError::Input(_) | SchemeError::BadParams { .. } | SchemeError::OverBudget { .. } | SchemeError::UnknownScheme { .. } => {
+            OpError::Invalid(e.to_string())
+        }
         other => OpError::Failed(other.to_string()),
     }
 }
@@ -64,26 +56,16 @@ pub(crate) fn failed(e: SchemeError) -> OpError {
 /// Targets of one kind: `true` for faces. The caller has checked that every id is a volume or a
 /// face; a mix is refused.
 pub(crate) fn faces_mode(targets: &[EntityId]) -> Result<bool, OpError> {
-    let faces = targets
-        .iter()
-        .filter(|t| t.kind() == EntityKind::TopoFace)
-        .count();
+    let faces = targets.iter().filter(|t| t.kind() == EntityKind::TopoFace).count();
     if faces != 0 && faces != targets.len() {
-        return Err(OpError::Invalid(
-            "mesh.run takes volumes or faces, not both; run it twice".into(),
-        ));
+        return Err(OpError::Invalid("mesh.run takes volumes or faces, not both; run it twice".into()));
     }
     Ok(faces != 0)
 }
 
 /// Every reason `targets` (sorted, one kind) cannot be meshed now, in target order. `mesh.run`
 /// fails with the first one; `mesh.plan` reports them all as `blockers`.
-pub(crate) fn run_guards(
-    meshes: &MeshLayer,
-    view: &dyn TopologyView,
-    targets: &[EntityId],
-    faces: bool,
-) -> Vec<String> {
+pub(crate) fn run_guards(meshes: &MeshLayer, view: &dyn TopologyView, targets: &[EntityId], faces: bool) -> Vec<String> {
     let mut out = Vec::new();
     for &t in targets {
         if faces {
@@ -95,20 +77,10 @@ pub(crate) fn run_guards(
     out
 }
 
-fn volume_guards(
-    meshes: &MeshLayer,
-    view: &dyn TopologyView,
-    targets: &[EntityId],
-    t: EntityId,
-    out: &mut Vec<String>,
-) {
+fn volume_guards(meshes: &MeshLayer, view: &dyn TopologyView, targets: &[EntityId], t: EntityId, out: &mut Vec<String>) {
     // INT-4: several entries on one volume (a source plus a derived mesh) are ambiguous;
     // refuse and name them all.
-    let ids: Vec<EntityId> = meshes
-        .meshes()
-        .filter(|(_, e)| e.selection.contains(&t))
-        .map(|(m, _)| m)
-        .collect();
+    let ids: Vec<EntityId> = meshes.meshes().filter(|(_, e)| e.selection.contains(&t)).map(|(m, _)| m).collect();
     if ids.len() > 1 {
         let list: Vec<String> = ids
             .iter()
@@ -117,11 +89,7 @@ fn volume_guards(
                 None => m.to_string(),
             })
             .collect();
-        out.push(format!(
-            "{t} already has {} meshes ({}); mesh.delete the ones you do not want first",
-            ids.len(),
-            list.join(", ")
-        ));
+        out.push(format!("{t} already has {} meshes ({}); mesh.delete the ones you do not want first", ids.len(), list.join(", ")));
     } else if let Some(m) = meshes.mesh_of(t) {
         out.push(format!("{t} is already meshed ({m}); mesh.delete first"));
     }
@@ -141,9 +109,7 @@ fn volume_guards(
         }
         // A face of this volume that a surface mesh owns would be meshed twice.
         if let Some(m) = meshes.mesh_of(f) {
-            out.push(format!(
-                "{t} has a face in a surface mesh: {f} is in {m}; mesh.delete first"
-            ));
+            out.push(format!("{t} has a face in a surface mesh: {f} is in {m}; mesh.delete first"));
         }
     }
 }
@@ -151,21 +117,12 @@ fn volume_guards(
 /// The mesh that covers face `g`: an entry that selects it, or one that selects a volume
 /// bounded by it.
 fn face_mesh(meshes: &MeshLayer, view: &dyn TopologyView, g: EntityId) -> Option<EntityId> {
-    meshes.mesh_of(g).or_else(|| {
-        view.coboundary(g)
-            .iter()
-            .filter(|i| view.dim_of(i.cell) == Some(Dim::Volume))
-            .find_map(|i| meshes.mesh_of(i.cell))
-    })
+    meshes
+        .mesh_of(g)
+        .or_else(|| view.coboundary(g).iter().filter(|i| view.dim_of(i.cell) == Some(Dim::Volume)).find_map(|i| meshes.mesh_of(i.cell)))
 }
 
-fn face_guards(
-    meshes: &MeshLayer,
-    view: &dyn TopologyView,
-    targets: &[EntityId],
-    f: EntityId,
-    out: &mut Vec<String>,
-) {
+fn face_guards(meshes: &MeshLayer, view: &dyn TopologyView, targets: &[EntityId], f: EntityId, out: &mut Vec<String>) {
     if let Some(m) = meshes.mesh_of(f) {
         out.push(format!("{f} is already meshed ({m}); mesh.delete first"));
     }
@@ -173,10 +130,7 @@ fn face_guards(
         if view.dim_of(inc.cell) == Some(Dim::Volume)
             && let Some(m) = meshes.mesh_of(inc.cell)
         {
-            out.push(format!(
-                "{f} bounds {}, already meshed ({m}); mesh.delete first",
-                inc.cell
-            ));
+            out.push(format!("{f} bounds {}, already meshed ({m}); mesh.delete first", inc.cell));
         }
     }
     // Q13: a neighbour across an edge that is meshed elsewhere would leave two unrelated
@@ -188,11 +142,7 @@ fn face_guards(
     for e in edges {
         for inc in view.coboundary(e) {
             let g = inc.cell;
-            if g == f
-                || view.dim_of(g) != Some(Dim::Face)
-                || targets.binary_search(&g).is_ok()
-                || !seen.insert(g)
-            {
+            if g == f || view.dim_of(g) != Some(Dim::Face) || targets.binary_search(&g).is_ok() || !seen.insert(g) {
                 continue;
             }
             if let Some(m) = face_mesh(meshes, view, g) {
@@ -223,8 +173,7 @@ pub(crate) fn estimate_face_cells(plan: &Plan, view: &dyn TopologyView, faces: &
         let mut edges: Vec<EntityId> = view.face_edges(f).to_vec();
         edges.sort_unstable();
         edges.dedup();
-        let est = geo(&mut edges.iter().filter_map(|&e| plan.intervals(e)))
-            .or_else(|| geo(&mut plan.intervals.iter().map(|p| p.1)));
+        let est = geo(&mut edges.iter().filter_map(|&e| plan.intervals(e))).or_else(|| geo(&mut plan.intervals.iter().map(|p| p.1)));
         total += est.unwrap_or(0.0);
     }
     total
@@ -234,17 +183,8 @@ pub(crate) fn estimate_face_cells(plan: &Plan, view: &dyn TopologyView, faces: &
 /// on the edges of the volumes in the run, so for faces only it is ignored. Returns the volumes
 /// bounding a target face that has no request of its own (on it or on its edges) but whose
 /// volume has one.
-pub(crate) fn ignored_volume_requests(
-    view: &dyn TopologyView,
-    intent: &MeshIntent,
-    faces: &[EntityId],
-) -> Vec<EntityId> {
-    let has = |id: &EntityId| {
-        intent
-            .entities
-            .get(id)
-            .is_some_and(|e| e.intervals.is_some())
-    };
+pub(crate) fn ignored_volume_requests(view: &dyn TopologyView, intent: &MeshIntent, faces: &[EntityId]) -> Vec<EntityId> {
+    let has = |id: &EntityId| intent.entities.get(id).is_some_and(|e| e.intervals.is_some());
     let mut out = Vec::new();
     for &f in faces {
         if has(&f) || view.face_edges(f).iter().any(has) {
@@ -276,12 +216,7 @@ pub(crate) fn size_field(
 
 /// The driver `mesh.run` and `mesh.plan` share (replan budget `16 + 2 * n_targets`). A face run checks its own budget (the driver's
 /// estimate counts volumes), so the driver's is off for it.
-pub(crate) fn make_driver<'a>(
-    cfg: &'a MesherConfig,
-    field: Option<&'a dyn SizeField>,
-    faces: bool,
-    n_targets: usize,
-) -> Driver<'a> {
+pub(crate) fn make_driver<'a>(cfg: &'a MesherConfig, field: Option<&'a dyn SizeField>, faces: bool, n_targets: usize) -> Driver<'a> {
     let mut driver = Driver::new(cfg.registry(), cfg.solver(), cfg.picker());
     driver.size = field;
     driver.options = DriverOptions::new()
@@ -300,11 +235,7 @@ impl TypedOp for MeshRun {
     const OUTPUTS: &'static [OutputRole] = RUN_OUTPUTS;
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
-        let targets = live_targets(
-            ctx,
-            &self.targets,
-            &[EntityKind::TopoVolume, EntityKind::TopoFace],
-        )?;
+        let targets = live_targets(ctx, &self.targets, &[EntityKind::TopoVolume, EntityKind::TopoFace])?;
         let faces = faces_mode(&targets)?;
         // Borrows of the ctx are exclusive: take Arc-cheap clones of what we read, then write.
         let cfg = ctx.service::<MesherConfig>()?.clone();
@@ -319,10 +250,7 @@ impl TypedOp for MeshRun {
         let alloc0 = ctx.layer::<MeshLayer>()?.alloc().clone();
         {
             let meshes = ctx.layer::<MeshLayer>()?;
-            if let Some(first) = run_guards(meshes, model.topo(), &targets, faces)
-                .into_iter()
-                .next()
-            {
+            if let Some(first) = run_guards(meshes, model.topo(), &targets, faces).into_iter().next() {
                 return Err(OpError::Invalid(first));
             }
         }
@@ -348,33 +276,19 @@ impl TypedOp for MeshRun {
         if faces {
             let cells = estimate_face_cells(&plan, model.topo(), &targets);
             if cells > cfg.max_cells() as f64 {
-                return Err(failed(SchemeError::OverBudget {
-                    cells,
-                    max: cfg.max_cells(),
-                }));
+                return Err(failed(SchemeError::OverBudget { cells, max: cfg.max_cells() }));
             }
         }
-        let builder = if faces {
-            MeshBuilder::surface()
-        } else {
-            MeshBuilder::new()
-        };
+        let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
         // Work on a copy of the allocator; the layer only advances on success.
         let mut alloc = alloc0.clone();
-        let out = driver
-            .mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc)
-            .map_err(failed)?;
+        let out = driver.mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc).map_err(failed)?;
         ctx.step(2, 3, "committing")?;
 
         // INT-7: the schemes' located diagnostics ride on the (unhashed) entry, not the plan:
         // the plan reproduces its mesh exactly and a derived mesh does not inherit the notes.
         let notes = out.patches.notes();
-        let mut entry = MeshEntry::new(
-            Box::new(out.finished.mesh),
-            targets,
-            Some(out.plan),
-            model.hash_quanta(),
-        );
+        let mut entry = MeshEntry::new(Box::new(out.finished.mesh), targets, Some(out.plan), model.hash_quanta());
         entry.notes = notes;
         match dual {
             None => insert_mesh(ctx, entry, &alloc0, alloc, "mesh"),
@@ -390,12 +304,7 @@ impl TypedOp for MeshRun {
 /// [`insert_mesh`] without an output role: the tet mesh of a `polyhedron` run is adopted (so
 /// the ids and the allocator advance exactly as for a stand-alone `mesh.run`) and retired again
 /// by [`dualize_in_place`]; the delta's `mesh` role holds the polyhedral mesh only.
-fn insert_scratch(
-    ctx: &mut ApplyCtx<'_>,
-    entry: MeshEntry,
-    before: &SerialAlloc,
-    after: SerialAlloc,
-) -> Result<(), OpError> {
+fn insert_scratch(ctx: &mut ApplyCtx<'_>, entry: MeshEntry, before: &SerialAlloc, after: SerialAlloc) -> Result<(), OpError> {
     let id = entry.mesh().mesh_id();
     ctx.layer::<MeshLayer>()?.check_insert(id, &entry, &after)?;
     for (kind, next) in after.state() {
@@ -404,9 +313,7 @@ fn insert_scratch(
             continue;
         }
         if kind == EntityKind::Mesh {
-            let ids: Vec<EntityId> = (first..next)
-                .filter_map(|s| EntityId::new(kind, s))
-                .collect();
+            let ids: Vec<EntityId> = (first..next).filter_map(|s| EntityId::new(kind, s)).collect();
             ctx.adopt(&ids)?;
         } else {
             ctx.adopt_range(EntityId::new(kind, first).ok_or(OpError::IdExhausted)?, next - first)?;
@@ -419,23 +326,11 @@ fn insert_scratch(
 /// The second half of a `polyhedron` run: what `mesh.to_poly(keep_source: false)` does to the
 /// tet mesh `source` just inserted (same allocator use, same entry fields, same succession), so
 /// the layer ends byte-identical to `tetmesh` run, then that op.
-fn dualize_in_place(
-    ctx: &mut ApplyCtx<'_>,
-    model: &ModelLayer,
-    source: EntityId,
-    dual: DualPoints,
-) -> Result<(), OpError> {
+fn dualize_in_place(ctx: &mut ApplyCtx<'_>, model: &ModelLayer, source: EntityId, dual: DualPoints) -> Result<(), OpError> {
     let (host, selection, plan, quanta, stale, alloc0) = {
         let layer = ctx.layer::<MeshLayer>()?;
         let e = layer.get(source).ok_or(OpError::UnknownEntity(source))?;
-        (
-            e.mesh.clone(),
-            e.selection.clone(),
-            e.plan.clone(),
-            e.quanta,
-            e.stale,
-            layer.alloc().clone(),
-        )
+        (e.mesh.clone(), e.selection.clone(), e.plan.clone(), e.quanta, e.stale, layer.alloc().clone())
     };
     ctx.step(2, 4, "dualizing")?;
     let mut alloc = alloc0.clone();
@@ -494,18 +389,12 @@ impl TypedOp for MeshDelete {
                 let layer = ctx.layer::<MeshLayer>()?;
                 let mut v = Vec::with_capacity(ts.len());
                 for &t in ts {
-                    v.push(
-                        layer
-                            .mesh_of(t)
-                            .ok_or_else(|| OpError::Invalid(format!("{t} has no mesh")))?,
-                    );
+                    v.push(layer.mesh_of(t).ok_or_else(|| OpError::Invalid(format!("{t} has no mesh")))?);
                 }
                 v
             }
             _ => {
-                return Err(OpError::Invalid(
-                    "give exactly one of `meshes` and `targets`".into(),
-                ));
+                return Err(OpError::Invalid("give exactly one of `meshes` and `targets`".into()));
             }
         };
         if meshes.is_empty() {
@@ -525,18 +414,10 @@ impl TypedOp for MeshDelete {
 /// [`ApplyCtx::retire_range`]. State hash and `Delta::removed` are identical to the per-id path.
 fn retire_mesh_bulk(ctx: &mut ApplyCtx<'_>, mesh: EntityId) -> Result<(), OpError> {
     let ids = {
-        let entry = ctx
-            .layer::<MeshLayer>()?
-            .get(mesh)
-            .ok_or(OpError::UnknownEntity(mesh))?;
+        let entry = ctx.layer::<MeshLayer>()?.get(mesh).ok_or(OpError::UnknownEntity(mesh))?;
         let m: &dyn MeshRead = entry.mesh();
         let mut ids = vec![mesh];
-        for kind in [
-            MeshEntityKind::Vertex,
-            MeshEntityKind::Edge,
-            MeshEntityKind::Face,
-            MeshEntityKind::Cell,
-        ] {
+        for kind in [MeshEntityKind::Vertex, MeshEntityKind::Edge, MeshEntityKind::Face, MeshEntityKind::Cell] {
             ids.extend((0..m.count(kind)).map(|i| m.id(kind, i as u32)));
         }
         ids.extend(m.sets().iter().map(|s| s.id));

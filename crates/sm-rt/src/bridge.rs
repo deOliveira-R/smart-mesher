@@ -33,8 +33,8 @@ use sm_core::{EntityId, Transform};
 use sm_geom_api::{CsgCell, Frame, GeomAppend, GeomStore, HalfSpace, MemoryStore, Plane, Sense, Sign, SurfaceDef};
 use sm_model_api::{Fill, Layout, Model};
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildIssue, BuildOptions, BuildReport, ComplementPolicy, ComponentId, ComponentKind, CsgCellDef, CsgLeafInput, CsgRegion, HierInput, InstancePolicy, Lattice, LatticeKind,
-    LeafInput, Placement, RtError, WorldSpec,
+    BoundarySpec, BuildInput, BuildIssue, BuildOptions, BuildReport, ComplementPolicy, ComponentId, ComponentKind, CsgCellDef,
+    CsgLeafInput, CsgRegion, HierInput, InstancePolicy, Lattice, LatticeKind, LeafInput, Placement, RtError, WorldSpec,
 };
 use sm_topo_api::{Carrier, Dim, Side, TopologyView};
 use std::collections::{BTreeMap, BTreeSet};
@@ -175,12 +175,29 @@ impl<'a> Builder<'a> {
 
     /// The half-spaces that say "on `sign` side of `surf`", `entity` being the cell blamed on refusal.
     fn halfspaces(&mut self, surf: EntityId, sign: Sign, entity: EntityId) -> Result<Vec<HalfSpace>, BridgeError> {
-        let def = self.topo.shapes().surface_def(surf).ok_or_else(|| invalid(format!("{entity}: surface {surf} is not in the geometry store")))?.clone();
+        let def = self
+            .topo
+            .shapes()
+            .surface_def(surf)
+            .ok_or_else(|| invalid(format!("{entity}: surface {surf} is not in the geometry store")))?
+            .clone();
         match &def {
-            SurfaceDef::Nurbs(_) => return Err(unsupported(entity, format!("{entity} lies on NURBS surface {surf}; only planes, spheres, cylinders, cones, tori and quadrics are tracked analytically"))),
-            SurfaceDef::EllipticCone(_) => return Err(unsupported(entity, format!("{entity} lies on an elliptic cone ({surf}); its nappe cannot be selected"))),
+            SurfaceDef::Nurbs(_) => {
+                return Err(unsupported(
+                    entity,
+                    format!(
+                        "{entity} lies on NURBS surface {surf}; only planes, spheres, cylinders, cones, tori and quadrics are tracked analytically"
+                    ),
+                ));
+            }
+            SurfaceDef::EllipticCone(_) => {
+                return Err(unsupported(entity, format!("{entity} lies on an elliptic cone ({surf}); its nappe cannot be selected")));
+            }
             SurfaceDef::Cone(_) if sign == Sign::Positive => {
-                return Err(unsupported(entity, format!("{entity} lies outside the cone {surf}; the region is not an intersection of half-spaces")));
+                return Err(unsupported(
+                    entity,
+                    format!("{entity} lies outside the cone {surf}; the region is not an intersection of half-spaces"),
+                ));
             }
             _ => {}
         }
@@ -304,9 +321,18 @@ impl<'a> Builder<'a> {
         let Layout::Cartesian { n, pitch } = lat.layout else {
             return Err(unsupported(lid, format!("{lid} is a hex lattice; only Cartesian layouts are bridged")));
         };
-        let pz = if pitch.z > 0.0 { pitch.z } else if n[2] == 1 { PITCH_2D } else { 0.0 };
+        let pz = if pitch.z > 0.0 {
+            pitch.z
+        } else if n[2] == 1 {
+            PITCH_2D
+        } else {
+            0.0
+        };
         if !(pitch.x > 0.0 && pitch.y > 0.0 && pz > 0.0 && pitch.x.is_finite() && pitch.y.is_finite()) {
-            return Err(unsupported(lid, format!("{lid} has a non-positive pitch {:?}; the world spec needs positive pitches", [pitch.x, pitch.y, pitch.z])));
+            return Err(unsupported(
+                lid,
+                format!("{lid} has a non-positive pitch {:?}; the world spec needs positive pitches", [pitch.x, pitch.y, pitch.z]),
+            ));
         }
         let mut fills = Vec::new();
         for ix in lat.layout.indices() {
@@ -325,8 +351,13 @@ impl<'a> Builder<'a> {
         }
         // Slot (0, 0, 0) sits at the lattice origin; world lattices centre elements at `origin + (i + 1/2) pitch`.
         let origin = sm_core::Point3::new(-0.5 * pitch.x, -0.5 * pitch.y, -0.5 * pz);
-        let comp = self.push(ComponentKind::Lattice(Lattice::new(LatticeKind::Rect { pitch: [pitch.x, pitch.y, pz] }, origin, n, fills, None)));
-        let comp = if lat.origin == Transform::IDENTITY { comp } else { self.push(ComponentKind::Union { placements: vec![Placement::new(comp, lat.origin)] }) };
+        let comp =
+            self.push(ComponentKind::Lattice(Lattice::new(LatticeKind::Rect { pitch: [pitch.x, pitch.y, pz] }, origin, n, fills, None)));
+        let comp = if lat.origin == Transform::IDENTITY {
+            comp
+        } else {
+            self.push(ComponentKind::Union { placements: vec![Placement::new(comp, lat.origin)] })
+        };
         self.lattices.insert(lid, Some(comp));
         Ok(Some(comp))
     }
@@ -367,7 +398,9 @@ pub fn csg_world(model: &Model, topo: &dyn TopologyView, opts: &CsgWorldOptions)
             let mut set = BTreeSet::new();
             for &id in list {
                 match topo.dim_of(id) {
-                    Some(Dim::Body) if topo.is_alive(id) => set.extend(topo.boundary(id).iter().map(|e| e.cell).filter(|c| topo.dim_of(*c) == Some(Dim::Volume))),
+                    Some(Dim::Body) if topo.is_alive(id) => {
+                        set.extend(topo.boundary(id).iter().map(|e| e.cell).filter(|c| topo.dim_of(*c) == Some(Dim::Volume)))
+                    }
                     Some(Dim::Volume) if topo.is_alive(id) => {
                         set.insert(id);
                     }
@@ -403,7 +436,8 @@ pub fn csg_world(model: &Model, topo: &dyn TopologyView, opts: &CsgWorldOptions)
         return Err(unsupported(who, "path overrides (recoloring by instance path) are not bridged"));
     }
     let in_proto: BTreeSet<EntityId> = inst.prototypes.values().flat_map(|p| p.volumes.iter().copied()).collect();
-    let root_vols: Vec<EntityId> = topo.cells(Dim::Volume).iter().copied().filter(|v| topo.is_alive(*v) && !in_proto.contains(v) && b.wanted(*v)).collect();
+    let root_vols: Vec<EntityId> =
+        topo.cells(Dim::Volume).iter().copied().filter(|v| topo.is_alive(*v) && !in_proto.contains(v) && b.wanted(*v)).collect();
     let root_leaf = b.leaf(root_vols)?;
     let mut placements = Vec::new();
     for (id, row) in &inst.instances {
@@ -514,7 +548,12 @@ impl CsgWorld {
         let mut out = Flat { store: MemoryStore::new(), by_def: BTreeMap::new(), cells: Vec::new(), info: Vec::new(), copies: 0 };
         self.walk(self.spec.root.get(), &Transform::IDENTITY, &mut out)?;
         let spec = WorldSpec::new(vec![ComponentKind::Leaf { input: 0 }], ComponentId(0), InstancePolicy::Flatten);
-        Ok(CsgWorld { store: out.store, spec, leaves: vec![LeafCells { cells: out.cells, info: out.info }], complement: self.complement.clone() })
+        Ok(CsgWorld {
+            store: out.store,
+            spec,
+            leaves: vec![LeafCells { cells: out.cells, info: out.info }],
+            complement: self.complement.clone(),
+        })
     }
 
     fn walk(&self, c: usize, t: &Transform, out: &mut Flat) -> Result<(), BridgeError> {
@@ -557,8 +596,12 @@ impl CsgWorld {
                     let (id, flip) = match remap.get(&h.surface) {
                         Some(x) => *x,
                         None => {
-                            let def = self.store.surface_def(h.surface).ok_or_else(|| invalid("a half-space names a surface that is not in the store"))?;
-                            let (moved, sense) = def.transformed(t).map_err(|e| invalid(format!("{}: cannot place the surface: {e}", info.volume)))?;
+                            let def = self
+                                .store
+                                .surface_def(h.surface)
+                                .ok_or_else(|| invalid("a half-space names a surface that is not in the store"))?;
+                            let (moved, sense) =
+                                def.transformed(t).map_err(|e| invalid(format!("{}: cannot place the surface: {e}", info.volume)))?;
                             let id = add_def(&mut out.store, &mut out.by_def, moved)?;
                             let x = (id, sense == Sense::Reversed);
                             remap.insert(h.surface, x);
@@ -583,7 +626,12 @@ impl CsgWorld {
     ///
     /// # Errors
     /// The flatten errors, and whatever the analytic builder reports (`csg.unbounded`, ...).
-    pub fn analytic_tracker(&self, boundaries: &BoundarySpec, opts: &BuildOptions, max_cells: usize) -> Result<(AnalyticTracker, BuildReport), RtError> {
+    pub fn analytic_tracker(
+        &self,
+        boundaries: &BoundarySpec,
+        opts: &BuildOptions,
+        max_cells: usize,
+    ) -> Result<(AnalyticTracker, BuildReport), RtError> {
         let flat;
         let w = if self.is_single_leaf() {
             self
@@ -609,7 +657,9 @@ impl CsgWorld {
     /// otherwise (`world.lattice_fit` when a prototype does not fit its lattice element, ...).
     pub fn world_tracker(&self, boundaries: &BoundarySpec, opts: &BuildOptions) -> Result<(WorldTracker, BuildReport), RtError> {
         if matches!(self.complement, ComplementPolicy::Region(_)) {
-            return Err(RtError::Unsupported("a hierarchical CSG world has no complement region; bridge without `complement` or use `analytic_tracker`"));
+            return Err(RtError::Unsupported(
+                "a hierarchical CSG world has no complement region; bridge without `complement` or use `analytic_tracker`",
+            ));
         }
         self.with_hier(boundaries, |h| MeshTrackerBuilder.build_world(&BuildInput::Hier(*h), opts))
     }
@@ -641,7 +691,13 @@ pub struct WorldFinding {
 ///
 /// # Errors
 /// [`BridgeError::Invalid`] when flattening fails for another reason than the cell limit.
-pub fn check_world_overlaps(world: &CsgWorld, n_points: usize, n_rays: usize, seed: u64, max_cells: usize) -> Result<(CheckScope, Vec<WorldFinding>), BridgeError> {
+pub fn check_world_overlaps(
+    world: &CsgWorld,
+    n_points: usize,
+    n_rays: usize,
+    seed: u64,
+    max_cells: usize,
+) -> Result<(CheckScope, Vec<WorldFinding>), BridgeError> {
     let flat;
     let (w, scope) = if world.is_single_leaf() || world.flat_cell_count() > max_cells as u64 {
         (world, if world.is_single_leaf() { CheckScope::Flattened } else { CheckScope::Prototypes })

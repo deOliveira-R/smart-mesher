@@ -1,21 +1,25 @@
 //! Acceptances 10 and 11: the `.smrt` cache image and determinism of builds and bundles.
 mod common;
 use common::*;
-use sm_mesh_api::reference::hex_block;
+use sm_geom_api::Ray;
 use sm_mesh_api::SerialAlloc;
+use sm_mesh_api::reference::hex_block;
 use sm_rt::{MeshTrackerBuilder, load_image, read_smrt, write_smrt, write_smrt_file};
 use sm_rt_api::{
-    BoundaryDef, BoundarySpec, BuildInput, BuildOptions, CacheImage, ComplementPolicy, ContentHash, ContentHasher, MeshInput, RegionRule, ResponseKind, RtError, SectionTag, Tracker,
-    TrackerBuilder, TraceOptions,
+    BoundaryDef, BoundarySpec, BuildInput, BuildOptions, CacheImage, ComplementPolicy, ContentHash, ContentHasher, MeshInput, RegionRule,
+    ResponseKind, RtError, SectionTag, TraceOptions, Tracker, TrackerBuilder,
 };
-use sm_geom_api::Ray;
 
 fn rays(name: &str, n: usize, lo: [f64; 3], hi: [f64; 3]) -> Vec<Ray> {
     let mut r = rng(name);
     (0..n)
         .map(|_| {
             let (d, _, _) = random_frame(&mut r);
-            let o = [lo[0] + (hi[0] - lo[0]) * (r.unit() + 1.0) / 2.0, lo[1] + (hi[1] - lo[1]) * (r.unit() + 1.0) / 2.0, lo[2] + (hi[2] - lo[2]) * (r.unit() + 1.0) / 2.0];
+            let o = [
+                lo[0] + (hi[0] - lo[0]) * (r.unit() + 1.0) / 2.0,
+                lo[1] + (hi[1] - lo[1]) * (r.unit() + 1.0) / 2.0,
+                lo[2] + (hi[2] - lo[2]) * (r.unit() + 1.0) / 2.0,
+            ];
             Ray { origin: p3(o), dir: v3(d) }
         })
         .collect()
@@ -163,7 +167,16 @@ fn acc10_facet_trackers_round_trip_too() {
     g.vertices[3][0] += 1e-9;
     assert!(matches!(b.load(&BuildInput::Facets(&g, &spec), &opts, &img), Err(RtError::CacheStale("geometry changed"))));
     // Private sections stay private: all section tags are known to the contract decoder.
-    assert!(img.sections.iter().all(|(t, _)| matches!(t, SectionTag::Private(_) | SectionTag::FacePlanes | SectionTag::CellInfo | SectionTag::Bvh | SectionTag::CellBvh | SectionTag::Tables | SectionTag::Boundaries)));
+    assert!(img.sections.iter().all(|(t, _)| matches!(
+        t,
+        SectionTag::Private(_)
+            | SectionTag::FacePlanes
+            | SectionTag::CellInfo
+            | SectionTag::Bvh
+            | SectionTag::CellBvh
+            | SectionTag::Tables
+            | SectionTag::Boundaries
+    )));
 }
 
 #[test]
@@ -180,7 +193,12 @@ fn acc11_build_cache_and_bundle_are_deterministic() {
             let bundle = t.trace_bundle(&rs, &TraceOptions::default()).unwrap().content_hash();
             let spec = BoundarySpec::default();
             let (ft, _) = MeshTrackerBuilder.build(&BuildInput::Facets(&f, &spec), &BuildOptions::default()).unwrap();
-            (hash_bytes(&img), bundle, hash_bytes(&ft.export_cache().unwrap().encode()), ft.trace_bundle(&fr, &TraceOptions::default()).unwrap().content_hash())
+            (
+                hash_bytes(&img),
+                bundle,
+                hash_bytes(&ft.export_cache().unwrap().encode()),
+                ft.trace_bundle(&fr, &TraceOptions::default()).unwrap().content_hash(),
+            )
         })
     };
     sm_testkit::determinism::check(2, 4, run).unwrap();
@@ -193,7 +211,16 @@ fn acc10_key_follows_the_mesh_identity_hashes() {
     // `geometry_hash`), so it is exactly as canonical as the mesh: a rebuild of the same cells
     // gives the same key and structure; the cell index is part of the mesh identity (tallies are
     // indexed by it), so swapping two cells changes the key.
-    let pts = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0], [0.0, 1.0, 1.0]];
+    let pts = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [1.0, 0.0, 1.0],
+        [1.0, 1.0, 1.0],
+        [0.0, 1.0, 1.0],
+    ];
     let loops = vec![vec![0, 3, 2, 1], vec![4, 5, 6, 7], vec![0, 1, 5, 4], vec![1, 2, 6, 5], vec![2, 3, 7, 6], vec![3, 0, 4, 7]];
     let mut pts2 = pts.to_vec();
     pts2.extend(pts.iter().map(|p| [p[0] + 3.0, p[1], p[2]]));

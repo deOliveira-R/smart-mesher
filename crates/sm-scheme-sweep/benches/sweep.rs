@@ -8,17 +8,14 @@ mod common;
 use criterion::{Criterion, criterion_group, criterion_main};
 use sm_model_api::Model;
 use sm_scheme_api::{
-    Driver, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker,
-    ReferenceIntervalSolver, SchemeChoice, Sequential, WholeFaces,
+    Driver, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice,
+    Sequential, WholeFaces,
 };
 
 fn bench_generate(c: &mut Criterion) {
     let mut group = c.benchmark_group("generate");
     group.sample_size(10);
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(4)
-        .build()
-        .expect("pool");
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().expect("pool");
     let reg = common::registry();
     let (solver, picker) = (ReferenceIntervalSolver::default(), ReferenceCornerPicker);
     let driver = Driver::new(&reg, &solver, &picker);
@@ -34,18 +31,11 @@ fn bench_generate(c: &mut Criterion) {
     }
     intent.set_scheme(
         ids.volume,
-        SchemeChoice::with_params(
-            "sweep",
-            serde_json::json!({ "source": [ids.faces[4]], "target": [ids.faces[5]] }),
-            Firmness::Hard,
-        ),
+        SchemeChoice::with_params("sweep", serde_json::json!({ "source": [ids.faces[4]], "target": [ids.faces[5]] }), Firmness::Hard),
     );
     let plan = driver.plan(&input, &intent).expect("plan");
     group.bench_function("brick_100x100x100_4_threads", |b| {
-        b.iter(|| {
-            pool.install(|| driver.generate(&input, &plan, &Sequential))
-                .expect("generate")
-        });
+        b.iter(|| pool.install(|| driver.generate(&input, &plan, &Sequential)).expect("generate"));
     });
 
     // Twisted prism 40 x 40 x 40: affine fit plus Shepard residual on every layer.
@@ -60,18 +50,11 @@ fn bench_generate(c: &mut Criterion) {
     }
     intent.set_scheme(
         fx.volume,
-        SchemeChoice::with_params(
-            "sweep",
-            serde_json::json!({ "source": [fx.source], "target": [fx.target] }),
-            Firmness::Hard,
-        ),
+        SchemeChoice::with_params("sweep", serde_json::json!({ "source": [fx.source], "target": [fx.target] }), Firmness::Hard),
     );
     let plan = driver.plan(&input, &intent).expect("plan");
     group.bench_function("twisted_40x40x40_4_threads", |b| {
-        b.iter(|| {
-            pool.install(|| driver.generate(&input, &plan, &Sequential))
-                .expect("generate")
-        });
+        b.iter(|| pool.install(|| driver.generate(&input, &plan, &Sequential)).expect("generate"));
     });
     group.finish();
 }

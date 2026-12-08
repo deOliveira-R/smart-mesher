@@ -3,7 +3,6 @@
 //! Every per-cell value is written to its own slot of a pre-allocated column, so the result
 //! cannot depend on scheduling. Reductions use the fixed-chunk scheme of [`crate::stats`].
 
-use sm_fmath::FMath;
 use crate::error::{QualityError, Result};
 use crate::metric::{Context, Metric, eval};
 use crate::polyhedron;
@@ -11,8 +10,9 @@ use crate::solid;
 use crate::stats::{Acc, CHUNK, Summary, summarize};
 use crate::vec::V;
 use rayon::prelude::*;
-use sm_mesh_api::{CellIx, CellShape, Coords, FaceNormals, MeshRead, MeshEntityKind};
 use sm_core::Point3;
+use sm_fmath::FMath;
+use sm_mesh_api::{CellIx, CellShape, Coords, FaceNormals, MeshEntityKind, MeshRead};
 use smallvec::SmallVec;
 
 /// Where the reference normal of 2-D cells comes from. It fixes the sign of Jacobians and

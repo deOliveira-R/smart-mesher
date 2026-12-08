@@ -10,11 +10,7 @@ fn run(server: &mut Server, msgs: &[Value]) -> Vec<Value> {
     let input: String = msgs.iter().map(|m| format!("{m}\n")).collect();
     let mut out = Vec::new();
     sm_mcp::run_stdio(server, Cursor::new(input.into_bytes()), &mut out).expect("run");
-    String::from_utf8(out)
-        .expect("utf8")
-        .lines()
-        .map(|l| serde_json::from_str(l).expect("json"))
-        .collect()
+    String::from_utf8(out).expect("utf8").lines().map(|l| serde_json::from_str(l).expect("json")).collect()
 }
 
 fn init() -> Value {
@@ -24,12 +20,7 @@ fn init() -> Value {
 fn tool_names() -> Vec<String> {
     let mut s = Server::new(standard()).expect("server");
     let r = run(&mut s, &[init(), json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})]);
-    r[1]["result"]["tools"]
-        .as_array()
-        .expect("tools")
-        .iter()
-        .map(|t| t["name"].as_str().expect("name").to_owned())
-        .collect()
+    r[1]["result"]["tools"].as_array().expect("tools").iter().map(|t| t["name"].as_str().expect("name").to_owned()).collect()
 }
 
 #[test]
@@ -51,8 +42,16 @@ fn every_tool_name_is_valid_and_new_plugins_are_present() {
         assert!(n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'), "{n}");
     }
     for want in [
-        "session_stage", "rt__info", "rt__check", "rt__locate", "mesh__validate", "mesh__quality",
-        "mesh__flag_cells", "mesh__smooth", "mesh__to_poly", "model__import_step",
+        "session_stage",
+        "rt__info",
+        "rt__check",
+        "rt__locate",
+        "mesh__validate",
+        "mesh__quality",
+        "mesh__flag_cells",
+        "mesh__smooth",
+        "mesh__to_poly",
+        "model__import_step",
     ] {
         assert!(names.iter().any(|n| n == want), "missing {want}");
     }
@@ -65,8 +64,10 @@ fn session_stage_stages_a_file() {
     let f = dir.join("part $1.step");
     std::fs::write(&f, b"hello").expect("write");
     let mut s = Server::new(standard()).expect("server");
-    let call = |id: u64, path: &str| json!({"jsonrpc":"2.0","id":id,"method":"tools/call",
-        "params":{"name":"session_stage","arguments":{"path":path}}});
+    let call = |id: u64, path: &str| {
+        json!({"jsonrpc":"2.0","id":id,"method":"tools/call",
+        "params":{"name":"session_stage","arguments":{"path":path}}})
+    };
     let r = run(&mut s, &[init(), call(1, &f.to_string_lossy()), call(2, "/definitely/not/here.step")]);
     let ok = &r[1]["result"];
     assert_eq!(ok["isError"], false, "{ok}");

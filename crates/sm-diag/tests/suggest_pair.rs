@@ -95,7 +95,12 @@ fn unflag_restores_content_and_set_list() {
     let h0 = rig.state().hash();
     let content0 = content(&rig, mesh);
 
-    let (_, d) = rig.json("mesh.flag_cells", json!({"name": "second", "level": "warn", "profile": "openfoam", "thresholds": {"non_orthogonality": {"warn": 0.1}}})).unwrap();
+    let (_, d) = rig
+        .json(
+            "mesh.flag_cells",
+            json!({"name": "second", "level": "warn", "profile": "openfoam", "thresholds": {"non_orthogonality": {"warn": 0.1}}}),
+        )
+        .unwrap();
     let created = d.outputs.get("set").map(|v| v[0]);
     assert!(created.is_some());
     assert_ne!(rig.state().hash(), h0);
@@ -142,7 +147,8 @@ fn two_boundary_face_cells_are_flagged_and_located_under_transport() {
     let r = rig.query("mesh.quality", json!({"mesh": mesh, "profile": "transport"})).unwrap();
     let names: Vec<&str> = r["metrics"].as_array().unwrap().iter().map(|m| m["metric"].as_str().unwrap()).collect();
     assert!(!names.contains(&"boundary_face_count"), "{names:?}");
-    let r = rig.query("mesh.quality", json!({"mesh": mesh, "profile": "transport", "metrics": ["boundary_face_count"], "worst_n": 3})).unwrap();
+    let r =
+        rig.query("mesh.quality", json!({"mesh": mesh, "profile": "transport", "metrics": ["boundary_face_count"], "worst_n": 3})).unwrap();
     let mr = &r["metrics"][0];
     assert_eq!(mr["n_warn"], 9);
     assert_eq!(mr["n_fail"], 0);
@@ -155,7 +161,12 @@ fn two_boundary_face_cells_are_flagged_and_located_under_transport() {
         assert_eq!(w["value"].as_f64().unwrap(), 4.0);
     }
     let mut rig = rig;
-    let (_, d) = rig.json("mesh.flag_cells", json!({"name": "wall", "profile": "transport", "metrics": ["boundary_face_count"], "level": "warn", "include_invalid": false})).unwrap();
+    let (_, d) = rig
+        .json(
+            "mesh.flag_cells",
+            json!({"name": "wall", "profile": "transport", "metrics": ["boundary_face_count"], "level": "warn", "include_invalid": false}),
+        )
+        .unwrap();
     assert_eq!(d.outputs["set"].len(), 1);
 }
 

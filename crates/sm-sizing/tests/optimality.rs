@@ -18,9 +18,17 @@ const MAXU: u32 = 20;
 #[derive(Clone, Debug)]
 enum RowSpec {
     Pair(usize, usize),
-    Lin { coefs: Vec<i32>, rel: u8, rhs: i64 },
+    Lin {
+        coefs: Vec<i32>,
+        rel: u8,
+        rhs: i64,
+    },
     /// A single-variable row, so root propagation can fix or tighten a variable.
-    One { var: usize, rel: u8, rhs: i64 },
+    One {
+        var: usize,
+        rel: u8,
+        rhs: i64,
+    },
     Even(Vec<usize>),
 }
 
@@ -41,9 +49,7 @@ fn case_strategy(n_max: usize, gmax: f64) -> impl Strategy<Value = Case> {
         let soft = prop::collection::vec(prop::option::weighted(0.35, (1u32..=MAXC, 1u8..3)), n);
         let hard = prop::collection::vec(prop::option::weighted(0.08, 1u32..=MAXC), n);
         // A few Hard fixes on top of the mostly Soft/Default ones.
-        let fixed = (soft, hard).prop_map(|(f, h)| {
-            f.iter().zip(&h).map(|(a, h)| h.map(|c| (c, 0u8)).or(*a)).collect::<Vec<_>>()
-        });
+        let fixed = (soft, hard).prop_map(|(f, h)| f.iter().zip(&h).map(|(a, h)| h.map(|c| (c, 0u8)).or(*a)).collect::<Vec<_>>());
         let row = prop_oneof![
             3 => (0..n, 0..n).prop_filter("distinct", |(a, b)| a != b).prop_map(|(a, b)| RowSpec::Pair(a, b)),
             4 => (prop::collection::vec(-3i32..=3, n), 0u8..3, -6i64..=16).prop_map(|(coefs, rel, rhs)| RowSpec::Lin { coefs, rel, rhs }),
@@ -91,9 +97,7 @@ fn build(c: &Case, bounded: bool) -> (Vec<EntityId>, Vec<IntervalConstraint>) {
                 rel: rel_of(*rel),
                 rhs: *rhs,
             },
-            RowSpec::One { var, rel, rhs } => {
-                IntervalConstraint::Linear { terms: vec![(e[*var], 1)], rel: rel_of(*rel), rhs: *rhs }
-            }
+            RowSpec::One { var, rel, rhs } => IntervalConstraint::Linear { terms: vec![(e[*var], 1)], rel: rel_of(*rel), rhs: *rhs },
             RowSpec::Even(ix) => IntervalConstraint::EvenSum { edges: ix.iter().map(|&i| e[i]).collect() },
         });
     }
@@ -352,10 +356,7 @@ fn matches_exhaustive_enumeration_on_13_to_16_classes() {
         let mut runner = TestRunner::new_with_rng(cfg, TestRng::from_seed(RngAlgorithm::ChaCha, &[seed ^ 0xa5; 32]));
         let strat = (13usize..=16).prop_flat_map(|n| {
             let goals = prop::collection::vec(0.6f64..4.0, n);
-            let rows = prop::collection::vec(
-                (prop::collection::vec(-2i32..=2, n), 0u8..3, -4i64..=14),
-                2..=4,
-            );
+            let rows = prop::collection::vec((prop::collection::vec(-2i32..=2, n), 0u8..3, -4i64..=14), 2..=4);
             (Just(n), goals, rows, prop::bool::ANY)
         });
         runner
@@ -394,21 +395,9 @@ fn matches_exhaustive_enumeration_on_13_to_16_classes() {
     }
     // The seeds are fixed, so the counts are too (debug: 12 feasible, 6 with an Eq row; release:
     // 80 and 38). The floors sit just below, so Eq rows stay covered.
-    let (min_checked, min_eq) = if cfg!(debug_assertions) {
-        (9, 4)
-    } else {
-        (60, 28)
-    };
-    assert!(
-        checked.get() >= min_checked,
-        "only {} feasible cases",
-        checked.get()
-    );
-    assert!(
-        checked_eq.get() >= min_eq,
-        "only {} feasible cases with an Eq row",
-        checked_eq.get()
-    );
+    let (min_checked, min_eq) = if cfg!(debug_assertions) { (9, 4) } else { (60, 28) };
+    assert!(checked.get() >= min_checked, "only {} feasible cases", checked.get());
+    assert!(checked_eq.get() >= min_eq, "only {} feasible cases with an Eq row", checked_eq.get());
 }
 
 fn solve_vec(e: &[EntityId], items: Vec<IntervalConstraint>) -> Vec<u32> {
@@ -511,7 +500,10 @@ fn feasible_and_never_worse_than_the_reference_on_larger_systems() {
             if let (Err(err), Ok(r)) = (&ours, &theirs) {
                 let rv: Vec<u32> = r.iter().map(|x| x.1).collect();
                 // The reference can return an infeasible vector only if it is wrong; then skip.
-                prop_assert!(sm_sizing::first_violation(&e, &recs, &rv).is_some(), "ours infeasible ({err}) but the reference found {rv:?}");
+                prop_assert!(
+                    sm_sizing::first_violation(&e, &recs, &rv).is_some(),
+                    "ours infeasible ({err}) but the reference found {rv:?}"
+                );
             }
             if let Ok(o) = &ours {
                 let ov: Vec<u32> = o.iter().map(|x| x.1).collect();

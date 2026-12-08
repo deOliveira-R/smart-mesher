@@ -88,29 +88,35 @@ impl TetParams {
             serde_json::from_value(params.0.clone()).map_err(|e| format!("tetmesh params: {e}"))?
         };
         if let Some(s) = p.size
-            && !(s.is_finite() && s > 0.0) {
-                return Err(format!("tetmesh params: size = {s} must be positive and finite"));
-            }
+            && !(s.is_finite() && s > 0.0)
+        {
+            return Err(format!("tetmesh params: size = {s} must be positive and finite"));
+        }
         if let Some(r) = p.radius_edge
-            && !(r.is_finite() && r >= 1.0) {
-                return Err(format!("tetmesh params: radius_edge = {r} must be finite and >= 1"));
-            }
+            && !(r.is_finite() && r >= 1.0)
+        {
+            return Err(format!("tetmesh params: radius_edge = {r} must be finite and >= 1"));
+        }
         if let Some(o) = p.optimize
-            && o > 2 {
-                return Err(format!("tetmesh params: optimize = {o} must be 0, 1 or 2"));
-            }
+            && o > 2
+        {
+            return Err(format!("tetmesh params: optimize = {o} must be 0, 1 or 2"));
+        }
         if let Some(g) = p.gradation
-            && !(g.is_finite() && g >= 1.0) {
-                return Err(format!("tetmesh params: gradation = {g} must be finite and >= 1"));
-            }
+            && !(g.is_finite() && g >= 1.0)
+        {
+            return Err(format!("tetmesh params: gradation = {g} must be finite and >= 1"));
+        }
         if let Some(d) = p.min_dihedral_deg
-            && !(d.is_finite() && (0.0..=70.5).contains(&d)) {
-                return Err(format!("tetmesh params: min_dihedral_deg = {d} must be in 0..=70.5"));
-            }
+            && !(d.is_finite() && (0.0..=70.5).contains(&d))
+        {
+            return Err(format!("tetmesh params: min_dihedral_deg = {d} must be in 0..=70.5"));
+        }
         if let Some(m) = p.min_mean_ratio
-            && !(m.is_finite() && (0.0..=1.0).contains(&m)) {
-                return Err(format!("tetmesh params: min_mean_ratio = {m} must be in 0..=1"));
-            }
+            && !(m.is_finite() && (0.0..=1.0).contains(&m))
+        {
+            return Err(format!("tetmesh params: min_mean_ratio = {m} must be in 0..=1"));
+        }
         if let Some(h) = p.pyramid_height {
             if !(h.is_finite() && (0.2..=2.0).contains(&h)) {
                 return Err(format!("tetmesh params: pyramid_height = {h} must be in 0.2..=2"));
@@ -253,8 +259,11 @@ impl Scheme for TetVolume {
         let mut quad_keys: Vec<[NodeKey; 4]> = Vec::new();
         let mut quad_face: Vec<EntityId> = Vec::new();
         for f in &faces {
-            let side = *side_of.get(f).ok_or_else(|| fail(format!("{f} is not a face use of {owner}: cannot determine its orientation")))?;
-            let patch = cx.surface_patch(*f).ok_or_else(|| fail(format!("the surface patch of {f} is missing (is a triangle scheme set on it?)")))?;
+            let side =
+                *side_of.get(f).ok_or_else(|| fail(format!("{f} is not a face use of {owner}: cannot determine its orientation")))?;
+            let patch = cx
+                .surface_patch(*f)
+                .ok_or_else(|| fail(format!("the surface patch of {f} is missing (is a triangle scheme set on it?)")))?;
             for (shape, local) in patch.elements.iter() {
                 let key = |i: usize| patch.key(local[i]).ok_or_else(|| fail(format!("{f}: dangling node index in its patch")));
                 match shape {
@@ -378,7 +387,8 @@ impl Scheme for TetVolume {
                 }
                 Ok(mesh) => return Ok(build_patch(target, owner, &mesh, &keys, &tri_face, n_ref, &quads)),
                 Err(e) => {
-                    let retry = matches!(e, TetError::RecoveryFailed { .. } | TetError::SelfIntersection { .. } | TetError::InvertedShell { .. });
+                    let retry =
+                        matches!(e, TetError::RecoveryFailed { .. } | TetError::SelfIntersection { .. } | TetError::InvertedShell { .. });
                     last = Some(explain(&e, target, &input, &tri_keys, &tri_face, &keys));
                     retried_out = retry;
                     if !retry {
@@ -482,7 +492,10 @@ fn apex_crowding(points: &[[f64; 3]], quads: &[[u32; 4]], apexes: &[[f64; 3]], h
 /// Every output tet has a clearly positive volume relative to the pyramid base scale.
 fn tets_positive(mesh: &TetMesh, quads: &[[u32; 4]], points: &[[f64; 3]]) -> bool {
     let d = |a: [f64; 3], b: [f64; 3]| norm(sub(a, b));
-    let scale = quads.iter().map(|q| (0..4).map(|e| d(points[q[(e + 1) % 4] as usize], points[q[e] as usize])).sum::<f64>() / 4.0).fold(f64::INFINITY, f64::min);
+    let scale = quads
+        .iter()
+        .map(|q| (0..4).map(|e| d(points[q[(e + 1) % 4] as usize], points[q[e] as usize])).sum::<f64>() / 4.0)
+        .fold(f64::INFINITY, f64::min);
     let tol = 1e-9 * scale * scale * scale;
     mesh.tets.iter().all(|t| {
         let p = t.map(|i| mesh.points[i as usize]);
@@ -499,7 +512,14 @@ fn signed_volume6(t: [[f64; 3]; 3]) -> f64 {
 /// Turn a core error into a located, actionable generation failure: the message names the
 /// `TopoFace` that owns the offending triangle, its position and a suggested action; the nodes
 /// are the triangle's (or edge's) node keys.
-fn explain(e: &TetError, target: Target, input: &SurfaceInput, tri_keys: &[[NodeKey; 3]], tri_face: &[EntityId], keys: &[NodeKey]) -> GenerateFailure {
+fn explain(
+    e: &TetError,
+    target: Target,
+    input: &SurfaceInput,
+    tri_keys: &[[NodeKey; 3]],
+    tri_face: &[EntityId],
+    keys: &[NodeKey],
+) -> GenerateFailure {
     let key_of = |i: u32| keys[i as usize];
     let (nodes, tri) = locate(e, input, tri_keys, &key_of);
     let what = tri.and_then(|t| tri_face.get(t as usize).copied());
@@ -514,9 +534,13 @@ fn explain(e: &TetError, target: Target, input: &SurfaceInput, tri_keys: &[[Node
     let face = what.map_or_else(|| "the boundary faces".to_owned(), |f| f.to_string());
     let action = match e {
         TetError::RecoveryFailed { .. } | TetError::SelfIntersection { .. } => {
-            format!("refine intervals on the curves of {face} or remesh it; the surface triangles could not be conformed without boundary Steiner points")
+            format!(
+                "refine intervals on the curves of {face} or remesh it; the surface triangles could not be conformed without boundary Steiner points"
+            )
         }
-        TetError::NotClosed { .. } | TetError::NonManifold { .. } => "check that the volume shell is closed and every face is meshed (merge coincident faces)".to_owned(),
+        TetError::NotClosed { .. } | TetError::NonManifold { .. } => {
+            "check that the volume shell is closed and every face is meshed (merge coincident faces)".to_owned()
+        }
         TetError::InvertedShell { .. } => "check the orientation of the face meshes of the volume".to_owned(),
         TetError::DegenerateTri { .. } => format!("remesh {face}: it contains a degenerate triangle"),
         TetError::BadIndex { .. } => "the mesh refers to a node that does not exist (internal error in the adapter)".to_owned(),
@@ -541,9 +565,10 @@ fn locate(e: &TetError, input: &SurfaceInput, tri_keys: &[[NodeKey; 3]], key_of:
         _ => None,
     };
     if let Some(t) = tri
-        && let Some(k) = tri_keys.get(t as usize) {
-            return (k.to_vec(), Some(t));
-        }
+        && let Some(k) = tri_keys.get(t as usize)
+    {
+        return (k.to_vec(), Some(t));
+    }
     match e {
         TetError::NotClosed { edge } | TetError::NonManifold { edge } => {
             let tri = input.tris.iter().position(|t| edge.iter().all(|x| t.contains(x))).map(|t| t as u32);
@@ -577,7 +602,15 @@ fn note_of(d: &QualityDiagnostic, owner: EntityId, tri_face: &[EntityId]) -> Sch
 
 /// `n_ref` input points are nodes of earlier waves; the following `quads.len()` are pyramid
 /// apexes (keys `(owner, 0..)`, owned by the piece); Steiner keys follow the apexes.
-fn build_patch(target: Target, owner: EntityId, mesh: &TetMesh, keys: &[NodeKey], tri_face: &[EntityId], n_ref: usize, quads: &[[u32; 4]]) -> Patch {
+fn build_patch(
+    target: Target,
+    owner: EntityId,
+    mesh: &TetMesh,
+    keys: &[NodeKey],
+    tri_face: &[EntityId],
+    n_ref: usize,
+    quads: &[[u32; 4]],
+) -> Patch {
     let mut pb = PatchBuilder::new(target);
     let mut local: Vec<u32> = Vec::with_capacity(mesh.points.len());
     for (i, p) in mesh.points.iter().enumerate() {
@@ -597,7 +630,10 @@ fn build_patch(target: Target, owner: EntityId, mesh: &TetMesh, keys: &[NodeKey]
     // outward quad order.
     for (q, v) in quads.iter().enumerate() {
         let apex = local[n_ref + q];
-        pb.push(ElemShape::Cell(CellShape::Pyramid), &[local[v[0] as usize], local[v[3] as usize], local[v[2] as usize], local[v[1] as usize], apex]);
+        pb.push(
+            ElemShape::Cell(CellShape::Pyramid),
+            &[local[v[0] as usize], local[v[3] as usize], local[v[2] as usize], local[v[1] as usize], apex],
+        );
     }
     for d in &mesh.stats.quality_diagnostics {
         pb.note(note_of(d, owner, tri_face));
@@ -641,7 +677,8 @@ mod tests {
         let face = EntityId::new(EntityKind::TopoFace, 12).unwrap();
         let vol = EntityId::new(EntityKind::TopoVolume, 1).unwrap();
         let keys: Vec<NodeKey> = (0..4).map(|i| NodeKey::new(face, i)).collect();
-        let input = SurfaceInput { points: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], tris: vec![[0, 1, 2], [0, 3, 1]] };
+        let input =
+            SurfaceInput { points: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], tris: vec![[0, 1, 2], [0, 3, 1]] };
         let tri_keys = vec![[keys[0], keys[1], keys[2]], [keys[0], keys[3], keys[1]]];
         let tri_face = vec![face, face];
         let e = TetError::RecoveryFailed { tri: Some(1), edge: Some([0, 3]), reason: "forced".into() };

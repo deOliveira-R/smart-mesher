@@ -65,7 +65,13 @@ fn the_index_map_equals_the_one_openmc_recorded() {
         let elements = o["elements"].as_array().unwrap();
         assert_eq!(elements.len(), l.universes.len());
         for e in elements {
-            let (ring, pos, q, r, k) = (e["ring"].as_u64().unwrap() as u32, e["position"].as_u64().unwrap() as u32, e["q"].as_i64().unwrap() as i32, e["r"].as_i64().unwrap() as i32, e["layer"].as_u64().unwrap() as u32);
+            let (ring, pos, q, r, k) = (
+                e["ring"].as_u64().unwrap() as u32,
+                e["position"].as_u64().unwrap() as u32,
+                e["q"].as_i64().unwrap() as i32,
+                e["r"].as_i64().unwrap() as i32,
+                e["layer"].as_u64().unwrap() as u32,
+            );
             assert_eq!(HexLattice::ring_axial(l.orientation, 3, ring, pos), Some((q, r)), "{name} ring {ring} pos {pos}");
             assert_eq!(HexLattice::ring_position(l.orientation, 3, q, r), Some((ring, pos)), "{name} ({q},{r})");
             assert_eq!(l.universe_at(q, r, k), Some(e["universe"].as_u64().unwrap() as u32), "{name} layer {k} ({q},{r})");
@@ -105,7 +111,10 @@ fn locate(l: &HexLattice, p: [f64; 3]) -> Result<Option<u32>, ()> {
             let Some(u) = l.universe_at(q, r, layer) else { continue };
             let c = l.element_center(q, r, layer);
             let (dx, dy) = (p[0] - c[0], p[1] - c[1]);
-            let m = normals.iter().map(|a| (dx * a.to_radians().cos() + dy * a.to_radians().sin()).abs() - 0.5 * l.pitch).fold(f64::NEG_INFINITY, f64::max);
+            let m = normals
+                .iter()
+                .map(|a| (dx * a.to_radians().cos() + dy * a.to_radians().sin()).abs() - 0.5 * l.pitch)
+                .fold(f64::NEG_INFINITY, f64::max);
             if m.abs() < 1e-9 {
                 return Err(());
             }
@@ -161,7 +170,10 @@ fn the_axial_map_is_a_bijection_and_walks_the_rings() {
                     if let Some((pq, pr)) = prev {
                         // Consecutive positions (and the last back to the first) are neighbours.
                         let (dq, dr): (i32, i32) = (q - pq, r - pr);
-                        assert!(len == 1 || [(1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)].contains(&(dq, dr)), "{orientation:?} n={n} ring {ring} pos {pos}: step ({dq},{dr})");
+                        assert!(
+                            len == 1 || [(1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)].contains(&(dq, dr)),
+                            "{orientation:?} n={n} ring {ring} pos {pos}: step ({dq},{dr})"
+                        );
                     }
                     prev = Some((q, r));
                 }
@@ -181,7 +193,8 @@ fn rectangular_decks_emit_no_hex_section_and_hex_decks_do() {
     assert!(ha != hb && ha != hc && hb != hc);
     assert_eq!(ha, ir_of("hex_x").0.hex_section_hash().unwrap());
     // A deck with only rectangular lattices has no section at all.
-    let rect = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/openmc/lattice3d/geometry.xml")).unwrap();
+    let rect =
+        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/openmc/lattice3d/geometry.xml")).unwrap();
     let ir = openmc::import_hex(&rect, None).unwrap();
     assert!(ir.hex_lattices.is_empty() && !ir.lattices.is_empty());
     assert_eq!(ir.hex_section_hash(), None);
@@ -225,7 +238,8 @@ fn the_flattened_hex_deck_agrees_with_openmc_at_every_oracle_point() {
                 continue;
             }
             let l = t.locate(Point3::new(p[0], p[1], p[2]), None, None, &mut sc).unwrap_or_else(|e| panic!("{name}: locate {p:?}: {e:?}"));
-            let got = &t.regions().get(l.region).unwrap_or_else(|| panic!("{name}: {p:?} (OpenMC cell {cell}) is in no region: {l:?}")).name;
+            let got =
+                &t.regions().get(l.region).unwrap_or_else(|| panic!("{name}: {p:?} (OpenMC cell {cell}) is in no region: {l:?}")).name;
             assert_eq!(got, material_of(cell), "{name}: {p:?} is in OpenMC cell {cell}");
             compared += 1;
         }
@@ -249,7 +263,8 @@ fn every_element_is_placed_with_its_own_universe_at_its_own_centre() {
             let (q, r, k) = (e["q"].as_i64().unwrap() as i32, e["r"].as_i64().unwrap() as i32, e["layer"].as_u64().unwrap() as u32);
             let (fuel, radius) = (e["fuel_cell"].as_u64().unwrap() as u32, f(&e["radius"]));
             // The fuel cell of this element carries this (q, r, k) in its path.
-            let n = m.sources().iter().filter(|s| s.cell == fuel && s.path.last().and_then(|h| h.element) == Some([q, r, k as i32])).count();
+            let n =
+                m.sources().iter().filter(|s| s.cell == fuel && s.path.last().and_then(|h| h.element) == Some([q, r, k as i32])).count();
             assert_eq!(n, 1, "{name}: fuel cell {fuel} at ({q},{r},{k})");
             // The fuel disc of the universe placed there is centred on the element.
             let c = l.element_center(q, r, k);
@@ -257,7 +272,9 @@ fn every_element_is_placed_with_its_own_universe_at_its_own_centre() {
             for dir in 0..6 {
                 let ang = f64::from(dir) * std::f64::consts::FRAC_PI_3 + 0.3;
                 for (scale, want) in [(0.98, "fuel"), (1.02, "water")] {
-                    let loc = t.locate(Point3::new(c[0] + scale * radius * ang.cos(), c[1] + scale * radius * ang.sin(), z), None, None, &mut sc).unwrap();
+                    let loc = t
+                        .locate(Point3::new(c[0] + scale * radius * ang.cos(), c[1] + scale * radius * ang.sin(), z), None, None, &mut sc)
+                        .unwrap();
                     assert_eq!(t.regions().get(loc.region).unwrap().name, want, "{name}: element ({q},{r},{k}) scale {scale}");
                 }
             }
@@ -322,15 +339,36 @@ fn hex_deck(lattice: &str) -> String {
 #[test]
 fn malformed_hex_lattices_are_invalid_with_a_line() {
     let cases: [(&str, &str); 9] = [
-        (r#"<hex_lattice id="5" n_rings="2" orientation="z"><pitch>1</pitch><center>0 0</center><universes>7 7 7 7 7 7 7</universes></hex_lattice>"#, "orientation"),
-        (r#"<hex_lattice id="5" n_rings="2"><pitch>1</pitch><center>0 0</center><universes>7 7 7 7 7 7</universes></hex_lattice>"#, "need 7"),
+        (
+            r#"<hex_lattice id="5" n_rings="2" orientation="z"><pitch>1</pitch><center>0 0</center><universes>7 7 7 7 7 7 7</universes></hex_lattice>"#,
+            "orientation",
+        ),
+        (
+            r#"<hex_lattice id="5" n_rings="2"><pitch>1</pitch><center>0 0</center><universes>7 7 7 7 7 7</universes></hex_lattice>"#,
+            "need 7",
+        ),
         (r#"<hex_lattice id="5" n_rings="0"><pitch>1</pitch><center>0 0</center><universes>7</universes></hex_lattice>"#, "n_rings"),
-        (r#"<hex_lattice id="5" n_rings="2" n_axial="2"><pitch>1</pitch><center>0 0</center><universes>7 7 7 7 7 7 7 7 7 7 7 7 7 7</universes></hex_lattice>"#, "pitch needs 2"),
-        (r#"<hex_lattice id="5" n_rings="2"><pitch>1 2</pitch><center>0 0</center><universes>7 7 7 7 7 7 7</universes></hex_lattice>"#, "pitch needs 1"),
-        (r#"<hex_lattice id="5" n_rings="2"><pitch>-1</pitch><center>0 0</center><universes>7 7 7 7 7 7 7</universes></hex_lattice>"#, "pitch must be positive"),
+        (
+            r#"<hex_lattice id="5" n_rings="2" n_axial="2"><pitch>1</pitch><center>0 0</center><universes>7 7 7 7 7 7 7 7 7 7 7 7 7 7</universes></hex_lattice>"#,
+            "pitch needs 2",
+        ),
+        (
+            r#"<hex_lattice id="5" n_rings="2"><pitch>1 2</pitch><center>0 0</center><universes>7 7 7 7 7 7 7</universes></hex_lattice>"#,
+            "pitch needs 1",
+        ),
+        (
+            r#"<hex_lattice id="5" n_rings="2"><pitch>-1</pitch><center>0 0</center><universes>7 7 7 7 7 7 7</universes></hex_lattice>"#,
+            "pitch must be positive",
+        ),
         (r#"<hex_lattice id="5" n_rings="2"><pitch>1</pitch><center>0 0</center></hex_lattice>"#, "missing universes"),
-        (r#"<hex_lattice id="5" n_rings="2"><pitch>1</pitch><center>0 0</center><universes>7 7 7 7 7 7 9</universes></hex_lattice>"#, "line"),
-        (r#"<hex_lattice id="5" n_rings="2" n_axial="0"><pitch>1 1</pitch><center>0 0 0</center><universes>7</universes></hex_lattice>"#, "n_axial"),
+        (
+            r#"<hex_lattice id="5" n_rings="2"><pitch>1</pitch><center>0 0</center><universes>7 7 7 7 7 7 9</universes></hex_lattice>"#,
+            "line",
+        ),
+        (
+            r#"<hex_lattice id="5" n_rings="2" n_axial="0"><pitch>1 1</pitch><center>0 0 0</center><universes>7</universes></hex_lattice>"#,
+            "n_axial",
+        ),
     ];
     for (lat, needle) in cases {
         let deck = hex_deck(lat);
@@ -353,12 +391,16 @@ fn a_one_ring_lattice_and_a_one_layer_3d_lattice_read() {
     let l = openmc::import_hex(&one, None).unwrap().hex_lattices[&5].clone();
     assert_eq!((l.n_rings, l.n_axial, l.universes.clone(), l.orientation), (1, 1, vec![7], HexOrientation::Y));
     assert_eq!(l.element_center(0, 0, 0), [1.0, 2.0, 0.0]);
-    let layered = hex_deck(r#"<hex_lattice id="5" n_rings="1" n_axial="1" orientation="x"><pitch>2 3</pitch><center>1 2 4</center><universes>7</universes></hex_lattice>"#);
+    let layered = hex_deck(
+        r#"<hex_lattice id="5" n_rings="1" n_axial="1" orientation="x"><pitch>2 3</pitch><center>1 2 4</center><universes>7</universes></hex_lattice>"#,
+    );
     let l = openmc::import_hex(&layered, None).unwrap().hex_lattices[&5].clone();
     assert_eq!((l.z_pitch, l.orientation, l.universes.clone()), (3.0, HexOrientation::X, vec![7]));
     assert_eq!(l.element_center(0, 0, 0), [1.0, 2.0, 4.0]);
     // Two layers: the second is above the first.
-    let two = hex_deck(r#"<hex_lattice id="5" n_rings="1" n_axial="2"><pitch>2 3</pitch><center>0 0 0</center><universes>7 8</universes></hex_lattice>"#);
+    let two = hex_deck(
+        r#"<hex_lattice id="5" n_rings="1" n_axial="2"><pitch>2 3</pitch><center>0 0 0</center><universes>7 8</universes></hex_lattice>"#,
+    );
     let l = openmc::import_hex(&two, None).unwrap().hex_lattices[&5].clone();
     assert_eq!((l.universe_at(0, 0, 0), l.universe_at(0, 0, 1), l.universe_at(0, 0, 2)), (Some(7), Some(8), None));
     assert_eq!((l.element_center(0, 0, 0)[2], l.element_center(0, 0, 1)[2]), (-1.5, 1.5));

@@ -80,8 +80,7 @@ fn record(v2: bool) -> (Timeline, Hash256, Hash256) {
 fn versions_default_to_one_and_are_recorded_in_the_check() {
     let (t, a, _) = record(false);
     let n = t.get(a).unwrap();
-    let want: BTreeMap<String, u32> =
-        [("layer:vals".to_owned(), 3), ("op:t.val".to_owned(), 1)].into();
+    let want: BTreeMap<String, u32> = [("layer:vals".to_owned(), 3), ("op:t.val".to_owned(), 1)].into();
     assert_eq!(n.check.versions, want);
     let r = engine(true);
     assert_eq!(r.registry().op_impl_version("t.val"), Some(2));
@@ -90,10 +89,7 @@ fn versions_default_to_one_and_are_recorded_in_the_check() {
     assert_eq!(r.registry().layer_digest_version("nope"), None);
     // Text form: a sorted [check.versions] table with quoted keys; round trips.
     let (_, text) = t.node_file(a).unwrap();
-    assert!(
-        text.contains("\n[check.versions]\n\"layer:vals\" = 3\n\"op:t.val\" = 1\n"),
-        "{text}"
-    );
+    assert!(text.contains("\n[check.versions]\n\"layer:vals\" = 3\n\"op:t.val\" = 1\n"), "{text}");
     let back = Timeline::from_files(&t.to_files().unwrap()).unwrap();
     assert_eq!(back.get(a).unwrap().check, n.check);
     // Not part of the node hash, and a file without the table still loads.
@@ -110,9 +106,7 @@ fn versions_default_to_one_and_are_recorded_in_the_check() {
 fn batch_checks_record_nested_op_versions() {
     let mut s = Session::new(engine(true));
     let c = QuietControl::new();
-    let b = Batch {
-        ops: vec![OpRecord::of(&ValV2 { x: 4 }).unwrap()],
-    };
+    let b = Batch { ops: vec![OpRecord::of(&ValV2 { x: 4 }).unwrap()] };
     let (h, _) = s.apply(&b, Meta::default(), &c.control()).unwrap();
     let v = &s.timeline().get(h).unwrap().check.versions;
     assert_eq!(v.get("op:core.batch"), Some(&1));
@@ -123,9 +117,7 @@ fn batch_checks_record_nested_op_versions() {
 fn replay_after_an_impl_upgrade_is_upgraded_not_diverged() {
     let (t, a, b) = record(false);
     let c = QuietControl::new();
-    let e = Session::open(engine(true), t.clone(), Head::Ref("main".into()), &c.control())
-        .err()
-        .unwrap();
+    let e = Session::open(engine(true), t.clone(), Head::Ref("main".into()), &c.control()).err().unwrap();
     match &e {
         TimelineError::Upgraded { node, changed } => {
             assert_eq!(*node, a);
@@ -141,9 +133,7 @@ fn replay_after_an_impl_upgrade_is_upgraded_not_diverged() {
         ch.versions.clear();
         old.replace_check(h, ch).unwrap();
     }
-    let e = Session::open(engine(true), old, Head::Ref("main".into()), &c.control())
-        .err()
-        .unwrap();
+    let e = Session::open(engine(true), old, Head::Ref("main".into()), &c.control()).err().unwrap();
     assert!(matches!(e, TimelineError::Diverged { node, .. } if node == a), "{e:?}");
 }
 
@@ -153,8 +143,7 @@ fn rebaseline_rerecords_checks_in_place() {
     let before = t.to_files().unwrap();
     let c = QuietControl::new();
     // Open without replaying (HEAD detached at the empty state), then re-baseline on checkout.
-    let mut opened =
-        Session::open(engine(true), t.clone(), Head::Detached(None), &c.control()).unwrap();
+    let mut opened = Session::open(engine(true), t.clone(), Head::Detached(None), &c.control()).unwrap();
     opened.set_replay_policy(ReplayPolicy::Rebaseline);
     opened.checkout(Rev::Node(b), &c.control()).unwrap();
     assert_eq!(opened.take_rebaselined(), vec![a, b]);
@@ -186,8 +175,5 @@ fn replace_check_keeps_the_body_and_hash() {
     assert_eq!(n.body, body);
     assert_eq!(n.hash().unwrap(), b);
     assert_eq!(t.children(a), &[b]);
-    assert!(matches!(
-        t.replace_check(Hash256::of(b"x"), new),
-        Err(TimelineError::UnknownNode(_))
-    ));
+    assert!(matches!(t.replace_check(Hash256::of(b"x"), new), Err(TimelineError::UnknownNode(_))));
 }

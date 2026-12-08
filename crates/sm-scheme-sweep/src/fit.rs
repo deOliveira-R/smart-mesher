@@ -36,25 +36,16 @@ fn centroid(p: &[Point3]) -> Point3 {
 /// collinear or coincident (moment-matrix rank below 2).
 pub fn fit_affine(src: &[Point3], dst: &[Point3]) -> Result<Transform, SweepError> {
     if src.len() != dst.len() {
-        return Err(SweepError::LengthMismatch {
-            src: src.len(),
-            dst: dst.len(),
-        });
+        return Err(SweepError::LengthMismatch { src: src.len(), dst: dst.len() });
     }
     if src.len() < 4 {
-        return Err(SweepError::TooFewPoints {
-            have: src.len(),
-            need: 4,
-        });
+        return Err(SweepError::TooFewPoints { have: src.len(), need: 4 });
     }
     fit_affine_unchecked(src, dst)
 }
 
 /// [`fit_affine`] without the point-count floor (rank must still be at least 2).
-pub(crate) fn fit_affine_unchecked(
-    src: &[Point3],
-    dst: &[Point3],
-) -> Result<Transform, SweepError> {
+pub(crate) fn fit_affine_unchecked(src: &[Point3], dst: &[Point3]) -> Result<Transform, SweepError> {
     let finite = |p: &Point3| p.x.is_finite() && p.y.is_finite() && p.z.is_finite();
     if !src.iter().all(finite) || !dst.iter().all(finite) {
         return Err(SweepError::NonFinite);
@@ -105,15 +96,9 @@ pub(crate) fn fit_affine_unchecked(
             m[i][j] = (0..3).map(|k| cmat[i][k] * pinv[k][j]).sum::<f64>() + complete[i][j];
         }
     }
-    let lin = Transform {
-        m,
-        t: Vector3::default(),
-    };
+    let lin = Transform { m, t: Vector3::default() };
     let mb = lin.apply_vector(Vector3::new(bb.x, bb.y, bb.z));
-    Ok(Transform {
-        m,
-        t: Vector3::new(cb.x - mb.x, cb.y - mb.y, cb.z - mb.z),
-    })
+    Ok(Transform { m, t: Vector3::new(cb.x - mb.x, cb.y - mb.y, cb.z - mb.z) })
 }
 
 fn unit(v: Vector3) -> Option<Vector3> {
@@ -123,10 +108,7 @@ fn unit(v: Vector3) -> Option<Vector3> {
 
 /// Maximum residual `|T(src_i) - dst_i|` of `t` over the pairs.
 pub(crate) fn max_residual(t: &Transform, src: &[Point3], dst: &[Point3]) -> f64 {
-    src.iter()
-        .zip(dst)
-        .map(|(s, d)| (t.apply_point(*s) - *d).norm())
-        .fold(0.0, f64::max)
+    src.iter().zip(dst).map(|(s, d)| (t.apply_point(*s) - *d).norm()).fold(0.0, f64::max)
 }
 
 /// The affine map that carries the source face's vertices onto the target face's, or `None`
@@ -140,13 +122,7 @@ pub(crate) fn max_residual(t: &Transform, src: &[Point3], dst: &[Point3]) -> f64
 /// it encodes that the map takes the outward source normal to the inward target normal (a
 /// rotation by `phi` about `z` comes out as `Rz(phi)`). The map is accepted only if the largest
 /// vertex residual is at most `tol` and its determinant is positive.
-pub fn fit_target_transform(
-    src: &[Point3],
-    dst: &[Point3],
-    n_src: Vector3,
-    n_dst: Vector3,
-    tol: f64,
-) -> Option<Transform> {
+pub fn fit_target_transform(src: &[Point3], dst: &[Point3], n_src: Vector3, n_dst: Vector3, tol: f64) -> Option<Transform> {
     if src.is_empty() || src.len() != dst.len() || !(tol >= 0.0 && tol.is_finite()) {
         return None;
     }
@@ -183,12 +159,7 @@ pub fn fit_target_transform(
 /// Best-effort transform for `target_mode: "copy"` when the strict fit fails: the same
 /// augmented least-squares map without the acceptance tests, else the translation of the
 /// centroids. Returns the transform and its largest vertex residual.
-pub(crate) fn best_effort_transform(
-    src: &[Point3],
-    dst: &[Point3],
-    n_src: Vector3,
-    n_dst: Vector3,
-) -> Option<(Transform, f64)> {
+pub(crate) fn best_effort_transform(src: &[Point3], dst: &[Point3], n_src: Vector3, n_dst: Vector3) -> Option<(Transform, f64)> {
     if src.is_empty() || src.len() != dst.len() {
         return None;
     }

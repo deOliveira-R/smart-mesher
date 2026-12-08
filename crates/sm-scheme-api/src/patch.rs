@@ -7,8 +7,8 @@
 //! once per element corner.
 
 use crate::target::{NodeKey, Target};
-use sm_core::{EntityId, Point3};
 use serde::{Deserialize, Serialize};
+use sm_core::{EntityId, Point3};
 use sm_mesh_api::{CellShape, Param};
 use std::collections::{BTreeMap, HashMap};
 
@@ -54,13 +54,7 @@ impl Default for Elements {
 impl Elements {
     /// Empty element block.
     pub fn new() -> Self {
-        Self {
-            shapes: Vec::new(),
-            offsets: vec![0],
-            nodes: Vec::new(),
-            face_start: vec![0],
-            face_ends: Vec::new(),
-        }
+        Self { shapes: Vec::new(), offsets: vec![0], nodes: Vec::new(), face_start: vec![0], face_ends: Vec::new() }
     }
 
     /// Empty element block with room for `n` elements of `k` nodes.
@@ -108,10 +102,7 @@ impl Elements {
     /// concatenated), or `None` if `i >= len()`.
     pub fn get(&self, i: usize) -> Option<(ElemShape, &[u32])> {
         let shape = *self.shapes.get(i)?;
-        let (a, b) = (
-            *self.offsets.get(i)? as usize,
-            *self.offsets.get(i + 1)? as usize,
-        );
+        let (a, b) = (*self.offsets.get(i)? as usize, *self.offsets.get(i + 1)? as usize);
         Some((shape, self.nodes.get(a..b)?))
     }
 
@@ -121,10 +112,7 @@ impl Elements {
             return None;
         }
         let start = *self.offsets.get(i)? as usize;
-        let (f0, f1) = (
-            *self.face_start.get(i)? as usize,
-            *self.face_start.get(i + 1)? as usize,
-        );
+        let (f0, f1) = (*self.face_start.get(i)? as usize, *self.face_start.get(i + 1)? as usize);
         let ends = self.face_ends.get(f0..f1)?;
         let nodes = &self.nodes;
         let mut prev = start;
@@ -203,9 +191,7 @@ impl NodeGrid {
         if i >= self.ni || j >= self.nj {
             return None;
         }
-        self.nodes
-            .get(j as usize * self.ni as usize + i as usize)
-            .copied()
+        self.nodes.get(j as usize * self.ni as usize + i as usize).copied()
     }
 
     /// Grid position `(i, j)` of `key`. The boundary ring is searched first (that is where
@@ -300,14 +286,7 @@ impl SchemeNote {
         threshold: f64,
         suggestion: impl Into<String>,
     ) -> Self {
-        Self {
-            position,
-            entities,
-            metric: metric.into(),
-            value,
-            threshold,
-            suggestion: suggestion.into(),
-        }
+        Self { position, entities, metric: metric.into(), value, threshold, suggestion: suggestion.into() }
     }
 }
 
@@ -342,15 +321,7 @@ pub struct Patch {
 impl Patch {
     /// An empty patch for `target`.
     pub fn new(target: Target) -> Self {
-        Self {
-            target,
-            nodes: Vec::new(),
-            refs: Vec::new(),
-            elements: Elements::new(),
-            grid: None,
-            owners: Vec::new(),
-            notes: Vec::new(),
-        }
+        Self { target, nodes: Vec::new(), refs: Vec::new(), elements: Elements::new(), grid: None, owners: Vec::new(), notes: Vec::new() }
     }
 
     /// Attach a located diagnostic.
@@ -398,11 +369,7 @@ impl Patch {
             return None;
         }
         // Undirected edge -> quads using it; node -> neighbours.
-        let quads: Vec<[u32; 4]> = self
-            .elements
-            .iter()
-            .map(|(_, q)| [q[0], q[1], q[2], q[3]])
-            .collect();
+        let quads: Vec<[u32; 4]> = self.elements.iter().map(|(_, q)| [q[0], q[1], q[2], q[3]]).collect();
         let mut uses: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
         let mut nbrs: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
         for (qi, q) in quads.iter().enumerate() {
@@ -418,19 +385,14 @@ impl Patch {
         }
         let edge = |a: u32, b: u32| (a.min(b), a.max(b));
         let count = |a: u32, b: u32| uses.get(&edge(a, b)).map_or(0, Vec::len);
-        let on_boundary = |n: u32| {
-            nbrs.get(&n)
-                .is_some_and(|v| v.iter().any(|m| count(n, *m) == 1))
-        };
+        let on_boundary = |n: u32| nbrs.get(&n).is_some_and(|v| v.iter().any(|m| count(n, *m) == 1));
         // Quad-mates of the edge (a, b): the nodes adjacent to `b` in quads containing a and b.
         let mates = |a: u32, b: u32| -> Vec<u32> {
             let mut out = Vec::new();
             for &qi in uses.get(&edge(a, b)).map_or(&[][..], |v| v.as_slice()) {
                 let q = &quads[qi];
-                if let (Some(ia), Some(ib)) = (
-                    q.iter().position(|x| *x == a),
-                    q.iter().position(|x| *x == b),
-                ) && ((ia + 1) % 4 == ib || (ib + 1) % 4 == ia)
+                if let (Some(ia), Some(ib)) = (q.iter().position(|x| *x == a), q.iter().position(|x| *x == b))
+                    && ((ia + 1) % 4 == ib || (ib + 1) % 4 == ia)
                 {
                     out.push(q[(ib + 1) % 4]);
                     out.push(q[(ib + 3) % 4]);
@@ -442,19 +404,8 @@ impl Patch {
         if !on_boundary(start) {
             return None;
         }
-        let pick = |cands: Vec<u32>| {
-            cands
-                .into_iter()
-                .filter_map(|c| Some((self.key(c)?, c)))
-                .min()
-                .map(|(_, c)| c)
-        };
-        let interior: Vec<u32> = nbrs
-            .get(&start)?
-            .iter()
-            .copied()
-            .filter(|m| count(start, *m) == 2)
-            .collect();
+        let pick = |cands: Vec<u32>| cands.into_iter().filter_map(|c| Some((self.key(c)?, c))).min().map(|(_, c)| c);
+        let interior: Vec<u32> = nbrs.get(&start)?.iter().copied().filter(|m| count(start, *m) == 2).collect();
         let mut prev = start;
         let mut cur = pick(interior)?;
         let mut line = vec![key, self.key(cur)?];
@@ -467,12 +418,7 @@ impl Patch {
                 return None;
             }
             let side = mates(prev, cur);
-            let next: Vec<u32> = nbrs
-                .get(&cur)?
-                .iter()
-                .copied()
-                .filter(|m| *m != prev && !side.contains(m))
-                .collect();
+            let next: Vec<u32> = nbrs.get(&cur)?.iter().copied().filter(|m| *m != prev && !side.contains(m)).collect();
             let n = pick(next)?;
             prev = cur;
             cur = n;
@@ -568,13 +514,7 @@ impl PatchBuilder {
     /// Finish: renumber references after the new nodes.
     pub fn finish(mut self) -> Patch {
         let n = self.nodes.len() as u32;
-        self.elements.map_indices(|x| {
-            if x & REF_BIT != 0 {
-                n + (x & !REF_BIT)
-            } else {
-                x
-            }
-        });
+        self.elements.map_indices(|x| if x & REF_BIT != 0 { n + (x & !REF_BIT) } else { x });
         Patch {
             target: self.target,
             nodes: self.nodes,
@@ -604,10 +544,7 @@ pub struct PatchSet {
 
 impl core::fmt::Debug for PatchSet {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("PatchSet")
-            .field("patches", &self.patches.len())
-            .field("nodes", &self.keys.len())
-            .finish()
+        f.debug_struct("PatchSet").field("patches", &self.patches.len()).field("nodes", &self.keys.len()).finish()
     }
 }
 
@@ -689,9 +626,7 @@ impl PatchSet {
 
     /// Position of a node.
     pub fn point(&self, k: NodeKey) -> Option<Point3> {
-        self.index_of(k)
-            .and_then(|i| self.points.get(i as usize))
-            .copied()
+        self.index_of(k).and_then(|i| self.points.get(i as usize)).copied()
     }
 
     /// Position and parameter of a node.

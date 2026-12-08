@@ -45,7 +45,8 @@ fn assembly<E: TopologyEdit + Default>(n: usize) -> E {
     use sm_topo_api::fixtures::{self, with_op};
     let mut t = E::default();
     for i in 0..n {
-        let b = with_op(&mut t, OpId(2 * i as u64 + 1), |t| fixtures::brick(t, Point3::new(3.0 * i as f64, 0.0, 0.0), [1.0; 3])).expect("brick");
+        let b = with_op(&mut t, OpId(2 * i as u64 + 1), |t| fixtures::brick(t, Point3::new(3.0 * i as f64, 0.0, 0.0), [1.0; 3]))
+            .expect("brick");
         with_op(&mut t, OpId(2 * i as u64 + 2), |t| fixtures::webcut_brick(t, &b, 0.4)).expect("webcut");
     }
     t
@@ -87,7 +88,11 @@ fn lineage_log(c: &mut Criterion) {
         for i in 0..n {
             let k = kinds[i % 3];
             let s = (i / 3) as u64 + 1;
-            let kind = if i % 2 == 0 { LineageKind::Split { children: [id(k, 2 * s + 1), id(k, 2 * s + 2)].into_iter().collect() } } else { LineageKind::Deleted };
+            let kind = if i % 2 == 0 {
+                LineageKind::Split { children: [id(k, 2 * s + 1), id(k, 2 * s + 2)].into_iter().collect() }
+            } else {
+                LineageKind::Deleted
+            };
             log.push(LineageRecord { op: OpId(i as u64 / 8 + 1), entity: id(k, s), kind });
         }
         log

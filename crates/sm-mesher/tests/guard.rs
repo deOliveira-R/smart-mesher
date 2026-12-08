@@ -23,8 +23,7 @@ impl TypedOp for AddSecondMesh {
         let alloc0 = ctx.layer::<MeshLayer>()?.alloc().clone();
         let quanta = ctx.layer::<ModelLayer>()?.hash_quanta();
         let mut alloc = alloc0.clone();
-        let fin = sm_mesh::generate::hex_block_bulk([1; 3], [1.0; 3], &mut alloc)
-            .map_err(|e| OpError::Invalid(e.to_string()))?;
+        let fin = sm_mesh::generate::hex_block_bulk([1; 3], [1.0; 3], &mut alloc).map_err(|e| OpError::Invalid(e.to_string()))?;
         let mut entry = MeshEntry::new(Box::new(fin.mesh), vec![vol(1)], None, quanta);
         if self.derived {
             entry.derived_from = Some(id(EntityKind::Mesh, 1));
@@ -54,12 +53,7 @@ fn session_with_second_mesh_op() -> Session {
 fn mesh_run_refuses_a_volume_with_two_mesh_entries_and_changes_nothing() {
     let mut s = session_with_second_mesh_op();
     run(&mut s, &brick_op([2.0; 3])).expect("brick");
-    run_json(
-        &mut s,
-        "mesh.size",
-        json!({"targets": ["TopoVolume#1"], "size": 1.0}),
-    )
-    .expect("size");
+    run_json(&mut s, "mesh.size", json!({"targets": ["TopoVolume#1"], "size": 1.0})).expect("size");
     mesh_run(&mut s).expect("first mesh");
     run(&mut s, &AddSecondMesh::default()).expect("second entry");
     assert_eq!(s.state().count_of(EntityKind::Mesh), 2);
@@ -80,12 +74,7 @@ fn mesh_run_refuses_a_volume_with_two_mesh_entries_and_changes_nothing() {
 fn the_refusal_names_the_derived_mesh_and_its_source() {
     let mut s = session_with_second_mesh_op();
     run(&mut s, &brick_op([2.0; 3])).expect("brick");
-    run_json(
-        &mut s,
-        "mesh.size",
-        json!({"targets": ["TopoVolume#1"], "size": 1.0}),
-    )
-    .expect("size");
+    run_json(&mut s, "mesh.size", json!({"targets": ["TopoVolume#1"], "size": 1.0})).expect("size");
     mesh_run(&mut s).expect("first mesh");
     run(&mut s, &AddSecondMesh { derived: true }).expect("derived entry");
     let layer = s.state().layer::<MeshLayer>().expect("layer");

@@ -23,7 +23,8 @@ fn cube4_exact_boundary_volume_and_valid_mesh() {
     assert!((v - 1.0).abs() < 1e-12, "volume {v}");
     check_boundary(&m, &inp.tris).unwrap();
     // Build the mesh and run the structural validator.
-    let cells: Vec<CellSpec> = m.tets.iter().map(|t| CellSpec::Template(sm_mesh_api::CellShape::Tet, t.iter().map(|&i| i as usize).collect())).collect();
+    let cells: Vec<CellSpec> =
+        m.tets.iter().map(|t| CellSpec::Template(sm_mesh_api::CellShape::Tet, t.iter().map(|&i| i as usize).collect())).collect();
     let mesh = build_mesh(&m.points, &cells, &mut sm_mesh_api::SerialAlloc::new()).unwrap();
     let violations = sm_mesh_api::validate(&mesh);
     assert!(violations.is_empty(), "violations: {violations:?}");

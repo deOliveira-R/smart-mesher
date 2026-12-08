@@ -155,7 +155,11 @@ fn cli_project(script: &str, name: &str, files: &[&str]) -> R<(Front, PathBuf)> 
     let dir = scratch(name);
     let proj = dir.join("proj");
     ok_text(&["new", &ts(&proj)], Some(&dir), Threads::Inherit)?;
-    let out = ok_text(&["-p", &ts(&proj), "run", &ts(&script_path(script)), "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit)?;
+    let out = ok_text(
+        &["-p", &ts(&proj), "run", &ts(&script_path(script)), "--author", AUTHOR, "--fixed-time", TIME],
+        Some(&dir),
+        Threads::Inherit,
+    )?;
     Ok((Front::new(name, &out, &proj, files)?, proj))
 }
 
@@ -271,7 +275,13 @@ fn python() -> R<Result<PathBuf, String>> {
 /// The Python driver's `key value` lines (all of them, keys repeat) and its output directory.
 fn python_run(py: &Path) -> R<(Vec<String>, PathBuf)> {
     let dir = scratch("python");
-    let o = Command::new(py).arg("-I").arg(tools().join("w3c_driver.py")).arg(tools()).arg(&dir).output().map_err(|x| format!("run python driver: {x}"))?;
+    let o = Command::new(py)
+        .arg("-I")
+        .arg(tools().join("w3c_driver.py"))
+        .arg(tools())
+        .arg(&dir)
+        .output()
+        .map_err(|x| format!("run python driver: {x}"))?;
     let out = String::from_utf8_lossy(&o.stdout).into_owned();
     if o.status.code() != Some(0) || !out.lines().any(|l| l == "OK") {
         return Err(format!("python driver exited {:?}:\n{out}\n{}", o.status.code(), String::from_utf8_lossy(&o.stderr)));
@@ -281,7 +291,11 @@ fn python_run(py: &Path) -> R<(Vec<String>, PathBuf)> {
 
 /// The value after `prefix ` on the first driver line that starts with it.
 fn line_after(lines: &[String], prefix: &str) -> R<String> {
-    lines.iter().find_map(|l| l.strip_prefix(prefix).and_then(|r| r.strip_prefix(' '))).map(str::to_owned).ok_or_else(|| format!("python driver printed no `{prefix}` line"))
+    lines
+        .iter()
+        .find_map(|l| l.strip_prefix(prefix).and_then(|r| r.strip_prefix(' ')))
+        .map(str::to_owned)
+        .ok_or_else(|| format!("python driver printed no `{prefix}` line"))
 }
 
 // ------------------------------------------------------------------ helpers over results
@@ -326,7 +340,13 @@ fn python_skip_is_fatal(ci: Option<&str>) -> bool {
 fn auto_tet_warnings(run: &Value) -> usize {
     run["events"]
         .as_array()
-        .map(|ev| ev.iter().filter(|e| e["op"] == "mesh.auto").flat_map(|e| e["delta"]["diagnostics"].as_array().cloned().unwrap_or_default()).filter(|d| d["code"] == "mesh.auto_tet").count())
+        .map(|ev| {
+            ev.iter()
+                .filter(|e| e["op"] == "mesh.auto")
+                .flat_map(|e| e["delta"]["diagnostics"].as_array().cloned().unwrap_or_default())
+                .filter(|d| d["code"] == "mesh.auto_tet")
+                .count()
+        })
         .unwrap_or(0)
 }
 
@@ -398,7 +418,12 @@ fn milestone_w3c_pin() {
     let enc = cli_memory("w3c_pin_enclosed.smesh", "enc", Threads::Default, &ENCLOSED_FILES);
     let enc_again = cli_memory("w3c_pin_enclosed.smesh", "enc_again", Threads::Default, &ENCLOSED_FILES);
     let enc1 = cli_memory("w3c_pin_enclosed.smesh", "enc_1thread", Threads::One, &ENCLOSED_FILES);
-    for (label, r) in [("CLI", cli.as_ref().err()), ("CLI again", cli_again.as_ref().err()), ("CLI 1 thread", cli1.as_ref().err()), ("CLI project", proj.as_ref().err())] {
+    for (label, r) in [
+        ("CLI", cli.as_ref().err()),
+        ("CLI again", cli_again.as_ref().err()),
+        ("CLI 1 thread", cli1.as_ref().err()),
+        ("CLI project", proj.as_ref().err()),
+    ] {
         if let Some(x) = r {
             for row in [1, 3, 4] {
                 rows.fail(row, format!("{label} run failed: {x}"));
@@ -442,7 +467,9 @@ fn milestone_w3c_pin() {
                     rows.note(4, format!("fuel pin is a {n}-gon prism: volume (n/2) r^2 sin(2 pi / n) H"));
                     rows.check(4, n % 4 == 0, || format!("fuel polygon has {n} sides (not a multiple of 4)"));
                 }
-                None => rows.fail(4, format!("fuel volume per pin {:?} matches no (n/2) r^2 sin(2 pi / n) H to 1e-9", fuel.map(|f| f / 9.0))),
+                None => {
+                    rows.fail(4, format!("fuel volume per pin {:?} matches no (n/2) r^2 sin(2 pi / n) H to 1e-9", fuel.map(|f| f / 9.0)))
+                }
             }
             if let (Some(f), Some(m)) = (fuel, moderator) {
                 rows.near(4, "fuel + moderator", f + m, 9.0 * 1.26 * 1.26, 1e-9);
@@ -472,7 +499,9 @@ fn milestone_w3c_pin() {
             }
             let a: Vec<&str> = args.iter().map(String::as_str).collect();
             match cli_export(pdir, &a) {
-                Ok((0, _, stderr)) => rows.check(6, !stderr.contains("warped"), || format!("pin OpenFOAM export mentions warped faces: {stderr}")),
+                Ok((0, _, stderr)) => {
+                    rows.check(6, !stderr.contains("warped"), || format!("pin OpenFOAM export mentions warped faces: {stderr}"))
+                }
                 other => rows.fail(6, format!("smesh export {name}: {other:?}")),
             }
         }
@@ -480,7 +509,12 @@ fn milestone_w3c_pin() {
             (Ok(off), Ok(on)) => {
                 // The pin's faces are planar (vertical sides of a swept polygon), so the pass leaves the case as is.
                 rows.eq(6, "pin OpenFOAM case: flag on equals flag off (planar faces)", &on, &off);
-                rows.eq(6, "CLI export of the OpenFOAM case equals the script's", &off, cli.files.get("pin_foam").unwrap_or(&String::new()));
+                rows.eq(
+                    6,
+                    "CLI export of the OpenFOAM case equals the script's",
+                    &off,
+                    cli.files.get("pin_foam").unwrap_or(&String::new()),
+                );
                 pin_foam = Some((off, on));
             }
             (a, b) => rows.fail(6, format!("foam digests: {a:?} {b:?}")),
@@ -498,14 +532,22 @@ fn milestone_w3c_pin() {
             let target = out.join("leftout.smrt");
             match cli_export(pdir, &[&ts(&target)]) {
                 Ok((0, stdout, stderr)) => {
-                    rows.check(5, stderr.lines().any(|l| l.starts_with("warning: smrt-region-names: ") && l.contains("cells are in no block")), || format!("CLI stderr lacks the warning: {stderr}"));
-                    rows.check(5, stdout.starts_with("wrote ") && !stdout.contains("warning"), || format!("CLI stdout is not unchanged: {stdout}"));
+                    rows.check(
+                        5,
+                        stderr.lines().any(|l| l.starts_with("warning: smrt-region-names: ") && l.contains("cells are in no block")),
+                        || format!("CLI stderr lacks the warning: {stderr}"),
+                    );
+                    rows.check(5, stdout.starts_with("wrote ") && !stdout.contains("warning"), || {
+                        format!("CLI stdout is not unchanged: {stdout}")
+                    });
                     rows.note(5, format!("CLI stderr: {}", stderr.trim()));
                 }
                 other => rows.fail(5, format!("smesh export leftout.smrt: {other:?}")),
             }
             match region_names(&target) {
-                Ok(n) => rows.check(5, !n.is_empty() && n.iter().all(|x| x.starts_with("TopoVolume#")), || format!("regions of the left-out export: {n:?}")),
+                Ok(n) => rows.check(5, !n.is_empty() && n.iter().all(|x| x.starts_with("TopoVolume#")), || {
+                    format!("regions of the left-out export: {n:?}")
+                }),
                 Err(x) => rows.fail(5, format!("leftout.smrt: {x}")),
             }
             // --json: stdout is the raw result, stderr still carries the warning.
@@ -514,8 +556,12 @@ fn milestone_w3c_pin() {
                 Ok(o) => {
                     let stderr = String::from_utf8_lossy(&o.stderr);
                     let v: Result<Value, _> = serde_json::from_slice(&o.stdout);
-                    rows.check(5, o.status.code() == Some(0) && stderr.contains("warning: smrt-region-names"), || format!("--json export: {:?} {stderr}", o.status.code()));
-                    rows.check(5, v.as_ref().is_ok_and(|v| v["notes"][0]["severity"] == "warning"), || format!("--json stdout: {:?}", String::from_utf8_lossy(&o.stdout)));
+                    rows.check(5, o.status.code() == Some(0) && stderr.contains("warning: smrt-region-names"), || {
+                        format!("--json export: {:?} {stderr}", o.status.code())
+                    });
+                    rows.check(5, v.as_ref().is_ok_and(|v| v["notes"][0]["severity"] == "warning"), || {
+                        format!("--json stdout: {:?}", String::from_utf8_lossy(&o.stdout))
+                    });
                 }
                 Err(x) => rows.fail(5, format!("--json export: {x}")),
             }
@@ -535,7 +581,9 @@ fn milestone_w3c_pin() {
             match (&off, &on) {
                 (Ok((0, _, e_off)), Ok((0, _, e_on))) => {
                     rows.check(6, !e_off.contains("foam.warped_faces_split"), || format!("flag off mentions a split: {e_off}"));
-                    rows.check(6, e_on.contains("foam.warped_faces_split"), || format!("flag on has no foam.warped_faces_split note on stderr: {e_on}"));
+                    rows.check(6, e_on.contains("foam.warped_faces_split"), || {
+                        format!("flag on has no foam.warped_faces_split note on stderr: {e_on}")
+                    });
                     rows.note(6, format!("CLI stderr with the flag: {}", e_on.trim()));
                 }
                 other => rows.fail(6, format!("warped CLI exports: {other:?}")),
@@ -549,7 +597,8 @@ fn milestone_w3c_pin() {
             }
             // A non-OpenFOAM format refuses the flag.
             match cli_export(pdir, &[&o("w.msh"), "--format", "gmsh", "--split-warped-faces"]) {
-                Ok((code, _, stderr)) => rows.check(6, code != 0 && stderr.contains("split_warped_faces"), || format!("gmsh with the flag: exit {code}: {stderr}")),
+                Ok((code, _, stderr)) => rows
+                    .check(6, code != 0 && stderr.contains("split_warped_faces"), || format!("gmsh with the flag: exit {code}: {stderr}")),
                 Err(x) => rows.fail(6, format!("gmsh with the flag: {x}")),
             }
         }
@@ -600,20 +649,26 @@ fn milestone_w3c_pin() {
     match &mcp_left {
         Ok(m) => {
             let first = m.export_text.lines().next().unwrap_or("");
-            rows.check(5, first.starts_with("warning: smrt-region-names: ") && first.contains("cells are in no block"), || format!("MCP text does not lead with the warning: {}", m.export_text));
+            rows.check(5, first.starts_with("warning: smrt-region-names: ") && first.contains("cells are in no block"), || {
+                format!("MCP text does not lead with the warning: {}", m.export_text)
+            });
             rows.note(5, format!("MCP text starts: {first}"));
         }
         Err(x) => rows.fail(5, format!("MCP left-out session: {x}")),
     }
     match &mcp {
-        Ok(m) => rows.check(4, !m.export_text.contains("warning:") && m.export_text.starts_with('{'), || format!("MCP text of the fully blocked export: {}", m.export_text)),
+        Ok(m) => rows.check(4, !m.export_text.contains("warning:") && m.export_text.starts_with('{'), || {
+            format!("MCP text of the fully blocked export: {}", m.export_text)
+        }),
         Err(x) => rows.fail(4, format!("MCP pin session: {x}")),
     }
     let mut inproc_left_smrt = None;
     match in_process_server("w3c_pin_leftout.smesh", "inproc_leftout") {
         Ok((mut s, _, proj)) => match export_in_process(&mut s, &proj.join("l.smrt"), None, false) {
             Ok(r) => {
-                rows.check(5, r.notes.len() == 1 && r.notes[0].is_warning() && r.notes[0].code == "smrt-region-names", || format!("in-process notes: {:?}", r.notes));
+                rows.check(5, r.notes.len() == 1 && r.notes[0].is_warning() && r.notes[0].code == "smrt-region-names", || {
+                    format!("in-process notes: {:?}", r.notes)
+                });
                 inproc_left_smrt = digest(&proj.join("l.smrt")).ok();
             }
             Err(x) => rows.fail(5, x),
@@ -662,28 +717,60 @@ fn milestone_w3c_pin() {
             }
             Ok((lines, pdir)) => {
                 for key in KEYS {
-                    rows.eq(9, &format!("python {key} vs CLI"), &line_after(lines, key).unwrap_or_default(), &h(&cli, key).unwrap_or_default());
+                    rows.eq(
+                        9,
+                        &format!("python {key} vs CLI"),
+                        &line_after(lines, key).unwrap_or_default(),
+                        &h(&cli, key).unwrap_or_default(),
+                    );
                 }
                 for k in ["cells", "shapes", "violations", "mesh_volume", "model_volume"] {
                     rows.eq(9, &format!("python {k} vs CLI"), &line_after(lines, k).unwrap_or_default(), &h(&cli, k).unwrap_or_default());
                 }
                 for f in PIN_FILES {
                     let kind = if f.ends_with("_foam") { "tree" } else { "file" };
-                    rows.eq(9, &format!("python {f} vs CLI"), &line_after(lines, &format!("{kind} {f}")).unwrap_or_default(), cli.files.get(f).unwrap_or(&String::new()));
+                    rows.eq(
+                        9,
+                        &format!("python {f} vs CLI"),
+                        &line_after(lines, &format!("{kind} {f}")).unwrap_or_default(),
+                        cli.files.get(f).unwrap_or(&String::new()),
+                    );
                 }
                 if let Ok(e) = &enc {
                     for key in KEYS {
-                        rows.eq(9, &format!("python enclosed {key} vs CLI"), &line_after(lines, &format!("enclosed_{key}")).unwrap_or_default(), &h(e, key).unwrap_or_default());
+                        rows.eq(
+                            9,
+                            &format!("python enclosed {key} vs CLI"),
+                            &line_after(lines, &format!("enclosed_{key}")).unwrap_or_default(),
+                            &h(e, key).unwrap_or_default(),
+                        );
                     }
-                    rows.eq(9, "python enclosed.smrt vs CLI", &line_after(lines, "file enclosed.smrt").unwrap_or_default(), e.files.get("enclosed.smrt").unwrap_or(&String::new()));
-                    rows.eq(9, "python py_enclosed.smrt vs CLI", &line_after(lines, "file py_enclosed.smrt").unwrap_or_default(), e.files.get("enclosed.smrt").unwrap_or(&String::new()));
+                    rows.eq(
+                        9,
+                        "python enclosed.smrt vs CLI",
+                        &line_after(lines, "file enclosed.smrt").unwrap_or_default(),
+                        e.files.get("enclosed.smrt").unwrap_or(&String::new()),
+                    );
+                    rows.eq(
+                        9,
+                        "python py_enclosed.smrt vs CLI",
+                        &line_after(lines, "file py_enclosed.smrt").unwrap_or_default(),
+                        e.files.get("enclosed.smrt").unwrap_or(&String::new()),
+                    );
                 }
                 // P4: the typed export raised no warning (the driver ran it under `-W error` semantics) and wrote the same bytes.
-                rows.eq(4, "python Session.export(pin.smrt) bytes vs script's", &line_after(lines, "file py.smrt").unwrap_or_default(), cli.files.get("pin.smrt").unwrap_or(&String::new()));
+                rows.eq(
+                    4,
+                    "python Session.export(pin.smrt) bytes vs script's",
+                    &line_after(lines, "file py.smrt").unwrap_or_default(),
+                    cli.files.get("pin.smrt").unwrap_or(&String::new()),
+                );
                 // P5: one ExportWarning, same file bytes as the other front ends.
                 match line_after(lines, "leftout_warning") {
                     Ok(w) => {
-                        rows.check(5, w.starts_with("smrt-region-names: ") && w.contains("cells are in no block"), || format!("python warning: {w}"));
+                        rows.check(5, w.starts_with("smrt-region-names: ") && w.contains("cells are in no block"), || {
+                            format!("python warning: {w}")
+                        });
                         rows.note(5, format!("Python ExportWarning: {w}"));
                     }
                     Err(x) => rows.fail(5, x),
@@ -693,7 +780,12 @@ fn milestone_w3c_pin() {
                 rows.eq(5, "left-out .smrt: python vs CLI", &py_left, &cli_left_smrt);
                 rows.eq(5, "left-out .smrt: in-process vs CLI", &inproc_left_smrt, &cli_left_smrt);
                 // P6: Python on/off against the CLI.
-                rows.eq(6, "python pin OpenFOAM flag on vs off", &line_after(lines, "tree py_foam_on").unwrap_or_default(), &line_after(lines, "tree py_foam_off").unwrap_or_default());
+                rows.eq(
+                    6,
+                    "python pin OpenFOAM flag on vs off",
+                    &line_after(lines, "tree py_foam_on").unwrap_or_default(),
+                    &line_after(lines, "tree py_foam_off").unwrap_or_default(),
+                );
                 if let Some((off, on)) = &pin_foam {
                     rows.eq(6, "python pin OpenFOAM off vs CLI", &line_after(lines, "tree py_foam_off").unwrap_or_default(), off);
                     rows.eq(6, "python pin OpenFOAM on vs CLI", &line_after(lines, "tree py_foam_on").unwrap_or_default(), on);
@@ -705,8 +797,12 @@ fn milestone_w3c_pin() {
                 }
                 let notes = line_after(lines, "warped_notes").unwrap_or_default();
                 let (n_off, n_on) = notes.split_once(" on ").unwrap_or(("", ""));
-                rows.check(6, !n_off.contains("warped") && n_on.contains("('foam.warped_faces_split', "), || format!("python warped notes: {notes}"));
-                rows.check(6, lines.iter().any(|l| l == "gmsh_refused bad-request"), || "python: split_warped_faces on gmsh was not refused".into());
+                rows.check(6, !n_off.contains("warped") && n_on.contains("('foam.warped_faces_split', "), || {
+                    format!("python warped notes: {notes}")
+                });
+                rows.check(6, lines.iter().any(|l| l == "gmsh_refused bad-request"), || {
+                    "python: split_warped_faces on gmsh was not refused".into()
+                });
                 rows.note(6, format!("Python: {notes}"));
             }
         }
@@ -757,7 +853,13 @@ fn milestone_w3c_pin() {
     if let (Ok(e), Ok((a, _))) = (&enc, &inproc_enc) {
         fronts.push((a, e, 9));
     }
-    for (label, r) in [("CLI again", cli_again.as_ref().err()), ("CLI 1 thread", cli1.as_ref().err()), ("MCP", mcp.as_ref().err()), ("in-process", inproc.as_ref().err()), ("enclosed CLI", enc.as_ref().err())] {
+    for (label, r) in [
+        ("CLI again", cli_again.as_ref().err()),
+        ("CLI 1 thread", cli1.as_ref().err()),
+        ("MCP", mcp.as_ref().err()),
+        ("in-process", inproc.as_ref().err()),
+        ("enclosed CLI", enc.as_ref().err()),
+    ] {
         if let Some(x) = r {
             rows.fail(if label.contains("again") || label.contains("1 thread") { 10 } else { 9 }, format!("{label}: {x}"));
         }
@@ -803,7 +905,9 @@ fn record_rows(rows: &mut Rows, rec: &str, cli: &Front) {
     if let Some(l) = auto.first() {
         let n = l.matches("scheme:").count();
         // One assignment per volume (18) and per face the strategy had to decide.
-        rows.check(2, l.starts_with("mesh.auto(assignments: [") && n >= 18, || format!("mesh.auto record has {n} explicit assignments: {}", &l[..l.len().min(160)]));
+        rows.check(2, l.starts_with("mesh.auto(assignments: [") && n >= 18, || {
+            format!("mesh.auto record has {n} explicit assignments: {}", &l[..l.len().min(160)])
+        });
         rows.check(2, l.ends_with("strategy: \"default\")"), || "the recorded mesh.auto does not end with the strategy name".into());
         rows.note(2, format!("history: mesh.auto stored {n} explicit scheme assignments; a record with `assignments` applies them as given and calls no strategy"));
     }
@@ -816,7 +920,8 @@ fn record_rows(rows: &mut Rows, rec: &str, cli: &Front) {
         return;
     }
     let want = one(&cli.prints, "h_mesh").unwrap_or_default();
-    match ok_text(&["--memory", "run", &ts(&path), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit) {
+    match ok_text(&["--memory", "run", &ts(&path), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit)
+    {
         Ok(out) => {
             let last = out.lines().last().unwrap_or("").to_owned();
             rows.eq(7, "replayed head hash vs h_mesh", &last, &want);
@@ -835,8 +940,11 @@ fn record_rows(rows: &mut Rows, rec: &str, cli: &Front) {
         rows.fail(2, "cannot build the unregistered-strategy twin of the record");
         return;
     }
-    match ok_text(&["--memory", "run", &ts(&ghost), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit) {
-        Ok(out) => rows.eq(2, "replay under an unregistered strategy name reaches h_mesh", &out.lines().last().unwrap_or("").to_owned(), &want),
+    match ok_text(&["--memory", "run", &ts(&ghost), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit)
+    {
+        Ok(out) => {
+            rows.eq(2, "replay under an unregistered strategy name reaches h_mesh", &out.lines().last().unwrap_or("").to_owned(), &want)
+        }
         Err(x) => rows.fail(2, format!("replay under an unregistered strategy name: {x}")),
     }
 }

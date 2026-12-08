@@ -97,13 +97,7 @@ impl QualityProfile {
 pub struct Global {
     /// Project directory to work in. Without `-p` and `--memory`, the nearest enclosing
     /// directory of the working directory that holds a `project.toml` is used, else memory.
-    #[arg(
-        short = 'p',
-        long = "project",
-        global = true,
-        value_name = "DIR",
-        conflicts_with = "memory"
-    )]
+    #[arg(short = 'p', long = "project", global = true, value_name = "DIR", conflicts_with = "memory")]
     pub project: Option<PathBuf>,
     /// Work in an in-memory session that is discarded on exit.
     #[arg(long, global = true)]
@@ -125,13 +119,7 @@ pub struct Global {
 /// input file, malformed JSON argument). Relative output paths of `export` and `session.export`
 /// resolve against the project root under `-p`, otherwise against the working directory.
 #[derive(Parser, Clone, Debug)]
-#[command(
-    name = "smesh",
-    version,
-    disable_help_subcommand = true,
-    subcommand_required = true,
-    arg_required_else_help = false
-)]
+#[command(name = "smesh", version, disable_help_subcommand = true, subcommand_required = true, arg_required_else_help = false)]
 pub struct Cli {
     /// Global flags.
     #[command(flatten)]

@@ -84,12 +84,8 @@ print(json.dumps(out))
         let list = |v: &[f64]| format!("[{}]", v.iter().map(|x| format!("{x:?}")).collect::<Vec<_>>().join(", "));
         let ints = |v: &[i64]| format!("[{}]", v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", "));
         let conn = d.blocks.iter().map(|b| ints(&b.connectivity)).collect::<Vec<_>>().join(", ");
-        let want = format!(
-            "{{\"x\": {}, \"y\": {}, \"z\": {}, \"conn\": [{conn}]}}",
-            list(&d.coords[0]),
-            list(&d.coords[1]),
-            list(&d.coords[2])
-        );
+        let want =
+            format!("{{\"x\": {}, \"y\": {}, \"z\": {}, \"conn\": [{conn}]}}", list(&d.coords[0]), list(&d.coords[1]), list(&d.coords[2]));
         assert_eq!(text, want, "{fmt:?}");
     }
 }

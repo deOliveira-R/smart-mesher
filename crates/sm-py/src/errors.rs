@@ -1,9 +1,7 @@
 //! Error classification: which Python exception class a protocol error maps to. The code
 //! constants come from `sm-protocol`; nothing is duplicated by hand.
 
-use sm_protocol::{
-    APPLICATION_ERROR, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR,
-};
+use sm_protocol::{APPLICATION_ERROR, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR};
 
 /// `kind` of a failed `script.run` (the statement error with the partial result in `data`).
 pub const SCRIPT_ERROR_KIND: &str = "script-error";

@@ -86,29 +86,17 @@ impl Params {
     pub fn check(&self) -> Result<(), SchemeError> {
         sm_op_api::codec::to_params(&self.0)
             .map(|_| ())
-            .map_err(|e| SchemeError::BadParams {
-                scheme: SchemeName::new(""),
-                reason: e.to_string(),
-            })
+            .map_err(|e| SchemeError::BadParams { scheme: SchemeName::new(""), reason: e.to_string() })
     }
 
     /// Typed field `key`; `Ok(None)` if absent. A field of the wrong type is an error naming
     /// `scheme`.
-    pub fn get<T: DeserializeOwned>(
-        &self,
-        scheme: &str,
-        key: &str,
-    ) -> Result<Option<T>, SchemeError> {
+    pub fn get<T: DeserializeOwned>(&self, scheme: &str, key: &str) -> Result<Option<T>, SchemeError> {
         match self.0.get(key) {
             None | Some(serde_json::Value::Null) => Ok(None),
-            Some(v) => {
-                serde_json::from_value(v.clone())
-                    .map(Some)
-                    .map_err(|e| SchemeError::BadParams {
-                        scheme: SchemeName::new(scheme),
-                        reason: format!("{key}: {e}"),
-                    })
-            }
+            Some(v) => serde_json::from_value(v.clone())
+                .map(Some)
+                .map_err(|e| SchemeError::BadParams { scheme: SchemeName::new(scheme), reason: format!("{key}: {e}") }),
         }
     }
 }
@@ -132,19 +120,11 @@ pub struct SchemeChoice {
 impl SchemeChoice {
     /// A choice with no parameters.
     pub fn new(name: &str, firmness: Firmness) -> Self {
-        Self {
-            name: SchemeName::new(name),
-            params: Params::empty(),
-            firmness,
-        }
+        Self { name: SchemeName::new(name), params: Params::empty(), firmness }
     }
     /// A choice with parameters.
     pub fn with_params(name: &str, params: serde_json::Value, firmness: Firmness) -> Self {
-        Self {
-            name: SchemeName::new(name),
-            params: Params(params),
-            firmness,
-        }
+        Self { name: SchemeName::new(name), params: Params(params), firmness }
     }
 }
 
@@ -184,13 +164,7 @@ pub struct BoundaryLayerIntent {
 impl BoundaryLayerIntent {
     /// A layer into every adjacent volume, without extra parameters.
     pub fn new(first: f64, growth: f64, layers: u32) -> Self {
-        Self {
-            first,
-            growth,
-            layers,
-            into: Vec::new(),
-            params: Params::empty(),
-        }
+        Self { first, growth, layers, into: Vec::new(), params: Params::empty() }
     }
 }
 
@@ -288,10 +262,7 @@ pub struct CornerIntent {
 impl CornerIntent {
     /// A vertex-type override on `corner`.
     pub fn new(corner: CornerKey, vertex_type: Firm<VertexType>) -> Self {
-        Self {
-            corner,
-            vertex_type,
-        }
+        Self { corner, vertex_type }
     }
 }
 
@@ -323,13 +294,7 @@ pub struct MeshGroup {
 impl MeshGroup {
     /// A group of `members` with no scheme chosen yet.
     pub fn new(id: GroupId, members: Vec<EntityId>) -> Self {
-        Self {
-            id,
-            members,
-            scheme: None,
-            fallbacks: Vec::new(),
-            conversion: None,
-        }
+        Self { id, members, scheme: None, fallbacks: Vec::new(), conversion: None }
     }
     /// Set the group scheme.
     pub fn with_scheme(mut self, choice: SchemeChoice) -> Self {
@@ -370,11 +335,7 @@ pub struct TransformIntent {
 impl TransformIntent {
     /// A transform over `targets`.
     pub fn new(id: TransformId, targets: Vec<EntityId>, transform: SchemeChoice) -> Self {
-        Self {
-            id,
-            targets,
-            transform,
-        }
+        Self { id, targets, transform }
     }
 }
 
@@ -421,11 +382,7 @@ pub struct AutoPolicy {
 impl AutoPolicy {
     /// Candidate lists per dimension (empty = registry auto list).
     pub fn new(curve: Vec<SchemeName>, surface: Vec<SchemeName>, volume: Vec<SchemeName>) -> Self {
-        Self {
-            curve,
-            surface,
-            volume,
-        }
+        Self { curve, surface, volume }
     }
 }
 
@@ -532,13 +489,7 @@ impl MeshIntent {
         for c in &self.corners {
             by.insert(c.corner, c.vertex_type);
         }
-        self.corners = by
-            .into_iter()
-            .map(|(corner, vertex_type)| CornerIntent {
-                corner,
-                vertex_type,
-            })
-            .collect();
+        self.corners = by.into_iter().map(|(corner, vertex_type)| CornerIntent { corner, vertex_type }).collect();
         for g in &mut self.groups {
             g.members.sort_unstable();
             g.members.dedup();
@@ -558,11 +509,7 @@ impl MeshIntent {
     /// transform ids are unique and in range, sizes and counts are sane.
     pub fn check(&self) -> Result<(), SchemeError> {
         let bad = |what: String| Err(SchemeError::Input(what));
-        let params = |who: &str, c: &SchemeChoice| {
-            c.params
-                .check()
-                .map_err(|e| SchemeError::Input(format!("{who}: `{}`: {e}", c.name)))
-        };
+        let params = |who: &str, c: &SchemeChoice| c.params.check().map_err(|e| SchemeError::Input(format!("{who}: `{}`: {e}", c.name)));
         for (id, e) in &self.entities {
             for c in e.scheme.iter().chain(e.fallbacks.iter()) {
                 params(&id.to_string(), c)?;
@@ -577,37 +524,18 @@ impl MeshIntent {
                 _ => {}
             }
             if let Some(b) = &e.boundary_layer {
-                if !matches!(
-                    id.kind(),
-                    sm_core::EntityKind::TopoFace | sm_core::EntityKind::PartitionFace
-                ) {
-                    return bad(format!(
-                        "{id}: boundary layers are only supported on faces (curve boundary layers do not exist yet)"
-                    ));
+                if !matches!(id.kind(), sm_core::EntityKind::TopoFace | sm_core::EntityKind::PartitionFace) {
+                    return bad(format!("{id}: boundary layers are only supported on faces (curve boundary layers do not exist yet)"));
                 }
-                if !(b.first.is_finite()
-                    && b.first > 0.0
-                    && b.growth.is_finite()
-                    && b.growth >= 1.0
-                    && b.layers >= 1)
+                if !(b.first.is_finite() && b.first > 0.0 && b.growth.is_finite() && b.growth >= 1.0 && b.layers >= 1) {
+                    return bad(format!("{id}: boundary layer needs first > 0, growth >= 1 and layers >= 1"));
+                }
+                if let Some(v) =
+                    b.into.iter().find(|v| !matches!(v.kind(), sm_core::EntityKind::TopoVolume | sm_core::EntityKind::PartitionCell))
                 {
-                    return bad(format!(
-                        "{id}: boundary layer needs first > 0, growth >= 1 and layers >= 1"
-                    ));
+                    return bad(format!("{id}: boundary layer `into` lists {v}, which is not a volume piece"));
                 }
-                if let Some(v) = b.into.iter().find(|v| {
-                    !matches!(
-                        v.kind(),
-                        sm_core::EntityKind::TopoVolume | sm_core::EntityKind::PartitionCell
-                    )
-                }) {
-                    return bad(format!(
-                        "{id}: boundary layer `into` lists {v}, which is not a volume piece"
-                    ));
-                }
-                b.params
-                    .check()
-                    .map_err(|e| SchemeError::Input(format!("{id}: boundary layer params: {e}")))?;
+                b.params.check().map_err(|e| SchemeError::Input(format!("{id}: boundary layer params: {e}")))?;
             }
         }
         let mut gids: Vec<GroupId> = Vec::new();
@@ -619,12 +547,7 @@ impl MeshIntent {
             if g.members.is_empty() {
                 return bad(format!("group {:?} has no members", g.id));
             }
-            for c in g
-                .scheme
-                .iter()
-                .chain(g.fallbacks.iter())
-                .chain(g.conversion.iter())
-            {
+            for c in g.scheme.iter().chain(g.fallbacks.iter()).chain(g.conversion.iter()) {
                 params(&format!("group {:?}", g.id), c)?;
             }
         }
@@ -643,8 +566,7 @@ impl MeshIntent {
             r.check()?;
         }
         if let Some(SizingSpec::Function { params: p, .. }) = &self.defaults.sizing {
-            p.check()
-                .map_err(|e| SchemeError::Input(format!("sizing: {e}")))?;
+            p.check().map_err(|e| SchemeError::Input(format!("sizing: {e}")))?;
         }
         Ok(())
     }

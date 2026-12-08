@@ -19,11 +19,11 @@
 //!
 //! See `DESIGN.md`, "World".
 
-use crate::bvh::{Box6, EMPTY_BOX, box_dist2, union};
+use crate::analytic::AnalyticTracker;
 use crate::builder::build_proto;
+use crate::bvh::{Box6, EMPTY_BOX, box_dist2, union};
 use crate::delta::flight::{box_exit, end_face};
 use crate::hexlat::{self, Orient};
-use crate::analytic::AnalyticTracker;
 use crate::tracker::MeshTracker;
 use crate::vec3::{dot, finite3, madd, norm, scale, sub};
 use rayon::prelude::*;
@@ -31,11 +31,12 @@ use sm_core::{Aabb, Point3, Transform, Vector3};
 use sm_geom_api::Ray;
 use sm_mesh_api::MeshRead;
 use sm_rt_api::{
-    FlightSegment, HierarchyView, MajorantTracker, MaterialSetId, MaterialSets, NodeId, NodeInfo, NodeKind, SegmentQuery, SegmentScale, TrackMode, choose_mode,
-    BinMap, BoundaryAction, BoundaryDef, BuildIssue, BuildOptions, BuildReport, CacheImage, CacheKey, CellId, Closest, ComponentId, ComponentKind, ContentHash, ContentHasher, FaceAction,
-    FaceId, HierInput, InstanceId, LatticeKind, LeafInput, Level, LostCause, Located, PeriodicImage, RegionId, RegionTable, ResponseKind, Result, RtError, Scratch,
-    Step, StepEnd, SurfaceId, SurfaceInfo, SurfaceTable, TallySpec, TraceOptions, TrackBundle, TrackState, Tracker, TrackerCaps, TrackerInfo, hashed_direction, lost,
-    LEVEL_INLINE,
+    BinMap, BoundaryAction, BoundaryDef, BuildIssue, BuildOptions, BuildReport, CacheImage, CacheKey, CellId, Closest, ComponentId,
+    ComponentKind, ContentHash, ContentHasher, FaceAction, FaceId, FlightSegment, HierInput, HierarchyView, InstanceId, LEVEL_INLINE,
+    LatticeKind, LeafInput, Level, Located, LostCause, MajorantTracker, MaterialSetId, MaterialSets, NodeId, NodeInfo, NodeKind,
+    PeriodicImage, RegionId, RegionTable, ResponseKind, Result, RtError, Scratch, SegmentQuery, SegmentScale, Step, StepEnd, SurfaceId,
+    SurfaceInfo, SurfaceTable, TallySpec, TraceOptions, TrackBundle, TrackMode, TrackState, Tracker, TrackerCaps, TrackerInfo, choose_mode,
+    hashed_direction, lost,
 };
 use smallvec::SmallVec;
 use std::collections::BTreeSet;
@@ -69,7 +70,11 @@ impl Aff {
     #[inline]
     fn vec(&self, v: [f64; 3]) -> [f64; 3] {
         let m = &self.m;
-        [m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2], m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2], m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2]]
+        [
+            m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2],
+            m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],
+            m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2],
+        ]
     }
     #[inline]
     fn pt(&self, p: [f64; 3]) -> [f64; 3] {
@@ -93,7 +98,11 @@ impl Aff {
     #[inline]
     fn vec_back(&self, v: [f64; 3]) -> [f64; 3] {
         let m = &self.m;
-        [m[0][0] * v[0] + m[1][0] * v[1] + m[2][0] * v[2], m[0][1] * v[0] + m[1][1] * v[1] + m[2][1] * v[2], m[0][2] * v[0] + m[1][2] * v[1] + m[2][2] * v[2]]
+        [
+            m[0][0] * v[0] + m[1][0] * v[1] + m[2][0] * v[2],
+            m[0][1] * v[0] + m[1][1] * v[1] + m[2][1] * v[2],
+            m[0][2] * v[0] + m[1][2] * v[1] + m[2][2] * v[2],
+        ]
     }
     /// Inverse image of a point (rigid maps only).
     fn pt_back(&self, q: [f64; 3]) -> [f64; 3] {
@@ -356,7 +365,11 @@ impl Lat {
         std::iter::once((0, 0)).chain(hexlat::NEIGHBOURS).any(|(dq, dr)| {
             let (q, r) = (q0.saturating_add(dq), r0.saturating_add(dr));
             let c = hexlat::center(o, p, q, r);
-            q >= 0 && r >= 0 && (q as u32) < self.dims[0] && (r as u32) < self.dims[1] && hexlat::sd(o, p, [u[0] - c[0], u[1] - c[1]]) <= 0.0
+            q >= 0
+                && r >= 0
+                && (q as u32) < self.dims[0]
+                && (r as u32) < self.dims[1]
+                && hexlat::sd(o, p, [u[0] - c[0], u[1] - c[1]]) <= 0.0
         })
     }
     /// Candidate indices along axis `a` for coordinate `p`: the containing slab, or both slabs
@@ -504,7 +517,11 @@ pub struct WorldTracker {
 
 impl core::fmt::Debug for WorldTracker {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("WorldTracker").field("prototypes", &self.protos.len()).field("components", &self.comps.len()).field("cells", &self.info.cells).finish()
+        f.debug_struct("WorldTracker")
+            .field("prototypes", &self.protos.len())
+            .field("components", &self.comps.len())
+            .field("cells", &self.info.cells)
+            .finish()
     }
 }
 
@@ -531,7 +548,9 @@ impl WorldTracker {
         let mut report = BuildReport::default();
         report.issues.extend(h.spec.validate(h.leaves.len())?);
         let exit_action = match h.boundaries.default {
-            _ if !h.boundaries.rules.is_empty() => return Err(RtError::Unsupported("per-surface boundary rules on a hierarchical world; only the default applies")),
+            _ if !h.boundaries.rules.is_empty() => {
+                return Err(RtError::Unsupported("per-surface boundary rules on a hierarchical world; only the default applies"));
+            }
             BoundaryDef::Reflect => FaceAction::Reflect,
             BoundaryDef::Respond(r) => {
                 if !r.is_valid() {
@@ -543,7 +562,9 @@ impl WorldTracker {
             _ => FaceAction::Respond(ResponseKind::Vacuum),
         };
         if opts.partition.region_jump {
-            return Err(RtError::Unsupported("region jump on a hierarchical world (flights use the prototypes' kd partitions; `fire` walks)"));
+            return Err(RtError::Unsupported(
+                "region jump on a hierarchical world (flights use the prototypes' kd partitions; `fire` walks)",
+            ));
         }
         let spec = h.spec;
         let n = spec.components.len();
@@ -571,7 +592,9 @@ impl WorldTracker {
                 other => other,
             })?;
             report.issues.extend(rep.issues);
-            let to32 = |x: u64| u32::try_from(x).map_err(|_| RtError::Unsupported("more than u32::MAX regions, surfaces or faces over all prototypes"));
+            let to32 = |x: u64| {
+                u32::try_from(x).map_err(|_| RtError::Unsupported("more than u32::MAX regions, surfaces or faces over all prototypes"))
+            };
             let p = Proto { region_off: to32(ro)?, surf_off: to32(so)?, face_off: to32(fo)?, tracker };
             ro += p.tracker.regions().0.len() as u64;
             so += p.tracker.surfaces().0.len() as u64;
@@ -621,7 +644,14 @@ impl WorldTracker {
         // Unreachable components compile to an inert leaf-less placeholder; keep indices dense.
         let comps: Vec<Comp> = comps
             .into_iter()
-            .map(|c| c.unwrap_or(Comp { kind: Kind::Union { places: vec![], off: vec![], partners: vec![] }, bounds: EMPTY_BOX, cells: 0, inst: 0 }))
+            .map(|c| {
+                c.unwrap_or(Comp {
+                    kind: Kind::Union { places: vec![], off: vec![], partners: vec![] },
+                    bounds: EMPTY_BOX,
+                    cells: 0,
+                    inst: 0,
+                })
+            })
             .collect();
         if comps[root].cells == 0 {
             return Err(issue("world.empty", "the world has no cells".into()));
@@ -632,7 +662,11 @@ impl WorldTracker {
 
         // Info.
         let b = comps[root].bounds;
-        let mut info = TrackerInfo::new(Aabb { lo: Point3::new(b[0], b[1], b[2]), hi: Point3::new(b[3], b[4], b[5]) }, comps[root].cells as usize, ContentHash(0));
+        let mut info = TrackerInfo::new(
+            Aabb { lo: Point3::new(b[0], b[1], b[2]), hi: Point3::new(b[3], b[4], b[5]) },
+            comps[root].cells as usize,
+            ContentHash(0),
+        );
         info.faces = protos.iter().map(|p| p.tracker.info().faces).sum();
         info.prototypes = protos.len();
         info.copies = comps[root].inst as usize;
@@ -941,7 +975,10 @@ impl WorldTracker {
                     if !inside_box(&pl.bbox, p, self.tol) {
                         continue;
                     }
-                    let sub_excl = excl.and_then(|r| r.split_first()).filter(|(l, _)| l.component.get() == comp && l.instance.get() == i).map(|(_, rest)| rest);
+                    let sub_excl = excl
+                        .and_then(|r| r.split_first())
+                        .filter(|(l, _)| l.component.get() == comp && l.instance.get() == i)
+                        .map(|(_, rest)| rest);
                     match self.locate_rec(pl.child, pl.inv.pt(p), pl.inv.vec(dir), sc, sub_excl, carry) {
                         Loc::Miss => {}
                         Loc::Overlap => return Loc::Overlap,
@@ -987,7 +1024,8 @@ impl WorldTracker {
                     // Only for a point on a hex flat of that column (a crossing of the pin
                     // surface at the wall belongs to the layer next door).
                     let q = sub(p, l.center(idx));
-                    excl_col.is_some_and(|e| e[0] == idx[0] && e[1] == idx[1] && e[2] != idx[2]) && hexlat::sd(or, l.pitch[0], [q[0], q[1]]) >= -self.tol
+                    excl_col.is_some_and(|e| e[0] == idx[0] && e[1] == idx[1] && e[2] != idx[2])
+                        && hexlat::sd(or, l.pitch[0], [q[0], q[1]]) >= -self.tol
                 };
                 let carry_pass = |sc: &mut Scratch| -> Option<Hit> {
                     let Shape::Hex(or) = l.shape else { return None };
@@ -996,7 +1034,8 @@ impl WorldTracker {
                             continue;
                         }
                         let lin = l.lin(idx);
-                        if excl.and_then(|r| r.split_first()).is_some_and(|(lv, _)| lv.component.get() == comp && lv.instance.get() == lin) {
+                        if excl.and_then(|r| r.split_first()).is_some_and(|(lv, _)| lv.component.get() == comp && lv.instance.get() == lin)
+                        {
                             continue;
                         }
                         let q = sub(p, l.center(idx));
@@ -1007,7 +1046,10 @@ impl WorldTracker {
                         // leaving at a vertex is not carried into it, nor a ray leaving through
                         // the z-wall of the layer it would be given.
                         let edge = l.pitch[0] / 3.0_f64.sqrt();
-                        if n <= 0.0 || hexlat::run_leaves(or, l.pitch[0], [q[0], q[1]], [dir[0], dir[1]], edge, self.tol) || self.leaves_through_z(l, q[2], dir[2]) {
+                        if n <= 0.0
+                            || hexlat::run_leaves(or, l.pitch[0], [q[0], q[1]], [dir[0], dir[1]], edge, self.tol)
+                            || self.leaves_through_z(l, q[2], dir[2])
+                        {
                             continue;
                         }
                         if let Loc::Hit(mut h) = self.locate_rec(l.fill[lin] as usize, q, scale(q, -1.0 / n), sc, None, false) {
@@ -1026,7 +1068,8 @@ impl WorldTracker {
                     }
                     None
                 };
-                if carry && excl.is_some_and(|r| r.first().is_some_and(|lv| lv.component.get() == comp))
+                if carry
+                    && excl.is_some_and(|r| r.first().is_some_and(|lv| lv.component.get() == comp))
                     && let Some(h) = carry_pass(sc)
                 {
                     return Loc::Hit(h);
@@ -1038,7 +1081,10 @@ impl WorldTracker {
                     let lin = l.lin(idx);
                     let ce = l.center(idx);
                     let q = sub(p, ce);
-                    let sub_excl = excl.and_then(|r| r.split_first()).filter(|(lv, _)| lv.component.get() == comp && lv.instance.get() == lin).map(|(_, rest)| rest);
+                    let sub_excl = excl
+                        .and_then(|r| r.split_first())
+                        .filter(|(lv, _)| lv.component.get() == comp && lv.instance.get() == lin)
+                        .map(|(_, rest)| rest);
                     // On a z-wall of a hex stack with `dz` ~ 0 the leaf's tie on its z plane is
                     // hashed, so each layer would take or refuse the point by its own hash. The
                     // point is in both layers: rule on it with the direction nudged into this
@@ -1079,7 +1125,11 @@ impl WorldTracker {
 
     fn zwall_nudge(&self, l: &Lat, qz: f64, dz: f64) -> Option<f64> {
         let ang = self.info.tol.angular;
-        (matches!(l.shape, Shape::Hex(_)) && l.pitch[2] > 0.0 && dz.abs() <= self.zpar_limit(l) && (qz.abs() - 0.5 * l.pitch[2]).abs() <= self.tol).then(|| -qz.signum() * 10.0 * ang)
+        (matches!(l.shape, Shape::Hex(_))
+            && l.pitch[2] > 0.0
+            && dz.abs() <= self.zpar_limit(l)
+            && (qz.abs() - 0.5 * l.pitch[2]).abs() <= self.tol)
+            .then(|| -qz.signum() * 10.0 * ang)
     }
 
     /// Whether a ray with z-component `dz` leaves the layer it would be given through the z-wall
@@ -1150,10 +1200,12 @@ impl WorldTracker {
                             let lo = l.origin[2] - 0.5 * l.pitch[2];
                             pl[2] >= lo + r && pl[2] <= lo + f64::from(l.dims[2]) * l.pitch[2] - r
                         };
-                        ideal |= z_ok && l.covers_xy(u) && (0..16).all(|k| {
-                            let a = std::f64::consts::PI * f64::from(k) / 8.0;
-                            l.covers_xy([u[0] + r * a.cos(), u[1] + r * a.sin()])
-                        });
+                        ideal |= z_ok
+                            && l.covers_xy(u)
+                            && (0..16).all(|k| {
+                                let a = std::f64::consts::PI * f64::from(k) / 8.0;
+                                l.covers_xy([u[0] + r * a.cos(), u[1] + r * a.sin()])
+                            });
                     }
                     aff = aff.then(&Aff::shift_by(l.center(lvl.lattice)));
                     comp = l.fill[lvl.instance.get()] as usize;
@@ -1197,7 +1249,14 @@ impl WorldTracker {
     /// The trap check of a world walk after a carried step of length `dist`, the one place for
     /// `trace`, `fire` and the delta flight (see `MeshTracker::graze_check`). Only worlds with a hex
     /// lattice are bounded; others return `None` and run as before.
-    fn graze_check(&self, g: &mut Guard, dist: f64, st: &mut TrackState, room: f64, sc: &mut Scratch) -> core::result::Result<crate::graze::Hop, sm_rt_api::LostInfo> {
+    fn graze_check(
+        &self,
+        g: &mut Guard,
+        dist: f64,
+        st: &mut TrackState,
+        room: f64,
+        sc: &mut Scratch,
+    ) -> core::result::Result<crate::graze::Hop, sm_rt_api::LostInfo> {
         if !self.has_hex || !g.trapped(dist, self.tol) {
             return Ok(None);
         }
@@ -1278,7 +1337,7 @@ impl WorldTracker {
 /// component up, so the build can call it before the tracker exists).
 fn boundary_vertices_of<'a>(comps: &dyn Fn(usize) -> Option<&'a Comp>, protos: &[Proto], c: usize, out: &mut Vec<[f64; 3]>) {
     let Some(comp) = comps(c) else { return };
-match &comp.kind {
+    match &comp.kind {
         // A CSG leaf has no vertices: overlaps with it are found by `probe_partners` and
         // `rt.check_overlaps`.
         Kind::Leaf(p) => {
@@ -1333,7 +1392,9 @@ fn to_u32_check(ro: u64, so: u64, fo: u64) -> Result<()> {
 fn comp_bytes(c: &Comp) -> usize {
     match &c.kind {
         Kind::Leaf(_) => 0,
-        Kind::Union { places, off, partners } => places.len() * core::mem::size_of::<Place>() + off.len() * 8 + partners.iter().map(|p| p.len() * 4 + 24).sum::<usize>(),
+        Kind::Union { places, off, partners } => {
+            places.len() * core::mem::size_of::<Place>() + off.len() * 8 + partners.iter().map(|p| p.len() * 4 + 24).sum::<usize>()
+        }
         Kind::Lattice(l) => l.fill.len() * 4 + l.off.len() * 8,
     }
 }
@@ -1360,7 +1421,14 @@ fn post_order(n: usize, root: usize, kids: &dyn Fn(usize) -> Vec<usize>) -> Vec<
     out
 }
 
-fn compile(kind: Option<&ComponentKind>, ci: usize, done: &[Option<Comp>], protos: &[Proto], proto_of_input: &[usize], tol: f64) -> Result<Comp> {
+fn compile(
+    kind: Option<&ComponentKind>,
+    ci: usize,
+    done: &[Option<Comp>],
+    protos: &[Proto],
+    proto_of_input: &[usize],
+    tol: f64,
+) -> Result<Comp> {
     let child = |c: usize| done[c].as_ref().ok_or_else(|| issue("world.internal", format!("component {c} compiled out of order")));
     let cap = |x: u64| if x > MAX_CELLS { Err(RtError::Unsupported("more than u32::MAX - 2 cells over all instances")) } else { Ok(x) };
     match kind {
@@ -1377,12 +1445,19 @@ fn compile(kind: Option<&ComponentKind>, ci: usize, done: &[Option<Comp>], proto
             let mut bounds = EMPTY_BOX;
             for (i, p) in placements.iter().enumerate() {
                 if !is_rigid(&p.transform) {
-                    return Err(issue("world.nonrigid", format!("component {ci}: placement {i} is not a rigid transform (rotation or reflection plus translation)")));
+                    return Err(issue(
+                        "world.nonrigid",
+                        format!("component {ci}: placement {i} is not a rigid transform (rotation or reflection plus translation)"),
+                    ));
                 }
-                let inv = p.transform.inverse().ok_or_else(|| issue("world.singular_transform", format!("component {ci}: singular placement {i}")))?;
+                let inv = p
+                    .transform
+                    .inverse()
+                    .ok_or_else(|| issue("world.singular_transform", format!("component {ci}: singular placement {i}")))?;
                 let ch = child(p.child.get())?;
                 let fwd = Aff::from_transform(&p.transform);
-                let bbox = if box_empty(&ch.bounds) { EMPTY_BOX } else { box_of_points(corners(&ch.bounds).into_iter().map(|c| fwd.pt(c))) };
+                let bbox =
+                    if box_empty(&ch.bounds) { EMPTY_BOX } else { box_of_points(corners(&ch.bounds).into_iter().map(|c| fwd.pt(c))) };
                 bounds = union(&bounds, &bbox);
                 off.push(cells);
                 cells = cap(cells + ch.cells)?;
@@ -1413,14 +1488,26 @@ fn compile(kind: Option<&ComponentKind>, ci: usize, done: &[Option<Comp>], proto
         Some(ComponentKind::Lattice(l)) => {
             let (shape, pitch) = match l.kind {
                 LatticeKind::Rect { pitch } => (Shape::Rect, pitch),
-                LatticeKind::Hex { pitch, z_pitch } => (Shape::Hex(Orient::XRows), [pitch, pitch, if l.dims[2] > 1 { z_pitch } else { 0.0 }]),
-                LatticeKind::HexYRows { pitch, z_pitch } => (Shape::Hex(Orient::YRows), [pitch, pitch, if l.dims[2] > 1 { z_pitch } else { 0.0 }]),
+                LatticeKind::Hex { pitch, z_pitch } => {
+                    (Shape::Hex(Orient::XRows), [pitch, pitch, if l.dims[2] > 1 { z_pitch } else { 0.0 }])
+                }
+                LatticeKind::HexYRows { pitch, z_pitch } => {
+                    (Shape::Hex(Orient::YRows), [pitch, pitch, if l.dims[2] > 1 { z_pitch } else { 0.0 }])
+                }
                 _ => return Err(RtError::Unsupported("lattice kind")),
             };
             if l.outer.is_some() {
                 return Err(RtError::Unsupported("lattice outer fill"));
             }
-            let lat0 = Lat { shape, origin: a3(l.origin), pitch, dims: l.dims, fill: l.fill.iter().map(|c| c.0).collect(), uniform: None, off: Vec::new() };
+            let lat0 = Lat {
+                shape,
+                origin: a3(l.origin),
+                pitch,
+                dims: l.dims,
+                fill: l.fill.iter().map(|c| c.0).collect(),
+                uniform: None,
+                off: Vec::new(),
+            };
             let uniform = lat0.fill.first().copied().filter(|f| lat0.fill.iter().all(|x| x == f));
             // Fit: each distinct fill lies inside its element (x, y; z with more than one layer).
             let mut distinct: Vec<u32> = lat0.fill.clone();
@@ -1432,7 +1519,9 @@ fn compile(kind: Option<&ComponentKind>, ci: usize, done: &[Option<Comp>], proto
                 if box_empty(&b) {
                     continue;
                 }
-                let fit = |what: String| issue("world.lattice_fit", format!("component {ci}: fill component {f} extends beyond its lattice element {what}"));
+                let fit = |what: String| {
+                    issue("world.lattice_fit", format!("component {ci}: fill component {f} extends beyond its lattice element {what}"))
+                };
                 match shape {
                     Shape::Rect => {
                         let axes = if l.dims[2] > 1 { 3 } else { 2 };
@@ -1457,7 +1546,14 @@ fn compile(kind: Option<&ComponentKind>, ci: usize, done: &[Option<Comp>], proto
                 inst = ch.inst * n as u64;
                 if !box_empty(&ch.bounds) {
                     let (c0, c1) = (lat.center(lat.idx_of(0)), lat.center(lat.idx_of(n - 1)));
-                    bounds = [ch.bounds[0] + c0[0], ch.bounds[1] + c0[1], ch.bounds[2] + c0[2], ch.bounds[3] + c1[0], ch.bounds[4] + c1[1], ch.bounds[5] + c1[2]];
+                    bounds = [
+                        ch.bounds[0] + c0[0],
+                        ch.bounds[1] + c0[1],
+                        ch.bounds[2] + c0[2],
+                        ch.bounds[3] + c1[0],
+                        ch.bounds[4] + c1[1],
+                        ch.bounds[5] + c1[2],
+                    ];
                 }
             } else {
                 for e in 0..n {
@@ -1467,7 +1563,17 @@ fn compile(kind: Option<&ComponentKind>, ci: usize, done: &[Option<Comp>], proto
                     inst += ch.inst;
                     if !box_empty(&ch.bounds) {
                         let c = lat.center(lat.idx_of(e));
-                        bounds = union(&bounds, &[ch.bounds[0] + c[0], ch.bounds[1] + c[1], ch.bounds[2] + c[2], ch.bounds[3] + c[0], ch.bounds[4] + c[1], ch.bounds[5] + c[2]]);
+                        bounds = union(
+                            &bounds,
+                            &[
+                                ch.bounds[0] + c[0],
+                                ch.bounds[1] + c[1],
+                                ch.bounds[2] + c[2],
+                                ch.bounds[3] + c[0],
+                                ch.bounds[4] + c[1],
+                                ch.bounds[5] + c[2],
+                            ],
+                        );
                     }
                 }
             }
@@ -1484,7 +1590,17 @@ fn compile(kind: Option<&ComponentKind>, ci: usize, done: &[Option<Comp>], proto
 /// corners (a probe, so a CSG fill that pokes out by less than the probe offset elsewhere is not
 /// seen: documented in DESIGN.md).
 #[allow(clippy::too_many_arguments)]
-fn hex_fit(o: Orient, pitch: [f64; 3], stacked: bool, b: &Box6, fill: &Comp, f: usize, protos: &[Proto], done: &[Option<Comp>], tol: f64) -> core::result::Result<(), String> {
+fn hex_fit(
+    o: Orient,
+    pitch: [f64; 3],
+    stacked: bool,
+    b: &Box6,
+    fill: &Comp,
+    f: usize,
+    protos: &[Proto],
+    done: &[Option<Comp>],
+    tol: f64,
+) -> core::result::Result<(), String> {
     let hb = hexlat::half_box(o, pitch[0]);
     for a in 0..2 {
         if b[a] < -hb[a] - tol || b[3 + a] > hb[a] + tol {
@@ -1515,7 +1631,10 @@ fn hex_fit(o: Orient, pitch: [f64; 3], stacked: bool, b: &Box6, fill: &Comp, f: 
                 let pt = [rad * ang.cos(), rad * ang.sin(), z];
                 let (loc, overlap) = protos[*pi].tracker.locate(pt, hashed_dir_arr(pt), None, &mut sc);
                 if overlap || (!loc.cell.is_none() && loc.cell != CellId::COMPLEMENT) {
-                    return Err(format!("(the fill has a cell outside the hexagon of pitch {:e}, at ({:e}, {:e}))", pitch[0], pt[0], pt[1]));
+                    return Err(format!(
+                        "(the fill has a cell outside the hexagon of pitch {:e}, at ({:e}, {:e}))",
+                        pitch[0], pt[0], pt[1]
+                    ));
                 }
             }
         }
@@ -1632,7 +1751,8 @@ impl Tracker for WorldTracker {
         let mut ls = TrackState::new(p3(fr.g2l.pt(o)), v3(fr.g2l.vec(d)));
         ls.cell = CellId(local_cell);
         ls.region = RegionId(local_region);
-        ls.entered_via = st.entered_via.and_then(|f| f.0.checked_sub(pr.face_off).filter(|&l| (l as usize) < pr.tracker.n_faces()).map(FaceId));
+        ls.entered_via =
+            st.entered_via.and_then(|f| f.0.checked_sub(pr.face_off).filter(|&l| (l as usize) < pr.tracker.n_faces()).map(FaceId));
         // A ray along the z-wall of a hex stack (at any level of the path): the leaf's tie on its z
         // plane is hashed by position, which can end a run along the wall at once. Step with the
         // direction nudged into the layer (the state's own direction is not changed).
@@ -1717,7 +1837,12 @@ impl Tracker for WorldTracker {
                                 let end = if st.region == region_before {
                                     StepEnd::SlotChange { to_cell: st.cell }
                                 } else {
-                                    StepEnd::RegionBoundary { surface: gsurf(surface), face: gface(face), to_region: st.region, to_cell: st.cell }
+                                    StepEnd::RegionBoundary {
+                                        surface: gsurf(surface),
+                                        face: gface(face),
+                                        to_region: st.region,
+                                        to_cell: st.cell,
+                                    }
                                 };
                                 Ok(Step::new(s.dist + nd, cell_before, region_before, end))
                             }
@@ -1756,7 +1881,13 @@ impl Tracker for WorldTracker {
     /// at most `tol` (instances handing the ray back and forth), the ray is nudged on along its
     /// direction (the hop is recorded as a chord of the cell it was in), at most `graze::GRAZE_HOPS` times;
     /// a trap that cannot be left ends the trace `Lost` with `LostCause::RecoveryFailed`.
-    fn trace(&self, st: &mut TrackState, opts: &TraceOptions, sink: &mut dyn sm_rt_api::SegmentSink, sc: &mut Scratch) -> Result<sm_rt_api::TraceEnd> {
+    fn trace(
+        &self,
+        st: &mut TrackState,
+        opts: &TraceOptions,
+        sink: &mut dyn sm_rt_api::SegmentSink,
+        sc: &mut Scratch,
+    ) -> Result<sm_rt_api::TraceEnd> {
         use sm_rt_api::{Flow, Segment, TraceEnd};
         let mut t = 0.0;
         let mut guard = Guard::new();
@@ -1774,7 +1905,8 @@ impl Tracker for WorldTracker {
                 }
             }
             t += s.dist;
-            let carried = matches!(s.end, StepEnd::CellFace { .. } | StepEnd::SlotChange { .. }) || (matches!(s.end, StepEnd::RegionBoundary { .. }) && !st.cell.is_none());
+            let carried = matches!(s.end, StepEnd::CellFace { .. } | StepEnd::SlotChange { .. })
+                || (matches!(s.end, StepEnd::RegionBoundary { .. }) && !st.cell.is_none());
             if carried {
                 let (cell, region, from) = (st.cell, st.region, st.entered_via);
                 match self.graze_check(&mut guard, s.dist, st, opts.max_dist - t, sc) {
@@ -1857,7 +1989,9 @@ impl Tracker for WorldTracker {
         }
         let pi = self.proto_of_face(f.0).ok_or(RtError::UnknownId { kind: "face", id: f.0 })?;
         let local = FaceId(f.0 - self.protos[pi].face_off);
-        let aff = self.find_instance_with_face(self.root, pa, &Aff::ID, pi, local).ok_or(RtError::InvalidInput("the point is not on an instance of the face"))?;
+        let aff = self
+            .find_instance_with_face(self.root, pa, &Aff::ID, pi, local)
+            .ok_or(RtError::InvalidInput("the point is not on an instance of the face"))?;
         let q = aff.pt(pa);
         let n = self.protos[pi].tracker.face_normal(local, q)?;
         Ok(v3(aff.vec_back(n)))
@@ -1872,7 +2006,11 @@ impl Tracker for WorldTracker {
         let normal = |this: &Self, st: &TrackState| -> Result<[f64; 3]> {
             let fr = this.frame_of(&st.levels)?;
             let pr = &this.protos[fr.proto];
-            let local = face.0.checked_sub(pr.face_off).filter(|&l| (l as usize) < pr.tracker.n_faces()).ok_or(RtError::UnknownId { kind: "face", id: face.0 })?;
+            let local = face
+                .0
+                .checked_sub(pr.face_off)
+                .filter(|&l| (l as usize) < pr.tracker.n_faces())
+                .ok_or(RtError::UnknownId { kind: "face", id: face.0 })?;
             let n = pr.tracker.face_normal(FaceId(local), fr.g2l.pt(a3(st.pos)))?;
             Ok(fr.g2l.vec_back(n))
         };
@@ -1924,7 +2062,8 @@ impl Tracker for WorldTracker {
     }
 
     fn trace_bundle(&self, rays: &[Ray], opts: &TraceOptions) -> Result<TrackBundle> {
-        let blocks: Vec<Result<TrackBundle>> = rays.par_chunks(self.block_size.max(1)).map_init(Scratch::new, |sc, chunk| self.trace_bundle_block(chunk, opts, sc)).collect();
+        let blocks: Vec<Result<TrackBundle>> =
+            rays.par_chunks(self.block_size.max(1)).map_init(Scratch::new, |sc, chunk| self.trace_bundle_block(chunk, opts, sc)).collect();
         let mut out = TrackBundle::new();
         for b in blocks {
             out.append(&b?)?;
@@ -1945,7 +2084,15 @@ impl Tracker for WorldTracker {
 }
 
 impl WorldTracker {
-    fn closest_rec(&self, comp: usize, p: [f64; 3], g2l: &Aff, filter: Option<(usize, RegionId)>, best: &mut Option<(f64, SurfaceId, [f64; 3])>, sc: &mut Scratch) {
+    fn closest_rec(
+        &self,
+        comp: usize,
+        p: [f64; 3],
+        g2l: &Aff,
+        filter: Option<(usize, RegionId)>,
+        best: &mut Option<(f64, SurfaceId, [f64; 3])>,
+        sc: &mut Scratch,
+    ) {
         let c = &self.comps[comp];
         if box_empty(&c.bounds) {
             return;
@@ -2000,14 +2147,19 @@ impl WorldTracker {
                 let d2 = self.protos[*pi].tracker.face_dist2(f.get(), p);
                 (d2 <= pad * pad).then_some(*g2l)
             }
-            Kind::Union { places, .. } => places.iter().filter(|pl| inside_box(&pl.bbox, p, pad)).find_map(|pl| self.find_instance_with_face(pl.child, pl.inv.pt(p), &g2l.then(&pl.inv), target, f)),
+            Kind::Union { places, .. } => places
+                .iter()
+                .filter(|pl| inside_box(&pl.bbox, p, pad))
+                .find_map(|pl| self.find_instance_with_face(pl.child, pl.inv.pt(p), &g2l.then(&pl.inv), target, f)),
             Kind::Lattice(l) => {
                 for idx in l.cands(p, [0.0; 3], pad) {
                     if !l.in_range(idx) {
                         continue;
                     }
                     let ce = l.center(idx);
-                    if let Some(a) = self.find_instance_with_face(l.fill[l.lin(idx)] as usize, sub(p, ce), &g2l.then(&Aff::shift_by(ce)), target, f) {
+                    if let Some(a) =
+                        self.find_instance_with_face(l.fill[l.lin(idx)] as usize, sub(p, ce), &g2l.then(&Aff::shift_by(ce)), target, f)
+                    {
                         return Some(a);
                     }
                 }
@@ -2049,7 +2201,10 @@ pub(crate) struct WorldHier {
 
 impl WorldHier {
     fn bytes(&self) -> usize {
-        self.comp_nodes.len() * core::mem::size_of::<CompNode>() + self.proto_off.len() * 8 + self.set_map.iter().map(|m| m.len() * 4).sum::<usize>() + self.region_set.len() * 4
+        self.comp_nodes.len() * core::mem::size_of::<CompNode>()
+            + self.proto_off.len() * 8
+            + self.set_map.iter().map(|m| m.len() * 4).sum::<usize>()
+            + self.region_set.len() * 4
     }
 }
 
@@ -2112,7 +2267,9 @@ fn build_hier(protos: &[Proto], comps: &[Comp], root: usize) -> Result<WorldHier
     let mut set_map = Vec::with_capacity(protos.len());
     for p in protos {
         let part = p.tracker.partition().ok_or_else(no_part)?;
-        let m: Vec<u32> = (0..part.sets.len()).map(|s| sets.intern(part.sets.get(MaterialSetId::new(s)).unwrap_or(&[]).iter().map(|r| RegionId(r.0 + p.region_off))).0).collect();
+        let m: Vec<u32> = (0..part.sets.len())
+            .map(|s| sets.intern(part.sets.get(MaterialSetId::new(s)).unwrap_or(&[]).iter().map(|r| RegionId(r.0 + p.region_off))).0)
+            .collect();
         set_map.push(m);
     }
     let nreg: usize = protos.iter().map(|p| p.tracker.regions().0.len()).sum();
@@ -2123,7 +2280,8 @@ fn build_hier(protos: &[Proto], comps: &[Comp], root: usize) -> Result<WorldHier
         match &comps[c].kind {
             Kind::Leaf(p) => {
                 let part = protos[*p].tracker.partition().ok_or_else(no_part)?;
-                csets[c] = part.sets.get(MaterialSetId(part.nodes[0].set)).unwrap_or(&[]).iter().map(|r| r.0 + protos[*p].region_off).collect();
+                csets[c] =
+                    part.sets.get(MaterialSetId(part.nodes[0].set)).unwrap_or(&[]).iter().map(|r| r.0 + protos[*p].region_off).collect();
             }
             _ => {
                 let mut v: Vec<u32> = comp_kids(&comps[c]).into_iter().flat_map(|k| csets[k].clone()).collect();
@@ -2262,11 +2420,16 @@ impl MajorantTracker for WorldTracker {
             let node = NodeId(h.root_node);
             let sigma_m = q.input.majorant(node)?;
             let s = self.step(st, q.max_dist, sc)?;
-            return Ok(FlightSegment::new(TrackMode::Surface, node, set_of(node), s.cell, s.region, s.dist, sigma_m).with_faces(face_in, end_face(&s.end)).with_resolved(true).with_end(s.end));
+            return Ok(FlightSegment::new(TrackMode::Surface, node, set_of(node), s.cell, s.region, s.dist, sigma_m)
+                .with_faces(face_in, end_face(&s.end))
+                .with_resolved(true)
+                .with_end(s.end));
         }
         let fr = self.frame_of(&st.levels)?;
         let pr = &self.protos[fr.proto];
-        let Some((mt, part)) = pr.tracker.mesh().and_then(|m| m.partition().map(|p| (m, p))) else { return Err(RtError::Unsupported("tracker was built without a partition")) };
+        let Some((mt, part)) = pr.tracker.mesh().and_then(|m| m.partition().map(|p| (m, p))) else {
+            return Err(RtError::Unsupported("tracker was built without a partition"));
+        };
         let c = u64::from(first.0);
         if c < fr.base || c >= fr.base + pr.tracker.n_cells() as u64 {
             return Err(RtError::UnknownId { kind: "cell", id: first.0 });
@@ -2285,7 +2448,10 @@ impl MajorantTracker for WorldTracker {
         match mode {
             TrackMode::Surface if q.scale == SegmentScale::Cell => {
                 let s = self.step(st, q.max_dist, sc)?;
-                Ok(FlightSegment::new(mode, node_id, set, s.cell, s.region, s.dist, sigma_m).with_faces(face_in, end_face(&s.end)).with_resolved(true).with_end(s.end))
+                Ok(FlightSegment::new(mode, node_id, set, s.cell, s.region, s.dist, sigma_m)
+                    .with_faces(face_in, end_face(&s.end))
+                    .with_resolved(true)
+                    .with_end(s.end))
             }
             TrackMode::Surface => {
                 let r = self.fire(st, q.max_dist, self.info.max_events, sc)?;
@@ -2295,7 +2461,10 @@ impl MajorantTracker for WorldTracker {
                     total = 0.0;
                     end = r.end;
                 }
-                Ok(FlightSegment::new(mode, node_id, set, first, region, total, sigma_m).with_faces(face_in, end_face(&end)).with_resolved(false).with_end(end))
+                Ok(FlightSegment::new(mode, node_id, set, first, region, total, sigma_m)
+                    .with_faces(face_in, end_face(&end))
+                    .with_resolved(false)
+                    .with_end(end))
             }
             TrackMode::Delta => {
                 let (t_wall, ax, hi) = box_exit(ol, dl, &node_box);
@@ -2367,7 +2536,12 @@ impl MajorantTracker for WorldTracker {
                         st.cell = CellId::NONE;
                         st.region = RegionId::NONE;
                         st.entered_via = None;
-                        end = StepEnd::RegionBoundary { surface: SurfaceId::NONE, face: FaceId::NONE, to_region: RegionId::NONE, to_cell: CellId::NONE };
+                        end = StepEnd::RegionBoundary {
+                            surface: SurfaceId::NONE,
+                            face: FaceId::NONE,
+                            to_region: RegionId::NONE,
+                            to_cell: CellId::NONE,
+                        };
                     } else {
                         st.cell = CellId::new((fr.base + u64::from(loc.cell.0)) as usize);
                         st.region = RegionId(loc.region.0 + pr.region_off);
@@ -2375,14 +2549,21 @@ impl MajorantTracker for WorldTracker {
                         end = if want_wall { StepEnd::SlotChange { to_cell: st.cell } } else { StepEnd::Limit };
                     }
                 }
-                Ok(FlightSegment::new(mode, node_id, set, first, region, total, sigma_m).with_faces(face_in, end_face(&end)).with_resolved(false).with_end(end))
+                Ok(FlightSegment::new(mode, node_id, set, first, region, total, sigma_m)
+                    .with_faces(face_in, end_face(&end))
+                    .with_resolved(false)
+                    .with_end(end))
             }
         }
     }
 
     fn locate_in_node(&self, node: NodeId, levels: &[Level], p: Point3, dir: Option<Vector3>, sc: &mut Scratch) -> Result<Located> {
         let Some((pi, local)) = self.proto_node(node) else {
-            return Err(if self.hier.is_none() { RtError::Unsupported("tracker was built without a partition") } else { RtError::UnknownId { kind: "node", id: node.0 } });
+            return Err(if self.hier.is_none() {
+                RtError::Unsupported("tracker was built without a partition")
+            } else {
+                RtError::UnknownId { kind: "node", id: node.0 }
+            });
         };
         let fr = self.frame_of(levels)?;
         if fr.proto != pi {
@@ -2403,7 +2584,11 @@ impl MajorantTracker for WorldTracker {
             None => [0.0; 3],
         };
         let pr = &self.protos[pi];
-        let (mt, part) = pr.tracker.mesh().and_then(|m| m.partition().map(|p| (m, p))).ok_or(RtError::Unsupported("tracker was built without a partition"))?;
+        let (mt, part) = pr
+            .tracker
+            .mesh()
+            .and_then(|m| m.partition().map(|p| (m, p)))
+            .ok_or(RtError::Unsupported("tracker was built without a partition"))?;
         let rec = &part.nodes[local as usize];
         let (q, dl) = (fr.g2l.pt(pa), fr.g2l.vec(da));
         let tol = self.tol;
@@ -2445,7 +2630,9 @@ impl MajorantTracker for WorldTracker {
 mod graze_hops {
     use super::*;
     use crate::MeshTrackerBuilder;
-    use sm_rt_api::{BoundarySpec, BuildInput, ComplementPolicy, ComponentId, InstancePolicy, Lattice, MeshInput, Placement, RegionRule, WorldSpec};
+    use sm_rt_api::{
+        BoundarySpec, BuildInput, ComplementPolicy, ComponentId, InstancePolicy, Lattice, MeshInput, Placement, RegionRule, WorldSpec,
+    };
     use sm_testkit::meshes::hexagonal_prism;
 
     const P: f64 = 1.5;
@@ -2456,11 +2643,19 @@ mod graze_hops {
         let prism = hexagonal_prism(P / 3f64.sqrt(), H).expect("prism");
         let (rules, bnd, comp) = (RegionRule::ByVolumeClassification, BoundarySpec::default(), ComplementPolicy::Outside);
         let leaves = [LeafInput::Mesh(MeshInput::new(&prism.mesh, &rules, &bnd, &comp))];
-        let lat = Lattice::new(LatticeKind::HexYRows { pitch: P, z_pitch: H }, Point3::new(0.0, 0.0, 0.0), [3, 3, 1], vec![ComponentId(1); 9], None);
+        let lat = Lattice::new(
+            LatticeKind::HexYRows { pitch: P, z_pitch: H },
+            Point3::new(0.0, 0.0, 0.0),
+            [3, 3, 1],
+            vec![ComponentId(1); 9],
+            None,
+        );
         let spec = WorldSpec::new(
             vec![
                 ComponentKind::Leaf { input: 0 },
-                ComponentKind::Union { placements: vec![Placement::new(ComponentId(0), Transform::translation(Vector3::new(0.0, 0.0, -0.5 * H)))] },
+                ComponentKind::Union {
+                    placements: vec![Placement::new(ComponentId(0), Transform::translation(Vector3::new(0.0, 0.0, -0.5 * H)))],
+                },
                 ComponentKind::Lattice(lat),
             ],
             ComponentId(2),
@@ -2474,7 +2669,13 @@ mod graze_hops {
         w.init_state(Point3::new(0.1, 0.05, 0.2), Vector3::new(1.0, 0.0, 0.0), None, sc).expect("init")
     }
 
-    fn trap(w: &WorldTracker, g: &mut Guard, st: &mut TrackState, room: f64, sc: &mut Scratch) -> core::result::Result<crate::graze::Hop, sm_rt_api::LostInfo> {
+    fn trap(
+        w: &WorldTracker,
+        g: &mut Guard,
+        st: &mut TrackState,
+        room: f64,
+        sc: &mut Scratch,
+    ) -> core::result::Result<crate::graze::Hop, sm_rt_api::LostInfo> {
         // The 8 tiny steps of a run are not yet a trap; the 9th is.
         for _ in 0..crate::graze::ZERO_RUN_MAX {
             assert!(matches!(w.graze_check(g, 0.0, st, room, sc), Ok(None)));
@@ -2494,7 +2695,11 @@ mod graze_hops {
         // The same hop from a state that claims another region: the walk is owed the change.
         let mut st = trapped_state(&w, &mut sc);
         st.region = RegionId(region.0 + 7);
-        let Ok(Some((_, Some(StepEnd::RegionBoundary { surface, face, to_region, to_cell })))) = trap(&w, &mut Guard::new(), &mut st, 1.0, &mut sc) else { panic!("a region event") };
+        let Ok(Some((_, Some(StepEnd::RegionBoundary { surface, face, to_region, to_cell })))) =
+            trap(&w, &mut Guard::new(), &mut st, 1.0, &mut sc)
+        else {
+            panic!("a region event")
+        };
         assert!(surface.is_none() && face.is_none());
         assert_eq!((to_region, to_cell), (region, st.cell));
         // Less than tol of room: advance by the room and end at the limit.

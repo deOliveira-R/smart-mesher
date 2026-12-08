@@ -26,8 +26,12 @@ fn export(c: &mut Criterion) {
             black_box(f.decode().expect("decode"))
         })
     });
-    g.bench_function("vtu_raw", |b| b.iter(|| black_box(vtu_bytes(&m, &VtuOptions::with_encoding(VtuEncoding::AppendedRaw)).expect("vtu"))));
-    g.bench_function("vtu_base64", |b| b.iter(|| black_box(vtu_bytes(&m, &VtuOptions::with_encoding(VtuEncoding::AppendedBase64)).expect("vtu"))));
+    g.bench_function("vtu_raw", |b| {
+        b.iter(|| black_box(vtu_bytes(&m, &VtuOptions::with_encoding(VtuEncoding::AppendedRaw)).expect("vtu")))
+    });
+    g.bench_function("vtu_base64", |b| {
+        b.iter(|| black_box(vtu_bytes(&m, &VtuOptions::with_encoding(VtuEncoding::AppendedBase64)).expect("vtu")))
+    });
     g.finish();
 }
 
@@ -70,7 +74,9 @@ fn dagmc_and_gmsh(c: &mut Criterion) {
         g.throughput(Throughput::Bytes(ascii.bytes));
         g.bench_function("msh4_ascii", |b| b.iter(|| black_box(write_msh4(m, &GmshOptions::default(), &mut Vec::new()).expect("msh"))));
         g.throughput(Throughput::Bytes(bin.bytes));
-        g.bench_function("msh4_binary", |b| b.iter(|| black_box(write_msh4(m, &GmshOptions::default().with_binary(true), &mut Vec::new()).expect("msh"))));
+        g.bench_function("msh4_binary", |b| {
+            b.iter(|| black_box(write_msh4(m, &GmshOptions::default().with_binary(true), &mut Vec::new()).expect("msh")))
+        });
         g.finish();
     }
 }

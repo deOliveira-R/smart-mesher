@@ -3,9 +3,9 @@
 
 use crate::store::{OpState, TopoStore, Undo};
 use rayon::prelude::*;
-use smallvec::SmallVec;
 use sm_core::{EntityId, EntityKind};
 use sm_topo_api::{Dim, EntityState, OpId, OpSummary, TopoError, TopologyView};
+use smallvec::SmallVec;
 
 /// Dirty edges at or above this count are rebuilt in parallel.
 const PAR_RADIAL_MIN: usize = 256;
@@ -52,7 +52,9 @@ impl TopoStore {
         let mut v: Vec<EntityId> = Vec::new();
         for u in &self.journal {
             match u {
-                Undo::Alloc(id) | Undo::Splice { id, .. } | Undo::State { id, .. } | Undo::Carrier { id, .. } | Undo::Flags { id, .. } => v.push(*id),
+                Undo::Alloc(id) | Undo::Splice { id, .. } | Undo::State { id, .. } | Undo::Carrier { id, .. } | Undo::Flags { id, .. } => {
+                    v.push(*id)
+                }
                 _ => {}
             }
         }
@@ -130,8 +132,11 @@ impl TopoStore {
             };
             Some((slot, ring))
         };
-        let rings: Vec<(usize, SmallVec<[sm_topo_api::EdgeUse; 4]>)> =
-            if dirty.len() >= PAR_RADIAL_MIN { dirty.par_iter().filter_map(compute).collect() } else { dirty.iter().filter_map(compute).collect() };
+        let rings: Vec<(usize, SmallVec<[sm_topo_api::EdgeUse; 4]>)> = if dirty.len() >= PAR_RADIAL_MIN {
+            dirty.par_iter().filter_map(compute).collect()
+        } else {
+            dirty.iter().filter_map(compute).collect()
+        };
         for (slot, ring) in rings {
             self.radial[slot] = ring;
         }

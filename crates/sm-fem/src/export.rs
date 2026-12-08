@@ -6,8 +6,8 @@ use sm_core::EntityId;
 use sm_exodus::{ExodusOptions, write_exodus};
 use sm_layer_api::{MeshLayer, ModelLayer};
 use sm_mesh_api::{LevelMap, MeshCatalog};
-use sm_meshio::select::Select;
 use sm_meshio::foam::{FoamOptions, FoamPatchType, build_polymesh};
+use sm_meshio::select::Select;
 use sm_meshio::{LossReport, SmshWriter, VtuOptions, vtu_loss_report, write_vtu};
 use sm_op_api::State;
 
@@ -181,10 +181,7 @@ pub struct ExportBundle {
 }
 
 fn notes_of(loss: &LossReport) -> Vec<String> {
-    loss.items
-        .iter()
-        .map(|i| format!("{}: {} x{}", i.code, i.detail, i.count))
-        .collect()
+    loss.items.iter().map(|i| format!("{}: {} x{}", i.code, i.detail, i.count)).collect()
 }
 
 /// Counts bytes passing through a writer.
@@ -219,10 +216,7 @@ struct Prepared {
 fn maps_for<'a>(state: &'a State, prep: &Prepared) -> (Vec<&'a LevelMap>, Option<String>) {
     let maps = level_maps_of(state, prep.id);
     if prep.cut && !maps.is_empty() {
-        let note = format!(
-            "export.select_levelmap_dropped: level maps of the whole mesh do not apply to the selected one x{}",
-            maps.len()
-        );
+        let note = format!("export.select_levelmap_dropped: level maps of the whole mesh do not apply to the selected one x{}", maps.len());
         return (Vec::new(), Some(note));
     }
     (maps, None)
@@ -257,10 +251,7 @@ fn prepare(state: &State, req: &ExportRequest) -> Result<Prepared, FemError> {
         return Ok(Prepared { id, lowered, notes: Vec::new(), cut: false });
     };
     if req.format.is_multi_file() {
-        return Err(FemError::Unsupported(format!(
-            "`select` does not apply to {} (it keeps its patches and zones)",
-            req.format.name()
-        )));
+        return Err(FemError::Unsupported(format!("`select` does not apply to {} (it keeps its patches and zones)", req.format.name())));
     }
     let cut = !sel.keeps_all_cells_and_sets();
     if !cut {
@@ -285,11 +276,7 @@ pub fn level_maps_of(state: &State, id: EntityId) -> Vec<&LevelMap> {
 
 /// The `.smsh` writer of a lowered mesh: provenance, deck records, declared element types and
 /// the level maps `maps` (see [`level_maps_of`]; every map must be current for the mesh).
-pub fn smsh_writer<'a>(
-    lowered: &'a Lowered,
-    provenance: Option<&str>,
-    maps: &[&'a LevelMap],
-) -> SmshWriter<'a> {
+pub fn smsh_writer<'a>(lowered: &'a Lowered, provenance: Option<&str>, maps: &[&'a LevelMap]) -> SmshWriter<'a> {
     let mut writer = SmshWriter::new((*lowered.mesh).as_read());
     if let Some(p) = provenance {
         writer = writer.provenance(p);
@@ -332,10 +319,7 @@ fn write_stream<W: Write>(
             }
             let rep = write_exodus(mesh, &opts, out)?;
             if rep.skipped_sides > 0 {
-                notes.push(format!(
-                    "exodus.skipped_sides: side-set entries on inactive cells x{}",
-                    rep.skipped_sides
-                ));
+                notes.push(format!("exodus.skipped_sides: side-set entries on inactive cells x{}", rep.skipped_sides));
             }
         }
         ExportFormat::OpenFoam => return Err(FemError::MultiFile(format.name())),
@@ -359,11 +343,7 @@ fn write_stream<W: Write>(
 /// [`FemError::NoMeshLayer`], [`FemError::NoMesh`], [`FemError::AmbiguousMesh`],
 /// [`FemError::UnknownMesh`], [`FemError::StaleMesh`], the lowering errors, and writer or sink
 /// failures.
-pub fn export(
-    state: &State,
-    req: &ExportRequest,
-    w: &mut dyn Write,
-) -> Result<ExportReport, FemError> {
+pub fn export(state: &State, req: &ExportRequest, w: &mut dyn Write) -> Result<ExportReport, FemError> {
     if req.format.is_multi_file() {
         return Err(FemError::MultiFile(req.format.name()));
     }
@@ -376,13 +356,7 @@ pub fn export(
     }
     notes.extend(write_stream(req.format, req.provenance.as_ref(), &prep.lowered, &maps, &mut out)?);
     out.flush()?;
-    Ok(ExportReport {
-        format: req.format,
-        mesh: prep.id,
-        bytes: out.n,
-        sets: prep.lowered.sets.clone(),
-        notes,
-    })
+    Ok(ExportReport { format: req.format, mesh: prep.id, bytes: out.n, sets: prep.lowered.sets.clone(), notes })
 }
 
 /// Write the requested mesh of `state` as a set of files, sorted by name. A pure function of
@@ -414,10 +388,7 @@ pub fn export_files(state: &State, req: &ExportRequest) -> Result<ExportBundle, 
                 .mesh
                 .files()?
                 .into_iter()
-                .map(|f| ExportFile {
-                    name: format!("constant/polyMesh/{}", f.name),
-                    bytes: f.bytes,
-                })
+                .map(|f| ExportFile { name: format!("constant/polyMesh/{}", f.name), bytes: f.bytes })
                 .collect();
             (files, notes_of(&build.report.loss))
         }
@@ -434,21 +405,10 @@ pub fn export_files(state: &State, req: &ExportRequest) -> Result<ExportBundle, 
                 ExportFormat::Vtu => "mesh.vtu",
                 _ => "mesh.exo",
             };
-            (
-                vec![ExportFile {
-                    name: name.to_string(),
-                    bytes,
-                }],
-                notes,
-            )
+            (vec![ExportFile { name: name.to_string(), bytes }], notes)
         }
     };
     let mut files: Vec<ExportFile> = files;
     files.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(ExportBundle {
-        mesh: id,
-        files,
-        sets: prep.lowered.sets.clone(),
-        notes,
-    })
+    Ok(ExportBundle { mesh: id, files, sets: prep.lowered.sets.clone(), notes })
 }

@@ -7,8 +7,8 @@ use sm_geom_api::Ray;
 use sm_mesh_api::{FaceIx, MeshRead};
 use sm_rt::MeshTrackerBuilder;
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, CacheImage, ComplementPolicy, ContentHash, MeshInput, RegionRule, RtError,
-    TraceOptions, TrackBundle, TrackerBuilder,
+    BoundarySpec, BuildInput, BuildOptions, CacheImage, ComplementPolicy, ContentHash, MeshInput, RegionRule, RtError, TraceOptions,
+    TrackBundle, TrackerBuilder,
 };
 
 /// Rays per mesh and the LCG seed (plan row 13).
@@ -48,7 +48,8 @@ pub fn region_of(p: [f64; 3]) -> Option<usize> {
 /// Distance of `p` from the part's boundary planes (for picking origins well inside).
 fn margin(p: [f64; 3]) -> f64 {
     let [x, y, z] = p;
-    let d = [x, 20.0 - x, y, 20.0 - y, (x - 10.0).abs(), (y - 10.0).abs(), z, (z - 4.0).abs(), 10.0 - z, (x + y - 30.0).abs() / 2f64.sqrt()];
+    let d =
+        [x, 20.0 - x, y, 20.0 - y, (x - 10.0).abs(), (y - 10.0).abs(), z, (z - 4.0).abs(), 10.0 - z, (x + y - 30.0).abs() / 2f64.sqrt()];
     d.iter().fold(f64::INFINITY, |a, &b| a.min(b.abs()))
 }
 
@@ -86,12 +87,20 @@ fn model_faces(m: &dyn MeshRead) -> Faces {
         if m.face_class(fi).entity.kind() != EntityKind::TopoFace {
             continue;
         }
-        let pts: Vec<[f64; 3]> = m.face_vertices(fi).iter().map(|v| {
-            let q = m.point(v.get());
-            [q.x, q.y, q.z]
-        }).collect();
+        let pts: Vec<[f64; 3]> = m
+            .face_vertices(fi)
+            .iter()
+            .map(|v| {
+                let q = m.point(v.get());
+                [q.x, q.y, q.z]
+            })
+            .collect();
         let k = pts.len() as f64;
-        let c = [pts.iter().map(|p| p[0]).sum::<f64>() / k, pts.iter().map(|p| p[1]).sum::<f64>() / k, pts.iter().map(|p| p[2]).sum::<f64>() / k];
+        let c = [
+            pts.iter().map(|p| p[0]).sum::<f64>() / k,
+            pts.iter().map(|p| p[1]).sum::<f64>() / k,
+            pts.iter().map(|p| p[2]).sum::<f64>() / k,
+        ];
         let mut n = [0.0; 3];
         for j in 0..pts.len() {
             let (p, q) = (pts[j], pts[(j + 1) % pts.len()]);
@@ -110,7 +119,13 @@ fn model_faces(m: &dyn MeshRead) -> Faces {
 
 /// Crossing-number test of `q` in polygon `pts`, projected along the dominant axis of `n`.
 fn inside(pts: &[[f64; 3]], n: [f64; 3], q: [f64; 3]) -> bool {
-    let ax = if n[0].abs() >= n[1].abs() && n[0].abs() >= n[2].abs() { 0 } else if n[1].abs() >= n[2].abs() { 1 } else { 2 };
+    let ax = if n[0].abs() >= n[1].abs() && n[0].abs() >= n[2].abs() {
+        0
+    } else if n[1].abs() >= n[2].abs() {
+        1
+    } else {
+        2
+    };
     let (a, b) = match ax {
         0 => (1, 2),
         1 => (2, 0),

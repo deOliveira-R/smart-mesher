@@ -8,7 +8,12 @@ use std::path::PathBuf;
 
 fn fixtures() -> Vec<String> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/openmc");
-    let mut v: Vec<String> = std::fs::read_dir(root).unwrap().filter_map(|e| e.ok()).filter(|e| e.path().join("geometry.xml").is_file() && e.file_name() != "outer_structured").map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let mut v: Vec<String> = std::fs::read_dir(root)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().join("geometry.xml").is_file() && e.file_name() != "outer_structured")
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
     v.sort();
     v
 }
@@ -17,7 +22,8 @@ fn hash_of(name: &str, hex_reader: bool) -> u128 {
     let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/openmc").join(name);
     let g = std::fs::read_to_string(d.join("geometry.xml")).unwrap();
     let m = std::fs::read_to_string(d.join("materials.xml")).ok();
-    let ir = if hex_reader { openmc::import_hex(&g, m.as_deref()) } else { openmc::import(&g, m.as_deref()) }.unwrap_or_else(|e| panic!("{name}: {e}"));
+    let ir = if hex_reader { openmc::import_hex(&g, m.as_deref()) } else { openmc::import(&g, m.as_deref()) }
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
     assert!(ir.hex_lattices.is_empty(), "{name}");
     assert_eq!(ir.hex_section_hash(), None, "{name}: a rectangular deck emits no hex section");
     ImportedCsg::instantiate(&ir, &ImportOptions::default()).unwrap_or_else(|e| panic!("{name}: {e}")).content_hash().0

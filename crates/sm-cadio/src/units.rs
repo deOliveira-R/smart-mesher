@@ -88,7 +88,12 @@ fn unit(ents: Ents<'_>, id: u64, by: u64, depth: usize) -> Result<Unit, StepErro
     let is_angle = e.is("PLANE_ANGLE_UNIT");
     if let Some(si) = e.rec("SI_UNIT") {
         let exp = match si.params.first() {
-            Some(Param::Enum(p)) => prefix_exp(p).ok_or_else(|| StepError::BadParam { id, entity: "SI_UNIT".into(), index: 0, msg: format!("unknown prefix .{p}.") })?,
+            Some(Param::Enum(p)) => prefix_exp(p).ok_or_else(|| StepError::BadParam {
+                id,
+                entity: "SI_UNIT".into(),
+                index: 0,
+                msg: format!("unknown prefix .{p}."),
+            })?,
             _ => 0,
         };
         let base = match si.params.get(1) {
@@ -106,10 +111,20 @@ fn unit(ents: Ents<'_>, id: u64, by: u64, depth: usize) -> Result<Unit, StepErro
             Some(Param::Str(s)) => s.to_lowercase(),
             _ => String::new(),
         };
-        let m = ents.get(match cb.params.get(1) {
-            Some(Param::Ref(r)) => *r,
-            _ => return Err(StepError::BadParam { id, entity: "CONVERSION_BASED_UNIT".into(), index: 1, msg: "expected a reference".into() }),
-        }, id)?;
+        let m = ents.get(
+            match cb.params.get(1) {
+                Some(Param::Ref(r)) => *r,
+                _ => {
+                    return Err(StepError::BadParam {
+                        id,
+                        entity: "CONVERSION_BASED_UNIT".into(),
+                        index: 1,
+                        msg: "expected a reference".into(),
+                    });
+                }
+            },
+            id,
+        )?;
         // LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4), #unit) or the angle analogue.
         let rec = m.first().ok_or(StepError::Cycle { id })?;
         let value = match rec.params.first() {

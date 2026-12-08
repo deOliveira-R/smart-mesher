@@ -35,7 +35,8 @@ fn row(boxes: &[(u32, usize)], perm_seed: u64, dup: bool) -> CsgIr {
     ir.materials.insert(2, Material { name: Some("water".into()) });
     let xplane: Vec<u32> = (0..=n).map(|_| fresh()).collect();
     for (i, id) in xplane.iter().enumerate() {
-        ir.surfaces.insert(*id, Surf::axis_plane(0, xs[i]).with_flag(if i == 0 || i == n { BoundaryFlag::Vacuum } else { BoundaryFlag::None }));
+        ir.surfaces
+            .insert(*id, Surf::axis_plane(0, xs[i]).with_flag(if i == 0 || i == n { BoundaryFlag::Vacuum } else { BoundaryFlag::None }));
     }
     let side: Vec<u32> = (0..4).map(|_| fresh()).collect();
     for (k, (axis, c)) in [(1, -1.0), (1, 1.0), (2, -1.0), (2, 1.0)].into_iter().enumerate() {
@@ -53,7 +54,17 @@ fn row(boxes: &[(u32, usize)], perm_seed: u64, dup: bool) -> CsgIr {
         } else {
             (xplane[i], xplane[i + 1])
         };
-        let b = |extra: i64| Expr::signed(&[i64::from(lo), -i64::from(hi), i64::from(side[0]), -i64::from(side[1]), i64::from(side[2]), -i64::from(side[3]), extra]);
+        let b = |extra: i64| {
+            Expr::signed(&[
+                i64::from(lo),
+                -i64::from(hi),
+                i64::from(side[0]),
+                -i64::from(side[1]),
+                i64::from(side[2]),
+                -i64::from(side[3]),
+                extra,
+            ])
+        };
         // Cell ids follow the same permutation so they are not in text order either.
         let (fid, mid) = (ids[ids.len() - 1 - 2 * i], ids[ids.len() - 2 - 2 * i]);
         ir.cells.insert(fid, Cell::new(0, b(-i64::from(cyl)), Some(1)));

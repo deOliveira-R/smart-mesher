@@ -10,14 +10,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::*;
 use serde_json::json;
-use sm_mesher::{
-    AutoInput, AutoLists, AutoStrategy, DefaultStrategy, MesherConfig, SchemeAssignment,
-};
+use sm_mesher::{AutoInput, AutoLists, AutoStrategy, DefaultStrategy, MesherConfig, SchemeAssignment};
 use sm_op_api::{DerivedCache, Hash256, OpRecord, QuietControl, Session};
 use sm_scheme_api::stubs;
 use sm_scheme_api::{
-    Applicability, Caps, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, Params,
-    Patch, PlanCtx, Requirements, Scheme, SchemeDim, SchemeError, Target,
+    Applicability, Caps, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, Params, Patch, PlanCtx, Requirements, Scheme,
+    SchemeDim, SchemeError, Target,
 };
 
 /// A stub `sweep` along the axis through the shared cap (the face created last, highest id), with
@@ -38,10 +36,7 @@ impl CapSweep {
         let cap = *faces.iter().max()?;
         for g in faces.iter().copied().filter(|f| *f != cap) {
             let p = Params(json!({"source": cap, "target": g}));
-            if matches!(
-                stubs::Sweep.applicability(cx, t, &p),
-                Applicability::Applicable { .. }
-            ) {
+            if matches!(stubs::Sweep.applicability(cx, t, &p), Applicability::Applicable { .. }) {
                 return Some((cap, p));
             }
         }
@@ -69,13 +64,7 @@ impl Scheme for CapSweep {
             None => Applicability::no("no cap pair"),
         }
     }
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        t: Target,
-        _p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> Result<(), SchemeError> {
+    fn requirements(&self, cx: &PlanCtx<'_>, t: Target, _p: &Params, out: &mut Requirements<'_>) -> Result<(), SchemeError> {
         let (cap, p) = self.pair(cx, t).ok_or_else(|| SchemeError::NotApplicable {
             target: t,
             scheme: sm_scheme_api::SchemeName::new(self.name),
@@ -87,13 +76,7 @@ impl Scheme for CapSweep {
         }
         Ok(())
     }
-    fn interval_constraints(
-        &self,
-        cx: &IntervalCtx<'_>,
-        t: Target,
-        p: &Params,
-        out: &mut IntervalSink<'_>,
-    ) -> Result<(), SchemeError> {
+    fn interval_constraints(&self, cx: &IntervalCtx<'_>, t: Target, p: &Params, out: &mut IntervalSink<'_>) -> Result<(), SchemeError> {
         stubs::Sweep.interval_constraints(cx, t, p, out)
     }
     fn generate(&self, cx: &GenCtx<'_>, t: Target, p: &Params) -> Result<Patch, GenerateFailure> {
@@ -105,13 +88,7 @@ impl Scheme for CapSweep {
 }
 
 fn sweeps(triswp: Option<u64>, quadswp: Option<u64>, others: Option<u64>) -> Vec<CapSweep> {
-    let c = |name, score, only, need, fail_gen| CapSweep {
-        name,
-        score,
-        only,
-        need,
-        fail_gen,
-    };
+    let c = |name, score, only, need, fail_gen| CapSweep { name, score, only, need, fail_gen };
     vec![
         c("triswp", 150, triswp, Some(Caps::TRI), false),
         c("quadswp", 150, quadswp, Some(Caps::QUAD), false),
@@ -122,11 +99,7 @@ fn sweeps(triswp: Option<u64>, quadswp: Option<u64>, others: Option<u64>) -> Vec
 
 fn lists(volume: &[&str]) -> AutoLists {
     let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect();
-    AutoLists {
-        curve: v(&["equal"]),
-        surface: v(&["map", "tri"]),
-        volume: v(volume),
-    }
+    AutoLists { curve: v(&["equal"]), surface: v(&["map", "tri"]), volume: v(volume) }
 }
 
 /// Delegates to the default strategy and counts `choose` calls.
@@ -156,19 +129,11 @@ impl AutoStrategy for Other {
     }
     fn choose(&self, input: &AutoInput<'_>) -> Result<Vec<SchemeAssignment>, SchemeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        Ok(input
-            .targets()
-            .iter()
-            .map(|&t| SchemeAssignment::new(t, "flakyswp"))
-            .collect())
+        Ok(input.targets().iter().map(|&t| SchemeAssignment::new(t, "flakyswp")).collect())
     }
 }
 
-fn cut_engine(
-    schemes: Vec<CapSweep>,
-    strat: Arc<dyn AutoStrategy>,
-    cache: DerivedCache,
-) -> sm_op_api::Engine {
+fn cut_engine(schemes: Vec<CapSweep>, strat: Arc<dyn AutoStrategy>, cache: DerivedCache) -> sm_op_api::Engine {
     let mut reg = stubs::registry();
     for s in schemes {
         reg.register(Box::new(s)).expect("register");
@@ -180,41 +145,21 @@ fn cut_session(schemes: Vec<CapSweep>, hard_v1: Option<&str>, strat: DefaultStra
     cut_session_with(schemes, hard_v1, Arc::new(strat))
 }
 
-fn cut_session_with(
-    schemes: Vec<CapSweep>,
-    hard_v1: Option<&str>,
-    strat: Arc<dyn AutoStrategy>,
-) -> Session {
+fn cut_session_with(schemes: Vec<CapSweep>, hard_v1: Option<&str>, strat: Arc<dyn AutoStrategy>) -> Session {
     let mut s = Session::new(cut_engine(schemes, strat, DerivedCache::default()));
-    run(
-        &mut s,
-        &CreateBrick {
-            origin: [0.0; 3],
-            size: [1.0, 2.0, 3.0],
-        },
-    )
-    .expect("brick");
+    run(&mut s, &CreateBrick { origin: [0.0; 3], size: [1.0, 2.0, 3.0] }).expect("brick");
     let (_, d) = run(&mut s, &Webcut { frac: 0.5 }).expect("webcut");
     let vols: Vec<String> = d.outputs["volumes"].iter().map(|v| v.to_string()).collect();
     assert_eq!(vols, ["TopoVolume#2", "TopoVolume#3"]);
     run_json(&mut s, "mesh.size", json!({"targets": vols, "size": 1.0})).expect("size");
     if let Some(h) = hard_v1 {
-        run_json(
-            &mut s,
-            "mesh.scheme",
-            json!({"targets": [vols[0]], "scheme": h}),
-        )
-        .expect("hard");
+        run_json(&mut s, "mesh.scheme", json!({"targets": [vols[0]], "scheme": h})).expect("hard");
     }
     s
 }
 
 fn run_both(s: &mut Session) -> Result<(Hash256, sm_op_api::Delta), sm_op_api::TimelineError> {
-    run_json(
-        s,
-        "mesh.run",
-        json!({"targets": ["TopoVolume#2", "TopoVolume#3"]}),
-    )
+    run_json(s, "mesh.run", json!({"targets": ["TopoVolume#2", "TopoVolume#3"]}))
 }
 
 fn head_record(s: &Session) -> OpRecord {
@@ -243,10 +188,7 @@ fn plan_time_blame_rejects_the_auto_imposer_and_replays() {
     // V1 is hard `triswp` (tri on the cap); V2's best candidate `quadswp` imposes quad on it.
     let strat = DefaultStrategy::with_lists(lists(&["quadswp", "okswp"]));
     let calls = Arc::new(AtomicUsize::new(0));
-    let counting = CountingDefault {
-        inner: strat.clone(),
-        calls: calls.clone(),
-    };
+    let counting = CountingDefault { inner: strat.clone(), calls: calls.clone() };
     let mut s = cut_session_with(sweeps(None, None, None), Some("triswp"), Arc::new(counting));
     run_json(&mut s, "mesh.auto", json!({})).expect("auto replans at plan time");
     assert_eq!(scheme_of(&head_record(&s), "TopoVolume#3"), "okswp");
@@ -268,26 +210,19 @@ fn plan_time_blame_rejects_the_auto_imposer_and_replays() {
     let nodes = s.timeline().path_to_root(head).expect("path");
     assert!(nodes.len() >= 5, "{}", nodes.len());
     for &n in &nodes {
-        let st = s
-            .state_at_from_root(n, &q.control())
-            .expect("replay verifies the recorded hash");
+        let st = s.state_at_from_root(n, &q.control()).expect("replay verifies the recorded hash");
         assert_eq!(st.hash(), s.timeline().get(n).expect("node").check.state);
     }
     assert_eq!(calls.load(Ordering::SeqCst), at_record, "replay: 0 calls");
 
     // (b) apply_record of the stored records under an engine with another strategy.
     let c2 = Arc::new(AtomicUsize::new(0));
-    let eng2 = cut_engine(
-        sweeps(None, None, None),
-        Arc::new(Other { calls: c2.clone() }),
-        DerivedCache::disabled(),
-    );
+    let eng2 = cut_engine(sweeps(None, None, None), Arc::new(Other { calls: c2.clone() }), DerivedCache::disabled());
     let mut st = eng2.registry().new_state();
     let mut saw_auto = false;
     for &n in &nodes {
         let node = s.timeline().get(n).expect("node");
-        eng2.apply_record(&mut st, &node.body.op, &q.control())
-            .expect("replay");
+        eng2.apply_record(&mut st, &node.body.op, &q.control()).expect("replay");
         assert_eq!(st.hash(), node.check.state);
         saw_auto |= node.body.op == auto_rec;
     }
@@ -295,11 +230,7 @@ fn plan_time_blame_rejects_the_auto_imposer_and_replays() {
     assert_eq!(c2.load(Ordering::SeqCst), 0);
 
     // Negative control: no replan allowed gives the planner's own error and changes nothing.
-    let mut c = cut_session(
-        sweeps(None, None, None),
-        Some("triswp"),
-        strat.with_fixed_budget(0),
-    );
+    let mut c = cut_session(sweeps(None, None, None), Some("triswp"), strat.with_fixed_budget(0));
     let before = c.state().hash();
     let e = err_text(run_json(&mut c, "mesh.auto", json!({})));
     assert!(e.contains("no applicable scheme"), "{e}");
@@ -312,8 +243,7 @@ fn the_second_imposed_by_entry_can_be_the_one_blamed() {
     // V2 only, and they conflict on the cap. imposed_by sorts V1 first; rejecting it leaves V1 with
     // no scheme, so the loop must go on to V2's `quadswp`.
     let l = lists(&["triswp", "quadswp", "okswp"]);
-    let build =
-        |strat: DefaultStrategy| cut_session(sweeps(Some(2), Some(3), Some(3)), None, strat);
+    let build = |strat: DefaultStrategy| cut_session(sweeps(Some(2), Some(3), Some(3)), None, strat);
     let mut s = build(DefaultStrategy::with_lists(l.clone()));
     run_json(&mut s, "mesh.auto", json!({})).expect("auto");
     let rec = head_record(&s);

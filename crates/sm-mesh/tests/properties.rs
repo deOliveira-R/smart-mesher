@@ -10,8 +10,8 @@ use sm_mesh::{Mesh, MeshBuilder, Validation};
 use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh};
 use sm_mesh_api::*;
 use sm_testkit::check::{
-    box_carriers, check_mesh_euler, classification_complete, closed_cells, conformity, mesh_euler, mesh_valid,
-    orientation_rule, positive_volumes, watertight,
+    box_carriers, check_mesh_euler, classification_complete, closed_cells, conformity, mesh_euler, mesh_valid, orientation_rule,
+    positive_volumes, watertight,
 };
 use sm_testkit::meshes::{CellSpec, build_mesh};
 use sm_testkit::strategies::{config, hex_block_spec};
@@ -305,11 +305,7 @@ fn faulty<B: MeshBuild>(mut b: B, fault: Fault, alloc: &mut SerialAlloc) -> Resu
                 };
                 first_cells.push(added.cell);
                 let unclassified = matches!(fault, Fault::UnclassifiedCell(x) if x == cell_no);
-                let c = if matches!(fault, Fault::ConflictingCells) && cell_no == 1 {
-                    model(EntityKind::TopoVolume, 2)
-                } else {
-                    vol
-                };
+                let c = if matches!(fault, Fault::ConflictingCells) && cell_no == 1 { model(EntityKind::TopoVolume, 2) } else { vol };
                 if !unclassified {
                     b.set_class(MeshEntityRef::Cell(added.cell), c)?;
                 }
@@ -344,19 +340,11 @@ fn faulty<B: MeshBuild>(mut b: B, fault: Fault, alloc: &mut SerialAlloc) -> Resu
             b.set_face_curve(FaceIx(0), 2, Basis::LagrangeEquispaced, &nodes)?;
         }
         Fault::HighOrderBadNode => {
-            let mut nodes: Vec<NodeRef> = [
-                ix(0, 0, 0),
-                ix(1, 0, 0),
-                ix(1, 1, 0),
-                ix(0, 1, 0),
-                ix(0, 0, 1),
-                ix(1, 0, 1),
-                ix(1, 1, 1),
-                ix(0, 1, 1),
-            ]
-            .iter()
-            .map(|v| NodeRef::Vertex(*v))
-            .collect();
+            let mut nodes: Vec<NodeRef> =
+                [ix(0, 0, 0), ix(1, 0, 0), ix(1, 1, 0), ix(0, 1, 0), ix(0, 0, 1), ix(1, 0, 1), ix(1, 1, 1), ix(0, 1, 1)]
+                    .iter()
+                    .map(|v| NodeRef::Vertex(*v))
+                    .collect();
             nodes.extend(std::iter::repeat_n(NodeRef::Extra(50), 19));
             b.set_high_order(first_cells[0], 2, Basis::LagrangeEquispaced, &nodes)?;
         }
@@ -379,10 +367,7 @@ fn faulty<B: MeshBuild>(mut b: B, fault: Fault, alloc: &mut SerialAlloc) -> Resu
                     for (di, dj, dk) in [(1, 0, 0), (0, 1, 0), (0, 0, 1)] {
                         let (i2, j2, k2) = (i + di, j + dj, k + dk);
                         if i2 < m[0] && j2 < m[1] && k2 < m[2] && !(i == 0 && j == 0 && k == 0 && di == 1) {
-                            b.set_class(
-                                MeshEntityRef::Edge(ix(i, j, k), ix(i2, j2, k2)),
-                                model(EntityKind::TopoFace, 1),
-                            )?;
+                            b.set_class(MeshEntityRef::Edge(ix(i, j, k), ix(i2, j2, k2)), model(EntityKind::TopoFace, 1))?;
                         }
                     }
                 }
@@ -465,8 +450,16 @@ fn the_fault_scripts_really_exercise_failures() {
     }
     // The failures reported are the intended ones.
     assert!(matches!(run(Fault::OpenCell), Err(MeshError::Invalid(v)) if v.iter().any(|x| x.code == ViolationCode::Closedness)));
-    assert!(matches!(run(Fault::VertexOnVolume(0)), Err(MeshError::Invalid(v)) if v.iter().any(|x| x.code == ViolationCode::ClassDimOrder)));
-    assert!(matches!(run(Fault::ActiveChildOfActiveParent(1)), Err(MeshError::Invalid(v)) if v.iter().any(|x| x.code == ViolationCode::Lineage)));
-    assert!(matches!(run(Fault::EdgeAboveItsFaces), Err(MeshError::Invalid(v)) if v.iter().any(|x| x.code == ViolationCode::ClassDimOrder)));
-    assert!(matches!(run(Fault::BoundaryFaceOnVolume(0)), Err(MeshError::Invalid(v)) if v.iter().any(|x| x.code == ViolationCode::ClassKind)));
+    assert!(
+        matches!(run(Fault::VertexOnVolume(0)), Err(MeshError::Invalid(v)) if v.iter().any(|x| x.code == ViolationCode::ClassDimOrder))
+    );
+    assert!(
+        matches!(run(Fault::ActiveChildOfActiveParent(1)), Err(MeshError::Invalid(v)) if v.iter().any(|x| x.code == ViolationCode::Lineage))
+    );
+    assert!(
+        matches!(run(Fault::EdgeAboveItsFaces), Err(MeshError::Invalid(v)) if v.iter().any(|x| x.code == ViolationCode::ClassDimOrder))
+    );
+    assert!(
+        matches!(run(Fault::BoundaryFaceOnVolume(0)), Err(MeshError::Invalid(v)) if v.iter().any(|x| x.code == ViolationCode::ClassKind))
+    );
 }

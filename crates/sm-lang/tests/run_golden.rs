@@ -46,7 +46,8 @@ fn render(name: &str, text: &str) -> String {
 
 #[test]
 fn semantic_diagnostics_match_golden_files() {
-    let mut inputs: Vec<PathBuf> = fs::read_dir(dir()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "smesh")).collect();
+    let mut inputs: Vec<PathBuf> =
+        fs::read_dir(dir()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "smesh")).collect();
     inputs.sort();
     assert!(inputs.len() >= 30, "golden inputs missing");
     let update = std::env::var_os("UPDATE_GOLDEN").is_some();

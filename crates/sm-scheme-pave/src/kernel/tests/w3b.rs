@@ -141,7 +141,8 @@ fn counts_that_break_the_triangle_inequality_stay_a_typed_failure() {
 
 #[test]
 fn a_loop_without_three_corners_is_not_a_corner_region() {
-    let l: Vec<[f64; 2]> = (0..32).map(|i| [(core::f64::consts::TAU * i as f64 / 32.0).cos(), (core::f64::consts::TAU * i as f64 / 32.0).sin()]).collect();
+    let l: Vec<[f64; 2]> =
+        (0..32).map(|i| [(core::f64::consts::TAU * i as f64 / 32.0).cos(), (core::f64::consts::TAU * i as f64 / 32.0).sin()]).collect();
     // Any three nodes of a circle are corners of a bad fill: it is rejected or valid, never wrong.
     if let Some((interior, quads)) = corner::corner_fill(&l) {
         let mut pts = l.clone();
@@ -155,9 +156,7 @@ fn a_loop_without_three_corners_is_not_a_corner_region() {
 fn triangles(cases: &[u64]) -> Vec<(String, Vec<[f64; 2]>)> {
     corpus_polygons(3..4)
         .into_iter()
-        .filter(|(name, _)| {
-            cases.is_empty() || cases.iter().any(|c| name.starts_with(&format!("triangle case {c} ")))
-        })
+        .filter(|(name, _)| cases.is_empty() || cases.iter().any(|c| name.starts_with(&format!("triangle case {c} "))))
         .collect()
 }
 
@@ -239,7 +238,8 @@ fn survey_stars_with_cleanup() {
             })
             .collect();
         let m0 = pave_region(std::slice::from_ref(&l), &id_metric, None, &PaveOptions::default()).expect("star");
-        let m1 = pave_region(std::slice::from_ref(&l), &id_metric, None, &PaveOptions { cleanup: true, ..PaveOptions::default() }).expect("star");
+        let m1 = pave_region(std::slice::from_ref(&l), &id_metric, None, &PaveOptions { cleanup: true, ..PaveOptions::default() })
+            .expect("star");
         assert_eq!(validate(&l, &m1), Vec::<String>::new());
         off = off.min(min_sj(&m0));
         on = on.min(min_sj(&m1));

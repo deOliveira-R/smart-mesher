@@ -11,8 +11,7 @@ use crate::util::{CHUNK, ErrSink, chunk_bounds, nil, prefix, range, split_by_off
 use rayon::prelude::*;
 use sm_core::Point3;
 use sm_mesh_api::{
-    MeshBuild, CellIx, CellShape, Classification, FaceIx, LoopRelation, MAX_FACES, MeshError, Result,
-    SignedFace, VertexIx, loop_relation,
+    CellIx, CellShape, Classification, FaceIx, LoopRelation, MAX_FACES, MeshBuild, MeshError, Result, SignedFace, VertexIx, loop_relation,
 };
 use std::ops::Range;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
@@ -135,11 +134,7 @@ impl Problem {
     /// The error `add_cell_from_vertices` reports for this problem.
     fn to_error(self, dim: sm_mesh_api::MeshDim, nv: usize, shape: CellShape, vs: &[VertexIx]) -> MeshError {
         match self {
-            Problem::Count => MeshError::State(format!(
-                "{shape:?} needs {:?} vertices, got {}",
-                shape.vertex_count(),
-                vs.len()
-            )),
+            Problem::Count => MeshError::State(format!("{shape:?} needs {:?} vertices, got {}", shape.vertex_count(), vs.len())),
             Problem::Dim => MeshError::State(format!("{shape:?} cells do not belong in a {dim:?} mesh")),
             Problem::Loop => {
                 let mut buf = [VertexIx(0); 4];
@@ -196,9 +191,9 @@ impl MeshBuilder {
     /// Add `n = verts.len() / shape.vertex_count()` cells of one template `shape`, `verts` holding
     /// each cell's vertices in template order. See [`MeshBuilder::add_cells_bulk`].
     pub fn add_uniform_cells(&mut self, shape: CellShape, verts: &[VertexIx]) -> Result<Range<usize>> {
-        let k = shape.vertex_count().ok_or_else(|| {
-            MeshError::State(format!("{shape:?} is not a template shape: bulk insertion needs a fixed vertex count"))
-        })?;
+        let k = shape
+            .vertex_count()
+            .ok_or_else(|| MeshError::State(format!("{shape:?} is not a template shape: bulk insertion needs a fixed vertex count")))?;
         if !verts.len().is_multiple_of(k) {
             return Err(MeshError::State(format!("{shape:?} needs {k} vertices per cell, got {}", verts.len())));
         }
@@ -216,21 +211,12 @@ impl MeshBuilder {
     /// every cell in order: same provisional face numbering (order of first appearance), same
     /// cell face lists, same error for the lowest offending cell. On `Err` the builder is
     /// unchanged. Returns the range of new cell indices.
-    pub fn add_cells_bulk(
-        &mut self,
-        shapes: &[CellShape],
-        offsets: &[u64],
-        verts: &[VertexIx],
-    ) -> Result<Range<usize>> {
+    pub fn add_cells_bulk(&mut self, shapes: &[CellShape], offsets: &[u64], verts: &[VertexIx]) -> Result<Range<usize>> {
         let n = shapes.len();
         if self.nfaces() != 0 || self.ncells() != 0 {
             return Err(MeshError::State("bulk insertion needs a builder without faces or cells".into()));
         }
-        if offsets.len() != n + 1
-            || offsets[0] != 0
-            || offsets[n] != verts.len() as u64
-            || offsets.windows(2).any(|w| w[0] > w[1])
-        {
+        if offsets.len() != n + 1 || offsets[0] != 0 || offsets[n] != verts.len() as u64 || offsets.windows(2).any(|w| w[0] > w[1]) {
             return Err(MeshError::State("offsets must be a CSR array over `verts`".into()));
         }
         if n >= u32::MAX as usize - 1 {
@@ -243,9 +229,7 @@ impl MeshBuilder {
         // Validate cells in the order `add_cell_from_vertices` checks them. The lowest invalid
         // cell is found first; face clashes are then resolved only over the cells below it (they
         // depend on valid cells only), so the lowest offending cell wins whatever the kind.
-        let first_bad = (0..n).into_par_iter().position_first(|c| {
-            cell_problem(dim, nv, shapes[c], &verts[range(offsets, c)]).is_some()
-        });
+        let first_bad = (0..n).into_par_iter().position_first(|c| cell_problem(dim, nv, shapes[c], &verts[range(offsets, c)]).is_some());
         let val_err = first_bad.map(|c| {
             let e = cell_problem(dim, nv, shapes[c], &verts[range(offsets, c)]);
             (c, e.unwrap_or(Problem::Corners))
@@ -364,11 +348,7 @@ impl MeshBuilder {
         }
         if let Some(bad) = bad {
             let f = FaceIx(rank(bad.head));
-            return Err(if bad.non_manifold {
-                MeshError::NonManifoldFace(f)
-            } else {
-                MeshError::InconsistentOrientation(f)
-            });
+            return Err(if bad.non_manifold { MeshError::NonManifoldFace(f) } else { MeshError::InconsistentOrientation(f) });
         }
         if nfaces > MAX_FACES {
             return Err(MeshError::TooLarge);
@@ -377,10 +357,8 @@ impl MeshBuilder {
         // Cell face lists (record index == slot in the cell CSR).
         let cell_raw: Vec<AtomicU32> = (0..nr).map(|_| AtomicU32::new(0)).collect();
         (0..nr).into_par_iter().for_each(|i| {
-            let sf = SignedFace::new(
-                FaceIx(rank(hd[i] >> 1)),
-                if hd[i] & 1 == 1 { sm_mesh_api::Side::Right } else { sm_mesh_api::Side::Left },
-            );
+            let sf =
+                SignedFace::new(FaceIx(rank(hd[i] >> 1)), if hd[i] & 1 == 1 { sm_mesh_api::Side::Right } else { sm_mesh_api::Side::Left });
             cell_raw[recs[i].r as usize].store(sf.to_raw(), Relaxed);
         });
         let cell_sf: Vec<SignedFace> = cell_raw.par_iter().map(|a| SignedFace::from_raw(a.load(Relaxed))).collect();
@@ -405,21 +383,18 @@ impl MeshBuilder {
         let mut face_verts = vec![VertexIx(0); face_off[nfaces] as usize];
         {
             let fb = chunk_bounds(nfaces, CHUNK);
-            split_by_offsets(&mut face_verts, &face_off, &fb)
-                .into_par_iter()
-                .zip(fb.par_windows(2))
-                .for_each(|(s, w)| {
-                    let base = face_off[w[0]] as usize;
-                    for j in w[0]..w[1] {
-                        let (r, c) = (head_r[j], head_c[j] as usize);
-                        let lf = shapes[c].local_faces()[(r - rbase[c]) as usize];
-                        let vs = &verts[range(offsets, c)];
-                        let at = face_off[j] as usize - base;
-                        for (q, &i) in lf.iter().enumerate() {
-                            s[at + q] = vs[i as usize];
-                        }
+            split_by_offsets(&mut face_verts, &face_off, &fb).into_par_iter().zip(fb.par_windows(2)).for_each(|(s, w)| {
+                let base = face_off[w[0]] as usize;
+                for j in w[0]..w[1] {
+                    let (r, c) = (head_r[j], head_c[j] as usize);
+                    let lf = shapes[c].local_faces()[(r - rbase[c]) as usize];
+                    let vs = &verts[range(offsets, c)];
+                    let at = face_off[j] as usize - base;
+                    for (q, &i) in lf.iter().enumerate() {
+                        s[at + q] = vs[i as usize];
                     }
-                });
+                }
+            });
         }
         // Face cells: the head's cell on the left; a second record sits on the head's left or
         // right (builder sides are relative to the head's loop; `finish` normalises them).
@@ -429,10 +404,8 @@ impl MeshBuilder {
             let j = rank(hd[i] >> 1) as usize;
             cells_of_face[2 * j + (hd[i] & 1) as usize].store(recs[i].c, Relaxed);
         });
-        let face_cells: Vec<[u32; 2]> = (0..nfaces)
-            .into_par_iter()
-            .map(|j| [cells_of_face[2 * j].load(Relaxed), cells_of_face[2 * j + 1].load(Relaxed)])
-            .collect();
+        let face_cells: Vec<[u32; 2]> =
+            (0..nfaces).into_par_iter().map(|j| [cells_of_face[2 * j].load(Relaxed), cells_of_face[2 * j + 1].load(Relaxed)]).collect();
         let face_sides: Vec<u8> = face_cells.par_iter().map(|c| 1 | if c[1] != CellIx::NONE { 2 } else { 0 }).collect();
         // First cell using each vertex.
         let first: Vec<AtomicU32> = (0..nv).map(|_| AtomicU32::new(CellIx::NONE)).collect();
@@ -479,10 +452,7 @@ impl MeshBuilder {
             if dim.accepts_cell(c.entity.kind()) {
                 Ok(())
             } else {
-                Err(MeshError::BadClassification(format!(
-                    "cells of a {dim:?} mesh cannot be classified on {:?}",
-                    c.entity.kind()
-                )))
+                Err(MeshError::BadClassification(format!("cells of a {dim:?} mesh cannot be classified on {:?}", c.entity.kind())))
             }
         };
         let col = classify_col(self.ncells(), &f, check, &self.cclass)?;

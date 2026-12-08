@@ -508,11 +508,23 @@ impl FacetInput {
                 let mut unsealed = None;
                 let (code, msg, fix) = if e.fwd + e.bwd == 1 {
                     unsealed = Some(UnsealedEdge { volume: vol, surfaces: e.face.into_iter().collect(), at: mid, gap: len });
-                    ("facet.open_edge", "edge belongs to one triangle only (gap in the boundary)", "imprint and merge the touching volumes, or re-tessellate so shared curves use one polyline")
+                    (
+                        "facet.open_edge",
+                        "edge belongs to one triangle only (gap in the boundary)",
+                        "imprint and merge the touching volumes, or re-tessellate so shared curves use one polyline",
+                    )
                 } else if e.fwd + e.bwd > 2 {
-                    ("facet.nonmanifold_edge", "edge shared by more than two triangles of this volume", "check for a baffle or duplicate face")
+                    (
+                        "facet.nonmanifold_edge",
+                        "edge shared by more than two triangles of this volume",
+                        "check for a baffle or duplicate face",
+                    )
                 } else {
-                    ("facet.inconsistent_orientation", "two triangles traverse the edge in the same direction", "flip the face sense in the B-rep or the facet winding")
+                    (
+                        "facet.inconsistent_orientation",
+                        "two triangles traverse the edge in the same direction",
+                        "flip the face sense in the B-rep or the facet winding",
+                    )
                 };
                 let mut issue = BuildIssue::new(code, msg).with_entity(vol).at(mid).suggest(fix);
                 if unsealed.is_some() {
@@ -560,7 +572,13 @@ pub struct BrepInput<'a> {
 
 impl<'a> BrepInput<'a> {
     /// Construct (the type is `#[non_exhaustive]`).
-    pub fn new(topo: &'a dyn TopologyView, geom: &'a dyn GeomStore, facets: &'a FacetInput, refine: SurfaceRefine, boundaries: &'a BoundarySpec) -> Self {
+    pub fn new(
+        topo: &'a dyn TopologyView,
+        geom: &'a dyn GeomStore,
+        facets: &'a FacetInput,
+        refine: SurfaceRefine,
+        boundaries: &'a BoundarySpec,
+    ) -> Self {
         Self { topo, geom, facets, refine, boundaries }
     }
 }
@@ -769,7 +787,11 @@ mod tests {
         assert_eq!(la.content_hash(), la.content_hash());
         assert_ne!(la.content_hash(), a.content_hash());
         // A different graph over the same leaf moves it too.
-        let two = WorldSpec::new(vec![ComponentKind::Leaf { input: 0 }, ComponentKind::Leaf { input: 0 }], ComponentId::new(1), InstancePolicy::default());
+        let two = WorldSpec::new(
+            vec![ComponentKind::Leaf { input: 0 }, ComponentKind::Leaf { input: 0 }],
+            ComponentId::new(1),
+            InstancePolicy::default(),
+        );
         let leaves = [la];
         assert_ne!(HierInput::new(&spec, &leaves, &bc).content_hash(), HierInput::new(&two, &leaves, &bc).content_hash());
         // The leaf count is mixed in.
@@ -803,7 +825,11 @@ mod tests {
         f.face.pop();
         let issues = f.check_watertight();
         assert_eq!(issues.len(), 3);
-        assert!(issues.iter().all(|i| i.code == "facet.open_edge" && i.entity == Some(vol(1)) && i.location.is_some() && i.gap.is_some_and(|g| g > 0.0)));
+        assert!(
+            issues
+                .iter()
+                .all(|i| i.code == "facet.open_edge" && i.entity == Some(vol(1)) && i.location.is_some() && i.gap.is_some_and(|g| g > 0.0))
+        );
         // The three open edges are the edges of the missing face (1,2,3): each of length sqrt(2).
         let gaps: Vec<f64> = f.unsealed_edges().iter().map(|u| u.gap).collect();
         assert_eq!(gaps.len(), 3);

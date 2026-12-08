@@ -9,8 +9,8 @@ use sm_core::{EntityId, EntityKind, Point3};
 use sm_mesh_api::MeshRead;
 use sm_rt::{MeshTracker, MeshTrackerBuilder};
 use sm_rt_api::{
-    BoundaryDef, BoundarySelector, BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, FlightInput, FlightOptions, ModePolicy, NodeId, PartitionOptions,
-    RegionRule, Scratch, TraceEnd, TrackMode, Tracker,
+    BoundaryDef, BoundarySelector, BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, FlightInput, FlightOptions, ModePolicy,
+    NodeId, PartitionOptions, RegionRule, Scratch, TraceEnd, TrackMode, Tracker,
 };
 
 pub fn popts(leaf_cells: u32, jump: bool) -> PartitionOptions {

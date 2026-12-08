@@ -57,7 +57,16 @@ fn curved_vacuum_boundaries_are_clean_even_with_strict_gaps() {
 
 #[test]
 fn exit_2_for_unreadable_decks_and_bad_usage() {
-    for args in [vec!["check", "unsupported"], vec!["check", "parse"], vec!["check"], vec!["frobnicate", "ok"], vec!["check", "ok", "--format", "mcnp"], vec!["check", "ok", "--samples", "10"], vec!["check", "ok", "--nope"], vec!["check", "ok", "--names", "x=y"]] {
+    for args in [
+        vec!["check", "unsupported"],
+        vec!["check", "parse"],
+        vec!["check"],
+        vec!["frobnicate", "ok"],
+        vec!["check", "ok", "--format", "mcnp"],
+        vec!["check", "ok", "--samples", "10"],
+        vec!["check", "ok", "--nope"],
+        vec!["check", "ok", "--names", "x=y"],
+    ] {
         let (code, _, err) = smcsg(&args);
         assert_eq!(code, 2, "{args:?}: {err}");
         assert!(err.starts_with("error:"), "{err}");

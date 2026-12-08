@@ -7,8 +7,8 @@ use crate::le::{self, f64_bytes, index_bytes, pack, pack_slice};
 use crate::report::LossReport;
 use rayon::prelude::*;
 use sm_mesh_api::{
-    CellIx, CellShape, Classification, ExtrusionMap, FaceIx, LevelMap, MeshDim, MeshEntityKind, MeshRead, NO_CELL, Param, SetMembers, TagValues,
-    connectivity_hash, geometry_hash, topology_hash,
+    CellIx, CellShape, Classification, ExtrusionMap, FaceIx, LevelMap, MeshDim, MeshEntityKind, MeshRead, NO_CELL, Param, SetMembers,
+    TagValues, connectivity_hash, geometry_hash, topology_hash,
 };
 use std::borrow::Cow;
 use std::io::Write;
@@ -39,7 +39,15 @@ pub struct SmshWriter<'a> {
 impl<'a> SmshWriter<'a> {
     /// A writer for `mesh` with no metadata attached.
     pub fn new(mesh: &'a dyn MeshRead) -> Self {
-        Self { mesh, provenance: None, decks: Vec::new(), level_maps: Vec::new(), extrusions: Vec::new(), element_types: Vec::new(), hashes: true }
+        Self {
+            mesh,
+            provenance: None,
+            decks: Vec::new(),
+            level_maps: Vec::new(),
+            extrusions: Vec::new(),
+            element_types: Vec::new(),
+            hashes: true,
+        }
     }
 
     /// Record the op-timeline hash that produced the mesh.
@@ -191,7 +199,9 @@ impl<'a> SmshWriter<'a> {
         push("cell_active", Dtype::U8, n1(nc), pack(nc, |c| u8::from(m.cell_active(CellIx::new(c)))).into());
 
         // Classification.
-        let cls = |k: MeshEntityKind, n: usize| -> Vec<Classification> { (0..n).into_par_iter().map(|i| m.classification(k, i as u32)).collect() };
+        let cls = |k: MeshEntityKind, n: usize| -> Vec<Classification> {
+            (0..n).into_par_iter().map(|i| m.classification(k, i as u32)).collect()
+        };
         let vcls = cls(MeshEntityKind::Vertex, nv);
         let fcls = cls(MeshEntityKind::Face, nf);
         let ccls = cls(MeshEntityKind::Cell, nc);
@@ -256,16 +266,45 @@ impl<'a> SmshWriter<'a> {
             None => None,
         };
         if let Some(g) = cache {
-            if g.face_area.len() != nf || g.face_centroid.len() != nf || g.face_apex.len() != nf || g.cell_volume.len() != nc || g.cell_centroid.len() != nc {
+            if g.face_area.len() != nf
+                || g.face_centroid.len() != nf
+                || g.face_apex.len() != nf
+                || g.cell_volume.len() != nc
+                || g.cell_centroid.len() != nc
+            {
                 return Err(bad("geometry cache disagrees with the entity counts".into()));
             }
             let v3 = |n: usize, f: &(dyn Fn(usize) -> [f64; 3] + Sync)| pack(3 * n, |i| f(i / 3)[i % 3]);
-            push("gc_face_area", Dtype::F64, vec![nf as u64, 3], v3(nf, &|i| [g.face_area[i].x, g.face_area[i].y, g.face_area[i].z]).into());
-            push("gc_face_centroid", Dtype::F64, vec![nf as u64, 3], v3(nf, &|i| [g.face_centroid[i].x, g.face_centroid[i].y, g.face_centroid[i].z]).into());
-            push("gc_face_apex", Dtype::F64, vec![nf as u64, 3], v3(nf, &|i| [g.face_apex[i].x, g.face_apex[i].y, g.face_apex[i].z]).into());
+            push(
+                "gc_face_area",
+                Dtype::F64,
+                vec![nf as u64, 3],
+                v3(nf, &|i| [g.face_area[i].x, g.face_area[i].y, g.face_area[i].z]).into(),
+            );
+            push(
+                "gc_face_centroid",
+                Dtype::F64,
+                vec![nf as u64, 3],
+                v3(nf, &|i| [g.face_centroid[i].x, g.face_centroid[i].y, g.face_centroid[i].z]).into(),
+            );
+            push(
+                "gc_face_apex",
+                Dtype::F64,
+                vec![nf as u64, 3],
+                v3(nf, &|i| [g.face_apex[i].x, g.face_apex[i].y, g.face_apex[i].z]).into(),
+            );
             push("gc_cell_volume", Dtype::F64, n1(nc), Cow::Owned(f64_bytes(&g.cell_volume).into_owned()));
-            push("gc_cell_centroid", Dtype::F64, vec![nc as u64, 3], v3(nc, &|i| [g.cell_centroid[i].x, g.cell_centroid[i].y, g.cell_centroid[i].z]).into());
-            gc_info = Some(GeometryCacheInfo { rule: g.rule.clone(), connectivity_hash: hex(g.connectivity_hash), coordinate_hash: hex(g.coordinate_hash) });
+            push(
+                "gc_cell_centroid",
+                Dtype::F64,
+                vec![nc as u64, 3],
+                v3(nc, &|i| [g.cell_centroid[i].x, g.cell_centroid[i].y, g.cell_centroid[i].z]).into(),
+            );
+            gc_info = Some(GeometryCacheInfo {
+                rule: g.rule.clone(),
+                connectivity_hash: hex(g.connectivity_hash),
+                coordinate_hash: hex(g.coordinate_hash),
+            });
         }
 
         // Sets and tags.
@@ -278,12 +317,21 @@ impl<'a> SmshWriter<'a> {
                 SetMembers::Sides(_) => "side_set",
                 SetMembers::ShellSides(_) => "shell_side_set",
                 SetMembers::Points(_) => "point_set",
-                _ => return Err(MeshioError::Unsupported(format!("set '{}' has a members variant unknown to this format version", s.name))),
+                _ => {
+                    return Err(MeshioError::Unsupported(format!("set '{}' has a members variant unknown to this format version", s.name)));
+                }
             };
             let array = format!("set.{i}");
             let raw = s.members.raw();
             push(&array, Dtype::U32, n1(raw.len()), pack_slice(&raw).into());
-            sets.push(SetInfo { id: s.id.to_string(), name: s.name.clone(), label: s.label, members: s.members.code(), role: role.into(), array });
+            sets.push(SetInfo {
+                id: s.id.to_string(),
+                name: s.name.clone(),
+                label: s.label,
+                members: s.members.code(),
+                role: role.into(),
+                array,
+            });
         }
         let mut tags = Vec::new();
         for (i, t) in m.tags().iter().enumerate() {
@@ -292,7 +340,12 @@ impl<'a> SmshWriter<'a> {
                 MeshEntityKind::Edge => "edge",
                 MeshEntityKind::Face => "face",
                 MeshEntityKind::Cell => "cell",
-                _ => return Err(MeshioError::Unsupported(format!("tag '{}' targets an entity kind unknown to this format version", t.name))),
+                _ => {
+                    return Err(MeshioError::Unsupported(format!(
+                        "tag '{}' targets an entity kind unknown to this format version",
+                        t.name
+                    )));
+                }
             };
             let array = format!("tag.{i}");
             match &t.values {
@@ -327,7 +380,8 @@ impl<'a> SmshWriter<'a> {
             if id != lm.fine_id() && id != lm.coarse_id() {
                 return Err(bad(format!("level map {i} is not attached to mesh {id}")));
             }
-            let (own_hash, own_len) = if id == lm.fine_id() { (lm.fine_hash(), lm.fine_len()) } else { (lm.coarse_hash(), lm.coarse_len()) };
+            let (own_hash, own_len) =
+                if id == lm.fine_id() { (lm.fine_hash(), lm.fine_len()) } else { (lm.coarse_hash(), lm.coarse_len()) };
             if hash != Some(own_hash) || own_len != nc {
                 return Err(stale(format!("level map {i}")));
             }
@@ -426,8 +480,11 @@ impl<'a> SmshWriter<'a> {
         // (set index, type name, shape) per record, one record per set.
         let mut recs: Vec<(usize, &str, CellShape)> = Vec::new();
         for (set, ty) in &self.element_types {
-            let shape = element_type_shape(ty)
-                .ok_or_else(|| MeshioError::Unsupported(format!("element type '{ty}' (set '{set}') is not a .smsh element type; use POLYHEDRON / POLYGON, not NFACED / NSIDED")))?;
+            let shape = element_type_shape(ty).ok_or_else(|| {
+                MeshioError::Unsupported(format!(
+                    "element type '{ty}' (set '{set}') is not a .smsh element type; use POLYHEDRON / POLYGON, not NFACED / NSIDED"
+                ))
+            })?;
             let Some(si) = m.sets().iter().position(|s| s.name == *set) else {
                 return Err(bad(format!("element type '{ty}' names unknown set '{set}'")));
             };
@@ -478,7 +535,14 @@ impl<'a> SmshWriter<'a> {
                 }
             }
         }
-        Ok(recs.iter().map(|(si, ty, shape)| ElementTypeInfo { set: m.sets()[*si].name.clone(), element_type: (*ty).to_string(), shape: shape.code() }).collect())
+        Ok(recs
+            .iter()
+            .map(|(si, ty, shape)| ElementTypeInfo {
+                set: m.sets()[*si].name.clone(),
+                element_type: (*ty).to_string(),
+                shape: shape.code(),
+            })
+            .collect())
     }
 }
 

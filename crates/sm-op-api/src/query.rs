@@ -27,18 +27,12 @@ pub struct QueryCtx<'a> {
 impl<'a> QueryCtx<'a> {
     /// Build a context (the engine does this in `Engine::run_query`).
     pub fn new(services: &'a Services, cache: &'a DerivedCache, control: Control<'a>) -> Self {
-        Self {
-            services,
-            cache,
-            control,
-        }
+        Self { services, cache, control }
     }
 
     /// Look up an injected service.
     pub fn service<S: Any + Send + Sync>(&self) -> Result<&'a S, OpError> {
-        self.services
-            .get::<S>()
-            .ok_or(OpError::MissingService(std::any::type_name::<S>()))
+        self.services.get::<S>().ok_or(OpError::MissingService(std::any::type_name::<S>()))
     }
 
     /// The session's derived cache.
@@ -56,11 +50,7 @@ impl<'a> QueryCtx<'a> {
         if self.control.cancel.is_cancelled() {
             return Err(OpError::Cancelled);
         }
-        let f = if total == 0 {
-            1.0
-        } else {
-            (done as f64 / total as f64).clamp(0.0, 1.0) as f32
-        };
+        let f = if total == 0 { 1.0 } else { (done as f64 / total as f64).clamp(0.0, 1.0) as f32 };
         self.control.progress.report(f, msg);
         Ok(())
     }
@@ -140,12 +130,7 @@ pub struct QueryInfoOwned {
 
 impl From<&QueryInfo> for QueryInfoOwned {
     fn from(q: &QueryInfo) -> Self {
-        Self {
-            name: q.name.clone(),
-            tool_name: q.tool_name.clone(),
-            schema: q.schema.clone(),
-            output_schema: q.output_schema.clone(),
-        }
+        Self { name: q.name.clone(), tool_name: q.tool_name.clone(), schema: q.schema.clone(), output_schema: q.output_schema.clone() }
     }
 }
 

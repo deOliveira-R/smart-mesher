@@ -10,7 +10,17 @@ use common::*;
 fn overview_groups_ops_and_queries_by_namespace() {
     let r = registry();
     let o = overview(&r);
-    for want in ["ops:", "queries:", "[model]", "[intent]", "[mesh]", "[core]", "model.create_brick(x, y, z, name?)", "Create a brick: a body with one volume and six faces.", "model.count(kind?)"] {
+    for want in [
+        "ops:",
+        "queries:",
+        "[model]",
+        "[intent]",
+        "[mesh]",
+        "[core]",
+        "model.create_brick(x, y, z, name?)",
+        "Create a brick: a body with one volume and six faces.",
+        "model.count(kind?)",
+    ] {
         assert!(o.contains(want), "{want:?} missing from:\n{o}");
     }
     // Ops are listed before queries.
@@ -22,7 +32,15 @@ fn overview_groups_ops_and_queries_by_namespace() {
 fn op_help_comes_from_the_schema() {
     let r = registry();
     let h = op_help(&r, "intent.set_size").unwrap();
-    for want in ["intent.set_size  (op, version 1)", "Set the target element size on entities.", "intent.set_size(ids: [id], size: number)", "ids", "required", "Entities that get the size.", "Target size."] {
+    for want in [
+        "intent.set_size  (op, version 1)",
+        "Set the target element size on entities.",
+        "intent.set_size(ids: [id], size: number)",
+        "ids",
+        "required",
+        "Entities that get the size.",
+        "Target size.",
+    ] {
         assert!(h.contains(want), "{want:?} missing from:\n{h}");
     }
     let m = op_help(&r, "mesh.run").unwrap();
@@ -70,7 +88,8 @@ fn help_statements_emit_help_events() {
     let mut it = sm_lang::Interpreter::new(&mut h, sm_lang::Options::default());
     let rep = it.run_source("h", "help\nhelp mesh.run\nhelp language\nalias m = mesh.run\nhelp m\n");
     assert!(rep.ok(), "{:?}", rep.diagnostics);
-    let texts: Vec<&str> = rep.events.iter().filter_map(|e| if let sm_lang::Event::Help { text, .. } = e { Some(text.as_str()) } else { None }).collect();
+    let texts: Vec<&str> =
+        rep.events.iter().filter_map(|e| if let sm_lang::Event::Help { text, .. } = e { Some(text.as_str()) } else { None }).collect();
     assert_eq!(texts.len(), 4);
     assert!(texts[0].contains("[model]") && texts[1].contains("\"map\" | \"pave\"") && texts[3] == texts[1]);
     let rep = it.run_source("h2", "help nope.nope");

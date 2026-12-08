@@ -7,8 +7,8 @@ use sm_mesh_api::reference::ReferenceBuilder;
 use sm_mesh_api::{FaceIx, FaceKind, MeshRead, SerialAlloc, validate};
 use sm_scheme_api::stubs::{brick_setup, registry as stub_registry};
 use sm_scheme_api::{
-    Driver, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker,
-    ReferenceIntervalSolver, SchemeChoice, Sequential, WholeFaces,
+    Driver, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice,
+    Sequential, WholeFaces,
 };
 
 /// The stubs plus this crate's schemes: no name collides (this crate never registers `tri`).
@@ -36,9 +36,7 @@ fn acc8_brick_surface_with_trimesh_is_closed_valid_and_exact() {
         intent.set_scheme(f, SchemeChoice::new("trimesh", Firmness::Hard));
     }
     let run = |exec: &dyn sm_scheme_api::Executor| {
-        driver
-            .mesh(&input, &intent, exec, ReferenceBuilder::surface(), &mut SerialAlloc::new())
-            .expect("surface mesh")
+        driver.mesh(&input, &intent, exec, ReferenceBuilder::surface(), &mut SerialAlloc::new()).expect("surface mesh")
     };
     let out = run(&Sequential);
     let m = &out.finished.mesh;
@@ -69,12 +67,7 @@ fn acc8_brick_surface_with_trimesh_is_closed_valid_and_exact() {
 #[test]
 fn acc8_planar_face_with_two_embedded_edges_conforms() {
     let mut fx = sm_testkit::topo::planar_face(&sm_testkit::loops2d::square(), 0.0).unwrap();
-    let (wires, _) = embed_wires(
-        &mut fx,
-        0.0,
-        &[([0.2, 0.3], [0.8, 0.3]), ([0.3, 0.6], [0.7, 0.9])],
-        &[],
-    );
+    let (wires, _) = embed_wires(&mut fx, 0.0, &[([0.2, 0.3], [0.8, 0.3]), ([0.3, 0.6], [0.7, 0.9])], &[]);
     let mut counts = counts_for(&fx, 0.1);
     counts.push((wires[0], 6));
     counts.push((wires[1], 4));

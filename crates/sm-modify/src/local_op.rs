@@ -71,7 +71,9 @@ pub struct RefineLocal {
 fn refuse(e: LocalError) -> OpError {
     match e {
         LocalError::HighOrder => OpError::Unsupported(e.to_string()),
-        LocalError::Mesh(_) | LocalError::Inconsistent(_) | LocalError::EdgeClass(_) | LocalError::TooLarge => OpError::Failed(e.to_string()),
+        LocalError::Mesh(_) | LocalError::Inconsistent(_) | LocalError::EdgeClass(_) | LocalError::TooLarge => {
+            OpError::Failed(e.to_string())
+        }
         e => OpError::Invalid(e.to_string()),
     }
 }
@@ -84,7 +86,8 @@ fn select(src: &dyn MeshRead, op: &RefineLocal) -> Result<Vec<bool>, OpError> {
     match (&op.cell_set, &op.tag) {
         (Some(name), None) => {
             let set = src.sets().iter().find(|s| s.name == *name).ok_or_else(|| {
-                let names: Vec<&str> = src.sets().iter().filter(|s| matches!(s.members, SetMembers::Cells(_))).map(|s| s.name.as_str()).collect();
+                let names: Vec<&str> =
+                    src.sets().iter().filter(|s| matches!(s.members, SetMembers::Cells(_))).map(|s| s.name.as_str()).collect();
                 OpError::Invalid(format!("the mesh has no set `{name}` (cell sets: {names:?})"))
             })?;
             let SetMembers::Cells(cells) = &set.members else {
@@ -152,7 +155,8 @@ impl TypedOp for RefineLocal {
         let mut alloc: SerialAlloc = alloc0.clone();
         let opts = LocalOptions { selected: &mask, levels, balance: self.balance != Some(false), project: self.project != Some(false) };
         let r = refine_local(src, Some(model.topo()), &opts, MeshBuilder::new(), &mut alloc).map_err(refuse)?;
-        let map = LevelMap::new(&r.finished.mesh, src, r.coarse_of.clone(), Some(r.face_map.clone())).map_err(|e| OpError::Failed(e.to_string()))?;
+        let map = LevelMap::new(&r.finished.mesh, src, r.coarse_of.clone(), Some(r.face_map.clone()))
+            .map_err(|e| OpError::Failed(e.to_string()))?;
         let (sj0, vol0) = quality(src);
         let (sj1, vol1) = quality(&r.finished.mesh);
         let ((er0, _), (er1, er1p)) = (max_edge_ratio(src), max_edge_ratio(&r.finished.mesh));
@@ -209,8 +213,8 @@ impl TypedOp for RefineLocal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sm_mesh_api::reference::hex_block_with_edges;
     use sm_mesh_api::MeshEdit;
+    use sm_mesh_api::reference::hex_block_with_edges;
 
     #[test]
     fn tag_threshold_selects_the_cells_at_or_above_it_for_real_and_integer_columns() {

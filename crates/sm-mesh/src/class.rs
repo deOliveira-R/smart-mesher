@@ -3,9 +3,7 @@
 use crate::util::CHUNK;
 use rayon::prelude::*;
 use sm_core::EntityId;
-use sm_mesh_api::{
-    CellIx, ClassSet, Classification, EdgeIx, EdgeTable, FaceIx, Param, VertexIx,
-};
+use sm_mesh_api::{CellIx, ClassSet, Classification, EdgeIx, EdgeTable, FaceIx, Param, VertexIx};
 use std::collections::BTreeMap;
 
 /// One classification per entity: the model/partition entity densely (8 bytes), the parametric
@@ -18,10 +16,7 @@ pub(crate) struct ClassCol {
 
 impl ClassCol {
     pub(crate) fn get(&self, i: usize) -> Classification {
-        Classification {
-            entity: self.ent[i],
-            param: self.param.get(&(i as u32)).copied().unwrap_or(Param::None),
-        }
+        Classification { entity: self.ent[i], param: self.param.get(&(i as u32)).copied().unwrap_or(Param::None) }
     }
     pub(crate) fn set(&mut self, i: usize, c: Classification) {
         self.ent[i] = c.entity;

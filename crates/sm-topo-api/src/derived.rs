@@ -5,7 +5,9 @@
 //! entry of it (named by a stable [`CoedgeKey`]), `Shell` = a ring of a volume row, `FaceUse` =
 //! one `(volume, face, side)`.
 
-use crate::types::{Carrier, CellFlags, CoedgeKey, CoedgeKind, Dim, EntityState, FaceId, FacePair, Incidence, Region, Sense, Side, VolumeId};
+use crate::types::{
+    Carrier, CellFlags, CoedgeKey, CoedgeKind, Dim, EntityState, FaceId, FacePair, Incidence, Region, Sense, Side, VolumeId,
+};
 use crate::view::TopologyView;
 use sm_core::{EntityId, Point3};
 use sm_geom_api::{Crossing, RayHit};
@@ -334,7 +336,8 @@ pub trait TopologyViewExt: TopologyView {
 
     /// Edges used twice by `face` with opposite senses (periodic seams), ascending.
     fn seam_edges(&self, face: EntityId) -> SmallVec<[EntityId; 2]> {
-        let mut seen: SmallVec<[(EntityId, Side); 8]> = self.loops(face).flat_map(|l| l.entries.iter().map(|e| (e.cell, e.side)).collect::<SmallVec<[_; 8]>>()).collect();
+        let mut seen: SmallVec<[(EntityId, Side); 8]> =
+            self.loops(face).flat_map(|l| l.entries.iter().map(|e| (e.cell, e.side)).collect::<SmallVec<[_; 8]>>()).collect();
         seen.sort();
         let mut out: SmallVec<[EntityId; 2]> = SmallVec::new();
         for w in seen.windows(2) {
@@ -347,7 +350,12 @@ pub trait TopologyViewExt: TopologyView {
 
     /// Edges embedded (as wires) in the interior of a face, volume or body.
     fn wire_edges(&self, parent: EntityId) -> impl Iterator<Item = EntityId> + '_ {
-        self.boundary(parent).iter().filter(move |e| self.dim_of(e.cell) == Some(Dim::Edge) && (e.ring == Incidence::EMBEDDED || self.dim_of(parent) == Some(Dim::Body))).map(|e| e.cell)
+        self.boundary(parent)
+            .iter()
+            .filter(move |e| {
+                self.dim_of(e.cell) == Some(Dim::Edge) && (e.ring == Incidence::EMBEDDED || self.dim_of(parent) == Some(Dim::Body))
+            })
+            .map(|e| e.cell)
     }
 
     /// The closure of a cell: itself plus all lower cells it is built from, ascending.

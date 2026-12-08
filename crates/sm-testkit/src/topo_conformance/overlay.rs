@@ -1,11 +1,10 @@
 //! Conformance scenarios: The decomposition overlay over a face-split host.
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop)]
 
-
+use super::{Mk, Scenario, Sys};
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
 use sm_geom_api::{CurveDef, Interval, Line};
 use sm_topo_api::fixtures::{self, BrickIds, with_op};
-use super::{Mk, Scenario, Sys};
 use sm_topo_api::*;
 use std::sync::Arc;
 
@@ -25,8 +24,16 @@ fn brick_with_split_top<E: Sys>(make: &Mk<E>) -> (E, BrickIds, [EntityId; 2], En
     let mut t = make(None);
     let b = with_op(&mut t, OpId(1), |t| fixtures::brick(t, Point3::new(0.0, 0.0, 0.0), [1.0; 3])).unwrap();
     let (halves, chord) = with_op(&mut t, OpId(2), |t| {
-        let line = t.shapes_mut().unwrap().add_curve(CurveDef::Line(Line::new(Point3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 1.0, 0.0)).unwrap())).unwrap();
-        let chord = t.make_edge(b.vertices[4], b.vertices[7], Some(CurveCarrier { curve: line, range: Interval::new(0.0, 2f64.sqrt()), sense: Sense::Forward }))?;
+        let line = t
+            .shapes_mut()
+            .unwrap()
+            .add_curve(CurveDef::Line(Line::new(Point3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 1.0, 0.0)).unwrap()))
+            .unwrap();
+        let chord = t.make_edge(
+            b.vertices[4],
+            b.vertices[7],
+            Some(CurveCarrier { curve: line, range: Interval::new(0.0, 2f64.sqrt()), sense: Sense::Forward }),
+        )?;
         Ok((t.split_face(b.faces[5], FaceCut::Chord { edge: chord }, InnerLoopAssign::None)?, chord))
     })
     .unwrap();
@@ -172,7 +179,12 @@ pub(super) fn partitions_use_real_cut_geometry_and_undo_in_dependency_order<E: S
     assert!(matches!(ov.face_moments(c0), Err(QueryError::Unsupported(_))));
     assert_eq!(host.canonical_hash(), h0);
     // The chord curve lives in the overlay's own geometry layer.
-    let chord = ov.coedges(c0).chain(ov.coedges(c1)).map(|c| c.key.edge).find(|e| e.kind() == EntityKind::PartitionEdge && !halves.contains(e)).unwrap();
+    let chord = ov
+        .coedges(c0)
+        .chain(ov.coedges(c1))
+        .map(|c| c.key.edge)
+        .find(|e| e.kind() == EntityKind::PartitionEdge && !halves.contains(e))
+        .unwrap();
     let Carrier::Curve(cc) = ov.carrier(chord) else { panic!() };
     assert!(ov.shapes().curve(cc.curve).is_some() && host.shapes().curve(cc.curve).is_none());
     assert_eq!(ov.shapes().curve_count(), host.shapes().curve_count() + 1);
@@ -233,10 +245,16 @@ pub(super) fn overlay_is_object_safe_and_usable_as_a_view<E: Sys>(make: &Mk<E>) 
 
 pub(super) fn scenarios<E: Sys>() -> Vec<Scenario<E>> {
     vec![
-        ("composite_hides_the_interior_without_touching_the_host_and_undo_restores_it", composite_hides_the_interior_without_touching_the_host_and_undo_restores_it::<E>),
+        (
+            "composite_hides_the_interior_without_touching_the_host_and_undo_restores_it",
+            composite_hides_the_interior_without_touching_the_host_and_undo_restores_it::<E>,
+        ),
         ("composite_rejections", composite_rejections::<E>),
         ("composite_rejects_different_volumes_sides_and_foreign_edges", composite_rejects_different_volumes_sides_and_foreign_edges::<E>),
-        ("partitions_use_real_cut_geometry_and_undo_in_dependency_order", partitions_use_real_cut_geometry_and_undo_in_dependency_order::<E>),
+        (
+            "partitions_use_real_cut_geometry_and_undo_in_dependency_order",
+            partitions_use_real_cut_geometry_and_undo_in_dependency_order::<E>,
+        ),
         ("stale_overlays_are_detected_and_can_be_rebased", stale_overlays_are_detected_and_can_be_rebased::<E>),
         ("overlay_is_object_safe_and_usable_as_a_view", overlay_is_object_safe_and_usable_as_a_view::<E>),
     ]

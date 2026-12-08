@@ -1,8 +1,8 @@
 //! Recognise exact disks and annuli among planar faces: fit the circle(s) and the square from
 //! the loops' geometry, in a face-oriented frame. Pure geometry, no meshing.
 
-use sm_fmath::FMath;
 use sm_core::{EntityId, Point3};
+use sm_fmath::FMath;
 use sm_scheme_api::geom;
 use sm_topo_api::{CoedgeKey, TopologyView};
 use std::f64::consts::{PI, TAU};
@@ -118,8 +118,7 @@ pub(crate) fn analyze(t: &dyn TopologyView, f: EntityId) -> Result<Shape, String
         return Err(format!("{} boundary loops; the O-grid needs a disk or an annulus", loops.len()));
     }
     let samples: Vec<Vec<V3>> = loops.iter().map(|l| loop_samples(t, l)).collect::<Result<_, _>>()?;
-    let n = geom::face_normal(t, f, Point3::new(samples[0][0][0], samples[0][0][1], samples[0][0][2]))
-        .map_err(|e| e.to_string())?;
+    let n = geom::face_normal(t, f, Point3::new(samples[0][0][0], samples[0][0][1], samples[0][0][2])).map_err(|e| e.to_string())?;
     let n = arr(Point3::new(n.x, n.y, n.z));
     // Planar: the oriented face normal agrees everywhere on the loops.
     for p in samples.iter().flatten() {
@@ -174,13 +173,7 @@ pub(crate) fn analyze(t: &dyn TopologyView, f: EntityId) -> Result<Shape, String
 
 /// A square outer loop of four distinct straight edges, centred on the hole. Returns the
 /// half side and the first corner point.
-fn square_annulus(
-    t: &dyn TopologyView,
-    lp: &[CoedgeKey],
-    samples: &[V3],
-    n: V3,
-    hole: &Circle,
-) -> Result<(f64, V3), String> {
+fn square_annulus(t: &dyn TopologyView, lp: &[CoedgeKey], samples: &[V3], n: V3, hole: &Circle) -> Result<(f64, V3), String> {
     if lp.len() != 4 {
         return Err(format!("outer loop has {} edges; need a circle or four straight edges", lp.len()));
     }

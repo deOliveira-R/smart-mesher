@@ -145,10 +145,7 @@ pub fn par_reduce<T: Send, R>(
     fold: impl FnMut(R, T) -> R,
 ) -> R {
     let chunk = chunk.max(1);
-    let partials: Vec<T> = (0..chunks(n, chunk))
-        .into_par_iter()
-        .map(|i| map_chunk(i * chunk..((i + 1) * chunk).min(n)))
-        .collect();
+    let partials: Vec<T> = (0..chunks(n, chunk)).into_par_iter().map(|i| map_chunk(i * chunk..((i + 1) * chunk).min(n))).collect();
     partials.into_iter().fold(init, fold)
 }
 
@@ -183,11 +180,7 @@ pub fn par_dot(a: &[f64], b: &[f64]) -> f64 {
 }
 
 /// Deterministic parallel component-wise sum of `f(0) + ... + f(n-1)` over vectors.
-pub fn par_sum_vec3_by(
-    n: usize,
-    chunk: usize,
-    f: impl Fn(usize) -> Vector3 + Sync + Send,
-) -> Vector3 {
+pub fn par_sum_vec3_by(n: usize, chunk: usize, f: impl Fn(usize) -> Vector3 + Sync + Send) -> Vector3 {
     let total = par_reduce(
         n,
         chunk,

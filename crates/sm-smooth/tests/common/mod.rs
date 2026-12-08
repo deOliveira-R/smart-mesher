@@ -1,8 +1,8 @@
 //! Shared helpers for the acceptance tests.
 #![allow(dead_code)]
 
-use sm_mesh_api::{MeshEdit, MeshRead, PointIx};
 use sm_core::Point3;
+use sm_mesh_api::{MeshEdit, MeshRead, PointIx};
 use sm_smooth::{Method, NodeSelect, Schedule, SmoothInput, SmoothOutcome, SmoothRequest, apply_outcome, smooth};
 use sm_testkit::lattice::LatticeFixture;
 
@@ -20,10 +20,7 @@ pub fn run(f: &LatticeFixture, r: &SmoothRequest) -> SmoothOutcome {
 
 /// Largest distance between `pts` and `exact`.
 pub fn max_dev(pts: &[[f64; 3]], exact: &[[f64; 3]]) -> f64 {
-    pts.iter()
-        .zip(exact)
-        .map(|(p, e)| ((p[0] - e[0]).powi(2) + (p[1] - e[1]).powi(2) + (p[2] - e[2]).powi(2)).sqrt())
-        .fold(0.0, f64::max)
+    pts.iter().zip(exact).map(|(p, e)| ((p[0] - e[0]).powi(2) + (p[1] - e[1]).powi(2) + (p[2] - e[2]).powi(2)).sqrt()).fold(0.0, f64::max)
 }
 
 /// A copy of the fixture mesh with the outcome applied.
@@ -40,18 +37,20 @@ pub fn set_points(m: &mut dyn MeshEdit, pts: &[[f64; 3]]) {
 }
 
 pub fn pts_of(m: &dyn MeshRead) -> Vec<[f64; 3]> {
-    (0..m.vertex_count()).map(|i| {
-        let p = m.point(i);
-        [p.x, p.y, p.z]
-    }).collect()
+    (0..m.vertex_count())
+        .map(|i| {
+            let p = m.point(i);
+            [p.x, p.y, p.z]
+        })
+        .collect()
 }
 
 use sm_core::{EntityId, EntityKind};
 use sm_mesh_api::{Classification, MeshEntity, MeshEntityKind, Param, SerialAlloc, VertexIx};
 use sm_model_api::Model;
 use sm_scheme_api::{
-    Driver, Firmness, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice, Sequential,
-    SizingSpec, WholeFaces, stubs,
+    Driver, Firmness, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice, Sequential, SizingSpec,
+    WholeFaces, stubs,
 };
 use sm_testkit::surf3::{SplitMix64, mix64};
 use sm_topo_api::{Carrier, TopologyView};
@@ -67,9 +66,7 @@ pub fn stub_mesh(topo: &dyn TopologyView, model: &Model, volume: EntityId, size:
     intent.defaults.sizing = Some(SizingSpec::Constant { size });
     intent.set_scheme(volume, SchemeChoice::new("mapvol", Firmness::Soft));
     let mut alloc = SerialAlloc::new();
-    let out = driver
-        .mesh(&input, &intent, &Sequential, sm_mesh::MeshBuilder::new(), &mut alloc)
-        .expect("stub mesh");
+    let out = driver.mesh(&input, &intent, &Sequential, sm_mesh::MeshBuilder::new(), &mut alloc).expect("stub mesh");
     out.finished.mesh
 }
 

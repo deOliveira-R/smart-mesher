@@ -15,7 +15,7 @@
 
 use crate::derived::TopologyViewExt;
 use crate::error::QueryError;
-use crate::types::{CellFlags, Dim, Carrier, Side};
+use crate::types::{Carrier, CellFlags, Dim, Side};
 use crate::view::TopologyView;
 use sm_core::{EntityId, Point3, Vector3};
 use sm_geom_api::{Domain2, ParametricSurface, SurfaceJet, Uv};
@@ -159,7 +159,11 @@ impl FaceCentral {
             return if self.area >= o.area { *self } else { *o };
         }
         let (wa, wb) = (self.area / area, o.area / area);
-        let c = Point3::new(self.centroid.x * wa + o.centroid.x * wb, self.centroid.y * wa + o.centroid.y * wb, self.centroid.z * wa + o.centroid.z * wb);
+        let c = Point3::new(
+            self.centroid.x * wa + o.centroid.x * wb,
+            self.centroid.y * wa + o.centroid.y * wb,
+            self.centroid.z * wa + o.centroid.z * wb,
+        );
         let mut central = [[0.0; 3]; 3];
         for part in [self, o] {
             let d = [part.centroid.x - c.x, part.centroid.y - c.y, part.centroid.z - c.z];
@@ -186,7 +190,8 @@ pub enum PointClass {
 }
 
 const GX: [f64; 5] = [0.0, 0.538_469_310_105_683_1, -0.538_469_310_105_683_1, 0.906_179_845_938_664, -0.906_179_845_938_664];
-const GW: [f64; 5] = [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
+const GW: [f64; 5] =
+    [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
 /// Gauss nodes sorted ascending (for ordered traversal).
 fn gauss_sorted() -> [(f64, f64); 5] {
     let mut v: [(f64, f64); 5] = core::array::from_fn(|i| (GX[i], GW[i]));
@@ -258,7 +263,9 @@ fn sample_face<'a, V: TopologyView + ?Sized>(view: &'a V, f: EntityId, gauss: bo
                         let end = if key.side == Side::Left { pc.eval(rg.hi) } else { pc.eval(rg.lo) };
                         prev = Some(end);
                     }
-                    None if dom.u.is_periodic() || dom.v.is_periodic() => return Err(QueryError::Incomplete("pole coedge without a pcurve")),
+                    None if dom.u.is_periodic() || dom.v.is_periodic() => {
+                        return Err(QueryError::Incomplete("pole coedge without a pcurve"));
+                    }
                     None => {}
                 }
                 continue;
@@ -457,9 +464,12 @@ pub fn volume_moments<V: TopologyView + ?Sized>(view: &V, v: EntityId) -> Result
             acc[k] += out * r[k];
         }
     }
-    Ok(Moments { volume: acc[0], first: Vector3::new(acc[1], acc[2], acc[3]), second: mat([acc[4], acc[5], acc[6], acc[7], acc[8], acc[9]]) })
+    Ok(Moments {
+        volume: acc[0],
+        first: Vector3::new(acc[1], acc[2], acc[3]),
+        second: mat([acc[4], acc[5], acc[6], acc[7], acc[8], acc[9]]),
+    })
 }
-
 
 /// Classify a parameter-space point against a face (winding number of the sampled boundary;
 /// `On` within the model's linear tolerance of the boundary curves).

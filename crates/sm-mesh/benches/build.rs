@@ -24,10 +24,7 @@ fn builds(c: &mut Criterion) {
             b.iter(|| hex_block_bulk([n; 3], [1.0; 3], &mut SerialAlloc::new()).map(|f| f.mesh.cell_count_hint()));
         });
         g.bench_function(BenchmarkId::new("incremental", &id), |b| {
-            b.iter(|| {
-                hex_block(MeshBuilder::new(), [n; 3], [1.0; 3], false, &mut SerialAlloc::new())
-                    .map(|f| f.mesh.cell_count_hint())
-            });
+            b.iter(|| hex_block(MeshBuilder::new(), [n; 3], [1.0; 3], false, &mut SerialAlloc::new()).map(|f| f.mesh.cell_count_hint()));
         });
         if n <= 64 {
             g.bench_function(BenchmarkId::new("reference", &id), |b| {
@@ -69,10 +66,8 @@ fn queries(c: &mut Criterion) {
             let mut m = classified.clone();
             let mut a = SerialAlloc::new();
             // Re-derive from scratch: drop the existing table, give the edge classes back.
-            let explicit: Vec<_> = m
-                .edges()
-                .map(|t| t.vertices.iter().zip(&t.class).map(|(v, c)| (v[0], v[1], *c)).collect())
-                .unwrap_or_default();
+            let explicit: Vec<_> =
+                m.edges().map(|t| t.vertices.iter().zip(&t.class).map(|(v, c)| (v[0], v[1], *c)).collect()).unwrap_or_default();
             m.drop_edges().ok();
             m.ensure_edges(&mut a, &explicit).map(|()| m.edges().map(|t| t.len()))
         });

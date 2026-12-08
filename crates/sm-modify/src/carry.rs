@@ -3,11 +3,11 @@
 //! `sm-modify` passes (conversion, local refinement) reuse it with their own maps.
 
 use sm_core::EntityId;
-use std::collections::{BTreeMap, BTreeSet};
 use sm_mesh_api::{
     CellIx, FaceIx, MeshBuild, MeshDim, MeshEntityKind, MeshError, MeshRead, SetMembers, Side, SignedFace, TagValues, VertexIx,
 };
 use smallvec::SmallVec;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How the entities of a new mesh descend from those of its source.
 #[derive(Clone, Copy)]
@@ -131,9 +131,7 @@ pub(crate) fn carry_sets_and_tags<B: MeshBuild>(
     let children_of = |c: u32| child_start[c as usize]..child_start[c as usize + 1];
     for set in src.sets() {
         let members = match &set.members {
-            SetMembers::Cells(v) => SetMembers::Cells(
-                v.iter().flat_map(|c| children_of(c.0).map(|k| CellIx::new(k as usize))).collect(),
-            ),
+            SetMembers::Cells(v) => SetMembers::Cells(v.iter().flat_map(|c| children_of(c.0).map(|k| CellIx::new(k as usize))).collect()),
             SetMembers::Faces(v) => {
                 let mut out: Vec<FaceIx> = Vec::new();
                 for f in v {
@@ -180,7 +178,9 @@ pub(crate) fn carry_sets_and_tags<B: MeshBuild>(
                         inset[x.get()] = true;
                     }
                     let mut out: Vec<VertexIx> = v.iter().map(|x| VertexIx(x.0)).collect();
-                    out.extend((nv..nn).filter(|&n| joins[n - nv] && span[n - nv].iter().all(|&x| inset[x as usize])).map(|n| VertexIx(n as u32)));
+                    out.extend(
+                        (nv..nn).filter(|&n| joins[n - nv] && span[n - nv].iter().all(|&x| inset[x as usize])).map(|n| VertexIx(n as u32)),
+                    );
                     b.add_set(&set.name, SetMembers::Vertices(out))?;
                     if let Some(l) = set.label {
                         b.set_label(&set.name, Some(l))?;
@@ -325,7 +325,9 @@ pub(crate) fn carry_sets_and_tags<B: MeshBuild>(
                     }
                 };
                 let vals = match v {
-                    TagValues::I64(x) => TagValues::I64((0..nn).map(|n| x[span_of(n).iter().copied().min().unwrap_or(0) as usize]).collect()),
+                    TagValues::I64(x) => {
+                        TagValues::I64((0..nn).map(|n| x[span_of(n).iter().copied().min().unwrap_or(0) as usize]).collect())
+                    }
                     TagValues::F64(x) => TagValues::F64(
                         (0..nn)
                             .map(|n| {

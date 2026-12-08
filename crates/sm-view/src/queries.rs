@@ -194,12 +194,8 @@ impl TypedQuery for SceneQuery {
                 volumes.push(VolumeOut { id: v, color_label: label, color: label.map(palette_rgb) });
             }
             for &b in topo.cells(Dim::Body) {
-                let mut vs: Vec<EntityId> = topo
-                    .boundary(b)
-                    .iter()
-                    .map(|i| i.cell)
-                    .filter(|c| c.kind() == sm_core::EntityKind::TopoVolume)
-                    .collect();
+                let mut vs: Vec<EntityId> =
+                    topo.boundary(b).iter().map(|i| i.cell).filter(|c| c.kind() == sm_core::EntityKind::TopoVolume).collect();
                 vs.sort();
                 vs.dedup();
                 let first = vs.iter().find_map(|v| {
@@ -452,11 +448,10 @@ impl TypedQuery for ScalarQuery {
         let id = resolve_mesh(layer, self.mesh)?;
         let entry = layer.get(id).ok_or(ViewError::UnknownMesh(id))?;
         let m = entry.mesh();
-        let metric = Metric::from_name(&self.metric)
-            .ok_or_else(|| ViewError::UnknownMetric { name: self.metric.clone(), valid: metric_names() })?;
+        let metric =
+            Metric::from_name(&self.metric).ok_or_else(|| ViewError::UnknownMetric { name: self.metric.clone(), valid: metric_names() })?;
         cx.step(0, 1, "computing metric")?;
-        let col = sm_quality::compute(m, metric, &Options::default())
-            .map_err(|_| ViewError::Unsupported(self.metric.clone()))?;
+        let col = sm_quality::compute(m, metric, &Options::default()).map_err(|_| ViewError::Unsupported(self.metric.clone()))?;
         let n = col.len();
         let values: Vec<f32> = col.iter().map(|v| *v as f32).collect();
         let (mut lo, mut hi, mut sum, mut cnt) = (f64::INFINITY, f64::NEG_INFINITY, 0.0f64, 0u32);
@@ -493,11 +488,7 @@ impl TypedQuery for ScalarQuery {
             .map(|i| {
                 let c = CellIx::new(i);
                 let p = cell_volume_centroid(m, c).1;
-                WorstCell {
-                    cell: CellRef { id: m.cell_id(c), index: i as u32 },
-                    value: col[i],
-                    location: [p.x, p.y, p.z],
-                }
+                WorstCell { cell: CellRef { id: m.cell_id(c), index: i as u32 }, value: col[i], location: [p.x, p.y, p.z] }
             })
             .collect();
         Ok(ScalarReply {

@@ -40,11 +40,25 @@ fn mismatch(msg: impl Into<String>) -> StepError {
 ///   the complementary arc.
 /// - A vertex farther than `tol` from the curve gives [`StepError::GeometryMismatch`] (with
 ///   `id: 0`; callers that know the edge id replace it).
-pub fn edge_range(def: &CurveDef, p_start: Point3, p_end: Point3, same_sense: bool, closed: bool, tol: f64) -> Result<(Interval, Sense), StepError> {
+pub fn edge_range(
+    def: &CurveDef,
+    p_start: Point3,
+    p_end: Point3,
+    same_sense: bool,
+    closed: bool,
+    tol: f64,
+) -> Result<(Interval, Sense), StepError> {
     fit_edge(def, p_start, p_end, same_sense, closed, tol).map(|f| (f.range, f.sense))
 }
 
-pub(crate) fn fit_edge(def: &CurveDef, p_start: Point3, p_end: Point3, same_sense: bool, closed: bool, tol: f64) -> Result<EdgeFit, StepError> {
+pub(crate) fn fit_edge(
+    def: &CurveDef,
+    p_start: Point3,
+    p_end: Point3,
+    same_sense: bool,
+    closed: bool,
+    tol: f64,
+) -> Result<EdgeFit, StepError> {
     let curve = def.as_curve();
     let dom = curve.domain();
     let ps = curve.project(p_start, None).map_err(|e| mismatch(format!("cannot project the start vertex: {e}")))?;
@@ -105,7 +119,10 @@ pub(crate) fn fit_edge(def: &CurveDef, p_start: Point3, p_end: Point3, same_sens
     // On a closed non-periodic curve the vertices cannot tell which of the two arcs the edge is:
     // a contradiction with `same_sense` would silently pick the complementary arc.
     if repaired && matches!(def, CurveDef::Nurbs(_)) && (curve.eval(dom.range.lo) - curve.eval(dom.range.hi)).norm() <= tol {
-        return Err(StepError::Unsupported { id: 0, entity: "open edge on a closed B-spline curve that runs across the curve start".into() });
+        return Err(StepError::Unsupported {
+            id: 0,
+            entity: "open edge on a closed B-spline curve that runs across the curve start".into(),
+        });
     }
     let (range, sense) = if ascending { (Interval::new(ts, te), Sense::Forward) } else { (Interval::new(te, ts), Sense::Reversed) };
     Ok(EdgeFit { range, sense, gap, repaired })
@@ -184,7 +201,13 @@ mod tests {
     #[test]
     fn closed_bspline_needs_the_vertex_at_the_curve_start() {
         // A closed quadratic loop through the unit square corners (polynomial, clamped).
-        let c = NurbsCurve::new(1, vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0], vec![p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(0.0, 1.0, 0.0), p(0.0, 0.0, 0.0)], None).expect("nurbs");
+        let c = NurbsCurve::new(
+            1,
+            vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0],
+            vec![p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(0.0, 1.0, 0.0), p(0.0, 0.0, 0.0)],
+            None,
+        )
+        .expect("nurbs");
         let d = CurveDef::Nurbs(c);
         let (r, s) = edge_range(&d, p(0.0, 0.0, 0.0), p(0.0, 0.0, 0.0), true, true, 1e-6).expect("closed");
         assert_eq!((r.lo, r.hi, s), (0.0, 4.0, Sense::Forward));
@@ -194,7 +217,13 @@ mod tests {
 
     #[test]
     fn open_edge_across_the_start_of_a_closed_bspline_is_refused() {
-        let c = NurbsCurve::new(1, vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0], vec![p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(0.0, 1.0, 0.0), p(0.0, 0.0, 0.0)], None).expect("nurbs");
+        let c = NurbsCurve::new(
+            1,
+            vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0],
+            vec![p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(0.0, 1.0, 0.0), p(0.0, 0.0, 0.0)],
+            None,
+        )
+        .expect("nurbs");
         let d = CurveDef::Nurbs(c);
         // From t=3 (0,1) to t=1 (1,0) along the curve crosses t=4=0: the span [3,4] + [0,1].
         let e = fit_edge(&d, p(0.0, 1.0, 0.0), p(1.0, 0.0, 0.0), true, false, 1e-6).expect_err("crosses the start");

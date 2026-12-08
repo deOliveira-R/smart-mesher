@@ -7,10 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::EntityId;
 use sm_layer_api::MeshLayer;
-use sm_mesh_api::{
-    CellIx, CellShape, MeshEntityKind, MeshRead, cell_volume, geometry_hash_quantized,
-    topology_hash,
-};
+use sm_mesh_api::{CellIx, CellShape, MeshEntityKind, MeshRead, cell_volume, geometry_hash_quantized, topology_hash};
 use sm_op_api::{OpError, QueryCtx, State, TypedQuery};
 
 /// `mesh.info`: counts, hashes and total measure of one mesh.
@@ -64,11 +61,7 @@ fn total_volume(m: &dyn MeshRead) -> f64 {
     let n = m.count(MeshEntityKind::Cell);
     let parts: Vec<f64> = (0..n.div_ceil(CHUNK))
         .into_par_iter()
-        .map(|c| {
-            (c * CHUNK..((c + 1) * CHUNK).min(n))
-                .map(|i| cell_volume(m, CellIx(i as u32)))
-                .sum::<f64>()
-        })
+        .map(|c| (c * CHUNK..((c + 1) * CHUNK).min(n)).map(|i| cell_volume(m, CellIx(i as u32))).sum::<f64>())
         .collect();
     parts.into_iter().sum()
 }
@@ -102,22 +95,15 @@ impl TypedQuery for MeshInfoQuery {
     type Output = MeshInfo;
 
     fn run(&self, state: &State, _cx: &QueryCtx<'_>) -> Result<MeshInfo, OpError> {
-        let layer = state
-            .layer::<MeshLayer>()
-            .ok_or_else(|| OpError::MissingLayer("meshes".into()))?;
-        let e = layer
-            .get(self.mesh)
-            .ok_or(OpError::UnknownEntity(self.mesh))?;
+        let layer = state.layer::<MeshLayer>().ok_or_else(|| OpError::MissingLayer("meshes".into()))?;
+        let e = layer.get(self.mesh).ok_or(OpError::UnknownEntity(self.mesh))?;
         let m = e.mesh();
         // Count per shape without allocating per cell; stringify once at the end.
         let mut by_shape: BTreeMap<CellShape, usize> = BTreeMap::new();
         for i in 0..m.count(MeshEntityKind::Cell) {
             *by_shape.entry(m.cell_shape(CellIx(i as u32))).or_default() += 1;
         }
-        let shapes: BTreeMap<String, usize> = by_shape
-            .into_iter()
-            .map(|(k, v)| (format!("{k:?}"), v))
-            .collect();
+        let shapes: BTreeMap<String, usize> = by_shape.into_iter().map(|(k, v)| (format!("{k:?}"), v)).collect();
         Ok(MeshInfo {
             mesh: self.mesh,
             selection: e.selection.clone(),

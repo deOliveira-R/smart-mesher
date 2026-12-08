@@ -15,20 +15,17 @@ mod error;
 mod export;
 mod layer;
 mod lower;
-mod select;
-pub mod region;
 mod ops;
+pub mod region;
+mod select;
 
 pub use element::ElementType;
 pub use error::FemError;
-pub use export::{
-    ExportBundle, ExportFile, ExportFormat, ExportReport, ExportRequest, export, export_files,
-    level_maps_of, smsh_writer,
-};
+pub use export::{ExportBundle, ExportFile, ExportFormat, ExportReport, ExportRequest, export, export_files, level_maps_of, smsh_writer};
 pub use layer::{FEM_LAYER, FemLayer};
-pub use select::{check_select, select_lowered};
 pub use lower::{Lowered, SetOrigin, SetSummary, SplitError, lower, lower_split};
 pub use ops::{BlockAdd, BlockElementType, BlockRemove, SidesetAdd};
+pub use select::{check_select, select_lowered};
 
 use sm_op_api::{Plugin, Registry, RegistryError};
 

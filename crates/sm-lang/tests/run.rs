@@ -3,8 +3,8 @@
 mod common;
 
 use sm_core::{EntityId, EntityKind};
-use sm_lang::{Event, Interpreter, Options, PlanHost, Val};
 use sm_lang::diag::render_all;
+use sm_lang::{Event, Interpreter, Options, PlanHost, Val};
 
 use common::*;
 
@@ -25,16 +25,14 @@ fn id(k: EntityKind, n: u64) -> EntityId {
 
 #[test]
 fn a_script_builds_and_meshes_a_brick() {
-    let (rep, state, map) = run(
-        r#"
+    let (rep, state, map) = run(r#"
         // parametric brick
         let w = 10
         let b = model.create_brick(x: w, y: w, z: 2 * w, name: "slab")
         intent.set_size(ids: b.faces, size: w / 10)
         mesh.run(targets: b.volume, scheme: "map", order: 2)
         print count(b.faces), b.body
-        "#,
-    );
+        "#);
     assert!(rep.ok(), "{}", render_all(&rep.diagnostics, &map));
     assert_eq!(rep.statements, 5); // let, let, set_size, run, print
     let recs = rep.records();
@@ -53,8 +51,7 @@ fn a_script_builds_and_meshes_a_brick() {
 
 #[test]
 fn entity_lists_resolve_against_the_current_state() {
-    let (rep, state, map) = run(
-        r#"
+    let (rep, state, map) = run(r#"
         model.create_brick(x: 1, y: 1, z: 1)
         model.create_brick(x: 2, y: 2, z: 2)
         model.create_brick(x: 3, y: 3, z: 3)
@@ -66,8 +63,7 @@ fn entity_lists_resolve_against_the_current_state() {
         assert n == 8, "union of a range and a list"
         assert count(faces in (Volume#1 | Volume#3)) == 12
         assert count(volumes in Face#7) == 1
-        "#,
-    );
+        "#);
     assert!(rep.ok(), "{}", render_all(&rep.diagnostics, &map));
     let m = state.layer::<DemoModel>().unwrap();
     let f = |n| id(EntityKind::TopoFace, n);
@@ -81,15 +77,13 @@ fn entity_lists_resolve_against_the_current_state() {
 
 #[test]
 fn arguments_normalize_aliases_and_canonicalize_records() {
-    let (rep, _, map) = run(
-        r#"
+    let (rep, _, map) = run(r#"
         let b = model.create_brick(x: 1, y: 1, z: 1)
         model.pick(Body#1)
         model.pick("Volume#1")
         model.scale_brick(id: b.body, factor: 2)
         model.delete_body(...{ id: "Body#1" })
-        "#,
-    );
+        "#);
     assert!(rep.ok(), "{}", render_all(&rep.diagnostics, &map));
     let recs = rep.records();
     assert_eq!(recs[1].params["id"], "TopoBody#1", "ids are written in canonical kind spelling");
@@ -100,8 +94,7 @@ fn arguments_normalize_aliases_and_canonicalize_records() {
 
 #[test]
 fn control_flow_and_expressions() {
-    let (rep, state, map) = run(
-        r#"
+    let (rep, state, map) = run(r#"
         let total = 0
         for i in range(1, 4) {
             set total = total + i
@@ -110,8 +103,7 @@ fn control_flow_and_expressions() {
         if total == 6 and not (total < 0) { model.note(text: "six") } else { model.note(text: "other") }
         for v in all volumes { intent.set_size(ids: faces in v, size: 1) }
         model.note(text: str(floor(7 / 2)) + "/" + str(7 % 4) + "/" + str(2 ** 10) + "/" + str(max(1, 2.5)))
-        "#,
-    );
+        "#);
     assert!(rep.ok(), "{}", render_all(&rep.diagnostics, &map));
     let m = state.layer::<DemoModel>().unwrap();
     assert_eq!(m.bricks.len(), 3);
@@ -121,14 +113,12 @@ fn control_flow_and_expressions() {
 
 #[test]
 fn queries_return_values_and_are_never_recorded() {
-    let (rep, _, map) = run(
-        r#"
+    let (rep, _, map) = run(r#"
         model.create_brick(x: 1, y: 1, z: 1)
         let c = model.count(kind: "TopoFace")
         assert c.count == 6
         model.note(text: str(c.count))
-        "#,
-    );
+        "#);
     assert!(rep.ok(), "{}", render_all(&rep.diagnostics, &map));
     assert_eq!(rep.records().len(), 2, "the query is not a record");
     assert!(rep.events.iter().any(|e| matches!(e, Event::Query { result: Some(_), .. })));
@@ -199,7 +189,8 @@ fn syntax_errors_prevent_any_execution() {
 
 #[test]
 fn a_failing_op_stops_the_script_and_keeps_earlier_effects() {
-    let (rep, state, map) = run("model.create_brick(x: 1, y: 1, z: 1)\nmodel.create_brick(x: -1, y: 1, z: 1)\nmodel.create_brick(x: 5, y: 5, z: 5)\n");
+    let (rep, state, map) =
+        run("model.create_brick(x: 1, y: 1, z: 1)\nmodel.create_brick(x: -1, y: 1, z: 1)\nmodel.create_brick(x: 5, y: 5, z: 5)\n");
     assert_eq!(rep.diagnostics.len(), 1);
     assert_eq!(rep.diagnostics[0].code, "op-failed");
     assert!(rep.diagnostics[0].render(&map).contains("extents must be positive"));

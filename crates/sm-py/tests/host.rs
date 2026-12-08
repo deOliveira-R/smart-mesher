@@ -1,6 +1,7 @@
 //! Rust-side acceptance of the bindings core: `Host` equals `InProcess`, tables equal the mesh and
 //! the `.smsh` writer's arrays, typed errors, determinism, and the unsafe-source scan.
 
+use _native::core::{Column, Host, HostError, MeshTables, tables_of};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use sm_core::EntityId;
@@ -8,8 +9,7 @@ use sm_mesh_api::SerialAlloc;
 use sm_mesh_api::reference::hex_block_with_edges;
 use sm_mesh_api::{MeshEntityKind, MeshRead};
 use sm_meshio::SmshWriter;
-use sm_protocol::{METHODS, Hash256};
-use _native::core::{Column, Host, HostError, MeshTables, tables_of};
+use sm_protocol::{Hash256, METHODS};
 use sm_server::{InProcess, Server};
 use sm_testkit::strategies::{config, hex_block_spec};
 
@@ -28,7 +28,11 @@ fn run(h: &Host, text: &str) -> Value {
 /// One valid-ish and one failing params object per method, so replies and errors both compare.
 fn params_for(method: &str) -> Vec<Value> {
     match method {
-        "apply" => vec![json!({"op": "model.create_brick", "params": {"x": 2.0}}), json!({"op": "no.such_op", "params": {}}), json!({"op": "model.create_brick", "params": {"x": "a"}})],
+        "apply" => vec![
+            json!({"op": "model.create_brick", "params": {"x": 2.0}}),
+            json!({"op": "no.such_op", "params": {}}),
+            json!({"op": "model.create_brick", "params": {"x": "a"}}),
+        ],
         "query" => vec![json!({"name": "model.list", "input": {}}), json!({"name": "no.such_query"})],
         "script.run" => vec![json!({"text": "let b = model.create_brick(x: 2.0)\n"}), json!({"text": "model.nothing()\n"})],
         "script.record" => vec![json!({}), json!({"verify": true})],
@@ -181,7 +185,10 @@ fn no_mesh_ambiguous_mesh_and_unknown_mesh() {
     assert!(h.mesh_tables(Some(id)).is_ok());
     let other: EntityId = "Mesh#99".parse().expect("id");
     assert!(matches!(h.mesh_tables(Some(other)), Err(HostError::UnknownMesh(_))));
-    run(&h, "let c = model.create_brick(x: 1.0, center: [9.0, 9.0, 9.0])\nmesh.size(targets: c.volume, size: 1.0)\nmesh.scheme(targets: c.volume, scheme: \"map\")\nmesh.run(targets: c.volume)\n");
+    run(
+        &h,
+        "let c = model.create_brick(x: 1.0, center: [9.0, 9.0, 9.0])\nmesh.size(targets: c.volume, size: 1.0)\nmesh.scheme(targets: c.volume, scheme: \"map\")\nmesh.run(targets: c.volume)\n",
+    );
     let e = h.mesh_tables(None).expect_err("ambiguous");
     let HostError::AmbiguousMesh { count, meshes } = &e else { panic!("{e}") };
     assert_eq!((*count, meshes.len()), (2, 2));

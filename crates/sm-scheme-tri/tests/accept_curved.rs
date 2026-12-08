@@ -43,8 +43,7 @@ fn acc4_acc6_cylinder_lateral_face() {
     let face = ids.faces[2];
     let counts = vec![(ids.edges[0], 12u32), (ids.edges[1], 12), (ids.edges[2], 6)];
     let (reg, seen) = probe_registry();
-    let out = mesh_faces_params(&reg, &c, &[face], &counts, serde_json::json!({ "optimize": false }), &Sequential, None)
-        .expect("mesh");
+    let out = mesh_faces_params(&reg, &c, &[face], &counts, serde_json::json!({ "optimize": false }), &Sequential, None).expect("mesh");
     let m = &out.finished.mesh;
     let s = seen.lock().unwrap().last().cloned().unwrap();
     assert!(validate(m).is_empty(), "{:?}", validate(m));
@@ -86,8 +85,12 @@ fn acc4_acc6_cylinder_lateral_face() {
             .iter()
             .map(|p| {
                 let mut d = p.y.atan2(p.x) - mid;
-                while d > PI { d -= TAU; }
-                while d < -PI { d += TAU; }
+                while d > PI {
+                    d -= TAU;
+                }
+                while d < -PI {
+                    d += TAU;
+                }
                 [d, p.z]
             })
             .collect();
@@ -112,8 +115,7 @@ fn acc6_sphere_zone_twenty_degrees_and_on_surface() {
     let e = &fx.edges[0];
     let counts = vec![(e[0], 10u32), (e[1], 14), (e[2], 10), (e[3], 14)];
     let (reg, seen) = probe_registry();
-    let out = mesh_faces_params(&reg, &fx.complex, &[fx.face], &counts, serde_json::json!({}), &Sequential, None)
-        .expect("mesh");
+    let out = mesh_faces_params(&reg, &fx.complex, &[fx.face], &counts, serde_json::json!({}), &Sequential, None).expect("mesh");
     let m = &out.finished.mesh;
     let s = seen.lock().unwrap().last().cloned().unwrap();
     assert!(validate(m).is_empty());
@@ -169,8 +171,7 @@ fn acc4_cylinder_with_default_params_reaches_twenty_degrees() {
     // Default parameters: optimize = true, min_angle = 20.
     let (c, ids) = cyl();
     let counts = vec![(ids.edges[0], 12u32), (ids.edges[1], 12), (ids.edges[2], 6)];
-    let out = mesh_faces_params(&registry(), &c, &[ids.faces[2]], &counts, serde_json::json!({}), &Sequential, None)
-        .expect("mesh");
+    let out = mesh_faces_params(&registry(), &c, &[ids.faces[2]], &counts, serde_json::json!({}), &Sequential, None).expect("mesh");
     let m = &out.finished.mesh;
     assert!(validate(m).is_empty(), "{:?}", validate(m));
     let ang = min_angle_deg(m);
@@ -183,8 +184,7 @@ fn acc2_delaunay_on_the_cylinder_lateral_face_without_optimize() {
     let (c, ids) = cyl();
     let counts = vec![(ids.edges[0], 12u32), (ids.edges[1], 12), (ids.edges[2], 6)];
     let (reg, seen) = probe_registry();
-    mesh_faces_params(&reg, &c, &[ids.faces[2]], &counts, serde_json::json!({ "optimize": false }), &Sequential, None)
-        .expect("mesh");
+    mesh_faces_params(&reg, &c, &[ids.faces[2]], &counts, serde_json::json!({ "optimize": false }), &Sequential, None).expect("mesh");
     let s = seen.lock().unwrap().last().cloned().unwrap();
     assert!(s.isometric);
     assert_eq!(s.delaunay_violations, 0, "chart-space exact in-circle on the cylinder");

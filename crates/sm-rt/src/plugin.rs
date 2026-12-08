@@ -14,7 +14,8 @@ use sm_mesh_api::{CellIx, FaceIx};
 use sm_op_api::names::{MESHES, MODEL};
 use sm_op_api::{OpError, Plugin, QueryCtx, Registry, RegistryError, State, TypedQuery};
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildIssue, BuildOptions, BuildReport, CellId, ComplementPolicy, MeshInput, RegionRule, ResponseKind, ResponseMap, RtError, Scratch, Tracker, TrackerCaps,
+    BoundarySpec, BuildInput, BuildIssue, BuildOptions, BuildReport, CellId, ComplementPolicy, MeshInput, RegionRule, ResponseKind,
+    ResponseMap, RtError, Scratch, Tracker, TrackerCaps,
 };
 use std::sync::Arc;
 
@@ -111,7 +112,10 @@ fn boundary_spec(model: &ModelLayer, bindings: &[ResponseBinding]) -> Result<Bou
     let m = model.model();
     let mut responses = ResponseMap::new();
     for b in bindings {
-        let row = m.boundaries().find(|r| r.name == b.boundary).ok_or_else(|| OpError::Invalid(format!("no boundary record named `{}`", b.boundary)))?;
+        let row = m
+            .boundaries()
+            .find(|r| r.name == b.boundary)
+            .ok_or_else(|| OpError::Invalid(format!("no boundary record named `{}`", b.boundary)))?;
         responses.insert(row.id, b.response.kind());
     }
     let mut spec = BoundarySpec::default();
@@ -287,7 +291,14 @@ impl TypedQuery for RtCheck {
             // A bad boundary record is a finding of the check, not a failed query.
             Err(OpError::Invalid(m)) => {
                 let (code, message) = m.split_once(": ").map_or(("boundary.invalid", m.as_str()), |(c, t)| (c, t));
-                let issue = IssueOut { code: code.to_owned(), message: message.to_owned(), entity: None, location: None, gap: None, suggestion: None };
+                let issue = IssueOut {
+                    code: code.to_owned(),
+                    message: message.to_owned(),
+                    entity: None,
+                    location: None,
+                    gap: None,
+                    suggestion: None,
+                };
                 return Ok(RtCheckOut { ok: false, issues: vec![issue], error: Some("boundary conditions are invalid".into()) });
             }
             Err(e) => return Err(e),
@@ -296,7 +307,9 @@ impl TypedQuery for RtCheck {
         let input = BuildInput::Mesh(MeshInput::new(entry.mesh(), &rules, &spec, &complement));
         Ok(match MeshTrackerBuilder.build_concrete(&input, &BuildOptions::default()) {
             Ok((_, report)) => RtCheckOut { ok: true, issues: report.issues.iter().map(issue_out).collect(), error: None },
-            Err(RtError::Build(issues)) => RtCheckOut { ok: false, issues: issues.iter().map(issue_out).collect(), error: Some("tracker input has issues".into()) },
+            Err(RtError::Build(issues)) => {
+                RtCheckOut { ok: false, issues: issues.iter().map(issue_out).collect(), error: Some("tracker input has issues".into()) }
+            }
             Err(e) => RtCheckOut { ok: false, issues: Vec::new(), error: Some(e.to_string()) },
         })
     }

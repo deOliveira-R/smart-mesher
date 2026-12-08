@@ -101,7 +101,8 @@ impl Psi {
             return None;
         }
         const X: [f64; 5] = [0.0, -0.538_469_310_105_683_1, 0.538_469_310_105_683_1, -0.906_179_845_938_664, 0.906_179_845_938_664];
-        const W: [f64; 5] = [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
+        const W: [f64; 5] =
+            [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
         let n = PSI_CELLS;
         let dv = (v_hi - v_lo) / n as f64;
         let mut psi = vec![0.0; n + 1];
@@ -228,22 +229,14 @@ impl<'a> FaceChart<'a> {
     /// [`TriError::Lift`] when a node cannot be placed, [`TriError::OpenLoop`] when a loop does
     /// not close, [`TriError::Unsupported`] for pole configurations other than a collapsed
     /// iso-line with matching neighbours, [`TriError::Degenerate`] for zero-size faces.
-    pub fn lift(
-        cx: &'a GenCtx<'_>,
-        face: EntityId,
-    ) -> Result<(FaceChart<'a>, Vec<ChartLoop>), TriError> {
+    pub fn lift(cx: &'a GenCtx<'_>, face: EntityId) -> Result<(FaceChart<'a>, Vec<ChartLoop>), TriError> {
         let topo = cx.input.topo;
-        let loops = cx
-            .loops(face)
-            .map_err(|e| TriError::Degenerate(e.to_string()))?;
+        let loops = cx.loops(face).map_err(|e| TriError::Degenerate(e.to_string()))?;
         if loops.is_empty() {
             return Err(TriError::Degenerate("face has no boundary nodes".into()));
         }
         let (surface, flip) = match topo.composite_surface(face) {
-            Some(sc) => (
-                topo.shapes().surface(sc.surface),
-                if sc.sense == Sense::Reversed { -1.0 } else { 1.0 },
-            ),
+            Some(sc) => (topo.shapes().surface(sc.surface), if sc.sense == Sense::Reversed { -1.0 } else { 1.0 }),
             None => (None, 1.0),
         };
         // Positions of the boundary nodes (also for the default size).
@@ -269,11 +262,7 @@ impl<'a> FaceChart<'a> {
             sum / n as f64
         };
         // Surface parameters of the loop nodes.
-        let plane = if surface.is_none() {
-            Some(newell_frame(cx, face, &pos)?)
-        } else {
-            None
-        };
+        let plane = if surface.is_none() { Some(newell_frame(cx, face, &pos)?) } else { None };
         let mut uvs: Vec<Vec<[f64; 2]>> = Vec::new();
         for (li, lp) in loops.iter().enumerate() {
             let v = if let Some(s) = surface {
@@ -309,9 +298,8 @@ impl<'a> FaceChart<'a> {
                     continue;
                 };
                 // The outgoing real coedge starts at the pole node.
-                let out = (1..keys.len())
-                    .map(|d| keys[(p + d) % keys.len()])
-                    .find(|k2| !topo.flags(k2.edge).contains(CellFlags::DEGENERATE));
+                let out =
+                    (1..keys.len()).map(|d| keys[(p + d) % keys.len()]).find(|k2| !topo.flags(k2.edge).contains(CellFlags::DEGENERATE));
                 let Some(out) = out else { continue };
                 let Some(u) = lp.uses.iter().find(|u| u.coedge == out) else {
                     continue;
@@ -340,64 +328,39 @@ impl<'a> FaceChart<'a> {
                     let (ua, ub) = (uv[ia], uv[ib]);
                     let tol = 1e-9 * (1.0 + ua[1].abs());
                     if (ua[1] - ub[1]).abs() > tol || (uv[i][1] - ua[1]).abs() <= tol {
-                        return Err(TriError::Unsupported(
-                            "pole: neighbours not on one iso-line of the collapsed edge".into(),
-                        ));
+                        return Err(TriError::Unsupported("pole: neighbours not on one iso-line of the collapsed edge".into()));
                     }
                     let period = period_u.unwrap_or(TAU);
                     let span = ub[0] - ua[0];
                     let full = (span.abs() - period).abs() <= 1e-6 * period;
                     if (ka == kb) != full {
-                        return Err(TriError::Unsupported(
-                            "pole: ring neighbours do not close the revolution".into(),
-                        ));
+                        return Err(TriError::Unsupported("pole: ring neighbours do not close the revolution".into()));
                     }
-                    let m = if full {
-                        6usize
-                    } else {
-                        ((6.0 * span.abs() / period).round() as usize).max(2)
-                    };
+                    let m = if full { 6usize } else { ((6.0 * span.abs() / period).round() as usize).max(2) };
                     let mut path = vec![ka];
                     for k in 1..m {
                         let u = ua[0] + span * k as f64 / m as f64;
                         let key = NodeKey::new(face, next_index);
                         next_index += 1;
-                        nodes.push(ChartNode {
-                            key,
-                            uv: [u, ua[1]],
-                            q: [0.0; 2],
-                            new: true,
-                        });
+                        nodes.push(ChartNode { key, uv: [u, ua[1]], q: [0.0; 2], new: true });
                         path.push(key);
                     }
                     path.push(kb);
                     fans.push(PoleFan { pole: *pole, path });
                     continue;
                 }
-                nodes.push(ChartNode {
-                    key: lp.nodes[i],
-                    uv: uv[i],
-                    q: [0.0; 2],
-                    new: false,
-                });
+                nodes.push(ChartNode { key: lp.nodes[i], uv: uv[i], q: [0.0; 2], new: false });
             }
             // Closure: the implicit closing segment must be a regular step.
             check_closure(lp.ring, &nodes)?;
-            chart_loops.push(ChartLoop {
-                ring: lp.ring,
-                nodes,
-                fans,
-            });
+            chart_loops.push(ChartLoop { ring: lp.ring, nodes, fans });
         }
 
         // The metric at the loop centroid.
         let outer = &chart_loops[0].nodes;
         let uv_c = {
             let n = outer.len() as f64;
-            [
-                outer.iter().map(|c| c.uv[0]).sum::<f64>() / n,
-                outer.iter().map(|c| c.uv[1]).sum::<f64>() / n,
-            ]
+            [outer.iter().map(|c| c.uv[0]).sum::<f64>() / n, outer.iter().map(|c| c.uv[1]).sum::<f64>() / n]
         };
         let eval = |uv: [f64; 2]| -> Point3 { eval_surface(surface, plane.as_ref(), uv) };
         let jet = |uv: [f64; 2]| -> (Vector3, Vector3) { jet_surface(surface, plane.as_ref(), uv) };
@@ -466,20 +429,13 @@ impl<'a> FaceChart<'a> {
 
         // The map: linear (Cholesky of the centroid metric) or, for a curved surface of
         // revolution without anisotropy, conformal.
-        let conformal = if !isometric && !aniso && surface.is_some() {
-            conformal_psi(surface, flip, &lo, &hi, uv_c)
-        } else {
-            None
-        };
+        let conformal = if !isometric && !aniso && surface.is_some() { conformal_psi(surface, flip, &lo, &hi, uv_c) } else { None };
         let kind = match conformal {
             Some(psi) => ChartKind::ConformalV(psi),
             None => {
                 let g = gform(uv_c, &m_c);
                 let (l11, l21, l22) = cholesky2(g)?;
-                ChartKind::Linear {
-                    lt: [l11, l21, l22],
-                    inv: [1.0 / l11, -l21 / (l11 * l22), 1.0 / l22],
-                }
+                ChartKind::Linear { lt: [l11, l21, l22], inv: [1.0 / l11, -l21 / (l11 * l22), 1.0 / l22] }
             }
         };
         let psi0 = match &kind {
@@ -514,22 +470,8 @@ impl<'a> FaceChart<'a> {
                 nd.q = [z[0] * scale + shift[0], z[1] * scale + shift[1]];
             }
         }
-        let chart = FaceChart {
-            face,
-            surface,
-            plane,
-            flip,
-            uv0: uv_c,
-            psi0,
-            kind,
-            scale,
-            shift,
-            isometric,
-            aniso,
-            size: cx.size,
-            h0,
-            next_index,
-        };
+        let chart =
+            FaceChart { face, surface, plane, flip, uv0: uv_c, psi0, kind, scale, shift, isometric, aniso, size: cx.size, h0, next_index };
         Ok((chart, chart_loops))
     }
 
@@ -573,9 +515,7 @@ impl<'a> FaceChart<'a> {
                 let w = [inv[0] * z[0] + inv[1] * z[1], inv[2] * z[1]];
                 [self.uv0[0] + self.flip * w[0], self.uv0[1] + w[1]]
             }
-            ChartKind::ConformalV(psi) => {
-                [self.uv0[0] + self.flip * z[0], psi.inverse(z[1] + self.psi0)]
-            }
+            ChartKind::ConformalV(psi) => [self.uv0[0] + self.flip * z[0], psi.inverse(z[1] + self.psi0)],
         }
     }
 
@@ -606,14 +546,8 @@ impl<'a> FaceChart<'a> {
         let (du, dv) = jet_surface(self.surface, self.plane.as_ref(), uv);
         let (a, b) = (du * self.flip, dv);
         let (c1, c2) = match &self.kind {
-            ChartKind::Linear { inv, .. } => (
-                a * (inv[0] / self.scale),
-                a * (inv[1] / self.scale) + b * (inv[2] / self.scale),
-            ),
-            ChartKind::ConformalV(psi) => (
-                a * (1.0 / self.scale),
-                b * (1.0 / (psi.deriv(uv[1]) * self.scale)),
-            ),
+            ChartKind::Linear { inv, .. } => (a * (inv[0] / self.scale), a * (inv[1] / self.scale) + b * (inv[2] / self.scale)),
+            ChartKind::ConformalV(psi) => (a * (1.0 / self.scale), b * (1.0 / (psi.deriv(uv[1]) * self.scale))),
         };
         [[c1.x, c2.x], [c1.y, c2.y], [c1.z, c2.z]]
     }
@@ -717,13 +651,7 @@ fn z_of(kind: &ChartKind, flip: f64, uv_c: [f64; 2], psi0: f64, uv: [f64; 2]) ->
 
 /// The conformal coordinate of a surface of revolution over the v range `[lo[1], hi[1]]`, if
 /// the surface is one there: orthogonal parameter lines and `E`, `G` independent of `u`.
-fn conformal_psi(
-    surface: Option<&dyn ParametricSurface>,
-    flip: f64,
-    lo: &[f64; 2],
-    hi: &[f64; 2],
-    uv_c: [f64; 2],
-) -> Option<Psi> {
+fn conformal_psi(surface: Option<&dyn ParametricSurface>, flip: f64, lo: &[f64; 2], hi: &[f64; 2], uv_c: [f64; 2]) -> Option<Psi> {
     let s = surface?;
     let _ = flip;
     let (u_lo, u_hi) = (lo[0], hi[0]);
@@ -743,28 +671,19 @@ fn conformal_psi(
         for iu in 0..=4 {
             let u = u_lo + (u_hi - u_lo) * iu as f64 / 4.0;
             let (e, g, f) = ef([u, v])?;
-            if f.abs() > 1e-8 * (e * g).sqrt()
-                || (e - e0).abs() > 1e-8 * e0
-                || (g - g0).abs() > 1e-8 * g0
-            {
+            if f.abs() > 1e-8 * (e * g).sqrt() || (e - e0).abs() > 1e-8 * e0 || (g - g0).abs() > 1e-8 * g0 {
                 return None;
             }
         }
     }
-    Psi::build(v_lo, v_hi, |v| {
-        ef([uv_c[0], v]).map_or(f64::NAN, |(e, g, _)| (g / e).sqrt())
-    })
+    Psi::build(v_lo, v_hi, |v| ef([uv_c[0], v]).map_or(f64::NAN, |(e, g, _)| (g / e).sqrt()))
 }
 
 /// `[g11, g12, g22]` of the displacement `dq1 * a + dq2 * b` in the metric `m` (xx, xy, xz,
 /// yy, yz, zz).
 fn metric_form(a: Vector3, b: Vector3, m: &[f64; 6]) -> [f64; 3] {
     let mv = |v: Vector3| {
-        Vector3::new(
-            m[0] * v.x + m[1] * v.y + m[2] * v.z,
-            m[1] * v.x + m[3] * v.y + m[4] * v.z,
-            m[2] * v.x + m[4] * v.y + m[5] * v.z,
-        )
+        Vector3::new(m[0] * v.x + m[1] * v.y + m[2] * v.z, m[1] * v.x + m[3] * v.y + m[4] * v.z, m[2] * v.x + m[4] * v.y + m[5] * v.z)
     };
     let (ma, mb) = (mv(a), mv(b));
     [dot(a, ma), dot(a, mb), dot(b, mb)]
@@ -816,11 +735,7 @@ fn newell_frame(cx: &GenCtx<'_>, face: EntityId, pos: &[Vec<Point3>]) -> Result<
     let mut c = Vector3::default();
     for i in 0..pts.len() {
         let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-        n = n + Vector3::new(
-            (a.y - b.y) * (a.z + b.z),
-            (a.z - b.z) * (a.x + b.x),
-            (a.x - b.x) * (a.y + b.y),
-        );
+        n = n + Vector3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y));
         c = c + Vector3::new(a.x, a.y, a.z);
     }
     let l = n.norm();
@@ -844,16 +759,11 @@ fn newell_frame(cx: &GenCtx<'_>, face: EntityId, pos: &[Vec<Point3>]) -> Result<
 }
 
 /// Projection fallback: project each node, unwrapping against the previous uv.
-fn project_loop(
-    s: &dyn ParametricSurface,
-    pos: &[Point3],
-    nodes: &[NodeKey],
-) -> Result<Vec<[f64; 2]>, TriError> {
+fn project_loop(s: &dyn ParametricSurface, pos: &[Point3], nodes: &[NodeKey]) -> Result<Vec<[f64; 2]>, TriError> {
     let d = s.domain();
     if !d.singularities.is_empty() {
         return Err(TriError::Unsupported(
-            "surface with a pole or apex whose boundary has no collapsed (pole) coedge needs a model-level partition"
-                .into(),
+            "surface with a pole or apex whose boundary has no collapsed (pole) coedge needs a model-level partition".into(),
         ));
     }
     let mut out: Vec<[f64; 2]> = Vec::with_capacity(pos.len());
@@ -903,15 +813,7 @@ mod tests {
 
     fn nodes(uv: &[[f64; 2]]) -> Vec<ChartNode> {
         let owner = EntityId::new(EntityKind::TopoEdge, 1).expect("id");
-        uv.iter()
-            .enumerate()
-            .map(|(i, p)| ChartNode {
-                key: NodeKey::new(owner, i as u32),
-                uv: *p,
-                q: *p,
-                new: false,
-            })
-            .collect()
+        uv.iter().enumerate().map(|(i, p)| ChartNode { key: NodeKey::new(owner, i as u32), uv: *p, q: *p, new: false }).collect()
     }
 
     #[test]

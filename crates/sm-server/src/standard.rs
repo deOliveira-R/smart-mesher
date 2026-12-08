@@ -35,17 +35,13 @@ pub fn standard_schemes() -> Result<SchemeRegistry, StandardError> {
     for (crate_name, register) in crates {
         register(&mut registry).map_err(|e| StandardError::Register { crate_name, message: e.to_string() })?;
     }
-    for (dim, label, scheme) in [
-        (SchemeDim::Curve, "curve", "equal"),
-        (SchemeDim::Surface, "surface", "map"),
-        (SchemeDim::Volume, "volume", "map"),
-    ] {
+    for (dim, label, scheme) in
+        [(SchemeDim::Curve, "curve", "equal"), (SchemeDim::Surface, "surface", "map"), (SchemeDim::Volume, "volume", "map")]
+    {
         if registry.get(dim, scheme).is_none() {
             return Err(StandardError::MissingScheme { dim: label, scheme });
         }
-        registry
-            .set_auto(dim, &[scheme])
-            .map_err(|e| StandardError::Register { crate_name: "auto list", message: e.to_string() })?;
+        registry.set_auto(dim, &[scheme]).map_err(|e| StandardError::Register { crate_name: "auto list", message: e.to_string() })?;
     }
     Ok(registry)
 }
@@ -185,16 +181,11 @@ pub fn distribution_with_core(core: CoreLayers, schemes: SchemeRegistry) -> Work
         .with_solver(Box::new(IiaSolver::default()))
         .with_picker(Box::new(AnglePicker))
         .with_geo_size_fields(Arc::new(sm_sizing::size_field_geo))
-        .with_auto_size(Arc::new(|view, targets, factor| {
-            sm_sizing::auto_size(view, targets, factor).map_err(|e| e.to_string())
-        }));
+        .with_auto_size(Arc::new(|view, targets, factor| sm_sizing::auto_size(view, targets, factor).map_err(|e| e.to_string())));
     let inputs = Arc::new(ProjectInputs::new());
     let names = op_names(&core);
-    let services = Services::new()
-        .with_versioned("mesher", 1, mesher)
-        .with(StepInputs(inputs.clone()))
-        .with(InputsHandle(inputs.clone()))
-        .with(names);
+    let services =
+        Services::new().with_versioned("mesher", 1, mesher).with(StepInputs(inputs.clone())).with(InputsHandle(inputs.clone())).with(names);
     WorkspaceBuilder::new()
         .plugin(core)
         .plugin(ModelPlugin)
@@ -352,7 +343,9 @@ mod opening_tests {
         let root = scratch("two");
         let dirs = [root.join("a"), root.join("b")];
         for (i, d) in dirs.iter().enumerate() {
-            drop(Server::create(standard_with(Some("t".into()), Some("2026-10-24T00:00:00Z".into())), d, &format!("p{i}")).expect("create"));
+            drop(
+                Server::create(standard_with(Some("t".into()), Some("2026-10-24T00:00:00Z".into())), d, &format!("p{i}")).expect("create"),
+            );
         }
         let ((tx_a, rx_a), (tx_b, rx_b)) = (channel(), channel());
         let mut ends = [Some(Rendezvous(tx_a, Mutex::new(rx_b))), Some(Rendezvous(tx_b, Mutex::new(rx_a)))];

@@ -37,7 +37,10 @@ fn edit_rename_remove_and_lookup() {
     assert_eq!(m.group(g).unwrap(), &before);
     // Partition entities are allowed (minted pieces must exist; overlay cells are not checked here).
     m.group_edit(g, GroupEdit::Add, &[EntityId::new(EntityKind::PartitionFace, 3).unwrap()]).unwrap();
-    assert!(matches!(m.group_edit(g, GroupEdit::Add, &[EntityId::new(EntityKind::PartitionCell, 3).unwrap()]), Err(ModelError::Unknown(_))));
+    assert!(matches!(
+        m.group_edit(g, GroupEdit::Add, &[EntityId::new(EntityKind::PartitionCell, 3).unwrap()]),
+        Err(ModelError::Unknown(_))
+    ));
     // Names.
     let h = m.add_group("h", &[g]).unwrap();
     assert_eq!(m.group_by_name("h"), Some(h));
@@ -137,7 +140,10 @@ fn groups_round_trip_and_integrity_rejects_bad_members() {
     let back: Model = serde_json::from_str(&s).unwrap();
     assert_eq!(back, m);
     // A tampered file with a cycle or a forbidden member does not load.
-    let cyc = s.replace(&format!("\"members\":[\"{}\",\"{}\"]", b.edges[1], b.faces[0]), &format!("\"members\":[\"{}\"]", EntityId::new(EntityKind::Group, 2).unwrap()));
+    let cyc = s.replace(
+        &format!("\"members\":[\"{}\",\"{}\"]", b.edges[1], b.faces[0]),
+        &format!("\"members\":[\"{}\"]", EntityId::new(EntityKind::Group, 2).unwrap()),
+    );
     assert_ne!(cyc, s);
     assert!(serde_json::from_str::<Model>(&cyc).is_err());
     let bad = s.replace(&b.edges[1].to_string(), "MeshCell#1");

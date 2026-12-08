@@ -7,13 +7,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sm_core::{EntityId, EntityKind};
-use sm_op_api::{
-    ApplyCtx, Cardinality, Delta, Hash256, OpError, OutputRole, QueryCtx, Registry, State,
-    TypedOp, TypedQuery,
-};
+use sm_op_api::{ApplyCtx, Cardinality, Delta, Hash256, OpError, OutputRole, QueryCtx, Registry, State, TypedOp, TypedQuery};
 use sm_protocol::{
-    ApplyResult, CatalogResult, Endpoint, ExportFormat, ExportNote, ExportResult, HashResult, PROTOCOL_VERSION,
-    Request, RpcError, ScriptResult, StatusResult,
+    ApplyResult, CatalogResult, Endpoint, ExportFormat, ExportNote, ExportResult, HashResult, PROTOCOL_VERSION, Request, RpcError,
+    ScriptResult, StatusResult,
 };
 
 pub fn h(n: u8) -> Hash256 {
@@ -76,7 +73,6 @@ impl TypedQuery for Related {
     }
 }
 
-
 macro_rules! unit_query {
     ($t:ident, $name:literal) => {
         #[derive(Debug, Deserialize, JsonSchema)]
@@ -133,18 +129,8 @@ impl Mock {
     }
 
     fn catalog(&self) -> Value {
-        let ops = self
-            .reg
-            .catalog()
-            .into_iter()
-            .map(|i| sm_op_api::OpInfoOwned::from(&i.unwrap()))
-            .collect();
-        let queries = self
-            .reg
-            .query_catalog()
-            .into_iter()
-            .map(|q| sm_op_api::QueryInfoOwned::from(&q.unwrap()))
-            .collect();
+        let ops = self.reg.catalog().into_iter().map(|i| sm_op_api::OpInfoOwned::from(&i.unwrap())).collect();
+        let queries = self.reg.query_catalog().into_iter().map(|q| sm_op_api::QueryInfoOwned::from(&q.unwrap())).collect();
         let batch_schema = serde_json::to_value(self.reg.batch_schema().unwrap()).unwrap();
         let c = CatalogResult { protocol: PROTOCOL_VERSION, ops, queries, batch_schema };
         let mut v = serde_json::to_value(&c).unwrap();
@@ -172,10 +158,7 @@ impl Endpoint for Mock {
                 None => Ok(self.catalog()),
             },
             Request::Apply { op, .. } => match op.as_str() {
-                "mesh.run" => Err(RpcError::application(
-                    "op-invalid",
-                    "TopoVolume#1 has no scheme; run mesh.scheme first",
-                )),
+                "mesh.run" => Err(RpcError::application("op-invalid", "TopoVolume#1 has no scheme; run mesh.scheme first")),
                 _ => {
                     let mut d = Delta::default();
                     d.created.push(volume(1));
@@ -188,13 +171,10 @@ impl Endpoint for Mock {
                 "demo.count" => Ok(json!(7)),
                 "topo.related" => {
                     // Typed parse, like a real endpoint: a rejected id is invalid params.
-                    serde_json::from_value::<Related>(input)
-                        .map_err(|e| RpcError::invalid_params(e.to_string()))?;
+                    serde_json::from_value::<Related>(input).map_err(|e| RpcError::invalid_params(e.to_string()))?;
                     Ok(json!(["TopoFace#1", "TopoFace#2"]))
                 }
-                "demo.big" => {
-                    Ok(Value::Array((0..self.big).map(|i| json!(format!("a\nb{i}"))).collect()))
-                }
+                "demo.big" => Ok(Value::Array((0..self.big).map(|i| json!(format!("a\nb{i}"))).collect())),
                 "demo.internal" => Err(RpcError::internal("boom")),
                 "demo.badparams" => Err(RpcError::invalid_params("input does not fit")),
                 _ => Err(RpcError::application("unknown-query", format!("no query `{name}`"))),
@@ -206,32 +186,24 @@ impl Endpoint for Mock {
                     }
                     let ev = json!({"event": "session", "command": "stage", "applied": true,
                         "result": {"sha256": "ab".repeat(32), "bytes": 5}});
-                    return Ok(serde_json::to_value(ScriptResult::new(h(3), "", vec![ev], json!([])))
-                        .unwrap());
+                    return Ok(serde_json::to_value(ScriptResult::new(h(3), "", vec![ev], json!([]))).unwrap());
                 }
                 if text.contains("fail") {
-                    Err(RpcError::application("script-error", "line 1: TopoFace#3 is not a volume")
-                        .with_data(json!({"line": 1})))
+                    Err(RpcError::application("script-error", "line 1: TopoFace#3 is not a volume").with_data(json!({"line": 1})))
                 } else {
-                    Ok(serde_json::to_value(ScriptResult::new(h(3), "ok\n", vec![], json!([])))
-                        .unwrap())
+                    Ok(serde_json::to_value(ScriptResult::new(h(3), "ok\n", vec![], json!([]))).unwrap())
                 }
             }
-            Request::Status | Request::Checkout { .. } | Request::Branch { .. }
-            | Request::Undo | Request::Redo | Request::Save | Request::Open { .. } => {
-                Ok(serde_json::to_value(StatusResult::new(
-                    sm_op_api::Head::Ref("main".into()),
-                    h(2),
-                ))
-                .unwrap())
-            }
+            Request::Status
+            | Request::Checkout { .. }
+            | Request::Branch { .. }
+            | Request::Undo
+            | Request::Redo
+            | Request::Save
+            | Request::Open { .. } => Ok(serde_json::to_value(StatusResult::new(sm_op_api::Head::Ref("main".into()), h(2))).unwrap()),
             Request::Log { limit, .. } => Ok(json!({"limit": limit, "nodes": []})),
-            Request::Hash { .. } => {
-                Ok(serde_json::to_value(HashResult::new(h(2), Default::default())).unwrap())
-            }
-            Request::Export { mesh: None, .. } => {
-                Err(RpcError::application("no-mesh", "the state holds no mesh"))
-            }
+            Request::Hash { .. } => Ok(serde_json::to_value(HashResult::new(h(2), Default::default())).unwrap()),
+            Request::Export { mesh: None, .. } => Err(RpcError::application("no-mesh", "the state holds no mesh")),
             Request::Export { path, .. } => {
                 // `warn.smrt` carries a warning and an info note, `info.smsh` an info note only.
                 let notes = match path.as_deref() {
@@ -242,10 +214,7 @@ impl Endpoint for Mock {
                     Some("info.smsh") => vec![ExportNote::new("foam.small_det_split", 2, "split")],
                     _ => vec![],
                 };
-                Ok(serde_json::to_value(
-                    ExportResult::new(path, ExportFormat::Smsh, 12, h(7)).with_notes(notes),
-                )
-                .unwrap())
+                Ok(serde_json::to_value(ExportResult::new(path, ExportFormat::Smsh, 12, h(7)).with_notes(notes)).unwrap())
             }
             _ => Err(RpcError::method_not_found("?")),
         }
@@ -262,10 +231,7 @@ pub fn run_raw(mock: &mut Mock, input: &str) -> String {
 /// Run requests; the replies, parsed.
 pub fn run(mock: &mut Mock, msgs: &[Value]) -> Vec<Value> {
     let input: String = msgs.iter().map(|m| format!("{m}\n")).collect();
-    run_raw(mock, &input)
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect()
+    run_raw(mock, &input).lines().map(|l| serde_json::from_str(l).unwrap()).collect()
 }
 
 pub fn init(version: &str) -> Value {

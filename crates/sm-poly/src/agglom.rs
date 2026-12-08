@@ -5,11 +5,11 @@
 //! merge removes the shared faces and keeps the other faces as they are, so planarity, interface
 //! faces and classes are untouched.
 
-use sm_fmath::FMath;
 use crate::geom::{self, V3};
 use crate::options::Agglomerate;
 use crate::polydata::PolyData;
 use crate::prep::NONE;
+use sm_fmath::FMath;
 use sm_mesh_api::{Side, SignedFace};
 use smallvec::SmallVec;
 
@@ -84,9 +84,7 @@ fn other(d: &PolyData, f: usize, c: u32) -> u32 {
 
 fn round(d: &mut PolyData, a: &Agglomerate) -> usize {
     let nc = d.n_cells();
-    let vols: Vec<f64> = (0..nc)
-        .map(|c| if d.c_alive[c] { vol_centroid(d, d.cell_faces(c)).0 } else { f64::NAN })
-        .collect();
+    let vols: Vec<f64> = (0..nc).map(|c| if d.c_alive[c] { vol_centroid(d, d.cell_faces(c)).0 } else { f64::NAN }).collect();
     let mut sorted: Vec<f64> = vols.iter().copied().filter(|v| !v.is_nan()).collect();
     if sorted.is_empty() {
         return 0;

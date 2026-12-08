@@ -3,9 +3,9 @@
 //! constrained segment; a circumcenter that would encroach one or leave the domain is rejected
 //! and its triangle reported as unfixable (Triangle's `-Y` behaviour).
 
-use sm_fmath::FMath;
 use super::{Cdt, Geometry2, NONE, RefineOptions, RefineReport};
 use sm_core::Point3;
+use sm_fmath::FMath;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -30,11 +30,7 @@ fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 }
 
 fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -61,11 +57,7 @@ impl Measure {
 
 /// Measure the triangle `(a, b, c)` of surface points.
 pub(crate) fn measure(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Measure {
-    let centroid = Point3::new(
-        (a[0] + b[0] + c[0]) / 3.0,
-        (a[1] + b[1] + c[1]) / 3.0,
-        (a[2] + b[2] + c[2]) / 3.0,
-    );
+    let centroid = Point3::new((a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0);
     let (mut e0, mut e1, mut e2) = (sub3(c, b), sub3(a, c), sub3(b, a));
     let h = match g.metric_map(centroid) {
         Some(m) => {
@@ -83,11 +75,7 @@ pub(crate) fn measure(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3]) 
         }
         None => g.size(centroid),
     };
-    let (l0, l1, l2) = (
-        dot3(e0, e0).sqrt(),
-        dot3(e1, e1).sqrt(),
-        dot3(e2, e2).sqrt(),
-    );
+    let (l0, l1, l2) = (dot3(e0, e0).sqrt(), dot3(e1, e1).sqrt(), dot3(e2, e2).sqrt());
     let k2 = {
         let cr = cross3(e1, e2);
         0.5 * dot3(cr, cr).sqrt()
@@ -107,11 +95,7 @@ pub(crate) fn measure(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3]) 
     Measure {
         sin_min: sin_min.min(1.0),
         r_over_h: r / h,
-        cos_min: if denom > 0.0 {
-            ((x * x + y * y - short * short) / (2.0 * denom)).clamp(-1.0, 1.0)
-        } else {
-            1.0
-        },
+        cos_min: if denom > 0.0 { ((x * x + y * y - short * short) / (2.0 * denom)).clamp(-1.0, 1.0) } else { 1.0 },
     }
 }
 
@@ -153,12 +137,7 @@ impl Cdt {
     }
 
     pub(super) fn measure_tri(&self, g: &dyn Geometry2, v: [u32; 3]) -> Measure {
-        measure(
-            g,
-            self.pts3[v[0] as usize],
-            self.pts3[v[1] as usize],
-            self.pts3[v[2] as usize],
-        )
+        measure(g, self.pts3[v[0] as usize], self.pts3[v[1] as usize], self.pts3[v[2] as usize])
     }
 
     /// Badness of a triangle: above 1 it violates the angle or the size criterion.

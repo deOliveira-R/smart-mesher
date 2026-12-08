@@ -24,4 +24,6 @@ pub use dnf::MAX_TERMS;
 pub use error::{CellSource, ImportError, OverlapFinding, PathStep};
 pub use ir::CsgIr;
 pub use names::{VOID_REGION, resolve_region_names};
-pub use world::{CheckOptions, CheckOutcome, ImportOptions, ImportReport, ImportedCsg, MAX_RAYS, MAX_SAMPLES, MIN_RAYS, MIN_SAMPLES, Warning};
+pub use world::{
+    CheckOptions, CheckOutcome, ImportOptions, ImportReport, ImportedCsg, MAX_RAYS, MAX_SAMPLES, MIN_RAYS, MIN_SAMPLES, Warning,
+};

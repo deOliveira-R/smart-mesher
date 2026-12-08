@@ -53,7 +53,10 @@ fn boxes(r: &Rig, volumes: &[EntityId]) -> Vec<([f64; 3], [f64; 3])> {
     volumes
         .iter()
         .map(|v| {
-            let out = r.s.engine().run_query(r.s.state(), "model.measure", &serde_json::json!({ "entity": v.to_string() }), &q.control()).expect("model.measure");
+            let out =
+                r.s.engine()
+                    .run_query(r.s.state(), "model.measure", &serde_json::json!({ "entity": v.to_string() }), &q.control())
+                    .expect("model.measure");
             (vec3(&out["bbox"]["lo"]), vec3(&out["bbox"]["hi"]))
         })
         .collect()
@@ -73,7 +76,12 @@ fn locate_in(r: &Rig, volumes: &[EntityId], q: Point3) -> Found {
 
 fn locate_all(r: &Rig, volumes: &[EntityId], bb: &[([f64; 3], [f64; 3])], p: [f64; 3], full: bool) -> Found {
     let q = Point3::new(p[0], p[1], p[2]);
-    let near: Vec<EntityId> = volumes.iter().zip(bb).filter(|(_, (lo, hi))| full || (0..3).all(|k| p[k] >= lo[k] - 1e-3 && p[k] <= hi[k] + 1e-3)).map(|(v, _)| *v).collect();
+    let near: Vec<EntityId> = volumes
+        .iter()
+        .zip(bb)
+        .filter(|(_, (lo, hi))| full || (0..3).all(|k| p[k] >= lo[k] - 1e-3 && p[k] <= hi[k] + 1e-3))
+        .map(|(v, _)| *v)
+        .collect();
     locate_in(r, &near, q)
 }
 
@@ -115,7 +123,11 @@ fn compare_ex(name: &str, geometry: &str, prefilter: bool) -> Result<Tally, Stri
         let f = locate_all(&r, &volumes, &bb, q, !prefilter);
         if prefilter && i % 25 == 0 {
             let all = locate_all(&r, &volumes, &bb, q, true);
-            assert_eq!((&all.inside, all.undecided), (&f.inside, f.undecided), "{name}: the bounding-box filter changed the answer at {q:?}");
+            assert_eq!(
+                (&all.inside, all.undecided),
+                (&f.inside, f.undecided),
+                "{name}: the bounding-box filter changed the answer at {q:?}"
+            );
         }
         if f.inside.len() > 1 {
             t.contested += 1;
@@ -147,13 +159,16 @@ fn compare_ex(name: &str, geometry: &str, prefilter: bool) -> Result<Tally, Stri
                                     t.lattice_checked += 1;
                                     let want = SlotIx::new(l[1] as i32, l[2] as i32, l[3] as i32);
                                     if *slot != want {
-                                        t.disagreements.push(format!("{q:?}: OpenMC element {want:?} of {frame}, the volume {v} is tagged {slot:?}"));
+                                        t.disagreements
+                                            .push(format!("{q:?}: OpenMC element {want:?} of {frame}, the volume {v} is tagged {slot:?}"));
                                     }
                                 }
                             }
                         }
                     }
-                    other => t.disagreements.push(format!("{q:?}: OpenMC cell {cell} ({want}) but {} B-rep volumes contain the point", other.len())),
+                    other => t
+                        .disagreements
+                        .push(format!("{q:?}: OpenMC cell {cell} ({want}) but {} B-rep volumes contain the point", other.len())),
                 }
             }
         }
@@ -191,9 +206,21 @@ fn membership_at_the_600_oracle_points_equals_openmc() {
                 continue;
             }
         };
-        eprintln!("{name}: {:.1}s, {} points, {} outside, {} undecided, {} lattice checks, {} contested", t0.elapsed().as_secs_f64(), t.points, t.outside, t.undecided, t.lattice_checked, t.contested);
+        eprintln!(
+            "{name}: {:.1}s, {} points, {} outside, {} undecided, {} lattice checks, {} contested",
+            t0.elapsed().as_secs_f64(),
+            t.points,
+            t.outside,
+            t.undecided,
+            t.lattice_checked,
+            t.contested
+        );
         if !t.disagreements.is_empty() {
-            problems.push(format!("{name}: {} disagreements, first: {:?}", t.disagreements.len(), t.disagreements.iter().take(3).collect::<Vec<_>>()));
+            problems.push(format!(
+                "{name}: {} disagreements, first: {:?}",
+                t.disagreements.len(),
+                t.disagreements.iter().take(3).collect::<Vec<_>>()
+            ));
         }
         if !(t.points >= 595 && t.undecided <= 5) {
             problems.push(format!("{name}: {} decided, {} undecided", t.points, t.undecided));
@@ -217,7 +244,13 @@ const CONTESTED: usize = 0;
 #[test]
 fn locate_point_without_the_prefilter_has_no_contested_points_on_mini3x3_h2() {
     let t = compare_ex("ref_mini3x3_h2", &fixture("ref_mini3x3_h2", "geometry.xml"), false).unwrap_or_else(|e| panic!("{e}"));
-    eprintln!("ref_mini3x3_h2 unfiltered: {} points, {} contested, {} disagreements: {:?}", t.points, t.contested, t.disagreements.len(), t.disagreements);
+    eprintln!(
+        "ref_mini3x3_h2 unfiltered: {} points, {} contested, {} disagreements: {:?}",
+        t.points,
+        t.contested,
+        t.disagreements.len(),
+        t.disagreements
+    );
     assert_eq!(t.contested, CONTESTED, "{} contested, disagreements {:?}", t.contested, t.disagreements);
 }
 
@@ -279,7 +312,8 @@ fn the_beavrs_assembly_imports_with_the_analytic_fuel_and_agrees_with_openmc() {
     }
     let fuel_got = by.get("Fuel 1.6%").copied().unwrap_or(0.0);
     let pi = core::f64::consts::PI;
-    let inconel = 289.0 * (1.25984_f64.powi(2) - 1.2203_f64.powi(2)) * ((40.52 - 37.1621) + (415.164 - 411.806)) + 264.0 * pi * 0.06459_f64.powi(2) * (417.164 - 402.508);
+    let inconel = 289.0 * (1.25984_f64.powi(2) - 1.2203_f64.powi(2)) * ((40.52 - 37.1621) + (415.164 - 411.806))
+        + 264.0 * pi * 0.06459_f64.powi(2) * (417.164 - 402.508);
     let got = by.get("Inconel 718").copied().unwrap_or(0.0);
     assert!((got - inconel).abs() < 1e-9 * inconel, "Inconel 718: {got} vs analytic {inconel}");
     let (total, box_v) = (by.values().sum::<f64>(), 21.41728_f64.powi(2) * 460.0);
@@ -287,8 +321,19 @@ fn the_beavrs_assembly_imports_with_the_analytic_fuel_and_agrees_with_openmc() {
     let fuel = 264.0 * pi * 0.39218_f64.powi(2) * 365.76;
     assert!((fuel_got - fuel).abs() < 1e-6 * fuel, "Fuel 1.6%: {fuel_got} vs analytic {fuel} ({:.1}%)", 100.0 * (fuel_got - fuel) / fuel);
     let t = compare(name, &fixture(name, "geometry.xml")).unwrap_or_else(|e| panic!("{name}: {e}"));
-    assert!(t.points >= 595 && t.undecided <= 5 && t.contested == 0, "{name}: {} decided, {} undecided, {} contested", t.points, t.undecided, t.contested);
-    assert!(t.disagreements.is_empty(), "{name}: {} disagreements, first {:?}", t.disagreements.len(), t.disagreements.iter().take(3).collect::<Vec<_>>());
+    assert!(
+        t.points >= 595 && t.undecided <= 5 && t.contested == 0,
+        "{name}: {} decided, {} undecided, {} contested",
+        t.points,
+        t.undecided,
+        t.contested
+    );
+    assert!(
+        t.disagreements.is_empty(),
+        "{name}: {} disagreements, first {:?}",
+        t.disagreements.len(),
+        t.disagreements.iter().take(3).collect::<Vec<_>>()
+    );
     assert!(t.lattice_checked >= 590, "{name}: {} lattice checks", t.lattice_checked);
 }
 

@@ -64,21 +64,13 @@ pub fn lattice_polygon(sides: &[(SideDir, u32)]) -> Result<LatticePolygon, Subma
         }
         verts.push((x, y));
         let (dx, dy) = step(*d);
-        x = x
-            .checked_add(dx * i64::from(*l))
-            .ok_or(SubmapError::Overflow)?;
-        y = y
-            .checked_add(dy * i64::from(*l))
-            .ok_or(SubmapError::Overflow)?;
+        x = x.checked_add(dx * i64::from(*l)).ok_or(SubmapError::Overflow)?;
+        y = y.checked_add(dy * i64::from(*l)).ok_or(SubmapError::Overflow)?;
     }
     if (x, y) != (0, 0) {
         return Err(SubmapError::NotClosed { dx: x, dy: y });
     }
-    let poly = LatticePolygon {
-        verts,
-        dirs: sides.iter().map(|s| s.0).collect(),
-        lens: sides.iter().map(|s| s.1).collect(),
-    };
+    let poly = LatticePolygon { verts, dirs: sides.iter().map(|s| s.0).collect(), lens: sides.iter().map(|s| s.1).collect() };
     let area2 = poly.area2();
     if area2 <= 0 {
         return Err(SubmapError::NotPositive { area2 });
@@ -151,11 +143,7 @@ impl LatticePolygon {
                 crossings += 1;
             }
         }
-        if crossings % 2 == 1 {
-            Location::Inside
-        } else {
-            Location::Outside
-        }
+        if crossings % 2 == 1 { Location::Inside } else { Location::Outside }
     }
 
     /// Cells `[c0, c1)` (unit cells `c0..c1` along `i`) of the polygon in cell row `b`, the
@@ -235,8 +223,7 @@ impl PointRows {
         let rows = usize::try_from(y_max - y_min + 1).ok()?;
         let mut row_ptr = Vec::with_capacity(rows + 1);
         let mut runs: Vec<Run> = Vec::new();
-        let (mut xs, mut prev, mut cur, mut merged) =
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut xs, mut prev, mut cur, mut merged) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let mut total = 0u64;
         for b in y_min..=y_max {
             if b < y_max {
@@ -254,11 +241,7 @@ impl PointRows {
                 match open {
                     Some((o0, o1)) if c0 <= o1 => open = Some((o0, o1.max(c1))),
                     Some((o0, o1)) => {
-                        runs.push(Run {
-                            a0: o0,
-                            a1: o1,
-                            base: u32::try_from(total).ok()?,
-                        });
+                        runs.push(Run { a0: o0, a1: o1, base: u32::try_from(total).ok()? });
                         total += (o1 - o0 + 1) as u64;
                         open = Some((c0, c1));
                     }
@@ -266,22 +249,13 @@ impl PointRows {
                 }
             }
             if let Some((o0, o1)) = open {
-                runs.push(Run {
-                    a0: o0,
-                    a1: o1,
-                    base: u32::try_from(total).ok()?,
-                });
+                runs.push(Run { a0: o0, a1: o1, base: u32::try_from(total).ok()? });
                 total += (o1 - o0 + 1) as u64;
             }
             std::mem::swap(&mut prev, &mut cur);
         }
         row_ptr.push(u32::try_from(runs.len()).ok()?);
-        Some(Self {
-            y_min,
-            row_ptr,
-            runs,
-            total: u32::try_from(total).ok()?,
-        })
+        Some(Self { y_min, row_ptr, runs, total: u32::try_from(total).ok()? })
     }
 
     /// Number of lattice points of the closed polygon.
@@ -292,10 +266,7 @@ impl PointRows {
     /// Ordinal of `(a, b)` if it belongs to the closed polygon.
     pub(crate) fn ordinal(&self, a: i64, b: i64) -> Option<u32> {
         let r = usize::try_from(b.checked_sub(self.y_min)?).ok()?;
-        let (lo, hi) = (
-            *self.row_ptr.get(r)? as usize,
-            *self.row_ptr.get(r + 1)? as usize,
-        );
+        let (lo, hi) = (*self.row_ptr.get(r)? as usize, *self.row_ptr.get(r + 1)? as usize);
         let row = &self.runs[lo..hi];
         let at = row.partition_point(|run| run.a1 < a);
         let run = row.get(at)?;
@@ -347,9 +318,7 @@ pub(crate) mod tests {
                 Some(h[st.0])
             })
             .collect();
-        let cell = |c: i64, r: i64| {
-            c >= 0 && c < i64::from(total) && r >= 0 && r < i64::from(col_h[c as usize])
-        };
+        let cell = |c: i64, r: i64| c >= 0 && c < i64::from(total) && r >= 0 && r < i64::from(col_h[c as usize]);
         let (mut a, mut closed, mut interior) = (0u64, 0u64, 0u64);
         for c in 0..i64::from(total) {
             for r in 0..i64::from(col_h[c as usize]) {
@@ -360,12 +329,7 @@ pub(crate) mod tests {
         let hmax = i64::from(*h.iter().max().unwrap_or(&0));
         for x in 0..=i64::from(total) {
             for y in 0..=hmax {
-                let cells = [
-                    cell(x - 1, y - 1),
-                    cell(x, y - 1),
-                    cell(x - 1, y),
-                    cell(x, y),
-                ];
+                let cells = [cell(x - 1, y - 1), cell(x, y - 1), cell(x - 1, y), cell(x, y)];
                 if cells.iter().any(|c| *c) {
                     closed += 1;
                     if cells.iter().all(|c| *c) {
@@ -381,10 +345,7 @@ pub(crate) mod tests {
     pub(crate) struct Lcg(pub u64);
     impl Lcg {
         pub(crate) fn next(&mut self, lo: u32, hi: u32) -> u32 {
-            self.0 = self
-                .0
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
+            self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
             lo + ((self.0 >> 33) as u32) % (hi - lo + 1)
         }
     }
@@ -401,56 +362,26 @@ pub(crate) mod tests {
     }
 
     fn l_sides() -> Vec<(SideDir, u32)> {
-        vec![
-            (PlusI, 4),
-            (PlusJ, 4),
-            (PlusI, 4),
-            (PlusJ, 4),
-            (MinusI, 8),
-            (MinusJ, 8),
-        ]
+        vec![(PlusI, 4), (PlusJ, 4), (PlusI, 4), (PlusJ, 4), (MinusI, 8), (MinusJ, 8)]
     }
 
     #[test]
     fn the_l_is_closed_positive_and_simple() {
         let p = lattice_polygon(&l_sides()).expect("L");
-        assert_eq!(
-            p.verts,
-            vec![(0, 0), (4, 0), (4, 4), (8, 4), (8, 8), (0, 8)]
-        );
+        assert_eq!(p.verts, vec![(0, 0), (4, 0), (4, 4), (8, 4), (8, 8), (0, 8)]);
         assert_eq!(p.pick_area(), (48, 32, 33));
         assert_eq!(p.area2(), 96);
         // The 3-3-2-2 counts of acceptance 2.
-        let q = lattice_polygon(&[
-            (PlusI, 3),
-            (PlusJ, 3),
-            (PlusI, 2),
-            (PlusJ, 2),
-            (MinusI, 5),
-            (MinusJ, 5),
-        ])
-        .expect("small L");
+        let q = lattice_polygon(&[(PlusI, 3), (PlusJ, 3), (PlusI, 2), (PlusJ, 2), (MinusI, 5), (MinusJ, 5)]).expect("small L");
         assert_eq!(q.pick_area(), (19, 20, 10));
     }
 
     #[test]
     fn a_non_simple_u_is_rejected_with_a_lattice_message() {
-        let u = [
-            (PlusI, 5),
-            (PlusJ, 4),
-            (MinusI, 1),
-            (MinusJ, 4),
-            (MinusI, 2),
-            (PlusJ, 4),
-            (MinusI, 2),
-            (MinusJ, 4),
-        ];
+        let u = [(PlusI, 5), (PlusJ, 4), (MinusI, 1), (MinusJ, 4), (MinusI, 2), (PlusJ, 4), (MinusI, 2), (MinusJ, 4)];
         let e = lattice_polygon(&u).expect_err("touching notch");
         let text = e.to_string();
-        assert!(
-            text.contains("lattice:") && text.contains("not simple"),
-            "{text}"
-        );
+        assert!(text.contains("lattice:") && text.contains("not simple"), "{text}");
         assert!(matches!(e, SubmapError::NotSimple { .. }));
     }
 
@@ -458,32 +389,17 @@ pub(crate) mod tests {
     fn clockwise_unclosed_and_degenerate_sequences_are_typed_errors() {
         let cw = [(PlusJ, 2), (PlusI, 3), (MinusJ, 2), (MinusI, 3)];
         let e = lattice_polygon(&cw).expect_err("clockwise");
-        assert!(
-            matches!(e, SubmapError::NotPositive { area2 } if area2 < 0),
-            "{e}"
-        );
+        assert!(matches!(e, SubmapError::NotPositive { area2 } if area2 < 0), "{e}");
         assert!(e.to_string().contains("lattice:"));
         let open = [(PlusI, 3), (PlusJ, 2), (MinusI, 2), (MinusJ, 2)];
         let e = lattice_polygon(&open).expect_err("unclosed");
         assert_eq!(e, SubmapError::NotClosed { dx: 1, dy: 0 });
         assert!(lattice_polygon(&open[..3]).is_err());
         let zero = [(PlusI, 3), (PlusJ, 0), (MinusI, 3), (MinusJ, 0)];
-        assert!(matches!(
-            lattice_polygon(&zero),
-            Err(SubmapError::ZeroLength { side: 1 })
-        ));
+        assert!(matches!(lattice_polygon(&zero), Err(SubmapError::ZeroLength { side: 1 })));
         // A side that folds straight back onto its predecessor.
-        let fold = [
-            (PlusI, 3),
-            (MinusI, 1),
-            (PlusJ, 2),
-            (MinusI, 2),
-            (MinusJ, 2),
-        ];
-        assert!(matches!(
-            lattice_polygon(&fold),
-            Err(SubmapError::NotSimple { .. })
-        ));
+        let fold = [(PlusI, 3), (MinusI, 1), (PlusJ, 2), (MinusI, 2), (MinusJ, 2)];
+        assert!(matches!(lattice_polygon(&fold), Err(SubmapError::NotSimple { .. })));
         // A figure-eight closes and has zero area, a rectangle revisited has none either.
         let rect = [(PlusI, 2), (PlusJ, 2), (MinusI, 2), (MinusJ, 2)];
         assert!(lattice_polygon(&rect).is_ok());
@@ -495,13 +411,8 @@ pub(crate) mod tests {
         for case in 0..200 {
             let (w, h) = random_staircase(&mut rng);
             let sides = staircase_sides(&w, &h);
-            let p =
-                lattice_polygon(&sides).unwrap_or_else(|e| panic!("case {case} {w:?} {h:?}: {e}"));
-            assert_eq!(
-                p.pick_area(),
-                brute_counts(&w, &h),
-                "case {case}: {w:?} {h:?}"
-            );
+            let p = lattice_polygon(&sides).unwrap_or_else(|e| panic!("case {case} {w:?} {h:?}: {e}"));
+            assert_eq!(p.pick_area(), brute_counts(&w, &h), "case {case}: {w:?} {h:?}");
             let rows = PointRows::build(&p).expect("rows");
             let (_, b, i) = p.pick_area();
             assert_eq!(u64::from(rows.total()), b + i, "case {case}");
@@ -545,16 +456,7 @@ pub(crate) mod tests {
     #[test]
     fn row_spans_of_a_u_shaped_lattice_have_two_prongs() {
         // A U (not the touching one): base height 1.
-        let u = [
-            (PlusI, 5),
-            (PlusJ, 4),
-            (MinusI, 1),
-            (MinusJ, 3),
-            (MinusI, 2),
-            (PlusJ, 3),
-            (MinusI, 2),
-            (MinusJ, 4),
-        ];
+        let u = [(PlusI, 5), (PlusJ, 4), (MinusI, 1), (MinusJ, 3), (MinusI, 2), (PlusJ, 3), (MinusI, 2), (MinusJ, 4)];
         let p = lattice_polygon(&u).expect("U");
         let (mut xs, mut out) = (Vec::new(), Vec::new());
         p.row_spans_into(2, &mut xs, &mut out);

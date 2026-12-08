@@ -1,12 +1,14 @@
 //! Conformance scenarios: Brick, imprinted and merged bricks, webcut with lineage, cylinder seam, sphere poles, baffle, fin, CSG, atomicity, tolerance, determinism and every semantics query.
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop)]
 
-
+use super::{Mk, Scenario, Sys};
 use core::f64::consts::{PI, TAU};
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
-use sm_geom_api::{CsgCell, Crossing, CurveDef, Frame, HalfSpace, ImplicitDef, Interval, Line, ModelTolerance, Quadric, RayHit, Sign, Sphere, SurfaceDef, Uv};
+use sm_geom_api::{
+    Crossing, CsgCell, CurveDef, Frame, HalfSpace, ImplicitDef, Interval, Line, ModelTolerance, Quadric, RayHit, Sign, Sphere, SurfaceDef,
+    Uv,
+};
 use sm_topo_api::fixtures::{self, BrickIds, with_op};
-use super::{Mk, Scenario, Sys};
 use sm_topo_api::*;
 
 fn assert_valid(v: &dyn TopologyView) {
@@ -40,7 +42,11 @@ pub(super) fn brick_is_a_valid_closed_cell_and_answers_every_semantics_query<E: 
     assert_eq!(t.volumes(), &[b.volume]);
     assert_eq!(t.faces(), &b.faces);
     assert_eq!(t.volume_faces(b.volume), &b.faces[..], "ascending, index-backed slice");
-    assert_eq!(t.volume_faces(EntityId::new(sm_core::EntityKind::TopoVolume, 99).unwrap()), &[] as &[EntityId], "unknown id gives an empty slice");
+    assert_eq!(
+        t.volume_faces(EntityId::new(sm_core::EntityKind::TopoVolume, 99).unwrap()),
+        &[] as &[EntityId],
+        "unknown id gives an empty slice"
+    );
     for (i, f) in b.faces.iter().enumerate() {
         assert_eq!(t.face_ordinal(*f), Some(i));
         let edges = t.face_edges(*f);
@@ -183,7 +189,8 @@ pub(super) fn removing_a_use_reapplies_the_orientation_rule_and_logs_it<E: Sys>(
     .unwrap();
     let s = t.face_sides(shared).unwrap();
     assert_eq!((s.left, s.right), (Region::Volume(a.volume), Region::Volume(b.volume)));
-    let flips = t.lineage().for_op(OpId(3)).iter().filter(|r| r.entity == shared && r.kind == LineageKind::Modified(ModKind::Reversed)).count();
+    let flips =
+        t.lineage().for_op(OpId(3)).iter().filter(|r| r.entity == shared && r.kind == LineageKind::Modified(ModKind::Reversed)).count();
     assert_eq!(flips, 2, "both flips are logged");
     assert_valid(&t);
     // A volume that claims every face of a brick from the right is flipped at end_op: the lone
@@ -220,13 +227,21 @@ pub(super) fn merge_orients_the_shared_face_lowest_volume_first_after_an_imprint
     let (disk, annulus) = with_op(&mut t, OpId(3), |t| {
         // Imprint vertices/edges on A's face x = 1, mirroring B's footprint.
         let pts = [(0.25, 0.25), (0.75, 0.25), (0.75, 0.75), (0.25, 0.75)];
-        let vs: Vec<EntityId> = pts.iter().map(|&(y, z)| t.make_vertex(Point3::new(1.0, y, z))).collect::<Result<_, _>>().map_err(fixtures::FixtureError::from)?;
+        let vs: Vec<EntityId> = pts
+            .iter()
+            .map(|&(y, z)| t.make_vertex(Point3::new(1.0, y, z)))
+            .collect::<Result<_, _>>()
+            .map_err(fixtures::FixtureError::from)?;
         let mut es = Vec::new();
         for i in 0..4 {
             let (p, q) = (pts[i], pts[(i + 1) % 4]);
             let d = Vector3::new(0.0, q.0 - p.0, q.1 - p.1);
             let curve = t.shapes_mut().unwrap().add_curve(CurveDef::Line(Line::new(Point3::new(1.0, p.0, p.1), d).unwrap())).unwrap();
-            es.push(t.make_edge(vs[i], vs[(i + 1) % 4], Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }))?);
+            es.push(t.make_edge(
+                vs[i],
+                vs[(i + 1) % 4],
+                Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }),
+            )?);
         }
         // The loop that bounds the disk counter-clockwise seen from +x (the face's right side).
         let lp: Vec<CoedgeSpec> = es.iter().map(|&edge| CoedgeSpec { edge, sense: Sense::Forward }).collect();
@@ -243,7 +258,12 @@ pub(super) fn merge_orients_the_shared_face_lowest_volume_first_after_an_imprint
             t.merge_vertices(b.vertices[2 * j + 4 * k], *v, None)?;
         }
         // Edge i of the imprint loop joins corners i and i+1: y-edges (4+2k) and z-edges (8+2j).
-        let pairs = [(b.edges[4], es[0], Sense::Forward), (b.edges[8 + 2], es[1], Sense::Forward), (b.edges[4 + 2], es[2], Sense::Reversed), (b.edges[8], es[3], Sense::Reversed)];
+        let pairs = [
+            (b.edges[4], es[0], Sense::Forward),
+            (b.edges[8 + 2], es[1], Sense::Forward),
+            (b.edges[4 + 2], es[2], Sense::Reversed),
+            (b.edges[8], es[3], Sense::Reversed),
+        ];
         for (keep, drop, rel) in pairs {
             t.merge_edges(keep, drop, rel)?;
         }
@@ -259,7 +279,11 @@ pub(super) fn merge_orients_the_shared_face_lowest_volume_first_after_an_imprint
     assert!(close(am.area, 0.75, 1e-9), "annulus area {}", am.area);
     let shared = b.faces[0];
     let sides = t.face_sides(shared).unwrap();
-    assert_eq!((sides.left, sides.right), (Region::Volume(a.volume), Region::Volume(b.volume)), "flipped so the lower volume is on the left");
+    assert_eq!(
+        (sides.left, sides.right),
+        (Region::Volume(a.volume), Region::Volume(b.volume)),
+        "flipped so the lower volume is on the left"
+    );
     assert!(t.lineage().for_op(OpId(3)).iter().any(|r| r.entity == shared && r.kind == LineageKind::Modified(ModKind::Reversed)));
     assert!(close(t.face_moments(shared).unwrap().area, 0.25, 1e-9));
     assert_eq!(t.coincidence(shared, disk).map(|p| p.status), Some(Coincidence::Merged));
@@ -273,13 +297,21 @@ pub(super) fn make_inner_loop_and_kill_inner_loop_are_inverse_and_chord_split_ho
     // A small square footprint in the upper-left triangle (y > x of the top face).
     let pts = [(0.1, 0.5), (0.3, 0.5), (0.3, 0.7), (0.1, 0.7)];
     let es = with_op(&mut t, OpId(2), |t| {
-        let vs: Vec<EntityId> = pts.iter().map(|&(x, y)| t.make_vertex(Point3::new(x, y, 1.0))).collect::<Result<_, _>>().map_err(fixtures::FixtureError::from)?;
+        let vs: Vec<EntityId> = pts
+            .iter()
+            .map(|&(x, y)| t.make_vertex(Point3::new(x, y, 1.0)))
+            .collect::<Result<_, _>>()
+            .map_err(fixtures::FixtureError::from)?;
         let mut es = Vec::new();
         for i in 0..4 {
             let (p, q) = (pts[i], pts[(i + 1) % 4]);
             let d = Vector3::new(q.0 - p.0, q.1 - p.1, 0.0);
             let curve = t.shapes_mut().unwrap().add_curve(CurveDef::Line(Line::new(Point3::new(p.0, p.1, 1.0), d).unwrap())).unwrap();
-            es.push(t.make_edge(vs[i], vs[(i + 1) % 4], Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }))?);
+            es.push(t.make_edge(
+                vs[i],
+                vs[(i + 1) % 4],
+                Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }),
+            )?);
         }
         // MEKR then KEMR: the inner loop appears as ring 1 and removing it restores the row.
         let hole: Vec<CoedgeSpec> = es.iter().rev().map(|&edge| CoedgeSpec { edge, sense: Sense::Reversed }).collect();
@@ -308,8 +340,16 @@ pub(super) fn make_inner_loop_and_kill_inner_loop_are_inverse_and_chord_split_ho
     // Split the face by the corner-to-corner chord: the hole goes to the child that contains it,
     // found by a point-in-face test.
     let [c0, c1] = with_op(&mut t, OpId(4), |t| {
-        let line = t.shapes_mut().unwrap().add_curve(CurveDef::Line(Line::new(Point3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 1.0, 0.0)).unwrap())).unwrap();
-        let chord = t.make_edge(a.vertices[4], a.vertices[7], Some(CurveCarrier { curve: line, range: Interval::new(0.0, 2f64.sqrt()), sense: Sense::Forward }))?;
+        let line = t
+            .shapes_mut()
+            .unwrap()
+            .add_curve(CurveDef::Line(Line::new(Point3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 1.0, 0.0)).unwrap()))
+            .unwrap();
+        let chord = t.make_edge(
+            a.vertices[4],
+            a.vertices[7],
+            Some(CurveCarrier { curve: line, range: Interval::new(0.0, 2f64.sqrt()), sense: Sense::Forward }),
+        )?;
         Ok(t.split_face(top, FaceCut::Chord { edge: chord }, InnerLoopAssign::ByPointTest)?)
     })
     .unwrap();
@@ -437,7 +477,11 @@ pub(super) fn sphere_has_pole_coedges_left_out_of_euler_counts_and_rings<E: Sys>
     assert_valid(&t);
     assert_eq!(euler_characteristic(&t), 2, "poles excluded: V=2, E=1, F=1");
     let kinds: Vec<CoedgeKind> = t.coedges(s.face).map(|c| c.kind).collect();
-    assert_eq!(kinds, vec![CoedgeKind::Edge, CoedgeKind::Pole, CoedgeKind::Edge, CoedgeKind::Pole], "canonical start is the seam, then a pole, the seam again, the other pole");
+    assert_eq!(
+        kinds,
+        vec![CoedgeKind::Edge, CoedgeKind::Pole, CoedgeKind::Edge, CoedgeKind::Pole],
+        "canonical start is the seam, then a pole, the seam again, the other pole"
+    );
     assert!(t.radial_uses(s.edges[0]).is_empty() && t.radial_uses(s.edges[2]).is_empty(), "pole edges have no ring");
     assert_eq!(t.radial_uses(s.edges[1]).len(), 2);
     // The pole vertex is reached by the pole coedge but skipped in outlines.
@@ -522,10 +566,23 @@ pub(super) fn non_manifold_edge_has_an_angular_radial_ring<E: Sys>(make: &Mk<E>)
 pub(super) fn csg_carrier_volume_with_general_quadric_validates<E: Sys>(make: &Mk<E>) {
     let mut t = make(None);
     let v = with_op(&mut t, OpId(1), |t| {
-        let sphere = t.shapes_mut().unwrap().add_surface(SurfaceDef::Sphere(Sphere::new(Frame::at(Point3::default()), 1.0).unwrap())).unwrap();
-        let gq = t.shapes_mut().unwrap().add_surface(SurfaceDef::Implicit(ImplicitDef::Quadric(Quadric { coeffs: [0.25, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5] }))).unwrap();
+        let sphere =
+            t.shapes_mut().unwrap().add_surface(SurfaceDef::Sphere(Sphere::new(Frame::at(Point3::default()), 1.0).unwrap())).unwrap();
+        let gq = t
+            .shapes_mut()
+            .unwrap()
+            .add_surface(SurfaceDef::Implicit(ImplicitDef::Quadric(Quadric {
+                coeffs: [0.25, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5],
+            })))
+            .unwrap();
         let vol = t.make_volume(&[])?;
-        t.set_carrier(vol, Carrier::Csg(CsgCell::new([HalfSpace { surface: sphere, sign: Sign::Negative }, HalfSpace { surface: gq, sign: Sign::Negative }])))?;
+        t.set_carrier(
+            vol,
+            Carrier::Csg(CsgCell::new([
+                HalfSpace { surface: sphere, sign: Sign::Negative },
+                HalfSpace { surface: gq, sign: Sign::Negative },
+            ])),
+        )?;
         Ok(vol)
     })
     .unwrap();
@@ -554,7 +611,13 @@ pub(super) fn large_magnitude_quadric_coefficients_do_not_collide_in_the_hash<E:
         let hash_for = |c: f64| {
             let mut t = make(Some(tol));
             with_op(&mut t, OpId(1), |t| {
-                let gq = t.shapes_mut().unwrap().add_surface(SurfaceDef::Implicit(ImplicitDef::Quadric(Quadric { coeffs: [1.0, 1.0, 1.0, 0.0, 0.0, 0.0, -8000.0, 0.0, 0.0, c] }))).unwrap();
+                let gq = t
+                    .shapes_mut()
+                    .unwrap()
+                    .add_surface(SurfaceDef::Implicit(ImplicitDef::Quadric(Quadric {
+                        coeffs: [1.0, 1.0, 1.0, 0.0, 0.0, 0.0, -8000.0, 0.0, 0.0, c],
+                    })))
+                    .unwrap();
                 let vol = t.make_volume(&[])?;
                 t.set_carrier(vol, Carrier::Csg(CsgCell::new([HalfSpace { surface: gq, sign: Sign::Negative }])))?;
                 Ok(vol)
@@ -583,7 +646,10 @@ pub(super) fn failed_edit_leaves_the_hash_unchanged_and_abort_restores_everythin
     assert!(t.make_edge(a.vertices[0], ghost, None).is_err());
     assert!(t.merge_vertices(a.vertices[0], a.vertices[7], None).is_err(), "far apart");
     assert!(matches!(t.merge_vertices(a.vertices[7], a.vertices[0], None), Err(TopoError::KeepNotLowest { .. })));
-    assert!(t.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &[FaceUseSpec { face: a.faces[0], side: Side::Left }] }]).is_err(), "side occupied");
+    assert!(
+        t.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &[FaceUseSpec { face: a.faces[0], side: Side::Left }] }]).is_err(),
+        "side occupied"
+    );
     assert!(t.split_face(a.faces[0], FaceCut::Chord { edge: a.edges[0] }, InnerLoopAssign::None).is_err());
     assert!(t.split_edge(a.edges[0], a.vertices[0], 0.5).is_err());
     assert!(t.raise_tolerance(a.vertices[0], 5.0).is_err());
@@ -614,7 +680,10 @@ pub(super) fn failed_edit_leaves_the_hash_unchanged_and_abort_restores_everythin
         t.remove_face_use(b2.volume, b2.faces[5], Side::Left)?;
         Ok(())
     });
-    assert!(matches!(r, Err(fixtures::FixtureError::Topo(TopoError::OpInvalid(ref issues))) if issues.iter().any(|i| i.rule == Rule::ShellOpen)), "{r:?}");
+    assert!(
+        matches!(r, Err(fixtures::FixtureError::Topo(TopoError::OpInvalid(ref issues))) if issues.iter().any(|i| i.rule == Rule::ShellOpen)),
+        "{r:?}"
+    );
     assert_eq!(t.canonical_hash(), h);
     assert_eq!(t.revision(), OpId(2), "a rolled-back operation does not advance the revision");
     // The next operation may reuse the id of the rolled-back one.
@@ -643,7 +712,6 @@ pub(super) fn kill_cascade_removes_orphans_top_down_and_keeps_shared_cells<E: Sy
     assert_eq!(t.face_sides(a.faces[1]).unwrap().left, Region::Volume(b.volume), "the survivor was re-oriented");
     assert_valid(&t);
 }
-
 
 pub(super) fn record_split_is_allowed_only_for_a_parent_deleted_in_the_same_operation<E: Sys>(make: &Mk<E>) {
     let mut t = make(None);
@@ -677,7 +745,10 @@ pub(super) fn merge_with_max_gap_records_the_discarded_gap_and_grows_the_toleran
     // Without an op-level gap the global tolerance (1e-6) refuses the merge.
     t.begin_op(OpId(3)).unwrap();
     assert!(matches!(t.merge_vertices(a.vertices[1], b.vertices[0], None), Err(TopoError::NotCoincident(_))));
-    assert!(matches!(t.merge_vertices(a.vertices[1], b.vertices[0], Some(0.5)), Err(TopoError::ToleranceTooLarge { .. })), "above linear_max");
+    assert!(
+        matches!(t.merge_vertices(a.vertices[1], b.vertices[0], Some(0.5)), Err(TopoError::ToleranceTooLarge { .. })),
+        "above linear_max"
+    );
     t.abort_op();
     with_op(&mut t, OpId(3), |t| fixtures::merge_touching_bricks_gap(t, &a, &b, Some(1e-4))).unwrap();
     assert_valid(&t);
@@ -717,10 +788,14 @@ pub(super) fn building_twice_and_across_threads_gives_identical_ids_and_hashes<E
     assert_eq!((ids1.clone(), t1.canonical_hash()), (ids2, t2.canonical_hash()));
     assert_eq!(t1.lineage(), t2.lineage());
     let results: Vec<_> = std::thread::scope(|s| {
-        let hs: Vec<_> = (0..4).map(|_| s.spawn(|| {
-            let (t, ids) = build_model(make);
-            (ids, t.canonical_hash(), t.lineage().len(), Dim::ALL.map(|d| t.cells(d).to_vec()))
-        })).collect();
+        let hs: Vec<_> = (0..4)
+            .map(|_| {
+                s.spawn(|| {
+                    let (t, ids) = build_model(make);
+                    (ids, t.canonical_hash(), t.lineage().len(), Dim::ALL.map(|d| t.cells(d).to_vec()))
+                })
+            })
+            .collect();
         hs.into_iter().map(|h| h.join().unwrap()).collect()
     });
     let reference = (ids1, t1.canonical_hash(), t1.lineage().len(), Dim::ALL.map(|d| t1.cells(d).to_vec()));
@@ -751,16 +826,17 @@ pub(super) fn hash_quantization_rule_is_documented_and_enforced<E: Sys>(make: &M
     assert_eq!(tol_hash(1e-5), tol_hash(1e-5 + 0.2 * q));
     assert_ne!(tol_hash(1e-5), tol_hash(1e-5 + 4.0 * q));
     // Pcurves are hashed by their contents.
-    let pc_hash = |v: f64| {
-        let mut t = make(None);
-        let c = with_op(&mut t, OpId(1), |t| fixtures::cylinder(t, 1.0, 1.0)).unwrap();
-        let key = CoedgeKey { face: c.faces[2], edge: c.edges[2], side: Side::Left };
-        with_op(&mut t, OpId(2), |t| {
-            Ok(t.set_pcurve(key, Some(sm_geom_api::PCurve::Polyline2(vec![Uv::new(0.0, 0.0), Uv::new(v, 1.0)])))?)
-        })
-        .unwrap();
-        t.canonical_hash()
-    };
+    let pc_hash =
+        |v: f64| {
+            let mut t = make(None);
+            let c = with_op(&mut t, OpId(1), |t| fixtures::cylinder(t, 1.0, 1.0)).unwrap();
+            let key = CoedgeKey { face: c.faces[2], edge: c.edges[2], side: Side::Left };
+            with_op(&mut t, OpId(2), |t| {
+                Ok(t.set_pcurve(key, Some(sm_geom_api::PCurve::Polyline2(vec![Uv::new(0.0, 0.0), Uv::new(v, 1.0)])))?)
+            })
+            .unwrap();
+            t.canonical_hash()
+        };
     assert_ne!(pc_hash(1.0), pc_hash(2.0));
     assert_eq!(pc_hash(1.0), pc_hash(1.0));
 }
@@ -786,14 +862,21 @@ pub(super) fn view_and_edit_are_object_safe<E: Sys>(make: &Mk<E>) {
 pub(super) fn coincidence_records_move_to_split_children_and_status_changes_are_logged<E: Sys>(make: &Mk<E>) {
     let mut t = make(None);
     let (a, b) = with_op(&mut t, OpId(1), fixtures::two_bricks).unwrap();
-    assert!(t.lineage().of(a.faces[1]).any(|r| r.op == OpId(1) && r.kind == LineageKind::Modified(ModKind::Coincidence)), "status change logged under the op");
+    assert!(
+        t.lineage().of(a.faces[1]).any(|r| r.op == OpId(1) && r.kind == LineageKind::Modified(ModKind::Coincidence)),
+        "status change logged under the op"
+    );
     assert_eq!(t.coincidence(a.faces[1], b.faces[0]).unwrap().op, OpId(1));
     // Split A's +x face along a diagonal (corners 1 -> 7).
     let [c0, c1] = with_op(&mut t, OpId(2), |t| {
         let (p, q) = (Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 1.0));
         let d = q - p;
         let curve = t.shapes_mut().unwrap().add_curve(CurveDef::Line(Line::new(p, d).unwrap())).unwrap();
-        let chord = t.make_edge(a.vertices[1], a.vertices[7], Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }))?;
+        let chord = t.make_edge(
+            a.vertices[1],
+            a.vertices[7],
+            Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }),
+        )?;
         Ok(t.split_face(a.faces[1], FaceCut::Chord { edge: chord }, InnerLoopAssign::None)?)
     })
     .unwrap();
@@ -890,7 +973,12 @@ pub(super) fn typed_ids_and_kinds<E: Sys>(make: &Mk<E>) {
     assert_eq!(t.face_ids().count(), 6);
     assert_eq!(std::mem::size_of::<VolumeId>(), std::mem::size_of::<EntityId>(), "zero-cost wrapper");
     // Virtual kinds map to ranks.
-    for (kind, dim) in [(EntityKind::PartitionVertex, Dim::Vertex), (EntityKind::PartitionEdge, Dim::Edge), (EntityKind::PartitionFace, Dim::Face), (EntityKind::PartitionCell, Dim::Volume)] {
+    for (kind, dim) in [
+        (EntityKind::PartitionVertex, Dim::Vertex),
+        (EntityKind::PartitionEdge, Dim::Edge),
+        (EntityKind::PartitionFace, Dim::Face),
+        (EntityKind::PartitionCell, Dim::Volume),
+    ] {
         assert_eq!(Dim::of_kind(kind), Some(dim));
         assert_eq!(Dim::of_real_kind(kind), None);
         assert_eq!(dim.virtual_kind(), Some(kind));
@@ -937,9 +1025,17 @@ fn csg_model<E: Sys>(make: &Mk<E>, coef_a: f64, radius: f64) -> E {
     let mut t = make(None);
     with_op(&mut t, OpId(1), |t| {
         let sphere = t.shapes_mut()?.add_surface(SurfaceDef::Sphere(Sphere::new(Frame::at(Point3::default()), radius).unwrap()))?;
-        let gq = t.shapes_mut()?.add_surface(SurfaceDef::Implicit(ImplicitDef::Quadric(Quadric { coeffs: [coef_a, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5] })))?;
+        let gq = t.shapes_mut()?.add_surface(SurfaceDef::Implicit(ImplicitDef::Quadric(Quadric {
+            coeffs: [coef_a, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5],
+        })))?;
         let vol = t.make_volume(&[])?;
-        t.set_carrier(vol, Carrier::Csg(CsgCell::new([HalfSpace { surface: sphere, sign: Sign::Negative }, HalfSpace { surface: gq, sign: Sign::Negative }])))?;
+        t.set_carrier(
+            vol,
+            Carrier::Csg(CsgCell::new([
+                HalfSpace { surface: sphere, sign: Sign::Negative },
+                HalfSpace { surface: gq, sign: Sign::Negative },
+            ])),
+        )?;
         Ok(())
     })
     .unwrap();
@@ -997,28 +1093,64 @@ pub(super) fn kill_then_record_split_yields_one_lineage_row<E: Sys>(make: &Mk<E>
 
 pub(super) fn scenarios<E: Sys>() -> Vec<Scenario<E>> {
     vec![
-        ("brick_is_a_valid_closed_cell_and_answers_every_semantics_query", brick_is_a_valid_closed_cell_and_answers_every_semantics_query::<E>),
+        (
+            "brick_is_a_valid_closed_cell_and_answers_every_semantics_query",
+            brick_is_a_valid_closed_cell_and_answers_every_semantics_query::<E>,
+        ),
         ("two_bricks_imprinted_and_merged_share_one_face", two_bricks_imprinted_and_merged_share_one_face::<E>),
         ("removing_a_use_reapplies_the_orientation_rule_and_logs_it", removing_a_use_reapplies_the_orientation_rule_and_logs_it::<E>),
-        ("merge_orients_the_shared_face_lowest_volume_first_after_an_imprint", merge_orients_the_shared_face_lowest_volume_first_after_an_imprint::<E>),
-        ("make_inner_loop_and_kill_inner_loop_are_inverse_and_chord_split_honors_inner_loops", make_inner_loop_and_kill_inner_loop_are_inverse_and_chord_split_honors_inner_loops::<E>),
+        (
+            "merge_orients_the_shared_face_lowest_volume_first_after_an_imprint",
+            merge_orients_the_shared_face_lowest_volume_first_after_an_imprint::<E>,
+        ),
+        (
+            "make_inner_loop_and_kill_inner_loop_are_inverse_and_chord_split_honors_inner_loops",
+            make_inner_loop_and_kill_inner_loop_are_inverse_and_chord_split_honors_inner_loops::<E>,
+        ),
         ("webcut_splits_volume_and_faces_with_lineage_and_state", webcut_splits_volume_and_faces_with_lineage_and_state::<E>),
         ("cylinder_has_a_seam_listed_left_and_right_and_closed_edges", cylinder_has_a_seam_listed_left_and_right_and_closed_edges::<E>),
         ("sphere_has_pole_coedges_left_out_of_euler_counts_and_rings", sphere_has_pole_coedges_left_out_of_euler_counts_and_rings::<E>),
-        ("baffle_lives_in_an_internal_shell_and_is_a_face_with_the_same_volume_on_both_sides", baffle_lives_in_an_internal_shell_and_is_a_face_with_the_same_volume_on_both_sides::<E>),
+        (
+            "baffle_lives_in_an_internal_shell_and_is_a_face_with_the_same_volume_on_both_sides",
+            baffle_lives_in_an_internal_shell_and_is_a_face_with_the_same_volume_on_both_sides::<E>,
+        ),
         ("non_manifold_edge_has_an_angular_radial_ring", non_manifold_edge_has_an_angular_radial_ring::<E>),
         ("csg_carrier_volume_with_general_quadric_validates", csg_carrier_volume_with_general_quadric_validates::<E>),
-        ("large_magnitude_quadric_coefficients_do_not_collide_in_the_hash", large_magnitude_quadric_coefficients_do_not_collide_in_the_hash::<E>),
-        ("failed_edit_leaves_the_hash_unchanged_and_abort_restores_everything", failed_edit_leaves_the_hash_unchanged_and_abort_restores_everything::<E>),
+        (
+            "large_magnitude_quadric_coefficients_do_not_collide_in_the_hash",
+            large_magnitude_quadric_coefficients_do_not_collide_in_the_hash::<E>,
+        ),
+        (
+            "failed_edit_leaves_the_hash_unchanged_and_abort_restores_everything",
+            failed_edit_leaves_the_hash_unchanged_and_abort_restores_everything::<E>,
+        ),
         ("kill_cascade_removes_orphans_top_down_and_keeps_shared_cells", kill_cascade_removes_orphans_top_down_and_keeps_shared_cells::<E>),
-        ("record_split_is_allowed_only_for_a_parent_deleted_in_the_same_operation", record_split_is_allowed_only_for_a_parent_deleted_in_the_same_operation::<E>),
-        ("merge_with_max_gap_records_the_discarded_gap_and_grows_the_tolerance", merge_with_max_gap_records_the_discarded_gap_and_grows_the_tolerance::<E>),
-        ("building_twice_and_across_threads_gives_identical_ids_and_hashes", building_twice_and_across_threads_gives_identical_ids_and_hashes::<E>),
+        (
+            "record_split_is_allowed_only_for_a_parent_deleted_in_the_same_operation",
+            record_split_is_allowed_only_for_a_parent_deleted_in_the_same_operation::<E>,
+        ),
+        (
+            "merge_with_max_gap_records_the_discarded_gap_and_grows_the_tolerance",
+            merge_with_max_gap_records_the_discarded_gap_and_grows_the_tolerance::<E>,
+        ),
+        (
+            "building_twice_and_across_threads_gives_identical_ids_and_hashes",
+            building_twice_and_across_threads_gives_identical_ids_and_hashes::<E>,
+        ),
         ("hash_quantization_rule_is_documented_and_enforced", hash_quantization_rule_is_documented_and_enforced::<E>),
         ("view_and_edit_are_object_safe", view_and_edit_are_object_safe::<E>),
-        ("coincidence_records_move_to_split_children_and_status_changes_are_logged", coincidence_records_move_to_split_children_and_status_changes_are_logged::<E>),
-        ("merge_faces_checks_loop_correspondence_and_edge_merges_check_curves", merge_faces_checks_loop_correspondence_and_edge_merges_check_curves::<E>),
-        ("geometry_edits_are_logged_as_modified_and_validate_geometry_sees_them", geometry_edits_are_logged_as_modified_and_validate_geometry_sees_them::<E>),
+        (
+            "coincidence_records_move_to_split_children_and_status_changes_are_logged",
+            coincidence_records_move_to_split_children_and_status_changes_are_logged::<E>,
+        ),
+        (
+            "merge_faces_checks_loop_correspondence_and_edge_merges_check_curves",
+            merge_faces_checks_loop_correspondence_and_edge_merges_check_curves::<E>,
+        ),
+        (
+            "geometry_edits_are_logged_as_modified_and_validate_geometry_sees_them",
+            geometry_edits_are_logged_as_modified_and_validate_geometry_sees_them::<E>,
+        ),
         ("typed_ids_and_kinds", typed_ids_and_kinds::<E>),
         ("wires_embed_in_a_volume_and_unembed", wires_embed_in_a_volume_and_unembed::<E>),
         ("canonical_hash_covers_geometry_definitions", canonical_hash_covers_geometry_definitions::<E>),

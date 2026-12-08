@@ -32,11 +32,7 @@ pub struct RegionSplit {
 
 impl RegionSplit {
     /// The empty split: regions are not made (today's export).
-    pub const NONE: Self = Self {
-        lattice: false,
-        ring: false,
-        sector: false,
-    };
+    pub const NONE: Self = Self { lattice: false, ring: false, sector: false };
 
     /// Build a split from part names: any of `"lattice"`, `"ring"`, `"sector"`.
     ///
@@ -69,18 +65,14 @@ pub enum RegionError {
     #[error("a region split needs every cell in a block: {0}")]
     NeedBlocks(String),
     /// A block name contains a character the region grammar reserves.
-    #[error(
-        "block name {0:?} contains a reserved character (`@`, `/`, `[`, `]` or `,`); rename the block to split regions"
-    )]
+    #[error("block name {0:?} contains a reserved character (`@`, `/`, `[`, `]` or `,`); rename the block to split regions")]
     NameReserved(String),
     /// Two different regions would get the same name (different ring or sector counts).
     #[error("two regions share the name {0:?} but differ in ring or sector count")]
     Ambiguous(String),
     /// The model has instances. Region tags key `TopoVolume`s, and a placed instance shares its
     /// prototype's volumes, so every placement would get the prototype's tag: refused, not guessed.
-    #[error(
-        "the model has instances: a region split cannot tell the placements of a prototype apart yet (export without `regions`)"
-    )]
+    #[error("the model has instances: a region split cannot tell the placements of a prototype apart yet (export without `regions`)")]
     Instances,
     /// A region name does not follow the grammar.
     #[error("bad region name {0:?}")]
@@ -128,12 +120,7 @@ pub struct RegionName {
 impl RegionName {
     /// A name with only a block.
     pub fn new(block: impl Into<String>) -> Self {
-        Self {
-            block: block.into(),
-            slots: Vec::new(),
-            ring: None,
-            sector: None,
-        }
+        Self { block: block.into(), slots: Vec::new(), ring: None, sector: None }
     }
 
     /// The name as text: `<block>@<frame>[i,j]...[/r<ring>][/s<sector>]`.
@@ -158,29 +145,17 @@ impl RegionName {
             let open = r.find('[').ok_or_else(bad)?;
             let close = r.find(']').ok_or_else(bad)?;
             let frame = &r[..open];
-            if frame.is_empty()
-                || !frame
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                || close < open
-            {
+            if frame.is_empty() || !frame.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') || close < open {
                 return Err(bad());
             }
-            let nums: Result<Vec<i32>, _> = r[open + 1..close]
-                .split(',')
-                .map(str::parse::<i32>)
-                .collect();
+            let nums: Result<Vec<i32>, _> = r[open + 1..close].split(',').map(str::parse::<i32>).collect();
             let nums = nums.map_err(|_| bad())?;
             let (ix, layered) = match nums[..] {
                 [i, j] => ([i, j, 0], false),
                 [i, j, k] => ([i, j, k], true),
                 _ => return Err(bad()),
             };
-            out.slots.push(FrameSlot {
-                frame: frame.to_string(),
-                ix,
-                layered,
-            });
+            out.slots.push(FrameSlot { frame: frame.to_string(), ix, layered });
             rest = &r[close + 1..];
         }
         if let Some(r) = rest.strip_prefix("/r") {
@@ -308,15 +283,7 @@ pub fn plan_regions<'a>(
                     .map(|(f, ix)| {
                         let d = *depths.entry(f.as_str()).or_insert_with(|| depth(frames, f));
                         let l = frames.get(f).is_some_and(|fr| layered(&fr.layout));
-                        (
-                            d,
-                            f,
-                            FrameSlot {
-                                frame: f.clone(),
-                                ix: [ix.i, ix.j, if l { ix.k } else { 0 }],
-                                layered: l,
-                            },
-                        )
+                        (d, f, FrameSlot { frame: f.clone(), ix: [ix.i, ix.j, if l { ix.k } else { 0 }], layered: l })
                     })
                     .collect();
                 slots.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
@@ -336,10 +303,7 @@ pub fn plan_regions<'a>(
             }
         }
         n_cells += it.cells.len() as u64;
-        groups
-            .entry((name, ring_count, sector_count))
-            .or_default()
-            .extend_from_slice(it.cells);
+        groups.entry((name, ring_count, sector_count)).or_default().extend_from_slice(it.cells);
     }
     let mut regions: Vec<PlannedRegion> = Vec::with_capacity(groups.len());
     for ((name, ring_count, sector_count), mut cells) in groups {
@@ -368,11 +332,7 @@ pub fn plan_regions<'a>(
         }
         regions.push(PlannedRegion { name, tags, cells });
     }
-    Ok(RegionPlan {
-        regions,
-        items: n_items,
-        cells: n_cells,
-    })
+    Ok(RegionPlan { regions, items: n_items, cells: n_cells })
 }
 
 /// One region of a lowered mesh.
@@ -397,22 +357,10 @@ mod tests {
     use super::*;
     use sm_model_api::{SlotIx, SubIndex};
 
-    fn name(
-        block: &str,
-        slots: &[(&str, [i32; 3], bool)],
-        ring: Option<u32>,
-        sector: Option<u32>,
-    ) -> RegionName {
+    fn name(block: &str, slots: &[(&str, [i32; 3], bool)], ring: Option<u32>, sector: Option<u32>) -> RegionName {
         RegionName {
             block: block.into(),
-            slots: slots
-                .iter()
-                .map(|(f, ix, l)| FrameSlot {
-                    frame: (*f).into(),
-                    ix: *ix,
-                    layered: *l,
-                })
-                .collect(),
+            slots: slots.iter().map(|(f, ix, l)| FrameSlot { frame: (*f).into(), ix: *ix, layered: *l }).collect(),
             ring,
             sector,
         }
@@ -420,12 +368,7 @@ mod tests {
 
     #[test]
     fn grammar_round_trips_and_matches_the_documented_example() {
-        let n = name(
-            "fuel",
-            &[("core", [2, 3, 0], false), ("asm", [5, 7, 0], false)],
-            Some(1),
-            Some(2),
-        );
+        let n = name("fuel", &[("core", [2, 3, 0], false), ("asm", [5, 7, 0], false)], Some(1), Some(2));
         assert_eq!(n.format(), "fuel@core[2,3]@asm[5,7]/r1/s2");
         for x in [
             n,
@@ -436,31 +379,14 @@ mod tests {
         ] {
             assert_eq!(RegionName::parse(&x.format()), Ok(x.clone()), "{x}");
         }
-        for bad in [
-            "",
-            "@a[1,2]",
-            "f@a[1]",
-            "f@a[1,2,3,4]",
-            "f/s1/r1",
-            "f@a[1,2]x",
-            "f/rx",
-            "f@[1,2]",
-            "f@a[1,2",
-        ] {
+        for bad in ["", "@a[1,2]", "f@a[1]", "f@a[1,2,3,4]", "f/s1/r1", "f@a[1,2]x", "f/rx", "f@[1,2]", "f@a[1,2"] {
             assert!(RegionName::parse(bad).is_err(), "{bad}");
         }
     }
 
-    fn tag(
-        slots: &[(&str, i32, i32)],
-        ring: Option<(u32, u32)>,
-        sector: Option<(u32, u32)>,
-    ) -> RegionTag {
+    fn tag(slots: &[(&str, i32, i32)], ring: Option<(u32, u32)>, sector: Option<(u32, u32)>) -> RegionTag {
         RegionTag::new(
-            slots
-                .iter()
-                .map(|(f, i, j)| ((*f).to_string(), SlotIx::new(*i, *j, 0)))
-                .collect(),
+            slots.iter().map(|(f, i, j)| ((*f).to_string(), SlotIx::new(*i, *j, 0))).collect(),
             ring.map(|(i, c)| SubIndex::new(i, c)),
             sector.map(|(i, c)| SubIndex::new(i, c)),
         )
@@ -468,87 +394,32 @@ mod tests {
 
     #[test]
     fn planning_is_independent_of_item_order_and_respects_the_split() {
-        let tags: Vec<RegionTag> = (0..2)
-            .flat_map(|i| (0..3).map(move |r| tag(&[("a", i, 0)], Some((r, 3)), Some((0, 1)))))
-            .collect();
+        let tags: Vec<RegionTag> = (0..2).flat_map(|i| (0..3).map(move |r| tag(&[("a", i, 0)], Some((r, 3)), Some((0, 1))))).collect();
         let cells: Vec<[CellIx; 1]> = (0..6).map(|k| [CellIx(k)]).collect();
         let items = |rev: bool| {
-            let mut v: Vec<PlanItem<'_>> = tags
-                .iter()
-                .zip(&cells)
-                .map(|(t, c)| PlanItem {
-                    block: "fuel",
-                    tag: Some(t),
-                    cells: c,
-                })
-                .collect();
+            let mut v: Vec<PlanItem<'_>> =
+                tags.iter().zip(&cells).map(|(t, c)| PlanItem { block: "fuel", tag: Some(t), cells: c }).collect();
             if rev {
                 v.reverse();
             }
             v
         };
         let frames = BTreeMap::new();
-        let all = RegionSplit {
-            lattice: true,
-            ring: true,
-            sector: true,
-        };
+        let all = RegionSplit { lattice: true, ring: true, sector: true };
         let a = plan_regions(&all, &frames, items(false)).expect("plan");
         assert_eq!(a, plan_regions(&all, &frames, items(true)).expect("plan"));
         assert_eq!(a.regions.len(), 6);
         assert_eq!(
             a.regions[0].tags,
-            [
-                ("lat.a.i", 0),
-                ("lat.a.j", 0),
-                ("ring", 0),
-                ("ring_count", 3),
-                ("sector", 0),
-                ("sector_count", 1)
-            ]
-            .map(|(k, v)| (k.to_string(), v))
+            [("lat.a.i", 0), ("lat.a.j", 0), ("ring", 0), ("ring_count", 3), ("sector", 0), ("sector_count", 1)]
+                .map(|(k, v)| (k.to_string(), v))
         );
-        let ring_only = plan_regions(
-            &RegionSplit {
-                ring: true,
-                ..RegionSplit::NONE
-            },
-            &frames,
-            items(false),
-        )
-        .expect("plan");
-        assert_eq!(
-            ring_only
-                .regions
-                .iter()
-                .map(|r| r.name.format())
-                .collect::<Vec<_>>(),
-            ["fuel/r0", "fuel/r1", "fuel/r2"]
-        );
+        let ring_only = plan_regions(&RegionSplit { ring: true, ..RegionSplit::NONE }, &frames, items(false)).expect("plan");
+        assert_eq!(ring_only.regions.iter().map(|r| r.name.format()).collect::<Vec<_>>(), ["fuel/r0", "fuel/r1", "fuel/r2"]);
         assert_eq!(ring_only.regions[1].cells, [CellIx(1), CellIx(4)]);
-        let lat_only = plan_regions(
-            &RegionSplit {
-                lattice: true,
-                ..RegionSplit::NONE
-            },
-            &frames,
-            items(false),
-        )
-        .expect("plan");
-        assert_eq!(
-            lat_only
-                .regions
-                .iter()
-                .map(|r| r.name.format())
-                .collect::<Vec<_>>(),
-            ["fuel@a[0,0]", "fuel@a[1,0]"]
-        );
-        assert!(
-            lat_only.regions[0]
-                .tags
-                .iter()
-                .all(|(k, _)| k.starts_with("lat."))
-        );
+        let lat_only = plan_regions(&RegionSplit { lattice: true, ..RegionSplit::NONE }, &frames, items(false)).expect("plan");
+        assert_eq!(lat_only.regions.iter().map(|r| r.name.format()).collect::<Vec<_>>(), ["fuel@a[0,0]", "fuel@a[1,0]"]);
+        assert!(lat_only.regions[0].tags.iter().all(|(k, _)| k.starts_with("lat.")));
     }
 
     #[test]
@@ -556,40 +427,16 @@ mod tests {
         let frames = BTreeMap::new();
         let cell = [CellIx(0)];
         for b in ["u@235", "a/b", "a[1]", "a,b", ""] {
-            let e = plan_regions(
-                &RegionSplit {
-                    ring: true,
-                    ..RegionSplit::NONE
-                },
-                &frames,
-                [PlanItem {
-                    block: b,
-                    tag: None,
-                    cells: &cell,
-                }],
-            )
-            .expect_err("reserved");
+            let e =
+                plan_regions(&RegionSplit { ring: true, ..RegionSplit::NONE }, &frames, [PlanItem { block: b, tag: None, cells: &cell }])
+                    .expect_err("reserved");
             assert_eq!(e.code(), "region-name-reserved", "{b}");
         }
         let (t3, t4) = (tag(&[], Some((0, 3)), None), tag(&[], Some((0, 4)), None));
         let e = plan_regions(
-            &RegionSplit {
-                ring: true,
-                ..RegionSplit::NONE
-            },
+            &RegionSplit { ring: true, ..RegionSplit::NONE },
             &frames,
-            [
-                PlanItem {
-                    block: "f",
-                    tag: Some(&t3),
-                    cells: &cell,
-                },
-                PlanItem {
-                    block: "f",
-                    tag: Some(&t4),
-                    cells: &cell,
-                },
-            ],
+            [PlanItem { block: "f", tag: Some(&t3), cells: &cell }, PlanItem { block: "f", tag: Some(&t4), cells: &cell }],
         )
         .expect_err("clash");
         assert_eq!(e.code(), "region-name-ambiguous");

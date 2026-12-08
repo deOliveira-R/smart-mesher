@@ -3,12 +3,12 @@
 use crate::agglom;
 use crate::concave::{self, Split};
 use crate::error::PolyError;
+use crate::measure;
+use crate::mixed::{self, Mixed};
 use crate::options::{DualPoints, DualReport, PolyOptions};
 use crate::polydata;
 use crate::prep::Prep;
 use crate::resolver::EdgeResolver;
-use crate::measure;
-use crate::mixed::{self, Mixed};
 use crate::stats;
 use sm_mesh_api::{
     Finished, GeomTol, MeshBuild, MeshDim, MeshEntityKind, MeshError, MeshRead, SerialAlloc, TagValues, VertexIx, validate_geometry,

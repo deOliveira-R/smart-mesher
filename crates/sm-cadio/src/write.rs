@@ -164,7 +164,10 @@ impl Writer<'_> {
                 let closed = if n.control.first() == n.control.last() { ".T." } else { ".F." };
                 let pl = pts.join(",");
                 Ok(match &n.weights {
-                    None => self.add(&format!("B_SPLINE_CURVE_WITH_KNOTS('',{},({pl}),.UNSPECIFIED.,{closed},.F.,({m}),({k}),.UNSPECIFIED.)", n.degree)),
+                    None => self.add(&format!(
+                        "B_SPLINE_CURVE_WITH_KNOTS('',{},({pl}),.UNSPECIFIED.,{closed},.F.,({m}),({k}),.UNSPECIFIED.)",
+                        n.degree
+                    )),
                     Some(w) => {
                         let w: Vec<String> = w.iter().map(|x| real(*x, cell)).collect::<Result<_, _>>()?;
                         self.add(&format!(
@@ -306,7 +309,9 @@ fn volumes_of(view: &dyn TopologyView, bodies: Option<&[EntityId]>) -> Result<Ve
         Some(list) => {
             for &id in list {
                 match view.dim_of(id) {
-                    Some(Dim::Body) => out.extend(view.boundary(id).iter().map(|e| e.cell).filter(|c| view.dim_of(*c) == Some(Dim::Volume))),
+                    Some(Dim::Body) => {
+                        out.extend(view.boundary(id).iter().map(|e| e.cell).filter(|c| view.dim_of(*c) == Some(Dim::Volume)))
+                    }
                     Some(Dim::Volume) => {
                         out.insert(id);
                     }
@@ -326,18 +331,27 @@ fn volumes_of(view: &dyn TopologyView, bodies: Option<&[EntityId]>) -> Result<Ve
 /// hold (implicit and elliptic surfaces, periodic B-splines, non-finite numbers),
 /// [`StepError::GeometryMismatch`] when an edge's range does not end at its vertices,
 /// [`StepError::Export`] for other problems and I/O failures. Nothing is written on error.
-pub fn write_step(view: &dyn TopologyView, bodies: Option<&[EntityId]>, o: &WriteOptions, w: &mut dyn Write) -> Result<WriteReport, StepError> {
+pub fn write_step(
+    view: &dyn TopologyView,
+    bodies: Option<&[EntityId]>,
+    o: &WriteOptions,
+    w: &mut dyn Write,
+) -> Result<WriteReport, StepError> {
     let volumes = volumes_of(view, bodies)?;
     let tol = view.tolerance().linear;
     let mut wr = Writer { view, out: String::new(), next: 0 };
     let mut report = WriteReport::default();
-    let Some(&anchor) = volumes.first() else { return Err(if bodies.is_some() { StepError::EmptySelection } else { export_err("there is no volume to write") }) };
+    let Some(&anchor) = volumes.first() else {
+        return Err(if bodies.is_some() { StepError::EmptySelection } else { export_err("there is no volume to write") });
+    };
     let ctx = unit_entities(&mut wr, o.unit, tol, anchor)?;
     // Product structure around the one representation (written last, it lists the solids).
     let ac = wr.add("APPLICATION_CONTEXT('core data for automotive mechanical design processes')");
     match o.schema {
         StepSchema::Ap214 => wr.add(&format!("APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#{ac})")),
-        StepSchema::Ap242 => wr.add(&format!("APPLICATION_PROTOCOL_DEFINITION('international standard','ap242_managed_model_based_3d_engineering',2011,#{ac})")),
+        StepSchema::Ap242 => wr.add(&format!(
+            "APPLICATION_PROTOCOL_DEFINITION('international standard','ap242_managed_model_based_3d_engineering',2011,#{ac})"
+        )),
     };
     let pc = wr.add(&format!("PRODUCT_CONTEXT('',#{ac},'mechanical')"));
     let prod = wr.add(&format!("PRODUCT('smart-mesh model','smart-mesh model','',(#{pc}))"));
@@ -469,7 +483,9 @@ fn write_solid(wr: &mut Writer<'_>, vol: EntityId, report: &mut WriteReport, tol
     }
     for &f in faces.keys() {
         if view.face_uses_of(f).len() > 1 {
-            report.losses.push(Loss { cell: Some(f), what: format!("face shared by several volumes is written once per volume (here for {vol})") });
+            report
+                .losses
+                .push(Loss { cell: Some(f), what: format!("face shared by several volumes is written once per volume (here for {vol})") });
         }
     }
     // Cells below the faces.
@@ -513,7 +529,10 @@ fn write_solid(wr: &mut Writer<'_>, vol: EntityId, report: &mut WriteReport, tol
         let (at_start, at_end) = if cc.sense == Sense::Forward { (lo, hi) } else { (hi, lo) };
         let limit = (view.tolerance_of(e).max(tol) * 100.0).max(1e-9);
         if (at_start - pa).norm() > limit || (at_end - pb).norm() > limit {
-            return Err(StepError::GeometryMismatch { id: e.serial(), msg: format!("{e}: the curve range does not end at the vertices of the edge") });
+            return Err(StepError::GeometryMismatch {
+                id: e.serial(),
+                msg: format!("{e}: the curve range does not end at the vertices of the edge"),
+            });
         }
         let cid = match cstep.get(&cc.curve) {
             Some(i) => *i,
@@ -532,7 +551,8 @@ fn write_solid(wr: &mut Writer<'_>, vol: EntityId, report: &mut WriteReport, tol
     let mut fstep: BTreeMap<EntityId, u64> = BTreeMap::new();
     for (&f, &(_, flip)) in &faces {
         let Carrier::Surface(sc) = view.carrier(f) else { return Err(unsupported(f, "a face without a surface")) };
-        let def = view.shapes().surface_def(sc.surface).ok_or_else(|| export_err(format!("{f}: surface {} is not in the store", sc.surface)))?;
+        let def =
+            view.shapes().surface_def(sc.surface).ok_or_else(|| export_err(format!("{f}: surface {} is not in the store", sc.surface)))?;
         let sid = match sstep.get(&sc.surface) {
             Some(i) => *i,
             None => {
@@ -558,7 +578,10 @@ fn write_solid(wr: &mut Writer<'_>, vol: EntityId, report: &mut WriteReport, tol
                     s.1 = !s.1;
                 }
             }
-            let oes: Vec<String> = seq.iter().map(|(e, fwd)| format!("#{}", wr.add(&format!("ORIENTED_EDGE('',*,*,#{e},{})", if *fwd { ".T." } else { ".F." })))).collect();
+            let oes: Vec<String> = seq
+                .iter()
+                .map(|(e, fwd)| format!("#{}", wr.add(&format!("ORIENTED_EDGE('',*,*,#{e},{})", if *fwd { ".T." } else { ".F." }))))
+                .collect();
             let el = wr.add(&format!("EDGE_LOOP('',({}))", oes.join(",")));
             let kind = if k == 0 { "FACE_OUTER_BOUND" } else { "FACE_BOUND" };
             bounds.push(format!("#{}", wr.add(&format!("{kind}('',#{el},.T.)"))));

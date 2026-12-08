@@ -16,8 +16,7 @@ fn run_probe(
 ) -> (sm_scheme_api::Meshed<sm_mesh_api::reference::ReferenceMesh>, Seen) {
     let (reg, seen) = probe_registry();
     let counts = counts_for(fx, h);
-    let out = mesh_faces_params(&reg, &fx.complex, &[fx.face], &counts, params, &Sequential, None)
-        .expect("mesh");
+    let out = mesh_faces_params(&reg, &fx.complex, &[fx.face], &counts, params, &Sequential, None).expect("mesh");
     let s = seen.lock().unwrap().last().cloned().expect("seen");
     (out, s)
 }
@@ -47,11 +46,7 @@ fn two_ring_annulus() -> Region2 {
 
 #[test]
 fn acc2_delaunay_without_optimize_on_square_annulus_l_shape() {
-    for (r, h) in [
-        (loops2d::square(), 0.1),
-        (loops2d::annulus(1.0, 3.0, 48), 0.13),
-        (loops2d::l_shape(), 0.1),
-    ] {
+    for (r, h) in [(loops2d::square(), 0.1), (loops2d::annulus(1.0, 3.0, 48), 0.13), (loops2d::l_shape(), 0.1)] {
         let fx = planar_face(&r, 0.0).unwrap();
         let (_, s) = run_probe(&fx, h, serde_json::json!({ "optimize": false }));
         assert_eq!(s.delaunay_violations, 0, "{}", r.name);
@@ -97,8 +92,7 @@ fn acc3_conformity_euler_and_area_on_the_loop_fixtures() {
         assert_eq!(euler(m), 1 - r.holes.len() as i64, "{}", r.name);
         // Area = signed_area(outer) - sum signed_area(holes), 1e-12 relative.
         let a = mesh_area(m);
-        let want_a = loops2d::signed_area(&r.outer)
-            + r.holes.iter().map(|h| loops2d::signed_area(h)).sum::<f64>();
+        let want_a = loops2d::signed_area(&r.outer) + r.holes.iter().map(|h| loops2d::signed_area(h)).sum::<f64>();
         assert!((a - want_a).abs() <= 1e-12 * want_a, "{}: {a} vs {want_a}", r.name);
     }
 }
@@ -169,8 +163,7 @@ fn acc4_analytic_annulus_face_with_circle_edges() {
     let fx = annulus_face(1.0, 3.0).unwrap();
     let counts = vec![(fx.edges[0][0], 96u32), (fx.edges[1][0], 48u32)];
     let (reg, seen) = probe_registry();
-    let out = mesh_faces_params(&reg, &fx.complex, &[fx.face], &counts, serde_json::json!({}), &Sequential, None)
-        .expect("mesh");
+    let out = mesh_faces_params(&reg, &fx.complex, &[fx.face], &counts, serde_json::json!({}), &Sequential, None).expect("mesh");
     let m = &out.finished.mesh;
     assert!(validate(m).is_empty());
     let ang = min_angle_deg(m);
@@ -227,7 +220,8 @@ fn acc3_embedded_diagonal_between_two_loop_vertices_shares_their_nodes() {
         let pa = sm_scheme_api::geom::vertex_point(t, va).unwrap();
         let pc = sm_scheme_api::geom::vertex_point(t, vc).unwrap();
         let line = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(pa, pc - pa)?))?;
-        let e = t.make_edge(va, vc, Some(CurveCarrier { curve: line, range: Interval::new(0.0, (pc - pa).norm()), sense: Sense::Forward }))?;
+        let e =
+            t.make_edge(va, vc, Some(CurveCarrier { curve: line, range: Interval::new(0.0, (pc - pa).norm()), sense: Sense::Forward }))?;
         t.embed(face, e)?;
         Ok(e)
     })

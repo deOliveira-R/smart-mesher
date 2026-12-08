@@ -17,8 +17,8 @@ use sm_mesh::MeshBuilder;
 use sm_mesh_api::SerialAlloc;
 use sm_op_api::{ApplyCtx, OpError, OpRecord, QueryCtx, State, TypedOp, TypedQuery};
 use sm_scheme_api::{
-    Attempt, AutoPolicy, Driver, FailureKind, Firmness, MeshInput, MeshIntent, Params, Phase, Plan,
-    Rejections, SchemeChoice, SchemeDim, SchemeError, SchemeName, Selection, Target, WholeFaces,
+    Attempt, AutoPolicy, Driver, FailureKind, Firmness, MeshInput, MeshIntent, Params, Phase, Plan, Rejections, SchemeChoice, SchemeDim,
+    SchemeError, SchemeName, Selection, Target, WholeFaces,
 };
 use sm_topo_api::{Dim, TopologyView};
 
@@ -75,12 +75,7 @@ pub struct SchemeAssignment {
 impl SchemeAssignment {
     /// An assignment with no parameters.
     pub fn new(target: EntityId, scheme: &str) -> Self {
-        Self {
-            target,
-            scheme: scheme.to_owned(),
-            params: None,
-            tet_reasons: None,
-        }
+        Self { target, scheme: scheme.to_owned(), params: None, tet_reasons: None }
     }
 }
 
@@ -103,14 +98,7 @@ impl<'a> AutoInput<'a> {
         faces: bool,
         alloc: SerialAlloc,
     ) -> Self {
-        Self {
-            cfg,
-            model,
-            intent,
-            targets,
-            faces,
-            alloc,
-        }
+        Self { cfg, model, intent, targets, faces, alloc }
     }
 }
 
@@ -174,30 +162,18 @@ impl AutoLists {
     /// No tet candidate, so a volume that cannot be meshed with hexes makes `mesh.auto` fail.
     pub fn hex_only() -> Self {
         let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect();
-        Self {
-            curve: v(&["equal"]),
-            surface: v(&["map", "ogrid", "submap", "pave"]),
-            volume: v(&["map", "sweep"]),
-        }
+        Self { curve: v(&["equal"]), surface: v(&["map", "ogrid", "submap", "pave"]), volume: v(&["map", "sweep"]) }
     }
     /// The all-tet lists: surface `[trimesh]`, volume `[tetmesh]`, curve `[equal]`.
     pub fn tet() -> Self {
         let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect();
-        Self {
-            curve: v(&["equal"]),
-            surface: v(&["trimesh"]),
-            volume: v(&["tetmesh"]),
-        }
+        Self { curve: v(&["equal"]), surface: v(&["trimesh"]), volume: v(&["tetmesh"]) }
     }
     /// The standard lists: surface `[map, ogrid, submap, pave, trimesh]`, volume `[map, sweep,
     /// tetmesh]`, curve `[equal]`.
     pub fn standard() -> Self {
         let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect();
-        Self {
-            curve: v(&["equal"]),
-            surface: v(&["map", "ogrid", "submap", "pave", "trimesh"]),
-            volume: v(&["map", "sweep", "tetmesh"]),
-        }
+        Self { curve: v(&["equal"]), surface: v(&["map", "ogrid", "submap", "pave", "trimesh"]), volume: v(&["map", "sweep", "tetmesh"]) }
     }
 }
 
@@ -211,11 +187,7 @@ impl AutoLists {
 /// the rejected scheme's own target runs out of candidates), so the culprit need not be the
 /// first entry. Every try counts against the budget. With a
 /// budget of 0 the planner's own error is returned unchanged.
-pub(crate) fn plan_with_blame(
-    driver: &Driver<'_>,
-    input: &MeshInput<'_>,
-    intent: &MeshIntent,
-) -> Result<(Plan, usize), SchemeError> {
+pub(crate) fn plan_with_blame(driver: &Driver<'_>, input: &MeshInput<'_>, intent: &MeshIntent) -> Result<(Plan, usize), SchemeError> {
     let budget = driver.options.max_replans;
     let mut rej = Rejections::default();
     let mut used = 0usize;
@@ -233,40 +205,23 @@ pub(crate) fn plan_with_blame(
                 Err(e) => e,
             },
         };
-        let SchemeError::NoApplicableScheme {
-            target, imposed_by, ..
-        } = &err
-        else {
+        let SchemeError::NoApplicableScheme { target, imposed_by, .. } = &err else {
             return Err(err);
         };
-        let cands: Vec<&(Target, SchemeName)> = imposed_by
-            .iter()
-            .filter(|(t, s)| s.as_str() != SchemeName::COPY && !rej.contains(*t, s))
-            .collect();
+        let cands: Vec<&(Target, SchemeName)> =
+            imposed_by.iter().filter(|(t, s)| s.as_str() != SchemeName::COPY && !rej.contains(*t, s)).collect();
         let mut next: Option<(Rejections, SchemeError)> = None;
         for (i, (t, s)) in cands.iter().map(|c| (&c.0, &c.1)).enumerate() {
             if used >= budget {
-                return Err(if used == 0 {
-                    err
-                } else {
-                    SchemeError::ReplanLimit { attempts: history }
-                });
+                return Err(if used == 0 { err } else { SchemeError::ReplanLimit { attempts: history } });
             }
             used += 1;
-            let a = Attempt::new(
-                *t,
-                s.clone(),
-                Phase::Resolve,
-                FailureKind::NotApplicable,
-                err.to_string(),
-            );
+            let a = Attempt::new(*t, s.clone(), Phase::Resolve, FailureKind::NotApplicable, err.to_string());
             let mut trial = rej.clone();
             trial.insert(a.clone());
             match driver.plan_with(input, intent, &trial) {
                 Ok(plan) => return Ok((plan, used)),
-                Err(SchemeError::NoApplicableScheme { target: t2, .. })
-                    if (t2 == *target || t2 == *t) && i + 1 < cands.len() =>
-                {
+                Err(SchemeError::NoApplicableScheme { target: t2, .. }) if (t2 == *target || t2 == *t) && i + 1 < cands.len() => {
                     history.push(a);
                 }
                 Err(e2) => {
@@ -309,17 +264,10 @@ pub(crate) fn scratch_plan(
     if faces {
         let cells = estimate_face_cells(&plan, model.topo(), targets);
         if cells > cfg.max_cells() as f64 {
-            return Err(SchemeError::OverBudget {
-                cells,
-                max: cfg.max_cells(),
-            });
+            return Err(SchemeError::OverBudget { cells, max: cfg.max_cells() });
         }
     }
-    let builder = if faces {
-        MeshBuilder::surface()
-    } else {
-        MeshBuilder::new()
-    };
+    let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
     let mut alloc = alloc.clone();
     let meshed = driver.mesh_from_plan(&mi, intent, plan, &RayonExec, builder, &mut alloc)?;
     Ok((meshed.plan, meshed.attempts))
@@ -355,14 +303,7 @@ impl DefaultStrategy {
     /// A strategy over `lists`; a volume given the scheme `tetmesh` is reported as a tet
     /// fallback.
     pub fn with_lists(lists: AutoLists) -> Self {
-        Self {
-            name: DEFAULT_STRATEGY,
-            description: DEFAULT_DESCRIPTION,
-            warn_tet: true,
-            lists,
-            tet: "tetmesh",
-            fixed_budget: None,
-        }
+        Self { name: DEFAULT_STRATEGY, description: DEFAULT_DESCRIPTION, warn_tet: true, lists, tet: "tetmesh", fixed_budget: None }
     }
     /// Register under `name` with a one-line `description` (for `mesh.auto_strategies`).
     #[must_use]
@@ -397,11 +338,7 @@ impl DefaultStrategy {
     fn policy(&self, cfg: &MesherConfig) -> AutoPolicy {
         let reg = cfg.registry();
         let keep = |dim: SchemeDim, names: &[String]| -> Vec<SchemeName> {
-            names
-                .iter()
-                .filter(|n| reg.get(dim, n).is_some())
-                .map(|n| SchemeName::new(n))
-                .collect()
+            names.iter().filter(|n| reg.get(dim, n).is_some()).map(|n| SchemeName::new(n)).collect()
         };
         AutoPolicy::new(
             keep(SchemeDim::Curve, &self.lists.curve),
@@ -424,15 +361,7 @@ impl AutoStrategy for DefaultStrategy {
         let cfg = input.cfg;
         let mut intent = input.intent.clone();
         intent.defaults.auto = self.policy(cfg);
-        let (plan, attempts) = scratch_plan(
-            cfg,
-            input.model,
-            &intent,
-            input.targets,
-            input.faces,
-            &input.alloc,
-            self.fixed_budget,
-        )?;
+        let (plan, attempts) = scratch_plan(cfg, input.model, &intent, input.targets, input.faces, &input.alloc, self.fixed_budget)?;
         let mut out = Vec::new();
         for row in &plan.problem.targets {
             if !matches!(row.selection, Selection::Auto { .. }) {
@@ -478,17 +407,13 @@ pub struct StrategyRegistry {
 impl Default for StrategyRegistry {
     /// Holds `default`, `hex_only` and `tet`.
     fn default() -> Self {
-        let mut r = Self {
-            by_name: BTreeMap::new(),
-        };
+        let mut r = Self { by_name: BTreeMap::new() };
         r.insert(Arc::new(DefaultStrategy::default()));
-        r.insert(Arc::new(
-            DefaultStrategy::with_lists(AutoLists::hex_only()).named(
-                HEX_ONLY_STRATEGY,
-                "hexes only: surface [map, ogrid, submap, pave], volume [map, sweep]; a volume with no \
+        r.insert(Arc::new(DefaultStrategy::with_lists(AutoLists::hex_only()).named(
+            HEX_ONLY_STRATEGY,
+            "hexes only: surface [map, ogrid, submap, pave], volume [map, sweep]; a volume with no \
                  hex scheme fails instead of getting tets",
-            ),
-        ));
+        )));
         r.insert(Arc::new(
             DefaultStrategy::with_lists(AutoLists::tet())
                 .named(
@@ -513,10 +438,7 @@ impl StrategyRegistry {
     }
     /// Names and descriptions, ascending by name.
     pub fn list(&self) -> Vec<(&'static str, &'static str)> {
-        self.by_name
-            .iter()
-            .map(|(n, s)| (*n, s.description()))
-            .collect()
+        self.by_name.iter().map(|(n, s)| (*n, s.description())).collect()
     }
 }
 
@@ -563,11 +485,7 @@ fn cut_hint(model: &ModelLayer, targets: &[EntityId]) -> Option<String> {
 }
 
 fn dim_of(id: EntityId) -> SchemeDim {
-    if id.kind() == EntityKind::TopoFace {
-        SchemeDim::Surface
-    } else {
-        SchemeDim::Volume
-    }
+    if id.kind() == EntityKind::TopoFace { SchemeDim::Surface } else { SchemeDim::Volume }
 }
 
 impl TypedOp for MeshAuto {
@@ -581,45 +499,24 @@ impl TypedOp for MeshAuto {
         let mut assignments = match &self.assignments {
             Some(a) => {
                 if self.targets.is_some() {
-                    return Err(OpError::Invalid(
-                        "give `targets` or `assignments`, not both".into(),
-                    ));
+                    return Err(OpError::Invalid("give `targets` or `assignments`, not both".into()));
                 }
                 a.clone()
             }
             None => {
-                let strategy = cfg
-                    .strategies()
-                    .get(strategy_name)
-                    .cloned()
-                    .ok_or_else(|| {
-                        let names: Vec<_> = cfg
-                            .strategies()
-                            .list()
-                            .into_iter()
-                            .map(|(n, _)| n)
-                            .collect();
-                        OpError::Invalid(format!(
-                            "unknown strategy `{strategy_name}`; known: {}",
-                            names.join(", ")
-                        ))
-                    })?;
+                let strategy = cfg.strategies().get(strategy_name).cloned().ok_or_else(|| {
+                    let names: Vec<_> = cfg.strategies().list().into_iter().map(|(n, _)| n).collect();
+                    OpError::Invalid(format!("unknown strategy `{strategy_name}`; known: {}", names.join(", ")))
+                })?;
                 let model = ctx.layer::<ModelLayer>()?.clone();
                 let intent = ctx.layer::<IntentLayer>()?.intent().clone();
                 let alloc = ctx.layer::<MeshLayer>()?.alloc().clone();
                 let targets = match &self.targets {
-                    Some(t) => {
-                        live_targets(ctx, t, &[EntityKind::TopoVolume, EntityKind::TopoFace])?
-                    }
+                    Some(t) => live_targets(ctx, t, &[EntityKind::TopoVolume, EntityKind::TopoFace])?,
                     None => {
                         let meshes = ctx.layer::<MeshLayer>()?;
-                        let mut v: Vec<EntityId> = model
-                            .topo()
-                            .cells(Dim::Volume)
-                            .iter()
-                            .copied()
-                            .filter(|&v| meshes.mesh_of(v).is_none())
-                            .collect();
+                        let mut v: Vec<EntityId> =
+                            model.topo().cells(Dim::Volume).iter().copied().filter(|&v| meshes.mesh_of(v).is_none()).collect();
                         v.sort_unstable();
                         v
                     }
@@ -630,11 +527,7 @@ impl TypedOp for MeshAuto {
                 let faces = faces_mode(&targets)?;
                 let input = AutoInput::new(&cfg, &model, &intent, &targets, faces, alloc);
                 strategy.choose(&input).map_err(|e| {
-                    let hint = if strategy_name == HEX_ONLY_STRATEGY {
-                        cut_hint(&model, &targets)
-                    } else {
-                        None
-                    };
+                    let hint = if strategy_name == HEX_ONLY_STRATEGY { cut_hint(&model, &targets) } else { None };
                     match (failed(e), hint) {
                         (OpError::Failed(m), Some(h)) => OpError::Failed(format!("{m}. {h}")),
                         (e, _) => e,
@@ -653,10 +546,7 @@ impl TypedOp for MeshAuto {
             let t = live_targets(ctx, &[a.target], &kinds)?[0];
             let dim = dim_of(t);
             if a.scheme != SchemeName::COPY && cfg.registry().get(dim, &a.scheme).is_none() {
-                return Err(OpError::Invalid(format!(
-                    "no {dim:?} scheme named `{}` (target {t})",
-                    a.scheme
-                )));
+                return Err(OpError::Invalid(format!("no {dim:?} scheme named `{}` (target {t})", a.scheme)));
             }
             let choice = match &a.params {
                 Some(p) if !p.is_empty() => {
@@ -678,28 +568,18 @@ impl TypedOp for MeshAuto {
         warn_kept(ctx, Self::NAME, &kept);
         for a in &assignments {
             if let Some(why) = &a.tet_reasons {
-                let mut msg = format!(
-                    "{} was given a tet mesh by strategy `{strategy_name}`",
-                    a.target
-                );
+                let mut msg = format!("{} was given a tet mesh by strategy `{strategy_name}`", a.target);
                 if why.is_empty() {
                     msg.push_str(" (no earlier candidate applied)");
                 } else {
                     msg.push_str(&format!("; passed over: {}", why.join("; ")));
                 }
-                msg.push_str(&format!(
-                    ". To keep hexes: `mesh.scheme {} sweep` or use strategy `hex_only`",
-                    a.target
-                ));
+                msg.push_str(&format!(". To keep hexes: `mesh.scheme {} sweep` or use strategy `hex_only`", a.target));
                 ctx.warn("mesh.auto_tet", msg, &[a.target]);
             }
         }
         if !replay {
-            let stored = MeshAuto {
-                strategy: Some(strategy_name.to_owned()),
-                targets: None,
-                assignments: Some(assignments),
-            };
+            let stored = MeshAuto { strategy: Some(strategy_name.to_owned()), targets: None, assignments: Some(assignments) };
             let rec = OpRecord::of(&stored).map_err(|e| OpError::Invalid(e.to_string()))?;
             ctx.set_canonical_record(rec);
         }
@@ -739,10 +619,7 @@ impl TypedQuery for MeshAutoStrategiesQuery {
                 .strategies()
                 .list()
                 .into_iter()
-                .map(|(n, d)| StrategyInfo {
-                    name: n.to_owned(),
-                    description: d.to_owned(),
-                })
+                .map(|(n, d)| StrategyInfo { name: n.to_owned(), description: d.to_owned() })
                 .collect(),
         })
     }

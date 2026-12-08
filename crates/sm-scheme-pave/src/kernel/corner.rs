@@ -9,8 +9,8 @@
 //! (Coons) interpolation over the node-index fractions; every candidate is checked with exact
 //! predicates and the best by worst corner sine wins, ties to the first in a fixed order.
 
-use sm_fmath::FMath;
 use super::smooth::quad_valid;
+use sm_fmath::FMath;
 
 /// Smallest accepted corner sine of any quad.
 const MIN_SINE: f64 = 1e-3;

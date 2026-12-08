@@ -4,9 +4,9 @@ mod common;
 
 use common::py::{python, run_json, tmp};
 use common::*;
-use sm_meshio::{MeshioError, SmshFile, SmshWriter, element_type_shape};
 use sm_mesh_api::reference::{ReferenceMesh, hex_block};
 use sm_mesh_api::*;
+use sm_meshio::{MeshioError, SmshFile, SmshWriter, element_type_shape};
 use sm_testkit::meshes::{dual_patch, mixed_transition};
 
 const V10: &[u8] = include_bytes!("data/v10_hex_block.smsh");
@@ -116,7 +116,10 @@ fn element_type_set_kind_and_overlap_checks() {
     // Not a cell set.
     assert!(matches!(err_of(SmshWriter::new(&m).element_type("v", "HEX8")), MeshioError::Inconsistent(_)));
     // Records come out ascending by set id, whatever the call order.
-    let d = SmshFile::parse(&SmshWriter::new(&m).element_type("hi", "HEX8").element_type("lo", "HEX8").to_bytes().unwrap()).unwrap().decode().unwrap();
+    let d = SmshFile::parse(&SmshWriter::new(&m).element_type("hi", "HEX8").element_type("lo", "HEX8").to_bytes().unwrap())
+        .unwrap()
+        .decode()
+        .unwrap();
     assert_eq!(d.element_types[0].0, "lo");
 }
 
@@ -142,7 +145,17 @@ fn stats_match_the_mesh() {
         let faces = |k: FaceKind| (0..m.face_count()).filter(|f| m.face_kind(FaceIx::new(*f)) == k).count() as u64;
         assert_eq!(
             [s.n_tet, s.n_hex, s.n_wedge, s.n_pyramid, s.n_polyhedron, s.n_tri, s.n_quad, s.n_polygon],
-            [CellShape::Tet, CellShape::Hex, CellShape::Wedge, CellShape::Pyramid, CellShape::Polyhedron, CellShape::Tri, CellShape::Quad, CellShape::Polygon].map(cells),
+            [
+                CellShape::Tet,
+                CellShape::Hex,
+                CellShape::Wedge,
+                CellShape::Pyramid,
+                CellShape::Polyhedron,
+                CellShape::Tri,
+                CellShape::Quad,
+                CellShape::Polygon
+            ]
+            .map(cells),
             "{name}"
         );
         assert_eq!(
@@ -151,7 +164,11 @@ fn stats_match_the_mesh() {
             "{name}"
         );
         assert_eq!(s.max_cell_faces, (0..m.cell_count()).map(|c| m.cell_faces(CellIx::new(c)).len()).max().unwrap_or(0) as u64, "{name}");
-        assert_eq!(s.max_face_vertices, (0..m.face_count()).map(|f| m.face_vertices(FaceIx::new(f)).len()).max().unwrap_or(0) as u64, "{name}");
+        assert_eq!(
+            s.max_face_vertices,
+            (0..m.face_count()).map(|f| m.face_vertices(FaceIx::new(f)).len()).max().unwrap_or(0) as u64,
+            "{name}"
+        );
     }
 }
 

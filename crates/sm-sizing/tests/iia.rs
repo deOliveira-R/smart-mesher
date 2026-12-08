@@ -7,9 +7,8 @@ use sm_core::EntityId;
 use sm_mesh_api::{SerialAlloc, reference::ReferenceBuilder};
 use sm_scheme_api::stubs::{brick_setup, registry, row_setup};
 use sm_scheme_api::{
-    ConstraintId, Driver, Firm, Firmness, IntervalConstraint, IntervalRequest, IntervalSolver,
-    MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, Sequential, SizingSpec,
-    WholeFaces,
+    ConstraintId, Driver, Firm, Firmness, IntervalConstraint, IntervalRequest, IntervalSolver, MeshInput, MeshIntent,
+    ReferenceCornerPicker, ReferenceIntervalSolver, Sequential, SizingSpec, WholeFaces,
 };
 use sm_sizing::{IiaSolver, first_violation};
 
@@ -93,10 +92,10 @@ fn row_of_three_bricks_with_mixed_hard_counts_has_the_unique_answer() {
 fn conflicting_hard_counts_name_both_rows() {
     let e: Vec<_> = (1..=4).map(edge).collect();
     let cs = records(vec![
-        fixed(e[0], 3, Firmness::Hard),                            // 0
-        fixed(e[2], 4, Firmness::Hard),                            // 1
-        IntervalConstraint::sum_equal(&[e[0]], &[e[2]]),           // 2
-        IntervalConstraint::sum_equal(&[e[1]], &[e[3]]),           // 3
+        fixed(e[0], 3, Firmness::Hard),                  // 0
+        fixed(e[2], 4, Firmness::Hard),                  // 1
+        IntervalConstraint::sum_equal(&[e[0]], &[e[2]]), // 2
+        IntervalConstraint::sum_equal(&[e[1]], &[e[3]]), // 3
     ]);
     let err = IiaSolver::default().solve(&e, &cs).expect_err("conflict");
     assert!(err.constraints.contains(&ConstraintId(0)) && err.constraints.contains(&ConstraintId(1)), "{err}");
@@ -125,23 +124,13 @@ fn conflicting_hard_counts_through_a_sum_row_name_the_row_and_the_fixed_counts()
 fn even_sum_with_odd_goals_gets_the_minimal_parity_repair() {
     let e: Vec<_> = (1..=4).map(edge).collect();
     // Goals 3,3,3,4 sum to 13: move the 4 to 3 (relative cost 0.25, the cheapest step).
-    let cs = records(vec![
-        goal(e[0], 3.0),
-        goal(e[1], 3.0),
-        goal(e[2], 3.0),
-        goal(e[3], 4.0),
-        IntervalConstraint::EvenSum { edges: e.clone() },
-    ]);
+    let cs =
+        records(vec![goal(e[0], 3.0), goal(e[1], 3.0), goal(e[2], 3.0), goal(e[3], 4.0), IntervalConstraint::EvenSum { edges: e.clone() }]);
     let out = IiaSolver::default().solve(&e, &cs).expect("solve");
     assert_eq!(counts(&out), vec![3, 3, 3, 3]);
     // Goals 5,5,5: one count moves by one, the lexicographically smallest vector wins.
     let e3: Vec<_> = (1..=3).map(edge).collect();
-    let cs = records(vec![
-        goal(e3[0], 5.0),
-        goal(e3[1], 5.0),
-        goal(e3[2], 5.0),
-        IntervalConstraint::EvenSum { edges: e3.clone() },
-    ]);
+    let cs = records(vec![goal(e3[0], 5.0), goal(e3[1], 5.0), goal(e3[2], 5.0), IntervalConstraint::EvenSum { edges: e3.clone() }]);
     let out = IiaSolver::default().solve(&e3, &cs).expect("solve");
     assert_eq!(counts(&out), vec![4, 5, 5]);
 }
@@ -149,11 +138,8 @@ fn even_sum_with_odd_goals_gets_the_minimal_parity_repair() {
 #[test]
 fn an_odd_hard_sum_is_infeasible() {
     let e: Vec<_> = (1..=2).map(edge).collect();
-    let cs = records(vec![
-        fixed(e[0], 3, Firmness::Hard),
-        fixed(e[1], 2, Firmness::Hard),
-        IntervalConstraint::EvenSum { edges: e.clone() },
-    ]);
+    let cs =
+        records(vec![fixed(e[0], 3, Firmness::Hard), fixed(e[1], 2, Firmness::Hard), IntervalConstraint::EvenSum { edges: e.clone() }]);
     let err = IiaSolver::default().solve(&e, &cs).expect_err("odd");
     assert!(err.constraints.contains(&ConstraintId(2)), "{err}");
 }
@@ -161,11 +147,7 @@ fn an_odd_hard_sum_is_infeasible() {
 #[test]
 fn soft_counts_beat_default_goals_in_one_class() {
     let e: Vec<_> = (1..=2).map(edge).collect();
-    let cs = records(vec![
-        fixed(e[0], 10, Firmness::Soft),
-        goal(e[1], 2.0),
-        IntervalConstraint::sum_equal(&[e[0]], &[e[1]]),
-    ]);
+    let cs = records(vec![fixed(e[0], 10, Firmness::Soft), goal(e[1], 2.0), IntervalConstraint::sum_equal(&[e[0]], &[e[1]])]);
     let out = IiaSolver::default().solve(&e, &cs).expect("solve");
     assert_eq!(counts(&out), vec![10, 10]);
 }
@@ -193,7 +175,10 @@ fn hard_zero_and_empty_ranges_and_unknown_edges_are_infeasible() {
     let s = IiaSolver::default();
     assert!(s.solve(&e, &records(vec![fixed(e[0], 0, Firmness::Hard)])).is_err());
     assert!(s.solve(&e, &records(vec![IntervalConstraint::Range { edge: e[0], min: 5, max: Some(3) }])).is_err());
-    assert!(s.solve(&e, &records(vec![fixed(e[0], 9, Firmness::Hard), IntervalConstraint::Range { edge: e[0], min: 1, max: Some(3) }])).is_err());
+    assert!(
+        s.solve(&e, &records(vec![fixed(e[0], 9, Firmness::Hard), IntervalConstraint::Range { edge: e[0], min: 1, max: Some(3) }]))
+            .is_err()
+    );
     let err = s.solve(&e, &records(vec![goal(edge(99), 3.0)])).expect_err("unknown");
     assert!(err.entities.contains(&edge(99)));
     assert_eq!(s.solve(&[], &[]).expect("empty"), vec![]);
@@ -205,7 +190,11 @@ fn hard_zero_and_empty_ranges_and_unknown_edges_are_infeasible() {
 fn agrees_with_the_reference_solver_on_the_stub_scenarios() {
     let reg = registry();
     let picker = ReferenceCornerPicker;
-    let run = |solver: &dyn IntervalSolver, topo: &sm_topo_api::CellComplex, model: &sm_model_api::Model, vols: &[EntityId], intent: &MeshIntent| {
+    let run = |solver: &dyn IntervalSolver,
+               topo: &sm_topo_api::CellComplex,
+               model: &sm_model_api::Model,
+               vols: &[EntityId],
+               intent: &MeshIntent| {
         let driver = Driver::new(&reg, solver, &picker);
         let input = MeshInput::new(topo, model, &WholeFaces, vols);
         let mut alloc = SerialAlloc::new();
@@ -219,13 +208,21 @@ fn agrees_with_the_reference_solver_on_the_stub_scenarios() {
             let mut intent = MeshIntent::default();
             intent.defaults.sizing = Some(SizingSpec::Constant { size: h });
             let v = [ids.volume];
-            assert_eq!(run(&refs, &topo, &model, &v, &intent).expect("ref"), run(&iia, &topo, &model, &v, &intent).expect("iia"), "{size:?} h={h}");
+            assert_eq!(
+                run(&refs, &topo, &model, &v, &intent).expect("ref"),
+                run(&iia, &topo, &model, &v, &intent).expect("iia"),
+                "{size:?} h={h}"
+            );
         }
         let mut intent = MeshIntent::default();
         intent.set_intervals(ids.edges[0], Firm::hard(IntervalRequest::Count(4)));
         intent.set_intervals(ids.edges[4], Firm::hard(IntervalRequest::Count(3)));
         let v = [ids.volume];
-        assert_eq!(run(&refs, &topo, &model, &v, &intent).expect("ref"), run(&iia, &topo, &model, &v, &intent).expect("iia"), "{size:?} hard");
+        assert_eq!(
+            run(&refs, &topo, &model, &v, &intent).expect("ref"),
+            run(&iia, &topo, &model, &v, &intent).expect("iia"),
+            "{size:?} hard"
+        );
     }
     // Rows of bricks merged face to face.
     for n in [2usize, 3, 5] {
@@ -233,10 +230,18 @@ fn agrees_with_the_reference_solver_on_the_stub_scenarios() {
         let vols: Vec<EntityId> = ids.iter().map(|b| b.volume).collect();
         let mut intent = MeshIntent::default();
         intent.defaults.sizing = Some(SizingSpec::Constant { size: 0.5 });
-        assert_eq!(run(&refs, &topo, &model, &vols, &intent).expect("ref"), run(&iia, &topo, &model, &vols, &intent).expect("iia"), "row {n}");
+        assert_eq!(
+            run(&refs, &topo, &model, &vols, &intent).expect("ref"),
+            run(&iia, &topo, &model, &vols, &intent).expect("iia"),
+            "row {n}"
+        );
         let mut intent = MeshIntent::default();
         intent.set_intervals(ids[0].edges[8], Firm::hard(IntervalRequest::Count(6)));
-        assert_eq!(run(&refs, &topo, &model, &vols, &intent).expect("ref"), run(&iia, &topo, &model, &vols, &intent).expect("iia"), "row {n} hard z");
+        assert_eq!(
+            run(&refs, &topo, &model, &vols, &intent).expect("ref"),
+            run(&iia, &topo, &model, &vols, &intent).expect("iia"),
+            "row {n} hard z"
+        );
     }
 }
 
@@ -297,11 +302,8 @@ fn falls_back_to_the_reference_solver_beyond_the_limits() {
     assert_eq!(exact.len(), fb.len());
     // A truly infeasible problem stays infeasible through the fallback.
     let e: Vec<_> = (1..=2).map(edge).collect();
-    let cs = records(vec![
-        fixed(e[0], 3, Firmness::Hard),
-        fixed(e[1], 2, Firmness::Hard),
-        IntervalConstraint::EvenSum { edges: e.clone() },
-    ]);
+    let cs =
+        records(vec![fixed(e[0], 3, Firmness::Hard), fixed(e[1], 2, Firmness::Hard), IntervalConstraint::EvenSum { edges: e.clone() }]);
     assert!(IiaSolver::with_limits(1, 1).solve(&e, &cs).is_err());
 }
 
@@ -395,9 +397,7 @@ fn dense30_two_dense_rows_is_feasible_and_not_reported_infeasible() {
     assert!(md <= 13.0 / 19.0 + 1e-12, "max deviation {md}");
     assert!(sd <= 14.2759, "sum of deviations {sd}");
     // Pinned vector (identical before and after the running-row-sum polish).
-    let pinned: Vec<u32> = vec![
-        4, 4, 5, 3, 4, 3, 3, 3, 4, 2, 3, 2, 3, 1, 6, 4, 5, 3, 4, 3, 3, 3, 4, 2, 3, 2, 3, 1, 6, 4,
-    ];
+    let pinned: Vec<u32> = vec![4, 4, 5, 3, 4, 3, 3, 3, 4, 2, 3, 2, 3, 1, 6, 4, 5, 3, 4, 3, 3, 3, 4, 2, 3, 2, 3, 1, 6, 4];
     assert_eq!(counts(&out), pinned);
 }
 
@@ -527,11 +527,7 @@ fn real_ties_in_the_sum_go_to_the_smallest_vector() {
 #[test]
 fn single_dense_le_row_over_30_classes_pins_the_optimum() {
     let (e, g, mut items) = dense_goals(30);
-    items.push(IntervalConstraint::Linear {
-        terms: e.iter().map(|&x| (x, 1)).collect(),
-        rel: sm_scheme_api::Rel::Le,
-        rhs: 100,
-    });
+    items.push(IntervalConstraint::Linear { terms: e.iter().map(|&x| (x, 1)).collect(), rel: sm_scheme_api::Rel::Le, rhs: 100 });
     let cs = records(items);
     let out = IiaSolver::default().solve(&e, &cs).expect("solve");
     assert_eq!(first_violation(&e, &cs, &counts(&out)), None);
@@ -562,11 +558,7 @@ fn exhausted_search_without_proof_says_so_and_does_not_echo_the_reference() {
 #[test]
 fn interacting_rows_that_conflict_name_every_row_of_the_component() {
     let e: Vec<_> = (1..=2).map(edge).collect();
-    let diff = |rhs| IntervalConstraint::Linear {
-        terms: vec![(e[0], 1), (e[1], -1)],
-        rel: sm_scheme_api::Rel::Eq,
-        rhs,
-    };
+    let diff = |rhs| IntervalConstraint::Linear { terms: vec![(e[0], 1), (e[1], -1)], rel: sm_scheme_api::Rel::Eq, rhs };
     let cs = records(vec![diff(1), diff(2)]);
     let err = IiaSolver::default().solve(&e, &cs).expect_err("infeasible");
     assert_eq!(err.constraints, vec![ConstraintId(0), ConstraintId(1)]);
@@ -590,14 +582,10 @@ fn permuting_edge_ids_gives_the_mapped_answer() {
             let mut r = r.clone();
             r.item = match r.item {
                 IntervalConstraint::Goal { edge, goal } => IntervalConstraint::Goal { edge: map(edge), goal },
-                IntervalConstraint::Linear { terms, rel, rhs } => IntervalConstraint::Linear {
-                    terms: terms.into_iter().map(|(x, k)| (map(x), k)).collect(),
-                    rel,
-                    rhs,
-                },
-                IntervalConstraint::EvenSum { edges } => {
-                    IntervalConstraint::EvenSum { edges: edges.into_iter().map(map).collect() }
+                IntervalConstraint::Linear { terms, rel, rhs } => {
+                    IntervalConstraint::Linear { terms: terms.into_iter().map(|(x, k)| (map(x), k)).collect(), rel, rhs }
                 }
+                IntervalConstraint::EvenSum { edges } => IntervalConstraint::EvenSum { edges: edges.into_iter().map(map).collect() },
                 other => other,
             };
             r

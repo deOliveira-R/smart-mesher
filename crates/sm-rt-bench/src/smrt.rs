@@ -20,8 +20,8 @@ use sm_geom_api::{CsgCell, Cylinder, Frame, GeomAppend, HalfSpace, MemoryStore, 
 use sm_mesh_api::{CellShape, SerialAlloc};
 use sm_rt::{AnalyticTrackerBuilder, MeshTrackerBuilder};
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, ComponentId, ComponentKind, CsgCellDef, CsgLeafInput, CsgRegion, FacetInput, HierInput, InstancePolicy, LeafInput, MeshInput,
-    PartitionOptions, RegionRule, RegionTable, Tracker, WorldSpec,
+    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, ComponentId, ComponentKind, CsgCellDef, CsgLeafInput, CsgRegion, FacetInput,
+    HierInput, InstancePolicy, LeafInput, MeshInput, PartitionOptions, RegionRule, RegionTable, Tracker, WorldSpec,
 };
 use sm_testkit::meshes::{CellSpec, build_mesh_volumes};
 use sm_topo_api::Region;
@@ -31,7 +31,8 @@ fn bad<E: core::fmt::Display>(e: E) -> BenchError {
 }
 
 fn volume_id(region: i32) -> Result<EntityId> {
-    EntityId::new(EntityKind::TopoVolume, u64::try_from(region + 1).map_err(|_| BenchError::Geometry("negative region id".into()))?).ok_or_else(|| BenchError::Geometry("region id out of range".into()))
+    EntityId::new(EntityKind::TopoVolume, u64::try_from(region + 1).map_err(|_| BenchError::Geometry("negative region id".into()))?)
+        .ok_or_else(|| BenchError::Geometry("region id out of range".into()))
 }
 
 fn region_of(r: i32) -> Result<Region> {
@@ -46,7 +47,11 @@ fn map_by_entity(regions: &RegionTable) -> Vec<i32> {
 
 /// Region table to benchmark ids by region name.
 fn map_by_name(regions: &RegionTable, specs: &[RegionSpec]) -> Vec<i32> {
-    regions.0.iter().map(|r| if r.implicit_complement { -1 } else { specs.iter().find(|s| s.name == r.name).map_or(-1, |s| s.id) }).collect()
+    regions
+        .0
+        .iter()
+        .map(|r| if r.implicit_complement { -1 } else { specs.iter().find(|s| s.name == r.name).map_or(-1, |s| s.id) })
+        .collect()
 }
 
 /// True when triangle `t` of `f` has (numerically) no area: two corners coincide. The coarse
@@ -86,7 +91,8 @@ pub fn facet_input(f: &Facets) -> Result<FacetInput> {
                 faces.len() - 1
             }
         };
-        out.face.push(EntityId::new(EntityKind::TopoFace, k as u64 + 1).ok_or_else(|| BenchError::Geometry("face id out of range".into()))?);
+        out.face
+            .push(EntityId::new(EntityKind::TopoFace, k as u64 + 1).ok_or_else(|| BenchError::Geometry("face id out of range".into()))?);
     }
     Ok(out)
 }
@@ -192,7 +198,9 @@ pub fn analytic_from_scene(scene: &Scene, regions: &[RegionSpec]) -> Result<Trac
                 continue;
             }
             let Some(out) = csg[j].outside else {
-                return Err(BenchError::Unavailable("a box inside a solid needs a union of half-spaces; the analytic row covers spheres and cylinders inside solids".into()));
+                return Err(BenchError::Unavailable(
+                    "a box inside a solid needs a union of half-spaces; the analytic row covers spheres and cylinders inside solids".into(),
+                ));
             };
             if let (Shape::Cyl { .. }, Some(pz), Some(cz)) = (c.shape, csg[i].z, csg[j].z)
                 && pz != cz
@@ -201,7 +209,11 @@ pub fn analytic_from_scene(scene: &Scene, regions: &[RegionSpec]) -> Result<Trac
             }
             hsp.push(out);
         }
-        let name = regions.iter().find(|r| r.id == s.region).map(|r| r.name.clone()).ok_or_else(|| BenchError::Geometry(format!("solid region {} has no region spec", s.region)))?;
+        let name = regions
+            .iter()
+            .find(|r| r.id == s.region)
+            .map(|r| r.name.clone())
+            .ok_or_else(|| BenchError::Geometry(format!("solid region {} has no region spec", s.region)))?;
         cells.push(CsgCellDef::new(CsgRegion::new(vec![CsgCell::new(hsp)]), name));
     }
     let boundaries = BoundarySpec::default();
@@ -417,7 +429,12 @@ pub fn flight_adapter(tets: &Tets, mode: FlightMode, leaf_cells: u32) -> Result<
 ///
 /// # Errors
 /// The tracker's error.
-pub fn mesh_adapter(mesh: &sm_mesh_api::reference::ReferenceMesh, mode: FlightMode, leaf_cells: u32, label: Option<&str>) -> Result<TrackerAdapter> {
+pub fn mesh_adapter(
+    mesh: &sm_mesh_api::reference::ReferenceMesh,
+    mode: FlightMode,
+    leaf_cells: u32,
+    label: Option<&str>,
+) -> Result<TrackerAdapter> {
     let rule = RegionRule::ByVolumeClassification;
     let (bnd, comp) = (BoundarySpec::default(), ComplementPolicy::Outside);
     let mut part = PartitionOptions::default();
@@ -465,7 +482,9 @@ impl sm_poly::EdgeResolver for PairEdges {
 pub fn poly_twin(tets: &Tets) -> Result<(sm_mesh_api::reference::ReferenceMesh, sm_poly::DualReport)> {
     let src = tet_mesh(tets)?;
     let mut alloc = SerialAlloc::new();
-    let (f, rep) = sm_poly::dualize(&src, &sm_poly::PolyOptions::new(), &PairEdges, sm_mesh_api::reference::ReferenceBuilder::new(), &mut alloc).map_err(|e| BenchError::Geometry(format!("dual of the tets: {e}")))?;
+    let (f, rep) =
+        sm_poly::dualize(&src, &sm_poly::PolyOptions::new(), &PairEdges, sm_mesh_api::reference::ReferenceBuilder::new(), &mut alloc)
+            .map_err(|e| BenchError::Geometry(format!("dual of the tets: {e}")))?;
     Ok((f.mesh, rep))
 }
 
@@ -523,7 +542,10 @@ pub fn walk_adapter(tets: &Tets) -> Result<TrackerAdapter> {
     // One cell per tet: a tracker with more cells would leave unmapped cells at -1, which `walk`
     // rejects only when a ray meets one; refuse it here with the numbers.
     if a.tracker().cell_count() != n {
-        return Err(BenchError::Tracker(format!("the tracker has {} cells for {n} tets (W-walk needs one cell per tet)", a.tracker().cell_count())));
+        return Err(BenchError::Tracker(format!(
+            "the tracker has {} cells for {n} tets (W-walk needs one cell per tet)",
+            a.tracker().cell_count()
+        )));
     }
     let mut map = vec![-1i32; n];
     let mut scratch = sm_rt_api::Scratch::new();
@@ -572,7 +594,14 @@ pub struct SmrtRows {
 /// Every sm-rt row of a case that can be built, with the reasons for the rows that cannot.
 /// `flight_cells` is the tet twin's resolution along the longest axis for cases without a tet mesh.
 pub fn smrt_rows(data: &CaseData, scale: &Scale, flight_cells: usize) -> SmrtRows {
-    let mut rows = SmrtRows { geometric: Vec::new(), exact_flight: Vec::new(), mesh_flight: Vec::new(), jump_fire: Vec::new(), poly: Vec::new(), notes: Vec::new() };
+    let mut rows = SmrtRows {
+        geometric: Vec::new(),
+        exact_flight: Vec::new(),
+        mesh_flight: Vec::new(),
+        jump_fire: Vec::new(),
+        poly: Vec::new(),
+        notes: Vec::new(),
+    };
     let case = data.case.clone();
     let mut notes: Vec<String> = Vec::new();
     let mut note = |what: &str, e: BenchError| notes.push(format!("{case}: smrt {what} not run: {e}"));

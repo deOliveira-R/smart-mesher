@@ -37,7 +37,13 @@ pub const KIND_TABLE: &[KindRow] = &[
     KindRow { kind: EntityKind::PartitionCell, singular: "PartitionCell", plural: "partition_cells", aliases: &[], plural_aliases: &[] },
     KindRow { kind: EntityKind::PartitionFace, singular: "PartitionFace", plural: "partition_faces", aliases: &[], plural_aliases: &[] },
     KindRow { kind: EntityKind::PartitionEdge, singular: "PartitionEdge", plural: "partition_edges", aliases: &[], plural_aliases: &[] },
-    KindRow { kind: EntityKind::PartitionVertex, singular: "PartitionVertex", plural: "partition_vertices", aliases: &[], plural_aliases: &[] },
+    KindRow {
+        kind: EntityKind::PartitionVertex,
+        singular: "PartitionVertex",
+        plural: "partition_vertices",
+        aliases: &[],
+        plural_aliases: &[],
+    },
     KindRow { kind: EntityKind::Mesh, singular: "Mesh", plural: "meshes", aliases: &[], plural_aliases: &[] },
     KindRow { kind: EntityKind::MeshVertex, singular: "Node", plural: "nodes", aliases: &[], plural_aliases: &[] },
     KindRow { kind: EntityKind::MeshEdge, singular: "MeshEdge", plural: "mesh_edges", aliases: &[], plural_aliases: &[] },
@@ -81,7 +87,8 @@ pub fn plural_of(kind: EntityKind) -> Option<&'static str> {
 
 /// Every accepted singular spelling (aliases and canonical names), for suggestions and completion.
 pub fn singular_spellings() -> Vec<&'static str> {
-    let mut v: Vec<&'static str> = KIND_TABLE.iter().flat_map(|r| [r.singular, r.kind.name()].into_iter().chain(r.aliases.iter().copied())).collect();
+    let mut v: Vec<&'static str> =
+        KIND_TABLE.iter().flat_map(|r| [r.singular, r.kind.name()].into_iter().chain(r.aliases.iter().copied())).collect();
     v.sort_unstable();
     v.dedup();
     v
@@ -128,7 +135,8 @@ impl UserIdError {
     }
 
     /// The help line of an ambiguous kind.
-    pub const AMBIGUOUS_HELP: &'static str = "write `Face#n` (or `Edge#n`) for the topology entity, or `GeomSurface#n` (or `GeomCurve#n`) for the geometry carrier";
+    pub const AMBIGUOUS_HELP: &'static str =
+        "write `Face#n` (or `Edge#n`) for the topology entity, or `GeomSurface#n` (or `GeomCurve#n`) for the geometry carrier";
 }
 
 /// Parse an id from a string a *user wrote* (a string literal, `ents("...")`, a string argument). Like

@@ -11,7 +11,9 @@ use sm_geom_api::Ray;
 use sm_mesh_api::SerialAlloc;
 use sm_mesh_api::reference::hex_block;
 use sm_rt::{MeshTracker, MeshTrackerBuilder};
-use sm_rt_api::{BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, FacetInput, MeshInput, RegionRule, Scratch, StepEnd, TraceOptions, Tracker};
+use sm_rt_api::{
+    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, FacetInput, MeshInput, RegionRule, Scratch, StepEnd, TraceOptions, Tracker,
+};
 use sm_testkit::surf3::{SplitMix64, icosphere};
 use sm_topo_api::Region;
 use std::time::Instant;
@@ -108,7 +110,13 @@ fn main() {
         let (t, _) = pool(threads).install(|| MeshTrackerBuilder.build_concrete(&input, &opts)).expect("build");
         let secs = t0.elapsed().as_secs_f64();
         let info = t.info();
-        println!("build hex_block({n}) threads={threads}: {secs:.2} s, {} cells, {} faces, {:.1} bytes/face ({} bytes)", info.cells, info.faces, info.memory_bytes as f64 / info.faces as f64, info.memory_bytes);
+        println!(
+            "build hex_block({n}) threads={threads}: {secs:.2} s, {} cells, {} faces, {:.1} bytes/face ({} bytes)",
+            info.cells,
+            info.faces,
+            info.memory_bytes as f64 / info.faces as f64,
+            info.memory_bytes
+        );
     }
     let (t, _) = MeshTrackerBuilder.build_concrete(&input, &opts).expect("build");
     let edge = f64::from(n);
@@ -170,7 +178,11 @@ fn main() {
         let (t, _): (MeshTracker, _) = pool(threads).install(|| MeshTrackerBuilder.build_concrete(&finput, &opts)).expect("build");
         let secs = t0.elapsed().as_secs_f64();
         let info = t.info();
-        println!("build icosphere(4) threads={threads}: {secs:.4} s, {} faces, {:.1} bytes/face", info.faces, info.memory_bytes as f64 / info.faces as f64);
+        println!(
+            "build icosphere(4) threads={threads}: {secs:.4} s, {} faces, {:.1} bytes/face",
+            info.faces,
+            info.memory_bytes as f64 / info.faces as f64
+        );
     }
     let (t, _) = MeshTrackerBuilder.build_concrete(&finput, &opts).expect("build");
     let mut r = SplitMix64(99);

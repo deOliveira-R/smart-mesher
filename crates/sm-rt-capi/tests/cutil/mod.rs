@@ -93,7 +93,16 @@ pub fn check_ok(what: &str, out: &Output) {
 /// The C++ compiler (the `cc` crate's C++ driver).
 pub fn cxx_compiler() -> Command {
     let triple = host_triple();
-    cc::Build::new().cpp(true).target(&triple).host(&triple).opt_level(1).cargo_metadata(false).cargo_warnings(false).cargo_debug(false).get_compiler().to_command()
+    cc::Build::new()
+        .cpp(true)
+        .target(&triple)
+        .host(&triple)
+        .opt_level(1)
+        .cargo_metadata(false)
+        .cargo_warnings(false)
+        .cargo_debug(false)
+        .get_compiler()
+        .to_command()
 }
 
 /// Build a C program linked to the cdylib and run it; returns its stdout.

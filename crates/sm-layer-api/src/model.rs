@@ -94,25 +94,13 @@ impl Default for ModelLayer {
 impl ModelLayer {
     /// An empty layer over `topo`, which should hold no cells yet.
     pub fn new(topo: Box<dyn TopoHost>) -> Self {
-        Self {
-            topo: Arc::from(topo),
-            model: Arc::new(Model::new()),
-            next_op: 0,
-            pending: false,
-            overlay: None,
-        }
+        Self { topo: Arc::from(topo), model: Arc::new(Model::new()), next_op: 0, pending: false, overlay: None }
     }
 
     /// A layer over an existing shared topology host and model tables, with no committed
     /// topology operation (`ops_run() == 0`). Neither store is cloned.
     pub fn from_parts(topo: Arc<dyn TopoHost>, model: Arc<Model>) -> Self {
-        Self {
-            topo,
-            model,
-            next_op: 0,
-            pending: false,
-            overlay: None,
-        }
+        Self { topo, model, next_op: 0, pending: false, overlay: None }
     }
 
     /// Read-only topology as meshing and querying code sees it: the overlay's view when an
@@ -167,10 +155,7 @@ impl ModelLayer {
 
     fn overlay_or_new(&mut self) -> &mut Overlay {
         let host: Arc<dyn TopologyView> = self.topo.clone();
-        Arc::make_mut(
-            self.overlay
-                .get_or_insert_with(|| Arc::new(Overlay::new(host))),
-        )
+        Arc::make_mut(self.overlay.get_or_insert_with(|| Arc::new(Overlay::new(host))))
     }
 
     /// Run `f` on the layer's overlay, creating an empty one over the current host on first
@@ -229,9 +214,7 @@ fn host_mut(a: &mut Arc<dyn TopoHost>) -> Result<&mut dyn TopoHost, LayerError> 
     }
     match Arc::get_mut(a) {
         Some(h) => Ok(h),
-        None => Err(LayerError::Txn(
-            "topology host could not be made unique".into(),
-        )),
+        None => Err(LayerError::Txn("topology host could not be made unique".into())),
     }
 }
 
@@ -331,12 +314,7 @@ fn live_model_ids(m: &Model) -> Vec<EntityId> {
 /// the model, ascending.
 fn removed_ids(before: &[EntityId], minted: &[EntityId], after: &Model) -> Vec<EntityId> {
     let now = live_model_ids(after);
-    let mut out: Vec<EntityId> = before
-        .iter()
-        .chain(minted)
-        .copied()
-        .filter(|id| now.binary_search(id).is_err())
-        .collect();
+    let mut out: Vec<EntityId> = before.iter().chain(minted).copied().filter(|id| now.binary_search(id).is_err()).collect();
     out.sort_unstable();
     out.dedup();
     out
@@ -360,20 +338,14 @@ fn live_virtual(o: &Overlay) -> Vec<EntityId> {
     [Dim::Vertex, Dim::Edge, Dim::Face]
         .into_iter()
         .flat_map(|d| o.cells(d).iter().copied())
-        .filter(|id| {
-            matches!(
-                id.kind(),
-                EntityKind::PartitionVertex | EntityKind::PartitionEdge | EntityKind::PartitionFace
-            )
-        })
+        .filter(|id| matches!(id.kind(), EntityKind::PartitionVertex | EntityKind::PartitionEdge | EntityKind::PartitionFace))
         .collect()
 }
 
 /// Ids the overlay minted between two `next_serial` states (rank 0, 1, 2 = vertex, edge, face),
 /// ascending by `(kind, serial)`, whether or not they are still live.
 fn minted_virtual(before: [u64; 3], after: [u64; 3]) -> Vec<EntityId> {
-    const KINDS: [EntityKind; 3] =
-        [EntityKind::PartitionVertex, EntityKind::PartitionEdge, EntityKind::PartitionFace];
+    const KINDS: [EntityKind; 3] = [EntityKind::PartitionVertex, EntityKind::PartitionEdge, EntityKind::PartitionFace];
     let mut out = Vec::new();
     for (r, kind) in KINDS.into_iter().enumerate() {
         out.extend((before[r]..after[r]).filter_map(|s| EntityId::new(kind, s)));
@@ -441,8 +413,7 @@ pub fn topo_txn<R>(
             // Follow the edited host: re-apply the recorded virtual ops, or refuse the edit.
             let host: Arc<dyn TopologyView> = layer.topo.clone();
             let mut next = (**o).clone();
-            next.rebase(host)
-                .map_err(|e| OpError::from(LayerError::OverlayRebase(e)))?;
+            next.rebase(host).map_err(|e| OpError::from(LayerError::OverlayRebase(e)))?;
             layer.overlay = Some(Arc::new(next));
         }
         Ok((r, summary))
@@ -453,14 +424,7 @@ pub fn topo_txn<R>(
             layer.pending = true;
             let model_created = minted(&ids_before, layer.model.ids());
             let model_removed = removed_ids(&live_before, &model_created, &layer.model);
-            Ok((
-                r,
-                TopoTxn {
-                    summary,
-                    model_created,
-                    model_removed,
-                },
-            ))
+            Ok((r, TopoTxn { summary, model_created, model_removed }))
         }
         Err(e) => {
             layer.model = saved;
@@ -476,20 +440,12 @@ pub fn topo_txn<R>(
 /// Every id of `ids` (ascending, distinct kinds are consecutive per kind) must be what the
 /// entity table would allocate next, in order; roles must name ids of `ids` or live ids, once,
 /// and never an id in `retiring` (sorted: what the same transaction retires).
-fn check_adoption(
-    state: &State,
-    ids: &[EntityId],
-    retiring: &[EntityId],
-    roles: &[(&str, &[EntityId])],
-) -> Result<(), OpError> {
+fn check_adoption(state: &State, ids: &[EntityId], retiring: &[EntityId], roles: &[(&str, &[EntityId])]) -> Result<(), OpError> {
     let mut next: std::collections::BTreeMap<EntityKind, u64> = std::collections::BTreeMap::new();
     for &id in ids {
         let want = match next.get(&id.kind()) {
             Some(&n) => n,
-            None => state
-                .peek_next(id.kind())
-                .ok_or(OpError::IdExhausted)?
-                .serial(),
+            None => state.peek_next(id.kind()).ok_or(OpError::IdExhausted)?.serial(),
         };
         if id.serial() != want {
             let expected = EntityId::new(id.kind(), want).ok_or(OpError::IdExhausted)?;
@@ -504,23 +460,16 @@ fn check_adoption(
         }
         for m in *members {
             if retiring.binary_search(m).is_ok() {
-                return Err(LayerError::Txn(format!(
-                    "role '{role}' lists {m}, which this transaction retires"
-                ))
-                .into());
+                return Err(LayerError::Txn(format!("role '{role}' lists {m}, which this transaction retires")).into());
             }
             // An id this transaction did not create must already be live (a surviving id).
             if ids.binary_search(m).is_err() && !state.contains(*m) {
-                return Err(LayerError::Txn(format!(
-                    "role '{role}' lists {m}, which is neither created by this transaction nor live"
-                ))
-                .into());
+                return Err(
+                    LayerError::Txn(format!("role '{role}' lists {m}, which is neither created by this transaction nor live")).into()
+                );
             }
             if !seen.insert(*m) {
-                return Err(LayerError::Txn(format!(
-                    "{m} is listed in more than one role (or twice)"
-                ))
-                .into());
+                return Err(LayerError::Txn(format!("{m} is listed in more than one role (or twice)")).into());
             }
         }
     }
@@ -531,25 +480,12 @@ fn check_adoption(
 /// role members are merged in ascending `(kind, serial)` order, and runs of the same kind of
 /// item and role are issued as one call, so every role stays ascending overall. The caller has
 /// run [`check_adoption`].
-fn adopt_all(
-    ctx: &mut ApplyCtx<'_>,
-    ids: &[EntityId],
-    roles: &[(&str, &[EntityId])],
-) -> Result<(), OpError> {
-    let role_of: std::collections::BTreeMap<EntityId, &str> = roles
-        .iter()
-        .flat_map(|(r, ms)| ms.iter().map(move |m| (*m, *r)))
-        .collect();
+fn adopt_all(ctx: &mut ApplyCtx<'_>, ids: &[EntityId], roles: &[(&str, &[EntityId])]) -> Result<(), OpError> {
+    let role_of: std::collections::BTreeMap<EntityId, &str> = roles.iter().flat_map(|(r, ms)| ms.iter().map(move |m| (*m, *r))).collect();
     // (id, created, role), ascending by id; created ids without a role are included.
-    let mut items: Vec<(EntityId, bool, Option<&str>)> =
-        Vec::with_capacity(ids.len() + role_of.len());
+    let mut items: Vec<(EntityId, bool, Option<&str>)> = Vec::with_capacity(ids.len() + role_of.len());
     items.extend(ids.iter().map(|&i| (i, true, role_of.get(&i).copied())));
-    items.extend(
-        role_of
-            .iter()
-            .filter(|(m, _)| ids.binary_search(m).is_err())
-            .map(|(&m, &r)| (m, false, Some(r))),
-    );
+    items.extend(role_of.iter().filter(|(m, _)| ids.binary_search(m).is_err()).map(|(&m, &r)| (m, false, Some(r))));
     items.sort_unstable_by_key(|it| it.0);
     let mut buf: Vec<EntityId> = Vec::new();
     let mut start = 0;
@@ -598,52 +534,27 @@ fn adopt_all(
 /// before any id is adopted. The adoption and role checks run before anything is changed; a
 /// failing `apply_lineage` (a decomposed volume was edited) leaves the tables unchanged. On any
 /// `Err` the op should fail as a whole (the engine then discards the scratch state).
-pub fn commit_topology(
-    ctx: &mut ApplyCtx<'_>,
-    txn: &TopoTxn,
-    roles: &[(&str, &[EntityId])],
-) -> Result<(), OpError> {
-    let mut ids: Vec<EntityId> = txn
-        .summary
-        .created
-        .iter()
-        .chain(&txn.model_created)
-        .copied()
-        .collect();
+pub fn commit_topology(ctx: &mut ApplyCtx<'_>, txn: &TopoTxn, roles: &[(&str, &[EntityId])]) -> Result<(), OpError> {
+    let mut ids: Vec<EntityId> = txn.summary.created.iter().chain(&txn.model_created).copied().collect();
     ids.sort_unstable();
-    let mut gone: Vec<EntityId> = txn
-        .summary
-        .retired
-        .iter()
-        .chain(&txn.model_removed)
-        .copied()
-        .collect();
+    let mut gone: Vec<EntityId> = txn.summary.retired.iter().chain(&txn.model_removed).copied().collect();
     gone.sort_unstable();
     gone.dedup();
     check_adoption(ctx.state(), &ids, &gone, roles)?;
     let lineage = {
         let layer = ctx.layer_mut::<ModelLayer>()?;
         if !layer.pending {
-            return Err(
-                LayerError::Txn("commit_topology without a pending topo_txn".into()).into(),
-            );
+            return Err(LayerError::Txn("commit_topology without a pending topo_txn".into()).into());
         }
         let lineage = layer.topo.lineage().cut_outcome(txn.summary.op).lineage;
         // `apply_lineage` is transactional: on error the model is unchanged.
-        Arc::make_mut(&mut layer.model)
-            .apply_lineage(&lineage, (*layer.topo).as_view())
-            .map_err(LayerError::from)?;
+        Arc::make_mut(&mut layer.model).apply_lineage(&lineage, (*layer.topo).as_view()).map_err(LayerError::from)?;
         layer.pending = false;
         lineage
     };
     adopt_all(ctx, &ids, roles)?;
     for row in &lineage {
-        let live: Vec<EntityId> = row
-            .new
-            .iter()
-            .copied()
-            .filter(|n| txn.summary.retired.binary_search(n).is_err())
-            .collect();
+        let live: Vec<EntityId> = row.new.iter().copied().filter(|n| txn.summary.retired.binary_search(n).is_err()).collect();
         if !live.is_empty() {
             ctx.record_successors(row.old, &live)?;
         }
@@ -651,10 +562,7 @@ pub fn commit_topology(
     for id in gone {
         // Model records the entity table never adopted are skipped (as in `model_txn`); cells
         // the topology store retired must be live.
-        if txn.model_removed.binary_search(&id).is_ok()
-            && txn.summary.retired.binary_search(&id).is_err()
-            && !ctx.state().contains(id)
-        {
+        if txn.model_removed.binary_search(&id).is_ok() && txn.summary.retired.binary_search(&id).is_err() && !ctx.state().contains(id) {
             continue;
         }
         ctx.retire(id)?;
@@ -682,11 +590,7 @@ pub fn model_txn<R>(
     f: impl FnOnce(&mut Model, &dyn TopologyView) -> Result<R, OpError>,
     roles: impl FnOnce(&R, &[EntityId]) -> Vec<(&'static str, Vec<EntityId>)>,
 ) -> Result<R, OpError> {
-    model_txn_with(
-        ctx,
-        |layer| f(Arc::make_mut(&mut layer.model), (*layer.topo).as_view()),
-        roles,
-    )
+    model_txn_with(ctx, |layer| f(Arc::make_mut(&mut layer.model), (*layer.topo).as_view()), roles)
 }
 
 /// [`model_txn`] for edits that also write the layer's [`Overlay`]: `f` gets the model tables
@@ -748,11 +652,9 @@ fn model_txn_with<R>(
     };
     let (r, new_ids, removed) = ran?;
     let role_list = roles(&r, &new_ids);
-    let role_refs: Vec<(&str, &[EntityId])> =
-        role_list.iter().map(|(n, v)| (*n, v.as_slice())).collect();
-    let adopted = check_adoption(ctx.state(), &new_ids, &removed, &role_refs)
-        .and_then(|()| adopt_all(ctx, &new_ids, &role_refs))
-        .and_then(|()| {
+    let role_refs: Vec<(&str, &[EntityId])> = role_list.iter().map(|(n, v)| (*n, v.as_slice())).collect();
+    let adopted =
+        check_adoption(ctx.state(), &new_ids, &removed, &role_refs).and_then(|()| adopt_all(ctx, &new_ids, &role_refs)).and_then(|()| {
             for &id in &removed {
                 // Ids the entity table never adopted are skipped (same policy as `commit_topology`).
                 if ctx.state().contains(id) {

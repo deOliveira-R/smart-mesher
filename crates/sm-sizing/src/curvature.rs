@@ -55,11 +55,7 @@ use crate::grade::Graded;
 /// and `grade` here (see the [module docs](self)), every other spec through
 /// [`size_field`]. `targets` are the region's volumes, faces or edges (empty:
 /// the whole model). Bad parameters are [`SchemeError::BadParams`] naming the key.
-pub fn size_field_geo(
-    view: &dyn TopologyView,
-    targets: &[EntityId],
-    spec: &SizingSpec,
-) -> Result<Option<Box<dyn SizeField>>, SchemeError> {
+pub fn size_field_geo(view: &dyn TopologyView, targets: &[EntityId], spec: &SizingSpec) -> Result<Option<Box<dyn SizeField>>, SchemeError> {
     match spec {
         SizingSpec::Function { name, params } if matches!(name.as_str(), "curvature" | "point" | "grade") => {
             let bad = |reason: String| SchemeError::BadParams { scheme: SchemeName(format!("size_field:{name}")), reason };
@@ -306,10 +302,7 @@ fn axis_cands(d: &sm_geom_api::Domain1, xs: &[f64]) -> Vec<Axis> {
             return vec![Axis::Wrap { lo, per }];
         }
         // Every gap within 1% of the largest is a candidate (a face bounded by two meridians has two).
-        return (0..n)
-            .filter(|&i| gaps[i] >= big - 0.01 * per)
-            .map(|i| Axis::Arc { start: lo + r[i], len: per - gaps[i], per })
-            .collect();
+        return (0..n).filter(|&i| gaps[i] >= big - 0.01 * per).map(|i| Axis::Arc { start: lo + r[i], len: per - gaps[i], per }).collect();
     }
     let a = xs.iter().copied().fold(f64::INFINITY, f64::min).max(d.range.lo);
     let b = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max).min(d.range.hi);
@@ -649,7 +642,17 @@ mod tests {
         let c = axis_cands(&d, &[0.0, std::f64::consts::PI, 0.0, std::f64::consts::PI]);
         assert_eq!(c.len(), 2);
         assert!(axis_of(&d, &[0.0, std::f64::consts::PI]).is_none(), "tie is undecided without the face");
-        let starts: Vec<f64> = c.iter().map(|a| if let Axis::Arc { start, len, .. } = a { assert!((len - std::f64::consts::PI).abs() < 1e-12); *start } else { f64::NAN }).collect();
+        let starts: Vec<f64> = c
+            .iter()
+            .map(|a| {
+                if let Axis::Arc { start, len, .. } = a {
+                    assert!((len - std::f64::consts::PI).abs() < 1e-12);
+                    *start
+                } else {
+                    f64::NAN
+                }
+            })
+            .collect();
         assert!(starts.contains(&0.0) && starts.contains(&std::f64::consts::PI), "{starts:?}");
     }
 }

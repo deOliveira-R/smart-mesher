@@ -5,7 +5,7 @@
 //! Tables are private; mutation goes through methods that keep kinds, domains and pairings right,
 //! and [`crate::validate()`] checks the invariants that need topology.
 
-use crate::boundary::{BoundaryRow, BoundaryKind, FaceBoundary, FaceRole};
+use crate::boundary::{BoundaryKind, BoundaryRow, FaceBoundary, FaceRole};
 use crate::color::{ColorRow, GroupRow};
 use crate::decomposition::Decomposition;
 use crate::error::{ModelError, Result};
@@ -269,7 +269,13 @@ impl Model {
             minted.push(*k);
         }
         let ins = &self.instancing;
-        for (ks, kind) in [(ins.prototypes.keys().collect::<Vec<_>>(), EntityKind::Prototype), (ins.lattices.keys().collect(), EntityKind::Lattice), (ins.instances.keys().collect(), EntityKind::Instance), (ins.clusters.keys().collect(), EntityKind::Cluster), (self.decomposition.cells.keys().collect(), EntityKind::PartitionCell)] {
+        for (ks, kind) in [
+            (ins.prototypes.keys().collect::<Vec<_>>(), EntityKind::Prototype),
+            (ins.lattices.keys().collect(), EntityKind::Lattice),
+            (ins.instances.keys().collect(), EntityKind::Instance),
+            (ins.clusters.keys().collect(), EntityKind::Cluster),
+            (self.decomposition.cells.keys().collect(), EntityKind::PartitionCell),
+        ] {
             for k in ks {
                 if k.kind() != kind {
                     return bad(format!("{k} is stored under the wrong kind"));
@@ -452,7 +458,12 @@ impl Model {
                 }) else {
                     continue;
                 };
-                let side = |s| -> Vec<EntityId> { out.iter().filter(|(_, fb)| fb.boundary == b && matches!(fb.role, FaceRole::Deck { side, .. } if side == s)).map(|(f, _)| *f).collect() };
+                let side = |s| -> Vec<EntityId> {
+                    out.iter()
+                        .filter(|(_, fb)| fb.boundary == b && matches!(fb.role, FaceRole::Deck { side, .. } if side == s))
+                        .map(|(f, _)| *f)
+                        .collect()
+                };
                 let (a_faces, b_faces) = (side(crate::boundary::DeckSide::A), side(crate::boundary::DeckSide::B));
                 let pairs = pair_by_moments(&mut cache, &a_faces, &b_faces, &deck.transform(), &tol).map_err(|e| ModelError::CutInvalid(format!("deck {b}: {e}; the cut removed or changed the partner of a paired face (a deck pair must be cut symmetrically, or unassigned first)")))?;
                 for (x, y) in pairs {

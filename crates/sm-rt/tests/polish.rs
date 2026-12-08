@@ -3,7 +3,9 @@ mod common;
 use common::*;
 use sm_core::Point3;
 use sm_rt::check_facets;
-use sm_rt_api::{BoundaryDef, BoundarySpec, BuildInput, CellId, FaceAction, FacetInput, ResponseKind, RtError, Scratch, StepEnd, TrackerBuilder};
+use sm_rt_api::{
+    BoundaryDef, BoundarySpec, BuildInput, CellId, FaceAction, FacetInput, ResponseKind, RtError, Scratch, StepEnd, TrackerBuilder,
+};
 use sm_topo_api::Region;
 
 fn two_tets() -> FacetInput {

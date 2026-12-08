@@ -74,10 +74,7 @@ impl TopologyResolver<'_> {
     fn end_fits(&self, edge: EntityId, class: EntityId) -> bool {
         match class.kind() {
             EntityKind::TopoEdge => class == edge,
-            EntityKind::TopoVertex => self
-                .0
-                .edge_ends(edge)
-                .is_some_and(|(p, q)| p == class || q == class),
+            EntityKind::TopoVertex => self.0.edge_ends(edge).is_some_and(|(p, q)| p == class || q == class),
             _ => false,
         }
     }

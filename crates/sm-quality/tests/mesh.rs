@@ -45,7 +45,8 @@ fn polyhedral_metrics_on_fixtures() {
     // Regular-ish hexagonal prism: 8 faces, dihedrals 90 (top/bottom) and 120 (sides).
     let fx = hexagonal_prism(1.0, 1.0).unwrap();
     assert_eq!(fx.mesh.cell_shape(CellIx::new(0)), CellShape::Polyhedron);
-    let t = compute_many(&fx.mesh, &[Metric::MinAngle, Metric::MaxAngle, Metric::EdgeRatio, Metric::Sphericity, Metric::Starness], &opts()).unwrap();
+    let t = compute_many(&fx.mesh, &[Metric::MinAngle, Metric::MaxAngle, Metric::EdgeRatio, Metric::Sphericity, Metric::Starness], &opts())
+        .unwrap();
     let col = |m| t.column(m).unwrap()[0];
     assert!((col(Metric::MinAngle) - 90.0).abs() < 1e-9);
     assert!((col(Metric::MaxAngle) - 120.0).abs() < 1e-9);
@@ -83,15 +84,19 @@ fn mixed_mesh_marks_inapplicable_cells_nan() {
     assert_eq!(s.count + s.undefined, m.cell_count());
     // Only tets have a collapse ratio.
     assert!(compute(m, Metric::CollapseRatio, &opts()).is_ok());
-    assert!(matches!(compute(&single_hex().unwrap().mesh, Metric::CollapseRatio, &opts()), Err(QualityError::Unsupported { metric: Metric::CollapseRatio })));
+    assert!(matches!(
+        compute(&single_hex().unwrap().mesh, Metric::CollapseRatio, &opts()),
+        Err(QualityError::Unsupported { metric: Metric::CollapseRatio })
+    ));
 }
 
 #[test]
 fn mirrored_cells_are_inverted() {
-    let pts: Vec<[f64; 3]> = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]]
-        .iter()
-        .map(|p| [-p[0], p[1], p[2]])
-        .collect();
+    let pts: Vec<[f64; 3]> =
+        [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]]
+            .iter()
+            .map(|p| [-p[0], p[1], p[2]])
+            .collect();
     let m = build_mesh(&pts, &[CellSpec::Template(CellShape::Hex, (0..8).collect())], &mut SerialAlloc::new()).unwrap();
     let v = validity(&m, &opts()).unwrap();
     assert_eq!(v.n_inverted, 1);
@@ -165,13 +170,20 @@ fn inactive_cells_are_skipped_unless_requested() {
 fn relative_size_uses_the_mesh_mean() {
     // Two cells of volume 1 and 3: mean 2 -> tau = 1/2 and 3/2 -> min(tau, 1/tau)^2 = 1/4, 4/9.
     let p2: Vec<[f64; 3]> = vec![
-        [0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.],
-        [4., 0., 0.], [4., 1., 0.], [4., 0., 1.], [4., 1., 1.],
+        [0., 0., 0.],
+        [1., 0., 0.],
+        [1., 1., 0.],
+        [0., 1., 0.],
+        [0., 0., 1.],
+        [1., 0., 1.],
+        [1., 1., 1.],
+        [0., 1., 1.],
+        [4., 0., 0.],
+        [4., 1., 0.],
+        [4., 0., 1.],
+        [4., 1., 1.],
     ];
-    let cells = [
-        CellSpec::Template(CellShape::Hex, (0..8).collect()),
-        CellSpec::Template(CellShape::Hex, vec![1, 8, 9, 2, 5, 10, 11, 6]),
-    ];
+    let cells = [CellSpec::Template(CellShape::Hex, (0..8).collect()), CellSpec::Template(CellShape::Hex, vec![1, 8, 9, 2, 5, 10, 11, 6])];
     let m = build_mesh(&p2, &cells, &mut SerialAlloc::new()).unwrap();
     let rs = compute(&m, Metric::RelativeSizeSquared, &opts()).unwrap();
     assert!((rs[0] - 0.25).abs() < 1e-14 && (rs[1] - 4.0 / 9.0).abs() < 1e-14, "{rs:?}");
@@ -220,10 +232,7 @@ fn zero_or_non_finite_reference_normals_are_rejected() {
 #[test]
 fn own_normals_come_from_the_mesh_cell_normal() {
     // A tilted, slightly warped mesh: Own must equal PerCell fed with MeshRead::cell_normal.
-    let m = surface_mesh(
-        &[[0., 0.], [2., 0.], [2., 1.], [0., 1.], [3., 0.5]],
-        &[vec![0, 1, 2, 3], vec![1, 4, 2]],
-    );
+    let m = surface_mesh(&[[0., 0.], [2., 0.], [2., 1.], [0., 1.], [3., 0.5]], &[vec![0, 1, 2, 3], vec![1, 4, 2]]);
     let per: Vec<[f64; 3]> = (0..m.cell_count())
         .map(|c| {
             let n = m.cell_normal(CellIx::new(c)).unwrap();

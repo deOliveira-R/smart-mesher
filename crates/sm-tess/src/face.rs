@@ -76,7 +76,8 @@ fn build_chain<'a>(sh: &Shared<'a>, face: EntityId, e: &Incidence) -> Result<Cha
     let view = sh.view;
     let pcurve = view.pcurve(CoedgeKey { face, edge: e.cell, side: e.side });
     if view.flags(e.cell).contains(CellFlags::DEGENERATE) {
-        let (v0, _) = view.edge_ends(e.cell).ok_or_else(|| TessError::face(face, format!("degenerate edge {:?} has no end vertex", e.cell)))?;
+        let (v0, _) =
+            view.edge_ends(e.cell).ok_or_else(|| TessError::face(face, format!("degenerate edge {:?} has no end vertex", e.cell)))?;
         let g = sh.vertices.binary_search(&v0).map_err(|_| TessError::face(face, format!("vertex {v0:?} is not tessellated")))?;
         return Ok(Chain { pole: Some(g as u32), pcurve, reversed: e.side == Side::Right, s: Vec::new() });
     }
@@ -95,7 +96,10 @@ fn build_chain<'a>(sh: &Shared<'a>, face: EntityId, e: &Incidence) -> Result<Cha
 pub(crate) const BUDGET_TRIPPED: &str = "shared face-point budget exceeded";
 
 fn too_large(rows: usize, per_row: usize) -> TessError {
-    TessError::TooLarge(format!("a grid face needs about {rows} rows of {per_row} points; the limit is {} vertices in total (raise chord_tol)", sample::MAX_VERTICES))
+    TessError::TooLarge(format!(
+        "a grid face needs about {rows} rows of {per_row} points; the limit is {} vertices in total (raise chord_tol)",
+        sample::MAX_VERTICES
+    ))
 }
 
 pub(crate) fn tessellate_face(sh: &Shared<'_>, face: EntityId) -> Result<FaceOut, TessError> {
@@ -111,7 +115,9 @@ pub(crate) fn tessellate_face(sh: &Shared<'_>, face: EntityId) -> Result<FaceOut
     let mut out = match view.carrier(face) {
         Carrier::Surface(sc) => {
             let shapes = view.shapes();
-            let def = shapes.surface_def(sc.surface).ok_or_else(|| TessError::face(face, format!("surface {:?} is not in the geometry store", sc.surface)))?;
+            let def = shapes
+                .surface_def(sc.surface)
+                .ok_or_else(|| TessError::face(face, format!("surface {:?} is not in the geometry store", sc.surface)))?;
             let surf = shapes.surface(sc.surface);
             let mut out = None;
             if !matches!(def, SurfaceDef::Plane(_))
@@ -150,7 +156,13 @@ struct SideSamples {
     c: Vec<f64>,
 }
 
-fn grid_face(sh: &Shared<'_>, face: EntityId, surf: &dyn ParametricSurface, def: &SurfaceDef, chains: &[Chain<'_>]) -> Result<Option<FaceOut>, TessError> {
+fn grid_face(
+    sh: &Shared<'_>,
+    face: EntityId,
+    surf: &dyn ParametricSurface,
+    def: &SurfaceDef,
+    chains: &[Chain<'_>],
+) -> Result<Option<FaceOut>, TessError> {
     // Parameter-space points of every chain: (g, u, v).
     let mut uvc: Vec<Vec<(u32, f64, f64)>> = Vec::with_capacity(chains.len());
     for c in chains {
@@ -164,10 +176,14 @@ fn grid_face(sh: &Shared<'_>, face: EntityId, surf: &dyn ParametricSurface, def:
             if c.s.iter().any(|s| !s.t.is_finite()) {
                 return Ok(None);
             }
-            uvc.push(c.s.iter().map(|s| {
-                let q = pc.eval(s.t);
-                (s.g, q.u, q.v)
-            }).collect());
+            uvc.push(
+                c.s.iter()
+                    .map(|s| {
+                        let q = pc.eval(s.t);
+                        (s.g, q.u, q.v)
+                    })
+                    .collect(),
+            );
         }
     }
     let (mut ulo, mut uhi, mut vlo, mut vhi) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
@@ -428,7 +444,11 @@ fn newell_frame(pts: &[P3]) -> Option<Frame2> {
     Some(Frame2 { origin: c, x, y })
 }
 
-fn polygon_face(face: EntityId, surface: Option<(Option<&dyn ParametricSurface>, &SurfaceDef)>, rings: &[Vec<Chain<'_>>]) -> Result<FaceOut, TessError> {
+fn polygon_face(
+    face: EntityId,
+    surface: Option<(Option<&dyn ParametricSurface>, &SurfaceDef)>,
+    rings: &[Vec<Chain<'_>>],
+) -> Result<FaceOut, TessError> {
     // Boundary points of each ring: all samples but the last of every chain (it is the next
     // chain's first); pole coedges contribute nothing.
     let ring_samples: Vec<Vec<(Bs, Option<&PCurve>)>> = rings
@@ -469,7 +489,9 @@ fn polygon_face(face: EntityId, surface: Option<(Option<&dyn ParametricSurface>,
                     if periodic(&d.u) || periodic(&d.v) {
                         return Err(TessError::face(face, "a face on a periodic surface needs pcurves on its edges"));
                     }
-                    let pr = surf.project(sm_core::Point3::new(s.p[0], s.p[1], s.p[2]), prev_uv).map_err(|e| TessError::face(face, format!("surface projection failed: {e}")))?;
+                    let pr = surf
+                        .project(sm_core::Point3::new(s.p[0], s.p[1], s.p[2]), prev_uv)
+                        .map_err(|e| TessError::face(face, format!("surface projection failed: {e}")))?;
                     prev_uv = Some(pr.uv);
                     [pr.uv.u, pr.uv.v]
                 }

@@ -32,7 +32,12 @@ fn container_run(data: &CaseData, workloads: &[&str], threads: &[usize], histori
     let dir = std::env::temp_dir().join(format!("smrt-bench-xdg-{}-{}", std::process::id(), data.case));
     data.write(&dir).unwrap();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let opts = CompetitorOpts { workloads: workloads.iter().map(|w| (*w).to_string()).collect(), histories, seed: 0x5eed, regions: data.manifest.regions.clone() };
+    let opts = CompetitorOpts {
+        workloads: workloads.iter().map(|w| (*w).to_string()).collect(),
+        histories,
+        seed: 0x5eed,
+        regions: data.manifest.regions.clone(),
+    };
     let res = run_competitor_with(root, "xdg", &dir, &data.case, threads, 1, 0, &opts);
     let _ = std::fs::remove_dir_all(&dir);
     let Competitor::Rows { rows, dumps, tracks, .. } = res else { panic!("competitor did not run: {res:?}") };
@@ -110,7 +115,12 @@ fn judge_chord(data: &CaseData, run: &Run) {
             continue;
         }
         judged += 1;
-        assert!((dist - truth.chords[0]).abs() <= bound.chord + 1e-9 * data.manifest.diag, "ray {i}: fire {dist} vs analytic {} (bound {})", truth.chords[0], bound.chord);
+        assert!(
+            (dist - truth.chords[0]).abs() <= bound.chord + 1e-9 * data.manifest.diag,
+            "ray {i}: fire {dist} vs analytic {} (bound {})",
+            truth.chords[0],
+            bound.chord
+        );
         if truth.chords[0] > 5e-9 * data.manifest.diag {
             assert_eq!(*to, truth.regions.get(1).copied().unwrap_or(-1), "ray {i}: region entered");
         }

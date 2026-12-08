@@ -8,8 +8,8 @@ use crate::le::{Le, decode};
 use rayon::prelude::*;
 use sm_core::EntityId;
 use sm_mesh_api::{
-    Basis, CellIx, CellShape, Classification, EdgeIx, EdgeTable, FaceEdge, FaceIx, FaceKind, GeometryCache, HighOrderCell, MeshDim, MeshEntityKind, MeshSet, NO_CELL, Param,
-    PointIx, SetMembers, SignedFace, TagColumn, TagValues, VertexIx,
+    Basis, CellIx, CellShape, Classification, EdgeIx, EdgeTable, FaceEdge, FaceIx, FaceKind, GeometryCache, HighOrderCell, MeshDim,
+    MeshEntityKind, MeshSet, NO_CELL, Param, PointIx, SetMembers, SignedFace, TagColumn, TagValues, VertexIx,
 };
 use std::borrow::Cow;
 
@@ -338,7 +338,8 @@ fn class_of(f: &SmshFile, prefix: &str, n: usize, table: &[EntityId]) -> Result<
     }
     (0..n)
         .map(|i| {
-            let entity = *table.get(idx[i] as usize).ok_or_else(|| MeshioError::Malformed(format!("'{prefix}_class' index out of range")))?;
+            let entity =
+                *table.get(idx[i] as usize).ok_or_else(|| MeshioError::Malformed(format!("'{prefix}_class' index out of range")))?;
             let param = match (&kinds, &par) {
                 (Some(k), Some(p)) => {
                     let q = &p[3 * i..3 * i + 3];
@@ -360,7 +361,8 @@ fn class_of(f: &SmshFile, prefix: &str, n: usize, table: &[EntityId]) -> Result<
 fn decode_mesh(f: &SmshFile) -> Result<SmshMesh> {
     let h = &f.header;
     let mi = &h.mesh;
-    let (nv, np, nf, nc, ne) = (mi.n_vertices as usize, mi.n_points as usize, mi.n_faces as usize, mi.n_cells as usize, mi.n_edges as usize);
+    let (nv, np, nf, nc, ne) =
+        (mi.n_vertices as usize, mi.n_points as usize, mi.n_faces as usize, mi.n_cells as usize, mi.n_edges as usize);
     if np < nv {
         return bad(format!("n_points {np} is below n_vertices {nv}"));
     }
@@ -507,7 +509,11 @@ fn decode_mesh(f: &SmshFile) -> Result<SmshMesh> {
         // Sides and shell sides are packed `index << 1 | side` words.
         let packed = matches!(members, SetMembers::Sides(_) | SetMembers::ShellSides(_));
         let words = members.raw();
-        if packed { below_packed(&s.array, &words, limit)? } else { below(&s.array, &words, limit)? }
+        if packed {
+            below_packed(&s.array, &words, limit)?
+        } else {
+            below(&s.array, &words, limit)?
+        }
         let mut set = MeshSet::new(parse_id(&s.id)?, s.name.clone(), members);
         set.label = s.label;
         sets.push(set);

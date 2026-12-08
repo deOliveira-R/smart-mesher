@@ -105,7 +105,15 @@ fn a_model_without_overlap_is_ok_and_bodies_restrict_the_check() {
     assert_eq!(out["overlaps"], 0);
     // `bodies` accepts a volume id: only the outer cylinder of the overlapping model is left, so no overlap.
     let (s, _) = model(false);
-    let vols: Vec<String> = s.state().layer::<sm_layer_api::ModelLayer>().unwrap().topo().cells(sm_topo_api::Dim::Volume).iter().map(ToString::to_string).collect();
+    let vols: Vec<String> = s
+        .state()
+        .layer::<sm_layer_api::ModelLayer>()
+        .unwrap()
+        .topo()
+        .cells(sm_topo_api::Dim::Volume)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     let out = check(&s, json!({ "bodies": [vols[1]], "samples": 2000, "rays": 50 })).unwrap();
     assert_eq!(out["ok"], true);
     // Typed errors.

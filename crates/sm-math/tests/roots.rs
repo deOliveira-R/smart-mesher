@@ -3,10 +3,7 @@
 use sm_math::roots::{RootError, RootOptions, brent, newton_bisect};
 
 fn opts() -> RootOptions {
-    RootOptions {
-        x_tol: 1e-15,
-        max_iter: 200,
-    }
+    RootOptions { x_tol: 1e-15, max_iter: 200 }
 }
 
 #[test]
@@ -46,44 +43,13 @@ fn brent_reversed_bracket_and_endpoint_roots() {
 
 #[test]
 fn errors() {
-    assert!(matches!(
-        brent(|x| x * x + 1.0, -1.0, 1.0, opts()),
-        Err(RootError::NotBracketed { .. })
-    ));
-    assert_eq!(
-        brent(|_| f64::NAN, 0.0, 1.0, opts()),
-        Err(RootError::NonFinite)
-    );
-    assert_eq!(
-        brent(|x| x, f64::NAN, 1.0, opts()),
-        Err(RootError::NonFinite)
-    );
-    assert_eq!(
-        brent(
-            |x| x,
-            -1.0,
-            1.0,
-            RootOptions {
-                x_tol: -1.0,
-                max_iter: 10
-            }
-        ),
-        Err(RootError::NonFinite)
-    );
-    let e = brent(
-        |x| x * x - 2.0,
-        0.0,
-        2.0,
-        RootOptions {
-            x_tol: 0.0,
-            max_iter: 1,
-        },
-    );
+    assert!(matches!(brent(|x| x * x + 1.0, -1.0, 1.0, opts()), Err(RootError::NotBracketed { .. })));
+    assert_eq!(brent(|_| f64::NAN, 0.0, 1.0, opts()), Err(RootError::NonFinite));
+    assert_eq!(brent(|x| x, f64::NAN, 1.0, opts()), Err(RootError::NonFinite));
+    assert_eq!(brent(|x| x, -1.0, 1.0, RootOptions { x_tol: -1.0, max_iter: 10 }), Err(RootError::NonFinite));
+    let e = brent(|x| x * x - 2.0, 0.0, 2.0, RootOptions { x_tol: 0.0, max_iter: 1 });
     assert!(matches!(e, Err(RootError::MaxIterations { .. })));
-    assert!(matches!(
-        newton_bisect(|x| (x * x + 1.0, 2.0 * x), -1.0, 1.0, None, opts()),
-        Err(RootError::NotBracketed { .. })
-    ));
+    assert!(matches!(newton_bisect(|x| (x * x + 1.0, 2.0 * x), -1.0, 1.0, None, opts()), Err(RootError::NotBracketed { .. })));
 }
 
 #[test]
@@ -92,24 +58,10 @@ fn newton_bisect_converges_quickly_and_safely() {
     assert!((r.x - 2f64.sqrt()).abs() < 4e-16);
     assert!(r.iterations <= 8, "Newton should be quadratic: {r:?}");
     // Zero derivative at the start point and a cubic: must fall back to bisection.
-    let r = newton_bisect(
-        |x| (x * x * x - 8.0, 3.0 * x * x),
-        -1.0,
-        5.0,
-        Some(0.0),
-        opts(),
-    )
-    .unwrap();
+    let r = newton_bisect(|x| (x * x * x - 8.0, 3.0 * x * x), -1.0, 5.0, Some(0.0), opts()).unwrap();
     assert!((r.x - 2.0).abs() < 1e-14, "{r:?}");
     // Newton diverges for atan from far away; bisection safeguard rescues it.
-    let r = newton_bisect(
-        |x| (x.atan(), 1.0 / (1.0 + x * x)),
-        -10.0,
-        20.0,
-        Some(10.0),
-        opts(),
-    )
-    .unwrap();
+    let r = newton_bisect(|x| (x.atan(), 1.0 / (1.0 + x * x)), -10.0, 20.0, Some(10.0), opts()).unwrap();
     assert!(r.x.abs() < 1e-12, "{r:?}");
     // Wrong derivative (always zero) degrades to pure bisection.
     let r = newton_bisect(|x| (x - 0.3, 0.0), 0.0, 1.0, None, opts()).unwrap();

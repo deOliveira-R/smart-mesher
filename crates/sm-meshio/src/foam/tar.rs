@@ -16,7 +16,12 @@ fn header(name: &str, size: u64) -> Result<[u8; 512]> {
         ("", name)
     } else {
         // ustar splits a long path at a '/' into prefix (<= 155) and name (<= 100).
-        let cut = name.char_indices().filter(|(_, c)| *c == '/').map(|(i, _)| i).rev().find(|&i| i <= 155 && name.len() - i - 1 <= 100 && name.len() - i - 1 > 0);
+        let cut = name
+            .char_indices()
+            .filter(|(_, c)| *c == '/')
+            .map(|(i, _)| i)
+            .rev()
+            .find(|&i| i <= 155 && name.len() - i - 1 <= 100 && name.len() - i - 1 > 0);
         match cut {
             Some(i) => (&name[..i], &name[i + 1..]),
             None => return Err(MeshioError::Unsupported(format!("tar path '{name}' does not fit a ustar header"))),

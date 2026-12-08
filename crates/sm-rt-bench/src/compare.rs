@@ -172,7 +172,12 @@ pub fn write_disagreements(path: &Path, list: &[Disagreement]) -> Result<()> {
 /// whose distance on either side is below `GRAZE_FACTOR * diag` is counted as grazing, not failed.
 /// A ray lost on exactly one side fails; lost on both is not compared. `ray` lists the indices of
 /// the failed rays (at most [`MAX_LISTED`]).
-pub fn compare_fires(a: &[(f64, i32)], b: &[(f64, i32)], diag: f64, chord_tol: f64) -> Result<(crate::result::AgreementSummary, Vec<usize>)> {
+pub fn compare_fires(
+    a: &[(f64, i32)],
+    b: &[(f64, i32)],
+    diag: f64,
+    chord_tol: f64,
+) -> Result<(crate::result::AgreementSummary, Vec<usize>)> {
     if a.len() != b.len() {
         return Err(BenchError::Check(format!("fire outputs have {} and {} rays", a.len(), b.len())));
     }

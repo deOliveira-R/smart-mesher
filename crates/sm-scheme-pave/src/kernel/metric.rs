@@ -1,9 +1,9 @@
 //! Metric correction: the global affine map to an (almost) isotropic frame, the residual
 //! metric in it, and the default size field interpolated from the boundary.
 
-use sm_fmath::FMath;
 use super::PaveError;
 use super::cdt::{Cdt, Loc, NONE};
+use sm_fmath::FMath;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 

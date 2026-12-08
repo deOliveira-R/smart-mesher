@@ -5,9 +5,7 @@ use sm_core::{EntityId, EntityKind, Point3, Vector3};
 use sm_geom_api::{CurveDef, Frame, Interval, Line, Plane, SurfaceDef};
 use sm_scheme_api::{ConstraintId, IntervalConstraint, Origin, Record};
 use sm_topo_api::fixtures::{BrickIds, brick, with_op};
-use sm_topo_api::{
-    CellComplex, CoedgeSpec, CurveCarrier, OpId, Sense, SurfaceCarrier, TopologyEdit,
-};
+use sm_topo_api::{CellComplex, CoedgeSpec, CurveCarrier, OpId, Sense, SurfaceCarrier, TopologyEdit};
 
 /// A topological edge id.
 pub fn edge(n: u64) -> EntityId {
@@ -16,11 +14,7 @@ pub fn edge(n: u64) -> EntityId {
 
 /// Constraint records numbered in list order.
 pub fn records(items: Vec<IntervalConstraint>) -> Vec<Record<IntervalConstraint>> {
-    items
-        .into_iter()
-        .enumerate()
-        .map(|(i, item)| Record { id: ConstraintId(i as u32), origin: Origin::Driver, item })
-        .collect()
+    items.into_iter().enumerate().map(|(i, item)| Record { id: ConstraintId(i as u32), origin: Origin::Driver, item }).collect()
 }
 
 /// A unit brick whose bottom x-edge (`edges[0]`) has a vertex in its middle.
@@ -53,10 +47,7 @@ pub fn l_face() -> LFace {
     let pts = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)];
     let mut topo = CellComplex::new();
     let (face, vertices) = with_op(&mut topo, OpId(1), |t| {
-        let vs: Vec<EntityId> = pts
-            .iter()
-            .map(|&(x, y)| t.make_vertex(Point3::new(x, y, 0.0)))
-            .collect::<Result<_, _>>()?;
+        let vs: Vec<EntityId> = pts.iter().map(|&(x, y)| t.make_vertex(Point3::new(x, y, 0.0))).collect::<Result<_, _>>()?;
         let mut loop_: Vec<CoedgeSpec> = Vec::new();
         for i in 0..pts.len() {
             let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);

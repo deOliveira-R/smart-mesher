@@ -48,7 +48,7 @@ impl Drop for Scratch {
     }
 }
 
-pub type Reply =Box<dyn FnMut(&Request) -> Result<Value, RpcError>>;
+pub type Reply = Box<dyn FnMut(&Request) -> Result<Value, RpcError>>;
 
 /// Records every request; answers with `reply`.
 pub struct Fake {
@@ -140,8 +140,7 @@ pub struct Outcome {
 
 impl Outcome {
     pub fn json(&self) -> Value {
-        serde_json::from_str(self.out.trim())
-            .unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {:?}", self.out))
+        serde_json::from_str(self.out.trim()).unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {:?}", self.out))
     }
 }
 
@@ -154,33 +153,18 @@ pub fn go_with(args: &[&str], stdin: &str, reply: Reply) -> Outcome {
     let mut reply = Some(reply);
     let mut connect = move |s: &Settings| -> Result<Box<dyn Endpoint>, String> {
         *seen2.borrow_mut() = Some(s.clone());
-        Ok(Box::new(Fake {
-            log: Rc::clone(&log2),
-            reply: reply.take().ok_or("connected twice")?,
-        }))
+        Ok(Box::new(Fake { log: Rc::clone(&log2), reply: reply.take().ok_or("connected twice")? }))
     };
     let mut input = Cursor::new(stdin.as_bytes().to_vec());
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = {
-        let mut io = Io {
-            stdin: &mut input,
-            stdout: &mut out,
-            stderr: &mut err,
-        };
-        let argv: Vec<&str> = std::iter::once("smesh")
-            .chain(args.iter().copied())
-            .collect();
+        let mut io = Io { stdin: &mut input, stdout: &mut out, stderr: &mut err };
+        let argv: Vec<&str> = std::iter::once("smesh").chain(args.iter().copied()).collect();
         run(argv, &mut connect, &mut io)
     };
     let requests = log.borrow().clone();
     let settings = seen.borrow().clone();
-    Outcome {
-        code,
-        out: String::from_utf8(out).unwrap(),
-        err: String::from_utf8(err).unwrap(),
-        requests,
-        settings,
-    }
+    Outcome { code, out: String::from_utf8(out).unwrap(), err: String::from_utf8(err).unwrap(), requests, settings }
 }
 
 pub fn go(args: &[&str]) -> Outcome {

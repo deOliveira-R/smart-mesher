@@ -15,7 +15,10 @@ use sm_mesh_api::{
     validate_geometry,
 };
 use sm_model_api::{LatticeFrame, Layout, RegionTag, SlotIx};
-use sm_op_api::{ApplyCtx, DerivedCache, Delta, Engine, Hash256, Meta, Op, OpError, OpRecord, QuietControl, Registry, Rev, Services, Session, TimelineError, TypedOp};
+use sm_op_api::{
+    ApplyCtx, Delta, DerivedCache, Engine, Hash256, Meta, Op, OpError, OpRecord, QuietControl, Registry, Rev, Services, Session,
+    TimelineError, TypedOp,
+};
 use sm_poly::{DualPoints, PolyOptions, PolyPlugin, VertexClassResolver, dualize};
 use sm_quality::{Metric, Options, report};
 use sm_testkit::meshes::{self, CellSpec};
@@ -35,7 +38,13 @@ fn pin_of(i: usize, j: usize) -> u64 {
     ((j / 4) * PINS + i / 4) as u64
 }
 
-fn hex_lattice(nx: usize, ny: usize, nz: usize, vol_of: impl Fn(usize, usize) -> u64, alloc: &mut SerialAlloc) -> sm_mesh_api::reference::ReferenceMesh {
+fn hex_lattice(
+    nx: usize,
+    ny: usize,
+    nz: usize,
+    vol_of: impl Fn(usize, usize) -> u64,
+    alloc: &mut SerialAlloc,
+) -> sm_mesh_api::reference::ReferenceMesh {
     let mut pts = Vec::new();
     for k in 0..=nz {
         for j in 0..=ny {
@@ -49,7 +58,9 @@ fn hex_lattice(nx: usize, ny: usize, nz: usize, vol_of: impl Fn(usize, usize) ->
     for k in 0..nz {
         for j in 0..ny {
             for i in 0..nx {
-                let corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(|o| ix(i + o[0], j + o[1], k + o[2])).to_vec();
+                let corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]
+                    .map(|o| ix(i + o[0], j + o[1], k + o[2]))
+                    .to_vec();
                 cells.push((CellSpec::Template(sm_mesh_api::CellShape::Hex, corners), vol_of(i, j)));
             }
         }
@@ -77,14 +88,16 @@ impl TypedOp for Insert {
                 let n = if self.kind == "dual6" { 6 } else { 4 };
                 let f = meshes::tet_block([n, n, n], [1.0; 3]).expect("tet_block");
                 let o = PolyOptions::new().with_all_polyhedra(true).with_dual(DualPoints::Circumcentric);
-                let (fin, _) = dualize(&f.mesh, &o, &VertexClassResolver, sm_mesh::MeshBuilder::new(), &mut alloc).map_err(|e| OpError::Failed(e.to_string()))?;
+                let (fin, _) = dualize(&f.mesh, &o, &VertexClassResolver, sm_mesh::MeshBuilder::new(), &mut alloc)
+                    .map_err(|e| OpError::Failed(e.to_string()))?;
                 MeshEntry::new(Box::new(fin.mesh), vols(1), None, quanta)
             }
             "bary2" => {
                 // barycentric dual (the default `mesh.to_poly` rule) of two tet volumes, with an edge table
                 let f = meshes::tet_block_two_volumes([4, 2, 2], [1.0; 3], 2).expect("two volumes");
                 let o = PolyOptions::new().with_all_polyhedra(true).with_edges(Some(true));
-                let (fin, _) = dualize(&f.mesh, &o, &VertexClassResolver, sm_mesh::MeshBuilder::new(), &mut alloc).map_err(|e| OpError::Failed(e.to_string()))?;
+                let (fin, _) = dualize(&f.mesh, &o, &VertexClassResolver, sm_mesh::MeshBuilder::new(), &mut alloc)
+                    .map_err(|e| OpError::Failed(e.to_string()))?;
                 MeshEntry::new(Box::new(fin.mesh), vols(2), None, quanta)
             }
             "two" => {
@@ -110,12 +123,17 @@ impl TypedOp for Insert {
             model_txn(
                 ctx,
                 |m, _| {
-                    let frame = LatticeFrame::new(Layout::Cartesian { n: [PINS as u32, PINS as u32, 1], pitch: Vector3::new(4.0, 4.0, 2.0) }, Point3::new(2.0, 2.0, 1.0), None);
+                    let frame = LatticeFrame::new(
+                        Layout::Cartesian { n: [PINS as u32, PINS as u32, 1], pitch: Vector3::new(4.0, 4.0, 2.0) },
+                        Point3::new(2.0, 2.0, 1.0),
+                        None,
+                    );
                     m.define_lattice_frame("core", frame).map_err(|e| OpError::Failed(e.to_string()))?;
                     for p in 0..PINS * PINS {
                         for v in [2 * p + 1, 2 * p + 2] {
                             let slots = BTreeMap::from([("core".to_string(), SlotIx::new((p % PINS) as i32, (p / PINS) as i32, 0))]);
-                            m.set_region_tag(id(EntityKind::TopoVolume, v as u64), RegionTag::new(slots, None, None)).map_err(|e| OpError::Failed(e.to_string()))?;
+                            m.set_region_tag(id(EntityKind::TopoVolume, v as u64), RegionTag::new(slots, None, None))
+                                .map_err(|e| OpError::Failed(e.to_string()))?;
                         }
                     }
                     Ok(())
@@ -208,7 +226,12 @@ fn lattice_blocks_give_the_hand_count_and_an_exact_map() {
     let fine = mesh_of(&s, m1());
     assert_eq!(fine.as_read().cell_count(), 343);
     // Bins of width 2 from 0.5 on: per axis the dual cells {0}, {1,2}, {3,4}, {5,6} (widths 0.5, 2, 2, 1.5).
-    let (_, d) = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "blocks", "size": [2.0, 2.0, 2.0], "origin": [0.5, 0.5, 0.5]}})).expect("agglomerate");
+    let (_, d) = run_json(
+        &mut s,
+        "mesh.agglomerate",
+        json!({"mesh": "Mesh#1", "mode": {"kind": "blocks", "size": [2.0, 2.0, 2.0], "origin": [0.5, 0.5, 0.5]}}),
+    )
+    .expect("agglomerate");
     assert_eq!(d.outputs["mesh"], vec![m2()]);
     assert_eq!(d.successors[&m1()], vec![m1(), m2()]);
     let coarse = mesh_of(&s, m2());
@@ -244,7 +267,9 @@ fn lattice_blocks_give_the_hand_count_and_an_exact_map() {
     wk.sort_unstable();
     assert_eq!(kids, wk);
     // boundary: the outer skin keeps its area 216 * ... = 6 * 36 and its classification
-    let area_on = |m: &dyn MeshRead| -> f64 { (0..m.face_count()).map(FaceIx::new).filter(|f| m.is_boundary_face(*f)).map(|f| face_area_vector(m, f).norm()).sum() };
+    let area_on = |m: &dyn MeshRead| -> f64 {
+        (0..m.face_count()).map(FaceIx::new).filter(|f| m.is_boundary_face(*f)).map(|f| face_area_vector(m, f).norm()).sum()
+    };
     assert!(rel(area_on(c), 216.0) < 1e-12);
     assert_eq!(c.count(MeshEntityKind::Face) - (0..c.face_count()).filter(|f| !c.is_boundary_face(FaceIx::new(*f))).count(), 96);
     let (sj, er) = quality(c);
@@ -294,7 +319,8 @@ fn per_pin_mode_gives_one_coarse_cell_per_pin() {
 fn per_pin_by_volume_refuses_the_nonconvex_moderator_ring() {
     let mut s = session_with("pins");
     let h = s.state().hash();
-    let e = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "per_pin", "group": "volume"}})).expect_err("a ring is not a convex cell");
+    let e = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "per_pin", "group": "volume"}}))
+        .expect_err("a ring is not a convex cell");
     assert!(e.to_string().contains("coarse"), "{e}");
     assert_eq!(s.state().hash(), h, "a refusal leaves the state untouched");
 }
@@ -302,7 +328,8 @@ fn per_pin_by_volume_refuses_the_nonconvex_moderator_ring() {
 #[test]
 fn per_pin_with_several_cells_per_pin_splits_within_the_pin() {
     let mut s = session_with("pins");
-    run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "per_pin", "group": "lattice", "cells_per_group": 4}})).expect("per pin x4");
+    run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "per_pin", "group": "lattice", "cells_per_group": 4}}))
+        .expect("per pin x4");
     let coarse = mesh_of(&s, m2());
     let c = coarse.as_read();
     // Each 4 x 4 x 2 pin (volume 32) splits into 4 equal cells of volume 8.
@@ -364,7 +391,9 @@ fn keep_source_false_retires_the_fine_mesh_and_drops_links() {
     assert_eq!(s.state().layer::<MeshLayer>().unwrap().maps_from(m1()).len(), 1);
     // coarsen the coarse mesh and retire it: the (Mesh#1, Mesh#2) link goes with Mesh#2, and no
     // link is recorded for a retired fine mesh
-    let (_, d) = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#2", "mode": {"kind": "target", "cells": 2}, "keep_source": false})).expect("second");
+    let (_, d) =
+        run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#2", "mode": {"kind": "target", "cells": 2}, "keep_source": false}))
+            .expect("second");
     let layer = s.state().layer::<MeshLayer>().unwrap();
     assert!(layer.get(m2()).is_none() && layer.get(m1()).is_some());
     assert!(layer.maps_from(m1()).is_empty(), "the link of a retired mesh is dropped");
@@ -482,7 +511,12 @@ fn literal_4x4x4_lattice_has_one_cube_of_volume_eight() {
     // cells per axis, the 6x6x6 lattice of the other test.
     let mut s = session_with("dual4");
     assert_eq!(mesh_of(&s, m1()).as_read().cell_count(), 125);
-    run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "blocks", "size": [2.0, 2.0, 2.0], "origin": [0.5, 0.5, 0.5]}})).expect("agglomerate");
+    run_json(
+        &mut s,
+        "mesh.agglomerate",
+        json!({"mesh": "Mesh#1", "mode": {"kind": "blocks", "size": [2.0, 2.0, 2.0], "origin": [0.5, 0.5, 0.5]}}),
+    )
+    .expect("agglomerate");
     let coarse = mesh_of(&s, m2());
     let c = coarse.as_read();
     assert_eq!(c.cell_count(), 27);
@@ -504,14 +538,16 @@ fn barycentric_dual_with_an_edge_table_and_two_volumes() {
     // the box itself, so it passes the convex gate with the default `convex: true`, and with
     // `convex: false` the result is the same (the gate only matters for non-convex unions).
     let mut s = session_with("bary2");
-    run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "per_pin", "group": "volume"}})).expect("the gate accepts the box unions");
+    run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "per_pin", "group": "volume"}}))
+        .expect("the gate accepts the box unions");
     let gated: Vec<f64> = {
         let c = mesh_of(&s, m2());
         (0..c.as_read().cell_count()).map(|i| cell_volume(c.as_read(), CellIx::new(i))).collect()
     };
     assert_eq!(gated.len(), 2);
     let mut s = session_with("bary2");
-    let r = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "convex": false, "mode": {"kind": "per_pin", "group": "volume"}}));
+    let r =
+        run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "convex": false, "mode": {"kind": "per_pin", "group": "volume"}}));
     r.expect("two star-shaped volumes");
     let c = mesh_of(&s, m2());
     assert_eq!(c.as_read().cell_count(), 2);
@@ -526,7 +562,8 @@ fn barycentric_dual_with_an_edge_table_and_two_volumes() {
     // convex union, so nothing merges and the op refuses (atomically).
     let mut s = session_with("bary2");
     let h = s.state().hash();
-    let e = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "target", "cells": 2}})).expect_err("no convex pair");
+    let e = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "target", "cells": 2}}))
+        .expect_err("no convex pair");
     assert!(e.to_string().contains("nothing to agglomerate"), "{e}");
     assert_eq!(s.state().hash(), h);
     // convex: false has no meaning where the gate cannot be lifted (target, per_pin with several
@@ -534,7 +571,8 @@ fn barycentric_dual_with_an_edge_table_and_two_volumes() {
     for mode in [json!({"kind": "target", "cells": 2}), json!({"kind": "per_pin", "group": "volume", "cells_per_group": 2})] {
         let mut s = session_with("bary2");
         let h = s.state().hash();
-        let e = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "convex": false, "mode": mode})).expect_err("convex: false is refused");
+        let e = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "convex": false, "mode": mode}))
+            .expect_err("convex: false is refused");
         assert!(e.to_string().contains("convex: false"), "{e}");
         assert_eq!(s.state().hash(), h);
     }
@@ -544,7 +582,12 @@ fn barycentric_dual_with_an_edge_table_and_two_volumes() {
 #[test]
 fn agglomerate_reports_merge_counts() {
     let mut s = session_with("pins");
-    let (_, d) = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "per_pin", "group": "lattice", "cells_per_group": 4}})).expect("per pin x4");
+    let (_, d) = run_json(
+        &mut s,
+        "mesh.agglomerate",
+        json!({"mesh": "Mesh#1", "mode": {"kind": "per_pin", "group": "lattice", "cells_per_group": 4}}),
+    )
+    .expect("per pin x4");
     let r = d.diagnostics.iter().find(|x| x.code == "agglomerate.report").expect("report");
     let v: serde_json::Value = serde_json::from_str(&r.message).expect("json");
     let fine = v["fine_cells"].as_u64().unwrap();
@@ -563,7 +606,8 @@ fn agglomerate_reports_merge_counts() {
 fn lattice_group_without_tags_is_refused() {
     let mut s = session_with("two");
     let h = s.state().hash();
-    let e = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "per_pin", "group": "lattice"}})).expect_err("no lattice tags");
+    let e = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "per_pin", "group": "lattice"}}))
+        .expect_err("no lattice tags");
     assert!(e.to_string().contains("lattice tag"), "{e}");
     assert_eq!(s.state().hash(), h);
 }
@@ -573,8 +617,13 @@ fn blocks_report_dissolved_groups() {
     // 2 x 2 x 2 bins over the two-volume block: nothing dissolves; over the pin lattice with bins
     // of 3, a bin cuts the fuel/moderator pieces into L shapes that are not convex.
     let mut s = session_with("pins");
-    let (_, d) = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "blocks", "size": [3.0, 3.0, 2.0]}})).expect("blocks");
+    let (_, d) = run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": {"kind": "blocks", "size": [3.0, 3.0, 2.0]}}))
+        .expect("blocks");
     let w: Vec<_> = d.diagnostics.iter().filter(|x| x.code == "agglomerate.dissolved").collect();
-    eprintln!("blocks 3x3x2 on the pins: {} cells, diagnostics {:?}", mesh_of(&s, m2()).as_read().cell_count(), d.diagnostics.iter().map(|x| x.code.clone()).collect::<Vec<_>>());
+    eprintln!(
+        "blocks 3x3x2 on the pins: {} cells, diagnostics {:?}",
+        mesh_of(&s, m2()).as_read().cell_count(),
+        d.diagnostics.iter().map(|x| x.code.clone()).collect::<Vec<_>>()
+    );
     assert!(!w.is_empty(), "L-shaped bin parts are dissolved and reported");
 }

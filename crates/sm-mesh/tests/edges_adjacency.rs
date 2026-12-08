@@ -16,8 +16,7 @@ fn mine(src: &ReferenceMesh) -> Mesh {
 
 #[test]
 fn edge_derivation_matches_the_contract_on_fixtures_and_blocks() {
-    let mut cases: Vec<(String, ReferenceMesh)> =
-        all_mesh_fixtures().unwrap().into_iter().map(|f| (f.name.to_string(), f.mesh)).collect();
+    let mut cases: Vec<(String, ReferenceMesh)> = all_mesh_fixtures().unwrap().into_iter().map(|f| (f.name.to_string(), f.mesh)).collect();
     for n in [[1, 1, 1], [2, 1, 3], [3, 3, 3]] {
         cases.push((format!("block{n:?}"), ref_hex_block(n, [1.0; 3], &mut SerialAlloc::new()).unwrap()));
     }
@@ -31,11 +30,7 @@ fn edge_derivation_matches_the_contract_on_fixtures_and_blocks() {
         let got = m.ensure_edges(&mut a1, &[]);
         let want = rr.ensure_edges(&mut a2, &[]);
         assert_eq!(got, want, "{name}: result");
-        assert_eq!(
-            a1.next_serial(sm_core::EntityKind::MeshEdge),
-            a2.next_serial(sm_core::EntityKind::MeshEdge),
-            "{name}: allocator"
-        );
+        assert_eq!(a1.next_serial(sm_core::EntityKind::MeshEdge), a2.next_serial(sm_core::EntityKind::MeshEdge), "{name}: allocator");
         if got.is_ok() {
             assert_same(&rr, &m, &name);
         }
@@ -80,12 +75,8 @@ fn brute_vertex_cells(m: &Mesh) -> Vec<BTreeSet<u32>> {
 
 #[test]
 fn adjacency_tables_match_brute_force() {
-    let mut meshes: Vec<(String, Mesh)> =
-        all_mesh_fixtures().unwrap().into_iter().map(|f| (f.name.to_string(), mine(&f.mesh))).collect();
-    meshes.push((
-        "block".into(),
-        hex_block(MeshBuilder::new(), [3, 4, 2], [1.0; 3], true, &mut SerialAlloc::new()).unwrap().mesh,
-    ));
+    let mut meshes: Vec<(String, Mesh)> = all_mesh_fixtures().unwrap().into_iter().map(|f| (f.name.to_string(), mine(&f.mesh))).collect();
+    meshes.push(("block".into(), hex_block(MeshBuilder::new(), [3, 4, 2], [1.0; 3], true, &mut SerialAlloc::new()).unwrap().mesh));
     for (name, m) in &meshes {
         let vc = m.vertex_cells();
         let want = brute_vertex_cells(m);
@@ -95,18 +86,12 @@ fn adjacency_tables_match_brute_force() {
         }
         let vf = m.vertex_faces();
         for v in 0..m.vertex_count() {
-            let w: BTreeSet<u32> = (0..m.face_count() as u32)
-                .filter(|f| m.face_vertices(FaceIx(*f)).contains(&VertexIx::new(v)))
-                .collect();
+            let w: BTreeSet<u32> = (0..m.face_count() as u32).filter(|f| m.face_vertices(FaceIx(*f)).contains(&VertexIx::new(v))).collect();
             assert_eq!(vf.row(v), w.iter().copied().collect::<Vec<_>>().as_slice(), "{name} vf{v}");
         }
         let nb = m.cell_neighbors();
         for c in 0..m.cell_count() {
-            let w: BTreeSet<u32> = m
-                .cell_faces(CellIx::new(c))
-                .iter()
-                .filter_map(|sf| m.across(*sf).map(|x| x.0))
-                .collect();
+            let w: BTreeSet<u32> = m.cell_faces(CellIx::new(c)).iter().filter_map(|sf| m.across(*sf).map(|x| x.0)).collect();
             assert_eq!(nb.row(c), w.iter().copied().collect::<Vec<_>>().as_slice(), "{name} nb{c}");
             // Symmetric.
             for &o in nb.row(c) {
@@ -126,10 +111,7 @@ fn adjacency_tables_match_brute_force() {
                 }
                 let ve = m.vertex_edges().unwrap();
                 for v in 0..m.vertex_count() {
-                    let w: BTreeSet<u32> = (0..t.len())
-                        .filter(|e| t.vertices[*e].contains(&VertexIx::new(v)))
-                        .map(|e| e as u32)
-                        .collect();
+                    let w: BTreeSet<u32> = (0..t.len()).filter(|e| t.vertices[*e].contains(&VertexIx::new(v))).map(|e| e as u32).collect();
                     assert_eq!(ve.row(v), w.iter().copied().collect::<Vec<_>>().as_slice(), "{name} ve{v}");
                 }
             }

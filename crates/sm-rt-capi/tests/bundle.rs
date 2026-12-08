@@ -142,7 +142,15 @@ fn bundle_passes_the_testkit_determinism_check() {
 fn bundle_argument_errors() {
     let t = sphere5();
     let (soa, _) = rays();
-    let r = SmrtRays { x: soa.c[0].as_ptr(), y: soa.c[1].as_ptr(), z: std::ptr::null(), u: soa.c[3].as_ptr(), v: soa.c[4].as_ptr(), w: soa.c[5].as_ptr(), start_cell: std::ptr::null() };
+    let r = SmrtRays {
+        x: soa.c[0].as_ptr(),
+        y: soa.c[1].as_ptr(),
+        z: std::ptr::null(),
+        u: soa.c[3].as_ptr(),
+        v: soa.c[4].as_ptr(),
+        w: soa.c[5].as_ptr(),
+        start_cell: std::ptr::null(),
+    };
     let mut buf = [0u64; 32];
     let mut len = 0u64;
     // SAFETY: valid pointers; a null column is reported, not read.
@@ -150,7 +158,10 @@ fn bundle_argument_errors() {
         assert_eq!(smrt_trace_bundle(t, 10, &r, 0, std::ptr::null(), buf.as_mut_ptr(), 32, &mut len), SMRT_ERR_NULL);
         assert_eq!(smrt_trace_bundle(t, -1, &r, 0, std::ptr::null(), buf.as_mut_ptr(), 32, &mut len), SMRT_ERR_BAD_ARG);
         // Zero rays is a valid, empty bundle.
-        assert_eq!(smrt_trace_bundle(t, 0, &SmrtRays { z: soa.c[2].as_ptr(), ..r }, 0, std::ptr::null(), buf.as_mut_ptr(), 32, &mut len), 0);
+        assert_eq!(
+            smrt_trace_bundle(t, 0, &SmrtRays { z: soa.c[2].as_ptr(), ..r }, 0, std::ptr::null(), buf.as_mut_ptr(), 32, &mut len),
+            0
+        );
     }
     assert_eq!(decode(&buf[..len as usize]).unwrap().ray_count(), 0);
 }

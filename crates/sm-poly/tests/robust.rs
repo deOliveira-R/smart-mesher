@@ -7,8 +7,8 @@ use common::*;
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh};
 use sm_mesh_api::{
-    CellIx, CellShape, Classification, FaceIx, GeomTol, MeshBuild, MeshEdit, MeshEntityRef, MeshRead, SerialAlloc,
-    VertexIx, validate, validate_geometry,
+    CellIx, CellShape, Classification, FaceIx, GeomTol, MeshBuild, MeshEdit, MeshEntityRef, MeshRead, SerialAlloc, VertexIx, validate,
+    validate_geometry,
 };
 use sm_poly::{EdgeResolver, FaceMode, PolyError, PolyOptions, TopologyResolver, VertexClassResolver};
 use sm_testkit::{lattice, meshes};
@@ -233,10 +233,7 @@ fn regionized_block_perturbed(in_region_2: &dyn Fn([f64; 3]) -> bool, seed: u64,
         state ^= state >> 27;
         (state.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 52) as f64 - 1.0
     };
-    let pts: Vec<[f64; 3]> = pts0
-        .iter()
-        .map(|p| p.map(|x| if [0.0, 2.0, 4.0].contains(&x) { x } else { x + amp * rnd() }))
-        .collect();
+    let pts: Vec<[f64; 3]> = pts0.iter().map(|p| p.map(|x| if [0.0, 2.0, 4.0].contains(&x) { x } else { x + amp * rnd() })).collect();
     let cells: Vec<(CellSpec, u64)> = (0..src.cell_count())
         .map(|c| {
             let k: Vec<usize> = src.cell_corners(CellIx::new(c)).unwrap().iter().map(|v| v.0 as usize).collect();
@@ -345,7 +342,11 @@ fn reflex_interface_edges_are_split_into_valid_wedges() {
             // a wedge that is a single corner must not come out as a `Hex` cell
             if let Some(sm_mesh_api::TagValues::I64(t)) = d.tag(sm_mesh_api::MeshEntityKind::Cell, sm_poly::WEDGE_TAG).map(|c| &c.values) {
                 for (c, &n) in t.iter().enumerate() {
-                    assert!(n == 0 || d.cell_shape(CellIx::new(c)) == sm_mesh_api::CellShape::Polyhedron, "{name} {mode:?}: wedge cell {c} is {:?}", d.cell_shape(CellIx::new(c)));
+                    assert!(
+                        n == 0 || d.cell_shape(CellIx::new(c)) == sm_mesh_api::CellShape::Polyhedron,
+                        "{name} {mode:?}: wedge cell {c} is {:?}",
+                        d.cell_shape(CellIx::new(c))
+                    );
                 }
             }
             // sm-quality's validity (star-shaped about the vertex mean) agrees
@@ -432,10 +433,7 @@ fn unrepaired_cell_is_a_typed_error() {
     assert!(*count > 0);
     assert!((vertex.0 as usize) < m.vertex_count());
     // one of the two regions of the fixture (volume ids 1 and 2)
-    assert!(
-        (1..=2).any(|s| *region == EntityId::new(EntityKind::TopoVolume, s).unwrap()),
-        "{region:?}"
-    );
+    assert!((1..=2).any(|s| *region == EntityId::new(EntityKind::TopoVolume, s).unwrap()), "{region:?}");
     // near the notch edge (x = 2, y = 2, any z): the dual cell of an interface-edge vertex
     assert!((at[0] - 2.0).abs() <= 1.0 && (at[1] - 2.0).abs() <= 1.0, "{at:?}");
     assert!((0.0..=4.0).contains(&at[2]), "{at:?}");

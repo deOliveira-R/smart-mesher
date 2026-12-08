@@ -96,7 +96,17 @@ fn sphere_torus_brick_and_cone_volumes_hold_the_right_points() {
 fn a_nurbs_face_is_unsupported_and_named() {
     let mut c = CellComplex::new();
     let ids = with_op(&mut c, OpId(1), |t| cylinder(t, 2.0, 3.0)).unwrap();
-    let patch = NurbsSurface::new(1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0], 2, 2, vec![p3(0.0, 0.0, 0.0), p3(1.0, 0.0, 0.0), p3(0.0, 1.0, 0.0), p3(1.0, 1.0, 0.0)], None).unwrap();
+    let patch = NurbsSurface::new(
+        1,
+        1,
+        vec![0.0, 0.0, 1.0, 1.0],
+        vec![0.0, 0.0, 1.0, 1.0],
+        2,
+        2,
+        vec![p3(0.0, 0.0, 0.0), p3(1.0, 0.0, 0.0), p3(0.0, 1.0, 0.0), p3(1.0, 1.0, 0.0)],
+        None,
+    )
+    .unwrap();
     with_op(&mut c, OpId(2), |t| {
         use sm_topo_api::TopologyEdit;
         t.replace_surface(ids.lateral_surface, SurfaceDef::Nurbs(patch)).map_err(sm_topo_api::fixtures::FixtureError::from)
@@ -123,7 +133,14 @@ fn hex_lattices_recolors_and_baffles_are_refused_with_the_entity() {
     let fix = pin_assembly(2, PITCH, RF, RC, H).unwrap();
     let mut m = fix.model.clone();
     let proto = *m.instancing().prototypes.keys().next().unwrap();
-    let hex = m.add_lattice(Lattice::new(Layout::Hex { rings: 2, pitch: 2.0, orient: sm_model_api::HexOrient::XRows, nz: 1, dz: 1.0 }, Transform::IDENTITY, Fill::Prototype(proto), BTreeMap::new())).unwrap();
+    let hex = m
+        .add_lattice(Lattice::new(
+            Layout::Hex { rings: 2, pitch: 2.0, orient: sm_model_api::HexOrient::XRows, nz: 1, dz: 1.0 },
+            Transform::IDENTITY,
+            Fill::Prototype(proto),
+            BTreeMap::new(),
+        ))
+        .unwrap();
     m.add_instance(sm_model_api::InstanceRow::new(Fill::Lattice(hex), Transform::IDENTITY)).unwrap();
     match csg_world(&m, &fix.complex, &CsgWorldOptions::default()).unwrap_err() {
         BridgeError::Unsupported { entity, what } => assert!(entity == Some(hex) && what.contains("hex"), "{what}"),
@@ -212,7 +229,12 @@ fn chords_across_the_assembly_through_the_void() {
         for (got, exp) in [(got_fuel, exp_fuel), (got_clad, exp_clad)] {
             let rel = (got - exp).abs() / exp.max(1e-3);
             worst = worst.max(rel);
-            assert!((got - exp).abs() <= 1e-11 * exp + 1e-12, "ray {k}: got {got} expected {exp}; o {o:?} d {d:?} end {:?} segs {:?}", tr.end, tr.segs.iter().take(6).collect::<Vec<_>>());
+            assert!(
+                (got - exp).abs() <= 1e-11 * exp + 1e-12,
+                "ray {k}: got {got} expected {exp}; o {o:?} d {d:?} end {:?} segs {:?}",
+                tr.end,
+                tr.segs.iter().take(6).collect::<Vec<_>>()
+            );
         }
         n_fuel += usize::from(exp_fuel > 0.0);
         n_clad += usize::from(exp_clad > 0.0);
@@ -292,7 +314,11 @@ fn the_bridged_assembly_has_no_overlap_and_the_bridge_is_deterministic() {
 fn bodies_select_volumes_in_prototypes_and_improper_placements_flip_signs() {
     let fix = pin_assembly(2, PITCH, RF, RC, H).unwrap();
     let vols: Vec<EntityId> = fix.complex.cells(Dim::Volume).to_vec();
-    let fuel = vols.iter().copied().find(|v| fix.model.volume_color(*v).and_then(|c| fix.model.color(c)).is_some_and(|c| c.name == "fuel")).unwrap();
+    let fuel = vols
+        .iter()
+        .copied()
+        .find(|v| fix.model.volume_color(*v).and_then(|c| fix.model.color(c)).is_some_and(|c| c.name == "fuel"))
+        .unwrap();
     let w = csg_world(&fix.model, &fix.complex, &CsgWorldOptions { bodies: Some(vec![fuel]), complement: None }).unwrap();
     assert_eq!(w.cells(0).len(), 1);
     assert_eq!(w.cells(0)[0].name, "fuel");

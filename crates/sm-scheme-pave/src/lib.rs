@@ -18,9 +18,8 @@ use sm_core::{EntityId, Point3};
 use sm_geom_api::{ParametricSurface, Uv};
 use sm_scheme_api::geom;
 use sm_scheme_api::{
-    Applicability, Caps, ElemShape, FailureKind, GenCtx, GenerateFailure, IntervalCtx,
-    IntervalSink, NodeKey, Param, Params, Patch, PatchBuilder, PlanCtx, Rel, Requirements,
-    Scheme, SchemeDim, SchemeRegistry, Target, VertexRule,
+    Applicability, Caps, ElemShape, FailureKind, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, NodeKey, Param, Params, Patch,
+    PatchBuilder, PlanCtx, Rel, Requirements, Scheme, SchemeDim, SchemeRegistry, Target, VertexRule,
 };
 use sm_topo_api::{CellFlags, Sense, TopologyView, TopologyViewExt};
 use std::collections::BTreeMap;
@@ -126,12 +125,8 @@ impl Scheme for Pave {
             return Applicability::no("pave cannot conform to embedded edges or vertices yet");
         }
         let dom = surf.domain();
-        if (dom.u.is_periodic() || dom.v.is_periodic())
-            && geom::face_loops(topo, f).iter().flatten().any(|k| topo.pcurve(*k).is_none())
-        {
-            return Applicability::no(
-                "periodic surface with a coedge without pcurve: the seam cannot be unrolled",
-            );
+        if (dom.u.is_periodic() || dom.v.is_periodic()) && geom::face_loops(topo, f).iter().flatten().any(|k| topo.pcurve(*k).is_none()) {
+            return Applicability::no("periodic surface with a coedge without pcurve: the seam cannot be unrolled");
         }
         if topo.loops(f).count() == 0 {
             return Applicability::no("face without boundary loops");
@@ -139,13 +134,7 @@ impl Scheme for Pave {
         Applicability::yes(40, "unstructured quad")
     }
 
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _params: &Params,
-        out: &mut Requirements<'_>,
-    ) -> sm_scheme_api::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _params: &Params, out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Free);
         }
@@ -181,20 +170,14 @@ impl Scheme for Pave {
         Ok(())
     }
 
-    fn generate(
-        &self,
-        cx: &GenCtx<'_>,
-        target: Target,
-        params: &Params,
-    ) -> Result<Patch, GenerateFailure> {
+    fn generate(&self, cx: &GenCtx<'_>, target: Target, params: &Params) -> Result<Patch, GenerateFailure> {
         let fail = |kind: FailureKind, r: String| GenerateFailure::new(target, NAME, kind, r);
         let Target::Surface(f) = target else {
             return Err(fail(FailureKind::Internal, "not a surface".into()));
         };
         let opts = PaveParams::options(params).map_err(|e| fail(FailureKind::NotApplicable, e))?;
         let topo = cx.input.topo;
-        let (surf, sense) = surface_of(topo, f)
-            .ok_or_else(|| fail(FailureKind::NotApplicable, "face without a surface carrier".into()))?;
+        let (surf, sense) = surface_of(topo, f).ok_or_else(|| fail(FailureKind::NotApplicable, "face without a surface carrier".into()))?;
         let loops = cx.loops(f).map_err(|e| fail(FailureKind::Internal, e.to_string()))?;
         if loops.is_empty() {
             return Err(fail(FailureKind::Internal, "face without boundary loops".into()));
@@ -215,10 +198,7 @@ impl Scheme for Pave {
         }
         let nb = keys.len();
         if nb % 2 == 1 {
-            return Err(fail(
-                FailureKind::Constraint,
-                format!("{nb} boundary nodes: an all-quad mesh needs an even total"),
-            ));
+            return Err(fail(FailureKind::Constraint, format!("{nb} boundary nodes: an all-quad mesh needs an even total")));
         }
 
         let metric = |uv: [f64; 2]| -> [f64; 3] {
@@ -242,10 +222,7 @@ impl Scheme for Pave {
         // much coarser than the size field is refused: the driver falls back instead of
         // silently ignoring the size.
         if cx.size.is_some() && mesh.size_scale > MAX_SIZE_SCALE {
-            return Err(fail(
-                FailureKind::Quality,
-                format!("the mesh is {:.1} times coarser than the size field", mesh.size_scale),
-            ));
+            return Err(fail(FailureKind::Quality, format!("the mesh is {:.1} times coarser than the size field", mesh.size_scale)));
         }
 
         // Interior points on the surface.
@@ -268,9 +245,10 @@ impl Scheme for Pave {
         // Positions for the checks: boundary from the earlier waves, interior from the surface.
         let mut pos: Vec<Point3> = Vec::with_capacity(mesh.points.len());
         for key in &keys {
-            pos.push(cx.point(*key).ok_or_else(|| {
-                fail(FailureKind::Internal, format!("boundary node {key:?} of an earlier wave is missing"))
-            })?);
+            pos.push(
+                cx.point(*key)
+                    .ok_or_else(|| fail(FailureKind::Internal, format!("boundary node {key:?} of an earlier wave is missing")))?,
+            );
         }
         pos.extend(interior_pt.iter().copied());
 

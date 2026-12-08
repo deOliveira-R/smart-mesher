@@ -37,8 +37,16 @@ pub unsafe extern "C" fn smrt_dag_ray_fire(
 ) -> i32 {
     guard(|| {
         // SAFETY: caller contract above.
-        let (t, c, o, d, surf, dist) =
-            unsafe { (shared(tracker, "tracker")?, exclusive(ctx, "ctx")?, read3(origin, "origin")?, read3(dir, "dir")?, exclusive(out_surface, "out_surface")?, exclusive(out_dist, "out_dist")?) };
+        let (t, c, o, d, surf, dist) = unsafe {
+            (
+                shared(tracker, "tracker")?,
+                exclusive(ctx, "ctx")?,
+                read3(origin, "origin")?,
+                read3(dir, "dir")?,
+                exclusive(out_surface, "out_surface")?,
+                exclusive(out_dist, "out_dist")?,
+            )
+        };
         same_tracker(t, c)?;
         let orient = match orientation {
             SMRT_ORIENT_EXITING => RayOrientation::Exiting,
@@ -71,7 +79,9 @@ pub unsafe extern "C" fn smrt_dag_ray_fire(
                 }
                 Ok(SMRT_NO_HIT)
             }
-            RayFire::Lost(l) => Err(Fail::Lost(format!("ray_fire lost the particle: {:?} at ({}, {}, {})", l.cause, l.pos.x, l.pos.y, l.pos.z))),
+            RayFire::Lost(l) => {
+                Err(Fail::Lost(format!("ray_fire lost the particle: {:?} at ({}, {}, {})", l.cause, l.pos.x, l.pos.y, l.pos.z)))
+            }
             _ => Err(Fail::Lost("ray_fire: unknown outcome".into())),
         }
     })
@@ -94,7 +104,15 @@ pub unsafe extern "C" fn smrt_dag_point_in_volume(
 ) -> i32 {
     guard(|| {
         // SAFETY: caller contract above.
-        let (t, c, p, d, out) = unsafe { (shared(tracker, "tracker")?, exclusive(ctx, "ctx")?, read3(p, "p")?, read3_opt(dir_or_null, "dir")?, exclusive(out_inside, "out_inside")?) };
+        let (t, c, p, d, out) = unsafe {
+            (
+                shared(tracker, "tracker")?,
+                exclusive(ctx, "ctx")?,
+                read3(p, "p")?,
+                read3_opt(dir_or_null, "dir")?,
+                exclusive(out_inside, "out_inside")?,
+            )
+        };
         same_tracker(t, c)?;
         let vol = region_in(region, t.complement)?;
         let inside = compat::point_in_volume(&*t.inner, vol, point(p), d.map(vector), &mut c.scratch)?;
@@ -239,7 +257,13 @@ pub unsafe extern "C" fn smrt_dag_measure_area(tracker: *const SmrtTracker, surf
 /// `tracker` is null or a live handle; `out` is null or valid for `cap` writes; `out_n` is null or
 /// valid for a write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn smrt_dag_surface_faces(tracker: *const SmrtTracker, surface: i64, out: *mut i64, cap: i64, out_n: *mut i64) -> i32 {
+pub unsafe extern "C" fn smrt_dag_surface_faces(
+    tracker: *const SmrtTracker,
+    surface: i64,
+    out: *mut i64,
+    cap: i64,
+    out_n: *mut i64,
+) -> i32 {
     guard(|| {
         // SAFETY: caller contract above.
         let (t, out_n) = unsafe { (shared(tracker, "tracker")?, exclusive(out_n, "out_n")?) };
@@ -284,7 +308,12 @@ pub unsafe extern "C" fn smrt_dag_get_angle_surface(tracker: *const SmrtTracker,
         if t.inner.surfaces().get(s).is_none() {
             return Err(sm_rt_api::RtError::UnknownId { kind: "surface", id: s.0 }.into());
         }
-        let face = t.inner.surface_faces(s).first().copied().ok_or(sm_rt_api::RtError::Unsupported("this tracker lists no faces for the surface"))?;
+        let face = t
+            .inner
+            .surface_faces(s)
+            .first()
+            .copied()
+            .ok_or(sm_rt_api::RtError::Unsupported("this tracker lists no faces for the surface"))?;
         let n = compat::get_angle(&*t.inner, face, point(p))?;
         // SAFETY: `out_normal` is non-null and valid for three doubles by the caller contract.
         unsafe { write3(out_normal, arr(n), "out_normal")? };

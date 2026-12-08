@@ -70,7 +70,9 @@ fn ranges_skip_retired_entities_and_clip_to_allocated_serials() {
     let engine: Engine = engine();
     let mut state = engine.registry().new_state();
     let q = QuietControl::new();
-    let apply = |state: &mut sm_op_api::State, name: &str, p: serde_json::Value| engine.apply_record(state, &sm_op_api::OpRecord::new(name, 1, p).unwrap(), &q.control()).unwrap();
+    let apply = |state: &mut sm_op_api::State, name: &str, p: serde_json::Value| {
+        engine.apply_record(state, &sm_op_api::OpRecord::new(name, 1, p).unwrap(), &q.control()).unwrap()
+    };
     apply(&mut state, "model.create_brick", serde_json::json!({"x": 1, "y": 1, "z": 1}));
     apply(&mut state, "model.create_brick", serde_json::json!({"x": 1, "y": 1, "z": 1}));
     apply(&mut state, "model.delete_body", serde_json::json!({"id": "TopoBody#1"}));

@@ -1,8 +1,8 @@
 //! Exact cavity tetrahedralization by backtracking gift wrapping.
 
-use crate::guard::{Guard, S4};
 use crate::delaunay::Dt;
 use crate::geom::ori;
+use crate::guard::{Guard, S4};
 use crate::tds::{canon_tri, same_cycle};
 
 /// How many leading front faces the wrap looks at to pick the most constrained one.
@@ -25,7 +25,13 @@ impl Dt {
     }
 
     /// [`Dt::fill_budgeted`] that, on failure, says where the cavity is stuck (see [`FillFail`]).
-    pub(crate) fn fill_report(&self, faces: &[[u32; 3]], seg: Option<(u32, u32)>, extra: &[u32], budget: usize) -> Result<Vec<[u32; 4]>, FillFail> {
+    pub(crate) fn fill_report(
+        &self,
+        faces: &[[u32; 3]],
+        seg: Option<(u32, u32)>,
+        extra: &[u32],
+        budget: usize,
+    ) -> Result<Vec<[u32; 4]>, FillFail> {
         let mut verts: Vec<u32> = faces.iter().flatten().copied().chain(extra.iter().copied()).collect();
         verts.sort_unstable();
         verts.dedup();
@@ -37,7 +43,13 @@ impl Dt {
         if ok { Ok(out) } else { Err(wrap.fail) }
     }
 
-    fn wrap_dfs(&self, front: &mut std::collections::VecDeque<[u32; 3]>, out: &mut Vec<[u32; 4]>, wrap: &mut Wrap<'_>, depth: usize) -> bool {
+    fn wrap_dfs(
+        &self,
+        front: &mut std::collections::VecDeque<[u32; 3]>,
+        out: &mut Vec<[u32; 4]>,
+        wrap: &mut Wrap<'_>,
+        depth: usize,
+    ) -> bool {
         if front.is_empty() {
             return true;
         }
@@ -129,7 +141,13 @@ impl Dt {
         false
     }
 
-    fn wrap_valid(&self, tet: [u32; 4], front: &std::collections::VecDeque<[u32; 3]>, verts: &[u32], seg: Option<(u32, u32)>) -> Result<(), Option<[u32; 3]>> {
+    fn wrap_valid(
+        &self,
+        tet: [u32; 4],
+        front: &std::collections::VecDeque<[u32; 3]>,
+        verts: &[u32],
+        seg: Option<(u32, u32)>,
+    ) -> Result<(), Option<[u32; 3]>> {
         let s = self.sos();
         let [w, x, y, z] = tet;
         let tp = [s.p(w), s.p(x), s.p(y), s.p(z)];
@@ -140,9 +158,10 @@ impl Dt {
             }
         }
         if let Some((u, v)) = seg
-            && crate::exact::seg_touches_tet(tet, tp, u, v, s.p(u), s.p(v)) {
-                return Err(None);
-            }
+            && crate::exact::seg_touches_tet(tet, tp, u, v, s.p(u), s.p(v))
+        {
+            return Err(None);
+        }
         // Outward faces of the new tet other than the wrapped one, with the opposite vertex.
         let outward = [([w, z, y], x), ([w, x, z], y), ([w, y, x], z)];
         let hbox = outward.map(|(h, _)| bbox(&[s.p(h[0]), s.p(h[1]), s.p(h[2])]));
@@ -223,7 +242,15 @@ impl Dt {
     /// (one or two at a time), then points added behind faces no vertex can close (up to
     /// `MAX_REPAIR`). Returns the tets and the number of Steiner points used; unused points are
     /// left out of the tets.
-    pub(crate) fn fill_with_steiner(&mut self, faces: &[[u32; 3]], seg: Option<(u32, u32)>, inner: &[u32], seeds: &Seeds, budget: usize, guard: &Guard<'_>) -> Option<(Vec<[u32; 4]>, usize)> {
+    pub(crate) fn fill_with_steiner(
+        &mut self,
+        faces: &[[u32; 3]],
+        seg: Option<(u32, u32)>,
+        inner: &[u32],
+        seeds: &Seeds,
+        budget: usize,
+        guard: &Guard<'_>,
+    ) -> Option<(Vec<[u32; 4]>, usize)> {
         use crate::geom::{add, cross, dist, dot, sanitize, scale, sub};
         if let Some(t) = self.fill_budgeted(faces, seg, inner, budget) {
             return Some((t, 0));
@@ -261,15 +288,26 @@ impl Dt {
         // Ruling S4: candidates are tried best-score first (compliant ones, then by margin), so a
         // point too close to an input triangle inside the solid is used only if nothing better
         // fills the cavity; the order among equal scores is kept.
-        let mut scored: Vec<(f64, usize, [f64; 3])> = cands.into_iter().enumerate().filter_map(|(i, p)| sanitize(p).map(|p| (guard.score(p), i, p))).collect();
+        let mut scored: Vec<(f64, usize, [f64; 3])> =
+            cands.into_iter().enumerate().filter_map(|(i, p)| sanitize(p).map(|p| (guard.score(p), i, p))).collect();
         // Bucket by compliance (original order inside the compliant bucket: the centroid first),
         // then by margin.
-        scored.sort_by(|a, b| (b.0 >= S4).cmp(&(a.0 >= S4)).then_with(|| if a.0 >= S4 { a.1.cmp(&b.1) } else { b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)) }));
+        scored.sort_by(|a, b| {
+            (b.0 >= S4).cmp(&(a.0 >= S4)).then_with(|| if a.0 >= S4 { a.1.cmp(&b.1) } else { b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)) })
+        });
         let cands: Vec<[f64; 3]> = scored.into_iter().filter_map(|(_, _, c)| sanitize(c)).take(12).collect();
         // Inside candidates: the caller's seeds and the cavity's own, best S4 score first (the
         // deepest point wins where no point complies, so one central point is preferred to
         // several shallow ones; the seeds come first among equals). Exterior seeds are free.
-        let mut ins: Vec<(f64, usize, [f64; 3])> = seeds.inside.iter().copied().chain(cands.iter().copied()).filter_map(sanitize).enumerate().map(|(i, p)| (guard.score(p), i, p)).collect();
+        let mut ins: Vec<(f64, usize, [f64; 3])> = seeds
+            .inside
+            .iter()
+            .copied()
+            .chain(cands.iter().copied())
+            .filter_map(sanitize)
+            .enumerate()
+            .map(|(i, p)| (guard.score(p), i, p))
+            .collect();
         ins.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         let ins: Vec<[f64; 3]> = ins.into_iter().map(|x| x.2).collect();
         let outs: Vec<[f64; 3]> = seeds.outside.iter().copied().filter_map(sanitize).collect();
@@ -355,7 +393,9 @@ impl Dt {
             let mut offs: Vec<(f64, [f64; 3])> = Vec::new();
             let (e1, e2) = (sub(b, a), sub(d, a));
             for t in [0.5, 0.9] {
-                for (i, j) in [(0.0, 0.0), (0.4, 0.0), (-0.4, 0.0), (0.0, 0.4), (0.0, -0.4), (0.3, 0.3), (-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3)] {
+                for (i, j) in
+                    [(0.0, 0.0), (0.4, 0.0), (-0.4, 0.0), (0.0, 0.4), (0.0, -0.4), (0.3, 0.3), (-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3)]
+                {
                     let q = add(add(sub(fc, scale(n, t * h / nl)), scale(e1, i)), scale(e2, j));
                     if let Some(p) = sanitize(q) {
                         offs.push((guard.score(p), p));

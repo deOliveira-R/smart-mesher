@@ -73,16 +73,8 @@ fn spheres_of_many_resolutions_are_closed_valid_and_pole_fans_have_six_triangles
     for n in [4u32, 5, 6, 8, 12, 16, 24, 32] {
         let mut c = CellComplex::new();
         let ids = with_op(&mut c, OpId(1), |t| sphere(t, 2.5)).unwrap();
-        let out = mesh_faces_params(
-            &registry(),
-            &c,
-            &[ids.face],
-            &[(ids.edges[1], n)],
-            serde_json::json!({}),
-            &Sequential,
-            None,
-        )
-        .unwrap_or_else(|e| panic!("n = {n}: {e}"));
+        let out = mesh_faces_params(&registry(), &c, &[ids.face], &[(ids.edges[1], n)], serde_json::json!({}), &Sequential, None)
+            .unwrap_or_else(|e| panic!("n = {n}: {e}"));
         let m = &out.finished.mesh;
         assert!(validate(m).is_empty(), "n = {n}: {:?}", validate(m));
         assert_eq!(euler(m), 2, "n = {n}");
@@ -183,8 +175,7 @@ fn torus_and_cone_faces_mesh_validly() {
     // Torus: doubly periodic, two seams, conformal chart. Euler characteristic 0.
     let mut c = CellComplex::new();
     let ids = with_op(&mut c, OpId(1), |t| torus(t, 3.0, 1.0)).unwrap();
-    let out = mesh_faces(&c, &[ids.face], &[(ids.edges[0], 24), (ids.edges[1], 12)], "trimesh", &Sequential)
-        .expect("torus");
+    let out = mesh_faces(&c, &[ids.face], &[(ids.edges[0], 24), (ids.edges[1], 12)], "trimesh", &Sequential).expect("torus");
     let m = &out.finished.mesh;
     assert!(validate(m).is_empty(), "{:?}", validate(m));
     assert_eq!(euler(m), 0);
@@ -257,12 +248,7 @@ fn a_face_without_a_surface_carrier_uses_its_newell_plane() {
     // A skew parallelogram without a surface carrier: the chart is its Newell plane.
     let mut c = CellComplex::new();
     let (face, edges) = with_op(&mut c, OpId(1), |t| {
-        let pts = [
-            Point3::new(0.0, 0.0, 1.0),
-            Point3::new(1.0, 0.0, 0.0),
-            Point3::new(1.0, 1.0, -1.0),
-            Point3::new(0.0, 1.0, 0.0),
-        ];
+        let pts = [Point3::new(0.0, 0.0, 1.0), Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, -1.0), Point3::new(0.0, 1.0, 0.0)];
         let vs: Vec<_> = pts.iter().map(|p| t.make_vertex(*p)).collect::<Result<_, _>>()?;
         let mut es = Vec::new();
         for i in 0..4 {

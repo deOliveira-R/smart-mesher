@@ -27,7 +27,8 @@ fn err(s: &mut Server, r: Request) -> RpcError {
 
 fn log_nodes(s: &mut Server) -> Vec<Hash256> {
     let v = call(s, Request::Log { from: None, limit: 100 });
-    let mut nodes: Vec<Hash256> = v.as_array().expect("array").iter().map(|e| serde_json::from_value(e["node"].clone()).expect("node")).collect();
+    let mut nodes: Vec<Hash256> =
+        v.as_array().expect("array").iter().map(|e| serde_json::from_value(e["node"].clone()).expect("node")).collect();
     nodes.reverse();
     nodes
 }
@@ -36,12 +37,15 @@ fn hash(s: &mut Server, at: Option<Rev>) -> HashResult {
     serde_json::from_value(call(s, Request::Hash { at })).expect("HashResult")
 }
 
-const SCRIPT: &str = "let a = demo.add_item(\"alpha\")\nlet b = demo.add_item(name: \"beta\")\ndemo.rename(item: a.item, name: \"gamma\")\nprint \"done\"\n";
+const SCRIPT: &str =
+    "let a = demo.add_item(\"alpha\")\nlet b = demo.add_item(name: \"beta\")\ndemo.rename(item: a.item, name: \"gamma\")\nprint \"done\"\n";
 
 #[test]
 fn script_run_equals_the_equivalent_apply_calls() {
     let mut s1 = server();
-    let r: ScriptResult = serde_json::from_value(call(&mut s1, Request::ScriptRun { text: SCRIPT.into(), path: None, includes: Default::default() })).expect("ScriptResult");
+    let r: ScriptResult =
+        serde_json::from_value(call(&mut s1, Request::ScriptRun { text: SCRIPT.into(), path: None, includes: Default::default() }))
+            .expect("ScriptResult");
     assert_eq!(r.output, "done\n");
     assert_eq!(r.events.iter().filter(|e| e["event"] == "op").count(), 3);
 
@@ -58,7 +62,11 @@ fn script_run_equals_the_equivalent_apply_calls() {
 #[test]
 fn script_events_carry_op_params_and_delta() {
     let mut s = server();
-    let r: ScriptResult = serde_json::from_value(call(&mut s, Request::ScriptRun { text: SCRIPT.into(), path: Some("t.smesh".into()), includes: Default::default() })).expect("ScriptResult");
+    let r: ScriptResult = serde_json::from_value(call(
+        &mut s,
+        Request::ScriptRun { text: SCRIPT.into(), path: Some("t.smesh".into()), includes: Default::default() },
+    ))
+    .expect("ScriptResult");
     let e = &r.events[0];
     assert_eq!(e["op"], "demo.add_item");
     assert_eq!(e["params"], json!({"name": "alpha"}));
@@ -70,7 +78,10 @@ fn script_events_carry_op_params_and_delta() {
 #[test]
 fn failing_script_reports_script_error_and_keeps_applied_ops() {
     let mut s = server();
-    let e = err(&mut s, Request::ScriptRun { text: "demo.add_item(\"a\")\ndemo.no_such_op(1)\n".into(), path: None, includes: Default::default() });
+    let e = err(
+        &mut s,
+        Request::ScriptRun { text: "demo.add_item(\"a\")\ndemo.no_such_op(1)\n".into(), path: None, includes: Default::default() },
+    );
     assert_eq!(e.kind, "script-error");
     assert_eq!(e.code, sm_protocol::APPLICATION_ERROR);
     assert_eq!(e.data["diagnostics"].as_array().map(Vec::len), Some(1), "{}", e.data);
@@ -164,8 +175,38 @@ fn session_hash_at_rev_equals_state_at() {
 fn provenance_embeds_the_current_node() {
     let mut s = server();
     let m = apply(&mut s, "demo.add_hex", json!({"n": 1}));
-    let plain = call(&mut s, Request::Export { path: None, format: Some(ExportFormat::Smsh), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
-    let prov = call(&mut s, Request::Export { path: None, format: Some(ExportFormat::Smsh), mesh: None, provenance: true, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let plain = call(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Smsh),
+            mesh: None,
+            provenance: false,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
+    let prov = call(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Smsh),
+            mesh: None,
+            provenance: true,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_ne!(plain["sha256"], prov["sha256"]);
     // The node hash is present in the container, and absent without provenance.
     let find = |v: &Value| -> bool {
@@ -205,12 +246,34 @@ fn errors_carry_contract_code_strings() {
     let e = err(&mut s, Request::Apply { op: "demo.add_item".into(), params: json!({"nme": "x"}), version: None });
     assert_eq!(e.code, sm_protocol::APPLICATION_ERROR);
     assert_eq!(e.kind, "decode");
-    assert_eq!(err(&mut s, Request::Apply { op: "demo.rename".into(), params: json!({"item": "TopoBody#9", "name": "x"}), version: None }).kind, "unknown-entity");
+    assert_eq!(
+        err(&mut s, Request::Apply { op: "demo.rename".into(), params: json!({"item": "TopoBody#9", "name": "x"}), version: None }).kind,
+        "unknown-entity"
+    );
     assert_eq!(err(&mut s, Request::Query { name: "demo.nope".into(), input: json!({}), at: None }).kind, "unknown-query");
     assert_eq!(err(&mut s, Request::Checkout { rev: Rev::Ref("nope".into()) }).kind, "unknown-ref");
     assert_eq!(err(&mut s, Request::Branch { name: "x".into(), at: None }).kind, "empty-position");
     assert_eq!(err(&mut s, Request::Save).kind, "no-project");
-    assert_eq!(err(&mut s, Request::Export { path: Some("x.smsh".into()), format: None, mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() }).kind, "no-mesh");
+    assert_eq!(
+        err(
+            &mut s,
+            Request::Export {
+                path: Some("x.smsh".into()),
+                format: None,
+                mesh: None,
+                provenance: false,
+                inline: false,
+                options: None,
+                split_small_determinant: None,
+                empty_patches: vec![],
+                wedge_patches: vec![],
+                split_warped_faces: false,
+                source: Default::default()
+            }
+        )
+        .kind,
+        "no-mesh"
+    );
     // Protocol-level errors keep their JSON-RPC kinds.
     let mut ip = InProcess::new(server());
     let r: Value = serde_json::from_str(&ip.send_text(r#"{"jsonrpc":"2.0","id":3,"method":"nope"}"#)).expect("json");
@@ -243,9 +306,20 @@ fn catalog_lists_ops_with_outputs_and_tool_names() {
 #[test]
 fn batch_through_apply_and_script_agree() {
     let mut s1 = server();
-    apply(&mut s1, "core.batch", json!({"ops": [{"name": "demo.add_item", "version": 1, "params": {"name": "a"}}, {"name": "demo.rename", "version": 1, "params": {"item": "$0.item[0]", "name": "z"}}]}));
+    apply(
+        &mut s1,
+        "core.batch",
+        json!({"ops": [{"name": "demo.add_item", "version": 1, "params": {"name": "a"}}, {"name": "demo.rename", "version": 1, "params": {"item": "$0.item[0]", "name": "z"}}]}),
+    );
     let mut s2 = server();
-    call(&mut s2, Request::ScriptRun { text: "batch {\n let a = demo.add_item(\"a\")\n demo.rename(item: a.item[0], name: \"z\")\n}\n".into(), path: None, includes: Default::default() });
+    call(
+        &mut s2,
+        Request::ScriptRun {
+            text: "batch {\n let a = demo.add_item(\"a\")\n demo.rename(item: a.item[0], name: \"z\")\n}\n".into(),
+            path: None,
+            includes: Default::default(),
+        },
+    );
     assert_eq!(hash(&mut s1, None).state, hash(&mut s2, None).state);
 }
 
@@ -305,7 +379,22 @@ fn exports_smsh_and_vtu_with_the_path_rule() {
     let mut s = Server::create(demo_builder(), &proj, "p").expect("create");
     apply(&mut s, "demo.add_hex", json!({"n": 2}));
     // Relative path under a project resolves against the project root.
-    let v = call(&mut s, Request::Export { path: Some("out.smsh".into()), format: None, mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let v = call(
+        &mut s,
+        Request::Export {
+            path: Some("out.smsh".into()),
+            format: None,
+            mesh: None,
+            provenance: false,
+            inline: false,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     let file = proj.join("out.smsh");
     let bytes = std::fs::read(&file).expect("written below the project root");
     assert_eq!(v["path"], json!(file.to_string_lossy()));
@@ -317,17 +406,81 @@ fn exports_smsh_and_vtu_with_the_path_rule() {
     assert!(!proj.join("out.smsh.part").exists(), "temp file is gone");
     // Absolute path, explicit format overriding the extension, and the VTU is XML.
     let abs = dir.path().join("abs.dat");
-    call(&mut s, Request::Export { path: Some(abs.to_string_lossy().into_owned()), format: Some(ExportFormat::Vtu), mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    call(
+        &mut s,
+        Request::Export {
+            path: Some(abs.to_string_lossy().into_owned()),
+            format: Some(ExportFormat::Vtu),
+            mesh: None,
+            provenance: false,
+            inline: false,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert!(String::from_utf8_lossy(&std::fs::read(&abs).expect("abs")).contains("VTKFile"));
     // Repeated exports are byte-identical.
-    call(&mut s, Request::Export { path: Some("again.smsh".into()), format: None, mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    call(
+        &mut s,
+        Request::Export {
+            path: Some("again.smsh".into()),
+            format: None,
+            mesh: None,
+            provenance: false,
+            inline: false,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(std::fs::read(proj.join("again.smsh")).expect("again"), bytes);
     // Unknown extension without a format is a bad request; nothing is written.
-    let e = err(&mut s, Request::Export { path: Some("x.bin".into()), format: None, mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let e = err(
+        &mut s,
+        Request::Export {
+            path: Some("x.bin".into()),
+            format: None,
+            mesh: None,
+            provenance: false,
+            inline: false,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(e.kind, "bad-request");
     assert!(!proj.join("x.bin").exists());
     // Neither path nor inline.
-    assert_eq!(err(&mut s, Request::Export { path: None, format: Some(ExportFormat::Smsh), mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() }).kind, "bad-request");
+    assert_eq!(
+        err(
+            &mut s,
+            Request::Export {
+                path: None,
+                format: Some(ExportFormat::Smsh),
+                mesh: None,
+                provenance: false,
+                inline: false,
+                options: None,
+                split_small_determinant: None,
+                empty_patches: vec![],
+                wedge_patches: vec![],
+                split_warped_faces: false,
+                source: Default::default()
+            }
+        )
+        .kind,
+        "bad-request"
+    );
 }
 
 #[test]
@@ -346,14 +499,48 @@ fn memory_export_resolves_against_the_working_directory() {
 fn inline_export_returns_base64_of_the_bytes() {
     let mut s = server();
     apply(&mut s, "demo.add_hex", json!({"n": 1}));
-    let v = call(&mut s, Request::Export { path: None, format: Some(ExportFormat::Smsh), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let v = call(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Smsh),
+            mesh: None,
+            provenance: false,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     let b64 = v["base64"].as_str().expect("base64");
     assert_eq!(v["path"], Value::Null);
     // Length of padded base64 for `bytes` bytes.
     let n = v["bytes"].as_u64().expect("bytes") as usize;
     assert_eq!(b64.len(), n.div_ceil(3) * 4);
     // Inline without a format cannot be inferred.
-    assert_eq!(err(&mut s, Request::Export { path: None, format: None, mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() }).kind, "bad-request");
+    assert_eq!(
+        err(
+            &mut s,
+            Request::Export {
+                path: None,
+                format: None,
+                mesh: None,
+                provenance: false,
+                inline: true,
+                options: None,
+                split_small_determinant: None,
+                empty_patches: vec![],
+                wedge_patches: vec![],
+                split_warped_faces: false,
+                source: Default::default()
+            }
+        )
+        .kind,
+        "bad-request"
+    );
 }
 
 #[test]
@@ -361,14 +548,78 @@ fn export_picks_the_only_mesh_and_rejects_ambiguity() {
     let mut s = server();
     let m1 = apply(&mut s, "demo.add_hex", json!({"n": 1}));
     let id: String = m1.delta.outputs["mesh"][0].to_string();
-    let one = call(&mut s, Request::Export { path: None, format: Some(ExportFormat::Vtu), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let one = call(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Vtu),
+            mesh: None,
+            provenance: false,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     apply(&mut s, "demo.add_hex", json!({"n": 2}));
-    let e = err(&mut s, Request::Export { path: None, format: Some(ExportFormat::Vtu), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let e = err(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Vtu),
+            mesh: None,
+            provenance: false,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(e.kind, "ambiguous-mesh");
     assert_eq!(e.data["meshes"].as_array().map(Vec::len), Some(2));
-    let named = call(&mut s, Request::Export { path: None, format: Some(ExportFormat::Vtu), mesh: Some(id.parse().expect("id")), provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let named = call(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Vtu),
+            mesh: Some(id.parse().expect("id")),
+            provenance: false,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(named["sha256"], one["sha256"], "naming the first mesh gives the same bytes as the only-mesh default");
-    assert_eq!(err(&mut s, Request::Export { path: None, format: Some(ExportFormat::Vtu), mesh: Some("Mesh#99".parse().expect("id")), provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() }).kind, "unknown-mesh");
+    assert_eq!(
+        err(
+            &mut s,
+            Request::Export {
+                path: None,
+                format: Some(ExportFormat::Vtu),
+                mesh: Some("Mesh#99".parse().expect("id")),
+                provenance: false,
+                inline: true,
+                options: None,
+                split_small_determinant: None,
+                empty_patches: vec![],
+                wedge_patches: vec![],
+                split_warped_faces: false,
+                source: Default::default()
+            }
+        )
+        .kind,
+        "unknown-mesh"
+    );
 }
 
 #[test]
@@ -384,12 +635,12 @@ fn session_commands_on_the_host() {
     let st = host.session(&SessionCommand::Status).expect("status");
     assert_eq!(st["nodes"], 1);
     assert!(st.get("position").is_some_and(|p| p.is_string()), "{st}");
-    let r = host
-        .session(&SessionCommand::Export { path: "m.vtu".into(), format: None, mesh: None, provenance: false })
-        .expect("export");
+    let r = host.session(&SessionCommand::Export { path: "m.vtu".into(), format: None, mesh: None, provenance: false }).expect("export");
     assert_eq!(r["format"], "vtu");
     assert!(proj.join("m.vtu").exists());
-    let e = host.session(&SessionCommand::Export { path: "m.x".into(), format: Some("stl".into()), mesh: None, provenance: false }).expect_err("format");
+    let e = host
+        .session(&SessionCommand::Export { path: "m.x".into(), format: Some("stl".into()), mesh: None, provenance: false })
+        .expect_err("format");
     assert_eq!(e.code, "bad-request");
     let st = host.session(&SessionCommand::Save).expect("save");
     assert_eq!(st["dirty"], false);
@@ -434,7 +685,14 @@ fn includes_come_from_the_request_then_the_project_and_never_escape_it() {
 #[test]
 fn relations_follow_the_registered_query() {
     let mut s = server();
-    let v = call(&mut s, Request::ScriptRun { text: "let a = demo.add_item(\"a\")\nprint count(bodies in a.item)\n".into(), path: None, includes: Default::default() });
+    let v = call(
+        &mut s,
+        Request::ScriptRun {
+            text: "let a = demo.add_item(\"a\")\nprint count(bodies in a.item)\n".into(),
+            path: None,
+            includes: Default::default(),
+        },
+    );
     // The point is that `kind in X` has adjacency available (no "host has no relations" error).
     assert!(v["diagnostics"].as_array().is_some_and(|d| d.iter().all(|d| d["severity"] != "error")), "{v}");
 }
@@ -460,19 +718,81 @@ fn export_rejects_a_format_that_disagrees_with_the_extension() {
     let proj = dir.path().join("p");
     let mut s = Server::create(demo_builder(), &proj, "p").expect("create");
     apply(&mut s, "demo.add_hex", json!({"n": 1}));
-    let e = err(&mut s, Request::Export { path: Some("x.vtu".into()), format: Some(ExportFormat::Smsh), mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let e = err(
+        &mut s,
+        Request::Export {
+            path: Some("x.vtu".into()),
+            format: Some(ExportFormat::Smsh),
+            mesh: None,
+            provenance: false,
+            inline: false,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(e.kind, "bad-request");
     assert!(!proj.join("x.vtu").exists(), "nothing is written");
-    let e = err(&mut s, Request::Export { path: Some("x.SMSH".into()), format: Some(ExportFormat::Vtu), mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let e = err(
+        &mut s,
+        Request::Export {
+            path: Some("x.SMSH".into()),
+            format: Some(ExportFormat::Vtu),
+            mesh: None,
+            provenance: false,
+            inline: false,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(e.kind, "bad-request");
     // Agreeing is fine, and so is an explicit format on an unknown extension.
-    call(&mut s, Request::Export { path: Some("ok.vtu".into()), format: Some(ExportFormat::Vtu), mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
-    call(&mut s, Request::Export { path: Some("ok.dat".into()), format: Some(ExportFormat::Smsh), mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    call(
+        &mut s,
+        Request::Export {
+            path: Some("ok.vtu".into()),
+            format: Some(ExportFormat::Vtu),
+            mesh: None,
+            provenance: false,
+            inline: false,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
+    call(
+        &mut s,
+        Request::Export {
+            path: Some("ok.dat".into()),
+            format: Some(ExportFormat::Smsh),
+            mesh: None,
+            provenance: false,
+            inline: false,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     // The same through the command language.
     use sm_lang::{Host, SessionCommand};
     let mut ws = s.into_workspace();
     let mut host = sm_server::SessionHost::new(&mut ws);
-    let e = host.session(&SessionCommand::Export { path: "y.vtu".into(), format: Some("smsh".into()), mesh: None, provenance: false }).expect_err("mismatch");
+    let e = host
+        .session(&SessionCommand::Export { path: "y.vtu".into(), format: Some("smsh".into()), mesh: None, provenance: false })
+        .expect_err("mismatch");
     assert_eq!(e.code, "bad-request");
 }
 
@@ -480,20 +800,89 @@ fn export_rejects_a_format_that_disagrees_with_the_extension() {
 fn provenance_is_rejected_for_vtu_which_cannot_record_it() {
     let mut s = server();
     apply(&mut s, "demo.add_hex", json!({"n": 1}));
-    let e = err(&mut s, Request::Export { path: None, format: Some(ExportFormat::Vtu), mesh: None, provenance: true, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let e = err(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Vtu),
+            mesh: None,
+            provenance: true,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(e.kind, "bad-request");
     assert!(e.message.contains("provenance"), "{e}");
     // Without it, and for smsh, the same request works.
-    call(&mut s, Request::Export { path: None, format: Some(ExportFormat::Vtu), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
-    call(&mut s, Request::Export { path: None, format: Some(ExportFormat::Smsh), mesh: None, provenance: true, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    call(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Vtu),
+            mesh: None,
+            provenance: false,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
+    call(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Smsh),
+            mesh: None,
+            provenance: true,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
 }
 
 #[test]
 fn a_named_mesh_in_a_state_without_meshes_is_unknown_not_missing() {
     let mut s = server();
-    let named = Request::Export { path: None, format: Some(ExportFormat::Vtu), mesh: Some("Mesh#1".parse().expect("id")), provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() };
+    let named = Request::Export {
+        path: None,
+        format: Some(ExportFormat::Vtu),
+        mesh: Some("Mesh#1".parse().expect("id")),
+        provenance: false,
+        inline: true,
+        options: None,
+        split_small_determinant: None,
+        empty_patches: vec![],
+        wedge_patches: vec![],
+        split_warped_faces: false,
+        source: Default::default(),
+    };
     assert_eq!(err(&mut s, named).kind, "unknown-mesh");
-    let unnamed = Request::Export { path: None, format: Some(ExportFormat::Vtu), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() };
+    let unnamed = Request::Export {
+        path: None,
+        format: Some(ExportFormat::Vtu),
+        mesh: None,
+        provenance: false,
+        inline: true,
+        options: None,
+        split_small_determinant: None,
+        empty_patches: vec![],
+        wedge_patches: vec![],
+        split_warped_faces: false,
+        source: Default::default(),
+    };
     assert_eq!(err(&mut s, unnamed).kind, "no-mesh");
 }
 
@@ -503,9 +892,39 @@ fn exodus_inline_exports_and_openfoam_inline_is_bad_request() {
     let proj = dir.path().join("p");
     let mut s = Server::create(demo_builder(), &proj, "p").expect("create");
     apply(&mut s, "demo.add_hex", json!({"n": 1}));
-    let v = call(&mut s, Request::Export { path: None, format: Some(ExportFormat::Exodus), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let v = call(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Exodus),
+            mesh: None,
+            provenance: false,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(v["format"], "exodus");
-    let e = err(&mut s, Request::Export { path: None, format: Some(ExportFormat::Openfoam), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let e = err(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Openfoam),
+            mesh: None,
+            provenance: false,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(e.kind, "bad-request");
 }
 
@@ -516,12 +935,42 @@ fn source_model_is_unsupported_except_for_dagmc() {
     let mut s = Server::create(demo_builder(), &proj, "p").expect("create");
     apply(&mut s, "demo.add_hex", json!({"n": 1}));
     for f in [ExportFormat::Smsh, ExportFormat::Vtu, ExportFormat::Exodus, ExportFormat::Openfoam, ExportFormat::Gmsh, ExportFormat::Smrt] {
-        let e = err(&mut s, Request::Export { path: None, format: Some(f), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: sm_protocol::ExportSource::Model });
+        let e = err(
+            &mut s,
+            Request::Export {
+                path: None,
+                format: Some(f),
+                mesh: None,
+                provenance: false,
+                inline: true,
+                options: None,
+                split_small_determinant: None,
+                empty_patches: vec![],
+                wedge_patches: vec![],
+                split_warped_faces: false,
+                source: sm_protocol::ExportSource::Model,
+            },
+        );
         assert_eq!(e.kind, "unsupported-source", "{f:?}");
         assert!(e.message.contains("only available for `dagmc`"), "{}", e.message);
     }
     // DAGMC takes the model path; this state has no model layer, so it is a typed error, not a
     // silent fallback to the mesh.
-    let e = err(&mut s, Request::Export { path: None, format: Some(ExportFormat::Dagmc), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: sm_protocol::ExportSource::Model });
+    let e = err(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Dagmc),
+            mesh: None,
+            provenance: false,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: sm_protocol::ExportSource::Model,
+        },
+    );
     assert_eq!(e.kind, "no-model");
 }

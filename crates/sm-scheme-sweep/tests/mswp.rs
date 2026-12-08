@@ -8,9 +8,7 @@ use common::{mesh_with, min_scaled_jacobian, registry, total_volume};
 use sm_core::{EntityId, Point3};
 use sm_mesh_api::{CellIx, CellShape, MeshEntityKind, MeshRead, validate};
 use sm_model_api::Model;
-use sm_scheme_api::{
-    Firm, Firmness, IntervalRequest, MeshIntent, SchemeChoice, SchemeError, Sequential,
-};
+use sm_scheme_api::{Firm, Firmness, IntervalRequest, MeshIntent, SchemeChoice, SchemeError, Sequential};
 use sm_scheme_sweep::discover_column_sets;
 use sm_topo_api::fixtures::{BrickIds, WebcutIds, brick, webcut_brick, with_op};
 use sm_topo_api::{CellComplex, FaceUseSpec, OpId, Side, TopologyEdit, TopologyView};
@@ -53,11 +51,7 @@ fn slab(merged: bool) -> Slab {
         })
         .expect("merge");
     }
-    Slab {
-        topo,
-        brick: b,
-        cut: w,
-    }
+    Slab { topo, brick: b, cut: w }
 }
 
 /// Interval counts: `NX` along the sweep, `NY` across, `NZ_LOW`/`NZ_HIGH` below/above the cut.
@@ -84,11 +78,7 @@ fn intent(s: &Slab) -> MeshIntent {
 }
 
 fn sweep(source: &[EntityId], target: &[EntityId]) -> SchemeChoice {
-    SchemeChoice::with_params(
-        "sweep",
-        serde_json::json!({ "source": source, "target": target }),
-        Firmness::Hard,
-    )
+    SchemeChoice::with_params("sweep", serde_json::json!({ "source": source, "target": target }), Firmness::Hard)
 }
 
 fn coords(m: &dyn MeshRead) -> Vec<[f64; 3]> {
@@ -143,15 +133,7 @@ fn imprinted_slab_equals_two_volumes_swept_one_to_one() {
     let (src, dst) = (one.cut.split_faces[0], one.cut.split_faces[1]);
     let mut it = intent(&one);
     it.set_scheme(one.cut.volumes[0], sweep(&src, &dst));
-    let a = mesh_with(
-        &registry(),
-        &one.topo,
-        &Model::new(),
-        &[one.cut.volumes[0]],
-        &it,
-        &Sequential,
-    )
-    .expect("set sweep");
+    let a = mesh_with(&registry(), &one.topo, &Model::new(), &[one.cut.volumes[0]], &it, &Sequential).expect("set sweep");
     let m1 = &a.finished.mesh;
     assert!(validate(m1).is_empty(), "{:?}", validate(m1));
 
@@ -161,20 +143,9 @@ fn imprinted_slab_equals_two_volumes_swept_one_to_one() {
     for &v in &two.cut.volumes {
         let faces = two.topo.volume_faces(v);
         let k = usize::from(!faces.contains(&two.cut.split_faces[0][0]));
-        it2.set_scheme(
-            v,
-            sweep(&[two.cut.split_faces[0][k]], &[two.cut.split_faces[1][k]]),
-        );
+        it2.set_scheme(v, sweep(&[two.cut.split_faces[0][k]], &[two.cut.split_faces[1][k]]));
     }
-    let b = mesh_with(
-        &registry(),
-        &two.topo,
-        &Model::new(),
-        &two.cut.volumes,
-        &it2,
-        &Sequential,
-    )
-    .expect("1-to-1 sweeps");
+    let b = mesh_with(&registry(), &two.topo, &Model::new(), &two.cut.volumes, &it2, &Sequential).expect("1-to-1 sweeps");
     let m2 = &b.finished.mesh;
 
     // Analytic counts: NX * NY * (NZ_LOW + NZ_HIGH) cells, one more node in each direction.
@@ -228,18 +199,14 @@ fn unsupported_sets_name_the_faces_and_the_correspondence() {
     let [sa, sb] = s.cut.split_faces[0];
     let [ta, _] = s.cut.split_faces[1];
     // Many-to-one: two source faces, one target face.
-    let e = discover_column_sets(&s.topo, &m, &[sa, sb], &[ta])
-        .expect_err("many-to-one")
-        .to_string();
+    let e = discover_column_sets(&s.topo, &m, &[sa, sb], &[ta]).expect_err("many-to-one").to_string();
     for id in [sa, sb, ta] {
         assert!(e.contains(&id.to_string()), "{e}");
     }
     assert!(e.contains("no face-to-face correspondence"), "{e}");
     // Equal sizes but the second target is not the image of the second source.
     let side = s.cut.split_faces[2][0];
-    let e = discover_column_sets(&s.topo, &m, &[sa, sb], &[ta, side])
-        .expect_err("no correspondence")
-        .to_string();
+    let e = discover_column_sets(&s.topo, &m, &[sa, sb], &[ta, side]).expect_err("no correspondence").to_string();
     for id in [sa, sb, ta, side] {
         assert!(e.contains(&id.to_string()), "{e}");
     }
@@ -251,10 +218,7 @@ fn unsupported_sets_name_the_faces_and_the_correspondence() {
     match mesh_with(&registry(), &s.topo, &Model::new(), &[v], &it, &Sequential) {
         Err(SchemeError::BadParams { reason, .. }) => {
             assert!(reason.contains(&sb.to_string()), "{reason}");
-            assert!(
-                reason.contains("no face-to-face correspondence"),
-                "{reason}"
-            );
+            assert!(reason.contains("no face-to-face correspondence"), "{reason}");
         }
         other => panic!("expected BadParams, got {:?}", other.map(|_| ())),
     }
@@ -263,10 +227,7 @@ fn unsupported_sets_name_the_faces_and_the_correspondence() {
     match mesh_with(&registry(), &s.topo, &Model::new(), &[v], &it, &Sequential) {
         Err(SchemeError::NotApplicable { reason, .. }) => {
             assert!(reason.contains(&side.to_string()), "{reason}");
-            assert!(
-                reason.contains("no face-to-face correspondence"),
-                "{reason}"
-            );
+            assert!(reason.contains("no face-to-face correspondence"), "{reason}");
         }
         other => panic!("expected NotApplicable, got {:?}", other.map(|_| ())),
     }
@@ -284,15 +245,10 @@ fn a_bare_id_and_a_list_are_the_same_params() {
     let g = s.brick.faces[1];
     let a = sm_scheme_api::Params(serde_json::json!({ "source": f, "target": g }));
     let b = sm_scheme_api::Params(serde_json::json!({ "source": [f], "target": [g] }));
-    let (pa, pb) = (
-        sm_scheme_sweep::SweepParams::from_params(&a).expect("bare"),
-        sm_scheme_sweep::SweepParams::from_params(&b).expect("list"),
-    );
+    let (pa, pb) =
+        (sm_scheme_sweep::SweepParams::from_params(&a).expect("bare"), sm_scheme_sweep::SweepParams::from_params(&b).expect("list"));
     assert_eq!(pa, pb);
-    assert_eq!(
-        serde_json::to_value(&pb).expect("json")["source"],
-        serde_json::json!([f])
-    );
+    assert_eq!(serde_json::to_value(&pb).expect("json")["source"], serde_json::json!([f]));
     let none = sm_scheme_api::Params(serde_json::json!({ "source": [], "target": [] }));
     assert!(sm_scheme_sweep::SweepParams::from_params(&none).is_err());
 }
@@ -304,15 +260,7 @@ fn set_sweep_is_deterministic() {
     let mut it = intent(&one);
     it.set_scheme(one.cut.volumes[0], sweep(&src, &dst));
     let run = |exec: &dyn sm_scheme_api::Executor| {
-        let r = mesh_with(
-            &registry(),
-            &one.topo,
-            &Model::new(),
-            &[one.cut.volumes[0]],
-            &it,
-            exec,
-        )
-        .expect("mesh");
+        let r = mesh_with(&registry(), &one.topo, &Model::new(), &[one.cut.volumes[0]], &it, exec).expect("mesh");
         let m = &r.finished.mesh;
         (coords(m), centroids(m))
     };

@@ -48,7 +48,12 @@ fn driver_output_attaches_each_dump_to_the_row_before_it() {
 #[test]
 fn track_length_slots_join_the_tally_comparison_only_on_request() {
     // Two regions: [coll0, coll1, len0, len1, leaked, absorbed]; six blocks of equal spread.
-    let mk = |t: [f64; 6]| Output { tally: t.to_vec(), tally_sq: t.iter().map(|v| v * v / 6.0 + 6.0).collect(), tally_blocks: 6, ..Output::default() };
+    let mk = |t: [f64; 6]| Output {
+        tally: t.to_vec(),
+        tally_sq: t.iter().map(|v| v * v / 6.0 + 6.0).collect(),
+        tally_blocks: 6,
+        ..Output::default()
+    };
     let a = mk([100.0, 200.0, 50.0, 80.0, 30.0, 70.0]);
     let mut shifted = a.clone();
     shifted.tally[2] += 1e6; // only a track-length slot is far off
@@ -148,7 +153,8 @@ fn fire_equals_the_facets_twin(tracker: &str) {
     let _ = std::fs::remove_dir_all(&dir);
     let Competitor::Rows { rows, dumps, .. } = res else { panic!("competitor did not run: {res:?}") };
     for wl in ["w-fire", "w-fire-locate"] {
-        let (s, bad) = sm_rt_bench::compare::compare_fires(&dumps[wl].fires, &reference.fires, data.manifest.diag, data.manifest.chord_tol).unwrap();
+        let (s, bad) =
+            sm_rt_bench::compare::compare_fires(&dumps[wl].fires, &reference.fires, data.manifest.diag, data.manifest.chord_tol).unwrap();
         assert_eq!((s.failed, bad.len()), (0, 0), "{tracker} {wl}");
         let hashes: Vec<&String> = rows.iter().filter(|r| r.workload == wl).map(|r| &r.determinism.hash).collect();
         assert_eq!(hashes.len(), 2);

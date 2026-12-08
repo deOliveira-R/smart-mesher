@@ -4,11 +4,11 @@
 //! Delaunay triangulation and a minimum-distance rule, not by seaming. A Delaunay refinement
 //! pass fills whatever the rows leave.
 
-use sm_fmath::FMath;
 use super::PaveError;
 use super::cdt::{Cdt, Loc, NONE};
 use super::metric::{Met, Ord64, SizeMap, Space};
 use core::ops::Range;
+use sm_fmath::FMath;
 
 /// Absolute bound on the vertices of one region; a request beyond it (for instance a size of
 /// 1e-9) is a typed [`PaveError::TooLarge`] instead of a near-unbounded run.
@@ -72,7 +72,19 @@ fn sub(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
 
 impl<'a> Mesher<'a> {
     pub fn new(space: &'a Space<'a>, cdt: Cdt, nb: usize, size_map: Option<SizeMap>, tuning: Tuning) -> Result<Self, PaveError> {
-        let mut m = Mesher { work: 0, cdt, met: Vec::with_capacity(nb), h: Vec::with_capacity(nb), tag: Vec::with_capacity(nb), space, size_map, max_vertices: usize::MAX, hscale: tuning.hscale, row_factor: tuning.row_factor, drop_run: tuning.drop_run };
+        let mut m = Mesher {
+            work: 0,
+            cdt,
+            met: Vec::with_capacity(nb),
+            h: Vec::with_capacity(nb),
+            tag: Vec::with_capacity(nb),
+            space,
+            size_map,
+            max_vertices: usize::MAX,
+            hscale: tuning.hscale,
+            row_factor: tuning.row_factor,
+            drop_run: tuning.drop_run,
+        };
         for i in 0..nb {
             let w = m.cdt.pts[i];
             let (mt, h) = (m.space.met(w)?, m.h_at(w)?);
@@ -176,8 +188,20 @@ impl<'a> Mesher<'a> {
     fn propose(&self, c: &Chain, i: usize) -> Option<[f64; 2]> {
         let n = c.v.len();
         let v = c.v[i] as usize;
-        let prev = if i > 0 { Some(c.v[i - 1]) } else if c.closed { Some(c.v[n - 1]) } else { None };
-        let next = if i + 1 < n { Some(c.v[i + 1]) } else if c.closed { Some(c.v[0]) } else { None };
+        let prev = if i > 0 {
+            Some(c.v[i - 1])
+        } else if c.closed {
+            Some(c.v[n - 1])
+        } else {
+            None
+        };
+        let next = if i + 1 < n {
+            Some(c.v[i + 1])
+        } else if c.closed {
+            Some(c.v[0])
+        } else {
+            None
+        };
         let (pv, b) = (self.cdt.pts[v], self.met[v]);
         let unit_normal = |from: [f64; 2], to: [f64; 2]| -> Option<[f64; 2]> {
             let d = b.apply(sub(to, from));
@@ -212,7 +236,9 @@ impl<'a> Mesher<'a> {
         match loc {
             Loc::Outside => return Ok(Res::Collide),
             Loc::OnVertex(v) => return Ok(if self.tag[v as usize] == tag { Res::Crowd } else { Res::Collide }),
-            Loc::OnEdge(t, i) if self.cdt.tc[t as usize][i as usize] || self.cdt.tn[t as usize][i as usize] == NONE => return Ok(Res::Collide),
+            Loc::OnEdge(t, i) if self.cdt.tc[t as usize][i as usize] || self.cdt.tn[t as usize][i as usize] == NONE => {
+                return Ok(Res::Collide);
+            }
             _ => {}
         }
         let seeds = self.cdt.seeds(loc);
@@ -299,7 +325,11 @@ impl<'a> Mesher<'a> {
                 let n = c.v.len();
                 let props: Vec<[f64; 2]> = (0..n).map(|i| self.propose(c, i).unwrap_or([f64::NAN; 2])).collect();
                 let ok = |i: usize| props[i][0].is_finite() && props[i][1].is_finite();
-                let kept = if props.iter().all(|p| p[0].is_finite() && p[1].is_finite()) { self.thin(c, &props) } else { (0..n).filter(|i| ok(*i)).collect() };
+                let kept = if props.iter().all(|p| p[0].is_finite() && p[1].is_finite()) {
+                    self.thin(c, &props)
+                } else {
+                    (0..n).filter(|i| ok(*i)).collect()
+                };
                 let mut seq: Vec<Option<u32>> = Vec::with_capacity(kept.len());
                 for &i in &kept {
                     match self.try_row(props[i], c.v[i], tag)? {
@@ -390,7 +420,8 @@ impl<'a> Mesher<'a> {
                     let seeds = self.cdt.seeds(loc);
                     let cav = self.cdt.cavity(p, &seeds);
                     let lim = ALPHA_FILL * h;
-                    let near = cav.iter().any(|ct| self.cdt.tv[*ct as usize].iter().any(|x| b.len(sub(p, self.cdt.pts[*x as usize])) < lim));
+                    let near =
+                        cav.iter().any(|ct| self.cdt.tv[*ct as usize].iter().any(|x| b.len(sub(p, self.cdt.pts[*x as usize])) < lim));
                     if near {
                         continue;
                     }

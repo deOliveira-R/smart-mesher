@@ -92,7 +92,9 @@ pub(crate) fn scan(file: &StepFile) -> Assembly {
             };
             match ents.get(tr, *id).ok().and_then(|t| t.rec("ITEM_DEFINED_TRANSFORMATION")) {
                 Some(t) => match (reference(t.params.get(2)), reference(t.params.get(3))) {
-                    (Some(item1), Some(item2)) => asm.links.entry(rep1).or_default().push(Link { id: *id, child: rep1, parent: rep2, item1, item2 }),
+                    (Some(item1), Some(item2)) => {
+                        asm.links.entry(rep1).or_default().push(Link { id: *id, child: rep1, parent: rep2, item1, item2 })
+                    }
                     _ => asm.unsupported.push((*id, "ITEM_DEFINED_TRANSFORMATION without placements".into())),
                 },
                 None => asm.unsupported.push((*id, "a transformation other than ITEM_DEFINED_TRANSFORMATION".into())),
@@ -109,7 +111,9 @@ pub(crate) fn scan(file: &StepFile) -> Assembly {
             let origin_child = map.and_then(|r| Some((reference(r.params.first())?, reference(r.params.get(1))?)));
             let target_ok = ents.get(target, *id).is_ok_and(|t| t.is("AXIS2_PLACEMENT_3D"));
             match (parent, origin_child) {
-                (Some(parent), Some((origin, child))) if target_ok => asm.links.entry(child).or_default().push(Link { id: *id, child, parent, item1: origin, item2: target }),
+                (Some(parent), Some((origin, child))) if target_ok => {
+                    asm.links.entry(child).or_default().push(Link { id: *id, child, parent, item1: origin, item2: target })
+                }
                 _ => asm.unsupported.push((*id, "a MAPPED_ITEM this reader cannot place".into())),
             }
         }
@@ -149,7 +153,13 @@ impl<'a> Walk<'a> {
 /// representation reached again on its own path is a [`StepError::Cycle`] (at the first
 /// revisit, whatever the fan-out); more than `walk.limit` placements, at any level, is
 /// [`StepError::TooManyInstances`], so a small file cannot make the walk allocate without bound.
-pub(crate) fn instances(file: &StepFile, asm: &Assembly, rep: u64, scale_of: &dyn Fn(u64) -> f64, walk: &mut Walk) -> Result<Vec<Transform>, StepError> {
+pub(crate) fn instances(
+    file: &StepFile,
+    asm: &Assembly,
+    rep: u64,
+    scale_of: &dyn Fn(u64) -> f64,
+    walk: &mut Walk,
+) -> Result<Vec<Transform>, StepError> {
     walk.meter.walk_step();
     if walk.path.contains(&rep) {
         return Err(StepError::Cycle { id: rep });

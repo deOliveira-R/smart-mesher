@@ -19,10 +19,7 @@ use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, Point3, Vector3};
 use sm_geom_api::{Cylinder, Frame, Interval, Line, Plane, Sphere, SurfaceDef};
 use sm_topo_api::CurveCarrier;
-use sm_topo_api::{
-    Carrier, CoedgeSpec, Dim, Sense, Side, SurfaceCarrier, TopologyEdit, TopologyView,
-    TopologyViewExt,
-};
+use sm_topo_api::{Carrier, CoedgeSpec, Dim, Sense, Side, SurfaceCarrier, TopologyEdit, TopologyView, TopologyViewExt};
 
 use crate::arrange;
 use crate::bodies;
@@ -84,12 +81,7 @@ pub struct WebcutOptions {
 
 impl Default for WebcutOptions {
     fn default() -> Self {
-        Self {
-            merge: true,
-            imprint: false,
-            keep: KeepSide::Both,
-            consume_tool: false,
-        }
+        Self { merge: true, imprint: false, keep: KeepSide::Both, consume_tool: false }
     }
 }
 
@@ -109,8 +101,7 @@ pub struct WebcutOutcome {
 }
 
 fn unit_or(v: Vector3) -> Result<Vector3, BooleanError> {
-    geo::unit(v)
-        .ok_or_else(|| BooleanError::Invalid("the tool normal is zero or not finite".into()))
+    geo::unit(v).ok_or_else(|| BooleanError::Invalid("the tool normal is zero or not finite".into()))
 }
 
 /// Split `targets` (volumes or bodies) with `tool`.
@@ -137,15 +128,11 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
     o: &WebcutOptions,
 ) -> Result<WebcutOutcome, BooleanError> {
     if o.imprint {
-        return Err(BooleanError::Unsupported(
-            "webcut with imprint is not available yet",
-        ));
+        return Err(BooleanError::Unsupported("webcut with imprint is not available yet"));
     }
     let vols = bodies::volumes_of(&*topo, targets)?;
     if vols.is_empty() {
-        return Err(BooleanError::Invalid(
-            "webcut needs at least one target".into(),
-        ));
+        return Err(BooleanError::Invalid("webcut needs at least one target".into()));
     }
     for &v in &vols {
         bodies::check_manifold(&*topo, v)?;
@@ -153,9 +140,7 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
     let tool_def: SurfaceDef = match tool {
         CutTool::Plane { origin, normal } => {
             let n = unit_or(*normal)?;
-            SurfaceDef::Plane(Plane {
-                frame: Frame::from_z(*origin, n)?,
-            })
+            SurfaceDef::Plane(Plane { frame: Frame::from_z(*origin, n)? })
         }
         CutTool::Surface { surface, .. } => surface.clone(),
     };
@@ -167,9 +152,7 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
         | SurfaceDef::EllipticCylinder(_)
         | SurfaceDef::EllipticCone(_) => true,
         _ => {
-            return Err(BooleanError::Unsupported(
-                "webcut supports plane, cylinder, sphere, cone, torus and elliptic tools",
-            ));
+            return Err(BooleanError::Unsupported("webcut supports plane, cylinder, sphere, cone, torus and elliptic tools"));
         }
     };
     let window = match tool {
@@ -207,42 +190,23 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
     let mut cut_faces: Vec<EntityId> = Vec::new();
     for &v in &vols {
         if closed {
-            let body = old_bodies
-                .iter()
-                .find(|(_, vs)| vs.contains(&v))
-                .map(|(b, _)| *b);
+            let body = old_bodies.iter().find(|(_, vs)| vs.contains(&v)).map(|(b, _)| *b);
             match split_closed(topo, v, &tool_def, tool_handle, window)? {
                 Closed::Untouched(positive) => untouched.push((v, positive)),
                 Closed::Split { pieces, caps } => {
-                    per_body.entry(body.unwrap_or(v)).or_default().extend(
-                        pieces
-                            .into_iter()
-                            .map(|(volume, positive)| Child { volume, positive }),
-                    );
+                    per_body
+                        .entry(body.unwrap_or(v))
+                        .or_default()
+                        .extend(pieces.into_iter().map(|(volume, positive)| Child { volume, positive }));
                     cut_faces.extend(caps);
                 }
             }
             continue;
         }
         let faces: Vec<EntityId> = topo.volume_faces(v).to_vec();
-        let pairs: Vec<PairSpec> = faces
-            .iter()
-            .map(|&f| PairSpec {
-                a: f,
-                b: Other::Surface(tool_def.clone()),
-            })
-            .collect();
-        let computed = pieces::compute(
-            &*topo,
-            &pairs,
-            Share::Shared,
-            &|_| 0,
-            10.0 * topo.tolerance().linear_max,
-        )?;
-        let body = old_bodies
-            .iter()
-            .find(|(_, vs)| vs.contains(&v))
-            .map(|(b, _)| *b);
+        let pairs: Vec<PairSpec> = faces.iter().map(|&f| PairSpec { a: f, b: Other::Surface(tool_def.clone()) }).collect();
+        let computed = pieces::compute(&*topo, &pairs, Share::Shared, &|_| 0, 10.0 * topo.tolerance().linear_max)?;
+        let body = old_bodies.iter().find(|(_, vs)| vs.contains(&v)).map(|(b, _)| *b);
         // Pieces that only run along existing face boundaries (a neighbour was cut by the same
         // tool first) still cut the volume when its faces lie on both sides of the tool.
         let straddles = computed.pieces.iter().any(|p| !p.on_boundary.is_empty()) && {
@@ -257,9 +221,7 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
         if !straddles && computed.pieces.iter().all(|p| p.faces.is_empty()) {
             // The tool does not cross the volume: report the side it is on.
             let Some(positive) = side_of_volume(&*topo, v, tool_handle, lin)? else {
-                return Err(BooleanError::Unsupported(
-                    "cannot tell which side of the tool the volume lies on",
-                ));
+                return Err(BooleanError::Unsupported("cannot tell which side of the tool the volume lies on"));
             };
             untouched.push((v, positive));
             continue;
@@ -290,42 +252,25 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
         let fcache = faceclass::FaceCache::new();
         let mut frags: Vec<Frag> = Vec::with_capacity(faces_now.len());
         for &f in &faces_now {
-            let p = faceclass::interior_point(&*topo, &fcache, f)?.ok_or(
-                BooleanError::Unsupported("cannot find a point inside a fragment"),
-            )?;
-            let (nf, _, _) = geo::face_normal_near(&*topo, f, p)
-                .ok_or(BooleanError::Unsupported("cannot evaluate a face normal"))?;
-            let sense = topo
-                .face_use_in(f, v)
-                .first()
-                .copied()
-                .unwrap_or(Sense::Forward);
+            let p =
+                faceclass::interior_point(&*topo, &fcache, f)?.ok_or(BooleanError::Unsupported("cannot find a point inside a fragment"))?;
+            let (nf, _, _) = geo::face_normal_near(&*topo, f, p).ok_or(BooleanError::Unsupported("cannot evaluate a face normal"))?;
+            let sense = topo.face_use_in(f, v).first().copied().unwrap_or(Sense::Forward);
             let n_out = nf * sense.sign();
-            let imp = topo
-                .shapes()
-                .implicit(tool_handle)
-                .ok_or(BooleanError::Unsupported("the tool has no implicit form"))?;
+            let imp = topo.shapes().implicit(tool_handle).ok_or(BooleanError::Unsupported("the tool has no implicit form"))?;
             let val = imp.value(p);
             let positive = if val.abs() > 10.0 * lin {
                 val > 0.0
             } else {
                 // The fragment lies on the tool surface: the volume is on the side opposite to
                 // its outward normal.
-                let g = geo::unit(imp.gradient(p))
-                    .ok_or(BooleanError::Unsupported("degenerate tool gradient"))?;
+                let g = geo::unit(imp.gradient(p)).ok_or(BooleanError::Unsupported("degenerate tool gradient"))?;
                 n_out.dot(g) < 0.0
             };
-            frags.push(Frag {
-                face: f,
-                pt: p,
-                n_out,
-                positive,
-            });
+            frags.push(Frag { face: f, pt: p, n_out, positive });
         }
         if frags.iter().all(|f| f.positive) || frags.iter().all(|f| !f.positive) {
-            return Err(BooleanError::Unsupported(
-                "the tool does not separate the volume",
-            ));
+            return Err(BooleanError::Unsupported("the tool does not separate the volume"));
         }
         // Free the volume; freeing a face may reverse it, so the sides are derived afterwards.
         for &f in &faces_now {
@@ -335,18 +280,10 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
         let mut pos_uses: Vec<(EntityId, Side)> = Vec::new();
         let mut neg_uses: Vec<(EntityId, Side)> = Vec::new();
         for fr in &frags {
-            let (nf, _, _) = geo::face_normal_near(&*topo, fr.face, fr.pt)
-                .ok_or(BooleanError::Unsupported("cannot evaluate a face normal"))?;
-            let side = if nf.dot(fr.n_out) > 0.0 {
-                Side::Left
-            } else {
-                Side::Right
-            };
-            if fr.positive {
-                pos_uses.push((fr.face, side))
-            } else {
-                neg_uses.push((fr.face, side))
-            }
+            let (nf, _, _) =
+                geo::face_normal_near(&*topo, fr.face, fr.pt).ok_or(BooleanError::Unsupported("cannot evaluate a face normal"))?;
+            let side = if nf.dot(fr.n_out) > 0.0 { Side::Left } else { Side::Right };
+            if fr.positive { pos_uses.push((fr.face, side)) } else { neg_uses.push((fr.face, side)) }
         }
         // A cap's normal points to the positive side: the negative piece is on its left.
         for &c in &caps {
@@ -364,10 +301,7 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
         let mut children: Vec<Child> = Vec::new();
         for (positive, g) in &groups {
             let vol = crate::assemble::make_volumes(topo, std::slice::from_ref(g))?[0];
-            children.push(Child {
-                volume: vol,
-                positive: *positive,
-            });
+            children.push(Child { volume: vol, positive: *positive });
         }
         let child_vols: Vec<EntityId> = children.iter().map(|c| c.volume).collect();
         let mut child_faces: BTreeSet<EntityId> = BTreeSet::new();
@@ -378,10 +312,7 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
         crate::pcurves::fix_faces(topo, &cf)?;
         topo.record_split(v, &child_vols)?;
         cut_faces.extend(caps.iter().copied());
-        per_body
-            .entry(body.unwrap_or(v))
-            .or_default()
-            .extend(children);
+        per_body.entry(body.unwrap_or(v)).or_default().extend(children);
     }
     // Bodies: one per piece. The old body is deleted first (a volume may belong to one body).
     for (&old, pcs) in &per_body {
@@ -391,9 +322,7 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
             topo.kill(old)?;
         }
         for p in pcs {
-            if (o.keep == KeepSide::Positive && !p.positive)
-                || (o.keep == KeepSide::Negative && p.positive)
-            {
+            if (o.keep == KeepSide::Positive && !p.positive) || (o.keep == KeepSide::Negative && p.positive) {
                 continue;
             }
             let b = topo.make_body(&[p.volume])?;
@@ -410,21 +339,15 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
         }
         // Delete the dropped half (its cells that nothing else uses go with it).
         for p in pcs {
-            if (o.keep == KeepSide::Positive && !p.positive)
-                || (o.keep == KeepSide::Negative && p.positive)
-            {
+            if (o.keep == KeepSide::Positive && !p.positive) || (o.keep == KeepSide::Negative && p.positive) {
                 topo.kill_cascade(p.volume)?;
             }
         }
     }
     for (v, positive) in untouched {
-        if (o.keep == KeepSide::Positive && !positive) || (o.keep == KeepSide::Negative && positive)
-        {
+        if (o.keep == KeepSide::Positive && !positive) || (o.keep == KeepSide::Negative && positive) {
             // The whole target is on the dropped side.
-            let body = old_bodies
-                .iter()
-                .find(|(_, vs)| vs.contains(&v))
-                .map(|(b, _)| *b);
+            let body = old_bodies.iter().find(|(_, vs)| vs.contains(&v)).map(|(b, _)| *b);
             match body {
                 Some(b) => {
                     topo.kill_cascade(b)?;
@@ -436,11 +359,7 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
             continue;
         }
         out.volumes.push(v);
-        let body = old_bodies
-            .iter()
-            .find(|(_, vs)| vs.contains(&v))
-            .map(|(b, _)| *b)
-            .unwrap_or(v);
+        let body = old_bodies.iter().find(|(_, vs)| vs.contains(&v)).map(|(b, _)| *b).unwrap_or(v);
         if positive {
             out.positive.push(body);
         } else {
@@ -497,17 +416,12 @@ fn sphere_frame<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) -> 
         // (axis, offset of the circle's plane from the centre) of each circle on `s`.
         let mut found: Vec<(Vector3, f64)> = Vec::new();
         match view.shapes().surface_def(sc.surface) {
-            Some(SurfaceDef::Plane(p)) => {
-                found.push((p.frame.z, p.frame.z.dot(p.frame.origin - c)))
-            }
+            Some(SurfaceDef::Plane(p)) => found.push((p.frame.z, p.frame.z.dot(p.frame.origin - c))),
             Some(SurfaceDef::Sphere(o)) => {
                 let d = o.frame.origin - c;
                 let dist = d.norm();
                 if dist > 1e-12 * r {
-                    found.push((
-                        d * (1.0 / dist),
-                        (dist * dist + r * r - o.radius * o.radius) / (2.0 * dist),
-                    ));
+                    found.push((d * (1.0 / dist), (dist * dist + r * r - o.radius * o.radius) / (2.0 * dist)));
                 }
             }
             // A cylinder or cone coaxial with the sphere meets it in circles about the axis.
@@ -530,11 +444,7 @@ fn sphere_frame<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) -> 
                 if (w - u * w.dot(u)).norm() <= 1e-9 * r {
                     // Axial offsets z from the frame origin with (z - t)^2 + (radius + z k)^2 = R^2.
                     let (t, k) = (w.dot(u), co.half_angle.fm_tan());
-                    let (qa, qb, qc) = (
-                        1.0 + k * k,
-                        -2.0 * t + 2.0 * co.radius * k,
-                        t * t + co.radius * co.radius - r * r,
-                    );
+                    let (qa, qb, qc) = (1.0 + k * k, -2.0 * t + 2.0 * co.radius * k, t * t + co.radius * co.radius - r * r);
                     let disc = qb * qb - 4.0 * qa * qc;
                     if disc > 0.0 {
                         for sg in [-1.0, 1.0] {
@@ -574,9 +484,7 @@ fn sphere_frame<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) -> 
                 if (th - half_pi).abs() < 1e-9 && (rho - half_pi).abs() < 1e-9 {
                     return half_pi;
                 }
-                (th - rho)
-                    .abs()
-                    .min((core::f64::consts::PI - th - rho).abs())
+                (th - rho).abs().min((core::f64::consts::PI - th - rho).abs())
             })
             .chain(pole)
             .fold(f64::INFINITY, f64::min)
@@ -621,10 +529,7 @@ fn sample_axial(out: &mut Vec<Vector3>, f: &Frame, rad0: f64, k: f64, c: Point3,
         let e = f.x * a.fm_cos() + f.y * a.fm_sin();
         // q = origin + (rad0 + z k) e + z u; |q - c|^2 = R^2 is a quadratic in z.
         let (we, qa) = (w.dot(e), 1.0 + k * k);
-        let (qb, qc) = (
-            2.0 * (rad0 * k - t - k * we),
-            rad0 * rad0 - 2.0 * rad0 * we + w.dot(w) - r * r,
-        );
+        let (qb, qc) = (2.0 * (rad0 * k - t - k * we), rad0 * rad0 - 2.0 * rad0 * we + w.dot(w) - r * r);
         let disc = qb * qb - 4.0 * qa * qc;
         if disc < 0.0 {
             continue;
@@ -663,10 +568,7 @@ fn sphere_clear_of<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) 
         };
         {
             use sm_geom_api::SurfaceDef as D;
-            if !matches!(
-                view.shapes().surface_def(sc.surface),
-                Some(D::Plane(_) | D::Cylinder(_) | D::Cone(_) | D::Sphere(_))
-            ) {
+            if !matches!(view.shapes().surface_def(sc.surface), Some(D::Plane(_) | D::Cylinder(_) | D::Cone(_) | D::Sphere(_))) {
                 return None;
             }
         }
@@ -703,11 +605,7 @@ fn sphere_clear_of<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) 
 /// nothing: the sphere centre's nearest point on the face's surface lies within `s.radius` (plus
 /// the model tolerance) and on the face, or within the radius of the cap that the sphere cuts
 /// from that surface (`sqrt(R^2 - d^2)`) of its boundary. `None` if every face is clear.
-fn sphere_reaches_face<V: TopologyView + ?Sized>(
-    view: &V,
-    v: EntityId,
-    s: &Sphere,
-) -> Result<Option<EntityId>, BooleanError> {
+fn sphere_reaches_face<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) -> Result<Option<EntityId>, BooleanError> {
     let tol = view.tolerance().linear;
     let cache = faceclass::FaceCache::new();
     for &f in view.volume_faces(v) {
@@ -738,17 +636,11 @@ fn degenerate_split(
     class_b: &[(EntityId, crate::boolean::Class, Point3, Vector3)],
 ) -> BooleanError {
     use crate::boolean::Class;
-    let on = |c: &[(EntityId, Class, Point3, Vector3)]| {
-        c.iter()
-            .any(|x| matches!(x.1, Class::OnSame | Class::OnOpposite))
-    };
+    let on = |c: &[(EntityId, Class, Point3, Vector3)]| c.iter().any(|x| matches!(x.1, Class::OnSame | Class::OnOpposite));
     if on(class_a) || on(class_b) {
         BooleanError::Unsupported("the tool surface coincides with the boundary of the volume")
     } else {
-        BooleanError::ResultInvalid {
-            volume: v,
-            rule: "webcut",
-        }
+        BooleanError::ResultInvalid { volume: v, rule: "webcut" }
     }
 }
 
@@ -757,10 +649,7 @@ enum Closed {
     /// The tool does not cross the volume; it lies on the positive side (`true`) or the negative.
     Untouched(bool),
     /// The volume was split: its pieces with their side, and the cut faces they share.
-    Split {
-        pieces: Vec<(EntityId, bool)>,
-        caps: Vec<EntityId>,
-    },
+    Split { pieces: Vec<(EntityId, bool)>, caps: Vec<EntityId> },
 }
 
 /// Split `v` with a sphere, cone, torus or elliptic tool: close the surface into a solid, imprint
@@ -811,10 +700,7 @@ fn split_closed<E: TopologyEdit + ?Sized>(
     };
     let im = imprint_classify(topo, v, tb.volume)?;
     let all = |c: &[(EntityId, Class, Point3, Vector3)], k: Class| c.iter().all(|x| x.1 == k);
-    if im.no_pieces
-        && ((all(&im.class_a, Class::Out) && all(&im.class_b, Class::Out))
-            || all(&im.class_a, Class::In))
-    {
+    if im.no_pieces && ((all(&im.class_a, Class::Out) && all(&im.class_b, Class::Out)) || all(&im.class_a, Class::In)) {
         // Disjoint, or the volume lies wholly inside the tool.
         let positive = all(&im.class_a, Class::Out);
         if positive && let SurfaceDef::Sphere(s) = def {
@@ -862,45 +748,22 @@ fn split_closed<E: TopologyEdit + ?Sized>(
     topo.kill(v)?;
     topo.kill(tb.volume)?;
     for &f in im.fa_now.iter().chain(&im.fb_now) {
-        if !kept.contains(&f)
-            && topo.is_alive(f)
-            && topo
-                .coboundary(f)
-                .iter()
-                .all(|e| topo.dim_of(e.cell) != Some(Dim::Volume))
-        {
+        if !kept.contains(&f) && topo.is_alive(f) && topo.coboundary(f).iter().all(|e| topo.dim_of(e.cell) != Some(Dim::Volume)) {
             topo.kill_cascade(f)?;
         }
     }
     let scope: Vec<EntityId> = kept.iter().copied().collect();
-    let opts = crate::merge::MergeOptions {
-        tol: None,
-        kinds: crate::merge::MergeKinds {
-            vertex: true,
-            edge: true,
-            face: false,
-        },
-    };
+    let opts = crate::merge::MergeOptions { tol: None, kinds: crate::merge::MergeKinds { vertex: true, edge: true, face: false } };
     crate::merge::merge(topo, &scope, &[], &opts)?;
     if topo.is_alive(tb.body) {
         topo.kill(tb.body)?;
     }
     // Sides from the current orientation of each face.
-    let uses_of = |t: &E,
-                   list: &[(EntityId, Point3, Vector3)]|
-     -> Result<Vec<(EntityId, Side)>, BooleanError> {
+    let uses_of = |t: &E, list: &[(EntityId, Point3, Vector3)]| -> Result<Vec<(EntityId, Side)>, BooleanError> {
         let mut out = Vec::with_capacity(list.len());
         for &(f, pt, n) in list {
-            let (nf, _, _) = geo::face_normal_near(t, f, pt)
-                .ok_or(BooleanError::Unsupported("cannot evaluate a face normal"))?;
-            out.push((
-                f,
-                if nf.dot(n) > 0.0 {
-                    Side::Left
-                } else {
-                    Side::Right
-                },
-            ));
+            let (nf, _, _) = geo::face_normal_near(t, f, pt).ok_or(BooleanError::Unsupported("cannot evaluate a face normal"))?;
+            out.push((f, if nf.dot(n) > 0.0 { Side::Left } else { Side::Right }));
         }
         Ok(out)
     };
@@ -929,10 +792,7 @@ fn split_closed<E: TopologyEdit + ?Sized>(
     for &(cv, _) in &pieces {
         let m = topo.volume_moments(cv)?;
         if m.volume.is_nan() || m.volume <= 0.0 {
-            return Err(BooleanError::ResultInvalid {
-                volume: cv,
-                rule: "webcut",
-            });
+            return Err(BooleanError::ResultInvalid { volume: cv, rule: "webcut" });
         }
     }
     let caps: Vec<EntityId> = caps.into_iter().filter(|&c| topo.is_alive(c)).collect();
@@ -943,12 +803,7 @@ fn split_closed<E: TopologyEdit + ?Sized>(
 }
 
 /// True if the tool's positive side holds the volume (by the side of a face interior point).
-fn side_of_volume<V: TopologyView + ?Sized>(
-    view: &V,
-    v: EntityId,
-    tool: EntityId,
-    lin: f64,
-) -> Result<Option<bool>, BooleanError> {
+fn side_of_volume<V: TopologyView + ?Sized>(view: &V, v: EntityId, tool: EntityId, lin: f64) -> Result<Option<bool>, BooleanError> {
     for &f in view.volume_faces(v) {
         if let Some(s) = try_side_of_face(view, f, tool, lin)? {
             return Ok(Some(s));
@@ -957,12 +812,7 @@ fn side_of_volume<V: TopologyView + ?Sized>(
     Ok(None)
 }
 
-fn try_side_of_face<V: TopologyView + ?Sized>(
-    view: &V,
-    f: EntityId,
-    tool: EntityId,
-    lin: f64,
-) -> Result<Option<bool>, BooleanError> {
+fn try_side_of_face<V: TopologyView + ?Sized>(view: &V, f: EntityId, tool: EntityId, lin: f64) -> Result<Option<bool>, BooleanError> {
     let Some(imp) = view.shapes().implicit(tool) else {
         return Err(BooleanError::Unsupported("the tool has no implicit form"));
     };
@@ -982,15 +832,10 @@ struct Loop {
     edges: Vec<CoedgeSpec>,
 }
 
-fn extract_loops<E: TopologyEdit + ?Sized>(
-    topo: &E,
-    edges: &BTreeSet<EntityId>,
-) -> Result<Vec<Loop>, BooleanError> {
+fn extract_loops<E: TopologyEdit + ?Sized>(topo: &E, edges: &BTreeSet<EntityId>) -> Result<Vec<Loop>, BooleanError> {
     let mut at: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
     for &e in edges {
-        let (s, t) = topo
-            .edge_ends(e)
-            .ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
+        let (s, t) = topo.edge_ends(e).ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
         at.entry(s).or_default().push(e);
         if t != s {
             at.entry(t).or_default().push(e);
@@ -998,9 +843,7 @@ fn extract_loops<E: TopologyEdit + ?Sized>(
     }
     for list in at.values() {
         if list.len() != 2 && !(list.len() == 1) {
-            return Err(BooleanError::Unsupported(
-                "the cut curves branch: they do not form simple closed loops",
-            ));
+            return Err(BooleanError::Unsupported("the cut curves branch: they do not form simple closed loops"));
         }
     }
     let mut used: BTreeSet<EntityId> = BTreeSet::new();
@@ -1009,39 +852,22 @@ fn extract_loops<E: TopologyEdit + ?Sized>(
         if used.contains(&e0) {
             continue;
         }
-        let (s0, t0) = topo
-            .edge_ends(e0)
-            .ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
-        let mut seq = vec![CoedgeSpec {
-            edge: e0,
-            sense: Sense::Forward,
-        }];
+        let (s0, t0) = topo.edge_ends(e0).ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
+        let mut seq = vec![CoedgeSpec { edge: e0, sense: Sense::Forward }];
         used.insert(e0);
         let mut cur = t0;
         while cur != s0 {
-            let next = at
-                .get(&cur)
-                .and_then(|l| l.iter().copied().find(|e| !used.contains(e)));
+            let next = at.get(&cur).and_then(|l| l.iter().copied().find(|e| !used.contains(e)));
             let Some(e) = next else {
-                return Err(BooleanError::Unsupported(
-                    "the cut curves do not close (the tool does not separate the volume)",
-                ));
+                return Err(BooleanError::Unsupported("the cut curves do not close (the tool does not separate the volume)"));
             };
             used.insert(e);
-            let (s, t) = topo
-                .edge_ends(e)
-                .ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
+            let (s, t) = topo.edge_ends(e).ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
             if s == cur {
-                seq.push(CoedgeSpec {
-                    edge: e,
-                    sense: Sense::Forward,
-                });
+                seq.push(CoedgeSpec { edge: e, sense: Sense::Forward });
                 cur = t;
             } else {
-                seq.push(CoedgeSpec {
-                    edge: e,
-                    sense: Sense::Reversed,
-                });
+                seq.push(CoedgeSpec { edge: e, sense: Sense::Reversed });
                 cur = s;
             }
         }
@@ -1056,11 +882,7 @@ fn plane_polygon<E: TopologyEdit + ?Sized>(topo: &E, lp: &Loop, frame: &Frame) -
     for ce in &lp.edges {
         for k in 0..16 {
             let f = k as f64 / 16.0;
-            let fr = if ce.sense == Sense::Forward {
-                f
-            } else {
-                1.0 - f
-            };
+            let fr = if ce.sense == Sense::Forward { f } else { 1.0 - f };
             if let Some(p) = geo::edge_sample(topo, ce.edge, fr) {
                 let l = frame.to_local(p);
                 poly.push([l.x, l.y]);
@@ -1075,9 +897,7 @@ fn point_in_polygon(poly: &[[f64; 2]], q: [f64; 2]) -> bool {
     let n = poly.len();
     for i in 0..n {
         let (a, b) = (poly[i], poly[(i + 1) % n]);
-        if (a[1] > q[1]) != (b[1] > q[1])
-            && q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0]
-        {
+        if (a[1] > q[1]) != (b[1] > q[1]) && q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0] {
             inside = !inside;
         }
     }
@@ -1085,17 +905,7 @@ fn point_in_polygon(poly: &[[f64; 2]], q: [f64; 2]) -> bool {
 }
 
 fn reversed(lp: &Loop) -> Loop {
-    Loop {
-        edges: lp
-            .edges
-            .iter()
-            .rev()
-            .map(|c| CoedgeSpec {
-                edge: c.edge,
-                sense: c.sense.flip(),
-            })
-            .collect(),
-    }
+    Loop { edges: lp.edges.iter().rev().map(|c| CoedgeSpec { edge: c.edge, sense: c.sense.flip() }).collect() }
 }
 
 fn build_plane_caps<E: TopologyEdit + ?Sized>(
@@ -1108,10 +918,7 @@ fn build_plane_caps<E: TopologyEdit + ?Sized>(
     if loops.is_empty() {
         return Err(BooleanError::Unsupported("the tool produced no cut curves"));
     }
-    let polys: Vec<Vec<[f64; 2]>> = loops
-        .iter()
-        .map(|l| plane_polygon(&*topo, l, &plane.frame))
-        .collect();
+    let polys: Vec<Vec<[f64; 2]>> = loops.iter().map(|l| plane_polygon(&*topo, l, &plane.frame)).collect();
     let areas: Vec<f64> = polys.iter().map(|p| crate::poly2::signed_area(p)).collect();
     // Nesting depth and parent (smallest containing loop).
     let n = loops.len();
@@ -1119,11 +926,8 @@ fn build_plane_caps<E: TopologyEdit + ?Sized>(
     let mut depth = vec![0usize; n];
     for i in 0..n {
         let probe = polys[i][0];
-        let mut containers: Vec<usize> = (0..n)
-            .filter(|&j| {
-                j != i && areas[j].abs() > areas[i].abs() && point_in_polygon(&polys[j], probe)
-            })
-            .collect();
+        let mut containers: Vec<usize> =
+            (0..n).filter(|&j| j != i && areas[j].abs() > areas[i].abs() && point_in_polygon(&polys[j], probe)).collect();
         containers.sort_by(|&a, &b| areas[a].abs().total_cmp(&areas[b].abs()));
         depth[i] = containers.len();
         parent[i] = containers.first().copied();
@@ -1134,33 +938,15 @@ fn build_plane_caps<E: TopologyEdit + ?Sized>(
             continue;
         }
         // Outer loop counter-clockwise seen from the plane normal.
-        let outer = if areas[i] >= 0.0 {
-            Loop {
-                edges: loops[i].edges.clone(),
-            }
-        } else {
-            reversed(&loops[i])
-        };
+        let outer = if areas[i] >= 0.0 { Loop { edges: loops[i].edges.clone() } } else { reversed(&loops[i]) };
         let mut rings: Vec<Loop> = vec![outer];
         for j in 0..n {
             if parent[j] == Some(i) && depth[j] == depth[i] + 1 {
-                rings.push(if areas[j] <= 0.0 {
-                    Loop {
-                        edges: loops[j].edges.clone(),
-                    }
-                } else {
-                    reversed(&loops[j])
-                });
+                rings.push(if areas[j] <= 0.0 { Loop { edges: loops[j].edges.clone() } } else { reversed(&loops[j]) });
             }
         }
         let specs: Vec<&[CoedgeSpec]> = rings.iter().map(|r| r.edges.as_slice()).collect();
-        let cap = topo.make_face(
-            &specs,
-            Some(SurfaceCarrier {
-                surface: tool,
-                sense: Sense::Forward,
-            }),
-        )?;
+        let cap = topo.make_face(&specs, Some(SurfaceCarrier { surface: tool, sense: Sense::Forward }))?;
         caps.push(cap);
     }
     Ok(caps)
@@ -1177,22 +963,14 @@ fn cyl_uv(frame: &Frame, p: Point3) -> (f64, f64) {
 
 /// Sample a loop in the cylinder's `(u, v)` with `u` continuous along the loop. Returns the
 /// samples `(u, v, point, coedge index, fraction)`.
-fn cyl_trace<E: TopologyEdit + ?Sized>(
-    topo: &E,
-    lp: &Loop,
-    frame: &Frame,
-) -> Vec<(f64, f64, Point3, usize, f64)> {
+fn cyl_trace<E: TopologyEdit + ?Sized>(topo: &E, lp: &Loop, frame: &Frame) -> Vec<(f64, f64, Point3, usize, f64)> {
     const S: usize = 16;
     let mut out: Vec<(f64, f64, Point3, usize, f64)> = Vec::new();
     let mut prev_u: Option<f64> = None;
     for (ci, ce) in lp.edges.iter().enumerate() {
         for k in 0..=S {
             let f = k as f64 / S as f64;
-            let fr = if ce.sense == Sense::Forward {
-                f
-            } else {
-                1.0 - f
-            };
+            let fr = if ce.sense == Sense::Forward { f } else { 1.0 - f };
             let Some(p) = geo::edge_sample(topo, ce.edge, fr) else {
                 continue;
             };
@@ -1233,20 +1011,13 @@ fn seam_vertex<E: TopologyEdit + ?Sized>(
         let mut prev: Option<(f64, f64)> = None; // (fraction along the edge, ly)
         for k in 0..=S {
             let f = k as f64 / S as f64;
-            let fr = if ce.sense == Sense::Forward {
-                f
-            } else {
-                1.0 - f
-            };
-            let p = geo::edge_sample(topo, ce.edge, fr)
-                .ok_or(BooleanError::Unsupported("a cut edge has no geometry"))?;
+            let fr = if ce.sense == Sense::Forward { f } else { 1.0 - f };
+            let p = geo::edge_sample(topo, ce.edge, fr).ok_or(BooleanError::Unsupported("a cut edge has no geometry"))?;
             let y = ly(p);
             if lx(p) > 0.0 {
                 if y.abs() <= lin {
                     // At (or within tolerance of) the seam: an end vertex of the edge or a split.
-                    let (s, t) = topo
-                        .edge_ends(ce.edge)
-                        .ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
+                    let (s, t) = topo.edge_ends(ce.edge).ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
                     for v in [s, t] {
                         if let Some(q) = geo::vertex_point(topo, v)
                             && geo::dist(q, p) <= lin
@@ -1264,13 +1035,8 @@ fn seam_vertex<E: TopologyEdit + ?Sized>(
                     let (mut ya, _) = (py, y);
                     for _ in 0..100 {
                         let m = 0.5 * (a + b);
-                        let fm = if ce.sense == Sense::Forward {
-                            m
-                        } else {
-                            1.0 - m
-                        };
-                        let pm = geo::edge_sample(topo, ce.edge, fm)
-                            .ok_or(BooleanError::Unsupported("a cut edge has no geometry"))?;
+                        let fm = if ce.sense == Sense::Forward { m } else { 1.0 - m };
+                        let pm = geo::edge_sample(topo, ce.edge, fm).ok_or(BooleanError::Unsupported("a cut edge has no geometry"))?;
                         let ym = ly(pm);
                         if ym * ya > 0.0 {
                             a = m;
@@ -1280,22 +1046,15 @@ fn seam_vertex<E: TopologyEdit + ?Sized>(
                         }
                     }
                     let m = 0.5 * (a + b);
-                    let fm = if ce.sense == Sense::Forward {
-                        m
-                    } else {
-                        1.0 - m
-                    };
-                    let pm = geo::edge_sample(topo, ce.edge, fm)
-                        .ok_or(BooleanError::Unsupported("a cut edge has no geometry"))?;
+                    let fm = if ce.sense == Sense::Forward { m } else { 1.0 - m };
+                    let pm = geo::edge_sample(topo, ce.edge, fm).ok_or(BooleanError::Unsupported("a cut edge has no geometry"))?;
                     return split_edge_at_point(topo, ce.edge, pm, edges);
                 }
             }
             prev = Some((f, y));
         }
     }
-    Err(BooleanError::Unsupported(
-        "a cut loop around the cylinder has no seam crossing",
-    ))
+    Err(BooleanError::Unsupported("a cut loop around the cylinder has no seam crossing"))
 }
 
 /// Split `edge` at the point `p` of it (a new vertex); the cut-edge set is updated.
@@ -1308,9 +1067,7 @@ fn split_edge_at_point<E: TopologyEdit + ?Sized>(
     let Some((c, cc)) = geo::edge_curve(&*topo, edge) else {
         return Err(BooleanError::Unsupported("a cut edge has no curve"));
     };
-    let (_, t) = crate::cc::dist_to_range(c, cc.range, p).ok_or(BooleanError::Unsupported(
-        "cannot place a vertex on a cut edge",
-    ))?;
+    let (_, t) = crate::cc::dist_to_range(c, cc.range, p).ok_or(BooleanError::Unsupported("cannot place a vertex on a cut edge"))?;
     let v = topo.make_vertex(p)?;
     let [a, b] = topo.split_edge(edge, v, t)?;
     edges.remove(&edge);
@@ -1319,22 +1076,9 @@ fn split_edge_at_point<E: TopologyEdit + ?Sized>(
     Ok(v)
 }
 
-fn rotate_to_start<E: TopologyEdit + ?Sized>(
-    topo: &E,
-    lp: &Loop,
-    v: EntityId,
-) -> Result<Loop, BooleanError> {
-    let tail = |c: &CoedgeSpec| -> Option<EntityId> {
-        topo.edge_ends(c.edge)
-            .map(|(s, t)| if c.sense == Sense::Forward { s } else { t })
-    };
-    let i = lp
-        .edges
-        .iter()
-        .position(|c| tail(c) == Some(v))
-        .ok_or(BooleanError::Unsupported(
-            "the seam vertex is not on the loop",
-        ))?;
+fn rotate_to_start<E: TopologyEdit + ?Sized>(topo: &E, lp: &Loop, v: EntityId) -> Result<Loop, BooleanError> {
+    let tail = |c: &CoedgeSpec| -> Option<EntityId> { topo.edge_ends(c.edge).map(|(s, t)| if c.sense == Sense::Forward { s } else { t }) };
+    let i = lp.edges.iter().position(|c| tail(c) == Some(v)).ok_or(BooleanError::Unsupported("the seam vertex is not on the loop"))?;
     let mut e = lp.edges.clone();
     e.rotate_left(i);
     Ok(Loop { edges: e })
@@ -1364,11 +1108,7 @@ fn build_cylinder_caps<E: TopologyEdit + ?Sized>(
         let v = seam_vertex(topo, &loops[i], &frame, edges)?;
         seam_of.insert(i, v);
     }
-    let loops = if essential_idx.is_empty() {
-        loops
-    } else {
-        extract_loops(&*topo, edges)?
-    };
+    let loops = if essential_idx.is_empty() { loops } else { extract_loops(&*topo, edges)? };
     // Re-identify the essential loops after the splits (same order of discovery is not
     // guaranteed): they are the loops that contain a seam vertex.
     let seam_vs: BTreeSet<EntityId> = seam_of.values().copied().collect();
@@ -1378,21 +1118,10 @@ fn build_cylinder_caps<E: TopologyEdit + ?Sized>(
     for (i, lp) in loops.iter().enumerate() {
         let tr = cyl_trace(&*topo, lp, &frame);
         if winding(&tr).abs() > 0.5 {
-            let verts: BTreeSet<EntityId> = lp
-                .edges
-                .iter()
-                .flat_map(|c| {
-                    topo.edge_ends(c.edge)
-                        .map(|(s, t)| [s, t])
-                        .into_iter()
-                        .flatten()
-                })
-                .collect();
-            let sv = verts
-                .iter()
-                .copied()
-                .find(|v| seam_vs.contains(v))
-                .ok_or(BooleanError::Unsupported("lost the seam vertex of a loop"))?;
+            let verts: BTreeSet<EntityId> =
+                lp.edges.iter().flat_map(|c| topo.edge_ends(c.edge).map(|(s, t)| [s, t]).into_iter().flatten()).collect();
+            let sv =
+                verts.iter().copied().find(|v| seam_vs.contains(v)).ok_or(BooleanError::Unsupported("lost the seam vertex of a loop"))?;
             let mean_v = tr.iter().map(|x| x.1).sum::<f64>() / tr.len() as f64;
             bands.push((mean_v, i, sv));
         } else {
@@ -1419,49 +1148,24 @@ fn build_cylinder_caps<E: TopologyEdit + ?Sized>(
         }
         // The seam edge between the two seam vertices, along the generator at u = 0.
         let (p_lo, p_hi) = (
-            geo::vertex_point(&*topo, lo.2)
-                .ok_or(BooleanError::Unsupported("vertex without point"))?,
-            geo::vertex_point(&*topo, hi.2)
-                .ok_or(BooleanError::Unsupported("vertex without point"))?,
+            geo::vertex_point(&*topo, lo.2).ok_or(BooleanError::Unsupported("vertex without point"))?,
+            geo::vertex_point(&*topo, hi.2).ok_or(BooleanError::Unsupported("vertex without point"))?,
         );
         let origin = frame.origin + frame.x * cyl.radius;
         let line = Line::new(origin, frame.z)?;
-        let handle = topo
-            .shapes_mut()?
-            .add_curve(sm_geom_api::CurveDef::Line(line))?;
+        let handle = topo.shapes_mut()?.add_curve(sm_geom_api::CurveDef::Line(line))?;
         let (t_lo, t_hi) = ((p_lo - origin).dot(frame.z), (p_hi - origin).dot(frame.z));
-        let seam = topo.make_edge(
-            lo.2,
-            hi.2,
-            Some(CurveCarrier {
-                curve: handle,
-                range: Interval::new(t_lo, t_hi),
-                sense: Sense::Forward,
-            }),
-        )?;
+        let seam =
+            topo.make_edge(lo.2, hi.2, Some(CurveCarrier { curve: handle, range: Interval::new(t_lo, t_hi), sense: Sense::Forward }))?;
         let mut ring: Vec<CoedgeSpec> = a.edges.clone();
-        ring.push(CoedgeSpec {
-            edge: seam,
-            sense: Sense::Forward,
-        });
+        ring.push(CoedgeSpec { edge: seam, sense: Sense::Forward });
         ring.extend(b.edges.iter().copied());
-        ring.push(CoedgeSpec {
-            edge: seam,
-            sense: Sense::Reversed,
-        });
-        let cap = topo.make_face(
-            &[&ring],
-            Some(SurfaceCarrier {
-                surface: tool,
-                sense: Sense::Forward,
-            }),
-        )?;
+        ring.push(CoedgeSpec { edge: seam, sense: Sense::Reversed });
+        let cap = topo.make_face(&[&ring], Some(SurfaceCarrier { surface: tool, sense: Sense::Forward }))?;
         caps.push(cap);
     }
     if !contractible.is_empty() {
-        return Err(BooleanError::Unsupported(
-            "the cylinder tool cuts a patch that does not wrap around it (not available yet)",
-        ));
+        return Err(BooleanError::Unsupported("the cylinder tool cuts a patch that does not wrap around it (not available yet)"));
     }
     Ok(caps)
 }
@@ -1469,11 +1173,7 @@ fn build_cylinder_caps<E: TopologyEdit + ?Sized>(
 /// Cubit `nomerge` for one cap: the volume on the cap's right gets its own copy of the face, of
 /// the edges around it and of the vertices where only its own edges meet, so the two pieces
 /// share no cell. Returns the new cap.
-fn unmerge_cap<E: TopologyEdit + ?Sized>(
-    topo: &mut E,
-    cap: EntityId,
-    right_volume: EntityId,
-) -> Result<EntityId, BooleanError> {
+fn unmerge_cap<E: TopologyEdit + ?Sized>(topo: &mut E, cap: EntityId, right_volume: EntityId) -> Result<EntityId, BooleanError> {
     let left_volume = match topo.face_sides(cap).map(|s| s.left) {
         Some(sm_topo_api::Region::Volume(v)) => Some(v),
         _ => None,
@@ -1497,13 +1197,10 @@ fn unmerge_cap<E: TopologyEdit + ?Sized>(
             topo.unmerge_edge(e, &users)?;
         }
     }
-    let edges_of = |t: &E, faces: &mut dyn Iterator<Item = EntityId>| -> BTreeSet<EntityId> {
-        faces.flat_map(|f| t.face_edges(f).to_vec()).collect()
-    };
+    let edges_of =
+        |t: &E, faces: &mut dyn Iterator<Item = EntityId>| -> BTreeSet<EntityId> { faces.flat_map(|f| t.face_edges(f).to_vec()).collect() };
     let pos_edges = edges_of(&*topo, &mut pos_faces.iter().copied());
-    let mut neg_faces: Vec<EntityId> = left_volume
-        .map(|v| topo.volume_faces(v).to_vec())
-        .unwrap_or_default();
+    let mut neg_faces: Vec<EntityId> = left_volume.map(|v| topo.volume_faces(v).to_vec()).unwrap_or_default();
     neg_faces.push(cap);
     let neg_edges = edges_of(&*topo, &mut neg_faces.into_iter());
     let mut verts: BTreeSet<EntityId> = BTreeSet::new();
@@ -1540,20 +1237,10 @@ mod tests {
         let (p, n) = (Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0));
         let row = |c| (v, c, p, n);
         let plain = [row(Class::In), row(Class::Out)];
-        assert_eq!(
-            degenerate_split(v, &plain, &plain),
-            BooleanError::ResultInvalid {
-                volume: v,
-                rule: "webcut"
-            }
-        );
+        assert_eq!(degenerate_split(v, &plain, &plain), BooleanError::ResultInvalid { volume: v, rule: "webcut" });
         for c in [Class::OnSame, Class::OnOpposite] {
-            assert!(
-                matches!(degenerate_split(v, &[row(c)], &plain), BooleanError::Unsupported(m) if m.contains("coincides"))
-            );
-            assert!(
-                matches!(degenerate_split(v, &plain, &[row(c)]), BooleanError::Unsupported(m) if m.contains("coincides"))
-            );
+            assert!(matches!(degenerate_split(v, &[row(c)], &plain), BooleanError::Unsupported(m) if m.contains("coincides")));
+            assert!(matches!(degenerate_split(v, &plain, &[row(c)]), BooleanError::Unsupported(m) if m.contains("coincides")));
         }
     }
 
@@ -1562,15 +1249,10 @@ mod tests {
     #[test]
     fn sphere_clear_of_declines_for_a_composite_face() {
         use sm_geom_api::{CurveDef, Interval, Line};
-        use sm_topo_api::{
-            CellComplex, FaceCut, InnerLoopAssign, OpId, Overlay, Sense, TopologyEdit, fixtures,
-        };
+        use sm_topo_api::{CellComplex, FaceCut, InnerLoopAssign, OpId, Overlay, Sense, TopologyEdit, fixtures};
         use std::sync::Arc;
         let mut t = CellComplex::new();
-        let b = fixtures::with_op(&mut t, OpId(1), |t| {
-            fixtures::brick(t, Point3::new(0.0, 0.0, 0.0), [1.0; 3])
-        })
-        .unwrap();
+        let b = fixtures::with_op(&mut t, OpId(1), |t| fixtures::brick(t, Point3::new(0.0, 0.0, 0.0), [1.0; 3])).unwrap();
         // The top face split by a chord into two coplanar halves, both in the one volume.
         let halves = fixtures::with_op(&mut t, OpId(2), |t| {
             let line = Line::new(Point3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 1.0, 0.0)).unwrap();
@@ -1578,11 +1260,7 @@ mod tests {
             let chord = t.make_edge(
                 b.vertices[4],
                 b.vertices[7],
-                Some(CurveCarrier {
-                    curve,
-                    range: Interval::new(0.0, 2f64.sqrt()),
-                    sense: Sense::Forward,
-                }),
+                Some(CurveCarrier { curve, range: Interval::new(0.0, 2f64.sqrt()), sense: Sense::Forward }),
             )?;
             Ok(t.split_face(b.faces[5], FaceCut::Chord { edge: chord }, InnerLoopAssign::None)?)
         })

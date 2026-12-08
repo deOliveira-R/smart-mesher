@@ -49,11 +49,7 @@ pub struct RefineOptions {
 
 impl Default for RefineOptions {
     fn default() -> Self {
-        Self {
-            min_angle: 20.0,
-            size_factor: 1.0,
-            max_points: 2_000_000,
-        }
+        Self { min_angle: 20.0, size_factor: 1.0, max_points: 2_000_000 }
     }
 }
 

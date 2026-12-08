@@ -29,8 +29,8 @@ use sm_topo_api::Sense;
 use std::collections::BTreeMap;
 
 use crate::decode::check_closed;
-use crate::work::Meter;
 use crate::model::{Coedge, CurveRec, Edge, Face, Note, NoteCode, Solid, SurfaceRec, Vertex};
+use crate::work::Meter;
 
 /// Number of faces a closed face is split into.
 pub(crate) const PIECES: usize = 4;
@@ -132,7 +132,11 @@ pub(crate) fn split_closed_nurbs(solid: &mut Solid, tol: f64, notes: &mut Vec<No
 }
 
 fn left_as_is(id: u64, why: &str) -> Note {
-    Note::warn(NoteCode::SplitClosedFace, format!("face #{id} lies on a closed NURBS surface that was left as is ({why}); its area and volume integrals may be wrong"), vec![id])
+    Note::warn(
+        NoteCode::SplitClosedFace,
+        format!("face #{id} lies on a closed NURBS surface that was left as is ({why}); its area and volume integrals may be wrong"),
+        vec![id],
+    )
 }
 
 /// Replace every coedge on a dead edge by the coedges of its live pieces.
@@ -167,7 +171,11 @@ fn closed_dir(s: &NurbsSurface, tol: f64) -> Option<Dir> {
     let along = |a: Interval, b: Interval, flip: bool| {
         (0..=8).all(|k| {
             let x = b.lo + b.len() * k as f64 / 8.0;
-            let (p0, p1) = if flip { (s.jet(Uv::new(x, a.lo)).p, s.jet(Uv::new(x, a.hi)).p) } else { (s.jet(Uv::new(a.lo, x)).p, s.jet(Uv::new(a.hi, x)).p) };
+            let (p0, p1) = if flip {
+                (s.jet(Uv::new(x, a.lo)).p, s.jet(Uv::new(x, a.hi)).p)
+            } else {
+                (s.jet(Uv::new(a.lo, x)).p, s.jet(Uv::new(a.hi, x)).p)
+            };
             (p0 - p1).norm() <= tol
         })
     };
@@ -290,7 +298,9 @@ fn local_project(surf: &dyn ParametricSurface, p: Point3, uv0: Uv, tol: f64, met
     let dom = surf.domain();
     let (du, dv) = (1e-6 * dom.u.range.len(), 1e-6 * dom.v.range.len());
     let starts = [(-du, 0.0), (du, 0.0), (0.0, -dv), (0.0, dv)];
-    starts.iter().find_map(|&(a, b)| newton(surf, p, Uv::new(dom.u.range.clamp(stalled.u + a), dom.v.range.clamp(stalled.v + b)), tol, meter).0)
+    starts
+        .iter()
+        .find_map(|&(a, b)| newton(surf, p, Uv::new(dom.u.range.clamp(stalled.u + a), dom.v.range.clamp(stalled.v + b)), tol, meter).0)
 }
 
 /// One Gauss-Newton run: the projection when it lands within `tol`, and where the run ended.
@@ -365,7 +375,11 @@ impl Proj<'_> {
         // No seed: a seed on the far side of a kink would trap the search in a local minimum.
         let uv = self.surf.project(p, None).map_err(|e| e.to_string())?.uv;
         // A global result can stall on a kink line; polish it from either side.
-        Ok(if (self.surf.jet(uv).p - p).norm() > self.tol { local_project(self.surf, p, uv, self.tol, self.meter).unwrap_or(uv) } else { uv })
+        Ok(if (self.surf.jet(uv).p - p).norm() > self.tol {
+            local_project(self.surf, p, uv, self.tol, self.meter).unwrap_or(uv)
+        } else {
+            uv
+        })
     }
 }
 
@@ -410,7 +424,14 @@ struct Hits {
 /// the end points that lie on one (a boundary vertex on a generator is the crossing, and the
 /// sign test on interior samples cannot see it), and the edge's samples. Samples are projected in traversal order (`backward`: from the high
 /// end), the first from `seed` (the previous edge's last sample), each next from its neighbour.
-fn crossings(proj: &mut Proj, curve: &dyn sm_geom_api::ParametricCurve, range: Interval, us: &[f64], seed: Option<Uv>, backward: bool) -> Result<(Hits, Track), String> {
+fn crossings(
+    proj: &mut Proj,
+    curve: &dyn sm_geom_api::ParametricCurve,
+    range: Interval,
+    us: &[f64],
+    seed: Option<Uv>,
+    backward: bool,
+) -> Result<(Hits, Track), String> {
     let ts: Vec<f64> = (0..SAMPLES).map(|i| range.lo + range.len() * (i as f64 + 0.5) / SAMPLES as f64).collect();
     let mut uvs: Vec<Uv> = vec![Uv::new(0.0, 0.0); SAMPLES];
     let mut prev = seed;
@@ -446,7 +467,8 @@ fn crossings(proj: &mut Proj, curve: &dyn sm_geom_api::ParametricCurve, range: I
             let (mut ta, mut tb, mut uva) = (ts[i], ts[i + 1], uvs[i]);
             for _ in 0..80 {
                 let tm = 0.5 * (ta + tb);
-                let uvm = local_project(surf, curve.eval(tm), uva, tol, meter).ok_or("projection failed while locating a generator crossing")?;
+                let uvm =
+                    local_project(surf, curve.eval(tm), uva, tol, meter).ok_or("projection failed while locating a generator crossing")?;
                 if (uvm.u - uk) * da > 0.0 {
                     (ta, uva) = (tm, uvm);
                 } else {
@@ -491,7 +513,14 @@ fn expand(sub: &BTreeMap<usize, Vec<usize>>, c: Coedge) -> Vec<Coedge> {
 /// Split face `fi` of `s` in place. Returns the pieces after the first (which replaces the face
 /// in its slot) and records the cut edges, now dead, in `children`. On failure everything the
 /// attempt appended is truncated away and nothing else has changed.
-fn try_split(s: &mut Solid, fi: usize, dir: Dir, tol: f64, children: &mut BTreeMap<usize, Vec<usize>>, meter: &Meter) -> Result<Vec<Face>, String> {
+fn try_split(
+    s: &mut Solid,
+    fi: usize,
+    dir: Dir,
+    tol: f64,
+    children: &mut BTreeMap<usize, Vec<usize>>,
+    meter: &Meter,
+) -> Result<Vec<Face>, String> {
     let lens = (s.vertices.len(), s.curves.len(), s.edges.len(), s.surfaces.len());
     let r = split_face(s, fi, dir, tol, children, meter);
     if r.is_err() {
@@ -503,7 +532,14 @@ fn try_split(s: &mut Solid, fi: usize, dir: Dir, tol: f64, children: &mut BTreeM
     r
 }
 
-fn split_face(s: &mut Solid, fi: usize, dir: Dir, tol: f64, children: &mut BTreeMap<usize, Vec<usize>>, meter: &Meter) -> Result<Vec<Face>, String> {
+fn split_face(
+    s: &mut Solid,
+    fi: usize,
+    dir: Dir,
+    tol: f64,
+    children: &mut BTreeMap<usize, Vec<usize>>,
+    meter: &Meter,
+) -> Result<Vec<Face>, String> {
     let face = s.faces[fi].clone();
     let SurfaceDef::Nurbs(orig) = &s.surfaces[face.surface].def else { return Err("not a NURBS surface".into()) };
     let orig = orig.clone();
@@ -511,7 +547,10 @@ fn split_face(s: &mut Solid, fi: usize, dir: Dir, tol: f64, children: &mut BTree
     let (ulo, uhi) = (base.knots_u[base.degree_u], base.knots_u[base.nu]);
     let us: Vec<f64> = (1..PIECES).map(|k| ulo + (uhi - ulo) * k as f64 / PIECES as f64).collect();
     let (base_pieces, gen_curves) = cut(&base, &us)?;
-    let piece_defs: Vec<SurfaceDef> = base_pieces.into_iter().map(|bp| Ok(SurfaceDef::Nurbs(if dir == Dir::U { bp } else { transpose(&bp)? }))).collect::<Result<_, String>>()?;
+    let piece_defs: Vec<SurfaceDef> = base_pieces
+        .into_iter()
+        .map(|bp| Ok(SurfaceDef::Nurbs(if dir == Dir::U { bp } else { transpose(&bp)? })))
+        .collect::<Result<_, String>>()?;
     let lp = face.loops[0].clone();
     let seam = seam_pair(&face).ok_or("no seam pair")?;
     if lp.iter().filter(|c| c.edge == seam).count() != 2 {
@@ -598,7 +637,15 @@ fn split_face(s: &mut Solid, fi: usize, dir: Dir, tol: f64, children: &mut BTree
             } else {
                 (if i == m { e.start } else { vtx(i + 1) }, if i == 0 { e.end } else { vtx(i) })
             };
-            let ne = Edge { id: e.id, start, end, curve: e.curve, range: Interval::new(bounds[i], bounds[i + 1]), sense: e.sense, merged: if i == 0 { e.merged.clone() } else { Vec::new() } };
+            let ne = Edge {
+                id: e.id,
+                start,
+                end,
+                curve: e.curve,
+                range: Interval::new(bounds[i], bounds[i + 1]),
+                sense: e.sense,
+                merged: if i == 0 { e.merged.clone() } else { Vec::new() },
+            };
             asc.push(s.edges.len());
             s.edges.push(ne);
         }
@@ -695,7 +742,13 @@ fn split_face(s: &mut Solid, fi: usize, dir: Dir, tol: f64, children: &mut BTree
             s.surfaces.push(SurfaceRec { id: sid, def });
         }
     }
-    let mut pieces = piece_loops.into_iter().enumerate().map(|(p, l)| Face { id: face.id, surface: surf_ix[p], sense: face.sense, loops: vec![l], shell: face.shell });
+    let mut pieces = piece_loops.into_iter().enumerate().map(|(p, l)| Face {
+        id: face.id,
+        surface: surf_ix[p],
+        sense: face.sense,
+        loops: vec![l],
+        shell: face.shell,
+    });
     if let Some(f0) = pieces.next() {
         s.faces[fi] = f0;
     }
@@ -710,7 +763,17 @@ mod tests {
     /// quarter-circle based circle, two rows.
     fn cylinder() -> NurbsSurface {
         let w = core::f64::consts::FRAC_1_SQRT_2;
-        let ring = [(1.0, 0.0, 1.0), (1.0, 1.0, w), (0.0, 1.0, 1.0), (-1.0, 1.0, w), (-1.0, 0.0, 1.0), (-1.0, -1.0, w), (0.0, -1.0, 1.0), (1.0, -1.0, w), (1.0, 0.0, 1.0)];
+        let ring = [
+            (1.0, 0.0, 1.0),
+            (1.0, 1.0, w),
+            (0.0, 1.0, 1.0),
+            (-1.0, 1.0, w),
+            (-1.0, 0.0, 1.0),
+            (-1.0, -1.0, w),
+            (0.0, -1.0, 1.0),
+            (1.0, -1.0, w),
+            (1.0, 0.0, 1.0),
+        ];
         let mut control = Vec::new();
         let mut weights = Vec::new();
         for (x, y, wt) in ring {

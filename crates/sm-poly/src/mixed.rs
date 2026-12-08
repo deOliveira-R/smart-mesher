@@ -101,8 +101,7 @@ pub(crate) fn split(src: &dyn MeshRead) -> Result<Option<Mixed<'_>>, PolyError> 
     }
     for c in (0..nc).filter(|&c| is_tet(src, c)) {
         let ci = CellIx::new(c);
-        let sfs: Vec<SignedFace> =
-            src.cell_faces(ci).iter().map(|sf| SignedFace::new(FaceIx(prov[sf.face().get()]), sf.side())).collect();
+        let sfs: Vec<SignedFace> = src.cell_faces(ci).iter().map(|sf| SignedFace::new(FaceIx(prov[sf.face().get()]), sf.side())).collect();
         let cell = b.add_cell(&sfs, src.cell_corners(ci))?;
         b.set_class(MeshEntityRef::Cell(cell), src.cell_class(ci))?;
     }
@@ -135,8 +134,7 @@ impl Mixed<'_> {
     /// Add the non-tet cells to the dual `d` of the sub-mesh; returns how many were added.
     pub(crate) fn stitch(&self, d: &mut PolyData, prep: &Prep<'_>, resolver: &dyn EdgeResolver) -> Result<usize, PolyError> {
         let full = self.full;
-        let (nv, nf, nc) =
-            (full.count(MeshEntityKind::Vertex), full.count(MeshEntityKind::Face), full.count(MeshEntityKind::Cell));
+        let (nv, nf, nc) = (full.count(MeshEntityKind::Vertex), full.count(MeshEntityKind::Face), full.count(MeshEntityKind::Cell));
         let lost = PolyError::Mixed;
         // Point numbers of the transition triangles' centroids and edge midpoints.
         let mut tri_of_pt: BTreeMap<u32, u32> = BTreeMap::new();

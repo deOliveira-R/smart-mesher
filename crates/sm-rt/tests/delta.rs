@@ -10,10 +10,11 @@ use sm_mesh_api::reference::hex_block;
 use sm_mesh_api::{CellIx, MeshRead, SerialAlloc};
 use sm_rt::{MeshTracker, MeshTrackerBuilder, load_image, read_smrt};
 use sm_rt_api::{
-    BuildInput, BuildOptions, CacheImage, ComplementPolicy, FlightInput, FlightOptions, Located, ModePolicy, NodeId, NodeKind, RegionId, RegionRule, RtError, Scratch,
-    SectionTag, SegmentScale, StepEnd, TraceEnd, TraceOptions, TrackMode, Tracker, TrackerBuilder, TrackerCaps, validate_partition,
+    BuildInput, BuildOptions, CacheImage, ComplementPolicy, FlightInput, FlightOptions, Located, ModePolicy, NodeId, NodeKind, RegionId,
+    RegionRule, RtError, Scratch, SectionTag, SegmentScale, StepEnd, TraceEnd, TraceOptions, TrackMode, Tracker, TrackerBuilder,
+    TrackerCaps, validate_partition,
 };
-use sm_testkit::meshes::{hex_block_two_volumes, mixed_transition, with_sets, SetSpec};
+use sm_testkit::meshes::{SetSpec, hex_block_two_volumes, mixed_transition, with_sets};
 
 fn cell_bbox(m: &dyn MeshRead, c: usize) -> [f64; 6] {
     let co = m.coords();
@@ -41,7 +42,8 @@ fn meets(m: &dyn MeshRead, c: usize, bx: &[f64; 6], pad: f64) -> bool {
     for (n, d) in &poly.planes {
         let mut all_out = true;
         for i in 0..8 {
-            let x = [if i & 1 == 0 { bx[0] } else { bx[3] }, if i & 2 == 0 { bx[1] } else { bx[4] }, if i & 4 == 0 { bx[2] } else { bx[5] }];
+            let x =
+                [if i & 1 == 0 { bx[0] } else { bx[3] }, if i & 2 == 0 { bx[1] } else { bx[4] }, if i & 4 == 0 { bx[2] } else { bx[5] }];
             if dot(*n, x) - d <= pad {
                 all_out = false;
             }
@@ -76,7 +78,8 @@ fn checker_block(n: u32) -> sm_testkit::meshes::MeshFixture {
             }
         }
     }
-    let specs: Vec<SetSpec> = sets.into_iter().enumerate().map(|(m, cs)| SetSpec::new(&format!("m{m}"), sm_mesh_api::SetMembers::Cells(cs))).collect();
+    let specs: Vec<SetSpec> =
+        sets.into_iter().enumerate().map(|(m, cs)| SetSpec::new(&format!("m{m}"), sm_mesh_api::SetMembers::Cells(cs))).collect();
     with_sets(base, &specs).unwrap()
 }
 
@@ -200,7 +203,14 @@ struct SegLog {
 }
 
 /// Run a flight to its end collecting the segments (majorants all 1).
-fn fly(t: &MeshTracker, p: Point3, d: [f64; 3], mode: ModePolicy, scale: SegmentScale, sc: &mut Scratch) -> (Vec<SegLog>, Option<TraceEnd>, f64) {
+fn fly(
+    t: &MeshTracker,
+    p: Point3,
+    d: [f64; 3],
+    mode: ModePolicy,
+    scale: SegmentScale,
+    sc: &mut Scratch,
+) -> (Vec<SegLog>, Option<TraceEnd>, f64) {
     let view = t.majorant_view().unwrap();
     let n = view.hierarchy().node_count();
     let maj = vec![1.0; n];
@@ -214,7 +224,14 @@ fn fly(t: &MeshTracker, p: Point3, d: [f64; 3], mode: ModePolicy, scale: Segment
         let s = cur.next_segment(view, input, &mut st, sc).unwrap();
         if let Some(s) = &s {
             let bx = h.node(s.node).unwrap().bounds;
-            let inside = |p: Point3| p.x >= bx.lo.x - 1e-9 && p.x <= bx.hi.x + 1e-9 && p.y >= bx.lo.y - 1e-9 && p.y <= bx.hi.y + 1e-9 && p.z >= bx.lo.z - 1e-9 && p.z <= bx.hi.z + 1e-9;
+            let inside = |p: Point3| {
+                p.x >= bx.lo.x - 1e-9
+                    && p.x <= bx.hi.x + 1e-9
+                    && p.y >= bx.lo.y - 1e-9
+                    && p.y <= bx.hi.y + 1e-9
+                    && p.z >= bx.lo.z - 1e-9
+                    && p.z <= bx.hi.z + 1e-9
+            };
             assert!(inside(before), "segment start outside its node box");
             if s.mode == TrackMode::Delta {
                 assert!(inside(st.pos), "delta segment end outside its node box: {:?} {:?}", st.pos, bx);
@@ -595,7 +612,14 @@ fn acc10_determinism_partition_bytes_and_batch() {
         let s1 = sm_testkit::determinism::check(1, 4, |th| {
             let pool = rayon::ThreadPoolBuilder::new().num_threads(th).build().unwrap();
             let s = pool.install(|| run.batch(n, 99, &src));
-            (s.fingerprint, s.absorbed, s.tentative, s.rejected, s.track.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), s.coll.iter().map(|x| x.to_bits()).collect::<Vec<_>>())
+            (
+                s.fingerprint,
+                s.absorbed,
+                s.tentative,
+                s.rejected,
+                s.track.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                s.coll.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+            )
         })
         .unwrap();
         assert!(s1.1 > 0);
@@ -613,7 +637,10 @@ fn acc10_w3a_trace_bundle_unchanged_for_hierarchy_less_fixtures() {
     let rays: Vec<sm_geom_api::Ray> = (0..20_000)
         .map(|_| {
             let (d, _, _) = random_frame(&mut r);
-            sm_geom_api::Ray { origin: p3([-1.0 + 8.0 * unit01(&mut r), -1.0 + 8.0 * unit01(&mut r), -1.0 + 8.0 * unit01(&mut r)]), dir: v3(d) }
+            sm_geom_api::Ray {
+                origin: p3([-1.0 + 8.0 * unit01(&mut r), -1.0 + 8.0 * unit01(&mut r), -1.0 + 8.0 * unit01(&mut r)]),
+                dir: v3(d),
+            }
         })
         .collect();
     let a = plain.trace_bundle(&rays, &TraceOptions::default()).unwrap();

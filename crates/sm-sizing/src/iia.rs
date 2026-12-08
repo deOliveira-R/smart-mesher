@@ -93,10 +93,7 @@
 
 use rayon::prelude::*;
 use sm_core::EntityId;
-use sm_scheme_api::{
-    ConstraintId, Firmness, Infeasible, IntervalConstraint, IntervalSolver, Origin,
-    Record, ReferenceIntervalSolver, Rel,
-};
+use sm_scheme_api::{ConstraintId, Firmness, Infeasible, IntervalConstraint, IntervalSolver, Origin, Record, ReferenceIntervalSolver, Rel};
 
 /// Scale of the integer deviation keys: `2^40`.
 const KEY_SCALE: f64 = 1_099_511_627_776.0;
@@ -210,11 +207,7 @@ fn cmp_obj(
 /// count of 0 counts as a violation. A zero count is reported as the first constraint that
 /// mentions that edge (counts are at least 1 by definition, so no row states the rule itself);
 /// if none mentions it, the first constraint, or `ConstraintId(0)` for an empty list.
-pub fn first_violation(
-    edges: &[EntityId],
-    constraints: &[Record<IntervalConstraint>],
-    counts: &[u32],
-) -> Option<ConstraintId> {
+pub fn first_violation(edges: &[EntityId], constraints: &[Record<IntervalConstraint>], counts: &[u32]) -> Option<ConstraintId> {
     let at = |e: &EntityId| edges.binary_search(e).ok().map(|i| i64::from(counts[i]));
     for r in constraints {
         let ok = match &r.item {
@@ -266,19 +259,14 @@ pub fn first_violation(
         // (or `ConstraintId(0)` for an empty list) stands in for the implicit "count >= 1" rule.
         let e = edges.get(z);
         let mentions = |item: &IntervalConstraint| match item {
-            IntervalConstraint::Fixed { edge, .. }
-            | IntervalConstraint::Goal { edge, .. }
-            | IntervalConstraint::Range { edge, .. } => Some(edge) == e,
+            IntervalConstraint::Fixed { edge, .. } | IntervalConstraint::Goal { edge, .. } | IntervalConstraint::Range { edge, .. } => {
+                Some(edge) == e
+            }
             IntervalConstraint::Linear { terms, .. } => terms.iter().any(|t| Some(&t.0) == e),
             IntervalConstraint::EvenSum { edges: es } => es.iter().any(|x| Some(x) == e),
             _ => false,
         };
-        return constraints
-            .iter()
-            .find(|r| mentions(&r.item))
-            .or(constraints.first())
-            .map(|r| r.id)
-            .or(Some(ConstraintId(0)));
+        return constraints.iter().find(|r| mentions(&r.item)).or(constraints.first()).map(|r| r.id).or(Some(ConstraintId(0)));
     }
     None
 }
@@ -502,9 +490,7 @@ impl<'a> Search<'a> {
             use_max: true,
             order: 0,
             dense: {
-                let mut d: Vec<u32> = (0..p.rows.len() as u32)
-                    .filter(|&r| p.nvar > SMALL_VARS && p.rows[r as usize].len >= 4)
-                    .collect();
+                let mut d: Vec<u32> = (0..p.rows.len() as u32).filter(|&r| p.nvar > SMALL_VARS && p.rows[r as usize].len >= 4).collect();
                 d.sort_by_key(|&r| std::cmp::Reverse(p.rows[r as usize].len));
                 d.truncate(4);
                 d
@@ -646,28 +632,19 @@ impl<'a> Search<'a> {
             for &v in vars {
                 base.push(self.argmin_sum(v as usize, dom[v as usize].0, dom[v as usize].1));
             }
-            let counted: u128 =
-                vars.iter().map(|&v| self.lb(v as usize, dom[v as usize].0, dom[v as usize].1).1).sum();
+            let counted: u128 = vars.iter().map(|&v| self.lb(v as usize, dom[v as usize].0, dom[v as usize].1).1).sum();
             let f_base: u128 = base.iter().map(|b| b.1).sum();
             for &sg in signs {
                 let rhs = i128::from(sg) * i128::from(row.rhs);
-                let mut need: i128 = coefs
-                    .iter()
-                    .zip(&base)
-                    .map(|(&k, b)| i128::from(sg * k) * i128::from(b.0))
-                    .sum::<i128>()
-                    - rhs;
+                let mut need: i128 = coefs.iter().zip(&base).map(|(&k, b)| i128::from(sg * k) * i128::from(b.0)).sum::<i128>() - rhs;
                 if need <= 0 {
                     continue;
                 }
                 // Next unit moves, cheapest per unit of row reduction first.
                 let step_cost = |j: usize, s: i64| -> i128 {
                     let v = vars[j] as usize;
-                    let (from, to) = if sg * coefs[j] > 0 {
-                        (base[j].0 - s + 1, base[j].0 - s)
-                    } else {
-                        (base[j].0 + s - 1, base[j].0 + s)
-                    };
+                    let (from, to) =
+                        if sg * coefs[j] > 0 { (base[j].0 - s + 1, base[j].0 - s) } else { (base[j].0 + s - 1, base[j].0 + s) };
                     p.exact(v, to).1 as i128 - p.exact(v, from).1 as i128
                 };
                 // Every unit move of every variable goes into the heap at once (the relaxation
@@ -766,9 +743,7 @@ impl<'a> Search<'a> {
             let Some(b) = &self.best else { return };
             if tm > bmax
                 || (tm == bmax
-                    && (ts > bsum + eps
-                        || (ts + eps >= bsum
-                            && self.lex_cmp_prefix(&dom[..v], b) == std::cmp::Ordering::Greater)))
+                    && (ts > bsum + eps || (ts + eps >= bsum && self.lex_cmp_prefix(&dom[..v], b) == std::cmp::Ordering::Greater)))
             {
                 return;
             }
@@ -795,11 +770,7 @@ impl<'a> Search<'a> {
                 self.exhausted = true;
                 return;
             }
-            let (n, (mk, sk)) = if from_left {
-                (left, lk.unwrap_or_default())
-            } else {
-                (right, rk.unwrap_or_default())
-            };
+            let (n, (mk, sk)) = if from_left { (left, lk.unwrap_or_default()) } else { (right, rk.unwrap_or_default()) };
             if from_left {
                 left -= 1;
             } else {
@@ -854,9 +825,7 @@ impl<'a> Search<'a> {
             return;
         }
         let p = self.p;
-        let pick = (0..p.nvar)
-            .filter(|&i| dom[i].0 < dom[i].1)
-            .min_by_key(|&i| (i128::from(dom[i].1) - i128::from(dom[i].0), i));
+        let pick = (0..p.nvar).filter(|&i| dom[i].0 < dom[i].1).min_by_key(|&i| (i128::from(dom[i].1) - i128::from(dom[i].0), i));
         let Some(v) = pick else {
             if self.rows_hold(dom) {
                 let vals: Vec<i64> = dom.iter().map(|d| d.0).collect();
@@ -963,14 +932,7 @@ impl<'a> Search<'a> {
 }
 
 /// `sum(sign * coef * x) <= rhs`: tighten the domains. `false` when it cannot hold.
-fn le_row(
-    vars: &[u32],
-    coefs: &[i64],
-    sign: i64,
-    rhs: i128,
-    dom: &mut [(i64, i64)],
-    changed: &mut Vec<usize>,
-) -> bool {
+fn le_row(vars: &[u32], coefs: &[i64], sign: i64, rhs: i128, dom: &mut [(i64, i64)], changed: &mut Vec<usize>) -> bool {
     let a = |k: usize| i128::from(coefs[k] * sign);
     let mut minsum = 0i128;
     for (k, &v) in vars.iter().enumerate() {
@@ -1186,11 +1148,7 @@ fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
             s.best = None;
             s.dfs(&dom);
             if let Some(b) = s.best.take() {
-                return if s.exhausted {
-                    Outcome::Exhausted(Some(polish(p, b.vals, cap)))
-                } else {
-                    Outcome::Solved(b.vals)
-                };
+                return if s.exhausted { Outcome::Exhausted(Some(polish(p, b.vals, cap))) } else { Outcome::Solved(b.vals) };
             }
             if !s.exhausted {
                 if li == last {
@@ -1291,8 +1249,7 @@ fn pair_conflict(p: &Local, dom: &[(i64, i64)]) -> Option<(u32, u32)> {
                         }
                         touched.sort_unstable();
                         touched.dedup();
-                        let rhs = m1 * i128::from(s1) * i128::from(row1.rhs)
-                            + m2 * i128::from(s2) * i128::from(row2.rhs);
+                        let rhs = m1 * i128::from(s1) * i128::from(row1.rhs) + m2 * i128::from(s2) * i128::from(row2.rhs);
                         let (mut minsum, mut g) = (0i128, 0i128);
                         for &t in &touched {
                             let c = coef[t];
@@ -1320,13 +1277,16 @@ fn pair_conflict(p: &Local, dom: &[(i64, i64)]) -> Option<(u32, u32)> {
 /// The first equality row whose coefficient gcd does not divide its right-hand side (exact
 /// integers), e.g. `2 x_1 + 4 x_2 = 81`.
 fn gcd_conflict(p: &Local) -> Option<u32> {
-    p.rows.iter().position(|r| {
-        if r.kind != Kind::Eq {
-            return false;
-        }
-        let g = p.row_terms(r).1.iter().fold(0i128, |g, &c| gcd(g, i128::from(c).abs()));
-        g > 1 && i128::from(r.rhs) % g != 0
-    }).map(|i| i as u32)
+    p.rows
+        .iter()
+        .position(|r| {
+            if r.kind != Kind::Eq {
+                return false;
+            }
+            let g = p.row_terms(r).1.iter().fold(0i128, |g, &c| gcd(g, i128::from(c).abs()));
+            g > 1 && i128::from(r.rhs) % g != 0
+        })
+        .map(|i| i as u32)
 }
 
 fn gcd(a: i128, b: i128) -> i128 {
@@ -1395,17 +1355,13 @@ fn polish(p: &Local, vals: Vec<i64>, cap: Option<u128>) -> Vec<i64> {
 
 /// Exact check of the given rows at a complete assignment.
 fn rows_ok(p: &Local, x: &[i64], rows: impl IntoIterator<Item = usize>) -> bool {
-    rows.into_iter()
-        .all(|ri| row_holds(&p.rows[ri], row_sum(p, &p.rows[ri], x)))
+    rows.into_iter().all(|ri| row_holds(&p.rows[ri], row_sum(p, &p.rows[ri], x)))
 }
 
 /// Left-hand side of a row at `x` (exact).
 fn row_sum(p: &Local, r: &Row, x: &[i64]) -> i128 {
     let (vars, coefs) = p.row_terms(r);
-    vars.iter()
-        .zip(coefs)
-        .map(|(&v, &k)| i128::from(k) * i128::from(x[v as usize]))
-        .sum()
+    vars.iter().zip(coefs).map(|(&v, &k)| i128::from(k) * i128::from(x[v as usize])).sum()
 }
 
 /// Whether a row holds for the left-hand side `sum`.
@@ -1494,11 +1450,9 @@ impl Polisher<'_> {
                 self.rsum[p.v_rows[i] as usize] += i128::from(p.v_coef[i]) * i128::from(d);
             }
         }
-        let mut better = mv.iter().all(|&(v, _)| {
-            p.v_rows[p.v_off[v]..p.v_off[v + 1]]
-                .iter()
-                .all(|&r| row_holds(&p.rows[r as usize], self.rsum[r as usize]))
-        });
+        let mut better = mv
+            .iter()
+            .all(|&(v, _)| p.v_rows[p.v_off[v]..p.v_off[v + 1]].iter().all(|&r| row_holds(&p.rows[r as usize], self.rsum[r as usize])));
         if better {
             better = if new_max < self.mx || new_sum + eps < self.sum {
                 true
@@ -1661,11 +1615,7 @@ impl Prob<'_> {
 }
 
 impl IntervalSolver for IiaSolver {
-    fn solve(
-        &self,
-        edges: &[EntityId],
-        constraints: &[Record<IntervalConstraint>],
-    ) -> Result<Vec<(EntityId, u32)>, Infeasible> {
+    fn solve(&self, edges: &[EntityId], constraints: &[Record<IntervalConstraint>]) -> Result<Vec<(EntityId, u32)>, Infeasible> {
         if edges.is_empty() && constraints.is_empty() {
             return Ok(Vec::new());
         }
@@ -1693,9 +1643,7 @@ impl IntervalSolver for IiaSolver {
             }
         }
         let n = edges.len();
-        let unknown = |e: &EntityId, id: ConstraintId| {
-            Infeasible::new(format!("edge {e} is not in the meshed region"), vec![id], vec![*e])
-        };
+        let unknown = |e: &EntityId, id: ConstraintId| Infeasible::new(format!("edge {e} is not in the meshed region"), vec![id], vec![*e]);
         let ix = |e: &EntityId, id: ConstraintId| edges.binary_search(e).map_err(|_| unknown(e, id));
 
         // 1. Classes from single-edge equalities.
@@ -1747,11 +1695,7 @@ impl IntervalSolver for IiaSolver {
                             let h = &mut hard[c as usize];
                             if *h != 0 && *h != i64::from(*count) {
                                 let (a, b) = (*h, *count);
-                                return Err(prob.report(
-                                    &format!("hard interval counts {a} and {b} on equal edges"),
-                                    &[c],
-                                    &[],
-                                ));
+                                return Err(prob.report(&format!("hard interval counts {a} and {b} on equal edges"), &[c], &[]));
                             }
                             *h = i64::from(*count);
                         }
@@ -1835,9 +1779,7 @@ impl IntervalSolver for IiaSolver {
         let mut scratch: Vec<(u32, i64)> = Vec::new();
         for r in constraints {
             let (kind, rhs) = match &r.item {
-                IntervalConstraint::Linear { terms, rel, rhs }
-                    if !(*rel == Rel::Eq && *rhs == 0 && pair_difference(terms).is_some()) =>
-                {
+                IntervalConstraint::Linear { terms, rel, rhs } if !(*rel == Rel::Eq && *rhs == 0 && pair_difference(terms).is_some()) => {
                     scratch.clear();
                     for (e, k) in terms {
                         scratch.push((prob.class_of[ix(e, r.id)?], i64::from(*k)));
@@ -2034,11 +1976,8 @@ impl IntervalSolver for IiaSolver {
             let out = solve_local(&p, self.max_nodes, None);
             (k, out, Some(p))
         };
-        let results: Vec<(usize, Outcome, Option<Local>)> = if heavy.len() > 1 {
-            heavy.par_iter().map(work).collect()
-        } else {
-            heavy.iter().map(work).collect()
-        };
+        let results: Vec<(usize, Outcome, Option<Local>)> =
+            if heavy.len() > 1 { heavy.par_iter().map(work).collect() } else { heavy.iter().map(work).collect() };
         let comp_classes = |k: usize| &c_list[c_off[k]..c_off[k + 1]];
         // (max, sum) of a component assignment given in the order of its classes.
         let cost_of = |k: usize, vals: &[i64]| -> (u128, u128) {
@@ -2066,18 +2005,8 @@ impl IntervalSolver for IiaSolver {
                     }
                 }
             };
-            let eps: u128 = comp_classes(k)
-                .iter()
-                .map(|&c| (t_off[c as usize + 1] - t_off[c as usize]) as u128)
-                .sum();
-            cmp_obj(
-                with_max,
-                (ca.0, ca.1, a),
-                (cb.0, cb.1, b),
-                eps,
-                &moved,
-                &mut cmp_pool.borrow_mut(),
-            )
+            let eps: u128 = comp_classes(k).iter().map(|&c| (t_off[c as usize + 1] - t_off[c as usize]) as u128).sum();
+            cmp_obj(with_max, (ca.0, ca.1, a), (cb.0, cb.1, b), eps, &moved, &mut cmp_pool.borrow_mut())
         };
         // The reference solver on one component, verified exactly. The sub-problem is the closure
         // of the constraints that touch the component's edges: a row whose cancelled terms name
@@ -2124,26 +2053,18 @@ impl IntervalSolver for IiaSolver {
             }
             let in_comp: Vec<usize> = (0..n).filter(|&i| in_set[i]).collect();
             let sub_edges: Vec<EntityId> = in_comp.iter().map(|&i| edges[i]).collect();
-            let sub_cons: Vec<Record<IntervalConstraint>> = constraints
-                .iter()
-                .zip(&touched)
-                .filter(|(_, es)| es.iter().any(|&i| in_set[i]))
-                .map(|(r, _)| r.clone())
-                .collect();
+            let sub_cons: Vec<Record<IntervalConstraint>> =
+                constraints.iter().zip(&touched).filter(|(_, es)| es.iter().any(|&i| in_set[i])).map(|(r, _)| r.clone()).collect();
             let sol = self.inner.solve(&sub_edges, &sub_cons)?;
             let counts: Vec<u32> = sol.iter().map(|x| x.1).collect();
             if let Some(id) = first_violation(&sub_edges, &sub_cons, &counts) {
                 return Err(Infeasible::new("fallback solution violates a constraint", vec![id], sub_edges));
             }
             // One value per class, in class order (equal edges share their value).
-            let mut by_class: Vec<(u32, i64)> =
-                in_comp.iter().zip(&sol).map(|(&e, x)| (prob.class_of[e], i64::from(x.1))).collect();
+            let mut by_class: Vec<(u32, i64)> = in_comp.iter().zip(&sol).map(|(&e, x)| (prob.class_of[e], i64::from(x.1))).collect();
             by_class.sort_unstable();
             by_class.dedup_by_key(|x| x.0);
-            Ok(comp_classes(k)
-                .iter()
-                .map(|&c| by_class[by_class.partition_point(|x| x.0 < c)].1)
-                .collect())
+            Ok(comp_classes(k).iter().map(|&c| by_class[by_class.partition_point(|x| x.0 < c)].1).collect())
         };
         let mut exact: Vec<(usize, Local)> = Vec::new();
         // Components whose search ran out of budget (or was too large): not proven optimal.
@@ -2177,11 +2098,7 @@ impl IntervalSolver for IiaSolver {
                             &[ra.cid],
                         ));
                     }
-                    return Err(prob.report(
-                        "two rows cannot hold together (their combined bounds contradict)",
-                        &named,
-                        &[ra.cid, rb.cid],
-                    ));
+                    return Err(prob.report("two rows cannot hold together (their combined bounds contradict)", &named, &[ra.cid, rb.cid]));
                 }
                 Outcome::Infeasible(row) => {
                     let comp_rows = r_off[k + 1] - r_off[k];
@@ -2190,10 +2107,7 @@ impl IntervalSolver for IiaSolver {
                         _ => None,
                     };
                     let (rows_named, reason): (Vec<ConstraintId>, &str) = match single {
-                        Some((r, p)) => (
-                            vec![p.rows[r as usize].cid],
-                            "a row cannot be met with the hard counts and bounds of its edges",
-                        ),
+                        Some((r, p)) => (vec![p.rows[r as usize].cid], "a row cannot be met with the hard counts and bounds of its edges"),
                         // Interacting rows: the conflict is a property of the whole component.
                         None => (
                             r_list[r_off[k]..r_off[k + 1]].iter().map(|&r| rows[r as usize].cid).collect(),
@@ -2247,9 +2161,7 @@ impl IntervalSolver for IiaSolver {
 
         // Phase 2. The maximum deviation is global: a component whose own optimum is below the
         // global maximum D* now minimizes its sum (then its vector) under the cap D*.
-        let class_max = |c: usize, v: i64| -> u128 {
-            goals[t_off[c]..t_off[c + 1]].iter().map(|&g| key_f(v as f64, g)).max().unwrap_or(0)
-        };
+        let class_max = |c: usize, v: i64| -> u128 { goals[t_off[c]..t_off[c + 1]].iter().map(|&g| key_f(v as f64, g)).max().unwrap_or(0) };
         let dstar = (0..nc).map(|c| class_max(c, value[c])).max().unwrap_or(0);
         for k in 0..ncomp {
             if r_off[k] != r_off[k + 1] {
@@ -2260,18 +2172,11 @@ impl IntervalSolver for IiaSolver {
                 value[c] = best_single(lo[c], hi[c], &goals[t_off[c]..t_off[c + 1]], Some(dstar));
             }
         }
-        let comp_vals = |k: usize, value: &[i64]| -> Vec<i64> {
-            comp_classes(k).iter().map(|&c| value[c as usize]).collect()
-        };
-        let redo: Vec<usize> = (0..exact.len())
-            .filter(|&i| cost_of(exact[i].0, &comp_vals(exact[i].0, &value)).0 < dstar)
-            .collect();
+        let comp_vals = |k: usize, value: &[i64]| -> Vec<i64> { comp_classes(k).iter().map(|&c| value[c as usize]).collect() };
+        let redo: Vec<usize> = (0..exact.len()).filter(|&i| cost_of(exact[i].0, &comp_vals(exact[i].0, &value)).0 < dstar).collect();
         let redo_one = |&i: &usize| solve_local(&exact[i].1, self.max_nodes, Some(dstar));
-        let redone: Vec<Outcome> = if redo.len() > 1 {
-            redo.par_iter().map(redo_one).collect()
-        } else {
-            redo.iter().map(redo_one).collect()
-        };
+        let redone: Vec<Outcome> =
+            if redo.len() > 1 { redo.par_iter().map(redo_one).collect() } else { redo.iter().map(redo_one).collect() };
         // Candidates for a component under the cap: eligible when their maximum is within D*;
         // the smaller (sum, vector) wins, the current assignment included.
         let pick = |k: usize, current: Vec<i64>, others: Vec<Vec<i64>>| -> Vec<i64> {
@@ -2313,9 +2218,7 @@ impl IntervalSolver for IiaSolver {
             }
         }
 
-        let out: Vec<(EntityId, u32)> = (0..n)
-            .map(|i| (edges[i], value[prob.class_of[i] as usize] as u32))
-            .collect();
+        let out: Vec<(EntityId, u32)> = (0..n).map(|i| (edges[i], value[prob.class_of[i] as usize] as u32)).collect();
         let counts: Vec<u32> = out.iter().map(|x| x.1).collect();
         if let Some(id) = first_violation(edges, constraints, &counts) {
             return Err(Infeasible::new("internal: a solution failed verification", vec![id], Vec::new()));

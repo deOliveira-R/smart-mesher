@@ -6,7 +6,10 @@ use common::*;
 use core::f64::consts::PI;
 use sm_core::{EntityId, EntityKind};
 use sm_layer_api::MeshLayer;
-use sm_model::{AxisSpec, CopyXform, CreateBrick, CreateCylinder, CreateFrustum, CreateSphere, CreateSpherePart, CreateTorus, HalfSpace, ModelCopy, Octants};
+use sm_model::{
+    AxisSpec, CopyXform, CreateBrick, CreateCylinder, CreateFrustum, CreateSphere, CreateSpherePart, CreateTorus, HalfSpace, ModelCopy,
+    Octants,
+};
 use sm_op_api::{Op, Session};
 
 fn vol(n: u64) -> EntityId {
@@ -46,7 +49,10 @@ fn brick_copy_count_3_move() {
         }
         for k in 1..=3u64 {
             let c = centroid(&s, vol(1 + k));
-            assert!((c[0] - c0[0] - 20.0 * k as f64).abs() < 1e-11 && (c[1] - c0[1]).abs() < 1e-11 && (c[2] - c0[2]).abs() < 1e-11, "copy {k}: {c:?}");
+            assert!(
+                (c[0] - c0[0] - 20.0 * k as f64).abs() < 1e-11 && (c[1] - c0[1]).abs() < 1e-11 && (c[2] - c0[2]).abs() < 1e-11,
+                "copy {k}: {c:?}"
+            );
         }
         // The source is untouched, bit for bit.
         assert_eq!(&vertex_points(&s)[..8], &before_pts[..]);
@@ -108,15 +114,40 @@ fn every_curved_primitive_copies_cleanly_with_equal_volume_and_area() {
         ("torus", Box::new(CreateTorus { major: 5.0, minor: 1.0, center: None })),
         ("cone", Box::new(CreateFrustum { height: 3.0, radius: 2.0, minor: None, top: None, center: None })),
         ("frustum", Box::new(CreateFrustum { height: 3.0, radius: 2.0, minor: Some(1.0), top: Some(1.0), center: None })),
-        ("hemisphere", Box::new(CreateSpherePart { radius: 2.0, inner: None, octants: Some(Octants { x: None, y: None, z: Some(P) }), center: None })),
-        ("octant", Box::new(CreateSpherePart { radius: 2.0, inner: None, octants: Some(Octants { x: Some(P), y: Some(P), z: Some(P) }), center: None })),
+        (
+            "hemisphere",
+            Box::new(CreateSpherePart { radius: 2.0, inner: None, octants: Some(Octants { x: None, y: None, z: Some(P) }), center: None }),
+        ),
+        (
+            "octant",
+            Box::new(CreateSpherePart {
+                radius: 2.0,
+                inner: None,
+                octants: Some(Octants { x: Some(P), y: Some(P), z: Some(P) }),
+                center: None,
+            }),
+        ),
         ("hollow sphere", Box::new(CreateSpherePart { radius: 2.0, inner: Some(1.0), octants: None, center: None })),
-        ("hollow octant", Box::new(CreateSpherePart { radius: 2.0, inner: Some(1.0), octants: Some(Octants { x: Some(P), y: Some(P), z: Some(P) }), center: None })),
+        (
+            "hollow octant",
+            Box::new(CreateSpherePart {
+                radius: 2.0,
+                inner: Some(1.0),
+                octants: Some(Octants { x: Some(P), y: Some(P), z: Some(P) }),
+                center: None,
+            }),
+        ),
     ];
     let xforms: Vec<Option<CopyXform>> = vec![
         None,
         mv([30.0, 0.0, 0.0]),
-        Some(CopyXform::Rotate { angle_deg: 33.0, axis: Some(AxisSpec::Vector([1.0, 2.0, 3.0])), origin: Some([1.0, 0.0, 0.0]), vertices: None, face: None }),
+        Some(CopyXform::Rotate {
+            angle_deg: 33.0,
+            axis: Some(AxisSpec::Vector([1.0, 2.0, 3.0])),
+            origin: Some([1.0, 0.0, 0.0]),
+            vertices: None,
+            face: None,
+        }),
         Some(CopyXform::Scale { factor: 1.5, origin: None }),
         Some(CopyXform::Reflect { normal: [1.0, 2.0, 0.5], origin: Some([0.0, 1.0, 0.0]) }),
     ];
@@ -137,7 +168,11 @@ fn every_curved_primitive_copies_cleanly_with_equal_volume_and_area() {
                 assert_eq!(v.len(), 2, "{name}");
                 assert!(near(v[1], v0 * k.powi(3), 1e-11), "{name} {xf:?}: {} vs {}", v[1], v0 * k.powi(3));
                 assert!(near(total_area(&s) - a0, a0 * k * k, 1e-11), "{name} {xf:?}: area");
-                assert_eq!(counts(&s)[..3].iter().zip(&n0).map(|(a, b)| a - b).collect::<Vec<_>>(), n0[..3].to_vec(), "{name}: the copy has the same cell counts");
+                assert_eq!(
+                    counts(&s)[..3].iter().zip(&n0).map(|(a, b)| a - b).collect::<Vec<_>>(),
+                    n0[..3].to_vec(),
+                    "{name}: the copy has the same cell counts"
+                );
                 if name != &"sphere" && name != &"hollow sphere" {
                     assert!(worst_outwardness(&s) > 0.0, "{name} {xf:?}");
                 }
@@ -182,7 +217,8 @@ fn a_meshed_volume_copies_without_mesh_or_attributes() {
     for factory in [cell_complex as Factory, topo_store] {
         let mut s = session(factory);
         run(&mut s, &CreateBrick { x: 1.0, y: None, z: None, center: Some([0.5, 0.5, 0.5]) }).expect("unit cube");
-        run(&mut s, &common::MirrorDeck { face: id(EntityKind::TopoFace, 1), normal: [1.0, 0.0, 0.0], offset: 0.0 }).expect("colors and a boundary");
+        run(&mut s, &common::MirrorDeck { face: id(EntityKind::TopoFace, 1), normal: [1.0, 0.0, 0.0], offset: 0.0 })
+            .expect("colors and a boundary");
         run(&mut s, &common::FakeMesh { volume: vol(1) }).expect("mesh");
         let layer_colors = model(&s).model().volume_color(vol(1));
         assert!(layer_colors.is_some());
@@ -216,7 +252,11 @@ fn counts_outside_one_to_4096_are_invalid() {
     // A bad xform leaves the state alone too.
     let e = run(&mut s, &copy(vec![vol(1)], None, Some(CopyXform::Scale { factor: -1.0, origin: None }))).expect_err("scale");
     assert!(format!("{e:?}").contains("Invalid"));
-    let e = run(&mut s, &copy(vec![vol(1)], None, Some(CopyXform::Rotate { angle_deg: 1.0, axis: None, origin: None, vertices: None, face: None }))).expect_err("no form");
+    let e = run(
+        &mut s,
+        &copy(vec![vol(1)], None, Some(CopyXform::Rotate { angle_deg: 1.0, axis: None, origin: None, vertices: None, face: None })),
+    )
+    .expect_err("no form");
     assert!(format!("{e:?}").contains("Invalid"));
     assert_eq!(s.state().hash(), before);
     run(&mut s, &copy(vec![vol(1)], Some(4096), None)).map(|_| ()).expect("4096 copies");
@@ -230,7 +270,13 @@ fn rotate_copies_about_a_vertex_pair_land_on_the_analytic_positions() {
         run(&mut s, &CreateBrick { x: 2.0, y: None, z: None, center: None }).expect("axis cube");
         run(&mut s, &CreateBrick { x: 2.0, y: None, z: None, center: Some([3.0, 0.0, 0.0]) }).expect("subject");
         // Cube 1's vertices 1 and 5 span the vertical edge through (-1, -1).
-        let xf = CopyXform::Rotate { angle_deg: 90.0, axis: None, origin: None, vertices: Some([id(EntityKind::TopoVertex, 1), id(EntityKind::TopoVertex, 5)]), face: None };
+        let xf = CopyXform::Rotate {
+            angle_deg: 90.0,
+            axis: None,
+            origin: None,
+            vertices: Some([id(EntityKind::TopoVertex, 1), id(EntityKind::TopoVertex, 5)]),
+            face: None,
+        };
         run(&mut s, &copy(vec![vol(2)], Some(4), Some(xf))).expect("copies");
         // Offset of the subject from the pivot (-1, -1) is (4, 1); each turn is (x, y) -> (-y, x).
         let want = [[-2.0, 3.0], [-5.0, -2.0], [0.0, -5.0], [3.0, 0.0]];

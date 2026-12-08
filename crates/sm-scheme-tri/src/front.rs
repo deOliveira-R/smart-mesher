@@ -38,12 +38,7 @@ pub struct AdvanceOptions {
 
 impl Default for AdvanceOptions {
     fn default() -> Self {
-        Self {
-            size_factor: 1.0,
-            optimize: true,
-            max_points: 2_000_000,
-            iteration_factor: 20.0,
-        }
+        Self { size_factor: 1.0, optimize: true, max_points: 2_000_000, iteration_factor: 20.0 }
     }
 }
 
@@ -133,17 +128,10 @@ impl Front<'_> {
     /// Do the closed segments `p-q` and `r-s` conflict: cross, touch away from a shared end
     /// point, or overlap along a line? Points are `(id, coordinates)`; an id may be
     /// `u32::MAX` for a candidate that is not a node yet.
-    fn segments_conflict(
-        &self,
-        p: (u32, [f64; 2]),
-        q: (u32, [f64; 2]),
-        r: (u32, [f64; 2]),
-        s: (u32, [f64; 2]),
-    ) -> bool {
+    fn segments_conflict(&self, p: (u32, [f64; 2]), q: (u32, [f64; 2]), r: (u32, [f64; 2]), s: (u32, [f64; 2])) -> bool {
         let same = |x: (u32, [f64; 2]), y: (u32, [f64; 2])| x.0 == y.0 && x.0 != u32::MAX;
         let on = |a: [f64; 2], b: [f64; 2], c: [f64; 2]| -> bool {
-            (c[0] >= a[0].min(b[0]) && c[0] <= a[0].max(b[0]))
-                && (c[1] >= a[1].min(b[1]) && c[1] <= a[1].max(b[1]))
+            (c[0] >= a[0].min(b[0]) && c[0] <= a[0].max(b[0])) && (c[1] >= a[1].min(b[1]) && c[1] <= a[1].max(b[1]))
         };
         // The very same segment (the new side closes a front edge): no conflict.
         if (same(p, r) && same(q, s)) || (same(p, s) && same(q, r)) {
@@ -196,10 +184,7 @@ impl Front<'_> {
                 continue;
             }
             let q = self.pts[n as usize];
-            if self.o(pa, pb, q) != Sign::Negative
-                && self.o(pb, cp, q) != Sign::Negative
-                && self.o(cp, pa, q) != Sign::Negative
-            {
+            if self.o(pa, pb, q) != Sign::Negative && self.o(pb, cp, q) != Sign::Negative && self.o(cp, pa, q) != Sign::Negative {
                 return false;
             }
         }
@@ -247,11 +232,7 @@ impl Front<'_> {
     fn dist_to_segment(p: [f64; 2], u: [f64; 2], v: [f64; 2]) -> f64 {
         let d = sub(v, u);
         let l2 = d[0] * d[0] + d[1] * d[1];
-        let t = if l2 > 0.0 {
-            (((p[0] - u[0]) * d[0] + (p[1] - u[1]) * d[1]) / l2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if l2 > 0.0 { (((p[0] - u[0]) * d[0] + (p[1] - u[1]) * d[1]) / l2).clamp(0.0, 1.0) } else { 0.0 };
         let q = [u[0] + t * d[0], u[1] + t * d[1]];
         ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)).sqrt()
     }

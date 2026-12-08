@@ -177,7 +177,8 @@ pub(crate) fn newton_curve<C: ParametricCurve + ?Sized>(c: &C, q: Point3, start:
 /// 5-point Gauss-Legendre on `[a, b]` with panel doubling until two estimates agree to `tol`.
 pub(crate) fn gauss_adaptive(f: &dyn Fn(f64) -> f64, a: f64, b: f64, tol: f64) -> Result<f64, GeomError> {
     const X: [f64; 5] = [0.0, 0.538_469_310_105_683_1, -0.538_469_310_105_683_1, 0.906_179_845_938_664, -0.906_179_845_938_664];
-    const W: [f64; 5] = [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
+    const W: [f64; 5] =
+        [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
     if b <= a {
         return Ok(0.0);
     }
@@ -243,7 +244,6 @@ pub(crate) fn split_patch(poles: &[Hp], pu: usize, pv: usize, along_u: bool) -> 
     (l, r)
 }
 
-
 /// Closest point on a prepared surface (branch and bound on Bezier patches, then Newton).
 pub(crate) fn project_surface(s: &PreparedSurface, q: Point3, hint: Option<Uv>) -> SurfaceProjection {
     let b = s.control_bbox();
@@ -261,7 +261,9 @@ pub(crate) fn project_surface(s: &PreparedSurface, q: Point3, hint: Option<Uv>) 
         }
     };
     for p in &s.patches {
-        for (u, v) in [(p.u.lo, p.v.lo), (p.u.hi, p.v.lo), (p.u.lo, p.v.hi), (p.u.hi, p.v.hi), (0.5 * (p.u.lo + p.u.hi), 0.5 * (p.v.lo + p.v.hi))] {
+        for (u, v) in
+            [(p.u.lo, p.v.lo), (p.u.hi, p.v.lo), (p.u.lo, p.v.hi), (p.u.hi, p.v.hi), (0.5 * (p.u.lo + p.u.hi), 0.5 * (p.v.lo + p.v.hi))]
+        {
             consider(Uv::new(u, v), &mut best, &mut best_d);
         }
     }
@@ -375,7 +377,11 @@ pub(crate) fn newton_surface<S: ParametricSurface + ?Sized>(s: &S, q: Point3, st
             (-g0 / if h00 > 1e-300 { h00 } else { j.du.dot(j.du).max(1e-300) }, 0.0)
         } else {
             let det = h00 * h11 - h01 * h01;
-            if det > 1e-300 && h00 > 0.0 { (-(h11 * g0 - h01 * g1) / det, -(h00 * g1 - h01 * g0) / det) } else { (-g0 / j.du.dot(j.du).max(1e-300), -g1 / j.dv.dot(j.dv).max(1e-300)) }
+            if det > 1e-300 && h00 > 0.0 {
+                (-(h11 * g0 - h01 * g1) / det, -(h00 * g1 - h01 * g0) / det)
+            } else {
+                (-g0 / j.du.dot(j.du).max(1e-300), -g1 / j.dv.dot(j.dv).max(1e-300))
+            }
         };
         let mut accepted = false;
         for _ in 0..40 {

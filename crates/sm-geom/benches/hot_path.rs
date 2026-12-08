@@ -43,7 +43,9 @@ fn jets(c: &mut Criterion) {
     g.finish();
     let mut out = vec![Point3::default(); uvs.len()];
     c.bench_function("surface_eval_many_1e4_rayon", |b| b.iter(|| ps.eval_many(black_box(&uvs), &mut out)));
-    let torus = PreparedSurface::new(&exact::torus_to_nurbs(&sm_geom_api::Torus::new(Frame::at(Point3::default()), 3.0, 1.0).unwrap()).unwrap()).unwrap();
+    let torus =
+        PreparedSurface::new(&exact::torus_to_nurbs(&sm_geom_api::Torus::new(Frame::at(Point3::default()), 3.0, 1.0).unwrap()).unwrap())
+            .unwrap();
     let tuv = params(10_000);
     let mut g = c.benchmark_group("rational_torus_jet_1e4");
     g.bench_function("prepared", |b| b.iter(|| tuv.iter().map(|q| torus.jet(Uv::new(q.u * 6.0, q.v * 6.0)).p.x).sum::<f64>()));
@@ -53,7 +55,9 @@ fn jets(c: &mut Criterion) {
 fn projection(c: &mut Criterion) {
     let s = bicubic_net();
     let ps = PreparedSurface::new(&s).unwrap();
-    let queries: Vec<Point3> = (0..64).map(|i| Point3::new((i as f64 * 0.37).sin() * 8.0 + 5.0, (i as f64 * 0.73).cos() * 8.0 + 5.0, 2.0 + (i % 5) as f64 * 0.3)).collect();
+    let queries: Vec<Point3> = (0..64)
+        .map(|i| Point3::new((i as f64 * 0.37).sin() * 8.0 + 5.0, (i as f64 * 0.73).cos() * 8.0 + 5.0, 2.0 + (i % 5) as f64 * 0.3))
+        .collect();
     let mut g = c.benchmark_group("surface_projection_64");
     g.sample_size(20);
     g.bench_function("reference", |b| b.iter(|| queries.iter().map(|q| s.project(*q, None).unwrap().distance).sum::<f64>()));
@@ -69,9 +73,12 @@ fn intersection(c: &mut Criterion) {
     let o = SsiOptions::new(ModelTolerance::DEFAULT).with_window([-3.0, -3.0, -3.0, 3.0, 3.0, 3.0]);
     let mut g = c.benchmark_group("ssi");
     g.sample_size(20);
-    g.bench_function("cylinder_cylinder_marched", |bn| bn.iter_batched(|| (), |_| intersect_surfaces(&a, &b, &o).unwrap(), BatchSize::SmallInput));
+    g.bench_function("cylinder_cylinder_marched", |bn| {
+        bn.iter_batched(|| (), |_| intersect_surfaces(&a, &b, &o).unwrap(), BatchSize::SmallInput)
+    });
     let sph = SurfaceDef::Sphere(Sphere::new(Frame::at(Point3::default()), 2.0).unwrap());
-    let pl = SurfaceDef::Plane(sm_geom_api::Plane { frame: Frame::from_z(Point3::new(0.0, 0.0, 0.5), Vector3::new(0.3, 0.1, 1.0)).unwrap() });
+    let pl =
+        SurfaceDef::Plane(sm_geom_api::Plane { frame: Frame::from_z(Point3::new(0.0, 0.0, 0.5), Vector3::new(0.3, 0.1, 1.0)).unwrap() });
     g.bench_function("plane_sphere_closed_form", |bn| bn.iter(|| intersect_surfaces(black_box(&pl), black_box(&sph), &o).unwrap()));
     g.finish();
 }

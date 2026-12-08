@@ -5,9 +5,8 @@ use crate::class::{ClassCol, build_index};
 use crate::util::range;
 use sm_core::{EntityId, EntityKind};
 use sm_mesh_api::{
-    Basis, CellIx, CellShape, ClassSet, Classification, Coords, EdgeTable, FaceCurve, FaceIx,
-    FaceKind, GeometryCache, HighOrderCell, MeshDim, MeshEntityKind, MeshRead, MeshSet, PointIx,
-    SignedFace, TagColumn, TopologyColumns, VertexIx,
+    Basis, CellIx, CellShape, ClassSet, Classification, Coords, EdgeTable, FaceCurve, FaceIx, FaceKind, GeometryCache, HighOrderCell,
+    MeshDim, MeshEntityKind, MeshRead, MeshSet, PointIx, SignedFace, TagColumn, TopologyColumns, VertexIx,
 };
 use std::collections::BTreeMap;
 
@@ -93,14 +92,11 @@ impl Mesh {
     pub fn memory_bytes(&self) -> usize {
         use std::mem::size_of_val as sz;
         let class = |c: &ClassCol| sz(&c.ent[..]) + c.param.len() * 40;
-        let edges = self.edges.as_ref().map_or(0, |t| {
-            sz(&t.ids[..]) + sz(&t.vertices[..]) + sz(&t.face_off[..]) + sz(&t.face_edges[..]) + sz(&t.class[..])
-        });
-        let index: usize = self
-            .class_index
-            .values()
-            .map(|c| 4 * (c.vertices.len() + c.edges.len() + c.faces.len() + c.cells.len()))
-            .sum();
+        let edges = self
+            .edges
+            .as_ref()
+            .map_or(0, |t| sz(&t.ids[..]) + sz(&t.vertices[..]) + sz(&t.face_off[..]) + sz(&t.face_edges[..]) + sz(&t.class[..]));
+        let index: usize = self.class_index.values().map(|c| 4 * (c.vertices.len() + c.edges.len() + c.faces.len() + c.cells.len())).sum();
         sz(&self.x[..]) * 3
             + sz(&self.face_off[..])
             + sz(&self.face_verts[..])
@@ -174,14 +170,7 @@ impl MeshRead for Mesh {
         Coords::new(&self.x, &self.y, &self.z)
     }
     fn columns(&self) -> TopologyColumns<'_> {
-        TopologyColumns::new(
-            &self.face_off,
-            &self.face_verts,
-            &self.face_left,
-            &self.face_right,
-            &self.cell_off,
-            &self.cell_faces,
-        )
+        TopologyColumns::new(&self.face_off, &self.face_verts, &self.face_left, &self.face_right, &self.cell_off, &self.cell_faces)
     }
     fn face_vertices(&self, f: FaceIx) -> &[VertexIx] {
         &self.face_verts[range(&self.face_off, f.get())]
@@ -210,11 +199,7 @@ impl MeshRead for Mesh {
         self.ho.get(&c.0)
     }
     fn face_curve(&self, f: FaceIx) -> Option<FaceCurve<'_>> {
-        self.fcurve.get(&f.0).map(|(degree, basis, nodes)| FaceCurve {
-            degree: *degree,
-            basis: *basis,
-            nodes,
-        })
+        self.fcurve.get(&f.0).map(|(degree, basis, nodes)| FaceCurve { degree: *degree, basis: *basis, nodes })
     }
     fn cell_parent(&self, c: CellIx) -> Option<CellIx> {
         let p = self.cell_parent[c.get()];

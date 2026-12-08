@@ -91,11 +91,7 @@ pub struct ExportedFile {
 impl ExportedFile {
     /// A file entry.
     pub fn new(name: impl Into<String>, bytes: u64, sha256: Hash256) -> Self {
-        Self {
-            name: name.into(),
-            bytes,
-            sha256,
-        }
+        Self { name: name.into(), bytes, sha256 }
     }
 }
 
@@ -195,21 +191,8 @@ pub struct ExportResult {
 
 impl ExportResult {
     /// Build a result without inline bytes; add them with [`with_base64`](Self::with_base64).
-    pub fn new(
-        path: Option<String>,
-        format: crate::ExportFormat,
-        bytes: u64,
-        sha256: Hash256,
-    ) -> Self {
-        Self {
-            path,
-            format,
-            bytes,
-            sha256,
-            base64: None,
-            files: Vec::new(),
-            notes: Vec::new(),
-        }
+    pub fn new(path: Option<String>, format: crate::ExportFormat, bytes: u64, sha256: Hash256) -> Self {
+        Self { path, format, bytes, sha256, base64: None, files: Vec::new(), notes: Vec::new() }
     }
 
     /// Attach the exporter's loss and format notes.
@@ -254,18 +237,8 @@ pub struct ScriptResult {
 
 impl ScriptResult {
     /// Build a result.
-    pub fn new(
-        state: Hash256,
-        output: impl Into<String>,
-        events: Vec<Value>,
-        diagnostics: Value,
-    ) -> Self {
-        Self {
-            state,
-            output: output.into(),
-            events,
-            diagnostics,
-        }
+    pub fn new(state: Hash256, output: impl Into<String>, events: Vec<Value>, diagnostics: Value) -> Self {
+        Self { state, output: output.into(), events, diagnostics }
     }
 }
 
@@ -298,17 +271,7 @@ impl StatusResult {
     /// A status at `head` with state hash `state`; every other field starts empty/zero/false and
     /// is set with the `with_*` methods.
     pub fn new(head: Head, state: Hash256) -> Self {
-        Self {
-            head,
-            position: None,
-            depth: 0,
-            state,
-            nodes: 0,
-            branches: BTreeMap::new(),
-            redo: 0,
-            dirty: false,
-            project: None,
-        }
+        Self { head, position: None, depth: 0, state, nodes: 0, branches: BTreeMap::new(), redo: 0, dirty: false, project: None }
     }
     /// Set the current node and its depth.
     #[must_use]

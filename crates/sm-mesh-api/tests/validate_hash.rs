@@ -30,10 +30,7 @@ struct Broken {
 
 impl Broken {
     fn of(m: ReferenceMesh) -> Self {
-        Broken {
-            m: Some(m),
-            ..Default::default()
-        }
+        Broken { m: Some(m), ..Default::default() }
     }
     fn inner(&self) -> &ReferenceMesh {
         self.m.as_ref().unwrap()
@@ -99,11 +96,7 @@ impl MeshRead for Broken {
         }
     }
     fn cell_corners(&self, c: CellIx) -> Option<&[VertexIx]> {
-        if self.no_corners == Some(c.0) {
-            None
-        } else {
-            self.inner().cell_corners(c)
-        }
+        if self.no_corners == Some(c.0) { None } else { self.inner().cell_corners(c) }
     }
     fn high_order_cell(&self, c: CellIx) -> Option<&HighOrderCell> {
         match &self.ho {
@@ -113,11 +106,7 @@ impl MeshRead for Broken {
     }
     fn face_curve(&self, f: FaceIx) -> Option<FaceCurve<'_>> {
         match &self.curve {
-            Some((i, n)) if *i == f.0 => Some(FaceCurve {
-                degree: 2,
-                basis: Basis::LagrangeEquispaced,
-                nodes: n,
-            }),
+            Some((i, n)) if *i == f.0 => Some(FaceCurve { degree: 2, basis: Basis::LagrangeEquispaced, nodes: n }),
             _ => self.inner().face_curve(f),
         }
     }
@@ -155,9 +144,7 @@ impl MeshRead for Broken {
         self.tags.as_deref().unwrap_or_else(|| self.inner().tags())
     }
     fn geometry_cache(&self) -> Option<&GeometryCache> {
-        self.cache
-            .as_ref()
-            .or_else(|| self.inner().geometry_cache())
+        self.cache.as_ref().or_else(|| self.inner().geometry_cache())
     }
 }
 
@@ -168,11 +155,7 @@ fn has(b: &Broken, code: ViolationCode) -> bool {
 
 fn expect(b: &Broken, code: ViolationCode) {
     let v = validate(b);
-    assert!(
-        v.iter().any(|x| x.code == code),
-        "expected {} in {v:?}",
-        code.as_str()
-    );
+    assert!(v.iter().any(|x| x.code == code), "expected {} in {v:?}", code.as_str());
 }
 
 fn base() -> ReferenceMesh {
@@ -192,10 +175,7 @@ fn a_valid_mesh_has_no_violations_through_a_foreign_implementation() {
 #[test]
 fn violation_codes_are_stable_and_specific() {
     let m = base();
-    let bf = (0..m.face_count())
-        .map(FaceIx::new)
-        .find(|&f| m.face_kind(f) == FaceKind::Boundary)
-        .unwrap();
+    let bf = (0..m.face_count()).map(FaceIx::new).find(|&f| m.face_kind(f) == FaceKind::Boundary).unwrap();
     let inner = interior_faces(&m)[0];
 
     let mut b = Broken::of(m.clone());
@@ -246,10 +226,7 @@ fn violation_codes_are_stable_and_specific() {
     expect(&b, ViolationCode::Corners);
 
     let mut b = Broken::of(m.clone());
-    b.ho = Some((
-        0,
-        HighOrderCell::new(2, Basis::LagrangeEquispaced, vec![PointIx(0); 8]),
-    ));
+    b.ho = Some((0, HighOrderCell::new(2, Basis::LagrangeEquispaced, vec![PointIx(0); 8])));
     expect(&b, ViolationCode::HighOrder);
 
     let mut b = Broken::of(m.clone());
@@ -257,22 +234,12 @@ fn violation_codes_are_stable_and_specific() {
     expect(&b, ViolationCode::FaceCurve);
 
     let mut b = Broken::of(m.clone());
-    b.class = Some((
-        MeshEntityKind::Vertex,
-        0,
-        Classification::on(m.cell_id(CellIx(0))),
-    ));
+    b.class = Some((MeshEntityKind::Vertex, 0, Classification::on(m.cell_id(CellIx(0)))));
     expect(&b, ViolationCode::ClassEntity);
 
     let mut b = Broken::of(m.clone());
-    b.class = Some((
-        MeshEntityKind::Vertex,
-        0,
-        Classification {
-            entity: id(EntityKind::TopoVertex, 1),
-            param: Param::Surface([0.0, 1.0]),
-        },
-    ));
+    b.class =
+        Some((MeshEntityKind::Vertex, 0, Classification { entity: id(EntityKind::TopoVertex, 1), param: Param::Surface([0.0, 1.0]) }));
     expect(&b, ViolationCode::ClassParam);
     assert!(!has(&b, ViolationCode::ClassEntity));
 
@@ -309,9 +276,7 @@ fn violation_codes_are_stable_and_specific() {
     expect(&b, ViolationCode::IdsOrder);
 
     let mut b = Broken::of(m.clone());
-    b.cache = Some(compute_geometry_cache(
-        &hex_block([1, 1, 1], [1.0; 3], &mut SerialAlloc::new()).unwrap(),
-    ));
+    b.cache = Some(compute_geometry_cache(&hex_block([1, 1, 1], [1.0; 3], &mut SerialAlloc::new()).unwrap()));
     expect(&b, ViolationCode::Cache);
 }
 
@@ -321,18 +286,13 @@ fn edge_classification_obeys_the_dimension_order() {
     assert!(validate(&m).is_empty());
     let t = m.edges().unwrap();
     // An edge inside the x = 0 model face, with a vertex we then (wrongly) put on the volume.
-    let e = (0..t.len())
-        .find(|&i| t.class[i].entity == id(EntityKind::TopoFace, 1))
-        .map(EdgeIx::new)
-        .expect("an edge on TopoFace#1");
+    let e = (0..t.len()).find(|&i| t.class[i].entity == id(EntityKind::TopoFace, 1)).map(EdgeIx::new).expect("an edge on TopoFace#1");
     let [a, _] = t.vertices[e.get()];
     let mut b = Broken::of(m.clone());
     b.class = Some((MeshEntityKind::Vertex, a.0, vol()));
     let v = validate(&b);
     assert!(
-        v.iter().any(
-            |x| x.code == ViolationCode::ClassDimOrder && x.entity == Some(MeshEntity::Edge(e))
-        ),
+        v.iter().any(|x| x.code == ViolationCode::ClassDimOrder && x.entity == Some(MeshEntity::Edge(e))),
         "an edge on a TopoFace with a vertex on a TopoVolume is rejected: {v:?}"
     );
     // And an edge classified above its face is rejected too.
@@ -343,10 +303,7 @@ fn edge_classification_obeys_the_dimension_order() {
     assert!(has(&b, ViolationCode::ClassDimOrder));
     // Edge classification Params must fit as well.
     let mut tt = t.clone();
-    tt.class[e.get()] = Classification {
-        entity: id(EntityKind::TopoFace, 1),
-        param: Param::Curve(0.1),
-    };
+    tt.class[e.get()] = Classification { entity: id(EntityKind::TopoFace, 1), param: Param::Curve(0.1) };
     let mut b = Broken::of(m.clone());
     b.edges = Some(tt);
     assert!(has(&b, ViolationCode::ClassParam));
@@ -358,34 +315,15 @@ fn edge_classification_obeys_the_dimension_order() {
     assert!(has(&b, ViolationCode::EdgeTable));
     // drop_edges removes edge tags; edge classification is part of the reverse index.
     let mut mm = m.clone();
-    MeshEdit::set_tag(
-        &mut mm,
-        "w",
-        MeshEntityKind::Edge,
-        TagValues::I64(vec![0; t.len()]),
-    )
-    .unwrap();
-    assert!(
-        mm.classified_on(id(EntityKind::TopoFace, 1))
-            .unwrap()
-            .edges
-            .contains(&e)
-    );
+    MeshEdit::set_tag(&mut mm, "w", MeshEntityKind::Edge, TagValues::I64(vec![0; t.len()])).unwrap();
+    assert!(mm.classified_on(id(EntityKind::TopoFace, 1)).unwrap().edges.contains(&e));
     MeshEdit::drop_edges(&mut mm).unwrap();
     assert!(mm.tag(MeshEntityKind::Edge, "w").is_none() && mm.edges().is_none());
-    assert!(
-        mm.classified_on(id(EntityKind::TopoFace, 1))
-            .unwrap()
-            .edges
-            .is_empty()
-    );
+    assert!(mm.classified_on(id(EntityKind::TopoFace, 1)).unwrap().edges.is_empty());
     assert!(validate(&mm).is_empty());
     // Builder: an unset edge on a model edge cannot be derived and is an error; interior ones are automatic.
     let mut mm = hex_block([1, 1, 1], [1.0; 3], &mut SerialAlloc::new()).unwrap();
-    assert!(matches!(
-        MeshEdit::ensure_edges(&mut mm, &mut SerialAlloc::new(), &[]),
-        Err(MeshError::UnclassifiedEdge(..))
-    ));
+    assert!(matches!(MeshEdit::ensure_edges(&mut mm, &mut SerialAlloc::new(), &[]), Err(MeshError::UnclassifiedEdge(..))));
 }
 
 #[test]
@@ -394,23 +332,13 @@ fn geometry_checks_report_volume_and_planarity() {
     // Lift one top vertex out of its face plane.
     MeshEdit::set_point(&mut m, PointIx(7), Point3::new(0.0, 1.0, 1.3)).unwrap();
     let g = validate_geometry(&m, &GeomTol::default());
-    assert!(
-        g.iter().any(|v| v.code == ViolationCode::GeomPlanar),
-        "{g:?}"
-    );
-    let loose = validate_geometry(
-        &m,
-        &GeomTol::new().with_planarity(10.0).with_min_volume(0.0),
-    );
+    assert!(g.iter().any(|v| v.code == ViolationCode::GeomPlanar), "{g:?}");
+    let loose = validate_geometry(&m, &GeomTol::new().with_planarity(10.0).with_min_volume(0.0));
     assert!(loose.is_empty(), "{loose:?}");
     // A vertex pulled through the opposite face inverts the cell.
     MeshEdit::set_point(&mut m, PointIx(7), Point3::new(0.0, 1.0, -3.0)).unwrap();
     let g = validate_geometry(&m, &GeomTol::default());
-    assert!(
-        g.iter()
-            .any(|v| v.code == ViolationCode::GeomVolume || v.code == ViolationCode::GeomSideTet),
-        "{g:?}"
-    );
+    assert!(g.iter().any(|v| v.code == ViolationCode::GeomVolume || v.code == ViolationCode::GeomSideTet), "{g:?}");
     assert_eq!(ViolationCode::GeomVolume.as_str(), "geom.volume");
 }
 
@@ -428,16 +356,7 @@ struct Opts {
 
 impl Default for Opts {
     fn default() -> Self {
-        Opts {
-            vparam: 0.25,
-            tag_i: 7,
-            tag_f: 1.5,
-            set: vec![0],
-            vclass: 2,
-            x_shift: 0.0,
-            lineage: false,
-            cell_class: 1,
-        }
+        Opts { vparam: 0.25, tag_i: 7, tag_f: 1.5, set: vec![0], vclass: 2, x_shift: 0.0, lineage: false, cell_class: 1 }
     }
 }
 
@@ -447,23 +366,14 @@ fn make(o: &Opts) -> ReferenceMesh {
     for k in 0..2 {
         for j in 0..2 {
             for i in 0..3 {
-                let v = b
-                    .add_vertex(Point3::new(
-                        i as f64 + if i == 2 { o.x_shift } else { 0.0 },
-                        j as f64,
-                        k as f64,
-                    ))
-                    .unwrap();
+                let v = b.add_vertex(Point3::new(i as f64 + if i == 2 { o.x_shift } else { 0.0 }, j as f64, k as f64)).unwrap();
                 vs.push(v);
             }
         }
     }
     for (n, &v) in vs.iter().enumerate() {
         let c = match n {
-            0 => Classification {
-                entity: id(EntityKind::TopoEdge, 1),
-                param: Param::Curve(o.vparam),
-            },
+            0 => Classification { entity: id(EntityKind::TopoEdge, 1), param: Param::Curve(o.vparam) },
             1 => on(EntityKind::TopoVertex, o.vclass),
             _ => on(EntityKind::TopoVertex, 10 + n as u64),
         };
@@ -472,53 +382,19 @@ fn make(o: &Opts) -> ReferenceMesh {
     let ix = |i: usize, j: usize, k: usize| vs[(k * 2 + j) * 3 + i];
     let mut cells = Vec::new();
     for i in 0..2 {
-        let c = [
-            ix(i, 0, 0),
-            ix(i + 1, 0, 0),
-            ix(i + 1, 1, 0),
-            ix(i, 1, 0),
-            ix(i, 0, 1),
-            ix(i + 1, 0, 1),
-            ix(i + 1, 1, 1),
-            ix(i, 1, 1),
-        ];
+        let c = [ix(i, 0, 0), ix(i + 1, 0, 0), ix(i + 1, 1, 0), ix(i, 1, 0), ix(i, 0, 1), ix(i + 1, 0, 1), ix(i + 1, 1, 1), ix(i, 1, 1)];
         let added = b.add_cell_from_vertices(CellShape::Hex, &c).unwrap();
-        b.set_class(
-            MeshEntityRef::Cell(added.cell),
-            on(
-                EntityKind::TopoVolume,
-                if i == 0 { o.cell_class } else { 1 },
-            ),
-        )
-        .unwrap();
+        b.set_class(MeshEntityRef::Cell(added.cell), on(EntityKind::TopoVolume, if i == 0 { o.cell_class } else { 1 })).unwrap();
         for (n, sf) in added.faces.iter().enumerate() {
             if !added.reused[n] {
-                b.set_class(
-                    MeshEntityRef::Face(sf.face()),
-                    on(EntityKind::TopoFace, 1 + n as u64),
-                )
-                .unwrap();
+                b.set_class(MeshEntityRef::Face(sf.face()), on(EntityKind::TopoFace, 1 + n as u64)).unwrap();
             }
         }
         cells.push(added.cell);
     }
-    b.add_tag(
-        "mat",
-        MeshEntityKind::Cell,
-        TagValues::I64(vec![o.tag_i, 0]),
-    )
-    .unwrap();
-    b.add_tag(
-        "rho",
-        MeshEntityKind::Cell,
-        TagValues::F64(vec![o.tag_f, 2.0]),
-    )
-    .unwrap();
-    b.add_set(
-        "blk",
-        SetMembers::Cells(o.set.iter().map(|&c| CellIx(c)).collect()),
-    )
-    .unwrap();
+    b.add_tag("mat", MeshEntityKind::Cell, TagValues::I64(vec![o.tag_i, 0])).unwrap();
+    b.add_tag("rho", MeshEntityKind::Cell, TagValues::F64(vec![o.tag_f, 2.0])).unwrap();
+    b.add_set("blk", SetMembers::Cells(o.set.iter().map(|&c| CellIx(c)).collect())).unwrap();
     if o.lineage {
         b.set_cell_parent(cells[1], cells[0]).unwrap();
         b.set_cell_active(cells[0], false).unwrap();
@@ -540,70 +416,14 @@ fn content_hashes_cover_all_stored_data() {
 
     // (change, expect connectivity, topology, geometry to differ)
     let cases: Vec<(&str, ReferenceMesh, [bool; 3])> = vec![
-        (
-            "Param only",
-            make(&Opts {
-                vparam: 0.26,
-                ..Opts::default()
-            }),
-            [false, false, true],
-        ),
-        (
-            "integer tag values only",
-            make(&Opts {
-                tag_i: 8,
-                ..Opts::default()
-            }),
-            [false, true, false],
-        ),
-        (
-            "real tag values only",
-            make(&Opts {
-                tag_f: 1.6,
-                ..Opts::default()
-            }),
-            [false, false, true],
-        ),
-        (
-            "set members only",
-            make(&Opts {
-                set: vec![1],
-                ..Opts::default()
-            }),
-            [false, true, false],
-        ),
-        (
-            "vertex class entity",
-            make(&Opts {
-                vclass: 3,
-                ..Opts::default()
-            }),
-            [false, true, false],
-        ),
-        (
-            "cell class entity",
-            make(&Opts {
-                cell_class: 2,
-                ..Opts::default()
-            }),
-            [false, true, false],
-        ),
-        (
-            "a coordinate",
-            make(&Opts {
-                x_shift: 1e-12,
-                ..Opts::default()
-            }),
-            [false, false, true],
-        ),
-        (
-            "lineage",
-            make(&Opts {
-                lineage: true,
-                ..Opts::default()
-            }),
-            [true, true, false],
-        ),
+        ("Param only", make(&Opts { vparam: 0.26, ..Opts::default() }), [false, false, true]),
+        ("integer tag values only", make(&Opts { tag_i: 8, ..Opts::default() }), [false, true, false]),
+        ("real tag values only", make(&Opts { tag_f: 1.6, ..Opts::default() }), [false, false, true]),
+        ("set members only", make(&Opts { set: vec![1], ..Opts::default() }), [false, true, false]),
+        ("vertex class entity", make(&Opts { vclass: 3, ..Opts::default() }), [false, true, false]),
+        ("cell class entity", make(&Opts { cell_class: 2, ..Opts::default() }), [false, true, false]),
+        ("a coordinate", make(&Opts { x_shift: 1e-12, ..Opts::default() }), [false, false, true]),
+        ("lineage", make(&Opts { lineage: true, ..Opts::default() }), [true, true, false]),
     ];
     for (name, m, [conn, topo, geom]) in cases {
         let h = hashes(&m);
@@ -620,69 +440,33 @@ fn content_hashes_cover_all_stored_data() {
     };
     let moved = edit(&|m| MeshEdit::set_point(m, PointIx(3), Point3::new(0.0, 1.0, 0.5)).unwrap());
     assert_eq!((moved.1 == h0.1, moved.2 != h0.2), (true, true));
-    let class_edit = edit(&|m| {
-        MeshEdit::set_class(
-            m,
-            MeshEntity::Vertex(VertexIx(5)),
-            on(EntityKind::TopoVertex, 77),
-        )
-        .unwrap()
-    });
+    let class_edit = edit(&|m| MeshEdit::set_class(m, MeshEntity::Vertex(VertexIx(5)), on(EntityKind::TopoVertex, 77)).unwrap());
     assert_ne!(class_edit.1, h0.1);
     let param_edit = edit(&|m| {
         MeshEdit::set_class(
             m,
             MeshEntity::Vertex(VertexIx(0)),
-            Classification {
-                entity: id(EntityKind::TopoEdge, 1),
-                param: Param::Curve(0.9),
-            },
+            Classification { entity: id(EntityKind::TopoEdge, 1), param: Param::Curve(0.9) },
         )
         .unwrap()
     });
     assert_eq!((param_edit.1 == h0.1, param_edit.2 != h0.2), (true, true));
-    let tag_edit = edit(&|m| {
-        MeshEdit::set_tag(m, "mat", MeshEntityKind::Cell, TagValues::I64(vec![7, 1])).unwrap()
-    });
+    let tag_edit = edit(&|m| MeshEdit::set_tag(m, "mat", MeshEntityKind::Cell, TagValues::I64(vec![7, 1])).unwrap());
     assert_ne!(tag_edit.1, h0.1);
     let set_edit = edit(&|m| {
-        MeshEdit::add_set(
-            m,
-            "extra",
-            SetMembers::Vertices(vec![VertexIx(0)]),
-            &mut SerialAlloc::new(),
-        )
-        .unwrap();
+        MeshEdit::add_set(m, "extra", SetMembers::Vertices(vec![VertexIx(0)]), &mut SerialAlloc::new()).unwrap();
     });
     assert_ne!(set_edit.1, h0.1);
-    let new_tag = edit(&|m| {
-        MeshEdit::set_tag(
-            m,
-            "fresh",
-            MeshEntityKind::Vertex,
-            TagValues::F64(vec![0.0; 12]),
-        )
-        .unwrap()
-    });
-    assert_ne!(
-        new_tag.1, h0.1,
-        "a new real tag changes the topology hash through its name"
-    );
+    let new_tag = edit(&|m| MeshEdit::set_tag(m, "fresh", MeshEntityKind::Vertex, TagValues::F64(vec![0.0; 12])).unwrap());
+    assert_ne!(new_tag.1, h0.1, "a new real tag changes the topology hash through its name");
     // High-order cell records and their extra nodes.
     let ho_rec = |m: &mut ReferenceMesh, swap: bool, shift: f64| {
         ensure_all_edges(m);
         let corners: Vec<VertexIx> = m.cell_corners(CellIx(0)).unwrap().to_vec();
         let mut nodes: Vec<PointIx> = corners.iter().map(|&v| v.into()).collect();
         for (k, [a, b]) in CellShape::Hex.local_edges().iter().enumerate() {
-            let (pa, pb) = (
-                m.point(corners[*a as usize].get()),
-                m.point(corners[*b as usize].get()),
-            );
-            let mid = Point3::new(
-                (pa.x + pb.x) / 2.0 + if k == 0 { shift } else { 0.0 },
-                (pa.y + pb.y) / 2.0,
-                (pa.z + pb.z) / 2.0,
-            );
+            let (pa, pb) = (m.point(corners[*a as usize].get()), m.point(corners[*b as usize].get()));
+            let mid = Point3::new((pa.x + pb.x) / 2.0 + if k == 0 { shift } else { 0.0 }, (pa.y + pb.y) / 2.0, (pa.z + pb.z) / 2.0);
             nodes.push(MeshEdit::add_extra_node(m, mid).unwrap());
         }
         if swap {
@@ -696,14 +480,8 @@ fn content_hashes_cover_all_stored_data() {
     let ho_swapped = edit(&|m| ho_rec(m, true, 0.0));
     assert_ne!(ho_swapped.1, ho.1, "node indices are hashed");
     let ho_moved = edit(&|m| ho_rec(m, false, 0.01));
-    assert_eq!(
-        ho_moved.1, ho.1,
-        "moving an extra node keeps the topology hash"
-    );
-    assert_ne!(
-        ho_moved.2, ho.2,
-        "moving an extra node changes the geometry hash"
-    );
+    assert_eq!(ho_moved.1, ho.1, "moving an extra node keeps the topology hash");
+    assert_ne!(ho_moved.2, ho.2, "moving an extra node changes the geometry hash");
     // Degree/basis: the same cell as a clone with a Lagrange record (27 nodes).
     let lag = edit(&|m| {
         ensure_all_edges(m);
@@ -718,10 +496,7 @@ fn content_hashes_cover_all_stored_data() {
     assert_ne!(lag.1, ho.1, "basis/degree/node count are hashed");
     // Face kind.
     let fk = edit(&|m| {
-        let f = (0..m.face_count())
-            .map(FaceIx::new)
-            .find(|&f| m.is_boundary_face(f))
-            .unwrap();
+        let f = (0..m.face_count()).map(FaceIx::new).find(|&f| m.is_boundary_face(f)).unwrap();
         MeshEdit::set_face_kind(m, f, FaceKind::NonConformal).unwrap();
         MeshEdit::set_class(m, MeshEntity::Face(f), vol()).unwrap();
     });
@@ -734,8 +509,7 @@ fn content_hashes_cover_all_stored_data() {
     assert_eq!(cached, h0);
     // A cache for different connectivity is refused.
     let mut m = base.clone();
-    let wrong =
-        compute_geometry_cache(&hex_block([1, 1, 1], [1.0; 3], &mut SerialAlloc::new()).unwrap());
+    let wrong = compute_geometry_cache(&hex_block([1, 1, 1], [1.0; 3], &mut SerialAlloc::new()).unwrap());
     assert!(MeshEdit::set_geometry_cache(&mut m, Some(wrong)).is_err());
 }
 
@@ -750,25 +524,13 @@ fn edge_table_is_hashed() {
     MeshEdit::set_class(
         &mut c,
         MeshEntity::Edge(EdgeIx(0)),
-        Classification {
-            entity: id(EntityKind::TopoEdge, 1),
-            param: Param::Curve(0.5),
-        },
+        Classification { entity: id(EntityKind::TopoEdge, 1), param: Param::Curve(0.5) },
     )
     .unwrap();
     assert_ne!(geometry_hash(&c), geometry_hash(&b), "edge Param is hashed");
     let mut c = b.clone();
-    MeshEdit::set_class(
-        &mut c,
-        MeshEntity::Edge(EdgeIx(0)),
-        on(EntityKind::TopoEdge, 12),
-    )
-    .unwrap();
-    assert_ne!(
-        topology_hash(&c),
-        topology_hash(&b),
-        "edge classification is hashed"
-    );
+    MeshEdit::set_class(&mut c, MeshEntity::Edge(EdgeIx(0)), on(EntityKind::TopoEdge, 12)).unwrap();
+    assert_ne!(topology_hash(&c), topology_hash(&b), "edge classification is hashed");
 }
 
 #[test]
@@ -790,10 +552,7 @@ fn untested_codes_are_triggered() {
         MeshEdit::set_point(&mut mm, PointIx::new(i), Point3::new(-p.x, p.y, p.z)).unwrap();
     }
     let v = validate_geometry(&mm, &GeomTol::default());
-    assert!(
-        v.iter().any(|x| x.code == ViolationCode::GeomNormal),
-        "{v:?}"
-    );
+    assert!(v.iter().any(|x| x.code == ViolationCode::GeomNormal), "{v:?}");
 }
 
 #[test]
@@ -826,7 +585,8 @@ fn ensure_all_edges(m: &mut ReferenceMesh) {
             pairs.insert(if a < b { (a, b) } else { (b, a) });
         }
     }
-    let explicit: Vec<(VertexIx, VertexIx, Classification)> = pairs.into_iter().enumerate().map(|(k, (a, b))| (a, b, on(EntityKind::TopoEdge, 900 + k as u64))).collect();
+    let explicit: Vec<(VertexIx, VertexIx, Classification)> =
+        pairs.into_iter().enumerate().map(|(k, (a, b))| (a, b, on(EntityKind::TopoEdge, 900 + k as u64))).collect();
     MeshEdit::ensure_edges(m, &mut SerialAlloc::new(), &explicit).unwrap();
 }
 
@@ -959,9 +719,8 @@ fn shared_rule_sets_are_subsets_of_validate() {
             continue;
         }
         let all = validate(b);
-        let pick = |codes: &[ViolationCode]| -> Vec<String> {
-            all.iter().filter(|v| codes.contains(&v.code)).map(|v| v.to_string()).collect()
-        };
+        let pick =
+            |codes: &[ViolationCode]| -> Vec<String> { all.iter().filter(|v| codes.contains(&v.code)).map(|v| v.to_string()).collect() };
         let got: Vec<String> = validate_classification(b).iter().map(|v| v.to_string()).collect();
         assert_eq!(got, pick(&class_codes), "classification subset of {name}");
         let mut got: Vec<String> = validate_records(b).iter().map(|v| v.to_string()).collect();

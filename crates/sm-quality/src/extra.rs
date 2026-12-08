@@ -1,10 +1,10 @@
 //! W3b metrics: equiangle skew, tet mean ratio / inradius / squish index, quad radius ratio, hex
 //! nodal Jacobian ratio and wedge max stretch. Pure kernels on already-scaled corner lists.
 
-use sm_fmath::FMath;
 use crate::metric::{Context, Metric};
 use crate::vec::{DBL_MAX, TINY, V, add, cap, cross, det3, dot, norm, norm2, scale, sub, unit};
 use crate::{planar, solid};
+use sm_fmath::FMath;
 use sm_mesh_api::CellShape;
 
 const HEX_CORNERS: [[usize; 4]; 8] =

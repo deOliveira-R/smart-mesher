@@ -112,10 +112,7 @@ pub fn face_nonplanarity(m: &dyn MeshRead, f: FaceIx) -> f64 {
         return 0.0;
     }
     let co = m.coords();
-    let pts: smallvec::SmallVec<[V3; 16]> = l
-        .iter()
-        .map(|v| [co.x[v.get()], co.y[v.get()], co.z[v.get()]])
-        .collect();
+    let pts: smallvec::SmallVec<[V3; 16]> = l.iter().map(|v| [co.x[v.get()], co.y[v.get()], co.z[v.get()]]).collect();
     geom::nonplanarity(&pts)
 }
 
@@ -124,11 +121,7 @@ pub(crate) fn max_nonplanarity(m: &dyn MeshRead) -> f64 {
     let nf = m.count(MeshEntityKind::Face);
     (0..nf.div_ceil(CHUNK))
         .into_par_iter()
-        .map(|c| {
-            (c * CHUNK..((c + 1) * CHUNK).min(nf))
-                .map(|f| face_nonplanarity(m, FaceIx::new(f)))
-                .fold(0.0, f64::max)
-        })
+        .map(|c| (c * CHUNK..((c + 1) * CHUNK).min(nf)).map(|f| face_nonplanarity(m, FaceIx::new(f))).fold(0.0, f64::max))
         .collect::<Vec<_>>()
         .into_iter()
         .fold(0.0, f64::max)
@@ -179,11 +172,7 @@ fn wedge_counts(m: &dyn MeshRead) -> (usize, usize) {
 /// Statistics of any mesh (meant for polyhedral ones).
 pub fn poly_stats(m: &dyn MeshRead) -> PolyStats {
     let (wedges, split_cells) = wedge_counts(m);
-    let (nc, nf, nv) = (
-        m.count(MeshEntityKind::Cell),
-        m.count(MeshEntityKind::Face),
-        m.count(MeshEntityKind::Vertex),
-    );
+    let (nc, nf, nv) = (m.count(MeshEntityKind::Cell), m.count(MeshEntityKind::Face), m.count(MeshEntityKind::Vertex));
     let (volume_min, volume_max, volume_sum) = volume_range(m);
     let parts: Vec<f64> = (0..nf.div_ceil(CHUNK))
         .into_par_iter()

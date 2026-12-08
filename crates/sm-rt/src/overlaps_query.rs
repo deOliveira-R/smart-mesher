@@ -109,19 +109,25 @@ impl TypedQuery for RtCheckOverlaps {
         let out = cx.derived().get_or_compute_sized("rt.check_overlaps", key, || {
             let opts = CsgWorldOptions { bodies: self.bodies.clone(), complement: None };
             let world = csg_world(model.model(), model.topo(), &opts).map_err(bridge_error)?;
-            let (scope, found) = check_world_overlaps(&world, samples as usize, rays as usize, seed, MAX_FLAT_CELLS).map_err(bridge_error)?;
+            let (scope, found) =
+                check_world_overlaps(&world, samples as usize, rays as usize, seed, MAX_FLAT_CELLS).map_err(bridge_error)?;
             let findings: Vec<OverlapFindingOut> = found
                 .iter()
                 .map(|f| OverlapFindingOut {
                     code: f.issue.code.to_owned(),
                     message: f.issue.message.clone(),
                     location: f.issue.location.map(|p| [p.x, p.y, p.z]),
-                    cells: f.cells.iter().map(|c| OverlapCellOut { volume: c.volume.to_string(), name: c.name.clone(), copy: c.copy }).collect(),
+                    cells: f
+                        .cells
+                        .iter()
+                        .map(|c| OverlapCellOut { volume: c.volume.to_string(), name: c.name.clone(), copy: c.copy })
+                        .collect(),
                     suggestion: f.issue.suggestion.clone(),
                 })
                 .collect();
             let overlaps = findings.iter().filter(|f| f.code == "csg.overlap").count();
-            let out = RtCheckOverlapsOut { ok: overlaps == 0, seed, samples, rays, scope, cells: world.flat_cell_count(), overlaps, findings };
+            let out =
+                RtCheckOverlapsOut { ok: overlaps == 0, seed, samples, rays, scope, cells: world.flat_cell_count(), overlaps, findings };
             let bytes = 256 + out.findings.len() * 256;
             Ok::<_, OpError>((out, bytes))
         })?;

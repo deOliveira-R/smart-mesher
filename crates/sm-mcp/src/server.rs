@@ -4,8 +4,7 @@ use std::borrow::Cow;
 
 use serde_json::{Map, Value, json};
 use sm_protocol::{
-    APPLICATION_ERROR, CatalogResult, Endpoint, Envelope, INVALID_PARAMS, INVALID_REQUEST,
-    METHOD_NOT_FOUND, PARSE_ERROR, Request, RpcError,
+    APPLICATION_ERROR, CatalogResult, Endpoint, Envelope, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, Request, RpcError,
 };
 
 use crate::tools::{self, DEFAULT_LOG_LIMIT, Fixed, Target, Tool};
@@ -26,11 +25,7 @@ pub(crate) struct Rpc {
 
 impl Rpc {
     fn new(code: i64, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-            data: None,
-        }
+        Self { code, message: message.into(), data: None }
     }
     fn invalid_params(message: impl Into<String>) -> Self {
         Self::new(INVALID_PARAMS, message)
@@ -55,21 +50,9 @@ impl Rpc {
 /// An `RpcError` of the protocol layer that is a protocol error here too (not a tool failure).
 fn lift(e: RpcError) -> Rpc {
     let data = json!({"kind": e.kind});
-    let code = if e.code == INVALID_PARAMS {
-        INVALID_PARAMS
-    } else {
-        sm_protocol::INTERNAL_ERROR
-    };
-    let message = if code == INVALID_PARAMS {
-        e.message
-    } else {
-        format!("{} ({}): {}", e.kind, e.code, e.message)
-    };
-    Rpc {
-        code,
-        message,
-        data: Some(data),
-    }
+    let code = if e.code == INVALID_PARAMS { INVALID_PARAMS } else { sm_protocol::INTERNAL_ERROR };
+    let message = if code == INVALID_PARAMS { e.message } else { format!("{} ({}): {}", e.kind, e.code, e.message) };
+    Rpc { code, message, data: Some(data) }
 }
 
 fn reply_ok(id: &Value, result: Value) -> Value {
@@ -92,21 +75,14 @@ pub(crate) struct Mcp<'e> {
 
 impl<'e> Mcp<'e> {
     pub(crate) fn new(endpoint: &'e mut dyn Endpoint) -> Self {
-        Self {
-            endpoint,
-            version: McpVersion::LATEST,
-            tools: None,
-        }
+        Self { endpoint, version: McpVersion::LATEST, tools: None }
     }
 
     /// Handle one input line; `None` when no reply is due (blank line, notification, a response
     /// from the client).
     pub(crate) fn handle_line(&mut self, line: &[u8]) -> Option<Value> {
         let Ok(text) = std::str::from_utf8(line) else {
-            return Some(reply_err(
-                &Value::Null,
-                &Rpc::new(PARSE_ERROR, "input is not valid UTF-8"),
-            ));
+            return Some(reply_err(&Value::Null, &Rpc::new(PARSE_ERROR, "input is not valid UTF-8")));
         };
         let text = text.trim();
         if text.is_empty() {
@@ -115,10 +91,7 @@ impl<'e> Mcp<'e> {
         let msg: Value = match serde_json::from_str(text) {
             Ok(v) => v,
             Err(e) => {
-                return Some(reply_err(
-                    &Value::Null,
-                    &Rpc::new(PARSE_ERROR, format!("parse error: {e}")),
-                ));
+                return Some(reply_err(&Value::Null, &Rpc::new(PARSE_ERROR, format!("parse error: {e}"))));
             }
         };
         self.handle_message(msg)
@@ -147,10 +120,7 @@ impl<'e> Mcp<'e> {
             return None; // notification: never answered
         };
         if !id_is_valid(id) {
-            return Some(reply_err(
-                &Value::Null,
-                &Rpc::invalid_request("`id` must be a string or a number"),
-            ));
+            return Some(reply_err(&Value::Null, &Rpc::invalid_request("`id` must be a string or a number")));
         }
         if obj.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
             return Some(reply_err(id, &Rpc::invalid_request("`jsonrpc` must be \"2.0\"")));
@@ -164,10 +134,7 @@ impl<'e> Mcp<'e> {
             "ping" => Ok(json!({})),
             "tools/list" => self.tools_list(params),
             "tools/call" => self.tools_call(params),
-            other => Err(Rpc::new(
-                METHOD_NOT_FOUND,
-                format!("method not found: {other}"),
-            )),
+            other => Err(Rpc::new(METHOD_NOT_FOUND, format!("method not found: {other}"))),
         };
         Some(match out {
             Ok(r) => reply_ok(id, r),
@@ -198,8 +165,7 @@ impl<'e> Mcp<'e> {
     fn catalog(&mut self) -> Result<&[Tool], Rpc> {
         if self.tools.is_none() {
             let v = self.endpoint.call(Request::Catalog).map_err(lift)?;
-            let catalog: CatalogResult = serde_json::from_value(v)
-                .map_err(|e| Rpc::internal(format!("unreadable catalog: {e}")))?;
+            let catalog: CatalogResult = serde_json::from_value(v).map_err(|e| Rpc::internal(format!("unreadable catalog: {e}")))?;
             self.tools = Some(tools::build(&catalog));
         }
         Ok(self.tools.as_deref().unwrap_or_default())
@@ -242,16 +208,8 @@ impl<'e> Mcp<'e> {
                 let req = fixed_request(f, args)?;
                 self.dispatch(req)
             }
-            Target::Op(op) => self.dispatch(Request::Apply {
-                op,
-                params: Value::Object(args),
-                version: None,
-            }),
-            Target::Query(name) => self.dispatch(Request::Query {
-                name,
-                input: Value::Object(args),
-                at: None,
-            }),
+            Target::Op(op) => self.dispatch(Request::Apply { op, params: Value::Object(args), version: None }),
+            Target::Query(name) => self.dispatch(Request::Query { name, input: Value::Object(args), at: None }),
         }
     }
 
@@ -269,9 +227,7 @@ impl<'e> Mcp<'e> {
         let req = Request::ScriptRun { text, path: None, includes: Default::default() };
         match self.endpoint.call(req) {
             Ok(v) => {
-                let found = v["events"].as_array().and_then(|evs| {
-                    evs.iter().find(|e| e["event"] == "session" && e["command"] == "stage")
-                });
+                let found = v["events"].as_array().and_then(|evs| evs.iter().find(|e| e["event"] == "session" && e["command"] == "stage"));
                 match found.map(|e| e["result"].clone()) {
                     Some(r) if r.is_object() => Ok(self.tool_result(r, false)),
                     _ => Err(Rpc::internal("script.run returned no stage event")),
@@ -358,10 +314,7 @@ impl<'e> Mcp<'e> {
                 .collect();
             return Ok(self.tool_result(json!({"tools": list}), false));
         };
-        let found = tools.iter().find(|t| {
-            t.name == topic
-                || matches!(&t.target, Target::Op(n) | Target::Query(n) if *n == topic)
-        });
+        let found = tools.iter().find(|t| t.name == topic || matches!(&t.target, Target::Op(n) | Target::Query(n) if *n == topic));
         match found {
             Some(t) => {
                 let mut j = t.to_json(version);
@@ -459,9 +412,7 @@ fn fixed_request(f: Fixed, mut args: Map<String, Value>) -> Result<Request, Rpc>
 fn normalize_rev(v: Value) -> Value {
     match v {
         Value::String(s) if s == "empty" => json!("empty"),
-        Value::String(s)
-            if s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) =>
-        {
+        Value::String(s) if s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) => {
             json!({"node": s})
         }
         Value::String(s) => json!({"ref": s}),

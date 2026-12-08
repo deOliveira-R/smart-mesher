@@ -25,8 +25,8 @@ use std::collections::BTreeSet;
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_mesh::{Mesh, MeshBuilder};
 use sm_mesh_api::{
-    CellIx, Classification, FaceIx, FaceKind, MeshBuild, MeshDim, MeshEntityKind, MeshEntityRef,
-    MeshError, MeshRead, MeshSet, SerialAlloc, SetMembers, Side, SignedFace, TagValues, VertexIx,
+    CellIx, Classification, FaceIx, FaceKind, MeshBuild, MeshDim, MeshEntityKind, MeshEntityRef, MeshError, MeshRead, MeshSet, SerialAlloc,
+    SetMembers, Side, SignedFace, TagValues, VertexIx,
 };
 
 use crate::report::{LossItem, LossReport, LossSeverity};
@@ -209,15 +209,9 @@ struct Keep<'a> {
 impl Keep<'_> {
     fn restrict(&self, m: &SetMembers) -> SetMembers {
         match m {
-            SetMembers::Cells(v) => SetMembers::Cells(
-                v.iter().filter_map(|c| rank(self.cells, c.0)).map(CellIx).collect(),
-            ),
-            SetMembers::Faces(v) => SetMembers::Faces(
-                v.iter().filter_map(|f| rank(self.faces, f.0)).map(FaceIx).collect(),
-            ),
-            SetMembers::Vertices(v) => SetMembers::Vertices(
-                v.iter().filter_map(|x| rank(self.verts, x.0)).map(VertexIx).collect(),
-            ),
+            SetMembers::Cells(v) => SetMembers::Cells(v.iter().filter_map(|c| rank(self.cells, c.0)).map(CellIx).collect()),
+            SetMembers::Faces(v) => SetMembers::Faces(v.iter().filter_map(|f| rank(self.faces, f.0)).map(FaceIx).collect()),
+            SetMembers::Vertices(v) => SetMembers::Vertices(v.iter().filter_map(|x| rank(self.verts, x.0)).map(VertexIx).collect()),
             SetMembers::Sides(v) => SetMembers::Sides(
                 v.iter()
                     .filter_map(|sf| {
@@ -231,9 +225,9 @@ impl Keep<'_> {
                     })
                     .collect(),
             ),
-            SetMembers::ShellSides(v) => SetMembers::ShellSides(
-                v.iter().filter_map(|w| Some((rank(self.cells, w >> 1)? << 1) | (w & 1))).collect(),
-            ),
+            SetMembers::ShellSides(v) => {
+                SetMembers::ShellSides(v.iter().filter_map(|w| Some((rank(self.cells, w >> 1)? << 1) | (w & 1))).collect())
+            }
             SetMembers::Points(v) => SetMembers::Points(
                 v.iter()
                     .filter(|p| p.0 < self.src.vertex_count() as u32)
@@ -257,11 +251,7 @@ fn check_names(src: &dyn MeshRead, roles: &Roles, role: Role, pick: &Pick) -> Re
     for n in names {
         let found = src.sets().iter().any(|s| &s.name == n && role_of(s, roles) == role);
         if !found {
-            return Err(SelectError::UnknownSet {
-                role: role.name(),
-                name: n.clone(),
-                available: names_of(src, roles, role),
-            });
+            return Err(SelectError::UnknownSet { role: role.name(), name: n.clone(), available: names_of(src, roles, role) });
         }
     }
     Ok(())
@@ -354,32 +344,17 @@ pub fn apply(src: &dyn MeshRead, sel: &Select, roles: &Roles) -> Result<Selected
     // A face that was interior and loses a cell becomes a boundary face, which the
     // classification rules want on a model face: one synthetic face stands in for the cut. Its id
     // is above every `TopoFace` the source mentions (kept or not), so it names no real face.
-    let top = src
-        .classified_entities()
-        .iter()
-        .filter(|e| e.kind() == EntityKind::TopoFace)
-        .map(|e| e.serial())
-        .max()
-        .unwrap_or(0);
+    let top = src.classified_entities().iter().filter(|e| e.kind() == EntityKind::TopoFace).map(|e| e.serial()).max().unwrap_or(0);
     let synthetic = EntityId::new(EntityKind::TopoFace, top + 1).map(Classification::on);
     let kept_cell = |c: CellIx| rank(&cells, c.0).is_some();
     for &f in &faces {
         let fi = FaceIx(f);
-        let lp = src
-            .face_vertices(fi)
-            .iter()
-            .map(|&v| nv(v))
-            .collect::<Result<Vec<_>, _>>()?;
+        let lp = src.face_vertices(fi).iter().map(|&v| nv(v)).collect::<Result<Vec<_>, _>>()?;
         let nf = b.add_face(&lp)?;
         let was_two = src.face_right(fi).is_some();
-        let n_kept = usize::from(kept_cell(src.face_left(fi)))
-            + usize::from(src.face_right(fi).is_some_and(kept_cell));
+        let n_kept = usize::from(kept_cell(src.face_left(fi))) + usize::from(src.face_right(fi).is_some_and(kept_cell));
         let class = src.face_class(fi);
-        let class = if was_two && n_kept == 1 && class.dim() != Some(2) {
-            synthetic.ok_or(MeshError::SerialOverflow)?
-        } else {
-            class
-        };
+        let class = if was_two && n_kept == 1 && class.dim() != Some(2) { synthetic.ok_or(MeshError::SerialOverflow)? } else { class };
         b.set_class(MeshEntityRef::Face(nf), class)?;
         if n_kept == 1 && !was_two && src.face_kind(fi) != FaceKind::Boundary {
             b.set_face_kind(nf, src.face_kind(fi))?;
@@ -392,10 +367,7 @@ pub fn apply(src: &dyn MeshRead, sel: &Select, roles: &Roles) -> Result<Selected
             .iter()
             .map(|sf| must_rank(&faces, sf.face().0).map(|f| SignedFace::new(FaceIx(f), sf.side())))
             .collect::<Result<Vec<_>, _>>()?;
-        let corners = src
-            .cell_corners(ci)
-            .map(|cs| cs.iter().map(|&v| nv(v)).collect::<Result<Vec<_>, _>>())
-            .transpose()?;
+        let corners = src.cell_corners(ci).map(|cs| cs.iter().map(|&v| nv(v)).collect::<Result<Vec<_>, _>>()).transpose()?;
         let nc = b.add_cell(&sfs, corners.as_deref())?;
         b.set_class(MeshEntityRef::Cell(nc), src.cell_class(ci))?;
         if let Some(p) = src.cell_parent(ci)
@@ -462,12 +434,7 @@ pub fn apply(src: &dyn MeshRead, sel: &Select, roles: &Roles) -> Result<Selected
             MeshEntityKind::Face => &faces,
             MeshEntityKind::Vertex => &verts,
             _ => {
-                report.push(LossItem::new(
-                    EDGE_TAGS_DROPPED,
-                    LossSeverity::Dropped,
-                    1,
-                    format!("edge tag `{}`", t.name),
-                ));
+                report.push(LossItem::new(EDGE_TAGS_DROPPED, LossSeverity::Dropped, 1, format!("edge tag `{}`", t.name)));
                 continue;
             }
         };

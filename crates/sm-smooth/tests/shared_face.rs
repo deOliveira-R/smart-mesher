@@ -34,7 +34,13 @@ fn shared_face_with_an_unmeshed_volume_does_not_move() {
     assert_eq!(t.coboundary(cap).len(), 2, "the cap has two volumes above");
     for nodes in [NodeSelect::All, NodeSelect::Entities(vec![lower])] {
         let input = SmoothInput { mesh: &mesh, topo: &t, model: &model };
-        let r = SmoothRequest { nodes, method: Method::Laplacian { relax: 1.0 }, iterations: 10, fix_boundary: false, ..SmoothRequest::default() };
+        let r = SmoothRequest {
+            nodes,
+            method: Method::Laplacian { relax: 1.0 },
+            iterations: 10,
+            fix_boundary: false,
+            ..SmoothRequest::default()
+        };
         let o = smooth(&input, &r).expect("smooth");
         let moved = |e| {
             mesh.classified_on(e).expect("nodes").vertices.iter().any(|v| {

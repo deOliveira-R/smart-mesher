@@ -14,11 +14,18 @@ fn run() -> (Vec<u64>, Vec<u64>) {
         s.add_surface(SurfaceDef::Cone(Cone::new(f, 0.5, 0.4).unwrap())).unwrap(),
         s.add_surface(SurfaceDef::Sphere(Sphere::new(f, 2.0).unwrap())).unwrap(),
         s.add_surface(SurfaceDef::Torus(Torus::new(f, 3.0, 1.0).unwrap())).unwrap(),
-        s.add_surface(SurfaceDef::Implicit(ImplicitDef::Quadric(Quadric { coeffs: [0.25, 1.0, 1.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, -1.5] }))).unwrap(),
+        s.add_surface(SurfaceDef::Implicit(ImplicitDef::Quadric(Quadric { coeffs: [0.25, 1.0, 1.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, -1.5] })))
+            .unwrap(),
     ];
     let curve = s
         .add_curve(CurveDef::Nurbs(
-            NurbsCurve::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)], Some(vec![1.0, 0.7, 1.0])).unwrap(),
+            NurbsCurve::new(
+                2,
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)],
+                Some(vec![1.0, 0.7, 1.0]),
+            )
+            .unwrap(),
         ))
         .unwrap();
     let mut out = Vec::new();

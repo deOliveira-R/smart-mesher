@@ -70,11 +70,7 @@ pub(crate) fn read_reflog(layout: &Layout, limit: usize) -> (Vec<ReflogEntry>, b
 }
 
 /// Replace the reflog file with exactly `entries`.
-pub(crate) fn rewrite_reflog(
-    layout: &Layout,
-    entries: &[ReflogEntry],
-    ctx: WriteCtx<'_>,
-) -> Result<()> {
+pub(crate) fn rewrite_reflog(layout: &Layout, entries: &[ReflogEntry], ctx: WriteCtx<'_>) -> Result<()> {
     let mut buf = String::new();
     for e in entries {
         buf.push_str(&serde_json::to_string(e).map_err(|e| EngineError::Format(e.to_string()))?);
@@ -90,12 +86,7 @@ pub(crate) fn append_reflog(layout: &Layout, entries: &[ReflogEntry]) -> Result<
     }
     let path = layout.reflog_file();
     fs::create_dir_all(layout.cache_dir()).map_err(|e| EngineError::io(layout.cache_dir(), e))?;
-    let mut f = OpenOptions::new()
-        .create(true)
-        .read(true)
-        .append(true)
-        .open(&path)
-        .map_err(|e| EngineError::io(&path, e))?;
+    let mut f = OpenOptions::new().create(true).read(true).append(true).open(&path).map_err(|e| EngineError::io(&path, e))?;
     let io = |e| EngineError::io(&path, e);
     let len = f.metadata().map_err(io)?.len();
     let mut buf = String::new();
@@ -116,10 +107,7 @@ pub(crate) fn append_reflog(layout: &Layout, entries: &[ReflogEntry]) -> Result<
 
 /// The persisted redo stack (bottom first), empty if missing or unreadable.
 pub(crate) fn read_redo(layout: &Layout) -> Vec<Hash256> {
-    fs::read_to_string(layout.redo_file())
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+    fs::read_to_string(layout.redo_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
 pub(crate) fn write_redo(layout: &Layout, redo: &[Hash256], ctx: WriteCtx<'_>) -> Result<()> {
@@ -151,16 +139,10 @@ fn put_u32(buf: &mut Vec<u8>, v: usize) -> Result<()> {
 
 /// Binary container: magic, node hash, state hash, versions (JSON), kinds (JSON), layers (name + bytes), then a
 /// SHA-256 of everything before it.
-pub(crate) fn encode_snapshot(
-    node: Hash256,
-    state: Hash256,
-    versions: &BTreeMap<String, u32>,
-    snap: &StateSnapshot,
-) -> Result<Vec<u8>> {
+pub(crate) fn encode_snapshot(node: Hash256, state: Hash256, versions: &BTreeMap<String, u32>, snap: &StateSnapshot) -> Result<Vec<u8>> {
     let vers = serde_json::to_vec(versions).map_err(|e| EngineError::Format(e.to_string()))?;
     let kinds = serde_json::to_vec(&snap.kinds).map_err(|e| EngineError::Format(e.to_string()))?;
-    let mut buf =
-        Vec::with_capacity(128 + kinds.len() + snap.layers.values().map(Vec::len).sum::<usize>());
+    let mut buf = Vec::with_capacity(128 + kinds.len() + snap.layers.values().map(Vec::len).sum::<usize>());
     buf.extend_from_slice(MAGIC);
     buf.extend_from_slice(&node.0);
     buf.extend_from_slice(&state.0);
@@ -202,16 +184,12 @@ impl<'a> Reader<'a> {
         Ok(u32::from_le_bytes(self.array()?) as usize)
     }
     fn u64(&mut self) -> Result<usize> {
-        usize::try_from(u64::from_le_bytes(self.array()?))
-            .map_err(|_| EngineError::Format("snapshot field too large".into()))
+        usize::try_from(u64::from_le_bytes(self.array()?)).map_err(|_| EngineError::Format("snapshot field too large".into()))
     }
 }
 
 pub(crate) fn decode_snapshot(bytes: &[u8]) -> Result<SnapshotFile> {
-    let body_len = bytes
-        .len()
-        .checked_sub(32)
-        .ok_or_else(|| EngineError::Format("snapshot truncated".into()))?;
+    let body_len = bytes.len().checked_sub(32).ok_or_else(|| EngineError::Format("snapshot truncated".into()))?;
     let (body, sum) = bytes.split_at(body_len);
     if Hash256::of(body).0 != sum {
         return Err(EngineError::Format("snapshot checksum mismatch".into()));
@@ -223,30 +201,22 @@ pub(crate) fn decode_snapshot(bytes: &[u8]) -> Result<SnapshotFile> {
     let node = Hash256(r.array()?);
     let state = Hash256(r.array()?);
     let n = r.u32()?;
-    let versions: BTreeMap<String, u32> = serde_json::from_slice(r.take(n)?)
-        .map_err(|e| EngineError::Format(format!("snapshot versions: {e}")))?;
+    let versions: BTreeMap<String, u32> =
+        serde_json::from_slice(r.take(n)?).map_err(|e| EngineError::Format(format!("snapshot versions: {e}")))?;
     let n = r.u32()?;
-    let kinds: Vec<KindSnapshot> = serde_json::from_slice(r.take(n)?)
-        .map_err(|e| EngineError::Format(format!("snapshot kinds: {e}")))?;
+    let kinds: Vec<KindSnapshot> = serde_json::from_slice(r.take(n)?).map_err(|e| EngineError::Format(format!("snapshot kinds: {e}")))?;
     let count = r.u32()?;
     let mut layers = BTreeMap::new();
     for _ in 0..count {
         let n = r.u32()?;
-        let name = std::str::from_utf8(r.take(n)?)
-            .map_err(|_| EngineError::Format("snapshot layer name".into()))?
-            .to_owned();
+        let name = std::str::from_utf8(r.take(n)?).map_err(|_| EngineError::Format("snapshot layer name".into()))?.to_owned();
         let len = r.u64()?;
         layers.insert(name, r.take(len)?.to_vec());
     }
     if r.pos != body.len() {
         return Err(EngineError::Format("snapshot has trailing bytes".into()));
     }
-    Ok(SnapshotFile {
-        node,
-        state,
-        versions,
-        snap: StateSnapshot { kinds, layers },
-    })
+    Ok(SnapshotFile { node, state, versions, snap: StateSnapshot { kinds, layers } })
 }
 
 pub(crate) fn write_snapshot(
@@ -295,13 +265,7 @@ pub(crate) fn snapshot_nodes(layout: &Layout) -> Vec<Hash256> {
 /// Keep the `keep` deepest snapshots (ties broken by hash) and delete the rest, including
 /// snapshots of nodes that are not in the timeline. `protect` (the snapshot just written) is
 /// always kept and counts toward `keep`.
-pub(crate) fn prune_snapshots(
-    layout: &Layout,
-    tl: &Timeline,
-    keep: usize,
-    protect: Option<Hash256>,
-    ctx: WriteCtx<'_>,
-) -> Result<()> {
+pub(crate) fn prune_snapshots(layout: &Layout, tl: &Timeline, keep: usize, protect: Option<Hash256>, ctx: WriteCtx<'_>) -> Result<()> {
     let mut known = Vec::new();
     for h in snapshot_nodes(layout) {
         match tl.depth(h) {
@@ -338,14 +302,7 @@ mod tests {
         let mut layers = std::collections::BTreeMap::new();
         layers.insert("counter".to_owned(), vec![1, 2, 3, 4, 5]);
         layers.insert("model".to_owned(), Vec::new());
-        let snap = StateSnapshot {
-            kinds: vec![KindSnapshot {
-                kind: EntityKind::TopoBody,
-                next: 7,
-                retired: vec![2, 5],
-            }],
-            layers,
-        };
+        let snap = StateSnapshot { kinds: vec![KindSnapshot { kind: EntityKind::TopoBody, next: 7, retired: vec![2, 5] }], layers };
         (Hash256::of(b"node"), Hash256::of(b"state"), snap)
     }
 
@@ -364,10 +321,7 @@ mod tests {
         let (n, s, snap) = sample();
         let bytes = encode_snapshot(n, s, &vers(), &snap).unwrap();
         for len in 0..bytes.len() {
-            assert!(
-                decode_snapshot(&bytes[..len]).is_err(),
-                "truncated to {len}"
-            );
+            assert!(decode_snapshot(&bytes[..len]).is_err(), "truncated to {len}");
         }
         for i in 0..bytes.len() {
             let mut b = bytes.clone();

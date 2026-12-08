@@ -22,7 +22,10 @@ fn deck(cells: &str, surfaces: &str) -> String {
 
 /// Deck O with the cell 2 region given.
 fn deck_o_xml(region2: &str) -> String {
-    deck(&format!(r#"<cell id="1" material="1" region="-1" universe="0"/><cell id="2" material="2" region="{region2}" universe="0"/>"#), SURFACES_O)
+    deck(
+        &format!(r#"<cell id="1" material="1" region="-1" universe="0"/><cell id="2" material="2" region="{region2}" universe="0"/>"#),
+        SURFACES_O,
+    )
 }
 
 fn imp(geometry: &str, materials: Option<&str>) -> ImportedCsg {
@@ -98,7 +101,11 @@ fn region_forms_agree_and_precedence_matters() {
 fn overlap_is_rejected_with_the_deck_cells_for_one_and_many_threads() {
     let ir = openmc::import(&deck_o_xml("2 -3 4 -5 6 -7"), None).unwrap();
     let run = |threads: usize| {
-        let e = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap().install(|| ImportedCsg::import(&ir, &ImportOptions::default()).unwrap_err());
+        let e = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap()
+            .install(|| ImportedCsg::import(&ir, &ImportOptions::default()).unwrap_err());
         let ImportError::Overlap { findings } = e else { panic!("expected Overlap, got {e:?}") };
         assert!(!findings.is_empty());
         findings
@@ -117,7 +124,9 @@ fn overlap_is_rejected_with_the_deck_cells_for_one_and_many_threads() {
 
 #[test]
 fn boundaries_become_rules_and_reflective_planes_reflect() {
-    let g = deck_o_xml("1 2 -3 4 -5 6 -7").replace(r#"coeffs="-2" boundary="vacuum""#, r#"coeffs="-2" boundary="reflective""#).replace(r#"id="3" type="x-plane" coeffs="2"  boundary="vacuum""#, r#"id="3" type="x-plane" coeffs="2" boundary="reflective""#);
+    let g = deck_o_xml("1 2 -3 4 -5 6 -7")
+        .replace(r#"coeffs="-2" boundary="vacuum""#, r#"coeffs="-2" boundary="reflective""#)
+        .replace(r#"id="3" type="x-plane" coeffs="2"  boundary="vacuum""#, r#"id="3" type="x-plane" coeffs="2" boundary="reflective""#);
     let m = imp(&g, None);
     assert_eq!(m.boundaries().rules.len(), 6);
     assert!(m.report().warnings.is_empty());
@@ -173,7 +182,9 @@ fn refused_features_name_the_element_and_the_line() {
         (r#"<surface id="9" type="x-hyperboloid" coeffs="1"/>"#, "x-hyperboloid"),
     ];
     for (extra, needle) in cases {
-        let g = format!("<geometry>\n<cell id=\"1\" material=\"1\" region=\"-1\"/>\n{extra}\n<surface id=\"1\" type=\"sphere\" coeffs=\"0 0 0 1\"/>\n</geometry>");
+        let g = format!(
+            "<geometry>\n<cell id=\"1\" material=\"1\" region=\"-1\"/>\n{extra}\n<surface id=\"1\" type=\"sphere\" coeffs=\"0 0 0 1\"/>\n</geometry>"
+        );
         match openmc::import(&g, None) {
             Err(ImportError::Unsupported { line: Some(l), what }) => {
                 assert!(what.contains(needle), "{what}");
@@ -196,10 +207,18 @@ fn nested_lattices_and_improper_rotations_are_unsupported() {
     };
     assert!(matches!(openmc::import(&lat("20"), None), Err(ImportError::Unsupported { what, .. }) if what.contains("nested")));
     assert!(openmc::import(&lat("1"), None).is_ok());
-    let rot = |r: &str| format!(r#"<geometry>{uni}<cell id="1" fill="1" rotation="{r}" region="-1"/><surface id="1" type="sphere" coeffs="0 0 0 5" boundary="vacuum"/></geometry>"#);
+    let rot = |r: &str| {
+        format!(
+            r#"<geometry>{uni}<cell id="1" fill="1" rotation="{r}" region="-1"/><surface id="1" type="sphere" coeffs="0 0 0 5" boundary="vacuum"/></geometry>"#
+        )
+    };
     assert!(openmc::import(&rot("1 0 0 0 1 0 0 0 1"), None).is_ok());
-    assert!(matches!(openmc::import(&rot("1 0 0 0 1 0 0 0 -1"), None), Err(ImportError::Unsupported { what, .. }) if what.contains("reflection")));
-    assert!(matches!(openmc::import(&rot("2 0 0 0 1 0 0 0 1"), None), Err(ImportError::Unsupported { what, .. }) if what.contains("orthonormal")));
+    assert!(
+        matches!(openmc::import(&rot("1 0 0 0 1 0 0 0 -1"), None), Err(ImportError::Unsupported { what, .. }) if what.contains("reflection"))
+    );
+    assert!(
+        matches!(openmc::import(&rot("2 0 0 0 1 0 0 0 1"), None), Err(ImportError::Unsupported { what, .. }) if what.contains("orthonormal"))
+    );
     assert!(matches!(openmc::import(&rot("1 2"), None), Err(ImportError::Invalid(_))));
 }
 
@@ -214,8 +233,14 @@ fn malformed_decks_are_typed_errors() {
         (r#"<geometry><cell id="1" material="1" region="(-1"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#, "invalid"),
         (r#"<geometry><cell id="1" material="1" region="-1 )"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#, "invalid"),
         (r#"<geometry><cell id="1" material="1" region="-1 x"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#, "invalid"),
-        (r#"<geometry><cell id="1" material="1" fill="2" region="-1"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#, "invalid"),
-        (r#"<geometry><cell id="1" material="1" region="-1"/><cell id="1" material="1" region="1"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#, "invalid"),
+        (
+            r#"<geometry><cell id="1" material="1" fill="2" region="-1"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#,
+            "invalid",
+        ),
+        (
+            r#"<geometry><cell id="1" material="1" region="-1"/><cell id="1" material="1" region="1"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#,
+            "invalid",
+        ),
         (r#"<geometry><cell id="1" material="1" region="-1"/><surface id="1" type="sphere" coeffs="0 0 0"/></geometry>"#, "invalid"),
         (r#"<geometry><cell id="1" material="1" region="-1"/><surface id="1" type="sphere" coeffs="0 0 0 -1"/></geometry>"#, "invalid"),
     ];
@@ -227,8 +252,14 @@ fn malformed_decks_are_typed_errors() {
         }
     }
     // Undefined surface and universe ids are named by the core.
-    assert!(matches!(err(r#"<geometry><cell id="4" material="1" region="-9"/></geometry>"#), ImportError::UnknownSurface { cell: 4, surface: 9 }));
-    assert!(matches!(err(r#"<geometry><cell id="4" fill="7" region="-1"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#), ImportError::UnknownUniverse { .. }));
+    assert!(matches!(
+        err(r#"<geometry><cell id="4" material="1" region="-9"/></geometry>"#),
+        ImportError::UnknownSurface { cell: 4, surface: 9 }
+    ));
+    assert!(matches!(
+        err(r#"<geometry><cell id="4" fill="7" region="-1"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#),
+        ImportError::UnknownUniverse { .. }
+    ));
 }
 
 #[test]
@@ -284,9 +315,16 @@ fn hostile_input_never_panics() {
     // Deeply nested elements and parentheses.
     let deep = format!("<geometry>{}{}</geometry>", "<a>".repeat(20_000), "</a>".repeat(20_000));
     assert!(openmc::import(&deep, None).is_err());
-    let parens = format!(r#"<geometry><cell id="1" material="1" region="{}-1{}"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#, "(".repeat(5000), ")".repeat(5000));
+    let parens = format!(
+        r#"<geometry><cell id="1" material="1" region="{}-1{}"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#,
+        "(".repeat(5000),
+        ")".repeat(5000)
+    );
     assert!(matches!(openmc::import(&parens, None), Err(ImportError::Invalid(m)) if m.contains("nesting")));
-    let nots = format!(r#"<geometry><cell id="1" material="1" region="{}-1"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#, "~".repeat(5000));
+    let nots = format!(
+        r#"<geometry><cell id="1" material="1" region="{}-1"/><surface id="1" type="sphere" coeffs="0 0 0 1"/></geometry>"#,
+        "~".repeat(5000)
+    );
     assert!(openmc::import(&nots, None).is_err());
     // A billion-laughs DTD is refused before expansion.
     let laughs = r#"<!DOCTYPE g [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><geometry a="&b;"/>"#;

@@ -7,8 +7,8 @@ use crate::tracker::{MeshTracker, Parts};
 use sm_core::{EntityId, Transform, Vector3};
 use sm_geom_api::ModelTolerance;
 use sm_rt_api::{
-    CacheImage, CacheKey, ContentHash, FaceAction, FaceId, Precision, RecoveryPolicy, RegionId, RegionInfo, RegionTable, ResponseKind, Result, RtError, SectionTag, SurfaceInfo,
-    SurfaceTable, TrackerInfo, TrackerKind,
+    CacheImage, CacheKey, ContentHash, FaceAction, FaceId, Precision, RecoveryPolicy, RegionId, RegionInfo, RegionTable, ResponseKind,
+    Result, RtError, SectionTag, SurfaceInfo, SurfaceTable, TrackerInfo, TrackerKind,
 };
 use std::io::Write;
 
@@ -187,16 +187,16 @@ pub(crate) fn export(t: &MeshTracker) -> Option<CacheImage> {
     write_bvh(&mut cb, &c.cell_bvh);
 
     let mut sections = vec![
-            (SectionTag::FacePlanes, planes.0),
-            (SectionTag::CellInfo, cells.0),
-            (SectionTag::Bvh, fb.0),
-            (SectionTag::CellBvh, cb.0),
-            (SectionTag::Tables, tables.0),
-            (SectionTag::Boundaries, bnd.0),
-            (SectionTag::Private(TAG_META), meta.0),
-            (SectionTag::Private(TAG_POS), pos.0),
-            (SectionTag::Private(TAG_FACES), faces.0),
-            (SectionTag::Private(TAG_APEX), apex.0),
+        (SectionTag::FacePlanes, planes.0),
+        (SectionTag::CellInfo, cells.0),
+        (SectionTag::Bvh, fb.0),
+        (SectionTag::CellBvh, cb.0),
+        (SectionTag::Tables, tables.0),
+        (SectionTag::Boundaries, bnd.0),
+        (SectionTag::Private(TAG_META), meta.0),
+        (SectionTag::Private(TAG_POS), pos.0),
+        (SectionTag::Private(TAG_FACES), faces.0),
+        (SectionTag::Private(TAG_APEX), apex.0),
     ];
     if t.regions.0.iter().any(|r| !r.tags.is_empty()) {
         let mut tg = W::default();
@@ -337,7 +337,9 @@ pub(crate) fn import(img: &CacheImage) -> Result<MeshTracker> {
     if m.u32()? != META_VERSION {
         return Err(RtError::CacheStale("meta version"));
     }
-    let kind = TrackerKind::from_u32(m.u32()?).filter(|k| matches!(k, TrackerKind::MeshWalk | TrackerKind::Facets)).ok_or_else(|| bad("tracker kind"))?;
+    let kind = TrackerKind::from_u32(m.u32()?)
+        .filter(|k| matches!(k, TrackerKind::MeshWalk | TrackerKind::Facets))
+        .ok_or_else(|| bad("tracker kind"))?;
     if kind != img.key.kind {
         return Err(bad("tracker kind differs from the key"));
     }
@@ -487,7 +489,8 @@ fn validate_core(c: &Core, nv: usize, nf: usize, nc: usize, nreg: usize, nsurf: 
     if !ok {
         return Err(bad("column length mismatch"));
     }
-    let mono = |o: &[u32], end: usize| o.first() == Some(&0) && o.windows(2).all(|w| w[0] <= w[1]) && o.last().is_some_and(|&l| l as usize == end);
+    let mono =
+        |o: &[u32], end: usize| o.first() == Some(&0) && o.windows(2).all(|w| w[0] <= w[1]) && o.last().is_some_and(|&l| l as usize == end);
     if !mono(&c.fv_off, c.fv.len()) || !mono(&c.c_off, c.c_face.len()) {
         return Err(bad("offset columns"));
     }
@@ -508,7 +511,10 @@ fn validate_core(c: &Core, nv: usize, nf: usize, nc: usize, nreg: usize, nsurf: 
             return Err(bad("cell lists a face that does not list it"));
         }
     }
-    if c.c_region.iter().any(|&r| r as usize >= nreg) || c.f_surface.iter().any(|&s| s != NONE && s as usize >= nsurf) || c.f_action.iter().any(|&a| a != NONE && a as usize >= c.actions.len()) {
+    if c.c_region.iter().any(|&r| r as usize >= nreg)
+        || c.f_surface.iter().any(|&s| s != NONE && s as usize >= nsurf)
+        || c.f_action.iter().any(|&a| a != NONE && a as usize >= c.actions.len())
+    {
         return Err(bad("table index out of range"));
     }
     if c.exit_action.is_some_and(|a| a as usize >= c.actions.len()) {
@@ -531,13 +537,23 @@ fn validate_core(c: &Core, nv: usize, nf: usize, nc: usize, nreg: usize, nsurf: 
 
 /// The `TrackerInfo` of a structure (bounds are filled by `MeshTracker::assemble`).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn make_info(core: &Core, regions: &RegionTable, surfaces: &SurfaceTable, kind: TrackerKind, tol: ModelTolerance, max_events: u32, hash: ContentHash, key: Option<CacheKey>) -> TrackerInfo {
+pub(crate) fn make_info(
+    core: &Core,
+    regions: &RegionTable,
+    surfaces: &SurfaceTable,
+    kind: TrackerKind,
+    tol: ModelTolerance,
+    max_events: u32,
+    hash: ContentHash,
+    key: Option<CacheKey>,
+) -> TrackerInfo {
     let mut info = TrackerInfo::new(sm_core::Aabb::empty(), core.n_cells(), hash);
     let nf = core.n_faces();
     let nonplanar = core.f_flags.iter().filter(|&&f| f & F_PLANAR == 0).count();
     info.faces = nf;
     info.convex_cells = core.c_flags.iter().filter(|&&f| f & crate::core::C_CONVEX != 0).count();
-    let table_bytes: usize = regions.0.iter().map(|r| 24 + r.name.len()).sum::<usize>() + surfaces.0.len() * core::mem::size_of::<SurfaceInfo>();
+    let table_bytes: usize =
+        regions.0.iter().map(|r| 24 + r.name.len()).sum::<usize>() + surfaces.0.len() * core::mem::size_of::<SurfaceInfo>();
     info.memory_bytes = core.memory_bytes() + table_bytes;
     if kind == TrackerKind::Facets {
         info.faceted_faces = nf;

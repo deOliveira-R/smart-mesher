@@ -22,12 +22,7 @@ fn mesh_cache_keys_and_leaf_hashes_are_pinned() {
     let by_sets = RegionRule::ByCellSets(vec!["a".into(), "b".into()]);
     let outside = ComplementPolicy::Outside;
     let region = ComplementPolicy::Region("graveyard".into());
-    let cases = [
-        key_of(&by_vol, &outside, 3),
-        key_of(&by_sets, &outside, 3),
-        key_of(&by_vol, &region, 3),
-        key_of(&by_vol, &outside, 4),
-    ];
+    let cases = [key_of(&by_vol, &outside, 3), key_of(&by_sets, &outside, 3), key_of(&by_vol, &region, 3), key_of(&by_vol, &outside, 4)];
     // The builder's topology key and the leaf hash are different functions (no shared bytes).
     for c in &cases {
         assert_ne!(c.0, c.2);

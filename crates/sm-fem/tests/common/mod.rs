@@ -8,19 +8,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
 use sm_fem::FemPlugin;
-use sm_layer_api::{
-    CoreLayers, LayerResultExt, MeshEntry, MeshLayer, ModelLayer, commit_topology, insert_mesh,
-    retire_mesh, topo_txn,
-};
+use sm_layer_api::{CoreLayers, LayerResultExt, MeshEntry, MeshLayer, ModelLayer, commit_topology, insert_mesh, retire_mesh, topo_txn};
 use sm_model_api::{BoundaryKind, CutSpec, Deck, Domain, Keep, Plane, plan_cut};
-use sm_op_api::{
-    ApplyCtx, Delta, DerivedCache, Engine, Hash256, Meta, OpError, QuietControl, Registry,
-    Services, Session, State, TypedOp,
-};
+use sm_op_api::{ApplyCtx, Delta, DerivedCache, Engine, Hash256, Meta, OpError, QuietControl, Registry, Services, Session, State, TypedOp};
 use sm_scheme_api::stubs as stub_schemes;
 use sm_scheme_api::{
-    Driver, Firmness, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver,
-    SchemeChoice, Sequential, SizingSpec, WholeFaces,
+    Driver, Firmness, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice, Sequential, SizingSpec,
+    WholeFaces,
 };
 use sm_topo_api::fixtures::{BrickIds, brick, merge_touching_bricks, webcut_brick};
 use sm_topo_api::{Coincidence, Dim, OpId};
@@ -65,12 +59,7 @@ impl TypedOp for Row {
                 v.push(brick(topo, Point3::new(i as f64, 0.0, 0.0), [1.0; 3]).or_op()?);
             }
             for w in v.windows(2) {
-                topo.record_coincidence(
-                    w[0].faces[1],
-                    w[1].faces[0],
-                    Coincidence::CoincidentUnimprinted,
-                )
-                .or_op()?;
+                topo.record_coincidence(w[0].faces[1], w[1].faces[0], Coincidence::CoincidentUnimprinted).or_op()?;
             }
             for w in v.windows(2) {
                 merge_touching_bricks(topo, &w[0], &w[1]).or_op()?;
@@ -132,12 +121,8 @@ impl TypedOp for PairDeck {
         sm_layer_api::model_txn(
             ctx,
             |model, _| {
-                let deck = Deck::Translation {
-                    vector: Vector3::new(v[0], v[1], v[2]),
-                };
-                let id = model
-                    .add_boundary("pair", BoundaryKind::Deck(deck))
-                    .or_op()?;
+                let deck = Deck::Translation { vector: Vector3::new(v[0], v[1], v[2]) };
+                let id = model.add_boundary("pair", BoundaryKind::Deck(deck)).or_op()?;
                 model.assign_pairs(id, &[(a, b)]).or_op()?;
                 Ok(())
             },
@@ -172,16 +157,9 @@ impl TypedOp for MirrorChamber {
             let w = webcut_brick(topo, &b, 0.5).or_op()?;
             topo.kill_cascade(w.volumes[1]).or_op()?;
             let plane = Plane::new(Vector3::new(0.0, 0.0, 1.0), 0.5).or_op()?;
-            let plan = plan_cut(&CutSpec::new(
-                Deck::Mirror { plane },
-                Keep::Negative,
-                Point3::new(0.0, 0.0, 0.5),
-            ))
-            .or_op()?;
+            let plan = plan_cut(&CutSpec::new(Deck::Mirror { plane }, Keep::Negative, Point3::new(0.0, 0.0, 0.5))).or_op()?;
             let out = topo.lineage().cut_outcome(op);
-            model
-                .apply_cut(&plan, &out, Some(cap_color), topo.as_view())
-                .or_op()?;
+            model.apply_cut(&plan, &out, Some(cap_color), topo.as_view()).or_op()?;
             Ok(())
         })?;
         commit_topology(ctx, &txn, &[])
@@ -213,20 +191,9 @@ impl TypedOp for MeshIt {
         }
         let mut alloc = alloc0.clone();
         let out = driver
-            .mesh(
-                &input,
-                &intent,
-                &Sequential,
-                sm_mesh::MeshBuilder::new(),
-                &mut alloc,
-            )
+            .mesh(&input, &intent, &Sequential, sm_mesh::MeshBuilder::new(), &mut alloc)
             .map_err(|e| OpError::Failed(e.to_string()))?;
-        let entry = MeshEntry::new(
-            Box::new(out.finished.mesh),
-            targets,
-            Some(out.plan),
-            model.hash_quanta(),
-        );
+        let entry = MeshEntry::new(Box::new(out.finished.mesh), targets, Some(out.plan), model.hash_quanta());
         insert_mesh(ctx, entry, &alloc0, alloc, "mesh")
     }
 }
@@ -293,7 +260,16 @@ pub fn warped_hex_amp(amp: f64) -> sm_mesh_api::Result<sm_testkit::meshes::MeshF
     for k in 0..n {
         for j in 0..n {
             for i in 0..n {
-                let v = vec![id(i, j, k), id(i + 1, j, k), id(i + 1, j + 1, k), id(i, j + 1, k), id(i, j, k + 1), id(i + 1, j, k + 1), id(i + 1, j + 1, k + 1), id(i, j + 1, k + 1)];
+                let v = vec![
+                    id(i, j, k),
+                    id(i + 1, j, k),
+                    id(i + 1, j + 1, k),
+                    id(i, j + 1, k),
+                    id(i, j, k + 1),
+                    id(i + 1, j, k + 1),
+                    id(i + 1, j + 1, k + 1),
+                    id(i, j + 1, k + 1),
+                ];
                 cells.push(CellSpec::Template(CellShape::Hex, v));
             }
         }
@@ -331,12 +307,7 @@ impl TypedOp for FixtureMesh {
             *e = (*e).max(id.serial() + 1);
         };
         raise(mesh.mesh_id());
-        for kind in [
-            MeshEntityKind::Vertex,
-            MeshEntityKind::Edge,
-            MeshEntityKind::Face,
-            MeshEntityKind::Cell,
-        ] {
+        for kind in [MeshEntityKind::Vertex, MeshEntityKind::Edge, MeshEntityKind::Face, MeshEntityKind::Cell] {
             for i in 0..mesh.count(kind) {
                 raise(mesh.id(kind, i as u32));
             }
@@ -370,11 +341,7 @@ pub fn registry(fem: bool) -> Registry {
 }
 
 pub fn engine_with(fem: bool, cold: bool) -> Engine {
-    let cache = if cold {
-        DerivedCache::disabled()
-    } else {
-        DerivedCache::default()
-    };
+    let cache = if cold { DerivedCache::disabled() } else { DerivedCache::default() };
     Engine::new(Arc::new(registry(fem)), Services::new(), Arc::new(cache)).expect("engine")
 }
 
@@ -389,32 +356,23 @@ pub struct Rig {
 
 impl Rig {
     pub fn new() -> Self {
-        Self {
-            s: Session::new(engine(false)),
-        }
+        Self { s: Session::new(engine(false)) }
     }
 
     /// A session without the FEM plugin (no `fem` layer).
     pub fn without_fem() -> Self {
-        Self {
-            s: Session::new(engine_with(false, false)),
-        }
+        Self { s: Session::new(engine_with(false, false)) }
     }
 
     pub fn try_apply<T: TypedOp>(&mut self, op: T) -> Result<(Hash256, Delta), String> {
         let q = QuietControl::new();
-        self.s
-            .apply(&op, Meta::new("test", "", ""), &q.control())
-            .map_err(|e| e.to_string())
+        self.s.apply(&op, Meta::new("test", "", ""), &q.control()).map_err(|e| e.to_string())
     }
 
     /// The stable error code of a failing op.
     pub fn apply_code<T: TypedOp>(&mut self, op: T) -> &'static str {
         let q = QuietControl::new();
-        self.s
-            .apply(&op, Meta::new("test", "", ""), &q.control())
-            .expect_err("op fails")
-            .code()
+        self.s.apply(&op, Meta::new("test", "", ""), &q.control()).expect_err("op fails").code()
     }
 
     pub fn apply<T: TypedOp>(&mut self, op: T) -> Delta {

@@ -1,7 +1,7 @@
 //! Read-only queries: `topo.related`, `model.list`, `model.measure`.
 
-use sm_fmath::FMath;
 use core::f64::consts::{PI, TAU};
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
@@ -302,7 +302,9 @@ pub(crate) fn face_area(topo: &dyn TopologyView, f: EntityId) -> Result<(f64, Op
         Ok(m) => m,
         // A half of a partitioned virtual face keeps the parent's surface: integrate it on the
         // view (its loops include the chord).
-        Err(QueryError::Unsupported("moments of a partitioned virtual face")) => sm_topo_api::geometry::face_moments(topo, f).map_err(qerr)?,
+        Err(QueryError::Unsupported("moments of a partitioned virtual face")) => {
+            sm_topo_api::geometry::face_moments(topo, f).map_err(qerr)?
+        }
         Err(e) => return Err(qerr(e)),
     };
     Ok((m.area, m.centroid()))
@@ -312,7 +314,8 @@ pub(crate) fn face_area(topo: &dyn TopologyView, f: EntityId) -> Result<(f64, Op
 /// would sum to the whole composite's moments: refuse that case with a clear message.
 fn guard_virtual_face(layer: &ModelLayer, f: EntityId) -> Result<(), OpError> {
     let Carrier::Composite(_) = layer.topo().carrier(f) else { return Ok(()) };
-    let made_by_composite = layer.overlay().is_some_and(|ov| ov.ops().iter().any(|op| matches!(op, VirtualOp::Composite { id, .. } if *id == f)));
+    let made_by_composite =
+        layer.overlay().is_some_and(|ov| ov.ops().iter().any(|op| matches!(op, VirtualOp::Composite { id, .. } if *id == f)));
     if made_by_composite {
         Ok(())
     } else {
@@ -357,7 +360,8 @@ impl TypedQuery for ModelMeasure {
         if e.kind() == EntityKind::PartitionFace {
             guard_virtual_face(model_layer(state)?, e)?;
         }
-        let mut out = Measurement { entity: e, length: None, area: None, volume: None, centroid: None, bbox: BBox { lo: [0.0; 3], hi: [0.0; 3] } };
+        let mut out =
+            Measurement { entity: e, length: None, area: None, volume: None, centroid: None, bbox: BBox { lo: [0.0; 3], hi: [0.0; 3] } };
         let bb = match dim {
             Dim::Vertex => match topo.carrier(e) {
                 Carrier::Point(p) => Aabb::from_point(*p),
@@ -366,7 +370,10 @@ impl TypedQuery for ModelMeasure {
             Dim::Edge => {
                 out.length = Some(match topo.carrier(e) {
                     Carrier::Curve(cc) => {
-                        let curve = topo.shapes().curve(cc.curve).ok_or_else(|| OpError::Failed(format!("curve {} is not in the store", cc.curve)))?;
+                        let curve = topo
+                            .shapes()
+                            .curve(cc.curve)
+                            .ok_or_else(|| OpError::Failed(format!("curve {} is not in the store", cc.curve)))?;
                         curve.length(cc.range, topo.tolerance().linear).map_err(|er| OpError::Failed(format!("measure: {er}")))?
                     }
                     // A composite edge: the chain's sampler knows the length.

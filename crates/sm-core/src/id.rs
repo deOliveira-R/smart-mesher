@@ -115,9 +115,33 @@ impl EntityKind {
     pub const ALL: &'static [EntityKind] = {
         use EntityKind::*;
         &[
-            TopoVertex, TopoEdge, TopoFace, TopoVolume, TopoBody, Curve, Surface, Color, Group, Boundary, Instance, Prototype,
-            Lattice, Symmetry, Cluster, PartitionCell, PartitionFace, PartitionEdge, PartitionVertex, Mesh, MeshVertex, MeshEdge, MeshFace,
-            MeshCell, Interface, MeshSet, MeshInstance,
+            TopoVertex,
+            TopoEdge,
+            TopoFace,
+            TopoVolume,
+            TopoBody,
+            Curve,
+            Surface,
+            Color,
+            Group,
+            Boundary,
+            Instance,
+            Prototype,
+            Lattice,
+            Symmetry,
+            Cluster,
+            PartitionCell,
+            PartitionFace,
+            PartitionEdge,
+            PartitionVertex,
+            Mesh,
+            MeshVertex,
+            MeshEdge,
+            MeshFace,
+            MeshCell,
+            Interface,
+            MeshSet,
+            MeshInstance,
         ]
     };
 

@@ -10,8 +10,8 @@ use sm_lang::diag::render_all;
 use sm_lang::{Event, Interpreter, Options, SourceMap};
 use sm_op_api::{OpInfoOwned, QueryInfoOwned, Rev};
 use sm_protocol::{
-    ApplyResult, CatalogResult, Endpoint, HashResult, PROTOCOL_VERSION, RecordCheck, RecordForks, Request, RpcError,
-    ScriptRecordResult, ScriptResult,
+    ApplyResult, CatalogResult, Endpoint, HashResult, PROTOCOL_VERSION, RecordCheck, RecordForks, Request, RpcError, ScriptRecordResult,
+    ScriptResult,
 };
 
 use crate::error::{ServerError, SessionError};
@@ -111,7 +111,12 @@ impl Server {
         to_value(&result)
     }
 
-    fn run_script(&mut self, text: &str, path: Option<&str>, includes: std::collections::BTreeMap<String, String>) -> Result<Value, RpcError> {
+    fn run_script(
+        &mut self,
+        text: &str,
+        path: Option<&str>,
+        includes: std::collections::BTreeMap<String, String>,
+    ) -> Result<Value, RpcError> {
         let name = path.unwrap_or("<script>");
         let mut host = SessionHost::new(&mut self.ws).with_includes(includes);
         let (events, diagnostics, rendered, output, failed) = {
@@ -128,7 +133,13 @@ impl Server {
                 })
                 .collect::<String>();
             let rendered = render_all(&report.diagnostics, map);
-            (events, report.diagnostics_json(map), rendered, output, report.diagnostics.iter().find(|d| d.is_error()).map(|d| (d.code.to_string(), d.message.clone())))
+            (
+                events,
+                report.diagnostics_json(map),
+                rendered,
+                output,
+                report.diagnostics.iter().find(|d| d.is_error()).map(|d| (d.code.to_string(), d.message.clone())),
+            )
         };
         let state = self.ws.state_hash();
         let result = ScriptResult::new(state, output, events, diagnostics);
@@ -183,7 +194,10 @@ impl Server {
 
     fn open_project(&mut self, path: &str, create: bool) -> Result<Value, SessionError> {
         let Some(opener) = self.opener.clone() else {
-            return Err(SessionError::new("open-unsupported", "this server was built without a distribution factory, so it cannot open projects"));
+            return Err(SessionError::new(
+                "open-unsupported",
+                "this server was built without a distribution factory, so it cannot open projects",
+            ));
         };
         let dir = resolve_path(self.ws.root(), path)?;
         if let Some(root) = self.ws.root()
@@ -196,7 +210,10 @@ impl Server {
         } else if !self.ws.timeline().is_empty() {
             return Err(SessionError::new(
                 "workspace-not-empty",
-                format!("opening a project would discard the in-memory session ({} nodes); `session.save` it elsewhere first", self.ws.timeline().len()),
+                format!(
+                    "opening a project would discard the in-memory session ({} nodes); `session.save` it elsewhere first",
+                    self.ws.timeline().len()
+                ),
             ));
         }
         // Only a replay binds up front; a create binds afterwards via `project_inputs`.
@@ -251,7 +268,19 @@ impl Server {
                 let (state, layers) = self.host().hash_at(at.as_ref())?;
                 to_json(&HashResult::new(state, layers))
             }
-            Request::Export { path, format, mesh, provenance, inline, options, split_small_determinant, empty_patches, wedge_patches, split_warped_faces, source } => {
+            Request::Export {
+                path,
+                format,
+                mesh,
+                provenance,
+                inline,
+                options,
+                split_small_determinant,
+                empty_patches,
+                wedge_patches,
+                split_warped_faces,
+                source,
+            } => {
                 let r = self.host().export(&ExportParams {
                     path,
                     format,

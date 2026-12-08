@@ -5,8 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_mesh_api::{
-    CellIx, CellShape, FaceIx, FaceKind, GeomTol, MeshRead, VertexIx, cell_volume, face_area_vector, validate,
-    validate_geometry,
+    CellIx, CellShape, FaceIx, FaceKind, GeomTol, MeshRead, VertexIx, cell_volume, face_area_vector, validate, validate_geometry,
 };
 
 /// Vertex indices of cell `c` (its corners, else the union of its face loops), sorted.
@@ -17,11 +16,7 @@ pub fn cell_vertices(m: &dyn MeshRead, c: CellIx) -> Vec<u32> {
         v.dedup();
         return v;
     }
-    let mut v: Vec<u32> = m
-        .cell_faces(c)
-        .iter()
-        .flat_map(|sf| m.face_vertices(sf.face()).iter().map(|x| x.get() as u32))
-        .collect();
+    let mut v: Vec<u32> = m.cell_faces(c).iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|x| x.get() as u32)).collect();
     v.sort_unstable();
     v.dedup();
     v
@@ -229,8 +224,10 @@ pub fn smoothing(pre: &dyn MeshRead, post: &dyn MeshRead) -> SmoothCheck {
             EntityKind::TopoEdge => {
                 // Line through the two pre points farthest apart.
                 let a = vs[0];
-                let b = *vs.iter().max_by(|&&x, &&y| norm(sub(p(pre, x), p(pre, a))).total_cmp(&norm(sub(p(pre, y), p(pre, a))))).unwrap_or(&a);
-                let c = *vs.iter().max_by(|&&x, &&y| norm(sub(p(pre, x), p(pre, b))).total_cmp(&norm(sub(p(pre, y), p(pre, b))))).unwrap_or(&b);
+                let b =
+                    *vs.iter().max_by(|&&x, &&y| norm(sub(p(pre, x), p(pre, a))).total_cmp(&norm(sub(p(pre, y), p(pre, a))))).unwrap_or(&a);
+                let c =
+                    *vs.iter().max_by(|&&x, &&y| norm(sub(p(pre, x), p(pre, b))).total_cmp(&norm(sub(p(pre, y), p(pre, b))))).unwrap_or(&b);
                 let d = sub(p(pre, c), p(pre, b));
                 let l = norm(d);
                 if l == 0.0 {

@@ -689,8 +689,7 @@ impl Cdt {
                 return Err(CdtError::Crossing);
             }
             let q = self.tv[n as usize].into_iter().find(|v| *v != e1 && *v != e2).ok_or(CdtError::Internal("apex"))?;
-            let convex = self.o2(p, e1, self.pts[q as usize]) == Sign::Positive
-                && self.o2(q, e2, self.pts[p as usize]) == Sign::Positive;
+            let convex = self.o2(p, e1, self.pts[q as usize]) == Sign::Positive && self.o2(q, e2, self.pts[p as usize]) == Sign::Positive;
             if !convex {
                 queue.push_back((x, y));
                 continue;
@@ -865,7 +864,9 @@ impl Cdt {
                 }
                 let (x, y) = (v[(i + 1) % 3], v[(i + 2) % 3]);
                 let nv = self.tv[n as usize];
-                let j = (0..3).find(|j| nv[(j + 1) % 3] == y && nv[(j + 2) % 3] == x).ok_or(format!("tri {t} edge {i}: neighbour {n} does not share it"))?;
+                let j = (0..3)
+                    .find(|j| nv[(j + 1) % 3] == y && nv[(j + 2) % 3] == x)
+                    .ok_or(format!("tri {t} edge {i}: neighbour {n} does not share it"))?;
                 if self.tn[n as usize][j] != t {
                     return Err(format!("asymmetric adjacency {t}/{n}"));
                 }
@@ -874,7 +875,9 @@ impl Cdt {
                 }
                 if !self.tc[t as usize][i] {
                     let q = nv[j];
-                    if incircle(self.pts[v[0] as usize], self.pts[v[1] as usize], self.pts[v[2] as usize], self.pts[q as usize]) == Sign::Positive {
+                    if incircle(self.pts[v[0] as usize], self.pts[v[1] as usize], self.pts[v[2] as usize], self.pts[q as usize])
+                        == Sign::Positive
+                    {
                         return Err(format!("edge {t}/{n} not Delaunay"));
                     }
                 }
@@ -923,10 +926,13 @@ mod tests {
         c.validate().expect("valid");
         // T = B - 2 for a simply connected polygon without interior points.
         assert_eq!(c.len(), p.len() - 2);
-        let area: f64 = c.triangles().map(|t| {
-            let v = c.tv[t as usize];
-            signed_area(&[c.pts[v[0] as usize], c.pts[v[1] as usize], c.pts[v[2] as usize]])
-        }).sum();
+        let area: f64 = c
+            .triangles()
+            .map(|t| {
+                let v = c.tv[t as usize];
+                signed_area(&[c.pts[v[0] as usize], c.pts[v[1] as usize], c.pts[v[2] as usize]])
+            })
+            .sum();
         assert!((area - 1.0).abs() < 1e-14);
     }
 
@@ -937,10 +943,13 @@ mod tests {
         p.extend([[1.0, 1.0], [1.0, 3.0], [3.0, 3.0], [3.0, 1.0]]);
         let c = Cdt::build(&p, &[0..4, 4..8]).expect("cdt");
         c.validate().expect("valid");
-        let area: f64 = c.triangles().map(|t| {
-            let v = c.tv[t as usize];
-            signed_area(&[c.pts[v[0] as usize], c.pts[v[1] as usize], c.pts[v[2] as usize]])
-        }).sum();
+        let area: f64 = c
+            .triangles()
+            .map(|t| {
+                let v = c.tv[t as usize];
+                signed_area(&[c.pts[v[0] as usize], c.pts[v[1] as usize], c.pts[v[2] as usize]])
+            })
+            .sum();
         assert!((area - 12.0).abs() < 1e-13, "{area}");
     }
 

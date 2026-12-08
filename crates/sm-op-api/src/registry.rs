@@ -10,9 +10,9 @@ use crate::codec::{CodecError, Value, from_value};
 use crate::error::RegistryError;
 use crate::layer::{Layer, LayerRole, LayerType};
 use crate::op::{Delta, Op, OpRecord, TypedOp};
-use sm_core::EntityKind;
 use crate::query::{QueryCtx, QueryInfo, QueryType, TypedQ, TypedQuery};
 use crate::state::{State, StateSnapshot};
+use sm_core::EntityKind;
 
 mod batch_schema {
     //! Assembly of the typed `core.batch` schema.
@@ -48,11 +48,7 @@ mod batch_schema {
                 if let Some(Value::String(r)) = m.get_mut("$ref")
                     && let Some(k) = r.strip_prefix("#/$defs/")
                 {
-                    *r = if k == "EntityId" {
-                        format!("#/$defs/{BATCH_ENTITY_ID}")
-                    } else {
-                        format!("#/$defs/{prefix}{k}")
-                    };
+                    *r = if k == "EntityId" { format!("#/$defs/{BATCH_ENTITY_ID}") } else { format!("#/$defs/{prefix}{k}") };
                 }
                 m.values_mut().for_each(|x| rewrite(x, prefix));
             }
@@ -124,17 +120,12 @@ mod batch_schema {
             "required": ["ops"],
             "$defs": defs,
         });
-        Schema::try_from(s).map_err(|e| RegistryError::Schema {
-            name: Batch::NAME.to_owned(),
-            reason: e.to_string(),
-        })
+        Schema::try_from(s).map_err(|e| RegistryError::Schema { name: Batch::NAME.to_owned(), reason: e.to_string() })
     }
 }
 
 /// How many ids an op output role holds.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Cardinality {
@@ -174,18 +165,8 @@ pub struct OutputRole {
 
 impl OutputRole {
     /// Declare a role.
-    pub const fn new(
-        name: &'static str,
-        kinds: &'static [EntityKind],
-        cardinality: Cardinality,
-        doc: &'static str,
-    ) -> Self {
-        Self {
-            name,
-            kinds,
-            cardinality,
-            doc,
-        }
+    pub const fn new(name: &'static str, kinds: &'static [EntityKind], cardinality: Cardinality, doc: &'static str) -> Self {
+        Self { name, kinds, cardinality, doc }
     }
 }
 
@@ -205,20 +186,14 @@ pub struct OutputRoleOwned {
 
 impl From<&OutputRole> for OutputRoleOwned {
     fn from(r: &OutputRole) -> Self {
-        Self {
-            name: r.name.to_owned(),
-            kinds: r.kinds.to_vec(),
-            cardinality: r.cardinality,
-            doc: r.doc.to_owned(),
-        }
+        Self { name: r.name.to_owned(), kinds: r.kinds.to_vec(), cardinality: r.cardinality, doc: r.doc.to_owned() }
     }
 }
 
 /// Whether `s` is a valid output role name: `[a-z_][a-z0-9_]*`.
 pub fn valid_role_name(s: &str) -> bool {
     let mut c = s.chars();
-    c.next().is_some_and(|f| f.is_ascii_lowercase() || f == '_')
-        && c.all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '_')
+    c.next().is_some_and(|f| f.is_ascii_lowercase() || f == '_') && c.all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '_')
 }
 
 /// Schema annotation on an id property (or, on an array, its items): the list of canonical
@@ -390,9 +365,7 @@ pub fn valid_op_name(name: &str) -> bool {
     let mut segs = 0;
     for seg in name.split('.') {
         let mut c = seg.chars();
-        if !c.next().is_some_and(|f| f.is_ascii_lowercase())
-            || !c.all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '_')
-        {
+        if !c.next().is_some_and(|f| f.is_ascii_lowercase()) || !c.all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '_') {
             return false;
         }
         segs += 1;
@@ -433,16 +406,8 @@ impl Default for Registry {
 impl Registry {
     /// A registry with only the built-in `core.batch` op.
     pub fn new() -> Self {
-        let mut r = Self {
-            ops: BTreeMap::new(),
-            queries: BTreeMap::new(),
-            layers: BTreeMap::new(),
-            migrations: BTreeMap::new(),
-        };
-        r.ops.insert(
-            Batch::NAME.to_owned(),
-            Arc::new(Typed::<Batch>(std::marker::PhantomData)),
-        );
+        let mut r = Self { ops: BTreeMap::new(), queries: BTreeMap::new(), layers: BTreeMap::new(), migrations: BTreeMap::new() };
+        r.ops.insert(Batch::NAME.to_owned(), Arc::new(Typed::<Batch>(std::marker::PhantomData)));
         r
     }
 
@@ -477,16 +442,10 @@ impl Registry {
         let mut seen = BTreeSet::new();
         for r in t.outputs() {
             if !valid_role_name(r.name) {
-                return Err(RegistryError::BadOutputRole {
-                    op: name,
-                    role: r.name.to_owned(),
-                });
+                return Err(RegistryError::BadOutputRole { op: name, role: r.name.to_owned() });
             }
             if !seen.insert(r.name) {
-                return Err(RegistryError::DuplicateOutputRole {
-                    op: name,
-                    role: r.name.to_owned(),
-                });
+                return Err(RegistryError::DuplicateOutputRole { op: name, role: r.name.to_owned() });
             }
         }
         self.ops.insert(name, t);
@@ -502,10 +461,7 @@ impl Registry {
     }
 
     /// Register a hand-written [`QueryType`].
-    pub fn register_query_dyn(
-        &mut self,
-        t: Arc<dyn QueryType>,
-    ) -> Result<&mut Self, RegistryError> {
+    pub fn register_query_dyn(&mut self, t: Arc<dyn QueryType>) -> Result<&mut Self, RegistryError> {
         let name = t.name().to_owned();
         if !valid_op_name(&name) {
             return Err(RegistryError::BadOpName(name));
@@ -514,14 +470,8 @@ impl Registry {
             return Err(RegistryError::DuplicateQuery(name));
         }
         // Keep the query visible in `query_catalog`.
-        let bad = |reason| RegistryError::Schema {
-            name: name.clone(),
-            reason,
-        };
-        for s in [
-            t.input_schema().map_err(bad)?,
-            t.output_schema().map_err(bad)?,
-        ] {
+        let bad = |reason| RegistryError::Schema { name: name.clone(), reason };
+        for s in [t.input_schema().map_err(bad)?, t.output_schema().map_err(bad)?] {
             if s.as_object().is_none() {
                 return Err(bad("schema is not an object".to_owned()));
             }
@@ -538,22 +488,9 @@ impl Registry {
     /// Run a query against `state`: decode `input`, run, encode the reply. Read-only; nothing
     /// is recorded. `cx` supplies services, the derived cache and progress (see
     /// `Engine::run_query` for the usual entry point).
-    pub fn run_query(
-        &self,
-        state: &State,
-        name: &str,
-        input: &Value,
-        cx: &QueryCtx<'_>,
-    ) -> Result<Value, RegistryError> {
-        let q = self
-            .queries
-            .get(name)
-            .ok_or_else(|| RegistryError::UnknownQuery(name.to_owned()))?;
-        q.run(state, input, cx)
-            .map_err(|e| RegistryError::Query {
-                name: name.to_owned(),
-                source: Box::new(e),
-            })
+    pub fn run_query(&self, state: &State, name: &str, input: &Value, cx: &QueryCtx<'_>) -> Result<Value, RegistryError> {
+        let q = self.queries.get(name).ok_or_else(|| RegistryError::UnknownQuery(name.to_owned()))?;
+        q.run(state, input, cx).map_err(|e| RegistryError::Query { name: name.to_owned(), source: Box::new(e) })
     }
 
     /// All queries with input and output schemas, sorted by name. One query with a broken
@@ -563,21 +500,13 @@ impl Registry {
             .values()
             .map(|t| {
                 let name = t.name().to_owned();
-                let err = |reason| RegistryError::Schema {
-                    name: name.clone(),
-                    reason,
-                };
+                let err = |reason| RegistryError::Schema { name: name.clone(), reason };
                 let schema = t.input_schema().map_err(err)?;
                 let output_schema = t.output_schema().map_err(err)?;
                 if schema.as_object().is_none() {
                     return Err(err("schema is not an object".to_owned()));
                 }
-                Ok(QueryInfo {
-                    tool_name: name.replace('.', "__"),
-                    name: name.clone(),
-                    schema,
-                    output_schema,
-                })
+                Ok(QueryInfo { tool_name: name.replace('.', "__"), name: name.clone(), schema, output_schema })
             })
             .collect()
     }
@@ -590,24 +519,13 @@ impl Registry {
         from: u32,
         m: impl Fn(Value) -> Result<Value, CodecError> + Send + Sync + 'static,
     ) -> Result<&mut Self, RegistryError> {
-        let current = self
-            .ops
-            .get(name)
-            .ok_or_else(|| RegistryError::UnknownOp(name.to_owned()))?
-            .version();
+        let current = self.ops.get(name).ok_or_else(|| RegistryError::UnknownOp(name.to_owned()))?.version();
         if from >= current {
-            return Err(RegistryError::BadMigration {
-                name: name.to_owned(),
-                from,
-                current,
-            });
+            return Err(RegistryError::BadMigration { name: name.to_owned(), from, current });
         }
         let key = (name.to_owned(), from);
         if self.migrations.contains_key(&key) {
-            return Err(RegistryError::DuplicateMigration {
-                name: name.to_owned(),
-                from,
-            });
+            return Err(RegistryError::DuplicateMigration { name: name.to_owned(), from });
         }
         self.migrations.insert(key, Arc::new(m));
         Ok(self)
@@ -642,31 +560,16 @@ impl Registry {
 
     /// An empty state with every registered layer instantiated.
     pub fn new_state(&self) -> State {
-        State::with_layers(
-            self.layers
-                .iter()
-                .map(|(k, e)| (*k, (e.factory)()))
-                .collect(),
-        )
+        State::with_layers(self.layers.iter().map(|(k, e)| (*k, (e.factory)())).collect())
     }
 
     /// Rebuild a state from a persisted snapshot (see [`State::snapshot`]).
     pub fn restore(&self, snap: &StateSnapshot) -> Result<State, RegistryError> {
         let mut st = self.new_state();
-        st.restore_entities(&snap.kinds)
-            .map_err(|source| RegistryError::Snapshot {
-                layer: "<entities>".to_owned(),
-                source,
-            })?;
+        st.restore_entities(&snap.kinds).map_err(|source| RegistryError::Snapshot { layer: "<entities>".to_owned(), source })?;
         for (name, bytes) in &snap.layers {
-            let e = self
-                .layers
-                .get(name.as_str())
-                .ok_or_else(|| RegistryError::MissingLayer(name.clone()))?;
-            let layer = (e.restore)(bytes).map_err(|source| RegistryError::Snapshot {
-                layer: name.clone(),
-                source,
-            })?;
+            let e = self.layers.get(name.as_str()).ok_or_else(|| RegistryError::MissingLayer(name.clone()))?;
+            let layer = (e.restore)(bytes).map_err(|source| RegistryError::Snapshot { layer: name.clone(), source })?;
             st.replace_layer(e.name, layer);
         }
         Ok(st)
@@ -706,10 +609,7 @@ impl Registry {
                 if self.layers.contains_key(d) {
                     deps.insert(*d);
                 } else if strict {
-                    return Err(RegistryError::UnknownLayerDependency {
-                        layer: e.name,
-                        dep: d,
-                    });
+                    return Err(RegistryError::UnknownLayerDependency { layer: e.name, dep: d });
                 }
             }
             pending.insert(e.name, deps);
@@ -736,43 +636,25 @@ impl Registry {
 
     /// Current version of the named op.
     pub fn op_version(&self, name: &str) -> Result<u32, RegistryError> {
-        self.ops
-            .get(name)
-            .map(|t| t.version())
-            .ok_or_else(|| RegistryError::UnknownOp(name.to_owned()))
+        self.ops.get(name).map(|t| t.version()).ok_or_else(|| RegistryError::UnknownOp(name.to_owned()))
     }
 
     fn info(t: &dyn OpType) -> Result<OpInfo, RegistryError> {
         let name = t.name().to_owned();
-        let mut schema = t.schema().map_err(|reason| RegistryError::Schema {
-            name: name.clone(),
-            reason,
-        })?;
+        let mut schema = t.schema().map_err(|reason| RegistryError::Schema { name: name.clone(), reason })?;
         if schema.as_object().is_none() {
-            return Err(RegistryError::Schema {
-                name,
-                reason: "schema is not an object".to_owned(),
-            });
+            return Err(RegistryError::Schema { name, reason: "schema is not an object".to_owned() });
         }
         if let Some(p) = t.positional() {
-            let prop = schema
-                .get_mut("properties")
-                .and_then(|v| v.as_object_mut())
-                .and_then(|m| m.get_mut(p))
-                .and_then(|v| v.as_object_mut());
+            let prop =
+                schema.get_mut("properties").and_then(|v| v.as_object_mut()).and_then(|m| m.get_mut(p)).and_then(|v| v.as_object_mut());
             let Some(prop) = prop else {
-                return Err(RegistryError::Schema {
-                    name,
-                    reason: format!("positional property `{p}` is not in the params schema"),
-                });
+                return Err(RegistryError::Schema { name, reason: format!("positional property `{p}` is not in the params schema") });
             };
             prop.insert(X_POSITIONAL.to_owned(), true.into());
         }
         if t.no_outputs() && !t.outputs().is_empty() {
-            return Err(RegistryError::Schema {
-                name,
-                reason: "NO_OUTPUTS is set but OUTPUTS is not empty".to_owned(),
-            });
+            return Err(RegistryError::Schema { name, reason: "NO_OUTPUTS is set but OUTPUTS is not empty".to_owned() });
         }
         Ok(OpInfo {
             tool_name: name.replace('.', "__"),
@@ -788,10 +670,7 @@ impl Registry {
 
     /// Schema of the named op's params. For `core.batch` this is [`batch_schema`](Self::batch_schema).
     pub fn schema(&self, name: &str) -> Result<Schema, RegistryError> {
-        let t = self
-            .ops
-            .get(name)
-            .ok_or_else(|| RegistryError::UnknownOp(name.to_owned()))?;
+        let t = self.ops.get(name).ok_or_else(|| RegistryError::UnknownOp(name.to_owned()))?;
         Ok(self.info_full(t.as_ref())?.schema)
     }
 
@@ -829,34 +708,19 @@ impl Registry {
 
     /// Decode a stored record, running migrations from its version up to the current one.
     pub fn decode(&self, rec: &OpRecord) -> Result<Box<dyn Op>, RegistryError> {
-        let t = self
-            .ops
-            .get(&rec.name)
-            .ok_or_else(|| RegistryError::UnknownOp(rec.name.clone()))?;
+        let t = self.ops.get(&rec.name).ok_or_else(|| RegistryError::UnknownOp(rec.name.clone()))?;
         let cur = t.version();
         if rec.version > cur {
-            return Err(RegistryError::UnsupportedVersion {
-                name: rec.name.clone(),
-                found: rec.version,
-                supported: cur,
-            });
+            return Err(RegistryError::UnsupportedVersion { name: rec.name.clone(), found: rec.version, supported: cur });
         }
         let mut params = rec.params.clone();
         for v in rec.version..cur {
-            let m = self.migrations.get(&(rec.name.clone(), v)).ok_or_else(|| {
-                RegistryError::MissingMigration {
-                    name: rec.name.clone(),
-                    from: v,
-                }
-            })?;
-            params = m(params).map_err(|source| RegistryError::Decode {
-                name: rec.name.clone(),
-                source,
-            })?;
+            let m = self
+                .migrations
+                .get(&(rec.name.clone(), v))
+                .ok_or_else(|| RegistryError::MissingMigration { name: rec.name.clone(), from: v })?;
+            params = m(params).map_err(|source| RegistryError::Decode { name: rec.name.clone(), source })?;
         }
-        t.decode(&params).map_err(|source| RegistryError::Decode {
-            name: rec.name.clone(),
-            source,
-        })
+        t.decode(&params).map_err(|source| RegistryError::Decode { name: rec.name.clone(), source })
     }
 }

@@ -13,7 +13,9 @@ use sm_mesh_api::{CellIx, MeshEntityKind, MeshRead, SerialAlloc, cell_volume_cen
 use sm_poly::{DualPoints, PolyOptions, VertexClassResolver};
 use sm_quality::{RT_PLANARITY_TOL, cell_convexity};
 use sm_rt::MeshTrackerBuilder;
-use sm_rt_api::{BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, MeshInput, PartitionOptions, RegionRule, Scratch, TraceOptions, Tracker};
+use sm_rt_api::{
+    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, MeshInput, PartitionOptions, RegionRule, Scratch, TraceOptions, Tracker,
+};
 use sm_testkit::meshes;
 
 fn tracker(mesh: &dyn MeshRead) -> sm_rt::MeshTracker {
@@ -104,7 +106,8 @@ fn bcc_interior_truncated_octahedra_take_the_fast_path() {
     let mut keep: Vec<usize> = Vec::new();
     for c in 0..dual.count(MeshEntityKind::Cell) {
         let (_, g) = cell_volume_centroid(&dual, CellIx::new(c));
-        let (lo, hi) = if [g.x, g.y, g.z].iter().all(|x| (x - x.round()).abs() < 1e-9) { (1.0, n as f64 - 1.0) } else { (1.5, n as f64 - 1.5) };
+        let (lo, hi) =
+            if [g.x, g.y, g.z].iter().all(|x| (x - x.round()).abs() < 1e-9) { (1.0, n as f64 - 1.0) } else { (1.5, n as f64 - 1.5) };
         if [g.x, g.y, g.z].iter().all(|&x| x >= lo - 1e-9 && x <= hi + 1e-9) {
             keep.push(c);
         }

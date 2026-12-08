@@ -192,10 +192,7 @@ fn sheared_hex() {
 fn tapered_hex() {
     // top face scaled by t about its centre.
     let t = 0.5;
-    let p: Vec<V> = hex()
-        .iter()
-        .map(|q| if q[2] > 0.5 { [0.5 + t * (q[0] - 0.5), 0.5 + t * (q[1] - 0.5), 1.0] } else { *q })
-        .collect();
+    let p: Vec<V> = hex().iter().map(|q| if q[2] > 0.5 { [0.5 + t * (q[0] - 0.5), 0.5 + t * (q[1] - 0.5), 1.0] } else { *q }).collect();
     near(e(M::Taper, S::Hex, &p), 2.0 * (1.0 - t) / (2.0 * (1.0 + t)).min(4.0), "taper");
     // frustum volume h (A1 + A2 + sqrt(A1 A2)) / 3
     near(e(M::Volume, S::Hex, &p), (1.0 + t * t + t) / 3.0, "frustum volume");

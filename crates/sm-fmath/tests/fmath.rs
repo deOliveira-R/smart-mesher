@@ -3,8 +3,7 @@
 use sm_fmath::FMath;
 use std::f64::consts::{FRAC_PI_3, PI, TAU};
 
-const ARGS: [f64; 8] =
-    [1.0, FRAC_PI_3, 2.0 * FRAC_PI_3, 5.0 * PI / 6.0, 0.001, TAU - 1e-3, 26.0 * PI / 180.0, 34.0 * PI / 180.0];
+const ARGS: [f64; 8] = [1.0, FRAC_PI_3, 2.0 * FRAC_PI_3, 5.0 * PI / 6.0, 0.001, TAU - 1e-3, 26.0 * PI / 180.0, 34.0 * PI / 180.0];
 const SIN: [u64; 8] = [
     0x3feaed548f090cee,
     0x3febb67ae8584cab,

@@ -73,7 +73,13 @@ pub fn bricks_step(n: usize) -> Vec<u8> {
             let _ = writeln!(s, "#{po} = CARTESIAN_POINT('',({:?},{:?},{:?}));", org[0], org[1], org[2]);
             let dn = next(&mut id);
             let _ = writeln!(s, "#{dn} = DIRECTION('',({:?},{:?},{:?}));", f64::from(nrm[0]), f64::from(nrm[1]), f64::from(nrm[2]));
-            let r = if nrm[0] != 0 { [0.0, 1.0, 0.0] } else if nrm[1] != 0 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+            let r = if nrm[0] != 0 {
+                [0.0, 1.0, 0.0]
+            } else if nrm[1] != 0 {
+                [0.0, 0.0, 1.0]
+            } else {
+                [1.0, 0.0, 0.0]
+            };
             let dr = next(&mut id);
             let _ = writeln!(s, "#{dr} = DIRECTION('',({:?},{:?},{:?}));", r[0], r[1], r[2]);
             let ax = next(&mut id);

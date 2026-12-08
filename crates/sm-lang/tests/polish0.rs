@@ -6,7 +6,10 @@ mod common;
 use std::time::{Duration, Instant};
 
 use sm_lang::diag::render_all;
-use sm_lang::{Diagnostic, EngineHost, Event, Host, HostError, Interpreter, Options, PlanHost, RunReport, Severity, SourceMap, TimelineCommand, TimelineHead};
+use sm_lang::{
+    Diagnostic, EngineHost, Event, Host, HostError, Interpreter, Options, PlanHost, RunReport, Severity, SourceMap, TimelineCommand,
+    TimelineHead,
+};
 
 use common::*;
 
@@ -70,7 +73,9 @@ fn building_a_string_in_a_loop_is_linear() {
 #[test]
 fn appending_keeps_value_semantics() {
     // A copy bound earlier does not change; the right-hand side may read the variable; chains append in order.
-    let rep = ok("let l = [1]\nlet m = l\nset l = l + [2]\nset l = l + [len(l)] + [9]\nprint m, l\nlet s = \"a\"\nset s = s + s + \"b\"\nprint s\nset l = l + l\nprint len(l)\n");
+    let rep = ok(
+        "let l = [1]\nlet m = l\nset l = l + [2]\nset l = l + [len(l)] + [9]\nprint m, l\nlet s = \"a\"\nset s = s + s + \"b\"\nprint s\nset l = l + l\nprint len(l)\n",
+    );
     assert_eq!(prints(&rep), ["[1] [1, 2, 2, 9]", "aab", "8"]);
 }
 
@@ -82,7 +87,10 @@ fn a_failing_append_changes_nothing() {
     let (rep, _, _) = run_with("let l = [1, 2]\nset l = l + [3] + [4, 5]\n", Options { max_value_len: 4, ..Options::default() });
     assert_eq!(rep.diagnostics.iter().find(|d| d.is_error()).map(|d| d.code), Some("value-too-long"));
     // The variable is untouched after the failure (checked through a script that survives via `if`).
-    let (rep, _, _) = run_with("let l = [1, 2]\nlet ok = 0\nfor i in [1] { set ok = len(l) }\nassert ok == 2\n", Options { max_value_len: 4, ..Options::default() });
+    let (rep, _, _) = run_with(
+        "let l = [1, 2]\nlet ok = 0\nfor i in [1] { set ok = len(l) }\nassert ok == 2\n",
+        Options { max_value_len: 4, ..Options::default() },
+    );
     assert!(rep.ok());
 }
 
@@ -119,7 +127,8 @@ fn null_in_an_object_omits_the_field() {
 
 #[test]
 fn if_is_an_expression() {
-    let rep = ok("let c = true\nlet r = if c { 0.6 } else { 0.475 }\nlet q = if not c { 1 } else if r > 0.5 { 2 } else { 3 }\nprint r, q\n");
+    let rep =
+        ok("let c = true\nlet r = if c { 0.6 } else { 0.475 }\nlet q = if not c { 1 } else if r > 0.5 { 2 } else { 3 }\nprint r, q\n");
     assert_eq!(prints(&rep), ["0.6 2"]);
     // Only the chosen branch is evaluated.
     ok("let x = if true { 1 } else { 1 / 0 }\nlet y = if false { 1 / 0 } else { 2 }\nassert x + y == 3\n");
@@ -208,14 +217,25 @@ fn literal_braces_warning_is_quiet_after_an_escaped_dollar() {
 
 #[test]
 fn malformed_numbers_have_one_targeted_diagnostic() {
-    for (src, hint) in [("1.e5", "1.0e5"), ("1.", "1.0"), ("1_", "1_000"), ("1__0", "1_000"), ("1e", "1e5"), ("1e+", "1e5"), ("2.5_", "1_000"), ("1_.5", "1_000")] {
+    for (src, hint) in [
+        ("1.e5", "1.0e5"),
+        ("1.", "1.0"),
+        ("1_", "1_000"),
+        ("1__0", "1_000"),
+        ("1e", "1e5"),
+        ("1e+", "1e5"),
+        ("2.5_", "1_000"),
+        ("1_.5", "1_000"),
+    ] {
         let (rep, _, _) = run(&format!("let x = {src}"));
         assert_eq!(rep.diagnostics.len(), 1, "{src}: {:?}", rep.diagnostics);
         let d = &rep.diagnostics[0];
         assert_eq!(d.code, "invalid-number", "{src}");
         assert!(d.help.as_deref().unwrap_or("").contains(hint), "{src}: {:?}", d.help);
     }
-    ok("assert 1e5 == 100000.0\nassert 1_000 == 1000\nassert 1.0e5 == 1e5\nassert 1.5e-3 < 1\nassert len(1..3) == 3\nassert 2E+2 == 200.0\n");
+    ok(
+        "assert 1e5 == 100000.0\nassert 1_000 == 1000\nassert 1.0e5 == 1e5\nassert 1.5e-3 < 1\nassert len(1..3) == 3\nassert 2E+2 == 200.0\n",
+    );
 }
 
 // ---- 9. strict equality -------------------------------------------------------------------------------
@@ -231,7 +251,9 @@ fn equality_between_different_types_is_an_error() {
     assert_eq!(err("let r = true == 1").code, "type-mismatch");
     assert_eq!(err("let r = [1] == {}").code, "type-mismatch");
     // Int and Num compare numerically; same types compare structurally; nested mixed types are just unequal.
-    ok("assert 1 == 1.0\nassert 2 != 2.5\nassert [1, 2] == [1.0, 2.0]\nassert [1] != [\"a\"]\nassert \"a\" != \"b\"\nassert contains([\"a\", 1], 1)\n");
+    ok(
+        "assert 1 == 1.0\nassert 2 != 2.5\nassert [1, 2] == [1.0, 2.0]\nassert [1] != [\"a\"]\nassert \"a\" != \"b\"\nassert contains([\"a\", 1], 1)\n",
+    );
     ok(&format!("{BRICK}assert Face#1 == ents(\"Face#1\")\nassert str(Face#1) == \"Face#1\"\n"));
 }
 
@@ -240,7 +262,11 @@ fn equality_between_different_types_is_an_error() {
 #[test]
 fn a_five_thousand_term_union_runs() {
     let terms: Vec<String> = (0..5000).map(|i| format!("Face#{}", i % 6 + 1)).collect();
-    let src = format!("{BRICK}let all6 = {}\nassert count(all6) == 6\nlet n = {}\nassert n == 5000\n", terms.join(" | "), vec!["1"; 5000].join(" + "));
+    let src = format!(
+        "{BRICK}let all6 = {}\nassert count(all6) == 6\nlet n = {}\nassert n == 5000\n",
+        terms.join(" | "),
+        vec!["1"; 5000].join(" + ")
+    );
     ok(&src);
     // Generated scripts also wrap lines.
     let src = format!("{BRICK}let u = {}\nassert count(u) == 6\n", terms.join(" |\n  "));
@@ -301,7 +327,10 @@ fn print_joins_items_with_one_space() {
 #[test]
 fn nested_loops_are_charged_for_innermost_bodies_only() {
     let nested = |outer: i64, inner: i64, limit: u64| {
-        let src = format!("let n = 0\nfor i in range(0, {outer}) {{ for j in range(0, {inner}) {{ set n = n + 1 }} }}\nassert n == {}\n", outer * inner);
+        let src = format!(
+            "let n = 0\nfor i in range(0, {outer}) {{ for j in range(0, {inner}) {{ set n = n + 1 }} }}\nassert n == {}\n",
+            outer * inner
+        );
         run_with(&src, Options { max_loop_iterations: limit, ..Options::default() }).0
     };
     assert!(nested(100, 100, 10_000).ok());
@@ -330,7 +359,9 @@ fn plan(src: &str) -> (RunReport, SourceMap) {
 #[test]
 fn an_if_on_a_plan_placeholder_checks_every_branch() {
     for cond in ["r.count > 3", "r.flag", "r.a and r.b"] {
-        let src = format!("let r = model.create_brick(x: 1, y: 1, z: 1)\nif {cond} {{ model.note(text: \"a\") }} else if r.other {{ model.note(text: \"b\") }} else {{ model.note(text: \"c\") }}\nmodel.note(text: \"after\")\n");
+        let src = format!(
+            "let r = model.create_brick(x: 1, y: 1, z: 1)\nif {cond} {{ model.note(text: \"a\") }} else if r.other {{ model.note(text: \"b\") }} else {{ model.note(text: \"c\") }}\nmodel.note(text: \"after\")\n"
+        );
         let (rep, map) = plan(&src);
         assert!(rep.ok(), "{cond}\n{}", render_all(&rep.diagnostics, &map));
         assert!(warnings(&rep).iter().any(|w| w.code == "plan-unresolved"), "{cond}: {:?}", rep.diagnostics);
@@ -388,11 +419,17 @@ fn with_head(head: TimelineHead, src: &str) -> RunReport {
 fn timeline_head_reads_the_current_branch() {
     let node = "ab".repeat(32);
     let head = TimelineHead::new(Some("main".into()), Some(node.clone()));
-    let rep = with_head(head, "let h = timeline.head()\nprint h.branch\nassert timeline.head().branch == \"main\"\ntimeline.head()\nprint len(h)\n");
+    let rep = with_head(
+        head,
+        "let h = timeline.head()\nprint h.branch\nassert timeline.head().branch == \"main\"\ntimeline.head()\nprint len(h)\n",
+    );
     assert!(rep.ok(), "{:?}", rep.diagnostics);
     assert_eq!(prints(&rep), ["main", "2"]);
     // A detached head has no `branch` field (the language has no null).
-    let rep = with_head(TimelineHead::new(None, Some(node)), "assert not contains(timeline.head(), \"branch\")\nlet b = timeline.head().branch\n");
+    let rep = with_head(
+        TimelineHead::new(None, Some(node)),
+        "assert not contains(timeline.head(), \"branch\")\nlet b = timeline.head().branch\n",
+    );
     assert_eq!(rep.diagnostics.iter().find(|d| d.is_error()).map(|d| d.code), Some("unknown-field"));
     // Arguments, batches and hosts without a timeline.
     let rep = with_head(TimelineHead::default(), "timeline.head(1)");
@@ -415,7 +452,10 @@ fn timeline_head_reads_the_current_branch() {
 fn respell_json_rewrites_canonical_ids_for_display() {
     let j = serde_json::json!({ "ids": ["TopoFace#1", "Surface#7", "Curve#2"], "n": 3, "msg": "no TopoVolume#4 here", "deep": [{ "x": "TopoEdge#9" }] });
     let r = sm_lang::respell_json(&j);
-    assert_eq!(r, serde_json::json!({ "ids": ["Face#1", "GeomSurface#7", "GeomCurve#2"], "n": 3, "msg": "no Volume#4 here", "deep": [{ "x": "Edge#9" }] }));
+    assert_eq!(
+        r,
+        serde_json::json!({ "ids": ["Face#1", "GeomSurface#7", "GeomCurve#2"], "n": 3, "msg": "no Volume#4 here", "deep": [{ "x": "Edge#9" }] })
+    );
     // The events themselves stay in wire form.
     let rep = ok(&format!("{BRICK}model.pick(Face#1)\n"));
     let Some(Event::Op { record, .. }) = rep.events.last() else { panic!("op event") };
@@ -426,7 +466,9 @@ fn respell_json_rewrites_canonical_ids_for_display() {
 
 #[test]
 fn a_range_expression_is_inclusive() {
-    let rep = ok("let n = 4\nlet t = 0\nfor i in 1..n { set t = t + i }\nprint t\nprint 1..3, -2..0\nprint len(5..4), len(7..7)\nlet m = 1..n + 1\nprint len(m)\n");
+    let rep = ok(
+        "let n = 4\nlet t = 0\nfor i in 1..n { set t = t + i }\nprint t\nprint 1..3, -2..0\nprint len(5..4), len(7..7)\nlet m = 1..n + 1\nprint len(m)\n",
+    );
     assert_eq!(prints(&rep), ["10", "[1, 2, 3] [-2, -1, 0]", "0 1", "5"]);
     // Id specs keep their own inclusive `..`, also with computed ends.
     ok(&format!("{BRICK}let k = 6\nassert count(Face#[1..k]) == 6\nassert count(Face#1..3) == 3\nassert count(Face#[2..k by 2]) == 3\n"));

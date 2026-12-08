@@ -17,7 +17,10 @@ use crate::boundary::Deck;
 use crate::error::{ModelError, Result};
 use crate::model::Model;
 use crate::symmetry::{CutSpec, Keep, MAX_GROUP_ORDER, Provenance, dir_perp_to, point_group};
-use crate::xf::{Axis, Bins, GeomCache, Mat, Plane, Tolerance, Turns, pt, sym_eigen, transform_face_moments, transform_moments, vector_area_sign, face_shape_close, volume_close};
+use crate::xf::{
+    Axis, Bins, GeomCache, Mat, Plane, Tolerance, Turns, face_shape_close, pt, sym_eigen, transform_face_moments, transform_moments,
+    vector_area_sign, volume_close,
+};
 use sm_core::{EntityId, Point3, Transform, Vector3};
 use sm_topo_api::{Dim, Moments, Region, TopologyView, TopologyViewExt};
 use std::collections::BTreeMap;
@@ -108,7 +111,9 @@ impl Candidate {
     pub fn transform(&self) -> Transform {
         match self.kind {
             CandidateKind::Mirror(p) => p.reflection(),
-            CandidateKind::Rotation { axis, order } => Transform::rotation(axis.point, axis.dir, core::f64::consts::TAU / f64::from(order)).unwrap_or(Transform::IDENTITY),
+            CandidateKind::Rotation { axis, order } => {
+                Transform::rotation(axis.point, axis.dir, core::f64::consts::TAU / f64::from(order)).unwrap_or(Transform::IDENTITY)
+            }
         }
     }
 
@@ -150,7 +155,13 @@ pub struct DetectionResult {
 
 impl DetectionResult {
     /// A detection result (normally produced by detection).
-    pub fn new(invariants: Vec<ColorInvariant>, candidates: Vec<Candidate>, generators: Vec<usize>, group_order: u32, complete: bool) -> Self {
+    pub fn new(
+        invariants: Vec<ColorInvariant>,
+        candidates: Vec<Candidate>,
+        generators: Vec<usize>,
+        group_order: u32,
+        complete: bool,
+    ) -> Self {
         Self { invariants, candidates, generators, group_order, complete }
     }
 
@@ -206,7 +217,11 @@ pub fn verify_transform(m: &Model, t: &dyn TopologyView, x: &Transform, tol: Tol
     let l = c.length_scale();
     let per = color_moments(m, &mut c)?;
     if let Err(residual) = invariants_stage(&per, x, l, &tol) {
-        return Ok(Verification::Rejected { stage: Stage::Invariants, residual, reason: "a color's volume, barycentre or inertia is not invariant".into() });
+        return Ok(Verification::Rejected {
+            stage: Stage::Invariants,
+            residual,
+            reason: "a color's volume, barycentre or inertia is not invariant".into(),
+        });
     }
     verify_stages(m, &mut c, x, l, &tol)
 }
@@ -230,7 +245,10 @@ fn verify_stages(m: &Model, c: &mut GeomCache<'_>, x: &Transform, l: f64, tol: &
     for (i, v) in vols.iter().enumerate() {
         let img = transform_moments(&vm[i], x);
         let Some(p) = img.centroid() else { continue };
-        let hit = bins.near(p).into_iter().find(|&j| !used[j] && m.volume_color(vols[j]) == m.volume_color(*v) && volume_close(&img, &vm[j], l, tol));
+        let hit = bins
+            .near(p)
+            .into_iter()
+            .find(|&j| !used[j] && m.volume_color(vols[j]) == m.volume_color(*v) && volume_close(&img, &vm[j], l, tol));
         match hit {
             Some(j) => {
                 used[j] = true;
@@ -240,8 +258,13 @@ fn verify_stages(m: &Model, c: &mut GeomCache<'_>, x: &Transform, l: f64, tol: &
                 }
             }
             None => {
-                let residual = bins.near(p).into_iter().filter_map(|j| vm[j].centroid()).map(|q| (q - p).norm()).fold(f64::INFINITY, f64::min);
-                return Ok(Verification::Rejected { stage: Stage::Volumes, residual, reason: format!("volume {v} has no image of the same color and moments") });
+                let residual =
+                    bins.near(p).into_iter().filter_map(|j| vm[j].centroid()).map(|q| (q - p).norm()).fold(f64::INFINITY, f64::min);
+                return Ok(Verification::Rejected {
+                    stage: Stage::Volumes,
+                    residual,
+                    reason: format!("volume {v} has no image of the same color and moments"),
+                });
             }
         }
     }
@@ -267,7 +290,11 @@ fn verify_stages(m: &Model, c: &mut GeomCache<'_>, x: &Transform, l: f64, tol: &
         let Some(sf) = t.face_sides(*f) else { continue };
         let (lf, rf) = (map_region(sf.left), map_region(sf.right));
         let hit = fbins.near(p).into_iter().find(|&j| {
-            if fused[j] || m.face_color(faces[j]) != m.face_color(*f) || record(faces[j]) != record(*f) || !face_shape_close(&img, &fm[j], l, tol) {
+            if fused[j]
+                || m.face_color(faces[j]) != m.face_color(*f)
+                || record(faces[j]) != record(*f)
+                || !face_shape_close(&img, &fm[j], l, tol)
+            {
                 return false;
             }
             let Some(sg) = t.face_sides(faces[j]) else { return false };
@@ -285,8 +312,13 @@ fn verify_stages(m: &Model, c: &mut GeomCache<'_>, x: &Transform, l: f64, tol: &
                 }
             }
             None => {
-                let residual = fbins.near(p).into_iter().filter_map(|j| fm[j].centroid()).map(|q| (q - p).norm()).fold(f64::INFINITY, f64::min);
-                return Ok(Verification::Rejected { stage: Stage::Faces, residual, reason: format!("face {f} has no image with the same moments, color, boundary record and side volumes") });
+                let residual =
+                    fbins.near(p).into_iter().filter_map(|j| fm[j].centroid()).map(|q| (q - p).norm()).fold(f64::INFINITY, f64::min);
+                return Ok(Verification::Rejected {
+                    stage: Stage::Faces,
+                    residual,
+                    reason: format!("face {f} has no image with the same moments, color, boundary record and side volumes"),
+                });
             }
         }
     }
@@ -447,7 +479,9 @@ pub fn detect_symmetry(m: &Model, t: &dyn TopologyView, tol: Tolerance) -> Resul
                 }
             }
         }
-        if let Some((order, verification)) = found.iter().find(|(_, v)| matches!(v, Verification::Verified { .. })).or(found.first()).cloned() {
+        if let Some((order, verification)) =
+            found.iter().find(|(_, v)| matches!(v, Verification::Verified { .. })).or(found.first()).cloned()
+        {
             candidates.push(Candidate { kind: CandidateKind::Rotation { axis, order }, verification });
         }
     }

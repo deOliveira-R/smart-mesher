@@ -3,13 +3,13 @@
 use crate::build::{Built, build_facets, build_mesh};
 use crate::image::{import, make_info};
 use crate::tracker::{MeshTracker, Parts};
-use sm_mesh_api::{MeshRead, SetMembers};
-use std::sync::Arc;
 use crate::world::{Body, WorldTracker};
+use sm_mesh_api::{MeshRead, SetMembers};
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, BuildReport, CacheImage, CacheKey, ComplementPolicy, ContentHash, ContentHasher, LeafInput, MeshInput, RegionRule, Result, RtError,
-    Tracker, TrackerBuilder, TrackerKind,
+    BoundarySpec, BuildInput, BuildOptions, BuildReport, CacheImage, CacheKey, ComplementPolicy, ContentHash, ContentHasher, LeafInput,
+    MeshInput, RegionRule, Result, RtError, Tracker, TrackerBuilder, TrackerKind,
 };
+use std::sync::Arc;
 
 /// Algorithm version recorded in cache keys; bump when the built structure changes.
 pub const BUILDER_VERSION: u32 = 2;
@@ -122,9 +122,18 @@ pub(crate) fn build_proto(leaf: &LeafInput<'_>, opts: &BuildOptions) -> Result<(
     }
 }
 
-fn build_flat(input: &BuildInput<'_>, opts: &BuildOptions, extras: &BuildExtras, key: Option<CacheKey>, with_complement: bool) -> Result<(MeshTracker, BuildReport)> {
+fn build_flat(
+    input: &BuildInput<'_>,
+    opts: &BuildOptions,
+    extras: &BuildExtras,
+    key: Option<CacheKey>,
+    with_complement: bool,
+) -> Result<(MeshTracker, BuildReport)> {
     if opts.partition.region_jump && !opts.partition.enabled {
-        return Err(RtError::Build(vec![sm_rt_api::BuildIssue::new("partition.region_jump", "region_jump needs PartitionOptions::enabled".to_owned())]));
+        return Err(RtError::Build(vec![sm_rt_api::BuildIssue::new(
+            "partition.region_jump",
+            "region_jump needs PartitionOptions::enabled".to_owned(),
+        )]));
     }
     {
         let (built, cell_sets) = match input {
@@ -153,7 +162,12 @@ fn build_flat(input: &BuildInput<'_>, opts: &BuildOptions, extras: &BuildExtras,
         }
         let hash = MeshTracker::hash_structure(&core, &regions, &surfaces, kind, complement, &cell_sets);
         let info = make_info(&core, &regions, &surfaces, kind, opts.tol, opts.max_events, hash, key);
-        let mut t = MeshTracker::assemble(Parts { core, regions, surfaces, kind, complement, cell_sets }, info, opts.block_size as usize, opts.recovery);
+        let mut t = MeshTracker::assemble(
+            Parts { core, regions, surfaces, kind, complement, cell_sets },
+            info,
+            opts.block_size as usize,
+            opts.recovery,
+        );
         if let Some(m) = &extras.mesh {
             t = t.with_mesh(m.clone());
         }
@@ -161,7 +175,11 @@ fn build_flat(input: &BuildInput<'_>, opts: &BuildOptions, extras: &BuildExtras,
             if kind == TrackerKind::Facets {
                 return Err(RtError::Unsupported("majorant partition of a facet input"));
             }
-            let params = crate::delta::Params { leaf_cells: opts.partition.leaf_cells, max_depth: opts.partition.max_depth, region_jump: opts.partition.region_jump };
+            let params = crate::delta::Params {
+                leaf_cells: opts.partition.leaf_cells,
+                max_depth: opts.partition.max_depth,
+                region_jump: opts.partition.region_jump,
+            };
             let part = crate::delta::Partition::build(&t.core, t.regions.0.len(), t.complement, opts.tol.linear, params)?;
             t = t.with_partition(part);
         }
@@ -178,9 +196,18 @@ impl TrackerBuilder for MeshTrackerBuilder {
         let (kind, topo, boundary) = match input {
             BuildInput::Mesh(m) => (TrackerKind::MeshWalk, m.topology_content_hash(), m.boundaries.content_hash()),
             BuildInput::Facets(f, b) => (TrackerKind::Facets, f.content_hash(), b.content_hash()),
-            BuildInput::Hier(h) if crate::analytic::is_bare_csg(h) => return crate::analytic::AnalyticTrackerBuilder.cache_key(input, opts),
+            BuildInput::Hier(h) if crate::analytic::is_bare_csg(h) => {
+                return crate::analytic::AnalyticTrackerBuilder.cache_key(input, opts);
+            }
             BuildInput::Hier(h) => {
-                return Ok(CacheKey::new(TrackerKind::World, BUILDER_VERSION, h.content_hash(), h.spec.content_hash(), h.boundaries.content_hash(), opts.content_hash()));
+                return Ok(CacheKey::new(
+                    TrackerKind::World,
+                    BUILDER_VERSION,
+                    h.content_hash(),
+                    h.spec.content_hash(),
+                    h.boundaries.content_hash(),
+                    opts.content_hash(),
+                ));
             }
             other => return Err(unsupported(other)),
         };

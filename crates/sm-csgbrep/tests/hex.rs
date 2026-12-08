@@ -53,7 +53,10 @@ fn block_of(r: &Rig, volumes: &[EntityId]) -> BTreeMap<EntityId, String> {
 
 fn bbox(r: &Rig, v: EntityId) -> ([f64; 3], [f64; 3]) {
     let q = sm_op_api::QuietControl::new();
-    let out = r.s.engine().run_query(r.s.state(), "model.measure", &serde_json::json!({ "entity": v.to_string() }), &q.control()).expect("model.measure");
+    let out =
+        r.s.engine()
+            .run_query(r.s.state(), "model.measure", &serde_json::json!({ "entity": v.to_string() }), &q.control())
+            .expect("model.measure");
     let a = |v: &Value| {
         let a = v.as_array().unwrap();
         [f(&a[0]), f(&a[1]), f(&a[2])]
@@ -109,8 +112,13 @@ fn the_b_rep_and_the_tracker_agree_with_openmc_at_the_600_points_of_every_fixtur
                 [v] => {
                     assert_eq!(blocks[v], want, "{name}: B-rep at {q:?}, OpenMC cell {cell}");
                     // The element of OpenMC's cell is the tag of the volume.
-                    if let Some(e) = elements.iter().find(|e| e["fuel_cell"].as_u64() == Some(cell) || e["mod_cell"].as_u64() == Some(cell)) {
-                        let want_slot = SlotIx::new(e["q"].as_i64().unwrap() as i32, e["r"].as_i64().unwrap() as i32, e["layer"].as_u64().unwrap() as i32);
+                    if let Some(e) = elements.iter().find(|e| e["fuel_cell"].as_u64() == Some(cell) || e["mod_cell"].as_u64() == Some(cell))
+                    {
+                        let want_slot = SlotIx::new(
+                            e["q"].as_i64().unwrap() as i32,
+                            e["r"].as_i64().unwrap() as i32,
+                            e["layer"].as_u64().unwrap() as i32,
+                        );
                         assert_eq!(r.tag(*v).and_then(|t| t.slots.get("lat50")), Some(&want_slot), "{name}: tag at {q:?}");
                         tags += 1;
                     } else {
@@ -217,7 +225,11 @@ fn seven_rings_give_127_prisms_of_the_analytic_area() {
         // One frame, the matching orientation, and a tag on every prism.
         let fr = r.model().lattice_frame("lat5").unwrap();
         let want_orient = if orientation == "x" { HexOrient::XRows } else { HexOrient::YRows };
-        assert!(matches!(fr.layout, Layout::Hex { rings: 7, orient, nz: 1, .. } if orient == want_orient), "{orientation}: {:?}", fr.layout);
+        assert!(
+            matches!(fr.layout, Layout::Hex { rings: 7, orient, nz: 1, .. } if orient == want_orient),
+            "{orientation}: {:?}",
+            fr.layout
+        );
         assert!(prisms.iter().all(|v| r.tag(*v).is_some_and(|t| t.slots["lat5"] == fr.locate(r.centroid(*v)).unwrap())));
     }
 }
@@ -253,7 +265,16 @@ fn hex_imports_are_bit_identical_across_runs_and_thread_counts() {
 fn the_ir_and_the_frame_use_one_orientation_map() {
     // sm-rt's `LatticeKind::Hex` is x-rows and `HexYRows` is y-rows; the IR and the model frame use the
     // same names (`HexOrientation::X` = `XRows`).
-    let l = |o| HexLattice { center: [0.0; 3], pitch: 1.0, z_pitch: f64::INFINITY, orientation: o, n_rings: 2, n_axial: 1, universes: vec![0; 7], outer: None };
+    let l = |o| HexLattice {
+        center: [0.0; 3],
+        pitch: 1.0,
+        z_pitch: f64::INFINITY,
+        orientation: o,
+        n_rings: 2,
+        n_axial: 1,
+        universes: vec![0; 7],
+        outer: None,
+    };
     let (x, y) = (l(HexOrientation::X), l(HexOrientation::Y));
     // The neighbour at (q, r) = (1, 0): along +x for rows along x, at 30 degrees for rows along y.
     assert_eq!(x.element_center(1, 0, 0), [1.0, 0.0, 0.0]);
@@ -264,11 +285,15 @@ fn the_ir_and_the_frame_use_one_orientation_map() {
 /// A homogeneous hex lattice (z in -1..1) under a slab cell of material 3 (z in 1..2) over the same box:
 /// the slab's bottom meets the tops of the elements.
 fn deck_with_slab(orientation: &str, n: u32) -> String {
-    homogeneous_deck(orientation, n).replace(
-        "  <cell id=\"3\" material=\"2\" universe=\"9\"/>",
-        "  <cell id=\"3\" material=\"2\" universe=\"9\"/>\n  <cell id=\"4\" material=\"3\" universe=\"0\" region=\"1 -2 3 -4 6 -7\"/>",
-    )
-    .replace("  <surface id=\"6\" type=\"z-plane\" coeffs=\"1\" boundary=\"vacuum\"/>", "  <surface id=\"6\" type=\"z-plane\" coeffs=\"1\"/>\n  <surface id=\"7\" type=\"z-plane\" coeffs=\"2\" boundary=\"vacuum\"/>")
+    homogeneous_deck(orientation, n)
+        .replace(
+            "  <cell id=\"3\" material=\"2\" universe=\"9\"/>",
+            "  <cell id=\"3\" material=\"2\" universe=\"9\"/>\n  <cell id=\"4\" material=\"3\" universe=\"0\" region=\"1 -2 3 -4 6 -7\"/>",
+        )
+        .replace(
+            "  <surface id=\"6\" type=\"z-plane\" coeffs=\"1\" boundary=\"vacuum\"/>",
+            "  <surface id=\"6\" type=\"z-plane\" coeffs=\"1\"/>\n  <surface id=\"7\" type=\"z-plane\" coeffs=\"2\" boundary=\"vacuum\"/>",
+        )
 }
 
 /// Every face of the deck volumes is shared by two volumes, or by one and then lies on a vacuum
@@ -276,7 +301,8 @@ fn deck_with_slab(orientation: &str, n: u32) -> String {
 fn assert_conformal(r: &Rig, d: &sm_op_api::Delta, what: &str) -> (usize, usize) {
     use sm_topo_api::Dim;
     let m = r.model();
-    let vacuum: std::collections::BTreeSet<EntityId> = m.color_by_name("vacuum").map(|c| m.faces_of_color(c)).unwrap_or_default().into_iter().collect();
+    let vacuum: std::collections::BTreeSet<EntityId> =
+        m.color_by_name("vacuum").map(|c| m.faces_of_color(c)).unwrap_or_default().into_iter().collect();
     let mut seen = std::collections::BTreeSet::new();
     let (mut shared, mut exterior) = (0, 0);
     for &v in &d.outputs["deck_volumes"] {

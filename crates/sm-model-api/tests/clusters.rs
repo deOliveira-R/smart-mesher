@@ -39,11 +39,19 @@ fn nested_clusters_flatten_in_member_order() {
     let mut odd = member(Fill::Prototype(triso), tr(2.0));
     odd.recolor = recolor(fuel, poison);
     let pebble = m
-        .add_cluster(Cluster::new(vec![member(Fill::Prototype(triso), tr(1.0)), odd, member(Fill::Void, tr(9.0)), member(Fill::Prototype(triso), tr(3.0))]))
+        .add_cluster(Cluster::new(vec![
+            member(Fill::Prototype(triso), tr(1.0)),
+            odd,
+            member(Fill::Void, tr(9.0)),
+            member(Fill::Prototype(triso), tr(3.0)),
+        ]))
         .unwrap();
     assert_eq!(pebble.kind(), EntityKind::Cluster);
     let core = m
-        .add_cluster(Cluster::new(vec![member(Fill::Cluster(pebble), Transform::translation(Vector3::new(0.0, 10.0, 0.0))), member(Fill::Cluster(pebble), rot_z(90.0))]))
+        .add_cluster(Cluster::new(vec![
+            member(Fill::Cluster(pebble), Transform::translation(Vector3::new(0.0, 10.0, 0.0))),
+            member(Fill::Cluster(pebble), rot_z(90.0)),
+        ]))
         .unwrap();
     let inst = m.add_instance(InstanceRow::new(Fill::Cluster(core), Transform::translation(Vector3::new(0.0, 0.0, 5.0)))).unwrap();
     let flat = flatten(&m).unwrap();
@@ -51,7 +59,9 @@ fn nested_clusters_flatten_in_member_order() {
     let mut sorted = flat.paths.clone();
     sorted.sort();
     assert_eq!(sorted, flat.paths, "paths ascend");
-    let p = |ci: u32, pi: u32| path(&[PathStep::Instance(inst), PathStep::Member { cluster: core, ix: ci }, PathStep::Member { cluster: pebble, ix: pi }]);
+    let p = |ci: u32, pi: u32| {
+        path(&[PathStep::Instance(inst), PathStep::Member { cluster: core, ix: ci }, PathStep::Member { cluster: pebble, ix: pi }])
+    };
     assert_eq!(flat.paths, vec![p(0, 0), p(0, 1), p(0, 3), p(1, 0), p(1, 1), p(1, 3)]);
     // Placement: instance, then the core member, then the pebble member.
     let at = |f: &FlatModel, q: &InstancePath| f.placement_of(&f.entries[f.find(q).unwrap().start]).transform;
@@ -70,13 +80,22 @@ fn nested_clusters_flatten_in_member_order() {
     let flat = flatten(&m).unwrap();
     assert_eq!((color(&flat, &p(0, 1)), color(&flat, &p(1, 1))), (poison, fuel));
     // A path override reaches a member.
-    m.add_path_override(PathOverride::new(path(&[PathStep::Instance(inst), PathStep::Member { cluster: core, ix: 0 }]), recolor(fuel, poison))).unwrap();
+    m.add_path_override(PathOverride::new(
+        path(&[PathStep::Instance(inst), PathStep::Member { cluster: core, ix: 0 }]),
+        recolor(fuel, poison),
+    ))
+    .unwrap();
     let flat = flatten(&m).unwrap();
     assert_eq!(color(&flat, &p(0, 0)), poison);
     assert_eq!(m.resolve_face_color(&p(0, 0), kernel.faces[0]).unwrap(), None);
     m.check_integrity().unwrap();
     let r = validate(&m, &t, Tolerance::default());
-    assert!(r.issues.iter().all(|i| i.code != IssueCode::InstanceCycle && !(i.code == IssueCode::UnknownEntity && i.entities.iter().any(|e| e.kind() == EntityKind::Cluster))), "{:#?}", r.issues);
+    assert!(
+        r.issues.iter().all(|i| i.code != IssueCode::InstanceCycle
+            && !(i.code == IssueCode::UnknownEntity && i.entities.iter().any(|e| e.kind() == EntityKind::Cluster))),
+        "{:#?}",
+        r.issues
+    );
     // Deterministic.
     assert_eq!(flatten(&m).unwrap().fingerprint(), flat.fingerprint());
 }
@@ -93,18 +112,32 @@ fn clusters_reject_cycles_and_refuse_removal_while_used() {
     let outer = m.add_cluster(Cluster::new(vec![member(Fill::Cluster(inner), Transform::IDENTITY)])).unwrap();
     // A rotated lattice slot is a one-member cluster.
     let lat = m
-        .add_lattice(Lattice::new(Layout::Cartesian { n: [2, 1, 1], pitch: Vector3::new(2.0, 2.0, 2.0) }, Transform::IDENTITY, Fill::Prototype(proto), BTreeMap::from([(SlotIx::new(1, 0, 0), Slot::new(Fill::Cluster(inner)))])))
+        .add_lattice(Lattice::new(
+            Layout::Cartesian { n: [2, 1, 1], pitch: Vector3::new(2.0, 2.0, 2.0) },
+            Transform::IDENTITY,
+            Fill::Prototype(proto),
+            BTreeMap::from([(SlotIx::new(1, 0, 0), Slot::new(Fill::Cluster(inner)))]),
+        ))
         .unwrap();
     // inner -> outer -> inner is a cycle, and so is inner -> lattice -> inner.
-    assert!(matches!(m.set_cluster(inner, Cluster::new(vec![member(Fill::Cluster(outer), Transform::IDENTITY)])), Err(ModelError::Cycle(_))));
+    assert!(matches!(
+        m.set_cluster(inner, Cluster::new(vec![member(Fill::Cluster(outer), Transform::IDENTITY)])),
+        Err(ModelError::Cycle(_))
+    ));
     assert!(matches!(m.set_cluster(inner, Cluster::new(vec![member(Fill::Lattice(lat), Transform::IDENTITY)])), Err(ModelError::Cycle(_))));
     assert_eq!(m.instancing().clusters[&inner].members[0].fill, Fill::Prototype(proto), "unchanged on error");
     // Unknown fills, wrong clip kinds and non-finite placements are refused.
-    assert!(m.add_cluster(Cluster::new(vec![member(Fill::Cluster(EntityId::new(EntityKind::Cluster, 99).unwrap()), Transform::IDENTITY)])).is_err());
+    assert!(
+        m.add_cluster(Cluster::new(vec![member(Fill::Cluster(EntityId::new(EntityKind::Cluster, 99).unwrap()), Transform::IDENTITY)]))
+            .is_err()
+    );
     let mut bad = member(Fill::Prototype(proto), Transform::IDENTITY);
     bad.clip = Some(proto);
     assert!(m.add_cluster(Cluster::new(vec![bad])).is_err());
-    assert!(m.add_cluster(Cluster::new(vec![member(Fill::Prototype(proto), Transform::translation(Vector3::new(f64::NAN, 0.0, 0.0)))])).is_err());
+    assert!(
+        m.add_cluster(Cluster::new(vec![member(Fill::Prototype(proto), Transform::translation(Vector3::new(f64::NAN, 0.0, 0.0)))]))
+            .is_err()
+    );
     // In use: the prototype by a member, inner by outer and by the lattice slot.
     assert!(matches!(m.remove_prototype(proto), Err(ModelError::InUse(_))));
     assert!(matches!(m.remove_cluster(inner), Err(ModelError::InUse(_))));

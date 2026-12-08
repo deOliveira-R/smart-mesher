@@ -1,7 +1,9 @@
 //! Curves and surfaces from STEP geometry entities, scaled into the target unit.
 
 use sm_core::{Point3, Vector3};
-use sm_geom_api::{Circle, Cone, CurveDef, Cylinder, Ellipse, Frame, GeomError, Line, NurbsCurve, NurbsSurface, Plane, Sphere, SurfaceDef, Torus};
+use sm_geom_api::{
+    Circle, Cone, CurveDef, Cylinder, Ellipse, Frame, GeomError, Line, NurbsCurve, NurbsSurface, Plane, Sphere, SurfaceDef, Torus,
+};
 
 use crate::args::{Args, Ents};
 use crate::error::StepError;
@@ -235,7 +237,10 @@ impl<'a> Geo<'a> {
         let (head, idx) = if simple {
             (kna, [1, 2, 3, 8, 9, 10, 11])
         } else {
-            (Args { id, rec: e.rec("B_SPLINE_SURFACE").ok_or(StepError::Unsupported { id, entity: e.display_name() })? }, [0, 1, 2, 0, 1, 2, 3])
+            (
+                Args { id, rec: e.rec("B_SPLINE_SURFACE").ok_or(StepError::Unsupported { id, entity: e.display_name() })? },
+                [0, 1, 2, 0, 1, 2, 3],
+            )
         };
         let (du, dv) = (head.int(idx[0])?, head.int(idx[1])?);
         if !(1..=15).contains(&du) || !(1..=15).contains(&dv) {
@@ -280,7 +285,9 @@ impl<'a> Geo<'a> {
             }
             None => None,
         };
-        NurbsSurface::new(du as usize, dv as usize, knots_u, knots_v, nu, nv, control, weights).map(SurfaceDef::Nurbs).map_err(|g| geom_err(&head, idx[2], g))
+        NurbsSurface::new(du as usize, dv as usize, knots_u, knots_v, nu, nv, control, weights)
+            .map(SurfaceDef::Nurbs)
+            .map_err(|g| geom_err(&head, idx[2], g))
     }
 }
 

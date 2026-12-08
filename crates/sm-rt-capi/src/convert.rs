@@ -4,8 +4,9 @@ use crate::status::Fail;
 use crate::types::*;
 use sm_core::{Point3, Vector3};
 use sm_rt_api::{
-    BoundaryHit, CellId, Closest, ComponentId, FaceAction, FaceId, FlightOptions, FlightSegment, InstanceId, Level, LostCause, LostInfo, Located, ModePolicy,
-    NodeKind, Peek, RegionId, ResponseKind, RtError, SegmentScale, Step, StepEnd, SurfaceId, TraceEnd, TrackMode, TrackState, Tracker, check_direction,
+    BoundaryHit, CellId, Closest, ComponentId, FaceAction, FaceId, FlightOptions, FlightSegment, InstanceId, Level, Located, LostCause,
+    LostInfo, ModePolicy, NodeKind, Peek, RegionId, ResponseKind, RtError, SegmentScale, Step, StepEnd, SurfaceId, TraceEnd, TrackMode,
+    TrackState, Tracker, check_direction,
 };
 
 /// Id sentinels as the contract spells them.
@@ -407,7 +408,16 @@ pub fn segment_out(s: &FlightSegment, comp: Option<RegionId>, out: &mut SmrtSegm
 /// Why a flight ended to `(SMRT_FLIGHT_* kind, event)`; the event carries the boundary or the
 /// lost details where the kind has any.
 pub fn flight_end_out(e: Option<&TraceEnd>, comp: Option<RegionId>, out: &mut SmrtStep) -> i32 {
-    *out = SmrtStep { face: SMRT_NONE, surface: SMRT_NONE, to_region: SMRT_NONE, to_cell: SMRT_NONE, lost_cell: SMRT_NONE, cell: SMRT_NONE, region: SMRT_NONE, ..SmrtStep::default() };
+    *out = SmrtStep {
+        face: SMRT_NONE,
+        surface: SMRT_NONE,
+        to_region: SMRT_NONE,
+        to_cell: SMRT_NONE,
+        lost_cell: SMRT_NONE,
+        cell: SMRT_NONE,
+        region: SMRT_NONE,
+        ..SmrtStep::default()
+    };
     match e {
         None => SMRT_FLIGHT_RUNNING,
         Some(TraceEnd::Limit) => SMRT_FLIGHT_LIMIT,
@@ -481,7 +491,11 @@ mod tests {
 
     #[test]
     fn response_kinds_follow_the_contract_codes() {
-        for (k, want) in [(SMRT_RESP_VACUUM, ResponseKind::Vacuum), (SMRT_RESP_WHITE, ResponseKind::White), (SMRT_RESP_REFLECTIVE, ResponseKind::Reflective)] {
+        for (k, want) in [
+            (SMRT_RESP_VACUUM, ResponseKind::Vacuum),
+            (SMRT_RESP_WHITE, ResponseKind::White),
+            (SMRT_RESP_REFLECTIVE, ResponseKind::Reflective),
+        ] {
             let r = response_in(k, 0.0).unwrap();
             assert_eq!(r, want);
             assert_eq!(r.code() as i32, k);

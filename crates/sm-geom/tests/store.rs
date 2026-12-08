@@ -5,7 +5,8 @@ use core::f64::consts::TAU;
 use sm_core::{Point3, Vector3};
 use sm_geom::{KernelStore, exact};
 use sm_geom_api::{
-    Circle, Cone, CurveDef, Cylinder, Ellipse, EllipticCone, EllipticCylinder, GeomAppend, GeomStore, GeomStoreMut, ImplicitDef, Interval, Line, MemoryStore, NurbsCurve, NurbsSurface, Plane, Quadric, Sphere, StoreData, SurfaceDef, Torus, Uv,
+    Circle, Cone, CurveDef, Cylinder, Ellipse, EllipticCone, EllipticCylinder, GeomAppend, GeomStore, GeomStoreMut, ImplicitDef, Interval,
+    Line, MemoryStore, NurbsCurve, NurbsSurface, Plane, Quadric, Sphere, StoreData, SurfaceDef, Torus, Uv,
 };
 use sm_testkit::geom::{curvatures_from_jet, surface_fixtures, tilted_frame, world_frame};
 
@@ -15,7 +16,14 @@ fn curve_defs() -> Vec<CurveDef> {
         3,
         (0..13).map(|i| i as f64 - 3.0).collect(),
         {
-            let u = [Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.5, 0.2), Point3::new(3.0, 2.0, -0.3), Point3::new(1.5, 3.0, 0.4), Point3::new(-0.5, 2.0, 0.0), Point3::new(-1.0, 0.7, 0.1)];
+            let u = [
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(2.0, 0.5, 0.2),
+                Point3::new(3.0, 2.0, -0.3),
+                Point3::new(1.5, 3.0, 0.4),
+                Point3::new(-0.5, 2.0, 0.0),
+                Point3::new(-1.0, 0.7, 0.1),
+            ];
             (0..9).map(|i| u[i % 6]).collect()
         },
         None,
@@ -44,8 +52,21 @@ fn surface_defs() -> Vec<SurfaceDef> {
     v.push(SurfaceDef::Implicit(ImplicitDef::Quadric(Quadric::sphere(&tilted_frame(), 1.3))));
     v.push(SurfaceDef::Nurbs(exact::sphere_to_nurbs(&Sphere::new(tilted_frame(), 2.0).unwrap()).unwrap()));
     v.push(SurfaceDef::Nurbs(exact::torus_to_nurbs(&Torus::new(world_frame(), 3.0, 1.0).unwrap()).unwrap()));
-    let net: Vec<Point3> = (0..5).flat_map(|i| (0..4).map(move |j| Point3::new(i as f64, j as f64 * 1.3, ((i * 3 + j * 5) % 7) as f64 * 0.3))).collect();
-    v.push(SurfaceDef::Nurbs(NurbsSurface::new(3, 2, vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0], vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0], 5, 4, net, None).unwrap()));
+    let net: Vec<Point3> =
+        (0..5).flat_map(|i| (0..4).map(move |j| Point3::new(i as f64, j as f64 * 1.3, ((i * 3 + j * 5) % 7) as f64 * 0.3))).collect();
+    v.push(SurfaceDef::Nurbs(
+        NurbsSurface::new(
+            3,
+            2,
+            vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0],
+            5,
+            4,
+            net,
+            None,
+        )
+        .unwrap(),
+    ));
     v
 }
 
@@ -119,7 +140,10 @@ fn evaluation_matches_reference_store() {
                 let uv = Uv::new(ur.lo + ur.len() * i as f64 / 9.0, vr.lo + vr.len() * j as f64 / 9.0);
                 let (ja, jb) = (a.jet(uv), b.jet(uv));
                 assert!((ja.p - jb.p).norm() < 1e-12 && (ja.du - jb.du).norm() < 1e-10 && (ja.dv - jb.dv).norm() < 1e-10, "{id} {uv:?}");
-                assert!((ja.duu - jb.duu).norm() < 1e-9 && (ja.duv - jb.duv).norm() < 1e-9 && (ja.dvv - jb.dvv).norm() < 1e-9, "{id} {uv:?}");
+                assert!(
+                    (ja.duu - jb.duu).norm() < 1e-9 && (ja.duv - jb.duv).norm() < 1e-9 && (ja.dvv - jb.dvv).norm() < 1e-9,
+                    "{id} {uv:?}"
+                );
             }
         }
         let q = Point3::new(0.4, 5.0, 1.5);
@@ -188,7 +212,11 @@ fn analytic_handles_are_bit_identical_to_the_reference_store() {
             for j in 1..6 {
                 let uv = Uv::new(ur.lo + ur.len() * i as f64 / 6.0, vr.lo + vr.len() * j as f64 / 6.0);
                 let (ja, jb) = (a.jet(uv), b.jet(uv));
-                assert_eq!((bits!(ja.p), bits!(ja.du), bits!(ja.dv), bits!(ja.duu)), (bits!(jb.p), bits!(jb.du), bits!(jb.dv), bits!(jb.duu)), "{id} {uv:?}");
+                assert_eq!(
+                    (bits!(ja.p), bits!(ja.du), bits!(ja.dv), bits!(ja.duu)),
+                    (bits!(jb.p), bits!(jb.du), bits!(jb.dv), bits!(jb.duu)),
+                    "{id} {uv:?}"
+                );
             }
         }
         ns += 1;

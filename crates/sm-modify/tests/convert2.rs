@@ -48,7 +48,12 @@ fn c1_every_tet_gives_four_hexes_of_a_quarter_volume() {
         assert_eq!(kids.len(), 4);
         for k in kids {
             assert_eq!(m.cell_shape(CellIx::new(k)), CellShape::Hex);
-            assert!((cell_volume(m, CellIx::new(k)) - v / 4.0).abs() <= 1e-14 * v, "hex {k}: {} vs {}", cell_volume(m, CellIx::new(k)), v / 4.0);
+            assert!(
+                (cell_volume(m, CellIx::new(k)) - v / 4.0).abs() <= 1e-14 * v,
+                "hex {k}: {} vs {}",
+                cell_volume(m, CellIx::new(k)),
+                v / 4.0
+            );
         }
     }
     assert!(shapes.len() > 20, "the tets differ in size: {} distinct volumes", shapes.len());
@@ -56,7 +61,12 @@ fn c1_every_tet_gives_four_hexes_of_a_quarter_volume() {
     assert!((vol(m) - vol(src)).abs() < 1e-12);
     LevelMap::new(m, src, r.coarse_of.clone(), Some(r.face_map.clone())).expect("map");
     let sj = compute(m, Metric::ScaledJacobian, &Options::default()).expect("sj");
-    eprintln!("c1: warped tet block: {} tets -> {} hexes, scaled Jacobian min {:.4}", src.cell_count(), m.cell_count(), sj.iter().copied().fold(f64::INFINITY, f64::min));
+    eprintln!(
+        "c1: warped tet block: {} tets -> {} hexes, scaled Jacobian min {:.4}",
+        src.cell_count(),
+        m.cell_count(),
+        sj.iter().copied().fold(f64::INFINITY, f64::min)
+    );
 }
 
 fn tri_patch() -> sm_mesh::Mesh {
@@ -117,11 +127,8 @@ fn c3_c4_tet_block_3x3x3_is_conformal_and_hexes_are_positive() {
     assert!((vol(m) - 27.0).abs() < 1e-12);
     let boundary_quads = (0..m.face_count()).filter(|&f| m.face_kind(FaceIx::new(f)) == FaceKind::Boundary).count();
     assert_eq!(boundary_quads, 3 * fx.boundary_faces, "each boundary triangle gives 3 quads");
-    let area: f64 = (0..m.face_count())
-        .map(FaceIx::new)
-        .filter(|&f| m.face_kind(f) == FaceKind::Boundary)
-        .map(|f| face_area_vector(m, f).norm())
-        .sum();
+    let area: f64 =
+        (0..m.face_count()).map(FaceIx::new).filter(|&f| m.face_kind(f) == FaceKind::Boundary).map(|f| face_area_vector(m, f).norm()).sum();
     assert!((area - fx.area).abs() < 1e-12, "boundary area {area} vs {}", fx.area);
     let sj = compute(m, Metric::ScaledJacobian, &Options::default()).expect("sj");
     let min = sj.iter().copied().fold(f64::INFINITY, f64::min);

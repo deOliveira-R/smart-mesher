@@ -14,7 +14,8 @@ fn mag(p: Point3) -> f64 {
 }
 
 fn points(n: usize) -> impl Strategy<Value = Vec<Point3>> {
-    proptest::collection::vec((-3.0f64..3.0, -3.0f64..3.0, -3.0f64..3.0), n).prop_map(|v| v.into_iter().map(|(x, y, z)| Point3::new(x, y, z)).collect())
+    proptest::collection::vec((-3.0f64..3.0, -3.0f64..3.0, -3.0f64..3.0), n)
+        .prop_map(|v| v.into_iter().map(|(x, y, z)| Point3::new(x, y, z)).collect())
 }
 
 fn weights(n: usize, rational: bool) -> impl Strategy<Value = Option<Vec<f64>>> {
@@ -140,60 +141,61 @@ proptest! {
 /// A periodic curve with non-uniform knots, some repeated, whose copies in the extension regions
 /// differ from the shifted window by a few ulps (still inside the contract's 1e-12 tolerance).
 fn periodic_strategy() -> impl Strategy<Value = (NurbsCurve, Vec<f64>)> {
-    (1usize..=4, 0usize..=3).prop_flat_map(|(p, extra)| {
-        let m = p + 1 + extra;
-        (
-            Just((p, m)),
-            proptest::collection::vec(prop_oneof![1 => Just(0.0), 3 => 0.1f64..1.0], m),
-            0.5f64..4.0,
-            -2.0f64..2.0,
-            proptest::collection::vec(0u32..4, 2 * p + 1),
-            points(m),
-            proptest::bool::ANY.prop_flat_map(move |r| weights(m, r)),
-        )
-    })
-    .prop_filter_map("valid periodic knots", |((p, m), mut gaps, period, b0, ulps, pts, w)| {
-        // The closing gap must be positive.
-        gaps[m - 1] = gaps[m - 1].max(0.1);
-        let total: f64 = gaps.iter().sum();
-        let mut b = vec![b0];
-        for g in &gaps[..m - 1] {
-            b.push(b.last().unwrap() + g / total * period);
-        }
-        let len = m + 2 * p + 1;
-        let mut k: Vec<f64> = (0..len).map(|i| b[i % m] + (i / m) as f64 * period).collect();
-        // Runs of equal knots must stay within the degree (cyclically, in the extended vector).
-        let mut run = 1;
-        for w in k.windows(2) {
-            run = if w[0] == w[1] { run + 1 } else { 1 };
-            if run > p {
-                return None;
+    (1usize..=4, 0usize..=3)
+        .prop_flat_map(|(p, extra)| {
+            let m = p + 1 + extra;
+            (
+                Just((p, m)),
+                proptest::collection::vec(prop_oneof![1 => Just(0.0), 3 => 0.1f64..1.0], m),
+                0.5f64..4.0,
+                -2.0f64..2.0,
+                proptest::collection::vec(0u32..4, 2 * p + 1),
+                points(m),
+                proptest::bool::ANY.prop_flat_map(move |r| weights(m, r)),
+            )
+        })
+        .prop_filter_map("valid periodic knots", |((p, m), mut gaps, period, b0, ulps, pts, w)| {
+            // The closing gap must be positive.
+            gaps[m - 1] = gaps[m - 1].max(0.1);
+            let total: f64 = gaps.iter().sum();
+            let mut b = vec![b0];
+            for g in &gaps[..m - 1] {
+                b.push(b.last().unwrap() + g / total * period);
             }
-        }
-        // Period copies outside the window [p, p + m) off by a few ulps, keeping order.
-        for i in 0..p {
-            k[i] = k[i] - ulps[i] as f64 * k[i].abs() * f64::EPSILON;
-        }
-        for i in (0..p).rev() {
-            k[i] = k[i].min(k[i + 1]);
-        }
-        for i in 0..p {
-            let j = p + m + 1 + i;
-            k[j] += ulps[p + i] as f64 * k[j].abs() * f64::EPSILON;
-        }
-        for j in p + m + 1..len {
-            k[j] = k[j].max(k[j - 1]);
-        }
-        let mut control: Vec<Point3> = pts.clone();
-        control.extend(pts[..p].iter().copied());
-        let weights = w.map(|mut v| {
-            let head: Vec<f64> = v[..p].to_vec();
-            v.extend(head);
-            v
-        });
-        let c = NurbsCurve::new_periodic(p, k, control, weights).ok()?;
-        Some((c, b))
-    })
+            let len = m + 2 * p + 1;
+            let mut k: Vec<f64> = (0..len).map(|i| b[i % m] + (i / m) as f64 * period).collect();
+            // Runs of equal knots must stay within the degree (cyclically, in the extended vector).
+            let mut run = 1;
+            for w in k.windows(2) {
+                run = if w[0] == w[1] { run + 1 } else { 1 };
+                if run > p {
+                    return None;
+                }
+            }
+            // Period copies outside the window [p, p + m) off by a few ulps, keeping order.
+            for i in 0..p {
+                k[i] = k[i] - ulps[i] as f64 * k[i].abs() * f64::EPSILON;
+            }
+            for i in (0..p).rev() {
+                k[i] = k[i].min(k[i + 1]);
+            }
+            for i in 0..p {
+                let j = p + m + 1 + i;
+                k[j] += ulps[p + i] as f64 * k[j].abs() * f64::EPSILON;
+            }
+            for j in p + m + 1..len {
+                k[j] = k[j].max(k[j - 1]);
+            }
+            let mut control: Vec<Point3> = pts.clone();
+            control.extend(pts[..p].iter().copied());
+            let weights = w.map(|mut v| {
+                let head: Vec<f64> = v[..p].to_vec();
+                v.extend(head);
+                v
+            });
+            let c = NurbsCurve::new_periodic(p, k, control, weights).ok()?;
+            Some((c, b))
+        })
 }
 
 proptest! {

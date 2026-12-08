@@ -66,7 +66,10 @@ fn beam(mode: ModePolicy, mixed: bool, s1: f64, s2: f64, a: u32, l: u32, n: usiz
     // The partition separates the low-sigma leaf: a leaf holding only that region exists and
     // its majorant is exactly the low sigma (the global majorant would give the high one).
     let h = t.majorant_view().unwrap().hierarchy();
-    let pure_low = (0..h.node_count()).filter(|&i| h.node(NodeId::new(i)).unwrap().is_leaf()).filter(|&i| h.set_regions(h.node(NodeId::new(i)).unwrap().set).unwrap() == [low]).count();
+    let pure_low = (0..h.node_count())
+        .filter(|&i| h.node(NodeId::new(i)).unwrap().is_leaf())
+        .filter(|&i| h.set_regions(h.node(NodeId::new(i)).unwrap().set).unwrap() == [low])
+        .count();
     assert!(pure_low > 0, "the low-sigma region must have a leaf of its own");
     assert!(maj.contains(&s1.min(s2)));
     let block: Vec<NodeId> = if mixed {
@@ -155,7 +158,8 @@ fn checker(n: u32) -> MeshFixture {
             }
         }
     }
-    let specs: Vec<SetSpec> = sets.into_iter().enumerate().map(|(m, cs)| SetSpec::new(&format!("m{m}"), sm_mesh_api::SetMembers::Cells(cs))).collect();
+    let specs: Vec<SetSpec> =
+        sets.into_iter().enumerate().map(|(m, cs)| SetSpec::new(&format!("m{m}"), sm_mesh_api::SetMembers::Cells(cs))).collect();
     with_sets(base, &specs).unwrap()
 }
 
@@ -179,7 +183,8 @@ fn het(n: u32, leaf: u32) -> Het {
     let scat = sigma_by_name(&t, |nm| c[mat(nm)]);
     let maj = node_majorants(&t, &sigma, 1.0);
     let h = t.majorant_view().unwrap().hierarchy();
-    let odd: Vec<NodeId> = (0..h.node_count()).filter(|&i| h.node(NodeId::new(i)).unwrap().is_leaf() && i % 2 == 1).map(NodeId::new).collect();
+    let odd: Vec<NodeId> =
+        (0..h.node_count()).filter(|&i| h.node(NodeId::new(i)).unwrap().is_leaf() && i % 2 == 1).map(NodeId::new).collect();
     Het { t, sigma, scat, maj, odd, n }
 }
 

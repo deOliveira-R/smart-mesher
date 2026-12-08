@@ -1,13 +1,12 @@
 //! W3b planner items: scheme count preferences, the firmness cascade, plan-once meshing.
 
 use sm_core::EntityId;
-use sm_mesh_api::{MeshRead, SerialAlloc};
 use sm_mesh_api::reference::ReferenceBuilder;
+use sm_mesh_api::{MeshRead, SerialAlloc};
 use sm_scheme_api::stubs::{brick_setup, registry};
 use sm_scheme_api::{
-    Applicability, Caps, Driver, DriverOptions, Firm, Firmness, GenCtx, GenerateFailure,
-    IntervalConstraint, IntervalCtx, IntervalRequest, IntervalSink, MeshInput, MeshIntent, Params,
-    Patch, PlanCtx, ReferenceCornerPicker, ReferenceIntervalSolver, RequestCascade, Scheme,
+    Applicability, Caps, Driver, DriverOptions, Firm, Firmness, GenCtx, GenerateFailure, IntervalConstraint, IntervalCtx, IntervalRequest,
+    IntervalSink, MeshInput, MeshIntent, Params, Patch, PlanCtx, ReferenceCornerPicker, ReferenceIntervalSolver, RequestCascade, Scheme,
     SchemeChoice, SchemeDim, SchemeError, Sequential, Target, WholeFaces,
 };
 use sm_topo_api::TopologyViewExt;
@@ -63,14 +62,7 @@ fn solved(n: f64, prefer: bool, req: Option<Firm<IntervalRequest>>) -> u32 {
     let input = MeshInput::new(&topo, &model, &WholeFaces, &sel);
     let mut intent = MeshIntent::default();
     let e = ids.edges[0];
-    intent.set_scheme(
-        e,
-        SchemeChoice::with_params(
-            "deriver",
-            serde_json::json!({ "n": n, "prefer": prefer }),
-            Firmness::Hard,
-        ),
-    );
+    intent.set_scheme(e, SchemeChoice::with_params("deriver", serde_json::json!({ "n": n, "prefer": prefer }), Firmness::Hard));
     if let Some(r) = req {
         for k in 0..4 {
             intent.set_intervals(ids.edges[k], r);
@@ -102,11 +94,7 @@ fn a_preference_replaces_default_counts_and_is_not_a_soft_count() {
 /// The interval request the planner recorded for `edge` as `(count, firmness)`.
 fn recorded(plan: &sm_scheme_api::Plan, edge: EntityId) -> Option<(u32, Firmness)> {
     plan.problem.intervals.iter().find_map(|r| match r.item {
-        IntervalConstraint::Fixed {
-            edge: e,
-            count,
-            firmness,
-        } if e == edge && r.origin == sm_scheme_api::problem::Origin::Intent => {
+        IntervalConstraint::Fixed { edge: e, count, firmness } if e == edge && r.origin == sm_scheme_api::problem::Origin::Intent => {
             Some((count, firmness))
         }
         _ => None,
@@ -144,51 +132,27 @@ fn cascaded(
 
 #[test]
 fn level_cascade_lets_an_edge_beat_a_firmer_face() {
-    let (face, edge) = (
-        Firm::hard(IntervalRequest::Count(5)),
-        Firm::soft(IntervalRequest::Count(3)),
-    );
-    assert_eq!(
-        cascaded(RequestCascade::Level, face, edge, false),
-        (3, Firmness::Soft)
-    );
+    let (face, edge) = (Firm::hard(IntervalRequest::Count(5)), Firm::soft(IntervalRequest::Count(3)));
+    assert_eq!(cascaded(RequestCascade::Level, face, edge, false), (3, Firmness::Soft));
 }
 
 #[test]
 fn firmness_cascade_lets_the_firmer_request_win() {
-    let (face, edge) = (
-        Firm::hard(IntervalRequest::Count(5)),
-        Firm::soft(IntervalRequest::Count(3)),
-    );
+    let (face, edge) = (Firm::hard(IntervalRequest::Count(5)), Firm::soft(IntervalRequest::Count(3)));
     for edge_first in [false, true] {
-        assert_eq!(
-            cascaded(RequestCascade::Firmness, face, edge, edge_first),
-            (5, Firmness::Hard)
-        );
+        assert_eq!(cascaded(RequestCascade::Firmness, face, edge, edge_first), (5, Firmness::Hard));
     }
 }
 
 #[test]
 fn firmness_cascade_lets_the_latest_equally_firm_command_win() {
-    let (face, edge) = (
-        Firm::soft(IntervalRequest::Count(5)),
-        Firm::soft(IntervalRequest::Count(3)),
-    );
+    let (face, edge) = (Firm::soft(IntervalRequest::Count(5)), Firm::soft(IntervalRequest::Count(3)));
     // Edge first, then face: the face is the latest command.
-    assert_eq!(
-        cascaded(RequestCascade::Firmness, face, edge, true),
-        (5, Firmness::Soft)
-    );
+    assert_eq!(cascaded(RequestCascade::Firmness, face, edge, true), (5, Firmness::Soft));
     // Face first, then edge: the edge is the latest command.
-    assert_eq!(
-        cascaded(RequestCascade::Firmness, face, edge, false),
-        (3, Firmness::Soft)
-    );
+    assert_eq!(cascaded(RequestCascade::Firmness, face, edge, false), (3, Firmness::Soft));
     // The level rule ignores the order.
-    assert_eq!(
-        cascaded(RequestCascade::Level, face, edge, true),
-        (3, Firmness::Soft)
-    );
+    assert_eq!(cascaded(RequestCascade::Level, face, edge, true), (3, Firmness::Soft));
 }
 
 #[test]
@@ -220,14 +184,7 @@ fn the_command_counter_keeps_counting_after_a_request_is_removed() {
 
 #[test]
 fn scheme_notes_are_built_with_the_constructor() {
-    let n = sm_scheme_api::SchemeNote::new(
-        sm_core::Point3::new(1.0, 2.0, 3.0),
-        vec![ids_edge()],
-        "mean_ratio",
-        0.1,
-        0.2,
-        "refine",
-    );
+    let n = sm_scheme_api::SchemeNote::new(sm_core::Point3::new(1.0, 2.0, 3.0), vec![ids_edge()], "mean_ratio", 0.1, 0.2, "refine");
     assert_eq!((n.metric.as_str(), n.value, n.threshold), ("mean_ratio", 0.1, 0.2));
     assert_eq!(n.suggestion, "refine");
 }
@@ -253,20 +210,9 @@ fn mesh_from_plan_equals_mesh_and_enforces_the_budget() {
     assert!((est - 27.0).abs() < 1e-9, "{est}");
 
     let mut a0 = SerialAlloc::new();
-    let direct = driver
-        .mesh(&input, &intent, &Sequential, ReferenceBuilder::new(), &mut a0)
-        .expect("mesh");
+    let direct = driver.mesh(&input, &intent, &Sequential, ReferenceBuilder::new(), &mut a0).expect("mesh");
     let mut a1 = SerialAlloc::new();
-    let once = driver
-        .mesh_from_plan(
-            &input,
-            &intent,
-            plan.clone(),
-            &Sequential,
-            ReferenceBuilder::new(),
-            &mut a1,
-        )
-        .expect("mesh_from_plan");
+    let once = driver.mesh_from_plan(&input, &intent, plan.clone(), &Sequential, ReferenceBuilder::new(), &mut a1).expect("mesh_from_plan");
     assert_eq!(direct.plan, once.plan);
     assert_eq!(direct.attempts, once.attempts);
     assert_eq!(direct.finished.mesh.cell_count(), 27);
@@ -275,18 +221,9 @@ fn mesh_from_plan_equals_mesh_and_enforces_the_budget() {
     // The budget holds on the plan handed in, and passes at exactly the estimate.
     driver.options = DriverOptions::new().with_max_cells(26);
     let mut a2 = SerialAlloc::new();
-    let e = driver.mesh_from_plan(
-        &input,
-        &intent,
-        plan.clone(),
-        &Sequential,
-        ReferenceBuilder::new(),
-        &mut a2,
-    );
+    let e = driver.mesh_from_plan(&input, &intent, plan.clone(), &Sequential, ReferenceBuilder::new(), &mut a2);
     assert!(matches!(e, Err(SchemeError::OverBudget { max: 26, .. })));
     driver.options = DriverOptions::new().with_max_cells(27);
     let mut a3 = SerialAlloc::new();
-    driver
-        .mesh_from_plan(&input, &intent, plan, &Sequential, ReferenceBuilder::new(), &mut a3)
-        .expect("within budget");
+    driver.mesh_from_plan(&input, &intent, plan, &Sequential, ReferenceBuilder::new(), &mut a3).expect("within budget");
 }

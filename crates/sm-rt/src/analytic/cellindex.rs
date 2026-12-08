@@ -106,7 +106,8 @@ impl CellIndex {
 
     /// Heap bytes of the index.
     pub(crate) fn bytes(&self) -> usize {
-        core::mem::size_of::<Node>() * self.nodes.len() + 4 * (self.cell_off.len() + self.cells.len() + self.surf_off.len() + self.surfs.len() + self.outside.len())
+        core::mem::size_of::<Node>() * self.nodes.len()
+            + 4 * (self.cell_off.len() + self.cells.len() + self.surf_off.len() + self.surfs.len() + self.outside.len())
     }
 
     /// Hash of the node order and the tile lists (determinism checks).

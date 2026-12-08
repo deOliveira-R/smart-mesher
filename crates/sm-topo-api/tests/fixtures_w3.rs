@@ -36,7 +36,12 @@ fn assert_pcurves_agree(v: &dyn TopologyView) {
                 let t = cc.range.lo + (cc.range.hi - cc.range.lo) * f64::from(k) / 8.0;
                 let on_surface = surf.eval(pc.eval(t));
                 let on_curve = curve.eval(t);
-                assert!((on_surface - on_curve).norm() < 1e-9, "face {face:?} edge {:?} {:?} t={t}: {on_surface:?} vs {on_curve:?}", ce.key.edge, ce.key.side);
+                assert!(
+                    (on_surface - on_curve).norm() < 1e-9,
+                    "face {face:?} edge {:?} {:?} t={t}: {on_surface:?} vs {on_curve:?}",
+                    ce.key.edge,
+                    ce.key.side
+                );
                 checked += 1;
             }
         }
@@ -123,7 +128,8 @@ fn brick_with_void_has_an_outer_and_a_void_shell() {
     assert_eq!(t.shell_kind(ids.outer.volume, 0), Some(ShellKind::Outer));
     assert_eq!(t.shell_kind(ids.outer.volume, 1), Some(ShellKind::Void));
     assert_eq!(t.shell_kind(ids.outer.volume, 2), None);
-    let shell_faces = |ring: u16| -> Vec<EntityId> { t.boundary(ids.outer.volume).iter().filter(|e| e.ring == ring).map(|e| e.cell).collect() };
+    let shell_faces =
+        |ring: u16| -> Vec<EntityId> { t.boundary(ids.outer.volume).iter().filter(|e| e.ring == ring).map(|e| e.cell).collect() };
     let mut outer = shell_faces(0);
     outer.sort();
     let mut want = ids.outer.faces.to_vec();

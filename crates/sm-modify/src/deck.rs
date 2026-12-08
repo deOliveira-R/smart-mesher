@@ -33,7 +33,8 @@ fn faces_of(model: &ModelLayer, m: &dyn MeshRead, face: EntityId) -> Vec<FaceIx>
     let topo = model.topo();
     let own = m.classified_on(face);
     let cover = if own.is_none() && !topo.is_alive(face) { topo.live_cover(face) } else { Vec::new() };
-    let mut out: Vec<FaceIx> = own.into_iter().chain(cover.iter().filter_map(|x| m.classified_on(*x))).flat_map(|s| s.faces.iter().copied()).collect();
+    let mut out: Vec<FaceIx> =
+        own.into_iter().chain(cover.iter().filter_map(|x| m.classified_on(*x))).flat_map(|s| s.faces.iter().copied()).collect();
     out.sort_unstable();
     out.dedup();
     out
@@ -157,16 +158,15 @@ pub(crate) fn verify(model: &ModelLayer, m: &dyn MeshRead, d: &Decks) -> Vec<(St
             l.sort_unstable();
             l
         };
-        let a: BTreeSet<Vec<u32>> = p
-            .a
-            .iter()
-            .flat_map(|&f| faces_of(model, m, f))
-            .map(|f| {
-                let mut l: Vec<u32> = key(f).iter().map(|v| p.a_to_b.get(v).copied().unwrap_or(u32::MAX)).collect();
-                l.sort_unstable();
-                l
-            })
-            .collect();
+        let a: BTreeSet<Vec<u32>> =
+            p.a.iter()
+                .flat_map(|&f| faces_of(model, m, f))
+                .map(|f| {
+                    let mut l: Vec<u32> = key(f).iter().map(|v| p.a_to_b.get(v).copied().unwrap_or(u32::MAX)).collect();
+                    l.sort_unstable();
+                    l
+                })
+                .collect();
         let b: BTreeSet<Vec<u32>> = p.b.iter().flat_map(|&f| faces_of(model, m, f)).map(key).collect();
         let n = a.symmetric_difference(&b).count();
         if n > 0 {

@@ -60,7 +60,8 @@ mod tests {
             r.install(&ModifyPlugin).expect("install");
             let names: Vec<String> = r.op_names().into_iter().map(String::from).collect();
             let added: Vec<&String> = names.iter().filter(|n| !before.contains(n)).collect();
-            let want: Vec<String> = ["mesh.refine", "mesh.htet", "mesh.qtri", "mesh.thex", "mesh.tquad", "mesh.refine_local"].map(String::from).to_vec();
+            let want: Vec<String> =
+                ["mesh.refine", "mesh.htet", "mesh.qtri", "mesh.thex", "mesh.tquad", "mesh.refine_local"].map(String::from).to_vec();
             let mut got: Vec<String> = added.into_iter().cloned().collect();
             got.sort();
             let mut want = want;

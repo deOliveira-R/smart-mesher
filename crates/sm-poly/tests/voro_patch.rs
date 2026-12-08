@@ -121,7 +121,8 @@ proptest! {
 fn random_delaunay_case(seed: u64) {
     let pts = points(seed, 160);
     let dt = sm_scheme_tet::delaunay(&pts).expect("delaunay");
-    let cells: Vec<CellSpec> = dt.tets.iter().map(|t| CellSpec::Template(CellShape::Tet, t.iter().map(|&v| v as usize).collect())).collect();
+    let cells: Vec<CellSpec> =
+        dt.tets.iter().map(|t| CellSpec::Template(CellShape::Tet, t.iter().map(|&v| v as usize).collect())).collect();
     let src: ReferenceMesh = meshes::build_mesh(&dt.points, &cells, &mut SerialAlloc::new()).unwrap();
     let (m, _) = sm_poly::with_ungated_circumcentric(|| dual_ref(&src, &circ(), &Pair)).unwrap();
     let g = generators(&m);

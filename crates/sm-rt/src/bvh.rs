@@ -105,7 +105,13 @@ impl Bvh {
             return me;
         }
         let ext = [cb[3] - cb[0], cb[4] - cb[1], cb[5] - cb[2]];
-        let axis = if ext[0] >= ext[1] && ext[0] >= ext[2] { 0 } else if ext[1] >= ext[2] { 1 } else { 2 };
+        let axis = if ext[0] >= ext[1] && ext[0] >= ext[2] {
+            0
+        } else if ext[1] >= ext[2] {
+            1
+        } else {
+            2
+        };
         let mid = ids.len() / 2;
         ids.select_nth_unstable_by(mid, |&a, &b| cent[a as usize][axis].total_cmp(&cent[b as usize][axis]).then(a.cmp(&b)));
         let (l, r) = ids.split_at_mut(mid);

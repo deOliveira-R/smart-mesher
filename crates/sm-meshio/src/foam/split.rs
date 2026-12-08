@@ -460,7 +460,10 @@ pub(crate) fn split_small_determinant(pm: &mut PolyMesh, threshold: f64) -> Opti
     let cell_zones: Vec<PolyZone> = pm
         .cell_zones
         .iter()
-        .map(|z| PolyZone { name: z.name.clone(), labels: z.labels.iter().flat_map(|&c| first[c as usize]..first[c as usize + 1]).collect() })
+        .map(|z| PolyZone {
+            name: z.name.clone(),
+            labels: z.labels.iter().flat_map(|&c| first[c as usize]..first[c as usize + 1]).collect(),
+        })
         .collect();
     let face_zones: Vec<PolyFaceZone> = pm
         .face_zones
@@ -488,7 +491,9 @@ pub(crate) fn split_small_determinant(pm: &mut PolyMesh, threshold: f64) -> Opti
 
 /// The `smeshCellMap` file of `map` (exported cell -> internal cell).
 pub(crate) fn cell_map_file(map: &[u32]) -> FoamFile {
-    let mut s = String::from("FoamFile\n{\n    version     2.0;\n    format      ascii;\n    arch        \"LSB;label=32;scalar=64\";\n    class       labelList;\n");
+    let mut s = String::from(
+        "FoamFile\n{\n    version     2.0;\n    format      ascii;\n    arch        \"LSB;label=32;scalar=64\";\n    class       labelList;\n",
+    );
     s.push_str(&format!("    note        \"exported cell -> internal cell\";\n    location    \"constant/polyMesh\";\n    object      {CELL_MAP_FILE};\n}}\n\n"));
     s.push_str(&format!("{}\n(\n", map.len()));
     for m in map {

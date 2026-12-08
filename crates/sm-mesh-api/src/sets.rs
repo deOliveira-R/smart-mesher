@@ -99,9 +99,13 @@ impl SetMembers {
             SetMembers::Cells(v) => v.binary_search(&CellIx(ix)).is_ok(),
             SetMembers::Sides(v) => {
                 let lo = ix.checked_mul(2);
-                lo.is_some_and(|lo| v.binary_search_by_key(&lo, |x| x.to_raw()).is_ok() || v.binary_search_by_key(&(lo | 1), |x| x.to_raw()).is_ok())
+                lo.is_some_and(|lo| {
+                    v.binary_search_by_key(&lo, |x| x.to_raw()).is_ok() || v.binary_search_by_key(&(lo | 1), |x| x.to_raw()).is_ok()
+                })
             }
-            SetMembers::ShellSides(v) => ix.checked_mul(2).is_some_and(|lo| v.binary_search(&lo).is_ok() || v.binary_search(&(lo | 1)).is_ok()),
+            SetMembers::ShellSides(v) => {
+                ix.checked_mul(2).is_some_and(|lo| v.binary_search(&lo).is_ok() || v.binary_search(&(lo | 1)).is_ok())
+            }
             SetMembers::Points(v) => v.binary_search(&PointIx(ix)).is_ok(),
         }
     }

@@ -12,8 +12,8 @@ use sm_mesher::{AutoInput, AutoLists, AutoStrategy, MesherConfig, SchemeAssignme
 use sm_op_api::{DerivedCache, QuietControl, Session};
 use sm_scheme_api::stubs;
 use sm_scheme_api::{
-    Applicability, Caps, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, Params, Patch,
-    PlanCtx, Requirements, Scheme, SchemeDim, SchemeError, SchemeRegistry, Target,
+    Applicability, Caps, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, Params, Patch, PlanCtx, Requirements, Scheme, SchemeDim,
+    SchemeError, SchemeRegistry, Target,
 };
 
 /// A stub scheme registered under another name (so the strategy lists find it).
@@ -35,22 +35,10 @@ impl<S: Scheme> Scheme for Alias<S> {
     fn applicability(&self, cx: &PlanCtx<'_>, t: Target, p: &Params) -> Applicability {
         self.inner.applicability(cx, t, p)
     }
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        t: Target,
-        p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> Result<(), SchemeError> {
+    fn requirements(&self, cx: &PlanCtx<'_>, t: Target, p: &Params, out: &mut Requirements<'_>) -> Result<(), SchemeError> {
         self.inner.requirements(cx, t, p, out)
     }
-    fn interval_constraints(
-        &self,
-        cx: &IntervalCtx<'_>,
-        t: Target,
-        p: &Params,
-        out: &mut IntervalSink<'_>,
-    ) -> Result<(), SchemeError> {
+    fn interval_constraints(&self, cx: &IntervalCtx<'_>, t: Target, p: &Params, out: &mut IntervalSink<'_>) -> Result<(), SchemeError> {
         self.inner.interval_constraints(cx, t, p, out)
     }
     fn generate(&self, cx: &GenCtx<'_>, t: Target, p: &Params) -> Result<Patch, GenerateFailure> {
@@ -89,14 +77,8 @@ fn registry(with_hex_volumes: bool) -> SchemeRegistry {
     add(Box::new(stubs::Submap));
     add(Box::new(stubs::Pave));
     add(Box::new(stubs::Tri));
-    add(Box::new(Alias {
-        name: "trimesh",
-        inner: stubs::Tri,
-    }));
-    add(Box::new(Alias {
-        name: "tetmesh",
-        inner: stubs::Sweep,
-    }));
+    add(Box::new(Alias { name: "trimesh", inner: stubs::Tri }));
+    add(Box::new(Alias { name: "tetmesh", inner: stubs::Sweep }));
     if !with_hex_volumes {
         // Registered under the list names, but they apply to nothing.
         add(Box::new(Never("map")));
@@ -105,20 +87,14 @@ fn registry(with_hex_volumes: bool) -> SchemeRegistry {
         add(Box::new(stubs::Sweep));
         add(Box::new(stubs::MapVol));
         // The standard `map` volume scheme is `mapvol` in the stubs; register it as `map`.
-        add(Box::new(Alias {
-            name: "map",
-            inner: stubs::MapVol,
-        }));
+        add(Box::new(Alias { name: "map", inner: stubs::MapVol }));
     }
     r
 }
 
 fn session(with_hex_volumes: bool) -> Session {
     // The registry's own default strategies, plus nothing else.
-    Session::new(engine_cfg(
-        MesherConfig::new(registry(with_hex_volumes)),
-        DerivedCache::default(),
-    ))
+    Session::new(engine_cfg(MesherConfig::new(registry(with_hex_volumes)), DerivedCache::default()))
 }
 
 fn bricks(s: &mut Session, sizes: &[[f64; 3]]) {
@@ -126,17 +102,12 @@ fn bricks(s: &mut Session, sizes: &[[f64; 3]]) {
         let op = sm_testkit_brick(3.0 * i as f64, *sz);
         run(s, &op).expect("brick");
     }
-    let targets: Vec<String> = (1..=sizes.len())
-        .map(|n| format!("TopoVolume#{n}"))
-        .collect();
+    let targets: Vec<String> = (1..=sizes.len()).map(|n| format!("TopoVolume#{n}")).collect();
     run_json(s, "mesh.size", json!({"targets": targets, "size": 1.0})).expect("size");
 }
 
 fn sm_testkit_brick(x: f64, size: [f64; 3]) -> CreateBrick {
-    CreateBrick {
-        origin: [x, 0.0, 0.0],
-        size,
-    }
+    CreateBrick { origin: [x, 0.0, 0.0], size }
 }
 
 fn assignments(s: &Session) -> Vec<(String, String)> {
@@ -146,23 +117,14 @@ fn assignments(s: &Session) -> Vec<(String, String)> {
         .as_array()
         .expect("assignments")
         .iter()
-        .map(|a| {
-            (
-                a["target"].as_str().expect("target").to_owned(),
-                a["scheme"].as_str().expect("scheme").to_owned(),
-            )
-        })
+        .map(|a| (a["target"].as_str().expect("target").to_owned(), a["scheme"].as_str().expect("scheme").to_owned()))
         .collect()
 }
 
 fn auto(s: &mut Session, strategy: &str) -> Result<Vec<(String, String)>, String> {
     match run_json(s, "mesh.auto", json!({"strategy": strategy})) {
         Ok((_, d)) => {
-            let tet = d
-                .diagnostics
-                .iter()
-                .filter(|x| x.code == "mesh.auto_tet")
-                .count();
+            let tet = d.diagnostics.iter().filter(|x| x.code == "mesh.auto_tet").count();
             let mut a = assignments(s);
             a.push(("mesh.auto_tet".into(), tet.to_string()));
             Ok(a)
@@ -173,9 +135,7 @@ fn auto(s: &mut Session, strategy: &str) -> Result<Vec<(String, String)>, String
 
 fn query(s: &Session, name: &str, input: Value) -> Value {
     let q = QuietControl::new();
-    s.engine()
-        .run_query(s.state(), name, &input, &q.control())
-        .expect("query")
+    s.engine().run_query(s.state(), name, &input, &q.control()).expect("query")
 }
 
 // 1: the registry lists the three names, ascending, with descriptions.
@@ -184,10 +144,7 @@ fn auto_strategies_lists_default_hex_only_tet_ascending() {
     let s = session(true);
     let r = query(&s, "mesh.auto_strategies", json!({}));
     let rows = r["strategies"].as_array().expect("rows");
-    let names: Vec<&str> = rows
-        .iter()
-        .map(|x| x["name"].as_str().expect("n"))
-        .collect();
+    let names: Vec<&str> = rows.iter().map(|x| x["name"].as_str().expect("n")).collect();
     assert_eq!(names, ["default", "hex_only", "tet"]);
     for x in rows {
         assert!(!x["description"].as_str().expect("d").is_empty());
@@ -204,11 +161,7 @@ fn hex_only_equals_default_on_a_brick() {
     bricks(&mut b, &[[2.0; 3]]);
     let hb = auto(&mut b, "hex_only").expect("hex_only");
     assert_eq!(da, hb);
-    assert!(
-        da.iter()
-            .all(|(t, s)| t == "mesh.auto_tet" || s != "tetmesh"),
-        "{da:?}"
-    );
+    assert!(da.iter().all(|(t, s)| t == "mesh.auto_tet" || s != "tetmesh"), "{da:?}");
 }
 
 // 3: with no hex volume scheme, `hex_only` fails naming the volume and the history is unchanged;
@@ -221,17 +174,11 @@ fn hex_only_fails_where_default_falls_back_to_tets() {
     let e = auto(&mut s, "hex_only").expect_err("no hex volume scheme");
     assert!(e.contains("TopoVolume#1"), "{e}");
     assert!(!e.contains("tetmesh"), "tetmesh was tried: {e}");
-    assert!(
-        e.contains("not meshable with hexes"),
-        "no per-candidate reason: {e}"
-    );
+    assert!(e.contains("not meshable with hexes"), "no per-candidate reason: {e}");
     assert_eq!(s.state().hash(), h, "a rejected op changes nothing");
 
     let d = auto(&mut s, "default").expect("default");
-    assert!(
-        d.contains(&("TopoVolume#1".into(), "tetmesh".into())),
-        "{d:?}"
-    );
+    assert!(d.contains(&("TopoVolume#1".into(), "tetmesh".into())), "{d:?}");
     assert!(d.contains(&("mesh.auto_tet".into(), "1".into())), "{d:?}");
 }
 
@@ -241,15 +188,9 @@ fn tet_assigns_tetmesh_and_trimesh_without_a_warning() {
     let mut s = session(true);
     bricks(&mut s, &[[2.0; 3]]);
     let a = auto(&mut s, "tet").expect("tet");
-    assert!(
-        a.contains(&("TopoVolume#1".into(), "tetmesh".into())),
-        "{a:?}"
-    );
+    assert!(a.contains(&("TopoVolume#1".into(), "tetmesh".into())), "{a:?}");
     assert!(a.contains(&("mesh.auto_tet".into(), "0".into())), "{a:?}");
-    let faces: Vec<_> = a
-        .iter()
-        .filter(|(t, _)| t.starts_with("TopoFace"))
-        .collect();
+    let faces: Vec<_> = a.iter().filter(|(t, _)| t.starts_with("TopoFace")).collect();
     assert!(!faces.is_empty(), "no face assignments: {a:?}");
     assert!(faces.iter().all(|(_, sch)| sch == "trimesh"), "{faces:?}");
 }
@@ -267,25 +208,16 @@ fn real_tet_registry() -> SchemeRegistry {
 // the brick's. Faces follow tetmesh's boundary scheme (`tridelaunay`), not the surface list.
 #[test]
 fn tet_meshes_a_real_brick_with_all_tets_and_the_exact_volume() {
-    let mut s = Session::new(engine_cfg(
-        MesherConfig::new(real_tet_registry()),
-        DerivedCache::default(),
-    ));
+    let mut s = Session::new(engine_cfg(MesherConfig::new(real_tet_registry()), DerivedCache::default()));
     bricks(&mut s, &[[2.0, 3.0, 4.0]]);
     let a = auto(&mut s, "tet").expect("tet");
-    assert!(
-        a.contains(&("TopoVolume#1".into(), "tetmesh".into())),
-        "{a:?}"
-    );
+    assert!(a.contains(&("TopoVolume#1".into(), "tetmesh".into())), "{a:?}");
     assert!(a.contains(&("mesh.auto_tet".into(), "0".into())), "{a:?}");
     let (_, d) = mesh_run(&mut s).expect("run");
     let mid = d.outputs["mesh"][0];
     let info = query(&s, "mesh.info", json!({"mesh": mid.to_string()}));
     let shapes = info["cell_shapes"].as_object().expect("cell_shapes");
-    assert!(
-        !shapes.is_empty() && shapes.keys().all(|k| k == "Tet"),
-        "non-tet cells: {shapes:?}"
-    );
+    assert!(!shapes.is_empty() && shapes.keys().all(|k| k == "Tet"), "non-tet cells: {shapes:?}");
     let v = info["volume"].as_f64().expect("volume");
     assert!((v - 24.0).abs() < 1e-12 * 24.0, "{v}");
 }
@@ -299,10 +231,7 @@ fn strategy_lists_are_as_documented() {
     assert_eq!(d.surface, ["map", "ogrid", "submap", "pave", "trimesh"]);
     assert_eq!(d.volume, ["map", "sweep", "tetmesh"]);
     let t = AutoLists::tet();
-    assert_eq!(
-        (t.surface, t.volume),
-        (vec!["trimesh".to_owned()], vec!["tetmesh".to_owned()])
-    );
+    assert_eq!((t.surface, t.volume), (vec!["trimesh".to_owned()], vec!["tetmesh".to_owned()]));
 }
 
 // 5: replay of a recorded `hex_only` history applies the stored assignments and reproduces every
@@ -316,10 +245,7 @@ impl AutoStrategy for Counting {
     }
     fn choose(&self, _input: &AutoInput<'_>) -> Result<Vec<SchemeAssignment>, SchemeError> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        Err(SchemeError::BadParams {
-            scheme: sm_scheme_api::SchemeName::new("hex_only"),
-            reason: "replay must not call a strategy".into(),
-        })
+        Err(SchemeError::BadParams { scheme: sm_scheme_api::SchemeName::new("hex_only"), reason: "replay must not call a strategy".into() })
     }
 }
 
@@ -348,15 +274,10 @@ fn replay_reproduces_the_recorded_hashes() {
     let q = QuietControl::new();
     let mut st = eng.registry().new_state();
     for (rec, want) in &recs {
-        eng.apply_record(&mut st, rec, &q.control())
-            .expect("replay");
+        eng.apply_record(&mut st, rec, &q.control()).expect("replay");
         assert_eq!(st.hash(), *want);
     }
-    assert_eq!(
-        calls.load(Ordering::SeqCst),
-        0,
-        "replay called the strategy"
-    );
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "replay called the strategy");
 }
 
 // 6: volume_by_owner sums to the total and each brick's own volume.
@@ -365,12 +286,7 @@ fn volume_by_owner_sums_to_the_total_and_matches_each_volume() {
     let mut s = session(true);
     bricks(&mut s, &[[2.0, 3.0, 4.0], [1.0, 2.0, 5.0]]);
     auto(&mut s, "hex_only").expect("auto");
-    let (_, d) = run_json(
-        &mut s,
-        "mesh.run",
-        json!({"targets": ["TopoVolume#1", "TopoVolume#2"]}),
-    )
-    .expect("run");
+    let (_, d) = run_json(&mut s, "mesh.run", json!({"targets": ["TopoVolume#1", "TopoVolume#2"]})).expect("run");
     let mid = d.outputs["mesh"][0];
     let info = query(&s, "mesh.info", json!({"mesh": mid.to_string()}));
     let by = info["volume_by_owner"].as_object().expect("map");
@@ -386,20 +302,12 @@ fn volume_by_owner_sums_to_the_total_and_matches_each_volume() {
 
 // 6 (determinism): equal for 1 and N threads, bit for bit.
 fn info_with(threads: usize) -> String {
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build()
-        .expect("pool");
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
     pool.install(|| {
         let mut s = session(true);
         bricks(&mut s, &[[2.0, 3.0, 4.0], [1.0, 2.0, 5.0]]);
         auto(&mut s, "hex_only").expect("auto");
-        let (_, d) = run_json(
-            &mut s,
-            "mesh.run",
-            json!({"targets": ["TopoVolume#1", "TopoVolume#2"]}),
-        )
-        .expect("run");
+        let (_, d) = run_json(&mut s, "mesh.run", json!({"targets": ["TopoVolume#1", "TopoVolume#2"]})).expect("run");
         let mid = d.outputs["mesh"][0];
         query(&s, "mesh.info", json!({"mesh": mid.to_string()}))["volume_by_owner"].to_string()
     })

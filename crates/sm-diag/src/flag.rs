@@ -8,7 +8,7 @@ use sm_core::{EntityId, EntityKind};
 use sm_layer_api::{MeshLayer, add_mesh_set};
 use sm_mesh_api::{CellIx, MeshRead, SetMembers};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
-use sm_quality::{CellStatus, check_indices, FvEntity, Measure, Options, Profile, Reduce, face_to_cell, validity};
+use sm_quality::{CellStatus, FvEntity, Measure, Options, Profile, Reduce, check_indices, face_to_cell, validity};
 
 use crate::analysis::{G_FAIL, G_UNDEF, G_WARN, ThresholdOverride, compute_columns, grade_ranks, resolve};
 use crate::common::resolve_mesh;
@@ -114,7 +114,8 @@ fn default_true() -> bool {
     true
 }
 
-const OUTPUTS: &[OutputRole] = &[OutputRole::new("set", &[EntityKind::MeshSet], Cardinality::Optional, "the new cell set; absent when nothing was flagged")];
+const OUTPUTS: &[OutputRole] =
+    &[OutputRole::new("set", &[EntityKind::MeshSet], Cardinality::Optional, "the new cell set; absent when nothing was flagged")];
 
 /// `mesh.flag_cells`: store the cells that fail (or warn) a quality profile as a cell set.
 ///
@@ -189,7 +190,11 @@ impl TypedOp for MeshFlagCells {
             cells = grow_cells(m, &cells, self.grow);
         }
         if cells.is_empty() {
-            ctx.warn("diag.nothing_to_flag", format!("no cell of {id} is graded {} or invalid: no set `{}` was created", self.level.name(), self.name), &[id]);
+            ctx.warn(
+                "diag.nothing_to_flag",
+                format!("no cell of {id} is graded {} or invalid: no set `{}` was created", self.level.name(), self.name),
+                &[id],
+            );
             return Ok(());
         }
         add_mesh_set(ctx, id, &self.name, SetMembers::Cells(cells), "set")?;

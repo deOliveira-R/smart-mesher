@@ -43,14 +43,11 @@ impl Cdt {
     /// Same direction test for collinear `p`, `b` seen from `a` (exact: signs of differences).
     fn same_direction(&self, a: u32, p: u32, b: u32) -> bool {
         let (pa, pp, pb) = (self.p(a), self.p(p), self.p(b));
-        (0..2).all(|k| (pp[k] - pa[k]).partial_cmp(&0.0) == (pb[k] - pa[k]).partial_cmp(&0.0))
-            && pp != pa
+        (0..2).all(|k| (pp[k] - pa[k]).partial_cmp(&0.0) == (pb[k] - pa[k]).partial_cmp(&0.0)) && pp != pa
     }
 
     fn mark_edge(&mut self, a: u32, b: u32, id: u32, code: u8) -> Result<(), TriError> {
-        let (t, i) = self
-            .find_edge(a, b)
-            .ok_or_else(|| TriError::Degenerate(format!("segment edge {a}-{b} missing after recovery")))?;
+        let (t, i) = self.find_edge(a, b).ok_or_else(|| TriError::Degenerate(format!("segment edge {a}-{b} missing after recovery")))?;
         let n = self.nbr[t as usize][i];
         let c = self.code[t as usize][i].max(code);
         self.code[t as usize][i] = c;
@@ -101,9 +98,7 @@ impl Cdt {
             t = nx;
         }
         let Some((t0, k0)) = found else {
-            return Err(TriError::Degenerate(format!(
-                "segment {a}-{b}: no wedge at its start"
-            )));
+            return Err(TriError::Degenerate(format!("segment {a}-{b}: no wedge at its start")));
         };
         // Walk across the triangles the segment crosses.
         let tv = self.tri[t0 as usize];
@@ -119,15 +114,10 @@ impl Cdt {
             }
             let n = self.nbr[cur as usize][idx];
             if n == NONE || self.tri[n as usize][2] == GHOST {
-                return Err(TriError::Degenerate(format!(
-                    "segment {a}-{b} leaves the triangulation"
-                )));
+                return Err(TriError::Degenerate(format!("segment {a}-{b} leaves the triangulation")));
             }
             let nv = self.tri[n as usize];
-            let r = *nv
-                .iter()
-                .find(|&&x| x != r_v && x != l_v)
-                .ok_or_else(|| TriError::Degenerate("bad crossing triangle".into()))?;
+            let r = *nv.iter().find(|&&x| x != r_v && x != l_v).ok_or_else(|| TriError::Degenerate("bad crossing triangle".into()))?;
             if r == b {
                 break;
             }
@@ -136,9 +126,7 @@ impl Cdt {
                     if strictly_between(self.p(a), pb, self.p(r)) {
                         return Ok(Step::Split(r));
                     }
-                    return Err(TriError::Degenerate(format!(
-                        "segment {a}-{b}: vertex {r} on its line beyond the end"
-                    )));
+                    return Err(TriError::Degenerate(format!("segment {a}-{b}: vertex {r} on its line beyond the end")));
                 }
                 Sign::Positive => l_v = r,
                 Sign::Negative => r_v = r,
@@ -146,10 +134,7 @@ impl Cdt {
             crossed.push((r_v, l_v));
             // The next edge is (r_v, l_v); in `n` its opposite vertex is the dropped one.
             cur = n;
-            idx = nv
-                .iter()
-                .position(|&x| x != r_v && x != l_v)
-                .ok_or_else(|| TriError::Degenerate("bad crossing triangle".into()))?;
+            idx = nv.iter().position(|&x| x != r_v && x != l_v).ok_or_else(|| TriError::Degenerate("bad crossing triangle".into()))?;
         }
         let fresh = self.sloan(a, b, crossed)?;
         // Constrain the segment before legalizing, or Lawson flips could remove it again.
@@ -159,17 +144,12 @@ impl Cdt {
     }
 
     fn mark_edge_any(&mut self, a: u32, b: u32, id: u32, code: u8) -> Result<(), TriError> {
-        if self.find_edge(a, b).is_some() {
-            self.mark_edge(a, b, id, code)
-        } else {
-            self.mark_edge(b, a, id, code)
-        }
+        if self.find_edge(a, b).is_some() { self.mark_edge(a, b, id, code) } else { self.mark_edge(b, a, id, code) }
     }
 
     fn crosses(&self, a: u32, b: u32, x: u32, y: u32) -> bool {
         let (ox, oy) = (self.orient(a, b, self.p(x)), self.orient(a, b, self.p(y)));
-        (ox == Sign::Positive && oy == Sign::Negative)
-            || (ox == Sign::Negative && oy == Sign::Positive)
+        (ox == Sign::Positive && oy == Sign::Negative) || (ox == Sign::Negative && oy == Sign::Positive)
     }
 
     /// Remove the crossed edges by flipping, then restore the Delaunay property around them.
@@ -191,8 +171,7 @@ impl Cdt {
             let j = self.back_index(n, t);
             let y = self.tri[n as usize][j];
             let (o1, o2) = (self.orient(x, y, self.p(u)), self.orient(x, y, self.p(v)));
-            let convex = (o1 == Sign::Positive && o2 == Sign::Negative)
-                || (o1 == Sign::Negative && o2 == Sign::Positive);
+            let convex = (o1 == Sign::Positive && o2 == Sign::Negative) || (o1 == Sign::Negative && o2 == Sign::Positive);
             if !convex {
                 queue.push_back((u, v));
                 continue;
@@ -234,8 +213,7 @@ impl Cdt {
                 continue;
             }
             let (o1, o2) = (self.orient(x, y, self.p(u)), self.orient(x, y, self.p(v)));
-            let convex = (o1 == Sign::Positive && o2 == Sign::Negative)
-                || (o1 == Sign::Negative && o2 == Sign::Positive);
+            let convex = (o1 == Sign::Positive && o2 == Sign::Negative) || (o1 == Sign::Negative && o2 == Sign::Positive);
             if !convex {
                 continue;
             }
@@ -278,9 +256,7 @@ impl Cdt {
                     state[m as usize] = want;
                     queue.push_back(m);
                 } else if state[m as usize] != want {
-                    return Err(TriError::Inconsistent(
-                        "boundary segments do not form closed loops".into(),
-                    ));
+                    return Err(TriError::Inconsistent("boundary segments do not form closed loops".into()));
                 }
             }
         }

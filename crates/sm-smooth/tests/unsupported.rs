@@ -5,8 +5,8 @@
 mod common;
 
 use sm_core::Point3;
-use sm_model_api::Model;
 use sm_mesh_api::{Basis, HighOrderCell, MeshEdit, MeshRead, PointIx, VertexIx};
+use sm_model_api::Model;
 use sm_smooth::{Method, NodeSelect, SmoothError, SmoothInput, SmoothRequest, smooth};
 use sm_testkit::lattice;
 use sm_topo_api::CellComplex;
@@ -136,12 +136,21 @@ fn a_listed_face_of_a_surface_mesh_moves_its_edges_with_fix_boundary_false() {
     let face = p.mesh.classification(sm_mesh_api::MeshEntityKind::Cell, 0).entity;
     let input = SmoothInput { mesh: &p.mesh, topo: &p.topo, model: &p.model };
     let run = |fix_boundary: bool| {
-        let r = SmoothRequest { nodes: NodeSelect::Entities(vec![face]), fix_boundary, iterations: 30, tolerance: 0.0, ..SmoothRequest::default() };
+        let r = SmoothRequest {
+            nodes: NodeSelect::Entities(vec![face]),
+            fix_boundary,
+            iterations: 30,
+            tolerance: 0.0,
+            ..SmoothRequest::default()
+        };
         smooth(&input, &r).expect("smooth")
     };
-    let on_edge = |i: usize| p.mesh.classification(sm_mesh_api::MeshEntityKind::Vertex, i as u32).entity.kind() == sm_core::EntityKind::TopoEdge;
+    let on_edge =
+        |i: usize| p.mesh.classification(sm_mesh_api::MeshEntityKind::Vertex, i as u32).entity.kind() == sm_core::EntityKind::TopoEdge;
     let (fixed, free) = (run(true), run(false));
-    let moved = |o: &sm_smooth::SmoothOutcome| (0..o.points.len()).filter(|&i| on_edge(i) && o.points[i] != [p.mesh.point(i).x, p.mesh.point(i).y, p.mesh.point(i).z]).count();
+    let moved = |o: &sm_smooth::SmoothOutcome| {
+        (0..o.points.len()).filter(|&i| on_edge(i) && o.points[i] != [p.mesh.point(i).x, p.mesh.point(i).y, p.mesh.point(i).z]).count()
+    };
     assert_eq!(moved(&fixed), 0, "fix_boundary keeps the edge nodes");
     assert!(moved(&free) > 0, "edge nodes slide along their edges");
 }

@@ -324,9 +324,7 @@ pub struct MapLayer<T> {
 
 impl<T> Default for MapLayer<T> {
     fn default() -> Self {
-        Self {
-            items: BTreeMap::new(),
-        }
+        Self { items: BTreeMap::new() }
     }
 }
 

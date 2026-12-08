@@ -18,9 +18,7 @@ fn exact(xs: &[f64]) -> f64 {
 
 fn data(n: usize, seed: u64) -> Vec<f64> {
     let mut r = Rng(seed);
-    (0..n)
-        .map(|_| (r.next() as f64 / u64::MAX as f64 - 0.5) * 2f64.powi(r.int(30) as i32))
-        .collect()
+    (0..n).map(|_| (r.next() as f64 / u64::MAX as f64 - 0.5) * 2f64.powi(r.int(30) as i32)).collect()
 }
 
 #[test]
@@ -54,10 +52,7 @@ fn compensated_sums_are_nearly_exact_on_random_data() {
         let abs: f64 = xs.iter().map(|x| x.abs()).sum();
         let neu = sum_neumaier(&xs);
         let naive: f64 = xs.iter().sum();
-        assert!(
-            (neu - ex).abs() <= 4.0 * f64::EPSILON * ex.abs() + 1e-26 * abs,
-            "seed {seed}: {neu} vs {ex}"
-        );
+        assert!((neu - ex).abs() <= 4.0 * f64::EPSILON * ex.abs() + 1e-26 * abs, "seed {seed}: {neu} vs {ex}");
         assert!((neu - ex).abs() <= (naive - ex).abs() + f64::EPSILON * ex.abs());
     }
 }
@@ -66,30 +61,15 @@ fn compensated_sums_are_nearly_exact_on_random_data() {
 fn parallel_sum_is_bit_identical_across_thread_counts() {
     let xs = data(300_000, 42);
     let run = |threads: usize| {
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(threads)
-            .build()
-            .unwrap();
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
         pool.install(|| {
             let v = par_sum_vec3_by(xs.len(), 1000, |i| Vector3::new(xs[i], -xs[i], xs[i] * 0.5));
-            vec![
-                par_sum(&xs),
-                par_sum_chunked(&xs, 17),
-                par_dot(&xs, &xs),
-                par_sum_by(xs.len(), 333, |i| xs[i] * 3.0),
-                v.x,
-                v.y,
-                v.z,
-            ]
+            vec![par_sum(&xs), par_sum_chunked(&xs, 17), par_dot(&xs, &xs), par_sum_by(xs.len(), 333, |i| xs[i] * 3.0), v.x, v.y, v.z]
         })
     };
     let base = run(1);
     for threads in [2, 3, 4, 8] {
-        assert_eq!(
-            hash_f64_bits(&run(threads)),
-            hash_f64_bits(&base),
-            "threads = {threads}"
-        );
+        assert_eq!(hash_f64_bits(&run(threads)), hash_f64_bits(&base), "threads = {threads}");
     }
     // The parallel result is accurate too.
     let ex = exact(&xs);
@@ -117,9 +97,6 @@ fn neumaier_propagates_infinity_like_kahan() {
     use sm_math::sum::sum_neumaier;
     assert_eq!(sum_neumaier(&[1.0, f64::INFINITY]), f64::INFINITY);
     assert_eq!(sum_neumaier(&[f64::INFINITY, 1.0]), f64::INFINITY);
-    assert_eq!(
-        sum_neumaier(&[f64::NEG_INFINITY, 1.0, 2.0]),
-        f64::NEG_INFINITY
-    );
+    assert_eq!(sum_neumaier(&[f64::NEG_INFINITY, 1.0, 2.0]), f64::NEG_INFINITY);
     assert!(sum_neumaier(&[f64::INFINITY, f64::NEG_INFINITY]).is_nan());
 }

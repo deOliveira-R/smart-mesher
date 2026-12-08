@@ -14,11 +14,7 @@ fn decompose(x: f64) -> (i128, i32) {
     let bits = x.to_bits();
     let exp = ((bits >> 52) & 0x7ff) as i32;
     let frac = (bits & ((1u64 << 52) - 1)) as i128;
-    let (m, e) = if exp == 0 {
-        (frac, -1074)
-    } else {
-        (frac | (1 << 52), exp - 1075)
-    };
+    let (m, e) = if exp == 0 { (frac, -1074) } else { (frac | (1 << 52), exp - 1075) };
     (if x < 0.0 { -m } else { m }, e)
 }
 
@@ -104,10 +100,7 @@ fn sign_and_estimate() {
     assert!(Expansion::zero().sign().is_zero());
     // (1 + 2^-60)^2 - 1 - 2^-59 == 2^-120 exactly.
     let x = Expansion::from_sum(1.0, 2f64.powi(-60));
-    let r = x
-        .square()
-        .sub(&Expansion::from_f64(1.0))
-        .sub(&Expansion::from_f64(2f64.powi(-59)));
+    let r = x.square().sub(&Expansion::from_f64(1.0)).sub(&Expansion::from_f64(2f64.powi(-59)));
     assert_eq!(r.components(), &[2f64.powi(-120)]);
 }
 
@@ -116,18 +109,9 @@ fn det_exact_matches_integer_determinants() {
     let mut rng = Rng(5);
     for _ in 0..300 {
         let n = 2 + rng.below(4);
-        let m: Vec<Vec<i64>> = (0..n)
-            .map(|_| (0..n).map(|_| rng.int(1000)).collect())
-            .collect();
-        let want = common::det(
-            &m.iter()
-                .map(|r| r.iter().map(|&v| i128::from(v)).collect())
-                .collect::<Vec<_>>(),
-        );
-        let ex: Vec<Vec<Expansion>> = m
-            .iter()
-            .map(|r| r.iter().map(|&v| Expansion::from_f64(v as f64)).collect())
-            .collect();
+        let m: Vec<Vec<i64>> = (0..n).map(|_| (0..n).map(|_| rng.int(1000)).collect()).collect();
+        let want = common::det(&m.iter().map(|r| r.iter().map(|&v| i128::from(v)).collect()).collect::<Vec<_>>());
+        let ex: Vec<Vec<Expansion>> = m.iter().map(|r| r.iter().map(|&v| Expansion::from_f64(v as f64)).collect()).collect();
         assert_eq!(det_exact(&ex).sign(), common::sgn(want));
         assert_eq!(det_exact(&ex).estimate(), want as f64);
     }

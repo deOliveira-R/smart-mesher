@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use sm_cadio::{BrepModel, CadioPlugin, MemoryInputStore, ReadOptions, RealizeOptions, Realized, StepInputs, read_step, realize};
 use sm_layer_api::{CoreLayers, ModelLayer, TopoHost};
-use sm_op_api::{DerivedCache, Delta, Engine, Hash256, Op, QuietControl, Registry, Services, Session, TimelineError};
+use sm_op_api::{Delta, DerivedCache, Engine, Hash256, Op, QuietControl, Registry, Services, Session, TimelineError};
 use sm_topo_api::{CellComplex, Dim, OpId, TopologyView, validate, validate_geometry};
 
 pub fn data_path(name: &str) -> PathBuf {

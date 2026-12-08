@@ -4,29 +4,24 @@ use std::sync::Arc;
 
 use sm_core::EntityId;
 use sm_scheme_api::{
-    CornerPicker, IntervalSolver, ReferenceCornerPicker, ReferenceIntervalSolver, RequestCascade,
-    SchemeError, SchemeRegistry, SizeField, SizingSpec,
+    CornerPicker, IntervalSolver, ReferenceCornerPicker, ReferenceIntervalSolver, RequestCascade, SchemeError, SchemeRegistry, SizeField,
+    SizingSpec,
 };
 use sm_topo_api::TopologyView;
 
 use crate::auto::{AutoStrategy, StrategyRegistry};
 
 /// Builds a size field from a sizing spec (`None` for no field).
-pub type SizeFieldFn =
-    Arc<dyn Fn(&SizingSpec) -> Result<Option<Box<dyn SizeField>>, SchemeError> + Send + Sync>;
+pub type SizeFieldFn = Arc<dyn Fn(&SizingSpec) -> Result<Option<Box<dyn SizeField>>, SchemeError> + Send + Sync>;
 
 /// Builds a size field from a sizing spec with the model geometry in reach: the topology view and
 /// the region's targets (volumes, faces or edges; empty means the whole model). Functions that
 /// read the geometry (curvature) need it; the others ignore it.
-pub type GeoSizeFieldFn = Arc<
-    dyn Fn(&dyn TopologyView, &[EntityId], &SizingSpec) -> Result<Option<Box<dyn SizeField>>, SchemeError>
-        + Send
-        + Sync,
->;
+pub type GeoSizeFieldFn =
+    Arc<dyn Fn(&dyn TopologyView, &[EntityId], &SizingSpec) -> Result<Option<Box<dyn SizeField>>, SchemeError> + Send + Sync>;
 
 /// Resolves `mesh.size {auto}` to a size for the targets at a factor (1..=10).
-pub type AutoSizeFn =
-    Arc<dyn Fn(&dyn TopologyView, &[EntityId], u32) -> Result<f64, String> + Send + Sync>;
+pub type AutoSizeFn = Arc<dyn Fn(&dyn TopologyView, &[EntityId], u32) -> Result<f64, String> + Send + Sync>;
 
 /// The mesher service: scheme registry, solvers and sizing hooks, injected by the distribution.
 #[derive(Clone)]

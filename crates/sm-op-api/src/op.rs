@@ -38,9 +38,7 @@ pub trait Op: Debug + Send + Sync + 'static {
 /// A typed op payload: plain data plus its `apply`. Registering one via
 /// `Registry::register::<T>()` provides decoding, versioning and a JSON schema.
 /// The payload must serialize to a struct or map.
-pub trait TypedOp:
-    Serialize + DeserializeOwned + JsonSchema + Debug + Send + Sync + 'static
-{
+pub trait TypedOp: Serialize + DeserializeOwned + JsonSchema + Debug + Send + Sync + 'static {
     /// Registry name.
     const NAME: &'static str;
     /// Payload version (default 1).
@@ -99,29 +97,17 @@ pub struct OpRecord {
 impl OpRecord {
     /// Encode an op.
     pub fn of(op: &dyn Op) -> Result<Self, CodecError> {
-        Ok(Self {
-            name: op.name().to_owned(),
-            version: op.version(),
-            params: op.encode()?,
-        })
+        Ok(Self { name: op.name().to_owned(), version: op.version(), params: op.encode()? })
     }
 
     /// Build a record from externally supplied params (e.g. a JSON client), canonicalizing them:
     /// null entries are dropped and `-0.0` folded; params must be an object.
-    pub fn new(
-        name: impl Into<String>,
-        version: u32,
-        mut params: Value,
-    ) -> Result<Self, CodecError> {
+    pub fn new(name: impl Into<String>, version: u32, mut params: Value) -> Result<Self, CodecError> {
         if !params.is_object() {
             return Err(CodecError::new("op parameters must be an object"));
         }
         canonicalize(&mut params)?;
-        Ok(Self {
-            name: name.into(),
-            version,
-            params,
-        })
+        Ok(Self { name: name.into(), version, params })
     }
 }
 
@@ -180,18 +166,8 @@ pub struct Diagnostic {
 
 impl Diagnostic {
     /// Build a diagnostic.
-    pub fn new(
-        severity: Severity,
-        code: impl Into<String>,
-        message: impl Into<String>,
-        entities: Vec<EntityId>,
-    ) -> Self {
-        Self {
-            severity,
-            code: code.into(),
-            message: message.into(),
-            entities,
-        }
+    pub fn new(severity: Severity, code: impl Into<String>, message: impl Into<String>, entities: Vec<EntityId>) -> Self {
+        Self { severity, code: code.into(), message: message.into(), entities }
     }
 }
 
@@ -207,12 +183,7 @@ pub struct ApplyCtxScope<'a> {
 
 impl<'a> ApplyCtxScope<'a> {
     pub(crate) fn root(c: Control<'a>) -> Self {
-        Self {
-            progress: c.progress,
-            cancel: c.cancel,
-            lo: 0.0,
-            hi: 1.0,
-        }
+        Self { progress: c.progress, cancel: c.cancel, lo: 0.0, hi: 1.0 }
     }
 
     /// Check cancellation, then report `done / total` mapped into this scope's range.
@@ -222,11 +193,7 @@ impl<'a> ApplyCtxScope<'a> {
         if self.cancel.is_cancelled() {
             return Err(OpError::Cancelled);
         }
-        let f = if total == 0 {
-            1.0
-        } else {
-            (done as f64 / total as f64).clamp(0.0, 1.0) as f32
-        };
+        let f = if total == 0 { 1.0 } else { (done as f64 / total as f64).clamp(0.0, 1.0) as f32 };
         self.progress.report(self.lo + (self.hi - self.lo) * f, msg);
         Ok(())
     }
@@ -317,10 +284,7 @@ impl<'a> ApplyCtx<'a> {
             created: std::mem::take(&mut self.created),
             removed: std::mem::take(&mut self.removed),
             outputs: std::mem::take(&mut self.outputs),
-            touched_layers: std::mem::take(&mut self.touched)
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+            touched_layers: std::mem::take(&mut self.touched).into_iter().map(str::to_owned).collect(),
             successors: std::mem::take(&mut self.successors),
             diagnostics: std::mem::take(&mut self.diagnostics),
         })
@@ -336,9 +300,7 @@ impl<'a> ApplyCtx<'a> {
             self.touched.extend(touched);
         }
         if self.notified < self.removed.len() {
-            let touched = self
-                .state
-                .notify_retired(self.order, &self.removed[self.notified..]);
+            let touched = self.state.notify_retired(self.order, &self.removed[self.notified..]);
             self.touched.extend(touched);
             self.notified = self.removed.len();
         }
@@ -374,18 +336,13 @@ impl<'a> ApplyCtx<'a> {
     /// Allocate one id per key as a contiguous range, assigned in sorted key order (ties by input
     /// position), so the ids do not depend on the order the caller produced the keys in
     /// (docs/research/mesh-ir-addendum-r2.md §7.2). `result[i]` belongs to `keys[i]`.
-    pub fn alloc_sorted<K: Ord>(
-        &mut self,
-        kind: EntityKind,
-        keys: &[K],
-    ) -> Result<Vec<EntityId>, OpError> {
+    pub fn alloc_sorted<K: Ord>(&mut self, kind: EntityKind, keys: &[K]) -> Result<Vec<EntityId>, OpError> {
         let mut order: Vec<usize> = (0..keys.len()).collect();
         order.sort_by(|&a, &b| keys[a].cmp(&keys[b]).then(a.cmp(&b)));
         let first = self.state.alloc_range(kind, keys.len() as u64)?;
         let mut out = vec![first; keys.len()];
         for (rank, &i) in order.iter().enumerate() {
-            let id =
-                EntityId::new(kind, first.serial() + rank as u64).ok_or(OpError::IdExhausted)?;
+            let id = EntityId::new(kind, first.serial() + rank as u64).ok_or(OpError::IdExhausted)?;
             out[i] = id;
             self.created.push(id);
         }
@@ -399,10 +356,7 @@ impl<'a> ApplyCtx<'a> {
     /// keeps the shared table (and so [`State::contains`] and the state hash) in step with it.
     pub fn adopt(&mut self, ids: &[EntityId]) -> Result<(), OpError> {
         for &id in ids {
-            let expected = self
-                .state
-                .peek_next(id.kind())
-                .ok_or(OpError::IdExhausted)?;
+            let expected = self.state.peek_next(id.kind()).ok_or(OpError::IdExhausted)?;
             if id != expected {
                 return Err(OpError::IdMismatch { expected, got: id });
             }
@@ -415,15 +369,9 @@ impl<'a> ApplyCtx<'a> {
     /// Adopt `n` consecutive ids starting at `first` (bulk mesh ranges). `first` must equal
     /// [`State::peek_next`] for its kind. Every id is listed in [`Delta::created`].
     pub fn adopt_range(&mut self, first: EntityId, n: u64) -> Result<(), OpError> {
-        let expected = self
-            .state
-            .peek_next(first.kind())
-            .ok_or(OpError::IdExhausted)?;
+        let expected = self.state.peek_next(first.kind()).ok_or(OpError::IdExhausted)?;
         if first != expected {
-            return Err(OpError::IdMismatch {
-                expected,
-                got: first,
-            });
+            return Err(OpError::IdMismatch { expected, got: first });
         }
         let start = self.state.alloc_range(first.kind(), n)?;
         self.created.reserve(usize::try_from(n).unwrap_or(0));
@@ -437,10 +385,7 @@ impl<'a> ApplyCtx<'a> {
     /// [`adopt`](Self::adopt) and record the ids under the named output `role` of the [`Delta`].
     pub fn adopt_as(&mut self, role: &str, ids: &[EntityId]) -> Result<(), OpError> {
         self.adopt(ids)?;
-        self.outputs
-            .entry(role.to_owned())
-            .or_default()
-            .extend_from_slice(ids);
+        self.outputs.entry(role.to_owned()).or_default().extend_from_slice(ids);
         Ok(())
     }
 
@@ -454,9 +399,7 @@ impl<'a> ApplyCtx<'a> {
     pub fn record_role(&mut self, role: &str, ids: &[EntityId]) -> Result<(), OpError> {
         for &id in ids {
             if !self.state.contains(id) {
-                return Err(OpError::Invalid(format!(
-                    "record_role `{role}`: {id} is not live"
-                )));
+                return Err(OpError::Invalid(format!("record_role `{role}`: {id} is not live")));
             }
         }
         let mut sorted = ids.to_vec();
@@ -481,31 +424,19 @@ impl<'a> ApplyCtx<'a> {
         for &n in new {
             self.require(n)?;
         }
-        self.successors
-            .entry(old)
-            .or_default()
-            .extend_from_slice(new);
-        self.pending_succ
-            .entry(old)
-            .or_default()
-            .extend_from_slice(new);
+        self.successors.entry(old).or_default().extend_from_slice(new);
+        self.pending_succ.entry(old).or_default().extend_from_slice(new);
         Ok(())
     }
 
     /// Emit a warning (returned in [`Delta::diagnostics`]; not part of any hash).
     pub fn warn(&mut self, code: &'static str, msg: impl Into<String>, entities: &[EntityId]) {
-        self.diagnostics.push(Diagnostic::new(
-            Severity::Warning,
-            code,
-            msg,
-            entities.to_vec(),
-        ));
+        self.diagnostics.push(Diagnostic::new(Severity::Warning, code, msg, entities.to_vec()));
     }
 
     /// Emit an informational note (returned in [`Delta::diagnostics`]; not part of any hash).
     pub fn info(&mut self, code: &'static str, msg: impl Into<String>, entities: &[EntityId]) {
-        self.diagnostics
-            .push(Diagnostic::new(Severity::Info, code, msg, entities.to_vec()));
+        self.diagnostics.push(Diagnostic::new(Severity::Info, code, msg, entities.to_vec()));
     }
 
     /// Retire a live entity. Its serial is never reused. Layers are told via
@@ -548,11 +479,7 @@ impl<'a> ApplyCtx<'a> {
 
     /// Fail with [`OpError::UnknownEntity`] unless `id` is live. Use for every id in params.
     pub fn require(&self, id: EntityId) -> Result<(), OpError> {
-        if self.state.contains(id) {
-            Ok(())
-        } else {
-            Err(OpError::UnknownEntity(id))
-        }
+        if self.state.contains(id) { Ok(()) } else { Err(OpError::UnknownEntity(id)) }
     }
 
     /// Like [`require`](Self::require) and returns the id, for use in expressions.
@@ -564,26 +491,17 @@ impl<'a> ApplyCtx<'a> {
     /// Require `id` to be live and of kind `kind`.
     pub fn resolve_kind(&self, id: EntityId, kind: EntityKind) -> Result<EntityId, OpError> {
         self.require(id)?;
-        if id.kind() == kind {
-            Ok(id)
-        } else {
-            Err(OpError::WrongKind { id, expected: kind })
-        }
+        if id.kind() == kind { Ok(id) } else { Err(OpError::WrongKind { id, expected: kind }) }
     }
 
     /// Read a layer.
     pub fn layer<L: LayerType>(&self) -> Result<&L, OpError> {
-        self.state
-            .layer::<L>()
-            .ok_or_else(|| OpError::MissingLayer(L::NAME.to_owned()))
+        self.state.layer::<L>().ok_or_else(|| OpError::MissingLayer(L::NAME.to_owned()))
     }
 
     /// Mutate a layer (copy-on-write; the committed state is untouched until the op succeeds).
     pub fn layer_mut<L: LayerType>(&mut self) -> Result<&mut L, OpError> {
-        let l = self
-            .state
-            .layer_mut::<L>()
-            .ok_or_else(|| OpError::MissingLayer(L::NAME.to_owned()))?;
+        let l = self.state.layer_mut::<L>().ok_or_else(|| OpError::MissingLayer(L::NAME.to_owned()))?;
         self.touched.insert(L::NAME);
         Ok(l)
     }
@@ -595,9 +513,7 @@ impl<'a> ApplyCtx<'a> {
 
     /// Look up an injected service (geometry kernel, mesher, ...).
     pub fn service<S: Any + Send + Sync>(&self) -> Result<&S, OpError> {
-        self.services
-            .get::<S>()
-            .ok_or(OpError::MissingService(std::any::type_name::<S>()))
+        self.services.get::<S>().ok_or(OpError::MissingService(std::any::type_name::<S>()))
     }
 
     /// Check cancellation and report `done / total`. Callable through `&self` from scoped
@@ -641,20 +557,14 @@ impl<'a> ApplyCtx<'a> {
         // earlier sub-op retired.
         self.flush_reactions();
         for (role, ids) in &sub {
-            self.outputs
-                .entry(format!("{index}.{role}"))
-                .or_default()
-                .extend(ids.iter().copied());
+            self.outputs.entry(format!("{index}.{role}")).or_default().extend(ids.iter().copied());
         }
         Ok((sub, canonical))
     }
 }
 
 /// Check recorded output roles against an op's declaration. An empty declaration accepts anything.
-fn check_outputs(
-    declared: &[OutputRole],
-    got: &BTreeMap<String, Vec<EntityId>>,
-) -> Result<(), OpError> {
+fn check_outputs(declared: &[OutputRole], got: &BTreeMap<String, Vec<EntityId>>) -> Result<(), OpError> {
     if declared.is_empty() {
         return Ok(());
     }
@@ -662,23 +572,14 @@ fn check_outputs(
         let Some(d) = declared.iter().find(|d| d.name == role) else {
             return Err(OpError::Invalid(format!("undeclared output role `{role}`")));
         };
-        if let Some(bad) = ids
-            .iter()
-            .find(|i| !d.kinds.is_empty() && !d.kinds.contains(&i.kind()))
-        {
-            return Err(OpError::Invalid(format!(
-                "output role `{role}` holds {bad}, expected kind in {:?}",
-                d.kinds
-            )));
+        if let Some(bad) = ids.iter().find(|i| !d.kinds.is_empty() && !d.kinds.contains(&i.kind())) {
+            return Err(OpError::Invalid(format!("output role `{role}` holds {bad}, expected kind in {:?}", d.kinds)));
         }
     }
     for d in declared {
         let n = got.get(d.name).map_or(0, Vec::len);
         if !d.cardinality.allows(n) {
-            return Err(OpError::Invalid(format!(
-                "output role `{}` has {n} ids, declared {:?}",
-                d.name, d.cardinality
-            )));
+            return Err(OpError::Invalid(format!("output role `{}` has {n} ids, declared {:?}", d.name, d.cardinality)));
         }
     }
     Ok(())

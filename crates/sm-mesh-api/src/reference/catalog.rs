@@ -32,19 +32,10 @@ impl MeshCatalog for ReferenceCatalog {
         self.meshes.get(&id).map(|m| m.as_ref())
     }
     fn maps_from(&self, fine: EntityId) -> Vec<(EntityId, &LevelMap)> {
-        self.maps
-            .iter()
-            .filter(|((f, _), _)| *f == fine)
-            .map(|((_, c), m)| (*c, m))
-            .collect()
+        self.maps.iter().filter(|((f, _), _)| *f == fine).map(|((_, c), m)| (*c, m)).collect()
     }
     fn maps_to(&self, coarse: EntityId) -> Vec<(EntityId, &LevelMap)> {
-        let mut v: Vec<(EntityId, &LevelMap)> = self
-            .maps
-            .iter()
-            .filter(|((_, c), _)| *c == coarse)
-            .map(|((f, _), m)| (*f, m))
-            .collect();
+        let mut v: Vec<(EntityId, &LevelMap)> = self.maps.iter().filter(|((_, c), _)| *c == coarse).map(|((f, _), m)| (*f, m)).collect();
         v.sort_by_key(|(f, _)| *f);
         v
     }
@@ -52,11 +43,7 @@ impl MeshCatalog for ReferenceCatalog {
         &self.views
     }
     fn extrusions_of(&self, mesh: EntityId) -> Vec<&ExtrusionMap> {
-        self.extrusions
-            .iter()
-            .filter(|((b, e), _)| *b == mesh || *e == mesh)
-            .map(|(_, m)| m)
-            .collect()
+        self.extrusions.iter().filter(|((b, e), _)| *b == mesh || *e == mesh).map(|(_, m)| m).collect()
     }
 }
 
@@ -64,9 +51,7 @@ impl CatalogEdit for ReferenceCatalog {
     fn insert_mesh(&mut self, mesh: Box<dyn MeshRead>) -> Result<()> {
         let id = mesh.mesh_id();
         if id.kind() != EntityKind::Mesh || self.meshes.contains_key(&id) {
-            return Err(MeshError::Hierarchy(format!(
-                "mesh id {id:?} is not a new Mesh id"
-            )));
+            return Err(MeshError::Hierarchy(format!("mesh id {id:?} is not a new Mesh id")));
         }
         let at = self.ids.partition_point(|x| *x < id);
         self.ids.insert(at, id);
@@ -77,17 +62,13 @@ impl CatalogEdit for ReferenceCatalog {
     fn link(&mut self, map: LevelMap) -> Result<()> {
         let (f, c) = (map.fine_id(), map.coarse_id());
         if f == c {
-            return Err(MeshError::Hierarchy(
-                "a mesh cannot be linked to itself".into(),
-            ));
+            return Err(MeshError::Hierarchy("a mesh cannot be linked to itself".into()));
         }
         let fm = self.meshes.get(&f).ok_or(MeshError::UnknownMesh(f))?;
         let cm = self.meshes.get(&c).ok_or(MeshError::UnknownMesh(c))?;
         map.check_meshes(fm.as_ref(), cm.as_ref())?;
         if self.maps.contains_key(&(f, c)) {
-            return Err(MeshError::Hierarchy(
-                "these meshes are already linked".into(),
-            ));
+            return Err(MeshError::Hierarchy("these meshes are already linked".into()));
         }
         self.maps.insert((f, c), map);
         Ok(())
@@ -99,9 +80,7 @@ impl CatalogEdit for ReferenceCatalog {
         let em = self.meshes.get(&e).ok_or(MeshError::UnknownMesh(e))?;
         map.check_meshes(bm.as_ref(), em.as_ref())?;
         if self.extrusions.contains_key(&(b, e)) {
-            return Err(MeshError::Hierarchy(
-                "these meshes already have an extrusion map".into(),
-            ));
+            return Err(MeshError::Hierarchy("these meshes already have an extrusion map".into()));
         }
         self.extrusions.insert((b, e), map);
         Ok(())
@@ -109,30 +88,17 @@ impl CatalogEdit for ReferenceCatalog {
 
     fn insert_view(&mut self, view: InstancedView) -> Result<()> {
         if self.views.iter().any(|v| v.id == view.id) {
-            return Err(MeshError::Hierarchy(format!(
-                "view {:?} already present",
-                view.id
-            )));
+            return Err(MeshError::Hierarchy(format!("view {:?} already present", view.id)));
         }
         if view.id.kind() != EntityKind::MeshInstance {
-            return Err(MeshError::Hierarchy(
-                "view id must be a MeshInstance id".into(),
-            ));
+            return Err(MeshError::Hierarchy("view id must be a MeshInstance id".into()));
         }
         let mut ids: Vec<EntityId> = view.instances.iter().map(|i| i.id).collect();
         ids.sort_unstable();
-        if ids.windows(2).any(|w| w[0] == w[1])
-            || ids.iter().any(|i| i.kind() != EntityKind::MeshInstance)
-        {
-            return Err(MeshError::Hierarchy(
-                "instance ids must be unique MeshInstance ids".into(),
-            ));
+        if ids.windows(2).any(|w| w[0] == w[1]) || ids.iter().any(|i| i.kind() != EntityKind::MeshInstance) {
+            return Err(MeshError::Hierarchy("instance ids must be unique MeshInstance ids".into()));
         }
-        if let Some(i) = view
-            .instances
-            .iter()
-            .find(|i| !self.meshes.contains_key(&i.prototype))
-        {
+        if let Some(i) = view.instances.iter().find(|i| !self.meshes.contains_key(&i.prototype)) {
             return Err(MeshError::UnknownMesh(i.prototype));
         }
         let at = self.views.partition_point(|v| v.id < view.id);

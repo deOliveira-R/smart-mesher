@@ -84,7 +84,14 @@ pub fn cube() -> Result<TopoFixture, FixtureError> {
 pub fn cylinder(r: f64, h: f64) -> Result<TopoFixture, FixtureError> {
     let mut t = CellComplex::new();
     run(&mut t, 1, |t| fixtures::cylinder(t, r, h))?;
-    Ok(TopoFixture { name: "cylinder", complex: t, counts: [2, 3, 3, 1, 1], euler: 2, volumes: vec![PI * r * r * h], area: 2.0 * PI * r * (r + h) })
+    Ok(TopoFixture {
+        name: "cylinder",
+        complex: t,
+        counts: [2, 3, 3, 1, 1],
+        euler: 2,
+        volumes: vec![PI * r * r * h],
+        area: 2.0 * PI * r * (r + h),
+    })
 }
 
 /// Solid sphere: counts `[2, 3, 1, 1, 1]` (poles, a seam and two degenerate pole edges), Euler
@@ -96,7 +103,14 @@ pub fn cylinder(r: f64, h: f64) -> Result<TopoFixture, FixtureError> {
 pub fn sphere(r: f64) -> Result<TopoFixture, FixtureError> {
     let mut t = CellComplex::new();
     run(&mut t, 1, |t| fixtures::sphere(t, r))?;
-    Ok(TopoFixture { name: "sphere", complex: t, counts: [2, 3, 1, 1, 1], euler: 2, volumes: vec![4.0 / 3.0 * PI * r * r * r], area: 4.0 * PI * r * r })
+    Ok(TopoFixture {
+        name: "sphere",
+        complex: t,
+        counts: [2, 3, 1, 1, 1],
+        euler: 2,
+        volumes: vec![4.0 / 3.0 * PI * r * r * r],
+        area: 4.0 * PI * r * r,
+    })
 }
 
 /// Two unit bricks `[0,1]^3` and `[1,2] x [0,1]^2` merged along the shared face: counts
@@ -126,7 +140,14 @@ pub fn webcut_cube(frac: f64) -> Result<TopoFixture, FixtureError> {
 pub fn torus(major: f64, minor: f64) -> Result<TopoFixture, FixtureError> {
     let mut t = CellComplex::new();
     run(&mut t, 1, |t| fixtures::torus(t, major, minor))?;
-    Ok(TopoFixture { name: "torus", complex: t, counts: [1, 2, 1, 1, 1], euler: 0, volumes: vec![2.0 * PI * PI * major * minor * minor], area: 4.0 * PI * PI * major * minor })
+    Ok(TopoFixture {
+        name: "torus",
+        complex: t,
+        counts: [1, 2, 1, 1, 1],
+        euler: 0,
+        volumes: vec![2.0 * PI * PI * major * minor * minor],
+        area: 4.0 * PI * PI * major * minor,
+    })
 }
 
 /// Solid cone with base radius `r` at `z = 0` and apex at `(0, 0, h)`: counts `[2, 3, 2, 1, 1]`
@@ -135,7 +156,14 @@ pub fn torus(major: f64, minor: f64) -> Result<TopoFixture, FixtureError> {
 pub fn cone(r: f64, h: f64) -> Result<TopoFixture, FixtureError> {
     let mut t = CellComplex::new();
     run(&mut t, 1, |t| fixtures::cone(t, r, h))?;
-    Ok(TopoFixture { name: "cone", complex: t, counts: [2, 3, 2, 1, 1], euler: 2, volumes: vec![PI * r * r * h / 3.0], area: PI * r * (r + r.hypot(h)) })
+    Ok(TopoFixture {
+        name: "cone",
+        complex: t,
+        counts: [2, 3, 2, 1, 1],
+        euler: 2,
+        volumes: vec![PI * r * r * h / 3.0],
+        area: PI * r * (r + r.hypot(h)),
+    })
 }
 
 /// A brick with a box cavity (`Outer` + `Void` shells of one volume): counts `[16, 24, 12, 1, 1]`,
@@ -146,7 +174,14 @@ pub fn brick_with_void(min: [f64; 3], size: [f64; 3], void_min: [f64; 3], void_s
     run(&mut t, 1, |t| fixtures::brick_with_void(t, p(min), size, p(void_min), void_size))?;
     let vol = |s: [f64; 3]| s[0] * s[1] * s[2];
     let area = |s: [f64; 3]| 2.0 * (s[0] * s[1] + s[1] * s[2] + s[0] * s[2]);
-    Ok(TopoFixture { name: "brick_with_void", complex: t, counts: [16, 24, 12, 1, 1], euler: 4, volumes: vec![vol(size) - vol(void_size)], area: area(size) + area(void_size) })
+    Ok(TopoFixture {
+        name: "brick_with_void",
+        complex: t,
+        counts: [16, 24, 12, 1, 1],
+        euler: 4,
+        volumes: vec![vol(size) - vol(void_size)],
+        area: area(size) + area(void_size),
+    })
 }
 
 /// Concentric spheres with strictly increasing `radii` (`n` of them): a ball and `n - 1` shells
@@ -249,9 +284,22 @@ pub fn pin_lattice_stub() -> Result<ModelFixture, BuildError> {
     m.color_volumes(clad, &[clad_v.volume])?;
     finish_boundaries(&mut m, &t, 7)?;
     let pin = m.add_prototype(&[clad_v.volume, fuel_v.volume])?;
-    let lat = m.add_lattice(Lattice::new(Layout::Cartesian { n: [3, 3, 1], pitch: Vector3::new(1.26, 1.26, 0.0) }, Transform::IDENTITY, Fill::Prototype(pin), BTreeMap::new()))?;
+    let lat = m.add_lattice(Lattice::new(
+        Layout::Cartesian { n: [3, 3, 1], pitch: Vector3::new(1.26, 1.26, 0.0) },
+        Transform::IDENTITY,
+        Fill::Prototype(pin),
+        BTreeMap::new(),
+    ))?;
     m.add_instance(InstanceRow::new(Fill::Lattice(lat), Transform::IDENTITY))?;
-    Ok(ModelFixture { name: "pin_lattice_stub", complex: t, model: m, flat_paths: 9, flat_entries: 18, deck_faces: 0, volume: 2.0 * 0.4 * 0.4 })
+    Ok(ModelFixture {
+        name: "pin_lattice_stub",
+        complex: t,
+        model: m,
+        flat_paths: 9,
+        flat_entries: 18,
+        deck_faces: 0,
+        volume: 2.0 * 0.4 * 0.4,
+    })
 }
 
 /// A mirror-cut chamber: the unit cube is webcut at `z = 1/2`, the upper half discarded, and

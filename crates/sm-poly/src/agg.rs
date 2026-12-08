@@ -103,7 +103,9 @@ const OUTPUTS: &[OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Ca
 
 fn refuse(e: PolyError) -> OpError {
     match e {
-        PolyError::UnsupportedFaceKind { face } => OpError::Invalid(format!("face {face:?} is not an Interior or Boundary face; mesh.agglomerate needs a conformal mesh")),
+        PolyError::UnsupportedFaceKind { face } => {
+            OpError::Invalid(format!("face {face:?} is not an Interior or Boundary face; mesh.agglomerate needs a conformal mesh"))
+        }
         other => OpError::Failed(other.to_string()),
     }
 }
@@ -193,7 +195,9 @@ impl MeshAgglomerate {
                 }
                 let (lab, np, tagged) = pin_labels(src, model, *group);
                 if *group == PinGroup::Lattice && tagged == 0 {
-                    return Err(OpError::Invalid("group: lattice needs volumes with a lattice tag (model.lattice_tag); none of the mesh's volumes has one".into()));
+                    return Err(OpError::Invalid(
+                        "group: lattice needs volumes with a lattice tag (model.lattice_tag); none of the mesh's volumes has one".into(),
+                    ));
                 }
                 let g = coarsen::components(src, &lab);
                 if group_count(&g) != np {
@@ -204,7 +208,9 @@ impl MeshAgglomerate {
         };
         let n = group_count(&g);
         if n == nc {
-            return Err(OpError::Failed("nothing to agglomerate: no group has more than one cell (the convex rule may forbid every merge)".into()));
+            return Err(OpError::Failed(
+                "nothing to agglomerate: no group has more than one cell (the convex rule may forbid every merge)".into(),
+            ));
         }
         Ok((g, n, dissolved))
     }
@@ -232,7 +238,11 @@ impl TypedOp for MeshAgglomerate {
         ctx.step(0, 3, "grouping")?;
         let (group_of, n, dissolved) = self.groups(src, &model)?;
         if dissolved > 0 {
-            ctx.warn("agglomerate.dissolved", format!("{dissolved} block group(s) failed the convex rule and were left as single cells"), &[source]);
+            ctx.warn(
+                "agglomerate.dissolved",
+                format!("{dissolved} block group(s) failed the convex rule and were left as single cells"),
+                &[source],
+            );
         }
         let report = {
             let mut kids = vec![0usize; n];
@@ -250,7 +260,9 @@ impl TypedOp for MeshAgglomerate {
         ctx.info("agglomerate.report", report, &[source]);
         ctx.step(1, 3, "building")?;
         let mut alloc: SerialAlloc = alloc0.clone();
-        let (fin, face_map) = coarsen::build_coarse(src, &group_of, n, matches!(self.mode, AggMode::PerPin { .. }), MeshBuilder::new(), &mut alloc).map_err(refuse)?;
+        let (fin, face_map) =
+            coarsen::build_coarse(src, &group_of, n, matches!(self.mode, AggMode::PerPin { .. }), MeshBuilder::new(), &mut alloc)
+                .map_err(refuse)?;
         let coarse = fin.mesh;
         let v = validate(&coarse);
         if let Some(first) = v.first() {
@@ -265,11 +277,14 @@ impl TypedOp for MeshAgglomerate {
             for &x in &group_of {
                 kids[x as usize] += 1;
             }
-            if let Some(c) = (0..n).find(|&c| kids[c] > 1 && !sm_quality::cell_convexity(&coarse, CellIx::new(c), sm_quality::RT_PLANARITY_TOL).convex) {
+            if let Some(c) =
+                (0..n).find(|&c| kids[c] > 1 && !sm_quality::cell_convexity(&coarse, CellIx::new(c), sm_quality::RT_PLANARITY_TOL).convex)
+            {
                 return Err(OpError::Failed(format!("coarse cell {c} is not convex (set convex: false to accept it)")));
             }
         }
-        let map = LevelMap::new(src, &coarse, group_of.iter().map(|&g| CellIx(g)).collect(), Some(face_map)).map_err(|e| OpError::Failed(e.to_string()))?;
+        let map = LevelMap::new(src, &coarse, group_of.iter().map(|&g| CellIx(g)).collect(), Some(face_map))
+            .map_err(|e| OpError::Failed(e.to_string()))?;
         ctx.step(2, 3, "inserting")?;
         let new = coarse.mesh_id();
         let mut entry = MeshEntry::new(Box::new(coarse), selection, None, quanta);

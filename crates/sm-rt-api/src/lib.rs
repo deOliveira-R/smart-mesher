@@ -90,7 +90,6 @@
 //! provided next to the C header by `sm-rt-capi`.
 // ray tracer tracker: not hash-reachable, platform libm is fine here (see clippy.toml).
 #![allow(clippy::disallowed_methods)]
-
 #![forbid(unsafe_code)]
 
 pub mod boundary;
@@ -109,26 +108,24 @@ pub mod tracker;
 pub mod world;
 
 pub use boundary::{BoundaryDef, BoundarySelector, BoundarySpec, FaceAction, ResponseKind, ResponseMap, wrap_transform};
-pub use csg::{CsgCellDef, CsgLeafInput, CsgRegion};
 pub use cache::{CacheImage, CacheKey, ContentHash, ContentHasher, SectionTag, TrackerKind};
+pub use csg::{CsgCellDef, CsgLeafInput, CsgRegion};
 pub use error::{BuildIssue, LostCause, LostInfo, Result, RtError};
 pub use ids::{CellId, ComponentId, FaceId, InstanceId, MaterialSetId, NodeId, PrototypeId, RegionId, SurfaceId};
 pub use input::{
-    BrepInput, BuildInput, BuildOptions, BuildReport, ComplementPolicy, FacetFallback, FacetInput, HierInput, LeafInput,
-    MeshInput, PartitionOptions, Precision, RecoveryPolicy, RegionRule, RegionSet, SurfaceRefine, TrackerBuilder, UnsealedEdge,
-    facet_sides_from_topo,
+    BrepInput, BuildInput, BuildOptions, BuildReport, ComplementPolicy, FacetFallback, FacetInput, HierInput, LeafInput, MeshInput,
+    PartitionOptions, Precision, RecoveryPolicy, RegionRule, RegionSet, SurfaceRefine, TrackerBuilder, UnsealedEdge, facet_sides_from_topo,
 };
 pub use segments::{
-    Flight, FlightCursor, FlightInput, FlightOptions, FlightSegment, FlightTally, HierarchyView, MajorantTracker, MaterialSets,
-    ModePolicy, NodeInfo, NodeKind, SegmentQuery, SegmentScale, TrackMode, WorkCounters, choose_mode, validate_partition,
+    Flight, FlightCursor, FlightInput, FlightOptions, FlightSegment, FlightTally, HierarchyView, MajorantTracker, MaterialSets, ModePolicy,
+    NodeInfo, NodeKind, SegmentQuery, SegmentScale, TrackMode, WorkCounters, choose_mode, validate_partition,
 };
 pub use state::{
-    BoundaryHit, Closest, LEVEL_INLINE, Level, Located, Peek, RegionInfo, RegionTable, Scratch, Step, StepEnd, SurfaceInfo,
-    SurfaceTable, TrackState, TrackerCaps,
+    BoundaryHit, Closest, LEVEL_INLINE, Level, Located, Peek, RegionInfo, RegionTable, Scratch, Step, StepEnd, SurfaceInfo, SurfaceTable,
+    TrackState, TrackerCaps,
 };
 pub use tally::{
-    BinMap, EndCode, FireResult, Flow, Segment, SegmentSink, TallySpec, TraceEnd, TraceOptions, TrackBundle,
-    TrackLengthTally,
+    BinMap, EndCode, FireResult, Flow, Segment, SegmentSink, TallySpec, TraceEnd, TraceOptions, TrackBundle, TrackLengthTally,
 };
 pub use tracker::{BoundaryAction, PeriodicImage, Tracker, TrackerInfo, check_direction, hashed_direction, lost};
 pub use world::{ComponentKind, InstancePolicy, Lattice, LatticeKind, Placement, WorldSpec};

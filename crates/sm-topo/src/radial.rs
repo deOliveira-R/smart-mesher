@@ -1,11 +1,11 @@
 //! Radial rings: the faces around an edge in canonical angular order.
 
-use sm_fmath::FMath;
 use crate::store::TopoStore;
-use sm_geom_api::GeomStore;
-use sm_topo_api::{Carrier, CellFlags, Dim, EdgeUse, RADIAL_ANGLE_STEP, Sense, Side, TopologyView};
 use core::f64::consts::TAU;
 use sm_core::{EntityId, Vector3};
+use sm_fmath::FMath;
+use sm_geom_api::GeomStore;
+use sm_topo_api::{Carrier, CellFlags, Dim, EdgeUse, RADIAL_ANGLE_STEP, Sense, Side, TopologyView};
 use smallvec::SmallVec;
 
 impl TopoStore {

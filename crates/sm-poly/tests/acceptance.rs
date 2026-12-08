@@ -9,9 +9,7 @@ use sm_mesh_api::{
     CellIx, CellShape, FaceIx, FaceKind, GeomTol, HashQuanta, MeshDim, MeshEdit, MeshEntityKind, MeshRead, SerialAlloc, VertexIx,
     ViolationCode, geometry_hash, geometry_hash_quantized, topology_hash, validate, validate_geometry,
 };
-use sm_poly::{
-    EdgeResolver, FaceMode, PolyError, PolyOptions, TopologyResolver, VertexClassResolver, dualize, face_nonplanarity,
-};
+use sm_poly::{EdgeResolver, FaceMode, PolyError, PolyOptions, TopologyResolver, VertexClassResolver, dualize, face_nonplanarity};
 use sm_testkit::{lattice, meshes};
 
 const TOL: f64 = 1e-12;
@@ -173,9 +171,11 @@ fn acc4_two_volumes() {
     // exactly 9 faces between different volumes, all classified on the interface TopoFace
     let src_iface = (0..f.mesh.face_count())
         .map(FaceIx::new)
-        .find(|&fi| f.mesh.face_kind(fi) == FaceKind::Interior && {
-            let (l, r) = f.mesh.face_cells(fi);
-            f.mesh.cell_class(l).entity != f.mesh.cell_class(r.unwrap()).entity
+        .find(|&fi| {
+            f.mesh.face_kind(fi) == FaceKind::Interior && {
+                let (l, r) = f.mesh.face_cells(fi);
+                f.mesh.cell_class(l).entity != f.mesh.cell_class(r.unwrap()).entity
+            }
         })
         .map(|fi| f.mesh.face_class(fi).entity)
         .unwrap();
@@ -195,9 +195,7 @@ fn acc4_two_volumes() {
 }
 
 fn interface_area(m: &dyn MeshRead, face: EntityId) -> f64 {
-    m.classified_on(face)
-        .map(|s| s.faces.iter().map(|f| sm_mesh_api::face_area_vector(m, *f).norm()).sum())
-        .unwrap_or(0.0)
+    m.classified_on(face).map(|s| s.faces.iter().map(|f| sm_mesh_api::face_area_vector(m, *f).norm()).sum()).unwrap_or(0.0)
 }
 
 #[test]

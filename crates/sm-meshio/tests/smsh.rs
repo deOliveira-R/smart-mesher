@@ -4,10 +4,10 @@ mod common;
 
 use common::*;
 use sm_core::{EntityKind, Point3, Vector3};
-use sm_meshio::smsh::{ALIGN, DeckParams, MAGIC, SmshFile};
-use sm_meshio::{DeckRecord, MeshioError, SmshWriter};
 use sm_mesh_api::reference::{ReferenceBuilder, hex_block};
 use sm_mesh_api::*;
+use sm_meshio::smsh::{ALIGN, DeckParams, MAGIC, SmshFile};
+use sm_meshio::{DeckRecord, MeshioError, SmshWriter};
 use sm_model_api::{Axis, Deck, Plane, Turns};
 
 fn bytes(m: &dyn MeshRead) -> Vec<u8> {
@@ -34,7 +34,10 @@ fn corpus_covers_the_interesting_features() {
     assert!(get("ho_hex").high_order_cell(CellIx(0)).is_some() && get("ho_hex").coords().len() > 8);
     assert_eq!(get("surface_strip").dim(), MeshDim::Two);
     assert!(!get("lineage_pair").cell_active(CellIx(0)));
-    assert!((0..get("truncated_octahedron").cell_count()).any(|i| get("truncated_octahedron").cell_shape(CellIx::new(i)) == CellShape::Polyhedron));
+    assert!(
+        (0..get("truncated_octahedron").cell_count())
+            .any(|i| get("truncated_octahedron").cell_shape(CellIx::new(i)) == CellShape::Polyhedron)
+    );
     let d = bytes(get("decorated_block"));
     let d = SmshFile::parse(&d).unwrap().decode().unwrap();
     assert!(d.vertex_class.iter().any(|c| matches!(c.param, Param::Surface([u, v]) if u == 0.25 && v == 0.5)));
@@ -112,7 +115,8 @@ fn unaligned_input_still_decodes() {
 fn provenance_and_decks_are_recorded() {
     let mut alloc = SerialAlloc::new();
     let mut m = hex_block([2, 2, 1], [1.0; 3], &mut alloc).unwrap();
-    let wall: Vec<FaceIx> = (0..m.face_count()).map(FaceIx::new).filter(|f| m.is_boundary_face(*f) && m.face_class(*f).entity.serial() == 1).collect();
+    let wall: Vec<FaceIx> =
+        (0..m.face_count()).map(FaceIx::new).filter(|f| m.is_boundary_face(*f) && m.face_class(*f).entity.serial() == 1).collect();
     MeshEdit::add_set(&mut m, "sym_x", SetMembers::Faces(wall), &mut alloc).unwrap();
     MeshEdit::add_set(&mut m, "mate", SetMembers::Faces(vec![]), &mut alloc).unwrap();
     let mirror = Deck::Mirror { plane: Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.0).unwrap() };

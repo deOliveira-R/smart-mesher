@@ -89,8 +89,20 @@ fn go(e: &Expr, neg: bool) -> Result<Vec<Term>, TooMany> {
         Expr::Half(s, sign) => Ok(vec![vec![(*s, positive(*sign) != neg)]]),
         Expr::Not(x) => go(x, !neg),
         // De Morgan: the complement of an intersection is the union of the complements.
-        Expr::And(parts) => if neg { or(parts) } else { and(parts) },
-        Expr::Or(parts) => if neg { and(parts) } else { or(parts) },
+        Expr::And(parts) => {
+            if neg {
+                or(parts)
+            } else {
+                and(parts)
+            }
+        }
+        Expr::Or(parts) => {
+            if neg {
+                and(parts)
+            } else {
+                or(parts)
+            }
+        }
     }
 }
 

@@ -6,10 +6,6 @@ use sm_mesh_api::{CellIx, MeshRead, SerialAlloc};
 use sm_rt_api::{CellId, FaceId, Scratch, StepEnd, Tracker};
 use sm_testkit::meshes::{MeshFixture, dual_patch, hexagonal_prism, mixed_transition, nonconvex_poly, truncated_octahedron};
 
-
-
-
-
 fn iur_fixture(fx: &MeshFixture) {
     let t = build_mesh_tracker(&fx.mesh, &vacuum(), &opts_fail());
     let polys: Vec<Convex> = (0..fx.mesh.cell_count()).map(|c| cell_polytope(&fx.mesh, c)).collect();
@@ -177,8 +173,6 @@ fn acc04_shared_face_consistency_forward_and_reverse() {
     }
 }
 
-
-
 #[test]
 fn acc04_edge_exits_pick_the_lowest_face_and_never_get_lost() {
     let mesh = hex_block([4; 3], [1.0; 3], &mut SerialAlloc::new()).unwrap();
@@ -187,7 +181,7 @@ fn acc04_edge_exits_pick_the_lowest_face_and_never_get_lost() {
     let mut sc = Scratch::new();
     let mut tested = 0;
     for c in 0..mesh.cell_count() {
-                for (f1, f2, p, q) in shared_edge(&mesh, c) {
+        for (f1, f2, p, q) in shared_edge(&mesh, c) {
             let mid = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0, (p[2] + q[2]) / 2.0];
             // The cell centre is on the inner side of both faces; aim from it through the edge.
             let cell_center = {
@@ -255,8 +249,6 @@ fn acc04_edge_exits_pick_the_lowest_face_and_never_get_lost() {
     assert_eq!(lost, 0);
 }
 
-
-
 #[test]
 fn acc04_vertex_exits_pick_the_lowest_face_and_never_get_lost() {
     let mesh = hex_block([3; 3], [1.0; 3], &mut SerialAlloc::new()).unwrap();
@@ -265,7 +257,8 @@ fn acc04_vertex_exits_pick_the_lowest_face_and_never_get_lost() {
     let mut sc = Scratch::new();
     let mut tested = 0;
     for c in 0..mesh.cell_count() {
-        let center = cell_vertices(&mesh, c).iter().fold([0.0; 3], |a, (_, p, _)| [a[0] + p[0] / 8.0, a[1] + p[1] / 8.0, a[2] + p[2] / 8.0]);
+        let center =
+            cell_vertices(&mesh, c).iter().fold([0.0; 3], |a, (_, p, _)| [a[0] + p[0] / 8.0, a[1] + p[1] / 8.0, a[2] + p[2] / 8.0]);
         for (_, vtx, faces) in cell_vertices(&mesh, c) {
             for _ in 0..3 {
                 let start = [center[0] + 0.1 * r.unit(), center[1] + 0.1 * r.unit(), center[2] + 0.1 * r.unit()];
@@ -291,11 +284,17 @@ fn acc04_vertex_exits_pick_the_lowest_face_and_never_get_lost() {
         for (_, vtx, _) in cell_vertices(&mesh, c) {
             for _ in 0..5 {
                 let (d, _, _) = random_frame(&mut r);
-                let o = [vtx[0] + 1e-9 * r.unit() - 5.0 * d[0], vtx[1] + 1e-9 * r.unit() - 5.0 * d[1], vtx[2] + 1e-9 * r.unit() - 5.0 * d[2]];
+                let o =
+                    [vtx[0] + 1e-9 * r.unit() - 5.0 * d[0], vtx[1] + 1e-9 * r.unit() - 5.0 * d[1], vtx[2] + 1e-9 * r.unit() - 5.0 * d[2]];
                 if let Some((a, b)) = hull.clip(o, d).filter(|(a, b)| b > a) {
                     let tr = trace_to_end(&t, [o[0] + a * d[0], o[1] + a * d[1], o[2] + a * d[2]], d, &mut sc);
                     let total: f64 = tr.chords.iter().map(|c| c.1).sum();
-                    assert!(!tr.lost && (total - (b - a)).abs() < 1e-12, "cell {c} vertex {vtx:?}: lost {} err {}", tr.lost, (total - (b - a)).abs());
+                    assert!(
+                        !tr.lost && (total - (b - a)).abs() < 1e-12,
+                        "cell {c} vertex {vtx:?}: lost {} err {}",
+                        tr.lost,
+                        (total - (b - a)).abs()
+                    );
                 }
             }
         }

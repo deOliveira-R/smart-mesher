@@ -29,7 +29,8 @@ fn world() -> Frame {
 }
 
 fn base_pair(kind: u8, size: f64, offset: f64, tilt: f64) -> (SurfaceDef, SurfaceDef) {
-    let plane = SurfaceDef::Plane(Plane { frame: Frame::from_z(Point3::new(0.0, 0.0, offset), Vector3::new(tilt, 0.2 * tilt, 1.0)).unwrap() });
+    let plane =
+        SurfaceDef::Plane(Plane { frame: Frame::from_z(Point3::new(0.0, 0.0, offset), Vector3::new(tilt, 0.2 * tilt, 1.0)).unwrap() });
     let other = match kind {
         0 => SurfaceDef::Sphere(Sphere::new(world(), size).unwrap()),
         1 => SurfaceDef::Cylinder(Cylinder::new(world(), size).unwrap()),

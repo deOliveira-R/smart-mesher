@@ -37,9 +37,9 @@ fn holds_ids(v: &Value) -> bool {
 }
 
 fn kind_annotation_ok(v: &Value) -> bool {
-    v.get("x-entity-kind").and_then(Value::as_array).is_some_and(|a| {
-        !a.is_empty() && a.iter().all(|k| k.as_str().is_some_and(|k| k.parse::<EntityKind>().is_ok()))
-    })
+    v.get("x-entity-kind")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty() && a.iter().all(|k| k.as_str().is_some_and(|k| k.parse::<EntityKind>().is_ok())))
 }
 
 fn walk_properties(node: &Value, path: &str, out: &mut Vec<String>) {
@@ -234,7 +234,17 @@ fn standard_panics_exactly_when_try_standard_fails() {
 fn standard_lists_the_milestone_ops() {
     let cat = catalog_of(try_standard().expect("standard"));
     let names: Vec<&str> = cat.ops.iter().map(|o| o.name.as_str()).collect();
-    for want in ["core.batch", "model.create_brick", "mesh.size", "mesh.scheme", "mesh.run", "fem.block_add", "fem.block_element_type", "mesh.intervals", "mesh.default_size"] {
+    for want in [
+        "core.batch",
+        "model.create_brick",
+        "mesh.size",
+        "mesh.scheme",
+        "mesh.run",
+        "fem.block_add",
+        "fem.block_element_type",
+        "mesh.intervals",
+        "mesh.default_size",
+    ] {
         assert!(names.contains(&want), "missing op {want}: {names:?}");
     }
     let qn: Vec<&str> = cat.queries.iter().map(|q| q.name.as_str()).collect();

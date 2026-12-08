@@ -3,14 +3,14 @@
 mod common;
 
 use common::*;
+use sm_mesh_api::SerialAlloc;
+use sm_mesh_api::reference::ReferenceBuilder;
 use sm_mesh_api::{MeshRead, geometry_hash, topology_hash};
 use sm_scheme_api::stubs::{brick_setup, registry as stub_registry};
 use sm_scheme_api::{
-    Driver, Executor, Firm, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker,
-    ReferenceIntervalSolver, ScopedThreads, Sequential, SchemeChoice, Firmness, WholeFaces,
+    Driver, Executor, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice,
+    ScopedThreads, Sequential, WholeFaces,
 };
-use sm_mesh_api::reference::ReferenceBuilder;
-use sm_mesh_api::SerialAlloc;
 use sm_scheme_tri::cdt::{Cdt, OptimizeOptions, RefineOptions};
 use sm_testkit::determinism::{check, hash_f64_bits};
 use sm_testkit::loops2d;
@@ -45,11 +45,7 @@ fn acc9_pure_kernel_is_deterministic() {
 }
 
 fn driver_hashes(threads: usize) -> Vec<(u64, u64, u64)> {
-    let exec: Box<dyn Executor> = if threads == 1 {
-        Box::new(Sequential)
-    } else {
-        Box::new(ScopedThreads(threads))
-    };
+    let exec: Box<dyn Executor> = if threads == 1 { Box::new(Sequential) } else { Box::new(ScopedThreads(threads)) };
     let mut out = Vec::new();
     // Brick surface, cylinder lateral face, sphere.
     {
@@ -67,9 +63,7 @@ fn driver_hashes(threads: usize) -> Vec<(u64, u64, u64)> {
         for f in ids.faces {
             intent.set_scheme(f, SchemeChoice::new("trimesh", Firmness::Hard));
         }
-        let o = driver
-            .mesh(&input, &intent, exec.as_ref(), ReferenceBuilder::surface(), &mut SerialAlloc::new())
-            .unwrap();
+        let o = driver.mesh(&input, &intent, exec.as_ref(), ReferenceBuilder::surface(), &mut SerialAlloc::new()).unwrap();
         out.push(hashes(&o.finished.mesh));
     }
     {

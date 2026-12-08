@@ -8,9 +8,9 @@ use sm_core::{Aabb, Point3, Vector3};
 use sm_geom_api::Ray;
 use sm_mesh_api::MeshRead;
 use sm_rt_api::{
-    BinMap, CacheImage, CellId, Closest, ContentHash, ContentHasher, FaceAction, FaceId, LostCause, LostInfo, Located, PeriodicImage, RecoveryPolicy, RegionId,
-    RegionTable, Result, RtError, Scratch, Step, StepEnd, SurfaceId, SurfaceTable, TallySpec, TraceOptions, TrackBundle, TrackState, TrackerCaps, TrackerInfo,
-    TrackerKind, hashed_direction,
+    BinMap, CacheImage, CellId, Closest, ContentHash, ContentHasher, FaceAction, FaceId, Located, LostCause, LostInfo, PeriodicImage,
+    RecoveryPolicy, RegionId, RegionTable, Result, RtError, Scratch, Step, StepEnd, SurfaceId, SurfaceTable, TallySpec, TraceOptions,
+    TrackBundle, TrackState, TrackerCaps, TrackerInfo, TrackerKind, hashed_direction,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -69,10 +69,15 @@ enum Once {
 
 pub(crate) enum Probe {
     In,
-    Out { across: u32 },
+    Out {
+        across: u32,
+    },
     /// On (within tolerance of) faces; `rank` is 0 when the direction enters through all of them,
     /// 1 when it is tangent, 2 when it leaves.
-    On { face: u32, rank: u8 },
+    On {
+        face: u32,
+        rank: u8,
+    },
 }
 
 impl MeshTracker {
@@ -113,7 +118,24 @@ impl MeshTracker {
             }
             surf_area[s as usize] += a;
         }
-        Self { core, info, regions, surfaces, kind, complement, cell_sets, block_size, recovery, bounds: b, nudges: AtomicU64::new(0), surf_off: counts, surf_faces, surf_area, mesh: None, part: None }
+        Self {
+            core,
+            info,
+            regions,
+            surfaces,
+            kind,
+            complement,
+            cell_sets,
+            block_size,
+            recovery,
+            bounds: b,
+            nudges: AtomicU64::new(0),
+            surf_off: counts,
+            surf_faces,
+            surf_area,
+            mesh: None,
+            part: None,
+        }
     }
 
     /// Attach the majorant partition (adds `MAJORANT`, and `REGION_JUMP` when it carries the index).
@@ -147,7 +169,14 @@ impl MeshTracker {
     }
 
     /// Structure hash over every array and table (thread-count independent).
-    pub(crate) fn hash_structure(core: &Core, regions: &RegionTable, surfaces: &SurfaceTable, kind: TrackerKind, complement: Option<u32>, cell_sets: &[(String, Vec<u32>)]) -> ContentHash {
+    pub(crate) fn hash_structure(
+        core: &Core,
+        regions: &RegionTable,
+        surfaces: &SurfaceTable,
+        kind: TrackerKind,
+        complement: Option<u32>,
+        cell_sets: &[(String, Vec<u32>)],
+    ) -> ContentHash {
         let mut h = ContentHasher::new();
         h.write_u64(kind as u64);
         h.write_u64(core.pos.len() as u64);
@@ -156,7 +185,17 @@ impl MeshTracker {
                 h.write_f64(c);
             }
         }
-        for col in [&core.fv_off, &core.fv, &core.f_left, &core.f_right, &core.f_surface, &core.f_action, &core.c_off, &core.c_face, &core.c_region] {
+        for col in [
+            &core.fv_off,
+            &core.fv,
+            &core.f_left,
+            &core.f_right,
+            &core.f_surface,
+            &core.f_action,
+            &core.c_off,
+            &core.c_face,
+            &core.c_region,
+        ] {
             h.write_u64(col.len() as u64);
             for &x in col.iter() {
                 h.write_u64(u64::from(x));
@@ -323,7 +362,16 @@ impl MeshTracker {
         if on == NONE {
             Probe::In
         } else {
-            Probe::On { face: on, rank: if into { 0 } else if leaving { 2 } else { 1 } }
+            Probe::On {
+                face: on,
+                rank: if into {
+                    0
+                } else if leaving {
+                    2
+                } else {
+                    1
+                },
+            }
         }
     }
 
@@ -565,7 +613,14 @@ impl MeshTracker {
     /// The trap check of a mesh walk after a carried step of length `dist` (see [`crate::graze::Hop`]):
     /// `None` to go on, the distance hopped (with the region event when the region changed), or the
     /// walk's end at its limit when less than `tol` of room is left; `Err` when the trap cannot be left.
-    pub(crate) fn graze_check(&self, g: &mut crate::graze::Guard, dist: f64, st: &mut TrackState, room: f64, sc: &mut Scratch) -> Result<crate::graze::Hop, sm_rt_api::LostInfo> {
+    pub(crate) fn graze_check(
+        &self,
+        g: &mut crate::graze::Guard,
+        dist: f64,
+        st: &mut TrackState,
+        room: f64,
+        sc: &mut Scratch,
+    ) -> Result<crate::graze::Hop, sm_rt_api::LostInfo> {
         if !g.trapped(dist, self.tol()) {
             return Ok(None);
         }
@@ -695,7 +750,11 @@ impl MeshTracker {
         st.cell = CellId(other);
         st.region = to_region;
         st.entered_via = Some(face);
-        let end = if to_region == region { StepEnd::CellFace { face, to: CellId(other) } } else { StepEnd::RegionBoundary { surface, face, to_region, to_cell: CellId(other) } };
+        let end = if to_region == region {
+            StepEnd::CellFace { face, to: CellId(other) }
+        } else {
+            StepEnd::RegionBoundary { surface, face, to_region, to_cell: CellId(other) }
+        };
         Ok(Once::Done(Step::new(ex.t, CellId::new(c), region, end)))
     }
 
@@ -716,7 +775,12 @@ impl MeshTracker {
             st.cell = CellId(c);
             st.region = RegionId(self.core.c_region[c as usize]);
             st.entered_via = Some(FaceId(f));
-            let end = StepEnd::RegionBoundary { surface: SurfaceId(self.core.f_surface[fi]), face: FaceId(f), to_region: st.region, to_cell: st.cell };
+            let end = StepEnd::RegionBoundary {
+                surface: SurfaceId(self.core.f_surface[fi]),
+                face: FaceId(f),
+                to_region: st.region,
+                to_cell: st.cell,
+            };
             return Once::Done(Step::new(t, CellId::COMPLEMENT, comp_region, end));
         }
         let mut t_exit = f64::INFINITY;
@@ -749,7 +813,12 @@ impl MeshTracker {
                 r[slot / 2] = -r[slot / 2];
                 st.dir = Vector3::new(r[0], r[1], r[2]);
             }
-            return Once::Done(Step::new(t_exit, CellId::COMPLEMENT, comp_region, StepEnd::Boundary { surface: SurfaceId::NONE, face, action }));
+            return Once::Done(Step::new(
+                t_exit,
+                CellId::COMPLEMENT,
+                comp_region,
+                StepEnd::Boundary { surface: SurfaceId::NONE, face, action },
+            ));
         }
         st.cell = CellId::NONE;
         st.region = RegionId::NONE;
@@ -999,7 +1068,8 @@ impl sm_rt_api::Tracker for MeshTracker {
     }
 
     fn trace_bundle(&self, rays: &[Ray], opts: &TraceOptions) -> Result<TrackBundle> {
-        let blocks: Vec<Result<TrackBundle>> = rays.par_chunks(self.block_size.max(1)).map_init(Scratch::new, |sc, chunk| self.trace_bundle_block(chunk, opts, sc)).collect();
+        let blocks: Vec<Result<TrackBundle>> =
+            rays.par_chunks(self.block_size.max(1)).map_init(Scratch::new, |sc, chunk| self.trace_bundle_block(chunk, opts, sc)).collect();
         let mut out = TrackBundle::new();
         for b in blocks {
             out.append(&b?)?;

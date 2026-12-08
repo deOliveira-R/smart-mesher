@@ -10,8 +10,9 @@ use sm_mesh_api::reference::hex_block;
 use sm_rt::MeshTrackerBuilder;
 use sm_rt_api::stub::{AnalyticWorld, RectLattice};
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, CellId, ComplementPolicy, ComponentId, ComponentKind, FaceAction, FacetInput, HierInput, InstancePolicy, Lattice, LatticeKind,
-    LeafInput, LostCause, MeshInput, Placement, RegionRule, ResponseKind, RtError, Scratch, StepEnd, SurfaceId, TraceOptions, Tracker, TrackerBuilder, WorldSpec,
+    BoundarySpec, BuildInput, BuildOptions, CellId, ComplementPolicy, ComponentId, ComponentKind, FaceAction, FacetInput, HierInput,
+    InstancePolicy, Lattice, LatticeKind, LeafInput, LostCause, MeshInput, Placement, RegionRule, ResponseKind, RtError, Scratch, StepEnd,
+    SurfaceId, TraceOptions, Tracker, TrackerBuilder, WorldSpec,
 };
 use sm_testkit::surf3::mix64;
 use sm_topo_api::Region;
@@ -48,7 +49,12 @@ fn build_world(spec: &WorldSpec, leaves: &[LeafInput<'_>], bnd: &BoundarySpec, o
     MeshTrackerBuilder.build(&BuildInput::Hier(HierInput::new(spec, leaves, bnd)), opts).map(|b| b.0)
 }
 
-fn mesh_leaf<'a>(m: &'a sm_mesh_api::reference::ReferenceMesh, rules: &'a RegionRule, bnd: &'a BoundarySpec, comp: &'a ComplementPolicy) -> LeafInput<'a> {
+fn mesh_leaf<'a>(
+    m: &'a sm_mesh_api::reference::ReferenceMesh,
+    rules: &'a RegionRule,
+    bnd: &'a BoundarySpec,
+    comp: &'a ComplementPolicy,
+) -> LeafInput<'a> {
     LeafInput::Mesh(MeshInput::new(m, rules, bnd, comp))
 }
 
@@ -63,7 +69,13 @@ struct Run {
     steps: usize,
 }
 
-fn run_ray(t: &dyn Tracker, p0: [f64; 3], d: [f64; 3], sc: &mut Scratch, mut each: impl FnMut(&dyn Tracker, &sm_rt_api::TrackState, &sm_rt_api::Step)) -> Run {
+fn run_ray(
+    t: &dyn Tracker,
+    p0: [f64; 3],
+    d: [f64; 3],
+    sc: &mut Scratch,
+    mut each: impl FnMut(&dyn Tracker, &sm_rt_api::TrackState, &sm_rt_api::Step),
+) -> Run {
     let mut r = Run::default();
     let Ok(mut st) = t.init_state(p3(p0), v3(d), None, sc) else {
         r.lost = true;
@@ -101,7 +113,14 @@ fn run_ray(t: &dyn Tracker, p0: [f64; 3], d: [f64; 3], sc: &mut Scratch, mut eac
     r
 }
 
-fn lines(name: &str, n: usize, center: [f64; 3], rho: f64, boxed: ([f64; 3], [f64; 3]), f: impl Fn(&mut Scratch, [f64; 3], [f64; 3], f64, f64) -> (f64, usize) + Sync) -> (f64, usize, usize) {
+fn lines(
+    name: &str,
+    n: usize,
+    center: [f64; 3],
+    rho: f64,
+    boxed: ([f64; 3], [f64; 3]),
+    f: impl Fn(&mut Scratch, [f64; 3], [f64; 3], f64, f64) -> (f64, usize) + Sync,
+) -> (f64, usize, usize) {
     let chunk = 5_000;
     let parts: Vec<(f64, usize, usize)> = (0..n.div_ceil(chunk))
         .into_par_iter()
@@ -143,7 +162,13 @@ fn lattice_world(pw: &PinWorld, nx: u32, ny: u32) -> WorldSpec {
         vec![
             ComponentKind::Leaf { input: 0 },
             ComponentKind::Union { placements: vec![pw.centering()] },
-            ComponentKind::Lattice(Lattice::new(LatticeKind::Rect { pitch: [l, l, l] }, Point3::new(0.0, 0.0, 0.0), [nx, ny, 1], vec![cid(1); (nx * ny) as usize], None)),
+            ComponentKind::Lattice(Lattice::new(
+                LatticeKind::Rect { pitch: [l, l, l] },
+                Point3::new(0.0, 0.0, 0.0),
+                [nx, ny, 1],
+                vec![cid(1); (nx * ny) as usize],
+                None,
+            )),
         ],
         cid(2),
         InstancePolicy::Hierarchical,
@@ -158,7 +183,8 @@ fn acc1_lattice_of_hex_pins_matches_the_analytic_stub() {
     let spec = lattice_world(&pw, 4, 4);
     let t = build_world(&spec, &leaves, &bnd, &BuildOptions::default()).unwrap();
     let l = pw.side;
-    let stub = AnalyticWorld::with_lattice(vec![], RectLattice::new(Point3::new(0.0, 0.0, 0.0), [l, l, l], [4, 4, 1]), vac_actions()).unwrap();
+    let stub =
+        AnalyticWorld::with_lattice(vec![], RectLattice::new(Point3::new(0.0, 0.0, 0.0), [l, l, l], [4, 4, 1]), vac_actions()).unwrap();
     assert_eq!(t.cell_count(), 16 * 27);
     assert_eq!(t.info().prototypes, 1);
     assert_eq!(t.info().copies, 16);
@@ -189,7 +215,11 @@ fn acc1_lattice_of_hex_pins_matches_the_analytic_stub() {
         // goes slot to slot diagonally; the exact stub visits the sliver slot for under `tol`. Both
         // lists drop a slot left again within `tol` (release run, 1 ray in 591248: sliver of 1.07e-7).
         let differ = mine.slots.len() != oracle.slots.len();
-        let (ms, os) = if differ { (drop_slivers(&mine.slots, 1e-6), drop_slivers(&oracle.slots, 1e-6)) } else { (mine.slots.clone(), oracle.slots.clone()) };
+        let (ms, os) = if differ {
+            (drop_slivers(&mine.slots, 1e-6), drop_slivers(&oracle.slots, 1e-6))
+        } else {
+            (mine.slots.clone(), oracle.slots.clone())
+        };
         if ms.len() == os.len() {
             for (a, b) in ms.iter().zip(&os) {
                 // Slot distances agree to 1e-12, or to `tol` when a sliver was dropped.
@@ -232,7 +262,11 @@ fn acc1_prefix_sum_cell_ids_at_first_last_and_a_random_element() {
     for [i, j] in elems {
         let lin = i + 4 * j;
         for k in 0..20 {
-            let local = [0.05 + 1.4 * ((k * 7 % 20) as f64 / 20.0), 0.05 + 1.4 * ((k * 3 % 20) as f64 / 20.0), 0.05 + 1.4 * ((k * 11 % 20) as f64 / 20.0)];
+            let local = [
+                0.05 + 1.4 * ((k * 7 % 20) as f64 / 20.0),
+                0.05 + 1.4 * ((k * 3 % 20) as f64 / 20.0),
+                0.05 + 1.4 * ((k * 11 % 20) as f64 / 20.0),
+            ];
             let g = [i as f64 * l + local[0], j as f64 * l + local[1], local[2]];
             let want = proto.locate(p3(local), None, None, &mut sc).unwrap().cell.0 as usize + lin * 27;
             let got = t.locate(p3(g), None, None, &mut sc).unwrap();
@@ -266,8 +300,20 @@ fn acc2_two_level_lattice_levels_and_path_length() {
         vec![
             ComponentKind::Leaf { input: 0 },
             ComponentKind::Union { placements: vec![pw.centering()] },
-            ComponentKind::Lattice(Lattice::new(LatticeKind::Rect { pitch: [l, l, l] }, Point3::new(-1.5 * l, -1.5 * l, -0.5 * l), [3, 3, 1], vec![cid(1); 9], None)),
-            ComponentKind::Lattice(Lattice::new(LatticeKind::Rect { pitch: [3.0 * l, 3.0 * l, l] }, Point3::new(0.0, 0.0, -0.5 * l), [2, 2, 1], vec![cid(2); 4], None)),
+            ComponentKind::Lattice(Lattice::new(
+                LatticeKind::Rect { pitch: [l, l, l] },
+                Point3::new(-1.5 * l, -1.5 * l, -0.5 * l),
+                [3, 3, 1],
+                vec![cid(1); 9],
+                None,
+            )),
+            ComponentKind::Lattice(Lattice::new(
+                LatticeKind::Rect { pitch: [3.0 * l, 3.0 * l, l] },
+                Point3::new(0.0, 0.0, -0.5 * l),
+                [2, 2, 1],
+                vec![cid(2); 4],
+                None,
+            )),
         ],
         cid(3),
         InstancePolicy::Hierarchical,
@@ -292,7 +338,8 @@ fn acc2_two_level_lattice_levels_and_path_length() {
             let outer = [(mid[0] / (3.0 * l)).floor() as i32, (mid[1] / (3.0 * l)).floor() as i32, 0];
             let local = [mid[0] - f64::from(outer[0]) * 3.0 * l, mid[1] - f64::from(outer[1]) * 3.0 * l];
             let inner = [(local[0] / l).floor() as i32, (local[1] / l).floor() as i32, 0];
-            bad += usize::from(lv[0].lattice != outer || lv[1].lattice != inner || lv[0].instance.get() != (outer[0] + 2 * outer[1]) as usize);
+            bad +=
+                usize::from(lv[0].lattice != outer || lv[1].lattice != inner || lv[0].instance.get() != (outer[0] + 2 * outer[1]) as usize);
         });
         ((run.total - (tout - tin)).abs(), bad + usize::from(run.lost || !run.boundary))
     });
@@ -304,10 +351,20 @@ fn acc2_two_level_lattice_levels_and_path_length() {
 
 // ---- acceptance 3 ----------------------------------------------------------------------
 
-const BOX_TRIS: [[u32; 3]; 12] = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 7, 6], [3, 6, 2], [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]];
+const BOX_TRIS: [[u32; 3]; 12] =
+    [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 7, 6], [3, 6, 2], [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]];
 
 fn box_pts(lo: [f64; 3], hi: [f64; 3]) -> Vec<[f64; 3]> {
-    vec![[lo[0], lo[1], lo[2]], [hi[0], lo[1], lo[2]], [hi[0], hi[1], lo[2]], [lo[0], hi[1], lo[2]], [lo[0], lo[1], hi[2]], [hi[0], lo[1], hi[2]], [hi[0], hi[1], hi[2]], [lo[0], hi[1], hi[2]]]
+    vec![
+        [lo[0], lo[1], lo[2]],
+        [hi[0], lo[1], lo[2]],
+        [hi[0], hi[1], lo[2]],
+        [lo[0], hi[1], lo[2]],
+        [lo[0], lo[1], hi[2]],
+        [hi[0], lo[1], hi[2]],
+        [hi[0], hi[1], hi[2]],
+        [lo[0], hi[1], hi[2]],
+    ]
 }
 
 /// Closed box shell with outward normals (`inward == false`, `vol` inside) or a hole shell whose
@@ -419,7 +476,8 @@ fn acc3_crossed_bars_build_and_a_ray_through_the_crossing_is_lost_overlap() {
     let leaves = [LeafInput::Facets(&a), LeafInput::Facets(&b)];
     let spec = union_world(vec![Placement::new(cid(0), ident()), Placement::new(cid(1), ident())], 2);
     let bnd = BoundarySpec::default();
-    let t = build_world(&spec, &leaves, &bnd, &BuildOptions::default()).expect("no vertex of either bar is inside the other, so the build accepts");
+    let t = build_world(&spec, &leaves, &bnd, &BuildOptions::default())
+        .expect("no vertex of either bar is inside the other, so the build accepts");
     let mut sc = Scratch::new();
     // A point inside both is not resolved by order.
     let loc = t.locate(p3([0.0, 0.0, 0.0]), None, None, &mut sc).unwrap();
@@ -470,7 +528,10 @@ fn world_boundary_default_reflect_and_response() {
     let n = t.face_normal(face, st.pos).unwrap();
     assert!((n.x - 1.0).abs() < 1e-12);
     // Unsupported pieces are typed errors.
-    let rules = BoundarySpec::new(sm_rt_api::BoundaryDef::Reflect, vec![(sm_rt_api::BoundarySelector::FaceSet("x".into()), sm_rt_api::BoundaryDef::Reflect)]);
+    let rules = BoundarySpec::new(
+        sm_rt_api::BoundaryDef::Reflect,
+        vec![(sm_rt_api::BoundarySelector::FaceSet("x".into()), sm_rt_api::BoundaryDef::Reflect)],
+    );
     assert!(matches!(build_world(&spec, &leaves, &rules, &BuildOptions::default()), Err(RtError::Unsupported(_))));
 }
 
@@ -508,9 +569,16 @@ fn rotated_placement_walks_and_normals_rotate() {
     for s in 0..t.surfaces().0.len() {
         let f = t.surface_faces(SurfaceId::new(s))[0];
         let mut best = None;
-        for (k, c) in [rot.apply_point(p3([1.0, 0.0, 0.0])), rot.apply_point(p3([-1.0, 0.0, 0.0])), rot.apply_point(p3([0.0, 0.5, 0.0])), rot.apply_point(p3([0.0, -0.5, 0.0])), p3([0.0, 0.0, 0.25]), p3([0.0, 0.0, -0.25])]
-            .into_iter()
-            .enumerate()
+        for (k, c) in [
+            rot.apply_point(p3([1.0, 0.0, 0.0])),
+            rot.apply_point(p3([-1.0, 0.0, 0.0])),
+            rot.apply_point(p3([0.0, 0.5, 0.0])),
+            rot.apply_point(p3([0.0, -0.5, 0.0])),
+            p3([0.0, 0.0, 0.25]),
+            p3([0.0, 0.0, -0.25]),
+        ]
+        .into_iter()
+        .enumerate()
         {
             if let Ok(nv) = t.face_normal(f, c) {
                 best = Some((k, nv));
@@ -594,7 +662,8 @@ fn acc7_world_bundle_is_thread_count_independent() {
     for threads in [1usize, 4] {
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
         let got = pool.install(|| {
-            let (t, _) = MeshTrackerBuilder.build(&BuildInput::Hier(HierInput::new(&spec, &leaves, &bnd)), &BuildOptions::default()).unwrap();
+            let (t, _) =
+                MeshTrackerBuilder.build(&BuildInput::Hier(HierInput::new(&spec, &leaves, &bnd)), &BuildOptions::default()).unwrap();
             (t.structure_hash(), t.trace_bundle(&rays, &opts).unwrap().content_hash())
         });
         assert_eq!(got, a, "{threads} threads");
@@ -624,7 +693,10 @@ fn world_build_errors_are_typed() {
         let e = build_world(&lat(kind, None), &leaves, &bnd, &opts).err().unwrap();
         assert!(issue_codes(&e).iter().any(|(c, _)| *c == "world.lattice_fit"), "{e:?}");
     }
-    assert!(matches!(build_world(&lat(LatticeKind::Rect { pitch: [l; 3] }, Some(cid(1))), &leaves, &bnd, &opts), Err(RtError::Unsupported(_))));
+    assert!(matches!(
+        build_world(&lat(LatticeKind::Rect { pitch: [l; 3] }, Some(cid(1))), &leaves, &bnd, &opts),
+        Err(RtError::Unsupported(_))
+    ));
     // A pitch smaller than the fill: world.lattice_fit.
     let e = build_world(&lat(LatticeKind::Rect { pitch: [0.9 * l, l, l] }, None), &leaves, &bnd, &opts).err().unwrap();
     assert!(issue_codes(&e).iter().any(|(c, _)| *c == "world.lattice_fit"), "{e:?}");
@@ -649,7 +721,9 @@ fn hier_cache_key_follows_the_spec_leaves_and_boundaries() {
     let (rules, comp, bnd) = (RegionRule::ByVolumeClassification, ComplementPolicy::Outside, BoundarySpec::default());
     let leaves = [mesh_leaf(&pw.mesh, &rules, &bnd, &comp)];
     let opts = BuildOptions::default();
-    let key = |spec: &WorldSpec, b: &BoundarySpec| MeshTrackerBuilder.cache_key(&BuildInput::Hier(HierInput::new(spec, &leaves, b)), &opts).unwrap();
+    let key = |spec: &WorldSpec, b: &BoundarySpec| {
+        MeshTrackerBuilder.cache_key(&BuildInput::Hier(HierInput::new(spec, &leaves, b)), &opts).unwrap()
+    };
     let a = lattice_world(&pw, 2, 2);
     let k = key(&a, &bnd);
     assert_eq!(k, key(&a, &bnd));

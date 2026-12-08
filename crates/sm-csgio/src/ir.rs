@@ -77,7 +77,8 @@ impl Surf {
     /// # Errors
     /// [`ImportError::Invalid`] for a zero normal.
     pub fn plane(point: [f64; 3], normal: [f64; 3]) -> Result<Self, ImportError> {
-        let frame = Frame::from_z(Point3::new(point[0], point[1], point[2]), Vector3::new(normal[0], normal[1], normal[2])).map_err(geom_err)?;
+        let frame =
+            Frame::from_z(Point3::new(point[0], point[1], point[2]), Vector3::new(normal[0], normal[1], normal[2])).map_err(geom_err)?;
         Ok(Self::new(SurfaceDef::Plane(Plane { frame })))
     }
     /// The sphere of radius `r` about `c`; the negative side is the inside.
@@ -375,7 +376,11 @@ impl HexLattice {
             HexOrientation::X => (self.pitch * (q + r / 2.0), self.pitch * s * r),
             HexOrientation::Y => (self.pitch * s * q, self.pitch * (r + q / 2.0)),
         };
-        let z = if self.z_pitch.is_finite() { self.center[2] + self.z_pitch * (f64::from(k) + 0.5 - f64::from(self.n_axial) / 2.0) } else { self.center[2] };
+        let z = if self.z_pitch.is_finite() {
+            self.center[2] + self.z_pitch * (f64::from(k) + 0.5 - f64::from(self.n_axial) / 2.0)
+        } else {
+            self.center[2]
+        };
         [self.center[0] + x, self.center[1] + y, z]
     }
 
@@ -437,7 +442,15 @@ pub struct CsgIr {
 impl CsgIr {
     /// An empty deck rooted at universe `root_universe`.
     pub fn new(root_universe: u32) -> Self {
-        Self { surfaces: BTreeMap::new(), cells: BTreeMap::new(), lattices: BTreeMap::new(), hex_lattices: BTreeMap::new(), materials: BTreeMap::new(), root_universe, dropped: Vec::new() }
+        Self {
+            surfaces: BTreeMap::new(),
+            cells: BTreeMap::new(),
+            lattices: BTreeMap::new(),
+            hex_lattices: BTreeMap::new(),
+            materials: BTreeMap::new(),
+            root_universe,
+            dropped: Vec::new(),
+        }
     }
 
     /// Hash of the hexagonal-lattice section: `None` for a deck without hex lattices (the section

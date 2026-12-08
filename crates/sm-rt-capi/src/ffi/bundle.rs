@@ -42,16 +42,32 @@ fn options(o: Option<&SmrtTraceOpts>) -> Result<TraceOptions, Fail> {
 ///
 /// # Safety
 /// The pointer contract of `smrt_trace_bundle` for `tracker`, `rays` and `opts`.
-unsafe fn trace(tracker: *const SmrtTracker, n: i64, rays: *const SmrtRays, block_size: i64, opts: *const SmrtTraceOpts) -> Result<TrackBundle, Fail> {
+unsafe fn trace(
+    tracker: *const SmrtTracker,
+    n: i64,
+    rays: *const SmrtRays,
+    block_size: i64,
+    opts: *const SmrtTraceOpts,
+) -> Result<TrackBundle, Fail> {
     // SAFETY: caller contract above.
     let (t, r) = unsafe { (shared(tracker, "tracker")?, shared(rays, "rays")?) };
     // SAFETY: `opts` is null or valid for a read by the caller contract.
     let topts = options(unsafe { opts.as_ref() })?;
     let n = usize::try_from(n).map_err(|_| Fail::bad("negative ray count"))?;
     // SAFETY: each column is valid for `n` reads by the caller contract.
-    let cols = unsafe { [column(r.x, n, "rays.x")?, column(r.y, n, "rays.y")?, column(r.z, n, "rays.z")?, column(r.u, n, "rays.u")?, column(r.v, n, "rays.v")?, column(r.w, n, "rays.w")?] };
-    let list: Vec<Ray> =
-        (0..n).map(|i| Ray { origin: Point3::new(cols[0][i], cols[1][i], cols[2][i]), dir: Vector3::new(cols[3][i], cols[4][i], cols[5][i]) }).collect();
+    let cols = unsafe {
+        [
+            column(r.x, n, "rays.x")?,
+            column(r.y, n, "rays.y")?,
+            column(r.z, n, "rays.z")?,
+            column(r.u, n, "rays.u")?,
+            column(r.v, n, "rays.v")?,
+            column(r.w, n, "rays.w")?,
+        ]
+    };
+    let list: Vec<Ray> = (0..n)
+        .map(|i| Ray { origin: Point3::new(cols[0][i], cols[1][i], cols[2][i]), dir: Vector3::new(cols[3][i], cols[4][i], cols[5][i]) })
+        .collect();
     let tr = &*t.inner;
     if block_size <= 0 {
         return Ok(tr.trace_bundle(&list, &topts)?);

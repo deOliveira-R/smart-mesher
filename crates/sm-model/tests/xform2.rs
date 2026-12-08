@@ -5,7 +5,9 @@ mod common;
 use common::*;
 use core::f64::consts::PI;
 use sm_core::{EntityId, EntityKind};
-use sm_model::{Anchor, AxisName, AxisSpec, CreateBrick, CreateCylinder, CreateSpherePart, MoveTarget, MoveTo, Octants, PointSpec, Rotate, RotateAbout};
+use sm_model::{
+    Anchor, AxisName, AxisSpec, CreateBrick, CreateCylinder, CreateSpherePart, MoveTarget, MoveTo, Octants, PointSpec, Rotate, RotateAbout,
+};
 use sm_op_api::Session;
 
 fn vol(n: u64) -> EntityId {
@@ -104,7 +106,8 @@ fn move_to_refuses_meshed_volumes_and_bad_targets() {
     run(&mut s, &brick_at([0.0; 3])).expect("brick");
     run(&mut s, &FakeMesh { volume: vol(1) }).expect("mesh");
     let before = s.state().hash();
-    let e = run(&mut s, &move_to(vec![vol(1)], MoveTarget::Point(PointSpec { x: Some(1.0), ..Default::default() }), None)).expect_err("meshed");
+    let e =
+        run(&mut s, &move_to(vec![vol(1)], MoveTarget::Point(PointSpec { x: Some(1.0), ..Default::default() }), None)).expect_err("meshed");
     assert!(format!("{e:?}").contains("mesh.delete first"), "{e:?}");
     assert_eq!(s.state().hash(), before);
     let mut s = session(cell_complex);
@@ -124,15 +127,24 @@ fn move_to_refuses_meshed_volumes_and_bad_targets() {
 fn move_to_json_forms_decode() {
     let s = session(cell_complex);
     let reg = s.engine().registry();
-    let rec = sm_op_api::OpRecord::new("model.move_to", 1, serde_json::json!({"entities": ["TopoVolume#1"], "to": {"x": 10}, "anchor": "bbox_center"})).expect("record");
+    let rec = sm_op_api::OpRecord::new(
+        "model.move_to",
+        1,
+        serde_json::json!({"entities": ["TopoVolume#1"], "to": {"x": 10}, "anchor": "bbox_center"}),
+    )
+    .expect("record");
     let op = reg.decode(&rec).expect("partial point target");
     assert_eq!(op.encode().expect("encode")["anchor"], serde_json::json!("bbox_center"));
-    let rec = sm_op_api::OpRecord::new("model.move_to", 1, serde_json::json!({"entities": ["TopoVolume#1"], "to": "TopoVertex#3"})).expect("record");
+    let rec = sm_op_api::OpRecord::new("model.move_to", 1, serde_json::json!({"entities": ["TopoVolume#1"], "to": "TopoVertex#3"}))
+        .expect("record");
     reg.decode(&rec).expect("entity target");
-    let rec = sm_op_api::OpRecord::new("model.move_to", 1, serde_json::json!({"entities": ["TopoVolume#1"], "to": [1, 2, 3]})).expect("record");
+    let rec =
+        sm_op_api::OpRecord::new("model.move_to", 1, serde_json::json!({"entities": ["TopoVolume#1"], "to": [1, 2, 3]})).expect("record");
     reg.decode(&rec).expect("coordinate target");
     // Nulls cannot be recorded at all, so the array-with-null form of the draft is unreachable.
-    assert!(sm_op_api::OpRecord::new("model.move_to", 1, serde_json::json!({"entities": ["TopoVolume#1"], "to": [1, null, null]})).is_err());
+    assert!(
+        sm_op_api::OpRecord::new("model.move_to", 1, serde_json::json!({"entities": ["TopoVolume#1"], "to": [1, null, null]})).is_err()
+    );
 }
 
 fn cube2() -> CreateBrick {
@@ -146,7 +158,14 @@ fn rotate_about_a_vertex_pair_permutes_the_corners() {
         run(&mut s, &cube2()).expect("cube");
         let before = vertex_points(&s);
         // The body diagonal from vertex 0 (-1,-1,-1) to vertex 7 (1,1,1).
-        let op = RotateAbout { entities: vec![vol(1)], angle_deg: 120.0, axis: None, origin: None, vertices: Some([id(EntityKind::TopoVertex, 1), id(EntityKind::TopoVertex, 8)]), face: None };
+        let op = RotateAbout {
+            entities: vec![vol(1)],
+            angle_deg: 120.0,
+            axis: None,
+            origin: None,
+            vertices: Some([id(EntityKind::TopoVertex, 1), id(EntityKind::TopoVertex, 8)]),
+            face: None,
+        };
         run(&mut s, &op).expect("rotate");
         let after = vertex_points(&s);
         assert!(same_set(before.clone(), after.clone(), 1e-12), "vertex set is unchanged");
@@ -169,7 +188,8 @@ fn rotate_about_a_face_normal() {
         run(&mut s, &cube2()).expect("cube");
         let before = vertex_points(&s);
         let top = id(EntityKind::TopoFace, 6);
-        let op = |angle| RotateAbout { entities: vec![vol(1)], angle_deg: angle, axis: None, origin: None, vertices: None, face: Some(top) };
+        let op =
+            |angle| RotateAbout { entities: vec![vol(1)], angle_deg: angle, axis: None, origin: None, vertices: None, face: Some(top) };
         run(&mut s, &op(90.0)).expect("90");
         assert!(same_set(before.clone(), vertex_points(&s), 1e-12), "the cube maps onto itself");
         run(&mut s, &op(-45.0)).expect("-45");
@@ -182,7 +202,18 @@ fn rotate_about_a_face_normal() {
         // A right-hand sense: rotating +90 about +z sends +x to +y.
         let mut s = session(factory);
         run(&mut s, &cube2()).expect("cube");
-        run(&mut s, &RotateAbout { entities: vec![vol(1)], angle_deg: 90.0, axis: None, origin: None, vertices: None, face: Some(id(EntityKind::TopoFace, 2)) }).expect("about +x");
+        run(
+            &mut s,
+            &RotateAbout {
+                entities: vec![vol(1)],
+                angle_deg: 90.0,
+                axis: None,
+                origin: None,
+                vertices: None,
+                face: Some(id(EntityKind::TopoFace, 2)),
+            },
+        )
+        .expect("about +x");
         // Face 2 is +x: rotating about +x by 90 sends +y to +z, so vertex 0 (-1,-1,-1) goes to (-1, 1, -1).
         let p = vertex_points(&s)[0];
         assert!((p[0] + 1.0).abs() < 1e-12 && (p[1] - 1.0).abs() < 1e-12 && (p[2] + 1.0).abs() < 1e-12, "{p:?}");
@@ -196,15 +227,36 @@ fn rotate_about_a_curved_face_uses_the_surface_normal() {
         run(&mut s, &CreateCylinder { height: 2.0, radius: 1.0, center: Some([3.0, 0.0, 0.0]) }).expect("cylinder");
         let before = model(&s).topo().volume_moments(vol(1)).expect("m").centroid().expect("c");
         // The top cap (face 2) is planar: rotating about its normal keeps the cylinder in place.
-        run(&mut s, &RotateAbout { entities: vec![vol(1)], angle_deg: 37.0, axis: None, origin: None, vertices: None, face: Some(id(EntityKind::TopoFace, 2)) }).expect("cap");
+        run(
+            &mut s,
+            &RotateAbout {
+                entities: vec![vol(1)],
+                angle_deg: 37.0,
+                axis: None,
+                origin: None,
+                vertices: None,
+                face: Some(id(EntityKind::TopoFace, 2)),
+            },
+        )
+        .expect("cap");
         let after = model(&s).topo().volume_moments(vol(1)).expect("m").centroid().expect("c");
         assert!((before - after).norm() < 1e-12);
         clean(&s);
         // A hemisphere's curved face: rotate about its normal at the centroid projection.
         let mut s = session(factory);
-        run(&mut s, &CreateSpherePart { radius: 2.0, inner: None, octants: Some(Octants { x: None, y: None, z: Some(sm_model::HalfSpace::Positive) }), center: None }).expect("hemisphere");
+        run(
+            &mut s,
+            &CreateSpherePart {
+                radius: 2.0,
+                inner: None,
+                octants: Some(Octants { x: None, y: None, z: Some(sm_model::HalfSpace::Positive) }),
+                center: None,
+            },
+        )
+        .expect("hemisphere");
         let curved = id(EntityKind::TopoFace, 1);
-        run(&mut s, &RotateAbout { entities: vec![vol(1)], angle_deg: 10.0, axis: None, origin: None, vertices: None, face: Some(curved) }).expect("curved face");
+        run(&mut s, &RotateAbout { entities: vec![vol(1)], angle_deg: 10.0, axis: None, origin: None, vertices: None, face: Some(curved) })
+            .expect("curved face");
         clean(&s);
     });
 }
@@ -216,12 +268,35 @@ fn rotate_about_axis_z_equals_model_rotate() {
         run(&mut a, &brick_at([1.0, 2.0, 3.0])).expect("brick");
         let mut b = session(factory);
         run(&mut b, &brick_at([1.0, 2.0, 3.0])).expect("brick");
-        run(&mut a, &RotateAbout { entities: vec![vol(1)], angle_deg: 33.0, axis: Some(AxisSpec::Name(AxisName::Z)), origin: None, vertices: None, face: None }).expect("named");
+        run(
+            &mut a,
+            &RotateAbout {
+                entities: vec![vol(1)],
+                angle_deg: 33.0,
+                axis: Some(AxisSpec::Name(AxisName::Z)),
+                origin: None,
+                vertices: None,
+                face: None,
+            },
+        )
+        .expect("named");
         run(&mut b, &Rotate { entities: vec![vol(1)], axis: [0.0, 0.0, 1.0], angle_deg: 33.0, origin: None }).expect("rotate");
         assert_eq!(a.state().hash(), b.state().hash());
         // A vector axis with an origin equals model.rotate too.
-        run(&mut a, &RotateAbout { entities: vec![vol(1)], angle_deg: 10.0, axis: Some(AxisSpec::Vector([1.0, 1.0, 0.0])), origin: Some([1.0, 0.0, 0.0]), vertices: None, face: None }).expect("vector");
-        run(&mut b, &Rotate { entities: vec![vol(1)], axis: [1.0, 1.0, 0.0], angle_deg: 10.0, origin: Some([1.0, 0.0, 0.0]) }).expect("rotate");
+        run(
+            &mut a,
+            &RotateAbout {
+                entities: vec![vol(1)],
+                angle_deg: 10.0,
+                axis: Some(AxisSpec::Vector([1.0, 1.0, 0.0])),
+                origin: Some([1.0, 0.0, 0.0]),
+                vertices: None,
+                face: None,
+            },
+        )
+        .expect("vector");
+        run(&mut b, &Rotate { entities: vec![vol(1)], axis: [1.0, 1.0, 0.0], angle_deg: 10.0, origin: Some([1.0, 0.0, 0.0]) })
+            .expect("rotate");
         assert_eq!(a.state().hash(), b.state().hash());
         // Move and move_to agree when the delta is the same.
         let c = centroid(&a, vol(1));
@@ -241,17 +316,52 @@ fn rotate_about_needs_exactly_one_form() {
         // none
         RotateAbout { entities: vec![vol(1)], angle_deg: 1.0, axis: None, origin: None, vertices: None, face: None },
         // two
-        RotateAbout { entities: vec![vol(1)], angle_deg: 1.0, axis: Some(AxisSpec::Name(AxisName::X)), origin: None, vertices: Some([v(1), v(2)]), face: None },
-        RotateAbout { entities: vec![vol(1)], angle_deg: 1.0, axis: None, origin: None, vertices: Some([v(1), v(2)]), face: Some(id(EntityKind::TopoFace, 1)) },
+        RotateAbout {
+            entities: vec![vol(1)],
+            angle_deg: 1.0,
+            axis: Some(AxisSpec::Name(AxisName::X)),
+            origin: None,
+            vertices: Some([v(1), v(2)]),
+            face: None,
+        },
+        RotateAbout {
+            entities: vec![vol(1)],
+            angle_deg: 1.0,
+            axis: None,
+            origin: None,
+            vertices: Some([v(1), v(2)]),
+            face: Some(id(EntityKind::TopoFace, 1)),
+        },
         // zero axis
-        RotateAbout { entities: vec![vol(1)], angle_deg: 1.0, axis: Some(AxisSpec::Vector([0.0; 3])), origin: None, vertices: None, face: None },
+        RotateAbout {
+            entities: vec![vol(1)],
+            angle_deg: 1.0,
+            axis: Some(AxisSpec::Vector([0.0; 3])),
+            origin: None,
+            vertices: None,
+            face: None,
+        },
         // coincident vertices
         RotateAbout { entities: vec![vol(1)], angle_deg: 1.0, axis: None, origin: None, vertices: Some([v(3), v(3)]), face: None },
         // wrong kinds
-        RotateAbout { entities: vec![vol(1)], angle_deg: 1.0, axis: None, origin: None, vertices: Some([v(1), id(EntityKind::TopoFace, 1)]), face: None },
+        RotateAbout {
+            entities: vec![vol(1)],
+            angle_deg: 1.0,
+            axis: None,
+            origin: None,
+            vertices: Some([v(1), id(EntityKind::TopoFace, 1)]),
+            face: None,
+        },
         RotateAbout { entities: vec![vol(1)], angle_deg: 1.0, axis: None, origin: None, vertices: None, face: Some(v(1)) },
         // non-finite angle through a huge value is allowed; infinity is not encodable, so use an unknown face
-        RotateAbout { entities: vec![vol(1)], angle_deg: 1.0, axis: None, origin: None, vertices: None, face: Some(id(EntityKind::TopoFace, 99)) },
+        RotateAbout {
+            entities: vec![vol(1)],
+            angle_deg: 1.0,
+            axis: None,
+            origin: None,
+            vertices: None,
+            face: Some(id(EntityKind::TopoFace, 99)),
+        },
     ];
     for (i, op) in ops.iter().enumerate() {
         let e = run(&mut s, op).expect_err("refused");
@@ -269,7 +379,18 @@ fn rotate_about_a_scaled_and_reflected_cube_still_works() {
         let mut s = session(factory);
         run(&mut s, &cube2()).expect("cube");
         run(&mut s, &sm_model::Reflect { entities: vec![vol(1)], normal: [1.0, 2.0, 3.0], origin: None }).expect("reflect");
-        run(&mut s, &RotateAbout { entities: vec![vol(1)], angle_deg: PI, axis: None, origin: None, vertices: Some([id(EntityKind::TopoVertex, 1), id(EntityKind::TopoVertex, 8)]), face: None }).expect("rotate");
+        run(
+            &mut s,
+            &RotateAbout {
+                entities: vec![vol(1)],
+                angle_deg: PI,
+                axis: None,
+                origin: None,
+                vertices: Some([id(EntityKind::TopoVertex, 1), id(EntityKind::TopoVertex, 8)]),
+                face: None,
+            },
+        )
+        .expect("rotate");
         clean(&s);
         assert!(worst_outwardness(&s) > 0.0);
     });

@@ -100,7 +100,16 @@ fn fast_and_full_validation_build_the_same_mesh() {
             for j in 0..3usize {
                 for i in 0..3usize {
                     let ix = |i: usize, j: usize, k: usize| VertexIx::new((k * 4 + j) * 4 + i);
-                    let vs = [ix(i, j, k), ix(i + 1, j, k), ix(i + 1, j + 1, k), ix(i, j + 1, k), ix(i, j, k + 1), ix(i + 1, j, k + 1), ix(i + 1, j + 1, k + 1), ix(i, j + 1, k + 1)];
+                    let vs = [
+                        ix(i, j, k),
+                        ix(i + 1, j, k),
+                        ix(i + 1, j + 1, k),
+                        ix(i, j + 1, k),
+                        ix(i, j, k + 1),
+                        ix(i + 1, j, k + 1),
+                        ix(i + 1, j + 1, k + 1),
+                        ix(i, j + 1, k + 1),
+                    ];
                     let c = b.add_cell_from_vertices(CellShape::Hex, &vs).unwrap();
                     b.set_class(MeshEntityRef::Cell(c.cell), vol).unwrap();
                 }
@@ -108,7 +117,8 @@ fn fast_and_full_validation_build_the_same_mesh() {
         }
         for f in 0..b.face_count() {
             if b.face_degree(FaceIx::new(f)) == 1 {
-                b.set_class(MeshEntityRef::Face(FaceIx::new(f)), Classification::on(EntityId::new(EntityKind::TopoFace, 1).unwrap())).unwrap();
+                b.set_class(MeshEntityRef::Face(FaceIx::new(f)), Classification::on(EntityId::new(EntityKind::TopoFace, 1).unwrap()))
+                    .unwrap();
             }
         }
         b.finish(&mut SerialAlloc::new())

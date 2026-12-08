@@ -23,7 +23,10 @@ use csg::*;
 use serde_json::Value;
 use sm_core::Point3;
 use sm_rt::{MeshTrackerBuilder, WorldTracker};
-use sm_rt_api::{BoundarySpec, BuildInput, BuildOptions, ComponentId, ComponentKind, CsgLeafInput, HierInput, InstancePolicy, Lattice, LatticeKind, LeafInput, Scratch, Tracker, WorldSpec};
+use sm_rt_api::{
+    BoundarySpec, BuildInput, BuildOptions, ComponentId, ComponentKind, CsgLeafInput, HierInput, InstancePolicy, Lattice, LatticeKind,
+    LeafInput, Scratch, Tracker, WorldSpec,
+};
 
 fn oracle(name: &str) -> Value {
     let p = format!("{}/tests/fixtures/openmc_hex/{name}/oracle.json", env!("CARGO_MANIFEST_DIR"));
@@ -46,7 +49,8 @@ fn world(o: &Value, kind_x: bool) -> WorldTracker {
     let c00 = probe.element_center([-(n - 1), -(n - 1), 0]);
     let origin = p3(f(&c[0]) + c00.x, f(&c[1]) + c00.y, 0.0);
     // Leaves: one per OpenMC element (radius of its universe), then the pad.
-    let mut leaves: Vec<Fx> = elements.iter().map(|e| hex::hex_pin(kind_x, pitch, f(&e["radius"]), zh, &format!("u{}", e["universe"]))).collect();
+    let mut leaves: Vec<Fx> =
+        elements.iter().map(|e| hex::hex_pin(kind_x, pitch, f(&e["radius"]), zh, &format!("u{}", e["universe"]))).collect();
     leaves.push(hex::hex_pin(kind_x, pitch, 0.3, zh, "pad"));
     let pad = elements.len() as u32;
     let mut fills = vec![ComponentId(pad); (side * side) as usize];
@@ -58,7 +62,8 @@ fn world(o: &Value, kind_x: bool) -> WorldTracker {
     comps.push(ComponentKind::Lattice(Lattice::new(kind, origin, [side as u32, side as u32, 1], fills, None)));
     let spec = WorldSpec::new(comps, ComponentId(leaves.len() as u32), InstancePolicy::Auto);
     let bnd = BoundarySpec::default();
-    let ins: Vec<LeafInput<'_>> = leaves.iter().map(|l| LeafInput::Csg(CsgLeafInput::new(&l.store, &l.cells, l.bounds, &l.complement))).collect();
+    let ins: Vec<LeafInput<'_>> =
+        leaves.iter().map(|l| LeafInput::Csg(CsgLeafInput::new(&l.store, &l.cells, l.bounds, &l.complement))).collect();
     let h = HierInput::new(&spec, &ins, &bnd);
     MeshTrackerBuilder.build_world(&BuildInput::Hier(h), &BuildOptions::default()).expect("world").0
 }
@@ -94,7 +99,8 @@ fn compare(o: &Value, w: &WorldTracker, x_rows: bool, only: &str) -> Cmp {
         (-(n - 1)..n).any(|a| {
             (-(n - 1)..n).any(|b| {
                 let c = probe.element_center([a, b, 0]);
-                let sd = hex::flats(x_rows).iter().map(|f| ((q.x - c.x) * f[0] + (q.y - c.y) * f[1]).abs()).fold(0.0, f64::max) - 0.5 * pitch;
+                let sd =
+                    hex::flats(x_rows).iter().map(|f| ((q.x - c.x) * f[0] + (q.y - c.y) * f[1]).abs()).fold(0.0, f64::max) - 0.5 * pitch;
                 sd.abs() < 2.0 * tol
             })
         })

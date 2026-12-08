@@ -38,9 +38,7 @@ fn owner_of(s: &Skin, t: usize) -> Option<EntityId> {
 
 /// Triangles whose three vertices all have `x == v`.
 fn tris_at_x(s: &Skin, v: f64) -> Vec<usize> {
-    (0..s.tri_count())
-        .filter(|&t| (0..3).all(|k| s.positions[s.indices[t * 3 + k] as usize * 3] == v))
-        .collect()
+    (0..s.tri_count()).filter(|&t| (0..3).all(|k| s.positions[s.indices[t * 3 + k] as usize * 3] == v)).collect()
 }
 
 #[test]
@@ -278,7 +276,10 @@ fn scene_reports_model_meshes_and_colors() {
     let m = &sc["meshes"][0];
     assert_eq!(m["id"], mid.to_string());
     let faces = mesh_of(&r, mid).face_count() as u64;
-    assert_eq!((m["dim"].as_u64(), m["cells"].as_u64(), m["facets"].as_u64(), m["nodes"].as_u64()), (Some(3), Some(16), Some(faces), Some(45)));
+    assert_eq!(
+        (m["dim"].as_u64(), m["cells"].as_u64(), m["facets"].as_u64(), m["nodes"].as_u64()),
+        (Some(3), Some(16), Some(faces), Some(45))
+    );
     assert_eq!(m["bbox"], json!([[0.0, 0.0, 0.0], [4.0, 2.0, 2.0]]));
     assert_eq!(m["digest"].as_str().map(str::len), Some(64));
     assert_eq!(m["derived_from"], json!([]));

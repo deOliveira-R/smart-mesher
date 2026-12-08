@@ -43,9 +43,14 @@ fn check_points(fname: &str, f: &lattice::LatticeFixture, iters: u32) {
             }
             let mut r = req(m, sched, iters, false);
             r.tolerance = 0.0;
-            let base = check_f64_bits(3, 4, |t| pool(t, || flat(&run(f, &r).points))).unwrap_or_else(|e| panic!("{fname} {mname} {sched:?}: {e}"));
+            let base =
+                check_f64_bits(3, 4, |t| pool(t, || flat(&run(f, &r).points))).unwrap_or_else(|e| panic!("{fname} {mname} {sched:?}: {e}"));
             let default = flat(&run(f, &r).points);
-            assert_eq!(base.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), default.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), "{fname} {mname} {sched:?}: default pool");
+            assert_eq!(
+                base.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                default.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                "{fname} {mname} {sched:?}: default pool"
+            );
         }
     }
 }

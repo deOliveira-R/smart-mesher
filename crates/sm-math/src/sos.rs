@@ -82,10 +82,7 @@ fn gen_matchings(n: usize) -> Vec<Matching> {
             for (i, &c) in cur.iter().enumerate() {
                 cells[i] = c;
             }
-            out.push(Matching {
-                cells,
-                k: cur.len() as u8,
-            });
+            out.push(Matching { cells, k: cur.len() as u8 });
             return;
         }
         rec(r + 1, n, used, cur, out);
@@ -130,10 +127,7 @@ fn ordered_matchings(n: usize, pos: &[usize; 5]) -> &'static [Matching] {
         let mut keyed: Vec<(u32, Matching)> = matchings(n)
             .iter()
             .map(|m| {
-                let key = m.cells[..m.k as usize]
-                    .iter()
-                    .map(|&(r, c)| 1u32 << (pos[r as usize] * cols + c as usize))
-                    .sum();
+                let key = m.cells[..m.k as usize].iter().map(|&(r, c)| 1u32 << (pos[r as usize] * cols + c as usize)).sum();
                 (key, *m)
             })
             .collect();
@@ -168,10 +162,7 @@ fn sos_sign(entries: &[Expansion], ids: &[u64]) -> Result<Sign, SosError> {
             rows_used |= 1 << r;
             cols_used |= 1 << c;
             parity += r as usize + c as usize;
-            parity += cells[i + 1..]
-                .iter()
-                .filter(|&&(r2, c2)| r2 > r && c2 < c)
-                .count();
+            parity += cells[i + 1..].iter().filter(|&&(r2, c2)| r2 > r && c2 < c).count();
         }
         let mut rows = [0usize; 5];
         let mut nr = 0;
@@ -199,20 +190,8 @@ fn sos_sign(entries: &[Expansion], ids: &[u64]) -> Result<Sign, SosError> {
 /// Exact determinant of the submatrix of `[entries | 1]` on `rows` x `cols` (column index
 /// `stride` is the constant column), by Laplace expansion on the first column.
 /// Builds no per-minor matrices; dimensions are at most 5.
-fn det_minor(
-    entries: &[Expansion],
-    stride: usize,
-    one: &Expansion,
-    rows: &[usize],
-    cols: &[usize],
-) -> Expansion {
-    let get = |r: usize, c: usize| -> &Expansion {
-        if c == stride {
-            one
-        } else {
-            &entries[r * stride + c]
-        }
-    };
+fn det_minor(entries: &[Expansion], stride: usize, one: &Expansion, rows: &[usize], cols: &[usize]) -> Expansion {
+    let get = |r: usize, c: usize| -> &Expansion { if c == stride { one } else { &entries[r * stride + c] } };
     match rows.len() {
         0 => return Expansion::from_f64(1.0),
         1 => return get(rows[0], cols[0]).clone(),
@@ -233,11 +212,7 @@ fn det_minor(
             }
         }
         let term = e.mul(&det_minor(entries, stride, one, &sub[..k], &cols[1..]));
-        acc = if i % 2 == 0 {
-            acc.add(&term)
-        } else {
-            acc.sub(&term)
-        };
+        acc = if i % 2 == 0 { acc.add(&term) } else { acc.sub(&term) };
     }
     acc
 }
@@ -251,18 +226,11 @@ fn lift2(p: [f64; 2]) -> Expansion {
 }
 
 fn lift3(p: Point3) -> Expansion {
-    ex(p.x)
-        .square()
-        .add(&ex(p.y).square())
-        .add(&ex(p.z).square())
+    ex(p.x).square().add(&ex(p.y).square()).add(&ex(p.z).square())
 }
 
 /// [`orient2d`] that never returns zero: ties are broken by symbolic perturbation.
-pub fn orient2d_sos(
-    a: Tagged<[f64; 2]>,
-    b: Tagged<[f64; 2]>,
-    c: Tagged<[f64; 2]>,
-) -> Result<Sign, SosError> {
+pub fn orient2d_sos(a: Tagged<[f64; 2]>, b: Tagged<[f64; 2]>, c: Tagged<[f64; 2]>) -> Result<Sign, SosError> {
     let s = orient2d(a.point, b.point, c.point);
     if !s.is_zero() {
         return Ok(s);
@@ -275,12 +243,7 @@ pub fn orient2d_sos(
 }
 
 /// [`orient3d`] that never returns zero: ties are broken by symbolic perturbation.
-pub fn orient3d_sos(
-    a: Tagged<Point3>,
-    b: Tagged<Point3>,
-    c: Tagged<Point3>,
-    d: Tagged<Point3>,
-) -> Result<Sign, SosError> {
+pub fn orient3d_sos(a: Tagged<Point3>, b: Tagged<Point3>, c: Tagged<Point3>, d: Tagged<Point3>) -> Result<Sign, SosError> {
     let s = orient3d(a.point, b.point, c.point, d.point);
     if !s.is_zero() {
         return Ok(s);
@@ -293,12 +256,7 @@ pub fn orient3d_sos(
 }
 
 /// [`incircle`] that never returns zero: ties are broken by symbolic perturbation.
-pub fn incircle_sos(
-    a: Tagged<[f64; 2]>,
-    b: Tagged<[f64; 2]>,
-    c: Tagged<[f64; 2]>,
-    d: Tagged<[f64; 2]>,
-) -> Result<Sign, SosError> {
+pub fn incircle_sos(a: Tagged<[f64; 2]>, b: Tagged<[f64; 2]>, c: Tagged<[f64; 2]>, d: Tagged<[f64; 2]>) -> Result<Sign, SosError> {
     let s = incircle(a.point, b.point, c.point, d.point);
     if !s.is_zero() {
         return Ok(s);
@@ -344,10 +302,7 @@ struct Mono {
     k: u8,
 }
 
-const EMPTY_MONO: Mono = Mono {
-    cells: [(0, 0); 3],
-    k: 0,
-};
+const EMPTY_MONO: Mono = Mono { cells: [(0, 0); 3], k: 0 };
 
 /// All non-empty matchings of the 4 x 3 grid, in enumeration order.
 const fn all_monos() -> [Mono; NM3] {
@@ -473,12 +428,7 @@ fn coord(p: &Point3, c: usize) -> f64 {
 /// Every minor of the perturbed determinant is a 3 x 3 determinant of the projected points
 /// (an exact `orient2d`), a coordinate difference, or the constant 1, so no expansion
 /// arithmetic is needed.
-pub fn orient3d_sos_noalloc(
-    a: Tagged<Point3>,
-    b: Tagged<Point3>,
-    c: Tagged<Point3>,
-    d: Tagged<Point3>,
-) -> Result<Sign, SosError> {
+pub fn orient3d_sos_noalloc(a: Tagged<Point3>, b: Tagged<Point3>, c: Tagged<Point3>, d: Tagged<Point3>) -> Result<Sign, SosError> {
     let s = orient3d(a.point, b.point, c.point, d.point);
     if !s.is_zero() {
         return Ok(s);
@@ -509,10 +459,7 @@ pub fn orient3d_sos_noalloc(
             rows_used |= 1 << r;
             cols_used |= 1 << c;
             parity += r as usize + c as usize;
-            parity += cells[i + 1..]
-                .iter()
-                .filter(|&&(r2, c2)| r2 > r && c2 < c)
-                .count();
+            parity += cells[i + 1..].iter().filter(|&&(r2, c2)| r2 > r && c2 < c).count();
         }
         let mut rows = [0usize; 4];
         let mut nr = 0;

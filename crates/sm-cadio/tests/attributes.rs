@@ -8,10 +8,10 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use sm_core::EntityId;
+use sm_engine::{DiagnosticPolicy, Verbosity};
 use sm_layer_api::ModelLayer;
 use sm_model_api::Domain;
 use sm_op_api::Diagnostic;
-use sm_engine::{DiagnosticPolicy, Verbosity};
 use sm_server::{ApplyOptions, Workspace, standard};
 
 fn data(name: &str) -> Vec<u8> {
@@ -104,11 +104,35 @@ fn imports_without_the_option_are_unchanged() {
     assert!(groups(&a).is_empty() && model(&a).colors().count() == 0);
     assert!(!has(&da, "step.attr_groups"));
     // The recorded op is the same JSON as before the option existed.
-    let op = serde_json::to_value(sm_cadio::ImportStep { source: sm_cadio::Source::inline(&bytes), name: None, to_unit: None, assume_unit: None, weld_tol: None, solids: None, sheets: None, check: None, attributes: None, repair: None }).expect("json");
+    let op = serde_json::to_value(sm_cadio::ImportStep {
+        source: sm_cadio::Source::inline(&bytes),
+        name: None,
+        to_unit: None,
+        assume_unit: None,
+        weld_tol: None,
+        solids: None,
+        sheets: None,
+        check: None,
+        attributes: None,
+        repair: None,
+    })
+    .expect("json");
     assert!(op.get("attributes").is_none());
     // An explicit `false` is recorded as such (the node hash covers the params, so it is not
     // normalised away); only its state is equal to the plain import's.
-    let op = serde_json::to_value(sm_cadio::ImportStep { source: sm_cadio::Source::inline(&bytes), name: None, to_unit: None, assume_unit: None, weld_tol: None, solids: None, sheets: None, check: None, attributes: Some(false), repair: None }).expect("json");
+    let op = serde_json::to_value(sm_cadio::ImportStep {
+        source: sm_cadio::Source::inline(&bytes),
+        name: None,
+        to_unit: None,
+        assume_unit: None,
+        weld_tol: None,
+        solids: None,
+        sheets: None,
+        check: None,
+        attributes: Some(false),
+        repair: None,
+    })
+    .expect("json");
     assert_eq!(op.get("attributes"), Some(&serde_json::json!(false)));
     // The cells are those of the plain import.
     let topo_a = a.state().layer::<ModelLayer>().expect("model").topo();

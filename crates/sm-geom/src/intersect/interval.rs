@@ -29,7 +29,8 @@ impl Iv {
 fn quadric_range(q: &Quadric, b: &[f64; 6]) -> Iv {
     let [a, bb, c, d, e, f, g, h, j, k] = q.coeffs;
     let (x, y, z) = (Iv(b[0], b[3]), Iv(b[1], b[4]), Iv(b[2], b[5]));
-    x.sq().scale(a)
+    x.sq()
+        .scale(a)
         .add(y.sq().scale(bb))
         .add(z.sq().scale(c))
         .add(x.mul(y).scale(d))
@@ -46,7 +47,11 @@ fn torus_range(t: &ImplicitTorus, b: &[f64; 6]) -> Iv {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
     for i in 0..8 {
-        let p = sm_core::Point3::new(if i & 1 == 0 { b[0] } else { b[3] }, if i & 2 == 0 { b[1] } else { b[4] }, if i & 4 == 0 { b[2] } else { b[5] });
+        let p = sm_core::Point3::new(
+            if i & 1 == 0 { b[0] } else { b[3] },
+            if i & 2 == 0 { b[1] } else { b[4] },
+            if i & 4 == 0 { b[2] } else { b[5] },
+        );
         let l = t.frame.to_local(p);
         for (k, v) in [l.x, l.y, l.z].into_iter().enumerate() {
             lo[k] = lo[k].min(v);

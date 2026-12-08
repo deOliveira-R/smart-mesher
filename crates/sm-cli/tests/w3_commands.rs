@@ -36,22 +36,13 @@ fn validate_reply(valid: bool) -> common::Reply {
 
 #[test]
 fn export_exodus_and_openfoam_formats() {
-    for (arg, want) in [
-        ("exodus", ExportFormat::Exodus),
-        ("openfoam", ExportFormat::Openfoam),
-    ] {
+    for (arg, want) in [("exodus", ExportFormat::Exodus), ("openfoam", ExportFormat::Openfoam)] {
         let o = go(&["export", "out", "--format", arg, "--memory"]);
         assert_eq!(o.code, 0, "{}", o.err);
         assert!(matches!(&o.requests[0], Request::Export { format: Some(f), .. } if *f == want));
     }
     let o = go(&["export", "a.exo", "--memory"]);
-    assert!(matches!(
-        &o.requests[0],
-        Request::Export {
-            format: Some(ExportFormat::Exodus),
-            ..
-        }
-    ));
+    assert!(matches!(&o.requests[0], Request::Export { format: Some(ExportFormat::Exodus), .. }));
     // A directory name cannot be inferred.
     let o = go(&["export", "case", "--memory"]);
     assert_eq!(o.code, 2);
@@ -60,11 +51,7 @@ fn export_exodus_and_openfoam_formats() {
 
 #[test]
 fn export_new_formats_are_named_and_msh_stays_gmsh() {
-    for (arg, want) in [
-        ("fluent", ExportFormat::Fluent),
-        ("cgns", ExportFormat::Cgns),
-        ("abaqus", ExportFormat::Abaqus),
-    ] {
+    for (arg, want) in [("fluent", ExportFormat::Fluent), ("cgns", ExportFormat::Cgns), ("abaqus", ExportFormat::Abaqus)] {
         let o = go(&["export", "out.msh", "--format", arg, "--memory"]);
         assert_eq!(o.code, 0, "{}", o.err);
         assert!(matches!(&o.requests[0], Request::Export { format: Some(f), .. } if *f == want));
@@ -107,18 +94,10 @@ fn export_lists_the_files_of_a_multi_file_result() {
         })),
         r => canned(r),
     });
-    let o = go_with(
-        &["export", "case", "--format", "openfoam", "--memory"],
-        "",
-        reply,
-    );
+    let o = go_with(&["export", "case", "--format", "openfoam", "--memory"], "", reply);
     assert_eq!(o.code, 0, "{}", o.err);
     assert!(o.out.contains("wrote case (1 files)"), "{}", o.out);
-    assert!(
-        o.out.contains("constant/polyMesh/points (10 bytes"),
-        "{}",
-        o.out
-    );
+    assert!(o.out.contains("constant/polyMesh/points (10 bytes"), "{}", o.out);
 }
 
 #[test]
@@ -136,32 +115,17 @@ fn stage_runs_session_stage_and_prints_sha_and_bytes() {
     let o = go_with(&["stage", "part.step", "--memory", "--json"], "", reply);
     assert_eq!(o.code, 0, "{}", o.err);
     assert_eq!(o.json(), json!({"sha256": sha, "bytes": 7}));
-    let Request::ScriptRun { text, .. } = &o.requests[0] else {
-        panic!()
-    };
-    assert!(
-        text.starts_with("session.stage(\"") && text.contains("part.step"),
-        "{text}"
-    );
+    let Request::ScriptRun { text, .. } = &o.requests[0] else { panic!() };
+    assert!(text.starts_with("session.stage(\"") && text.contains("part.step"), "{text}");
     assert_eq!(o.requests.len(), 1);
 
-    let o = go_with(
-        &["stage", "a\"b.step", "--memory"],
-        "",
-        Box::new(|_| Ok(json!({"events": []}))),
-    );
+    let o = go_with(&["stage", "a\"b.step", "--memory"], "", Box::new(|_| Ok(json!({"events": []}))));
     assert_eq!(o.code, 1, "no session event is a malformed reply");
 }
 
 #[test]
 fn stage_server_error_is_exit_1() {
-    let reply: common::Reply = Box::new(|_| {
-        Err(sm_protocol::RpcError::new(
-            -32000,
-            "script-error",
-            "reading nope.step: not found",
-        ))
-    });
+    let reply: common::Reply = Box::new(|_| Err(sm_protocol::RpcError::new(-32000, "script-error", "reading nope.step: not found")));
     let o = go_with(&["stage", "nope.step", "--memory"], "", reply);
     assert_eq!(o.code, 1);
     assert!(o.err.contains("script-error"), "{}", o.err);
@@ -169,28 +133,11 @@ fn stage_server_error_is_exit_1() {
 
 #[test]
 fn validate_builds_the_query_and_prints_violations() {
-    let o = go_with(
-        &["validate", "--mesh", "Mesh#1", "--memory"],
-        "",
-        validate_reply(true),
-    );
+    let o = go_with(&["validate", "--mesh", "Mesh#1", "--memory"], "", validate_reply(true));
     assert_eq!(o.code, 0, "{}", o.err);
-    assert_eq!(
-        query_of(&o),
-        ("mesh.validate".to_owned(), json!({"mesh": "Mesh#1"}))
-    );
-    assert!(
-        o.out.starts_with("Mesh#1: valid (1 violations)"),
-        "{}",
-        o.out
-    );
-    for needle in [
-        "error quality.inverted",
-        "entity=MeshCell#3",
-        "owner=TopoVolume#1",
-        "near=TopoFace#2,TopoEdge#5",
-        "at=(",
-    ] {
+    assert_eq!(query_of(&o), ("mesh.validate".to_owned(), json!({"mesh": "Mesh#1"})));
+    assert!(o.out.starts_with("Mesh#1: valid (1 violations)"), "{}", o.out);
+    for needle in ["error quality.inverted", "entity=MeshCell#3", "owner=TopoVolume#1", "near=TopoFace#2,TopoEdge#5", "at=("] {
         assert!(o.out.contains(needle), "{needle} in {}", o.out);
     }
     let o = go_with(&["validate", "--memory"], "", validate_reply(true));
@@ -203,11 +150,7 @@ fn validate_exits_1_when_invalid_and_still_prints() {
     assert_eq!(o.code, 1);
     assert!(o.out.contains("INVALID"), "{}", o.out);
     assert!(o.err.is_empty(), "{}", o.err);
-    let o = go_with(
-        &["validate", "--memory", "--json"],
-        "",
-        validate_reply(false),
-    );
+    let o = go_with(&["validate", "--memory", "--json"], "", validate_reply(false));
     assert_eq!(o.code, 1);
     assert_eq!(o.json()["valid"], json!(false));
     assert_eq!(o.out.trim().lines().count(), 1);
@@ -249,28 +192,9 @@ fn quality_reply() -> common::Reply {
 
 #[test]
 fn quality_builds_the_query_with_profile_and_worst() {
-    let o = go_with(
-        &[
-            "quality",
-            "--mesh",
-            "Mesh#1",
-            "--profile",
-            "openfoam",
-            "--worst",
-            "3",
-            "--memory",
-        ],
-        "",
-        quality_reply(),
-    );
+    let o = go_with(&["quality", "--mesh", "Mesh#1", "--profile", "openfoam", "--worst", "3", "--memory"], "", quality_reply());
     assert_eq!(o.code, 0, "{}", o.err);
-    assert_eq!(
-        query_of(&o),
-        (
-            "mesh.quality".to_owned(),
-            json!({"mesh": "Mesh#1", "profile": "openfoam", "worst_n": 3})
-        )
-    );
+    assert_eq!(query_of(&o), ("mesh.quality".to_owned(), json!({"mesh": "Mesh#1", "profile": "openfoam", "worst_n": 3})));
     for needle in [
         "verdict warn",
         "non_orthogonality [face]: min 0.000000e0 max 5.550000e1 mean 1.025000e1 n_warn 2 n_fail 0",

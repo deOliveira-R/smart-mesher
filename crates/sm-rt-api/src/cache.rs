@@ -231,7 +231,14 @@ pub struct CacheKey {
 
 impl CacheKey {
     /// Construct (the type is `#[non_exhaustive]`).
-    pub const fn new(kind: TrackerKind, builder_version: u32, topology_hash: ContentHash, hierarchy_hash: ContentHash, boundary_hash: ContentHash, options_hash: ContentHash) -> Self {
+    pub const fn new(
+        kind: TrackerKind,
+        builder_version: u32,
+        topology_hash: ContentHash,
+        hierarchy_hash: ContentHash,
+        boundary_hash: ContentHash,
+        options_hash: ContentHash,
+    ) -> Self {
         Self { kind, builder_version, topology_hash, hierarchy_hash, boundary_hash, options_hash }
     }
 }
@@ -336,10 +343,8 @@ impl CacheImage {
             if !off.is_multiple_of(SECTION_ALIGN) {
                 return Err(RtError::CacheCorrupt(format!("section {code} is not {SECTION_ALIGN}-byte aligned")));
             }
-            let data = off
-                .checked_add(len)
-                .and_then(|end| b.get(off..end))
-                .ok_or_else(|| RtError::CacheCorrupt("section out of range".into()))?;
+            let data =
+                off.checked_add(len).and_then(|end| b.get(off..end)).ok_or_else(|| RtError::CacheCorrupt("section out of range".into()))?;
             if hash64(data) != h {
                 return Err(RtError::CacheCorrupt(format!("section {code} hash mismatch")));
             }

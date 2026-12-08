@@ -106,7 +106,10 @@ fn command_params(name: &str, formats: &[String]) -> Option<Vec<ParamInfo>> {
             p("provenance", false, "bool", "embed the timeline hash", &[], false, vec![]),
         ],
         "session.stage" => vec![p("path", true, "string", "file to stage (resolved by the host)", &[], false, vec![])],
-        "timeline.branch" => vec![p("name", true, "string", "new branch name", &[], false, vec![]), p("at", false, "string", "fork at this node hash", &[], false, vec![])],
+        "timeline.branch" => vec![
+            p("name", true, "string", "new branch name", &[], false, vec![]),
+            p("at", false, "string", "fork at this node hash", &[], false, vec![]),
+        ],
         "timeline.checkout" => vec![
             p("ref", false, "string", "branch name", &[], false, vec![]),
             p("node", false, "string", "node hash", &[], false, vec![]),
@@ -156,14 +159,33 @@ fn is_word(t: &Tok) -> bool {
 fn is_operator(t: &Tok) -> bool {
     matches!(
         t,
-        Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Percent | Tok::StarStar | Tok::EqEq | Tok::NotEq | Tok::Lt | Tok::Le | Tok::Gt | Tok::Ge | Tok::Pipe | Tok::Amp | Tok::And | Tok::Or | Tok::Not | Tok::Except
+        Tok::Plus
+            | Tok::Minus
+            | Tok::Star
+            | Tok::Slash
+            | Tok::Percent
+            | Tok::StarStar
+            | Tok::EqEq
+            | Tok::NotEq
+            | Tok::Lt
+            | Tok::Le
+            | Tok::Gt
+            | Tok::Ge
+            | Tok::Pipe
+            | Tok::Amp
+            | Tok::And
+            | Tok::Or
+            | Tok::Not
+            | Tok::Except
     )
 }
 
 fn field_names(v: &Val) -> Vec<String> {
     match v {
         Val::Obj(m) => m.keys().cloned().collect(),
-        Val::Outcome(Outcome::Concrete { outputs, .. }) => outputs.keys().cloned().chain(["created".to_owned(), "removed".to_owned()]).collect(),
+        Val::Outcome(Outcome::Concrete { outputs, .. }) => {
+            outputs.keys().cloned().chain(["created".to_owned(), "removed".to_owned()]).collect()
+        }
         Val::Outcome(Outcome::Applied { outputs }) => outputs.keys().cloned().collect(),
         _ => Vec::new(),
     }
@@ -222,7 +244,12 @@ impl<H: Host + ?Sized> Interpreter<'_, H> {
                 }
             }
             if j != usize::MAX {
-                while j >= 2 && toks[j - 1].tok == Tok::Dot && adjacent(&toks[j - 2], &toks[j - 1]) && toks[j - 1].span.hi == toks[j].span.lo && is_word(&toks[j - 2].tok) {
+                while j >= 2
+                    && toks[j - 1].tok == Tok::Dot
+                    && adjacent(&toks[j - 2], &toks[j - 1])
+                    && toks[j - 1].span.hi == toks[j].span.lo
+                    && is_word(&toks[j - 2].tok)
+                {
                     j -= 2;
                 }
                 let chained = j < k || word_idx.is_none();
@@ -285,7 +312,10 @@ impl<H: Host + ?Sized> Interpreter<'_, H> {
                 Tok::Newline => {
                     // A statement keyword on a new line inside brackets means the bracket was never closed.
                     if let Some(next) = ctx.get(i + 1)
-                        && matches!(next.tok, Tok::Let | Tok::Set | Tok::Alias | Tok::Batch | Tok::If | Tok::For | Tok::Include | Tok::Print | Tok::Assert)
+                        && matches!(
+                            next.tok,
+                            Tok::Let | Tok::Set | Tok::Alias | Tok::Batch | Tok::If | Tok::For | Tok::Include | Tok::Print | Tok::Assert
+                        )
                     {
                         stack.clear();
                     }
@@ -337,7 +367,9 @@ impl<H: Host + ?Sized> Interpreter<'_, H> {
             Some(Tok::Include | Tok::Else) => return Vec::new(),
             _ => {}
         }
-        if prev.is_some_and(|t| t.tok == Tok::Ident && text_of(t) == "help") && (ctx.len() == 1 || matches!(ctx[ctx.len() - 2].tok, Tok::Newline | Tok::Semi | Tok::LBrace | Tok::RBrace)) {
+        if prev.is_some_and(|t| t.tok == Tok::Ident && text_of(t) == "help")
+            && (ctx.len() == 1 || matches!(ctx[ctx.len() - 2].tok, Tok::Newline | Tok::Semi | Tok::LBrace | Tok::RBrace))
+        {
             return self.op_name_candidates();
         }
         self.expression_candidates(None)
@@ -373,7 +405,9 @@ impl<H: Host + ?Sized> Interpreter<'_, H> {
                 Tok::RBracket => depth += 1,
                 Tok::LBracket => {
                     if depth == 0 {
-                        return (i >= 1 && ctx[i - 1].tok == Tok::EntityRef).then(|| kinds::kind_from_singular(name_of(&ctx[i - 1]).trim_end_matches('#'))).flatten();
+                        return (i >= 1 && ctx[i - 1].tok == Tok::EntityRef)
+                            .then(|| kinds::kind_from_singular(name_of(&ctx[i - 1]).trim_end_matches('#')))
+                            .flatten();
                     }
                     depth -= 1;
                 }
@@ -385,7 +419,12 @@ impl<H: Host + ?Sized> Interpreter<'_, H> {
     }
 
     fn serial_candidates(&mut self, kind: EntityKind) -> Vec<Candidate> {
-        self.host.state().entities_of(kind).take(MAX_ENTITIES).map(|id| cand(id.serial().to_string(), id.serial().to_string(), CandidateKind::Entity, Some(id.to_string()))).collect()
+        self.host
+            .state()
+            .entities_of(kind)
+            .take(MAX_ENTITIES)
+            .map(|id| cand(id.serial().to_string(), id.serial().to_string(), CandidateKind::Entity, Some(id.to_string())))
+            .collect()
     }
 
     fn field_candidates(&self, chain: &[String]) -> Vec<Candidate> {
@@ -422,24 +461,29 @@ impl<H: Host + ?Sized> Interpreter<'_, H> {
     }
 
     fn op_name_candidates_calls(&mut self) -> Vec<Candidate> {
-        let mut cmds: Vec<Candidate> = COMMANDS.iter().map(|(n, d)| cand(*n, format!("{n}("), CandidateKind::Op, Some((*d).to_owned()))).collect();
-        cmds.extend(self.callable_map()
-            .values()
-            .map(|c| {
-                cand(
-                    c.name.clone(),
-                    format!("{}(", c.name),
-                    if c.is_query { CandidateKind::Query } else { CandidateKind::Op },
-                    c.description().map(|d| first_line(&d)),
-                )
-            })
-            );
+        let mut cmds: Vec<Candidate> =
+            COMMANDS.iter().map(|(n, d)| cand(*n, format!("{n}("), CandidateKind::Op, Some((*d).to_owned()))).collect();
+        cmds.extend(self.callable_map().values().map(|c| {
+            cand(
+                c.name.clone(),
+                format!("{}(", c.name),
+                if c.is_query { CandidateKind::Query } else { CandidateKind::Op },
+                c.description().map(|d| first_line(&d)),
+            )
+        }));
         cmds
     }
 
     fn op_name_candidates(&mut self) -> Vec<Candidate> {
         let mut cmds: Vec<Candidate> = COMMANDS.iter().map(|(n, d)| cand(*n, *n, CandidateKind::Op, Some((*d).to_owned()))).collect();
-        cmds.extend(self.callable_map().values().map(|c| cand(c.name.clone(), c.name.clone(), if c.is_query { CandidateKind::Query } else { CandidateKind::Op }, c.description().map(|d| first_line(&d)))));
+        cmds.extend(self.callable_map().values().map(|c| {
+            cand(
+                c.name.clone(),
+                c.name.clone(),
+                if c.is_query { CandidateKind::Query } else { CandidateKind::Op },
+                c.description().map(|d| first_line(&d)),
+            )
+        }));
         cmds
     }
 
@@ -457,7 +501,17 @@ impl<H: Host + ?Sized> Interpreter<'_, H> {
     }
 
     fn plural_candidates(&self, with_in: bool) -> Vec<Candidate> {
-        kinds::KIND_TABLE.iter().map(|r| cand(r.plural, if with_in { format!("{} in ", r.plural) } else { r.plural.to_owned() }, CandidateKind::Kind, Some(r.kind.name().to_owned()))).collect()
+        kinds::KIND_TABLE
+            .iter()
+            .map(|r| {
+                cand(
+                    r.plural,
+                    if with_in { format!("{} in ", r.plural) } else { r.plural.to_owned() },
+                    CandidateKind::Kind,
+                    Some(r.kind.name().to_owned()),
+                )
+            })
+            .collect()
     }
 
     /// Candidates where an expression may start. `hint` is the parameter the expression is for, if known.
@@ -477,7 +531,11 @@ impl<H: Host + ?Sized> Interpreter<'_, H> {
         let mut vars = self.variable_candidates();
         if !allowed.is_empty() {
             let holds_other = |name: &str, this: &Self| {
-                this.scopes.iter().rev().find_map(|s| s.get(name)).is_some_and(|b| matches!(&b.val, Val::Ents(e) if e.iter().any(|id| !allowed.contains(&id.kind()))))
+                this.scopes
+                    .iter()
+                    .rev()
+                    .find_map(|s| s.get(name))
+                    .is_some_and(|b| matches!(&b.val, Val::Ents(e) if e.iter().any(|id| !allowed.contains(&id.kind()))))
             };
             vars.retain(|c| !holds_other(&c.label, self));
         }
@@ -494,7 +552,11 @@ impl<H: Host + ?Sized> Interpreter<'_, H> {
             out.push(cand(format!("{}#", r.singular), format!("{}#", r.singular), CandidateKind::Kind, None));
         }
         let plurals = self.plural_candidates(true);
-        out.extend(plurals.into_iter().filter(|c| allowed.is_empty() || c.detail.as_deref().is_some_and(|d| allowed.iter().any(|k| k.name() == d))));
+        out.extend(
+            plurals
+                .into_iter()
+                .filter(|c| allowed.is_empty() || c.detail.as_deref().is_some_and(|d| allowed.iter().any(|k| k.name() == d))),
+        );
         out
     }
 
@@ -535,7 +597,9 @@ impl<H: Host + ?Sized> Interpreter<'_, H> {
                 Tok::LParen | Tok::LBracket | Tok::LBrace => depth += 1,
                 Tok::RParen | Tok::RBracket | Tok::RBrace => depth -= 1,
                 Tok::Comma if depth == 0 => {
-                    if args.get(arg_start).is_some_and(|a| a.tok == Tok::Ident) && args.get(arg_start + 1).is_some_and(|c| c.tok == Tok::Colon) {
+                    if args.get(arg_start).is_some_and(|a| a.tok == Tok::Ident)
+                        && args.get(arg_start + 1).is_some_and(|c| c.tok == Tok::Colon)
+                    {
                         given.insert(text_of(&args[arg_start]));
                     }
                     arg_start = k + 1;
@@ -550,13 +614,26 @@ impl<H: Host + ?Sized> Interpreter<'_, H> {
                 params
                     .iter()
                     .filter(|p| !given.contains(p.name.as_str()))
-                    .map(|p| cand(p.name.clone(), format!("{}: ", p.name), CandidateKind::Param, Some(match &p.description { Some(d) => format!("{}{}: {}", p.ty, if p.required { "" } else { "?" }, first_line(d)), None => format!("{}{}", p.ty, if p.required { "" } else { "?" }) })))
+                    .map(|p| {
+                        cand(
+                            p.name.clone(),
+                            format!("{}: ", p.name),
+                            CandidateKind::Param,
+                            Some(match &p.description {
+                                Some(d) => format!("{}{}: {}", p.ty, if p.required { "" } else { "?" }, first_line(d)),
+                                None => format!("{}{}", p.ty, if p.required { "" } else { "?" }),
+                            }),
+                        )
+                    })
                     .collect(),
             ),
             [name_tok, colon, rest @ ..] if name_tok.tok == Tok::Ident && colon.tok == Tok::Colon => {
                 let hint = params.iter().find(|p| p.name == text_of(name_tok));
                 // Values are offered at the start of the value or after an operator.
-                let at_value_start = rest.is_empty() || rest.last().is_some_and(|t| is_operator(&t.tok) || matches!(t.tok, Tok::LParen | Tok::LBracket | Tok::Comma | Tok::In));
+                let at_value_start = rest.is_empty()
+                    || rest
+                        .last()
+                        .is_some_and(|t| is_operator(&t.tok) || matches!(t.tok, Tok::LParen | Tok::LBracket | Tok::Comma | Tok::In));
                 if at_value_start {
                     let mut c = self.expression_candidates(hint);
                     if let Some(h) = hint

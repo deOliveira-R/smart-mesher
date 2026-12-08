@@ -10,10 +10,7 @@
 use crate::classify::Classification;
 use crate::error::{MeshError, Result};
 use crate::highorder::{Basis, HighOrderCell, NodeRef};
-use crate::index::{
-    CellIx, FaceIx, FaceKind, MeshDim, MeshEntity, MeshEntityKind, MeshEntityRef, PointIx, Side,
-    SignedFace, VertexIx,
-};
+use crate::index::{CellIx, FaceIx, FaceKind, MeshDim, MeshEntity, MeshEntityKind, MeshEntityRef, PointIx, Side, SignedFace, VertexIx};
 use crate::read::{GeometryCache, MeshRead};
 use crate::sets::{SetMembers, TagValues};
 use crate::shape::{CellShape, LoopRelation};
@@ -83,9 +80,7 @@ impl SerialAlloc {
     /// Reserve `n` consecutive serials of `kind`; returns the first.
     pub fn take(&mut self, kind: EntityKind, n: usize) -> Result<u64> {
         let first = self.next_serial(kind);
-        let end = first
-            .checked_add(n as u64)
-            .ok_or(MeshError::SerialOverflow)?;
+        let end = first.checked_add(n as u64).ok_or(MeshError::SerialOverflow)?;
         if end - 1 > EntityId::MAX_SERIAL {
             return Err(MeshError::SerialOverflow);
         }
@@ -236,23 +231,11 @@ pub trait MeshBuild {
     /// Give a template-shaped cell high-order geometry. `nodes` are in `smartmesh.nodes.v1`
     /// order, corners first; the count must equal [`crate::node_count`]. Polyhedra are rejected
     /// (they curve only through face curves).
-    fn set_high_order(
-        &mut self,
-        c: CellIx,
-        degree: u8,
-        basis: Basis,
-        nodes: &[NodeRef],
-    ) -> Result<()>;
+    fn set_high_order(&mut self, c: CellIx, degree: u8, basis: Basis, nodes: &[NodeRef]) -> Result<()>;
     /// Curve a face: `nodes` are the loop vertices (in the face's *current* loop order) followed
     /// by the edge nodes and centre ([`crate::face_node_count`]). `finish` permutes them when
     /// it re-orients the loop.
-    fn set_face_curve(
-        &mut self,
-        f: FaceIx,
-        degree: u8,
-        basis: Basis,
-        nodes: &[NodeRef],
-    ) -> Result<()>;
+    fn set_face_curve(&mut self, f: FaceIx, degree: u8, basis: Basis, nodes: &[NodeRef]) -> Result<()>;
     /// Add a named set (face members use provisional face handles; a side set's sides are
     /// relative to the provisional face's cells and are re-sided by `finish`).
     fn add_set(&mut self, name: &str, members: SetMembers) -> Result<()>;
@@ -284,11 +267,7 @@ pub trait MeshBuild {
 
     /// Like [`MeshBuild::add_polyhedron`], recording `corners` (template order) for the cell.
     /// Used to preserve corner order when copying template cells.
-    fn add_polyhedron_with_corners(
-        &mut self,
-        outward: &[&[VertexIx]],
-        corners: Option<&[VertexIx]>,
-    ) -> Result<CellAdded> {
+    fn add_polyhedron_with_corners(&mut self, outward: &[&[VertexIx]], corners: Option<&[VertexIx]>) -> Result<CellAdded> {
         add_poly(self, outward, corners)
     }
 
@@ -297,46 +276,27 @@ pub trait MeshBuild {
     /// builder is left unchanged.
     fn add_polygon(&mut self, cycle: &[VertexIx]) -> Result<CellAdded> {
         if self.dim() != MeshDim::Two {
-            return Err(MeshError::Unsupported(
-                "add_polygon builds dimension-2 meshes".into(),
-            ));
+            return Err(MeshError::Unsupported("add_polygon builds dimension-2 meshes".into()));
         }
         let n = cycle.len();
         if n < 3 {
-            return Err(MeshError::InvalidLoop(
-                "a polygon needs at least 3 vertices".into(),
-            ));
+            return Err(MeshError::InvalidLoop("a polygon needs at least 3 vertices".into()));
         }
-        let edges: SmallVec<[[VertexIx; 2]; 8]> =
-            (0..n).map(|i| [cycle[i], cycle[(i + 1) % n]]).collect();
+        let edges: SmallVec<[[VertexIx; 2]; 8]> = (0..n).map(|i| [cycle[i], cycle[(i + 1) % n]]).collect();
         let refs: SmallVec<[&[VertexIx]; 8]> = edges.iter().map(|e| e.as_slice()).collect();
         self.add_polyhedron_with_corners(&refs, Some(cycle))
     }
 
     /// Add a template-shaped cell from vertices in the template order of `shape`.
-    fn add_cell_from_vertices(
-        &mut self,
-        shape: CellShape,
-        verts: &[VertexIx],
-    ) -> Result<CellAdded> {
+    fn add_cell_from_vertices(&mut self, shape: CellShape, verts: &[VertexIx]) -> Result<CellAdded> {
         if shape.vertex_count() != Some(verts.len()) {
-            return Err(MeshError::State(format!(
-                "{shape:?} needs {:?} vertices, got {}",
-                shape.vertex_count(),
-                verts.len()
-            )));
+            return Err(MeshError::State(format!("{shape:?} needs {:?} vertices, got {}", shape.vertex_count(), verts.len())));
         }
         if shape.dim() != self.dim() {
-            return Err(MeshError::State(format!(
-                "{shape:?} cells do not belong in a {:?} mesh",
-                self.dim()
-            )));
+            return Err(MeshError::State(format!("{shape:?} cells do not belong in a {:?} mesh", self.dim())));
         }
-        let loops: SmallVec<[SmallVec<[VertexIx; 4]>; 6]> = shape
-            .local_faces()
-            .iter()
-            .map(|lf| lf.iter().map(|&i| verts[i as usize]).collect())
-            .collect();
+        let loops: SmallVec<[SmallVec<[VertexIx; 4]>; 6]> =
+            shape.local_faces().iter().map(|lf| lf.iter().map(|&i| verts[i as usize]).collect()).collect();
         let refs: SmallVec<[&[VertexIx]; 6]> = loops.iter().map(|l| l.as_slice()).collect();
         self.add_polyhedron_with_corners(&refs, Some(verts))
     }
@@ -355,12 +315,7 @@ pub trait MeshBuild {
     /// the same error for the first offending cell. Which cells survive an error is up to the
     /// implementation unless it matches the default. `sm_testkit::check::template_cells_match_default`
     /// checks it.
-    fn add_template_cells(
-        &mut self,
-        shapes: &[CellShape],
-        offsets: &[u64],
-        verts: &[VertexIx],
-    ) -> Result<core::ops::Range<usize>> {
+    fn add_template_cells(&mut self, shapes: &[CellShape], offsets: &[u64], verts: &[VertexIx]) -> Result<core::ops::Range<usize>> {
         add_template_cells_sequential(self, shapes, offsets, verts)
     }
 
@@ -371,25 +326,14 @@ pub trait MeshBuild {
     }
 }
 
-fn add_poly<B: MeshBuild + ?Sized>(
-    b: &mut B,
-    outward: &[&[VertexIx]],
-    corners: Option<&[VertexIx]>,
-) -> Result<CellAdded> {
+fn add_poly<B: MeshBuild + ?Sized>(b: &mut B, outward: &[&[VertexIx]], corners: Option<&[VertexIx]>) -> Result<CellAdded> {
     let mark = b.face_count();
     let mut faces: SmallVec<[SignedFace; 6]> = SmallVec::new();
     let mut reused: SmallVec<[bool; 6]> = SmallVec::new();
     for l in outward {
         match b.find_face(l) {
             Some((f, rel)) => {
-                faces.push(SignedFace::new(
-                    f,
-                    if rel == LoopRelation::Same {
-                        Side::Left
-                    } else {
-                        Side::Right
-                    },
-                ));
+                faces.push(SignedFace::new(f, if rel == LoopRelation::Same { Side::Left } else { Side::Right }));
                 reused.push(true);
             }
             None => match b.add_face(l) {
@@ -405,11 +349,7 @@ fn add_poly<B: MeshBuild + ?Sized>(
         }
     }
     match b.add_cell(&faces, corners) {
-        Ok(cell) => Ok(CellAdded {
-            cell,
-            faces,
-            reused,
-        }),
+        Ok(cell) => Ok(CellAdded { cell, faces, reused }),
         Err(e) => {
             let _ = b.truncate_faces(mark);
             Err(e)
@@ -428,14 +368,8 @@ pub fn add_template_cells_sequential<B: MeshBuild + ?Sized>(
     verts: &[VertexIx],
 ) -> Result<core::ops::Range<usize>> {
     let n = shapes.len();
-    if offsets.len() != n + 1
-        || offsets[0] != 0
-        || offsets[n] != verts.len() as u64
-        || offsets.windows(2).any(|w| w[0] > w[1])
-    {
-        return Err(MeshError::State(
-            "offsets must be a CSR array over `verts`".into(),
-        ));
+    if offsets.len() != n + 1 || offsets[0] != 0 || offsets[n] != verts.len() as u64 || offsets.windows(2).any(|w| w[0] > w[1]) {
+        return Err(MeshError::State("offsets must be a CSR array over `verts`".into()));
     }
     let start = b.cell_count();
     for (c, shape) in shapes.iter().enumerate() {
@@ -484,12 +418,7 @@ pub trait MeshEdit: MeshRead {
     /// On a dimension-3 mesh a new record needs the edge table first ([`MeshEdit::ensure_edges`]).
     fn set_face_curve(&mut self, f: FaceIx, c: Option<(u8, Basis, Vec<PointIx>)>) -> Result<()>;
     /// Add a named set; its id comes from `alloc`, which is unchanged on `Err`.
-    fn add_set(
-        &mut self,
-        name: &str,
-        members: SetMembers,
-        alloc: &mut SerialAlloc,
-    ) -> Result<EntityId>;
+    fn add_set(&mut self, name: &str, members: SetMembers, alloc: &mut SerialAlloc) -> Result<EntityId>;
     /// Remove the set with id `id`. The mesh must afterwards equal (content, set list, state
     /// hash) the mesh before that set was added: no tombstone or counter remains. The caller
     /// retires the id. Provided: implementations without set removal return `Unsupported`.
@@ -508,11 +437,7 @@ pub trait MeshEdit: MeshRead {
     /// Derive and attach the edge table (no-op if present). `explicit` gives classifications by
     /// vertex pair; other edges are classified like `finish` does (see [`crate::EdgeTable::derive`]).
     /// `alloc` is unchanged on `Err`.
-    fn ensure_edges(
-        &mut self,
-        alloc: &mut SerialAlloc,
-        explicit: &[(VertexIx, VertexIx, Classification)],
-    ) -> Result<()>;
+    fn ensure_edges(&mut self, alloc: &mut SerialAlloc, explicit: &[(VertexIx, VertexIx, Classification)]) -> Result<()>;
     /// Detach the edge table together with all edge-target tags. Refused
     /// ([`crate::MeshError::State`]) on a dimension-3 mesh with high-order cells or face curves,
     /// whose edge nodes take the class of their edge.

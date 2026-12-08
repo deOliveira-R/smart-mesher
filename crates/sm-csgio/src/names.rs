@@ -17,7 +17,10 @@ pub const VOID_REGION: &str = "void";
 /// # Errors
 /// [`ImportError::UnknownMaterial`] for an override of an undefined material and
 /// [`ImportError::Invalid`] for an empty or `void` override or a name two materials share.
-pub fn resolve_region_names(materials: &BTreeMap<u32, Material>, overrides: &BTreeMap<u32, String>) -> Result<BTreeMap<u32, String>, ImportError> {
+pub fn resolve_region_names(
+    materials: &BTreeMap<u32, Material>,
+    overrides: &BTreeMap<u32, String>,
+) -> Result<BTreeMap<u32, String>, ImportError> {
     let named = |m: &Material| m.name.as_deref().filter(|n| !n.trim().is_empty()).map(str::to_owned);
     let mut count: BTreeMap<String, usize> = BTreeMap::new();
     for m in materials.values() {
@@ -64,7 +67,15 @@ mod tests {
 
     #[test]
     fn unique_names_win_and_the_rest_fall_back() {
-        let m = mats(&[(1, Some("fuel")), (2, Some("")), (3, Some("water")), (4, Some("water")), (5, None), (6, Some("void")), (7, Some("material_5"))]);
+        let m = mats(&[
+            (1, Some("fuel")),
+            (2, Some("")),
+            (3, Some("water")),
+            (4, Some("water")),
+            (5, None),
+            (6, Some("void")),
+            (7, Some("material_5")),
+        ]);
         let n = resolve_region_names(&m, &BTreeMap::new()).unwrap();
         let got: Vec<&str> = n.values().map(String::as_str).collect();
         assert_eq!(got, ["fuel", "material_2", "material_3", "material_4", "material_5", "material_6", "material_7"]);

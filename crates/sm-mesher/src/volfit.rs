@@ -121,9 +121,7 @@ fn circle_of(t: &dyn TopologyView, e: EntityId) -> Option<Circle> {
 
 fn same_circle(a: &Circle, b: &Circle) -> bool {
     let tol = SAME * a.radius;
-    (a.center - b.center).norm() <= tol
-        && (a.radius - b.radius).abs() <= tol
-        && a.axis.cross(b.axis).norm() <= SAME
+    (a.center - b.center).norm() <= tol && (a.radius - b.radius).abs() <= tol && a.axis.cross(b.axis).norm() <= SAME
 }
 
 /// Group circular edges (ascending id) into whole circles.
@@ -350,12 +348,8 @@ fn plan(
 
     // Face nodes (axial layers, seams) take the scale of the circle node in their column.
     for &s in surfaces {
-        let own: Vec<usize> = circles
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| t.face_edges(s).iter().any(|e| c.edges.contains(e)))
-            .map(|(i, _)| i)
-            .collect();
+        let own: Vec<usize> =
+            circles.iter().enumerate().filter(|(_, c)| t.face_edges(s).iter().any(|e| c.edges.contains(e))).map(|(i, _)| i).collect();
         let tab = &tables[own[0]];
         let mut ids: Vec<EntityId> = vec![s];
         for &e in t.face_edges(s) {
@@ -381,7 +375,9 @@ fn plan(
                     )));
                 }
                 let sc = tab.scale_at(d).ok_or_else(|| {
-                    bad(format!("node {v} of face {s} is not in a column of a node of its circle; the face mesh is not a sweep of the circle"))
+                    bad(format!(
+                        "node {v} of face {s} is not in a column of a node of its circle; the face mesh is not a sweep of the circle"
+                    ))
                 })?;
                 claims.insert(v, Claim { center: tab.center, axis: tab.axis, s: sc });
             }
@@ -418,17 +414,14 @@ impl TypedOp for MeshPreserveVolume {
             (moves, report, entry.mesh.clone_host(), meshes.alloc().clone())
         };
         let mut host = host;
-        let before: Vec<f64> =
-            (0..host.count(MeshEntityKind::Cell)).map(|c| cell_volume(&*host, CellIx::new(c))).collect();
+        let before: Vec<f64> = (0..host.count(MeshEntityKind::Cell)).map(|c| cell_volume(&*host, CellIx::new(c))).collect();
         for (v, p) in &moves {
             host.set_point(PointIx::new(*v), *p).map_err(|e| bad(e.to_string()))?;
         }
         for (c, b) in before.iter().enumerate() {
             let a = cell_volume(&*host, CellIx::new(c));
             if *b > 0.0 && a <= 0.0 {
-                return Err(bad(format!(
-                    "the move would invert cell {c}; use more nodes on the circle or move fewer circles"
-                )));
+                return Err(bad(format!("the move would invert cell {c}; use more nodes on the circle or move fewer circles")));
             }
         }
         ctx.layer_mut::<MeshLayer>()?.replace_mesh(self.mesh, Arc::from(host), alloc).or_op()?;

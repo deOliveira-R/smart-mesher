@@ -24,53 +24,29 @@ fn description(v: &Value) -> &str {
 }
 
 fn first_line(v: &Value) -> &str {
-    v.get("description")
-        .and_then(Value::as_str)
-        .and_then(|d| d.lines().next())
-        .unwrap_or("")
+    v.get("description").and_then(Value::as_str).and_then(|d| d.lines().next()).unwrap_or("")
 }
 
 /// Compact type of a property schema: `string`, `array<string>`, `a | b`, or `any`.
 fn type_of(p: &Value) -> String {
     match p.get("type") {
         Some(Value::String(t)) if t == "array" => {
-            format!(
-                "array<{}>",
-                p.get("items").map_or_else(|| "any".to_owned(), type_of)
-            )
+            format!("array<{}>", p.get("items").map_or_else(|| "any".to_owned(), type_of))
         }
         Some(Value::String(t)) => t.clone(),
-        Some(Value::Array(ts)) => ts
-            .iter()
-            .filter_map(Value::as_str)
-            .filter(|t| *t != "null")
-            .collect::<Vec<_>>()
-            .join(" | "),
-        _ => match p
-            .get("anyOf")
-            .or_else(|| p.get("oneOf"))
-            .and_then(Value::as_array)
-        {
-            Some(alts) => alts
-                .iter()
-                .map(type_of)
-                .filter(|t| t != "null")
-                .collect::<Vec<_>>()
-                .join(" | "),
-            None => p.get("$ref").and_then(Value::as_str).map_or_else(
-                || "any".to_owned(),
-                |r| r.rsplit('/').next().unwrap_or(r).to_owned(),
-            ),
+        Some(Value::Array(ts)) => ts.iter().filter_map(Value::as_str).filter(|t| *t != "null").collect::<Vec<_>>().join(" | "),
+        _ => match p.get("anyOf").or_else(|| p.get("oneOf")).and_then(Value::as_array) {
+            Some(alts) => alts.iter().map(type_of).filter(|t| t != "null").collect::<Vec<_>>().join(" | "),
+            None => {
+                p.get("$ref").and_then(Value::as_str).map_or_else(|| "any".to_owned(), |r| r.rsplit('/').next().unwrap_or(r).to_owned())
+            }
         },
     }
 }
 
 fn params_table(schema: &Value) -> Vec<String> {
-    let required: Vec<&str> = schema
-        .get("required")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
+    let required: Vec<&str> =
+        schema.get("required").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     let Some(props) = schema.get("properties").and_then(Value::as_object) else {
         return Vec::new();
     };
@@ -87,38 +63,18 @@ fn params_table(schema: &Value) -> Vec<String> {
             if p.get("x-positional").and_then(Value::as_bool) == Some(true) {
                 flags.push("positional".to_owned());
             }
-            if let Some(k) = p
-                .get("x-entity-kind")
-                .or_else(|| p.get("items").and_then(|i| i.get("x-entity-kind")))
-                .and_then(Value::as_array)
+            if let Some(k) =
+                p.get("x-entity-kind").or_else(|| p.get("items").and_then(|i| i.get("x-entity-kind"))).and_then(Value::as_array)
             {
-                flags.push(format!(
-                    "ids of {}",
-                    k.iter()
-                        .filter_map(Value::as_str)
-                        .collect::<Vec<_>>()
-                        .join("|")
-                ));
+                flags.push(format!("ids of {}", k.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("|")));
             }
-            let flags = if flags.is_empty() {
-                String::new()
-            } else {
-                format!(" [{}]", flags.join(", "))
-            };
-            format!("  {n}: {}{flags}  {}", type_of(p), first_line(p))
-                .trim_end()
-                .to_owned()
+            let flags = if flags.is_empty() { String::new() } else { format!(" [{}]", flags.join(", ")) };
+            format!("  {n}: {}{flags}  {}", type_of(p), first_line(p)).trim_end().to_owned()
         })
         .collect()
 }
 
-pub(crate) fn show(
-    io: &mut Io<'_>,
-    json: bool,
-    cat: &CatalogResult,
-    raw: &Value,
-    op: Option<&str>,
-) -> Res<()> {
+pub(crate) fn show(io: &mut Io<'_>, json: bool, cat: &CatalogResult, raw: &Value, op: Option<&str>) -> Res<()> {
     let Some(op) = op else {
         if json {
             put(io, &serde_json::to_string(raw).unwrap_or_default());
@@ -130,12 +86,7 @@ pub(crate) fn show(
         let mut ops: Vec<_> = cat
             .ops
             .iter()
-            .map(|o| {
-                (
-                    o.name.as_str(),
-                    first_line(&serde_json::to_value(&o.schema).unwrap_or_default()).to_owned(),
-                )
-            })
+            .map(|o| (o.name.as_str(), first_line(&serde_json::to_value(&o.schema).unwrap_or_default()).to_owned()))
             .collect();
         ops.sort();
         put(io, "Ops (smesh apply <op> <json>; smesh help <op>):");
@@ -145,12 +96,7 @@ pub(crate) fn show(
         let mut qs: Vec<_> = cat
             .queries
             .iter()
-            .map(|q| {
-                (
-                    q.name.as_str(),
-                    first_line(&serde_json::to_value(&q.schema).unwrap_or_default()).to_owned(),
-                )
-            })
+            .map(|q| (q.name.as_str(), first_line(&serde_json::to_value(&q.schema).unwrap_or_default()).to_owned()))
             .collect();
         qs.sort();
         put(io, "");
@@ -169,13 +115,7 @@ pub(crate) fn show(
             put(io, &serde_json::to_string(&v).unwrap_or_default());
             return Ok(());
         }
-        put(
-            io,
-            &format!(
-                "{} (op, version {}, tool {})",
-                o.name, o.version, o.tool_name
-            ),
-        );
+        put(io, &format!("{} (op, version {}, tool {})", o.name, o.version, o.tool_name));
         let d = description(&schema);
         if !d.is_empty() {
             put(io, d);
@@ -193,18 +133,8 @@ pub(crate) fn show(
                 let kinds = r.kinds.iter().map(jstr).collect::<Vec<_>>().join("|");
                 put(
                     io,
-                    format!(
-                        "  {}: {} of {}  {}",
-                        r.name,
-                        jstr(&r.cardinality),
-                        if kinds.is_empty() {
-                            "any".into()
-                        } else {
-                            kinds
-                        },
-                        r.doc
-                    )
-                    .trim_end(),
+                    format!("  {}: {} of {}  {}", r.name, jstr(&r.cardinality), if kinds.is_empty() { "any".into() } else { kinds }, r.doc)
+                        .trim_end(),
                 );
             }
         }
@@ -237,10 +167,6 @@ pub(crate) fn show(
         .filter(|n| n.contains(op) || op.contains(n))
         .collect();
     near.sort_unstable();
-    let hint = if near.is_empty() {
-        String::new()
-    } else {
-        format!("; did you mean {}?", near.join(", "))
-    };
+    let hint = if near.is_empty() { String::new() } else { format!("; did you mean {}?", near.join(", ")) };
     Err(Failure::usage(format!("no op or query named `{op}`{hint}")))
 }

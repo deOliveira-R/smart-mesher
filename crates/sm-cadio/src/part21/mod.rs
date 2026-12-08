@@ -248,7 +248,10 @@ impl<'a> Parser<'a> {
         self.ws()?;
         let n = word.len();
         let end = self.pos + n;
-        if end <= self.b.len() && self.b[self.pos..end].eq_ignore_ascii_case(word.as_bytes()) && !self.b.get(end).copied().is_some_and(is_ident) {
+        if end <= self.b.len()
+            && self.b[self.pos..end].eq_ignore_ascii_case(word.as_bytes())
+            && !self.b.get(end).copied().is_some_and(is_ident)
+        {
             self.pos = end;
             Ok(true)
         } else {
@@ -370,7 +373,10 @@ impl<'a> Parser<'a> {
         let ds = self.pos;
         let mut v: u64 = 0;
         while let Some(c) = self.peek().filter(u8::is_ascii_digit) {
-            v = v.checked_mul(10).and_then(|v| v.checked_add(u64::from(c - b'0'))).ok_or_else(|| self.syntax(at, "instance id out of range"))?;
+            v = v
+                .checked_mul(10)
+                .and_then(|v| v.checked_add(u64::from(c - b'0')))
+                .ok_or_else(|| self.syntax(at, "instance id out of range"))?;
             self.pos += 1;
         }
         if self.pos == ds {

@@ -26,6 +26,4 @@ pub use fs::{Layout, LoadReport, load_timeline, read_timeline_files, save_timeli
 pub use fsio::{Durability, FaultInjector};
 pub use policy::{Clock, DiagnosticPolicy, FixedClock, SystemClock, Verbosity, rfc3339_utc};
 pub use project::{FORMAT_VERSION, ProjectConfig, Tolerances};
-pub use workspace::{
-    ApplyOptions, ApplyReport, LogEntry, OpenReport, Status, Workspace, WorkspaceBuilder,
-};
+pub use workspace::{ApplyOptions, ApplyReport, LogEntry, OpenReport, Status, Workspace, WorkspaceBuilder};

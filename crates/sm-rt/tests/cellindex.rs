@@ -39,11 +39,19 @@ fn random_model_balls(seed: &str, g: usize, overlaps: usize) -> (Fx, Vec<(Point3
         }
     }
     let n = [v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0)];
-    let planes: Vec<Vec<_>> = (0..3).map(|a| axes[a].iter().map(|&c| fx.plane(p3(c * n[a].x, c * n[a].y, c * n[a].z), n[a])).collect()).collect();
+    let planes: Vec<Vec<_>> =
+        (0..3).map(|a| axes[a].iter().map(|&c| fx.plane(p3(c * n[a].x, c * n[a].y, c * n[a].z), n[a])).collect()).collect();
     for i in 0..g {
         for j in 0..g {
             for k in 0..g {
-                let b = [hs(planes[0][i], false), hs(planes[0][i + 1], true), hs(planes[1][j], false), hs(planes[1][j + 1], true), hs(planes[2][k], false), hs(planes[2][k + 1], true)];
+                let b = [
+                    hs(planes[0][i], false),
+                    hs(planes[0][i + 1], true),
+                    hs(planes[1][j], false),
+                    hs(planes[1][j + 1], true),
+                    hs(planes[2][k], false),
+                    hs(planes[2][k + 1], true),
+                ];
                 let c = p3(0.5 * (axes[0][i] + axes[0][i + 1]), 0.5 * (axes[1][j] + axes[1][j + 1]), 0.5 * (axes[2][k] + axes[2][k + 1]));
                 let rad = 0.3 * span * (0.5 + u01(&mut r));
                 let s = fx.sphere(c, rad);
@@ -89,7 +97,10 @@ fn points(or: &AnalyticTracker, half: f64, n_rand: usize, n_rays: usize, seed: &
     let mut r = rng(seed);
     let mut pts = Vec::new();
     for _ in 0..n_rand {
-        pts.push((p3((2.0 * u01(&mut r) - 1.0) * half, (2.0 * u01(&mut r) - 1.0) * half, (2.0 * u01(&mut r) - 1.0) * half), random_dir(&mut r)));
+        pts.push((
+            p3((2.0 * u01(&mut r) - 1.0) * half, (2.0 * u01(&mut r) - 1.0) * half, (2.0 * u01(&mut r) - 1.0) * half),
+            random_dir(&mut r),
+        ));
     }
     let tol = or.info().tol.linear;
     let mut sc = Scratch::new();
@@ -340,7 +351,8 @@ fn memory_bytes_counts_the_index() {
 fn index_is_bit_identical_across_builds_and_thread_counts() {
     let fx = random_model("cellindex-det", 4, 3);
     let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap().install(|| fx.build().with_index_threshold(0).index_digest());
-    let many = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap().install(|| fx.build().with_index_threshold(0).index_digest());
+    let many =
+        rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap().install(|| fx.build().with_index_threshold(0).index_digest());
     assert!(one.is_some());
     assert_eq!(one, many);
     assert_eq!(one, fx.build().with_index_threshold(0).index_digest());

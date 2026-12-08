@@ -56,10 +56,7 @@ impl DiagnosticPolicy {
         if !self.stop_on_warning {
             return Vec::new();
         }
-        all.iter()
-            .filter(|d| d.severity == Severity::Warning && !self.suppress.contains(&d.code))
-            .cloned()
-            .collect()
+        all.iter().filter(|d| d.severity == Severity::Warning && !self.suppress.contains(&d.code)).cloned().collect()
     }
 }
 
@@ -76,9 +73,7 @@ pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now(&self) -> String {
-        let secs = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         rfc3339_utc(secs)
     }
 }
@@ -106,12 +101,7 @@ pub fn rfc3339_utc(secs: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    format!(
-        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
-        rem / 3600,
-        rem % 3600 / 60,
-        rem % 60
-    )
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
 #[cfg(test)]
@@ -132,11 +122,7 @@ mod tests {
 
     #[test]
     fn policy_filters_and_blocks() {
-        let all = [
-            d(Severity::Info, "a.info"),
-            d(Severity::Warning, "a.warn"),
-            d(Severity::Warning, "b.warn"),
-        ];
+        let all = [d(Severity::Info, "a.info"), d(Severity::Warning, "a.warn"), d(Severity::Warning, "b.warn")];
         let mut p = DiagnosticPolicy::default();
         assert_eq!(p.report(&all).0.len(), 2);
         assert!(p.blockers(&all).is_empty());

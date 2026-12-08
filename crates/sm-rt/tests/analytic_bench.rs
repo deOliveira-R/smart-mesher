@@ -14,7 +14,8 @@ fn segments(t: &dyn Tracker, lo: f64, hi: f64, n: usize, seed: &str) -> (u64, Sc
     let mut segs = 0u64;
     let start = Instant::now();
     for _ in 0..n {
-        let o = p3(lo + (hi - lo) * (r.unit() + 1.0) / 2.0, lo + (hi - lo) * (r.unit() + 1.0) / 2.0, lo + (hi - lo) * (r.unit() + 1.0) / 2.0);
+        let o =
+            p3(lo + (hi - lo) * (r.unit() + 1.0) / 2.0, lo + (hi - lo) * (r.unit() + 1.0) / 2.0, lo + (hi - lo) * (r.unit() + 1.0) / 2.0);
         let mut st = t.init_state(o, random_dir(&mut r), None, &mut sc).unwrap();
         for _ in 0..1000 {
             let s = t.step(&mut st, f64::INFINITY, &mut sc).unwrap();

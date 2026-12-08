@@ -164,6 +164,13 @@ pub(crate) fn split_warped_faces(pm: &mut PolyMesh, tol: f64) -> Option<WarpInfo
     pm.neighbour = neighbour;
     pm.patches = patches;
     pm.face_zones = face_zones;
-    let report = WarpReport { faces_split, pieces, points_added, cells_affected: cells.len() as u64, concave_before, concave_after: concave_cell_count(pm) };
+    let report = WarpReport {
+        faces_split,
+        pieces,
+        points_added,
+        cells_affected: cells.len() as u64,
+        concave_before,
+        concave_after: concave_cell_count(pm),
+    };
     Some(WarpInfo { report, cells: cells.into_iter().collect(), first_of_old: first, added_internal })
 }

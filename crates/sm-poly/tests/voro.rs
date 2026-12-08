@@ -4,7 +4,9 @@
 mod common;
 
 use common::*;
-use sm_mesh_api::{CellIx, CellShape, FaceIx, MeshEntityKind, MeshRead, SerialAlloc, TagValues, geometry_hash, topology_hash, validate_geometry};
+use sm_mesh_api::{
+    CellIx, CellShape, FaceIx, MeshEntityKind, MeshRead, SerialAlloc, TagValues, geometry_hash, topology_hash, validate_geometry,
+};
 use sm_poly::{DualPoints, FaceMode, GENERATOR_TAGS, PolyError, PolyOptions, VertexClassResolver, face_nonplanarity};
 use sm_testkit::meshes;
 
@@ -70,8 +72,7 @@ fn acc1_kuhn_block_dual_is_the_cube_lattice() {
         assert_eq!(v.len(), h.cells);
         // no hub triangle: every face is a quad or a boundary polygon, interior cells have 6 faces
         let all = volumes(&m);
-        let interior_faces: Vec<usize> =
-            (0..all.len()).filter(|&c| (all[c] - 1.0).abs() <= 1e-14).map(|c| nfaces(&m, c)).collect();
+        let interior_faces: Vec<usize> = (0..all.len()).filter(|&c| (all[c] - 1.0).abs() <= 1e-14).map(|c| nfaces(&m, c)).collect();
         assert_eq!(interior_faces.len(), h.interior);
         assert!(interior_faces.iter().all(|&k| k == 6), "{n:?}");
         // interior cells are unit cubes: six quads; boundary polygons may carry collinear
@@ -159,7 +160,10 @@ fn acc5_hand_built_refusals_name_the_exact_counts_and_leave_state_alone() {
     match &e {
         PolyError::NotOrthogonalDual { non_delaunay_faces: 1, first_at, .. } => {
             // the offending face is (0, 1, 2): its centroid
-            assert!((first_at[0] - 1.0 / 3.0).abs() < 1e-12 && (first_at[1] - 1.0 / 3.0).abs() < 1e-12 && first_at[2] == 0.0, "{first_at:?}");
+            assert!(
+                (first_at[0] - 1.0 / 3.0).abs() < 1e-12 && (first_at[1] - 1.0 / 3.0).abs() < 1e-12 && first_at[2] == 0.0,
+                "{first_at:?}"
+            );
         }
         other => panic!("{other}"),
     }
@@ -181,7 +185,10 @@ fn interface_faces(m: &dyn MeshRead) -> usize {
     (0..m.count(MeshEntityKind::Face))
         .filter(|&f| {
             let f = FaceIx::new(f);
-            m.face_right(f).is_some_and(|r| m.classification(MeshEntityKind::Cell, r.get() as u32) != m.classification(MeshEntityKind::Cell, m.face_left(f).get() as u32))
+            m.face_right(f).is_some_and(|r| {
+                m.classification(MeshEntityKind::Cell, r.get() as u32)
+                    != m.classification(MeshEntityKind::Cell, m.face_left(f).get() as u32)
+            })
         })
         .count()
 }

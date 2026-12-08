@@ -1,11 +1,11 @@
 //! The dual as plain data (points, faces, cells), built from the analysis, optionally
 //! agglomerated, and committed to a [`MeshBuild`] in one serial pass.
 
+use crate::concave::{self, Split};
 use crate::error::PolyError;
 use crate::geom::{self, V3};
-use crate::options::FaceMode;
 use crate::options::DualReport;
-use crate::concave::{self, Split};
+use crate::options::FaceMode;
 use crate::prep::{NONE, Prep, canonical_cycle};
 use sm_core::{EntityId, Point3};
 use sm_mesh_api::{Classification, FaceIx, GeomTol, MeshBuild, MeshEntityRef, Side, SignedFace, VertexIx};
@@ -270,9 +270,7 @@ pub(crate) fn build(prep: &Prep<'_>, split: &Split) -> (PolyData, Counts, Vec<u3
                 let sf = if fm.iface {
                     let (key, fwd) = canonical_cycle(&lp);
                     match shared.get(&key) {
-                        Some(&(f, first_fwd)) => {
-                            SignedFace::new(FaceIx(f), if first_fwd == fwd { Side::Left } else { Side::Right })
-                        }
+                        Some(&(f, first_fwd)) => SignedFace::new(FaceIx(f), if first_fwd == fwd { Side::Left } else { Side::Right }),
                         None => {
                             let f = d.push_face(&lp, Some(fm.cls));
                             counts.boundary_faces += 1;

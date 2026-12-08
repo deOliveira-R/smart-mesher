@@ -129,7 +129,13 @@ pub fn ray_fire<T: Tracker + ?Sized>(
 
 /// DAGMC `point_in_volume`: is `p` in `volume`? On a surface the direction `dir` decides (the
 /// cell the particle moves into); `None` uses the deterministic hashed direction.
-pub fn point_in_volume<T: Tracker + ?Sized>(t: &T, volume: RegionId, p: Point3, dir: Option<Vector3>, scratch: &mut Scratch) -> Result<bool> {
+pub fn point_in_volume<T: Tracker + ?Sized>(
+    t: &T,
+    volume: RegionId,
+    p: Point3,
+    dir: Option<Vector3>,
+    scratch: &mut Scratch,
+) -> Result<bool> {
     t.point_in_region(volume, p, dir, scratch)
 }
 

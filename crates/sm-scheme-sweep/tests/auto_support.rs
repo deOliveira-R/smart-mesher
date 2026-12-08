@@ -58,19 +58,9 @@ fn prefilter_cuts_discover_calls_on_a_20_face_block() {
         intent.set_intervals(*e, Firm::hard(IntervalRequest::Count(2)));
     }
     counters::reset_discover_calls();
-    let plan = plan_only(
-        &registry_with_sources(),
-        topo,
-        &Model::new(),
-        &[fx.volume],
-        &intent,
-    )
-    .expect("plan");
+    let plan = plan_only(&registry_with_sources(), topo, &Model::new(), &[fx.volume], &intent).expect("plan");
     let calls = counters::discover_calls();
-    assert!(
-        calls > 0 && calls < pairs,
-        "{calls} discover calls for {pairs} pairs"
-    );
+    assert!(calls > 0 && calls < pairs, "{calls} discover calls for {pairs} pairs");
     let row = plan.target(Target::Volume(fx.volume)).expect("row");
     assert_eq!(row.scheme.as_str(), "sweep");
 }
@@ -81,18 +71,8 @@ fn reason_names_source_target_and_valid_pair_count() {
     let (first, k) = brute(&topo, ids.volume);
     let (s, g) = first.expect("pair");
     assert_eq!(k, 3, "a box has three axis pairs");
-    let plan = plan_only(
-        &registry(),
-        &topo,
-        &model,
-        &[ids.volume],
-        &MeshIntent::default(),
-    )
-    .expect("plan");
+    let plan = plan_only(&registry(), &topo, &model, &[ids.volume], &MeshIntent::default()).expect("plan");
     let row = plan.target(Target::Volume(ids.volume)).expect("row");
     assert_eq!(row.scheme.as_str(), "sweep");
-    assert_eq!(
-        row.reason,
-        format!("1-to-1 sweepable from {s} to {g} (3 valid pairs)")
-    );
+    assert_eq!(row.reason, format!("1-to-1 sweepable from {s} to {g} (3 valid pairs)"));
 }

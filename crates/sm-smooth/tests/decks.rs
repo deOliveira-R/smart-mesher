@@ -22,10 +22,16 @@ fn a6_mirror_deck_nodes_slide_in_the_plane() {
     let deck_faces: Vec<_> = fx.model.deck_faces().map(|(f, _)| f).collect();
     assert_eq!(deck_faces.len(), 1);
     let cap = deck_faces[0];
-    let before: Vec<[f64; 3]> = mesh.classified_on(cap).expect("cap nodes").vertices.iter().map(|v| {
-        let p = mesh.point(v.get());
-        [p.x, p.y, p.z]
-    }).collect();
+    let before: Vec<[f64; 3]> = mesh
+        .classified_on(cap)
+        .expect("cap nodes")
+        .vertices
+        .iter()
+        .map(|v| {
+            let p = mesh.point(v.get());
+            [p.x, p.y, p.z]
+        })
+        .collect();
     assert!(!before.is_empty());
     let input = SmoothInput { mesh: &mesh, topo: &fx.complex, model: &fx.model };
     let r = SmoothRequest { method: Method::Laplacian { relax: 1.0 }, iterations: 30, fix_boundary: false, ..SmoothRequest::default() };
@@ -60,7 +66,13 @@ fn pinned_entities(f: &lattice::LatticeFixture, faces: &[sm_core::EntityId]) -> 
     v
 }
 
-fn assert_pinned_bit_identical(f: &lattice::LatticeFixture, start: &[[f64; 3]], pts: &[[f64; 3]], pinned: &[sm_core::EntityId], moved_elsewhere: bool) {
+fn assert_pinned_bit_identical(
+    f: &lattice::LatticeFixture,
+    start: &[[f64; 3]],
+    pts: &[[f64; 3]],
+    pinned: &[sm_core::EntityId],
+    moved_elsewhere: bool,
+) {
     let mut free_moved = false;
     for i in 0..start.len() {
         let e = f.mesh.classification(MeshEntityKind::Vertex, i as u32).entity;
@@ -87,7 +99,11 @@ fn a6_translation_deck_pair_is_pinned_with_its_edges() {
     let pinned = pinned_entities(&p, &[fa, fb]);
     assert_pinned_bit_identical(&p, &start, &o.points, &pinned, true);
     assert!(o.report.pinned["deck"] > 0);
-    assert_eq!(o.report.pinned_entities["deck"], { let mut v = vec![fa, fb]; v.sort_unstable(); v });
+    assert_eq!(o.report.pinned_entities["deck"], {
+        let mut v = vec![fa, fb];
+        v.sort_unstable();
+        v
+    });
 }
 
 #[test]

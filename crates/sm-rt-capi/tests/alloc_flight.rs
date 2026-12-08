@@ -78,7 +78,8 @@ fn flight_calls_allocate_nothing_after_the_flight_exists() {
         let mut seg = SmrtSegment::default();
         loop {
             // SAFETY: live flight; arrays of the stated lengths; valid out slot.
-            let rc = unsafe { smrt_flight_next(f, maj.as_ptr(), maj.len(), block.as_ptr(), if k % 2 == 0 { 0 } else { block.len() }, &mut seg) };
+            let rc =
+                unsafe { smrt_flight_next(f, maj.as_ptr(), maj.len(), block.as_ptr(), if k % 2 == 0 { 0 } else { block.len() }, &mut seg) };
             if rc != 0 {
                 assert_eq!(rc, 1);
                 break;

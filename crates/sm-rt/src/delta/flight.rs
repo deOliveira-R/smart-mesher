@@ -6,8 +6,8 @@ use crate::tracker::{MeshTracker, Probe};
 use crate::vec3::{dot, finite3, madd};
 use sm_core::{Point3, Vector3};
 use sm_rt_api::{
-    CellId, FaceId, FlightSegment, HierarchyView, Level, Located, LostCause, MajorantTracker, NodeId, RegionId, Result, RtError, Scratch, SegmentQuery, SegmentScale, StepEnd,
-    SurfaceId, Tracker, TrackMode, TrackState, choose_mode,
+    CellId, FaceId, FlightSegment, HierarchyView, Level, Located, LostCause, MajorantTracker, NodeId, RegionId, Result, RtError, Scratch,
+    SegmentQuery, SegmentScale, StepEnd, SurfaceId, TrackMode, TrackState, Tracker, choose_mode,
 };
 
 static NO_HIERARCHY: NoHierarchy = NoHierarchy;
@@ -140,7 +140,10 @@ impl MajorantTracker for MeshTracker {
         match mode {
             TrackMode::Surface if q.scale == SegmentScale::Cell => {
                 let s = self.step(st, q.max_dist, sc)?;
-                Ok(FlightSegment::new(mode, node_id, set, s.cell, s.region, s.dist, sigma_m).with_faces(face_in, end_face(&s.end)).with_resolved(true).with_end(s.end))
+                Ok(FlightSegment::new(mode, node_id, set, s.cell, s.region, s.dist, sigma_m)
+                    .with_faces(face_in, end_face(&s.end))
+                    .with_resolved(true)
+                    .with_end(s.end))
             }
             TrackMode::Surface => {
                 // One segment per run inside a region (jumps when the tracker can).
@@ -151,7 +154,10 @@ impl MajorantTracker for MeshTracker {
                     total = 0.0;
                     end = r.end;
                 }
-                Ok(FlightSegment::new(mode, node_id, set, first, region, total, sigma_m).with_faces(face_in, end_face(&end)).with_resolved(false).with_end(end))
+                Ok(FlightSegment::new(mode, node_id, set, first, region, total, sigma_m)
+                    .with_faces(face_in, end_face(&end))
+                    .with_resolved(false)
+                    .with_end(end))
             }
             TrackMode::Delta => {
                 let (t_wall, ax, hi) = box_exit(o, d, &node_box);
@@ -217,14 +223,22 @@ impl MajorantTracker for MeshTracker {
                     st.region = loc.region;
                     st.entered_via = loc.on_face;
                     end = if loc.cell.is_none() {
-                        StepEnd::RegionBoundary { surface: SurfaceId::NONE, face: FaceId::NONE, to_region: RegionId::NONE, to_cell: CellId::NONE }
+                        StepEnd::RegionBoundary {
+                            surface: SurfaceId::NONE,
+                            face: FaceId::NONE,
+                            to_region: RegionId::NONE,
+                            to_cell: CellId::NONE,
+                        }
                     } else if want_wall {
                         StepEnd::SlotChange { to_cell: loc.cell }
                     } else {
                         StepEnd::Limit
                     };
                 }
-                Ok(FlightSegment::new(mode, node_id, set, first, region, total, sigma_m).with_faces(face_in, end_face(&end)).with_resolved(false).with_end(end))
+                Ok(FlightSegment::new(mode, node_id, set, first, region, total, sigma_m)
+                    .with_faces(face_in, end_face(&end))
+                    .with_resolved(false)
+                    .with_end(end))
             }
         }
     }

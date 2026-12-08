@@ -7,8 +7,7 @@ use sm_protocol::{Endpoint, Request, RpcError};
 use sm_server::{Server, standard_with};
 
 fn server() -> Server {
-    Server::new(standard_with(Some("tester".into()), Some("2026-11-12T00:00:00Z".into())))
-        .expect("server")
+    Server::new(standard_with(Some("tester".into()), Some("2026-11-12T00:00:00Z".into()))).expect("server")
 }
 
 fn script(s: &mut Server, text: &str) -> Result<Value, RpcError> {
@@ -20,8 +19,7 @@ fn brief(e: &RpcError) -> String {
 }
 
 fn query(s: &mut Server, name: &str, input: Value) -> Value {
-    s.call(Request::Query { name: name.into(), input, at: None })
-        .unwrap_or_else(|e| panic!("{name}: {}", brief(&e)))
+    s.call(Request::Query { name: name.into(), input, at: None }).unwrap_or_else(|e| panic!("{name}: {}", brief(&e)))
 }
 
 const PRE: &str = "let b = model.create_brick(x: 1.0, y: 1.0, z: 1.0)\n\
@@ -73,11 +71,7 @@ fn one_step_equals_tetmesh_then_to_poly() {
         let (a, b) = (one_step(dual), two_steps(dual));
         assert_eq!(mesh_count(&a), 1, "one mesh entry");
         assert_eq!(meshes_hash(&a), meshes_hash(&b), "mesh layer, dual {dual:?}");
-        assert_eq!(
-            a.workspace().state().entity_count(),
-            b.workspace().state().entity_count(),
-            "same live entities"
-        );
+        assert_eq!(a.workspace().state().entity_count(), b.workspace().state().entity_count(), "same live entities");
     }
 }
 
@@ -101,13 +95,7 @@ fn the_polyhedral_mesh_has_the_analytic_volume_and_one_cell_per_tet_vertex() {
 
 #[test]
 fn one_step_is_deterministic_across_thread_counts() {
-    let hash = |n: usize| {
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(n)
-            .build()
-            .expect("pool")
-            .install(|| meshes_hash(&one_step(None)))
-    };
+    let hash = |n: usize| rayon::ThreadPoolBuilder::new().num_threads(n).build().expect("pool").install(|| meshes_hash(&one_step(None)));
     let (h1, h4) = (hash(1), hash(4));
     assert_eq!(h1, h4, "1 vs 4 threads");
     assert_eq!(h1, meshes_hash(&one_step(None)), "run twice");

@@ -143,7 +143,11 @@ fn drive(ctx: &mut ApplyCtx<'_>, p: Plan<'_>) -> Result<(), OpError> {
     let src = cur.as_read();
     let want = if p.htet.is_some() { MeshDim::Three } else { MeshDim::Two };
     if src.dim() != want {
-        let e = if p.htet.is_some() { "mesh.htet needs a volume mesh (use mesh.qtri for surface meshes)" } else { "mesh.qtri needs a surface mesh (use mesh.htet for volumes)" };
+        let e = if p.htet.is_some() {
+            "mesh.htet needs a volume mesh (use mesh.qtri for surface meshes)"
+        } else {
+            "mesh.qtri needs a surface mesh (use mesh.htet for volumes)"
+        };
         return Err(OpError::Invalid(e.into()));
     }
     let mask = select(src, p.cell_set)?;
@@ -157,7 +161,8 @@ fn drive(ctx: &mut ApplyCtx<'_>, p: Plan<'_>) -> Result<(), OpError> {
         None => qtri(src, p.qtri, mask.as_deref(), Some(&decks.root), builder, &mut alloc),
     }
     .map_err(refuse)?;
-    let map = LevelMap::new(&r.finished.mesh, src, r.coarse_of.clone(), Some(r.face_map.clone())).map_err(|e| OpError::Failed(e.to_string()))?;
+    let map =
+        LevelMap::new(&r.finished.mesh, src, r.coarse_of.clone(), Some(r.face_map.clone())).map_err(|e| OpError::Failed(e.to_string()))?;
     let (sj0, vol0) = quality(src);
     let (sj1, vol1) = quality(&r.finished.mesh);
     let bad_decks = deck::verify(&model, &r.finished.mesh, &decks);
@@ -233,7 +238,14 @@ impl TypedOp for Qtri {
         let mode = if self.mode == Some(QtriSplit::Four) { QtriMode::Four } else { QtriMode::Two };
         drive(
             ctx,
-            Plan { mesh: self.mesh, cell_set: self.cell_set.as_deref(), keep: self.keep_source != Some(false), htet: None, qtri: mode, report: "qtri.report" },
+            Plan {
+                mesh: self.mesh,
+                cell_set: self.cell_set.as_deref(),
+                keep: self.keep_source != Some(false),
+                htet: None,
+                qtri: mode,
+                report: "qtri.report",
+            },
         )
     }
 }

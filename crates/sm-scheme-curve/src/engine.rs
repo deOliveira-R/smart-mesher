@@ -119,7 +119,10 @@ fn curvature_params(map: &ArcMap<'_>, n: u32, factor: f64) -> Result<Vec<f64>> {
     let ks = ks?;
     let kmax = ks.iter().fold(0.0f64, |a, &k| a.max(k));
     if factor.abs() * len * kmax > MAX_DENSITY_EXPONENT {
-        return Err(SpacingError::Unreachable(format!("|factor| * length * max curvature = {} exceeds {MAX_DENSITY_EXPONENT}", factor.abs() * len * kmax)));
+        return Err(SpacingError::Unreachable(format!(
+            "|factor| * length * max curvature = {} exceeds {MAX_DENSITY_EXPONENT}",
+            factor.abs() * len * kmax
+        )));
     }
     let c = factor.abs() * len;
     let w: Vec<f64> = ks

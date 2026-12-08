@@ -185,7 +185,15 @@ pub unsafe extern "C" fn smrt_fire(ctx: *mut SmrtCtx, dist_limit: f64, max_steps
 /// `ctx` is null or a live context used by this thread only; `out_dir` is null or valid for
 /// three doubles.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn smrt_resolve_boundary(ctx: *mut SmrtCtx, face: i64, kind: i32, albedo: f64, u0: f64, u1: f64, out_dir: *mut f64) -> i32 {
+pub unsafe extern "C" fn smrt_resolve_boundary(
+    ctx: *mut SmrtCtx,
+    face: i64,
+    kind: i32,
+    albedo: f64,
+    u0: f64,
+    u1: f64,
+    out_dir: *mut f64,
+) -> i32 {
     guard(|| {
         // SAFETY: caller contract above (checked for null before the call, written after).
         let c = unsafe { exclusive(ctx, "ctx")? };

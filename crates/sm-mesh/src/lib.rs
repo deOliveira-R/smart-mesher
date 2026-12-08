@@ -18,6 +18,6 @@ mod util;
 
 pub use adjacency::Csr;
 pub use builder::{MeshBuilder, Validation};
-pub use store::Mesh;
 pub use catalog::Catalog;
 pub use export::{RawColumns, as_bytes};
+pub use store::Mesh;

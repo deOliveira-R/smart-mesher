@@ -23,7 +23,11 @@ struct Recording<'a> {
 
 impl<'a> Recording<'a> {
     fn new(engine: &'a Engine) -> Self {
-        Self { inner: EngineHost::new(engine, engine.registry().new_state()).with_relations(DemoRelations), log: Vec::new(), fail_save: false }
+        Self {
+            inner: EngineHost::new(engine, engine.registry().new_state()).with_relations(DemoRelations),
+            log: Vec::new(),
+            fail_save: false,
+        }
     }
 }
 
@@ -94,7 +98,13 @@ fn session_commands_reach_the_host_with_exact_values() {
             SessionCommand::Save,
         ]
     );
-    let events: Vec<_> = rep.events.iter().filter_map(|e| if let Event::Session { command, applied, result, .. } = e { Some((command.verb(), *applied, result.clone())) } else { None }).collect();
+    let events: Vec<_> = rep
+        .events
+        .iter()
+        .filter_map(|e| {
+            if let Event::Session { command, applied, result, .. } = e { Some((command.verb(), *applied, result.clone())) } else { None }
+        })
+        .collect();
     assert_eq!(events.len(), 4);
     assert!(events.iter().all(|(_, applied, res)| *applied && res.as_ref() == Some(&json!({"ok": true}))));
 }
@@ -105,7 +115,8 @@ fn session_hash_and_status_are_expressions() {
     let (log, rep) = run_rec(src);
     assert!(rep.ok(), "{:?}", rep.diagnostics);
     assert_eq!(log, [SessionCommand::Hash, SessionCommand::Status, SessionCommand::Hash, SessionCommand::Hash]);
-    let texts: Vec<_> = rep.events.iter().filter_map(|e| if let Event::Print { text, .. } = e { Some(text.clone()) } else { None }).collect();
+    let texts: Vec<_> =
+        rep.events.iter().filter_map(|e| if let Event::Print { text, .. } = e { Some(text.clone()) } else { None }).collect();
     assert_eq!(texts, ["ab".repeat(32), "main 3".to_owned()]);
 }
 
@@ -195,11 +206,18 @@ fn bad_export_arguments_are_diagnosed_at_the_argument() {
 fn plan_mode_warns_and_never_calls_the_host() {
     let engine = engine_w2();
     let mut h = PlanHost::new(engine.registry(), engine.registry().new_state());
-    let rep = Interpreter::new(&mut h, Options::default()).run_source("t.smesh", "let m = w2.make_mesh()\nsession.export(\"a.vtu\", mesh: m.mesh)\nlet h = session.hash()\nsession.save()\n");
+    let rep = Interpreter::new(&mut h, Options::default())
+        .run_source("t.smesh", "let m = w2.make_mesh()\nsession.export(\"a.vtu\", mesh: m.mesh)\nlet h = session.hash()\nsession.save()\n");
     assert!(rep.ok(), "{:?}", rep.diagnostics);
     let warns: Vec<_> = rep.diagnostics.iter().filter(|d| d.code == "plan-session").collect();
     assert_eq!(warns.len(), 3);
-    let evs: Vec<_> = rep.events.iter().filter_map(|e| if let Event::Session { command, applied, result, .. } = e { Some((command.clone(), *applied, result.is_some())) } else { None }).collect();
+    let evs: Vec<_> = rep
+        .events
+        .iter()
+        .filter_map(|e| {
+            if let Event::Session { command, applied, result, .. } = e { Some((command.clone(), *applied, result.is_some())) } else { None }
+        })
+        .collect();
     assert_eq!(evs[0], (SessionCommand::Export { path: "a.vtu".into(), format: None, mesh: None, provenance: false }, false, false));
     assert!(evs.iter().all(|(_, a, r)| !a && !r));
 }
@@ -270,7 +288,8 @@ fn a_misspelled_role_gets_did_you_mean_in_batch_and_plan_mode() {
     assert_eq!((d.code, d.help.as_deref()), ("unknown-field", Some("did you mean `volume`?")));
 
     // Plan mode still accepts `created`/`removed`; ops that declare no roles stay unchecked.
-    let rep = Interpreter::new(&mut h, Options::default()).run_source("t.smesh", "let b = w2.make()\nlet c = model.create_brick(x: 1, y: 1, z: 1)\nprint b.created, c.anything\n");
+    let rep = Interpreter::new(&mut h, Options::default())
+        .run_source("t.smesh", "let b = w2.make()\nlet c = model.create_brick(x: 1, y: 1, z: 1)\nprint b.created, c.anything\n");
     assert!(rep.ok(), "{:?}", rep.diagnostics);
 }
 
@@ -321,7 +340,8 @@ fn command_names_complete() {
     assert!(labels.contains(&"timeline.branch".to_owned()) && labels.contains(&"timeline.head".to_owned()), "{labels:?}");
     let params: Vec<_> = complete("session.export(").into_iter().map(|(_, l)| l).collect();
     assert_eq!(params, ["path", "format", "mesh", "provenance"]);
-    let fmt: Vec<_> = complete("session.export(\"a\", format: ").into_iter().filter(|(k, _)| *k == CandidateKind::Value).map(|(_, l)| l).collect();
+    let fmt: Vec<_> =
+        complete("session.export(\"a\", format: ").into_iter().filter(|(k, _)| *k == CandidateKind::Value).map(|(_, l)| l).collect();
     assert_eq!(fmt, ["\"smsh\"", "\"vtu\"", "\"exodus\"", "\"openfoam\""]);
 }
 
@@ -362,7 +382,8 @@ fn render_golden(name: &str, text: &str) -> String {
 
 #[test]
 fn new_diagnostics_match_golden_files() {
-    let mut inputs: Vec<PathBuf> = fs::read_dir(golden_dir()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "smesh")).collect();
+    let mut inputs: Vec<PathBuf> =
+        fs::read_dir(golden_dir()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "smesh")).collect();
     inputs.sort();
     assert!(inputs.len() >= 10, "golden inputs missing");
     let update = std::env::var_os("UPDATE_GOLDEN").is_some();

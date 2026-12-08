@@ -5,7 +5,9 @@ use super::curve::{bbox_of, hp_from, hp_point};
 use super::project;
 use super::spline1::{Hp, Layout, multiplicity};
 use sm_core::{Point3, Vector3};
-use sm_geom_api::{Domain1, Domain2, GeomError, Interval, NurbsSurface, ParamAxis, ParametricSurface, Singularity, SurfaceJet, SurfaceProjection, Uv};
+use sm_geom_api::{
+    Domain1, Domain2, GeomError, Interval, NurbsSurface, ParamAxis, ParametricSurface, Singularity, SurfaceJet, SurfaceProjection, Uv,
+};
 use smallvec::SmallVec;
 
 /// Inline pole storage for one Bezier patch (up to bicubic stays on the stack).
@@ -123,7 +125,17 @@ impl PreparedSurface {
     pub fn to_def(&self) -> Result<NurbsSurface, GeomError> {
         let control: Vec<Point3> = self.poles.iter().map(|h| hp_point(*h)).collect();
         let weights = self.rational.then(|| self.poles.iter().map(|h| h[3]).collect());
-        NurbsSurface::new_periodic(self.lu.degree, self.lv.degree, self.lu.knots.clone(), self.lv.knots.clone(), self.nu, self.nv, control, weights, [self.lu.periodic, self.lv.periodic])
+        NurbsSurface::new_periodic(
+            self.lu.degree,
+            self.lv.degree,
+            self.lu.knots.clone(),
+            self.lv.knots.clone(),
+            self.nu,
+            self.nv,
+            control,
+            weights,
+            [self.lu.periodic, self.lv.periodic],
+        )
     }
 
     /// Degrees `(u, v)`.
@@ -153,7 +165,15 @@ impl PreparedSurface {
     #[inline]
     fn jet_at(&self, uv: Uv) -> SurfaceJet {
         let (pu, pv) = (self.lu.degree, self.lv.degree);
-        let class = |p: usize| if p < 4 { 0 } else if p < 8 { 1 } else { 2 };
+        let class = |p: usize| {
+            if p < 4 {
+                0
+            } else if p < 8 {
+                1
+            } else {
+                2
+            }
+        };
         let a = match (class(pu), class(pv)) {
             (0, 0) => self.homogeneous_n::<4, 4>(uv),
             (0, 1) => self.homogeneous_n::<4, 8>(uv),
@@ -289,7 +309,8 @@ impl PreparedSurface {
     /// curve in the other parameter (same knots, degree and periodicity as that direction).
     pub fn iso_curve(&self, fixed_u: bool, value: f64) -> Result<sm_geom_api::NurbsCurve, GeomError> {
         let value = if fixed_u { fold(self.du, self.lu.periodic, value) } else { fold(self.dv, self.lv.periodic, value) };
-        let (lay_fixed, lay_free, n_fixed, n_free) = if fixed_u { (&self.lu, &self.lv, self.nu, self.nv) } else { (&self.lv, &self.lu, self.nv, self.nu) };
+        let (lay_fixed, lay_free, n_fixed, n_free) =
+            if fixed_u { (&self.lu, &self.lv, self.nu, self.nv) } else { (&self.lv, &self.lu, self.nv, self.nu) };
         let p = lay_fixed.degree;
         let span = find_span(n_fixed, p, value, &lay_fixed.knots);
         let basis = ders(span, value, p, &lay_fixed.knots);
@@ -336,7 +357,13 @@ impl PreparedSurface {
 }
 
 /// Apply a 1D operation along `u` to every column and reassemble the net.
-pub(crate) fn apply_u(l: &Layout, poles: &[Hp], nu: usize, nv: usize, op: impl Fn(&Layout, &[Hp]) -> Result<(Layout, Vec<Hp>), GeomError>) -> Result<(Layout, Vec<Hp>), GeomError> {
+pub(crate) fn apply_u(
+    l: &Layout,
+    poles: &[Hp],
+    nu: usize,
+    nv: usize,
+    op: impl Fn(&Layout, &[Hp]) -> Result<(Layout, Vec<Hp>), GeomError>,
+) -> Result<(Layout, Vec<Hp>), GeomError> {
     let mut cols: Vec<Vec<Hp>> = Vec::with_capacity(nv);
     let mut new_l = None;
     let mut col = vec![[0.0; 4]; nu];
@@ -360,7 +387,13 @@ pub(crate) fn apply_u(l: &Layout, poles: &[Hp], nu: usize, nv: usize, op: impl F
 }
 
 /// Apply a 1D operation along `v` to every row and reassemble the net.
-pub(crate) fn apply_v(l: &Layout, poles: &[Hp], nu: usize, nv: usize, op: impl Fn(&Layout, &[Hp]) -> Result<(Layout, Vec<Hp>), GeomError>) -> Result<(Layout, Vec<Hp>), GeomError> {
+pub(crate) fn apply_v(
+    l: &Layout,
+    poles: &[Hp],
+    nu: usize,
+    nv: usize,
+    op: impl Fn(&Layout, &[Hp]) -> Result<(Layout, Vec<Hp>), GeomError>,
+) -> Result<(Layout, Vec<Hp>), GeomError> {
     let mut rows: Vec<Vec<Hp>> = Vec::with_capacity(nu);
     let mut new_l = None;
     for iu in 0..nu {
@@ -385,7 +418,15 @@ impl ParametricSurface for PreparedSurface {
     fn eval(&self, uv: Uv) -> Point3 {
         let uv = self.fold(uv);
         let (pu, pv) = (self.lu.degree, self.lv.degree);
-        let class = |p: usize| if p < 4 { 0 } else if p < 8 { 1 } else { 2 };
+        let class = |p: usize| {
+            if p < 4 {
+                0
+            } else if p < 8 {
+                1
+            } else {
+                2
+            }
+        };
         match (class(pu), class(pv)) {
             (0, 0) => self.point_n::<4, 4>(uv),
             (0, 1) => self.point_n::<4, 8>(uv),
@@ -434,7 +475,17 @@ mod tests {
             }
         }
         let weights: Vec<f64> = (0..20).map(|i| 1.0 + 0.1 * (i % 5) as f64).collect();
-        NurbsSurface::new(3, 2, vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0], vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0], 5, 4, control, Some(weights)).unwrap()
+        NurbsSurface::new(
+            3,
+            2,
+            vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0],
+            5,
+            4,
+            control,
+            Some(weights),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -472,7 +523,8 @@ mod tests {
         }
         let weights: Vec<f64> = (0..(m + p) * 4).map(|k| 1.0 + 0.1 * (((k / 4) % m + k % 4) % 3) as f64).collect();
         let ku: Vec<f64> = (0..m + 2 * p + 1).map(|i| i as f64 - p as f64).collect();
-        NurbsSurface::new_periodic(p, 2, ku, vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], m + p, 4, control, Some(weights), [true, false]).unwrap()
+        NurbsSurface::new_periodic(p, 2, ku, vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], m + p, 4, control, Some(weights), [true, false])
+            .unwrap()
     }
 
     #[test]

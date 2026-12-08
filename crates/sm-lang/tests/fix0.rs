@@ -53,7 +53,8 @@ fn prints(rep: &RunReport) -> Vec<String> {
 #[test]
 fn op_outputs_keep_the_order_the_op_reported_them() {
     // `create_brick` allocates the body first; a sorted set would put the faces first.
-    let (_, st) = ok("let p = model.create_brick(x: 1, y: 1, z: 1)\nmodel.pick(p.created[0])\nmodel.pick(p.created[1])\nmodel.pick(p.created[-1])\n");
+    let (_, st) =
+        ok("let p = model.create_brick(x: 1, y: 1, z: 1)\nmodel.pick(p.created[0])\nmodel.pick(p.created[1])\nmodel.pick(p.created[-1])\n");
     assert_eq!(notes(&st), ["TopoBody#1", "TopoVolume#1", "TopoFace#6"]);
 }
 
@@ -74,7 +75,8 @@ fn indexing_a_mixed_kind_role_is_the_same_inside_and_outside_a_batch() {
 
 #[test]
 fn set_algebra_returns_sorted_sets_while_roles_stay_ordered() {
-    let (rep, _) = ok("let m = test.mixed()\nprint m.mix\nprint m.mix | m.mix\nassert m.mix == (m.mix | m.mix)\nassert count(m.mix) == 3\n");
+    let (rep, _) =
+        ok("let m = test.mixed()\nprint m.mix\nprint m.mix | m.mix\nassert m.mix == (m.mix | m.mix)\nassert count(m.mix) == 3\n");
     assert_eq!(prints(&rep), ["[Face#1, Body#1, Volume#1]", "Face#1 | Volume#1 | Body#1"]);
 }
 
@@ -82,13 +84,12 @@ fn set_algebra_returns_sorted_sets_while_roles_stay_ordered() {
 
 #[test]
 fn ids_can_be_built_from_variables() {
-    let (rep, st) = ok(
-        "model.create_brick(x: 1, y: 1, z: 1)\nmodel.create_brick(x: 2, y: 2, z: 2)\nmodel.create_brick(x: 3, y: 3, z: 3)\n\
+    let (rep, st) =
+        ok("model.create_brick(x: 1, y: 1, z: 1)\nmodel.create_brick(x: 2, y: 2, z: 2)\nmodel.create_brick(x: 3, y: 3, z: 3)\n\
          for i in range(1, 4) { model.pick(Volume#[i]) }\n\
          let n = 2\n\
          model.pick(Body#(n + 1))\n\
-         print Volume#[1, n + 1], Volume#[1..n], Volume#[1..n * 2 by 2]\n",
-    );
+         print Volume#[1, n + 1], Volume#[1..n], Volume#[1..n * 2 by 2]\n");
     assert_eq!(notes(&st), ["TopoVolume#1", "TopoVolume#2", "TopoVolume#3", "TopoBody#3"]);
     assert_eq!(prints(&rep), ["Volume#[1, 3] Volume#[1, 2] Volume#[1, 3]"]);
 }
@@ -106,7 +107,9 @@ fn computed_serials_are_checked_when_they_are_evaluated() {
 
 #[test]
 fn surface_and_curve_mean_faces_and_edges() {
-    let (rep, _) = ok("model.create_brick(x: 1, y: 1, z: 1)\nassert Surface#1 == Face#1\nassert all surfaces == all faces\nassert surfaces in Volume#1 == faces in Volume#1\nassert all curves == all edges\nprint Surface#3\n");
+    let (rep, _) = ok(
+        "model.create_brick(x: 1, y: 1, z: 1)\nassert Surface#1 == Face#1\nassert all surfaces == all faces\nassert surfaces in Volume#1 == faces in Volume#1\nassert all curves == all edges\nprint Surface#3\n",
+    );
     assert_eq!(prints(&rep), ["Face#3"]);
 }
 
@@ -313,7 +316,9 @@ fn growing_values_hit_a_limit() {
 
 #[test]
 fn print_shows_floats_as_floats_and_ids_as_written() {
-    let (rep, _) = ok("model.create_brick(x: 1, y: 1, z: 1)\nprint 10 / 2, 2.0, 1e300, 1.5e-7, 0.1 + 0.2, 7, Face#1, Volume#1, [Body#1]\nprint str(1e300)\n");
+    let (rep, _) = ok(
+        "model.create_brick(x: 1, y: 1, z: 1)\nprint 10 / 2, 2.0, 1e300, 1.5e-7, 0.1 + 0.2, 7, Face#1, Volume#1, [Body#1]\nprint str(1e300)\n",
+    );
     assert_eq!(prints(&rep), ["5.0 2.0 1e300 1.5e-7 0.30000000000000004 7 Face#1 Volume#1 [Body#1]", "1e300"]);
 }
 
@@ -328,11 +333,15 @@ fn naming_an_entity_the_batch_will_create_explains_snapshot_semantics() {
 
 #[test]
 fn a_selection_after_an_emitted_op_in_a_batch_warns() {
-    let (rep, _, _) = run("model.create_brick(x: 1, y: 1, z: 1)\nbatch {\n  model.create_brick(x: 2, y: 2, z: 2)\n  mesh.run(targets: all volumes, scheme: \"map\")\n}\n");
+    let (rep, _, _) = run(
+        "model.create_brick(x: 1, y: 1, z: 1)\nbatch {\n  model.create_brick(x: 2, y: 2, z: 2)\n  mesh.run(targets: all volumes, scheme: \"map\")\n}\n",
+    );
     assert!(rep.ok());
     assert!(rep.diagnostics.iter().any(|d| d.code == "batch-snapshot"), "{:?}", rep.diagnostics);
     // Before any op there is nothing missing, so no warning.
-    let (rep, _, _) = run("model.create_brick(x: 1, y: 1, z: 1)\nbatch {\n  mesh.run(targets: all volumes, scheme: \"map\")\n  model.create_brick(x: 2, y: 2, z: 2)\n}\n");
+    let (rep, _, _) = run(
+        "model.create_brick(x: 1, y: 1, z: 1)\nbatch {\n  mesh.run(targets: all volumes, scheme: \"map\")\n  model.create_brick(x: 2, y: 2, z: 2)\n}\n",
+    );
     assert!(rep.diagnostics.is_empty(), "{:?}", rep.diagnostics);
 }
 
@@ -376,16 +385,14 @@ fn interactive_sessions_may_rebind_top_level_names() {
 
 #[test]
 fn queries_can_be_used_inside_expressions() {
-    let (_, st) = ok(
-        "model.create_brick(x: 1, y: 1, z: 1)\n\
+    let (_, st) = ok("model.create_brick(x: 1, y: 1, z: 1)\n\
          assert model.count(kind: \"TopoFace\").count == 6\n\
          let n = model.count().count + 1\n\
          assert n == 9\n\
          intent.set_size(ids: topo.related(kind: \"TopoFace\", within: [Volume#1]), size: 0.5)\n\
          let r = topo.related(kind: \"TopoFace\", within: [Volume#1])\n\
          assert count(r) == 6\n\
-         model.pick(topo.related(kind: \"TopoFace\", within: [Volume#1])[2])\n",
-    );
+         model.pick(topo.related(kind: \"TopoFace\", within: [Volume#1])[2])\n");
     assert_eq!(st.layer::<DemoModel>().unwrap().sizes.len(), 6);
     assert_eq!(notes(&st), ["TopoFace#3"]);
     // Ops are still statements.

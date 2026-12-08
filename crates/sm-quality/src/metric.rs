@@ -1,10 +1,10 @@
 //! The metric catalogue and the element-level dispatcher.
 
-use sm_fmath::FMath;
 use crate::vec::{Scale, V};
-use smallvec::SmallVec;
 use crate::{planar, solid};
+use sm_fmath::FMath;
 use sm_mesh_api::CellShape;
+use smallvec::SmallVec;
 
 /// A quality metric. Names follow the Verdict library; the formulas are in `DESIGN.md`.
 ///
@@ -170,11 +170,7 @@ impl Metric {
             return true;
         }
         match shape {
-            S::Tri => {
-                common
-                    || sized
-                    || matches!(self, M::AspectRatio | M::AspectFrobenius | M::Distortion | M::RadiusRatio)
-            }
+            S::Tri => common || sized || matches!(self, M::AspectRatio | M::AspectFrobenius | M::Distortion | M::RadiusRatio),
             S::Quad => {
                 common
                     || sized
@@ -244,15 +240,8 @@ impl Metric {
                         M::MaxAspectFrobenius | M::MeanAspectFrobenius | M::Distortion | M::Sphericity | M::Starness | M::MaxStretch
                     )
             }
-            S::Pyramid => {
-                common
-                    || sized
-                    || matches!(self, M::MaxAspectFrobenius | M::MeanAspectFrobenius | M::Sphericity | M::Starness)
-            }
-            S::Polyhedron => matches!(
-                self,
-                M::Volume | M::EdgeRatio | M::MinAngle | M::MaxAngle | M::Sphericity | M::Starness
-            ),
+            S::Pyramid => common || sized || matches!(self, M::MaxAspectFrobenius | M::MeanAspectFrobenius | M::Sphericity | M::Starness),
+            S::Polyhedron => matches!(self, M::Volume | M::EdgeRatio | M::MinAngle | M::MaxAngle | M::Sphericity | M::Starness),
             _ => false,
         }
     }

@@ -5,19 +5,14 @@ use common::edge;
 use proptest::prelude::*;
 use sm_core::EntityId;
 use sm_scheme_api::{
-    ConstraintId, Firmness, IntervalConstraint, IntervalSolver, Origin, Record,
-    ReferenceIntervalSolver, SchemeName, Target,
+    ConstraintId, Firmness, IntervalConstraint, IntervalSolver, Origin, Record, ReferenceIntervalSolver, SchemeName, Target,
 };
 use sm_sizing::IiaSolver;
 use sm_testkit::strategies::config;
 
 fn rec(id: u32, pref: bool, item: IntervalConstraint) -> Record<IntervalConstraint> {
     let n = SchemeName::new("bias");
-    let origin = if pref {
-        Origin::Preference { scheme: n, target: Target::Curve(edge(1)) }
-    } else {
-        Origin::Driver
-    };
+    let origin = if pref { Origin::Preference { scheme: n, target: Target::Curve(edge(1)) } } else { Origin::Driver };
     Record { id: ConstraintId(id), origin, item }
 }
 
@@ -51,15 +46,10 @@ fn preference_replaces_the_default_goal() {
 #[test]
 fn user_soft_and_hard_counts_beat_a_preference() {
     let e = [edge(1)];
-    let (iia, rf) = solve_both(
-        &e,
-        vec![(true, goal(e[0], 6.0)), (false, fixed(e[0], 3, Firmness::Soft))],
-    );
+    let (iia, rf) = solve_both(&e, vec![(true, goal(e[0], 6.0)), (false, fixed(e[0], 3, Firmness::Soft))]);
     assert_eq!((iia, rf), (vec![3], vec![3]));
-    let (iia, rf) = solve_both(
-        &e,
-        vec![(true, goal(e[0], 6.0)), (false, fixed(e[0], 3, Firmness::Soft)), (false, fixed(e[0], 9, Firmness::Hard))],
-    );
+    let (iia, rf) =
+        solve_both(&e, vec![(true, goal(e[0], 6.0)), (false, fixed(e[0], 3, Firmness::Soft)), (false, fixed(e[0], 9, Firmness::Hard))]);
     assert_eq!((iia, rf), (vec![9], vec![9]));
 }
 
@@ -69,10 +59,7 @@ fn preferences_average_and_ranges_bind() {
     let e = [edge(1)];
     let (iia, rf) = solve_both(&e, vec![(true, goal(e[0], 4.0)), (true, goal(e[0], 8.0))]);
     assert_eq!((iia, rf), (vec![6], vec![6]));
-    let (iia, rf) = solve_both(
-        &e,
-        vec![(true, goal(e[0], 6.0)), (false, IntervalConstraint::Range { edge: e[0], min: 1, max: Some(4) })],
-    );
+    let (iia, rf) = solve_both(&e, vec![(true, goal(e[0], 6.0)), (false, IntervalConstraint::Range { edge: e[0], min: 1, max: Some(4) })]);
     assert_eq!((iia, rf), (vec![4], vec![4]));
 }
 
@@ -80,14 +67,8 @@ fn preferences_average_and_ranges_bind() {
 #[test]
 fn preference_reaches_the_equal_count_class() {
     let e = [edge(1), edge(2)];
-    let (iia, rf) = solve_both(
-        &e,
-        vec![
-            (false, IntervalConstraint::sum_equal(&[e[0]], &[e[1]])),
-            (false, goal(e[1], 2.0)),
-            (true, goal(e[0], 6.0)),
-        ],
-    );
+    let (iia, rf) =
+        solve_both(&e, vec![(false, IntervalConstraint::sum_equal(&[e[0]], &[e[1]])), (false, goal(e[1], 2.0)), (true, goal(e[0], 6.0))]);
     assert_eq!((iia, rf), (vec![6, 6], vec![6, 6]));
 }
 

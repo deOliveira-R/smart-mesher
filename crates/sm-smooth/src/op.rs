@@ -144,13 +144,29 @@ fn request(
 
 impl MeshSmooth {
     fn request(&self) -> Result<SmoothRequest, OpError> {
-        request((&self.entities, &self.set), self.method, self.iterations, self.tolerance, self.schedule, self.fix_boundary, self.guard_floor)
+        request(
+            (&self.entities, &self.set),
+            self.method,
+            self.iterations,
+            self.tolerance,
+            self.schedule,
+            self.fix_boundary,
+            self.guard_floor,
+        )
     }
 }
 
 impl MeshSmoothPreview {
     fn request(&self) -> Result<SmoothRequest, OpError> {
-        request((&self.entities, &self.set), self.method, self.iterations, self.tolerance, self.schedule, self.fix_boundary, self.guard_floor)
+        request(
+            (&self.entities, &self.set),
+            self.method,
+            self.iterations,
+            self.tolerance,
+            self.schedule,
+            self.fix_boundary,
+            self.guard_floor,
+        )
     }
 }
 
@@ -177,8 +193,7 @@ impl TypedOp for MeshSmooth {
             let model = ctx.layer::<ModelLayer>()?;
             let input = SmoothInput { mesh: entry.mesh(), topo: model.topo(), model: model.model() };
             let outcome = smooth(&input, &req).map_err(map_err)?;
-            let ids: Vec<EntityId> =
-                outcome.report.inverted_before.iter().map(|c: &CellIx| entry.mesh().cell_id(*c)).collect();
+            let ids: Vec<EntityId> = outcome.report.inverted_before.iter().map(|c: &CellIx| entry.mesh().cell_id(*c)).collect();
             (outcome, entry.mesh.clone_host(), meshes.alloc().clone(), ids)
         };
         let mut host = host;

@@ -27,15 +27,8 @@ fn default_policy_reports_warnings_and_hides_info() {
 
 #[test]
 fn verbosity_levels() {
-    for (v, shown) in [
-        (Verbosity::Quiet, 0),
-        (Verbosity::Warnings, 1),
-        (Verbosity::Info, 2),
-    ] {
-        let (mut ws, id) = setup(DiagnosticPolicy {
-            verbosity: v,
-            ..Default::default()
-        });
+    for (v, shown) in [(Verbosity::Quiet, 0), (Verbosity::Warnings, 1), (Verbosity::Info, 2)] {
+        let (mut ws, id) = setup(DiagnosticPolicy { verbosity: v, ..Default::default() });
         let r = ws.apply(&Warn { id }, &opts()).unwrap();
         assert_eq!(r.delta.diagnostics.len(), shown, "{v:?}");
         assert_eq!(r.hidden_diagnostics, 2 - shown);
@@ -44,31 +37,16 @@ fn verbosity_levels() {
 
 #[test]
 fn suppressed_codes_are_neither_shown_nor_blocking() {
-    let mut p = DiagnosticPolicy {
-        verbosity: Verbosity::Info,
-        stop_on_warning: true,
-        ..Default::default()
-    };
+    let mut p = DiagnosticPolicy { verbosity: Verbosity::Info, stop_on_warning: true, ..Default::default() };
     p.suppress.insert("demo.note".into());
     let (mut ws, id) = setup(p);
     let r = ws.apply(&Warn { id }, &opts()).unwrap();
-    assert_eq!(
-        r.delta
-            .diagnostics
-            .iter()
-            .map(|d| d.code.as_str())
-            .collect::<Vec<_>>(),
-        ["demo.fyi"]
-    );
+    assert_eq!(r.delta.diagnostics.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(), ["demo.fyi"]);
 }
 
 #[test]
 fn stop_on_warning_records_nothing_and_leaves_state_untouched() {
-    let (mut ws, id) = setup(DiagnosticPolicy {
-        stop_on_warning: true,
-        verbosity: Verbosity::Quiet,
-        ..Default::default()
-    });
+    let (mut ws, id) = setup(DiagnosticPolicy { stop_on_warning: true, verbosity: Verbosity::Quiet, ..Default::default() });
     let before = ws.status();
     let e = ws.apply(&Warn { id }, &opts()).unwrap_err();
     match &e {
@@ -87,18 +65,9 @@ fn stop_on_warning_records_nothing_and_leaves_state_untouched() {
 
 #[test]
 fn accept_warnings_overrides_stop_for_one_call() {
-    let (mut ws, id) = setup(DiagnosticPolicy {
-        stop_on_warning: true,
-        ..Default::default()
-    });
-    let o = ApplyOptions {
-        accept_warnings: true,
-        message: Some("really".into()),
-        ..Default::default()
-    };
-    let r = ws
-        .apply_json("counter.warn", json!({"id": id}), &o)
-        .unwrap();
+    let (mut ws, id) = setup(DiagnosticPolicy { stop_on_warning: true, ..Default::default() });
+    let o = ApplyOptions { accept_warnings: true, message: Some("really".into()), ..Default::default() };
+    let r = ws.apply_json("counter.warn", json!({"id": id}), &o).unwrap();
     assert_eq!(r.delta.diagnostics.len(), 1, "still reported");
     assert_eq!(ws.log(None, 1).unwrap()[0].message, "really");
     assert!(ws.apply(&Warn { id }, &opts()).is_err());
@@ -107,27 +76,11 @@ fn accept_warnings_overrides_stop_for_one_call() {
 #[test]
 fn policy_changes_apply_to_later_calls_and_do_not_touch_hashes() {
     let (mut a, ida) = setup(DiagnosticPolicy::default());
-    let (mut b, idb) = setup(DiagnosticPolicy {
-        verbosity: Verbosity::Quiet,
-        ..Default::default()
-    });
+    let (mut b, idb) = setup(DiagnosticPolicy { verbosity: Verbosity::Quiet, ..Default::default() });
     let ra = a.apply(&Warn { id: ida }, &opts()).unwrap();
     let rb = b.apply(&Warn { id: idb }, &opts()).unwrap();
-    assert_eq!(
-        ra.node, rb.node,
-        "diagnostics are front-end policy, not part of any hash"
-    );
+    assert_eq!(ra.node, rb.node, "diagnostics are front-end policy, not part of any hash");
     assert_eq!(ra.state, rb.state);
-    b.set_policy(DiagnosticPolicy {
-        verbosity: Verbosity::Info,
-        ..Default::default()
-    });
-    assert_eq!(
-        b.apply(&Warn { id: idb }, &opts())
-            .unwrap()
-            .delta
-            .diagnostics
-            .len(),
-        2
-    );
+    b.set_policy(DiagnosticPolicy { verbosity: Verbosity::Info, ..Default::default() });
+    assert_eq!(b.apply(&Warn { id: idb }, &opts()).unwrap().delta.diagnostics.len(), 2);
 }

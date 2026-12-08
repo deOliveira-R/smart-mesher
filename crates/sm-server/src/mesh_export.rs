@@ -18,7 +18,8 @@ use sm_op_api::State;
 use sm_protocol::{ExportFormat, ExportNote};
 use sm_rt::MeshTrackerBuilder;
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, MeshInput, PartitionOptions, RecoveryPolicy, RegionRule, RegionSet, ResponseKind, ResponseMap, RtError, Tracker,
+    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, MeshInput, PartitionOptions, RecoveryPolicy, RegionRule, RegionSet,
+    ResponseKind, ResponseMap, RtError, Tracker,
 };
 
 use crate::error::SessionError;
@@ -26,7 +27,10 @@ use crate::host::export_error;
 
 /// The formats this module writes.
 pub(crate) fn handles(format: ExportFormat) -> bool {
-    matches!(format, ExportFormat::Dagmc | ExportFormat::Gmsh | ExportFormat::Fluent | ExportFormat::Cgns | ExportFormat::Abaqus | ExportFormat::Smrt)
+    matches!(
+        format,
+        ExportFormat::Dagmc | ExportFormat::Gmsh | ExportFormat::Fluent | ExportFormat::Cgns | ExportFormat::Abaqus | ExportFormat::Smrt
+    )
 }
 
 /// Bytes and loss notes (`code: detail xcount`) of one export.
@@ -78,7 +82,9 @@ pub(crate) struct SelectOpt {
 }
 
 fn pick_option(name: &str, key: &str, v: Option<&Value>) -> Result<Pick, SessionError> {
-    let bad = |what: String| SessionError::bad_request(format!("`{name}` option `select.{key}` {what} (expected \"all\" or a list of set names)"));
+    let bad = |what: String| {
+        SessionError::bad_request(format!("`{name}` option `select.{key}` {what} (expected \"all\" or a list of set names)"))
+    };
     match v {
         None | Some(Value::Null) => Ok(Pick::All),
         Some(Value::String(s)) if s == "all" => Ok(Pick::All),
@@ -98,7 +104,9 @@ pub(crate) fn select_option(name: &str, m: Option<&Map<String, Value>>) -> Resul
     let Some(v) = m.and_then(|m| m.get("select")).filter(|v| !v.is_null()) else {
         return Ok(None);
     };
-    let bad = |what: String| SessionError::bad_request(format!("`{name}` option `select` {what} (keys: blocks, sidesets, nodesets, dimension, overwrite)"));
+    let bad = |what: String| {
+        SessionError::bad_request(format!("`{name}` option `select` {what} (keys: blocks, sidesets, nodesets, dimension, overwrite)"))
+    };
     let Value::Object(o) = v else { return Err(bad(format!("must be an object, found {v}"))) };
     if let Some(k) = o.keys().find(|k| !["blocks", "sidesets", "nodesets", "dimension", "overwrite"].contains(&k.as_str())) {
         return Err(bad(format!("has an unknown key `{k}`")));
@@ -140,18 +148,16 @@ pub(crate) fn smsh_select(options: Option<&Value>) -> Result<Option<SelectOpt>, 
 /// `select.overwrite` of any exporter's options (`true` when absent): whether an existing output
 /// file may be replaced. A malformed `select` is left to the exporter's own check.
 pub(crate) fn overwrite_option(options: Option<&Value>) -> bool {
-    options
-        .and_then(|o| o.get("select"))
-        .and_then(|s| s.get("overwrite"))
-        .and_then(Value::as_bool)
-        .unwrap_or(true)
+    options.and_then(|o| o.get("select")).and_then(|s| s.get("overwrite")).and_then(Value::as_bool).unwrap_or(true)
 }
 
 /// The `regions` option of `smsh` and `smrt`: `{"split": ["lattice", "ring", "sector"]}` (any
 /// subset; absent, `null` or an empty list is no split). Region sets of the same name rules go to
 /// `.smsh` as `region/<name>` cell sets and to `.smrt` as tagged regions.
 fn regions_option(name: &str, m: Option<&Map<String, Value>>) -> Result<RegionSplit, SessionError> {
-    let bad = |what: String| SessionError::bad_request(format!("`{name}` option `regions` {what} (expected {{\"split\": [\"lattice\", \"ring\", \"sector\"]}})"));
+    let bad = |what: String| {
+        SessionError::bad_request(format!("`{name}` option `regions` {what} (expected {{\"split\": [\"lattice\", \"ring\", \"sector\"]}})"))
+    };
     let Some(v) = m.and_then(|m| m.get("regions")).filter(|v| !v.is_null()) else {
         return Ok(RegionSplit::NONE);
     };
@@ -161,7 +167,10 @@ fn regions_option(name: &str, m: Option<&Map<String, Value>>) -> Result<RegionSp
     }
     let names: Vec<String> = match o.get("split") {
         None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(a)) => a.iter().map(|x| x.as_str().map(str::to_owned).ok_or_else(|| bad(format!("`split` holds {x}, not a part name")))).collect::<Result<_, _>>()?,
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|x| x.as_str().map(str::to_owned).ok_or_else(|| bad(format!("`split` holds {x}, not a part name"))))
+            .collect::<Result<_, _>>()?,
         Some(other) => return Err(bad(format!("`split` must be an array of names, found {other}"))),
     };
     RegionSplit::from_names(&names).map_err(|n| bad(format!("`split` names the unknown part `{n}`")))
@@ -192,7 +201,9 @@ pub(crate) fn write_smsh_split(
     sel: Option<&Select>,
 ) -> Result<Written, SessionError> {
     let entry = select(state, named).map_err(|e| export_error(&e, state, named))?;
-    let model = state.layer::<ModelLayer>().ok_or_else(|| SessionError::new("no-model", "a region split needs the model layer (region tags come from the model)"))?;
+    let model = state
+        .layer::<ModelLayer>()
+        .ok_or_else(|| SessionError::new("no-model", "a region split needs the model layer (region tags come from the model)"))?;
     let none = FemLayer::default();
     let fem = state.layer::<FemLayer>().unwrap_or(&none);
     let alloc = state.layer::<MeshLayer>().map(MeshLayer::alloc).ok_or_else(|| SessionError::internal("mesh layer vanished"))?;
@@ -207,7 +218,8 @@ pub(crate) fn write_smsh_split(
     let id = entry.mesh().mesh_id();
     let mut maps = sm_fem::level_maps_of(state, id);
     if cut && !maps.is_empty() {
-        notes.push(format!("export.select_levelmap_dropped: level maps of the whole mesh do not apply to the selected one x{}", maps.len()));
+        notes
+            .push(format!("export.select_levelmap_dropped: level maps of the whole mesh do not apply to the selected one x{}", maps.len()));
         maps.clear();
     }
     let writer = sm_fem::smsh_writer(&lowered, provenance.as_deref(), &maps);
@@ -223,8 +235,9 @@ fn gmsh_options(options: Option<&Value>) -> Result<GmshOptions, SessionError> {
         o = o.with_binary(b);
     }
     if let Some(v) = m.and_then(|m| m.get("polyhedra")).filter(|v| !v.is_null()) {
-        let p: PolyPolicy = serde_json::from_value(v.clone())
-            .map_err(|_| SessionError::bad_request(format!("`gmsh` option `polyhedra` must be \"error\", \"decompose\" or \"drop\", found {v}")))?;
+        let p: PolyPolicy = serde_json::from_value(v.clone()).map_err(|_| {
+            SessionError::bad_request(format!("`gmsh` option `polyhedra` must be \"error\", \"decompose\" or \"drop\", found {v}"))
+        })?;
         o = o.with_polyhedra(p);
     }
     Ok(o)
@@ -236,13 +249,15 @@ fn abaqus_options(options: Option<&Value>) -> Result<AbaqusOptions, SessionError
     let m = options_map("abaqus", options, &["polyhedra", "pyramids", "nsets", "select"])?;
     let mut o = AbaqusOptions::default();
     if let Some(v) = m.and_then(|m| m.get("polyhedra")).filter(|v| !v.is_null()) {
-        let p: PolyPolicy = serde_json::from_value(v.clone())
-            .map_err(|_| SessionError::bad_request(format!("`abaqus` option `polyhedra` must be \"error\", \"decompose\" or \"drop\", found {v}")))?;
+        let p: PolyPolicy = serde_json::from_value(v.clone()).map_err(|_| {
+            SessionError::bad_request(format!("`abaqus` option `polyhedra` must be \"error\", \"decompose\" or \"drop\", found {v}"))
+        })?;
         o = o.with_polyhedra(p);
     }
     if let Some(v) = m.and_then(|m| m.get("pyramids")).filter(|v| !v.is_null()) {
-        let p: PyramidPolicy = serde_json::from_value(v.clone())
-            .map_err(|_| SessionError::bad_request(format!("`abaqus` option `pyramids` must be \"error\", \"c3d5\" or \"degenerate_hex\", found {v}")))?;
+        let p: PyramidPolicy = serde_json::from_value(v.clone()).map_err(|_| {
+            SessionError::bad_request(format!("`abaqus` option `pyramids` must be \"error\", \"c3d5\" or \"degenerate_hex\", found {v}"))
+        })?;
         o = o.with_pyramids(p);
     }
     if let Some(b) = bool_option("abaqus", m, "nsets")? {
@@ -258,8 +273,9 @@ fn fluent_options(options: Option<&Value>) -> Result<FluentOptions, SessionError
     let mut o = FluentOptions::default();
     let Some(m) = m else { return Ok(o) };
     if let Some(v) = m.get("cell_zones").filter(|v| !v.is_null()) {
-        o.cell_zones = serde_json::from_value(v.clone())
-            .map_err(|_| SessionError::bad_request(format!("`fluent` option `cell_zones` must be \"all\", \"none\" or {{\"names\": [..]}}, found {v}")))?;
+        o.cell_zones = serde_json::from_value(v.clone()).map_err(|_| {
+            SessionError::bad_request(format!("`fluent` option `cell_zones` must be \"all\", \"none\" or {{\"names\": [..]}}, found {v}"))
+        })?;
     }
     if let Some(v) = m.get("boundary_types").filter(|v| !v.is_null()) {
         o.boundary_types = serde_json::from_value(v.clone()).map_err(|e| {
@@ -278,11 +294,13 @@ fn cgns_options(options: Option<&Value>) -> Result<CgnsOptions, SessionError> {
     let mut o = CgnsOptions::default();
     let Some(m) = m else { return Ok(o) };
     if let Some(v) = m.get("layout").filter(|v| !v.is_null()) {
-        o.layout = serde_json::from_value(v.clone()).map_err(|_| SessionError::bad_request(format!("`cgns` option `layout` must be \"auto\" or \"ngon\", found {v}")))?;
+        o.layout = serde_json::from_value(v.clone())
+            .map_err(|_| SessionError::bad_request(format!("`cgns` option `layout` must be \"auto\" or \"ngon\", found {v}")))?;
     }
     if let Some(v) = m.get("cell_zones").filter(|v| !v.is_null()) {
-        o.cell_zones = serde_json::from_value(v.clone())
-            .map_err(|_| SessionError::bad_request(format!("`cgns` option `cell_zones` must be \"all\", \"none\" or {{\"names\": [..]}}, found {v}")))?;
+        o.cell_zones = serde_json::from_value(v.clone()).map_err(|_| {
+            SessionError::bad_request(format!("`cgns` option `cell_zones` must be \"all\", \"none\" or {{\"names\": [..]}}, found {v}"))
+        })?;
     }
     if let Some(v) = m.get("boundary_types").filter(|v| !v.is_null()) {
         o.boundary_types = serde_json::from_value(v.clone()).map_err(|e| {
@@ -318,7 +336,9 @@ pub(crate) fn dagmc_options(options: Option<&Value>, model: bool) -> Result<(Dag
         None | Some(Value::Null) => None,
         Some(v) => {
             if !model {
-                return Err(SessionError::bad_request("`dagmc` option `chord_tol` only applies to `source: model` (a mesh is not re-faceted)"));
+                return Err(SessionError::bad_request(
+                    "`dagmc` option `chord_tol` only applies to `source: model` (a mesh is not re-faceted)",
+                ));
             }
             match v.as_f64() {
                 Some(x) if x.is_finite() && x > 0.0 => Some(x),
@@ -351,7 +371,12 @@ fn select(state: &State, named: Option<EntityId>) -> Result<&MeshEntry, FemError
 
 /// Write `format` (one of [`handles`]) of the selected mesh of `state`. Options are checked
 /// before the mesh is touched, so a bad key is a request error whatever the state.
-pub(crate) fn write(state: &State, format: ExportFormat, named: Option<EntityId>, options: Option<&Value>) -> Result<Written, SessionError> {
+pub(crate) fn write(
+    state: &State,
+    format: ExportFormat,
+    named: Option<EntityId>,
+    options: Option<&Value>,
+) -> Result<Written, SessionError> {
     match format {
         ExportFormat::Dagmc => {
             let (o, _) = dagmc_options(options, false)?;
@@ -403,10 +428,7 @@ pub(crate) fn write(state: &State, format: ExportFormat, named: Option<EntityId>
             smrt(state, named, &regions_option("smrt", m)?)
         }
         // A format without a write arm is refused, never written as another format.
-        other => Err(SessionError::new(
-            "format-not-implemented",
-            format!("export format `{}` is not implemented yet", other.name()),
-        )),
+        other => Err(SessionError::new("format-not-implemented", format!("export format `{}` is not implemented yet", other.name()))),
     }
 }
 
@@ -497,9 +519,15 @@ fn smrt_regions(state: &State, named: Option<EntityId>) -> (RegionRule, Option<L
 
 /// Region rule of a `.smrt` with a region split: one tagged region per region set. There is no
 /// fallback: a split that cannot be made is an error (`regions-need-blocks`, ...).
-fn smrt_split_regions(state: &State, named: Option<EntityId>, split: &RegionSplit) -> Result<(RegionRule, Option<Lowered>, Vec<ExportNote>), SessionError> {
+fn smrt_split_regions(
+    state: &State,
+    named: Option<EntityId>,
+    split: &RegionSplit,
+) -> Result<(RegionRule, Option<Lowered>, Vec<ExportNote>), SessionError> {
     let entry = select(state, named).map_err(|e| export_error(&e, state, named))?;
-    let model = state.layer::<ModelLayer>().ok_or_else(|| SessionError::new("no-model", "a region split needs the model layer (region tags come from the model)"))?;
+    let model = state
+        .layer::<ModelLayer>()
+        .ok_or_else(|| SessionError::new("no-model", "a region split needs the model layer (region tags come from the model)"))?;
     let none = FemLayer::default();
     let fem = state.layer::<FemLayer>().unwrap_or(&none);
     let alloc = state.layer::<MeshLayer>().map(MeshLayer::alloc).ok_or_else(|| SessionError::internal("mesh layer vanished"))?;
@@ -571,7 +599,9 @@ fn fluent_error(e: FluentError) -> SessionError {
     match &e {
         FluentError::UnknownBoundary(_) => SessionError::bad_request(e.to_string()),
         FluentError::Mesh(sm_meshio::MeshioError::Unsupported(_)) => SessionError::new("unsupported", e.to_string()),
-        FluentError::Mesh(sm_meshio::MeshioError::Foam(sm_meshio::foam::FoamError::UnknownSet(_))) => SessionError::bad_request(e.to_string()),
+        FluentError::Mesh(sm_meshio::MeshioError::Foam(sm_meshio::foam::FoamError::UnknownSet(_))) => {
+            SessionError::bad_request(e.to_string())
+        }
         FluentError::Io(_) => SessionError::new("io", e.to_string()),
         _ => SessionError::new("export-failed", e.to_string()),
     }
@@ -582,7 +612,9 @@ fn abaqus_error(e: AbaqusError) -> SessionError {
         AbaqusError::PolyhedraUnsupported { count } => {
             SessionError::new("polyhedra-unsupported", format!("{e}")).with_data(serde_json::json!({ "count": count }))
         }
-        AbaqusError::PyramidsUnsupported { count } => SessionError::new("pyramids-unsupported", e.to_string()).with_data(serde_json::json!({ "count": count })),
+        AbaqusError::PyramidsUnsupported { count } => {
+            SessionError::new("pyramids-unsupported", e.to_string()).with_data(serde_json::json!({ "count": count }))
+        }
         AbaqusError::NonconformingDecomposition { .. } => SessionError::new("nonconforming-decomposition", e.to_string()),
         AbaqusError::Unsupported(_) => SessionError::new("unsupported", e.to_string()),
         AbaqusError::Mesh(_) => SessionError::new("mesh", e.to_string()),
@@ -595,7 +627,9 @@ fn cgns_error(e: CgnsError) -> SessionError {
     match &e {
         CgnsError::UnknownBoundary(_) => SessionError::bad_request(e.to_string()),
         CgnsError::Mesh(sm_meshio::MeshioError::Unsupported(_)) => SessionError::new("unsupported", e.to_string()),
-        CgnsError::Mesh(sm_meshio::MeshioError::Foam(sm_meshio::foam::FoamError::UnknownSet(_))) => SessionError::bad_request(e.to_string()),
+        CgnsError::Mesh(sm_meshio::MeshioError::Foam(sm_meshio::foam::FoamError::UnknownSet(_))) => {
+            SessionError::bad_request(e.to_string())
+        }
         CgnsError::Io(_) => SessionError::new("io", e.to_string()),
         _ => SessionError::new("export-failed", e.to_string()),
     }
@@ -606,7 +640,9 @@ pub(crate) fn dagmc_error(e: DagmcError) -> SessionError {
         DagmcError::OpenSurface { volume, edge, at } => {
             SessionError::new("open-surface", e.to_string()).with_data(serde_json::json!({ "volume": volume, "edge": edge, "at": at }))
         }
-        DagmcError::NameTooLong { name } => SessionError::new("name-too-long", e.to_string()).with_data(serde_json::json!({ "name": name })),
+        DagmcError::NameTooLong { name } => {
+            SessionError::new("name-too-long", e.to_string()).with_data(serde_json::json!({ "name": name }))
+        }
         DagmcError::Unclassified { .. } => SessionError::new("unclassified-face", e.to_string()),
         DagmcError::InconsistentSense { .. } => SessionError::new("inconsistent-sense", e.to_string()),
         DagmcError::NonManifoldSurface { .. } => SessionError::new("non-manifold-surface", e.to_string()),
@@ -636,19 +672,22 @@ mod tests {
         assert!(dagmc_options(Some(&json!({"chord_tol": 0.0})), true).is_err());
         assert!(dagmc_options(Some(&json!({"chord_tol": "fine"})), true).is_err());
         assert!(options_map("smrt", Some(&json!({"x": 1})), &[]).is_err());
-        let f = fluent_options(Some(&json!({"cell_zones": {"names": ["b1"]}, "boundary_types": {"inlet": "pressure-inlet"}}))).expect("fluent options");
+        let f = fluent_options(Some(&json!({"cell_zones": {"names": ["b1"]}, "boundary_types": {"inlet": "pressure-inlet"}})))
+            .expect("fluent options");
         assert_eq!(f.boundary_types.len(), 1);
         assert!(fluent_options(Some(&json!({"binary": true}))).is_err());
         assert!(fluent_options(Some(&json!({"cell_zones": "some"}))).is_err());
         assert!(fluent_options(Some(&json!({"boundary_types": {"inlet": "porous"}}))).is_err());
         assert!(fluent_options(None).is_ok());
-        let c = cgns_options(Some(&json!({"layout": "ngon", "cell_zones": "none", "boundary_types": {"inlet": "inflow"}}))).expect("cgns options");
+        let c = cgns_options(Some(&json!({"layout": "ngon", "cell_zones": "none", "boundary_types": {"inlet": "inflow"}})))
+            .expect("cgns options");
         assert_eq!(c.boundary_types.len(), 1);
         assert!(cgns_options(Some(&json!({"binary": true}))).is_err());
         assert!(cgns_options(Some(&json!({"layout": "polyhedral"}))).is_err());
         assert!(cgns_options(Some(&json!({"boundary_types": {"inlet": "porous"}}))).is_err());
         assert!(cgns_options(None).is_ok());
-        let a = abaqus_options(Some(&json!({"polyhedra": "decompose", "pyramids": "degenerate_hex", "nsets": false}))).expect("abaqus options");
+        let a =
+            abaqus_options(Some(&json!({"polyhedra": "decompose", "pyramids": "degenerate_hex", "nsets": false}))).expect("abaqus options");
         assert!(!a.nsets);
         assert!(abaqus_options(Some(&json!({"binary": true}))).is_err());
         assert!(abaqus_options(Some(&json!({"polyhedra": "fix"}))).is_err());

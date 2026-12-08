@@ -36,35 +36,20 @@ impl LevelMap {
     /// meshes: a fine face between two different coarse cells must map to the coarse face whose
     /// cells are exactly those two; a face between fine cells of the same coarse cell must not
     /// map; a one-cell fine face may map only to a one-cell coarse face of its coarse cell.
-    pub fn new(
-        fine: &dyn MeshRead,
-        coarse: &dyn MeshRead,
-        coarse_of: Vec<CellIx>,
-        face_map: Option<Vec<u32>>,
-    ) -> Result<Self> {
-        let (nfc, ncc) = (
-            fine.count(MeshEntityKind::Cell),
-            coarse.count(MeshEntityKind::Cell),
-        );
+    pub fn new(fine: &dyn MeshRead, coarse: &dyn MeshRead, coarse_of: Vec<CellIx>, face_map: Option<Vec<u32>>) -> Result<Self> {
+        let (nfc, ncc) = (fine.count(MeshEntityKind::Cell), coarse.count(MeshEntityKind::Cell));
         if coarse_of.len() != nfc {
-            return Err(MeshError::Hierarchy(format!(
-                "map has {} entries for {nfc} fine cells",
-                coarse_of.len()
-            )));
+            return Err(MeshError::Hierarchy(format!("map has {} entries for {nfc} fine cells", coarse_of.len())));
         }
         let mut off = vec![0u32; ncc + 1];
         for &c in &coarse_of {
             if c.get() >= ncc {
-                return Err(MeshError::Hierarchy(format!(
-                    "coarse cell {c:?} out of range"
-                )));
+                return Err(MeshError::Hierarchy(format!("coarse cell {c:?} out of range")));
             }
             off[c.get() + 1] += 1;
         }
         if off[1..].contains(&0) {
-            return Err(MeshError::Hierarchy(
-                "a coarse cell has no fine children".into(),
-            ));
+            return Err(MeshError::Hierarchy("a coarse cell has no fine children".into()));
         }
         for i in 0..ncc {
             off[i + 1] += off[i];
@@ -131,16 +116,10 @@ impl LevelMap {
     /// was built for.
     pub fn check_meshes(&self, fine: &dyn MeshRead, coarse: &dyn MeshRead) -> Result<()> {
         if fine.mesh_id() != self.fine || coarse.mesh_id() != self.coarse {
-            return Err(MeshError::Hierarchy(
-                "map was built for different meshes".into(),
-            ));
+            return Err(MeshError::Hierarchy("map was built for different meshes".into()));
         }
-        if connectivity_hash(fine) != self.fine_hash
-            || connectivity_hash(coarse) != self.coarse_hash
-        {
-            return Err(MeshError::Hierarchy(
-                "stale map: a mesh changed since the map was built".into(),
-            ));
+        if connectivity_hash(fine) != self.fine_hash || connectivity_hash(coarse) != self.coarse_hash {
+            return Err(MeshError::Hierarchy("stale map: a mesh changed since the map was built".into()));
         }
         Ok(())
     }
@@ -148,19 +127,12 @@ impl LevelMap {
     /// Sum fine-cell values into coarse cells (extensive quantities: volumes, sources, reaction rates).
     pub fn restrict_sum(&self, fine_values: &[f64]) -> Result<Vec<f64>> {
         if fine_values.len() != self.fine_len() {
-            return Err(MeshError::Hierarchy(format!(
-                "expected {} fine values, got {}",
-                self.fine_len(),
-                fine_values.len()
-            )));
+            return Err(MeshError::Hierarchy(format!("expected {} fine values, got {}", self.fine_len(), fine_values.len())));
         }
         let mut out = vec![0.0; self.coarse_len()];
         for (c, o) in out.iter_mut().enumerate() {
             // Fixed (ascending) order: bit-reproducible.
-            *o = self.fines[self.off[c] as usize..self.off[c + 1] as usize]
-                .iter()
-                .map(|f| fine_values[f.get()])
-                .sum();
+            *o = self.fines[self.off[c] as usize..self.off[c + 1] as usize].iter().map(|f| fine_values[f.get()]).sum();
         }
         Ok(out)
     }
@@ -168,33 +140,19 @@ impl LevelMap {
     /// Copy each coarse value to all its fine children (intensive quantities: fluxes, correction factors).
     pub fn prolong_copy(&self, coarse_values: &[f64]) -> Result<Vec<f64>> {
         if coarse_values.len() != self.coarse_len() {
-            return Err(MeshError::Hierarchy(format!(
-                "expected {} coarse values, got {}",
-                self.coarse_len(),
-                coarse_values.len()
-            )));
+            return Err(MeshError::Hierarchy(format!("expected {} coarse values, got {}", self.coarse_len(), coarse_values.len())));
         }
-        Ok(self
-            .coarse_of
-            .iter()
-            .map(|c| coarse_values[c.get()])
-            .collect())
+        Ok(self.coarse_of.iter().map(|c| coarse_values[c.get()]).collect())
     }
 
     /// Compose with the map from this map's coarse mesh to a still coarser mesh.
     pub fn compose(&self, next: &LevelMap) -> Result<LevelMap> {
         if next.fine != self.coarse || next.fine_hash != self.coarse_hash {
-            return Err(MeshError::Hierarchy(
-                "maps do not chain: next.fine is not this map's coarse mesh".into(),
-            ));
+            return Err(MeshError::Hierarchy("maps do not chain: next.fine is not this map's coarse mesh".into()));
         }
         let coarse_of: Vec<CellIx> = self.coarse_of.iter().map(|&c| next.coarse_of(c)).collect();
         let face_map = match (&self.face_map, &next.face_map) {
-            (Some(a), Some(b)) => Some(
-                a.iter()
-                    .map(|&g| if g == NO_CELL { NO_CELL } else { b[g as usize] })
-                    .collect(),
-            ),
+            (Some(a), Some(b)) => Some(a.iter().map(|&g| if g == NO_CELL { NO_CELL } else { b[g as usize] }).collect()),
             _ => None,
         };
         let mut off = vec![0u32; next.coarse_len() + 1];
@@ -223,37 +181,23 @@ impl LevelMap {
     }
 }
 
-fn check_face_map(
-    fine: &dyn MeshRead,
-    coarse: &dyn MeshRead,
-    coarse_of: &[CellIx],
-    fm: &[u32],
-) -> Result<()> {
-    let (nff, ncf) = (
-        fine.count(MeshEntityKind::Face),
-        coarse.count(MeshEntityKind::Face),
-    );
+fn check_face_map(fine: &dyn MeshRead, coarse: &dyn MeshRead, coarse_of: &[CellIx], fm: &[u32]) -> Result<()> {
+    let (nff, ncf) = (fine.count(MeshEntityKind::Face), coarse.count(MeshEntityKind::Face));
     if fm.len() != nff {
-        return Err(MeshError::Hierarchy(format!(
-            "face map has {} entries for {nff} fine faces",
-            fm.len()
-        )));
+        return Err(MeshError::Hierarchy(format!("face map has {} entries for {nff} fine faces", fm.len())));
     }
     for (f, &g) in fm.iter().enumerate() {
         let fi = FaceIx::new(f);
         let cl = coarse_of[fine.face_left(fi).get()];
         let cr = fine.face_right(fi).map(|r| coarse_of[r.get()]);
-        let bad =
-            |why: &str| MeshError::Hierarchy(format!("face map entry for fine face {f}: {why}"));
+        let bad = |why: &str| MeshError::Hierarchy(format!("face map entry for fine face {f}: {why}"));
         if g != NO_CELL && g as usize >= ncf {
             return Err(bad("coarse face out of range"));
         }
         match (cr, g) {
             (Some(r), g) if r != cl => {
                 if g == NO_CELL {
-                    return Err(bad(
-                        "face between two coarse cells must map to a coarse face",
-                    ));
+                    return Err(bad("face between two coarse cells must map to a coarse face"));
                 }
                 let gi = FaceIx(g);
                 let (lo, hi) = if cl < r { (cl, r) } else { (r, cl) };
@@ -269,16 +213,12 @@ fn check_face_map(
             (None, g) => {
                 if g == NO_CELL {
                     if fine.face_kind(fi) == crate::index::FaceKind::Boundary {
-                        return Err(bad(
-                            "a boundary fine face must map to a boundary coarse face",
-                        ));
+                        return Err(bad("a boundary fine face must map to a boundary coarse face"));
                     }
                 } else {
                     let gi = FaceIx(g);
                     if coarse.face_left(gi) != cl || coarse.face_right(gi).is_some() {
-                        return Err(bad(
-                            "one-cell fine face must map to a one-cell coarse face of its coarse cell",
-                        ));
+                        return Err(bad("one-cell fine face must map to a one-cell coarse face of its coarse cell"));
                     }
                 }
             }
@@ -397,7 +337,15 @@ impl ExtrusionMap {
                 }
             }
         }
-        Ok(Self { base: base.mesh_id(), extruded: extruded.mesh_id(), base_hash: connectivity_hash(base), extruded_hash: connectivity_hash(extruded), z, cell_of, cell_at })
+        Ok(Self {
+            base: base.mesh_id(),
+            extruded: extruded.mesh_id(),
+            base_hash: connectivity_hash(base),
+            extruded_hash: connectivity_hash(extruded),
+            z,
+            cell_of,
+            cell_at,
+        })
     }
 
     /// Id of the base (2D) mesh.
@@ -465,7 +413,8 @@ impl ExtrusionMap {
         let level_of = |h: f64| self.z.iter().position(|zz| (zz - h).abs() <= tol);
         let (mut lo, mut hi) = (usize::MAX, 0usize);
         for v in extruded.face_vertices(f) {
-            let l = level_of(extruded.point(v.get()).z).ok_or_else(|| MeshError::Hierarchy(format!("face {f:?} has a vertex off every level")))?;
+            let l = level_of(extruded.point(v.get()).z)
+                .ok_or_else(|| MeshError::Hierarchy(format!("face {f:?} has a vertex off every level")))?;
             lo = lo.min(l);
             hi = hi.max(l);
         }

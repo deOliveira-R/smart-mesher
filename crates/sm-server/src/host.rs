@@ -14,12 +14,12 @@ use sm_fem::{ExportFormat as FemFormat, ExportRequest, FemError};
 use sm_lang::{Host, HostError, QueryRelations, Relations, SessionCommand, TimelineCommand, TimelineHead};
 use sm_layer_api::MeshLayer;
 use sm_op_api::{Delta, Engine, Hash256, Head, OpRecord, Registry, Rev, State};
-use sm_protocol::{ExportFormat, ExportNote, ExportSource, ExportResult, ExportedFile, StatusResult};
+use sm_protocol::{ExportFormat, ExportNote, ExportResult, ExportSource, ExportedFile, StatusResult};
 
 use crate::b64;
-use crate::{mesh_export, model_export};
 use crate::error::{ServerError, SessionError};
 use crate::standard::InputsHandle;
+use crate::{mesh_export, model_export};
 
 /// Name of the adjacency query the language's `kind in X` filters call.
 pub const RELATIONS_QUERY: &str = "topo.related";
@@ -85,11 +85,8 @@ pub struct SessionHost<'w> {
 impl<'w> SessionHost<'w> {
     /// A host over `ws`. Adjacency is available when the registry has the `topo.related` query.
     pub fn new(ws: &'w mut Workspace) -> Self {
-        let relations = ws
-            .registry()
-            .query_names()
-            .contains(&RELATIONS_QUERY)
-            .then(|| EngineRelations { engine: ws.session().engine().clone() });
+        let relations =
+            ws.registry().query_names().contains(&RELATIONS_QUERY).then(|| EngineRelations { engine: ws.session().engine().clone() });
         Self { ws, relations, includes: BTreeMap::new() }
     }
 
@@ -212,20 +209,15 @@ impl<'w> SessionHost<'w> {
             // Written by `mesh_export`; the fem format only keeps the shared checks below simple.
             _ if own => FemFormat::Smsh,
             other => {
-                return Err(SessionError::new(
-                    "unsupported-format",
-                    format!("export format `{}` is not available", format_name(other)),
-                ));
+                return Err(SessionError::new("unsupported-format", format!("export format `{}` is not available", format_name(other))));
             }
         };
         let takes_select = matches!(format, ExportFormat::Smsh | ExportFormat::Vtu | ExportFormat::Exodus);
         if !own && !takes_select && !p.options.as_ref().is_none_or(Value::is_null) {
-            return Err(SessionError::bad_request(format!(
-                "`{}` takes no `options`",
-                format_name(format)
-            )));
+            return Err(SessionError::bad_request(format!("`{}` takes no `options`", format_name(format))));
         }
-        let foam_only = p.split_small_determinant.is_some() || !p.empty_patches.is_empty() || !p.wedge_patches.is_empty() || p.split_warped_faces;
+        let foam_only =
+            p.split_small_determinant.is_some() || !p.empty_patches.is_empty() || !p.wedge_patches.is_empty() || p.split_warped_faces;
         if foam_only && format != ExportFormat::Openfoam {
             return Err(SessionError::bad_request(format!(
                 "`split_small_determinant`, `split_warped_faces`, `empty_patches` and `wedge_patches` only apply to `openfoam`, not `{}`",
@@ -323,15 +315,11 @@ impl<'w> SessionHost<'w> {
             SessionCommand::Status => Ok(strip_nulls(to_json(&self.status_result())?)),
             SessionCommand::Stage { path } => {
                 let full = self.resolve_path(path)?;
-                let bytes = std::fs::read(&full)
-                    .map_err(|e| SessionError::new("io", format!("reading {}: {e}", full.display())))?;
+                let bytes = std::fs::read(&full).map_err(|e| SessionError::new("io", format!("reading {}: {e}", full.display())))?;
                 let r = stage_bytes(self.ws, &bytes).map_err(|e| SessionError::new("input-store", e.to_string()))?;
                 to_json(&r)
             }
-            other => Err(SessionError::new(
-                "session-unsupported",
-                format!("`session.{}` is not supported by this server", other.verb()),
-            )),
+            other => Err(SessionError::new("session-unsupported", format!("`session.{}` is not supported by this server", other.verb()))),
         }
     }
 
@@ -452,9 +440,7 @@ pub(crate) fn resolve_path(root: Option<&Path>, path: &str) -> Result<PathBuf, S
     }
     match root {
         Some(root) => Ok(root.join(p)),
-        None => std::env::current_dir()
-            .map(|cwd| cwd.join(p))
-            .map_err(|e| SessionError::new("io", format!("working directory: {e}"))),
+        None => std::env::current_dir().map(|cwd| cwd.join(p)).map_err(|e| SessionError::new("io", format!("working directory: {e}"))),
     }
 }
 
@@ -495,10 +481,7 @@ fn awaiting_exporter(f: ExportFormat) -> bool {
 /// The refusal for a format that is in the protocol but has no exporter yet (`fluent`, `cgns`,
 /// `abaqus`): code `format-not-implemented`, never a fallback to another format.
 fn not_implemented(f: ExportFormat) -> SessionError {
-    SessionError::new(
-        "format-not-implemented",
-        format!("export format `{}` is not implemented yet", format_name(f)),
-    )
+    SessionError::new("format-not-implemented", format!("export format `{}` is not implemented yet", format_name(f)))
 }
 
 /// The provenance string of an export: the current node hash, none in the empty state.
@@ -552,7 +535,13 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), SessionError> {
 
 /// Write `bytes` atomically when there is a `path`, and describe the export (with the bytes
 /// base64-encoded when `inline`).
-fn finish_file(path: Option<&Path>, format: ExportFormat, bytes: &[u8], notes: &[ExportNote], inline: bool) -> Result<ExportResult, SessionError> {
+fn finish_file(
+    path: Option<&Path>,
+    format: ExportFormat,
+    bytes: &[u8],
+    notes: &[ExportNote],
+    inline: bool,
+) -> Result<ExportResult, SessionError> {
     if let Some(path) = path {
         write_atomic(path, bytes)?;
     }
@@ -610,8 +599,7 @@ fn write_dir(root: &Path, format: ExportFormat, files: &[(&str, &[u8])]) -> Resu
             return Err(SessionError::new("io", format!("renaming into {}: {e}", full.display())));
         }
     }
-    Ok(ExportResult::new(Some(root.to_string_lossy().into_owned()), format, total, Hash256::of(manifest.as_bytes()))
-        .with_files(listing))
+    Ok(ExportResult::new(Some(root.to_string_lossy().into_owned()), format, total, Hash256::of(manifest.as_bytes())).with_files(listing))
 }
 
 /// The input-store handle of the workspace's distribution, bound to `<root>/inputs` when the

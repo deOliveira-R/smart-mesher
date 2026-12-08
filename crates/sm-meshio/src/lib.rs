@@ -15,9 +15,9 @@
 //!
 //! See `DESIGN.md`.
 
-mod crc;
 pub mod abaqus;
 pub mod cgns;
+mod crc;
 pub mod dagmc;
 pub mod error;
 pub mod fluent;
@@ -38,4 +38,4 @@ pub mod vtu;
 pub use error::{MeshioError, Result};
 pub use report::{LossItem, LossReport, LossSeverity, vtu_loss_report};
 pub use smsh::{DeckParams, DeckRecord, ElementTypeInfo, MeshStats, SmshFile, SmshMesh, SmshWriter, element_type_shape};
-pub use vtu::{VtuEncoding, VtuOptions, write_vtu, vtu_bytes};
+pub use vtu::{VtuEncoding, VtuOptions, vtu_bytes, write_vtu};

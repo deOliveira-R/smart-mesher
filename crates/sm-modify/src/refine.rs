@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use rayon::prelude::*;
 use sm_core::Point3;
 use sm_mesh_api::{
-    CellIx, CellShape, Classification, EdgeTable, FaceIx, FaceKind, Finished, MeshBuild, MeshDim, MeshEntityRef,
-    MeshError, MeshRead, NO_CELL, Param, SerialAlloc, VertexIx,
+    CellIx, CellShape, Classification, EdgeTable, FaceIx, FaceKind, Finished, MeshBuild, MeshDim, MeshEntityRef, MeshError, MeshRead,
+    NO_CELL, Param, SerialAlloc, VertexIx,
 };
 use sm_quality::{Context, Metric, eval};
 use sm_topo_api::TopologyView;
@@ -329,7 +329,8 @@ pub fn pass<B: MeshBuild>(
             let id = match set.len() {
                 1 => corners[set[0] as usize],
                 2 => {
-                    let e = edge_id(corners[set[0] as usize], corners[set[1] as usize]).ok_or_else(|| bad(c, "an edge of the cell is not an edge of any face"))?;
+                    let e = edge_id(corners[set[0] as usize], corners[set[1] as usize])
+                        .ok_or_else(|| bad(c, "an edge of the cell is not an edge of any face"))?;
                     base_e as u32 + e
                 }
                 n if n == corners.len() && n > 2 && (n == 8 || dim2 || rule != Rule::Uniform) => (base_c + crank[c] as usize) as u32,
@@ -400,9 +401,7 @@ pub fn pass<B: MeshBuild>(
     let mut stats = RefineStats { parents: nc, children: ncl, vertices: nn, ..RefineStats::default() };
     if let (Some(topo), true) = (topo, project) {
         let pj = Projector::new(topo);
-        let pnormal: Vec<Option<V>> = (0..nc)
-            .map(|c| src.cell_normal(CellIx::new(c)).map(|n| [n.x, n.y, n.z]))
-            .collect();
+        let pnormal: Vec<Option<V>> = (0..nc).map(|c| src.cell_normal(CellIx::new(c)).map(|n| [n.x, n.y, n.z])).collect();
         // Incident children of every new node.
         let mut off = vec![0u32; nn - nv + 1];
         for k in 0..ncl {

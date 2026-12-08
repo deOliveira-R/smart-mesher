@@ -5,7 +5,7 @@ use common::*;
 use sm_geom_api::Ray;
 use sm_mesh_api::SerialAlloc;
 use sm_mesh_api::reference::hex_block;
-use sm_rt_api::{BuildOptions, Tracker, TraceOptions};
+use sm_rt_api::{BuildOptions, TraceOptions, Tracker};
 use sm_testkit::meshes::{mixed_transition, nonconvex_poly};
 
 fn rays(name: &str, n: usize, lo: [f64; 3], hi: [f64; 3]) -> Vec<Ray> {
@@ -62,9 +62,9 @@ fn flat_inputs_keep_their_w3a_hashes() {
             bad.push(format!("{n}: structure hash moved: got {s:#034x}, want {ws:#034x}"));
         }
         match bundle_hash(n) {
-            Some(wb) if b != wb => bad.push(format!(
-                "{n}: (structure hash, bundle hash) moved: got ({s:#034x}, {b:#034x}), want ({ws:#034x}, {wb:#034x})"
-            )),
+            Some(wb) if b != wb => {
+                bad.push(format!("{n}: (structure hash, bundle hash) moved: got ({s:#034x}, {b:#034x}), want ({ws:#034x}, {wb:#034x})"))
+            }
             Some(_) => {}
             None => eprintln!("{n}: no recorded bundle hash for this platform; structure only"),
         }

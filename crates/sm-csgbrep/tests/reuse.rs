@@ -1,9 +1,9 @@
 //! Lattice reuse (draft D4): one prototype per distinct universe, copies by `model.copy`, the
 //! result conformal and equal to the flat partition in volumes, blocks and tags.
 mod common;
-use core::f64::consts::PI;
 use common::decks::*;
 use common::*;
+use core::f64::consts::PI;
 use sm_csgbrep::OpenmcOptions;
 use sm_model_api::Domain;
 use sm_topo_api::Dim;
@@ -26,7 +26,8 @@ fn stat(d: &sm_op_api::Delta, what: &str) -> usize {
 fn assert_conformal(r: &Rig, d: &sm_op_api::Delta) {
     let topo = r.topo();
     let m = r.model();
-    let vac: std::collections::BTreeSet<_> = m.color_by_name("vacuum").map(|c| m.faces_of_color(c)).unwrap_or_default().into_iter().collect();
+    let vac: std::collections::BTreeSet<_> =
+        m.color_by_name("vacuum").map(|c| m.faces_of_color(c)).unwrap_or_default().into_iter().collect();
     let mut faces = std::collections::BTreeSet::new();
     for &v in &d.outputs["deck_volumes"] {
         faces.extend(topo.volume_faces(v).iter().copied());
@@ -182,7 +183,8 @@ fn a_ring_around_a_large_array_imports_with_analytic_volumes() {
 
 #[test]
 fn a_cell_reaching_into_the_array_is_an_overlap() {
-    let deck = pin_lattice(3, 1.26, (0.35, 0.37, 0.42), 2.0, false).replace("<geometry>\n", "<geometry>\n  <cell id=\"800\" material=\"4\" region=\"11 -12 13 -14 15 -16\" universe=\"0\"/>\n");
+    let deck = pin_lattice(3, 1.26, (0.35, 0.37, 0.42), 2.0, false)
+        .replace("<geometry>\n", "<geometry>\n  <cell id=\"800\" material=\"4\" region=\"11 -12 13 -14 15 -16\" universe=\"0\"/>\n");
     for opts in [None, flat()] {
         let e = Rig::new().import_with(&deck, Some(&materials(4)), opts).unwrap_err().to_string();
         assert!(e.contains("csg.overlap"), "{e}");

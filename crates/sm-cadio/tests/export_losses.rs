@@ -49,7 +49,18 @@ fn session_with_two_bricks() -> Session {
     reg.register::<Decorate>().expect("register");
     let services = Services::new().with(StepInputs(store));
     let mut s = Session::new(Engine::new(Arc::new(reg), services, Arc::new(DerivedCache::default())).expect("engine"));
-    let op = ImportStep { source: Source::inline(&data("two_bricks.stp")), name: None, to_unit: None, assume_unit: None, weld_tol: None, solids: None, sheets: None, check: None, attributes: None, repair: None };
+    let op = ImportStep {
+        source: Source::inline(&data("two_bricks.stp")),
+        name: None,
+        to_unit: None,
+        assume_unit: None,
+        weld_tol: None,
+        solids: None,
+        sheets: None,
+        check: None,
+        attributes: None,
+        repair: None,
+    };
     run(&mut s, &op).expect("import");
     s
 }
@@ -75,7 +86,9 @@ fn colors_and_groups_are_reported_as_located_losses() {
     let mut bytes = Vec::new();
     let rep = export_step(s.state(), None, &o, &mut bytes).expect("export");
     assert_eq!(bytes, plain, "the report changes, never the bytes");
-    let at = |needle: &str, cell: EntityId| rep.losses.iter().any(|l| l.cell == Some(cell) && l.what.contains(needle) && l.what.contains("not written"));
+    let at = |needle: &str, cell: EntityId| {
+        rep.losses.iter().any(|l| l.cell == Some(cell) && l.what.contains(needle) && l.what.contains("not written"))
+    };
     assert!(at("steel", v0), "{:?}", rep.losses);
     assert!(at("inlet", f0), "{:?}", rep.losses);
     assert!(at("fuel", b0), "{:?}", rep.losses);
@@ -85,5 +98,9 @@ fn colors_and_groups_are_reported_as_located_losses() {
 
     // Only the other body exported: nothing colored or grouped is written, nothing is reported.
     let rep1 = export_step(s.state(), Some(&[b1]), &o, &mut Vec::new()).expect("subset");
-    assert!(!rep1.losses.iter().any(|l| l.what.contains("steel") || l.what.contains("inlet") || l.what.contains("fuel")), "{:?}", rep1.losses);
+    assert!(
+        !rep1.losses.iter().any(|l| l.what.contains("steel") || l.what.contains("inlet") || l.what.contains("fuel")),
+        "{:?}",
+        rep1.losses
+    );
 }

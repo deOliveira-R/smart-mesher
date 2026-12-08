@@ -89,7 +89,12 @@ pub fn vtu_loss_report(mesh: &dyn MeshRead, _opts: &VtuOptions) -> LossReport {
     let n = |c: usize| c as u64;
     let ho = (0..mesh.cell_count()).filter(|&c| mesh.high_order_cell(CellIx::new(c)).is_some()).count();
     if ho > 0 {
-        r.push(LossItem::new("vtu.high_order_dropped", LossSeverity::Degraded, n(ho), "cells with high-order geometry are written as their linear corners"));
+        r.push(LossItem::new(
+            "vtu.high_order_dropped",
+            LossSeverity::Degraded,
+            n(ho),
+            "cells with high-order geometry are written as their linear corners",
+        ));
     }
     let fc = (0..mesh.face_count()).filter(|&f| mesh.face_curve(FaceIx::new(f)).is_some()).count();
     if fc > 0 {
@@ -106,11 +111,21 @@ pub fn vtu_loss_report(mesh: &dyn MeshRead, _opts: &VtuOptions) -> LossReport {
     }
     let ne = mesh.count(MeshEntityKind::Edge);
     if ne > 0 {
-        r.push(LossItem::new("vtu.edge_table_dropped", LossSeverity::Dropped, n(ne), "the edge table and its classification are not written"));
+        r.push(LossItem::new(
+            "vtu.edge_table_dropped",
+            LossSeverity::Dropped,
+            n(ne),
+            "the edge table and its classification are not written",
+        ));
     }
     let extra = mesh.coords().len().saturating_sub(mesh.vertex_count());
     if extra > 0 {
-        r.push(LossItem::new("vtu.extra_points_unused", LossSeverity::Info, n(extra), "extra high-order nodes are written as points no cell references"));
+        r.push(LossItem::new(
+            "vtu.extra_points_unused",
+            LossSeverity::Info,
+            n(extra),
+            "extra high-order nodes are written as points no cell references",
+        ));
     }
     r
 }

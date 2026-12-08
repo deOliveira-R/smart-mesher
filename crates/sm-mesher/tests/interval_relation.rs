@@ -14,28 +14,14 @@ fn counts(s: &Session) -> Vec<(sm_core::EntityId, u32)> {
 }
 
 fn count_of(s: &Session, n: u64) -> u32 {
-    counts(s)
-        .iter()
-        .find(|(e, _)| *e == edge(n))
-        .expect("edge planned")
-        .1
+    counts(s).iter().find(|(e, _)| *e == edge(n)).expect("edge planned").1
 }
 
 /// Brick 10^3 with size 1 (every edge would be 10), `b[0]` hard at `nb`, then `a rel ratio * b`.
 fn related(a: &[&str], b: &[&str], ratio: u32, rel: &str, nb: u32) -> Result<Session, String> {
     let mut s = brick_session([10.0; 3], 1.0);
-    run_json(
-        &mut s,
-        "mesh.intervals",
-        json!({"targets": [b[0]], "count": nb}),
-    )
-    .map_err(|e| e.to_string())?;
-    run_json(
-        &mut s,
-        "mesh.interval_relation",
-        json!({"a": a, "b": b, "ratio": ratio, "relation": rel}),
-    )
-    .map_err(|e| e.to_string())?;
+    run_json(&mut s, "mesh.intervals", json!({"targets": [b[0]], "count": nb})).map_err(|e| e.to_string())?;
+    run_json(&mut s, "mesh.interval_relation", json!({"a": a, "b": b, "ratio": ratio, "relation": rel})).map_err(|e| e.to_string())?;
     mesh_run(&mut s).map_err(|e| e.to_string())?;
     Ok(s)
 }
@@ -71,12 +57,7 @@ fn recorded_and_deterministic() {
     let h = |with: bool| {
         let mut s = brick_session([10.0; 3], 1.0);
         if with {
-            run_json(
-                &mut s,
-                "mesh.interval_relation",
-                json!({"a": ["TopoEdge#5"], "b": ["TopoEdge#1"], "ratio": 2}),
-            )
-            .expect("relation");
+            run_json(&mut s, "mesh.interval_relation", json!({"a": ["TopoEdge#5"], "b": ["TopoEdge#1"], "ratio": 2})).expect("relation");
         }
         mesh_run(&mut s).expect("run");
         (s.state().hash(), counts(&s))
@@ -89,12 +70,7 @@ fn recorded_and_deterministic() {
     // A repeated command is idempotent for the stored intent.
     let mut s = brick_session([10.0; 3], 1.0);
     for _ in 0..2 {
-        run_json(
-            &mut s,
-            "mesh.interval_relation",
-            json!({"a": ["TopoEdge#5"], "b": ["TopoEdge#1"], "ratio": 2}),
-        )
-        .expect("relation");
+        run_json(&mut s, "mesh.interval_relation", json!({"a": ["TopoEdge#5"], "b": ["TopoEdge#1"], "ratio": 2})).expect("relation");
     }
     let l = s.state().layer::<sm_mesher::IntentLayer>().expect("intent");
     assert_eq!(l.intent().intervals.len(), 1);
@@ -120,23 +96,12 @@ fn bad_parameters_are_typed_errors() {
 fn undo_redo_and_replay_reproduce_the_hash() {
     let mut s = brick_session([10.0; 3], 1.0);
     let before = s.state().hash();
-    run_json(
-        &mut s,
-        "mesh.interval_relation",
-        json!({"a": ["TopoEdge#5"], "b": ["TopoEdge#1"], "ratio": 2, "relation": "le"}),
-    )
-    .expect("relation");
+    run_json(&mut s, "mesh.interval_relation", json!({"a": ["TopoEdge#5"], "b": ["TopoEdge#1"], "ratio": 2, "relation": "le"}))
+        .expect("relation");
     let with_row = s.state().hash();
     assert_ne!(with_row, before);
     let node = s.position().expect("position");
-    let rows = |s: &Session| {
-        s.state()
-            .layer::<sm_mesher::IntentLayer>()
-            .expect("intent")
-            .intent()
-            .intervals
-            .len()
-    };
+    let rows = |s: &Session| s.state().layer::<sm_mesher::IntentLayer>().expect("intent").intent().intervals.len();
     assert_eq!(rows(&s), 1);
     s.undo().expect("undo");
     assert_eq!(s.state().hash(), before, "undo removes the row");
@@ -145,8 +110,6 @@ fn undo_redo_and_replay_reproduce_the_hash() {
     assert_eq!(s.state().hash(), with_row, "redo restores the same state");
     assert_eq!(rows(&s), 1);
     let q = sm_op_api::QuietControl::new();
-    let replayed = s
-        .state_at_from_root(node, &q.control())
-        .expect("replay verifies the recorded hash");
+    let replayed = s.state_at_from_root(node, &q.control()).expect("replay verifies the recorded hash");
     assert_eq!(replayed.hash(), with_row);
 }

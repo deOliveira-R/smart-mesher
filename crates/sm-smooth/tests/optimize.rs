@@ -46,7 +46,10 @@ fn optimize_reaches_099(n: usize) {
     assert!(s0.min < 0.9, "precondition: min shape {}", s0.min);
     let o = run(&p, &req(opt(4.0), Schedule::Colored, 300, false));
     let s1 = summarize(&shapes(&p, &o.points));
-    eprintln!("a3 hex final min shape {} mean {} after {} sweeps, rejected guard {} geom {}", s1.min, s1.mean, o.report.iterations_run, o.report.rejected_guard, o.report.rejected_geometry);
+    eprintln!(
+        "a3 hex final min shape {} mean {} after {} sweeps, rejected guard {} geom {}",
+        s1.min, s1.mean, o.report.iterations_run, o.report.rejected_guard, o.report.rejected_geometry
+    );
     assert!(s1.min >= 0.99, "min shape {}", s1.min);
 }
 

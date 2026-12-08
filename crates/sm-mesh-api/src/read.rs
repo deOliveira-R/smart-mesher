@@ -224,10 +224,7 @@ pub trait MeshRead: Send + Sync {
     /// cell's [`MeshRead::cell_faces`]; use [`MeshRead::other_cell`] for a checked lookup.
     fn across(&self, sf: SignedFace) -> Option<CellIx> {
         let f = sf.face();
-        debug_assert!(
-            f.get() < self.count(MeshEntityKind::Face),
-            "face index out of range"
-        );
+        debug_assert!(f.get() < self.count(MeshEntityKind::Face), "face index out of range");
         match sf.side() {
             Side::Left => self.face_right(f),
             Side::Right => Some(self.face_left(f)),
@@ -256,8 +253,7 @@ pub trait MeshRead: Send + Sync {
     /// True if at least one cell of the face is active. Faces of a refined parent (all cells
     /// inactive) are not active; use this to skip them when integrating over a face set.
     fn face_active(&self, f: FaceIx) -> bool {
-        self.cell_active(self.face_left(f))
-            || self.face_right(f).is_some_and(|r| self.cell_active(r))
+        self.cell_active(self.face_left(f)) || self.face_right(f).is_some_and(|r| self.cell_active(r))
     }
     /// `(left, right)` cells of a face.
     fn face_cells(&self, f: FaceIx) -> (CellIx, Option<CellIx>) {
@@ -270,16 +266,8 @@ pub trait MeshRead: Send + Sync {
     /// Shape, degree and basis of a cell (linear Lagrange if not high order).
     fn cell_geometry(&self, c: CellIx) -> CellGeometry {
         match self.high_order_cell(c) {
-            Some(h) => CellGeometry {
-                shape: self.cell_shape(c),
-                degree: h.degree,
-                basis: h.basis,
-            },
-            None => CellGeometry {
-                shape: self.cell_shape(c),
-                degree: 1,
-                basis: Basis::LagrangeEquispaced,
-            },
+            Some(h) => CellGeometry { shape: self.cell_shape(c), degree: h.degree, basis: h.basis },
+            None => CellGeometry { shape: self.cell_shape(c), degree: 1, basis: Basis::LagrangeEquispaced },
         }
     }
     /// Point `i` of the coordinate arrays.

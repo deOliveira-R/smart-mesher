@@ -47,7 +47,9 @@ fn shape_words<F: FnMut(HashWord)>(tol: &ModelTolerance, visit: impl Fn(&mut dyn
     });
     visit(&mut |v| match v {
         ShapeValue::Int(n) => f(HashWord::Int(n)),
-        ShapeValue::Length(x) | ShapeValue::Angle(x) | ShapeValue::Unitless(x) | ShapeValue::Param(x) => f(HashWord::Float { raw: x, q: tol.quantize_shape_in(v, scale) }),
+        ShapeValue::Length(x) | ShapeValue::Angle(x) | ShapeValue::Unitless(x) | ShapeValue::Param(x) => {
+            f(HashWord::Float { raw: x, q: tol.quantize_shape_in(v, scale) })
+        }
         other => f(HashWord::Int(tol.quantize_shape_in(other, scale) as u64)),
     });
 }
@@ -150,7 +152,11 @@ impl TopoStore {
                 if e.ring == Incidence::EMBEDDED {
                     continue;
                 }
-                let found = if list.is_empty() { None } else { list.binary_search_by(|(le, ls, _)| (*le, *ls).cmp(&(e.cell, e.side))).ok().map(|i| &list[i].2) };
+                let found = if list.is_empty() {
+                    None
+                } else {
+                    list.binary_search_by(|(le, ls, _)| (*le, *ls).cmp(&(e.cell, e.side))).ok().map(|i| &list[i].2)
+                };
                 match found {
                     None => int(f, 0),
                     Some(pc) => {

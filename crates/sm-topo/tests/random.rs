@@ -51,7 +51,20 @@ fn random_sequences_agree_with_the_reference() {
     println!("sorted rewrites {sorted}, full rewrites {full}");
     assert!(sorted > 0, "the positional parent rewrite never ran");
     // The driver must really exercise the operators (not only their error paths).
-    for k in ["brick", "split_edge", "split_face", "merge_vertices", "unmerge_face", "kill_cascade", "reverse", "remove_face_use", "make_inner_loop", "imprint", "sheet", "tetra"] {
+    for k in [
+        "brick",
+        "split_edge",
+        "split_face",
+        "merge_vertices",
+        "unmerge_face",
+        "kill_cascade",
+        "reverse",
+        "remove_face_use",
+        "make_inner_loop",
+        "imprint",
+        "sheet",
+        "tetra",
+    ] {
         let (ok, _) = stats.get(k).copied().unwrap_or_default();
         assert!(ok > 0, "operator {k} never succeeded");
     }

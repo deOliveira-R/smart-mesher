@@ -10,13 +10,10 @@ use serde_json::json;
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_layer_api::{CoreLayers, LayerResultExt, MeshEntry, MeshLayer, ModelLayer, commit_topology, insert_mesh, topo_txn};
 use sm_mesh_api::reference::{ReferenceMesh, hex_block};
-use sm_mesh_api::{
-    GeomTol, MeshEntityKind, MeshRead, SerialAlloc, validate,
-    validate_geometry,
-};
-use sm_op_api::{Plugin as _,
-    ApplyCtx, Delta, DerivedCache, Engine, Hash256, Meta, Op, OpError, OpRecord, QuietControl, Registry, Services,
-    Session, TimelineError, TypedOp, ApplyError,
+use sm_mesh_api::{GeomTol, MeshEntityKind, MeshRead, SerialAlloc, validate, validate_geometry};
+use sm_op_api::{
+    ApplyCtx, ApplyError, Delta, DerivedCache, Engine, Hash256, Meta, Op, OpError, OpRecord, Plugin as _, QuietControl, Registry, Services,
+    Session, TimelineError, TypedOp,
 };
 use sm_poly::{PolyPlugin, poly_stats};
 use sm_testkit::meshes;
@@ -220,10 +217,7 @@ fn acc8_poly_info_equals_poly_stats() {
     let (_, d) = run_json(&mut s, "mesh.to_poly", json!({"mesh": "Mesh#1"})).expect("to_poly");
     let pm = d.outputs["mesh"][0];
     let q = QuietControl::new();
-    let v = s
-        .engine()
-        .run_query(s.state(), "mesh.poly_info", &json!({"mesh": pm.to_string()}), &q.control())
-        .expect("query");
+    let v = s.engine().run_query(s.state(), "mesh.poly_info", &json!({"mesh": pm.to_string()}), &q.control()).expect("query");
     let layer = s.state().layer::<MeshLayer>().unwrap();
     let want = serde_json::to_value(poly_stats(layer.get(pm).unwrap().mesh())).unwrap();
     assert_eq!(v, want);
@@ -271,7 +265,6 @@ fn registration_shape_matches_the_contract() {
     only_poly.install(&PolyPlugin).unwrap();
     assert_eq!(before, only_poly.layer_roles().iter().map(|l| l.0).collect::<Vec<_>>());
 }
-
 
 #[test]
 fn dual_argument_selects_the_circumcentric_dual_and_refusal_is_atomic() {

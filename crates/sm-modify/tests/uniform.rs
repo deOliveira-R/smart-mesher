@@ -7,8 +7,8 @@ use sm_core::Point3;
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::reference::{ReferenceMesh, hex_block_with_edges};
 use sm_mesh_api::{
-    CellIx, CellShape, Classification, FaceIx, FaceKind, LevelMap, MeshEdit, MeshRead, SerialAlloc, SetMembers, TagValues,
-    cell_volume, face_area_vector, geometry_hash, topology_hash, validate, validate_classification,
+    CellIx, CellShape, Classification, FaceIx, FaceKind, LevelMap, MeshEdit, MeshRead, SerialAlloc, SetMembers, TagValues, cell_volume,
+    face_area_vector, geometry_hash, topology_hash, validate, validate_classification,
 };
 use sm_modify::{Refined, refine};
 use sm_quality::{Metric, Options, compute};
@@ -371,15 +371,22 @@ fn a6_sets_tags_and_blocks_carry_over() {
     let mut src = hex_block_with_edges([2, 2, 2], [1.0; 3], &mut alloc).expect("block");
     // A block of the four cells with x < 1, a side set on the face x = 0 (outward cell side) and
     // a node set on the same patch, plus a cell tag.
-    let low: Vec<CellIx> = (0..src.cell_count()).filter(|&c| src.cell_corners(CellIx::new(c)).expect("hex").iter().all(|v| src.point(v.get()).x <= 1.0)).map(CellIx::new).collect();
+    let low: Vec<CellIx> = (0..src.cell_count())
+        .filter(|&c| src.cell_corners(CellIx::new(c)).expect("hex").iter().all(|v| src.point(v.get()).x <= 1.0))
+        .map(CellIx::new)
+        .collect();
     assert_eq!(low.len(), 4);
     src.add_set("low_x", SetMembers::Cells(low.clone()), &mut alloc).expect("block set");
-    let left: Vec<FaceIx> = (0..src.face_count()).map(FaceIx::new).filter(|&f| src.face_kind(f) == FaceKind::Boundary && src.face_vertices(f).iter().all(|v| src.point(v.get()).x == 0.0)).collect();
+    let left: Vec<FaceIx> = (0..src.face_count())
+        .map(FaceIx::new)
+        .filter(|&f| src.face_kind(f) == FaceKind::Boundary && src.face_vertices(f).iter().all(|v| src.point(v.get()).x == 0.0))
+        .collect();
     assert_eq!(left.len(), 4);
     src.add_set("xmin", SetMembers::Faces(left.clone()), &mut alloc).expect("face set");
     let sides: Vec<sm_mesh_api::SignedFace> = left.iter().map(|&f| sm_mesh_api::SignedFace::new(f, sm_mesh_api::Side::Left)).collect();
     src.add_set("xmin_sides", SetMembers::Sides(sides), &mut alloc).expect("side set");
-    let nodes: Vec<sm_mesh_api::VertexIx> = (0..src.vertex_count()).map(sm_mesh_api::VertexIx::new).filter(|v| src.point(v.get()).x == 0.0).collect();
+    let nodes: Vec<sm_mesh_api::VertexIx> =
+        (0..src.vertex_count()).map(sm_mesh_api::VertexIx::new).filter(|v| src.point(v.get()).x == 0.0).collect();
     assert_eq!(nodes.len(), 9);
     src.add_set("xmin_nodes", SetMembers::Vertices(nodes), &mut alloc).expect("node set");
     let mat: Vec<i64> = (0..src.cell_count() as i64).map(|c| 10 + c).collect();
@@ -493,8 +500,10 @@ fn vertex_sets_take_boundary_nodes_only_never_cell_centres() {
 fn vertex_set_on_two_walls_of_a_wedge_block_stays_on_the_walls() {
     let mut alloc = SerialAlloc::new();
     let mut src = wedge_block(2);
-    let set: Vec<sm_mesh_api::VertexIx> =
-        (0..src.vertex_count()).map(sm_mesh_api::VertexIx::new).filter(|v| src.point(v.get()).x == 0.0 || src.point(v.get()).y == 2.0).collect();
+    let set: Vec<sm_mesh_api::VertexIx> = (0..src.vertex_count())
+        .map(sm_mesh_api::VertexIx::new)
+        .filter(|v| src.point(v.get()).x == 0.0 || src.point(v.get()).y == 2.0)
+        .collect();
     let n_src = set.len();
     src.add_set("wall", SetMembers::Vertices(set), &mut alloc).expect("set");
     let r = run(&src);
@@ -517,8 +526,10 @@ fn vertex_set_on_two_walls_of_a_wedge_block_stays_on_the_walls() {
 fn vertex_set_on_part_of_a_wall_carries_the_whole_patch() {
     let mut alloc = SerialAlloc::new();
     let mut src = hex_block_with_edges([2, 2, 2], [1.0; 3], &mut alloc).expect("block");
-    let set: Vec<sm_mesh_api::VertexIx> =
-        (0..src.vertex_count()).map(sm_mesh_api::VertexIx::new).filter(|v| src.point(v.get()).x == 0.0 && src.point(v.get()).y <= 1.0).collect();
+    let set: Vec<sm_mesh_api::VertexIx> = (0..src.vertex_count())
+        .map(sm_mesh_api::VertexIx::new)
+        .filter(|v| src.point(v.get()).x == 0.0 && src.point(v.get()).y <= 1.0)
+        .collect();
     assert_eq!(set.len(), 6);
     src.add_set("patch", SetMembers::Vertices(set), &mut alloc).expect("set");
     let r = run(&src);
@@ -537,8 +548,10 @@ fn vertex_set_on_part_of_a_wall_carries_the_whole_patch() {
 fn vertex_set_on_a_one_interval_thick_wall_keeps_edge_midpoints_and_centres() {
     let mut alloc = SerialAlloc::new();
     let mut src = hex_block_with_edges([2, 2, 1], [1.0; 3], &mut alloc).expect("block");
-    let set: Vec<sm_mesh_api::VertexIx> =
-        (0..src.vertex_count()).map(sm_mesh_api::VertexIx::new).filter(|v| src.point(v.get()).x == 0.0 && src.point(v.get()).y <= 1.0).collect();
+    let set: Vec<sm_mesh_api::VertexIx> = (0..src.vertex_count())
+        .map(sm_mesh_api::VertexIx::new)
+        .filter(|v| src.point(v.get()).x == 0.0 && src.point(v.get()).y <= 1.0)
+        .collect();
     assert_eq!(set.len(), 4);
     src.add_set("patch", SetMembers::Vertices(set), &mut alloc).expect("set");
     let r = run(&src);
@@ -561,8 +574,10 @@ fn vertex_set_on_a_one_interval_thick_wall_keeps_edge_midpoints_and_centres() {
 fn vertex_set_on_the_corners_of_a_one_interval_model_edge_is_reported() {
     let mut alloc = SerialAlloc::new();
     let mut src = hex_block_with_edges([1, 2, 2], [1.0; 3], &mut alloc).expect("block");
-    let ends: Vec<sm_mesh_api::VertexIx> =
-        (0..src.vertex_count()).map(sm_mesh_api::VertexIx::new).filter(|v| src.point(v.get()).y == 0.0 && src.point(v.get()).z == 0.0).collect();
+    let ends: Vec<sm_mesh_api::VertexIx> = (0..src.vertex_count())
+        .map(sm_mesh_api::VertexIx::new)
+        .filter(|v| src.point(v.get()).y == 0.0 && src.point(v.get()).z == 0.0)
+        .collect();
     assert_eq!(ends.len(), 2, "the two corners of the x edge at y = z = 0");
     src.add_set("ends", SetMembers::Vertices(ends), &mut alloc).expect("set");
     let r = run(&src);
@@ -574,8 +589,10 @@ fn vertex_set_on_the_corners_of_a_one_interval_model_edge_is_reported() {
     assert!(amb[0].1.contains("`ends`") && amb[0].1.contains("TopoEdge#") && amb[0].1.contains("one interval"), "{}", amb[0].1);
     // Two intervals along x: the midpoint of each mesh edge joins only with both of its ends in the set.
     let mut src = hex_block_with_edges([2, 2, 2], [1.0; 3], &mut alloc).expect("block");
-    let first: Vec<sm_mesh_api::VertexIx> =
-        (0..src.vertex_count()).map(sm_mesh_api::VertexIx::new).filter(|v| src.point(v.get()).y == 0.0 && src.point(v.get()).z == 0.0 && src.point(v.get()).x <= 1.0).collect();
+    let first: Vec<sm_mesh_api::VertexIx> = (0..src.vertex_count())
+        .map(sm_mesh_api::VertexIx::new)
+        .filter(|v| src.point(v.get()).y == 0.0 && src.point(v.get()).z == 0.0 && src.point(v.get()).x <= 1.0)
+        .collect();
     assert_eq!(first.len(), 2);
     src.add_set("first", SetMembers::Vertices(first), &mut alloc).expect("set");
     let r = run(&src);

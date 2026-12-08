@@ -6,8 +6,8 @@
 use sm_core::Point3;
 use sm_mesh_api::Param;
 use sm_scheme_api::{
-    Applicability, Caps, ElemShape, FailureKind, GenCtx, GenerateFailure, NodeKey, Params, Patch,
-    PatchBuilder, PlanCtx, Requirements, Scheme, SchemeDim, Target, VertexRule, geom,
+    Applicability, Caps, ElemShape, FailureKind, GenCtx, GenerateFailure, NodeKey, Params, Patch, PatchBuilder, PlanCtx, Requirements,
+    Scheme, SchemeDim, Target, VertexRule, geom,
 };
 use sm_topo_api::{TopologyView, TopologyViewExt};
 use std::collections::BTreeMap;
@@ -46,13 +46,7 @@ impl Scheme for GridFace {
     fn applicability(&self, _cx: &PlanCtx<'_>, _t: Target, _p: &Params) -> Applicability {
         Applicability::yes(95, "lattice quads")
     }
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> sm_scheme_api::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _p: &Params, out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Free);
         }
@@ -61,22 +55,16 @@ impl Scheme for GridFace {
     fn generate(&self, cx: &GenCtx<'_>, target: Target, p: &Params) -> GResult<Patch> {
         let fatal = |r: String| GenerateFailure::fatal(target, "gridface", r);
         let f = face_of(target, "gridface")?;
-        let h: f64 = p
-            .get("gridface", "h")
-            .map_err(|e| fatal(e.to_string()))?
-            .ok_or_else(|| fatal("needs h".into()))?;
+        let h: f64 = p.get("gridface", "h").map_err(|e| fatal(e.to_string()))?.ok_or_else(|| fatal("needs h".into()))?;
         let t: &dyn TopologyView = cx.input.topo;
         let outline = t.face_outline(f);
         let z = outline.first().map_or(0.0, |p| p.z);
-        let lattice =
-            |p: Point3| -> (i64, i64) { ((p.x / h).round() as i64, (p.y / h).round() as i64) };
+        let lattice = |p: Point3| -> (i64, i64) { ((p.x / h).round() as i64, (p.y / h).round() as i64) };
         let loops = cx.loops(f).map_err(|e| fatal(e.to_string()))?;
         let mut boundary: BTreeMap<(i64, i64), NodeKey> = BTreeMap::new();
         for lp in &loops {
             for k in &lp.nodes {
-                let pt = cx
-                    .point(*k)
-                    .ok_or_else(|| fatal(format!("boundary node {k:?} missing")))?;
+                let pt = cx.point(*k).ok_or_else(|| fatal(format!("boundary node {k:?} missing")))?;
                 boundary.insert(lattice(pt), *k);
             }
         }
@@ -122,27 +110,18 @@ impl Scheme for GridFace {
         let mut idx: BTreeMap<(i64, i64), u32> = BTreeMap::new();
         for (n, q) in order.iter().enumerate() {
             let pt = Point3::new(q.0 as f64 * h, q.1 as f64 * h, z);
-            let (pt, param) = geom::snap_to_face(t, f, pt).map_err(|e| {
-                GenerateFailure::new(target, "gridface", FailureKind::Geometry, e.to_string())
-            })?;
+            let (pt, param) =
+                geom::snap_to_face(t, f, pt).map_err(|e| GenerateFailure::new(target, "gridface", FailureKind::Geometry, e.to_string()))?;
             idx.insert(*q, pb.node(NodeKey::new(f, n as u32), pt, param));
         }
         for (q, k) in &boundary {
-            if cells
-                .iter()
-                .any(|(i, j)| [(*i, *j), (i + 1, *j), (i + 1, j + 1), (*i, j + 1)].contains(q))
-            {
+            if cells.iter().any(|(i, j)| [(*i, *j), (i + 1, *j), (i + 1, j + 1), (*i, j + 1)].contains(q)) {
                 idx.insert(*q, pb.refer(*k));
             }
         }
         let flip = normal_z(cx, f) < 0.0;
         for (i, j) in &cells {
-            let mut quad = [
-                idx[&(*i, *j)],
-                idx[&(i + 1, *j)],
-                idx[&(i + 1, j + 1)],
-                idx[&(*i, j + 1)],
-            ];
+            let mut quad = [idx[&(*i, *j)], idx[&(i + 1, *j)], idx[&(i + 1, j + 1)], idx[&(*i, j + 1)]];
             if flip {
                 quad[1..].reverse();
             }
@@ -168,13 +147,7 @@ impl Scheme for Fan {
     fn applicability(&self, _cx: &PlanCtx<'_>, _t: Target, _p: &Params) -> Applicability {
         Applicability::yes(95, "triangle fan")
     }
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> sm_scheme_api::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _p: &Params, out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Free);
         }
@@ -187,28 +160,18 @@ impl Scheme for Fan {
         let [lp] = loops.as_slice() else {
             return Err(fatal("fan needs a single loop".into()));
         };
-        let pts: Vec<Point3> = lp
-            .nodes
-            .iter()
-            .map(|k| cx.point(*k).ok_or_else(|| fatal(format!("node {k:?}"))))
-            .collect::<GResult<_>>()?;
+        let pts: Vec<Point3> = lp.nodes.iter().map(|k| cx.point(*k).ok_or_else(|| fatal(format!("node {k:?}")))).collect::<GResult<_>>()?;
         let n = pts.len() as f64;
-        let c = pts
-            .iter()
-            .fold((0.0, 0.0, 0.0), |a, p| (a.0 + p.x, a.1 + p.y, a.2 + p.z));
+        let c = pts.iter().fold((0.0, 0.0, 0.0), |a, p| (a.0 + p.x, a.1 + p.y, a.2 + p.z));
         let c = Point3::new(c.0 / n, c.1 / n, c.2 / n);
-        let (c, param) = geom::snap_to_face(cx.input.topo, f, c).map_err(|e| {
-            GenerateFailure::new(target, "fan", FailureKind::Geometry, e.to_string())
-        })?;
+        let (c, param) = geom::snap_to_face(cx.input.topo, f, c)
+            .map_err(|e| GenerateFailure::new(target, "fan", FailureKind::Geometry, e.to_string()))?;
         let mut pb = PatchBuilder::new(target);
         let centre = pb.node(NodeKey::new(f, 0), c, param);
         let ring: Vec<u32> = lp.nodes.iter().map(|k| pb.refer(*k)).collect();
         // The loop runs with the face on its left, i.e. counter-clockwise about the normal.
         for i in 0..ring.len() {
-            pb.push(
-                ElemShape::Tri,
-                &[centre, ring[i], ring[(i + 1) % ring.len()]],
-            );
+            pb.push(ElemShape::Tri, &[centre, ring[i], ring[(i + 1) % ring.len()]]);
         }
         Ok(pb.finish())
     }
@@ -231,13 +194,7 @@ impl Scheme for Ring {
     fn applicability(&self, _cx: &PlanCtx<'_>, _t: Target, _p: &Params) -> Applicability {
         Applicability::yes(95, "ring quads")
     }
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> sm_scheme_api::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _p: &Params, out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Free);
         }
@@ -318,13 +275,7 @@ impl Scheme for OnePolygon {
     fn applicability(&self, _cx: &PlanCtx<'_>, _t: Target, _p: &Params) -> Applicability {
         Applicability::yes(95, "one polygon")
     }
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> sm_scheme_api::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _p: &Params, out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Free);
         }
@@ -332,15 +283,9 @@ impl Scheme for OnePolygon {
     }
     fn generate(&self, cx: &GenCtx<'_>, target: Target, _p: &Params) -> GResult<Patch> {
         let f = face_of(target, "onepolygon")?;
-        let loops = cx
-            .loops(f)
-            .map_err(|e| GenerateFailure::fatal(target, "onepolygon", e.to_string()))?;
+        let loops = cx.loops(f).map_err(|e| GenerateFailure::fatal(target, "onepolygon", e.to_string()))?;
         let [lp] = loops.as_slice() else {
-            return Err(GenerateFailure::fatal(
-                target,
-                "onepolygon",
-                "needs a single loop",
-            ));
+            return Err(GenerateFailure::fatal(target, "onepolygon", "needs a single loop"));
         };
         let mut pb = PatchBuilder::new(target);
         let ring: Vec<u32> = lp.nodes.iter().map(|k| pb.refer(*k)).collect();

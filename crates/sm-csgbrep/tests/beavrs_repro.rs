@@ -98,7 +98,10 @@ fn slab_after_neighbours(trim: bool, r: f64) -> (Vec<f64>, Vec<f64>) {
     // The seam reference turned by 1 rad, as the import does.
     let f0 = Frame::at(Point3::new(0.0, 0.0, 0.0));
     let x = f0.x * 1.0_f64.cos() + f0.y * 1.0_f64.sin();
-    let cyl = CutTool::Surface { surface: SurfaceDef::Cylinder(Cylinder::new(Frame::from_zx(f0.origin, f0.z, x).unwrap(), r).unwrap()), window: None };
+    let cyl = CutTool::Surface {
+        surface: SurfaceDef::Cylinder(Cylinder::new(Frame::from_zx(f0.origin, f0.z, x).unwrap(), r).unwrap()),
+        window: None,
+    };
     let cut = |t: &mut sm_topo::TopoStore, body: EntityId, tool: &CutTool| webcut(t, &[body], tool, &WebcutOptions::default()).unwrap();
     let below = cut(&mut t, b.body, &plane([0.0, 0.0, 3.0], [0.0, 0.0, 1.0]));
     let above = cut(&mut t, below.positive[0], &plane([0.0, 0.0, 4.0], [0.0, 0.0, 1.0]));
@@ -106,7 +109,12 @@ fn slab_after_neighbours(trim: bool, r: f64) -> (Vec<f64>, Vec<f64>) {
     cut(&mut t, below.negative[0], &cyl);
     cut(&mut t, above, &cyl);
     if trim {
-        for tool in [plane([0.0, g, 0.0], [0.0, -1.0, 0.0]), plane([0.0, -g, 0.0], [0.0, 1.0, 0.0]), plane([g, 0.0, 0.0], [-1.0, 0.0, 0.0]), plane([-g, 0.0, 0.0], [1.0, 0.0, 0.0])] {
+        for tool in [
+            plane([0.0, g, 0.0], [0.0, -1.0, 0.0]),
+            plane([0.0, -g, 0.0], [0.0, 1.0, 0.0]),
+            plane([g, 0.0, 0.0], [-1.0, 0.0, 0.0]),
+            plane([-g, 0.0, 0.0], [1.0, 0.0, 0.0]),
+        ] {
             let c = cut(&mut t, slab, &tool);
             slab = c.negative.into_iter().chain(c.positive).max_by(|a, b| vol(&t, *a).total_cmp(&vol(&t, *b))).unwrap();
         }
@@ -132,7 +140,10 @@ fn beavrs_pin(h: f64) -> String {
     let g = fixture("ref_beavrs_assembly", "geometry.xml");
     let mut out = String::from("<?xml version='1.0' encoding='UTF-8'?><geometry>\n");
     let used = ["2", "3", "6", "8", "13", "14", "15", "763"];
-    let keep = |l: &str| l.trim_start().starts_with("<surface ") || (l.trim_start().starts_with("<cell ") && used.iter().any(|u| l.contains(&format!("universe=\"{u}\""))));
+    let keep = |l: &str| {
+        l.trim_start().starts_with("<surface ")
+            || (l.trim_start().starts_with("<cell ") && used.iter().any(|u| l.contains(&format!("universe=\"{u}\""))))
+    };
     for l in g.lines().filter(|l| keep(l)) {
         if l.contains("id=\"1253\"") {
             out.push_str("<cell id=\"1253\" fill=\"15\" region=\"150 -151 152 -153 154 -155\" universe=\"763\"/>\n");
@@ -159,7 +170,8 @@ fn the_beavrs_pin_cell_has_the_analytic_fuel_and_end_grid_strips() {
     let fuel = PI * 0.39218_f64.powi(2) * (402.508 - 36.748);
     let got = by["Fuel 1.6%"];
     assert!((got - fuel).abs() < 1e-6 * fuel, "Fuel 1.6%: {got} vs analytic {fuel} ({by:?})");
-    let inconel = ((2.0 * 0.62992_f64).powi(2) - (2.0 * 0.61015_f64).powi(2)) * ((40.52 - 37.1621) + (415.164 - 411.806)) + PI * 0.06459_f64.powi(2) * (417.164 - 402.508);
+    let inconel = ((2.0 * 0.62992_f64).powi(2) - (2.0 * 0.61015_f64).powi(2)) * ((40.52 - 37.1621) + (415.164 - 411.806))
+        + PI * 0.06459_f64.powi(2) * (417.164 - 402.508);
     let got = by["Inconel 718"];
     assert!((got - inconel).abs() < 1e-6 * inconel, "Inconel 718: {got} vs analytic {inconel} ({by:?})");
     let total: f64 = by.values().sum();

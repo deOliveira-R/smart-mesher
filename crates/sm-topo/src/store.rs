@@ -15,12 +15,13 @@
 //! a binary search and a `memmove`, not a row rewrite, and rollback replays the deltas.
 
 use crate::rows::Rows;
-use smallvec::SmallVec;
 use sm_core::{EntityId, EntityKind};
 use sm_geom_api::{CurveDef, GeomStore, GeomStoreMut, MemoryStore, ModelTolerance, PCurve, SurfaceDef};
 use sm_topo_api::{
-    Carrier, CellFlags, CoedgeKey, Dim, EdgeUse, EntityState, FacePair, HashWord, Incidence, LineageKind, LineageLog, LineageRecord, OpId, ShellKind, Side, TopoError, TopologyView,
+    Carrier, CellFlags, CoedgeKey, Dim, EdgeUse, EntityState, FacePair, HashWord, Incidence, LineageKind, LineageLog, LineageRecord, OpId,
+    ShellKind, Side, TopoError, TopologyView,
 };
+use smallvec::SmallVec;
 use std::sync::OnceLock;
 
 /// Retirements per operation applied in place to a cached live list before it is dropped.
@@ -115,17 +116,52 @@ pub(crate) enum Undo {
     Alloc(EntityId),
     /// A delta on the boundary row of `id`: `inserted_len` entries at `pos` replaced the
     /// `removed_len` entries saved in the journal data buffer at `removed_start`.
-    Splice { id: EntityId, pos: u32, removed_start: u32, removed_len: u32, inserted_len: u32 },
-    State { id: EntityId, old: EntityState },
-    Carrier { id: EntityId, old: Box<Carrier> },
-    Flags { id: EntityId, old: CellFlags },
-    Tol { id: EntityId, old: f64 },
-    PCurve { key: CoedgeKey, old: Option<Box<PCurve>> },
-    Shell { volume: EntityId, ring: u16, old: Option<ShellKind> },
-    Pair { a: EntityId, b: EntityId, old: Option<FacePair> },
+    Splice {
+        id: EntityId,
+        pos: u32,
+        removed_start: u32,
+        removed_len: u32,
+        inserted_len: u32,
+    },
+    State {
+        id: EntityId,
+        old: EntityState,
+    },
+    Carrier {
+        id: EntityId,
+        old: Box<Carrier>,
+    },
+    Flags {
+        id: EntityId,
+        old: CellFlags,
+    },
+    Tol {
+        id: EntityId,
+        old: f64,
+    },
+    PCurve {
+        key: CoedgeKey,
+        old: Option<Box<PCurve>>,
+    },
+    Shell {
+        volume: EntityId,
+        ring: u16,
+        old: Option<ShellKind>,
+    },
+    Pair {
+        a: EntityId,
+        b: EntityId,
+        old: Option<FacePair>,
+    },
     ModelTol(ModelTolerance),
-    Curve { id: EntityId, old: Box<CurveDef> },
-    Surface { id: EntityId, old: Box<SurfaceDef> },
+    Curve {
+        id: EntityId,
+        old: Box<CurveDef>,
+    },
+    Surface {
+        id: EntityId,
+        old: Box<SurfaceDef>,
+    },
     Gap(Option<f64>),
 }
 
@@ -299,7 +335,12 @@ impl TopoStore {
     }
 
     pub(crate) fn mark(&self) -> Mark {
-        Mark { journal: self.journal.len(), lineage: self.lineage.len(), curves: self.shapes.curve_count(), surfaces: self.shapes.surface_count() }
+        Mark {
+            journal: self.journal.len(),
+            lineage: self.lineage.len(),
+            curves: self.shapes.curve_count(),
+            surfaces: self.shapes.surface_count(),
+        }
     }
 
     /// Run `f` as one atomic operator: on error everything it did is rolled back.
@@ -467,7 +508,15 @@ impl TopoStore {
 
     /// Replace `row[pos .. pos + remove]` of cell `id` by `insert`, keeping the coboundary rows,
     /// the aux rows and the dirty marks in step. Not journaled.
-    pub(crate) fn splice_down(&mut self, dim: Dim, slot: usize, id: EntityId, pos: usize, remove: usize, insert: &[Incidence]) -> Result<(), TopoError> {
+    pub(crate) fn splice_down(
+        &mut self,
+        dim: Dim,
+        slot: usize,
+        id: EntityId,
+        pos: usize,
+        remove: usize,
+        insert: &[Incidence],
+    ) -> Result<(), TopoError> {
         let removed: SmallVec<[Incidence; 8]> = SmallVec::from_slice(&self.t[dim.index()].down.row(slot)[pos..pos + remove]);
         self.t[dim.index()].down.splice(slot, pos, remove, insert)?;
         for r in &removed {
@@ -528,7 +577,8 @@ impl TopoStore {
     }
 
     fn rebuild_aux(&mut self, dim: Dim, slot: usize) {
-        let mut v: Vec<EntityId> = self.t[dim.index()].down.row(slot).iter().filter(|e| e.ring != Incidence::EMBEDDED).map(|e| e.cell).collect();
+        let mut v: Vec<EntityId> =
+            self.t[dim.index()].down.row(slot).iter().filter(|e| e.ring != Incidence::EMBEDDED).map(|e| e.cell).collect();
         v.sort_unstable();
         v.dedup();
         let t = &mut self.t[dim.index()];
@@ -872,7 +922,12 @@ impl TopoStore {
     /// Rebuild the live list of `dim` (ascending ids of cells in state `Live`).
     fn collect_live(&self, dim: Dim) -> Vec<EntityId> {
         let t = &self.t[dim.index()];
-        t.state.iter().enumerate().filter(|(_, st)| **st == EntityState::Live).filter_map(|(i, _)| EntityId::new(dim.kind(), i as u64 + 1)).collect()
+        t.state
+            .iter()
+            .enumerate()
+            .filter(|(_, st)| **st == EntityState::Live)
+            .filter_map(|(i, _)| EntityId::new(dim.kind(), i as u64 + 1))
+            .collect()
     }
 }
 

@@ -161,7 +161,8 @@ pub fn plan(placed: &Placed) -> ReusePlan {
         }
         // Same placed cells at every slot of a universe (the origins match apart from the slot).
         let shape = |slot: [i32; 3]| -> Option<Vec<Origin>> {
-            let mut v: Vec<Origin> = slots.get(&slot)?.iter().map(|&c| at_slot(&placed.cells[c].origin, [0, 0, 0])).collect::<Option<_>>()?;
+            let mut v: Vec<Origin> =
+                slots.get(&slot)?.iter().map(|&c| at_slot(&placed.cells[c].origin, [0, 0, 0])).collect::<Option<_>>()?;
             v.sort();
             Some(v)
         };

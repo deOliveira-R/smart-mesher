@@ -6,9 +6,9 @@
 //! `OUT/<name>/expected.json` (the `FoamReport`). `tools/conformance.sh` feeds the cases to
 //! `checkMesh -allGeometry -allTopology`. Not run in worker CI.
 
-use sm_meshio::foam::{FoamOptions, build_polymesh};
 use sm_mesh_api::reference::hex_block;
 use sm_mesh_api::{CellIx, FaceIx, FaceKind, MeshEdit, MeshRead, SerialAlloc, SetMembers};
+use sm_meshio::foam::{FoamOptions, build_polymesh};
 use sm_testkit::meshes::{all_mesh_fixtures, nonconvex_poly};
 use std::path::Path;
 
@@ -21,7 +21,14 @@ fn write_case(out: &Path, name: &str, mesh: &dyn MeshRead) -> Result<(), Box<dyn
     std::fs::create_dir_all(case.join("system"))?;
     std::fs::write(case.join("system/controlDict"), CONTROL_DICT)?;
     std::fs::write(case.join("expected.json"), serde_json::to_string_pretty(&b.report)? + "\n")?;
-    println!("{name}: {} points, {} cells, {} faces ({} internal), {} patches", b.report.n_points, b.report.n_cells, b.report.n_faces, b.report.n_internal_faces, b.report.patches.len());
+    println!(
+        "{name}: {} points, {} cells, {} faces ({} internal), {} patches",
+        b.report.n_points,
+        b.report.n_cells,
+        b.report.n_faces,
+        b.report.n_internal_faces,
+        b.report.patches.len()
+    );
     Ok(())
 }
 

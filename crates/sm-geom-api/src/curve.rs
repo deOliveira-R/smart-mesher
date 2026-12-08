@@ -105,7 +105,8 @@ pub trait ParametricCurve: Send + Sync + core::fmt::Debug {
 /// doubles (from 8, at most 4096 panels) until two successive estimates differ by at most `tol`.
 pub fn gauss_length<C: ParametricCurve + ?Sized>(c: &C, range: Interval, tol: f64) -> Result<f64, GeomError> {
     const X: [f64; 5] = [0.0, 0.538_469_310_105_683_1, -0.538_469_310_105_683_1, 0.906_179_845_938_664, -0.906_179_845_938_664];
-    const W: [f64; 5] = [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
+    const W: [f64; 5] =
+        [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
     if !(range.is_valid() && range.is_bounded()) {
         return Err(GeomError::Invalid("arc length needs a bounded, ordered range"));
     }

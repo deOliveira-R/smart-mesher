@@ -341,7 +341,10 @@ impl Decomposition {
     pub fn is_active(&self, p: PieceRef) -> bool {
         match p {
             PieceRef::Whole(_) => !self.splits.contains_key(&p) && !self.consumed.contains(&p),
-            PieceRef::Cell(c) => self.cells.contains_key(&c) && (self.composites.contains(&c) || (!self.splits.contains_key(&p) && !self.consumed.contains(&p))),
+            PieceRef::Cell(c) => {
+                self.cells.contains_key(&c)
+                    && (self.composites.contains(&c) || (!self.splits.contains_key(&p) && !self.consumed.contains(&p)))
+            }
         }
     }
 
@@ -380,10 +383,14 @@ impl Decomposition {
 
     /// Faces of a composite computed from its members (see `merge_member_faces`).
     fn member_faces(&self, pc: &Piece, t: &dyn TopologyView) -> Vec<PieceFace> {
-        let items: Vec<(PieceFace, Option<EntityId>)> = pc.members.iter().flat_map(|m| {
-            let vol = self.volume_of(*m);
-            self.piece_faces(*m, t).into_iter().map(move |f| (f, vol))
-        }).collect();
+        let items: Vec<(PieceFace, Option<EntityId>)> = pc
+            .members
+            .iter()
+            .flat_map(|m| {
+                let vol = self.volume_of(*m);
+                self.piece_faces(*m, t).into_iter().map(move |f| (f, vol))
+            })
+            .collect();
         merge_member_faces(items)
     }
 
@@ -603,7 +610,14 @@ impl Model {
     /// Cut faces of the parent are assumed to straddle the new cut (both children get a
     /// [`PieceFace::CutPart`]); use [`Model::split_sides`] to classify them. Returns
     /// `[negative, positive]` ids. Colors are untouched by construction.
-    pub fn split(&mut self, piece: PieceRef, cut: CutGeometry, neg: &[EntityId], pos: &[EntityId], t: &dyn TopologyView) -> Result<[EntityId; 2]> {
+    pub fn split(
+        &mut self,
+        piece: PieceRef,
+        cut: CutGeometry,
+        neg: &[EntityId],
+        pos: &[EntityId],
+        t: &dyn TopologyView,
+    ) -> Result<[EntityId; 2]> {
         let parent_cuts: Vec<(CutId, Keep)> = self.decomposition.piece_faces(piece, t).iter().filter_map(cut_key).collect();
         self.split_sides(piece, cut, &SplitSides { neg, pos, neg_cuts: &parent_cuts, pos_cuts: &parent_cuts }, t)
     }
@@ -611,7 +625,13 @@ impl Model {
     /// Like [`Model::split`], also classifying the parent's cut faces: a `(cut, side)` listed only
     /// in `neg_cuts` bounds the negative child alone, one listed in both straddles the new cut
     /// (each child gets a [`PieceFace::CutPart`]). Every cut face of the parent must be listed.
-    pub fn split_sides(&mut self, piece: PieceRef, cut: CutGeometry, sides: &SplitSides<'_>, t: &dyn TopologyView) -> Result<[EntityId; 2]> {
+    pub fn split_sides(
+        &mut self,
+        piece: PieceRef,
+        cut: CutGeometry,
+        sides: &SplitSides<'_>,
+        t: &dyn TopologyView,
+    ) -> Result<[EntityId; 2]> {
         let (neg, pos) = (sides.neg, sides.pos);
         let d = &self.decomposition;
         if !d.is_active(piece) {
@@ -655,7 +675,12 @@ impl Model {
         let d = &mut self.decomposition;
         let cut_id = CutId(d.cut_serial);
         d.cut_serial = next_serial;
-        let mk = |child: EntityId, mine: &[EntityId], other: &[EntityId], mine_cuts: &[(CutId, Keep)], other_cuts: &[(CutId, Keep)], side: Keep| {
+        let mk = |child: EntityId,
+                  mine: &[EntityId],
+                  other: &[EntityId],
+                  mine_cuts: &[(CutId, Keep)],
+                  other_cuts: &[(CutId, Keep)],
+                  side: Keep| {
             let mut faces: Vec<PieceFace> = Vec::new();
             for pf in &parent_faces {
                 match pf {
@@ -712,7 +737,8 @@ impl Model {
                 return Err(ModelError::Invalid("a composite cannot mix colors".into()));
             }
         }
-        let volume = pieces.iter().filter_map(|p| self.decomposition.volume_of(*p)).min().ok_or(ModelError::Invalid("unknown piece".into()))?;
+        let volume =
+            pieces.iter().filter_map(|p| self.decomposition.volume_of(*p)).min().ok_or(ModelError::Invalid("unknown piece".into()))?;
         let id = self.ids.alloc(EntityKind::PartitionCell)?;
         let d = &mut self.decomposition;
         let mut wf: Vec<EntityId> = pieces.iter().filter_map(whole_volume).flat_map(|v| t.volume_faces(v).iter().copied()).collect();
@@ -808,13 +834,17 @@ impl Model {
             PieceRef::Cell(c) => c,
         };
         if !overlay.is_alive(vol) {
-            return Err(ModelError::Invalid(format!("piece {vol} is not a volume of the overlay (split it with split_realized from the start)")));
+            return Err(ModelError::Invalid(format!(
+                "piece {vol} is not a volume of the overlay (split it with split_realized from the start)"
+            )));
         }
         let host = overlay.host_arc();
         let parent_faces = d.piece_faces(piece, host.as_ref());
         let mut cells_of: Vec<(PieceFace, Vec<EntityId>)> = Vec::with_capacity(parent_faces.len());
         for pf in &parent_faces {
-            let cells = d.piece_face_cells(pf, overlay).ok_or_else(|| ModelError::Invalid(format!("piece face {pf:?} has no cells in the overlay")))?;
+            let cells = d
+                .piece_face_cells(pf, overlay)
+                .ok_or_else(|| ModelError::Invalid(format!("piece face {pf:?} has no cells in the overlay")))?;
             cells_of.push((*pf, cells));
         }
         let mut ids = self.ids.clone();
@@ -822,7 +852,8 @@ impl Model {
         let snapshot = overlay.clone();
         let origin = Point3::new(0.0, 0.0, 0.0) + plane.normal * plane.offset;
         let result = (|| -> Result<[EntityId; 2]> {
-            let pc = overlay.partition_volume_by_plane(vol, origin, plane.normal, kids).map_err(|e| ModelError::CutInvalid(e.to_string()))?;
+            let pc =
+                overlay.partition_volume_by_plane(vol, origin, plane.normal, kids).map_err(|e| ModelError::CutInvalid(e.to_string()))?;
             let halves: BTreeMap<EntityId, [EntityId; 2]> = pc.split_faces.iter().map(|(f, _, h)| (*f, *h)).collect();
             let (neg_faces, pos_faces) = (overlay.volume_faces(kids[0]).to_vec(), overlay.volume_faces(kids[1]).to_vec());
             // Per parent piece face: its cells on the negative and on the positive side.
@@ -843,21 +874,41 @@ impl Model {
                 }
                 sided.push((*pf, n, p));
             }
-            let side_list = |neg: bool| -> Vec<EntityId> { sided.iter().filter(|(_, n, p)| if neg { !n.is_empty() } else { !p.is_empty() }).filter_map(|(pf, _, _)| pf.base()).collect() };
-            let cut_list = |neg: bool| -> Vec<(CutId, Keep)> { sided.iter().filter(|(_, n, p)| if neg { !n.is_empty() } else { !p.is_empty() }).filter_map(|(pf, _, _)| cut_key(pf)).collect() };
+            let side_list = |neg: bool| -> Vec<EntityId> {
+                sided
+                    .iter()
+                    .filter(|(_, n, p)| if neg { !n.is_empty() } else { !p.is_empty() })
+                    .filter_map(|(pf, _, _)| pf.base())
+                    .collect()
+            };
+            let cut_list = |neg: bool| -> Vec<(CutId, Keep)> {
+                sided
+                    .iter()
+                    .filter(|(_, n, p)| if neg { !n.is_empty() } else { !p.is_empty() })
+                    .filter_map(|(pf, _, _)| cut_key(pf))
+                    .collect()
+            };
             let (neg, pos, neg_cuts, pos_cuts) = (side_list(true), side_list(false), cut_list(true), cut_list(false));
-            let got = self.split_sides(piece, CutGeometry::Plane(plane), &SplitSides { neg: &neg, pos: &pos, neg_cuts: &neg_cuts, pos_cuts: &pos_cuts }, host.as_ref())?;
+            let got = self.split_sides(
+                piece,
+                CutGeometry::Plane(plane),
+                &SplitSides { neg: &neg, pos: &pos, neg_cuts: &neg_cuts, pos_cuts: &pos_cuts },
+                host.as_ref(),
+            )?;
             // Same allocator state as the clone above, so the ids are the overlay's volumes.
             debug_assert_eq!(got, kids, "piece ids differ from the overlay volumes");
             let d = &mut self.decomposition;
             let cut = d.splits.get(&piece).map(|r| r.cut).ok_or_else(|| ModelError::Invalid("internal: split not recorded".into()))?;
-            d.realized.insert(cut, CutCells {
-                faces: vec![pc.face],
-                edges: pc.loop_edges.clone(),
-                vertices: pc.loop_vertices.clone(),
-                split_faces: pc.split_faces.iter().map(|(f, _, h)| (*f, *h)).collect(),
-                split_edges: pc.split_edges.clone(),
-            });
+            d.realized.insert(
+                cut,
+                CutCells {
+                    faces: vec![pc.face],
+                    edges: pc.loop_edges.clone(),
+                    vertices: pc.loop_vertices.clone(),
+                    split_faces: pc.split_faces.iter().map(|(f, _, h)| (*f, *h)).collect(),
+                    split_edges: pc.split_edges.clone(),
+                },
+            );
             d.split_cells.extend(halves.iter().map(|(f, h)| (*f, *h)));
             for (k, child) in kids.iter().enumerate() {
                 let faces = d.cells.get(child).map(|p| p.faces.clone()).unwrap_or_default();
@@ -889,7 +940,8 @@ impl Model {
         let d = &self.decomposition;
         let parent = *d.parent.get(&piece).ok_or(ModelError::Unknown(piece))?;
         let rec = d.splits.get(&parent).ok_or(ModelError::Unknown(piece))?.clone();
-        let cells = d.realized.get(&rec.cut).cloned().ok_or_else(|| ModelError::Invalid("the split is not realized; use unsplit".into()))?;
+        let cells =
+            d.realized.get(&rec.cut).cloned().ok_or_else(|| ModelError::Invalid("the split is not realized; use unsplit".into()))?;
         for c in rec.children {
             let r = PieceRef::Cell(c);
             if d.splits.contains_key(&r) || d.consumed.contains(&r) {
@@ -913,7 +965,9 @@ impl Model {
         for (f, _) in &cells.split_faces {
             d.split_cells.remove(f);
         }
-        d.face_cells.retain(|pf, _| !matches!(pf, PieceFace::Part { piece, .. } | PieceFace::CutPart { piece, .. } if rec.children.contains(piece)));
+        d.face_cells.retain(
+            |pf, _| !matches!(pf, PieceFace::Part { piece, .. } | PieceFace::CutPart { piece, .. } if rec.children.contains(piece)),
+        );
         *overlay = ov;
         Ok(out)
     }

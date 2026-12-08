@@ -175,7 +175,8 @@ mod tests {
             (s >> 33) as f64 / (1u64 << 31) as f64
         };
         let tol = 0.05;
-        let pts: Vec<Point3> = (0..400).map(|_| p((rnd() * 8.0).floor() * 0.1 + rnd() * 0.04, (rnd() * 8.0).floor() * 0.1 + rnd() * 0.04, 0.0)).collect();
+        let pts: Vec<Point3> =
+            (0..400).map(|_| p((rnd() * 8.0).floor() * 0.1 + rnd() * 0.04, (rnd() * 8.0).floor() * 0.1 + rnd() * 0.04, 0.0)).collect();
         let got = weld_vertices(&pts, tol);
         let mut want: Vec<usize> = (0..pts.len()).collect();
         let mut reps: Vec<usize> = Vec::new();
@@ -216,7 +217,15 @@ mod tests {
         let c = NurbsCurve::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], ctrl, None).expect("curve");
         curves.push(CurveRec { id: curves.len() as u64, def: CurveDef::Nurbs(c) });
         let (start, end) = if rev { (b.0, a.0) } else { (a.0, b.0) };
-        Edge { id: curves.len() as u64, start, end, curve: curves.len() - 1, range: Interval::new(0.0, 1.0), sense: Sense::Forward, merged: Vec::new() }
+        Edge {
+            id: curves.len() as u64,
+            start,
+            end,
+            curve: curves.len() - 1,
+            range: Interval::new(0.0, 1.0),
+            sense: Sense::Forward,
+            merged: Vec::new(),
+        }
     }
 
     /// The pre-bucketing algorithm: every kept edge of the vertex pair, in index order.

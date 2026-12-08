@@ -10,8 +10,8 @@
 
 use crate::delaunay::Dt;
 use crate::error::TetError;
-use crate::guard::{Guard, S4};
 use crate::geom::{V3, add, circumsphere, dist, in_sphere, norm2, ori, sanitize, scale, sub};
+use crate::guard::{Guard, S4};
 use crate::tds::{FACE, NONE};
 use crate::{SizeSpec, TetOptions};
 use rayon::prelude::*;
@@ -47,7 +47,20 @@ fn sorted4(mut v: [u32; 4]) -> [u32; 4] {
 
 impl<'a, 'o> Refiner<'a, 'o> {
     pub fn new(dt: &'a mut Dt, h: Vec<f64>, opts: &'a TetOptions<'o>, guard: &'a Guard<'a>, max_steiner: usize) -> Self {
-        Self { dt, h, opts, guard, n_steiner: 0, flips: 0, max_steiner, heap: BinaryHeap::new(), failed: Vec::new(), mark: Vec::new(), epoch: 0, rng: 0x5EED }
+        Self {
+            dt,
+            h,
+            opts,
+            guard,
+            n_steiner: 0,
+            flips: 0,
+            max_steiner,
+            heap: BinaryHeap::new(),
+            failed: Vec::new(),
+            mark: Vec::new(),
+            epoch: 0,
+            rng: 0x5EED,
+        }
     }
 
     /// Target size at `p` as seen from the corners `v`.
@@ -123,10 +136,7 @@ impl<'a, 'o> Refiner<'a, 'o> {
         let slots = self.dt.tds.slots();
         let bad: Vec<f64> = {
             let me = &*self;
-            (0..slots as u32)
-                .into_par_iter()
-                .map(|t| if me.dt.tds.alive[t as usize] { me.badness(t) } else { 0.0 })
-                .collect()
+            (0..slots as u32).into_par_iter().map(|t| if me.dt.tds.alive[t as usize] { me.badness(t) } else { 0.0 }).collect()
         };
         for (t, &b) in bad.iter().enumerate() {
             if b > 1.0 {

@@ -41,7 +41,19 @@ fn meshed_brick(s: &mut Server) {
 }
 
 fn export(s: &mut Server, path: Option<&str>, format: Option<ExportFormat>, inline: bool) -> Result<ExportResult, RpcError> {
-    let r = s.call(Request::Export { path: path.map(Into::into), format, mesh: None, provenance: false, inline, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() })?;
+    let r = s.call(Request::Export {
+        path: path.map(Into::into),
+        format,
+        mesh: None,
+        provenance: false,
+        inline,
+        options: None,
+        split_small_determinant: None,
+        empty_patches: vec![],
+        wedge_patches: vec![],
+        split_warped_faces: false,
+        source: Default::default(),
+    })?;
     Ok(serde_json::from_value(r).expect("ExportResult"))
 }
 
@@ -110,19 +122,79 @@ fn exodus_exports_by_extension_and_inline_and_openfoam_writes_a_case_directory()
     let inline = export(&mut s, None, Some(ExportFormat::Exodus), true).expect("inline exodus");
     assert!(inline.base64.is_some());
     // OpenFOAM is never inferred from a path.
-    let e = err(&mut s, Request::Export { path: Some(dir.path().join("case").to_string_lossy().into_owned()), format: None, mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let e = err(
+        &mut s,
+        Request::Export {
+            path: Some(dir.path().join("case").to_string_lossy().into_owned()),
+            format: None,
+            mesh: None,
+            provenance: false,
+            inline: false,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(e.kind, "bad-request");
     // Multi-file formats cannot be inline.
-    let e = err(&mut s, Request::Export { path: None, format: Some(ExportFormat::Openfoam), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let e = err(
+        &mut s,
+        Request::Export {
+            path: None,
+            format: Some(ExportFormat::Openfoam),
+            mesh: None,
+            provenance: false,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(e.kind, "bad-request");
     assert!(e.message.contains("several files"), "{}", e.message);
-    let e = err(&mut s, Request::Export { path: Some("x".into()), format: Some(ExportFormat::Openfoam), mesh: None, provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+    let e = err(
+        &mut s,
+        Request::Export {
+            path: Some("x".into()),
+            format: Some(ExportFormat::Openfoam),
+            mesh: None,
+            provenance: false,
+            inline: true,
+            options: None,
+            split_small_determinant: None,
+            empty_patches: vec![],
+            wedge_patches: vec![],
+            split_warped_faces: false,
+            source: Default::default(),
+        },
+    );
     assert_eq!(e.kind, "bad-request");
 
     // An explicit openfoam on a single-file extension is a mistake, not a case directory.
     for name in ["x.vtu", "case.exo"] {
         let p = dir.path().join(name);
-        let e = err(&mut s, Request::Export { path: Some(p.to_string_lossy().into_owned()), format: Some(ExportFormat::Openfoam), mesh: None, provenance: false, inline: false, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() });
+        let e = err(
+            &mut s,
+            Request::Export {
+                path: Some(p.to_string_lossy().into_owned()),
+                format: Some(ExportFormat::Openfoam),
+                mesh: None,
+                provenance: false,
+                inline: false,
+                options: None,
+                split_small_determinant: None,
+                empty_patches: vec![],
+                wedge_patches: vec![],
+                split_warped_faces: false,
+                source: Default::default(),
+            },
+        );
         assert_eq!(e.kind, "bad-request", "{name}");
         assert!(!p.exists(), "{name} must not be created");
     }
@@ -134,7 +206,13 @@ fn exodus_exports_by_extension_and_inline_and_openfoam_writes_a_case_directory()
     assert_eq!(r.path.as_deref(), Some(case_s));
     assert!(r.base64.is_none());
     let names: Vec<&str> = r.files.iter().map(|f| f.name.as_str()).collect();
-    for n in ["constant/polyMesh/points", "constant/polyMesh/faces", "constant/polyMesh/owner", "constant/polyMesh/neighbour", "constant/polyMesh/boundary"] {
+    for n in [
+        "constant/polyMesh/points",
+        "constant/polyMesh/faces",
+        "constant/polyMesh/owner",
+        "constant/polyMesh/neighbour",
+        "constant/polyMesh/boundary",
+    ] {
         assert!(names.contains(&n), "{n} missing from {names:?}");
     }
     let mut sorted = names.clone();
@@ -163,7 +241,10 @@ fn exodus_exports_by_extension_and_inline_and_openfoam_writes_a_case_directory()
 fn a_missing_blob_is_a_typed_error_and_leaves_the_state_unchanged() {
     let mut s = Server::new(standard()).expect("server");
     let before = hash(&mut s);
-    let e = err(&mut s, Request::Apply { op: "model.import_step".into(), params: json!({"source": {"sha256": "0".repeat(64)}}), version: None });
+    let e = err(
+        &mut s,
+        Request::Apply { op: "model.import_step".into(), params: json!({"source": {"sha256": "0".repeat(64)}}), version: None },
+    );
     assert_eq!(e.kind, "invalid-params", "{e}");
     assert!(e.message.contains("step.input_missing"), "{e}");
     assert_eq!(hash(&mut s), before, "a failed import changes nothing");
@@ -225,7 +306,10 @@ fn stage_without_a_project_lands_in_memory() {
     let r = s.stage_input(b"ISO-10303-21; not a real file").expect("stage");
     assert_eq!(r.bytes, 29);
     // A missing file is a typed host error.
-    let e = err(&mut s, Request::ScriptRun { text: "session.stage(\"/definitely/not/here.step\")\n".into(), path: None, includes: Default::default() });
+    let e = err(
+        &mut s,
+        Request::ScriptRun { text: "session.stage(\"/definitely/not/here.step\")\n".into(), path: None, includes: Default::default() },
+    );
     assert_eq!(e.kind, "script-error");
 }
 
@@ -352,25 +436,26 @@ fn openfoam_empty_patches_and_the_split_flag() {
     apply(&mut s, "fem.sideset_add", json!({"sideset": 1, "faces": [faces[4]], "name": "front"}));
     apply(&mut s, "fem.sideset_add", json!({"sideset": 2, "faces": [faces[5]], "name": "back"}));
 
-    let run = |s: &mut Server, name: &str, split: Option<bool>, empty: &[&str], wedge: &[&str]| -> Result<(ExportResult, String), RpcError> {
-        let case = dir.path().join(name);
-        let r = s.call(Request::Export {
-            path: Some(case.to_string_lossy().into_owned()),
-            format: Some(ExportFormat::Openfoam),
-            mesh: None,
-            provenance: false,
-            inline: false,
-            options: None,
-            split_small_determinant: split,
-            empty_patches: empty.iter().map(|x| (*x).to_owned()).collect(),
-            wedge_patches: wedge.iter().map(|x| (*x).to_owned()).collect(),
-            split_warped_faces: false,
-            source: Default::default(),
-        })?;
-        let r: ExportResult = serde_json::from_value(r).expect("ExportResult");
-        let boundary = std::fs::read_to_string(case.join("constant/polyMesh/boundary")).expect("boundary");
-        Ok((r, boundary))
-    };
+    let run =
+        |s: &mut Server, name: &str, split: Option<bool>, empty: &[&str], wedge: &[&str]| -> Result<(ExportResult, String), RpcError> {
+            let case = dir.path().join(name);
+            let r = s.call(Request::Export {
+                path: Some(case.to_string_lossy().into_owned()),
+                format: Some(ExportFormat::Openfoam),
+                mesh: None,
+                provenance: false,
+                inline: false,
+                options: None,
+                split_small_determinant: split,
+                empty_patches: empty.iter().map(|x| (*x).to_owned()).collect(),
+                wedge_patches: wedge.iter().map(|x| (*x).to_owned()).collect(),
+                split_warped_faces: false,
+                source: Default::default(),
+            })?;
+            let r: ExportResult = serde_json::from_value(r).expect("ExportResult");
+            let boundary = std::fs::read_to_string(case.join("constant/polyMesh/boundary")).expect("boundary");
+            Ok((r, boundary))
+        };
     let has_map = |r: &ExportResult| r.files.iter().any(|f| f.name.ends_with("/smeshCellMap"));
 
     let (plain, _) = run(&mut s, "plain", None, &[], &[]).expect("plain");
@@ -413,7 +498,8 @@ fn openfoam_empty_patches_and_the_split_flag() {
 #[test]
 fn script_record_on_an_empty_timeline_records_nothing() {
     let mut s = Server::new(std_builder()).expect("server");
-    let v = s.call(Request::ScriptRecord { forks: Default::default(), check: Default::default(), verify: true, raw: false }).expect("record");
+    let v =
+        s.call(Request::ScriptRecord { forks: Default::default(), check: Default::default(), verify: true, raw: false }).expect("record");
     assert_eq!(v["nodes"], 0, "{v}");
     assert_eq!(v["verified"], true, "{v}");
 }

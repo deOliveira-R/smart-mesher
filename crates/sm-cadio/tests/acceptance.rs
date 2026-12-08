@@ -163,7 +163,13 @@ fn occ_torus_matches_the_fixture_numerically() {
         let face = r.faces[0];
         let (eu, ev) = (r.edges[0], r.edges[1]);
         let full = sm_geom_api::Interval::new(0.0, 2.0 * PI);
-        let line2 = |o: (f64, f64), d: (f64, f64)| sm_geom_api::PCurve::Line2(sm_geom_api::Line2 { origin: sm_geom_api::Uv::new(o.0, o.1), dir: sm_geom_api::Uv::new(d.0, d.1), range: full });
+        let line2 = |o: (f64, f64), d: (f64, f64)| {
+            sm_geom_api::PCurve::Line2(sm_geom_api::Line2 {
+                origin: sm_geom_api::Uv::new(o.0, o.1),
+                dir: sm_geom_api::Uv::new(d.0, d.1),
+                range: full,
+            })
+        };
         let key = |edge, side| sm_topo_api::CoedgeKey { face, edge, side };
         use sm_topo_api::Side::{Left, Right};
         host.set_pcurve(key(eu, Left), Some(line2((0.0, 0.0), (1.0, 0.0)))).expect("pcurve");
@@ -171,7 +177,11 @@ fn occ_torus_matches_the_fixture_numerically() {
         host.set_pcurve(key(eu, Right), Some(line2((0.0, 2.0 * PI), (1.0, 0.0)))).expect("pcurve");
         host.set_pcurve(key(ev, Right), Some(line2((0.0, 0.0), (0.0, 1.0)))).expect("pcurve");
         host.end_op().expect("end");
-        assert_eq!(host.as_view().canonical_hash(), reference.canonical_hash(), "{name}: torus hashes like fixtures::torus once the pcurves match");
+        assert_eq!(
+            host.as_view().canonical_hash(),
+            reference.canonical_hash(),
+            "{name}: torus hashes like fixtures::torus once the pcurves match"
+        );
     }
     let rv = reference.volume_moments(ids.volume).expect("moments").volume;
     assert!(rel(volume(v, r.volumes[0]), rv) <= 1e-9);
@@ -221,7 +231,10 @@ fn brick_with_void_and_two_bricks() {
     // The inward-plane spelling of the same solid hashes like the stage-0 fixture.
     let (h2, r2) = both(&data("brick_with_void_inward.stp"));
     let mut reference = sm_topo_api::CellComplex::new();
-    fixtures::with_op(&mut reference, OpId(1), |t| fixtures::brick_with_void(t, Point3::new(0.0, 0.0, 0.0), [10.0; 3], Point3::new(4.0, 4.0, 4.0), [2.0; 3])).expect("fixture");
+    fixtures::with_op(&mut reference, OpId(1), |t| {
+        fixtures::brick_with_void(t, Point3::new(0.0, 0.0, 0.0), [10.0; 3], Point3::new(4.0, 4.0, 4.0), [2.0; 3])
+    })
+    .expect("fixture");
     assert_eq!(h2.as_view().canonical_hash(), reference.canonical_hash());
     assert!(rel(volume(h2.as_view(), r2.volumes[0]), 992.0) <= 1e-9);
 
@@ -378,10 +391,9 @@ fn s3_the_milestone_part_keeps_its_coordinates() {
 /// and the pole sweeps are recomputed for the flipped carrier.
 #[test]
 fn inward_sphere_and_cone_are_flipped_and_keep_valid_poles() {
-    for (name, bytes, vol) in [
-        ("sphere", data("sphere_seam_r3.stp"), 36.0 * PI),
-        ("occ cone", sm_testkit::step::CONE_R2_H3.bytes.to_vec(), 4.0 * PI),
-    ] {
+    for (name, bytes, vol) in
+        [("sphere", data("sphere_seam_r3.stp"), 36.0 * PI), ("occ cone", sm_testkit::step::CONE_R2_H3.bytes.to_vec(), 4.0 * PI)]
+    {
         let t = String::from_utf8(bytes).expect("ascii");
         // Flip the same_sense flag of every ADVANCED_FACE.
         let mut out = String::new();

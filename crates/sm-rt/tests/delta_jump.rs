@@ -9,7 +9,8 @@ use sm_mesh_api::{CellIx, FaceIx, MeshRead, SerialAlloc};
 use sm_rt::MeshTracker;
 use sm_rt::MeshTrackerBuilder;
 use sm_rt_api::{
-    BoundaryDef, BoundarySpec, BuildInput, BuildOptions, CellId, ComplementPolicy, FaceId, FireResult, MeshInput, RegionRule, Scratch, StepEnd, TrackState, Tracker, TrackerCaps,
+    BoundaryDef, BoundarySpec, BuildInput, BuildOptions, CellId, ComplementPolicy, FaceId, FireResult, MeshInput, RegionRule, Scratch,
+    StepEnd, TrackState, Tracker, TrackerCaps,
 };
 use sm_testkit::meshes::{MeshFixture, SetSpec, nonconvex_poly, with_sets};
 
@@ -26,7 +27,9 @@ fn end_face(e: &StepEnd) -> Option<FaceId> {
 fn same_kind(a: &StepEnd, b: &StepEnd) -> bool {
     match (a, b) {
         (StepEnd::Limit, StepEnd::Limit) => true,
-        (StepEnd::RegionBoundary { surface: s0, to_region: r0, .. }, StepEnd::RegionBoundary { surface: s1, to_region: r1, .. }) => s0 == s1 && r0 == r1,
+        (StepEnd::RegionBoundary { surface: s0, to_region: r0, .. }, StepEnd::RegionBoundary { surface: s1, to_region: r1, .. }) => {
+            s0 == s1 && r0 == r1
+        }
         (StepEnd::Boundary { surface: s0, action: a0, .. }, StepEnd::Boundary { surface: s1, action: a1, .. }) => s0 == s1 && a0 == a1,
         (StepEnd::Lost(_), StepEnd::Lost(_)) => true,
         _ => false,
@@ -93,7 +96,11 @@ fn dist_to_triangle(p: [f64; 3], a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
         return on(b, bc, (d4 - d3) / ((d4 - d3) + (d5 - d6)));
     }
     let denom = 1.0 / (va + vb + vc);
-    let q = [a[0] + ab[0] * vb * denom + ac[0] * vc * denom, a[1] + ab[1] * vb * denom + ac[1] * vc * denom, a[2] + ab[2] * vb * denom + ac[2] * vc * denom];
+    let q = [
+        a[0] + ab[0] * vb * denom + ac[0] * vc * denom,
+        a[1] + ab[1] * vb * denom + ac[1] * vc * denom,
+        a[2] + ab[2] * vb * denom + ac[2] * vc * denom,
+    ];
     at(q)
 }
 
@@ -165,11 +172,17 @@ fn compare(jump: &MeshTracker, walk: &MeshTracker, mesh: &dyn MeshRead, rays: &[
                 assert!(fb.get() < mesh.face_count() && f.get() < mesh.face_count(), "{ctx}: a tie on a complement face");
                 let exit = [o[0] + d[0] * rb.dist, o[1] + d[1] * rb.dist, o[2] + d[2] * rb.dist];
                 let (on_face, shared) = (dist_to_face(mesh, fb, exit) <= 1e-9, faces_share_vertex(mesh, f, fb));
-                assert!(on_face || shared, "{ctx}: the exit point is {} from the jump face and the faces share no vertex", dist_to_face(mesh, fb, exit));
+                assert!(
+                    on_face || shared,
+                    "{ctx}: the exit point is {} from the jump face and the faces share no vertex",
+                    dist_to_face(mesh, fb, exit)
+                );
                 let (ex2, _) = exact_exit(jump, mesh, fb, *o, *d).unwrap_or((rb.dist, [0.0; 3]));
                 assert!((ex2 - rb.dist).abs() <= 1e-12 * (1.0 + rb.dist), "{ctx}: tie face distance {ex2}");
             }
-            if same_face && let (StepEnd::RegionBoundary { to_cell: c0, .. }, StepEnd::RegionBoundary { to_cell: c1, .. }) = (&ra.end, &rb.end) {
+            if same_face
+                && let (StepEnd::RegionBoundary { to_cell: c0, .. }, StepEnd::RegionBoundary { to_cell: c1, .. }) = (&ra.end, &rb.end)
+            {
                 assert_eq!(c0, c1, "{ctx}");
             }
         }
@@ -261,7 +274,17 @@ fn acc09_ties_on_axes_and_diagonals_end_on_the_same_surface() {
     let mut rays = Vec::new();
     let s2 = std::f64::consts::FRAC_1_SQRT_2;
     let s3 = 1.0 / 3f64.sqrt();
-    let dirs = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [s2, s2, 0.0], [s2, 0.0, s2], [0.0, -s2, s2], [s3, s3, s3], [-s3, s3, -s3]];
+    let dirs = [
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [-1.0, 0.0, 0.0],
+        [s2, s2, 0.0],
+        [s2, 0.0, s2],
+        [0.0, -s2, s2],
+        [s3, s3, s3],
+        [-s3, s3, -s3],
+    ];
     for k in 0..8 {
         for j in 0..8 {
             for i in 0..8 {

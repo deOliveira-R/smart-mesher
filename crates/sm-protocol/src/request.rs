@@ -45,18 +45,8 @@ pub enum ExportFormat {
 
 impl ExportFormat {
     /// Every format, in declaration order (the one table for name lookups).
-    pub const ALL: [ExportFormat; 10] = [
-        Self::Smsh,
-        Self::Vtu,
-        Self::Exodus,
-        Self::Openfoam,
-        Self::Dagmc,
-        Self::Gmsh,
-        Self::Smrt,
-        Self::Fluent,
-        Self::Cgns,
-        Self::Abaqus,
-    ];
+    pub const ALL: [ExportFormat; 10] =
+        [Self::Smsh, Self::Vtu, Self::Exodus, Self::Openfoam, Self::Dagmc, Self::Gmsh, Self::Smrt, Self::Fluent, Self::Cgns, Self::Abaqus];
 
     /// The format with wire name `name` (exact, lower case), if any.
     pub fn from_name(name: &str) -> Option<Self> {
@@ -374,10 +364,7 @@ impl Request {
     /// True for methods without params (`catalog`, `timeline.status`, `timeline.undo`,
     /// `timeline.redo`, `session.save`). Their wire `params` may be absent, `null`, `{}` or `[]`.
     pub fn is_unit_method(method: &str) -> bool {
-        matches!(
-            method,
-            "catalog" | "timeline.status" | "timeline.undo" | "timeline.redo" | "session.save"
-        )
+        matches!(method, "catalog" | "timeline.status" | "timeline.undo" | "timeline.redo" | "session.save")
     }
 
     /// JSON Schema of the whole request, for client and tool generation.

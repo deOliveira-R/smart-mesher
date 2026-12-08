@@ -18,8 +18,8 @@ pub type EvalRes<T> = Result<T, EvalErr>;
 
 /// Builtin function and constant names (not reserved, but cannot be op names, which are dotted).
 pub const BUILTIN_NAMES: &[&str] = &[
-    "abs", "min", "max", "floor", "ceil", "round", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "ln", "log10", "pow", "int",
-    "float", "len", "count", "range", "str", "ents", "contains", "pi", "tau",
+    "abs", "min", "max", "floor", "ceil", "round", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "ln", "log10",
+    "pow", "int", "float", "len", "count", "range", "str", "ents", "contains", "pi", "tau",
 ];
 
 fn finite(v: f64) -> EvalRes<Val> {
@@ -49,7 +49,9 @@ pub fn opaque_err(v: &Val) -> EvalErr {
         Val::Ref { .. } | Val::Outcome(crate::value::Outcome::Batch { .. } | crate::value::Outcome::Applied { .. }) => {
             ("not-concrete", "a batch output is only known after the batch is applied; it can only be passed to an op argument".into())
         }
-        Val::Outcome(crate::value::Outcome::Plan { .. }) => ("plan-unresolved", "this op result is unknown when planning without executing".into()),
+        Val::Outcome(crate::value::Outcome::Plan { .. }) => {
+            ("plan-unresolved", "this op result is unknown when planning without executing".into())
+        }
         other => ("type-mismatch", format!("unexpected {}", other.type_name())),
     }
 }
@@ -118,7 +120,9 @@ pub fn binop_lim(op: BinOp, l: &Val, r: &Val, max_len: usize) -> EvalRes<Val> {
                 }
                 Ok(Val::list(a.iter().chain(b.iter()).cloned().collect()))
             }
-            (Val::Ents(_), Val::Ents(_)) => type_err("`+` is not defined for entity sets; use `|` for union (or `-` for difference)".into()),
+            (Val::Ents(_), Val::Ents(_)) => {
+                type_err("`+` is not defined for entity sets; use `|` for union (or `-` for difference)".into())
+            }
             _ => num2(l, r, "+", |a, b| a + b),
         },
         Sub => match (l, r) {
@@ -170,7 +174,11 @@ pub fn binop_lim(op: BinOp, l: &Val, r: &Val, max_len: usize) -> EvalRes<Val> {
         },
         Eq | Ne => {
             if eq_class(l) != eq_class(r) {
-                return type_err(format!("cannot compare {} with {}: values of different types are never equal, so this is almost certainly a mistake", l.a_type(), r.a_type()));
+                return type_err(format!(
+                    "cannot compare {} with {}: values of different types are never equal, so this is almost certainly a mistake",
+                    l.a_type(),
+                    r.a_type()
+                ));
             }
             let e = equal(l, r)?;
             Ok(Val::Bool(if op == Eq { e } else { !e }))
@@ -195,7 +203,12 @@ pub fn binop_lim(op: BinOp, l: &Val, r: &Val, max_len: usize) -> EvalRes<Val> {
         }
         Union | Inter => match (l, r) {
             (Val::Ents(a), Val::Ents(b)) => Ok(Val::Ents(if op == Union { a.union(b) } else { a.intersection(b) })),
-            _ => type_err(format!("`{}` needs two entity sets, found {} and {}", if op == Union { "|" } else { "&" }, l.a_type(), r.a_type())),
+            _ => type_err(format!(
+                "`{}` needs two entity sets, found {} and {}",
+                if op == Union { "|" } else { "&" },
+                l.a_type(),
+                r.a_type()
+            )),
         },
         And | Or => type_err("`and`/`or` are evaluated lazily".into()),
     }
@@ -218,7 +231,8 @@ fn eq_class(v: &Val) -> u8 {
 pub fn eq_mismatch_help(l: &Val, r: &Val) -> String {
     match (l, r) {
         (Val::Ents(_), Val::Str(_)) | (Val::Str(_), Val::Ents(_)) => {
-            "to compare an entity set with an id string write `x == ents(\"Face#1\")`; to compare text write `str(x) == \"Face#1\"`".to_owned()
+            "to compare an entity set with an id string write `x == ents(\"Face#1\")`; to compare text write `str(x) == \"Face#1\"`"
+                .to_owned()
         }
         _ => "convert one side so both have the same type: `str(x)`, `int(x)`, `float(x)` or `ents(x)`".to_owned(),
     }
@@ -303,7 +317,11 @@ fn want_num(name: &str, v: &Val) -> EvalRes<f64> {
 }
 
 fn arity(name: &str, args: &[Val], n: usize) -> EvalRes<()> {
-    if args.len() == n { Ok(()) } else { Err(("bad-arguments", format!("`{name}` takes {n} argument{}, found {}", if n == 1 { "" } else { "s" }, args.len()))) }
+    if args.len() == n {
+        Ok(())
+    } else {
+        Err(("bad-arguments", format!("`{name}` takes {n} argument{}, found {}", if n == 1 { "" } else { "s" }, args.len())))
+    }
 }
 
 fn f2i(v: f64) -> EvalRes<Val> {
@@ -396,14 +414,18 @@ pub fn call_builtin_lim(name: &str, args: &[Val], max_range: u64, max_len: usize
                 Val::Int(i) => Ok(Val::Int(*i)),
                 Val::Num(n) => f2i(n.trunc()),
                 Val::Bool(b) => Ok(Val::Int(i64::from(*b))),
-                Val::Str(s) => s.trim().parse::<i64>().map(Val::Int).map_err(|_| ("bad-arguments", format!("cannot convert {s:?} to an integer"))),
+                Val::Str(s) => {
+                    s.trim().parse::<i64>().map(Val::Int).map_err(|_| ("bad-arguments", format!("cannot convert {s:?} to an integer")))
+                }
                 v => type_err(format!("`int` cannot convert {}", v.a_type())),
             }
         }
         "float" => {
             arity(name, args, 1)?;
             match &args[0] {
-                Val::Str(s) => s.trim().parse::<f64>().map_err(|_| ("bad-arguments", format!("cannot convert {s:?} to a number"))).and_then(finite),
+                Val::Str(s) => {
+                    s.trim().parse::<f64>().map_err(|_| ("bad-arguments", format!("cannot convert {s:?} to a number"))).and_then(finite)
+                }
                 v => finite(want_num(name, v)?),
             }
         }
@@ -475,7 +497,11 @@ pub fn call_builtin_lim(name: &str, args: &[Val], max_range: u64, max_len: usize
         "str" => {
             arity(name, args, 1)?;
             match &args[0] {
-                v if opaque(v) && !matches!(v, Val::Outcome(crate::value::Outcome::Concrete { .. } | crate::value::Outcome::Applied { .. })) => Err(opaque_err(v)),
+                v if opaque(v)
+                    && !matches!(v, Val::Outcome(crate::value::Outcome::Concrete { .. } | crate::value::Outcome::Applied { .. })) =>
+                {
+                    Err(opaque_err(v))
+                }
                 v => {
                     let s = v.to_string();
                     if s.len() > max_len {
@@ -504,7 +530,11 @@ pub fn call_builtin_lim(name: &str, args: &[Val], max_range: u64, max_len: usize
                 }
                 (Val::Str(h), Val::Str(n)) => Ok(Val::Bool(h.contains(n.as_str()))),
                 (Val::Obj(m), Val::Str(k)) => Ok(Val::Bool(m.contains_key(k))),
-                (a, b) => type_err(format!("`contains` takes (entity set, entity set), (list, value), (string, string) or (object, key); found {} and {}", a.a_type(), b.a_type())),
+                (a, b) => type_err(format!(
+                    "`contains` takes (entity set, entity set), (list, value), (string, string) or (object, key); found {} and {}",
+                    a.a_type(),
+                    b.a_type()
+                )),
             }
         }
         "ents" => {

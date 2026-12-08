@@ -27,18 +27,15 @@ mod solid;
 mod stats;
 mod vec;
 
-pub use driver::{
-    CellStatus, Options, QualityTable, ReferenceSize, SurfaceNormals, Validity, compute, compute_many, report,
-    validity,
-};
 pub use check::check_indices;
 pub use convexity::{
     CONVEX_CHECK_MAX, CellConvexity, ConvexityReport, RT_PLANARITY_TOL, cell_convexity, convexity_column, convexity_report,
     fast_path_eligible,
 };
+pub use driver::{CellStatus, Options, QualityTable, ReferenceSize, SurfaceNormals, Validity, compute, compute_many, report, validity};
 pub use error::{QualityError, Result};
+pub use fv::{FvColumn, FvEntity, FvGeometry, FvMetric, Reduce, face_to_cell, fv_compute, fv_geometry};
 pub use metric::{Context, Metric, eval};
+pub use profile::{Grade, Measure, Profile, Rule, Sense, rules, transport_extra_rules};
 pub use stats::{CHUNK, Histogram, Summary, histogram, histogram_auto, summarize};
 pub use vec::{DBL_MAX, TINY, V};
-pub use fv::{FvColumn, FvEntity, FvGeometry, FvMetric, Reduce, face_to_cell, fv_compute, fv_geometry};
-pub use profile::{Grade, Measure, Profile, Rule, Sense, rules, transport_extra_rules};
