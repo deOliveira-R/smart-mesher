@@ -7,6 +7,7 @@
 # skips the Python row with a printed reason only when maturin cannot be installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+cargo fmt --all -- --check
 cargo build --workspace --exclude sm-py --all-features
 cargo build -p sm-py
 # sm-rt-capi without the loader: smrt_open answers SMRT_ERR_UNSUPPORTED (-5), which only this
