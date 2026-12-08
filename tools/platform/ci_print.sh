@@ -6,11 +6,24 @@
 # ::group::platform-hashes markers. Always exits 0 so a Linux row that differs shows up in the
 # log without failing the run; the asserts in crates/sm-cli/tests/platform_pins.rs gate.
 #
+# The milestone scripts run through a RELEASE smesh (the debug build needs about 26 of 30 minutes
+# for w4_regions and the two round-pin scripts). Measured on a 10-core macOS arm64: 3m28s warm, 5m30s from an empty target.
+# The identity hashes do not depend on the profile (checked 108/108 against expected.txt on macOS).
+# SMESH_BIN set by the caller overrides the release build.
+#
 #   tools/platform/ci_print.sh [OUT_DIR]     (env as hashes.sh; OUT_DIR default: target/platform-print)
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 dir="${1:-${CARGO_TARGET_DIR:-$PWD/target}/platform-print}"
 mkdir -p "$dir"
+if [ -z "${SMESH_BIN:-}" ]; then
+  if ! cargo build --release -p sm-cli --locked; then
+    echo "ci_print: release build of sm-cli failed; nothing to compare (information only)"
+    exit 0
+  fi
+  export SMESH_BIN="${CARGO_TARGET_DIR:-$PWD/target}/release/smesh"
+  export SMESH_SKIP_BUILD=1 # hashes.sh would build the unused debug smesh
+fi
 all="$dir/all.txt"
 echo "::group::platform-hashes"
 if ! tools/platform/hashes.sh "$all" --extras; then
