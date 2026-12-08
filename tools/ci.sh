@@ -49,3 +49,6 @@ if command -v mypy > /dev/null; then
 else
     echo "ci.sh: mypy not installed, skipping the tools/refcorpus type check"
 fi
+# Print the recomputed platform hashes (information only, W5 OR-c; the asserts are the gate), so a
+# Linux row can be compared by value with tools/platform/expected.txt from the CI log.
+tools/platform/ci_print.sh
