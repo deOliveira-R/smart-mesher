@@ -88,6 +88,8 @@
 //! global registry and no global mutex; trackers are created by explicit constructors. A
 //! Fortran `iso_c_binding` block (`bind(C)` interfaces with `c_int`, `c_double`, `c_ptr`) is
 //! provided next to the C header by `sm-rt-capi`.
+// ray tracer tracker: not hash-reachable, platform libm is fine here (see clippy.toml).
+#![allow(clippy::disallowed_methods)]
 
 #![forbid(unsafe_code)]
 

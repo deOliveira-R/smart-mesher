@@ -1,5 +1,6 @@
 //! Per-node kernels: cell evaluation, the guard, projection and the update rules.
 
+use sm_fmath::FMath;
 use smallvec::SmallVec;
 use sm_core::Point3;
 use sm_geom_api::Uv;
@@ -211,7 +212,7 @@ impl Kernel<'_, '_> {
             if !(0.0..BETA_MAX).contains(&beta) {
                 return f64::INFINITY;
             }
-            f += beta.powf(p);
+            f += beta.fm_powf(p);
         }
         f
     }

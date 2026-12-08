@@ -5,6 +5,7 @@
 //! merge removes the shared faces and keeps the other faces as they are, so planarity, interface
 //! faces and classes are untouched.
 
+use sm_fmath::FMath;
 use crate::geom::{self, V3};
 use crate::options::Agglomerate;
 use crate::polydata::PolyData;
@@ -168,7 +169,7 @@ fn merge_ok(d: &PolyData, a: usize, b: usize, max_concavity: f64) -> bool {
     let mut verts: SmallVec<[u32; 64]> = faces.iter().flat_map(|sf| d.face_loop(sf.face().get()).iter().copied()).collect();
     verts.sort_unstable();
     verts.dedup();
-    let scale = vol.cbrt();
+    let scale = vol.fm_cbrt();
     for sf in &faces {
         let l = d.face_loop(sf.face().get());
         let ap = apex(d, l);

@@ -2,6 +2,7 @@
 //! fixed point (exact in-circle where the chart is isometric, the 3-D opposite-angle sum
 //! otherwise).
 
+use sm_fmath::FMath;
 use super::refine::measure;
 use super::{Cdt, Geometry2, NONE, OptimizeOptions};
 use sm_core::Point3;
@@ -144,7 +145,7 @@ impl Cdt {
     fn angle_sum_exceeds_pi(&self, g: &dyn Geometry2, x: u32, y: u32, u: u32, v: u32) -> bool {
         let (s1, c1) = self.corner(g, x, u, v);
         let (s2, c2) = self.corner(g, y, u, v);
-        let scale = (s1.hypot(c1)) * (s2.hypot(c2));
+        let scale = (s1.fm_hypot(c1)) * (s2.fm_hypot(c2));
         s1 * c2 + c1 * s2 < -1e-12 * scale
     }
 

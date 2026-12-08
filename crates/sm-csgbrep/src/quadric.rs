@@ -9,6 +9,7 @@
 //! Zero and equal eigenvalues are decided with a relative tolerance ([`DEFAULT_TOL`]), so a
 //! cylinder written with round-off still classifies as a cylinder, not an elliptic one.
 
+use sm_fmath::FMath;
 use sm_core::{Point3, Vector3};
 use sm_geom_api::{Cone, Cylinder, EllipticCone, EllipticCylinder, Frame, GeomError, Plane, Quadric, Sphere, SurfaceDef};
 
@@ -154,7 +155,7 @@ pub fn classify_with_tol(q: &Quadric, at: DeckSurface, tol: f64) -> Result<Class
     }
     let m = q.coeffs.iter().fold(0.0_f64, |m, c| m.max(c.abs()));
     // Exact power-of-two normalisation in two halves, so a subnormal maximum does not overflow.
-    let ex = if m > 0.0 { m.log2().floor() as i32 } else { 0 };
+    let ex = if m > 0.0 { m.fm_log2().floor() as i32 } else { 0 };
     let (e1, e2) = (ex / 2, ex - ex / 2);
     let sc = |c: f64| c * 2f64.powi(-e1) * 2f64.powi(-e2);
     let [a, b, c, d, e, f, g, h, j, k] = q.coeffs.map(sc);
@@ -215,7 +216,7 @@ pub fn classify_with_tol(q: &Quadric, at: DeckSurface, tol: f64) -> Result<Class
                 let alpha = |i: usize| (-lam[axis] / lam[i]).sqrt();
                 let sign = lam[pair[0]].signum();
                 if equal(lam[pair[0]], lam[pair[1]]) {
-                    let half = ((alpha(pair[0]) + alpha(pair[1])) / 2.0).atan();
+                    let half = ((alpha(pair[0]) + alpha(pair[1])) / 2.0).fm_atan();
                     let x = vecs[pair[0]];
                     let n0 = Cone::new(frame(apex, x, z), 0.0, half).map_err(geom)?;
                     let n1 = Cone::new(frame(apex, x, -z), 0.0, half).map_err(geom)?;
@@ -225,7 +226,7 @@ pub fn classify_with_tol(q: &Quadric, at: DeckSurface, tol: f64) -> Result<Class
                 // lies one unit above the apex, so `a = alpha`, `b = beta`, `tan(half) = a`.
                 let (i, jx) = if alpha(pair[0]) >= alpha(pair[1]) { (pair[0], pair[1]) } else { (pair[1], pair[0]) };
                 let (al, be) = (alpha(i), alpha(jx));
-                let half = al.atan();
+                let half = al.fm_atan();
                 let x = vecs[i];
                 let mk = |zz: V| EllipticCone::new(frame(pt(centre + zz), x, zz), al, be, half).map_err(geom);
                 let surfaces = vec![SurfaceDef::EllipticCone(mk(z)?), SurfaceDef::EllipticCone(mk(-z)?)];

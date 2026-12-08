@@ -8,6 +8,7 @@
 //! turning angle from a right angle; the opposite-count condition fixes the rest, since
 //! `a + b = nb / 2` for the two side lengths.
 
+use sm_fmath::FMath;
 use super::metric::Met;
 use super::smooth::{quad_quality, quad_valid};
 use core::f64::consts::FRAC_PI_2;
@@ -36,7 +37,7 @@ fn turns(w: &[[f64; 2]]) -> Vec<f64> {
         .map(|i| {
             let (a, b, c) = (w[(i + n - 1) % n], w[i], w[(i + 1) % n]);
             let (e1, e2) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
-            (e1[0] * e2[1] - e1[1] * e2[0]).atan2(e1[0] * e2[0] + e1[1] * e2[1])
+            (e1[0] * e2[1] - e1[1] * e2[0]).fm_atan2(e1[0] * e2[0] + e1[1] * e2[1])
         })
         .collect()
 }

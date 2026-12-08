@@ -1,5 +1,6 @@
 //! The mesh-driver node (`mesh.run`) and `mesh.delete`.
 
+use sm_fmath::FMath;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind};
@@ -212,10 +213,10 @@ pub(crate) fn estimate_face_cells(plan: &Plan, view: &dyn TopologyView, faces: &
     let geo = |counts: &mut dyn Iterator<Item = u32>| -> Option<f64> {
         let (mut sum, mut n) = (0.0_f64, 0usize);
         for c in counts {
-            sum += f64::from(c.max(1)).ln();
+            sum += f64::from(c.max(1)).fm_ln();
             n += 1;
         }
-        (n > 0).then(|| (sum / n as f64).exp().powi(2))
+        (n > 0).then(|| (sum / n as f64).fm_exp().powi(2))
     };
     let mut total = 0.0;
     for &f in faces {

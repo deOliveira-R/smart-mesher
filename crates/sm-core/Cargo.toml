@@ -16,5 +16,6 @@ serde = ["dep:serde"]
 schemars = ["dep:schemars", "serde"]
 
 [dependencies]
+sm-fmath = { path = "../sm-fmath" }
 serde = { version = "1", features = ["derive"], optional = true }
 schemars = { version = "1", optional = true }

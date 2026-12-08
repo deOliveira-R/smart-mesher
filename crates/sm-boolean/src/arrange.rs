@@ -6,6 +6,7 @@
 //! geometry), and each face is arranged: its cuts are inserted one chain at a time with
 //! `split_face`, the remaining cuts following their children.
 
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
 
 use sm_core::{EntityId, Point3};
@@ -826,7 +827,7 @@ impl<E: TopologyEdit + ?Sized> Applier<'_, E> {
                 dom.v.nearest_to(uv.v, c.v) - c.v,
             ))
         };
-        let angle = |d: (f64, f64)| d.1.atan2(d.0);
+        let angle = |d: (f64, f64)| d.1.fm_atan2(d.0);
         let a_chain = angle(near(toward)?);
         let eps = 0.02;
         let mut hits: Vec<usize> = Vec::new();

@@ -11,6 +11,7 @@
 //! All crossing decisions use symbolic perturbation (generic position); every tet created has
 //! strictly positive exact orientation.
 
+use sm_fmath::FMath;
 use crate::delaunay::Dt;
 use crate::error::TetError;
 use crate::fill::Seeds;
@@ -523,12 +524,12 @@ impl<'a> Recover<'a> {
         // Rotating about the edge from `da` by +sigma goes into the solid.
         let ta_dir = crate::geom::cross(ev, da);
         let sigma = if dot(ta_dir, nrm) < 0.0 { 1.0 } else { -1.0 };
-        let ang = f64::atan2(dot(ev, crate::geom::cross(da, db)), dot(da, db));
+        let ang = <f64 as sm_fmath::FMath>::fm_atan2(dot(ev, crate::geom::cross(da, db)), dot(da, db));
         let mut theta = sigma * ang;
         if theta <= 0.0 {
             theta += std::f64::consts::TAU;
         }
-        let (sn, cs) = (sigma * theta * 0.5).sin_cos();
+        let (sn, cs) = (sigma * theta * 0.5).fm_sin_cos();
         let dir = add(scale(da, cs), scale(ta_dir, sn));
         let h = (el + crate::geom::dist(up, self.dt.pts[a as usize]) + crate::geom::dist(wp, self.dt.pts[b as usize])) / 3.0;
         for &t in ts {

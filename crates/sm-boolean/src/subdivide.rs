@@ -6,6 +6,7 @@
 //! fixed so the minted ids are deterministic. Ring indices come from the cut sequence; sector
 //! indices come from the angle of each piece's centroid, which lies strictly inside its wedge.
 
+use sm_fmath::FMath;
 use std::f64::consts::TAU;
 
 use schemars::JsonSchema;
@@ -280,7 +281,7 @@ fn cut_pin(
         let tool_frame = Frame::from_zx(
             frame.origin,
             frame.z,
-            frame.x * angle0.cos() + frame.y * angle0.sin(),
+            frame.x * angle0.fm_cos() + frame.y * angle0.fm_sin(),
         )
         .map_err(|e| OpError::Invalid(e.to_string()))?;
         let cyl = sm_geom_api::Cylinder::new(tool_frame, radii[i])
@@ -305,7 +306,7 @@ fn cut_pin(
         let mut pcs = vec![rv];
         for j in 0..n_sec / 2 {
             let phi = angle0 + f64::from(j) * TAU / f64::from(n_sec);
-            let d = frame.x * phi.cos() + frame.y * phi.sin();
+            let d = frame.x * phi.fm_cos() + frame.y * phi.fm_sin();
             let tool = CutTool::Plane {
                 origin: frame.origin,
                 normal: frame.z.cross(d),
@@ -330,7 +331,7 @@ fn cut_pin(
                 OpError::Failed(format!("subdivide_pin: piece {p} has no volume"))
             })?;
             let l = frame.to_local(cen);
-            let frac = (l.y.atan2(l.x) - angle0).rem_euclid(TAU) / TAU * f64::from(n_sec);
+            let frac = (l.y.fm_atan2(l.x) - angle0).rem_euclid(TAU) / TAU * f64::from(n_sec);
             let s = (frac.floor() as usize).min(n_sec as usize - 1);
             if by_sector[s].replace(p).is_some() {
                 return Err(OpError::Failed(format!(

@@ -7,48 +7,50 @@
 //! returns the same bits on every platform, which is what the milestone hashes need. Bumping the
 //! pinned version can move bits: `tests::pinned_bits` catches that.
 //!
-//! Every trig call in this crate goes through here. Other crates still use `std` trig (see
-//! `docs/design/w4/int/c12.md`).
+//! Thin re-export of `sm_fmath` (the single libm pin; same bits). Other crates use `sm_fmath`
+//! directly (see `docs/design/w4/int/c12.md`, `docs/design/w5/int/trig.md`).
+
+use sm_fmath::FMath;
 
 /// `(sin x, cos x)`.
 pub fn sin_cos(x: f64) -> (f64, f64) {
-    libm::sincos(x)
+    x.fm_sin_cos()
 }
 
 /// `sin x`.
 pub fn sin(x: f64) -> f64 {
-    libm::sin(x)
+    x.fm_sin()
 }
 
 /// `cos x`.
 pub fn cos(x: f64) -> f64 {
-    libm::cos(x)
+    x.fm_cos()
 }
 
 /// `tan x`.
 pub fn tan(x: f64) -> f64 {
-    libm::tan(x)
+    x.fm_tan()
 }
 
 /// `atan x`.
 #[allow(dead_code)]
 pub fn atan(x: f64) -> f64 {
-    libm::atan(x)
+    x.fm_atan()
 }
 
 /// `asin x`.
 pub fn asin(x: f64) -> f64 {
-    libm::asin(x)
+    x.fm_asin()
 }
 
 /// `atan2(y, x)`.
 pub fn atan2(y: f64, x: f64) -> f64 {
-    libm::atan2(y, x)
+    y.fm_atan2(x)
 }
 
 /// `sqrt(x^2 + y^2)` without undue overflow.
 pub fn hypot(x: f64, y: f64) -> f64 {
-    libm::hypot(x, y)
+    x.fm_hypot(y)
 }
 
 #[cfg(test)]

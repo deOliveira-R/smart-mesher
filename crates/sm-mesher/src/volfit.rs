@@ -9,6 +9,7 @@
 //! volume of the cylinder. Interface nodes are shared, so both sides move together and the mesh
 //! stays conformal.
 
+use sm_fmath::FMath;
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 use std::sync::Arc;
@@ -184,7 +185,7 @@ fn scales(nodes: &[Node], what: &str) -> Result<Vec<f64>, OpError> {
         if g >= std::f64::consts::PI {
             return Err(bad(format!("{what} has an angular gap of {g:.3} rad; refine it first")));
         }
-        sum += g.sin();
+        sum += g.fm_sin();
     }
     let f = (TAU / sum).sqrt();
     let mut out = vec![f; n];
@@ -199,8 +200,8 @@ fn scales(nodes: &[Node], what: &str) -> Result<Vec<f64>, OpError> {
         if m >= 2 {
             let g: Vec<f64> = (0..m).map(|k| gap((start + k) % n)).collect();
             let theta: f64 = g.iter().sum();
-            let inner: f64 = g[1..m - 1].iter().map(|x| x.sin()).sum();
-            let b = (g[0].sin() + g[m - 1].sin()) * f;
+            let inner: f64 = g[1..m - 1].iter().map(|x| x.fm_sin()).sum();
+            let b = (g[0].fm_sin() + g[m - 1].fm_sin()) * f;
             // inner rho^2 + b rho - theta = 0 in units of r (rho = scale).
             let rho = if inner.abs() < 1e-14 { theta / b } else { (-b + (b * b + 4.0 * inner * theta).sqrt()) / (2.0 * inner) };
             for k in 1..m {
@@ -245,7 +246,7 @@ struct Table {
 
 impl Table {
     fn angle(&self, d: Vector3) -> f64 {
-        d.dot(self.w).atan2(d.dot(self.u))
+        d.dot(self.w).fm_atan2(d.dot(self.u))
     }
     /// Scale of the circle node at the angle of `d`, within 1e-9 rad.
     fn scale_at(&self, d: Vector3) -> Option<f64> {
@@ -322,7 +323,7 @@ fn plan(
                     c.edges, c.radius
                 )));
             }
-            nodes.push(Node { v, theta: d.dot(w).atan2(d.dot(u)), junction });
+            nodes.push(Node { v, theta: d.dot(w).fm_atan2(d.dot(u)), junction });
         }
         nodes.sort_by(|a, b| a.theta.total_cmp(&b.theta).then(a.v.cmp(&b.v)));
         let sc = scales(&nodes, &format!("circle {:?}", c.edges))?;

@@ -17,6 +17,8 @@
 //! - [`strategies`]: `proptest` strategies.
 //!
 //! See `DESIGN.md`.
+// test fixtures: not hash-reachable, platform libm is fine here (see clippy.toml).
+#![allow(clippy::disallowed_methods)]
 
 pub mod boolean;
 pub mod broken;

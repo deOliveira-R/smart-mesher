@@ -23,6 +23,8 @@ cargo test -p sm-py
 RAYON_NUM_THREADS=1 cargo test --workspace --no-fail-fast --exclude sm-py --all-features
 RAYON_NUM_THREADS=1 cargo test -p sm-py
 cargo clippy --workspace --exclude sm-py --all-targets --all-features -- -D warnings
+# C12: library and binary code uses sm_fmath, not platform libm (clippy.toml); tests are exempt.
+cargo clippy --workspace --lib --bins --all-features -- -D clippy::disallowed_methods
 CARGO_TARGET_DIR="$CAPI_STUBS_TARGET" cargo clippy -p sm-rt-capi --no-default-features --features stubs --all-targets -- -D warnings
 cargo clippy -p sm-py --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --exclude sm-py --no-deps --all-features

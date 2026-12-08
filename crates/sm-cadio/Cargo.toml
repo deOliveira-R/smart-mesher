@@ -11,6 +11,7 @@ license.workspace = true
 bench = false
 
 [dependencies]
+sm-fmath = { path = "../sm-fmath" }
 sm-core = { path = "../sm-core", features = ["serde", "schemars"] }
 sm-geom-api = { path = "../sm-geom-api", features = ["serde", "schemars"] }
 sm-topo-api = { path = "../sm-topo-api" }

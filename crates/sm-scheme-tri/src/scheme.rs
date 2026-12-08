@@ -1,5 +1,6 @@
 //! The `trimesh` / `tridelaunay` schemes: params, applicability and generation.
 
+use sm_fmath::FMath;
 use crate::cdt::{
     Cdt, OptimizeOptions, Pslg, RefineOptions, Segment, SegmentKind,
 };
@@ -608,7 +609,7 @@ fn tri_min_angle_deg(a: Point3, b: Point3, c: Point3) -> f64 {
         if nu == 0.0 || nv == 0.0 {
             return 0.0;
         }
-        u.cross(v).norm().atan2(u.dot(v)).to_degrees()
+        u.cross(v).norm().fm_atan2(u.dot(v)).to_degrees()
     };
     ang(a, b, c).min(ang(b, c, a)).min(ang(c, a, b))
 }

@@ -7,6 +7,7 @@
 //! mean). The metric itself is the largest outside distance of a cell vertex over the face
 //! planes, relative to `V^(1/3)`. It is not a [`crate::Metric`] and is not in any profile.
 
+use sm_fmath::FMath;
 use rayon::prelude::*;
 use sm_mesh_api::{CellIx, MeshEntityKind, MeshRead, Side, cell_volume};
 use smallvec::SmallVec;
@@ -121,7 +122,7 @@ pub fn cell_convexity(mesh: &dyn MeshRead, c: CellIx, planarity_tol: f64) -> Cel
     let diam = bbox_diam(&pts);
     let convex = planar && excess <= planarity_tol * diam;
     let v = cell_volume(mesh, c);
-    let convexity = if v > 0.0 && v.is_finite() { excess / v.cbrt() } else { f64::NAN };
+    let convexity = if v > 0.0 && v.is_finite() { excess / v.fm_cbrt() } else { f64::NAN };
     CellConvexity { faces, planar, excess, convexity, convex, eligible: convex && faces <= CONVEX_CHECK_MAX }
 }
 

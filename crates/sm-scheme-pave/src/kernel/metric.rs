@@ -1,6 +1,7 @@
 //! Metric correction: the global affine map to an (almost) isotropic frame, the residual
 //! metric in it, and the default size field interpolated from the boundary.
 
+use sm_fmath::FMath;
 use super::PaveError;
 use super::cdt::{Cdt, Loc, NONE};
 use std::cmp::Reverse;
@@ -59,7 +60,7 @@ impl Met {
     #[inline]
     pub fn len(&self, d: [f64; 2]) -> f64 {
         let v = self.apply(d);
-        v[0].hypot(v[1])
+        v[0].fm_hypot(v[1])
     }
 }
 
@@ -147,7 +148,7 @@ impl SizeMap {
             }
             for &j in &nbrs[i as usize] {
                 let (pi, pj) = (cdt.pts[i as usize], cdt.pts[j as usize]);
-                let d = (pi[0] - pj[0]).hypot(pi[1] - pj[1]);
+                let d = (pi[0] - pj[0]).fm_hypot(pi[1] - pj[1]);
                 let cand = si + gradation * d;
                 if cand < s[j as usize] {
                     s[j as usize] = cand;
@@ -170,7 +171,7 @@ impl SizeMap {
             Loc::Outside => {
                 let mut best = (f64::INFINITY, 0usize);
                 for (i, p) in self.cdt.pts.iter().enumerate() {
-                    let d = (p[0] - w[0]).hypot(p[1] - w[1]);
+                    let d = (p[0] - w[0]).fm_hypot(p[1] - w[1]);
                     if d < best.0 {
                         best = (d, i);
                     }

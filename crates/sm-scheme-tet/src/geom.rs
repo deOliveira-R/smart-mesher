@@ -5,6 +5,7 @@
 //! of `det(b-a, c-a, d-a)`. For such a tet, `sm_math::insphere` is *negative* when the fifth
 //! point is inside the circumsphere; [`in_sphere`] hides that.
 
+use sm_fmath::FMath;
 use sm_core::Point3;
 use sm_math::Sign;
 use sm_math::sos::{Tagged, insphere_sos, orient3d_sos};
@@ -133,7 +134,7 @@ pub(crate) fn mean_ratio(a: V3, b: V3, c: V3, d: V3) -> f64 {
         return 0.0;
     }
     let sgn = if v < 0.0 { -1.0 } else { 1.0 };
-    sgn * 12.0 * (3.0 * v.abs()).powf(2.0 / 3.0) / s
+    sgn * 12.0 * (3.0 * v.abs()).fm_powf(2.0 / 3.0) / s
 }
 
 /// Squared distance from `p` to triangle `a,b,c`.

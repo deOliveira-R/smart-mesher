@@ -1,5 +1,6 @@
 //! Planar mesh output of the kernels, and the metrics the acceptance tests and the adapter use.
 
+use sm_fmath::FMath;
 use std::f64::consts::PI;
 
 /// A planar mesh in the plane z = 0, centred on the origin. Quads and polygons are counter-clockwise.
@@ -110,7 +111,7 @@ impl PlanarMesh {
         let a = self.nodes[q[(c + 1) % 4] as usize];
         let b = self.nodes[q[(c + 3) % 4] as usize];
         let (u, v) = ([a[0] - p[0], a[1] - p[1]], [b[0] - p[0], b[1] - p[1]]);
-        let (lu, lv) = (u[0].hypot(u[1]), v[0].hypot(v[1]));
+        let (lu, lv) = (u[0].fm_hypot(u[1]), v[0].fm_hypot(v[1]));
         if lu == 0.0 || lv == 0.0 {
             return 0.0;
         }
@@ -167,13 +168,13 @@ impl PlanarMesh {
 
 /// Area of the regular n-gon inscribed in a circle of radius `r`.
 pub fn inscribed_area(n: usize, r: f64) -> f64 {
-    0.5 * n as f64 * r * r * (2.0 * PI / n as f64).sin()
+    0.5 * n as f64 * r * r * (2.0 * PI / n as f64).fm_sin()
 }
 
 /// Layer positions `t_0 = 0 ..= t_k = 1` with geometric thickness ratio `ratio` (outermost layer
 /// thickness over innermost; 1 is uniform).
 pub(crate) fn grading(k: usize, ratio: f64) -> Vec<f64> {
-    let w: Vec<f64> = (0..k).map(|l| if k == 1 { 1.0 } else { ratio.powf(l as f64 / (k - 1) as f64) }).collect();
+    let w: Vec<f64> = (0..k).map(|l| if k == 1 { 1.0 } else { ratio.fm_powf(l as f64 / (k - 1) as f64) }).collect();
     let total: f64 = w.iter().sum();
     let mut t = Vec::with_capacity(k + 1);
     let mut acc = 0.0;
@@ -210,7 +211,7 @@ pub(crate) fn check_common(k: usize, ratio: f64, r: f64, phase_deg: f64) -> Resu
 }
 
 pub(crate) fn polar_pt(r: f64, ang: f64) -> [f64; 2] {
-    [r * ang.cos(), r * ang.sin()]
+    [r * ang.fm_cos(), r * ang.fm_sin()]
 }
 
 /// Final guard of every kernel: finite nodes and every scaled Jacobian > 0, else `Inverted`.

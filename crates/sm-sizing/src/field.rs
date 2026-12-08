@@ -16,6 +16,7 @@
 //! position `x`, so the field is the continuous form of Cubit's bias. The result is clamped to
 //! `[h_min, h_max]` (defaults `h0 / 1000` and unbounded), which keeps `ratio < 1` positive.
 
+use sm_fmath::FMath;
 use serde_json::Value;
 use sm_core::{Point3, Vector3};
 use sm_scheme_api::{SchemeError, SchemeName, SizeField, SizingSpec};
@@ -96,7 +97,7 @@ impl Interp {
 impl SizeField for Interp {
     fn size(&self, p: Point3) -> f64 {
         let t = ((p - self.p0).dot(self.d) * self.inv_len2).clamp(0.0, 1.0);
-        if self.geometric { self.h0 * (self.h1 / self.h0).powf(t) } else { self.h0 + (self.h1 - self.h0) * t }
+        if self.geometric { self.h0 * (self.h1 / self.h0).fm_powf(t) } else { self.h0 + (self.h1 - self.h0) * t }
     }
 }
 

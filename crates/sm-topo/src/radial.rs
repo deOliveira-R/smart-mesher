@@ -1,5 +1,6 @@
 //! Radial rings: the faces around an edge in canonical angular order.
 
+use sm_fmath::FMath;
 use crate::store::TopoStore;
 use sm_geom_api::GeomStore;
 use sm_topo_api::{Carrier, CellFlags, Dim, EdgeUse, RADIAL_ANGLE_STEP, Sense, Side, TopologyView};
@@ -34,7 +35,7 @@ impl TopoStore {
             dirs.push(d * (1.0 / l));
         }
         let r = dirs[0];
-        Some(dirs.iter().map(|d| (r.cross(*d).dot(t)).atan2(r.dot(*d))).collect())
+        Some(dirs.iter().map(|d| (r.cross(*d).dot(t)).fm_atan2(r.dot(*d))).collect())
     }
 
     /// Compute the radial ring of one edge (see [`TopologyView::radial_uses`]).

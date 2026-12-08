@@ -1,6 +1,7 @@
 //! Recognise exact disks and annuli among planar faces: fit the circle(s) and the square from
 //! the loops' geometry, in a face-oriented frame. Pure geometry, no meshing.
 
+use sm_fmath::FMath;
 use sm_core::{EntityId, Point3};
 use sm_scheme_api::geom;
 use sm_topo_api::{CoedgeKey, TopologyView};
@@ -156,7 +157,7 @@ pub(crate) fn analyze(t: &dyn TopologyView, f: EntityId) -> Result<Shape, String
             let (half, q0) = square_annulus(t, &loops[0], &samples[0], n, &ci)?;
             let frame = frame_at(ci.c);
             let l = frame.local(q0);
-            Ok(Shape::SquareAnnulus { frame, radius: ci.r, half, psi: l[1].atan2(l[0]) })
+            Ok(Shape::SquareAnnulus { frame, radius: ci.r, half, psi: l[1].fm_atan2(l[0]) })
         }
         (Err(e), None) => Err(e),
     }
@@ -235,11 +236,11 @@ pub(crate) fn ccw_circle_nodes(frame: &Frame, pts: &[V3], radius: f64) -> Result
     }
     let loc: Vec<[f64; 2]> = pts.iter().map(|p| frame.local(*p)).collect();
     for l in &loc {
-        if (l[0].hypot(l[1]) - radius).abs() > 1e-7 * radius {
+        if (l[0].fm_hypot(l[1]) - radius).abs() > 1e-7 * radius {
             return Err("a circle node is off the circle".into());
         }
     }
-    let ang: Vec<f64> = loc.iter().map(|l| l[1].atan2(l[0])).collect();
+    let ang: Vec<f64> = loc.iter().map(|l| l[1].fm_atan2(l[0])).collect();
     let step = |a: f64, b: f64| {
         let mut d = (b - a) % TAU;
         if d > PI {

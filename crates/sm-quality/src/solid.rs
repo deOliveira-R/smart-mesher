@@ -5,6 +5,7 @@
 //! (Knupp) matrix at a corner is `T = A W^-1`, where the columns of `W` are the corner edge
 //! vectors of the ideal element, so `T` is orthogonal (up to scale) exactly for the ideal shape.
 
+use sm_fmath::FMath;
 use crate::faces;
 use crate::metric::{Context, Metric, relative_size_squared};
 use crate::vec::{DBL_MAX, TINY, V, add, cap, cross, det3, dot, norm, norm2, scale, sub, unit};
@@ -40,7 +41,7 @@ const PYR_WI: [[f64; 3]; 3] =
 /// Tet-style Frobenius aspect of the corner tetrahedra of the ideal wedge (unit edges). Verdict
 /// divides by the rounded literal 1.16477; the exact value makes the ideal wedge score exactly 1.
 fn wedge_af_ideal() -> f64 {
-    4.0 / (3.0 * 1.5f64.cbrt())
+    4.0 / (3.0 * 1.5f64.fm_cbrt())
 }
 
 struct Tpl {
@@ -97,10 +98,10 @@ impl Corner {
         if self.det_t <= TINY { DBL_MAX } else { cap((self.frob2 * self.inv_frob2).sqrt() / 3.0) }
     }
     fn shape(&self) -> f64 {
-        if self.det_t <= TINY { 0.0 } else { 3.0 * self.det_t.powf(2.0 / 3.0) / self.frob2 }
+        if self.det_t <= TINY { 0.0 } else { 3.0 * self.det_t.fm_powf(2.0 / 3.0) / self.frob2 }
     }
     fn aspect_frobenius(&self) -> f64 {
-        if self.det_t <= TINY { DBL_MAX } else { cap(self.frob2 / (3.0 * self.det_t.powf(2.0 / 3.0))) }
+        if self.det_t <= TINY { DBL_MAX } else { cap(self.frob2 / (3.0 * self.det_t.fm_powf(2.0 / 3.0))) }
     }
 }
 
@@ -229,7 +230,7 @@ fn wedge_shape(p: &[V]) -> f64 {
         if det <= TINY {
             return 0.0;
         }
-        s = s.min(3.0 * (det * 2.0 * S3).powf(2.0 / 3.0) / (norm2(f[0]) + norm2(f[1]) + norm2(f[2])));
+        s = s.min(3.0 * (det * 2.0 * S3).fm_powf(2.0 / 3.0) / (norm2(f[0]) + norm2(f[1]) + norm2(f[2])));
     }
     s
 }
@@ -342,7 +343,7 @@ fn tet_eval(m: Metric, p: &[V]) -> Option<f64> {
                 DBL_MAX
             } else {
                 let s = l01 * l01 + l02 * l02 + l03 * l03 + l12 * l12 + l13 * l13 + l23 * l23;
-                cap((s / 6.0).powf(1.5) * core::f64::consts::SQRT_2 / (12.0 * det / 6.0))
+                cap((s / 6.0).fm_powf(1.5) * core::f64::consts::SQRT_2 / (12.0 * det / 6.0))
             }
         }
         Metric::RadiusRatio => {
@@ -540,7 +541,7 @@ pub(crate) fn eval(m: Metric, shape: CellShape, p: &[V], ctx: &Context) -> Optio
                 let fro2: f64 = (0..3).map(|i| (0..3).map(|j| g(i, j) * g(i, j)).sum::<f64>()).sum();
                 let tr = g(0, 0) + g(1, 1) + g(2, 2);
                 let det = det3(f[0], f[1], f[2]);
-                if det <= TINY { DBL_MAX } else { (fro2 - tr * tr / 3.0) / det.powf(4.0 / 3.0) }
+                if det <= TINY { DBL_MAX } else { (fro2 - tr * tr / 3.0) / det.fm_powf(4.0 / 3.0) }
             };
             let mut worst = hex_ax().map_or(0.0, |h| oddy(h.x));
             for cn in t.corners {

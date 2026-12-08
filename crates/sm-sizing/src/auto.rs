@@ -18,6 +18,7 @@
 //! the samples, so a bulge between two samples can lie slightly outside it (the diagonal, and so
 //! the size, is then a hair small; the clamp bounds keep the result sane).
 
+use sm_fmath::FMath;
 use sm_core::{EntityId, Point3};
 use sm_scheme_api::geom;
 use sm_topo_api::{Dim, TopologyView, TopologyViewExt};
@@ -110,7 +111,7 @@ pub fn auto_size(
     if !(diagonal.is_finite() && diagonal > 0.0 && shortest.is_finite() && shortest > 0.0) {
         return Err(SizingError::Degenerate { diagonal, shortest });
     }
-    let raw = 0.01 * diagonal * 2f64.powf((f64::from(factor) - 1.0) * 0.5);
+    let raw = 0.01 * diagonal * 2f64.fm_powf((f64::from(factor) - 1.0) * 0.5);
     // A long closed or winding edge can have l_min/4 > d/2 (a full circle: 2*pi*r vs ~2.83*r);
     // f64::clamp would panic, so the floor l_min/4 wins.
     let lo = shortest / 4.0;

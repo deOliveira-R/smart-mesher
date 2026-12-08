@@ -10,6 +10,7 @@
 //! Every column is written one slot per entity over fixed chunks of [`CHUNK`]; there is no
 //! cross-thread accumulation, so the output is bit-identical for any thread count.
 
+use sm_fmath::FMath;
 use crate::error::{QualityError, Result};
 use crate::stats::CHUNK;
 use crate::vec::{DBL_MAX, V, add, cross, dot, norm, scale, sub};
@@ -322,7 +323,7 @@ impl Ctx<'_> {
             }
             e0 = e1;
         }
-        max_sin.min(1.0).asin().to_degrees()
+        max_sin.min(1.0).fm_asin().to_degrees()
     }
 
     /// Equiangle skewness of face `f` (interior angles about the face's own area vector).
@@ -338,7 +339,7 @@ impl Ctx<'_> {
         for i in 0..n {
             let (p, q, r) = (self.point(l[(i + n - 1) % n]), self.point(l[i]), self.point(l[(i + 1) % n]));
             let (a, b) = (sub(r, q), sub(p, q));
-            let mut ang = cross(a, b).iter().zip(nhat).map(|(x, y)| x * y).sum::<f64>().atan2(dot(a, b)).to_degrees();
+            let mut ang = cross(a, b).iter().zip(nhat).map(|(x, y)| x * y).sum::<f64>().fm_atan2(dot(a, b)).to_degrees();
             if ang < 0.0 {
                 ang += 360.0;
             }
@@ -467,7 +468,7 @@ impl Ctx<'_> {
 /// Angle in degrees between two vectors, `atan2(|a x b|, a . b)` (equal to `acos` of the
 /// normalised dot product, but accurate near 0).
 fn angle_deg(a: V, b: V) -> f64 {
-    norm(cross(a, b)).atan2(dot(a, b)).to_degrees()
+    norm(cross(a, b)).fm_atan2(dot(a, b)).to_degrees()
 }
 
 /// Cosine of the angle between `a` and `b`, 0 when either is zero (Fluent's worst value).

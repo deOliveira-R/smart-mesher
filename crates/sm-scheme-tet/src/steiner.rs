@@ -28,6 +28,7 @@
 //!
 //! Nothing here depends on the order of a hash map; all loops run over sorted keys.
 
+use sm_fmath::FMath;
 use crate::error::TetError;
 use crate::geom::{V3, add, cross, dist, dot, mean_ratio, ori, sanitize, scale, sub};
 use crate::recover::{Constraints, Recover};
@@ -286,7 +287,7 @@ fn min_angle_2d(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
         let (u, v) = ([q[0] - p[0], q[1] - p[1]], [r[0] - p[0], r[1] - p[1]]);
         let cr = u[0] * v[1] - u[1] * v[0];
         let dt = u[0] * v[0] + u[1] * v[1];
-        cr.abs().atan2(dt)
+        cr.abs().fm_atan2(dt)
     };
     ang(a, b, c).min(ang(b, c, a)).min(ang(c, a, b))
 }

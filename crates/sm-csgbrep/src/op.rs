@@ -1,5 +1,6 @@
 //! `model.import_openmc`: an OpenMC deck becomes B-rep volumes in one history node.
 
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
 
 use base64::Engine as _;
@@ -550,7 +551,7 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
     };
     let pitch_of = |e: &deck::HexElement| {
         let (a, b) = (e.polygon[0], e.polygon[3]);
-        (a[0] - b[0]).hypot(a[1] - b[1]) * 3f64.sqrt() / 2.0
+        (a[0] - b[0]).fm_hypot(a[1] - b[1]) * 3f64.sqrt() / 2.0
     };
 
     let ((elem_built, rest_built, prism_notes, arrays), txn) = topo_txn(ctx, |topo, _model| {
@@ -605,7 +606,7 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
                     }
                     let (ea, eb) = (&placed.hex_elements[feet[a].0], &placed.hex_elements[feet[b].0]);
                     let (ca, cb) = (centre(ea), centre(eb));
-                    if (ca[0] - cb[0]).hypot(ca[1] - cb[1]) <= 1.01 * pitch_of(ea) {
+                    if (ca[0] - cb[0]).fm_hypot(ca[1] - cb[1]) <= 1.01 * pitch_of(ea) {
                         seen[b] = true;
                         comp.push(b);
                     }

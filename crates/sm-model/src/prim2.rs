@@ -4,6 +4,7 @@
 //! Same rules as `prim.rs`: one topology transaction, `SOLID_OUTPUTS`, exact carriers (no
 //! fitting), and the shared size guard `create`.
 
+use sm_fmath::FMath;
 use core::f64::consts::TAU;
 
 use schemars::JsonSchema;
@@ -102,8 +103,8 @@ impl TypedOp for CreateFrustum {
         span("radius", c.x - ax, c.x + ax)?;
         span("minor", c.y - by, c.y + by)?;
         if t != r {
-            let slant = (r - t).hypot(h);
-            let half = (r - t).abs().atan2(h);
+            let slant = (r - t).fm_hypot(h);
+            let half = (r - t).abs().fm_atan2(h);
             if !slant.is_finite() || !(half > 0.0 && half < core::f64::consts::FRAC_PI_2) {
                 return Err(OpError::Invalid(format!("`radius` {r:e} and `top` {t:e} differ too little (or too much) against `height` {h:e}")));
             }
@@ -150,8 +151,8 @@ fn build_frustum(topo: &mut dyn TopoHost, base: Point3, h: f64, s: &Section) -> 
     let (a_big, b_big, a_small, b_small) = if bottom_big { (s.r, s.b, s.t, s.top_y) } else { (s.t, s.top_y, s.r, s.b) };
     let frame = Frame::from_zx(big_c, zdir, x)?;
     let da = a_big - a_small;
-    let slant = da.hypot(h);
-    let half = da.atan2(h);
+    let slant = da.fm_hypot(h);
+    let half = da.fm_atan2(h);
     let circular = a_big == b_big;
     let lateral = if circular { SurfaceDef::Cone(Cone::new(frame, a_big, half)?) } else { SurfaceDef::EllipticCone(EllipticCone::new(frame, a_big, b_big, half)?) };
     let apex = a_small == 0.0;
@@ -266,7 +267,7 @@ fn cos_sin(i: u32, n: u32) -> (f64, f64) {
     if (4 * u64::from(i)) % u64::from(n) == 0 {
         return [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][(4 * u64::from(i) / u64::from(n)) as usize % 4];
     }
-    let (s, c) = (TAU * f64::from(i) / f64::from(n)).sin_cos();
+    let (s, c) = (TAU * f64::from(i) / f64::from(n)).fm_sin_cos();
     (c, s)
 }
 
@@ -366,7 +367,7 @@ fn shortest_edge(n: usize, c: Point3, h: f64, ring0: f64, ring1: f64, ratio: f64
     };
     let side = |rad: f64| {
         let (a, b) = (p(rad, 0), p(rad, 1));
-        (a.0 - b.0).hypot(a.1 - b.1)
+        (a.0 - b.0).fm_hypot(a.1 - b.1)
     };
     let _ = c;
     let mut m = h.min(side(ring0));
@@ -376,7 +377,7 @@ fn shortest_edge(n: usize, c: Point3, h: f64, ring0: f64, ring1: f64, ratio: f64
     // Lateral edges: vertex 0 to its top counterpart.
     let top = if ring1 > 0.0 { p(ring1, 0) } else { (0.0, 0.0) };
     let b0 = p(ring0, 0);
-    m.min((b0.0 - top.0).hypot(b0.1 - top.1).hypot(h))
+    m.min((b0.0 - top.0).fm_hypot(b0.1 - top.1).fm_hypot(h))
 }
 
 /// `model.create_prism`: a regular `sides`-gon prism about the z axis through `center`.

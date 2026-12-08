@@ -22,6 +22,8 @@
 //!   `Union`/`Lattice`); [`CsgWorld::analytic_tracker`] flattens and is the oracle.
 //! * [`RtPlugin`] registers the read-only queries `rt.info`, `rt.check`, `rt.locate`, `rt.partition`,
 //!   `rt.check_overlaps`.
+// ray tracer runtime: not hash-reachable, platform libm is fine here (see clippy.toml).
+#![allow(clippy::disallowed_methods)]
 
 #![forbid(unsafe_code)]
 

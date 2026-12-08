@@ -1,5 +1,6 @@
 //! Curve-plane and curve-surface intersection.
 
+use sm_fmath::FMath;
 use super::bernstein;
 use super::contact::{Gap, merge_contacts};
 use super::interval;
@@ -132,12 +133,12 @@ pub fn curve_plane(curve: &CurveDef, range: Option<Interval>, plane: &Plane, tol
 fn ellipse_plane(f: &sm_geom_api::Frame, a: f64, b: f64, n: Vector3, p0: Point3, tol: &ModelTolerance, r: Interval) -> Option<Vec<Raw>> {
     let c = n.dot(f.origin - p0);
     let (ca, sb) = (a * n.dot(f.x), b * n.dot(f.y));
-    let amp = ca.hypot(sb);
+    let amp = ca.fm_hypot(sb);
     if amp <= 1e-12 * a.max(b) {
         return if c.abs() <= tol.linear { None } else { Some(Vec::new()) };
     }
     let k = -c / amp;
-    let phi = sb.atan2(ca);
+    let phi = sb.fm_atan2(ca);
     let mut roots: Vec<Raw> = Vec::new();
     if k.abs() > 1.0 {
         if c.abs() - amp <= tol.linear {
@@ -150,7 +151,7 @@ fn ellipse_plane(f: &sm_geom_api::Frame, a: f64, b: f64, n: Vector3, p0: Point3,
     } else if 1.0 - k.abs() < 1e-12 {
         roots.push((phi + if k > 0.0 { 0.0 } else { core::f64::consts::PI }, true));
     } else {
-        let d = k.acos();
+        let d = k.fm_acos();
         roots.push((phi + d, false));
         roots.push((phi - d, false));
     }
@@ -281,7 +282,7 @@ fn nappe_ok(surface: &SurfaceDef, p: Point3, eps: f64) -> bool {
 /// `None` when the whole curve lies on the surface (to tolerance).
 fn trig_vs_implicit(f: &sm_geom_api::Frame, a: f64, b: f64, imp: &ImplicitDef, tol: &ModelTolerance, r: Interval) -> Option<Vec<Raw>> {
     let at = |t: f64| -> Point3 {
-        let (s, c) = t.sin_cos();
+        let (s, c) = t.fm_sin_cos();
         f.origin + f.x * (a * c) + f.y * (b * s)
     };
     let g = |t: f64| imp.value(at(t));
@@ -302,7 +303,7 @@ fn trig_vs_implicit(f: &sm_geom_api::Frame, a: f64, b: f64, imp: &ImplicitDef, t
         return Some(Vec::new());
     }
     let gp = |t: f64| {
-        let (s, c) = t.sin_cos();
+        let (s, c) = t.fm_sin_cos();
         let p = at(t);
         imp.gradient(p).dot(f.x * (-a * s) + f.y * (b * c))
     };
@@ -396,8 +397,8 @@ fn trig_poly_roots(g: &dyn Fn(f64) -> f64, d: usize) -> Vec<(f64, bool)> {
     for m in 1..=d {
         for (k, v) in vals.iter().enumerate() {
             let ang = TAU * (k * m) as f64 / N as f64;
-            am[m] += 2.0 / N as f64 * v * ang.cos();
-            bm[m] += 2.0 / N as f64 * v * ang.sin();
+            am[m] += 2.0 / N as f64 * v * ang.fm_cos();
+            bm[m] += 2.0 / N as f64 * v * ang.fm_sin();
         }
     }
     if scale == 0.0 {
@@ -459,7 +460,7 @@ fn trig_poly_roots(g: &dyn Fn(f64) -> f64, d: usize) -> Vec<(f64, bool)> {
     }
     let mut ts: Vec<(f64, bool)> = Vec::new();
     for rt in real_roots(&total, f64::NEG_INFINITY, f64::INFINITY) {
-        ts.push((2.0 * rt.t.atan(), rt.double));
+        ts.push((2.0 * rt.t.fm_atan(), rt.double));
     }
     // The point at x = infinity (t = pi) is a root when the leading coefficient vanishes.
     let lead = total[2 * d].abs();

@@ -10,6 +10,7 @@
 //! the plan, re-keys every table through the lineage, tags the caps as deck faces and records the
 //! generator. After a cut the generators are exactly the decks produced by cuts or declarations.
 
+use sm_fmath::FMath;
 use crate::boundary::{BoundaryKind, Deck, DeckSide};
 use crate::detect::Verification;
 use crate::error::{ModelError, Result, expect_kind};
@@ -110,7 +111,7 @@ pub fn plan_cut(spec: &CutSpec) -> Result<CutPlan> {
             let u = perp * (1.0 / perp.norm());
             let w = a.cross(u);
             let th = angle.radians();
-            let (s, c) = th.sin_cos();
+            let (s, c) = th.fm_sin_cos();
             // Start direction and its in-plane perpendicular.
             let (u0, w0) = if spec.keep == Keep::Positive { (u, w) } else { (u * c - w * s, u * s + w * c) };
             let cv = vec_of(axis.point);

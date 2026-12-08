@@ -3,6 +3,7 @@
 //! solver for even circle counts (disk) or one balance row (annulus, ring), and emits the kernel
 //! mesh on the face with the boundary nodes taken from the earlier waves.
 
+use sm_fmath::FMath;
 use crate::fit::{self, Frame, Shape};
 use crate::kernels::{PolarParams, polar_disk};
 use crate::mesh::{OgridError, PHASE_MAX_DEG, PlanarMesh, RATIO_MAX};
@@ -444,7 +445,7 @@ impl Scheme for Ogrid {
         for (kn, key) in &bound {
             key_of[*kn as usize] = Some(*key);
         }
-        let (c, s) = (rho.cos(), rho.sin());
+        let (c, s) = (rho.fm_cos(), rho.fm_sin());
         let world = |q: [f64; 2]| frame.world(c * q[0] - s * q[1], s * q[0] + c * q[1]);
         // The earlier waves' nodes must sit where the kernel puts its boundary.
         let scale = mesh.nodes.iter().fold(0.0f64, |m, q| m.max(q[0].abs()).max(q[1].abs())).max(f64::MIN_POSITIVE);

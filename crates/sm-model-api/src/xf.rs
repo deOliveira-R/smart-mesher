@@ -1,6 +1,7 @@
 //! Small geometric value types and moment algebra used across the crate: tolerances, planes,
 //! axes, rational turns, moment transforms, spatial bins and the per-operation geometry cache.
 
+use sm_fmath::FMath;
 use crate::error::{ModelError, Result};
 use sm_core::{EntityId, Point3, Transform, Vector3};
 use sm_topo_api::{FaceMoments, Moments, TopologyView};
@@ -346,7 +347,7 @@ impl<'a> GeomCache<'a> {
         }
         let vols: Vec<EntityId> = self.t.cells(sm_topo_api::Dim::Volume).to_vec();
         let total: f64 = vols.iter().filter_map(|v| self.volume(*v)).map(|m| m.volume.abs()).sum();
-        let s = if total > 0.0 && total.is_finite() { total.cbrt() } else { 1.0 };
+        let s = if total > 0.0 && total.is_finite() { total.fm_cbrt() } else { 1.0 };
         self.scale = Some(s);
         s
     }

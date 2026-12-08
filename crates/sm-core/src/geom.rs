@@ -1,5 +1,6 @@
 //! Basic geometric value types. Deliberately small; richer math lives in `sm-math`.
 
+use sm_fmath::FMath;
 use core::ops::{Add, Mul, Neg, Sub};
 
 /// A 3D vector.
@@ -191,7 +192,7 @@ impl Transform {
             return None;
         }
         let k = axis * (1.0 / l);
-        let (s, c) = angle.sin_cos();
+        let (s, c) = angle.fm_sin_cos();
         let v = 1.0 - c;
         let m = [
             [c + k.x * k.x * v, k.x * k.y * v - k.z * s, k.x * k.z * v + k.y * s],

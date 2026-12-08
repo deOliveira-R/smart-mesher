@@ -24,6 +24,7 @@
 //!   (within `1e-3` rad) to its neighbour, an angular extent up to a quarter turn and radius up
 //!   to `diag / 4`. Sphere, torus and cone blends are not detected.
 
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
 
 use rayon::prelude::*;
@@ -468,7 +469,7 @@ fn blend(
         let p = geo::edge_sample(view, e, 0.5)?;
         let (nf, ..) = geo::face_normal_near(view, f, p)?;
         let (ng, ..) = geo::face_normal_near(view, g, p)?;
-        if nf.dot(ng) < BLEND_TANGENT.cos() {
+        if nf.dot(ng) < BLEND_TANGENT.fm_cos() {
             return None;
         }
     }

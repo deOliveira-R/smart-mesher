@@ -4,6 +4,7 @@
 //! Delaunay triangulation and a minimum-distance rule, not by seaming. A Delaunay refinement
 //! pass fills whatever the rows leave.
 
+use sm_fmath::FMath;
 use super::PaveError;
 use super::cdt::{Cdt, Loc, NONE};
 use super::metric::{Met, Ord64, SizeMap, Space};
@@ -180,7 +181,7 @@ impl<'a> Mesher<'a> {
         let (pv, b) = (self.cdt.pts[v], self.met[v]);
         let unit_normal = |from: [f64; 2], to: [f64; 2]| -> Option<[f64; 2]> {
             let d = b.apply(sub(to, from));
-            let l = d[0].hypot(d[1]);
+            let l = d[0].fm_hypot(d[1]);
             if !(l.is_finite() && l > 1e-300) { None } else { Some([-d[1] / l, d[0] / l]) }
         };
         let n1 = prev.and_then(|p| unit_normal(self.cdt.pts[p as usize], pv));
@@ -189,7 +190,7 @@ impl<'a> Mesher<'a> {
         let (dir, d) = match (n1, n2) {
             (Some(a), Some(c)) => {
                 let s = [a[0] + c[0], a[1] + c[1]];
-                let l = s[0].hypot(s[1]);
+                let l = s[0].fm_hypot(s[1]);
                 if l < 1e-9 {
                     (a, h)
                 } else {
@@ -337,7 +338,7 @@ impl<'a> Mesher<'a> {
         let ux = (cc[1] * b2 - bb[1] * c2) / d;
         let uy = (bb[0] * c2 - cc[0] * b2) / d;
         let _ = a;
-        let r = ux.hypot(uy);
+        let r = ux.fm_hypot(uy);
         let off = b.unapply([ux, uy]);
         Some((r, [p[0][0] + off[0], p[0][1] + off[1]]))
     }

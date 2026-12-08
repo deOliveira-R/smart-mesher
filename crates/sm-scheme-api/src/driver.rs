@@ -2,6 +2,7 @@
 //! wave), verify copies, and commit in a fixed order into a [`MeshBuild`]; `mesh` re-plans
 //! around failures.
 
+use sm_fmath::FMath;
 use crate::copy;
 use crate::error::{Attempt, FailureKind, Phase, Result, SchemeError};
 use crate::exec::Executor;
@@ -699,10 +700,10 @@ impl<'r> Driver<'r> {
         let geo = |counts: &mut dyn Iterator<Item = u32>| -> Option<f64> {
             let (mut sum, mut n) = (0.0_f64, 0usize);
             for c in counts {
-                sum += f64::from(c.max(1)).ln();
+                sum += f64::from(c.max(1)).fm_ln();
                 n += 1;
             }
-            (n > 0).then(|| (sum / n as f64).exp().powi(3))
+            (n > 0).then(|| (sum / n as f64).fm_exp().powi(3))
         };
         let mut total = 0.0;
         for &t in targets {

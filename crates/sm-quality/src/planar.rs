@@ -3,6 +3,7 @@
 //! The corner `k` of a polygon `p[0..n]` (counter-clockwise about the reference normal `n`) has
 //! edge vectors `a = p[k+1] - p[k]`, `b = p[k-1] - p[k]` and Jacobian `J_k = (a x b) . n`.
 
+use sm_fmath::FMath;
 use crate::metric::{Context, Metric, relative_size_squared};
 use crate::vec::{DBL_MAX, TINY, V, add, cap, cross, dot, norm, norm2, scale, sub, unit};
 use sm_mesh_api::CellShape;
@@ -48,7 +49,7 @@ fn min_max_edges(p: &[V]) -> (f64, f64) {
 /// Interior angle at corner `k` in degrees, in `[0, 360)` (reflex corners exceed 180).
 fn angle(p: &[V], k: usize, nh: V) -> f64 {
     let (a, b, _) = corner(p, k, nh);
-    let t = dot(cross(a, b), nh).atan2(dot(a, b)).to_degrees();
+    let t = dot(cross(a, b), nh).fm_atan2(dot(a, b)).to_degrees();
     if t < 0.0 { t + 360.0 } else { t }
 }
 
@@ -160,7 +161,7 @@ pub(crate) fn eval(m: Metric, shape: CellShape, p: &[V], ctx: &Context) -> Optio
             if a_signed <= TINY {
                 DBL_MAX
             } else {
-                let c = 4.0 * (core::f64::consts::PI / n as f64).tan();
+                let c = 4.0 * (core::f64::consts::PI / n as f64).fm_tan();
                 cap(lmax * perimeter() / (c * a_signed))
             }
         }

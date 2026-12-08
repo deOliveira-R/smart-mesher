@@ -7,6 +7,7 @@
 //! of its volume, so the volume sits on the face's `Left` side. All builders assume an operation
 //! is open (`begin_op`); [`with_op`] wraps that.
 
+use sm_fmath::FMath;
 use crate::edit::TopologyEdit;
 use crate::error::TopoError;
 use crate::types::{CellFlags, CoedgeKey, CoedgeSpec, Coincidence, CurveCarrier, FaceCut, FaceUseSpec, InnerLoopAssign, OpId, Sense, ShellAssign, ShellKind, ShellSpec, Side, SurfaceCarrier};
@@ -508,8 +509,8 @@ pub struct ConeIds {
 /// toward the base), so `u` runs clockwise seen from `+z` and the base circle edge runs with
 /// `u`.
 pub fn cone<E: TopologyEdit + ?Sized>(topo: &mut E, r: f64, h: f64) -> Result<ConeIds, FixtureError> {
-    let slant = r.hypot(h);
-    let half_angle = r.atan2(h);
+    let slant = r.fm_hypot(h);
+    let half_angle = r.fm_atan2(h);
     let origin = Point3::new(0.0, 0.0, 0.0);
     let down = Vector3::new(0.0, 0.0, -1.0);
     let x = Vector3::new(1.0, 0.0, 0.0);

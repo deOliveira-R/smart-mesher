@@ -7,6 +7,7 @@
 //! lattices (both orientations) are placed as hexagonal prisms, six planes each. A quadric
 //! that classifies as a plane or a cylinder is replaced by the exact surface.
 
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::CsgbrepError;
@@ -578,7 +579,7 @@ impl Placer<'_> {
                         let mut polygon = [[0.0; 2]; 6];
                         for (i, v) in polygon.iter_mut().enumerate() {
                             let a = (first + 60.0 * i as f64).to_radians();
-                            let g = el.apply_point(Point3::new(rad * a.cos(), rad * a.sin(), 0.0));
+                            let g = el.apply_point(Point3::new(rad * a.fm_cos(), rad * a.fm_sin(), 0.0));
                             *v = [g.x, g.y];
                         }
                         self.hex_elements.push(HexElement { lattice: lid, path: self.path.clone(), polygon });

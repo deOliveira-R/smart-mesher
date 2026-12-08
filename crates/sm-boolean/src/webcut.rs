@@ -11,6 +11,7 @@
 //! against it once: the part inside is the negative piece, the part outside the positive one,
 //! and both use the same fragment of the tool surface as their cut face.
 
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
@@ -528,7 +529,7 @@ fn sphere_frame<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) -> 
                 let (u, w) = (co.frame.z, c - co.frame.origin);
                 if (w - u * w.dot(u)).norm() <= 1e-9 * r {
                     // Axial offsets z from the frame origin with (z - t)^2 + (radius + z k)^2 = R^2.
-                    let (t, k) = (w.dot(u), co.half_angle.tan());
+                    let (t, k) = (w.dot(u), co.half_angle.fm_tan());
                     let (qa, qb, qc) = (
                         1.0 + k * k,
                         -2.0 * t + 2.0 * co.radius * k,
@@ -545,14 +546,14 @@ fn sphere_frame<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) -> 
                     }
                 } else {
                     axes_hint.push(co.frame.z);
-                    sample_axial(&mut pts, &co.frame, co.radius, co.half_angle.tan(), c, r);
+                    sample_axial(&mut pts, &co.frame, co.radius, co.half_angle.fm_tan(), c, r);
                 }
             }
             _ => {}
         }
         for (n, h) in found {
             if h.abs() < r * (1.0 - 1e-9) {
-                circles.push((n, (h / r).acos()));
+                circles.push((n, (h / r).fm_acos()));
             }
         }
     }
@@ -562,13 +563,13 @@ fn sphere_frame<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) -> 
     let half_pi = core::f64::consts::FRAC_PI_2;
     let margin = |p: Vector3| -> f64 {
         let pole = pts.iter().map(|d| {
-            let th = p.dot(*d).clamp(-1.0, 1.0).acos();
+            let th = p.dot(*d).clamp(-1.0, 1.0).fm_acos();
             th.min(core::f64::consts::PI - th)
         });
         circles
             .iter()
             .map(|&(n, rho)| {
-                let th = p.dot(n).clamp(-1.0, 1.0).acos();
+                let th = p.dot(n).clamp(-1.0, 1.0).fm_acos();
                 // A great circle along a meridian (axis in its plane) is exact in the parameters.
                 if (th - half_pi).abs() < 1e-9 && (rho - half_pi).abs() < 1e-9 {
                     return half_pi;
@@ -590,7 +591,7 @@ fn sphere_frame<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) -> 
         let z = 1.0 - 2.0 * (i as f64 + 0.5) / N as f64;
         let rad = (1.0 - z * z).sqrt();
         let a = i as f64 * 2.399_963_229_728_653;
-        cands.push(Vector3::new(rad * a.cos(), rad * a.sin(), z));
+        cands.push(Vector3::new(rad * a.fm_cos(), rad * a.fm_sin(), z));
     }
     // A margin of 0.5 rad (about 28 degrees) is good enough: take the first such axis.
     const ENOUGH: f64 = 0.5;
@@ -617,7 +618,7 @@ fn sample_axial(out: &mut Vec<Vector3>, f: &Frame, rad0: f64, k: f64, c: Point3,
     let t = w.dot(f.z);
     for i in 0..M {
         let a = core::f64::consts::TAU * i as f64 / M as f64;
-        let e = f.x * a.cos() + f.y * a.sin();
+        let e = f.x * a.fm_cos() + f.y * a.fm_sin();
         // q = origin + (rad0 + z k) e + z u; |q - c|^2 = R^2 is a quadratic in z.
         let (we, qa) = (w.dot(e), 1.0 + k * k);
         let (qb, qc) = (
@@ -1171,7 +1172,7 @@ fn build_plane_caps<E: TopologyEdit + ?Sized>(
 
 fn cyl_uv(frame: &Frame, p: Point3) -> (f64, f64) {
     let l = frame.to_local(p);
-    (l.y.atan2(l.x), l.z)
+    (l.y.fm_atan2(l.x), l.z)
 }
 
 /// Sample a loop in the cylinder's `(u, v)` with `u` continuous along the loop. Returns the

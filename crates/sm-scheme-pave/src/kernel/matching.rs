@@ -3,6 +3,7 @@
 //! matching exists the longest interior edge of each unmatched triangle is split (two more
 //! triangles per split, the boundary is never touched) and the matching is retried.
 
+use sm_fmath::FMath;
 use super::PaveError;
 use super::cdt::NONE;
 use super::front::Mesher;
@@ -213,7 +214,7 @@ fn candidate(m: &Mesher<'_>, t: u32, slot: usize, u: u32) -> Option<(f64, f64, [
         let (p0, p1, p2) = (c[(k + 3) % 4], c[k], c[(k + 1) % 4]);
         let e1 = [p1[0] - p0[0], p1[1] - p0[1]];
         let e2 = [p2[0] - p1[0], p2[1] - p1[1]];
-        let (l1, l2) = (e1[0].hypot(e1[1]), e2[0].hypot(e2[1]));
+        let (l1, l2) = (e1[0].fm_hypot(e1[1]), e2[0].fm_hypot(e2[1]));
         let s = (e1[0] * e2[1] - e1[1] * e2[0]) / (l1 * l2);
         min_sine = min_sine.min(s);
         lmin = lmin.min(l2);

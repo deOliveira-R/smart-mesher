@@ -9,6 +9,7 @@
 //! (Coons) interpolation over the node-index fractions; every candidate is checked with exact
 //! predicates and the best by worst corner sine wins, ties to the first in a fixed order.
 
+use sm_fmath::FMath;
 use super::smooth::quad_valid;
 
 /// Smallest accepted corner sine of any quad.
@@ -37,7 +38,7 @@ fn min_sine(p: [[f64; 2]; 4]) -> f64 {
         let (p0, p1, p2) = (p[(k + 3) % 4], p[k], p[(k + 1) % 4]);
         let e1 = [p1[0] - p0[0], p1[1] - p0[1]];
         let e2 = [p2[0] - p1[0], p2[1] - p1[1]];
-        let l = e1[0].hypot(e1[1]) * e2[0].hypot(e2[1]);
+        let l = e1[0].fm_hypot(e1[1]) * e2[0].fm_hypot(e2[1]);
         m = m.min(if l > 0.0 { (e1[0] * e2[1] - e1[1] * e2[0]) / l } else { -1.0 });
     }
     m
@@ -171,7 +172,7 @@ fn fill_three(base: &[[f64; 2]], s: &Sides, mean_len: f64) -> Option<Piece> {
         while m < alen {
             let to = sa[m];
             let (pc, pm) = (base[corner as usize], base[to as usize]);
-            let d0 = ((pc[0] - pm[0]).hypot(pc[1] - pm[1]) / mean_len).round().max(1.0) as usize;
+            let d0 = ((pc[0] - pm[0]).fm_hypot(pc[1] - pm[1]) / mean_len).round().max(1.0) as usize;
             for d in d0.saturating_sub(2).max(1)..=d0 + 2 {
                 if !(feasible(m, d, clen) && feasible(alen - m, blen, d)) {
                     continue;
@@ -215,7 +216,7 @@ fn corners(w: &[[f64; 2]]) -> Option<[usize; 3]> {
         .map(|i| {
             let (p, q, r) = (w[(i + n - 1) % n], w[i], w[(i + 1) % n]);
             let (e1, e2) = ([q[0] - p[0], q[1] - p[1]], [r[0] - q[0], r[1] - q[1]]);
-            ((e1[0] * e2[1] - e1[1] * e2[0]).atan2(e1[0] * e2[0] + e1[1] * e2[1]), i)
+            ((e1[0] * e2[1] - e1[1] * e2[0]).fm_atan2(e1[0] * e2[0] + e1[1] * e2[1]), i)
         })
         .collect();
     turn.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)));
@@ -241,7 +242,7 @@ pub(crate) fn corner_fill(w: &[[f64; 2]]) -> Option<Filled> {
         (0..=len).map(|k| ((from + k) % n) as u32).collect()
     };
     let sides: Sides = [run(c0, c1), run(c1, c2), run(c2, c0)];
-    let perimeter: f64 = (0..n).map(|i| (w[(i + 1) % n][0] - w[i][0]).hypot(w[(i + 1) % n][1] - w[i][1])).sum();
+    let perimeter: f64 = (0..n).map(|i| (w[(i + 1) % n][0] - w[i][0]).fm_hypot(w[(i + 1) % n][1] - w[i][1])).sum();
     let piece = fill_three(w, &sides, perimeter / n as f64)?;
     Some((piece.pts, piece.quads))
 }

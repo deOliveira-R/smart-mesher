@@ -7,6 +7,7 @@
 //! still own it depends on that surface (three-valued evaluation), which keeps the fragment
 //! count near the number of deck cells.
 
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::deck::{Origin, PCell, PSurf, Placed};
@@ -253,7 +254,7 @@ const SEAM_TURN: f64 = 1.0;
 fn tool_def(def: &SurfaceDef) -> Result<SurfaceDef, CsgbrepError> {
     match def {
         SurfaceDef::Cylinder(c) => {
-            let x = c.frame.x * SEAM_TURN.cos() + c.frame.y * SEAM_TURN.sin();
+            let x = c.frame.x * SEAM_TURN.fm_cos() + c.frame.y * SEAM_TURN.fm_sin();
             let frame = Frame::from_zx(c.frame.origin, c.frame.z, x).map_err(topo_err)?;
             Ok(SurfaceDef::Cylinder(Cylinder::new(frame, c.radius).map_err(topo_err)?))
         }

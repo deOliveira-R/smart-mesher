@@ -1,5 +1,6 @@
 //! The metric catalogue and the element-level dispatcher.
 
+use sm_fmath::FMath;
 use crate::vec::{Scale, V};
 use smallvec::SmallVec;
 use crate::{planar, solid};
@@ -301,7 +302,7 @@ impl Metric {
             M::MinAngle | M::MaxAngle => match (shape, self) {
                 (S::Tri, _) => 60.0,
                 (S::Quad, _) => 90.0,
-                (S::Tet, _) => (1.0f64 / 3.0).acos().to_degrees(),
+                (S::Tet, _) => (1.0f64 / 3.0).fm_acos().to_degrees(),
                 (S::Wedge, M::MinAngle) => 60.0,
                 (S::Hex | S::Wedge, _) => 90.0,
                 _ => return None,

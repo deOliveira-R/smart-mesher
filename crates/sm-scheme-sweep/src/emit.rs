@@ -1,5 +1,7 @@
 //! Generation: column assembly, layer placement, the quality gate and cell emission.
 
+#[cfg(feature = "test-hooks")]
+use sm_fmath::FMath;
 use crate::discover::Columns;
 use crate::error::SweepError;
 use crate::params::{Placement, SweepParams};
@@ -216,7 +218,7 @@ fn apply_bend(pos: &mut [Point3], stride: usize, centre: Point3, bend: f64) {
     let layers = stride - 1;
     for row in pos.chunks_mut(stride) {
         for (l, p) in row.iter_mut().enumerate().skip(1) {
-            let (s, c) = (bend * l as f64 / layers as f64).sin_cos();
+            let (s, c) = (bend * l as f64 / layers as f64).fm_sin_cos();
             let (y, z) = (p.y - centre.y, p.z - centre.z);
             *p = Point3::new(p.x, centre.y + c * y - s * z, centre.z + s * y + c * z);
         }

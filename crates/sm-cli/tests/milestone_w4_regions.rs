@@ -46,8 +46,8 @@ const FRAME: &str = "lat20";
 const PINS: &[(&str, &str, &str)] = &[
     (
         "macos-aarch64",
-        "e46968ca3f4fa4aae1fc3e7bee221f3ae3f05d3c916fdfac1adf05ab55cca6f6",
-        "ef6ae53d758e76540a517d663b29c427e1a71f57f7fa91c73c98ddb02f458f9d",
+        "d12fee2472064df8296c1a19eef397648689363ad09bc0c4639b54c3d41eefef",
+        "3e32978c0235d46d436e4a58abc581acad06483e0b05d941ee59864df6d4868b",
     ),
     (
         "linux-x86_64",

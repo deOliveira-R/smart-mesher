@@ -1,6 +1,7 @@
 //! Geometry helpers schemes share: vertex points, edge evaluation in the edge's own direction,
 //! face normals and corner angles. All read-only over `&dyn TopologyView`.
 
+use sm_fmath::FMath;
 use crate::error::{Result, SchemeError};
 use core::f64::consts::PI;
 use sm_core::{EntityId, Point3, Vector3};
@@ -217,7 +218,7 @@ pub fn corners(t: &dyn TopologyView, f: EntityId) -> Result<Vec<Corner>> {
             let p = vertex_point(t, v)?;
             let n = face_normal(t, f, p)?;
             let (a, b) = (coedge_dir(t, inc, 1.0)?, coedge_dir(t, out_k, 0.0)?);
-            let turn = n.dot(a.cross(b)).atan2(a.dot(b));
+            let turn = n.dot(a.cross(b)).fm_atan2(a.dot(b));
             out.push(Corner {
                 key: CornerKey {
                     face: f,

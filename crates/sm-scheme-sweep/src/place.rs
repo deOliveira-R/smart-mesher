@@ -1,6 +1,7 @@
 //! Interior layer placement: an affine map fitted on the boundary columns plus a Shepard
 //! interpolation of the boundary residual.
 
+use sm_fmath::FMath;
 use crate::error::SweepError;
 use crate::fit::fit_affine;
 use crate::params::Placement;
@@ -121,7 +122,7 @@ impl Grid {
         } else {
             let vol: f64 = live.iter().product();
             (vol / target_cells)
-                .powf(1.0 / live.len() as f64)
+                .fm_powf(1.0 / live.len() as f64)
                 .max(1e-300)
         };
         let mut dims = [1usize; 3];
@@ -247,7 +248,7 @@ fn weights(bsrc: &[Point3], interior: &[Point3], support: usize, power: f64) -> 
             ws[s] = if coincident {
                 f64::from(u8::from(s == 0))
             } else {
-                (d2 / d2min).powf(-0.5 * power)
+                (d2 / d2min).fm_powf(-0.5 * power)
             };
             sum += ws[s];
         }

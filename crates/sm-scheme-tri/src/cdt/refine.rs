@@ -3,6 +3,7 @@
 //! constrained segment; a circumcenter that would encroach one or leave the domain is rejected
 //! and its triangle reported as unfixable (Triangle's `-Y` behaviour).
 
+use sm_fmath::FMath;
 use super::{Cdt, Geometry2, NONE, RefineOptions, RefineReport};
 use sm_core::Point3;
 use std::cmp::Reverse;
@@ -54,7 +55,7 @@ pub(crate) struct Measure {
 impl Measure {
     /// The smallest angle in radians.
     pub fn min_angle(&self) -> f64 {
-        self.sin_min.atan2(self.cos_min)
+        self.sin_min.fm_atan2(self.cos_min)
     }
 }
 
@@ -192,7 +193,7 @@ impl Cdt {
     /// is rejected: the triangle stays and is listed in [`RefineReport::unfixable`].
     pub fn refine(&mut self, g: &dyn Geometry2, o: &RefineOptions) -> RefineReport {
         self.ensure_lift(g);
-        let sin_limit = o.min_angle.to_radians().sin();
+        let sin_limit = o.min_angle.to_radians().fm_sin();
         let size_limit = RADIUS_FACTOR * o.size_factor;
         let mut report = RefineReport::default();
         let mut heap: BinaryHeap<(u64, Reverse<u32>, u32)> = BinaryHeap::new();

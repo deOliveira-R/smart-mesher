@@ -2,6 +2,7 @@
 //! as an exact curve (line, circle, ellipse, or a rational NURBS chain for parabola and
 //! hyperbola branches clipped to a window).
 
+use sm_fmath::FMath;
 use super::ssi::{IntersectionCurve, SsiResult};
 use crate::nurbs::exact::conic_arc;
 use sm_geom_api::roots::{Root, solve_quadratic};
@@ -58,7 +59,7 @@ pub(crate) fn plane_quadric(plane: &Plane, q: &Quadric, tol: &ModelTolerance) ->
     let dir = |u: f64, w: f64| x * u + y * w;
     if aa.abs().max(bb.abs()).max(cc.abs()) <= 1e-12 * qglob.max(1e-300) {
         // Linear in the plane: a line, nothing, or the whole plane.
-        let lin = dd.hypot(ee);
+        let lin = dd.fm_hypot(ee);
         let scale = lin.max(ff.abs());
         if lin <= 1e-12 * scale.max(1e-300) {
             return if ff.abs() <= 1e-12 * l.norm().max(qglob).max(1e-300) { Section::Coincident } else { Section::Empty };
@@ -68,9 +69,9 @@ pub(crate) fn plane_quadric(plane: &Plane, q: &Quadric, tol: &ModelTolerance) ->
         return Section::Lines(vec![(p, dir(-ee / lin, dd / lin))]);
     }
     // Principal axes of the quadratic part, with |l1| >= |l2|.
-    let mut th = 0.5 * bb.atan2(aa - cc);
+    let mut th = 0.5 * bb.fm_atan2(aa - cc);
     let eig = |th: f64| {
-        let (s, co) = th.sin_cos();
+        let (s, co) = th.fm_sin_cos();
         (aa * co * co + bb * co * s + cc * s * s, aa * s * s - bb * s * co + cc * co * co)
     };
     let (mut l1, mut l2) = eig(th);
@@ -78,7 +79,7 @@ pub(crate) fn plane_quadric(plane: &Plane, q: &Quadric, tol: &ModelTolerance) ->
         th += core::f64::consts::FRAC_PI_2;
         (l1, l2) = eig(th);
     }
-    let (s, co) = th.sin_cos();
+    let (s, co) = th.fm_sin_cos();
     let dp = dd * co + ee * s;
     let ep = -dd * s + ee * co;
     let e1 = dir(co, s);
@@ -204,7 +205,7 @@ fn hyper_breaks(c: [f64; 3], a: [f64; 3], b: [f64; 3], w: &[f64; 6], pad: f64) -
     let mut v = Vec::new();
     for k in 0..3 {
         for val in [w[k] - pad, w[k + 3] + pad] {
-            v.extend(quadratic(0.5 * (a[k] + b[k]), c[k] - val, 0.5 * (a[k] - b[k])).filter(|r| r.t > 0.0).map(|r| r.t.ln()));
+            v.extend(quadratic(0.5 * (a[k] + b[k]), c[k] - val, 0.5 * (a[k] - b[k])).filter(|r| r.t > 0.0).map(|r| r.t.fm_ln()));
         }
     }
     v
@@ -317,10 +318,10 @@ pub(crate) fn section_to_result(sec: &Section, tol: &ModelTolerance, window: Opt
         Section::Hyperbola { center, main, other, a, b } => {
             let w = window.ok_or(GeomError::Invalid("an open conic section needs a window"))?;
             let reach = box_radius(w, *center);
-            let tau_max = ((reach / a.min(*b)).max(1.0) + 1.0).ln() + 2.0;
+            let tau_max = ((reach / a.min(*b)).max(1.0) + 1.0).fm_ln() + 2.0;
             let mut out = Vec::new();
             for sgn in [1.0f64, -1.0] {
-                let pt = |t: f64| *center + *main * (sgn * a * t.cosh()) + *other * (b * t.sinh());
+                let pt = |t: f64| *center + *main * (sgn * a * t.fm_cosh()) + *other * (b * t.fm_sinh());
                 if !keep(pt(0.0)) {
                     continue;
                 }
@@ -331,8 +332,8 @@ pub(crate) fn section_to_result(sec: &Section, tol: &ModelTolerance, window: Opt
                     for i in 0..n {
                         let (ta, tb) = (t0 + (t1 - t0) * i as f64 / n as f64, t0 + (t1 - t0) * (i + 1) as f64 / n as f64);
                         let (m, half) = (0.5 * (ta + tb), 0.5 * (tb - ta));
-                        let ch = half.cosh();
-                        let p1 = *center + *main * (sgn * a * m.cosh() / ch) + *other * (b * m.sinh() / ch);
+                        let ch = half.fm_cosh();
+                        let p1 = *center + *main * (sgn * a * m.fm_cosh() / ch) + *other * (b * m.fm_sinh() / ch);
                         let arc = conic_arc(pt(ta), p1, pt(tb), ch)?;
                         // Re-knot so the chain's knots are the conic parameter at the arc ends.
                         let reknot = NurbsCurve::new(2, vec![ta, ta, ta, tb, tb, tb], arc.control.clone(), arc.weights.clone())?;

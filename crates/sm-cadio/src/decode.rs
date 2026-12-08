@@ -1,5 +1,6 @@
 //! [`read_step`]: STEP bytes to a [`BrepModel`], independent of any topology store.
 
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
 
 use rayon::prelude::*;
@@ -698,7 +699,7 @@ fn pole_loop(surface: &sm_geom_api::SurfaceDef, pole: usize, loop_id: u64, tol: 
     };
     let local = sp.frame.to_local(vertices[pole].point);
     let r = sp.radius;
-    if local.x.hypot(local.y) > tol.max(1e-9 * r) {
+    if local.x.fm_hypot(local.y) > tol.max(1e-9 * r) {
         return Err(StepError::Unsupported { id: loop_id, entity: "VERTEX_LOOP away from a pole of the sphere".into() });
     }
     let north = local.z > 0.0;

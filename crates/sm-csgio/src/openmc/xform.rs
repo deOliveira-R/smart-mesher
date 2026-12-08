@@ -5,6 +5,7 @@
 //! applied. The IR wants the inverse (universe point to cell frame), `r = M^T u + t`.
 //! `M` comes from three angles `(phi, theta, psi)` in degrees, or from nine row-major entries.
 
+use sm_fmath::FMath;
 use super::{Ctx, invalid, numbers, unsupported};
 use crate::ImportError;
 use sm_core::{Transform, Vector3};
@@ -12,7 +13,7 @@ use sm_core::{Transform, Vector3};
 /// OpenMC's matrix for the angles (degrees): the product `Rz(-psi) Ry(-theta) Rx(-phi)`.
 fn from_angles(a: [f64; 3]) -> [[f64; 3]; 3] {
     let (p, t, s) = (-a[0].to_radians(), -a[1].to_radians(), -a[2].to_radians());
-    let (sp, cp, st, ct, ss, cs) = (p.sin(), p.cos(), t.sin(), t.cos(), s.sin(), s.cos());
+    let (sp, cp, st, ct, ss, cs) = (p.fm_sin(), p.fm_cos(), t.fm_sin(), t.fm_cos(), s.fm_sin(), s.fm_cos());
     [
         [ct * cs, -cp * ss + sp * st * cs, sp * ss + cp * st * cs],
         [ct * ss, cp * cs + sp * st * ss, -sp * cs + cp * st * ss],

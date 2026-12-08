@@ -8,6 +8,7 @@
 //! `Forward` sense, so the solid lies on the negative side and the surface normal points out of
 //! it: the positive side of the tool is the outside of the solid.
 
+use sm_fmath::FMath;
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use sm_core::{Aabb, EntityId, Point3};
@@ -314,7 +315,7 @@ fn cone<E: TopologyEdit + ?Sized>(
     apex_v: f64,
     zmax: f64,
 ) -> Result<Option<ToolBody>, BooleanError> {
-    let (sh, ch) = half.sin_cos();
+    let (sh, ch) = half.fm_sin_cos();
     let z_apex = apex_v * ch;
     if zmax <= z_apex {
         return Ok(None);

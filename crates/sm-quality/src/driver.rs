@@ -3,6 +3,7 @@
 //! Every per-cell value is written to its own slot of a pre-allocated column, so the result
 //! cannot depend on scheduling. Reductions use the fixed-chunk scheme of [`crate::stats`].
 
+use sm_fmath::FMath;
 use crate::error::{QualityError, Result};
 use crate::metric::{Context, Metric, eval};
 use crate::polyhedron;
@@ -418,7 +419,7 @@ pub fn validity(mesh: &dyn MeshRead, opts: &Options<'_>) -> Result<Validity> {
             }
             *slot = if mesh.cell_shape(cell) == CellShape::Polyhedron {
                 let (v, s, star) = polyhedron::validity_inputs(mesh, cell);
-                let scale = s.powf(1.5);
+                let scale = s.fm_powf(1.5);
                 if !(v.is_finite() && star.is_finite()) {
                     CellStatus::Degenerate
                 } else if v < -tol * scale || star < -tol {

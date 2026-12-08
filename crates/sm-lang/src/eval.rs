@@ -3,6 +3,7 @@
 //! Errors are `(code, message)` pairs; the interpreter attaches the span. Every float result is
 //! checked finite (`non-finite`), so no `NaN`/`inf` can reach an op record.
 
+use sm_fmath::FMath;
 use std::cmp::Ordering;
 use std::sync::Arc;
 
@@ -163,7 +164,7 @@ pub fn binop_lim(op: BinOp, l: &Val, r: &Val, max_len: usize) -> EvalRes<Val> {
                 a.checked_pow(e).map(Val::Int).ok_or(("overflow", "integer overflow in `**`".into()))
             }
             _ => match (as_f64(l), as_f64(r)) {
-                (Some(a), Some(b)) => finite(a.powf(b)),
+                (Some(a), Some(b)) => finite(a.fm_powf(b)),
                 _ => type_err(format!("cannot raise {} to {}", l.a_type(), r.a_type())),
             },
         },
@@ -407,18 +408,18 @@ pub fn call_builtin_lim(name: &str, args: &[Val], max_range: u64, max_len: usize
             }
         }
         "sqrt" => math1(f64::sqrt),
-        "sin" => math1(f64::sin),
-        "cos" => math1(f64::cos),
-        "tan" => math1(f64::tan),
-        "asin" => math1(f64::asin),
-        "acos" => math1(f64::acos),
-        "atan" => math1(f64::atan),
-        "exp" => math1(f64::exp),
-        "ln" => math1(f64::ln),
-        "log10" => math1(f64::log10),
+        "sin" => math1(<f64 as sm_fmath::FMath>::fm_sin),
+        "cos" => math1(<f64 as sm_fmath::FMath>::fm_cos),
+        "tan" => math1(<f64 as sm_fmath::FMath>::fm_tan),
+        "asin" => math1(<f64 as sm_fmath::FMath>::fm_asin),
+        "acos" => math1(<f64 as sm_fmath::FMath>::fm_acos),
+        "atan" => math1(<f64 as sm_fmath::FMath>::fm_atan),
+        "exp" => math1(<f64 as sm_fmath::FMath>::fm_exp),
+        "ln" => math1(<f64 as sm_fmath::FMath>::fm_ln),
+        "log10" => math1(<f64 as sm_fmath::FMath>::fm_log10),
         "atan2" => {
             arity(name, args, 2)?;
-            finite(want_num(name, &args[0])?.atan2(want_num(name, &args[1])?))
+            finite(want_num(name, &args[0])?.fm_atan2(want_num(name, &args[1])?))
         }
         "pow" => {
             arity(name, args, 2)?;

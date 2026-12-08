@@ -2,6 +2,7 @@
 //! function of the shape, the circle count and the wanted size, so the applicability score and
 //! `generate` agree: the score is the quality of the mesh `generate` would build.
 
+use sm_fmath::FMath;
 use crate::kernels::{AnnulusQuadParams, DiskParams, RingParams, ogrid_annulus_quad, ogrid_disk, ring};
 use crate::mesh::PlanarMesh;
 use sm_core::EntityId;
@@ -66,7 +67,7 @@ pub(crate) fn quality(mesh: &PlanarMesh) -> Quality {
         let (mut a, mut b) = (f64::INFINITY, 0.0f64);
         for i in 0..4 {
             let (p, r) = (mesh.nodes[q[i] as usize], mesh.nodes[q[(i + 1) % 4] as usize]);
-            let l = (p[0] - r[0]).hypot(p[1] - r[1]);
+            let l = (p[0] - r[0]).fm_hypot(p[1] - r[1]);
             a = a.min(l);
             b = b.max(l);
         }
@@ -136,7 +137,7 @@ fn candidates(k0: usize, rho: f64, rings: Option<usize>, ratio: Option<f64>) -> 
             None => {
                 v.push((k, 1.0));
                 if k >= 2 && (rho - 1.0).abs() > 0.05 {
-                    v.push((k, rho.powf((k - 1) as f64 / k as f64).clamp(1e-3, 1e3)));
+                    v.push((k, rho.fm_powf((k - 1) as f64 / k as f64).clamp(1e-3, 1e3)));
                 }
             }
         }

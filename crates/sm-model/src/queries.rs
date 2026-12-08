@@ -1,5 +1,6 @@
 //! Read-only queries: `topo.related`, `model.list`, `model.measure`.
 
+use sm_fmath::FMath;
 use core::f64::consts::{PI, TAU};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -228,9 +229,9 @@ fn whole_sphere(topo: &dyn TopologyView, f: EntityId) -> Option<(Point3, f64)> {
 /// Extreme angles of `c + a cos t x + b sin t y` along axis `i` inside `range`.
 fn ellipse_extremes(frame: &sm_geom_api::Frame, a: f64, b: f64, range: Interval, bb: &mut Aabb) {
     let axes = [(frame.x.x, frame.y.x), (frame.x.y, frame.y.y), (frame.x.z, frame.y.z)];
-    let eval = |t: f64| frame.origin + frame.x * (a * t.cos()) + frame.y * (b * t.sin());
+    let eval = |t: f64| frame.origin + frame.x * (a * t.fm_cos()) + frame.y * (b * t.fm_sin());
     for (xi, yi) in axes {
-        let t0 = (b * yi).atan2(a * xi);
+        let t0 = (b * yi).fm_atan2(a * xi);
         for t in [t0, t0 + PI] {
             let span = range.hi - range.lo;
             let dt = (t - range.lo).rem_euclid(TAU);

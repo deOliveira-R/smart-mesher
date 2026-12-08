@@ -4,6 +4,7 @@
 //! *not* the angle, except at the knots, which are placed at the arc ends so `t` equals the angle
 //! there. Compare shapes through the implicit form, projection or the knot parameters.
 
+use sm_fmath::FMath;
 use core::f64::consts::TAU;
 use sm_core::Point3;
 use sm_geom_api::{Circle, Cone, Cylinder, Ellipse, Frame, GeomError, Line, NurbsCurve, NurbsSurface, Sphere, Torus};
@@ -20,18 +21,18 @@ fn unit_arc(a0: f64, a1: f64) -> Result<ArcPoles, GeomError> {
     }
     let narcs = ((theta / core::f64::consts::FRAC_PI_2).ceil() as usize).max(1);
     let dtheta = theta / narcs as f64;
-    let w1 = (dtheta / 2.0).cos();
+    let w1 = (dtheta / 2.0).fm_cos();
     let mut pts = Vec::with_capacity(2 * narcs + 1);
-    let (s0, c0) = a0.sin_cos();
+    let (s0, c0) = a0.fm_sin_cos();
     // Tangent intersection distance factor: 1 / cos(dtheta / 2).
     let k = 1.0 / w1;
     pts.push((c0, s0, 1.0));
     let mut ang = a0;
     for _ in 0..narcs {
         let mid = ang + 0.5 * dtheta;
-        let (sm, cm) = mid.sin_cos();
+        let (sm, cm) = mid.fm_sin_cos();
         ang += dtheta;
-        let (s2, c2) = ang.sin_cos();
+        let (s2, c2) = ang.fm_sin_cos();
         pts.push((cm * k, sm * k, w1));
         pts.push((c2, s2, 1.0));
     }
@@ -124,7 +125,7 @@ pub fn cone_to_nurbs(c: &Cone, v0: f64, v1: f64) -> Result<NurbsSurface, GeomErr
     if !(v1 > v0 && v0.is_finite() && v1.is_finite() && v0 >= c.apex_v()) {
         return Err(GeomError::Invalid("cone patch needs v0 < v1 on the parametric nappe"));
     }
-    let (s, co) = c.half_angle.sin_cos();
+    let (s, co) = c.half_angle.fm_sin_cos();
     let at = |v: f64| (c.radius + v * s, v * co);
     revolve(&c.frame, &line_profile(at(v0), at(v1), v0, v1), 0.0, TAU)
 }
