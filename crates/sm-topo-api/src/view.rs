@@ -76,10 +76,22 @@ pub trait TopologyView: Send + Sync {
     /// virtual composite face (overlay) it is the shared carrier when every member resolves
     /// to the same surface handle with the same sense and that surface is not periodic
     /// (neither `u` nor `v`; judged on the whole surface domain, not on the span the composite
-    /// covers, so a half-cylinder composite is still periodic), so the composite can be meshed as one face through the
-    /// surface's own parametrization. `None` otherwise: members on different surfaces or
-    /// senses, a periodic carrier (pcurve synthesis and seams, ACR-V2b), or no surface.
+    /// covers, so a half-cylinder composite is still periodic), so the composite can be meshed
+    /// as one face through the surface's own parametrization. `None` otherwise: members on
+    /// different surfaces or senses, a periodic carrier (pcurve synthesis and seams, ACR-V2b),
+    /// or no surface.
     fn composite_surface(&self, face: EntityId) -> Option<SurfaceCarrier> {
+        match self.carrier(face) {
+            Carrier::Surface(sc) => Some(*sc),
+            _ => None,
+        }
+    }
+
+    /// The surface every member of `face` shares (same handle, same sense), periodic or not:
+    /// [`composite_surface`](Self::composite_surface) without the periodicity test. `None` if
+    /// the members differ or have no surface. Callers use it to tell a refusal on one periodic
+    /// surface from a mixed composite.
+    fn composite_shared_surface(&self, face: EntityId) -> Option<SurfaceCarrier> {
         match self.carrier(face) {
             Carrier::Surface(sc) => Some(*sc),
             _ => None,

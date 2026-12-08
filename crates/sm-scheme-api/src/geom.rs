@@ -182,10 +182,19 @@ pub fn face_normal(t: &dyn TopologyView, f: EntityId, p: Point3) -> Result<Vecto
     if matches!(t.carrier(f), Carrier::Composite(_))
         && !matches!(t.face_plane(f, t.tolerance().linear), Ok(Some(_)))
     {
-        return Err(SchemeError::Input(format!(
-            "face {f}: composite is not planar and has no single non-periodic surface \
-             (composites on one periodic surface are not supported yet)"
-        )));
+        // The periodic wording only when every member shares one periodic surface handle.
+        let periodic = t.composite_shared_surface(f).and_then(|sc| t.shapes().surface(sc.surface)).is_some_and(|s| {
+            let d = s.domain();
+            d.u.is_periodic() || d.v.is_periodic()
+        });
+        return Err(SchemeError::Input(if periodic {
+            format!(
+                "face {f}: composite is not planar and has no single non-periodic surface \
+                 (composites on one periodic surface are not supported yet)"
+            )
+        } else {
+            format!("face {f}: composite is not planar and has no shared surface")
+        }));
     }
     Ok(n)
 }

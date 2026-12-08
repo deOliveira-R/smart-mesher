@@ -468,19 +468,7 @@ fn format_of(path: &Path) -> Result<ExportFormat, SessionError> {
 }
 
 fn parse_format(s: &str) -> Result<ExportFormat, SessionError> {
-    const ALL: [ExportFormat; 10] = [
-        ExportFormat::Smsh,
-        ExportFormat::Vtu,
-        ExportFormat::Exodus,
-        ExportFormat::Openfoam,
-        ExportFormat::Dagmc,
-        ExportFormat::Gmsh,
-        ExportFormat::Smrt,
-        ExportFormat::Fluent,
-        ExportFormat::Cgns,
-        ExportFormat::Abaqus,
-    ];
-    ALL.into_iter().find(|f| f.name() == s).ok_or_else(|| {
+    ExportFormat::from_name(s).ok_or_else(|| {
         SessionError::bad_request(format!(
             "unknown export format `{s}` (expected `smsh`, `vtu`, `exodus`, `openfoam`, `dagmc`, `gmsh`, `smrt`, `fluent`, `cgns` or `abaqus`)"
         ))

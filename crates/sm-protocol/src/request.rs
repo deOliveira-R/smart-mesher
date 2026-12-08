@@ -44,6 +44,25 @@ pub enum ExportFormat {
 }
 
 impl ExportFormat {
+    /// Every format, in declaration order (the one table for name lookups).
+    pub const ALL: [ExportFormat; 10] = [
+        Self::Smsh,
+        Self::Vtu,
+        Self::Exodus,
+        Self::Openfoam,
+        Self::Dagmc,
+        Self::Gmsh,
+        Self::Smrt,
+        Self::Fluent,
+        Self::Cgns,
+        Self::Abaqus,
+    ];
+
+    /// The format with wire name `name` (exact, lower case), if any.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|f| f.name() == name)
+    }
+
     /// The wire name (the serde spelling), for example `"fluent"`.
     pub fn name(self) -> &'static str {
         match self {
@@ -370,5 +389,43 @@ impl Request {
     /// input with `Envelope::parse`, not with this schema.
     pub fn json_schema() -> Value {
         serde_json::to_value(schemars::schema_for!(Request)).unwrap_or(Value::Null)
+    }
+}
+
+#[cfg(test)]
+mod export_format_table_tests {
+    use super::ExportFormat;
+
+    /// Exhaustive without a wildcard: a new variant fails to compile here until `ALL` is updated.
+    fn index(f: ExportFormat) -> usize {
+        match f {
+            ExportFormat::Smsh => 0,
+            ExportFormat::Vtu => 1,
+            ExportFormat::Exodus => 2,
+            ExportFormat::Openfoam => 3,
+            ExportFormat::Dagmc => 4,
+            ExportFormat::Gmsh => 5,
+            ExportFormat::Smrt => 6,
+            ExportFormat::Fluent => 7,
+            ExportFormat::Cgns => 8,
+            ExportFormat::Abaqus => 9,
+        }
+    }
+
+    #[test]
+    fn all_lists_every_variant_once_in_order() {
+        for (i, f) in ExportFormat::ALL.into_iter().enumerate() {
+            assert_eq!(index(f), i, "{f:?}");
+        }
+    }
+
+    #[test]
+    fn every_name_round_trips_and_matches_serde() {
+        for f in ExportFormat::ALL {
+            assert_eq!(ExportFormat::from_name(f.name()), Some(f));
+            assert_eq!(serde_json::to_string(&f).unwrap(), format!("\"{}\"", f.name()));
+        }
+        assert_eq!(ExportFormat::from_name("Smsh"), None);
+        assert_eq!(ExportFormat::from_name("nope"), None);
     }
 }

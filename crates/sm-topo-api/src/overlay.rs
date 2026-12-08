@@ -2018,7 +2018,7 @@ impl TopologyView for Overlay {
         Overlay::edge_sampler(self, edge)
     }
 
-    fn composite_surface(&self, face: EntityId) -> Option<SurfaceCarrier> {
+    fn composite_shared_surface(&self, face: EntityId) -> Option<SurfaceCarrier> {
         // `carrier` answers `None` for a hidden cell, so a hidden member is not a face of the view.
         match self.carrier(face) {
             Carrier::Surface(sc) => Some(*sc),
@@ -2030,11 +2030,19 @@ impl TopologyView for Overlay {
                         return None;
                     }
                 }
-                let d = self.shapes().surface(first.surface)?.domain();
-                (!d.u.is_periodic() && !d.v.is_periodic()).then_some(first)
+                Some(first)
             }
             _ => None,
         }
+    }
+
+    fn composite_surface(&self, face: EntityId) -> Option<SurfaceCarrier> {
+        let sc = self.composite_shared_surface(face)?;
+        if matches!(self.carrier(face), Carrier::Composite(_)) {
+            let d = self.shapes().surface(sc.surface)?.domain();
+            return (!d.u.is_periodic() && !d.v.is_periodic()).then_some(sc);
+        }
+        Some(sc)
     }
 
     fn pcurve(&self, k: CoedgeKey) -> Option<&PCurve> {

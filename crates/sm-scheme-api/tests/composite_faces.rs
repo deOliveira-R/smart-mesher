@@ -124,16 +124,18 @@ fn two_quads(surfs: [SurfaceDef; 2], bend: bool) -> (Overlay, EntityId) {
             0.0
         }
     };
-    composite_of(p.map(|q| (q.0, q.1, z(q))), surfs, false)
+    composite_of(p.map(|q| (q.0, q.1, z(q))), surfs, false, false)
 }
 
 /// Two faces over six corner points (`0 1 2 / 5 4 3` rows, shared edge `1-4`), as a composite.
 /// Edges are straight lines, except with `arcs` an edge between two points of equal height on
 /// the unit cylinder is its circular arc (so every member is consistent with a cylinder carrier).
+/// With `one_handle` both faces use the first surface handle (`surfs[1]` is ignored).
 fn composite_of(
     p: [(f64, f64, f64); 6],
     surfs: [SurfaceDef; 2],
     arcs: bool,
+    one_handle: bool,
 ) -> (Overlay, EntityId) {
     let mut t = CellComplex::new();
     let faces = with_op(&mut t, OpId(1), |t| {
@@ -188,6 +190,9 @@ fn composite_of(
                 sense: Sense::Forward,
             });
         }
+        if one_handle {
+            sc[1] = sc[0];
+        }
         let f = |i: usize, fwd: bool| CoedgeSpec {
             edge: e[i],
             sense: if fwd { Sense::Forward } else { Sense::Reversed },
@@ -202,10 +207,10 @@ fn composite_of(
     (ov, vf)
 }
 
-/// A quarter cylinder (r = 1, angle 0..pi/2, z 0..2) on ONE cylinder handle, split at z = 1
+/// A quarter cylinder (r = 1, angle 0..pi/2, z 0..2) on one cylinder handle (or two equal ones), split at z = 1
 /// into two faces and composited. Its six corners lie on the plane x + y = 1, so an outline-only
 /// planarity test would wrongly accept it.
-fn cylinder_composite() -> (Overlay, EntityId) {
+fn cylinder_composite(one_handle: bool) -> (Overlay, EntityId) {
     let cyl =
         SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), 1.0).unwrap());
     let p = [
@@ -216,7 +221,7 @@ fn cylinder_composite() -> (Overlay, EntityId) {
         (1.0, 0.0, 1.0),
         (1.0, 0.0, 0.0),
     ];
-    let (ov, vf) = composite_of(p, [cyl.clone(), cyl], true);
+    let (ov, vf) = composite_of(p, [cyl.clone(), cyl], true, one_handle);
     // The corners really are coplanar (and on the cylinder).
     for q in p {
         assert!((q.0 + q.1 - 1.0).abs() < 1e-15 && (q.0 * q.0 + q.1 * q.1 - 1.0).abs() < 1e-15);
@@ -247,7 +252,8 @@ fn non_planar_mixed_composite_is_refused() {
         assert_eq!(ov.composite_surface(vf), None);
         match geom::face_normal(&ov, vf, Point3::new(1.0, 0.5, 0.0)) {
             Err(SchemeError::Input(m)) => {
-                assert!(m.contains("not planar") && !m.contains("V2b"), "{m}")
+                assert!(m.contains("not planar") && !m.contains("V2b"), "{m}");
+                assert!(m.contains("no shared surface") && !m.contains("periodic"), "{m}");
             }
             other => panic!("expected a typed refusal, got {other:?}"),
         }
@@ -255,13 +261,27 @@ fn non_planar_mixed_composite_is_refused() {
 }
 
 #[test]
+fn equal_cylinders_on_two_handles_are_a_mixed_composite() {
+    // Two handles: no shared surface, so the periodic wording does not apply.
+    let (ov, vf) = cylinder_composite(false);
+    assert_eq!(ov.composite_surface(vf), None);
+    match geom::face_normal(&ov, vf, Point3::new(1.0, 0.0, 0.5)) {
+        Err(SchemeError::Input(m)) => {
+            assert!(m.contains("no shared surface") && !m.contains("periodic"), "{m}")
+        }
+        other => panic!("expected a typed refusal, got {other:?}"),
+    }
+}
+
+#[test]
 fn periodic_composite_is_refused_not_guessed() {
-    let (ov, vf) = cylinder_composite();
+    let (ov, vf) = cylinder_composite(true);
     assert_eq!(ov.composite_surface(vf), None);
     // face_normal: typed refusal (curved members, whatever the corners say), not the Newell chord-plane normal (-0.7, -0.7, 0).
     match geom::face_normal(&ov, vf, Point3::new(1.0, 0.0, 0.5)) {
         Err(SchemeError::Input(m)) => {
-            assert!(m.contains("not planar") && !m.contains("V2b"), "{m}")
+            assert!(m.contains("not planar") && !m.contains("V2b"), "{m}");
+            assert!(m.contains("composites on one periodic surface are not supported yet"), "{m}");
         }
         other => panic!("expected a typed refusal, got {other:?}"),
     }
