@@ -94,7 +94,7 @@ fn edge_infos(view: &dyn TopologyView, f: EntityId) -> Vec<EdgeInfo<'_>> {
 fn foot_dist(c: &dyn ParametricCurve, lo: f64, hi: f64, p: Point3) -> f64 {
     let Ok(pr) = c.project(p, None) else { return f64::INFINITY };
     let slack = 1e-9 * (hi - lo);
-    let inside = |t: f64| t >= lo - slack && t <= hi + slack;
+    let inside = |t: f64| t > lo + slack && t < hi - slack;
     if inside(pr.t) || c.domain().period.is_some_and(|q| inside(pr.t + q) || inside(pr.t - q)) { pr.distance } else { f64::INFINITY }
 }
 

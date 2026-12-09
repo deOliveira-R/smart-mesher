@@ -259,3 +259,35 @@ fn regular_polygons_are_as_wide_as_their_apothems() {
         assert_eq!(t.size(o), c.size(o));
     }
 }
+
+fn assert_wide_and_curvature(pts: &[(f64, f64)], probe: Point3, name: &str) {
+    let (topo, f) = polygon(pts);
+    let w = face_width(&topo, f).expect("width");
+    assert!(w >= 1.0 - 1e-4 - 1e-9, "{name}: {w}");
+    let t = geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": 0.25 })));
+    let c = geo(&topo, &[f], &func("curvature", json!({ "tol": 0.01, "h_max": 0.5 })));
+    assert_eq!(t.size(probe), c.size(probe), "{name}");
+}
+
+#[test]
+fn corner_notch_does_not_make_a_wide_square_thin() {
+    // 1 x 1 square with a 1e-4 square notch at the (0, 0) corner: the notch edges end exactly
+    // on the opposite sides' end points, which must not count as feet.
+    let e = 1e-4;
+    let pts = [(e, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, e), (e, e)];
+    assert_wide_and_curvature(&pts, Point3::new(0.5, 0.5, 0.0), "notch");
+}
+
+#[test]
+fn l_shaped_step_side_keeps_its_width() {
+    // L-shape whose short step edge (length 1e-4) sits at a reflex corner.
+    let pts = [(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (1e-4, 2.0), (1e-4, 1.0), (0.0, 1.0)];
+    assert_wide_and_curvature(&pts, Point3::new(0.6, 0.5, 0.0), "L");
+}
+
+#[test]
+fn genuine_sliver_keeps_its_width() {
+    let (topo, f) = polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1e-4), (0.0, 1e-4)]);
+    let w = face_width(&topo, f).expect("width");
+    assert!((w - 1e-4).abs() < 1e-12, "{w}");
+}
