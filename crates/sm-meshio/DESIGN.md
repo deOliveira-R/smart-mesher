@@ -152,8 +152,9 @@ four volume types in the corner order the mesh IR already uses (checked against 
 for tet, hex, wedge and pyramid, and by Gmsh itself); boundary and interface faces on a `TopoFace`
 become triangles and quads; classified edges and vertices become lines and points. Polyhedra follow
 `PolyPolicy` (default `Error`, hint `use openfoam, vtu or exodus`; `Decompose` into tetrahedra around
-cell and face centroids, only where every neighbour across a polygonal face is decomposed too;
-`Drop`). ASCII reals are shortest round-trip, binary is little endian `size_t` 8.
+cell and face centroids, only where every neighbour across a polygonal face is decomposed too,
+and refused with `InvertedDecomposition` (no bytes written) when a fan tetrahedron has volume
+<= 0, i.e. the cell is not star-shaped about its centroid; `Drop`). ASCII reals are shortest round-trip, binary is little endian `size_t` 8.
 
 ## Determinism
 

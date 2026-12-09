@@ -281,19 +281,39 @@ fn faces_follow_the_right_hand_rule_toward_c0() {
 
 #[test]
 fn a_file_with_every_face_reversed_is_caught() {
-    let f = hex_block_2x2x2().unwrap();
-    let (text, r) = write(&f.mesh, &FluentOptions::default());
-    let mut p = check_fixture(&f, &text, &r);
-    // Swap c0 and c1 on interior faces and reverse boundary loops: every orientation flips.
-    for (_, l, c0, c1) in p.faces.iter_mut() {
-        if *c1 != 0 {
-            std::mem::swap(c0, c1);
-        } else {
-            l.reverse();
+    // Hex (quad lines), mixed and polygon-face meshes (polyhedral duals, a hexagonal prism).
+    let fixtures = [
+        hex_block_2x2x2().unwrap(),
+        mixed_transition().unwrap(),
+        hexagonal_prism(1.0, 1.0).unwrap(),
+        dual_patch().unwrap(),
+        truncated_octahedron().unwrap(),
+    ];
+    for f in fixtures {
+        let (text, r) = write(&f.mesh, &FluentOptions::default());
+        let mut p = check_fixture(&f, &text, &r);
+        // Swap c0 and c1 on interior faces and reverse boundary loops: every orientation flips.
+        for (_, l, c0, c1) in p.faces.iter_mut() {
+            if *c1 != 0 {
+                std::mem::swap(c0, c1);
+            } else {
+                l.reverse();
+            }
         }
+        let (vol, _) = volumes(&p);
+        assert!(vol.iter().all(|v| *v < 0.0), "a reversed file has negative volumes: {vol:?}");
     }
-    let (vol, _) = volumes(&p);
-    assert!(vol.iter().all(|v| *v < 0.0), "a reversed file has negative volumes: {vol:?}");
+}
+
+#[test]
+fn name_changed_reports_the_original_name_not_the_foam_sanitized_one() {
+    let mut alloc = SerialAlloc::new();
+    let mut m = hex_block([2, 1, 1], [0.5; 3], &mut alloc).unwrap();
+    MeshEdit::add_set(&mut m, "Fuel Pin", SetMembers::Cells(vec![CellIx::new(0)]), &mut alloc).unwrap();
+    let (_, r) = write(&m, &FluentOptions::default());
+    let d: Vec<_> = r.loss.items.iter().filter(|i| i.code == "fluent.name_changed").map(|i| i.detail.as_str()).collect();
+    assert!(d.contains(&"'Fuel Pin' -> 'fuel_pin'"), "{d:?}");
+    assert!(d.iter().all(|x| !x.contains("Fuel_Pin")), "{d:?}");
 }
 
 #[test]
@@ -346,7 +366,7 @@ fn cell_zones_renumber_cells_and_overlaps_and_loose_cells_are_reported() {
     assert_eq!(zs, [("odd", 1, 3), ("low_zone", 4, 2), ("fluid", 6, 3)]);
     assert_eq!(r.loss.get("fluent.cell_zone_overlap").unwrap().count, 2);
     assert_eq!(r.loss.get("fluent.default_cell_zone").unwrap().count, 3);
-    assert!(r.loss.items.iter().any(|i| i.code == "fluent.name_changed" && i.detail == "'Low_zone' -> 'low_zone'"));
+    assert!(r.loss.items.iter().any(|i| i.code == "fluent.name_changed" && i.detail == "'Low zone' -> 'low_zone'"));
     // Volumes follow the renumbering: every cell is 1/8, whatever the zone.
     let p = parse(&text);
     let (vol, close) = volumes(&p);

@@ -403,26 +403,37 @@ pub fn write_abaqus(mesh: &dyn MeshRead, o: &AbaqusOptions, w: &mut dyn Write) -
                         continue;
                     };
                     let fv = mesh.face_vertices(f);
-                    fnodes.extend(fv.iter().filter(|v| v.get() < nv).map(|v| v.0 + 1));
-                    if let Some(&fc) = face_centre.get(&f.0) {
-                        fnodes.push(fc + 1);
-                    }
                     let c = cell.get();
-                    if state[c] == 1 {
-                        face_dropped += 1;
+                    // NSET nodes are taken only for faces that reach the SURFACE.
+                    let kept = if state[c] == 1 {
+                        false
                     } else if state[c] == 2 {
                         match fan.get(&(c as u32, f.0)) {
-                            Some(ids) => entries.extend(ids.iter().map(|&i| (i, 1u8))),
-                            None => face_dropped += 1,
+                            Some(ids) => {
+                                entries.extend(ids.iter().map(|&i| (i, 1u8)));
+                                true
+                            }
+                            None => false,
                         }
                     } else {
                         let r = rec[c].0 as usize;
                         let mut vs: Vec<u32> = fv.iter().map(|v| v.0).collect();
                         vs.sort_unstable();
                         match local_face(el.kind[r], el.nodes(r), &vs) {
-                            Some(sn) => entries.push((el.id[r], sn)),
-                            None => face_dropped += 1,
+                            Some(sn) => {
+                                entries.push((el.id[r], sn));
+                                true
+                            }
+                            None => false,
                         }
+                    };
+                    if kept {
+                        fnodes.extend(fv.iter().filter(|v| v.get() < nv).map(|v| v.0 + 1));
+                        if let Some(&fc) = face_centre.get(&f.0) {
+                            fnodes.push(fc + 1);
+                        }
+                    } else {
+                        face_dropped += 1;
                     }
                 }
                 if entries.is_empty() {
