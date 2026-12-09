@@ -233,6 +233,7 @@ pub fn webcut<E: TopologyEdit + ?Sized>(
         for (e, _) in &applied.cut_edges {
             cut_edges.insert(*e);
         }
+        drop_dangling(topo, &applied, &mut cut_edges)?;
         let caps = match &tool_def {
             SurfaceDef::Plane(pl) => build_plane_caps(topo, &cut_edges, pl, tool_handle)?,
             SurfaceDef::Cylinder(cy) => build_cylinder_caps(topo, &mut cut_edges, cy, tool_handle)?,
@@ -1134,7 +1135,8 @@ fn build_cylinder_caps<E: TopologyEdit + ?Sized>(
             "the tool cuts the volume in an odd number of loops around the cylinder: it does not separate it",
         ));
     }
-    for pair in bands.chunks(2) {
+    let patches = classify_patches(&*topo, &loops, &contractible, &bands, &frame)?;
+    for (pi, pair) in bands.chunks(2).enumerate() {
         let (lo, hi) = (&pair[0], &pair[1]);
         let mut a = rotate_to_start(&*topo, &loops[lo.1], lo.2)?;
         let mut b = rotate_to_start(&*topo, &loops[hi.1], hi.2)?;
@@ -1161,13 +1163,151 @@ fn build_cylinder_caps<E: TopologyEdit + ?Sized>(
         ring.push(CoedgeSpec { edge: seam, sense: Sense::Forward });
         ring.extend(b.edges.iter().copied());
         ring.push(CoedgeSpec { edge: seam, sense: Sense::Reversed });
-        let cap = topo.make_face(&[&ring], Some(SurfaceCarrier { surface: tool, sense: Sense::Forward }))?;
+        // Non-wrapping loops inside the band region are holes of the cap.
+        let holes: Vec<&Vec<CoedgeSpec>> = patches.iter().filter(|p| p.hole_of_band == Some(pi)).map(|p| &p.ring).collect();
+        let mut rings: Vec<&[CoedgeSpec]> = vec![ring.as_slice()];
+        rings.extend(holes.iter().map(|r| r.as_slice()));
+        let cap = topo.make_face(&rings, Some(SurfaceCarrier { surface: tool, sense: Sense::Forward }))?;
         caps.push(cap);
     }
-    if !contractible.is_empty() {
-        return Err(BooleanError::Unsupported("the cylinder tool cuts a patch that does not wrap around it (not available yet)"));
+    // Patches: a cap bounded by one non-wrapping loop (and the loops nested in it as holes).
+    for p in patches.iter().filter(|p| p.is_cap) {
+        let mut rings: Vec<&[CoedgeSpec]> = vec![p.ring.as_slice()];
+        rings.extend(patches.iter().filter(|q| q.parent == Some(p.index) && !q.is_cap).map(|q| q.ring.as_slice()));
+        let cap = topo.make_face(&rings, Some(SurfaceCarrier { surface: tool, sense: Sense::Forward }))?;
+        caps.push(cap);
     }
     Ok(caps)
+}
+
+/// A cut curve that runs along an existing face boundary (a neighbour was cut by the same tool
+/// first) can come with a stretch beyond the boundary's ends: a new edge no face uses. Remove
+/// those edges (and the vertices only they use) so they do not branch the cut loops.
+fn drop_dangling<E: TopologyEdit + ?Sized>(
+    topo: &mut E,
+    applied: &arrange::Applied,
+    cut_edges: &mut BTreeSet<EntityId>,
+) -> Result<(), BooleanError> {
+    let dangling: Vec<EntityId> = applied.new_edges.iter().copied().filter(|&e| topo.coboundary(e).is_empty()).collect();
+    for &e in &dangling {
+        cut_edges.remove(&e);
+        topo.kill(e)?;
+    }
+    for &v in &applied.new_vertices {
+        if topo.coboundary(v).is_empty() {
+            topo.kill(v)?;
+        }
+    }
+    Ok(())
+}
+
+/// A loop of the cut that does not wrap around the cylinder.
+struct Patch {
+    /// Index into the loop list.
+    index: usize,
+    /// Parent patch (smallest enclosing non-wrapping loop).
+    parent: Option<usize>,
+    /// Outer boundary of a cap (otherwise a hole of the cap around it).
+    is_cap: bool,
+    /// Pair of wrapping bands (index into the band pairs) whose cap this loop is a hole of.
+    hole_of_band: Option<usize>,
+    /// The loop oriented for its use: counter-clockwise in `(u, v)` for a cap, clockwise for a hole.
+    ring: Vec<CoedgeSpec>,
+}
+
+type Trace = Vec<(f64, f64, Point3, usize, f64)>;
+
+fn uv_polygon(tr: &Trace) -> Vec<[f64; 2]> {
+    tr.iter().map(|t| [t.0, t.1]).collect()
+}
+
+/// `v` of every crossing of the vertical line at `u` (mod 2 pi) with the closed trace `tr`.
+fn crossings_at(tr: &Trace, u: f64) -> Vec<f64> {
+    use core::f64::consts::TAU;
+    let (Some(first), Some(last)) = (tr.first(), tr.last()) else {
+        return Vec::new();
+    };
+    let mut closing = first.0 - last.0;
+    closing -= TAU * (closing / TAU).round();
+    let mut pts: Vec<[f64; 2]> = uv_polygon(tr);
+    pts.push([last.0 + closing, first.1]);
+    let mut out = Vec::new();
+    for w in pts.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if a[0] == b[0] {
+            continue;
+        }
+        let (lo, hi) = (a[0].min(b[0]), a[0].max(b[0]));
+        for k in -4..=4 {
+            let x = u + TAU * f64::from(k);
+            if x >= lo && x < hi {
+                out.push(a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]));
+            }
+        }
+    }
+    out
+}
+
+/// Is the point `q` inside the polygon `poly` of a trace, up to a whole number of turns in `u`?
+fn in_trace(poly: &[[f64; 2]], q: [f64; 2]) -> bool {
+    (-4..=4).any(|k| point_in_polygon(poly, [q[0] + core::f64::consts::TAU * f64::from(k), q[1]]))
+}
+
+/// Does the trace pass `u = 0` (mod 2 pi), where the seam of a band cap runs?
+fn crosses_seam(tr: &Trace) -> bool {
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for t in tr {
+        lo = lo.min(t.0);
+        hi = hi.max(t.0);
+    }
+    (lo / core::f64::consts::TAU).floor() != (hi / core::f64::consts::TAU).floor()
+}
+
+/// Orient the non-wrapping loops of a cylinder cut and decide which are cap outlines and which
+/// holes. The region of the cylinder inside the volume is the one with an odd number of loops
+/// between it and `v = +inf`.
+fn classify_patches<E: TopologyEdit + ?Sized>(
+    topo: &E,
+    loops: &[Loop],
+    contractible: &[usize],
+    bands: &[(f64, usize, EntityId)],
+    frame: &Frame,
+) -> Result<Vec<Patch>, BooleanError> {
+    let traces: Vec<Trace> = contractible.iter().map(|&i| cyl_trace(topo, &loops[i], frame)).collect();
+    let polys: Vec<Vec<[f64; 2]>> = traces.iter().map(uv_polygon).collect();
+    let areas: Vec<f64> = polys.iter().map(|p| crate::poly2::signed_area(p)).collect();
+    let band_traces: Vec<Trace> = bands.iter().map(|b| cyl_trace(topo, &loops[b.1], frame)).collect();
+    let n = contractible.len();
+    let mut out = Vec::with_capacity(n);
+    let mut parent: Vec<Option<usize>> = vec![None; n];
+    let mut depth = vec![0usize; n];
+    for i in 0..n {
+        let probe = polys[i][0];
+        let mut cont: Vec<usize> = (0..n).filter(|&j| j != i && areas[j].abs() > areas[i].abs() && in_trace(&polys[j], probe)).collect();
+        cont.sort_by(|&a, &b| areas[a].abs().total_cmp(&areas[b].abs()));
+        depth[i] = cont.len();
+        parent[i] = cont.first().copied();
+    }
+    for i in 0..n {
+        let probe = polys[i][0];
+        // Wrapping loops above the probe: each one adds a crossing on the way to `v = +inf`.
+        let above: Vec<bool> = band_traces.iter().map(|t| crossings_at(t, probe[0]).iter().any(|&v| v > probe[1])).collect();
+        let n_above = above.iter().filter(|&&a| a).count();
+        let in_band = n_above % 2 == 1;
+        // Band pairs are (0,1), (2,3), ...: the loop is in the pair of the first band above it.
+        let pair = above.iter().position(|&a| a).map(|k| k / 2);
+        let is_cap = (usize::from(in_band) + depth[i]).is_multiple_of(2);
+        let hole_of_band = if !is_cap && depth[i] == 0 { pair } else { None };
+        if hole_of_band.is_some() && crosses_seam(&traces[i]) {
+            return Err(BooleanError::Unsupported("a non-wrapping cut loop inside a wrapping cap crosses the seam of the cylinder"));
+        }
+        // A cap outline runs counter-clockwise in (u, v), a hole clockwise.
+        let lp = &loops[contractible[i]];
+        let ccw = areas[i] >= 0.0;
+        let ring = if ccw == is_cap { lp.edges.clone() } else { reversed(lp).edges };
+        out.push(Patch { index: i, parent: parent[i], is_cap, hole_of_band, ring });
+    }
+    Ok(out)
 }
 
 /// Cubit `nomerge` for one cap: the volume on the cap's right gets its own copy of the face, of
