@@ -65,7 +65,7 @@ class MeshOps:
         """`mesh.refine_local`: split the selected hexes of a volume mesh into 8 (or 64, 512 with `levels`) children and keep the mesh conformal without transition elements: a neighbour that meets a refined cell gains the split sub-faces of the shared face and the hanging edge nodes on its other faces, and becomes a polyhedron (the OpenFOAM `hexRef8` idea, native here because the cell is a polyhedron). The 3x3x3 block with its centre hex refined gives 8 children, 6 face neighbours with 9 faces each (4 of their side faces become 5-vertex polygons), 12 edge neighbours with 6 faces (2 of them 5-vertex), 8 untouched corner hexes and `64 + 19` vertices.
         Output `mesh` (many, Mesh): the locally refined mesh"""
 
-    def run(self, *, targets: Sequence[EntityId | str]) -> ApplyResult:
+    def run(self, *, conform: Mapping[str, Any] | None = ..., targets: Sequence[EntityId | str]) -> ApplyResult:
         """`mesh.run`: mesh whole volumes, or faces only, with the driver and store the result as one mesh.
         Output `mesh` (one, Mesh): the new mesh"""
 
@@ -77,6 +77,10 @@ class MeshOps:
 
     def smooth(self, *, entities: Sequence[EntityId | str] | None = ..., fix_boundary: bool | None = ..., guard_floor: float | None = ..., iterations: int | None = ..., mesh: EntityId | str, method: Mapping[str, Any], schedule: Literal['jacobi', 'colored'] | None = ..., set: str | None = ..., tolerance: float | None = ...) -> ApplyResult:
         """`mesh.smooth`: smooth the nodes of a mesh in place (the mesh keeps its ids; no id is minted or retired). Boundary nodes stay on their curves and surfaces, vertices never move, and the guard refuses any move that makes an incident cell worse than `min(its ScaledJacobian, guard_floor)` or turns a positive volume non-positive."""
+
+    def sweep_order(self, *, directions: Sequence[Sequence[float]] | None = ..., graze_tol: float | None = ..., mesh: EntityId | str, quadrature: Mapping[str, Any] | None = ...) -> ApplyResult:
+        """`mesh.sweep_order`: per-direction sweep levels and cycle data as cell tags on a copy of a mesh.
+        Output `mesh` (one, Mesh): the mesh copy with the sweep tags"""
 
     def thex(self, *, keep_source: bool | None = ..., mesh: EntityId | str, project: bool | None = ...) -> ApplyResult:
         """`mesh.thex`: convert a tetrahedral mesh into a hexahedral one, every tet into 4 hexes (one per corner, joining the corner, its 3 edge midpoints, 3 face centres and the tet centroid).
