@@ -295,14 +295,6 @@ rings is a sub-set of it and the other elements need a (possibly empty-looking) 
   element centre of a 7x7, six vertex directions and +-1e-15..1e-6 rad off them, closed-form totals, no
   ray lost or carried beyond the footprint) and
   `tests/hex_world.rs::vertex_ties_follow_the_documented_rule` (the ordering).
-* **Mesh leaves and nested lattices (W5 H5-RT).** `tests/hex_graze_mesh.rs` builds the grazing cases from
-  `sm-rt-api` types alone: mesh-leaf hexagonal prisms, both orientations, directly and in a nested `Rect`
-  stack (layers 0 and 1, and the wall between them). A ray through centres perpendicular to a flat pair
-  crosses `n` cells with chord `p` (1e-12 p). On the line of a vertical edge of a pointy-top lattice the ray
-  alternates a grazing segment of length `s = p / sqrt 3` with an interior vertex-to-vertex chord `2 s`; `2 m`
-  rows sum to `3 m s`. Over 1e4 seeded rays per world the grazing segment is always reported in the
-  upper-`q` element of the two sharing the edge (descending `(r, q)`), the element of the ray displaced
-  `1e-9 p` to that side; every step is longer than `tol.linear` and a run ends in at most `3 n` steps.
 * **z-wall of a stack.** A ray with `|dz| <= 1e-9` on the wall between two layers is in both, and each
   leaf's tie on its z plane is a hashed direction. Two rules keep it in one layer: the locate rules on
   the point with the direction nudged (`dz = 1e-8`) into the candidate's layer, so the first candidate in
@@ -766,12 +758,6 @@ Release build, `cargo run --release -p sm-rt --example bench_rt 100`, CPU:
 The large-mesh step rate is bound by cache misses (the cells of a ray are not neighbours in
 memory); a cell-local copy of the planes made the cache-resident case 25 % faster but cost 45 %
 more memory and did not change the large case, so it was dropped.
-
-**W4-RT-TIDY rays/s.** The graze/hop changes of W4-RT-TIDY (`cb6d6a4`) were measured against their parent
-(`33efd2c`) with `smrt-bench` (P2 and H1, 1 and 4 threads, 3 interleaved runs each): over 56 cells the
-change lies between -2.3 % and +2.9 % with scattered signs, run-to-run spreads up to 17.5 %. The result is
-**no slowdown resolvable at host load 11 to 28** (`docs/design/w4/int/bench-smoke.md`), not "no slowdown". A
-tighter claim needs the idle x86_64 machine (W4 ruling D6).
 
 ## Deferred (W3b) and not done
 
