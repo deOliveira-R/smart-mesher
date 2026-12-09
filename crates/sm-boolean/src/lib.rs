@@ -18,6 +18,7 @@ pub mod boolean;
 mod bvh;
 mod cc;
 mod copy;
+pub mod defeature;
 pub mod error;
 mod faceclass;
 mod geo;
@@ -73,6 +74,7 @@ impl Plugin for BooleanPlugin {
         registry.register::<ops::WebcutCylinder>()?;
         registry.register::<ops::Regularize>()?;
         registry.register::<ops::Heal>()?;
+        registry.register::<defeature::Defeature>()?;
         registry.register::<subdivide::SubdividePin>()?;
         registry.register_query::<ops::MergeCheck>()?;
         registry.register_query::<ops::HealCheck>()?;
