@@ -428,7 +428,7 @@ pub(crate) fn write(
             smrt(state, named, &regions_option("smrt", m)?)
         }
         // A format without a write arm is refused, never written as another format. The variants
-        // are named so a new one fails to compile here until it is written or listed.
+        // are listed here for readability; the wildcard below catches any added later.
         other @ (ExportFormat::Smsh | ExportFormat::Vtu | ExportFormat::Exodus | ExportFormat::Openfoam) => {
             Err(SessionError::new("format-not-implemented", format!("export format `{}` is not implemented yet", other.name())))
         }

@@ -92,9 +92,15 @@ fn session_commands_reach_the_host_with_exact_values() {
     assert_eq!(
         log,
         vec![
-            SessionCommand::Export { path: "a.vtu".into(), format: None, mesh: None, provenance: false },
-            SessionCommand::Export { path: "b.smsh".into(), format: Some("smsh".into()), mesh: Some(mesh(1)), provenance: true },
-            SessionCommand::Export { path: "c.vtu".into(), format: None, mesh: Some(mesh(1)), provenance: false },
+            SessionCommand::Export { path: "a.vtu".into(), format: None, mesh: None, provenance: false, options: None },
+            SessionCommand::Export {
+                path: "b.smsh".into(),
+                format: Some("smsh".into()),
+                mesh: Some(mesh(1)),
+                provenance: true,
+                options: None
+            },
+            SessionCommand::Export { path: "c.vtu".into(), format: None, mesh: Some(mesh(1)), provenance: false, options: None },
             SessionCommand::Save,
         ]
     );
@@ -218,7 +224,10 @@ fn plan_mode_warns_and_never_calls_the_host() {
             if let Event::Session { command, applied, result, .. } = e { Some((command.clone(), *applied, result.is_some())) } else { None }
         })
         .collect();
-    assert_eq!(evs[0], (SessionCommand::Export { path: "a.vtu".into(), format: None, mesh: None, provenance: false }, false, false));
+    assert_eq!(
+        evs[0],
+        (SessionCommand::Export { path: "a.vtu".into(), format: None, mesh: None, provenance: false, options: None }, false, false)
+    );
     assert!(evs.iter().all(|(_, a, r)| !a && !r));
 }
 
@@ -339,7 +348,7 @@ fn command_names_complete() {
     let labels: Vec<_> = complete("timeline.").into_iter().map(|(_, l)| l).collect();
     assert!(labels.contains(&"timeline.branch".to_owned()) && labels.contains(&"timeline.head".to_owned()), "{labels:?}");
     let params: Vec<_> = complete("session.export(").into_iter().map(|(_, l)| l).collect();
-    assert_eq!(params, ["path", "format", "mesh", "provenance"]);
+    assert_eq!(params, ["path", "format", "mesh", "provenance", "options"]);
     let fmt: Vec<_> =
         complete("session.export(\"a\", format: ").into_iter().filter(|(k, _)| *k == CandidateKind::Value).map(|(_, l)| l).collect();
     assert_eq!(fmt, ["\"smsh\"", "\"vtu\"", "\"exodus\"", "\"openfoam\""]);
@@ -416,4 +425,27 @@ fn session_scripts_are_deterministic() {
         format!("{log:?}|{:?}|{:?}", rep.events.iter().map(|e| format!("{e:?}")).collect::<Vec<_>>(), rep.diagnostics)
     };
     assert_eq!(digest(), digest());
+}
+
+#[test]
+fn export_options_reach_the_host_as_a_json_object() {
+    let src = "session.export(\"a.smsh\", options: {regions: {split: [\"lattice\", \"ring\"]}, select: {blocks: [\"fuel\"]}})\n";
+    let (log, rep) = run_rec(src);
+    assert!(rep.ok(), "{:?}", rep.diagnostics);
+    let want = json!({"regions": {"split": ["lattice", "ring"]}, "select": {"blocks": ["fuel"]}});
+    assert!(matches!(&log[..], [SessionCommand::Export { options: Some(o), .. }] if *o == want), "{log:?}");
+}
+
+#[test]
+fn export_options_must_be_an_object() {
+    for bad in ["1", "\"x\"", "[1]", "true"] {
+        let d = first_error(&format!("session.export(\"a.smsh\", options: {bad})\n"));
+        assert_eq!(d.code, "type-mismatch", "{bad}");
+    }
+}
+
+#[test]
+fn export_help_lists_options() {
+    let h = sm_lang::help::op_help(&Registry::new(), "session.export").expect("help");
+    assert!(h.contains("options?: object"), "{h}");
 }

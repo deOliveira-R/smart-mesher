@@ -152,7 +152,7 @@ pub fn op_help_with_formats(registry: &Registry, name: &str, formats: &[String])
     if let Some(verb) = name.strip_prefix("session.") {
         return match verb {
             "export" => Ok(format!(
-                "session.export(path: string, format?: {}, mesh?: id, provenance?: bool)  (session command, not an op)\nWrite a mesh to a file. `path` may be positional; a relative path is resolved by the host. `format` defaults to the file extension (`openfoam` must be named, and `path` is then the case directory); `mesh` defaults to the only mesh; `provenance` embeds the timeline hash.\n",
+                "session.export(path: string, format?: {}, mesh?: id, provenance?: bool, options?: object)  (session command, not an op)\nWrite a mesh to a file. `path` may be positional; a relative path is resolved by the host. `format` defaults to the file extension (`openfoam` must be named, and `path` is then the case directory); `mesh` defaults to the only mesh; `provenance` embeds the timeline hash; `options` is the per-format option object, validated by the exporter (for example `options: {{regions: {{split: [\"lattice\"]}}}}` for `.smsh`).\n",
                 formats.iter().map(|f| format!("{f:?}")).collect::<Vec<_>>().join(" | ")
             )),
             "save" => Ok("session.save()  (session command, not an op)\nSave the project.\n".to_owned()),

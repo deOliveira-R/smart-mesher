@@ -66,12 +66,15 @@ pub enum SessionCommand {
     Export {
         /// Destination path (relative paths are resolved by the host).
         path: String,
-        /// `"smsh"`, `"vtu"`, `"exodus"` or `"openfoam"` (a case directory); the host infers it from the extension when absent.
+        /// A format name from [`Host::export_formats`] (for example `"smsh"`, `"vtu"`, `"exodus"`, `"openfoam"` (a case directory), `"cgns"`);
+        /// the host infers it from the extension when absent.
         format: Option<String>,
         /// The mesh to export; the host picks one when absent.
         mesh: Option<EntityId>,
         /// Embed the timeline hash as provenance.
         provenance: bool,
+        /// Per-format options (a JSON object, for example `{regions: {split: ["lattice"]}}`); the host's exporter validates them.
+        options: Option<Json>,
     },
     /// Save the project.
     Save,

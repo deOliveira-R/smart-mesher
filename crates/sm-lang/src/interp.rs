@@ -1121,7 +1121,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
         }
     }
 
-    /// `session.export(path, format?, mesh?, provenance?)`, `session.save()` (statements); `session.hash()`,
+    /// `session.export(path, format?, mesh?, provenance?, options?)`, `session.save()` (statements); `session.hash()`,
     /// `session.status()`, `session.stage(path)` (expressions). Dispatched to [`Host::session`]; never recorded as ops.
     fn exec_session(&mut self, call: &Call, span: Span) -> IR<Val> {
         let verb = call.path.segs[1].name.clone();
@@ -1136,12 +1136,12 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 .label("not a session command");
             d = match suggest(&verb, SESSION_VERBS) {
                 Some(s) => d.help(format!("did you mean `session.{s}`?")),
-                None => d.help("session commands: export(path, format, mesh, provenance), save(), hash(), status(), stage(path)"),
+                None => d.help("session commands: export(path, format, mesh, provenance, options), save(), hash(), status(), stage(path)"),
             };
             return self.fail(d);
         }
         let allowed: &[&str] = match verb.as_str() {
-            "export" => &["path", "format", "mesh", "provenance"],
+            "export" => &["path", "format", "mesh", "provenance", "options"],
             "stage" => &["path"],
             _ => &[],
         };
@@ -1151,7 +1151,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
         // is skipped with a warning, like an unknown `mesh:` is tolerated.
         if verb == "export"
             && !self.host.executes()
-            && ["path", "format", "provenance"].iter().any(|k| matches!(get(k), Some((_, Val::Placeholder { .. }, _))))
+            && ["path", "format", "provenance", "options"].iter().any(|k| matches!(get(k), Some((_, Val::Placeholder { .. }, _))))
         {
             self.saw_placeholder = true;
             self.warn(
@@ -1258,7 +1258,26 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                         );
                     }
                 };
-                SessionCommand::Export { path, format, mesh, provenance }
+                let options = match get("options") {
+                    None => None,
+                    Some((_, v @ Val::Obj(_), sp)) => match v.to_json_plain() {
+                        Some(j) => Some(j),
+                        None => {
+                            return self.fail(
+                                Diagnostic::error("type-mismatch", *sp, "`options` must hold plain values (no entities or placeholders)")
+                                    .label("not plain data"),
+                            );
+                        }
+                    },
+                    Some((_, other, sp)) => {
+                        return self.fail(
+                            Diagnostic::error("type-mismatch", *sp, format!("`options` needs an object, found {}", other.a_type()))
+                                .label("not an object")
+                                .help("write `options: {regions: {split: [\"lattice\"]}}`"),
+                        );
+                    }
+                };
+                SessionCommand::Export { path, format, mesh, provenance, options }
             }
             "stage" => {
                 let Some((_, pv, psp)) = get("path") else {
