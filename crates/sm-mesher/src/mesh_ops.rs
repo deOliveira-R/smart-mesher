@@ -9,7 +9,7 @@ use sm_mesh::MeshBuilder;
 use sm_mesh_api::{MeshEntityKind, MeshRead, SerialAlloc};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
 use sm_poly::{DualPoints, PolyOptions, TopologyResolver};
-use sm_scheme_api::{Driver, DriverOptions, MeshInput, MeshIntent, Plan, SchemeError, SizeField, WholeFaces};
+use sm_scheme_api::{Driver, DriverOptions, MeshInput, MeshIntent, Params, Plan, SchemeError, SizeField, SizingSpec, WholeFaces};
 use sm_topo_api::{Dim, TopologyView};
 
 use crate::config::MesherConfig;
@@ -40,6 +40,114 @@ pub struct MeshRun {
     /// The volumes, or the faces, to mesh (not both).
     #[schemars(extend("x-entity-kind" = ["TopoVolume", "TopoFace"]))]
     pub targets: Vec<EntityId>,
+    /// Opt-in (W5 CONFORM-B): protect the walls from encroaching nodes, see [`Conform`]. Volume
+    /// runs only. Absent from the canonical params when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conform: Option<Conform>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn six() -> u32 {
+    6
+}
+
+/// `mesh.run conform`: after each tet mesh, find the wall triangles that a mesh node encroaches
+/// (inside the diametral ball: the Gabriel test of `sm_poly::encroached_wall_triangles`, on the
+/// assembled mesh), lower the size target around them with the `point` size function (combined
+/// by `min` with the intent's own sizing), and mesh again. The cap is `max_rounds` re-meshes;
+/// the round with the fewest encroached triangles is kept (the earliest on a tie). The report
+/// (a `mesh.run.conform` info diagnostic, JSON) counts encroachers on wall nodes and on interior
+/// nodes: refining the surface cannot remove the latter. Edges with a user interval count keep
+/// that count, so refinement cannot reach them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Conform {
+    /// Refine around encroached wall triangles (default true). False measures and reports only.
+    #[serde(default = "yes")]
+    pub protect: bool,
+    /// Most re-meshes (default 6, at most 20).
+    #[serde(default = "six")]
+    pub max_rounds: u32,
+}
+
+/// One round of the CONFORM loop, for the report.
+#[derive(Debug, Clone, Serialize)]
+struct RoundReport {
+    round: u32,
+    cells: usize,
+    nodes: usize,
+    encroached: usize,
+    encroached_by_wall_node: usize,
+    encroached_by_interior_node: usize,
+    refinement_points: usize,
+}
+
+/// `min(a, b)` of two size fields.
+struct MinField<'a>(Option<&'a dyn SizeField>, &'a dyn SizeField);
+
+impl SizeField for MinField<'_> {
+    fn size(&self, p: sm_core::Point3) -> f64 {
+        let b = self.1.size(p);
+        self.0.map_or(b, |a| a.size(p).min(b))
+    }
+}
+
+/// Most refinement points; past it the loop stops and reports it.
+const MAX_REFINE_POINTS: usize = 20_000;
+/// Size target at an encroached triangle, as a fraction of its mean edge length.
+const REFINE_FRACTION: f64 = 0.5;
+/// Grade of the refinement field.
+const REFINE_GRADE: f64 = 0.5;
+
+/// A refinement sample: centroid of an encroached wall triangle and the size wanted there.
+type Sample = ([f64; 3], f64);
+
+/// Encroached wall triangles of `m`: counts of encroaching wall nodes and interior nodes, and
+/// one sample per triangle.
+fn encroachment(m: &dyn MeshRead) -> (usize, usize, Vec<Sample>) {
+    let pairs = sm_poly::encroached_wall_triangles(m);
+    let (mut wall, mut inner) = (0, 0);
+    let mut samples = Vec::with_capacity(pairs.len());
+    let c = m.coords();
+    for (f, v) in &pairs {
+        if m.vertex_class(*v).entity.kind() == EntityKind::TopoVolume {
+            inner += 1;
+        } else {
+            wall += 1;
+        }
+        let vs = m.face_vertices(*f);
+        let n = vs.len();
+        let (mut mean, mut cen) = (0.0, [0.0; 3]);
+        for i in 0..n {
+            let (a, b) = (c.get(vs[i].get()), c.get(vs[(i + 1) % n].get()));
+            mean += ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt() / n as f64;
+            cen[0] += a.x / n as f64;
+            cen[1] += a.y / n as f64;
+            cen[2] += a.z / n as f64;
+        }
+        samples.push((cen, REFINE_FRACTION * mean));
+    }
+    (wall, inner, samples)
+}
+
+/// Largest boundary-face edge of `m`: the cap of the refinement field away from its samples.
+fn longest_boundary_edge(m: &dyn MeshRead) -> f64 {
+    let c = m.coords();
+    let mut best = 0.0f64;
+    for f in 0..m.face_count() {
+        let f = sm_mesh_api::FaceIx::new(f);
+        if m.is_boundary_face(f) {
+            let vs = m.face_vertices(f);
+            for i in 0..vs.len() {
+                let (a, b) = (c.get(vs[i].get()), c.get(vs[(i + 1) % vs.len()].get()));
+                best = best.max(((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt());
+            }
+        }
+    }
+    best
 }
 
 const RUN_OUTPUTS: &[OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::One, "the new mesh")];
@@ -237,6 +345,12 @@ impl TypedOp for MeshRun {
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let targets = live_targets(ctx, &self.targets, &[EntityKind::TopoVolume, EntityKind::TopoFace])?;
         let faces = faces_mode(&targets)?;
+        if faces && self.conform.is_some() {
+            return Err(OpError::Invalid("mesh.run conform: volume runs only (it protects the walls of tet meshes)".into()));
+        }
+        if self.conform.as_ref().is_some_and(|c| c.max_rounds > 20) {
+            return Err(OpError::Invalid("mesh.run conform: max_rounds must be at most 20".into()));
+        }
         // Borrows of the ctx are exclusive: take Arc-cheap clones of what we read, then write.
         let cfg = ctx.service::<MesherConfig>()?.clone();
         let model = ctx.layer::<ModelLayer>()?.clone();
@@ -282,7 +396,16 @@ impl TypedOp for MeshRun {
         let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
         // Work on a copy of the allocator; the layer only advances on success.
         let mut alloc = alloc0.clone();
-        let out = driver.mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc).map_err(failed)?;
+        let mut out = driver.mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc).map_err(failed)?;
+        if let Some(c) = &self.conform {
+            let (o, a, residual, report) =
+                conform_loop(&cfg, model.topo(), &input, &intent, &targets, field.as_deref(), c, out, alloc, &alloc0)?;
+            (out, alloc) = (o, a);
+            if residual {
+                ctx.warn("mesh.run.conform_residual", report.clone(), &targets);
+            }
+            ctx.info("mesh.run.conform", report, &targets);
+        }
         ctx.step(2, 3, "committing")?;
 
         // INT-7: the schemes' located diagnostics ride on the (unhashed) entry, not the plan:
@@ -299,6 +422,104 @@ impl TypedOp for MeshRun {
             }
         }
     }
+}
+
+type Meshed = sm_scheme_api::Meshed<sm_mesh::Mesh>;
+
+/// The CONFORM-B loop: measure, refine around the encroached wall triangles, mesh again; keep
+/// the round with the fewest encroached triangles. Returns the kept mesh, its allocator and the
+/// JSON report. A failed re-mesh ends the loop (the kept mesh stands) and is named in the report.
+#[allow(clippy::too_many_arguments)]
+fn conform_loop(
+    cfg: &MesherConfig,
+    view: &dyn TopologyView,
+    input: &MeshInput<'_>,
+    intent: &MeshIntent,
+    targets: &[EntityId],
+    user: Option<&dyn SizeField>,
+    c: &Conform,
+    first: Meshed,
+    first_alloc: SerialAlloc,
+    alloc0: &SerialAlloc,
+) -> Result<(Meshed, SerialAlloc, bool, String), OpError> {
+    let measure = |m: &Meshed, round: u32, pts: usize| {
+        let mesh: &dyn MeshRead = &m.finished.mesh;
+        let (w, i, s) = encroachment(mesh);
+        let rep = RoundReport {
+            round,
+            cells: mesh.count(MeshEntityKind::Cell),
+            nodes: mesh.count(MeshEntityKind::Vertex),
+            encroached: w + i,
+            encroached_by_wall_node: w,
+            encroached_by_interior_node: i,
+            refinement_points: pts,
+        };
+        (rep, s)
+    };
+    let h_cap = longest_boundary_edge(&first.finished.mesh);
+    let (rep0, mut samples) = measure(&first, 0, 0);
+    let mut best = (first, first_alloc);
+    let mut best_count = rep0.encroached;
+    let (mut best_round, mut count) = (0u32, rep0.encroached);
+    let mut rounds = vec![rep0];
+    let mut points: Vec<Sample> = Vec::new();
+    let mut stop = if count == 0 {
+        "clean"
+    } else if c.protect {
+        "max_rounds"
+    } else {
+        "protect_off"
+    };
+    for r in 1..=if c.protect { c.max_rounds } else { 0 } {
+        if count == 0 {
+            break;
+        }
+        if points.len() + samples.len() > MAX_REFINE_POINTS {
+            stop = "refinement_point_cap";
+            break;
+        }
+        points.append(&mut samples);
+        let arr: Vec<serde_json::Value> = points.iter().map(|(p, h)| serde_json::json!([[p[0], p[1], p[2]], h])).collect();
+        let spec = SizingSpec::Function {
+            name: "point".to_owned(),
+            params: Params(serde_json::json!({"points": arr, "h_max": h_cap, "grade": REFINE_GRADE})),
+        };
+        let Some(pf) = cfg.build_size_field(view, targets, &spec).map_err(failed)? else {
+            return Err(OpError::Invalid("mesh.run conform: the `point` size function is not available in this build".into()));
+        };
+        let combined = MinField(user, &*pf);
+        let driver = make_driver(cfg, Some(&combined), false, targets.len());
+        let mut alloc = alloc0.clone();
+        let again =
+            driver.plan(input, intent).and_then(|p| driver.mesh_from_plan(input, intent, p, &RayonExec, MeshBuilder::new(), &mut alloc));
+        let Ok(m) = again else {
+            stop = "remesh_failed";
+            break;
+        };
+        let (rep, s) = measure(&m, r, points.len());
+        count = rep.encroached;
+        samples = s;
+        rounds.push(rep);
+        if count < best_count {
+            best_count = count;
+            best_round = r;
+            best = (m, alloc);
+        }
+    }
+    if count == 0 {
+        stop = "clean";
+    }
+    let report = serde_json::json!({
+        "protect": c.protect,
+        "max_rounds": c.max_rounds,
+        "kept_round": best_round,
+        "encroached_before": rounds[0].encroached,
+        "encroached_after": best_count,
+        "stop": stop,
+        "residual": best_count > 0 && c.protect,
+        "rounds": rounds,
+    });
+    Ok((best.0, best.1, best_count > 0 && c.protect, report.to_string()))
 }
 
 /// [`insert_mesh`] without an output role: the tet mesh of a `polyhedron` run is adopted (so
