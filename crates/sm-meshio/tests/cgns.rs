@@ -782,9 +782,15 @@ fn cgns_library_reads_the_file_and_cgnscheck_passes() {
         area: 2.0 * (1.0 * 1.5 + 1.0 * 0.25 + 1.5 * 0.25),
         boundary_faces: 2 * (12 + 8 + 6),
     };
+    // Sets named like fixed CGNS nodes must be renamed, and the library must still accept the file.
+    let mut reserved = MeshFixture { name: "reserved", ..brick.clone() };
+    for (i, n) in ["NGON", "ZoneBC", "Base", "Zone"].iter().enumerate() {
+        MeshEdit::add_set(&mut reserved.mesh, n, SetMembers::Cells(vec![CellIx::new(i)]), &mut alloc).unwrap();
+    }
     let mut cases: Vec<(String, MeshFixture, CgnsLayout)> = Vec::new();
     for f in [
         brick,
+        reserved,
         single_tet().unwrap(),
         single_wedge().unwrap(),
         single_pyramid().unwrap(),

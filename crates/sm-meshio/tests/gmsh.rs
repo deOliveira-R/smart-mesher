@@ -338,6 +338,23 @@ fn polyhedra_policies() {
     assert!(!r.elements_by_type.contains_key(&5));
 }
 
+#[test]
+fn a_decomposition_with_an_inverted_tet_is_refused_typed_and_writes_nothing() {
+    // The split-face cube with one corner pushed through the opposite side: the faces at that
+    // corner fold over, so some fan tets have volume <= 0.
+    let mut p: Vec<[f64; 3]> =
+        vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+    p[6] = [-0.5, -0.5, -0.5];
+    let poly = vec![vec![0, 2, 1], vec![0, 3, 2], vec![4, 5, 6, 7], vec![0, 1, 5, 4], vec![1, 2, 6, 5], vec![2, 3, 7, 6], vec![3, 0, 4, 7]];
+    let m = build_mesh(&p, &[CellSpec::Poly(poly)], &mut SerialAlloc::new()).unwrap();
+    for binary in [false, true] {
+        let o = GmshOptions::default().with_polyhedra(PolyPolicy::Decompose).with_binary(binary);
+        let mut out = Vec::new();
+        assert!(matches!(write_msh4(&m, &o, &mut out), Err(GmshError::InvertedDecomposition { cell: 0, .. })));
+        assert!(out.is_empty(), "no bytes are written on the refusal");
+    }
+}
+
 fn in_pool<T: Send>(threads: usize, f: impl FnOnce() -> T + Send) -> T {
     rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap().install(f)
 }

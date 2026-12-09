@@ -31,6 +31,11 @@ pub(crate) enum FanError {
     Inverted { cell: usize, face: u32 },
 }
 
+/// The id of the node about to be pushed when `len` nodes exist, or `TooManyIds` past `u32::MAX`.
+pub(crate) fn next_node_id(len: usize) -> Result<u32, FanError> {
+    u32::try_from(len).map_err(|_| FanError::TooManyIds)
+}
+
 fn centroid(ids: &[u32], pts: &[[f64; 3]]) -> [f64; 3] {
     let mut c = [0.0; 3];
     for &i in ids {
@@ -74,13 +79,14 @@ pub(crate) fn fan_cell(
     if vs.iter().any(|&v| v as usize >= nv) {
         return Err(FanError::MissingVertex { cell });
     }
-    let cc = pts.len() as u32;
+    let cc = next_node_id(pts.len())?;
     let c = centroid(&vs, pts);
     pts.push(c);
     node();
     let mut emit = |f: u32, t: [u32; 4], pts: &[[f64; 3]]| -> Result<(), FanError> {
+        let d = det6(t, pts);
         // NaN fails the comparison too.
-        if det6(t, pts) <= 0.0 || det6(t, pts).is_nan() {
+        if d <= 0.0 || d.is_nan() {
             return Err(FanError::Inverted { cell, face: f });
         }
         tet(f, t)
@@ -102,7 +108,7 @@ pub(crate) fn fan_cell(
         let fc = match face_centre.get(&f.0) {
             Some(&id) => id,
             None => {
-                let id = pts.len() as u32;
+                let id = next_node_id(pts.len())?;
                 let p = centroid(&loop_, pts);
                 pts.push(p);
                 node();
@@ -115,4 +121,17 @@ pub(crate) fn fan_cell(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn node_ids_are_checked_at_the_u32_boundary() {
+        assert_eq!(next_node_id(0), Ok(0));
+        assert_eq!(next_node_id(u32::MAX as usize), Ok(u32::MAX));
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(next_node_id(u32::MAX as usize + 1), Err(FanError::TooManyIds));
+    }
 }
