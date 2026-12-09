@@ -210,6 +210,7 @@ fn quality_floor_keeps_the_pre_restore_mesh() {
             assert!(r.attempted_min_quality < r.min_quality_before, "{name}");
             assert_eq!(on.tets, off.tets, "{name}: pre-restore mesh kept");
             assert_eq!(r.min_quality_after.to_bits(), r.min_quality_before.to_bits(), "{name}");
+            assert_eq!((r.method, r.flips), (RestoreMethod::Flips, 0), "{name}: a reverted attempt reports no flips or method");
         } else {
             assert!(r.attempted_min_quality >= r.min_quality_before, "{name}");
         }

@@ -361,7 +361,7 @@ impl Scheme for TetVolume {
                 })?;
                 // Apexes too close to each other or to foreign shell points make the pyramid
                 // shell degenerate; treat it like a recovery failure so a shallower apex is tried.
-                if let Some(why) = apex_crowding(&plain.points, &quads, &apexes, base * scale) {
+                if let Some(why) = apex_crowding(&plain.points, &quads, &quad_face, &apexes, base * scale) {
                     last = Some(GenerateFailure::new(target, NAME, FailureKind::Geometry, format!("pyramid transition: {why}")));
                     retried_out = false;
                     continue;
@@ -390,7 +390,7 @@ impl Scheme for TetVolume {
                 }
             }
             match tetrahedralize(&input, &opts) {
-                Ok(mesh) if !quads.is_empty() && !tets_positive(&mesh, &quads, &plain.points) => {
+                Ok(mesh) if !quads.is_empty() && !tets_positive(&mesh) => {
                     last = Some(GenerateFailure::new(
                         target,
                         NAME,
@@ -477,7 +477,7 @@ const APEX_CLEARANCE: f64 = 0.5;
 
 /// First apex that sits closer than `APEX_CLEARANCE * h` to another apex or a foreign shell
 /// point, as a message. Sorted-by-x sweep, so near-linear for ordinary shells.
-fn apex_crowding(points: &[[f64; 3]], quads: &[[u32; 4]], apexes: &[[f64; 3]], hfac: f64) -> Option<String> {
+fn apex_crowding(points: &[[f64; 3]], quads: &[[u32; 4]], quad_face: &[EntityId], apexes: &[[f64; 3]], hfac: f64) -> Option<String> {
     let dist2 = |a: [f64; 3], b: [f64; 3]| (0..3).map(|k| (a[k] - b[k]) * (a[k] - b[k])).sum::<f64>();
     let mut cand: Vec<([f64; 3], Option<usize>, u32)> = points.iter().enumerate().map(|(i, p)| (*p, None, i as u32)).collect();
     cand.extend(apexes.iter().enumerate().map(|(q, a)| (*a, Some(q), q as u32)));
@@ -495,7 +495,8 @@ fn apex_crowding(points: &[[f64; 3]], quads: &[[u32; 4]], apexes: &[[f64; 3]], h
             };
             if !own && dist2(c.0, *a) < r * r {
                 return Some(format!(
-                    "pyramid apex height exceeds the local thickness: apex of quad {q} lies within {APEX_CLEARANCE} of its height from another apex or shell point; lower pyramid_height or use transition none"
+                    "pyramid apex height exceeds the local thickness: apex on {} lies within {APEX_CLEARANCE} of its height from another apex or shell point; lower pyramid_height or use transition none",
+                    quad_face[q]
                 ));
             }
         }
@@ -503,17 +504,14 @@ fn apex_crowding(points: &[[f64; 3]], quads: &[[u32; 4]], apexes: &[[f64; 3]], h
     None
 }
 
-/// Every output tet has a clearly positive volume relative to the pyramid base scale.
-fn tets_positive(mesh: &TetMesh, quads: &[[u32; 4]], points: &[[f64; 3]]) -> bool {
-    let d = |a: [f64; 3], b: [f64; 3]| norm(sub(a, b));
-    let scale = quads
-        .iter()
-        .map(|q| (0..4).map(|e| d(points[q[(e + 1) % 4] as usize], points[q[e] as usize])).sum::<f64>() / 4.0)
-        .fold(f64::INFINITY, f64::min);
-    let tol = 1e-9 * scale * scale * scale;
+/// Every output tet has a clearly positive volume relative to its own size (`1e-9 * l^3`, `l` its
+/// longest edge), so a slab of tets much smaller than the hex quads is judged at its own scale
+/// while an inverted or flat apex tet is still refused.
+fn tets_positive(mesh: &TetMesh) -> bool {
     mesh.tets.iter().all(|t| {
         let p = t.map(|i| mesh.points[i as usize]);
-        dot(cross(sub(p[1], p[0]), sub(p[2], p[0])), sub(p[3], p[0])) > tol
+        let l = (0..4).flat_map(|a| (a + 1..4).map(move |b| (a, b))).map(|(a, b)| norm(sub(p[a], p[b]))).fold(0.0, f64::max);
+        dot(cross(sub(p[1], p[0]), sub(p[2], p[0])), sub(p[3], p[0])) > 1e-9 * l * l * l
     })
 }
 
@@ -684,6 +682,40 @@ mod tests {
         // A zero-area quad too.
         let flat = vec![[0.0; 3]; 4];
         assert!(pyramid_apexes(&flat, &[[0, 1, 2, 3]], 0.6).is_err());
+    }
+
+    fn mesh_of(points: Vec<[f64; 3]>, tets: Vec<[u32; 4]>) -> TetMesh {
+        TetMesh { n_input: points.len(), points, tets, ..TetMesh::default() }
+    }
+
+    /// A slab of tets 1000x smaller than a unit quad is judged at its own scale; an inverted
+    /// and a flat tet are still refused (analytic: volume sign and zero).
+    #[test]
+    fn guard_slab_tets_positive_is_per_tet() {
+        let s = 1e-3;
+        let pts = vec![[0.0; 3], [s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, s]];
+        assert!(tets_positive(&mesh_of(pts.clone(), vec![[0, 1, 2, 3]])));
+        assert!(!tets_positive(&mesh_of(pts.clone(), vec![[0, 2, 1, 3]])), "inverted");
+        let flat = vec![[0.0; 3], [s, 0.0, 0.0], [0.0, s, 0.0], [s, s, 0.0]];
+        assert!(!tets_positive(&mesh_of(flat, vec![[0, 1, 2, 3]])), "flat");
+        // A big tet next to the tiny one does not change the verdict on either.
+        let mut both = pts.clone();
+        both.extend([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]].map(|p| [p[0] + 5.0, p[1], p[2]]));
+        assert!(tets_positive(&mesh_of(both, vec![[0, 1, 2, 3], [7, 4, 5, 6]])));
+    }
+
+    /// Two apexes closer than half a height: the message names the face, not a quad index.
+    #[test]
+    fn apex_crowding_names_the_face() {
+        let f = EntityId::new(EntityKind::TopoFace, 7).unwrap();
+        let pts = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
+        let apex = [0.5, 0.5, 0.01];
+        let msg = apex_crowding(&pts, &[[0, 1, 2, 3]], &[f], &[apex], 0.6);
+        // Apex 0.6 below the centroid is far from the corners: no crowding.
+        assert!(msg.is_none() || msg.as_ref().unwrap().contains("TopoFace#7"), "{msg:?}");
+        let pts2 = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.5, 0.5, 0.0]];
+        let msg = apex_crowding(&pts2, &[[0, 1, 2, 3]], &[f], &[[0.5, 0.5, 0.1]], 0.6).expect("foreign point 0.1 from the apex");
+        assert!(msg.contains("TopoFace#7") && !msg.contains("quad "), "{msg}");
     }
 
     #[test]
