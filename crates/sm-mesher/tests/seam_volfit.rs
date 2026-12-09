@@ -81,6 +81,15 @@ fn pin_mesh(sectors: u32, angle0: f64) -> Server {
     )
     .unwrap_or_else(|e| panic!("pin: {}", brief(&e)));
     let (circles, _) = circles_and_cylinders(&s);
+    // Item 1: every circle (outer and both ring circles, top and bottom) has exactly S arcs of TAU/S.
+    let groups = arcs_by_circle(&s, &circles);
+    assert_eq!(groups.len(), 6, "3 radii x 2 heights: {:?}", groups.keys());
+    for (k, arcs) in &groups {
+        assert_eq!(arcs.len(), sectors as usize, "S = {sectors}, angle0 = {angle0}: circle {k:?} has {} arcs", arcs.len());
+        for a in arcs {
+            assert!((a - TAU / f64::from(sectors)).abs() < 1e-12, "S = {sectors}, angle0 = {angle0}: arc {a}");
+        }
+    }
     for e in &circles {
         apply(&mut s, "mesh.intervals", json!({"targets": [e.to_string()], "count": N / sectors})).expect("intervals");
     }
@@ -103,16 +112,8 @@ fn check(sectors: u32, angle0: f64) -> String {
     let mut s = pin_mesh(sectors, angle0);
     let sf = f64::from(sectors);
 
-    // 1. every circle (outer and both ring circles, top and bottom) has exactly S arcs of TAU/S.
-    let (circles, cyl) = circles_and_cylinders(&s);
-    let groups = arcs_by_circle(&s, &circles);
-    assert_eq!(groups.len(), 6, "3 radii x 2 heights: {:?}", groups.keys());
-    for (k, arcs) in &groups {
-        assert_eq!(arcs.len(), sectors as usize, "S = {sectors}, angle0 = {angle0}: circle {k:?} has {} arcs", arcs.len());
-        for a in arcs {
-            assert!((a - TAU / sf).abs() < 1e-12, "S = {sectors}, angle0 = {angle0}: arc {a} vs {}", TAU / sf);
-        }
-    }
+    // (Asserted in `pin_mesh`, before meshing, so a bad seam is reported as such.)
+    let (_, cyl) = circles_and_cylinders(&s);
 
     // 2. pre-VOLFIT: inscribed-polygon closed form, differenced between rings.
     let before = info(&mut s);
@@ -133,7 +134,7 @@ fn check(sectors: u32, angle0: f64) -> String {
     // 3. after VOLFIT every region is pi r^2 h / (3 S).
     let ids: Vec<String> = cyl.iter().map(|e| e.to_string()).collect();
     apply(&mut s, "mesh.preserve_volume", json!({"mesh": "Mesh#1", "surfaces": ids}))
-        .unwrap_or_else(|e| panic!("preserve S={sectors} a={angle0}: {e} (cyl {}, circles {})", cyl.len(), circles.len()));
+        .unwrap_or_else(|e| panic!("preserve S={sectors} a={angle0}: {e} (cyl {})", cyl.len()));
     let after = info(&mut s);
     let exact = PI * R * R * H / (3.0 * sf);
     let got = regions(&after);
