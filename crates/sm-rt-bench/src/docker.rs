@@ -11,6 +11,7 @@
 use crate::error::{BenchError, Result};
 use crate::result::{DockerVm, ImageIdentity};
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 /// The competitor images: `(image name, Dockerfile path relative to the crate root)`.
@@ -230,6 +231,26 @@ fn has_conda(name: &str) -> bool {
     !key_of(name).starts_with("xdg")
 }
 
+/// The private tag `docker-check` builds `name` under (`smrt-bench-check/<key>:<conda platform>`).
+/// The shared tags in [`IMAGES`] are never written by `docker-check`: other sessions and other
+/// worktrees may run by them, and a rebuild must not swap their image. Image ids are recorded in
+/// the result files only.
+pub fn check_tag(name: &str, platform: Platform) -> String {
+    format!("smrt-bench-check/{}:{}", key_of(name), platform.conda)
+}
+
+/// The reference a run or a lock reads: the private `docker-check` tag of this host's platform
+/// when it exists, else the shared tag `name` (an image the user built or tagged by hand).
+fn image_ref(name: &str) -> String {
+    if let Ok(p) = Platform::host() {
+        let t = check_tag(name, p);
+        if docker_ok(&["image", "inspect", "--format", "{{.Id}}", &t]).is_some() {
+            return t;
+        }
+    }
+    name.to_string()
+}
+
 /// The `docker build` argument vector (without the program name) for an image: explicit
 /// `--platform`, the pins its Dockerfile declares, the lock of this platform when there is one.
 pub fn build_args(
@@ -240,8 +261,10 @@ pub fn build_args(
     pins: &BTreeMap<String, String>,
     platform: Platform,
 ) -> (Vec<String>, Option<LockChoice>) {
-    let mut a: Vec<String> =
-        ["build", "-q", "--platform", platform.docker, "-t", name, "-f", rel].iter().map(|s| (*s).to_string()).collect();
+    let mut a: Vec<String> = ["build", "-q", "--platform", platform.docker, "-t", &check_tag(name, platform), "-f", rel]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
     for (k, v) in pins.iter().filter(|(k, _)| declares_arg(dockerfile, k)) {
         a.push("--build-arg".into());
         a.push(format!("{k}={v}"));
@@ -283,7 +306,11 @@ pub enum ImageStatus {
 }
 
 fn docker_ok(args: &[&str]) -> Option<String> {
-    std::process::Command::new("docker")
+    docker_ok_with(OsStr::new("docker"), args)
+}
+
+fn docker_ok_with(prog: &OsStr, args: &[&str]) -> Option<String> {
+    std::process::Command::new(prog)
         .args(args)
         .output()
         .ok()
@@ -297,6 +324,14 @@ fn docker_ok(args: &[&str]) -> Option<String> {
 /// # Errors
 /// Unreadable `pins.env`/Dockerfiles, or a host architecture without a linux platform.
 pub fn docker_check(root: &Path) -> Result<Vec<(String, ImageStatus)>> {
+    docker_check_with(root, OsStr::new("docker"))
+}
+
+/// [`docker_check`] with the container CLI named by `docker` (a test passes a shim).
+///
+/// # Errors
+/// As [`docker_check`].
+pub fn docker_check_with(root: &Path, docker: &OsStr) -> Result<Vec<(String, ImageStatus)>> {
     let pins_path = root.join("docker/pins.env");
     let pins = parse_pins(&std::fs::read_to_string(&pins_path).map_err(|e| BenchError::io(&pins_path, e))?);
     let lint = lint_all(root)?;
@@ -305,7 +340,7 @@ pub fn docker_check(root: &Path) -> Result<Vec<(String, ImageStatus)>> {
     let unset: Vec<String> =
         pins.iter().filter(|(k, v)| k.ends_with("_DIGEST") && (v.as_str() == "UNSET" || v.is_empty())).map(|(k, _)| k.clone()).collect();
     // Probed only once lint and pins pass: an unpinned tree never touches Docker.
-    let mut docker: Option<bool> = None;
+    let mut up: Option<bool> = None;
     for (name, rel) in IMAGES {
         let mine: Vec<String> =
             lint.iter().filter(|m| m.starts_with(name) || m.starts_with(rel) || m.starts_with("docker/pins.env")).cloned().collect();
@@ -319,10 +354,10 @@ pub fn docker_check(root: &Path) -> Result<Vec<(String, ImageStatus)>> {
             ))
         } else if !unset.is_empty() {
             ImageStatus::Unpinned(unset.clone())
-        } else if !*docker.get_or_insert_with(|| docker_ok(&["version"]).is_some()) {
+        } else if !*up.get_or_insert_with(|| docker_ok_with(docker, &["version"]).is_some()) {
             ImageStatus::Unavailable("docker version".to_string())
         } else {
-            build_image(root, name, rel, &pins, platform)
+            build_image(docker, root, name, rel, &pins, platform)
         };
         out.push((name.to_string(), status));
     }
@@ -351,48 +386,49 @@ fn moab_mismatch(name: &str, have: &str, want: &str) -> Option<String> {
     }
 }
 
-fn build_image(root: &Path, name: &str, rel: &str, pins: &BTreeMap<String, String>, platform: Platform) -> ImageStatus {
+fn build_image(docker: &OsStr, root: &Path, name: &str, rel: &str, pins: &BTreeMap<String, String>, platform: Platform) -> ImageStatus {
     let text = match std::fs::read_to_string(root.join(rel)) {
         Ok(t) => t,
         Err(e) => return ImageStatus::Failed(format!("{rel}: {e}")),
     };
     let (args, lock) = build_args(root, name, rel, &text, pins, platform);
     let shown = format!("docker {}", args.join(" "));
+    let tag = check_tag(name, platform);
     let lock_note = match &lock {
         Some(LockChoice::Use { file }) => format!("conda lock docker/locks/{file}"),
         Some(LockChoice::Missing { note }) => note.clone(),
         None => "no conda lock (apt image: versions recorded, not frozen)".to_string(),
     };
-    match std::process::Command::new("docker").args(&args).current_dir(root).output() {
+    match std::process::Command::new(docker).args(&args).current_dir(root).output() {
         Ok(o) if o.status.success() => {
             let id = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            let identity = match image_identity(name) {
+            let identity = match image_identity_with(docker, &tag) {
                 Ok(i) => i,
                 Err(e) => return ImageStatus::Failed(format!("`{shown}` built {id} but its identity could not be read: {e}")),
             };
-            if let Err(m) = check_image_platform(name, &identity.platform, platform) {
+            if let Err(m) = check_image_platform(&tag, &identity.platform, platform) {
                 return ImageStatus::Failed(m);
             }
             let driver = if name.contains("xdg") { "/bench/xdg_driver" } else { "/bench/dagmc_driver" };
-            let driver_version = docker_ok(&["run", "--rm", "--entrypoint", driver, name, "--version"]).unwrap_or_default();
+            let driver_version = docker_ok_with(docker, &["run", "--rm", "--entrypoint", driver, &tag, "--version"]).unwrap_or_default();
             if driver_version.is_empty() {
-                return ImageStatus::Failed(format!("`docker run --rm --entrypoint {driver} {name} --version` printed nothing"));
+                return ImageStatus::Failed(format!("`docker run --rm --entrypoint {driver} {tag} --version` printed nothing"));
             }
             ImageStatus::Built { id, identity: Box::new(identity), driver_version, lock: lock_note }
         }
-        Ok(o) => {
-            // The last line is a pointer to the build dashboard; the cause is in the error lines.
-            let text = String::from_utf8_lossy(&o.stderr).to_string();
-            let errors: Vec<&str> = text.lines().filter(|l| l.to_ascii_lowercase().contains("error")).collect();
-            let why = if errors.is_empty() {
-                text.lines().last().unwrap_or("").to_string()
-            } else {
-                errors[errors.len().saturating_sub(2)..].join(" | ")
-            };
-            ImageStatus::Failed(format!("`{shown}` failed: {why}"))
-        }
+        Ok(o) => ImageStatus::Failed(format!("`{shown}` failed: {}", build_failure(&String::from_utf8_lossy(&o.stderr)))),
         Err(e) => ImageStatus::Failed(format!("{shown}: {e}")),
     }
+}
+
+/// The cause of a failed build from its stderr: the last two lines that name an error, else the
+/// last two non-empty lines (the trailing "View build details" pointer is never the cause).
+pub fn build_failure(stderr: &str) -> String {
+    let lines: Vec<&str> =
+        stderr.lines().map(str::trim).filter(|l| !l.is_empty() && !l.to_ascii_lowercase().starts_with("view build details")).collect();
+    let errors: Vec<&str> = lines.iter().copied().filter(|l| l.to_ascii_lowercase().contains("error")).collect();
+    let pick = if errors.is_empty() { &lines } else { &errors };
+    pick[pick.len().saturating_sub(2)..].join(" | ")
 }
 
 /// Split the dump of the identity files (`=== name` header lines, then the file) into sections.
@@ -460,10 +496,19 @@ pub fn identity_from(inspect: &str, dump: &str) -> Result<ImageIdentity> {
 /// [`BenchError::Unavailable`] when Docker or the image does not answer. An image built before the
 /// identity files existed yields an identity with id and platform only.
 pub fn image_identity(image: &str) -> Result<ImageIdentity> {
-    let inspect = docker_ok(&["image", "inspect", "--format", "{{.Id}}|{{.Os}}/{{.Architecture}}|{{join .RepoDigests \",\"}}", image])
-        .ok_or_else(|| BenchError::Unavailable(format!("`docker image inspect {image}` failed")))?;
+    image_identity_with(OsStr::new("docker"), image)
+}
+
+/// [`image_identity`] through the container CLI `docker`.
+///
+/// # Errors
+/// As [`image_identity`].
+pub fn image_identity_with(docker: &OsStr, image: &str) -> Result<ImageIdentity> {
+    let inspect =
+        docker_ok_with(docker, &["image", "inspect", "--format", "{{.Id}}|{{.Os}}/{{.Architecture}}|{{join .RepoDigests \",\"}}", image])
+            .ok_or_else(|| BenchError::Unavailable(format!("`docker image inspect {image}` failed")))?;
     let script = "for f in base-index-digest.txt source-commits.txt conda-explicit.txt versions.txt; do echo \"=== $f\"; cat /bench/$f 2>/dev/null || true; done";
-    let dump = docker_ok(&["run", "--rm", "--entrypoint", "sh", image, "-c", script])
+    let dump = docker_ok_with(docker, &["run", "--rm", "--entrypoint", "sh", image, "-c", script])
         .ok_or_else(|| BenchError::Unavailable(format!("`docker run --rm --entrypoint sh {image} -c '{script}'` failed")))?;
     identity_from(&inspect, &dump)
 }
@@ -477,9 +522,11 @@ pub fn image_identity(image: &str) -> Result<ImageIdentity> {
 pub fn docker_lock(root: &Path, which: &str) -> Result<PathBuf> {
     let key = key_of(which);
     let name = format!("smrt-bench-{key}");
-    if !IMAGES.iter().any(|(n, _)| *n == name) || !has_conda(&name) {
+    let shared = name.clone();
+    if !IMAGES.iter().any(|(n, _)| *n == shared) || !has_conda(&name) {
         return Err(BenchError::Usage(format!("docker-lock: {which:?} is not a conda image (known: dagmc-moab, dagmc-dd)")));
     }
+    let name = image_ref(&name);
     let plat = docker_ok(&["image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", &name])
         .ok_or_else(|| BenchError::Unavailable(format!("`docker image inspect {name}` failed: build it with `smrt-bench docker-check`")))?;
     let p = Platform::of_docker(&plat).ok_or_else(|| BenchError::Unavailable(format!("{name} is {plat}, not a linux image")))?;
@@ -523,8 +570,8 @@ pub fn detect_vm(image: Option<&str>) -> Option<DockerVm> {
 }
 
 /// The first competitor image that exists locally (to read the container's CPU line).
-pub fn any_local_image() -> Option<&'static str> {
-    IMAGES.iter().map(|(n, _)| *n).find(|n| docker_ok(&["image", "inspect", "--format", "{{.Id}}", n]).is_some())
+pub fn any_local_image() -> Option<String> {
+    IMAGES.iter().map(|(n, _)| image_ref(n)).find(|n| docker_ok(&["image", "inspect", "--format", "{{.Id}}", n]).is_some())
 }
 
 /// Result of asking a competitor image to run a case.
@@ -698,7 +745,8 @@ pub fn run_competitor_with(
     }
     // The id is read once, here, and the container runs by id: a rebuild of the tag during the
     // run cannot swap the image under the rows.
-    let Some(inspected) = docker_ok(&["image", "inspect", "--format", "{{.Id}}|{{.Os}}/{{.Architecture}}", image]) else {
+    let by = image_ref(image);
+    let Some(inspected) = docker_ok(&["image", "inspect", "--format", "{{.Id}}|{{.Os}}/{{.Architecture}}", &by]) else {
         return Competitor::Partial(format!(
             "`docker image inspect {image}` failed: the image is not built (`smrt-bench docker-check` builds it)"
         ));
