@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 
 use serde_json::json;
 use sm_core::{EntityId, Point3, Vector3};
-use sm_geom_api::{Circle, CurveDef, Frame, Interval, Plane, SurfaceDef};
+use sm_geom_api::{Circle, CurveDef, Frame, Interval, Line, Plane, SurfaceDef};
 use sm_scheme_api::{Params, SchemeError, SizeField, SizingSpec};
 use sm_sizing::{face_width, size_field_geo};
 use sm_topo_api::fixtures::{FixtureError, brick, cylinder, with_op};
@@ -204,4 +204,58 @@ fn thin_cylinder_wall_is_capped_on_its_circles() {
     // Half way up the wall: graded from the circles, h / 2 away.
     let mid = fld.size(at_r(r, 0.3, 0.5 * h));
     assert!((mid - (cap + g * 0.5 * h)).abs() < 1e-3, "{mid}");
+}
+
+/// A planar polygon sheet in z = 0 with straight edges through `pts` (counter-clockwise).
+fn polygon(pts: &[(f64, f64)]) -> (CellComplex, EntityId) {
+    let mut topo = CellComplex::new();
+    let f = with_op(&mut topo, OpId(1), |t| -> Result<EntityId, FixtureError> {
+        let at = |i: usize| Point3::new(pts[i % pts.len()].0, pts[i % pts.len()].1, 0.0);
+        let vs: Vec<EntityId> = (0..pts.len()).map(|i| t.make_vertex(at(i))).collect::<Result<_, _>>()?;
+        let mut cs = Vec::new();
+        for i in 0..pts.len() {
+            let d = at(i + 1) - at(i);
+            let curve = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(at(i), d)?))?;
+            let range = Interval::new(0.0, d.norm());
+            let e = t.make_edge(vs[i], vs[(i + 1) % pts.len()], Some(CurveCarrier { curve, range, sense: Sense::Forward }))?;
+            cs.push(CoedgeSpec { edge: e, sense: Sense::Forward });
+        }
+        let s = t.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame: Frame::from_z(at(0), Vector3::new(0.0, 0.0, 1.0))? }))?;
+        Ok(t.make_face(&[&cs], Some(SurfaceCarrier { surface: s, sense: Sense::Forward }))?)
+    })
+    .expect("polygon");
+    (topo, f)
+}
+
+#[test]
+fn chamfered_square_keeps_its_width_and_the_curvature_field() {
+    for eps in [1e-1, 1e-2, 1e-3] {
+        // 3 x 3 with a 45-degree chamfer of leg eps at the (0, 0) corner.
+        let pts = [(eps, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0), (0.0, eps)];
+        let (topo, f) = polygon(&pts);
+        let w = face_width(&topo, f).expect("width");
+        // Opposite sides are 3 apart (3 - eps at worst from the shortened ones): never O(eps).
+        assert!(w > 3.0 - eps - 1e-9 && w <= 3.0 + 1e-9, "eps={eps}: {w}");
+        let t = geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": 0.25 })));
+        let c = geo(&topo, &[f], &func("curvature", json!({ "tol": 0.01, "h_max": 0.5 })));
+        for q in [Point3::new(1.5, 1.5, 0.0), Point3::new(0.5, 2.0, 0.0), Point3::new(eps, eps, 0.0)] {
+            assert_eq!(t.size(q), c.size(q), "eps={eps} at {q:?}");
+        }
+    }
+}
+
+#[test]
+fn regular_polygons_are_as_wide_as_their_apothems() {
+    // Circumradius 1, n even: opposite sides are 2 cos(pi / n) apart; no other pair undercuts it.
+    for n in [8_usize, 32] {
+        let pts: Vec<(f64, f64)> = (0..n).map(|i| ((TAU * i as f64 / n as f64).cos(), (TAU * i as f64 / n as f64).sin())).collect();
+        let (topo, f) = polygon(&pts);
+        let w = face_width(&topo, f).expect("width");
+        let want = 2.0 * (std::f64::consts::PI / n as f64).cos();
+        assert!((w - want).abs() < 1e-9, "n={n}: {w} vs {want}");
+        let t = geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": 0.25 })));
+        let c = geo(&topo, &[f], &func("curvature", json!({ "tol": 0.01, "h_max": 0.5 })));
+        let o = Point3::new(0.0, 0.0, 0.0);
+        assert_eq!(t.size(o), c.size(o));
+    }
 }

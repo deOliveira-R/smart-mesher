@@ -6,13 +6,16 @@
 //! | `k` | the face cap is `max(width / k, h_min)` (default [`DEFAULT_K`] = 0.25: four widths, see below) |
 //! | the `curvature` ones | `tol`, `h_max`, optional `angle`, `h_min`, `grade`, `samples` (`grade: "off"` is refused: the cap needs a graded field) |
 //!
-//! **Width of a face** ([`face_width`]): the least distance from one edge to another edge of the
-//! same face that does not share a vertex with it (so the two circles of an annulus, or the
-//! opposite sides of a rectangle, but never two sides that meet at a corner: a short edge or a
-//! sharp corner is a defeaturing matter, not a thin face). Points are sampled on the first edge
-//! (33 per edge, end points included) and measured to the exact second curve, so concentric
-//! circles and parallel lines are exact (`r_out - r_in`, `min(w, L)`); for other curves the
-//! sampling can only overestimate. A face with no such pair (a disc, a triangle) has no width
+//! **Width of a face** ([`face_width`]): the least perpendicular distance from a point of one edge
+//! to another edge of the same face that does not share a vertex with it (so the two circles of
+//! an annulus, or the opposite sides of a rectangle, but never two sides that meet at a corner).
+//! A sample counts only if its closest point on the other edge's curve lies inside that edge's
+//! parameter range (a perpendicular foot); a sample whose nearest point would be an end point
+//! is ignored. So two edges separated by a short edge (a chamfer, a fillet strip, a split arc,
+//! one facet of a polygonal boundary) are not a thin face: a short edge or a sharp corner is a
+//! defeaturing matter. Points are sampled on the first edge (33 per edge, end points included)
+//! and measured to the exact second curve, so concentric circles and parallel lines are exact
+//! (`r_out - r_in`, `min(w, L)`); for other curves the sampling can only overestimate. A face with no such pair (a disc, a triangle) has no width
 //! and no cap.
 //!
 //! **Choosing `k` and `tol`.** The largest uniform size that meshed the gap annulus of the pin decks
@@ -84,16 +87,15 @@ fn edge_infos(view: &dyn TopologyView, f: EntityId) -> Vec<EdgeInfo<'_>> {
     out
 }
 
-/// Distance from `p` to the curve restricted to `[lo, hi]`.
-fn dist_to_range(c: &dyn ParametricCurve, lo: f64, hi: f64, p: Point3) -> f64 {
+/// Distance from `p` to the curve restricted to `[lo, hi]` when the closest point of the full
+/// curve lies inside the range (a perpendicular foot), else infinity: a point whose nearest
+/// point on the other edge is that edge's end point only measures a corner or a short
+/// separating edge, not a width.
+fn foot_dist(c: &dyn ParametricCurve, lo: f64, hi: f64, p: Point3) -> f64 {
     let Ok(pr) = c.project(p, None) else { return f64::INFINITY };
     let slack = 1e-9 * (hi - lo);
     let inside = |t: f64| t >= lo - slack && t <= hi + slack;
-    if inside(pr.t) || c.domain().period.is_some_and(|q| inside(pr.t + q) || inside(pr.t - q)) {
-        pr.distance
-    } else {
-        (p - c.eval(lo)).norm().min((p - c.eval(hi)).norm())
-    }
+    if inside(pr.t) || c.domain().period.is_some_and(|q| inside(pr.t + q) || inside(pr.t - q)) { pr.distance } else { f64::INFINITY }
 }
 
 /// The narrowest width of face `f` (see the [module docs](self)), or `None` if no two of its
@@ -108,7 +110,7 @@ pub fn face_width(view: &dyn TopologyView, f: EntityId) -> Option<f64> {
             }
             for s in 0..=WIDTH_SAMPLES {
                 let t = a.lo + (a.hi - a.lo) * (s as f64) / (WIDTH_SAMPLES as f64);
-                w = w.min(dist_to_range(b.curve, b.lo, b.hi, a.curve.eval(t)));
+                w = w.min(foot_dist(b.curve, b.lo, b.hi, a.curve.eval(t)));
             }
         }
     }
