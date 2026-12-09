@@ -241,12 +241,6 @@ pub(crate) fn first_violation(m: &dyn MeshRead) -> Option<[f64; 3]> {
     tet_corners(m, CellIx::new(c)).map(|t| mean(&t))
 }
 
-#[cfg(test)]
-thread_local! {
-    /// Calls of the wall measures (encroachment, reflex edges) made on this thread.
-    static WALL_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 /// Fixed-chunk counts of an all-tet 3-D mesh (`None` otherwise): `(cells, counts)`.
 fn counts(m: &dyn MeshRead, full: bool) -> Option<(usize, [usize; 5])> {
     if m.dim() != MeshDim::Three {
@@ -286,8 +280,6 @@ pub fn dual_eligibility(m: &dyn MeshRead) -> Option<DualEligibility> {
 /// [`dual_eligibility`] with options.
 pub fn dual_eligibility_with(m: &dyn MeshRead, opts: &MeasureOptions) -> Option<DualEligibility> {
     let (nc, [interior, non_del, outside, interface, domain]) = counts(m, true)?;
-    #[cfg(test)]
-    WALL_PASSES.with(|c| c.set(c.get() + 1));
     let enc = encroachment(m);
     let reflex = reflex_wall_edges(m, opts.reflex_deg).len();
     Some(DualEligibility {
@@ -343,12 +335,31 @@ mod tests {
 
     #[test]
     fn gate_counts_skip_wall_measures_and_match_full() {
+        use crate::wall::probe::snapshot;
         let f = sm_testkit::meshes::tet_block_warped([3, 3, 3], [1.0; 3], 0.3).unwrap();
-        let before = WALL_PASSES.with(|c| c.get());
-        let (nd, out) = gate_counts(&f.mesh).unwrap();
-        assert_eq!(WALL_PASSES.with(|c| c.get()), before, "gate ran a wall measure");
-        let el = dual_eligibility(&f.mesh).unwrap();
-        assert_eq!(WALL_PASSES.with(|c| c.get()), before + 1);
+        let m = &f.mesh;
+        let (nf, nc) = (m.count(MeshEntityKind::Face), m.count(MeshEntityKind::Cell));
+        let chunks = nf.max(nc).div_ceil(CHUNK);
+        // Core-only chunks never call a wall measure.
+        let s0 = snapshot();
+        let core: Vec<_> = (0..chunks).map(|k| count_chunk(m, k, nf, nc, false)).collect();
+        assert_eq!(snapshot(), s0, "core-only chunk ran a wall measure");
+        // Full chunks do: one circumcentre test per tet, one is_wall per non-Delaunay face.
+        let full: Vec<_> = (0..chunks).map(|k| count_chunk(m, k, nf, nc, true)).collect();
+        let s1 = snapshot();
+        let non_del: usize = full.iter().map(|c| c[1]).sum();
+        assert!(non_del > 0, "fixture must have non-Delaunay faces");
+        assert_eq!(s1[3] - s0[3], nc);
+        assert_eq!(s1[0] - s0[0], non_del);
+        for (a, b) in core.iter().zip(&full) {
+            assert_eq!((a[0], a[1], a[2]), (b[0], b[1], b[2]));
+        }
+        // The gate itself runs no wall measure, including encroachment and reflex edges.
+        let (nd, out) = gate_counts(m).unwrap();
+        assert_eq!(snapshot(), s1, "gate ran a wall measure");
+        let el = dual_eligibility(m).unwrap();
+        let s2 = snapshot();
+        assert_eq!((s2[1] - s1[1], s2[2] - s1[2]), (1, 1));
         assert_eq!((nd, out), (el.non_delaunay_faces, el.outside_circumcentres));
     }
 
