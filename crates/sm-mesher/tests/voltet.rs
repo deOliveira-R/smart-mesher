@@ -6,6 +6,7 @@ use std::f64::consts::PI;
 use serde_json::{Value, json};
 use sm_core::EntityId;
 use sm_layer_api::{MeshLayer, ModelLayer};
+use sm_math::{Point3, Sign, orient3d};
 use sm_mesh_api::{CellIx, MeshEntityKind, MeshRead, cell_volume};
 use sm_mesher::{MeshPreserveVolume, RadialReport, radial_report};
 use sm_protocol::{Endpoint, Request, RpcError};
@@ -384,6 +385,55 @@ fn a_surface_mesh_is_refused() {
         .unwrap_or_else(|e| panic!("surface mesh: {e}"));
     let h0 = s.workspace().state_hash();
     let e = radial(&mut s, &["TopoFace#1".to_string()]).expect_err("must refuse").to_string();
-    assert!(e.contains("volume mesh"), "{e}");
+    assert!(e.contains("volume mesh") && e.contains("invalid-params"), "typed refusal: {e}");
     assert_eq!(s.workspace().state_hash(), h0);
+}
+
+/// Exact `orient3d` sign of every tet, with its vertices taken in ascending index order (the
+/// sign then depends only on the geometry, so it must survive a radial move unchanged).
+fn tet_orients(s: &Server) -> Vec<Sign> {
+    with_mesh(s, |m| {
+        (0..m.count(MeshEntityKind::Cell))
+            .map(|c| {
+                let mut v: Vec<usize> =
+                    m.cell_faces(CellIx::new(c)).iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|x| x.get())).collect();
+                v.sort_unstable();
+                v.dedup();
+                assert_eq!(v.len(), 4, "cell {c} is a tet");
+                let p = |i: usize| -> Point3 { m.point(v[i]) };
+                orient3d(p(0), p(1), p(2), p(3))
+            })
+            .collect()
+    })
+}
+
+#[test]
+fn no_tet_is_inverted_after_the_radial_match_by_the_exact_orient3d() {
+    let mut s = pin_tet();
+    let before = tet_orients(&s);
+    assert!(before.iter().all(|&o| o != Sign::Zero), "no sliver is exactly flat before the move");
+    let faces = curved_faces(&s);
+    radial(&mut s, &faces).expect("radial");
+    let after = tet_orients(&s);
+    assert_eq!(before.len(), after.len());
+    let flipped = before.iter().zip(&after).filter(|(b, a)| b != a).count();
+    assert_eq!(flipped, 0, "{flipped} of {} tets changed orientation", after.len());
+    assert!(after.iter().all(|&o| o != Sign::Zero), "no tet collapsed to exactly flat");
+}
+
+#[test]
+fn a_b_spline_face_is_refused_by_name_and_kind() {
+    let s = {
+        let mut s = server();
+        script(&mut s, "let br = model.create_brick(x: 2.0, y: 2.0, z: 2.0)\nmesh.size(targets: br.volume, size: 1.0)\nmesh.auto(strategy: \"tet\")\nlet m = mesh.run(targets: br.volume)\n")
+            .unwrap_or_else(|e| panic!("mesh: {e}"));
+        s
+    };
+    // A twisted prism: its four linking faces are bilinear NURBS patches.
+    let fx = sm_testkit::topo::twisted_prism(2.0, 3.0, 0.5).expect("prism");
+    let face = fx.linking[0];
+    let err = with_mesh(&s, |m| radial_report(m, &fx.topo.complex, &[face]).expect_err("a NURBS face must be refused"));
+    let text = err.to_string();
+    assert!(matches!(err, sm_op_api::OpError::Invalid(_)), "typed refusal: {err:?}");
+    assert!(text.contains(&face.to_string()) && text.contains("B-spline"), "{text}");
 }
