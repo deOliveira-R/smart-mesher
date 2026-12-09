@@ -42,7 +42,7 @@ pub use exec::RayonExec;
 pub use info::{MeshInfo, MeshInfoQuery};
 pub use intent_layer::IntentLayer;
 pub use intent_ops::{FirmnessArg, MeshDefaultSize, MeshIntervalRelation, MeshIntervals, MeshScheme, MeshSize, RelationArg};
-pub use mesh_ops::{MeshDelete, MeshRun};
+pub use mesh_ops::{Conform, MeshDelete, MeshRun};
 pub use plan_query::{
     Alternative, ElementsInfo, EntityPlan, IntervalRequestRow, IntervalWhy, MeshPlanQuery, PlanDim, PlanFailure, PlanNote, PlanReport,
     PlanStatus, WhyKind, explain_plan,
