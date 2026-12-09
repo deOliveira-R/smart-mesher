@@ -427,7 +427,12 @@ pub(crate) fn write(
             let m = options_map("smrt", options, &["regions"])?;
             smrt(state, named, &regions_option("smrt", m)?)
         }
-        // A format without a write arm is refused, never written as another format.
+        // A format without a write arm is refused, never written as another format. The variants
+        // are named so a new one fails to compile here until it is written or listed.
+        other @ (ExportFormat::Smsh | ExportFormat::Vtu | ExportFormat::Exodus | ExportFormat::Openfoam) => {
+            Err(SessionError::new("format-not-implemented", format!("export format `{}` is not implemented yet", other.name())))
+        }
+        // `ExportFormat` is non_exhaustive: a variant added later is refused too.
         other => Err(SessionError::new("format-not-implemented", format!("export format `{}` is not implemented yet", other.name()))),
     }
 }
@@ -586,6 +591,7 @@ fn gmsh_error(e: GmshError) -> SessionError {
                 .with_data(serde_json::json!({ "count": count, "hint": hint }))
         }
         GmshError::NonconformingDecomposition { .. } => SessionError::new("nonconforming-decomposition", e.to_string()),
+        GmshError::InvertedDecomposition { .. } => SessionError::new("inverted-decomposition", e.to_string()),
         GmshError::BadLabel { .. } => SessionError::new("bad-set-label", e.to_string()),
         GmshError::BadName(_) => SessionError::new("bad-set-name", e.to_string()),
         GmshError::Unsupported(_) => SessionError::new("unsupported", e.to_string()),
@@ -616,6 +622,7 @@ fn abaqus_error(e: AbaqusError) -> SessionError {
             SessionError::new("pyramids-unsupported", e.to_string()).with_data(serde_json::json!({ "count": count }))
         }
         AbaqusError::NonconformingDecomposition { .. } => SessionError::new("nonconforming-decomposition", e.to_string()),
+        AbaqusError::InvertedDecomposition { .. } => SessionError::new("inverted-decomposition", e.to_string()),
         AbaqusError::Unsupported(_) => SessionError::new("unsupported", e.to_string()),
         AbaqusError::Mesh(_) => SessionError::new("mesh", e.to_string()),
         AbaqusError::Io(_) => SessionError::new("io", e.to_string()),
@@ -706,5 +713,45 @@ mod tests {
         // The smrt arm is the only one that reaches the tracker (here: no model layer).
         let e = write(&state, ExportFormat::Smrt, None, None).err().expect("no model");
         assert_ne!(e.code, "format-not-implemented");
+    }
+
+    /// The split-face cube with one corner pushed through the opposite side (the fixture of
+    /// `sm-meshio/tests/abaqus.rs`): the decomposition has a tetrahedron of volume <= 0.
+    fn folded_cube() -> sm_mesh_api::reference::ReferenceMesh {
+        use sm_testkit::meshes::{CellSpec, build_mesh};
+        let mut p: Vec<[f64; 3]> =
+            vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+        p[6] = [-0.5, -0.5, -0.5];
+        let poly =
+            vec![vec![0, 2, 1], vec![0, 3, 2], vec![4, 5, 6, 7], vec![0, 1, 5, 4], vec![1, 2, 6, 5], vec![2, 3, 7, 6], vec![3, 0, 4, 7]];
+        build_mesh(&p, &[CellSpec::Poly(poly)], &mut sm_mesh_api::SerialAlloc::new()).expect("folded cube")
+    }
+
+    #[test]
+    fn an_inverted_decomposition_is_its_own_kind_for_gmsh_and_abaqus() {
+        let m = folded_cube();
+        let g = write_msh4(&m, &GmshOptions::default().with_polyhedra(PolyPolicy::Decompose), &mut Vec::new()).expect_err("gmsh refuses");
+        assert!(matches!(g, GmshError::InvertedDecomposition { .. }));
+        assert_eq!(gmsh_error(g).code, "inverted-decomposition");
+        let a = write_abaqus(&m, &AbaqusOptions::default().with_polyhedra(sm_meshio::abaqus::PolyPolicy::Decompose), &mut Vec::new())
+            .expect_err("abaqus refuses");
+        assert!(matches!(a, AbaqusError::InvertedDecomposition { .. }));
+        assert_eq!(abaqus_error(a).code, "inverted-decomposition");
+        // Next to, not instead of, the nonconforming kind.
+        let n = GmshError::NonconformingDecomposition { face: 0 };
+        assert_eq!(gmsh_error(n).code, "nonconforming-decomposition");
+    }
+
+    #[test]
+    fn every_format_is_written_or_refused_by_name() {
+        let state = State::default();
+        for f in ExportFormat::ALL {
+            if handles(f) {
+                continue;
+            }
+            assert!(matches!(f, ExportFormat::Smsh | ExportFormat::Vtu | ExportFormat::Exodus | ExportFormat::Openfoam), "{f:?}");
+            assert_eq!(write(&state, f, None, None).err().expect("refused").code, "format-not-implemented", "{f:?}");
+        }
+        assert_eq!(ExportFormat::ALL.iter().filter(|f| handles(**f)).count(), 6);
     }
 }
