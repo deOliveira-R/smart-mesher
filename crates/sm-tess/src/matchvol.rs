@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use sm_core::EntityId;
 use sm_geom_api::{CurveDef, SurfaceDef};
-use sm_topo_api::{Carrier, Dim, TopologyView};
+use sm_topo_api::{Carrier, Dim, Side, TopologyView};
 
 use crate::options::TessError;
 use crate::tess::Tessellation;
@@ -76,14 +76,31 @@ fn face_tris(t: &Tessellation, face: EntityId, vol: EntityId) -> Result<&[u32], 
     t.face_indices(face).ok_or_else(|| unsupported(vol, format!("face {face:?} is not in the tessellation")))
 }
 
-/// Divergence-theorem volume of the triangle lists `tris`, reference point `o`.
-fn enclosed(t: &Tessellation, tris: &[&[u32]], o: V3) -> f64 {
+/// Orientation of `face`'s triangles relative to `vol`: `+1` if they face out of it (the
+/// volume is on the face's left), `-1` if they face into it, `0` for a baffle (both sides).
+fn face_sign(view: &dyn TopologyView, vol: EntityId, face: EntityId) -> f64 {
+    let (mut left, mut right) = (false, false);
+    for inc in view.boundary(vol).iter().filter(|i| i.cell == face) {
+        match inc.side {
+            Side::Left => left = true,
+            Side::Right => right = true,
+            Side::Both => (left, right) = (true, true),
+        }
+    }
+    f64::from(i8::from(left) - i8::from(right))
+}
+
+/// Divergence-theorem volume of the signed triangle lists `tris` (sign `-1` = triangles face
+/// into the volume), reference point `o`.
+fn enclosed(t: &Tessellation, tris: &[(&[u32], f64)], o: V3) -> f64 {
     let mut s = 0.0;
-    for ix in tris {
+    for &(ix, sign) in tris {
+        let mut f = 0.0;
         for tri in ix.as_chunks::<3>().0.iter() {
             let (a, b, c) = (sub(p64(t, tri[0]), o), sub(p64(t, tri[1]), o), sub(p64(t, tri[2]), o));
-            s += dot(a, cross(b, c));
+            f += dot(a, cross(b, c));
         }
+        s += sign * f;
     }
     s / 6.0
 }
@@ -103,24 +120,68 @@ enum Kind {
 /// circle edges changes its volume too). Volumes with a curved face flagged `boundary_only` and
 /// volumes without a curved face are skipped and reported. An empty `volumes` is
 /// [`TessError::NoVolumes`].
+///
+/// Triangle orientation is taken from each volume's face uses, so a face shared by two volumes
+/// counts with the right sign for both. Volumes are matched in input order and every reported
+/// `after` is re-measured on the final mesh. If a later pass moves vertices shared with an
+/// earlier matched volume so that its volume is no longer exact, the request is refused with
+/// [`TessError::Unsupported`] and the mesh is restored (e.g. two stacked coaxial cylinders
+/// that share a circle but need different scales). Volumes outside the request that share
+/// scaled vertices are changed too, and are not reported.
 pub fn match_volume(t: &mut Tessellation, view: &dyn TopologyView, volumes: &[EntityId]) -> Result<MatchReport, TessError> {
     if volumes.is_empty() {
         return Err(TessError::NoVolumes);
     }
+    let saved = t.positions.clone();
+    let r = match_all(t, view, volumes);
+    if r.is_err() {
+        t.positions = saved;
+    }
+    r
+}
+
+fn match_all(t: &mut Tessellation, view: &dyn TopologyView, volumes: &[EntityId]) -> Result<MatchReport, TessError> {
     let mut rep = MatchReport::default();
+    let mut parts = Vec::new();
     for &vol in volumes {
         if !(view.is_alive(vol) && view.dim_of(vol) == Some(Dim::Volume)) {
             return Err(TessError::NotAVolume(vol));
         }
         match one(t, view, vol)? {
-            Ok(m) => rep.matched.push(m),
+            Ok((m, p)) => {
+                rep.matched.push(m);
+                parts.push(p);
+            }
             Err(s) => rep.skipped.push(s),
         }
+    }
+    // Re-measure on the final positions: later passes may have moved shared vertices.
+    for (m, p) in rep.matched.iter_mut().zip(&parts) {
+        let tris: Vec<(&[u32], f64)> = p.tris.iter().map(|(f, sg)| (t.face_indices(*f).unwrap_or(&[]), *sg)).collect();
+        let now = enclosed(t, &tris, p.o);
+        if (now - m.after).abs() > 1e-6 * m.target {
+            return Err(unsupported(
+                m.volume,
+                format!(
+                    "volume {:?} shares scaled vertices with another requested volume that needs a different scale (exact {} after its own pass, {now} after the others)",
+                    m.volume, m.after
+                ),
+            ));
+        }
+        m.after = now;
     }
     Ok(rep)
 }
 
-fn one(t: &mut Tessellation, view: &dyn TopologyView, vol: EntityId) -> Result<Result<VolumeMatch, VolumeSkipped>, TessError> {
+/// What the final re-measure needs for one matched volume.
+struct Part {
+    tris: Vec<(EntityId, f64)>,
+    o: V3,
+}
+
+type Matched = Result<(VolumeMatch, Part), VolumeSkipped>;
+
+fn one(t: &mut Tessellation, view: &dyn TopologyView, vol: EntityId) -> Result<Matched, TessError> {
     let faces = view.volume_faces(vol).to_vec();
     let mut kind: Option<Kind> = None;
     let mut cyl_faces = Vec::new();
@@ -164,8 +225,9 @@ fn one(t: &mut Tessellation, view: &dyn TopologyView, vol: EntityId) -> Result<R
         return Ok(Err(VolumeSkipped { volume: vol, reason: "no curved face".into() }));
     };
     let all_v: Vec<Vec<u32>> = faces.iter().map(|&f| face_tris(t, f, vol).map(<[u32]>::to_vec)).collect::<Result<_, _>>()?;
-    let all: Vec<&[u32]> = all_v.iter().map(Vec::as_slice).collect();
-    let verts: BTreeSet<u32> = all.iter().flat_map(|s| s.iter().copied()).collect();
+    let signs: Vec<(EntityId, f64)> = faces.iter().map(|&f| (f, face_sign(view, vol, f))).collect();
+    let all: Vec<(&[u32], f64)> = all_v.iter().zip(&signs).map(|(v, &(_, sg))| (v.as_slice(), sg)).collect();
+    let verts: BTreeSet<u32> = all_v.iter().flat_map(|s| s.iter().copied()).collect();
     let (target, o, dim) = match kind {
         Kind::Sph { o, r } => {
             if n_sph != 1 || faces.len() != 1 {
@@ -185,7 +247,7 @@ fn one(t: &mut Tessellation, view: &dyn TopologyView, vol: EntityId) -> Result<R
             }
             let mut deficit = 0.0;
             for &f in &cyl_faces {
-                deficit += face_deficit(t, view, vol, f, o, z, r)?;
+                deficit += face_deficit(t, view, vol, f, o, z, r, face_sign(view, vol, f))?;
             }
             (enclosed(t, &all, o) + deficit, o, 2)
         }
@@ -223,13 +285,24 @@ fn one(t: &mut Tessellation, view: &dyn TopologyView, vol: EntityId) -> Result<R
         scale *= f;
         cur = enclosed(t, &all, o);
     }
-    Ok(Ok(VolumeMatch { volume: vol, target, before, after: cur, scale }))
+    Ok(Ok((VolumeMatch { volume: vol, target, before, after: cur, scale }, Part { tris: signs, o })))
 }
 
 /// Signed `(true - polygonal)` volume of one cylinder face: each chord of a circle edge leaves a
 /// sagitta segment `r^2 (d - sin d) / 2` (`d` = angle the chord subtends), extruded over the face
-/// height. Positive when the solid is outside the face, negative for a bore.
-fn face_deficit(t: &Tessellation, view: &dyn TopologyView, vol: EntityId, face: EntityId, o: V3, z: V3, r: f64) -> Result<f64, TessError> {
+/// height. Positive when the solid is outside the face, negative for a bore. `sign` is the
+/// face's orientation relative to the volume (see `face_sign`).
+#[allow(clippy::too_many_arguments)]
+fn face_deficit(
+    t: &Tessellation,
+    view: &dyn TopologyView,
+    vol: EntityId,
+    face: EntityId,
+    o: V3,
+    z: V3,
+    r: f64,
+    sign: f64,
+) -> Result<f64, TessError> {
     let radial = |p: V3| {
         let d = sub(p, o);
         let a = dot(d, z);
@@ -277,5 +350,5 @@ fn face_deficit(t: &Tessellation, view: &dyn TopologyView, vol: EntityId, face: 
         let g = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
         out += dot(n, radial(g).1);
     }
-    Ok(if out >= 0.0 { sag } else { -sag })
+    Ok(if out * sign >= 0.0 { sag } else { -sag })
 }

@@ -109,3 +109,150 @@ fn deterministic_across_runs_and_threads() {
     assert_eq!(a, pool(4, run));
     assert_eq!(a, run());
 }
+
+// ---------------------------------------------------------------------------- shared faces
+
+use core::f64::consts::TAU;
+use sm_core::Vector3;
+use sm_geom_api::{Circle, CurveDef, Cylinder, Frame, Interval, Line, Line2, PCurve, Plane, SurfaceDef, Uv};
+use sm_topo_api::fixtures::FixtureError;
+use sm_topo_api::{
+    CoedgeKey, CoedgeSpec, CurveCarrier, FaceUseSpec, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopologyEdit, TopologyView,
+};
+
+struct Stack {
+    lower: EntityId,
+    upper: EntityId,
+}
+
+/// Two coaxial cylinders of radius `r` stacked at `z = h1` that share the planar cap there. The
+/// cap's normal is `+z`: it faces out of the lower volume and into the upper one.
+fn stacked<E: TopologyEdit + ?Sized>(topo: &mut E, r: f64, h1: f64, h2: f64) -> Result<Stack, FixtureError> {
+    let (x, z) = (Vector3::new(1.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0));
+    let zs = [0.0, h1, h1 + h2];
+    let vs: Vec<EntityId> = zs.iter().map(|&h| topo.make_vertex(Point3::new(r, 0.0, h))).collect::<Result<_, _>>()?;
+    let full = Interval::new(0.0, TAU);
+    let mut circles = Vec::new();
+    for (k, &h) in zs.iter().enumerate() {
+        let frame = Frame::from_zx(Point3::new(0.0, 0.0, h), z, x)?;
+        let c = topo.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, r)?))?;
+        circles.push(topo.make_edge(vs[k], vs[k], Some(CurveCarrier { curve: c, range: full, sense: Sense::Forward }))?);
+    }
+    let mut seams = Vec::new();
+    for (k, h) in [h1, h2].into_iter().enumerate() {
+        let c = topo.shapes_mut()?.add_curve(CurveDef::Line(Line::new(Point3::new(r, 0.0, zs[k]), z)?))?;
+        seams.push(topo.make_edge(
+            vs[k],
+            vs[k + 1],
+            Some(CurveCarrier { curve: c, range: Interval::new(0.0, h), sense: Sense::Forward }),
+        )?);
+    }
+    let plane = |topo: &mut E, h: f64, nz: f64| -> Result<EntityId, FixtureError> {
+        let f = Frame::from_zx(Point3::new(0.0, 0.0, h), Vector3::new(0.0, 0.0, nz), x)?;
+        Ok(topo.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame: f }))?)
+    };
+    let (sb, sm, st) = (plane(topo, 0.0, -1.0)?, plane(topo, h1, 1.0)?, plane(topo, h1 + h2, 1.0)?);
+    let cap = |topo: &mut E, e, sense, s| -> Result<EntityId, FixtureError> {
+        Ok(topo.make_face(&[&[CoedgeSpec { edge: e, sense }]], Some(SurfaceCarrier { surface: s, sense: Sense::Forward }))?)
+    };
+    let f_bot = cap(topo, circles[0], Sense::Reversed, sb)?;
+    let f_mid = cap(topo, circles[1], Sense::Forward, sm)?;
+    let f_top = cap(topo, circles[2], Sense::Forward, st)?;
+    let mut lats = Vec::new();
+    for k in 0..2 {
+        let h = [h1, h2][k];
+        let lo = CoedgeSpec { edge: circles[k], sense: Sense::Forward };
+        let hi = CoedgeSpec { edge: circles[k + 1], sense: Sense::Reversed };
+        let l = [lo, CoedgeSpec { edge: seams[k], sense: Sense::Forward }, hi, CoedgeSpec { edge: seams[k], sense: Sense::Reversed }];
+        let s = topo.shapes_mut()?.add_surface(SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), r)?))?;
+        let f = topo.make_face(&[&l], Some(SurfaceCarrier { surface: s, sense: Sense::Forward }))?;
+        let line2 = |o: (f64, f64), d: (f64, f64), range| PCurve::Line2(Line2 { origin: Uv::new(o.0, o.1), dir: Uv::new(d.0, d.1), range });
+        let key = |edge, side| CoedgeKey { face: f, edge, side };
+        topo.set_pcurve(key(circles[k], Side::Left), Some(line2((0.0, zs[k]), (1.0, 0.0), full)))?;
+        topo.set_pcurve(key(seams[k], Side::Left), Some(line2((TAU, zs[k]), (0.0, 1.0), Interval::new(0.0, h))))?;
+        topo.set_pcurve(key(circles[k + 1], Side::Right), Some(line2((0.0, zs[k + 1]), (1.0, 0.0), full)))?;
+        topo.set_pcurve(key(seams[k], Side::Right), Some(line2((0.0, zs[k]), (0.0, 1.0), Interval::new(0.0, h))))?;
+        lats.push(f);
+    }
+    let use_ = |face, side| FaceUseSpec { face, side };
+    let lo_uses = [use_(f_bot, Side::Left), use_(f_mid, Side::Left), use_(lats[0], Side::Left)];
+    let up_uses = [use_(f_mid, Side::Right), use_(f_top, Side::Left), use_(lats[1], Side::Left)];
+    let lower = topo.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &lo_uses }])?;
+    let upper = topo.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &up_uses }])?;
+    Ok(Stack { lower, upper })
+}
+
+/// Enclosed volume of `vol` alone, from its own face uses (independent of `matchvol`).
+fn volume_of(t: &Tessellation, c: &dyn TopologyView, vol: EntityId, o: [f64; 3]) -> f64 {
+    let mut s = 0.0;
+    for inc in c.boundary(vol) {
+        let sign = if inc.side == Side::Left { 1.0 } else { -1.0 };
+        for tri in t.face_indices(inc.cell).unwrap().as_chunks::<3>().0.iter() {
+            let [a, b, cc] = [0, 1, 2].map(|k| {
+                let p = p64(t, tri[k]);
+                [p[0] - o[0], p[1] - o[1], p[2] - o[2]]
+            });
+            let cr = [b[1] * cc[2] - b[2] * cc[1], b[2] * cc[0] - b[0] * cc[2], b[0] * cc[1] - b[1] * cc[0]];
+            s += sign * (a[0] * cr[0] + a[1] * cr[1] + a[2] * cr[2]);
+        }
+    }
+    s / 6.0
+}
+
+#[test]
+fn volumes_sharing_a_cap_are_matched_with_the_right_orientation() {
+    let (r, h1, h2) = (0.4, 1.0, 0.5);
+    let (c, s) = build(|t| stacked(t, r, h1, h2));
+    let faces = all_faces(&c);
+    for (vol, h) in [(s.lower, h1), (s.upper, h2)] {
+        let exact = PI * r * r * h;
+        let mut t = tessellate(&c, &faces, &opts(0.01)).unwrap();
+        let before = volume_of(&t, &c, vol, [0.0; 3]);
+        assert!(before < exact);
+        let rep = match_volume(&mut t, &c, &[vol]).unwrap();
+        let m = &rep.matched[0];
+        assert!((m.target / exact - 1.0).abs() < 1e-6, "target {} vs {exact}", m.target);
+        assert!((m.before / before - 1.0).abs() < 1e-9, "before {} vs {before}", m.before);
+        for o in [[0.0; 3], [3.0, -2.0, 7.0], [0.1, 0.2, -40.0]] {
+            let v = volume_of(&t, &c, vol, o);
+            assert!((v / exact - 1.0).abs() < 1e-6, "{vol:?} ref {o:?}: {v} vs {exact}");
+        }
+        assert!((m.after / exact - 1.0).abs() < 1e-6);
+        // This volume's own shell is closed (the whole mesh is not: the cap is shared by three).
+        let mut edges = std::collections::BTreeMap::new();
+        for inc in c.boundary(vol) {
+            for tri in t.face_indices(inc.cell).unwrap().as_chunks::<3>().0.iter() {
+                for k in 0..3 {
+                    let (a, b) = (tri[k], tri[(k + 1) % 3]);
+                    *edges.entry((a.min(b), a.max(b))).or_insert(0u32) += 1;
+                }
+            }
+        }
+        assert!(edges.values().all(|&n| n == 2));
+    }
+}
+
+#[test]
+fn coupled_volumes_report_final_volumes_or_are_refused() {
+    let (r, h1, h2) = (0.4, 1.0, 0.5);
+    let (c, s) = build(|t| stacked(t, r, h1, h2));
+    let mut t = tessellate(&c, &all_faces(&c), &opts(0.01)).unwrap();
+    let before = t.clone();
+    // The shared circle needs a different scale for each volume: refused, mesh restored.
+    let err = match_volume(&mut t, &c, &[s.lower, s.upper]).unwrap_err();
+    assert!(matches!(err, TessError::Unsupported { .. }), "{err:?}");
+    assert_eq!(t, before);
+}
+
+#[test]
+fn independent_volumes_in_one_request_report_final_volumes() {
+    let (c, (a, b)) = build(|t| Ok((sm_topo_api::fixtures::cylinder(t, 0.4, 1.0)?, sm_topo_api::fixtures::cylinder(t, 0.25, 2.0)?)));
+    let mut t = tessellate(&c, &all_faces(&c), &opts(0.01)).unwrap();
+    let rep = match_volume(&mut t, &c, &[a.volume, b.volume]).unwrap();
+    assert_eq!(rep.matched.len(), 2);
+    for (m, exact) in rep.matched.iter().zip([PI * 0.16, PI * 0.0625 * 2.0]) {
+        let now = volume_of(&t, &c, m.volume, [0.0; 3]);
+        assert!((now / exact - 1.0).abs() < 1e-6, "{now} vs {exact}");
+        assert!((m.after - now).abs() < 1e-9 * exact, "reported {} vs final {now}", m.after);
+    }
+}
