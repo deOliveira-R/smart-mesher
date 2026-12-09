@@ -1,7 +1,8 @@
-//! Convex Steiner dissection of the bare boundary triangulation: the last resort when no
+//! Convex Steiner dissection of a triangulation: the last resort when no
 //! placement of interior rows recombines into a perfect matching of convex pairs.
 //!
-//! Every triangle becomes one or three quads, with new points on interior edges and inside
+//! Every triangle of the triangulation (the boundary nodes plus the interior points of a
+//! placement) becomes one or three quads, with new points on interior edges and inside
 //! the triangles only (boundary nodes are never split):
 //!
 //! * a set `X` of interior edges (a T-join of the triangle dual: every triangle touches an odd
@@ -16,12 +17,15 @@
 //!   point), which is kept only if convex.
 //!
 //! Parity is the whole point: a region with an even number of boundary nodes has an even
-//! number of triangles, so a T-join exists (a spanning tree gives one). Several roots and bend
-//! sizes are tried and the mesh with the best corner sine wins; ties go to the first tried.
+//! number of triangles, so a T-join exists (a spanning tree gives one); the others are it xor
+//! cycles of the dual, searched by hill climbing or exhaustively. Several roots and bend
+//! sizes are tried and the mesh with the lowest cost (shortfall of the corner sines below a
+//! target) wins; ties go to the first tried.
 //! See `DESIGN.md`, "Steiner dissection fallback".
 #![allow(clippy::needless_range_loop)]
 
 use super::cdt::{Cdt, NONE};
+use sm_fmath::FMath;
 
 /// Roots of the spanning tree tried at most (spread evenly over the triangles).
 const ROOTS: usize = 8;
@@ -52,7 +56,7 @@ pub(crate) fn min_sine(pts: &[[f64; 2]], quads: &[[u32; 4]]) -> f64 {
         for k in 0..4 {
             let (a, b, c) = (pts[q[(k + 3) % 4] as usize], pts[q[k] as usize], pts[q[(k + 1) % 4] as usize]);
             let (e1, e2) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
-            let l = e1[0].hypot(e1[1]) * e2[0].hypot(e2[1]);
+            let l = e1[0].fm_hypot(e1[1]) * e2[0].fm_hypot(e2[1]);
             m = m.min(if l > 0.0 { (e1[0] * e2[1] - e1[1] * e2[0]) / l } else { -1.0 });
         }
     }

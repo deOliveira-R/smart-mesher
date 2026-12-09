@@ -553,8 +553,14 @@ fn pave_with(
                 if d.min_sine >= DISSECT_MIN_SINE {
                     let met = d.pts.iter().map(|p| space.met(*p)).collect::<Result<Vec<_>, _>>()?;
                     smooth::smooth(&mut d.pts, &met, &d.quads, nb, opts.smooth_iters);
-                    result = Some((d.pts, d.quads, 0, strat.tuning.hscale));
-                    break;
+                    // Smoothing never lowers the worst corner (it keeps strict convexity), but
+                    // the promise is checked, not assumed.
+                    let sine = steiner::min_sine(&d.pts, &d.quads);
+                    best_sine = best_sine.max(sine);
+                    if sine >= DISSECT_MIN_SINE {
+                        result = Some((d.pts, d.quads, 0, strat.tuning.hscale));
+                        break;
+                    }
                 }
             }
             continue;

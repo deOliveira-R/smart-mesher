@@ -65,3 +65,41 @@ fn the_grid_spacer_plate_meshes_through_pave_generate() {
     assert!(min > 0.05, "min scaled Jacobian {min}");
     assert!(min >= 0.1, "min scaled Jacobian {min}");
 }
+
+/// With a size field the dissection follows the placement it was found at; `Pave::generate`
+/// accepts the mesh (not over 2.1 times coarser than wanted) or fails typed, never a reflex
+/// quad. At least one of the sizes must mesh.
+#[test]
+fn the_grid_spacer_plate_with_a_size_field_meshes_or_is_a_typed_failure() {
+    use sm_mesh_api::SerialAlloc;
+    use sm_scheme_api::{Driver, MeshInput, ReferenceCornerPicker, ReferenceIntervalSolver, WholeFaces};
+    let region = plate_region();
+    let fx = sm_testkit::topo::planar_face(&region, 0.0).expect("planar face");
+    let model = sm_model_api::Model::new();
+    let pairs: Vec<(sm_core::EntityId, u32)> = fx.edges.iter().flatten().map(|e| (*e, 1)).collect();
+    let mut intent = hard(&pairs);
+    intent.set_scheme(fx.face, SchemeChoice::new("pave", Firmness::Hard));
+    let reg = registry();
+    let (solver, picker) = (ReferenceIntervalSolver::default(), ReferenceCornerPicker);
+    let mut meshed = 0;
+    for size in [1.0, 2.0] {
+        let field = sm_scheme_api::ConstantSize(size);
+        let mut driver = Driver::new(&reg, &solver, &picker);
+        driver.size = Some(&field);
+        let sel = [fx.face];
+        let input = MeshInput::new(&fx.complex, &model, &WholeFaces, &sel);
+        match driver.mesh(&input, &intent, &Sequential, sm_mesh_api::reference::ReferenceBuilder::surface(), &mut SerialAlloc::new()) {
+            Ok(out) => {
+                let m = &out.finished.mesh;
+                assert!(validate(m).is_empty(), "size {size}: {:?}", validate(m));
+                assert!((area(m) - region.area).abs() <= 1e-12 * region.area);
+                let (min, _) = scaled_jacobian(m);
+                println!("size {size}: {} quads, min scaled Jacobian {min:.3}", m.cell_count());
+                assert!(min > 0.05, "size {size}: min {min}");
+                meshed += 1;
+            }
+            Err(e) => println!("size {size}: {e}"),
+        }
+    }
+    assert!(meshed >= 1, "no size meshed the plate");
+}
