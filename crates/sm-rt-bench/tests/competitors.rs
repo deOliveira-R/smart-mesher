@@ -5,7 +5,7 @@
 
 use sm_rt_bench::adapter::{Adapter, Output, WorkInput, Workload};
 use sm_rt_bench::cases::{Case, Scale, build};
-use sm_rt_bench::docker::{Competitor, CompetitorOpts, parse_driver_output, run_competitor_with, sigma_text};
+use sm_rt_bench::docker::{Competitor, CompetitorOpts, local_image, parse_driver_output, run_competitor_with, sigma_text};
 use sm_rt_bench::formats::RegionSpec;
 use sm_rt_bench::runner::{compare_tallies, compare_tallies_with};
 
@@ -64,11 +64,10 @@ fn track_length_slots_join_the_tally_comparison_only_on_request() {
 }
 
 fn docker_ready(tracker: &str) -> bool {
-    let ok = |args: &[&str]| std::process::Command::new("docker").args(args).output().is_ok_and(|o| o.status.success());
-    let image = format!("smrt-bench-{tracker}");
-    let up = ok(&["version", "--format", "{{.Server.Version}}"]) && ok(&["image", "inspect", &image]);
+    let name = format!("smrt-bench-{tracker}");
+    let up = local_image(&name).is_some();
     if !up {
-        println!("skipped: no docker (or no image {image})");
+        println!("skipped: no docker (or no image {name}; `smrt-bench docker-check` builds it)");
     }
     up
 }
@@ -123,13 +122,13 @@ fn absorber_unbiased(tracker: &str) {
 }
 
 #[test]
-#[ignore = "needs Docker and the smrt-bench-dagmc-moab image"]
+#[ignore = "needs Docker and the smrt-bench-dagmc-moab image, built by `smrt-bench docker-check`"]
 fn dagmc_moab_flight_of_an_absorber_is_unbiased() {
     absorber_unbiased("dagmc-moab");
 }
 
 #[test]
-#[ignore = "needs Docker and the smrt-bench-dagmc-dd image"]
+#[ignore = "needs Docker and the smrt-bench-dagmc-dd image, built by `smrt-bench docker-check`"]
 fn dagmc_dd_flight_of_an_absorber_is_unbiased() {
     absorber_unbiased("dagmc-dd");
 }
@@ -163,25 +162,25 @@ fn fire_equals_the_facets_twin(tracker: &str) {
 }
 
 #[test]
-#[ignore = "needs Docker and the smrt-bench-dagmc-moab image"]
+#[ignore = "needs Docker and the smrt-bench-dagmc-moab image, built by `smrt-bench docker-check`"]
 fn dagmc_moab_fire_equals_the_sm_rt_facets_fire() {
     fire_equals_the_facets_twin("dagmc-moab");
 }
 
 #[test]
-#[ignore = "needs Docker and the smrt-bench-dagmc-dd image"]
+#[ignore = "needs Docker and the smrt-bench-dagmc-dd image, built by `smrt-bench docker-check`"]
 fn dagmc_dd_fire_equals_the_sm_rt_facets_fire() {
     fire_equals_the_facets_twin("dagmc-dd");
 }
 
 #[test]
-#[ignore = "needs Docker and the smrt-bench-xdg image (x86_64 hosts: XDG does not build on aarch64)"]
+#[ignore = "needs Docker and the smrt-bench-xdg image, built by `smrt-bench docker-check` (x86_64 hosts: XDG does not build on aarch64)"]
 fn xdg_flight_of_an_absorber_is_unbiased() {
     absorber_unbiased("xdg");
 }
 
 #[test]
-#[ignore = "needs Docker and the smrt-bench-xdg image (x86_64 hosts: XDG does not build on aarch64)"]
+#[ignore = "needs Docker and the smrt-bench-xdg image, built by `smrt-bench docker-check` (x86_64 hosts: XDG does not build on aarch64)"]
 fn xdg_fire_equals_the_sm_rt_facets_fire() {
     fire_equals_the_facets_twin("xdg");
 }

@@ -496,7 +496,7 @@ fn run(a: &Args) -> Result<i32> {
     if !env_path.exists() {
         let mut be = BenchEnv::detect();
         if trackers.iter().any(|t| crate::docker::image_of(t).is_some()) {
-            be.docker = crate::docker::detect_vm(crate::docker::any_local_image());
+            be.docker = crate::docker::detect_vm(crate::docker::any_local_image().as_deref());
         }
         std::fs::write(&env_path, serde_json::to_vec_pretty(&be)?).map_err(|e| BenchError::io(&env_path, e))?;
     }

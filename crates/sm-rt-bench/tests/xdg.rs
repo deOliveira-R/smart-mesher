@@ -23,8 +23,7 @@ struct Run {
 }
 
 fn xdg_ready() -> bool {
-    let ok = |args: &[&str]| std::process::Command::new("docker").args(args).output().is_ok_and(|o| o.status.success());
-    ok(&["version", "--format", "{{.Server.Version}}"]) && ok(&["image", "inspect", "smrt-bench-xdg"])
+    sm_rt_bench::docker::local_image("smrt-bench-xdg").is_some()
 }
 
 /// Run the container on `data` (written to a scratch directory that is removed afterwards).
@@ -171,10 +170,10 @@ fn saved_xdg_c1_fire_is_the_analytic_chord() {
 }
 
 #[test]
-#[ignore = "needs Docker and a native smrt-bench-xdg image (x86_64 hosts)"]
+#[ignore = "needs Docker and a native smrt-bench-xdg image built by `smrt-bench docker-check` (x86_64 hosts)"]
 fn the_xdg_container_agrees_with_sm_rt_on_p1() {
     if !xdg_ready() {
-        println!("skipped: no docker (or no image smrt-bench-xdg)");
+        println!("skipped: no docker (or no image smrt-bench-xdg; `smrt-bench docker-check` builds it)");
         return;
     }
     let data = build(Case::P1, &Scale::reduced()).unwrap();
@@ -186,10 +185,10 @@ fn the_xdg_container_agrees_with_sm_rt_on_p1() {
 }
 
 #[test]
-#[ignore = "needs Docker and a native smrt-bench-xdg image (x86_64 hosts)"]
+#[ignore = "needs Docker and a native smrt-bench-xdg image built by `smrt-bench docker-check` (x86_64 hosts)"]
 fn the_xdg_container_fire_is_the_analytic_chord_on_c1() {
     if !xdg_ready() {
-        println!("skipped: no docker (or no image smrt-bench-xdg)");
+        println!("skipped: no docker (or no image smrt-bench-xdg; `smrt-bench docker-check` builds it)");
         return;
     }
     let data = build(Case::C1, &Scale::reduced()).unwrap();

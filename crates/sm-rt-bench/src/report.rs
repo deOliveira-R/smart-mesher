@@ -540,7 +540,11 @@ fn verdict_section(files: &[ResultFile], smoke: bool) -> String {
         let Ok(v) = verdicts(files, b) else { continue };
         let _ = writeln!(out, "## Verdict against {b} (pre-registered, VERDICT.md)\n");
         if smoke {
-            let _ = writeln!(out, "Smoke result: these signs check the harness and are not a published verdict.\n");
+            let _ = writeln!(out, "Smoke result: verdict cells are not printed; a smoke run is not a published verdict.\n");
+        }
+        if smoke {
+            // A smoke run prints no verdict cell and no statement: a sign here would read as a result.
+            continue;
         }
         let _ = writeln!(out, "| cell | verdict |\n|---|---|");
         for c in &v {

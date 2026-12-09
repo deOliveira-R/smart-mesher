@@ -184,16 +184,15 @@ fn saved_xdg_walk_output_agrees_with_the_sm_rt_walk() {
 }
 
 fn xdg_ready() -> bool {
-    let ok = |args: &[&str]| std::process::Command::new("docker").args(args).output().is_ok_and(|o| o.status.success());
-    let up = ok(&["version", "--format", "{{.Server.Version}}"]) && ok(&["image", "inspect", "smrt-bench-xdg"]);
+    let up = sm_rt_bench::docker::local_image("smrt-bench-xdg").is_some();
     if !up {
-        println!("skipped: no docker (or no image smrt-bench-xdg)");
+        println!("skipped: no docker (or no image smrt-bench-xdg; `smrt-bench docker-check` builds it)");
     }
     up
 }
 
 #[test]
-#[ignore = "needs Docker and a native smrt-bench-xdg image (x86_64 hosts)"]
+#[ignore = "needs Docker and a native smrt-bench-xdg image built by `smrt-bench docker-check` (x86_64 hosts)"]
 fn the_xdg_container_walks_the_same_tets_as_sm_rt() {
     if !xdg_ready() {
         return;
