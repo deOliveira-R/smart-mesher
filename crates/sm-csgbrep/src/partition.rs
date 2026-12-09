@@ -44,6 +44,9 @@ pub struct BuildOptions {
     /// Do not report pieces no cell owns as `import.gap` (a start box that is known to be larger
     /// than the region of the cells, as for one hexagonal lattice element).
     pub quiet_gaps: bool,
+    /// Cut cylinders with the seam unturned (`options.align_seams`), so the tool's seam is the
+    /// seam of the cylinder in the deck frame. Default `false` keeps `SEAM_TURN`.
+    pub align_seams: bool,
 }
 
 /// A finding that is not an error.
@@ -306,9 +309,11 @@ fn same_surface(a: &SurfaceDef, b: &SurfaceDef, tol: f64) -> bool {
 /// tori, cones and elliptic cylinders are cut in their canonical frame, unturned.
 const SEAM_TURN: f64 = 1.0;
 
-/// The kernel tool for a placed surface: planes as they are, cylinders with the seam turned.
-fn tool_def(def: &SurfaceDef) -> Result<SurfaceDef, CsgbrepError> {
+/// The kernel tool for a placed surface: planes as they are, cylinders with the seam turned
+/// (unless `align`, which keeps the seam where the body's own cylinders have it).
+fn tool_def(def: &SurfaceDef, align: bool) -> Result<SurfaceDef, CsgbrepError> {
     match def {
+        SurfaceDef::Cylinder(_) if align => Ok(def.clone()),
         SurfaceDef::Cylinder(c) => {
             let x = c.frame.x * SEAM_TURN.fm_cos() + c.frame.y * SEAM_TURN.fm_sin();
             let frame = Frame::from_zx(c.frame.origin, c.frame.z, x).map_err(topo_err)?;
@@ -492,7 +497,7 @@ pub fn build_subset(
         };
         let surf: &PSurf = &placed.surfaces[s as usize];
         out.stats.cut_calls += 1;
-        let tool = CutTool::Surface { surface: tool_def(&surf.def)?, window: None };
+        let tool = CutTool::Surface { surface: tool_def(&surf.def, opts.align_seams)?, window: None };
         let r = webcut(topo, &[piece.body], &tool, &WebcutOptions::default())
             .map_err(|e| kernel(&format!("cutting by deck surface {}", surf.deck_id), e))?;
         let split = !((r.negative.is_empty() && r.positive == [piece.body]) || (r.positive.is_empty() && r.negative == [piece.body]));
@@ -847,7 +852,7 @@ mod tests {
         t.begin_op(OpId(1)).unwrap();
         let b = brick(&mut t, Point3::new(-2.0, -2.0, -2.0), [4.0, 4.0, 4.0]).unwrap();
         let def = SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), 1.0).unwrap());
-        let tool = CutTool::Surface { surface: tool_def(&def).unwrap(), window: None };
+        let tool = CutTool::Surface { surface: tool_def(&def, false).unwrap(), window: None };
         let r = webcut(&mut t, &[b.body], &tool, &WebcutOptions::default()).unwrap();
         let inside = r.negative[0];
         let reserved: Reserved = ([-3.0, -0.5, -0.5], [-1.0 + depth, 0.5, 0.5]);

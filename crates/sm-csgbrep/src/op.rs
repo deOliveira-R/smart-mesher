@@ -98,6 +98,14 @@ pub struct OpenmcOptions {
     /// every element (the flat partition).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reuse_lattices: Option<bool>,
+    /// Cut cylinders with the seam unturned (default `false`). The default turns the seam of each
+    /// cutting cylinder by 1 rad, which leaves a circle with two vertices and one seam edge when
+    /// the body's own cylinder seam is at 0; the result cannot be swept or mapped as all-hex.
+    /// With `true` every circle has one vertex per level and a seam edge, so a pin deck meshes
+    /// all-hex and `mesh.preserve_volume` accepts it. Changes the imported topology (and hash)
+    /// of cylinder decks; off by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align_seams: Option<bool>,
 }
 
 /// `model.import_openmc {geometry, materials?, options?}`: build the B-rep volumes of an OpenMC
@@ -350,7 +358,7 @@ fn rest_sides(placed: &Placed, rest: &[usize], hull: ([f64; 3], [f64; 3])) -> Ve
 /// result is conformal. Three kernel phases, each its own transaction (`model.copy` opens its own).
 fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopts: &BuildOptions) -> Result<Built, OpError> {
     let reserved = plan.reserved();
-    let sub = BuildOptions { overlap: bopts.overlap, bounds: None, axes: [None; 3], quiet_gaps: false };
+    let sub = BuildOptions { overlap: bopts.overlap, bounds: None, axes: [None; 3], quiet_gaps: false, align_seams: bopts.align_seams };
     // Phase A: the prototypes and the remainder.
     let ((protos, rest), txn) = topo_txn(ctx, |topo, _model| {
         let mut protos: Vec<Vec<Built>> = Vec::new();
@@ -646,7 +654,13 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
         let mut elem_built: Vec<partition::Built> = Vec::new();
         for (i, g) in groups.iter().enumerate() {
             let (lo, hi) = partition::hex_box(&placed.hex_elements[i].polygon, zs[i]);
-            let sub = BuildOptions { overlap: bopts.overlap, bounds: Some((lo, hi)), axes: [None; 3], quiet_gaps: true };
+            let sub = BuildOptions {
+                overlap: bopts.overlap,
+                bounds: Some((lo, hi)),
+                axes: [None; 3],
+                quiet_gaps: true,
+                align_seams: bopts.align_seams,
+            };
             elem_built.push(if g.is_empty() { partition::Built::default() } else { partition::build_subset(topo, &view, g, &[], &sub)? });
         }
         // The array solid(s): one prism per hexagon footprint (all layers of a column in one), united with its
@@ -924,8 +938,13 @@ impl TypedOp for ImportOpenmc {
             OverlapMode::FirstWins => OverlapPolicy::FirstWins,
             OverlapMode::Report => OverlapPolicy::Report,
         };
-        let bopts =
-            BuildOptions { overlap: policy, bounds: bounds.map(|b| ([b[0], b[1], b[2]], [b[3], b[4], b[5]])), axes, quiet_gaps: false };
+        let bopts = BuildOptions {
+            overlap: policy,
+            bounds: bounds.map(|b| ([b[0], b[1], b[2]], [b[3], b[4], b[5]])),
+            axes,
+            quiet_gaps: false,
+            align_seams: o.align_seams.unwrap_or(false),
+        };
         let has_hex = !placed.hex_elements.is_empty();
         let plan = if o.reuse_lattices.unwrap_or(true) && !has_hex {
             reuse::plan(&placed)
