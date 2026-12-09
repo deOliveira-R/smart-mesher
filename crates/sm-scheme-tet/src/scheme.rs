@@ -57,6 +57,19 @@ pub struct TetParams {
     /// recovery retries with 0.6 and 0.35 times this value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pyramid_height: Option<f64>,
+    /// `"restore"`: restore the Delaunay property of this volume's interior faces after the
+    /// last node move (flips, then a rebuild if it conforms to the volume boundary). Default
+    /// off; absent from canonical params when off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delaunay: Option<DelaunayMode>,
+}
+
+/// Value of [`TetParams::delaunay`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DelaunayMode {
+    /// Restore the Delaunay property of the interior faces.
+    Restore,
 }
 
 /// Default pyramid height over the mean edge of its base quad (the spike value: 0.6 keeps the
@@ -330,6 +343,7 @@ impl Scheme for TetVolume {
         if let Some(m) = p.min_mean_ratio {
             opts.floor_mean_ratio = m;
         }
+        opts.restore_delaunay = p.delaunay == Some(DelaunayMode::Restore);
         // One shell per apex height: volume triangles + the four side triangles of every
         // pyramid (see `pyramid_apexes`). Without quads this runs once, on the plain input.
         let base = p.pyramid_height.unwrap_or(DEFAULT_PYRAMID_HEIGHT);
