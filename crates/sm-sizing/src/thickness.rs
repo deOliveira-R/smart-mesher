@@ -3,7 +3,7 @@
 //!
 //! | parameter | meaning |
 //! |---|---|
-//! | `k` | elements across the narrowest width (default [`DEFAULT_K`]); the face cap is `max(width / k, h_min)` |
+//! | `k` | the face cap is `max(width / k, h_min)` (default [`DEFAULT_K`] = 0.25: four widths, see below) |
 //! | the `curvature` ones | `tol`, `h_max`, optional `angle`, `h_min`, `grade`, `samples` (`grade: "off"` is refused: the cap needs a graded field) |
 //!
 //! **Width of a face** ([`face_width`]): the least distance from one edge to another edge of the
@@ -14,6 +14,10 @@
 //! circles and parallel lines are exact (`r_out - r_in`, `min(w, L)`); for other curves the
 //! sampling can only overestimate. A face with no such pair (a disc, a triangle) has no width
 //! and no cap.
+//!
+//! **Choosing `k`.** The largest uniform size that meshed the gap annulus of the pin decks was four
+//! widths (five failed), so the default is `k = 0.25`; finer caps are allowed but are not safer
+//! (see [`DEFAULT_K`]).
 //!
 //! **The cap is local.** Only faces with `max(width / k, h_min) < h_max` get one. On a planar
 //! face the term is `cap + grade * dist(p, face)` with the trimmed face itself (even-odd test of
@@ -35,8 +39,11 @@ use crate::curvature::{DEFAULT_GRADE, curvature_field, gather};
 use crate::field::{num, pos};
 use crate::grade::Graded;
 
-/// Elements across the narrowest width when the spec gives no `k`.
-pub const DEFAULT_K: f64 = 1.0;
+/// The `k` of a spec that gives none: a cap of four widths. Measured on the 0.0084 and 0.02 wide
+/// fuel-clad gaps of the OpenMC pins (W5-SIZE-THIN step 1): a uniform size up to 4 widths passes the
+/// tri gate and the tet -> poly chain, 5 widths and more fail; one element across (`k = 1`) was
+/// refused with a minimum angle failure on `ref_pin_h2`.
+pub const DEFAULT_K: f64 = 0.25;
 
 /// Sample intervals per edge for the width.
 const WIDTH_SAMPLES: usize = 32;
@@ -113,6 +120,8 @@ struct PlanarThin {
     b: Vector3,
     /// Edge polyline segments in plane coordinates `[x0, y0, x1, y1]`.
     segs: Vec<[f64; 4]>,
+    /// Box of `segs`: `[x_lo, y_lo, x_hi, y_hi]`.
+    bx: [f64; 4],
     lo: [f64; 3],
     hi: [f64; 3],
     cap: f64,
@@ -122,12 +131,18 @@ struct PlanarThin {
 }
 
 impl PlanarThin {
-    fn at(&self, p: Point3) -> Option<f64> {
+    /// The term at `p`, or `None` when it is out of reach or cannot lower `best`.
+    fn at(&self, p: Point3, best: f64) -> Option<f64> {
         if p.x < self.lo[0] || p.x > self.hi[0] || p.y < self.lo[1] || p.y > self.hi[1] || p.z < self.lo[2] || p.z > self.hi[2] {
             return None;
         }
         let q = p - self.o;
         let (dn, x, y) = (q.dot(self.n), q.dot(self.a), q.dot(self.b));
+        // Lower bound of the distance (to the box of the polyline): skip the exact test if it cannot win.
+        let (ex, ey) = ((self.bx[0] - x).max(x - self.bx[2]).max(0.0), (self.bx[1] - y).max(y - self.bx[3]).max(0.0));
+        if self.cap + self.grade * dn.abs().hypot(ex.hypot(ey)) >= best {
+            return None;
+        }
         let mut crossings = 0_u32;
         let mut d2 = f64::INFINITY;
         for s in &self.segs {
@@ -141,7 +156,7 @@ impl PlanarThin {
         }
         let din = if crossings % 2 == 1 { 0.0 } else { d2.sqrt() };
         let d = dn.abs().hypot(din);
-        (d <= self.reach).then(|| self.cap + self.grade * d)
+        (d <= self.reach).then_some(self.cap + self.grade * d)
     }
 }
 
@@ -156,7 +171,7 @@ impl SizeField for Both {
     fn size(&self, p: Point3) -> f64 {
         let mut h = self.curv.size(p).min(self.other.size(p));
         for f in &self.planar {
-            if let Some(x) = f.at(p) {
+            if let Some(x) = f.at(p, h) {
                 h = h.min(x);
             }
         }
@@ -201,13 +216,17 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
             }
         }
     }
+    let mut bx = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for g in &segs {
+        bx = [bx[0].min(g[0]).min(g[2]), bx[1].min(g[1]).min(g[3]), bx[2].max(g[0]).max(g[2]), bx[3].max(g[1]).max(g[3])];
+    }
     let reach = if grade > 0.0 { ((h_max - cap) / grade).max(0.0) } else { f64::INFINITY };
     let pad = if reach.is_finite() { reach + view.tolerance_of(f) } else { f64::INFINITY };
     for k in 0..3 {
         lo[k] -= pad;
         hi[k] += pad;
     }
-    Some(PlanarThin { o, n, a, b, segs, lo, hi, cap, grade, reach })
+    Some(PlanarThin { o, n, a, b, segs, bx, lo, hi, cap, grade, reach })
 }
 
 /// Build the `"thickness"` field (see the [module docs](self)). Errors name the bad key.
