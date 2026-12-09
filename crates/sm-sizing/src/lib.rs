@@ -11,6 +11,7 @@ pub mod field;
 pub mod grade;
 pub mod iia;
 pub mod picker;
+pub mod thickness;
 
 pub use auto::{SizingError, auto_size};
 pub use curvature::{is_ungraded_curvature, size_field_geo};
@@ -18,3 +19,4 @@ pub use field::size_field;
 pub use grade::Graded;
 pub use iia::{IiaSolver, compare_deviation_sums, deviation_key, first_violation};
 pub use picker::{AnglePicker, classify_angle};
+pub use thickness::face_width;

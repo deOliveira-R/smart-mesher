@@ -1,0 +1,165 @@
+//! The opt-in `thickness` size field against closed forms (annulus, rectangle, brick).
+use std::f64::consts::TAU;
+
+use serde_json::json;
+use sm_core::{EntityId, Point3, Vector3};
+use sm_geom_api::{Circle, CurveDef, Frame, Interval, Plane, SurfaceDef};
+use sm_scheme_api::{Params, SchemeError, SizeField, SizingSpec};
+use sm_sizing::{face_width, size_field_geo};
+use sm_topo_api::fixtures::{FixtureError, brick, with_op};
+use sm_topo_api::{CellComplex, CoedgeSpec, CurveCarrier, OpId, Sense, SurfaceCarrier, TopologyEdit};
+
+const R_IN: f64 = 0.4;
+const R_OUT: f64 = 0.418;
+
+fn func(name: &str, params: serde_json::Value) -> SizingSpec {
+    SizingSpec::Function { name: name.into(), params: Params(params) }
+}
+
+fn geo(topo: &CellComplex, targets: &[EntityId], spec: &SizingSpec) -> Box<dyn SizeField> {
+    size_field_geo(topo, targets, spec).expect("field").expect("some")
+}
+
+/// A planar annulus sheet in z = 0 between `r_in` and `r_out` (one face, two circle edges).
+fn annulus(r_in: f64, r_out: f64) -> (CellComplex, EntityId) {
+    let mut topo = CellComplex::new();
+    let f = with_op(&mut topo, OpId(1), |t| -> Result<EntityId, FixtureError> {
+        let frame = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0))?;
+        let mut ring = |r: f64| -> Result<EntityId, FixtureError> {
+            let v = t.make_vertex(Point3::new(r, 0.0, 0.0))?;
+            let curve = t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, r)?))?;
+            Ok(t.make_edge(v, v, Some(CurveCarrier { curve, range: Interval::new(0.0, TAU), sense: Sense::Forward }))?)
+        };
+        let (eo, ei) = (ring(r_out)?, ring(r_in)?);
+        let s = t.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame }))?;
+        Ok(t.make_face(
+            &[&[CoedgeSpec { edge: eo, sense: Sense::Forward }], &[CoedgeSpec { edge: ei, sense: Sense::Reversed }]],
+            Some(SurfaceCarrier { surface: s, sense: Sense::Forward }),
+        )?)
+    })
+    .expect("annulus");
+    (topo, f)
+}
+
+fn at_r(r: f64, a: f64, z: f64) -> Point3 {
+    Point3::new(r * a.cos(), r * a.sin(), z)
+}
+
+#[test]
+fn annulus_width_is_the_radial_gap_to_1e_12() {
+    let (topo, f) = annulus(R_IN, R_OUT);
+    let w = face_width(&topo, f).expect("width");
+    assert!((w - (R_OUT - R_IN)).abs() < 1e-12, "{w}");
+    for (a, b) in [(1.0, 1.5), (0.02, 3.0)] {
+        let (t, f) = annulus(a, b);
+        assert!((face_width(&t, f).expect("width") - (b - a)).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn rectangle_width_is_the_short_side() {
+    let (w, l, h) = (0.2, 3.0, 5.0);
+    let mut topo = CellComplex::new();
+    let b = with_op(&mut topo, OpId(1), |t| brick(t, Point3::new(1.0, -2.0, 0.5), [w, l, h])).expect("brick");
+    // Faces -x, +x (l x h), -y, +y (w x h), -z, +z (w x l).
+    let want = [l.min(h), l.min(h), w.min(h), w.min(h), w.min(l), w.min(l)];
+    for (f, want) in b.faces.iter().zip(want) {
+        let got = face_width(&topo, *f).expect("width");
+        assert!((got - want).abs() < 1e-12, "{got} vs {want}");
+    }
+}
+
+#[test]
+fn field_on_the_annulus_is_the_cap_and_grades_away() {
+    let (topo, f) = annulus(R_IN, R_OUT);
+    let w = R_OUT - R_IN;
+    let (tol, h_max, g) = (0.01, 0.5, 0.5);
+    for k in [0.5, 1.0, 2.0, 4.0] {
+        let cap = w / k;
+        let spec = func("thickness", json!({ "tol": tol, "h_max": h_max, "k": k, "grade": g }));
+        let fld = geo(&topo, &[f], &spec);
+        let curv = geo(&topo, &[f], &func("curvature", json!({ "tol": tol, "h_max": h_max, "grade": g })));
+        for i in 0..40 {
+            let a = 0.37 * f64::from(i);
+            for r in [R_IN + 1e-3, 0.409, R_OUT - 1e-3] {
+                let p = at_r(r, a, 0.0);
+                let h = fld.size(p);
+                assert!(h <= cap + 1e-12 && h >= cap - 1e-12, "k={k} r={r}: {h} vs cap {cap}");
+                assert!(h <= curv.size(p) + 1e-15);
+            }
+            // Above the face: cap + g d.
+            for d in [0.01, 0.1] {
+                let h = fld.size(at_r(0.409, a, d));
+                assert!((h - (cap + g * d).min(h_max)).abs() < 1e-12, "k={k} d={d}: {h}");
+            }
+            // In the hole (the fuel disc side): graded from the inner rim, not capped.
+            let h = fld.size(at_r(0.2, a, 0.0));
+            assert!((h - (cap + g * (R_IN - 0.2)).min(h_max)).abs() < 1e-4, "k={k}: {h}");
+            // Far away: the curvature field (h_max).
+            assert_eq!(fld.size(at_r(5.0, a, 0.0)), h_max);
+        }
+    }
+}
+
+#[test]
+fn thin_brick_faces_are_capped_and_wide_ones_are_not() {
+    let mut topo = CellComplex::new();
+    let b = with_op(&mut topo, OpId(1), |t| brick(t, Point3::new(0.0, 0.0, 0.0), [0.2, 3.0, 5.0])).expect("brick");
+    let (h_max, k) = (1.0, 2.0);
+    let spec = func("thickness", json!({ "tol": 0.01, "h_max": h_max, "k": k }));
+    let fld = geo(&topo, &[], &spec);
+    // On the -z face (0.2 x 3): width 0.2, cap 0.1.
+    for p in [Point3::new(0.1, 1.5, 0.0), Point3::new(0.05, 0.3, 0.0), Point3::new(0.19, 2.9, 0.0)] {
+        assert!(fld.size(p) <= 0.2 / k + 1e-12, "{}", fld.size(p));
+    }
+    // The +x face (3 x 5): cap 1.5 >= h_max, so it adds nothing; targeting it alone gives the
+    // curvature field.
+    let curv = geo(&topo, &[], &func("curvature", json!({ "tol": 0.01, "h_max": h_max })));
+    let only = geo(&topo, &[b.faces[1]], &spec);
+    for p in [Point3::new(0.2, 1.5, 2.5), Point3::new(0.2, 0.1, 0.1), Point3::new(0.3, 1.5, 2.5)] {
+        assert_eq!(only.size(p), curv.size(p));
+    }
+}
+
+#[test]
+fn wide_faces_give_the_curvature_field_everywhere() {
+    let mut topo = CellComplex::new();
+    with_op(&mut topo, OpId(1), |t| brick(t, Point3::new(0.0, 0.0, 0.0), [3.0, 3.0, 3.0])).expect("brick");
+    let (h_max, k) = (1.0, 1.0);
+    let t = geo(&topo, &[], &func("thickness", json!({ "tol": 0.01, "h_max": h_max, "k": k })));
+    let c = geo(&topo, &[], &func("curvature", json!({ "tol": 0.01, "h_max": h_max })));
+    for p in [Point3::new(0.0, 0.0, 0.0), Point3::new(1.5, 1.5, 3.0), Point3::new(2.0, 0.5, 1.0), Point3::new(-1.0, 4.0, 2.0)] {
+        assert_eq!(t.size(p), c.size(p));
+    }
+}
+
+#[test]
+fn grade_wrapper_accepts_thickness_and_off_is_refused() {
+    let (topo, f) = annulus(R_IN, R_OUT);
+    let inner = json!({ "tol": 0.01, "h_max": 0.5, "k": 1.0 });
+    let wrapped = geo(&topo, &[f], &func("grade", json!({ "grade": 0.25, "of": { "name": "thickness", "params": inner } })));
+    let direct = geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": 1.0, "grade": 0.25 })));
+    for p in [at_r(0.409, 0.3, 0.0), at_r(0.409, 1.0, 0.05), at_r(0.1, 2.0, 0.0)] {
+        assert_eq!(wrapped.size(p), direct.size(p));
+    }
+    let off = size_field_geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "grade": "off" })));
+    assert!(matches!(off, Err(SchemeError::BadParams { .. })));
+    let bad_k = size_field_geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": -1.0 })));
+    assert!(matches!(bad_k, Err(SchemeError::BadParams { .. })));
+}
+
+#[test]
+fn thickness_is_deterministic() {
+    let (topo, f) = annulus(R_IN, R_OUT);
+    let spec = func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": 2.0 }));
+    let pts: Vec<Point3> = (0..200).map(|i| at_r(0.3 + 0.001 * f64::from(i), 0.1 * f64::from(i), 0.002 * f64::from(i % 7))).collect();
+    let hash = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
+        pool.install(|| {
+            let fld = geo(&topo, &[f], &spec);
+            pts.iter().fold(0_u64, |h, p| h.rotate_left(7) ^ fld.size(*p).to_bits())
+        })
+    };
+    assert_eq!(hash(1), hash(4));
+    assert_eq!(hash(1), hash(1));
+}
