@@ -77,6 +77,17 @@ pub struct OpenmcOptions {
     /// Bounds of the model `[xmin, ymin, zmin, xmax, ymax, zmax]`; default: derived from the cells.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bounds: Option<[f64; 6]>,
+    /// Extent `[min, max]` of the model along x, used as is (it replaces that axis of `bounds`);
+    /// the axes not given are derived from the cells. A 2-D deck needs only `bounds_z`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds_x: Option<[f64; 2]>,
+    /// Extent `[min, max]` of the model along y; as `bounds_x`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds_y: Option<[f64; 2]>,
+    /// Extent `[min, max]` of the model along z; as `bounds_x`. An axis with no bounding surface in
+    /// the deck and no value here is refused with `csg.unbounded` naming the axis and the cell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds_z: Option<[f64; 2]>,
     /// Region names that replace the derived ones, by material id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material_names: Option<BTreeMap<u32, String>>,
@@ -87,6 +98,14 @@ pub struct OpenmcOptions {
     /// every element (the flat partition).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reuse_lattices: Option<bool>,
+    /// Cut cylinders with the seam unturned (default `false`). The default turns the seam of each
+    /// cutting cylinder by 1 rad, which leaves a circle with two vertices and one seam edge when
+    /// the body's own cylinder seam is at 0; the result cannot be swept or mapped as all-hex.
+    /// With `true` every circle has one vertex per level and a seam edge, so a pin deck meshes
+    /// all-hex and `mesh.preserve_volume` accepts it. Changes the imported topology (and hash)
+    /// of cylinder decks; off by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align_seams: Option<bool>,
 }
 
 /// `model.import_openmc {geometry, materials?, options?}`: build the B-rep volumes of an OpenMC
@@ -339,7 +358,7 @@ fn rest_sides(placed: &Placed, rest: &[usize], hull: ([f64; 3], [f64; 3])) -> Ve
 /// result is conformal. Three kernel phases, each its own transaction (`model.copy` opens its own).
 fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopts: &BuildOptions) -> Result<Built, OpError> {
     let reserved = plan.reserved();
-    let sub = BuildOptions { overlap: bopts.overlap, bounds: None, quiet_gaps: false };
+    let sub = BuildOptions { overlap: bopts.overlap, bounds: None, axes: [None; 3], quiet_gaps: false, align_seams: bopts.align_seams };
     // Phase A: the prototypes and the remainder.
     let ((protos, rest), txn) = topo_txn(ctx, |topo, _model| {
         let mut protos: Vec<Vec<Built>> = Vec::new();
@@ -593,13 +612,19 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
     let mut zs: Vec<(f64, f64, bool, bool)> = Vec::with_capacity(n_el);
     for (e, g) in placed.hex_elements.iter().zip(&groups) {
         let b = placed.bounds_of_cells(g);
-        let z = match bopts.bounds {
-            Some((lo, hi)) => (lo[2], hi[2], true, true),
-            None => (b.lo[2], b.hi[2], b.lo_plane[2], b.hi_plane[2]),
+        let z = match (bopts.bounds, bopts.axes[2]) {
+            (Some((lo, hi)), _) => (lo[2], hi[2], true, true),
+            (None, Some((lo, hi))) => (lo, hi, true, true),
+            (None, None) => (b.lo[2], b.hi[2], b.lo_plane[2], b.hi_plane[2]),
         };
         if !(z.0.is_finite() && z.1.is_finite() && z.0 < z.1) {
+            let cell = g.iter().find(|&&i| {
+                let c = deck::bounds_of(&placed.cells[i].expr, &placed.surfaces);
+                !(c.lo[2].is_finite() && c.hi[2].is_finite())
+            });
+            let at = cell.map_or(String::new(), |&i| format!(" in cell {}", placed.cells[i].origin.cell));
             return Err(CsgbrepError::Unbounded(format!(
-                "the z extent of hexagonal lattice {} is {:?} to {:?}; give `options.bounds`",
+                "axis z has no bounding surface{at} (hexagonal lattice {}, extent {:?} to {:?}); give `options.bounds_z` (or `options.bounds`)",
                 e.lattice, z.0, z.1
             ))
             .into());
@@ -629,7 +654,13 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
         let mut elem_built: Vec<partition::Built> = Vec::new();
         for (i, g) in groups.iter().enumerate() {
             let (lo, hi) = partition::hex_box(&placed.hex_elements[i].polygon, zs[i]);
-            let sub = BuildOptions { overlap: bopts.overlap, bounds: Some((lo, hi)), quiet_gaps: true };
+            let sub = BuildOptions {
+                overlap: bopts.overlap,
+                bounds: Some((lo, hi)),
+                axes: [None; 3],
+                quiet_gaps: true,
+                align_seams: bopts.align_seams,
+            };
             elem_built.push(if g.is_empty() { partition::Built::default() } else { partition::build_subset(topo, &view, g, &[], &sub)? });
         }
         // The array solid(s): one prism per hexagon footprint (all layers of a column in one), united with its
@@ -846,7 +877,25 @@ impl TypedOp for ImportOpenmc {
         let materials = self.materials.as_ref().map(|m| load_text(ctx, m, "materials.xml")).transpose()?;
         let ir = sm_csgio::openmc::import(&geometry, materials.as_deref()).map_err(CsgbrepError::from)?;
         let o = self.options.clone().unwrap_or_default();
-        if let Some(b) = o.bounds
+        let given = [("bounds_x", o.bounds_x), ("bounds_y", o.bounds_y), ("bounds_z", o.bounds_z)];
+        for (name, g) in given {
+            if let Some(g) = g
+                && !(g.iter().all(|v| v.is_finite()) && g[0] < g[1])
+            {
+                return Err(OpError::Invalid(format!("csg.invalid: options.{name} {g:?} is not a finite interval [min, max]")));
+            }
+        }
+        // A given axis replaces that axis of `bounds`; without `bounds` the others are derived.
+        let bounds = o.bounds.map(|mut b| {
+            for (a, (_, g)) in given.iter().enumerate() {
+                if let Some(g) = g {
+                    (b[a], b[a + 3]) = (g[0], g[1]);
+                }
+            }
+            b
+        });
+        let axes = if bounds.is_some() { [None; 3] } else { given.map(|(_, g)| g.map(|g| (g[0], g[1]))) };
+        if let Some(b) = bounds
             && !(b.iter().all(|v| v.is_finite()) && b[0] < b[3] && b[1] < b[4] && b[2] < b[5])
         {
             return Err(OpError::Invalid(format!("csg.invalid: options.bounds {b:?} is not a finite box")));
@@ -889,7 +938,13 @@ impl TypedOp for ImportOpenmc {
             OverlapMode::FirstWins => OverlapPolicy::FirstWins,
             OverlapMode::Report => OverlapPolicy::Report,
         };
-        let bopts = BuildOptions { overlap: policy, bounds: o.bounds.map(|b| ([b[0], b[1], b[2]], [b[3], b[4], b[5]])), quiet_gaps: false };
+        let bopts = BuildOptions {
+            overlap: policy,
+            bounds: bounds.map(|b| ([b[0], b[1], b[2]], [b[3], b[4], b[5]])),
+            axes,
+            quiet_gaps: false,
+            align_seams: o.align_seams.unwrap_or(false),
+        };
         let has_hex = !placed.hex_elements.is_empty();
         let plan = if o.reuse_lattices.unwrap_or(true) && !has_hex {
             reuse::plan(&placed)
@@ -954,5 +1009,69 @@ impl TypedOp for ImportOpenmc {
         ctx.info("import.regions", format!("{} region name(s): {}", names.len(), names.into_iter().collect::<Vec<_>>().join(", ")), &[]);
         write_frames_and_tags(ctx, &placed, &built, built.start)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::deck::{PCell, PSurf};
+    use sm_geom_api::{EllipticCylinder, Frame};
+
+    /// `rest_sides` reads the elliptic-cylinder and torus regions it used to leave undecided: a
+    /// cell inside an elliptic cylinder (2, 1) touches every side of the hull `[-2.5, 0] x
+    /// [-0.5, 0.5] x [-1, 1]` except the lower x side (that probe lies outside the ellipse).
+    #[test]
+    fn rest_sides_sees_an_elliptic_cylinder_cell() {
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let def = SurfaceDef::EllipticCylinder(EllipticCylinder::new(Frame::at(o), 2.0, 1.0).unwrap());
+        let placed = Placed {
+            surfaces: vec![PSurf { def, flag: BoundaryFlag::None, deck_id: 1 }],
+            cells: vec![PCell {
+                expr: sm_csgio::ir::Expr::neg(0),
+                name: "c".into(),
+                origin: deck::Origin { cell: 1, path: Vec::new() },
+                core: None,
+            }],
+            lattices: Vec::new(),
+            hex_elements: Vec::new(),
+        };
+        let hull = ([-2.5, -0.5, -1.0], [0.0, 0.5, 1.0]);
+        assert_eq!(rest_sides(&placed, &[0], hull), vec![(0, true), (1, false), (1, true), (2, false), (2, true)]);
+    }
+
+    /// The same for a torus: a hull around the tube of a ring torus (R = 2, r = 0.5) sees the cell
+    /// on the sides that face the tube, and none on a hull that is clear of it.
+    #[test]
+    fn rest_sides_sees_a_torus_cell() {
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let def = SurfaceDef::Torus(sm_geom_api::Torus::new(Frame::at(o), 2.0, 0.5).unwrap());
+        let placed = Placed {
+            surfaces: vec![PSurf { def, flag: BoundaryFlag::None, deck_id: 1 }],
+            cells: vec![PCell {
+                expr: sm_csgio::ir::Expr::neg(0),
+                name: "c".into(),
+                origin: deck::Origin { cell: 1, path: Vec::new() },
+                core: None,
+            }],
+            lattices: Vec::new(),
+            hex_elements: Vec::new(),
+        };
+        // Hull straddling the tube cross-section at x in [1.5, 2.5]: the y sides (|y| just above 0.4
+        // sits in the tube only at y = 0; the 5 x 5 grid includes the tube centre line) and z sides.
+        let hull = ([1.8, -0.2, -0.2], [2.2, 0.2, 0.2]);
+        let sides = rest_sides(&placed, &[0], hull);
+        assert!(sides.contains(&(2, true)) && sides.contains(&(2, false)), "{sides:?}");
+        let clear = ([-0.3, -0.3, -0.3], [0.3, 0.3, 0.3]);
+        assert!(rest_sides(&placed, &[0], clear).is_empty());
+    }
+
+    #[test]
+    fn the_bounds_axis_keys_are_opt_in() {
+        let none: OpenmcOptions = serde_json::from_str("{}").unwrap();
+        assert_eq!(serde_json::to_string(&none).unwrap(), "{}", "omitted keys leave the canonical params alone");
+        let z: OpenmcOptions = serde_json::from_str(r#"{"bounds_z":[-1.0,2.0]}"#).unwrap();
+        assert_eq!(z.bounds_z, Some([-1.0, 2.0]));
+        assert_eq!(serde_json::to_string(&z).unwrap(), r#"{"bounds_z":[-1.0,2.0]}"#);
     }
 }
