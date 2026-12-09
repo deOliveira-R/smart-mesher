@@ -170,7 +170,6 @@ fn step_defeatures_in_the_view() {
 /// Acceptance 1 for the step: blocked on the mesh layer judging a composite's planarity at the
 /// model's linear tolerance (see `step_composites_are_planar_within_their_own_tolerance_only`).
 #[test]
-#[ignore = "blocked_on_api: sm_scheme_api::geom::face_normal needs tolerance_of(face) for composites"]
 fn step_meshes_after_defeature() {
     check_fixture("step-dirty-step", 2.0, ["sliver_face", "small_edge"], true);
 }

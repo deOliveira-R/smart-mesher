@@ -140,7 +140,10 @@ pub fn face_normal(t: &dyn TopologyView, f: EntityId, p: Point3) -> Result<Vecto
     // are (STEP imports put coplanar members on different plane handles); the Newell normal is
     // then exact. Planarity is judged on the member geometry (`face_plane` integrates the
     // members), never on the outline: a curved composite can have coplanar corners.
-    if matches!(t.carrier(f), Carrier::Composite(_)) && !matches!(t.face_plane(f, t.tolerance().linear), Ok(Some(_))) {
+    // The tolerance is the face's own (imported STEP faces carry a looser one than the model
+    // default), never tighter than the model linear tolerance.
+    let plane_tol = t.tolerance_of(f).max(t.tolerance().linear);
+    if matches!(t.carrier(f), Carrier::Composite(_)) && !matches!(t.face_plane(f, plane_tol), Ok(Some(_))) {
         // The periodic wording only when every member shares one periodic surface handle.
         let periodic = t.composite_shared_surface(f).and_then(|sc| t.shapes().surface(sc.surface)).is_some_and(|s| {
             let d = s.domain();
