@@ -47,8 +47,14 @@ pub(crate) fn group_shells<V: TopologyView + ?Sized>(
             edge_uses.entry(ce.key.edge).or_default().push(i);
         }
     }
-    if edge_uses.values().any(|us| us.len() != 2) {
+    // An open edge (one use) or an odd count is a defect of the arrangement. Two parts of the
+    // result that meet along a line only share an edge of four uses: a pinched solid that the
+    // topology cannot hold, which is a limit of the model and not a defect.
+    if edge_uses.values().any(|us| us.len() < 2 || us.len() % 2 == 1) {
         return Err(invalid());
+    }
+    if edge_uses.values().any(|us| us.len() > 2) {
+        return Err(BooleanError::Unsupported(crate::error::PINCHED_RESULT));
     }
     let mut parent: Vec<usize> = (0..n).collect();
     fn find(p: &mut [usize], x: usize) -> usize {
