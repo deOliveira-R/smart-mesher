@@ -188,3 +188,34 @@ fn query_bytes_are_identical_across_threads_runs_and_cold_replay() {
     assert_eq!(replayed.hash(), head.hash());
     assert_eq!(base, run(&replayed, 4));
 }
+
+#[test]
+fn match_volume_flag_matches_the_analytic_volume_and_is_off_by_default() {
+    let s = session_with(&["cylinder"], DerivedCache::default());
+    let vol = id(EntityKind::TopoVolume, 1);
+    let exact = std::f64::consts::PI * 4.0 * 3.0;
+    let volume = |r: &TessellateReply| {
+        let (p, ix) = (bytes_f32(&r.positions), bytes_u32(&r.indices));
+        let at = |i: u32| [0, 1, 2].map(|k| f64::from(p[3 * i as usize + k]) - [3.0, -2.0, 7.0][k]);
+        ix.chunks(3)
+            .map(|t| {
+                let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+                a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+            })
+            .sum::<f64>()
+            / 6.0
+    };
+    let off: TessellateReply = serde_json::from_value(query(&s, &json!({ "entities": [vol] })).unwrap()).unwrap();
+    let off2: TessellateReply = serde_json::from_value(query(&s, &json!({ "entities": [vol], "match_volume": false })).unwrap()).unwrap();
+    assert_eq!(off, off2);
+    assert!(off.volume_match.is_none());
+    let shortfall = volume(&off) / exact - 1.0;
+    eprintln!("default chord: shortfall {:+.4}%", 100.0 * shortfall);
+    assert!(shortfall < -1e-3, "default mesh is visibly smaller");
+    let on: TessellateReply = serde_json::from_value(query(&s, &json!({ "entities": [vol], "match_volume": true })).unwrap()).unwrap();
+    assert!((volume(&on) / exact - 1.0).abs() < 1e-6, "{} vs {exact}", volume(&on));
+    assert_eq!(on.volume_match.as_ref().unwrap().len(), 1);
+    // Faces only: refused.
+    let faces: Vec<EntityId> = s.state().entities_of(EntityKind::TopoFace).collect();
+    assert!(query(&s, &json!({ "entities": faces, "match_volume": true })).is_err());
+}

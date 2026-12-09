@@ -6,6 +6,7 @@ use sm_core::EntityId;
 use sm_layer_api::ModelLayer;
 use sm_op_api::{OpError, QueryCtx, State, TypedQuery, names};
 
+use crate::matchvol::{self, MatchReport};
 use crate::options::{TessError, TessOptions};
 use crate::tess::{self, Tessellation};
 
@@ -28,6 +29,28 @@ pub struct TessellateQuery {
     /// Longest segment in model length units; default none.
     #[serde(default)]
     pub max_edge: Option<f64>,
+    /// Rescale cylinder and sphere volume boundaries so the mesh volume equals the analytic one
+    /// (display grade; default false). Needs a volume or body in `entities`.
+    #[serde(default)]
+    pub match_volume: Option<bool>,
+}
+
+/// Per-volume result of `match_volume`, as sent on the wire.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct VolumeMatchOut {
+    /// The volume.
+    #[schemars(extend("x-entity-kind" = ["TopoVolume"]))]
+    pub volume: EntityId,
+    /// Analytic volume (null when the volume was skipped).
+    pub target: Option<f64>,
+    /// Mesh volume before scaling.
+    pub before: Option<f64>,
+    /// Mesh volume after scaling, read back from the `f32` positions.
+    pub after: Option<f64>,
+    /// Radial scale applied.
+    pub scale: Option<f64>,
+    /// Why the volume was left untouched, if it was.
+    pub skipped: Option<String>,
 }
 
 /// Triangle range of one face, as sent on the wire.
@@ -81,6 +104,9 @@ pub struct TessellateReply {
     pub angle_tol: f64,
     /// Maximum segment length that was used (`null` for none).
     pub max_edge: Option<f64>,
+    /// Present only when `match_volume` was requested: matched volumes, then skipped ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume_match: Option<Vec<VolumeMatchOut>>,
 }
 
 impl TessellateReply {
@@ -108,7 +134,34 @@ impl TessellateReply {
             chord_tol: o.chord_tol,
             angle_tol: o.angle_tol,
             max_edge: o.max_edge.is_finite().then_some(o.max_edge),
+            volume_match: None,
         }
+    }
+
+    /// Attach a volume-match report (matched entries, then skipped ones).
+    pub fn with_match(mut self, r: &MatchReport) -> Self {
+        let mut out: Vec<VolumeMatchOut> = r
+            .matched
+            .iter()
+            .map(|m| VolumeMatchOut {
+                volume: m.volume,
+                target: Some(m.target),
+                before: Some(m.before),
+                after: Some(m.after),
+                scale: Some(m.scale),
+                skipped: None,
+            })
+            .collect();
+        out.extend(r.skipped.iter().map(|s| VolumeMatchOut {
+            volume: s.volume,
+            target: None,
+            before: None,
+            after: None,
+            scale: None,
+            skipped: Some(s.reason.clone()),
+        }));
+        self.volume_match = Some(out);
+        self
     }
 }
 
@@ -136,7 +189,12 @@ impl TypedQuery for TessellateQuery {
             opts.max_edge = m;
         }
         cx.step(1, 2, "tessellating")?;
-        let t = tess::tessellate_parts(view, &faces, &edges, &opts).map_err(op_error)?;
+        let mut t = tess::tessellate_parts(view, &faces, &edges, &opts).map_err(op_error)?;
+        if self.match_volume == Some(true) {
+            let vols = tess::volumes_of(view, &self.entities);
+            let rep = matchvol::match_volume(&mut t, view, &vols).map_err(op_error)?;
+            return Ok(TessellateReply::new(&t, &opts).with_match(&rep));
+        }
         Ok(TessellateReply::new(&t, &opts))
     }
 }
@@ -144,9 +202,13 @@ impl TypedQuery for TessellateQuery {
 /// Parameter mistakes are `Invalid`; failures while sampling or triangulating are `Failed`.
 fn op_error(e: TessError) -> OpError {
     match e {
-        TessError::BadOptions(_) | TessError::NotAFace(_) | TessError::NotAnEdge(_) | TessError::BadEntity(_) => {
-            OpError::Invalid(e.to_string())
-        }
+        TessError::BadOptions(_)
+        | TessError::NoVolumes
+        | TessError::NotAVolume(_)
+        | TessError::Unsupported { .. }
+        | TessError::NotAFace(_)
+        | TessError::NotAnEdge(_)
+        | TessError::BadEntity(_) => OpError::Invalid(e.to_string()),
         _ => OpError::Failed(e.to_string()),
     }
 }
