@@ -23,6 +23,8 @@ use sm_op_api::{ApplyCtx, OpError, TypedOp};
 use sm_scheme_api::geom::{edge_curve, edge_point};
 use sm_topo_api::TopologyView;
 
+use crate::voltet;
+
 /// Relative tolerance for "a node lies on its model circle".
 const ON_CIRCLE: f64 = 1e-6;
 /// Relative tolerance for "two edges lie on the same circle" and for full coverage.
@@ -63,6 +65,20 @@ pub struct MeshPreserveVolume {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-entity-kind" = ["TopoFace"]))]
     pub surfaces: Option<Vec<EntityId>>,
+    /// `circle` (the default, omitted from canonical params): equal-area circle nodes. `radial`:
+    /// closed-form volume match of coaxial cylinders and concentric spheres, any cell shape.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<PreserveMethod>,
+}
+
+/// Method of [`MeshPreserveVolume`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PreserveMethod {
+    /// Equal-area circle nodes (swept and hex meshes), the default.
+    Circle,
+    /// Radial scale of coaxial cylinders and concentric spheres to the model volumes.
+    Radial,
 }
 
 /// One circle found in the selection.
@@ -401,18 +417,31 @@ impl TypedOp for MeshPreserveVolume {
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         ctx.resolve_kind(self.mesh, EntityKind::Mesh)?;
+        let radial = self.method == Some(PreserveMethod::Radial);
         let (curves, surfaces) = match (&self.curves, &self.surfaces) {
-            (Some(c), None) if !c.is_empty() => (c.as_slice(), &[][..]),
+            (Some(c), None) if !c.is_empty() && !radial => (c.as_slice(), &[][..]),
             (None, Some(s)) if !s.is_empty() => (&[][..], s.as_slice()),
+            _ if radial => return Err(bad("method radial takes a non-empty `surfaces` list (and no `curves`)")),
             _ => return Err(bad("give exactly one non-empty list, `curves` or `surfaces`")),
         };
-        let (moves, report, host, alloc) = {
+        let (moves, report, checks, host, alloc) = {
             let meshes = ctx.layer::<MeshLayer>()?;
             let entry = meshes.get(self.mesh).ok_or(OpError::UnknownEntity(self.mesh))?;
             let model = ctx.layer::<ModelLayer>()?;
-            let (moves, report) = plan(entry.mesh(), model.topo(), curves, surfaces)?;
-            (moves, report, entry.mesh.clone_host(), meshes.alloc().clone())
+            let (moves, report, checks) = if radial {
+                let p = voltet::plan_radial(entry.mesh(), model.topo(), surfaces)?;
+                (p.moves, p.report, p.checks)
+            } else {
+                let (moves, report) = plan(entry.mesh(), model.topo(), curves, surfaces)?;
+                (moves, serde_json::to_string(&report).unwrap_or_default(), Vec::new())
+            };
+            (moves, report, checks, entry.mesh.clone_host(), meshes.alloc().clone())
         };
+        if radial && moves.is_empty() {
+            // Every shell is already exact: no node is written and the mesh is unchanged.
+            ctx.info("preserve_volume.report", report, &[self.mesh]);
+            return Ok(());
+        }
         let mut host = host;
         let before: Vec<f64> = (0..host.count(MeshEntityKind::Cell)).map(|c| cell_volume(&*host, CellIx::new(c))).collect();
         for (v, p) in &moves {
@@ -424,8 +453,17 @@ impl TypedOp for MeshPreserveVolume {
                 return Err(bad(format!("the move would invert cell {c}; use more nodes on the circle or move fewer circles")));
             }
         }
+        if radial {
+            let worst = voltet::readback(&*host, &checks);
+            if worst > voltet::readback_tol() {
+                return Err(bad(format!(
+                    "the closed form did not hold (cumulative volume error {worst:.3e} after the move): \
+                     a shell is not a straight cylinder between planar caps, or a selected face is missing"
+                )));
+            }
+        }
         ctx.layer_mut::<MeshLayer>()?.replace_mesh(self.mesh, Arc::from(host), alloc).or_op()?;
-        ctx.info("preserve_volume.report", serde_json::to_string(&report).unwrap_or_default(), &[self.mesh]);
+        ctx.info("preserve_volume.report", report, &[self.mesh]);
         Ok(())
     }
 }
