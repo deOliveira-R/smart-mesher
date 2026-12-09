@@ -1,6 +1,7 @@
 //! W5-MESH-PAVE: boundaries whose triangle dual has no perfect matching of convex pairs
-//! (`NoPerfectMatching` before W5) now give an all-quad mesh. Repros are kernel inputs
-//! (boundary loops, identity metric):
+//! (`NoPerfectMatching` before W5) now give an all-quad mesh of strictly convex quads, or the
+//! typed refusal `NoConvexQuads`. Repros are kernel inputs (boundary loops, identity metric);
+//! the scheme-level run of the grid-spacer face is in `scheme_grid_spacer.rs`:
 //!
 //! 1. the failing face of `step-clean-grid-spacer` (a 13 x 13 plate with 3 x 3 round holes of
 //!    radius 0.6, pitch 3, built by FreeCAD in the refcorpus): its loops as the default sizing
@@ -92,11 +93,22 @@ fn quality(m: &QuadMesh2) -> (usize, f64, f64) {
     (reflex, min_sine, min_angle)
 }
 
-/// The acceptance of the task for one input; returns the mesh for further checks.
-fn check(name: &str, loops: &[Vec<[f64; 2]>]) -> QuadMesh2 {
+/// Smallest corner sine every quad must reach: the scheme's own 3-D floor (`MIN_SJ_3D`).
+const FLOOR: f64 = 0.05;
+
+/// The acceptance of the task for one input: `Ok` with the mesh after every check, or the typed
+/// refusal `NoConvexQuads` (never `NoPerfectMatching`, never a mesh with a reflex quad).
+fn check(name: &str, loops: &[Vec<[f64; 2]>]) -> Result<QuadMesh2, PaveError> {
     let nb: usize = loops.iter().map(Vec::len).sum();
     assert_eq!(nb % 2, 0, "{name}: the repro must have an even total");
-    let m = pave_region(loops, &ID, None, &PaveOptions::default()).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let m = match pave_region(loops, &ID, None, &PaveOptions::default()) {
+        Ok(m) => m,
+        Err(e @ PaveError::NoConvexQuads { .. }) => {
+            println!("{name}: nodes {nb}, typed refusal: {e}");
+            return Err(e);
+        }
+        Err(e) => panic!("{name}: {e}"),
+    };
     // Boundary nodes are the input, bit for bit.
     let input: Vec<[f64; 2]> = loops.iter().flatten().copied().collect();
     assert_eq!(&m.points[..nb], &input[..], "{name}: boundary nodes");
@@ -137,34 +149,41 @@ fn check(name: &str, loops: &[Vec<[f64; 2]>]) -> QuadMesh2 {
     let used: std::collections::BTreeSet<u32> = m.quads.iter().flatten().copied().collect();
     assert_eq!(used.len(), m.points.len(), "{name}: unused points");
     let (reflex, min_sine, min_angle) = quality(&m);
+    assert_eq!(reflex, 0, "{name}: reflex or straight quads");
+    assert!(min_sine >= FLOOR, "{name}: min corner sine {min_sine}");
     println!(
         "{name}: nodes {nb}, quads {}, points {}, reflex quads {reflex}, min corner sine {min_sine:.3}, min angle {min_angle:.1} deg, area {sum:.9} (face {face:.9})",
         m.quads.len(),
         m.points.len()
     );
-    m
+    Ok(m)
 }
 
 #[test]
-fn the_grid_spacer_face_is_all_quad() {
-    let m = check("grid-spacer", &grid_spacer());
-    // 40 boundary nodes and a 10-loop face: at least (40 + 2 * 9 * 0) / 2 = 20 quads.
+fn the_grid_spacer_face_is_all_convex_quads() {
+    let m = check("grid-spacer", &grid_spacer()).expect("the grid-spacer face must mesh");
+    // 40 boundary nodes and a 10-loop face: at least 20 quads (no interior points).
     assert!(m.quads.len() >= 20);
 }
 
+/// The plates that mesh (with the numbers the run printed); every one is strictly convex.
 #[test]
-fn gap_annuli_with_unequal_counts_are_all_quad() {
-    for (no, ni) in [(11, 7), (12, 8), (13, 11), (14, 10), (15, 9), (16, 12)] {
-        let m = check(&format!("annulus {no}/{ni}"), &annulus(no, ni));
-        // Without interior points a strip of n_out + n_in boundary segments has half as many quads.
-        assert!(m.quads.len() >= (no + ni) / 2);
+fn hand_built_plates_with_3x3_holes_are_convex_all_quad() {
+    for (n_out, n_hole) in [(1, 4), (2, 4), (2, 6), (3, 6), (4, 8), (5, 10)] {
+        check(&format!("plate {n_out}/{n_hole}"), &plate(n_out, n_hole)).unwrap_or_else(|e| panic!("plate {n_out}/{n_hole}: {e}"));
     }
 }
 
+/// A gap annulus 0.018 wide with unequal node counts has no strictly convex all-quad mesh that
+/// the dissection finds (its triangles are slivers): an honest typed refusal, not a mesh with
+/// reflex quads and not `NoPerfectMatching`.
 #[test]
-fn hand_built_plates_with_3x3_holes_are_all_quad() {
-    for (n_out, n_hole) in [(1, 4), (2, 4), (2, 6), (3, 6), (4, 8), (5, 10)] {
-        check(&format!("plate {n_out}/{n_hole}"), &plate(n_out, n_hole));
+fn gap_annuli_with_unequal_counts_are_a_typed_refusal() {
+    for (no, ni) in [(11, 7), (12, 8), (13, 11), (14, 10), (15, 9), (16, 12)] {
+        match check(&format!("annulus {no}/{ni}"), &annulus(no, ni)) {
+            Err(PaveError::NoConvexQuads { best_sine_milli }) => assert!(best_sine_milli < 100, "{best_sine_milli}"),
+            other => panic!("annulus {no}/{ni}: expected the typed refusal, got {:?}", other.map(|m| m.quads.len())),
+        }
     }
 }
 
@@ -180,10 +199,14 @@ fn the_fallback_is_bit_identical_across_runs_and_threads() {
     check_f64_bits(2, 2, |_| {
         let mut v = Vec::new();
         for loops in &cases {
-            let m = pave_region(loops, &ID, None, &PaveOptions::default()).expect("pave");
-            v.extend(m.points.iter().flatten().copied());
-            v.extend(m.quads.iter().flatten().map(|q| f64::from(*q)));
-            v.push(f64::from(m.rounds));
+            match pave_region(loops, &ID, None, &PaveOptions::default()) {
+                Ok(m) => {
+                    v.extend(m.points.iter().flatten().copied());
+                    v.extend(m.quads.iter().flatten().map(|q| f64::from(*q)));
+                    v.push(f64::from(m.rounds));
+                }
+                Err(e) => v.extend(e.to_string().bytes().map(f64::from)),
+            }
         }
         v
     })

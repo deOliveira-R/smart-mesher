@@ -726,29 +726,17 @@ fn a_thin_strip_in_a_stretched_metric_still_meshes() {
     assert_eq!(m.quads.len(), 100);
 }
 
-/// The wedge `10 x 0.5` with 20/1/21 intervals has no all-quad mesh of convex pairs without
-/// irregular transitions (its three-block decomposition would need a zero-width block). Since
-/// W5 the fallback pairs triangles that are reflex at the shared edge: a valid all-quad mesh
-/// (exact positive areas, areas summing to the wedge's 2.5), and a fast one.
+/// The wedge `10 x 0.5` with 20/1/21 intervals has no all-quad mesh without irregular
+/// transition pairs (its three-block decomposition would need a zero-width block), so it
+/// stays a typed failure (since W5 `NoConvexQuads`: the Steiner dissection finds no convex
+/// mesh above the corner-sine floor either): and, since the ladders are cut off by counts, a
+/// fast one.
 #[test]
-fn the_degenerate_wedge_meshes_through_the_reflex_fallback() {
+fn the_degenerate_wedge_fails_typed_and_fast() {
     let l = counted_polygon(&[[0.0, 0.0], [10.0, 0.0], [10.0, 0.5]], &[20, 1, 21]);
     let t = std::time::Instant::now();
-    let m = pave_region(&[l], &id_metric, None, &PaveOptions::default()).expect("fallback");
-    assert_eq!(m.quads.len(), m.points.len() / 2 - 1, "Euler: no interior point gives nb / 2 - 1 quads");
-    let area: f64 = m
-        .quads
-        .iter()
-        .map(|q| {
-            let p = q.map(|i| m.points[i as usize]);
-            assert!((0..4).any(|k| {
-                orient2d(p[k], p[(k + 1) % 4], p[(k + 2) % 4]) == Sign::Positive
-                    && orient2d(p[k], p[(k + 2) % 4], p[(k + 3) % 4]) == Sign::Positive
-            }));
-            0.5 * (0..4).map(|k| p[k][0] * p[(k + 1) % 4][1] - p[(k + 1) % 4][0] * p[k][1]).sum::<f64>()
-        })
-        .sum();
-    assert!((area - 2.5).abs() < 1e-12, "area {area}");
+    let r = pave_region(&[l], &id_metric, None, &PaveOptions::default());
+    assert!(matches!(r, Err(PaveError::NoConvexQuads { .. })), "{r:?}");
     assert!(t.elapsed().as_secs() < 20, "took {:?}", t.elapsed());
 }
 
@@ -760,7 +748,7 @@ fn a_failing_small_region_stops_after_a_bounded_number_of_attempts() {
     for k in [3usize, 5, 7] {
         let l = counted_polygon(&[[0.0, 0.0], [10.0, 0.0], [10.0, 0.5]], &[20, k, 21]);
         let r = pave_region(&[l], &id_metric, None, &PaveOptions::default());
-        assert!(r.is_ok() || matches!(r, Err(PaveError::NoPerfectMatching { .. })), "{r:?}");
+        assert!(r.is_ok() || matches!(r, Err(PaveError::NoConvexQuads { .. })), "{r:?}");
     }
     assert!(t.elapsed().as_secs() < 60, "took {:?}", t.elapsed());
 }

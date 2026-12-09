@@ -15,6 +15,7 @@ mod front;
 mod matching;
 mod metric;
 mod smooth;
+mod steiner;
 mod strip;
 
 use cdt::{Cdt, CdtError};
@@ -45,12 +46,6 @@ impl Default for PaveOptions {
 }
 
 /// An all-quad mesh of a region.
-///
-/// Quads are positively oriented with positive area and conform to each other, but they are
-/// **not guaranteed convex**: when the strict route finds no perfect matching, the reflex
-/// fallback may return quads that are reflex at corners 1 and 3 (the former shared edge of
-/// two triangles). Callers that need convex cells must check, as `Pave::generate` does with
-/// its `MIN_SJ_3D` floor. See `DESIGN.md`, "Reflex fallback".
 #[derive(Clone, Debug, PartialEq)]
 pub struct QuadMesh2 {
     /// Points: `points[..nb]` are the input boundary points in loop-concatenated order,
@@ -91,12 +86,22 @@ pub enum PaveError {
     /// Two boundary segments cross or touch, nodes coincide, or the outer loop has no area.
     #[error("the boundary loops intersect themselves or each other")]
     BoundaryIntersects,
-    /// The triangle dual has no perfect matching even after edge splitting. Returned only when
-    /// the relaxed (reflex-allowed) fallback has also failed on every strategy.
+    /// The triangle dual has no perfect matching even after edge splitting. Internal to the
+    /// strict route: [`pave_region`] answers it with the Steiner dissection (or
+    /// [`PaveError::NoConvexQuads`]) and does not return it.
     #[error("no perfect matching: {unmatched} triangles left unmatched")]
     NoPerfectMatching {
         /// Triangles still unmatched.
         unmatched: usize,
+    },
+    /// No all-quad mesh of strictly convex quads with a corner sine of at least 0.1 was found:
+    /// the strict route has no perfect matching of convex pairs, and the Steiner dissection
+    /// of the boundary triangulation reached only `best_sine_milli / 1000` (typical cause: a
+    /// very thin or very long and sparse boundary, which needs more boundary nodes).
+    #[error("no convex all-quad mesh: the best corner sine found is {}", f64::from(*best_sine_milli) / 1000.0)]
+    NoConvexQuads {
+        /// Best smallest corner sine found, times 1000, rounded down.
+        best_sine_milli: i32,
     },
     /// The metric is not finite and positive definite somewhere it was evaluated, or the
     /// size function returned a non-positive value.
@@ -232,9 +237,6 @@ const STRIP_GOOD: f64 = 0.3;
 /// ... and only if its quads are at most this many times the wanted size.
 const STRIP_MAX_SCALE: f64 = 1.2;
 
-/// Rounds of edge splitting of the relaxed fallback.
-const RELAXED_ROUNDS: u32 = 60;
-
 /// Passes of valence cleanup at most.
 const CLEAN_PASSES: u32 = 12;
 
@@ -295,12 +297,10 @@ fn candidates() -> Vec<Strategy> {
 /// wanted metric edge length; by default the boundary segment lengths are interpolated over
 /// the boundary-node triangulation and limited by `opts.gradation`.
 ///
-/// The strict route (convex quads only) is tried first. Only if it ends in
-/// [`PaveError::NoPerfectMatching`] does a relaxed route run that also pairs triangles into
-/// quads that are reflex at the two corners of their former shared edge (up to 60 splitting
-/// rounds and a bounded improvement pass), so a result **may contain non-convex quads**. A caller
-/// that needs convex cells must check the returned quads itself, as `Pave::generate` does
-/// with its 3-D scaled-Jacobian floor.
+/// Every quad is strictly convex. Where the strict route finds no perfect matching of convex
+/// pairs, a Steiner dissection of the triangulation gives convex quads with corner sine at
+/// least 0.1 or fails with [`PaveError::NoConvexQuads`] (see `DESIGN.md`, "Steiner dissection
+/// fallback"); a mesh meshed by the strict route is unchanged.
 ///
 /// Fails with a typed [`PaveError`]; see its variants. Deterministic and sequential.
 pub fn pave_region(
@@ -324,72 +324,33 @@ pub fn pave_region(
         }
         r => r,
     };
-    // Only where the whole strict route found no perfect matching: recombine with reflex
-    // pairs allowed (see `relaxed_ladder`). Everything the strict route meshes is untouched.
+    // Only where the whole strict route found no perfect matching of convex pairs: dissect the
+    // triangulation of the first placements with Steiner points. Everything the strict route
+    // meshes is untouched.
     match strict {
-        Err(e @ PaveError::NoPerfectMatching { .. }) => {
-            let mut best: Option<((usize, usize), QuadMesh2)> = None;
-            let mut other_err = None;
-            for strat in relaxed_ladder() {
-                match pave_with(loops, metric, size, opts, &[strat], true) {
-                    Ok(m) => {
-                        let score = reflex_score(&m);
-                        if best.as_ref().is_none_or(|(s, _)| score < *s) {
-                            best = Some((score, m));
-                        }
-                    }
-                    Err(PaveError::NoPerfectMatching { .. } | PaveError::Internal(_)) => {}
-                    Err(other) => other_err = Some(other),
-                }
-            }
-            match (best, other_err) {
-                (Some((_, mut m)), _) => {
-                    if let Some(f) = size {
-                        m.size_scale = measured_scale(&m, metric, f);
-                    }
-                    Ok(m)
-                }
-                (None, Some(other)) => Err(other),
-                (None, None) => Err(e),
-            }
-        }
+        Err(PaveError::NoPerfectMatching { .. }) => pave_with(loops, metric, size, opts, &dissect_ladder(), true),
         r => r,
     }
 }
 
-/// The fallback ladder: the default placement, then the bare boundary triangulation. Each is
-/// run with reflex pairs allowed: the union of two triangles that share an edge is always a
-/// simple quad of positive area, so any perfect matching of the triangle dual is a valid
-/// quad mesh; splitting interior edges around unmatched triangles puts a 4-cycle in the dual.
-fn relaxed_ladder() -> Vec<Strategy> {
-    let c = candidates();
-    let bare = c.iter().copied().find(|s| !s.rows && !s.fill);
-    c.first().copied().into_iter().chain(bare).collect()
-}
+/// Smallest corner sine (in the corrected frame) a dissection must reach to be returned.
+const DISSECT_MIN_SINE: f64 = 0.1;
 
-/// (Quads with a reflex or straight corner, corners that are) of a mesh: lower is better.
-fn reflex_score(m: &QuadMesh2) -> (usize, usize) {
-    let corner = |q: &[u32; 4], k: usize| {
-        let (a, b, c) = (m.points[q[(k + 3) % 4] as usize], m.points[q[k] as usize], m.points[q[(k + 1) % 4] as usize]);
-        (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
-    };
-    let shoelace = |q: &[u32; 4]| -> f64 {
-        (0..4)
-            .map(|k| {
-                let (a, b) = (m.points[q[k] as usize], m.points[q[(k + 1) % 4] as usize]);
-                a[0] * b[1] - a[1] * b[0]
-            })
-            .sum()
-    };
-    let total: f64 = m.quads.iter().map(shoelace).sum();
-    let sgn = if total < 0.0 { -1.0 } else { 1.0 };
-    let (mut quads, mut corners) = (0, 0);
-    for q in &m.quads {
-        let bad = (0..4).filter(|k| sgn * corner(q, *k) <= 0.0).count();
-        quads += usize::from(bad > 0);
-        corners += bad;
-    }
-    (quads, corners)
+/// Work budget of all dissection searches of a region, in triangle visits.
+const DISSECT_BUDGET: usize = 500_000_000;
+
+/// The placements the dissection is tried on: the default, a coarser and a finer one, and the
+/// bare boundary triangulation.
+fn dissect_ladder() -> Vec<Strategy> {
+    let c = candidates();
+    let mut v: Vec<Strategy> = [(1.0, 1.0), (1.5, 1.0), (0.8, 1.0), (1.25, 1.0), (2.0, 1.0), (0.65, 1.0), (1.0, 0.9), (1.0, 1.1)]
+        .iter()
+        .filter_map(|(h, r)| {
+            c.iter().copied().find(|s| s.rows && s.fill && s.tuning.hscale == *h && s.tuning.row_factor == *r && s.tuning.drop_run == 2)
+        })
+        .collect();
+    v.extend(c.iter().copied().find(|s| !s.rows && !s.fill));
+    v
 }
 
 /// Geometric mean over the quads of (mean metric edge length) / (wanted size at the centre).
@@ -412,15 +373,20 @@ fn measured_scale(m: &QuadMesh2, metric: &dyn Fn([f64; 2]) -> [f64; 3], size: &d
     if s.is_finite() { s } else { 1.0 }
 }
 
-/// [`pave_region`] over an explicit strategy ladder.
-fn pave_with(
-    loops: &[Vec<[f64; 2]>],
-    metric: &dyn Fn([f64; 2]) -> [f64; 3],
-    size: Option<&dyn Fn([f64; 2]) -> f64>,
-    opts: &PaveOptions,
-    ladder: &[Strategy],
-    relaxed: bool,
-) -> Result<QuadMesh2, PaveError> {
+/// The checked input of a region: boundary points, loop ranges, frame, corrected points and the
+/// bare constrained triangulation of the boundary nodes.
+struct Prepared {
+    uv: Vec<[f64; 2]>,
+    ranges: Vec<Range<usize>>,
+    nb: usize,
+    reflect: bool,
+    frame: Frame,
+    w: Vec<[f64; 2]>,
+    cdt: Cdt,
+}
+
+/// Validate the loops and metric and triangulate the boundary nodes (shared by every route).
+fn prepare(loops: &[Vec<[f64; 2]>], metric: &dyn Fn([f64; 2]) -> [f64; 3], opts: &PaveOptions) -> Result<Prepared, PaveError> {
     if loops.is_empty() {
         return Err(PaveError::LoopTooSmall { ring: 0, nodes: 0 });
     }
@@ -465,9 +431,23 @@ fn pave_with(
         }
     }
     let frame = Frame::new(g_mean, reflect).ok_or(PaveError::BadMetric)?;
-    let space = Space { frame, metric, size };
+
     let w: Vec<[f64; 2]> = uv.iter().map(|p| frame.to_w(*p)).collect();
     let cdt = Cdt::build(&w, &ranges)?;
+    Ok(Prepared { uv, ranges, nb, reflect, frame, w, cdt })
+}
+
+/// [`pave_region`] over an explicit strategy ladder.
+fn pave_with(
+    loops: &[Vec<[f64; 2]>],
+    metric: &dyn Fn([f64; 2]) -> [f64; 3],
+    size: Option<&dyn Fn([f64; 2]) -> f64>,
+    opts: &PaveOptions,
+    ladder: &[Strategy],
+    dissect: bool,
+) -> Result<QuadMesh2, PaveError> {
+    let Prepared { uv, ranges, nb, reflect, frame, w, cdt } = prepare(loops, metric, opts)?;
+    let space = Space { frame, metric, size };
 
     // Boundary-derived size field; an explicit size is limited by it (gradation).
     let size_map = {
@@ -487,7 +467,7 @@ fn pave_with(
     };
     // A structured grid for a single loop whose nodes split into four sides with equal
     // opposite counts (thin strips); the triangle route cannot recombine those.
-    let mut strip: Option<strip::Strip> = if ranges.len() == 1 && !relaxed { strip::strip_fill(&w) } else { None };
+    let mut strip: Option<strip::Strip> = if ranges.len() == 1 && !dissect { strip::strip_fill(&w) } else { None };
     // How much coarser (or finer) than the wanted size a mesh is: the geometric mean of the
     // mean quad edge length over the wanted size.
     let scale_of = |pts: &[[f64; 2]], quads: &[[u32; 4]]| -> Result<f64, PaveError> {
@@ -518,6 +498,8 @@ fn pave_with(
     // triangle dual without a perfect matching. A failing region is cut off by counts
     // (vertices of the failed attempts), never by the clock.
     let mut last_err = PaveError::Internal("no strategy ran");
+    let mut best_sine = f64::NEG_INFINITY;
+    let mut dissect_left = DISSECT_BUDGET;
     let mut result: Option<Solution> = None;
     let mut held: Option<Solution> = None;
     let (mut spent, mut first, mut first_work) = (0usize, 0usize, 0usize);
@@ -547,9 +529,35 @@ fn pave_with(
             held = Some(sol);
         }
         let mut mesher = Mesher::new(&space, cdt.clone(), nb, size_map.clone(), strat.tuning)?;
-        mesher.relaxed = relaxed;
         if si >= 1 {
             mesher.limit_vertices((ATTEMPT_GROWTH * first).max(MIN_ATTEMPT_CAP));
+        }
+        if dissect {
+            let placed = (|| {
+                if strat.rows {
+                    mesher.rows(&ranges)?;
+                }
+                if strat.fill {
+                    mesher.fill()?;
+                }
+                Ok::<(), PaveError>(())
+            })();
+            if let Err(e) = placed {
+                last_err = e;
+                continue;
+            }
+            let (found, used) = steiner::dissect(&mesher.cdt, dissect_left);
+            dissect_left = dissect_left.saturating_sub(used);
+            if let Some(mut d) = found {
+                best_sine = best_sine.max(d.min_sine);
+                if d.min_sine >= DISSECT_MIN_SINE {
+                    let met = d.pts.iter().map(|p| space.met(*p)).collect::<Result<Vec<_>, _>>()?;
+                    smooth::smooth(&mut d.pts, &met, &d.quads, nb, opts.smooth_iters);
+                    result = Some((d.pts, d.quads, 0, strat.tuning.hscale));
+                    break;
+                }
+            }
+            continue;
         }
         let run = (|| {
             if strat.rows {
@@ -558,7 +566,7 @@ fn pave_with(
             if strat.fill {
                 mesher.fill()?;
             }
-            matching::recombine(&mut mesher, if relaxed { RELAXED_ROUNDS } else { opts.max_rounds })
+            matching::recombine(&mut mesher, opts.max_rounds)
         })();
         match run {
             Ok((quads, rounds)) => {
@@ -595,7 +603,7 @@ fn pave_with(
     let mut corner_rule = false;
     if result.is_none()
         && ranges.len() == 1
-        && !relaxed
+        && !dissect
         && let Some((interior, quads)) = corner::corner_fill(&w)
     {
         let mut pts = w.clone();
@@ -605,9 +613,12 @@ fn pave_with(
         corner_rule = true;
     }
     let Some((mut pts, mut quads, rounds, size_scale)) = result else {
+        if dissect && best_sine.is_finite() {
+            return Err(PaveError::NoConvexQuads { best_sine_milli: (1000.0 * best_sine).floor().clamp(-1000.0, 1000.0) as i32 });
+        }
         return Err(last_err);
     };
-    if !relaxed && (corner_rule || opts.cleanup) {
+    if !dissect && (corner_rule || opts.cleanup) {
         let changed = clean::cleanup(&mut pts, &mut quads, nb, CLEAN_PASSES);
         if corner_rule || changed {
             let met = pts.iter().map(|p| space.met(*p)).collect::<Result<Vec<_>, _>>()?;
@@ -621,10 +632,6 @@ fn pave_with(
     let want = if reflect { Sign::Negative } else { Sign::Positive };
     for q in &quads {
         for k in 0..4 {
-            // A relaxed quad may be reflex at the two corners of its former shared edge.
-            if relaxed && k % 2 == 1 {
-                continue;
-            }
             if orient2d(points[q[(k + 3) % 4] as usize], points[q[k] as usize], points[q[(k + 1) % 4] as usize]) != want {
                 return Err(PaveError::Degenerate);
             }

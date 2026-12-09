@@ -2,9 +2,9 @@
 //!
 //! The face is meshed in its (metric-corrected) parameter space by [`pave_region`]:
 //! constrained Delaunay triangulation of the given boundary nodes, frontal rows of interior
-//! points, perfect matching of the triangles into quads, smoothing. The matching is into
-//! convex quads where possible; a reflex fallback may return quads that are non-convex at
-//! two corners, so callers needing convex cells must check (see [`QuadMesh2`]). The boundary nodes come
+//! points, perfect matching of the triangles into convex quads, smoothing. Where no perfect
+//! matching of convex pairs exists, a Steiner dissection of the triangulation gives strictly
+//! convex quads or the typed refusal [`PaveError::NoConvexQuads`]. The boundary nodes come
 //! from the plan (never split); the only constraint on the interval solver is an even
 //! boundary total. See `DESIGN.md`.
 //!
