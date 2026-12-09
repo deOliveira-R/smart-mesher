@@ -371,7 +371,7 @@ const DISSECT_MIN_SINE: f64 = 0.1;
 /// Work budget of all dissection searches of a region: this many times the work of the failed
 /// strict ladder (a count of triangles scored) plus [`MIN_DISSECT_WORK`], so a refusal costs a
 /// small multiple of the strict ladder's whatever the size of the region.
-const DISSECT_FACTOR: usize = 2;
+const DISSECT_FACTOR: usize = 1;
 /// The floor of the dissection work budget.
 const MIN_DISSECT_WORK: usize = 2_000_000;
 

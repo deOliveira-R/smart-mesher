@@ -140,8 +140,11 @@ and inside triangles only (boundary nodes are never split):
 - The search is deterministic: 8 spanning-tree roots; exhaustive over all T-joins when there
   are at most 14 independent cycles, else hill climbing over moves (the star of every interior
   vertex, then the tree cycles); cost = sum of (0.3 - corner sine)^2 over quads plus 10 per
-  quad under 0.1. A count budget (5e8 triangle visits over all placements, never the clock)
-  bounds it.
+  quad under 0.1. A count budget bounds it, never the clock: over all placements the searches score at most
+  `DISSECT_FACTOR x W + MIN_DISSECT_WORK` triangles (`DISSECT_FACTOR = 1`, `MIN_DISSECT_WORK =
+  2e6`), `W` being the work the failed strict ladder counted, plus the overshoot of the last move
+  (at most `4 n` triangles). A refusal therefore costs `strict + dissect <= 2 W + 2e6 + O(n)`
+  units whatever the size.
 - The first placement whose best dissection has every corner sine >= `DISSECT_MIN_SINE = 0.1`
   (corrected frame) wins; it is smoothed (smart Laplacian, which keeps strict convexity) and
   must pass the exact `orient2d` guard. If none does, **`NoConvexQuads`** is returned with the
@@ -151,8 +154,21 @@ and inside triangles only (boundary nodes are never split):
 corrected frame, or is refused. It follows the wanted size only through its placement (the
 `size_scale` is the placement's); it has many more cells than a matched mesh (the 13 x 13 plate
 with 3 x 3 four-node holes: 118 quads, minimum corner sine 0.163). Known refusals: gap annuli
-0.018 wide with unequal node counts (sliver triangles, every T-join has a reflex pair), and
-plates with 6 to 10 nodes per hole and 4 nodes on the outer loop (`1/6`, `1/8`, `1/10`).
+0.018 wide with unequal node counts (sliver triangles, every T-join has a reflex pair; the best
+corner sine over all placements, re-measured: 11/7 -0.462, 12/8 -0.353, 13/11 -0.366, 14/10
+-0.310, 15/9 -0.264, 16/12 -0.226, all reflex), and plates with 6 to 10 nodes per hole and 4
+nodes on the outer loop (`1/6`, `1/8`, `1/10`).
+
+**Cost of a refusal (measured, test profile).** The wedge `10 x 0.5` with `k / 1 / k+1` nodes
+(no convex mesh exists): the strict ladder alone (before W5) fails in 54 ms (k=20), 68 ms (k=80),
+1.16 s (k=200). With the fallback: 65 ms / 0.60 s / 3.6 s; counts (strict, dissect units):
+k=20 1.2e6, 2.6e4; k=80 3.6e6, 5.6e6; k=200 2.0e7, 2.2e7. The count bound holds
+(`a_dissection_refusal_costs_a_small_multiple_of_the_strict_ladder` asserts
+`dissect <= DISSECT_FACTOR x strict + MIN_DISSECT_WORK + 64 k`), but a dissection unit (a
+triangle scored with its neighbours) is about 3 to 4 times dearer in time than a strict unit
+(a recombination visit), so a large refusal costs about 3x the old failure in wall time. The
+production driver falls back to `trimesh` after a refusal, so this is the extra latency of a
+face `pave` cannot mesh.
 
 ### Strategy ladder
 
