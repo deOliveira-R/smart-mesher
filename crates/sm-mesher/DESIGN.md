@@ -26,7 +26,7 @@ fields arrive through the `MesherConfig` service, so this crate names no scheme 
 | `mesh.size`, `mesh.intervals`, `mesh.scheme`, `mesh.default_size` | edit the intent. |
 | `mesh.run`, `mesh.delete` | the driver node; `insert_mesh` / `retire_mesh` of `sm-layer-api`. |
 | `mesh.info` | query: counts by shape, topology hash, quantized geometry hash, total volume, `stale`. |
-| `mesh.preserve_volume` | op (W4-HEX-VOLFIT, ruling D4): moves the nodes of circular edges or cylinder faces radially to the equal-area radius so linear round regions hold the volume of the cylinder; opt-in, not idempotent, wedge-exact between sector cuts. |
+| `mesh.preserve_volume` | op (W4-HEX-VOLFIT, ruling D4): moves the nodes of circular edges or cylinder faces radially to the equal-area radius so linear round regions hold the volume of the cylinder; opt-in, not idempotent, wedge-exact between sector cuts. `method: "radial"` (W5-TR-VOLTET, `voltet.rs`): any volume mesh on coaxial cylinders or concentric spheres, closed form `f = sqrt(T/C)` (cube root for spheres) per cumulative shell from `volume_moments`, interior nodes follow a tapering radial map, idempotent (a shell within 1e-12 is untouched), read-back check; `radial_report` is the dry run. Surface (tri) meshes are not covered. |
 | `mesh.decompose_plan` | query: the webcut steps (`sm-decomp`) that make round-cavity volumes sweepable, per volume (`cuts`, `no_cuts`, `no_decomposition`); read-only, nothing is cut. |
 | `mesh.plan` | query: explain what ran (`mesh`) or will run (`targets`): scheme per entity and why, interval counts and their source, `plan_hash`, `blockers`. `explain_plan` is the pure core. |
 
