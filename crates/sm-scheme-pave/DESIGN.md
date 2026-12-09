@@ -3,8 +3,9 @@
 The surface `pave` scheme: an unstructured all-quad mesh of a face with fixed boundary nodes.
 The face is meshed in its metric-corrected `(u, v)` parameter space: constrained Delaunay
 triangulation of the given boundary nodes, rows of frontal points, a perfect matching of the
-triangles into convex quads, smoothing. The interval solver only has to supply an even boundary
-total.
+triangles into convex quads, smoothing. Where no perfect matching of convex pairs exists, a
+Steiner dissection of the triangulation gives convex quads or a typed refusal (see "Steiner
+dissection fallback"). The interval solver only has to supply an even boundary total.
 
 ## Positioning
 
@@ -103,7 +104,9 @@ Pure and sequential, in the module `kernel` (`cdt`, `metric`, `front`, `matching
    repair** (flip any convex edge within two triangles of an exposed one, keep it if
    re-augmenting lowers the exposure), then **edge splitting** exactly as the plan says (the
    longest interior edge of each unmatched triangle gets its midpoint, `T` grows by two per
-   split, the boundary is untouched), at most `max_rounds` rounds. Then `NoPerfectMatching`.
+   split, the boundary is untouched), at most `max_rounds` rounds. If that still leaves triangles
+   unmatched on every strategy of the ladder, the strict route ends in `NoPerfectMatching`, and
+   `pave_region` runs the **Steiner dissection fallback** below instead of returning it.
 8. **Smoothing.** Gauss-Seidel smart Laplacian in the `B`-frame over the interior points only
    (`smooth_iters` sweeps): a move is kept iff every incident quad stays strictly convex (exact),
    the worst incident corner sine does not drop and the mean rises. Boundary points are never
@@ -111,6 +114,45 @@ Pure and sequential, in the module `kernel` (`cdt`, `metric`, `front`, `matching
 9. **Output.** Interior points go back to `(u, v)` through `A^-1 R`; boundary points are the
    input, bit for bit. A last exact `orient2d` pass over every quad in the original parameter
    space guards against a numerically singular metric map (`Degenerate`).
+
+### Steiner dissection fallback (W5)
+
+Some regions have no perfect matching into *convex* quads on any strategy: a plate with a grid
+of holes whose outer loop has four nodes (13-long segments against a wanted size under 2), thin
+wedges. They used to end in `NoPerfectMatching`. **Only after the whole strict route failed
+with it** (everything the strict route meshes is bit-identical to before), `pave_region` runs
+`pave_with(.., dissect = true)` over a short ladder of placements (the default rows, size
+scales 1.5, 0.8, 1.25, 2.0, 0.65, row factors 0.9 and 1.1, then the bare boundary
+triangulation). Each placement gives a triangulation (rows and Delaunay fill, **no
+recombination**), and `steiner::dissect` turns it into quads with new points on interior edges
+and inside triangles only (boundary nodes are never split):
+
+- A set `X` of interior edges (a **T-join** of the triangle dual: every triangle touches one or
+  three of them) gets one new point each. A region with an even boundary total has an even
+  triangle count, so a T-join exists (a spanning tree gives one); the other T-joins are `X`
+  xor cycles of the dual.
+- A triangle with three `X` edges is a hexagon (corners and edge points) and becomes three quads
+  around a centre point, each keeping one triangle corner. A triangle with one `X` edge is the
+  quad (apex, edge end, edge point, edge end) with the edge point bent out of it (a fraction
+  of the edge length, 0.25 to 0.06) into the neighbour, which has three `X` edges, so there the
+  point is a spoke and a notch is fine. Two one-edge neighbours merge into the union quad (no new
+  point), counted only if convex.
+- The search is deterministic: 8 spanning-tree roots; exhaustive over all T-joins when there
+  are at most 14 independent cycles, else hill climbing over moves (the star of every interior
+  vertex, then the tree cycles); cost = sum of (0.3 - corner sine)^2 over quads plus 10 per
+  quad under 0.1. A count budget (5e8 triangle visits over all placements, never the clock)
+  bounds it.
+- The first placement whose best dissection has every corner sine >= `DISSECT_MIN_SINE = 0.1`
+  (corrected frame) wins; it is smoothed (smart Laplacian, which keeps strict convexity) and
+  must pass the exact `orient2d` guard. If none does, **`NoConvexQuads`** is returned with the
+  best sine found: an honest typed refusal.
+
+**Contract.** A mesh from this route has strictly convex quads with corner sine >= 0.1 in the
+corrected frame, or is refused. It follows the wanted size only through its placement (the
+`size_scale` is the placement's); it has many more cells than a matched mesh (the 13 x 13 plate
+with 3 x 3 four-node holes: 118 quads, minimum corner sine 0.163). Known refusals: gap annuli
+0.018 wide with unequal node counts (sliver triangles, every T-join has a reflex pair), and
+plates with 6 to 10 nodes per hole and 4 nodes on the outer loop (`1/6`, `1/8`, `1/10`).
 
 ### Strategy ladder
 
@@ -180,7 +222,7 @@ Surveys and the measured limits are in `W3_REPORT.md`.
 | Failure | `FailureKind` |
 |---|---|
 | odd boundary total (`OddBoundary`), loop with fewer than three nodes (`LoopTooSmall`) | `Constraint` |
-| `BoundaryIntersects`, `NoPerfectMatching`, `BadMetric`, `BadOrientation`, `NonFinite`, `Degenerate`, kernel guards (`Internal`: vertex budget, ...) | `Geometry` (the driver falls back; `Internal` is deliberately *not* mapped to `FailureKind::Internal`, which aborts the run) |
+| `BoundaryIntersects`, `NoPerfectMatching`, `NoConvexQuads`, `BadMetric`, `BadOrientation`, `NonFinite`, `Degenerate`, kernel guards (`Internal`: vertex budget, ...) | `Geometry` (the driver falls back; `Internal` is deliberately *not* mapped to `FailureKind::Internal`, which aborts the run) |
 | `loop_uvs` is `None`, no surface carrier at generation | `Geometry` / `NotApplicable` |
 | a quad repeats a key, disagrees with the face normal, has 3-D scaled Jacobian <= 0.05 | `Quality`, with the four node keys |
 | unknown or out-of-range parameters | `NotApplicable` |
