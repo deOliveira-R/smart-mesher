@@ -37,6 +37,7 @@
 
 use serde_json::Value;
 use sm_core::{EntityId, Point3, Vector3};
+use sm_fmath::FMath;
 use sm_geom_api::{Interval, ParametricCurve};
 use sm_scheme_api::SizeField;
 use sm_scheme_api::geom::edge_curve;
@@ -145,7 +146,7 @@ impl PlanarThin {
         let (dn, x, y) = (q.dot(self.n), q.dot(self.a), q.dot(self.b));
         // Lower bound of the distance (to the box of the polyline): skip the exact test if it cannot win.
         let (ex, ey) = ((self.bx[0] - x).max(x - self.bx[2]).max(0.0), (self.bx[1] - y).max(y - self.bx[3]).max(0.0));
-        if self.cap + self.grade * dn.abs().hypot(ex.hypot(ey)) >= best {
+        if self.cap + self.grade * dn.abs().fm_hypot(ex.fm_hypot(ey)) >= best {
             return None;
         }
         let mut crossings = 0_u32;
@@ -160,7 +161,7 @@ impl PlanarThin {
             d2 = d2.min((s[0] + t * dx - x).powi(2) + (s[1] + t * dy - y).powi(2));
         }
         let din = if crossings % 2 == 1 { 0.0 } else { d2.sqrt() };
-        let d = dn.abs().hypot(din);
+        let d = dn.abs().fm_hypot(din);
         (d <= self.reach).then_some(self.cap + self.grade * d)
     }
 }
