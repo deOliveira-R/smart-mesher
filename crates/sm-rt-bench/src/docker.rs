@@ -242,13 +242,19 @@ pub fn check_tag(name: &str, platform: Platform) -> String {
 /// The reference a run or a lock reads: the private `docker-check` tag of this host's platform
 /// when it exists, else the shared tag `name` (an image the user built or tagged by hand).
 fn image_ref(name: &str) -> String {
-    if let Ok(p) = Platform::host() {
-        let t = check_tag(name, p);
-        if docker_ok(&["image", "inspect", "--format", "{{.Id}}", &t]).is_some() {
-            return t;
-        }
-    }
-    name.to_string()
+    local_image(name).unwrap_or_else(|| name.to_string())
+}
+
+/// The local image a run of `name` would use: the private `docker-check` tag of this host when
+/// it exists, else the shared tag when that exists, else `None` (Docker down or nothing built).
+/// Test gates use this so they see what `docker-check` built.
+pub fn local_image(name: &str) -> Option<String> {
+    local_image_with(OsStr::new("docker"), name, Platform::host().ok())
+}
+
+fn local_image_with(prog: &OsStr, name: &str, platform: Option<Platform>) -> Option<String> {
+    let exists = |t: &str| docker_ok_with(prog, &["image", "inspect", "--format", "{{.Id}}", t]).is_some();
+    platform.map(|p| check_tag(name, p)).filter(|t| exists(t)).or_else(|| exists(name).then(|| name.to_string()))
 }
 
 /// The `docker build` argument vector (without the program name) for an image: explicit
@@ -571,7 +577,7 @@ pub fn detect_vm(image: Option<&str>) -> Option<DockerVm> {
 
 /// The first competitor image that exists locally (to read the container's CPU line).
 pub fn any_local_image() -> Option<String> {
-    IMAGES.iter().map(|(n, _)| image_ref(n)).find(|n| docker_ok(&["image", "inspect", "--format", "{{.Id}}", n]).is_some())
+    IMAGES.iter().find_map(|(n, _)| local_image(n))
 }
 
 /// Result of asking a competitor image to run a case.
@@ -826,6 +832,32 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn local_image_resolves_the_private_tag_then_the_shared_one() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("local-image");
+        let p = Platform::of_arch("x86_64").unwrap();
+        // The shim knows only the tags listed in its `have` file, one per line.
+        let have = dir.join("have");
+        let shim = dir.join("docker");
+        let script = format!("#!/bin/sh\ngrep -qx \"$5\" '{}'\n", have.display());
+        std::fs::write(&shim, script).unwrap();
+        std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let private = check_tag("smrt-bench-xdg", p);
+        let look = || local_image_with(shim.as_os_str(), "smrt-bench-xdg", Some(p));
+
+        std::fs::write(&have, "other\n").unwrap();
+        assert_eq!(look(), None);
+        std::fs::write(&have, format!("{private}\n")).unwrap();
+        assert_eq!(look(), Some(private.clone()), "only the private tag exists");
+        std::fs::write(&have, "smrt-bench-xdg\n").unwrap();
+        assert_eq!(look().as_deref(), Some("smrt-bench-xdg"));
+        std::fs::write(&have, format!("smrt-bench-xdg\n{private}\n")).unwrap();
+        assert_eq!(look(), Some(private), "the private tag wins");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
