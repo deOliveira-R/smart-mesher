@@ -103,6 +103,12 @@ fn ref_pin_h2_thin_gap_meshes_to_a_valid_poly() {
     let err = script(&mut s, CHAIN).expect_err("the default size must still fail (opt-in only)");
     assert!(err.contains("loop with fewer than 3"), "{err}");
 
+    // Negative control: the curvature field at the same tol and h_max does not rescue the deck.
+    let mut s = imported();
+    let curv = "mesh.default_size(function: \"curvature\", params: {tol: 0.0040960, h_max: 0.3348})\n";
+    let err = script(&mut s, &format!("{curv}{CHAIN}")).expect_err("curvature alone must fail on the thin gap");
+    println!("curvature control: {}", err.chars().take(300).collect::<String>());
+
     let one = run(1);
     println!("ref_pin_h2 thickness (k 0.25): {:.1} s\n{}", one.secs, one.out);
     for which in ["tet", "poly"] {

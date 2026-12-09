@@ -247,19 +247,23 @@ fn extents(s: &mut Server) -> (f64, f64, f64) {
 }
 
 fn classify(msg: &str) -> &'static str {
+    if msg.contains("PANIC") {
+        return "panic";
+    }
+    // The first scheme failure ("trimesh failed on Surface(Face#1) (Geometry): ...").
+    let first = msg.split_once(" failed on ").map_or(msg, |(_, r)| r);
+    let first = first.split('"').next().unwrap_or(first);
     for (k, v) in [
-        ("loop with fewer than 3", "loop<3"),
-        ("coincident", "coincident"),
+        ("fewer than 3", "loop<3"),
+        ("coincide", "coincident-points"),
         ("minimum angle", "min-angle"),
         ("pole or apex", "apex/pole"),
         ("zero length", "zero-length"),
-        ("pave", "pave"),
-        ("star", "not-star"),
-        ("no applicable scheme", "no-scheme"),
-        ("timeout", "timeout"),
-        ("PANIC", "panic"),
+        ("non-manifold", "non-manifold"),
+        ("no perfect matching", "pave-matching"),
+        ("star-shaped", "not-star"),
     ] {
-        if msg.contains(k) {
+        if first.contains(k) {
             return v;
         }
     }
@@ -298,7 +302,8 @@ fn survey_one() {
         let f: f64 = f.parse().expect("factor");
         Some(format!("mesh.size(targets: all volumes, size: {})", w * f))
     } else if mode == "thin" {
-        let (tol, hm) = (small / 200.0, d / 8.0);
+        let div: f64 = std::env::var("SM_THIN_TOLDIV").ok().and_then(|x| x.parse().ok()).unwrap_or(200.0);
+        let (tol, hm) = (small / div, d / 8.0);
         Some(format!("mesh.default_size(function: \"thickness\", params: {{tol: {tol:.6e}, h_max: {hm:.6e}, k: {k}}})"))
     } else {
         None

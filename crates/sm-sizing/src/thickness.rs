@@ -15,9 +15,13 @@
 //! sampling can only overestimate. A face with no such pair (a disc, a triangle) has no width
 //! and no cap.
 //!
-//! **Choosing `k`.** The largest uniform size that meshed the gap annulus of the pin decks was four
-//! widths (five failed), so the default is `k = 0.25`; finer caps are allowed but are not safer
-//! (see [`DEFAULT_K`]).
+//! **Choosing `k` and `tol`.** The largest uniform size that meshed the gap annulus of the pin decks
+//! was four widths (five failed), so the default is `k = 0.25`. The cap resolves the *end faces* of
+//! a thin volume only; its side walls (the concentric gap cylinders, wide faces with no cap) are
+//! sized by `tol`: with `tol` above the gap (0.0041 against a 0.0084 gap) a finer `k` (0.5, 1) was
+//! refused or hit a `to_poly` assertion, with `tol` about 0.00035 (the chord rule gives about four
+//! widths on the gap walls) `k = 0.5` and `k = 0.25` both meshed. Give `tol` so that
+//! `2 sqrt(tol (2R - tol))` is at most four widths of the gaps you want resolved.
 //!
 //! **The cap is local.** Only faces with `max(width / k, h_min) < h_max` get one. On a planar
 //! face the term is `cap + grade * dist(p, face)` with the trimmed face itself (even-odd test of
@@ -41,8 +45,7 @@ use crate::grade::Graded;
 
 /// The `k` of a spec that gives none: a cap of four widths. Measured on the 0.0084 and 0.02 wide
 /// fuel-clad gaps of the OpenMC pins (W5-SIZE-THIN step 1): a uniform size up to 4 widths passes the
-/// tri gate and the tet -> poly chain, 5 widths and more fail; one element across (`k = 1`) was
-/// refused with a minimum angle failure on `ref_pin_h2`.
+/// tri gate and the tet -> poly chain, 5 widths and more fail (see the module docs on `tol`).
 pub const DEFAULT_K: f64 = 0.25;
 
 /// Sample intervals per edge for the width.

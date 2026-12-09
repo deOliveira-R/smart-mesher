@@ -6,7 +6,7 @@ use sm_core::{EntityId, Point3, Vector3};
 use sm_geom_api::{Circle, CurveDef, Frame, Interval, Plane, SurfaceDef};
 use sm_scheme_api::{Params, SchemeError, SizeField, SizingSpec};
 use sm_sizing::{face_width, size_field_geo};
-use sm_topo_api::fixtures::{FixtureError, brick, with_op};
+use sm_topo_api::fixtures::{FixtureError, brick, cylinder, with_op};
 use sm_topo_api::{CellComplex, CoedgeSpec, CurveCarrier, OpId, Sense, SurfaceCarrier, TopologyEdit};
 
 const R_IN: f64 = 0.4;
@@ -87,6 +87,12 @@ fn field_on_the_annulus_is_the_cap_and_grades_away() {
                 assert!(h <= cap + 1e-12 && h >= cap - 1e-12, "k={k} r={r}: {h} vs cap {cap}");
                 assert!(h <= curv.size(p) + 1e-15);
             }
+            // On the rims themselves: the 256-segment polyline is inscribed, so the circle lies
+            // outside it by at most the sagitta r (1 - cos(pi / 256)) < 3.2e-5.
+            for r in [R_IN, R_OUT] {
+                let h = fld.size(at_r(r, a, 0.0));
+                assert!(h >= cap - 1e-12 && h <= cap + g * 3.2e-5, "k={k} r={r}: {h} vs cap {cap}");
+            }
             // Above the face: cap + g d.
             for d in [0.01, 0.1] {
                 let h = fld.size(at_r(0.409, a, d));
@@ -162,4 +168,40 @@ fn thickness_is_deterministic() {
     };
     assert_eq!(hash(1), hash(4));
     assert_eq!(hash(1), hash(1));
+}
+
+/// A thin non-planar face (the lateral face of a flat cylinder, width = its height): the cap is
+/// imposed on the sampled edge points and grades away from them (the documented non-planar rule).
+#[test]
+fn thin_cylinder_wall_is_capped_on_its_circles() {
+    let (r, h, k, g) = (1.0, 0.05, 1.0, 0.5);
+    let mut topo = CellComplex::new();
+    let ids = with_op(&mut topo, OpId(1), |t| cylinder(t, r, h)).expect("cylinder");
+    let lateral = ids.faces[2];
+    let w = face_width(&topo, lateral).expect("width");
+    assert!((w - h).abs() < 1e-12, "{w}");
+    // The two disc faces have one edge each: no width.
+    assert!(face_width(&topo, ids.faces[0]).is_none() && face_width(&topo, ids.faces[1]).is_none());
+    let (tol, h_max) = (0.01, 0.5);
+    let spec = func("thickness", json!({ "tol": tol, "h_max": h_max, "k": k, "grade": g }));
+    let fld = geo(&topo, &[lateral], &spec);
+    let curv = geo(&topo, &[lateral], &func("curvature", json!({ "tol": tol, "h_max": h_max, "grade": g })));
+    let cap = h / k;
+    // ceil(2 pi r / cap) = 126 samples per circle, uniform in the angle.
+    let n = (TAU * r / cap).ceil() as usize;
+    let step = TAU / n as f64;
+    for i in 0..n {
+        for z in [0.0, h] {
+            let a = step * i as f64;
+            let at = fld.size(at_r(r, a, z));
+            assert!(at <= cap + 1e-12, "i={i} z={z}: {at}");
+            // Half-way between two samples: at most cap + g * (half the chord).
+            let mid = fld.size(at_r(r, a + 0.5 * step, z));
+            assert!(mid <= cap + g * r * 0.5 * step + 1e-9, "i={i} z={z}: {mid}");
+            assert!(mid <= curv.size(at_r(r, a + 0.5 * step, z)) + 1e-15);
+        }
+    }
+    // Half way up the wall: graded from the circles, h / 2 away.
+    let mid = fld.size(at_r(r, 0.3, 0.5 * h));
+    assert!((mid - (cap + g * 0.5 * h)).abs() < 1e-3, "{mid}");
 }
