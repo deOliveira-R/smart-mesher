@@ -195,14 +195,16 @@ fn tet_outside(m: &dyn MeshRead, c: CellIx) -> bool {
 }
 
 /// Counts for one chunk of faces (interior faces, non-Delaunay faces) and of cells (outside).
-fn count_chunk(m: &dyn MeshRead, k: usize, nf: usize, nc: usize) -> [usize; 5] {
+/// With `full` false only the gate's counts (non-Delaunay, outside) are computed; the interface and
+/// domain counts stay zero.
+fn count_chunk(m: &dyn MeshRead, k: usize, nf: usize, nc: usize, full: bool) -> [usize; 5] {
     let (mut interior, mut non_del, mut outside, mut interface, mut domain) = (0, 0, 0, 0, 0);
     for f in k * CHUNK..((k + 1) * CHUNK).min(nf) {
         let f = FaceIx::new(f);
         if let Some(bad) = face_non_delaunay(m, f) {
             interior += 1;
             non_del += usize::from(bad);
-            if bad && is_wall(m, f) {
+            if full && bad && is_wall(m, f) {
                 interface += 1;
             }
         }
@@ -212,7 +214,9 @@ fn count_chunk(m: &dyn MeshRead, k: usize, nf: usize, nc: usize) -> [usize; 5] {
         let c = CellIx::new(c);
         let old = tet_outside(m, c);
         outside += usize::from(old);
-        domain += usize::from(old || circumcentre_outside_region(m, c));
+        if full {
+            domain += usize::from(old || circumcentre_outside_region(m, c));
+        }
     }
     [interior, non_del, outside, interface, domain]
 }
@@ -237,6 +241,32 @@ pub(crate) fn first_violation(m: &dyn MeshRead) -> Option<[f64; 3]> {
     tet_corners(m, CellIx::new(c)).map(|t| mean(&t))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Calls of the wall measures (encroachment, reflex edges) made on this thread.
+    static WALL_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Fixed-chunk counts of an all-tet 3-D mesh (`None` otherwise): `(cells, counts)`.
+fn counts(m: &dyn MeshRead, full: bool) -> Option<(usize, [usize; 5])> {
+    if m.dim() != MeshDim::Three {
+        return None;
+    }
+    let (nc, nf) = (m.count(MeshEntityKind::Cell), m.count(MeshEntityKind::Face));
+    if nc == 0 || (0..nc).any(|c| m.cell_shape(CellIx::new(c)) != CellShape::Tet) {
+        return None;
+    }
+    let parts: Vec<[usize; 5]> = (0..nf.max(nc).div_ceil(CHUNK)).into_par_iter().map(|k| count_chunk(m, k, nf, nc, full)).collect();
+    Some((nc, parts.into_iter().fold([0; 5], |a, b| std::array::from_fn(|i| a[i] + b[i]))))
+}
+
+/// The counts the circumcentric gate decides on: `(non-Delaunay faces, outside circumcentres)`;
+/// `None` unless the mesh is all-tet 3-D. Same values as the [`DualEligibility`] fields, without the
+/// wall measures.
+pub(crate) fn gate_counts(m: &dyn MeshRead) -> Option<(usize, usize)> {
+    counts(m, false).map(|(_, c)| (c[1], c[2]))
+}
+
 /// Dual-eligibility counts of an all-tet 3-D mesh; `None` for any other mesh. The wall measures
 /// (encroachment, reflex edges, interface faces) are described on the fields of
 /// [`DualEligibility`].
@@ -255,15 +285,9 @@ pub fn dual_eligibility(m: &dyn MeshRead) -> Option<DualEligibility> {
 
 /// [`dual_eligibility`] with options.
 pub fn dual_eligibility_with(m: &dyn MeshRead, opts: &MeasureOptions) -> Option<DualEligibility> {
-    if m.dim() != MeshDim::Three {
-        return None;
-    }
-    let (nc, nf) = (m.count(MeshEntityKind::Cell), m.count(MeshEntityKind::Face));
-    if nc == 0 || (0..nc).any(|c| m.cell_shape(CellIx::new(c)) != CellShape::Tet) {
-        return None;
-    }
-    let parts: Vec<[usize; 5]> = (0..nf.max(nc).div_ceil(CHUNK)).into_par_iter().map(|k| count_chunk(m, k, nf, nc)).collect();
-    let [interior, non_del, outside, interface, domain] = parts.into_iter().fold([0; 5], |a, b| std::array::from_fn(|i| a[i] + b[i]));
+    let (nc, [interior, non_del, outside, interface, domain]) = counts(m, true)?;
+    #[cfg(test)]
+    WALL_PASSES.with(|c| c.set(c.get() + 1));
     let enc = encroachment(m);
     let reflex = reflex_wall_edges(m, opts.reflex_deg).len();
     Some(DualEligibility {
@@ -316,6 +340,17 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
     use sm_testkit::strategies::config;
+
+    #[test]
+    fn gate_counts_skip_wall_measures_and_match_full() {
+        let f = sm_testkit::meshes::tet_block_warped([3, 3, 3], [1.0; 3], 0.3).unwrap();
+        let before = WALL_PASSES.with(|c| c.get());
+        let (nd, out) = gate_counts(&f.mesh).unwrap();
+        assert_eq!(WALL_PASSES.with(|c| c.get()), before, "gate ran a wall measure");
+        let el = dual_eligibility(&f.mesh).unwrap();
+        assert_eq!(WALL_PASSES.with(|c| c.get()), before + 1);
+        assert_eq!((nd, out), (el.non_delaunay_faces, el.outside_circumcentres));
+    }
 
     fn sub(a: P, b: P) -> P {
         [a[0] - b[0], a[1] - b[1], a[2] - b[2]]

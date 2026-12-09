@@ -158,12 +158,12 @@ fn run<B: MeshBuild>(
     if opts.dual == DualPoints::Circumcentric
         && !ungated()
         && !gate_off()
-        && let Some(el) = measure::dual_eligibility(src)
-        && el.non_delaunay_faces + el.outside_circumcentres > 0
+        && let Some((non_delaunay_faces, outside_circumcentres)) = measure::gate_counts(src)
+        && non_delaunay_faces + outside_circumcentres > 0
     {
         return Err(PolyError::NotOrthogonalDual {
-            non_delaunay_faces: el.non_delaunay_faces,
-            outside_circumcentres: el.outside_circumcentres,
+            non_delaunay_faces,
+            outside_circumcentres,
             first_at: measure::first_violation(src).unwrap_or([0.0; 3]),
         });
     }
