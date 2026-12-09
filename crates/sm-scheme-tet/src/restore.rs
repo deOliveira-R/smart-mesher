@@ -75,8 +75,9 @@ fn split_remaining(dt: &Dt, edges: &BTreeSet<[u32; 2]>) -> (usize, usize) {
 }
 
 /// Delaunay of the live node set, kept only if it conforms to the surface (every input
-/// triangle a face), classifies, and has no flat tet. `None` otherwise.
-fn rebuild(dt: &Dt, n: usize, tris: &[[u32; 3]], con: &Constraints, guard: &crate::guard::Guard<'_>) -> Option<Dt> {
+/// triangle a face), classifies, and has no flat tet. `Ok(None)` when it does not; a failure of the
+/// Delaunay build itself, or any error other than the documented "not usable" ones, is returned.
+fn rebuild(dt: &Dt, n: usize, tris: &[[u32; 3]], con: &Constraints, guard: &crate::guard::Guard<'_>) -> Result<Option<Dt>, TetError> {
     let mut used = vec![false; dt.pts.len()];
     for t in 0..dt.tds.slots() as u32 {
         if dt.tds.alive[t as usize] && dt.tds.ghost_slot(t).is_none() {
@@ -87,9 +88,9 @@ fn rebuild(dt: &Dt, n: usize, tris: &[[u32; 3]], con: &Constraints, guard: &crat
     }
     let ids: Vec<u32> = (0..dt.pts.len() as u32).filter(|&i| (i as usize) < n || ((i as usize) >= n + N_FAR && used[i as usize])).collect();
     if ids.len() < 4 {
-        return None;
+        return Ok(None);
     }
-    let mut d = crate::delaunay::build(dt.pts.clone(), None, Some(ids)).ok()?;
+    let mut d = crate::delaunay::build(dt.pts.clone(), None, Some(ids))?;
     let mut faces: Vec<[u32; 3]> = Vec::new();
     for t in 0..d.tds.slots() as u32 {
         if d.tds.alive[t as usize] && d.tds.ghost_slot(t).is_none() {
@@ -101,21 +102,26 @@ fn rebuild(dt: &Dt, n: usize, tris: &[[u32; 3]], con: &Constraints, guard: &crat
     }
     faces.sort_unstable();
     if tris.iter().any(|t| faces.binary_search(&sorted3(t[0], t[1], t[2])).is_err()) {
-        return None;
+        return Ok(None);
     }
-    let outside = classify(&d, con, tris).ok()?;
+    // A rebuild that does not classify, or keeps a flat tet, is not usable: fall back.
+    let Ok(outside) = classify(&d, con, tris) else { return Ok(None) };
     d.tds.remove(&outside);
-    d.remove_flats(false, guard).ok()?;
+    match d.remove_flats(false, guard) {
+        Ok(_) => {}
+        Err(TetError::Internal(_)) => return Ok(None),
+        Err(e) => return Err(e),
+    }
     for t in 0..d.tds.slots() as u32 {
         if d.tds.alive[t as usize] {
             let v = d.tds.verts[t as usize];
             let p = |i: usize| d.pts[v[i] as usize];
             if ori(p(0), p(1), p(2), p(3)) <= 0 {
-                return None;
+                return Ok(None);
             }
         }
     }
-    Some(d)
+    Ok(Some(d))
 }
 
 /// Restore the Delaunay property of the interior faces of `dt` (outside tets already removed,
@@ -147,7 +153,7 @@ pub(crate) fn restore_delaunay(
     let mut method = RestoreMethod::Flips;
     let mut rebuilt: Option<Dt> = None;
     if !non_delaunay(dt).is_empty()
-        && let Some(d) = rebuild(dt, n, tris, con, guard)
+        && let Some(d) = rebuild(dt, n, tris, con, guard)?
         && non_delaunay(&d).is_empty()
     {
         method = RestoreMethod::Rebuild;
@@ -156,7 +162,10 @@ pub(crate) fn restore_delaunay(
     let q1 = rebuilt.as_ref().map_or_else(|| min_quality(dt), min_quality);
     let blocked_by_quality = q1 < floor && q1 < q0;
     if blocked_by_quality {
+        // The attempt is undone: the kept mesh is the input, reached by no flips.
         dt.tds = saved;
+        method = RestoreMethod::Flips;
+        flips = 0;
     } else if let Some(d) = rebuilt {
         *dt = d;
     }

@@ -628,13 +628,20 @@ every existing plan hash is unchanged):
   pyramid); apexes are extra input points with keys `(piece, 0..n_pyr)`; Steiner keys follow them.
   The pyramid base nodes are the neighbour's nodes, so the interface is conforming by
   construction. Pyramid node order is the reverse of the outward quad order (apex last).
+- Guards (all `FailureKind::Geometry`, so the driver may re-plan): `apex_crowding` rejects an
+  apex within `0.5 h` (`APEX_CLEARANCE`) of another apex or a foreign shell point and names the
+  `TopoFace` of the quad (`quad_face[q]`); after tetrahedralization `tets_positive` requires every
+  tet's volume (six times) to exceed `1e-9 l^3`, `l` its own longest edge, so a slab of tets much
+  finer than the hex quads (a size field 1000x finer) is accepted while an inverted or flat apex
+  tet is refused. Exhausted heights (1, 0.6, 0.35 times `h`) end as `Geometry` too.
 - Without quads the code path equals the old one (a lone brick with `pyramid` hashes equal to
   `none`).
 
 Measured (hex brick `[0,1]^3` n^3 hexes against tet brick `[1,2]x[0,1]^2`, size 1/n, h = 0.6 s):
 n=2: 4 pyramids, 127 tets, min SJ pyramid 0.915, tet 0.450; n=3: 9 / 337 /
 0.915 / 0.302; n=4: 16 / 766 / 0.915 / 0.391 (hexes 64, SJ 1.000); n=5: 25 / 1376 / 0.915 / 0.344.
-Pyramid volume equals `s^2 h / 3` to 1e-12; total volume 2 to 1e-12.
+Pyramid volume equals `s^2 h / 3` to 1e-12; total volume 2 to 1e-12. Hex | tet-slab | hex
+(size 1000x finer than the quads): the slab tets are all accepted (`guard_slab` test).
 
 Not here: the exporter rows (Gmsh, VTU, OpenFOAM, Exodus) and B6 live in other crates.
 
@@ -646,7 +653,11 @@ Not here: the exporter rows (Gmsh, VTU, OpenFOAM, Exodus) and B6 live in other c
 remain, the Delaunay of the final node set is built (stage-1 kernel, same SoS ids) and kept only
 if every input triangle is one of its faces, it classifies, and it has no flat tet. If the
 restored mesh has a smaller minimum mean ratio than before and that is below
-`floor_mean_ratio`, the pre-restore mesh is kept (`delaunay_blocked_by_quality`). No node moves.
+`floor_mean_ratio`, the pre-restore mesh is kept (`delaunay_blocked_by_quality`); the report
+then says `method: Flips, flips: 0` (the attempt is undone; `attempted_min_quality` records it).
+A rebuild that does not conform, classify or lose its flat tets falls back silently; any other
+typed error of the rebuild is returned. (This crate has no cancellation hook; a `Cancelled`
+error would need one in `TetOptions`.) No node moves.
 Report: `TetStats::restore` (`RestoreReport`). A remaining face is `blocked_by_constraint` when
 one of its edges lies on the input surface, else `stuck_unflippable`. Off (default): no code
 runs, `restore` is `None`, every output is unchanged.
