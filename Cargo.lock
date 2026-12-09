@@ -2140,6 +2140,7 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sm-cadio",
  "sm-core",
  "sm-fmath",
  "sm-geom-api",
