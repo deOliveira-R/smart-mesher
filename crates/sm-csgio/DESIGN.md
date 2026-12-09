@@ -115,7 +115,22 @@ a surface is ambiguous in every code.
 Region names follow C9 (`names.rs`): the material `name` of `materials.xml` when non-empty and
 unique, else `material_<id>`; `void` for void cells; `ImportOptions::material_names` renames. Without
 `materials.xml` every material id a cell uses becomes an unnamed material. Densities, nuclides,
-`temperature` and `volume` are dropped and listed in `CsgIr::dropped`.
+`temperature` and `volume` are dropped and listed in `CsgIr::dropped`. A material named `void` gets
+`material_<id>` (that name is the void region's).
+
+## Single-file `model.xml` (W5 INT-MODELXML)
+
+`openmc::import_model(text)` reads OpenMC's `<model>` root (what `Model.export_to_model_xml` writes):
+`<geometry>` and `<materials>` like the two files, everything else (`<settings>`, `<tallies>`,
+`<plots>`, ...) is not read. `openmc::import` dispatches on the root, so a `<model>` text passed as the
+geometry works wherever a `geometry.xml` does (`smcsg`, `model.import_openmc`); its own `<materials>`
+wins, the second argument is used only when the model has none. A `<model>` without `<geometry>` is
+`Invalid` naming it. The unread children are one `CsgIr::dropped` entry (prefix
+`import.ignored: `); `ImportedCsg::instantiate` turns it into one `import.ignored` warning and keeps it
+out of `ImportReport::dropped`. No IR type changed, and no hash of a two-file deck moved.
+Fixtures: `tests/fixtures/openmc_model/<name>/` (`gen_model.py`: the model.xml and the same model as
+two files, all nine `openmc.examples` decks), `tests/fixtures/openmc/ex_<name>/` (the eight small ones
+with an oracle, `gen.py`) and `tests/fixtures/openmc_hex/slab_hex7/` (`gen_hex.py`).
 
 ## Refused (`Unsupported` with element and line)
 

@@ -1,4 +1,4 @@
-//! OpenMC `geometry.xml` / `materials.xml` reader.
+//! OpenMC `geometry.xml` / `materials.xml` reader (and the single-file `model.xml`, [`import_model`]).
 //!
 //! Supported (see `DESIGN.md` for the table and for how each convention was confirmed against
 //! OpenMC itself): `<surface>` of the types plane, x/y/z-plane, x/y/z-cylinder, sphere,
@@ -168,16 +168,80 @@ pub fn import_hex(geometry_xml: &str, materials_xml: Option<&str>) -> Result<Csg
     import(geometry_xml, materials_xml)
 }
 
-fn import_impl(geometry_xml: &str, materials_xml: Option<&str>) -> Result<CsgIr, ImportError> {
-    let gdoc = parse_xml(geometry_xml)?;
-    let root = gdoc.root_element();
-    if root.tag_name().name() != "geometry" {
+/// Prefix of a `CsgIr::dropped` entry that `ImportedCsg::instantiate` reports as an
+/// `import.ignored` warning (and leaves out of the report's `dropped` list).
+pub(crate) const IGNORED_PREFIX: &str = "import.ignored: ";
+
+/// Import a single-file OpenMC `model.xml` (OpenMC 0.16 `Model.export_to_model_xml`).
+///
+/// The `<geometry>` and `<materials>` children are read like the two separate files. Every other
+/// child of `<model>` (`<settings>`, `<tallies>`, `<plots>`, ...) is ignored, and the IR records one
+/// `import.ignored` entry that lists their names ([`CsgIr::dropped`]; `ImportedCsg::instantiate`
+/// turns it into a warning). The result equals what [`import`] gives for the same two files.
+/// [`import`] itself also accepts a `<model>` root.
+///
+/// # Errors
+/// [`ImportError::Parse`] for malformed XML or a root that is not `<model>`,
+/// [`ImportError::Invalid`] when `<model>` has no `<geometry>` child, plus every error of [`import`].
+pub fn import_model(model_xml: &str) -> Result<CsgIr, ImportError> {
+    let doc = parse_xml(model_xml)?;
+    let root = doc.root_element();
+    if root.tag_name().name() != "model" {
         return Err(ImportError::Parse {
             line: 1,
             col: 1,
-            msg: format!("the root element is <{}>, expected <geometry>", root.tag_name().name()),
+            msg: format!("the root element is <{}>, expected <model>", root.tag_name().name()),
         });
     }
+    model_impl(&doc, root, None)
+}
+
+/// Where the materials of a deck come from.
+enum MatSrc<'a, 'd, 'i> {
+    None,
+    Text(&'a str),
+    Node(&'d Document<'i>, Node<'d, 'i>),
+}
+
+fn model_impl(doc: &Document<'_>, root: Node<'_, '_>, fallback: Option<&str>) -> Result<CsgIr, ImportError> {
+    let child = |name: &str| root.children().find(|n| n.is_element() && n.tag_name().name() == name);
+    let Some(geometry) = child("geometry") else {
+        return Err(ImportError::Invalid("model.xml: the <model> element has no <geometry> child".into()));
+    };
+    let mut ignored: Vec<&str> = Vec::new();
+    for n in root.children().filter(|n| n.is_element()) {
+        let t = n.tag_name().name();
+        if t != "geometry" && t != "materials" && !ignored.contains(&t) {
+            ignored.push(t);
+        }
+    }
+    let mats = match (child("materials"), fallback) {
+        (Some(m), _) => MatSrc::Node(doc, m),
+        (None, Some(text)) => MatSrc::Text(text),
+        (None, None) => MatSrc::None,
+    };
+    let mut ir = geometry_impl(doc, geometry, mats)?;
+    if !ignored.is_empty() {
+        let list: Vec<String> = ignored.iter().map(|t| format!("<{t}>")).collect();
+        ir.dropped.push(format!("{IGNORED_PREFIX}model.xml children not read: {}", list.join(", ")));
+    }
+    Ok(ir)
+}
+
+fn import_impl(geometry_xml: &str, materials_xml: Option<&str>) -> Result<CsgIr, ImportError> {
+    let gdoc = parse_xml(geometry_xml)?;
+    let root = gdoc.root_element();
+    match root.tag_name().name() {
+        "geometry" => geometry_impl(&gdoc, root, materials_xml.map_or(MatSrc::None, MatSrc::Text)),
+        // A single-file model: its own <materials> wins; `materials_xml` is used only when it has none.
+        "model" => model_impl(&gdoc, root, materials_xml),
+        other => {
+            Err(ImportError::Parse { line: 1, col: 1, msg: format!("the root element is <{other}>, expected <geometry> (or <model>)") })
+        }
+    }
+}
+
+fn geometry_impl(gdoc: &Document<'_>, root: Node<'_, '_>, mats: MatSrc<'_, '_, '_>) -> Result<CsgIr, ImportError> {
     let mut ir = CsgIr::new(0);
     let mut dropped: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut lattice_ids = BTreeSet::new();
@@ -185,7 +249,7 @@ fn import_impl(geometry_xml: &str, materials_xml: Option<&str>) -> Result<CsgIr,
     for n in root.children().filter(|n| n.is_element()) {
         let t = n.tag_name().name();
         if t == "lattice" || t == "hex_lattice" {
-            let cx = ctx(&gdoc, n, t.into());
+            let cx = ctx(gdoc, n, t.into());
             lattice_ids.insert(id_of(&cx, n)?);
         }
     }
@@ -196,22 +260,22 @@ fn import_impl(geometry_xml: &str, materials_xml: Option<&str>) -> Result<CsgIr,
     for n in root.children().filter(|n| n.is_element()) {
         let tag = n.tag_name().name();
         match tag {
-            "surface" => surface(&gdoc, n, &mut ir)?,
-            "cell" => cell(&gdoc, n, &mut ir, &lattice_ids, &mut filled, &mut universes, &mut used_materials, &mut dropped)?,
+            "surface" => surface(gdoc, n, &mut ir)?,
+            "cell" => cell(gdoc, n, &mut ir, &lattice_ids, &mut filled, &mut universes, &mut used_materials, &mut dropped)?,
             "lattice" => {
-                lattice(&gdoc, n, &mut ir, &lattice_ids, &mut filled)?;
-                lattice_lines.insert(id_of(&ctx(&gdoc, n, "lattice".into()), n)?, ctx(&gdoc, n, String::new()).line);
+                lattice(gdoc, n, &mut ir, &lattice_ids, &mut filled)?;
+                lattice_lines.insert(id_of(&ctx(gdoc, n, "lattice".into()), n)?, ctx(gdoc, n, String::new()).line);
             }
             "hex_lattice" => {
-                hex_lattice(&gdoc, n, &mut ir, &lattice_ids, &mut filled)?;
-                lattice_lines.insert(id_of(&ctx(&gdoc, n, "hex_lattice".into()), n)?, ctx(&gdoc, n, String::new()).line);
+                hex_lattice(gdoc, n, &mut ir, &lattice_ids, &mut filled)?;
+                lattice_lines.insert(id_of(&ctx(gdoc, n, "hex_lattice".into()), n)?, ctx(gdoc, n, String::new()).line);
             }
             "dagmc_universe" => {
-                let cx = ctx(&gdoc, n, tag.into());
+                let cx = ctx(gdoc, n, tag.into());
                 return Err(unsupported(&cx, format!("<{tag}> is not supported (no DAGMC universes)")));
             }
             other => {
-                let cx = ctx(&gdoc, n, other.into());
+                let cx = ctx(gdoc, n, other.into());
                 return Err(unsupported(&cx, format!("element <{other}> in geometry.xml")));
             }
         }
@@ -245,7 +309,7 @@ fn import_impl(geometry_xml: &str, materials_xml: Option<&str>) -> Result<CsgIr,
         [] => return Err(ImportError::Invalid("every universe is filled by some cell or lattice: no root universe".into())),
         many => return Err(ImportError::Invalid(format!("more than one root universe: {many:?} (no cell or lattice fills them)"))),
     };
-    materials(materials_xml, &used_materials, &mut ir, &mut dropped)?;
+    materials(mats, &used_materials, &mut ir, &mut dropped)?;
     for (k, n) in dropped {
         ir.dropped.push(count_label(n, k));
     }
@@ -556,28 +620,42 @@ fn hex_lattice(
 }
 
 fn materials(
-    xml: Option<&str>,
+    src: MatSrc<'_, '_, '_>,
     used: &BTreeSet<u32>,
     ir: &mut CsgIr,
     dropped: &mut BTreeMap<&'static str, usize>,
 ) -> Result<(), ImportError> {
-    let Some(text) = xml else {
-        for id in used {
-            ir.materials.insert(*id, Material::default());
+    match src {
+        MatSrc::None => {
+            for id in used {
+                ir.materials.insert(*id, Material::default());
+            }
+            Ok(())
         }
-        return Ok(());
-    };
-    let doc = parse_xml(text)?;
-    let root = doc.root_element();
-    if root.tag_name().name() != "materials" {
-        return Err(ImportError::Parse {
-            line: 1,
-            col: 1,
-            msg: format!("the root element is <{}>, expected <materials>", root.tag_name().name()),
-        });
+        MatSrc::Text(text) => {
+            let doc = parse_xml(text)?;
+            let root = doc.root_element();
+            if root.tag_name().name() != "materials" {
+                return Err(ImportError::Parse {
+                    line: 1,
+                    col: 1,
+                    msg: format!("the root element is <{}>, expected <materials>", root.tag_name().name()),
+                });
+            }
+            material_elements(&doc, root, ir, dropped)
+        }
+        MatSrc::Node(doc, root) => material_elements(doc, root, ir, dropped),
     }
+}
+
+fn material_elements(
+    doc: &Document<'_>,
+    root: Node<'_, '_>,
+    ir: &mut CsgIr,
+    dropped: &mut BTreeMap<&'static str, usize>,
+) -> Result<(), ImportError> {
     for n in root.children().filter(|n| n.is_element() && n.tag_name().name() == "material") {
-        let mut cx = ctx(&doc, n, "material".into());
+        let mut cx = ctx(doc, n, "material".into());
         let id = id_of(&cx, n)?;
         cx.what = format!("material {id}");
         let name = field(n, "name").map(str::to_owned);

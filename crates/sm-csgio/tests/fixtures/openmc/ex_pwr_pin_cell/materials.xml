@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<materials>
+  <material id="1" name="UO2 (2.4%)">
+    <density value="1.0" units="macro"/>
+    <macroscopic name="dummy"/>
+  </material>
+  <material id="2" name="Zircaloy">
+    <density value="1.0" units="macro"/>
+    <macroscopic name="dummy"/>
+  </material>
+  <material id="3" name="Hot borated water">
+    <density value="1.0" units="macro"/>
+    <macroscopic name="dummy"/>
+  </material>
+</materials>

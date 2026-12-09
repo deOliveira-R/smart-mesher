@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<materials>
+  <material id="1" name="source">
+    <density value="1.0" units="macro"/>
+    <macroscopic name="source"/>
+  </material>
+  <material id="2" name="cavity">
+    <density value="1.0" units="macro"/>
+    <macroscopic name="cavity"/>
+  </material>
+  <material id="3" name="absorber">
+    <density value="1.0" units="macro"/>
+    <macroscopic name="absorber"/>
+  </material>
+</materials>
