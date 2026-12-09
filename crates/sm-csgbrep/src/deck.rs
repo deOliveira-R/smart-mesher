@@ -2,10 +2,13 @@
 //! them, with the origin of every cell (deck cell, lattice elements) for diagnostics and tags.
 //!
 //! This mirrors sm-csgio's flattening (`instantiate.rs`) but keeps the regions as expressions (no
-//! DNF, so no term cap) and keeps the kernel surfaces: only planes and cylinders are cut with
-//! (sphere, cone and torus decks are `Unsupported` until the sm-boolean tools land). Hexagonal
-//! lattices (both orientations) are placed as hexagonal prisms, six planes each. A quadric
-//! that classifies as a plane or a cylinder is replaced by the exact surface.
+//! DNF, so no term cap) and keeps the kernel surfaces: planes, cylinders, spheres, tori, elliptic
+//! cylinders and cone nappes are cut with. A deck cone (both nappes) is placed as an apex plane
+//! plus two one-nappe surfaces, and its half-spaces become `(+apex & n0) | (-apex & n1)`
+//! expressions. Hexagonal lattices (both orientations) are placed as hexagonal prisms, six planes
+//! each. A quadric that classifies as a plane, sphere, cylinder, elliptic cylinder or cone is
+//! replaced by the exact surface; the other classes (ellipsoid, hyperboloid, paraboloid, elliptic
+//! torus) are refused with `csg.unsupported`.
 
 use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,7 +18,7 @@ use crate::quadric::{DeckSurface, classify};
 use sm_core::{Point3, Transform, Vector3};
 use sm_csgio::ir::{BoundaryFlag, CsgIr, Expr, Fill, HexLattice, HexOrientation, Lattice, Sign};
 use sm_csgio::resolve_region_names;
-use sm_geom_api::{Cylinder, Frame, ImplicitDef, Plane, Sense, ShapeValue, SurfaceDef};
+use sm_geom_api::{Cylinder, EllipticCylinder, Frame, ImplicitDef, Plane, Sense, ShapeValue, Sphere, SurfaceDef, Torus};
 
 /// Maximum nesting of universes.
 const MAX_DEPTH: usize = 64;
@@ -262,6 +265,82 @@ fn canonical_cylinder(c: &Cylinder) -> Result<SurfaceDef, CsgbrepError> {
     Ok(SurfaceDef::Cylinder(Cylinder::new(frame, c.radius).map_err(invalid)?))
 }
 
+/// Unit axis with its first nonzero component positive, and whether it was reversed.
+fn canonical_axis(z: Vector3) -> (Vector3, bool) {
+    let first = [z.x, z.y, z.z].into_iter().find(|v| *v != 0.0).unwrap_or(1.0);
+    if first < 0.0 { (Vector3::new(-z.x, -z.y, -z.z), true) } else { (z, false) }
+}
+
+/// Sphere in canonical form: default frame at the centre (the surface has no seam preference).
+fn canonical_sphere(s: &Sphere) -> Result<SurfaceDef, CsgbrepError> {
+    Ok(SurfaceDef::Sphere(Sphere::new(Frame::at(s.frame.origin), s.radius).map_err(invalid)?))
+}
+
+/// Torus in canonical form: axis direction with its first nonzero component positive, default
+/// frame about it (the torus is symmetric under the axis flip).
+fn canonical_torus(t: &Torus) -> Result<SurfaceDef, CsgbrepError> {
+    let (z, _) = canonical_axis(t.frame.z);
+    let frame = Frame::from_z(t.frame.origin, z).map_err(invalid)?;
+    Ok(SurfaceDef::Torus(Torus::new(frame, t.major, t.minor).map_err(invalid)?))
+}
+
+/// Elliptic cylinder in canonical form: origin the axis point nearest the world origin, axis with
+/// its first nonzero component positive, major axis `x` with its largest component positive (the
+/// surface is symmetric under both sign changes).
+fn canonical_elliptic_cylinder(c: &EllipticCylinder) -> Result<SurfaceDef, CsgbrepError> {
+    let (z, _) = canonical_axis(c.frame.z);
+    let o = c.frame.origin;
+    let t = o.x * z.x + o.y * z.y + o.z * z.z;
+    let origin = Point3::new(o.x - t * z.x, o.y - t * z.y, o.z - t * z.z);
+    let (x, _) = canonical_axis_by_max(c.frame.x);
+    let frame = Frame::from_zx(origin, z, x).map_err(invalid)?;
+    Ok(SurfaceDef::EllipticCylinder(EllipticCylinder::new(frame, c.a, c.b).map_err(invalid)?))
+}
+
+/// The vector or its negation, whichever has its largest-magnitude component positive.
+fn canonical_axis_by_max(v: Vector3) -> (Vector3, bool) {
+    let a = [v.x.abs(), v.y.abs(), v.z.abs()];
+    let k = if a[0] >= a[1] && a[0] >= a[2] {
+        0
+    } else if a[1] >= a[2] {
+        1
+    } else {
+        2
+    };
+    if [v.x, v.y, v.z][k] < 0.0 { (Vector3::new(-v.x, -v.y, -v.z), true) } else { (v, false) }
+}
+
+/// A placed deck surface.
+#[derive(Clone, Copy, Debug)]
+enum Stored {
+    /// One surface; `true` when the deck's negative side is the placed surface's positive side.
+    One(usize, bool),
+    /// A double cone: the apex plane (and whether its canonical normal is reversed against the
+    /// nappe-0 axis), the two nappes, and whether the deck's negative side is the outside.
+    Cone { apex: (usize, bool), n0: usize, n1: usize, outside: bool },
+}
+
+/// The half-space of the placed plane `(id, flip)`: the side of the nappe-0 axis (`up`) or its opposite.
+fn plane_side(id: usize, flip: bool, up: bool) -> Expr {
+    Expr::Half(id as u32, if up != flip { Sign::Positive } else { Sign::Negative })
+}
+
+impl Stored {
+    /// The region `f < 0` (`negative`) or `f > 0` of the deck surface as an expression.
+    fn region(self, negative: bool) -> Expr {
+        match self {
+            Stored::One(id, flip) => Expr::Half(id as u32, if negative != flip { Sign::Negative } else { Sign::Positive }),
+            Stored::Cone { apex: (a, af), n0, n1, outside } => {
+                let side = if negative != outside { Sign::Negative } else { Sign::Positive };
+                Expr::Or(vec![
+                    Expr::And(vec![plane_side(a, af, true), Expr::Half(n0 as u32, side)]),
+                    Expr::And(vec![plane_side(a, af, false), Expr::Half(n1 as u32, side)]),
+                ])
+            }
+        }
+    }
+}
+
 struct Placer<'a> {
     ir: &'a CsgIr,
     names: BTreeMap<u32, String>,
@@ -288,8 +367,9 @@ fn unsupported(id: u32, what: String) -> CsgbrepError {
 }
 
 impl Placer<'_> {
-    /// Store id of `def` placed by `t`, and whether the sense is reversed.
-    fn store(&mut self, deck_id: u32, def: &SurfaceDef, t: &Transform, flag: BoundaryFlag) -> Result<(usize, bool), CsgbrepError> {
+    /// Store `def` placed by `t`. A quadric is classified into its exact surface first; a cone
+    /// (both nappes) becomes an apex plane and two one-nappe surfaces.
+    fn store(&mut self, deck_id: u32, def: &SurfaceDef, t: &Transform, flag: BoundaryFlag) -> Result<Stored, CsgbrepError> {
         let (mut moved, sense) = if *t == Transform::IDENTITY {
             (def.clone(), Sense::Forward)
         } else {
@@ -299,21 +379,13 @@ impl Placer<'_> {
         if let SurfaceDef::Implicit(ImplicitDef::Quadric(q)) = &moved {
             let c = classify(q, DeckSurface { id: deck_id, line: None })
                 .map_err(|e| CsgbrepError::Unsupported { line: None, what: e.to_string() })?;
+            flip ^= c.sign < 0.0;
             match c.surfaces.as_slice() {
-                [s @ (SurfaceDef::Plane(_) | SurfaceDef::Cylinder(_))] => {
-                    moved = s.clone();
-                    flip ^= c.sign < 0.0;
+                [s] => moved = s.clone(),
+                [n0 @ (SurfaceDef::Cone(_) | SurfaceDef::EllipticCone(_)), n1 @ (SurfaceDef::Cone(_) | SurfaceDef::EllipticCone(_))] => {
+                    return self.store_cone(deck_id, n0, n1, flip, flag);
                 }
-                [SurfaceDef::Sphere(_)] => {
-                    return Err(unsupported(deck_id, "a quadric that is a sphere needs the sphere cut tool (W4-BOOL-TOOLS)".into()));
-                }
-                [SurfaceDef::EllipticCylinder(_)] => {
-                    return Err(unsupported(
-                        deck_id,
-                        "a quadric that is an elliptic cylinder needs the elliptic cut tool (W4-BOOL-TOOLS)".into(),
-                    ));
-                }
-                _ => return Err(unsupported(deck_id, "a quadric that is a cone needs the cone cut tool (W4-BOOL-TOOLS)".into())),
+                _ => return Err(unsupported(deck_id, "a quadric of this kind is not supported by the import".into())),
             }
         }
         match &moved {
@@ -323,13 +395,44 @@ impl Placer<'_> {
                 flip ^= f;
             }
             SurfaceDef::Cylinder(c) => moved = canonical_cylinder(c)?,
-            SurfaceDef::Sphere(_) => return Err(unsupported(deck_id, "a sphere needs the sphere cut tool (W4-BOOL-TOOLS)".into())),
+            SurfaceDef::Sphere(sp) => moved = canonical_sphere(sp)?,
+            SurfaceDef::Torus(tr) => moved = canonical_torus(tr)?,
+            SurfaceDef::EllipticCylinder(ec) => moved = canonical_elliptic_cylinder(ec)?,
             SurfaceDef::Cone(_) | SurfaceDef::EllipticCone(_) => {
-                return Err(unsupported(deck_id, "a cone needs the cone cut tool (W4-BOOL-TOOLS)".into()));
+                return Err(unsupported(deck_id, "a single cone nappe is not a deck surface (a deck cone has both nappes)".into()));
             }
-            SurfaceDef::Torus(_) => return Err(unsupported(deck_id, "a torus needs the torus cut tool (W4-BOOL-TOOLS)".into())),
             other => return Err(unsupported(deck_id, format!("surface kind {other:?} is not supported by the import"))),
         }
+        let id = self.intern(deck_id, moved, flag)?;
+        Ok(Stored::One(id, flip))
+    }
+
+    /// The two nappes of a deck cone and the plane through the apex normal to the axis.
+    fn store_cone(
+        &mut self,
+        deck_id: u32,
+        n0: &SurfaceDef,
+        n1: &SurfaceDef,
+        outside: bool,
+        flag: BoundaryFlag,
+    ) -> Result<Stored, CsgbrepError> {
+        let (apex, axis) = match n0 {
+            SurfaceDef::Cone(c) => (c.apex(), c.frame.z),
+            SurfaceDef::EllipticCone(c) => (c.apex(), c.frame.z),
+            _ => return Err(unsupported(deck_id, "not a cone".into())),
+        };
+        let plane = SurfaceDef::Plane(Plane { frame: Frame::from_z(apex, axis).map_err(invalid)? });
+        let (pl, pflip) = match self.store(deck_id, &plane, &Transform::IDENTITY, BoundaryFlag::None)? {
+            Stored::One(i, f) => (i, f),
+            Stored::Cone { .. } => return Err(unsupported(deck_id, "not a plane".into())),
+        };
+        let i0 = self.intern(deck_id, n0.clone(), flag)?;
+        let i1 = self.intern(deck_id, n1.clone(), flag)?;
+        Ok(Stored::Cone { apex: (pl, pflip), n0: i0, n1: i1, outside })
+    }
+
+    /// Id of the canonical surface `moved` in the store (merging round-off twins).
+    fn intern(&mut self, deck_id: u32, moved: SurfaceDef, flag: BoundaryFlag) -> Result<usize, CsgbrepError> {
         let key = def_key(&moved);
         let near = if self.index.contains_key(&key) { None } else { self.defs.iter().position(|d| same_within(d, &moved, MERGE_TOL)) };
         let id = match (self.index.get(&key).copied(), near) {
@@ -362,13 +465,13 @@ impl Placer<'_> {
             }
             *cur = flag;
         }
-        Ok((id, flip))
+        Ok(id)
     }
 
-    fn map_expr(&mut self, e: &Expr, t: &Transform, memo: &mut BTreeMap<u32, (usize, bool)>) -> Result<Expr, CsgbrepError> {
+    fn map_expr(&mut self, e: &Expr, t: &Transform, memo: &mut BTreeMap<u32, Stored>) -> Result<Expr, CsgbrepError> {
         Ok(match e {
             Expr::Half(s, sign) => {
-                let (id, flip) = match memo.get(s) {
+                let st = match memo.get(s) {
                     Some(x) => *x,
                     None => {
                         let surf = self.ir.surfaces.get(s).ok_or_else(|| CsgbrepError::Invalid(format!("undefined surface {s}")))?;
@@ -377,11 +480,7 @@ impl Placer<'_> {
                         x
                     }
                 };
-                let sign = match (sign, flip) {
-                    (Sign::Negative, false) | (Sign::Positive, true) => Sign::Negative,
-                    _ => Sign::Positive,
-                };
-                Expr::Half(id as u32, sign)
+                st.region(*sign == Sign::Negative)
             }
             Expr::Not(x) => Expr::Not(Box::new(self.map_expr(x, t, memo)?)),
             Expr::And(v) => Expr::And(v.iter().map(|x| self.map_expr(x, t, memo)).collect::<Result<_, _>>()?),
@@ -391,9 +490,8 @@ impl Placer<'_> {
 
     /// The half-space `axis >= c` (`upper == false`) or `axis <= c` (`upper`) in the frame of `t`.
     fn axis_half(&mut self, axis: usize, c: f64, upper: bool, t: &Transform) -> Result<Expr, CsgbrepError> {
-        let (id, flip) = self.store(0, &axis_plane(axis, c), t, BoundaryFlag::None)?;
-        let want_positive = !upper;
-        Ok(Expr::Half(id as u32, if want_positive != flip { Sign::Positive } else { Sign::Negative }))
+        // `axis >= c` is the positive side of the plane, `axis <= c` the negative one.
+        Ok(self.store(0, &axis_plane(axis, c), t, BoundaryFlag::None)?.region(upper))
     }
 
     fn push_cell(&mut self, parts: Vec<Expr>, material: Option<u32>, cell: u32) -> Result<(), CsgbrepError> {
@@ -536,8 +634,7 @@ impl Placer<'_> {
     fn hex_half(&mut self, l: &HexLattice, n: [f64; 2], off: f64, upper: bool, t: &Transform) -> Result<Expr, CsgbrepError> {
         let o = Point3::new(l.center[0] + n[0] * off, l.center[1] + n[1] * off, l.center[2]);
         let frame = Frame::from_z(o, Vector3::new(n[0], n[1], 0.0)).map_err(invalid)?;
-        let (id, flip) = self.store(0, &SurfaceDef::Plane(Plane { frame }), t, BoundaryFlag::None)?;
-        Ok(Expr::Half(id as u32, if (!upper) != flip { Sign::Positive } else { Sign::Negative }))
+        Ok(self.store(0, &SurfaceDef::Plane(Plane { frame }), t, BoundaryFlag::None)?.region(upper))
     }
 
     /// The six walls of the element `(q, r)` in the xy plane.
@@ -904,6 +1001,55 @@ fn unit_axis(v: Vector3) -> Option<usize> {
 
 /// Bounds of the region `e` (infinite where the expression does not bound an axis).
 pub fn bounds_of(e: &Expr, surfaces: &[PSurf]) -> Bounds {
+    bounds_in(e, surfaces, &Bounds::ALL)
+}
+
+fn world_axes(v: Vector3) -> [f64; 3] {
+    [v.x, v.y, v.z]
+}
+
+/// A box about `c` with half widths `h` (not axis-aligned plane sides).
+fn around(c: [f64; 3], h: [f64; 3]) -> Bounds {
+    Bounds { lo: [0, 1, 2].map(|a| c[a] - h[a]), hi: [0, 1, 2].map(|a| c[a] + h[a]), lo_plane: [false; 3], hi_plane: [false; 3] }
+}
+
+impl Bounds {
+    /// `NONE` when any axis is empty (lo > hi), so that a join ignores it.
+    fn normalised(self) -> Self {
+        if (0..3).any(|a| self.lo[a] > self.hi[a]) { Self::NONE } else { self }
+    }
+}
+
+/// Bounds of the negative side of a one-nappe cone (`widths` = half widths per frame axis at unit
+/// height; the nappe widens toward `frame.z`), read inside the context `ctx`: the furthest axial
+/// distance from the apex inside `ctx` on the nappe side limits the cross section. Infinite
+/// without a finite axial context or for an axis that is not a coordinate axis.
+fn nappe_bounds(apex: Point3, frame: &Frame, widths: [f64; 2], ctx: &Bounds) -> Bounds {
+    let Some(ax) = unit_axis(frame.z) else { return Bounds::ALL };
+    let up = world_axes(frame.z)[ax] > 0.0;
+    let apex_c = [apex.x, apex.y, apex.z];
+    let far = if up { ctx.hi[ax] - apex_c[ax] } else { apex_c[ax] - ctx.lo[ax] };
+    if !far.is_finite() {
+        return Bounds::ALL;
+    }
+    let h = far.max(0.0);
+    let mut half = [0.0; 3];
+    for k in 0..3 {
+        if k != ax {
+            // The frame x and y reference directions give the width along each world axis.
+            let (x, y) = (world_axes(frame.x)[k], world_axes(frame.y)[k]);
+            half[k] = h * ((widths[0] * x).powi(2) + (widths[1] * y).powi(2)).sqrt();
+        }
+    }
+    let mut b = around(apex_c, half);
+    b.lo[ax] = f64::NEG_INFINITY;
+    b.hi[ax] = f64::INFINITY;
+    // The axial side comes from the apex plane that always accompanies the nappe.
+    b
+}
+
+/// Bounds of the region `e` inside the context `ctx`, a box the region is known to lie in.
+fn bounds_in(e: &Expr, surfaces: &[PSurf], ctx: &Bounds) -> Bounds {
     match e {
         Expr::Half(s, sign) => {
             let mut b = Bounds::ALL;
@@ -931,21 +1077,54 @@ pub fn bounds_of(e: &Expr, surfaces: &[PSurf]) -> Bounds {
                         }
                     }
                 }
+                SurfaceDef::Sphere(sp) if *sign == Sign::Negative => {
+                    let o = sp.frame.origin;
+                    b = around([o.x, o.y, o.z], [sp.radius; 3]);
+                }
+                SurfaceDef::Torus(t) if *sign == Sign::Negative => {
+                    // Extent along a world axis k: the ring (radius R in the plane normal to the
+                    // tube axis) reaches R sqrt(1 - z_k^2), the tube adds r.
+                    let (o, z) = (t.frame.origin, world_axes(t.frame.z));
+                    b = around([o.x, o.y, o.z], z.map(|zk| t.major * (1.0 - zk * zk).max(0.0).sqrt() + t.minor));
+                }
+                SurfaceDef::EllipticCylinder(c) if *sign == Sign::Negative => {
+                    if let Some(ax) = unit_axis(c.frame.z) {
+                        let (o, x, y) = (c.frame.origin, world_axes(c.frame.x), world_axes(c.frame.y));
+                        let oc = [o.x, o.y, o.z];
+                        for k in (0..3).filter(|k| *k != ax) {
+                            let h = ((c.a * x[k]).powi(2) + (c.b * y[k]).powi(2)).sqrt();
+                            b.lo[k] = oc[k] - h;
+                            b.hi[k] = oc[k] + h;
+                        }
+                    }
+                }
+                SurfaceDef::Cone(c) if *sign == Sign::Negative => {
+                    let t = c.half_angle.fm_tan();
+                    b = nappe_bounds(c.apex(), &c.frame, [t, t], ctx);
+                }
+                SurfaceDef::EllipticCone(c) if *sign == Sign::Negative => {
+                    b = nappe_bounds(c.apex(), &c.frame, [c.a, c.b], ctx);
+                }
                 _ => {}
             }
-            b
+            b.normalised()
         }
         Expr::And(v) => {
+            // Children that need no context fix the context of the others: two passes.
+            let mut inner = *ctx;
+            for x in v {
+                inner.meet(&bounds_in(x, surfaces, ctx));
+            }
             let mut b = Bounds::ALL;
             for x in v {
-                b.meet(&bounds_of(x, surfaces));
+                b.meet(&bounds_in(x, surfaces, &inner));
             }
-            b
+            b.normalised()
         }
         Expr::Or(v) => {
             let mut b = Bounds::NONE;
             for x in v {
-                b.join(&bounds_of(x, surfaces));
+                b.join(&bounds_in(x, surfaces, ctx));
             }
             b
         }

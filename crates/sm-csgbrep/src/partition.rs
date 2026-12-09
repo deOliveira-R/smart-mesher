@@ -15,7 +15,7 @@ use crate::error::CsgbrepError;
 use sm_boolean::{BoolOptions, BoolRule, BooleanError, CutTool, KeepSide, WebcutOptions, boolean, webcut};
 use sm_core::{EntityId, Point3, Vector3};
 use sm_csgio::ir::{BoundaryFlag, Expr, Sign};
-use sm_geom_api::{Cylinder, Frame, SurfaceDef};
+use sm_geom_api::{Cylinder, Frame, ImplicitDef, ImplicitSurface, SurfaceDef};
 use sm_layer_api::TopoHost;
 use sm_topo_api::{Carrier, Dim, TopologyViewExt, fixtures::brick};
 
@@ -244,13 +244,42 @@ fn same_surface(a: &SurfaceDef, b: &SurfaceDef, tol: f64) -> bool {
             let (z, w) = (p.frame.z, q.frame.z);
             z.dot(w).abs() >= 1.0 - 1e-12 && (p.radius - q.radius).abs() <= tol && (q.frame.origin - p.frame.origin).cross(z).norm() <= tol
         }
+        (SurfaceDef::Sphere(p), SurfaceDef::Sphere(q)) => {
+            (p.radius - q.radius).abs() <= tol && (p.frame.origin - q.frame.origin).norm() <= tol
+        }
+        (SurfaceDef::Torus(p), SurfaceDef::Torus(q)) => {
+            p.frame.z.dot(q.frame.z).abs() >= 1.0 - 1e-12
+                && (p.major - q.major).abs() <= tol
+                && (p.minor - q.minor).abs() <= tol
+                && (p.frame.origin - q.frame.origin).norm() <= tol
+        }
+        (SurfaceDef::EllipticCylinder(p), SurfaceDef::EllipticCylinder(q)) => {
+            p.frame.z.dot(q.frame.z).abs() >= 1.0 - 1e-12
+                && p.frame.x.dot(q.frame.x).abs() >= 1.0 - 1e-12
+                && (p.a - q.a).abs() <= tol
+                && (p.b - q.b).abs() <= tol
+                && (q.frame.origin - p.frame.origin).cross(p.frame.z).norm() <= tol
+        }
+        (SurfaceDef::Cone(p), SurfaceDef::Cone(q)) => {
+            p.frame.z.dot(q.frame.z) >= 1.0 - 1e-12 && (p.half_angle - q.half_angle).abs() <= 1e-12 && (p.apex() - q.apex()).norm() <= tol
+        }
+        (SurfaceDef::EllipticCone(p), SurfaceDef::EllipticCone(q)) => {
+            p.frame.z.dot(q.frame.z) >= 1.0 - 1e-12
+                && p.frame.x.dot(q.frame.x).abs() >= 1.0 - 1e-12
+                && (p.a - q.a).abs() <= 1e-12
+                && (p.b - q.b).abs() <= 1e-12
+                && (p.apex() - q.apex()).norm() <= tol
+        }
         _ => false,
     }
 }
 
-/// Seam reference turn (radians) of a cylinder cut tool. With the default frame, the kernel fails
-/// on some concentric cuts of a pin (the W4-REGIONS-CUT finding); the same surface with its x
-/// reference turned avoids it. The surface is unchanged.
+/// Seam reference turn (radians) of a cylinder cut tool. It only places the seam of the tool
+/// (the surface is unchanged): the W4 kernel failure it first avoided was an `interior_point` bug
+/// fixed in W4-BOOL-TOOLS, so the turn is no longer needed for validity. It is kept because
+/// removing it would move the canonical hash of every cylinder import. The cut by a cylinder
+/// whose seam crosses a contractible loop depends on this frame (W5 INT-CYL-PATCH). Spheres,
+/// tori, cones and elliptic cylinders are cut in their canonical frame, unturned.
 const SEAM_TURN: f64 = 1.0;
 
 /// The kernel tool for a placed surface: planes as they are, cylinders with the seam turned.
@@ -694,7 +723,12 @@ fn signs_at(placed: &Placed, e: &Expr, p: [f64; 3], tol: f64) -> Signs {
                 let r = [d[0] - t * z.x, d[1] - t * z.y, d[2] - t * z.z];
                 (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt() - c.radius
             }
-            _ => continue,
+            // The implicit quadric of a sphere, elliptic cylinder or cone nappe: negative inside.
+            // (A torus has none: left undecided.)
+            other => match other.as_surface().and_then(|sf| sf.implicit()) {
+                Some(ImplicitDef::Quadric(q)) => q.value(Point3::new(p[0], p[1], p[2])),
+                _ => continue,
+            },
         };
         if v.abs() > tol {
             signs.insert(s, v > 0.0);
