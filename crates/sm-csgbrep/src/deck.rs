@@ -214,17 +214,46 @@ fn def_key(def: &SurfaceDef) -> Vec<u8> {
 /// tolerance, so merging them cannot change a result the kernel could resolve).
 const MERGE_TOL: f64 = 1e-7;
 
-/// True when `a` and `b` are the same plane (equal normal, offset within `tol`) or the same
-/// cylinder (equal axis, axis offset and radius within `tol`). Both are canonical.
+/// True when `a` and `b` are the same surface within `tol`: planes (equal normal, offset), cylinders
+/// (equal axis, axis offset, radius), spheres, tori, cone nappes (equal apex, axis and half-angle),
+/// elliptic cylinders and elliptic cone nappes (as the circular ones, equal semi-axes, and an equal
+/// major axis where the section is not circular). Both are canonical.
 fn same_within(a: &SurfaceDef, b: &SurfaceDef, tol: f64) -> bool {
+    let axis = |u: Vector3, w: Vector3| u.dot(w) >= 1.0 - 1e-14;
     match (a, b) {
         (SurfaceDef::Plane(p), SurfaceDef::Plane(q)) => {
             let (n, m) = (p.frame.z, q.frame.z);
             n.dot(m) >= 1.0 - 1e-14 && (p.frame.origin - q.frame.origin).dot(n).abs() <= tol
         }
         (SurfaceDef::Cylinder(p), SurfaceDef::Cylinder(q)) => {
-            let (z, w) = (p.frame.z, q.frame.z);
-            z.dot(w) >= 1.0 - 1e-14 && (p.radius - q.radius).abs() <= tol && (q.frame.origin - p.frame.origin).norm() <= tol
+            axis(p.frame.z, q.frame.z) && (p.radius - q.radius).abs() <= tol && (q.frame.origin - p.frame.origin).norm() <= tol
+        }
+        (SurfaceDef::Sphere(p), SurfaceDef::Sphere(q)) => {
+            (p.radius - q.radius).abs() <= tol && (q.frame.origin - p.frame.origin).norm() <= tol
+        }
+        (SurfaceDef::Torus(p), SurfaceDef::Torus(q)) => {
+            axis(p.frame.z, q.frame.z)
+                && (p.major - q.major).abs() <= tol
+                && (p.minor - q.minor).abs() <= tol
+                && (q.frame.origin - p.frame.origin).norm() <= tol
+        }
+        (SurfaceDef::Cone(p), SurfaceDef::Cone(q)) => {
+            axis(p.frame.z, q.frame.z) && (p.half_angle - q.half_angle).abs() <= tol && (q.apex() - p.apex()).norm() <= tol
+        }
+        (SurfaceDef::EllipticCylinder(p), SurfaceDef::EllipticCylinder(q)) => {
+            axis(p.frame.z, q.frame.z)
+                && (p.a - q.a).abs() <= tol
+                && (p.b - q.b).abs() <= tol
+                && ((p.a - p.b).abs() <= tol || p.frame.x.dot(q.frame.x).abs() >= 1.0 - 1e-14)
+                && (q.frame.origin - p.frame.origin).norm() <= tol
+        }
+        (SurfaceDef::EllipticCone(p), SurfaceDef::EllipticCone(q)) => {
+            axis(p.frame.z, q.frame.z)
+                && (p.a - q.a).abs() <= tol
+                && (p.b - q.b).abs() <= tol
+                && (p.half_angle - q.half_angle).abs() <= tol
+                && ((p.a - p.b).abs() <= tol || p.frame.x.dot(q.frame.x) >= 1.0 - 1e-14)
+                && (q.apex() - p.apex()).norm() <= tol
         }
         _ => false,
     }
@@ -1054,8 +1083,156 @@ fn nappe_bounds(apex: Point3, frame: &Frame, widths: [f64; 2], ctx: &Bounds) -> 
     b
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Number of `bounds_in` visits on this thread (a work counter for the linearity test).
+    static VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// True when the bounds of `e` can depend on the context: a cone nappe, which is limited by the
+/// axial extent of its surroundings, is somewhere inside.
+fn needs_context(e: &Expr, surfaces: &[PSurf]) -> bool {
+    match e {
+        Expr::Half(s, Sign::Negative) => matches!(surfaces[*s as usize].def, SurfaceDef::Cone(_) | SurfaceDef::EllipticCone(_)),
+        Expr::Half(..) | Expr::Not(_) => false,
+        Expr::And(v) | Expr::Or(v) => v.iter().any(|x| needs_context(x, surfaces)),
+    }
+}
+
+/// The half-space `n . x <= d` (`n` a unit vector) of `e` when it is a half-space of a general
+/// (not axis-aligned) deck plane, else `None`.
+fn general_plane(e: &Expr, surfaces: &[PSurf]) -> Option<[f64; 4]> {
+    let Expr::Half(s, sign) = e else { return None };
+    let SurfaceDef::Plane(p) = &surfaces[*s as usize].def else { return None };
+    if unit_axis(p.frame.z).is_some() {
+        return None;
+    }
+    let (n, o) = (p.frame.z, p.frame.origin);
+    let d = n.x * o.x + n.y * o.y + n.z * o.z;
+    Some(if *sign == Sign::Negative { [n.x, n.y, n.z, d] } else { [-n.x, -n.y, -n.z, -d] })
+}
+
+/// Most general planes an `And` clips with (the elimination below is quadratic per step).
+const MAX_CLIP_PLANES: usize = 24;
+
+/// The extent `(lo, hi)` of `x_k` over `{x : a . x <= d for every row}`; an unbounded side is
+/// infinite, and `lo > hi` means the set is empty. Fourier-Motzkin elimination of the other two
+/// variables, exact for a convex set (rows are unit-scaled; a coefficient below `1e-12` of the
+/// largest is zero). `None` when the elimination grows past its cap.
+fn extent_along(rows: &[[f64; 4]], k: usize) -> Option<(f64, f64)> {
+    let mut rows: Vec<[f64; 4]> = rows.to_vec();
+    for j in (0..3).filter(|j| *j != k) {
+        let (mut pos, mut neg, mut out) = (Vec::new(), Vec::new(), Vec::new());
+        for r in rows {
+            if r[j] > 0.0 {
+                pos.push(r);
+            } else if r[j] < 0.0 {
+                neg.push(r);
+            } else {
+                out.push(r);
+            }
+        }
+        for p in &pos {
+            for q in &neg {
+                let (up, uq) = (-q[j], p[j]);
+                let mut r: [f64; 4] = std::array::from_fn(|i| p[i] * up + q[i] * uq);
+                r[j] = 0.0;
+                let m = r[..3].iter().fold(0.0_f64, |m, c| m.max(c.abs()));
+                if m > 0.0 {
+                    for c in &mut r {
+                        *c /= m;
+                    }
+                    for c in &mut r[..3] {
+                        if c.abs() < 1e-12 {
+                            *c = 0.0;
+                        }
+                    }
+                }
+                out.push(r);
+            }
+        }
+        if out.len() > 4096 {
+            return None;
+        }
+        rows = out;
+    }
+    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+    for r in &rows {
+        if r[k] > 0.0 {
+            hi = hi.min(r[3] / r[k]);
+        } else if r[k] < 0.0 {
+            lo = lo.max(r[3] / r[k]);
+        } else if r[3] < -1e-9 {
+            return Some((f64::INFINITY, f64::NEG_INFINITY));
+        }
+    }
+    Some((lo, hi))
+}
+
+/// Fill the infinite sides of `b` from the general planes `planes` (`n . x <= d`) that bound the
+/// same region: the exact box of the convex polyhedron `b` intersect the planes. A side that is
+/// already finite is left as it is (tightening it would move the start box of every deck that has
+/// one). A side that comes from a general plane is not marked as an axis-aligned plane, so the
+/// start box keeps its margin there.
+fn clip_to_planes(mut b: Bounds, planes: &[[f64; 4]]) -> Bounds {
+    if planes.is_empty() || planes.len() > MAX_CLIP_PLANES || (0..3).any(|a| b.lo[a] > b.hi[a]) {
+        return b;
+    }
+    let mut rows: Vec<[f64; 4]> = planes.to_vec();
+    for k in 0..3 {
+        if b.hi[k].is_finite() {
+            let mut e = [0.0; 4];
+            e[k] = 1.0;
+            e[3] = b.hi[k];
+            rows.push(e);
+        }
+        if b.lo[k].is_finite() {
+            let mut e = [0.0; 4];
+            e[k] = -1.0;
+            e[3] = -b.lo[k];
+            rows.push(e);
+        }
+    }
+    for k in 0..3 {
+        if b.lo[k].is_finite() && b.hi[k].is_finite() {
+            continue;
+        }
+        let Some((lo, hi)) = extent_along(&rows, k) else { continue };
+        if lo > hi {
+            return Bounds::NONE;
+        }
+        if !b.lo[k].is_finite() && lo.is_finite() {
+            b.lo[k] = lo;
+            b.lo_plane[k] = false;
+        }
+        if !b.hi[k].is_finite() && hi.is_finite() {
+            b.hi[k] = hi;
+            b.hi_plane[k] = false;
+        }
+    }
+    b
+}
+
+/// The operands of an intersection with nested intersections spliced in (the deck reader wraps
+/// every factor of a region in its own `And`).
+fn flatten_and<'a>(v: &'a [Expr], out: &mut Vec<&'a Expr>) {
+    for x in v {
+        match x {
+            Expr::And(w) => {
+                #[cfg(test)]
+                VISITS.with(|c| c.set(c.get() + 1));
+                flatten_and(w, out);
+            }
+            other => out.push(other),
+        }
+    }
+}
+
 /// Bounds of the region `e` inside the context `ctx`, a box the region is known to lie in.
+/// Visits each node of `e` once.
 fn bounds_in(e: &Expr, surfaces: &[PSurf], ctx: &Bounds) -> Bounds {
+    #[cfg(test)]
+    VISITS.with(|c| c.set(c.get() + 1));
     match e {
         Expr::Half(s, sign) => {
             let mut b = Bounds::ALL;
@@ -1116,16 +1293,32 @@ fn bounds_in(e: &Expr, surfaces: &[PSurf], ctx: &Bounds) -> Bounds {
             b.normalised()
         }
         Expr::And(v) => {
-            // Children that need no context fix the context of the others: two passes.
+            // Children that need no context fix the context of the ones that do; those follow in
+            // order, each seeing the bounds of the earlier ones. Every child is visited once.
+            let mut kids: Vec<&Expr> = Vec::new();
+            flatten_and(v, &mut kids);
             let mut inner = *ctx;
-            for x in v {
-                inner.meet(&bounds_in(x, surfaces, ctx));
+            let mut res: Vec<Bounds> = vec![Bounds::ALL; kids.len()];
+            let mut planes: Vec<[f64; 4]> = Vec::new();
+            for (i, &x) in kids.iter().enumerate() {
+                if let Some(p) = general_plane(x, surfaces) {
+                    planes.push(p);
+                } else if !needs_context(x, surfaces) {
+                    res[i] = bounds_in(x, surfaces, ctx);
+                    inner.meet(&res[i]);
+                }
+            }
+            for (i, &x) in kids.iter().enumerate() {
+                if needs_context(x, surfaces) {
+                    res[i] = bounds_in(x, surfaces, &inner);
+                    inner.meet(&res[i]);
+                }
             }
             let mut b = Bounds::ALL;
-            for x in v {
-                b.meet(&bounds_in(x, surfaces, &inner));
+            for r in &res {
+                b.meet(r);
             }
-            b.normalised()
+            clip_to_planes(b.normalised(), &planes).normalised()
         }
         Expr::Or(v) => {
             let mut b = Bounds::NONE;
@@ -1152,5 +1345,181 @@ impl Placed {
             b.join(&bounds_of(&self.cells[i].expr, &self.surfaces));
         }
         b
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+    use sm_geom_api::{EllipticCone, Frame};
+
+    fn plane(origin: [f64; 3], n: [f64; 3]) -> PSurf {
+        let frame = Frame::from_z(Point3::new(origin[0], origin[1], origin[2]), Vector3::new(n[0], n[1], n[2])).unwrap();
+        PSurf { def: SurfaceDef::Plane(Plane { frame }), flag: BoundaryFlag::None, deck_id: 0 }
+    }
+
+    fn surf(def: SurfaceDef) -> PSurf {
+        PSurf { def, flag: BoundaryFlag::None, deck_id: 0 }
+    }
+
+    /// The six planes of a hexagonal prism with circumradius `r`, corners at angles `rot + 60 k`
+    /// degrees (corner 0 on the rotated x axis), unbounded in z; the region is the inside.
+    fn hex_prism(r: f64, rot: f64) -> (Vec<PSurf>, Expr) {
+        let apothem = r * 3f64.sqrt() / 2.0;
+        let surfaces: Vec<PSurf> = (0..6)
+            .map(|k| {
+                let a = rot + (60.0 * f64::from(k) + 30.0).to_radians();
+                let n = [a.fm_cos(), a.fm_sin(), 0.0];
+                plane([apothem * n[0], apothem * n[1], 0.0], n)
+            })
+            .collect();
+        (surfaces, Expr::And((0..6).map(Expr::neg).collect()))
+    }
+
+    fn corners(r: f64, rot: f64) -> Vec<[f64; 2]> {
+        (0..6)
+            .map(|k| {
+                let a = rot + (60.0 * f64::from(k)).to_radians();
+                [r * a.fm_cos(), r * a.fm_sin()]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_hexagonal_prism_of_general_planes_has_the_analytic_box() {
+        // Flat-top (corner on x): x half-extent R, y half-extent R sqrt(3)/2; z stays open.
+        let r = 2.5;
+        let (s, e) = hex_prism(r, 0.0);
+        let b = bounds_of(&e, &s);
+        let h = r * 3f64.sqrt() / 2.0;
+        for (got, want) in [(b.lo[0], -r), (b.hi[0], r), (b.lo[1], -h), (b.hi[1], h)] {
+            assert!((got - want).abs() <= 1e-12, "{got} vs {want}");
+        }
+        assert!(b.lo[2] == f64::NEG_INFINITY && b.hi[2] == f64::INFINITY);
+        // A z-plane pair finishes the prism; the clip leaves those sides as axis planes.
+        let mut s = s;
+        s.push(plane([0.0, 0.0, -1.0], [0.0, 0.0, 1.0]));
+        s.push(plane([0.0, 0.0, 3.0], [0.0, 0.0, 1.0]));
+        let Expr::And(mut v) = e else { unreachable!() };
+        v.extend([Expr::pos(6), Expr::neg(7)]);
+        let b = bounds_of(&Expr::And(v), &s);
+        assert!(b.finite() && b.lo[2] == -1.0 && b.hi[2] == 3.0 && b.lo_plane[2] && b.hi_plane[2]);
+        assert!(!b.lo_plane[0] && !b.hi_plane[0], "general-plane sides keep the start-box margin");
+    }
+
+    proptest! {
+        #![proptest_config(sm_testkit::strategies::config(64))]
+        #[test]
+        fn the_box_of_a_rotated_prism_is_the_hull_of_its_corners(rot in 0.0..360.0f64, r in 0.1..20.0f64) {
+            let (s, e) = hex_prism(r, rot.to_radians());
+            let b = bounds_of(&e, &s);
+            let c = corners(r, rot.to_radians());
+            for a in 0..2 {
+                let lo = c.iter().map(|p| p[a]).fold(f64::INFINITY, f64::min);
+                let hi = c.iter().map(|p| p[a]).fold(f64::NEG_INFINITY, f64::max);
+                // Contains every corner and touches them (to round-off).
+                prop_assert!((b.lo[a] - lo).abs() <= 1e-12 * r, "lo[{}] {} vs {}", a, b.lo[a], lo);
+                prop_assert!((b.hi[a] - hi).abs() <= 1e-12 * r, "hi[{}] {} vs {}", a, b.hi[a], hi);
+            }
+        }
+    }
+
+    #[test]
+    fn an_oblique_wedge_and_an_unbounded_side_stay_open_where_they_are_open() {
+        // x + y <= 1 with x >= 0 and y >= 0: a triangle, unbounded in z only.
+        let s =
+            vec![plane([0.5, 0.5, 0.0], [1.0, 1.0, 0.0]), plane([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]), plane([0.0, 0.0, 0.0], [0.0, 1.0, 0.0])];
+        let b = bounds_of(&Expr::And(vec![Expr::neg(0), Expr::pos(1), Expr::pos(2)]), &s);
+        assert!(b.lo[0] == 0.0 && b.lo[1] == 0.0, "{b:?}");
+        assert!((b.hi[0] - 1.0).abs() < 1e-12 && (b.hi[1] - 1.0).abs() < 1e-12, "{b:?}");
+        assert!(b.lo[2].is_infinite() && b.hi[2].is_infinite());
+        // x + y <= 1 alone bounds nothing from below.
+        let b = bounds_of(&Expr::neg(0), &s);
+        assert!(b.lo[0].is_infinite() && b.lo[1].is_infinite());
+        // Two contradictory half-spaces are the empty region.
+        let t = vec![plane([0.0, 0.0, 0.0], [1.0, 1.0, 0.0]), plane([5.0, 0.0, 0.0], [1.0, 1.0, 0.0])];
+        let b = bounds_of(&Expr::And(vec![Expr::neg(0), Expr::pos(1)]), &t);
+        assert!(!b.finite() && b.lo[0] > b.hi[0]);
+    }
+
+    /// Nodes of an expression.
+    fn nodes(e: &Expr) -> usize {
+        match e {
+            Expr::Half(..) => 1,
+            Expr::Not(x) => 1 + nodes(x),
+            Expr::And(v) | Expr::Or(v) => 1 + v.iter().map(nodes).sum::<usize>(),
+        }
+    }
+
+    /// Visits of `bounds_of` on `e`.
+    fn visits(e: &Expr, s: &[PSurf]) -> usize {
+        VISITS.with(|c| c.set(0));
+        let _ = bounds_of(e, s);
+        VISITS.with(std::cell::Cell::get)
+    }
+
+    #[test]
+    fn nested_ands_are_visited_once_per_node() {
+        // 60 levels: `And(plane_k, And(plane_k+1, ...))`. Two visits per child would be 2^60.
+        let depth = 60u32;
+        let mut surfaces: Vec<PSurf> = (0..=depth).map(|k| plane([0.0, 0.0, f64::from(k)], [0.0, 0.0, 1.0])).collect();
+        let mut e = Expr::neg(depth);
+        for k in (0..depth).rev() {
+            e = Expr::And(vec![Expr::neg(k), e]);
+        }
+        assert_eq!(visits(&e, &surfaces), nodes(&e));
+        assert_eq!(bounds_of(&e, &surfaces).hi[2], 0.0, "the lowest plane of the chain is the tightest");
+        // The same chain with a cone nappe at the bottom, which needs the context of its surroundings.
+        let cone = Cone::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), 0.0, 0.3).unwrap();
+        surfaces.push(surf(SurfaceDef::Cone(cone)));
+        let c = surfaces.len() as u32 - 1;
+        let mut e = Expr::And(vec![Expr::neg(depth), Expr::neg(c)]);
+        for k in (0..depth).rev() {
+            e = Expr::And(vec![Expr::neg(k), e]);
+        }
+        assert_eq!(visits(&e, &surfaces), nodes(&e));
+        let b = bounds_of(&e, &surfaces);
+        assert!(b.hi[0].is_finite(), "the nappe is limited by the plane z <= 0 of the chain: {:?}", b.hi);
+        // An Or of Ands is one visit per node too.
+        let o = Expr::Or(vec![e.clone(), e]);
+        assert_eq!(visits(&o, &surfaces), nodes(&o));
+    }
+
+    fn sphere(r: f64, o: [f64; 3]) -> SurfaceDef {
+        SurfaceDef::Sphere(Sphere::new(Frame::at(Point3::new(o[0], o[1], o[2])), r).unwrap())
+    }
+
+    #[test]
+    fn same_within_merges_every_wired_kind_and_only_within_tolerance() {
+        let tol = MERGE_TOL;
+        let (near, far) = (tol / 10.0, tol * 100.0);
+        let at = |o: [f64; 3]| Frame::at(Point3::new(o[0], o[1], o[2]));
+        let sp = |r: f64, x: f64| sphere(r, [x, 0.0, 0.0]);
+        assert!(same_within(&sp(1.0, 0.0), &sp(1.0 + near, near), tol));
+        assert!(!same_within(&sp(1.0, 0.0), &sp(1.0 + far, 0.0), tol));
+        assert!(!same_within(&sp(1.0, 0.0), &sp(1.0, far), tol));
+        let tor = |r: f64, x: f64| SurfaceDef::Torus(Torus::new(at([x, 0.0, 0.0]), 2.0, r).unwrap());
+        assert!(same_within(&tor(0.5, 0.0), &tor(0.5 + near, near), tol));
+        assert!(!same_within(&tor(0.5, 0.0), &tor(0.5 + far, 0.0), tol));
+        assert!(!same_within(&tor(0.5, 0.0), &tor(0.5, far), tol));
+        let cone = |ha: f64, z: f64| SurfaceDef::Cone(Cone::new(at([0.0, 0.0, z]), 0.0, ha).unwrap());
+        assert!(same_within(&cone(0.3, 0.0), &cone(0.3 + near, near), tol));
+        assert!(!same_within(&cone(0.3, 0.0), &cone(0.3 + far, 0.0), tol));
+        assert!(!same_within(&cone(0.3, 0.0), &cone(0.3, far), tol), "a shifted apex is another cone");
+        let ec = |a: f64, b: f64, x: Vector3| {
+            let frame = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), x).unwrap();
+            SurfaceDef::EllipticCylinder(EllipticCylinder::new(frame, a, b).unwrap())
+        };
+        let (ex, ey) = (Vector3::new(1.0, 0.0, 0.0), Vector3::new(0.0, 1.0, 0.0));
+        assert!(same_within(&ec(2.0, 1.0, ex), &ec(2.0 + near, 1.0, ex), tol));
+        assert!(!same_within(&ec(2.0, 1.0, ex), &ec(2.0, 1.0 + far, ex), tol));
+        assert!(!same_within(&ec(2.0, 1.0, ex), &ec(2.0, 1.0, ey), tol), "the major axis turned by 90 degrees");
+        assert!(same_within(&ec(1.5, 1.5, ex), &ec(1.5, 1.5, ey), tol), "a circular section has no major axis");
+        let eco = |a: f64, ha: f64| SurfaceDef::EllipticCone(EllipticCone::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), a, 1.0, ha).unwrap());
+        assert!(same_within(&eco(2.0, 0.3), &eco(2.0 + near, 0.3), tol));
+        assert!(!same_within(&eco(2.0, 0.3), &eco(2.0, 0.3 + far), tol));
+        // Different kinds never merge.
+        assert!(!same_within(&sp(1.0, 0.0), &tor(0.5, 0.0), tol));
     }
 }

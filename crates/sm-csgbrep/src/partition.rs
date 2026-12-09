@@ -38,6 +38,9 @@ pub struct BuildOptions {
     pub overlap: OverlapPolicy,
     /// Bounds `[lo, hi]` of the start box; `None` derives them from the cells.
     pub bounds: Option<([f64; 3], [f64; 3])>,
+    /// Given extent `(lo, hi)` of single axes, used as is (no margin) where `bounds` is `None`;
+    /// the other axes are derived from the cells.
+    pub axes: [Option<(f64, f64)>; 3],
     /// Do not report pieces no cell owns as `import.gap` (a start box that is known to be larger
     /// than the region of the cells, as for one hexagonal lattice element).
     pub quiet_gaps: bool,
@@ -221,16 +224,36 @@ fn start_box(placed: &Placed, ids: &[usize], opts: &BuildOptions) -> Result<([f6
         return Ok(b);
     }
     let b = placed.bounds_of_cells(ids);
-    if !b.finite() {
-        return Err(CsgbrepError::Unbounded(format!(
-            "the bounds derived from the cells are {:?} to {:?}; give `options.bounds`",
-            b.lo, b.hi
-        )));
+    let derived = |a: usize| opts.axes[a].is_none();
+    let open: Vec<usize> = (0..3).filter(|&a| derived(a) && !(b.lo[a].is_finite() && b.hi[a].is_finite() && b.lo[a] < b.hi[a])).collect();
+    if !open.is_empty() {
+        let what: Vec<String> = open
+            .iter()
+            .map(|&a| {
+                let cell = ids.iter().find(|&&i| {
+                    let c = crate::deck::bounds_of(&placed.cells[i].expr, &placed.surfaces);
+                    !(c.lo[a].is_finite() && c.hi[a].is_finite())
+                });
+                let at = cell.map_or(String::new(), |&i| format!(" in cell {}", placed.cells[i].origin.cell));
+                format!("axis {} has no bounding surface{at}", ["x", "y", "z"][a])
+            })
+            .collect();
+        let give: Vec<String> = open.iter().map(|&a| format!("`options.bounds_{}`", ["x", "y", "z"][a])).collect();
+        return Err(CsgbrepError::Unbounded(format!("{}; give {} (or `options.bounds`)", what.join("; "), give.join(", "))));
     }
-    let ext = (0..3).map(|a| b.hi[a] - b.lo[a]).fold(0.0_f64, f64::max);
+    // The margin follows the widest derived axis.
+    let ext = (0..3).filter(|&a| derived(a)).map(|a| b.hi[a] - b.lo[a]).fold(0.0_f64, f64::max);
     let m = 0.1 * ext;
-    let lo = [0, 1, 2].map(|a| if b.lo_plane[a] { b.lo[a] } else { b.lo[a] - m });
-    let hi = [0, 1, 2].map(|a| if b.hi_plane[a] { b.hi[a] } else { b.hi[a] + m });
+    let lo = [0, 1, 2].map(|a| match opts.axes[a] {
+        Some((l, _)) => l,
+        None if b.lo_plane[a] => b.lo[a],
+        None => b.lo[a] - m,
+    });
+    let hi = [0, 1, 2].map(|a| match opts.axes[a] {
+        Some((_, h)) => h,
+        None if b.hi_plane[a] => b.hi[a],
+        None => b.hi[a] + m,
+    });
     Ok((lo, hi))
 }
 
@@ -706,31 +729,73 @@ pub fn origin_of<'a>(placed: &'a Placed, v: &Vol) -> &'a Origin {
     &placed.cells[v.cell].origin
 }
 
+/// Signed distance-like value of the surface `def` at `p` (negative on the deck's negative side:
+/// inside a cylinder, sphere, torus tube, cone nappe or elliptic cylinder, below a plane normal);
+/// exact for planes, cylinders, spheres and tori, first order for the elliptic and cone
+/// kinds. `None` for a kind that has no such value here.
+fn surface_value(def: &SurfaceDef, p: [f64; 3]) -> Option<f64> {
+    let pt = Point3::new(p[0], p[1], p[2]);
+    Some(match def {
+        SurfaceDef::Plane(pl) => {
+            let (o, n) = (pl.frame.origin, pl.frame.z);
+            (p[0] - o.x) * n.x + (p[1] - o.y) * n.y + (p[2] - o.z) * n.z
+        }
+        SurfaceDef::Cylinder(c) => {
+            let (o, z) = (c.frame.origin, c.frame.z);
+            let d = [p[0] - o.x, p[1] - o.y, p[2] - o.z];
+            let t = d[0] * z.x + d[1] * z.y + d[2] * z.z;
+            let r = [d[0] - t * z.x, d[1] - t * z.y, d[2] - t * z.z];
+            (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt() - c.radius
+        }
+        SurfaceDef::Sphere(sp) => {
+            let d = [p[0] - sp.frame.origin.x, p[1] - sp.frame.origin.y, p[2] - sp.frame.origin.z];
+            (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - sp.radius
+        }
+        SurfaceDef::Torus(t) => {
+            // Distance to the ring circle (radius R in the plane normal to the axis) less the tube radius.
+            let l = t.frame.to_local(pt);
+            (l.x.fm_hypot(l.y) - t.major).fm_hypot(l.z) - t.minor
+        }
+        SurfaceDef::EllipticCylinder(c) => {
+            // q = 1 on the surface; the value is (q - 1) over the gradient norm of q.
+            let l = c.frame.to_local(pt);
+            let (u, v) = (l.x / c.a, l.y / c.b);
+            let q = u.fm_hypot(v);
+            if q < 1e-12 {
+                -c.a.min(c.b)
+            } else {
+                let g = (u / c.a).fm_hypot(v / c.b) / q;
+                (q - 1.0) / g
+            }
+        }
+        // One nappe, read from the apex: `q = k` on the surface with `k` the section scale at the
+        // axial distance `h`. Below the apex (the other nappe) `k < 0`, so the value is positive.
+        SurfaceDef::Cone(c) => {
+            let d = pt - c.apex();
+            let (x, y, h) = (d.dot(c.frame.x), d.dot(c.frame.y), d.dot(c.frame.z));
+            let t = c.half_angle.fm_tan();
+            (x.fm_hypot(y) - h * t) / (1.0 + t * t).sqrt()
+        }
+        SurfaceDef::EllipticCone(c) => {
+            let d = pt - c.apex();
+            let (x, y, h) = (d.dot(c.frame.x), d.dot(c.frame.y), d.dot(c.frame.z));
+            let t = c.half_angle.fm_tan();
+            let (u, v) = (x / c.a, y / c.b);
+            let q = u.fm_hypot(v);
+            let gq = if q < 1e-12 { 0.0 } else { (u / c.a).fm_hypot(v / c.b) / q };
+            (q - h * t / c.a) / gq.fm_hypot(t / c.a)
+        }
+        _ => return None,
+    })
+}
+
 /// Signs of the surfaces of `e` at `p`; a surface within `tol` of `p` is left out (undecided).
 fn signs_at(placed: &Placed, e: &Expr, p: [f64; 3], tol: f64) -> Signs {
     let mut ids = BTreeSet::new();
     surfaces_in(e, &mut ids);
     let mut signs = Signs::new();
     for s in ids {
-        let v = match &placed.surfaces[s as usize].def {
-            SurfaceDef::Plane(pl) => {
-                let (o, n) = (pl.frame.origin, pl.frame.z);
-                (p[0] - o.x) * n.x + (p[1] - o.y) * n.y + (p[2] - o.z) * n.z
-            }
-            SurfaceDef::Cylinder(c) => {
-                let (o, z) = (c.frame.origin, c.frame.z);
-                let d = [p[0] - o.x, p[1] - o.y, p[2] - o.z];
-                let t = d[0] * z.x + d[1] * z.y + d[2] * z.z;
-                let r = [d[0] - t * z.x, d[1] - t * z.y, d[2] - t * z.z];
-                (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt() - c.radius
-            }
-            // Distance to a sphere; other curved kinds are left undecided here.
-            SurfaceDef::Sphere(sp) => {
-                let d = [p[0] - sp.frame.origin.x, p[1] - sp.frame.origin.y, p[2] - sp.frame.origin.z];
-                (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - sp.radius
-            }
-            _ => continue,
-        };
+        let Some(v) = surface_value(&placed.surfaces[s as usize].def, p) else { continue };
         if v.abs() > tol {
             signs.insert(s, v > 0.0);
         }
@@ -835,5 +900,72 @@ mod tests {
         // A region that contains the brick accepts it.
         let wide = Expr::And(vec![Expr::neg(0), Expr::neg(2), Expr::neg(3), Expr::neg(4)]);
         assert!(check_piece(&t, &placed, vol, &cell(wide)).is_ok());
+    }
+
+    /// A placed set of the curved kinds, one surface each, ids in the order of the list below.
+    fn curved_placed() -> Placed {
+        use sm_geom_api::{EllipticCone, EllipticCylinder, Torus};
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let defs = vec![
+            SurfaceDef::Torus(Torus::new(Frame::at(o), 2.0, 0.5).unwrap()),
+            // Nappe widening toward +z from the apex at the origin, half-angle 30 degrees.
+            SurfaceDef::Cone(sm_geom_api::Cone::new(Frame::at(o), 0.0, 30f64.to_radians()).unwrap()),
+            SurfaceDef::EllipticCylinder(EllipticCylinder::new(Frame::at(o), 2.0, 1.0).unwrap()),
+            SurfaceDef::EllipticCone(EllipticCone::new(Frame::at(o), 1.0, 1.0, 30f64.to_radians()).unwrap()),
+        ];
+        let surfaces = defs.into_iter().map(|def| PSurf { def, flag: BoundaryFlag::None, deck_id: 0 }).collect();
+        Placed { surfaces, cells: Vec::new(), lattices: Vec::new(), hex_elements: Vec::new() }
+    }
+
+    fn value(placed: &Placed, s: usize, p: [f64; 3]) -> f64 {
+        surface_value(&placed.surfaces[s].def, p).expect("a value")
+    }
+
+    #[test]
+    fn the_curved_surface_values_are_the_analytic_distances() {
+        let placed = curved_placed();
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-12;
+        // Torus R = 2, r = 0.5: tube centre -r, 0.1 outside the outer equator +0.1, on the axis 2 - 0.5.
+        assert!(near(value(&placed, 0, [2.0, 0.0, 0.0]), -0.5));
+        assert!(near(value(&placed, 0, [2.6, 0.0, 0.0]), 0.1));
+        assert!(near(value(&placed, 0, [0.0, 2.0, 0.7]), 0.2));
+        assert!(near(value(&placed, 0, [0.0, 0.0, 0.0]), 1.5));
+        // Cone nappe, half-angle 30 degrees: the point (2, 0, sqrt 3) is 2 cos 30 - ... = 0.866 outside
+        // (its distance to the generator with direction (sin 30, cos 30)); the generator point is on it.
+        let (s30, c30) = (0.5, 3f64.sqrt() / 2.0);
+        assert!(near(value(&placed, 1, [s30 * 3.0, 0.0, c30 * 3.0]), 0.0));
+        assert!(near(value(&placed, 1, [2.0, 0.0, 3f64.sqrt()]), c30));
+        assert!(value(&placed, 1, [0.0, 0.0, 1.0]) < 0.0, "on the axis, inside the nappe");
+        assert!(value(&placed, 1, [0.0, 0.0, -1.0]) > 0.0, "the other nappe is outside this one");
+        // Elliptic cylinder (2, 1): the point (3, 0) is 1 from the surface along x; on the axis -b.
+        assert!(near(value(&placed, 2, [3.0, 0.0, 5.0]), 1.0));
+        assert!(near(value(&placed, 2, [2.0, 0.0, 0.0]), 0.0));
+        assert!(near(value(&placed, 2, [0.0, 0.0, 0.0]), -1.0));
+        assert!(value(&placed, 2, [0.0, 0.9, 0.0]) < 0.0 && value(&placed, 2, [0.0, 1.1, 0.0]) > 0.0);
+        // An elliptic cone with a = b is the circular cone, with its apex at -a / sin h on the axis.
+        let apex = -1.0 / 0.5 * c30;
+        let p = [1.7, 0.4, 2.0];
+        let (dz, rho) = (p[2] - apex, 1.7f64.hypot(0.4));
+        let want = (rho - dz * (30f64.to_radians()).tan()) * c30;
+        assert!(near(value(&placed, 3, p), want), "{} vs {want}", value(&placed, 3, p));
+    }
+
+    #[test]
+    fn contains_decides_torus_cone_and_elliptic_cylinder_regions() {
+        let placed = curved_placed();
+        for (s, inside, outside) in [
+            (0, [2.0, 0.0, 0.2], [0.0, 0.0, 0.0]),
+            (1, [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]),
+            (2, [1.9, 0.0, 4.0], [0.0, 1.2, 0.0]),
+            (3, [0.0, 0.0, 1.0], [3.0, 0.0, 0.0]),
+        ] {
+            let e = Expr::neg(s);
+            assert!(contains(&placed, &e, inside), "surface {s}: {inside:?} is inside");
+            assert!(!contains(&placed, &e, outside), "surface {s}: {outside:?} is outside");
+            assert!(contains(&placed, &Expr::pos(s), outside) && !contains(&placed, &Expr::pos(s), inside), "surface {s}: positive side");
+            // Within the tolerance of the surface a sign is left undecided.
+            let signs = signs_at(&placed, &e, inside, 1e3);
+            assert!(signs.is_empty(), "surface {s}: undecided inside 1e3");
+        }
     }
 }
