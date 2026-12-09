@@ -60,6 +60,7 @@ fn session_with_two_bricks() -> Session {
         check: None,
         attributes: None,
         repair: None,
+        sew_tol: None,
     };
     run(&mut s, &op).expect("import");
     s

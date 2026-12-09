@@ -125,6 +125,14 @@ pub(crate) fn read_file(file: &StepFile, opts: &ReadOptions, meter: &Meter) -> R
     if !(opts.weld_tol.is_finite() && opts.weld_tol >= 0.0) {
         return Err(StepError::BadOption(format!("weld tolerance {} must be finite and non-negative", opts.weld_tol)));
     }
+    if let Some(t) = opts.sew_tol
+        && !(t.is_finite() && t > 0.0 && t >= opts.weld_tol)
+    {
+        return Err(StepError::BadOption(format!(
+            "sew_tol {t} must be finite, positive and at least weld_tol {} (sewing moves vertices by more than welding merges them)",
+            opts.weld_tol
+        )));
+    }
     let all = solid_entities(file);
     let selected: Vec<(u64, SolidKind)> = match &opts.solids {
         None => all.clone(),
@@ -288,13 +296,15 @@ pub(crate) fn read_file(file: &StepFile, opts: &ReadOptions, meter: &Meter) -> R
             group_of.push(g);
         }
     }
+    // With two or more candidate sheets, capping waits until they were sewn to each other.
+    let defer_sheets = repair_sheets && selected.iter().filter(|s| s.1 == SolidKind::Sheet).count() >= 2;
     type Base = Result<(Solid, Vec<Note>, (usize, usize)), Note>;
     type BaseResult = Result<Base, StepError>;
     let decode_base = |i: &usize| -> BaseResult {
         let (id, kind, report, _) = &preps[*i];
         let mut local = Vec::new();
         meter.solid_decoded();
-        match read_solid(ents, *id, *kind, report.clone(), opts, &mut local, meter) {
+        match read_solid(ents, *id, *kind, report.clone(), opts, &mut local, meter, defer_sheets) {
             Ok((solid, stats)) => Ok(Ok((solid, local, stats))),
             // A sheet read only as a repair candidate must not fail the import: drop it with a note.
             Err(e) if repair_sheets && *kind == SolidKind::Sheet => {
@@ -361,6 +371,12 @@ pub(crate) fn read_file(file: &StepFile, opts: &ReadOptions, meter: &Meter) -> R
     }
     for (msg, ids) in unit_groups {
         unit_notes.push(Note::info(NoteCode::Units, msg, ids));
+    }
+    if defer_sheets {
+        crate::sew::sew_sheets(&mut solids, opts.sew_tol, opts.weld_tol, &mut notes);
+        for s in solids.iter_mut().filter(|s| s.kind == SolidKind::Sheet) {
+            finish_sheet(s, opts.weld_tol, &mut notes);
+        }
     }
     if repair_sheets {
         crate::repair::note_displaced_faces(&solids, &mut notes);
@@ -491,6 +507,7 @@ pub(crate) fn solid_shell_refs(ents: Ents<'_>, id: u64, kind: SolidKind) -> Resu
     Ok(srcs)
 }
 
+#[allow(clippy::too_many_arguments)] // one call site; `defer_sheet` is the sewing switch
 fn read_solid(
     ents: Ents<'_>,
     id: u64,
@@ -499,6 +516,7 @@ fn read_solid(
     opts: &ReadOptions,
     notes: &mut Vec<Note>,
     meter: &Meter,
+    defer_sheet: bool,
 ) -> Result<(Solid, (usize, usize)), StepError> {
     if kind == SolidKind::Faceted {
         return read_faceted(ents, id, units, opts, meter);
@@ -733,28 +751,34 @@ fn read_solid(
         }
         Err(e) => return Err(e),
     }
-    if kind == SolidKind::Sheet && opts.repair && !opts.sheets {
-        // An open sheet is a repair candidate: closed, it becomes a solid; else it is skipped.
-        // Shell roles cannot be guessed, so a multi-shell surface model is not repaired.
-        let multi = (solid.shells.len() > 1)
-            .then(|| StepError::Unsupported { id, entity: format!("surface model with {} shells", solid.shells.len()) });
-        match multi.map_or_else(|| crate::repair::close_shells(&mut solid, opts.weld_tol), Err) {
-            Ok(n) => {
-                if n.is_empty() {
-                    // Already closed: nothing was capped, so say that the sheet became a solid.
-                    notes.push(Note::warn(NoteCode::Repaired, format!("closed surface model #{id} imported as a solid"), vec![id]));
-                }
-                notes.extend(n);
-                solid.kind = SolidKind::Manifold;
-                for sh in &mut solid.shells {
-                    sh.kind = ShellKind::Outer;
-                }
-            }
-            Err(e) => notes.push(Note::warn(NoteCode::RepairFailed, format!("sheet #{id} was not repaired: {e}"), vec![id])),
-        }
+    if kind == SolidKind::Sheet && opts.repair && !opts.sheets && !defer_sheet {
+        finish_sheet(&mut solid, opts.weld_tol, notes);
     }
     crate::split::split_closed_nurbs(&mut solid, opts.weld_tol, notes, meter);
     Ok((solid, (welded_vertices, welded_edges)))
+}
+
+/// Close an open sheet read as a repair candidate: closed (or capped), it becomes a solid; else
+/// it stays a sheet with a `step.repair_failed` note. Shell roles cannot be guessed, so a
+/// multi-shell surface model is not repaired.
+pub(crate) fn finish_sheet(solid: &mut Solid, weld_tol: f64, notes: &mut Vec<Note>) {
+    let id = solid.id;
+    let multi = (solid.shells.len() > 1)
+        .then(|| StepError::Unsupported { id, entity: format!("surface model with {} shells", solid.shells.len()) });
+    match multi.map_or_else(|| crate::repair::close_shells(solid, weld_tol), Err) {
+        Ok(n) => {
+            if n.is_empty() {
+                // Already closed: nothing was capped, so say that the sheet became a solid.
+                notes.push(Note::warn(NoteCode::Repaired, format!("closed surface model #{id} imported as a solid"), vec![id]));
+            }
+            notes.extend(n);
+            solid.kind = SolidKind::Manifold;
+            for sh in &mut solid.shells {
+                sh.kind = ShellKind::Outer;
+            }
+        }
+        Err(e) => notes.push(Note::warn(NoteCode::RepairFailed, format!("sheet #{id} was not repaired: {e}"), vec![id])),
+    }
 }
 
 /// A `VERTEX_LOOP` on a sphere at one of its poles bounds the whole sphere: synthesize the

@@ -115,6 +115,7 @@ fn imports_without_the_option_are_unchanged() {
         check: None,
         attributes: None,
         repair: None,
+        sew_tol: None,
     })
     .expect("json");
     assert!(op.get("attributes").is_none());
@@ -131,6 +132,7 @@ fn imports_without_the_option_are_unchanged() {
         check: None,
         attributes: Some(false),
         repair: None,
+        sew_tol: None,
     })
     .expect("json");
     assert_eq!(op.get("attributes"), Some(&serde_json::json!(false)));

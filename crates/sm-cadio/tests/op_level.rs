@@ -25,6 +25,7 @@ fn op(source: Source) -> ImportStep {
         check: None,
         attributes: None,
         repair: None,
+        sew_tol: None,
     }
 }
 
