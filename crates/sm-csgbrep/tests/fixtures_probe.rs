@@ -1,7 +1,11 @@
-//! Every committed OpenMC fixture imports or returns a typed `csg.unsupported` naming the element
-//! (sphere, cone and torus decks wait for the sm-boolean tools; `outer_structured` is refused by
-//! the reader). `ref_beavrs_assembly` (460 cm) is checked by the
-//! ignored slow test of `oracle.rs`. Anything else, a kernel error or a panic, fails the test.
+//! Every committed OpenMC fixture imports or is refused with a typed error naming the element.
+//! `deck_o`, `nested` and `grammar` (sphere, cone and torus decks) import since W5 INT-TOOLS-WIRE
+//! (their membership is checked by `oracle.rs`). `lattice3d`, `rotations` and `translated` hold a
+//! sphere that touches a cell plane at one point (a sphere of radius 0.4 against the plane
+//! `z = -0.3`, or in a 0.8 high element): the kernel refuses that cut as a tangent contact
+//! (`csg.kernel`). `surfaces` holds an ellipsoid (`csg.unsupported`), `outer_structured` is refused
+//! by the reader. `ref_beavrs_assembly` (460 cm) is checked by the ignored slow test of
+//! `oracle.rs`. Anything else, an untyped kernel error or a panic, fails the test.
 mod common;
 use common::*;
 
@@ -11,13 +15,13 @@ const EXPECTED: [(&str, bool); 20] = [
     ("lattice2d", true),
     ("lattice_xf", true),
     ("lattice3d", false),
-    ("deck_o", false),
-    ("nested", false),
+    ("deck_o", true),
+    ("nested", true),
     ("rotations", false),
     ("translated", false),
     ("surfaces", false),
     ("outer_structured", false),
-    ("grammar", false),
+    ("grammar", true),
     // CSGBREP-ORACLE fixtures. The tall corpus decks meet kernel limits (see `oracle.rs`).
     ("quadric_cyl", true),
     ("disconnected", true),

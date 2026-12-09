@@ -209,7 +209,7 @@ fn a_rotated_lattice_imports_with_a_warning() {
 
 #[test]
 fn unsupported_decks_name_the_element() {
-    for (name, needle) in [("deck_o", "surface 1: a sphere"), ("outer_structured", "line 7")] {
+    for (name, needle) in [("surfaces", "surface 184: ellipsoid"), ("outer_structured", "line 7")] {
         let mut r = Rig::new();
         let e = r.import(&fixture(name, "geometry.xml"), None).unwrap_err().to_string();
         assert!(e.contains("csg.unsupported") && e.contains(needle), "{name}: {e}");
