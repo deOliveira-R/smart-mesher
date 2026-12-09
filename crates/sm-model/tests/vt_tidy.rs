@@ -17,7 +17,7 @@ use sm_core::{EntityId, EntityKind, Point3};
 use sm_layer_api::{CoreLayers, ModelLayer};
 use sm_model::{
     CollapseEdge, CompositeFaces, CreateBrick, CreateCylinder, Delete, Measurement, ModelPlugin, Move, PartitionEdge, PartitionFace,
-    SplitRealized,
+    RemoveVirtual, SplitRealized,
 };
 use sm_op_api::{DerivedCache, Engine, Op, QuietControl, Registry, Services, Session};
 use sm_topo_api::{Carrier, Dim, TopologyView};
@@ -246,8 +246,34 @@ fn deleting_a_body_with_a_realized_split_says_unsplit_realized_first() {
         go(&mut s, &SplitRealized { piece: id(EntityKind::TopoVolume, 1), normal: [1.0, 0.0, 0.0], offset: 1.0 });
         let hash = s.state().hash();
         let e = try_go(&mut s, &Delete { bodies: vec![id(EntityKind::TopoBody, 1)] }).unwrap_err().to_string();
-        assert!(e.contains("is decomposed: model.unsplit_realized first") && e.contains("TopoVolume"), "{e}");
+        assert!(
+            e.contains("belongs to a realized split; undo the split with model.unsplit_realized first") && e.contains("TopoVolume"),
+            "{e}"
+        );
         assert_eq!(s.state().hash(), hash);
+    }
+}
+
+#[test]
+fn undo_the_split_first_is_one_class_and_one_wording_for_every_refusing_op() {
+    const SENTENCE: &str = "belongs to a realized split; undo the split with model.unsplit_realized first";
+    for factory in [cell_complex as Factory, topo_store] {
+        let mut s = session_for(factory);
+        go(&mut s, &CreateBrick { x: 4.0, y: Some(2.0), z: Some(2.0), center: Some([2.0, 1.0, 1.0]) });
+        go(&mut s, &SplitRealized { piece: id(EntityKind::TopoVolume, 1), normal: [1.0, 0.0, 0.0], offset: 1.0 });
+        let piece = list(&s, "PartitionCell")[0];
+        let hash = s.state().hash();
+        let ops: Vec<(&str, Box<dyn Op>)> = vec![
+            ("delete", Box::new(Delete { bodies: vec![id(EntityKind::TopoBody, 1)] })),
+            ("remove_virtual", Box::new(RemoveVirtual { id: piece })),
+        ];
+        for (what, op) in &ops {
+            let e = try_go(&mut s, op.as_ref()).expect_err(what);
+            assert_eq!(e.code(), "invalid-params", "{what}: {e}");
+            let text = e.to_string();
+            assert!(text.contains(&format!("{what}: ")) && text.contains(SENTENCE), "{what}: {text}");
+            assert_eq!(s.state().hash(), hash, "{what}: refused op leaves the state");
+        }
     }
 }
 
@@ -426,8 +452,8 @@ fn a_fan_of_cuts_follows_a_move_and_a_reflection() {
     assert_eq!(s.state_at_from_root(head, &q.control()).expect("cold replay").hash(), full);
 }
 
-/// Timing of a move over a fan of cuts (run with `--ignored --nocapture`): the cost must grow
-/// about linearly in the number of cuts.
+/// Timing of a move over a fan of cuts (run with `--ignored --nocapture`): the cost is
+/// measured, not asserted: it grows as about n^1.6 to n^1.9 for 10, 100, 300 cuts (three replays per move).
 #[test]
 #[ignore = "timing probe"]
 fn timing_of_a_move_over_many_cuts() {

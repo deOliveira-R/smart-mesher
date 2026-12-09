@@ -41,7 +41,7 @@ impl TypedOp for Delete {
             for &b in &bodies {
                 for inc in layer.host().boundary(b) {
                     if decomposed.contains(&inc.cell) {
-                        return Err(OpError::Unsupported(format!("{} is decomposed: model.unsplit_realized first", inc.cell)));
+                        return Err(crate::vtopo::realized_split_refusal("delete", inc.cell));
                     }
                 }
             }
