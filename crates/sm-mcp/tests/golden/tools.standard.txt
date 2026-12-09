@@ -46,6 +46,7 @@ model__create_pyramid
 model__create_sphere
 model__create_sphere_part
 model__create_torus
+model__defeature
 model__delete
 model__export
 model__heal
