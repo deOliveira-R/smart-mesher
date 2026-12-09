@@ -26,10 +26,17 @@ if [ -z "${SMESH_BIN:-}" ]; then
 fi
 all="$dir/all.txt"
 echo "::group::platform-hashes"
+partial=0
 if ! tools/platform/hashes.sh "$all" --extras; then
-  echo "ci_print: hashes.sh failed; nothing to compare (information only)"
-  echo "::endgroup::"
-  exit 0
+  if [ ! -s "$all" ]; then
+    echo "ci_print: hashes.sh failed; nothing to compare (information only)"
+    echo "::endgroup::"
+    exit 0
+  fi
+  partial=1
+  echo "ci_print: hashes.sh failed; printing the partial table (extras skipped)"
+  echo "--- error keys ---"
+  grep -E '^[^|]*\|error\.' "$all" || true
 fi
 # Keys of the data lines of expected.txt (tagged `[os-arch]` lines are other platforms' values).
 grep -vE '^(#|\[|$)' tools/platform/expected.txt | LC_ALL=C sort > "$dir/expected.data"
@@ -37,8 +44,10 @@ awk -F'|' 'NR==FNR { k[$1 "|" $2] = 1; next } (($1 "|" $2) in k)' \
   "$dir/expected.data" "$all" | LC_ALL=C sort > "$dir/pinned.txt"
 echo "--- recomputed pinned lines ($(wc -l < "$dir/pinned.txt") of $(wc -l < "$dir/expected.data") expected) ---"
 cat "$dir/pinned.txt"
-echo "--- extras (platform, flat_golden, smrt-bench) ---"
-cat "$all.extras"
+if [ "$partial" = 0 ]; then
+  echo "--- extras (platform, flat_golden, smrt-bench) ---"
+  cat "$all.extras"
+fi
 echo "--- diff expected.txt (<) vs recomputed (>) ---"
 if diff "$dir/expected.data" "$dir/pinned.txt"; then echo "no difference"; fi
 echo "::endgroup::"

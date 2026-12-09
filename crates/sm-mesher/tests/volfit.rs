@@ -46,9 +46,9 @@ fn info(s: &mut Server) -> Value {
 const RING_SECTOR: &str = "let fu = model.create_cylinder(height: 1.0, radius: 0.5)\n\
     model.subdivide_pin(volumes: fu.volume, axis: [0.0, 0.0, 1.0], center: [0.0, 0.0, 0.0], rings: {count: 3}, sectors: {count: 4})\n";
 
-/// Intervals of a circular edge: one per 22.5 degrees (n = 16 per circle), at least 1. The seam of a
-/// ring circle can split a quadrant into two edges (the body's own seam), so the counts follow
-/// the angle, not the edge.
+/// Intervals of a circular edge: one per 22.5 degrees (n = 16 per circle), at least 1. At the
+/// default angle0 every circle seam sits on a sector boundary; counting by angle keeps this
+/// correct if a seam ever falls inside a quadrant.
 fn counts(s: &Server, circles: &[EntityId]) -> Vec<(EntityId, u32)> {
     let st = s.workspace().state();
     let l = st.layer::<ModelLayer>().expect("model");
