@@ -30,6 +30,13 @@
 //!   boundary only: its interior chord error is not controlled. Such faces are flagged with
 //!   [`FaceRange::boundary_only`] (and `boundary_only` in the query reply). See `DESIGN.md`.
 //!
+//! # Display volume match
+//!
+//! [`match_volume`] (and `match_volume: true` on `view.tessellate`) rescales the boundary vertices
+//! of cylinder and sphere volumes so the enclosed volume of the `f32` mesh equals the analytic
+//! volume. Off by default; existing output is unchanged. The vertices then sit a fraction
+//! `~ sag / r` outside the true surface: this is display grade, not a bound on `chord_tol`.
+//!
 //! # Limits
 //!
 //! A tessellation holds at most 2^24 vertices (edge samples plus face-interior points). The
@@ -47,13 +54,15 @@
 mod earcut;
 mod edges;
 mod face;
+mod matchvol;
 mod options;
 mod query;
 mod sample;
 mod tess;
 
+pub use matchvol::{MatchReport, VolumeMatch, VolumeSkipped, match_volume};
 pub use options::{TessError, TessOptions};
-pub use query::{DEFAULT_RELATIVE_CHORD_TOL, EdgeRangeOut, FaceRangeOut, TessellateQuery, TessellateReply, base64_decode};
+pub use query::{DEFAULT_RELATIVE_CHORD_TOL, EdgeRangeOut, FaceRangeOut, TessellateQuery, TessellateReply, VolumeMatchOut, base64_decode};
 pub use tess::{EdgeRange, FaceRange, Tessellation, tessellate, tessellate_entities};
 
 use sm_op_api::{Plugin, Registry, RegistryError};

@@ -140,6 +140,23 @@ pub(crate) fn expand(view: &dyn TopologyView, entities: &[EntityId]) -> Result<(
     Ok((faces.into_iter().collect(), edges.into_iter().collect()))
 }
 
+/// Volumes named by `entities` (volumes as is, bodies expanded), sorted and deduplicated.
+pub(crate) fn volumes_of(view: &dyn TopologyView, entities: &[EntityId]) -> Vec<EntityId> {
+    let mut vols = BTreeSet::new();
+    for &e in entities {
+        match view.dim_of(e) {
+            Some(Dim::Volume) => {
+                vols.insert(e);
+            }
+            Some(Dim::Body) => {
+                vols.extend(view.boundary(e).iter().map(|i| i.cell).filter(|&c| view.dim_of(c) == Some(Dim::Volume)));
+            }
+            _ => {}
+        }
+    }
+    vols.into_iter().collect()
+}
+
 /// Diagonal of the bounding box of the vertices and a coarse sampling of the edges of
 /// `faces` and `extra_edges` (0 if there is nothing to measure).
 pub(crate) fn scene_diagonal(view: &dyn TopologyView, faces: &[EntityId], extra_edges: &[EntityId]) -> f64 {
