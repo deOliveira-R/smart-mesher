@@ -225,6 +225,9 @@ const STRIP_GOOD: f64 = 0.3;
 /// ... and only if its quads are at most this many times the wanted size.
 const STRIP_MAX_SCALE: f64 = 1.2;
 
+/// Rounds of edge splitting of the relaxed fallback.
+const RELAXED_ROUNDS: u32 = 60;
+
 /// Passes of valence cleanup at most.
 const CLEAN_PASSES: u32 = 12;
 
@@ -293,19 +296,86 @@ pub fn pave_region(
     opts: &PaveOptions,
 ) -> Result<QuadMesh2, PaveError> {
     let ladder = ladder();
-    match pave_with(loops, metric, size, opts, &ladder) {
+    let strict = match pave_with(loops, metric, size, opts, &ladder, false) {
         // A size finer than the boundary spacing can leave every placement without a perfect
         // matching: fall back to the size the boundary allows and report how much coarser
         // than asked the result is (`size_scale`).
         Err(PaveError::NoPerfectMatching { .. } | PaveError::Internal(_)) if size.is_some() => {
-            let mut m = pave_with(loops, metric, None, opts, &ladder)?;
-            if let Some(f) = size {
-                m.size_scale = measured_scale(&m, metric, f);
+            pave_with(loops, metric, None, opts, &ladder, false).map(|mut m| {
+                if let Some(f) = size {
+                    m.size_scale = measured_scale(&m, metric, f);
+                }
+                m
+            })
+        }
+        r => r,
+    };
+    // Only where the whole strict route found no perfect matching: recombine with reflex
+    // pairs allowed (see `relaxed_ladder`). Everything the strict route meshes is untouched.
+    match strict {
+        Err(e @ PaveError::NoPerfectMatching { .. }) => {
+            let mut best: Option<((usize, usize), QuadMesh2)> = None;
+            let mut other_err = None;
+            for strat in relaxed_ladder() {
+                match pave_with(loops, metric, size, opts, &[strat], true) {
+                    Ok(m) => {
+                        let score = reflex_score(&m);
+                        if best.as_ref().is_none_or(|(s, _)| score < *s) {
+                            best = Some((score, m));
+                        }
+                    }
+                    Err(PaveError::NoPerfectMatching { .. } | PaveError::Internal(_)) => {}
+                    Err(other) => other_err = Some(other),
+                }
             }
-            Ok(m)
+            match (best, other_err) {
+                (Some((_, mut m)), _) => {
+                    if let Some(f) = size {
+                        m.size_scale = measured_scale(&m, metric, f);
+                    }
+                    Ok(m)
+                }
+                (None, Some(other)) => Err(other),
+                (None, None) => Err(e),
+            }
         }
         r => r,
     }
+}
+
+/// The fallback ladder: the default placement, then the bare boundary triangulation. Each is
+/// run with reflex pairs allowed: the union of two triangles that share an edge is always a
+/// simple quad of positive area, so any perfect matching of the triangle dual is a valid
+/// quad mesh; splitting interior edges around unmatched triangles puts a 4-cycle in the dual.
+fn relaxed_ladder() -> Vec<Strategy> {
+    let c = candidates();
+    let bare = c.iter().copied().find(|s| !s.rows && !s.fill);
+    c.first().copied().into_iter().chain(bare).collect()
+}
+
+/// (Quads with a reflex or straight corner, corners that are) of a mesh: lower is better.
+fn reflex_score(m: &QuadMesh2) -> (usize, usize) {
+    let corner = |q: &[u32; 4], k: usize| {
+        let (a, b, c) = (m.points[q[(k + 3) % 4] as usize], m.points[q[k] as usize], m.points[q[(k + 1) % 4] as usize]);
+        (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+    };
+    let shoelace = |q: &[u32; 4]| -> f64 {
+        (0..4)
+            .map(|k| {
+                let (a, b) = (m.points[q[k] as usize], m.points[q[(k + 1) % 4] as usize]);
+                a[0] * b[1] - a[1] * b[0]
+            })
+            .sum()
+    };
+    let total: f64 = m.quads.iter().map(shoelace).sum();
+    let sgn = if total < 0.0 { -1.0 } else { 1.0 };
+    let (mut quads, mut corners) = (0, 0);
+    for q in &m.quads {
+        let bad = (0..4).filter(|k| sgn * corner(q, *k) <= 0.0).count();
+        quads += usize::from(bad > 0);
+        corners += bad;
+    }
+    (quads, corners)
 }
 
 /// Geometric mean over the quads of (mean metric edge length) / (wanted size at the centre).
@@ -335,6 +405,7 @@ fn pave_with(
     size: Option<&dyn Fn([f64; 2]) -> f64>,
     opts: &PaveOptions,
     ladder: &[Strategy],
+    relaxed: bool,
 ) -> Result<QuadMesh2, PaveError> {
     if loops.is_empty() {
         return Err(PaveError::LoopTooSmall { ring: 0, nodes: 0 });
@@ -402,7 +473,7 @@ fn pave_with(
     };
     // A structured grid for a single loop whose nodes split into four sides with equal
     // opposite counts (thin strips); the triangle route cannot recombine those.
-    let mut strip: Option<strip::Strip> = if ranges.len() == 1 { strip::strip_fill(&w) } else { None };
+    let mut strip: Option<strip::Strip> = if ranges.len() == 1 && !relaxed { strip::strip_fill(&w) } else { None };
     // How much coarser (or finer) than the wanted size a mesh is: the geometric mean of the
     // mean quad edge length over the wanted size.
     let scale_of = |pts: &[[f64; 2]], quads: &[[u32; 4]]| -> Result<f64, PaveError> {
@@ -462,6 +533,7 @@ fn pave_with(
             held = Some(sol);
         }
         let mut mesher = Mesher::new(&space, cdt.clone(), nb, size_map.clone(), strat.tuning)?;
+        mesher.relaxed = relaxed;
         if si >= 1 {
             mesher.limit_vertices((ATTEMPT_GROWTH * first).max(MIN_ATTEMPT_CAP));
         }
@@ -472,7 +544,7 @@ fn pave_with(
             if strat.fill {
                 mesher.fill()?;
             }
-            matching::recombine(&mut mesher, opts.max_rounds)
+            matching::recombine(&mut mesher, if relaxed { RELAXED_ROUNDS } else { opts.max_rounds })
         })();
         match run {
             Ok((quads, rounds)) => {
@@ -509,6 +581,7 @@ fn pave_with(
     let mut corner_rule = false;
     if result.is_none()
         && ranges.len() == 1
+        && !relaxed
         && let Some((interior, quads)) = corner::corner_fill(&w)
     {
         let mut pts = w.clone();
@@ -520,7 +593,7 @@ fn pave_with(
     let Some((mut pts, mut quads, rounds, size_scale)) = result else {
         return Err(last_err);
     };
-    if corner_rule || opts.cleanup {
+    if !relaxed && (corner_rule || opts.cleanup) {
         let changed = clean::cleanup(&mut pts, &mut quads, nb, CLEAN_PASSES);
         if corner_rule || changed {
             let met = pts.iter().map(|p| space.met(*p)).collect::<Result<Vec<_>, _>>()?;
@@ -534,6 +607,10 @@ fn pave_with(
     let want = if reflect { Sign::Negative } else { Sign::Positive };
     for q in &quads {
         for k in 0..4 {
+            // A relaxed quad may be reflex at the two corners of its former shared edge.
+            if relaxed && k % 2 == 1 {
+                continue;
+            }
             if orient2d(points[q[(k + 3) % 4] as usize], points[q[k] as usize], points[q[(k + 1) % 4] as usize]) != want {
                 return Err(PaveError::Degenerate);
             }

@@ -198,7 +198,7 @@ impl Scheme for Pave {
         }
         let nb = keys.len();
         if nb % 2 == 1 {
-            return Err(fail(FailureKind::Constraint, format!("{nb} boundary nodes: an all-quad mesh needs an even total")));
+            return Err(fail(FailureKind::Constraint, format!("{nb} boundary nodes on {f:?}: an all-quad mesh needs an even total")));
         }
 
         let metric = |uv: [f64; 2]| -> [f64; 3] {

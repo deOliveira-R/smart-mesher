@@ -55,6 +55,9 @@ pub(crate) struct Mesher<'a> {
     tag: Vec<u64>,
     /// Deterministic work counter (triangle visits of the recombination), for the ladder cut-off.
     pub work: u64,
+    /// Fallback recombination: pairs may be non-convex at the shared edge (never set by the
+    /// production ladder, so every mesh the ladder finds is unchanged).
+    pub relaxed: bool,
     space: &'a Space<'a>,
     size_map: Option<SizeMap>,
     /// Soft vertex bound of this attempt (runaway guard, retried by the ladder).
@@ -74,6 +77,7 @@ impl<'a> Mesher<'a> {
     pub fn new(space: &'a Space<'a>, cdt: Cdt, nb: usize, size_map: Option<SizeMap>, tuning: Tuning) -> Result<Self, PaveError> {
         let mut m = Mesher {
             work: 0,
+            relaxed: false,
             cdt,
             met: Vec::with_capacity(nb),
             h: Vec::with_capacity(nb),

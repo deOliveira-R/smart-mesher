@@ -15,6 +15,9 @@ use std::collections::VecDeque;
 /// better completes the matching.
 const STAGES: [f64; 4] = [0.6, 0.35, 0.15, 1e-4];
 
+/// Stages of the relaxed fallback: the usual ones, then any pair including reflex ones.
+const STAGES_RELAXED: [f64; 5] = [0.6, 0.35, 0.15, 1e-4, -2.0];
+
 /// Smallest pair quality (corner sine) the repair accepts.
 const FLOOR_MIN: f64 = 1e-4;
 
@@ -174,7 +177,7 @@ impl<'a> Blossom<'a> {
 }
 
 /// Greedy by quality, stage by stage, with blossom augmentation after each stage.
-fn match_triangles(g: &Graph) -> Vec<u32> {
+fn match_triangles(g: &Graph, stages: &[f64]) -> Vec<u32> {
     let n = g.adj.len();
     let mut pairs: Vec<(Ord64, u32, u32, f64)> = Vec::with_capacity(3 * n / 2);
     for i in 0..n {
@@ -187,7 +190,7 @@ fn match_triangles(g: &Graph) -> Vec<u32> {
     }
     pairs.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
     let mut mate = vec![NONE; n];
-    for &floor in &STAGES {
+    for &floor in stages {
         for &(_, i, j, s) in &pairs {
             if s >= floor && mate[i as usize] == NONE && mate[j as usize] == NONE {
                 mate[i as usize] = j;
@@ -212,7 +215,9 @@ fn candidate(m: &Mesher<'_>, t: u32, slot: usize, u: u32) -> Option<(f64, f64, [
     let (p, a, b) = (tv[slot], tv[(slot + 1) % 3], tv[(slot + 2) % 3]);
     let q = m.cdt.tv[u as usize].into_iter().find(|v| *v != a && *v != b)?;
     let pt = |v: u32| m.cdt.pts[v as usize];
-    if orient2d(pt(p), pt(a), pt(q)) != Sign::Positive || orient2d(pt(q), pt(b), pt(p)) != Sign::Positive {
+    // A pair of adjacent triangles is always a simple quad of positive area; only the corners
+    // at the shared edge can be reflex (allowed in the relaxed fallback).
+    if !m.relaxed && (orient2d(pt(p), pt(a), pt(q)) != Sign::Positive || orient2d(pt(q), pt(b), pt(p)) != Sign::Positive) {
         return None;
     }
     let quad = [p, a, q, b];
@@ -230,7 +235,7 @@ fn candidate(m: &Mesher<'_>, t: u32, slot: usize, u: u32) -> Option<(f64, f64, [
         lmin = lmin.min(l2);
         lmax = lmax.max(l2);
     }
-    if !(min_sine.is_finite() && min_sine > 0.0 && lmax > 0.0) {
+    if !(min_sine.is_finite() && (m.relaxed || min_sine > 0.0) && lmax > 0.0) {
         return None;
     }
     Some((min_sine, min_sine * (lmin / lmax).sqrt(), quad))
@@ -297,7 +302,7 @@ fn analyze(m: &Mesher<'_>) -> Analysis {
         let t = a.tris[i];
         a.refresh_one(m, t);
     }
-    a.mate = match_triangles(&a.g);
+    a.mate = match_triangles(&a.g, if m.relaxed { &STAGES_RELAXED } else { &STAGES });
     a
 }
 
@@ -373,7 +378,7 @@ fn flip_repair(m: &mut Mesher<'_>, a: &mut Analysis) {
                 }
                 a.refresh(m, t);
                 a.refresh(m, u);
-                Blossom::new(&a.g, FLOOR_MIN, &mut a.mate).run();
+                Blossom::new(&a.g, if m.relaxed { -2.0 } else { FLOOR_MIN }, &mut a.mate).run();
                 let now = a.mate.iter().filter(|x| **x == NONE).count();
                 if now < cur {
                     break;
@@ -385,6 +390,86 @@ fn flip_repair(m: &mut Mesher<'_>, a: &mut Analysis) {
             }
         }
         if a.unmatched().len() >= before {
+            return;
+        }
+    }
+}
+
+/// (Reflex pairs, negated worst pair sine) of a perfect matching: lower is better.
+fn relaxed_score(a: &Analysis) -> (usize, Ord64) {
+    let (mut reflex, mut worst) = (0usize, f64::INFINITY);
+    for i in 0..a.tris.len() {
+        let j = a.mate[i];
+        if j == NONE || (j as usize) < i {
+            continue;
+        }
+        let s = (0..3).find(|k| a.g.adj[i][*k] == j).map_or(-1.0, |k| a.g.sine[i][k]);
+        if s <= 0.0 {
+            reflex += 1;
+        }
+        worst = worst.min(s);
+    }
+    (reflex, Ord64(-worst))
+}
+
+/// Flip trials the relaxed improvement may spend (a count: deterministic).
+const IMPROVE_TRIALS: usize = 400;
+
+/// Larger triangulations skip the improvement (each trial re-matches everything).
+const IMPROVE_MAX_TRIANGLES: usize = 20_000;
+
+/// Reduce the number of reflex pairs of a perfect matching by flipping edges around them (the
+/// triangulation stays valid) and re-matching; a flip is kept only if the score improves.
+fn improve_relaxed(m: &mut Mesher<'_>, a: &mut Analysis) {
+    if a.tris.len() > IMPROVE_MAX_TRIANGLES {
+        return;
+    }
+    let mut budget = IMPROVE_TRIALS;
+    for _pass in 0..8 {
+        let before = relaxed_score(a);
+        if before.0 == 0 || budget == 0 {
+            return;
+        }
+        let bad: Vec<u32> = (0..a.tris.len() as u32)
+            .filter(|i| {
+                let j = a.mate[*i as usize];
+                j != NONE && j > *i && (0..3).any(|k| a.g.adj[*i as usize][k] == j && a.g.sine[*i as usize][k] <= 0.0)
+            })
+            .collect();
+        for i in bad {
+            let (ti, mi) = (i as usize, a.mate[i as usize]);
+            if mi == NONE {
+                continue;
+            }
+            let (t, u) = (a.tris[ti], a.tris[mi as usize]);
+            for (x, other) in [(t, u), (u, t)] {
+                for s in 0..3 {
+                    if budget == 0 {
+                        return;
+                    }
+                    let n = m.cdt.tn[x as usize][s];
+                    if n == NONE || n == other {
+                        continue;
+                    }
+                    let Some((w, undo)) = m.cdt.flip_if_convex(x, s) else { continue };
+                    budget -= 1;
+                    m.work += a.tris.len() as u64;
+                    let saved = a.mate.clone();
+                    let cur = relaxed_score(a);
+                    a.refresh(m, x);
+                    a.refresh(m, w);
+                    a.mate = match_triangles(&a.g, &STAGES_RELAXED);
+                    if a.unmatched().is_empty() && relaxed_score(a) < cur {
+                        break;
+                    }
+                    m.cdt.undo_flip(undo);
+                    a.mate = saved;
+                    a.refresh(m, x);
+                    a.refresh(m, w);
+                }
+            }
+        }
+        if relaxed_score(a) >= before {
             return;
         }
     }
@@ -402,6 +487,9 @@ pub(crate) fn recombine(m: &mut Mesher<'_>, max_rounds: u32) -> Result<(Vec<[u32
         }
         let unmatched = an.unmatched();
         if unmatched.is_empty() {
+            if m.relaxed {
+                improve_relaxed(m, &mut an);
+            }
             let mut quads = Vec::with_capacity(an.tris.len() / 2);
             for i in 0..an.tris.len() {
                 let j = an.mate[i] as usize;
