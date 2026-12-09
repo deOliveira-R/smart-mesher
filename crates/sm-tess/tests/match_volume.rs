@@ -233,15 +233,107 @@ fn volumes_sharing_a_cap_are_matched_with_the_right_orientation() {
 }
 
 #[test]
-fn coupled_volumes_report_final_volumes_or_are_refused() {
+fn coupled_volumes_share_one_scale_and_are_both_exact() {
     let (r, h1, h2) = (0.4, 1.0, 0.5);
     let (c, s) = build(|t| stacked(t, r, h1, h2));
+    let faces = all_faces(&c);
+    let mut t = tessellate(&c, &faces, &opts(0.01)).unwrap();
+    // Each volume alone gives the same scale; the pair must give that scale too.
+    let alone: Vec<f64> = [s.lower, s.upper]
+        .iter()
+        .map(|&v| {
+            let mut t1 = tessellate(&c, &faces, &opts(0.01)).unwrap();
+            match_volume(&mut t1, &c, &[v]).unwrap().matched[0].scale
+        })
+        .collect();
+    assert!((alone[0] / alone[1] - 1.0).abs() < 1e-9, "{alone:?}");
+    let rep = match_volume(&mut t, &c, &[s.lower, s.upper]).unwrap();
+    assert_eq!(rep.matched.len(), 2);
+    for (m, (vol, h)) in rep.matched.iter().zip([(s.lower, h1), (s.upper, h2)]) {
+        let exact = PI * r * r * h;
+        assert_eq!(m.volume, vol);
+        assert!((m.target / exact - 1.0).abs() < 1e-6);
+        assert!((m.scale / alone[0] - 1.0).abs() < 1e-7, "joint {} vs alone {}", m.scale, alone[0]);
+        for o in [[0.0; 3], [3.0, -2.0, 7.0], [0.1, 0.2, -40.0]] {
+            let v = volume_of(&t, &c, vol, o);
+            assert!((v / exact - 1.0).abs() < 1e-6, "{vol:?} ref {o:?}: {v} vs {exact}");
+        }
+        let now = volume_of(&t, &c, vol, [0.0; 3]);
+        assert!((m.after - now).abs() < 1e-9 * exact, "reported {} vs final {now}", m.after);
+    }
+}
+
+/// A cylinder whose lateral face has its normal toward the axis, so the volume uses it from the
+/// right (as when the face is shared with an outer annulus that uses it from the left).
+fn right_lateral<E: TopologyEdit + ?Sized>(topo: &mut E, r: f64, h: f64) -> Result<EntityId, FixtureError> {
+    let (x, z) = (Vector3::new(1.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0));
+    let vs = [topo.make_vertex(Point3::new(r, 0.0, 0.0))?, topo.make_vertex(Point3::new(r, 0.0, h))?];
+    let full = Interval::new(0.0, TAU);
+    let mut circles = Vec::new();
+    for (k, zz) in [0.0, h].into_iter().enumerate() {
+        let frame = Frame::from_zx(Point3::new(0.0, 0.0, zz), z, x)?;
+        let c = topo.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, r)?))?;
+        circles.push(topo.make_edge(vs[k], vs[k], Some(CurveCarrier { curve: c, range: full, sense: Sense::Forward }))?);
+    }
+    let sc = topo.shapes_mut()?.add_curve(CurveDef::Line(Line::new(Point3::new(r, 0.0, 0.0), z)?))?;
+    let seam = topo.make_edge(vs[0], vs[1], Some(CurveCarrier { curve: sc, range: Interval::new(0.0, h), sense: Sense::Forward }))?;
+    let plane = |topo: &mut E, zz: f64, nz: f64| -> Result<EntityId, FixtureError> {
+        let f = Frame::from_zx(Point3::new(0.0, 0.0, zz), Vector3::new(0.0, 0.0, nz), x)?;
+        Ok(topo.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame: f }))?)
+    };
+    let (sb, st) = (plane(topo, 0.0, -1.0)?, plane(topo, h, 1.0)?);
+    let cap = |topo: &mut E, e, sense, s| -> Result<EntityId, FixtureError> {
+        Ok(topo.make_face(&[&[CoedgeSpec { edge: e, sense }]], Some(SurfaceCarrier { surface: s, sense: Sense::Forward }))?)
+    };
+    let f_bot = cap(topo, circles[0], Sense::Reversed, sb)?;
+    let f_top = cap(topo, circles[1], Sense::Forward, st)?;
+    let l = [
+        CoedgeSpec { edge: seam, sense: Sense::Forward },
+        CoedgeSpec { edge: circles[1], sense: Sense::Forward },
+        CoedgeSpec { edge: seam, sense: Sense::Reversed },
+        CoedgeSpec { edge: circles[0], sense: Sense::Reversed },
+    ];
+    let s = topo.shapes_mut()?.add_surface(SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), r)?))?;
+    let f = topo.make_face(&[&l], Some(SurfaceCarrier { surface: s, sense: Sense::Reversed }))?;
+    let line2 = |o: (f64, f64), d: (f64, f64), range| PCurve::Line2(Line2 { origin: Uv::new(o.0, o.1), dir: Uv::new(d.0, d.1), range });
+    let key = |edge, side| CoedgeKey { face: f, edge, side };
+    topo.set_pcurve(key(circles[0], Side::Right), Some(line2((0.0, 0.0), (1.0, 0.0), full)))?;
+    topo.set_pcurve(key(seam, Side::Right), Some(line2((0.0, 0.0), (0.0, 1.0), Interval::new(0.0, h))))?;
+    topo.set_pcurve(key(circles[1], Side::Left), Some(line2((0.0, h), (1.0, 0.0), full)))?;
+    topo.set_pcurve(key(seam, Side::Left), Some(line2((TAU, 0.0), (0.0, 1.0), Interval::new(0.0, h))))?;
+    // The outer region (closed by two inward-facing discs) takes the left side first; a first
+    // use from the right would be normalised to the left by the orientation rule.
+    let (s0, s1) = (plane(topo, 0.0, 1.0)?, plane(topo, h, -1.0)?);
+    let (d0, d1) = (cap(topo, circles[0], Sense::Forward, s0)?, cap(topo, circles[1], Sense::Reversed, s1)?);
+    let outer =
+        [FaceUseSpec { face: f, side: Side::Left }, FaceUseSpec { face: d0, side: Side::Left }, FaceUseSpec { face: d1, side: Side::Left }];
+    topo.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &outer }])?;
+    let uses = [
+        FaceUseSpec { face: f_bot, side: Side::Left },
+        FaceUseSpec { face: f_top, side: Side::Left },
+        FaceUseSpec { face: f, side: Side::Right },
+    ];
+    Ok(topo.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &uses }])?)
+}
+
+#[test]
+fn lateral_face_used_from_the_right_is_oriented_by_its_use() {
+    let (r, h) = (0.4, 1.0);
+    let exact = PI * r * r * h;
+    let (c, vol) = build(|t| right_lateral(t, r, h));
+    assert!(c.boundary(vol).iter().any(|i| i.side == Side::Right), "sides {:?}", c.boundary(vol));
     let mut t = tessellate(&c, &all_faces(&c), &opts(0.01)).unwrap();
-    let before = t.clone();
-    // The shared circle needs a different scale for each volume: refused, mesh restored.
-    let err = match_volume(&mut t, &c, &[s.lower, s.upper]).unwrap_err();
-    assert!(matches!(err, TessError::Unsupported { .. }), "{err:?}");
-    assert_eq!(t, before);
+    let before = volume_of(&t, &c, vol, [0.0; 3]);
+    assert!(before > 0.0 && before < exact, "independent signed volume {before} vs {exact}");
+    let rep = match_volume(&mut t, &c, &[vol]).unwrap();
+    let m = &rep.matched[0];
+    assert!((m.before / before - 1.0).abs() < 1e-9, "before {} vs {before}", m.before);
+    assert!((m.target / exact - 1.0).abs() < 1e-6);
+    for o in [[0.0; 3], [3.0, -2.0, 7.0], [0.1, 0.2, -40.0]] {
+        let v = volume_of(&t, &c, vol, o);
+        assert!((v / exact - 1.0).abs() < 1e-6, "ref {o:?}: {v} vs {exact}");
+    }
+    assert!((m.after / exact - 1.0).abs() < 1e-6);
 }
 
 #[test]
