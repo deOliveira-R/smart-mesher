@@ -22,15 +22,21 @@ fn geo(topo: &CellComplex, targets: &[EntityId], spec: &SizingSpec) -> Box<dyn S
 
 /// A planar annulus sheet in z = 0 between `r_in` and `r_out` (one face, two circle edges).
 fn annulus(r_in: f64, r_out: f64) -> (CellComplex, EntityId) {
+    annulus_ecc(r_in, r_out, 0.0)
+}
+
+/// Like [`annulus`] with the inner circle's centre moved to `(dx, 0, 0)`.
+fn annulus_ecc(r_in: f64, r_out: f64, dx: f64) -> (CellComplex, EntityId) {
     let mut topo = CellComplex::new();
     let f = with_op(&mut topo, OpId(1), |t| -> Result<EntityId, FixtureError> {
         let frame = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0))?;
-        let mut ring = |r: f64| -> Result<EntityId, FixtureError> {
-            let v = t.make_vertex(Point3::new(r, 0.0, 0.0))?;
-            let curve = t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, r)?))?;
+        let mut ring = |r: f64, cx: f64| -> Result<EntityId, FixtureError> {
+            let fr = Frame::from_zx(Point3::new(cx, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0))?;
+            let v = t.make_vertex(Point3::new(cx + r, 0.0, 0.0))?;
+            let curve = t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(fr, r)?))?;
             Ok(t.make_edge(v, v, Some(CurveCarrier { curve, range: Interval::new(0.0, TAU), sense: Sense::Forward }))?)
         };
-        let (eo, ei) = (ring(r_out)?, ring(r_in)?);
+        let (eo, ei) = (ring(r_out, 0.0)?, ring(r_in, dx)?);
         let s = t.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame }))?;
         Ok(t.make_face(
             &[&[CoedgeSpec { edge: eo, sense: Sense::Forward }], &[CoedgeSpec { edge: ei, sense: Sense::Reversed }]],
@@ -290,4 +296,28 @@ fn genuine_sliver_keeps_its_width() {
     let (topo, f) = polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1e-4), (0.0, 1e-4)]);
     let w = face_width(&topo, f).expect("width");
     assert!((w - 1e-4).abs() < 1e-12, "{w}");
+}
+
+#[test]
+fn misaligned_notch_by_1e_8_does_not_make_a_wide_square_thin() {
+    // As the notch above, but the bottom side starts 1e-8 off the notch wall: the foot of the
+    // notch's top on it is inside (or outside) the parameter range by 1e-8, below the tolerance.
+    let (e, m) = (1e-4, 1e-8);
+    for s in [-m, m] {
+        let pts = [(e + s, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, e), (e, e)];
+        let (topo, f) = polygon(&pts);
+        let w = face_width(&topo, f).expect("width");
+        assert!(w > 0.99, "shift {s}: {w}");
+    }
+}
+
+#[test]
+fn eccentric_annulus_width_is_exact_at_the_seam() {
+    // The narrowest gap is on the x axis, where the circles have their seams: R - r - d exactly.
+    let (r_in, r_out, d) = (0.4, 0.5, 0.06);
+    for dx in [d, -d] {
+        let (topo, f) = annulus_ecc(r_in, r_out, dx);
+        let w = face_width(&topo, f).expect("width");
+        assert!((w - (r_out - r_in - d)).abs() < 1e-9, "dx={dx}: {w}");
+    }
 }
