@@ -280,3 +280,32 @@ fn run<B: MeshBuild>(
     rep.total_volume = sum;
     Ok((fin, rep))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wall::probe::{self as wall_probe, snapshot};
+    use sm_core::{EntityId, EntityKind};
+    use sm_mesh_api::Classification;
+
+    struct Pair;
+    impl EdgeResolver for Pair {
+        fn resolve(&self, a: EntityId, b: EntityId, _e: [Classification; 2]) -> Option<EntityId> {
+            EntityId::new(EntityKind::TopoEdge, a.serial() * 1000 + b.serial())
+        }
+    }
+
+    /// The default circumcentric path refuses a warped mesh without running the wall measures.
+    #[test]
+    fn gate_refusal_runs_no_wall_measure() {
+        let f = sm_testkit::meshes::tet_block_warped([3, 3, 3], [1.0; 3], 0.3).unwrap();
+        let opts = PolyOptions::new().with_dual(DualPoints::Circumcentric);
+        let mut alloc = SerialAlloc::new();
+        let before = snapshot();
+        let r = dualize(&f.mesh, &opts, &Pair, sm_mesh::MeshBuilder::new(), &mut alloc);
+        let after = snapshot();
+        assert!(matches!(r, Err(PolyError::NotOrthogonalDual { .. })), "fixture must be refused by the gate");
+        assert_eq!(after[wall_probe::ENCROACHMENT], before[wall_probe::ENCROACHMENT], "gate ran encroachment");
+        assert_eq!(after[wall_probe::REFLEX], before[wall_probe::REFLEX], "gate ran the reflex measure");
+    }
+}
