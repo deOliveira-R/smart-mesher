@@ -11,7 +11,8 @@
 //! | [`poly_stats`], [`PolyStats`] | statistics of a polyhedral mesh |
 //! | [`dual_eligibility`], [`encroached_wall_triangles`], [`reflex_wall_edges`], [`convexity_by_wall_class`] | tet-mesh measures for circumcentric duals |
 //! | [`MeshAgglomerate`], [`AggMode`], [`PinGroup`] | op `mesh.agglomerate`: coarse mesh plus `LevelMap` |
-//! | [`PolyPlugin`] | registers ops `mesh.to_poly`, `mesh.agglomerate` and query `mesh.poly_info` (no layers) |
+//! | [`sweep_order`], [`sweep_tagged_mesh`], [`level_symmetric`], [`SweepOrder`] | sweep levels and cycles per direction; op `mesh.sweep_order` writes them as cell tags |
+//! | [`PolyPlugin`] | registers ops `mesh.to_poly`, `mesh.agglomerate`, `mesh.sweep_order` and query `mesh.poly_info` (no layers) |
 //!
 //! Install [`PolyPlugin`] after `sm_layer_api::CoreLayers`.
 
@@ -31,6 +32,8 @@ mod polydata;
 mod prep;
 mod resolver;
 mod stats;
+mod sweep;
+mod sweep_op;
 mod wall;
 
 pub use agg::{AggMode, MeshAgglomerate, PinGroup};
@@ -48,6 +51,11 @@ pub use ops::{PolyInfo, ToPoly, poly_error_to_op};
 pub use options::{Agglomerate, DualPoints, DualReport, FaceMode, PolyOptions};
 pub use resolver::{EdgeResolver, TopologyResolver, VertexClassResolver};
 pub use stats::{GENERATOR_TAGS, PolyStats, Spread, WEDGE_TAG, face_nonplanarity, poly_stats};
+pub use sweep::{
+    DirectionSweep, GRAZE_TOL_DEFAULT, QuadPoint, SWEEP_TAG_PREFIX, SweepError, dependencies, level_symmetric, sweep_order,
+    sweep_tagged_mesh,
+};
+pub use sweep_op::{QuadKind, Quadrature, SweepOrder};
 
 pub use wall::{
     ConvexityGroup, REFLEX_DEG_DEFAULT, ReflexEdge, WallClassConvexity, convexity_by_wall_class, encroached_wall_triangles,
@@ -56,7 +64,7 @@ pub use wall::{
 
 use sm_op_api::{Plugin, Registry, RegistryError};
 
-/// The `poly` plugin: op `mesh.to_poly` and query `mesh.poly_info`. It registers no layers
+/// The `poly` plugin: ops `mesh.to_poly`, `mesh.agglomerate`, `mesh.sweep_order` and query `mesh.poly_info`. It registers no layers
 /// (`CoreLayers` does).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PolyPlugin;
@@ -69,6 +77,7 @@ impl Plugin for PolyPlugin {
     fn register(&self, registry: &mut Registry) -> Result<(), RegistryError> {
         registry.register::<ToPoly>()?;
         registry.register::<MeshAgglomerate>()?;
+        registry.register::<SweepOrder>()?;
         registry.register_query::<PolyInfo>()?;
         Ok(())
     }
