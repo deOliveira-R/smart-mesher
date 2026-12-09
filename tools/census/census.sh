@@ -43,7 +43,11 @@ smesh="$tgt/debug/smesh"
 
 cargo build -p sm-cli -p sm-rt-bench --bin smesh --bin smrt-bench --locked >&2
 
-# platform (62 recomputed lines of tools/platform/expected.txt plus its sha256), submap_graded, w3c_pin hexes
+# platform (108 recomputed lines of tools/platform/expected.txt plus its sha256), submap_graded, w3c_pin hexes
+# The number in the comment above must equal the row count of expected.txt (so the comment cannot rot).
+want="$(sed -n 's/^# platform (\([0-9][0-9]*\) recomputed lines.*/\1/p' "$0")"
+have="$(grep -vc '^#' tools/platform/expected.txt || true)"
+[ "$want" = "$have" ] || { echo "census.sh: comment says $want expected.txt rows, file has $have" >&2; exit 2; }
 PLATFORM_SCRATCH="$tmp/platform" SMESH_SKIP_BUILD=1 tools/platform/hashes.sh "$tmp/h.txt" >&2
 : > "$tmp/rows"
 # shellcheck disable=SC2129

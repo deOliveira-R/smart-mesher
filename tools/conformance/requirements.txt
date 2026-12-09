@@ -4,6 +4,6 @@
 meshio==5.3.5
 netCDF4==1.7.5.1.post1
 numpy==2.5.4
-vtk==9.7.1
+vtk>=9.5,<10  # 9.7.1 was the pinned run; no 9.7.1 wheel for python3.15, any 9.x wheel works
 h5py==3.16.0
 gmsh==4.15.2
