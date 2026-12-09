@@ -228,7 +228,7 @@ fn info(a: &Args, ir: &CsgIr, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         let v = json!({
             "surfaces": kinds, "cells": ir.cells.len(), "materials": ir.materials.len(), "universes": universes.len(), "lattices": ir.lattices.len(),
             "flat_cells": m.cell_count(), "flat_surfaces": m.surface_count(), "regions": m.region_names(),
-            "warnings": m.report().warnings.iter().map(warning_json).collect::<Vec<_>>(), "dropped": ir.dropped,
+            "warnings": m.report().warnings.iter().map(warning_json).collect::<Vec<_>>(), "dropped": m.report().dropped,
         });
         put(out, &serde_json::to_string_pretty(&v).unwrap_or_default());
     } else {
@@ -245,8 +245,8 @@ fn info(a: &Args, ir: &CsgIr, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             ),
         );
         put(out, &format!("flat: {} cells, {} surfaces, regions: {}", m.cell_count(), m.surface_count(), m.region_names().join(", ")));
-        if !ir.dropped.is_empty() {
-            put(out, &format!("dropped: {}", ir.dropped.join("; ")));
+        if !m.report().dropped.is_empty() {
+            put(out, &format!("dropped: {}", m.report().dropped.join("; ")));
         }
     }
     0
