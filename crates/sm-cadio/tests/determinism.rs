@@ -76,6 +76,7 @@ fn the_import_state_hash_is_bit_identical_across_runs_and_thread_counts() {
                         check: Some(false),
                         attributes: None,
                         repair: None,
+                        sew_tol: None,
                     };
                     run(&mut s, &op).expect("import");
                     (s.state().hash(), s.state().layer_hash("model"))
@@ -104,6 +105,7 @@ fn cold_replay_from_the_root_does_not_diverge() {
             check: None,
             attributes: None,
             repair: None,
+            sew_tol: None,
         };
         let (h, _) = run(&mut s, &op).expect("import");
         let q = sm_op_api::QuietControl::new();

@@ -207,6 +207,7 @@ fn a_session_state_exports_like_its_topology() {
         check: None,
         attributes: None,
         repair: None,
+        sew_tol: None,
     };
     run(&mut s, &op).expect("import");
     let mut a = Vec::new();
@@ -227,6 +228,7 @@ fn a_session_state_exports_like_its_topology() {
         check: None,
         attributes: None,
         repair: None,
+        sew_tol: None,
     };
     run(&mut s2, &op2).expect("re-import");
     assert_eq!(model(&s2).topo().canonical_hash(), model(&s).topo().canonical_hash());

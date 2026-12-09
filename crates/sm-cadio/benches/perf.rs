@@ -57,6 +57,7 @@ fn import_1000_bricks(c: &mut Criterion) {
                     check,
                     attributes: None,
                     repair: None,
+                    sew_tol: None,
                 };
                 let q = QuietControl::new();
                 s.apply(&op, sm_op_api::Meta::new("bench", "", ""), &q.control()).expect("import")

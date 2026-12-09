@@ -110,9 +110,24 @@ sheets are decoded as repair candidates (like `sheets: true`, this ignores the `
 selection); a closed or capped sheet becomes a solid, one that cannot be closed is dropped with
 `step.repair_failed`, one that does not decode with `step.sheet_undecoded`. A displaced face is
 not a missing one: when a face of another sheet lies on the cap's outline within 1e-3 of its
-extent, the cap is still made (the displaced face is not imported) and the `step.repaired` note
-names that face and its offset (`step-dirty-tol-edge`, face at x = 1.00005). Tolerance sewing at
-import (merging displaced or unsewn faces into one shell) is not done; it is W5 work.
+extent and was not sewn (below), the cap is still made and the `step.repaired` note names that
+face and its offset.
+
+**Sewing** (`sew_tol`, W5 INT-STEP-SEW; `src/sew.rs`). With `repair` and two or more candidate
+sheets, capping waits until the sheets were sewn to each other. Free straight edges (used once
+net) of different sheets pair when each end point matches the other's within `sew_tol` (default
+`1e-4` of the sheets' bounding diagonal, at least `weld_tol`; an explicit value must be at least
+`weld_tol`, else `step.bad_option`) and the partner is mutually unique. Each pair becomes one
+edge; matched vertices move to their midpoint, so each moves by at most `sew_tol`; lines through
+moved vertices and planes of faces with a moved vertex are refit. A group is left unsewn (the
+cap path decides) when a move exceeds `sew_tol`, a moved vertex lies on a curved edge or a
+non-planar face, or a refit plane deviates from its vertices by more than `weld_tol`. Sewn
+sheets merge into one solid (lowest sheet id), one `step.sewn` warning per edge pair gives the
+distance and the group's largest vertex move. `step-dirty-tol-edge` (the +x face displaced 5e-5)
+sews to a closed brick of 6 faces with the +x face at x = 1 + 2.5e-5, no cap. Sewing only joins
+different sheets (`weld_tol` still merges vertices within one sheet). Single
+sheets, solids and `sheets: true` are untouched. `IMPL_VERSION` is not bumped: the cells differ
+only under `repair` with two or more open sheets.
 
 ## Assemblies (stretch S3)
 
@@ -201,6 +216,7 @@ Located messages through `ctx.warn` / `ctx.info`; codes are stable.
 | `step.attributes` | info | counts of colors, styles, layers, tessellation, PMI not imported |
 | `step.repaired` | warning | `repair: "tolerant"` closed an open shell with planar caps (one note per cap), or promoted a closed surface model to a solid; the cap note says when another sheet holds a face on the same outline (displaced, not missing) |
 | `step.repair_failed` | warning | `repair: "tolerant"` could not close an open sheet; the sheet is dropped |
+| `step.sewn` | warning | `repair: "tolerant"` identified two free edges of different sheets (one note per pair, with the distance and the group's largest vertex move) |
 | `step.sheet_undecoded` | warning | with `repair`, a sheet could not be decoded (unsupported surface such as `OFFSET_SURFACE`, or a missing reference) and was dropped. It is not an open shell: if no solid comes through, the op fails with `step.sheet_undecoded`, not `step.open_shell` |
 
 A `Severity::Error` issue found by `check: true` fails the op with `OpError::Invalid`
