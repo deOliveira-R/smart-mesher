@@ -5,6 +5,7 @@
 # uname: Darwin arm64
 # rustc: rustc 1.99.1 (58cf8f9c3 2026-10-13)
 # ci-run: 48157503946 (success, main, headSha 97d926d62ce1263e617e72c61f05c194f4b77efc)
+# note: W5a2 combine refreshed 4 golden-reviewed rows: tools.standard.txt (+mesh__sweep_order, W4 OR-e); session.out.jsonl, session.out.respell.jsonl and sm-lang session_unknown_verb.txt (H5-LANG session.export options text, W4 OR-g). No other row moved.
 conformance|emitted.w3a_hybrid.smesh|any|17763352fdf0fdcc62d9fce231ea0cc4b74799a0d7fa56e6148c5ded88bef1a2
 conformance|emitted.w3a_tet.smesh|any|589e77353e39fee0872c47f327b4b125207bdba3a55837797d9d877b68f16c41
 conformance|hexbox.smesh|any|87a381c8753465b750f16e4c9a7dab120b24b420ca83c78cd8ce84b18345d9eb
@@ -263,7 +264,7 @@ golden-reviewed|crates/sm-lang/tests/golden/w2/session_in_expression.txt|any|432
 golden-reviewed|crates/sm-lang/tests/golden/w2/session_let.smesh|any|6d710fc6c11d790d7214be89c593aa8c86fd6e2ef086c535de3ddb3d50121711
 golden-reviewed|crates/sm-lang/tests/golden/w2/session_let.txt|any|2477bcd310b16159faf34b80c07bb775963b5bda21abe2aeba31fac3fd8ec4f9
 golden-reviewed|crates/sm-lang/tests/golden/w2/session_unknown_verb.smesh|any|e50b2b80dc3e2a2c3050616997062920276c8e9582397fd9baed8bc70c6fc505
-golden-reviewed|crates/sm-lang/tests/golden/w2/session_unknown_verb.txt|any|adf8c70e3ec2af4e13ea5aa45b49e7a98aeafd6f51b2e7521458a633efeb5a5e
+golden-reviewed|crates/sm-lang/tests/golden/w2/session_unknown_verb.txt|any|8c4a5aedd27677ca8f5e5b3a22b3db8696a7ef178256259f06aa3b1b125bbfc8
 golden-reviewed|crates/sm-lang/tests/golden/w2/session_unsupported.smesh|any|5ba1eba4b7926aaec0a86ec8cdf349f0c65a83d5ec7a01089331ae39f3f095fc
 golden-reviewed|crates/sm-lang/tests/golden/w2/session_unsupported.txt|any|b86f8bfba6eca071837a68842ef2f8e30f24552da36bbdad098ea0e23401f021
 golden-reviewed|crates/sm-lang/tests/golden/w2/stage_bad_path.smesh|any|bbacbcddd9ba2280b1edb08bb5e41fb137e1e839600e1edd0932f1fa26afb7a3
@@ -275,9 +276,9 @@ golden-reviewed|crates/sm-lang/tests/golden/w2/wrong_kind_face_for_volume.txt|an
 golden-reviewed|crates/sm-lang/tests/golden/w2/wrong_kind_in_array.smesh|any|ff5c2c833613a65111947c69765906d8fea69fbbd1033c550ac13795a2e81df2
 golden-reviewed|crates/sm-lang/tests/golden/w2/wrong_kind_in_array.txt|any|416af7b42af489dbeead694b08208ca315d09e1a69015ad844ea264995a159a8
 golden-reviewed|crates/sm-mcp/tests/golden/session.in.jsonl|any|6e78c1f184ddd2601deb019714f0def4730d7cc4fd730fde2e7d93bc3a326419
-golden-reviewed|crates/sm-mcp/tests/golden/session.out.jsonl|any|68e2f350e6903673fdaa39c7705dd6936e69fc976f5def9d1e78cb3809c30bf1
-golden-reviewed|crates/sm-mcp/tests/golden/session.out.respell.jsonl|any|ebef4ccf3b5a04e55e35fd685bdb87046b65b118ea0afcf0ae8d638ad6305b18
-golden-reviewed|crates/sm-mcp/tests/golden/tools.standard.txt|any|a90d790125f5b919de54a56e31600822e10bcf34045b4d7b536f24387d8dce28
+golden-reviewed|crates/sm-mcp/tests/golden/session.out.jsonl|any|5bf4e4bd5cfc9aa94ab50ec3b808c6353ac28e8af6c412670cf1d7a5967b2de0
+golden-reviewed|crates/sm-mcp/tests/golden/session.out.respell.jsonl|any|7bc58442644a582b2f1b8b0c14b50f015afb828fbbca4d84ef0678a2da3002e7
+golden-reviewed|crates/sm-mcp/tests/golden/tools.standard.txt|any|a5ec8eae3aab4890d242e8a7b712af23b65ede52d33b563e5a63151c433614b5
 golden-reviewed|crates/sm-mesh-api/tests/golden/validate_broken.txt|any|1bae7b5412546e55a0011438cdea9f8d016e9f90845ec64eb96f8bd23fc6dfad
 golden-reviewed|crates/sm-protocol/golden/catalog.json|any|01d3b85aefa31cbb182bf06cafdae2c2ec604ed2a172706354f1817212ffc60a
 golden-reviewed|crates/sm-protocol/golden/lenient.json|any|104ca833bb34bfd34ae1123f86615f45267a272a7c72dcb8a8adb2470a272be0
