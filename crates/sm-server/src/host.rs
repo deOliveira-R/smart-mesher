@@ -295,13 +295,14 @@ impl<'w> SessionHost<'w> {
 
     fn session_value(&mut self, cmd: &SessionCommand) -> Result<Value, SessionError> {
         match cmd {
-            SessionCommand::Export { path, format, mesh, provenance } => {
+            SessionCommand::Export { path, format, mesh, provenance, options } => {
                 let format = format.as_deref().map(parse_format).transpose()?;
                 let r = self.export(&ExportParams {
                     path: Some(path.clone()),
                     format,
                     mesh: *mesh,
                     provenance: *provenance,
+                    options: options.clone(),
                     inline: false,
                     ..ExportParams::default()
                 })?;

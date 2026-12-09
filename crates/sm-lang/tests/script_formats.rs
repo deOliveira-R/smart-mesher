@@ -85,7 +85,7 @@ fn the_default_host_keeps_its_four_formats() {
     let text = rep.events.iter().find_map(|e| if let sm_lang::Event::Help { text, .. } = e { Some(text.clone()) } else { None }).unwrap();
     assert!(
         text.starts_with(
-            "session.export(path: string, format?: \"smsh\" | \"vtu\" | \"exodus\" | \"openfoam\", mesh?: id, provenance?: bool)"
+            "session.export(path: string, format?: \"smsh\" | \"vtu\" | \"exodus\" | \"openfoam\", mesh?: id, provenance?: bool, options?: object)"
         ),
         "{text}"
     );

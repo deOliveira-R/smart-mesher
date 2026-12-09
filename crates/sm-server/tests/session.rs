@@ -635,11 +635,13 @@ fn session_commands_on_the_host() {
     let st = host.session(&SessionCommand::Status).expect("status");
     assert_eq!(st["nodes"], 1);
     assert!(st.get("position").is_some_and(|p| p.is_string()), "{st}");
-    let r = host.session(&SessionCommand::Export { path: "m.vtu".into(), format: None, mesh: None, provenance: false }).expect("export");
+    let r = host
+        .session(&SessionCommand::Export { path: "m.vtu".into(), format: None, mesh: None, provenance: false, options: None })
+        .expect("export");
     assert_eq!(r["format"], "vtu");
     assert!(proj.join("m.vtu").exists());
     let e = host
-        .session(&SessionCommand::Export { path: "m.x".into(), format: Some("stl".into()), mesh: None, provenance: false })
+        .session(&SessionCommand::Export { path: "m.x".into(), format: Some("stl".into()), mesh: None, provenance: false, options: None })
         .expect_err("format");
     assert_eq!(e.code, "bad-request");
     let st = host.session(&SessionCommand::Save).expect("save");
@@ -791,7 +793,13 @@ fn export_rejects_a_format_that_disagrees_with_the_extension() {
     let mut ws = s.into_workspace();
     let mut host = sm_server::SessionHost::new(&mut ws);
     let e = host
-        .session(&SessionCommand::Export { path: "y.vtu".into(), format: Some("smsh".into()), mesh: None, provenance: false })
+        .session(&SessionCommand::Export {
+            path: "y.vtu".into(),
+            format: Some("smsh".into()),
+            mesh: None,
+            provenance: false,
+            options: None,
+        })
         .expect_err("mismatch");
     assert_eq!(e.code, "bad-request");
 }
