@@ -103,6 +103,7 @@ fn check_fixture(name: &str, analytic: f64, expect: [&str; 2], mesh: bool) {
     assert_eq!(codes(&s), expect.to_vec(), "{name}: findings before");
     let (host0, view0) = hashes(&s);
     assert_eq!(host0, view0, "no overlay yet");
+    let state0 = state_hash(&s);
 
     let v = apply(&mut s, "model.defeature", json!({})).unwrap_or_else(|e| panic!("{name}: {e}"));
     let (summary, refused) = notes(&v);
@@ -149,6 +150,9 @@ fn check_fixture(name: &str, analytic: f64, expect: [&str; 2], mesh: bool) {
     assert_eq!(host2, host0, "{name}: host hash after undo");
     assert_eq!(view2, view0, "{name}: view hash after undo");
     assert_eq!(codes(&s), expect.to_vec(), "{name}: findings after undo");
+    // The state hash also holds the overlay's id counters (retired ids are never reused), so it
+    // may differ from the original; report it, and require equality of the geometry hashes only.
+    println!("{name}: state hash after undo {} the original", if state_hash(&s) == state0 { "equals" } else { "differs from" });
 }
 
 #[test]
@@ -250,11 +254,15 @@ fn step_composites_are_planar_within_their_own_tolerance_only() {
             continue;
         }
         let own = t.tolerance_of(f);
+        let is_plane = |tol: f64| t.face_plane(f, tol).map(|p| p.is_some());
         println!(
-            "composite {f}: tolerance {own:e} (linear {linear:e}); at linear {:?}; at own {:?}",
-            t.face_plane(f, linear).map(|p| p.is_some()),
-            t.face_plane(f, own).map(|p| p.is_some())
+            "composite {f}: tolerance {own:e} (linear {linear:e}); at linear {:?}; at own {:?}; at 0.9 own {:?}",
+            is_plane(linear),
+            is_plane(own),
+            is_plane(0.9 * own)
         );
+        assert_eq!(is_plane(linear), Ok(false), "{f}");
+        assert_eq!(is_plane(own), Ok(true), "{f}");
         checked += 1;
     }
     assert_eq!(checked, 2);

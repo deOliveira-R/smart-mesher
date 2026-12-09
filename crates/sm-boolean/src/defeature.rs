@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind};
 use sm_layer_api::{ModelLayer, model_overlay_txn};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
-use sm_topo_api::{Dim, Overlay, TopologyView, TopologyViewExt};
+use sm_topo_api::{Dim, Overlay, TopologyView, TopologyViewExt, VirtualOp};
 
 use crate::error::BooleanError;
 use crate::heal_check::{HealCode, HealOptions, edge_length, heal_check};
@@ -405,6 +405,11 @@ impl TypedOp for Defeature {
                 Some(_) => return Err(OpError::UnknownEntity(e)),
                 None => return Err(OpError::Invalid(format!("{e} is not a topology cell"))),
             }
+        }
+        if layer.overlay().is_some_and(|ov| ov.ops().iter().any(|op| matches!(op, VirtualOp::PartitionVolume { .. }))) {
+            return Err(OpError::Invalid(
+                "the model has a realized split (a volume partition): undo the split with model.unsplit_realized first".into(),
+            ));
         }
         // A dry run on a copy: an op that edits nothing must not create an overlay (that moves
         // the state hash).
