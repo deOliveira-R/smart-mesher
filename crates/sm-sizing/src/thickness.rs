@@ -89,20 +89,25 @@ fn edge_infos(view: &dyn TopologyView, f: EntityId) -> Vec<EdgeInfo<'_>> {
 }
 
 /// Distance from `p` to the curve restricted to `[lo, hi]` when the closest point of the full
-/// curve lies inside the range (a perpendicular foot), else infinity: a point whose nearest
-/// point on the other edge is that edge's end point only measures a corner or a short
-/// separating edge, not a width.
-fn foot_dist(c: &dyn ParametricCurve, lo: f64, hi: f64, p: Point3) -> f64 {
+/// curve lies inside the range and farther than `tol` (a length) from both end points, else
+/// infinity: a point whose nearest point on the other edge is (within the modelling tolerance)
+/// an end point only measures a corner or a short separating edge, not a width. On a full-period
+/// edge (a closed circle or ellipse) the seam is not an end: every foot counts.
+fn foot_dist(c: &dyn ParametricCurve, lo: f64, hi: f64, p: Point3, tol: f64) -> f64 {
     let Ok(pr) = c.project(p, None) else { return f64::INFINITY };
-    let slack = 1e-9 * (hi - lo);
-    let inside = |t: f64| t > lo + slack && t < hi - slack;
-    if inside(pr.t) || c.domain().period.is_some_and(|q| inside(pr.t + q) || inside(pr.t - q)) { pr.distance } else { f64::INFINITY }
+    let period = c.domain().period;
+    if period.is_some_and(|q| ((hi - lo) - q).abs() <= 1e-9 * q) {
+        return pr.distance;
+    }
+    let inside = |t: f64| t > lo && t < hi && (c.eval(t) - c.eval(lo)).norm() > tol && (c.eval(t) - c.eval(hi)).norm() > tol;
+    if inside(pr.t) || period.is_some_and(|q| inside(pr.t + q) || inside(pr.t - q)) { pr.distance } else { f64::INFINITY }
 }
 
 /// The narrowest width of face `f` (see the [module docs](self)), or `None` if no two of its
 /// edges are vertex-disjoint (a disc, a triangle) or none has a curve.
 pub fn face_width(view: &dyn TopologyView, f: EntityId) -> Option<f64> {
     let es = edge_infos(view, f);
+    let tol = view.tolerance_of(f);
     let mut w = f64::INFINITY;
     for (i, a) in es.iter().enumerate() {
         for (j, b) in es.iter().enumerate() {
@@ -111,7 +116,7 @@ pub fn face_width(view: &dyn TopologyView, f: EntityId) -> Option<f64> {
             }
             for s in 0..=WIDTH_SAMPLES {
                 let t = a.lo + (a.hi - a.lo) * (s as f64) / (WIDTH_SAMPLES as f64);
-                w = w.min(foot_dist(b.curve, b.lo, b.hi, a.curve.eval(t)));
+                w = w.min(foot_dist(b.curve, b.lo, b.hi, a.curve.eval(t), tol));
             }
         }
     }
