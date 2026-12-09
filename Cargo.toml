@@ -23,3 +23,12 @@ missing_docs = "warn"
 all = { level = "warn", priority = -1 }
 # Banned in lib/bin code only (clippy.toml); tools/ci.sh enables it with -D for --lib --bins.
 disallowed_methods = "allow"
+
+# Tests run optimized: the meshing suites are scalar f64 code, many times slower unoptimized.
+# Assertions and overflow checks stay on. Rust/LLVM do not contract FMAs or reassociate floats,
+# so results are bit-identical to the dev profile (the census and the pin tests check it).
+[profile.test]
+opt-level = 3
+debug = "line-tables-only"
+debug-assertions = true
+overflow-checks = true

@@ -36,3 +36,7 @@ Letters OR-e to OR-k are also W4 ruling names: W5 documents always write W4 ones
 - **OR-s** (Q-20, a): V2b waits on INT-DEFEATURE's `v2b_refusals` count.
 - **OR-t** (Q-21, a): `grade: "off"` with a tet or tri scheme emits a diagnostic.
 - **OR-u** (Q-22, a): "undo the split first" is `Invalid`.
+- **OR-v** (W5-0 final review, 2026-12-08): `TopologyView::composite_shared_surface` (sm-topo-api `view.rs`, default `Surface -> Some`, overridden by the overlay) is approved as part of ACR-W5-TEXT. It is additive, and `face_normal` has no other way to tell one periodic handle from mixed handles.
+- **OR-w** (W5-0 final review): the `ci_print` step time (8-11 min on `ubuntu-latest`, over the 10-minute target in 2 of 3 runs) is waived: the step is information only and cannot block. The CI-speed PR after W5-0 re-measures it.
+- **OR-x** (W5-0 final review): the two H5-FMT acceptance items not done (test count before and after fmt; a deliberately mis-formatted file on a throwaway branch) are accepted as covered: `cargo fmt --all -- --check` is the first command of `tools/ci.sh`, and the toolchain installs rustfmt.
+- **OR-y** (W5-0 final review): `census.py` keeps writing "main" in the ci-run header; a census base built from a branch run adds a `# note:` header line saying so.
