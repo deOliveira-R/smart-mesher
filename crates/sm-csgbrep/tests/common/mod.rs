@@ -11,7 +11,7 @@ use sm_core::{EntityId, Point3};
 use sm_csgbrep::{ImportOpenmc, OpenmcOptions};
 use sm_layer_api::{CoreLayers, ModelLayer, TopoHost};
 use sm_model_api::{Model, RegionTag};
-use sm_op_api::{DerivedCache, Delta, Engine, Meta, Op, QuietControl, Registry, Services, Session, TimelineError};
+use sm_op_api::{Delta, DerivedCache, Engine, Meta, Op, QuietControl, Registry, Services, Session, TimelineError};
 use sm_topo_api::{Dim, TopologyView};
 
 pub fn topo_store() -> Box<dyn TopoHost> {
@@ -48,7 +48,11 @@ impl Rig {
     }
 
     pub fn import_with(&mut self, geometry: &str, materials: Option<&str>, options: Option<OpenmcOptions>) -> Result<Delta, TimelineError> {
-        self.run(&ImportOpenmc { geometry: Source::inline(geometry.as_bytes()), materials: materials.map(|m| Source::inline(m.as_bytes())), options })
+        self.run(&ImportOpenmc {
+            geometry: Source::inline(geometry.as_bytes()),
+            materials: materials.map(|m| Source::inline(m.as_bytes())),
+            options,
+        })
     }
 
     pub fn layer(&self) -> &ModelLayer {
@@ -92,7 +96,9 @@ pub fn diag<'a>(d: &'a Delta, code: &str) -> Vec<&'a str> {
 pub fn materials(n: u32) -> String {
     let mut s = String::from("<?xml version='1.0' encoding='UTF-8'?>\n<materials>\n");
     for i in 1..=n {
-        s.push_str(&format!("  <material id=\"{i}\" name=\"m{i}\"><density value=\"1.0\" units=\"g/cc\"/><nuclide name=\"H1\" ao=\"1.0\"/></material>\n"));
+        s.push_str(&format!(
+            "  <material id=\"{i}\" name=\"m{i}\"><density value=\"1.0\" units=\"g/cc\"/><nuclide name=\"H1\" ao=\"1.0\"/></material>\n"
+        ));
     }
     s.push_str("</materials>\n");
     s

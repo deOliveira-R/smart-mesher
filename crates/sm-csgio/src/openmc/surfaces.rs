@@ -36,10 +36,12 @@ pub(super) fn build(cx: &Ctx, ty: &str, c: &[f64]) -> Result<Surf, ImportError> 
     let radius = |r: f64| -> Result<f64, ImportError> {
         if r.is_finite() && r > 0.0 { Ok(r) } else { Err(invalid(cx, format!("radius {r} of a {ty} is not positive"))) }
     };
-    let wrap = |r: Result<Surf, ImportError>| r.map_err(|e| match e {
-        ImportError::Invalid(m) => invalid(cx, m),
-        other => other,
-    });
+    let wrap = |r: Result<Surf, ImportError>| {
+        r.map_err(|e| match e {
+            ImportError::Invalid(m) => invalid(cx, m),
+            other => other,
+        })
+    };
     match ty {
         "x-plane" | "y-plane" | "z-plane" => {
             want(1)?;
@@ -75,7 +77,10 @@ pub(super) fn build(cx: &Ctx, ty: &str, c: &[f64]) -> Result<Surf, ImportError> 
             cone(cx, &f, c[3])
         }
         // OpenMC's Python API writes these as quadrics and its C++ layer rejects the bare types.
-        "cylinder" | "cone" => Err(unsupported(cx, format!("surface type {ty:?} is not an OpenMC geometry.xml type (its Python API writes a quadric); write a quadric"))),
+        "cylinder" | "cone" => Err(unsupported(
+            cx,
+            format!("surface type {ty:?} is not an OpenMC geometry.xml type (its Python API writes a quadric); write a quadric"),
+        )),
         "quadric" => {
             want(10)?;
             if c.iter().any(|v| !v.is_finite()) {
@@ -89,7 +94,10 @@ pub(super) fn build(cx: &Ctx, ty: &str, c: &[f64]) -> Result<Surf, ImportError> 
             want(6)?;
             let (a, b, cc) = (c[3], c[4], c[5]);
             if b != cc {
-                return Err(unsupported(cx, format!("{ty} with unequal semi-axes B = {b}, C = {cc} (an elliptic torus; only circular tori are supported)")));
+                return Err(unsupported(
+                    cx,
+                    format!("{ty} with unequal semi-axes B = {b}, C = {cc} (an elliptic torus; only circular tori are supported)"),
+                ));
             }
             if !(b > 0.0 && a > b && a.is_finite()) {
                 return Err(unsupported(cx, format!("{ty} with A = {a}, B = {b}: only ring tori (A > B > 0) are supported")));

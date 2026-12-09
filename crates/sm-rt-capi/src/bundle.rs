@@ -67,7 +67,20 @@ pub fn encode_into(b: &TrackBundle, out: &mut [u64]) -> Option<usize> {
     let l = layout(n_rays, n_segs)?;
     let out = out.get_mut(..l[6])?;
     out.fill(0);
-    let head = [MAGIC, VERSION, n_rays as u64, n_segs as u64, l[0] as u64, l[1] as u64, l[2] as u64, l[3] as u64, l[4] as u64, l[5] as u64, l[6] as u64, 0];
+    let head = [
+        MAGIC,
+        VERSION,
+        n_rays as u64,
+        n_segs as u64,
+        l[0] as u64,
+        l[1] as u64,
+        l[2] as u64,
+        l[3] as u64,
+        l[4] as u64,
+        l[5] as u64,
+        l[6] as u64,
+        0,
+    ];
     out[..HEADER_WORDS].copy_from_slice(&head);
     for (i, &o) in b.offsets.iter().enumerate() {
         put32(out, l[0], i, o);
@@ -109,9 +122,7 @@ pub fn decode(words: &[u64]) -> Result<TrackBundle, String> {
     b.cell = (0..n_segs).map(|i| get32(words, l[1], i)).collect();
     b.region = (0..n_segs).map(|i| get32(words, l[2], i)).collect();
     b.length = (0..n_segs).map(|i| f64::from_bits(words[l[3] + i])).collect();
-    b.end = (0..n_rays)
-        .map(|i| EndCode::from_u8(get32(words, l[4], i) as u8).ok_or("unknown end code"))
-        .collect::<Result<_, _>>()?;
+    b.end = (0..n_rays).map(|i| EndCode::from_u8(get32(words, l[4], i) as u8).ok_or("unknown end code")).collect::<Result<_, _>>()?;
     b.end_surface = (0..n_rays).map(|i| get32(words, l[5], i)).collect();
     Ok(b)
 }

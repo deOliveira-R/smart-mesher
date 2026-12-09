@@ -31,15 +31,15 @@ mod prep;
 mod resolver;
 mod stats;
 
+pub use agg::{AggMode, MeshAgglomerate, PinGroup};
 #[cfg(feature = "test-hooks")]
 pub use agglom::with_unchecked_merges;
-pub use agg::{AggMode, MeshAgglomerate, PinGroup};
 pub use dual::dualize;
+#[doc(hidden)]
+pub use dual::dualize_with_rounds;
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]
 pub use dual::{with_gate_off_circumcentric, with_ungated_circumcentric};
-#[doc(hidden)]
-pub use dual::dualize_with_rounds;
 pub use error::PolyError;
 pub use measure::{DualEligibility, dual_eligibility};
 pub use ops::{PolyInfo, ToPoly, poly_error_to_op};

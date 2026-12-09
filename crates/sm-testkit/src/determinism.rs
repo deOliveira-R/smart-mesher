@@ -85,7 +85,11 @@ pub fn check_f64_bits(runs: usize, threads: usize, f: impl Fn(usize) -> Vec<f64>
         (hash_f64_bits(&v), v.iter().map(|x| x.to_bits()).collect::<Vec<u64>>())
     })?;
     if got.0 != want {
-        return Err(DeterminismError::Mismatch { what: "baseline".into(), expected: format!("{want:#x}"), actual: format!("{:#x}", got.0) });
+        return Err(DeterminismError::Mismatch {
+            what: "baseline".into(),
+            expected: format!("{want:#x}"),
+            actual: format!("{:#x}", got.0),
+        });
     }
     Ok(baseline)
 }

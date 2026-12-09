@@ -74,13 +74,21 @@ fn a_wrong_same_sense_flag_is_repaired_from_the_vertices() {
 #[test]
 fn a_trimmed_curve_is_its_basis_curve() {
     let t = text("brick_2x3x4.stp");
-    let with = t
-        .replacen("#26 = EDGE_CURVE('',#7,#9,#25,.T.);", "#26 = EDGE_CURVE('',#7,#9,#900,.T.);", 1)
-        .replacen("ENDSEC;\nEND-ISO", "#900 = TRIMMED_CURVE('',#25,(#6),(#8),.T.,.CARTESIAN.);\nENDSEC;\nEND-ISO", 1);
+    let with = t.replacen("#26 = EDGE_CURVE('',#7,#9,#25,.T.);", "#26 = EDGE_CURVE('',#7,#9,#900,.T.);", 1).replacen(
+        "ENDSEC;\nEND-ISO",
+        "#900 = TRIMMED_CURVE('',#25,(#6),(#8),.T.,.CARTESIAN.);\nENDSEC;\nEND-ISO",
+        1,
+    );
     let m = read_step(with.as_bytes(), &opts()).expect("trimmed curve");
     let plain = read(&data("brick_2x3x4.stp"));
     // The same edges and curves (the trimmed one is listed last: curves ascend by entity id).
-    let view = |m: &sm_cadio::BrepModel| m.solids[0].edges.iter().map(|e| (e.id, e.start, e.end, e.range, e.sense, m.solids[0].curves[e.curve].def.clone())).collect::<Vec<_>>();
+    let view = |m: &sm_cadio::BrepModel| {
+        m.solids[0]
+            .edges
+            .iter()
+            .map(|e| (e.id, e.start, e.end, e.range, e.sense, m.solids[0].curves[e.curve].def.clone()))
+            .collect::<Vec<_>>()
+    };
     assert_eq!(view(&m), view(&plain));
     // A trimmed curve that trims itself is a cycle, not a stack overflow.
     let cyc = t.replacen("#26 = EDGE_CURVE('',#7,#9,#25,.T.);", "#26 = EDGE_CURVE('',#7,#9,#900,.T.);", 1).replacen("ENDSEC;\nEND-ISO", "#900 = TRIMMED_CURVE('',#901,(#6),(#8),.T.,.CARTESIAN.);\n#901 = TRIMMED_CURVE('',#900,(#6),(#8),.T.,.CARTESIAN.);\nENDSEC;\nEND-ISO", 1);
@@ -104,7 +112,8 @@ fn bad_options_are_typed_errors() {
 #[test]
 fn sheets_are_skipped_with_a_note_and_a_sheet_only_file_has_no_solids() {
     let t = text("brick_2x3x4.stp");
-    let with_sheet = t.replacen("ENDSEC;\nEND-ISO", "#950 = SHELL_BASED_SURFACE_MODEL('',(#951));\n#951 = OPEN_SHELL('',());\nENDSEC;\nEND-ISO", 1);
+    let with_sheet =
+        t.replacen("ENDSEC;\nEND-ISO", "#950 = SHELL_BASED_SURFACE_MODEL('',(#951));\n#951 = OPEN_SHELL('',());\nENDSEC;\nEND-ISO", 1);
     let m = read_step(with_sheet.as_bytes(), &opts()).expect("read");
     assert_eq!(m.solids.len(), 1);
     let n = m.notes.iter().find(|n| n.code == NoteCode::SheetsSkipped).expect("step.sheets_skipped");

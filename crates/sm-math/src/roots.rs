@@ -23,10 +23,7 @@ pub struct RootOptions {
 
 impl Default for RootOptions {
     fn default() -> Self {
-        Self {
-            x_tol: 0.0,
-            max_iter: 200,
-        }
+        Self { x_tol: 0.0, max_iter: 200 }
     }
 }
 
@@ -69,11 +66,7 @@ fn valid(a: f64, b: f64, o: &RootOptions) -> bool {
 
 /// The absolute tolerance to use: the caller's, or `4 * EPSILON * max(|a|, |b|)` if automatic.
 fn effective_x_tol(a: f64, b: f64, o: &RootOptions) -> f64 {
-    if o.x_tol == 0.0 {
-        4.0 * f64::EPSILON * a.abs().max(b.abs())
-    } else {
-        o.x_tol
-    }
+    if o.x_tol == 0.0 { 4.0 * f64::EPSILON * a.abs().max(b.abs()) } else { o.x_tol }
 }
 
 /// `b - a`, saturated to `+-MAX` so a bracket spanning the full range cannot overflow.
@@ -95,12 +88,7 @@ fn same_strict_sign(x: f64, y: f64) -> bool {
 /// The default cap of 200 is generous for simple roots (`x^3` on `[-1, 2]` needs about 150
 /// because Brent degrades to bisection steps near a triple root). Roots of higher multiplicity
 /// can exceed it; raise [`RootOptions::max_iter`] for those.
-pub fn brent(
-    mut f: impl FnMut(f64) -> f64,
-    a: f64,
-    b: f64,
-    opts: RootOptions,
-) -> Result<Root, RootError> {
+pub fn brent(mut f: impl FnMut(f64) -> f64, a: f64, b: f64, opts: RootOptions) -> Result<Root, RootError> {
     if !valid(a, b, &opts) {
         return Err(RootError::NonFinite);
     }
@@ -112,18 +100,10 @@ pub fn brent(
         return Err(RootError::NonFinite);
     }
     if fa == 0.0 {
-        return Ok(Root {
-            x: a,
-            fx: 0.0,
-            iterations: 0,
-        });
+        return Ok(Root { x: a, fx: 0.0, iterations: 0 });
     }
     if fb == 0.0 {
-        return Ok(Root {
-            x: b,
-            fx: 0.0,
-            iterations: 0,
-        });
+        return Ok(Root { x: b, fx: 0.0, iterations: 0 });
     }
     if same_strict_sign(fa, fb) {
         return Err(RootError::NotBracketed { fa, fb });
@@ -149,11 +129,7 @@ pub fn brent(
         let tol = 2.0 * f64::EPSILON * b.abs() + 0.5 * x_tol;
         let xm = 0.5 * c - 0.5 * b;
         if xm.abs() <= tol || fb == 0.0 {
-            return Ok(Root {
-                x: b,
-                fx: fb,
-                iterations: iter - 1,
-            });
+            return Ok(Root { x: b, fx: fb, iterations: iter - 1 });
         }
         if e.abs() >= tol && fa.abs() > fb.abs() {
             let s = fb / fa;
@@ -192,13 +168,7 @@ pub fn brent(
             return Err(RootError::NonFinite);
         }
     }
-    Err(RootError::MaxIterations {
-        best: Root {
-            x: b,
-            fx: fb,
-            iterations: opts.max_iter,
-        },
-    })
+    Err(RootError::MaxIterations { best: Root { x: b, fx: fb, iterations: opts.max_iter } })
 }
 
 /// Newton–bisection hybrid on `[a, b]`: takes a Newton step when it stays inside the current
@@ -226,18 +196,10 @@ pub fn newton_bisect(
         return Err(RootError::NonFinite);
     }
     if fa == 0.0 {
-        return Ok(Root {
-            x: a,
-            fx: 0.0,
-            iterations: 0,
-        });
+        return Ok(Root { x: a, fx: 0.0, iterations: 0 });
     }
     if fb == 0.0 {
-        return Ok(Root {
-            x: b,
-            fx: 0.0,
-            iterations: 0,
-        });
+        return Ok(Root { x: b, fx: 0.0, iterations: 0 });
     }
     if same_strict_sign(fa, fb) {
         return Err(RootError::NotBracketed { fa, fb });
@@ -245,9 +207,7 @@ pub fn newton_bisect(
     // Keep `lo` the endpoint with f < 0 and `hi` the one with f > 0.
     let (mut lo, mut hi) = if fa < 0.0 { (a, b) } else { (b, a) };
     let (min_x, max_x) = (a.min(b), a.max(b));
-    let mut x = x0
-        .filter(|v| v.is_finite())
-        .map_or(0.5 * a + 0.5 * b, |v| v.clamp(min_x, max_x));
+    let mut x = x0.filter(|v| v.is_finite()).map_or(0.5 * a + 0.5 * b, |v| v.clamp(min_x, max_x));
     let mut dx_old = span(a, b).abs();
     let mut dx = dx_old;
     let (mut fx, mut dfx) = fdf(x);
@@ -256,11 +216,7 @@ pub fn newton_bisect(
             return Err(RootError::NonFinite);
         }
         if fx == 0.0 {
-            return Ok(Root {
-                x,
-                fx,
-                iterations: iter - 1,
-            });
+            return Ok(Root { x, fx, iterations: iter - 1 });
         }
         // Maintain the bracket.
         if fx < 0.0 {
@@ -283,19 +239,9 @@ pub fn newton_bisect(
         let tol = x_tol + 2.0 * f64::EPSILON * x.abs();
         if x == prev || dx.abs() <= tol || span(lo, hi).abs() <= tol {
             let (fx_end, _) = fdf(x);
-            return Ok(Root {
-                x,
-                fx: fx_end,
-                iterations: iter,
-            });
+            return Ok(Root { x, fx: fx_end, iterations: iter });
         }
         (fx, dfx) = fdf(x);
     }
-    Err(RootError::MaxIterations {
-        best: Root {
-            x,
-            fx,
-            iterations: opts.max_iter,
-        },
-    })
+    Err(RootError::MaxIterations { best: Root { x, fx, iterations: opts.max_iter } })
 }

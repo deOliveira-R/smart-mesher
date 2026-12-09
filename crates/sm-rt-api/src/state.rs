@@ -356,13 +356,25 @@ impl SurfaceTable {
     /// DAGMC `next_vol`: the region reached by leaving `from` through `s`.
     pub fn next_region(&self, s: SurfaceId, from: RegionId) -> Option<RegionId> {
         let i = self.get(s)?;
-        if i.front == from { Some(i.back) } else if i.back == from { Some(i.front) } else { None }
+        if i.front == from {
+            Some(i.back)
+        } else if i.back == from {
+            Some(i.front)
+        } else {
+            None
+        }
     }
     /// DAGMC `surface_sense`: `+1` if the surface normal points out of `region` (`region` is
     /// `front`), `-1` if it points into it (`back`), `None` if the region does not touch it.
     pub fn sense(&self, s: SurfaceId, region: RegionId) -> Option<i32> {
         let i = self.get(s)?;
-        if i.front == region { Some(1) } else if i.back == region { Some(-1) } else { None }
+        if i.front == region {
+            Some(1)
+        } else if i.back == region {
+            Some(-1)
+        } else {
+            None
+        }
     }
 }
 

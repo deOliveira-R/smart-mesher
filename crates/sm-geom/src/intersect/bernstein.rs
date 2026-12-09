@@ -254,7 +254,12 @@ mod tests {
         let quartic = from_monomial(&[0.0625, -0.5, 1.5, -2.0, 1.0]);
         let sextic = from_monomial(&[0.015625, -0.1875, 0.9375, -2.5, 3.75, -3.0, 1.0]);
         let mixed = from_monomial(&[0.25, -1.0, 1.25, -1.0, 1.0]);
-        for (name, c) in [("quartic", quartic.clone()), ("-quartic", quartic.iter().map(|v| -v).collect()), ("sextic", sextic), ("(s-.5)^2 (s^2+1)", mixed)] {
+        for (name, c) in [
+            ("quartic", quartic.clone()),
+            ("-quartic", quartic.iter().map(|v| -v).collect()),
+            ("sextic", sextic),
+            ("(s-.5)^2 (s^2+1)", mixed),
+        ] {
             for eps in [1e-9, 1e-12] {
                 let r = roots(&c, eps);
                 assert_eq!(r.len(), 1, "{name} eps={eps}: {r:?}");
@@ -283,4 +288,3 @@ mod tests {
         assert!((r[0].s - 1.0).abs() < 1e-14);
     }
 }
-

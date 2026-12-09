@@ -130,7 +130,10 @@ fn cone_nappes_and_apex() {
     let up_hi = fx.plane(f.origin + f.z * z1, f.z);
     let dn_lo = fx.plane(f.origin + (-f.z * z1), f.z);
     let dn_hi = fx.plane(f.origin + (-f.z * z0), f.z);
-    fx.cell("cone", vec![term(&[hs(cone, true), hs(up_lo, false), hs(up_hi, true)]), term(&[hs(cone, true), hs(dn_lo, false), hs(dn_hi, true)])]);
+    fx.cell(
+        "cone",
+        vec![term(&[hs(cone, true), hs(up_lo, false), hs(up_hi, true)]), term(&[hs(cone, true), hs(dn_lo, false), hs(dn_hi, true)])],
+    );
     let t = fx.build();
     assert_eq!(t.surface_kinds()[0], "cone");
     let mut sc = Scratch::new();
@@ -240,7 +243,11 @@ fn general_quadric_chords() {
         let u = [f.x.dot(d) / ax[0], f.y.dot(d) / ax[1], f.z.dot(d) / ax[2]];
         let q = o - f.origin;
         let w = [f.x.dot(q) / ax[0], f.y.dot(q) / ax[1], f.z.dot(q) / ax[2]];
-        let (a, b, c) = (u.iter().map(|x| x * x).sum::<f64>(), u.iter().zip(&w).map(|(x, y)| x * y).sum::<f64>(), w.iter().map(|x| x * x).sum::<f64>() - 1.0);
+        let (a, b, c) = (
+            u.iter().map(|x| x * x).sum::<f64>(),
+            u.iter().zip(&w).map(|(x, y)| x * y).sum::<f64>(),
+            w.iter().map(|x| x * x).sum::<f64>() - 1.0,
+        );
         let disc = b * b - a * c;
         let exact = if disc > 0.0 { 2.0 * disc.sqrt() / a } else { 0.0 };
         assert!((tr.inside() - exact).abs() < 1e-12, "{} vs {exact}", tr.inside());

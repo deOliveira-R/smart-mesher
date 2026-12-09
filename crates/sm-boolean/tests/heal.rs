@@ -8,18 +8,14 @@ use std::path::PathBuf;
 use common::rig::*;
 use proptest::prelude::*;
 use sm_boolean::ops::{Heal, HealFixName};
-use sm_boolean::{
-    HealApply, HealCode, HealFixes, HealOptions, MergeKind, MergeOptions, MergeStatus, heal,
-    heal_check, merge_check,
-};
+use sm_boolean::{HealApply, HealCode, HealFixes, HealOptions, MergeKind, MergeOptions, MergeStatus, heal, heal_check, merge_check};
 use sm_cadio::{ReadOptions, RealizeOptions, read_step, realize};
 use sm_core::Point3;
 use sm_geom_api::{CurveDef, Line};
 use sm_testkit::strategies::config;
 use sm_topo_api::fixtures::{BrickIds, brick, webcut_brick};
 use sm_topo_api::{
-    Carrier, CellComplex, Dim, LineageKind, OpId, Side, TopologyEdit, TopologyView,
-    TopologyViewExt, canonical_words, validate,
+    Carrier, CellComplex, Dim, LineageKind, OpId, Side, TopologyEdit, TopologyView, TopologyViewExt, canonical_words, validate,
 };
 
 /// The canonical words without the revision word (a commit with no edit still moves it).
@@ -30,18 +26,11 @@ fn words(t: &dyn TopologyView) -> Vec<sm_topo_api::HashWord> {
 }
 
 fn volumes_of(t: &dyn TopologyView) -> Vec<f64> {
-    t.cells(Dim::Volume)
-        .iter()
-        .map(|&v| t.volume_moments(v).unwrap().volume)
-        .collect()
+    t.cells(Dim::Volume).iter().map(|&v| t.volume_moments(v).unwrap().volume).collect()
 }
 
 fn heal_op(tol: Option<f64>) -> Heal {
-    Heal {
-        entities: None,
-        tol,
-        fixes: None,
-    }
+    Heal { entities: None, tol, fixes: None }
 }
 
 fn two_gap_bricks(g: f64) -> Rig {
@@ -52,23 +41,14 @@ fn two_gap_bricks(g: f64) -> Rig {
 }
 
 fn near_faces(t: &dyn TopologyView) -> usize {
-    merge_check(t, &[], &[], &MergeOptions::default())
-        .pairs
-        .iter()
-        .filter(|p| p.status == MergeStatus::Near)
-        .count()
+    merge_check(t, &[], &[], &MergeOptions::default()).pairs.iter().filter(|p| p.status == MergeStatus::Near).count()
 }
 
 #[test]
 fn gap_bricks_heal_to_one_shared_face_with_the_exact_volume_change() {
     const G: f64 = 5e-5;
     let mut r = two_gap_bricks(G);
-    assert_eq!(
-        heal_check(r.topo(), &HealOptions::default())
-            .unwrap()
-            .codes(),
-        vec![HealCode::GapNear]
-    );
+    assert_eq!(heal_check(r.topo(), &HealOptions::default()).unwrap().codes(), vec![HealCode::GapNear]);
     let faces_before = r.topo().cells(Dim::Face).len();
     let d = r.run(&heal_op(None)).unwrap();
     assert!(!d.outputs.is_empty());
@@ -80,21 +60,11 @@ fn gap_bricks_heal_to_one_shared_face_with_the_exact_volume_change() {
     assert!((v[0] - 1.0).abs() <= 1e-12, "{v:?}");
     assert!((v[1] - (1.0 + G)).abs() <= 1e-12, "{v:?}");
     // The kept face carries a tolerance of at least the gap.
-    let kept = t
-        .cells(Dim::Face)
-        .iter()
-        .copied()
-        .find(|&f| t.face_uses_of(f).len() == 2)
-        .expect("a shared face");
+    let kept = t.cells(Dim::Face).iter().copied().find(|&f| t.face_uses_of(f).len() == 2).expect("a shared face");
     assert!(t.tolerance_of(kept) >= G, "{:e}", t.tolerance_of(kept));
     // No near pair is left, and heal_check agrees.
     assert_eq!(near_faces(t), 0);
-    assert!(
-        heal_check(t, &HealOptions::default())
-            .unwrap()
-            .findings
-            .is_empty()
-    );
+    assert!(heal_check(t, &HealOptions::default()).unwrap().findings.is_empty());
     assert!(validate(t).is_empty());
     // Every merge is lineage with its gap.
     let gaps: Vec<f64> = t
@@ -132,19 +102,9 @@ fn a_gap_above_the_tolerance_is_left_and_tol_is_validated() {
     assert!(r.run(&heal_op(Some(1.0))).is_err());
     assert!(r.run(&heal_op(Some(0.0))).is_err());
     // fixes limit the run: orient and close leave the gap.
-    r.run(&Heal {
-        entities: None,
-        tol: None,
-        fixes: Some(vec![HealFixName::Orient, HealFixName::Close]),
-    })
-    .unwrap();
+    r.run(&Heal { entities: None, tol: None, fixes: Some(vec![HealFixName::Orient, HealFixName::Close]) }).unwrap();
     assert_eq!(words(r.topo()), before);
-    r.run(&Heal {
-        entities: None,
-        tol: None,
-        fixes: Some(vec![HealFixName::Weld]),
-    })
-    .unwrap();
+    r.run(&Heal { entities: None, tol: None, fixes: Some(vec![HealFixName::Weld]) }).unwrap();
     assert_eq!(near_faces(r.topo()), 0);
 }
 
@@ -155,14 +115,7 @@ fn close_by_vertices_and_short_edges_are_not_welded() {
     let mut r = Rig::cc();
     let b = r.brick([1.0; 3], [0.5; 3]);
     let c = r.brick([1e-4; 3], [0.5e-4; 3]);
-    r.run(&Subtract {
-        targets: vec![b.body],
-        tools: vec![c.body],
-        keep: None,
-        regularize: None,
-        tol: None,
-    })
-    .unwrap();
+    r.run(&Subtract { targets: vec![b.body], tools: vec![c.body], keep: None, regularize: None, tol: None }).unwrap();
     let before = words(r.topo());
     r.run(&heal_op(None)).unwrap();
     assert_eq!(words(r.topo()), before);
@@ -180,15 +133,7 @@ fn raw_brick(min: [f64; 3]) -> (CellComplex, BrickIds) {
 
 fn run_heal(h: &mut CellComplex, n: u64, fixes: HealFixes) -> sm_boolean::HealOutcome {
     h.begin_op(OpId(n)).unwrap();
-    let o = heal(
-        h,
-        &HealApply {
-            entities: None,
-            tol: None,
-            fixes,
-        },
-    )
-    .unwrap();
+    let o = heal(h, &HealApply { entities: None, tol: None, fixes }).unwrap();
     h.end_op().unwrap();
     o
 }
@@ -203,15 +148,7 @@ fn invert(h: &mut CellComplex, b: &BrickIds, n: u64) {
         h.reverse_face(f).unwrap();
     }
     for &f in &b.faces {
-        h.add_face_use(
-            b.volume,
-            0,
-            sm_topo_api::FaceUseSpec {
-                face: f,
-                side: Side::Left,
-            },
-        )
-        .unwrap();
+        h.add_face_use(b.volume, 0, sm_topo_api::FaceUseSpec { face: f, side: Side::Left }).unwrap();
     }
     h.end_op().unwrap();
 }
@@ -265,26 +202,13 @@ fn a_planar_hole_is_closed_to_a_watertight_shell_of_euler_two() {
     let a = h.face_moments(cap).unwrap().area;
     assert!((a - 1.0).abs() <= 1e-12, "cap area {a}");
     // Closed: no free edge, validate clean, V - E + F = 2.
-    assert!(
-        heal_check(&h, &HealOptions::default())
-            .unwrap()
-            .findings
-            .is_empty()
-    );
+    assert!(heal_check(&h, &HealOptions::default()).unwrap().findings.is_empty());
     assert!(validate(&h).is_empty());
-    let (v, e, f) = (
-        h.cells(Dim::Vertex).len() as i64,
-        h.cells(Dim::Edge).len() as i64,
-        h.cells(Dim::Face).len() as i64,
-    );
+    let (v, e, f) = (h.cells(Dim::Vertex).len() as i64, h.cells(Dim::Edge).len() as i64, h.cells(Dim::Face).len() as i64);
     assert_eq!((v, e, f), (8, 12, 6));
     assert_eq!(v - e + f, 2);
     for &ed in h.cells(Dim::Edge) {
-        let n = h
-            .coboundary(ed)
-            .iter()
-            .filter(|i| h.dim_of(i.cell) == Some(Dim::Face))
-            .count();
+        let n = h.coboundary(ed).iter().filter(|i| h.dim_of(i.cell) == Some(Dim::Face)).count();
         assert_eq!(n, 2, "{ed}");
     }
     // Idempotent.
@@ -308,11 +232,8 @@ fn a_loop_off_the_plane_by_more_than_tol_is_left_open() {
                 _ => unreachable!(),
             };
             let (ps, pe) = (pt(s), pt(t));
-            let Carrier::Curve(cc) = h.carrier(e).clone() else {
-                unreachable!()
-            };
-            h.replace_curve(cc.curve, CurveDef::Line(Line::new(ps, pe - ps).unwrap()))
-                .unwrap();
+            let Carrier::Curve(cc) = h.carrier(e).clone() else { unreachable!() };
+            h.replace_curve(cc.curve, CurveDef::Line(Line::new(ps, pe - ps).unwrap())).unwrap();
         }
     }
     h.end_op().unwrap();
@@ -338,11 +259,7 @@ fn a_lone_sheet_is_not_a_hole() {
     let out = run_heal(&mut h, 5, HealFixes::default());
     assert!(out.is_empty(), "{out:?}");
     assert_eq!(words(&h), before);
-    assert!(
-        out.skipped.iter().any(|s| s.reason.contains("lone face")),
-        "{:?}",
-        out.skipped
-    );
+    assert!(out.skipped.iter().any(|s| s.reason.contains("lone face")), "{:?}", out.skipped);
 }
 
 #[test]
@@ -355,25 +272,12 @@ fn a_gap_welded_in_the_library_raises_every_merged_cell() {
     let out = run_heal(&mut h, 3, HealFixes::default());
     assert_eq!(out.merged.len(), 9);
     let kinds = |k: MergeKind| out.merged.iter().filter(|m| m.kind == k).count();
-    assert_eq!(
-        (
-            kinds(MergeKind::Vertex),
-            kinds(MergeKind::Edge),
-            kinds(MergeKind::Face)
-        ),
-        (4, 4, 1)
-    );
+    assert_eq!((kinds(MergeKind::Vertex), kinds(MergeKind::Edge), kinds(MergeKind::Face)), (4, 4, 1));
     for m in &out.merged {
         assert!(h.tolerance_of(m.keep) >= G, "{m:?}");
     }
-    let v: Vec<f64> = [a.volume, b.volume]
-        .iter()
-        .map(|&v| h.volume_moments(v).unwrap().volume)
-        .collect();
-    assert!(
-        (v[0] - 1.0).abs() <= 1e-12 && (v[1] - (1.0 + G)).abs() <= 1e-12,
-        "{v:?}"
-    );
+    let v: Vec<f64> = [a.volume, b.volume].iter().map(|&v| h.volume_moments(v).unwrap().volume).collect();
+    assert!((v[0] - 1.0).abs() <= 1e-12 && (v[1] - (1.0 + G)).abs() <= 1e-12, "{v:?}");
     // The raised tolerances do not exceed linear_max.
     assert!(out.raised.iter().all(|r| r.tol <= h.tolerance().linear_max));
 }
@@ -411,11 +315,7 @@ fn heal_is_bit_identical_for_one_and_many_threads() {
         (r.hash(), words(r.topo()))
     };
     let many = run();
-    let one = rayon::ThreadPoolBuilder::new()
-        .num_threads(1)
-        .build()
-        .unwrap()
-        .install(run);
+    let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap().install(run);
     assert_eq!(one, many);
     assert_eq!(run(), many, "twice");
 }
@@ -425,22 +325,13 @@ fn heal_is_bit_identical_for_one_and_many_threads() {
 fn corpus_dir() -> Option<PathBuf> {
     let d = std::env::var_os("SM_REFCORPUS_DIR")
         .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache/smart-mesh/refcorpus"))
-        })?;
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache/smart-mesh/refcorpus")))?;
     d.is_dir().then_some(d)
 }
 
 fn import(id: &str, dir: &std::path::Path) -> Option<CellComplex> {
     let bytes = std::fs::read(dir.join(id).join(format!("{id}.step"))).ok()?;
-    let m = read_step(
-        &bytes,
-        &ReadOptions {
-            sheets: true,
-            ..ReadOptions::default()
-        },
-    )
-    .expect("read_step");
+    let m = read_step(&bytes, &ReadOptions { sheets: true, ..ReadOptions::default() }).expect("read_step");
     let mut h = CellComplex::new();
     h.begin_op(OpId(1)).unwrap();
     realize(&m, &mut h, &RealizeOptions::default()).expect("realize");
@@ -449,12 +340,7 @@ fn import(id: &str, dir: &std::path::Path) -> Option<CellComplex> {
 }
 
 fn codes(h: &CellComplex) -> Vec<&'static str> {
-    heal_check(h, &HealOptions::default())
-        .unwrap()
-        .codes()
-        .iter()
-        .map(|c| c.as_str())
-        .collect()
+    heal_check(h, &HealOptions::default()).unwrap().codes().iter().map(|c| c.as_str()).collect()
 }
 
 /// What heals, per file: `(before, after)`; the files with no tolerant fix are bit-identical.
@@ -494,10 +380,7 @@ fn corpus_table_what_heals() {
         // The volumes of the gap file: the second moved by the gap, 1e-5.
         if id == "step-dirty-gap" {
             let v = volumes_of(&h);
-            assert!(
-                (v[0] - 1.0).abs() <= 1e-9 && (v[1] - 1.00001).abs() <= 1e-9,
-                "{v:?}"
-            );
+            assert!((v[0] - 1.0).abs() <= 1e-9 && (v[1] - 1.00001).abs() <= 1e-9, "{v:?}");
         }
         let once = words(&h);
         assert!(run_heal(&mut h, 3, HealFixes::default()).is_empty(), "{id}");
@@ -553,18 +436,9 @@ fn a_coplanar_two_face_sheet_is_not_capped() {
     let before = words(&h);
     let out = run_heal(&mut h, 4, HealFixes::default());
     assert!(out.closed.is_empty(), "{out:?}");
-    assert!(
-        out.skipped
-            .iter()
-            .any(|s| s.reason.contains("planar sheet")),
-        "{out:?}"
-    );
+    assert!(out.skipped.iter().any(|s| s.reason.contains("planar sheet")), "{out:?}");
     assert_eq!(words(&h), before);
-    let area: f64 = h
-        .cells(Dim::Face)
-        .iter()
-        .map(|&f| h.face_moments(f).unwrap().area)
-        .sum();
+    let area: f64 = h.cells(Dim::Face).iter().map(|&f| h.face_moments(f).unwrap().area).sum();
     assert!((area - 1.0).abs() <= 1e-12, "area {area}");
 }
 
@@ -586,41 +460,18 @@ fn a_hole_in_a_planar_face_is_capped() {
     }
     // A 0.25..0.75 square hole in the top face (z = 1), traversed clockwise seen from +z.
     let pts = [(0.25, 0.25), (0.25, 0.75), (0.75, 0.75), (0.75, 0.25)];
-    let vs: Vec<_> = pts
-        .iter()
-        .map(|&(x, y)| h.make_vertex(Point3::new(x, y, 1.0)).unwrap())
-        .collect();
+    let vs: Vec<_> = pts.iter().map(|&(x, y)| h.make_vertex(Point3::new(x, y, 1.0)).unwrap()).collect();
     let mut es = Vec::new();
     for i in 0..4 {
         let (p, q) = (pts[i], pts[(i + 1) % 4]);
         let d = Vector3::new(q.0 - p.0, q.1 - p.1, 0.0);
-        let curve = h
-            .shapes_mut()
-            .unwrap()
-            .add_curve(CurveDef::Line(
-                Line::new(Point3::new(p.0, p.1, 1.0), d).unwrap(),
-            ))
-            .unwrap();
+        let curve = h.shapes_mut().unwrap().add_curve(CurveDef::Line(Line::new(Point3::new(p.0, p.1, 1.0), d).unwrap())).unwrap();
         es.push(
-            h.make_edge(
-                vs[i],
-                vs[(i + 1) % 4],
-                Some(CurveCarrier {
-                    curve,
-                    range: Interval::new(0.0, d.norm()),
-                    sense: Sense::Forward,
-                }),
-            )
-            .unwrap(),
+            h.make_edge(vs[i], vs[(i + 1) % 4], Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }))
+                .unwrap(),
         );
     }
-    let lp: Vec<CoedgeSpec> = es
-        .iter()
-        .map(|&edge| CoedgeSpec {
-            edge,
-            sense: Sense::Forward,
-        })
-        .collect();
+    let lp: Vec<CoedgeSpec> = es.iter().map(|&edge| CoedgeSpec { edge, sense: Sense::Forward }).collect();
     h.make_inner_loop(b.faces[5], &lp).unwrap();
     h.end_op().unwrap();
     assert_eq!(codes(&h), ["open_shell"]);
@@ -644,14 +495,7 @@ fn a_missing_planar_face_with_a_hole_is_one_cap_with_an_inner_loop() {
     let mut r = Rig::cc();
     let b = r.brick([1.0; 3], [0.5; 3]);
     let c = r.cylinder(2.0, 0.2, [0.5, 0.5, 0.5]);
-    r.run(&Subtract {
-        targets: vec![b.body],
-        tools: vec![c.body],
-        keep: None,
-        regularize: None,
-        tol: None,
-    })
-    .unwrap();
+    r.run(&Subtract { targets: vec![b.body], tools: vec![c.body], keep: None, regularize: None, tol: None }).unwrap();
     let (h, (out, again, w1, w2, codes_after)) = r
         .lib(|t| {
             for x in t.cells(Dim::Body).to_vec() {
@@ -695,24 +539,10 @@ fn a_coaxial_tube_inside_a_plate_hole_is_capped_as_an_annulus() {
     let mut r = Rig::cc();
     let b = r.brick([1.0; 3], [0.5; 3]);
     let c = r.cylinder(2.0, 0.3, [0.5, 0.5, 0.5]);
-    r.run(&Subtract {
-        targets: vec![b.body],
-        tools: vec![c.body],
-        keep: None,
-        regularize: None,
-        tol: None,
-    })
-    .unwrap();
+    r.run(&Subtract { targets: vec![b.body], tools: vec![c.body], keep: None, regularize: None, tol: None }).unwrap();
     let outer = r.cylinder(1.0, 0.2, [0.5, 0.5, 0.5]);
     let inner = r.cylinder(2.0, 0.1, [0.5, 0.5, 0.5]);
-    r.run(&Subtract {
-        targets: vec![outer.body],
-        tools: vec![inner.body],
-        keep: None,
-        regularize: None,
-        tol: None,
-    })
-    .unwrap();
+    r.run(&Subtract { targets: vec![outer.body], tools: vec![inner.body], keep: None, regularize: None, tol: None }).unwrap();
     let (h, (out, codes_after)) = r
         .lib(|t| {
             for x in t.cells(Dim::Body).to_vec() {
@@ -734,16 +564,7 @@ fn a_coaxial_tube_inside_a_plate_hole_is_capped_as_an_annulus() {
         .unwrap();
     assert_eq!(out.closed.len(), 2, "{out:?}");
     let pi = std::f64::consts::PI;
-    let mut caps: Vec<(f64, usize)> = out
-        .closed
-        .iter()
-        .map(|c| {
-            (
-                h.face_moments(c.face).unwrap().area,
-                h.loops(c.face).count(),
-            )
-        })
-        .collect();
+    let mut caps: Vec<(f64, usize)> = out.closed.iter().map(|c| (h.face_moments(c.face).unwrap().area, h.loops(c.face).count())).collect();
     caps.sort_by(|a, b| a.0.total_cmp(&b.0));
     let (tube, plate) = (caps[0], caps[1]);
     assert!((tube.0 - pi * 0.03).abs() <= 1e-12, "tube {tube:?}");

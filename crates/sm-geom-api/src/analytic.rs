@@ -8,11 +8,11 @@
 //! - [`Sphere`] longitude `u`, latitude `v` in `[-pi/2, pi/2]`.
 //! - [`Torus`] `(R + r cos v)(cos u x + sin u y) + r sin v z`, requires `R > r > 0`.
 
-use crate::implicit::{ImplicitDef, Quadric, ImplicitTorus};
+use crate::implicit::{ImplicitDef, ImplicitTorus, Quadric};
 use crate::util::{comb2, unit, wrap_tau};
 use crate::{
-    CurveJet, CurveProjection, Domain1, Domain2, Frame, GeomError, Interval, ParamAxis, ParametricCurve, ParametricSurface, Ray, RayHit, ImplicitSurface,
-    Singularity, SurfaceJet, SurfaceProjection, Uv,
+    CurveJet, CurveProjection, Domain1, Domain2, Frame, GeomError, ImplicitSurface, Interval, ParamAxis, ParametricCurve,
+    ParametricSurface, Ray, RayHit, Singularity, SurfaceJet, SurfaceProjection, Uv,
 };
 use core::f64::consts::{FRAC_PI_2, TAU};
 use sm_core::{Point3, Vector3};
@@ -60,7 +60,11 @@ impl ParametricCurve for Line {
         Ok(CurveProjection { t, point, distance: (p - point).norm() })
     }
     fn length(&self, range: Interval, _tol: f64) -> Result<f64, GeomError> {
-        if range.is_valid() && range.is_bounded() { Ok(range.len()) } else { Err(GeomError::Invalid("arc length needs a bounded, ordered range")) }
+        if range.is_valid() && range.is_bounded() {
+            Ok(range.len())
+        } else {
+            Err(GeomError::Invalid("arc length needs a bounded, ordered range"))
+        }
     }
 }
 
@@ -98,7 +102,11 @@ impl ParametricCurve for Circle {
         Ok(CurveProjection { t, point: self.eval(t), distance: crate::fmath::hypot(rho - self.radius, l.z) })
     }
     fn length(&self, range: Interval, _tol: f64) -> Result<f64, GeomError> {
-        if range.is_valid() && range.is_bounded() { Ok(self.radius * range.len()) } else { Err(GeomError::Invalid("arc length needs a bounded, ordered range")) }
+        if range.is_valid() && range.is_bounded() {
+            Ok(self.radius * range.len())
+        } else {
+            Err(GeomError::Invalid("arc length needs a bounded, ordered range"))
+        }
     }
 }
 
@@ -590,7 +598,14 @@ mod tests {
             }
         }
         assert!(matches!(NoNormal(s).normal(pole), Err(GeomError::Singular(_))));
-        assert!(matches!(NoNormal(s).ray_hits(&Ray { origin: Point3::default(), dir: Vector3::new(1.0, 0.0, 0.0) }, Interval::new(0.0, 1.0), &mut Vec::new()), Err(GeomError::Unsupported(_))));
+        assert!(matches!(
+            NoNormal(s).ray_hits(
+                &Ray { origin: Point3::default(), dir: Vector3::new(1.0, 0.0, 0.0) },
+                Interval::new(0.0, 1.0),
+                &mut Vec::new()
+            ),
+            Err(GeomError::Unsupported(_))
+        ));
     }
 
     #[test]
@@ -644,7 +659,13 @@ mod tests {
                 for i in 0..48 {
                     for j in 0..48 {
                         let u = dom.u.range.lo + TAU * i as f64 / 48.0;
-                        let v = if dom.v.is_periodic() { TAU * j as f64 / 48.0 } else if dom.v.range.is_bounded() { dom.v.range.lo + dom.v.range.len() * j as f64 / 47.0 } else { -8.0 + 16.0 * j as f64 / 47.0 };
+                        let v = if dom.v.is_periodic() {
+                            TAU * j as f64 / 48.0
+                        } else if dom.v.range.is_bounded() {
+                            dom.v.range.lo + dom.v.range.len() * j as f64 / 47.0
+                        } else {
+                            -8.0 + 16.0 * j as f64 / 47.0
+                        };
                         assert!((p - s.eval(Uv::new(u, v))).norm() >= pr.distance - 1e-9);
                     }
                 }

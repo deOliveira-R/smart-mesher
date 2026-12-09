@@ -279,9 +279,13 @@ impl Lexer<'_> {
                         "write entity ids as `Volume#3` (no spaces); comments start with `//`"
                     };
                     self.diags.push(
-                        Diagnostic::error("invalid-character", self.sp(lo, self.i), "`#` is only valid right after a kind name and before a serial")
-                            .label("unexpected `#`")
-                            .help(help),
+                        Diagnostic::error(
+                            "invalid-character",
+                            self.sp(lo, self.i),
+                            "`#` is only valid right after a kind name and before a serial",
+                        )
+                        .label("unexpected `#`")
+                        .help(help),
                     );
                     Tok::Error
                 }
@@ -346,9 +350,13 @@ impl Lexer<'_> {
             let dotted = lo >= 1 && self.b[lo - 1] == b'.' && !(lo >= 2 && self.b[lo - 2] == b'.');
             if !dotted {
                 self.diags.push(
-                    Diagnostic::error("reserved-word", self.sp(lo, self.i), format!("`{word}` is reserved for a future version of the language"))
-                        .label("cannot be used as a name")
-                        .help("choose another name; an object key can be quoted (`{ \"return\": 1 }`)"),
+                    Diagnostic::error(
+                        "reserved-word",
+                        self.sp(lo, self.i),
+                        format!("`{word}` is reserved for a future version of the language"),
+                    )
+                    .label("cannot be used as a name")
+                    .help("choose another name; an object key can be quoted (`{ \"return\": 1 }`)"),
                 );
             }
         }
@@ -372,7 +380,11 @@ impl Lexer<'_> {
         }
         let int_end = self.i;
         // `1.e5`, `1.`: a `.` after the integer part needs a digit (`1..5` is a range and `1.max` a field access).
-        if self.at(0) == b'.' && !self.at(1).is_ascii_digit() && self.at(1) != b'.' && (!(self.at(1).is_ascii_alphabetic() || self.at(1) == b'_') || self.exp_after_dot()) {
+        if self.at(0) == b'.'
+            && !self.at(1).is_ascii_digit()
+            && self.at(1) != b'.'
+            && (!(self.at(1).is_ascii_alphabetic() || self.at(1) == b'_') || self.exp_after_dot())
+        {
             self.i += 1;
             let exp_lo = self.i;
             if matches!(self.at(0), b'e' | b'E') {
@@ -408,7 +420,9 @@ impl Lexer<'_> {
                 while self.at(0).is_ascii_digit() {
                     self.i += 1;
                 }
-            } else if !(self.at(1).is_ascii_alphanumeric() || self.at(1) == b'_') || (matches!(self.at(1), b'+' | b'-') && !self.at(2).is_ascii_digit()) {
+            } else if !(self.at(1).is_ascii_alphanumeric() || self.at(1) == b'_')
+                || (matches!(self.at(1), b'+' | b'-') && !self.at(2).is_ascii_digit())
+            {
                 // `1e`, `1e+`: an exponent marker with no digits.
                 let sign = matches!(self.at(1), b'+' | b'-');
                 self.i += if sign { 2 } else { 1 };
@@ -459,7 +473,8 @@ impl Lexer<'_> {
 
     /// At a `.` after an integer: does an exponent (`e5`, `E+5`) follow, as in `1.e5`?
     fn exp_after_dot(&self) -> bool {
-        matches!(self.at(1), b'e' | b'E') && (self.at(2).is_ascii_digit() || (matches!(self.at(2), b'+' | b'-') && self.at(3).is_ascii_digit()))
+        matches!(self.at(1), b'e' | b'E')
+            && (self.at(2).is_ascii_digit() || (matches!(self.at(2), b'+' | b'-') && self.at(3).is_ascii_digit()))
     }
 
     fn string(&mut self) -> Tok {
@@ -537,9 +552,13 @@ impl Lexer<'_> {
                         }
                         if self.b.get(j) == Some(&b'}') && self.i != quiet_brace {
                             self.diags.push(
-                                Diagnostic::warning("literal-braces", self.sp(self.i, j + 1), "this string contains `{name}`, which is literal text, not interpolation")
-                                    .label("printed as written")
-                                    .help("strings never interpolate; build the text with `+ str(...)`, e.g. `\"fuel_\" + str(i)`"),
+                                Diagnostic::warning(
+                                    "literal-braces",
+                                    self.sp(self.i, j + 1),
+                                    "this string contains `{name}`, which is literal text, not interpolation",
+                                )
+                                .label("printed as written")
+                                .help("strings never interpolate; build the text with `+ str(...)`, e.g. `\"fuel_\" + str(i)`"),
                             );
                         }
                     }

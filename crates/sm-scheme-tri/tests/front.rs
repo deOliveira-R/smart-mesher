@@ -66,11 +66,7 @@ use sm_testkit::topo::planar_face;
 use sm_topo_api::fixtures::{cylinder, with_op};
 use sm_topo_api::{CellComplex, OpId};
 
-fn run_front(
-    topo: &CellComplex,
-    face: sm_core::EntityId,
-    counts: &[(sm_core::EntityId, u32)],
-) -> sm_mesh_api::reference::ReferenceMesh {
+fn run_front(topo: &CellComplex, face: sm_core::EntityId, counts: &[(sm_core::EntityId, u32)]) -> sm_mesh_api::reference::ReferenceMesh {
     let model = sm_model_api::Model::new();
     let reg = registry();
     let (solver, picker) = (sm_scheme_api::ReferenceIntervalSolver::default(), sm_scheme_api::ReferenceCornerPicker);
@@ -91,11 +87,8 @@ fn run_front(
 
 #[test]
 fn s2_front_scheme_on_square_disc_annulus_and_cylinder() {
-    let cases: Vec<(Region2, f64, i64)> = vec![
-        (loops2d::square(), 0.1, 1),
-        (loops2d::circle(1.0, 64), 0.098, 1),
-        (loops2d::annulus(1.0, 3.0, 48), 0.131, 0),
-    ];
+    let cases: Vec<(Region2, f64, i64)> =
+        vec![(loops2d::square(), 0.1, 1), (loops2d::circle(1.0, 64), 0.098, 1), (loops2d::annulus(1.0, 3.0, 48), 0.131, 0)];
     for (r, h, euler_want) in cases {
         let fx = planar_face(&r, 0.0).unwrap();
         let counts = counts_for(&fx, h);
@@ -137,11 +130,7 @@ fn s2_iteration_cap_is_enforced_and_reversed_loops_return_stuck() {
         std::mem::swap(&mut s.a, &mut s.b);
     }
     let r = advance(&q, &g, &AdvanceOptions::default());
-    assert!(
-        matches!(r, Err(TriError::Stuck { .. }) | Err(TriError::TooManyPoints { .. }) | Err(TriError::Degenerate(_))),
-        "{:?}",
-        r.err()
-    );
+    assert!(matches!(r, Err(TriError::Stuck { .. }) | Err(TriError::TooManyPoints { .. }) | Err(TriError::Degenerate(_))), "{:?}", r.err());
 }
 
 #[test]
@@ -151,9 +140,7 @@ fn s2_fallback_chain_reports_both_attempts_on_the_thin_rectangle() {
     let counts = vec![(e[0], 10u32), (e[1], 1), (e[2], 10), (e[3], 1)];
     let mut reg = registry();
     reg.set_fallback(SchemeDim::Surface, "trimesh", &["triadvance"]).unwrap();
-    let err = mesh_faces_with(&reg, &fx.complex, &[fx.face], &counts, "trimesh", &Sequential, None)
-        .err()
-        .expect("both fail");
+    let err = mesh_faces_with(&reg, &fx.complex, &[fx.face], &counts, "trimesh", &Sequential, None).err().expect("both fail");
     println!("{err}");
     assert!(err.contains("trimesh") && err.contains("triadvance"), "{err}");
     let _ = (FailureKind::Quality, SchemeError::Input(String::new()));
@@ -165,9 +152,8 @@ fn s2_front_on_random_star_polygons_is_valid_or_stuck() {
     for seed in 1..=60u64 {
         let mut rng = Rng(seed * 7919 + 13);
         let n = 8 + rng.below(30);
-        let angs: Vec<f64> = (0..n)
-            .map(|i| (i as f64 + 0.3 + 0.4 * (rng.below(1000) as f64 / 1000.0)) / n as f64 * std::f64::consts::TAU)
-            .collect();
+        let angs: Vec<f64> =
+            (0..n).map(|i| (i as f64 + 0.3 + 0.4 * (rng.below(1000) as f64 / 1000.0)) / n as f64 * std::f64::consts::TAU).collect();
         let ring: Vec<[f64; 2]> = angs
             .iter()
             .map(|a| {

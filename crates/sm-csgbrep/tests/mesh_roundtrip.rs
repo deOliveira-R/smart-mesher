@@ -16,14 +16,20 @@ fn b64(s: &str) -> String {
 }
 
 fn script(s: &mut Server, text: &str) -> Value {
-    s.call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() }).unwrap_or_else(|e| panic!("script failed: {e}\n{}", e.data["rendered"].as_str().unwrap_or("")))
+    s.call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() })
+        .unwrap_or_else(|e| panic!("script failed: {e}\n{}", e.data["rendered"].as_str().unwrap_or("")))
 }
 
 /// Import `geometry`, mesh every volume at `size` with `mesh.auto default` and validate. The
 /// conformal mesh of the regions fills the box exactly: `box_volume`.
 fn round_trip(geometry: &str, materials: &str, size: f64, box_volume: f64, min_cells: f64) {
     let mut s = server();
-    s.call(Request::Apply { op: "model.import_openmc".into(), params: json!({"geometry": {"inline": b64(geometry)}, "materials": {"inline": b64(materials)}}), version: None }).unwrap_or_else(|e| panic!("import: {e} {}", e.data));
+    s.call(Request::Apply {
+        op: "model.import_openmc".into(),
+        params: json!({"geometry": {"inline": b64(geometry)}, "materials": {"inline": b64(materials)}}),
+        version: None,
+    })
+    .unwrap_or_else(|e| panic!("import: {e} {}", e.data));
     let out = script(
         &mut s,
         &format!(
@@ -44,7 +50,11 @@ assert val.valid and val.total == 0, "validate is empty (conformal interfaces)"
     );
     let text = out["output"].as_str().unwrap_or_default().to_owned();
     println!("{text}");
-    let get = |key: &str| -> f64 { text.lines().find_map(|l| l.strip_prefix(key).map(|r| r.trim().parse::<f64>().expect("number"))).unwrap_or_else(|| panic!("no `{key}` in {text}")) };
+    let get = |key: &str| -> f64 {
+        text.lines()
+            .find_map(|l| l.strip_prefix(key).map(|r| r.trim().parse::<f64>().expect("number")))
+            .unwrap_or_else(|| panic!("no `{key}` in {text}"))
+    };
     assert!((get("mesh_volume") - box_volume).abs() < 1e-11 * box_volume.max(1.0), "{text}");
     assert_eq!(get("violations"), 0.0);
     assert!(get("cells") > min_cells);

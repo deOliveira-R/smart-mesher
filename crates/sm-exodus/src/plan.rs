@@ -4,9 +4,7 @@ use crate::error::{ExodusError, Result};
 use crate::options::{BlockSelection, ExodusOptions};
 use crate::tables::{exodus_element_type, exodus_side};
 use rayon::prelude::*;
-use sm_mesh_api::{
-    CellIx, CellShape, FaceIx, LoopRelation, MeshDim, MeshError, MeshRead, SetMembers, Side, VertexIx, loop_relation,
-};
+use sm_mesh_api::{CellIx, CellShape, FaceIx, LoopRelation, MeshDim, MeshError, MeshRead, SetMembers, Side, VertexIx, loop_relation};
 use std::collections::BTreeMap;
 
 /// Largest name Exodus allows.
@@ -185,11 +183,8 @@ pub fn plan(mesh: &dyn MeshRead, opts: &ExodusOptions) -> Result<ExodusPlan> {
         let name = &sets[cands[ci].set].name;
         for (n, (code, cells)) in g.iter().enumerate() {
             let shape = shape_of(*code);
-            let (id, bname) = if n == 0 {
-                (base_ids[ci], name.clone())
-            } else {
-                (fresh(), format!("{name}_{}", exodus_element_type(shape)))
-            };
+            let (id, bname) =
+                if n == 0 { (base_ids[ci], name.clone()) } else { (fresh(), format!("{name}_{}", exodus_element_type(shape))) };
             blocks.push(BlockPlan { id, name: bname, shape, cells: cells.clone(), first_elem: 0 });
         }
     }
@@ -201,13 +196,7 @@ pub fn plan(mesh: &dyn MeshRead, opts: &ExodusOptions) -> Result<ExodusPlan> {
     }
     for (code, cells) in rest {
         let shape = shape_of(code);
-        blocks.push(BlockPlan {
-            id: fresh(),
-            name: format!("unassigned_{}", exodus_element_type(shape)),
-            shape,
-            cells,
-            first_elem: 0,
-        });
+        blocks.push(BlockPlan { id: fresh(), name: format!("unassigned_{}", exodus_element_type(shape)), shape, cells, first_elem: 0 });
     }
     if !opts.polyhedra && blocks.iter().any(|b| b.shape == CellShape::Polyhedron) {
         return Err(ExodusError::Unsupported("polyhedral cells need ExodusOptions::polyhedra = true (NFACED)".into()));
@@ -234,9 +223,8 @@ pub fn plan(mesh: &dyn MeshRead, opts: &ExodusOptions) -> Result<ExodusPlan> {
     }
 
     // ---- node sets ---------------------------------------------------------------------------
-    let node_cands: Vec<usize> = (0..sets.len())
-        .filter(|&i| matches!(sets[i].members, SetMembers::Vertices(_) | SetMembers::Points(_)))
-        .collect();
+    let node_cands: Vec<usize> =
+        (0..sets.len()).filter(|&i| matches!(sets[i].members, SetMembers::Vertices(_) | SetMembers::Points(_))).collect();
     let node_ids = assign_ids(&node_cands, sets)?;
     let mut nodesets = Vec::new();
     for (&i, &id) in node_cands.iter().zip(&node_ids) {
@@ -310,7 +298,11 @@ pub fn plan(mesh: &dyn MeshRead, opts: &ExodusOptions) -> Result<ExodusPlan> {
         return Err(ExodusError::NameTooLong { name: n.clone() });
     }
     if opts.max_name_length as usize > MAX_NAME {
-        return Err(ExodusError::TooLarge { what: "max_name_length".into(), value: u64::from(opts.max_name_length), limit: MAX_NAME as u64 });
+        return Err(ExodusError::TooLarge {
+            what: "max_name_length".into(),
+            value: u64::from(opts.max_name_length),
+            limit: MAX_NAME as u64,
+        });
     }
     let max_name_length = opts.max_name_length.max(longest.map_or(0, |n| n.len() as u32)).max(1);
 

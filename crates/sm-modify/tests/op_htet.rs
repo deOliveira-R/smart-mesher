@@ -12,8 +12,8 @@ use sm_engine::{DiagnosticPolicy, Verbosity, Workspace};
 use sm_layer_api::{LayerResultExt, MeshEntry, MeshHost, MeshLayer, add_mesh_set, insert_mesh, model_txn};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::{
-    CellIx, CellShape, Classification, FaceIx, FaceKind, MeshBuild, MeshCatalog, MeshEdit, MeshEntityKind, MeshEntityRef, MeshRead, SerialAlloc,
-    SetMembers, VertexIx, cell_volume, validate,
+    CellIx, CellShape, Classification, FaceIx, FaceKind, MeshBuild, MeshCatalog, MeshEdit, MeshEntityKind, MeshEntityRef, MeshRead,
+    SerialAlloc, SetMembers, VertexIx, cell_volume, validate,
 };
 use sm_model_api::{BoundaryKind, Deck};
 use sm_op_api::{ApplyCtx, Control, OpError, Plugin, QuietControl, Registry, RegistryError, TypedOp};
@@ -152,7 +152,8 @@ impl TypedOp for PairDeck {
         model_txn(
             ctx,
             |model, _| {
-                let id = model.add_boundary("pair", BoundaryKind::Deck(Deck::Translation { vector: Vector3::new(v[0], v[1], v[2]) })).or_op()?;
+                let id =
+                    model.add_boundary("pair", BoundaryKind::Deck(Deck::Translation { vector: Vector3::new(v[0], v[1], v[2]) })).or_op()?;
                 model.assign_pairs(id, &[(a, b)]).or_op()?;
                 Ok(())
             },
@@ -190,7 +191,12 @@ fn script(s: &mut Server, text: &str) -> Value {
 /// A script literal of a JSON value (entity ids such as `Mesh#1` are written bare).
 fn lit(v: &Value) -> String {
     match v {
-        Value::String(t) if t.split_once('#').is_some_and(|(k, n)| k.chars().all(|c| c.is_ascii_alphabetic()) && n.chars().all(|c| c.is_ascii_digit())) => t.clone(),
+        Value::String(t)
+            if t.split_once('#')
+                .is_some_and(|(k, n)| k.chars().all(|c| c.is_ascii_alphabetic()) && n.chars().all(|c| c.is_ascii_digit())) =>
+        {
+            t.clone()
+        }
         Value::Array(a) => format!("[{}]", a.iter().map(lit).collect::<Vec<_>>().join(", ")),
         v => v.to_string(),
     }
@@ -231,7 +237,13 @@ fn diags(run: &Value, op: &str) -> Vec<(String, String, String)> {
         .iter()
         .filter(|e| e["op"] == op)
         .flat_map(|e| e["delta"]["diagnostics"].as_array().cloned().unwrap_or_default())
-        .map(|d| (d["code"].as_str().unwrap_or("").to_string(), d["severity"].as_str().unwrap_or("?").to_string(), d["message"].as_str().unwrap_or("").to_string()))
+        .map(|d| {
+            (
+                d["code"].as_str().unwrap_or("").to_string(),
+                d["severity"].as_str().unwrap_or("?").to_string(),
+                d["message"].as_str().unwrap_or("").to_string(),
+            )
+        })
         .collect()
 }
 
@@ -271,8 +283,14 @@ fn htet_of_a_meshed_brick_is_all_tets_conformal_linked_and_dualizes() {
     let rep = report(&run, "mesh.htet", "htet.report");
     eprintln!(
         "htet brick: {} hexes -> {} tets ({} cut in 5, {} in 6); volume {} -> {}; min scaled Jacobian {:.4} -> {:.4}",
-        rep["parent_cells"], rep["cells"], rep["hex_5_tets"], rep["hex_6_tets"], rep["volume_parent"], rep["volume"],
-        rep["min_scaled_jacobian_parent"].as_f64().unwrap(), rep["min_scaled_jacobian"].as_f64().unwrap()
+        rep["parent_cells"],
+        rep["cells"],
+        rep["hex_5_tets"],
+        rep["hex_6_tets"],
+        rep["volume_parent"],
+        rep["volume"],
+        rep["min_scaled_jacobian_parent"].as_f64().unwrap(),
+        rep["min_scaled_jacobian"].as_f64().unwrap()
     );
     assert_eq!(rep["cut_quads"], 36, "all 36 quads of a 2x2x2 block are cut: 24 on the boundary, 12 inside");
     assert_eq!(layer(&s).maps_from(mesh_id(2)).len(), 1, "the tet mesh is linked to its source");
@@ -449,7 +467,12 @@ fn thex_and_tquad_ops_convert_and_link() {
     assert!(validate(m).is_empty());
     assert!((volume(m) - 8.0).abs() < 1e-12);
     let rep = report(&run, "mesh.thex", "thex.report");
-    eprintln!("thex 2x2x2 tet block: {} tets -> {} hexes, min scaled Jacobian {:.4}", rep["parent_cells"], rep["cells"], rep["min_scaled_jacobian"].as_f64().unwrap());
+    eprintln!(
+        "thex 2x2x2 tet block: {} tets -> {} hexes, min scaled Jacobian {:.4}",
+        rep["parent_cells"],
+        rep["cells"],
+        rep["min_scaled_jacobian"].as_f64().unwrap()
+    );
     assert_eq!(layer(&s).maps_from(mesh_id(2)).len(), 1);
     apply(&mut s, "test.put_mesh", json!({"name": "tri_patch"})).expect("put");
     let run = apply(&mut s, "mesh.tquad", json!({"mesh": "Mesh#3"})).expect("tquad");

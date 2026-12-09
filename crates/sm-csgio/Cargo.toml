@@ -18,6 +18,7 @@ path = "src/bin/smcsg.rs"
 workspace = true
 
 [dependencies]
+sm-fmath = { path = "../sm-fmath" }
 sm-core = { path = "../sm-core" }
 sm-geom-api = { path = "../sm-geom-api" }
 sm-rt-api = { path = "../sm-rt-api" }

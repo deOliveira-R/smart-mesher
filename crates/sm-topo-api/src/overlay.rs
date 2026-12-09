@@ -39,14 +39,19 @@
 //! volumes).
 
 use crate::complex::{canonical_rotate, normalize_row};
+use crate::derived::TopologyViewExt;
 use crate::error::{QueryError, TopoError};
 use crate::geometry::{FaceCentral, FaceMoments, Moments, PointClass};
 use crate::lineage::LineageLog;
-use crate::types::{Carrier, CellFlags, CoedgeKey, CurveCarrier, Dim, EntityState, FacePair, Incidence, OpId, Sense, ShellKind, Side, SurfaceCarrier};
-use crate::derived::TopologyViewExt;
+use crate::types::{
+    Carrier, CellFlags, CoedgeKey, CurveCarrier, Dim, EntityState, FacePair, Incidence, OpId, Sense, ShellKind, Side, SurfaceCarrier,
+};
 use crate::view::{EdgeUse, NO_CARRIER, TopologyView};
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
-use sm_geom_api::{CurveDef, Frame, GeomError, GeomAppend, GeomStore, ImplicitSurface, Interval, Line, MemoryStore, ModelTolerance, PCurve, ParametricCurve, ParametricSurface, Plane, SurfaceDef, Uv};
+use sm_geom_api::{
+    CurveDef, Frame, GeomAppend, GeomError, GeomStore, ImplicitSurface, Interval, Line, MemoryStore, ModelTolerance, PCurve,
+    ParametricCurve, ParametricSurface, Plane, SurfaceDef, Uv,
+};
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -166,16 +171,18 @@ impl<'a> EdgeSampler<'a> {
     /// negative length gives an even split).
     fn new(pieces: Vec<Piece<'a>>, lens: &[Option<f64>], tol: f64) -> Self {
         let k = pieces.len();
-        let w: Option<Vec<f64>> = if lens.len() == k {
-            lens.iter().map(|l| l.filter(|x| x.is_finite() && *x >= 0.0)).collect()
-        } else {
-            None
-        };
+        let w: Option<Vec<f64>> =
+            if lens.len() == k { lens.iter().map(|l| l.filter(|x| x.is_finite() && *x >= 0.0)).collect() } else { None };
         let total = w.as_ref().map_or(0.0, |w| w.iter().sum());
         let mut cum: Vec<f64> = match w {
             Some(w) if total > 0.0 && total.is_finite() => {
                 let mut acc = 0.0;
-                w.iter().map(|x| { acc += x / total; acc }).collect()
+                w.iter()
+                    .map(|x| {
+                        acc += x / total;
+                        acc
+                    })
+                    .collect()
             }
             _ => (1..=k).map(|i| i as f64 / k as f64).collect(),
         };
@@ -330,7 +337,9 @@ impl VirtualOp {
             VirtualOp::Composite { faces, .. } => faces.iter().copied().collect(),
             VirtualOp::PartitionEdge { edge, .. } => SmallVec::from_slice(&[*edge]),
             VirtualOp::PartitionFace { face, cut, .. } => SmallVec::from_slice(&[*face, cut.from, cut.to]),
-            VirtualOp::PartitionVolume { volume, cut, .. } => std::iter::once(*volume).chain(cut.edges.iter().copied()).chain(std::iter::once(cut.seed)).collect(),
+            VirtualOp::PartitionVolume { volume, cut, .. } => {
+                std::iter::once(*volume).chain(cut.edges.iter().copied()).chain(std::iter::once(cut.seed)).collect()
+            }
             VirtualOp::CompositeEdges { edges, .. } => edges.iter().copied().collect(),
             VirtualOp::CollapseEdge { edge, into_vertex, repointed, .. } => {
                 [*edge, *into_vertex].into_iter().chain(repointed.iter().map(|&(orig, _)| orig)).collect()
@@ -725,7 +734,16 @@ impl Overlay {
                 Dim::Volume => SmallVec::from_slice(self.host.volume_faces(id)),
                 _ => SmallVec::new(),
             };
-            let c = OCell { dim, is_virtual: false, down: self.host.boundary(id).to_vec(), up: self.host.coboundary(id).to_vec(), carrier: self.host.carrier(id).clone(), members: Vec::new(), aux, radial: SmallVec::new() };
+            let c = OCell {
+                dim,
+                is_virtual: false,
+                down: self.host.boundary(id).to_vec(),
+                up: self.host.coboundary(id).to_vec(),
+                carrier: self.host.carrier(id).clone(),
+                members: Vec::new(),
+                aux,
+                radial: SmallVec::new(),
+            };
             self.layer.cells.insert(id, c);
         }
         self.layer.cells.get_mut(&id)
@@ -795,17 +813,24 @@ impl Overlay {
     /// absorbed face replaced by the virtual face that now stands for it; faces that did not
     /// exist in the host (new chords) follow in `(face, sense)` order.
     fn rebuild_radial(&mut self) {
-        let edges: Vec<EntityId> = self.layer.cells.iter().filter(|(id, c)| c.dim == Dim::Edge && !self.layer.hidden.contains(id)).map(|(id, _)| *id).collect();
+        let edges: Vec<EntityId> =
+            self.layer.cells.iter().filter(|(id, c)| c.dim == Dim::Edge && !self.layer.hidden.contains(id)).map(|(id, _)| *id).collect();
         for e in edges {
             let current: Vec<EdgeUse> = self
                 .up_of(e)
                 .iter()
-                .filter(|u| self.host.dim_of(u.cell) == Some(Dim::Face) || self.layer.cells.get(&u.cell).is_some_and(|c| c.dim == Dim::Face))
+                .filter(|u| {
+                    self.host.dim_of(u.cell) == Some(Dim::Face) || self.layer.cells.get(&u.cell).is_some_and(|c| c.dim == Dim::Face)
+                })
                 .map(|u| EdgeUse { face: u.cell, sense: u.side.sense() })
                 .collect();
             let mut out: SmallVec<[EdgeUse; 4]> = SmallVec::new();
             for hu in self.host.radial_uses(e) {
-                let mapped = current.iter().find(|c| c.sense == hu.sense && (c.face == hu.face || self.layer.cells.get(&c.face).is_some_and(|vc| vc.is_virtual && vc.members.contains(&hu.face))));
+                let mapped = current.iter().find(|c| {
+                    c.sense == hu.sense
+                        && (c.face == hu.face
+                            || self.layer.cells.get(&c.face).is_some_and(|vc| vc.is_virtual && vc.members.contains(&hu.face)))
+                });
                 if let Some(m) = mapped
                     && !out.contains(m)
                 {
@@ -834,7 +859,19 @@ impl Overlay {
     }
 
     fn add_virtual(&mut self, id: EntityId, dim: Dim, down: Vec<Incidence>, carrier: Carrier, members: Vec<EntityId>) {
-        self.layer.cells.insert(id, OCell { dim, is_virtual: true, down: Vec::new(), up: Vec::new(), carrier, members, aux: SmallVec::new(), radial: SmallVec::new() });
+        self.layer.cells.insert(
+            id,
+            OCell {
+                dim,
+                is_virtual: true,
+                down: Vec::new(),
+                up: Vec::new(),
+                carrier,
+                members,
+                aux: SmallVec::new(),
+                radial: SmallVec::new(),
+            },
+        );
         self.set_down(id, down);
     }
 
@@ -879,7 +916,12 @@ impl Overlay {
     /// Add a virtual vertex on the curve of `edge` at `param`, replacing the edge by two virtual
     /// halves in every face that uses it. Returns the vertex and the halves in edge order.
     pub fn partition_edge(&mut self, edge: EntityId, param: f64) -> Result<(EntityId, [EntityId; 2]), TopoError> {
-        let op = VirtualOp::PartitionEdge { edge, param, vertex: self.peek(Dim::Vertex, 0)?, halves: [self.peek(Dim::Edge, 0)?, self.peek(Dim::Edge, 1)?] };
+        let op = VirtualOp::PartitionEdge {
+            edge,
+            param,
+            vertex: self.peek(Dim::Vertex, 0)?,
+            halves: [self.peek(Dim::Edge, 0)?, self.peek(Dim::Edge, 1)?],
+        };
         let done = self.atomic(op, [1, 2, 0])?;
         let VirtualOp::PartitionEdge { vertex, halves, .. } = &done else { return Err(TopoError::Unsupported("internal")) };
         let out = (*vertex, *halves);
@@ -892,7 +934,12 @@ impl Overlay {
     /// child faces `[first, second]` (the first runs from the earlier loop position of the two
     /// chord ends). The face must have a single loop.
     pub fn partition_face(&mut self, face: EntityId, cut: VirtualCut) -> Result<[EntityId; 2], TopoError> {
-        let op = VirtualOp::PartitionFace { face, cut, chord: self.peek(Dim::Edge, 0)?, halves: [self.peek(Dim::Face, 0)?, self.peek(Dim::Face, 1)?] };
+        let op = VirtualOp::PartitionFace {
+            face,
+            cut,
+            chord: self.peek(Dim::Edge, 0)?,
+            halves: [self.peek(Dim::Face, 0)?, self.peek(Dim::Face, 1)?],
+        };
         let done = self.atomic(op, [0, 1, 2])?;
         let VirtualOp::PartitionFace { halves, .. } = &done else { return Err(TopoError::Unsupported("internal")) };
         let out = *halves;
@@ -927,7 +974,13 @@ impl Overlay {
     ///
     /// Limits: an edge is assumed to cross the plane at most once (only its end vertices are
     /// tested); the section must be one simple loop; a face lying in the plane is refused.
-    pub fn partition_volume_by_plane(&mut self, volume: EntityId, origin: Point3, normal: Vector3, children: [EntityId; 2]) -> Result<PlaneCut, TopoError> {
+    pub fn partition_volume_by_plane(
+        &mut self,
+        volume: EntityId,
+        origin: Point3,
+        normal: Vector3,
+        children: [EntityId; 2],
+    ) -> Result<PlaneCut, TopoError> {
         let snapshot = self.clone();
         let r = self.plane_cut(volume, origin, normal, children);
         if r.is_err() {
@@ -965,7 +1018,9 @@ impl Overlay {
             if !((da < -tol && db > tol) || (da > tol && db < -tol)) {
                 continue;
             }
-            let Carrier::Curve(cc) = self.carrier_of(e).clone() else { return Err(TopoError::Unsupported("plane cut of an edge without a curve")) };
+            let Carrier::Curve(cc) = self.carrier_of(e).clone() else {
+                return Err(TopoError::Unsupported("plane cut of an edge without a curve"));
+            };
             let curve = self.layer.shapes.curve(cc.curve).ok_or(TopoError::Geom(GeomError::Invalid("curve not in store")))?;
             let (mut lo, mut hi) = (cc.range.lo, cc.range.hi);
             let mut flo = dist(curve.eval(lo));
@@ -1011,8 +1066,16 @@ impl Overlay {
             let d = pb - pa;
             let chord_len = d.norm();
             let line = Line::new(pa, d)?;
-            let halves = self.partition_face(f, VirtualCut { from: on[0], to: on[1], curve: CurveDef::Line(line), range: Interval::new(0.0, chord_len) })?;
-            let chord = self.face_edges(halves[0]).iter().copied().find(|e| self.face_edges(halves[1]).contains(e)).ok_or(TopoError::Unsupported("internal: chord not shared"))?;
+            let halves = self.partition_face(
+                f,
+                VirtualCut { from: on[0], to: on[1], curve: CurveDef::Line(line), range: Interval::new(0.0, chord_len) },
+            )?;
+            let chord = self
+                .face_edges(halves[0])
+                .iter()
+                .copied()
+                .find(|e| self.face_edges(halves[1]).contains(e))
+                .ok_or(TopoError::Unsupported("internal: chord not shared"))?;
             // Order the halves [negative, positive].
             let side_of = |o: &Self, h: EntityId| -> Result<f64, TopoError> {
                 let mut s = 0.0f64;
@@ -1065,7 +1128,11 @@ impl Overlay {
         let mut ordered = vec![first];
         let mut at = cand[&first].1;
         while ordered.len() < cand.len() {
-            let next = by_vertex[&at].iter().copied().find(|e| !ordered.contains(e)).ok_or(TopoError::Unsupported("the plane section is not one simple loop"))?;
+            let next = by_vertex[&at]
+                .iter()
+                .copied()
+                .find(|e| !ordered.contains(e))
+                .ok_or(TopoError::Unsupported("the plane section is not one simple loop"))?;
             let (a, b) = cand[&next];
             at = if a == at { b } else { a };
             ordered.push(next);
@@ -1075,7 +1142,11 @@ impl Overlay {
         }
         let seed = *faces.iter().find(|f| face_side[*f]).ok_or(TopoError::Unsupported("nothing on the negative side of the plane"))?;
         let frame = Frame::from_z(origin, n)?;
-        let face = self.partition_volume(volume, VolumeCut { edges: ordered.clone(), surface: SurfaceDef::Plane(Plane { frame }), seed }, children)?;
+        let face = self.partition_volume(
+            volume,
+            VolumeCut { edges: ordered.clone(), surface: SurfaceDef::Plane(Plane { frame }), seed },
+            children,
+        )?;
         let mut loop_edges = ordered;
         loop_edges.sort();
         let mut loop_vertices: Vec<EntityId> = by_vertex.keys().copied().collect();
@@ -1163,7 +1234,12 @@ impl Overlay {
         match self.carrier_of(edge) {
             Carrier::Curve(cc) => {
                 let (t0, t1) = curve_ends(cc);
-                pieces.push(Piece { curve: self.layer.shapes.curve(cc.curve)?, t0, t1, off: self.layer.offsets.get(&edge).copied().unwrap_or_default() });
+                pieces.push(Piece {
+                    curve: self.layer.shapes.curve(cc.curve)?,
+                    t0,
+                    t1,
+                    off: self.layer.offsets.get(&edge).copied().unwrap_or_default(),
+                });
             }
             Carrier::Composite(members) => {
                 let (mut cur, _) = self.edge_ends_of(edge)?;
@@ -1297,7 +1373,8 @@ impl Overlay {
         let parents: Vec<Incidence> = self.up_of(old).to_vec();
         for par in parents {
             let is_face = self.dim_of(par.cell) == Some(Dim::Face);
-            let mut row: Vec<Incidence> = self.down_of(par.cell).iter().map(|e| if e.cell == old { Incidence { cell: new, ..*e } } else { *e }).collect();
+            let mut row: Vec<Incidence> =
+                self.down_of(par.cell).iter().map(|e| if e.cell == old { Incidence { cell: new, ..*e } } else { *e }).collect();
             if is_face {
                 normalize_row(Dim::Face, &mut row);
                 touched.insert(par.cell);
@@ -1308,7 +1385,13 @@ impl Overlay {
         }
     }
 
-    fn apply_collapse(&mut self, edge: EntityId, into: EntityId, recorded_gap: f64, repointed: &[(EntityId, EntityId)]) -> Result<(), TopoError> {
+    fn apply_collapse(
+        &mut self,
+        edge: EntityId,
+        into: EntityId,
+        recorded_gap: f64,
+        repointed: &[(EntityId, EntityId)],
+    ) -> Result<(), TopoError> {
         let plan = self.collapse_plan(edge, into)?;
         if plan.originals.len() != repointed.len() || plan.originals.iter().zip(repointed).any(|(o, r)| *o != r.0) {
             return Err(TopoError::InvalidParameter("collapse replay: the re-pointed edges differ from the recorded ones"));
@@ -1325,7 +1408,11 @@ impl Overlay {
         for &(orig, new) in repointed {
             let (s, t) = self.edge_ends_of(orig).ok_or(TopoError::WrongDim { id: orig, expected: Dim::Edge })?;
             let (s2, t2) = (if s == dropped { into } else { s }, if t == dropped { into } else { t });
-            let down = if s2 == t2 { vec![Incidence::new(s2, Side::Both, 0)] } else { vec![Incidence::new(s2, Side::Left, 0), Incidence::new(t2, Side::Right, 0)] };
+            let down = if s2 == t2 {
+                vec![Incidence::new(s2, Side::Both, 0)]
+            } else {
+                vec![Incidence::new(s2, Side::Left, 0), Incidence::new(t2, Side::Right, 0)]
+            };
             let carrier = self.carrier_of(orig).clone();
             let mut offsets = None;
             if let Carrier::Curve(cc) = &carrier {
@@ -1700,7 +1787,9 @@ impl Overlay {
             return Err(TopoError::Unsupported("partition_edge of an edge whose end a collapse moved"));
         }
         let (start, end) = self.edge_ends_of(edge).ok_or(TopoError::WrongDim { id: edge, expected: Dim::Edge })?;
-        let Carrier::Curve(cc) = self.carrier_of(edge).clone() else { return Err(TopoError::Unsupported("partition_edge needs a curve carrier")) };
+        let Carrier::Curve(cc) = self.carrier_of(edge).clone() else {
+            return Err(TopoError::Unsupported("partition_edge needs a curve carrier"));
+        };
         if !(cc.range.lo < param && param < cc.range.hi) {
             return Err(TopoError::InvalidParameter("split parameter outside edge range"));
         }
@@ -1716,7 +1805,8 @@ impl Overlay {
         self.set_down(e2, vec![Incidence::new(vertex, Side::Left, 0), Incidence::new(end, Side::Right, 0)]);
         let parents: Vec<Incidence> = self.up_of(edge).to_vec();
         for par in parents {
-            let is_face = self.host.dim_of(par.cell) == Some(Dim::Face) || self.layer.cells.get(&par.cell).is_some_and(|c| c.dim == Dim::Face);
+            let is_face =
+                self.host.dim_of(par.cell) == Some(Dim::Face) || self.layer.cells.get(&par.cell).is_some_and(|c| c.dim == Dim::Face);
             let mut row: Vec<Incidence> = Vec::new();
             for e in self.down_of(par.cell) {
                 if e.cell == edge {
@@ -1758,7 +1848,8 @@ impl Overlay {
         if row.iter().any(|e| e.ring != 0) {
             return Err(TopoError::Unsupported("partition_face of a face with inner loops or embedded members"));
         }
-        let tails: Vec<Option<EntityId>> = row.iter().map(|e| self.edge_ends_of(e.cell).map(|(s, t)| if e.side == Side::Right { t } else { s })).collect();
+        let tails: Vec<Option<EntityId>> =
+            row.iter().map(|e| self.edge_ends_of(e.cell).map(|(s, t)| if e.side == Side::Right { t } else { s })).collect();
         let pos = |v: EntityId| -> Vec<usize> { tails.iter().enumerate().filter(|(_, t)| **t == Some(v)).map(|(i, _)| i).collect() };
         let (pi, pj) = (pos(cut.from), pos(cut.to));
         if pi.is_empty() || pj.is_empty() {
@@ -1777,7 +1868,13 @@ impl Overlay {
             normalize_row(Dim::Face, r);
         }
         let curve = self.layer.shapes.add_curve(cut.curve.clone())?;
-        self.add_virtual(chord, Dim::Edge, Vec::new(), Carrier::Curve(CurveCarrier { curve, range: cut.range, sense: Sense::Forward }), vec![face]);
+        self.add_virtual(
+            chord,
+            Dim::Edge,
+            Vec::new(),
+            Carrier::Curve(CurveCarrier { curve, range: cut.range, sense: Sense::Forward }),
+            vec![face],
+        );
         self.set_down(chord, vec![Incidence::new(cut.from, Side::Left, 0), Incidence::new(cut.to, Side::Right, 0)]);
         let carrier = self.carrier_of(face).clone();
         let [f1, f2] = halves;
@@ -1797,7 +1894,13 @@ impl Overlay {
 }
 
 impl Overlay {
-    fn apply_partition_volume(&mut self, volume: EntityId, cut: &VolumeCut, face: EntityId, children: [EntityId; 2]) -> Result<(), TopoError> {
+    fn apply_partition_volume(
+        &mut self,
+        volume: EntityId,
+        cut: &VolumeCut,
+        face: EntityId,
+        children: [EntityId; 2],
+    ) -> Result<(), TopoError> {
         if self.dim_of(volume) != Some(Dim::Volume) {
             return Err(TopoError::WrongDim { id: volume, expected: Dim::Volume });
         }
@@ -1805,7 +1908,11 @@ impl Overlay {
             return Err(TopoError::Dead(volume));
         }
         for c in children {
-            if c.kind() != EntityKind::PartitionCell || self.layer.cells.contains_key(&c) || self.layer.hidden.contains(&c) || self.host.dim_of(c).is_some() {
+            if c.kind() != EntityKind::PartitionCell
+                || self.layer.cells.contains_key(&c)
+                || self.layer.hidden.contains(&c)
+                || self.host.dim_of(c).is_some()
+            {
                 return Err(TopoError::InvalidParameter("volume children must be fresh PartitionCell ids"));
             }
         }
@@ -1821,7 +1928,11 @@ impl Overlay {
         if n == 0 {
             return Err(TopoError::InvalidParameter("a volume cut needs a loop of edges"));
         }
-        let ends: Vec<(EntityId, EntityId)> = cut.edges.iter().map(|e| self.edge_ends_of(*e).ok_or(TopoError::WrongDim { id: *e, expected: Dim::Edge })).collect::<Result<_, _>>()?;
+        let ends: Vec<(EntityId, EntityId)> = cut
+            .edges
+            .iter()
+            .map(|e| self.edge_ends_of(*e).ok_or(TopoError::WrongDim { id: *e, expected: Dim::Edge }))
+            .collect::<Result<_, _>>()?;
         let s0 = if n == 1 || ends[0].1 == ends[1].0 || ends[0].1 == ends[1].1 {
             Side::Left
         } else if ends[0].0 == ends[1].0 || ends[0].0 == ends[1].1 {
@@ -1945,7 +2056,16 @@ impl Overlay {
 
 impl Layer {
     fn fresh(host: &Arc<dyn TopologyView>) -> Self {
-        Self { cells: BTreeMap::new(), hidden: BTreeSet::new(), covering: BTreeMap::new(), cover: BTreeMap::new(), live: Default::default(), shapes: Layered::new(host.clone()), tol: BTreeMap::new(), offsets: BTreeMap::new() }
+        Self {
+            cells: BTreeMap::new(),
+            hidden: BTreeSet::new(),
+            covering: BTreeMap::new(),
+            cover: BTreeMap::new(),
+            live: Default::default(),
+            shapes: Layered::new(host.clone()),
+            tol: BTreeMap::new(),
+            offsets: BTreeMap::new(),
+        }
     }
 }
 
@@ -2018,7 +2138,7 @@ impl TopologyView for Overlay {
         Overlay::edge_sampler(self, edge)
     }
 
-    fn composite_surface(&self, face: EntityId) -> Option<SurfaceCarrier> {
+    fn composite_shared_surface(&self, face: EntityId) -> Option<SurfaceCarrier> {
         // `carrier` answers `None` for a hidden cell, so a hidden member is not a face of the view.
         match self.carrier(face) {
             Carrier::Surface(sc) => Some(*sc),
@@ -2030,11 +2150,19 @@ impl TopologyView for Overlay {
                         return None;
                     }
                 }
-                let d = self.shapes().surface(first.surface)?.domain();
-                (!d.u.is_periodic() && !d.v.is_periodic()).then_some(first)
+                Some(first)
             }
             _ => None,
         }
+    }
+
+    fn composite_surface(&self, face: EntityId) -> Option<SurfaceCarrier> {
+        let sc = self.composite_shared_surface(face)?;
+        if matches!(self.carrier(face), Carrier::Composite(_)) {
+            let d = self.shapes().surface(sc.surface)?.domain();
+            return (!d.u.is_periodic() && !d.v.is_periodic()).then_some(sc);
+        }
+        Some(sc)
     }
 
     fn pcurve(&self, k: CoedgeKey) -> Option<&PCurve> {
@@ -2157,9 +2285,7 @@ impl TopologyView for Overlay {
                     }
                     acc.ok_or(QueryError::Incomplete("composite face without members"))
                 }
-                _ => Err(QueryError::Unsupported(
-                    "moments of a partitioned virtual face",
-                )),
+                _ => Err(QueryError::Unsupported("moments of a partitioned virtual face")),
             },
             _ => self.host.face_central(f),
         }

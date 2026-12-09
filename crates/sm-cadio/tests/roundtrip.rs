@@ -7,7 +7,9 @@ mod common;
 use std::sync::Arc;
 
 use common::*;
-use sm_cadio::{ImportStep, LengthUnit, MemoryInputStore, Source, StepSchema, WriteOptions, export_step, read_step, ReadOptions, write_step};
+use sm_cadio::{
+    ImportStep, LengthUnit, MemoryInputStore, ReadOptions, Source, StepSchema, WriteOptions, export_step, read_step, write_step,
+};
 use sm_layer_api::TopoHost;
 use sm_topo_api::{Dim, TopologyView};
 
@@ -90,10 +92,12 @@ fn the_nurbs_block_is_a_fixed_point_with_its_rational_forms() {
     // The weights survive bit for bit.
     let m0 = read(&data("block_fillet_nurbs.stp"));
     let m1 = read(&t1);
-    let w = |m: &sm_cadio::BrepModel| m.solids[0].surfaces.iter().find_map(|s| match &s.def {
-        sm_geom_api::SurfaceDef::Nurbs(n) => n.weights.clone(),
-        _ => None,
-    });
+    let w = |m: &sm_cadio::BrepModel| {
+        m.solids[0].surfaces.iter().find_map(|s| match &s.def {
+            sm_geom_api::SurfaceDef::Nurbs(n) => n.weights.clone(),
+            _ => None,
+        })
+    };
     assert_eq!(w(&m0), w(&m1));
     assert!(w(&m0).is_some());
 }
@@ -116,11 +120,18 @@ fn output_is_reproducible_and_declares_what_it_is() {
     let o = WriteOptions { schema: StepSchema::Ap242, unit: LengthUnit::In, timestamp: Some("2026-01-02T03:04:05".into()) };
     let (c, _) = written(&*x, &o);
     let t = String::from_utf8(c.clone()).expect("ascii");
-    assert!(t.contains("AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF") && t.contains("CONVERSION_BASED_UNIT('INCH'") && t.contains("2026-01-02T03:04:05"));
+    assert!(
+        t.contains("AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF")
+            && t.contains("CONVERSION_BASED_UNIT('INCH'")
+            && t.contains("2026-01-02T03:04:05")
+    );
     // AP242 and inches read back as the same coordinates, declared in inches (no scaling).
     let m = read_step(&c, &ReadOptions::default()).expect("read");
     assert_eq!(m.solids[0].units.length_name, "inch");
-    assert_eq!(m.solids[0].vertices.iter().map(|v| v.point).collect::<Vec<_>>(), read(&data("brick_2x3x4.stp")).solids[0].vertices.iter().map(|v| v.point).collect::<Vec<_>>());
+    assert_eq!(
+        m.solids[0].vertices.iter().map(|v| v.point).collect::<Vec<_>>(),
+        read(&data("brick_2x3x4.stp")).solids[0].vertices.iter().map(|v| v.point).collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -162,9 +173,16 @@ fn bodies_can_be_selected_and_unsupported_geometry_is_named() {
     use sm_topo_api::TopologyEdit;
     cc.begin_op(sm_topo_api::OpId(1)).expect("begin");
     let ids = sm_topo_api::fixtures::brick(&mut cc, sm_core::Point3::new(0.0, 0.0, 0.0), [1.0; 3]).expect("brick");
-    let q = sm_geom_api::SurfaceDef::Implicit(sm_geom_api::ImplicitDef::Quadric(sm_geom_api::Quadric::sphere(&sm_geom_api::Frame::at(sm_core::Point3::new(0.0, 0.0, 0.0)), 1.0)));
+    let q = sm_geom_api::SurfaceDef::Implicit(sm_geom_api::ImplicitDef::Quadric(sm_geom_api::Quadric::sphere(
+        &sm_geom_api::Frame::at(sm_core::Point3::new(0.0, 0.0, 0.0)),
+        1.0,
+    )));
     let h = cc.shapes_mut().expect("shapes").add_surface(q).expect("add");
-    cc.set_carrier(ids.faces[0], sm_topo_api::Carrier::Surface(sm_topo_api::SurfaceCarrier { surface: h, sense: sm_topo_api::Sense::Forward })).expect("carrier");
+    cc.set_carrier(
+        ids.faces[0],
+        sm_topo_api::Carrier::Surface(sm_topo_api::SurfaceCarrier { surface: h, sense: sm_topo_api::Sense::Forward }),
+    )
+    .expect("carrier");
     cc.end_op().expect("end");
     let e = write_step(&cc, None, &WriteOptions::default(), &mut Vec::new()).expect_err("implicit");
     let sm_cadio::StepError::Unsupported { entity, .. } = &e else { panic!("{e:?}") };
@@ -178,7 +196,18 @@ fn bodies_can_be_selected_and_unsupported_geometry_is_named() {
 fn a_session_state_exports_like_its_topology() {
     let st = Arc::new(MemoryInputStore::new());
     let mut s = session(topo_store, Arc::clone(&st));
-    let op = ImportStep { source: Source::inline(&data("brick_with_void.stp")), name: None, to_unit: None, assume_unit: None, weld_tol: None, solids: None, sheets: None, check: None, attributes: None, repair: None };
+    let op = ImportStep {
+        source: Source::inline(&data("brick_with_void.stp")),
+        name: None,
+        to_unit: None,
+        assume_unit: None,
+        weld_tol: None,
+        solids: None,
+        sheets: None,
+        check: None,
+        attributes: None,
+        repair: None,
+    };
     run(&mut s, &op).expect("import");
     let mut a = Vec::new();
     export_step(s.state(), None, &WriteOptions::default(), &mut a).expect("export");
@@ -187,7 +216,18 @@ fn a_session_state_exports_like_its_topology() {
     assert_eq!(a, b);
     // The exported file imports into a fresh session with the same model hash.
     let mut s2 = session(cell_complex, st);
-    let op2 = ImportStep { source: Source::inline(&a), name: None, to_unit: None, assume_unit: None, weld_tol: None, solids: None, sheets: None, check: None, attributes: None, repair: None };
+    let op2 = ImportStep {
+        source: Source::inline(&a),
+        name: None,
+        to_unit: None,
+        assume_unit: None,
+        weld_tol: None,
+        solids: None,
+        sheets: None,
+        check: None,
+        attributes: None,
+        repair: None,
+    };
     run(&mut s2, &op2).expect("re-import");
     assert_eq!(model(&s2).topo().canonical_hash(), model(&s).topo().canonical_hash());
 }

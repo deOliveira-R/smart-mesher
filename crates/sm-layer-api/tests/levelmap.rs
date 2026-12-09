@@ -10,15 +10,10 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind};
-use sm_layer_api::{
-    CoreLayers, MeshEntry, MeshLayer, ModelLayer, TopoHost, insert_mesh, retire_mesh,
-};
-use sm_mesh_api::{
-    CatalogEdit, CellIx, LevelMap, MeshCatalog, MeshError, MeshRead, PointIx, SerialAlloc,
-};
+use sm_layer_api::{CoreLayers, MeshEntry, MeshLayer, ModelLayer, TopoHost, insert_mesh, retire_mesh};
+use sm_mesh_api::{CatalogEdit, CellIx, LevelMap, MeshCatalog, MeshError, MeshRead, PointIx, SerialAlloc};
 use sm_op_api::{
-    ApplyCtx, DerivedCache, Engine, Hash256, Layer, LayerType, Meta, Op, OpError, QuietControl,
-    Registry, Rev, Services, Session, TypedOp,
+    ApplyCtx, DerivedCache, Engine, Hash256, Layer, LayerType, Meta, Op, OpError, QuietControl, Registry, Rev, Services, Session, TypedOp,
 };
 use sm_topo_api::CellComplex;
 
@@ -35,9 +30,7 @@ fn coarse_id() -> EntityId {
 }
 
 fn block(n: [u32; 3], h: f64, alloc: &mut SerialAlloc) -> sm_mesh::Mesh {
-    sm_mesh::generate::hex_block_bulk(n, [h; 3], alloc)
-        .expect("hex")
-        .mesh
+    sm_mesh::generate::hex_block_bulk(n, [h; 3], alloc).expect("hex").mesh
 }
 
 fn centroid_x(m: &dyn MeshRead, c: CellIx) -> f64 {
@@ -47,9 +40,7 @@ fn centroid_x(m: &dyn MeshRead, c: CellIx) -> f64 {
 
 /// Coarse parent of every fine cell by x centroid (coarse cells are unit wide).
 fn parents(fine: &dyn MeshRead) -> Vec<CellIx> {
-    (0..fine.cell_count())
-        .map(|c| CellIx::new(centroid_x(fine, CellIx::new(c)).floor() as usize))
-        .collect()
+    (0..fine.cell_count()).map(|c| CellIx::new(centroid_x(fine, CellIx::new(c)).floor() as usize)).collect()
 }
 
 fn quanta() -> sm_mesh_api::HashQuanta {
@@ -67,18 +58,13 @@ fn layer_with_blocks() -> MeshLayer {
     let after_fine = alloc.clone();
     let coarse = block([2, 1, 1], 1.0, &mut alloc);
     let mut l = MeshLayer::default();
-    l.insert(fine.mesh_id(), entry(fine), after_fine)
-        .expect("fine");
-    l.insert(coarse.mesh_id(), entry(coarse), alloc)
-        .expect("coarse");
+    l.insert(fine.mesh_id(), entry(fine), after_fine).expect("fine");
+    l.insert(coarse.mesh_id(), entry(coarse), alloc).expect("coarse");
     l
 }
 
 fn map_of(l: &MeshLayer) -> LevelMap {
-    let (f, c) = (
-        l.mesh(fine_id()).expect("fine"),
-        l.mesh(coarse_id()).expect("coarse"),
-    );
+    let (f, c) = (l.mesh(fine_id()).expect("fine"), l.mesh(coarse_id()).expect("coarse"));
     LevelMap::new(f, c, parents(f), None).expect("map")
 }
 
@@ -133,15 +119,9 @@ fn link_refusals_and_unsupported_entries() {
     assert_eq!(ghost.fine_id(), id(EntityKind::Mesh, 3));
     assert!(matches!(l.link(ghost), Err(MeshError::UnknownMesh(_))));
     // Unsupported entry points, and the default extrusion link.
+    assert!(matches!(l.insert_mesh(Box::new(a)), Err(MeshError::Unsupported(_))));
     assert!(matches!(
-        l.insert_mesh(Box::new(a)),
-        Err(MeshError::Unsupported(_))
-    ));
-    assert!(matches!(
-        l.insert_view(sm_mesh_api::InstancedView::new(
-            id(EntityKind::MeshInstance, 1),
-            vec![]
-        )),
+        l.insert_view(sm_mesh_api::InstancedView::new(id(EntityKind::MeshInstance, 1), vec![])),
         Err(MeshError::Unsupported(_))
     ));
     assert_eq!(l.mesh_ids().len(), 2, "nothing was inserted");
@@ -157,8 +137,7 @@ fn link_refuses_a_stale_pair() {
     let other = block([3, 2, 2], 0.5, &mut alloc);
     assert_eq!(other.mesh_id(), fine_id());
     let after = l.alloc().clone();
-    l.replace_mesh(fine_id(), Arc::new(other), after)
-        .expect("replace");
+    l.replace_mesh(fine_id(), Arc::new(other), after).expect("replace");
     match l.link(map) {
         Err(MeshError::Hierarchy(m)) => assert!(m.contains("stale"), "{m}"),
         other => panic!("expected stale refusal, got {other:?}"),
@@ -174,20 +153,16 @@ fn replace_keeps_a_link_for_equal_connectivity_and_drops_it_otherwise() {
     let linked = content(&l);
     // A smooth-like change (one vertex moved) keeps connectivity: the link stays.
     let mut moved = l.get(fine_id()).expect("fine").mesh.clone_host();
-    moved
-        .set_point(PointIx(0), sm_core::Point3::new(-0.01, 0.0, 0.0))
-        .expect("move");
+    moved.set_point(PointIx(0), sm_core::Point3::new(-0.01, 0.0, 0.0)).expect("move");
     let after = l.alloc().clone();
-    l.replace_mesh(fine_id(), Arc::from(moved), after)
-        .expect("replace");
+    l.replace_mesh(fine_id(), Arc::from(moved), after).expect("replace");
     assert_eq!(l.maps_from(fine_id()).len(), 1, "connectivity unchanged");
     assert_ne!(content(&l), linked, "the moved vertex is hashed");
     // Different connectivity drops it.
     let mut alloc = SerialAlloc::new();
     let other = block([3, 2, 2], 0.5, &mut alloc);
     let after = l.alloc().clone();
-    l.replace_mesh(fine_id(), Arc::new(other), after)
-        .expect("replace");
+    l.replace_mesh(fine_id(), Arc::new(other), after).expect("replace");
     assert!(l.maps_from(fine_id()).is_empty() && l.maps_to(coarse_id()).is_empty());
 }
 
@@ -208,10 +183,7 @@ fn digest_section_appears_only_with_links_and_sees_the_map_content() {
     // A different map content (one fine cell re-parented) hashes differently.
     let mut l3 = layer_with_blocks();
     let alt = {
-        let (f, c) = (
-            l3.mesh(fine_id()).expect("f"),
-            l3.mesh(coarse_id()).expect("c"),
-        );
+        let (f, c) = (l3.mesh(fine_id()).expect("f"), l3.mesh(coarse_id()).expect("c"));
         let mut p = parents(f);
         p[0] = CellIx::new(1);
         LevelMap::new(f, c, p, None).expect("alt")
@@ -225,9 +197,7 @@ fn digest_section_appears_only_with_links_and_sees_the_map_content() {
     let mut only_fine = MeshLayer::default();
     let mut alloc = SerialAlloc::new();
     let fine = block([4, 2, 2], 0.5, &mut alloc);
-    only_fine
-        .insert(fine.mesh_id(), entry(fine), l.alloc().clone())
-        .expect("fine");
+    only_fine.insert(fine.mesh_id(), entry(fine), l.alloc().clone()).expect("fine");
     assert_eq!(content(&l), content(&only_fine), "no link, no section");
 }
 
@@ -263,11 +233,8 @@ struct Blocks {
 impl TypedOp for Blocks {
     const NAME: &'static str = "test.blocks";
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
-        let specs: Vec<([u32; 3], f64)> = if self.extra == 0 {
-            vec![([4, 2, 2], 0.5), ([2, 1, 1], 1.0)]
-        } else {
-            vec![([self.extra, 1, 1], 1.0)]
-        };
+        let specs: Vec<([u32; 3], f64)> =
+            if self.extra == 0 { vec![([4, 2, 2], 0.5), ([2, 1, 1], 1.0)] } else { vec![([self.extra, 1, 1], 1.0)] };
         for (n, h) in specs {
             let before = ctx.layer::<MeshLayer>()?.alloc().clone();
             let mut alloc = before.clone();
@@ -288,14 +255,10 @@ impl TypedOp for Link {
         let map = {
             let l = ctx.layer::<MeshLayer>()?;
             let f = l.mesh(fine_id()).ok_or(OpError::UnknownEntity(fine_id()))?;
-            let c = l
-                .mesh(coarse_id())
-                .ok_or(OpError::UnknownEntity(coarse_id()))?;
+            let c = l.mesh(coarse_id()).ok_or(OpError::UnknownEntity(coarse_id()))?;
             LevelMap::new(f, c, parents(f), None).map_err(|e| OpError::Failed(e.to_string()))?
         };
-        ctx.layer_mut::<MeshLayer>()?
-            .link(map)
-            .map_err(|e| OpError::Failed(e.to_string()))
+        ctx.layer_mut::<MeshLayer>()?.link(map).map_err(|e| OpError::Failed(e.to_string()))
     }
 }
 
@@ -318,33 +281,21 @@ fn topo() -> Box<dyn TopoHost> {
 
 fn session() -> Session {
     let mut reg = Registry::new();
-    reg.install(&CoreLayers::new(topo as fn() -> Box<dyn TopoHost>))
-        .expect("core");
+    reg.install(&CoreLayers::new(topo as fn() -> Box<dyn TopoHost>)).expect("core");
     reg.register::<Blocks>().expect("blocks");
     reg.register::<Link>().expect("link");
     reg.register::<Delete>().expect("delete");
-    let e = Engine::new(
-        Arc::new(reg),
-        Services::new(),
-        Arc::new(DerivedCache::disabled()),
-    )
-    .expect("engine");
+    let e = Engine::new(Arc::new(reg), Services::new(), Arc::new(DerivedCache::disabled())).expect("engine");
     Session::new(e)
 }
 
 fn run(s: &mut Session, op: &dyn Op) -> Hash256 {
     let q = QuietControl::new();
-    s.apply(op, Meta::new("test", "", ""), &q.control())
-        .expect("apply")
-        .0
+    s.apply(op, Meta::new("test", "", ""), &q.control()).expect("apply").0
 }
 
 fn links_of(s: &Session) -> usize {
-    s.state()
-        .layer::<MeshLayer>()
-        .expect("layer")
-        .maps_from(fine_id())
-        .len()
+    s.state().layer::<MeshLayer>().expect("layer").maps_from(fine_id()).len()
 }
 
 /// Acceptance 2: a link survives a fork and replay with equal hashes.
@@ -365,17 +316,9 @@ fn links_survive_fork_and_cold_replay_with_equal_hashes() {
     let linked_state = s.state().hash();
 
     let q = QuietControl::new();
-    let cold = s
-        .state_at_from_root(h_link, &q.control())
-        .expect("replay verifies node hashes");
+    let cold = s.state_at_from_root(h_link, &q.control()).expect("replay verifies node hashes");
     assert_eq!(cold.hash(), linked_state);
-    assert_eq!(
-        cold.layer::<MeshLayer>()
-            .expect("layer")
-            .maps_from(fine_id())
-            .len(),
-        1
-    );
+    assert_eq!(cold.layer::<MeshLayer>().expect("layer").maps_from(fine_id()).len(), 1);
 
     // Fork at the linked node and add an unrelated mesh on the fork.
     s.branch("fork").expect("branch");
@@ -384,30 +327,18 @@ fn links_survive_fork_and_cold_replay_with_equal_hashes() {
     let fork_head = s.state().hash();
     assert_ne!(fork_head, linked_state);
     let tip = *s.timeline().refs().get("fork").expect("ref");
-    let cold_fork = s
-        .state_at_from_root(tip, &q.control())
-        .expect("replay fork");
+    let cold_fork = s.state_at_from_root(tip, &q.control()).expect("replay fork");
     assert_eq!(cold_fork.hash(), fork_head);
-    assert_eq!(
-        cold_fork
-            .layer::<MeshLayer>()
-            .expect("layer")
-            .maps_from(fine_id())
-            .len(),
-        1
-    );
+    assert_eq!(cold_fork.layer::<MeshLayer>().expect("layer").maps_from(fine_id()).len(), 1);
 
     // Back at the original node: the hash from before the fork.
-    s.checkout(Rev::Node(h_link), &q.control())
-        .expect("checkout");
+    s.checkout(Rev::Node(h_link), &q.control()).expect("checkout");
     assert_eq!(s.state().hash(), linked_state);
     // The node before the link has no link; back at the linked node it is there again.
-    s.checkout(Rev::Node(n_blocks), &q.control())
-        .expect("checkout");
+    s.checkout(Rev::Node(n_blocks), &q.control()).expect("checkout");
     assert_eq!(links_of(&s), 0);
     assert_eq!(s.state().hash(), h_unlinked);
-    s.checkout(Rev::Node(h_link), &q.control())
-        .expect("checkout");
+    s.checkout(Rev::Node(h_link), &q.control()).expect("checkout");
     assert_eq!(links_of(&s), 1);
     assert_eq!(s.state().hash(), linked_state);
 }
@@ -422,11 +353,7 @@ fn retire_mesh_drops_the_link_and_restores_the_link_free_hash() {
     let mut t = session();
     run(&mut t, &Blocks { extra: 0 });
     run(&mut t, &Delete { mesh: coarse_id() });
-    assert_eq!(
-        s.state().hash(),
-        t.state().hash(),
-        "no link left, no link bytes"
-    );
+    assert_eq!(s.state().hash(), t.state().hash(), "no link left, no link bytes");
 }
 
 #[test]

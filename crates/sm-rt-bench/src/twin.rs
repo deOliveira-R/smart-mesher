@@ -28,7 +28,14 @@ fn pos(t: &Tessellation, i: u32) -> [f64; 3] {
 /// One face of a tessellation as facets: triangles keep the face's orientation, sides come from
 /// `front`/`back`. Vertices are appended through `map` (tessellation index to facet index), so
 /// faces of one tessellation share vertices.
-fn add_face(f: &mut Facets, t: &Tessellation, face: EntityId, front: i32, back: i32, map: &mut std::collections::BTreeMap<u32, u32>) -> Result<()> {
+fn add_face(
+    f: &mut Facets,
+    t: &Tessellation,
+    face: EntityId,
+    front: i32,
+    back: i32,
+    map: &mut std::collections::BTreeMap<u32, u32>,
+) -> Result<()> {
     let idx = t.face_indices(face).ok_or_else(|| BenchError::Geometry("face missing from tessellation".into()))?;
     for tri in idx.as_chunks::<3>().0 {
         let mut out = [0u32; 3];
@@ -106,7 +113,8 @@ pub fn pin_twin(fix: &sm_testkit::topo::ModelFixture, sag: f64, r_clad: f64, h: 
         }
     }
     let ring = |z: f64| -> Vec<u32> {
-        let mut ids: Vec<u32> = clad_lateral.iter().flat_map(|&i| facets.tris[i]).filter(|&v| (facets.verts[v as usize][2] - z).abs() < 1e-6).collect();
+        let mut ids: Vec<u32> =
+            clad_lateral.iter().flat_map(|&i| facets.tris[i]).filter(|&v| (facets.verts[v as usize][2] - z).abs() < 1e-6).collect();
         ids.sort_unstable();
         ids.dedup();
         ids.sort_by(|&a, &b| {
@@ -303,7 +311,8 @@ pub fn region_volume(f: &Facets, r: i32) -> f64 {
     let mut v = 0.0;
     for i in 0..f.tris.len() {
         let c = f.corners(i);
-        let triple = c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1]) - c[0][1] * (c[1][0] * c[2][2] - c[1][2] * c[2][0]) + c[0][2] * (c[1][0] * c[2][1] - c[1][1] * c[2][0]);
+        let triple = c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1]) - c[0][1] * (c[1][0] * c[2][2] - c[1][2] * c[2][0])
+            + c[0][2] * (c[1][0] * c[2][1] - c[1][1] * c[2][0]);
         if f.sides[i][0] == r {
             v += triple / 6.0;
         }

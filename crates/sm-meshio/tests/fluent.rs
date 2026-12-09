@@ -8,7 +8,10 @@ mod common;
 use sm_mesh_api::reference::hex_block;
 use sm_mesh_api::*;
 use sm_meshio::fluent::*;
-use sm_testkit::meshes::{MeshFixture, dual_patch, hex_block_2x2x2, hexagonal_prism, mixed_transition, single_hex, single_pyramid, single_tet, single_wedge, split_face_cube, truncated_octahedron};
+use sm_testkit::meshes::{
+    MeshFixture, dual_patch, hex_block_2x2x2, hexagonal_prism, mixed_transition, single_hex, single_pyramid, single_tet, single_wedge,
+    split_face_cube, truncated_octahedron,
+};
 use std::collections::BTreeMap;
 
 type V3 = [f64; 3];
@@ -306,7 +309,10 @@ fn cell_zones_boundary_zones_and_ids() {
     assert_eq!(fz[6], (10, "zmax".into(), "wall", 33, 4));
     let p = parse(&text);
     assert_eq!(p.face_secs[0], (4, 1, 12, 2, 4));
-    assert_eq!(p.zones.iter().map(|z| z.1.as_str()).collect::<Vec<_>>(), ["fluid", "fluid", "interior", "wall", "wall", "wall", "wall", "wall", "wall"]);
+    assert_eq!(
+        p.zones.iter().map(|z| z.1.as_str()).collect::<Vec<_>>(),
+        ["fluid", "fluid", "interior", "wall", "wall", "wall", "wall", "wall", "wall"]
+    );
     // Cell zones are contiguous in the new numbering and keep the source order inside.
     assert_eq!(r.cell_of_fluent, (0..8).collect::<Vec<u32>>());
 
@@ -365,7 +371,12 @@ fn names_are_lowercase_scheme_symbols_and_unique() {
     assert_eq!(names, ["fuel_pin_1", "fuel_pin_1_2"]);
     assert!(text.contains("(39 (2 fluid fuel_pin_1)())"));
     for z in r.cell_zones.iter().chain(&r.face_zones) {
-        assert!(z.name.starts_with(|c: char| c.is_ascii_lowercase()) && z.name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_.-".contains(c)), "{}", z.name);
+        assert!(
+            z.name.starts_with(|c: char| c.is_ascii_lowercase())
+                && z.name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_.-".contains(c)),
+            "{}",
+            z.name
+        );
     }
 }
 
@@ -420,10 +431,17 @@ fn bytes_are_identical_across_runs_and_thread_counts() {
 
 #[test]
 fn options_have_a_stable_json_shape() {
-    let o: FluentOptions = serde_json::from_str(r#"{"cell_zones":{"names":["b1"]},"boundary_types":{"inlet":"pressure-inlet","out":"outflow"}}"#).unwrap();
+    let o: FluentOptions =
+        serde_json::from_str(r#"{"cell_zones":{"names":["b1"]},"boundary_types":{"inlet":"pressure-inlet","out":"outflow"}}"#).unwrap();
     assert_eq!(o.boundary_types["inlet"], FluentBc::PressureInlet);
     assert!(serde_json::from_str::<FluentOptions>(r#"{"binary":true}"#).is_err());
-    for (b, code, word) in [(FluentBc::Wall, 3, "wall"), (FluentBc::Symmetry, 7, "symmetry"), (FluentBc::VelocityInlet, 10, "velocity-inlet"), (FluentBc::MassFlowInlet, 20, "mass-flow-inlet"), (FluentBc::Outflow, 36, "outflow")] {
+    for (b, code, word) in [
+        (FluentBc::Wall, 3, "wall"),
+        (FluentBc::Symmetry, 7, "symmetry"),
+        (FluentBc::VelocityInlet, 10, "velocity-inlet"),
+        (FluentBc::MassFlowInlet, 20, "mass-flow-inlet"),
+        (FluentBc::Outflow, 36, "outflow"),
+    ] {
         assert_eq!((b.code(), b.word()), (code, word));
         assert_eq!(serde_json::to_string(&b).unwrap(), format!("\"{word}\""));
     }
@@ -480,8 +498,21 @@ fn openfoam_reads_the_file_and_checkmesh_agrees() {
     }
     let scratch = Scratch(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("sm-fluent-conf-{}", std::process::id())));
     let mut alloc = SerialAlloc::new();
-    let brick = MeshFixture { name: "brick", mesh: hex_block([4, 3, 2], [0.25, 0.5, 0.125], &mut alloc).unwrap(), cell_volumes: vec![0.25 * 0.5 * 0.125; 24], volume: 0.0, area: 0.0, boundary_faces: 0 };
-    let cases: Vec<MeshFixture> = vec![brick, mixed_transition().unwrap(), dual_patch().unwrap(), hexagonal_prism(1.0, 2.0).unwrap(), truncated_octahedron().unwrap()];
+    let brick = MeshFixture {
+        name: "brick",
+        mesh: hex_block([4, 3, 2], [0.25, 0.5, 0.125], &mut alloc).unwrap(),
+        cell_volumes: vec![0.25 * 0.5 * 0.125; 24],
+        volume: 0.0,
+        area: 0.0,
+        boundary_faces: 0,
+    };
+    let cases: Vec<MeshFixture> = vec![
+        brick,
+        mixed_transition().unwrap(),
+        dual_patch().unwrap(),
+        hexagonal_prism(1.0, 2.0).unwrap(),
+        truncated_octahedron().unwrap(),
+    ];
     let run = |case: &std::path::Path, name: &str, text: &str| -> String {
         let dir = case.join(name);
         std::fs::create_dir_all(dir.join("system")).unwrap();
@@ -514,7 +545,11 @@ fn openfoam_reads_the_file_and_checkmesh_agrees() {
         let starred: Vec<&str> = log.lines().filter(|l| l.trim_start().starts_with("***")).collect();
         let heuristics = ["Cells with small determinant", "Concave cells"];
         assert!(starred.iter().all(|l| heuristics.iter().any(|h| l.contains(h))), "{}: checkMesh findings {starred:?}:\n{log}", f.name);
-        assert!(log.contains("Boundary openness") && log.contains(" OK.\n    Max cell openness") && log.contains("Cell volumes OK."), "{}:\n{log}", f.name);
+        assert!(
+            log.contains("Boundary openness") && log.contains(" OK.\n    Max cell openness") && log.contains("Cell volumes OK."),
+            "{}:\n{log}",
+            f.name
+        );
         assert!(!log.contains("incorrectly oriented") && !log.contains("negative"), "{}:\n{log}", f.name);
         // The zone files carry OpenFOAM's own `meta` entries, which our strict parser refuses;
         // the zone names are checked on the text, then the files are set aside.
@@ -544,7 +579,8 @@ fn openfoam_reads_the_file_and_checkmesh_agrees() {
         .lines()
         .map(|l| {
             let t: Vec<&str> = l.split_whitespace().collect();
-            if t.len() >= 5 && t.iter().all(|x| x.chars().all(|c| c.is_ascii_hexdigit())) && l.starts_with(|c: char| c.is_ascii_hexdigit()) {
+            if t.len() >= 5 && t.iter().all(|x| x.chars().all(|c| c.is_ascii_hexdigit())) && l.starts_with(|c: char| c.is_ascii_hexdigit())
+            {
                 let (nodes, cells) = t.split_at(t.len() - 2);
                 if cells[1] == "0" {
                     format!("{} {} {}", nodes.iter().rev().cloned().collect::<Vec<_>>().join(" "), cells[0], cells[1])
@@ -562,9 +598,17 @@ fn openfoam_reads_the_file_and_checkmesh_agrees() {
 }
 
 fn unsafe_free_uid() -> String {
-    std::process::Command::new("id").arg("-u").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned()).unwrap_or_else(|_| "1000".into())
+    std::process::Command::new("id")
+        .arg("-u")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .unwrap_or_else(|_| "1000".into())
 }
 
 fn unsafe_free_gid() -> String {
-    std::process::Command::new("id").arg("-g").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned()).unwrap_or_else(|_| "1000".into())
+    std::process::Command::new("id")
+        .arg("-g")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .unwrap_or_else(|_| "1000".into())
 }

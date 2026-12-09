@@ -7,21 +7,6 @@ use sm_rt_api::{BoundarySpec, CellId, FacetInput, RegionId, RtError, Scratch, St
 use sm_testkit::surf3::{icosphere, polyhedron_volume};
 use sm_topo_api::Region;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
     dot(sub(a, b), sub(a, b)).sqrt()
 }
@@ -150,7 +135,13 @@ fn acc07_locate_agrees_with_winding_number() {
             skipped += 1;
             continue;
         }
-        let want = if wi.round() == 1.0 { Some(0) } else if wo.round() == 1.0 { Some(1) } else { None };
+        let want = if wi.round() == 1.0 {
+            Some(0)
+        } else if wo.round() == 1.0 {
+            Some(1)
+        } else {
+            None
+        };
         let loc = t.locate(p3(p), None, None, &mut sc).unwrap();
         match want {
             Some(k) => {
@@ -288,7 +279,10 @@ fn acc05_cauchy_hex_block_and_truncated_octahedron() {
     use sm_mesh_api::{MeshRead, SerialAlloc};
     let mesh = hex_block([10; 3], [1.0; 3], &mut SerialAlloc::new()).unwrap();
     let to = sm_testkit::meshes::truncated_octahedron().unwrap();
-    for (name, m, v, s) in [("cauchy_hex_block", &mesh as &dyn MeshRead, 1000.0, 600.0), ("cauchy_truncated_octahedron", &to.mesh as &dyn MeshRead, to.volume, to.area)] {
+    for (name, m, v, s) in [
+        ("cauchy_hex_block", &mesh as &dyn MeshRead, 1000.0, 600.0),
+        ("cauchy_truncated_octahedron", &to.mesh as &dyn MeshRead, to.volume, to.area),
+    ] {
         let t = build_mesh_tracker(m, &vacuum(), &opts_fail());
         let b = t.bounds();
         let (lo, hi) = ([b.lo.x, b.lo.y, b.lo.z], [b.hi.x, b.hi.y, b.hi.z]);
@@ -331,7 +325,10 @@ fn scope4_disjoint_bodies_are_connected_through_the_complement() {
     assert!((seen[2].1 - 0.8).abs() < 1e-12 && seen[2].0 == CellId::new(1));
     assert_eq!(seen[3].0, CellId::COMPLEMENT);
     // An explicit rule on a face still claims it.
-    let spec = BoundarySpec::new(sm_rt_api::BoundaryDef::Respond(sm_rt_api::ResponseKind::Vacuum), vec![(sm_rt_api::BoundarySelector::Entity(ent(sm_core::EntityKind::TopoFace, 1)), sm_rt_api::BoundaryDef::Reflect)]);
+    let spec = BoundarySpec::new(
+        sm_rt_api::BoundaryDef::Respond(sm_rt_api::ResponseKind::Vacuum),
+        vec![(sm_rt_api::BoundarySelector::Entity(ent(sm_core::EntityKind::TopoFace, 1)), sm_rt_api::BoundaryDef::Reflect)],
+    );
     use sm_rt_api::TrackerBuilder;
     let t = sm_rt::MeshTrackerBuilder.build(&sm_rt_api::BuildInput::Facets(&f, &spec), &opts_fail()).unwrap().0;
     let mut st = t.init_state(Point3::new(0.1, 0.1, 0.1), v3([1.0, 0.0, 0.0]), None, &mut sc).unwrap();

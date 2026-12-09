@@ -24,18 +24,11 @@ fn first_edge(s: &Session) -> EntityId {
 }
 
 fn request(s: &Session, id: EntityId) -> Option<Firm<IntervalRequest>> {
-    s.state()
-        .layer::<IntentLayer>()
-        .and_then(|l| l.intent().entities.get(&id).and_then(|e| e.intervals))
+    s.state().layer::<IntentLayer>().and_then(|l| l.intent().entities.get(&id).and_then(|e| e.intervals))
 }
 
 fn intervals(s: &mut Session, t: EntityId, count: u32, firmness: &str) {
-    run_json(
-        s,
-        "mesh.intervals",
-        json!({"targets": [t.to_string()], "count": count, "firmness": firmness}),
-    )
-    .expect("intervals");
+    run_json(s, "mesh.intervals", json!({"targets": [t.to_string()], "count": count, "firmness": firmness})).expect("intervals");
 }
 
 #[test]
@@ -50,10 +43,7 @@ fn a_later_equally_firm_face_request_is_written_on_the_edge_it_overrides() {
     intervals(&mut s, face(1), 5, "soft");
     intervals(&mut s, e, 3, "soft");
     assert_eq!(request(&s, e), Some(Firm::soft(IntervalRequest::Count(3))));
-    assert_eq!(
-        request(&s, face(1)),
-        Some(Firm::soft(IntervalRequest::Count(5)))
-    );
+    assert_eq!(request(&s, face(1)), Some(Firm::soft(IntervalRequest::Count(5))));
 }
 
 #[test]
@@ -67,10 +57,7 @@ fn a_firmer_request_is_never_overridden_and_nothing_is_written_for_it() {
     let mut s = session_with(RequestCascade::Firmness);
     intervals(&mut s, face(1), 5, "hard");
     intervals(&mut s, e, 3, "soft");
-    assert_eq!(
-        request(&s, face(1)),
-        Some(Firm::hard(IntervalRequest::Count(5)))
-    );
+    assert_eq!(request(&s, face(1)), Some(Firm::hard(IntervalRequest::Count(5))));
 }
 
 #[test]
@@ -89,10 +76,7 @@ fn the_level_cascade_stores_requests_as_given() {
     intervals(&mut s, e, 3, "soft");
     intervals(&mut s, face(1), 5, "soft");
     assert_eq!(request(&s, e), Some(Firm::soft(IntervalRequest::Count(3))));
-    assert_eq!(
-        request(&s, face(1)),
-        Some(Firm::soft(IntervalRequest::Count(5)))
-    );
+    assert_eq!(request(&s, face(1)), Some(Firm::soft(IntervalRequest::Count(5))));
 }
 
 #[test]
@@ -104,12 +88,7 @@ fn the_same_request_on_neighbouring_volumes_writes_no_edge_rows() {
     let vols = d.outputs.get("volumes").cloned().expect("volumes");
     assert_eq!(vols.len(), 2);
     for v in vols {
-        run_json(
-            &mut s,
-            "mesh.size",
-            json!({"targets": [v.to_string()], "size": 1.0}),
-        )
-        .expect("size");
+        run_json(&mut s, "mesh.size", json!({"targets": [v.to_string()], "size": 1.0})).expect("size");
     }
     let l = s.state().layer::<IntentLayer>().expect("intent");
     assert_eq!(l.intent().entities.len(), 2, "{:?}", l.intent().entities.keys());

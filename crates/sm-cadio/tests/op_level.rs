@@ -14,7 +14,18 @@ use sm_op_api::{ApplyError, DerivedCache, OpError, OpRecord, Plugin, QuietContro
 use sm_topo_api::Dim;
 
 fn op(source: Source) -> ImportStep {
-    ImportStep { source, name: None, to_unit: None, assume_unit: None, weld_tol: None, solids: None, sheets: None, check: None, attributes: None, repair: None }
+    ImportStep {
+        source,
+        name: None,
+        to_unit: None,
+        assume_unit: None,
+        weld_tol: None,
+        solids: None,
+        sheets: None,
+        check: None,
+        attributes: None,
+        repair: None,
+    }
 }
 
 fn store() -> Arc<MemoryInputStore> {
@@ -92,7 +103,13 @@ fn delta_lists_topology_ids_ascending_and_outputs_match_the_roles() {
     assert_eq!(d.created.len(), 8 + 12 + 6 + 1 + 1);
     let roles: Vec<&str> = d.outputs.keys().map(String::as_str).collect();
     assert_eq!(roles, ["bodies", "edges", "faces", "vertices", "volumes"]);
-    let kinds = [("bodies", EntityKind::TopoBody), ("edges", EntityKind::TopoEdge), ("faces", EntityKind::TopoFace), ("vertices", EntityKind::TopoVertex), ("volumes", EntityKind::TopoVolume)];
+    let kinds = [
+        ("bodies", EntityKind::TopoBody),
+        ("edges", EntityKind::TopoEdge),
+        ("faces", EntityKind::TopoFace),
+        ("vertices", EntityKind::TopoVertex),
+        ("volumes", EntityKind::TopoVolume),
+    ];
     let mut union = Vec::new();
     for (role, kind) in kinds {
         let ids = &d.outputs[role];
@@ -178,7 +195,8 @@ fn failures_are_invalid_and_leave_the_state_untouched() {
 
 #[test]
 fn a_missing_input_service_is_reported_only_for_sha256_sources() {
-    let engine = sm_op_api::Engine::new(Arc::new(registry(cell_complex)), sm_op_api::Services::new(), Arc::new(DerivedCache::default())).expect("engine");
+    let engine = sm_op_api::Engine::new(Arc::new(registry(cell_complex)), sm_op_api::Services::new(), Arc::new(DerivedCache::default()))
+        .expect("engine");
     let mut s = Session::new(engine);
     run(&mut s, &op(Source::inline(&data("brick_2x3x4.stp")))).expect("inline needs no service");
     let e = run(&mut s, &op(Source::sha256("0".repeat(64)))).expect_err("no service");
@@ -215,7 +233,11 @@ fn units_are_converted_reported_and_defaulted() {
     // A file without units: assumed mm (the default) with a warning.
     let mut s = session(cell_complex, store());
     let (_, d) = run(&mut s, &op(Source::inline(&bad("no_units.stp")))).expect("assumed mm");
-    assert!(d.diagnostics.iter().any(|x| x.code == "step.units" && x.severity == sm_op_api::Severity::Warning && x.message.contains("assuming mm")));
+    assert!(
+        d.diagnostics
+            .iter()
+            .any(|x| x.code == "step.units" && x.severity == sm_op_api::Severity::Warning && x.message.contains("assuming mm"))
+    );
     let mut s = session(cell_complex, store());
     let mut o = op(Source::inline(&bad("no_units.stp")));
     o.assume_unit = Some(LengthUnit::In);
@@ -279,7 +301,11 @@ fn the_query_reports_each_fixture() {
         ("sphere_occ", sm_testkit::step::SPHERE_R3.bytes.to_vec(), vec![(1, 1, 0, 1, &[("sphere", 1)])]),
         ("box_fillet1", sm_testkit::step::BOX_FILLET1.bytes.to_vec(), vec![(7, 1, 15, 10, &[("cylinder", 1), ("plane", 6)])]),
         ("loft", sm_testkit::step::LOFT_BSPLINE.bytes.to_vec(), vec![(3, 1, 3, 2, &[("nurbs", 1), ("plane", 2)])]),
-        ("w3a", sm_testkit::w3a::STEP.to_vec(), vec![(8, 1, 18, 12, &[("plane", 8)]), (5, 1, 9, 6, &[("plane", 5)]), (6, 1, 12, 8, &[("plane", 6)])]),
+        (
+            "w3a",
+            sm_testkit::w3a::STEP.to_vec(),
+            vec![(8, 1, 18, 12, &[("plane", 8)]), (5, 1, 9, 6, &[("plane", 5)]), (6, 1, 12, 8, &[("plane", 6)])],
+        ),
     ];
     for (name, bytes, rows) in cases {
         for src in [Source::inline(&bytes), Source::sha256(st.put(&bytes).sha256)] {
@@ -292,7 +318,12 @@ fn the_query_reports_each_fixture() {
                 let want: std::collections::BTreeMap<String, usize> = kinds.iter().map(|(k, c)| ((*k).to_owned(), *c)).collect();
                 assert_eq!(got.surface_kinds, want, "{name}");
             }
-            assert_eq!(info.length_unit.as_deref().map(|u| u.contains("metre") || u.contains("inch")), Some(true), "{name}: {:?}", info.length_unit);
+            assert_eq!(
+                info.length_unit.as_deref().map(|u| u.contains("metre") || u.contains("inch")),
+                Some(true),
+                "{name}: {:?}",
+                info.length_unit
+            );
             assert!(info.unsupported.iter().all(|u| u.entity != "PLANE"), "{name}");
         }
     }
@@ -322,9 +353,13 @@ fn the_query_fails_cleanly_and_never_changes_the_state() {
     let s = session(cell_complex, store());
     let before = s.state().hash();
     let q = QuietControl::new();
-    let e = s.engine().run_query(s.state(), "cad.step_info", &json!({"source": {"sha256": "0".repeat(64)}}), &q.control()).expect_err("missing blob");
+    let e = s
+        .engine()
+        .run_query(s.state(), "cad.step_info", &json!({"source": {"sha256": "0".repeat(64)}}), &q.control())
+        .expect_err("missing blob");
     assert!(e.to_string().contains("step.input_missing"), "{e}");
-    let e = s.engine().run_query(s.state(), "cad.step_info", &json!({"source": {"inline": "aGVsbG8="}}), &q.control()).expect_err("not step");
+    let e =
+        s.engine().run_query(s.state(), "cad.step_info", &json!({"source": {"inline": "aGVsbG8="}}), &q.control()).expect_err("not step");
     assert!(e.to_string().contains("step.syntax"), "{e}");
     assert_eq!(s.state().hash(), before);
 }
@@ -333,7 +368,12 @@ fn the_query_fails_cleanly_and_never_changes_the_state() {
 fn json_records_decode_and_reject_paths_and_unknown_fields() {
     let s = session(cell_complex, store());
     let reg = s.engine().registry();
-    let good = OpRecord::new("model.import_step", 1, json!({"source": {"sha256": "a".repeat(64)}, "to_unit": "mm", "weld_tol": 1e-5, "solids": [0, 1], "check": false})).expect("record");
+    let good = OpRecord::new(
+        "model.import_step",
+        1,
+        json!({"source": {"sha256": "a".repeat(64)}, "to_unit": "mm", "weld_tol": 1e-5, "solids": [0, 1], "check": false}),
+    )
+    .expect("record");
     let decoded = reg.decode(&good).expect("decodes");
     let enc = decoded.encode().expect("encode");
     assert_eq!(enc["to_unit"], "mm");
@@ -359,7 +399,11 @@ fn s4_sheets_and_faceted_solids_through_the_op_and_the_query() {
     let mut s = session(cell_complex, store());
     let (_, d) = run(&mut s, &op(Source::inline(&data("brick_faceted_dup.stp")))).expect("faceted");
     assert!(rel(volume(model(&s).topo(), d.outputs["volumes"][0]), 24.0) <= 1e-9);
-    let info: StepInfo = serde_json::from_value(common_query(&s, json!({"source": serde_json::to_value(Source::inline(&data("brick_faceted.stp"))).expect("source")}))).expect("info");
+    let info: StepInfo = serde_json::from_value(common_query(
+        &s,
+        json!({"source": serde_json::to_value(Source::inline(&data("brick_faceted.stp"))).expect("source")}),
+    ))
+    .expect("info");
     assert_eq!((info.solids[0].kind.as_str(), info.solids[0].faces, info.solids[0].edges, info.solids[0].vertices), ("faceted", 6, 12, 8));
     assert!(info.unsupported.is_empty());
     // Sheets: refused by default (nothing to import), imported on request without volumes.

@@ -7,6 +7,7 @@ use super::PaveError;
 use super::cdt::NONE;
 use super::front::Mesher;
 use super::metric::Ord64;
+use sm_fmath::FMath;
 use sm_math::{Sign, orient2d};
 use std::collections::VecDeque;
 
@@ -42,7 +43,17 @@ struct Blossom<'a> {
 impl<'a> Blossom<'a> {
     fn new(g: &'a Graph, floor: f64, mate: &'a mut Vec<u32>) -> Self {
         let n = mate.len();
-        Blossom { g, floor, mate, p: vec![NONE; n], base: (0..n as u32).collect(), used: vec![false; n], blossom: vec![false; n], mark: vec![false; n], touched: Vec::new() }
+        Blossom {
+            g,
+            floor,
+            mate,
+            p: vec![NONE; n],
+            base: (0..n as u32).collect(),
+            used: vec![false; n],
+            blossom: vec![false; n],
+            mark: vec![false; n],
+            touched: Vec::new(),
+        }
     }
 
     fn lca(&mut self, a: u32, b: u32) -> u32 {
@@ -213,7 +224,7 @@ fn candidate(m: &Mesher<'_>, t: u32, slot: usize, u: u32) -> Option<(f64, f64, [
         let (p0, p1, p2) = (c[(k + 3) % 4], c[k], c[(k + 1) % 4]);
         let e1 = [p1[0] - p0[0], p1[1] - p0[1]];
         let e2 = [p2[0] - p1[0], p2[1] - p1[1]];
-        let (l1, l2) = (e1[0].hypot(e1[1]), e2[0].hypot(e2[1]));
+        let (l1, l2) = (e1[0].fm_hypot(e1[1]), e2[0].fm_hypot(e2[1]));
         let s = (e1[0] * e2[1] - e1[1] * e2[0]) / (l1 * l2);
         min_sine = min_sine.min(s);
         lmin = lmin.min(l2);

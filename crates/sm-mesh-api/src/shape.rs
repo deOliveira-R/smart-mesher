@@ -70,30 +70,11 @@ impl FaceShape {
 }
 
 const TET_FACES: &[&[u8]] = &[&[0, 2, 1], &[0, 1, 3], &[1, 2, 3], &[2, 0, 3]];
-const HEX_FACES: &[&[u8]] = &[
-    &[0, 3, 2, 1],
-    &[4, 5, 6, 7],
-    &[0, 1, 5, 4],
-    &[1, 2, 6, 5],
-    &[2, 3, 7, 6],
-    &[3, 0, 4, 7],
-];
-const WEDGE_FACES: &[&[u8]] = &[
-    &[0, 2, 1],
-    &[3, 4, 5],
-    &[0, 1, 4, 3],
-    &[1, 2, 5, 4],
-    &[2, 0, 3, 5],
-];
+const HEX_FACES: &[&[u8]] = &[&[0, 3, 2, 1], &[4, 5, 6, 7], &[0, 1, 5, 4], &[1, 2, 6, 5], &[2, 3, 7, 6], &[3, 0, 4, 7]];
+const WEDGE_FACES: &[&[u8]] = &[&[0, 2, 1], &[3, 4, 5], &[0, 1, 4, 3], &[1, 2, 5, 4], &[2, 0, 3, 5]];
 const TRI_EDGES: &[&[u8]] = &[&[0, 1], &[1, 2], &[2, 0]];
 const QUAD_EDGES: &[&[u8]] = &[&[0, 1], &[1, 2], &[2, 3], &[3, 0]];
-const PYR_FACES: &[&[u8]] = &[
-    &[0, 3, 2, 1],
-    &[0, 1, 4],
-    &[1, 2, 4],
-    &[2, 3, 4],
-    &[3, 0, 4],
-];
+const PYR_FACES: &[&[u8]] = &[&[0, 3, 2, 1], &[0, 1, 4], &[1, 2, 4], &[2, 3, 4], &[3, 0, 4]];
 
 impl CellShape {
     /// Frozen code table: `Tet=0, Hex=1, Wedge=2, Pyramid=3, Polyhedron=4, Tri=5, Quad=6,
@@ -235,41 +216,9 @@ impl CellShape {
     pub const fn local_edges(self) -> &'static [[u8; 2]] {
         match self {
             CellShape::Tet => &[[0, 1], [1, 2], [2, 0], [3, 0], [3, 2], [3, 1]],
-            CellShape::Hex => &[
-                [0, 1],
-                [0, 3],
-                [0, 4],
-                [1, 2],
-                [1, 5],
-                [2, 3],
-                [2, 6],
-                [3, 7],
-                [4, 5],
-                [4, 7],
-                [5, 6],
-                [6, 7],
-            ],
-            CellShape::Wedge => &[
-                [0, 1],
-                [0, 2],
-                [0, 3],
-                [1, 2],
-                [1, 4],
-                [2, 5],
-                [3, 4],
-                [3, 5],
-                [4, 5],
-            ],
-            CellShape::Pyramid => &[
-                [0, 1],
-                [0, 3],
-                [0, 4],
-                [1, 2],
-                [1, 4],
-                [2, 3],
-                [2, 4],
-                [3, 4],
-            ],
+            CellShape::Hex => &[[0, 1], [0, 3], [0, 4], [1, 2], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 7], [5, 6], [6, 7]],
+            CellShape::Wedge => &[[0, 1], [0, 2], [0, 3], [1, 2], [1, 4], [2, 5], [3, 4], [3, 5], [4, 5]],
+            CellShape::Pyramid => &[[0, 1], [0, 3], [0, 4], [1, 2], [1, 4], [2, 3], [2, 4], [3, 4]],
             CellShape::Tri => &[[0, 1], [1, 2], [2, 0]],
             CellShape::Quad => &[[0, 1], [1, 2], [2, 3], [3, 0]],
             CellShape::Polyhedron | CellShape::Polygon => &[],
@@ -280,14 +229,7 @@ impl CellShape {
     /// nodes. Triangular faces carry no node at degree 2.
     pub const fn local_quads(self) -> &'static [[u8; 4]] {
         match self {
-            CellShape::Hex => &[
-                [0, 3, 2, 1],
-                [0, 1, 5, 4],
-                [0, 4, 7, 3],
-                [1, 2, 6, 5],
-                [2, 3, 7, 6],
-                [4, 5, 6, 7],
-            ],
+            CellShape::Hex => &[[0, 3, 2, 1], [0, 1, 5, 4], [0, 4, 7, 3], [1, 2, 6, 5], [2, 3, 7, 6], [4, 5, 6, 7]],
             CellShape::Wedge => &[[0, 1, 4, 3], [0, 2, 5, 3], [1, 2, 5, 4]],
             CellShape::Pyramid => &[[0, 3, 2, 1]],
             CellShape::Quad => &[[0, 1, 2, 3]],
@@ -305,8 +247,7 @@ impl CellShape {
 pub fn derive_corners(shape: CellShape, loops: &[&[VertexIx]]) -> Option<SmallVec<[VertexIx; 8]>> {
     if shape.dim() == MeshDim::Two {
         let cyc = polygon_cycle(loops)?;
-        return (CellShape::from_corner_count_in(MeshDim::Two, cyc.len()) == Some(shape))
-            .then_some(cyc);
+        return (CellShape::from_corner_count_in(MeshDim::Two, cyc.len()) == Some(shape)).then_some(cyc);
     }
     let n = shape.vertex_count()?;
     let tf = shape.local_faces();
@@ -317,10 +258,7 @@ pub fn derive_corners(shape: CellShape, loops: &[&[VertexIx]]) -> Option<SmallVe
             for (i, &l) in t0.iter().enumerate() {
                 map[l as usize] = Some(g[(i + r) % g.len()]);
             }
-            if propagate(&mut map, tf, loops)
-                && map[..n].iter().all(Option::is_some)
-                && verify(&map, tf, loops)
-            {
+            if propagate(&mut map, tf, loops) && map[..n].iter().all(Option::is_some) && verify(&map, tf, loops) {
                 return Some(map[..n].iter().map(|v| v.unwrap_or_default()).collect());
             }
         }
@@ -336,8 +274,7 @@ pub fn polygon_cycle(directed: &[&[VertexIx]]) -> Option<SmallVec<[VertexIx; 8]>
     if n < 3 || directed.iter().any(|d| d.len() != 2 || d[0] == d[1]) {
         return None;
     }
-    let mut tails: SmallVec<[(VertexIx, VertexIx); 8]> =
-        directed.iter().map(|d| (d[0], d[1])).collect();
+    let mut tails: SmallVec<[(VertexIx, VertexIx); 8]> = directed.iter().map(|d| (d[0], d[1])).collect();
     tails.sort_unstable();
     if tails.windows(2).any(|w| w[0].0 == w[1].0) {
         return None;
@@ -369,15 +306,9 @@ fn propagate(map: &mut [Option<VertexIx>; 8], tf: &[&[u8]], loops: &[&[VertexIx]
                     continue;
                 };
                 // The neighbour face of the cell traverses (ma -> mb) in its outward loop.
-                let hit = loops.iter().find_map(|g| {
-                    (g.len() == k)
-                        .then(|| {
-                            (0..k)
-                                .find(|&p| g[p] == ma && g[(p + 1) % k] == mb)
-                                .map(|p| (*g, p))
-                        })
-                        .flatten()
-                });
+                let hit = loops
+                    .iter()
+                    .find_map(|g| (g.len() == k).then(|| (0..k).find(|&p| g[p] == ma && g[(p + 1) % k] == mb).map(|p| (*g, p))).flatten());
                 let Some((g, p)) = hit else { continue };
                 for i in 0..k {
                     let v = g[(p + k - ia + i) % k];
@@ -406,13 +337,8 @@ fn verify(map: &[Option<VertexIx>; 8], tf: &[&[u8]], loops: &[&[VertexIx]]) -> b
         return false;
     }
     tf.iter().all(|t| {
-        let want: SmallVec<[VertexIx; 4]> = t
-            .iter()
-            .map(|&l| map[l as usize].unwrap_or_default())
-            .collect();
-        loops
-            .iter()
-            .any(|g| loop_relation(&want, g) == Some(LoopRelation::Same))
+        let want: SmallVec<[VertexIx; 4]> = t.iter().map(|&l| map[l as usize].unwrap_or_default()).collect();
+        loops.iter().any(|g| loop_relation(&want, g) == Some(LoopRelation::Same))
     })
 }
 

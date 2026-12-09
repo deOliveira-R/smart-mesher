@@ -41,6 +41,8 @@
 //! Vertex numbering is fixed (vertices, edge interiors in id order, then per-face points in face
 //! id order) and every parallel stage collects in input order, so the output is byte-identical
 //! for any thread count.
+// display tessellation (f32, not hashed): not hash-reachable, platform libm is fine here (see clippy.toml).
+#![allow(clippy::disallowed_methods)]
 
 mod earcut;
 mod edges;

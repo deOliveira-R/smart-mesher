@@ -4,8 +4,8 @@
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::{
-    CellIx, Classification, FaceIx, FaceKind, LevelMap, MeshBuild, MeshDim, MeshEdit, MeshEntityRef, MeshRead, PointIx,
-    SerialAlloc, SetMembers, VertexIx, validate,
+    CellIx, Classification, FaceIx, FaceKind, LevelMap, MeshBuild, MeshDim, MeshEdit, MeshEntityRef, MeshRead, PointIx, SerialAlloc,
+    SetMembers, VertexIx, validate,
 };
 use sm_modify::refine;
 

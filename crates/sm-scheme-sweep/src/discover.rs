@@ -57,16 +57,9 @@ impl Columns {
     }
 
     /// `(source vertex, target vertex)` of the columns that start on the vertices of `face`.
-    pub fn face_vertex_map(
-        &self,
-        t: &dyn TopologyView,
-        face: EntityId,
-    ) -> Vec<(EntityId, EntityId)> {
+    pub fn face_vertex_map(&self, t: &dyn TopologyView, face: EntityId) -> Vec<(EntityId, EntityId)> {
         let vs = face_vertices(t, face);
-        self.vertex_map(t)
-            .into_iter()
-            .filter(|(a, _)| vs.binary_search(a).is_ok())
-            .collect()
+        self.vertex_map(t).into_iter().filter(|(a, _)| vs.binary_search(a).is_ok()).collect()
     }
 
     /// The end (target) vertex of a column.
@@ -78,10 +71,7 @@ impl Columns {
 
     /// `(source vertex, target vertex)` for every column, ascending by source.
     pub fn vertex_map(&self, t: &dyn TopologyView) -> Vec<(EntityId, EntityId)> {
-        self.columns
-            .iter()
-            .filter_map(|c| Some((c.vertex, self.end_vertex(t, c)?)))
-            .collect()
+        self.columns.iter().filter_map(|c| Some((c.vertex, self.end_vertex(t, c)?))).collect()
     }
 }
 
@@ -100,13 +90,7 @@ fn face_vertices(t: &dyn TopologyView, f: EntityId) -> Vec<EntityId> {
 
 /// Number of real (non-pole) coedges of the loops of `f`.
 fn coedge_count(t: &dyn TopologyView, f: EntityId) -> usize {
-    t.loops(f)
-        .map(|lp| {
-            lp.keys()
-                .filter(|k| !t.flags(k.edge).contains(CellFlags::DEGENERATE))
-                .count()
-        })
-        .sum()
+    t.loops(f).map(|lp| lp.keys().filter(|k| !t.flags(k.edge).contains(CellFlags::DEGENERATE)).count()).sum()
 }
 
 /// Work counters for tests (feature `test-hooks`): how often the full column walk ran.
@@ -136,11 +120,7 @@ pub(crate) fn prefilter(vs: &[EntityId], vg: &[EntityId]) -> Result<(), SweepErr
         return Err(no("source and target share a vertex"));
     }
     if vs.len() != vg.len() {
-        return Err(no(format!(
-            "source has {} vertices, target {} (many-to-one sweeps are not supported)",
-            vs.len(),
-            vg.len()
-        )));
+        return Err(no(format!("source has {} vertices, target {} (many-to-one sweeps are not supported)", vs.len(), vg.len())));
     }
     Ok(())
 }
@@ -223,11 +203,8 @@ pub fn discover_column_sets(
         )));
     }
     let (source, target) = (sources[0], targets[0]);
-    let interfaces_set: BTreeSet<EntityId> = all
-        .iter()
-        .copied()
-        .filter(|f| members.iter().filter(|m| m.1.contains(f)).count() >= 2)
-        .collect();
+    let interfaces_set: BTreeSet<EntityId> =
+        all.iter().copied().filter(|f| members.iter().filter(|m| m.1.contains(f)).count() >= 2).collect();
     let union_vertices = |fs: &[EntityId]| {
         let mut v: Vec<EntityId> = fs.iter().flat_map(|f| face_vertices(t, *f)).collect();
         v.sort_unstable();
@@ -239,25 +216,19 @@ pub fn discover_column_sets(
         if sources.len() == 1 {
             e
         } else {
-            no(format!(
-                "source faces {sources:?} against target faces {targets:?}: {e}; there is no face-to-face correspondence"
-            ))
+            no(format!("source faces {sources:?} against target faces {targets:?}: {e}; there is no face-to-face correspondence"))
         }
     })?;
     let mut excluded: BTreeSet<EntityId> = BTreeSet::new();
     for f in sources.iter().chain(&targets).chain(interfaces_set.iter()) {
         excluded.extend(t.face_edges(*f).iter().copied());
     }
-    let piece_edges: BTreeSet<EntityId> = all
-        .iter()
-        .flat_map(|f| t.face_edges(*f).iter().copied())
-        .collect();
+    let piece_edges: BTreeSet<EntityId> = all.iter().flat_map(|f| t.face_edges(*f).iter().copied()).collect();
     let pos = |v: EntityId| geom::vertex_point(t, v).map_err(|e| no(e.to_string()));
     let mut columns = Vec::with_capacity(vs.len());
     for &v in &vs {
         let mut path: Vec<(EntityId, bool)> = Vec::new();
-        let (mut cur, mut last, mut dir): (EntityId, Option<EntityId>, Option<Vector3>) =
-            (v, None, None);
+        let (mut cur, mut last, mut dir): (EntityId, Option<EntityId>, Option<Vector3>) = (v, None, None);
         for _ in 0..MAX_STEPS {
             if vg.contains(&cur) {
                 break;
@@ -292,17 +263,12 @@ pub fn discover_column_sets(
                     match best {
                         Some((dot, c)) if dot > STRAIGHT => c,
                         _ => {
-                            return Err(no(format!(
-                                "column at {v}: no straight continuation at {cur}"
-                            )));
+                            return Err(no(format!("column at {v}: no straight continuation at {cur}")));
                         }
                     }
                 }
                 _ => {
-                    return Err(no(format!(
-                        "vertex {cur} needs exactly one linking edge, found {}",
-                        cands.len()
-                    )));
+                    return Err(no(format!("vertex {cur} needs exactly one linking edge, found {}", cands.len())));
                 }
             };
             let (e, next) = pick;
@@ -334,27 +300,17 @@ pub fn discover_column_sets(
         return Err(no("columns have different lengths"));
     }
     let linking_of = |m: &(EntityId, Vec<EntityId>)| -> Vec<EntityId> {
-        m.1.iter()
-            .copied()
-            .filter(|f| !sources.contains(f) && !targets.contains(f) && !interfaces_set.contains(f))
-            .collect()
+        m.1.iter().copied().filter(|f| !sources.contains(f) && !targets.contains(f) && !interfaces_set.contains(f)).collect()
     };
     let mut step_member = Vec::with_capacity(steps);
     for j in 0..steps {
         let e = columns[0].path[j].0;
-        let ms: Vec<usize> = (0..members.len())
-            .filter(|&i| {
-                linking_of(&members[i])
-                    .iter()
-                    .any(|f| t.face_edges(*f).contains(&e))
-            })
-            .collect();
+        let ms: Vec<usize> =
+            (0..members.len()).filter(|&i| linking_of(&members[i]).iter().any(|f| t.face_edges(*f).contains(&e))).collect();
         match ms.as_slice() {
             [m] => step_member.push(*m),
             _ => {
-                return Err(no(format!(
-                    "step {j}: edge {e} does not belong to exactly one member"
-                )));
+                return Err(no(format!("step {j}: edge {e} does not belong to exactly one member")));
             }
         }
     }
@@ -367,28 +323,17 @@ pub fn discover_column_sets(
     if order.len() != members.len() {
         return Err(no("a member is not on the column"));
     }
-    let step_member: Vec<usize> = step_member
-        .iter()
-        .map(|m| order.iter().position(|o| o == m).unwrap_or(0))
-        .collect();
+    let step_member: Vec<usize> = step_member.iter().map(|m| order.iter().position(|o| o == m).unwrap_or(0)).collect();
     let mut interfaces = Vec::new();
     for w in order.windows(2) {
-        let shared: Vec<EntityId> = members[w[0]]
-            .1
-            .iter()
-            .copied()
-            .filter(|f| members[w[1]].1.contains(f))
-            .collect();
+        let shared: Vec<EntityId> = members[w[0]].1.iter().copied().filter(|f| members[w[1]].1.contains(f)).collect();
         match shared.as_slice() {
             [f] => interfaces.push(*f),
             _ => return Err(no("consecutive members must share exactly one face")),
         }
     }
-    let linking: Vec<EntityId> = all
-        .iter()
-        .copied()
-        .filter(|f| !sources.contains(f) && !targets.contains(f) && !interfaces_set.contains(f))
-        .collect();
+    let linking: Vec<EntityId> =
+        all.iter().copied().filter(|f| !sources.contains(f) && !targets.contains(f) && !interfaces_set.contains(f)).collect();
     // Face pairing: the ends of the columns of one source face are the vertices of one target.
     let mut pairs: Vec<[EntityId; 2]> = Vec::with_capacity(sources.len());
     if sources.len() == 1 {
@@ -408,11 +353,7 @@ pub fn discover_column_sets(
                 .collect();
             ends.sort_unstable();
             ends.dedup();
-            let hits: Vec<EntityId> = targets
-                .iter()
-                .copied()
-                .filter(|g| face_vertices(t, *g) == ends)
-                .collect();
+            let hits: Vec<EntityId> = targets.iter().copied().filter(|g| face_vertices(t, *g) == ends).collect();
             match hits.as_slice() {
                 [g] if !taken.contains(g) => {
                     taken.push(*g);
@@ -426,10 +367,7 @@ pub fn discover_column_sets(
             }
         }
     }
-    let column_edges: BTreeSet<EntityId> = columns
-        .iter()
-        .flat_map(|c| c.path.iter().map(|(e, _)| *e))
-        .collect();
+    let column_edges: BTreeSet<EntityId> = columns.iter().flat_map(|c| c.path.iter().map(|(e, _)| *e)).collect();
     for l in &linking {
         if coedge_count(t, *l) < 4 {
             return Err(no(format!("linking face {l} has fewer than four coedges")));
@@ -437,14 +375,9 @@ pub fn discover_column_sets(
         // A linking face must be a strip: one loop, and at least two column coedges
         // (a seam counts twice). Otherwise the pair is not a prism.
         if t.loops(*l).count() != 1 {
-            return Err(no(format!(
-                "linking face {l} has inner loops (not a strip)"
-            )));
+            return Err(no(format!("linking face {l} has inner loops (not a strip)")));
         }
-        let n = t
-            .coedges(*l)
-            .filter(|c| column_edges.contains(&c.key.edge))
-            .count();
+        let n = t.coedges(*l).filter(|c| column_edges.contains(&c.key.edge)).count();
         if n < 2 {
             return Err(no(format!("linking face {l} has {n} column coedges")));
         }

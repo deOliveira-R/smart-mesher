@@ -60,12 +60,7 @@ impl Default for ExodusOptions {
             faces_as_sidesets: true,
             write_node_num_map: false,
             polyhedra: true,
-            qa: vec![[
-                "smart-mesh".to_string(),
-                env!("CARGO_PKG_VERSION").to_string(),
-                "1970/01/01".to_string(),
-                "00:00:00".to_string(),
-            ]],
+            qa: vec![["smart-mesh".to_string(), env!("CARGO_PKG_VERSION").to_string(), "1970/01/01".to_string(), "00:00:00".to_string()]],
             info: Vec::new(),
             provenance: None,
         }

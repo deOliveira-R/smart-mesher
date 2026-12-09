@@ -91,7 +91,8 @@ fn flags_exactly_the_failing_cells() {
         (Profile::OpenFoam, Level::Fail, 2, true),
     ] {
         let want = expected(&reference, profile, rank, invalid);
-        let got: Vec<u32> = flagged_cells(&reference, profile, None, &Default::default(), level, invalid).unwrap().iter().map(|c| c.0).collect();
+        let got: Vec<u32> =
+            flagged_cells(&reference, profile, None, &Default::default(), level, invalid).unwrap().iter().map(|c| c.0).collect();
         assert_eq!(got, want, "{profile:?} {level:?} invalid={invalid}");
     }
     let n_fail = expected(&reference, Profile::Generic, 2, true).len();
@@ -195,7 +196,8 @@ fn mesh_defaults_to_the_only_mesh_and_lists_candidates() {
     assert!(e.contains("Mesh#1") && e.contains("Mesh#2"), "{e}");
     assert!(rig.json("mesh.flag_cells", json!({"name": "a", "mesh": "Mesh#2", "metrics": ["nope"]})).is_err());
     assert!(rig.json("mesh.flag_cells", json!({"name": "a", "mesh": "Mesh#2", "extra": 1})).is_err());
-    let (_, d) = rig.json("mesh.flag_cells", json!({"name": "a", "mesh": "Mesh#2", "level": "warn", "metrics": ["interpolation_weight"]})).unwrap();
+    let (_, d) =
+        rig.json("mesh.flag_cells", json!({"name": "a", "mesh": "Mesh#2", "level": "warn", "metrics": ["interpolation_weight"]})).unwrap();
     // Stretched pair: weight 1/3 is above the 0.2 warning limit: nothing flagged.
     assert_eq!(d.diagnostics[0].code, "diag.nothing_to_flag");
 }
@@ -206,14 +208,20 @@ fn thresholds_override_the_limits() {
     let metrics = [Ms::from_name("non_orthogonality").unwrap()];
     let none = flagged_cells(&m, Profile::Generic, Some(&metrics), &Default::default(), Level::Fail, true).unwrap();
     assert!(none.is_empty(), "45 degrees is within the generic limit");
-    let t = std::collections::BTreeMap::from([("non_orthogonality".to_string(), sm_diag::ThresholdOverride { warn: None, fail: Some(40.0) })]);
+    let t =
+        std::collections::BTreeMap::from([("non_orthogonality".to_string(), sm_diag::ThresholdOverride { warn: None, fail: Some(40.0) })]);
     let both = flagged_cells(&m, Profile::Generic, Some(&metrics), &t, Level::Fail, true).unwrap();
     assert_eq!(both.iter().map(|c| c.0).collect::<Vec<_>>(), [0, 1], "the shared face reaches both its cells");
     let bad = std::collections::BTreeMap::from([("volume".to_string(), sm_diag::ThresholdOverride { warn: None, fail: Some(1.0) })]);
     assert!(flagged_cells(&m, Profile::Generic, Some(&metrics), &bad, Level::Fail, true).is_err());
     // Through the op.
     let (mut rig, _) = Rig::with_pair("sheared");
-    let (_, d) = rig.json("mesh.flag_cells", json!({"name": "hot", "metrics": ["non_orthogonality"], "thresholds": {"non_orthogonality": {"fail": 40}}})).unwrap();
+    let (_, d) = rig
+        .json(
+            "mesh.flag_cells",
+            json!({"name": "hot", "metrics": ["non_orthogonality"], "thresholds": {"non_orthogonality": {"fail": 40}}}),
+        )
+        .unwrap();
     assert_eq!(d.outputs["set"].len(), 1);
 }
 

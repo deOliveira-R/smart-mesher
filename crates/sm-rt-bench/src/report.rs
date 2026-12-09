@@ -64,7 +64,10 @@ pub fn check_same_machine(files: &[ResultFile]) -> Result<()> {
 pub fn check_geometry(files: &[ResultFile]) -> Result<()> {
     for f in files {
         if let Some(r) = f.rows.iter().find(|r| r.tracker == CHALLENGER && r.geometry.is_empty()) {
-            return Err(BenchError::Fairness(format!("refusing {} row {}/{}/{}: empty `geometry` (re-run with a current adapter; the report cannot tell whether it is L3)", r.tracker, f.case, r.mode, r.workload)));
+            return Err(BenchError::Fairness(format!(
+                "refusing {} row {}/{}/{}: empty `geometry` (re-run with a current adapter; the report cannot tell whether it is L3)",
+                r.tracker, f.case, r.mode, r.workload
+            )));
         }
     }
     Ok(())
@@ -112,11 +115,36 @@ pub fn render_with_docker(files: &[ResultFile], vm: Option<&crate::result::Docke
     let mut out = String::new();
     let _ = writeln!(out, "# smrt-bench report\n");
     if env.smoke() {
-        let _ = writeln!(out, "> **SMOKE RESULT.** Produced on {}-{}, not on bare-metal Linux x86_64 with the performance governor ({}). It is a check that the harness runs, not a published table (ruling Q9).\n", env.os, env.arch, env.smoke_reasons().join("; "));
+        let _ = writeln!(
+            out,
+            "> **SMOKE RESULT.** Produced on {}-{}, not on bare-metal Linux x86_64 with the performance governor ({}). It is a check that the harness runs, not a published table (ruling Q9).\n",
+            env.os,
+            env.arch,
+            env.smoke_reasons().join("; ")
+        );
     }
-    let _ = writeln!(out, "Machine: {} ({} logical CPUs, governor {}), OS {}-{}, UTC day {}, machine id {}.\n", env.cpu_model, env.ncpu, env.governor, env.os, env.arch, env.day(), env.machine_id);
+    let _ = writeln!(
+        out,
+        "Machine: {} ({} logical CPUs, governor {}), OS {}-{}, UTC day {}, machine id {}.\n",
+        env.cpu_model,
+        env.ncpu,
+        env.governor,
+        env.os,
+        env.arch,
+        env.day(),
+        env.machine_id
+    );
     if let Some(v) = vm {
-        let _ = writeln!(out, "Docker VM: {} CPUs, {:.1} GiB memory, kernel {}, {} (server {}); container CPU line: {}. Competitor rows ran inside this VM, cores not pinned.\n", v.ncpu, v.mem_total_bytes as f64 / (1u64 << 30) as f64, v.kernel, v.operating_system, v.server_version, v.container_cpu);
+        let _ = writeln!(
+            out,
+            "Docker VM: {} CPUs, {:.1} GiB memory, kernel {}, {} (server {}); container CPU line: {}. Competitor rows ran inside this VM, cores not pinned.\n",
+            v.ncpu,
+            v.mem_total_bytes as f64 / (1u64 << 30) as f64,
+            v.kernel,
+            v.operating_system,
+            v.server_version,
+            v.container_cpu
+        );
     }
     let mut images: std::collections::BTreeMap<&str, &crate::result::ImageIdentity> = std::collections::BTreeMap::new();
     for f in files {
@@ -127,7 +155,17 @@ pub fn render_with_docker(files: &[ResultFile], vm: Option<&crate::result::Docke
     if !images.is_empty() {
         let _ = writeln!(out, "Images:\n");
         for (t, id) in &images {
-            let _ = writeln!(out, "- {t}: {} {}, base index sha256:{}, sources [{}], MOAB {}, conda lock sha256:{}, versions sha256:{}", id.image_id, id.platform, id.base_index_digest, id.source_commits.join("; "), if id.moab_version.is_empty() { "n/a" } else { &id.moab_version }, if id.conda_lock_sha256.is_empty() { "none" } else { &id.conda_lock_sha256 }, id.versions_sha256);
+            let _ = writeln!(
+                out,
+                "- {t}: {} {}, base index sha256:{}, sources [{}], MOAB {}, conda lock sha256:{}, versions sha256:{}",
+                id.image_id,
+                id.platform,
+                id.base_index_digest,
+                id.source_commits.join("; "),
+                if id.moab_version.is_empty() { "n/a" } else { &id.moab_version },
+                if id.conda_lock_sha256.is_empty() { "none" } else { &id.conda_lock_sha256 },
+                id.versions_sha256
+            );
         }
         out.push('\n');
     }
@@ -135,7 +173,10 @@ pub fn render_with_docker(files: &[ResultFile], vm: Option<&crate::result::Docke
     for case in &cases {
         let _ = writeln!(out, "## {case}\n");
         let cfiles: Vec<&ResultFile> = files.iter().filter(|f| f.case == *case).collect();
-        let _ = writeln!(out, "| tracker | mode | workload | threads | precision | rays/s median [min, max] | segments/track | ns/segment | steps/history | build s | structure bytes | lost | max chord err | seq. failures per 1e5 | agreement failed/checked (grazing) | determinism |");
+        let _ = writeln!(
+            out,
+            "| tracker | mode | workload | threads | precision | rays/s median [min, max] | segments/track | ns/segment | steps/history | build s | structure bytes | lost | max chord err | seq. failures per 1e5 | agreement failed/checked (grazing) | determinism |"
+        );
         let _ = writeln!(out, "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
         let mut seen: BTreeSet<&str> = BTreeSet::new();
         let mut poly_rows: Vec<(&ResultFile, &Row)> = Vec::new();
@@ -152,11 +193,15 @@ pub fn render_with_docker(files: &[ResultFile], vm: Option<&crate::result::Docke
                     continue;
                 }
                 let failed = disagrees(f, r);
-                let det = format!("{} {}", r.determinism.hash.get(..12).unwrap_or(""), match r.determinism.stable {
-                    Some(true) => "stable",
-                    Some(false) => "UNSTABLE",
-                    None => "not observed",
-                });
+                let det = format!(
+                    "{} {}",
+                    r.determinism.hash.get(..12).unwrap_or(""),
+                    match r.determinism.stable {
+                        Some(true) => "stable",
+                        Some(false) => "UNSTABLE",
+                        None => "not observed",
+                    }
+                );
                 let _ = writeln!(
                     out,
                     "| {} | {} | {} | {} | {} | {} | {:.3} | {:.1} | {:.3} | {:.3} | {} | {} | {:.3e} | {:.2} | {}/{} ({}) | {} |",
@@ -182,21 +227,60 @@ pub fn render_with_docker(files: &[ResultFile], vm: Option<&crate::result::Docke
             }
         }
         if !l3_rows.is_empty() {
-            let _ = writeln!(out, "\nL3 rows (stair-stepped tets, not the facet twin the baselines hold; never read by the verdict, VERDICT.md):\n");
-            let _ = writeln!(out, "| tracker | mode | workload | threads | precision | rays/s median [min, max] | build s | structure bytes | lost | agreement failed/checked (grazing) |");
+            let _ = writeln!(
+                out,
+                "\nL3 rows (stair-stepped tets, not the facet twin the baselines hold; never read by the verdict, VERDICT.md):\n"
+            );
+            let _ = writeln!(
+                out,
+                "| tracker | mode | workload | threads | precision | rays/s median [min, max] | build s | structure bytes | lost | agreement failed/checked (grazing) |"
+            );
             let _ = writeln!(out, "|---|---|---|---|---|---|---|---|---|---|");
             for (f, r) in l3_rows {
                 let failed = disagrees(f, r);
-                let _ = writeln!(out, "| {} | {} | {} | {} | {} | {} | {:.3} | {} | {} | {}/{} ({}) |", r.tracker, r.mode, r.workload, r.threads, r.precision, rate_cell(failed, &r.rays_per_s), r.build_s, r.structure_bytes, r.lost, r.agreement.failed, r.agreement.checked, r.agreement.grazing);
+                let _ = writeln!(
+                    out,
+                    "| {} | {} | {} | {} | {} | {} | {:.3} | {} | {} | {}/{} ({}) |",
+                    r.tracker,
+                    r.mode,
+                    r.workload,
+                    r.threads,
+                    r.precision,
+                    rate_cell(failed, &r.rays_per_s),
+                    r.build_s,
+                    r.structure_bytes,
+                    r.lost,
+                    r.agreement.failed,
+                    r.agreement.checked,
+                    r.agreement.grazing
+                );
             }
         }
         if !poly_rows.is_empty() {
             let _ = writeln!(out, "\nPolyhedral rows (different mesh, same geometry; never read by the verdict, ruling D6):\n");
-            let _ = writeln!(out, "| tracker | mode | workload | threads | precision | rays/s median [min, max] | build s | structure bytes | lost | agreement failed/checked (grazing) |");
+            let _ = writeln!(
+                out,
+                "| tracker | mode | workload | threads | precision | rays/s median [min, max] | build s | structure bytes | lost | agreement failed/checked (grazing) |"
+            );
             let _ = writeln!(out, "|---|---|---|---|---|---|---|---|---|---|");
             for (f, r) in poly_rows {
                 let failed = disagrees(f, r);
-                let _ = writeln!(out, "| {} | {} | {} | {} | {} | {} | {:.3} | {} | {} | {}/{} ({}) |", r.tracker, r.mode, r.workload, r.threads, r.precision, rate_cell(failed, &r.rays_per_s), r.build_s, r.structure_bytes, r.lost, r.agreement.failed, r.agreement.checked, r.agreement.grazing);
+                let _ = writeln!(
+                    out,
+                    "| {} | {} | {} | {} | {} | {} | {:.3} | {} | {} | {}/{} ({}) |",
+                    r.tracker,
+                    r.mode,
+                    r.workload,
+                    r.threads,
+                    r.precision,
+                    rate_cell(failed, &r.rays_per_s),
+                    r.build_s,
+                    r.structure_bytes,
+                    r.lost,
+                    r.agreement.failed,
+                    r.agreement.checked,
+                    r.agreement.grazing
+                );
             }
         }
         let partial: Vec<&String> = cfiles.iter().flat_map(|f| f.partial.iter()).collect();
@@ -385,7 +469,15 @@ pub fn verdicts(files: &[ResultFile], baseline: &str) -> Result<Vec<CellVerdict>
         rows.dedup_by_key(|(_, r)| r.threads);
         let bl = base.get(case).unwrap_or(&none);
         let (lo, hi) = (rows[0], rows[rows.len() - 1]);
-        let cell = |sign, qualifiers, detail: String| CellVerdict { case: case.into(), workload: workload.into(), mode: mode.into(), baseline: baseline.into(), sign, qualifiers, detail };
+        let cell = |sign, qualifiers, detail: String| CellVerdict {
+            case: case.into(),
+            workload: workload.into(),
+            mode: mode.into(),
+            baseline: baseline.into(),
+            sign,
+            qualifiers,
+            detail,
+        };
         if lo.1.threads != 1 || hi.1.threads == 1 {
             out.push(cell(Sign::Incomplete, vec![], "needs rows at 1 thread and at the full core count".into()));
             continue;
@@ -406,7 +498,10 @@ pub fn verdicts(files: &[ResultFile], baseline: &str) -> Result<Vec<CellVerdict>
         } else if pts.iter().all(|p| p.0 == Sign::Loss) {
             cell(Sign::Loss, vec![], pts[0].2.clone())
         } else {
-            let d = pts.iter().find(|p| p.0 == Sign::NoClaim).map_or_else(|| "win at one thread count and loss at the other".to_string(), |p| p.2.clone());
+            let d = pts
+                .iter()
+                .find(|p| p.0 == Sign::NoClaim)
+                .map_or_else(|| "win at one thread count and loss at the other".to_string(), |p| p.2.clone());
             cell(Sign::NoClaim, vec![], d)
         };
         out.push(v);
@@ -431,7 +526,8 @@ pub fn statement(v: &[CellVerdict], baseline: &str) -> String {
 }
 
 fn baselines_of(files: &[ResultFile]) -> Vec<&'static str> {
-    let present: BTreeSet<&str> = files.iter().flat_map(|f| f.rows.iter()).filter(|r| !is_polyhedral(r) && !is_l3(r)).map(|r| r.tracker.as_str()).collect();
+    let present: BTreeSet<&str> =
+        files.iter().flat_map(|f| f.rows.iter()).filter(|r| !is_polyhedral(r) && !is_l3(r)).map(|r| r.tracker.as_str()).collect();
     if !present.contains(CHALLENGER) {
         return vec![];
     }
@@ -469,7 +565,10 @@ pub fn render_sessions(sessions: &[Vec<ResultFile>]) -> Result<String> {
         check_geometry(s)?;
         let e = &s[0].env;
         if e.smoke() {
-            return Err(BenchError::Fairness(format!("refusing a published verdict from a smoke session ({})", e.smoke_reasons().join("; "))));
+            return Err(BenchError::Fairness(format!(
+                "refusing a published verdict from a smoke session ({})",
+                e.smoke_reasons().join("; ")
+            )));
         }
         if !days.insert(e.day().to_string()) {
             return Err(BenchError::Fairness(format!("sessions must be on three different UTC days, {} repeats", e.day())));
@@ -480,7 +579,11 @@ pub fn render_sessions(sessions: &[Vec<ResultFile>]) -> Result<String> {
         return Err(BenchError::Fairness("sessions come from different machines".into()));
     }
     let mut out = String::from("# smrt-bench three-session verdict\n\n");
-    let _ = writeln!(out, "Sessions (UTC days): {}. Signs only: numbers of different days are never shown together.\n", days.iter().cloned().collect::<Vec<_>>().join(", "));
+    let _ = writeln!(
+        out,
+        "Sessions (UTC days): {}. Signs only: numbers of different days are never shown together.\n",
+        days.iter().cloned().collect::<Vec<_>>().join(", ")
+    );
     let mut bl: BTreeSet<&str> = BTreeSet::new();
     for s in sessions {
         bl.extend(baselines_of(s));
@@ -494,7 +597,8 @@ pub fn render_sessions(sessions: &[Vec<ResultFile>]) -> Result<String> {
         let _ = writeln!(out, "## Against {b}\n\n| cell | session 1 | session 2 | session 3 | result |\n|---|---|---|---|---|");
         let mut combined = Vec::new();
         for k in keys {
-            let found: Vec<Option<&CellVerdict>> = per.iter().map(|v| v.iter().find(|c| c.case == k.0 && c.workload == k.1 && c.mode == k.2)).collect();
+            let found: Vec<Option<&CellVerdict>> =
+                per.iter().map(|v| v.iter().find(|c| c.case == k.0 && c.workload == k.1 && c.mode == k.2)).collect();
             let signs: Vec<Option<Sign>> = found.iter().map(|c| c.map(|c| c.sign)).collect();
             let sign = if signs.iter().all(|s| *s == Some(Sign::Win)) {
                 Sign::Win
@@ -504,8 +608,26 @@ pub fn render_sessions(sessions: &[Vec<ResultFile>]) -> Result<String> {
                 Sign::NoClaim
             };
             let lab = |s: &Option<Sign>| s.map_or("missing", Sign::label);
-            let _ = writeln!(out, "| {}/{}/{} | {} | {} | {} | {} |", k.0, k.1, k.2, lab(&signs[0]), lab(&signs[1]), lab(&signs[2]), sign.label());
-            combined.push(CellVerdict { case: k.0, workload: k.1, mode: k.2, baseline: b.into(), sign, qualifiers: vec![], detail: String::new() });
+            let _ = writeln!(
+                out,
+                "| {}/{}/{} | {} | {} | {} | {} |",
+                k.0,
+                k.1,
+                k.2,
+                lab(&signs[0]),
+                lab(&signs[1]),
+                lab(&signs[2]),
+                sign.label()
+            );
+            combined.push(CellVerdict {
+                case: k.0,
+                workload: k.1,
+                mode: k.2,
+                baseline: b.into(),
+                sign,
+                qualifiers: vec![],
+                detail: String::new(),
+            });
         }
         let _ = writeln!(out, "\n{}\n", statement(&combined, b));
     }

@@ -13,8 +13,8 @@ use sm_mesh_api::SerialAlloc;
 use sm_mesh_api::reference::hex_block;
 use sm_rt::MeshTrackerBuilder;
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, FlightInput, FlightOptions, MeshInput, ModePolicy, NodeId, PartitionOptions, RegionRule, Scratch,
-    TrackMode, Tracker, WorkCounters,
+    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, FlightInput, FlightOptions, MeshInput, ModePolicy, NodeId, PartitionOptions,
+    RegionRule, Scratch, TrackMode, Tracker, WorkCounters,
 };
 
 struct Rng(u64);
@@ -89,10 +89,17 @@ fn main() {
         t.locate(Point3::new(0.5, 0.5, 0.5), None, None, &mut sc).expect("locate").region
     };
     let sigma = |r: usize| if r == low.get() { 0.05 } else { 1.0 };
-    let maj: Vec<f64> = (0..h.node_count()).map(|i| h.set_regions(h.node(NodeId::new(i)).expect("node").set).expect("set").iter().map(|r| sigma(r.get())).fold(0.0, f64::max)).collect();
-    let odd: Vec<NodeId> = (0..h.node_count()).filter(|&i| h.node(NodeId::new(i)).is_some_and(|x| x.is_leaf()) && i % 2 == 1).map(NodeId::new).collect();
+    let maj: Vec<f64> = (0..h.node_count())
+        .map(|i| h.set_regions(h.node(NodeId::new(i)).expect("node").set).expect("set").iter().map(|r| sigma(r.get())).fold(0.0, f64::max))
+        .collect();
+    let odd: Vec<NodeId> =
+        (0..h.node_count()).filter(|&i| h.node(NodeId::new(i)).is_some_and(|x| x.is_leaf()) && i % 2 == 1).map(NodeId::new).collect();
     println!("C-C two-region slab (sigma 0.05 | 1.0), {n} histories per row");
-    for (name, mode, block) in [("surface", ModePolicy::Surface, &[][..]), ("delta", ModePolicy::Delta, &[][..]), ("mixed (odd leaves surface)", ModePolicy::Delta, &odd[..])] {
+    for (name, mode, block) in [
+        ("surface", ModePolicy::Surface, &[][..]),
+        ("delta", ModePolicy::Delta, &[][..]),
+        ("mixed (odd leaves surface)", ModePolicy::Delta, &odd[..]),
+    ] {
         let input = FlightInput::new(&maj).with_block(block);
         let mut sc = Scratch::new();
         let mut r = Rng(2);

@@ -1,14 +1,14 @@
 //! Shared meshes and the round-trip comparison for the integration tests.
 #![allow(dead_code)]
 
+pub mod foam;
 pub mod py;
 pub mod wrap;
-pub mod foam;
 
 use sm_core::{EntityId, EntityKind, Point3};
-use sm_meshio::SmshMesh;
 use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh, hex_block, hex_block_with_edges};
 use sm_mesh_api::*;
+use sm_meshio::SmshMesh;
 use sm_testkit::meshes::{all_mesh_fixtures, nonconvex_poly};
 
 pub fn id(kind: EntityKind, n: u64) -> EntityId {
@@ -125,7 +125,11 @@ pub fn lineage_pair() -> ReferenceMesh {
     }
     for f in 0..b.face_count() {
         let fi = FaceIx::new(f);
-        b.set_class(MeshEntityRef::Face(fi), if b.face_degree(fi) == 1 { on(EntityKind::TopoFace, 1 + f as u64) } else { on(EntityKind::TopoVolume, 1) }).unwrap();
+        b.set_class(
+            MeshEntityRef::Face(fi),
+            if b.face_degree(fi) == 1 { on(EntityKind::TopoFace, 1 + f as u64) } else { on(EntityKind::TopoVolume, 1) },
+        )
+        .unwrap();
     }
     b.set_cell_parent(cells[1], cells[0]).unwrap();
     b.set_cell_active(cells[0], false).unwrap();
@@ -156,7 +160,8 @@ pub fn decorated_block() -> ReferenceMesh {
     // A parametric classification on a vertex lying on a model face.
     let v = (0..nv).find(|&v| m.vertex_class(VertexIx::new(v)).entity.kind() == EntityKind::TopoFace).unwrap();
     let ent = m.vertex_class(VertexIx::new(v)).entity;
-    MeshEdit::set_class(&mut m, MeshEntity::Vertex(VertexIx::new(v)), Classification { entity: ent, param: Param::Surface([0.25, 0.5]) }).unwrap();
+    MeshEdit::set_class(&mut m, MeshEntity::Vertex(VertexIx::new(v)), Classification { entity: ent, param: Param::Surface([0.25, 0.5]) })
+        .unwrap();
     let cache = compute_geometry_cache(&m);
     MeshEdit::set_geometry_cache(&mut m, Some(cache)).unwrap();
     m
@@ -188,7 +193,9 @@ pub fn assert_matches(m: &dyn MeshRead, d: &SmshMesh) {
     assert_eq!(bits(&d.x), bits(co.x));
     assert_eq!(bits(&d.y), bits(co.y));
     assert_eq!(bits(&d.z), bits(co.z));
-    for (k, ids, n) in [(MeshEntityKind::Vertex, &d.vertex_ids, nv), (MeshEntityKind::Face, &d.face_ids, nf), (MeshEntityKind::Cell, &d.cell_ids, nc)] {
+    for (k, ids, n) in
+        [(MeshEntityKind::Vertex, &d.vertex_ids, nv), (MeshEntityKind::Face, &d.face_ids, nf), (MeshEntityKind::Cell, &d.cell_ids, nc)]
+    {
         assert_eq!(ids.len(), n);
         for (i, id) in ids.iter().enumerate() {
             assert_eq!(*id, m.id(k, i as u32));
@@ -229,11 +236,11 @@ pub fn assert_matches(m: &dyn MeshRead, d: &SmshMesh) {
         _ => panic!("edge table presence differs"),
     }
     // High order.
-    let want_ho: Vec<(CellIx, HighOrderCell)> = (0..nc).filter_map(|c| m.high_order_cell(CellIx::new(c)).map(|h| (CellIx::new(c), h.clone()))).collect();
+    let want_ho: Vec<(CellIx, HighOrderCell)> =
+        (0..nc).filter_map(|c| m.high_order_cell(CellIx::new(c)).map(|h| (CellIx::new(c), h.clone()))).collect();
     assert_eq!(d.high_order, want_ho);
-    let want_fc: Vec<_> = (0..nf)
-        .filter_map(|f| m.face_curve(FaceIx::new(f)).map(|c| (FaceIx::new(f), c.degree, c.basis, c.nodes.to_vec())))
-        .collect();
+    let want_fc: Vec<_> =
+        (0..nf).filter_map(|f| m.face_curve(FaceIx::new(f)).map(|c| (FaceIx::new(f), c.degree, c.basis, c.nodes.to_vec()))).collect();
     assert_eq!(d.face_curves, want_fc);
     // Cached geometry.
     match (m.geometry_cache(), &d.geometry_cache) {

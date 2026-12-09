@@ -97,7 +97,12 @@ fn instance_prototype_and_lattice_rows_can_be_replaced_and_removed() {
     let pa = m.add_prototype(&[a.volume]).unwrap();
     let pb = m.add_prototype(&[b.volume]).unwrap();
     let lat = m
-        .add_lattice(Lattice::new(Layout::Cartesian { n: [2, 1, 1], pitch: Vector3::new(2.0, 0.0, 0.0) }, Transform::IDENTITY, Fill::Prototype(pa), BTreeMap::new()))
+        .add_lattice(Lattice::new(
+            Layout::Cartesian { n: [2, 1, 1], pitch: Vector3::new(2.0, 0.0, 0.0) },
+            Transform::IDENTITY,
+            Fill::Prototype(pa),
+            BTreeMap::new(),
+        ))
         .unwrap();
     let i = m.add_instance(inst_row(Fill::Lattice(lat))).unwrap();
     // Referenced rows cannot go.
@@ -107,7 +112,10 @@ fn instance_prototype_and_lattice_rows_can_be_replaced_and_removed() {
     m.set_instance(i, inst_row(Fill::Prototype(pb))).unwrap();
     assert_eq!(m.instancing().instances[&i].of, Fill::Prototype(pb));
     assert!(m.set_instance(i, inst_row(Fill::Lattice(EntityId::new(sm_core::EntityKind::Lattice, 77).unwrap()))).is_err());
-    assert!(matches!(m.set_instance(EntityId::new(sm_core::EntityKind::Instance, 77).unwrap(), inst_row(Fill::Void)), Err(ModelError::Unknown(_))));
+    assert!(matches!(
+        m.set_instance(EntityId::new(sm_core::EntityKind::Instance, 77).unwrap(), inst_row(Fill::Void)),
+        Err(ModelError::Unknown(_))
+    ));
     // Now the lattice is free; its outer fill still holds pa.
     m.remove_lattice(lat).unwrap();
     m.remove_prototype(pa).unwrap();
@@ -130,12 +138,21 @@ fn groups_and_slot_overrides_pin_lattices_and_prototypes() {
     let (_t, mut m, a, _) = two();
     let pa = m.add_prototype(&[a.volume]).unwrap();
     let lat = m
-        .add_lattice(Lattice::new(Layout::Cartesian { n: [1, 1, 1], pitch: Vector3::new(1.0, 1.0, 1.0) }, Transform::IDENTITY, Fill::Void, BTreeMap::new()))
+        .add_lattice(Lattice::new(
+            Layout::Cartesian { n: [1, 1, 1], pitch: Vector3::new(1.0, 1.0, 1.0) },
+            Transform::IDENTITY,
+            Fill::Void,
+            BTreeMap::new(),
+        ))
         .unwrap();
     let g = m.add_group("protos", &[pa]).unwrap();
     assert!(matches!(m.remove_prototype(pa), Err(ModelError::InUse(_))));
     m.remove_group(g).unwrap();
-    m.add_path_override(PathOverride::new([PathStep::Slot { lattice: lat, ix: SlotIx::new(0, 0, 0) }].into_iter().collect(), ColorMap::default())).unwrap();
+    m.add_path_override(PathOverride::new(
+        [PathStep::Slot { lattice: lat, ix: SlotIx::new(0, 0, 0) }].into_iter().collect(),
+        ColorMap::default(),
+    ))
+    .unwrap();
     assert!(matches!(m.remove_lattice(lat), Err(ModelError::InUse(_))));
     m.remove_prototype(pa).unwrap();
 }
@@ -157,7 +174,14 @@ fn clips_are_kind_checked_validated_and_flattened() {
     let slot_ix = SlotIx::new(1, 0, 0);
     let slots = BTreeMap::from([(slot_ix, Slot::new(Fill::Prototype(p)).with_clip(cell.volume))]);
     let origin = Transform::translation(Vector3::new(0.0, 0.0, 3.0));
-    let lat = m.add_lattice(Lattice::new(Layout::Cartesian { n: [2, 1, 1], pitch: Vector3::new(2.0, 2.0, 1.0) }, origin, Fill::Prototype(p), slots)).unwrap();
+    let lat = m
+        .add_lattice(Lattice::new(
+            Layout::Cartesian { n: [2, 1, 1], pitch: Vector3::new(2.0, 2.0, 1.0) },
+            origin,
+            Fill::Prototype(p),
+            slots,
+        ))
+        .unwrap();
     let bad_slot = Slot::new(Fill::Prototype(p)).with_clip(pin.edges[0]);
     assert!(m.set_lattice_slot(lat, slot_ix, bad_slot).is_err());
     let at = Transform::translation(Vector3::new(100.0, 0.0, 0.0));
@@ -207,14 +231,21 @@ fn apply_transform_maps_decks_of_moved_volumes_and_refuses_straddles() {
     let (t, mut m, a, b) = two();
     let px = m.add_boundary("px", BoundaryKind::Deck(Deck::Translation { vector: Vector3::new(1.0, 0.0, 0.0) })).unwrap();
     m.assign_pairs(px, &[(a.faces[0], a.faces[1])]).unwrap();
-    let mz = m.add_boundary("mz", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 0.0).unwrap() })).unwrap();
+    let mz =
+        m.add_boundary("mz", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 0.0).unwrap() })).unwrap();
     m.assign_self_paired(mz, &[a.faces[4]]).unwrap();
     let rb = m.add_boundary("rb", BoundaryKind::Deck(Deck::Translation { vector: Vector3::new(0.0, 1.0, 0.0) })).unwrap();
     m.assign_pairs(rb, &[(b.faces[2], b.faces[3])]).unwrap();
-    let slide = m.add_boundary("slide", BoundaryKind::Interface(InterfaceIntent::non_conformal(Some(Transform::translation(Vector3::new(0.0, 0.0, 1.0)))))).unwrap();
+    let slide = m
+        .add_boundary(
+            "slide",
+            BoundaryKind::Interface(InterfaceIntent::non_conformal(Some(Transform::translation(Vector3::new(0.0, 0.0, 1.0))))),
+        )
+        .unwrap();
     m.assign_interface(slide, &[a.faces[2]], &[a.faces[3]]).unwrap();
     // A quarter turn about z through the origin, then up by 2.
-    let x = Transform::translation(Vector3::new(0.0, 0.0, 2.0)).compose(&Transform::rotation(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), std::f64::consts::FRAC_PI_2).unwrap());
+    let x = Transform::translation(Vector3::new(0.0, 0.0, 2.0))
+        .compose(&Transform::rotation(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), std::f64::consts::FRAC_PI_2).unwrap());
     m.apply_transform(&x, &[a.volume], &t).unwrap();
     let BoundaryKind::Deck(Deck::Translation { vector }) = m.boundary(px).unwrap().kind else { panic!() };
     assert!(close(vector, Vector3::new(0.0, 1.0, 0.0)), "{vector:?}");
@@ -222,7 +253,9 @@ fn apply_transform_maps_decks_of_moved_volumes_and_refuses_straddles() {
     assert!(close(plane.normal, Vector3::new(0.0, 0.0, 1.0)) && (plane.offset - 2.0).abs() < 1e-12, "{plane:?}");
     let BoundaryKind::Deck(Deck::Translation { vector }) = m.boundary(rb).unwrap().kind else { panic!() };
     assert_eq!(vector, Vector3::new(0.0, 1.0, 0.0), "B did not move");
-    let BoundaryKind::Interface(InterfaceIntent::NonConformal { transform: Some(tr), .. }) = m.boundary(slide).unwrap().kind else { panic!() };
+    let BoundaryKind::Interface(InterfaceIntent::NonConformal { transform: Some(tr), .. }) = m.boundary(slide).unwrap().kind else {
+        panic!()
+    };
     assert!(close(tr.t, Vector3::new(0.0, 0.0, 1.0)), "a pure z translation commutes with the motion");
     // A record with faces on both bricks straddles; nothing changes.
     let both = m.add_boundary("both", BoundaryKind::Response).unwrap();
@@ -278,14 +311,22 @@ fn symmetry_moves_only_with_the_whole_model() {
     m.assign_pairs(px, &[(a.faces[0], a.faces[1])]).unwrap();
     m.declare_symmetry(&[px], &t).unwrap();
     // Whole model: the generator follows.
-    m.apply_transform(&Transform::rotation(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), std::f64::consts::FRAC_PI_2).unwrap(), &[a.volume], &t).unwrap();
+    m.apply_transform(
+        &Transform::rotation(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), std::f64::consts::FRAC_PI_2).unwrap(),
+        &[a.volume],
+        &t,
+    )
+    .unwrap();
     let BoundaryKind::Deck(Deck::Translation { vector }) = m.boundary(px).unwrap().kind else { panic!() };
     assert!(close(vector, Vector3::new(0.0, 1.0, 0.0)));
     // Add a second volume: moving only the first touches the symmetry.
     let b = brick(&mut t, 2, [5.0, 0.0, 0.0]);
     m.color_volumes(mat, &[b.volume]).unwrap();
     let before = m.clone();
-    assert!(matches!(m.apply_transform(&Transform::translation(Vector3::new(0.0, 0.0, 1.0)), &[a.volume], &t), Err(ModelError::SymmetryStraddles)));
+    assert!(matches!(
+        m.apply_transform(&Transform::translation(Vector3::new(0.0, 0.0, 1.0)), &[a.volume], &t),
+        Err(ModelError::SymmetryStraddles)
+    ));
     assert_eq!(m, before);
     // Moving only the other one is fine.
     m.apply_transform(&Transform::translation(Vector3::new(0.0, 0.0, 1.0)), &[b.volume], &t).unwrap();

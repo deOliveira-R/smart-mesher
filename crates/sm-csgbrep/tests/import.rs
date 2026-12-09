@@ -13,7 +13,8 @@ fn close(what: &str, got: f64, want: f64, tol: f64) {
 
 fn block_names(r: &Rig) -> Vec<(String, Vec<EntityId>)> {
     let m = r.model();
-    let mut v: Vec<(String, Vec<EntityId>)> = m.colors().filter(|c| c.domain == Domain::Volume).map(|c| (c.name.clone(), m.volumes_of_color(c.id))).collect();
+    let mut v: Vec<(String, Vec<EntityId>)> =
+        m.colors().filter(|c| c.domain == Domain::Volume).map(|c| (c.name.clone(), m.volumes_of_color(c.id))).collect();
     v.sort();
     v
 }
@@ -81,7 +82,11 @@ fn lattice2d_fixture_tags_equal_the_deck_indices() {
     for i in 0..3i32 {
         for j in 0..2i32 {
             let u = if j == 0 { 13 + i as u32 } else { 10 + i as u32 };
-            let mut vols: Vec<f64> = d.outputs["deck_volumes"].iter().filter(|&&v| r.tag(v).is_some_and(|t| t.slots["lat20"] == sm_model_api::SlotIx::new(i, j, 0))).map(|&v| r.volume(v)).collect();
+            let mut vols: Vec<f64> = d.outputs["deck_volumes"]
+                .iter()
+                .filter(|&&v| r.tag(v).is_some_and(|t| t.slots["lat20"] == sm_model_api::SlotIx::new(i, j, 0)))
+                .map(|&v| r.volume(v))
+                .collect();
             vols.sort_by(f64::total_cmp);
             let pin = PI * radius(u) * radius(u) * 2.0;
             let mut want = vec![pin, 1.2 * 1.0 * 2.0 - pin];
@@ -95,7 +100,10 @@ fn lattice2d_fixture_tags_equal_the_deck_indices() {
     // The pin volumes of the first universe row: pi r^2 h with h = 2 (z in [-1, 1]).
     let mut pins: Vec<f64> = d.outputs["deck_volumes"].iter().filter(|&&v| r.tag(v).is_some()).map(|&v| r.volume(v)).collect();
     pins.sort_by(f64::total_cmp);
-    let mut want: Vec<f64> = [0.15, 0.21, 0.27, 0.33, 0.39, 0.45].iter().flat_map(|&rad: &f64| [PI * rad * rad * 2.0, 1.2 * 1.0 * 2.0 - PI * rad * rad * 2.0]).collect();
+    let mut want: Vec<f64> = [0.15, 0.21, 0.27, 0.33, 0.39, 0.45]
+        .iter()
+        .flat_map(|&rad: &f64| [PI * rad * rad * 2.0, 1.2 * 1.0 * 2.0 - PI * rad * rad * 2.0])
+        .collect();
     want.sort_by(f64::total_cmp);
     for (g, w) in pins.iter().zip(&want) {
         close("element volume", *g, *w, 1e-9);
@@ -227,7 +235,9 @@ fn overlaps_fail_by_default_and_are_kept_by_the_first_on_request() {
     let e = r.import(&overlap_deck(), Some(&mats)).unwrap_err().to_string();
     assert!(e.contains("csg.overlap") && e.contains("e-1"), "{e}");
     let mut r = Rig::new();
-    let d = r.import_with(&overlap_deck(), Some(&mats), Some(OpenmcOptions { overlap: Some(OverlapMode::Report), ..Default::default() })).unwrap();
+    let d = r
+        .import_with(&overlap_deck(), Some(&mats), Some(OpenmcOptions { overlap: Some(OverlapMode::Report), ..Default::default() }))
+        .unwrap();
     assert_eq!(diag(&d, "import.overlap").len(), 1);
     let total: f64 = d.outputs["deck_volumes"].iter().map(|&v| r.volume(v)).sum();
     close("union", total, 3.0, 1e-9);

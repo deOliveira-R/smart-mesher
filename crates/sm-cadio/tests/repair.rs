@@ -164,7 +164,10 @@ fn a_single_face_sheet_is_not_capped_onto_itself() {
 
 #[test]
 fn a_brick_plus_a_stray_face_gives_one_brick_and_one_failure() {
-    let b = sheet_with("#155 = SHELL_BASED_SURFACE_MODEL('brick',(#154));\n#901 = SHELL_BASED_SURFACE_MODEL('stray',(#900));", "#900 = OPEN_SHELL('',(#153));");
+    let b = sheet_with(
+        "#155 = SHELL_BASED_SURFACE_MODEL('brick',(#154));\n#901 = SHELL_BASED_SURFACE_MODEL('stray',(#900));",
+        "#900 = OPEN_SHELL('',(#153));",
+    );
     let m = read_step(&b, &repair_opts()).expect("read");
     assert_eq!(m.solids.len(), 1);
     assert_eq!((repaired(&m), failed(&m)), (1, 1));
@@ -183,7 +186,18 @@ fn a_multi_shell_surface_model_is_not_repaired() {
 fn the_op_refuses_without_repair_and_imports_with_it() {
     let store = Arc::new(MemoryInputStore::new());
     let mut s = session(cell_complex, store);
-    let mut op = ImportStep { source: Source::inline(&bad("open_shell.stp")), name: None, to_unit: None, assume_unit: None, weld_tol: None, solids: None, sheets: None, check: None, attributes: None, repair: None };
+    let mut op = ImportStep {
+        source: Source::inline(&bad("open_shell.stp")),
+        name: None,
+        to_unit: None,
+        assume_unit: None,
+        weld_tol: None,
+        solids: None,
+        sheets: None,
+        check: None,
+        attributes: None,
+        repair: None,
+    };
     let e = format!("{:?}", run(&mut s, &op).expect_err("open shell"));
     assert!(e.contains("step.open_shell"), "{e}");
     op.repair = Some(RepairMode::Tolerant);
@@ -270,7 +284,18 @@ fn an_undecodable_sheet_has_its_own_code_not_open_shell() {
     assert!(!m.notes.iter().any(|n| n.code == NoteCode::RepairFailed));
     let store = Arc::new(MemoryInputStore::new());
     let mut s = session(cell_complex, store);
-    let op = ImportStep { source: Source::inline(text.as_bytes()), name: None, to_unit: None, assume_unit: None, weld_tol: None, solids: None, sheets: None, check: None, attributes: None, repair: Some(RepairMode::Tolerant) };
+    let op = ImportStep {
+        source: Source::inline(text.as_bytes()),
+        name: None,
+        to_unit: None,
+        assume_unit: None,
+        weld_tol: None,
+        solids: None,
+        sheets: None,
+        check: None,
+        attributes: None,
+        repair: Some(RepairMode::Tolerant),
+    };
     let e = format!("{:?}", run(&mut s, &op).expect_err("nothing imports"));
     assert!(e.contains("step.sheet_undecoded") && !e.contains("step.open_shell"), "{e}");
 }

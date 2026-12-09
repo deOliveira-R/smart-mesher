@@ -73,11 +73,7 @@ pub fn in_exact_range(x: f64) -> bool {
 }
 
 fn check(xs: &[f64]) -> Result<(), PredicateError> {
-    if xs.iter().all(|&x| in_exact_range(x)) {
-        Ok(())
-    } else {
-        Err(PredicateError::OutOfRange)
-    }
+    if xs.iter().all(|&x| in_exact_range(x)) { Ok(()) } else { Err(PredicateError::OutOfRange) }
 }
 
 #[inline]
@@ -100,11 +96,7 @@ fn signed_estimate(e: &Expansion) -> f64 {
         None => 0.0,
         Some(&top) => {
             let est = e.estimate();
-            if est.is_sign_negative() == top.is_sign_negative() && est != 0.0 {
-                est
-            } else {
-                top
-            }
+            if est.is_sign_negative() == top.is_sign_negative() && est != 0.0 { est } else { top }
         }
     }
 }
@@ -114,11 +106,7 @@ fn signed_estimate(e: &Expansion) -> f64 {
 #[inline]
 fn stage_b(eb: &Expansion, all_exact: bool, bound: f64, permanent: f64) -> Option<f64> {
     let est = eb.estimate();
-    if all_exact || est.abs() >= bound * permanent {
-        Some(signed_estimate(eb))
-    } else {
-        None
-    }
+    if all_exact || est.abs() >= bound * permanent { Some(signed_estimate(eb)) } else { None }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -199,9 +187,8 @@ pub fn orient3d_det(a: Point3, b: Point3, c: Point3, d: Point3) -> f64 {
     let adxbdy = adx * bdy;
     let bdxady = bdx * ady;
     let det = adz * (bdxcdy - cdxbdy) + bdz * (cdxady - adxcdy) + cdz * (adxbdy - bdxady);
-    let permanent = (bdxcdy.abs() + cdxbdy.abs()) * adz.abs()
-        + (cdxady.abs() + adxcdy.abs()) * bdz.abs()
-        + (adxbdy.abs() + bdxady.abs()) * cdz.abs();
+    let permanent =
+        (bdxcdy.abs() + cdxbdy.abs()) * adz.abs() + (cdxady.abs() + adxcdy.abs()) * bdz.abs() + (adxbdy.abs() + bdxady.abs()) * cdz.abs();
     if det.abs() > O3D_ERR_A * permanent {
         return det;
     }
@@ -220,11 +207,7 @@ fn orient3d_adapt(a: Point3, b: Point3, c: Point3, p: Point3, permanent: f64) ->
     let (cdy, e8) = rd(c.y, p.y);
     let (cdz, e9) = rd(c.z, p.z);
     let f = Expansion::from_f64;
-    let eb = orient3d_core(
-        [&f(adx), &f(ady), &f(adz)],
-        [&f(bdx), &f(bdy), &f(bdz)],
-        [&f(cdx), &f(cdy), &f(cdz)],
-    );
+    let eb = orient3d_core([&f(adx), &f(ady), &f(adz)], [&f(bdx), &f(bdy), &f(bdz)], [&f(cdx), &f(cdy), &f(cdz)]);
     let all = e1 && e2 && e3 && e4 && e5 && e6 && e7 && e8 && e9;
     if let Some(v) = stage_b(&eb, all, O3D_ERR_B, permanent) {
         return v;
@@ -232,11 +215,7 @@ fn orient3d_adapt(a: Point3, b: Point3, c: Point3, p: Point3, permanent: f64) ->
     let (adx, ady, adz) = (d(a.x, p.x), d(a.y, p.y), d(a.z, p.z));
     let (bdx, bdy, bdz) = (d(b.x, p.x), d(b.y, p.y), d(b.z, p.z));
     let (cdx, cdy, cdz) = (d(c.x, p.x), d(c.y, p.y), d(c.z, p.z));
-    signed_estimate(&orient3d_core(
-        [&adx, &ady, &adz],
-        [&bdx, &bdy, &bdz],
-        [&cdx, &cdy, &cdz],
-    ))
+    signed_estimate(&orient3d_core([&adx, &ady, &adz], [&bdx, &bdy, &bdz], [&cdx, &cdy, &cdz]))
 }
 
 fn orient3d_core(a: [&Expansion; 3], b: [&Expansion; 3], c: [&Expansion; 3]) -> Expansion {
@@ -278,9 +257,7 @@ pub fn incircle_det(a: [f64; 2], b: [f64; 2], c: [f64; 2], p: [f64; 2]) -> f64 {
     let bdxady = bdx * ady;
     let clift = cdx * cdx + cdy * cdy;
     let det = alift * (bdxcdy - cdxbdy) + blift * (cdxady - adxcdy) + clift * (adxbdy - bdxady);
-    let permanent = (bdxcdy.abs() + cdxbdy.abs()) * alift
-        + (cdxady.abs() + adxcdy.abs()) * blift
-        + (adxbdy.abs() + bdxady.abs()) * clift;
+    let permanent = (bdxcdy.abs() + cdxbdy.abs()) * alift + (cdxady.abs() + adxcdy.abs()) * blift + (adxbdy.abs() + bdxady.abs()) * clift;
     if det.abs() > ICC_ERR_A * permanent {
         return det;
     }
@@ -306,14 +283,7 @@ fn incircle_adapt(a: [f64; 2], b: [f64; 2], c: [f64; 2], p: [f64; 2], permanent:
     signed_estimate(&incircle_core(&adx, &ady, &bdx, &bdy, &cdx, &cdy))
 }
 
-fn incircle_core(
-    adx: &Expansion,
-    ady: &Expansion,
-    bdx: &Expansion,
-    bdy: &Expansion,
-    cdx: &Expansion,
-    cdy: &Expansion,
-) -> Expansion {
+fn incircle_core(adx: &Expansion, ady: &Expansion, bdx: &Expansion, bdy: &Expansion, cdx: &Expansion, cdy: &Expansion) -> Expansion {
     let alift = adx.square().add(&ady.square());
     let blift = bdx.square().add(&bdy.square());
     let clift = cdx.square().add(&cdy.square());
@@ -331,12 +301,7 @@ pub fn incircle(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> Sign {
 }
 
 /// [`incircle`] with an input range check.
-pub fn try_incircle(
-    a: [f64; 2],
-    b: [f64; 2],
-    c: [f64; 2],
-    d: [f64; 2],
-) -> Result<Sign, PredicateError> {
+pub fn try_incircle(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> Result<Sign, PredicateError> {
     check(&[a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]])?;
     Ok(incircle(a, b, c, d))
 }
@@ -384,22 +349,11 @@ pub fn insphere_det(a: Point3, b: Point3, c: Point3, dd: Point3, e: Point3) -> f
     let det = (dlift * abc - clift * dab) + (blift * cda - alift * bcd);
 
     let (aez_p, bez_p, cez_p, dez_p) = (aez.abs(), bez.abs(), cez.abs(), dez.abs());
-    let permanent = ((cexdey.abs() + dexcey.abs()) * bez_p
-        + (dexbey.abs() + bexdey.abs()) * cez_p
-        + (bexcey.abs() + cexbey.abs()) * dez_p)
+    let permanent = ((cexdey.abs() + dexcey.abs()) * bez_p + (dexbey.abs() + bexdey.abs()) * cez_p + (bexcey.abs() + cexbey.abs()) * dez_p)
         * alift
-        + ((dexaey.abs() + aexdey.abs()) * cez_p
-            + (aexcey.abs() + cexaey.abs()) * dez_p
-            + (cexdey.abs() + dexcey.abs()) * aez_p)
-            * blift
-        + ((aexbey.abs() + bexaey.abs()) * dez_p
-            + (bexdey.abs() + dexbey.abs()) * aez_p
-            + (dexaey.abs() + aexdey.abs()) * bez_p)
-            * clift
-        + ((bexcey.abs() + cexbey.abs()) * aez_p
-            + (cexaey.abs() + aexcey.abs()) * bez_p
-            + (aexbey.abs() + bexaey.abs()) * cez_p)
-            * dlift;
+        + ((dexaey.abs() + aexdey.abs()) * cez_p + (aexcey.abs() + cexaey.abs()) * dez_p + (cexdey.abs() + dexcey.abs()) * aez_p) * blift
+        + ((aexbey.abs() + bexaey.abs()) * dez_p + (bexdey.abs() + dexbey.abs()) * aez_p + (dexaey.abs() + aexdey.abs()) * bez_p) * clift
+        + ((bexcey.abs() + cexbey.abs()) * aez_p + (cexaey.abs() + aexcey.abs()) * bez_p + (aexbey.abs() + bexaey.abs()) * cez_p) * dlift;
     if det.abs() > ISP_ERR_A * permanent {
         return det;
     }
@@ -449,14 +403,8 @@ fn insphere_core(v: &[Expansion; 12]) -> Expansion {
     let bcd = bez.mul(&cd).sub(&cez.mul(&bd)).add(&dez.mul(&bc));
     let cda = cez.mul(&da).add(&dez.mul(&ac)).add(&aez.mul(&cd));
     let dab = dez.mul(&ab).add(&aez.mul(&bd)).add(&bez.mul(&da));
-    let lift =
-        |x: &Expansion, y: &Expansion, z: &Expansion| x.square().add(&y.square()).add(&z.square());
-    let (alift, blift, clift, dlift) = (
-        lift(aex, aey, aez),
-        lift(bex, bey, bez),
-        lift(cex, cey, cez),
-        lift(dex, dey, dez),
-    );
+    let lift = |x: &Expansion, y: &Expansion, z: &Expansion| x.square().add(&y.square()).add(&z.square());
+    let (alift, blift, clift, dlift) = (lift(aex, aey, aez), lift(bex, bey, bez), lift(cex, cey, cez), lift(dex, dey, dez));
     let left = dlift.mul(&abc).sub(&clift.mul(&dab));
     let right = blift.mul(&cda).sub(&alift.mul(&bcd));
     left.add(&right)
@@ -471,15 +419,7 @@ pub fn insphere(a: Point3, b: Point3, c: Point3, d: Point3, e: Point3) -> Sign {
 }
 
 /// [`insphere`] with an input range check.
-pub fn try_insphere(
-    a: Point3,
-    b: Point3,
-    c: Point3,
-    d: Point3,
-    e: Point3,
-) -> Result<Sign, PredicateError> {
-    check(&[
-        a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z, e.x, e.y, e.z,
-    ])?;
+pub fn try_insphere(a: Point3, b: Point3, c: Point3, d: Point3, e: Point3) -> Result<Sign, PredicateError> {
+    check(&[a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z, e.x, e.y, e.z])?;
     Ok(insphere(a, b, c, d, e))
 }

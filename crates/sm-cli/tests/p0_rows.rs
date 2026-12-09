@@ -44,17 +44,9 @@ fn scratch(tag: &str) -> Scratch {
 
 fn smesh(args: &[&str], stdin: &str) -> Output {
     let mut c = Command::new(env!("CARGO_BIN_EXE_smesh"));
-    c.args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    c.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = c.spawn().expect("spawn smesh");
-    child
-        .stdin
-        .take()
-        .expect("stdin")
-        .write_all(stdin.as_bytes())
-        .expect("write stdin");
+    child.stdin.take().expect("stdin").write_all(stdin.as_bytes()).expect("write stdin");
     child.wait_with_output().expect("wait smesh")
 }
 
@@ -74,10 +66,7 @@ fn run_script(tag: &str, script: &str) -> Ran {
     let dir = scratch(tag);
     let file = dir.join("t.smesh");
     std::fs::write(&file, script).expect("write script");
-    let o = smesh(
-        &["run", file.to_str().expect("utf8"), "--memory", "--json"],
-        "",
-    );
+    let o = smesh(&["run", file.to_str().expect("utf8"), "--memory", "--json"], "");
     let mut infos = Vec::new();
     let mut error = Value::Null;
     if let Ok(v) = serde_json::from_slice::<Value>(&o.stdout) {
@@ -90,11 +79,7 @@ fn run_script(tag: &str, script: &str) -> Ran {
     }
     Ran {
         code: o.status.code().expect("exit code"),
-        stderr: format!(
-            "{}{}",
-            String::from_utf8_lossy(&o.stderr),
-            String::from_utf8_lossy(&o.stdout)
-        ),
+        stderr: format!("{}{}", String::from_utf8_lossy(&o.stderr), String::from_utf8_lossy(&o.stdout)),
         infos,
         error,
     }
@@ -129,11 +114,7 @@ fn hex_count(info: &Value) -> u64 {
 fn assert_grid(info: &Value, n: (u64, u64, u64), vol: f64) {
     assert_eq!(cells(info), n.0 * n.1 * n.2, "{info}");
     assert_eq!(hex_count(info), cells(info), "all cells are hexes: {info}");
-    assert_eq!(
-        info["vertices"].as_u64().expect("vertices"),
-        (n.0 + 1) * (n.1 + 1) * (n.2 + 1),
-        "{info}"
-    );
+    assert_eq!(info["vertices"].as_u64().expect("vertices"), (n.0 + 1) * (n.1 + 1) * (n.2 + 1), "{info}");
     let v = info["volume"].as_f64().expect("volume");
     assert!((v - vol).abs() < 1e-9 * vol, "volume {v} vs {vol}");
 }
@@ -154,14 +135,8 @@ fn assert_lattice(path: &std::path::Path, len: [f64; 3], n: [usize; 3]) {
         for (a, c) in [d.x[i], d.y[i], d.z[i]].into_iter().enumerate() {
             let t = (c + len[a] / 2.0) / len[a] * n[a] as f64;
             let k = t.round();
-            assert!(
-                (t - k).abs() < 1e-9,
-                "node {i} axis {a}: {c} is off the lattice"
-            );
-            assert!(
-                k >= 0.0 && k <= n[a] as f64,
-                "node {i} axis {a} outside the brick"
-            );
+            assert!((t - k).abs() < 1e-9, "node {i} axis {a}: {c} is off the lattice");
+            assert!(k >= 0.0 && k <= n[a] as f64, "node {i} axis {a} outside the brick");
             key[a] = k as usize;
         }
         seen.insert(key);
@@ -197,12 +172,7 @@ fn mcp(calls: Vec<(&str, Value)>) -> BTreeMap<i64, Value> {
     }
     let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
     let o = smesh(&["mcp", "--memory"], &text);
-    assert_eq!(
-        o.status.code(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&o.stderr)
-    );
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
     String::from_utf8_lossy(&o.stdout)
         .lines()
         .filter(|l| !l.trim().is_empty())
@@ -216,12 +186,7 @@ fn mcp(calls: Vec<(&str, Value)>) -> BTreeMap<i64, Value> {
 /// `structuredContent` of a successful tool call.
 fn ok(replies: &BTreeMap<i64, Value>, id: i64) -> Value {
     let r = &replies[&id]["result"];
-    assert_eq!(
-        r["isError"],
-        Value::Bool(false),
-        "id {id}: {}",
-        replies[&id]
-    );
+    assert_eq!(r["isError"], Value::Bool(false), "id {id}: {}", replies[&id]);
     r["structuredContent"].clone()
 }
 
@@ -230,10 +195,7 @@ fn row1_and_2_over_mcp() {
     // Interval count 3 on brick(4,2,1), then auto 10 on brick(10,10,10) (27 hexes, see header).
     let r = mcp(vec![
         ("model__create_brick", json!({"x":4,"y":2,"z":1})),
-        (
-            "mesh__intervals",
-            json!({"targets":["TopoVolume#1"],"count":3}),
-        ),
+        ("mesh__intervals", json!({"targets":["TopoVolume#1"],"count":3})),
         ("mesh__run", json!({"targets":["TopoVolume#1"]})),
         ("mesh__info", json!({"mesh":"Mesh#1"})),
         ("model__create_brick", json!({"x":10,"y":10,"z":10})),
@@ -274,15 +236,7 @@ fn row2_auto_size_counts() {
     ];
     for (k, (dims, f, n)) in cases.into_iter().enumerate() {
         let s = auto_ref(dims, f);
-        assert_eq!(
-            (
-                count_ref(dims[0], s),
-                count_ref(dims[1], s),
-                count_ref(dims[2], s)
-            ),
-            n,
-            "derivation for {dims:?} auto {f}"
-        );
+        assert_eq!((count_ref(dims[0], s), count_ref(dims[1], s), count_ref(dims[2], s)), n, "derivation for {dims:?} auto {f}");
         let script = format!(
             "let b = model.create_brick(x: {:?}, y: {:?}, z: {:?})\n\
              mesh.size(targets: b.volume, auto: {f})\n\
@@ -299,9 +253,7 @@ fn row2_auto_out_of_range_is_an_error() {
     for f in [0, 11] {
         let r = run_script(
             &format!("row2_bad{f}"),
-            &format!(
-                "let b = model.create_brick(x: 10.0, y: 10.0, z: 10.0)\nmesh.size(targets: b.volume, auto: {f})\n"
-            ),
+            &format!("let b = model.create_brick(x: 10.0, y: 10.0, z: 10.0)\nmesh.size(targets: b.volume, auto: {f})\n"),
         );
         assert_op_failed(&r, "`auto` must be in 1..=10");
     }
@@ -309,9 +261,7 @@ fn row2_auto_out_of_range_is_an_error() {
 
 #[test]
 fn row3_default_size_gives_125_hexes() {
-    let script = format!(
-        "let b = model.create_brick(x: 10.0, y: 10.0, z: 10.0)\nmesh.default_size(size: 2.0)\n{TAIL}"
-    );
+    let script = format!("let b = model.create_brick(x: 10.0, y: 10.0, z: 10.0)\nmesh.default_size(size: 2.0)\n{TAIL}");
     assert_grid(&info_of("row3", &script), (5, 5, 5), 1000.0);
 }
 
@@ -338,9 +288,7 @@ fn row4_explicit_schemes_through_standard() {
     // Same hash of the mesh without any explicit scheme choice: the plan picks map itself.
     let plain = info_of(
         "row4_plain",
-        &format!(
-            "let b = model.create_brick(x: 10.0, y: 10.0, z: 10.0)\nmesh.size(targets: b.volume, size: 2.5)\n{TAIL}"
-        ),
+        &format!("let b = model.create_brick(x: 10.0, y: 10.0, z: 10.0)\nmesh.size(targets: b.volume, size: 2.5)\n{TAIL}"),
     );
     assert_eq!(plain["topology_hash"], info["topology_hash"]);
     assert_eq!(plain["geometry_hash"], info["geometry_hash"]);
@@ -348,36 +296,21 @@ fn row4_explicit_schemes_through_standard() {
 
 #[test]
 fn row4_unknown_scheme_is_a_typed_error() {
-    for (target, kind) in [
-        ("b.volume", "Volume"),
-        ("b.faces", "Surface"),
-        ("b.edges", "Curve"),
-    ] {
+    for (target, kind) in [("b.volume", "Volume"), ("b.faces", "Surface"), ("b.edges", "Curve")] {
         let r = run_script(
             "row4_unknown",
-            &format!(
-                "let b = model.create_brick(x: 10.0, y: 10.0, z: 10.0)\nmesh.scheme(targets: {target}, scheme: \"nonesuch\")\n"
-            ),
+            &format!("let b = model.create_brick(x: 10.0, y: 10.0, z: 10.0)\nmesh.scheme(targets: {target}, scheme: \"nonesuch\")\n"),
         );
         assert_op_failed(&r, &format!("no {kind} scheme named `nonesuch`"));
     }
     // Over MCP the failure is a tool error naming the scheme, not a transport error.
     let r = mcp(vec![
         ("model__create_brick", json!({"x":10,"y":10,"z":10})),
-        (
-            "mesh__scheme",
-            json!({"targets":["TopoVolume#1"],"scheme":"nonesuch"}),
-        ),
+        ("mesh__scheme", json!({"targets":["TopoVolume#1"],"scheme":"nonesuch"})),
     ]);
     assert_eq!(r[&3]["result"]["isError"], Value::Bool(true), "{}", r[&3]);
-    let msg = r[&3]["result"]["content"][0]["text"]
-        .as_str()
-        .unwrap_or_default();
-    assert!(
-        msg.contains("no Volume scheme named `nonesuch`"),
-        "{}",
-        r[&3]
-    );
+    let msg = r[&3]["result"]["content"][0]["text"].as_str().unwrap_or_default();
+    assert!(msg.contains("no Volume scheme named `nonesuch`"), "{}", r[&3]);
 }
 
 #[test]
@@ -392,11 +325,7 @@ fn row5_info_reports_what_exists() {
          mesh.scheme(targets: b.volume, scheme: \"map\")\n{TAIL}"
     );
     let info = info_of("row5", &script);
-    assert_eq!(
-        info["selection"].as_array().map(Vec::len),
-        Some(1),
-        "{info}"
-    );
+    assert_eq!(info["selection"].as_array().map(Vec::len), Some(1), "{info}");
     assert_eq!(info["cell_shapes"], json!({"Hex": 64}), "{info}");
     assert_eq!(info["attempts"], 0);
     assert_eq!(info["rejections"], 0);
@@ -406,20 +335,12 @@ fn row5_info_reports_what_exists() {
 fn row6_firmness_through_standard() {
     let head = "let b = model.create_brick(x: 10.0, y: 10.0, z: 10.0)\n";
     // (a) a later size replaces an earlier soft volume count.
-    let a = info_of(
-        "row6a",
-        &format!(
-            "{head}mesh.intervals(targets: b.volume, count: 3)\nmesh.size(targets: b.volume, size: 2.0)\n{TAIL}"
-        ),
-    );
+    let a =
+        info_of("row6a", &format!("{head}mesh.intervals(targets: b.volume, count: 3)\nmesh.size(targets: b.volume, size: 2.0)\n{TAIL}"));
     assert_grid(&a, (5, 5, 5), 1000.0);
     // (b) a later soft count replaces an earlier size.
-    let b = info_of(
-        "row6b",
-        &format!(
-            "{head}mesh.size(targets: b.volume, size: 2.0)\nmesh.intervals(targets: b.volume, count: 3)\n{TAIL}"
-        ),
-    );
+    let b =
+        info_of("row6b", &format!("{head}mesh.size(targets: b.volume, size: 2.0)\nmesh.intervals(targets: b.volume, count: 3)\n{TAIL}"));
     assert_grid(&b, (3, 3, 3), 1000.0);
     // (c) a hard curve count survives a later size on the volume.
     let c = info_of(

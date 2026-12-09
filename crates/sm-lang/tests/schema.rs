@@ -18,7 +18,14 @@ fn issues(name: &str, v: serde_json::Value) -> Vec<(String, &'static str)> {
     check(d.view(), &v, true, &mut out);
     out.into_iter()
         .map(|i| {
-            let p: Vec<String> = i.path.iter().map(|s| match s { PathSeg::Key(k) => k.clone(), PathSeg::Idx(n) => n.to_string() }).collect();
+            let p: Vec<String> = i
+                .path
+                .iter()
+                .map(|s| match s {
+                    PathSeg::Key(k) => k.clone(),
+                    PathSeg::Idx(n) => n.to_string(),
+                })
+                .collect();
             (p.join("/"), i.code)
         })
         .collect()
@@ -33,7 +40,22 @@ fn the_contract_patterns_are_pinned() {
     for ok in ["$0.body", "$12.faces[3]", "$1.faces[*]", "$0.a.b", "$0.x y"] {
         assert!(sm_op_api::batch::is_reference(ok), "{ok}");
     }
-    for bad in ["", "$", "$.body", "$0", "$0.", "$a.body", "$0.body[]", "$0.body[x]", "$0.body[1", "$0.bo]dy", "0.body", "$0.body[*]x", "$$0.body", "$plan.1.body"] {
+    for bad in [
+        "",
+        "$",
+        "$.body",
+        "$0",
+        "$0.",
+        "$a.body",
+        "$0.body[]",
+        "$0.body[x]",
+        "$0.body[1",
+        "$0.bo]dy",
+        "0.body",
+        "$0.body[*]x",
+        "$$0.body",
+        "$plan.1.body",
+    ] {
         assert!(!sm_op_api::batch::is_reference(bad), "{bad}");
     }
     assert!(is_id_text("TopoVolume#3") && is_id_text("Volume#0"));

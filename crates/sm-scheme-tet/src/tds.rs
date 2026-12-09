@@ -256,10 +256,12 @@ impl Tds {
         for &t in old {
             for i in 0..4 {
                 let n = self.nbr[t as usize][i];
-                if n != NONE && self.mark[n as usize] != self.epoch
-                    && let Some(j) = self.back_slot(n, t) {
-                        self.nbr[n as usize][j] = NONE;
-                    }
+                if n != NONE
+                    && self.mark[n as usize] != self.epoch
+                    && let Some(j) = self.back_slot(n, t)
+                {
+                    self.nbr[n as usize][j] = NONE;
+                }
             }
         }
         for &t in old {

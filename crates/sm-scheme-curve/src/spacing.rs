@@ -8,6 +8,7 @@
 //! very large `n * ln(ratio)` neither cancel nor overflow.
 
 use crate::error::{Result, SpacingError};
+use sm_fmath::FMath;
 
 /// Largest accepted `|ln ratio|` of a bias series.
 const LAMBDA_CAP: f64 = 700.0;
@@ -21,11 +22,11 @@ fn positive(what: &'static str, value: f64) -> Result<f64> {
 /// `ln |e^x - 1|` without cancellation or overflow.
 fn ln_abs_expm1(x: f64) -> f64 {
     if x > 30.0 {
-        x + (-(-x).exp()).ln_1p()
+        x + (-(-x).fm_exp()).fm_ln_1p()
     } else if x > 0.0 {
-        x.exp_m1().ln()
+        x.fm_exp_m1().fm_ln()
     } else {
-        (-x.exp_m1()).ln()
+        (-x.fm_exp_m1()).fm_ln()
     }
 }
 
@@ -101,7 +102,7 @@ pub fn bias_fractions(n: u32, ratio: f64) -> Result<Vec<f64>> {
     if n == 0 {
         return Err(SpacingError::ZeroCount);
     }
-    let lam = positive("ratio", ratio)?.ln();
+    let lam = positive("ratio", ratio)?.fm_ln();
     let nf = f64::from(n);
     let out: Vec<f64> = (1..n).map(|k| bias_node(f64::from(k), nf, lam)).collect();
     check_fractions(&out)?;
@@ -112,9 +113,9 @@ fn bias_node(k: f64, n: f64, lam: f64) -> f64 {
     if lam == 0.0 {
         k / n
     } else if lam > 0.0 {
-        ((k - n) * lam).exp() * (-(-k * lam).exp_m1()) / (-(-n * lam).exp_m1())
+        ((k - n) * lam).fm_exp() * (-(-k * lam).fm_exp_m1()) / (-(-n * lam).fm_exp_m1())
     } else {
-        (k * lam).exp_m1() / (n * lam).exp_m1()
+        (k * lam).fm_exp_m1() / (n * lam).fm_exp_m1()
     }
 }
 
@@ -123,7 +124,7 @@ pub fn bias_first_fraction(n: u32, ratio: f64) -> Result<f64> {
     if n == 0 {
         return Err(SpacingError::ZeroCount);
     }
-    let lam = positive("ratio", ratio)?.ln();
+    let lam = positive("ratio", ratio)?.fm_ln();
     Ok(bias_node(1.0, f64::from(n), lam))
 }
 
@@ -140,12 +141,14 @@ pub fn bias_ratio_from_first(n: u32, alpha: f64) -> Result<f64> {
         return Err(SpacingError::BadValue { what: "first size", value: alpha });
     }
     if alpha >= 1.0 {
-        return Err(SpacingError::Unreachable(format!("first size is {alpha} of the length; with {n} intervals it must be below the length")));
+        return Err(SpacingError::Unreachable(format!(
+            "first size is {alpha} of the length; with {n} intervals it must be below the length"
+        )));
     }
     let nf = f64::from(n);
-    let ln_first = |lam: f64| if lam == 0.0 { -nf.ln() } else { ln_abs_expm1(lam) - ln_abs_expm1(nf * lam) };
-    let lam = monotone_root(|l| alpha.ln() - ln_first(l), LAMBDA_CAP)?;
-    Ok(lam.exp())
+    let ln_first = |lam: f64| if lam == 0.0 { -nf.fm_ln() } else { ln_abs_expm1(lam) - ln_abs_expm1(nf * lam) };
+    let lam = monotone_root(|l| alpha.fm_ln() - ln_first(l), LAMBDA_CAP)?;
+    Ok(lam.fm_exp())
 }
 
 /// The interval count of the series with first edge `first`, ratio `ratio` and total `length`:
@@ -153,15 +156,17 @@ pub fn bias_ratio_from_first(n: u32, alpha: f64) -> Result<f64> {
 /// `length` (ratio below 1 with `first / (1 - ratio) <= length`).
 pub fn bias_count_from_ratio(length: f64, first: f64, ratio: f64) -> Result<u32> {
     let (length, first) = (positive("length", length)?, positive("first size", first)?);
-    let lam = positive("ratio", ratio)?.ln();
+    let lam = positive("ratio", ratio)?.fm_ln();
     let n = if lam == 0.0 {
         length / first
     } else {
-        let x = (length / first) * lam.exp_m1();
+        let x = (length / first) * lam.fm_exp_m1();
         if x <= -1.0 {
-            return Err(SpacingError::Unreachable(format!("a series with first edge {first} and ratio {ratio} sums to less than the length {length}")));
+            return Err(SpacingError::Unreachable(format!(
+                "a series with first edge {first} and ratio {ratio} sums to less than the length {length}"
+            )));
         }
-        x.ln_1p() / lam
+        x.fm_ln_1p() / lam
     };
     if !(n.is_finite() && n < MAX_COUNT as f64) {
         return Err(SpacingError::Unreachable("interval count out of range".into()));
@@ -185,13 +190,13 @@ pub fn stretch_count_from_sizes(length: f64, first: f64, last: f64) -> Result<u3
 /// count, so a doubling search then bisection finds it).
 pub fn bias_count_from_sizes(length: f64, fine: f64, coarse: f64) -> Result<u32> {
     let (length, fine, coarse) = (positive("length", length)?, positive("first size", fine)?, positive("last size", coarse)?);
-    let ln_ratio = (coarse / fine).ln();
+    let ln_ratio = (coarse / fine).fm_ln();
     let total = |n: u64| -> f64 {
         if n == 1 {
             return fine;
         }
         let lam = ln_ratio / (n - 1) as f64;
-        if lam == 0.0 { n as f64 * fine } else { fine * (n as f64 * lam).exp_m1() / lam.exp_m1() }
+        if lam == 0.0 { n as f64 * fine } else { fine * (n as f64 * lam).fm_exp_m1() / lam.fm_exp_m1() }
     };
     let mut hi = 1u64;
     while total(hi) < length {
@@ -216,11 +221,11 @@ pub fn dualbias_fractions(n: u32, ratio: f64) -> Result<Vec<f64>> {
     if n == 0 {
         return Err(SpacingError::ZeroCount);
     }
-    let lam = positive("ratio", ratio)?.ln();
+    let lam = positive("ratio", ratio)?.fm_ln();
     let (m, odd) = ((n / 2) as usize, n % 2 == 1);
     // Scaled weights w_j = exp((j - shift) lam) <= ~1, so extreme ratios cannot overflow.
     let shift = if lam > 0.0 { m as f64 } else { 0.0 };
-    let w = |j: usize| ((j as f64 - shift) * lam).exp();
+    let w = |j: usize| ((j as f64 - shift) * lam).fm_exp();
     let mut cum = Vec::with_capacity(m + 1);
     cum.push(0.0);
     for j in 0..m {
@@ -235,8 +240,8 @@ pub fn dualbias_fractions(n: u32, ratio: f64) -> Result<Vec<f64>> {
 /// `ln` of the unscaled dual series sum `T(lam)` in units of the first edge.
 fn ln_dual_total(m: usize, odd: bool, lam: f64) -> f64 {
     let mf = m as f64;
-    let e = if lam == 0.0 { mf } else { (mf * lam).exp_m1() / lam.exp_m1() };
-    (2.0 * e + if odd { (mf * lam).exp() } else { 0.0 }).ln()
+    let e = if lam == 0.0 { mf } else { (mf * lam).fm_exp_m1() / lam.fm_exp_m1() };
+    (2.0 * e + if odd { (mf * lam).fm_exp() } else { 0.0 }).fm_ln()
 }
 
 /// The ratio of the dual series with `n` intervals whose end edges are the fraction
@@ -258,11 +263,13 @@ pub fn dualbias_ratio_from_first(n: u32, alpha: f64) -> Result<f64> {
         return Err(SpacingError::Unreachable("dualbias with 2 intervals forces first size = length / 2".into()));
     }
     if alpha >= 0.5 {
-        return Err(SpacingError::Unreachable(format!("first size is {alpha} of the length; both end edges must fit, so it must be below half")));
+        return Err(SpacingError::Unreachable(format!(
+            "first size is {alpha} of the length; both end edges must fit, so it must be below half"
+        )));
     }
     let (m, odd) = ((n / 2) as usize, n % 2 == 1);
-    let lam = monotone_root(|l| ln_dual_total(m, odd, l) + alpha.ln(), 600.0 / m as f64)?;
-    Ok(lam.exp())
+    let lam = monotone_root(|l| ln_dual_total(m, odd, l) + alpha.fm_ln(), 600.0 / m as f64)?;
+    Ok(lam.fm_exp())
 }
 
 /// Interior fractions of a stretched spacing (see [`StretchSpec`]).
@@ -305,7 +312,9 @@ pub fn stretch_fractions(n: u32, spec: &StretchSpec) -> Result<Vec<f64>> {
         let interior: f64 = (1..n_us - 1).map(lin).sum();
         let room = length - first - last;
         if room <= 0.0 {
-            return Err(SpacingError::Unreachable(format!("first size {first} plus last size {last} leave no room on a curve of length {length}")));
+            return Err(SpacingError::Unreachable(format!(
+                "first size {first} plus last size {last} leave no room on a curve of length {length}"
+            )));
         }
         let sigma = room / interior;
         for (k, ek) in e.iter_mut().enumerate().take(n_us - 1).skip(1) {

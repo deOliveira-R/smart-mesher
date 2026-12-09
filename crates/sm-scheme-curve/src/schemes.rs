@@ -4,11 +4,11 @@ use crate::engine::{Spec, node_params};
 use crate::params::{BiasMode, BiasParams, CurvatureParams, DualMode, DualbiasParams, StretchParams, parse};
 use crate::spacing;
 use sm_core::EntityId;
-use sm_scheme_api::{
-    Applicability, Caps, FailureKind, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, Params, Patch, PlanCtx, Result as SchemeResult, Scheme,
-    SchemeDim, SchemeError, SchemeName, Target,
-};
 use sm_scheme_api::geom;
+use sm_scheme_api::{
+    Applicability, Caps, FailureKind, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, Params, Patch, PlanCtx, Result as SchemeResult,
+    Scheme, SchemeDim, SchemeError, SchemeName, Target,
+};
 use sm_topo_api::{TopologyView, TopologyViewExt};
 
 /// Which curve scheme a [`CurveScheme`] is.
@@ -67,7 +67,8 @@ impl CurveScheme {
         let (curve, cc) = geom::edge_curve(topo, edge).map_err(|e| e.to_string())?;
         // One length source for validation and spacing: the arc-length map `node_params` uses.
         let length = || crate::engine::arc_length(curve, cc).map_err(|e| e.to_string());
-        let below = |what: &str, size: f64, limit: f64| if size < limit { Ok(()) } else { Err(format!("{what} {size} must be below {limit}")) };
+        let below =
+            |what: &str, size: f64, limit: f64| if size < limit { Ok(()) } else { Err(format!("{what} {size} must be below {limit}")) };
         let count = |r: crate::error::Result<u32>| r.map_err(|e| e.to_string());
         match self.kind {
             CurveKind::Equal => {

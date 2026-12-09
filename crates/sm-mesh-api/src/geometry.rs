@@ -62,11 +62,7 @@ pub fn face_geometry(m: &dyn MeshRead, f: FaceIx) -> FaceGeometry {
     let n = l.len();
     let apex = apex_of(&co, l);
     if n == 2 {
-        return FaceGeometry {
-            area_vector: pt(&co, l[1]) - pt(&co, l[0]),
-            centroid: apex,
-            apex,
-        };
+        return FaceGeometry { area_vector: pt(&co, l[1]) - pt(&co, l[0]), centroid: apex, apex };
     }
     let mut area = Vector3::default();
     for i in 0..n {
@@ -75,11 +71,7 @@ pub fn face_geometry(m: &dyn MeshRead, f: FaceIx) -> FaceGeometry {
     }
     let len = area.norm();
     if len == 0.0 {
-        return FaceGeometry {
-            area_vector: area,
-            centroid: apex,
-            apex,
-        };
+        return FaceGeometry { area_vector: area, centroid: apex, apex };
     }
     let nhat = area * (1.0 / len);
     let (mut w, mut c) = (0.0, Vector3::default());
@@ -87,21 +79,12 @@ pub fn face_geometry(m: &dyn MeshRead, f: FaceIx) -> FaceGeometry {
         let (a, b) = (pt(&co, l[i]), pt(&co, l[(i + 1) % n]));
         let wk = ((a - apex).cross(b - apex) * 0.5).dot(nhat);
         w += wk;
-        c = c + Vector3::new(apex.x + a.x + b.x, apex.y + a.y + b.y, apex.z + a.z + b.z)
-            * (wk / 3.0);
+        c = c + Vector3::new(apex.x + a.x + b.x, apex.y + a.y + b.y, apex.z + a.z + b.z) * (wk / 3.0);
     }
     if w == 0.0 {
-        return FaceGeometry {
-            area_vector: area,
-            centroid: apex,
-            apex,
-        };
+        return FaceGeometry { area_vector: area, centroid: apex, apex };
     }
-    FaceGeometry {
-        area_vector: area,
-        centroid: Point3::new(c.x / w, c.y / w, c.z / w),
-        apex,
-    }
+    FaceGeometry { area_vector: area, centroid: Point3::new(c.x / w, c.y / w, c.z / w), apex }
 }
 
 /// Area vector of `f` (along the loop normal, left -> right).
@@ -138,10 +121,7 @@ fn polygon_area_centroid(m: &dyn MeshRead, c: CellIx) -> (f64, Point3) {
     let Some(first) = faces.first() else {
         return (0.0, Point3::default());
     };
-    let o = m
-        .face_vertices(first.face())
-        .first()
-        .map_or(Point3::default(), |&v| pt(&co, v));
+    let o = m.face_vertices(first.face()).first().map_or(Point3::default(), |&v| pt(&co, v));
     let directed = |sf: &crate::index::SignedFace| -> Option<(Point3, Point3)> {
         let l = m.face_vertices(sf.face());
         let (a, b) = (pt(&co, *l.first()?), pt(&co, *l.last()?));
@@ -183,10 +163,7 @@ pub fn cell_volume_centroid(m: &dyn MeshRead, c: CellIx) -> (f64, Point3) {
     let Some(first) = faces.first() else {
         return (0.0, Point3::default());
     };
-    let o = m
-        .face_vertices(first.face())
-        .first()
-        .map_or(Point3::default(), |&v| pt(&co, v));
+    let o = m.face_vertices(first.face()).first().map_or(Point3::default(), |&v| pt(&co, v));
     let (mut vol, mut moment) = (0.0, Vector3::default());
     for sf in faces {
         let l = m.face_vertices(sf.face());
@@ -199,21 +176,13 @@ pub fn cell_volume_centroid(m: &dyn MeshRead, c: CellIx) -> (f64, Point3) {
             }
             let v = (apex - o).dot((a - o).cross(b - o)) / 6.0;
             vol += v;
-            moment = moment
-                + Vector3::new(
-                    o.x + apex.x + a.x + b.x,
-                    o.y + apex.y + a.y + b.y,
-                    o.z + apex.z + a.z + b.z,
-                ) * (v / 4.0);
+            moment = moment + Vector3::new(o.x + apex.x + a.x + b.x, o.y + apex.y + a.y + b.y, o.z + apex.z + a.z + b.z) * (v / 4.0);
         }
     }
     if vol == 0.0 {
         return (0.0, o);
     }
-    (
-        vol,
-        Point3::new(moment.x / vol, moment.y / vol, moment.z / vol),
-    )
+    (vol, Point3::new(moment.x / vol, moment.y / vol, moment.z / vol))
 }
 
 /// Cell volume under the default rule (area for a dimension-2 mesh).

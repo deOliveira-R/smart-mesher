@@ -26,7 +26,10 @@ fn resample(l: &[(f64, f64)], h: f64) -> Vec<[f64; 2]> {
 fn preflight_errors() {
     let o = PaveOptions::default();
     let sq = |n: usize| -> Vec<[f64; 2]> { resample(&loops2d::square().outer, 1.0 / n as f64) };
-    assert_eq!(pave_region(&[vec![[0.0, 0.0], [1.0, 0.0]]], &id_metric, None, &o).err(), Some(PaveError::LoopTooSmall { ring: 0, nodes: 2 }));
+    assert_eq!(
+        pave_region(&[vec![[0.0, 0.0], [1.0, 0.0]]], &id_metric, None, &o).err(),
+        Some(PaveError::LoopTooSmall { ring: 0, nodes: 2 })
+    );
     let mut odd = sq(2);
     odd.insert(1, [0.25, 0.0]);
     assert_eq!(pave_region(&[odd], &id_metric, None, &o).err(), Some(PaveError::OddBoundary { total: 9 }));
@@ -102,7 +105,10 @@ fn check(region: &Region2, loops: &[Vec<[f64; 2]>], m: &QuadMesh2) -> Stats {
     for (a, b) in dir.keys() {
         let e = (*a.min(b), *a.max(b));
         let n = dir.contains_key(&(*a, *b)) as u32 + dir.contains_key(&(*b, *a)) as u32;
-        assert!(n == 2 || seg.contains(&(*a as usize, *b as usize)) || seg.contains(&(*b as usize, *a as usize)), "edge {e:?} is used once but is not a boundary segment");
+        assert!(
+            n == 2 || seg.contains(&(*a as usize, *b as usize)) || seg.contains(&(*b as usize, *a as usize)),
+            "edge {e:?} is used once but is not a boundary segment"
+        );
         edges.insert(e);
     }
     let v = m.points.len() as i64;
@@ -145,12 +151,22 @@ fn acceptance_1_conformity_ownership_area_euler_on_the_fixtures() {
 
 #[test]
 fn acceptance_2_quality_floors() {
-    for (r, min_floor) in [(loops2d::square(), 0.40), (loops2d::rectangle(3.0, 2.0), 0.40), (loops2d::circle(1.5, 32), 0.40), (loops2d::l_shape(), 0.35)] {
+    for (r, min_floor) in
+        [(loops2d::square(), 0.40), (loops2d::rectangle(3.0, 2.0), 0.40), (loops2d::circle(1.5, 32), 0.40), (loops2d::l_shape(), 0.35)]
+    {
         for h in SPACINGS {
             let ls = loops_at(&r, h);
             let m = pave_region(&ls, &id_metric, None, &PaveOptions::default()).expect("pave");
             let s = check(&r, &ls, &m);
-            eprintln!("{:>10} h={h:<6} nb={:<4} quads={:<5} rounds={} min={:.3} mean={:.3}", r.name, ls.iter().map(Vec::len).sum::<usize>(), m.quads.len(), m.rounds, s.min, s.mean);
+            eprintln!(
+                "{:>10} h={h:<6} nb={:<4} quads={:<5} rounds={} min={:.3} mean={:.3}",
+                r.name,
+                ls.iter().map(Vec::len).sum::<usize>(),
+                m.quads.len(),
+                m.rounds,
+                s.min,
+                s.mean
+            );
             assert!(s.min >= min_floor, "{} h={h}: min {:.3}", r.name, s.min);
             assert!(s.mean >= 0.85, "{} h={h}: mean {:.3}", r.name, s.mean);
         }
@@ -170,9 +186,15 @@ fn acceptance_3_even_rule_for_every_mandatory_fixture() {
             assert_eq!(pave_region(&ls, &id_metric, None, &o).err(), Some(PaveError::OddBoundary { total }), "{} h={h}", r.name);
         }
     }
-    assert_eq!(pave_region(&[vec![[0.0, 0.0], [1.0, 0.0]]], &id_metric, None, &o).err(), Some(PaveError::LoopTooSmall { ring: 0, nodes: 2 }));
+    assert_eq!(
+        pave_region(&[vec![[0.0, 0.0], [1.0, 0.0]]], &id_metric, None, &o).err(),
+        Some(PaveError::LoopTooSmall { ring: 0, nodes: 2 })
+    );
     let square = resample(&loops2d::square().outer, 0.5);
-    assert_eq!(pave_region(&[square, vec![[0.2, 0.2], [0.4, 0.2]]], &id_metric, None, &o).err(), Some(PaveError::LoopTooSmall { ring: 1, nodes: 2 }));
+    assert_eq!(
+        pave_region(&[square, vec![[0.2, 0.2], [0.4, 0.2]]], &id_metric, None, &o).err(),
+        Some(PaveError::LoopTooSmall { ring: 1, nodes: 2 })
+    );
     // A hand-built self-crossing loop (bow tie), a loop that touches itself, and a hole that
     // pokes through the outer loop.
     let bow = vec![[0.0, 0.0], [2.0, 2.0], [2.0, 0.0], [0.0, 2.0]];
@@ -328,10 +350,12 @@ fn counted_polygon(corners: &[[f64; 2]], counts: &[usize]) -> Vec<[f64; 2]> {
 /// gets an extra interval if the total is odd.
 fn rounded_polygon(corners: &[[f64; 2]], h: f64, rng: &mut Rng) -> Vec<[f64; 2]> {
     let n = corners.len();
-    let mut counts: Vec<usize> = (0..n).map(|i| {
-        let (a, b) = (corners[i], corners[(i + 1) % n]);
-        (((b[0] - a[0]).hypot(b[1] - a[1]) / h).round() as usize).max(1)
-    }).collect();
+    let mut counts: Vec<usize> = (0..n)
+        .map(|i| {
+            let (a, b) = (corners[i], corners[(i + 1) % n]);
+            (((b[0] - a[0]).hypot(b[1] - a[1]) / h).round() as usize).max(1)
+        })
+        .collect();
     if counts.iter().sum::<usize>() % 2 == 1 {
         let k = (rng.next() % n as u64) as usize;
         counts[k] += 1;
@@ -368,7 +392,10 @@ fn corpus_polygons(shapes: core::ops::Range<u64>) -> Vec<(String, Vec<[f64; 2]>)
         let (name, corners): (&str, Vec<[f64; 2]>) = match case % 4 {
             0 => ("rectangle", vec![[0.0, 0.0], [w, 0.0], [w, hh], [0.0, hh]]),
             1 => ("L", vec![[0.0, 0.0], [w, 0.0], [w, 0.5 * hh], [0.5 * w, 0.5 * hh], [0.5 * w, hh], [0.0, hh]]),
-            2 => ("U", vec![[0.0, 0.0], [w, 0.0], [w, hh], [0.7 * w, hh], [0.7 * w, 0.4 * hh], [0.3 * w, 0.4 * hh], [0.3 * w, hh], [0.0, hh]]),
+            2 => (
+                "U",
+                vec![[0.0, 0.0], [w, 0.0], [w, hh], [0.7 * w, hh], [0.7 * w, 0.4 * hh], [0.3 * w, 0.4 * hh], [0.3 * w, hh], [0.0, hh]],
+            ),
             _ => ("triangle", vec![[0.0, 0.0], [w, 0.0], [0.4 * w, hh]]),
         };
         let l = rounded_polygon(&corners, h, &mut rng);
@@ -385,15 +412,30 @@ fn corpus_curves() -> Vec<(String, Vec<[f64; 2]>)> {
     let mut v = Vec::new();
     for n in (24..=160).step_by(2) {
         let r = 1.0 + 0.01 * n as f64;
-        v.push((format!("circle n={n}"), (0..n).map(|i| [r * (tau * i as f64 / n as f64).cos(), r * (tau * i as f64 / n as f64).sin()]).collect()));
+        v.push((
+            format!("circle n={n}"),
+            (0..n).map(|i| [r * (tau * i as f64 / n as f64).cos(), r * (tau * i as f64 / n as f64).sin()]).collect(),
+        ));
     }
     for k in 0..60 {
         let n = 40 + 2 * k;
-        v.push((format!("ellipse n={n}"), (0..n).map(|i| [3.0 * (tau * i as f64 / n as f64).cos(), (tau * i as f64 / n as f64).sin()]).collect()));
+        v.push((
+            format!("ellipse n={n}"),
+            (0..n).map(|i| [3.0 * (tau * i as f64 / n as f64).cos(), (tau * i as f64 / n as f64).sin()]).collect(),
+        ));
     }
     for k in 0..40 {
         let n = 60 + 4 * k;
-        v.push((format!("star n={n}"), (0..n).map(|i| { let a = tau * i as f64 / n as f64; let r = 1.0 + 0.35 * (5.0 * a).cos(); [r * a.cos(), r * a.sin()] }).collect()));
+        v.push((
+            format!("star n={n}"),
+            (0..n)
+                .map(|i| {
+                    let a = tau * i as f64 / n as f64;
+                    let r = 1.0 + 0.35 * (5.0 * a).cos();
+                    [r * a.cos(), r * a.sin()]
+                })
+                .collect(),
+        ));
     }
     v
 }
@@ -441,7 +483,11 @@ fn survey(title: &str, corpus: &[(String, Vec<[f64; 2]>)]) {
             }
         }
     }
-    eprintln!("{title}: {fails} failures of {}; worst min SJ {worst:.3}, worst mean {worst_mean:.3}, {below} below 0.2; {:.1} s", corpus.len(), t0.elapsed().as_secs_f64());
+    eprintln!(
+        "{title}: {fails} failures of {}; worst min SJ {worst:.3}, worst mean {worst_mean:.3}, {below} below 0.2; {:.1} s",
+        corpus.len(),
+        t0.elapsed().as_secs_f64()
+    );
 }
 
 #[test]
@@ -470,10 +516,13 @@ fn survey_isoceles_triangles() {
     // The per-case table: minimum scaled Jacobian, `--` for a failure.
     let o = PaveOptions::default();
     for (i, apex) in [20.0f64, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0, 120.0, 140.0].into_iter().enumerate() {
-        let row: String = corpus_isoceles()[6 * i..6 * i + 6].iter().map(|(_, l)| match pave_region(std::slice::from_ref(l), &id_metric, None, &o) {
-            Ok(m) => format!(" {:>5.2}", min_sj(&m)),
-            Err(_) => "    --".to_string(),
-        }).collect();
+        let row: String = corpus_isoceles()[6 * i..6 * i + 6]
+            .iter()
+            .map(|(_, l)| match pave_region(std::slice::from_ref(l), &id_metric, None, &o) {
+                Ok(m) => format!(" {:>5.2}", min_sj(&m)),
+                Err(_) => "    --".to_string(),
+            })
+            .collect();
         eprintln!("apex {apex:>5.0}:{row}");
     }
 }
@@ -494,14 +543,22 @@ fn survey_cover() {
         if pave_with(std::slice::from_ref(l), &id_metric, None, &o, &cands[..1]).is_ok() {
             continue;
         }
-        let ok: Vec<usize> = (1..cands.len()).filter(|k| pave_with(std::slice::from_ref(l), &id_metric, None, &o, &cands[*k..*k + 1]).is_ok()).collect();
+        let ok: Vec<usize> =
+            (1..cands.len()).filter(|k| pave_with(std::slice::from_ref(l), &id_metric, None, &o, &cands[*k..*k + 1]).is_ok()).collect();
         hard.push((name.clone(), ok));
     }
-    eprintln!("{} of {} cases fail the first strategy; {} of them no candidate recovers", hard.len(), corpus.len(), hard.iter().filter(|h| h.1.is_empty()).count());
+    eprintln!(
+        "{} of {} cases fail the first strategy; {} of them no candidate recovers",
+        hard.len(),
+        corpus.len(),
+        hard.iter().filter(|h| h.1.is_empty()).count()
+    );
     let mut left: Vec<&(String, Vec<usize>)> = hard.iter().filter(|h| !h.1.is_empty()).collect();
     let mut order = vec![0usize];
     while !left.is_empty() {
-        let best = (1..cands.len()).filter(|k| !order.contains(k)).max_by_key(|k| (left.iter().filter(|h| h.1.contains(k)).count(), core::cmp::Reverse(*k)));
+        let best = (1..cands.len())
+            .filter(|k| !order.contains(k))
+            .max_by_key(|k| (left.iter().filter(|h| h.1.contains(k)).count(), core::cmp::Reverse(*k)));
         let Some(k) = best else { break };
         let n = left.iter().filter(|h| h.1.contains(&k)).count();
         if n == 0 {
@@ -576,7 +633,8 @@ fn stretch_s2_graded_boundary() {
         l.insert(k + 1, [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]);
     }
     let m = pave_region(&[l.clone()], &id_metric, None, &PaveOptions::default()).expect("pave");
-    let region = Region2 { name: "graded", outer: vec![(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)], holes: vec![], area: w * h, outer_types: None };
+    let region =
+        Region2 { name: "graded", outer: vec![(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)], holes: vec![], area: w * h, outer_types: None };
     let s = check(&region, &[l], &m);
     let area = |q: &[u32; 4]| {
         let p: [[f64; 2]; 4] = core::array::from_fn(|k| m.points[q[k] as usize]);
@@ -596,7 +654,6 @@ fn stretch_s2_graded_boundary() {
     eprintln!("graded: {} quads, min {:.3} mean {:.3}, mean area ratio left/right {ratio:.4}", m.quads.len(), s.min, s.mean);
     assert!(ratio <= 1.0 / 3.0, "ratio {ratio}");
 }
-
 
 /// S3 (reported, not asserted): quality on a spatially varying metric. The metric
 /// `[(1 + u)^2, 0, 1]` is the pull-back of the map `x = u + u^2 / 2, y = v`, so the physical
@@ -744,7 +801,11 @@ fn the_size_scale_of_the_winning_strategy_is_reported() {
     let mut coarsened = 0;
     for (name, l) in corpus_small_rectangles() {
         if let Ok(m) = pave_region(&[l], &id_metric, None, &o) {
-            assert!(allowed.contains(&m.size_scale) || (m.rounds == 0 && m.size_scale > 0.2 && m.size_scale < 5.0), "{name}: {}", m.size_scale);
+            assert!(
+                allowed.contains(&m.size_scale) || (m.rounds == 0 && m.size_scale > 0.2 && m.size_scale < 5.0),
+                "{name}: {}",
+                m.size_scale
+            );
             coarsened += (m.size_scale > 1.0) as usize;
         }
     }
@@ -759,10 +820,14 @@ fn a_size_finer_than_the_boundary_falls_back_to_what_the_boundary_allows() {
     for (c, s) in [([8, 6, 8, 8], 0.35), ([8, 7, 8, 5], 0.35), ([8, 6, 8, 8], 0.25)] {
         let f = move |_: [f64; 2]| s;
         let m = pave_region(&[counted_rect(4.0, 3.0, c)], &id_metric, Some(&f), &o).unwrap_or_else(|e| panic!("{c:?} at {s}: {e}"));
-        let area: f64 = m.quads.iter().map(|q| {
-            let p: [[f64; 2]; 4] = core::array::from_fn(|k| m.points[q[k] as usize]);
-            0.5 * ((p[2][0] - p[0][0]) * (p[3][1] - p[1][1]) - (p[3][0] - p[1][0]) * (p[2][1] - p[0][1]))
-        }).sum();
+        let area: f64 = m
+            .quads
+            .iter()
+            .map(|q| {
+                let p: [[f64; 2]; 4] = core::array::from_fn(|k| m.points[q[k] as usize]);
+                0.5 * ((p[2][0] - p[0][0]) * (p[3][1] - p[1][1]) - (p[3][0] - p[1][0]) * (p[2][1] - p[0][1]))
+            })
+            .sum();
         assert!((area - 12.0).abs() < 1e-9, "{c:?} at {s}: area {area}");
         assert!(m.size_scale > 1.0 && m.size_scale < 2.1, "{c:?} at {s}: scale {}", m.size_scale);
     }

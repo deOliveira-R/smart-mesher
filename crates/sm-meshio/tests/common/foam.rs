@@ -2,9 +2,9 @@
 //! independently of the crate's checker (Newell area vectors and the divergence theorem about the origin).
 #![allow(dead_code)]
 
-use sm_meshio::foam::PolyMesh;
 use sm_mesh_api::reference::{ReferenceMesh, hex_block};
 use sm_mesh_api::*;
+use sm_meshio::foam::PolyMesh;
 
 pub const SIDES: [&str; 6] = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
 

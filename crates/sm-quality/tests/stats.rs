@@ -59,8 +59,10 @@ fn signed_zero_is_ordered_deterministically() {
 #[test]
 fn bit_identical_across_thread_counts_on_awkward_data() {
     // Wide dynamic range, where a naive parallel sum would differ between schedules.
-    let v: Vec<f64> = (0..50_000i32).map(|i| ((i * 7919) % 1009) as f64 * 10f64.powi(i % 13 - 6) * if i % 3 == 0 { -1.0 } else { 1.0 }).collect();
-    let bits = |s: sm_quality::Summary| (s.count, s.min.to_bits(), s.max.to_bits(), s.mean.to_bits(), s.std_dev.to_bits(), s.argmin, s.argmax);
+    let v: Vec<f64> =
+        (0..50_000i32).map(|i| ((i * 7919) % 1009) as f64 * 10f64.powi(i % 13 - 6) * if i % 3 == 0 { -1.0 } else { 1.0 }).collect();
+    let bits =
+        |s: sm_quality::Summary| (s.count, s.min.to_bits(), s.max.to_bits(), s.mean.to_bits(), s.std_dev.to_bits(), s.argmin, s.argmax);
     let base = bits(pool(1, || summarize(&v)));
     for t in [2, 3, 8] {
         assert_eq!(base, bits(pool(t, || summarize(&v))), "{t} threads");

@@ -1,9 +1,9 @@
 //! Refine-one-hex: lineage columns and non-conformal face hooks.
 
 mod common;
+use common::shim::{ReferenceBuilder, ReferenceMesh};
 use common::*;
 use sm_core::{EntityKind, Point3};
-use common::shim::{ReferenceBuilder, ReferenceMesh};
 use sm_mesh_api::*;
 
 /// Hex A = [0,1]^3 (inactive, refined into 8 children) next to hex B = [1,2]x[0,1]^2.
@@ -16,39 +16,23 @@ fn refined(nc_kind: Option<FaceKind>, a_active: bool) -> Result<(ReferenceMesh, 
     for k in 0..3 {
         for j in 0..3 {
             for i in 0..3 {
-                let v =
-                    b.add_vertex(Point3::new(0.5 * i as f64, 0.5 * j as f64, 0.5 * k as f64))?;
+                let v = b.add_vertex(Point3::new(0.5 * i as f64, 0.5 * j as f64, 0.5 * k as f64))?;
                 n += 1;
                 b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, n))?;
             }
         }
     }
-    let bx: Vec<VertexIx> = [
-        (2.0, 0.0, 0.0),
-        (2.0, 1.0, 0.0),
-        (2.0, 1.0, 1.0),
-        (2.0, 0.0, 1.0),
-    ]
-    .iter()
-    .map(|&(x, y, z)| {
-        n += 1;
-        let v = b.add_vertex(Point3::new(x, y, z)).unwrap();
-        b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, n))
-            .unwrap();
-        v
-    })
-    .collect();
+    let bx: Vec<VertexIx> = [(2.0, 0.0, 0.0), (2.0, 1.0, 0.0), (2.0, 1.0, 1.0), (2.0, 0.0, 1.0)]
+        .iter()
+        .map(|&(x, y, z)| {
+            n += 1;
+            let v = b.add_vertex(Point3::new(x, y, z)).unwrap();
+            b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, n)).unwrap();
+            v
+        })
+        .collect();
     // Cell 0: A, cell 1: B, cells 2..10: children of A.
-    let a = [
-        lat(0, 0, 0),
-        lat(2, 0, 0),
-        lat(2, 2, 0),
-        lat(0, 2, 0),
-        lat(0, 0, 2),
-        lat(2, 0, 2),
-        lat(2, 2, 2),
-        lat(0, 2, 2),
-    ];
+    let a = [lat(0, 0, 0), lat(2, 0, 0), lat(2, 2, 0), lat(0, 2, 0), lat(0, 0, 2), lat(2, 0, 2), lat(2, 2, 2), lat(0, 2, 2)];
     let ca = b.add_cell_from_vertices(CellShape::Hex, &a)?;
     let bv = [a[1], bx[0], bx[1], a[2], a[5], bx[3], bx[2], a[6]];
     let cb = b.add_cell_from_vertices(CellShape::Hex, &bv)?;
@@ -57,9 +41,7 @@ fn refined(nc_kind: Option<FaceKind>, a_active: bool) -> Result<(ReferenceMesh, 
     let plane = |sf: &SignedFace, b: &ReferenceBuilder| -> Option<u64> {
         // Which model face plane does a (builder) face lie on, if any? Same numbering as hex_block.
         let l = b.face_loop(sf.face());
-        let same = |g: &dyn Fn(Point3) -> f64, t: f64| {
-            l.iter().all(|&v| (g(b.vertex_point(v)) - t).abs() < 1e-12)
-        };
+        let same = |g: &dyn Fn(Point3) -> f64, t: f64| l.iter().all(|&v| (g(b.vertex_point(v)) - t).abs() < 1e-12);
         if same(&|p| p.x, 0.0) {
             Some(1)
         } else if same(&|p| p.x, 2.0) {
@@ -114,10 +96,7 @@ fn refined(nc_kind: Option<FaceKind>, a_active: bool) -> Result<(ReferenceMesh, 
     for (f, p) in boundary {
         b.set_class(MeshEntityRef::Face(f), on(EntityKind::TopoFace, p))?;
     }
-    for c in [ca.cell, cb.cell]
-        .into_iter()
-        .chain(children.iter().copied())
-    {
+    for c in [ca.cell, cb.cell].into_iter().chain(children.iter().copied()) {
         b.set_class(MeshEntityRef::Cell(c), vol())?;
     }
     for &f in &ncs {
@@ -143,17 +122,11 @@ fn refined_hex_has_lineage_and_nonconformal_faces() {
     // Lineage.
     assert!(!m.cell_active(a) && m.cell_active(bcell));
     assert_eq!(m.cell_parent(a), None);
-    let kids: Vec<CellIx> = (0..10)
-        .map(CellIx::new)
-        .filter(|&c| m.cell_parent(c) == Some(a))
-        .collect();
+    let kids: Vec<CellIx> = (0..10).map(CellIx::new).filter(|&c| m.cell_parent(c) == Some(a)).collect();
     assert_eq!(kids.len(), 8);
     assert!(kids.iter().all(|&c| m.cell_active(c) && c > a));
     // Non-conformal faces: four one-cell faces, not boundary, classified on the volume.
-    let nc: Vec<FaceIx> = (0..m.face_count())
-        .map(FaceIx::new)
-        .filter(|&f| m.face_kind(f) == FaceKind::NonConformal)
-        .collect();
+    let nc: Vec<FaceIx> = (0..m.face_count()).map(FaceIx::new).filter(|&f| m.face_kind(f) == FaceKind::NonConformal).collect();
     assert_eq!(nc.len(), 4);
     for &f in &nc {
         assert!(m.face_right(f).is_none() && !m.is_boundary_face(f));
@@ -163,17 +136,10 @@ fn refined_hex_has_lineage_and_nonconformal_faces() {
     }
     // The sub-face areas add up to the coarse face they replace (the hook for interface records).
     let sub: f64 = nc.iter().map(|&f| face_area_vector(&m, f).norm()).sum();
-    let shared = interior_faces(&m)
-        .into_iter()
-        .find(|&f| m.face_cells(f) == (a, Some(bcell)))
-        .unwrap();
+    let shared = interior_faces(&m).into_iter().find(|&f| m.face_cells(f) == (a, Some(bcell))).unwrap();
     assert!((sub - face_area_vector(&m, shared).norm()).abs() < 1e-14);
     // Active volume is conserved; summing over all cells double-counts the refined parent.
-    let active: f64 = (0..10)
-        .map(CellIx::new)
-        .filter(|&c| m.cell_active(c))
-        .map(|c| cell_volume(&m, c))
-        .sum();
+    let active: f64 = (0..10).map(CellIx::new).filter(|&c| m.cell_active(c)).map(|c| cell_volume(&m, c)).sum();
     assert!((active - 2.0).abs() < 1e-13);
     assert!((total_volume(&m) - 3.0).abs() < 1e-13);
 }
@@ -183,10 +149,7 @@ fn nonconformal_marking_is_checked() {
     // Unmarked, the hanging faces are model boundary faces on a volume: validate rejects it.
     let err = refined(None, false).unwrap_err();
     match err {
-        MeshError::Invalid(v) => assert!(
-            v.iter().any(|x| x.code == ViolationCode::ClassKind),
-            "{v:?}"
-        ),
+        MeshError::Invalid(v) => assert!(v.iter().any(|x| x.code == ViolationCode::ClassKind), "{v:?}"),
         e => panic!("{e:?}"),
     }
     // An active parent with active children breaks the lineage rule.
@@ -199,24 +162,13 @@ fn nonconformal_marking_is_checked() {
     // PartitionCut is accepted the same way.
     let (m, _) = refined(Some(FaceKind::PartitionCut), false).unwrap();
     assert_valid(&m);
-    assert_eq!(
-        (0..m.face_count())
-            .filter(|&f| m.face_kind(FaceIx::new(f)) == FaceKind::PartitionCut)
-            .count(),
-        4
-    );
+    assert_eq!((0..m.face_count()).filter(|&f| m.face_kind(FaceIx::new(f)) == FaceKind::PartitionCut).count(), 4);
     // MeshEdit can flip a one-cell face between Boundary/NonConformal/PartitionCut but never to Interior.
     let mut m = m;
-    let f = (0..m.face_count())
-        .map(FaceIx::new)
-        .find(|&f| m.face_kind(f) == FaceKind::PartitionCut)
-        .unwrap();
+    let f = (0..m.face_count()).map(FaceIx::new).find(|&f| m.face_kind(f) == FaceKind::PartitionCut).unwrap();
     MeshEdit::set_face_kind(&mut m, f, FaceKind::NonConformal).unwrap();
     assert!(MeshEdit::set_face_kind(&mut m, f, FaceKind::Interior).is_err());
-    assert!(
-        MeshEdit::set_face_kind(&mut m, f, FaceKind::Boundary).is_err(),
-        "classified on a volume, not a TopoFace"
-    );
+    assert!(MeshEdit::set_face_kind(&mut m, f, FaceKind::Boundary).is_err(), "classified on a volume, not a TopoFace");
     let inner = interior_faces(&m)[0];
     assert!(MeshEdit::set_face_kind(&mut m, inner, FaceKind::NonConformal).is_err());
 }
@@ -228,10 +180,7 @@ fn face_active_skips_the_faces_of_a_refined_parent() {
     let (mut all, mut active) = (0.0, 0.0);
     for f in (0..m.face_count()).map(FaceIx::new) {
         if m.face_left(f) == a && m.face_right(f).is_none() {
-            assert!(
-                !m.face_active(f),
-                "a parent's own one-cell face is inactive"
-            );
+            assert!(!m.face_active(f), "a parent's own one-cell face is inactive");
         }
         if m.is_boundary_face(f) {
             all += area(f);

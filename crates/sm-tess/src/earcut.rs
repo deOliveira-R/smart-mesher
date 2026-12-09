@@ -438,10 +438,12 @@ mod tests {
     fn disc_with_hole() {
         let n = 24;
         let circ = |rad: f64, base: u32| -> Vec<RingPt> {
-            (0..n).map(|i| {
-                let a = core::f64::consts::TAU * i as f64 / n as f64;
-                ([rad * a.cos(), rad * a.sin()], base + i as u32)
-            }).collect()
+            (0..n)
+                .map(|i| {
+                    let a = core::f64::consts::TAU * i as f64 / n as f64;
+                    ([rad * a.cos(), rad * a.sin()], base + i as u32)
+                })
+                .collect()
         };
         let rings = vec![circ(3.0, 0), circ(1.0, 100)];
         let t = triangulate(&rings).unwrap();

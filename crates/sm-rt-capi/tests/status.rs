@@ -69,7 +69,14 @@ fn every_function_returns_null_status_for_a_null_pointer() {
     type Row<'a> = (&'a str, usize, Box<dyn Fn(usize) -> i32 + 'a>);
     let tracker_out: *mut *mut SmrtTracker = Box::into_raw(Box::new(null_mut()));
     let ctx_out: *mut *mut SmrtCtx = Box::into_raw(Box::new(null_mut()));
-    let (st, stp, loc, cl, inf, rinfo) = (leak::<SmrtState>(), leak::<SmrtStep>(), leak::<SmrtLocated>(), leak::<SmrtClosest>(), leak::<SmrtInfo>(), leak::<SmrtRegionInfo>());
+    let (st, stp, loc, cl, inf, rinfo) = (
+        leak::<SmrtState>(),
+        leak::<SmrtStep>(),
+        leak::<SmrtLocated>(),
+        leak::<SmrtClosest>(),
+        leak::<SmrtInfo>(),
+        leak::<SmrtRegionInfo>(),
+    );
     let (i32out, i64a, f64a, i64b, outlen) = (leak::<i32>(), leak::<i64>(), leak::<f64>(), leak::<i64>(), leak::<u64>());
     let n3 = leak::<[f64; 3]>().cast::<f64>();
     let words = Box::into_raw(Box::new([0u64; 64])).cast::<u64>();
@@ -79,37 +86,206 @@ fn every_function_returns_null_status_for_a_null_pointer() {
     let (tp, cp) = (move || pt as *mut SmrtTracker, move || pc as *mut SmrtCtx);
     let pick = |bad: usize, i: usize| bad == i;
     let rows: Vec<Row<'_>> = vec![
-        ("smrt_open", 2, Box::new(|b| unsafe { smrt_open(if pick(b, 0) { null() } else { c"x".as_ptr() }, if pick(b, 1) { null_mut() } else { tracker_out }) })),
-        ("smrt_info", 2, Box::new(|b| unsafe { smrt_info(if pick(b, 0) { null() } else { tp() }, if pick(b, 1) { null_mut() } else { inf }) })),
-        ("smrt_region_info", 2, Box::new(|b| unsafe { smrt_region_info(if pick(b, 0) { null() } else { tp() }, 0, if pick(b, 1) { null_mut() } else { rinfo }) })),
-        ("smrt_ctx_new", 2, Box::new(|b| unsafe { smrt_ctx_new(if pick(b, 0) { null() } else { tp() }, if pick(b, 1) { null_mut() } else { ctx_out }) })),
+        (
+            "smrt_open",
+            2,
+            Box::new(|b| unsafe {
+                smrt_open(if pick(b, 0) { null() } else { c"x".as_ptr() }, if pick(b, 1) { null_mut() } else { tracker_out })
+            }),
+        ),
+        (
+            "smrt_info",
+            2,
+            Box::new(|b| unsafe { smrt_info(if pick(b, 0) { null() } else { tp() }, if pick(b, 1) { null_mut() } else { inf }) }),
+        ),
+        (
+            "smrt_region_info",
+            2,
+            Box::new(|b| unsafe {
+                smrt_region_info(if pick(b, 0) { null() } else { tp() }, 0, if pick(b, 1) { null_mut() } else { rinfo })
+            }),
+        ),
+        (
+            "smrt_ctx_new",
+            2,
+            Box::new(|b| unsafe { smrt_ctx_new(if pick(b, 0) { null() } else { tp() }, if pick(b, 1) { null_mut() } else { ctx_out }) }),
+        ),
         ("smrt_ctx_free", 1, Box::new(|_| unsafe { smrt_ctx_free(null_mut()) })),
         ("smrt_tracker_free", 1, Box::new(|_| unsafe { smrt_tracker_free(null_mut()) })),
         ("smrt_init_state", 1, Box::new(|_| unsafe { smrt_init_state(null_mut(), 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1) })),
-        ("smrt_get_state", 2, Box::new(|b| unsafe { smrt_get_state(if pick(b, 0) { null() } else { cp() }, if pick(b, 1) { null_mut() } else { st }) })),
-        ("smrt_set_state", 2, Box::new(|b| unsafe { smrt_set_state(if pick(b, 0) { null_mut() } else { cp() }, if pick(b, 1) { null() } else { st as *const SmrtState }) })),
+        (
+            "smrt_get_state",
+            2,
+            Box::new(|b| unsafe { smrt_get_state(if pick(b, 0) { null() } else { cp() }, if pick(b, 1) { null_mut() } else { st }) }),
+        ),
+        (
+            "smrt_set_state",
+            2,
+            Box::new(|b| unsafe {
+                smrt_set_state(if pick(b, 0) { null_mut() } else { cp() }, if pick(b, 1) { null() } else { st as *const SmrtState })
+            }),
+        ),
         ("smrt_set_direction", 1, Box::new(|_| unsafe { smrt_set_direction(null_mut(), 1.0, 0.0, 0.0) })),
-        ("smrt_step", 2, Box::new(|b| unsafe { smrt_step(if pick(b, 0) { null_mut() } else { cp() }, 1.0, if pick(b, 1) { null_mut() } else { stp }) })),
-        ("smrt_peek", 2, Box::new(|b| unsafe { smrt_peek(if pick(b, 0) { null_mut() } else { cp() }, 1.0, if pick(b, 1) { null_mut() } else { stp }) })),
-        ("smrt_fire", 2, Box::new(|b| unsafe { smrt_fire(if pick(b, 0) { null_mut() } else { cp() }, 1.0, 0, if pick(b, 1) { null_mut() } else { stp }) })),
-        ("smrt_resolve_boundary", 2, Box::new(|b| unsafe { smrt_resolve_boundary(if pick(b, 0) { null_mut() } else { cp() }, 0, 1, 0.0, 0.5, 0.5, if pick(b, 1) { null_mut() } else { n3 }) })),
-        ("smrt_locate", 3, Box::new(|b| unsafe { smrt_locate(if pick(b, 0) { null_mut() } else { cp() }, if pick(b, 1) { null() } else { p.as_ptr() }, null(), -1, if pick(b, 2) { null_mut() } else { loc }) })),
-        ("smrt_closest", 3, Box::new(|b| unsafe { smrt_closest(if pick(b, 0) { null_mut() } else { cp() }, if pick(b, 1) { null() } else { p.as_ptr() }, -1, if pick(b, 2) { null_mut() } else { cl }) })),
-        ("smrt_dag_ray_fire", 6, Box::new(|b| unsafe {
-            smrt_dag_ray_fire(if pick(b, 0) { null() } else { tp() }, if pick(b, 1) { null_mut() } else { cp() }, 0, if pick(b, 2) { null() } else { o.as_ptr() }, if pick(b, 3) { null() } else { d.as_ptr() }, 1, 0.0, if pick(b, 4) { null_mut() } else { i64a }, if pick(b, 5) { null_mut() } else { f64a }, null_mut())
-        })),
-        ("smrt_dag_point_in_volume", 4, Box::new(|b| unsafe { smrt_dag_point_in_volume(if pick(b, 0) { null() } else { tp() }, if pick(b, 1) { null_mut() } else { cp() }, 0, if pick(b, 2) { null() } else { p.as_ptr() }, null(), if pick(b, 3) { null_mut() } else { i32out }) })),
-        ("smrt_dag_next_vol", 2, Box::new(|b| unsafe { smrt_dag_next_vol(if pick(b, 0) { null() } else { tp() }, 0, 0, if pick(b, 1) { null_mut() } else { i64b }) })),
-        ("smrt_dag_surface_sense", 2, Box::new(|b| unsafe { smrt_dag_surface_sense(if pick(b, 0) { null() } else { tp() }, 0, 0, if pick(b, 1) { null_mut() } else { i32out }) })),
-        ("smrt_dag_get_angle", 3, Box::new(|b| unsafe { smrt_dag_get_angle(if pick(b, 0) { null() } else { tp() }, 0, if pick(b, 1) { null() } else { p.as_ptr() }, if pick(b, 2) { null_mut() } else { n3 }) })),
-        ("smrt_dag_measure_volume", 2, Box::new(|b| unsafe { smrt_dag_measure_volume(if pick(b, 0) { null() } else { tp() }, 0, if pick(b, 1) { null_mut() } else { f64a }) })),
-        ("smrt_dag_measure_area", 2, Box::new(|b| unsafe { smrt_dag_measure_area(if pick(b, 0) { null() } else { tp() }, 0, if pick(b, 1) { null_mut() } else { f64a }) })),
-        ("smrt_trace_bundle", 4, Box::new(|b| unsafe {
-            smrt_trace_bundle(if pick(b, 0) { null() } else { tp() }, 1, if pick(b, 1) { null() } else { &rays }, 0, null(), if pick(b, 2) { null_mut() } else { words }, 64, if pick(b, 3) { null_mut() } else { outlen })
-        })),
-        ("smrt_trace_bundle_new", 4, Box::new(|b| unsafe {
-            smrt_trace_bundle_new(if pick(b, 0) { null() } else { tp() }, 1, if pick(b, 1) { null() } else { &rays }, 0, null(), if pick(b, 2) { null_mut() } else { bundle_out }, if pick(b, 3) { null_mut() } else { outlen })
-        })),
+        (
+            "smrt_step",
+            2,
+            Box::new(|b| unsafe { smrt_step(if pick(b, 0) { null_mut() } else { cp() }, 1.0, if pick(b, 1) { null_mut() } else { stp }) }),
+        ),
+        (
+            "smrt_peek",
+            2,
+            Box::new(|b| unsafe { smrt_peek(if pick(b, 0) { null_mut() } else { cp() }, 1.0, if pick(b, 1) { null_mut() } else { stp }) }),
+        ),
+        (
+            "smrt_fire",
+            2,
+            Box::new(|b| unsafe {
+                smrt_fire(if pick(b, 0) { null_mut() } else { cp() }, 1.0, 0, if pick(b, 1) { null_mut() } else { stp })
+            }),
+        ),
+        (
+            "smrt_resolve_boundary",
+            2,
+            Box::new(|b| unsafe {
+                smrt_resolve_boundary(
+                    if pick(b, 0) { null_mut() } else { cp() },
+                    0,
+                    1,
+                    0.0,
+                    0.5,
+                    0.5,
+                    if pick(b, 1) { null_mut() } else { n3 },
+                )
+            }),
+        ),
+        (
+            "smrt_locate",
+            3,
+            Box::new(|b| unsafe {
+                smrt_locate(
+                    if pick(b, 0) { null_mut() } else { cp() },
+                    if pick(b, 1) { null() } else { p.as_ptr() },
+                    null(),
+                    -1,
+                    if pick(b, 2) { null_mut() } else { loc },
+                )
+            }),
+        ),
+        (
+            "smrt_closest",
+            3,
+            Box::new(|b| unsafe {
+                smrt_closest(
+                    if pick(b, 0) { null_mut() } else { cp() },
+                    if pick(b, 1) { null() } else { p.as_ptr() },
+                    -1,
+                    if pick(b, 2) { null_mut() } else { cl },
+                )
+            }),
+        ),
+        (
+            "smrt_dag_ray_fire",
+            6,
+            Box::new(|b| unsafe {
+                smrt_dag_ray_fire(
+                    if pick(b, 0) { null() } else { tp() },
+                    if pick(b, 1) { null_mut() } else { cp() },
+                    0,
+                    if pick(b, 2) { null() } else { o.as_ptr() },
+                    if pick(b, 3) { null() } else { d.as_ptr() },
+                    1,
+                    0.0,
+                    if pick(b, 4) { null_mut() } else { i64a },
+                    if pick(b, 5) { null_mut() } else { f64a },
+                    null_mut(),
+                )
+            }),
+        ),
+        (
+            "smrt_dag_point_in_volume",
+            4,
+            Box::new(|b| unsafe {
+                smrt_dag_point_in_volume(
+                    if pick(b, 0) { null() } else { tp() },
+                    if pick(b, 1) { null_mut() } else { cp() },
+                    0,
+                    if pick(b, 2) { null() } else { p.as_ptr() },
+                    null(),
+                    if pick(b, 3) { null_mut() } else { i32out },
+                )
+            }),
+        ),
+        (
+            "smrt_dag_next_vol",
+            2,
+            Box::new(|b| unsafe {
+                smrt_dag_next_vol(if pick(b, 0) { null() } else { tp() }, 0, 0, if pick(b, 1) { null_mut() } else { i64b })
+            }),
+        ),
+        (
+            "smrt_dag_surface_sense",
+            2,
+            Box::new(|b| unsafe {
+                smrt_dag_surface_sense(if pick(b, 0) { null() } else { tp() }, 0, 0, if pick(b, 1) { null_mut() } else { i32out })
+            }),
+        ),
+        (
+            "smrt_dag_get_angle",
+            3,
+            Box::new(|b| unsafe {
+                smrt_dag_get_angle(
+                    if pick(b, 0) { null() } else { tp() },
+                    0,
+                    if pick(b, 1) { null() } else { p.as_ptr() },
+                    if pick(b, 2) { null_mut() } else { n3 },
+                )
+            }),
+        ),
+        (
+            "smrt_dag_measure_volume",
+            2,
+            Box::new(|b| unsafe {
+                smrt_dag_measure_volume(if pick(b, 0) { null() } else { tp() }, 0, if pick(b, 1) { null_mut() } else { f64a })
+            }),
+        ),
+        (
+            "smrt_dag_measure_area",
+            2,
+            Box::new(|b| unsafe {
+                smrt_dag_measure_area(if pick(b, 0) { null() } else { tp() }, 0, if pick(b, 1) { null_mut() } else { f64a })
+            }),
+        ),
+        (
+            "smrt_trace_bundle",
+            4,
+            Box::new(|b| unsafe {
+                smrt_trace_bundle(
+                    if pick(b, 0) { null() } else { tp() },
+                    1,
+                    if pick(b, 1) { null() } else { &rays },
+                    0,
+                    null(),
+                    if pick(b, 2) { null_mut() } else { words },
+                    64,
+                    if pick(b, 3) { null_mut() } else { outlen },
+                )
+            }),
+        ),
+        (
+            "smrt_trace_bundle_new",
+            4,
+            Box::new(|b| unsafe {
+                smrt_trace_bundle_new(
+                    if pick(b, 0) { null() } else { tp() },
+                    1,
+                    if pick(b, 1) { null() } else { &rays },
+                    0,
+                    null(),
+                    if pick(b, 2) { null_mut() } else { bundle_out },
+                    if pick(b, 3) { null_mut() } else { outlen },
+                )
+            }),
+        ),
         ("smrt_bundle_words", 1, Box::new(|_| unsafe { smrt_bundle_words(null(), words_out, outlen) })),
         ("smrt_bundle_free", 1, Box::new(|_| unsafe { smrt_bundle_free(null_mut()) })),
         ("smrt_last_error_message", 1, Box::new(|_| unsafe { smrt_last_error_message(null_mut(), 8) })),

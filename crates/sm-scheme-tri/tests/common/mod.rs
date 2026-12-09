@@ -34,11 +34,7 @@ pub fn pslg_of(r: &Region2) -> Pslg {
             p.points.push([q.0, q.1]);
         }
         for i in 0..n {
-            p.segments.push(Segment {
-                a: base + i,
-                b: base + (i + 1) % n,
-                kind: SegmentKind::Boundary,
-            });
+            p.segments.push(Segment { a: base + i, b: base + (i + 1) % n, kind: SegmentKind::Boundary });
         }
     }
     p
@@ -75,11 +71,8 @@ pub fn shuffled(p: &Pslg, seed: u64) -> Pslg {
         inv[old] = new as u32;
     }
     let points = perm.iter().map(|&o| p.points[o]).collect();
-    let mut segments: Vec<Segment> = p
-        .segments
-        .iter()
-        .map(|s| Segment { a: inv[s.a as usize], b: inv[s.b as usize], kind: s.kind })
-        .collect();
+    let mut segments: Vec<Segment> =
+        p.segments.iter().map(|s| Segment { a: inv[s.a as usize], b: inv[s.b as usize], kind: s.kind }).collect();
     for i in (1..segments.len()).rev() {
         segments.swap(i, rng.below(i + 1));
     }
@@ -108,9 +101,7 @@ pub fn tri_set(c: &Cdt) -> Vec<[[u64; 2]; 3]> {
 /// Every triangle is exactly counter-clockwise.
 pub fn all_positive(c: &Cdt) -> bool {
     let pts = c.points();
-    c.triangles().iter().all(|t| {
-        orient2d(pts[t[0] as usize], pts[t[1] as usize], pts[t[2] as usize]) == Sign::Positive
-    })
+    c.triangles().iter().all(|t| orient2d(pts[t[0] as usize], pts[t[1] as usize], pts[t[2] as usize]) == Sign::Positive)
 }
 
 /// Area (compensated) of the triangulation.
@@ -142,13 +133,7 @@ pub fn delaunay_violations(c: &Cdt) -> usize {
             }
             let nv = tris[n as usize];
             let opp = nv.iter().copied().find(|&x| x != a && x != b).unwrap();
-            if incircle(
-                pts[tv[0] as usize],
-                pts[tv[1] as usize],
-                pts[tv[2] as usize],
-                pts[opp as usize],
-            ) == Sign::Positive
-            {
+            if incircle(pts[tv[0] as usize], pts[tv[1] as usize], pts[tv[2] as usize], pts[opp as usize]) == Sign::Positive {
                 bad += 1;
             }
         }
@@ -175,8 +160,8 @@ use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh};
 use sm_mesh_api::{CellIx, MeshRead, SerialAlloc, cell_volume};
 use sm_model_api::Model;
 use sm_scheme_api::{
-    Driver, Executor, Firm, Firmness, IntervalRequest, Meshed, MeshInput, MeshIntent,
-    ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice, SchemeRegistry, WholeFaces,
+    Driver, Executor, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, Meshed, ReferenceCornerPicker, ReferenceIntervalSolver,
+    SchemeChoice, SchemeRegistry, WholeFaces,
 };
 use sm_topo_api::CellComplex;
 
@@ -221,9 +206,7 @@ pub fn mesh_faces_with(
     for &f in faces {
         intent.set_scheme(f, SchemeChoice::new(scheme, Firmness::Hard));
     }
-    driver
-        .mesh(&input, &intent, exec, ReferenceBuilder::surface(), &mut SerialAlloc::new())
-        .map_err(|e| e.to_string())
+    driver.mesh(&input, &intent, exec, ReferenceBuilder::surface(), &mut SerialAlloc::new()).map_err(|e| e.to_string())
 }
 
 /// Triangle areas via the mesh (compensated).
@@ -252,10 +235,7 @@ pub fn tri_vertices(m: &ReferenceMesh) -> Vec<[usize; 3]> {
 }
 
 pub fn tri_points(m: &ReferenceMesh) -> Vec<[Point3; 3]> {
-    tri_vertices(m)
-        .iter()
-        .map(|t| [m.point(t[0]), m.point(t[1]), m.point(t[2])])
-        .collect()
+    tri_vertices(m).iter().map(|t| [m.point(t[0]), m.point(t[1]), m.point(t[2])]).collect()
 }
 
 /// Angles of a 3-D triangle in degrees.
@@ -268,10 +248,7 @@ pub fn angles_deg(t: &[Point3; 3]) -> [f64; 3] {
 }
 
 pub fn min_angle_deg(m: &ReferenceMesh) -> f64 {
-    tri_points(m)
-        .iter()
-        .flat_map(angles_deg)
-        .fold(f64::INFINITY, f64::min)
+    tri_points(m).iter().flat_map(angles_deg).fold(f64::INFINITY, f64::min)
 }
 
 /// Circumradius of a 3-D triangle.
@@ -309,11 +286,7 @@ pub fn boundary_pairs(m: &ReferenceMesh) -> Vec<(usize, usize)> {
 
 /// The consecutive node pairs of the given edges (the boundary segments the face must keep),
 /// as mesh vertex pairs.
-pub fn expected_boundary(
-    out: &Meshed<ReferenceMesh>,
-    topo: &CellComplex,
-    edges: &[EntityId],
-) -> Vec<(usize, usize)> {
+pub fn expected_boundary(out: &Meshed<ReferenceMesh>, topo: &CellComplex, edges: &[EntityId]) -> Vec<(usize, usize)> {
     use sm_topo_api::TopologyViewExt;
     let _ = topo;
     let mut v = Vec::new();
@@ -324,10 +297,7 @@ pub fn expected_boundary(
         keys.extend((1..n).map(|i| sm_scheme_api::NodeKey::new(e, i)));
         keys.push(sm_scheme_api::NodeKey::vertex(b));
         for w in keys.windows(2) {
-            let (x, y) = (
-                out.vertex_of(w[0]).expect("vertex").0 as usize,
-                out.vertex_of(w[1]).expect("vertex").0 as usize,
-            );
+            let (x, y) = (out.vertex_of(w[0]).expect("vertex").0 as usize, out.vertex_of(w[1]).expect("vertex").0 as usize);
             v.push((x.min(y), x.max(y)));
         }
     }
@@ -341,10 +311,7 @@ pub fn euler(m: &ReferenceMesh) -> i64 {
 
 // ---------------------------------------------------------------- probe scheme
 
-use sm_scheme_api::{
-    Applicability, Caps, GenCtx, GenerateFailure, Params, Patch, PlanCtx, Scheme, SchemeDim,
-    Target,
-};
+use sm_scheme_api::{Applicability, Caps, GenCtx, GenerateFailure, Params, Patch, PlanCtx, Scheme, SchemeDim, Target};
 use sm_scheme_tri::{TriParams, TriScheme, triangulate_chart};
 use std::sync::{Arc, Mutex};
 
@@ -390,8 +357,7 @@ impl Scheme for Probe {
     fn generate(&self, cx: &GenCtx<'_>, t: Target, p: &Params) -> Result<Patch, GenerateFailure> {
         let Target::Surface(face) = t else { panic!("surface") };
         let prm = TriParams::from_params(p).expect("params");
-        let mut ft = triangulate_chart(cx, face, &prm)
-            .map_err(|e| GenerateFailure::new(t, "trimesh", e.kind(), e.to_string()))?;
+        let mut ft = triangulate_chart(cx, face, &prm).map_err(|e| GenerateFailure::new(t, "trimesh", e.kind(), e.to_string()))?;
         let (min_angle, _) = {
             let c = &ft.chart;
             ft.cdt.min_angle(c).unwrap_or((0.0, [0; 3]))
@@ -481,12 +447,7 @@ pub fn all_edges(fx: &FaceFixture) -> Vec<EntityId> {
 
 /// Embed straight wires (between new interior vertices) and isolated points in the face of a
 /// planar fixture at `z`. Returns `(wire edges, isolated vertices)`.
-pub fn embed_wires(
-    fx: &mut FaceFixture,
-    z: f64,
-    wires: &[([f64; 2], [f64; 2])],
-    points: &[[f64; 2]],
-) -> (Vec<EntityId>, Vec<EntityId>) {
+pub fn embed_wires(fx: &mut FaceFixture, z: f64, wires: &[([f64; 2], [f64; 2])], points: &[[f64; 2]]) -> (Vec<EntityId>, Vec<EntityId>) {
     use sm_geom_api::{CurveDef, Interval, Line};
     let face = fx.face;
     with_op(&mut fx.complex, OpId(2), |t| {
@@ -500,11 +461,7 @@ pub fn embed_wires(
             let e = t.make_edge(
                 va,
                 vb,
-                Some(CurveCarrier {
-                    curve: line,
-                    range: Interval::new(0.0, (pb - pa).norm()),
-                    sense: Sense::Forward,
-                }),
+                Some(CurveCarrier { curve: line, range: Interval::new(0.0, (pb - pa).norm()), sense: Sense::Forward }),
             )?;
             t.embed(face, e)?;
             es.push(e);

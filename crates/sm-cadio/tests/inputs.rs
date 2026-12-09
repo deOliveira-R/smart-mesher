@@ -39,7 +39,8 @@ fn dir_store_writes_sha256_dot_stp_and_reads_it_back() {
     assert_eq!(&*store.get(&r.sha256).expect("get"), sm_testkit::w3a::STEP);
     // Idempotent, and no temporary files are left behind.
     assert_eq!(store.put(sm_testkit::w3a::STEP).expect("put again"), r);
-    let names: Vec<String> = std::fs::read_dir(&dir).expect("ls").map(|e| e.expect("entry").file_name().to_string_lossy().into_owned()).collect();
+    let names: Vec<String> =
+        std::fs::read_dir(&dir).expect("ls").map(|e| e.expect("entry").file_name().to_string_lossy().into_owned()).collect();
     assert_eq!(names, [format!("{}.stp", r.sha256)]);
     let _ = std::fs::remove_dir_all(&dir);
 }

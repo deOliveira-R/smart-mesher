@@ -67,12 +67,8 @@ pub fn select_lowered(lowered: Lowered, sel: &Select) -> Result<(Lowered, Vec<St
             Some(s)
         })
         .collect();
-    let decks = lowered
-        .decks
-        .iter()
-        .filter(|d| d.face_set.as_deref().is_none_or(has) && d.mate_set.as_deref().is_none_or(has))
-        .cloned()
-        .collect();
+    let decks =
+        lowered.decks.iter().filter(|d| d.face_set.as_deref().is_none_or(has) && d.mate_set.as_deref().is_none_or(has)).cloned().collect();
     let block_types = lowered.block_types.iter().filter(|(n, _)| has(n)).map(|(n, t)| (n.clone(), *t)).collect();
     let regions = lowered
         .regions

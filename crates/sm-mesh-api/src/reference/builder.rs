@@ -7,8 +7,7 @@ use crate::edges::{EdgeTable, edge_key};
 use crate::error::{MeshError, Result};
 use crate::highorder::{Basis, HighOrderCell, NodeRef, face_node_count, node_count};
 use crate::index::{
-    CellIx, FaceIx, FaceKind, MAX_FACES, MeshDim, MeshEntity, MeshEntityKind, MeshEntityRef,
-    PointIx, Side, SignedFace, VertexIx,
+    CellIx, FaceIx, FaceKind, MAX_FACES, MeshDim, MeshEntity, MeshEntityKind, MeshEntityRef, PointIx, Side, SignedFace, VertexIx,
 };
 use crate::sets::{MeshSet, SetMembers, TagColumn, TagValues};
 use crate::shape::{CellShape, LoopRelation, derive_corners, loop_relation, polygon_cycle};
@@ -126,11 +125,7 @@ impl ReferenceBuilder {
 
     /// Start an empty mesh of dimension `dim`.
     pub fn with_dim(dim: MeshDim) -> Self {
-        Self {
-            dim,
-            face_off: vec![0],
-            ..Self::default()
-        }
+        Self { dim, face_off: vec![0], ..Self::default() }
     }
 
     fn nfaces(&self) -> usize {
@@ -164,16 +159,10 @@ impl ReferenceBuilder {
 
 fn check_class(c: &Classification) -> Result<()> {
     if c.dim().is_none() {
-        return Err(MeshError::BadClassification(
-            "must name a model or partition entity".into(),
-        ));
+        return Err(MeshError::BadClassification("must name a model or partition entity".into()));
     }
     if !c.param.fits(c.entity.kind()) {
-        return Err(MeshError::BadClassification(format!(
-            "parameter {:?} does not fit {:?}",
-            c.param,
-            c.entity.kind()
-        )));
+        return Err(MeshError::BadClassification(format!("parameter {:?} does not fit {:?}", c.param, c.entity.kind())));
     }
     Ok(())
 }
@@ -217,51 +206,32 @@ impl MeshBuild for ReferenceBuilder {
         let exact = !(tol > 0.0 && tol.is_finite());
         let tol = if exact { 0.0 } else { tol };
         if g.tol != tol {
-            *g = Grid {
-                tol,
-                ..Grid::default()
-            };
+            *g = Grid { tol, ..Grid::default() };
         }
         let from = g.upto;
         for i in from..self.pts.len() {
             let q = self.pts[i];
             if exact {
-                g.exact
-                    .entry([norm_bits(q.x), norm_bits(q.y), norm_bits(q.z)])
-                    .or_insert(i as u32);
+                g.exact.entry([norm_bits(q.x), norm_bits(q.y), norm_bits(q.z)]).or_insert(i as u32);
             } else {
-                g.bins
-                    .entry([quant(q.x, tol), quant(q.y, tol), quant(q.z, tol)])
-                    .or_default()
-                    .push(i as u32);
+                g.bins.entry([quant(q.x, tol), quant(q.y, tol), quant(q.z, tol)]).or_default().push(i as u32);
             }
         }
         g.upto = self.pts.len();
         if exact {
-            return g
-                .exact
-                .get(&[norm_bits(p.x), norm_bits(p.y), norm_bits(p.z)])
-                .map(|&i| VertexIx(i));
+            return g.exact.get(&[norm_bits(p.x), norm_bits(p.y), norm_bits(p.z)]).map(|&i| VertexIx(i));
         }
         let (kx, ky, kz) = (quant(p.x, tol), quant(p.y, tol), quant(p.z, tol));
         let mut best: Option<u32> = None;
         for dx in -1..=1 {
             for dy in -1..=1 {
                 for dz in -1..=1 {
-                    let Some(bin) = g.bins.get(&[
-                        kx.saturating_add(dx),
-                        ky.saturating_add(dy),
-                        kz.saturating_add(dz),
-                    ]) else {
+                    let Some(bin) = g.bins.get(&[kx.saturating_add(dx), ky.saturating_add(dy), kz.saturating_add(dz)]) else {
                         continue;
                     };
                     for &i in bin {
                         let q = self.pts[i as usize];
-                        if (q.x - p.x).abs() <= tol
-                            && (q.y - p.y).abs() <= tol
-                            && (q.z - p.z).abs() <= tol
-                            && best.is_none_or(|b| i < b)
-                        {
+                        if (q.x - p.x).abs() <= tol && (q.y - p.y).abs() <= tol && (q.z - p.z).abs() <= tol && best.is_none_or(|b| i < b) {
                             best = Some(i);
                         }
                     }
@@ -296,16 +266,9 @@ impl MeshBuild for ReferenceBuilder {
         Ok(FaceIx::new(f))
     }
     fn find_face(&self, l: &[VertexIx]) -> Option<(FaceIx, LoopRelation)> {
-        self.face_key
-            .get(&Self::key_of(l))?
-            .iter()
-            .find_map(|&f| loop_relation(l, self.loop_of(f as usize)).map(|r| (FaceIx(f), r)))
+        self.face_key.get(&Self::key_of(l))?.iter().find_map(|&f| loop_relation(l, self.loop_of(f as usize)).map(|r| (FaceIx(f), r)))
     }
-    fn find_face_where(
-        &self,
-        l: &[VertexIx],
-        accept: &mut dyn FnMut(FaceIx, LoopRelation) -> bool,
-    ) -> Option<(FaceIx, LoopRelation)> {
+    fn find_face_where(&self, l: &[VertexIx], accept: &mut dyn FnMut(FaceIx, LoopRelation) -> bool) -> Option<(FaceIx, LoopRelation)> {
         self.face_key.get(&Self::key_of(l))?.iter().find_map(|&f| {
             let r = loop_relation(l, self.loop_of(f as usize))?;
             accept(FaceIx(f), r).then_some((FaceIx(f), r))
@@ -351,10 +314,7 @@ impl MeshBuild for ReferenceBuilder {
             return Err(MeshError::TooLarge);
         }
         if faces.len() < self.dim.min_cell_facets() {
-            return Err(MeshError::State(format!(
-                "a cell needs at least {} faces",
-                self.dim.min_cell_facets()
-            )));
+            return Err(MeshError::State(format!("a cell needs at least {} faces", self.dim.min_cell_facets())));
         }
         let mut seen: SmallVec<[u32; 8]> = faces.iter().map(|sf| sf.face().0).collect();
         seen.sort_unstable();
@@ -380,9 +340,7 @@ impl MeshBuild for ReferenceBuilder {
                 || s.windows(2).any(|w| w[0] == w[1])
                 || ov.iter().any(|v| v.get() >= self.pts.len())
             {
-                return Err(MeshError::State(
-                    "corners are not distinct vertices of a template shape".into(),
-                ));
+                return Err(MeshError::State("corners are not distinct vertices of a template shape".into()));
             }
         }
         // Phase 2: commit.
@@ -391,18 +349,13 @@ impl MeshBuild for ReferenceBuilder {
             self.face_sides[f] |= if sf.side() == Side::Left { 1 } else { 2 };
             self.face_deg[f] += 1;
             self.face_cells[f][usize::from(sf.side() == Side::Right)] = c.0;
-            for v in
-                self.face_verts[self.face_off[f] as usize..self.face_off[f + 1] as usize].iter()
-            {
+            for v in self.face_verts[self.face_off[f] as usize..self.face_off[f + 1] as usize].iter() {
                 if self.vcell[v.get()] == CellIx::NONE {
                     self.vcell[v.get()] = c.0;
                 }
             }
         }
-        self.cells.push(BCell {
-            faces: faces.iter().copied().collect(),
-            corners: corners.map(|o| o.iter().copied().collect()),
-        });
+        self.cells.push(BCell { faces: faces.iter().copied().collect(), corners: corners.map(|o| o.iter().copied().collect()) });
         self.cclass.push(None);
         self.parent.push(CellIx::NONE);
         self.active.push(true);
@@ -418,9 +371,7 @@ impl MeshBuild for ReferenceBuilder {
         })
     }
     fn vertex_cell(&self, v: VertexIx) -> Option<CellIx> {
-        self.vcell
-            .get(v.get())
-            .and_then(|&c| (c != CellIx::NONE).then_some(CellIx(c)))
+        self.vcell.get(v.get()).and_then(|&c| (c != CellIx::NONE).then_some(CellIx(c)))
     }
     fn vertex_class(&self, v: VertexIx) -> Option<Classification> {
         self.vclass.get(v.get()).copied().flatten()
@@ -467,9 +418,7 @@ impl MeshBuild for ReferenceBuilder {
             return Err(MeshError::OutOfRange(format!("{f:?}")));
         }
         if kind == FaceKind::Interior {
-            return Err(MeshError::State(
-                "Interior is derived from having two cells and cannot be set".into(),
-            ));
+            return Err(MeshError::State("Interior is derived from having two cells and cannot be set".into()));
         }
         if kind == FaceKind::Boundary {
             self.fkind.remove(&f.0); // back to the derived default
@@ -480,64 +429,34 @@ impl MeshBuild for ReferenceBuilder {
     }
     fn set_cell_parent(&mut self, c: CellIx, parent: CellIx) -> Result<()> {
         if c.get() >= self.cells.len() || parent >= c {
-            return Err(MeshError::OutOfRange(
-                "parent must exist and have a lower index than its child".into(),
-            ));
+            return Err(MeshError::OutOfRange("parent must exist and have a lower index than its child".into()));
         }
         self.parent[c.get()] = parent.0;
         Ok(())
     }
     fn set_cell_active(&mut self, c: CellIx, active: bool) -> Result<()> {
-        *self
-            .active
-            .get_mut(c.get())
-            .ok_or_else(|| MeshError::OutOfRange(format!("{c:?}")))? = active;
+        *self.active.get_mut(c.get()).ok_or_else(|| MeshError::OutOfRange(format!("{c:?}")))? = active;
         Ok(())
     }
-    fn set_high_order(
-        &mut self,
-        c: CellIx,
-        degree: u8,
-        basis: Basis,
-        nodes: &[NodeRef],
-    ) -> Result<()> {
-        let cell = self
-            .cells
-            .get(c.get())
-            .ok_or_else(|| MeshError::OutOfRange(format!("{c:?}")))?;
+    fn set_high_order(&mut self, c: CellIx, degree: u8, basis: Basis, nodes: &[NodeRef]) -> Result<()> {
+        let cell = self.cells.get(c.get()).ok_or_else(|| MeshError::OutOfRange(format!("{c:?}")))?;
         let shape = self.shape_of(cell);
         if shape == CellShape::Polyhedron {
-            return Err(MeshError::Unsupported(
-                "polyhedra cannot carry a high-order record; curve their faces instead".into(),
-            ));
+            return Err(MeshError::Unsupported("polyhedra cannot carry a high-order record; curve their faces instead".into()));
         }
         let Some(corners) = &cell.corners else {
-            return Err(MeshError::Unsupported(
-                "high order needs template corners (use add_cell_from_vertices)".into(),
-            ));
+            return Err(MeshError::Unsupported("high order needs template corners (use add_cell_from_vertices)".into()));
         };
         if degree < 2 {
-            return Err(MeshError::Unsupported(
-                "a high-order record needs degree >= 2".into(),
-            ));
+            return Err(MeshError::Unsupported("a high-order record needs degree >= 2".into()));
         }
-        let want = node_count(shape, degree, basis).ok_or_else(|| {
-            MeshError::Unsupported(format!("high order {shape:?} degree {degree} {basis:?}"))
-        })?;
+        let want = node_count(shape, degree, basis)
+            .ok_or_else(|| MeshError::Unsupported(format!("high order {shape:?} degree {degree} {basis:?}")))?;
         if nodes.len() != want {
-            return Err(MeshError::OutOfRange(format!(
-                "{shape:?} degree {degree} {basis:?} needs {want} nodes, got {}",
-                nodes.len()
-            )));
+            return Err(MeshError::OutOfRange(format!("{shape:?} degree {degree} {basis:?} needs {want} nodes, got {}", nodes.len())));
         }
-        if nodes
-            .iter()
-            .zip(corners)
-            .any(|(n, v)| *n != NodeRef::Vertex(*v))
-        {
-            return Err(MeshError::OutOfRange(
-                "the first nodes must be the cell corners".into(),
-            ));
+        if nodes.iter().zip(corners).any(|(n, v)| *n != NodeRef::Vertex(*v)) {
+            return Err(MeshError::OutOfRange("the first nodes must be the cell corners".into()));
         }
         if nodes.iter().any(|n| match *n {
             NodeRef::Vertex(v) => v.get() >= self.pts.len(),
@@ -548,38 +467,20 @@ impl MeshBuild for ReferenceBuilder {
         self.ho.insert(c.0, (degree, basis, nodes.to_vec()));
         Ok(())
     }
-    fn set_face_curve(
-        &mut self,
-        f: FaceIx,
-        degree: u8,
-        basis: Basis,
-        nodes: &[NodeRef],
-    ) -> Result<()> {
+    fn set_face_curve(&mut self, f: FaceIx, degree: u8, basis: Basis, nodes: &[NodeRef]) -> Result<()> {
         if f.get() >= self.nfaces() {
             return Err(MeshError::OutOfRange(format!("{f:?}")));
         }
         let l = self.loop_of(f.get());
-        let want = face_node_count(l.len(), degree, basis).ok_or_else(|| {
-            MeshError::Unsupported(format!(
-                "face curve with {} vertices, degree {degree}, {basis:?}",
-                l.len()
-            ))
-        })?;
+        let want = face_node_count(l.len(), degree, basis)
+            .ok_or_else(|| MeshError::Unsupported(format!("face curve with {} vertices, degree {degree}, {basis:?}", l.len())))?;
         if nodes.len() != want {
-            return Err(MeshError::OutOfRange(format!(
-                "expected {want} nodes, got {}",
-                nodes.len()
-            )));
+            return Err(MeshError::OutOfRange(format!("expected {want} nodes, got {}", nodes.len())));
         }
         if nodes.iter().zip(l).any(|(n, v)| *n != NodeRef::Vertex(*v)) {
-            return Err(MeshError::OutOfRange(
-                "the first nodes must be the face loop vertices in loop order".into(),
-            ));
+            return Err(MeshError::OutOfRange("the first nodes must be the face loop vertices in loop order".into()));
         }
-        if nodes
-            .iter()
-            .any(|n| matches!(*n, NodeRef::Extra(k) if k as usize >= self.extra.len()))
-        {
+        if nodes.iter().any(|n| matches!(*n, NodeRef::Extra(k) if k as usize >= self.extra.len())) {
             return Err(MeshError::OutOfRange("node does not exist".into()));
         }
         self.fcurve.insert(f.0, (degree, basis, nodes.to_vec()));
@@ -604,9 +505,7 @@ impl MeshBuild for ReferenceBuilder {
     }
     fn add_tag(&mut self, name: &str, target: MeshEntityKind, values: TagValues) -> Result<()> {
         if target == MeshEntityKind::Edge {
-            return Err(MeshError::State(
-                "edge tags belong on the finished mesh (MeshEdit::set_tag)".into(),
-            ));
+            return Err(MeshError::State("edge tags belong on the finished mesh (MeshEdit::set_tag)".into()));
         }
         let key = (target, name.to_string());
         if self.tags.contains_key(&key) {
@@ -632,11 +531,7 @@ impl ReferenceBuilder {
             .vclass
             .iter()
             .enumerate()
-            .map(|(i, c)| {
-                c.ok_or(MeshError::Unclassified(MeshEntity::Vertex(VertexIx::new(
-                    i,
-                ))))
-            })
+            .map(|(i, c)| c.ok_or(MeshError::Unclassified(MeshEntity::Vertex(VertexIx::new(i)))))
             .collect::<Result<_>>()?;
         let cclass: Vec<Classification> = self
             .cclass
@@ -675,9 +570,7 @@ impl ReferenceBuilder {
             let kind = match (i.len(), self.fkind.get(&fi.0)) {
                 (2, None) => FaceKind::Interior,
                 (2, Some(_)) => {
-                    return Err(MeshError::State(format!(
-                        "face {fi:?} has two cells and cannot be NonConformal/PartitionCut"
-                    )));
+                    return Err(MeshError::State(format!("face {fi:?} has two cells and cannot be NonConformal/PartitionCut")));
                 }
                 (_, k) => k.copied().unwrap_or(FaceKind::Boundary),
             };
@@ -687,30 +580,12 @@ impl ReferenceBuilder {
                 lp.reverse();
             }
             // A two-vertex facet is directed: rotating it would reverse it.
-            let rot = if self.dim == MeshDim::Two {
-                0
-            } else {
-                lp.iter()
-                    .enumerate()
-                    .min_by_key(|(_, v)| **v)
-                    .map_or(0, |(p, _)| p)
-            };
+            let rot = if self.dim == MeshDim::Two { 0 } else { lp.iter().enumerate().min_by_key(|(_, v)| **v).map_or(0, |(p, _)| p) };
             lp.rotate_left(rot);
-            fin.push(Fin {
-                old: f,
-                lp,
-                left: i[0].0,
-                right: i.get(1).map_or(CellIx::NONE, |x| x.0.0),
-                kind,
-                reversed,
-                rot,
-            });
+            fin.push(Fin { old: f, lp, left: i[0].0, right: i.get(1).map_or(CellIx::NONE, |x| x.0.0), kind, reversed, rot });
         }
         fin.sort_by(|a, b| (a.left, a.right, &a.lp).cmp(&(b.left, b.right, &b.lp)));
-        if let Some(w) = fin
-            .windows(2)
-            .position(|w| w[0].left == w[1].left && w[0].right == w[1].right && w[0].lp == w[1].lp)
-        {
+        if let Some(w) = fin.windows(2).position(|w| w[0].left == w[1].left && w[0].right == w[1].right && w[0].lp == w[1].lp) {
             return Err(MeshError::DuplicateFace(FaceIx::new(w)));
         }
         let mut new_of_old = vec![0u32; nf];
@@ -721,12 +596,8 @@ impl ReferenceBuilder {
         // Face columns and classification (derived for unset interior-like faces).
         let mut face_off = vec![0u64];
         let mut face_verts = Vec::new();
-        let (mut face_left, mut face_right, mut face_kind, mut fclass) = (
-            Vec::with_capacity(nf),
-            Vec::with_capacity(nf),
-            Vec::with_capacity(nf),
-            Vec::with_capacity(nf),
-        );
+        let (mut face_left, mut face_right, mut face_kind, mut fclass) =
+            (Vec::with_capacity(nf), Vec::with_capacity(nf), Vec::with_capacity(nf), Vec::with_capacity(nf));
         for (n, f) in fin.iter().enumerate() {
             face_verts.extend_from_slice(&f.lp);
             face_off.push(face_verts.len() as u64);
@@ -760,51 +631,31 @@ impl ReferenceBuilder {
                 .iter()
                 .map(|sf| {
                     let n = new_of_old[sf.face().get()];
-                    SignedFace::new(
-                        FaceIx(n),
-                        if face_left[n as usize] == cix {
-                            Side::Left
-                        } else {
-                            Side::Right
-                        },
-                    )
+                    SignedFace::new(FaceIx(n), if face_left[n as usize] == cix { Side::Left } else { Side::Right })
                 })
                 .collect();
             sfs.sort_by_key(|sf| sf.face());
             let loops: SmallVec<[SmallVec<[VertexIx; 4]>; 6]> = sfs
                 .iter()
                 .map(|sf| {
-                    let l = &face_verts[face_off[sf.face().get()] as usize
-                        ..face_off[sf.face().get() + 1] as usize];
-                    if sf.side() == Side::Left {
-                        l.iter().copied().collect()
-                    } else {
-                        l.iter().rev().copied().collect()
-                    }
+                    let l = &face_verts[face_off[sf.face().get()] as usize..face_off[sf.face().get() + 1] as usize];
+                    if sf.side() == Side::Left { l.iter().copied().collect() } else { l.iter().rev().copied().collect() }
                 })
                 .collect();
-            let mut vs: SmallVec<[VertexIx; 16]> =
-                loops.iter().flat_map(|l| l.iter().copied()).collect();
+            let mut vs: SmallVec<[VertexIx; 16]> = loops.iter().flat_map(|l| l.iter().copied()).collect();
             vs.sort_unstable();
             vs.dedup();
             let sizes: SmallVec<[usize; 6]> = loops.iter().map(SmallVec::len).collect();
             let mut shape = CellShape::detect(vs.len(), &sizes);
             let cs: Option<SmallVec<[VertexIx; 8]>> = match &c.corners {
                 _ if self.dim == MeshDim::Two => {
-                    let refs: SmallVec<[&[VertexIx]; 6]> =
-                        loops.iter().map(SmallVec::as_slice).collect();
+                    let refs: SmallVec<[&[VertexIx]; 6]> = loops.iter().map(SmallVec::as_slice).collect();
                     let cyc = polygon_cycle(&refs).ok_or_else(|| {
-                        MeshError::ShapeMismatch(
-                            cix,
-                            "the facets of a dimension-2 cell do not form one closed cycle".into(),
-                        )
+                        MeshError::ShapeMismatch(cix, "the facets of a dimension-2 cell do not form one closed cycle".into())
                     })?;
                     match &c.corners {
                         Some(ov) if loop_relation(ov, &cyc) != Some(LoopRelation::Same) => {
-                            return Err(MeshError::ShapeMismatch(
-                                cix,
-                                "corners are not the cell's vertex cycle in boundary order".into(),
-                            ));
+                            return Err(MeshError::ShapeMismatch(cix, "corners are not the cell's vertex cycle in boundary order".into()));
                         }
                         Some(ov) => Some(ov.clone()),
                         None => Some(cyc),
@@ -812,30 +663,19 @@ impl ReferenceBuilder {
                 }
                 Some(ov) => {
                     if CellShape::from_corner_count(ov.len()) != Some(shape) {
-                        return Err(MeshError::ShapeMismatch(
-                            cix,
-                            format!("{} corners do not match topology {shape:?}", ov.len()),
-                        ));
+                        return Err(MeshError::ShapeMismatch(cix, format!("{} corners do not match topology {shape:?}", ov.len())));
                     }
                     // Every template face must be one of the cell's outward loops.
                     for lf in shape.local_faces() {
-                        let want: SmallVec<[VertexIx; 4]> =
-                            lf.iter().map(|&i| ov[i as usize]).collect();
-                        if !loops
-                            .iter()
-                            .any(|l| loop_relation(&want, l) == Some(LoopRelation::Same))
-                        {
-                            return Err(MeshError::ShapeMismatch(
-                                cix,
-                                format!("corners do not realise the faces of a {shape:?}"),
-                            ));
+                        let want: SmallVec<[VertexIx; 4]> = lf.iter().map(|&i| ov[i as usize]).collect();
+                        if !loops.iter().any(|l| loop_relation(&want, l) == Some(LoopRelation::Same)) {
+                            return Err(MeshError::ShapeMismatch(cix, format!("corners do not realise the faces of a {shape:?}")));
                         }
                     }
                     Some(ov.clone())
                 }
                 None if shape != CellShape::Polyhedron => {
-                    let refs: SmallVec<[&[VertexIx]; 6]> =
-                        loops.iter().map(SmallVec::as_slice).collect();
+                    let refs: SmallVec<[&[VertexIx]; 6]> = loops.iter().map(SmallVec::as_slice).collect();
                     let d = derive_corners(shape, &refs);
                     if d.is_none() {
                         shape = CellShape::Polyhedron;
@@ -857,9 +697,7 @@ impl ReferenceBuilder {
         let mesh_id = alloc.one(EntityKind::Mesh)?;
         let ids = |alloc: &mut SerialAlloc, kind: EntityKind, n: usize| -> Result<Vec<EntityId>> {
             let first = alloc.take(kind, n)?;
-            (0..n as u64)
-                .map(|i| EntityId::new(kind, first + i).ok_or(MeshError::SerialOverflow))
-                .collect()
+            (0..n as u64).map(|i| EntityId::new(kind, first + i).ok_or(MeshError::SerialOverflow)).collect()
         };
         let vertex_ids = ids(alloc, EntityKind::MeshVertex, nv)?;
         let face_ids = ids(alloc, EntityKind::MeshFace, nf)?;
@@ -875,14 +713,7 @@ impl ReferenceBuilder {
             .ho
             .iter()
             .map(|(c, (degree, basis, nodes))| {
-                (
-                    *c,
-                    HighOrderCell {
-                        degree: *degree,
-                        basis: *basis,
-                        nodes: nodes.iter().map(|n| pidx(*n)).collect(),
-                    },
-                )
+                (*c, HighOrderCell { degree: *degree, basis: *basis, nodes: nodes.iter().map(|n| pidx(*n)).collect() })
             })
             .collect();
         let mut fcurve = BTreeMap::new();
@@ -924,8 +755,7 @@ impl ReferenceBuilder {
                     if v.iter().any(|f| f.get() >= nf) {
                         return Err(oob("face"));
                     }
-                    let mut m: Vec<FaceIx> =
-                        v.iter().map(|f| FaceIx(new_of_old[f.get()])).collect();
+                    let mut m: Vec<FaceIx> = v.iter().map(|f| FaceIx(new_of_old[f.get()])).collect();
                     m.sort_unstable();
                     m.dedup();
                     SetMembers::Faces(m)
@@ -1001,10 +831,7 @@ impl ReferenceBuilder {
                 MeshEntityKind::Edge => 0,
             };
             if values.len() != n {
-                return Err(MeshError::OutOfRange(format!(
-                    "tag '{name}' has {} values, expected {n}",
-                    values.len()
-                )));
+                return Err(MeshError::OutOfRange(format!("tag '{name}' has {} values, expected {n}", values.len())));
             }
             let values = if target == MeshEntityKind::Face {
                 match values {
@@ -1014,11 +841,7 @@ impl ReferenceBuilder {
             } else {
                 values
             };
-            tags.push(TagColumn {
-                name,
-                target,
-                values,
-            });
+            tags.push(TagColumn { name, target, values });
         }
         tags.sort_by(|a, b| (a.target, &a.name).cmp(&(b.target, &b.name)));
 
@@ -1063,9 +886,6 @@ impl ReferenceBuilder {
         if !v.is_empty() {
             return Err(MeshError::Invalid(v));
         }
-        Ok(Finished {
-            mesh,
-            face_remap: new_of_old.into_iter().map(FaceIx).collect(),
-        })
+        Ok(Finished { mesh, face_remap: new_of_old.into_iter().map(FaceIx).collect() })
     }
 }

@@ -220,7 +220,8 @@ pub fn parse_msh4(bytes: &[u8]) -> Result<Msh4Data, GmshError> {
         return bad("endianness check word is not 1");
     }
     p.end("MeshFormat")?;
-    let mut d = Msh4Data { binary, physical_names: Vec::new(), entities: Default::default(), node_blocks: Vec::new(), element_blocks: Vec::new() };
+    let mut d =
+        Msh4Data { binary, physical_names: Vec::new(), entities: Default::default(), node_blocks: Vec::new(), element_blocks: Vec::new() };
     loop {
         p.skip_ws();
         if p.rest() == 0 {
@@ -234,7 +235,10 @@ pub fn parse_msh4(bytes: &[u8]) -> Result<Msh4Data, GmshError> {
                     let l = p.line()?;
                     let mut it = l.splitn(3, ' ');
                     let (Some(a), Some(b), Some(c)) = (it.next(), it.next(), it.next()) else { return bad("bad physical name line") };
-                    let (dim, tag): (u8, u32) = (a.parse().map_err(|_| GmshError::Malformed("bad dim".into()))?, b.parse().map_err(|_| GmshError::Malformed("bad tag".into()))?);
+                    let (dim, tag): (u8, u32) = (
+                        a.parse().map_err(|_| GmshError::Malformed("bad dim".into()))?,
+                        b.parse().map_err(|_| GmshError::Malformed("bad tag".into()))?,
+                    );
                     let Some(nm) = c.strip_prefix('"').and_then(|c| c.strip_suffix('"')) else { return bad("physical name is not quoted") };
                     if dim > 3 {
                         return bad("physical group dimension");
@@ -324,7 +328,14 @@ pub fn parse_msh4(bytes: &[u8]) -> Result<Msh4Data, GmshError> {
                         }
                     }
                     seen += n as u64;
-                    d.element_blocks.push(Msh4ElementBlock { dim: dim as u8, entity, etype: ty as u8, tags, nodes_per_element: npe, nodes });
+                    d.element_blocks.push(Msh4ElementBlock {
+                        dim: dim as u8,
+                        entity,
+                        etype: ty as u8,
+                        tags,
+                        nodes_per_element: npe,
+                        nodes,
+                    });
                 }
                 if seen != total {
                     return bad("element count does not match the blocks");

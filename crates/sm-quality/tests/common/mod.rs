@@ -13,16 +13,7 @@ pub fn tet() -> Vec<V> {
     vec![[0., 0., 0.], [1., 0., 0.], [0.5, S3 / 2., 0.], [0.5, S3 / 6., (2.0f64 / 3.0).sqrt()]]
 }
 pub fn hex() -> Vec<V> {
-    vec![
-        [0., 0., 0.],
-        [1., 0., 0.],
-        [1., 1., 0.],
-        [0., 1., 0.],
-        [0., 0., 1.],
-        [1., 0., 1.],
-        [1., 1., 1.],
-        [0., 1., 1.],
-    ]
+    vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]]
 }
 pub fn wedge() -> Vec<V> {
     let h = S3 / 2.;
@@ -32,7 +23,12 @@ pub fn pyramid() -> Vec<V> {
     vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0.5, 0.5, 0.5f64.sqrt()]]
 }
 pub fn polygon(n: usize) -> Vec<V> {
-    (0..n).map(|k| { let t = std::f64::consts::TAU * k as f64 / n as f64; [t.cos(), t.sin(), 0.0] }).collect()
+    (0..n)
+        .map(|k| {
+            let t = std::f64::consts::TAU * k as f64 / n as f64;
+            [t.cos(), t.sin(), 0.0]
+        })
+        .collect()
 }
 
 pub fn ideal_elements() -> Vec<(CellShape, Vec<V>)> {
@@ -47,42 +43,89 @@ pub fn ideal_elements() -> Vec<(CellShape, Vec<V>)> {
     ]
 }
 
-
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh};
 use sm_mesh_api::{
-    CellIx, Classification, ClassSet, Coords, EdgeTable, FaceCurve, FaceIx, FaceKind, HighOrderCell, MeshBuild, MeshDim,
-    MeshEntityKind, MeshEntityRef, MeshRead, MeshSet, SerialAlloc, TagColumn, TopologyColumns, VertexIx,
+    CellIx, ClassSet, Classification, Coords, EdgeTable, FaceCurve, FaceIx, FaceKind, HighOrderCell, MeshBuild, MeshDim, MeshEntityKind,
+    MeshEntityRef, MeshRead, MeshSet, SerialAlloc, TagColumn, TopologyColumns, VertexIx,
 };
 
 /// A mesh wrapper that reports chosen cells as inactive (refined parents).
 pub struct WithInactive<'a>(pub &'a ReferenceMesh, pub Vec<u32>);
 
 impl MeshRead for WithInactive<'_> {
-    fn mesh_id(&self) -> EntityId { self.0.mesh_id() }
-    fn dim(&self) -> MeshDim { self.0.dim() }
-    fn count(&self, k: MeshEntityKind) -> usize { self.0.count(k) }
-    fn id(&self, k: MeshEntityKind, ix: u32) -> EntityId { self.0.id(k, ix) }
-    fn index_of(&self, id: EntityId) -> Option<u32> { self.0.index_of(id) }
-    fn coords(&self) -> Coords<'_> { self.0.coords() }
-    fn columns(&self) -> TopologyColumns<'_> { self.0.columns() }
-    fn face_vertices(&self, f: FaceIx) -> &[VertexIx] { self.0.face_vertices(f) }
-    fn face_left(&self, f: FaceIx) -> CellIx { self.0.face_left(f) }
-    fn face_right(&self, f: FaceIx) -> Option<CellIx> { self.0.face_right(f) }
-    fn face_kind(&self, f: FaceIx) -> FaceKind { self.0.face_kind(f) }
-    fn cell_faces(&self, c: CellIx) -> &[sm_mesh_api::SignedFace] { self.0.cell_faces(c) }
-    fn cell_shape(&self, c: CellIx) -> CellShape { self.0.cell_shape(c) }
-    fn cell_corners(&self, c: CellIx) -> Option<&[VertexIx]> { self.0.cell_corners(c) }
-    fn high_order_cell(&self, c: CellIx) -> Option<&HighOrderCell> { self.0.high_order_cell(c) }
-    fn face_curve(&self, f: FaceIx) -> Option<FaceCurve<'_>> { self.0.face_curve(f) }
-    fn cell_parent(&self, c: CellIx) -> Option<CellIx> { self.0.cell_parent(c) }
-    fn cell_active(&self, c: CellIx) -> bool { !self.1.contains(&c.0) }
-    fn classification(&self, k: MeshEntityKind, ix: u32) -> Classification { self.0.classification(k, ix) }
-    fn classified_on(&self, model: EntityId) -> Option<&ClassSet> { self.0.classified_on(model) }
-    fn classified_entities(&self) -> &[EntityId] { self.0.classified_entities() }
-    fn edges(&self) -> Option<&EdgeTable> { self.0.edges() }
-    fn sets(&self) -> &[MeshSet] { self.0.sets() }
-    fn tags(&self) -> &[TagColumn] { self.0.tags() }
+    fn mesh_id(&self) -> EntityId {
+        self.0.mesh_id()
+    }
+    fn dim(&self) -> MeshDim {
+        self.0.dim()
+    }
+    fn count(&self, k: MeshEntityKind) -> usize {
+        self.0.count(k)
+    }
+    fn id(&self, k: MeshEntityKind, ix: u32) -> EntityId {
+        self.0.id(k, ix)
+    }
+    fn index_of(&self, id: EntityId) -> Option<u32> {
+        self.0.index_of(id)
+    }
+    fn coords(&self) -> Coords<'_> {
+        self.0.coords()
+    }
+    fn columns(&self) -> TopologyColumns<'_> {
+        self.0.columns()
+    }
+    fn face_vertices(&self, f: FaceIx) -> &[VertexIx] {
+        self.0.face_vertices(f)
+    }
+    fn face_left(&self, f: FaceIx) -> CellIx {
+        self.0.face_left(f)
+    }
+    fn face_right(&self, f: FaceIx) -> Option<CellIx> {
+        self.0.face_right(f)
+    }
+    fn face_kind(&self, f: FaceIx) -> FaceKind {
+        self.0.face_kind(f)
+    }
+    fn cell_faces(&self, c: CellIx) -> &[sm_mesh_api::SignedFace] {
+        self.0.cell_faces(c)
+    }
+    fn cell_shape(&self, c: CellIx) -> CellShape {
+        self.0.cell_shape(c)
+    }
+    fn cell_corners(&self, c: CellIx) -> Option<&[VertexIx]> {
+        self.0.cell_corners(c)
+    }
+    fn high_order_cell(&self, c: CellIx) -> Option<&HighOrderCell> {
+        self.0.high_order_cell(c)
+    }
+    fn face_curve(&self, f: FaceIx) -> Option<FaceCurve<'_>> {
+        self.0.face_curve(f)
+    }
+    fn cell_parent(&self, c: CellIx) -> Option<CellIx> {
+        self.0.cell_parent(c)
+    }
+    fn cell_active(&self, c: CellIx) -> bool {
+        !self.1.contains(&c.0)
+    }
+    fn classification(&self, k: MeshEntityKind, ix: u32) -> Classification {
+        self.0.classification(k, ix)
+    }
+    fn classified_on(&self, model: EntityId) -> Option<&ClassSet> {
+        self.0.classified_on(model)
+    }
+    fn classified_entities(&self) -> &[EntityId] {
+        self.0.classified_entities()
+    }
+    fn edges(&self) -> Option<&EdgeTable> {
+        self.0.edges()
+    }
+    fn sets(&self) -> &[MeshSet] {
+        self.0.sets()
+    }
+    fn tags(&self) -> &[TagColumn] {
+        self.0.tags()
+    }
 }
 
 fn on(kind: EntityKind, n: u64) -> Classification {

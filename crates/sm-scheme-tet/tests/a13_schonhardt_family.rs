@@ -134,4 +134,3 @@ fn affine_images_of_the_fixtures_are_accepted() {
     }
     assert!(fails.is_empty(), "{fails:#?}");
 }
-

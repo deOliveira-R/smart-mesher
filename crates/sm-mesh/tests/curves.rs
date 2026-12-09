@@ -17,16 +17,7 @@ fn cls(k: EntityKind, n: u64) -> Classification {
 /// One fully classified hex (vertices, edges, faces, cell). Edges are classified so the edge
 /// table exists, which curves need.
 fn classified_hex<B: MeshBuild>(b: &mut B) -> Vec<VertexIx> {
-    let pts = [
-        [0., 0., 0.],
-        [1., 0., 0.],
-        [1., 1., 0.],
-        [0., 1., 0.],
-        [0., 0., 1.],
-        [1., 0., 1.],
-        [1., 1., 1.],
-        [0., 1., 1.],
-    ];
+    let pts = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
     let vs: Vec<VertexIx> = pts
         .iter()
         .enumerate()

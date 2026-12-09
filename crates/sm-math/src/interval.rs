@@ -45,20 +45,12 @@ pub struct Interval {
 
 #[inline]
 fn down(x: f64) -> f64 {
-    if x == f64::NEG_INFINITY || x.is_nan() {
-        x
-    } else {
-        x.next_down()
-    }
+    if x == f64::NEG_INFINITY || x.is_nan() { x } else { x.next_down() }
 }
 
 #[inline]
 fn up(x: f64) -> f64 {
-    if x == f64::INFINITY || x.is_nan() {
-        x
-    } else {
-        x.next_up()
-    }
+    if x == f64::INFINITY || x.is_nan() { x } else { x.next_up() }
 }
 
 /// Bounds of the exact value `s + e` given the nearest-rounded `s` and exact error `e`.
@@ -80,11 +72,7 @@ fn add_bounds(a: f64, b: f64) -> (f64, f64) {
     if a.is_infinite() || b.is_infinite() {
         (s, s)
     } else if s.is_infinite() {
-        if s > 0.0 {
-            (f64::MAX, s)
-        } else {
-            (s, -f64::MAX)
-        }
+        if s > 0.0 { (f64::MAX, s) } else { (s, -f64::MAX) }
     } else {
         pair_bounds(s, e)
     }
@@ -110,10 +98,7 @@ fn mul_bounds(a: f64, b: f64) -> (f64, f64) {
 
 impl Interval {
     /// The whole real line.
-    pub const ENTIRE: Interval = Interval {
-        lo: f64::NEG_INFINITY,
-        hi: f64::INFINITY,
-    };
+    pub const ENTIRE: Interval = Interval { lo: f64::NEG_INFINITY, hi: f64::INFINITY };
 
     /// The interval `[lo, hi]`; errors on NaN or reversed bounds.
     pub fn new(lo: f64, hi: f64) -> Result<Self, IntervalError> {
@@ -126,22 +111,14 @@ impl Interval {
 
     /// The degenerate interval `[x, x]`. A NaN or infinite input gives [`Interval::ENTIRE`].
     pub fn point(x: f64) -> Self {
-        if x.is_nan() || x.is_infinite() {
-            Self::ENTIRE
-        } else {
-            Self { lo: x, hi: x }
-        }
+        if x.is_nan() || x.is_infinite() { Self::ENTIRE } else { Self { lo: x, hi: x } }
     }
 
     /// The smallest interval enclosing `a` and `b` (in either order). NaN, or both inputs `+inf` (or both `-inf`),
     /// gives [`Interval::ENTIRE`].
     pub fn hull_of(a: f64, b: f64) -> Self {
         let (lo, hi) = (a.min(b), a.max(b));
-        if a.is_nan() || b.is_nan() || lo == f64::INFINITY || hi == f64::NEG_INFINITY {
-            Self::ENTIRE
-        } else {
-            Self { lo, hi }
-        }
+        if a.is_nan() || b.is_nan() || lo == f64::INFINITY || hi == f64::NEG_INFINITY { Self::ENTIRE } else { Self { lo, hi } }
     }
 
     /// `[x - r, x + r]` (enclosing, rounded outward); `r` is taken in absolute value.
@@ -150,11 +127,7 @@ impl Interval {
         if x.is_nan() || r.is_nan() {
             return Self::ENTIRE;
         }
-        Self::point(x)
-            + Self {
-                lo: -r.abs(),
-                hi: r.abs(),
-            }
+        Self::point(x) + Self { lo: -r.abs(), hi: r.abs() }
     }
 
     /// Lower bound.
@@ -204,10 +177,7 @@ impl Interval {
 
     /// Smallest interval containing both.
     pub fn hull(&self, other: &Interval) -> Interval {
-        Interval {
-            lo: self.lo.min(other.lo),
-            hi: self.hi.max(other.hi),
-        }
+        Interval { lo: self.lo.min(other.lo), hi: self.hi.max(other.hi) }
     }
 
     /// Intersection, or `None` if disjoint.
@@ -237,25 +207,15 @@ impl Interval {
         } else if self.hi <= 0.0 {
             -*self
         } else {
-            Interval {
-                lo: 0.0,
-                hi: (-self.lo).max(self.hi),
-            }
+            Interval { lo: 0.0, hi: (-self.lo).max(self.hi) }
         }
     }
 
     /// `{x * x}`; tighter than `self * self` and never negative.
     pub fn sqr(&self) -> Interval {
         let a = self.abs();
-        let lo = if self.contains_zero() {
-            0.0
-        } else {
-            mul_bounds(a.lo, a.lo).0
-        };
-        Interval {
-            lo,
-            hi: mul_bounds(a.hi, a.hi).1,
-        }
+        let lo = if self.contains_zero() { 0.0 } else { mul_bounds(a.lo, a.lo).0 };
+        Interval { lo, hi: mul_bounds(a.hi, a.hi).1 }
     }
 
     /// `{x^n}` for integer `n >= 0`, by repeated squaring (even powers use [`Interval::sqr`], so
@@ -274,15 +234,8 @@ impl Interval {
         if self.hi < 0.0 {
             return Err(IntervalError::Domain);
         }
-        let lo = if self.lo <= 0.0 {
-            0.0
-        } else {
-            down(self.lo.sqrt()).max(0.0)
-        };
-        Ok(Interval {
-            lo,
-            hi: up(self.hi.sqrt()),
-        })
+        let lo = if self.lo <= 0.0 { 0.0 } else { down(self.lo.sqrt()).max(0.0) };
+        Ok(Interval { lo, hi: up(self.hi.sqrt()) })
     }
 
     /// Division that reports `Err(DivisionByZero)` if `other` contains zero.
@@ -290,12 +243,7 @@ impl Interval {
         if other.contains_zero() {
             return Err(IntervalError::DivisionByZero);
         }
-        let q = [
-            self.lo / other.lo,
-            self.lo / other.hi,
-            self.hi / other.lo,
-            self.hi / other.hi,
-        ];
+        let q = [self.lo / other.lo, self.lo / other.hi, self.hi / other.lo, self.hi / other.hi];
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
         for v in q {
             if v.is_nan() {
@@ -304,46 +252,31 @@ impl Interval {
             lo = lo.min(v);
             hi = hi.max(v);
         }
-        Ok(Interval {
-            lo: down(lo),
-            hi: up(hi),
-        })
+        Ok(Interval { lo: down(lo), hi: up(hi) })
     }
 
     /// Elementwise minimum of two intervals.
     pub fn min(&self, other: &Interval) -> Interval {
-        Interval {
-            lo: self.lo.min(other.lo),
-            hi: self.hi.min(other.hi),
-        }
+        Interval { lo: self.lo.min(other.lo), hi: self.hi.min(other.hi) }
     }
 
     /// Elementwise maximum of two intervals.
     pub fn max(&self, other: &Interval) -> Interval {
-        Interval {
-            lo: self.lo.max(other.lo),
-            hi: self.hi.max(other.hi),
-        }
+        Interval { lo: self.lo.max(other.lo), hi: self.hi.max(other.hi) }
     }
 }
 
 impl Neg for Interval {
     type Output = Interval;
     fn neg(self) -> Interval {
-        Interval {
-            lo: -self.hi,
-            hi: -self.lo,
-        }
+        Interval { lo: -self.hi, hi: -self.lo }
     }
 }
 
 impl Add for Interval {
     type Output = Interval;
     fn add(self, o: Interval) -> Interval {
-        Interval {
-            lo: add_bounds(self.lo, o.lo).0,
-            hi: add_bounds(self.hi, o.hi).1,
-        }
+        Interval { lo: add_bounds(self.lo, o.lo).0, hi: add_bounds(self.hi, o.hi).1 }
     }
 }
 
@@ -357,12 +290,7 @@ impl Sub for Interval {
 impl Mul for Interval {
     type Output = Interval;
     fn mul(self, o: Interval) -> Interval {
-        let c = [
-            mul_bounds(self.lo, o.lo),
-            mul_bounds(self.lo, o.hi),
-            mul_bounds(self.hi, o.lo),
-            mul_bounds(self.hi, o.hi),
-        ];
+        let c = [mul_bounds(self.lo, o.lo), mul_bounds(self.lo, o.hi), mul_bounds(self.hi, o.lo), mul_bounds(self.hi, o.hi)];
         let lo = c.iter().map(|b| b.0).fold(f64::INFINITY, f64::min);
         let hi = c.iter().map(|b| b.1).fold(f64::NEG_INFINITY, f64::max);
         Interval { lo, hi }

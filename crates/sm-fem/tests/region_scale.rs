@@ -13,14 +13,8 @@ const RINGS: u32 = 10;
 const SECTORS: u32 = 8;
 
 fn frames() -> BTreeMap<String, LatticeFrame> {
-    let layout = Layout::Cartesian {
-        n: [N as u32, N as u32, 1],
-        pitch: Vector3::new(1.26, 1.26, 1.0),
-    };
-    BTreeMap::from([(
-        "a".to_string(),
-        LatticeFrame::new(layout, Point3::new(0.0, 0.0, 0.0), None),
-    )])
+    let layout = Layout::Cartesian { n: [N as u32, N as u32, 1], pitch: Vector3::new(1.26, 1.26, 1.0) };
+    BTreeMap::from([("a".to_string(), LatticeFrame::new(layout, Point3::new(0.0, 0.0, 0.0), None))])
 }
 
 /// One tag per fuel piece and one per water cell: `fuel_pieces` items per region.
@@ -33,11 +27,7 @@ fn tags() -> (Vec<RegionTag>, Vec<RegionTag>) {
             water.push(RegionTag::new(slots.clone(), None, None));
             for r in 0..RINGS {
                 for s in 0..SECTORS {
-                    fuel.push(RegionTag::new(
-                        slots.clone(),
-                        Some(SubIndex::new(r, RINGS)),
-                        Some(SubIndex::new(s, SECTORS)),
-                    ));
+                    fuel.push(RegionTag::new(slots.clone(), Some(SubIndex::new(r, RINGS)), Some(SubIndex::new(s, SECTORS))));
                 }
             }
         }
@@ -53,24 +43,11 @@ fn plan(cells_per_item: usize) -> sm_fem::region::RegionPlan {
     let mut at = 0;
     for (block, tags) in [("fuel", &fuel), ("water", &water)] {
         for t in tags {
-            items.push(PlanItem {
-                block,
-                tag: Some(t),
-                cells: &cells[at..at + cells_per_item],
-            });
+            items.push(PlanItem { block, tag: Some(t), cells: &cells[at..at + cells_per_item] });
             at += cells_per_item;
         }
     }
-    plan_regions(
-        &RegionSplit {
-            lattice: true,
-            ring: true,
-            sector: true,
-        },
-        &frames(),
-        items,
-    )
-    .expect("plan")
+    plan_regions(&RegionSplit { lattice: true, ring: true, sector: true }, &frames(), items).expect("plan")
 }
 
 #[test]
@@ -83,16 +60,8 @@ fn a_17x17_assembly_with_10_rings_and_8_sectors_has_23409_unique_regions() {
     assert_eq!(names.len(), p.regions.len(), "names are unique");
     // Every region has the cells of exactly one item and the grammar round-trips.
     assert!(p.regions.iter().all(|r| r.cells.len() == 1));
-    assert!(
-        p.regions
-            .iter()
-            .all(|r| RegionName::parse(&r.name.format()).as_ref() == Ok(&r.name))
-    );
-    let first = p
-        .regions
-        .iter()
-        .find(|r| r.name.format() == "fuel@a[16,0]/r9/s7")
-        .expect("a region");
+    assert!(p.regions.iter().all(|r| RegionName::parse(&r.name.format()).as_ref() == Ok(&r.name)));
+    let first = p.regions.iter().find(|r| r.name.format() == "fuel@a[16,0]/r9/s7").expect("a region");
     assert_eq!(first.tags.len(), 6);
 }
 
@@ -101,11 +70,7 @@ fn the_work_counter_is_linear_in_the_cells() {
     let (a, b) = (plan(1), plan(3));
     assert_eq!(a.items, b.items);
     assert_eq!(a.cells, a.items, "one cell per item");
-    assert_eq!(
-        b.cells,
-        3 * a.cells,
-        "three cells per item cost three cell moves, nothing more"
-    );
+    assert_eq!(b.cells, 3 * a.cells, "three cells per item cost three cell moves, nothing more");
     assert_eq!(a.regions.len(), b.regions.len());
     assert!(b.regions.iter().all(|r| r.cells.len() == 3));
 }

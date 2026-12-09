@@ -30,11 +30,7 @@ pub(crate) fn resolve_mesh(layer: &MeshLayer, mesh: Option<EntityId>) -> Result<
                 [] => Err(OpError::Invalid("`mesh` is required and the state has no mesh".into())),
                 many => {
                     let list: Vec<String> = many.iter().map(ToString::to_string).collect();
-                    Err(OpError::Invalid(format!(
-                        "`mesh` is required: the state has {} meshes: {}",
-                        many.len(),
-                        list.join(", ")
-                    )))
+                    Err(OpError::Invalid(format!("`mesh` is required: the state has {} meshes: {}", many.len(), list.join(", "))))
                 }
             }
         }

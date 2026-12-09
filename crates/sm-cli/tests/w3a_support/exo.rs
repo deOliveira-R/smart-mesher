@@ -32,7 +32,13 @@ pub struct ExoCheck {
 
 /// Check `out.exo` against the hybrid mesh `m`. `vols[k]` is the volume of block `k + 1` and
 /// `side_faces[k]` the model faces of side set `k + 1` (all faces of that volume).
-pub fn check_hybrid(bytes: &[u8], m: &dyn MeshRead, vols: &[EntityId; 3], side_faces: &[BTreeSet<EntityId>; 3], expect_types: [&str; 3]) -> ExoCheck {
+pub fn check_hybrid(
+    bytes: &[u8],
+    m: &dyn MeshRead,
+    vols: &[EntityId; 3],
+    side_faces: &[BTreeSet<EntityId>; 3],
+    expect_types: [&str; 3],
+) -> ExoCheck {
     let mut r = ExoCheck::default();
     let d = match sm_exodus::read::read_exodus(bytes) {
         Ok(d) => d,
@@ -74,7 +80,11 @@ pub fn check_hybrid(bytes: &[u8], m: &dyn MeshRead, vols: &[EntityId; 3], side_f
         r.blocks.push((b.id, b.elem_type.clone(), b.num_elem));
         let npe = b.connectivity.len().checked_div(b.num_elem).unwrap_or(0);
         for k in 0..b.num_elem {
-            elem_block.push((b.id, b.elem_type.clone(), b.connectivity.get(k * npe..(k + 1) * npe).map(<[i64]>::to_vec).unwrap_or_default()));
+            elem_block.push((
+                b.id,
+                b.elem_type.clone(),
+                b.connectivity.get(k * npe..(k + 1) * npe).map(<[i64]>::to_vec).unwrap_or_default(),
+            ));
         }
     }
     for (k, vol) in vols.iter().enumerate() {
@@ -82,7 +92,10 @@ pub fn check_hybrid(bytes: &[u8], m: &dyn MeshRead, vols: &[EntityId; 3], side_f
         let want = expect_types[k];
         let blocks: Vec<_> = d.blocks.iter().filter(|b| b.id == id).collect();
         if blocks.len() != 1 || !blocks[0].elem_type.eq_ignore_ascii_case(want) {
-            r.problems.push(format!("block {id}: want one {want} block, found {:?}", blocks.iter().map(|b| (&b.elem_type, b.num_elem)).collect::<Vec<_>>()));
+            r.problems.push(format!(
+                "block {id}: want one {want} block, found {:?}",
+                blocks.iter().map(|b| (&b.elem_type, b.num_elem)).collect::<Vec<_>>()
+            ));
             continue;
         }
         let mut want_sets: Vec<Vec<u32>> = cells_of.get(vol).cloned().unwrap_or_default();
@@ -138,7 +151,11 @@ pub fn check_hybrid(bytes: &[u8], m: &dyn MeshRead, vols: &[EntityId; 3], side_f
             .collect();
         want.sort();
         if got != want {
-            r.problems.push(format!("side set {id}: {} sides reconstruct a different face set than the {} mesh faces of the sideset", got.len(), want.len()));
+            r.problems.push(format!(
+                "side set {id}: {} sides reconstruct a different face set than the {} mesh faces of the sideset",
+                got.len(),
+                want.len()
+            ));
         }
         if wrong_block > 0 {
             r.problems.push(format!("side set {id}: {wrong_block} sides are on an element outside block {id}"));

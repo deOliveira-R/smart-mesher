@@ -6,13 +6,17 @@
 //! `n_M x n_T` and a Newton corrector with a step-length constraint, with step control from the
 //! turning angle (chord tolerance), closure detection, and boundary detection.
 
+use super::CurveSurface;
 use super::curve_surface::curve_surface;
 use super::ssi::{CurveGeometry, IntersectionCurve, MarchEnd, MarchedCurve, SsiOptions, SsiResult};
-use super::CurveSurface;
 use crate::nurbs::PreparedSurface;
 use crate::roots::solve_dense;
 use sm_core::{Point3, Vector3};
-use sm_geom_api::{Circle, CurveDef, Domain1, Domain2, Ellipse, EllipticCone, EllipticCylinder, Frame, GeomError, ImplicitDef, ImplicitSurface, Interval, Line, ParametricSurface, SurfaceDef, Uv};
+use sm_fmath::FMath;
+use sm_geom_api::{
+    Circle, CurveDef, Domain1, Domain2, Ellipse, EllipticCone, EllipticCylinder, Frame, GeomError, ImplicitDef, ImplicitSurface, Interval,
+    Line, ParametricSurface, SurfaceDef, Uv,
+};
 use std::collections::BTreeMap;
 
 // ------------------------------------------------------------------ surface handles
@@ -49,7 +53,9 @@ fn unit(v: Vector3) -> Option<Vector3> {
 fn in_box(w: &Option<[f64; 6]>, p: Point3, pad: f64) -> bool {
     match w {
         None => true,
-        Some(b) => p.x >= b[0] - pad && p.x <= b[3] + pad && p.y >= b[1] - pad && p.y <= b[4] + pad && p.z >= b[2] - pad && p.z <= b[5] + pad,
+        Some(b) => {
+            p.x >= b[0] - pad && p.x <= b[3] + pad && p.y >= b[1] - pad && p.y <= b[4] + pad && p.z >= b[2] - pad && p.z <= b[5] + pad
+        }
     }
 }
 
@@ -58,7 +64,7 @@ fn in_box(w: &Option<[f64; 6]>, p: Point3, pad: f64) -> bool {
 /// The iso-curve `axis = value` of an analytic surface as a curve whose parameter equals
 /// `other_param / scale`... returned as `(curve, scale)` with `other = t * scale`.
 fn iso_curve(def: &SurfaceDef, fixed_u: bool, c: f64) -> Option<(CurveDef, f64)> {
-    let e = |f: &Frame, a: f64| f.x * a.cos() + f.y * a.sin();
+    let e = |f: &Frame, a: f64| f.x * a.fm_cos() + f.y * a.fm_sin();
     let circle = |center: Point3, x: Vector3, y: Vector3, r: f64| -> Option<CurveDef> {
         (r > 1e-12).then(|| Circle::new(Frame { origin: center, x, y, z: x.cross(y) }, r).ok().map(CurveDef::Circle)).flatten()
     };
@@ -78,7 +84,7 @@ fn iso_curve(def: &SurfaceDef, fixed_u: bool, c: f64) -> Option<(CurveDef, f64)>
         }
         SurfaceDef::Cone(s) => {
             let f = &s.frame;
-            let (sn, cs) = s.half_angle.sin_cos();
+            let (sn, cs) = s.half_angle.fm_sin_cos();
             if fixed_u {
                 let dir = e(f, c) * sn + f.z * cs;
                 Line::new(f.origin + e(f, c) * s.radius, dir).ok().map(|l| (CurveDef::Line(l), 1.0))
@@ -92,7 +98,7 @@ fn iso_curve(def: &SurfaceDef, fixed_u: bool, c: f64) -> Option<(CurveDef, f64)>
                 // Meridian great circle; its parameter is the latitude.
                 circle(f.origin, e(f, c), f.z, s.radius).map(|d| (d, 1.0))
             } else {
-                circle(f.origin + f.z * (s.radius * c.sin()), f.x, f.y, s.radius * c.cos()).map(|d| (d, 1.0))
+                circle(f.origin + f.z * (s.radius * c.fm_sin()), f.x, f.y, s.radius * c.fm_cos()).map(|d| (d, 1.0))
             }
         }
         SurfaceDef::Torus(s) => {
@@ -101,26 +107,32 @@ fn iso_curve(def: &SurfaceDef, fixed_u: bool, c: f64) -> Option<(CurveDef, f64)>
                 let r = e(f, c);
                 circle(f.origin + r * s.major, r, f.z, s.minor).map(|d| (d, 1.0))
             } else {
-                circle(f.origin + f.z * (s.minor * c.sin()), f.x, f.y, s.major + s.minor * c.cos()).map(|d| (d, 1.0))
+                circle(f.origin + f.z * (s.minor * c.fm_sin()), f.x, f.y, s.major + s.minor * c.fm_cos()).map(|d| (d, 1.0))
             }
         }
         SurfaceDef::EllipticCylinder(EllipticCylinder { frame: f, a, b }) => {
             if fixed_u {
-                Line::new(f.origin + f.x * (a * c.cos()) + f.y * (b * c.sin()), f.z).ok().map(|l| (CurveDef::Line(l), 1.0))
+                Line::new(f.origin + f.x * (a * c.fm_cos()) + f.y * (b * c.fm_sin()), f.z).ok().map(|l| (CurveDef::Line(l), 1.0))
             } else {
                 Ellipse::new(Frame { origin: f.origin + f.z * c, ..*f }, *a, *b).ok().map(|e| (CurveDef::Ellipse(e), 1.0))
             }
         }
         SurfaceDef::EllipticCone(EllipticCone { frame: f, a, b, half_angle }) => {
-            let (sn, cs) = half_angle.sin_cos();
+            let (sn, cs) = half_angle.fm_sin_cos();
             if fixed_u {
-                let ring = f.x * (a * c.cos()) + f.y * (b * c.sin());
+                let ring = f.x * (a * c.fm_cos()) + f.y * (b * c.fm_sin());
                 let dir = ring * (sn / a) + f.z * cs;
                 let n = dir.norm();
                 Line::new(f.origin + ring, dir).ok().map(|l| (CurveDef::Line(l), 1.0 / n))
             } else {
                 let k = 1.0 + c * sn / a;
-                (k > 1e-12).then(|| Ellipse::new(Frame { origin: f.origin + f.z * (c * cs), ..*f }, a * k, b * k).ok().map(|e| (CurveDef::Ellipse(e), 1.0))).flatten()
+                (k > 1e-12)
+                    .then(|| {
+                        Ellipse::new(Frame { origin: f.origin + f.z * (c * cs), ..*f }, a * k, b * k)
+                            .ok()
+                            .map(|e| (CurveDef::Ellipse(e), 1.0))
+                    })
+                    .flatten()
             }
         }
         _ => None,
@@ -140,7 +152,11 @@ fn uv_extent(s: &Surf, window: &Option<[f64; 6]>) -> Result<[Interval; 2], GeomE
         let mut lo = [f64::INFINITY; 2];
         let mut hi = [f64::NEG_INFINITY; 2];
         for i in 0..8 {
-            let c = Point3::new(if i & 1 == 0 { w[0] } else { w[3] }, if i & 2 == 0 { w[1] } else { w[4] }, if i & 4 == 0 { w[2] } else { w[5] });
+            let c = Point3::new(
+                if i & 1 == 0 { w[0] } else { w[3] },
+                if i & 2 == 0 { w[1] } else { w[4] },
+                if i & 4 == 0 { w[2] } else { w[5] },
+            );
             if let Ok(pr) = par.project(c, None) {
                 lo[0] = lo[0].min(pr.uv.u);
                 hi[0] = hi[0].max(pr.uv.u);
@@ -219,11 +235,7 @@ impl<'a> Engine<'a> {
 
     fn tangent_at(&self, st: &State) -> Option<(Vector3, f64)> {
         let nm = self.mpar().normal(st.mu).ok()?;
-        let nt = if self.four {
-            self.t.par?.normal(st.tu).ok()?
-        } else {
-            unit(self.t.imp.as_ref()?.gradient(st.p))?
-        };
+        let nt = if self.four { self.t.par?.normal(st.tu).ok()? } else { unit(self.t.imp.as_ref()?.gradient(st.p))? };
         let c = nm.cross(nt);
         let s = c.norm();
         // Surfaces tangent to within ~100 `tol.angular` (1e-7 rad by default) are singular.
@@ -498,7 +510,7 @@ impl<'a> Engine<'a> {
                 if in_box(&self.opts.window, p, tol) && out.iter().all(|o| (*o - p).norm() > 20.0 * tol) {
                     out.push(p);
                 }
-            } else if f / gn < -tol && a.hypot(b) <= 1e-6 * gn * (self.mj(q).du.norm() + self.mj(q).dv.norm()) {
+            } else if f / gn < -tol && a.fm_hypot(b) <= 1e-6 * gn * (self.mj(q).du.norm() + self.mj(q).dv.norm()) {
                 // A penetration deeper than the tolerance: a small loop between the seed lines.
                 // Walk out of the negative region along a coordinate direction to find a point
                 // on its boundary, and seed the tracer there.
@@ -622,7 +634,7 @@ impl<'a> Engine<'a> {
                 Step::Ok(new, t2, sn) => {
                     // Chord control from the turning angle.
                     let cosang = tau.dot(t2).clamp(-1.0, 1.0);
-                    let ang = cosang.acos();
+                    let ang = cosang.fm_acos();
                     if h * ang > 4.0 * chord && h > self.min_step * 1.01 {
                         h = (h * 0.5).max(self.min_step);
                         continue;
@@ -667,7 +679,14 @@ impl<'a> Engine<'a> {
 }
 
 /// Trace a branch from each seed not already covered by a traced curve (`snap` apart).
-fn trace_seeds(engine: &Engine, seeds: Vec<State>, traced: &mut Traced, snap: f64, curves: &mut Vec<MarchedBranch>, isolated: &mut Vec<Point3>) {
+fn trace_seeds(
+    engine: &Engine,
+    seeds: Vec<State>,
+    traced: &mut Traced,
+    snap: f64,
+    curves: &mut Vec<MarchedBranch>,
+    isolated: &mut Vec<Point3>,
+) {
     for seed in seeds {
         if traced.near(seed.p, snap) {
             continue;
@@ -823,7 +842,8 @@ pub(crate) fn intersect_general(a: &SurfaceDef, b: &SurfaceDef, o: &SsiOptions) 
     if four && tp.is_none() {
         return Err(GeomError::Unsupported("surface has neither a parametrization nor an implicit form"));
     }
-    let engine = Engine { t, mp, tp, four, opts: o, mdom: mdom.clone(), mbox, tbox, chord, max_step, min_step: (10.0 * o.tol.linear).min(max_step) };
+    let engine =
+        Engine { t, mp, tp, four, opts: o, mdom: mdom.clone(), mbox, tbox, chord, max_step, min_step: (10.0 * o.tol.linear).min(max_step) };
 
     // ---- seeds from iso-curves of M against T
     let nlines = o.seed_lines.max(2);

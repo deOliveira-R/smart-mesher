@@ -46,10 +46,7 @@ impl Csr {
     pub(crate) fn from_pairs(n_rows: usize, mut pairs: Vec<u64>) -> Self {
         pairs.par_sort_unstable();
         pairs.dedup();
-        let off: Vec<u64> = (0..=n_rows)
-            .into_par_iter()
-            .map(|r| pairs.partition_point(|p| (p >> 32) < r as u64) as u64)
-            .collect();
+        let off: Vec<u64> = (0..=n_rows).into_par_iter().map(|r| pairs.partition_point(|p| (p >> 32) < r as u64) as u64).collect();
         let idx = pairs.par_iter().map(|p| *p as u32).collect();
         Csr { off, idx }
     }
@@ -144,11 +141,7 @@ impl Mesh {
             let nf = self.n_faces();
             let pairs: Vec<u64> = (0..nf)
                 .into_par_iter()
-                .flat_map_iter(|f| {
-                    self.face_vertices(FaceIx::new(f))
-                        .iter()
-                        .map(move |v| (u64::from(v.0) << 32) | f as u64)
-                })
+                .flat_map_iter(|f| self.face_vertices(FaceIx::new(f)).iter().map(move |v| (u64::from(v.0) << 32) | f as u64))
                 .collect();
             Csr::from_pairs(self.n_vertices(), pairs)
         })
@@ -174,11 +167,7 @@ impl Mesh {
         Some(self.adj.edge_faces.get_or_init(|| {
             let pairs: Vec<u64> = (0..self.n_faces())
                 .into_par_iter()
-                .flat_map_iter(|f| {
-                    t.of_face(FaceIx::new(f))
-                        .iter()
-                        .map(move |fe| (u64::from(fe.edge.0) << 32) | f as u64)
-                })
+                .flat_map_iter(|f| t.of_face(FaceIx::new(f)).iter().map(move |fe| (u64::from(fe.edge.0) << 32) | f as u64))
                 .collect();
             Csr::from_pairs(t.len(), pairs)
         }))

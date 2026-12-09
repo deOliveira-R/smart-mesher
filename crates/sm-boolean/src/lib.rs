@@ -40,16 +40,12 @@ pub use boolean::{BoolOptions, BoolOutcome, BoolRule, boolean};
 pub use bvh::CandidateStats;
 pub use error::BooleanError;
 pub use heal::{
-    ClosedHole, HealApply, HealFixes, HealOutcome, HealSkip, RaisedTolerance, close_open_loops,
-    heal, orient_volumes, weld_gaps,
+    ClosedHole, HealApply, HealFixes, HealOutcome, HealSkip, RaisedTolerance, close_open_loops, heal, orient_volumes, weld_gaps,
 };
 pub use heal_check::{HealCode, HealFinding, HealOptions, HealReport, HealThresholds, heal_check};
 pub use imprint::{ImprintOptions, ImprintOutcome, imprint_bodies};
 pub use locate::{PointLocation, face_interior_point, locate_point, volume_interior_point};
-pub use merge::{
-    MergeKind, MergeKinds, MergeOptions, MergePair, MergeReport, MergeStatus, MergedCell,
-    SkipReason, merge, merge_check,
-};
+pub use merge::{MergeKind, MergeKinds, MergeOptions, MergePair, MergeReport, MergeStatus, MergedCell, SkipReason, merge, merge_check};
 pub use pieces::candidate_pair_stats;
 pub use regularize::{JoinedPair, RefusedJoin, RegularizeReport, regularize_volumes};
 pub use webcut::{CutTool, KeepSide, WebcutOptions, WebcutOutcome, webcut};

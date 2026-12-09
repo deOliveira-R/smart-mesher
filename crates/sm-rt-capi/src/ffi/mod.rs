@@ -9,7 +9,7 @@
 //!   is shared read-only by any number of threads.
 
 use crate::status::{Fail, SMRT_ERR_PANIC, panic_message, set_last_error};
-use sm_rt_api::{CellId, RegionId, Scratch, Tracker, TrackState};
+use sm_rt_api::{CellId, RegionId, Scratch, TrackState, Tracker};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, OnceLock};
 

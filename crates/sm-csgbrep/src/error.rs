@@ -38,10 +38,14 @@ pub enum CsgbrepError {
 impl From<CsgbrepError> for OpError {
     fn from(e: CsgbrepError) -> Self {
         match e {
-            CsgbrepError::Unsupported { line, what } => OpError::Unsupported(format!("csg.unsupported: {what}{}", line.map(|l| format!(" (deck line {l})")).unwrap_or_default())),
+            CsgbrepError::Unsupported { line, what } => {
+                OpError::Unsupported(format!("csg.unsupported: {what}{}", line.map(|l| format!(" (deck line {l})")).unwrap_or_default()))
+            }
             CsgbrepError::Invalid(m) => OpError::Invalid(format!("csg.invalid: {m}")),
             CsgbrepError::Unbounded(m) => OpError::Invalid(format!("csg.unbounded: the deck is not bounded: {m}")),
-            CsgbrepError::Overlap { a, b, volume } => OpError::Failed(format!("csg.overlap: cells {a} and {b} overlap in a piece of volume {volume:e}")),
+            CsgbrepError::Overlap { a, b, volume } => {
+                OpError::Failed(format!("csg.overlap: cells {a} and {b} overlap in a piece of volume {volume:e}"))
+            }
             CsgbrepError::Kernel(m) => OpError::Failed(format!("csg.kernel: {m}")),
         }
     }

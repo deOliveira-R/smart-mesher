@@ -116,7 +116,9 @@ fn main() -> Result<(), String> {
         .map_init(Scratch::new, |sc, chunk| {
             let (mut crossings, mut lost) = (0u64, 0u64);
             for ray in chunk {
-                let Ok(mut st) = tracker.init_state(Point3::new(ray.o[0], ray.o[1], ray.o[2]), Vector3::new(ray.d[0], ray.d[1], ray.d[2]), None, sc) else {
+                let Ok(mut st) =
+                    tracker.init_state(Point3::new(ray.o[0], ray.o[1], ray.o[2]), Vector3::new(ray.d[0], ray.d[1], ray.d[2]), None, sc)
+                else {
                     lost += 1;
                     continue;
                 };

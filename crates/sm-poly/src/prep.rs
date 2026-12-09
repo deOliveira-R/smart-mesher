@@ -3,16 +3,15 @@
 //! per-cell work runs on rayon into position-ordered chunks, so results do not depend on the
 //! thread count.
 
+use crate::circum;
 use crate::error::PolyError;
 use crate::geom::{self, V3};
-use crate::circum;
 use crate::options::{DualPoints, FaceMode};
 use crate::resolver::EdgeResolver;
 use rayon::prelude::*;
 use sm_core::EntityId;
 use sm_mesh_api::{
-    CellIx, CellShape, Classification, FaceIx, FaceKind, GeomTol, MeshDim, MeshEntityKind, MeshError, MeshRead, Side,
-    VertexIx,
+    CellIx, CellShape, Classification, FaceIx, FaceKind, GeomTol, MeshDim, MeshEntityKind, MeshError, MeshRead, Side, VertexIx,
 };
 use smallvec::SmallVec;
 
@@ -268,9 +267,7 @@ impl<'a> Prep<'a> {
         if let Some(c) = (0..nt).find(|&c| src.cell_shape(CellIx::new(c)) != CellShape::Tet) {
             return Err(PolyError::NotTet { cell: CellIx::new(c) });
         }
-        if let Some(f) = (0..nf).find(|&f| {
-            !matches!(src.face_kind(FaceIx::new(f)), FaceKind::Interior | FaceKind::Boundary)
-        }) {
+        if let Some(f) = (0..nf).find(|&f| !matches!(src.face_kind(FaceIx::new(f)), FaceKind::Interior | FaceKind::Boundary)) {
             return Err(PolyError::UnsupportedFaceKind { face: FaceIx::new(f) });
         }
         if 6 * nt >= NONE as usize || nt + nf + 2 * (6 * nt) + nv >= NONE as usize {
@@ -289,10 +286,7 @@ impl<'a> Prep<'a> {
         let mut regions = cls.clone();
         regions.sort_unstable();
         regions.dedup();
-        let treg: Vec<u32> = cls
-            .iter()
-            .map(|e| regions.binary_search(e).map_or(0, |r| r as u32))
-            .collect();
+        let treg: Vec<u32> = cls.iter().map(|e| regions.binary_search(e).map_or(0, |r| r as u32)).collect();
         let co = src.coords();
         let tcent: Vec<V3> = tv
             .par_iter()
@@ -454,10 +448,7 @@ impl<'a> Prep<'a> {
             let region = self.s_reg[s];
             let bad = || PolyError::OpenRing { edge: [VertexIx(a), VertexIx(b)] };
             let same_region = |sf: sm_mesh_api::SignedFace| -> Option<u32> {
-                self.src
-                    .across(sf)
-                    .map(|n| n.0)
-                    .filter(|&n| self.treg[n as usize] == region)
+                self.src.across(sf).map(|n| n.0).filter(|&n| self.treg[n as usize] == region)
             };
             // Start: the tet entered through a region-boundary face, else the lowest tet.
             let mut start = tets[0];
@@ -560,13 +551,7 @@ impl<'a> Prep<'a> {
     }
 
     /// Split flag and midpoint class of an open path.
-    fn classify_open(
-        &self,
-        m: &mut SlotMeta,
-        a: u32,
-        b: u32,
-        resolver: &dyn EdgeResolver,
-    ) -> Result<(), PolyError> {
+    fn classify_open(&self, m: &mut SlotMeta, a: u32, b: u32, resolver: &dyn EdgeResolver) -> Result<(), PolyError> {
         let src = self.src;
         let (fi, fo) = (FaceIx(m.f_in), FaceIx(m.f_out));
         let (ci, co_) = (self.fclass(fi), self.fclass(fo));
@@ -585,9 +570,7 @@ impl<'a> Prep<'a> {
             m.split = true;
             return Ok(());
         }
-        let table = src.edges().and_then(|t| {
-            t.find(VertexIx(a), VertexIx(b)).map(|e| t.class[e.get()])
-        });
+        let table = src.edges().and_then(|t| t.find(VertexIx(a), VertexIx(b)).map(|e| t.class[e.get()]));
         let feature = table.filter(|c| c.dim() == Some(1)).map(|c| c.entity);
         let mid = if let Some(e) = feature {
             e
@@ -596,9 +579,7 @@ impl<'a> Prep<'a> {
         } else {
             let (lo, hi) = (ci.entity.min(co_.entity), ci.entity.max(co_.entity));
             let ends = [src.vertex_class(VertexIx(a)), src.vertex_class(VertexIx(b))];
-            resolver
-                .resolve(lo, hi, ends)
-                .ok_or(PolyError::AmbiguousEdge { a: lo, b: hi })?
+            resolver.resolve(lo, hi, ends).ok_or(PolyError::AmbiguousEdge { a: lo, b: hi })?
         };
         m.mid = Some(mid);
         m.split = if ci.entity != co_.entity || feature.is_some() {
@@ -614,9 +595,7 @@ impl<'a> Prep<'a> {
     fn triangles_coplanar(&self, f1: FaceIx, f2: FaceIx, a: u32, b: u32) -> bool {
         let co = self.src.coords();
         let pt = |v: u32| [co.x[v as usize], co.y[v as usize], co.z[v as usize]];
-        let other = |f: FaceIx| -> Option<u32> {
-            self.src.face_vertices(f).iter().map(|v| v.0).find(|&v| v != a && v != b)
-        };
+        let other = |f: FaceIx| -> Option<u32> { self.src.face_vertices(f).iter().map(|v| v.0).find(|&v| v != a && v != b) };
         let (Some(c), Some(d)) = (other(f1), other(f2)) else {
             return false;
         };
@@ -626,18 +605,12 @@ impl<'a> Prep<'a> {
 
     /// The dual cells and, per slot, the cells of its two end vertices.
     fn build_cells(&mut self) {
-        let mut keys: Vec<u64> = (0..4 * self.nt)
-            .into_par_iter()
-            .map(|i| (u64::from(self.treg[i / 4]) << 32) | u64::from(self.tv[i / 4][i % 4]))
-            .collect();
+        let mut keys: Vec<u64> =
+            (0..4 * self.nt).into_par_iter().map(|i| (u64::from(self.treg[i / 4]) << 32) | u64::from(self.tv[i / 4][i % 4])).collect();
         keys.par_sort_unstable();
         keys.dedup();
         self.ckeys = keys;
-        let cell = |r: u32, v: u32| -> u32 {
-            self.ckeys
-                .binary_search(&((u64::from(r) << 32) | u64::from(v)))
-                .map_or(NONE, |c| c as u32)
-        };
+        let cell = |r: u32, v: u32| -> u32 { self.ckeys.binary_search(&((u64::from(r) << 32) | u64::from(v))).map_or(NONE, |c| c as u32) };
         let ends: Vec<(u32, u32)> = (0..self.s_edge.len())
             .into_par_iter()
             .map(|s| {
@@ -675,9 +648,7 @@ impl<'a> Prep<'a> {
 
     /// Dual cell of (region, vertex), `NONE` if the region does not touch the vertex.
     pub fn cell_of(&self, region: u32, v: u32) -> u32 {
-        self.ckeys
-            .binary_search(&((u64::from(region) << 32) | u64::from(v)))
-            .map_or(NONE, |c| c as u32)
+        self.ckeys.binary_search(&((u64::from(region) << 32) | u64::from(v))).map_or(NONE, |c| c as u32)
     }
 
     /// Ring tets of slot `s`.
@@ -895,12 +866,7 @@ impl<'a> Prep<'a> {
             if kites {
                 out.split_fans += 1;
                 for &k in chain {
-                    let kite = [
-                        self.p_vert(v),
-                        self.p_mid(self.s_edge[sp[k]]),
-                        self.p_tri(tris[k].0),
-                        self.p_mid(self.s_edge[sq[k]]),
-                    ];
+                    let kite = [self.p_vert(v), self.p_mid(self.s_edge[sp[k]]), self.p_tri(tris[k].0), self.p_mid(self.s_edge[sq[k]])];
                     out.metas.push(FanMeta { cell, len: 4, cls, iface, tri: tris[k].0 });
                     out.pts.extend_from_slice(&kite);
                 }
@@ -921,8 +887,6 @@ pub(crate) fn canonical_cycle(pts: &[u32]) -> (SmallVec<[u32; 32]>, bool) {
     let n = pts.len();
     let k = (0..n).min_by_key(|&i| pts[i]).unwrap_or(0);
     let fwd = pts[(k + 1) % n] <= pts[(k + n - 1) % n];
-    let cyc = (0..n)
-        .map(|i| if fwd { pts[(k + i) % n] } else { pts[(k + n - i) % n] })
-        .collect();
+    let cyc = (0..n).map(|i| if fwd { pts[(k + i) % n] } else { pts[(k + n - i) % n] }).collect();
     (cyc, fwd)
 }

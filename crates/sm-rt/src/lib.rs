@@ -22,7 +22,8 @@
 //!   `Union`/`Lattice`); [`CsgWorld::analytic_tracker`] flattens and is the oracle.
 //! * [`RtPlugin`] registers the read-only queries `rt.info`, `rt.check`, `rt.locate`, `rt.partition`,
 //!   `rt.check_overlaps`.
-
+// ray tracer runtime: not hash-reachable, platform libm is fine here (see clippy.toml).
+#![allow(clippy::disallowed_methods)]
 #![forbid(unsafe_code)]
 
 mod analytic;
@@ -44,7 +45,9 @@ mod walk;
 mod world;
 
 pub use analytic::{ANALYTIC_BUILDER_VERSION, AnalyticTracker, AnalyticTrackerBuilder, check_overlaps};
-pub use bridge::{BridgeError, CellInfo, CheckScope, CsgWorld, CsgWorldOptions, MAX_FLAT_CELLS, WorldFinding, check_world_overlaps, csg_world};
+pub use bridge::{
+    BridgeError, CellInfo, CheckScope, CsgWorld, CsgWorldOptions, MAX_FLAT_CELLS, WorldFinding, check_world_overlaps, csg_world,
+};
 pub use builder::{BUILDER_VERSION, BuildExtras, MeshTrackerBuilder, load_image};
 pub use facets::check_facets;
 pub use image::{read_smrt, write_smrt, write_smrt_file};

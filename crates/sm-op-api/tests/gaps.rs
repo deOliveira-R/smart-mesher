@@ -117,9 +117,7 @@ impl TypedOp for Group {
         for m in &self.members {
             ctx.require(*m)?;
         }
-        ctx.layer_mut::<Groups>()?
-            .groups
-            .insert(self.name.clone(), self.members.iter().copied().collect());
+        ctx.layer_mut::<Groups>()?.groups.insert(self.name.clone(), self.members.iter().copied().collect());
         Ok(())
     }
 }
@@ -217,10 +215,7 @@ impl TypedQuery for ListBodies {
     fn run(&self, state: &State, cx: &QueryCtx<'_>) -> Result<BodyList, OpError> {
         cx.step(0, 1, "list")?;
         let ids: Vec<EntityId> = state.entities_of(EntityKind::TopoBody).collect();
-        Ok(BodyList {
-            count: state.count_of(EntityKind::TopoBody),
-            ids: if self.count_only { vec![] } else { ids },
-        })
+        Ok(BodyList { count: state.count_of(EntityKind::TopoBody), ids: if self.count_only { vec![] } else { ids } })
     }
 }
 
@@ -272,12 +267,7 @@ fn registry() -> Registry {
 }
 
 fn engine() -> Engine {
-    Engine::new(
-        Arc::new(registry()),
-        Services::new().with(Kernel(7)),
-        Arc::new(DerivedCache::default()),
-    )
-    .unwrap()
+    Engine::new(Arc::new(registry()), Services::new().with(Kernel(7)), Arc::new(DerivedCache::default())).unwrap()
 }
 
 fn session() -> Session {
@@ -307,13 +297,7 @@ fn ids_start_at_serial_one_and_adopt_checks_peek_next() {
     assert_eq!(st.peek_next(EntityKind::TopoFace), Some(id(EntityKind::TopoFace, 1)));
     // In order, starting at 1.
     let ids = vec![id(EntityKind::TopoFace, 1), id(EntityKind::TopoFace, 2), id(EntityKind::TopoEdge, 1)];
-    let (_, d) = apply(
-        &mut s,
-        &Adopt {
-            ids: ids.clone(),
-            range: Some((id(EntityKind::MeshCell, 1), 5)),
-        },
-    );
+    let (_, d) = apply(&mut s, &Adopt { ids: ids.clone(), range: Some((id(EntityKind::MeshCell, 1), 5)) });
     assert_eq!(&d.created[..3], &ids[..]);
     assert_eq!(d.created.len(), 8);
     assert_eq!(d.created[7], id(EntityKind::MeshCell, 5));
@@ -323,16 +307,8 @@ fn ids_start_at_serial_one_and_adopt_checks_peek_next() {
     // Out of order, or a gap: IdMismatch, state untouched.
     let before = s.state().hash();
     let e = try_apply(&mut s, &Adopt { ids: vec![id(EntityKind::TopoFace, 4)], range: None }).unwrap_err();
-    let TimelineError::Apply(ApplyError::Op { source, .. }) = &e else {
-        panic!("{e:?}")
-    };
-    assert_eq!(
-        *source,
-        OpError::IdMismatch {
-            expected: id(EntityKind::TopoFace, 3),
-            got: id(EntityKind::TopoFace, 4)
-        }
-    );
+    let TimelineError::Apply(ApplyError::Op { source, .. }) = &e else { panic!("{e:?}") };
+    assert_eq!(*source, OpError::IdMismatch { expected: id(EntityKind::TopoFace, 3), got: id(EntityKind::TopoFace, 4) });
     assert_eq!(e.code(), "id-mismatch");
     assert!(try_apply(&mut s, &Adopt { ids: vec![], range: Some((id(EntityKind::MeshCell, 1), 2)) }).is_err());
     assert_eq!(s.state().hash(), before);
@@ -398,10 +374,7 @@ fn copy_succession_keeps_the_original_and_gating_skips_unrelated_layers() {
     // Copy of a: the group gains the copy and keeps a.
     let (_, d) = apply(&mut s, &Copy { body: a });
     let c = d.outputs["copy"][0];
-    assert_eq!(
-        s.state().layer::<Groups>().unwrap().groups["g"],
-        BTreeSet::from([a, c])
-    );
+    assert_eq!(s.state().layer::<Groups>().unwrap().groups["g"], BTreeSet::from([a, c]));
 }
 
 #[test]
@@ -412,10 +385,7 @@ fn succession_is_dispatched_after_each_batch_sub_op() {
     apply(&mut s, &Group { name: "g".into(), members: vec![a] });
     let rec = |name: &str, p: serde_json::Value| OpRecord::new(name, 1, p).unwrap();
     let batch = Batch {
-        ops: vec![
-            rec("t.split", serde_json::json!({"body": a.to_string()})),
-            rec("t.split", serde_json::json!({"body": "$0.child[0]"})),
-        ],
+        ops: vec![rec("t.split", serde_json::json!({"body": a.to_string()})), rec("t.split", serde_json::json!({"body": "$0.child[0]"}))],
     };
     let (_, d) = apply(&mut s, &batch);
     let first = d.outputs["0.child"].clone();
@@ -475,34 +445,23 @@ fn queries_are_registered_run_and_catalogued() {
     apply(&mut s, &Make {});
     let e = s.engine().clone();
     let c = q();
-    let out = e
-        .run_query(s.state(), "t.list_bodies", &serde_json::json!({}), &c.control())
-        .unwrap();
+    let out = e.run_query(s.state(), "t.list_bodies", &serde_json::json!({}), &c.control()).unwrap();
     let list: BodyList = serde_json::from_value(out).unwrap();
     assert_eq!(list.count, 2);
     assert_eq!(list.ids, vec![id(EntityKind::TopoBody, 1), id(EntityKind::TopoBody, 2)]);
-    let out = e
-        .run_query(s.state(), "t.kernel_version", &serde_json::json!({}), &c.control())
-        .unwrap();
+    let out = e.run_query(s.state(), "t.kernel_version", &serde_json::json!({}), &c.control()).unwrap();
     assert_eq!(out, serde_json::json!(7));
     // Queries are not recorded and do not change the state.
     assert_eq!(s.timeline().len(), 2);
     // Errors.
-    let err = e
-        .run_query(s.state(), "t.nope", &serde_json::json!({}), &c.control())
-        .unwrap_err();
+    let err = e.run_query(s.state(), "t.nope", &serde_json::json!({}), &c.control()).unwrap_err();
     assert_eq!(err, RegistryError::UnknownQuery("t.nope".into()));
     assert_eq!(err.code(), "unknown-query");
-    let err = e
-        .run_query(s.state(), "t.list_bodies", &serde_json::json!({"count_only": 3}), &c.control())
-        .unwrap_err();
+    let err = e.run_query(s.state(), "t.list_bodies", &serde_json::json!({"count_only": 3}), &c.control()).unwrap_err();
     assert!(matches!(err, RegistryError::Query { .. }), "{err:?}");
     // Ops and queries share one namespace (their MCP tool names do). Duplicates fail.
     let mut r = registry();
-    assert_eq!(
-        r.register_query::<ListBodies>().err(),
-        Some(RegistryError::DuplicateQuery("t.list_bodies".into()))
-    );
+    assert_eq!(r.register_query::<ListBodies>().err(), Some(RegistryError::DuplicateQuery("t.list_bodies".into())));
     #[derive(Debug, Serialize, Deserialize, JsonSchema)]
     struct Shadow {}
     impl TypedQuery for Shadow {
@@ -512,10 +471,7 @@ fn queries_are_registered_run_and_catalogued() {
             Ok(())
         }
     }
-    assert_eq!(
-        r.register_query::<Shadow>().err(),
-        Some(RegistryError::DuplicateQuery("t.make".into()))
-    );
+    assert_eq!(r.register_query::<Shadow>().err(), Some(RegistryError::DuplicateQuery("t.make".into())));
     assert_eq!(r.query_names(), vec!["t.kernel_version", "t.list_bodies"]);
     // Catalog: sorted, input + output schemas.
     let cat: Vec<QueryInfo> = r.query_catalog().into_iter().map(Result::unwrap).collect();
@@ -601,15 +557,8 @@ fn seed_state_accepts_only_matching_states_and_open_with_uses_seeds() {
     let reflog = s.reflog().to_vec();
     let before = MAKES.load(Ordering::SeqCst);
     let c = q();
-    let s2 = Session::open_with(
-        engine(),
-        timeline.clone(),
-        Head::Ref("main".into()),
-        [(tip, good.clone())],
-        reflog.clone(),
-        &c.control(),
-    )
-    .unwrap();
+    let s2 = Session::open_with(engine(), timeline.clone(), Head::Ref("main".into()), [(tip, good.clone())], reflog.clone(), &c.control())
+        .unwrap();
     assert_eq!(s2.state().hash(), good.hash());
     assert_eq!(s2.reflog(), &reflog[..]);
     assert_eq!(MAKES.load(Ordering::SeqCst) - before, 0);
@@ -689,13 +638,8 @@ fn protocol_dtos_serialize_like_the_node_file() {
     assert_eq!(back, node);
     // Same field set as the TOML node file.
     let (_, text) = s.timeline().node_file(h).unwrap();
-    let file: serde_json::Value = toml::from_str::<toml::Value>(&text)
-        .map(|t| serde_json::to_value(t).unwrap())
-        .unwrap();
-    assert_eq!(
-        v.as_object().unwrap().keys().collect::<BTreeSet<_>>(),
-        file.as_object().unwrap().keys().collect::<BTreeSet<_>>()
-    );
+    let file: serde_json::Value = toml::from_str::<toml::Value>(&text).map(|t| serde_json::to_value(t).unwrap()).unwrap();
+    assert_eq!(v.as_object().unwrap().keys().collect::<BTreeSet<_>>(), file.as_object().unwrap().keys().collect::<BTreeSet<_>>());
     // A root omits `parent`.
     let root = s.timeline().get(s.timeline().roots()[0]).unwrap();
     assert!(serde_json::to_value(&root.body).unwrap().get("parent").is_none());
@@ -737,7 +681,16 @@ fn error_codes_are_stable_kebab_case() {
     ];
     assert_eq!(
         codes,
-        ["invalid-params", "unsupported", "cancelled", "cache-type-conflict", "bad-op-name", "id-exhausted", "nothing-to-undo", "unknown-op"]
+        [
+            "invalid-params",
+            "unsupported",
+            "cancelled",
+            "cache-type-conflict",
+            "bad-op-name",
+            "id-exhausted",
+            "nothing-to-undo",
+            "unknown-op"
+        ]
     );
     for c in codes {
         assert!(c.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'));
@@ -758,10 +711,7 @@ fn ops_and_queries_share_one_namespace() {
     }
     let mut r = registry();
     let ops_before = r.op_names().len();
-    assert_eq!(
-        r.register::<OpNamedLikeQuery>().err(),
-        Some(RegistryError::DuplicateOp("t.list_bodies".into()))
-    );
+    assert_eq!(r.register::<OpNamedLikeQuery>().err(), Some(RegistryError::DuplicateOp("t.list_bodies".into())));
     assert_eq!(r.op_names().len(), ops_before);
 }
 
@@ -825,12 +775,7 @@ fn disabled_cache_always_computes_and_stores_nothing() {
     let st = c.stats();
     assert_eq!((st.hits, st.misses, st.entries, st.bytes), (0, 3, 0, 0));
     // A session on a disabled cache replays to the same hashes as a warm one.
-    let cold = Engine::new(
-        Arc::new(registry()),
-        Services::new().with(Kernel(7)),
-        Arc::new(DerivedCache::disabled()),
-    )
-    .unwrap();
+    let cold = Engine::new(Arc::new(registry()), Services::new().with(Kernel(7)), Arc::new(DerivedCache::disabled())).unwrap();
     let mut warm = session();
     apply(&mut warm, &Make {});
     let (tip, _) = apply(&mut warm, &Split { body: id(EntityKind::TopoBody, 1) });
@@ -839,10 +784,7 @@ fn disabled_cache_always_computes_and_stores_nothing() {
     let (tip2, _) = apply(&mut s, &Split { body: id(EntityKind::TopoBody, 1) });
     assert_eq!(tip, tip2);
     let cq = q();
-    assert_eq!(
-        s.state_at_from_root(tip2, &cq.control()).unwrap().hash(),
-        warm.state_at_from_root(tip, &cq.control()).unwrap().hash()
-    );
+    assert_eq!(s.state_at_from_root(tip2, &cq.control()).unwrap().hash(), warm.state_at_from_root(tip, &cq.control()).unwrap().hash());
 }
 
 #[test]
@@ -857,8 +799,7 @@ fn redo_stack_round_trips_through_set_redo_stack() {
     let saved = s.redo_stack().to_vec();
     // Reopen (as sm-engine would) and restore the persisted stack.
     let c = q();
-    let mut r =
-        Session::open(engine(), s.timeline().clone(), s.head().clone(), &c.control()).unwrap();
+    let mut r = Session::open(engine(), s.timeline().clone(), s.head().clone(), &c.control()).unwrap();
     assert_eq!(r.position(), Some(h1));
     assert!(r.redo_stack().is_empty());
     // Broken chains and unknown nodes are rejected and leave the stack unchanged.
@@ -927,7 +868,8 @@ fn open_with_policy_skips_bad_seeds_unless_strict() {
     let head = Head::Ref("main".into());
     let c = q();
     for policy in [ReplayPolicy::Warn, ReplayPolicy::Rebaseline] {
-        let mut o = Session::open_with_policy(engine(), t.clone(), head.clone(), [(tip, wrong.clone())], vec![], policy, &c.control()).unwrap();
+        let mut o =
+            Session::open_with_policy(engine(), t.clone(), head.clone(), [(tip, wrong.clone())], vec![], policy, &c.control()).unwrap();
         assert_eq!(o.state().hash(), good.hash());
         assert_eq!(o.take_warnings().len(), 1, "{policy:?}");
         assert!(o.reflog().is_empty(), "no spurious reflog entry");

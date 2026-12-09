@@ -148,7 +148,10 @@ pub trait Host {
     /// Execute a timeline-control command. Hosts without a timeline keep the default, which reports `timeline-unsupported`.
     /// Never called when [`executes`](Self::executes) is false.
     fn timeline(&mut self, cmd: &TimelineCommand) -> Result<(), HostError> {
-        Err(HostError { code: "timeline-unsupported".into(), message: format!("this host has no timeline: `timeline.{}` is unavailable", cmd.verb()) })
+        Err(HostError {
+            code: "timeline-unsupported".into(),
+            message: format!("this host has no timeline: `timeline.{}` is unavailable", cmd.verb()),
+        })
     }
     /// Where the timeline is now (`timeline.head()`). Hosts without a timeline keep the default, which reports
     /// `timeline-unsupported`. Never called when [`executes`](Self::executes) is false.
@@ -159,7 +162,10 @@ pub trait Host {
     /// Hosts without a session keep the default, which reports `session-unsupported`.
     /// Never called when [`executes`](Self::executes) is false.
     fn session(&mut self, cmd: &SessionCommand) -> Result<Json, HostError> {
-        Err(HostError { code: "session-unsupported".into(), message: format!("this host has no session: `session.{}` is unavailable", cmd.verb()) })
+        Err(HostError {
+            code: "session-unsupported".into(),
+            message: format!("this host has no session: `session.{}` is unavailable", cmd.verb()),
+        })
     }
     /// The format names `session.export(format: ...)` accepts, in the order help and completion list them.
     /// The default is the four formats the language shipped with, so a host that adds a format (`step`, `msh4`, `h5m`)
@@ -246,7 +252,9 @@ impl Host for EngineHost<'_> {
 
     fn query(&mut self, name: &str, params: &Json) -> Result<Json, HostError> {
         let q = QuietControl::new();
-        self.engine.run_query(&self.state, name, params, &q.control()).map_err(|e| HostError { code: e.code().to_owned(), message: e.to_string() })
+        self.engine
+            .run_query(&self.state, name, params, &q.control())
+            .map_err(|e| HostError { code: e.code().to_owned(), message: e.to_string() })
     }
 
     fn load(&mut self, path: &str) -> Result<String, String> {
@@ -329,7 +337,11 @@ impl Relations for QueryRelations<'_> {
         let out = self.engine.run_query(state, &self.query, &input, &q.control()).map_err(|e| e.to_string())?;
         let arr = out.as_array().ok_or_else(|| format!("query `{}` must return an array of ids", self.query))?;
         arr.iter()
-            .map(|v| v.as_str().ok_or_else(|| "non-string id in query result".to_owned()).and_then(|s| s.parse::<EntityId>().map_err(|e| e.to_string())))
+            .map(|v| {
+                v.as_str()
+                    .ok_or_else(|| "non-string id in query result".to_owned())
+                    .and_then(|s| s.parse::<EntityId>().map_err(|e| e.to_string()))
+            })
             .collect()
     }
 }

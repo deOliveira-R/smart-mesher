@@ -214,8 +214,7 @@ fn raw_ids(m: &dyn MeshRead, k: MeshEntityKind) -> Vec<u64> {
 /// Classification index columns against the sorted unique entity table.
 fn class_columns(m: &dyn MeshRead) -> (Vec<u64>, [Vec<u32>; 3]) {
     let kinds = [MeshEntityKind::Vertex, MeshEntityKind::Face, MeshEntityKind::Cell];
-    let raw: [Vec<u64>; 3] =
-        kinds.map(|k| (0..m.count(k)).map(|i| m.classification(k, i as u32).entity.to_raw()).collect());
+    let raw: [Vec<u64>; 3] = kinds.map(|k| (0..m.count(k)).map(|i| m.classification(k, i as u32).entity.to_raw()).collect());
     // The `.smsh` writer folds the edge table's classifications into the entity table too.
     let mut table: Vec<u64> = raw.iter().flatten().copied().collect();
     if let Some(t) = m.edges() {

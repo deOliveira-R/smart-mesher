@@ -26,9 +26,7 @@ pub enum SubmapError {
         dy: i64,
     },
     /// The signed area is not positive: the face is not on the left of the loop.
-    #[error(
-        "lattice: not positively oriented (twice the signed area is {area2}); the face must lie on the left of the loop"
-    )]
+    #[error("lattice: not positively oriented (twice the signed area is {area2}); the face must lie on the left of the loop")]
     NotPositive {
         /// Twice the signed lattice area.
         area2: i128,

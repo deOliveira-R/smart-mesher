@@ -10,55 +10,29 @@ use sm_server::{Server, standard_with};
 use sm_topo_api::Dim;
 
 fn server() -> Server {
-    Server::new(standard_with(
-        Some("tester".into()),
-        Some("2026-11-09T00:00:00Z".into()),
-    ))
-    .expect("server")
+    Server::new(standard_with(Some("tester".into()), Some("2026-11-09T00:00:00Z".into()))).expect("server")
 }
 
 fn run(s: &mut Server, text: &str) -> String {
     let v = s
-        .call(Request::ScriptRun {
-            text: text.into(),
-            path: None,
-            includes: Default::default(),
-        })
-        .unwrap_or_else(|e| {
-            panic!(
-                "script failed: {e}\n{}\n{text}",
-                e.data["rendered"].as_str().unwrap_or("")
-            )
-        });
+        .call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() })
+        .unwrap_or_else(|e| panic!("script failed: {e}\n{}\n{text}", e.data["rendered"].as_str().unwrap_or("")));
     v["output"].as_str().unwrap_or_default().to_owned()
 }
 
 fn volumes(s: &Server) -> Vec<EntityId> {
-    let layer = s
-        .workspace()
-        .state()
-        .layer::<ModelLayer>()
-        .expect("model layer");
+    let layer = s.workspace().state().layer::<ModelLayer>().expect("model layer");
     layer.topo().cells(Dim::Volume).to_vec()
 }
 
 fn plan(s: &Server, v: EntityId) -> Result<Vec<CutStep>, DecompError> {
-    let layer = s
-        .workspace()
-        .state()
-        .layer::<ModelLayer>()
-        .expect("model layer");
+    let layer = s.workspace().state().layer::<ModelLayer>().expect("model layer");
     plan_cuts(layer.topo(), v)
 }
 
 fn volume_of(s: &mut Server, v: EntityId) -> f64 {
-    let r: Value = s
-        .call(Request::Query {
-            name: "model.measure".into(),
-            input: json!({"entity": v.to_string()}),
-            at: None,
-        })
-        .expect("measure");
+    let r: Value =
+        s.call(Request::Query { name: "model.measure".into(), input: json!({"entity": v.to_string()}), at: None }).expect("measure");
     r["volume"].as_f64().expect("volume")
 }
 
@@ -67,9 +41,7 @@ fn total_volume(s: &mut Server) -> f64 {
 }
 
 fn print_of(out: &str, key: &str) -> String {
-    out.lines()
-        .find_map(|l| l.strip_prefix(key).map(|r| r.trim().to_owned()))
-        .unwrap_or_else(|| panic!("no `{key}` in output:\n{out}"))
+    out.lines().find_map(|l| l.strip_prefix(key).map(|r| r.trim().to_owned())).unwrap_or_else(|| panic!("no `{key}` in output:\n{out}"))
 }
 
 /// The host (the one volume with a non-empty plan) and its steps; every other volume plans empty.
@@ -90,12 +62,7 @@ const MESH: &str = "model.imprint(bodies: all bodies)\nmodel.merge()\nprint \"nv
 
 /// Every cell is a hex: the shapes line is exactly `{Hex: <cells>}`.
 fn assert_all_hex(o: &Outcome) {
-    assert_eq!(
-        print_of(&o.out, "shapes"),
-        format!("{{Hex: {}}}", print_of(&o.out, "cells")),
-        "{}",
-        o.out
-    );
+    assert_eq!(print_of(&o.out, "shapes"), format!("{{Hex: {}}}", print_of(&o.out, "cells")), "{}", o.out);
 }
 
 struct Outcome {
@@ -115,17 +82,9 @@ fn apply_plan(model: &str) -> Outcome {
     let out = run(&mut s, &format!("{text}{MESH}"));
     let after = total_volume(&mut s);
     for v in volumes(&s) {
-        assert!(
-            plan(&s, v).expect("replan").is_empty(),
-            "{v} still needs cuts after the plan"
-        );
+        assert!(plan(&s, v).expect("replan").is_empty(), "{v} still needs cuts after the plan");
     }
-    Outcome {
-        steps,
-        out,
-        before,
-        after,
-    }
+    Outcome { steps, out, before, after }
 }
 
 fn pin(h: f64) -> String {
@@ -138,21 +97,12 @@ fn pin(h: f64) -> String {
 fn enclosed_pin_becomes_six_all_hex_volumes() {
     let o = apply_plan(&pin(0.8));
     assert_eq!(o.steps.len(), 3, "{:?}", o.steps);
-    assert_eq!(
-        print_of(&o.out, "nvol"),
-        "6",
-        "three square-annulus slabs, two caps, the fuel"
-    );
+    assert_eq!(print_of(&o.out, "nvol"), "6", "three square-annulus slabs, two caps, the fuel");
     assert_eq!(print_of(&o.out, "shapes"), "{Hex: 120}");
     assert_eq!(print_of(&o.out, "cells"), "120");
     assert_eq!(print_of(&o.out, "violations"), "0");
     // Volume is preserved across the cuts, and the mesh fills the brick.
-    assert!(
-        (o.before - o.after).abs() <= 1e-12 * o.before,
-        "{} vs {}",
-        o.before,
-        o.after
-    );
+    assert!((o.before - o.after).abs() <= 1e-12 * o.before, "{} vs {}", o.before, o.after);
     let mv: f64 = print_of(&o.out, "mesh_volume").parse().expect("float");
     assert!((mv - 1.26 * 1.26).abs() <= 1e-12 * mv);
     assert!((o.before - 1.26 * 1.26).abs() <= 1e-12, "{}", o.before);
@@ -169,17 +119,10 @@ fn volumes_that_sweep_already_plan_empty() {
         assert!(plan(&s, v).expect("plan").is_empty());
     }
     let mut b = server();
-    run(
-        &mut b,
-        "let br = model.create_brick(x: 1.0, y: 2.0, z: 3.0)\n",
-    );
+    run(&mut b, "let br = model.create_brick(x: 1.0, y: 2.0, z: 3.0)\n");
     assert!(plan(&b, volumes(&b)[0]).expect("brick").is_empty());
     // Not a volume.
-    let e = plan(
-        &b,
-        EntityId::new(sm_core::EntityKind::TopoFace, 1).expect("id"),
-    )
-    .expect_err("a face");
+    let e = plan(&b, EntityId::new(sm_core::EntityKind::TopoFace, 1).expect("id")).expect_err("a face");
     assert!(matches!(e, DecompError::NotAVolume(_)));
 }
 
@@ -227,11 +170,7 @@ fn blind_holes_from_the_bottom_and_the_top_face() {
         );
         let o = apply_plan(&model);
         assert_eq!(o.steps.len(), 2, "{name}: {:?}", o.steps);
-        assert_eq!(
-            print_of(&o.out, "nvol"),
-            "4",
-            "{name}: ring slab, solid slab split in ring and disc, fuel"
-        );
+        assert_eq!(print_of(&o.out, "nvol"), "4", "{name}: ring slab, solid slab split in ring and disc, fuel");
         assert_eq!(print_of(&o.out, "violations"), "0", "{name}");
         assert_all_hex(&o);
         assert!((o.before - o.after).abs() <= 1e-12 * o.before, "{name}");
@@ -251,11 +190,7 @@ fn stacked_fuel_zones_share_one_cavity() {
     let o = apply_plan(model);
     // The imprint splits the moderator wall at the pellet interface: a cylinder plus planes at -0.4, 0 and 0.4.
     assert_eq!(o.steps.len(), 4, "{:?}", o.steps);
-    assert_eq!(
-        print_of(&o.out, "nvol"),
-        "8",
-        "four ring slabs, two caps, two pellets"
-    );
+    assert_eq!(print_of(&o.out, "nvol"), "8", "four ring slabs, two caps, two pellets");
     assert_eq!(print_of(&o.out, "violations"), "0");
     assert_all_hex(&o);
     assert!((o.before - o.after).abs() <= 1e-12 * o.before);
@@ -275,17 +210,12 @@ fn stepped_bore_is_refused_and_nothing_is_cut() {
     let before = s.workspace().state_hash();
     let host = volumes(&s)[0];
     match plan(&s, host) {
-        Err(DecompError::NoDecomposition { reason, .. }) => assert!(
-            reason.contains("overlap or nest") || reason.contains("does not close"),
-            "{reason}"
-        ),
+        Err(DecompError::NoDecomposition { reason, .. }) => {
+            assert!(reason.contains("overlap or nest") || reason.contains("does not close"), "{reason}")
+        }
         other => panic!("expected a refusal, got {other:?}"),
     }
-    assert_eq!(
-        s.workspace().state_hash(),
-        before,
-        "planning leaves the state alone"
-    );
+    assert_eq!(s.workspace().state_hash(), before, "planning leaves the state alone");
 }
 
 #[test]
@@ -298,16 +228,8 @@ fn plans_are_bit_identical_across_runs_and_thread_counts() {
     }
     let a = digest();
     assert_eq!(a, digest());
-    let one = rayon::ThreadPoolBuilder::new()
-        .num_threads(1)
-        .build()
-        .expect("pool")
-        .install(digest);
-    let many = rayon::ThreadPoolBuilder::new()
-        .num_threads(4)
-        .build()
-        .expect("pool")
-        .install(digest);
+    let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().expect("pool").install(digest);
+    let many = rayon::ThreadPoolBuilder::new().num_threads(4).build().expect("pool").install(digest);
     assert_eq!(a, one);
     assert_eq!(a, many);
 }
@@ -316,15 +238,11 @@ fn plans_are_bit_identical_across_runs_and_thread_counts() {
 fn coaxial(holes: &[(f64, f64)]) -> String {
     let mut m = "let br = model.create_brick(x: 1.26, y: 1.26, z: 1.0)\n".to_owned();
     for (i, (h, z)) in holes.iter().enumerate() {
-        m += &format!(
-            "let f{i} = model.create_cylinder(height: {h}, radius: 0.4, center: [0.0, 0.0, {z}])\n"
-        );
+        m += &format!("let f{i} = model.create_cylinder(height: {h}, radius: 0.4, center: [0.0, 0.0, {z}])\n");
     }
     let mut cur = "br.body".to_owned();
     for (i, (h, z)) in holes.iter().enumerate() {
-        m += &format!(
-            "let t{i} = model.create_cylinder(height: {h}, radius: 0.4, center: [0.0, 0.0, {z}])\n"
-        );
+        m += &format!("let t{i} = model.create_cylinder(height: {h}, radius: 0.4, center: [0.0, 0.0, {z}])\n");
         m += &format!("let m{i} = model.subtract(targets: {cur}, tools: t{i}.body)\n");
         cur = format!("m{i}.bodies");
     }
@@ -357,11 +275,7 @@ fn two_coaxial_blind_holes_from_bottom_and_top_are_refused() {
         })
         .collect();
     assert_eq!(refusals.len(), 1, "{refusals:?}");
-    assert!(
-        refusals[0].contains("stacked on one axis"),
-        "{}",
-        refusals[0]
-    );
+    assert!(refusals[0].contains("stacked on one axis"), "{}", refusals[0]);
     assert_eq!(s.workspace().state_hash(), before);
 }
 

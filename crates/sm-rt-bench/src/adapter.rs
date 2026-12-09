@@ -25,7 +25,10 @@ use serde::{Deserialize, Serialize};
 use sm_core::{Aabb, Point3, Vector3};
 use sm_geom_api::Ray;
 use sm_rt_api::stub::{AnalyticWorld, Shape as StubShape};
-use sm_rt_api::{EndCode, FlightInput, FlightOptions, ModePolicy, NodeId, ResponseKind, Scratch, StepEnd, TraceEnd, TraceOptions, TrackMode, TrackState, Tracker};
+use sm_rt_api::{
+    EndCode, FlightInput, FlightOptions, ModePolicy, NodeId, ResponseKind, Scratch, StepEnd, TraceEnd, TraceOptions, TrackMode, TrackState,
+    Tracker,
+};
 
 /// What an adapter is asked to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,7 +115,17 @@ impl Counters {
 
     /// The counters that only sm-rt rows fill, in a fixed order.
     fn extra(&self) -> [u64; 9] {
-        [self.surface_segments, self.delta_segments, self.tentative, self.rejected, self.node_visits, self.face_tests, self.bvh_descents, self.lattice_index_locates, self.pins_touched]
+        [
+            self.surface_segments,
+            self.delta_segments,
+            self.tentative,
+            self.rejected,
+            self.node_visits,
+            self.face_tests,
+            self.bvh_descents,
+            self.lattice_index_locates,
+            self.pins_touched,
+        ]
     }
 }
 
@@ -312,7 +325,20 @@ pub struct TrackerAdapter {
 impl TrackerAdapter {
     /// Wrap a tracker under `label`.
     pub fn new(label: impl Into<String>, tracker: Box<dyn Tracker>) -> Self {
-        Self { label: label.into(), mode: None, flight: FlightMode::Surface, map: Vec::new(), tracker, hinted: Vec::new(), cell_map: Vec::new(), count_touched: false, touched: None, twin: false, geometry: None, fire_work: false }
+        Self {
+            label: label.into(),
+            mode: None,
+            flight: FlightMode::Surface,
+            map: Vec::new(),
+            tracker,
+            hinted: Vec::new(),
+            cell_map: Vec::new(),
+            count_touched: false,
+            touched: None,
+            twin: false,
+            geometry: None,
+            fire_work: false,
+        }
     }
 
     /// Name the traversal mode of this adapter's rows.
@@ -444,7 +470,11 @@ impl TrackerAdapter {
             let mut t = Track { regions: Vec::with_capacity(range.len()), chords: Vec::with_capacity(range.len()) };
             for s in range {
                 let c = bundle.cell[s] as usize;
-                let tet = if self.cell_map.is_empty() { c as i32 } else { self.cell_map.get(c).copied().ok_or_else(|| BenchError::Tracker(format!("cell {c} has no tet index")))? };
+                let tet = if self.cell_map.is_empty() {
+                    c as i32
+                } else {
+                    self.cell_map.get(c).copied().ok_or_else(|| BenchError::Tracker(format!("cell {c} has no tet index")))?
+                };
                 t.regions.push(tet);
                 t.chords.push(bundle.length[s]);
             }
@@ -464,7 +494,8 @@ impl TrackerAdapter {
         let mut scratch = Scratch::new();
         let mut total = 0u64;
         for i in 0..input.rays.len() {
-            let mut st = self.tracker.init_state(to_pt(input.rays.origin[i]), to_vec(input.rays.dir[i]), None, &mut scratch).map_err(trk)?;
+            let mut st =
+                self.tracker.init_state(to_pt(input.rays.origin[i]), to_vec(input.rays.dir[i]), None, &mut scratch).map_err(trk)?;
             if st.cell.is_none() {
                 continue;
             }
@@ -583,9 +614,14 @@ impl TrackerAdapter {
     /// Majorant of every partition node (the largest `sigma_t` of the regions of its set) and the
     /// nodes the `Block` mode forces to surface (leaves holding more than one region).
     fn majorants(&self, sig_t: &[f64]) -> Result<Majorants> {
-        let view = self.tracker.majorant_view().ok_or_else(|| BenchError::Unavailable("the tracker has no majorant partition (build it with PartitionOptions::enabled on a volume mesh)".into()))?;
+        let view = self.tracker.majorant_view().ok_or_else(|| {
+            BenchError::Unavailable(
+                "the tracker has no majorant partition (build it with PartitionOptions::enabled on a volume mesh)".into(),
+            )
+        })?;
         let h = view.hierarchy();
-        let sigma_of = |r: sm_rt_api::RegionId| -> f64 { usize::try_from(self.bench(r)).ok().and_then(|i| sig_t.get(i)).copied().unwrap_or(0.0) };
+        let sigma_of =
+            |r: sm_rt_api::RegionId| -> f64 { usize::try_from(self.bench(r)).ok().and_then(|i| sig_t.get(i)).copied().unwrap_or(0.0) };
         let mut maj = Vec::with_capacity(h.node_count());
         let mut block = Vec::new();
         for n in 0..h.node_count() {
@@ -602,7 +638,17 @@ impl TrackerAdapter {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn history(&self, h: u64, k: usize, input: &WorkInput<'_>, sig_t: &[f64], sig_a: &[f64], tally: &mut [f64], c: &mut Counters, scratch: &mut Scratch) -> Result<()> {
+    fn history(
+        &self,
+        h: u64,
+        k: usize,
+        input: &WorkInput<'_>,
+        sig_t: &[f64],
+        sig_a: &[f64],
+        tally: &mut [f64],
+        c: &mut Counters,
+        scratch: &mut Scratch,
+    ) -> Result<()> {
         let nreg = sig_t.len();
         let mut rng = SplitMix64::for_index(input.seed, h);
         let mut st = self.tracker.init_state(to_pt(input.rays.origin[k]), to_vec(input.rays.dir[k]), None, scratch).map_err(trk)?;
@@ -671,7 +717,18 @@ impl TrackerAdapter {
     /// own `sigma_t`; delta segments sample with the node majorant and locate each tentative
     /// collision). The delta modes leave the track-length slots at zero except in surface segments.
     #[allow(clippy::too_many_arguments)]
-    fn history_cursor(&self, h: u64, k: usize, input: &WorkInput<'_>, sig_t: &[f64], sig_a: &[f64], m: &Majorants, tally: &mut [f64], c: &mut Counters, scratch: &mut Scratch) -> Result<()> {
+    fn history_cursor(
+        &self,
+        h: u64,
+        k: usize,
+        input: &WorkInput<'_>,
+        sig_t: &[f64],
+        sig_a: &[f64],
+        m: &Majorants,
+        tally: &mut [f64],
+        c: &mut Counters,
+        scratch: &mut Scratch,
+    ) -> Result<()> {
         let view = self.tracker.majorant_view().ok_or_else(|| BenchError::Unavailable("no majorant view".into()))?;
         let nreg = sig_t.len();
         let sigma = |r: sm_rt_api::RegionId| -> Result<(usize, f64)> {
@@ -793,7 +850,9 @@ impl Adapter for TrackerAdapter {
                 let mut scratch = Scratch::new();
                 self.hinted.clear();
                 for i in 0..input.rays.len() {
-                    self.hinted.push(self.tracker.init_state(to_pt(input.rays.origin[i]), to_vec(input.rays.dir[i]), None, &mut scratch).map_err(trk)?);
+                    self.hinted.push(
+                        self.tracker.init_state(to_pt(input.rays.origin[i]), to_vec(input.rays.dir[i]), None, &mut scratch).map_err(trk)?,
+                    );
                 }
             }
             Workload::Track if self.count_touched => {

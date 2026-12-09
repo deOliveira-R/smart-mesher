@@ -261,7 +261,13 @@ mod tests {
             (RtError::BinCountMismatch { left: 1, right: 2 }, -10),
             (RtError::InvalidInput("x"), -11),
             (
-                RtError::MajorantViolated { node: NodeId(0), sigma_t: 2.0, majorant: 1.0, pos: Point3::new(0.0, 0.0, 0.0), cell: CellId(0) },
+                RtError::MajorantViolated {
+                    node: NodeId(0),
+                    sigma_t: 2.0,
+                    majorant: 1.0,
+                    pos: Point3::new(0.0, 0.0, 0.0),
+                    cell: CellId(0),
+                },
                 -12,
             ),
             (RtError::InvalidMajorant { node: NodeId(3), value: f64::NAN }, -13),

@@ -18,13 +18,10 @@ use sm_layer_api::{CoreLayers, LayerResultExt, commit_topology, topo_txn};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::SerialAlloc;
 use sm_mesher::{MeshPlugin, MesherConfig, RayonExec};
-use sm_op_api::{
-    ApplyCtx, DerivedCache, Engine, Meta, OpError, OpRecord, QuietControl, Registry, Services,
-    Session, TypedOp,
-};
+use sm_op_api::{ApplyCtx, DerivedCache, Engine, Meta, OpError, OpRecord, QuietControl, Registry, Services, Session, TypedOp};
 use sm_scheme_api::{
-    Driver, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker,
-    ReferenceIntervalSolver, SchemeChoice, WholeFaces, stubs,
+    Driver, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice,
+    WholeFaces, stubs,
 };
 use sm_topo_api::fixtures::brick;
 
@@ -40,11 +37,7 @@ fn sweep_intent(ids: &sm_topo_api::fixtures::BrickIds) -> MeshIntent {
     intent.set_intervals(ids.volume, Firm::hard(IntervalRequest::Size(1.0)));
     intent.set_scheme(
         ids.volume,
-        SchemeChoice::with_params(
-            "sweep",
-            serde_json::json!({ "source": [ids.faces[4]], "target": [ids.faces[5]] }),
-            Firmness::Hard,
-        ),
+        SchemeChoice::with_params("sweep", serde_json::json!({ "source": [ids.faces[4]], "target": [ids.faces[5]] }), Firmness::Hard),
     );
     intent
 }
@@ -68,29 +61,19 @@ fn driver_phases(c: &mut Criterion) {
         });
         let plan = driver.plan(&input, &intent).expect("plan");
         g.bench_with_input(BenchmarkId::new("generate", n), &n, |b, _| {
-            b.iter(|| {
-                driver
-                    .generate(&input, &plan, &RayonExec)
-                    .expect("generate")
-            });
+            b.iter(|| driver.generate(&input, &plan, &RayonExec).expect("generate"));
         });
-        let patches = driver
-            .generate(&input, &plan, &RayonExec)
-            .expect("generate");
+        let patches = driver.generate(&input, &plan, &RayonExec).expect("generate");
         g.bench_with_input(BenchmarkId::new("commit", n), &n, |b, _| {
             b.iter(|| {
                 let mut alloc = SerialAlloc::new();
-                driver
-                    .commit(&input, &patches, MeshBuilder::new(), &mut alloc)
-                    .expect("commit")
+                driver.commit(&input, &patches, MeshBuilder::new(), &mut alloc).expect("commit")
             });
         });
         g.bench_with_input(BenchmarkId::new("plan+generate+commit", n), &n, |b, _| {
             b.iter(|| {
                 let mut alloc = SerialAlloc::new();
-                driver
-                    .mesh(&input, &intent, &RayonExec, MeshBuilder::new(), &mut alloc)
-                    .expect("mesh")
+                driver.mesh(&input, &intent, &RayonExec, MeshBuilder::new(), &mut alloc).expect("mesh")
             });
         });
     }
@@ -105,9 +88,7 @@ struct CreateBrick {
 impl TypedOp for CreateBrick {
     const NAME: &'static str = "bench.create_brick";
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
-        let (_, txn) = topo_txn(ctx, |topo, _| {
-            brick(topo, Point3::new(0.0, 0.0, 0.0), [self.size; 3]).or_op()
-        })?;
+        let (_, txn) = topo_txn(ctx, |topo, _| brick(topo, Point3::new(0.0, 0.0, 0.0), [self.size; 3]).or_op())?;
         commit_topology(ctx, &txn, &[])
     }
 }
@@ -136,19 +117,10 @@ fn mesh_run_op(c: &mut Criterion) {
         let apply = |s: &mut Session, name: &str, p: serde_json::Value| {
             let rec = OpRecord::new(name, 1, p).expect("record");
             let op = s.engine().registry().decode(&rec).expect("decode");
-            s.apply(op.as_ref(), Meta::new("bench", "", ""), &ctl)
-                .expect(name)
+            s.apply(op.as_ref(), Meta::new("bench", "", ""), &ctl).expect(name)
         };
-        apply(
-            &mut s,
-            "bench.create_brick",
-            serde_json::json!({"size": n as f64}),
-        );
-        apply(
-            &mut s,
-            "mesh.size",
-            serde_json::json!({"targets": ["TopoVolume#1"], "size": 1.0, "firmness": "hard"}),
-        );
+        apply(&mut s, "bench.create_brick", serde_json::json!({"size": n as f64}));
+        apply(&mut s, "mesh.size", serde_json::json!({"targets": ["TopoVolume#1"], "size": 1.0, "firmness": "hard"}));
         apply(
             &mut s,
             "mesh.scheme",
@@ -158,16 +130,8 @@ fn mesh_run_op(c: &mut Criterion) {
         g.throughput(Throughput::Elements((n * n * n) as u64));
         g.bench_with_input(BenchmarkId::new("mesh.run+delete", n), &n, |b, _| {
             b.iter(|| {
-                apply(
-                    &mut s,
-                    "mesh.run",
-                    serde_json::json!({"targets": ["TopoVolume#1"]}),
-                );
-                apply(
-                    &mut s,
-                    "mesh.delete",
-                    serde_json::json!({"targets": ["TopoVolume#1"]}),
-                );
+                apply(&mut s, "mesh.run", serde_json::json!({"targets": ["TopoVolume#1"]}));
+                apply(&mut s, "mesh.delete", serde_json::json!({"targets": ["TopoVolume#1"]}));
             });
         });
     }

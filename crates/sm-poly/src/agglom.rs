@@ -9,6 +9,7 @@ use crate::geom::{self, V3};
 use crate::options::Agglomerate;
 use crate::polydata::PolyData;
 use crate::prep::NONE;
+use sm_fmath::FMath;
 use sm_mesh_api::{Side, SignedFace};
 use smallvec::SmallVec;
 
@@ -83,9 +84,7 @@ fn other(d: &PolyData, f: usize, c: u32) -> u32 {
 
 fn round(d: &mut PolyData, a: &Agglomerate) -> usize {
     let nc = d.n_cells();
-    let vols: Vec<f64> = (0..nc)
-        .map(|c| if d.c_alive[c] { vol_centroid(d, d.cell_faces(c)).0 } else { f64::NAN })
-        .collect();
+    let vols: Vec<f64> = (0..nc).map(|c| if d.c_alive[c] { vol_centroid(d, d.cell_faces(c)).0 } else { f64::NAN }).collect();
     let mut sorted: Vec<f64> = vols.iter().copied().filter(|v| !v.is_nan()).collect();
     if sorted.is_empty() {
         return 0;
@@ -168,7 +167,7 @@ fn merge_ok(d: &PolyData, a: usize, b: usize, max_concavity: f64) -> bool {
     let mut verts: SmallVec<[u32; 64]> = faces.iter().flat_map(|sf| d.face_loop(sf.face().get()).iter().copied()).collect();
     verts.sort_unstable();
     verts.dedup();
-    let scale = vol.cbrt();
+    let scale = vol.fm_cbrt();
     for sf in &faces {
         let l = d.face_loop(sf.face().get());
         let ap = apex(d, l);

@@ -4,10 +4,10 @@
 //! characteristic (optical-depth integral per cell and a track weight), and an Sn
 //! cell-ordering/tracing pass all consume the same segment stream from the same structure.
 
+use crate::boundary::{FaceAction, ResponseKind};
 use crate::cache::ContentHasher;
 use crate::error::{BuildIssue, LostInfo, RtError};
 use crate::ids::{CellId, FaceId, RegionId, SurfaceId};
-use crate::boundary::{FaceAction, ResponseKind};
 use crate::state::TrackState;
 
 /// One cell's chord along a ray. Build with [`Segment::new`].

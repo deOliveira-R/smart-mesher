@@ -61,11 +61,20 @@ pub(crate) fn load<'a>(source: &Source, service: impl FnOnce() -> Result<&'a Ste
             // Reject on the encoded size first: never decode more than the cap allows.
             let max_encoded = MAX_INLINE_BYTES.div_ceil(3) * 4;
             if i.inline.len() > max_encoded {
-                return Err(StepError::Inline(format!("inline source is {} base64 characters; the limit is {MAX_INLINE_BYTES} bytes decoded (stage the file and use sha256)", i.inline.len())).into());
+                return Err(StepError::Inline(format!(
+                    "inline source is {} base64 characters; the limit is {MAX_INLINE_BYTES} bytes decoded (stage the file and use sha256)",
+                    i.inline.len()
+                ))
+                .into());
             }
-            let bytes = STANDARD.decode(i.inline.as_bytes()).map_err(|e| StepError::Inline(format!("inline source is not valid base64: {e}")))?;
+            let bytes =
+                STANDARD.decode(i.inline.as_bytes()).map_err(|e| StepError::Inline(format!("inline source is not valid base64: {e}")))?;
             if bytes.len() > MAX_INLINE_BYTES {
-                return Err(StepError::Inline(format!("inline source is {} bytes; the limit is {MAX_INLINE_BYTES} (stage the file and use sha256)", bytes.len())).into());
+                return Err(StepError::Inline(format!(
+                    "inline source is {} bytes; the limit is {MAX_INLINE_BYTES} (stage the file and use sha256)",
+                    bytes.len()
+                ))
+                .into());
             }
             Ok(Arc::from(bytes))
         }

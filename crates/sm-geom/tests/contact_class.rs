@@ -9,7 +9,7 @@ use proptest::prelude::*;
 use sm_core::{Point3, Transform, Vector3};
 use sm_geom::exact;
 use sm_geom::{CurveSurface, CurveSurfaceHit, curve_surface};
-use sm_geom_api::{Circle, Cylinder, CurveDef, Ellipse, Frame, Interval, ModelTolerance, Plane, Sphere, SurfaceDef, Torus};
+use sm_geom_api::{Circle, CurveDef, Cylinder, Ellipse, Frame, Interval, ModelTolerance, Plane, Sphere, SurfaceDef, Torus};
 use sm_testkit::strategies::{config, proper_transform};
 
 struct Scene {
@@ -38,7 +38,11 @@ fn hits(c: &CurveDef, r: Option<Interval>, s: &SurfaceDef) -> Vec<CurveSurfaceHi
 fn scene(kind: usize, ell: bool, g: f64, t0: f64, psi: f64, tf: &Transform) -> Scene {
     let (a, b) = if ell { (2.0, 1.0) } else { (1.0, 1.0) };
     let (ex, ey, ez) = (Vector3::new(1.0, 0.0, 0.0), Vector3::new(0.0, 1.0, 0.0), Vector3::new(0.0, 0.0, 1.0));
-    let cdef = if ell { CurveDef::Ellipse(Ellipse::new(Frame::at(Point3::default()), a, b).unwrap()) } else { CurveDef::Circle(Circle::new(Frame::at(Point3::default()), 1.0).unwrap()) };
+    let cdef = if ell {
+        CurveDef::Ellipse(Ellipse::new(Frame::at(Point3::default()), a, b).unwrap())
+    } else {
+        CurveDef::Circle(Circle::new(Frame::at(Point3::default()), 1.0).unwrap())
+    };
     let p = Point3::new(a * t0.cos(), b * t0.sin(), 0.0);
     let n = Vector3::new(t0.cos() / a, t0.sin() / b, 0.0);
     let n = n * (1.0 / n.norm());
@@ -49,7 +53,11 @@ fn scene(kind: usize, ell: bool, g: f64, t0: f64, psi: f64, tf: &Transform) -> S
         0 | 1 => {
             let x = turn(n * -1.0, ez);
             let f = Frame { origin: q, x, y: ez.cross(x), z: ez };
-            if kind == 0 { ("sphere", SurfaceDef::Sphere(Sphere::new(f, 1.0).unwrap())) } else { ("cylinder", SurfaceDef::Cylinder(Cylinder::new(f, 1.0).unwrap())) }
+            if kind == 0 {
+                ("sphere", SurfaceDef::Sphere(Sphere::new(f, 1.0).unwrap()))
+            } else {
+                ("cylinder", SurfaceDef::Cylinder(Cylinder::new(f, 1.0).unwrap()))
+            }
         }
         2 => {
             // The tube circle through the contact is centred at q; the other one lies on the

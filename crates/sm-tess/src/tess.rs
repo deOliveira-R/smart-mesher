@@ -226,13 +226,22 @@ fn pick_error<T>(results: Vec<Result<T, TessError>>, budget: &std::sync::atomic:
     if results.iter().any(|r| r.as_ref().is_err_and(is_placeholder)) {
         let real = results.into_iter().filter_map(Result::err).find(|e| !is_placeholder(e));
         return Err(real.unwrap_or_else(|| {
-            TessError::TooLarge(format!("grid faces need about {} interior points in total; the limit is {} vertices (raise chord_tol)", budget.load(std::sync::atomic::Ordering::Relaxed), sample::MAX_VERTICES))
+            TessError::TooLarge(format!(
+                "grid faces need about {} interior points in total; the limit is {} vertices (raise chord_tol)",
+                budget.load(std::sync::atomic::Ordering::Relaxed),
+                sample::MAX_VERTICES
+            ))
         }));
     }
     first_error(results)
 }
 
-pub(crate) fn tessellate_parts(view: &dyn TopologyView, faces: &[EntityId], extra_edges: &[EntityId], opts: &TessOptions) -> Result<Tessellation, TessError> {
+pub(crate) fn tessellate_parts(
+    view: &dyn TopologyView,
+    faces: &[EntityId],
+    extra_edges: &[EntityId],
+    opts: &TessOptions,
+) -> Result<Tessellation, TessError> {
     opts.validate()?;
     let mut faces: Vec<EntityId> = faces.to_vec();
     faces.sort_unstable();
@@ -286,7 +295,12 @@ pub(crate) fn tessellate_parts(view: &dyn TopologyView, faces: &[EntityId], extr
     // half). The rule looks at all faces of the model, not only the requested ones, so an edge's
     // polyline never depends on which faces were asked for.
     let edge_opts: Vec<(TessOptions, Option<f64>)> = edges.iter().map(|&e| edge_rule(view, e, opts)).collect();
-    let sampled: Vec<Result<EdgeSamples, TessError>> = edges.par_iter().zip(ends.par_iter()).zip(edge_opts.par_iter()).map(|((&e, &(a, b)), (o, ring))| edges::sample_edge(view, e, a == b, o, *ring)).collect();
+    let sampled: Vec<Result<EdgeSamples, TessError>> = edges
+        .par_iter()
+        .zip(ends.par_iter())
+        .zip(edge_opts.par_iter())
+        .map(|((&e, &(a, b)), (o, ring))| edges::sample_edge(view, e, a == b, o, *ring))
+        .collect();
     let sampled = first_error(sampled)?;
 
     // Stage B (serial): number vertices, then edge interiors in edge order.
@@ -306,7 +320,10 @@ pub(crate) fn tessellate_parts(view: &dyn TopologyView, faces: &[EntityId], extr
         edge_t.push(ta);
         for (i, p) in s.interior.iter().enumerate() {
             if next >= sample::MAX_VERTICES {
-                return Err(TessError::TooLarge(format!("more than {} vertices on the edges alone (raise chord_tol)", sample::MAX_VERTICES)));
+                return Err(TessError::TooLarge(format!(
+                    "more than {} vertices on the edges alone (raise chord_tol)",
+                    sample::MAX_VERTICES
+                )));
             }
             edge_g.push(next as u32);
             next += 1;
@@ -323,7 +340,18 @@ pub(crate) fn tessellate_parts(view: &dyn TopologyView, faces: &[EntityId], extr
 
     // Stage C: triangulate faces (parallel, results kept in face order).
     let budget = std::sync::atomic::AtomicUsize::new(0);
-    let sh = Shared { view, opts, edges: &edges, edge_off: &edge_off, edge_g: &edge_g, edge_pos: &edge_pos, edge_t: &edge_t, vertices: &vertices, g_count, budget: &budget };
+    let sh = Shared {
+        view,
+        opts,
+        edges: &edges,
+        edge_off: &edge_off,
+        edge_g: &edge_g,
+        edge_pos: &edge_pos,
+        edge_t: &edge_t,
+        vertices: &vertices,
+        g_count,
+        budget: &budget,
+    };
     let outs: Vec<Result<FaceOut, TessError>> = faces.par_iter().map(|&f| face::tessellate_face(&sh, f)).collect();
     let outs = pick_error(outs, &budget)?;
 
@@ -344,8 +372,17 @@ pub(crate) fn tessellate_parts(view: &dyn TopologyView, faces: &[EntityId], extr
                 indices.push(if i >= g_count { i - g_count + offset as u32 } else { i });
             }
         }
-        face_ranges.push(FaceRange { face: f, first_index: first, index_count: indices.len() as u32 - first, boundary_only: out.boundary_only });
+        face_ranges.push(FaceRange {
+            face: f,
+            first_index: first,
+            index_count: indices.len() as u32 - first,
+            boundary_only: out.boundary_only,
+        });
     }
-    let edge_ranges = edges.iter().enumerate().map(|(k, &e)| EdgeRange { edge: e, first: edge_off[k] as u32, count: (edge_off[k + 1] - edge_off[k]) as u32 }).collect();
+    let edge_ranges = edges
+        .iter()
+        .enumerate()
+        .map(|(k, &e)| EdgeRange { edge: e, first: edge_off[k] as u32, count: (edge_off[k + 1] - edge_off[k]) as u32 })
+        .collect();
     Ok(Tessellation { positions, indices, faces: face_ranges, edge_indices: edge_g, edges: edge_ranges })
 }

@@ -17,7 +17,9 @@ fn fixture_dir() -> PathBuf {
 /// The model box `[0,4]x[0,2]x[0,2]` as a `view.tessellate` reply (faces TopoFace#1..6 =
 /// -x, +x, -y, +y, -z, +z, as `hex_block` classifies them).
 fn tessellation() -> Value {
-    let pts: Vec<[f32; 3]> = (0..8).map(|i| [if i & 1 == 1 { 4.0 } else { 0.0 }, if i & 2 == 2 { 2.0 } else { 0.0 }, if i & 4 == 4 { 2.0 } else { 0.0 }]).collect();
+    let pts: Vec<[f32; 3]> = (0..8)
+        .map(|i| [if i & 1 == 1 { 4.0 } else { 0.0 }, if i & 2 == 2 { 2.0 } else { 0.0 }, if i & 4 == 4 { 2.0 } else { 0.0 }])
+        .collect();
     let loops: [[u32; 4]; 6] = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
     let mut indices: Vec<u32> = Vec::new();
     let mut faces = Vec::new();

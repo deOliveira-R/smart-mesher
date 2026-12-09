@@ -11,15 +11,7 @@ fn rz(phi: f64) -> Transform {
 }
 
 fn random_points(rng: &mut Rng, n: usize, planar: bool) -> Vec<Point3> {
-    (0..n)
-        .map(|_| {
-            Point3::new(
-                rng.range(-2.0, 2.0),
-                rng.range(-2.0, 2.0),
-                if planar { 0.0 } else { rng.range(-2.0, 2.0) },
-            )
-        })
-        .collect()
+    (0..n).map(|_| Point3::new(rng.range(-2.0, 2.0), rng.range(-2.0, 2.0), if planar { 0.0 } else { rng.range(-2.0, 2.0) })).collect()
 }
 
 fn random_affine(rng: &mut Rng) -> Transform {
@@ -30,14 +22,7 @@ fn random_affine(rng: &mut Rng) -> Transform {
                 *e = rng.range(-1.5, 1.5);
             }
         }
-        let t = Transform {
-            m,
-            t: Vector3::new(
-                rng.range(-3.0, 3.0),
-                rng.range(-3.0, 3.0),
-                rng.range(-3.0, 3.0),
-            ),
-        };
+        let t = Transform { m, t: Vector3::new(rng.range(-3.0, 3.0), rng.range(-3.0, 3.0), rng.range(-3.0, 3.0)) };
         if t.det() > 0.2 {
             return t;
         }
@@ -51,23 +36,9 @@ fn close(a: Point3, b: Point3, tol: f64) -> bool {
 #[test]
 fn a_pure_translation_is_returned_bit_exactly() {
     // A step that is not representable: the mean of equal differences could round differently.
-    let src = vec![
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(1.0, 0.0, 0.0),
-        Point3::new(0.0, 1.0, 0.0),
-    ];
-    let dst: Vec<Point3> = src
-        .iter()
-        .map(|p| *p + Vector3::new(0.0, 0.0, 0.1))
-        .collect();
-    let t = fit_target_transform(
-        &src,
-        &dst,
-        Vector3::new(0.0, 0.0, -1.0),
-        Vector3::new(0.0, 0.0, 1.0),
-        1e-9,
-    )
-    .expect("translation");
+    let src = vec![Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)];
+    let dst: Vec<Point3> = src.iter().map(|p| *p + Vector3::new(0.0, 0.0, 0.1)).collect();
+    let t = fit_target_transform(&src, &dst, Vector3::new(0.0, 0.0, -1.0), Vector3::new(0.0, 0.0, 1.0), 1e-9).expect("translation");
     assert_eq!(t.t, dst[0] - src[0]);
     for (i, row) in t.m.iter().enumerate() {
         for (j, e) in row.iter().enumerate() {
@@ -125,42 +96,19 @@ fn fit_affine_of_a_planar_set_is_the_in_plane_map() {
 fn fit_affine_rejects_too_few_or_collinear_points() {
     let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     let three = [p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.0)];
-    assert!(matches!(
-        fit_affine(&three, &three),
-        Err(SweepError::TooFewPoints { have: 3, need: 4 })
-    ));
-    let line: Vec<Point3> = (0..6)
-        .map(|i| p(f64::from(i), 2.0 * f64::from(i), 0.5))
-        .collect();
-    assert!(matches!(
-        fit_affine(&line, &line),
-        Err(SweepError::Degenerate { .. })
-    ));
+    assert!(matches!(fit_affine(&three, &three), Err(SweepError::TooFewPoints { have: 3, need: 4 })));
+    let line: Vec<Point3> = (0..6).map(|i| p(f64::from(i), 2.0 * f64::from(i), 0.5)).collect();
+    assert!(matches!(fit_affine(&line, &line), Err(SweepError::Degenerate { .. })));
     let same = vec![p(1.0, 1.0, 1.0); 5];
-    assert!(matches!(
-        fit_affine(&same, &same),
-        Err(SweepError::Degenerate { .. })
-    ));
-    assert!(matches!(
-        fit_affine(&line, &line[..5]),
-        Err(SweepError::LengthMismatch { .. })
-    ));
+    assert!(matches!(fit_affine(&same, &same), Err(SweepError::Degenerate { .. })));
+    assert!(matches!(fit_affine(&line, &line[..5]), Err(SweepError::LengthMismatch { .. })));
     let mut bad = line.clone();
     bad[2].x = f64::NAN;
-    assert!(matches!(
-        fit_affine(&bad, &line),
-        Err(SweepError::NonFinite)
-    ));
+    assert!(matches!(fit_affine(&bad, &line), Err(SweepError::NonFinite)));
 }
 
 fn square(z: f64) -> Vec<Point3> {
-    vec![
-        Point3::new(0.0, 0.0, z),
-        Point3::new(2.0, 0.0, z),
-        Point3::new(2.0, 1.0, z),
-        Point3::new(0.5, 1.5, z),
-        Point3::new(-0.3, 0.8, z),
-    ]
+    vec![Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z), Point3::new(2.0, 1.0, z), Point3::new(0.5, 1.5, z), Point3::new(-0.3, 0.8, z)]
 }
 
 #[test]
@@ -168,14 +116,7 @@ fn a_pure_translation_is_a_bit_exact_translation() {
     let src = square(0.0);
     let d = Vector3::new(0.25, -1.5, 3.0);
     let dst: Vec<Point3> = src.iter().map(|p| *p + d).collect();
-    let t = fit_target_transform(
-        &src,
-        &dst,
-        Vector3::new(0.0, 0.0, -1.0),
-        Vector3::new(0.0, 0.0, 1.0),
-        1e-9,
-    )
-    .expect("translation");
+    let t = fit_target_transform(&src, &dst, Vector3::new(0.0, 0.0, -1.0), Vector3::new(0.0, 0.0, 1.0), 1e-9).expect("translation");
     assert_eq!(t, Transform::translation(d));
 }
 
@@ -185,20 +126,10 @@ fn a_rotation_by_phi_is_rz_phi() {
     for phi in [0.3, 1.0, std::f64::consts::FRAC_PI_2, 2.5, -0.9] {
         let g = rz(phi);
         let dst: Vec<Point3> = src.iter().map(|p| g.apply_point(*p)).collect();
-        let t = fit_target_transform(
-            &src,
-            &dst,
-            Vector3::new(0.0, 0.0, -1.0),
-            Vector3::new(0.0, 0.0, 1.0),
-            1e-9,
-        )
-        .expect("rotation");
+        let t = fit_target_transform(&src, &dst, Vector3::new(0.0, 0.0, -1.0), Vector3::new(0.0, 0.0, 1.0), 1e-9).expect("rotation");
         for i in 0..3 {
             for j in 0..3 {
-                assert!(
-                    (t.m[i][j] - g.m[i][j]).abs() < 1e-12,
-                    "phi {phi} m[{i}][{j}]"
-                );
+                assert!((t.m[i][j] - g.m[i][j]).abs() < 1e-12, "phi {phi} m[{i}][{j}]");
             }
         }
         assert!(t.t.norm() < 1e-12);
@@ -208,12 +139,8 @@ fn a_rotation_by_phi_is_rz_phi() {
 #[test]
 fn a_rotation_of_a_tilted_face_about_an_axis_is_recovered() {
     // A face in the plane y = 0 swept about z: target normal is the rotated, negated normal.
-    let src: Vec<Point3> = vec![
-        Point3::new(1.0, 0.0, 0.0),
-        Point3::new(2.0, 0.0, 0.0),
-        Point3::new(2.0, 0.0, 1.0),
-        Point3::new(1.0, 0.0, 1.0),
-    ];
+    let src: Vec<Point3> =
+        vec![Point3::new(1.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0), Point3::new(2.0, 0.0, 1.0), Point3::new(1.0, 0.0, 1.0)];
     let g = rz(std::f64::consts::FRAC_PI_2);
     let dst: Vec<Point3> = src.iter().map(|p| g.apply_point(*p)).collect();
     let n_s = Vector3::new(0.0, -1.0, 0.0);
@@ -232,17 +159,11 @@ fn a_non_affine_correspondence_gives_none() {
     let n_t = Vector3::new(0.0, 0.0, 1.0);
     // Swap two vertices of a rotated copy.
     let g = rz(0.6);
-    let mut dst: Vec<Point3> = src
-        .iter()
-        .map(|p| g.apply_point(*p) + Vector3::new(0.0, 0.0, 2.0))
-        .collect();
+    let mut dst: Vec<Point3> = src.iter().map(|p| g.apply_point(*p) + Vector3::new(0.0, 0.0, 2.0)).collect();
     dst.swap(1, 3);
     assert!(fit_target_transform(&src, &dst, n_s, n_t, 1e-9).is_none());
     // One vertex moved off the affine image.
-    let mut dst: Vec<Point3> = src
-        .iter()
-        .map(|p| *p + Vector3::new(0.0, 0.0, 2.0))
-        .collect();
+    let mut dst: Vec<Point3> = src.iter().map(|p| *p + Vector3::new(0.0, 0.0, 2.0)).collect();
     dst[2].x += 1e-3;
     assert!(fit_target_transform(&src, &dst, n_s, n_t, 1e-9).is_none());
     // A mirror image is not an orientation-preserving fit.
@@ -255,18 +176,8 @@ fn a_non_affine_correspondence_gives_none() {
 #[test]
 fn a_scaled_target_is_affine() {
     let src = square(0.0);
-    let dst: Vec<Point3> = src
-        .iter()
-        .map(|p| Point3::new(1.5 * p.x, 0.5 * p.y, 4.0))
-        .collect();
-    let t = fit_target_transform(
-        &src,
-        &dst,
-        Vector3::new(0.0, 0.0, -1.0),
-        Vector3::new(0.0, 0.0, 1.0),
-        1e-9,
-    )
-    .expect("tapered sweep");
+    let dst: Vec<Point3> = src.iter().map(|p| Point3::new(1.5 * p.x, 0.5 * p.y, 4.0)).collect();
+    let t = fit_target_transform(&src, &dst, Vector3::new(0.0, 0.0, -1.0), Vector3::new(0.0, 0.0, 1.0), 1e-9).expect("tapered sweep");
     for (s, d) in src.iter().zip(&dst) {
         assert!(close(t.apply_point(*s), *d, 1e-12));
     }

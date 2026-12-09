@@ -5,7 +5,9 @@ use crate::error::QueryError;
 use crate::geometry::{self, FaceCentral, FaceMoments, Moments, PointClass};
 use crate::lineage::LineageLog;
 use crate::overlay::EdgeSampler;
-use crate::types::{Carrier, CellFlags, CoedgeKey, Dim, EntityState, FacePair, Incidence, LineageKind, OpId, Sense, ShellKind, SurfaceCarrier};
+use crate::types::{
+    Carrier, CellFlags, CoedgeKey, Dim, EntityState, FacePair, Incidence, LineageKind, OpId, Sense, ShellKind, SurfaceCarrier,
+};
 use sm_core::{EntityId, EntityKind, Vector3};
 use sm_geom_api::{GeomStore, ModelTolerance, PCurve, ShapeValue, Uv};
 
@@ -76,10 +78,22 @@ pub trait TopologyView: Send + Sync {
     /// virtual composite face (overlay) it is the shared carrier when every member resolves
     /// to the same surface handle with the same sense and that surface is not periodic
     /// (neither `u` nor `v`; judged on the whole surface domain, not on the span the composite
-    /// covers, so a half-cylinder composite is still periodic), so the composite can be meshed as one face through the
-    /// surface's own parametrization. `None` otherwise: members on different surfaces or
-    /// senses, a periodic carrier (pcurve synthesis and seams, ACR-V2b), or no surface.
+    /// covers, so a half-cylinder composite is still periodic), so the composite can be meshed
+    /// as one face through the surface's own parametrization. `None` otherwise: members on
+    /// different surfaces or senses, a periodic carrier (pcurve synthesis and seams, ACR-V2b),
+    /// or no surface.
     fn composite_surface(&self, face: EntityId) -> Option<SurfaceCarrier> {
+        match self.carrier(face) {
+            Carrier::Surface(sc) => Some(*sc),
+            _ => None,
+        }
+    }
+
+    /// The surface every member of `face` shares (same handle, same sense), periodic or not:
+    /// [`composite_surface`](Self::composite_surface) without the periodicity test. `None` if
+    /// the members differ or have no surface. Callers use it to tell a refusal on one periodic
+    /// surface from a mixed composite.
+    fn composite_shared_surface(&self, face: EntityId) -> Option<SurfaceCarrier> {
         match self.carrier(face) {
             Carrier::Surface(sc) => Some(*sc),
             _ => None,
@@ -386,7 +400,9 @@ fn shape_words(tol: &ModelTolerance, visit: impl Fn(&mut dyn FnMut(ShapeValue)),
     });
     visit(&mut |v| match v {
         ShapeValue::Int(n) => f(HashWord::Int(n)),
-        ShapeValue::Length(x) | ShapeValue::Angle(x) | ShapeValue::Unitless(x) | ShapeValue::Param(x) => f(HashWord::Float { raw: x, q: tol.quantize_shape_in(v, scale) }),
+        ShapeValue::Length(x) | ShapeValue::Angle(x) | ShapeValue::Unitless(x) | ShapeValue::Param(x) => {
+            f(HashWord::Float { raw: x, q: tol.quantize_shape_in(v, scale) })
+        }
         // A later value class: hashed by its code until it gets its own arm.
         other => f(HashWord::Int(tol.quantize_shape_in(other, scale) as u64)),
     });
@@ -455,8 +471,8 @@ impl Fnv {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures;
     use crate::CellComplex;
+    use crate::fixtures;
     use sm_core::Point3;
 
     fn legacy_carrier(h: &mut Fnv, tol: &ModelTolerance, c: &Carrier) {
@@ -624,7 +640,8 @@ mod tests {
         use crate::TopologyEdit;
         use sm_geom_api::NurbsCurve2;
         let mut t = sample();
-        let keys: Vec<CoedgeKey> = t.cells(Dim::Face).to_vec().into_iter().flat_map(|f| t.coedges(f).map(|c| c.key).collect::<Vec<_>>()).collect();
+        let keys: Vec<CoedgeKey> =
+            t.cells(Dim::Face).to_vec().into_iter().flat_map(|f| t.coedges(f).map(|c| c.key).collect::<Vec<_>>()).collect();
         assert!(keys.len() >= 2);
         let poly = PCurve::Polyline2(vec![Uv::new(0.0, 0.0), Uv::new(2.0, 0.5), Uv::new(2.0, 4.0)]);
         let ctrl = vec![Uv::new(0.0, 0.0), Uv::new(1.0, 2.0), Uv::new(3.0, 2.5), Uv::new(4.0, 0.0)];
@@ -661,11 +678,10 @@ mod tests {
                 floats += 1;
                 assert!(raw.is_finite());
                 // Every code is within one step of some quantum of the raw value.
-                let ok = [tol.quantum(), tol.param_quantum(), tol.angular_quantum()]
-                    .iter()
-                    .any(|s| ModelTolerance::quantize_with(raw, *s) == q)
-                    || q == tol.quantize_scale_free(raw)
-                    || q == 0;
+                let ok =
+                    [tol.quantum(), tol.param_quantum(), tol.angular_quantum()].iter().any(|s| ModelTolerance::quantize_with(raw, *s) == q)
+                        || q == tol.quantize_scale_free(raw)
+                        || q == 0;
                 assert!(ok, "{raw} -> {q}");
             }
         });

@@ -95,7 +95,12 @@ pub(crate) fn check_located(input: &HierInput<'_>, n_points: usize, n_rays: usiz
         };
         let (lo, hi) = ([leaf.bounds.lo.x, leaf.bounds.lo.y, leaf.bounds.lo.z], [leaf.bounds.hi.x, leaf.bounds.hi.y, leaf.bounds.hi.z]);
         if (0..3).any(|k| !(lo[k].is_finite() && hi[k].is_finite() && hi[k] - lo[k] < 1e29)) {
-            out.push(Located { issue: BuildIssue::new("csg.unbounded", format!("leaf {i}: the bounds are not finite, so the leaf cannot be sampled")).suggest("give the leaf bounds"), leaf: i, cells: Vec::new() });
+            out.push(Located {
+                issue: BuildIssue::new("csg.unbounded", format!("leaf {i}: the bounds are not finite, so the leaf cannot be sampled"))
+                    .suggest("give the leaf bounds"),
+                leaf: i,
+                cells: Vec::new(),
+            });
             continue;
         }
         let lh = csg.content_hash().0;
@@ -147,9 +152,12 @@ pub(crate) fn check_located(input: &HierInput<'_>, n_points: usize, n_rays: usiz
                 Finding::Overlap(q, a, b) => {
                     if pairs.len() < MAX_REPORT && pairs.insert((a, b)) {
                         out.push(Located {
-                            issue: BuildIssue::new("csg.overlap", format!("leaf {i}: cells {a} and {b} both contain the point (seed {seed}); cells must be disjoint"))
-                                .at(Point3::new(q[0], q[1], q[2]))
-                                .suggest("make the cells disjoint (subtract one from the other)"),
+                            issue: BuildIssue::new(
+                                "csg.overlap",
+                                format!("leaf {i}: cells {a} and {b} both contain the point (seed {seed}); cells must be disjoint"),
+                            )
+                            .at(Point3::new(q[0], q[1], q[2]))
+                            .suggest("make the cells disjoint (subtract one from the other)"),
                             leaf: i,
                             cells: vec![a, b],
                         });
@@ -158,7 +166,9 @@ pub(crate) fn check_located(input: &HierInput<'_>, n_points: usize, n_rays: usiz
                 Finding::Gap(q) => {
                     if n_gap < MAX_REPORT {
                         out.push(Located {
-                            issue: BuildIssue::new("csg.gap", format!("leaf {i}: no cell contains the point (seed {seed})")).at(Point3::new(q[0], q[1], q[2])).suggest("add a cell for the gap or shrink the leaf bounds"),
+                            issue: BuildIssue::new("csg.gap", format!("leaf {i}: no cell contains the point (seed {seed})"))
+                                .at(Point3::new(q[0], q[1], q[2]))
+                                .suggest("add a cell for the gap or shrink the leaf bounds"),
                             leaf: i,
                             cells: Vec::new(),
                         });

@@ -33,18 +33,9 @@ fn circles_and_cylinders(s: &Server) -> (Vec<EntityId>, Vec<EntityId>) {
     let st = s.workspace().state();
     let l = st.layer::<ModelLayer>().expect("model");
     let t = l.topo();
-    let circles = t
-        .cells(Dim::Edge)
-        .iter()
-        .copied()
-        .filter(|&e| edge_curve(t, e).is_ok_and(|(c, _)| c.domain().period.is_some()))
-        .collect();
-    let cyl = t
-        .cells(Dim::Face)
-        .iter()
-        .copied()
-        .filter(|&f| t.face_plane(f, 1e-9).ok().flatten().is_none())
-        .collect();
+    let circles =
+        t.cells(Dim::Edge).iter().copied().filter(|&e| edge_curve(t, e).is_ok_and(|(c, _)| c.domain().period.is_some())).collect();
+    let cyl = t.cells(Dim::Face).iter().copied().filter(|&f| t.face_plane(f, 1e-9).ok().flatten().is_none()).collect();
     (circles, cyl)
 }
 
@@ -52,12 +43,12 @@ fn info(s: &mut Server) -> Value {
     s.call(Request::Query { name: "mesh.info".into(), input: json!({"mesh": "Mesh#1"}), at: None }).expect("info")
 }
 
-
 const RING_SECTOR: &str = "let fu = model.create_cylinder(height: 1.0, radius: 0.5)\n\
     model.subdivide_pin(volumes: fu.volume, axis: [0.0, 0.0, 1.0], center: [0.0, 0.0, 0.0], rings: {count: 3}, sectors: {count: 4})\n";
 
 /// Intervals of a circular edge: one per 22.5 degrees (n = 16 per circle), at least 1. The seam of a
-/// ring circle splits a quadrant into two edges, so the counts follow the angle, not the edge.
+/// ring circle can split a quadrant into two edges (the body's own seam), so the counts follow
+/// the angle, not the edge.
 fn counts(s: &Server, circles: &[EntityId]) -> Vec<(EntityId, u32)> {
     let st = s.workspace().state();
     let l = st.layer::<ModelLayer>().expect("model");
@@ -131,7 +122,11 @@ fn a_single_layer_cylinder_is_exact_through_its_circles() {
     assert_eq!(circles.len(), 2);
     let ids: Vec<String> = circles.iter().map(|e| e.to_string()).collect();
     apply(&mut s, "mesh.intervals", json!({"targets": ids, "count": 8})).expect("n = 8");
-    script(&mut s, "mesh.size(targets: all volumes, size: 2.0)\nmesh.auto(strategy: \"hex_only\")\nlet m = mesh.run(targets: all volumes)\n").expect("mesh");
+    script(
+        &mut s,
+        "mesh.size(targets: all volumes, size: 2.0)\nmesh.auto(strategy: \"hex_only\")\nlet m = mesh.run(targets: all volumes)\n",
+    )
+    .expect("mesh");
     let before = info(&mut s)["volume"].as_f64().expect("vol");
     let exact = PI * 0.16 * 2.0;
     assert!((before / exact - (2.0 * PI / 8.0).sin() / (2.0 * PI / 8.0)).abs() < 1e-12, "{before}");
@@ -150,11 +145,9 @@ fn refusals_leave_the_state_alone() {
     let c: Vec<String> = circles.iter().map(|e| e.to_string()).collect();
     let f: Vec<String> = cyl.iter().map(|e| e.to_string()).collect();
     // Both lists, neither list, an empty list.
-    for params in [
-        json!({"mesh": "Mesh#1", "curves": c, "surfaces": f}),
-        json!({"mesh": "Mesh#1"}),
-        json!({"mesh": "Mesh#1", "curves": []}),
-    ] {
+    for params in
+        [json!({"mesh": "Mesh#1", "curves": c, "surfaces": f}), json!({"mesh": "Mesh#1"}), json!({"mesh": "Mesh#1", "curves": []})]
+    {
         let e = apply(&mut s, "mesh.preserve_volume", params).expect_err("must refuse");
         assert!(e.to_string().contains("exactly one non-empty list"), "{e}");
     }
@@ -164,7 +157,8 @@ fn refusals_leave_the_state_alone() {
     // A planar face has no cylinder to preserve.
     let st = s.workspace().state();
     let l = st.layer::<ModelLayer>().expect("model");
-    let planar = l.topo().cells(Dim::Face).iter().copied().find(|&f| l.topo().face_plane(f, 1e-9).ok().flatten().is_some()).expect("planar");
+    let planar =
+        l.topo().cells(Dim::Face).iter().copied().find(|&f| l.topo().face_plane(f, 1e-9).ok().flatten().is_some()).expect("planar");
     let e = apply(&mut s, "mesh.preserve_volume", json!({"mesh": "Mesh#1", "surfaces": [planar.to_string()]})).expect_err("planar");
     assert!(e.to_string().contains("mesh.preserve_volume"), "{e}");
     assert_eq!(s.workspace().state_hash(), h0, "a refused op leaves the state alone");
@@ -189,9 +183,7 @@ fn same_input_same_state_hash_and_node_bits() {
     };
     assert_eq!(run(), run());
     // Bit-identical for 1 thread and N threads.
-    let in_pool = |threads: usize| {
-        rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool").install(run)
-    };
+    let in_pool = |threads: usize| rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool").install(run);
     assert_eq!(in_pool(1), in_pool(4), "1 vs 4 threads");
 }
 

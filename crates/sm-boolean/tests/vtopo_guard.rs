@@ -8,9 +8,7 @@
 mod common;
 
 use common::rig::*;
-use sm_boolean::ops::{
-    AxisPlane, Heal, Imprint, Merge, PlaneAxis, PlaneSpec, Regularize, Unite, WebcutPlane,
-};
+use sm_boolean::ops::{AxisPlane, Heal, Imprint, Merge, PlaneAxis, PlaneSpec, Regularize, Unite, WebcutPlane};
 use sm_core::{EntityId, Point3};
 use sm_model::{CompositeFaces, PartitionEdge, PartitionFace};
 use sm_topo_api::{Carrier, Dim, TopologyView, TopologyViewExt};
@@ -42,9 +40,7 @@ fn face_at(r: &Rig, pts: &[[f64; 3]]) -> (EntityId, Vec<EntityId>) {
             .iter()
             .map(|p| {
                 let q = Point3::new(p[0], p[1], p[2]);
-                vs.iter()
-                    .copied()
-                    .find(|&v| (vertex_point(t, v) - q).norm() < 1e-9)
+                vs.iter().copied().find(|&v| (vertex_point(t, v) - q).norm() < 1e-9)
             })
             .collect();
         if pick.iter().all(Option::is_some) {
@@ -81,18 +77,12 @@ fn judge(r: &mut Rig, op: &dyn sm_op_api::Op) -> Outcome {
                     if let sm_topo_api::VirtualOp::PartitionFace { face, halves, .. } = op {
                         let host = r.layer().host();
                         let whole = host.face_moments(*face).map_or(0.0, |m| m.area);
-                        let kids: f64 = halves
-                            .iter()
-                            .map(|h| t.face_moments(*h).map_or(f64::NAN, |m| m.area))
-                            .sum();
+                        let kids: f64 = halves.iter().map(|h| t.face_moments(*h).map_or(f64::NAN, |m| m.area)).sum();
                         gap = gap.max((whole - kids).abs());
                     }
                 }
             }
-            Outcome::Accepted {
-                issues,
-                tiling_gap: gap,
-            }
+            Outcome::Accepted { issues, tiling_gap: gap }
         }
     }
 }
@@ -107,12 +97,7 @@ fn is_sound(o: &Outcome) -> bool {
 /// Partition the face that has vertices at `p` and `q` by the chord between them.
 fn chord(r: &mut Rig, p: [f64; 3], q: [f64; 3]) -> EntityId {
     let (face, vs) = face_at(r, &[p, q]);
-    r.run(&PartitionFace {
-        face,
-        start: vs[0],
-        end: vs[1],
-    })
-    .expect("partition_face");
+    r.run(&PartitionFace { face, start: vs[0], end: vs[1] }).expect("partition_face");
     face
 }
 
@@ -124,11 +109,7 @@ fn bricks(gap: f64) -> Rig {
 }
 
 fn heal_op(tol: f64) -> Heal {
-    Heal {
-        entities: None,
-        tol: Some(tol),
-        fixes: None,
-    }
+    Heal { entities: None, tol: Some(tol), fixes: None }
 }
 
 /// Two bricks fused into an L (not regularized): the top faces are coplanar neighbours.
@@ -137,13 +118,7 @@ fn l_shape() -> Rig {
     r.brick([2.0, 1.0, 1.0], [1.0, 0.5, 0.5]);
     r.brick([1.0, 1.0, 1.0], [0.5, 1.5, 0.5]);
     let bodies = r.layer().topo().cells(Dim::Body).to_vec();
-    r.run(&Unite {
-        bodies,
-        keep: None,
-        regularize: Some(false),
-        tol: None,
-    })
-    .expect("unite");
+    r.run(&Unite { bodies, keep: None, regularize: Some(false), tol: None }).expect("unite");
     r
 }
 
@@ -192,21 +167,10 @@ fn audit_regularize_join_faces_composite() {
 fn audit_merge_and_heal_weld() {
     for gap in [0.0, 1e-4] {
         // Chord on the face that survives (brick A's top) and on the one that is dropped.
-        for (tag, p, q) in [
-            ("kept side", [0.0, 0.0, 1.0], [1.0, 1.0, 1.0]),
-            ("far side", [1.0 + gap, 0.0, 1.0], [2.0 + gap, 1.0, 1.0]),
-        ] {
+        for (tag, p, q) in [("kept side", [0.0, 0.0, 1.0], [1.0, 1.0, 1.0]), ("far side", [1.0 + gap, 0.0, 1.0], [2.0 + gap, 1.0, 1.0])] {
             let mut r = bricks(gap);
             chord(&mut r, p, q);
-            let o = judge(
-                &mut r,
-                &Merge {
-                    entities: None,
-                    kinds: None,
-                    tol: Some(2e-4),
-                    check_only: None,
-                },
-            );
+            let o = judge(&mut r, &Merge { entities: None, kinds: None, tol: Some(2e-4), check_only: None });
             assert!(is_sound(&o), "merge gap {gap}, chord {tag}: {o:?}");
             let mut r = bricks(gap);
             chord(&mut r, p, q);
@@ -227,10 +191,7 @@ fn audit_webcut_and_imprint() {
             &mut r,
             &WebcutPlane {
                 targets: vec![body],
-                plane: PlaneSpec::Axis(AxisPlane {
-                    axis: PlaneAxis::Z,
-                    offset: z,
-                }),
+                plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::Z, offset: z }),
                 keep: None,
                 merge: None,
                 imprint: None,
@@ -243,14 +204,7 @@ fn audit_webcut_and_imprint() {
     r.brick([1.0; 3], [1.0, 0.5, 0.5]);
     chord(&mut r, [0.0, 0.0, 1.0], [1.0, 1.0, 1.0]);
     let bodies = r.layer().host().cells(Dim::Body).to_vec();
-    let o = judge(
-        &mut r,
-        &Imprint {
-            bodies,
-            merge: None,
-            tol: None,
-        },
-    );
+    let o = judge(&mut r, &Imprint { bodies, merge: None, tol: None });
     assert!(is_sound(&o), "imprint of overlapping bricks, chord on a top: {o:?}");
 }
 
@@ -262,23 +216,14 @@ fn cut_brick() -> Rig {
     let body = r.layer().host().cells(Dim::Body)[0];
     r.run(&WebcutPlane {
         targets: vec![body],
-        plane: PlaneSpec::Axis(AxisPlane {
-            axis: PlaneAxis::Z,
-            offset: 0.5,
-        }),
+        plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::Z, offset: 0.5 }),
         keep: None,
         merge: None,
         imprint: None,
     })
     .expect("webcut");
     let bodies = r.layer().topo().cells(Dim::Body).to_vec();
-    r.run(&Unite {
-        bodies,
-        keep: None,
-        regularize: Some(false),
-        tol: None,
-    })
-    .expect("unite");
+    r.run(&Unite { bodies, keep: None, regularize: Some(false), tol: None }).expect("unite");
     r
 }
 
@@ -295,8 +240,7 @@ fn vertical_edge(r: &Rig, z0: f64, z1: f64) -> EntityId {
                 && pa.y.abs() < 1e-9
                 && pb.x.abs() < 1e-9
                 && pb.y.abs() < 1e-9
-                && ((pa.z - z0).abs() < 1e-9 && (pb.z - z1).abs() < 1e-9
-                    || (pa.z - z1).abs() < 1e-9 && (pb.z - z0).abs() < 1e-9)
+                && ((pa.z - z0).abs() < 1e-9 && (pb.z - z1).abs() < 1e-9 || (pa.z - z1).abs() < 1e-9 && (pb.z - z0).abs() < 1e-9)
         })
         .expect("vertical edge")
 }
@@ -306,8 +250,7 @@ fn audit_regularize_join_edges() {
     for (tag, z0, z1, param) in [("lower half", 0.0, 0.5, 0.25), ("upper half", 0.5, 1.0, 0.75)] {
         let mut r = cut_brick();
         let e = vertical_edge(&r, z0, z1);
-        r.run(&PartitionEdge { edge: e, param })
-            .unwrap_or_else(|e| panic!("partition_edge {tag}: {e}"));
+        r.run(&PartitionEdge { edge: e, param }).unwrap_or_else(|e| panic!("partition_edge {tag}: {e}"));
         let volumes = all_volumes(&r);
         let o = judge(&mut r, &Regularize { volumes });
         assert!(
@@ -340,10 +283,7 @@ fn audit_heal_orient_with_a_chord() {
         h.reverse_face(f).unwrap();
     }
     for &f in &b.faces {
-        let u = sm_topo_api::FaceUseSpec {
-            face: f,
-            side: Side::Left,
-        };
+        let u = sm_topo_api::FaceUseSpec { face: f, side: Side::Left };
         h.add_face_use(b.volume, 0, u).unwrap();
     }
     h.end_op().unwrap();
@@ -351,11 +291,7 @@ fn audit_heal_orient_with_a_chord() {
     let top = *h
         .cells(Dim::Face)
         .iter()
-        .find(|&&f| {
-            face_vertices(&h, f)
-                .iter()
-                .all(|&v| (vertex_point(&h, v).z - 1.0).abs() < 1e-9)
-        })
+        .find(|&&f| face_vertices(&h, f).iter().all(|&v| (vertex_point(&h, v).z - 1.0).abs() < 1e-9))
         .expect("top face");
     let vs: Vec<EntityId> = face_vertices(&h, top).into_iter().collect();
     let far = |a: EntityId, b: EntityId| (vertex_point(&h, a) - vertex_point(&h, b)).norm() > 1.2;
@@ -369,20 +305,11 @@ fn audit_heal_orient_with_a_chord() {
     let (pf, pt) = (vertex_point(&h, from), vertex_point(&h, to));
     let line = Line::new(pf, pt - pf).unwrap();
     let mut ov = Overlay::new(Arc::new(h.clone()));
-    let cut = VirtualCut {
-        from,
-        to,
-        curve: CurveDef::Line(line),
-        range: Interval::new(0.0, (pt - pf).norm()),
-    };
+    let cut = VirtualCut { from, to, curve: CurveDef::Line(line), range: Interval::new(0.0, (pt - pf).norm()) };
     ov.partition_face(top, cut).expect("virtual chord");
     let mut edited = h.clone();
     edited.begin_op(OpId(3)).unwrap();
-    let apply = HealApply {
-        entities: None,
-        tol: None,
-        fixes: HealFixes::default(),
-    };
+    let apply = HealApply { entities: None, tol: None, fixes: HealFixes::default() };
     let out = heal(&mut edited, &apply).unwrap();
     edited.end_op().unwrap();
     assert_eq!(out.reoriented, vec![b.volume]);
@@ -424,21 +351,12 @@ fn audit_heal_close_with_a_chord() {
     let mut ov = Overlay::new(Arc::new(h.clone()));
     ov.partition_face(
         bottom,
-        VirtualCut {
-            from,
-            to,
-            curve: CurveDef::Line(Line::new(pf, pt - pf).unwrap()),
-            range: Interval::new(0.0, (pt - pf).norm()),
-        },
+        VirtualCut { from, to, curve: CurveDef::Line(Line::new(pf, pt - pf).unwrap()), range: Interval::new(0.0, (pt - pf).norm()) },
     )
     .expect("virtual chord");
     let mut edited = h.clone();
     edited.begin_op(OpId(4)).unwrap();
-    let apply = HealApply {
-        entities: None,
-        tol: None,
-        fixes: HealFixes::default(),
-    };
+    let apply = HealApply { entities: None, tol: None, fixes: HealFixes::default() };
     let out = heal(&mut edited, &apply).unwrap();
     edited.end_op().unwrap();
     assert_eq!(out.closed.len(), 1, "{out:?}");
@@ -457,10 +375,7 @@ fn regularize_elsewhere_keeps_an_unrelated_chord() {
     chord(&mut r, [20.0, 0.0, 1.0], [21.0, 1.0, 1.0]);
     let volumes = all_volumes(&r);
     let o = judge(&mut r, &Regularize { volumes });
-    assert!(
-        matches!(o, Outcome::Accepted { issues: 0, tiling_gap } if tiling_gap < 1e-9),
-        "{o:?}"
-    );
+    assert!(matches!(o, Outcome::Accepted { issues: 0, tiling_gap } if tiling_gap < 1e-9), "{o:?}");
 }
 
 /// The default regularize of a boolean joins coplanar faces too: a chord on a face the unite
@@ -473,29 +388,10 @@ fn unite_default_regularize_refuses_a_joined_chord_face() {
         r.brick([1.0, 1.0, 1.0], [0.5, 1.5, 0.5]);
         chord(&mut r, [0.0, 0.0, 1.0], [2.0, 1.0, 1.0]);
         let bodies = r.layer().topo().cells(Dim::Body).to_vec();
-        let o = judge(
-            &mut r,
-            &Unite {
-                bodies: bodies.clone(),
-                keep: None,
-                regularize: reg,
-                tol: None,
-            },
-        );
-        assert!(
-            matches!(&o, Outcome::Refused(m) if m.contains("carries virtual topology")),
-            "unite regularize={reg:?}: {o:?}"
-        );
+        let o = judge(&mut r, &Unite { bodies: bodies.clone(), keep: None, regularize: reg, tol: None });
+        assert!(matches!(&o, Outcome::Refused(m) if m.contains("carries virtual topology")), "unite regularize={reg:?}: {o:?}");
         // Escape hatch: regularize false.
-        let o = judge(
-            &mut r,
-            &Unite {
-                bodies,
-                keep: None,
-                regularize: Some(false),
-                tol: None,
-            },
-        );
+        let o = judge(&mut r, &Unite { bodies, keep: None, regularize: Some(false), tol: None });
         assert!(is_sound(&o), "unite regularize=false: {o:?}");
     }
 }
@@ -510,17 +406,6 @@ fn unite_default_regularize_elsewhere_is_accepted() {
     chord(&mut r, [20.0, 0.0, 1.0], [21.0, 1.0, 1.0]);
     let all = r.layer().topo().cells(Dim::Body).to_vec();
     let two: Vec<EntityId> = all[..2].to_vec();
-    let o = judge(
-        &mut r,
-        &Unite {
-            bodies: two,
-            keep: None,
-            regularize: None,
-            tol: None,
-        },
-    );
-    assert!(
-        matches!(o, Outcome::Accepted { issues: 0, tiling_gap } if tiling_gap < 1e-9),
-        "{o:?}"
-    );
+    let o = judge(&mut r, &Unite { bodies: two, keep: None, regularize: None, tol: None });
+    assert!(matches!(o, Outcome::Accepted { issues: 0, tiling_gap } if tiling_gap < 1e-9), "{o:?}");
 }

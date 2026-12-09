@@ -32,14 +32,24 @@ const SPLIT_FACE_ROLES: &[OutputRole] = &[
     OutputRole::new("chord", &[EntityKind::PartitionEdge], Cardinality::One, "The virtual chord."),
     OutputRole::new("faces", &[EntityKind::PartitionFace], Cardinality::Many, "The two child faces."),
 ];
-const COLLAPSE_ROLES: &[OutputRole] = &[OutputRole::new("edges", &[EntityKind::PartitionEdge], Cardinality::Many, "Virtual copies of the edges that ended at the dropped vertex.")];
-const PIECE_ROLES: &[OutputRole] = &[OutputRole::new("pieces", &[EntityKind::PartitionCell], Cardinality::Many, "The two pieces `[negative, positive]`.")];
+const COLLAPSE_ROLES: &[OutputRole] = &[OutputRole::new(
+    "edges",
+    &[EntityKind::PartitionEdge],
+    Cardinality::Many,
+    "Virtual copies of the edges that ended at the dropped vertex.",
+)];
+const PIECE_ROLES: &[OutputRole] =
+    &[OutputRole::new("pieces", &[EntityKind::PartitionCell], Cardinality::Many, "The two pieces `[negative, positive]`.")];
 
 fn kind_is(id: EntityId, kinds: &[EntityKind], what: &str) -> Result<(), OpError> {
     if kinds.contains(&id.kind()) {
         Ok(())
     } else {
-        Err(OpError::Invalid(format!("{what}: {id} is a `{}`, expected one of {:?}", id.kind().name(), kinds.iter().map(|k| k.name()).collect::<Vec<_>>())))
+        Err(OpError::Invalid(format!(
+            "{what}: {id} is a `{}`, expected one of {:?}",
+            id.kind().name(),
+            kinds.iter().map(|k| k.name()).collect::<Vec<_>>()
+        )))
     }
 }
 
@@ -95,7 +105,9 @@ fn refuse_cut_cells(m: &Model, ov: &Overlay, ids: &[EntityId], what: &str) -> Re
     }
     let owned = cut_owned(m, ov);
     match ids.iter().find(|i| owned.contains(i)) {
-        Some(c) => Err(OpError::Invalid(format!("{what}: {c} belongs to a realized split; undo the split with model.unsplit_realized first"))),
+        Some(c) => {
+            Err(OpError::Invalid(format!("{what}: {c} belongs to a realized split; undo the split with model.unsplit_realized first")))
+        }
         None => Ok(()),
     }
 }
@@ -237,12 +249,11 @@ impl TypedOp for PartitionFace {
                     VirtualOp::PartitionFace { face, chord, .. } if *face == self.face => Some(*chord),
                     _ => None,
                 });
-                let chord = chord.ok_or_else(|| OpError::Failed(format!("face {}: the overlay recorded no chord for the partition", self.face)))?;
+                let chord =
+                    chord.ok_or_else(|| OpError::Failed(format!("face {}: the overlay recorded no chord for the partition", self.face)))?;
                 Ok((chord, halves))
             },
-            |(c, h), _| {
-                vec![("faces", h.to_vec()), ("chord", vec![*c])]
-            },
+            |(c, h), _| vec![("faces", h.to_vec()), ("chord", vec![*c])],
         )
         .map(|_| ())
     }
@@ -266,7 +277,9 @@ fn face_planes(ov: &Overlay, top: EntityId, face: EntityId, out: &mut Vec<sm_geo
                 out.push(*p);
                 Ok(())
             }
-            _ => Err(OpError::Invalid(format!("face {top} is not planar: a virtual chord on a curved face needs pcurves (not available yet)"))),
+            _ => Err(OpError::Invalid(format!(
+                "face {top} is not planar: a virtual chord on a curved face needs pcurves (not available yet)"
+            ))),
         },
         Carrier::Composite(members) if !members.is_empty() => members.iter().try_for_each(|&m| face_planes(ov, top, m, out)),
         _ => Err(OpError::Invalid(format!("face {top} is not planar: it has no plane carrier"))),
@@ -281,7 +294,14 @@ const MAX_REFINE: u32 = 12;
 
 /// Appends the points of the curve `eval` over `[s0, s1]` (excluding the start point `p0`) so
 /// that every polyline segment's midpoint sagitta is at most `tol`.
-fn flatten(eval: &dyn Fn(f64) -> [f64; 2], (s0, p0): (f64, [f64; 2]), (s1, p1): (f64, [f64; 2]), tol: f64, depth: u32, out: &mut Vec<[f64; 2]>) {
+fn flatten(
+    eval: &dyn Fn(f64) -> [f64; 2],
+    (s0, p0): (f64, [f64; 2]),
+    (s1, p1): (f64, [f64; 2]),
+    tol: f64,
+    depth: u32,
+    out: &mut Vec<[f64; 2]>,
+) {
     let sm = 0.5 * (s0 + s1);
     let pm = eval(sm);
     if depth < MAX_REFINE && dist_pt_seg(pm, p0, p1) > tol {
@@ -330,7 +350,13 @@ fn dist_seg_seg(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> f64 {
 /// touches or crosses the loops anywhere but at its two end vertices, runs along an existing
 /// edge, or whose midpoint is not strictly inside the face. The loops are flattened in the
 /// plane's frame (edge samplers, so virtual and curved edges count).
-fn check_chord_inside(view: &dyn TopologyView, face: EntityId, frame: &sm_geom_api::Frame, a3: sm_core::Point3, b3: sm_core::Point3) -> Result<(), OpError> {
+fn check_chord_inside(
+    view: &dyn TopologyView,
+    face: EntityId,
+    frame: &sm_geom_api::Frame,
+    a3: sm_core::Point3,
+    b3: sm_core::Point3,
+) -> Result<(), OpError> {
     let tol = view.tolerance().linear;
     let proj = |p: sm_core::Point3| {
         let w = p - frame.origin;
@@ -372,7 +398,9 @@ fn check_chord_inside(view: &dyn TopologyView, face: EntityId, frame: &sm_geom_a
     if segs.iter().any(|&(p, q)| dist_pt_seg(m, p, q) <= tol) {
         return bad("lies on the face boundary");
     }
-    let inside = segs.iter().fold(false, |acc, &(p, q)| if (p[1] > m[1]) != (q[1] > m[1]) && m[0] < p[0] + (m[1] - p[1]) / (q[1] - p[1]) * (q[0] - p[0]) { !acc } else { acc });
+    let inside = segs.iter().fold(false, |acc, &(p, q)| {
+        if (p[1] > m[1]) != (q[1] > m[1]) && m[0] < p[0] + (m[1] - p[1]) / (q[1] - p[1]) * (q[0] - p[0]) { !acc } else { acc }
+    });
     if !inside {
         return bad("leaves the face (its midpoint is outside)");
     }
@@ -394,7 +422,9 @@ fn chord(ov: &Overlay, face: EntityId, from: EntityId, to: EntityId) -> Result<V
         let tilt = r.frame.z.cross(p.frame.z).norm();
         let off = (p.frame.origin - r.frame.origin).dot(r.frame.z).abs();
         if tilt > tol.angular || off > tol.linear {
-            return Err(OpError::Invalid(format!("face {face} is not planar: its members do not lie on one plane (a virtual chord needs pcurves on a bent face)")));
+            return Err(OpError::Invalid(format!(
+                "face {face} is not planar: its members do not lie on one plane (a virtual chord needs pcurves on a bent face)"
+            )));
         }
     }
     let pt = |v: EntityId| match view.is_alive(v).then(|| view.carrier(v)) {
@@ -436,7 +466,8 @@ impl TypedOp for CollapseEdge {
             |m, ov| {
                 refuse_cut_cells(m, ov, &[self.edge], "edge")?;
                 // The end that is not `into_vertex` is dropped from the view.
-                let dropped: Vec<EntityId> = TopologyView::boundary(ov, self.edge).iter().map(|i| i.cell).filter(|&v| v != self.into_vertex).collect();
+                let dropped: Vec<EntityId> =
+                    TopologyView::boundary(ov, self.edge).iter().map(|i| i.cell).filter(|&v| v != self.into_vertex).collect();
                 refuse_cut_cells(m, ov, &dropped, "edge")?;
                 let c = ov.collapse_edge(self.edge, self.into_vertex).or_op()?;
                 let orig: Vec<EntityId> = c.repointed.iter().map(|&(o, _)| o).collect();
@@ -480,7 +511,9 @@ impl TypedOp for RemoveVirtual {
             |m, ov| {
                 if let Some(op) = ov.ops().iter().find(|o| found(o)) {
                     if matches!(op, VirtualOp::PartitionVolume { .. }) {
-                        return Err(OpError::Invalid(format!("{id} belongs to a realized split (a volume partition); undo the split with model.unsplit_realized")));
+                        return Err(OpError::Invalid(format!(
+                            "{id} belongs to a realized split (a volume partition); undo the split with model.unsplit_realized"
+                        )));
                     }
                     let mut ids: Vec<EntityId> = op.created().to_vec();
                     ids.push(id);

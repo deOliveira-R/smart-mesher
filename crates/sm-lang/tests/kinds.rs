@@ -17,14 +17,21 @@ fn spellings_are_unique_and_do_not_collide_with_reserved_words() {
     // `kind_from_singular`, and may be claimed as an alias of another kind (`Surface` is a face in scripts).
     let mut seen = BTreeSet::new();
     for r in KIND_TABLE {
-        for s in std::iter::once(r.singular).chain(r.aliases.iter().copied()).chain(std::iter::once(r.plural)).chain(r.plural_aliases.iter().copied()) {
+        for s in std::iter::once(r.singular)
+            .chain(r.aliases.iter().copied())
+            .chain(std::iter::once(r.plural))
+            .chain(r.plural_aliases.iter().copied())
+        {
             assert!(seen.insert(s), "duplicate spelling {s}");
         }
         assert!(r.singular.chars().next().unwrap().is_ascii_uppercase(), "{}", r.singular);
         assert!(r.plural.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{}", r.plural);
     }
     // Plural keywords must not be reserved words (they are contextual) or builtin function names.
-    let reserved = ["let", "set", "alias", "batch", "if", "else", "for", "in", "include", "print", "assert", "true", "false", "and", "or", "not", "all", "except", "help", "by"];
+    let reserved = [
+        "let", "set", "alias", "batch", "if", "else", "for", "in", "include", "print", "assert", "true", "false", "and", "or", "not",
+        "all", "except", "help", "by",
+    ];
     for r in KIND_TABLE {
         assert!(!reserved.contains(&r.plural), "{}", r.plural);
         assert!(!sm_lang::eval::BUILTIN_NAMES.contains(&r.plural), "{} shadows a builtin", r.plural);
@@ -56,7 +63,18 @@ fn alias_table_is_pinned() {
     for (s, k) in pairs {
         assert_eq!(kind_from_singular(s), Some(k), "{s}");
     }
-    let plurals = [("vertices", EntityKind::TopoVertex), ("faces", EntityKind::TopoFace), ("volumes", EntityKind::TopoVolume), ("bodies", EntityKind::TopoBody), ("nodes", EntityKind::MeshVertex), ("elements", EntityKind::MeshCell), ("surfaces", EntityKind::TopoFace), ("curves", EntityKind::TopoEdge), ("geom_surfaces", EntityKind::Surface), ("geom_curves", EntityKind::Curve)];
+    let plurals = [
+        ("vertices", EntityKind::TopoVertex),
+        ("faces", EntityKind::TopoFace),
+        ("volumes", EntityKind::TopoVolume),
+        ("bodies", EntityKind::TopoBody),
+        ("nodes", EntityKind::MeshVertex),
+        ("elements", EntityKind::MeshCell),
+        ("surfaces", EntityKind::TopoFace),
+        ("curves", EntityKind::TopoEdge),
+        ("geom_surfaces", EntityKind::Surface),
+        ("geom_curves", EntityKind::Curve),
+    ];
     for (s, k) in plurals {
         assert_eq!(kind_from_plural(s), Some(k), "{s}");
     }

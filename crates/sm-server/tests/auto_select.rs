@@ -42,7 +42,12 @@ fn state_hash(s: &mut Server) -> String {
 }
 
 fn volumes(s: &mut Server) -> Vec<String> {
-    query(s, "view.scene", json!({}))["volumes"].as_array().expect("volumes").iter().map(|v| v["id"].as_str().expect("id").to_owned()).collect()
+    query(s, "view.scene", json!({}))["volumes"]
+        .as_array()
+        .expect("volumes")
+        .iter()
+        .map(|v| v["id"].as_str().expect("id").to_owned())
+        .collect()
 }
 
 /// The diagnostics of the first op `name` in a `script.run` result.
@@ -363,12 +368,21 @@ fn b6_auto_next_to_a_hard_tet_neighbour_falls_back_to_a_conformal_scheme() {
     let right = rows.iter().find(|r| r.kind == "volume" && r.scheme == "sweep").expect("right volume sweeps");
     assert_eq!(right.how, "intent#0", "{rows:?}");
     let report = query(&mut s, "mesh.plan", json!({"mesh": "Mesh#1"}));
-    let reason = report["entities"].as_array().expect("entities").iter().find(|e| e["target"] == right.target.as_str()).expect("row")["reason"].as_str().expect("reason").to_owned();
+    let reason =
+        report["entities"].as_array().expect("entities").iter().find(|e| e["target"] == right.target.as_str()).expect("row")["reason"]
+            .as_str()
+            .expect("reason")
+            .to_owned();
     assert!(reason.contains("1-to-1 sweepable from"), "{reason}");
 
     // With the right volume also explicit, the hard neighbours mesh and the interface conforms.
     let mut t = server();
-    ok(&mut t, &format!("{TWO_BRICKS_HARD_TET}mesh.scheme(targets: b.volume, scheme: \"tetmesh\")\nlet m = mesh.run(targets: a.volume | b.volume)\n"));
+    ok(
+        &mut t,
+        &format!(
+            "{TWO_BRICKS_HARD_TET}mesh.scheme(targets: b.volume, scheme: \"tetmesh\")\nlet m = mesh.run(targets: a.volume | b.volume)\n"
+        ),
+    );
     let i = info(&mut t);
     assert!((i["volume"].as_f64().expect("volume") - 16.0).abs() < 1e-9, "{i}");
     assert!(valid(&mut t));
@@ -587,7 +601,9 @@ fn census_of_the_fixture_models_and_the_repository_scripts() {
 fn standard_catalog_has_the_view_auto_and_record_entries() {
     let mut s = server();
     let cat = s.call(Request::Catalog).expect("catalog");
-    let names = |key: &str| -> Vec<String> { cat[key].as_array().expect(key).iter().map(|o| o["name"].as_str().expect("name").to_owned()).collect() };
+    let names = |key: &str| -> Vec<String> {
+        cat[key].as_array().expect(key).iter().map(|o| o["name"].as_str().expect("name").to_owned()).collect()
+    };
     let (ops, queries) = (names("ops"), names("queries"));
     assert!(ops.contains(&"mesh.auto".to_owned()), "{ops:?}");
     for q in ["view.scene", "view.mesh_skin", "view.mesh_scalar", "mesh.auto_strategies"] {

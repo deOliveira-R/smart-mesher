@@ -110,7 +110,11 @@ fn a_tet_with_three_boundary_faces_is_split_and_every_exported_cell_passes() {
 
 #[test]
 fn hex_meshes_without_small_determinants_export_unchanged() {
-    for m in [hex_block([2, 2, 2], [0.5; 3], &mut SerialAlloc::new()).unwrap(), hex_block([3, 3, 3], [1.0; 3], &mut SerialAlloc::new()).unwrap(), sets_block()] {
+    for m in [
+        hex_block([2, 2, 2], [0.5; 3], &mut SerialAlloc::new()).unwrap(),
+        hex_block([3, 3, 3], [1.0; 3], &mut SerialAlloc::new()).unwrap(),
+        sets_block(),
+    ] {
         let a = build_polymesh(&m, &FoamOptions::default()).unwrap();
         let b = build_polymesh(&m, &split_off()).unwrap();
         assert_eq!(a.mesh.files().unwrap(), b.mesh.files().unwrap());
@@ -160,7 +164,8 @@ fn cell_map_round_trips_through_files_and_directory() {
     // A map of the wrong length is rejected.
     let mut bad = files.clone();
     let last = bad.len() - 1;
-    bad[last].bytes = String::from_utf8(bad[last].bytes.clone()).unwrap().replacen("\n8\n(", "\n7\n(", 1).replacen("1\n)", ")", 1).into_bytes();
+    bad[last].bytes =
+        String::from_utf8(bad[last].bytes.clone()).unwrap().replacen("\n8\n(", "\n7\n(", 1).replacen("1\n)", ")", 1).into_bytes();
     assert!(parse_polymesh(&bad).is_err());
 }
 

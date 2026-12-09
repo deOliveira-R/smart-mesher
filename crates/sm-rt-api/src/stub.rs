@@ -40,12 +40,12 @@ use crate::cache::{CacheImage, CacheKey, ContentHash, ContentHasher, SectionTag,
 use crate::error::{BuildIssue, LostCause, Result, RtError};
 use crate::ids::{CellId, ComponentId, FaceId, InstanceId, MaterialSetId, NodeId, RegionId, SurfaceId};
 use crate::input::{BuildInput, BuildOptions, BuildReport, RecoveryPolicy, TrackerBuilder};
-use crate::state::{
-    Closest, LEVEL_INLINE, Level, Located, RegionInfo, RegionTable, Scratch, Step, StepEnd, SurfaceInfo, SurfaceTable,
-    TrackState, TrackerCaps,
-};
 use crate::segments::{
     FlightSegment, HierarchyView, MajorantTracker, MaterialSets, NodeInfo, NodeKind, SegmentQuery, SegmentScale, TrackMode, choose_mode,
+};
+use crate::state::{
+    Closest, LEVEL_INLINE, Level, Located, RegionInfo, RegionTable, Scratch, Step, StepEnd, SurfaceInfo, SurfaceTable, TrackState,
+    TrackerCaps,
 };
 use crate::tally::TrackBundle;
 use crate::tracker::{Tracker, TrackerInfo, check_direction, hashed_direction, lost, move_along};
@@ -293,12 +293,16 @@ pub struct AnalyticWorld {
 /// Relation of two shapes.
 fn contains(outer: &Shape, inner: &Shape) -> bool {
     let corners = |lo: Point3, hi: Point3| {
-        (0..8).map(move |m| Point3::new(if m & 1 == 0 { lo.x } else { hi.x }, if m & 2 == 0 { lo.y } else { hi.y }, if m & 4 == 0 { lo.z } else { hi.z }))
+        (0..8).map(move |m| {
+            Point3::new(if m & 1 == 0 { lo.x } else { hi.x }, if m & 2 == 0 { lo.y } else { hi.y }, if m & 4 == 0 { lo.z } else { hi.z })
+        })
     };
     match (*outer, *inner) {
         (Shape::Sphere { center: co, radius: ro }, Shape::Sphere { center: ci, radius: ri }) => (co - ci).norm() + ri <= ro,
         (Shape::Box { lo, hi }, Shape::Box { lo: l2, hi: h2 }) => (0..3).all(|a| comp(lo, a) <= comp(l2, a) && comp(h2, a) <= comp(hi, a)),
-        (Shape::Box { lo, hi }, Shape::Sphere { center, radius }) => (0..3).all(|a| comp(lo, a) <= comp(center, a) - radius && comp(center, a) + radius <= comp(hi, a)),
+        (Shape::Box { lo, hi }, Shape::Sphere { center, radius }) => {
+            (0..3).all(|a| comp(lo, a) <= comp(center, a) - radius && comp(center, a) + radius <= comp(hi, a))
+        }
         (Shape::Sphere { center, radius }, Shape::Box { lo, hi }) => corners(lo, hi).all(|c| (c - center).norm() <= radius),
     }
 }
@@ -307,7 +311,9 @@ fn disjoint(a: &Shape, b: &Shape) -> bool {
     match (*a, *b) {
         (Shape::Sphere { center: c1, radius: r1 }, Shape::Sphere { center: c2, radius: r2 }) => (c1 - c2).norm() >= r1 + r2,
         (Shape::Box { lo, hi }, Shape::Box { lo: l2, hi: h2 }) => (0..3).any(|k| comp(hi, k) <= comp(l2, k) || comp(h2, k) <= comp(lo, k)),
-        (Shape::Sphere { center, radius }, bx @ Shape::Box { .. }) | (bx @ Shape::Box { .. }, Shape::Sphere { center, radius }) => bx.signed_distance(center) >= radius,
+        (Shape::Sphere { center, radius }, bx @ Shape::Box { .. }) | (bx @ Shape::Box { .. }, Shape::Sphere { center, radius }) => {
+            bx.signed_distance(center) >= radius
+        }
     }
 }
 
@@ -316,7 +322,8 @@ fn disjoint(a: &Shape, b: &Shape) -> bool {
 /// they somehow are not.
 fn union_volume(shapes: &[Shape], members: &[usize]) -> Option<f64> {
     // Outermost: not contained in another member.
-    let outer: Vec<usize> = members.iter().copied().filter(|&j| !members.iter().any(|&k| k != j && contains(&shapes[k], &shapes[j]))).collect();
+    let outer: Vec<usize> =
+        members.iter().copied().filter(|&j| !members.iter().any(|&k| k != j && contains(&shapes[k], &shapes[j]))).collect();
     for (x, &i) in outer.iter().enumerate() {
         if outer[x + 1..].iter().any(|&j| !disjoint(&shapes[i], &shapes[j])) {
             return None;
@@ -434,7 +441,8 @@ impl AnalyticWorld {
             let cells = count.and_then(|c| c.checked_mul(n + 1)).filter(|&c| c < u32::MAX as usize);
             match (count, cells) {
                 (Some(c), Some(k)) if l.dims.iter().all(|&d| d <= i32::MAX as u32) => (n_elems, n_cells) = (c, k),
-                _ => issues.push(BuildIssue::new("analytic.lattice_dims", format!("lattice dims {:?} give too many elements or cells", l.dims))),
+                _ => issues
+                    .push(BuildIssue::new("analytic.lattice_dims", format!("lattice dims {:?} give too many elements or cells", l.dims))),
             }
         }
         // Element box in the element frame.
@@ -447,7 +455,9 @@ impl AnalyticWorld {
         };
         for (i, s) in shapes.iter().enumerate() {
             let ok = match *s {
-                Shape::Sphere { center, radius } => radius > 0.0 && radius.is_finite() && center.x.is_finite() && center.y.is_finite() && center.z.is_finite(),
+                Shape::Sphere { center, radius } => {
+                    radius > 0.0 && radius.is_finite() && center.x.is_finite() && center.y.is_finite() && center.z.is_finite()
+                }
                 Shape::Box { lo, hi } => (0..3).all(|a| comp(lo, a) < comp(hi, a)),
             };
             if !ok {
@@ -460,7 +470,10 @@ impl AnalyticWorld {
                     Shape::Box { lo, hi } => (0..3).all(|a| comp(lo, a) > comp(ebox.lo, a) && comp(hi, a) < comp(ebox.hi, a)),
                 };
                 if !inside {
-                    issues.push(BuildIssue::new("analytic.shape_touches_wall", format!("shape {i} must lie strictly inside the lattice element")));
+                    issues.push(BuildIssue::new(
+                        "analytic.shape_touches_wall",
+                        format!("shape {i} must lie strictly inside the lattice element"),
+                    ));
                 }
             }
         }
@@ -479,7 +492,9 @@ impl AnalyticWorld {
         for (k, act) in actions.iter().enumerate() {
             match act {
                 FaceAction::Transmit => issues.push(BuildIssue::new("analytic.action", format!("domain face {k} cannot transmit"))),
-                FaceAction::Respond(r) if !r.is_valid() => issues.push(BuildIssue::new("analytic.action", format!("domain face {k}: albedo outside [0, 1]"))),
+                FaceAction::Respond(r) if !r.is_valid() => {
+                    issues.push(BuildIssue::new("analytic.action", format!("domain face {k}: albedo outside [0, 1]")))
+                }
                 FaceAction::Wrap { mate, .. } if !(n..n + 6).contains(&mate.get()) => {
                     issues.push(BuildIssue::new("analytic.action", format!("domain face {k}: wrap mate must be a domain face")));
                 }
@@ -529,7 +544,9 @@ impl AnalyticWorld {
         w.info.prototypes = 1;
         w.info.copies = n_elems;
         w.info.tol = tol;
-        w.info.memory_bytes = core::mem::size_of::<Self>() + w.shapes.len() * core::mem::size_of::<Shape>() + w.surfaces.0.len() * core::mem::size_of::<SurfaceInfo>();
+        w.info.memory_bytes = core::mem::size_of::<Self>()
+            + w.shapes.len() * core::mem::size_of::<Shape>()
+            + w.surfaces.0.len() * core::mem::size_of::<SurfaceInfo>();
         w.info.structure_hash = w.compute_hash();
         Ok(w)
     }
@@ -658,7 +675,9 @@ impl AnalyticWorld {
         let pl = shift(p, off);
         let on_face = self.shapes.iter().position(|s| s.signed_distance(pl).abs() <= self.tol.linear).map(FaceId::new);
         let q = match (on_face, dir) {
-            (Some(_), Some(d)) => Point3::new(pl.x + d.x * self.tol.linear * 10.0, pl.y + d.y * self.tol.linear * 10.0, pl.z + d.z * self.tol.linear * 10.0),
+            (Some(_), Some(d)) => {
+                Point3::new(pl.x + d.x * self.tol.linear * 10.0, pl.y + d.y * self.tol.linear * 10.0, pl.z + d.z * self.tol.linear * 10.0)
+            }
             _ => pl,
         };
         let c = self.classify(q);
@@ -741,7 +760,9 @@ impl AnalyticWorld {
             }
             None => u(&mut o, 0),
         }
-        [self.domain.lo.x, self.domain.lo.y, self.domain.lo.z, self.domain.hi.x, self.domain.hi.y, self.domain.hi.z].iter().for_each(|&v| f(&mut o, v));
+        [self.domain.lo.x, self.domain.lo.y, self.domain.lo.z, self.domain.hi.x, self.domain.hi.y, self.domain.hi.z]
+            .iter()
+            .for_each(|&v| f(&mut o, v));
         for a in &self.actions {
             match *a {
                 FaceAction::Transmit => u(&mut o, 0),
@@ -969,7 +990,12 @@ impl Tracker for AnalyticWorld {
                 st.cell = CellId::new(e * nl + cls);
                 st.region = RegionId::new(cls);
                 st.entered_via = Some(FaceId::new(surf));
-                let end = StepEnd::RegionBoundary { surface: SurfaceId::new(surf), face: FaceId::new(surf), to_region: st.region, to_cell: st.cell };
+                let end = StepEnd::RegionBoundary {
+                    surface: SurfaceId::new(surf),
+                    face: FaceId::new(surf),
+                    to_region: st.region,
+                    to_cell: st.cell,
+                };
                 return Ok(Step { dist: t, cell: from, region, end });
             }
             None if t_wall <= max_dist => return self.step_wall(st, e, t_wall, k_wall, from, region),
@@ -1036,7 +1062,8 @@ impl Tracker for AnalyticWorld {
     fn trace_bundle(&self, rays: &[Ray], opts: &crate::tally::TraceOptions) -> Result<TrackBundle> {
         use rayon::prelude::*;
         // Fixed block partition independent of the thread count; blocks joined in index order.
-        let parts: Vec<Result<TrackBundle>> = rays.par_chunks(self.block_size).map(|b| self.trace_bundle_block(b, opts, &mut Scratch::new())).collect();
+        let parts: Vec<Result<TrackBundle>> =
+            rays.par_chunks(self.block_size).map(|b| self.trace_bundle_block(b, opts, &mut Scratch::new())).collect();
         let mut all = TrackBundle::new();
         for p in parts {
             all.append(&p?)?;
@@ -1323,7 +1350,8 @@ impl MajorantTracker for AnalyticWorld {
         }
         let e = st.cell.get() / self.n_local();
         let pl = shift(st.pos, self.offset(self.idx_of(e)));
-        let walls = (0..3).map(|a| (comp(self.ebox.hi, a) - comp(pl, a)).min(comp(pl, a) - comp(self.ebox.lo, a))).fold(f64::INFINITY, f64::min);
+        let walls =
+            (0..3).map(|a| (comp(self.ebox.hi, a) - comp(pl, a)).min(comp(pl, a) - comp(self.ebox.lo, a))).fold(f64::INFINITY, f64::min);
         let shapes = self.shapes.iter().map(|s| s.signed_distance(pl).abs()).fold(f64::INFINITY, f64::min);
         Ok(walls.min(shapes).max(0.0))
     }
@@ -1647,7 +1675,17 @@ mod tests {
         let mut st = w.init_state(p(0.0, 0.0, 0.0), v(1.0, 0.0, 0.0), None, &mut sc2).unwrap();
         let opts = TraceOptions { max_dist: 25.0, ..TraceOptions::default() };
         let mut n = 0;
-        let end = w.trace(&mut st, &opts, &mut |_: &Segment| { n += 1; Flow::Continue }, &mut sc2).unwrap();
+        let end = w
+            .trace(
+                &mut st,
+                &opts,
+                &mut |_: &Segment| {
+                    n += 1;
+                    Flow::Continue
+                },
+                &mut sc2,
+            )
+            .unwrap();
         // Chords 5, 10, 10 reach the limit exactly; the empty tail is not emitted.
         assert_eq!((n, end), (3, TraceEnd::Limit));
         let mut st = w.init_state(p(0.0, 0.0, 0.0), v(1.0, 0.0, 0.0), None, &mut sc2).unwrap();
@@ -1725,7 +1763,8 @@ mod tests {
     fn lattice_world(actions: [FaceAction; 6]) -> AnalyticWorld {
         // 3 x 2 x 1 elements of pitch 4; each holds a sphere r = 1 at its centre and a small box.
         let shapes = vec![sphere(1.0), Shape::Box { lo: p(1.2, -0.3, -0.3), hi: p(1.8, 0.3, 0.3) }];
-        AnalyticWorld::with_lattice(shapes, RectLattice { origin: p(0.0, 0.0, 0.0), pitch: [4.0, 4.0, 4.0], dims: [3, 2, 1] }, actions).unwrap()
+        AnalyticWorld::with_lattice(shapes, RectLattice { origin: p(0.0, 0.0, 0.0), pitch: [4.0, 4.0, 4.0], dims: [3, 2, 1] }, actions)
+            .unwrap()
     }
 
     #[test]
@@ -1930,7 +1969,8 @@ mod tests {
 
     #[test]
     fn bundle_hash_is_equal_for_one_and_four_threads_and_tally_sums_to_path() {
-        let w = world(vec![sphere(1.0), sphere(2.0), Shape::Box { lo: p(2.5, -1.0, -1.0), hi: p(3.5, 1.0, 1.0) }], vac()).with_block_size(64);
+        let w =
+            world(vec![sphere(1.0), sphere(2.0), Shape::Box { lo: p(2.5, -1.0, -1.0), hi: p(3.5, 1.0, 1.0) }], vac()).with_block_size(64);
         let rays = fan(400);
         let opts = TraceOptions::default();
         let serial = w.trace_bundle_block(&rays, &opts, &mut Scratch::new()).unwrap();
@@ -1964,29 +2004,56 @@ mod tests {
         let mut sc = Scratch::new();
         let sph = RegionId(0);
         // Exiting from the centre: surface 0 at distance 2.
-        let RayFire::Hit(h) = compat::ray_fire(&w, sph, p(0.0, 0.0, 0.0), v(0.0, 1.0, 0.0), RayOrientation::Exiting, None, &mut sc).unwrap() else { panic!() };
+        let RayFire::Hit(h) =
+            compat::ray_fire(&w, sph, p(0.0, 0.0, 0.0), v(0.0, 1.0, 0.0), RayOrientation::Exiting, None, &mut sc).unwrap()
+        else {
+            panic!()
+        };
         assert_eq!((h.surface, h.to_region), (SurfaceId(0), RegionId(1)));
         assert!((h.dist - 2.0).abs() < 1e-15);
         // Entering from outside.
-        let RayFire::Hit(h) = compat::ray_fire(&w, sph, p(-5.0, 0.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Entering, None, &mut sc).unwrap() else { panic!() };
+        let RayFire::Hit(h) =
+            compat::ray_fire(&w, sph, p(-5.0, 0.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Entering, None, &mut sc).unwrap()
+        else {
+            panic!()
+        };
         assert!((h.dist - 3.0).abs() < 1e-12 && h.to_region == sph);
         // An exiting ray from outside the volume misses; a limit shorter than the hit misses.
-        assert_eq!(compat::ray_fire(&w, sph, p(-5.0, 0.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Exiting, None, &mut sc).unwrap(), RayFire::Miss);
-        assert_eq!(compat::ray_fire(&w, sph, p(0.0, 0.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Exiting, Some(1.0), &mut sc).unwrap(), RayFire::Miss);
+        assert_eq!(
+            compat::ray_fire(&w, sph, p(-5.0, 0.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Exiting, None, &mut sc).unwrap(),
+            RayFire::Miss
+        );
+        assert_eq!(
+            compat::ray_fire(&w, sph, p(0.0, 0.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Exiting, Some(1.0), &mut sc).unwrap(),
+            RayFire::Miss
+        );
         // Any: from outside, the first sphere surface; the background ray out the domain wall is a miss
         // for the sphere volume.
-        let RayFire::Hit(h) = compat::ray_fire(&w, sph, p(-5.0, 0.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Any, None, &mut sc).unwrap() else { panic!() };
+        let RayFire::Hit(h) = compat::ray_fire(&w, sph, p(-5.0, 0.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Any, None, &mut sc).unwrap()
+        else {
+            panic!()
+        };
         assert!((h.dist - 3.0).abs() < 1e-12);
-        assert_eq!(compat::ray_fire(&w, sph, p(-5.0, 4.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Any, None, &mut sc).unwrap(), RayFire::Miss);
+        assert_eq!(
+            compat::ray_fire(&w, sph, p(-5.0, 4.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Any, None, &mut sc).unwrap(),
+            RayFire::Miss
+        );
         // Exiting the background through the domain wall is a hit with no region beyond.
-        let RayFire::Hit(h) = compat::ray_fire(&w, RegionId(1), p(-5.0, 4.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Exiting, None, &mut sc).unwrap() else { panic!() };
+        let RayFire::Hit(h) =
+            compat::ray_fire(&w, RegionId(1), p(-5.0, 4.0, 0.0), v(1.0, 0.0, 0.0), RayOrientation::Exiting, None, &mut sc).unwrap()
+        else {
+            panic!()
+        };
         assert_eq!((h.surface, h.to_region), (SurfaceId(1 + 1), RegionId::NONE));
         // point_in_volume, next_vol, surface_sense, get_angle, closest_to_location.
         assert!(compat::point_in_volume(&w, sph, p(1.0, 0.0, 0.0), None, &mut sc).unwrap());
         assert!(!compat::point_in_volume(&w, sph, p(3.0, 0.0, 0.0), None, &mut sc).unwrap());
         assert_eq!(compat::next_vol(&w, SurfaceId(0), sph), Some(RegionId(1)));
         assert_eq!(compat::next_vol(&w, SurfaceId(0), RegionId(1)), Some(sph));
-        assert_eq!((compat::surface_sense(&w, SurfaceId(0), sph), compat::surface_sense(&w, SurfaceId(0), RegionId(1))), (Some(1), Some(-1)));
+        assert_eq!(
+            (compat::surface_sense(&w, SurfaceId(0), sph), compat::surface_sense(&w, SurfaceId(0), RegionId(1))),
+            (Some(1), Some(-1))
+        );
         let n = compat::get_angle(&w, FaceId(0), p(0.0, -2.0, 0.0)).unwrap();
         assert!((n - v(0.0, -1.0, 0.0)).norm() < 1e-15, "outward from the volume, as sense +1 means");
         let c = compat::closest_to_location(&w, sph, p(0.0, 0.0, 0.5), &mut sc).unwrap().unwrap();
@@ -2017,7 +2084,13 @@ mod tests {
         WorldSpec {
             components: vec![
                 ComponentKind::Leaf { input: 0 },
-                ComponentKind::Lattice(Lattice { kind: LatticeKind::Rect { pitch: [6.0; 3] }, origin: p(0.0, 0.0, 0.0), dims, fill: vec![ComponentId(0); n], outer: None }),
+                ComponentKind::Lattice(Lattice {
+                    kind: LatticeKind::Rect { pitch: [6.0; 3] },
+                    origin: p(0.0, 0.0, 0.0),
+                    dims,
+                    fill: vec![ComponentId(0); n],
+                    outer: None,
+                }),
             ],
             root: ComponentId(1),
             policy: InstancePolicy::Hierarchical,
@@ -2171,7 +2244,11 @@ mod tests {
         let mut sc = Scratch::new();
         for o in [RayOrientation::Exiting, RayOrientation::Entering, RayOrientation::Any] {
             // Pointing at the sphere from outside the domain.
-            assert_eq!(compat::ray_fire(&w, RegionId(0), p(-10.0, 0.0, 0.0), v(1.0, 0.0, 0.0), o, None, &mut sc).unwrap(), RayFire::Miss, "{o:?}");
+            assert_eq!(
+                compat::ray_fire(&w, RegionId(0), p(-10.0, 0.0, 0.0), v(1.0, 0.0, 0.0), o, None, &mut sc).unwrap(),
+                RayFire::Miss,
+                "{o:?}"
+            );
         }
     }
 
@@ -2199,11 +2276,16 @@ mod tests {
 
     #[test]
     fn hostile_lattices_error_instead_of_panicking() {
-        let hostile = |dims: [u32; 3]| WorldSpec::new(
-            vec![ComponentKind::Leaf { input: 0 }, ComponentKind::Lattice(Lattice::new(LatticeKind::Rect { pitch: [6.0; 3] }, p(0.0, 0.0, 0.0), dims, vec![], None))],
-            ComponentId(1),
-            InstancePolicy::Hierarchical,
-        );
+        let hostile = |dims: [u32; 3]| {
+            WorldSpec::new(
+                vec![
+                    ComponentKind::Leaf { input: 0 },
+                    ComponentKind::Lattice(Lattice::new(LatticeKind::Rect { pitch: [6.0; 3] }, p(0.0, 0.0, 0.0), dims, vec![], None)),
+                ],
+                ComponentId(1),
+                InstancePolicy::Hierarchical,
+            )
+        };
         let opts = BuildOptions::default();
         for dims in [[u32::MAX; 3], [1 << 31, 1, 1], [0, 1, 1], [70_000, 70_000, 1]] {
             let spec = hostile(dims);

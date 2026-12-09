@@ -3,9 +3,9 @@
 mod common;
 
 use common::*;
-use sm_testkit::loops2d;
-use sm_scheme_tri::cdt::{Cdt, Pslg, Segment, SegmentKind};
 use sm_core as _;
+use sm_scheme_tri::cdt::{Cdt, Pslg, Segment, SegmentKind};
+use sm_testkit::loops2d;
 
 fn lattice(n: usize, scale: f64) -> Pslg {
     let mut p = Pslg::default();
@@ -113,8 +113,7 @@ fn regions_triangulate_with_holes_and_conform() {
         assert!((area(&c) - r.area).abs() <= 1e-12 * r.area, "{}: {} vs {}", r.name, area(&c), r.area);
         assert_eq!(delaunay_violations(&c), 0, "{}", r.name);
         // Boundary edges of the output equal the input segments.
-        let mut want: Vec<(u32, u32)> =
-            p.segments.iter().map(|s| (s.a.min(s.b), s.a.max(s.b))).collect();
+        let mut want: Vec<(u32, u32)> = p.segments.iter().map(|s| (s.a.min(s.b), s.a.max(s.b))).collect();
         want.sort();
         assert_eq!(boundary_edges(&c), want, "{}", r.name);
         let (v, f) = (c.points().len() as i64, c.triangles().len() as i64);
@@ -165,10 +164,7 @@ fn crossing_segments_are_reported() {
     p.points.push([0.8, 0.2]);
     p.segments.push(Segment { a: base, b: base + 1, kind: SegmentKind::Embedded });
     p.segments.push(Segment { a: base + 2, b: base + 3, kind: SegmentKind::Embedded });
-    assert!(matches!(
-        Cdt::new(&p),
-        Err(sm_scheme_tri::TriError::SelfIntersection { .. })
-    ));
+    assert!(matches!(Cdt::new(&p), Err(sm_scheme_tri::TriError::SelfIntersection { .. })));
 }
 
 #[test]
@@ -208,7 +204,8 @@ fn collinear_overlapping_segments_are_split() {
 
 fn star_polygon(rng: &mut Rng, n: usize) -> Vec<[f64; 2]> {
     // Strictly increasing angles, radii in [0.4, 1], quantized to keep exact degeneracies likely.
-    let mut angs: Vec<f64> = (0..n).map(|i| (i as f64 + 0.3 + 0.4 * (rng.below(1000) as f64 / 1000.0)) / n as f64 * std::f64::consts::TAU).collect();
+    let mut angs: Vec<f64> =
+        (0..n).map(|i| (i as f64 + 0.3 + 0.4 * (rng.below(1000) as f64 / 1000.0)) / n as f64 * std::f64::consts::TAU).collect();
     angs.dedup();
     angs.iter()
         .map(|a| {
@@ -260,9 +257,15 @@ fn prop_random_star_polygons_with_interior_points_and_chords() {
         let mut c2 = c.clone();
         struct G;
         impl Geometry2 for G {
-            fn lift(&self, q: [f64; 2]) -> sm_core::Point3 { sm_core::Point3::new(q[0], q[1], 0.0) }
-            fn size(&self, _p: sm_core::Point3) -> f64 { 0.25 }
-            fn is_isometric(&self) -> bool { true }
+            fn lift(&self, q: [f64; 2]) -> sm_core::Point3 {
+                sm_core::Point3::new(q[0], q[1], 0.0)
+            }
+            fn size(&self, _p: sm_core::Point3) -> f64 {
+                0.25
+            }
+            fn is_isometric(&self) -> bool {
+                true
+            }
         }
         let rep = c2.refine(&G, &RefineOptions::default());
         assert!(all_positive(&c2), "seed {seed}");
@@ -281,13 +284,23 @@ fn prop_random_lattice_subsets_are_exact_and_order_independent() {
         let mut pts: Vec<[f64; 2]> = Vec::new();
         // A convex frame so the region is simple, then random interior lattice points.
         let k = 6usize;
-        for i in 0..k { pts.push([i as f64, 0.0]); }
-        for i in 0..k { pts.push([k as f64, i as f64]); }
-        for i in 0..k { pts.push([(k - i) as f64, k as f64]); }
-        for i in 0..k { pts.push([0.0, (k - i) as f64]); }
+        for i in 0..k {
+            pts.push([i as f64, 0.0]);
+        }
+        for i in 0..k {
+            pts.push([k as f64, i as f64]);
+        }
+        for i in 0..k {
+            pts.push([(k - i) as f64, k as f64]);
+        }
+        for i in 0..k {
+            pts.push([0.0, (k - i) as f64]);
+        }
         for _ in 0..rng.below(25) {
             let q = [1.0 + rng.below(k - 1) as f64, 1.0 + rng.below(k - 1) as f64];
-            if !pts.contains(&q) { pts.push(q); }
+            if !pts.contains(&q) {
+                pts.push(q);
+            }
         }
         let m = (4 * k) as u32;
         let mut p = Pslg { points: pts, segments: Vec::new() };
@@ -351,16 +364,19 @@ fn needle_corner_terminates_and_reports_unfixable() {
     use sm_scheme_tri::cdt::{Geometry2, RefineOptions};
     struct G(f64);
     impl Geometry2 for G {
-        fn lift(&self, q: [f64; 2]) -> sm_core::Point3 { sm_core::Point3::new(q[0], q[1], 0.0) }
-        fn size(&self, _p: sm_core::Point3) -> f64 { self.0 }
-        fn is_isometric(&self) -> bool { true }
+        fn lift(&self, q: [f64; 2]) -> sm_core::Point3 {
+            sm_core::Point3::new(q[0], q[1], 0.0)
+        }
+        fn size(&self, _p: sm_core::Point3) -> f64 {
+            self.0
+        }
+        fn is_isometric(&self) -> bool {
+            true
+        }
     }
     // A 5-degree wedge: no bound can hold at the apex.
     let t = (5.0f64).to_radians().tan();
-    let mut p = Pslg {
-        points: vec![[1.0, 1.0], [2.0, 1.0], [2.0, 1.0 + t]],
-        segments: Vec::new(),
-    };
+    let mut p = Pslg { points: vec![[1.0, 1.0], [2.0, 1.0], [2.0, 1.0 + t]], segments: Vec::new() };
     for i in 0..3u32 {
         p.segments.push(Segment { a: i, b: (i + 1) % 3, kind: SegmentKind::Boundary });
     }

@@ -67,7 +67,10 @@ fn wedge_mesh(nx: usize) -> ReferenceMesh {
     let back = |j: usize, i: usize| n1 + j * 2 * n1 + n1 + i;
     let mut cells = Vec::new();
     for i in 0..nx {
-        cells.push(CellSpec::Template(CellShape::Wedge, vec![axis(i), back(0, i), front(0, i), axis(i + 1), back(0, i + 1), front(0, i + 1)]));
+        cells.push(CellSpec::Template(
+            CellShape::Wedge,
+            vec![axis(i), back(0, i), front(0, i), axis(i + 1), back(0, i + 1), front(0, i + 1)],
+        ));
     }
     for i in 0..nx {
         cells.push(CellSpec::Template(
@@ -261,7 +264,8 @@ fn emit_2d_cases_for_checkmesh() {
     let out = std::path::PathBuf::from(out);
     let r = write_polymesh(&slab(4), &slab_opts(FoamPatchType::Empty, FoamPatchType::Empty), &out.join("slab/constant/polyMesh")).unwrap();
     assert_eq!(r.n_cells, 16);
-    let r = write_polymesh(&wedge_mesh(4), &slab_opts(FoamPatchType::Wedge, FoamPatchType::Wedge), &out.join("wedge/constant/polyMesh")).unwrap();
+    let r = write_polymesh(&wedge_mesh(4), &slab_opts(FoamPatchType::Wedge, FoamPatchType::Wedge), &out.join("wedge/constant/polyMesh"))
+        .unwrap();
     assert_eq!(r.n_cells, 8);
 }
 

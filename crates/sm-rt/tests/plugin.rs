@@ -82,7 +82,12 @@ fn r2_rt_queries_report_info_check_and_locate() {
     assert_eq!(check["issues"], json!([]));
     let loc = s
         .engine()
-        .run_query(s.state(), "rt.locate", &json!({ "mesh": mesh.to_string(), "points": [[0.5, 0.5, 0.5], [3.5, 3.5, 3.5], [9.0, 0.0, 0.0], [1.0, 0.5, 0.5]] }), &q.control())
+        .run_query(
+            s.state(),
+            "rt.locate",
+            &json!({ "mesh": mesh.to_string(), "points": [[0.5, 0.5, 0.5], [3.5, 3.5, 3.5], [9.0, 0.0, 0.0], [1.0, 0.5, 0.5]] }),
+            &q.control(),
+        )
         .unwrap();
     let loc = loc.as_array().unwrap();
     assert_eq!(loc[0]["cell_index"], 0);
@@ -93,7 +98,12 @@ fn r2_rt_queries_report_info_check_and_locate() {
     // Errors are typed, not panics.
     let bad = s.engine().run_query(s.state(), "rt.info", &json!({ "mesh": "Mesh#999" }), &q.control());
     assert!(bad.is_err());
-    let bad_dir = s.engine().run_query(s.state(), "rt.locate", &json!({ "mesh": mesh.to_string(), "points": [[0.5, 0.5, 0.5]], "dir": [2.0, 0.0, 0.0] }), &q.control());
+    let bad_dir = s.engine().run_query(
+        s.state(),
+        "rt.locate",
+        &json!({ "mesh": mesh.to_string(), "points": [[0.5, 0.5, 0.5]], "dir": [2.0, 0.0, 0.0] }),
+        &q.control(),
+    );
     assert!(bad_dir.is_err());
 }
 

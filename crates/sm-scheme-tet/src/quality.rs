@@ -6,6 +6,7 @@
 
 use crate::geom::{V3, circumsphere, cross, dot, mean_ratio, norm2, sub};
 use rayon::prelude::*;
+use sm_fmath::FMath;
 
 /// Quality of one tet.
 #[derive(Clone, Copy, Debug)]
@@ -57,7 +58,7 @@ pub fn tet_quality(p: [V3; 4]) -> TetQ {
     for i in 0..4 {
         for j in i + 1..4 {
             let c = dot(n[i], n[j]).clamp(-1.0, 1.0);
-            let ang = (std::f64::consts::PI - c.acos()).to_degrees();
+            let ang = (std::f64::consts::PI - c.fm_acos()).to_degrees();
             mn = mn.min(ang);
             mx = mx.max(ang);
         }

@@ -49,14 +49,17 @@ fn the_kernel_is_bit_identical_across_runs_and_concurrent_callers() {
 fn the_scheme_is_bit_identical_under_both_executors_and_concurrent_callers() {
     let (topo, ids, model) = brick_setup([4.0, 3.0, 1.0]);
     let face = ids.faces[5];
-    let pairs: Vec<_> = face_edges(&topo, face).into_iter().map(|e| (e, if (edge_len(&topo, e) - 4.0).abs() < 1e-9 { 8 } else { 6 })).collect();
+    let pairs: Vec<_> =
+        face_edges(&topo, face).into_iter().map(|e| (e, if (edge_len(&topo, e) - 4.0).abs() < 1e-9 { 8 } else { 6 })).collect();
     let planar = hard(&pairs);
     let (ctopo, cids, cmodel) = cylinder(3.0, 1.0);
     let lateral = hard(&[(cids.edges[0], 72), (cids.edges[1], 72), (cids.edges[2], 4)]);
     let cap = hard(&[(cids.edges[0], 32)]);
     let run = |threads: usize| {
         let hash = |t: &sm_topo_api::CellComplex, m: &sm_model_api::Model, f, i: &sm_scheme_api::MeshIntent| {
-            let out = if threads <= 1 { mesh_faces(t, m, &[f], i, &Sequential) } else { mesh_faces(t, m, &[f], i, &ScopedThreads(threads)) }.expect("mesh");
+            let out =
+                if threads <= 1 { mesh_faces(t, m, &[f], i, &Sequential) } else { mesh_faces(t, m, &[f], i, &ScopedThreads(threads)) }
+                    .expect("mesh");
             (sm_mesh_api::topology_hash(&out.finished.mesh), sm_mesh_api::geometry_hash(&out.finished.mesh))
         };
         [hash(&topo, &model, face, &planar), hash(&ctopo, &cmodel, cids.faces[2], &lateral), hash(&ctopo, &cmodel, cids.faces[0], &cap)]
@@ -76,8 +79,19 @@ fn the_library_has_no_hash_collections_env_clock_or_io() {
             } else if p.extension().is_some_and(|x| x == "rs") {
                 let text = std::fs::read_to_string(&p).expect("read");
                 // The needle is split so this file does not match itself.
-                for needle in [concat!("Hash", "Map"), concat!("Hash", "Set"), "RandomState", "thread_rng", "SystemTime", "Instant::now", "std::env", "eprintln!", "std::fs", "println!"] {
-                    if text.contains(needle) && !p.ends_with("tests.rs") && !p.ends_with("w3b.rs") &&!p.ends_with("determinism.rs") {
+                for needle in [
+                    concat!("Hash", "Map"),
+                    concat!("Hash", "Set"),
+                    "RandomState",
+                    "thread_rng",
+                    "SystemTime",
+                    "Instant::now",
+                    "std::env",
+                    "eprintln!",
+                    "std::fs",
+                    "println!",
+                ] {
+                    if text.contains(needle) && !p.ends_with("tests.rs") && !p.ends_with("w3b.rs") && !p.ends_with("determinism.rs") {
                         hits.push(format!("{}: {needle}", p.display()));
                     }
                 }

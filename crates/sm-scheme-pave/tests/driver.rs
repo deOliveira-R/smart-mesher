@@ -12,9 +12,8 @@ use sm_mesh_api::{CellIx, CellShape, FaceIx, FaceKind, MeshRead, validate};
 use sm_scheme_api::geom;
 use sm_scheme_api::stubs::brick_setup;
 use sm_scheme_api::{
-    Attempt, Driver, FailureKind, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, Phase,
-    ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice, SchemeError, ScopedThreads,
-    Selection, Sequential, Target, WholeFaces,
+    Attempt, Driver, FailureKind, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, Phase, ReferenceCornerPicker,
+    ReferenceIntervalSolver, SchemeChoice, SchemeError, ScopedThreads, Selection, Sequential, Target, WholeFaces,
 };
 use sm_testkit::loops2d::ngon_area;
 
@@ -123,11 +122,17 @@ fn acceptance_6_cylinder_lateral_face() {
     }
     let full = TAU * r * h;
     let a = area(m);
-    assert!(a <= full * (1.0 + 1e-12) && a >= full * (widest / 2.0).cos() * (1.0 - 1e-12), "area {a} outside [{}, {full}]", full * (widest / 2.0).cos());
+    assert!(
+        a <= full * (1.0 + 1e-12) && a >= full * (widest / 2.0).cos() * (1.0 - 1e-12),
+        "area {a} outside [{}, {full}]",
+        full * (widest / 2.0).cos()
+    );
     assert!(longest_ratio <= 2.5, "edge ratio {longest_ratio}");
     cells_follow_face_normal(m, &topo, lateral);
     let (min, mean) = scaled_jacobian(m);
-    eprintln!("cylinder lateral: {cell_count} quads, widest {widest:.4} rad, edge ratio {longest_ratio:.3}, scaled Jacobian min {min:.3} mean {mean:.3}");
+    eprintln!(
+        "cylinder lateral: {cell_count} quads, widest {widest:.4} rad, edge ratio {longest_ratio:.3}, scaled Jacobian min {min:.3} mean {mean:.3}"
+    );
     assert!(min >= 0.40 && mean >= 0.85, "min {min} mean {mean}");
 }
 
@@ -158,7 +163,9 @@ fn acceptance_7a_cylinder_bottom_cap_is_a_disk_of_quads() {
 // ---------------------------------------------------------------------------- item 8
 
 /// Soft counts `3, 2, 2, 2` (odd sum) on the four edges of the -z face.
-fn odd_face(firm: fn(IntervalRequest) -> Firm<IntervalRequest>) -> (sm_topo_api::CellComplex, sm_topo_api::fixtures::BrickIds, sm_model_api::Model, MeshIntent) {
+fn odd_face(
+    firm: fn(IntervalRequest) -> Firm<IntervalRequest>,
+) -> (sm_topo_api::CellComplex, sm_topo_api::fixtures::BrickIds, sm_model_api::Model, MeshIntent) {
     let (topo, ids, model) = brick_setup([1.0, 1.0, 1.0]);
     let face = ids.faces[4];
     let mut intent = MeshIntent::default();
@@ -334,7 +341,9 @@ fn a_size_field_steers_the_interior_through_generate() {
         driver.size = Some(&field);
         let sel = [face];
         let input = MeshInput::new(&topo, &model, &WholeFaces, &sel);
-        let out = driver.mesh(&input, &intent, &Sequential, sm_mesh_api::reference::ReferenceBuilder::surface(), &mut SerialAlloc::new()).expect("mesh");
+        let out = driver
+            .mesh(&input, &intent, &Sequential, sm_mesh_api::reference::ReferenceBuilder::surface(), &mut SerialAlloc::new())
+            .expect("mesh");
         let m = &out.finished.mesh;
         assert!(validate(m).is_empty(), "size {size}: {:?}", validate(m));
         assert!((area(m) - 12.0).abs() < 1e-12);
@@ -367,10 +376,8 @@ fn driver_time_for_a_100_by_100_face_is_recorded() {
 fn a_thin_strip_with_equal_counts_meshes_through_the_driver() {
     let (topo, ids, model) = brick_setup([10.0, 0.2, 1.0]);
     let face = ids.faces[5];
-    let pairs: Vec<(EntityId, u32)> = face_edges(&topo, face)
-        .into_iter()
-        .map(|e| (e, if (edge_len(&topo, e) - 10.0).abs() < 1e-9 { 50 } else { 2 }))
-        .collect();
+    let pairs: Vec<(EntityId, u32)> =
+        face_edges(&topo, face).into_iter().map(|e| (e, if (edge_len(&topo, e) - 10.0).abs() < 1e-9 { 50 } else { 2 })).collect();
     let t0 = std::time::Instant::now();
     let out = mesh_faces(&topo, &model, &[face], &hard(&pairs), &Sequential).expect("mesh");
     let m = &out.finished.mesh;

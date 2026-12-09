@@ -11,11 +11,13 @@ use crate::nurbs::spline1::split_half_into;
 use crate::nurbs::surface::PatchPoles;
 use crate::nurbs::{PreparedCurve, PreparedSurface};
 use crate::roots::solve_dense;
-use sm_geom_api::roots::real_roots;
 use core::f64::consts::TAU;
 use sm_core::{Point3, Vector3};
+use sm_fmath::FMath;
+use sm_geom_api::roots::real_roots;
 use sm_geom_api::{
-    Crossing, CurveDef, GeomError, ImplicitDef, ImplicitSurface, Interval, ModelTolerance, NurbsCurve, ParametricCurve, ParametricSurface, Plane, Ray, RayHit, SurfaceDef, Uv,
+    Crossing, CurveDef, GeomError, ImplicitDef, ImplicitSurface, Interval, ModelTolerance, NurbsCurve, ParametricCurve, ParametricSurface,
+    Plane, Ray, RayHit, SurfaceDef, Uv,
 };
 
 type Raw = (f64, bool);
@@ -46,7 +48,12 @@ fn build_hits(curve: &CurveDef, surface: &SurfaceDef, mut raw: Vec<Raw>, merge: 
     let mut merged: Vec<Raw> = Vec::new();
     for h in raw {
         match merged.last_mut() {
-            Some(l) if (h.0 - l.0).abs() <= 1e-12 * (1.0 + h.0.abs()) || ((h.0 - l.0).abs() <= 1e-6 * span && (c.eval(h.0) - c.eval(l.0)).norm() <= merge) => l.1 |= h.1,
+            Some(l)
+                if (h.0 - l.0).abs() <= 1e-12 * (1.0 + h.0.abs())
+                    || ((h.0 - l.0).abs() <= 1e-6 * span && (c.eval(h.0) - c.eval(l.0)).norm() <= merge) =>
+            {
+                l.1 |= h.1
+            }
             _ => merged.push(h),
         }
     }
@@ -132,12 +139,12 @@ pub fn curve_plane(curve: &CurveDef, range: Option<Interval>, plane: &Plane, tol
 fn ellipse_plane(f: &sm_geom_api::Frame, a: f64, b: f64, n: Vector3, p0: Point3, tol: &ModelTolerance, r: Interval) -> Option<Vec<Raw>> {
     let c = n.dot(f.origin - p0);
     let (ca, sb) = (a * n.dot(f.x), b * n.dot(f.y));
-    let amp = ca.hypot(sb);
+    let amp = ca.fm_hypot(sb);
     if amp <= 1e-12 * a.max(b) {
         return if c.abs() <= tol.linear { None } else { Some(Vec::new()) };
     }
     let k = -c / amp;
-    let phi = sb.atan2(ca);
+    let phi = sb.fm_atan2(ca);
     let mut roots: Vec<Raw> = Vec::new();
     if k.abs() > 1.0 {
         if c.abs() - amp <= tol.linear {
@@ -150,7 +157,7 @@ fn ellipse_plane(f: &sm_geom_api::Frame, a: f64, b: f64, n: Vector3, p0: Point3,
     } else if 1.0 - k.abs() < 1e-12 {
         roots.push((phi + if k > 0.0 { 0.0 } else { core::f64::consts::PI }, true));
     } else {
-        let d = k.acos();
+        let d = k.fm_acos();
         roots.push((phi + d, false));
         roots.push((phi - d, false));
     }
@@ -224,7 +231,12 @@ fn nurbs_plane(pc: &PreparedCurve, n: Vector3, p0: Point3, tol: &ModelTolerance,
 /// of the surface, merge into one hit). Against a NURBS surface the box search stops at 1e-3 of
 /// the larger bounding-box diagonal before the Newton polish, and hits within `20 tol.linear`
 /// merge: two contacts closer than about that leaf size in one box may be reported as one.
-pub fn curve_surface(curve: &CurveDef, range: Option<Interval>, surface: &SurfaceDef, tol: &ModelTolerance) -> Result<CurveSurface, GeomError> {
+pub fn curve_surface(
+    curve: &CurveDef,
+    range: Option<Interval>,
+    surface: &SurfaceDef,
+    tol: &ModelTolerance,
+) -> Result<CurveSurface, GeomError> {
     match surface {
         SurfaceDef::Plane(p) => return curve_plane(curve, range, p, tol),
         SurfaceDef::Nurbs(n) => {
@@ -281,7 +293,7 @@ fn nappe_ok(surface: &SurfaceDef, p: Point3, eps: f64) -> bool {
 /// `None` when the whole curve lies on the surface (to tolerance).
 fn trig_vs_implicit(f: &sm_geom_api::Frame, a: f64, b: f64, imp: &ImplicitDef, tol: &ModelTolerance, r: Interval) -> Option<Vec<Raw>> {
     let at = |t: f64| -> Point3 {
-        let (s, c) = t.sin_cos();
+        let (s, c) = t.fm_sin_cos();
         f.origin + f.x * (a * c) + f.y * (b * s)
     };
     let g = |t: f64| imp.value(at(t));
@@ -302,7 +314,7 @@ fn trig_vs_implicit(f: &sm_geom_api::Frame, a: f64, b: f64, imp: &ImplicitDef, t
         return Some(Vec::new());
     }
     let gp = |t: f64| {
-        let (s, c) = t.sin_cos();
+        let (s, c) = t.fm_sin_cos();
         let p = at(t);
         imp.gradient(p).dot(f.x * (-a * s) + f.y * (b * c))
     };
@@ -396,8 +408,8 @@ fn trig_poly_roots(g: &dyn Fn(f64) -> f64, d: usize) -> Vec<(f64, bool)> {
     for m in 1..=d {
         for (k, v) in vals.iter().enumerate() {
             let ang = TAU * (k * m) as f64 / N as f64;
-            am[m] += 2.0 / N as f64 * v * ang.cos();
-            bm[m] += 2.0 / N as f64 * v * ang.sin();
+            am[m] += 2.0 / N as f64 * v * ang.fm_cos();
+            bm[m] += 2.0 / N as f64 * v * ang.fm_sin();
         }
     }
     if scale == 0.0 {
@@ -459,7 +471,7 @@ fn trig_poly_roots(g: &dyn Fn(f64) -> f64, d: usize) -> Vec<(f64, bool)> {
     }
     let mut ts: Vec<(f64, bool)> = Vec::new();
     for rt in real_roots(&total, f64::NEG_INFINITY, f64::INFINITY) {
-        ts.push((2.0 * rt.t.atan(), rt.double));
+        ts.push((2.0 * rt.t.fm_atan(), rt.double));
     }
     // The point at x = infinity (t = pi) is a root when the leading coefficient vanishes.
     let lead = total[2 * d].abs();
@@ -491,7 +503,13 @@ fn nurbs_vs_implicit(c: &PreparedCurve, imp: &ImplicitDef, tol: &ModelTolerance,
     // curves only costs depth, one level per halving).
     let leaf = (20.0 * tol.linear).min(1e-4 * scale).max(1e-12 * scale);
     let mut found: Vec<Raw> = Vec::new();
-    let mut stack: Vec<CNode> = c.segs.iter().rev().filter(|s| s.hi >= r.lo && s.lo <= r.hi).map(|s| CNode { lo: s.lo, hi: s.hi, poles: s.poles.clone(), depth: 0 }).collect();
+    let mut stack: Vec<CNode> = c
+        .segs
+        .iter()
+        .rev()
+        .filter(|s| s.hi >= r.lo && s.lo <= r.hi)
+        .map(|s| CNode { lo: s.lo, hi: s.hi, poles: s.poles.clone(), depth: 0 })
+        .collect();
     let mut budget = 200_000usize;
     let mut leaves = 0usize;
     while let Some(n) = stack.pop() {
@@ -589,7 +607,12 @@ fn refine_implicit(c: &PreparedCurve, imp: &ImplicitDef, t0: f64, tol: &ModelTol
 // ---- curve against a NURBS surface
 
 /// Intersect a curve with an already prepared NURBS surface (see [`curve_surface`]).
-pub fn curve_prepared_surface(curve: &CurveDef, range: Option<Interval>, ps: &PreparedSurface, tol: &ModelTolerance) -> Result<CurveSurface, GeomError> {
+pub fn curve_prepared_surface(
+    curve: &CurveDef,
+    range: Option<Interval>,
+    ps: &PreparedSurface,
+    tol: &ModelTolerance,
+) -> Result<CurveSurface, GeomError> {
     let r = domain_range(curve, range);
     // Express the curve as a NURBS: exact conversions for circles and ellipses; lines are
     // clipped to the surface box.
@@ -598,7 +621,9 @@ pub fn curve_prepared_surface(curve: &CurveDef, range: Option<Interval>, ps: &Pr
         CurveDef::Circle(c) => (PreparedCurve::new(&exact::circle_to_nurbs(c)?)?, Some(c as &dyn ParametricCurve)),
         CurveDef::Ellipse(e) => (PreparedCurve::new(&exact::ellipse_to_nurbs(e)?)?, Some(e as &dyn ParametricCurve)),
         CurveDef::Line(l) => {
-            let Some((t0, t1)) = clip_to_box(l.origin, l.dir, &ps.control_bbox(), r, tol.linear) else { return Ok(CurveSurface::Points(Vec::new())) };
+            let Some((t0, t1)) = clip_to_box(l.origin, l.dir, &ps.control_bbox(), r, tol.linear) else {
+                return Ok(CurveSurface::Points(Vec::new()));
+            };
             let seg = NurbsCurve::new(1, vec![t0, t0, t1, t1], vec![l.origin + l.dir * t0, l.origin + l.dir * t1], None)?;
             (PreparedCurve::new(&seg)?, None)
         }
@@ -662,7 +687,10 @@ fn signed_gap_surface(s: &PreparedSurface, q: Point3, seed: Uv) -> (Uv, f64) {
     let j = s.jet(uv);
     let r = q - j.p;
     // Converged to a foot point, near the query (a far result may be another sheet).
-    let good = ok && r.norm() <= 1e-3 * scale && r.dot(j.du).abs() <= 1e-7 * r.norm().max(1e-12 * scale) * j.du.norm() + 1e-14 * scale * j.du.norm() && r.dot(j.dv).abs() <= 1e-7 * r.norm().max(1e-12 * scale) * j.dv.norm() + 1e-14 * scale * j.dv.norm();
+    let good = ok
+        && r.norm() <= 1e-3 * scale
+        && r.dot(j.du).abs() <= 1e-7 * r.norm().max(1e-12 * scale) * j.du.norm() + 1e-14 * scale * j.du.norm()
+        && r.dot(j.dv).abs() <= 1e-7 * r.norm().max(1e-12 * scale) * j.dv.norm() + 1e-14 * scale * j.dv.norm();
     let (uv, j, r) = if good {
         (uv, j, r)
     } else {
@@ -766,7 +794,17 @@ pub(crate) fn pair_hits(c: &PreparedCurve, s: &PreparedSurface, cr: Interval, to
     for cs in c.segs.iter().rev().filter(|x| x.hi >= cr.lo && x.lo <= cr.hi) {
         for p in s.patches.iter().rev() {
             if overlap(&cs.bbox, &p.bbox, pad) {
-                stack.push(PairNode { c_lo: cs.lo, c_hi: cs.hi, c_poles: cs.poles.clone(), c_box: cs.bbox, u: p.u, v: p.v, s_poles: p.poles.clone(), s_box: p.bbox, depth: 0 });
+                stack.push(PairNode {
+                    c_lo: cs.lo,
+                    c_hi: cs.hi,
+                    c_poles: cs.poles.clone(),
+                    c_box: cs.bbox,
+                    u: p.u,
+                    v: p.v,
+                    s_poles: p.poles.clone(),
+                    s_box: p.bbox,
+                    depth: 0,
+                });
             }
         }
     }
@@ -793,7 +831,17 @@ pub(crate) fn pair_hits(c: &PreparedCurve, s: &PreparedSurface, cr: Interval, to
             for (pl, lo, hi) in [(r, m, n.c_hi), (l, n.c_lo, m)] {
                 let bx = bbox_of(pl.iter().map(|h| hp_point(*h)));
                 if overlap(&bx, &n.s_box, pad) {
-                    stack.push(PairNode { c_lo: lo, c_hi: hi, c_poles: pl, c_box: bx, u: n.u, v: n.v, s_poles: n.s_poles.clone(), s_box: n.s_box, depth: n.depth + 1 });
+                    stack.push(PairNode {
+                        c_lo: lo,
+                        c_hi: hi,
+                        c_poles: pl,
+                        c_box: bx,
+                        u: n.u,
+                        v: n.v,
+                        s_poles: n.s_poles.clone(),
+                        s_box: n.s_box,
+                        depth: n.depth + 1,
+                    });
                 }
             }
         } else {
@@ -809,7 +857,17 @@ pub(crate) fn pair_hits(c: &PreparedCurve, s: &PreparedSurface, cr: Interval, to
             for (pl, cu, cv) in halves {
                 let bx = bbox_of(pl.iter().map(|h| hp_point(*h)));
                 if overlap(&bx, &n.c_box, pad) {
-                    stack.push(PairNode { c_lo: n.c_lo, c_hi: n.c_hi, c_poles: n.c_poles.clone(), c_box: n.c_box, u: cu, v: cv, s_poles: pl, s_box: bx, depth: n.depth + 1 });
+                    stack.push(PairNode {
+                        c_lo: n.c_lo,
+                        c_hi: n.c_hi,
+                        c_poles: n.c_poles.clone(),
+                        c_box: n.c_box,
+                        u: cu,
+                        v: cv,
+                        s_poles: pl,
+                        s_box: bx,
+                        depth: n.depth + 1,
+                    });
                 }
             }
         }
@@ -830,10 +888,12 @@ pub(crate) fn pair_hits(c: &PreparedCurve, s: &PreparedSurface, cr: Interval, to
     let mut merged: Vec<PairHit> = Vec::new();
     for h in out {
         match merged.last_mut() {
-            Some(l) if (l.point - h.point).norm() <= 1e-2 * scale && (1..8).all(|i| {
-                let f = i as f64 / 8.0;
-                near(l.t + (h.t - l.t) * f, Uv::new(l.uv.u + (h.uv.u - l.uv.u) * f, l.uv.v + (h.uv.v - l.uv.v) * f))
-            }) =>
+            Some(l)
+                if (l.point - h.point).norm() <= 1e-2 * scale
+                    && (1..8).all(|i| {
+                        let f = i as f64 / 8.0;
+                        near(l.t + (h.t - l.t) * f, Uv::new(l.uv.u + (h.uv.u - l.uv.u) * f, l.uv.v + (h.uv.v - l.uv.v) * f))
+                    }) =>
             {
                 // Keep the exact tangent hit when there is one, else the better-centred one.
                 if h.tangent && !l.tangent {

@@ -58,10 +58,12 @@ fn nonplanarity(m: &dyn MeshRead, f: FaceIx) -> f64 {
         }
     }
     let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-    l.iter().map(|&v| {
-        let a = p(v);
-        ((a[0] - cen[0]) * n[0] + (a[1] - cen[1]) * n[1] + (a[2] - cen[2]) * n[2]).abs() / len
-    }).fold(0.0, f64::max)
+    l.iter()
+        .map(|&v| {
+            let a = p(v);
+            ((a[0] - cen[0]) * n[0] + (a[1] - cen[1]) * n[1] + (a[2] - cen[2]) * n[2]).abs() / len
+        })
+        .fold(0.0, f64::max)
 }
 
 /// Level of a result cell: log8 of its parent's child count.

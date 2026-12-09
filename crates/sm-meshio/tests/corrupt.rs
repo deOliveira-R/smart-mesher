@@ -6,10 +6,10 @@ mod common;
 
 use common::*;
 use sm_core::EntityKind;
-use sm_meshio::smsh::SmshFile;
-use sm_meshio::{MeshioError, SmshWriter};
 use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh, hex_block};
 use sm_mesh_api::*;
+use sm_meshio::smsh::SmshFile;
+use sm_meshio::{MeshioError, SmshWriter};
 
 const BIG: u64 = 1_000_000;
 
@@ -279,7 +279,11 @@ fn level_map_columns_are_checked_against_the_mesh_role() {
     expect_malformed(&g, &swap_ids(&g, ("fine", &fi), ("coarse", &co)), "coarse_of");
     // A map that does not involve the file's mesh at all.
     let other = SmshWriter::new(&h.coarse).level_map(&h.lm).to_bytes().unwrap();
-    let other = patch_header(&other, &format!("\"coarse\":\"{co}\""), &format!("\"coarse\":\"{}\"", co.replace('#', "#9").chars().take(co.len()).collect::<String>()));
+    let other = patch_header(
+        &other,
+        &format!("\"coarse\":\"{co}\""),
+        &format!("\"coarse\":\"{}\"", co.replace('#', "#9").chars().take(co.len()).collect::<String>()),
+    );
     expect_malformed(&g, &other, "does not involve");
 }
 

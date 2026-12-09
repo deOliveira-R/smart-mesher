@@ -4,9 +4,7 @@
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use sm_core::{EntityId, EntityKind};
-use sm_scheme_api::{
-    ConstraintId, IntervalConstraint, IntervalSolver, Origin, Record, ReferenceIntervalSolver, Rel,
-};
+use sm_scheme_api::{ConstraintId, IntervalConstraint, IntervalSolver, Origin, Record, ReferenceIntervalSolver, Rel};
 use sm_sizing::IiaSolver;
 use std::hint::black_box;
 
@@ -33,11 +31,7 @@ fn problem(faces: u64, chain: u64) -> (Vec<EntityId>, Vec<Record<IntervalConstra
         let terms = (0..chain.min(faces)).map(|b| (edges[(b * 4) as usize], 1)).collect();
         items.push(IntervalConstraint::Linear { terms, rel: Rel::Ge, rhs: 6 * chain as i64 });
     }
-    let recs = items
-        .into_iter()
-        .enumerate()
-        .map(|(i, item)| Record { id: ConstraintId(i as u32), origin: Origin::Driver, item })
-        .collect();
+    let recs = items.into_iter().enumerate().map(|(i, item)| Record { id: ConstraintId(i as u32), origin: Origin::Driver, item }).collect();
     (edges, recs)
 }
 

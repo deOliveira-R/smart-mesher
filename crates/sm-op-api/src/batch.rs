@@ -67,9 +67,7 @@ impl TypedOp for Batch {
         for (i, rec) in self.ops.iter().enumerate() {
             ctx.step(i as u64, total as u64, &rec.name)?;
             if rec.name == Self::NAME {
-                return Err(OpError::Invalid(
-                    "core.batch cannot be nested inside core.batch".into(),
-                ));
+                return Err(OpError::Invalid("core.batch cannot be nested inside core.batch".into()));
             }
             let mut sub = rec.clone();
             let mut rewrites = Vec::new();
@@ -123,14 +121,9 @@ impl Batch {
 
 fn decode_batch(r: &OpRecord) -> Result<Batch, OpError> {
     if r.version != Batch::VERSION {
-        return Err(OpError::Invalid(format!(
-            "core.batch version {} is not the current version {}",
-            r.version,
-            Batch::VERSION
-        )));
+        return Err(OpError::Invalid(format!("core.batch version {} is not the current version {}", r.version, Batch::VERSION)));
     }
-    crate::codec::from_value::<Batch>(&r.params)
-        .map_err(|e| OpError::Invalid(format!("core.batch params: {e}")))
+    crate::codec::from_value::<Batch>(&r.params).map_err(|e| OpError::Invalid(format!("core.batch params: {e}")))
 }
 
 /// Where a member of a batch being flattened ended up.
@@ -181,11 +174,8 @@ fn rebase(v: &mut Value, map: &[Slot]) -> Result<(), OpError> {
                 return Ok(());
             }
             if let Some(r) = reference(s) {
-                let (idx, role) = resolve_slot(map, r.op, r.role).ok_or_else(|| {
-                    OpError::Invalid(format!(
-                        "batch reference '{s}' does not name an earlier op's output"
-                    ))
-                })?;
+                let (idx, role) = resolve_slot(map, r.op, r.role)
+                    .ok_or_else(|| OpError::Invalid(format!("batch reference '{s}' does not name an earlier op's output")))?;
                 let suffix = match r.sel {
                     Sel::Bare => String::new(),
                     Sel::At(k) => format!("[{k}]"),
@@ -212,18 +202,9 @@ enum Seg {
 #[derive(Debug)]
 enum Rewrite {
     /// A single reference replaced by one id string.
-    One {
-        path: Vec<Seg>,
-        orig: String,
-        subst: String,
-    },
+    One { path: Vec<Seg>, orig: String, subst: String },
     /// A `[*]` reference spliced into the array at `path` as `ids`, starting at `start`.
-    Run {
-        path: Vec<Seg>,
-        start: usize,
-        orig: String,
-        ids: Vec<String>,
-    },
+    Run { path: Vec<Seg>, start: usize, orig: String, ids: Vec<String> },
 }
 
 fn at<'v>(mut cur: &'v Value, path: &[Seg]) -> Option<&'v Value> {
@@ -247,11 +228,7 @@ fn at_mut<'v>(mut cur: &'v mut Value, path: &[Seg]) -> Option<&'v mut Value> {
 }
 
 fn run_matches(arr: &[Value], start: usize, ids: &[String]) -> bool {
-    arr.get(start..start + ids.len()).is_some_and(|w| {
-        w.iter()
-            .zip(ids)
-            .all(|(v, id)| v.as_str() == Some(id.as_str()))
-    })
+    arr.get(start..start + ids.len()).is_some_and(|w| w.iter().zip(ids).all(|(v, id)| v.as_str() == Some(id.as_str())))
 }
 
 /// Put the original reference strings back into `canon` where substitution replaced them
@@ -262,12 +239,8 @@ fn run_matches(arr: &[Value], start: usize, ids: &[String]) -> bool {
 /// with concrete ids, which replays exactly (it never stores the raw client record).
 fn restore_refs(rewrites: &[Rewrite], canon: &mut OpRecord) -> bool {
     let matches = rewrites.iter().all(|r| match r {
-        Rewrite::One { path, subst, .. } => {
-            at(&canon.params, path).is_none_or(|v| v.as_str() == Some(subst.as_str()))
-        }
-        Rewrite::Run {
-            path, start, ids, ..
-        } => match at(&canon.params, path) {
+        Rewrite::One { path, subst, .. } => at(&canon.params, path).is_none_or(|v| v.as_str() == Some(subst.as_str())),
+        Rewrite::Run { path, start, ids, .. } => match at(&canon.params, path) {
             None => true,
             Some(Value::Array(a)) => run_matches(a, *start, ids),
             Some(_) => false,
@@ -288,12 +261,7 @@ fn restore_refs(rewrites: &[Rewrite], canon: &mut OpRecord) -> bool {
                     *v = Value::String(orig.clone());
                 }
             }
-            Rewrite::Run {
-                path,
-                start,
-                orig,
-                ids,
-            } => {
+            Rewrite::Run { path, start, orig, ids } => {
                 if let Some(Value::Array(a)) = at_mut(&mut canon.params, path) {
                     a.splice(*start..*start + ids.len(), [Value::String(orig.clone())]);
                 }
@@ -357,11 +325,7 @@ fn reference(s: &str) -> Option<Ref<'_>> {
     let (role, sel) = match tail.find('[') {
         Some(p) => {
             let k = tail[p + 1..].strip_suffix(']')?;
-            let sel = if k == "*" {
-                Sel::All
-            } else {
-                Sel::At(digits(k)?)
-            };
+            let sel = if k == "*" { Sel::All } else { Sel::At(digits(k)?) };
             (&tail[..p], sel)
         }
         None => (tail, Sel::Bare),
@@ -373,20 +337,11 @@ fn reference(s: &str) -> Option<Ref<'_>> {
 }
 
 fn lookup<'d>(done: &'d Outputs, s: &str, r: &Ref<'_>) -> Result<&'d [EntityId], OpError> {
-    let outs = done.get(r.op).ok_or_else(|| {
-        OpError::Invalid(format!(
-            "batch reference '{s}' points to an op that has not run"
-        ))
-    })?;
+    let outs = done.get(r.op).ok_or_else(|| OpError::Invalid(format!("batch reference '{s}' points to an op that has not run")))?;
     Ok(outs.get(r.role).map(Vec::as_slice).unwrap_or(&[]))
 }
 
-fn substitute(
-    v: &mut Value,
-    done: &Outputs,
-    path: &mut Vec<Seg>,
-    out: &mut Vec<Rewrite>,
-) -> Result<(), OpError> {
+fn substitute(v: &mut Value, done: &Outputs, path: &mut Vec<Seg>, out: &mut Vec<Rewrite>) -> Result<(), OpError> {
     match v {
         Value::String(s) => {
             if s.starts_with("$$") {
@@ -396,21 +351,13 @@ fn substitute(
                     Sel::Bare => 0,
                     Sel::At(k) => k,
                     Sel::All => {
-                        return Err(OpError::Invalid(format!(
-                            "batch reference '{s}': [*] is only allowed as an array element"
-                        )));
+                        return Err(OpError::Invalid(format!("batch reference '{s}': [*] is only allowed as an array element")));
                     }
                 };
-                let id = lookup(done, s, &r)?.get(k).ok_or_else(|| {
-                    OpError::Invalid(format!("batch reference '{s}': no such output"))
-                })?;
+                let id = lookup(done, s, &r)?.get(k).ok_or_else(|| OpError::Invalid(format!("batch reference '{s}': no such output")))?;
                 let subst = id.to_string();
                 let orig = std::mem::replace(s, subst.clone());
-                out.push(Rewrite::One {
-                    path: path.clone(),
-                    orig,
-                    subst,
-                });
+                out.push(Rewrite::One { path: path.clone(), orig, subst });
             }
             Ok(())
         }
@@ -423,18 +370,10 @@ fn substitute(
                     && let Some(r) = reference(s)
                     && r.sel == Sel::All
                 {
-                    let ids: Vec<String> = lookup(done, s, &r)?
-                        .iter()
-                        .map(|id| id.to_string())
-                        .collect();
+                    let ids: Vec<String> = lookup(done, s, &r)?.iter().map(|id| id.to_string()).collect();
                     let start = a.len();
                     a.extend(ids.iter().cloned().map(Value::String));
-                    out.push(Rewrite::Run {
-                        path: path.clone(),
-                        start,
-                        orig: s.clone(),
-                        ids,
-                    });
+                    out.push(Rewrite::Run { path: path.clone(), start, orig: s.clone(), ids });
                     continue;
                 }
                 path.push(Seg::Idx(a.len()));
@@ -471,11 +410,7 @@ mod tests {
     }
 
     fn rec(p: Value) -> OpRecord {
-        OpRecord {
-            name: "x".into(),
-            version: 1,
-            params: p,
-        }
+        OpRecord { name: "x".into(), version: 1, params: p }
     }
 
     #[test]
@@ -485,18 +420,7 @@ mod tests {
         assert_eq!(reference("$12.face[3]"), r(12, "face", Sel::At(3)));
         assert_eq!(reference("$2.piece[*]"), r(2, "piece", Sel::All));
         assert_eq!(reference("$2.0.piece[1]"), r(2, "0.piece", Sel::At(1)));
-        for lit in [
-            "$x.volume",
-            "volume",
-            "$+1.a",
-            "$1.",
-            "$1.a[",
-            "$1.a]",
-            "$1.a[x]",
-            "$1.a[*]x",
-            "$1.[0]",
-            "$1.a[0][1]",
-        ] {
+        for lit in ["$x.volume", "volume", "$+1.a", "$1.", "$1.a[", "$1.a]", "$1.a[x]", "$1.a[*]x", "$1.[0]", "$1.a[0][1]"] {
             assert_eq!(reference(lit), None, "{lit}");
         }
     }
@@ -538,8 +462,8 @@ mod tests {
                     .is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
         }
         for s in [
-            "$0.a", "$0.a[1]", "$0.a[*]", "$0.a.b", "$0.", "$a.b", "$0.a[", "$0.a]", "$0.a[]",
-            "$0.a[*", "$00.a", "$0.a b", "$0.a[1]x", "$0..", "$0.a[-1]",
+            "$0.a", "$0.a[1]", "$0.a[*]", "$0.a.b", "$0.", "$a.b", "$0.a[", "$0.a]", "$0.a[]", "$0.a[*", "$00.a", "$0.a b", "$0.a[1]x",
+            "$0..", "$0.a[-1]",
         ] {
             assert_eq!(reference(s).is_some(), pattern(s), "{s}");
         }
@@ -568,10 +492,7 @@ mod tests {
         let done: Outputs = vec![BTreeMap::from([("volume".to_owned(), vec![id])])];
         let mut v = json!({"a": ["$0.volume", "plain"], "b": {"c": "$0.volume[0]"}});
         subst(&mut v, &done).unwrap();
-        assert_eq!(
-            v,
-            json!({"a": ["TopoVolume#4", "plain"], "b": {"c": "TopoVolume#4"}})
-        );
+        assert_eq!(v, json!({"a": ["TopoVolume#4", "plain"], "b": {"c": "TopoVolume#4"}}));
         assert!(subst(&mut json!("$1.volume"), &done).is_err());
         assert!(subst(&mut json!("$0.nope"), &done).is_err());
         let mut lit = json!({"a": "$$0.volume", "b": "$$$x"});
@@ -581,9 +502,7 @@ mod tests {
 
     #[test]
     fn splices_runs_and_folds_them_back() {
-        let ids: Vec<EntityId> = (1..=3)
-            .map(|s| EntityId::new(EntityKind::TopoVolume, s).unwrap())
-            .collect();
+        let ids: Vec<EntityId> = (1..=3).map(|s| EntityId::new(EntityKind::TopoVolume, s).unwrap()).collect();
         let done: Outputs = vec![BTreeMap::from([("piece".to_owned(), ids)])];
         let orig = json!({
             "a": ["x", "$0.piece[*]", "$0.piece[*]", ["$0.piece[*]", "$0.piece"]],
@@ -603,11 +522,14 @@ mod tests {
         );
         let mut c = rec(v.clone());
         assert!(restore_refs(&rw, &mut c));
-        assert_eq!(c.params, json!({
-            "a": ["x", "$0.piece[*]", "$0.piece[*]", ["$0.piece[*]", "$0.piece"]],
-            "b": ["$0.nope[*]"],
-            "c": ["$$0.piece[*]"],
-        }));
+        assert_eq!(
+            c.params,
+            json!({
+                "a": ["x", "$0.piece[*]", "$0.piece[*]", ["$0.piece[*]", "$0.piece"]],
+                "b": ["$0.nope[*]"],
+                "c": ["$$0.piece[*]"],
+            })
+        );
         // Reshaped canonical array: concrete-id fallback, literals still escaped.
         let mut short = v.clone();
         short["a"].as_array_mut().unwrap().remove(2);
@@ -621,26 +543,12 @@ mod tests {
 
     #[test]
     fn concat_rebases_and_escapes() {
-        let r = |name: &str, p: Value| OpRecord {
-            name: name.into(),
-            version: 1,
-            params: p,
-        };
-        let b1 = OpRecord::of(&Batch {
-            ops: vec![
-                r("a.make", json!({})),
-                r("a.use", json!({"x": "$0.p[*]", "l": "$$0.p", "y": ["$0.p[*]"]})),
-            ],
-        })
-        .unwrap();
-        let nested = OpRecord::of(&Batch {
-            ops: vec![r("a.make", json!({})), b1.clone()],
-        })
-        .unwrap();
-        let outer = OpRecord::of(&Batch {
-            ops: vec![nested, r("a.use", json!({"z": "$0.1.0.p[2]", "w": "$0.0.p"}))],
-        })
-        .unwrap();
+        let r = |name: &str, p: Value| OpRecord { name: name.into(), version: 1, params: p };
+        let b1 =
+            OpRecord::of(&Batch { ops: vec![r("a.make", json!({})), r("a.use", json!({"x": "$0.p[*]", "l": "$$0.p", "y": ["$0.p[*]"]}))] })
+                .unwrap();
+        let nested = OpRecord::of(&Batch { ops: vec![r("a.make", json!({})), b1.clone()] }).unwrap();
+        let outer = OpRecord::of(&Batch { ops: vec![nested, r("a.use", json!({"z": "$0.1.0.p[2]", "w": "$0.0.p"}))] }).unwrap();
         let rs = vec![r("a.solo", json!({"s": "$0.lit"})), b1, outer];
         let b = Batch::concat(&rs).unwrap();
         let p: Vec<Value> = b.ops.iter().map(|o| o.params.clone()).collect();
@@ -651,10 +559,7 @@ mod tests {
         assert_eq!(p[6], json!({"z": "$4.p[2]", "w": "$3.p"}));
         assert_eq!(b.ops.len(), 7);
         // Forward references are rejected.
-        let bad = OpRecord::of(&Batch {
-            ops: vec![r("a.use", json!({"x": "$0.p"}))],
-        })
-        .unwrap();
+        let bad = OpRecord::of(&Batch { ops: vec![r("a.use", json!({"x": "$0.p"}))] }).unwrap();
         assert!(Batch::concat(&[bad]).is_err());
     }
 }

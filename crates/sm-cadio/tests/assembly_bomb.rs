@@ -21,11 +21,15 @@ fn fan_out_file(fan: usize, levels: usize) -> Vec<u8> {
     for _ in 0..levels {
         let (p, d, x, f, rep) = (id, id + 1, id + 2, id + 3, id + 4);
         id += 5;
-        s += &format!("#{p} = CARTESIAN_POINT('',(1.,0.,0.));\n#{d} = DIRECTION('',(0.,0.,1.));\n#{x} = DIRECTION('',(1.,0.,0.));\n#{f} = AXIS2_PLACEMENT_3D('',#{p},#{d},#{x});\n#{rep} = SHAPE_REPRESENTATION('',(#{f}),#5);\n");
+        s += &format!(
+            "#{p} = CARTESIAN_POINT('',(1.,0.,0.));\n#{d} = DIRECTION('',(0.,0.,1.));\n#{x} = DIRECTION('',(1.,0.,0.));\n#{f} = AXIS2_PLACEMENT_3D('',#{p},#{d},#{x});\n#{rep} = SHAPE_REPRESENTATION('',(#{f}),#5);\n"
+        );
         for _ in 0..fan {
             let (t, r) = (id, id + 1);
             id += 2;
-            s += &format!("#{t} = ITEM_DEFINED_TRANSFORMATION('','',#{prev_frame},#{f});\n#{r} = ( REPRESENTATION_RELATIONSHIP('','',#{prev_rep},#{rep}) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#{t}) SHAPE_REPRESENTATION_RELATIONSHIP() );\n");
+            s += &format!(
+                "#{t} = ITEM_DEFINED_TRANSFORMATION('','',#{prev_frame},#{f});\n#{r} = ( REPRESENTATION_RELATIONSHIP('','',#{prev_rep},#{rep}) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#{t}) SHAPE_REPRESENTATION_RELATIONSHIP() );\n"
+            );
         }
         (prev_rep, prev_frame) = (rep, f);
     }
@@ -63,7 +67,9 @@ fn a_self_linked_cycle_with_high_fan_out_stops_at_the_first_revisit_and_falls_ba
     s += "#1000 = CARTESIAN_POINT('',(1.,0.,0.));\n#1001 = DIRECTION('',(0.,0.,1.));\n#1002 = DIRECTION('',(1.,0.,0.));\n#1003 = AXIS2_PLACEMENT_3D('',#1000,#1001,#1002);\n";
     for k in 0..20u64 {
         let (t, r) = (1010 + 2 * k, 1011 + 2 * k);
-        s += &format!("#{t} = ITEM_DEFINED_TRANSFORMATION('','',#159,#1003);\n#{r} = ( REPRESENTATION_RELATIONSHIP('','',#160,#160) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#{t}) SHAPE_REPRESENTATION_RELATIONSHIP() );\n");
+        s += &format!(
+            "#{t} = ITEM_DEFINED_TRANSFORMATION('','',#159,#1003);\n#{r} = ( REPRESENTATION_RELATIONSHIP('','',#160,#160) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#{t}) SHAPE_REPRESENTATION_RELATIONSHIP() );\n"
+        );
     }
     s += "#1100 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('1','','',#1,#1,$);\n";
     s += FOOTER;
@@ -75,4 +81,3 @@ fn a_self_linked_cycle_with_high_fan_out_stops_at_the_first_revisit_and_falls_ba
     assert_eq!(m.solids.len(), 1);
     assert!(m.notes.iter().any(|n| n.code.as_str() == "step.assembly_transforms_ignored"), "{:?}", m.notes);
 }
-

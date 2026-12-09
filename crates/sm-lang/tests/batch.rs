@@ -22,8 +22,7 @@ fn run(src: &str) -> (sm_lang::RunReport, sm_op_api::State, sm_lang::SourceMap) 
 
 #[test]
 fn batch_lowers_to_one_core_batch_with_references() {
-    let (rep, state, map) = run(
-        r#"
+    let (rep, state, map) = run(r#"
         batch {
             let p = model.create_brick(x: 1, y: 1, z: 1)
             intent.set_size(ids: p.faces, size: 0.25)
@@ -35,8 +34,7 @@ fn batch_lowers_to_one_core_batch_with_references() {
             model.note(text: "plain")
         }
         model.pick(p.body)
-        "#,
-    );
+        "#);
     assert!(rep.ok(), "{}", render_all(&rep.diagnostics, &map));
     let recs = rep.records();
     assert_eq!(recs.len(), 2, "one core.batch node plus the pick after it");
@@ -76,37 +74,35 @@ fn batch_lowers_to_one_core_batch_with_references() {
 #[test]
 fn batch_state_equals_sequential_state() {
     let seq = run("let p = model.create_brick(x: 1, y: 2, z: 3)\nintent.set_size(ids: p.faces, size: 0.25)\nmodel.pick(p.body[0])\n").1;
-    let bat = run("batch {\nlet p = model.create_brick(x: 1, y: 2, z: 3)\nintent.set_size(ids: p.faces, size: 0.25)\nmodel.pick(p.body[0])\n}\n").1;
+    let bat =
+        run("batch {\nlet p = model.create_brick(x: 1, y: 2, z: 3)\nintent.set_size(ids: p.faces, size: 0.25)\nmodel.pick(p.body[0])\n}\n")
+            .1;
     assert_eq!(seq.hash(), bat.hash(), "a batch is the same state transition as its members in order");
 }
 
 #[test]
 fn batch_snapshot_semantics_for_entity_lists() {
-    let (rep, state, map) = run(
-        r#"
+    let (rep, state, map) = run(r#"
         model.create_brick(x: 1, y: 1, z: 1)
         batch {
             model.create_brick(x: 2, y: 2, z: 2)
             intent.set_size(ids: all faces, size: 1)     // resolved at block entry: only the first brick's faces
         }
-        "#,
-    );
+        "#);
     assert!(rep.ok(), "{}", render_all(&rep.diagnostics, &map));
     assert_eq!(state.layer::<DemoModel>().unwrap().sizes.len(), 6);
 }
 
 #[test]
 fn for_loops_unroll_into_batch_indices() {
-    let (rep, state, map) = run(
-        r#"
+    let (rep, state, map) = run(r#"
         batch {
             for i in range(1, 4) {
                 let b = model.create_brick(x: i, y: 1, z: 1)
                 model.pick(b.body[0])
             }
         }
-        "#,
-    );
+        "#);
     assert!(rep.ok(), "{}", render_all(&rep.diagnostics, &map));
     let ops = rep.records()[0].params["ops"].as_array().unwrap().clone();
     assert_eq!(ops.len(), 6);
@@ -143,7 +139,9 @@ fn batch_misuse_is_diagnosed() {
 
 #[test]
 fn a_failing_batch_is_atomic() {
-    let (rep, state, _) = run("model.create_brick(x: 1, y: 1, z: 1)\nbatch {\n model.create_brick(x: 2, y: 2, z: 2)\n model.create_brick(x: -1, y: 2, z: 2)\n}\n");
+    let (rep, state, _) = run(
+        "model.create_brick(x: 1, y: 1, z: 1)\nbatch {\n model.create_brick(x: 2, y: 2, z: 2)\n model.create_brick(x: -1, y: 2, z: 2)\n}\n",
+    );
     assert_eq!(rep.diagnostics.last().unwrap().code, "op-failed");
     assert_eq!(state.layer::<DemoModel>().unwrap().bricks.len(), 1, "the whole batch had no effect");
 }

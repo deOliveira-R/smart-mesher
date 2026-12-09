@@ -3,14 +3,11 @@
 
 use sm_core::{EntityId, EntityKind};
 use sm_mesh::MeshBuilder;
-use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh};
-use sm_mesh_api::{
-    CellIx, Classification, FaceIx, MeshEntityKind, MeshRead, SerialAlloc, cell_volume,
-    face_area_vector,
-};
 use sm_mesh_api::CellShape;
-use sm_testkit::meshes::CellSpec;
+use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh};
+use sm_mesh_api::{CellIx, Classification, FaceIx, MeshEntityKind, MeshRead, SerialAlloc, cell_volume, face_area_vector};
 use sm_poly::{DualReport, EdgeResolver, PolyError, PolyOptions, dualize};
+use sm_testkit::meshes::CellSpec;
 
 /// Mints a `TopoEdge` id from the face pair (for fixtures whose edges are single intervals).
 pub struct PairResolver;
@@ -21,21 +18,13 @@ impl EdgeResolver for PairResolver {
     }
 }
 
-pub fn dual_ref(
-    src: &dyn MeshRead,
-    opts: &PolyOptions,
-    r: &dyn EdgeResolver,
-) -> Result<(ReferenceMesh, DualReport), PolyError> {
+pub fn dual_ref(src: &dyn MeshRead, opts: &PolyOptions, r: &dyn EdgeResolver) -> Result<(ReferenceMesh, DualReport), PolyError> {
     let mut alloc = SerialAlloc::new();
     let (f, rep) = dualize(src, opts, r, ReferenceBuilder::new(), &mut alloc)?;
     Ok((f.mesh, rep))
 }
 
-pub fn dual_prod(
-    src: &dyn MeshRead,
-    opts: &PolyOptions,
-    r: &dyn EdgeResolver,
-) -> Result<(sm_mesh::Mesh, DualReport), PolyError> {
+pub fn dual_prod(src: &dyn MeshRead, opts: &PolyOptions, r: &dyn EdgeResolver) -> Result<(sm_mesh::Mesh, DualReport), PolyError> {
     let mut alloc = SerialAlloc::new();
     let (f, rep) = dualize(src, opts, r, MeshBuilder::new(), &mut alloc)?;
     Ok((f.mesh, rep))
@@ -182,4 +171,3 @@ pub fn bcc_patch(n: usize) -> (Vec<[f64; 3]>, Vec<CellSpec>, usize) {
     }
     (pts, cells, m * m * m)
 }
-

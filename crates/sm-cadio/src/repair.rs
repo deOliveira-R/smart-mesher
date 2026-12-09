@@ -129,14 +129,22 @@ pub(crate) fn close_shells(solid: &mut Solid, tol: f64) -> Result<Vec<Note>, Ste
                 ids,
             ));
             new_surfaces.push(SurfaceRec { id: fid, def: SurfaceDef::Plane(Plane { frame }) });
-            new_faces.push(Face { id: fid, surface: solid.surfaces.len() + new_surfaces.len() - 1, sense: Sense::Forward, loops: vec![lp], shell: si });
+            new_faces.push(Face {
+                id: fid,
+                surface: solid.surfaces.len() + new_surfaces.len() - 1,
+                sense: Sense::Forward,
+                loops: vec![lp],
+                shell: si,
+            });
         }
         if caps.is_empty() {
             continue;
         }
         // The closed shell must enclose volume and not lie flat in a cap plane.
         let flat_all = solid.shells[si].faces.iter().all(|&fi| match &solid.surfaces[solid.faces[fi].surface].def {
-            SurfaceDef::Plane(pl) => caps.iter().any(|(nh, o, _)| pl.frame.z.dot(*nh).abs() > 1.0 - 1e-9 && (pl.frame.origin - *o).dot(*nh).abs() <= tol.max(1e-9)),
+            SurfaceDef::Plane(pl) => caps
+                .iter()
+                .any(|(nh, o, _)| pl.frame.z.dot(*nh).abs() > 1.0 - 1e-9 && (pl.frame.origin - *o).dot(*nh).abs() <= tol.max(1e-9)),
             _ => false,
         });
         if flat_all {
@@ -199,19 +207,29 @@ fn polyhedron_volume(solid: &Solid, faces: &[&Face], extra: &[SurfaceRec]) -> Op
 pub(crate) fn note_displaced_faces(solids: &[Solid], notes: &mut [Note]) {
     for n in notes.iter_mut().filter(|n| n.code == NoteCode::Repaired && n.message.starts_with("closed an open boundary")) {
         let Some(&cap_id) = n.step_ids.first() else { continue };
-        let Some((s, cap)) = solids.iter().filter(|s| s.kind != SolidKind::Sheet).find_map(|s| s.faces.iter().find(|f| f.id == cap_id).map(|f| (s, f))) else { continue };
+        let Some((s, cap)) =
+            solids.iter().filter(|s| s.kind != SolidKind::Sheet).find_map(|s| s.faces.iter().find(|f| f.id == cap_id).map(|f| (s, f)))
+        else {
+            continue;
+        };
         let Some((nh, o, pts)) = plane_outline(s, cap) else { continue };
         let extent = pts.iter().map(|p| (*p - pts[0]).norm()).fold(0.0f64, f64::max);
         let near = 1e-3 * extent;
-        let found = solids.iter().filter(|b| b.kind == SolidKind::Sheet).flat_map(|b| b.faces.iter().map(move |f| (b, f))).find_map(|(b, f)| {
-            let (m, p0, q) = plane_outline(b, f)?;
-            let off = (p0 - o).dot(nh);
-            let same = q.len() == pts.len() && m.dot(nh).abs() > 1.0 - 1e-9 && off.abs() <= near;
-            let outline = same && q.iter().all(|p| pts.iter().any(|c| (*p - *c - nh * off).norm() <= near));
-            outline.then_some((f.id, off))
-        });
+        let found =
+            solids.iter().filter(|b| b.kind == SolidKind::Sheet).flat_map(|b| b.faces.iter().map(move |f| (b, f))).find_map(|(b, f)| {
+                let (m, p0, q) = plane_outline(b, f)?;
+                let off = (p0 - o).dot(nh);
+                let same = q.len() == pts.len() && m.dot(nh).abs() > 1.0 - 1e-9 && off.abs() <= near;
+                let outline = same && q.iter().all(|p| pts.iter().any(|c| (*p - *c - nh * off).norm() <= near));
+                outline.then_some((f.id, off))
+            });
         if let Some((id, off)) = found {
-            n.message = n.message.replace("a face was missing", &format!("the file holds a face #{id} on this outline at offset {off:.3e} in another sheet: it is replaced by the cap, not sewn"));
+            n.message = n.message.replace(
+                "a face was missing",
+                &format!(
+                    "the file holds a face #{id} on this outline at offset {off:.3e} in another sheet: it is replaced by the cap, not sewn"
+                ),
+            );
         }
     }
 }

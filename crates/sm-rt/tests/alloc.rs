@@ -6,8 +6,8 @@
 #![allow(unsafe_code)]
 mod common;
 use common::*;
-use sm_mesh_api::reference::hex_block;
 use sm_mesh_api::SerialAlloc;
+use sm_mesh_api::reference::hex_block;
 use sm_rt_api::{CellId, Scratch, StepEnd, Tracker};
 use sm_testkit::meshes::nonconvex_poly;
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -123,8 +123,8 @@ fn acc6_world_warm_scratch_means_zero_allocations() {
     use sm_core::{Point3, Transform, Vector3};
     use sm_rt::MeshTrackerBuilder;
     use sm_rt_api::{
-        BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, ComponentId, ComponentKind, HierInput, InstancePolicy, Lattice, LatticeKind, LeafInput, MeshInput, Placement,
-        RegionRule, TrackerBuilder,
+        BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, ComponentId, ComponentKind, HierInput, InstancePolicy, Lattice,
+        LatticeKind, LeafInput, MeshInput, Placement, RegionRule, TrackerBuilder,
     };
     let pin = hex_block([3; 3], [0.5; 3], &mut SerialAlloc::new()).unwrap();
     let (rules, comp, bnd) = (RegionRule::ByVolumeClassification, ComplementPolicy::Outside, BoundarySpec::default());
@@ -135,7 +135,13 @@ fn acc6_world_warm_scratch_means_zero_allocations() {
         vec![
             ComponentKind::Leaf { input: 0 },
             ComponentKind::Union { placements: vec![Placement::new(c(0), Transform::translation(Vector3::new(-0.75, -0.75, -0.75)))] },
-            ComponentKind::Lattice(Lattice::new(LatticeKind::Rect { pitch: [l, l, l] }, Point3::new(0.0, 0.0, 0.0), [4, 4, 1], vec![c(1); 16], None)),
+            ComponentKind::Lattice(Lattice::new(
+                LatticeKind::Rect { pitch: [l, l, l] },
+                Point3::new(0.0, 0.0, 0.0),
+                [4, 4, 1],
+                vec![c(1); 16],
+                None,
+            )),
         ],
         c(2),
         InstancePolicy::Hierarchical,

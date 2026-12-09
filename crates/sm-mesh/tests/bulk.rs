@@ -5,7 +5,7 @@ use common::replay::assert_same;
 use sm_core::{EntityKind, Point3};
 use sm_mesh::generate::{hex_block, hex_block_bulk};
 use sm_mesh::{Mesh, MeshBuilder};
-use sm_mesh_api::reference::{hex_block as ref_hex_block, ReferenceBuilder};
+use sm_mesh_api::reference::{ReferenceBuilder, hex_block as ref_hex_block};
 use sm_mesh_api::*;
 use sm_testkit::meshes::all_mesh_fixtures;
 
@@ -265,11 +265,8 @@ use sm_testkit::strategies::config;
 /// Classify everything a random cell soup needs so `finish` reaches its later checks.
 fn classify_all<B: MeshBuild>(b: &mut B) {
     let on = |k, n| Classification::on(EntityId::new(k, n).unwrap());
-    let (ck, fk) = if b.dim() == MeshDim::Two {
-        (EntityKind::TopoFace, EntityKind::TopoEdge)
-    } else {
-        (EntityKind::TopoVolume, EntityKind::TopoFace)
-    };
+    let (ck, fk) =
+        if b.dim() == MeshDim::Two { (EntityKind::TopoFace, EntityKind::TopoEdge) } else { (EntityKind::TopoVolume, EntityKind::TopoFace) };
     for v in 0..b.vertex_count() {
         let _ = b.set_class(MeshEntityRef::Vertex(VertexIx::new(v)), on(EntityKind::TopoVertex, 1));
     }

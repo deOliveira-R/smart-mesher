@@ -4,6 +4,7 @@
 //! A polyhedron is given as points plus outward-oriented loops (right-hand rule, normal out).
 
 use crate::vec::{TINY, V, add, cross, dot, norm, scale, sub, unit};
+use sm_fmath::FMath;
 use smallvec::SmallVec;
 
 /// Local vertex index of a face loop.
@@ -63,7 +64,7 @@ pub(crate) fn sphericity<I: Ix>(p: &[V], faces: &[&[I]]) -> f64 {
     if v <= TINY || s <= TINY {
         return 0.0;
     }
-    core::f64::consts::PI.cbrt() * (6.0 * v).powf(2.0 / 3.0) / s
+    core::f64::consts::PI.fm_cbrt() * (6.0 * v).fm_powf(2.0 / 3.0) / s
 }
 
 /// Smallest `cos` of the angle between an outward face normal and the direction from the vertex
@@ -120,15 +121,11 @@ pub(crate) fn dihedral_extrema<I: Ix>(p: &[V], faces: &[&[I]]) -> Option<(f64, f
                 continue;
             }
             let e = unit(sub(p[b], p[a]));
-            let phi = dot(cross(normals[f], normals[g]), e).atan2(dot(normals[f], normals[g]));
+            let phi = dot(cross(normals[f], normals[g]), e).fm_atan2(dot(normals[f], normals[g]));
             let interior = 180.0 - phi.to_degrees();
             lo = lo.min(interior);
             hi = hi.max(interior);
         }
     }
-    if lo <= hi {
-        Some((lo, hi))
-    } else {
-        degenerate_edges.then_some((0.0, 180.0))
-    }
+    if lo <= hi { Some((lo, hi)) } else { degenerate_edges.then_some((0.0, 180.0)) }
 }

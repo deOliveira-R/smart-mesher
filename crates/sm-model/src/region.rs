@@ -195,7 +195,18 @@ fn locate_strict(frame: &LatticeFrame, p: Point3, tol: f64) -> Result<SlotIx, Mi
     let ix = frame.locate(p).ok_or(Miss::Outside)?;
     let t = tol;
     let (c, s) = (t * 0.5 * 3f64.sqrt(), t * 0.5);
-    let mut probes = vec![(t, 0.0, 0.0), (-t, 0.0, 0.0), (0.0, t, 0.0), (0.0, -t, 0.0), (0.0, 0.0, t), (0.0, 0.0, -t), (t, t, 0.0), (t, -t, 0.0), (-t, t, 0.0), (-t, -t, 0.0)];
+    let mut probes = vec![
+        (t, 0.0, 0.0),
+        (-t, 0.0, 0.0),
+        (0.0, t, 0.0),
+        (0.0, -t, 0.0),
+        (0.0, 0.0, t),
+        (0.0, 0.0, -t),
+        (t, t, 0.0),
+        (t, -t, 0.0),
+        (-t, t, 0.0),
+        (-t, -t, 0.0),
+    ];
     for (sx, sy) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
         probes.push((sx * c, sy * s, 0.0));
         probes.push((sx * s, sy * c, 0.0));
@@ -210,8 +221,17 @@ fn locate_strict(frame: &LatticeFrame, p: Point3, tol: f64) -> Result<SlotIx, Mi
 
 /// Tag `vols` in `frame_name` from their centroids (shared by `model.lattice_tag` and
 /// `model.copy {lattice}`).
-pub(crate) fn tag_volumes(m: &mut Model, topo: &dyn TopologyView, frame_name: &str, vols: &[EntityId], outside: Outside) -> Result<(), OpError> {
-    let frame = m.lattice_frame(frame_name).cloned().ok_or_else(|| OpError::Invalid(format!("unknown lattice frame `{frame_name}` (model.lattice_define first)")))?;
+pub(crate) fn tag_volumes(
+    m: &mut Model,
+    topo: &dyn TopologyView,
+    frame_name: &str,
+    vols: &[EntityId],
+    outside: Outside,
+) -> Result<(), OpError> {
+    let frame = m
+        .lattice_frame(frame_name)
+        .cloned()
+        .ok_or_else(|| OpError::Invalid(format!("unknown lattice frame `{frame_name}` (model.lattice_define first)")))?;
     let tol = topo.tolerance().linear.max(1e-12);
     let mut slots: Vec<(EntityId, SlotIx)> = Vec::with_capacity(vols.len());
     for &v in vols {
@@ -233,7 +253,10 @@ pub(crate) fn tag_volumes(m: &mut Model, topo: &dyn TopologyView, frame_name: &s
                     Miss::Outside => "outside the layout",
                     Miss::Boundary => "within the model tolerance of a slot boundary",
                 };
-                return Err(OpError::Failed(format!("lattice_tag: centroid of volume {v} ({:.6}, {:.6}, {:.6}) is {why} of frame `{frame_name}`", c.x, c.y, c.z)));
+                return Err(OpError::Failed(format!(
+                    "lattice_tag: centroid of volume {v} ({:.6}, {:.6}, {:.6}) is {why} of frame `{frame_name}`",
+                    c.x, c.y, c.z
+                )));
             }
         }
     }
@@ -374,7 +397,12 @@ pub struct RegionTags {
 
 fn row(v: EntityId, t: &RegionTag) -> TagRow {
     let sub = |s: Option<SubIndex>| s.map(|s| [s.index, s.count]);
-    TagRow { volume: v, slots: t.slots.iter().map(|(k, ix)| (k.clone(), [ix.i, ix.j, ix.k])).collect(), ring: sub(t.ring), sector: sub(t.sector) }
+    TagRow {
+        volume: v,
+        slots: t.slots.iter().map(|(k, ix)| (k.clone(), [ix.i, ix.j, ix.k])).collect(),
+        ring: sub(t.ring),
+        sector: sub(t.sector),
+    }
 }
 
 impl TypedQuery for RegionTags {
@@ -382,13 +410,15 @@ impl TypedQuery for RegionTags {
     type Output = RegionTable;
 
     fn run(&self, state: &State, _cx: &QueryCtx<'_>) -> Result<RegionTable, OpError> {
-        let layer = state.layer::<ModelLayer>().ok_or_else(|| OpError::MissingLayer(<ModelLayer as sm_op_api::LayerType>::NAME.to_owned()))?;
+        let layer =
+            state.layer::<ModelLayer>().ok_or_else(|| OpError::MissingLayer(<ModelLayer as sm_op_api::LayerType>::NAME.to_owned()))?;
         let m = layer.model();
         let frames = m
             .lattice_frames()
             .iter()
             .map(|(name, f)| {
-                let layout = LayoutSpec::from_layout(&f.layout).ok_or_else(|| OpError::Unsupported(format!("frame `{name}` has a layout this build cannot describe")))?;
+                let layout = LayoutSpec::from_layout(&f.layout)
+                    .ok_or_else(|| OpError::Unsupported(format!("frame `{name}` has a layout this build cannot describe")))?;
                 Ok(FrameRow { name: name.clone(), layout, origin: [f.origin.x, f.origin.y, f.origin.z], parent: f.parent.clone() })
             })
             .collect::<Result<Vec<_>, OpError>>()?;

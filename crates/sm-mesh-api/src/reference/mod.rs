@@ -16,9 +16,7 @@ use crate::classify::{ClassSet, Classification};
 use crate::edges::{EdgeTable, edge_key};
 use crate::error::{MeshError, Result};
 use crate::highorder::{Basis, FaceCurve, HighOrderCell, face_node_count, node_count};
-use crate::index::{
-    CellIx, FaceIx, FaceKind, MeshDim, MeshEntity, MeshEntityKind, PointIx, VertexIx,
-};
+use crate::index::{CellIx, FaceIx, FaceKind, MeshDim, MeshEntity, MeshEntityKind, PointIx, VertexIx};
 use crate::read::{Coords, GeometryCache, MeshRead, TopologyColumns};
 use crate::sets::{MeshSet, SetMembers, TagColumn, TagValues};
 use crate::shape::CellShape;
@@ -100,11 +98,7 @@ impl MeshRead for ReferenceMesh {
         ids.binary_search(&id).ok().map(|i| i as u32)
     }
     fn coords(&self) -> Coords<'_> {
-        Coords {
-            x: &self.x,
-            y: &self.y,
-            z: &self.z,
-        }
+        Coords { x: &self.x, y: &self.y, z: &self.z }
     }
     fn columns(&self) -> TopologyColumns<'_> {
         TopologyColumns {
@@ -143,13 +137,7 @@ impl MeshRead for ReferenceMesh {
         self.ho.get(&c.0)
     }
     fn face_curve(&self, f: FaceIx) -> Option<FaceCurve<'_>> {
-        self.fcurve
-            .get(&f.0)
-            .map(|(degree, basis, nodes)| FaceCurve {
-                degree: *degree,
-                basis: *basis,
-                nodes,
-            })
+        self.fcurve.get(&f.0).map(|(degree, basis, nodes)| FaceCurve { degree: *degree, basis: *basis, nodes })
     }
     fn cell_parent(&self, c: CellIx) -> Option<CellIx> {
         let p = self.cell_parent[c.get()];
@@ -248,17 +236,11 @@ impl ReferenceMesh {
     fn rebuild_class_index(&mut self) {
         let mut idx: BTreeMap<EntityId, ClassSet> = BTreeMap::new();
         for (i, c) in self.vclass.iter().enumerate() {
-            idx.entry(c.entity)
-                .or_default()
-                .vertices
-                .push(VertexIx::new(i));
+            idx.entry(c.entity).or_default().vertices.push(VertexIx::new(i));
         }
         if let Some(t) = &self.edges {
             for (i, c) in t.class.iter().enumerate() {
-                idx.entry(c.entity)
-                    .or_default()
-                    .edges
-                    .push(crate::index::EdgeIx::new(i));
+                idx.entry(c.entity).or_default().edges.push(crate::index::EdgeIx::new(i));
             }
         }
         for (i, c) in self.fclass.iter().enumerate() {
@@ -277,17 +259,13 @@ impl ReferenceMesh {
         let oob = || MeshError::OutOfRange(format!("{e:?}"));
         match e {
             MeshEntity::Vertex(v) => {
-                (v.get() < self.vclass.len())
-                    .then_some(())
-                    .ok_or_else(oob)?;
+                (v.get() < self.vclass.len()).then_some(()).ok_or_else(oob)?;
             }
             MeshEntity::Face(f) => {
                 let kind = *self.face_kind.get(f.get()).ok_or_else(oob)?;
                 let k = c.entity.kind();
                 if !self.dim.accepts_facet(kind, k) {
-                    return Err(MeshError::BadClassification(format!(
-                        "a {kind:?} face cannot be classified on {k:?}"
-                    )));
+                    return Err(MeshError::BadClassification(format!("a {kind:?} face cannot be classified on {k:?}")));
                 }
             }
             MeshEntity::Cell(cell) => {
@@ -303,10 +281,7 @@ impl ReferenceMesh {
                 }
             }
             MeshEntity::Edge(i) => {
-                let t = self
-                    .edges
-                    .as_ref()
-                    .ok_or_else(|| MeshError::State("no edge table".into()))?;
+                let t = self.edges.as_ref().ok_or_else(|| MeshError::State("no edge table".into()))?;
                 (i.get() < t.class.len()).then_some(()).ok_or_else(oob)?;
             }
         }
@@ -329,23 +304,16 @@ impl ReferenceMesh {
 
     fn check_class(c: &Classification) -> Result<()> {
         if c.dim().is_none() {
-            return Err(MeshError::BadClassification(
-                "must name a model or partition entity".into(),
-            ));
+            return Err(MeshError::BadClassification("must name a model or partition entity".into()));
         }
         if !c.param.fits(c.entity.kind()) {
-            return Err(MeshError::BadClassification(format!(
-                "parameter {:?} does not fit {:?}",
-                c.param,
-                c.entity.kind()
-            )));
+            return Err(MeshError::BadClassification(format!("parameter {:?} does not fit {:?}", c.param, c.entity.kind())));
         }
         Ok(())
     }
 
     fn cell_corner_count(&self, c: CellIx) -> Result<&[VertexIx]> {
-        self.cell_corners(c)
-            .ok_or_else(|| MeshError::Unsupported("high order needs a template-shaped cell".into()))
+        self.cell_corners(c).ok_or_else(|| MeshError::Unsupported("high order needs a template-shaped cell".into()))
     }
 }
 
@@ -385,22 +353,14 @@ impl MeshEdit for ReferenceMesh {
         Ok(())
     }
     fn set_face_kind(&mut self, f: FaceIx, kind: FaceKind) -> Result<()> {
-        let cur = *self
-            .face_kind
-            .get(f.get())
-            .ok_or_else(|| MeshError::OutOfRange(format!("{f:?}")))?;
+        let cur = *self.face_kind.get(f.get()).ok_or_else(|| MeshError::OutOfRange(format!("{f:?}")))?;
         if cur == FaceKind::Interior || kind == FaceKind::Interior {
-            return Err(MeshError::State(
-                "Interior is derived from having two cells and cannot be set".into(),
-            ));
+            return Err(MeshError::State("Interior is derived from having two cells and cannot be set".into()));
         }
-        if kind == FaceKind::Boundary
-            && !self
-                .dim
-                .accepts_facet(FaceKind::Boundary, self.fclass[f.get()].entity.kind())
-        {
+        if kind == FaceKind::Boundary && !self.dim.accepts_facet(FaceKind::Boundary, self.fclass[f.get()].entity.kind()) {
             return Err(MeshError::BadClassification(
-                "a Boundary face must be classified on a face entity (TopoFace / PartitionFace; edge entities in a dimension-2 mesh)".into(),
+                "a Boundary face must be classified on a face entity (TopoFace / PartitionFace; edge entities in a dimension-2 mesh)"
+                    .into(),
             ));
         }
         self.face_kind[f.get()] = kind;
@@ -418,28 +378,14 @@ impl MeshEdit for ReferenceMesh {
         };
         self.require_edges_for_high_order()?;
         let corners = self.cell_corner_count(c)?;
-        let want = node_count(self.cell_shape[c.get()], h.degree, h.basis)
-            .filter(|_| h.degree >= 2)
-            .ok_or_else(|| {
-                MeshError::Unsupported(format!(
-                    "high order {:?} degree {} {:?}",
-                    self.cell_shape[c.get()],
-                    h.degree,
-                    h.basis
-                ))
-            })?;
+        let want = node_count(self.cell_shape[c.get()], h.degree, h.basis).filter(|_| h.degree >= 2).ok_or_else(|| {
+            MeshError::Unsupported(format!("high order {:?} degree {} {:?}", self.cell_shape[c.get()], h.degree, h.basis))
+        })?;
         if h.nodes.len() != want {
-            return Err(MeshError::OutOfRange(format!(
-                "expected {want} nodes, got {}",
-                h.nodes.len()
-            )));
+            return Err(MeshError::OutOfRange(format!("expected {want} nodes, got {}", h.nodes.len())));
         }
-        if h.nodes.iter().any(|n| n.get() >= self.x.len())
-            || h.nodes.iter().zip(corners).any(|(n, v)| n.get() != v.get())
-        {
-            return Err(MeshError::OutOfRange(
-                "nodes must exist and start with the cell corners".into(),
-            ));
+        if h.nodes.iter().any(|n| n.get() >= self.x.len()) || h.nodes.iter().zip(corners).any(|(n, v)| n.get() != v.get()) {
+            return Err(MeshError::OutOfRange("nodes must exist and start with the cell corners".into()));
         }
         self.ho.insert(c.0, h);
         Ok(())
@@ -454,34 +400,18 @@ impl MeshEdit for ReferenceMesh {
         };
         self.require_edges_for_high_order()?;
         let l = &self.face_verts[range(&self.face_off, f.get())];
-        let want = face_node_count(l.len(), degree, basis).ok_or_else(|| {
-            MeshError::Unsupported(format!(
-                "face curve with {} vertices, degree {degree}, {basis:?}",
-                l.len()
-            ))
-        })?;
+        let want = face_node_count(l.len(), degree, basis)
+            .ok_or_else(|| MeshError::Unsupported(format!("face curve with {} vertices, degree {degree}, {basis:?}", l.len())))?;
         if nodes.len() != want {
-            return Err(MeshError::OutOfRange(format!(
-                "expected {want} nodes, got {}",
-                nodes.len()
-            )));
+            return Err(MeshError::OutOfRange(format!("expected {want} nodes, got {}", nodes.len())));
         }
-        if nodes.iter().any(|n| n.get() >= self.x.len())
-            || nodes.iter().zip(l).any(|(n, v)| n.get() != v.get())
-        {
-            return Err(MeshError::OutOfRange(
-                "nodes must exist and start with the face loop vertices".into(),
-            ));
+        if nodes.iter().any(|n| n.get() >= self.x.len()) || nodes.iter().zip(l).any(|(n, v)| n.get() != v.get()) {
+            return Err(MeshError::OutOfRange("nodes must exist and start with the face loop vertices".into()));
         }
         self.fcurve.insert(f.0, (degree, basis, nodes));
         Ok(())
     }
-    fn add_set(
-        &mut self,
-        name: &str,
-        members: SetMembers,
-        alloc: &mut SerialAlloc,
-    ) -> Result<EntityId> {
+    fn add_set(&mut self, name: &str, members: SetMembers, alloc: &mut SerialAlloc) -> Result<EntityId> {
         if self.sets.iter().any(|s| s.name == name) {
             return Err(MeshError::DuplicateName(name.into()));
         }
@@ -494,9 +424,7 @@ impl MeshEdit for ReferenceMesh {
         }
         let raw = members.raw();
         if members.max_index().is_some_and(|i| i as usize >= n) || raw.windows(2).any(|w| w[0] >= w[1]) {
-            return Err(MeshError::OutOfRange(format!(
-                "set '{name}' members must be ascending, unique and in range"
-            )));
+            return Err(MeshError::OutOfRange(format!("set '{name}' members must be ascending, unique and in range")));
         }
         if let SetMembers::Sides(v) = &members
             && v.iter().any(|sf| sf.side() == crate::index::Side::Right && self.face_right(sf.face()).is_none())
@@ -504,12 +432,7 @@ impl MeshEdit for ReferenceMesh {
             return Err(MeshError::OutOfRange(format!("set '{name}' names the right side of a one-cell face")));
         }
         let id = alloc.one(EntityKind::MeshSet)?;
-        self.sets.push(MeshSet {
-            id,
-            name: name.into(),
-            label: None,
-            members,
-        });
+        self.sets.push(MeshSet { id, name: name.into(), label: None, members });
         self.sets.sort_by_key(|s| s.id);
         Ok(id)
     }
@@ -528,37 +451,21 @@ impl MeshEdit for ReferenceMesh {
         }
         let n = self.count(target);
         if values.len() != n {
-            return Err(MeshError::OutOfRange(format!(
-                "tag '{name}' has {} values, expected {n}",
-                values.len()
-            )));
+            return Err(MeshError::OutOfRange(format!("tag '{name}' has {} values, expected {n}", values.len())));
         }
-        let col = TagColumn {
-            name: name.into(),
-            target,
-            values,
-        };
-        match self
-            .tags
-            .binary_search_by(|t| (t.target, &t.name).cmp(&(target, &col.name)))
-        {
+        let col = TagColumn { name: name.into(), target, values };
+        match self.tags.binary_search_by(|t| (t.target, &t.name).cmp(&(target, &col.name))) {
             Ok(i) => self.tags[i] = col,
             Err(i) => self.tags.insert(i, col),
         }
         Ok(())
     }
-    fn ensure_edges(
-        &mut self,
-        alloc: &mut SerialAlloc,
-        explicit: &[(VertexIx, VertexIx, Classification)],
-    ) -> Result<()> {
+    fn ensure_edges(&mut self, alloc: &mut SerialAlloc, explicit: &[(VertexIx, VertexIx, Classification)]) -> Result<()> {
         if self.edges.is_some() {
             return Ok(());
         }
         if self.dim == MeshDim::Two {
-            return Err(MeshError::Unsupported(
-                "a dimension-2 mesh has no edge table: its facets are the edges".into(),
-            ));
+            return Err(MeshError::Unsupported("a dimension-2 mesh has no edge table: its facets are the edges".into()));
         }
         let mut map = BTreeMap::new();
         for (a, b, c) in explicit {
@@ -590,10 +497,7 @@ impl MeshEdit for ReferenceMesh {
                 && g.connectivity_hash == crate::validate::connectivity_hash(self)
                 && g.coordinate_hash == crate::validate::coordinate_hash(self);
             if !ok {
-                return Err(MeshError::State(
-                    "geometry cache does not match this mesh (rule, sizes, connectivity or coordinates)"
-                        .into(),
-                ));
+                return Err(MeshError::State("geometry cache does not match this mesh (rule, sizes, connectivity or coordinates)".into()));
             }
         }
         self.cache = g;

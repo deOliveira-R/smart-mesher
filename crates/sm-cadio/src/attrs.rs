@@ -130,7 +130,12 @@ pub(crate) fn read_attributes(file: &StepFile, solids: &[(u64, String)]) -> Attr
         let Some(pds) = refs(sdr.params.first()).first().copied() else { continue };
         let Some(rep) = refs(sdr.params.get(1)).first().copied() else { continue };
         let chain = |id: u64, kw: &str| file.entities.get(&id).and_then(|e| e.rec(kw)).and_then(|r| refs(r.params.get(2)).first().copied());
-        let Some(prod) = chain(pds, "PRODUCT_DEFINITION_SHAPE").and_then(|pd| chain(pd, "PRODUCT_DEFINITION")).and_then(|f| chain(f, "PRODUCT_DEFINITION_FORMATION")) else { continue };
+        let Some(prod) = chain(pds, "PRODUCT_DEFINITION_SHAPE")
+            .and_then(|pd| chain(pd, "PRODUCT_DEFINITION"))
+            .and_then(|f| chain(f, "PRODUCT_DEFINITION_FORMATION"))
+        else {
+            continue;
+        };
         let Some(p) = file.entities.get(&prod).and_then(|e| e.rec("PRODUCT")) else { continue };
         let name = if string(p, 1).is_empty() { string(p, 0) } else { string(p, 1) };
         if name.is_empty() {
@@ -156,7 +161,9 @@ pub(crate) fn read_attributes(file: &StepFile, solids: &[(u64, String)]) -> Attr
             out.colors.entry(item).or_insert(c);
         } else if target.is_some_and(|t| t.is("ADVANCED_FACE") || t.is("FACE_SURFACE")) {
             out.face_only += 1;
-        } else if !target.is_some_and(|t| t.is("MANIFOLD_SOLID_BREP") || t.is("BREP_WITH_VOIDS") || t.is("FACETED_BREP") || t.is("SHELL_BASED_SURFACE_MODEL")) {
+        } else if !target.is_some_and(|t| {
+            t.is("MANIFOLD_SOLID_BREP") || t.is("BREP_WITH_VOIDS") || t.is("FACETED_BREP") || t.is("SHELL_BASED_SURFACE_MODEL")
+        }) {
             out.other += 1;
         }
     }

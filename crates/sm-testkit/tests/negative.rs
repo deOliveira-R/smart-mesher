@@ -1,13 +1,13 @@
 //! Every checker fails on a deliberately broken input and passes on the good one.
 
 use sm_core::Point3;
+use sm_mesh_api::CellShape;
 use sm_mesh_api::reference::ReferenceMesh;
 use sm_mesh_api::{CellIx, FaceIx, MeshEntityKind, MeshRead, SerialAlloc};
 use sm_testkit::broken::*;
 use sm_testkit::check::*;
 use sm_testkit::meshes::{CellSpec, build_mesh, hex_block_2x2x2};
 use sm_testkit::topo::{self, cube};
-use sm_mesh_api::CellShape;
 
 fn block() -> ReferenceMesh {
     hex_block_2x2x2().unwrap().mesh
@@ -138,7 +138,8 @@ fn mesh_euler_distinguishes_one_ball_from_two() {
     mesh_valid(&two).unwrap();
 }
 
-const UNIT: [[f64; 3]; 8] = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+const UNIT: [[f64; 3]; 8] =
+    [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
 
 #[test]
 fn conformity_passes_on_the_block_and_fails_on_moved_or_wrong_carriers() {

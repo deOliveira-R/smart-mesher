@@ -131,10 +131,23 @@ impl TypedOp for ImportStep {
         let weld_tol = match self.weld_tol {
             None => tol.linear,
             Some(w) if w.is_finite() && w > 0.0 && w <= tol.linear_max => w,
-            Some(w) => return Err(OpError::Invalid(format!("weld_tol {w} must be finite, positive and at most the model's linear_max {}", tol.linear_max))),
+            Some(w) => {
+                return Err(OpError::Invalid(format!(
+                    "weld_tol {w} must be finite, positive and at most the model's linear_max {}",
+                    tol.linear_max
+                )));
+            }
         };
         let bytes = load(&self.source, || ctx.service::<StepInputs>())?;
-        let opts = ReadOptions { to_unit: self.to_unit, assume_unit: Some(self.assume_unit.unwrap_or(LengthUnit::Mm)), weld_tol, solids: self.solids.clone(), sheets: self.sheets.unwrap_or(false), flatten_assemblies: true, repair: self.repair.is_some() };
+        let opts = ReadOptions {
+            to_unit: self.to_unit,
+            assume_unit: Some(self.assume_unit.unwrap_or(LengthUnit::Mm)),
+            weld_tol,
+            solids: self.solids.clone(),
+            sheets: self.sheets.unwrap_or(false),
+            flatten_assemblies: true,
+            repair: self.repair.is_some(),
+        };
         let model = read_step(&bytes, &opts)?;
         if model.solids.is_empty() {
             // An open shell that could not be closed is `step.open_shell`; a sheet that did not
@@ -147,7 +160,9 @@ impl TypedOp for ImportStep {
             }
         }
         if model.solids.is_empty() {
-            return Err(OpError::Invalid("step.no_solids: the file contains no solid (MANIFOLD_SOLID_BREP, BREP_WITH_VOIDS, FACETED_BREP) to import".to_owned()));
+            return Err(OpError::Invalid(
+                "step.no_solids: the file contains no solid (MANIFOLD_SOLID_BREP, BREP_WITH_VOIDS, FACETED_BREP) to import".to_owned(),
+            ));
         }
         let label = self.name.clone().unwrap_or_default();
         let check = self.check.unwrap_or(true);
@@ -168,21 +183,38 @@ impl TypedOp for ImportStep {
         }
         for s in &model.solids {
             if !s.units.declared {
-                ctx.warn("step.units", format!("{label}solid #{}: the file declares no length unit; assuming {}", s.id, self.assume_unit.unwrap_or(LengthUnit::Mm).symbol()), &[]);
+                ctx.warn(
+                    "step.units",
+                    format!(
+                        "{label}solid #{}: the file declares no length unit; assuming {}",
+                        s.id,
+                        self.assume_unit.unwrap_or(LengthUnit::Mm).symbol()
+                    ),
+                    &[],
+                );
             }
         }
         let ((realized, warnings), txn) = topo_txn(ctx, |topo: &mut dyn TopoHost, _model| {
             let realized = realize(&model, topo, &RealizeOptions::default())?;
             let mut warnings = Vec::new();
             if check {
-                let mut new_cells: Vec<EntityId> = realized.vertices.iter().chain(&realized.edges).chain(&realized.faces).chain(&realized.volumes).chain(&realized.bodies).copied().collect();
+                let mut new_cells: Vec<EntityId> = realized
+                    .vertices
+                    .iter()
+                    .chain(&realized.edges)
+                    .chain(&realized.faces)
+                    .chain(&realized.volumes)
+                    .chain(&realized.bodies)
+                    .copied()
+                    .collect();
                 new_cells.sort_unstable();
                 let view: &dyn TopologyView = topo.as_view();
                 let mut issues = check_cells(view, &new_cells);
                 issues.extend(validate_geometry(view).into_iter().filter(|i| new_cells.binary_search(&i.cell).is_ok()));
                 let errors: Vec<_> = issues.iter().filter(|i| i.severity == Severity::Error).collect();
                 if !errors.is_empty() {
-                    let listed: Vec<String> = errors.iter().take(MAX_LISTED_ISSUES).map(|i| format!("{} ({:?}): {}", i.cell, i.rule, i.message)).collect();
+                    let listed: Vec<String> =
+                        errors.iter().take(MAX_LISTED_ISSUES).map(|i| format!("{} ({:?}): {}", i.cell, i.rule, i.message)).collect();
                     return Err(OpError::Invalid(format!(
                         "step.validate: the imported cells have {} validation error(s){}: {}",
                         errors.len(),
@@ -190,14 +222,24 @@ impl TypedOp for ImportStep {
                         listed.join("; ")
                     )));
                 }
-                warnings = issues.into_iter().filter(|i| i.severity == Severity::Warning).map(|i| (i.cell, format!("{:?}: {}", i.rule, i.message))).collect::<Vec<_>>();
+                warnings = issues
+                    .into_iter()
+                    .filter(|i| i.severity == Severity::Warning)
+                    .map(|i| (i.cell, format!("{:?}: {}", i.rule, i.message)))
+                    .collect::<Vec<_>>();
             }
             Ok((realized, warnings))
         })?;
         commit_topology(
             ctx,
             &txn,
-            &[("bodies", &realized.bodies), ("volumes", &realized.volumes), ("faces", &realized.faces), ("edges", &realized.edges), ("vertices", &realized.vertices)],
+            &[
+                ("bodies", &realized.bodies),
+                ("volumes", &realized.volumes),
+                ("faces", &realized.faces),
+                ("edges", &realized.edges),
+                ("vertices", &realized.vertices),
+            ],
         )?;
         if attrs {
             import_attributes(ctx, &bytes, &model, &realized, &label)?;
@@ -205,7 +247,11 @@ impl TypedOp for ImportStep {
         for inv in &realized.inverted {
             let ix = model.solids.iter().position(|s| s.id == inv.solid);
             let body: Vec<EntityId> = ix.and_then(|i| realized.bodies.get(i).copied()).into_iter().collect();
-            ctx.warn("step.inverted_solid", format!("{label}solid #{} had inward-pointing normals in shell(s) {:?}; orientation flipped", inv.solid, inv.shells), &body);
+            ctx.warn(
+                "step.inverted_solid",
+                format!("{label}solid #{} had inward-pointing normals in shell(s) {:?}; orientation flipped", inv.solid, inv.shells),
+                &body,
+            );
         }
         for (cell, msg) in warnings {
             ctx.warn("step.validate", msg, &[cell]);
@@ -272,7 +318,8 @@ fn import_attributes(ctx: &mut ApplyCtx<'_>, bytes: &[u8], model: &BrepModel, re
                         continue;
                     }
                     None => {
-                        let label = m.colors().filter(|c| c.domain == Domain::Volume).map(|c| c.label).max().map_or(1, |l| l.saturating_add(1));
+                        let label =
+                            m.colors().filter(|c| c.domain == Domain::Volume).map(|c| c.label).max().map_or(1, |l| l.saturating_add(1));
                         m.add_color(label, name, Domain::Volume).map_err(invalid)?
                     }
                 };
@@ -286,9 +333,20 @@ fn import_attributes(ctx: &mut ApplyCtx<'_>, bytes: &[u8], model: &BrepModel, re
     let pre = if label.is_empty() { String::new() } else { format!("{label}: ") };
     let list = |v: &[(String, usize)]| v.iter().map(|(n, c)| format!("{n} ({c})")).collect::<Vec<_>>().join(", ");
     ctx.info("step.attr_groups", format!("{pre}{} group(s) from STEP names: {}", made_groups.len(), list(&made_groups)), &[]);
-    ctx.info("step.attr_colors", format!("{pre}{} volume color(s) from solid-attached STEP colors: {}", made_colors.len(), list(&made_colors)), &[]);
+    ctx.info(
+        "step.attr_colors",
+        format!("{pre}{} volume color(s) from solid-attached STEP colors: {}", made_colors.len(), list(&made_colors)),
+        &[],
+    );
     if attrs.face_only > 0 || attrs.other > 0 {
-        ctx.info("step.attr_ignored", format!("{pre}ignored {} face-only color(s) and {} other styled item(s); only colors attached to a solid are imported", attrs.face_only, attrs.other), &[]);
+        ctx.info(
+            "step.attr_ignored",
+            format!(
+                "{pre}ignored {} face-only color(s) and {} other styled item(s); only colors attached to a solid are imported",
+                attrs.face_only, attrs.other
+            ),
+            &[],
+        );
     }
     for m in skipped {
         ctx.warn("step.attr_skipped", format!("{pre}{m}"), &[]);
@@ -354,7 +412,8 @@ impl TypedQuery for ExportStepQuery {
 
     fn run(&self, state: &State, _cx: &QueryCtx<'_>) -> Result<ExportStepReply, OpError> {
         use base64::Engine as _;
-        let layer = state.layer::<ModelLayer>().ok_or_else(|| OpError::MissingLayer(<ModelLayer as sm_op_api::LayerType>::NAME.to_owned()))?;
+        let layer =
+            state.layer::<ModelLayer>().ok_or_else(|| OpError::MissingLayer(<ModelLayer as sm_op_api::LayerType>::NAME.to_owned()))?;
         if let Some(list) = &self.bodies {
             for &id in list {
                 if layer.host().is_alive(id) && !matches!(id.kind(), EntityKind::TopoBody | EntityKind::TopoVolume) {

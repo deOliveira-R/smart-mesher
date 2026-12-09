@@ -180,7 +180,13 @@ impl<'a> View<'a> {
     /// The `x-entity-kind` annotation of an id property, as written (canonical kind names). It sits on the property node;
     /// for `Option<EntityId>` that is the wrapper, for `Vec<EntityId>` the array (the contract says it applies to the items).
     pub fn entity_kind_names(self) -> Option<Vec<&'a str>> {
-        let from = |v: View<'a>| v.site.get(sm_op_api::X_ENTITY_KIND).or_else(|| v.get(sm_op_api::X_ENTITY_KIND)).and_then(Json::as_array).map(|a| a.iter().filter_map(Json::as_str).collect::<Vec<_>>());
+        let from = |v: View<'a>| {
+            v.site
+                .get(sm_op_api::X_ENTITY_KIND)
+                .or_else(|| v.get(sm_op_api::X_ENTITY_KIND))
+                .and_then(Json::as_array)
+                .map(|a| a.iter().filter_map(Json::as_str).collect::<Vec<_>>())
+        };
         let nn = self.non_null();
         from(self).or_else(|| from(nn)).or_else(|| nn.items().and_then(from)).or_else(|| self.alternatives().into_iter().find_map(from))
     }
@@ -198,11 +204,7 @@ impl<'a> View<'a> {
     /// If the schema is an array of entity ids, the item view.
     pub fn id_array_items(self) -> Option<View<'a>> {
         let v = self.non_null();
-        if v.types().contains(&"array") || v.get("items").is_some() {
-            v.items().filter(|i| i.is_entity_id())
-        } else {
-            None
-        }
+        if v.types().contains(&"array") || v.get("items").is_some() { v.items().filter(|i| i.is_entity_id()) } else { None }
     }
 
     /// True when `type` includes `number` but not `integer`.
@@ -361,7 +363,9 @@ fn check_at(view: View<'_>, value: &Json, top: bool, batch: bool, path: &mut Vec
         }
         match best {
             Some(b) if alts.len() == 1 || b.len() == 1 => out.extend(b),
-            Some(_) | None => push(out, path, "type-mismatch", format!("{} does not match any allowed form ({})", kind_of(value), nn.describe())),
+            Some(_) | None => {
+                push(out, path, "type-mismatch", format!("{} does not match any allowed form ({})", kind_of(value), nn.describe()))
+            }
         }
         return;
     }
@@ -417,7 +421,11 @@ fn check_at(view: View<'_>, value: &Json, top: bool, batch: bool, path: &mut Vec
                 && pattern_matches(pat, s) == Some(false)
                 && !(batch && pat == sm_core::ENTITY_ID_PATTERN && (sm_op_api::batch::is_reference(s) || s.starts_with("$$")))
             {
-                let msg = if pat == sm_core::ENTITY_ID_PATTERN { format!("{s:?} is not an entity id (expected `Kind#serial`)") } else { format!("{s:?} does not match {pat}") };
+                let msg = if pat == sm_core::ENTITY_ID_PATTERN {
+                    format!("{s:?} is not an entity id (expected `Kind#serial`)")
+                } else {
+                    format!("{s:?} does not match {pat}")
+                };
                 push(out, path, "pattern-mismatch", msg);
             }
         }

@@ -374,7 +374,9 @@ impl ParametricCurve for PreparedCurve {
         let first_end = self.lo + (j0 + 1.0) * period;
         let last_start = self.lo + j1 * period;
         let one = self.length_pieces(Interval::new(self.lo, self.hi), tol / nfull.max(1.0))?;
-        Ok(self.length_pieces(Interval::new(range.lo, first_end), tol)? + nfull * one + self.length_pieces(Interval::new(last_start, range.hi), tol)?)
+        Ok(self.length_pieces(Interval::new(range.lo, first_end), tol)?
+            + nfull * one
+            + self.length_pieces(Interval::new(last_start, range.hi), tol)?)
     }
 }
 
@@ -417,7 +419,13 @@ mod tests {
 
     fn rat_arc() -> NurbsCurve {
         let w = core::f64::consts::FRAC_1_SQRT_2;
-        NurbsCurve::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)], Some(vec![1.0, w, 1.0])).unwrap()
+        NurbsCurve::new(
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)],
+            Some(vec![1.0, w, 1.0]),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -446,7 +454,14 @@ mod tests {
         let c = NurbsCurve::new(
             3,
             vec![0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.5, 3.5, 3.5, 3.5],
-            vec![Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 2.0, 0.5), Point3::new(3.0, 3.0, -1.0), Point3::new(4.0, 0.5, 2.0), Point3::new(6.0, 1.0, 0.0), Point3::new(7.0, 4.0, 1.0)],
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(1.0, 2.0, 0.5),
+                Point3::new(3.0, 3.0, -1.0),
+                Point3::new(4.0, 0.5, 2.0),
+                Point3::new(6.0, 1.0, 0.0),
+                Point3::new(7.0, 4.0, 1.0),
+            ],
             Some(vec![1.0, 1.4, 0.8, 2.0, 1.1, 1.0]),
         )
         .unwrap();
@@ -474,7 +489,14 @@ mod tests {
 
     #[test]
     fn periodic_length_matches_brute_force_over_shifted_ranges() {
-        let u = [Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.5, 0.2), Point3::new(3.0, 2.0, -0.3), Point3::new(1.5, 3.0, 0.4), Point3::new(-0.5, 2.0, 0.0), Point3::new(-1.0, 0.7, 0.1)];
+        let u = [
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(2.0, 0.5, 0.2),
+            Point3::new(3.0, 2.0, -0.3),
+            Point3::new(1.5, 3.0, 0.4),
+            Point3::new(-0.5, 2.0, 0.0),
+            Point3::new(-1.0, 0.7, 0.1),
+        ];
         let c = NurbsCurve::new_periodic(3, (0..13).map(|i| i as f64 - 3.0).collect(), (0..9).map(|i| u[i % 6]).collect(), None).unwrap();
         let pc = PreparedCurve::new(&c).unwrap();
         let brute = |a: f64, b: f64| {

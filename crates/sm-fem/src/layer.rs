@@ -58,16 +58,12 @@ impl FemLayer {
     /// A face can appear under several colors; the model's own single face color is not
     /// repeated here unless `fem.sideset_add` named it.
     pub fn memberships(&self) -> impl Iterator<Item = (EntityId, EntityId, &[EntityId])> + '_ {
-        self.members
-            .iter()
-            .map(|((f, c), vs)| (*f, *c, vs.as_slice()))
+        self.members.iter().map(|((f, c), vs)| (*f, *c, vs.as_slice()))
     }
 
     /// All side preferences `(face, volume)`, ascending by face, then color, then volume.
     pub fn side_prefs(&self) -> impl Iterator<Item = (EntityId, EntityId)> + '_ {
-        self.members
-            .iter()
-            .flat_map(|((f, _), vs)| vs.iter().map(move |v| (*f, *v)))
+        self.members.iter().flat_map(|((f, _), vs)| vs.iter().map(move |v| (*f, *v)))
     }
 
     pub(crate) fn set_element_type(&mut self, color: EntityId, ty: ElementType) {
@@ -156,11 +152,7 @@ impl LayerType for FemLayer {
         let mut sorted = ids.to_vec();
         sorted.sort_unstable();
         let hit = |id: &EntityId| sorted.binary_search(id).is_ok();
-        self.element_types.keys().any(hit)
-            || self
-                .members
-                .iter()
-                .any(|((f, c), vs)| hit(f) || hit(c) || vs.iter().any(hit))
+        self.element_types.keys().any(hit) || self.members.iter().any(|((f, c), vs)| hit(f) || hit(c) || vs.iter().any(hit))
     }
 }
 
@@ -175,16 +167,8 @@ mod tests {
 
     #[test]
     fn succession_maps_faces_to_children_and_volumes_to_pieces() {
-        let (f, g, h) = (
-            id(EntityKind::TopoFace, 1),
-            id(EntityKind::TopoFace, 2),
-            id(EntityKind::TopoFace, 3),
-        );
-        let (v, v1, v2) = (
-            id(EntityKind::TopoVolume, 1),
-            id(EntityKind::TopoVolume, 2),
-            id(EntityKind::TopoVolume, 3),
-        );
+        let (f, g, h) = (id(EntityKind::TopoFace, 1), id(EntityKind::TopoFace, 2), id(EntityKind::TopoFace, 3));
+        let (v, v1, v2) = (id(EntityKind::TopoVolume, 1), id(EntityKind::TopoVolume, 2), id(EntityKind::TopoVolume, 3));
         let c = id(EntityKind::Color, 1);
         let mut l = FemLayer::default();
         l.set_side_wrt(f, c, Some(v));

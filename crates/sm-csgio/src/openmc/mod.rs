@@ -17,8 +17,8 @@ mod region;
 mod surfaces;
 mod xform;
 
-use crate::ir::{BoundaryFlag, Cell, CsgIr, Fill, HexLattice, HexOrientation, Lattice, Material};
 use crate::ImportError;
+use crate::ir::{BoundaryFlag, Cell, CsgIr, Fill, HexLattice, HexOrientation, Lattice, Material};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -124,7 +124,9 @@ fn id_of(cx: &Ctx, n: Node<'_, '_>) -> Result<u32, ImportError> {
 
 fn numbers(cx: &Ctx, what: &str, s: &str) -> Result<Vec<f64>, ImportError> {
     s.split_whitespace()
-        .map(|t| t.parse::<f64>().ok().filter(|v| v.is_finite()).ok_or_else(|| invalid(cx, format!("{what}: {t:?} is not a finite number"))))
+        .map(|t| {
+            t.parse::<f64>().ok().filter(|v| v.is_finite()).ok_or_else(|| invalid(cx, format!("{what}: {t:?} is not a finite number")))
+        })
         .collect()
 }
 
@@ -170,7 +172,11 @@ fn import_impl(geometry_xml: &str, materials_xml: Option<&str>) -> Result<CsgIr,
     let gdoc = parse_xml(geometry_xml)?;
     let root = gdoc.root_element();
     if root.tag_name().name() != "geometry" {
-        return Err(ImportError::Parse { line: 1, col: 1, msg: format!("the root element is <{}>, expected <geometry>", root.tag_name().name()) });
+        return Err(ImportError::Parse {
+            line: 1,
+            col: 1,
+            msg: format!("the root element is <{}>, expected <geometry>", root.tag_name().name()),
+        });
     }
     let mut ir = CsgIr::new(0);
     let mut dropped: BTreeMap<&'static str, usize> = BTreeMap::new();
@@ -225,7 +231,12 @@ fn import_impl(geometry_xml: &str, materials_xml: Option<&str>) -> Result<CsgIr,
             && !homogeneous(&ir, u, &mut BTreeSet::new())
         {
             let cx = Ctx { line: lattice_lines.get(id).copied().unwrap_or(0), what: format!("lattice {id}") };
-            return Err(unsupported(&cx, format!("outer universe {u} depends on position (OpenMC tiles `outer` at the lattice pitch around the array, this reader places it once); only an `outer` whose cells have no region, recursively, is supported")));
+            return Err(unsupported(
+                &cx,
+                format!(
+                    "outer universe {u} depends on position (OpenMC tiles `outer` at the lattice pitch around the array, this reader places it once); only an `outer` whose cells have no region, recursively, is supported"
+                ),
+            ));
         }
     }
     let roots: Vec<u32> = universes.iter().copied().filter(|u| !filled.contains(u)).collect();
@@ -350,7 +361,13 @@ fn cell(
     Ok(())
 }
 
-fn lattice(doc: &Document<'_>, n: Node<'_, '_>, ir: &mut CsgIr, lattice_ids: &BTreeSet<u32>, filled: &mut BTreeSet<u32>) -> Result<(), ImportError> {
+fn lattice(
+    doc: &Document<'_>,
+    n: Node<'_, '_>,
+    ir: &mut CsgIr,
+    lattice_ids: &BTreeSet<u32>,
+    filled: &mut BTreeSet<u32>,
+) -> Result<(), ImportError> {
     let mut cx = ctx(doc, n, "lattice".into());
     let id = id_of(&cx, n)?;
     cx.what = format!("lattice {id}");
@@ -368,7 +385,11 @@ fn lattice(doc: &Document<'_>, n: Node<'_, '_>, ir: &mut CsgIr, lattice_ids: &BT
         }
         dims[i] = *d as u32;
     }
-    let total = dims.iter().try_fold(1usize, |a, d| a.checked_mul(*d as usize)).filter(|t| *t <= 1 << 24).ok_or_else(|| invalid(&cx, "too many lattice elements".into()))?;
+    let total = dims
+        .iter()
+        .try_fold(1usize, |a, d| a.checked_mul(*d as usize))
+        .filter(|t| *t <= 1 << 24)
+        .ok_or_else(|| invalid(&cx, "too many lattice elements".into()))?;
     if pitch.iter().any(|p| *p <= 0.0) {
         return Err(invalid(&cx, "pitch must be positive".into()));
     }
@@ -440,13 +461,23 @@ fn hex_text_order(orientation: HexOrientation, n_rings: u32) -> Vec<(i32, i32)> 
     v
 }
 
-fn hex_lattice(doc: &Document<'_>, n: Node<'_, '_>, ir: &mut CsgIr, lattice_ids: &BTreeSet<u32>, filled: &mut BTreeSet<u32>) -> Result<(), ImportError> {
+fn hex_lattice(
+    doc: &Document<'_>,
+    n: Node<'_, '_>,
+    ir: &mut CsgIr,
+    lattice_ids: &BTreeSet<u32>,
+    filled: &mut BTreeSet<u32>,
+) -> Result<(), ImportError> {
     let mut cx = ctx(doc, n, "hex_lattice".into());
     let id = id_of(&cx, n)?;
     cx.what = format!("hex_lattice {id}");
     let req = |k: &str| field(n, k).ok_or_else(|| invalid(&cx, format!("missing {k}")));
     let count = |k: &str, v: &str, lo: f64| -> Result<u32, ImportError> {
-        let x: f64 = v.parse().ok().filter(|x: &f64| x.fract() == 0.0 && *x >= lo && *x <= 1e4).ok_or_else(|| invalid(&cx, format!("{k} {v:?} is not an integer of at least {lo}")))?;
+        let x: f64 = v
+            .parse()
+            .ok()
+            .filter(|x: &f64| x.fract() == 0.0 && *x >= lo && *x <= 1e4)
+            .ok_or_else(|| invalid(&cx, format!("{k} {v:?} is not an integer of at least {lo}")))?;
         Ok(x as u32)
     };
     let n_rings = count("n_rings", req("n_rings")?, 1.0)?;
@@ -464,13 +495,17 @@ fn hex_lattice(doc: &Document<'_>, n: Node<'_, '_>, ir: &mut CsgIr, lattice_ids:
     let center = numbers(&cx, "center", req("center")?)?;
     let want = if is_3d { 3 } else { 2 };
     if pitch.len() != want - 1 || center.len() != want {
-        return Err(invalid(&cx, format!("pitch needs {} and center {want} values{}", want - 1, if is_3d { " (n_axial is given)" } else { "" })));
+        return Err(invalid(
+            &cx,
+            format!("pitch needs {} and center {want} values{}", want - 1, if is_3d { " (n_axial is given)" } else { "" }),
+        ));
     }
     if pitch.iter().any(|p| *p <= 0.0) {
         return Err(invalid(&cx, "pitch must be positive".into()));
     }
     let per = HexLattice::elements_per_layer(n_rings);
-    let total = per.checked_mul(n_axial as usize).filter(|t| *t <= 1 << 24).ok_or_else(|| invalid(&cx, "too many lattice elements".into()))?;
+    let total =
+        per.checked_mul(n_axial as usize).filter(|t| *t <= 1 << 24).ok_or_else(|| invalid(&cx, "too many lattice elements".into()))?;
     let ids: Vec<&str> = req("universes")?.split_whitespace().collect();
     if ids.len() != total {
         return Err(invalid(&cx, format!("universes has {} entries, {n_rings} rings and {n_axial} layers need {total}", ids.len())));
@@ -486,7 +521,8 @@ fn hex_lattice(doc: &Document<'_>, n: Node<'_, '_>, ir: &mut CsgIr, lattice_ids:
                 return Err(unsupported(&cx, format!("lattice {u} used as an element of a lattice (nested lattices)")));
             }
             filled.insert(u);
-            let (ring, pos) = HexLattice::ring_position(orientation, n_rings, q, r).ok_or_else(|| invalid(&cx, "internal: element outside the rings".into()))?;
+            let (ring, pos) = HexLattice::ring_position(orientation, n_rings, q, r)
+                .ok_or_else(|| invalid(&cx, "internal: element outside the rings".into()))?;
             let at = k * per + HexLattice::ring_offset(n_rings, ring).unwrap_or(0) + pos as usize;
             ordered[at] = u;
         }
@@ -519,7 +555,12 @@ fn hex_lattice(doc: &Document<'_>, n: Node<'_, '_>, ir: &mut CsgIr, lattice_ids:
     Ok(())
 }
 
-fn materials(xml: Option<&str>, used: &BTreeSet<u32>, ir: &mut CsgIr, dropped: &mut BTreeMap<&'static str, usize>) -> Result<(), ImportError> {
+fn materials(
+    xml: Option<&str>,
+    used: &BTreeSet<u32>,
+    ir: &mut CsgIr,
+    dropped: &mut BTreeMap<&'static str, usize>,
+) -> Result<(), ImportError> {
     let Some(text) = xml else {
         for id in used {
             ir.materials.insert(*id, Material::default());
@@ -529,7 +570,11 @@ fn materials(xml: Option<&str>, used: &BTreeSet<u32>, ir: &mut CsgIr, dropped: &
     let doc = parse_xml(text)?;
     let root = doc.root_element();
     if root.tag_name().name() != "materials" {
-        return Err(ImportError::Parse { line: 1, col: 1, msg: format!("the root element is <{}>, expected <materials>", root.tag_name().name()) });
+        return Err(ImportError::Parse {
+            line: 1,
+            col: 1,
+            msg: format!("the root element is <{}>, expected <materials>", root.tag_name().name()),
+        });
     }
     for n in root.children().filter(|n| n.is_element() && n.tag_name().name() == "material") {
         let mut cx = ctx(&doc, n, "material".into());

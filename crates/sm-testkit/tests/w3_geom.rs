@@ -138,7 +138,8 @@ fn twisted_prism_volume_and_bilinear_faces() {
             _ => None,
         })
         .collect();
-    assert!(v.iter().any(|p| (p.x - 1.0).abs() < 1e-12 && (p.y - 1.0).abs() < 1e-12 && p.z == 3.0 || (p.x + 1.0).abs() < 1e-12 && (p.y - 1.0).abs() < 1e-12 && p.z == 3.0));
+    assert!(v.iter().any(|p| (p.x - 1.0).abs() < 1e-12 && (p.y - 1.0).abs() < 1e-12 && p.z == 3.0
+        || (p.x + 1.0).abs() < 1e-12 && (p.y - 1.0).abs() < 1e-12 && p.z == 3.0));
 }
 
 #[test]
@@ -310,7 +311,11 @@ fn mixed_all_shapes_is_valid_and_has_its_sets() {
     watertight(m).unwrap();
     classification_complete(m).unwrap();
     check_mesh_euler(m, 1).unwrap();
-    let area: f64 = (0..m.face_count()).map(FaceIx::new).filter(|f| m.face_right(*f).is_none()).map(|f| sm_mesh_api::face_area_vector(m, f).norm()).sum();
+    let area: f64 = (0..m.face_count())
+        .map(FaceIx::new)
+        .filter(|f| m.face_right(*f).is_none())
+        .map(|f| sm_mesh_api::face_area_vector(m, f).norm())
+        .sum();
     close(area, f.area, 1e-12, "boundary area");
     // Sets: one per shape, the polyhedron's sides, the bottom faces.
     for (i, name) in w3a::CELL_SETS.iter().enumerate() {

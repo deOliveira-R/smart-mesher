@@ -1,8 +1,8 @@
 //! Wall-clock timing of building and querying a structured hex block: `cargo run --release -p
 //! sm-mesh --example timing -- 100 100 100` (default 100^3 = 10^6 hexahedra).
 
-use sm_mesh::generate::{hex_block, hex_block_bulk};
 use sm_mesh::MeshBuilder;
+use sm_mesh::generate::{hex_block, hex_block_bulk};
 use sm_mesh_api::{MeshRead, SerialAlloc, connectivity_hash, geometry_hash, topology_hash, validate};
 use std::time::Instant;
 

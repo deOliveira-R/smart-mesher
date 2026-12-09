@@ -12,21 +12,12 @@ use crate::timeline::Node;
 
 /// Render a node as `ops/<hash>.toml` text, or explain why it cannot be rendered.
 pub(crate) fn node_to_toml(n: &Node) -> Result<String, String> {
-    let params = n
-        .body
-        .op
-        .params
-        .as_object()
-        .ok_or("params are not an object")?;
+    let params = n.body.op.params.as_object().ok_or("params are not an object")?;
     let mut out = String::new();
     if let Some(p) = n.body.parent {
         out.push_str(&format!("parent = \"{p}\"\n\n"));
     }
-    out.push_str(&format!(
-        "[op]\nname = {}\nversion = {}\n\n[op.params]\n",
-        quote(&n.body.op.name),
-        n.body.op.version
-    ));
+    out.push_str(&format!("[op]\nname = {}\nversion = {}\n\n[op.params]\n", quote(&n.body.op.name), n.body.op.version));
     let mut keys: Vec<&String> = params.keys().collect();
     keys.sort();
     for k in keys {
@@ -68,9 +59,7 @@ fn quote(s: &str) -> String {
             '\n' => o.push_str("\\n"),
             '\r' => o.push_str("\\r"),
             '\t' => o.push_str("\\t"),
-            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
-                o.push_str(&format!("\\u{:04X}", c as u32))
-            }
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => o.push_str(&format!("\\u{:04X}", c as u32)),
             c => o.push(c),
         }
     }
@@ -79,14 +68,7 @@ fn quote(s: &str) -> String {
 }
 
 fn key(k: &str) -> String {
-    if !k.is_empty()
-        && k.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-    {
-        k.to_owned()
-    } else {
-        quote(k)
-    }
+    if !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') { k.to_owned() } else { quote(k) }
 }
 
 fn write_value(v: &Value, out: &mut String) -> Result<(), String> {

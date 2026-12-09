@@ -37,7 +37,13 @@ pub fn all_exact_positive(m: &TetMesh) -> bool {
 pub fn check_boundary(m: &TetMesh, tris: &[[u32; 3]]) -> Result<(), String> {
     // Map canonical oriented tet faces.
     let canon = |t: [u32; 3]| {
-        if t[0] <= t[1] && t[0] <= t[2] { t } else if t[1] <= t[2] { [t[1], t[2], t[0]] } else { [t[2], t[0], t[1]] }
+        if t[0] <= t[1] && t[0] <= t[2] {
+            t
+        } else if t[1] <= t[2] {
+            [t[1], t[2], t[0]]
+        } else {
+            [t[2], t[0], t[1]]
+        }
     };
     let mut faces: BTreeMap<[u32; 3], usize> = BTreeMap::new();
     for t in &m.tets {

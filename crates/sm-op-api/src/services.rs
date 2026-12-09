@@ -32,8 +32,7 @@ impl Services {
     pub fn with<S: Any + Send + Sync>(mut self, s: S) -> Self {
         let t = TypeId::of::<S>();
         self.versions.retain(|_, (_, ty)| *ty != t);
-        self.map
-            .insert(t, (std::any::type_name::<S>(), Arc::new(s)));
+        self.map.insert(t, (std::any::type_name::<S>(), Arc::new(s)));
         self
     }
 
@@ -44,12 +43,7 @@ impl Services {
     /// later call for the same type `S` under another name drops the old name), so each name
     /// and each service type appears at most once in [`versions`](Self::versions).
     #[must_use]
-    pub fn with_versioned<S: Any + Send + Sync>(
-        self,
-        name: &'static str,
-        version: u32,
-        s: S,
-    ) -> Self {
+    pub fn with_versioned<S: Any + Send + Sync>(self, name: &'static str, version: u32, s: S) -> Self {
         let mut me = self.with(s);
         me.versions.insert(name, (version, TypeId::of::<S>()));
         me
@@ -68,9 +62,7 @@ impl Services {
 
 impl std::fmt::Debug for Services {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_list()
-            .entries(self.map.values().map(|(n, _)| n))
-            .finish()
+        f.debug_list().entries(self.map.values().map(|(n, _)| n)).finish()
     }
 }
 
@@ -83,21 +75,16 @@ mod tests {
 
     #[test]
     fn versions_are_name_ordered_and_last_wins() {
-        let s = Services::new()
-            .with_versioned("kernel", 1, Kernel(1))
-            .with_versioned("schemes", 3, Schemes)
-            .with_versioned("kernel", 2, Kernel(2));
-        assert_eq!(
-            s.versions().collect::<Vec<_>>(),
-            vec![("kernel", 2), ("schemes", 3)]
+        let s = Services::new().with_versioned("kernel", 1, Kernel(1)).with_versioned("schemes", 3, Schemes).with_versioned(
+            "kernel",
+            2,
+            Kernel(2),
         );
+        assert_eq!(s.versions().collect::<Vec<_>>(), vec![("kernel", 2), ("schemes", 3)]);
         assert_eq!(s.get::<Kernel>().map(|k| k.0), Some(2));
         // Same type under a new name: the old name goes.
         let s = s.with_versioned("geom", 5, Kernel(3));
-        assert_eq!(
-            s.versions().collect::<Vec<_>>(),
-            vec![("geom", 5), ("schemes", 3)]
-        );
+        assert_eq!(s.versions().collect::<Vec<_>>(), vec![("geom", 5), ("schemes", 3)]);
         // Unversioned replacement drops the entry.
         let s = s.with(Schemes);
         assert_eq!(s.versions().collect::<Vec<_>>(), vec![("geom", 5)]);

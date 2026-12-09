@@ -17,11 +17,7 @@ use sm_server::{Server, standard_with};
 use w3a_support::*;
 
 fn fixture(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sm-csgio/tests/fixtures/openmc")
-        .join(name)
-        .canonicalize()
-        .expect("fixture dir")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../sm-csgio/tests/fixtures/openmc").join(name).canonicalize().expect("fixture dir")
 }
 
 fn s(p: &Path) -> String {
@@ -121,7 +117,11 @@ fn the_pin_deck_gives_one_state_hash_in_process_cli_and_mcp() {
     };
     let (gs, ms) = (stage(&g), stage(&m));
     let r = srv
-        .call(Request::Apply { op: "model.import_openmc".into(), params: json!({"geometry": gs.clone(), "materials": ms.clone()}), version: None })
+        .call(Request::Apply {
+            op: "model.import_openmc".into(),
+            params: json!({"geometry": gs.clone(), "materials": ms.clone()}),
+            version: None,
+        })
         .expect("apply");
     let lib = r["state"].as_str().unwrap().to_owned();
     let h = srv.call(Request::Hash { at: None }).expect("hash");
@@ -140,11 +140,7 @@ fn the_pin_deck_gives_one_state_hash_in_process_cli_and_mcp() {
     let mut lines = mcp_init();
     lines.push(tool_call(2, "session_stage", json!({"path": g})));
     lines.push(tool_call(3, "session_stage", json!({"path": m})));
-    lines.push(tool_call(
-        4,
-        "model__import_openmc",
-        json!({"geometry": gs.clone(), "materials": ms.clone()}),
-    ));
+    lines.push(tool_call(4, "model__import_openmc", json!({"geometry": gs.clone(), "materials": ms.clone()})));
     lines.push(tool_call(5, "session_hash", json!({})));
     let rep = mcp_session(&[], &lines, Threads::Inherit, None).unwrap();
     let applied = tool_ok(&rep, 4).unwrap();

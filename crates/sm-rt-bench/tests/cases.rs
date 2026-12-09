@@ -23,9 +23,21 @@ fn case_hashes(case: Case, scale: &Scale, t: usize) -> Vec<String> {
 fn legacy_cases_equal_the_w3a_files() {
     // sha256 of sm-rt-capi/bench/expected_sha256.txt (200 000 rays), produced there by gen_case.py.
     let w3a = [
-        ("C1", "6b2e378f02c9d2f112f5ca47cf66f7eb7a7f546cc34c5811b591d136d877d2c4", "42f6c62bae567e93724d60fddd5e682b8307a932cc33b0e8dd4c533a94c66047"),
-        ("C2", "cd4171181096f065ef35c578020776cbc6fca4427d1e12339d29fc6b21db2b94", "a4bad00372dbb1d3200ed2c418cce0387579de684ad39c5772615493055adc54"),
-        ("C3", "de41d3385e45b7545bb13c226e68f12de488e0467b80608139da64af65438ef1", "93c78ca90f72004e4943b2de7a62be7f9cf931fbbbfee0968af45ba1afc39209"),
+        (
+            "C1",
+            "6b2e378f02c9d2f112f5ca47cf66f7eb7a7f546cc34c5811b591d136d877d2c4",
+            "42f6c62bae567e93724d60fddd5e682b8307a932cc33b0e8dd4c533a94c66047",
+        ),
+        (
+            "C2",
+            "cd4171181096f065ef35c578020776cbc6fca4427d1e12339d29fc6b21db2b94",
+            "a4bad00372dbb1d3200ed2c418cce0387579de684ad39c5772615493055adc54",
+        ),
+        (
+            "C3",
+            "de41d3385e45b7545bb13c226e68f12de488e0467b80608139da64af65438ef1",
+            "93c78ca90f72004e4943b2de7a62be7f9cf931fbbbfee0968af45ba1afc39209",
+        ),
     ];
     for (name, facets, rays) in w3a {
         let c = Legacy::parse(name).unwrap();
@@ -47,11 +59,37 @@ fn recorded_hashes_match_twice_and_across_thread_counts() {
             // Platform-independent files (C1-C3 and H1 facets, rays, tets) are blessed for every
             // platform and must match. The rest is blessed per os-arch: on a platform with no
             // blessed lines it is reported, not failed (blessing needs a run on that machine).
-            let independent: Vec<String> = data.files().unwrap().iter().map(|(n, _)| n.clone()).filter(|n| n != "smcase.json" && matches!(case, Case::C1 | Case::C2 | Case::C3 | Case::H1)).map(|n| format!("{}/{}/{n}", scale.name, case.name())).collect();
-            assert!(independent.iter().all(|k| !rep.unblessed.contains(k) && !rep.mismatched.contains(k)), "{} {}: platform-independent file unblessed: {:?}", scale.name, case.name(), rep.unblessed);
-            assert!(rep.matched >= independent.len().max(if blessed_here { 3 } else { 0 }), "{} {}: matched {}", scale.name, case.name(), rep.matched);
+            let independent: Vec<String> = data
+                .files()
+                .unwrap()
+                .iter()
+                .map(|(n, _)| n.clone())
+                .filter(|n| n != "smcase.json" && matches!(case, Case::C1 | Case::C2 | Case::C3 | Case::H1))
+                .map(|n| format!("{}/{}/{n}", scale.name, case.name()))
+                .collect();
+            assert!(
+                independent.iter().all(|k| !rep.unblessed.contains(k) && !rep.mismatched.contains(k)),
+                "{} {}: platform-independent file unblessed: {:?}",
+                scale.name,
+                case.name(),
+                rep.unblessed
+            );
+            assert!(
+                rep.matched >= independent.len().max(if blessed_here { 3 } else { 0 }),
+                "{} {}: matched {}",
+                scale.name,
+                case.name(),
+                rep.matched
+            );
             if blessed_here {
-                assert!(rep.unblessed.is_empty(), "{} {} has no recorded hash for {}: {:?} (bless with `smrt-bench gen --print`)", scale.name, case.name(), platform_tag(), rep.unblessed);
+                assert!(
+                    rep.unblessed.is_empty(),
+                    "{} {} has no recorded hash for {}: {:?} (bless with `smrt-bench gen --print`)",
+                    scale.name,
+                    case.name(),
+                    platform_tag(),
+                    rep.unblessed
+                );
             } else if !rep.unblessed.is_empty() {
                 eprintln!("note: no blessed hashes for {} ({} {}): {:?}", platform_tag(), scale.name, case.name(), rep.unblessed);
             }
@@ -94,10 +132,16 @@ fn polygon_area(n: usize, r: f64) -> f64 {
 }
 
 fn ring_count(f: &Facets, r: f64, z: f64) -> usize {
-    let mut ids: Vec<u32> = f.tris.iter().flatten().copied().filter(|&v| {
-        let p = f.verts[v as usize];
-        ((p[0] * p[0] + p[1] * p[1]).sqrt() - r).abs() < 1e-5 && (p[2] - z).abs() < 1e-9
-    }).collect();
+    let mut ids: Vec<u32> = f
+        .tris
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|&v| {
+            let p = f.verts[v as usize];
+            ((p[0] * p[0] + p[1] * p[1]).sqrt() - r).abs() < 1e-5 && (p[2] - z).abs() < 1e-9
+        })
+        .collect();
     ids.sort_unstable();
     ids.dedup();
     ids.len()
@@ -118,7 +162,11 @@ fn p1_facet_twin_respects_the_recorded_sag_and_is_watertight() {
         // Closed-form volumes of the inscribed polygons (n measured from the vertices) and the
         // divergence-theorem volumes of the soup agree: orientation and watertightness.
         let (nf, nc) = (ring_count(&d.facets, rf, 0.0), ring_count(&d.facets, rc, 0.0));
-        let (vf, vc_total, vw) = (twin::region_volume(&d.facets, 0), twin::region_volume(&d.facets, 0) + twin::region_volume(&d.facets, 1), twin::region_volume(&d.facets, 2));
+        let (vf, vc_total, vw) = (
+            twin::region_volume(&d.facets, 0),
+            twin::region_volume(&d.facets, 0) + twin::region_volume(&d.facets, 1),
+            twin::region_volume(&d.facets, 2),
+        );
         assert!(((vf - polygon_area(nf, rf) * h) / vf).abs() < 1e-5, "fuel {vf} vs polygon n={nf}");
         assert!(((vc_total - polygon_area(nc, rc) * h) / vc_total).abs() < 1e-5, "fuel+clad {vc_total} vs polygon n={nc}");
         let total = vf + (vc_total - vf) + vw;
@@ -187,7 +235,11 @@ fn h1_tets_are_positive_tile_the_cube_and_boxes_conform() {
     let t = d.tets.as_ref().unwrap();
     let vol = |m: &[[u32; 4]], i: usize| {
         let p: Vec<[f64; 3]> = m[i].iter().map(|&v| t.nodes[v as usize]).collect();
-        let (a, b, c) = ([p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]], [p[3][0] - p[0][0], p[3][1] - p[0][1], p[3][2] - p[0][2]]);
+        let (a, b, c) = (
+            [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]],
+            [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]],
+            [p[3][0] - p[0][0], p[3][1] - p[0][1], p[3][2] - p[0][2]],
+        );
         (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
     };
     let mut total = 0.0;
@@ -294,7 +346,9 @@ fn only_tiny_p1_lines_of_the_recorded_hashes_changed() {
     const BEFORE: &str = include_str!("expected_sha256.9ac71ca.txt");
     const NOW: &str = include_str!("../expected_sha256.txt");
     // Compare only the keys present in both files, so later blesses (new keys) do not break it.
-    let map = |t: &'static str| -> std::collections::BTreeMap<&'static str, &'static str> { t.lines().filter_map(|l| l.split_once("  ").map(|(h, k)| (k, h))).collect() };
+    let map = |t: &'static str| -> std::collections::BTreeMap<&'static str, &'static str> {
+        t.lines().filter_map(|l| l.split_once("  ").map(|(h, k)| (k, h))).collect()
+    };
     let (before, now) = (map(BEFORE), map(NOW));
     let mut changed = Vec::new();
     for (k, h) in &before {
@@ -316,8 +370,12 @@ fn only_tiny_p1_lines_of_the_recorded_hashes_changed() {
 /// `openmc-assembly-17x17` (the manifest is the source; this keeps the constants honest).
 #[test]
 fn the_a17_deck_hashes_are_the_manifest_values() {
-    let manifest = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/refcorpus/manifest.toml")).unwrap();
-    let entry = manifest.split("[[entry]]").find(|e| e.contains("id = \"openmc-assembly-17x17\"")).expect("the manifest lists openmc-assembly-17x17");
+    let manifest =
+        std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/refcorpus/manifest.toml")).unwrap();
+    let entry = manifest
+        .split("[[entry]]")
+        .find(|e| e.contains("id = \"openmc-assembly-17x17\""))
+        .expect("the manifest lists openmc-assembly-17x17");
     let sha_of = |file: &str| -> String {
         let after = entry.split(&format!("path = \"openmc-assembly-17x17/{file}\"")).nth(1).unwrap_or_else(|| panic!("no output {file}"));
         let line = after.lines().find(|l| l.starts_with("sha256")).unwrap();
@@ -408,7 +466,12 @@ fn a17_deck_chords_along_a_pin_row_equal_the_closed_form() {
     };
     t.trace(&mut st, &TraceOptions::default().with_max_dist(len), &mut sink, &mut sc).unwrap();
     let (rf, rg, rc) = (0.4096, 0.418, 0.475);
-    let want = [("UO2 3.1%", 17.0 * 2.0 * rf), ("Helium", 17.0 * 2.0 * (rg - rf)), ("Zircaloy", 17.0 * 2.0 * (rc - rg)), ("Borated water", len - 17.0 * 2.0 * rc)];
+    let want = [
+        ("UO2 3.1%", 17.0 * 2.0 * rf),
+        ("Helium", 17.0 * 2.0 * (rg - rf)),
+        ("Zircaloy", 17.0 * 2.0 * (rc - rg)),
+        ("Borated water", len - 17.0 * 2.0 * rc),
+    ];
     for (name, w) in want {
         let got = by_name.get(name).copied().unwrap_or(0.0);
         assert!((got - w).abs() < 1e-9 * len, "{name}: {got} against {w}");

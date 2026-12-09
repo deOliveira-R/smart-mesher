@@ -82,7 +82,10 @@ fn read_rays(path: &str) -> Rays {
     let n = u32::from_le_bytes(b[..4].try_into().expect("n")) as usize;
     assert!(b.len() == 4 + n * 48 + n * 4, "{path}: size does not match n = {n}");
     let f = |i: usize| f64::from_le_bytes(b[4 + 8 * i..12 + 8 * i].try_into().expect("f64"));
-    Rays { o: (0..n).map(|i| [f(6 * i), f(6 * i + 1), f(6 * i + 2)]).collect(), d: (0..n).map(|i| [f(6 * i + 3), f(6 * i + 4), f(6 * i + 5)]).collect() }
+    Rays {
+        o: (0..n).map(|i| [f(6 * i), f(6 * i + 1), f(6 * i + 2)]).collect(),
+        d: (0..n).map(|i| [f(6 * i + 3), f(6 * i + 4), f(6 * i + 5)]).collect(),
+    }
 }
 
 fn world(radii: &[f64]) -> Arc<dyn Tracker> {
@@ -96,7 +99,9 @@ fn rust_chunk(t: &dyn Tracker, r: &Rays, lo: usize, hi: usize) -> (u64, u64) {
     let (mut cross, mut lost) = (0u64, 0u64);
     let mut sc = Scratch::new();
     for i in lo..hi {
-        let Ok(mut st) = t.init_state(Point3::new(r.o[i][0], r.o[i][1], r.o[i][2]), Vector3::new(r.d[i][0], r.d[i][1], r.d[i][2]), None, &mut sc) else {
+        let Ok(mut st) =
+            t.init_state(Point3::new(r.o[i][0], r.o[i][1], r.o[i][2]), Vector3::new(r.d[i][0], r.d[i][1], r.d[i][2]), None, &mut sc)
+        else {
             lost += 1;
             continue;
         };
@@ -166,7 +171,10 @@ fn parallel(threads: usize, n: usize, f: impl Fn(usize, usize) -> (u64, u64) + S
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
     let chunk = 4096;
     pool.install(|| {
-        (0..n.div_ceil(chunk)).into_par_iter().map(|k| f(k * chunk, ((k + 1) * chunk).min(n))).reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+        (0..n.div_ceil(chunk))
+            .into_par_iter()
+            .map(|k| f(k * chunk, ((k + 1) * chunk).min(n)))
+            .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
     })
 }
 

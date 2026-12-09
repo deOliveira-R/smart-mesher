@@ -203,11 +203,20 @@ fn point_source_grades_exactly_on_a_box() {
         }
     }
     // Two sources: the smaller wins at each point.
-    let f2 = geo(&topo, &func("point", serde_json::json!({ "points": [[[0.0, 0.0, 0.0], 0.1], [[1.0, 0.0, 0.0], 0.02]], "grade": 0.2, "h_max": 1.0 })));
+    let f2 = geo(
+        &topo,
+        &func("point", serde_json::json!({ "points": [[[0.0, 0.0, 0.0], 0.1], [[1.0, 0.0, 0.0], 0.02]], "grade": 0.2, "h_max": 1.0 })),
+    );
     let p = Point3::new(0.9, 0.0, 0.0);
     assert!(rel(f2.size(p), 0.02 + 0.2 * 0.1) < 1e-15);
     // The wrapper form.
-    let w = geo(&topo, &func("grade", serde_json::json!({ "grade": g, "of": { "name": "point", "params": { "points": [[[0.2, 0.1, 0.0], h0]], "h_max": hm } } })));
+    let w = geo(
+        &topo,
+        &func(
+            "grade",
+            serde_json::json!({ "grade": g, "of": { "name": "point", "params": { "points": [[[0.2, 0.1, 0.0], h0]], "h_max": hm } } }),
+        ),
+    );
     assert_eq!(w.size(Point3::new(0.5, 0.5, 0.5)).to_bits(), f.size(Point3::new(0.5, 0.5, 0.5)).to_bits());
 }
 

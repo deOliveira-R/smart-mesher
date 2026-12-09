@@ -6,9 +6,9 @@ use common::py::{python, run_json, tmp};
 use common::*;
 use serde_json::Value;
 use sm_core::EntityKind;
-use sm_meshio::{VtuEncoding, VtuOptions, vtu_bytes};
 use sm_mesh_api::reference::hex_block;
 use sm_mesh_api::*;
+use sm_meshio::{VtuEncoding, VtuOptions, vtu_bytes};
 
 fn ints(v: &Value) -> Vec<i64> {
     v["values"].as_array().unwrap().iter().map(|x| x.as_i64().unwrap()).collect()
@@ -38,7 +38,8 @@ fn expected(m: &dyn MeshRead) -> (Vec<i64>, Vec<i64>, Vec<i64>, Vec<i64>) {
     for c in 0..m.cell_count() {
         let ci = CellIx::new(c);
         if m.cell_shape(ci) == CellShape::Polyhedron {
-            let mut vs: Vec<i64> = m.cell_faces(ci).iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|v| i64::from(v.0))).collect();
+            let mut vs: Vec<i64> =
+                m.cell_faces(ci).iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|v| i64::from(v.0))).collect();
             vs.sort_unstable();
             vs.dedup();
             conn.extend(&vs);
@@ -123,7 +124,8 @@ fn vtu_decodes_to_the_mesh_in_both_encodings() {
                 }
                 for c in 0..m.cell_count() {
                     let ci = CellIx::new(c);
-                    let (measure, key) = if m.dim() == MeshDim::Three { (cell_volume(&m, ci), "volume") } else { (cell_volume(&m, ci), "area") };
+                    let (measure, key) =
+                        if m.dim() == MeshDim::Three { (cell_volume(&m, ci), "volume") } else { (cell_volume(&m, ci), "area") };
                     let got = v[key][c].as_f64().unwrap();
                     // Planar-faced cells: VTK and the fan rule agree (to rounding).
                     if m.cell_shape(ci) != CellShape::Polyhedron || name != "dual_patch" {
@@ -492,7 +494,9 @@ fn volumes_from_vtu(m: &ReferenceMesh) -> (Vec<f64>, Vec<i32>, Vec<i32>) {
                 stream_at = end;
                 v
             }
-            12 => CellShape::Hex.local_faces().iter().map(|f| third_p0_sf(&f.iter().map(|i| corners[*i as usize]).collect::<Vec<_>>())).sum(),
+            12 => {
+                CellShape::Hex.local_faces().iter().map(|f| third_p0_sf(&f.iter().map(|i| corners[*i as usize]).collect::<Vec<_>>())).sum()
+            }
             t => panic!("unexpected VTK type {t}"),
         });
     }
@@ -522,13 +526,21 @@ fn polyhedra_decode_to_the_fixture_volumes() {
 
     // A hex stacked on the 7-face cube: the shared quad is a face of both, the hex comes second.
     let cube = split_face_cube().unwrap();
-    let mut pts: Vec<[f64; 3]> = (0..8).map(|i| {
-        let c = cube.mesh.point(i);
-        [c.x, c.y, c.z]
-    }).collect();
+    let mut pts: Vec<[f64; 3]> = (0..8)
+        .map(|i| {
+            let c = cube.mesh.point(i);
+            [c.x, c.y, c.z]
+        })
+        .collect();
     pts.extend([[0., 0., 2.], [1., 0., 2.], [1., 1., 2.], [0., 1., 2.]]);
-    let loops = vec![vec![0, 2, 1], vec![0, 3, 2], vec![4, 5, 6, 7], vec![0, 1, 5, 4], vec![1, 2, 6, 5], vec![2, 3, 7, 6], vec![3, 0, 4, 7]];
-    let stacked = build_mesh(&pts, &[CellSpec::Poly(loops), CellSpec::Template(CellShape::Hex, vec![4, 5, 6, 7, 8, 9, 10, 11])], &mut SerialAlloc::new()).unwrap();
+    let loops =
+        vec![vec![0, 2, 1], vec![0, 3, 2], vec![4, 5, 6, 7], vec![0, 1, 5, 4], vec![1, 2, 6, 5], vec![2, 3, 7, 6], vec![3, 0, 4, 7]];
+    let stacked = build_mesh(
+        &pts,
+        &[CellSpec::Poly(loops), CellSpec::Template(CellShape::Hex, vec![4, 5, 6, 7, 8, 9, 10, 11])],
+        &mut SerialAlloc::new(),
+    )
+    .unwrap();
     assert_eq!((stacked.cell_shape(CellIx(0)), stacked.cell_shape(CellIx(1))), (CellShape::Polyhedron, CellShape::Hex));
     assert_eq!(stacked.face_count() - (0..stacked.face_count()).filter(|f| stacked.is_boundary_face(FaceIx::new(*f))).count(), 1);
     assert_volumes("stacked", &stacked, &[1.0, 1.0]);

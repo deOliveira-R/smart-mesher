@@ -8,12 +8,7 @@ use sm_topo_api::fixtures::{brick, brick_with_void, with_op};
 use sm_topo_api::{CellComplex, Dim, OpId, TopologyView};
 
 fn faces_of(t: &CellComplex, v: EntityId) -> Vec<EntityId> {
-    let mut f: Vec<EntityId> = t
-        .boundary(v)
-        .iter()
-        .filter(|i| t.dim_of(i.cell) == Some(Dim::Face))
-        .map(|i| i.cell)
-        .collect();
+    let mut f: Vec<EntityId> = t.boundary(v).iter().filter(|i| t.dim_of(i.cell) == Some(Dim::Face)).map(|i| i.cell).collect();
     f.sort_unstable();
     f.dedup();
     f
@@ -22,10 +17,7 @@ fn faces_of(t: &CellComplex, v: EntityId) -> Vec<EntityId> {
 #[test]
 fn plain_brick_pairs_still_pass() {
     let mut t = CellComplex::new();
-    let b = with_op(&mut t, OpId(1), |t| {
-        brick(t, Point3::new(0.0, 0.0, 0.0), [1.0, 2.0, 3.0])
-    })
-    .unwrap();
+    let b = with_op(&mut t, OpId(1), |t| brick(t, Point3::new(0.0, 0.0, 0.0), [1.0, 2.0, 3.0])).unwrap();
     let members = [(b.volume, faces_of(&t, b.volume))];
     let ok = (0..6)
         .flat_map(|i| (i + 1..6).map(move |j| (i, j)))
@@ -37,16 +29,8 @@ fn plain_brick_pairs_still_pass() {
 #[test]
 fn cavity_brick_has_no_prism_pair() {
     let mut t = CellComplex::new();
-    let vb = with_op(&mut t, OpId(1), |t| {
-        brick_with_void(
-            t,
-            Point3::new(0.0, 0.0, 0.0),
-            [10.0; 3],
-            Point3::new(3.0, 3.0, 3.0),
-            [4.0; 3],
-        )
-    })
-    .unwrap();
+    let vb = with_op(&mut t, OpId(1), |t| brick_with_void(t, Point3::new(0.0, 0.0, 0.0), [10.0; 3], Point3::new(3.0, 3.0, 3.0), [4.0; 3]))
+        .unwrap();
     let members = [(vb.outer.volume, faces_of(&t, vb.outer.volume))];
     let all = &members[0].1;
     let mut reasons = Vec::new();
@@ -58,10 +42,7 @@ fn cavity_brick_has_no_prism_pair() {
             }
         }
     }
-    assert!(
-        reasons.iter().any(|r| r.contains("0 column coedges")),
-        "{reasons:?}"
-    );
+    assert!(reasons.iter().any(|r| r.contains("0 column coedges")), "{reasons:?}");
 }
 
 #[test]
@@ -81,11 +62,7 @@ fn hollow_cylinder_annulus_pair_is_valid() {
 fn through_hole_brick_has_exactly_the_annulus_pair() {
     let fx = sm_testkit::topo::instanced_core(1).unwrap();
     let t = &fx.complex;
-    let holed = *t
-        .cells(Dim::Volume)
-        .iter()
-        .find(|&&v| faces_of(t, v).len() == 7)
-        .expect("holed brick volume with 7 faces");
+    let holed = *t.cells(Dim::Volume).iter().find(|&&v| faces_of(t, v).len() == 7).expect("holed brick volume with 7 faces");
     let faces = faces_of(t, holed);
     let members = [(holed, faces.clone())];
     let n_edges = |f: EntityId| t.face_edges(f).len();
@@ -118,10 +95,7 @@ fn through_hole_brick_has_exactly_the_annulus_pair() {
                 continue;
             }
             opposite += 1;
-            let (_, why) = rejected
-                .iter()
-                .find(|((x, y), _)| (*x, *y) == (s, g) || (*x, *y) == (g, s))
-                .expect("side pair rejected");
+            let (_, why) = rejected.iter().find(|((x, y), _)| (*x, *y) == (s, g) || (*x, *y) == (g, s)).expect("side pair rejected");
             assert!(why.contains("0 column coedges"), "{why}");
         }
     }

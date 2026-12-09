@@ -3,12 +3,12 @@ mod common;
 use common::*;
 use sm_core::{Point3, Vector3};
 use sm_geom_api::MemoryStore;
-use sm_mesh_api::reference::hex_block;
 use sm_mesh_api::SerialAlloc;
+use sm_mesh_api::reference::hex_block;
 use sm_rt::MeshTrackerBuilder;
 use sm_rt_api::{
-    BoundarySpec, BrepInput, BuildInput, BuildOptions, CellId, ComponentId, ComponentKind, FaceId, InstancePolicy, RegionId, ResponseKind, RtError, Scratch, StepEnd, SurfaceRefine,
-    Tracker, TrackerBuilder, WorldSpec,
+    BoundarySpec, BrepInput, BuildInput, BuildOptions, CellId, ComponentId, ComponentKind, FaceId, InstancePolicy, RegionId, ResponseKind,
+    RtError, Scratch, StepEnd, SurfaceRefine, Tracker, TrackerBuilder, WorldSpec,
 };
 use sm_testkit::topo;
 
@@ -40,7 +40,9 @@ fn acc12_open_shell_is_a_build_error_with_located_issues() {
     f.back.pop();
     f.face.pop();
     match build(&f, &BuildOptions::default()) {
-        Err(RtError::Build(issues)) => assert!(issues.iter().all(|i| i.code == "facet.open_edge" && i.location.is_some() && i.gap.is_some())),
+        Err(RtError::Build(issues)) => {
+            assert!(issues.iter().all(|i| i.code == "facet.open_edge" && i.location.is_some() && i.gap.is_some()))
+        }
         other => panic!("{:?}", other.map(|_| ())),
     }
 }
@@ -55,7 +57,9 @@ fn acc12_query_errors_are_typed_and_leave_state_alone() {
     let t = tracker();
     let mut sc = Scratch::new();
     let ok = Point3::new(0.5, 0.5, 0.5);
-    for d in [Vector3::new(0.0, 0.0, 0.0), Vector3::new(2.0, 0.0, 0.0), Vector3::new(f64::NAN, 0.0, 0.0), Vector3::new(1.0 + 1e-6, 0.0, 0.0)] {
+    for d in
+        [Vector3::new(0.0, 0.0, 0.0), Vector3::new(2.0, 0.0, 0.0), Vector3::new(f64::NAN, 0.0, 0.0), Vector3::new(1.0 + 1e-6, 0.0, 0.0)]
+    {
         assert!(matches!(t.init_state(ok, d, None, &mut sc), Err(RtError::BadDirection { .. })), "{d:?}");
     }
     let unit = Vector3::new(1.0, 0.0, 0.0);

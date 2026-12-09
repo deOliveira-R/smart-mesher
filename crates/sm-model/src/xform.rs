@@ -28,11 +28,10 @@ use sm_core::{EntityId, EntityKind, Point3, Transform, Vector3};
 use sm_geom_api::{CurveDef, Interval, Line2, PCurve, SurfaceDef, Uv};
 use sm_layer_api::{LayerResultExt, MeshLayer, ModelLayer, TopoHost, commit_topology, topo_txn};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
-use sm_topo_api::{
-    Carrier, CellFlags, CoedgeKey, CurveCarrier, Dim, FaceUseSpec, Side, SurfaceCarrier, TopologyViewExt,
-};
+use sm_topo_api::{Carrier, CellFlags, CoedgeKey, CurveCarrier, Dim, FaceUseSpec, Side, SurfaceCarrier, TopologyViewExt};
 
-pub(crate) const OUTPUTS: &[OutputRole] = &[OutputRole::new("volumes", &[EntityKind::TopoVolume], Cardinality::Many, "The transformed volumes (they keep their ids).")];
+pub(crate) const OUTPUTS: &[OutputRole] =
+    &[OutputRole::new("volumes", &[EntityKind::TopoVolume], Cardinality::Many, "The transformed volumes (they keep their ids).")];
 
 /// Why a transform could not be applied.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -79,7 +78,13 @@ pub enum XformError {
 impl From<XformError> for OpError {
     fn from(e: XformError) -> Self {
         match e {
-            XformError::BadParam(_) | XformError::NeedExactlyOne(_) | XformError::Degenerate(_) | XformError::EmptySelection | XformError::Meshed(..) | XformError::Shared { .. } | XformError::SharedShape(_) => OpError::Invalid(e.to_string()),
+            XformError::BadParam(_)
+            | XformError::NeedExactlyOne(_)
+            | XformError::Degenerate(_)
+            | XformError::EmptySelection
+            | XformError::Meshed(..)
+            | XformError::Shared { .. }
+            | XformError::SharedShape(_) => OpError::Invalid(e.to_string()),
             _ => OpError::Failed(e.to_string()),
         }
     }
@@ -104,7 +109,8 @@ impl Xf {
     /// an overflowing intermediate.
     pub(crate) fn check_similarity(&self) -> Result<(), XformError> {
         let (m, s2) = (&self.t.m, self.scale * self.scale);
-        let finite = m.iter().flatten().all(|c| c.is_finite()) && self.t.t.x.is_finite() && self.t.t.y.is_finite() && self.t.t.z.is_finite();
+        let finite =
+            m.iter().flatten().all(|c| c.is_finite()) && self.t.t.x.is_finite() && self.t.t.y.is_finite() && self.t.t.z.is_finite();
         let mut ok = finite && s2.is_finite() && s2 > 0.0;
         if ok {
             for i in 0..3 {
@@ -116,12 +122,20 @@ impl Xf {
             }
             ok &= self.t.is_improper() == self.improper;
         }
-        if ok { Ok(()) } else { Err(XformError::Unsupported(format!("the transform is not a similarity of factor {:e} (linear part {m:?})", self.scale))) }
+        if ok {
+            Ok(())
+        } else {
+            Err(XformError::Unsupported(format!("the transform is not a similarity of factor {:e} (linear part {m:?})", self.scale)))
+        }
     }
 }
 
 pub(crate) fn finite_vec(name: &str, v: [f64; 3]) -> Result<Vector3, XformError> {
-    if v.iter().all(|c| c.is_finite()) { Ok(Vector3::new(v[0], v[1], v[2])) } else { Err(XformError::BadParam(format!("`{name}` must be finite, got {v:?}"))) }
+    if v.iter().all(|c| c.is_finite()) {
+        Ok(Vector3::new(v[0], v[1], v[2]))
+    } else {
+        Err(XformError::BadParam(format!("`{name}` must be finite, got {v:?}")))
+    }
 }
 
 /// A finite, non-zero direction, divided by its largest absolute component so that every
@@ -404,7 +418,9 @@ fn uv_map(old: &SurfaceDef, xf: &Xf) -> Option<UvMap> {
         SurfaceDef::Cylinder(_) => Some(UvMap { au: angle.0, bu: angle.1, av: s }),
         SurfaceDef::Sphere(_) | SurfaceDef::Torus(_) => Some(UvMap { au: angle.0, bu: angle.1, av: 1.0 }),
         // `v` is a length along the axis or a generator.
-        SurfaceDef::Cone(_) | SurfaceDef::EllipticCylinder(_) | SurfaceDef::EllipticCone(_) => Some(UvMap { au: angle.0, bu: angle.1, av: s }),
+        SurfaceDef::Cone(_) | SurfaceDef::EllipticCylinder(_) | SurfaceDef::EllipticCone(_) => {
+            Some(UvMap { au: angle.0, bu: angle.1, av: s })
+        }
         SurfaceDef::Nurbs(_) => Some(UvMap::IDENTITY),
         _ => None,
     }
@@ -414,7 +430,11 @@ fn map_pcurve(pc: &PCurve, m: &UvMap, c: f64) -> Result<PCurve, XformError> {
     Ok(match pc {
         PCurve::Line2(l) => {
             let o = m.point(l.origin);
-            PCurve::Line2(Line2 { origin: o, dir: Uv::new(m.au * l.dir.u / c, m.av * l.dir.v / c), range: Interval::new(l.range.lo * c, l.range.hi * c) })
+            PCurve::Line2(Line2 {
+                origin: o,
+                dir: Uv::new(m.au * l.dir.u / c, m.av * l.dir.v / c),
+                range: Interval::new(l.range.lo * c, l.range.hi * c),
+            })
         }
         PCurve::Polyline2(pts) => PCurve::Polyline2(pts.iter().map(|&p| m.point(p)).collect()),
         PCurve::Nurbs2(_) if m.is_identity() && c == 1.0 => pc.clone(),
@@ -464,8 +484,10 @@ pub(crate) fn transform_cells(topo: &mut dyn TopoHost, closure: &[EntityId], xf:
     }
 
     // Old definitions, before anything is replaced.
-    let old_curves: BTreeMap<EntityId, CurveDef> = curves.iter().filter_map(|&h| topo.shapes().curve_def(h).map(|d| (h, d.clone()))).collect();
-    let old_surfaces: BTreeMap<EntityId, SurfaceDef> = surfaces.iter().filter_map(|&h| topo.shapes().surface_def(h).map(|d| (h, d.clone()))).collect();
+    let old_curves: BTreeMap<EntityId, CurveDef> =
+        curves.iter().filter_map(|&h| topo.shapes().curve_def(h).map(|d| (h, d.clone()))).collect();
+    let old_surfaces: BTreeMap<EntityId, SurfaceDef> =
+        surfaces.iter().filter_map(|&h| topo.shapes().surface_def(h).map(|d| (h, d.clone()))).collect();
     // Parameter factor of an edge's curve: a line's parameter is arc length.
     let curve_factor = |h: EntityId| if matches!(old_curves.get(&h), Some(CurveDef::Line(_))) { xf.scale } else { 1.0 };
 
@@ -512,7 +534,9 @@ pub(crate) fn transform_cells(topo: &mut dyn TopoHost, closure: &[EntityId], xf:
                 Carrier::Curve(cc) => curve_factor(cc.curve),
                 _ => 1.0,
             };
-            let m = uv_map(old, xf).ok_or_else(|| XformError::Unsupported(format!("pcurves on a {} surface cannot be carried through this transform", surface_kind(old))))?;
+            let m = uv_map(old, xf).ok_or_else(|| {
+                XformError::Unsupported(format!("pcurves on a {} surface cannot be carried through this transform", surface_kind(old)))
+            })?;
             if m.is_identity() && c == 1.0 {
                 continue;
             }
@@ -568,7 +592,8 @@ fn surface_kind(d: &SurfaceDef) -> &'static str {
 /// surface (`Reversed` for planes and NURBS under an improper map, `Forward` for surfaces of
 /// revolution and implicit forms).
 fn reorient(topo: &mut dyn TopoHost, face: EntityId, change: &BTreeMap<EntityId, sm_geom_api::Sense>) -> Result<(), OpError> {
-    let mut uses: Vec<(EntityId, Side, u16)> = topo.coboundary(face).iter().filter(|i| i.cell.kind() == EntityKind::TopoVolume).map(|i| (i.cell, i.side, i.ring)).collect();
+    let mut uses: Vec<(EntityId, Side, u16)> =
+        topo.coboundary(face).iter().filter(|i| i.cell.kind() == EntityKind::TopoVolume).map(|i| (i.cell, i.side, i.ring)).collect();
     // `remove_face_use` re-applies the orientation rule, which would reverse a face left with a
     // lone `Right` use and so spoil the parity of our own reversal. Taking the right-hand uses
     // off first never leaves a lone one; the loop below guards that no hidden flip happened.

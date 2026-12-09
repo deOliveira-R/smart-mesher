@@ -39,36 +39,12 @@ fn columns(bp: &[Point3], layers: usize, f: impl Fn(usize, Point3) -> Point3) ->
     out
 }
 
-fn run(
-    bk: &[NodeKey],
-    bp: &[Point3],
-    cols: &[Point3],
-    layers: usize,
-    ik: &[NodeKey],
-    ip: &[Point3],
-    opts: PlaceOptions,
-) -> Vec<Point3> {
-    place_layers(
-        &Boundary {
-            keys: bk,
-            src: bp,
-            cols,
-            layers,
-        },
-        &Interior { keys: ik, pos: ip },
-        &opts,
-    )
-    .expect("place")
-    .positions
+fn run(bk: &[NodeKey], bp: &[Point3], cols: &[Point3], layers: usize, ik: &[NodeKey], ip: &[Point3], opts: PlaceOptions) -> Vec<Point3> {
+    place_layers(&Boundary { keys: bk, src: bp, cols, layers }, &Interior { keys: ik, pos: ip }, &opts).expect("place").positions
 }
 
 fn rot(l: usize, p: Point3) -> Point3 {
-    let g = Transform::rotation(
-        Point3::new(0.0, 0.0, 0.0),
-        Vector3::new(0.0, 0.0, 1.0),
-        0.2 * l as f64,
-    )
-    .expect("rz");
+    let g = Transform::rotation(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), 0.2 * l as f64).expect("rz");
     g.apply_point(p) + Vector3::new(0.0, 0.0, l as f64)
 }
 
@@ -82,19 +58,12 @@ fn a_uniform_boundary_residual_shifts_every_interior_node_by_exactly_r() {
     let shifted = columns(&bp, layers, |l, p| rot(l, p) + r);
     for placement in [Placement::Affine, Placement::Interpolate, Placement::Auto] {
         for support in [0usize, 5, 16] {
-            let opts = PlaceOptions {
-                placement,
-                shepard_power: 3.0,
-                support,
-            };
+            let opts = PlaceOptions { placement, shepard_power: 3.0, support };
             let a = run(&bk, &bp, &base, layers, &ik, &ip, opts);
             let b = run(&bk, &bp, &shifted, layers, &ik, &ip, opts);
             assert_eq!(a.len(), ik.len() * (layers - 1));
             for (p, q) in a.iter().zip(&b) {
-                assert!(
-                    (*q - *p - r).norm() < 1e-12,
-                    "{placement:?} support {support}: {p:?} {q:?}"
-                );
+                assert!((*q - *p - r).norm() < 1e-12, "{placement:?} support {support}: {p:?} {q:?}");
             }
         }
     }
@@ -112,19 +81,7 @@ fn an_interior_node_on_a_boundary_node_is_placed_on_its_column() {
         rot(l, p) + Vector3::new(0.0, 0.0, 0.05 * p.x * p.y)
     });
     for placement in [Placement::Affine, Placement::Interpolate] {
-        let out = run(
-            &bk,
-            &bp,
-            &cols,
-            layers,
-            &ik,
-            &ip,
-            PlaceOptions {
-                placement,
-                shepard_power: 3.0,
-                support: 8,
-            },
-        );
+        let out = run(&bk, &bp, &cols, layers, &ik, &ip, PlaceOptions { placement, shepard_power: 3.0, support: 8 });
         let last = ik.len() - 1;
         for l in 1..layers {
             let want = cols[3 * (layers + 1) + l];
@@ -139,42 +96,17 @@ fn interpolate_and_affine_agree_when_the_residual_is_zero() {
     let (bk, bp, ik, ip) = square();
     let layers = 5;
     // Pure translation per layer: no residual of either kind.
-    let cols = columns(&bp, layers, |l, p| {
-        p + Vector3::new(0.1 * l as f64, 0.0, l as f64)
-    });
-    let mk = |placement| PlaceOptions {
-        placement,
-        shepard_power: 3.0,
-        support: 16,
-    };
+    let cols = columns(&bp, layers, |l, p| p + Vector3::new(0.1 * l as f64, 0.0, l as f64));
+    let mk = |placement| PlaceOptions { placement, shepard_power: 3.0, support: 16 };
     let a = run(&bk, &bp, &cols, layers, &ik, &ip, mk(Placement::Affine));
-    let i = run(
-        &bk,
-        &bp,
-        &cols,
-        layers,
-        &ik,
-        &ip,
-        mk(Placement::Interpolate),
-    );
+    let i = run(&bk, &bp, &cols, layers, &ik, &ip, mk(Placement::Interpolate));
     for (p, q) in a.iter().zip(&i) {
         assert!((*p - *q).norm() < 1e-12);
     }
     // The translation fast path: x + d (bit-exact for lattice displacements, see the brick tests).
-    let placed = place_layers(
-        &Boundary {
-            keys: &bk,
-            src: &bp,
-            cols: &cols,
-            layers,
-        },
-        &Interior {
-            keys: &ik,
-            pos: &ip,
-        },
-        &mk(Placement::Auto),
-    )
-    .expect("place");
+    let placed =
+        place_layers(&Boundary { keys: &bk, src: &bp, cols: &cols, layers }, &Interior { keys: &ik, pos: &ip }, &mk(Placement::Auto))
+            .expect("place");
     assert!(placed.modes.iter().all(|m| *m == LayerMode::Translation));
     for (n, x) in ip.iter().enumerate() {
         for l in 1..layers {
@@ -189,19 +121,7 @@ fn a_rigid_motion_is_reproduced_by_the_affine_part_alone() {
     let (bk, bp, ik, ip) = square();
     let layers = 4;
     let cols = columns(&bp, layers, rot);
-    let out = run(
-        &bk,
-        &bp,
-        &cols,
-        layers,
-        &ik,
-        &ip,
-        PlaceOptions {
-            placement: Placement::Auto,
-            shepard_power: 3.0,
-            support: 16,
-        },
-    );
+    let out = run(&bk, &bp, &cols, layers, &ik, &ip, PlaceOptions { placement: Placement::Auto, shepard_power: 3.0, support: 16 });
     for (n, x) in ip.iter().enumerate() {
         for l in 1..layers {
             let want = rot(l, *x);
@@ -225,13 +145,7 @@ fn ties_are_broken_by_node_key_and_input_order_does_not_matter() {
         Point3::new(-5.0, -5.0, 0.0),
     ];
     let keys: Vec<NodeKey> = (0..pts.len() as u32).map(key).collect();
-    let delta = |j: usize| {
-        Vector3::new(
-            0.1 * (j + 1) as f64,
-            -0.03 * (j * j) as f64,
-            0.5 + 0.01 * j as f64,
-        )
-    };
+    let delta = |j: usize| Vector3::new(0.1 * (j + 1) as f64, -0.03 * (j * j) as f64, 0.5 + 0.01 * j as f64);
     let layers = 2;
     let cols = columns(&pts, layers, |_, p| p);
     // Per-node displacements (non-uniform, so no fast path).
@@ -242,11 +156,7 @@ fn ties_are_broken_by_node_key_and_input_order_does_not_matter() {
     }
     let ik = [key(99)];
     let ip = [Point3::new(0.0, 0.0, 0.0)];
-    let opts = PlaceOptions {
-        placement: Placement::Interpolate,
-        shepard_power: 3.0,
-        support: 2,
-    };
+    let opts = PlaceOptions { placement: Placement::Interpolate, shepard_power: 3.0, support: 2 };
     let base = run(&keys, &pts, &cols, layers, &ik, &ip, opts);
     // The two nearest by (distance, key) are nodes 0 and 1 with equal weights.
     let want = ip[0] + (delta(0) + delta(1)) * 0.5;
@@ -266,10 +176,7 @@ fn ties_are_broken_by_node_key_and_input_order_does_not_matter() {
         }
         let out = run(&k2, &p2, &c2, layers, &ik, &ip, opts);
         for (a, b) in base.iter().zip(&out) {
-            assert_eq!(
-                (a.x.to_bits(), a.y.to_bits(), a.z.to_bits()),
-                (b.x.to_bits(), b.y.to_bits(), b.z.to_bits())
-            );
+            assert_eq!((a.x.to_bits(), a.y.to_bits(), a.z.to_bits()), (b.x.to_bits(), b.y.to_bits(), b.z.to_bits()));
         }
     }
 }
@@ -279,24 +186,13 @@ fn ties_are_broken_by_node_key_and_input_order_does_not_matter() {
 fn the_grid_neighbour_search_matches_a_dense_reference() {
     let mut rng = Rng(99);
     let nb = 60;
-    let bp: Vec<Point3> = (0..nb)
-        .map(|_| Point3::new(rng.range(0.0, 10.0), rng.range(0.0, 10.0), 0.0))
-        .collect();
+    let bp: Vec<Point3> = (0..nb).map(|_| Point3::new(rng.range(0.0, 10.0), rng.range(0.0, 10.0), 0.0)).collect();
     let bk: Vec<NodeKey> = (0..nb as u32).map(key).collect();
-    let ip: Vec<Point3> = (0..40)
-        .map(|_| Point3::new(rng.range(1.0, 9.0), rng.range(1.0, 9.0), 0.0))
-        .collect();
+    let ip: Vec<Point3> = (0..40).map(|_| Point3::new(rng.range(1.0, 9.0), rng.range(1.0, 9.0), 0.0)).collect();
     let ik: Vec<NodeKey> = (0..40u32).map(|i| key(1000 + i)).collect();
     let layers = 2;
-    let disp: Vec<Vector3> = (0..nb)
-        .map(|_| {
-            Vector3::new(
-                rng.range(-0.2, 0.2),
-                rng.range(-0.2, 0.2),
-                1.0 + rng.range(-0.1, 0.1),
-            )
-        })
-        .collect();
+    let disp: Vec<Vector3> =
+        (0..nb).map(|_| Vector3::new(rng.range(-0.2, 0.2), rng.range(-0.2, 0.2), 1.0 + rng.range(-0.1, 0.1))).collect();
     let cols = {
         let mut c = Vec::new();
         for (p, d) in bp.iter().zip(&disp) {
@@ -305,25 +201,9 @@ fn the_grid_neighbour_search_matches_a_dense_reference() {
         c
     };
     let (support, power) = (7usize, 2.5);
-    let out = run(
-        &bk,
-        &bp,
-        &cols,
-        layers,
-        &ik,
-        &ip,
-        PlaceOptions {
-            placement: Placement::Interpolate,
-            shepard_power: power,
-            support,
-        },
-    );
+    let out = run(&bk, &bp, &cols, layers, &ik, &ip, PlaceOptions { placement: Placement::Interpolate, shepard_power: power, support });
     for (n, x) in ip.iter().enumerate() {
-        let mut d: Vec<(f64, usize)> = bp
-            .iter()
-            .enumerate()
-            .map(|(j, p)| ((*p - *x).norm().powi(2), j))
-            .collect();
+        let mut d: Vec<(f64, usize)> = bp.iter().enumerate().map(|(j, p)| ((*p - *x).norm().powi(2), j)).collect();
         d.sort_by(|a, b| a.partial_cmp(b).expect("finite"));
         d.truncate(support);
         let ws: Vec<f64> = d.iter().map(|(d2, _)| d2.powf(-0.5 * power)).collect();
@@ -345,24 +225,12 @@ fn shepard_weights_stay_finite_for_tiny_and_huge_geometry() {
         let bp: Vec<Point3> = bp.iter().map(sc).collect();
         let ip: Vec<Point3> = ip.iter().map(sc).collect();
         let layers = 2;
-        let cols = columns(&bp, layers, |l, p| {
-            p + Vector3::new(0.0, 0.0, l as f64 * scale)
-        });
-        let opts = PlaceOptions {
-            placement: Placement::Interpolate,
-            shepard_power: 3.0,
-            support: 0,
-        };
+        let cols = columns(&bp, layers, |l, p| p + Vector3::new(0.0, 0.0, l as f64 * scale));
+        let opts = PlaceOptions { placement: Placement::Interpolate, shepard_power: 3.0, support: 0 };
         let out = run(&bk, &bp, &cols, layers, &ik, &ip, opts);
         for (n, p) in out.iter().enumerate() {
-            assert!(
-                p.x.is_finite() && p.y.is_finite() && p.z.is_finite(),
-                "scale {scale}: {p:?}"
-            );
-            assert!(
-                (p.z - scale).abs() <= 1e-12 * scale,
-                "scale {scale} node {n}: {p:?}"
-            );
+            assert!(p.x.is_finite() && p.y.is_finite() && p.z.is_finite(), "scale {scale}: {p:?}");
+            assert!((p.z - scale).abs() <= 1e-12 * scale, "scale {scale} node {n}: {p:?}");
         }
     }
 }
@@ -372,16 +240,8 @@ fn inconsistent_input_is_an_error() {
     let (bk, bp, ik, ip) = square();
     let cols = columns(&bp, 2, |_, p| p);
     let bad = place_layers(
-        &Boundary {
-            keys: &bk,
-            src: &bp,
-            cols: &cols[1..],
-            layers: 2,
-        },
-        &Interior {
-            keys: &ik,
-            pos: &ip,
-        },
+        &Boundary { keys: &bk, src: &bp, cols: &cols[1..], layers: 2 },
+        &Interior { keys: &ik, pos: &ip },
         &PlaceOptions::default(),
     );
     assert!(bad.is_err());
@@ -390,16 +250,8 @@ fn inconsistent_input_is_an_error() {
     let c2 = columns(&two, 2, |_, p| p);
     assert!(
         place_layers(
-            &Boundary {
-                keys: &dup,
-                src: &two,
-                cols: &c2,
-                layers: 2
-            },
-            &Interior {
-                keys: &ik,
-                pos: &ip
-            },
+            &Boundary { keys: &dup, src: &two, cols: &c2, layers: 2 },
+            &Interior { keys: &ik, pos: &ip },
             &PlaceOptions::default(),
         )
         .is_err()

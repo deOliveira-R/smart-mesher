@@ -1,9 +1,7 @@
 //! Construction: Hilbert-ordered Bowyer-Watson insertion with ghost triangles, plus the cavity
 //! machinery that refinement reuses (with constrained edges as walls).
 
-use super::{
-    C_NONE, Cdt, DEAD, GHOST, NONE, Pslg, SegmentKind, TriError,
-};
+use super::{C_NONE, Cdt, DEAD, GHOST, NONE, Pslg, SegmentKind, TriError};
 use sm_math::Sign;
 use sm_math::predicates::{in_exact_range, incircle};
 use std::collections::BTreeMap;
@@ -75,27 +73,17 @@ pub(super) fn hilbert_order(pts: &[[f64; 2]]) -> Vec<u32> {
         }
     }
     let ext = (hi[0] - lo[0]).max(hi[1] - lo[1]);
-    let scale = if ext > 0.0 && ext.is_finite() {
-        crate::util::pow2_ceil(ext)
-    } else {
-        1.0
-    };
+    let scale = if ext > 0.0 && ext.is_finite() { crate::util::pow2_ceil(ext) } else { 1.0 };
     let grid = (1u64 << BITS) as f64;
     let max = (1u64 << BITS) - 1;
     let q = |v: f64, l: f64| -> u64 { (((v - l) / scale * grid).floor() as u64).min(max) };
-    let mut keyed: Vec<(u128, u32)> = pts
-        .iter()
-        .enumerate()
-        .map(|(i, p)| (hilbert_index(q(p[0], lo[0]), q(p[1], lo[1]), BITS), i as u32))
-        .collect();
+    let mut keyed: Vec<(u128, u32)> =
+        pts.iter().enumerate().map(|(i, p)| (hilbert_index(q(p[0], lo[0]), q(p[1], lo[1]), BITS), i as u32)).collect();
     // Ties of the quantized index break by exact coordinates (total order), then by id, so the
     // order is a function of the coordinates alone.
     keyed.sort_unstable_by(|a, b| {
         let (p, r) = (pts[a.1 as usize], pts[b.1 as usize]);
-        a.0.cmp(&b.0)
-            .then(p[0].total_cmp(&r[0]))
-            .then(p[1].total_cmp(&r[1]))
-            .then(a.1.cmp(&b.1))
+        a.0.cmp(&b.0).then(p[0].total_cmp(&r[0])).then(p[1].total_cmp(&r[1])).then(a.1.cmp(&b.1))
     });
     keyed.into_iter().map(|(_, i)| i).collect()
 }
@@ -140,17 +128,13 @@ impl Cdt {
             return Err(TriError::BadInput("too many points".into()));
         }
         for (i, p) in input.points.iter().enumerate() {
-            if !(p[0].is_finite() && p[1].is_finite() && in_exact_range(p[0]) && in_exact_range(p[1]))
-            {
+            if !(p[0].is_finite() && p[1].is_finite() && in_exact_range(p[0]) && in_exact_range(p[1])) {
                 return Err(TriError::OutOfRange { point: i as u32 });
             }
         }
         for (i, s) in input.segments.iter().enumerate() {
             if s.a as usize >= n || s.b as usize >= n || s.a == s.b {
-                return Err(TriError::BadInput(format!(
-                    "segment {i} ({}, {}) is degenerate or out of range",
-                    s.a, s.b
-                )));
+                return Err(TriError::BadInput(format!("segment {i} ({}, {}) is degenerate or out of range", s.a, s.b)));
             }
         }
         if n < 3 {
@@ -164,19 +148,14 @@ impl Cdt {
         let mut c = Cdt::empty(input.points.clone());
         let (p0, p1) = (order[0], order[1]);
         if c.p(p0) == c.p(p1) {
-            return Err(TriError::DuplicatePoint {
-                a: p0.min(p1),
-                b: p0.max(p1),
-            });
+            return Err(TriError::DuplicatePoint { a: p0.min(p1), b: p0.max(p1) });
         }
         let mut k = 2;
         while k < n && c.orient(p0, p1, c.p(order[k])) == Sign::Zero {
             k += 1;
         }
         if k == n {
-            return Err(TriError::Degenerate(
-                "all points are collinear".into(),
-            ));
+            return Err(TriError::Degenerate("all points are collinear".into()));
         }
         let pk = order[k];
         c.seed(p0, p1, pk);
@@ -193,11 +172,7 @@ impl Cdt {
 
     /// The first triangle and its three ghosts.
     fn seed(&mut self, a: u32, b: u32, c: u32) {
-        let (a, b) = if self.orient(a, b, self.p(c)) == Sign::Positive {
-            (a, b)
-        } else {
-            (b, a)
-        };
+        let (a, b) = if self.orient(a, b, self.p(c)) == Sign::Positive { (a, b) } else { (b, a) };
         let t = self.alloc_tri([a, b, c], [NONE; 3], [C_NONE; 3]);
         // Ghost of the real edge x -> y is (y, x, GHOST); real edge i is opposite vertex i.
         let verts = [a, b, c];
@@ -321,9 +296,7 @@ impl Cdt {
                 if self.ghost_covers(v[0], v[1], p) {
                     return Some(t);
                 }
-            } else if (0..3).all(|k| {
-                self.orient(v[(k + 1) % 3], v[(k + 2) % 3], p) != Sign::Negative
-            }) {
+            } else if (0..3).all(|k| self.orient(v[(k + 1) % 3], v[(k + 2) % 3], p) != Sign::Negative) {
                 return Some(t);
             }
         }
@@ -372,13 +345,7 @@ impl Cdt {
                         2
                     }
                 };
-                bnd.push(Bnd {
-                    a: tv[(i + 1) % 3],
-                    b: tv[(i + 2) % 3],
-                    out_t: n,
-                    out_i,
-                    code: c,
-                });
+                bnd.push(Bnd { a: tv[(i + 1) % 3], b: tv[(i + 2) % 3], out_t: n, out_i, code: c });
             }
         }
         self.scratch.cav = cav;
@@ -490,18 +457,13 @@ impl Cdt {
         if tv[2] != GHOST {
             for w in tv {
                 if self.p(w) == p {
-                    return Err(TriError::DuplicatePoint {
-                        a: w.min(v),
-                        b: w.max(v),
-                    });
+                    return Err(TriError::DuplicatePoint { a: w.min(v), b: w.max(v) });
                 }
             }
         }
         self.build_cavity(p, t0, false);
         if self.check_cavity(p, false).is_err() {
-            return Err(TriError::Degenerate(
-                "insertion produced a non-positive triangle".into(),
-            ));
+            return Err(TriError::Degenerate("insertion produced a non-positive triangle".into()));
         }
         self.apply_cavity(v);
         Ok(())

@@ -5,11 +5,12 @@
 //! fitting), and the shared size guard `create`.
 
 use core::f64::consts::TAU;
+use sm_fmath::FMath;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, Point3, Vector3};
-use sm_geom_api::{Circle, CurveDef, Cone, Ellipse, EllipticCone, EllipticCylinder, Frame, Interval, Line, Plane, SurfaceDef, Torus};
+use sm_geom_api::{Circle, Cone, CurveDef, Ellipse, EllipticCone, EllipticCylinder, Frame, Interval, Line, Plane, SurfaceDef, Torus};
 use sm_layer_api::{LayerError, TopoHost};
 use sm_op_api::{ApplyCtx, OpError, OutputRole, TypedOp};
 use sm_topo_api::{CellFlags, CoedgeKey, CoedgeSpec, CurveCarrier, FaceUseSpec, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier};
@@ -102,10 +103,12 @@ impl TypedOp for CreateFrustum {
         span("radius", c.x - ax, c.x + ax)?;
         span("minor", c.y - by, c.y + by)?;
         if t != r {
-            let slant = (r - t).hypot(h);
-            let half = (r - t).abs().atan2(h);
+            let slant = (r - t).fm_hypot(h);
+            let half = (r - t).abs().fm_atan2(h);
             if !slant.is_finite() || !(half > 0.0 && half < core::f64::consts::FRAC_PI_2) {
-                return Err(OpError::Invalid(format!("`radius` {r:e} and `top` {t:e} differ too little (or too much) against `height` {h:e}")));
+                return Err(OpError::Invalid(format!(
+                    "`radius` {r:e} and `top` {t:e} differ too little (or too much) against `height` {h:e}"
+                )));
             }
         }
         let mut smallest = h.min(2.0 * r).min(2.0 * b);
@@ -115,11 +118,7 @@ impl TypedOp for CreateFrustum {
         let sec = Section { r, b, t, top_y };
         create(ctx, smallest, |topo| {
             let base = Point3::new(c.x, c.y, lo);
-            if t == r && b == r {
-                build_cylinder(topo, base, r, h)
-            } else {
-                build_frustum(topo, base, h, &sec)
-            }
+            if t == r && b == r { build_cylinder(topo, base, r, h) } else { build_frustum(topo, base, h, &sec) }
         })
     }
 }
@@ -150,16 +149,26 @@ fn build_frustum(topo: &mut dyn TopoHost, base: Point3, h: f64, s: &Section) -> 
     let (a_big, b_big, a_small, b_small) = if bottom_big { (s.r, s.b, s.t, s.top_y) } else { (s.t, s.top_y, s.r, s.b) };
     let frame = Frame::from_zx(big_c, zdir, x)?;
     let da = a_big - a_small;
-    let slant = da.hypot(h);
-    let half = da.atan2(h);
+    let slant = da.fm_hypot(h);
+    let half = da.fm_atan2(h);
     let circular = a_big == b_big;
-    let lateral = if circular { SurfaceDef::Cone(Cone::new(frame, a_big, half)?) } else { SurfaceDef::EllipticCone(EllipticCone::new(frame, a_big, b_big, half)?) };
+    let lateral = if circular {
+        SurfaceDef::Cone(Cone::new(frame, a_big, half)?)
+    } else {
+        SurfaceDef::EllipticCone(EllipticCone::new(frame, a_big, b_big, half)?)
+    };
     let apex = a_small == 0.0;
     let big_end = Frame::from_zx(big_c, zdir, x)?;
     let big_pt = Point3::new(big_c.x + a_big, big_c.y, big_c.z);
     let small_pt = Point3::new(small_c.x + a_small, small_c.y, small_c.z);
     let gen_dir = small_pt - big_pt;
-    let lateral_uv = |topo: &mut dyn TopoHost, face: EntityId, e_big: EntityId, e_seam: EntityId, e_small: EntityId, apex_v: Option<f64>| -> Result<(), LayerError> {
+    let lateral_uv = |topo: &mut dyn TopoHost,
+                      face: EntityId,
+                      e_big: EntityId,
+                      e_seam: EntityId,
+                      e_small: EntityId,
+                      apex_v: Option<f64>|
+     -> Result<(), LayerError> {
         let key = |edge, side| CoedgeKey { face, edge, side };
         let sl = Interval::new(0.0, slant);
         topo.set_pcurve(key(e_seam, Side::Right), Some(line2((TAU, 0.0), (0.0, -1.0), sl)))?;
@@ -197,7 +206,8 @@ fn build_frustum(topo: &mut dyn TopoHost, base: Point3, h: f64, s: &Section) -> 
         let f_big = topo.make_face(&[&[CoedgeSpec { edge: e_big, sense: F }]], Some(SurfaceCarrier { surface: s_disc, sense: F }))?;
         let (volume, body) = close_solid(topo, &[f_lat, f_big])?;
         // World order: bottom first.
-        let (vertices, edges) = if bottom_big { (vec![vb, vs], vec![e_big, e_seam, e_small]) } else { (vec![vs, vb], vec![e_big, e_seam, e_small]) };
+        let (vertices, edges) =
+            if bottom_big { (vec![vb, vs], vec![e_big, e_seam, e_small]) } else { (vec![vs, vb], vec![e_big, e_seam, e_small]) };
         return Ok(Built { body, volume, faces: vec![f_lat, f_big], edges, vertices });
     }
     let vb = topo.make_vertex(big_pt)?;
@@ -222,7 +232,8 @@ fn build_frustum(topo: &mut dyn TopoHost, base: Point3, h: f64, s: &Section) -> 
     ];
     let f_lat = topo.make_face(&[&loop_lat], Some(SurfaceCarrier { surface: s_lat, sense: F }))?;
     lateral_uv(topo, f_lat, e_big, e_seam, e_small, None)?;
-    let (f_bottom, f_top, e_bottom, e_top, v_bottom, v_top) = if bottom_big { (f_big, f_small, e_big, e_small, vb, vs) } else { (f_small, f_big, e_small, e_big, vs, vb) };
+    let (f_bottom, f_top, e_bottom, e_top, v_bottom, v_top) =
+        if bottom_big { (f_big, f_small, e_big, e_small, vb, vs) } else { (f_small, f_big, e_small, e_big, vs, vb) };
     let (volume, body) = close_solid(topo, &[f_bottom, f_top, f_lat])?;
     Ok(Built { body, volume, faces: vec![f_bottom, f_top, f_lat], edges: vec![e_bottom, e_top, e_seam], vertices: vec![v_bottom, v_top] })
 }
@@ -247,7 +258,12 @@ fn build_elliptic_cylinder(topo: &mut dyn TopoHost, base: Point3, a: f64, b: f64
     let s_lat = surface(topo, SurfaceDef::EllipticCylinder(EllipticCylinder::new(Frame::at(base), a, b)?))?;
     let f_bot = topo.make_face(&[&[CoedgeSpec { edge: e_bot, sense: R }]], Some(SurfaceCarrier { surface: s_bot, sense: F }))?;
     let f_top = topo.make_face(&[&[CoedgeSpec { edge: e_top, sense: F }]], Some(SurfaceCarrier { surface: s_top, sense: F }))?;
-    let lateral = [CoedgeSpec { edge: e_bot, sense: F }, CoedgeSpec { edge: e_seam, sense: F }, CoedgeSpec { edge: e_top, sense: R }, CoedgeSpec { edge: e_seam, sense: R }];
+    let lateral = [
+        CoedgeSpec { edge: e_bot, sense: F },
+        CoedgeSpec { edge: e_seam, sense: F },
+        CoedgeSpec { edge: e_top, sense: R },
+        CoedgeSpec { edge: e_seam, sense: R },
+    ];
     let f_lat = topo.make_face(&[&lateral], Some(SurfaceCarrier { surface: s_lat, sense: F }))?;
     let key = |edge, side| CoedgeKey { face: f_lat, edge, side };
     let hr = Interval::new(0.0, h);
@@ -266,7 +282,7 @@ fn cos_sin(i: u32, n: u32) -> (f64, f64) {
     if (4 * u64::from(i)) % u64::from(n) == 0 {
         return [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][(4 * u64::from(i) / u64::from(n)) as usize % 4];
     }
-    let (s, c) = (TAU * f64::from(i) / f64::from(n)).sin_cos();
+    let (s, c) = (TAU * f64::from(i) / f64::from(n)).fm_sin_cos();
     (c, s)
 }
 
@@ -343,7 +359,12 @@ fn build_polygonal(topo: &mut dyn TopoHost, n: usize, c: Point3, h: f64, ring0: 
             )
         } else {
             (
-                vec![CoedgeSpec { edge: eb[i], sense: F }, CoedgeSpec { edge: ev[j], sense: F }, CoedgeSpec { edge: et[i], sense: R }, CoedgeSpec { edge: ev[i], sense: R }],
+                vec![
+                    CoedgeSpec { edge: eb[i], sense: F },
+                    CoedgeSpec { edge: ev[j], sense: F },
+                    CoedgeSpec { edge: et[i], sense: R },
+                    CoedgeSpec { edge: ev[i], sense: R },
+                ],
                 vec![pb[i], pb[j], pt[j], pt[i]],
             )
         };
@@ -366,7 +387,7 @@ fn shortest_edge(n: usize, c: Point3, h: f64, ring0: f64, ring1: f64, ratio: f64
     };
     let side = |rad: f64| {
         let (a, b) = (p(rad, 0), p(rad, 1));
-        (a.0 - b.0).hypot(a.1 - b.1)
+        (a.0 - b.0).fm_hypot(a.1 - b.1)
     };
     let _ = c;
     let mut m = h.min(side(ring0));
@@ -376,7 +397,7 @@ fn shortest_edge(n: usize, c: Point3, h: f64, ring0: f64, ring1: f64, ratio: f64
     // Lateral edges: vertex 0 to its top counterpart.
     let top = if ring1 > 0.0 { p(ring1, 0) } else { (0.0, 0.0) };
     let b0 = p(ring0, 0);
-    m.min((b0.0 - top.0).hypot(b0.1 - top.1).hypot(h))
+    m.min((b0.0 - top.0).fm_hypot(b0.1 - top.1).fm_hypot(h))
 }
 
 /// `model.create_prism`: a regular `sides`-gon prism about the z axis through `center`.
@@ -451,7 +472,15 @@ impl TypedOp for CreatePyramid {
     }
 }
 
-fn polygonal(ctx: &mut ApplyCtx<'_>, height: f64, sides: u32, radius: f64, top: f64, minor: Option<f64>, center: Option<[f64; 3]>) -> Result<(), OpError> {
+fn polygonal(
+    ctx: &mut ApplyCtx<'_>,
+    height: f64,
+    sides: u32,
+    radius: f64,
+    top: f64,
+    minor: Option<f64>,
+    center: Option<[f64; 3]>,
+) -> Result<(), OpError> {
     let n = sides_of(sides)?;
     let h = positive("height", height)?;
     let r = positive("radius", radius)?;
@@ -517,7 +546,10 @@ fn build_torus(topo: &mut dyn TopoHost, c: Point3, major: f64, minor: f64) -> Re
     let x = Vector3::new(1.0, 0.0, 0.0);
     let c_u = curve(topo, CurveDef::Circle(Circle::new(Frame::at(c), major + minor)?))?;
     // Meridian circle: x = R + r cos v, z = r sin v (normal -y so the angle runs from +x to +z).
-    let c_v = curve(topo, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(c.x + major, c.y, c.z), Vector3::new(0.0, -1.0, 0.0), x)?, minor)?))?;
+    let c_v = curve(
+        topo,
+        CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(c.x + major, c.y, c.z), Vector3::new(0.0, -1.0, 0.0), x)?, minor)?),
+    )?;
     let e_u = topo.make_edge(v, v, Some(CurveCarrier { curve: c_u, range: full(), sense: F }))?;
     let e_v = topo.make_edge(v, v, Some(CurveCarrier { curve: c_v, range: full(), sense: F }))?;
     let surf = surface(topo, SurfaceDef::Torus(surface_def))?;

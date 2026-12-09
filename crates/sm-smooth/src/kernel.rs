@@ -1,11 +1,12 @@
 //! Per-node kernels: cell evaluation, the guard, projection and the update rules.
 
-use smallvec::SmallVec;
 use sm_core::Point3;
+use sm_fmath::FMath;
 use sm_geom_api::Uv;
 use sm_mesh_api::FaceNormals;
 use sm_quality::{Context, Metric, eval};
 use sm_topo_api::PointClass;
+use smallvec::SmallVec;
 
 use crate::normals::CarrierNormals;
 use crate::prep::{Geo, Mode, PLANAR_TOL, Prep, V, planar_dev};
@@ -94,10 +95,7 @@ impl Kernel<'_, '_> {
     fn sj_vol(&self, c: usize, pts: &[V]) -> (f64, f64) {
         let cx = self.ctx(c, pts);
         let s = self.prep.shape[c];
-        (
-            eval(Metric::ScaledJacobian, s, pts, &cx).unwrap_or(f64::NAN),
-            eval(Metric::Volume, s, pts, &cx).unwrap_or(f64::NAN),
-        )
+        (eval(Metric::ScaledJacobian, s, pts, &cx).unwrap_or(f64::NAN), eval(Metric::Volume, s, pts, &cx).unwrap_or(f64::NAN))
     }
 
     /// The guard predicate for one cell.
@@ -141,11 +139,7 @@ impl Kernel<'_, '_> {
     /// The cache for the positions `pos` (template cells; others hold NaN).
     pub fn init_cache(&self, pos: &[V]) -> CellCache {
         use rayon::prelude::*;
-        let m = (0..self.prep.shape.len())
-            .into_par_iter()
-            .with_min_len(256)
-            .map(|c| self.cell_metrics(c, pos))
-            .collect();
+        let m = (0..self.prep.shape.len()).into_par_iter().with_min_len(256).map(|c| self.cell_metrics(c, pos)).collect();
         CellCache { m }
     }
 
@@ -211,7 +205,7 @@ impl Kernel<'_, '_> {
             if !(0.0..BETA_MAX).contains(&beta) {
                 return f64::INFINITY;
             }
-            f += beta.powf(p);
+            f += beta.fm_powf(p);
         }
         f
     }
@@ -276,11 +270,7 @@ impl Kernel<'_, '_> {
             Mode::Pinned => None,
             Mode::Curve => {
                 let Geo::Curve { curve, .. } = &self.prep.geos[self.prep.geo_ix[v] as usize] else { return None };
-                let t = if hint[0].is_finite() {
-                    hint[0]
-                } else {
-                    curve.project(Point3::new(x[0], x[1], x[2]), None).ok()?.t
-                };
+                let t = if hint[0].is_finite() { hint[0] } else { curve.project(Point3::new(x[0], x[1], x[2]), None).ok()?.t };
                 let d = curve.tangent(t).ok()?;
                 let d = [d.x, d.y, d.z];
                 let l = norm(d);
@@ -333,18 +323,14 @@ impl Kernel<'_, '_> {
             Mode::Surf if !self.prep.dim2 => {
                 let co = self.prep.mesh.columns();
                 for &f in self.prep.faces_of(v) {
-                    let lp = &co.face_vertices[co.face_vertex_offsets[f as usize] as usize
-                        ..co.face_vertex_offsets[f as usize + 1] as usize];
+                    let lp =
+                        &co.face_vertices[co.face_vertex_offsets[f as usize] as usize..co.face_vertex_offsets[f as usize + 1] as usize];
                     let pts: SmallVec<[V; 8]> = lp.iter().map(|w| pos[w.get()]).collect();
                     let c = mean(&pts);
                     let mut nrm = [0.0; 3];
                     for i in 0..pts.len() {
                         let (a, b) = (sub(pts[i], c), sub(pts[(i + 1) % pts.len()], c));
-                        nrm = [
-                            nrm[0] + a[1] * b[2] - a[2] * b[1],
-                            nrm[1] + a[2] * b[0] - a[0] * b[2],
-                            nrm[2] + a[0] * b[1] - a[1] * b[0],
-                        ];
+                        nrm = [nrm[0] + a[1] * b[2] - a[2] * b[1], nrm[1] + a[2] * b[0] - a[0] * b[2], nrm[2] + a[0] * b[1] - a[1] * b[0]];
                     }
                     add(0.5 * norm(nrm), c);
                 }
@@ -365,10 +351,7 @@ impl Kernel<'_, '_> {
     pub fn propose(&self, v: usize, pos: &[V], hint: &[[f64; 2]], cache: &CellCache, method: &Method) -> Prop {
         let x = pos[v];
         match *method {
-            Method::Laplacian { relax }
-            | Method::SmartLaplacian { relax }
-            | Method::CentroidArea { relax }
-            | Method::Winslow { relax } => {
+            Method::Laplacian { relax } | Method::SmartLaplacian { relax } | Method::CentroidArea { relax } | Method::Winslow { relax } => {
                 let target = match method {
                     Method::Winslow { .. } => match self.winslow_target(v, pos) {
                         Some(t) => t,

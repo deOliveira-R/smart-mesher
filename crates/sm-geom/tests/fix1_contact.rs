@@ -5,7 +5,7 @@ use core::f64::consts::PI;
 use sm_core::{Point3, Vector3};
 use sm_geom::exact;
 use sm_geom::{CurveSurface, CurveSurfaceHit, curve_surface};
-use sm_geom_api::{Circle, Cylinder, CurveDef, Ellipse, Frame, ModelTolerance, Sphere, SurfaceDef, Torus};
+use sm_geom_api::{Circle, CurveDef, Cylinder, Ellipse, Frame, ModelTolerance, Sphere, SurfaceDef, Torus};
 
 fn hits(c: &CurveDef, s: &SurfaceDef) -> Vec<CurveSurfaceHit> {
     match curve_surface(c, None, s, &ModelTolerance::DEFAULT).unwrap() {

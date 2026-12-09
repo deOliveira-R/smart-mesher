@@ -79,11 +79,7 @@ pub(crate) fn chunk_bounds(n: usize, chunk: usize) -> Vec<usize> {
 
 /// Split `buf` into the disjoint CSR slices of the item ranges `bounds[k]..bounds[k+1]`
 /// (`off[bounds[0]]` must be 0). Safe parallel writing without `unsafe`.
-pub(crate) fn split_by_offsets<'a, T>(
-    buf: &'a mut [T],
-    off: &[u64],
-    bounds: &[usize],
-) -> Vec<&'a mut [T]> {
+pub(crate) fn split_by_offsets<'a, T>(buf: &'a mut [T], off: &[u64], bounds: &[usize]) -> Vec<&'a mut [T]> {
     let mut rest = buf;
     let mut out = Vec::with_capacity(bounds.len().saturating_sub(1));
     for w in bounds.windows(2) {

@@ -131,7 +131,9 @@ impl Dt {
         let s = Pts(&self.pts);
         let mut t = self.last;
         if t == NONE || !self.tds.alive[t as usize] {
-            t = (0..self.tds.slots() as u32).find(|&t| self.tds.alive[t as usize]).ok_or_else(|| TetError::Internal("empty triangulation".into()))?;
+            t = (0..self.tds.slots() as u32)
+                .find(|&t| self.tds.alive[t as usize])
+                .ok_or_else(|| TetError::Internal("empty triangulation".into()))?;
         }
         let limit = 50 + 4 * self.tds.slots();
         for _ in 0..limit {

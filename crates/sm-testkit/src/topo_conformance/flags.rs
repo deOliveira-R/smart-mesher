@@ -56,7 +56,10 @@ pub(super) fn a_valid_flag_edit_still_commits<E: Sys>(make: &Mk<E>) {
 
 pub(super) fn scenarios<E: Sys>() -> Vec<Scenario<E>> {
     vec![
-        ("clearing_a_pole_flag_in_its_own_op_is_rejected_and_rolled_back", clearing_a_pole_flag_in_its_own_op_is_rejected_and_rolled_back::<E>),
+        (
+            "clearing_a_pole_flag_in_its_own_op_is_rejected_and_rolled_back",
+            clearing_a_pole_flag_in_its_own_op_is_rejected_and_rolled_back::<E>,
+        ),
         ("setting_degenerate_on_an_open_edge_in_its_own_op_is_rejected", setting_degenerate_on_an_open_edge_in_its_own_op_is_rejected::<E>),
         ("a_valid_flag_edit_still_commits", a_valid_flag_edit_still_commits::<E>),
     ]

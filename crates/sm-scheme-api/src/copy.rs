@@ -15,23 +15,13 @@ use sm_topo_api::{TopologyView, TopologyViewExt};
 use std::collections::BTreeMap;
 
 fn corr(source: Target, target: Target, reason: impl Into<String>) -> SchemeError {
-    SchemeError::Correspondence {
-        source_target: source,
-        target,
-        reason: reason.into(),
-    }
+    SchemeError::Correspondence { source_target: source, target, reason: reason.into() }
 }
 
 /// Compose two sorted correspondences: `(a, b)` then `(b, c)` gives `(a, c)`.
-pub fn compose_maps(
-    first: &[(EntityId, EntityId)],
-    second: &[(EntityId, EntityId)],
-) -> Vec<(EntityId, EntityId)> {
+pub fn compose_maps(first: &[(EntityId, EntityId)], second: &[(EntityId, EntityId)]) -> Vec<(EntityId, EntityId)> {
     let s: BTreeMap<EntityId, EntityId> = second.iter().copied().collect();
-    let mut out: Vec<(EntityId, EntityId)> = first
-        .iter()
-        .filter_map(|(a, b)| s.get(b).map(|c| (*a, *c)))
-        .collect();
+    let mut out: Vec<(EntityId, EntityId)> = first.iter().filter_map(|(a, b)| s.get(b).map(|c| (*a, *c))).collect();
     out.sort_unstable();
     out
 }
@@ -47,12 +37,7 @@ pub fn invert_map(m: &[(EntityId, EntityId)]) -> Vec<(EntityId, EntityId)> {
 pub fn target_vertices(t: &dyn TopologyView, target: Target) -> Vec<EntityId> {
     let mut v: Vec<EntityId> = match target {
         Target::Curve(e) => t.edge_ends(e).map(|(a, b)| vec![a, b]).unwrap_or_default(),
-        Target::Surface(f) => t
-            .face_edges(f)
-            .iter()
-            .filter_map(|e| t.edge_ends(*e))
-            .flat_map(|(a, b)| [a, b])
-            .collect(),
+        Target::Surface(f) => t.face_edges(f).iter().filter_map(|e| t.edge_ends(*e)).flat_map(|(a, b)| [a, b]).collect(),
         _ => Vec::new(),
     };
     v.sort_unstable();
@@ -63,10 +48,7 @@ pub fn target_vertices(t: &dyn TopologyView, target: Target) -> Vec<EntityId> {
 /// Build the vertex correspondence of a copy geometrically: every source vertex maps to the
 /// target vertex at `transform(p)` within the summed vertex tolerances. Errors if a vertex
 /// has no image or two share one.
-pub fn derive_vertex_map(
-    t: &dyn TopologyView,
-    c: &CopyConstraint,
-) -> Result<Vec<(EntityId, EntityId)>> {
+pub fn derive_vertex_map(t: &dyn TopologyView, c: &CopyConstraint) -> Result<Vec<(EntityId, EntityId)>> {
     let src = target_vertices(t, c.source);
     let dst = target_vertices(t, c.target);
     let mut pts: Vec<(EntityId, Point3)> = Vec::with_capacity(dst.len());
@@ -76,20 +58,13 @@ pub fn derive_vertex_map(
     let mut out = Vec::with_capacity(src.len());
     for v in &src {
         let p = c.transform.apply_point(geom::vertex_point(t, *v)?);
-        let hit: Vec<EntityId> = pts
-            .iter()
-            .filter(|(w, q)| (*q - p).norm() <= t.tolerance_of(*v) + t.tolerance_of(*w))
-            .map(|x| x.0)
-            .collect();
+        let hit: Vec<EntityId> =
+            pts.iter().filter(|(w, q)| (*q - p).norm() <= t.tolerance_of(*v) + t.tolerance_of(*w)).map(|x| x.0).collect();
         match hit.as_slice() {
             [w] => out.push((*v, *w)),
             [] => return Err(corr(c.source, c.target, format!("vertex {v} has no image"))),
             _ => {
-                return Err(corr(
-                    c.source,
-                    c.target,
-                    format!("vertex {v} has several images"),
-                ));
+                return Err(corr(c.source, c.target, format!("vertex {v} has several images")));
             }
         }
     }
@@ -106,19 +81,14 @@ pub fn derive_vertex_map(
 /// ends under the constraint's vertex map, and whether it runs the same way. Edges sharing
 /// the same ends (an arc and its chord, two arcs of a circle) are told apart by the edge
 /// midpoint against `transform(source midpoint)`.
-pub fn edge_map(
-    t: &dyn TopologyView,
-    c: &CopyConstraint,
-) -> Result<Vec<(EntityId, EntityId, bool)>> {
+pub fn edge_map(t: &dyn TopologyView, c: &CopyConstraint) -> Result<Vec<(EntityId, EntityId, bool)>> {
     edge_map_for(t, c.source, c.target, &c.vertex_map, &c.transform)
 }
 
 /// True if `transform` maps the direction of edge `e` onto that of edge `f` (tangents at the
 /// midpoints). Decides the direction of closed curves, whose ends cannot.
 fn same_direction(t: &dyn TopologyView, e: EntityId, f: EntityId, g: &Transform) -> Result<bool> {
-    Ok(g.apply_vector(geom::edge_tangent(t, e, 0.5)?)
-        .dot(geom::edge_tangent(t, f, 0.5)?)
-        >= 0.0)
+    Ok(g.apply_vector(geom::edge_tangent(t, e, 0.5)?).dot(geom::edge_tangent(t, f, 0.5)?) >= 0.0)
 }
 
 /// [`edge_map`] for an explicit pair of faces, vertex correspondence and transform (class
@@ -131,11 +101,7 @@ pub fn edge_map_for(
     transform: &Transform,
 ) -> Result<Vec<(EntityId, EntityId, bool)>> {
     let (Target::Surface(s), Target::Surface(d)) = (source, target) else {
-        return Err(corr(
-            source,
-            target,
-            "edge maps exist for surface copies only",
-        ));
+        return Err(corr(source, target, "edge maps exist for surface copies only"));
     };
     let vm: BTreeMap<EntityId, EntityId> = vertex_map.iter().copied().collect();
     let mut out: Vec<(EntityId, EntityId, bool)> = Vec::new();
@@ -144,11 +110,7 @@ pub fn edge_map_for(
             continue;
         };
         let (Some(&ma), Some(&mb)) = (vm.get(&a), vm.get(&b)) else {
-            return Err(corr(
-                source,
-                target,
-                format!("edge {e}: ends not in the vertex map"),
-            ));
+            return Err(corr(source, target, format!("edge {e}: ends not in the vertex map")));
         };
         let mut cands: Vec<(EntityId, bool)> = Vec::new();
         for f in t.face_edges(d) {
@@ -172,22 +134,11 @@ pub fn edge_map_for(
                         continue;
                     }
                     let dist = (geom::edge_point(t, f, 0.5)? - want).norm();
-                    if dist <= t.tolerance_of(*e) + t.tolerance_of(f)
-                        && best.is_none_or(|b| dist < b.0)
-                    {
+                    if dist <= t.tolerance_of(*e) + t.tolerance_of(f) && best.is_none_or(|b| dist < b.0) {
                         best = Some((dist, (f, same)));
                     }
                 }
-                best.ok_or_else(|| {
-                    corr(
-                        source,
-                        target,
-                        format!(
-                            "edge {e}: several candidate images, none at the transformed midpoint"
-                        ),
-                    )
-                })?
-                .1
+                best.ok_or_else(|| corr(source, target, format!("edge {e}: several candidate images, none at the transformed midpoint")))?.1
             }
         };
         if ma == mb {
@@ -200,11 +151,7 @@ pub fn edge_map_for(
     let mut imgs: Vec<EntityId> = out.iter().map(|o| o.1).collect();
     imgs.sort_unstable();
     if let Some(w) = imgs.windows(2).find(|w| w[0] == w[1]) {
-        return Err(corr(
-            source,
-            target,
-            format!("two source edges map to target edge {}", w[0]),
-        ));
+        return Err(corr(source, target, format!("two source edges map to target edge {}", w[0])));
     }
     Ok(out)
 }
@@ -234,23 +181,14 @@ impl KeyMapper {
         };
         let vm: BTreeMap<EntityId, EntityId> = vertex_map.iter().copied().collect();
         let mut em: BTreeMap<EntityId, (EntityId, bool, u32)> = BTreeMap::new();
-        let n_of = |f: EntityId| {
-            intervals(f).ok_or_else(|| corr(source, target, format!("edge {f} has no intervals")))
-        };
+        let n_of = |f: EntityId| intervals(f).ok_or_else(|| corr(source, target, format!("edge {f} has no intervals")));
         match (source, target) {
             (Target::Curve(a), Target::Curve(b)) => {
                 let (Some((sa, _)), Some((ta, tb))) = (t.edge_ends(a), t.edge_ends(b)) else {
                     return Err(corr(source, target, "edge without ends"));
                 };
-                let img = vm
-                    .get(&sa)
-                    .copied()
-                    .ok_or_else(|| corr(source, target, "start vertex not mapped"))?;
-                let same = if ta == tb {
-                    same_direction(t, a, b, transform)?
-                } else {
-                    img != tb
-                };
+                let img = vm.get(&sa).copied().ok_or_else(|| corr(source, target, "start vertex not mapped"))?;
+                let same = if ta == tb { same_direction(t, a, b, transform)? } else { img != tb };
                 em.insert(a, (b, same, n_of(b)?));
             }
             (Target::Surface(_), Target::Surface(_)) => {
@@ -259,21 +197,10 @@ impl KeyMapper {
                 }
             }
             _ => {
-                return Err(corr(
-                    source,
-                    target,
-                    "only curve and surface copies are supported",
-                ));
+                return Err(corr(source, target, "only curve and surface copies are supported"));
             }
         }
-        Ok(Self {
-            source,
-            target,
-            s_ent,
-            d_ent,
-            vm,
-            em,
-        })
+        Ok(Self { source, target, s_ent, d_ent, vm, em })
     }
 
     fn map(&self, k: NodeKey) -> Result<NodeKey> {
@@ -284,19 +211,8 @@ impl KeyMapper {
             return Ok(NodeKey::vertex(*w));
         }
         match self.em.get(&k.owner) {
-            Some((f, same, n)) => Ok(NodeKey::new(
-                *f,
-                if *same {
-                    k.index
-                } else {
-                    n.saturating_sub(k.index)
-                },
-            )),
-            None => Err(corr(
-                self.source,
-                self.target,
-                format!("node owner {} is outside the source", k.owner),
-            )),
+            Some((f, same, n)) => Ok(NodeKey::new(*f, if *same { k.index } else { n.saturating_sub(k.index) })),
+            None => Err(corr(self.source, self.target, format!("node owner {} is outside the source", k.owner))),
         }
     }
 }
@@ -314,18 +230,12 @@ pub fn copy_patch(
     vertex_map: &[(EntityId, EntityId)],
     intervals: &dyn Fn(EntityId) -> Option<u32>,
 ) -> Result<Patch> {
-    let src = ps
-        .get(source)
-        .ok_or_else(|| corr(source, target, "source patch not generated"))?;
+    let src = ps.get(source).ok_or_else(|| corr(source, target, "source patch not generated"))?;
     let km = KeyMapper::new(t, source, target, vertex_map, transform, intervals)?;
     let mut out = Patch::new(target);
     out.nodes.reserve(src.nodes.len());
     for n in &src.nodes {
-        out.nodes.push(PatchNode::new(
-            km.map(n.key)?,
-            transform.apply_point(n.point),
-            Param::None,
-        ));
+        out.nodes.push(PatchNode::new(km.map(n.key)?, transform.apply_point(n.point), Param::None));
     }
     out.refs.reserve(src.refs.len());
     for r in &src.refs {
@@ -339,21 +249,13 @@ pub fn copy_patch(
     let mut buf: Vec<u32> = Vec::with_capacity(8);
     for (i, (shape, nodes)) in src.elements.iter().enumerate() {
         if shape == ElemShape::Polyhedron {
-            let faces: Vec<&[u32]> = src
-                .elements
-                .polyhedron_faces(i)
-                .into_iter()
-                .flatten()
-                .collect();
+            let faces: Vec<&[u32]> = src.elements.polyhedron_faces(i).into_iter().flatten().collect();
             out.elements.push_polyhedron(&faces);
             continue;
         }
         buf.clear();
         buf.extend_from_slice(nodes);
-        if flip
-            && matches!(shape, ElemShape::Tri | ElemShape::Quad | ElemShape::Polygon)
-            && buf.len() > 1
-        {
+        if flip && matches!(shape, ElemShape::Tri | ElemShape::Quad | ElemShape::Polygon) && buf.len() > 1 {
             buf[1..].reverse();
         }
         out.elements.push(shape, &buf);
@@ -363,11 +265,7 @@ pub fn copy_patch(
         for k in &g.nodes {
             nodes.push(km.map(*k)?);
         }
-        out.grid = Some(NodeGrid {
-            ni: g.ni,
-            nj: g.nj,
-            nodes,
-        });
+        out.grid = Some(NodeGrid { ni: g.ni, nj: g.nj, nodes });
     }
     Ok(out)
 }
@@ -375,11 +273,7 @@ pub fn copy_patch(
 /// True if elements oriented with the source normal, once mapped, point against the target
 /// normal (`det(M) M n_s . n_t < 0`).
 fn orientation_flip(t: &dyn TopologyView, s: EntityId, d: EntityId, g: &Transform) -> Result<bool> {
-    let ps = t
-        .face_outline(s)
-        .first()
-        .copied()
-        .ok_or_else(|| SchemeError::Input(format!("face {s} has no outline")))?;
+    let ps = t.face_outline(s).first().copied().ok_or_else(|| SchemeError::Input(format!("face {s} has no outline")))?;
     let ns = geom::face_normal(t, s, ps)?;
     // Target normal at the image of the same point (matters for curved faces).
     let nd = geom::face_normal(t, d, g.apply_point(ps))?;
@@ -393,33 +287,22 @@ type Canon = (Vec<NodeKey>, Vec<(usize, usize)>);
 /// Elements in a comparable form. Surface elements (`Tri`, `Quad`, `Polygon`) keep their
 /// cyclic orientation: they are rotated to start at the smallest key, after reversing the cycle
 /// when `flip` (the copy reverses orientation); other elements are compared as key sets.
-fn canonical_elements(
-    p: &Patch,
-    map: &dyn Fn(NodeKey) -> Result<NodeKey>,
-    flip: bool,
-) -> Result<Canon> {
+fn canonical_elements(p: &Patch, map: &dyn Fn(NodeKey) -> Result<NodeKey>, flip: bool) -> Result<Canon> {
     let mut keys: Vec<NodeKey> = Vec::new();
     let mut ends: Vec<usize> = Vec::with_capacity(p.elements.len());
     for (shape, nodes) in p.elements.iter() {
         let start = keys.len();
         for &l in nodes {
-            let k = p.key(l).ok_or_else(|| SchemeError::InvalidPatch {
-                target: p.target,
-                reason: format!("local index {l} out of range"),
-            })?;
+            let k =
+                p.key(l).ok_or_else(|| SchemeError::InvalidPatch { target: p.target, reason: format!("local index {l} out of range") })?;
             keys.push(map(k)?);
         }
         let el = &mut keys[start..];
-        if matches!(shape, ElemShape::Tri | ElemShape::Quad | ElemShape::Polygon) && !el.is_empty()
-        {
+        if matches!(shape, ElemShape::Tri | ElemShape::Quad | ElemShape::Polygon) && !el.is_empty() {
             if flip {
                 el[1..].reverse();
             }
-            let lo = el
-                .iter()
-                .enumerate()
-                .min_by_key(|(_, k)| **k)
-                .map_or(0, |(i, _)| i);
+            let lo = el.iter().enumerate().min_by_key(|(_, k)| **k).map_or(0, |(i, _)| i);
             el.rotate_left(lo);
         } else {
             el.sort_unstable();
@@ -443,46 +326,23 @@ fn canonical_elements(
 /// orientation (the root's surface elements reversed when the copy reverses orientation, as the
 /// copy generator does). Used for members that a parent writes (claimed) instead of the
 /// driver. The constraint reported on failure is the last one on the member's path.
-pub fn verify_copy(
-    t: &dyn TopologyView,
-    ps: &PatchSet,
-    class: &CopyClass,
-    m: &CopyMember,
-    tol: f64,
-) -> Result<()> {
+pub fn verify_copy(t: &dyn TopologyView, ps: &PatchSet, class: &CopyClass, m: &CopyMember, tol: f64) -> Result<()> {
     let last = m.constraints.last().copied().unwrap_or(ConstraintId(0));
-    let mismatch = |reason: String| SchemeError::CopyMismatch {
-        constraint: last,
-        reason,
-    };
-    let src = ps
-        .get(class.root)
-        .ok_or_else(|| mismatch(format!("root {:?} has no patch", class.root)))?;
-    let dst = ps
-        .get(m.target)
-        .ok_or_else(|| mismatch(format!("{:?} has no patch", m.target)))?;
+    let mismatch = |reason: String| SchemeError::CopyMismatch { constraint: last, reason };
+    let src = ps.get(class.root).ok_or_else(|| mismatch(format!("root {:?} has no patch", class.root)))?;
+    let dst = ps.get(m.target).ok_or_else(|| mismatch(format!("{:?} has no patch", m.target)))?;
     let n_of = |e: EntityId| ps.get(Target::Curve(e)).map(|p| p.nodes.len() as u32 + 1);
     let km = KeyMapper::new(t, class.root, m.target, &m.vertex_map, &m.from_root, &n_of)?;
     for n in &src.nodes {
         let k = km.map(n.key)?;
         let want = m.from_root.apply_point(n.point);
-        let got = ps
-            .point(k)
-            .ok_or_else(|| mismatch(format!("image node {k:?} of {:?} does not exist", n.key)))?;
+        let got = ps.point(k).ok_or_else(|| mismatch(format!("image node {k:?} of {:?} does not exist", n.key)))?;
         if (got - want).norm() > tol {
-            return Err(mismatch(format!(
-                "node {k:?} is {:.3e} away from the image of {:?}",
-                (got - want).norm(),
-                n.key
-            )));
+            return Err(mismatch(format!("node {k:?} is {:.3e} away from the image of {:?}", (got - want).norm(), n.key)));
         }
     }
     if src.nodes.len() != dst.nodes.len() {
-        return Err(mismatch(format!(
-            "{} nodes against {} in the root",
-            dst.nodes.len(),
-            src.nodes.len()
-        )));
+        return Err(mismatch(format!("{} nodes against {} in the root", dst.nodes.len(), src.nodes.len())));
     }
     let flip = match (class.root, m.target) {
         (Target::Surface(sf), Target::Surface(df)) => orientation_flip(t, sf, df, &m.from_root)?,
@@ -490,17 +350,9 @@ pub fn verify_copy(
     };
     let a = canonical_elements(src, &|k| km.map(k), flip)?;
     let b = canonical_elements(dst, &|k| Ok(k), false)?;
-    let same = a.1.len() == b.1.len()
-        && a.1
-            .iter()
-            .zip(&b.1)
-            .all(|(x, y)| a.0[x.0..x.1] == b.0[y.0..y.1]);
+    let same = a.1.len() == b.1.len() && a.1.iter().zip(&b.1).all(|(x, y)| a.0[x.0..x.1] == b.0[y.0..y.1]);
     if !same {
-        return Err(mismatch(format!(
-            "element connectivity or orientation differs ({} elements against {})",
-            b.1.len(),
-            a.1.len()
-        )));
+        return Err(mismatch(format!("element connectivity or orientation differs ({} elements against {})", b.1.len(), a.1.len())));
     }
     Ok(())
 }

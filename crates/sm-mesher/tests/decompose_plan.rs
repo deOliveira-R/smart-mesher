@@ -10,19 +10,11 @@ use sm_server::{Server, standard_with};
 use sm_topo_api::Dim;
 
 fn server() -> Server {
-    Server::new(standard_with(
-        Some("tester".into()),
-        Some("2026-11-09T00:00:00Z".into()),
-    ))
-    .expect("server")
+    Server::new(standard_with(Some("tester".into()), Some("2026-11-09T00:00:00Z".into()))).expect("server")
 }
 
 fn script(s: &mut Server, text: &str) -> Result<Value, RpcError> {
-    s.call(Request::ScriptRun {
-        text: text.into(),
-        path: None,
-        includes: Default::default(),
-    })
+    s.call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() })
 }
 
 const PIN: &str = "let br = model.create_brick(x: 1.26, y: 1.26, z: 1.0)\nlet fu = model.create_cylinder(height: 0.8, radius: 0.4)\nlet tl = model.create_cylinder(height: 0.8, radius: 0.4)\nlet mo = model.subtract(targets: br.body, tools: tl.body)\nmodel.imprint(bodies: all bodies)\nmodel.merge()\n";
@@ -40,22 +32,12 @@ fn volumes(s: &Server) -> Vec<EntityId> {
 }
 
 fn query(s: &mut Server, input: Value) -> Value {
-    s.call(Request::Query {
-        name: "mesh.decompose_plan".into(),
-        input,
-        at: None,
-    })
-    .expect("query")
+    s.call(Request::Query { name: "mesh.decompose_plan".into(), input, at: None }).expect("query")
 }
 
 /// The host row (the one volume with cuts).
 fn host(report: &Value) -> &Value {
-    let rows: Vec<&Value> = report["volumes"]
-        .as_array()
-        .expect("rows")
-        .iter()
-        .filter(|r| r["status"] == "cuts")
-        .collect();
+    let rows: Vec<&Value> = report["volumes"].as_array().expect("rows").iter().filter(|r| r["status"] == "cuts").collect();
     assert_eq!(rows.len(), 1, "{report}");
     rows[0]
 }
@@ -67,12 +49,7 @@ fn query_returns_the_planner_steps_and_leaves_the_state_alone() {
     let r = query(&mut s, json!({}));
     assert_eq!(s.workspace().state_hash(), before, "a query must not move the hash");
     // One row per volume, ascending.
-    let ids: Vec<String> = r["volumes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v["volume"].as_str().unwrap().to_owned())
-        .collect();
+    let ids: Vec<String> = r["volumes"].as_array().unwrap().iter().map(|v| v["volume"].as_str().unwrap().to_owned()).collect();
     let mut want: Vec<EntityId> = volumes(&s);
     want.sort_unstable();
     assert_eq!(ids, want.iter().map(ToString::to_string).collect::<Vec<_>>());
@@ -97,11 +74,7 @@ fn query_returns_the_planner_steps_and_leaves_the_state_alone() {
     // `volumes` filters; an unknown id is an error, not a silent skip.
     let one = query(&mut s, json!({"volumes": [h["volume"]]}));
     assert_eq!(one["volumes"].as_array().unwrap().len(), 1);
-    let bad = s.call(Request::Query {
-        name: "mesh.decompose_plan".into(),
-        input: json!({"volumes": ["TopoFace#1"]}),
-        at: None,
-    });
+    let bad = s.call(Request::Query { name: "mesh.decompose_plan".into(), input: json!({"volumes": ["TopoFace#1"]}), at: None });
     assert!(bad.is_err(), "a face id is not a volume");
     // Identical on a second call.
     assert_eq!(query(&mut s, json!({})), r);
@@ -120,23 +93,13 @@ fn apply_raw(s: &mut Server, host: EntityId, steps: &[CutStep]) {
             })
             .collect();
         let (op, mut params) = match &st.cut {
-            CutKind::Cylinder { radius, axis, center } => (
-                "model.webcut_cylinder",
-                json!({"radius": radius, "axis": axis, "center": center}),
-            ),
-            CutKind::Plane { plane } => (
-                "model.webcut_plane",
-                json!({"plane": {"origin": plane.origin, "normal": plane.normal}}),
-            ),
+            CutKind::Cylinder { radius, axis, center } => {
+                ("model.webcut_cylinder", json!({"radius": radius, "axis": axis, "center": center}))
+            }
+            CutKind::Plane { plane } => ("model.webcut_plane", json!({"plane": {"origin": plane.origin, "normal": plane.normal}})),
         };
         params["targets"] = json!(targets);
-        let r = s
-            .call(Request::Apply {
-                op: op.into(),
-                params,
-                version: None,
-            })
-            .unwrap_or_else(|e| panic!("{op}: {e}"));
+        let r = s.call(Request::Apply { op: op.into(), params, version: None }).unwrap_or_else(|e| panic!("{op}: {e}"));
         outs.push(r["delta"]["outputs"].clone());
     }
 }
@@ -149,10 +112,7 @@ fn applying_the_steps_by_script_and_by_raw_ops_gives_equal_hashes() {
     let host_id: EntityId = h["volume"].as_str().unwrap().parse().unwrap();
     let steps: Vec<CutStep> = serde_json::from_value(h["steps"].clone()).unwrap();
     // The script text the query returns, then imprint and merge.
-    let text = format!(
-        "{}model.imprint(bodies: all bodies)\nmodel.merge()\n",
-        h["script"].as_str().unwrap()
-    );
+    let text = format!("{}model.imprint(bodies: all bodies)\nmodel.merge()\n", h["script"].as_str().unwrap());
     script(&mut a, &text).expect("script");
     let mut b = pin();
     apply_raw(&mut b, host_id, &steps);
@@ -171,8 +131,7 @@ fn hex_only_failure_quotes_the_suggested_cuts() {
     let h = host(&r).clone();
     script(&mut s, "mesh.size(targets: all volumes, size: 0.3)\n").expect("size");
     let before = s.workspace().state_hash();
-    let err = script(&mut s, "let au = mesh.auto(strategy: \"hex_only\")\n")
-        .expect_err("an enclosed pin has no hex-only mesh");
+    let err = script(&mut s, "let au = mesh.auto(strategy: \"hex_only\")\n").expect_err("an enclosed pin has no hex-only mesh");
     let text = format!("{err} {}", err.data["rendered"].as_str().unwrap_or(""));
     let lines: Vec<&str> = h["script"].as_str().unwrap().lines().collect();
     // Error text prints ids without the `Topo` prefix.

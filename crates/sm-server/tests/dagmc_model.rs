@@ -32,7 +32,8 @@ fem.block_add(block: 2, volumes: mo.volumes, name: "moderator")
 
 fn server(script: &str) -> Server {
     let mut s = Server::new(standard_with(Some("tester".into()), Some(TIME.into()))).expect("server");
-    s.call(Request::ScriptRun { text: script.into(), path: None, includes: Default::default() }).unwrap_or_else(|e| panic!("fixture script: {e} {}", e.data));
+    s.call(Request::ScriptRun { text: script.into(), path: None, includes: Default::default() })
+        .unwrap_or_else(|e| panic!("fixture script: {e} {}", e.data));
     s
 }
 
@@ -104,7 +105,12 @@ fn model_source_needs_no_mesh_and_is_the_same_through_every_door() {
 fn model_source_is_deterministic_across_runs_and_thread_counts() {
     let run = |threads: Option<usize>| {
         let mut s = server(PIN);
-        let go = |s: &mut Server| inline_bytes(&export(s, req(None, Some(ExportFormat::Dagmc), Some(json!({"chord_tol": 1e-3})), ExportSource::Model, true)).expect("export"));
+        let go = |s: &mut Server| {
+            inline_bytes(
+                &export(s, req(None, Some(ExportFormat::Dagmc), Some(json!({"chord_tol": 1e-3})), ExportSource::Model, true))
+                    .expect("export"),
+            )
+        };
         match threads {
             Some(n) => rayon::ThreadPoolBuilder::new().num_threads(n).build().expect("pool").install(|| go(&mut s)),
             None => go(&mut s),

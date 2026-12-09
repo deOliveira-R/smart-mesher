@@ -103,7 +103,8 @@ fn cross_check_with_sm_quality() {
     let m = run(&f, 2);
     let cells: Vec<CellSpec> = m.tets.iter().map(|t| CellSpec::Template(CellShape::Tet, t.iter().map(|&i| i as usize).collect())).collect();
     let mesh = build_mesh(&m.points, &cells, &mut sm_mesh_api::SerialAlloc::new()).unwrap();
-    let table = compute_many(&mesh, &[Metric::Shape, Metric::RadiusRatio, Metric::MinAngle, Metric::MaxAngle], &Options::default()).unwrap();
+    let table =
+        compute_many(&mesh, &[Metric::Shape, Metric::RadiusRatio, Metric::MinAngle, Metric::MaxAngle], &Options::default()).unwrap();
     let shape = table.column(Metric::Shape).unwrap().to_vec();
     let rr = table.column(Metric::RadiusRatio).unwrap().to_vec();
     let min_a = table.column(Metric::MinAngle).unwrap().to_vec();
@@ -122,7 +123,11 @@ fn cross_check_with_sm_quality() {
         let cr = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
         let nm = |a: [f64; 3]| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
         let vol = tet_vol(&m, *t);
-        let area = 0.5 * (nm(cr(d(p[1], p[0]), d(p[2], p[0]))) + nm(cr(d(p[1], p[0]), d(p[3], p[0]))) + nm(cr(d(p[2], p[0]), d(p[3], p[0]))) + nm(cr(d(p[2], p[1]), d(p[3], p[1]))));
+        let area = 0.5
+            * (nm(cr(d(p[1], p[0]), d(p[2], p[0])))
+                + nm(cr(d(p[1], p[0]), d(p[3], p[0])))
+                + nm(cr(d(p[2], p[0]), d(p[3], p[0])))
+                + nm(cr(d(p[2], p[1]), d(p[3], p[1]))));
         let r_in = 3.0 * vol / area;
         let big_r = 3.0 * rr[ci] * r_in;
         let mut lmin = f64::INFINITY;

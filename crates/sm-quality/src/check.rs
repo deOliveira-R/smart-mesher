@@ -30,7 +30,10 @@ pub fn check_indices(mesh: &dyn MeshRead) -> Result<()> {
                 if let Some(r) = mesh.face_right(fi).filter(|r| r.get() >= nc) {
                     return Some(format!("face {f} has right cell {} but the mesh has {nc} cells", r.get()));
                 }
-                mesh.face_vertices(fi).iter().find(|v| v.get() >= nv).map(|v| format!("face {f} has vertex {} but the mesh has {nv} vertices", v.get()))
+                mesh.face_vertices(fi)
+                    .iter()
+                    .find(|v| v.get() >= nv)
+                    .map(|v| format!("face {f} has vertex {} but the mesh has {nv} vertices", v.get()))
             })
         })
         .collect();
@@ -45,7 +48,10 @@ pub fn check_indices(mesh: &dyn MeshRead) -> Result<()> {
                 if let Some(sf) = mesh.cell_faces(ce).iter().find(|sf| sf.face().get() >= nf) {
                     return Some(format!("cell {c} has face {} but the mesh has {nf} faces", sf.face().get()));
                 }
-                mesh.cell_corners(ce)?.iter().find(|v| v.get() >= nv).map(|v| format!("cell {c} has corner {} but the mesh has {nv} vertices", v.get()))
+                mesh.cell_corners(ce)?
+                    .iter()
+                    .find(|v| v.get() >= nv)
+                    .map(|v| format!("cell {c} has corner {} but the mesh has {nv} vertices", v.get()))
             })
         })
         .collect();

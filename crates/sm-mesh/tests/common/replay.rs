@@ -53,11 +53,8 @@ pub fn replay<B: MeshBuild>(
         let corners = src.cell_corners(ci);
         let cell = match mode {
             Mode::Explicit => {
-                let sfs: Vec<SignedFace> = src
-                    .cell_faces(ci)
-                    .iter()
-                    .map(|sf| SignedFace::new(prov[sf.face().get()].unwrap_or(sf.face()), sf.side()))
-                    .collect();
+                let sfs: Vec<SignedFace> =
+                    src.cell_faces(ci).iter().map(|sf| SignedFace::new(prov[sf.face().get()].unwrap_or(sf.face()), sf.side())).collect();
                 b.add_cell(&sfs, corners)?
             }
             Mode::Mesher => {

@@ -4,9 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::EntityId;
-use sm_mesh_api::{
-    CellIx, FaceIx, MeshEntity, MeshEntityKind, MeshRead, VertexIx, cell_volume_centroid, face_centroid,
-};
+use sm_mesh_api::{CellIx, FaceIx, MeshEntity, MeshEntityKind, MeshRead, VertexIx, cell_volume_centroid, face_centroid};
 
 /// Cap on the number of `near` model entities.
 pub const NEAR_CAP: usize = 8;
@@ -102,7 +100,9 @@ pub(crate) fn location(m: &dyn MeshRead, k: MeshEntityKind, ix: u32) -> Option<[
     };
     match k {
         MeshEntityKind::Vertex => Some(pts[0]),
-        MeshEntityKind::Edge => (pts.len() == 2).then(|| [(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0, (pts[0][2] + pts[1][2]) / 2.0]),
+        MeshEntityKind::Edge => {
+            (pts.len() == 2).then(|| [(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0, (pts[0][2] + pts[1][2]) / 2.0])
+        }
         MeshEntityKind::Face => {
             let c = face_centroid(m, FaceIx(ix));
             Some([c.x, c.y, c.z])

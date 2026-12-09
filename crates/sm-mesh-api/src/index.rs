@@ -119,11 +119,7 @@ impl SignedFace {
     }
     /// The side of the face this cell is on.
     pub const fn side(self) -> Side {
-        if self.0 & 1 == 0 {
-            Side::Left
-        } else {
-            Side::Right
-        }
+        if self.0 & 1 == 0 { Side::Left } else { Side::Right }
     }
     /// +1.0 (outward / CGNS NFACE `+`) or -1.0 (inward).
     pub const fn sign(self) -> f64 {
@@ -141,12 +137,7 @@ impl SignedFace {
 
 impl core::fmt::Debug for SignedFace {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(
-            f,
-            "{}F{}",
-            if self.side() == Side::Left { '+' } else { '-' },
-            self.face().0
-        )
+        write!(f, "{}F{}", if self.side() == Side::Left { '+' } else { '-' }, self.face().0)
     }
 }
 
@@ -210,9 +201,7 @@ impl MeshDim {
         let m = self.get();
         match kind {
             FaceKind::Boundary => d + 1 == m,
-            FaceKind::Interior | FaceKind::NonConformal | FaceKind::PartitionCut => {
-                d + 1 == m || d == m
-            }
+            FaceKind::Interior | FaceKind::NonConformal | FaceKind::PartitionCut => d + 1 == m || d == m,
         }
     }
 }

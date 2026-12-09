@@ -32,7 +32,9 @@ fn build(f: impl FnOnce(&mut TopoStore) -> Result<(), FixtureError>) -> TopoStor
 /// testkit's reference complex exactly and satisfy the fixture's own expectations.
 #[test]
 fn testkit_fixtures_are_identical_and_satisfy_their_expectations() {
-    let b = |t: &mut TopoStore, op: u64, min: [f64; 3], size: [f64; 3]| with_op(t, OpId(op), |t| fixtures::brick(t, Point3::new(min[0], min[1], min[2]), size));
+    let b = |t: &mut TopoStore, op: u64, min: [f64; 3], size: [f64; 3]| {
+        with_op(t, OpId(op), |t| fixtures::brick(t, Point3::new(min[0], min[1], min[2]), size))
+    };
     // One rebuild per fixture of `topo::all_topo_fixtures()`, in its order; the name and count
     // checks below make a new or reordered testkit fixture fail here instead of going untested.
     type Rebuild = Box<dyn Fn() -> TopoStore>;
@@ -63,7 +65,14 @@ fn testkit_fixtures_are_identical_and_satisfy_their_expectations() {
         ("cone", Box::new(|| build(|t| with_op(t, OpId(1), |t| fixtures::cone(t, 2.0, 3.0)).map(|_| ())))),
         (
             "brick_with_void",
-            Box::new(|| build(|t| with_op(t, OpId(1), |t| fixtures::brick_with_void(t, Point3::new(0.0, 0.0, 0.0), [10.0; 3], Point3::new(4.0, 4.0, 4.0), [2.0; 3])).map(|_| ()))),
+            Box::new(|| {
+                build(|t| {
+                    with_op(t, OpId(1), |t| {
+                        fixtures::brick_with_void(t, Point3::new(0.0, 0.0, 0.0), [10.0; 3], Point3::new(4.0, 4.0, 4.0), [2.0; 3])
+                    })
+                    .map(|_| ())
+                })
+            }),
         ),
         ("nested_spheres", Box::new(|| build(|t| with_op(t, OpId(1), |t| fixtures::nested_spheres(t, &[1.0, 2.0, 3.0])).map(|_| ())))),
     ];
@@ -106,7 +115,8 @@ fn testkit_fixtures_are_identical_and_satisfy_their_expectations() {
         assert_eq!(check::topo_hash(mine), check::topo_hash(&fixture.complex), "{}", fixture.name);
         // Analytic expectations where the reference can integrate (planar faces, cylinder).
         if fixture.name != "sphere" {
-            let vols: Vec<f64> = mine.cells(Dim::Volume).iter().map(|v| mine.volume_moments(*v).map(|m| m.volume).unwrap_or(f64::NAN)).collect();
+            let vols: Vec<f64> =
+                mine.cells(Dim::Volume).iter().map(|v| mine.volume_moments(*v).map(|m| m.volume).unwrap_or(f64::NAN)).collect();
             let mut want = fixture.volumes.clone();
             want.sort_by(f64::total_cmp);
             let mut got = vols.clone();
@@ -199,7 +209,8 @@ fn merge_and_unmerge_touching_bricks_in_lock_step() {
             }
             for &v in &[a.vertices[1], a.vertices[3], a.vertices[5], a.vertices[7]] {
                 let bf = b_faces(t);
-                let es: Vec<EntityId> = t.coboundary(v).iter().map(|i| i.cell).filter(|e| t.coboundary(*e).iter().all(|f| bf.contains(&f.cell))).collect();
+                let es: Vec<EntityId> =
+                    t.coboundary(v).iter().map(|i| i.cell).filter(|e| t.coboundary(*e).iter().all(|f| bf.contains(&f.cell))).collect();
                 t.unmerge_vertex(v, &es)?;
             }
             Ok(nf)
@@ -225,13 +236,22 @@ fn sphere_meridian_cut_in_lock_step() {
             let [_n1, n2] = t.split_degenerate_edge(pole_n, PI)?;
             let frame = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 1.0, 0.0), Vector3::new(-1.0, 0.0, 0.0))?;
             let curve = t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, r)?))?;
-            let chord = t.make_edge(vs, vn, Some(CurveCarrier { curve, range: Interval::new(-FRAC_PI_2, FRAC_PI_2), sense: Sense::Forward }))?;
+            let chord =
+                t.make_edge(vs, vn, Some(CurveCarrier { curve, range: Interval::new(-FRAC_PI_2, FRAC_PI_2), sense: Sense::Forward }))?;
             let corner = |edge, side| CornerKey { face, incoming: CoedgeKey { face, edge, side } };
             let plain = t.split_face(face, FaceCut::Chord { edge: chord }, InnerLoopAssign::None);
             assert!(matches!(plain, Err(TopoError::Unsupported(_))));
-            let wrong = t.split_face(face, FaceCut::ChordAt { edge: chord, start: corner(n2, Side::Right), end: corner(h1, Side::Left) }, InnerLoopAssign::None);
+            let wrong = t.split_face(
+                face,
+                FaceCut::ChordAt { edge: chord, start: corner(n2, Side::Right), end: corner(h1, Side::Left) },
+                InnerLoopAssign::None,
+            );
             assert!(wrong.is_err());
-            t.split_face(face, FaceCut::ChordAt { edge: chord, start: corner(h1, Side::Left), end: corner(n2, Side::Right) }, InnerLoopAssign::None)
+            t.split_face(
+                face,
+                FaceCut::ChordAt { edge: chord, start: corner(h1, Side::Left), end: corner(n2, Side::Right) },
+                InnerLoopAssign::None,
+            )
         })
         .unwrap();
     assert_eq!(out.len(), 2);
@@ -312,7 +332,8 @@ fn pcurve_variants_emit_identical_canonical_words() {
     use sm_geom_api::{NurbsCurve2, PCurve, Uv};
     let mut tw = Twin::new();
     let b = tw.op("brick", 1, |t| fx(fixtures::brick(t, Point3::new(0.0, 0.0, 0.0), [1.0, 2.0, 3.0]))).unwrap();
-    let keys: Vec<CoedgeKey> = tw.a.boundary(b.faces[0]).iter().map(|e| CoedgeKey { face: b.faces[0], edge: e.cell, side: e.side }).collect();
+    let keys: Vec<CoedgeKey> =
+        tw.a.boundary(b.faces[0]).iter().map(|e| CoedgeKey { face: b.faces[0], edge: e.cell, side: e.side }).collect();
     let poly = PCurve::Polyline2(vec![Uv::new(0.0, 0.0), Uv::new(2.0, 0.5), Uv::new(2.0, 4.0)]);
     let ctrl = vec![Uv::new(0.0, 0.0), Uv::new(1.0, 2.0), Uv::new(3.0, 2.5), Uv::new(4.0, 0.0)];
     let nurbs = NurbsCurve2::new(2, vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], ctrl.clone(), Some(vec![1.0, 2.0, 0.5, 1.0])).unwrap();

@@ -1,15 +1,14 @@
 //! The `trimesh` / `tridelaunay` schemes: params, applicability and generation.
 
-use crate::cdt::{
-    Cdt, OptimizeOptions, Pslg, RefineOptions, Segment, SegmentKind,
-};
+use crate::cdt::{Cdt, OptimizeOptions, Pslg, RefineOptions, Segment, SegmentKind};
 use crate::chart::{ChartLoop, FaceChart};
 use crate::error::TriError;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, Point3};
+use sm_fmath::FMath;
 use sm_scheme_api::{
-    Applicability, Caps, ElemShape, FailureKind, GenCtx, GenerateFailure, NodeKey, Param, Params,
-    Patch, PatchBuilder, PlanCtx, Requirements, Scheme, SchemeDim, Target, VertexRule, geom,
+    Applicability, Caps, ElemShape, FailureKind, GenCtx, GenerateFailure, NodeKey, Param, Params, Patch, PatchBuilder, PlanCtx,
+    Requirements, Scheme, SchemeDim, Target, VertexRule, geom,
 };
 use sm_topo_api::TopologyViewExt;
 use std::collections::BTreeMap;
@@ -43,24 +42,14 @@ pub struct TriParams {
 
 impl Default for TriParams {
     fn default() -> Self {
-        Self {
-            min_angle: 20.0,
-            fail_angle: 12.0,
-            size_factor: 1.0,
-            optimize: true,
-            max_points: 2_000_000,
-        }
+        Self { min_angle: 20.0, fail_angle: 12.0, size_factor: 1.0, optimize: true, max_points: 2_000_000 }
     }
 }
 
 impl TriParams {
     /// Read and validate parameters; the error says what is wrong.
     pub fn from_params(p: &Params) -> Result<Self, String> {
-        let v = if p.is_empty() {
-            serde_json::Value::Object(Default::default())
-        } else {
-            p.0.clone()
-        };
+        let v = if p.is_empty() { serde_json::Value::Object(Default::default()) } else { p.0.clone() };
         let prm: TriParams = serde_json::from_value(v).map_err(|e| e.to_string())?;
         prm.validate()?;
         Ok(prm)
@@ -155,37 +144,27 @@ impl Scheme for TriScheme {
         if cx.input.topo.loops(f).count() == 0 {
             return Applicability::no("face has no boundary loop");
         }
-        Applicability::yes(self.score, match self.method {
-            Method::Delaunay => "constrained Delaunay with refinement",
-            Method::Front => "advancing front",
-        })
+        Applicability::yes(
+            self.score,
+            match self.method {
+                Method::Delaunay => "constrained Delaunay with refinement",
+                Method::Front => "advancing front",
+            },
+        )
     }
 
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _params: &Params,
-        out: &mut Requirements<'_>,
-    ) -> sm_scheme_api::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _params: &Params, out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Free);
         }
         Ok(())
     }
 
-    fn generate(
-        &self,
-        cx: &GenCtx<'_>,
-        target: Target,
-        params: &Params,
-    ) -> Result<Patch, GenerateFailure> {
+    fn generate(&self, cx: &GenCtx<'_>, target: Target, params: &Params) -> Result<Patch, GenerateFailure> {
         let Target::Surface(face) = target else {
             return Err(GenerateFailure::fatal(target, self.name, "not a surface"));
         };
-        let prm = TriParams::from_params(params).map_err(|e| {
-            GenerateFailure::new(target, self.name, FailureKind::Constraint, e)
-        })?;
+        let prm = TriParams::from_params(params).map_err(|e| GenerateFailure::new(target, self.name, FailureKind::Constraint, e))?;
         triangulate(cx, face, &prm, target, self.name, self.method)
     }
 }
@@ -203,18 +182,8 @@ fn fail_of(target: Target, name: &str, e: &TriError) -> GenerateFailure {
 }
 
 /// Boundary loops, then embedded chains, as a PSLG with keys.
-fn assemble(
-    cx: &GenCtx<'_>,
-    face: EntityId,
-    chart: &FaceChart<'_>,
-    loops: &[ChartLoop],
-) -> Result<Assembly, TriError> {
-    let mut asm = Assembly {
-        pslg: Pslg::default(),
-        keys: Vec::new(),
-        new: Vec::new(),
-        uv: Vec::new(),
-    };
+fn assemble(cx: &GenCtx<'_>, face: EntityId, chart: &FaceChart<'_>, loops: &[ChartLoop]) -> Result<Assembly, TriError> {
+    let mut asm = Assembly { pslg: Pslg::default(), keys: Vec::new(), new: Vec::new(), uv: Vec::new() };
     let mut by_key: BTreeMap<NodeKey, Vec<u32>> = BTreeMap::new();
     for lp in loops {
         let base = asm.pslg.points.len() as u32;
@@ -228,25 +197,16 @@ fn assemble(
             by_key.entry(nd.key).or_default().push(id);
         }
         for i in 0..n {
-            asm.pslg.segments.push(Segment {
-                a: base + i,
-                b: base + (i + 1) % n,
-                kind: SegmentKind::Boundary,
-            });
+            asm.pslg.segments.push(Segment { a: base + i, b: base + (i + 1) % n, kind: SegmentKind::Boundary });
         }
     }
     // Embedded chains: every chain node a vertex, every chain segment an edge.
-    let chains = cx
-        .embedded(face)
-        .map_err(|e| TriError::Degenerate(e.to_string()))?;
+    let chains = cx.embedded(face).map_err(|e| TriError::Degenerate(e.to_string()))?;
     if !chains.is_empty() {
         let centroid_uv = {
             let o = &loops[0].nodes;
             let n = o.len() as f64;
-            [
-                o.iter().map(|c| c.uv[0]).sum::<f64>() / n,
-                o.iter().map(|c| c.uv[1]).sum::<f64>() / n,
-            ]
+            [o.iter().map(|c| c.uv[0]).sum::<f64>() / n, o.iter().map(|c| c.uv[1]).sum::<f64>() / n]
         };
         for chain in chains {
             let mut prev: Option<u32> = None;
@@ -279,11 +239,7 @@ fn assemble(
                 if let Some(p) = prev
                     && p != id
                 {
-                    asm.pslg.segments.push(Segment {
-                        a: p,
-                        b: id,
-                        kind: SegmentKind::Embedded,
-                    });
+                    asm.pslg.segments.push(Segment { a: p, b: id, kind: SegmentKind::Embedded });
                 }
                 prev = Some(id);
             }
@@ -306,11 +262,7 @@ fn smallest_corner_deg(cx: &GenCtx<'_>, face: EntityId) -> f64 {
         }
     }
     match geom::corners(cx.input.topo, face) {
-        Ok(cs) => cs
-            .iter()
-            .filter(|c| !turn_back.contains(&c.key.incoming))
-            .map(|c| c.angle.to_degrees())
-            .fold(180.0, f64::min),
+        Ok(cs) => cs.iter().filter(|c| !turn_back.contains(&c.key.incoming)).map(|c| c.angle.to_degrees()).fold(180.0, f64::min),
         Err(_) => 180.0,
     }
 }
@@ -337,11 +289,7 @@ pub struct FaceTriangulation<'a> {
 ///
 /// # Errors
 /// Any [`TriError`] of lifting, triangulation or the point budget.
-pub fn triangulate_chart<'a>(
-    cx: &'a GenCtx<'_>,
-    face: EntityId,
-    prm: &TriParams,
-) -> Result<FaceTriangulation<'a>, TriError> {
+pub fn triangulate_chart<'a>(cx: &'a GenCtx<'_>, face: EntityId, prm: &TriParams) -> Result<FaceTriangulation<'a>, TriError> {
     triangulate_chart_with(cx, face, prm, Method::Delaunay)
 }
 
@@ -349,11 +297,7 @@ pub fn triangulate_chart<'a>(
 ///
 /// # Errors
 /// Any [`TriError`], in particular [`TriError::Stuck`] when the front cannot be closed.
-pub fn advance_chart<'a>(
-    cx: &'a GenCtx<'_>,
-    face: EntityId,
-    prm: &TriParams,
-) -> Result<FaceTriangulation<'a>, TriError> {
+pub fn advance_chart<'a>(cx: &'a GenCtx<'_>, face: EntityId, prm: &TriParams) -> Result<FaceTriangulation<'a>, TriError> {
     triangulate_chart_with(cx, face, prm, Method::Front)
 }
 
@@ -373,37 +317,19 @@ fn triangulate_chart_with<'a>(
             ..Default::default()
         };
         let cdt = crate::front::advance(&asm.pslg, &chart, &aopts)?;
-        return Ok(FaceTriangulation {
-            chart,
-            loops,
-            cdt,
-            keys: asm.keys,
-            new: asm.new,
-            report: crate::cdt::RefineReport::default(),
-        });
+        return Ok(FaceTriangulation { chart, loops, cdt, keys: asm.keys, new: asm.new, report: crate::cdt::RefineReport::default() });
     }
     let mut cdt = Cdt::new(&asm.pslg).map_err(|e| {
         // Pole rings that collide or cross mean the boundary is too coarse for pole fans.
         if loops.iter().any(|l| !l.fans.is_empty())
-            && matches!(
-                e,
-                TriError::DuplicatePoint { .. }
-                    | TriError::SelfIntersection { .. }
-                    | TriError::Degenerate(_)
-            )
+            && matches!(e, TriError::DuplicatePoint { .. } | TriError::SelfIntersection { .. } | TriError::Degenerate(_))
         {
-            TriError::Unsupported(format!(
-                "pole rings collide ({e}); the face needs a finer boundary (r >= 2h) or a model-level partition"
-            ))
+            TriError::Unsupported(format!("pole rings collide ({e}); the face needs a finer boundary (r >= 2h) or a model-level partition"))
         } else {
             e
         }
     })?;
-    let ropts = RefineOptions {
-        min_angle: prm.min_angle,
-        size_factor: prm.size_factor,
-        max_points: prm.max_points as usize,
-    };
+    let ropts = RefineOptions { min_angle: prm.min_angle, size_factor: prm.size_factor, max_points: prm.max_points as usize };
     let report = cdt.refine(&chart, &ropts);
     if report.truncated {
         return Err(TriError::TooManyPoints { limit: prm.max_points });
@@ -411,14 +337,7 @@ fn triangulate_chart_with<'a>(
     if prm.optimize {
         cdt.optimize(&chart, &OptimizeOptions::default());
     }
-    Ok(FaceTriangulation {
-        chart,
-        loops,
-        cdt,
-        keys: asm.keys,
-        new: asm.new,
-        report,
-    })
+    Ok(FaceTriangulation { chart, loops, cdt, keys: asm.keys, new: asm.new, report })
 }
 
 /// Mesh `face`. Shared by `trimesh` and `tridelaunay`.
@@ -438,23 +357,12 @@ impl FaceTriangulation<'_> {
     fn key_of(&self, v: u32) -> NodeKey {
         let n_input = self.keys.len();
         let v = v as usize;
-        if v < n_input {
-            self.keys[v]
-        } else {
-            NodeKey::new(self.chart.face(), self.chart.next_index() + (v - n_input) as u32)
-        }
+        if v < n_input { self.keys[v] } else { NodeKey::new(self.chart.face(), self.chart.next_index() + (v - n_input) as u32) }
     }
 
     /// Gate the pole-fan triangles `(b, a, pole)`: 3-D minimum angle at least `limit` degrees and
     /// a positive normal. `p3` holds the lifted kernel points.
-    fn gate_fans(
-        &self,
-        cx: &GenCtx<'_>,
-        p3: &[Point3],
-        limit: f64,
-        target: Target,
-        name: &str,
-    ) -> Result<(), GenerateFailure> {
+    fn gate_fans(&self, cx: &GenCtx<'_>, p3: &[Point3], limit: f64, target: Target, name: &str) -> Result<(), GenerateFailure> {
         let pos: BTreeMap<NodeKey, usize> = (0..p3.len()).map(|i| (self.key_of(i as u32), i)).collect();
         for lp in &self.loops {
             for fan in &lp.fans {
@@ -462,11 +370,9 @@ impl FaceTriangulation<'_> {
                 for w in fan.path.windows(2) {
                     let (Some(&ia), Some(&ib)) = (pos.get(&w[0]), pos.get(&w[1])) else { continue };
                     let (a, b) = (p3[ia], p3[ib]);
-                    let ang = tri_min_angle_deg(b, a, pole);                    let mid = [0, 1].map(|k| 0.5 * (self.cdt.points()[ia][k] + self.cdt.points()[ib][k]));
-                    let folded = self
-                        .chart
-                        .normal_at(self.chart.to_uv(mid))
-                        .is_some_and(|f| (a - b).cross(pole - b).dot(f) <= 0.0);
+                    let ang = tri_min_angle_deg(b, a, pole);
+                    let mid = [0, 1].map(|k| 0.5 * (self.cdt.points()[ia][k] + self.cdt.points()[ib][k]));
+                    let folded = self.chart.normal_at(self.chart.to_uv(mid)).is_some_and(|f| (a - b).cross(pole - b).dot(f) <= 0.0);
                     if ang < limit || folded {
                         let worst = [w[1], w[0], fan.pole];
                         let msg = if folded {
@@ -506,8 +412,7 @@ impl FaceTriangulation<'_> {
             && ang < limit
         {
             let e = TriError::Quality { min_angle: ang, limit, worst };
-            return Err(GenerateFailure::fallback(target, name, e.to_string())
-                .with_nodes(keys_of(self, worst)));
+            return Err(GenerateFailure::fallback(target, name, e.to_string()).with_nodes(keys_of(self, worst)));
         }
         let chart = &self.chart;
         let tris = self.cdt.triangles();
@@ -532,28 +437,18 @@ impl FaceTriangulation<'_> {
                 l
             };
             local.push(idx);
-            p3.push(if is_new {
-                chart.lift3(*q)
-            } else {
-                cx.point(key).unwrap_or_else(|| chart.lift3(*q))
-            });
+            p3.push(if is_new { chart.lift3(*q) } else { cx.point(key).unwrap_or_else(|| chart.lift3(*q)) });
         }
         // The lift must not fold the surface: every triangle follows the face normal.
         for t in &tris {
             let (a, b, c) = (p3[t[0] as usize], p3[t[1] as usize], p3[t[2] as usize]);
             let n = (b - a).cross(c - a);
-            let cen = [0, 1].map(|k| {
-                (pts[t[0] as usize][k] + pts[t[1] as usize][k] + pts[t[2] as usize][k]) / 3.0
-            });
+            let cen = [0, 1].map(|k| (pts[t[0] as usize][k] + pts[t[1] as usize][k] + pts[t[2] as usize][k]) / 3.0);
             if let Some(f) = chart.normal_at(chart.to_uv(cen))
                 && n.dot(f) <= 0.0
             {
-                return Err(GenerateFailure::fallback(
-                    target,
-                    name,
-                    "a triangle folds over the surface (non-positive normal)",
-                )
-                .with_nodes(keys_of(self, *t)));
+                return Err(GenerateFailure::fallback(target, name, "a triangle folds over the surface (non-positive normal)")
+                    .with_nodes(keys_of(self, *t)));
             }
         }
         // Pole fans take the same gate (minimum angle and normal) as the kernel triangles.
@@ -577,20 +472,10 @@ impl FaceTriangulation<'_> {
                 let pole = pb.refer(fan.pole);
                 for w in fan.path.windows(2) {
                     let (Some(&a), Some(&b)) = (by_key.get(&w[0]), by_key.get(&w[1])) else {
-                        return Err(GenerateFailure::new(
-                            target,
-                            name,
-                            FailureKind::Internal,
-                            "pole ring node missing from the patch",
-                        ));
+                        return Err(GenerateFailure::new(target, name, FailureKind::Internal, "pole ring node missing from the patch"));
                     };
                     if a == b || a == pole || b == pole {
-                        return Err(GenerateFailure::new(
-                            target,
-                            name,
-                            FailureKind::Geometry,
-                            "pole fan triangle repeats a node",
-                        ));
+                        return Err(GenerateFailure::new(target, name, FailureKind::Geometry, "pole fan triangle repeats a node"));
                     }
                     pb.push(ElemShape::Tri, &[b, a, pole]);
                 }
@@ -608,7 +493,7 @@ fn tri_min_angle_deg(a: Point3, b: Point3, c: Point3) -> f64 {
         if nu == 0.0 || nv == 0.0 {
             return 0.0;
         }
-        u.cross(v).norm().atan2(u.dot(v)).to_degrees()
+        u.cross(v).norm().fm_atan2(u.dot(v)).to_degrees()
     };
     ang(a, b, c).min(ang(b, c, a)).min(ang(c, a, b))
 }

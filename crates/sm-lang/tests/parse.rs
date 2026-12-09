@@ -323,7 +323,14 @@ fn first_error(src: &str) -> sm_lang::Diagnostic {
 
 #[test]
 fn in_does_not_silently_swallow_a_following_set_operator() {
-    for src in ["faces in Volume#1 | Volume#2", "faces in Volume#1 & Volume#2", "faces in Volume#1 - Volume#2", "faces in Volume#1 except Volume#2", "all faces in Volume#1 | Volume#2", "faces in Volume#2 - faces in Volume#3"] {
+    for src in [
+        "faces in Volume#1 | Volume#2",
+        "faces in Volume#1 & Volume#2",
+        "faces in Volume#1 - Volume#2",
+        "faces in Volume#1 except Volume#2",
+        "all faces in Volume#1 | Volume#2",
+        "faces in Volume#2 - faces in Volume#3",
+    ] {
         assert_eq!(first_error(src).code, "ambiguous-in", "{src}");
     }
     // Both readings are available with parentheses.

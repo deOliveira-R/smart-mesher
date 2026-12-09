@@ -66,12 +66,7 @@ impl CensusReport {
     /// A Markdown table of every changed case, with the totals.
     pub fn to_markdown(&self) -> String {
         let n = self.changed().count();
-        let mut s = format!(
-            "# Auto census, strategy `{}`\n\n{} volumes, {} changed.\n\n",
-            self.strategy,
-            self.rows.len(),
-            n
-        );
+        let mut s = format!("# Auto census, strategy `{}`\n\n{} volumes, {} changed.\n\n", self.strategy, self.rows.len(), n);
         if n > 0 {
             s.push_str("| volume | before | after | faces changed |\n|---|---|---|---|\n");
         }
@@ -81,23 +76,13 @@ impl CensusReport {
             _ => "?".into(),
         };
         for r in self.changed() {
-            let _ = writeln!(
-                s,
-                "| {} | {} | {} | {} |",
-                r.volume,
-                show(&r.before),
-                show(&r.after),
-                r.faces_changed.len()
-            );
+            let _ = writeln!(s, "| {} | {} | {} | {} |", r.volume, show(&r.before), show(&r.after), r.faces_changed.len());
         }
         s
     }
 }
 
-fn outcome(
-    plan: Result<(Plan, Vec<Attempt>), SchemeError>,
-    t: Target,
-) -> (CensusOutcome, Option<Plan>) {
+fn outcome(plan: Result<(Plan, Vec<Attempt>), SchemeError>, t: Target) -> (CensusOutcome, Option<Plan>) {
     match plan {
         Ok((p, _)) => {
             let row = p.problem.targets.iter().find(|r| r.target == t);
@@ -108,14 +93,7 @@ fn outcome(
             };
             (o, Some(p))
         }
-        Err(e) => (
-            CensusOutcome {
-                scheme: None,
-                selection: None,
-                error: Some(e.to_string()),
-            },
-            None,
-        ),
+        Err(e) => (CensusOutcome { scheme: None, selection: None, error: Some(e.to_string()) }, None),
     }
 }
 
@@ -139,37 +117,15 @@ fn selection_name(s: &Selection) -> String {
 /// "Before" meshes the volume into scratch with the recorded intent as it is; "after" meshes it
 /// again with the strategy's assignments written as hard schemes, i.e. what `mesh.auto` followed
 /// by `mesh.run` would plan.
-pub fn census(
-    state: &State,
-    cfg: &MesherConfig,
-    strategy: Option<&str>,
-    volumes: Option<&[EntityId]>,
-) -> Result<CensusReport, OpError> {
+pub fn census(state: &State, cfg: &MesherConfig, strategy: Option<&str>, volumes: Option<&[EntityId]>) -> Result<CensusReport, OpError> {
     let name = strategy.unwrap_or(DEFAULT_STRATEGY);
-    let strat = cfg
-        .strategies()
-        .get(name)
-        .ok_or_else(|| OpError::Invalid(format!("unknown strategy `{name}`")))?
-        .clone();
-    let model = state
-        .layer::<ModelLayer>()
-        .ok_or_else(|| OpError::MissingLayer("model".into()))?;
-    let intent = state
-        .layer::<IntentLayer>()
-        .ok_or_else(|| OpError::MissingLayer("intent".into()))?
-        .intent();
-    let meshes = state
-        .layer::<MeshLayer>()
-        .ok_or_else(|| OpError::MissingLayer("meshes".into()))?;
+    let strat = cfg.strategies().get(name).ok_or_else(|| OpError::Invalid(format!("unknown strategy `{name}`")))?.clone();
+    let model = state.layer::<ModelLayer>().ok_or_else(|| OpError::MissingLayer("model".into()))?;
+    let intent = state.layer::<IntentLayer>().ok_or_else(|| OpError::MissingLayer("intent".into()))?.intent();
+    let meshes = state.layer::<MeshLayer>().ok_or_else(|| OpError::MissingLayer("meshes".into()))?;
     let mut vols: Vec<EntityId> = match volumes {
         Some(v) => v.to_vec(),
-        None => model
-            .topo()
-            .cells(Dim::Volume)
-            .iter()
-            .copied()
-            .filter(|&v| meshes.mesh_of(v).is_none())
-            .collect(),
+        None => model.topo().cells(Dim::Volume).iter().copied().filter(|&v| meshes.mesh_of(v).is_none()).collect(),
     };
     vols.sort_unstable();
     vols.dedup();
@@ -178,28 +134,16 @@ pub fn census(
         let one = [v];
         let alloc = meshes.alloc().clone();
         let t = Target::Volume(v);
-        let (before, before_plan) = outcome(
-            scratch_plan(cfg, model, intent, &one, false, &alloc, None),
-            t,
-        );
+        let (before, before_plan) = outcome(scratch_plan(cfg, model, intent, &one, false, &alloc, None), t);
         let input = AutoInput::new(cfg, model, intent, &one, false, alloc.clone());
         let (after, faces_changed) = match strat.choose(&input) {
-            Err(e) => (
-                CensusOutcome {
-                    scheme: None,
-                    selection: None,
-                    error: Some(e.to_string()),
-                },
-                Vec::new(),
-            ),
+            Err(e) => (CensusOutcome { scheme: None, selection: None, error: Some(e.to_string()) }, Vec::new()),
             Ok(asg) => {
                 // The intent `mesh.auto` would store, then the plan `mesh.run` would make.
                 let mut i2 = intent.clone();
                 for a in &asg {
                     let c = match &a.params {
-                        Some(p) => {
-                            SchemeChoice::with_params(&a.scheme, p.0.clone(), Firmness::Hard)
-                        }
+                        Some(p) => SchemeChoice::with_params(&a.scheme, p.0.clone(), Firmness::Hard),
                         None => SchemeChoice::new(&a.scheme, Firmness::Hard),
                     };
                     i2.entity_mut(a.target).scheme = Some(c);
@@ -209,15 +153,10 @@ pub fn census(
                 if let (Some(b), Some(a)) = (&before_plan, &p2) {
                     for r in &a.problem.targets {
                         if let Target::Surface(f) = r.target
-                            && let Some(old) =
-                                b.problem.targets.iter().find(|x| x.target == r.target)
+                            && let Some(old) = b.problem.targets.iter().find(|x| x.target == r.target)
                             && old.scheme != r.scheme
                         {
-                            diff.push((
-                                f,
-                                old.scheme.as_str().to_owned(),
-                                r.scheme.as_str().to_owned(),
-                            ));
+                            diff.push((f, old.scheme.as_str().to_owned(), r.scheme.as_str().to_owned()));
                         }
                     }
                 }
@@ -225,16 +164,7 @@ pub fn census(
             }
         };
         let changed = before.scheme != after.scheme || before.error != after.error;
-        rows.push(CensusRow {
-            volume: v,
-            before,
-            after,
-            faces_changed,
-            changed,
-        });
+        rows.push(CensusRow { volume: v, before, after, faces_changed, changed });
     }
-    Ok(CensusReport {
-        strategy: name.to_owned(),
-        rows,
-    })
+    Ok(CensusReport { strategy: name.to_owned(), rows })
 }

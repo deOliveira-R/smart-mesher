@@ -25,10 +25,7 @@ pub enum MoveTarget {
     /// A point given by name; an omitted coordinate is left unchanged.
     Point(PointSpec),
     /// An entity: a vertex (its point) or an edge, face, volume or body (its centroid).
-    Entity(
-        #[schemars(extend("x-entity-kind" = ["TopoVertex", "TopoEdge", "TopoFace", "TopoVolume", "TopoBody"]))]
-        EntityId,
-    ),
+    Entity(#[schemars(extend("x-entity-kind" = ["TopoVertex", "TopoEdge", "TopoFace", "TopoVolume", "TopoBody"]))] EntityId),
 }
 
 /// A partial point for `model.move_to`: the coordinates that are given move the anchor there,
@@ -103,7 +100,13 @@ fn edge_centroid(topo: &dyn TopologyView, e: EntityId) -> Result<Point3, OpError
     const N: usize = 2048;
     let (mut len, mut acc) = (0.0, Vector3::new(0.0, 0.0, 0.0));
     for k in 0..=N {
-        let w = if k == 0 || k == N { 1.0 } else if k % 2 == 1 { 4.0 } else { 2.0 };
+        let w = if k == 0 || k == N {
+            1.0
+        } else if k % 2 == 1 {
+            4.0
+        } else {
+            2.0
+        };
         let j = curve.jet(cc.range.lo + (cc.range.hi - cc.range.lo) * (k as f64 / N as f64));
         let s = w * j.d1.norm();
         len += s;
@@ -123,11 +126,19 @@ fn volumes_centroid(topo: &dyn TopologyView, volumes: &[EntityId]) -> Result<Poi
             first[k] += vv * x;
         }
     }
-    if vol.abs() > 0.0 { Ok(Point3::new(first[0] / vol, first[1] / vol, first[2] / vol)) } else { Err(OpError::Failed("the selection has no volume to take a centroid of".into())) }
+    if vol.abs() > 0.0 {
+        Ok(Point3::new(first[0] / vol, first[1] / vol, first[2] / vol))
+    } else {
+        Err(OpError::Failed("the selection has no volume to take a centroid of".into()))
+    }
 }
 
 fn volumes_of(topo: &dyn TopologyView, e: EntityId) -> Vec<EntityId> {
-    if e.kind() == EntityKind::TopoBody { topo.boundary(e).iter().map(|i| i.cell).filter(|c| c.kind() == EntityKind::TopoVolume).collect() } else { vec![e] }
+    if e.kind() == EntityKind::TopoBody {
+        topo.boundary(e).iter().map(|i| i.cell).filter(|c| c.kind() == EntityKind::TopoVolume).collect()
+    } else {
+        vec![e]
+    }
 }
 
 fn target_point(topo: &dyn TopologyView, e: EntityId) -> Result<Point3, OpError> {
@@ -322,7 +333,8 @@ fn face_axis(topo: &dyn TopologyView, face: EntityId) -> Result<([f64; 3], Point
     let (n, pivot) = match topo.shapes().surface_def(sc.surface) {
         Some(SurfaceDef::Plane(p)) => (p.frame.z, centroid),
         _ => {
-            let s = topo.shapes().surface(sc.surface).ok_or_else(|| OpError::Failed(format!("surface {} is not in the store", sc.surface)))?;
+            let s =
+                topo.shapes().surface(sc.surface).ok_or_else(|| OpError::Failed(format!("surface {} is not in the store", sc.surface)))?;
             let pr = s.project(centroid, None).map_err(q)?;
             (s.normal(pr.uv).map_err(q)?, pr.point)
         }
@@ -335,7 +347,10 @@ impl TypedOp for RotateAbout {
     const OUTPUTS: &'static [sm_op_api::OutputRole] = OUTPUTS;
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
-        let xf = resolve_rotation(ctx, &RotationForm { angle_deg: self.angle_deg, axis: self.axis, origin: self.origin, vertices: self.vertices, face: self.face })?;
+        let xf = resolve_rotation(
+            ctx,
+            &RotationForm { angle_deg: self.angle_deg, axis: self.axis, origin: self.origin, vertices: self.vertices, face: self.face },
+        )?;
         apply_similarity(ctx, &self.entities, xf)
     }
 }

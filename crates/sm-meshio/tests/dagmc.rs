@@ -87,7 +87,9 @@ fn read_h5m(bytes: &[u8]) -> H5m {
         tbl[lo..hi].to_vec()
     };
     assert_eq!(*rows.last().unwrap().first().unwrap() + 1, contents.len() as i64);
-    let tag = |n: &str| (g.dataset(&format!("tstt/tags/{n}/id_list")).map(|d| d.as_u64()).unwrap_or_default(), g.dataset(&format!("tstt/tags/{n}/values")));
+    let tag = |n: &str| {
+        (g.dataset(&format!("tstt/tags/{n}/id_list")).map(|d| d.as_u64()).unwrap_or_default(), g.dataset(&format!("tstt/tags/{n}/values")))
+    };
     let (dim_ids, dim_vals) = tag("GEOM_DIMENSION");
     let dims = dim_vals.unwrap().as_i32();
     let (cat_ids, cat_vals) = tag("CATEGORY");
@@ -125,7 +127,12 @@ fn read_h5m(bytes: &[u8]) -> H5m {
                 let mut got = par.clone();
                 got.sort_unstable();
                 assert_eq!(want, got, "surface parents are its sense volumes");
-                surfaces.push(Surf { gid: gid_of(h), tris: tri_handles.iter().map(|t| (t - tri0) as usize).collect(), fwd: to(sense[2 * si]), bwd: to(sense[2 * si + 1]) });
+                surfaces.push(Surf {
+                    gid: gid_of(h),
+                    tris: tri_handles.iter().map(|t| (t - tri0) as usize).collect(),
+                    fwd: to(sense[2 * si]),
+                    bwd: to(sense[2 * si + 1]),
+                });
                 assert_eq!(row[3], 2);
             }
             "Volume" => {
@@ -159,7 +166,13 @@ impl H5m {
     fn volume(&self, gid: i32) -> f64 {
         let mut v = 0.0;
         for s in &self.surfaces {
-            let sign = if s.fwd == Some(gid) { 1.0 } else if s.bwd == Some(gid) { -1.0 } else { continue };
+            let sign = if s.fwd == Some(gid) {
+                1.0
+            } else if s.bwd == Some(gid) {
+                -1.0
+            } else {
+                continue;
+            };
             for &t in &s.tris {
                 let [a, b, c] = self.tri(t);
                 v += sign * dot(a, cross(b, c)) / 6.0;
@@ -171,7 +184,13 @@ impl H5m {
     fn volume_is_closed(&self, gid: i32) -> bool {
         let mut uses: BTreeMap<(usize, usize), (u32, u32)> = BTreeMap::new();
         for s in &self.surfaces {
-            let rev = if s.fwd == Some(gid) { false } else if s.bwd == Some(gid) { true } else { continue };
+            let rev = if s.fwd == Some(gid) {
+                false
+            } else if s.bwd == Some(gid) {
+                true
+            } else {
+                continue;
+            };
             for &t in &s.tris {
                 let tri = self.tris[t];
                 for k in 0..3 {
@@ -284,7 +303,14 @@ fn mixed_triangle_senses_of_one_surface_are_normalised() {
     assert!((model_volume(&m0, 0) - model_volume(&plain, 0)).abs() <= 1e-12);
     // The reversed triangles are flipped back: same triangles as a set.
     let norm_set = |m: &DagmcModel| {
-        let mut v: Vec<[u32; 3]> = m.triangles.iter().map(|t| { let k = (0..3).min_by_key(|&k| t[k]).unwrap(); [t[k], t[(k + 1) % 3], t[(k + 2) % 3]] }).collect();
+        let mut v: Vec<[u32; 3]> = m
+            .triangles
+            .iter()
+            .map(|t| {
+                let k = (0..3).min_by_key(|&k| t[k]).unwrap();
+                [t[k], t[(k + 1) % 3], t[(k + 2) % 3]]
+            })
+            .collect();
         v.sort_unstable();
         v
     };
@@ -316,7 +342,12 @@ fn deleted_skin_face_is_an_open_surface() {
 fn quads_split_to_two_triangles_and_polygons_fan() {
     let f = hex_block_two_volumes([3, 2, 2], [0.5, 1.0, 2.0], 1).unwrap();
     let m = &f.mesh;
-    let surfaced = (0..m.face_count()).filter(|&i| m.face_right(FaceIx::new(i)).is_none() || m.cell_class(m.face_left(FaceIx::new(i))).entity != m.cell_class(m.face_right(FaceIx::new(i)).unwrap()).entity).count();
+    let surfaced = (0..m.face_count())
+        .filter(|&i| {
+            m.face_right(FaceIx::new(i)).is_none()
+                || m.cell_class(m.face_left(FaceIx::new(i))).entity != m.cell_class(m.face_right(FaceIx::new(i)).unwrap()).entity
+        })
+        .count();
     let (bytes, _) = export(m, &DagmcOptions::default());
     let h = read_h5m(&bytes);
     assert_eq!(h.tris.len(), 2 * surfaced);
@@ -371,7 +402,10 @@ fn graveyard_boxes_and_group() {
     for k in 0..3 {
         assert!(ilo[k] < lo[k] && ihi[k] > hi[k]);
         assert!(olo[k] < ilo[k] && ohi[k] > ihi[k]);
-        assert!((ohi[k] - ihi[k] - 0.05 * 1.1 * (hi[k] - lo[k]).max(1.0)).abs() <= 1e-12 * 2.0, "wall thickness is 5% of the longest inner edge");
+        assert!(
+            (ohi[k] - ihi[k] - 0.05 * 1.1 * (hi[k] - lo[k]).max(1.0)).abs() <= 1e-12 * 2.0,
+            "wall thickness is 5% of the longest inner edge"
+        );
     }
     // The group `mat:Graveyard` holds only the graveyard volume; all volumes closed.
     let (name, vols) = h.groups.iter().find(|(n, _)| n == "mat:Graveyard").unwrap();
@@ -417,7 +451,8 @@ fn groups_are_mat_prefixed_and_losses_are_reported() {
     let (_, r) = export(&base.mesh, &DagmcOptions::default());
     assert_eq!(r.loss.get("h5m.volume_without_material").unwrap().count, 2);
     // A volume in two groups (the upstream reference file does this) is Info.
-    let f = with_sets(two_volume_tet(), &[SetSpec::new("a", SetMembers::Cells(c1.clone())), SetSpec::new("b", SetMembers::Cells(c1))]).unwrap();
+    let f =
+        with_sets(two_volume_tet(), &[SetSpec::new("a", SetMembers::Cells(c1.clone())), SetSpec::new("b", SetMembers::Cells(c1))]).unwrap();
     let (_, r) = export(&f.mesh, &DagmcOptions::default());
     assert_eq!(r.loss.get("h5m.volume_in_multiple_groups").unwrap().count, 1);
     // Names never truncate: 31 bytes with the prefix fit, 32 do not.
@@ -505,7 +540,13 @@ fn model_volume(m: &DagmcModel, vol: usize) -> f64 {
     let mut v = 0.0;
     for (ti, t) in m.triangles.iter().enumerate() {
         let s = &m.surfaces[m.tri_surface[ti] as usize];
-        let sign = if s.forward == Some(vol as u32) { 1.0 } else if s.backward == Some(vol as u32) { -1.0 } else { continue };
+        let sign = if s.forward == Some(vol as u32) {
+            1.0
+        } else if s.backward == Some(vol as u32) {
+            -1.0
+        } else {
+            continue;
+        };
         let [a, b, c] = t.map(|i| m.vertices[i as usize]);
         v += sign * dot(a, cross(b, c)) / 6.0;
     }
@@ -515,7 +556,8 @@ fn model_volume(m: &DagmcModel, vol: usize) -> f64 {
 #[test]
 fn facets_give_closed_volumes_and_senses_from_front_back() {
     let sphere = icosphere(1.0, 2);
-    let names: BTreeMap<EntityId, String> = [(ent(EntityKind::TopoVolume, 1), "ball".to_string()), (ent(EntityKind::TopoVolume, 2), "water".to_string())].into();
+    let names: BTreeMap<EntityId, String> =
+        [(ent(EntityKind::TopoVolume, 1), "ball".to_string()), (ent(EntityKind::TopoVolume, 2), "water".to_string())].into();
     for outward in [true, false] {
         let f = sphere_in_box(outward);
         let (m, loss) = model_from_facets(&f, &names, &DagmcOptions::default()).unwrap();
@@ -528,7 +570,10 @@ fn facets_give_closed_volumes_and_senses_from_front_back() {
         let ball = model_volume(&m, 0);
         assert!((ball - sphere.volumes[0].enclosed_volume).abs() <= 1e-12 * ball, "{ball}");
         assert!((model_volume(&m, 1) - (216.0 - sphere.volumes[0].enclosed_volume)).abs() <= 1e-10);
-        assert_eq!(m.groups.iter().map(|g| (g.name.as_str(), g.volumes.clone())).collect::<Vec<_>>(), vec![("ball", vec![0]), ("water", vec![1])]);
+        assert_eq!(
+            m.groups.iter().map(|g| (g.name.as_str(), g.volumes.clone())).collect::<Vec<_>>(),
+            vec![("ball", vec![0]), ("water", vec![1])]
+        );
         let mut out = Vec::new();
         write_h5m(&m, &DagmcOptions::default(), &mut out).unwrap();
         let h = read_h5m(&out);

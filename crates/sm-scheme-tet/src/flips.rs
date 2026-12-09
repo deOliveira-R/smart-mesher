@@ -267,7 +267,9 @@ impl Dt {
             if r.iter().any(|&t| self.tds.verts[t as usize].iter().any(|x| bverts.binary_search(x).is_err())) {
                 continue;
             }
-            if let Some((new, _)) = self.fill_with_steiner(&front, None, &[], &crate::fill::Seeds::default(), 20_000 + 400 * front.len(), guard) {
+            if let Some((new, _)) =
+                self.fill_with_steiner(&front, None, &[], &crate::fill::Seeds::default(), 20_000 + 400 * front.len(), guard)
+            {
                 let mut ids = Vec::new();
                 self.tds.replace(&r, &new, &mut ids)?;
                 return Ok(true);
@@ -387,7 +389,8 @@ mod tests {
         let _ = (&mut dt, tets);
         let dt = crate::delaunay::build(dt_pts(), None, None).unwrap();
         let mut sc = FlipScratch::default();
-        let t0 = (0..dt.tds.slots() as u32).find(|&t| dt.tds.alive[t as usize] && dt.tds.has(t, 0) && dt.tds.has(t, 1) && dt.tds.ghost_slot(t).is_none());
+        let t0 = (0..dt.tds.slots() as u32)
+            .find(|&t| dt.tds.alive[t as usize] && dt.tds.has(t, 0) && dt.tds.has(t, 1) && dt.tds.ghost_slot(t).is_none());
         // The Delaunay of this bipyramid contains the axis edge only if the 3 equatorial tets exist.
         if let Some(t0) = t0 {
             let plan = dt.plan_edge_removal(0, 1, t0, 16, &mut sc).expect("3-2 flip valid");

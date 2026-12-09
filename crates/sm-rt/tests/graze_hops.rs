@@ -9,7 +9,8 @@ mod common;
 use sm_mesh_api::{CellIx, CellShape, MeshEdit, SerialAlloc, SetMembers};
 use sm_rt::{MeshTracker, MeshTrackerBuilder};
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, FlightInput, FlightOptions, MeshInput, ModePolicy, PartitionOptions, RegionRule, Scratch, StepEnd, Tracker,
+    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, FlightInput, FlightOptions, MeshInput, ModePolicy, PartitionOptions,
+    RegionRule, Scratch, StepEnd, Tracker,
 };
 use sm_testkit::meshes::{CellSpec, build_mesh};
 
@@ -32,7 +33,8 @@ fn checker_fan(ns: usize, odd: usize) -> sm_mesh_api::reference::ReferenceMesh {
     let mut cells = vec![];
     for k in 0..nz {
         for i in 0..ns {
-            cells.push(CellSpec::Template(CellShape::Wedge, vec![ax(k), ix(k, i), ix(k, i + 1), ax(k + 1), ix(k + 1, i), ix(k + 1, i + 1)]));
+            cells
+                .push(CellSpec::Template(CellShape::Wedge, vec![ax(k), ix(k, i), ix(k, i + 1), ax(k + 1), ix(k + 1, i), ix(k + 1, i + 1)]));
         }
     }
     let mut mesh = build_mesh(&pts, &cells, &mut SerialAlloc::new()).expect("fan mesh");
@@ -157,20 +159,32 @@ mod world {
     use super::*;
     use sm_core::{Point3, Transform, Vector3};
     use sm_rt::WorldTracker;
-    use sm_rt_api::{ComponentId, ComponentKind, Flow, HierInput, InstancePolicy, Lattice, LatticeKind, LeafInput, NodeId, Placement, Segment, TraceEnd, TraceOptions, WorldSpec};
+    use sm_rt_api::{
+        ComponentId, ComponentKind, Flow, HierInput, InstancePolicy, Lattice, LatticeKind, LeafInput, NodeId, Placement, Segment, TraceEnd,
+        TraceOptions, WorldSpec,
+    };
 
     /// A 2 x 2 x 1 hex lattice (flat to flat 2.5, height 3) of the fan prototype (unit radius, so it
     /// sits inside a hex cell), element 0 centred on the origin. One node holds the whole prototype
     /// (its outer faces are inside it), so the delta flight walks with `step`.
     fn hex_fan_world(ns: usize, odd: usize) -> WorldTracker {
         let mesh = checker_fan(ns, odd);
-        let (rules, bnd, comp) = (RegionRule::ByCellSets(vec!["s0".into(), "s1".into()]), BoundarySpec::default(), ComplementPolicy::Outside);
+        let (rules, bnd, comp) =
+            (RegionRule::ByCellSets(vec!["s0".into(), "s1".into()]), BoundarySpec::default(), ComplementPolicy::Outside);
         let leaves = [LeafInput::Mesh(MeshInput::new(&mesh, &rules, &bnd, &comp))];
-        let lat = Lattice::new(LatticeKind::HexYRows { pitch: 2.5, z_pitch: 3.0 }, Point3::new(0.0, 0.0, 0.0), [2, 2, 1], vec![ComponentId(1); 4], None);
+        let lat = Lattice::new(
+            LatticeKind::HexYRows { pitch: 2.5, z_pitch: 3.0 },
+            Point3::new(0.0, 0.0, 0.0),
+            [2, 2, 1],
+            vec![ComponentId(1); 4],
+            None,
+        );
         let spec = WorldSpec::new(
             vec![
                 ComponentKind::Leaf { input: 0 },
-                ComponentKind::Union { placements: vec![Placement::new(ComponentId(0), Transform::translation(Vector3::new(0.0, 0.0, -1.5)))] },
+                ComponentKind::Union {
+                    placements: vec![Placement::new(ComponentId(0), Transform::translation(Vector3::new(0.0, 0.0, -1.5)))],
+                },
                 ComponentKind::Lattice(lat),
             ],
             ComponentId(2),
@@ -179,7 +193,10 @@ mod world {
         let mut p = PartitionOptions::default();
         p.enabled = true;
         p.leaf_cells = 10_000;
-        MeshTrackerBuilder.build_world(&BuildInput::Hier(HierInput::new(&spec, &leaves, &bnd)), &BuildOptions::default().with_partition(p)).expect("world").0
+        MeshTrackerBuilder
+            .build_world(&BuildInput::Hier(HierInput::new(&spec, &leaves, &bnd)), &BuildOptions::default().with_partition(p))
+            .expect("world")
+            .0
     }
 
     const WO: [f64; 3] = [-0.5, 0.0, 0.0];
@@ -287,7 +304,9 @@ mod world {
             assert!(matches!(r.end, StepEnd::Limit), "ns {ns} fire: {:?}", r.end);
             assert!((r.dist - lim).abs() < 1e-12, "ns {ns}: {}", r.dist);
             let mut st = start(&w, &mut sc);
-            let end = w.trace(&mut st, &TraceOptions::default().with_max_dist(lim).with_max_steps(12), &mut |_: &Segment| Flow::Continue, &mut sc).expect("trace");
+            let end = w
+                .trace(&mut st, &TraceOptions::default().with_max_dist(lim).with_max_steps(12), &mut |_: &Segment| Flow::Continue, &mut sc)
+                .expect("trace");
             assert!(matches!(end, TraceEnd::Limit), "ns {ns} trace: {end:?}");
             let _ = NodeId::new(0);
         }

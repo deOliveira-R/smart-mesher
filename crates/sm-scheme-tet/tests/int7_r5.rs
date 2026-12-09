@@ -4,7 +4,7 @@
 
 mod common;
 use common::*;
-use sm_scheme_tet::{SizeSpec, TetMesh, scaled_jacobian, SurfaceInput, TetOptions, tetrahedralize, tetrahedralize_without_respace};
+use sm_scheme_tet::{SizeSpec, SurfaceInput, TetMesh, TetOptions, scaled_jacobian, tetrahedralize, tetrahedralize_without_respace};
 use sm_testkit::surf3::{self, SplitMix64};
 
 fn relief_cube(n: u32, seed: u64, depth: f64) -> SurfaceInput {
@@ -47,7 +47,14 @@ fn respace_never_lowers_the_mesh_minima() {
         let (a, b) = (&with.stats, &without.stats);
         eprintln!(
             "{label}: min dihedral {:.3} -> {:.3}, min mean ratio {:.4} -> {:.4}, mean mean ratio {:.4} -> {:.4}, rms_dev {:.4} -> {:.4}",
-            b.min_dihedral_deg, a.min_dihedral_deg, b.min_mean_ratio, a.min_mean_ratio, b.mean_mean_ratio, a.mean_mean_ratio, b.spacing.rms_dev, a.spacing.rms_dev
+            b.min_dihedral_deg,
+            a.min_dihedral_deg,
+            b.min_mean_ratio,
+            a.min_mean_ratio,
+            b.mean_mean_ratio,
+            a.mean_mean_ratio,
+            b.spacing.rms_dev,
+            a.spacing.rms_dev
         );
         assert!(a.min_dihedral_deg >= b.min_dihedral_deg - 1e-9, "{label}: min dihedral {} < {}", a.min_dihedral_deg, b.min_dihedral_deg);
         assert!(a.min_mean_ratio >= b.min_mean_ratio - 1e-12, "{label}: min mean ratio {} < {}", a.min_mean_ratio, b.min_mean_ratio);

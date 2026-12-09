@@ -4,11 +4,12 @@ mod common;
 use common::*;
 use sm_core::{Point3, Vector3};
 use sm_geom_api::Ray;
-use sm_mesh_api::reference::hex_block;
 use sm_mesh_api::SerialAlloc;
+use sm_mesh_api::reference::hex_block;
 use sm_rt_api::compat::{RayFire, RayOrientation, next_vol, point_in_volume, ray_fire, surface_sense};
 use sm_rt_api::{
-    BuildOptions, CellId, LostCause, RecoveryPolicy, RegionId, Scratch, StepEnd, TallySpec, TraceOptions, TrackLengthTally, TrackState, Tracker, TrackerCaps,
+    BuildOptions, CellId, LostCause, RecoveryPolicy, RegionId, Scratch, StepEnd, TallySpec, TraceOptions, TrackLengthTally, TrackState,
+    Tracker, TrackerCaps,
 };
 use sm_testkit::meshes::tet_block_two_volumes;
 
@@ -200,7 +201,10 @@ fn scope5_complement_policy_region_makes_the_notch_a_complement_cell() {
     assert!(matches!(s.end, StepEnd::RegionBoundary { to_cell, .. } if to_cell == CellId::new(0)));
     let s = t.step(&mut st, f64::INFINITY, &mut sc).unwrap();
     // ... and leaves through the far wall into the complement again (not a Boundary event).
-    assert!((s.dist - 1.0).abs() < 1e-14 && matches!(s.end, StepEnd::RegionBoundary { to_cell, to_region, .. } if to_cell == CellId::COMPLEMENT && to_region == void));
+    assert!(
+        (s.dist - 1.0).abs() < 1e-14
+            && matches!(s.end, StepEnd::RegionBoundary { to_cell, to_region, .. } if to_cell == CellId::COMPLEMENT && to_region == void)
+    );
     assert_eq!(st.cell, CellId::COMPLEMENT);
     // Towards the bounding box: the complement ends at the domain bounds, leaving the model.
     let mut st = t.init_state(Point3::new(1.5, 1.5, 0.5), Vector3::new(0.0, 1.0, 0.0), None, &mut sc).unwrap();
@@ -225,7 +229,11 @@ fn scope4_a_ray_leaves_a_body_into_the_notch_complement() {
     let mut st = t.init_state(Point3::new(0.5, 1.5, 0.5), Vector3::new(1.0, 0.0, 0.0), None, &mut sc).unwrap();
     let s = t.step(&mut st, f64::INFINITY, &mut sc).unwrap();
     assert!((s.dist - 0.5).abs() < 1e-14, "{}", s.dist);
-    assert!(matches!(s.end, StepEnd::RegionBoundary { to_cell, to_region, .. } if to_cell == CellId::COMPLEMENT && to_region == void), "{:?}", s.end);
+    assert!(
+        matches!(s.end, StepEnd::RegionBoundary { to_cell, to_region, .. } if to_cell == CellId::COMPLEMENT && to_region == void),
+        "{:?}",
+        s.end
+    );
     assert_eq!((st.cell, st.region), (CellId::COMPLEMENT, void));
     // The notch is traversed as the complement and the ray finally leaves the box.
     let s = t.step(&mut st, f64::INFINITY, &mut sc).unwrap();

@@ -36,7 +36,10 @@ fn every_fixture_imports_or_is_refused_typed() {
     let mut problems: Vec<String> = Vec::new();
     for (name, imports) in EXPECTED {
         let geom = fixture(name, "geometry.xml");
-        let mats = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sm-csgio/tests/fixtures/openmc").join(name).join("materials.xml")).ok();
+        let mats = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sm-csgio/tests/fixtures/openmc").join(name).join("materials.xml"),
+        )
+        .ok();
         let mut r = Rig::new();
         match (r.import(&geom, mats.as_deref()), imports) {
             (Ok(d), true) => report.push(format!("{name}: {} volumes", d.outputs["deck_volumes"].len())),

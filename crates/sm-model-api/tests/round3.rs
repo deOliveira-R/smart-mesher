@@ -45,7 +45,10 @@ fn internal_cut_parts_are_not_composite_faces() {
     let [n3, _] = m.split(PieceRef::Cell(p1), plane_x(1.5), &all, &all, &t).unwrap();
     let comp = m.composite(&[PieceRef::Cell(n2), PieceRef::Cell(n3)], &t).unwrap();
     let faces = m.decomposition().piece_faces(PieceRef::Cell(comp), &t);
-    assert!(!faces.iter().any(|f| matches!(f, PieceFace::Cut { cut, .. } | PieceFace::CutPart { cut, .. } if *cut == CutId(0))), "{faces:?}");
+    assert!(
+        !faces.iter().any(|f| matches!(f, PieceFace::Cut { cut, .. } | PieceFace::CutPart { cut, .. } if *cut == CutId(0))),
+        "{faces:?}"
+    );
 }
 
 #[cfg(feature = "serde")]

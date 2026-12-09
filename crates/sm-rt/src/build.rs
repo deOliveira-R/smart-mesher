@@ -7,8 +7,8 @@ use rayon::prelude::*;
 use sm_core::{EntityId, Point3};
 use sm_mesh_api::{CellIx, FaceIx, FaceKind, MeshDim, SetMembers, cell_volume};
 use sm_rt_api::{
-    BoundaryDef, BoundarySelector, BoundarySpec, BuildIssue, BuildOptions, BuildReport, ComplementPolicy, FaceAction, FacetInput, MeshInput, RegionId,
-    RegionInfo, RegionRule, RegionSet, RegionTable, ResponseKind, RtError, SurfaceInfo, SurfaceTable, TrackerKind,
+    BoundaryDef, BoundarySelector, BoundarySpec, BuildIssue, BuildOptions, BuildReport, ComplementPolicy, FaceAction, FacetInput,
+    MeshInput, RegionId, RegionInfo, RegionRule, RegionSet, RegionTable, ResponseKind, RtError, SurfaceInfo, SurfaceTable, TrackerKind,
 };
 use sm_topo_api::Region;
 use std::collections::BTreeMap;
@@ -52,7 +52,11 @@ pub(crate) fn build_mesh(inp: &MeshInput<'_>, opts: &BuildOptions) -> Result<Bui
     let cols = m.columns();
     let co = m.coords();
     let mut fatal: Vec<BuildIssue> = Vec::new();
-    if cols.face_vertex_offsets.len() != nf + 1 || cols.cell_face_offsets.len() != nc + 1 || cols.face_left.len() != nf || cols.face_right.len() != nf {
+    if cols.face_vertex_offsets.len() != nf + 1
+        || cols.cell_face_offsets.len() != nc + 1
+        || cols.face_left.len() != nf
+        || cols.face_right.len() != nf
+    {
         return Err(RtError::Build(vec![BuildIssue::new("mesh.columns", "inconsistent topology column lengths")]));
     }
     let mut core = Core {
@@ -70,23 +74,39 @@ pub(crate) fn build_mesh(inp: &MeshInput<'_>, opts: &BuildOptions) -> Result<Bui
             push_issue(&mut fatal, BuildIssue::new("mesh.non_finite_vertex", format!("vertex {i} is not finite")));
         }
     }
-    if core.fv.iter().any(|&v| v as usize >= nv) || core.f_left.iter().any(|&c| c as usize >= nc) || core.f_right.iter().any(|&c| c != NONE && c as usize >= nc) || core.c_face.iter().any(|&f| f as usize >= nf) {
+    if core.fv.iter().any(|&v| v as usize >= nv)
+        || core.f_left.iter().any(|&c| c as usize >= nc)
+        || core.f_right.iter().any(|&c| c != NONE && c as usize >= nc)
+        || core.c_face.iter().any(|&f| f as usize >= nf)
+    {
         return Err(RtError::Build(vec![BuildIssue::new("mesh.index_range", "a topology column indexes a missing entity")]));
     }
     for c in 0..nc {
         let fs = core.cell_faces(c);
         if fs.len() < 4 {
-            push_issue(&mut fatal, BuildIssue::new("mesh.cell_faces", format!("cell {c} has {} faces", fs.len())).with_entity(m.cell_id(CellIx::new(c))));
+            push_issue(
+                &mut fatal,
+                BuildIssue::new("mesh.cell_faces", format!("cell {c} has {} faces", fs.len())).with_entity(m.cell_id(CellIx::new(c))),
+            );
         }
         for &f in fs {
             if core.f_left[f as usize] as usize != c && core.f_right[f as usize] as usize != c {
-                push_issue(&mut fatal, BuildIssue::new("mesh.inconsistent_adjacency", format!("cell {c} lists face {f} that does not list it")).with_entity(m.face_id(FaceIx(f))));
+                push_issue(
+                    &mut fatal,
+                    BuildIssue::new("mesh.inconsistent_adjacency", format!("cell {c} lists face {f} that does not list it"))
+                        .with_entity(m.face_id(FaceIx(f))),
+                );
             }
         }
     }
     for f in 0..nf {
         if core.f_right[f] == NONE && m.face_kind(FaceIx::new(f)) != FaceKind::Boundary {
-            push_issue(&mut fatal, BuildIssue::new("mesh.nonconformal_face", format!("face {f} is a one-cell face that is not a model boundary")).with_entity(m.face_id(FaceIx::new(f))).suggest("tracking needs a conformal mesh in W3a"));
+            push_issue(
+                &mut fatal,
+                BuildIssue::new("mesh.nonconformal_face", format!("face {f} is a one-cell face that is not a model boundary"))
+                    .with_entity(m.face_id(FaceIx::new(f)))
+                    .suggest("tracking needs a conformal mesh in W3a"),
+            );
         }
     }
     if !fatal.is_empty() {
@@ -137,13 +157,21 @@ pub(crate) fn build_mesh(inp: &MeshInput<'_>, opts: &BuildOptions) -> Result<Bui
                 };
                 for c in cells {
                     if c_region[c.get()] != NONE {
-                        push_issue(&mut fatal, BuildIssue::new("mesh.region_overlap", format!("cell {} is in more than one region set", c.0)).with_entity(m.cell_id(*c)));
+                        push_issue(
+                            &mut fatal,
+                            BuildIssue::new("mesh.region_overlap", format!("cell {} is in more than one region set", c.0))
+                                .with_entity(m.cell_id(*c)),
+                        );
                     }
                     c_region[c.get()] = ri as u32;
                 }
             }
             if let Some(c) = c_region.iter().position(|&r| r == NONE) {
-                push_issue(&mut fatal, BuildIssue::new("mesh.region_uncovered", format!("cell {c} is in no region set")).with_entity(m.cell_id(CellIx::new(c))));
+                push_issue(
+                    &mut fatal,
+                    BuildIssue::new("mesh.region_uncovered", format!("cell {c} is in no region set"))
+                        .with_entity(m.cell_id(CellIx::new(c))),
+                );
             }
         }
         _ => return Err(RtError::Unsupported("region rule")),
@@ -196,15 +224,22 @@ pub(crate) fn build_mesh(inp: &MeshInput<'_>, opts: &BuildOptions) -> Result<Bui
     let DeriveIssues { nonplanar, degenerate } = core.derive(opts.planarity_tol, opts.bvh_leaf_size.max(1) as usize, Some(volumes));
     let mut report = BuildReport::default();
     if !degenerate.is_empty() {
-        let issues = degenerate.iter().take(MAX_ISSUES).map(|&f| BuildIssue::new("mesh.degenerate_face", format!("face {f} has zero area")).with_entity(m.face_id(FaceIx(f)))).collect();
+        let issues = degenerate
+            .iter()
+            .take(MAX_ISSUES)
+            .map(|&f| BuildIssue::new("mesh.degenerate_face", format!("face {f} has zero area")).with_entity(m.face_id(FaceIx(f))))
+            .collect();
         return Err(RtError::Build(issues));
     }
     for &f in nonplanar.iter().take(MAX_ISSUES) {
         let p = core.f_apex[f as usize];
         report.issues.push(
-            BuildIssue::new("mesh.nonplanar_face", format!("face {f} is not planar within {:e} of its diameter; tracked through its fan triangles", opts.planarity_tol))
-                .with_entity(m.face_id(FaceIx(f)))
-                .at(Point3::new(p[0], p[1], p[2])),
+            BuildIssue::new(
+                "mesh.nonplanar_face",
+                format!("face {f} is not planar within {:e} of its diameter; tracked through its fan triangles", opts.planarity_tol),
+            )
+            .with_entity(m.face_id(FaceIx(f)))
+            .at(Point3::new(p[0], p[1], p[2])),
         );
     }
 
@@ -230,7 +265,9 @@ pub(crate) fn build_mesh(inp: &MeshInput<'_>, opts: &BuildOptions) -> Result<Bui
     let mate_faces = |e: EntityId| -> Vec<u32> { m.classified_on(e).map(|s| s.faces.iter().map(|f| f.0).collect()).unwrap_or_default() };
     let mut issues = Vec::new();
     let mut warnings = Vec::new();
-    assign_actions(&mut core, inp.boundaries, &rule_faces, &mate_faces, opts, &mut issues, &mut warnings, complement.is_some(), |f| m.face_id(FaceIx(f)));
+    assign_actions(&mut core, inp.boundaries, &rule_faces, &mate_faces, opts, &mut issues, &mut warnings, complement.is_some(), |f| {
+        m.face_id(FaceIx(f))
+    });
     if !issues.is_empty() {
         return Err(RtError::Build(issues));
     }
@@ -254,7 +291,8 @@ pub(crate) fn build_facets(f: &FacetInput, spec: &BoundarySpec, opts: &BuildOpti
     if nt == 0 {
         return Err(RtError::Build(vec![BuildIssue::new("facet.empty", "no triangles")]));
     }
-    let mut vols: Vec<EntityId> = f.front.iter().chain(&f.back).filter_map(|r| if let Region::Volume(v) = r { Some(*v) } else { None }).collect();
+    let mut vols: Vec<EntityId> =
+        f.front.iter().chain(&f.back).filter_map(|r| if let Region::Volume(v) = r { Some(*v) } else { None }).collect();
     vols.sort();
     vols.dedup();
     let nr = vols.len();
@@ -277,13 +315,19 @@ pub(crate) fn build_facets(f: &FacetInput, spec: &BoundarySpec, opts: &BuildOpti
         let (mut l, mut r) = (cell_of(&f.front[i]), cell_of(&f.back[i]));
         let mut t = f.triangles[i];
         if l == NONE && r == NONE {
-            push_issue(&mut fatal, BuildIssue::new("facet.no_volume", format!("triangle {i} has no volume on either side")).with_entity(f.face[i]));
+            push_issue(
+                &mut fatal,
+                BuildIssue::new("facet.no_volume", format!("triangle {i} has no volume on either side")).with_entity(f.face[i]),
+            );
         } else if l == NONE {
             // Normal points out of the exterior: flip so the left cell is a volume.
             core::mem::swap(&mut l, &mut r);
             t.swap(1, 2);
         } else if l == r {
-            push_issue(&mut fatal, BuildIssue::new("facet.same_region", format!("triangle {i} has the same volume on both sides")).with_entity(f.face[i]));
+            push_issue(
+                &mut fatal,
+                BuildIssue::new("facet.same_region", format!("triangle {i} has the same volume on both sides")).with_entity(f.face[i]),
+            );
         }
         core.fv.extend_from_slice(&t);
         core.f_left.push(l);
@@ -338,7 +382,11 @@ pub(crate) fn build_facets(f: &FacetInput, spec: &BoundarySpec, opts: &BuildOpti
     core.f_action = vec![NONE; nt];
     let DeriveIssues { degenerate, .. } = core.derive(opts.planarity_tol, opts.bvh_leaf_size.max(1) as usize, None);
     if !degenerate.is_empty() {
-        let issues = degenerate.iter().take(MAX_ISSUES).map(|&t| BuildIssue::new("facet.zero_area", format!("triangle {t} has zero area")).with_entity(f.face[t as usize])).collect();
+        let issues = degenerate
+            .iter()
+            .take(MAX_ISSUES)
+            .map(|&t| BuildIssue::new("facet.zero_area", format!("triangle {t} has zero area")).with_entity(f.face[t as usize]))
+            .collect();
         return Err(RtError::Build(issues));
     }
     let mut by_entity: BTreeMap<u64, Vec<u32>> = BTreeMap::new();
@@ -363,7 +411,14 @@ pub(crate) fn build_facets(f: &FacetInput, spec: &BoundarySpec, opts: &BuildOpti
     fill_surface_boundaries(&core, &mut surfaces);
     let mut report = BuildReport::default();
     report.issues = warnings;
-    Ok(Built { core, regions: RegionTable(regions), surfaces: SurfaceTable(surfaces), complement: with_complement.then_some(nr as u32), kind: TrackerKind::Facets, report })
+    Ok(Built {
+        core,
+        regions: RegionTable(regions),
+        surfaces: SurfaceTable(surfaces),
+        complement: with_complement.then_some(nr as u32),
+        kind: TrackerKind::Facets,
+        report,
+    })
 }
 
 fn fill_surface_boundaries(core: &Core, surfaces: &mut [SurfaceInfo]) {
@@ -455,7 +510,11 @@ fn assign_actions(
             }
             BoundaryDef::Wrap { transform, mate } => {
                 let cands = mates.entry(mate.to_raw()).or_insert_with(|| {
-                    let mut v: Vec<([f64; 3], u32)> = mate_faces(mate).into_iter().filter(|&g| (g as usize) < nf && core.f_right[g as usize] == NONE).map(|g| (core.f_apex[g as usize], g)).collect();
+                    let mut v: Vec<([f64; 3], u32)> = mate_faces(mate)
+                        .into_iter()
+                        .filter(|&g| (g as usize) < nf && core.f_right[g as usize] == NONE)
+                        .map(|g| (core.f_apex[g as usize], g))
+                        .collect();
                     v.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]).then(a.1.cmp(&b.1)));
                     v
                 });
@@ -479,10 +538,13 @@ fn assign_actions(
                     None => {
                         push_issue(
                             issues,
-                            BuildIssue::new("deck.mismatch", "no mate face under the deck transform (non-matching periodic faces are not supported)")
-                                .with_entity(entity_of(f as u32))
-                                .at(Point3::new(img[0], img[1], img[2]))
-                                .suggest("make the periodic boundary meshes match one-to-one"),
+                            BuildIssue::new(
+                                "deck.mismatch",
+                                "no mate face under the deck transform (non-matching periodic faces are not supported)",
+                            )
+                            .with_entity(entity_of(f as u32))
+                            .at(Point3::new(img[0], img[1], img[2]))
+                            .suggest("make the periodic boundary meshes match one-to-one"),
                         );
                         continue;
                     }
@@ -505,9 +567,12 @@ fn assign_actions(
             }
             _ => {
                 warnings.push(
-                    BuildIssue::new("boundary.default_wrap_at_complement_exit", "a periodic default cannot apply at the complement's outer box; vacuum is used there")
-                        .with_entity(ent)
-                        .suggest("claim the periodic faces with explicit rules"),
+                    BuildIssue::new(
+                        "boundary.default_wrap_at_complement_exit",
+                        "a periodic default cannot apply at the complement's outer box; vacuum is used there",
+                    )
+                    .with_entity(ent)
+                    .suggest("claim the periodic faces with explicit rules"),
                 );
                 None
             }

@@ -30,7 +30,11 @@ fn stub_brick_mesh_run_is_valid_through_the_query() {
     let mut r = Rig::new();
     r.apply(CreateBrick { size: [1.0, 2.0, 3.0] }).unwrap();
     r.json("mesh.size", json!({"targets": ["TopoVolume#1"], "size": 0.5})).unwrap();
-    r.json("mesh.scheme", json!({"targets": ["TopoVolume#1"], "scheme": "sweep", "params": {"source": ["TopoFace#5"], "target": ["TopoFace#6"]}})).unwrap();
+    r.json(
+        "mesh.scheme",
+        json!({"targets": ["TopoVolume#1"], "scheme": "sweep", "params": {"source": ["TopoFace#5"], "target": ["TopoFace#6"]}}),
+    )
+    .unwrap();
     r.json("mesh.run", json!({"targets": ["TopoVolume#1"]})).unwrap();
     let v = r.query("mesh.validate", json!({})).unwrap();
     assert_eq!(v["valid"], true, "{v}");
@@ -91,7 +95,11 @@ fn reversed_loop_is_structural_and_skips_geometry() {
     assert_eq!(v.severity, Severity::Error);
     // The two cells that use it stop being closed surfaces, both owned by their volume.
     for c in 0..2u32 {
-        let v = r.violations.iter().find(|v| v.code == "cell.closed" && v.entity.is_some_and(|e| e.index == c)).unwrap_or_else(|| panic!("cell {c}: {:?}", r.violations));
+        let v = r
+            .violations
+            .iter()
+            .find(|v| v.code == "cell.closed" && v.entity.is_some_and(|e| e.index == c))
+            .unwrap_or_else(|| panic!("cell {c}: {:?}", r.violations));
         assert_eq!(v.entity.unwrap().id, Some(m.id(MeshEntityKind::Cell, c)));
         assert_eq!(v.owner, Some(m.classification(MeshEntityKind::Cell, c).entity));
     }
@@ -130,7 +138,11 @@ fn declassified_vertex_is_reported_with_its_bogus_owner() {
     let t = Tampered::of(&m).declassify(MeshEntityKind::Vertex, 3);
     let r = validate_mesh(&t, &opts(), None);
     assert!(!r.valid);
-    let v = r.violations.iter().find(|v| v.code == "class.entity" && v.entity.is_some_and(|e| e.index == 3 && e.id == Some(m.id(MeshEntityKind::Vertex, 3)))).unwrap_or_else(|| panic!("{:?}", r.violations));
+    let v = r
+        .violations
+        .iter()
+        .find(|v| v.code == "class.entity" && v.entity.is_some_and(|e| e.index == 3 && e.id == Some(m.id(MeshEntityKind::Vertex, 3))))
+        .unwrap_or_else(|| panic!("{:?}", r.violations));
     assert_eq!(v.owner, Some(t.classification(MeshEntityKind::Vertex, 3).entity));
     assert_eq!(v.owner.unwrap().kind(), EntityKind::MeshVertex);
     assert!(v.near.is_empty(), "a non-model owner has no dimension to be below");
@@ -147,7 +159,8 @@ fn order_is_stable_under_reversal_of_the_input_findings() {
         .declassify(MeshEntityKind::Vertex, 4)
         .declassify(MeshEntityKind::Face, 2)
         .swap_left_right(0);
-    let mut raw: Vec<Finding> = validate(&t).into_iter().map(|v| Finding::new(v.code.as_str(), Severity::Error, v.entity, v.detail)).collect();
+    let mut raw: Vec<Finding> =
+        validate(&t).into_iter().map(|v| Finding::new(v.code.as_str(), Severity::Error, v.entity, v.detail)).collect();
     raw.push(Finding::new("mesh.stale", Severity::Warning, None, "stale"));
     assert!(raw.len() >= 3, "{raw:?}");
     let forward = build_report(&t, raw.clone(), &opts(), GeometryStatus::Checked);
@@ -179,7 +192,11 @@ fn class_retired_and_stale_are_reported() {
     let mut rig = Rig::new();
     rig.apply(CreateBrick { size: [1.0, 2.0, 3.0] }).unwrap();
     rig.json("mesh.size", json!({"targets": ["TopoVolume#1"], "size": 0.5})).unwrap();
-    rig.json("mesh.scheme", json!({"targets": ["TopoVolume#1"], "scheme": "sweep", "params": {"source": ["TopoFace#5"], "target": ["TopoFace#6"]}})).unwrap();
+    rig.json(
+        "mesh.scheme",
+        json!({"targets": ["TopoVolume#1"], "scheme": "sweep", "params": {"source": ["TopoFace#5"], "target": ["TopoFace#6"]}}),
+    )
+    .unwrap();
     rig.json("mesh.run", json!({"targets": ["TopoVolume#1"]})).unwrap();
     let ok = rig.query("mesh.validate", json!({})).unwrap();
     assert_eq!(ok["valid"], true, "{ok}");

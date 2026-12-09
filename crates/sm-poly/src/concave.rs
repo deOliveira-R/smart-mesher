@@ -163,8 +163,7 @@ fn wedge_ok(p: &Prep<'_>, corners: &[Corner], tets: &[u32], members: &[usize]) -
         let c = &corners[m];
         ids.extend_from_slice(&c.quads[..3]);
         for j in 0..3 {
-            let inside = c.nb[j] != NONE
-                && tets.binary_search(&c.nb[j]).is_ok_and(|i| members.contains(&i));
+            let inside = c.nb[j] != NONE && tets.binary_search(&c.nb[j]).is_ok_and(|i| members.contains(&i));
             if !inside {
                 ids.push(c.quads[3 + j]);
             }
@@ -244,10 +243,7 @@ pub(crate) fn plan(p: &Prep<'_>, cell: usize) -> Option<Vec<(u32, u32)>> {
                 if wedge[j] != NONE {
                     continue;
                 }
-                let adjacent = corners[j]
-                    .nb
-                    .iter()
-                    .any(|&n| n != NONE && tets.binary_search(&n).is_ok_and(|i| wedge[i] == next));
+                let adjacent = corners[j].nb.iter().any(|&n| n != NONE && tets.binary_search(&n).is_ok_and(|i| wedge[i] == next));
                 if !adjacent {
                     continue;
                 }
@@ -294,7 +290,6 @@ impl Mark {
 /// triangles about a new centroid point classified like the face, or like cell `c` for an
 /// interior face). The pieces inherit the owners of `f`; `f` itself is left alone.
 fn subdivide(d: &mut PolyData, f: usize, c: usize) -> SmallVec<[u32; 3]> {
-
     let l: SmallVec<[u32; 4]> = d.face_loop(f).iter().copied().collect();
     let cls = d.f_cls[f];
     let parts: SmallVec<[u32; 3]> = if l.len() == 4 {
@@ -318,14 +313,7 @@ fn subdivide(d: &mut PolyData, f: usize, c: usize) -> SmallVec<[u32; 3]> {
 }
 
 /// Face list of cell `o` (edited or original) with `f` replaced by `parts` on `side_ix` (0 left).
-fn spliced(
-    d: &PolyData,
-    edits: &[Option<Vec<SignedFace>>],
-    o: usize,
-    f: usize,
-    parts: &[u32],
-    side_ix: usize,
-) -> Vec<SignedFace> {
+fn spliced(d: &PolyData, edits: &[Option<Vec<SignedFace>>], o: usize, f: usize, parts: &[u32], side_ix: usize) -> Vec<SignedFace> {
     let side = if side_ix == 0 { Side::Left } else { Side::Right };
     let mut list = edits[o].clone().unwrap_or_else(|| d.cell_faces(o).to_vec());
     if let Some(i) = list.iter().position(|sf| sf.face().get() == f) {
@@ -337,9 +325,7 @@ fn spliced(
 /// Every neighbour of `c` across `f` still passes [`cell_ok_faces`] with `f` replaced by `parts`.
 fn neighbours_ok(d: &PolyData, edits: &[Option<Vec<SignedFace>>], f: usize, c: usize, parts: &[u32]) -> bool {
     let owners = d.f_cells[f];
-    owners.iter().enumerate().all(|(k, &o)| {
-        o == NONE || o as usize == c || cell_ok_faces(d, &spliced(d, edits, o as usize, f, parts, k))
-    })
+    owners.iter().enumerate().all(|(k, &o)| o == NONE || o as usize == c || cell_ok_faces(d, &spliced(d, edits, o as usize, f, parts, k)))
 }
 
 /// A cell whose face sizes and vertex count match a fast-path shape (`Tet`, `Hex`, `Wedge`,
@@ -380,11 +366,7 @@ pub(crate) fn break_primitive_cells(d: &mut PolyData, wedged: &[bool], all: bool
         pts.dedup();
         let shape = (tris, quads, pts.len());
         let primitive = other == 0
-            && if all {
-                matches!(shape, (4, 0, 4) | (0, 6, 8) | (2, 3, 6) | (4, 1, 5))
-            } else {
-                wedged[c] && shape == (0, 6, 8)
-            };
+            && if all { matches!(shape, (4, 0, 4) | (0, 6, 8) | (2, 3, 6) | (4, 1, 5)) } else { wedged[c] && shape == (0, 6, 8) };
         if !primitive {
             continue;
         }
@@ -438,19 +420,13 @@ pub(crate) fn break_primitive_cells(d: &mut PolyData, wedged: &[bool], all: bool
 /// faces and rotates face loops differently, which changes rounding only, so a cell is also
 /// flagged when a side tetrahedron is within [`DETECT_MARGIN`] of zero.
 pub(crate) fn bad_cells(d: &PolyData) -> Vec<u32> {
-    (0..d.n_cells() as u32)
-        .into_par_iter()
-        .filter(|&c| !cell_ok(d, c as usize))
-        .collect()
+    (0..d.n_cells() as u32).into_par_iter().filter(|&c| !cell_ok(d, c as usize)).collect()
 }
 
 /// Alive output cells that fail the same rule as [`bad_cells`], ascending (for the check after
 /// agglomeration, where merged-away cells are empty).
 pub(crate) fn bad_alive_cells(d: &PolyData) -> Vec<u32> {
-    (0..d.n_cells() as u32)
-        .into_par_iter()
-        .filter(|&c| d.c_alive[c as usize] && !cell_ok(d, c as usize))
-        .collect()
+    (0..d.n_cells() as u32).into_par_iter().filter(|&c| d.c_alive[c as usize] && !cell_ok(d, c as usize)).collect()
 }
 
 /// Representative point of output cell `c`: its volume centroid, or the mean of its distinct
@@ -461,8 +437,7 @@ pub(crate) fn cell_location(d: &PolyData, c: usize) -> V3 {
     if vol > 0.0 && g.iter().all(|x| x.is_finite()) {
         return g;
     }
-    let mut vs: SmallVec<[u32; 64]> =
-        faces.iter().flat_map(|sf| d.face_loop(sf.face().get()).iter().copied()).collect();
+    let mut vs: SmallVec<[u32; 64]> = faces.iter().flat_map(|sf| d.face_loop(sf.face().get()).iter().copied()).collect();
     vs.sort_unstable();
     vs.dedup();
     let n = vs.len().max(1) as f64;
@@ -494,8 +469,7 @@ pub(crate) fn cell_ok_faces(d: &PolyData, faces: &[SignedFace]) -> bool {
     }
     let min = DETECT_MARGIN * vol;
     // sm-quality `Starness`: star-shaped about the mean of the cell's distinct vertices
-    let mut vs: SmallVec<[u32; 64]> =
-        faces.iter().flat_map(|sf| d.face_loop(sf.face().get()).iter().copied()).collect();
+    let mut vs: SmallVec<[u32; 64]> = faces.iter().flat_map(|sf| d.face_loop(sf.face().get()).iter().copied()).collect();
     vs.sort_unstable();
     vs.dedup();
     let mut vm = [0.0; 3];

@@ -4,6 +4,7 @@
 use crate::metric::{Context, Metric};
 use crate::vec::{DBL_MAX, TINY, V, add, cap, cross, det3, dot, norm, norm2, scale, sub, unit};
 use crate::{planar, solid};
+use sm_fmath::FMath;
 use sm_mesh_api::CellShape;
 
 const HEX_CORNERS: [[usize; 4]; 8] =
@@ -27,7 +28,7 @@ pub(crate) fn owns(m: Metric, shape: CellShape) -> bool {
 fn ideal_angle(shape: CellShape) -> f64 {
     match shape {
         CellShape::Tri => 60.0,
-        CellShape::Tet => (1.0f64 / 3.0).acos().to_degrees(),
+        CellShape::Tet => (1.0f64 / 3.0).fm_acos().to_degrees(),
         _ => 90.0,
     }
 }
@@ -78,7 +79,7 @@ fn tet_mean_ratio(p: &[V]) -> f64 {
             s += norm2(sub(p[i], p[j]));
         }
     }
-    12.0 * (det / 2.0).powf(2.0 / 3.0) / s
+    12.0 * (det / 2.0).fm_powf(2.0 / 3.0) / s
 }
 
 /// Inscribed-sphere radius `3V / sum A` (negative for an inverted tetrahedron).

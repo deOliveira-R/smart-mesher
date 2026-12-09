@@ -117,7 +117,13 @@ impl Dt {
         self.smooth_with(first_movable, max_passes, guard, Some((meter, floors)))
     }
 
-    fn smooth_with(&mut self, first_movable: usize, max_passes: usize, guard: &Guard<'_>, meter: Option<(&Meter<'_, '_>, (f64, f64, f64))>) -> usize {
+    fn smooth_with(
+        &mut self,
+        first_movable: usize,
+        max_passes: usize,
+        guard: &Guard<'_>,
+        meter: Option<(&Meter<'_, '_>, (f64, f64, f64))>,
+    ) -> usize {
         let np = self.pts.len();
         // Vertex -> tets (CSR). The topology does not change while smoothing.
         let mut count = vec![0u32; np + 1];
@@ -388,7 +394,10 @@ mod tests {
         let s0 = meter.stats(&before[n..]);
         let s1 = meter.stats(&dt.pts[n..]);
         assert!(s1.rms_dev < s0.rms_dev, "rms deviation {} -> {}", s0.rms_dev, s1.rms_dev);
-        assert!(mr1 >= mr0 && dih1 >= dih0 && sj1 >= sj0, "minima dropped: mr {mr0} -> {mr1}, dihedral {dih0} -> {dih1}, sj {sj0} -> {sj1}");
+        assert!(
+            mr1 >= mr0 && dih1 >= dih0 && sj1 >= sj0,
+            "minima dropped: mr {mr0} -> {mr1}, dihedral {dih0} -> {dih1}, sj {sj0} -> {sj1}"
+        );
         for t in 0..dt.tds.slots() as u32 {
             if dt.tds.alive[t as usize] && dt.tds.ghost_slot(t).is_none() {
                 let p = dt.tds.verts[t as usize].map(|i| dt.pts[i as usize]);

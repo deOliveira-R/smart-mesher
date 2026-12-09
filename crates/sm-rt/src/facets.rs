@@ -71,10 +71,13 @@ fn coincident_facets(f: &FacetInput, out: &mut Vec<BuildIssue>) {
     for ((a, _), (n, s, _)) in groups {
         let n_f = f64::from(n);
         out.push(
-            BuildIssue::new("facet.coincident", format!("{n} facet pair(s) of these faces coincide: touching shells that were not imprinted and merged"))
-                .with_entity(a)
-                .at(Point3::new(s[0] / n_f, s[1] / n_f, s[2] / n_f))
-                .suggest("imprint and merge the touching volumes so they share one set of facets, as DAGMC requires"),
+            BuildIssue::new(
+                "facet.coincident",
+                format!("{n} facet pair(s) of these faces coincide: touching shells that were not imprinted and merged"),
+            )
+            .with_entity(a)
+            .at(Point3::new(s[0] / n_f, s[1] / n_f, s[2] / n_f))
+            .suggest("imprint and merge the touching volumes so they share one set of facets, as DAGMC requires"),
         );
     }
 }
@@ -117,9 +120,17 @@ pub fn check_facets(f: &FacetInput, spec: &BoundarySpec) -> Vec<BuildIssue> {
     let mut out = Vec::new();
     for (vol, edges) in &per_volume {
         for (code, msg, fix) in [
-            ("facet.open_edge", "boundary of this volume has a gap (edges used by one triangle only)", "imprint and merge the touching volumes, or re-tessellate so shared curves use one polyline"),
+            (
+                "facet.open_edge",
+                "boundary of this volume has a gap (edges used by one triangle only)",
+                "imprint and merge the touching volumes, or re-tessellate so shared curves use one polyline",
+            ),
             ("facet.nonmanifold_edge", "edges shared by more than two triangles of this volume", "check for a baffle or duplicate face"),
-            ("facet.inconsistent_orientation", "two triangles traverse an edge in the same direction", "flip the face sense in the B-rep or the facet winding"),
+            (
+                "facet.inconsistent_orientation",
+                "two triangles traverse an edge in the same direction",
+                "flip the face sense in the B-rep or the facet winding",
+            ),
         ] {
             let bad: Vec<(u32, u32)> = edges
                 .iter()
@@ -176,7 +187,9 @@ pub fn check_facets(f: &FacetInput, spec: &BoundarySpec) -> Vec<BuildIssue> {
         if let BoundaryDef::Wrap { mate, .. } = def
             && !faces.contains(mate)
         {
-            out.push(BuildIssue::new("deck.mismatch", "a periodic rule names a mate face that is not in the facet input").with_entity(*mate));
+            out.push(
+                BuildIssue::new("deck.mismatch", "a periodic rule names a mate face that is not in the facet input").with_entity(*mate),
+            );
         }
     }
     out

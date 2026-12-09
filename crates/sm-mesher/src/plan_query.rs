@@ -9,8 +9,7 @@ use sm_layer_api::{MeshLayer, ModelLayer};
 use sm_mesh_api::{CellIx, CellShape, MeshDim, MeshRead};
 use sm_op_api::{OpError, QueryCtx, State, TypedQuery};
 use sm_scheme_api::{
-    Caps, Driver, Firmness, IntervalConstraint, MeshInput, Origin, Plan, Record, SchemeError,
-    Selection, Target, TargetPlan, WholeFaces,
+    Caps, Driver, Firmness, IntervalConstraint, MeshInput, Origin, Plan, Record, SchemeError, Selection, Target, TargetPlan, WholeFaces,
 };
 use sm_topo_api::TopologyView;
 
@@ -324,19 +323,10 @@ fn caps_names(c: Caps) -> Vec<String> {
 fn caps_element(c: Caps, kind: &str) -> Option<ElementsInfo> {
     let names: &[(Caps, &str)] = match kind {
         "surface" => &[(Caps::TRI, "TRI3"), (Caps::QUAD, "QUAD4")],
-        "volume" | "group" => &[
-            (Caps::TET, "TET4"),
-            (Caps::HEX, "HEX8"),
-            (Caps::WEDGE, "WEDGE6"),
-            (Caps::PYRAMID, "PYRAMID5"),
-        ],
+        "volume" | "group" => &[(Caps::TET, "TET4"), (Caps::HEX, "HEX8"), (Caps::WEDGE, "WEDGE6"), (Caps::PYRAMID, "PYRAMID5")],
         _ => return None,
     };
-    let hit: Vec<&str> = names
-        .iter()
-        .filter(|(b, _)| c.contains(*b))
-        .map(|(_, n)| *n)
-        .collect();
+    let hit: Vec<&str> = names.iter().filter(|(b, _)| c.contains(*b)).map(|(_, n)| *n).collect();
     match hit.as_slice() {
         [] if c.contains(Caps::POLY) => Some(ElementsInfo::Kind("mixed".into())),
         [] => None,
@@ -366,11 +356,7 @@ fn origin_str(o: &Origin) -> String {
             format!("scheme {} on {}", scheme.as_str(), target_str(*target))
         }
         Origin::Preference { scheme, target } => {
-            format!(
-                "preference of {} on {}",
-                scheme.as_str(),
-                target_str(*target)
-            )
+            format!("preference of {} on {}", scheme.as_str(), target_str(*target))
         }
         Origin::Deck { boundary } => format!("deck {boundary}"),
         Origin::Piece { piece } => format!("piece {piece}"),
@@ -423,13 +409,7 @@ fn classified_elements(m: &dyn MeshRead, t: Target) -> (Option<ElementsInfo>, Op
             } else {
                 return (None, None);
             };
-            (
-                Some(ElementsInfo::Counts(BTreeMap::from([(
-                    "Edge".to_owned(),
-                    n,
-                )]))),
-                Some(n),
-            )
+            (Some(ElementsInfo::Counts(BTreeMap::from([("Edge".to_owned(), n)]))), Some(n))
         }
         _ => {
             let mut by: BTreeMap<CellShape, usize> = BTreeMap::new();
@@ -470,13 +450,7 @@ fn entity_row(plan: &Plan, tp: &TargetPlan, mesh: Option<&dyn MeshRead>) -> Enti
 /// Lower is stronger.
 fn rank(origin: &Origin, c: &IntervalConstraint, sized: bool) -> u8 {
     match (origin, c) {
-        (
-            Origin::Intent,
-            IntervalConstraint::Fixed {
-                firmness: Firmness::Hard,
-                ..
-            },
-        ) => 0,
+        (Origin::Intent, IntervalConstraint::Fixed { firmness: Firmness::Hard, .. }) => 0,
         (Origin::Deck { .. }, _) => 1,
         (Origin::Scheme { .. } | Origin::Preference { .. } | Origin::Piece { .. }, _) => 2,
         (Origin::Intent, IntervalConstraint::Fixed { .. }) => 3,
@@ -486,29 +460,13 @@ fn rank(origin: &Origin, c: &IntervalConstraint, sized: bool) -> u8 {
     }
 }
 
-fn row_of(
-    r: &Record<IntervalConstraint>,
-    count: u32,
-    edge: EntityId,
-) -> (IntervalRequestRow, Option<f64>) {
+fn row_of(r: &Record<IntervalConstraint>, count: u32, edge: EntityId) -> (IntervalRequestRow, Option<f64>) {
     let c = f64::from(count);
     let (kind, firmness, value, detail, agrees) = match &r.item {
-        IntervalConstraint::Fixed {
-            count: n, firmness, ..
-        } => (
-            "fixed",
-            Some(format!("{firmness:?}").to_lowercase()),
-            Some(f64::from(*n)),
-            format!("count {n}"),
-            *n == count,
-        ),
-        IntervalConstraint::Goal { goal, .. } => (
-            "goal",
-            None,
-            Some(*goal),
-            format!("goal {goal}"),
-            (c - goal).abs() < 1.0,
-        ),
+        IntervalConstraint::Fixed { count: n, firmness, .. } => {
+            ("fixed", Some(format!("{firmness:?}").to_lowercase()), Some(f64::from(*n)), format!("count {n}"), *n == count)
+        }
+        IntervalConstraint::Goal { goal, .. } => ("goal", None, Some(*goal), format!("goal {goal}"), (c - goal).abs() < 1.0),
         IntervalConstraint::Range { min, max, .. } => (
             "range",
             None,
@@ -519,69 +477,34 @@ fn row_of(
             },
             count >= *min && max.is_none_or(|m| count <= m),
         ),
-        IntervalConstraint::Linear { rel, rhs, .. } => (
-            "linear",
-            None,
-            None,
-            format!("row over {} edges, {rel:?} {rhs}", r.item.edges().len()),
-            true,
-        ),
-        IntervalConstraint::EvenSum { edges } => (
-            "even_sum",
-            None,
-            None,
-            format!("even sum over {} edges", edges.len()),
-            true,
-        ),
+        IntervalConstraint::Linear { rel, rhs, .. } => {
+            ("linear", None, None, format!("row over {} edges, {rel:?} {rhs}", r.item.edges().len()), true)
+        }
+        IntervalConstraint::EvenSum { edges } => ("even_sum", None, None, format!("even sum over {} edges", edges.len()), true),
         _ => ("other", None, None, String::new(), true),
     };
     let _ = edge;
     (
-        IntervalRequestRow {
-            id: r.id.0,
-            origin: origin_str(&r.origin),
-            kind: kind.into(),
-            firmness,
-            value,
-            detail,
-            agrees,
-            winner: false,
-        },
+        IntervalRequestRow { id: r.id.0, origin: origin_str(&r.origin), kind: kind.into(), firmness, value, detail, agrees, winner: false },
         value,
     )
 }
 
 fn interval_why(plan: &Plan, edge: EntityId, count: u32) -> IntervalWhy {
     let sized = plan.sizing.is_some();
-    let mentions: Vec<&Record<IntervalConstraint>> = plan
-        .problem
-        .intervals
-        .iter()
-        .filter(|r| r.item.edges().binary_search(&edge).is_ok())
-        .collect();
-    let mut rows: Vec<IntervalRequestRow> =
-        mentions.iter().map(|r| row_of(r, count, edge).0).collect();
+    let mentions: Vec<&Record<IntervalConstraint>> =
+        plan.problem.intervals.iter().filter(|r| r.item.edges().binary_search(&edge).is_ok()).collect();
+    let mut rows: Vec<IntervalRequestRow> = mentions.iter().map(|r| row_of(r, count, edge).0).collect();
     // The strongest direct request that agrees with the solved count decides it.
     let winner = mentions
         .iter()
         .enumerate()
-        .filter(|(i, r)| {
-            rows[*i].agrees
-                && matches!(
-                    r.item,
-                    IntervalConstraint::Fixed { .. } | IntervalConstraint::Goal { .. }
-                )
-        })
+        .filter(|(i, r)| rows[*i].agrees && matches!(r.item, IntervalConstraint::Fixed { .. } | IntervalConstraint::Goal { .. }))
         .min_by_key(|(_, r)| (rank(&r.origin, &r.item, sized), r.id))
         .map(|(i, _)| i);
     let linear: Vec<u32> = mentions
         .iter()
-        .filter(|r| {
-            matches!(
-                r.item,
-                IntervalConstraint::Linear { .. } | IntervalConstraint::EvenSum { .. }
-            )
-        })
+        .filter(|r| matches!(r.item, IntervalConstraint::Linear { .. } | IntervalConstraint::EvenSum { .. }))
         .map(|r| r.id.0)
         .collect();
     let (why, goal, scheme, target, constraints) = match winner {
@@ -593,26 +516,15 @@ fn interval_why(plan: &Plan, edge: EntityId, count: u32) -> IntervalWhy {
                 _ => None,
             };
             let (why, sch, tgt) = match (&r.origin, &r.item) {
-                (
-                    Origin::Intent,
-                    IntervalConstraint::Fixed {
-                        firmness: Firmness::Hard,
-                        ..
-                    },
-                ) => (WhyKind::HardIntent, None, None),
-                (Origin::Intent, IntervalConstraint::Fixed { .. }) => {
-                    (WhyKind::SoftIntent, None, None)
-                }
+                (Origin::Intent, IntervalConstraint::Fixed { firmness: Firmness::Hard, .. }) => (WhyKind::HardIntent, None, None),
+                (Origin::Intent, IntervalConstraint::Fixed { .. }) => (WhyKind::SoftIntent, None, None),
                 (Origin::Intent, _) => (WhyKind::SizingGoal, None, None),
                 (Origin::Sizing, _) if sized => (WhyKind::SizingGoal, None, None),
                 (Origin::Sizing, _) => (WhyKind::Default, None, None),
                 (Origin::Deck { .. }, _) => (WhyKind::Deck, None, None),
-                (Origin::Scheme { scheme, target }, _)
-                | (Origin::Preference { scheme, target }, _) => (
-                    WhyKind::Scheme,
-                    Some(scheme.as_str().to_owned()),
-                    Some(target_str(*target)),
-                ),
+                (Origin::Scheme { scheme, target }, _) | (Origin::Preference { scheme, target }, _) => {
+                    (WhyKind::Scheme, Some(scheme.as_str().to_owned()), Some(target_str(*target)))
+                }
                 (Origin::Piece { .. }, _) => (WhyKind::Piece, None, None),
                 _ => (WhyKind::Default, None, None),
             };
@@ -628,16 +540,7 @@ fn interval_why(plan: &Plan, edge: EntityId, count: u32) -> IntervalWhy {
         }
         None => (WhyKind::Default, None, None, None, Vec::new()),
     };
-    IntervalWhy {
-        edge,
-        count,
-        why,
-        goal,
-        scheme,
-        target,
-        constraints,
-        requests: rows,
-    }
+    IntervalWhy { edge, count, why, goal, scheme, target, constraints, requests: rows }
 }
 
 /// Explain `plan`: what each entity gets and why, and where every interval count came from.
@@ -646,41 +549,18 @@ fn interval_why(plan: &Plan, edge: EntityId, count: u32) -> IntervalWhy {
 /// it is `will_run` with the element type the caps promise and an estimated cell count. Pure:
 /// the callers (`mesh.plan`, diagnostics, the CLI) fill what only they know (`mesh`, `stale`,
 /// `blockers`, `notes`, the selection of a `ran` report).
-pub fn explain_plan(
-    plan: &Plan,
-    view: &dyn TopologyView,
-    mesh: Option<&dyn MeshRead>,
-) -> PlanReport {
+pub fn explain_plan(plan: &Plan, view: &dyn TopologyView, mesh: Option<&dyn MeshRead>) -> PlanReport {
     let targets = &plan.problem.targets;
-    let three = targets
-        .iter()
-        .any(|t| matches!(t.target, Target::Volume(_) | Target::Group(_)));
-    let ids = |f: fn(&Target) -> bool| -> Vec<EntityId> {
-        targets
-            .iter()
-            .filter(|t| f(&t.target))
-            .filter_map(|t| t.target.entity())
-            .collect()
-    };
-    let selection = if three {
-        ids(|t| matches!(t, Target::Volume(_)))
-    } else {
-        ids(|t| matches!(t, Target::Surface(_)))
-    };
+    let three = targets.iter().any(|t| matches!(t.target, Target::Volume(_) | Target::Group(_)));
+    let ids =
+        |f: fn(&Target) -> bool| -> Vec<EntityId> { targets.iter().filter(|t| f(&t.target)).filter_map(|t| t.target.entity()).collect() };
+    let selection = if three { ids(|t| matches!(t, Target::Volume(_))) } else { ids(|t| matches!(t, Target::Surface(_))) };
     let estimated = mesh.is_none().then(|| {
-        let n = if three {
-            Driver::estimate_cells(plan, view, &selection)
-        } else {
-            estimate_face_cells(plan, view, &selection)
-        };
+        let n = if three { Driver::estimate_cells(plan, view, &selection) } else { estimate_face_cells(plan, view, &selection) };
         n.round().min(u64::MAX as f64) as u64
     });
     PlanReport {
-        status: if mesh.is_some() {
-            PlanStatus::Ran
-        } else {
-            PlanStatus::WillRun
-        },
+        status: if mesh.is_some() { PlanStatus::Ran } else { PlanStatus::WillRun },
         mesh: None,
         stale: false,
         dim: if three { PlanDim::Three } else { PlanDim::Two },
@@ -690,26 +570,15 @@ pub fn explain_plan(
         plan_hash: serde_json::to_vec(plan).ok().map(|b| fnv_hex(&b)),
         blockers: Vec::new(),
         failure: None,
-        entities: targets
-            .iter()
-            .map(|tp| entity_row(plan, tp, mesh))
-            .collect(),
-        intervals: plan
-            .intervals
-            .iter()
-            .map(|&(e, n)| interval_why(plan, e, n))
-            .collect(),
+        entities: targets.iter().map(|tp| entity_row(plan, tp, mesh)).collect(),
+        intervals: plan.intervals.iter().map(|&(e, n)| interval_why(plan, e, n)).collect(),
         notes: Vec::new(),
     }
 }
 
 fn infeasible(e: &SchemeError, faces: bool, selection: Vec<EntityId>) -> PlanReport {
     let (reason, constraints, entities) = match e {
-        SchemeError::Infeasible(i) => (
-            Some(i.reason.clone()),
-            i.constraints.iter().map(|c| c.0).collect(),
-            i.entities.clone(),
-        ),
+        SchemeError::Infeasible(i) => (Some(i.reason.clone()), i.constraints.iter().map(|c| c.0).collect(), i.entities.clone()),
         _ => (None, Vec::new(), Vec::new()),
     };
     PlanReport {
@@ -727,9 +596,7 @@ fn infeasible(e: &SchemeError, faces: bool, selection: Vec<EntityId>) -> PlanRep
             reason,
             constraints,
             entities,
-            blame: e
-                .blame()
-                .map(|(t, s)| format!("{} (scheme {})", target_str(t), s.as_str())),
+            blame: e.blame().map(|(t, s)| format!("{} (scheme {})", target_str(t), s.as_str())),
         }),
         entities: Vec::new(),
         intervals: Vec::new(),
@@ -751,20 +618,13 @@ impl TypedQuery for MeshPlanQuery {
     type Output = PlanReport;
 
     fn run(&self, state: &State, cx: &QueryCtx<'_>) -> Result<PlanReport, OpError> {
-        let meshes = state
-            .layer::<MeshLayer>()
-            .ok_or_else(|| OpError::MissingLayer("meshes".into()))?;
-        let model = state
-            .layer::<ModelLayer>()
-            .ok_or_else(|| OpError::MissingLayer("model".into()))?;
+        let meshes = state.layer::<MeshLayer>().ok_or_else(|| OpError::MissingLayer("meshes".into()))?;
+        let model = state.layer::<ModelLayer>().ok_or_else(|| OpError::MissingLayer("model".into()))?;
         match (&self.mesh, &self.targets) {
             (Some(m), None) => {
                 let m = *m;
                 let e = meshes.get(m).ok_or(OpError::UnknownEntity(m))?;
-                let plan = e
-                    .plan
-                    .as_deref()
-                    .ok_or_else(|| OpError::Invalid("mesh has no plan".into()))?;
+                let plan = e.plan.as_deref().ok_or_else(|| OpError::Invalid("mesh has no plan".into()))?;
                 let mut r = explain_plan(plan, model.topo(), Some(e.mesh()));
                 r.mesh = Some(m);
                 r.stale = e.stale;
@@ -791,14 +651,8 @@ impl TypedQuery for MeshPlanQuery {
                     if !state.contains(id) {
                         return Err(OpError::UnknownEntity(id));
                     }
-                    if !matches!(
-                        id.kind(),
-                        sm_core::EntityKind::TopoVolume | sm_core::EntityKind::TopoFace
-                    ) {
-                        return Err(OpError::Invalid(format!(
-                            "{id} is a {:?}; expected a TopoVolume or TopoFace",
-                            id.kind()
-                        )));
+                    if !matches!(id.kind(), sm_core::EntityKind::TopoVolume | sm_core::EntityKind::TopoFace) {
+                        return Err(OpError::Invalid(format!("{id} is a {:?}; expected a TopoVolume or TopoFace", id.kind())));
                     }
                 }
                 let mut targets = ts.clone();
@@ -806,16 +660,9 @@ impl TypedQuery for MeshPlanQuery {
                 targets.dedup();
                 let faces = faces_mode(&targets)?;
                 let cfg = cx.service::<MesherConfig>()?;
-                let intent = state
-                    .layer::<IntentLayer>()
-                    .ok_or_else(|| OpError::MissingLayer("intent".into()))?
-                    .intent();
+                let intent = state.layer::<IntentLayer>().ok_or_else(|| OpError::MissingLayer("intent".into()))?.intent();
                 // `polyhedron` plans as the `tetmesh` it runs.
-                let lowered = if faces {
-                    None
-                } else {
-                    crate::polyscheme::lower(intent, &targets)?.map(|(i, _)| i)
-                };
+                let lowered = if faces { None } else { crate::polyscheme::lower(intent, &targets)?.map(|(i, _)| i) };
                 let intent = lowered.as_ref().unwrap_or(intent);
                 let field = size_field(cfg, intent, model.topo(), &targets)?;
                 let driver = make_driver(cfg, field.as_deref(), faces, targets.len());
@@ -829,13 +676,7 @@ impl TypedQuery for MeshPlanQuery {
                             Driver::estimate_cells(&plan, model.topo(), &targets)
                         };
                         if cells > cfg.max_cells() as f64 {
-                            blockers.push(
-                                SchemeError::OverBudget {
-                                    cells,
-                                    max: cfg.max_cells(),
-                                }
-                                .to_string(),
-                            );
+                            blockers.push(SchemeError::OverBudget { cells, max: cfg.max_cells() }.to_string());
                         }
                         explain_plan(&plan, model.topo(), None)
                     }
@@ -845,9 +686,7 @@ impl TypedQuery for MeshPlanQuery {
                 r.blockers = blockers;
                 Ok(strip(r, self.attempts))
             }
-            _ => Err(OpError::Invalid(
-                "give exactly one of `mesh` and `targets`".into(),
-            )),
+            _ => Err(OpError::Invalid("give exactly one of `mesh` and `targets`".into())),
         }
     }
 }

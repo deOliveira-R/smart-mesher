@@ -1304,6 +1304,7 @@ dependencies = [
  "serde_json",
  "sm-cadio",
  "sm-core",
+ "sm-fmath",
  "sm-geom",
  "sm-geom-api",
  "sm-layer-api",
@@ -1336,6 +1337,7 @@ dependencies = [
  "sha2",
  "sm-core",
  "sm-engine",
+ "sm-fmath",
  "sm-geom-api",
  "sm-layer-api",
  "sm-model-api",
@@ -1383,6 +1385,7 @@ version = "0.0.0"
 dependencies = [
  "schemars",
  "serde",
+ "sm-fmath",
 ]
 
 [[package]]
@@ -1401,6 +1404,7 @@ dependencies = [
  "sm-csgio",
  "sm-engine",
  "sm-fem",
+ "sm-fmath",
  "sm-geom-api",
  "sm-layer-api",
  "sm-mesh-api",
@@ -1427,6 +1431,7 @@ dependencies = [
  "roxmltree",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-model",
  "sm-model-api",
@@ -1535,6 +1540,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sm-fmath"
+version = "0.0.0"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "sm-geom"
 version = "0.0.0"
 dependencies = [
@@ -1543,6 +1555,7 @@ dependencies = [
  "rayon",
  "serde",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-testkit",
  "smallvec",
@@ -1552,11 +1565,11 @@ dependencies = [
 name = "sm-geom-api"
 version = "0.0.0"
 dependencies = [
- "libm",
  "schemars",
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "smallvec",
  "thiserror",
 ]
@@ -1572,6 +1585,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-op-api",
  "sm-testkit",
  "thiserror",
@@ -1667,6 +1681,7 @@ dependencies = [
  "serde_json",
  "sm-core",
  "sm-decomp",
+ "sm-fmath",
  "sm-geom-api",
  "sm-layer-api",
  "sm-mesh",
@@ -1720,6 +1735,7 @@ dependencies = [
  "serde_json",
  "sm-boolean",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-layer-api",
  "sm-mesh-api",
@@ -1740,6 +1756,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-testkit",
  "sm-topo-api",
@@ -1801,6 +1818,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-layer-api",
  "sm-math",
@@ -1858,6 +1876,7 @@ dependencies = [
  "proptest",
  "rayon",
  "sm-core",
+ "sm-fmath",
  "sm-mesh-api",
  "sm-testkit",
  "smallvec",
@@ -1946,6 +1965,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-mesh-api",
  "sm-model-api",
@@ -1964,6 +1984,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-mesh",
  "sm-mesh-api",
@@ -2015,6 +2036,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-protocol",
  "sm-scheme-api",
  "sm-server",
@@ -2030,6 +2052,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-math",
  "sm-mesh-api",
@@ -2072,6 +2095,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-math",
  "sm-mesh",
  "sm-mesh-api",
@@ -2094,6 +2118,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-math",
  "sm-mesh",
  "sm-mesh-api",
@@ -2116,6 +2141,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-math",
  "sm-mesh",
@@ -2192,6 +2218,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-mesh-api",
  "sm-model-api",
@@ -2212,6 +2239,7 @@ dependencies = [
  "serde_json",
  "sm-core",
  "sm-diag",
+ "sm-fmath",
  "sm-geom-api",
  "sm-layer-api",
  "sm-mesh",
@@ -2269,6 +2297,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-testkit",
  "sm-topo-api",
@@ -2283,6 +2312,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sm-core",
+ "sm-fmath",
  "sm-geom-api",
  "sm-testkit",
  "smallvec",

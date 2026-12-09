@@ -8,8 +8,8 @@ use sm_mesh_api::{CellIx, MeshRead, SerialAlloc};
 use sm_model_api::Model;
 use sm_scheme_api::stubs::{Equal, Tri};
 use sm_scheme_api::{
-    Driver, Executor, Firm, IntervalRequest, MeshInput, MeshIntent, Meshed, ReferenceCornerPicker,
-    ReferenceIntervalSolver, SchemeError, SchemeRegistry, WholeFaces,
+    Driver, Executor, Firm, IntervalRequest, MeshInput, MeshIntent, Meshed, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeError,
+    SchemeRegistry, WholeFaces,
 };
 use sm_topo_api::fixtures::{CylinderIds, with_op};
 use sm_topo_api::{CellComplex, OpId, TopologyView};
@@ -65,18 +65,12 @@ pub fn points(m: &dyn MeshRead) -> Vec<Point3> {
 
 /// Total area through `sm_quality`.
 pub fn area(m: &dyn MeshRead) -> f64 {
-    sm_quality::compute(m, sm_quality::Metric::Volume, &sm_quality::Options::default())
-        .expect("quality")
-        .iter()
-        .sum()
+    sm_quality::compute(m, sm_quality::Metric::Volume, &sm_quality::Options::default()).expect("quality").iter().sum()
 }
 
 /// `(min, mean)` of the scaled Jacobian over all cells.
 pub fn scaled_jacobian(m: &dyn MeshRead) -> (f64, f64) {
-    let s = sm_quality::report(m, &[sm_quality::Metric::ScaledJacobian], &sm_quality::Options::default())
-        .expect("quality")
-        .remove(0)
-        .1;
+    let s = sm_quality::report(m, &[sm_quality::Metric::ScaledJacobian], &sm_quality::Options::default()).expect("quality").remove(0).1;
     assert_eq!(s.undefined, 0, "every cell has a scaled Jacobian");
     (s.min, s.mean)
 }

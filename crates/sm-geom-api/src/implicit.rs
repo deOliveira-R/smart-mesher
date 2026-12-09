@@ -215,7 +215,11 @@ impl Quadric {
         }
         let l = util::comb3(lin[0], e[0], lin[1], e[1], lin[2], e[2]);
         // A*o with the symmetric matrix [[a, dd/2, ff/2], [dd/2, b, ee/2], [ff/2, ee/2, c]].
-        let ao = Vector3::new(a * o.x + 0.5 * dd * o.y + 0.5 * ff * o.z, 0.5 * dd * o.x + b * o.y + 0.5 * ee * o.z, 0.5 * ff * o.x + 0.5 * ee * o.y + c * o.z);
+        let ao = Vector3::new(
+            a * o.x + 0.5 * dd * o.y + 0.5 * ff * o.z,
+            0.5 * dd * o.x + b * o.y + 0.5 * ee * o.z,
+            0.5 * ff * o.x + 0.5 * ee * o.y + c * o.z,
+        );
         let g = l.x - 2.0 * ao.x;
         let h = l.y - 2.0 * ao.y;
         let j = l.z - 2.0 * ao.z;
@@ -540,7 +544,9 @@ mod tests {
     #[test]
     fn quadric_transform_matches_pointwise() {
         let q = Quadric::from_local(&Frame::at(Point3::new(0.3, 0.1, -0.2)), [1.0, 2.0, 0.5], [0.2, -0.1, 0.4], -1.0);
-        let t = sm_core::Transform::rotation(Point3::new(1.0, 0.0, 0.0), Vector3::new(1.0, 2.0, 3.0), 0.7).unwrap().compose(&sm_core::Transform::translation(Vector3::new(0.5, -1.0, 2.0)));
+        let t = sm_core::Transform::rotation(Point3::new(1.0, 0.0, 0.0), Vector3::new(1.0, 2.0, 3.0), 0.7)
+            .unwrap()
+            .compose(&sm_core::Transform::translation(Vector3::new(0.5, -1.0, 2.0)));
         let qt = q.transformed(&t).unwrap();
         for p in [Point3::new(0.1, 0.2, 0.3), Point3::new(-1.0, 2.0, 0.5)] {
             assert!((qt.value(t.apply_point(p)) - q.value(p)).abs() < 1e-12);

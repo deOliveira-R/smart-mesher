@@ -96,24 +96,43 @@ pub fn check_polymesh(m: &PolyMesh, tol: f64) -> Vec<FoamIssue> {
 
     // ---- structure: if this fails nothing below can index safely -------------------------------
     let mut structural = Vec::new();
-    if m.face_offsets.len() != nf + 1 || m.face_offsets.first() != Some(&0) || m.face_offsets.last().copied() != Some(m.face_points.len() as u64) || m.face_offsets.windows(2).any(|w| w[0] > w[1]) {
+    if m.face_offsets.len() != nf + 1
+        || m.face_offsets.first() != Some(&0)
+        || m.face_offsets.last().copied() != Some(m.face_points.len() as u64)
+        || m.face_offsets.windows(2).any(|w| w[0] > w[1])
+    {
         structural.push(issue("foam.index_range", None, None, "face offsets are not a valid CSR over face_points".into()));
     }
     if ni > nf {
         structural.push(issue("foam.index_range", None, None, format!("{ni} neighbours for {nf} faces")));
     }
     if let Some(i) = m.face_points.iter().position(|v| *v as usize >= np) {
-        structural.push(issue("foam.index_range", None, None, format!("face point entry {i} = {} is past the {np} points", m.face_points[i])));
+        structural.push(issue(
+            "foam.index_range",
+            None,
+            None,
+            format!("face point entry {i} = {} is past the {np} points", m.face_points[i]),
+        ));
     }
     if nc > nf + ni {
         // Public fields: a hostile count must not size the per-cell vectors below.
         structural.push(issue("foam.index_range", None, None, format!("{nc} cells but only {nf} owner and {ni} neighbour entries")));
     }
     if let Some(f) = m.owner.iter().position(|c| *c as usize >= nc) {
-        structural.push(issue("foam.index_range", Some(f as u32), Some(m.owner[f]), format!("owner {} is past the {nc} cells", m.owner[f])));
+        structural.push(issue(
+            "foam.index_range",
+            Some(f as u32),
+            Some(m.owner[f]),
+            format!("owner {} is past the {nc} cells", m.owner[f]),
+        ));
     }
     if let Some(f) = m.neighbour.iter().position(|c| *c as usize >= nc) {
-        structural.push(issue("foam.index_range", Some(f as u32), Some(m.neighbour[f]), format!("neighbour {} is past the {nc} cells", m.neighbour[f])));
+        structural.push(issue(
+            "foam.index_range",
+            Some(f as u32),
+            Some(m.neighbour[f]),
+            format!("neighbour {} is past the {nc} cells", m.neighbour[f]),
+        ));
     }
     if structural.is_empty() && (0..nf).any(|f| m.face_offsets[f + 1] - m.face_offsets[f] < 3) {
         structural.push(issue("foam.index_range", None, None, "a face has fewer than 3 points".into()));
@@ -125,21 +144,41 @@ pub fn check_polymesh(m: &PolyMesh, tol: f64) -> Vec<FoamIssue> {
     // ---- ordering ------------------------------------------------------------------------------
     for i in 0..ni {
         if m.owner[i] >= m.neighbour[i] {
-            out.push(issue("foam.owner_not_below_neighbour", Some(i as u32), Some(m.owner[i]), format!("owner {} >= neighbour {}", m.owner[i], m.neighbour[i])));
+            out.push(issue(
+                "foam.owner_not_below_neighbour",
+                Some(i as u32),
+                Some(m.owner[i]),
+                format!("owner {} >= neighbour {}", m.owner[i], m.neighbour[i]),
+            ));
         }
     }
     for i in 1..ni {
         let (a, b) = ((m.owner[i - 1], m.neighbour[i - 1]), (m.owner[i], m.neighbour[i]));
         if a > b {
-            out.push(issue("foam.not_upper_triangular", Some(i as u32), Some(m.owner[i]), format!("face {i} ({}, {}) comes after ({}, {})", b.0, b.1, a.0, a.1)));
+            out.push(issue(
+                "foam.not_upper_triangular",
+                Some(i as u32),
+                Some(m.owner[i]),
+                format!("face {i} ({}, {}) comes after ({}, {})", b.0, b.1, a.0, a.1),
+            ));
         } else if a == b {
-            out.push(issue("foam.upper_triangular_tie", Some(i as u32), Some(m.owner[i]), format!("faces {} and {i} both join cells {} and {}", i - 1, b.0, b.1)));
+            out.push(issue(
+                "foam.upper_triangular_tie",
+                Some(i as u32),
+                Some(m.owner[i]),
+                format!("faces {} and {i} both join cells {} and {}", i - 1, b.0, b.1),
+            ));
         }
     }
     let mut next = ni as u64;
     for p in &m.patches {
         if u64::from(p.start_face) != next || u64::from(p.start_face) + u64::from(p.n_faces) > nf as u64 {
-            out.push(issue("foam.patch_range", None, None, format!("patch '{}' [{}, +{}) does not continue at face {next} (n_faces {nf})", p.name, p.start_face, p.n_faces)));
+            out.push(issue(
+                "foam.patch_range",
+                None,
+                None,
+                format!("patch '{}' [{}, +{}) does not continue at face {next} (n_faces {nf})", p.name, p.start_face, p.n_faces),
+            ));
         }
         next = u64::from(p.start_face) + u64::from(p.n_faces);
     }
@@ -212,7 +251,12 @@ pub fn check_polymesh(m: &PolyMesh, tol: f64) -> Vec<FoamIssue> {
             out.push(issue("foam.cell_too_few_faces", None, Some(c as u32), format!("cell {c} has {} faces", nfaces[c])));
         }
         if norm(sum_sf[c]) > tol * sum_abs[c] {
-            out.push(issue("foam.cell_unclosed", None, Some(c as u32), format!("|sum Sf| = {:e} against sum |Sf| = {:e}", norm(sum_sf[c]), sum_abs[c])));
+            out.push(issue(
+                "foam.cell_unclosed",
+                None,
+                Some(c as u32),
+                format!("|sum Sf| = {:e} against sum |Sf| = {:e}", norm(sum_sf[c]), sum_abs[c]),
+            ));
         }
         if vol[c] <= 0.0 || vol[c].is_nan() {
             out.push(issue("foam.cell_nonpositive_volume", None, Some(c as u32), format!("volume {:e}", vol[c])));
@@ -225,7 +269,12 @@ pub fn check_polymesh(m: &PolyMesh, tol: f64) -> Vec<FoamIssue> {
     for f in 0..nf {
         let c = m.owner[f] as usize;
         if vol[c] > 0.0 && dot(geo[f].0, sub(geo[f].1, cen[c])) <= 0.0 {
-            out.push(issue("foam.face_orientation", Some(f as u32), Some(c as u32), format!("face {f} does not point out of its owner {c}")));
+            out.push(issue(
+                "foam.face_orientation",
+                Some(f as u32),
+                Some(c as u32),
+                format!("face {f} does not point out of its owner {c}"),
+            ));
         }
     }
     out
@@ -239,7 +288,11 @@ pub fn check_polymesh(m: &PolyMesh, tol: f64) -> Vec<FoamIssue> {
 /// `checkMesh`. Meshes with inconsistent topology count 0.
 pub fn concave_cell_count(m: &PolyMesh) -> u64 {
     let (nf, ni, nc) = (m.owner.len(), m.neighbour.len(), m.n_cells as usize);
-    if m.face_offsets.len() != nf + 1 || ni > nf || m.owner.iter().chain(&m.neighbour).any(|c| *c as usize >= nc) || m.face_points.iter().any(|v| *v as usize >= m.points.len()) {
+    if m.face_offsets.len() != nf + 1
+        || ni > nf
+        || m.owner.iter().chain(&m.neighbour).any(|c| *c as usize >= nc)
+        || m.face_points.iter().any(|v| *v as usize >= m.points.len())
+    {
         return 0;
     }
     let geo: Vec<(V3, V3)> = (0..nf).into_par_iter().map(|f| face_geometry(&m.points, m.face(f))).collect();

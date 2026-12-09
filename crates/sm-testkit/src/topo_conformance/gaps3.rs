@@ -1,18 +1,21 @@
 //! Conformance scenarios: Merge gap recording, overlay replay and tolerance-insensitive hashes.
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop)]
 
-
+use super::{Mk, Scenario, Sys};
 use sm_core::{EntityId, Point3, Vector3};
 use sm_geom_api::{CurveDef, Interval, Line};
 use sm_topo_api::fixtures::{self, with_op};
-use super::{Mk, Scenario, Sys};
 use sm_topo_api::*;
 use std::sync::Arc;
 
 pub(super) fn record_merged_marks_a_retired_cell_merged_into_a_live_survivor<E: Sys>(make: &Mk<E>) {
     let mut t = make(None);
     let [a, b, c] = with_op(&mut t, OpId(1), |t| {
-        Ok([t.make_vertex(Point3::new(0.0, 0.0, 0.0))?, t.make_vertex(Point3::new(1.0, 0.0, 0.0))?, t.make_vertex(Point3::new(2.0, 0.0, 0.0))?])
+        Ok([
+            t.make_vertex(Point3::new(0.0, 0.0, 0.0))?,
+            t.make_vertex(Point3::new(1.0, 0.0, 0.0))?,
+            t.make_vertex(Point3::new(2.0, 0.0, 0.0))?,
+        ])
     })
     .unwrap();
     let e = with_op(&mut t, OpId(2), |t| Ok(t.make_edge(a, c, None)?)).unwrap();
@@ -119,9 +122,18 @@ pub(super) fn canonical_visit_folds_to_canonical_hash_and_separates_sub_quantum_
 
 pub(super) fn scenarios<E: Sys>() -> Vec<Scenario<E>> {
     vec![
-        ("record_merged_marks_a_retired_cell_merged_into_a_live_survivor", record_merged_marks_a_retired_cell_merged_into_a_live_survivor::<E>),
+        (
+            "record_merged_marks_a_retired_cell_merged_into_a_live_survivor",
+            record_merged_marks_a_retired_cell_merged_into_a_live_survivor::<E>,
+        ),
         ("live_cover_on_the_complex_follows_splits", live_cover_on_the_complex_follows_splits::<E>),
-        ("live_cover_on_the_overlay_maps_hidden_host_cells_to_every_live_piece", live_cover_on_the_overlay_maps_hidden_host_cells_to_every_live_piece::<E>),
-        ("canonical_visit_folds_to_canonical_hash_and_separates_sub_quantum_changes", canonical_visit_folds_to_canonical_hash_and_separates_sub_quantum_changes::<E>),
+        (
+            "live_cover_on_the_overlay_maps_hidden_host_cells_to_every_live_piece",
+            live_cover_on_the_overlay_maps_hidden_host_cells_to_every_live_piece::<E>,
+        ),
+        (
+            "canonical_visit_folds_to_canonical_hash_and_separates_sub_quantum_changes",
+            canonical_visit_folds_to_canonical_hash_and_separates_sub_quantum_changes::<E>,
+        ),
     ]
 }

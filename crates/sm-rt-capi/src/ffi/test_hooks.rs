@@ -7,8 +7,8 @@ use crate::status::*;
 use sm_core::{Aabb, Point3, Vector3};
 use sm_rt_api::stub::{AnalyticWorld, RectLattice, Shape};
 use sm_rt_api::{
-    CellId, Closest, FaceAction, FaceId, FlightSegment, HierarchyView, Level, Located, MajorantTracker, NodeId, RegionId, RegionTable, ResponseKind,
-    Result as RtResult, Scratch, SegmentQuery, Step, SurfaceTable, TrackState, Tracker, TrackerCaps, TrackerInfo,
+    CellId, Closest, FaceAction, FaceId, FlightSegment, HierarchyView, Level, Located, MajorantTracker, NodeId, RegionId, RegionTable,
+    ResponseKind, Result as RtResult, Scratch, SegmentQuery, Step, SurfaceTable, TrackState, Tracker, TrackerCaps, TrackerInfo,
 };
 use std::sync::Arc;
 
@@ -54,7 +54,9 @@ pub fn world(kind: i32, radius: f64) -> Option<AnalyticWorld> {
     let vac = ResponseKind::Vacuum;
     match kind {
         STUB_SPHERE | STUB_PANIC_ON_STEP | STUB_NO_COMPLEMENT => AnalyticWorld::simple(vec![sphere(radius)], domain(), vac).ok(),
-        STUB_GRID | STUB_PANIC_ON_SEGMENT => AnalyticWorld::simple(vec![sphere(radius)], domain(), vac).and_then(|w| w.with_node_grid([2, 2, 2])).ok(),
+        STUB_GRID | STUB_PANIC_ON_SEGMENT => {
+            AnalyticWorld::simple(vec![sphere(radius)], domain(), vac).and_then(|w| w.with_node_grid([2, 2, 2])).ok()
+        }
         STUB_SHELLS => AnalyticWorld::simple((1..=5).map(|k| sphere(radius * f64::from(k) / 5.0)).collect(), domain(), vac).ok(),
         STUB_MIRROR_BOX => AnalyticWorld::new(vec![], domain(), all(FaceAction::Reflect)).ok(),
         STUB_WHITE_BOX => AnalyticWorld::simple(vec![], domain(), ResponseKind::White).ok(),
@@ -229,4 +231,3 @@ pub unsafe extern "C" fn smrt_test_stub(kind: i32, radius: f64, out: *mut *mut S
         Ok(SMRT_OK)
     })
 }
-

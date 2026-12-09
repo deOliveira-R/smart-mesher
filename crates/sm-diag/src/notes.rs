@@ -13,7 +13,7 @@ use sm_core::EntityId;
 use sm_mesh_api::{MeshEntityKind, MeshRead};
 use sm_scheme_api::SchemeNote;
 
-use crate::locate::{EntityRef, location, locate};
+use crate::locate::{EntityRef, locate, location};
 
 /// Most scheme notes listed in a report (the count of all is `n_scheme_notes`).
 pub const MAX_SCHEME_NOTES: usize = 100;

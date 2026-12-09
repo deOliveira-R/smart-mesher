@@ -21,31 +21,11 @@ pub fn vol() -> Classification {
 pub fn template_points(shape: CellShape) -> Vec<[f64; 3]> {
     match shape {
         CellShape::Tet => vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
-        CellShape::Wedge => vec![
-            [0., 0., 0.],
-            [1., 0., 0.],
-            [0., 1., 0.],
-            [0., 0., 1.],
-            [1., 0., 1.],
-            [0., 1., 1.],
-        ],
-        CellShape::Pyramid => vec![
-            [0., 0., 0.],
-            [1., 0., 0.],
-            [1., 1., 0.],
-            [0., 1., 0.],
-            [0.5, 0.5, 1.],
-        ],
-        CellShape::Hex => vec![
-            [0., 0., 0.],
-            [1., 0., 0.],
-            [1., 1., 0.],
-            [0., 1., 0.],
-            [0., 0., 1.],
-            [1., 0., 1.],
-            [1., 1., 1.],
-            [0., 1., 1.],
-        ],
+        CellShape::Wedge => vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [0., 1., 1.]],
+        CellShape::Pyramid => vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0.5, 0.5, 1.]],
+        CellShape::Hex => {
+            vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]]
+        }
         _ => {
             unreachable!()
         }
@@ -72,31 +52,20 @@ pub fn single_cell(shape: CellShape, alloc: &mut SerialAlloc) -> ReferenceMesh {
         .enumerate()
         .map(|(i, p)| {
             let v = b.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap();
-            b.set_class(
-                MeshEntityRef::Vertex(v),
-                on(EntityKind::TopoVertex, 1 + i as u64),
-            )
-            .unwrap();
+            b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, 1 + i as u64)).unwrap();
             v
         })
         .collect();
     let added = b.add_cell_from_vertices(shape, &vs).unwrap();
     b.set_class(MeshEntityRef::Cell(added.cell), vol()).unwrap();
     for (i, sf) in added.faces.iter().enumerate() {
-        b.set_class(
-            MeshEntityRef::Face(sf.face()),
-            on(EntityKind::TopoFace, 1 + i as u64),
-        )
-        .unwrap();
+        b.set_class(MeshEntityRef::Face(sf.face()), on(EntityKind::TopoFace, 1 + i as u64)).unwrap();
     }
     b.finish(alloc).unwrap().mesh
 }
 
 pub fn translate(dx: f64, dy: f64, dz: f64) -> Transform {
-    Transform {
-        t: Vector3::new(dx, dy, dz),
-        ..Transform::IDENTITY
-    }
+    Transform { t: Vector3::new(dx, dy, dz), ..Transform::IDENTITY }
 }
 
 /// Mirror across the plane `x = x0`.
@@ -113,9 +82,7 @@ pub fn centre(m: &dyn MeshRead, c: CellIx) -> Point3 {
 }
 
 pub fn total_volume(m: &dyn MeshRead) -> f64 {
-    (0..m.cell_count())
-        .map(|c| cell_volume(m, CellIx::new(c)))
-        .sum()
+    (0..m.cell_count()).map(|c| cell_volume(m, CellIx::new(c))).sum()
 }
 
 pub fn assert_valid(m: &dyn MeshRead) {
@@ -126,10 +93,7 @@ pub fn assert_valid(m: &dyn MeshRead) {
 }
 
 pub fn interior_faces(m: &dyn MeshRead) -> Vec<FaceIx> {
-    (0..m.face_count())
-        .map(FaceIx::new)
-        .filter(|&f| m.face_kind(f) == FaceKind::Interior)
-        .collect()
+    (0..m.face_count()).map(FaceIx::new).filter(|&f| m.face_kind(f) == FaceKind::Interior).collect()
 }
 
 /// Classify every template edge of a cell on its own `TopoEdge` (a brick's edges lie on two

@@ -14,8 +14,8 @@ use crate::error::PolyError;
 use crate::geom::{self, V3};
 use sm_core::EntityId;
 use sm_mesh_api::{
-    CellIx, Classification, FaceIx, FaceKind, Finished, MeshBuild, MeshEntityKind, MeshEntityRef, MeshRead, NO_CELL, SerialAlloc, Side, SignedFace,
-    VertexIx, cell_volume, cell_volume_centroid, face_area_vector,
+    CellIx, Classification, FaceIx, FaceKind, Finished, MeshBuild, MeshEntityKind, MeshEntityRef, MeshRead, NO_CELL, SerialAlloc, Side,
+    SignedFace, VertexIx, cell_volume, cell_volume_centroid, face_area_vector,
 };
 use smallvec::SmallVec;
 use std::collections::BTreeMap;

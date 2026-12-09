@@ -32,9 +32,13 @@ fn two_cubes_shared_interface_is_conforming() {
     let mut points = a.points.clone();
     let shift = (points.len() - n) as u32;
     points.extend_from_slice(&b.points[n..]);
-    let mut cells: Vec<CellSpec> = a.tets.iter().map(|t| CellSpec::Template(CellShape::Tet, t.iter().map(|&i| i as usize).collect())).collect();
+    let mut cells: Vec<CellSpec> =
+        a.tets.iter().map(|t| CellSpec::Template(CellShape::Tet, t.iter().map(|&i| i as usize).collect())).collect();
     for t in &b.tets {
-        cells.push(CellSpec::Template(CellShape::Tet, t.iter().map(|&i| if (i as usize) < n { i as usize } else { (i + shift) as usize }).collect()));
+        cells.push(CellSpec::Template(
+            CellShape::Tet,
+            t.iter().map(|&i| if (i as usize) < n { i as usize } else { (i + shift) as usize }).collect(),
+        ));
     }
     let mesh = build_mesh(&points, &cells, &mut sm_mesh_api::SerialAlloc::new()).unwrap();
     sm_testkit::check::watertight(&mesh).unwrap();

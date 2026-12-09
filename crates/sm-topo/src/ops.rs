@@ -5,14 +5,15 @@
 //! on and the bookkeeping around them (delta row edits, incremental end-of-op checks).
 
 use crate::norm::lt;
-use sm_topo_api::{canonical_rotate, normalize_row};
 use crate::store::{TopoStore, Undo};
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_geom_api::{CurveDef, GeomAppend, GeomStore, GeomStoreMut, Interval, ModelTolerance, PCurve, SurfaceDef};
 use sm_topo_api::{
-    Carrier, CellFlags, CoedgeKey, CoedgeSpec, Coincidence, CornerKey, CurveCarrier, Dim, EntityState, FaceCut, FacePair, FaceUseSpec, Incidence, InnerLoopAssign, LineageKind, ModKind, OpId, OpSummary,
-    PointClass, Sense, ShellAssign, ShellKind, ShellSpec, Side, SurfaceCarrier, TopoError, TopologyEdit, TopologyView, TopologyViewExt,
+    Carrier, CellFlags, CoedgeKey, CoedgeSpec, Coincidence, CornerKey, CurveCarrier, Dim, EntityState, FaceCut, FacePair, FaceUseSpec,
+    Incidence, InnerLoopAssign, LineageKind, ModKind, OpId, OpSummary, PointClass, Sense, ShellAssign, ShellKind, ShellSpec, Side,
+    SurfaceCarrier, TopoError, TopologyEdit, TopologyView, TopologyViewExt,
 };
+use sm_topo_api::{canonical_rotate, normalize_row};
 use smallvec::{SmallVec, smallvec};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -265,14 +266,25 @@ impl TopoStore {
             return Err(NOT);
         }
         let n = pts.len() as f64;
-        let c = Point3::new(pts.iter().map(|p| p.x).sum::<f64>() / n, pts.iter().map(|p| p.y).sum::<f64>() / n, pts.iter().map(|p| p.z).sum::<f64>() / n);
+        let c = Point3::new(
+            pts.iter().map(|p| p.x).sum::<f64>() / n,
+            pts.iter().map(|p| p.y).sum::<f64>() / n,
+            pts.iter().map(|p| p.z).sum::<f64>() / n,
+        );
         let q = ks.project(c, None).map_err(|_| NOT)?;
         let d = ds.project(q.point, None).map_err(|_| NOT)?.distance;
         if d.is_finite() { Ok(d) } else { Err(NOT) }
     }
 
     /// Assign the existing inner loops of a split face to the two children.
-    fn assign_inner(&mut self, face: EntityId, inner: &[Row], assign: InnerLoopAssign<'_>, children: [EntityId; 2], prefer_second: bool) -> Result<Vec<u8>, TopoError> {
+    fn assign_inner(
+        &mut self,
+        face: EntityId,
+        inner: &[Row],
+        assign: InnerLoopAssign<'_>,
+        children: [EntityId; 2],
+        prefer_second: bool,
+    ) -> Result<Vec<u8>, TopoError> {
         if inner.is_empty() {
             return Ok(Vec::new());
         }
@@ -283,11 +295,17 @@ impl TopoStore {
                 .enumerate()
                 .map(|(i, _)| {
                     let ring = (i + 1) as u16;
-                    list.iter().find(|(r, _)| *r == ring).map(|(_, c)| *c).filter(|c| *c < 2).ok_or(TopoError::InvalidParameter("inner loop without assignment"))
+                    list.iter()
+                        .find(|(r, _)| *r == ring)
+                        .map(|(_, c)| *c)
+                        .filter(|c| *c < 2)
+                        .ok_or(TopoError::InvalidParameter("inner loop without assignment"))
                 })
                 .collect(),
             InnerLoopAssign::ByPointTest => {
-                let Carrier::Surface(sc) = self.carrier(face).clone() else { return Err(TopoError::Unsupported("point test needs a surface carrier")) };
+                let Carrier::Surface(sc) = self.carrier(face).clone() else {
+                    return Err(TopoError::Unsupported("point test needs a surface carrier"));
+                };
                 let surf = self.shapes.surface(sc.surface).ok_or(TopoError::Unsupported("surface not in store"))?;
                 let mut out = Vec::with_capacity(inner.len());
                 for ring in inner {
@@ -297,7 +315,11 @@ impl TopoStore {
                     let order: [u8; 2] = if prefer_second { [1, 0] } else { [0, 1] };
                     let mut found = None;
                     for c in order {
-                        if self.classify_point_on_face(children[usize::from(c)], uv).map_err(|_| TopoError::Unsupported("point test failed"))? == PointClass::In {
+                        if self
+                            .classify_point_on_face(children[usize::from(c)], uv)
+                            .map_err(|_| TopoError::Unsupported("point test failed"))?
+                            == PointClass::In
+                        {
                             found = Some(c);
                             break;
                         }
@@ -312,7 +334,8 @@ impl TopoStore {
 
     fn remove_from_bodies_and_kill(&mut self, cell: EntityId) -> Result<(), TopoError> {
         let (dim, _) = self.live_any(cell)?;
-        let bodies: Vec<EntityId> = self.up(cell).iter().filter(|e| Dim::of_real_kind(e.cell.kind()) == Some(Dim::Body)).map(|e| e.cell).collect();
+        let bodies: Vec<EntityId> =
+            self.up(cell).iter().filter(|e| Dim::of_real_kind(e.cell.kind()) == Some(Dim::Body)).map(|e| e.cell).collect();
         if self.up(cell).iter().any(|e| Dim::of_real_kind(e.cell.kind()) != Some(Dim::Body)) {
             return Err(TopoError::StillReferenced(cell));
         }
@@ -451,7 +474,11 @@ impl TopoStore {
                         return Err(TopoError::Unsupported("closed loop attached to an inner loop"));
                     }
                     let pv = positions(v);
-                    let [a, b] = pv[..] else { return Err(TopoError::Unsupported("closed loop vertex must appear exactly twice in the face loop (periodic seam)")) };
+                    let [a, b] = pv[..] else {
+                        return Err(TopoError::Unsupported(
+                            "closed loop vertex must appear exactly twice in the face loop (periodic seam)",
+                        ));
+                    };
                     // Rotate the chain to start at v.
                     let start = chain.iter().position(|e| self.tail_of(e) == Some(v)).ok_or(TopoError::ChordNotOnLoop)?;
                     let mut ch = chain.clone();
@@ -613,7 +640,8 @@ impl TopoStore {
             let mut verdict: Option<bool> = None; // part 0 on the cut face's left?
             'edges: for ce in crow.iter().filter(|e| e.ring != Incidence::EMBEDDED) {
                 for (pi, comp) in comps.iter().enumerate() {
-                    let sharing: Vec<EntityId> = comp.iter().copied().filter(|f| self.face_edges(*f).binary_search(&ce.cell).is_ok()).collect();
+                    let sharing: Vec<EntityId> =
+                        comp.iter().copied().filter(|f| self.face_edges(*f).binary_search(&ce.cell).is_ok()).collect();
                     let [f] = sharing[..] else { continue };
                     let uses: Vec<&Incidence> = self.row(f).iter().filter(|e| e.cell == ce.cell && e.ring != Incidence::EMBEDDED).collect();
                     let [fe] = uses[..] else { continue };
@@ -638,11 +666,18 @@ impl TopoStore {
         }
         let mut to_child: BTreeMap<u16, u8> = BTreeMap::new();
         match assign {
-            ShellAssign::None if !shell_rows.is_empty() => return Err(TopoError::InvalidParameter("volume has non-outer shells: give a shell assignment")),
+            ShellAssign::None if !shell_rows.is_empty() => {
+                return Err(TopoError::InvalidParameter("volume has non-outer shells: give a shell assignment"));
+            }
             ShellAssign::None => {}
             ShellAssign::Explicit(list) => {
                 for (ring, _) in &shell_rows {
-                    let c = list.iter().find(|(r, _)| r == ring).map(|(_, c)| *c).filter(|c| *c < 2).ok_or(TopoError::InvalidParameter("shell without assignment"))?;
+                    let c = list
+                        .iter()
+                        .find(|(r, _)| r == ring)
+                        .map(|(_, c)| *c)
+                        .filter(|c| *c < 2)
+                        .ok_or(TopoError::InvalidParameter("shell without assignment"))?;
                     to_child.insert(*ring, c);
                 }
             }
@@ -759,7 +794,11 @@ impl TopologyEdit for TopoStore {
                 }
             }
             let id = s.alloc(Dim::Edge, curve.map_or(Carrier::None, Carrier::Curve))?;
-            let row = if start == end { vec![Incidence::new(start, Side::Both, 0)] } else { vec![Incidence::new(start, Side::Left, 0), Incidence::new(end, Side::Right, 0)] };
+            let row = if start == end {
+                vec![Incidence::new(start, Side::Both, 0)]
+            } else {
+                vec![Incidence::new(start, Side::Left, 0), Incidence::new(end, Side::Right, 0)]
+            };
             s.set_row(id, &row)?;
             Ok(id)
         })
@@ -814,7 +853,11 @@ impl TopologyEdit for TopoStore {
             }
             s.check_occupancy(&uses)?;
             let id = s.alloc(Dim::Volume, Carrier::None)?;
-            let mut row: Row = shells.iter().enumerate().flat_map(|(ri, sh)| sh.uses.iter().map(move |u| Incidence::new(u.face, u.side, ri as u16))).collect();
+            let mut row: Row = shells
+                .iter()
+                .enumerate()
+                .flat_map(|(ri, sh)| sh.uses.iter().map(move |u| Incidence::new(u.face, u.side, ri as u16)))
+                .collect();
             normalize_row(Dim::Volume, &mut row);
             s.set_row(id, &row)?;
             for (ri, sh) in shells.iter().enumerate() {
@@ -1114,7 +1157,9 @@ impl TopologyEdit for TopoStore {
                     s.set_pcurve_raw(k, None);
                 }
             }
-            s.replace_in_parents(drop, |e| smallvec![Incidence { cell: keep, side: if relative == Sense::Reversed { e.side.flip() } else { e.side }, ring: e.ring }])?;
+            s.replace_in_parents(drop, |e| {
+                smallvec![Incidence { cell: keep, side: if relative == Sense::Reversed { e.side.flip() } else { e.side }, ring: e.ring }]
+            })?;
             s.retire(drop, EntityState::Merged(op))?;
             s.note(drop, LineageKind::Merged { into: keep, gap });
             Ok(())
@@ -1184,7 +1229,9 @@ impl TopologyEdit for TopoStore {
                     s.put_pair(FacePair::new(a, b, p.status, op));
                 }
             }
-            s.replace_in_parents(drop, |e| smallvec![Incidence { cell: keep, side: if relative == Sense::Reversed { e.side.flip() } else { e.side }, ring: e.ring }])?;
+            s.replace_in_parents(drop, |e| {
+                smallvec![Incidence { cell: keep, side: if relative == Sense::Reversed { e.side.flip() } else { e.side }, ring: e.ring }]
+            })?;
             s.drop_face_pcurves(drop, &drow);
             s.retire(drop, EntityState::Merged(op))?;
             s.note(drop, LineageKind::Merged { into: keep, gap });
@@ -1324,7 +1371,10 @@ impl TopologyEdit for TopoStore {
                 for i in old.iter().filter(|i| i.cell == edge && i.ring != Incidence::EMBEDDED) {
                     s.move_pcurve(CoedgeKey { face: f, edge, side: i.side }, CoedgeKey { face: f, edge: copy, side: i.side });
                 }
-                let mut new: Row = old.iter().map(|i| if i.cell == edge && i.ring != Incidence::EMBEDDED { Incidence { cell: copy, ..*i } } else { *i }).collect();
+                let mut new: Row = old
+                    .iter()
+                    .map(|i| if i.cell == edge && i.ring != Incidence::EMBEDDED { Incidence { cell: copy, ..*i } } else { *i })
+                    .collect();
                 normalize_row(Dim::Face, &mut new);
                 s.set_row(f, &new)?;
             }
@@ -1342,7 +1392,8 @@ impl TopologyEdit for TopoStore {
             if side == Side::Both {
                 return Err(TopoError::InvalidParameter("unmerge_face takes Left or Right"));
             }
-            let uses: Vec<Incidence> = s.up(face).iter().copied().filter(|i| Dim::of_real_kind(i.cell.kind()) == Some(Dim::Volume)).collect();
+            let uses: Vec<Incidence> =
+                s.up(face).iter().copied().filter(|i| Dim::of_real_kind(i.cell.kind()) == Some(Dim::Volume)).collect();
             if uses.iter().any(|i| i.side == Side::Both) {
                 return Err(TopoError::Unsupported("unmerge_face of a baffle"));
             }
@@ -1360,11 +1411,20 @@ impl TopologyEdit for TopoStore {
                     s.set_pcurve_raw(CoedgeKey { face: new, ..k }, Some(p));
                 }
             }
-            let mut vrow: Row = s.row(u.cell).iter().map(|i| if i.cell == face && i.side == side && i.ring == u.ring { Incidence { cell: new, ..*i } } else { *i }).collect();
+            let mut vrow: Row = s
+                .row(u.cell)
+                .iter()
+                .map(|i| if i.cell == face && i.side == side && i.ring == u.ring { Incidence { cell: new, ..*i } } else { *i })
+                .collect();
             normalize_row(Dim::Volume, &mut vrow);
             s.set_row(u.cell, &vrow)?;
             // The merge record no longer describes this face.
-            let stale: Vec<FacePair> = s.pairs_of_face(face).iter().copied().filter(|p| p.status == Coincidence::Merged && p.other(face).is_some_and(|o| s.state(o) != Some(EntityState::Live))).collect();
+            let stale: Vec<FacePair> = s
+                .pairs_of_face(face)
+                .iter()
+                .copied()
+                .filter(|p| p.status == Coincidence::Merged && p.other(face).is_some_and(|o| s.state(o) != Some(EntityState::Live)))
+                .collect();
             for p in stale {
                 s.del_pair(p.a, p.b);
             }
@@ -1531,7 +1591,11 @@ impl TopologyEdit for TopoStore {
             let (d, _) = s.live_any(cell)?;
             let ok = matches!(
                 (d, &carrier),
-                (Dim::Vertex, Carrier::Point(_)) | (Dim::Edge, Carrier::Curve(_) | Carrier::None) | (Dim::Face, Carrier::Surface(_) | Carrier::None) | (Dim::Volume, Carrier::Csg(_) | Carrier::None) | (Dim::Body, Carrier::None)
+                (Dim::Vertex, Carrier::Point(_))
+                    | (Dim::Edge, Carrier::Curve(_) | Carrier::None)
+                    | (Dim::Face, Carrier::Surface(_) | Carrier::None)
+                    | (Dim::Volume, Carrier::Csg(_) | Carrier::None)
+                    | (Dim::Body, Carrier::None)
             );
             if !ok {
                 return Err(TopoError::WrongDim { id: cell, expected: d });
@@ -1567,7 +1631,8 @@ impl TopologyEdit for TopoStore {
         self.atomic(|s| {
             let old = s.shapes.replace_curve(id, def)?;
             s.journal.push(Undo::Curve { id, old: Box::new(old) });
-            let edges: Vec<EntityId> = s.cells(Dim::Edge).iter().copied().filter(|e| matches!(s.carrier(*e), Carrier::Curve(c) if c.curve == id)).collect();
+            let edges: Vec<EntityId> =
+                s.cells(Dim::Edge).iter().copied().filter(|e| matches!(s.carrier(*e), Carrier::Curve(c) if c.curve == id)).collect();
             for e in edges {
                 if let Some(slot) = s.slot_in(e, Dim::Edge) {
                     s.dirty_edges.insert(slot);

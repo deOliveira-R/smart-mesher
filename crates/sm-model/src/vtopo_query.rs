@@ -82,7 +82,8 @@ impl TypedQuery for VirtualInfo {
     type Output = VirtualInfoOut;
 
     fn run(&self, state: &State, _cx: &QueryCtx<'_>) -> Result<VirtualInfoOut, OpError> {
-        let layer = state.layer::<ModelLayer>().ok_or_else(|| OpError::MissingLayer(<ModelLayer as sm_op_api::LayerType>::NAME.to_owned()))?;
+        let layer =
+            state.layer::<ModelLayer>().ok_or_else(|| OpError::MissingLayer(<ModelLayer as sm_op_api::LayerType>::NAME.to_owned()))?;
         let Some(ov) = layer.overlay() else {
             return Ok(VirtualInfoOut { has_overlay: false, stale: false, ops: Vec::new(), members: Vec::new(), next_serial: [1; 3] });
         };

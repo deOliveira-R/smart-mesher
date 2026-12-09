@@ -18,8 +18,8 @@ use std::collections::BTreeMap;
 
 use sm_core::Point3;
 use sm_mesh_api::{
-    CellIx, CellShape, FaceIx, FaceKind, Finished, MeshBuild, MeshDim, MeshEntityRef, MeshError, MeshRead,
-    NO_CELL, SerialAlloc, Side, VertexIx,
+    CellIx, CellShape, FaceIx, FaceKind, Finished, MeshBuild, MeshDim, MeshEntityRef, MeshError, MeshRead, NO_CELL, SerialAlloc, Side,
+    VertexIx,
 };
 use smallvec::SmallVec;
 
@@ -58,7 +58,9 @@ pub enum HtetError {
     #[error("the mesh has no cells")]
     Empty,
     /// `closure: whole` with a selection that is not closed.
-    #[error("closure `whole`: cell {neighbour} shares a quad with selected cell {selected} but is not selected; select it too or use closure `polyhedral`")]
+    #[error(
+        "closure `whole`: cell {neighbour} shares a quad with selected cell {selected} but is not selected; select it too or use closure `polyhedral`"
+    )]
     OpenClosure {
         /// The unselected neighbour that would need a polyhedral face.
         neighbour: u32,
@@ -66,7 +68,9 @@ pub enum HtetError {
         selected: u32,
     },
     /// A fixed diagonal choice gives a tet of zero or negative volume.
-    #[error("htet.inverted_tet: cell {cell} is distorted (a folded or concave face): its cut gives a tetrahedron of signed volume {volume:.3e}")]
+    #[error(
+        "htet.inverted_tet: cell {cell} is distorted (a folded or concave face): its cut gives a tetrahedron of signed volume {volume:.3e}"
+    )]
     InvertedTet {
         /// The offending cell.
         cell: u32,
@@ -289,9 +293,7 @@ pub fn htet<B: MeshBuild>(
     let pt = |v: u32| -> V { [co.x[v as usize], co.y[v as usize], co.z[v as usize]] };
 
     // ---- selection and cut faces -----------------------------------------------------------------
-    let selected: Vec<bool> = (0..nc)
-        .map(|c| convertible(src.cell_shape(CellIx::new(c))) && opts.select.is_none_or(|s| s[c]))
-        .collect();
+    let selected: Vec<bool> = (0..nc).map(|c| convertible(src.cell_shape(CellIx::new(c))) && opts.select.is_none_or(|s| s[c])).collect();
     let mut split = vec![false; nf];
     for c in (0..nc).filter(|&c| selected[c]) {
         for sf in src.cell_faces(CellIx::new(c)) {
@@ -339,10 +341,10 @@ pub fn htet<B: MeshBuild>(
     let mut on_parent: Vec<(u32, FaceIx)> = Vec::new();
     let mut ncells = 0u32;
     let place = |b: &mut B,
-                     added: sm_mesh_api::CellAdded,
-                     parent: usize,
-                     on_parent: &mut Vec<(u32, FaceIx)>,
-                     parent_face: &BTreeMap<SmallVec<[u32; 4]>, u32>|
+                 added: sm_mesh_api::CellAdded,
+                 parent: usize,
+                 on_parent: &mut Vec<(u32, FaceIx)>,
+                 parent_face: &BTreeMap<SmallVec<[u32; 4]>, u32>|
      -> Result<(), HtetError> {
         b.set_class(MeshEntityRef::Cell(added.cell), src.cell_class(CellIx::new(parent)))?;
         for (i, sf) in added.faces.iter().enumerate() {

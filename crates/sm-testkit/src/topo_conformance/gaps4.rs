@@ -1,12 +1,11 @@
 //! Conformance scenarios: Face and volume geometry corner cases (spherical faces, pcurves, signatures).
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop)]
 
-
+use super::{Mk, Scenario, Sys};
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use sm_core::{EntityId, Point3, Vector3};
 use sm_geom_api::{Circle, CurveDef, Ellipse, Frame, Interval, Line2, PCurve, Uv};
 use sm_topo_api::fixtures::{self, with_op};
-use super::{Mk, Scenario, Sys};
 use sm_topo_api::*;
 
 fn assert_valid(v: &dyn TopologyView) {
@@ -57,7 +56,8 @@ fn signature<E: Sys>(t: &E) -> Vec<String> {
     let mut st: Vec<String> = t.coincidences().iter().map(|p| format!("{:?}", p.status)).collect();
     st.sort();
     out.extend(st);
-    let tol: Vec<String> = Dim::ALL.iter().flat_map(|d| t.cells(*d).iter()).filter_map(|c| t.tolerance_override(*c)).map(|x| format!("tol{}", q(x))).collect();
+    let tol: Vec<String> =
+        Dim::ALL.iter().flat_map(|d| t.cells(*d).iter()).filter_map(|c| t.tolerance_override(*c)).map(|x| format!("tol{}", q(x))).collect();
     out.extend(tol);
     out
 }
@@ -90,12 +90,8 @@ pub(super) fn merge_then_unmerge_gives_the_never_merged_bricks<E: Sys>(make: &Mk
         // Vertices: every edge used only by B's faces moves to the copy.
         for &v in &[a.vertices[1], a.vertices[3], a.vertices[5], a.vertices[7]] {
             let bf = b_faces(t);
-            let es: Vec<EntityId> = t
-                .coboundary(v)
-                .iter()
-                .map(|i| i.cell)
-                .filter(|e| t.coboundary(*e).iter().all(|f| bf.contains(&f.cell)))
-                .collect();
+            let es: Vec<EntityId> =
+                t.coboundary(v).iter().map(|i| i.cell).filter(|e| t.coboundary(*e).iter().all(|f| bf.contains(&f.cell))).collect();
             t.unmerge_vertex(v, &es)?;
         }
         Ok(nf)
@@ -169,13 +165,25 @@ pub(super) fn meridian_cut_of_a_sphere_gives_two_hemispheres<E: Sys>(make: &Mk<E
         // The meridian at u = pi, from the south pole up.
         let frame = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 1.0, 0.0), Vector3::new(-1.0, 0.0, 0.0))?;
         let curve = t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, r)?))?;
-        let chord = t.make_edge(vs, vn, Some(CurveCarrier { curve, range: Interval::new(-FRAC_PI_2, FRAC_PI_2), sense: Sense::Forward }))?;
+        let chord =
+            t.make_edge(vs, vn, Some(CurveCarrier { curve, range: Interval::new(-FRAC_PI_2, FRAC_PI_2), sense: Sense::Forward }))?;
         // Plain Chord is refused: both poles appear several times in the loop.
         assert!(matches!(t.split_face(s.face, FaceCut::Chord { edge: chord }, InnerLoopAssign::None), Err(TopoError::Unsupported(_))));
         let corner = |edge, side| CornerKey { face: s.face, incoming: CoedgeKey { face: s.face, edge, side } };
         // Wrong vertex for a corner.
-        assert!(t.split_face(s.face, FaceCut::ChordAt { edge: chord, start: corner(n2, Side::Right), end: corner(h1, Side::Left) }, InnerLoopAssign::None).is_err());
-        let [f1, f2] = t.split_face(s.face, FaceCut::ChordAt { edge: chord, start: corner(h1, Side::Left), end: corner(n2, Side::Right) }, InnerLoopAssign::None)?;
+        assert!(
+            t.split_face(
+                s.face,
+                FaceCut::ChordAt { edge: chord, start: corner(n2, Side::Right), end: corner(h1, Side::Left) },
+                InnerLoopAssign::None
+            )
+            .is_err()
+        );
+        let [f1, f2] = t.split_face(
+            s.face,
+            FaceCut::ChordAt { edge: chord, start: corner(h1, Side::Left), end: corner(n2, Side::Right) },
+            InnerLoopAssign::None,
+        )?;
         // Chord pcurves on both children: the line u = pi.
         let line = PCurve::Line2(Line2 { origin: Uv::new(PI, 0.0), dir: Uv::new(0.0, 1.0), range: Interval::new(-FRAC_PI_2, FRAC_PI_2) });
         for f in [f1, f2] {

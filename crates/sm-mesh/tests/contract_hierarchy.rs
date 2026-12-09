@@ -1,9 +1,9 @@
 //! Coarse CMFD meshes, level maps and the catalog.
 
 mod common;
+use common::shim::{ReferenceCatalog, ReferenceMesh, hex_block};
 use common::*;
 use sm_core::EntityKind;
-use common::shim::{ReferenceCatalog, ReferenceMesh, hex_block};
 use sm_mesh_api::*;
 use std::collections::BTreeMap;
 
@@ -35,11 +35,7 @@ fn fine_coarse(alloc: &mut SerialAlloc) -> (ReferenceMesh, ReferenceMesh, Vec<Ce
             match fine.face_right(f) {
                 Some(r) => {
                     let cr = coarse_of[r.get()];
-                    if cl == cr {
-                        NO_CELL
-                    } else {
-                        interior[&(cl.min(cr), cl.max(cr))]
-                    }
+                    if cl == cr { NO_CELL } else { interior[&(cl.min(cr), cl.max(cr))] }
                 }
                 None => bnd[&(cl, fine.face_class(f).entity)],
             }
@@ -64,9 +60,7 @@ fn coarse_cmfd_mesh_with_fine_to_coarse_map() {
         }
     }
     // restrict_sum conserves extensive quantities; prolong_copy broadcasts intensive ones.
-    let fv: Vec<f64> = (0..32)
-        .map(|c| cell_volume(&fine, CellIx::new(c)))
-        .collect();
+    let fv: Vec<f64> = (0..32).map(|c| cell_volume(&fine, CellIx::new(c))).collect();
     let cv = map.restrict_sum(&fv).unwrap();
     for (c, v) in cv.iter().enumerate() {
         assert!((v - cell_volume(&coarse, CellIx::new(c))).abs() < 1e-12);
@@ -74,11 +68,7 @@ fn coarse_cmfd_mesh_with_fine_to_coarse_map() {
     let flux = [1.0, 2.0, 3.0, 4.0];
     let pf = map.prolong_copy(&flux).unwrap();
     assert_eq!(pf.len(), 32);
-    assert!(
-        pf.iter()
-            .enumerate()
-            .all(|(f, v)| *v == flux[map.coarse_of(CellIx::new(f)).get()])
-    );
+    assert!(pf.iter().enumerate().all(|(f, v)| *v == flux[map.coarse_of(CellIx::new(f)).get()]));
     assert!((map.restrict_sum(&pf).unwrap().iter().sum::<f64>() - 8.0 * 10.0).abs() < 1e-12);
     assert!(map.restrict_sum(&[1.0]).is_err() && map.prolong_copy(&[1.0]).is_err());
     // Face map: CMFD surface currents sum fine faces onto coarse faces.
@@ -90,10 +80,7 @@ fn coarse_cmfd_mesh_with_fine_to_coarse_map() {
         }
     }
     for (g, a) in area.iter().enumerate() {
-        assert!(
-            (a - face_area_vector(&coarse, FaceIx::new(g)).norm()).abs() < 1e-12,
-            "coarse face {g}"
-        );
+        assert!((a - face_area_vector(&coarse, FaceIx::new(g)).norm()).abs() < 1e-12, "coarse face {g}");
     }
     // The map is bound to its meshes.
     map.check_meshes(&fine, &coarse).unwrap();
@@ -104,45 +91,27 @@ fn coarse_cmfd_mesh_with_fine_to_coarse_map() {
 fn level_map_rejects_bad_input() {
     let mut alloc = SerialAlloc::new();
     let (fine, coarse, coarse_of, fm) = fine_coarse(&mut alloc);
-    assert!(
-        LevelMap::new(&fine, &coarse, coarse_of[..31].to_vec(), None).is_err(),
-        "wrong length"
-    );
+    assert!(LevelMap::new(&fine, &coarse, coarse_of[..31].to_vec(), None).is_err(), "wrong length");
     let mut bad = coarse_of.clone();
     bad[0] = CellIx(99);
-    assert!(
-        LevelMap::new(&fine, &coarse, bad, None).is_err(),
-        "out of range"
-    );
+    assert!(LevelMap::new(&fine, &coarse, bad, None).is_err(), "out of range");
     let mut orphan = coarse_of.clone();
     for c in &mut orphan {
         if c.get() == 3 {
             *c = CellIx(2);
         }
     }
-    assert!(
-        LevelMap::new(&fine, &coarse, orphan, None).is_err(),
-        "coarse cell without children"
-    );
+    assert!(LevelMap::new(&fine, &coarse, orphan, None).is_err(), "coarse cell without children");
     // Face map checked against both meshes.
     let mut wrong = fm.clone();
     let i = fm.iter().position(|&g| g == NO_CELL).unwrap();
     wrong[i] = 0;
-    assert!(
-        LevelMap::new(&fine, &coarse, coarse_of.clone(), Some(wrong)).is_err(),
-        "face inside a coarse cell must not map"
-    );
+    assert!(LevelMap::new(&fine, &coarse, coarse_of.clone(), Some(wrong)).is_err(), "face inside a coarse cell must not map");
     let mut wrong = fm.clone();
     let j = fm.iter().position(|&g| g != NO_CELL).unwrap();
     wrong[j] = NO_CELL;
-    assert!(
-        LevelMap::new(&fine, &coarse, coarse_of.clone(), Some(wrong)).is_err(),
-        "coarse face missing"
-    );
-    assert!(
-        LevelMap::new(&fine, &coarse, coarse_of, Some(fm[..5].to_vec())).is_err(),
-        "wrong length"
-    );
+    assert!(LevelMap::new(&fine, &coarse, coarse_of.clone(), Some(wrong)).is_err(), "coarse face missing");
+    assert!(LevelMap::new(&fine, &coarse, coarse_of, Some(fm[..5].to_vec())).is_err(), "wrong length");
 }
 
 #[test]
@@ -151,27 +120,16 @@ fn catalog_links_many_levels_and_composes() {
     let (fine, mut coarse, coarse_of, fm) = fine_coarse(&mut alloc);
     // A CMFD node may sit on a partition cell: the coarse classification need not equal the fine one.
     for c in 0..coarse.cell_count() {
-        MeshEdit::set_class(
-            &mut coarse,
-            MeshEntity::Cell(CellIx::new(c)),
-            on(EntityKind::PartitionCell, 1 + c as u64),
-        )
-        .unwrap();
+        MeshEdit::set_class(&mut coarse, MeshEntity::Cell(CellIx::new(c)), on(EntityKind::PartitionCell, 1 + c as u64)).unwrap();
     }
     let top = hex_block([1, 1, 1], [4.0, 4.0, 2.0], &mut alloc).unwrap();
     let m1 = LevelMap::new(&fine, &coarse, coarse_of.clone(), Some(fm)).unwrap();
     let m2 = LevelMap::new(&coarse, &top, vec![CellIx(0); 4], None).unwrap();
     let m3 = LevelMap::new(&fine, &top, vec![CellIx(0); 32], None).unwrap();
     let composed = m1.compose(&m2).unwrap();
-    assert_eq!(
-        (composed.fine_id(), composed.coarse_id()),
-        (fine.mesh_id(), top.mesh_id())
-    );
+    assert_eq!((composed.fine_id(), composed.coarse_id()), (fine.mesh_id(), top.mesh_id()));
     assert_eq!(composed.fines_of(CellIx(0)).len(), 32);
-    assert!(
-        composed.face_map().is_none(),
-        "face map survives only if both maps have one"
-    );
+    assert!(composed.face_map().is_none(), "face map survives only if both maps have one");
     assert!(m2.compose(&m1).is_err(), "maps must chain");
 
     let (fid, cid, tid) = (fine.mesh_id(), coarse.mesh_id(), top.mesh_id());

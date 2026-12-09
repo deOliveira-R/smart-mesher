@@ -65,8 +65,15 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static A: Counting = Counting;
 
-
-fn flights(t: &sm_rt::MeshTracker, maj: &[f64], sc: &mut Scratch, seed: &str, mode: ModePolicy, scale: SegmentScale, fire: bool) -> (u64, f64) {
+fn flights(
+    t: &sm_rt::MeshTracker,
+    maj: &[f64],
+    sc: &mut Scratch,
+    seed: &str,
+    mode: ModePolicy,
+    scale: SegmentScale,
+    fire: bool,
+) -> (u64, f64) {
     let view = t.majorant_view().unwrap();
     let input = FlightInput::new(maj);
     let mut r = rng(seed);

@@ -8,7 +8,8 @@ use sm_scheme_api::geom::edge_param;
 use sm_topo_api::{CurveCarrier, Sense};
 
 const GL_X: [f64; 5] = [0.0, -0.538_469_310_105_683_1, 0.538_469_310_105_683_1, -0.906_179_845_938_664, 0.906_179_845_938_664];
-const GL_W: [f64; 5] = [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
+const GL_W: [f64; 5] =
+    [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
 
 /// Initial uniform panels before local refinement.
 const MIN_PANELS: usize = 64;
@@ -140,7 +141,9 @@ impl<'a> ArcMap<'a> {
                 stack.push(l);
             }
             if out.len() + stack.len() > limit {
-                return Err(SpacingError::Geometry("arc length did not converge: speed is not integrable to double precision on this curve".into()));
+                return Err(SpacingError::Geometry(
+                    "arc length did not converge: speed is not integrable to double precision on this curve".into(),
+                ));
             }
         }
         if !(smin.is_finite() && smin > 0.0 && smax.is_finite()) {
@@ -309,7 +312,10 @@ impl<'a> ArcMap<'a> {
         let chord = (cb - ca).norm();
         // Rounding of the endpoint parameters shifts the chord by (parameter ulp) x (speed).
         let quantum = f64::EPSILON * lo.abs().max(hi.abs()) / (hi - lo);
-        let slack = CHORD_TOL * p.i + 1e-15 * scale + 64.0 * f64::EPSILON * (ca.x.abs().max(ca.y.abs()).max(ca.z.abs()) + cb.x.abs().max(cb.y.abs()).max(cb.z.abs())) + 8.0 * quantum * p.i / (p.b - p.a)
+        let slack = CHORD_TOL * p.i
+            + 1e-15 * scale
+            + 64.0 * f64::EPSILON * (ca.x.abs().max(ca.y.abs()).max(ca.z.abs()) + cb.x.abs().max(cb.y.abs()).max(cb.z.abs()))
+            + 8.0 * quantum * p.i / (p.b - p.a)
             + NOISE_C * noise_rel(lo, hi, p.w) * (ca.x.abs().max(ca.y.abs()).max(ca.z.abs()) + cb.x.abs().max(cb.y.abs()).max(cb.z.abs()));
         chord.is_nan() || chord > p.i + slack
     }

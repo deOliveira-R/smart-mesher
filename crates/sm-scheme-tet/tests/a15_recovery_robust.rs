@@ -142,7 +142,15 @@ fn mesh_hash(m: &TetMesh) -> u64 {
             h.write(&i.to_le_bytes());
         }
     }
-    for x in [m.stats.n_steiner, m.stats.n_steiner_recovery, m.stats.n_boundary_steiner, m.stats.flips, m.stats.smooth_passes, m.stats.unrefinable, m.stats.n_s4_violations] {
+    for x in [
+        m.stats.n_steiner,
+        m.stats.n_steiner_recovery,
+        m.stats.n_boundary_steiner,
+        m.stats.flips,
+        m.stats.smooth_passes,
+        m.stats.unrefinable,
+        m.stats.n_s4_violations,
+    ] {
         h.write(&(x as u64).to_le_bytes());
     }
     h.write(&m.stats.n_constraint_updates.to_le_bytes());
@@ -207,7 +215,10 @@ fn complete_recovery_work_is_linear() {
         let m = check(&inp, &format!("patch n{n}"));
         let st = &m.stats;
         let tris = inp.tris.len() as u64;
-        eprintln!("patch n{n}: {tris} triangles, {} temporary boundary points, {} constraint updates", st.n_boundary_steiner, st.n_constraint_updates);
+        eprintln!(
+            "patch n{n}: {tris} triangles, {} temporary boundary points, {} constraint updates",
+            st.n_boundary_steiner, st.n_constraint_updates
+        );
         assert!(st.n_boundary_steiner > 0, "patch n{n}: complete recovery did not run");
         assert!(st.n_constraint_updates <= 7 * tris + 64 * st.n_boundary_steiner as u64, "patch n{n}: {} updates", st.n_constraint_updates);
         per_tri.push(st.n_constraint_updates as f64 / tris as f64);
@@ -228,7 +239,11 @@ fn complete_recovery_work_is_linear() {
 fn relief_hard_case_is_deterministic() {
     let inp = relief_cube(6, 2, 0.9);
     let h = sm_testkit::determinism::check(2, 4, |threads| {
-        rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap().install(|| mesh_hash(&tetrahedralize(&inp, &TetOptions::default()).unwrap()))
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap()
+            .install(|| mesh_hash(&tetrahedralize(&inp, &TetOptions::default()).unwrap()))
     })
     .unwrap_or_else(|e| panic!("relief n6 seed2 d0.9: {e}"));
     assert_ne!(h, 0);

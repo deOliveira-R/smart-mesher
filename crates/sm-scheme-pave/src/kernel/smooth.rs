@@ -1,6 +1,7 @@
 //! Smart-Laplacian smoothing of the interior points in the metric frame.
 
 use super::metric::Met;
+use sm_fmath::FMath;
 use sm_math::{Sign, orient2d};
 
 /// Minimum corner sine of a quad, in the metric frame of its first vertex. Negative when a
@@ -13,7 +14,7 @@ pub(crate) fn quad_quality(pts: &[[f64; 2]], met: &[Met], q: &[u32; 4]) -> f64 {
         let (p0, p1, p2) = (c[(k + 3) % 4], c[k], c[(k + 1) % 4]);
         let e1 = [p1[0] - p0[0], p1[1] - p0[1]];
         let e2 = [p2[0] - p1[0], p2[1] - p1[1]];
-        let l = e1[0].hypot(e1[1]) * e2[0].hypot(e2[1]);
+        let l = e1[0].fm_hypot(e1[1]) * e2[0].fm_hypot(e2[1]);
         let s = if l > 0.0 { (e1[0] * e2[1] - e1[1] * e2[0]) / l } else { -1.0 };
         m = m.min(s);
     }

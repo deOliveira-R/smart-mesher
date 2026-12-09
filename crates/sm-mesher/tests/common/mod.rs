@@ -9,10 +9,7 @@ use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_layer_api::{CoreLayers, LayerResultExt, TopoHost, commit_topology, topo_txn};
 use sm_mesher::{MeshPlugin, MesherConfig};
-use sm_op_api::{
-    ApplyCtx, Delta, DerivedCache, Engine, Hash256, Meta, Op, OpError, QuietControl, Registry,
-    Services, Session, TypedOp,
-};
+use sm_op_api::{ApplyCtx, Delta, DerivedCache, Engine, Hash256, Meta, Op, OpError, QuietControl, Registry, Services, Session, TypedOp};
 use sm_scheme_api::{SchemeRegistry, stubs};
 use sm_topo_api::CellComplex;
 use sm_topo_api::fixtures::brick;
@@ -29,18 +26,8 @@ impl TypedOp for CreateBrick {
     const NAME: &'static str = "test.create_brick";
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let [x, y, z] = self.origin;
-        let (ids, txn) = topo_txn(ctx, |topo, _| {
-            brick(topo, Point3::new(x, y, z), self.size).or_op()
-        })?;
-        commit_topology(
-            ctx,
-            &txn,
-            &[
-                ("volume", &[ids.volume]),
-                ("faces", &ids.faces),
-                ("edges", &ids.edges),
-            ],
-        )
+        let (ids, txn) = topo_txn(ctx, |topo, _| brick(topo, Point3::new(x, y, z), self.size).or_op())?;
+        commit_topology(ctx, &txn, &[("volume", &[ids.volume]), ("faces", &ids.faces), ("edges", &ids.edges)])
     }
 }
 
@@ -64,9 +51,7 @@ impl TypedOp for Webcut {
             volume: id(EntityKind::TopoVolume, 1),
             body: id(EntityKind::TopoBody, 1),
         };
-        let (cut, txn) = topo_txn(ctx, |topo, _| {
-            sm_topo_api::fixtures::webcut_brick(topo, &b, self.frac).or_op()
-        })?;
+        let (cut, txn) = topo_txn(ctx, |topo, _| sm_topo_api::fixtures::webcut_brick(topo, &b, self.frac).or_op())?;
         commit_topology(ctx, &txn, &[("volumes", &cut.volumes), ("cap", &[cut.cap])])
     }
 }
@@ -114,18 +99,12 @@ pub fn engine_with(schemes: SchemeRegistry, cache: DerivedCache) -> Engine {
 
 pub fn engine_cfg(cfg: MesherConfig, cache: DerivedCache) -> Engine {
     let mut reg = Registry::new();
-    reg.install(&CoreLayers::new(cell_complex))
-        .expect("core layers");
+    reg.install(&CoreLayers::new(cell_complex)).expect("core layers");
     reg.install(&MeshPlugin).expect("mesher");
     reg.register::<CreateBrick>().expect("brick");
     reg.register::<Webcut>().expect("webcut");
     reg.register::<DeleteVolume>().expect("delete");
-    Engine::new(
-        Arc::new(reg),
-        Services::new().with_versioned("mesher", 1, cfg),
-        Arc::new(cache),
-    )
-    .expect("engine")
+    Engine::new(Arc::new(reg), Services::new().with_versioned("mesher", 1, cfg), Arc::new(cache)).expect("engine")
 }
 
 pub fn engine() -> Engine {
@@ -146,21 +125,14 @@ pub fn run(s: &mut Session, op: &dyn Op) -> Result<(Hash256, Delta), sm_op_api::
 }
 
 /// Apply a JSON op through the registry (as a front end would).
-pub fn run_json(
-    s: &mut Session,
-    name: &str,
-    params: serde_json::Value,
-) -> Result<(Hash256, Delta), sm_op_api::TimelineError> {
+pub fn run_json(s: &mut Session, name: &str, params: serde_json::Value) -> Result<(Hash256, Delta), sm_op_api::TimelineError> {
     let rec = sm_op_api::OpRecord::new(name, 1, params).expect("record");
     let op = s.engine().registry().decode(&rec).expect("decode");
     run(s, op.as_ref())
 }
 
 pub fn brick_op(size: [f64; 3]) -> CreateBrick {
-    CreateBrick {
-        origin: [0.0; 3],
-        size,
-    }
+    CreateBrick { origin: [0.0; 3], size }
 }
 
 /// A session with a brick of `size`, the sweep scheme chosen on its volume (z source/target) and
@@ -168,12 +140,7 @@ pub fn brick_op(size: [f64; 3]) -> CreateBrick {
 pub fn brick_session(size: [f64; 3], h: f64) -> Session {
     let mut s = session();
     run(&mut s, &brick_op(size)).expect("brick");
-    run_json(
-        &mut s,
-        "mesh.size",
-        serde_json::json!({"targets": ["TopoVolume#1"], "size": h}),
-    )
-    .expect("size");
+    run_json(&mut s, "mesh.size", serde_json::json!({"targets": ["TopoVolume#1"], "size": h})).expect("size");
     run_json(
         &mut s,
         "mesh.scheme",
@@ -187,9 +154,5 @@ pub fn brick_session(size: [f64; 3], h: f64) -> Session {
 }
 
 pub fn mesh_run(s: &mut Session) -> Result<(Hash256, Delta), sm_op_api::TimelineError> {
-    run_json(
-        s,
-        "mesh.run",
-        serde_json::json!({"targets": ["TopoVolume#1"]}),
-    )
+    run_json(s, "mesh.run", serde_json::json!({"targets": ["TopoVolume#1"]}))
 }

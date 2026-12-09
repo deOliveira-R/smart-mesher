@@ -6,8 +6,8 @@ use sm_mesh::MeshBuilder;
 use sm_mesh_api::{MeshRead, SerialAlloc, validate};
 use sm_scheme_api::stubs::{self as stub, brick_setup};
 use sm_scheme_api::{
-    Applicability, Driver, Executor, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, Params, PlanCtx, ReferenceCornerPicker, ReferenceIntervalSolver,
-    SchemeChoice, SchemeDim, SchemeRegistry, ScopedThreads, Sequential, Target, WholeFaces,
+    Applicability, Driver, Executor, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, Params, PlanCtx, ReferenceCornerPicker,
+    ReferenceIntervalSolver, SchemeChoice, SchemeDim, SchemeRegistry, ScopedThreads, Sequential, Target, WholeFaces,
 };
 use sm_scheme_curve::spacing;
 use sm_topo_api::fixtures::{BrickIds, cylinder, with_op};
@@ -77,7 +77,11 @@ fn run_on_with(edge_ix: usize, scheme: Option<SchemeChoice>, count: Count, exec:
             _ => Some(n),
         };
         if let Some(c) = c {
-            let firm = if e == edge_ix && matches!(count, Count::Soft(_)) { Firm::soft(IntervalRequest::Count(c)) } else { Firm::hard(IntervalRequest::Count(c)) };
+            let firm = if e == edge_ix && matches!(count, Count::Soft(_)) {
+                Firm::soft(IntervalRequest::Count(c))
+            } else {
+                Firm::hard(IntervalRequest::Count(c))
+            };
             intent.set_intervals(ids.edges[e], firm);
         }
     }
@@ -368,7 +372,12 @@ fn driver_output_is_bit_identical_across_executors_and_runs() {
                 (Y, choice("dualbias", serde_json::json!({ "ratio": 1.1 })), Count::Hard(25)),
                 (Z, choice("curvature", serde_json::json!({ "factor": 2.0 })), Count::Std),
             ] {
-                let r = if threads == 1 { run_on_with(ix, Some(s), c, &Sequential) } else { run_on_with(ix, Some(s), c, &ScopedThreads(threads)) }.unwrap();
+                let r = if threads == 1 {
+                    run_on_with(ix, Some(s), c, &Sequential)
+                } else {
+                    run_on_with(ix, Some(s), c, &ScopedThreads(threads))
+                }
+                .unwrap();
                 hashes.push(r.mesh_hash);
                 hashes.push(f64_hash(&r.dist));
             }

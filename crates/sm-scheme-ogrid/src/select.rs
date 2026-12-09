@@ -5,6 +5,7 @@
 use crate::kernels::{AnnulusQuadParams, DiskParams, RingParams, ogrid_annulus_quad, ogrid_disk, ring};
 use crate::mesh::PlanarMesh;
 use sm_core::EntityId;
+use sm_fmath::FMath;
 use sm_scheme_api::{IntervalRequest, PlanCtx, SizingSpec};
 use sm_topo_api::Dim;
 use std::f64::consts::{PI, SQRT_2};
@@ -66,7 +67,7 @@ pub(crate) fn quality(mesh: &PlanarMesh) -> Quality {
         let (mut a, mut b) = (f64::INFINITY, 0.0f64);
         for i in 0..4 {
             let (p, r) = (mesh.nodes[q[i] as usize], mesh.nodes[q[(i + 1) % 4] as usize]);
-            let l = (p[0] - r[0]).hypot(p[1] - r[1]);
+            let l = (p[0] - r[0]).fm_hypot(p[1] - r[1]);
             a = a.min(l);
             b = b.max(l);
         }
@@ -85,36 +86,28 @@ pub(crate) fn wanted_size(cx: &PlanCtx<'_>, f: EntityId) -> Option<f64> {
         _ => None,
     };
     let topo = cx.input.topo;
-    of(f)
-        .or_else(|| {
-            topo.coboundary(f).iter().filter(|i| topo.dim_of(i.cell) == Some(Dim::Volume)).find_map(|i| of(i.cell))
-        })
-        .or(match &cx.intent.defaults.sizing {
-            Some(SizingSpec::Constant { size }) if size.is_finite() && *size > 0.0 => Some(*size),
-            _ => None,
-        })
+    of(f).or_else(|| topo.coboundary(f).iter().filter(|i| topo.dim_of(i.cell) == Some(Dim::Volume)).find_map(|i| of(i.cell))).or(match &cx
+        .intent
+        .defaults
+        .sizing
+    {
+        Some(SizingSpec::Constant { size }) if size.is_finite() && *size > 0.0 => Some(*size),
+        _ => None,
+    })
 }
 
 /// Whether the user fixed an interval count anywhere in the intent. A count elsewhere reaches
 /// this face's edges through equal-count chains (map side faces, copy classes), so the hard
 /// rows the scheme adds would then make the user's script infeasible.
 pub(crate) fn any_user_counts(cx: &PlanCtx<'_>) -> bool {
-    cx.intent
-        .entities
-        .values()
-        .any(|e| e.intervals.is_some_and(|r| matches!(r.value, IntervalRequest::Count(_))))
+    cx.intent.entities.values().any(|e| e.intervals.is_some_and(|r| matches!(r.value, IntervalRequest::Count(_))))
 }
 
 /// Whether the user fixed an interval count on face `f`, on one of its edges or on a volume
 /// around it. Then the scheme steers nothing: the counts are the user's.
 pub(crate) fn has_user_counts(cx: &PlanCtx<'_>, f: EntityId) -> bool {
-    let counts = |id: EntityId| {
-        cx.intent
-            .entities
-            .get(&id)
-            .and_then(|e| e.intervals)
-            .is_some_and(|r| matches!(r.value, IntervalRequest::Count(_)))
-    };
+    let counts =
+        |id: EntityId| cx.intent.entities.get(&id).and_then(|e| e.intervals).is_some_and(|r| matches!(r.value, IntervalRequest::Count(_)));
     let topo = cx.input.topo;
     counts(f)
         || cx.input.face_edges(f).into_iter().any(counts)
@@ -136,7 +129,7 @@ fn candidates(k0: usize, rho: f64, rings: Option<usize>, ratio: Option<f64>) -> 
             None => {
                 v.push((k, 1.0));
                 if k >= 2 && (rho - 1.0).abs() > 0.05 {
-                    v.push((k, rho.powf((k - 1) as f64 / k as f64).clamp(1e-3, 1e3)));
+                    v.push((k, rho.fm_powf((k - 1) as f64 / k as f64).clamp(1e-3, 1e3)));
                 }
             }
         }

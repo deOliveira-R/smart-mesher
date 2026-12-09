@@ -251,14 +251,8 @@ const OPENFOAM: &[Rule] = &[
     rule(f(FvMetric::CellDeterminant), Sense::LowerIsWorse, None, 1e-3, None, "checkMesh checkCellDeterminant"),
 ];
 
-const FLUENT: &[Rule] = &[rule(
-    f(FvMetric::OrthogonalQuality),
-    Sense::LowerIsWorse,
-    Some(0.1),
-    0.01,
-    None,
-    "Fluent guidance: warn below 0.1, fail below 0.01",
-)];
+const FLUENT: &[Rule] =
+    &[rule(f(FvMetric::OrthogonalQuality), Sense::LowerIsWorse, Some(0.1), 0.01, None, "Fluent guidance: warn below 0.1, fail below 0.01")];
 
 const TRANSPORT: &[Rule] = &[
     rule(f(FvMetric::FaceFlatness), Sense::LowerIsWorse, Some(0.9999), 0.999, None, "ratified (Q14)"),

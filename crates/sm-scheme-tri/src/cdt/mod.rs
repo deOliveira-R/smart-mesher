@@ -135,13 +135,7 @@ impl Cdt {
         self.live()
             .map(|t| {
                 let n = self.nbr[t as usize];
-                [0, 1, 2].map(|i| {
-                    if n[i] == NONE {
-                        NONE
-                    } else {
-                        remap[n[i] as usize]
-                    }
-                })
+                [0, 1, 2].map(|i| if n[i] == NONE { NONE } else { remap[n[i] as usize] })
             })
             .collect()
     }

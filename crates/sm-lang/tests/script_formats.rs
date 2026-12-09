@@ -61,7 +61,10 @@ fn a_host_adds_an_export_format() {
     // A misspelling gets the did-you-mean from the host's list.
     let (_, rep) = run("session.export(\"a.step\", format: \"stpe\")");
     let d = rep.diagnostics.iter().find(|d| d.is_error()).unwrap();
-    assert!(d.help.as_deref().is_some_and(|h| h.contains("did you mean \"step\"")) || d.notes.iter().any(|(_, n)| n.contains("step")), "{d:?}");
+    assert!(
+        d.help.as_deref().is_some_and(|h| h.contains("did you mean \"step\"")) || d.notes.iter().any(|(_, n)| n.contains("step")),
+        "{d:?}"
+    );
 
     // `help session.export` lists the host's formats.
     let (_, rep) = run("help session.export");
@@ -80,5 +83,10 @@ fn the_default_host_keeps_its_four_formats() {
         it.run_source("t.smesh", "help session.export")
     };
     let text = rep.events.iter().find_map(|e| if let sm_lang::Event::Help { text, .. } = e { Some(text.clone()) } else { None }).unwrap();
-    assert!(text.starts_with("session.export(path: string, format?: \"smsh\" | \"vtu\" | \"exodus\" | \"openfoam\", mesh?: id, provenance?: bool)"), "{text}");
+    assert!(
+        text.starts_with(
+            "session.export(path: string, format?: \"smsh\" | \"vtu\" | \"exodus\" | \"openfoam\", mesh?: id, provenance?: bool)"
+        ),
+        "{text}"
+    );
 }

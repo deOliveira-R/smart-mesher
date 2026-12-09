@@ -7,6 +7,7 @@
 //! still own it depends on that surface (three-valued evaluation), which keeps the fragment
 //! count near the number of deck cells.
 
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::deck::{Origin, PCell, PSurf, Placed};
@@ -221,7 +222,10 @@ fn start_box(placed: &Placed, ids: &[usize], opts: &BuildOptions) -> Result<([f6
     }
     let b = placed.bounds_of_cells(ids);
     if !b.finite() {
-        return Err(CsgbrepError::Unbounded(format!("the bounds derived from the cells are {:?} to {:?}; give `options.bounds`", b.lo, b.hi)));
+        return Err(CsgbrepError::Unbounded(format!(
+            "the bounds derived from the cells are {:?} to {:?}; give `options.bounds`",
+            b.lo, b.hi
+        )));
     }
     let ext = (0..3).map(|a| b.hi[a] - b.lo[a]).fold(0.0_f64, f64::max);
     let m = 0.1 * ext;
@@ -253,7 +257,7 @@ const SEAM_TURN: f64 = 1.0;
 fn tool_def(def: &SurfaceDef) -> Result<SurfaceDef, CsgbrepError> {
     match def {
         SurfaceDef::Cylinder(c) => {
-            let x = c.frame.x * SEAM_TURN.cos() + c.frame.y * SEAM_TURN.sin();
+            let x = c.frame.x * SEAM_TURN.fm_cos() + c.frame.y * SEAM_TURN.fm_sin();
             let frame = Frame::from_zx(c.frame.origin, c.frame.z, x).map_err(topo_err)?;
             Ok(SurfaceDef::Cylinder(Cylinder::new(frame, c.radius).map_err(topo_err)?))
         }
@@ -305,7 +309,12 @@ fn meets_interior(topo: &dyn TopoHost, body: EntityId, r: Reserved) -> bool {
                 for k in 1..=32 {
                     let (mid, next) = (at(2 * k - 1), at(2 * k));
                     grow(next);
-                    sag = sag.max(((mid.x - 0.5 * (prev.x + next.x)).powi(2) + (mid.y - 0.5 * (prev.y + next.y)).powi(2) + (mid.z - 0.5 * (prev.z + next.z)).powi(2)).sqrt());
+                    sag = sag.max(
+                        ((mid.x - 0.5 * (prev.x + next.x)).powi(2)
+                            + (mid.y - 0.5 * (prev.y + next.y)).powi(2)
+                            + (mid.z - 0.5 * (prev.z + next.z)).powi(2))
+                        .sqrt(),
+                    );
                     prev = next;
                 }
             }
@@ -344,7 +353,8 @@ pub fn hex_prism(topo: &mut dyn TopoHost, polygon: &[[f64; 2]; 6], z: (f64, f64)
         let (a, c) = (polygon[i], polygon[(i + 1) % 6]);
         let (dx, dy) = (c[0] - a[0], c[1] - a[1]);
         let tool = CutTool::Plane { origin: Point3::new(a[0], a[1], 0.0), normal: Vector3::new(dy, -dx, 0.0) };
-        let r = webcut(topo, &[body], &tool, &WebcutOptions { keep: KeepSide::Negative, ..WebcutOptions::default() }).map_err(|e| kernel("cutting a hexagonal prism", e))?;
+        let r = webcut(topo, &[body], &tool, &WebcutOptions { keep: KeepSide::Negative, ..WebcutOptions::default() })
+            .map_err(|e| kernel("cutting a hexagonal prism", e))?;
         match r.negative.as_slice() {
             [one] => body = *one,
             other => return Err(CsgbrepError::Kernel(format!("cutting a hexagonal prism by wall {i} gave {} bodies", other.len()))),
@@ -372,7 +382,13 @@ pub fn build(topo: &mut dyn TopoHost, placed: &Placed, opts: &BuildOptions) -> R
 ///
 /// # Errors
 /// As [`build`].
-pub fn build_subset(topo: &mut dyn TopoHost, placed: &Placed, ids: &[usize], reserved: &[Reserved], opts: &BuildOptions) -> Result<Built, CsgbrepError> {
+pub fn build_subset(
+    topo: &mut dyn TopoHost,
+    placed: &Placed,
+    ids: &[usize],
+    reserved: &[Reserved],
+    opts: &BuildOptions,
+) -> Result<Built, CsgbrepError> {
     let cells: Vec<&PCell> = ids.iter().map(|&i| &placed.cells[i]).collect();
     let (lo, hi) = start_box(placed, ids, opts)?;
     let size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
@@ -424,7 +440,8 @@ pub fn build_subset(topo: &mut dyn TopoHost, placed: &Placed, ids: &[usize], res
         let surf: &PSurf = &placed.surfaces[s as usize];
         out.stats.cut_calls += 1;
         let tool = CutTool::Surface { surface: tool_def(&surf.def)?, window: None };
-        let r = webcut(topo, &[piece.body], &tool, &WebcutOptions::default()).map_err(|e| kernel(&format!("cutting by deck surface {}", surf.deck_id), e))?;
+        let r = webcut(topo, &[piece.body], &tool, &WebcutOptions::default())
+            .map_err(|e| kernel(&format!("cutting by deck surface {}", surf.deck_id), e))?;
         let split = !((r.negative.is_empty() && r.positive == [piece.body]) || (r.positive.is_empty() && r.negative == [piece.body]));
         if split {
             out.stats.cuts += 1;
@@ -454,12 +471,17 @@ pub fn build_subset(topo: &mut dyn TopoHost, placed: &Placed, ids: &[usize], res
                         let (mut origin, mut nrm) = ([0.0; 3], [0.0; 3]);
                         origin[a] = at;
                         nrm[a] = dir;
-                        let tool = CutTool::Plane { origin: Point3::new(origin[0], origin[1], origin[2]), normal: Vector3::new(nrm[0], nrm[1], nrm[2]) };
+                        let tool = CutTool::Plane {
+                            origin: Point3::new(origin[0], origin[1], origin[2]),
+                            normal: Vector3::new(nrm[0], nrm[1], nrm[2]),
+                        };
                         let mut next = Vec::new();
                         for body in parts {
                             out.stats.cut_calls += 1;
-                            let r = webcut(topo, &[body], &tool, &WebcutOptions::default()).map_err(|e| kernel("cutting a remainder piece by an array box", e))?;
-                            let split = !((r.negative.is_empty() && r.positive == [body]) || (r.positive.is_empty() && r.negative == [body]));
+                            let r = webcut(topo, &[body], &tool, &WebcutOptions::default())
+                                .map_err(|e| kernel("cutting a remainder piece by an array box", e))?;
+                            let split =
+                                !((r.negative.is_empty() && r.positive == [body]) || (r.positive.is_empty() && r.negative == [body]));
                             if split {
                                 out.stats.cuts += 1;
                             }
@@ -481,15 +503,25 @@ pub fn build_subset(topo: &mut dyn TopoHost, placed: &Placed, ids: &[usize], res
     for (piece, owners) in done {
         let vol = volume_of_body(topo, piece.body).ok_or_else(|| CsgbrepError::Invalid("a piece has no volume".into()))?;
         let moments = topo.volume_moments(vol).map_err(topo_err)?;
-        let in_reserved = |c: Option<Point3>| c.is_some_and(|c| reserved.iter().any(|(rl, rh)| (0..3).all(|a| [c.x, c.y, c.z][a] > rl[a] && [c.x, c.y, c.z][a] < rh[a])));
+        let in_reserved = |c: Option<Point3>| {
+            c.is_some_and(|c| reserved.iter().any(|(rl, rh)| (0..3).all(|a| [c.x, c.y, c.z][a] > rl[a] && [c.x, c.y, c.z][a] < rh[a])))
+        };
         let in_array = in_reserved(moments.centroid());
         match owners.as_slice() {
             [c] if in_array => {
                 // A cell of the remainder reaches into the array a lattice fills: an overlap.
                 let name = cells[*c].origin.to_string();
                 match opts.overlap {
-                    OverlapPolicy::Error => return Err(CsgbrepError::Overlap { a: name, b: "the lattice array".into(), volume: moments.volume }),
-                    OverlapPolicy::Report => out.notes.push(Note { code: "import.overlap", message: format!("cell {name} overlaps the lattice array in a piece of volume {:e}; kept by the lattice", moments.volume) }),
+                    OverlapPolicy::Error => {
+                        return Err(CsgbrepError::Overlap { a: name, b: "the lattice array".into(), volume: moments.volume });
+                    }
+                    OverlapPolicy::Report => out.notes.push(Note {
+                        code: "import.overlap",
+                        message: format!(
+                            "cell {name} overlaps the lattice array in a piece of volume {:e}; kept by the lattice",
+                            moments.volume
+                        ),
+                    }),
                     OverlapPolicy::FirstWins => {}
                 }
                 topo.kill_cascade(piece.body).map_err(topo_err)?;
@@ -506,7 +538,14 @@ pub fn build_subset(topo: &mut dyn TopoHost, placed: &Placed, ids: &[usize], res
                 let centre = moments.centroid();
                 let in_box = centre.is_none_or(|c| (0..3).all(|a| [c.x, c.y, c.z][a] > lo[a] && [c.x, c.y, c.z][a] < hi[a]));
                 if !beyond && in_box && !opts.quiet_gaps {
-                    out.notes.push(Note { code: "import.gap", message: format!("no cell contains a piece of volume {:e} near {:?}; the space between cells is not part of the model", moments.volume, centre.map(|c| [c.x, c.y, c.z])) });
+                    out.notes.push(Note {
+                        code: "import.gap",
+                        message: format!(
+                            "no cell contains a piece of volume {:e} near {:?}; the space between cells is not part of the model",
+                            moments.volume,
+                            centre.map(|c| [c.x, c.y, c.z])
+                        ),
+                    });
                 }
                 topo.kill_cascade(piece.body).map_err(topo_err)?;
             }
@@ -514,7 +553,10 @@ pub fn build_subset(topo: &mut dyn TopoHost, placed: &Placed, ids: &[usize], res
                 let (na, nb) = (cells[*a].origin.to_string(), cells[rest[0]].origin.to_string());
                 match opts.overlap {
                     OverlapPolicy::Error => return Err(CsgbrepError::Overlap { a: na, b: nb, volume: moments.volume }),
-                    OverlapPolicy::Report => out.notes.push(Note { code: "import.overlap", message: format!("cells {na} and {nb} overlap in a piece of volume {:e}; kept by the first", moments.volume) }),
+                    OverlapPolicy::Report => out.notes.push(Note {
+                        code: "import.overlap",
+                        message: format!("cells {na} and {nb} overlap in a piece of volume {:e}; kept by the first", moments.volume),
+                    }),
                     OverlapPolicy::FirstWins => {}
                 }
                 check_piece(topo, placed, vol, cells[*a])?;
@@ -527,7 +569,10 @@ pub fn build_subset(topo: &mut dyn TopoHost, placed: &Placed, ids: &[usize], res
     let mut finals: Vec<(EntityId, usize)> = Vec::new();
     for (cell, mut bodies) in keep {
         bodies.sort_unstable();
-        let vols: Vec<EntityId> = bodies.iter().map(|&b| volume_of_body(topo, b).ok_or_else(|| CsgbrepError::Invalid("a piece has no volume".into()))).collect::<Result<_, _>>()?;
+        let vols: Vec<EntityId> = bodies
+            .iter()
+            .map(|&b| volume_of_body(topo, b).ok_or_else(|| CsgbrepError::Invalid("a piece has no volume".into())))
+            .collect::<Result<_, _>>()?;
         let faces: Vec<BTreeSet<EntityId>> = vols.iter().map(|&v| topo.volume_faces(v).iter().copied().collect()).collect();
         let mut seen = vec![false; bodies.len()];
         for start in 0..bodies.len() {
@@ -550,10 +595,17 @@ pub fn build_subset(topo: &mut dyn TopoHost, placed: &Placed, ids: &[usize], res
             }
             let mut cur = bodies[order[0]];
             for &j in &order[1..] {
-                let r = boolean(topo, BoolRule::Unite, &[cur], &[bodies[j]], &BoolOptions::default()).map_err(|e| kernel(&format!("uniting the pieces of cell {}", cells[cell].origin), e))?;
+                let r = boolean(topo, BoolRule::Unite, &[cur], &[bodies[j]], &BoolOptions::default())
+                    .map_err(|e| kernel(&format!("uniting the pieces of cell {}", cells[cell].origin), e))?;
                 match r.bodies.as_slice() {
                     [one] => cur = *one,
-                    other => return Err(CsgbrepError::Kernel(format!("uniting the pieces of cell {} gave {} bodies", cells[cell].origin, other.len()))),
+                    other => {
+                        return Err(CsgbrepError::Kernel(format!(
+                            "uniting the pieces of cell {} gave {} bodies",
+                            cells[cell].origin,
+                            other.len()
+                        )));
+                    }
                 }
                 out.stats.unions += 1;
             }
@@ -577,8 +629,12 @@ fn check_piece(topo: &dyn TopoHost, placed: &Placed, vol: EntityId, cell: &PCell
             let mut ids = BTreeSet::new();
             surfaces_in(&cell.expr, &mut ids);
             // Deck id 0 is a plane the lattice expansion synthesised (an array box face), not a deck surface.
-            let deck: Vec<u32> = ids.iter().map(|&s| placed.surfaces[s as usize].deck_id).filter(|&d| d != 0).collect::<BTreeSet<_>>().into_iter().collect();
-            Err(CsgbrepError::Kernel(format!("a piece given to cell {} has a vertex at {q:?} outside its region: a cut by one of its deck surface ids {deck:?} left the piece unsplit (kernel defect, the geometry is refused instead of imported wrong)", cell.origin)))
+            let deck: Vec<u32> =
+                ids.iter().map(|&s| placed.surfaces[s as usize].deck_id).filter(|&d| d != 0).collect::<BTreeSet<_>>().into_iter().collect();
+            Err(CsgbrepError::Kernel(format!(
+                "a piece given to cell {} has a vertex at {q:?} outside its region: a cut by one of its deck surface ids {deck:?} left the piece unsplit (kernel defect, the geometry is refused instead of imported wrong)",
+                cell.origin
+            )))
         }
     }
 }

@@ -15,7 +15,10 @@ use sm_boolean::BooleanPlugin;
 use sm_boolean::ops::{AxisPlane, PlaneAxis, PlaneSpec, Unite, WebcutPlane};
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_layer_api::{CoreLayers, ModelLayer};
-use sm_model::{CollapseEdge, CompositeFaces, CreateBrick, CreateCylinder, Delete, Measurement, ModelPlugin, Move, PartitionEdge, PartitionFace, SplitRealized};
+use sm_model::{
+    CollapseEdge, CompositeFaces, CreateBrick, CreateCylinder, Delete, Measurement, ModelPlugin, Move, PartitionEdge, PartitionFace,
+    SplitRealized,
+};
 use sm_op_api::{DerivedCache, Engine, Op, QuietControl, Registry, Services, Session};
 use sm_topo_api::{Carrier, Dim, TopologyView};
 
@@ -110,7 +113,16 @@ fn measure_of_a_cylinder_composite_is_two_pi_r_h() {
         let (r, h) = (1.5, 4.0);
         let mut s = session_for(factory);
         go(&mut s, &CreateCylinder { height: h, radius: r, center: None });
-        go(&mut s, &WebcutPlane { targets: vec![id(EntityKind::TopoBody, 1)], plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 0.0 }), keep: None, merge: None, imprint: None });
+        go(
+            &mut s,
+            &WebcutPlane {
+                targets: vec![id(EntityKind::TopoBody, 1)],
+                plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 0.0 }),
+                keep: None,
+                merge: None,
+                imprint: None,
+            },
+        );
         let bodies = list(&s, "TopoBody");
         go(&mut s, &Unite { bodies, keep: None, regularize: Some(false), tol: None });
         let lat: Vec<EntityId> = {
@@ -183,7 +195,11 @@ fn measure_of_a_virtual_vertex_and_edge_halves() {
     let mut s = brick2(cell_complex);
     let [a, ..] = top_corners(&s);
     let t = layer(&s).topo();
-    let edge = *t.cells(Dim::Edge).iter().find(|&&e| t.boundary(e).iter().any(|i| i.cell == a) && t.boundary(e).iter().any(|i| i.cell == vertex_at(&s, [2., 0., 2.]))).expect("edge");
+    let edge = *t
+        .cells(Dim::Edge)
+        .iter()
+        .find(|&&e| t.boundary(e).iter().any(|i| i.cell == a) && t.boundary(e).iter().any(|i| i.cell == vertex_at(&s, [2., 0., 2.])))
+        .expect("edge");
     let Carrier::Curve(cc) = layer(&s).topo().carrier(edge).clone() else { panic!("curve") };
     let d = go(&mut s, &PartitionEdge { edge, param: cc.range.lo + 0.5 });
     let (v, halves) = (d.outputs["vertex"][0], d.outputs["edges"].clone());
@@ -196,7 +212,16 @@ fn measure_of_a_virtual_vertex_and_edge_halves() {
 #[test]
 fn a_half_of_a_partitioned_composite_is_refused_with_its_id() {
     let mut s = brick2(cell_complex);
-    go(&mut s, &WebcutPlane { targets: vec![id(EntityKind::TopoBody, 1)], plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 1.0 }), keep: None, merge: None, imprint: None });
+    go(
+        &mut s,
+        &WebcutPlane {
+            targets: vec![id(EntityKind::TopoBody, 1)],
+            plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 1.0 }),
+            keep: None,
+            merge: None,
+            imprint: None,
+        },
+    );
     let bodies = list(&s, "TopoBody");
     go(&mut s, &Unite { bodies, keep: None, regularize: Some(false), tol: None });
     let v = |x, y| vertex_at(&s, [x, y, 2.0]);
@@ -239,7 +264,10 @@ fn the_tolerance_refusal_names_the_collapse_whose_scaled_gap_is_too_large() {
         let t = layer(s).topo();
         *t.cells(Dim::Edge)
             .iter()
-            .find(|&&e| close(t.edge_sampler(e).unwrap().length(), len, 1e-12) && t.boundary(e).iter().all(|i| close(vertex_point(t, i.cell).x, at_x, 1e-9)))
+            .find(|&&e| {
+                close(t.edge_sampler(e).unwrap().length(), len, 1e-12)
+                    && t.boundary(e).iter().all(|i| close(vertex_point(t, i.cell).x, at_x, 1e-9))
+            })
             .expect("edge")
     };
     let (small, large) = (find(&s, 5e-5, 0.0), find(&s, 1e-4, 2.0));
@@ -248,7 +276,9 @@ fn the_tolerance_refusal_names_the_collapse_whose_scaled_gap_is_too_large() {
     let into = layer(&s).topo().boundary(large)[0].cell;
     go(&mut s, &CollapseEdge { edge: large, into_vertex: into });
     let hash = s.state().hash();
-    let e = try_go(&mut s, &sm_model::Scale { entities: vec![id(EntityKind::TopoBody, 1)], factor: 15.0, origin: None }).unwrap_err().to_string();
+    let e = try_go(&mut s, &sm_model::Scale { entities: vec![id(EntityKind::TopoBody, 1)], factor: 15.0, origin: None })
+        .unwrap_err()
+        .to_string();
     assert!(e.contains(&large.to_string()) && !e.contains(&small.to_string()), "{e} (small {small}, large {large})");
     assert!(e.contains("linear_max") && e.contains("model.remove_virtual"), "{e}");
     assert_eq!(s.state().hash(), hash);
@@ -264,7 +294,16 @@ fn a_failing_transform_with_a_touched_overlay_leaves_state_and_overlay_alone() {
     // handles without sharing a cell: moving one is refused inside the topology transaction.
     let mut s = session_for(cell_complex);
     go(&mut s, &CreateCylinder { height: 2.0, radius: 1.0, center: None });
-    go(&mut s, &WebcutPlane { targets: vec![id(EntityKind::TopoBody, 1)], plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 0.0 }), keep: None, merge: Some(false), imprint: None });
+    go(
+        &mut s,
+        &WebcutPlane {
+            targets: vec![id(EntityKind::TopoBody, 1)],
+            plane: PlaneSpec::Axis(AxisPlane { axis: PlaneAxis::X, offset: 0.0 }),
+            keep: None,
+            merge: Some(false),
+            imprint: None,
+        },
+    );
     let bodies = list(&s, "TopoBody");
     assert_eq!(bodies.len(), 2);
     // Touch the overlay of the first body: partition one of its edges.
@@ -297,7 +336,11 @@ fn fan(n: usize) -> Session {
     let mut s = brick2(cell_complex);
     let [a, _b, c, e] = top_corners(&s);
     let t = layer(&s).topo();
-    let mut edge = *t.cells(Dim::Edge).iter().find(|&&x| t.boundary(x).iter().any(|i| i.cell == a) && t.boundary(x).iter().any(|i| i.cell == c)).expect("edge");
+    let mut edge = *t
+        .cells(Dim::Edge)
+        .iter()
+        .find(|&&x| t.boundary(x).iter().any(|i| i.cell == a) && t.boundary(x).iter().any(|i| i.cell == c))
+        .expect("edge");
     let step = 2.0 / (n as f64 + 1.0);
     let mut points = Vec::new();
     for _ in 0..n {
@@ -308,11 +351,16 @@ fn fan(n: usize) -> Session {
     }
     let mut face = {
         let t = layer(&s).topo();
-        let all: Vec<EntityId> = t.cells(Dim::Face).iter().copied().filter(|&f| {
-            let mut vs = BTreeSet::new();
-            verts_of(t, f, &mut vs);
-            vs.contains(&a) && vs.contains(&c) && vs.contains(&e)
-        }).collect();
+        let all: Vec<EntityId> = t
+            .cells(Dim::Face)
+            .iter()
+            .copied()
+            .filter(|&f| {
+                let mut vs = BTreeSet::new();
+                verts_of(t, f, &mut vs);
+                vs.contains(&a) && vs.contains(&c) && vs.contains(&e)
+            })
+            .collect();
         all[0]
     };
     for i in 0..n {
@@ -339,7 +387,13 @@ fn a_fan_of_cuts_follows_a_move_and_a_reflection() {
     let mut s = fan(n);
     let ops = layer(&s).overlay().unwrap().ops().len();
     assert_eq!(ops, 2 * n);
-    let before: Vec<(EntityId, Point3)> = layer(&s).topo().cells(Dim::Vertex).iter().filter(|v| v.kind() == EntityKind::PartitionVertex).map(|&v| (v, vertex_point(layer(&s).topo(), v))).collect();
+    let before: Vec<(EntityId, Point3)> = layer(&s)
+        .topo()
+        .cells(Dim::Vertex)
+        .iter()
+        .filter(|v| v.kind() == EntityKind::PartitionVertex)
+        .map(|&v| (v, vertex_point(layer(&s).topo(), v)))
+        .collect();
     assert_eq!(before.len(), n);
     go(&mut s, &Move { entities: vec![id(EntityKind::TopoBody, 1)], delta: [3.0, 0.0, 1.0] });
     for (v, p) in before {
@@ -352,7 +406,8 @@ fn a_fan_of_cuts_follows_a_move_and_a_reflection() {
     assert!(close(total, 4.0, 1e-9), "{total}");
     // A reflection reverses every loop: each id still names the mirror of what it named, and
     // the record replays cold to the same hash.
-    let before: Vec<(f64, [f64; 3])> = faces.iter().map(|&f| measure(&s, f).map(|m| (m.area.unwrap(), m.centroid.unwrap())).unwrap()).collect();
+    let before: Vec<(f64, [f64; 3])> =
+        faces.iter().map(|&f| measure(&s, f).map(|m| (m.area.unwrap(), m.centroid.unwrap())).unwrap()).collect();
     go(&mut s, &sm_model::Reflect { entities: vec![id(EntityKind::TopoBody, 1)], normal: [0.0, 1.0, 0.0], origin: Some([0.0, 0.0, 0.0]) });
     assert!(sm_topo_api::validate(layer(&s).topo()).is_empty());
     assert!(sm_topo_api::validate_geometry(layer(&s).topo()).is_empty());
@@ -360,7 +415,10 @@ fn a_fan_of_cuts_follows_a_move_and_a_reflection() {
     for (&f, (area, c)) in faces.iter().zip(&before) {
         let m = measure(&s, f).unwrap();
         let mc = m.centroid.unwrap();
-        assert!(close(m.area.unwrap(), *area, 1e-9) && close(mc[0], c[0], 1e-9) && close(mc[1], -c[1], 1e-9) && close(mc[2], c[2], 1e-9), "{f}: {m:?} vs {area} {c:?}");
+        assert!(
+            close(m.area.unwrap(), *area, 1e-9) && close(mc[0], c[0], 1e-9) && close(mc[1], -c[1], 1e-9) && close(mc[2], c[2], 1e-9),
+            "{f}: {m:?} vs {area} {c:?}"
+        );
     }
     let full = s.state().hash();
     let q = QuietControl::new();

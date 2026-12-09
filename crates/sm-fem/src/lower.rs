@@ -13,10 +13,7 @@ use sm_topo_api::TopologyView;
 use crate::element::ElementType;
 use crate::error::FemError;
 use crate::layer::FemLayer;
-use crate::region::{
-    PlanItem, REGION_SET_PREFIX, RegionError, RegionSplit, RegionSummary, block_name_ok,
-    plan_regions,
-};
+use crate::region::{PlanItem, REGION_SET_PREFIX, RegionError, RegionSplit, RegionSummary, block_name_ok, plan_regions};
 
 /// Where a lowered set came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,13 +64,7 @@ pub struct Lowered {
 impl Lowered {
     /// The identity lowering: the entry's mesh as it is.
     pub fn identity(mesh: &MeshEntry) -> Self {
-        Self {
-            mesh: Arc::clone(&mesh.mesh),
-            decks: Vec::new(),
-            sets: Vec::new(),
-            block_types: BTreeMap::new(),
-            regions: Vec::new(),
-        }
+        Self { mesh: Arc::clone(&mesh.mesh), decks: Vec::new(), sets: Vec::new(), block_types: BTreeMap::new(), regions: Vec::new() }
     }
 }
 
@@ -120,12 +111,7 @@ struct Pending {
 /// - [`FemError::Unsupported`] when a sideset `wrt` volume is gone and covered by no live cell;
 /// - [`FemError::Mesh`] when the mesh already has a set of the same name as a color or deck;
 /// - [`FemError::Meshio`] for a deck the file format cannot describe.
-pub fn lower(
-    model: &ModelLayer,
-    mesh: &MeshEntry,
-    fem: &FemLayer,
-    alloc: &SerialAlloc,
-) -> Result<Lowered, FemError> {
+pub fn lower(model: &ModelLayer, mesh: &MeshEntry, fem: &FemLayer, alloc: &SerialAlloc) -> Result<Lowered, FemError> {
     let m = mesh.mesh();
     let mut pending: Vec<Pending> = Vec::new();
     blocks(model, m, fem, &mut pending)?;
@@ -176,14 +162,9 @@ pub fn lower_split(
     sidesets(model, m, fem, &mut pending)?;
     let decks = deck_sets(model, m, &mut pending);
 
-    let block_sets: Vec<&Pending> = pending
-        .iter()
-        .filter(|p| p.origin == SetOrigin::Block)
-        .collect();
+    let block_sets: Vec<&Pending> = pending.iter().filter(|p| p.origin == SetOrigin::Block).collect();
     if block_sets.is_empty() {
-        return Err(
-            RegionError::NeedBlocks("the model has no blocks (fem.block_add)".into()).into(),
-        );
+        return Err(RegionError::NeedBlocks("the model has no blocks (fem.block_add)".into()).into());
     }
     if let Some(p) = block_sets.iter().find(|p| !block_name_ok(&p.name)) {
         return Err(RegionError::NameReserved(p.name.clone()).into());
@@ -193,10 +174,7 @@ pub fn lower_split(
     let covered: usize = block_sets.iter().map(|p| p.members.len()).sum();
     let total = m.cell_count();
     if covered != total {
-        let why = format!(
-            "{} of {total} cells are in no block",
-            total - covered.min(total)
-        );
+        let why = format!("{} of {total} cells are in no block", total - covered.min(total));
         return Err(RegionError::NeedBlocks(why).into());
     }
     let (md, topo) = (model.model(), model.topo());
@@ -224,33 +202,14 @@ pub fn lower_split(
             groups.push((p.name.as_str(), tag_of(ent), cs));
         }
     }
-    let plan = plan_regions(
-        split,
-        md.lattice_frames(),
-        groups.iter().map(|(b, t, c)| PlanItem {
-            block: b,
-            tag: *t,
-            cells: c,
-        }),
-    )?;
+    let plan = plan_regions(split, md.lattice_frames(), groups.iter().map(|(b, t, c)| PlanItem { block: b, tag: *t, cells: c }))?;
     let mut summaries = Vec::with_capacity(plan.regions.len());
     for r in plan.regions {
         let name = r.name.format();
         let set = format!("{REGION_SET_PREFIX}{name}");
         let len = r.cells.len();
-        pending.push(Pending {
-            name: set.clone(),
-            members: SetMembers::Cells(r.cells),
-            label: None,
-            origin: SetOrigin::Region,
-            ty: None,
-        });
-        summaries.push(RegionSummary {
-            name,
-            set,
-            tags: r.tags,
-            len,
-        });
+        pending.push(Pending { name: set.clone(), members: SetMembers::Cells(r.cells), label: None, origin: SetOrigin::Region, ty: None });
+        summaries.push(RegionSummary { name, set, tags: r.tags, len });
     }
     Ok(assemble(mesh, alloc, pending, decks, summaries)?)
 }
@@ -278,39 +237,20 @@ fn assemble(
         if let Some(l) = p.label {
             host.set_label(&p.name, Some(l))?;
         }
-        sets.push(SetSummary {
-            name: p.name,
-            origin: p.origin,
-            label: p.label,
-            len,
-        });
+        sets.push(SetSummary { name: p.name, origin: p.origin, label: p.label, len });
     }
     let mut records = Vec::with_capacity(decks.len());
     for d in decks {
         records.push(DeckRecord::from_deck(d.name, &d.deck, d.a, d.b)?);
     }
-    Ok(Lowered {
-        mesh: Arc::from(host),
-        decks: records,
-        sets,
-        block_types,
-        regions,
-    })
+    Ok(Lowered { mesh: Arc::from(host), decks: records, sets, block_types, regions })
 }
 
-fn blocks(
-    model: &ModelLayer,
-    m: &dyn MeshRead,
-    fem: &FemLayer,
-    out: &mut Vec<Pending>,
-) -> Result<(), FemError> {
+fn blocks(model: &ModelLayer, m: &dyn MeshRead, fem: &FemLayer, out: &mut Vec<Pending>) -> Result<(), FemError> {
     let (md, topo) = (model.model(), model.topo());
     let mut buckets: BTreeMap<EntityId, Vec<CellIx>> = BTreeMap::new();
     for &ent in m.classified_entities() {
-        if !matches!(
-            ent.kind(),
-            EntityKind::TopoVolume | EntityKind::PartitionCell
-        ) {
+        if !matches!(ent.kind(), EntityKind::TopoVolume | EntityKind::PartitionCell) {
             continue;
         }
         let Some(set) = m.classified_on(ent) else {
@@ -320,10 +260,7 @@ fn blocks(
             continue;
         }
         if let Some(c) = md.live_volume_color(ent, topo) {
-            buckets
-                .entry(c)
-                .or_default()
-                .extend(set.cells.iter().copied());
+            buckets.entry(c).or_default().extend(set.cells.iter().copied());
         }
     }
     for (color, mut cells) in buckets {
@@ -359,12 +296,7 @@ fn blocks(
     Ok(())
 }
 
-fn sidesets(
-    model: &ModelLayer,
-    m: &dyn MeshRead,
-    fem: &FemLayer,
-    out: &mut Vec<Pending>,
-) -> Result<(), FemError> {
+fn sidesets(model: &ModelLayer, m: &dyn MeshRead, fem: &FemLayer, out: &mut Vec<Pending>) -> Result<(), FemError> {
     let (md, topo) = (model.model(), model.topo());
     // Live piece -> hidden host face carrying memberships (lowest host wins, as in
     // `live_face_color`).
@@ -386,10 +318,7 @@ fn sidesets(
             continue;
         }
         let mut colors: Vec<EntityId> = md.live_face_color(ent, topo).into_iter().collect();
-        for src in [Some(ent), host_of.get(&ent).copied()]
-            .into_iter()
-            .flatten()
-        {
+        for src in [Some(ent), host_of.get(&ent).copied()].into_iter().flatten() {
             if let Some(cs) = extra.get(&src) {
                 colors.extend_from_slice(cs);
             }
@@ -439,11 +368,7 @@ fn sidesets(
 /// The model entities a cell may be classified on to count as one of the `wrt` volumes: the
 /// volume itself, or the live pieces covering it when it is a hidden overlay host. Sorted;
 /// `None` when no preference was given.
-fn wrt_cells(
-    topo: &dyn TopologyView,
-    face: EntityId,
-    wrt: &[EntityId],
-) -> Result<Option<Vec<EntityId>>, FemError> {
+fn wrt_cells(topo: &dyn TopologyView, face: EntityId, wrt: &[EntityId]) -> Result<Option<Vec<EntityId>>, FemError> {
     if wrt.is_empty() {
         return Ok(None);
     }
@@ -455,9 +380,7 @@ fn wrt_cells(
         }
         let cover = topo.live_cover(v);
         if cover.is_empty() {
-            return Err(FemError::Unsupported(format!(
-                "sideset face {face} is taken wrt {v}, which has no live cells"
-            )));
+            return Err(FemError::Unsupported(format!("sideset face {face} is taken wrt {v}, which has no live cells")));
         }
         ents.extend(cover);
     }
@@ -508,19 +431,12 @@ fn deck_sets(model: &ModelLayer, m: &dyn MeshRead, out: &mut Vec<Pending>) -> Ve
             };
             // A hidden host face reaches the mesh through the pieces that cover it.
             let own = m.classified_on(face);
-            let cover = if own.is_none() && !topo.is_alive(face) {
-                topo.live_cover(face)
-            } else {
-                Vec::new()
-            };
+            let cover = if own.is_none() && !topo.is_alive(face) { topo.live_cover(face) } else { Vec::new() };
             let target = match side {
                 DeckSide::A | DeckSide::SelfPaired => &mut a,
                 DeckSide::B => &mut b,
             };
-            for set in own
-                .into_iter()
-                .chain(cover.iter().filter_map(|x| m.classified_on(*x)))
-            {
+            for set in own.into_iter().chain(cover.iter().filter_map(|x| m.classified_on(*x))) {
                 target.extend(set.faces.iter().copied());
             }
         }
@@ -534,22 +450,11 @@ fn deck_sets(model: &ModelLayer, m: &dyn MeshRead, out: &mut Vec<Pending>) -> Ve
             faces.sort_unstable();
             faces.dedup();
             let name = format!("deck_{}_{suffix}", row.name);
-            out.push(Pending {
-                name: name.clone(),
-                members: SetMembers::Faces(faces),
-                label: None,
-                origin: SetOrigin::DeckFace,
-                ty: None,
-            });
+            out.push(Pending { name: name.clone(), members: SetMembers::Faces(faces), label: None, origin: SetOrigin::DeckFace, ty: None });
             Some(name)
         };
         let (a, b) = (add("a", a), add("b", b));
-        plans.push(DeckPlan {
-            name: row.name.clone(),
-            deck,
-            a,
-            b,
-        });
+        plans.push(DeckPlan { name: row.name.clone(), deck, a, b });
     }
     plans
 }

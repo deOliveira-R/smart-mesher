@@ -1,11 +1,13 @@
 //! [`Model::canonical_visit`]: the model's persisted tables as a canonical word stream, for the
 //! state hash (quantized floats) and derived-cache keys (raw floats).
 
-use crate::boundary::{BoundaryKind, BoundaryRow, FaceBoundary, Deck, DeckSide, FaceRole, InterfaceIntent};
+use crate::boundary::{BoundaryKind, BoundaryRow, Deck, DeckSide, FaceBoundary, FaceRole, InterfaceIntent};
 use crate::color::{ColorRow, Domain, GroupRow};
 use crate::decomposition::{CutCells, CutGeometry, Decomposition, Piece, PieceFace, PieceRef, PieceShape, SplitRec};
 use crate::detect::Verification;
-use crate::instancing::{Cluster, ClusterMember, ColorMap, Fill, HexOrient, InstanceRow, Instancing, Lattice, Layout, PathOverride, PathStep, Prototype, Slot};
+use crate::instancing::{
+    Cluster, ClusterMember, ColorMap, Fill, HexOrient, InstanceRow, Instancing, Lattice, Layout, PathOverride, PathStep, Prototype, Slot,
+};
 use crate::model::Model;
 use crate::regions::{LatticeFrame, RegionTag};
 use crate::symmetry::{CutSpec, Keep, Provenance, Symmetry};
@@ -234,7 +236,22 @@ impl Model {
     pub fn canonical_visit(&self, tol: &ModelTolerance, f: &mut dyn FnMut(HashWord)) {
         let mut w = W { tol, f };
         // Exhaustive patterns (no `..`): adding a field is a compile error until it is hashed.
-        let Model { ids: _, colors: _, volume_color: _, face_color: _, groups: _, boundaries: _, face_boundary: _, symmetry: _, provenance: _, cuts: _, instancing: _, decomposition: _, lattice_frames: _, region_tags: _ } = self;
+        let Model {
+            ids: _,
+            colors: _,
+            volume_color: _,
+            face_color: _,
+            groups: _,
+            boundaries: _,
+            face_boundary: _,
+            symmetry: _,
+            provenance: _,
+            cuts: _,
+            instancing: _,
+            decomposition: _,
+            lattice_frames: _,
+            region_tags: _,
+        } = self;
         // 1. Id allocator.
         w.int(1);
         w.int(self.ids.next.len() as u64);
@@ -472,7 +489,21 @@ impl Model {
         }
         // 12. Decomposition (every serialized field).
         let d = &self.decomposition;
-        let Decomposition { cells: _, splits: _, parent: _, composites: _, consumed: _, by_volume: _, by_face: _, cut_serial: _, whole_faces: _, composite_faces: _, realized: _, face_cells: _, split_cells: _ } = d;
+        let Decomposition {
+            cells: _,
+            splits: _,
+            parent: _,
+            composites: _,
+            consumed: _,
+            by_volume: _,
+            by_face: _,
+            cut_serial: _,
+            whole_faces: _,
+            composite_faces: _,
+            realized: _,
+            face_cells: _,
+            split_cells: _,
+        } = d;
         w.int(12);
         w.int(d.cells.len() as u64);
         for (id, p) in &d.cells {
@@ -526,10 +557,8 @@ impl Model {
         for p in &d.consumed {
             w.piece_ref(*p);
         }
-        let index: [Vec<(EntityId, &[PieceRef])>; 2] = [
-            d.by_volume.iter().map(|(k, v)| (*k, v.as_slice())).collect(),
-            d.by_face.iter().map(|(k, v)| (*k, v.as_slice())).collect(),
-        ];
+        let index: [Vec<(EntityId, &[PieceRef])>; 2] =
+            [d.by_volume.iter().map(|(k, v)| (*k, v.as_slice())).collect(), d.by_face.iter().map(|(k, v)| (*k, v.as_slice())).collect()];
         for m in &index {
             w.int(m.len() as u64);
             for (k, v) in m {

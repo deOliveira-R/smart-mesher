@@ -104,11 +104,18 @@ fn default_check_is_the_tip_and_the_header_is_stable() {
     let s = linear(&e);
     let rec = record_script(e.registry(), s.timeline(), s.head(), &RecordOptions::default()).unwrap();
     assert_eq!(rec.text.lines().filter(|l| l.starts_with("assert")).count(), 1);
-    assert!(rec.text.starts_with("// smart-mesh script record\n// source: head main, forks head, 1 ref tip(s), 12 node(s)\n// replay on an empty project\n\n"), "{}", rec.text);
+    assert!(
+        rec.text.starts_with(
+            "// smart-mesh script record\n// source: head main, forks head, 1 ref tip(s), 12 node(s)\n// replay on an empty project\n\n"
+        ),
+        "{}",
+        rec.text
+    );
     let node_hexes: Vec<String> = s.timeline().nodes().map(|(h, _)| h.to_hex()).collect();
     assert!(node_hexes.iter().all(|h| !rec.text.contains(h.as_str())), "node hashes must not appear");
     assert!(!rec.text.contains("undo") && !rec.text.contains("redo"));
-    let none = record_script(e.registry(), s.timeline(), s.head(), &RecordOptions::default().with_check(Check::None).with_header(false)).unwrap();
+    let none =
+        record_script(e.registry(), s.timeline(), s.head(), &RecordOptions::default().with_check(Check::None).with_header(false)).unwrap();
     assert!(!none.text.contains("assert") && !none.text.contains("//"));
 }
 
@@ -296,7 +303,11 @@ fn head_after_replay() {
 fn golden_scripts() -> Vec<(String, String)> {
     let mut out = Vec::new();
     for dir in ["tests/golden/run", "tests/golden/parse", "tests/golden/w2"] {
-        let mut paths: Vec<_> = std::fs::read_dir(format!("{}/{dir}", env!("CARGO_MANIFEST_DIR"))).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "smesh")).collect();
+        let mut paths: Vec<_> = std::fs::read_dir(format!("{}/{dir}", env!("CARGO_MANIFEST_DIR")))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "smesh"))
+            .collect();
         paths.sort();
         for p in paths {
             out.push((p.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&p).unwrap()));
@@ -304,8 +315,14 @@ fn golden_scripts() -> Vec<(String, String)> {
     }
     // The golden scripts are mostly error cases; these valid ones exercise loops, batches and timeline commands.
     for (n, t) in [
-        ("inline-loop", "for i in 1..3 { model.create_brick(x: i, y: 1, z: 1) }\nintent.set_size(ids: Face#[1..3], size: 0.5)\nmesh.run(targets: all volumes, scheme: \"pave\")\n"),
-        ("inline-batch", "w2.make()\nbatch {\n  let a = w2.make()\n  w2.use_volume(vol: a.volume[0], many: [a.body, a.volume])\n  model.note(text: \"$x\")\n}\n"),
+        (
+            "inline-loop",
+            "for i in 1..3 { model.create_brick(x: i, y: 1, z: 1) }\nintent.set_size(ids: Face#[1..3], size: 0.5)\nmesh.run(targets: all volumes, scheme: \"pave\")\n",
+        ),
+        (
+            "inline-batch",
+            "w2.make()\nbatch {\n  let a = w2.make()\n  w2.use_volume(vol: a.volume[0], many: [a.body, a.volume])\n  model.note(text: \"$x\")\n}\n",
+        ),
         (
             "inline-timeline",
             "model.note(text: \"a\")\nmodel.note(text: \"b\")\ntimeline.branch(\"x\")\nmodel.note(text: \"c\")\ntimeline.undo()\nmodel.note(text: \"d\")\ntimeline.checkout(\"main\")\nmodel.note(text: \"e\")\n",
@@ -333,7 +350,12 @@ fn the_golden_corpus_records_and_replays() {
             let o = RecordOptions::default().with_forks(forks).with_check(Check::Every);
             let rec = record_script(e.registry(), h.s.timeline(), h.s.head(), &o).unwrap_or_else(|x| panic!("{name} {forks:?}: {x}"));
             let (r, rep) = run_text(&e, &rec.text);
-            assert!(rep.ok(), "{name} {forks:?}: {:?}\n{}", rep.diagnostics.iter().map(|d| (d.code, d.message.clone())).collect::<Vec<_>>(), rec.text);
+            assert!(
+                rep.ok(),
+                "{name} {forks:?}: {:?}\n{}",
+                rep.diagnostics.iter().map(|d| (d.code, d.message.clone())).collect::<Vec<_>>(),
+                rec.text
+            );
             for (rname, tip) in &rec.refs {
                 let rt = r.s.timeline().refs()[rname];
                 assert_eq!(chain(e.registry(), h.s.timeline(), *tip), chain(e.registry(), r.s.timeline(), rt), "{name} {forks:?} {rname}");

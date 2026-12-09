@@ -93,7 +93,16 @@ impl TessellateReply {
             triangle_count: t.triangle_count() as u32,
             positions: base64(&f32s),
             indices: u32s(&t.indices),
-            faces: t.faces.iter().map(|r| FaceRangeOut { face: r.face, first_index: r.first_index, index_count: r.index_count, boundary_only: r.boundary_only }).collect(),
+            faces: t
+                .faces
+                .iter()
+                .map(|r| FaceRangeOut {
+                    face: r.face,
+                    first_index: r.first_index,
+                    index_count: r.index_count,
+                    boundary_only: r.boundary_only,
+                })
+                .collect(),
             edge_indices: u32s(&t.edge_indices),
             edges: t.edges.iter().map(|r| EdgeRangeOut { edge: r.edge, first: r.first, count: r.count }).collect(),
             chord_tol: o.chord_tol,
@@ -135,7 +144,9 @@ impl TypedQuery for TessellateQuery {
 /// Parameter mistakes are `Invalid`; failures while sampling or triangulating are `Failed`.
 fn op_error(e: TessError) -> OpError {
     match e {
-        TessError::BadOptions(_) | TessError::NotAFace(_) | TessError::NotAnEdge(_) | TessError::BadEntity(_) => OpError::Invalid(e.to_string()),
+        TessError::BadOptions(_) | TessError::NotAFace(_) | TessError::NotAnEdge(_) | TessError::BadEntity(_) => {
+            OpError::Invalid(e.to_string())
+        }
         _ => OpError::Failed(e.to_string()),
     }
 }
@@ -187,7 +198,9 @@ mod tests {
 
     #[test]
     fn rfc4648_vectors() {
-        for (raw, enc) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg=="), ("fooba", "Zm9vYmE="), ("foobar", "Zm9vYmFy")] {
+        for (raw, enc) in
+            [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg=="), ("fooba", "Zm9vYmE="), ("foobar", "Zm9vYmFy")]
+        {
             assert_eq!(base64(raw.as_bytes()), enc);
             assert_eq!(base64_decode(enc).unwrap(), raw.as_bytes());
         }

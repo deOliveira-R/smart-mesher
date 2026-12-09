@@ -186,7 +186,19 @@ fn with_size(ops: &[(String, Value)], size: f64) -> Vec<(String, Value)> {
 }
 
 fn export_req(mesh: EntityId) -> Request {
-    Request::Export { path: None, format: Some(ExportFormat::Exodus), mesh: Some(mesh), provenance: false, inline: true, options: None, split_small_determinant: None, empty_patches: vec![], wedge_patches: vec![], split_warped_faces: false, source: Default::default() }
+    Request::Export {
+        path: None,
+        format: Some(ExportFormat::Exodus),
+        mesh: Some(mesh),
+        provenance: false,
+        inline: true,
+        options: None,
+        split_small_determinant: None,
+        empty_patches: vec![],
+        wedge_patches: vec![],
+        split_warped_faces: false,
+        source: Default::default(),
+    }
 }
 
 fn in_process(h: Head, ops: &Ops) -> R<Api> {
@@ -470,7 +482,14 @@ fn cli_fork(dir: &Path, script: &Path) -> R<Fork> {
     let coarse = state(&["--at", "coarse"]);
     let tet2 = state(&["--at", "tet2"]);
     let main = ok_text(&["checkout", "main", "-p", &p], None, Threads::Inherit).and_then(|_| state(&[]));
-    Ok(Fork { printed: printed(run["output"].as_str().unwrap_or("")), alt, coarse, main, tet2, polyblocks: proj.join("polyblocks.exo").is_file() })
+    Ok(Fork {
+        printed: printed(run["output"].as_str().unwrap_or("")),
+        alt,
+        coarse,
+        main,
+        tet2,
+        polyblocks: proj.join("polyblocks.exo").is_file(),
+    })
 }
 
 /// The MCP lines of one path: the recorded ops as tool calls, the queries, exports, the tet
@@ -620,7 +639,8 @@ fn check_manifest(rows: &mut Tagged<'_>, what: &str, res: &Value, dir: Option<&P
         rows.fail(4, format!("{what}: no `files` in {res}"));
         return;
     };
-    let mut lines: Vec<String> = files.iter().map(|f| format!("{}\t{}\n", f["name"].as_str().unwrap_or(""), f["sha256"].as_str().unwrap_or(""))).collect();
+    let mut lines: Vec<String> =
+        files.iter().map(|f| format!("{}\t{}\n", f["name"].as_str().unwrap_or(""), f["sha256"].as_str().unwrap_or(""))).collect();
     lines.sort();
     let want = sha_hex(lines.concat().as_bytes());
     rows.eq(4, &format!("{what}: manifest sha256"), &res["sha256"].as_str().unwrap_or("").to_owned(), &want);
@@ -691,9 +711,18 @@ fn run_path(h: Head, t: &Path, step: &Path, all: &mut Rows, facts: &mut PathFact
         let m1 = mem("m1", true, Threads::One);
         let m2 = mem("m2", true, Threads::Default);
         let m3 = mem("m3", false, Threads::Inherit);
-        let s1 = { let (d, sc) = (dir.join("s1"), script.clone()); s.spawn(move || serve_layers(&sc, &d, Threads::One)) };
-        let s2 = { let (d, sc) = (dir.join("s2"), script.clone()); s.spawn(move || serve_layers(&sc, &d, Threads::Default)) };
-        let fk = { let (d, sc) = (dir.clone(), fork_path.clone()); s.spawn(move || cli_fork(&d, &sc)) };
+        let s1 = {
+            let (d, sc) = (dir.join("s1"), script.clone());
+            s.spawn(move || serve_layers(&sc, &d, Threads::One))
+        };
+        let s2 = {
+            let (d, sc) = (dir.join("s2"), script.clone());
+            s.spawn(move || serve_layers(&sc, &d, Threads::Default))
+        };
+        let fk = {
+            let (d, sc) = (dir.clone(), fork_path.clone());
+            s.spawn(move || cli_fork(&d, &sc))
+        };
         let mcp = |name: &'static str, pin: bool| {
             let out = dir.join(name);
             let _ = std::fs::create_dir_all(&out);
@@ -737,10 +766,7 @@ fn run_path(h: Head, t: &Path, step: &Path, all: &mut Rows, facts: &mut PathFact
     let api = rows.need(&[1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "in-process §4.5", &api);
 
     // ---------------- row 1: hashes across front ends
-    let mem_res: Vec<R<(PathBuf, MemRun)>> = mems
-        .into_iter()
-        .map(|r| r.and_then(|(d, x)| x.map(|v| (d, v))))
-        .collect();
+    let mem_res: Vec<R<(PathBuf, MemRun)>> = mems.into_iter().map(|r| r.and_then(|(d, x)| x.map(|v| (d, v)))).collect();
     let names = ["H_1t (memory, RAYON_NUM_THREADS=1)", "H_mem (memory, default threads)", "H_unpinned (memory)"];
     for (k, r) in mem_res.iter().enumerate() {
         let row: &[u8] = if k == 2 { &[3] } else { &[1, 4] };
@@ -818,7 +844,8 @@ fn run_path(h: Head, t: &Path, step: &Path, all: &mut Rows, facts: &mut PathFact
                 Err(x) => rows.fail(3, format!("MCP op replies: {x}")),
             }
             match tool_ok(replies, ids.validate) {
-                Ok(v) => rows.check(6, v["valid"] == json!(true), || format!("MCP mesh__validate: valid {} (by_code {})", v["valid"], v["by_code"])),
+                Ok(v) => rows
+                    .check(6, v["valid"] == json!(true), || format!("MCP mesh__validate: valid {} (by_code {})", v["valid"], v["by_code"])),
                 Err(x) => rows.fail(6, format!("MCP mesh__validate: {x}")),
             }
             if let Err(x) = tool_ok(replies, ids.quality) {
@@ -901,9 +928,12 @@ fn run_path(h: Head, t: &Path, step: &Path, all: &mut Rows, facts: &mut PathFact
         match tree(&dir.join("proj")) {
             Ok(files) => {
                 let needle = ts(step);
-                let hits: Vec<&String> = files.iter().filter(|(_, b)| String::from_utf8_lossy(b).contains(&needle)).map(|(k, _)| k).collect();
+                let hits: Vec<&String> =
+                    files.iter().filter(|(_, b)| String::from_utf8_lossy(b).contains(&needle)).map(|(k, _)| k).collect();
                 rows.check(3, hits.is_empty(), || format!("project files mention the STEP path: {hits:?}"));
-                rows.check(3, files.keys().any(|k| k.starts_with("inputs/") && k.contains(step_sha())), || "project has no inputs/<sha256> blob".into());
+                rows.check(3, files.keys().any(|k| k.starts_with("inputs/") && k.contains(step_sha())), || {
+                    "project has no inputs/<sha256> blob".into()
+                });
             }
             Err(x) => rows.fail(3, x),
         }
@@ -1029,7 +1059,16 @@ fn param_id(ops: &[(String, Value)], pred: impl Fn(&str, &Value) -> bool, path: 
 }
 
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
-fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Path, proj: &Path, export_notes: &BTreeMap<String, Value>, facts: &mut PathFacts) {
+fn mesh_rows(
+    h: Head,
+    rows: &mut Tagged<'_>,
+    api: &Api,
+    ops: &Ops,
+    fork_dir: &Path,
+    proj: &Path,
+    export_notes: &BTreeMap<String, Value>,
+    facts: &mut PathFacts,
+) {
     // Volumes and sweep faces from the recorded ops.
     // v1, v2, v3 are the volumes of blocks 1, 2, 3 (the recorded `mesh.size` targets are sorted
     // by id, which is not the V1, V2, V3 order on path B).
@@ -1044,7 +1083,8 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
     let (s1, s2, t2) = (sweep(vols[0], "source"), sweep(vols[1], "source"), sweep(vols[1], "target"));
 
     // ---------------- row 5: part facts
-    let faces: R<[BTreeSet<EntityId>; 3]> = (|| Ok([faces_of(&api.hybrid, vols[0])?, faces_of(&api.hybrid, vols[1])?, faces_of(&api.hybrid, vols[2])?]))();
+    let faces: R<[BTreeSet<EntityId>; 3]> =
+        (|| Ok([faces_of(&api.hybrid, vols[0])?, faces_of(&api.hybrid, vols[1])?, faces_of(&api.hybrid, vols[2])?]))();
     let faces = match faces {
         Ok(f) => f,
         Err(x) => {
@@ -1069,7 +1109,9 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
         let mut areas: Vec<f64> = shared.iter().filter_map(|f| topo.face_moments(*f).ok().map(|m| m.area)).collect();
         areas.sort_by(f64::total_cmp);
         let want = sm_testkit::w3a::SHARED_FACE_AREAS;
-        rows.check(5, areas.len() == 3 && areas.iter().zip(want).all(|(a, b)| (a - b).abs() <= 1e-9), || format!("shared areas {areas:?} vs {want:?}"));
+        rows.check(5, areas.len() == 3 && areas.iter().zip(want).all(|(a, b)| (a - b).abs() <= 1e-9), || {
+            format!("shared areas {areas:?} vs {want:?}")
+        });
     } else {
         rows.fail(5, "no model layer");
     }
@@ -1080,7 +1122,12 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
     let pre = mesh_of(&api.presmooth, api.m);
     let mt = mesh_of(&api.tet, api.mt);
     let pm = mesh_of(&api.tet, api.pm);
-    let (Some(m), Some(pre), Some(mt), Some(pm)) = (rows.need(&[6, 7, 8, 9, 10, 13], "hybrid mesh", &m), rows.need(&[8], "pre-smoothing mesh", &pre), rows.need(&[6, 7, 11, 12], "tet mesh", &mt), rows.need(&[6, 11, 12, 13], "poly mesh", &pm)) else {
+    let (Some(m), Some(pre), Some(mt), Some(pm)) = (
+        rows.need(&[6, 7, 8, 9, 10, 13], "hybrid mesh", &m),
+        rows.need(&[8], "pre-smoothing mesh", &pre),
+        rows.need(&[6, 7, 11, 12], "tet mesh", &mt),
+        rows.need(&[6, 11, 12, 13], "poly mesh", &pm),
+    ) else {
         return;
     };
     let (m, pre, mt, pm) = (*m, *pre, *mt, *pm);
@@ -1089,12 +1136,24 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
     }
     facts.counts.insert("mt cells".into(), mt.cell_count());
     facts.counts.insert("pm cells".into(), pm.cell_count());
-    rows.note(5, format!("mesh counts: m {:?} ({} vertices), mt {} tets ({} vertices), pm {:?}", meshchk::shapes(m), m.vertex_count(), mt.cell_count(), mt.vertex_count(), meshchk::shapes(pm)));
+    rows.note(
+        5,
+        format!(
+            "mesh counts: m {:?} ({} vertices), mt {} tets ({} vertices), pm {:?}",
+            meshchk::shapes(m),
+            m.vertex_count(),
+            mt.cell_count(),
+            mt.vertex_count(),
+            meshchk::shapes(pm)
+        ),
+    );
 
     // ---------------- row 6: validity
     for (key, label) in [("validate_m", "m"), ("validate_mt", "mt"), ("validate_pm", "pm")] {
         match api.q.get(key) {
-            Some(Ok(v)) => rows.check(6, v["valid"] == json!(true), || format!("mesh.validate {label}: valid {}, by_code {}, by_owner {}", v["valid"], v["by_code"], v["by_owner"])),
+            Some(Ok(v)) => rows.check(6, v["valid"] == json!(true), || {
+                format!("mesh.validate {label}: valid {}, by_code {}, by_owner {}", v["valid"], v["by_code"], v["by_owner"])
+            }),
             Some(Err(x)) => rows.fail(6, format!("mesh.validate {label}: {x}")),
             None => rows.fail(6, format!("mesh.validate {label} not run")),
         }
@@ -1111,15 +1170,29 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
             rows.eq(7, "hexes = 4 x source quads", &c.hexes, &(4 * c.source_quads));
             rows.eq(7, "wedges = 4 x source tris", &c.wedges, &(4 * c.source_tris));
             rows.check(7, c.other == 0, || format!("{} cells are not hex, wedge or tet", c.other));
-            rows.check(7, c.interface_tris > 0 && c.bad_interface.is_empty(), || format!("V2|V3 interface ({} tris): {:?}", c.interface_tris, c.bad_interface));
+            rows.check(7, c.interface_tris > 0 && c.bad_interface.is_empty(), || {
+                format!("V2|V3 interface ({} tris): {:?}", c.interface_tris, c.bad_interface)
+            });
             rows.check(7, c.bad_sides.is_empty(), || format!("sidedness: {:?}", c.bad_sides));
             rows.eq(7, "NonConformal faces in m", &c.nonconformal, &0);
             rows.near(7, "boundary area of m", c.boundary_area, sm_testkit::w3a::OUTER_AREA, 1e-9);
             rows.near(7, "cell volume sum of m", c.total_volume, sm_testkit::w3a::TOTAL_VOLUME, 1e-9);
             for (k, v) in vols.iter().enumerate() {
-                rows.near(7, &format!("block {} volume", k + 1), c.per_volume.get(v).copied().unwrap_or(0.0), sm_testkit::w3a::VOLUMES[k], 1e-9);
+                rows.near(
+                    7,
+                    &format!("block {} volume", k + 1),
+                    c.per_volume.get(v).copied().unwrap_or(0.0),
+                    sm_testkit::w3a::VOLUMES[k],
+                    1e-9,
+                );
             }
-            rows.note(7, format!("m: {} hex, {} wedge, {} tet; source quads {}, source tris {}, interface tris {}", c.hexes, c.wedges, c.tets, c.source_quads, c.source_tris, c.interface_tris));
+            rows.note(
+                7,
+                format!(
+                    "m: {} hex, {} wedge, {} tet; source quads {}, source tris {}, interface tris {}",
+                    c.hexes, c.wedges, c.tets, c.source_quads, c.source_tris, c.interface_tris
+                ),
+            );
         }
         _ => rows.fail(7, format!("sweep faces from the recorded ops: {s1:?} {s2:?} {t2:?}")),
     }
@@ -1148,7 +1221,9 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
             let floor = 1e-3;
             for k in ["Hex", "Wedge", "Tet"] {
                 let lim = g(&before, k).min(floor);
-                rows.check(8, g(&after, k) >= lim, || format!("smoothing lowered min SJ of {k}: {} < min(initial {}, guard_floor {floor})", g(&after, k), g(&before, k)));
+                rows.check(8, g(&after, k) >= lim, || {
+                    format!("smoothing lowered min SJ of {k}: {} < min(initial {}, guard_floor {floor})", g(&after, k), g(&before, k))
+                });
             }
         }
         (a, b, c) => rows.fail(8, format!("scaled Jacobian: {:?} {:?} {:?}", a.err(), b.err(), c.err())),
@@ -1159,18 +1234,44 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
     rows.check(8, sc.max_curve_dev <= 1e-12, || format!("curve nodes off their lines by {:e}", sc.max_curve_dev));
     rows.check(8, sc.max_surface_dev <= 1e-12, || format!("surface nodes off their planes by {:e}", sc.max_surface_dev));
     rows.check(8, sc.moved > 0, || "smoothing moved no node".into());
-    rows.note(8, format!("smoothing moved {} nodes; max curve deviation {:e}, max surface deviation {:e}", sc.moved, sc.max_curve_dev, sc.max_surface_dev));
+    rows.note(
+        8,
+        format!(
+            "smoothing moved {} nodes; max curve deviation {:e}, max surface deviation {:e}",
+            sc.moved, sc.max_curve_dev, sc.max_surface_dev
+        ),
+    );
     for key in ["quality_generic", "quality_transport"] {
         match api.q.get(key) {
             Some(Ok(v)) => {
                 rows.check(8, v["verdict"].is_string(), || format!("{key}: no verdict"));
-                let counts = [m.cell_count(), m.face_count(), (0..m.face_count()).filter(|&f| m.face_right(sm_mesh_api::FaceIx::new(f)).is_some()).count()];
+                let counts = [
+                    m.cell_count(),
+                    m.face_count(),
+                    (0..m.face_count()).filter(|&f| m.face_right(sm_mesh_api::FaceIx::new(f)).is_some()).count(),
+                ];
                 for mm in v["metrics"].as_array().into_iter().flatten() {
                     let hg = &mm["histogram"];
-                    let n: u64 = hg["counts"].as_array().into_iter().flatten().filter_map(Value::as_u64).sum::<u64>() + hg["above"].as_u64().unwrap_or(0) + hg["below"].as_u64().unwrap_or(0);
-                    rows.check(8, counts.contains(&(n as usize)), || format!("{key} {}: histogram adds up to {n}, not one of {counts:?}", mm["metric"]));
+                    let n: u64 = hg["counts"].as_array().into_iter().flatten().filter_map(Value::as_u64).sum::<u64>()
+                        + hg["above"].as_u64().unwrap_or(0)
+                        + hg["below"].as_u64().unwrap_or(0);
+                    rows.check(8, counts.contains(&(n as usize)), || {
+                        format!("{key} {}: histogram adds up to {n}, not one of {counts:?}", mm["metric"])
+                    });
                 }
-                rows.note(8, format!("{key}: verdict {}, suggestions {:?}", v["verdict"], v["suggestions"].as_array().into_iter().flatten().map(|s| (s["op"].clone(), s["available"].clone())).collect::<Vec<_>>()));
+                rows.note(
+                    8,
+                    format!(
+                        "{key}: verdict {}, suggestions {:?}",
+                        v["verdict"],
+                        v["suggestions"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .map(|s| (s["op"].clone(), s["available"].clone()))
+                            .collect::<Vec<_>>()
+                    ),
+                );
                 for s in v["suggestions"].as_array().into_iter().flatten() {
                     rows.check(8, s["available"] == json!(true), || format!("{key}: suggestion {} not available", s["op"]));
                 }
@@ -1237,7 +1338,10 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
             rows.fail(11, format!("{case}: {p}"));
         }
         if r.ties > 0 {
-            rows.note(11, format!("{case}: {} foam.upper_triangular_tie warnings (faces sharing an owner/neighbour pair; checkMesh judges)", r.ties));
+            rows.note(
+                11,
+                format!("{case}: {} foam.upper_triangular_tie warnings (faces sharing an owner/neighbour pair; checkMesh judges)", r.ties),
+            );
         }
         // INT-8: the exporter splits small-determinant cells; compare with the exported mesh as
         // the ruling defines it (exact equality when nothing was split).
@@ -1255,7 +1359,9 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
                         let got = notes.iter().find(|n| n["code"] == "foam.small_det_split").and_then(|n| n["count"].as_u64());
                         let want = split.as_ref().map(|s| s.parents as u64);
                         rows.check(11, got == want, || {
-                            format!("{case}: export note foam.small_det_split count {got:?}, smeshCellMap has {want:?} distinct split parents")
+                            format!(
+                                "{case}: export note foam.small_det_split count {got:?}, smeshCellMap has {want:?} distinct split parents"
+                            )
                         });
                     }
                 }
@@ -1287,7 +1393,14 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
     let lib = (|| -> R<(usize, usize, usize)> {
         let model = api.tet.layer::<ModelLayer>().ok_or("no model layer")?;
         let mut alloc = sm_mesh_api::SerialAlloc::new();
-        let (_, rep) = sm_poly::dualize(mt, &sm_poly::PolyOptions::new(), &sm_poly::TopologyResolver(model.topo()), sm_mesh::MeshBuilder::new(), &mut alloc).map_err(e)?;
+        let (_, rep) = sm_poly::dualize(
+            mt,
+            &sm_poly::PolyOptions::new(),
+            &sm_poly::TopologyResolver(model.topo()),
+            sm_mesh::MeshBuilder::new(),
+            &mut alloc,
+        )
+        .map_err(e)?;
         Ok((rep.cells, rep.wedges, rep.split_cells))
     })();
     match &lib {
@@ -1299,7 +1412,13 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
     }
     match from_info {
         Some((w, sc)) => rows.eq(11, "poly cells = pairs + wedges - split_cells (mesh.poly_info)", &pm.cell_count(), &(pairs + w - sc)),
-        None => rows.fail(11, format!("mesh.poly_info reports no `wedges` / `split_cells` (keys: {:?})", info.and_then(Value::as_object).map(|o| o.keys().cloned().collect::<Vec<_>>()))),
+        None => rows.fail(
+            11,
+            format!(
+                "mesh.poly_info reports no `wedges` / `split_cells` (keys: {:?})",
+                info.and_then(Value::as_object).map(|o| o.keys().cloned().collect::<Vec<_>>())
+            ),
+        ),
     }
 
     // ---------------- row 12: poly
@@ -1329,7 +1448,8 @@ fn mesh_rows(h: Head, rows: &mut Tagged<'_>, api: &Api, ops: &Ops, fork_dir: &Pa
         let d = sm_meshio::SmshFile::parse(&b).map_err(e)?.decode().map_err(e)?;
         let n = u64::from_le_bytes(b.get(8..16).ok_or("short")?.try_into().map_err(e)?) as usize;
         let hv: Value = serde_json::from_slice(b.get(16..16 + n).ok_or("short header")?).map_err(e)?;
-        let types = hv["element_types"].as_array().into_iter().flatten().map(|t| t["element_type"].as_str().unwrap_or("").to_owned()).collect();
+        let types =
+            hv["element_types"].as_array().into_iter().flatten().map(|t| t["element_type"].as_str().unwrap_or("").to_owned()).collect();
         Ok((types, hv["mesh"]["stats"].clone(), d.cell_ids.len()))
     };
     let census = pm.cell_count() as u64;
@@ -1374,7 +1494,16 @@ fn model_volumes(state: &State) -> usize {
 
 /// The ids of an MCP plan (the lines are moved into the thread).
 fn plan_ids(p: &McpPlan) -> McpPlan {
-    McpPlan { lines: Vec::new(), op_ids: p.op_ids.clone(), hash_hybrid: p.hash_hybrid, hash_tet: p.hash_tet, hash_back: p.hash_back, exports: p.exports.clone(), validate: p.validate, quality: p.quality }
+    McpPlan {
+        lines: Vec::new(),
+        op_ids: p.op_ids.clone(),
+        hash_hybrid: p.hash_hybrid,
+        hash_tet: p.hash_tet,
+        hash_back: p.hash_back,
+        exports: p.exports.clone(),
+        validate: p.validate,
+        quality: p.quality,
+    }
 }
 
 // ------------------------------------------------------------------ the test

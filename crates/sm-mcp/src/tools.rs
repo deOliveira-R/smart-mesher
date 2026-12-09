@@ -113,14 +113,7 @@ impl Fixed {
     }
 
     fn read_only(self) -> bool {
-        matches!(
-            self,
-            Fixed::RecordScript
-                | Fixed::SessionHash
-                | Fixed::SessionStatus
-                | Fixed::TimelineLog
-                | Fixed::Help
-        )
+        matches!(self, Fixed::RecordScript | Fixed::SessionHash | Fixed::SessionStatus | Fixed::TimelineLog | Fixed::Help)
     }
 
     fn description(self) -> &'static str {
@@ -159,12 +152,8 @@ impl Fixed {
                 "Where the session stands: HEAD, current node, depth, state hash, branches, redo \
                  depth and whether anything is unsaved."
             }
-            Fixed::TimelineBranch => {
-                "Create a branch (at `at`, else the current node) and attach HEAD to it."
-            }
-            Fixed::TimelineCheckout => {
-                "Move HEAD to a revision: a branch name, a node hash, or `empty`."
-            }
+            Fixed::TimelineBranch => "Create a branch (at `at`, else the current node) and attach HEAD to it.",
+            Fixed::TimelineCheckout => "Move HEAD to a revision: a branch name, a node hash, or `empty`.",
             Fixed::TimelineUndo => "Step back one node on the timeline.",
             Fixed::TimelineRedo => "Step forward one node after an undo.",
             Fixed::TimelineLog => "Timeline nodes, newest first, starting at `from` (else HEAD).",
@@ -251,13 +240,8 @@ impl Fixed {
                 }),
                 json!([]),
             ),
-            Fixed::Help => (
-                json!({"topic": {"type": "string", "description": "Tool, op or query name."}}),
-                json!([]),
-            ),
-            Fixed::SessionStatus | Fixed::TimelineUndo | Fixed::TimelineRedo => {
-                (json!({}), json!([]))
-            }
+            Fixed::Help => (json!({"topic": {"type": "string", "description": "Tool, op or query name."}}), json!([])),
+            Fixed::SessionStatus | Fixed::TimelineUndo | Fixed::TimelineRedo => (json!({}), json!([])),
         };
         json!({
             "type": "object",
@@ -312,11 +296,7 @@ pub(crate) fn sorted(v: Value) -> Value {
 
 /// `^[a-zA-Z0-9_-]{1,64}$`: what MCP clients and LLM APIs accept as a tool name.
 pub(crate) fn valid_tool_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= MAX_TOOL_NAME
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    !name.is_empty() && name.len() <= MAX_TOOL_NAME && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 /// All tools of `catalog` plus the fixed ones, sorted by name. A catalog entry whose name is not
@@ -359,8 +339,7 @@ fn batch_tool(batch_schema: &Value) -> Tool {
     Tool {
         name: "core__batch".into(),
         title: "core.batch".into(),
-        description: schema_description(batch_schema)
-            .unwrap_or_else(|| "Apply several ops atomically as one node.".into()),
+        description: schema_description(batch_schema).unwrap_or_else(|| "Apply several ops atomically as one node.".into()),
         input_schema: object_schema(batch_schema.clone()),
         read_only: false,
         target: Target::Op("core.batch".into()),
@@ -374,25 +353,13 @@ fn op_tool(op: &OpInfoOwned, batch_schema: &Value) -> Tool {
         return t;
     }
     let schema = serde_json::to_value(&op.schema).unwrap_or(Value::Null);
-    let mut desc = schema_description(&schema)
-        .unwrap_or_else(|| format!("Apply op `{}`.", op.name));
-    desc.push_str(&format!(
-        "\nOp `{}` (payload version {}). The result holds `node`, `state` and `delta`.",
-        op.name, op.version
-    ));
+    let mut desc = schema_description(&schema).unwrap_or_else(|| format!("Apply op `{}`.", op.name));
+    desc.push_str(&format!("\nOp `{}` (payload version {}). The result holds `node`, `state` and `delta`.", op.name, op.version));
     if !op.outputs.is_empty() {
         desc.push_str("\n`delta.outputs` roles:");
         for r in &op.outputs {
-            let kinds: Vec<String> = r
-                .kinds
-                .iter()
-                .map(|k| value_str(serde_json::to_value(k).unwrap_or(Value::Null)))
-                .collect();
-            let kinds = if kinds.is_empty() {
-                "any".to_owned()
-            } else {
-                kinds.join("|")
-            };
+            let kinds: Vec<String> = r.kinds.iter().map(|k| value_str(serde_json::to_value(k).unwrap_or(Value::Null))).collect();
+            let kinds = if kinds.is_empty() { "any".to_owned() } else { kinds.join("|") };
             let card = value_str(serde_json::to_value(r.cardinality).unwrap_or(Value::Null));
             desc.push_str(&format!("\n- {} ({kinds}, {card}): {}", r.name, r.doc));
         }
@@ -409,8 +376,7 @@ fn op_tool(op: &OpInfoOwned, batch_schema: &Value) -> Tool {
 
 fn query_tool(q: &QueryInfoOwned) -> Tool {
     let schema = serde_json::to_value(&q.schema).unwrap_or(Value::Null);
-    let mut desc = schema_description(&schema)
-        .unwrap_or_else(|| format!("Run query `{}`.", q.name));
+    let mut desc = schema_description(&schema).unwrap_or_else(|| format!("Run query `{}`.", q.name));
     desc.push_str(&format!(
         "\nRead-only query `{}` on the current state. A non-object result is returned as \
          `{{\"result\": value}}` in `structuredContent`.",
@@ -434,12 +400,7 @@ fn value_str(v: Value) -> String {
 }
 
 fn schema_description(schema: &Value) -> Option<String> {
-    schema
-        .get("description")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
+    schema.get("description").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
 }
 
 /// MCP requires `inputSchema` to have root `type: object`: a non-object schema becomes an empty

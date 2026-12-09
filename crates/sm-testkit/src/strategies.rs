@@ -47,7 +47,8 @@ impl BrickSpec {
 
 /// Random bricks: `min` in `[-10, 10]^3`, `size` in `[0.1, 10]^3`.
 pub fn brick_spec() -> impl Strategy<Value = BrickSpec> {
-    ([-10.0f64..10.0, -10.0f64..10.0, -10.0f64..10.0], [0.1f64..10.0, 0.1f64..10.0, 0.1f64..10.0]).prop_map(|(min, size)| BrickSpec { min, size })
+    ([-10.0f64..10.0, -10.0f64..10.0, -10.0f64..10.0], [0.1f64..10.0, 0.1f64..10.0, 0.1f64..10.0])
+        .prop_map(|(min, size)| BrickSpec { min, size })
 }
 
 fn vec3(range: core::ops::Range<f64>) -> impl Strategy<Value = Vector3> {
@@ -76,12 +77,14 @@ pub fn reflection() -> impl Strategy<Value = Transform> {
 
 /// A random composition of one to three rigid motions (translations and rotations): `det = +1`.
 pub fn proper_transform() -> impl Strategy<Value = Transform> {
-    prop::collection::vec(prop_oneof![translation(), rotation()], 1..=3).prop_map(|v| v.iter().fold(Transform::IDENTITY, |acc, t| acc.compose(t)))
+    prop::collection::vec(prop_oneof![translation(), rotation()], 1..=3)
+        .prop_map(|v| v.iter().fold(Transform::IDENTITY, |acc, t| acc.compose(t)))
 }
 
 /// A random composition of one to three transforms of any kind (reflections included).
 pub fn any_transform() -> impl Strategy<Value = Transform> {
-    prop::collection::vec(prop_oneof![translation(), rotation(), reflection()], 1..=3).prop_map(|v| v.iter().fold(Transform::IDENTITY, |acc, t| acc.compose(t)))
+    prop::collection::vec(prop_oneof![translation(), rotation(), reflection()], 1..=3)
+        .prop_map(|v| v.iter().fold(Transform::IDENTITY, |acc, t| acc.compose(t)))
 }
 
 /// A small hex block: `n` cells per axis (1 to 3) and cell sizes `h` in `[0.1, 3]`.

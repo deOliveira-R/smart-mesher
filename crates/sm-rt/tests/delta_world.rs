@@ -12,8 +12,9 @@ use sm_mesh_api::reference::hex_block;
 use sm_mesh_api::{MeshRead, SerialAlloc};
 use sm_rt::{MeshTracker, MeshTrackerBuilder, WorldTracker};
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, CellId, ComplementPolicy, ComponentId, ComponentKind, FlightInput, FlightOptions, HierInput, InstancePolicy, Lattice, LatticeKind,
-    LeafInput, MeshInput, ModePolicy, NodeId, NodeKind, Placement, RegionRule, RtError, Scratch, TraceEnd, TraceOptions, Tracker, WorldSpec, validate_partition,
+    BoundarySpec, BuildInput, BuildOptions, CellId, ComplementPolicy, ComponentId, ComponentKind, FlightInput, FlightOptions, HierInput,
+    InstancePolicy, Lattice, LatticeKind, LeafInput, MeshInput, ModePolicy, NodeId, NodeKind, Placement, RegionRule, RtError, Scratch,
+    TraceEnd, TraceOptions, Tracker, WorldSpec, validate_partition,
 };
 use sm_testkit::meshes::hex_block_two_volumes;
 
@@ -37,9 +38,17 @@ fn lattice(meshes: &[&dyn MeshRead], side: [f64; 3], dims: [u32; 3], fill: &[usi
     let leaves: Vec<LeafInput<'_>> = meshes.iter().map(|&mm| LeafInput::Mesh(MeshInput::new(mm, &rules, &bnd, &comp))).collect();
     let mut comps: Vec<ComponentKind> = (0..m).map(|i| ComponentKind::Leaf { input: i }).collect();
     for i in 0..m {
-        comps.push(ComponentKind::Union { placements: vec![Placement::new(cid(i as u32), translate(-0.5 * side[0], -0.5 * side[1], -0.5 * side[2]))] });
+        comps.push(ComponentKind::Union {
+            placements: vec![Placement::new(cid(i as u32), translate(-0.5 * side[0], -0.5 * side[1], -0.5 * side[2]))],
+        });
     }
-    comps.push(ComponentKind::Lattice(Lattice::new(LatticeKind::Rect { pitch: side }, Point3::new(0.0, 0.0, 0.0), dims, fill.iter().map(|&f| cid((m + f) as u32)).collect(), None)));
+    comps.push(ComponentKind::Lattice(Lattice::new(
+        LatticeKind::Rect { pitch: side },
+        Point3::new(0.0, 0.0, 0.0),
+        dims,
+        fill.iter().map(|&f| cid((m + f) as u32)).collect(),
+        None,
+    )));
     let spec = WorldSpec::new(comps, cid((2 * m) as u32), InstancePolicy::Hierarchical);
     MeshTrackerBuilder.build_world(&BuildInput::Hier(HierInput::new(&spec, &leaves, &bnd)), opts).map(|b| b.0)
 }
@@ -146,7 +155,15 @@ fn acc1_isotropic_source_in_a_uniform_lattice_agrees_with_the_single_mesh() {
 
 /// One flight from `o` along `d` to the world boundary: contiguous segments, the sum of the
 /// lengths and the number of segments.
-fn flight_sum(t: &dyn Tracker, maj: &[f64], block: &[NodeId], mode: ModePolicy, o: [f64; 3], d: [f64; 3], sc: &mut Scratch) -> (f64, usize) {
+fn flight_sum(
+    t: &dyn Tracker,
+    maj: &[f64],
+    block: &[NodeId],
+    mode: ModePolicy,
+    o: [f64; 3],
+    d: [f64; 3],
+    sc: &mut Scratch,
+) -> (f64, usize) {
     let view = t.majorant_view().unwrap();
     let bvh0 = sc.counters.bvh_descents;
     let mut st = t.init_state(p3(o), v3(d), None, sc).unwrap();
@@ -178,10 +195,13 @@ fn chords(t: &dyn Tracker, lo: [f64; 3], hi: [f64; 3], name: &str, n: usize) {
     let mut sc = Scratch::new();
     let (mut worst, mut segs) = (0.0f64, [0usize; 3]);
     for _ in 0..n {
-        let o = [lo[0] + (hi[0] - lo[0]) * unit01(&mut r), lo[1] + (hi[1] - lo[1]) * unit01(&mut r), lo[2] + (hi[2] - lo[2]) * unit01(&mut r)];
+        let o =
+            [lo[0] + (hi[0] - lo[0]) * unit01(&mut r), lo[1] + (hi[1] - lo[1]) * unit01(&mut r), lo[2] + (hi[2] - lo[2]) * unit01(&mut r)];
         let (d, _, _) = random_frame(&mut r);
         let (_, tout) = boxed.clip(o, d).unwrap();
-        for (k, (mode, block)) in [(ModePolicy::Surface, &[][..]), (ModePolicy::Delta, &[][..]), (ModePolicy::Delta, &odd[..])].into_iter().enumerate() {
+        for (k, (mode, block)) in
+            [(ModePolicy::Surface, &[][..]), (ModePolicy::Delta, &[][..]), (ModePolicy::Delta, &odd[..])].into_iter().enumerate()
+        {
             let (sum, ns) = flight_sum(t, &maj, block, mode, o, d, &mut sc);
             // A global position carries an absolute rounding error of about an ulp, so the exit of a
             // line that grazes a wall is off by that over |d.n| (ruling R1's argument): 1e-12
@@ -218,8 +238,20 @@ fn two_level(opts: &BuildOptions) -> WorldTracker {
         vec![
             ComponentKind::Leaf { input: 0 },
             ComponentKind::Union { placements: vec![Placement::new(cid(0), translate(-0.5 * l, -0.5 * l, -0.5 * l))] },
-            ComponentKind::Lattice(Lattice::new(LatticeKind::Rect { pitch: [l, l, l] }, Point3::new(-1.5 * l, -1.5 * l, -0.5 * l), [3, 3, 1], vec![cid(1); 9], None)),
-            ComponentKind::Lattice(Lattice::new(LatticeKind::Rect { pitch: [3.0 * l, 3.0 * l, l] }, Point3::new(0.0, 0.0, -0.5 * l), [2, 2, 1], vec![cid(2); 4], None)),
+            ComponentKind::Lattice(Lattice::new(
+                LatticeKind::Rect { pitch: [l, l, l] },
+                Point3::new(-1.5 * l, -1.5 * l, -0.5 * l),
+                [3, 3, 1],
+                vec![cid(1); 9],
+                None,
+            )),
+            ComponentKind::Lattice(Lattice::new(
+                LatticeKind::Rect { pitch: [3.0 * l, 3.0 * l, l] },
+                Point3::new(0.0, 0.0, -0.5 * l),
+                [2, 2, 1],
+                vec![cid(2); 4],
+                None,
+            )),
         ],
         cid(3),
         InstancePolicy::Hierarchical,
@@ -244,7 +276,10 @@ fn acc1_segment_sums_equal_the_chord_with_a_rotated_placement() {
     let leaves = [LeafInput::Mesh(MeshInput::new(&pin.mesh, &rules, &bnd, &comp))];
     let rot = Transform { m: [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], t: Vector3::new(2.5, 0.0, 0.0) };
     let spec = WorldSpec::new(
-        vec![ComponentKind::Leaf { input: 0 }, ComponentKind::Union { placements: vec![Placement::new(cid(0), translate(0.0, 0.0, 0.0)), Placement::new(cid(0), rot)] }],
+        vec![
+            ComponentKind::Leaf { input: 0 },
+            ComponentKind::Union { placements: vec![Placement::new(cid(0), translate(0.0, 0.0, 0.0)), Placement::new(cid(0), rot)] },
+        ],
         cid(1),
         InstancePolicy::Hierarchical,
     );
@@ -327,11 +362,17 @@ fn partition_options_on_a_world_work_or_are_refused_never_dropped() {
     assert!(plain.majorant_view().is_none() && plain.partition_hash().is_none());
     assert_eq!(plain.structure_hash(), t.structure_hash());
     // leaf_cells and max_depth reach the prototypes.
-    let fine = lattice(&[&cube], [2.0; 3], [2, 1, 1], &[0, 0], &BuildOptions::default().with_partition({
-        let mut p = popts(1, false);
-        p.max_depth = 3;
-        p
-    }))
+    let fine = lattice(
+        &[&cube],
+        [2.0; 3],
+        [2, 1, 1],
+        &[0, 0],
+        &BuildOptions::default().with_partition({
+            let mut p = popts(1, false);
+            p.max_depth = 3;
+            p
+        }),
+    )
     .unwrap();
     assert_ne!(fine.partition_hash(), t.partition_hash());
     // Region jump on a world is refused.
@@ -339,7 +380,8 @@ fn partition_options_on_a_world_work_or_are_refused_never_dropped() {
     assert!(matches!(e, RtError::Unsupported(_)), "{e:?}");
     // A facet leaf has no partition: refused, not dropped.
     let facets = nested_facets();
-    let (bnd, spec) = (BoundarySpec::default(), WorldSpec::new(vec![ComponentKind::Leaf { input: 0 }], cid(0), InstancePolicy::Hierarchical));
+    let (bnd, spec) =
+        (BoundarySpec::default(), WorldSpec::new(vec![ComponentKind::Leaf { input: 0 }], cid(0), InstancePolicy::Hierarchical));
     let leaves = [LeafInput::Facets(&facets)];
     let r = MeshTrackerBuilder.build_world(&BuildInput::Hier(HierInput::new(&spec, &leaves, &bnd)), &part_opts(8));
     assert!(matches!(r, Err(RtError::Unsupported(_))), "{:?}", r.err());
@@ -358,7 +400,10 @@ fn a_partition_does_not_change_what_a_world_trace_bundle_records() {
     let rays: Vec<sm_geom_api::Ray> = (0..20_000)
         .map(|_| {
             let (d, _, _) = random_frame(&mut r);
-            sm_geom_api::Ray { origin: p3([-0.5 + 4.6 * unit01(&mut r), -0.5 + 4.6 * unit01(&mut r), -0.5 + 2.2 * unit01(&mut r)]), dir: v3(d) }
+            sm_geom_api::Ray {
+                origin: p3([-0.5 + 4.6 * unit01(&mut r), -0.5 + 4.6 * unit01(&mut r), -0.5 + 2.2 * unit01(&mut r)]),
+                dir: v3(d),
+            }
         })
         .collect();
     let (ha, hb) = (a.trace_bundle(&rays, &TraceOptions::default()).unwrap(), b.trace_bundle(&rays, &TraceOptions::default()).unwrap());
@@ -380,7 +425,14 @@ fn determinism_world_partition_and_a_batch_are_bit_equal_for_one_and_n_threads()
             let scat = vec![0.5; sigma.len()];
             let run = Run { t: &t, sigma: &sigma, scatter: Some(&scat), maj: &maj, block: &[], mode: ModePolicy::Delta };
             let s = run.batch(n, 7, &|r| (p3([4.8 * unit01(r), 4.8 * unit01(r), 1.2 * unit01(r)]), iso_dir(r)));
-            (t.partition_hash().unwrap().0, s.fingerprint, s.absorbed, s.tentative, s.track.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), s.coll.iter().map(|x| x.to_bits()).collect::<Vec<_>>())
+            (
+                t.partition_hash().unwrap().0,
+                s.fingerprint,
+                s.absorbed,
+                s.tentative,
+                s.track.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                s.coll.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+            )
         })
     })
     .unwrap();

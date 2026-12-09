@@ -36,12 +36,7 @@ pub struct RpcError {
 impl RpcError {
     /// Build an error from its parts, with no `data`.
     pub fn new(code: i64, kind: impl Into<String>, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            kind: kind.into(),
-            message: message.into(),
-            data: Value::Null,
-        }
+        Self { code, kind: kind.into(), message: message.into(), data: Value::Null }
     }
     /// Application error ([`APPLICATION_ERROR`]) with a contract `code()` string as `kind`.
     pub fn application(kind: impl Into<String>, message: impl Into<String>) -> Self {
@@ -57,11 +52,7 @@ impl RpcError {
     }
     /// Unknown method name.
     pub fn method_not_found(method: &str) -> Self {
-        Self::new(
-            METHOD_NOT_FOUND,
-            "method-not-found",
-            format!("unknown method `{method}`"),
-        )
+        Self::new(METHOD_NOT_FOUND, "method-not-found", format!("unknown method `{method}`"))
     }
     /// Params that do not fit the method.
     pub fn invalid_params(message: impl Into<String>) -> Self {

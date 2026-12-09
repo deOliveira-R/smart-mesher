@@ -6,10 +6,10 @@
 //! complex and the production store apply one plan with their own raw mutators and agree on
 //! ids, rows and lineage. A planner changes nothing; an `Err` from it is the operator's `Err`.
 
+use crate::complex::{canonical_rotate, normalize_row};
 use crate::error::TopoError;
 use crate::types::{Carrier, CellFlags, CoedgeKey, CurveCarrier, Dim, EntityState, Incidence, Sense, Side};
 use crate::view::TopologyView;
-use crate::complex::{canonical_rotate, normalize_row};
 use sm_core::EntityId;
 use sm_geom_api::{Interval, PCurve};
 use std::collections::{BTreeMap, BTreeSet};
@@ -354,69 +354,73 @@ pub fn plan_join_faces(view: &dyn TopologyView, keep: EntityId, drop: EntityId) 
     let full = |rs: &[Row]| -> Vec<usize> { (0..rs.len()).filter(|&i| count(&rs[i]) == rs[i].len()).collect() };
     let (pk, pd, fk, fd) = (partial(&kr), partial(&dr), full(&kr), full(&dr));
 
-    let (new_rings, changed, endpoints): (Vec<Row>, bool, Vec<EntityId>) = if pk.len() == 1 && pd.len() == 1 && fk.is_empty() && fd.is_empty() {
-        // A chord, chain or seam cut: the two outer loops fuse along the chain.
-        if pk[0] != 0 || pd[0] != 0 {
-            return Err(TopoError::Unsupported("join_faces: the chain must lie on the outer loops"));
-        }
-        let arcs = |sh: &BTreeSet<EntityId>| Ok::<_, TopoError>((arc(&kr[0], sh)?, arc(&dr[0], sh)?));
-        let (ka, da) = match arcs(&shared) {
-            Ok(a) => a,
-            Err(e) if shared.len() == 2 => {
-                // A periodic face cut by one chord: the pieces share the chord and the seam,
-                // which are disconnected. The chord dissolves; the seam stays and is used twice
-                // by the merged face.
-                let [x, y] = [*shared.first().unwrap_or(&keep), *shared.last().unwrap_or(&keep)];
-                let seam_like = |e: EntityId| match (view.pcurve(CoedgeKey { face: keep, edge: e, side: ku[&e][0] }), view.pcurve(CoedgeKey { face: drop, edge: e, side: du[&e][0] })) {
-                    (Some(a), Some(b)) => a != b,
-                    _ => false,
-                };
-                // The seam is the edge whose two pcurves differ (u = 0 against u = 2 pi); with no
-                // pcurves to tell, the older edge is the seam.
-                let seam = if seam_like(y) && !seam_like(x) { y } else { x };
-                let chord = BTreeSet::from([if seam == x { y } else { x }]);
-                let a = arcs(&chord).map_err(|_| e)?;
-                shared = chord;
-                a
+    let (new_rings, changed, endpoints): (Vec<Row>, bool, Vec<EntityId>) =
+        if pk.len() == 1 && pd.len() == 1 && fk.is_empty() && fd.is_empty() {
+            // A chord, chain or seam cut: the two outer loops fuse along the chain.
+            if pk[0] != 0 || pd[0] != 0 {
+                return Err(TopoError::Unsupported("join_faces: the chain must lie on the outer loops"));
             }
-            Err(e) => return Err(e),
-        };
-        let (k_tail, k_head) = (tail_head(view, &ka[0])?.0, tail_head(view, &ka[ka.len() - 1])?.1);
-        let (d_tail, d_head) = (tail_head(view, &da[0])?.0, tail_head(view, &da[da.len() - 1])?.1);
-        if k_head != d_tail || d_head != k_tail {
-            return Err(TopoError::InvalidParameter("join_faces: the arcs do not close into one loop"));
-        }
-        let mut out: Vec<Row> = vec![ka.into_iter().chain(da).collect()];
-        out.extend(kr[1..].iter().cloned());
-        out.extend(dr[1..].iter().cloned());
-        (out, false, vec![k_tail, k_head])
-    } else if pk.is_empty() && pd.is_empty() && fk.len() == 1 && fd.len() == 1 {
-        // An interior loop: one face is the disk bounded by a hole of the other.
-        let (ki, dj) = (fk[0], fd[0]);
-        if (ki == 0) == (dj == 0) {
-            return Err(TopoError::Unsupported("join_faces: shared loops must be an outer loop and a hole"));
-        }
-        let (mut a, mut b) = (kr[ki].clone(), dr[dj].clone());
-        let rev: Row = b.iter().rev().map(|e| Incidence { side: e.side.flip(), ..*e }).collect();
-        b = rev;
-        canonical_rotate(&mut a);
-        canonical_rotate(&mut b);
-        if a.iter().map(|e| (e.cell, e.side)).ne(b.iter().map(|e| (e.cell, e.side))) {
-            return Err(TopoError::NotCoincident("shared loops do not correspond"));
-        }
-        let mut out: Vec<Row> = Vec::new();
-        if ki == 0 {
-            // `keep` is the disk: the result is `drop` without the hole, plus the disk's holes.
-            out.extend(dr.iter().enumerate().filter(|(i, _)| *i != dj).map(|(_, r)| r.clone()));
+            let arcs = |sh: &BTreeSet<EntityId>| Ok::<_, TopoError>((arc(&kr[0], sh)?, arc(&dr[0], sh)?));
+            let (ka, da) = match arcs(&shared) {
+                Ok(a) => a,
+                Err(e) if shared.len() == 2 => {
+                    // A periodic face cut by one chord: the pieces share the chord and the seam,
+                    // which are disconnected. The chord dissolves; the seam stays and is used twice
+                    // by the merged face.
+                    let [x, y] = [*shared.first().unwrap_or(&keep), *shared.last().unwrap_or(&keep)];
+                    let seam_like = |e: EntityId| match (
+                        view.pcurve(CoedgeKey { face: keep, edge: e, side: ku[&e][0] }),
+                        view.pcurve(CoedgeKey { face: drop, edge: e, side: du[&e][0] }),
+                    ) {
+                        (Some(a), Some(b)) => a != b,
+                        _ => false,
+                    };
+                    // The seam is the edge whose two pcurves differ (u = 0 against u = 2 pi); with no
+                    // pcurves to tell, the older edge is the seam.
+                    let seam = if seam_like(y) && !seam_like(x) { y } else { x };
+                    let chord = BTreeSet::from([if seam == x { y } else { x }]);
+                    let a = arcs(&chord).map_err(|_| e)?;
+                    shared = chord;
+                    a
+                }
+                Err(e) => return Err(e),
+            };
+            let (k_tail, k_head) = (tail_head(view, &ka[0])?.0, tail_head(view, &ka[ka.len() - 1])?.1);
+            let (d_tail, d_head) = (tail_head(view, &da[0])?.0, tail_head(view, &da[da.len() - 1])?.1);
+            if k_head != d_tail || d_head != k_tail {
+                return Err(TopoError::InvalidParameter("join_faces: the arcs do not close into one loop"));
+            }
+            let mut out: Vec<Row> = vec![ka.into_iter().chain(da).collect()];
             out.extend(kr[1..].iter().cloned());
-        } else {
-            out.extend(kr.iter().enumerate().filter(|(i, _)| *i != ki).map(|(_, r)| r.clone()));
             out.extend(dr[1..].iter().cloned());
-        }
-        (out, true, Vec::new())
-    } else {
-        return Err(TopoError::Unsupported("join_faces: shared edges are not one connected chain"));
-    };
+            (out, false, vec![k_tail, k_head])
+        } else if pk.is_empty() && pd.is_empty() && fk.len() == 1 && fd.len() == 1 {
+            // An interior loop: one face is the disk bounded by a hole of the other.
+            let (ki, dj) = (fk[0], fd[0]);
+            if (ki == 0) == (dj == 0) {
+                return Err(TopoError::Unsupported("join_faces: shared loops must be an outer loop and a hole"));
+            }
+            let (mut a, mut b) = (kr[ki].clone(), dr[dj].clone());
+            let rev: Row = b.iter().rev().map(|e| Incidence { side: e.side.flip(), ..*e }).collect();
+            b = rev;
+            canonical_rotate(&mut a);
+            canonical_rotate(&mut b);
+            if a.iter().map(|e| (e.cell, e.side)).ne(b.iter().map(|e| (e.cell, e.side))) {
+                return Err(TopoError::NotCoincident("shared loops do not correspond"));
+            }
+            let mut out: Vec<Row> = Vec::new();
+            if ki == 0 {
+                // `keep` is the disk: the result is `drop` without the hole, plus the disk's holes.
+                out.extend(dr.iter().enumerate().filter(|(i, _)| *i != dj).map(|(_, r)| r.clone()));
+                out.extend(kr[1..].iter().cloned());
+            } else {
+                out.extend(kr.iter().enumerate().filter(|(i, _)| *i != ki).map(|(_, r)| r.clone()));
+                out.extend(dr[1..].iter().cloned());
+            }
+            (out, true, Vec::new())
+        } else {
+            return Err(TopoError::Unsupported("join_faces: shared edges are not one connected chain"));
+        };
 
     // A coedge may appear once per face.
     let mut seen: BTreeSet<(EntityId, Side)> = BTreeSet::new();
@@ -447,7 +451,12 @@ pub fn plan_join_faces(view: &dyn TopologyView, keep: EntityId, drop: EntityId) 
         pcurve_drops.push(CoedgeKey { face: keep, edge: *e, side: ku[e][0] });
         pcurve_drops.push(CoedgeKey { face: drop, edge: *e, side: du[e][0] });
     }
-    let pcurve_moves = dr.iter().flatten().filter(|e| !in_shared(e)).map(|e| (CoedgeKey { face: drop, edge: e.cell, side: e.side }, CoedgeKey { face: keep, edge: e.cell, side: e.side })).collect();
+    let pcurve_moves = dr
+        .iter()
+        .flatten()
+        .filter(|e| !in_shared(e))
+        .map(|e| (CoedgeKey { face: drop, edge: e.cell, side: e.side }, CoedgeKey { face: keep, edge: e.cell, side: e.side }))
+        .collect();
     let (tk, td) = (view.tolerance_of(keep), view.tolerance_of(drop));
     Ok(JoinFacesPlan {
         keep,

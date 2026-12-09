@@ -491,15 +491,10 @@ impl<'a> NcFile<'a> {
                 return Err(ExodusError::Unsupported(format!("variable '{}': NC_INT64 needs Data64", v.name)));
             }
             for (i, d) in v.dims.iter().enumerate() {
-                let dim = self
-                    .dims
-                    .get(d.0)
-                    .ok_or_else(|| ExodusError::Malformed(format!("variable '{}' uses an unknown dimension", v.name)))?;
+                let dim =
+                    self.dims.get(d.0).ok_or_else(|| ExodusError::Malformed(format!("variable '{}' uses an unknown dimension", v.name)))?;
                 if dim.len.is_none() && i != 0 {
-                    return Err(ExodusError::Malformed(format!(
-                        "variable '{}': the unlimited dimension must come first",
-                        v.name
-                    )));
+                    return Err(ExodusError::Malformed(format!("variable '{}': the unlimited dimension must come first", v.name)));
                 }
             }
         }
@@ -610,7 +605,11 @@ impl<'a> NcFile<'a> {
                 vsizes[i] = sizes[i];
                 let name = &self.vars[i].name;
                 if classic && (begins[i] > max_i32 || sizes[i] > max32) {
-                    return Err(too_large(format!("variable '{name}' (CDF-1 offsets are signed 32-bit)"), begins[i].max(sizes[i]), max_i32));
+                    return Err(too_large(
+                        format!("variable '{name}' (CDF-1 offsets are signed 32-bit)"),
+                        begins[i].max(sizes[i]),
+                        max_i32,
+                    ));
                 }
                 if self.format == NcFormat::Offset64 && sizes[i] > max32 {
                     if Some(i) != last_fixed || any_record {
@@ -635,13 +634,7 @@ impl<'a> NcFile<'a> {
             return Err(too_large("file (CDF-1)", pos, max32));
         }
         let vars = (0..n)
-            .map(|i| NcVarLayout {
-                name: self.vars[i].name.clone(),
-                is_record: rec[i],
-                vsize: vsizes[i],
-                size: sizes[i],
-                begin: begins[i],
-            })
+            .map(|i| NcVarLayout { name: self.vars[i].name.clone(), is_record: rec[i], vsize: vsizes[i], size: sizes[i], begin: begins[i] })
             .collect();
         Ok(NcLayout { format: self.format, header_size, vars, file_size: pos })
     }
@@ -665,11 +658,7 @@ impl<'a> NcFile<'a> {
             }
             let (elems, _) = self.elements(v)?;
             let want = elems * v.ty.size();
-            let data = v
-                .data
-                .as_ref()
-                .ok_or_else(|| ExodusError::Malformed(format!("variable '{}' has no data", v.name)))?
-                .bytes();
+            let data = v.data.as_ref().ok_or_else(|| ExodusError::Malformed(format!("variable '{}' has no data", v.name)))?.bytes();
             if data.len() as u64 != want {
                 return Err(ExodusError::Malformed(format!("variable '{}': data is {} bytes, expected {want}", v.name, data.len())));
             }
@@ -888,7 +877,8 @@ struct Cursor<'b> {
 
 impl<'b> Cursor<'b> {
     fn take(&mut self, n: usize) -> Result<&'b [u8]> {
-        let end = self.pos.checked_add(n).filter(|e| *e <= self.b.len()).ok_or_else(|| ExodusError::Malformed("truncated header".into()))?;
+        let end =
+            self.pos.checked_add(n).filter(|e| *e <= self.b.len()).ok_or_else(|| ExodusError::Malformed("truncated header".into()))?;
         let s = &self.b[self.pos..end];
         self.pos = end;
         Ok(s)
@@ -943,7 +933,10 @@ impl<'b> Cursor<'b> {
             let name = self.name()?;
             let ty = NcType::from_code(self.u32()?).ok_or_else(|| ExodusError::Malformed(format!("attribute '{name}': bad nc_type")))?;
             let cnt = self.count()?;
-            let bytes = cnt.checked_mul(ty.size()).and_then(|b| usize::try_from(b).ok()).ok_or_else(|| ExodusError::Malformed("attribute size".into()))?;
+            let bytes = cnt
+                .checked_mul(ty.size())
+                .and_then(|b| usize::try_from(b).ok())
+                .ok_or_else(|| ExodusError::Malformed("attribute size".into()))?;
             let raw = self.take(bytes)?;
             self.skip_pad(bytes)?;
             out.push((name, NcValue::decode(ty, raw)));
@@ -969,9 +962,8 @@ pub(crate) fn fmt_g(v: f64, prec: usize) -> String {
     let e = format!("{:.*e}", p - 1, v);
     let (mant, exp) = e.split_once('e').unwrap_or((&e, "0"));
     let exp: i32 = exp.parse().unwrap_or(0);
-    let trim = |s: &str| -> String {
-        if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s.to_string() }
-    };
+    let trim =
+        |s: &str| -> String { if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s.to_string() } };
     if exp < -4 || exp >= p as i32 {
         let sign = if exp < 0 { '-' } else { '+' };
         format!("{}e{}{:02}", trim(mant), sign, exp.abs())

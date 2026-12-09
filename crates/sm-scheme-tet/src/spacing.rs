@@ -123,7 +123,14 @@ impl<'a, 'o> Meter<'a, 'o> {
     /// `max_diagnostics` if that is non-zero); triangle ids in the diagnostics are indices into
     /// the triangle list this meter was built over (empty for a centroid beyond the reach of every triangle).
     /// `floors` are the bounds `(min dihedral in degrees, min mean ratio)`.
-    pub fn quality_floor(&self, points: &[V3], n_input: usize, tets: &[[u32; 4]], max_diagnostics: usize, floors: (f64, f64)) -> (usize, Vec<QualityDiagnostic>) {
+    pub fn quality_floor(
+        &self,
+        points: &[V3],
+        n_input: usize,
+        tets: &[[u32; 4]],
+        max_diagnostics: usize,
+        floors: (f64, f64),
+    ) -> (usize, Vec<QualityDiagnostic>) {
         let (floor_dih, floor_mr) = floors;
         let per_tet: Vec<[Option<f64>; 2]> = tets
             .par_iter()
@@ -165,7 +172,8 @@ impl<'a, 'o> Meter<'a, 'o> {
                 triangles.sort_unstable();
                 let h_new = 0.5 * self.size_at(c);
                 let input_only = t.iter().all(|&x| (x as usize) < n_input);
-                let fix = if input_only { SuggestedFix::RefineInputSurface { h: h_new } } else { SuggestedFix::RefineSizeNear { h: h_new } };
+                let fix =
+                    if input_only { SuggestedFix::RefineInputSurface { h: h_new } } else { SuggestedFix::RefineSizeNear { h: h_new } };
                 let threshold = match metric {
                     QualityMetric::MinDihedral => floor_dih,
                     QualityMetric::MeanRatio => floor_mr,

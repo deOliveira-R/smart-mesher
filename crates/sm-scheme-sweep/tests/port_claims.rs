@@ -4,9 +4,9 @@
 use sm_scheme_api::stubs as stub_schemes;
 
 use sm_scheme_api::{
-    Applicability, Caps, Driver, FailureKind, Firmness, GenCtx, GenerateFailure, MeshInput,
-    MeshIntent, Patch, PlanCtx, ReferenceCornerPicker, ReferenceIntervalSolver, Requirements,
-    Scheme, SchemeChoice, SchemeDim, SchemeError, SchemeRegistry, Selection, Target, WholeFaces,
+    Applicability, Caps, Driver, FailureKind, Firmness, GenCtx, GenerateFailure, MeshInput, MeshIntent, Patch, PlanCtx,
+    ReferenceCornerPicker, ReferenceIntervalSolver, Requirements, Scheme, SchemeChoice, SchemeDim, SchemeError, SchemeRegistry, Selection,
+    Target, WholeFaces,
 };
 mod common;
 use common::registry;
@@ -26,12 +26,7 @@ impl Scheme for ClaimTet {
     fn caps(&self, _p: &sm_scheme_api::Params) -> Caps {
         Caps::TET | Caps::MESHES_CHILDREN
     }
-    fn applicability(
-        &self,
-        _cx: &PlanCtx<'_>,
-        _t: Target,
-        _p: &sm_scheme_api::Params,
-    ) -> Applicability {
+    fn applicability(&self, _cx: &PlanCtx<'_>, _t: Target, _p: &sm_scheme_api::Params) -> Applicability {
         Applicability::yes(10, "test claimer")
     }
     fn requirements(
@@ -42,13 +37,7 @@ impl Scheme for ClaimTet {
         out: &mut Requirements<'_>,
     ) -> sm_scheme_api::Result<()> {
         // Claim the faces shared with another selected volume.
-        let others: Vec<Target> = cx
-            .input
-            .selection
-            .iter()
-            .map(|v| Target::Volume(*v))
-            .filter(|t| *t != target)
-            .collect();
+        let others: Vec<Target> = cx.input.selection.iter().map(|v| Target::Volume(*v)).filter(|t| *t != target).collect();
         for f in cx.input.piece_faces(target)? {
             for o in &others {
                 if cx.input.piece_faces(*o)?.contains(&f) {
@@ -58,18 +47,8 @@ impl Scheme for ClaimTet {
         }
         Ok(())
     }
-    fn generate(
-        &self,
-        _cx: &GenCtx<'_>,
-        target: Target,
-        _p: &sm_scheme_api::Params,
-    ) -> Result<Patch, GenerateFailure> {
-        Err(GenerateFailure::new(
-            target,
-            "claimtet",
-            FailureKind::Unsupported,
-            "plan-level stub",
-        ))
+    fn generate(&self, _cx: &GenCtx<'_>, target: Target, _p: &sm_scheme_api::Params) -> Result<Patch, GenerateFailure> {
+        Err(GenerateFailure::new(target, "claimtet", FailureKind::Unsupported, "plan-level stub"))
     }
 }
 
@@ -86,12 +65,7 @@ impl Scheme for SoftPoly {
     fn caps(&self, _p: &sm_scheme_api::Params) -> Caps {
         Caps::TET
     }
-    fn applicability(
-        &self,
-        _cx: &PlanCtx<'_>,
-        _t: Target,
-        _p: &sm_scheme_api::Params,
-    ) -> Applicability {
+    fn applicability(&self, _cx: &PlanCtx<'_>, _t: Target, _p: &sm_scheme_api::Params) -> Applicability {
         Applicability::yes(10, "soft imposer")
     }
     fn requirements(
@@ -106,18 +80,8 @@ impl Scheme for SoftPoly {
         }
         Ok(())
     }
-    fn generate(
-        &self,
-        _cx: &GenCtx<'_>,
-        target: Target,
-        _p: &sm_scheme_api::Params,
-    ) -> Result<Patch, GenerateFailure> {
-        Err(GenerateFailure::new(
-            target,
-            "softpoly",
-            FailureKind::Unsupported,
-            "plan-level stub",
-        ))
+    fn generate(&self, _cx: &GenCtx<'_>, target: Target, _p: &sm_scheme_api::Params) -> Result<Patch, GenerateFailure> {
+        Err(GenerateFailure::new(target, "softpoly", FailureKind::Unsupported, "plan-level stub"))
     }
 }
 
@@ -144,10 +108,7 @@ fn a_hard_imposition_on_a_claimed_face_is_a_conflict() {
         Err(SchemeError::ImpositionConflict { child, .. }) => {
             assert!(matches!(child, Target::Surface(_)))
         }
-        other => panic!(
-            "expected an imposition conflict on the claimed face, got {:?}",
-            other.map(|_| ())
-        ),
+        other => panic!("expected an imposition conflict on the claimed face, got {:?}", other.map(|_| ())),
     }
     // Without the conflicting hard sweep-like requirement the claim stands.
     let mut ok = MeshIntent::default();
@@ -158,23 +119,11 @@ fn a_hard_imposition_on_a_claimed_face_is_a_conflict() {
         .faces
         .iter()
         .find(|f| ids[1].faces.contains(f))
-        .or_else(|| {
-            ids[0].faces.iter().find(|f| {
-                input
-                    .piece_faces(Target::Volume(ids[1].volume))
-                    .is_ok_and(|v| v.contains(f))
-            })
-        })
+        .or_else(|| ids[0].faces.iter().find(|f| input.piece_faces(Target::Volume(ids[1].volume)).is_ok_and(|v| v.contains(f))))
         .copied()
         .expect("shared face");
-    assert_eq!(
-        plan.claimed_by(Target::Surface(shared)),
-        Some(Target::Volume(ids[0].volume))
-    );
-    assert!(matches!(
-        plan.target(Target::Surface(shared)).map(|t| &t.selection),
-        Some(Selection::Claimed { .. })
-    ));
+    assert_eq!(plan.claimed_by(Target::Surface(shared)), Some(Target::Volume(ids[0].volume)));
+    assert!(matches!(plan.target(Target::Surface(shared)).map(|t| &t.selection), Some(Selection::Claimed { .. })));
 }
 
 #[test]
@@ -188,18 +137,10 @@ fn soft_impositions_are_preferences() {
     let mut intent = MeshIntent::default();
     intent.set_scheme(ids.volume, SchemeChoice::new("softpoly", Firmness::Hard));
     // No surface scheme is polygonal: the soft preference falls away instead of failing.
-    let plan = driver
-        .plan(&input, &intent)
-        .expect("soft preference nobody meets");
+    let plan = driver.plan(&input, &intent).expect("soft preference nobody meets");
     assert!(plan.target(Target::Surface(ids.faces[0])).is_some());
     // A hard intent on the face wins over the soft imposition.
     intent.set_scheme(ids.faces[0], SchemeChoice::new("tri", Firmness::Hard));
-    let plan = driver
-        .plan(&input, &intent)
-        .expect("hard intent beats a soft imposition");
-    assert_eq!(
-        plan.target(Target::Surface(ids.faces[0]))
-            .map(|t| t.scheme.as_str()),
-        Some("tri")
-    );
+    let plan = driver.plan(&input, &intent).expect("hard intent beats a soft imposition");
+    assert_eq!(plan.target(Target::Surface(ids.faces[0])).map(|t| t.scheme.as_str()), Some("tri"));
 }

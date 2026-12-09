@@ -1,10 +1,13 @@
 //! Shared operator machinery: retirement, parent rewrites, orientation, shell compaction.
 
-use sm_topo_api::normalize_row;
 use crate::store::{TopoStore, Undo};
-use smallvec::SmallVec;
 use sm_core::{EntityId, EntityKind};
-use sm_topo_api::{Carrier, Coincidence, CoedgeKey, Dim, EntityState, FacePair, Incidence, LineageKind, ModKind, Side, SurfaceCarrier, TopoError, TopologyView};
+use sm_topo_api::normalize_row;
+use sm_topo_api::{
+    Carrier, CoedgeKey, Coincidence, Dim, EntityState, FacePair, Incidence, LineageKind, ModKind, Side, SurfaceCarrier, TopoError,
+    TopologyView,
+};
+use smallvec::SmallVec;
 use std::collections::BTreeMap;
 
 /// Positions of every entry naming `cell` in a row sorted by `(ring, cell, side)`.
@@ -118,7 +121,11 @@ impl TopoStore {
     }
 
     /// Rewrite every parent row of `old`, replacing each entry that references it with `f(entry)`.
-    pub(crate) fn replace_in_parents(&mut self, old: EntityId, f: impl Fn(&Incidence) -> SmallVec<[Incidence; 2]>) -> Result<(), TopoError> {
+    pub(crate) fn replace_in_parents(
+        &mut self,
+        old: EntityId,
+        f: impl Fn(&Incidence) -> SmallVec<[Incidence; 2]>,
+    ) -> Result<(), TopoError> {
         let mut parents: SmallVec<[EntityId; 4]> = self.up(old).iter().map(|e| e.cell).collect();
         parents.dedup();
         for parent in parents {
@@ -141,7 +148,13 @@ impl TopoStore {
     }
 
     /// The full-rewrite result of replacing `old` in the row of `parent`.
-    fn generic_replaced(&self, parent: EntityId, pdim: Dim, old: EntityId, f: &impl Fn(&Incidence) -> SmallVec<[Incidence; 2]>) -> Vec<Incidence> {
+    fn generic_replaced(
+        &self,
+        parent: EntityId,
+        pdim: Dim,
+        old: EntityId,
+        f: &impl Fn(&Incidence) -> SmallVec<[Incidence; 2]>,
+    ) -> Vec<Incidence> {
         let mut new: Vec<Incidence> = Vec::with_capacity(self.row(parent).len() + 1);
         for e in self.row(parent) {
             if e.cell == old {
@@ -156,7 +169,13 @@ impl TopoStore {
 
     /// Replace `old` in a long sorted (volume/body) row by position: remove the entries of `old`
     /// and of every cell it is replaced by, normalize those groups alone, insert them back.
-    fn replace_sorted(&mut self, parent: EntityId, pdim: Dim, old: EntityId, f: &impl Fn(&Incidence) -> SmallVec<[Incidence; 2]>) -> Result<(), TopoError> {
+    fn replace_sorted(
+        &mut self,
+        parent: EntityId,
+        pdim: Dim,
+        old: EntityId,
+        f: &impl Fn(&Incidence) -> SmallVec<[Incidence; 2]>,
+    ) -> Result<(), TopoError> {
         let row = self.row(parent);
         let mut pos: Vec<usize> = Vec::new();
         positions_of(row, old, &mut pos);
@@ -311,4 +330,3 @@ impl TopoStore {
         if flip { self.reverse_inner(face) } else { Ok(()) }
     }
 }
-

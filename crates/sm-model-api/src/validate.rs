@@ -11,7 +11,7 @@ use crate::color::Domain;
 use crate::decomposition::{PieceFace, PieceRef, PieceShape};
 use crate::instancing::ColorMap;
 use crate::model::Model;
-use crate::symmetry::{MAX_GROUP_ORDER, Keep, plan_cut, point_group};
+use crate::symmetry::{Keep, MAX_GROUP_ORDER, plan_cut, point_group};
 use crate::unfold::UnfoldedModel;
 use crate::xf::{GeomCache, Tolerance, face_shape_close, transform_face_moments, vector_area_sign};
 use sm_core::{EntityId, EntityKind, Transform, Vector3};
@@ -96,7 +96,10 @@ impl IssueCode {
     /// The severity of this code.
     pub fn severity(self) -> Severity {
         match self {
-            IssueCode::BoundaryFaceUncolored | IssueCode::DeckNotInSymmetry | IssueCode::InterfaceSameColor | IssueCode::GeometryUnavailable => Severity::Warning,
+            IssueCode::BoundaryFaceUncolored
+            | IssueCode::DeckNotInSymmetry
+            | IssueCode::InterfaceSameColor
+            | IssueCode::GeometryUnavailable => Severity::Warning,
             _ => Severity::Error,
         }
     }
@@ -302,7 +305,11 @@ fn check_decks(m: &Model, by_b: &ByBoundary<'_>, t: &dyn TopologyView, c: &mut G
         if let Deck::Rotation { angle, .. } = deck
             && !(angle.num == 1 || i64::from(angle.num) + 1 == i64::from(angle.den))
         {
-            s.add(IssueCode::RotationOrder, &[row.id], format!("rotation {}/{} of a turn is not a primitive 1/n rotation; the wedge would not tile", angle.num, angle.den));
+            s.add(
+                IssueCode::RotationOrder,
+                &[row.id],
+                format!("rotation {}/{} of a turn is not a primitive 1/n rotation; the wedge would not tile", angle.num, angle.den),
+            );
         }
         let g = deck.transform();
         for (f, fb) in faces_of(by_b, row.id) {
@@ -355,7 +362,11 @@ fn check_decks(m: &Model, by_b: &ByBoundary<'_>, t: &dyn TopologyView, c: &mut G
                         } else {
                             match vector_area_sign(img.vector_area, mm.vector_area, img.area, tol) {
                                 -1 => {}
-                                1 => s.add(IssueCode::DeckOrientation, &[f, mt], "n_B = -g(n_A) is violated: both volumes would be on the same side"),
+                                1 => s.add(
+                                    IssueCode::DeckOrientation,
+                                    &[f, mt],
+                                    "n_B = -g(n_A) is violated: both volumes would be on the same side",
+                                ),
                                 _ => s.add(IssueCode::DeckGeometry, &[f, mt], "face normals are not parallel under the deck transform"),
                             }
                         }
@@ -507,7 +518,10 @@ fn check_interfaces(m: &Model, by_b: &ByBoundary<'_>, t: &dyn TopologyView, c: &
                 for (mine, other, forward) in [(&a, &bset, true), (&b, &aset, false)] {
                     for f in mine {
                         let pairs = t.coincident_faces(*f);
-                        if pairs.iter().any(|p| p.status == Coincidence::Merged && p.other(*f).is_some_and(|o| aset.contains(&o) || bset.contains(&o))) {
+                        if pairs
+                            .iter()
+                            .any(|p| p.status == Coincidence::Merged && p.other(*f).is_some_and(|o| aset.contains(&o) || bset.contains(&o)))
+                        {
                             s.add(IssueCode::InterfaceUnmatched, &[*f], "the face is recorded as merged with a face of the interface");
                             continue;
                         }
@@ -515,7 +529,11 @@ fn check_interfaces(m: &Model, by_b: &ByBoundary<'_>, t: &dyn TopologyView, c: &
                             continue;
                         }
                         let Some(xf) = transform else {
-                            s.add(IssueCode::InterfaceUnmatched, &[*f], "the face has no recorded coincident counterpart on the other side");
+                            s.add(
+                                IssueCode::InterfaceUnmatched,
+                                &[*f],
+                                "the face has no recorded coincident counterpart on the other side",
+                            );
                             continue;
                         };
                         let Some(fm) = c.face(*f) else { continue };
@@ -556,11 +574,7 @@ fn check_interfaces(m: &Model, by_b: &ByBoundary<'_>, t: &dyn TopologyView, c: &
 fn check_map(m: &Model, t: &dyn TopologyView, map: &ColorMap, ctx: EntityId, s: &mut Sink) {
     let mut one = |map: &std::collections::BTreeMap<EntityId, EntityId>, ent: EntityKind, dom: Domain| {
         for (k, v) in map {
-            let key_ok = if k.kind() == ent {
-                alive(t, *k)
-            } else {
-                k.kind() == EntityKind::Color && m.color(*k).is_some()
-            };
+            let key_ok = if k.kind() == ent { alive(t, *k) } else { k.kind() == EntityKind::Color && m.color(*k).is_some() };
             if !key_ok {
                 s.add(IssueCode::RecolorUnknownKey, &[ctx, *k], "recolor key is not a known color, volume or face");
             }
@@ -702,7 +716,9 @@ fn check_decomposition(m: &Model, t: &dyn TopologyView, s: &mut Sink) {
             if source.iter().chain(target).any(|f| !known.contains(f)) {
                 s.add(IssueCode::PieceFacesNotOfVolume, &[c], "sweep source or target is not a face of the piece");
             }
-            let edges = |fs: &[PieceFace]| -> BTreeSet<EntityId> { fs.iter().filter_map(PieceFace::base).flat_map(|f| t.face_edges(f).iter().copied()).collect() };
+            let edges = |fs: &[PieceFace]| -> BTreeSet<EntityId> {
+                fs.iter().filter_map(PieceFace::base).flat_map(|f| t.face_edges(f).iter().copied()).collect()
+            };
             let (es, et) = (edges(source), edges(target));
             if es.intersection(&et).next().is_some() {
                 s.add(IssueCode::SweepSourceTargetAdjacent, &[c], "sweep source and target share an edge");
@@ -791,7 +807,8 @@ mod tests {
         let per = m.add_boundary("per", BoundaryKind::Deck(Deck::Translation { vector: Vector3::new(1.0, 0.0, 0.0) })).unwrap();
         m.assign_pairs(per, &[(b.faces[0], b.faces[1])]).unwrap();
         // B points back to the wrong face.
-        m.face_boundary.insert(b.faces[1], FaceBoundary { boundary: per, role: FaceRole::Deck { side: DeckSide::B, mate: Some(b.faces[2]) } });
+        m.face_boundary
+            .insert(b.faces[1], FaceBoundary { boundary: per, role: FaceRole::Deck { side: DeckSide::B, mate: Some(b.faces[2]) } });
         let r = validate(&m, &t, Tolerance::default());
         assert!(r.has(IssueCode::DeckMateNotReciprocal), "{:#?}", r.issues);
 
@@ -832,7 +849,9 @@ mod tests {
         let per = m.add_boundary("slab", BoundaryKind::Deck(Deck::Translation { vector })).unwrap();
         m.assign_pairs(per, &[(b.faces[4], b.faces[5])]).unwrap();
         // The recorded cut was planned at z = 5..6; the tagged faces sit at z = 0 and 1.
-        m.provenance.push(Provenance::Cut { spec: CutSpec { deck: Deck::Translation { vector }, keep: crate::symmetry::Keep::Positive, origin: Point3::new(0.0, 0.0, 5.0) } });
+        m.provenance.push(Provenance::Cut {
+            spec: CutSpec { deck: Deck::Translation { vector }, keep: crate::symmetry::Keep::Positive, origin: Point3::new(0.0, 0.0, 5.0) },
+        });
         let r = validate(&m, &t, Tolerance::default());
         assert!(r.has(IssueCode::CapOffPlane), "{:#?}", r.issues);
     }
@@ -842,7 +861,15 @@ mod tests {
         let (mut t, mut m, b) = setup();
         let other = with_op(&mut t, OpId(2), |t| fixtures::brick(t, Point3::new(5.0, 0.0, 0.0), [1.0, 1.0, 1.0])).unwrap();
         let all = b.faces.to_vec();
-        let [n, p] = m.split(PieceRef::Whole(b.volume), crate::decomposition::CutGeometry::Plane(Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.5).unwrap()), &all, &all, &t).unwrap();
+        let [n, p] = m
+            .split(
+                PieceRef::Whole(b.volume),
+                crate::decomposition::CutGeometry::Plane(Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.5).unwrap()),
+                &all,
+                &all,
+                &t,
+            )
+            .unwrap();
         assert!(!validate(&m, &t, Tolerance::default()).has(IssueCode::PieceTilingBroken));
         // Drop a face from a leaf: the leaves no longer cover the volume.
         let mut broken = m.clone();

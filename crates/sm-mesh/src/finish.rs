@@ -9,9 +9,9 @@ use crate::util::{CHUNK, ErrSink, chunk_bounds, nil, prefix, range, split_by_off
 use rayon::prelude::*;
 use sm_core::{EntityId, EntityKind};
 use sm_mesh_api::{
-    Basis, CellIx, CellShape, FaceIx, FaceKind, Finished, HighOrderCell, LoopRelation,
-    MeshDim, MeshEntity, MeshEntityKind, MeshError, NodeRef, PointIx, Result, SerialAlloc, SetMembers,
-    Side, SignedFace, TagColumn, TagValues, VertexIx, derive_corners, loop_relation, shape::polygon_cycle,
+    Basis, CellIx, CellShape, FaceIx, FaceKind, Finished, HighOrderCell, LoopRelation, MeshDim, MeshEntity, MeshEntityKind, MeshError,
+    NodeRef, PointIx, Result, SerialAlloc, SetMembers, Side, SignedFace, TagColumn, TagValues, VertexIx, derive_corners, loop_relation,
+    shape::polygon_cycle,
 };
 use smallvec::SmallVec;
 use std::cmp::Ordering;
@@ -49,9 +49,7 @@ fn face_meta(b: &MeshBuilder, f: usize) -> Result<FaceMeta> {
     let kind = match (right != none, b.fkind.get(&fi.0)) {
         (true, None) => FaceKind::Interior,
         (true, Some(_)) => {
-            return Err(MeshError::State(format!(
-                "face {fi:?} has two cells and cannot be NonConformal/PartitionCut"
-            )));
+            return Err(MeshError::State(format!("face {fi:?} has two cells and cannot be NonConformal/PartitionCut")));
         }
         (false, k) => k.copied().unwrap_or(FaceKind::Boundary),
     };
@@ -144,22 +142,12 @@ impl CellCtx<'_> {
     }
 
     /// Shape detection and corner handling for polyhedra, polygons and cells with given corners.
-    fn general(
-        &self,
-        out: &mut CellChunk,
-        cix: CellIx,
-        sfs: &[SignedFace],
-        given: Option<&[VertexIx]>,
-    ) -> Result<()> {
+    fn general(&self, out: &mut CellChunk, cix: CellIx, sfs: &[SignedFace], given: Option<&[VertexIx]>) -> Result<()> {
         let loops: SmallVec<[SmallVec<[VertexIx; 4]>; 6]> = sfs
             .iter()
             .map(|sf| {
                 let l = &self.face_verts[range(self.face_off, sf.face().get())];
-                if sf.side() == Side::Left {
-                    l.iter().copied().collect()
-                } else {
-                    l.iter().rev().copied().collect()
-                }
+                if sf.side() == Side::Left { l.iter().copied().collect() } else { l.iter().rev().copied().collect() }
             })
             .collect();
         let mut vs: SmallVec<[VertexIx; 32]> = loops.iter().flat_map(|l| l.iter().copied()).collect();
@@ -172,18 +160,11 @@ impl CellCtx<'_> {
         }
         let refs: SmallVec<[&[VertexIx]; 6]> = loops.iter().map(SmallVec::as_slice).collect();
         let cs: Option<SmallVec<[VertexIx; 8]>> = if self.b.dim == MeshDim::Two {
-            let cyc = polygon_cycle(&refs).ok_or_else(|| {
-                MeshError::ShapeMismatch(
-                    cix,
-                    "the facets of a dimension-2 cell do not form one closed cycle".into(),
-                )
-            })?;
+            let cyc = polygon_cycle(&refs)
+                .ok_or_else(|| MeshError::ShapeMismatch(cix, "the facets of a dimension-2 cell do not form one closed cycle".into()))?;
             match given {
                 Some(ov) if loop_relation(ov, &cyc) != Some(LoopRelation::Same) => {
-                    return Err(MeshError::ShapeMismatch(
-                        cix,
-                        "corners are not the cell's vertex cycle in boundary order".into(),
-                    ));
+                    return Err(MeshError::ShapeMismatch(cix, "corners are not the cell's vertex cycle in boundary order".into()));
                 }
                 Some(ov) => Some(ov.iter().copied().collect()),
                 None => Some(cyc),
@@ -192,19 +173,13 @@ impl CellCtx<'_> {
             match given {
                 Some(ov) => {
                     if CellShape::from_corner_count(ov.len()) != Some(shape) {
-                        return Err(MeshError::ShapeMismatch(
-                            cix,
-                            format!("{} corners do not match topology {shape:?}", ov.len()),
-                        ));
+                        return Err(MeshError::ShapeMismatch(cix, format!("{} corners do not match topology {shape:?}", ov.len())));
                     }
                     // Every template face must be one of the cell's outward loops.
                     for lf in shape.local_faces() {
                         let want: SmallVec<[VertexIx; 4]> = lf.iter().map(|&i| ov[i as usize]).collect();
                         if !loops.iter().any(|l| loop_relation(&want, l) == Some(LoopRelation::Same)) {
-                            return Err(MeshError::ShapeMismatch(
-                                cix,
-                                format!("corners do not realise the faces of a {shape:?}"),
-                            ));
+                            return Err(MeshError::ShapeMismatch(cix, format!("corners do not realise the faces of a {shape:?}")));
                         }
                     }
                     Some(ov.iter().copied().collect())
@@ -260,10 +235,7 @@ fn ids(alloc: &mut SerialAlloc, kind: EntityKind, n: usize) -> Result<IdRange> {
 /// `false` means "suspicious": the caller then runs the full validator, which produces the report.
 fn fast_checks(m: &Mesh) -> bool {
     let nf = sm_mesh_api::MeshRead::count(m, MeshEntityKind::Face);
-    let loops_ok: Vec<bool> = (0..nf)
-        .into_par_iter()
-        .map(|f| sm_mesh_api::face_loop_ok(m, FaceIx::new(f)))
-        .collect();
+    let loops_ok: Vec<bool> = (0..nf).into_par_iter().map(|f| sm_mesh_api::face_loop_ok(m, FaceIx::new(f))).collect();
     let (a, b) = rayon::join(
         || sm_mesh_api::validate_classification_with(m, &loops_ok).is_empty(),
         || sm_mesh_api::validate_records_with(m, &loops_ok).is_empty(),
@@ -299,23 +271,14 @@ pub(crate) fn finish(b: MeshBuilder, alloc: &mut SerialAlloc) -> Result<Finished
         .into_par_iter()
         .map(|f| {
             let m = &meta[f];
-            Rec {
-                key: (u64::from(m.left) << 32) | u64::from(m.right),
-                v0: final_vertex(b.loop_of(f), m, 0).0,
-                f: f as u32,
-            }
+            Rec { key: (u64::from(m.left) << 32) | u64::from(m.right), v0: final_vertex(b.loop_of(f), m, 0).0, f: f as u32 }
         })
         .collect();
     recs.par_sort_unstable_by(|x, y| {
-        x.key
-            .cmp(&y.key)
-            .then(x.v0.cmp(&y.v0))
-            .then_with(|| cmp_loops(&b, &meta, x.f, y.f))
-            .then(x.f.cmp(&y.f))
+        x.key.cmp(&y.key).then(x.v0.cmp(&y.v0)).then_with(|| cmp_loops(&b, &meta, x.f, y.f)).then(x.f.cmp(&y.f))
     });
-    if let Some(w) = recs.par_windows(2).position_first(|w| {
-        w[0].key == w[1].key && cmp_loops(&b, &meta, w[0].f, w[1].f) == Ordering::Equal
-    }) {
+    if let Some(w) = recs.par_windows(2).position_first(|w| w[0].key == w[1].key && cmp_loops(&b, &meta, w[0].f, w[1].f) == Ordering::Equal)
+    {
         return Err(MeshError::DuplicateFace(FaceIx::new(w)));
     }
     let mut new_of_old = vec![0u32; nf];
@@ -343,8 +306,7 @@ pub(crate) fn finish(b: MeshBuilder, alloc: &mut SerialAlloc) -> Result<Finished
             }
         });
     }
-    let (face_left, face_right): (Vec<CellIx>, Vec<u32>) =
-        recs.par_iter().map(|r| (CellIx((r.key >> 32) as u32), r.key as u32)).unzip();
+    let (face_left, face_right): (Vec<CellIx>, Vec<u32>) = recs.par_iter().map(|r| (CellIx((r.key >> 32) as u32), r.key as u32)).unzip();
     let face_kind: Vec<FaceKind> = recs.par_iter().map(|r| meta[r.f as usize].kind).collect();
 
     // Face classes (derived for unset interior-like faces).
@@ -368,10 +330,7 @@ pub(crate) fn finish(b: MeshBuilder, alloc: &mut SerialAlloc) -> Result<Finished
     if let Some(e) = errs.take_first() {
         return Err(e);
     }
-    let fclass = ClassCol {
-        ent: fent,
-        param: b.fclass.param.iter().map(|(old, p)| (new_of_old[*old as usize], *p)).collect(),
-    };
+    let fclass = ClassCol { ent: fent, param: b.fclass.param.iter().map(|(old, p)| (new_of_old[*old as usize], *p)).collect() };
 
     // Cells: shapes, corners (chunked, merged in chunk order; lowest erroring cell reported).
     let cell_bounds = chunk_bounds(nc, CHUNK);
@@ -405,13 +364,10 @@ pub(crate) fn finish(b: MeshBuilder, alloc: &mut SerialAlloc) -> Result<Finished
         // Vertex and extra-node counts are capped below u32::MAX by the builder, so this cannot wrap.
         NodeRef::Extra(k) => PointIx(nv as u32 + k),
     };
-    let ho: BTreeMap<u32, HighOrderCell> = b
-        .ho
-        .iter()
-        .map(|(c, (degree, basis, nodes))| {
-            (*c, HighOrderCell::new(*degree, *basis, nodes.iter().map(|n| pidx(*n)).collect()))
-        })
-        .collect();
+    let ho: BTreeMap<u32, HighOrderCell> =
+        b.ho.iter()
+            .map(|(c, (degree, basis, nodes))| (*c, HighOrderCell::new(*degree, *basis, nodes.iter().map(|n| pidx(*n)).collect())))
+            .collect();
     let mut fcurve: BTreeMap<u32, (u8, Basis, Vec<PointIx>)> = BTreeMap::new();
     for (old, (degree, basis, nodes)) in &b.fcurve {
         let n = b.loop_of(*old as usize).len();
@@ -513,9 +469,7 @@ pub(crate) fn finish(b: MeshBuilder, alloc: &mut SerialAlloc) -> Result<Finished
             _ => return Err(oob("has an unsupported member kind")),
         };
         let label = b.set_labels.get(&name).copied();
-        if label.is_some()
-            && sets.iter().any(|s: &sm_mesh_api::MeshSet| s.label == label && s.members.kind() == members.kind())
-        {
+        if label.is_some() && sets.iter().any(|s: &sm_mesh_api::MeshSet| s.label == label && s.members.kind() == members.kind()) {
             return Err(MeshError::DuplicateName(format!("set label {label:?}")));
         }
         let mut s = sm_mesh_api::MeshSet::new(id, name, members);
@@ -531,10 +485,7 @@ pub(crate) fn finish(b: MeshBuilder, alloc: &mut SerialAlloc) -> Result<Finished
             _ => 0,
         };
         if values.len() != n {
-            return Err(MeshError::OutOfRange(format!(
-                "tag '{name}' has {} values, expected {n}",
-                values.len()
-            )));
+            return Err(MeshError::OutOfRange(format!("tag '{name}' has {} values, expected {n}", values.len())));
         }
         let values = if target == MeshEntityKind::Face {
             match values {

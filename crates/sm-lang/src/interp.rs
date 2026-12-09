@@ -47,7 +47,14 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { parse: ParseLimits::default(), max_loop_iterations: 1_000_000, max_range_len: 1_000_000, max_include_depth: 16, max_value_len: 1_000_000, allow_top_level_rebind: false }
+        Self {
+            parse: ParseLimits::default(),
+            max_loop_iterations: 1_000_000,
+            max_range_len: 1_000_000,
+            max_include_depth: 16,
+            max_value_len: 1_000_000,
+            allow_top_level_rebind: false,
+        }
     }
 }
 
@@ -316,7 +323,11 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
     }
 
     fn finish(&mut self) -> RunReport {
-        RunReport { events: std::mem::take(&mut self.events), diagnostics: std::mem::take(&mut self.diags), statements: std::mem::take(&mut self.stmt_count) }
+        RunReport {
+            events: std::mem::take(&mut self.events),
+            diagnostics: std::mem::take(&mut self.diags),
+            statements: std::mem::take(&mut self.stmt_count),
+        }
     }
 
     // ---- diagnostics helpers -------------------------------------------------------------
@@ -402,7 +413,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                         return self.fail(Diagnostic::error("assert-failed", cond.span, text).label("this condition is false"));
                     }
                     other => {
-                        let d = Diagnostic::error("type-mismatch", cond.span, format!("`assert` needs a bool, found {}", other.a_type())).label("not a bool");
+                        let d = Diagnostic::error("type-mismatch", cond.span, format!("`assert` needs a bool, found {}", other.a_type()))
+                            .label("not a bool");
                         return self.fail(d);
                     }
                 }
@@ -469,7 +481,9 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
     fn try_append(&mut self, name: &Ident, value: &Expr) -> IR<bool> {
         let (head, rest): (&Expr, Vec<(&Expr, Span)>) = match &value.kind {
             ExprKind::Binary(BinOp::Add, l, r) => (l, vec![(r, value.span)]),
-            ExprKind::Chain(BinOp::Add, items) if items.len() >= 2 => (&items[0], items[1..].iter().map(|it| (it, items[0].span.to(it.span))).collect()),
+            ExprKind::Chain(BinOp::Add, items) if items.len() >= 2 => {
+                (&items[0], items[1..].iter().map(|it| (it, items[0].span.to(it.span))).collect())
+            }
             _ => return Ok(false),
         };
         let ExprKind::Var(n) = &head.kind else { return Ok(false) };
@@ -515,7 +529,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             }
         }
         let names: Vec<&str> = self.scopes.iter().flat_map(|s| s.keys().map(String::as_str)).collect();
-        let mut d = Diagnostic::error("unknown-variable", name.span, format!("`{}` is not defined", name.name)).label("nothing to `set` here");
+        let mut d =
+            Diagnostic::error("unknown-variable", name.span, format!("`{}` is not defined", name.name)).label("nothing to `set` here");
         if let Some(s) = suggest(&name.name, names.iter().copied()) {
             d = d.help(format!("did you mean `{s}`?"));
         } else {
@@ -527,7 +542,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
     fn exec_alias(&mut self, name: &Ident, target: &Path) -> IR<()> {
         let full = target.dotted();
         if self.lookup_callable(&full).is_none() {
-            let mut d = Diagnostic::error("unknown-name", target.span, format!("no op or query named `{full}`")).label("alias target does not exist");
+            let mut d = Diagnostic::error("unknown-name", target.span, format!("no op or query named `{full}`"))
+                .label("alias target does not exist");
             let names: Vec<String> = self.callable_map().keys().cloned().collect();
             if let Some(s) = suggest(&full, names.iter().map(String::as_str)) {
                 d = d.help(format!("did you mean `{s}`?"));
@@ -535,15 +551,20 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             return self.fail(d);
         }
         if self.lookup_callable(&name.name).is_some() || BUILTIN_NAMES.contains(&name.name.as_str()) {
-            let d = Diagnostic::error("alias-shadows", name.span, format!("`{}` is already a registry or builtin name", name.name)).label("choose another alias");
+            let d = Diagnostic::error("alias-shadows", name.span, format!("`{}` is already a registry or builtin name", name.name))
+                .label("choose another alias");
             return self.fail(d);
         }
         // Same rule as `let`: a name is bound once per scope (aliases are script-wide, so once per script).
         if let Some(prev) = self.alias_spans.get(&name.name).copied() {
             if self.opts.allow_top_level_rebind && self.scopes.len() == 1 {
-                let d = Diagnostic::warning("shadowed", name.span, format!("alias `{}` was already defined; it now stands for `{full}`", name.name))
-                    .label("rebound here")
-                    .note(prev, "previously defined here");
+                let d = Diagnostic::warning(
+                    "shadowed",
+                    name.span,
+                    format!("alias `{}` was already defined; it now stands for `{full}`", name.name),
+                )
+                .label("rebound here")
+                .note(prev, "previously defined here");
                 self.warn(d);
             } else {
                 let d = Diagnostic::error("rebind", name.span, format!("alias `{}` is already defined", name.name))
@@ -553,11 +574,20 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 return self.fail(d);
             }
         }
-        let namespaces: BTreeSet<String> = self.callable_map().keys().filter_map(|k| k.split_once('.').map(|(ns, _)| ns.to_owned())).chain(["timeline".to_owned(), "session".to_owned()]).collect();
+        let namespaces: BTreeSet<String> = self
+            .callable_map()
+            .keys()
+            .filter_map(|k| k.split_once('.').map(|(ns, _)| ns.to_owned()))
+            .chain(["timeline".to_owned(), "session".to_owned()])
+            .collect();
         if namespaces.contains(&name.name) {
-            let d = Diagnostic::warning("alias-confusing", name.span, format!("`{}` is also the name of a registry namespace (`{}.*`)", name.name, name.name))
-                .label("easily mistaken for the namespace")
-                .help("choose an alias that is not a namespace name, e.g. `brick` for `model.create_brick`");
+            let d = Diagnostic::warning(
+                "alias-confusing",
+                name.span,
+                format!("`{}` is also the name of a registry namespace (`{}.*`)", name.name, name.name),
+            )
+            .label("easily mistaken for the namespace")
+            .help("choose an alias that is not a namespace name, e.g. `brick` for `model.create_brick`");
             self.warn(d);
         } else if self.is_defined(&name.name) {
             let d = Diagnostic::warning("alias-confusing", name.span, format!("`{}` is also the name of a variable", name.name))
@@ -599,7 +629,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 Ok(None)
             }
             Ok(c) => {
-                let d = Diagnostic::error("type-mismatch", cond.span, format!("`if` needs a bool, found {}", c.a_type())).label("not a bool");
+                let d =
+                    Diagnostic::error("type-mismatch", cond.span, format!("`if` needs a bool, found {}", c.a_type())).label("not a bool");
                 self.fail(d)
             }
             Err(()) => {
@@ -671,7 +702,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 return self.fail(d);
             }
             other => {
-                let d = Diagnostic::error("type-mismatch", iter.span, format!("cannot iterate over {}", other.a_type())).label("expected a list or an entity set");
+                let d = Diagnostic::error("type-mismatch", iter.span, format!("cannot iterate over {}", other.a_type()))
+                    .label("expected a list or an entity set");
                 return self.fail(d);
             }
         };
@@ -690,9 +722,13 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             if self.iter_events == before {
                 self.loop_count += 1;
                 if self.loop_count > self.opts.max_loop_iterations {
-                    let d = Diagnostic::error("loop-limit", iter.span, format!("more than {} loop-body executions", self.opts.max_loop_iterations))
-                        .label("this loop")
-                        .help("only the innermost body of nested loops is counted; the budget is `Options::max_loop_iterations`");
+                    let d = Diagnostic::error(
+                        "loop-limit",
+                        iter.span,
+                        format!("more than {} loop-body executions", self.opts.max_loop_iterations),
+                    )
+                    .label("this loop")
+                    .help("only the innermost body of nested loops is counted; the budget is `Options::max_loop_iterations`");
                     return self.fail(d);
                 }
             }
@@ -722,13 +758,19 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
 
     fn exec_include(&mut self, path: &str, span: Span) -> IR<()> {
         if self.batch.is_some() {
-            return self.fail(Diagnostic::error("include-in-batch", span, "`include` is not allowed inside a batch").label("move it out of the block"));
+            return self.fail(
+                Diagnostic::error("include-in-batch", span, "`include` is not allowed inside a batch").label("move it out of the block"),
+            );
         }
         if self.includes.len() >= self.opts.max_include_depth {
-            return self.fail(Diagnostic::error("include-cycle", span, format!("includes nest deeper than {}", self.opts.max_include_depth)).label("too deep"));
+            return self.fail(
+                Diagnostic::error("include-cycle", span, format!("includes nest deeper than {}", self.opts.max_include_depth))
+                    .label("too deep"),
+            );
         }
         if self.includes.iter().any(|p| p == path) {
-            return self.fail(Diagnostic::error("include-cycle", span, format!("{path:?} includes itself")).label("already being included"));
+            return self
+                .fail(Diagnostic::error("include-cycle", span, format!("{path:?} includes itself")).label("already being included"));
         }
         let text = match self.host.load(path) {
             Ok(t) => t,
@@ -782,7 +824,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 Ok(())
             }
             Err(e) => {
-                let mut d = Diagnostic::error("op-failed", span, format!("batch failed [{}]: {}", e.code, respell(&e.message))).label("this batch was rejected and had no effect");
+                let mut d = Diagnostic::error("op-failed", span, format!("batch failed [{}]: {}", e.code, respell(&e.message)))
+                    .label("this batch was rejected and had no effect");
                 // A bad reference (`'$0.voluem[0]'`) points at the argument that wrote it, not at the whole block.
                 if let Some(r) = quoted_batch_ref(&e.message)
                     && let Some((sp, key, op)) = batch_site(&r, &batch_rec.ops, &state.sites)
@@ -816,15 +859,21 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             && self.is_registry_call(c)
         {
             if c.path.segs.len() == 2 && c.path.segs[0].name == "timeline" && c.path.segs[1].name != "head" {
-                let d = Diagnostic::error("op-in-expression", c.path.span, format!("`{}` is a statement and has no value", c.path.dotted()))
-                    .label("a timeline command cannot be bound by `let` or `set`")
-                    .help("write it as its own statement, without `let x =`");
+                let d =
+                    Diagnostic::error("op-in-expression", c.path.span, format!("`{}` is a statement and has no value", c.path.dotted()))
+                        .label("a timeline command cannot be bound by `let` or `set`")
+                        .help("write it as its own statement, without `let x =`");
                 return self.fail(d);
             }
-            if c.path.segs.len() == 2 && c.path.segs[0].name == "session" && !SESSION_VALUE_VERBS.contains(&c.path.segs[1].name.as_str()) && SESSION_VERBS.contains(&c.path.segs[1].name.as_str()) {
-                let d = Diagnostic::error("op-in-expression", c.path.span, format!("`{}` is a statement and has no value", c.path.dotted()))
-                    .label("a session statement cannot be bound by `let` or `set`")
-                    .help("write it as its own statement, without `let x =`");
+            if c.path.segs.len() == 2
+                && c.path.segs[0].name == "session"
+                && !SESSION_VALUE_VERBS.contains(&c.path.segs[1].name.as_str())
+                && SESSION_VERBS.contains(&c.path.segs[1].name.as_str())
+            {
+                let d =
+                    Diagnostic::error("op-in-expression", c.path.span, format!("`{}` is a statement and has no value", c.path.dotted()))
+                        .label("a session statement cannot be bound by `let` or `set`")
+                        .help("write it as its own statement, without `let x =`");
                 return self.fail(d);
             }
             return self.exec_call(c, e.span);
@@ -848,7 +897,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
         let Some(info) = self.lookup_callable(&name) else {
             let aliases: Vec<String> = self.aliases.keys().cloned().collect();
             let names: Vec<String> = self.callable_map().keys().cloned().chain(aliases).collect();
-            let mut d = Diagnostic::error("unknown-name", call.path.span, format!("no op or query named `{written}`")).label("not in the registry");
+            let mut d =
+                Diagnostic::error("unknown-name", call.path.span, format!("no op or query named `{written}`")).label("not in the registry");
             if let Some(s) = suggest(&written, names.iter().map(String::as_str)) {
                 d = d.help(format!("did you mean `{s}`?"));
             } else if call.path.segs.len() == 1 {
@@ -864,9 +914,13 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
         if info.is_query {
             if in_batch {
                 return self.fail(
-                    Diagnostic::error("query-in-batch", span, format!("`{name}` is a query; queries are not recorded and cannot be part of a batch"))
-                        .label("queries run immediately")
-                        .help("run the query before or after the batch"),
+                    Diagnostic::error(
+                        "query-in-batch",
+                        span,
+                        format!("`{name}` is a query; queries are not recorded and cannot be part of a batch"),
+                    )
+                    .label("queries run immediately")
+                    .help("run the query before or after the batch"),
                 );
             }
             let pj = Json::Object(params);
@@ -880,12 +934,24 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                     let out_view = info.out.as_ref().map(|d| d.view());
                     let val = match json_to_val(&res, out_view, self.opts.max_value_len) {
                         Ok(v) => v,
-                        Err(m) => return self.fail(Diagnostic::error("null-value", span, format!("query `{name}` returned a value the language cannot hold: {m}")).label("this query")),
+                        Err(m) => {
+                            return self.fail(
+                                Diagnostic::error(
+                                    "null-value",
+                                    span,
+                                    format!("query `{name}` returned a value the language cannot hold: {m}"),
+                                )
+                                .label("this query"),
+                            );
+                        }
                     };
                     self.events.push(Event::Query { span, name, params: pj, result: Some(res) });
                     Ok(val)
                 }
-                Err(e) => self.fail(Diagnostic::error("query-failed", span, format!("query `{name}` failed [{}]: {}", e.code, respell(&e.message))).label("this query")),
+                Err(e) => self.fail(
+                    Diagnostic::error("query-failed", span, format!("query `{name}` failed [{}]: {}", e.code, respell(&e.message)))
+                        .label("this query"),
+                ),
             };
         }
         let rec = match OpRecord::new(&name, self.host.registry().op_version(&name).unwrap_or(info.version), Json::Object(params)) {
@@ -912,7 +978,12 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                     Ok(c) => c,
                     Err(e) => return self.fail(Diagnostic::error("encode-failed", span, e.to_string()).label("cannot encode this op")),
                 },
-                Err(e) => return self.fail(Diagnostic::error("decode-failed", span, format!("the registry rejects these arguments [{}]: {e}", e.code())).label("this call")),
+                Err(e) => {
+                    return self.fail(
+                        Diagnostic::error("decode-failed", span, format!("the registry rejects these arguments [{}]: {e}", e.code()))
+                            .label("this call"),
+                    );
+                }
             }
         };
         if !self.host.executes() {
@@ -933,7 +1004,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             }
             Err(e) => {
                 let msg = e.message.strip_prefix(&format!("op '{name}' failed: ")).unwrap_or(&e.message).to_owned();
-                let mut d = Diagnostic::error("op-failed", span, format!("`{name}` failed [{}]: {}", e.code, respell(&msg))).label("this op was rejected and had no effect");
+                let mut d = Diagnostic::error("op-failed", span, format!("`{name}` failed [{}]: {}", e.code, respell(&msg)))
+                    .label("this op was rejected and had no effect");
                 // When the error names an entity, point at the argument that supplied it.
                 if let Some((sp, key)) = localize(&msg, &rec.params, &sites) {
                     d.span = sp;
@@ -958,7 +1030,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             return self.fail(d);
         }
         if !VERBS.contains(&verb.as_str()) {
-            let mut d = Diagnostic::error("unknown-name", call.path.segs[1].span, format!("no timeline command `timeline.{verb}`")).label("not a timeline command");
+            let mut d = Diagnostic::error("unknown-name", call.path.segs[1].span, format!("no timeline command `timeline.{verb}`"))
+                .label("not a timeline command");
             d = match suggest(&verb, VERBS) {
                 Some(s) => d.help(format!("did you mean `timeline.{s}`?")),
                 None => d.help("timeline commands: branch(name), checkout(ref | node | empty), undo(), redo(), head()"),
@@ -979,7 +1052,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 None => Ok(None),
                 Some((_, Val::Str(s), _)) if !s.is_empty() => Ok(Some(s.clone())),
                 Some((_, other, sp)) => {
-                    let d = Diagnostic::error("type-mismatch", *sp, format!("`{key}` needs a non-empty string, found {}", other.a_type())).label("not a name");
+                    let d = Diagnostic::error("type-mismatch", *sp, format!("`{key}` needs a non-empty string, found {}", other.a_type()))
+                        .label("not a name");
                     this.fail(d)
                 }
             }
@@ -993,14 +1067,23 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                     };
                     TimelineCommand::Branch { name, at }
                 }
-                None => return self.fail(Diagnostic::error("missing-argument", call.args_span, "`timeline.branch` needs the new branch name").label("write `timeline.branch(\"name\")`")),
+                None => {
+                    return self.fail(
+                        Diagnostic::error("missing-argument", call.args_span, "`timeline.branch` needs the new branch name")
+                            .label("write `timeline.branch(\"name\")`"),
+                    );
+                }
             },
             "checkout" => {
                 let r = want_str(self, "ref", &args)?;
                 let n = want_str(self, "node", &args)?;
                 let empty = match args.iter().find(|(k, ..)| k == "empty") {
                     Some((_, Val::Bool(true), _)) => true,
-                    Some((_, _, sp)) => return self.fail(Diagnostic::error("type-mismatch", *sp, "`empty` must be `true`").label("only `empty: true` is meaningful")),
+                    Some((_, _, sp)) => {
+                        return self.fail(
+                            Diagnostic::error("type-mismatch", *sp, "`empty` must be `true`").label("only `empty: true` is meaningful"),
+                        );
+                    }
                     None => false,
                 };
                 match (r, n, empty) {
@@ -1031,7 +1114,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 self.events.push(Event::Timeline { span, command: cmd, applied: true });
                 Ok(Val::obj(BTreeMap::new()))
             }
-            Err(e) => self.fail(Diagnostic::error("timeline-failed", span, format!("`timeline.{verb}` failed [{}]: {}", e.code, e.message)).label("this command had no effect")),
+            Err(e) => self.fail(
+                Diagnostic::error("timeline-failed", span, format!("`timeline.{verb}` failed [{}]: {}", e.code, e.message))
+                    .label("this command had no effect"),
+            ),
         }
     }
 
@@ -1046,7 +1132,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             return self.fail(d);
         }
         if !SESSION_VERBS.contains(&verb.as_str()) {
-            let mut d = Diagnostic::error("unknown-name", call.path.segs[1].span, format!("no session command `session.{verb}`")).label("not a session command");
+            let mut d = Diagnostic::error("unknown-name", call.path.segs[1].span, format!("no session command `session.{verb}`"))
+                .label("not a session command");
             d = match suggest(&verb, SESSION_VERBS) {
                 Some(s) => d.help(format!("did you mean `session.{s}`?")),
                 None => d.help("session commands: export(path, format, mesh, provenance), save(), hash(), status(), stage(path)"),
@@ -1067,18 +1154,27 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             && ["path", "format", "provenance"].iter().any(|k| matches!(get(k), Some((_, Val::Placeholder { .. }, _))))
         {
             self.saw_placeholder = true;
-            self.warn(Diagnostic::warning("plan-session", span, "`session.export` has an argument that is unknown when planning").label("not recorded; nothing is written"));
+            self.warn(
+                Diagnostic::warning("plan-session", span, "`session.export` has an argument that is unknown when planning")
+                    .label("not recorded; nothing is written"),
+            );
             return Ok(Val::obj(BTreeMap::new()));
         }
         let cmd = match verb.as_str() {
             "export" => {
                 let Some((_, pv, psp)) = get("path") else {
-                    return self.fail(Diagnostic::error("missing-argument", call.args_span, "`session.export` needs the destination path").label("write `session.export(\"out.vtu\")`"));
+                    return self.fail(
+                        Diagnostic::error("missing-argument", call.args_span, "`session.export` needs the destination path")
+                            .label("write `session.export(\"out.vtu\")`"),
+                    );
                 };
                 let path = match pv {
                     Val::Str(s) if !s.is_empty() => s.clone(),
                     other => {
-                        return self.fail(Diagnostic::error("type-mismatch", *psp, format!("`path` needs a non-empty string, found {}", other.a_type())).label("not a path"));
+                        return self.fail(
+                            Diagnostic::error("type-mismatch", *psp, format!("`path` needs a non-empty string, found {}", other.a_type()))
+                                .label("not a path"),
+                        );
                     }
                 };
                 let formats = self.host.export_formats();
@@ -1087,19 +1183,35 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                     Some((_, Val::Str(f), _)) if formats.iter().any(|x| x == f) => Some(f.clone()),
                     Some((_, Val::Str(f), sp)) => {
                         let list = formats.iter().map(|x| format!("{x:?}")).collect::<Vec<_>>().join(", ");
-                        let mut d = Diagnostic::error("invalid-argument", *sp, format!("unknown export format {f:?}")).label("not a format").help(format!("formats: {list}"));
+                        let mut d = Diagnostic::error("invalid-argument", *sp, format!("unknown export format {f:?}"))
+                            .label("not a format")
+                            .help(format!("formats: {list}"));
                         if let Some(sg) = suggest(f, formats.iter().map(String::as_str)) {
                             d = d.help(format!("did you mean \"{sg}\"?"));
                         }
                         return self.fail(d);
                     }
-                    Some((_, other, sp)) => return self.fail(Diagnostic::error("type-mismatch", *sp, format!("`format` needs a string, found {}", other.a_type())).label("not a format")),
+                    Some((_, other, sp)) => {
+                        return self.fail(
+                            Diagnostic::error("type-mismatch", *sp, format!("`format` needs a string, found {}", other.a_type()))
+                                .label("not a format"),
+                        );
+                    }
                 };
                 let mesh = match get("mesh") {
                     None => None,
                     Some((_, Val::Ents(e), sp)) => match e.as_slice() {
                         [id] => Some(*id),
-                        other => return self.fail(Diagnostic::error("expected-one-entity", *sp, format!("`mesh` needs exactly one entity, found {}", other.len())).label("pick one with `[0]`, or name a single id")),
+                        other => {
+                            return self.fail(
+                                Diagnostic::error(
+                                    "expected-one-entity",
+                                    *sp,
+                                    format!("`mesh` needs exactly one entity, found {}", other.len()),
+                                )
+                                .label("pick one with `[0]`, or name a single id"),
+                            );
+                        }
                     },
                     Some((_, Val::Str(t), sp)) => match kinds::parse_user_entity_text(t) {
                         Ok(id) => {
@@ -1111,40 +1223,67 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                             }
                             Some(id)
                         }
-                        Err(kinds::UserIdError::AmbiguousKind(m) | kinds::UserIdError::Invalid(m)) => return self.fail(Diagnostic::error("invalid-argument", *sp, m).label("not a mesh id")),
+                        Err(kinds::UserIdError::AmbiguousKind(m) | kinds::UserIdError::Invalid(m)) => {
+                            return self.fail(Diagnostic::error("invalid-argument", *sp, m).label("not a mesh id"));
+                        }
                     },
                     // Plan mode: the id is unknown; the host would pick (recorded as `None`, see LANGUAGE.md 4.7).
                     Some((_, Val::Placeholder { .. }, _)) if !self.host.executes() => {
                         self.saw_placeholder = true;
                         None
                     }
-                    Some((_, other, sp)) => return self.fail(Diagnostic::error("type-mismatch", *sp, format!("`mesh` needs a mesh id, found {}", other.a_type())).label("not an entity")),
+                    Some((_, other, sp)) => {
+                        return self.fail(
+                            Diagnostic::error("type-mismatch", *sp, format!("`mesh` needs a mesh id, found {}", other.a_type()))
+                                .label("not an entity"),
+                        );
+                    }
                 };
                 if let (Some(id), Some((_, _, sp))) = (mesh, get("mesh"))
                     && id.kind() != EntityKind::Mesh
                 {
-                    return self.fail(Diagnostic::error("wrong-kind", *sp, format!("`mesh` needs a Mesh, found {}", crate::value::fmt_id(id))).label("not a mesh").help("mesh ids look like `Mesh#1`"));
+                    return self.fail(
+                        Diagnostic::error("wrong-kind", *sp, format!("`mesh` needs a Mesh, found {}", crate::value::fmt_id(id)))
+                            .label("not a mesh")
+                            .help("mesh ids look like `Mesh#1`"),
+                    );
                 }
                 let provenance = match get("provenance") {
                     None => false,
                     Some((_, Val::Bool(b), _)) => *b,
-                    Some((_, other, sp)) => return self.fail(Diagnostic::error("type-mismatch", *sp, format!("`provenance` needs a bool, found {}", other.a_type())).label("not a bool")),
+                    Some((_, other, sp)) => {
+                        return self.fail(
+                            Diagnostic::error("type-mismatch", *sp, format!("`provenance` needs a bool, found {}", other.a_type()))
+                                .label("not a bool"),
+                        );
+                    }
                 };
                 SessionCommand::Export { path, format, mesh, provenance }
             }
             "stage" => {
                 let Some((_, pv, psp)) = get("path") else {
-                    return self.fail(Diagnostic::error("missing-argument", call.args_span, "`session.stage` needs the file path").label("write `session.stage(\"part.step\")`"));
+                    return self.fail(
+                        Diagnostic::error("missing-argument", call.args_span, "`session.stage` needs the file path")
+                            .label("write `session.stage(\"part.step\")`"),
+                    );
                 };
                 match pv {
                     Val::Str(s) if !s.is_empty() => SessionCommand::Stage { path: s.clone() },
                     // Plan mode: the path is unknown; nothing is staged, the value is a placeholder.
                     Val::Placeholder { .. } if !self.host.executes() => {
                         self.saw_placeholder = true;
-                        self.warn(Diagnostic::warning("plan-session", span, "`session.stage` has a path that is unknown when planning").label("not staged"));
+                        self.warn(
+                            Diagnostic::warning("plan-session", span, "`session.stage` has a path that is unknown when planning")
+                                .label("not staged"),
+                        );
                         return Ok(Val::Placeholder { n: self.plan_n, role: "session.stage".to_owned() });
                     }
-                    other => return self.fail(Diagnostic::error("type-mismatch", *psp, format!("`path` needs a non-empty string, found {}", other.a_type())).label("not a path")),
+                    other => {
+                        return self.fail(
+                            Diagnostic::error("type-mismatch", *psp, format!("`path` needs a non-empty string, found {}", other.a_type()))
+                                .label("not a path"),
+                        );
+                    }
                 }
             }
             "save" => SessionCommand::Save,
@@ -1153,16 +1292,32 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
         };
         let has_value = SESSION_VALUE_VERBS.contains(&verb.as_str());
         if !self.host.executes() {
-            self.warn(Diagnostic::warning("plan-session", span, format!("`session.{verb}` is not simulated by a plan")).label("nothing is written or read"));
+            self.warn(
+                Diagnostic::warning("plan-session", span, format!("`session.{verb}` is not simulated by a plan"))
+                    .label("nothing is written or read"),
+            );
             self.events.push(Event::Session { span, command: cmd, applied: false, result: None });
-            return Ok(if has_value { Val::Placeholder { n: self.plan_n, role: format!("session.{verb}") } } else { Val::obj(BTreeMap::new()) });
+            return Ok(if has_value {
+                Val::Placeholder { n: self.plan_n, role: format!("session.{verb}") }
+            } else {
+                Val::obj(BTreeMap::new())
+            });
         }
         match self.host.session(&cmd) {
             Ok(res) => {
                 let val = if has_value {
                     match json_to_val(&res, None, self.opts.max_value_len) {
                         Ok(v) => v,
-                        Err(m) => return self.fail(Diagnostic::error("null-value", span, format!("`session.{verb}` returned a value the language cannot hold: {m}")).label("this command")),
+                        Err(m) => {
+                            return self.fail(
+                                Diagnostic::error(
+                                    "null-value",
+                                    span,
+                                    format!("`session.{verb}` returned a value the language cannot hold: {m}"),
+                                )
+                                .label("this command"),
+                            );
+                        }
                     }
                 } else {
                     Val::obj(BTreeMap::new())
@@ -1170,7 +1325,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 self.events.push(Event::Session { span, command: cmd, applied: true, result: Some(res) });
                 Ok(val)
             }
-            Err(e) => self.fail(Diagnostic::error("session-failed", span, format!("`session.{verb}` failed [{}]: {}", e.code, e.message)).label("this command had no effect")),
+            Err(e) => self.fail(
+                Diagnostic::error("session-failed", span, format!("`session.{verb}` failed [{}]: {}", e.code, e.message))
+                    .label("this command had no effect"),
+            ),
         }
     }
 
@@ -1183,12 +1341,21 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             match a {
                 Arg::Named { name, value } => {
                     if !allowed.contains(&name.name.as_str()) {
-                        let mut d = Diagnostic::error("unknown-argument", name.span, format!("`{ns}.{verb}` has no parameter `{}`", name.name)).label("unknown");
-                        d = if allowed.is_empty() { d.help(format!("`{ns}.{verb}` takes no arguments")) } else { d.help(format!("parameters: {}", allowed.join(", "))) };
+                        let mut d =
+                            Diagnostic::error("unknown-argument", name.span, format!("`{ns}.{verb}` has no parameter `{}`", name.name))
+                                .label("unknown");
+                        d = if allowed.is_empty() {
+                            d.help(format!("`{ns}.{verb}` takes no arguments"))
+                        } else {
+                            d.help(format!("parameters: {}", allowed.join(", ")))
+                        };
                         return self.fail(d);
                     }
                     if args.iter().any(|(k, ..)| *k == name.name) {
-                        return self.fail(Diagnostic::error("duplicate-argument", name.span, format!("argument `{}` is given twice", name.name)).label("given again here"));
+                        return self.fail(
+                            Diagnostic::error("duplicate-argument", name.span, format!("argument `{}` is given twice", name.name))
+                                .label("given again here"),
+                        );
                     }
                     let v = self.eval(value)?;
                     args.push((name.name.clone(), v, value.span));
@@ -1197,14 +1364,20 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                     if allowed.is_empty() || pos_seen || args.iter().any(|(k, ..)| k == allowed[0]) {
                         let d = Diagnostic::error("positional-ambiguous", e.span, "cannot tell which parameter this value is for")
                             .label("write `name: value`")
-                            .help(format!("`{ns}.{verb}` takes {}", if allowed.is_empty() { "no arguments".to_owned() } else { format!("one string: {}", allowed[0]) }));
+                            .help(format!(
+                                "`{ns}.{verb}` takes {}",
+                                if allowed.is_empty() { "no arguments".to_owned() } else { format!("one string: {}", allowed[0]) }
+                            ));
                         return self.fail(d);
                     }
                     pos_seen = true;
                     let v = self.eval(e)?;
                     args.push((allowed[0].to_owned(), v, e.span));
                 }
-                Arg::Spread(e) => return self.fail(Diagnostic::error("bad-arguments", e.span, format!("{ns} commands do not take `...`")).label("spread")),
+                Arg::Spread(e) => {
+                    return self
+                        .fail(Diagnostic::error("bad-arguments", e.span, format!("{ns} commands do not take `...`")).label("spread"));
+                }
             }
         }
         Ok(args)
@@ -1233,7 +1406,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 }
                 Ok(Val::obj(m))
             }
-            Err(e) => self.fail(Diagnostic::error("timeline-failed", span, format!("`timeline.head` failed [{}]: {}", e.code, e.message)).label("this command failed")),
+            Err(e) => self.fail(
+                Diagnostic::error("timeline-failed", span, format!("`timeline.head` failed [{}]: {}", e.code, e.message))
+                    .label("this command failed"),
+            ),
         }
     }
 
@@ -1281,7 +1457,9 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                     // An enum value written without quotes: say that enum values are strings.
                     if let ExprKind::Var(vn) = &value.kind
                         && !self.is_defined(vn)
-                        && view.property(&name.name).is_some_and(|pv| pv.non_null().choices().iter().any(|c| c.as_str() == Some(vn.as_str())))
+                        && view
+                            .property(&name.name)
+                            .is_some_and(|pv| pv.non_null().choices().iter().any(|c| c.as_str() == Some(vn.as_str())))
                     {
                         let d = Diagnostic::error("unknown-variable", value.span, format!("`{vn}` is not defined"))
                             .label("an enum value, not a variable")
@@ -1300,7 +1478,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                         }
                     }
                     other => {
-                        let d = Diagnostic::error("type-mismatch", e.span, format!("`...` spreads an object, found {}", other.a_type())).label("not an object");
+                        let d = Diagnostic::error("type-mismatch", e.span, format!("`...` spreads an object, found {}", other.a_type()))
+                            .label("not an object");
                         return self.fail(d);
                     }
                 },
@@ -1311,22 +1490,38 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             // The positional parameter: the one marked `"x-positional": true` in the schema, else the only required one.
             let marked: Vec<&str> = view
                 .properties()
-                .map(|m| m.iter().filter(|(_, v)| v.get("x-positional").and_then(Json::as_bool) == Some(true)).map(|(k, _)| k.as_str()).collect())
+                .map(|m| {
+                    m.iter().filter(|(_, v)| v.get("x-positional").and_then(Json::as_bool) == Some(true)).map(|(k, _)| k.as_str()).collect()
+                })
                 .unwrap_or_default();
             let required = view.required();
-            let target: Option<&str> = if marked.len() == 1 { Some(marked[0]) } else if required.len() == 1 { Some(required[0]) } else { None };
+            let target: Option<&str> = if marked.len() == 1 {
+                Some(marked[0])
+            } else if required.len() == 1 {
+                Some(required[0])
+            } else {
+                None
+            };
             let Some(key) = target.filter(|_| positional.len() == 1) else {
                 let help = if target.is_some() {
                     "only one positional argument is allowed".to_owned()
                 } else {
-                    format!("positional arguments need an op with exactly one required (or `x-positional`) parameter; `{}` has {}", info.name, required.len())
+                    format!(
+                        "positional arguments need an op with exactly one required (or `x-positional`) parameter; `{}` has {}",
+                        info.name,
+                        required.len()
+                    )
                 };
-                let d = Diagnostic::error("positional-ambiguous", positional[0].span, "cannot tell which parameter this value is for").label("write `name: value`").help(help);
+                let d = Diagnostic::error("positional-ambiguous", positional[0].span, "cannot tell which parameter this value is for")
+                    .label("write `name: value`")
+                    .help(help);
                 return self.fail(d);
             };
             let key = key.to_owned();
             if let Some(sp) = named_seen.get(&key) {
-                let d = Diagnostic::error("duplicate-argument", positional[0].span, format!("parameter `{key}` is also given by name")).label("given positionally").note(*sp, "given by name here");
+                let d = Diagnostic::error("duplicate-argument", positional[0].span, format!("parameter `{key}` is also given by name"))
+                    .label("given positionally")
+                    .note(*sp, "given by name here");
                 return self.fail(d);
             }
             let v = self.eval(positional[0])?;
@@ -1357,9 +1552,13 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             if self.saw_placeholder {
                 self.tainted = true;
                 self.warn(
-                    Diagnostic::warning("plan-unresolved", e.expr.span, "this value depends on an op result that is unknown without executing")
-                        .label("placeholder `$plan...` emitted")
-                        .help("wrap dependent statements in `batch { }` to lower them without executing"),
+                    Diagnostic::warning(
+                        "plan-unresolved",
+                        e.expr.span,
+                        "this value depends on an op result that is unknown without executing",
+                    )
+                    .label("placeholder `$plan...` emitted")
+                    .help("wrap dependent statements in `batch { }` to lower them without executing"),
                 );
             }
         }
@@ -1432,11 +1631,18 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 }
                 "enum-violation" => {
                     let bad = json_at(&params, &iss.path);
-                    let choices: Vec<String> = view_at(view, &iss.path).map(|v| v.non_null().choices().iter().filter_map(|c| c.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+                    let choices: Vec<String> = view_at(view, &iss.path)
+                        .map(|v| v.non_null().choices().iter().filter_map(|c| c.as_str().map(str::to_owned)).collect())
+                        .unwrap_or_default();
                     if let (Some(Json::String(b)), false) = (bad, choices.is_empty()) {
                         match suggest(b, choices.iter().map(String::as_str)) {
                             Some(s) => d = d.help(format!("did you mean \"{s}\"?")),
-                            None => d = d.help(format!("allowed values: {}", choices.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(", "))),
+                            None => {
+                                d = d.help(format!(
+                                    "allowed values: {}",
+                                    choices.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(", ")
+                                ))
+                            }
                         }
                     }
                 }
@@ -1458,7 +1664,9 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
         let id_items = nn.and_then(View::id_array_items);
         // `x-entity-kind`: names this build does not know are ignored (a newer schema must not break an older language).
         let want_kinds: Vec<EntityKind> = if is_id || id_items.is_some() {
-            view.and_then(View::entity_kind_names).map(|ns| ns.iter().filter_map(|n| n.parse::<EntityKind>().ok()).collect()).unwrap_or_default()
+            view.and_then(View::entity_kind_names)
+                .map(|ns| ns.iter().filter_map(|n| n.parse::<EntityKind>().ok()).collect())
+                .unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -1467,7 +1675,11 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 return Ok(());
             }
             let wanted = want_kinds.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" or ");
-            Err(Issue { path: path.to_vec(), code: "wrong-kind", message: format!("expected {wanted}, found {} ({})", crate::value::fmt_id(id), id.kind()) })
+            Err(Issue {
+                path: path.to_vec(),
+                code: "wrong-kind",
+                message: format!("expected {wanted}, found {} ({})", crate::value::fmt_id(id), id.kind()),
+            })
         };
 
         // A reference or placeholder as a single id string.
@@ -1480,14 +1692,25 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                         } else if !this.host.executes() {
                             "this output belongs to a batch, and a plan does not apply batches, so its ids are unknown".to_owned()
                         } else {
-                            format!("the batch has been applied but produced no output `{role}[{}]`", if let Sel::At(k) = sel { k.to_string() } else { "*".to_owned() })
+                            format!(
+                                "the batch has been applied but produced no output `{role}[{}]`",
+                                if let Sel::At(k) = sel { k.to_string() } else { "*".to_owned() }
+                            )
                         };
                         return Some(Err(issue(path, "stale-reference", why)));
                     }
                     let base = if base.is_empty() { "<result>" } else { base.as_str() };
                     let s = match sel {
                         Sel::All if array_elem => format!("${index}.{role}[*]"),
-                        Sel::All if this.batch.as_ref().and_then(|b| b.records.get(*index)).map(|r| r.name.clone()).and_then(|op| this.role_cardinality(&op, role)) == Some(sm_op_api::Cardinality::One) => {
+                        Sel::All
+                            if this
+                                .batch
+                                .as_ref()
+                                .and_then(|b| b.records.get(*index))
+                                .map(|r| r.name.clone())
+                                .and_then(|op| this.role_cardinality(&op, role))
+                                == Some(sm_op_api::Cardinality::One) =>
+                        {
                             // A role declared `One` holds exactly one id, so the bare form is that id: `[0]`, by construction
                             // the same bytes as writing `[0]`.
                             format!("${index}.{role}[0]")
@@ -1498,13 +1721,19 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                             return Some(Err(issue(
                                 path,
                                 "expected-one-entity",
-                                format!("`{role}` may hold several ids and a batch cannot know how many; write `{base}.{role}[0]` to take one (or `[k]`)"),
+                                format!(
+                                    "`{role}` may hold several ids and a batch cannot know how many; write `{base}.{role}[0]` to take one (or `[k]`)"
+                                ),
                             )));
                         }
                         Sel::At(k) => format!("${index}.{role}[{k}]"),
                         Sel::Star => {
                             if !array_elem {
-                                return Some(Err(issue(path, "type-mismatch", "`[*]` selects every output and is only valid as an element of an array parameter".into())));
+                                return Some(Err(issue(
+                                    path,
+                                    "type-mismatch",
+                                    "`[*]` selects every output and is only valid as an element of an array parameter".into(),
+                                )));
                             }
                             format!("${index}.{role}[*]")
                         }
@@ -1530,7 +1759,9 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                     this.saw_placeholder = true;
                     Some(Ok(Json::String(format!("$plan.{n}.{role}"))))
                 }
-                Val::Outcome(_) => Some(Err(issue(path, "type-mismatch", "an op result is not a value; use one of its outputs, e.g. `r.body`".into()))),
+                Val::Outcome(_) => {
+                    Some(Err(issue(path, "type-mismatch", "an op result is not a value; use one of its outputs, e.g. `r.body`".into())))
+                }
                 _ => None,
             }
         };
@@ -1539,7 +1770,11 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             let one_id = |s: &EntitySet, path: &[PathSeg]| -> Result<Json, Issue> {
                 match s.as_slice() {
                     [id] => Ok(Json::String(id.to_string())),
-                    other => Err(issue(path, "expected-one-entity", format!("expected exactly one entity, found {} (pick one with `[0]`, or name a single id)", other.len()))),
+                    other => Err(issue(
+                        path,
+                        "expected-one-entity",
+                        format!("expected exactly one entity, found {} (pick one with `[0]`, or name a single id)", other.len()),
+                    )),
                 }
             };
             return match v {
@@ -1555,7 +1790,9 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                         self.string_id(id, path)
                     }
                     Err(kinds::UserIdError::AmbiguousKind(m)) => Err(issue(path, "ambiguous-kind", m)),
-                    Err(kinds::UserIdError::Invalid(_)) if nn.is_some_and(|n| !n.alternatives().is_empty()) => Ok(Json::String(self.escape(s))),
+                    Err(kinds::UserIdError::Invalid(_)) if nn.is_some_and(|n| !n.alternatives().is_empty()) => {
+                        Ok(Json::String(self.escape(s)))
+                    }
                     Err(kinds::UserIdError::Invalid(m)) => Err(issue(path, "pattern-mismatch", m)),
                 },
                 other => match ref_str(self, other, false, path) {
@@ -1610,15 +1847,22 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                         return Err(issue(
                             path,
                             "integer-precision",
-                            format!("the integer {i} is not exactly representable as a number (limit 2^53); write it as a float, e.g. `{}`", fmt_num(*i as f64)),
+                            format!(
+                                "the integer {i} is not exactly representable as a number (limit 2^53); write it as a float, e.g. `{}`",
+                                fmt_num(*i as f64)
+                            ),
                         ));
                     }
-                    serde_json::Number::from_f64(*i as f64).map(Json::Number).ok_or_else(|| issue(path, "non-finite", "not a finite number".into()))
+                    serde_json::Number::from_f64(*i as f64)
+                        .map(Json::Number)
+                        .ok_or_else(|| issue(path, "non-finite", "not a finite number".into()))
                 } else {
                     Ok(Json::from(*i))
                 }
             }
-            Val::Num(n) => serde_json::Number::from_f64(*n).map(Json::Number).ok_or_else(|| issue(path, "non-finite", "not a finite number".into())),
+            Val::Num(n) => {
+                serde_json::Number::from_f64(*n).map(Json::Number).ok_or_else(|| issue(path, "non-finite", "not a finite number".into()))
+            }
             Val::Str(s) => Ok(Json::String(if in_batch { self.escape(s) } else { s.clone() })),
             Val::List(items) => {
                 let iv = nn.and_then(View::items);
@@ -1644,7 +1888,9 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             }
             Val::Ents(s) => Ok(Json::Array(s.iter().map(|i| Json::String(i.to_string())).collect())),
             other => match ref_str(self, other, true, path) {
-                Some(Ok(_)) | None => Err(issue(path, "type-mismatch", format!("{} can only be used where an entity id is expected", other.a_type()))),
+                Some(Ok(_)) | None => {
+                    Err(issue(path, "type-mismatch", format!("{} can only be used where an entity id is expected", other.a_type())))
+                }
                 Some(Err(e)) => Err(e),
             },
         }
@@ -1653,7 +1899,11 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
     /// An id named by a string: it must be live, like a bare id (`entity-not-found` otherwise), when the host executes.
     fn string_id(&self, id: EntityId, path: &[PathSeg]) -> Result<Json, Issue> {
         if self.host.executes() && !self.host.state().contains(id) {
-            return Err(Issue { path: path.to_vec(), code: "entity-not-found", message: format!("there is no live {} ({})", crate::value::fmt_id(id), self.describe_live(id.kind())) });
+            return Err(Issue {
+                path: path.to_vec(),
+                code: "entity-not-found",
+                message: format!("there is no live {} ({})", crate::value::fmt_id(id), self.describe_live(id.kind())),
+            });
         }
         Ok(Json::String(id.to_string()))
     }
@@ -1694,7 +1944,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 let mut seen = BTreeSet::new();
                 for (k, v) in items {
                     if !seen.insert(k.name.as_str()) {
-                        let d = Diagnostic::error("duplicate-key", k.span, format!("key `{}` appears twice in this object", k.name)).label("duplicate");
+                        let d = Diagnostic::error("duplicate-key", k.span, format!("key `{}` appears twice in this object", k.name))
+                            .label("duplicate");
                         return self.fail(d);
                     }
                     // `key: null` omits the field.
@@ -1745,7 +1996,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                     return self.eval_fail(eval::opaque_err(&lv), l.span);
                 }
                 let Val::Bool(lb) = lv else {
-                    let d = Diagnostic::error("type-mismatch", l.span, format!("`and`/`or` need bools, found {}", lv.a_type())).label("not a bool");
+                    let d = Diagnostic::error("type-mismatch", l.span, format!("`and`/`or` need bools, found {}", lv.a_type()))
+                        .label("not a bool");
                     return self.fail(d);
                 };
                 if (*op == BinOp::And && !lb) || (*op == BinOp::Or && lb) {
@@ -1758,7 +2010,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 match rv {
                     Val::Bool(b) => Ok(Val::Bool(b)),
                     other => {
-                        let d = Diagnostic::error("type-mismatch", r.span, format!("`and`/`or` need bools, found {}", other.a_type())).label("not a bool");
+                        let d = Diagnostic::error("type-mismatch", r.span, format!("`and`/`or` need bools, found {}", other.a_type()))
+                            .label("not a bool");
                         self.fail(d)
                     }
                 }
@@ -1790,7 +2043,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                     return self.eval_fail(eval::opaque_err(&v), it.span);
                 }
                 let Val::Bool(b) = v else {
-                    let d = Diagnostic::error("type-mismatch", it.span, format!("`and`/`or` need bools, found {}", v.a_type())).label("not a bool");
+                    let d = Diagnostic::error("type-mismatch", it.span, format!("`and`/`or` need bools, found {}", v.a_type()))
+                        .label("not a bool");
                     return self.fail(d);
                 };
                 if (op == BinOp::And && !b) || (op == BinOp::Or && b) {
@@ -1831,9 +2085,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             }
         }
         let (Val::Int(a), Val::Int(b)) = (&l, &h) else {
-            let d = Diagnostic::error("type-mismatch", span, format!("a range `a..b` needs integers, found {} and {}", l.a_type(), h.a_type()))
-                .label("not integers")
-                .help("use `range(a, b)` / `floor(x)` / `int(x)` to get integers");
+            let d =
+                Diagnostic::error("type-mismatch", span, format!("a range `a..b` needs integers, found {} and {}", l.a_type(), h.a_type()))
+                    .label("not integers")
+                    .help("use `range(a, b)` / `floor(x)` / `int(x)` to get integers");
             return self.fail(d);
         };
         if b < a {
@@ -1888,9 +2143,14 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             match a {
                 Arg::Pos(e) => args.push(self.eval(e)?),
                 Arg::Named { name, .. } => {
-                    return self.fail(Diagnostic::error("bad-arguments", name.span, "builtin functions take positional arguments").label("named argument"));
+                    return self.fail(
+                        Diagnostic::error("bad-arguments", name.span, "builtin functions take positional arguments")
+                            .label("named argument"),
+                    );
                 }
-                Arg::Spread(e) => return self.fail(Diagnostic::error("bad-arguments", e.span, "builtin functions do not take `...`").label("spread")),
+                Arg::Spread(e) => {
+                    return self.fail(Diagnostic::error("bad-arguments", e.span, "builtin functions do not take `...`").label("spread"));
+                }
             }
         }
         match eval::call_builtin_lim(&name, &args, self.opts.max_range_len, self.opts.max_value_len) {
@@ -1918,7 +2178,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             Val::Obj(m) => match m.get(name) {
                 Some(x) => Ok(x.clone()),
                 None => {
-                    let mut d = Diagnostic::error("unknown-field", f.span, format!("the object has no field `{name}`")).label("no such field");
+                    let mut d =
+                        Diagnostic::error("unknown-field", f.span, format!("the object has no field `{name}`")).label("no such field");
                     match suggest(name, m.keys().map(String::as_str)) {
                         Some(s) => d = d.help(format!("did you mean `{s}`?")),
                         None => d = d.help(format!("fields: {}", m.keys().cloned().collect::<Vec<_>>().join(", "))),
@@ -1935,14 +2196,19 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 },
             },
             Val::Outcome(Outcome::Applied { outputs }) => match name {
-                "created" | "removed" => self.eval_fail(("not-concrete", format!("`{name}` is not available for an op that ran inside a batch (only its named outputs are)")), span),
+                "created" | "removed" => self.eval_fail(
+                    ("not-concrete", format!("`{name}` is not available for an op that ran inside a batch (only its named outputs are)")),
+                    span,
+                ),
                 _ => match outputs.get(name) {
                     Some(ids) => Ok(Val::Ents(ids.clone())),
                     None => self.no_output(name, f.span, outputs.keys().map(String::as_str)),
                 },
             },
             Val::Outcome(Outcome::Batch { batch, index }) => match name {
-                "created" | "removed" => self.eval_fail(("not-concrete", format!("`{name}` is only known after the batch is applied")), span),
+                "created" | "removed" => {
+                    self.eval_fail(("not-concrete", format!("`{name}` is only known after the batch is applied")), span)
+                }
                 _ => {
                     let op = self.batch.as_ref().filter(|b| b.id == batch).and_then(|b| b.records.get(index)).map(|r| r.name.clone());
                     if let Some(op) = op
@@ -1962,7 +2228,9 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 Ok(Val::Placeholder { n, role: name.to_owned() })
             }
             Val::Placeholder { n, role } => Ok(Val::Placeholder { n, role: format!("{role}.{name}") }),
-            other => self.fail(Diagnostic::error("type-mismatch", f.span, format!("{} has no fields", other.a_type())).label("field access")),
+            other => {
+                self.fail(Diagnostic::error("type-mismatch", f.span, format!("{} has no fields", other.a_type())).label("field access"))
+            }
         }
     }
 
@@ -1971,7 +2239,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
     /// accepted when `allow_delta` (plan mode, where the real result has them).
     fn role_check(&mut self, op: &str, name: &str, span: Span, allow_delta: bool) -> Option<IR<Val>> {
         let info = self.lookup_callable(op)?;
-        if info.outputs.is_empty() || info.outputs.iter().any(|r| r.name == name) || (allow_delta && (name == "created" || name == "removed")) {
+        if info.outputs.is_empty()
+            || info.outputs.iter().any(|r| r.name == name)
+            || (allow_delta && (name == "created" || name == "removed"))
+        {
             return None;
         }
         let names: Vec<&str> = info.outputs.iter().map(|r| r.name).collect();
@@ -2053,11 +2324,13 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
         match self.eval(e)? {
             Val::Int(v) if (0..=EntityId::MAX_SERIAL as i64).contains(&v) => Ok(v as u64),
             Val::Int(v) => {
-                let d = Diagnostic::error("bad-id-range", e.span, format!("the serial {v} is outside the id space (0 to 2^56 - 1)")).label("not a valid serial");
+                let d = Diagnostic::error("bad-id-range", e.span, format!("the serial {v} is outside the id space (0 to 2^56 - 1)"))
+                    .label("not a valid serial");
                 self.fail(d)
             }
             other => {
-                let d = Diagnostic::error("type-mismatch", e.span, format!("an id serial must be an integer, found {}", other.a_type())).label("not an integer");
+                let d = Diagnostic::error("type-mismatch", e.span, format!("an id serial must be an integer, found {}", other.a_type()))
+                    .label("not an integer");
                 self.fail(d)
             }
         }
@@ -2086,10 +2359,14 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                             let serial = self.eval_serial(e)?;
                             let at = if items.len() == 1 { span } else { e.span };
                             let Some(id) = EntityId::new(*kind, serial) else {
-                                return self.fail(Diagnostic::error("entity-not-found", at, "serial too large").label("exceeds the 56-bit serial space"));
+                                return self.fail(
+                                    Diagnostic::error("entity-not-found", at, "serial too large").label("exceeds the 56-bit serial space"),
+                                );
                             };
                             if exec && !self.host.state().contains(id) {
-                                let mut d = Diagnostic::error("entity-not-found", at, format!("there is no live {}", crate::value::fmt_id(id))).label("not in the current state");
+                                let mut d =
+                                    Diagnostic::error("entity-not-found", at, format!("there is no live {}", crate::value::fmt_id(id)))
+                                        .label("not in the current state");
                                 d = if self.batch.is_some() {
                                     d.help("a batch resolves ids against the state at its start, so ids created inside the block cannot be named; use the op result instead, e.g. `p.body[0]`")
                                 } else {
@@ -2107,13 +2384,23 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                                 None => 1,
                             };
                             if h < l || st < 1 {
-                                let msg = if st < 1 { "range step must be at least 1".to_owned() } else { format!("range start {l} is greater than its end {h}") };
-                                return self.fail(Diagnostic::error("bad-id-range", *rs, msg).label("invalid range").help("ranges are inclusive and ascending: `Volume#1..5`"));
+                                let msg = if st < 1 {
+                                    "range step must be at least 1".to_owned()
+                                } else {
+                                    format!("range start {l} is greater than its end {h}")
+                                };
+                                return self.fail(
+                                    Diagnostic::error("bad-id-range", *rs, msg)
+                                        .label("invalid range")
+                                        .help("ranges are inclusive and ascending: `Volume#1..5`"),
+                                );
                             }
                             let set = live_range(self.host.state(), *kind, l, h, st);
                             if set.is_empty() {
                                 let h = self.describe_live(*kind);
-                                self.warn(Diagnostic::warning("empty-selection", *rs, "the range selects no live entity").label("empty").help(h));
+                                self.warn(
+                                    Diagnostic::warning("empty-selection", *rs, "the range selects no live entity").label("empty").help(h),
+                                );
                             }
                             ids.extend_from_slice(set.as_slice());
                         }
@@ -2125,7 +2412,9 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 self.warn_batch_snapshot(span);
                 let set = all_of(self.host.state(), *kind);
                 if set.is_empty() {
-                    let d = Diagnostic::warning("empty-selection", span, format!("there are no live {} entities", kinds::singular_of(*kind))).label("empty");
+                    let d =
+                        Diagnostic::warning("empty-selection", span, format!("there are no live {} entities", kinds::singular_of(*kind)))
+                            .label("empty");
                     let d = if matches!(kind, EntityKind::Surface | EntityKind::Curve) {
                         d.help("geometry carriers (`geom_surfaces`, `geom_curves`) are not the Cubit surfaces and curves; those are `faces` and `edges`")
                     } else {
@@ -2178,7 +2467,11 @@ fn role_kind_ok(have: &[EntityKind], want: &[EntityKind], what: &str, path: &[Pa
         return Ok(());
     }
     let join = |ks: &[EntityKind]| ks.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" or ");
-    Err(Issue { path: path.to_vec(), code: "wrong-kind", message: format!("expected {}, but output {what} holds {}", join(want), join(have)) })
+    Err(Issue {
+        path: path.to_vec(),
+        code: "wrong-kind",
+        message: format!("expected {}, but output {what} holds {}", join(want), join(have)),
+    })
 }
 
 /// True if `v` is, or holds in a list or object, a symbolic value of batch `id`.
@@ -2197,7 +2490,11 @@ fn rebind_val(v: &mut Val, id: u64, delta: &Delta) {
     match v {
         Val::Outcome(Outcome::Batch { batch, index }) if *batch == id => {
             let prefix = format!("{index}.");
-            let outputs = delta.outputs.iter().filter_map(|(k, o)| k.strip_prefix(&prefix).map(|r| (r.to_owned(), EntitySet::from_ordered(o.clone())))).collect();
+            let outputs = delta
+                .outputs
+                .iter()
+                .filter_map(|(k, o)| k.strip_prefix(&prefix).map(|r| (r.to_owned(), EntitySet::from_ordered(o.clone()))))
+                .collect();
             *v = Val::Outcome(Outcome::Applied { outputs });
         }
         Val::Ref { batch, index, role, sel, .. } if *batch == id => {
@@ -2440,7 +2737,9 @@ fn issue_code(c: &'static str) -> &'static str {
 pub fn locate(e: &Expr, path: &[PathSeg]) -> Span {
     match (&e.kind, path.first()) {
         (ExprKind::List(items), Some(PathSeg::Idx(i))) => items.get(*i).map_or(e.span, |x| locate(x, &path[1..])),
-        (ExprKind::Obj(items), Some(PathSeg::Key(k))) => items.iter().find(|(kk, _)| kk.name == *k).map_or(e.span, |(_, x)| locate(x, &path[1..])),
+        (ExprKind::Obj(items), Some(PathSeg::Key(k))) => {
+            items.iter().find(|(kk, _)| kk.name == *k).map_or(e.span, |(_, x)| locate(x, &path[1..]))
+        }
         _ => e.span,
     }
 }

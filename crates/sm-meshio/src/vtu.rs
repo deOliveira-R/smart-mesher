@@ -137,9 +137,8 @@ fn cell_block(m: &dyn MeshRead, lo: usize, hi: usize) -> Result<CellBlock> {
             }
             b.faces_len.push((b.faces.len() - fstart) as u32);
         } else {
-            let corners = m
-                .cell_corners(ci)
-                .ok_or_else(|| MeshioError::Unsupported(format!("cell {c} of shape {shape:?} has no corner list")))?;
+            let corners =
+                m.cell_corners(ci).ok_or_else(|| MeshioError::Unsupported(format!("cell {c} of shape {shape:?} has no corner list")))?;
             // Tet, hex, wedge and pyramid share VTK's node order (checked against VTK's signed
             // cell volumes and outward face tables in the tests).
             b.conn.extend(corners.iter().map(|v| v.0));
@@ -162,11 +161,7 @@ fn idx_arr(name: &str, bytes: Vec<u8>, wide: bool) -> Arr {
 
 /// Tag values must have exactly one entry per entity.
 fn check_tag_len(name: &str, got: usize, want: usize) -> Result<()> {
-    if got == want {
-        Ok(())
-    } else {
-        Err(MeshioError::Inconsistent(format!("tag '{name}' has {got} values for {want} entities")))
-    }
+    if got == want { Ok(()) } else { Err(MeshioError::Inconsistent(format!("tag '{name}' has {got} values for {want} entities"))) }
 }
 
 struct Built {
@@ -189,7 +184,8 @@ fn build_arrays(m: &dyn MeshRead, o: &VtuOptions) -> Result<Built> {
     let points = Arr::new("Points", "Float64", 3, pack(3 * np, |i| [co.x, co.y, co.z][i % 3][i / 3]));
 
     let nblocks = nc.div_ceil(BLOCK);
-    let results: Vec<Result<CellBlock>> = (0..nblocks).into_par_iter().map(|b| cell_block(m, b * BLOCK, ((b + 1) * BLOCK).min(nc))).collect();
+    let results: Vec<Result<CellBlock>> =
+        (0..nblocks).into_par_iter().map(|b| cell_block(m, b * BLOCK, ((b + 1) * BLOCK).min(nc))).collect();
     let mut blocks = Vec::with_capacity(nblocks);
     for r in results {
         blocks.push(r?);

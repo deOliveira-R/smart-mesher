@@ -4,7 +4,10 @@
 use sm_core::{Point3, Vector3};
 use sm_geom::exact;
 use sm_geom::{CurveGeometry, KernelStore, PreparedCurve, PreparedSurface, SsiOptions, SsiResult, curve_surface, intersect_surfaces};
-use sm_geom_api::{Circle, CurveDef, Cylinder, Frame, GeomAppend, GeomStore, ModelTolerance, ParametricCurve, ParametricSurface, Sphere, SurfaceDef, Torus, Uv};
+use sm_geom_api::{
+    Circle, CurveDef, Cylinder, Frame, GeomAppend, GeomStore, ModelTolerance, ParametricCurve, ParametricSurface, Sphere, SurfaceDef,
+    Torus, Uv,
+};
 use sm_testkit::determinism::{check_f64_bits, hash_f64_bits};
 
 fn pool<R: Send>(threads: usize, f: impl FnOnce() -> R + Send) -> R {
@@ -57,7 +60,9 @@ fn workload(threads: usize) -> Vec<f64> {
         let o = SsiOptions::new(ModelTolerance::DEFAULT).with_window([-3.0, -3.0, -3.0, 3.0, 3.0, 3.0]);
         flatten_ssi(&intersect_surfaces(&a, &b, &o).unwrap(), &mut out);
         let ns = SurfaceDef::Nurbs(exact::sphere_to_nurbs(&Sphere::new(world(), 2.0).unwrap()).unwrap());
-        let pl = SurfaceDef::Plane(sm_geom_api::Plane { frame: Frame::from_z(Point3::new(0.0, 0.0, 0.5), Vector3::new(0.3, 0.1, 1.0)).unwrap() });
+        let pl = SurfaceDef::Plane(sm_geom_api::Plane {
+            frame: Frame::from_z(Point3::new(0.0, 0.0, 0.5), Vector3::new(0.3, 0.1, 1.0)).unwrap(),
+        });
         flatten_ssi(&intersect_surfaces(&ns, &pl, &o).unwrap(), &mut out);
         let line = CurveDef::Line(sm_geom_api::Line::new(Point3::new(0.0, 0.0, 0.0), Vector3::new(1.0, 0.3, 0.2)).unwrap());
         if let sm_geom::CurveSurface::Points(h) = curve_surface(&line, None, &SurfaceDef::Nurbs(torus), &ModelTolerance::DEFAULT).unwrap() {
@@ -70,7 +75,16 @@ fn workload(threads: usize) -> Vec<f64> {
         let sph = SurfaceDef::Sphere(unit);
         let nsph = SurfaceDef::Nurbs(exact::sphere_to_nurbs(&unit).unwrap());
         for g in [0.0, 5e-7, -5e-7, -1e-3] {
-            let c = Circle::new(Frame { origin: Point3::new(2.0 + g, 0.0, 0.0), x: Vector3::new(-1.0, 0.0, 0.0), y: Vector3::new(0.0, -1.0, 0.0), z: Vector3::new(0.0, 0.0, 1.0) }, 1.0).unwrap();
+            let c = Circle::new(
+                Frame {
+                    origin: Point3::new(2.0 + g, 0.0, 0.0),
+                    x: Vector3::new(-1.0, 0.0, 0.0),
+                    y: Vector3::new(0.0, -1.0, 0.0),
+                    z: Vector3::new(0.0, 0.0, 1.0),
+                },
+                1.0,
+            )
+            .unwrap();
             for cd in [CurveDef::Circle(c), CurveDef::Nurbs(exact::circle_to_nurbs(&c).unwrap())] {
                 for s in [&sph, &nsph] {
                     if let sm_geom::CurveSurface::Points(h) = curve_surface(&cd, None, s, &ModelTolerance::DEFAULT).unwrap() {

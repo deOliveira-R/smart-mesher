@@ -9,8 +9,8 @@
 //! compensated Horner residuals. No heap allocation on any path.
 
 use crate::vec3::{add, cross, dot, madd, norm, scale, sub};
-use sm_geom_api::{Frame, GeomStore, ImplicitDef, SurfaceDef};
 use sm_core::EntityId;
+use sm_geom_api::{Frame, GeomStore, ImplicitDef, SurfaceDef};
 
 pub(crate) type V3 = [f64; 3];
 
@@ -27,13 +27,38 @@ fn vc(v: sm_core::Vector3) -> V3 {
 /// A classified surface. `sd` has the sign of the implicit function the half-spaces use.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Surf {
-    Plane { o: V3, n: V3 },
-    Sphere { c: V3, r: f64 },
-    Cylinder { o: V3, a: V3, r: f64 },
+    Plane {
+        o: V3,
+        n: V3,
+    },
+    Sphere {
+        c: V3,
+        r: f64,
+    },
+    Cylinder {
+        o: V3,
+        a: V3,
+        r: f64,
+    },
     /// Double cone, apex `o`, axis `a`, `k2 = tan^2` of the half-angle.
-    Cone { o: V3, a: V3, k2: f64, cos: f64, sin: f64 },
-    Torus { o: V3, x: V3, y: V3, z: V3, big: f64, small: f64 },
-    General { q: [f64; 10] },
+    Cone {
+        o: V3,
+        a: V3,
+        k2: f64,
+        cos: f64,
+        sin: f64,
+    },
+    Torus {
+        o: V3,
+        x: V3,
+        y: V3,
+        z: V3,
+        big: f64,
+        small: f64,
+    },
+    General {
+        q: [f64; 10],
+    },
 }
 
 /// Why a surface cannot be classified.
@@ -411,7 +436,8 @@ fn general_hits(out: &mut [f64; 4], q: &[f64; 10], o: V3, d: V3) -> usize {
     let [vx, vy, vz] = d;
     let t3 = |co: f64, u: f64, w: f64| Dd::prod(co, u).mul(w);
     let mut c0 = Dd(k, 0.0);
-    for t in [t3(a, x, x), t3(b, y, y), t3(c, z, z), t3(dd, x, y), t3(e, y, z), t3(f, z, x), Dd::prod(g, x), Dd::prod(h, y), Dd::prod(j, z)] {
+    for t in [t3(a, x, x), t3(b, y, y), t3(c, z, z), t3(dd, x, y), t3(e, y, z), t3(f, z, x), Dd::prod(g, x), Dd::prod(h, y), Dd::prod(j, z)]
+    {
         c0 = c0.add(t);
     }
     let mut c1 = Dd(0.0, 0.0);

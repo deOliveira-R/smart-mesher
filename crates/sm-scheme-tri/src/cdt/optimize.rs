@@ -5,6 +5,7 @@
 use super::refine::measure;
 use super::{Cdt, Geometry2, NONE, OptimizeOptions};
 use sm_core::Point3;
+use sm_fmath::FMath;
 use sm_math::Sign;
 use sm_math::predicates::{incircle, orient2d};
 
@@ -78,23 +79,15 @@ impl Cdt {
             let mut ok = true;
             for &t in &ring {
                 let tv = self.tri[t as usize];
-                let pos = |w: u32, use_new: bool| -> [f64; 2] {
-                    if w == v && use_new { target } else { self.pts[w as usize] }
-                };
-                let pos3 = |w: u32, use_new: bool| -> [f64; 3] {
-                    if w == v && use_new { new3 } else { self.pts3[w as usize] }
-                };
+                let pos = |w: u32, use_new: bool| -> [f64; 2] { if w == v && use_new { target } else { self.pts[w as usize] } };
+                let pos3 = |w: u32, use_new: bool| -> [f64; 3] { if w == v && use_new { new3 } else { self.pts3[w as usize] } };
                 if orient2d(pos(tv[0], true), pos(tv[1], true), pos(tv[2], true)) != Sign::Positive {
                     ok = false;
                     break;
                 }
                 // The smallest angle is at most 60 degrees, so its sine orders like the angle.
-                before = before.min(
-                    measure(g, pos3(tv[0], false), pos3(tv[1], false), pos3(tv[2], false)).sin_min,
-                );
-                after = after.min(
-                    measure(g, pos3(tv[0], true), pos3(tv[1], true), pos3(tv[2], true)).sin_min,
-                );
+                before = before.min(measure(g, pos3(tv[0], false), pos3(tv[1], false), pos3(tv[2], false)).sin_min);
+                after = after.min(measure(g, pos3(tv[0], true), pos3(tv[1], true), pos3(tv[2], true)).sin_min);
             }
             if ok && after >= before && target != old {
                 self.pts[v as usize] = target;
@@ -111,11 +104,7 @@ impl Cdt {
     /// `(sin, cos)` of the angle at `apex` between the edges to `p` and `q`, scaled by the
     /// product of the edge lengths, in 3-D (or the metric): `(|e1 x e2|, e1 . e2)`.
     fn corner(&self, g: &dyn Geometry2, apex: u32, p: u32, q: u32) -> (f64, f64) {
-        let (a, b, c) = (
-            self.pts3[apex as usize],
-            self.pts3[p as usize],
-            self.pts3[q as usize],
-        );
+        let (a, b, c) = (self.pts3[apex as usize], self.pts3[p as usize], self.pts3[q as usize]);
         let mut e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
         let mut e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
         if let Some(m) = g.metric_map(Point3::new(a[0], a[1], a[2])) {
@@ -129,11 +118,7 @@ impl Cdt {
             e1 = ap(e1);
             e2 = ap(e2);
         }
-        let cr = [
-            e1[1] * e2[2] - e1[2] * e2[1],
-            e1[2] * e2[0] - e1[0] * e2[2],
-            e1[0] * e2[1] - e1[1] * e2[0],
-        ];
+        let cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
         let dot = e1[0] * e2[0] + e1[1] * e2[1] + e1[2] * e2[2];
         ((cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]).sqrt(), dot)
     }
@@ -144,7 +129,7 @@ impl Cdt {
     fn angle_sum_exceeds_pi(&self, g: &dyn Geometry2, x: u32, y: u32, u: u32, v: u32) -> bool {
         let (s1, c1) = self.corner(g, x, u, v);
         let (s2, c2) = self.corner(g, y, u, v);
-        let scale = (s1.hypot(c1)) * (s2.hypot(c2));
+        let scale = (s1.fm_hypot(c1)) * (s2.fm_hypot(c2));
         s1 * c2 + c1 * s2 < -1e-12 * scale
     }
 
@@ -158,12 +143,8 @@ impl Cdt {
         let (u, v) = (tv[(i + 1) % 3], tv[(i + 2) % 3]);
         let j = self.back_index(n, t);
         let y = self.tri[n as usize][j];
-        let (o1, o2) = (
-            orient2d(self.p(x), self.p(y), self.p(u)),
-            orient2d(self.p(x), self.p(y), self.p(v)),
-        );
-        let convex = (o1 == Sign::Positive && o2 == Sign::Negative)
-            || (o1 == Sign::Negative && o2 == Sign::Positive);
+        let (o1, o2) = (orient2d(self.p(x), self.p(y), self.p(u)), orient2d(self.p(x), self.p(y), self.p(v)));
+        let convex = (o1 == Sign::Positive && o2 == Sign::Negative) || (o1 == Sign::Negative && o2 == Sign::Positive);
         if !convex {
             return false;
         }

@@ -118,10 +118,12 @@ mod tests {
     #[test]
     fn interpolates_circle_samples_and_stays_close_between() {
         let n = 80;
-        let pts: Vec<Point3> = (0..=n).map(|i| {
-            let a = core::f64::consts::TAU * i as f64 / n as f64;
-            Point3::new(2.0 * a.cos(), 2.0 * a.sin(), 0.3 * a)
-        }).collect();
+        let pts: Vec<Point3> = (0..=n)
+            .map(|i| {
+                let a = core::f64::consts::TAU * i as f64 / n as f64;
+                Point3::new(2.0 * a.cos(), 2.0 * a.sin(), 0.3 * a)
+            })
+            .collect();
         let c = interpolate_points(&pts, 3).unwrap();
         // Interpolation at the data parameters: chord-length parameters.
         let mut u = vec![0.0];

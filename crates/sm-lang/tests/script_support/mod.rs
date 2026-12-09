@@ -2,7 +2,10 @@
 #![allow(dead_code)]
 
 use serde_json::{Value as Json, json};
-use sm_lang::{Host, HostError, Interpreter, Options, RecordOptions, Recording, RunReport, SessionCommand, TimelineCommand, TimelineHead, record_script};
+use sm_lang::{
+    Host, HostError, Interpreter, Options, RecordOptions, Recording, RunReport, SessionCommand, TimelineCommand, TimelineHead,
+    record_script,
+};
 use sm_op_api::{Delta, Engine, Hash256, Head, Meta, OpRecord, QuietControl, Registry, Rev, Session, State, Timeline};
 
 use crate::common::{DemoRelations, engine_script};
@@ -125,7 +128,12 @@ pub fn chain(reg: &Registry, t: &Timeline, tip: Hash256) -> Vec<(OpRecord, Hash2
 pub fn record_and_replay(engine: &Engine, s: &Session, o: &RecordOptions) -> (Recording, SessionHost) {
     let rec = record_script(engine.registry(), s.timeline(), s.head(), o).unwrap_or_else(|e| panic!("record: {e}"));
     let (h, rep) = run_text(engine, &rec.text);
-    assert!(rep.diagnostics.is_empty(), "replay diagnostics {:?}\n{}", rep.diagnostics.iter().map(|d| (d.code, d.message.clone())).collect::<Vec<_>>(), rec.text);
+    assert!(
+        rep.diagnostics.is_empty(),
+        "replay diagnostics {:?}\n{}",
+        rep.diagnostics.iter().map(|d| (d.code, d.message.clone())).collect::<Vec<_>>(),
+        rec.text
+    );
     for (name, src_tip) in &rec.refs {
         let rt = *h.s.timeline().refs().get(name).unwrap_or_else(|| panic!("ref {name} missing after replay\n{}", rec.text));
         let a = chain(engine.registry(), s.timeline(), *src_tip);

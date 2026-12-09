@@ -11,9 +11,9 @@ use sm_mesh_api::{CellIx, CellShape, FaceIx, MeshEntityKind, MeshRead, SerialAll
 use sm_scheme_api::geom::{snap_to_face, vertex_point};
 use sm_scheme_api::stubs::{Equal, brick_setup};
 use sm_scheme_api::{
-    Applicability, Caps, Driver, ElemShape, Executor, FailureKind, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, MeshInput, MeshIntent, NodeKey, Params,
-    Patch, PatchBuilder, PlanCtx, ReferenceCornerPicker, ReferenceIntervalSolver, Requirements, Scheme, SchemeChoice, SchemeDim, SchemeError, SchemeRegistry,
-    ScopedThreads, Sequential, SizingSpec, Target, VertexRule, WholeFaces,
+    Applicability, Caps, Driver, ElemShape, Executor, FailureKind, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, MeshInput,
+    MeshIntent, NodeKey, Params, Patch, PatchBuilder, PlanCtx, ReferenceCornerPicker, ReferenceIntervalSolver, Requirements, Scheme,
+    SchemeChoice, SchemeDim, SchemeError, SchemeRegistry, ScopedThreads, Sequential, SizingSpec, Target, VertexRule, WholeFaces,
 };
 use sm_scheme_tet::{NAME, TetVolume};
 use sm_topo_api::fixtures::{brick_with_baffle, brick_with_void, with_op};
@@ -54,7 +54,13 @@ impl Scheme for TriTest {
         }
         Ok(())
     }
-    fn interval_constraints(&self, cx: &IntervalCtx<'_>, target: Target, _p: &Params, out: &mut IntervalSink<'_>) -> sm_scheme_api::Result<()> {
+    fn interval_constraints(
+        &self,
+        cx: &IntervalCtx<'_>,
+        target: Target,
+        _p: &Params,
+        out: &mut IntervalSink<'_>,
+    ) -> sm_scheme_api::Result<()> {
         let Target::Surface(f) = target else { return Ok(()) };
         let layout = cx.layout(f).ok_or_else(|| SchemeError::Input(format!("{f} has no layout")))?;
         if layout.sides.len() != 4 {
@@ -106,7 +112,12 @@ impl Scheme for TriTest {
                     let c = lerp(lerp(p00, p10, 0.5), lerp(p01, p11, 0.5), 0.5);
                     p = c + (Point3::new(5.0, 5.0, 5.0) - c) * 3.0;
                 }
-                let (p, param) = if self.broken_face == Some(f) { (p, sm_mesh_api::Param::None) } else { snap_to_face(cx.input.topo, f, p).map_err(|e| GenerateFailure::new(target, "tritest", FailureKind::Geometry, e.to_string()))? };
+                let (p, param) = if self.broken_face == Some(f) {
+                    (p, sm_mesh_api::Param::None)
+                } else {
+                    snap_to_face(cx.input.topo, f, p)
+                        .map_err(|e| GenerateFailure::new(target, "tritest", FailureKind::Geometry, e.to_string()))?
+                };
                 let key = NodeKey::new(f, ((j - 1) * (ni - 2) + (i - 1)) as u32);
                 keys[at] = key;
                 idx[at] = pb.node(key, p, param);
@@ -133,7 +144,13 @@ impl Scheme for TriTest {
             };
             let mut keyed: Vec<(u64, [u32; 3])> = tris.iter().enumerate().map(|(k, t)| (mix(k as u64), *t)).collect();
             keyed.sort_unstable_by_key(|x| x.0);
-            tris = keyed.into_iter().map(|(h, t)| { let r = (h % 3) as usize; [t[r], t[(r + 1) % 3], t[(r + 2) % 3]] }).collect();
+            tris = keyed
+                .into_iter()
+                .map(|(h, t)| {
+                    let r = (h % 3) as usize;
+                    [t[r], t[(r + 1) % 3], t[(r + 2) % 3]]
+                })
+                .collect();
         }
         for t in &tris {
             pb.push(ElemShape::Tri, t);
@@ -297,7 +314,10 @@ fn adapter_does_not_degrade_tet_quality() {
 #[test]
 fn brick_with_void_has_both_shells() {
     let mut topo = CellComplex::new();
-    let vb = with_op(&mut topo, OpId(1), |t| brick_with_void(t, Point3::new(0.0, 0.0, 0.0), [10.0, 10.0, 10.0], Point3::new(3.0, 3.0, 3.0), [4.0, 4.0, 4.0])).unwrap();
+    let vb = with_op(&mut topo, OpId(1), |t| {
+        brick_with_void(t, Point3::new(0.0, 0.0, 0.0), [10.0, 10.0, 10.0], Point3::new(3.0, 3.0, 3.0), [4.0, 4.0, 4.0])
+    })
+    .unwrap();
     let reg = registry(None);
     let out = mesh_with(&topo, vb.outer.volume, &size_intent(2.0), &reg, &Sequential).expect("mesh");
     let m = &out.finished.mesh;
@@ -418,7 +438,6 @@ fn record_adapter_perf() {
     eprintln!("adapter: {cells} tets through the driver in {s:.1} s = {:.0} tets/s (generation + serial commit)", cells as f64 / s);
 }
 
-
 // ---------------------------------------------------------------- PartitionCell pieces
 
 /// A 2 x 1 x 1 brick cut at x = 0.8 by a realized plane cut: the two pieces are `PartitionCell`
@@ -441,7 +460,8 @@ fn split() -> Split {
     let mut model = sm_model_api::Model::new();
     let mat = model.add_color(1, "fuel", Domain::Volume).unwrap();
     model.color_volumes(mat, &[ids.volume]).unwrap();
-    let pieces = model.split_realized(PieceRef::Whole(ids.volume), Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.8).unwrap(), &mut overlay).unwrap();
+    let pieces =
+        model.split_realized(PieceRef::Whole(ids.volume), Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.8).unwrap(), &mut overlay).unwrap();
     let cut = model.decomposition().split_of(PieceRef::Whole(ids.volume)).unwrap().cut;
     let cut_face = model.decomposition().cut_cells(cut).unwrap().faces[0];
     Split { overlay, model, pieces, cut_face }
@@ -495,7 +515,8 @@ fn patch_content(out: &sm_scheme_api::Meshed<sm_mesh_api::reference::ReferenceMe
         })
         .collect();
     tets.sort_unstable();
-    let mut nodes: Vec<(NodeKey, [u64; 3])> = p.nodes.iter().map(|n| (n.key, [n.point.x.to_bits(), n.point.y.to_bits(), n.point.z.to_bits()])).collect();
+    let mut nodes: Vec<(NodeKey, [u64; 3])> =
+        p.nodes.iter().map(|n| (n.key, [n.point.x.to_bits(), n.point.y.to_bits(), n.point.z.to_bits()])).collect();
     nodes.sort_unstable();
     (tets, nodes)
 }
@@ -537,6 +558,10 @@ fn quality_floor_violations_become_scheme_notes() {
         assert_eq!(n.metric, "min_dihedral");
         assert!(n.value < 60.0 && n.threshold == 60.0);
         assert!(!n.entities.is_empty() && !n.suggestion.is_empty());
-        assert!([n.position.x, n.position.y, n.position.z].iter().all(|c| (-1e-9..=10.0 + 1e-9).contains(c)), "inside the brick: {:?}", n.position);
+        assert!(
+            [n.position.x, n.position.y, n.position.z].iter().all(|c| (-1e-9..=10.0 + 1e-9).contains(c)),
+            "inside the brick: {:?}",
+            n.position
+        );
     }
 }

@@ -5,10 +5,7 @@ mod common;
 
 use common::*;
 use sm_exodus::read_exodus;
-use sm_fem::{
-    BlockAdd, BlockElementType, ElementType, ExportFormat, ExportRequest, FemError, export,
-    export_files,
-};
+use sm_fem::{BlockAdd, BlockElementType, ElementType, ExportFormat, ExportRequest, FemError, export, export_files};
 use sm_meshio::SmshFile;
 use sm_meshio::foam::{FoamFile, FoamOptions, build_polymesh, parse_polymesh};
 use sm_testkit::meshes::{dual_patch, mixed_transition};
@@ -21,12 +18,7 @@ fn fixture_rig(name: &str) -> Rig {
 
 fn exodus(r: &Rig) -> Vec<u8> {
     let mut buf = Vec::new();
-    export(
-        r.state(),
-        &ExportRequest::new(ExportFormat::Exodus),
-        &mut buf,
-    )
-    .expect("exodus");
+    export(r.state(), &ExportRequest::new(ExportFormat::Exodus), &mut buf).expect("exodus");
     buf
 }
 
@@ -38,16 +30,9 @@ fn files(r: &Rig, f: ExportFormat) -> sm_fem::ExportBundle {
 fn exodus_of_mixed_transition_has_one_block_per_shape() {
     let r = fixture_rig("mixed_transition");
     let data = read_exodus(&exodus(&r)).expect("read");
-    let mut types: Vec<(&str, usize)> = data
-        .blocks
-        .iter()
-        .map(|b| (b.elem_type.as_str(), b.num_elem))
-        .collect();
+    let mut types: Vec<(&str, usize)> = data.blocks.iter().map(|b| (b.elem_type.as_str(), b.num_elem)).collect();
     types.sort();
-    assert_eq!(
-        types,
-        vec![("HEX8", 1), ("PYRAMID5", 1), ("TET4", 1), ("WEDGE6", 1)]
-    );
+    assert_eq!(types, vec![("HEX8", 1), ("PYRAMID5", 1), ("TET4", 1), ("WEDGE6", 1)]);
 }
 
 #[test]
@@ -69,30 +54,15 @@ fn openfoam_files_parse_back_to_the_built_polymesh() {
         sorted.sort_unstable();
         assert_eq!(names, sorted, "{name}: sorted by name");
         for n in ["boundary", "faces", "neighbour", "owner", "points"] {
-            assert!(
-                names.contains(&format!("constant/polyMesh/{n}").as_str()),
-                "{name}: {n} in {names:?}"
-            );
+            assert!(names.contains(&format!("constant/polyMesh/{n}").as_str()), "{name}: {n} in {names:?}");
         }
         let foam: Vec<FoamFile> = bundle
             .files
             .iter()
-            .map(|f| FoamFile {
-                name: f
-                    .name
-                    .strip_prefix("constant/polyMesh/")
-                    .expect("prefix")
-                    .into(),
-                bytes: f.bytes.clone(),
-            })
+            .map(|f| FoamFile { name: f.name.strip_prefix("constant/polyMesh/").expect("prefix").into(), bytes: f.bytes.clone() })
             .collect();
         let parsed = parse_polymesh(&foam).expect("parse");
-        let fx = if name == "dual_patch" {
-            dual_patch()
-        } else {
-            mixed_transition()
-        }
-        .expect("fixture");
+        let fx = if name == "dual_patch" { dual_patch() } else { mixed_transition() }.expect("fixture");
         let built = build_polymesh(&fx.mesh, &FoamOptions::new()).expect("build");
         assert_eq!(parsed, built.mesh, "{name}");
     }
@@ -103,10 +73,7 @@ fn bundle_and_exodus_bytes_are_identical_over_runs_and_threads() {
     for name in ["mixed_transition", "dual_patch"] {
         let r = fixture_rig(name);
         let run = |threads: usize| {
-            let pool = rayon::ThreadPoolBuilder::new()
-                .num_threads(threads)
-                .build()
-                .expect("pool");
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
             pool.install(|| {
                 let b = files(&r, ExportFormat::OpenFoam);
                 (b.files, b.notes, exodus(&r))
@@ -132,12 +99,7 @@ fn single_stream_formats_give_one_file_with_the_stream_bytes() {
 fn openfoam_through_the_stream_api_is_multi_file() {
     let r = fixture_rig("mixed_transition");
     let mut sink = Vec::new();
-    let e = export(
-        r.state(),
-        &ExportRequest::new(ExportFormat::OpenFoam),
-        &mut sink,
-    )
-    .expect_err("multi file");
+    let e = export(r.state(), &ExportRequest::new(ExportFormat::OpenFoam), &mut sink).expect_err("multi file");
     assert!(matches!(e, FemError::MultiFile("openfoam")), "{e:?}");
     assert_eq!(e.code(), "multi-file-format");
     assert!(sink.is_empty());
@@ -148,52 +110,23 @@ fn openfoam_through_the_stream_api_is_multi_file() {
 
 fn meshed_block() -> (Rig, Vec<sm_core::EntityId>) {
     let mut r = Rig::new();
-    let d = r.apply(Bricks {
-        origins: vec![[0.0; 3]],
-        size: [2.0; 3],
-    });
+    let d = r.apply(Bricks { origins: vec![[0.0; 3]], size: [2.0; 3] });
     let v = role(&d, "volume");
-    r.apply(MeshIt {
-        volumes: v.clone(),
-        size: 1.0,
-    });
-    r.apply(BlockAdd {
-        block: 1,
-        volumes: v.clone(),
-        faces: vec![],
-        name: None,
-    });
+    r.apply(MeshIt { volumes: v.clone(), size: 1.0 });
+    r.apply(BlockAdd { block: 1, volumes: v.clone(), faces: vec![], name: None });
     (r, v)
 }
 
 #[test]
 fn polyhedron_declared_on_a_hex_block_is_an_element_mismatch() {
     let (mut r, _) = meshed_block();
-    r.apply(BlockElementType {
-        block: 1,
-        element_type: ElementType::Polyhedron,
-    });
+    r.apply(BlockElementType { block: 1, element_type: ElementType::Polyhedron });
     for f in [ExportFormat::Smsh, ExportFormat::Exodus] {
         let mut sink = Vec::new();
         let e = export(r.state(), &ExportRequest::new(f), &mut sink).expect_err("mismatch");
-        assert!(
-            matches!(
-                e,
-                FemError::ElementMismatch {
-                    declared: ElementType::Polyhedron,
-                    ..
-                }
-            ),
-            "{f:?}: {e:?}"
-        );
+        assert!(matches!(e, FemError::ElementMismatch { declared: ElementType::Polyhedron, .. }), "{f:?}: {e:?}");
     }
-    assert_eq!(
-        r.apply_code(BlockElementType {
-            block: 1,
-            element_type: ElementType::Polygon
-        }),
-        "unsupported"
-    );
+    assert_eq!(r.apply_code(BlockElementType { block: 1, element_type: ElementType::Polygon }), "unsupported");
 }
 
 #[test]
@@ -201,25 +134,13 @@ fn smsh_header_lists_declared_element_types() {
     let (mut r, _) = meshed_block();
     let mut buf = Vec::new();
     export(r.state(), &ExportRequest::new(ExportFormat::Smsh), &mut buf).expect("smsh");
-    let m = SmshFile::parse(&buf)
-        .expect("parse")
-        .decode()
-        .expect("decode");
+    let m = SmshFile::parse(&buf).expect("parse").decode().expect("decode");
     assert!(m.element_types.is_empty(), "nothing declared");
-    r.apply(BlockElementType {
-        block: 1,
-        element_type: ElementType::Hex8,
-    });
+    r.apply(BlockElementType { block: 1, element_type: ElementType::Hex8 });
     let mut buf = Vec::new();
     export(r.state(), &ExportRequest::new(ExportFormat::Smsh), &mut buf).expect("smsh");
-    let m = SmshFile::parse(&buf)
-        .expect("parse")
-        .decode()
-        .expect("decode");
-    assert_eq!(
-        m.element_types,
-        vec![("block_1".to_string(), "HEX8".to_string())]
-    );
+    let m = SmshFile::parse(&buf).expect("parse").decode().expect("decode");
+    assert_eq!(m.element_types, vec![("block_1".to_string(), "HEX8".to_string())]);
 }
 
 #[test]
@@ -231,55 +152,26 @@ fn exodus_of_a_block_mesh_has_the_block_and_notes_are_lines() {
     assert_eq!(data.blocks[0].num_elem, 8);
     let mut sink = Vec::new();
     let rep = export(r.state(), &ExportRequest::new(ExportFormat::Vtu), &mut sink).expect("vtu");
-    assert!(
-        rep.notes
-            .iter()
-            .all(|n| n.contains(": ") && n.contains(" x"))
-    );
+    assert!(rep.notes.iter().all(|n| n.contains(": ") && n.contains(" x")));
 }
 
 #[test]
 fn export_request_switches_the_openfoam_split_off() {
     let r = fixture_rig("mixed_transition");
-    let has_map =
-        |b: &sm_fem::ExportBundle| b.files.iter().any(|f| f.name.ends_with("/smeshCellMap"));
+    let has_map = |b: &sm_fem::ExportBundle| b.files.iter().any(|f| f.name.ends_with("/smeshCellMap"));
     let on = files(&r, ExportFormat::OpenFoam);
     assert!(has_map(&on), "default splits the few-face cells");
-    assert!(
-        on.notes
-            .iter()
-            .any(|n| n.starts_with("foam.small_det_split")),
-        "{:?}",
-        on.notes
-    );
+    assert!(on.notes.iter().any(|n| n.starts_with("foam.small_det_split")), "{:?}", on.notes);
     let req = ExportRequest::new(ExportFormat::OpenFoam);
-    assert!(
-        req.split_small_determinant,
-        "default is the current behaviour"
-    );
+    assert!(req.split_small_determinant, "default is the current behaviour");
     let req = req.split_small_determinant(false);
     let off = export_files(r.state(), &req).expect("bundle");
     assert!(!has_map(&off));
-    assert!(
-        off.notes.iter().all(|n| !n.starts_with("foam.small_det")),
-        "{:?}",
-        off.notes
-    );
+    assert!(off.notes.iter().all(|n| !n.starts_with("foam.small_det")), "{:?}", off.notes);
     let fx = mixed_transition().expect("fixture");
-    let built = build_polymesh(&fx.mesh, &FoamOptions::new().split_small_determinant(false))
-        .expect("build");
-    let owner = off
-        .files
-        .iter()
-        .find(|f| f.name.ends_with("/owner"))
-        .expect("owner");
-    let want = built
-        .mesh
-        .files()
-        .expect("files")
-        .into_iter()
-        .find(|f| f.name == "owner")
-        .expect("owner");
+    let built = build_polymesh(&fx.mesh, &FoamOptions::new().split_small_determinant(false)).expect("build");
+    let owner = off.files.iter().find(|f| f.name.ends_with("/owner")).expect("owner");
+    let want = built.mesh.files().expect("files").into_iter().find(|f| f.name == "owner").expect("owner");
     assert_eq!(owner.bytes, want.bytes);
 }
 

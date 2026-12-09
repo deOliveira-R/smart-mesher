@@ -104,39 +104,20 @@ pub struct PrepareBase {
 impl PrepareBase {
     /// Apply `op` (encoded and decoded first, so the live path is the replay path).
     pub fn prepare(&self, op: &dyn Op, ctl: &Control<'_>) -> Result<Prepared, TimelineError> {
-        let record = OpRecord::of(op).map_err(|source| ApplyError::Encode {
-            name: op.name().to_owned(),
-            source,
-        })?;
+        let record = OpRecord::of(op).map_err(|source| ApplyError::Encode { name: op.name().to_owned(), source })?;
         // Apply the decoded record, so the live path is the replay path. An op such as
         // `core.batch` may hand back a more canonical stored form.
         let mut state = self.state.clone();
-        let (delta, canonical) = self
-            .engine
-            .apply_record_canonical(&mut state, &record, ctl)?;
+        let (delta, canonical) = self.engine.apply_record_canonical(&mut state, &record, ctl)?;
         let record = canonical.unwrap_or(record);
-        Ok(Prepared {
-            engine: self.engine.clone(),
-            base: self.at,
-            record,
-            state,
-            delta,
-        })
+        Ok(Prepared { engine: self.engine.clone(), base: self.at, record, state, delta })
     }
 
     /// Apply a stored-form op (remote clients, scripts). The record is decoded (migrated if
     /// older) and re-encoded canonically, so the same op is the same node whichever client
     /// produced it; fields the op does not know are dropped.
-    pub fn prepare_record(
-        &self,
-        record: OpRecord,
-        ctl: &Control<'_>,
-    ) -> Result<Prepared, TimelineError> {
-        let op = self
-            .engine
-            .registry()
-            .decode(&record)
-            .map_err(ApplyError::from)?;
+    pub fn prepare_record(&self, record: OpRecord, ctl: &Control<'_>) -> Result<Prepared, TimelineError> {
+        let op = self.engine.registry().decode(&record).map_err(ApplyError::from)?;
         self.prepare(op.as_ref(), ctl)
     }
 }
@@ -193,12 +174,7 @@ impl Session {
 
     /// Resume over an existing timeline (e.g. loaded by `sm-engine`) with the HEAD recorded for
     /// this checkout, replaying to the head's node.
-    pub fn open(
-        engine: Engine,
-        timeline: Timeline,
-        head: Head,
-        ctl: &Control<'_>,
-    ) -> Result<Self, TimelineError> {
+    pub fn open(engine: Engine, timeline: Timeline, head: Head, ctl: &Control<'_>) -> Result<Self, TimelineError> {
         Self::open_with(engine, timeline, head, std::iter::empty(), Vec::new(), ctl)
     }
 
@@ -215,15 +191,7 @@ impl Session {
         reflog: Vec<ReflogEntry>,
         ctl: &Control<'_>,
     ) -> Result<Self, TimelineError> {
-        Self::open_with_policy(
-            engine,
-            timeline,
-            head,
-            seeds,
-            reflog,
-            ReplayPolicy::Strict,
-            ctl,
-        )
+        Self::open_with_policy(engine, timeline, head, seeds, reflog, ReplayPolicy::Strict, ctl)
     }
 
     /// Like [`open_with`](Self::open_with), with the replay `policy` set before seeding and
@@ -267,12 +235,7 @@ impl Session {
     pub fn seed_state(&mut self, h: Hash256, state: State) -> Result<(), TimelineError> {
         let node = self.timeline.get(h).ok_or(TimelineError::UnknownNode(h))?;
         if state.hash() != node.check.state {
-            let actual = Check::of_with(
-                self.engine.registry(),
-                self.engine.services(),
-                &state,
-                &node.body.op,
-            );
+            let actual = Check::of_with(self.engine.registry(), self.engine.services(), &state, &node.body.op);
             return Err(node.check.mismatch(h, &actual));
         }
         self.store_snapshot(h, state);
@@ -285,10 +248,7 @@ impl Session {
                 t.check_ref_name(n)?;
                 Ok(t.refs().get(n).copied())
             }
-            Head::Detached(Some(h)) => t
-                .get(*h)
-                .map(|_| Some(*h))
-                .ok_or(TimelineError::UnknownNode(*h)),
+            Head::Detached(Some(h)) => t.get(*h).map(|_| Some(*h)).ok_or(TimelineError::UnknownNode(*h)),
             Head::Detached(None) => Ok(None),
         }
     }
@@ -405,21 +365,12 @@ impl Session {
             Head::Ref(n) => Some(n.clone()),
             Head::Detached(_) => None,
         };
-        self.reflog.push(ReflogEntry {
-            ref_name,
-            from,
-            to: self.at,
-            action: action.to_owned(),
-        });
+        self.reflog.push(ReflogEntry { ref_name, from, to: self.at, action: action.to_owned() });
     }
 
     /// Copy what is needed to prepare an op on another thread.
     pub fn prepare_base(&self) -> PrepareBase {
-        PrepareBase {
-            engine: self.engine.clone(),
-            state: self.state.clone(),
-            at: self.at,
-        }
+        PrepareBase { engine: self.engine.clone(), state: self.state.clone(), at: self.at }
     }
 
     /// Apply `op` to a clone of the current state without recording it.
@@ -435,28 +386,13 @@ impl Session {
             return Err(TimelineError::ForeignPrepared);
         }
         if p.base != self.at {
-            return Err(TimelineError::StaleBase {
-                expected: p.base,
-                found: self.at,
-            });
+            return Err(TimelineError::StaleBase { expected: p.base, found: self.at });
         }
         if let Head::Ref(name) = &self.head {
             self.timeline.check_ref_name(name)?;
         }
-        let check = Check::of_with(
-            self.engine.registry(),
-            self.engine.services(),
-            &p.state,
-            &p.record,
-        );
-        let h = self.timeline.insert(Node {
-            body: NodeBody {
-                parent: self.at,
-                op: p.record,
-                meta,
-            },
-            check,
-        })?;
+        let check = Check::of_with(self.engine.registry(), self.engine.services(), &p.state, &p.record);
+        let h = self.timeline.insert(Node { body: NodeBody { parent: self.at, op: p.record, meta }, check })?;
         let from = self.at;
         match self.head.clone() {
             Head::Ref(name) => self.timeline.set_ref(&name, h)?,
@@ -474,23 +410,13 @@ impl Session {
     }
 
     /// Apply an op at the current position and record it (prepare + commit).
-    pub fn apply(
-        &mut self,
-        op: &dyn Op,
-        meta: Meta,
-        ctl: &Control<'_>,
-    ) -> Result<(Hash256, Delta), TimelineError> {
+    pub fn apply(&mut self, op: &dyn Op, meta: Meta, ctl: &Control<'_>) -> Result<(Hash256, Delta), TimelineError> {
         let p = self.prepare(op, ctl)?;
         self.commit(p, meta)
     }
 
     /// Apply a stored-form op (remote clients, scripts) and record it.
-    pub fn apply_record(
-        &mut self,
-        rec: OpRecord,
-        meta: Meta,
-        ctl: &Control<'_>,
-    ) -> Result<(Hash256, Delta), TimelineError> {
+    pub fn apply_record(&mut self, rec: OpRecord, meta: Meta, ctl: &Control<'_>) -> Result<(Hash256, Delta), TimelineError> {
         let p = self.prepare_base().prepare_record(rec, ctl)?;
         self.commit(p, meta)
     }
@@ -536,11 +462,7 @@ impl Session {
         if self.at == Some(h) {
             return Some(&self.state);
         }
-        self.recent
-            .iter()
-            .find(|(k, _)| *k == h)
-            .map(|(_, s)| s)
-            .or_else(|| self.snapshots.get(&h))
+        self.recent.iter().find(|(k, _)| *k == h).map(|(_, s)| s).or_else(|| self.snapshots.get(&h))
     }
 
     /// Replay `nodes` (a chain, each the child of the previous) onto `state`, verifying every
@@ -561,33 +483,15 @@ impl Session {
             if ctl.cancel.is_cancelled() {
                 return Err(TimelineError::Cancelled);
             }
-            let node = self
-                .timeline
-                .get(*h)
-                .ok_or(TimelineError::UnknownNode(*h))?;
+            let node = self.timeline.get(*h).ok_or(TimelineError::UnknownNode(*h))?;
             ctl.progress.report(i as f32 / n.max(1) as f32, "replay");
-            let scaled = Scaled {
-                inner: ctl.progress,
-                lo: i as f32 / n as f32,
-                hi: (i + 1) as f32 / n as f32,
-            };
+            let scaled = Scaled { inner: ctl.progress, lo: i as f32 / n as f32, hi: (i + 1) as f32 / n as f32 };
             let sub = Control::new(&scaled, ctl.cancel);
             self.engine
                 .apply_record(&mut state, &node.body.op, &sub)
-                .map_err(|e| {
-                    if e.is_cancelled() {
-                        TimelineError::Cancelled
-                    } else {
-                        TimelineError::Apply(e)
-                    }
-                })?;
+                .map_err(|e| if e.is_cancelled() { TimelineError::Cancelled } else { TimelineError::Apply(e) })?;
             if state.hash() != node.check.state {
-                let actual = Check::of_with(
-                self.engine.registry(),
-                self.engine.services(),
-                &state,
-                &node.body.op,
-            );
+                let actual = Check::of_with(self.engine.registry(), self.engine.services(), &state, &node.body.op);
                 let err = node.check.mismatch(*h, &actual);
                 match self.policy {
                     ReplayPolicy::Strict => return Err(err),
@@ -603,21 +507,13 @@ impl Session {
             }
         }
         ctl.progress.report(1.0, "replay");
-        Ok(Replayed {
-            state,
-            snaps,
-            rebase,
-        })
+        Ok(Replayed { state, snaps, rebase })
     }
 
     /// Reconstruct the state at `target`, replaying from the nearest cached state (current
     /// position, recent positions, depth snapshots) or the root, verifying each node's recorded
     /// result hash. Reports progress and honours cancellation.
-    pub fn state_at(
-        &mut self,
-        target: Option<Hash256>,
-        ctl: &Control<'_>,
-    ) -> Result<State, TimelineError> {
+    pub fn state_at(&mut self, target: Option<Hash256>, ctl: &Control<'_>) -> Result<State, TimelineError> {
         let Some(target) = target else {
             return Ok(self.engine.registry().new_state());
         };
@@ -625,11 +521,7 @@ impl Session {
             return Ok(s.clone());
         }
         let path = self.timeline.path_to_root(target)?;
-        let start = path
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(i, h)| self.cached_state(*h).map(|s| (i, s.clone())));
+        let start = path.iter().enumerate().rev().find_map(|(i, h)| self.cached_state(*h).map(|s| (i, s.clone())));
         let (state, from) = match start {
             Some((i, s)) => (s, i + 1),
             None => (self.engine.registry().new_state(), 0),
@@ -653,23 +545,10 @@ impl Session {
     /// cache (no snapshots, no recent states). Ops still use the engine's derived cache; for a
     /// fully cold replay build the engine on [`DerivedCache::disabled`]. For validating
     /// snapshots and for determinism tests.
-    pub fn state_at_from_root(
-        &self,
-        h: Hash256,
-        ctl: &Control<'_>,
-    ) -> Result<State, TimelineError> {
+    pub fn state_at_from_root(&self, h: Hash256, ctl: &Control<'_>) -> Result<State, TimelineError> {
         let path = self.timeline.path_to_root(h)?;
         let mut warnings = Vec::new();
-        Ok(self
-            .replay(
-                self.engine.registry().new_state(),
-                &path,
-                0,
-                ctl,
-                false,
-                &mut warnings,
-            )?
-            .state)
+        Ok(self.replay(self.engine.registry().new_state(), &path, 0, ctl, false, &mut warnings)?.state)
     }
 
     /// Check out a revision. On error the session is unchanged.
@@ -681,11 +560,7 @@ impl Session {
                 (Head::Detached(Some(h)), Some(h))
             }
             Rev::Ref(name) => {
-                let h = *self
-                    .timeline
-                    .refs()
-                    .get(&name)
-                    .ok_or_else(|| TimelineError::UnknownRef(name.clone()))?;
+                let h = *self.timeline.refs().get(&name).ok_or_else(|| TimelineError::UnknownRef(name.clone()))?;
                 (Head::Ref(name), Some(h))
             }
         };
@@ -715,21 +590,14 @@ impl Session {
     pub fn create_branch_at(&mut self, name: &str, h: Hash256) -> Result<(), TimelineError> {
         self.check_unborn_head(name)?;
         self.timeline.create_ref(name, h)?;
-        self.reflog.push(ReflogEntry {
-            ref_name: Some(name.to_owned()),
-            from: None,
-            to: Some(h),
-            action: "branch".to_owned(),
-        });
+        self.reflog.push(ReflogEntry { ref_name: Some(name.to_owned()), from: None, to: Some(h), action: "branch".to_owned() });
         Ok(())
     }
 
     /// Reject `name` when HEAD is attached to it but the branch does not exist (unborn).
     fn check_unborn_head(&self, name: &str) -> Result<(), TimelineError> {
         match &self.head {
-            Head::Ref(n) if n == name && !self.timeline.refs().contains_key(n) => {
-                Err(TimelineError::HeadOnBranch(n.clone()))
-            }
+            Head::Ref(n) if n == name && !self.timeline.refs().contains_key(n) => Err(TimelineError::HeadOnBranch(n.clone())),
             _ => Ok(()),
         }
     }
@@ -741,12 +609,7 @@ impl Session {
             return Err(TimelineError::HeadOnBranch(name.to_owned()));
         }
         let was = self.timeline.delete_ref(name)?;
-        self.reflog.push(ReflogEntry {
-            ref_name: Some(name.to_owned()),
-            from: Some(was),
-            to: None,
-            action: "delete-branch".to_owned(),
-        });
+        self.reflog.push(ReflogEntry { ref_name: Some(name.to_owned()), from: Some(was), to: None, action: "delete-branch".to_owned() });
         Ok(())
     }
 
@@ -755,11 +618,7 @@ impl Session {
     /// unborn branch HEAD is attached to ([`TimelineError::HeadOnBranch`]). On error nothing
     /// changes.
     pub fn rename_branch(&mut self, from: &str, to: &str) -> Result<(), TimelineError> {
-        let h = *self
-            .timeline
-            .refs()
-            .get(from)
-            .ok_or_else(|| TimelineError::UnknownRef(from.to_owned()))?;
+        let h = *self.timeline.refs().get(from).ok_or_else(|| TimelineError::UnknownRef(from.to_owned()))?;
         if from == to {
             return Ok(());
         }
@@ -776,12 +635,7 @@ impl Session {
             self.head = Head::Ref(to.to_owned());
         }
         for (name, f, t) in [(from, Some(h), None), (to, None, Some(h))] {
-            self.reflog.push(ReflogEntry {
-                ref_name: Some(name.to_owned()),
-                from: f,
-                to: t,
-                action: "rename-branch".to_owned(),
-            });
+            self.reflog.push(ReflogEntry { ref_name: Some(name.to_owned()), from: f, to: t, action: "rename-branch".to_owned() });
         }
         Ok(())
     }
@@ -789,24 +643,13 @@ impl Session {
     /// Move an existing branch to `to` (git reset). If HEAD is attached to it, the session
     /// moves too. Nodes the branch no longer reaches stay in the timeline and remain
     /// checkout-able by hash.
-    pub fn reset_branch(
-        &mut self,
-        name: &str,
-        to: Hash256,
-        ctl: &Control<'_>,
-    ) -> Result<(), TimelineError> {
+    pub fn reset_branch(&mut self, name: &str, to: Hash256, ctl: &Control<'_>) -> Result<(), TimelineError> {
         if !self.timeline.refs().contains_key(name) {
             return Err(TimelineError::UnknownRef(name.to_owned()));
         }
-        self.timeline
-            .get(to)
-            .ok_or(TimelineError::UnknownNode(to))?;
+        self.timeline.get(to).ok_or(TimelineError::UnknownNode(to))?;
         let attached = self.head == Head::Ref(name.to_owned());
-        let state = if attached {
-            Some(self.state_at(Some(to), ctl)?)
-        } else {
-            None
-        };
+        let state = if attached { Some(self.state_at(Some(to), ctl)?) } else { None };
         let prev_tip = self.timeline.refs().get(name).copied();
         let at = self.at;
         self.timeline.set_ref(name, to)?;
@@ -815,12 +658,7 @@ impl Session {
             self.at = Some(to);
         }
         self.redo.clear();
-        let entry = ReflogEntry {
-            ref_name: Some(name.to_owned()),
-            from: prev_tip,
-            to: Some(to),
-            action: "reset".to_owned(),
-        };
+        let entry = ReflogEntry { ref_name: Some(name.to_owned()), from: prev_tip, to: Some(to), action: "reset".to_owned() };
         self.reflog.push(entry);
         Ok(())
     }
@@ -838,12 +676,7 @@ impl Session {
             return Err(TimelineError::NotAttached);
         };
         let tip = self.at.ok_or(TimelineError::NothingToUndo)?;
-        let parent = self
-            .timeline
-            .get(tip)
-            .ok_or(TimelineError::UnknownNode(tip))?
-            .body
-            .parent;
+        let parent = self.timeline.get(tip).ok_or(TimelineError::UnknownNode(tip))?.body.parent;
         let q = QuietControl::new();
         let state = self.state_at(parent, &q.control())?;
         match parent {
@@ -865,10 +698,7 @@ impl Session {
             return Err(TimelineError::NotAttached);
         };
         let target = *self.redo.last().ok_or(TimelineError::NothingToRedo)?;
-        let node = self
-            .timeline
-            .get(target)
-            .ok_or(TimelineError::UnknownNode(target))?;
+        let node = self.timeline.get(target).ok_or(TimelineError::UnknownNode(target))?;
         if node.body.parent != self.at {
             self.redo.clear();
             return Err(TimelineError::NothingToRedo);

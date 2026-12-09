@@ -63,18 +63,10 @@ pub struct SweepParams {
     /// The source faces; give both `source` and `target`, or neither. One face is the 1-to-1
     /// sweep; several are a many-to-many sweep over imprinted faces (each source face has a
     /// target face with the vertices its columns end at). A bare id is read as a one-item list.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "face_list"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "face_list")]
     pub source: Option<Vec<EntityId>>,
     /// The target faces (as many as source faces).
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "face_list"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "face_list")]
     pub target: Option<Vec<EntityId>>,
     /// How the target face is produced (default `auto`).
     #[serde(default)]
@@ -126,22 +118,13 @@ impl SweepParams {
     /// `source`/`target`, source and target lists of different lengths, a non-positive `shepard_power`, `layers: 0`, a non-finite
     /// `min_scaled_jacobian` (or one of at least 1), or `target_mode: "project"`.
     pub fn from_params(p: &Params) -> Result<Self, SchemeError> {
-        let bad = |reason: String| SchemeError::BadParams {
-            scheme: SchemeName::new(crate::NAME),
-            reason,
-        };
-        let value = if p.0.is_null() {
-            serde_json::Value::Object(serde_json::Map::new())
-        } else {
-            p.0.clone()
-        };
+        let bad = |reason: String| SchemeError::BadParams { scheme: SchemeName::new(crate::NAME), reason };
+        let value = if p.0.is_null() { serde_json::Value::Object(serde_json::Map::new()) } else { p.0.clone() };
         let s: SweepParams = serde_json::from_value(value).map_err(|e| bad(e.to_string()))?;
         if s.source.is_some() != s.target.is_some() {
             return Err(bad("give both `source` and `target`, or neither".into()));
         }
-        if s.source.as_ref().is_some_and(Vec::is_empty)
-            || s.target.as_ref().is_some_and(Vec::is_empty)
-        {
+        if s.source.as_ref().is_some_and(Vec::is_empty) || s.target.as_ref().is_some_and(Vec::is_empty) {
             return Err(bad("`source` and `target` need at least one face".into()));
         }
         if let (Some(a), Some(b)) = (&s.source, &s.target)
@@ -152,16 +135,10 @@ impl SweepParams {
             )));
         }
         if !(s.shepard_power.is_finite() && s.shepard_power > 0.0) {
-            return Err(bad(format!(
-                "shepard_power must be positive, got {}",
-                s.shepard_power
-            )));
+            return Err(bad(format!("shepard_power must be positive, got {}", s.shepard_power)));
         }
         if !(s.min_scaled_jacobian.is_finite() && s.min_scaled_jacobian < 1.0) {
-            return Err(bad(format!(
-                "min_scaled_jacobian must be below 1, got {}",
-                s.min_scaled_jacobian
-            )));
+            return Err(bad(format!("min_scaled_jacobian must be below 1, got {}", s.min_scaled_jacobian)));
         }
         if s.layers == Some(0) {
             return Err(bad("layers must be at least 1".into()));

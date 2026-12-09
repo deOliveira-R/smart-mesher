@@ -21,11 +21,7 @@ pub fn volume_view(topo: &dyn TopologyView, volume: EntityId) -> Result<VolumeVi
         .volume_faces(volume)
         .iter()
         .map(|&f| {
-            let side = topo
-                .boundary(volume)
-                .iter()
-                .find(|i| i.cell == f)
-                .map(|i| i.side);
+            let side = topo.boundary(volume).iter().find(|i| i.cell == f).map(|i| i.side);
             let kind = match (topo.carrier(f), side) {
                 (Carrier::Surface(sc), Some(side)) if side != Side::Both => {
                     match topo.shapes().surface_def(sc.surface) {
@@ -35,11 +31,7 @@ pub fn volume_view(topo: &dyn TopologyView, volume: EntityId) -> Result<VolumeVi
                         },
                         Some(SurfaceDef::Cylinder(c)) => {
                             // The surface normal points away from the axis; flip by the carrier sense and the volume side.
-                            let s = if sc.sense == Sense::Forward {
-                                1.0
-                            } else {
-                                -1.0
-                            } * if side == Side::Left { 1.0 } else { -1.0 };
+                            let s = if sc.sense == Sense::Forward { 1.0 } else { -1.0 } * if side == Side::Left { 1.0 } else { -1.0 };
                             FaceKind::Cylinder {
                                 origin: [c.frame.origin.x, c.frame.origin.y, c.frame.origin.z],
                                 axis: [c.frame.z.x, c.frame.z.y, c.frame.z.z],
@@ -61,12 +53,7 @@ pub fn volume_view(topo: &dyn TopologyView, volume: EntityId) -> Result<VolumeVi
                 }
             }
             let area = topo.face_moments(f).ok().map(|m| m.area);
-            FaceView {
-                id: f,
-                kind,
-                points,
-                area,
-            }
+            FaceView { id: f, kind, points, area }
         })
         .collect();
     Ok(VolumeView { id: volume, faces })
@@ -77,8 +64,5 @@ pub fn volume_view(topo: &dyn TopologyView, volume: EntityId) -> Result<VolumeVi
 /// # Errors
 /// [`DecompError::NotAVolume`], or [`DecompError::NoDecomposition`] with the reason.
 pub fn plan_cuts(topo: &dyn TopologyView, volume: EntityId) -> Result<Vec<CutStep>, DecompError> {
-    plan_cuts_view(
-        &volume_view(topo, volume)?,
-        topo.tolerance().linear.max(1e-9),
-    )
+    plan_cuts_view(&volume_view(topo, volume)?, topo.tolerance().linear.max(1e-9))
 }

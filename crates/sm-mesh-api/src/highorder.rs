@@ -93,12 +93,7 @@ pub const fn node_count(shape: CellShape, degree: u8, basis: Basis) -> Option<us
             let edges = shape.local_edges().len();
             Some(match basis {
                 Basis::Serendipity => corners + edges,
-                _ => {
-                    corners
-                        + edges
-                        + shape.local_quads().len()
-                        + matches!(shape, CellShape::Hex) as usize
-                }
+                _ => corners + edges + shape.local_quads().len() + matches!(shape, CellShape::Hex) as usize,
             })
         }
         _ => None,
@@ -111,12 +106,7 @@ pub fn node_layout(shape: CellShape, degree: u8, basis: Basis) -> Option<Vec<Nod
     let mut v = Vec::with_capacity(n);
     v.extend((0..shape.vertex_count()? as u8).map(NodeSlot::Corner));
     if degree == 2 {
-        v.extend(
-            shape
-                .local_edges()
-                .iter()
-                .map(|e| NodeSlot::Edge(e[0], e[1])),
-        );
+        v.extend(shape.local_edges().iter().map(|e| NodeSlot::Edge(e[0], e[1])));
         if basis != Basis::Serendipity {
             v.extend(shape.local_quads().iter().map(|q| NodeSlot::Face(*q)));
             if shape == CellShape::Hex {

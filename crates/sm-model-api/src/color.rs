@@ -103,7 +103,22 @@ pub fn group_member_kind_ok(id: EntityId) -> bool {
     use EntityKind::*;
     matches!(
         id.kind(),
-        TopoVertex | TopoEdge | TopoFace | TopoVolume | TopoBody | PartitionCell | PartitionFace | PartitionEdge | PartitionVertex | Color | Group | Boundary | Instance | Prototype | Lattice | Symmetry
+        TopoVertex
+            | TopoEdge
+            | TopoFace
+            | TopoVolume
+            | TopoBody
+            | PartitionCell
+            | PartitionFace
+            | PartitionEdge
+            | PartitionVertex
+            | Color
+            | Group
+            | Boundary
+            | Instance
+            | Prototype
+            | Lattice
+            | Symmetry
     )
 }
 
@@ -304,7 +319,9 @@ impl Model {
         if depth > 1024 {
             return true;
         }
-        self.groups.get(&from).is_some_and(|g| g.members.iter().filter(|m| m.kind() == EntityKind::Group).any(|m| self.group_reaches(*m, target, depth + 1)))
+        self.groups
+            .get(&from)
+            .is_some_and(|g| g.members.iter().filter(|m| m.kind() == EntityKind::Group).any(|m| self.group_reaches(*m, target, depth + 1)))
     }
 
     /// Add a named group (members: see [`group_member_kind_ok`]; model-minted members must
@@ -394,7 +411,13 @@ impl Model {
         self.groups.values()
     }
 
-    fn group_combine(&mut self, name: &str, a: EntityId, b: EntityId, f: impl Fn(&BTreeSet<EntityId>, &BTreeSet<EntityId>) -> BTreeSet<EntityId>) -> Result<EntityId> {
+    fn group_combine(
+        &mut self,
+        name: &str,
+        a: EntityId,
+        b: EntityId,
+        f: impl Fn(&BTreeSet<EntityId>, &BTreeSet<EntityId>) -> BTreeSet<EntityId>,
+    ) -> Result<EntityId> {
         for g in [a, b] {
             expect_kind(g, EntityKind::Group)?;
         }
@@ -452,7 +475,14 @@ impl Model {
         Ok(out.into_iter().collect())
     }
 
-    fn collect_entities(&self, g: EntityId, t: &dyn TopologyView, dim: Dim, stack: &mut Vec<EntityId>, out: &mut BTreeSet<EntityId>) -> Result<()> {
+    fn collect_entities(
+        &self,
+        g: EntityId,
+        t: &dyn TopologyView,
+        dim: Dim,
+        stack: &mut Vec<EntityId>,
+        out: &mut BTreeSet<EntityId>,
+    ) -> Result<()> {
         if stack.contains(&g) {
             return Err(ModelError::Cycle(g));
         }
@@ -510,7 +540,14 @@ impl Model {
         Ok(out.into_iter().collect())
     }
 
-    fn collect_group(&self, g: EntityId, t: &dyn TopologyView, vols: bool, stack: &mut Vec<EntityId>, out: &mut BTreeSet<EntityId>) -> Result<()> {
+    fn collect_group(
+        &self,
+        g: EntityId,
+        t: &dyn TopologyView,
+        vols: bool,
+        stack: &mut Vec<EntityId>,
+        out: &mut BTreeSet<EntityId>,
+    ) -> Result<()> {
         if stack.contains(&g) {
             return Err(ModelError::Cycle(g));
         }

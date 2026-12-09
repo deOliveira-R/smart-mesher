@@ -83,7 +83,10 @@ impl PrintError {
     #[must_use]
     pub fn at_node(mut self, n: Hash256) -> Self {
         match &mut self {
-            Self::BareReference { node, .. } | Self::RoundTrip { node, .. } | Self::Unprintable { node, .. } | Self::UnknownOp { node, .. } => {
+            Self::BareReference { node, .. }
+            | Self::RoundTrip { node, .. }
+            | Self::Unprintable { node, .. }
+            | Self::UnknownOp { node, .. } => {
                 node.get_or_insert(n);
             }
         }
@@ -176,7 +179,8 @@ impl<'r> Printer<'r> {
                 Ok(v) => return Err(bad(&format!("member {i} (`{}`) is version {}, the registry has {v}", m.name, m.version))),
                 Err(_) => return Err(PrintError::UnknownOp { node: None, name: m.name.clone() }),
             }
-            let (text, refs, n) = self.print_call(m, style, normalize, Some((ordinal, i))).map_err(|e| prefix_path(e, &format!("ops[{i}].")))?;
+            let (text, refs, n) =
+                self.print_call(m, style, normalize, Some((ordinal, i))).map_err(|e| prefix_path(e, &format!("ops[{i}].")))?;
             referenced.extend(refs.into_iter().filter(|r| *r < i));
             texts.push(text);
             notes.extend(n);
@@ -192,7 +196,8 @@ impl<'r> Printer<'r> {
         out.push('}');
         // The whole block must still be one batch statement of the right size.
         let parsed = parse_with(0, &out, big_limits());
-        let ok = !parsed.has_errors() && matches!(parsed.script.stmts.as_slice(), [s] if matches!(&s.kind, StmtKind::Batch(b) if b.stmts.len() == members.len()));
+        let ok = !parsed.has_errors()
+            && matches!(parsed.script.stmts.as_slice(), [s] if matches!(&s.kind, StmtKind::Batch(b) if b.stmts.len() == members.len()));
         if !ok {
             return Err(PrintError::RoundTrip { node: None, path: "ops".into() });
         }
@@ -200,9 +205,19 @@ impl<'r> Printer<'r> {
     }
 
     /// One call statement (a top-level op or a batch member), Readable with a Raw fallback.
-    fn print_call(&mut self, rec: &OpRecord, style: Style, normalize: bool, member: Option<(usize, usize)>) -> Result<(String, BTreeSet<usize>, Vec<PrintNote>), PrintError> {
+    fn print_call(
+        &mut self,
+        rec: &OpRecord,
+        style: Style,
+        normalize: bool,
+        member: Option<(usize, usize)>,
+    ) -> Result<(String, BTreeSet<usize>, Vec<PrintNote>), PrintError> {
         if !rec.name.contains('.') {
-            return Err(PrintError::Unprintable { node: None, path: String::new(), reason: format!("`{}` is not a dotted op name", rec.name) });
+            return Err(PrintError::Unprintable {
+                node: None,
+                path: String::new(),
+                reason: format!("`{}` is not a dotted op name", rec.name),
+            });
         }
         let Some((doc, order)) = self.doc(&rec.name).map(|(d, o)| (d.clone(), o.clone())) else {
             return Err(PrintError::UnknownOp { node: None, name: rec.name.clone() });
@@ -484,7 +499,9 @@ fn render_string(s: &str, id_pos: bool, cx: &mut Rcx, path: &str, array_elem: bo
             if idx >= member {
                 return Err(unprintable(path, format!("the reference `{s}` does not name an earlier member")));
             }
-            if !role.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') || !role.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            if !role.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                || !role.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            {
                 return Err(unprintable(path, format!("the role `{role}` is not an identifier")));
             }
             cx.refs.insert(idx);

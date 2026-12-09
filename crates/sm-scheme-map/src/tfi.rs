@@ -45,11 +45,7 @@ pub fn chord_fractions<const D: usize>(line: &[[f64; D]]) -> Vec<f64> {
     let n = line.len();
     let mut acc = vec![0.0; n];
     for q in 1..n {
-        let s: f64 = line[q]
-            .iter()
-            .zip(&line[q - 1])
-            .map(|(a, b)| (a - b) * (a - b))
-            .sum();
+        let s: f64 = line[q].iter().zip(&line[q - 1]).map(|(a, b)| (a - b) * (a - b)).sum();
         acc[q] = acc[q - 1] + s.sqrt();
     }
     let total = acc.last().copied().unwrap_or(0.0);
@@ -81,18 +77,8 @@ pub struct Weights {
 
 impl Weights {
     /// Chord-length fractions of four boundary lines (in whatever space the caller measures).
-    pub fn from_lines<const D: usize>(
-        bottom: &[[f64; D]],
-        top: &[[f64; D]],
-        left: &[[f64; D]],
-        right: &[[f64; D]],
-    ) -> Self {
-        Self {
-            bottom: chord_fractions(bottom),
-            top: chord_fractions(top),
-            left: chord_fractions(left),
-            right: chord_fractions(right),
-        }
+    pub fn from_lines<const D: usize>(bottom: &[[f64; D]], top: &[[f64; D]], left: &[[f64; D]], right: &[[f64; D]]) -> Self {
+        Self { bottom: chord_fractions(bottom), top: chord_fractions(top), left: chord_fractions(left), right: chord_fractions(right) }
     }
 }
 
@@ -110,12 +96,7 @@ pub fn coons<const D: usize>(
     w: &Weights,
 ) -> Result<Vec<[f64; D]>, TfiError> {
     let (ni, nj) = (bottom.len(), left.len());
-    let shape = || TfiError::Shape {
-        bottom: bottom.len(),
-        top: top.len(),
-        left: left.len(),
-        right: right.len(),
-    };
+    let shape = || TfiError::Shape { bottom: bottom.len(), top: top.len(), left: left.len(), right: right.len() };
     if ni < 2 || nj < 2 || top.len() != ni || right.len() != nj {
         return Err(shape());
     }
@@ -132,10 +113,7 @@ pub fn coons<const D: usize>(
             for d in 0..D {
                 let edges = (1.0 - v) * bottom[i][d] + v * top[i][d];
                 let sides = (1.0 - u) * left[j][d] + u * right[j][d];
-                let corners = (1.0 - u) * (1.0 - v) * p00[d]
-                    + u * (1.0 - v) * p10[d]
-                    + (1.0 - u) * v * p01[d]
-                    + u * v * p11[d];
+                let corners = (1.0 - u) * (1.0 - v) * p00[d] + u * (1.0 - v) * p10[d] + (1.0 - u) * v * p01[d] + u * v * p11[d];
                 p[d] = edges + sides - corners;
             }
             out.push(p);
@@ -163,21 +141,12 @@ mod tests {
     fn bilinear_corners_for_uniform_straight_sides() {
         // Trapezoid corners: (0,0) (10,0) (2,6) (8,6).
         let (ni, nj) = (6usize, 4usize);
-        let lerp =
-            |a: [f64; 2], b: [f64; 2], t: f64| [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+        let lerp = |a: [f64; 2], b: [f64; 2], t: f64| [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
         let c = [[0.0, 0.0], [10.0, 0.0], [2.0, 6.0], [8.0, 6.0]];
-        let bottom: Vec<_> = (0..ni)
-            .map(|i| lerp(c[0], c[1], i as f64 / (ni - 1) as f64))
-            .collect();
-        let top: Vec<_> = (0..ni)
-            .map(|i| lerp(c[2], c[3], i as f64 / (ni - 1) as f64))
-            .collect();
-        let left: Vec<_> = (0..nj)
-            .map(|j| lerp(c[0], c[2], j as f64 / (nj - 1) as f64))
-            .collect();
-        let right: Vec<_> = (0..nj)
-            .map(|j| lerp(c[1], c[3], j as f64 / (nj - 1) as f64))
-            .collect();
+        let bottom: Vec<_> = (0..ni).map(|i| lerp(c[0], c[1], i as f64 / (ni - 1) as f64)).collect();
+        let top: Vec<_> = (0..ni).map(|i| lerp(c[2], c[3], i as f64 / (ni - 1) as f64)).collect();
+        let left: Vec<_> = (0..nj).map(|j| lerp(c[0], c[2], j as f64 / (nj - 1) as f64)).collect();
+        let right: Vec<_> = (0..nj).map(|j| lerp(c[1], c[3], j as f64 / (nj - 1) as f64)).collect();
         let w = Weights::from_lines(&bottom, &top, &left, &right);
         let inner = coons(&bottom, &top, &left, &right, &w).expect("coons");
         assert_eq!(inner.len(), (ni - 2) * (nj - 2));
@@ -205,10 +174,7 @@ mod tests {
         for j in 1..3 {
             for i in 1..4 {
                 let p = inner[(j - 1) * 3 + (i - 1)];
-                assert!(
-                    (p[0] - xs[i]).abs() < 1e-15 && (p[1] - j as f64 / 3.0).abs() < 1e-15,
-                    "{p:?}"
-                );
+                assert!((p[0] - xs[i]).abs() < 1e-15 && (p[1] - j as f64 / 3.0).abs() < 1e-15, "{p:?}");
             }
         }
     }

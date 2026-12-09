@@ -1,9 +1,9 @@
 //! W0f gaps4: extrusion maps (base mesh x layers) and the unfold deck check.
 
 mod common;
+use common::shim::{ReferenceBuilder, ReferenceCatalog, ReferenceMesh, hex_block};
 use common::*;
 use sm_core::{EntityKind, Point3, Transform, Vector3};
-use common::shim::{ReferenceBuilder, ReferenceCatalog, ReferenceMesh, hex_block};
 use sm_mesh_api::*;
 
 /// Two unit quads `[0,2] x [0,1]` in the plane `z = 0`, classified like a CAD sheet.

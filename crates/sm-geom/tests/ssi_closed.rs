@@ -4,7 +4,10 @@
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 use sm_core::{Point3, Vector3};
 use sm_geom::{CurveGeometry, IntersectionCurve, SsiOptions, SsiResult, intersect_surfaces};
-use sm_geom_api::{Circle, Cone, CurveDef, Cylinder, EllipticCylinder, Frame, ImplicitSurface, Interval, ModelTolerance, Plane, Quadric, Sphere, SurfaceDef, Torus};
+use sm_geom_api::{
+    Circle, Cone, CurveDef, Cylinder, EllipticCylinder, Frame, ImplicitSurface, Interval, ModelTolerance, Plane, Quadric, Sphere,
+    SurfaceDef, Torus,
+};
 
 fn world() -> Frame {
     Frame::at(Point3::new(0.0, 0.0, 0.0))
@@ -151,7 +154,9 @@ fn plane_cone_all_conics() {
     // Ellipse: plane z = 2 (circle).
     let p = plane(Point3::new(0.0, 0.0, 2.0), Vector3::new(0.0, 0.0, 1.0));
     let cs = curves(intersect_surfaces(&p, &cone, &w).unwrap());
-    assert!(matches!(&cs[0].geometry, CurveGeometry::Analytic { curve: CurveDef::Circle(c), .. } if (c.radius - 2.0 * h.tan()).abs() < 1e-12));
+    assert!(
+        matches!(&cs[0].geometry, CurveGeometry::Analytic { curve: CurveDef::Circle(c), .. } if (c.radius - 2.0 * h.tan()).abs() < 1e-12)
+    );
     // Same plane below the apex hits only the other nappe: empty for the parametric cone.
     let below = plane(Point3::new(0.0, 0.0, -2.0), Vector3::new(0.0, 0.0, 1.0));
     assert_eq!(intersect_surfaces(&below, &cone, &w).unwrap(), SsiResult::Empty);
@@ -216,14 +221,19 @@ fn plane_torus_symmetric_cuts_and_sphere_sphere_and_quadrics() {
     let a = SurfaceDef::Sphere(Sphere::new(world(), 2.0).unwrap());
     let b = SurfaceDef::Sphere(Sphere::new(Frame::at(Point3::new(2.0, 0.0, 0.0)), 2.0).unwrap());
     let cs = curves(intersect_surfaces(&a, &b, &opts()).unwrap());
-    assert!(matches!(&cs[0].geometry, CurveGeometry::Analytic { curve: CurveDef::Circle(c), .. } if (c.radius - 3.0f64.sqrt()).abs() < 1e-13 && (c.frame.origin.x - 1.0).abs() < 1e-13));
+    assert!(
+        matches!(&cs[0].geometry, CurveGeometry::Analytic { curve: CurveDef::Circle(c), .. } if (c.radius - 3.0f64.sqrt()).abs() < 1e-13 && (c.frame.origin.x - 1.0).abs() < 1e-13)
+    );
     assert_on_both(&cs, &a, &b, 1e-12);
     // Elliptic cylinder and a general quadric (ellipsoid) against planes.
     let ec = SurfaceDef::EllipticCylinder(EllipticCylinder::new(world(), 2.0, 1.0).unwrap());
     let p = plane(Point3::new(0.0, 0.0, 0.3), Vector3::new(0.0, 0.0, 1.0));
     let cs = curves(intersect_surfaces(&p, &ec, &opts()).unwrap());
-    assert!(matches!(&cs[0].geometry, CurveGeometry::Analytic { curve: CurveDef::Ellipse(e), .. } if (e.a.max(e.b) - 2.0).abs() < 1e-12 && (e.a.min(e.b) - 1.0).abs() < 1e-12));
-    let ellipsoid = SurfaceDef::Implicit(sm_geom_api::ImplicitDef::Quadric(Quadric::from_local(&world(), [0.25, 1.0, 4.0], [0.0; 3], -1.0)));
+    assert!(
+        matches!(&cs[0].geometry, CurveGeometry::Analytic { curve: CurveDef::Ellipse(e), .. } if (e.a.max(e.b) - 2.0).abs() < 1e-12 && (e.a.min(e.b) - 1.0).abs() < 1e-12)
+    );
+    let ellipsoid =
+        SurfaceDef::Implicit(sm_geom_api::ImplicitDef::Quadric(Quadric::from_local(&world(), [0.25, 1.0, 4.0], [0.0; 3], -1.0)));
     let p = plane(Point3::new(0.0, 0.0, 0.2), Vector3::new(0.2, 0.1, 1.0));
     let cs = curves(intersect_surfaces(&p, &ellipsoid, &opts()).unwrap());
     assert_on_both(&cs, &p, &ellipsoid, 1e-10);

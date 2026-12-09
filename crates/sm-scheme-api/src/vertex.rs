@@ -23,12 +23,7 @@ pub enum VertexType {
 
 impl VertexType {
     /// All types in angle order.
-    pub const ALL: [VertexType; 4] = [
-        VertexType::End,
-        VertexType::Side,
-        VertexType::Corner,
-        VertexType::Reversal,
-    ];
+    pub const ALL: [VertexType; 4] = [VertexType::End, VertexType::Side, VertexType::Corner, VertexType::Reversal];
 
     /// Number of quadrilaterals meeting at the corner inside the face.
     pub const fn element_count(self) -> u32 {
@@ -101,18 +96,8 @@ pub struct CornerAssignment {
 
 impl CornerAssignment {
     /// A solved corner type.
-    pub const fn new(
-        corner: CornerKey,
-        vertex_type: VertexType,
-        firmness: Firmness,
-        angle: f64,
-    ) -> Self {
-        Self {
-            corner,
-            vertex_type,
-            firmness,
-            angle,
-        }
+    pub const fn new(corner: CornerKey, vertex_type: VertexType, firmness: Firmness, angle: f64) -> Self {
+        Self { corner, vertex_type, firmness, angle }
     }
 }
 
@@ -195,17 +180,7 @@ pub struct FaceLayout {
 
 impl FaceLayout {
     /// Construct (the type is `#[non_exhaustive]`; a [`crate::CornerPicker`] returns this).
-    pub fn new(
-        face: sm_core::EntityId,
-        rule: VertexRule,
-        corners: Vec<CornerAssignment>,
-        sides: Vec<LogicalSide>,
-    ) -> Self {
-        Self {
-            face,
-            rule,
-            corners,
-            sides,
-        }
+    pub fn new(face: sm_core::EntityId, rule: VertexRule, corners: Vec<CornerAssignment>, sides: Vec<LogicalSide>) -> Self {
+        Self { face, rule, corners, sides }
     }
 }

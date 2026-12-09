@@ -8,20 +8,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
 use sm_geom_api::{CurveDef, Frame, Interval, Line, Plane as GPlane, SurfaceDef};
-use sm_layer_api::{
-    CoreLayers, LayerError, LayerResultExt, ModelLayer, TopoHost, commit_topology,
-    model_overlay_txn, topo_txn,
-};
+use sm_layer_api::{CoreLayers, LayerError, LayerResultExt, ModelLayer, TopoHost, commit_topology, model_overlay_txn, topo_txn};
 use sm_model_api::{Model, PieceRef, Plane};
-use sm_op_api::{
-    ApplyCtx, DerivedCache, Engine, Layer, Meta, Op, OpError, QuietControl, Registry, Services,
-    Session, TypedOp,
-};
+use sm_op_api::{ApplyCtx, DerivedCache, Engine, Layer, Meta, Op, OpError, QuietControl, Registry, Services, Session, TypedOp};
 use sm_topo_api::fixtures::{brick, with_op};
-use sm_topo_api::{
-    CellComplex, CoedgeSpec, CurveCarrier, Dim, OpId, Overlay, Sense, SurfaceCarrier,
-    TopologyEdit, TopologyView,
-};
+use sm_topo_api::{CellComplex, CoedgeSpec, CurveCarrier, Dim, OpId, Overlay, Sense, SurfaceCarrier, TopologyEdit, TopologyView};
 
 /// Two coplanar unit squares sharing one edge. Returns the host and the two faces.
 fn strip() -> (CellComplex, [EntityId; 2]) {
@@ -36,35 +27,17 @@ fn make_strip(t: &mut dyn TopologyEdit) -> [EntityId; 2] {
     let v: Vec<EntityId> = p.iter().map(|q| t.make_vertex(*q).unwrap()).collect();
     let edge = |t: &mut dyn TopologyEdit, a: usize, b: usize| {
         let d = p[b] - p[a];
-        let curve = t
-            .shapes_mut()
-            .unwrap()
-            .add_curve(CurveDef::Line(Line::new(p[a], d).unwrap()))
-            .unwrap();
-        t.make_edge(
-            v[a],
-            v[b],
-            Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }),
-        )
-        .unwrap()
+        let curve = t.shapes_mut().unwrap().add_curve(CurveDef::Line(Line::new(p[a], d).unwrap())).unwrap();
+        t.make_edge(v[a], v[b], Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward })).unwrap()
     };
     let (e01, e12, e23, e30) = (edge(t, 0, 1), edge(t, 1, 2), edge(t, 2, 3), edge(t, 3, 0));
     let (e14, e45, e52) = (edge(t, 1, 4), edge(t, 4, 5), edge(t, 5, 2));
-    let c = |e: EntityId, fwd: bool| CoedgeSpec {
-        edge: e,
-        sense: if fwd { Sense::Forward } else { Sense::Reversed },
-    };
-    let plane = SurfaceDef::Plane(GPlane {
-        frame: Frame::from_z(pt(0.0, 0.0), Vector3::new(0.0, 0.0, 1.0)).unwrap(),
-    });
+    let c = |e: EntityId, fwd: bool| CoedgeSpec { edge: e, sense: if fwd { Sense::Forward } else { Sense::Reversed } };
+    let plane = SurfaceDef::Plane(GPlane { frame: Frame::from_z(pt(0.0, 0.0), Vector3::new(0.0, 0.0, 1.0)).unwrap() });
     let surf = t.shapes_mut().unwrap().add_surface(plane).unwrap();
     let sc = Some(SurfaceCarrier { surface: surf, sense: Sense::Forward });
-    let f1 = t
-        .make_face(&[&[c(e01, true), c(e12, true), c(e23, true), c(e30, true)]], sc)
-        .unwrap();
-    let f2 = t
-        .make_face(&[&[c(e14, true), c(e45, true), c(e52, true), c(e12, false)]], sc)
-        .unwrap();
+    let f1 = t.make_face(&[&[c(e01, true), c(e12, true), c(e23, true), c(e30, true)]], sc).unwrap();
+    let f2 = t.make_face(&[&[c(e14, true), c(e45, true), c(e52, true), c(e12, false)]], sc).unwrap();
     [f1, f2]
 }
 
@@ -162,9 +135,7 @@ struct MakeBrick {}
 impl TypedOp for MakeBrick {
     const NAME: &'static str = "test.make_brick";
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
-        let (ids, txn) = topo_txn(ctx, |topo, _| {
-            brick(topo, Point3::new(0.0, 0.0, 0.0), [2.0, 1.0, 1.0]).or_op()
-        })?;
+        let (ids, txn) = topo_txn(ctx, |topo, _| brick(topo, Point3::new(0.0, 0.0, 0.0), [2.0, 1.0, 1.0]).or_op())?;
         commit_topology(ctx, &txn, &[("volume", &[ids.volume]), ("faces", &ids.faces)])
     }
 }
@@ -179,10 +150,7 @@ impl TypedOp for Composite {
     const NAME: &'static str = "test.composite";
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let layer = ctx.layer_mut::<ModelLayer>()?;
-        layer
-            .overlay_mut(|ov| ov.composite_faces(&self.faces))
-            .map(|_| ())
-            .or_op()
+        layer.overlay_mut(|ov| ov.composite_faces(&self.faces)).map(|_| ()).or_op()
     }
 }
 
@@ -193,9 +161,7 @@ struct AddVertex {}
 impl TypedOp for AddVertex {
     const NAME: &'static str = "test.add_vertex";
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
-        let (v, txn) = topo_txn(ctx, |topo, _| {
-            topo.make_vertex(Point3::new(9.0, 9.0, 9.0)).or_op()
-        })?;
+        let (v, txn) = topo_txn(ctx, |topo, _| topo.make_vertex(Point3::new(9.0, 9.0, 9.0)).or_op())?;
         commit_topology(ctx, &txn, &[("vertex", &[v])])
     }
 }
@@ -224,14 +190,10 @@ struct SplitRealized {
 impl TypedOp for SplitRealized {
     const NAME: &'static str = "test.split_realized";
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
-        let plane = Plane::new(Vector3::new(1.0, 0.0, 0.0), self.x)
-            .map_err(|e| OpError::Invalid(e.to_string()))?;
+        let plane = Plane::new(Vector3::new(1.0, 0.0, 0.0), self.x).map_err(|e| OpError::Invalid(e.to_string()))?;
         model_overlay_txn(
             ctx,
-            |m, ov| {
-                m.split_realized(PieceRef::Whole(self.volume), plane, ov)
-                    .map_err(|e| OpError::Failed(e.to_string()))
-            },
+            |m, ov| m.split_realized(PieceRef::Whole(self.volume), plane, ov).map_err(|e| OpError::Failed(e.to_string())),
             |kids, _| vec![("pieces", kids.to_vec())],
         )
         .map(|_| ())
@@ -247,15 +209,8 @@ struct UnsplitRealized {
 impl TypedOp for UnsplitRealized {
     const NAME: &'static str = "test.unsplit_realized";
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
-        model_overlay_txn(
-            ctx,
-            |m, ov| {
-                m.unsplit_realized(self.piece, ov)
-                    .map_err(|e| OpError::Failed(e.to_string()))
-            },
-            |_, _| vec![],
-        )
-        .map(|_| ())
+        model_overlay_txn(ctx, |m, ov| m.unsplit_realized(self.piece, ov).map_err(|e| OpError::Failed(e.to_string())), |_, _| vec![])
+            .map(|_| ())
     }
 }
 
@@ -269,8 +224,7 @@ fn session() -> Session {
     reg.register::<KillFace>().unwrap();
     reg.register::<SplitRealized>().unwrap();
     reg.register::<UnsplitRealized>().unwrap();
-    let engine =
-        Engine::new(Arc::new(reg), Services::new(), Arc::new(DerivedCache::default())).unwrap();
+    let engine = Engine::new(Arc::new(reg), Services::new(), Arc::new(DerivedCache::default())).unwrap();
     Session::new(engine)
 }
 
@@ -358,8 +312,7 @@ fn an_unsplit_realized_retires_every_virtual_id_the_overlay_dropped() {
     let kid = l.overlay().unwrap().cells(Dim::Volume)[0];
     let cut = l.model().decomposition().split_of(PieceRef::Whole(vol)).unwrap().cut;
     let cc = l.model().decomposition().cut_cells(cut).unwrap().clone();
-    let mut ids: Vec<EntityId> =
-        cc.faces.iter().chain(&cc.edges).chain(&cc.vertices).copied().collect();
+    let mut ids: Vec<EntityId> = cc.faces.iter().chain(&cc.edges).chain(&cc.vertices).copied().collect();
     ids.extend(cc.split_faces.iter().flat_map(|(_, h)| h.iter().copied()));
     ids.extend(cc.split_edges.iter().flat_map(|(_, v, h)| std::iter::once(*v).chain(h.iter().copied())));
     ids.extend(l.overlay().unwrap().cells(Dim::Volume).iter().copied());

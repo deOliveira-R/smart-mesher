@@ -11,11 +11,13 @@ use sm_quality::{Metric, Options, compute};
 use sm_scheme_api::stubs::{brick_setup, registry};
 use sm_scheme_api::{
     Applicability, Caps, Driver, Executor, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, Meshed, PlanCtx, ReferenceCornerPicker,
-    ReferenceIntervalSolver, ScopedThreads, Scheme, SchemeChoice, SchemeDim, SchemeError, SchemeRegistry, Selection, Sequential, SizingSpec,
-    Target, WholeFaces,
+    ReferenceIntervalSolver, Scheme, SchemeChoice, SchemeDim, SchemeError, SchemeRegistry, ScopedThreads, Selection, Sequential,
+    SizingSpec, Target, WholeFaces,
 };
 use sm_topo_api::fixtures::{BrickIds, cylinder, with_op};
-use sm_topo_api::{CellComplex, CoedgeSpec, CurveCarrier, FaceUseSpec, OpId, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopologyEdit};
+use sm_topo_api::{
+    CellComplex, CoedgeSpec, CurveCarrier, FaceUseSpec, OpId, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopologyEdit,
+};
 
 type Out = Meshed<ReferenceMesh>;
 
@@ -172,7 +174,11 @@ fn build_hex(p: [Point3; 8], vorder: [usize; 8], eorder: [usize; 12], forder: [u
             let d = sub3(p[b], p[a]);
             let u = d * (1.0 / d.norm());
             let curve = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(p[a], u)?))?;
-            edges[e] = Some(t.make_edge(corners[a], corners[b], Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }))?);
+            edges[e] = Some(t.make_edge(
+                corners[a],
+                corners[b],
+                Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }),
+            )?);
         }
         let edges: [EntityId; 12] = edges.map(|e| e.expect("edge"));
         let coedge = |a: usize, b: usize| -> CoedgeSpec {
@@ -240,7 +246,9 @@ fn parallelepiped_is_affine_exact() {
     }
     let got = coords(m);
     assert_eq!(got.len(), want.len());
-    let near = |p: &[f64; 3], set: &[[f64; 3]]| set.iter().map(|q| (0..3).map(|d| (p[d] - q[d]).abs()).fold(0.0, f64::max)).fold(f64::INFINITY, f64::min);
+    let near = |p: &[f64; 3], set: &[[f64; 3]]| {
+        set.iter().map(|q| (0..3).map(|d| (p[d] - q[d]).abs()).fold(0.0, f64::max)).fold(f64::INFINITY, f64::min)
+    };
     for p in &got {
         assert!(near(p, &want) < 1e-12, "node {p:?} is off the affine lattice by {}", near(p, &want));
     }
@@ -329,7 +337,10 @@ fn sequential_and_scoped_threads_are_bit_identical() {
     let a = mesh_with(&topo, &model, &intent, ids.volume, &Sequential).expect("seq");
     let b = mesh_with(&topo, &model, &intent, ids.volume, &ScopedThreads(4)).expect("par");
     assert_eq!(a.finished.mesh, b.finished.mesh);
-    assert_eq!(a.patches.nodes().map(|(k, p, _)| (k, p.x.to_bits(), p.y.to_bits(), p.z.to_bits())).collect::<Vec<_>>(), b.patches.nodes().map(|(k, p, _)| (k, p.x.to_bits(), p.y.to_bits(), p.z.to_bits())).collect::<Vec<_>>());
+    assert_eq!(
+        a.patches.nodes().map(|(k, p, _)| (k, p.x.to_bits(), p.y.to_bits(), p.z.to_bits())).collect::<Vec<_>>(),
+        b.patches.nodes().map(|(k, p, _)| (k, p.x.to_bits(), p.y.to_bits(), p.z.to_bits())).collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -512,7 +523,11 @@ fn bipyramid() -> (CellComplex, EntityId) {
             let d = p[*b] - p[*a];
             let u = d * (1.0 / d.norm());
             let curve = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(p[*a], u)?))?;
-            edges.push(t.make_edge(v[*a], v[*b], Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }))?);
+            edges.push(t.make_edge(
+                v[*a],
+                v[*b],
+                Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }),
+            )?);
         }
         let coedge = |a: usize, b: usize| -> CoedgeSpec {
             match pairs.iter().position(|e| *e == (a, b)) {

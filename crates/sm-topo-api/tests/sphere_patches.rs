@@ -116,7 +116,10 @@ fn sphere_band_between_latitudes_is_analytic() {
         let e1 = t.make_edge(p1, p1, carrier(c1, full))?;
         let es = t.make_edge(p0, p1, carrier(mer, arc))?;
         let surface = t.shapes_mut()?.add_surface(SurfaceDef::Sphere(sm_geom_api::Sphere::new(Frame::at(o), r)?))?;
-        let band = t.make_face(&[&[cs(e0, Sense::Forward), cs(es, Sense::Forward), cs(e1, Sense::Reversed), cs(es, Sense::Reversed)]], fwd(surface))?;
+        let band = t.make_face(
+            &[&[cs(e0, Sense::Forward), cs(es, Sense::Forward), cs(e1, Sense::Reversed), cs(es, Sense::Reversed)]],
+            fwd(surface),
+        )?;
         let key = |edge, side| CoedgeKey { face: band, edge, side };
         t.set_pcurve(key(e0, Side::Left), Some(line2((0.0, v0), (1.0, 0.0), full)))?;
         t.set_pcurve(key(es, Side::Left), Some(line2((TAU, 0.0), (0.0, 1.0), arc)))?;

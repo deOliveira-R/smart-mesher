@@ -32,7 +32,10 @@ fn a1_laplacian_restores_the_perturbed_hex_lattice() {
         let dev = max_dev(&o.points, &p.exact);
         assert!(dev <= 1e-9 * p.h, "{sched:?}: deviation {dev:e} (h = {})", p.h);
         assert_vertices_bit_identical(&p, &o.points, &start);
-        eprintln!("a1 {sched:?}: iterations {} dev {dev:e} rej_guard {} rej_geom {}", o.report.iterations_run, o.report.rejected_guard, o.report.rejected_geometry);
+        eprintln!(
+            "a1 {sched:?}: iterations {} dev {dev:e} rej_guard {} rej_geom {}",
+            o.report.iterations_run, o.report.rejected_guard, o.report.rejected_geometry
+        );
     }
 }
 

@@ -124,10 +124,8 @@ pub fn read_bytes(p: &Path) -> R<Vec<u8>> {
 /// Copy a directory tree (files and directories only).
 pub fn copy_dir(from: &Path, to: &Path) -> R<()> {
     std::fs::create_dir_all(to).map_err(|x| format!("{}: {x}", to.display()))?;
-    let mut entries: Vec<_> = std::fs::read_dir(from)
-        .map_err(|x| format!("{}: {x}", from.display()))?
-        .collect::<Result<_, _>>()
-        .map_err(e)?;
+    let mut entries: Vec<_> =
+        std::fs::read_dir(from).map_err(|x| format!("{}: {x}", from.display()))?.collect::<Result<_, _>>().map_err(e)?;
     entries.sort_by_key(std::fs::DirEntry::file_name);
     for d in entries {
         let p = d.path();
@@ -244,20 +242,12 @@ pub fn hash_of(v: &Value, what: &str) -> R<String> {
 
 /// `layers` of a `HashResult` as name -> hex.
 pub fn layers_of(v: &Value) -> R<BTreeMap<String, String>> {
-    v["layers"]
-        .as_object()
-        .ok_or_else(|| format!("no `layers` in {v}"))?
-        .iter()
-        .map(|(k, h)| Ok((k.clone(), hash_of(h, k)?)))
-        .collect()
+    v["layers"].as_object().ok_or_else(|| format!("no `layers` in {v}"))?.iter().map(|(k, h)| Ok((k.clone(), hash_of(h, k)?))).collect()
 }
 
 /// `print "<key>", value...` lines of a script output, as key -> rest.
 pub fn printed(output: &str) -> BTreeMap<String, String> {
-    output
-        .lines()
-        .filter_map(|l| l.split_once(' ').map(|(k, v)| (k.to_owned(), v.trim().to_owned())))
-        .collect()
+    output.lines().filter_map(|l| l.split_once(' ').map(|(k, v)| (k.to_owned(), v.trim().to_owned()))).collect()
 }
 
 // ------------------------------------------------------------------ MCP

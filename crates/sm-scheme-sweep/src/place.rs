@@ -6,6 +6,7 @@ use crate::fit::fit_affine;
 use crate::params::Placement;
 use rayon::prelude::*;
 use sm_core::{Point3, Transform, Vector3};
+use sm_fmath::FMath;
 use sm_scheme_api::NodeKey;
 
 /// Interior nodes (or layers) at which the placement switches to rayon. Output does not depend
@@ -51,11 +52,7 @@ pub struct PlaceOptions {
 
 impl Default for PlaceOptions {
     fn default() -> Self {
-        Self {
-            placement: Placement::Auto,
-            shepard_power: 3.0,
-            support: 16,
-        }
+        Self { placement: Placement::Auto, shepard_power: 3.0, support: 16 }
     }
 }
 
@@ -120,9 +117,7 @@ impl Grid {
             1.0
         } else {
             let vol: f64 = live.iter().product();
-            (vol / target_cells)
-                .powf(1.0 / live.len() as f64)
-                .max(1e-300)
+            (vol / target_cells).fm_powf(1.0 / live.len() as f64).max(1e-300)
         };
         let mut dims = [1usize; 3];
         for a in 0..3 {
@@ -130,13 +125,7 @@ impl Grid {
                 dims[a] = ((ext[a] / h).floor() as usize + 1).min(1 << 12);
             }
         }
-        let mut g = Grid {
-            lo,
-            h,
-            dims,
-            start: vec![0; dims[0] * dims[1] * dims[2] + 1],
-            items: vec![0; pts.len()],
-        };
+        let mut g = Grid { lo, h, dims, start: vec![0; dims[0] * dims[1] * dims[2] + 1], items: vec![0; pts.len()] };
         let cell: Vec<usize> = pts.iter().map(|p| g.cell_of(*p)).collect();
         for c in &cell {
             g.start[*c + 1] += 1;
@@ -156,11 +145,7 @@ impl Grid {
         let mut c = [0usize; 3];
         for (a, v) in [p.x, p.y, p.z].into_iter().enumerate() {
             let q = ((v - self.lo[a]) / self.h).floor();
-            c[a] = if q.is_finite() && q > 0.0 {
-                (q as usize).min(self.dims[a] - 1)
-            } else {
-                0
-            };
+            c[a] = if q.is_finite() && q > 0.0 { (q as usize).min(self.dims[a] - 1) } else { 0 };
         }
         c
     }
@@ -185,20 +170,14 @@ impl Grid {
             for z in rng(2) {
                 for y in rng(1) {
                     for xx in rng(0) {
-                        let d = (xx - c[0] as isize)
-                            .abs()
-                            .max((y - c[1] as isize).abs())
-                            .max((z - c[2] as isize).abs());
+                        let d = (xx - c[0] as isize).abs().max((y - c[1] as isize).abs()).max((z - c[2] as isize).abs());
                         if d != ri {
                             continue;
                         }
-                        let ci =
-                            (z as usize * self.dims[1] + y as usize) * self.dims[0] + xx as usize;
-                        for &it in &self.items[self.start[ci] as usize..self.start[ci + 1] as usize]
-                        {
+                        let ci = (z as usize * self.dims[1] + y as usize) * self.dims[0] + xx as usize;
+                        for &it in &self.items[self.start[ci] as usize..self.start[ci + 1] as usize] {
                             let q = pts[it as usize];
-                            let d2 =
-                                (q.x - x.x).powi(2) + (q.y - x.y).powi(2) + (q.z - x.z).powi(2);
+                            let d2 = (q.x - x.x).powi(2) + (q.y - x.y).powi(2) + (q.z - x.z).powi(2);
                             let cand = (d2, it);
                             if best.len() < k || cand < best[best.len() - 1] {
                                 let at = best.partition_point(|b| *b < cand);
@@ -244,11 +223,7 @@ fn weights(bsrc: &[Point3], interior: &[Point3], support: usize, power: f64) -> 
         let mut sum = 0.0;
         for (s, (d2, j)) in best.iter().enumerate() {
             ids[s] = *j;
-            ws[s] = if coincident {
-                f64::from(u8::from(s == 0))
-            } else {
-                (d2 / d2min).powf(-0.5 * power)
-            };
+            ws[s] = if coincident { f64::from(u8::from(s == 0)) } else { (d2 / d2min).fm_powf(-0.5 * power) };
             sum += ws[s];
         }
         for v in ws.iter_mut() {
@@ -302,11 +277,7 @@ fn scale_of(src: &[Point3]) -> f64 {
 /// # Errors
 /// [`SweepError::Input`] for inconsistent lengths, duplicate keys or a non-positive exponent;
 /// the fit error for [`Placement::Affine`] when the fit is impossible.
-pub fn place_layers(
-    b: &Boundary<'_>,
-    interior: &Interior<'_>,
-    opts: &PlaceOptions,
-) -> Result<Placed, SweepError> {
+pub fn place_layers(b: &Boundary<'_>, interior: &Interior<'_>, opts: &PlaceOptions) -> Result<Placed, SweepError> {
     let bad = |m: &str| SweepError::Input(m.to_string());
     let (nb, layers) = (b.keys.len(), b.layers);
     if layers == 0 {
@@ -323,10 +294,7 @@ pub fn place_layers(
     }
     let ni = interior.pos.len();
     if layers == 1 || ni == 0 {
-        return Ok(Placed {
-            positions: Vec::new(),
-            modes: vec![LayerMode::Translation; layers - 1],
-        });
+        return Ok(Placed { positions: Vec::new(), modes: vec![LayerMode::Translation; layers - 1] });
     }
     if nb == 0 {
         return Err(bad("no boundary nodes"));
@@ -353,11 +321,7 @@ pub fn place_layers(
             mean = d0;
         }
         let tol = TRANSLATION_TOL * scale;
-        if bsrc
-            .iter()
-            .zip(&c)
-            .all(|(s, p)| (*p - *s - mean).norm() <= tol)
-        {
+        if bsrc.iter().zip(&c).all(|(s, p)| (*p - *s - mean).norm() <= tol) {
             return Ok(Fit::Translation(mean));
         }
         let affine = match opts.placement {
@@ -367,21 +331,14 @@ pub fn place_layers(
         };
         Ok(match affine {
             Some(t) => {
-                let res = bsrc
-                    .iter()
-                    .zip(&c)
-                    .map(|(s, p)| *p - t.apply_point(*s))
-                    .collect();
+                let res = bsrc.iter().zip(&c).map(|(s, p)| *p - t.apply_point(*s)).collect();
                 Fit::Affine(t, res)
             }
             None => Fit::Interp(bsrc.iter().zip(&c).map(|(s, p)| *p - *s).collect()),
         })
     };
     let fits: Vec<Fit> = if layers > PAR_MIN {
-        (1..layers)
-            .into_par_iter()
-            .map(layer_fit)
-            .collect::<Result<_, _>>()?
+        (1..layers).into_par_iter().map(layer_fit).collect::<Result<_, _>>()?
     } else {
         (1..layers).map(layer_fit).collect::<Result<_, _>>()?
     };
@@ -389,11 +346,7 @@ pub fn place_layers(
     let w = if need_w {
         weights(&bsrc, interior.pos, opts.support, opts.shepard_power)
     } else {
-        Weights {
-            k: 0,
-            idx: Vec::new(),
-            w: Vec::new(),
-        }
+        Weights { k: 0, idx: Vec::new(), w: Vec::new() }
     };
     let nl = layers - 1;
     let mut positions = vec![Point3::default(); ni * nl];
@@ -416,10 +369,7 @@ pub fn place_layers(
         }
     };
     if ni >= PAR_MIN {
-        positions
-            .par_chunks_mut(nl)
-            .enumerate()
-            .for_each(|(i, out)| fill(i, out));
+        positions.par_chunks_mut(nl).enumerate().for_each(|(i, out)| fill(i, out));
     } else {
         for (i, out) in positions.chunks_mut(nl).enumerate() {
             fill(i, out);

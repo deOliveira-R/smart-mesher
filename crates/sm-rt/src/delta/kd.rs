@@ -249,7 +249,14 @@ impl Ctx<'_> {
         } else {
             (self.grow_loc(&lbx, lc, depth + 1, lpre), self.grow_loc(&hbx, hc, depth + 1, hpre))
         };
-        Tmp { is_node: false, ncells: n as u32, regions: Vec::new(), pre: None, cands: Vec::new(), split: Some((ax, at, Box::new(lo), Box::new(hi))) }
+        Tmp {
+            is_node: false,
+            ncells: n as u32,
+            regions: Vec::new(),
+            pre: None,
+            cands: Vec::new(),
+            split: Some((ax, at, Box::new(lo), Box::new(hi))),
+        }
     }
 
     /// Partition-node growth: split while the candidates hold more than one region and more than
@@ -270,7 +277,14 @@ impl Ctx<'_> {
                 regions.extend_from_slice(&hi.regions);
                 regions.sort_unstable();
                 regions.dedup();
-                return Tmp { is_node: true, ncells: n as u32, regions, pre: None, cands: Vec::new(), split: Some((ax, at, Box::new(lo), Box::new(hi))) };
+                return Tmp {
+                    is_node: true,
+                    ncells: n as u32,
+                    regions,
+                    pre: None,
+                    cands: Vec::new(),
+                    split: Some((ax, at, Box::new(lo), Box::new(hi))),
+                };
             }
         }
         // A node leaf: its set is the regions of its candidates, plus the complement unless the
@@ -352,7 +366,8 @@ impl Partition {
         if !root_box.iter().all(|x| x.is_finite()) {
             return Err(issue("partition.bounds", "the model box is not finite".into()));
         }
-        let ctx = Ctx { core, nreg, complement, tol, leaf_cells: params.leaf_cells.max(1) as usize, max_depth: params.max_depth.min(DEPTH_CAP) };
+        let ctx =
+            Ctx { core, nreg, complement, tol, leaf_cells: params.leaf_cells.max(1) as usize, max_depth: params.max_depth.min(DEPTH_CAP) };
         let all: Vec<u32> = (0..nc as u32).collect();
         let tree = ctx.grow(&root_box, all, 0);
         let (mut kd, mut cands, mut node_regions, mut node_cells) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -455,7 +470,15 @@ impl Partition {
                 }
                 let leaf = n.axis == LEAF || kd[k + 1].node == NO;
                 let id = n.node;
-                nodes.push(NodeRec { kd: k as u32, parent, set: node_set[id as usize], cells: node_cells[id as usize], bounds: bx, leaf, boundary: false });
+                nodes.push(NodeRec {
+                    kd: k as u32,
+                    parent,
+                    set: node_set[id as usize],
+                    cells: node_cells[id as usize],
+                    bounds: bx,
+                    leaf,
+                    boundary: false,
+                });
                 my_parent = id;
                 my_owner = if leaf { id } else { NO };
             } else if parent == NO || owner == NO {
@@ -588,7 +611,11 @@ mod tests {
         raw.node_set[one] = singleton(1);
         assert!(corrupt(Partition::from_raw(raw, &t.core, nreg)));
         // A node leaf that is itself a kd leaf with the wrong cell count.
-        let kd_leaf = p.nodes.iter().position(|n| n.leaf && p.kd[n.kd as usize].axis == LEAF && p.kd[n.kd as usize].flags & F_PRE == 0).expect("a plain kd leaf");
+        let kd_leaf = p
+            .nodes
+            .iter()
+            .position(|n| n.leaf && p.kd[n.kd as usize].axis == LEAF && p.kd[n.kd as usize].flags & F_PRE == 0)
+            .expect("a plain kd leaf");
         let mut raw = raw_of(p);
         raw.node_cells[kd_leaf] += 1;
         assert!(corrupt(Partition::from_raw(raw, &t.core, nreg)), "cell count");

@@ -26,7 +26,8 @@ const TYPES: [Ty; 4] = [Ty { name: "C3D4" }, Ty { name: "C3D5" }, Ty { name: "C3
 /// Face tables (`Sn` and the node positions of the face), from the Abaqus element library.
 type Faces = &'static [(u8, &'static [usize])];
 const TET_FACES: Faces = &[(1, &[0, 1, 2]), (2, &[0, 3, 1]), (3, &[1, 3, 2]), (4, &[2, 3, 0])];
-const HEX_FACES: Faces = &[(1, &[0, 1, 2, 3]), (2, &[4, 5, 6, 7]), (3, &[0, 1, 5, 4]), (4, &[1, 2, 6, 5]), (5, &[2, 3, 7, 6]), (6, &[3, 0, 4, 7])];
+const HEX_FACES: Faces =
+    &[(1, &[0, 1, 2, 3]), (2, &[4, 5, 6, 7]), (3, &[0, 1, 5, 4]), (4, &[1, 2, 6, 5]), (5, &[2, 3, 7, 6]), (6, &[3, 0, 4, 7])];
 const WEDGE_FACES: Faces = &[(1, &[0, 1, 2]), (2, &[3, 4, 5]), (3, &[0, 1, 4, 3]), (4, &[1, 2, 5, 4]), (5, &[2, 0, 3, 5])];
 const PYR_FACES: Faces = &[(1, &[0, 1, 2, 3]), (2, &[0, 1, 4]), (3, &[1, 2, 4]), (4, &[2, 3, 4]), (5, &[3, 0, 4])];
 /// A pyramid as a collapsed hexahedron: the side faces are the hex faces S3 to S6 and the top
@@ -144,7 +145,6 @@ fn unsupported<T>(m: impl Into<String>) -> Result<T, AbaqusError> {
     Err(AbaqusError::Unsupported(m.into()))
 }
 
-
 /// The `Sn` of the face of an element whose nodes are `vs` (as a sorted set), if any.
 fn local_face(kind: Kind, nodes: &[u32], vs: &[u32]) -> Option<u8> {
     let mut tmp = [0u32; 4];
@@ -260,11 +260,18 @@ pub fn write_abaqus(mesh: &dyn MeshRead, o: &AbaqusOptions, w: &mut dyn Write) -
         el.push(c as u32 + 1, kind, &ids[..n]);
     }
     if high_order > 0 {
-        loss.push(LossItem::new("abaqus.high_order_dropped", LossSeverity::Degraded, high_order, "high-order cells are written as their linear corner types"));
+        loss.push(LossItem::new(
+            "abaqus.high_order_dropped",
+            LossSeverity::Degraded,
+            high_order,
+            "high-order cells are written as their linear corner types",
+        ));
     }
     if n_pyr > 0 {
         let (code, sev, detail) = match o.pyramids {
-            PyramidPolicy::C3d5 => ("abaqus.pyramid_type_unverified", LossSeverity::Info, "C3D5 is not confirmed by any reader available to the exporter"),
+            PyramidPolicy::C3d5 => {
+                ("abaqus.pyramid_type_unverified", LossSeverity::Info, "C3D5 is not confirmed by any reader available to the exporter")
+            }
             _ => ("abaqus.pyramid_degenerate_hex", LossSeverity::Degraded, "pyramids are collapsed C3D8 elements (nodes 5-8 at the apex)"),
         };
         loss.push(LossItem::new(code, sev, n_pyr, detail));
@@ -419,7 +426,12 @@ pub fn write_abaqus(mesh: &dyn MeshRead, o: &AbaqusOptions, w: &mut dyn Write) -
                     }
                 }
                 if entries.is_empty() {
-                    loss.push(LossItem::new("abaqus.set_dropped", LossSeverity::Dropped, 1, format!("{}: no written element face", s.name)));
+                    loss.push(LossItem::new(
+                        "abaqus.set_dropped",
+                        LossSeverity::Dropped,
+                        1,
+                        format!("{}: no written element face", s.name),
+                    ));
                     continue;
                 }
                 let name = names.take(&s.name, &mut loss);
@@ -452,13 +464,28 @@ pub fn write_abaqus(mesh: &dyn MeshRead, o: &AbaqusOptions, w: &mut dyn Write) -
         }
     }
     if interior > 0 {
-        loss.push(LossItem::new("abaqus.surface_interior_face", LossSeverity::Info, interior, "faces of a face set between two cells use the left cell's side"));
+        loss.push(LossItem::new(
+            "abaqus.surface_interior_face",
+            LossSeverity::Info,
+            interior,
+            "faces of a face set between two cells use the left cell's side",
+        ));
     }
     if face_dropped > 0 {
-        loss.push(LossItem::new("abaqus.surface_face_dropped", LossSeverity::Degraded, face_dropped, "set faces whose cell is not written or matches no element face"));
+        loss.push(LossItem::new(
+            "abaqus.surface_face_dropped",
+            LossSeverity::Degraded,
+            face_dropped,
+            "set faces whose cell is not written or matches no element face",
+        ));
     }
     if not_exported > 0 {
-        loss.push(LossItem::new("abaqus.set_member_not_exported", LossSeverity::Degraded, not_exported, "node set members that are no vertex"));
+        loss.push(LossItem::new(
+            "abaqus.set_member_not_exported",
+            LossSeverity::Degraded,
+            not_exported,
+            "node set members that are no vertex",
+        ));
     }
 
     // Text.

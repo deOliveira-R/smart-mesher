@@ -9,8 +9,9 @@
 // argument: tests/milestone_w4_regions.rs exports this session with it.
 //
 // The fuel cylinder and its tool are rotated by one radian and the sectors start there: the
-// cutting cylinders of `model.subdivide_pin` have their seam at one radian, and a seam vertex
-// inside a sector arc would break the uniform node spacing the closed form needs.
+// cutting cylinders' seam follows angle0, but the body's own circle seam stays at azimuth 0
+// unless the body is rotated by angle0, and a seam vertex inside a sector arc would break the
+// uniform node spacing the closed form needs.
 
 // ---------------------------------------------------------------- model
 let br = model.create_brick(x: 1.26, y: 1.26, z: 1.0)

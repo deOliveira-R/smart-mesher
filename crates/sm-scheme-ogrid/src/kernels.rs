@@ -20,9 +20,7 @@ fn fill_collar(
     inner: &dyn Fn(usize, usize) -> u32,
     outer: &dyn Fn(usize, usize) -> u32,
 ) {
-    let place = |nodes: &[[f64; 2]], e: usize, i: usize, l: usize| {
-        lerp(nodes[inner(e, i) as usize], nodes[outer(e, i) as usize], t[l])
-    };
+    let place = |nodes: &[[f64; 2]], e: usize, i: usize, l: usize| lerp(nodes[inner(e, i) as usize], nodes[outer(e, i) as usize], t[l]);
     // Radial lines (shared by the two sides meeting at corner e), then side interiors.
     let mut radial: Vec<Vec<u32>> = Vec::with_capacity(4);
     for e in 0..4 {

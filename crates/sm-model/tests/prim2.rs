@@ -175,7 +175,8 @@ fn polygon_sizes_are_validated() {
         let e = run(&mut s, &CreatePrism { height: 1.0, sides, radius: 1.0, minor: None, center: None }).expect_err("sides");
         assert!(format!("{e:?}").contains("Invalid"), "{e:?}");
     }
-    let e = run(&mut s, &CreatePyramid { height: 1.0, sides: 4, radius: 1.0, top: Some(1.0), minor: None, center: None }).expect_err("top == radius");
+    let e = run(&mut s, &CreatePyramid { height: 1.0, sides: 4, radius: 1.0, top: Some(1.0), minor: None, center: None })
+        .expect_err("top == radius");
     assert!(format!("{e:?}").contains("create_prism"), "{e:?}");
     assert_eq!(s.state().hash(), before);
     run(&mut s, &CreatePrism { height: 1.0, sides: 3, radius: 1.0, minor: None, center: None }).expect("3");

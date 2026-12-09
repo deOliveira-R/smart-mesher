@@ -6,9 +6,7 @@
 mod rig;
 
 use sm_mesh_api::reference::ReferenceBuilder;
-use sm_mesh_api::{
-    CellIx, CellShape, FaceIx, MeshBuild, MeshEntityRef, MeshRead, SerialAlloc, SetMembers, VertexIx,
-};
+use sm_mesh_api::{CellIx, CellShape, FaceIx, MeshBuild, MeshEntityRef, MeshRead, SerialAlloc, SetMembers, VertexIx};
 use sm_meshio::gmsh::{GmshOptions, write_msh4};
 use sm_meshio::select::{Dimension, EMPTY_SELECTION, Pick, Roles, Select, SelectError, apply};
 use sm_meshio::{VtuOptions, write_vtu};
@@ -19,10 +17,7 @@ fn names(m: &dyn MeshRead) -> Vec<String> {
 }
 
 fn blocks(list: &[&str]) -> Select {
-    Select {
-        blocks: Pick::Names(list.iter().map(|s| (*s).to_owned()).collect()),
-        ..Select::default()
-    }
+    Select { blocks: Pick::Names(list.iter().map(|s| (*s).to_owned()).collect()), ..Select::default() }
 }
 
 fn vtu(m: &dyn MeshRead) -> Vec<u8> {
@@ -39,16 +34,8 @@ fn gmsh(m: &dyn MeshRead) -> Vec<u8> {
 
 /// A mesh built from only `kept` cells of `host`: their nodes in original order, template cells,
 /// the host's classes, then the row's sets (`names` blocks, plane sidesets except `skip`, `nx0`).
-fn oracle_from(
-    host: &dyn MeshRead,
-    kept: &[usize],
-    names: &[&str],
-    skip: &[&str],
-) -> sm_mesh_api::reference::ReferenceMesh {
-    let mut verts: Vec<u32> = kept
-        .iter()
-        .flat_map(|&c| host.cell_corners(CellIx::new(c)).expect("hex").iter().map(|v| v.0))
-        .collect();
+fn oracle_from(host: &dyn MeshRead, kept: &[usize], names: &[&str], skip: &[&str]) -> sm_mesh_api::reference::ReferenceMesh {
+    let mut verts: Vec<u32> = kept.iter().flat_map(|&c| host.cell_corners(CellIx::new(c)).expect("hex").iter().map(|v| v.0)).collect();
     verts.sort_unstable();
     verts.dedup();
     let new_of = |v: VertexIx| VertexIx(verts.binary_search(&v.0).expect("kept") as u32);
@@ -59,8 +46,7 @@ fn oracle_from(
     }
     for &c in kept {
         let ci = CellIx::new(c);
-        let corners: Vec<VertexIx> =
-            host.cell_corners(ci).expect("hex").iter().map(|&v| new_of(v)).collect();
+        let corners: Vec<VertexIx> = host.cell_corners(ci).expect("hex").iter().map(|&v| new_of(v)).collect();
         let added = b.add_cell_from_vertices(CellShape::Hex, &corners).expect("cell");
         b.set_class(MeshEntityRef::Cell(added.cell), host.cell_class(ci)).expect("class");
     }
@@ -72,11 +58,7 @@ fn oracle_from(
     }
     let mesh = b.finish(&mut SerialAlloc::new()).expect("finish").mesh;
     let mut specs = rig::block_sets(&[1, 2], names);
-    specs.extend(
-        rig::plane_sidesets(&mesh)
-            .into_iter()
-            .filter(|s| !skip.contains(&s.name.as_str())),
-    );
+    specs.extend(rig::plane_sidesets(&mesh).into_iter().filter(|s| !skip.contains(&s.name.as_str())));
     specs.push(rig::nodeset_x0(&mesh));
     with_sets(rig::fixture(mesh, kept.len()), &specs).expect("sets").mesh
 }
@@ -101,9 +83,7 @@ fn two_of_three_blocks_keep_exactly_their_cells_and_nodes() {
     // xmax lives on the dropped cell; it was not named, so there is no report.
     assert!(sel.report.is_lossless());
     // The cut face of B is now a boundary face: 10 of 11 faces.
-    let boundary = (0..m.face_count())
-        .filter(|&f| m.face_right(FaceIx::new(f)).is_none())
-        .count();
+    let boundary = (0..m.face_count()).filter(|&f| m.face_right(FaceIx::new(f)).is_none()).count();
     assert_eq!(boundary, 10);
 }
 
@@ -126,8 +106,7 @@ fn the_selection_is_byte_identical_to_a_mesh_built_from_only_those_cells() {
     assert_eq!(smsh(&sel.mesh), smsh(&oracle), "smsh");
     let dagmc = |m: &dyn MeshRead| {
         let mut out = Vec::new();
-        sm_meshio::dagmc::export_h5m(m, &sm_meshio::dagmc::DagmcOptions::default(), &mut out)
-            .expect("dagmc");
+        sm_meshio::dagmc::export_h5m(m, &sm_meshio::dagmc::DagmcOptions::default(), &mut out).expect("dagmc");
         out
     };
     assert_eq!(dagmc(&sel.mesh), dagmc(&oracle), "dagmc");
@@ -148,33 +127,17 @@ fn a_named_but_empty_sideset_warns_and_an_unknown_name_lists_the_choices() {
     assert!(item.detail.contains("xmax"), "{}", item.detail);
     assert_eq!(out.report.items.len(), 1);
 
-    let bad = Select {
-        sidesets: Pick::Names(vec!["nope".into()]),
-        ..Select::default()
-    };
+    let bad = Select { sidesets: Pick::Names(vec!["nope".into()]), ..Select::default() };
     match apply(&host, &bad, &Roles::by_kind()) {
-        Err(SelectError::UnknownSet {
-            role,
-            name,
-            available,
-        }) => {
+        Err(SelectError::UnknownSet { role, name, available }) => {
             assert_eq!((role, name.as_str()), ("sideset", "nope"));
             assert_eq!(available, ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"]);
         }
         other => panic!("{other:?}"),
     }
     // A cell set is not a nodeset.
-    let bad = Select {
-        nodesets: Pick::Names(vec!["A".into()]),
-        ..Select::default()
-    };
-    assert!(matches!(
-        apply(&host, &bad, &Roles::by_kind()),
-        Err(SelectError::UnknownSet {
-            role: "nodeset",
-            ..
-        })
-    ));
+    let bad = Select { nodesets: Pick::Names(vec!["A".into()]), ..Select::default() };
+    assert!(matches!(apply(&host, &bad, &Roles::by_kind()), Err(SelectError::UnknownSet { role: "nodeset", .. })));
 }
 
 #[test]
@@ -184,27 +147,12 @@ fn the_default_selection_keeps_everything_and_dimension_is_checked() {
     assert_eq!(all.mesh.cell_count(), 3);
     assert_eq!(names(&all.mesh), names(&host));
     assert_eq!(vtu(&all.mesh), vtu(&host), "an all-selection writes the same VTU");
-    let two = Select {
-        dimension: Dimension::Two,
-        ..Select::default()
-    };
-    assert!(matches!(
-        apply(&host, &two, &Roles::by_kind()),
-        Err(SelectError::Dimension { asked: 2, mesh: 3 })
-    ));
-    let three = Select {
-        dimension: Dimension::Three,
-        ..Select::default()
-    };
+    let two = Select { dimension: Dimension::Two, ..Select::default() };
+    assert!(matches!(apply(&host, &two, &Roles::by_kind()), Err(SelectError::Dimension { asked: 2, mesh: 3 })));
+    let three = Select { dimension: Dimension::Three, ..Select::default() };
     assert!(apply(&host, &three, &Roles::by_kind()).is_ok());
-    let none = Select {
-        blocks: Pick::Names(vec![]),
-        ..Select::default()
-    };
-    assert!(matches!(
-        apply(&host, &none, &Roles::by_kind()),
-        Err(SelectError::Empty)
-    ));
+    let none = Select { blocks: Pick::Names(vec![]), ..Select::default() };
+    assert!(matches!(apply(&host, &none, &Roles::by_kind()), Err(SelectError::Empty)));
 }
 
 #[test]
@@ -240,10 +188,7 @@ fn the_synthetic_cut_face_never_collides_with_a_source_face() {
     specs.push(SetSpec::new("B", SetMembers::Cells(vec![CellIx::new(1), CellIx::new(2)])));
     let host = with_sets(rig::fixture(mesh, 3), &specs).expect("sets").mesh;
     let faces_of = |m: &dyn MeshRead| -> std::collections::BTreeSet<sm_core::EntityId> {
-        (0..m.face_count())
-            .map(|f| m.face_class(FaceIx::new(f)).entity)
-            .filter(|e| e.kind() == EntityKind::TopoFace)
-            .collect()
+        (0..m.face_count()).map(|f| m.face_class(FaceIx::new(f)).entity).filter(|e| e.kind() == EntityKind::TopoFace).collect()
     };
     let host_ids = faces_of(&host);
     let host_top = host_ids.iter().map(|e| e.serial()).max().expect("a model face");
@@ -265,10 +210,7 @@ fn selection_is_deterministic_across_threads() {
     };
     let a = run();
     assert_eq!(a, run());
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(1)
-        .build()
-        .expect("pool");
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().expect("pool");
     assert_eq!(a, pool.install(run));
 }
 

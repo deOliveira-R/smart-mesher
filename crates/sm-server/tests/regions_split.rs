@@ -3,9 +3,10 @@
 //! byte identity, option errors and determinism. Everything is exported inline (no files).
 //!
 //! The pin script rotates the fuel cylinder and its tool by one radian and starts the sectors
-//! there: the cutting cylinders of `model.subdivide_pin` have their seam at one radian (its
-//! `SEAM_TURN`), and a seam vertex inside a sector arc would force a non-uniform node spacing, so
-//! the arcs would not be `2 pi / 16` and the closed form below would not hold.
+//! there (`angle0_deg = 57.29577951308232`). The cutting cylinders' seam follows `angle0`, but
+//! the body's own circle seam stays at azimuth 0 unless the body is rotated by `angle0`; a seam
+//! vertex inside a sector arc would force a non-uniform node spacing, so the arcs would not be
+//! `2 pi / 16` and the closed form below would not hold.
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -84,7 +85,8 @@ let m = mesh.run(targets: a.volume | b.volume)
 
 fn server(script: &str) -> Server {
     let mut s = Server::new(standard_with(Some("tester".into()), Some(TIME.into()))).expect("server");
-    s.call(Request::ScriptRun { text: script.into(), path: None, includes: Default::default() }).unwrap_or_else(|e| panic!("fixture script: {e} {}", e.data));
+    s.call(Request::ScriptRun { text: script.into(), path: None, includes: Default::default() })
+        .unwrap_or_else(|e| panic!("fixture script: {e} {}", e.data));
     s
 }
 
@@ -211,7 +213,8 @@ fn the_3x3_lattice_splits_into_117_regions_in_smsh_and_smrt() {
     let regions = smrt_regions(&smrt);
     assert_eq!(regions.iter().map(|r| r.name.clone()).collect::<BTreeSet<_>>(), want);
     let r = regions.iter().find(|r| r.name == "fuel@a[2,1]/r0/s3").expect("region");
-    let tags = [("lat.a.i", 2), ("lat.a.j", 1), ("ring", 0), ("ring_count", 3), ("sector", 3), ("sector_count", 4)].map(|(k, v)| (k.to_string(), v));
+    let tags = [("lat.a.i", 2), ("lat.a.j", 1), ("ring", 0), ("ring_count", 3), ("sector", 3), ("sector_count", 4)]
+        .map(|(k, v)| (k.to_string(), v));
     assert_eq!(r.tags, tags);
     let w = regions.iter().find(|r| r.name == "water@a[0,2]").expect("water");
     assert_eq!(w.tags, [("lat.a.i".to_string(), 0), ("lat.a.j".to_string(), 2)]);
@@ -262,7 +265,8 @@ fn the_3x3_lattice_splits_into_117_regions_in_smsh_and_smrt() {
     assert_eq!(count(json!(["ring"])), ["fuel/r0", "fuel/r1", "fuel/r2", "water"]);
     let sector_only = count(json!(["sector"]));
     assert_eq!(sector_only.len(), 5, "{sector_only:?}");
-    let smsh_lat = region_sets(&smsh_of(&export(&mut s, ExportFormat::Smsh, Some(json!({"regions": {"split": ["lattice"]}}))).expect("smsh")));
+    let smsh_lat =
+        region_sets(&smsh_of(&export(&mut s, ExportFormat::Smsh, Some(json!({"regions": {"split": ["lattice"]}}))).expect("smsh")));
     assert_eq!(smsh_lat.len(), 18);
 
     // An empty split and the absent option are the plain export, byte for byte; so are exports
@@ -273,7 +277,8 @@ fn the_3x3_lattice_splits_into_117_regions_in_smsh_and_smrt() {
             assert_eq!(export(&mut s, format, Some(o.clone())).expect("empty split"), plain, "{format:?} {o}");
         }
     }
-    let (plain_smsh, plain_smrt) = (export(&mut s, ExportFormat::Smsh, None).expect("smsh"), export(&mut s, ExportFormat::Smrt, None).expect("smrt"));
+    let (plain_smsh, plain_smrt) =
+        (export(&mut s, ExportFormat::Smsh, None).expect("smsh"), export(&mut s, ExportFormat::Smrt, None).expect("smrt"));
     assert!(region_sets(&smsh_of(&plain_smsh)).is_empty());
     s.call(Request::Apply { op: "model.region_clear".into(), params: json!({}), version: None }).expect("region_clear");
     assert_eq!(export(&mut s, ExportFormat::Smsh, None).expect("smsh"), plain_smsh);
@@ -288,8 +293,14 @@ fn smsh_and_smrt_with_a_split_are_deterministic_across_runs_and_thread_counts() 
     // Two exports of one session, then a session built and exported on 1 thread.
     let go = || {
         let mut s = server(LATTICE);
-        let first = (export(&mut s, ExportFormat::Smsh, all_split()).expect("smsh"), export(&mut s, ExportFormat::Smrt, all_split()).expect("smrt"));
-        let again = (export(&mut s, ExportFormat::Smsh, all_split()).expect("smsh"), export(&mut s, ExportFormat::Smrt, all_split()).expect("smrt"));
+        let first = (
+            export(&mut s, ExportFormat::Smsh, all_split()).expect("smsh"),
+            export(&mut s, ExportFormat::Smrt, all_split()).expect("smrt"),
+        );
+        let again = (
+            export(&mut s, ExportFormat::Smsh, all_split()).expect("smsh"),
+            export(&mut s, ExportFormat::Smrt, all_split()).expect("smrt"),
+        );
         assert_eq!(first, again, "two exports");
         first
     };
@@ -361,7 +372,8 @@ fn the_w3c_pin_exports_are_byte_identical_to_the_build_before_the_split() {
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/w3c_pin.smesh")).expect("script");
     let script: String = text.lines().filter(|l| !l.trim_start().starts_with("session.export")).collect::<Vec<_>>().join("\n");
     let mut s = server(&script);
-    let ((smsh, hs), (smrt, hr)) = (export_hashed(&mut s, ExportFormat::Smsh, None).expect("smsh"), export_hashed(&mut s, ExportFormat::Smrt, None).expect("smrt"));
+    let ((smsh, hs), (smrt, hr)) =
+        (export_hashed(&mut s, ExportFormat::Smsh, None).expect("smsh"), export_hashed(&mut s, ExportFormat::Smrt, None).expect("smrt"));
     eprintln!("w3c pin smsh sha256 {hs}\nw3c pin smrt sha256 {hr}");
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         assert_eq!(hs, "6d8de35256f3a754ce25b8ae10c989fde748b417b6a96b0ef128193a14ad7ec5", "pin.smsh");

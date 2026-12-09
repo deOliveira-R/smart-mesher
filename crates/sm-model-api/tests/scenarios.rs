@@ -6,7 +6,7 @@ use common::*;
 use sm_core::{EntityId, Point3, Transform, Vector3};
 use sm_model_api::*;
 use sm_topo_api::fixtures::{self, with_op};
-use sm_topo_api::{CapFace, Coincidence, CellComplex, CutOutcome, OpId, Sense, TopologyEdit, TopologyView, TopologyViewExt};
+use sm_topo_api::{CapFace, CellComplex, Coincidence, CutOutcome, OpId, Sense, TopologyEdit, TopologyView, TopologyViewExt};
 
 fn p3(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -70,7 +70,8 @@ fn uncolored_boundary_face_is_a_warning_not_an_error() {
     m.assign_interface(iface, &[a.faces[1]], &[b.faces[0]]).unwrap();
     m.color_faces(seam, &[a.faces[1], b.faces[0]]).unwrap();
     let outer = m.add_boundary("outer", BoundaryKind::Response).unwrap();
-    let outer_faces = [a.faces[0], a.faces[2], a.faces[3], a.faces[4], a.faces[5], b.faces[1], b.faces[2], b.faces[3], b.faces[4], b.faces[5]];
+    let outer_faces =
+        [a.faces[0], a.faces[2], a.faces[3], a.faces[4], a.faces[5], b.faces[1], b.faces[2], b.faces[3], b.faces[4], b.faces[5]];
     m.assign_response(outer, &outer_faces).unwrap();
     // Boundary color 7 on all outer faces except one.
     let colored: Vec<EntityId> = outer_faces.iter().copied().filter(|f| *f != b.faces[5]).collect();
@@ -149,7 +150,8 @@ fn cut_cube() -> Cut {
     })
     .unwrap();
     let out = t.lineage().cut_outcome(OpId(2));
-    let spec = CutSpec::new(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 0.5).unwrap() }, Keep::Negative, p3(0.0, 0.0, 0.5));
+    let spec =
+        CutSpec::new(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 0.5).unwrap() }, Keep::Negative, p3(0.0, 0.0, 0.5));
     let plan = plan_cut(&spec).unwrap();
     let boundary = m.apply_cut(&plan, &out, Some(cap_color), &t).unwrap();
     Cut { keep: w.volumes[0], cap: w.cap, t, m, mat, cap_color, b, boundary }
@@ -168,7 +170,9 @@ fn mirror_cut_keeps_the_chamber_and_tags_the_cap_as_a_mirror_deck() {
     assert_eq!(fb.role, FaceRole::Deck { side: DeckSide::SelfPaired, mate: None });
     assert_eq!(m.face_color(c.cap), Some(c.cap_color));
     match m.face_kind(c.cap, t).unwrap() {
-        FaceKindView::Deck { deck: Deck::Mirror { plane }, side: DeckSide::SelfPaired, mate: None, .. } => assert!((plane.offset - 0.5).abs() < 1e-12),
+        FaceKindView::Deck { deck: Deck::Mirror { plane }, side: DeckSide::SelfPaired, mate: None, .. } => {
+            assert!((plane.offset - 0.5).abs() < 1e-12)
+        }
         other => panic!("{other:?}"),
     }
     // Symmetry and provenance were recorded.
@@ -255,10 +259,17 @@ fn apply_cut_rejects_outcomes_that_do_not_match_the_plan() {
     .unwrap();
     let out = t.lineage().cut_outcome(OpId(2));
     let mk = |offset: f64, keep: Keep| {
-        plan_cut(&CutSpec::new(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), offset).unwrap() }, keep, p3(0.0, 0.0, offset))).unwrap()
+        plan_cut(&CutSpec::new(
+            Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), offset).unwrap() },
+            keep,
+            p3(0.0, 0.0, offset),
+        ))
+        .unwrap()
     };
     let mut probe = m.clone();
-    assert!(matches!(probe.apply_cut(&mk(0.25, Keep::Negative), &out, None, &t), Err(ModelError::CutInvalid(s)) if s.contains("off the planned")));
+    assert!(
+        matches!(probe.apply_cut(&mk(0.25, Keep::Negative), &out, None, &t), Err(ModelError::CutInvalid(s)) if s.contains("off the planned"))
+    );
     // Kept volume on the wrong side.
     assert!(matches!(probe.apply_cut(&mk(0.5, Keep::Positive), &out, None, &t), Err(ModelError::CutInvalid(s)) if s.contains("outside")));
     assert_eq!(probe, m, "a rejected cut changes nothing");
@@ -272,7 +283,9 @@ fn apply_cut_rejects_outcomes_that_do_not_match_the_plan() {
     m2.color_volumes(c2, &[b2.volume]).unwrap();
     with_op(&mut t2, OpId(2), |t| fixtures::webcut_brick(t, &b2, 0.5)).unwrap();
     let out2 = t2.lineage().cut_outcome(OpId(2));
-    assert!(matches!(m2.apply_cut(&mk(0.5, Keep::Negative), &out2, None, &t2), Err(ModelError::CutInvalid(s)) if s.contains("not a boundary face")));
+    assert!(
+        matches!(m2.apply_cut(&mk(0.5, Keep::Negative), &out2, None, &t2), Err(ModelError::CutInvalid(s)) if s.contains("not a boundary face"))
+    );
 }
 
 #[test]
@@ -293,13 +306,24 @@ fn a_mirror_cut_through_a_periodic_pair_repairs_the_split_mates() {
     })
     .unwrap();
     let out = t.lineage().cut_outcome(OpId(2));
-    let plan = plan_cut(&CutSpec::new(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 0.5).unwrap() }, Keep::Negative, p3(0.0, 0.0, 0.5))).unwrap();
+    let plan = plan_cut(&CutSpec::new(
+        Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 0.5).unwrap() },
+        Keep::Negative,
+        p3(0.0, 0.0, 0.5),
+    ))
+    .unwrap();
     m.apply_cut(&plan, &out, None, &t).unwrap();
     let pairs: Vec<_> = m.boundary_faces(per).collect();
     assert_eq!(pairs.len(), 2, "one lower half on each side");
     for (f, fb) in &pairs {
         let FaceRole::Deck { mate: Some(mt), .. } = fb.role else { panic!() };
-        assert_eq!(m.face_boundary(mt).unwrap().role, FaceRole::Deck { side: if matches!(fb.role, FaceRole::Deck { side: DeckSide::A, .. }) { DeckSide::B } else { DeckSide::A }, mate: Some(*f) });
+        assert_eq!(
+            m.face_boundary(mt).unwrap().role,
+            FaceRole::Deck {
+                side: if matches!(fb.role, FaceRole::Deck { side: DeckSide::A, .. }) { DeckSide::B } else { DeckSide::A },
+                mate: Some(*f)
+            }
+        );
     }
     let r = validate(&m, &t, tol());
     assert!(r.is_ok(), "{:#?}", r.issues);
@@ -318,7 +342,9 @@ fn imported_pre_cut_model_mirror_and_translation_pair() {
     let mat = m.add_color(1, "mat", Domain::Volume).unwrap();
     m.color_volumes(mat, &[b.volume]).unwrap();
     let per = m.add_boundary("periodic-x", BoundaryKind::Deck(Deck::Translation { vector: Vector3::new(1.0, 0.0, 0.0) })).unwrap();
-    let mir = m.add_boundary("mirror-z", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 0.0).unwrap() })).unwrap();
+    let mir = m
+        .add_boundary("mirror-z", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 0.0).unwrap() }))
+        .unwrap();
     m.assign_pairs(per, &[(b.faces[0], b.faces[1])]).unwrap();
     m.assign_self_paired(mir, &[b.faces[4]]).unwrap();
     finish_boundaries(&mut m, &t, 7, true);
@@ -376,7 +402,11 @@ fn wrong_decks_are_caught_by_moments_not_by_corner_outlines() {
     let per2 = m2.add_boundary("wrong-vector", BoundaryKind::Deck(Deck::Translation { vector: Vector3::new(2.0, 0.0, 0.0) })).unwrap();
     m2.assign_pairs(per2, &[(a.faces[0], b.faces[1])]).unwrap();
     let r2 = validate(&m2, &t, tol());
-    assert!(!r2.has(IssueCode::DeckGeometry) && !r2.has(IssueCode::DeckOrientation), "A -x to B +x by (2,0,0) is a valid pair: {:#?}", r2.issues);
+    assert!(
+        !r2.has(IssueCode::DeckGeometry) && !r2.has(IssueCode::DeckOrientation),
+        "A -x to B +x by (2,0,0) is a valid pair: {:#?}",
+        r2.issues
+    );
     let mut m3 = Model::new();
     let per3 = m3.add_boundary("wrong-vector", BoundaryKind::Deck(Deck::Translation { vector: Vector3::new(1.5, 0.0, 0.0) })).unwrap();
     m3.assign_pairs(per3, &[(a.faces[0], b.faces[1])]).unwrap();
@@ -394,7 +424,10 @@ fn equal_area_and_centroid_but_different_shape_is_a_deck_geometry_error() {
     m.assign_pairs(per, &[(a.faces[0], b.faces[1])]).unwrap();
     let fa = t.face_moments(a.faces[0]).unwrap();
     let fb = t.face_moments(b.faces[1]).unwrap();
-    assert!((fa.area - fb.area).abs() < 1e-12 && (fa.centroid().unwrap() + Vector3::new(2.0, 0.0, 0.0) - fb.centroid().unwrap()).norm() < 1e-12, "same area, same centroid");
+    assert!(
+        (fa.area - fb.area).abs() < 1e-12 && (fa.centroid().unwrap() + Vector3::new(2.0, 0.0, 0.0) - fb.centroid().unwrap()).norm() < 1e-12,
+        "same area, same centroid"
+    );
     assert!(validate(&m, &t, tol()).has(IssueCode::DeckGeometry));
 }
 
@@ -405,8 +438,12 @@ fn reflective_unit_cell_with_mirrors_at_x0_and_x1_is_valid() {
     let mut m = Model::new();
     let mat = m.add_color(1, "mat", Domain::Volume).unwrap();
     m.color_volumes(mat, &[b.volume]).unwrap();
-    let m0 = m.add_boundary("mirror-x0", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.0).unwrap() })).unwrap();
-    let m1 = m.add_boundary("mirror-x1", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(1.0, 0.0, 0.0), 1.0).unwrap() })).unwrap();
+    let m0 = m
+        .add_boundary("mirror-x0", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.0).unwrap() }))
+        .unwrap();
+    let m1 = m
+        .add_boundary("mirror-x1", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(1.0, 0.0, 0.0), 1.0).unwrap() }))
+        .unwrap();
     m.assign_self_paired(m0, &[b.faces[0]]).unwrap();
     m.assign_self_paired(m1, &[b.faces[1]]).unwrap();
     finish_boundaries(&mut m, &t, 7, true);
@@ -418,15 +455,26 @@ fn reflective_unit_cell_with_mirrors_at_x0_and_x1_is_valid() {
     m.declare_symmetry(&[m0], &t).unwrap();
     // The same plane x = 1 with a flipped normal and offset describes the same mirror.
     let mut flipped = Model::new();
-    let f1 = flipped.add_boundary("mirror-x1-flipped", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(-1.0, 0.0, 0.0), -1.0).unwrap() })).unwrap();
+    let f1 = flipped
+        .add_boundary(
+            "mirror-x1-flipped",
+            BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(-1.0, 0.0, 0.0), -1.0).unwrap() }),
+        )
+        .unwrap();
     flipped.assign_self_paired(f1, &[b.faces[1]]).unwrap();
     assert!(!validate(&flipped, &t, tol()).has(IssueCode::MirrorOffPlane));
-    let f0 = flipped.add_boundary("mirror-x0-flipped", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(-1.0, 0.0, 0.0), 0.0).unwrap() })).unwrap();
+    let f0 = flipped
+        .add_boundary(
+            "mirror-x0-flipped",
+            BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(-1.0, 0.0, 0.0), 0.0).unwrap() }),
+        )
+        .unwrap();
     flipped.assign_self_paired(f0, &[b.faces[0]]).unwrap();
     assert!(!validate(&flipped, &t, tol()).has(IssueCode::MirrorOffPlane));
     // A mirror face off its plane is an error.
     let mut bad = Model::new();
-    let wrong = bad.add_boundary("m", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.5).unwrap() })).unwrap();
+    let wrong =
+        bad.add_boundary("m", BoundaryKind::Deck(Deck::Mirror { plane: Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.5).unwrap() })).unwrap();
     bad.assign_self_paired(wrong, &[b.faces[0]]).unwrap();
     assert!(validate(&bad, &t, tol()).has(IssueCode::MirrorOffPlane));
 }
@@ -506,7 +554,8 @@ fn wedge_chamber_plan_has_two_planes_and_a_rotation_pair_of_caps() {
     // A half turn or more cannot be a wedge.
     assert!(plan_cut(&CutSpec::new(Deck::rotation(axis, Turns::new(1, 2).unwrap()), spec.keep, spec.origin)).is_err());
     // Slab: thickness |v|, caps A then B.
-    let slab = plan_cut(&CutSpec::new(Deck::Translation { vector: Vector3::new(2.0, 0.0, 0.0) }, Keep::Positive, p3(1.0, 0.0, 0.0))).unwrap();
+    let slab =
+        plan_cut(&CutSpec::new(Deck::Translation { vector: Vector3::new(2.0, 0.0, 0.0) }, Keep::Positive, p3(1.0, 0.0, 0.0))).unwrap();
     let inside_s = |p: Point3| slab.half_spaces.iter().all(|h| h.signed_distance(p) >= -1e-12);
     assert!(inside_s(p3(2.0, 5.0, 5.0)) && !inside_s(p3(0.5, 0.0, 0.0)) && !inside_s(p3(3.5, 0.0, 0.0)));
 }
@@ -662,7 +711,12 @@ fn imported_geometry_already_cut_needs_only_the_caps() {
     let surface = EntityId::new(sm_core::EntityKind::Surface, 0).unwrap();
     let out = CutOutcome::new(vec![], vec![CapFace { face: b.faces[5], from_surface: surface }]);
     // The +z face lies on z = 1; the face was already a response face, so tagging it fails cleanly.
-    let plan = plan_cut(&CutSpec::new(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 1.0).unwrap() }, Keep::Negative, p3(0.0, 0.0, 1.0))).unwrap();
+    let plan = plan_cut(&CutSpec::new(
+        Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 1.0).unwrap() },
+        Keep::Negative,
+        p3(0.0, 0.0, 1.0),
+    ))
+    .unwrap();
     let mut probe = m.clone();
     assert_eq!(probe.apply_cut(&plan, &out, Some(cap_color), &t), Err(ModelError::Duplicate(b.faces[5])));
     assert_eq!(probe, m);

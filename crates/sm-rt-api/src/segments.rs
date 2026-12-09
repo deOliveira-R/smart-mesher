@@ -888,7 +888,13 @@ pub struct Flight<'a> {
 impl<'a> Flight<'a> {
     /// Start a flight from a located state. Errors with `Unsupported` if the tracker has no
     /// majorant view, `InvalidInput` for a bad limit or slice length.
-    pub fn new(tracker: &'a dyn Tracker, st: &'a mut TrackState, scratch: &'a mut Scratch, input: FlightInput<'a>, opts: FlightOptions) -> Result<Self> {
+    pub fn new(
+        tracker: &'a dyn Tracker,
+        st: &'a mut TrackState,
+        scratch: &'a mut Scratch,
+        input: FlightInput<'a>,
+        opts: FlightOptions,
+    ) -> Result<Self> {
         let view = tracker.majorant_view().ok_or(RtError::Unsupported("tracker has no majorant view (TrackerCaps::MAJORANT)"))?;
         input.check_lengths(view.hierarchy().node_count())?;
         let cur = view.begin(st, &opts)?;
@@ -1014,7 +1020,8 @@ mod tests {
 
     #[test]
     fn violation_code_is_frozen() {
-        let e = RtError::MajorantViolated { node: NodeId(2), sigma_t: 2.0, majorant: 1.0, pos: Point3::new(0.0, 0.0, 0.0), cell: CellId(1) };
+        let e =
+            RtError::MajorantViolated { node: NodeId(2), sigma_t: 2.0, majorant: 1.0, pos: Point3::new(0.0, 0.0, 0.0), cell: CellId(1) };
         assert_eq!(e.code(), -12);
         assert!(e.to_string().contains("majorant violated"));
     }

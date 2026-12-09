@@ -77,20 +77,8 @@ pub struct Attempt {
 
 impl Attempt {
     /// An attempt of `scheme` on `target` that was rejected or failed in `phase`.
-    pub fn new(
-        target: Target,
-        scheme: SchemeName,
-        phase: Phase,
-        kind: FailureKind,
-        message: impl Into<String>,
-    ) -> Self {
-        Self {
-            target,
-            scheme,
-            phase,
-            kind,
-            message: message.into(),
-        }
+    pub fn new(target: Target, scheme: SchemeName, phase: Phase, kind: FailureKind, message: impl Into<String>) -> Self {
+        Self { target, scheme, phase, kind, message: message.into() }
     }
 }
 
@@ -117,13 +105,7 @@ pub struct GenerateFailure {
 impl GenerateFailure {
     /// A failure of `kind`.
     pub fn new(target: Target, scheme: &str, kind: FailureKind, reason: impl Into<String>) -> Self {
-        Self {
-            target,
-            scheme: SchemeName::new(scheme),
-            kind,
-            reason: reason.into(),
-            nodes: Vec::new(),
-        }
+        Self { target, scheme: SchemeName::new(scheme), kind, reason: reason.into(), nodes: Vec::new() }
     }
     /// Attach the nodes that locate the failure ([`nodes`](Self::nodes)).
     #[must_use]
@@ -163,21 +145,12 @@ pub struct Infeasible {
 impl Infeasible {
     /// An infeasibility over `constraints` and `entities` (sorted and deduplicated here); the
     /// driver fills [`blame`](Self::blame).
-    pub fn new(
-        reason: impl Into<String>,
-        mut constraints: Vec<ConstraintId>,
-        mut entities: Vec<EntityId>,
-    ) -> Self {
+    pub fn new(reason: impl Into<String>, mut constraints: Vec<ConstraintId>, mut entities: Vec<EntityId>) -> Self {
         constraints.sort_unstable();
         constraints.dedup();
         entities.sort_unstable();
         entities.dedup();
-        Self {
-            reason: reason.into(),
-            constraints,
-            entities,
-            blame: None,
-        }
+        Self { reason: reason.into(), constraints, entities, blame: None }
     }
 }
 
@@ -350,9 +323,7 @@ impl SchemeError {
     pub fn blame(&self) -> Option<(Target, SchemeName)> {
         match self {
             SchemeError::Infeasible(i) => i.blame.clone(),
-            SchemeError::Generate(g) if g.kind.allows_fallback() => {
-                Some((g.target, g.scheme.clone()))
-            }
+            SchemeError::Generate(g) if g.kind.allows_fallback() => Some((g.target, g.scheme.clone())),
             SchemeError::NoApplicableScheme { imposed_by, .. } => imposed_by.first().cloned(),
             _ => None,
         }

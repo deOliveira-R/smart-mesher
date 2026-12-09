@@ -5,11 +5,11 @@
 #![allow(dead_code, clippy::too_many_arguments)]
 
 use super::same_state;
-use smallvec::SmallVec;
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_geom_api::{CurveDef, GeomAppend, GeomStore, MemoryStore, ModelTolerance, PCurve, SurfaceDef};
 use sm_topo::TopoStore;
 use sm_topo_api::*;
+use smallvec::SmallVec;
 
 /// Both implementations in lock step (see the module docs).
 #[derive(Clone)]

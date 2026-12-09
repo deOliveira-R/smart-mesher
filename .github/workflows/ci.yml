@@ -19,6 +19,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: pip install pyyaml
       - run: tools/ci.sh
+      # Information only (W5 OR-c): runs even when the gate above failed, so a Linux row that
+      # moved is visible by value. ci_print.sh always exits 0 and cannot change the job result.
+      - name: Platform hashes (information only, W5 OR-c)
+        if: ${{ !cancelled() }}
+        run: tools/platform/ci_print.sh
   python:
     runs-on: ubuntu-latest
     steps:

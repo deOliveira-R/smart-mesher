@@ -1,9 +1,8 @@
 //! Conformance scenarios: Frozen hash words and serialization-independent shape of the contract.
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop)]
 
-
-use sm_core::{EntityId, EntityKind};
 use super::{Mk, Scenario, Sys};
+use sm_core::{EntityId, EntityKind};
 use sm_topo_api::*;
 
 pub(super) fn cell_flags_bits_roundtrip<E: Sys>(_make: &Mk<E>) {
@@ -74,14 +73,20 @@ pub(super) fn pcurve_words_are_prefix_free_and_golden<E: Sys>(_make: &Mk<E>) {
             W::Unitless(2.0),
         ]
     );
-    let per = NurbsCurve2::new_periodic(1, vec![0.0, 1.0, 2.0, 3.0, 4.0], vec![Uv::new(0.0, 0.0), Uv::new(1.0, 0.0), Uv::new(0.0, 0.0)], None).unwrap();
+    let per =
+        NurbsCurve2::new_periodic(1, vec![0.0, 1.0, 2.0, 3.0, 4.0], vec![Uv::new(0.0, 0.0), Uv::new(1.0, 0.0), Uv::new(0.0, 0.0)], None)
+            .unwrap();
     assert_eq!(words(&PCurve::Nurbs2(per))[..4], [W::Int(1 | 1 << 32), W::Int(5), W::Int(3), W::Int(0)]);
 }
 
 pub(super) fn pcurve_weights_hash_scale_free<E: Sys>(make: &Mk<E>) {
     use sm_geom_api::{NurbsCurve2, PCurve, Uv};
     // Under the old absolute param quantum both weight sets saturated to the same code.
-    let mk = |w: f64| PCurve::Nurbs2(NurbsCurve2::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![Uv::new(0.0, 0.0), Uv::new(1.0, 1.0)], Some(vec![w, 1.0])).unwrap());
+    let mk = |w: f64| {
+        PCurve::Nurbs2(
+            NurbsCurve2::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![Uv::new(0.0, 0.0), Uv::new(1.0, 1.0)], Some(vec![w, 1.0])).unwrap(),
+        )
+    };
     let tol = sm_geom_api::ModelTolerance::DEFAULT;
     let codes = |pc: &PCurve| {
         let mut v = Vec::new();
@@ -99,7 +104,12 @@ pub(super) fn pcurve_weights_hash_scale_free<E: Sys>(make: &Mk<E>) {
 pub(super) fn pcurve_canonical_hash_golden<E: Sys>(make: &Mk<E>) {
     use sm_geom_api::{NurbsCurve2, PCurve, Uv};
     let poly = pcurve_hash(make, PCurve::Polyline2(vec![Uv::new(0.0, 0.0), Uv::new(1.0, 1.0)]));
-    let nurbs = pcurve_hash(make, PCurve::Nurbs2(NurbsCurve2::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![Uv::new(0.0, 0.0), Uv::new(1.0, 1.0)], Some(vec![1.0, 2.0])).unwrap()));
+    let nurbs = pcurve_hash(
+        make,
+        PCurve::Nurbs2(
+            NurbsCurve2::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![Uv::new(0.0, 0.0), Uv::new(1.0, 1.0)], Some(vec![1.0, 2.0])).unwrap(),
+        ),
+    );
     assert_eq!((poly, nurbs), (GOLDEN_POLY, GOLDEN_NURBS), "got ({poly:#018x}, {nurbs:#018x})");
 }
 

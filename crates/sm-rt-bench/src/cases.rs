@@ -315,7 +315,11 @@ pub const PIN_H: f64 = 100.0;
 fn pin_solids(centers: &[[f64; 2]], with_water: bool) -> Vec<Solid> {
     let mut s = Vec::new();
     if with_water {
-        s.push(Solid { shape: Shape::Box { lo: [-0.5 * PITCH, -0.5 * PITCH, 0.0], hi: [0.5 * PITCH, 0.5 * PITCH, PIN_H] }, region: 2, depth: 0 });
+        s.push(Solid {
+            shape: Shape::Box { lo: [-0.5 * PITCH, -0.5 * PITCH, 0.0], hi: [0.5 * PITCH, 0.5 * PITCH, PIN_H] },
+            region: 2,
+            depth: 0,
+        });
     }
     for c in centers {
         s.push(Solid { shape: Shape::Cyl { c: *c, r: R_CLAD, z0: 0.0, z1: PIN_H }, region: 1, depth: 1 });
@@ -356,7 +360,8 @@ fn build_p1(scale: &Scale) -> Result<CaseData> {
     twin::add_moderator(&mut tw, 0.5 * PITCH, PIN_H, 2)?;
     let facets = tw.facets;
     let scene = Scene::new(pin_solids(&[[0.0, 0.0]], true));
-    let bands: Vec<(f64, f64)> = scene.solids.iter().map(|s| if matches!(s.shape, Shape::Cyl { .. }) { (scale.sag_pin, 0.0) } else { (0.0, 0.0) }).collect();
+    let bands: Vec<(f64, f64)> =
+        scene.solids.iter().map(|s| if matches!(s.shape, Shape::Cyl { .. }) { (scale.sag_pin, 0.0) } else { (0.0, 0.0) }).collect();
     let rays = scene_rays("P1", &facets, &scene, &bands, scale.rays)?;
     let notes = vec![
         "gap merged: fuel, cladding, water; vacuum outside; no reflective faces (DAGMC has none)".into(),
@@ -390,7 +395,10 @@ fn build_p2(scale: &Scale) -> Result<CaseData> {
     let bands: Vec<(f64, f64)> = scene.solids.iter().map(|_| (scale.sag_pin, 0.0)).collect();
     let rays = scene_rays("P2", &facets, &scene, &bands, scale.rays)?;
     let notes = vec![
-        format!("pin_assembly({n}, ..) is a 3x3 cluster of {n}x{n} lattices: {} copies of one pin prototype, no guide tubes and no plates", flat.paths.len()),
+        format!(
+            "pin_assembly({n}, ..) is a 3x3 cluster of {n}x{n} lattices: {} copies of one pin prototype, no guide tubes and no plates",
+            flat.paths.len()
+        ),
         "triangle count is exactly copies * triangles of one pin".into(),
         "pins stand in vacuum (fuel and cladding regions, no moderator)".into(),
     ];
@@ -506,10 +514,13 @@ fn build_h1(scale: &Scale) -> Result<CaseData> {
     let cell_diag = h * 3.0f64.sqrt();
     let region_of = |p: [f64; 3]| scene.region_at(p);
     let tets = kuhn_tets(n, h, &region_of)?;
-    let bands: Vec<(f64, f64)> = scene.solids.iter().map(|s| if matches!(s.shape, Shape::Sphere { .. }) { (cell_diag, cell_diag) } else { (0.0, 0.0) }).collect();
+    let bands: Vec<(f64, f64)> =
+        scene.solids.iter().map(|s| if matches!(s.shape, Shape::Sphere { .. }) { (cell_diag, cell_diag) } else { (0.0, 0.0) }).collect();
     let rays = scene_rays("H1", &facets, &scene, &bands, scale.rays)?;
     let notes = vec![
-        format!("tet mesh: structured Kuhn subdivision, {n}^3 cells of edge {h} cm (sm-scheme-tet cannot mesh conforming inclusions in this wave)"),
+        format!(
+            "tet mesh: structured Kuhn subdivision, {n}^3 cells of edge {h} cm (sm-scheme-tet cannot mesh conforming inclusions in this wave)"
+        ),
         "box inclusions are grid aligned and conform exactly; sphere inclusions are stair-stepped by tet centroid (not conforming)".into(),
         format!("starts keep {cell_diag:.6} cm away from sphere surfaces; tolerance for sphere chords in tet walks is one cell diagonal"),
         "regions 0..7 are the inclusions (boxes odd bit parity), region 8 is water".into(),
@@ -579,7 +590,10 @@ pub fn refcorpus_dir() -> std::path::PathBuf {
 fn read_checked(path: &Path, sha: &str) -> Result<String> {
     let bytes = std::fs::read(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            BenchError::Unavailable(format!("{} not found: run `python3 -I tools/refcorpus/build.py build` (SM_REFCORPUS_DIR names the corpus)", path.display()))
+            BenchError::Unavailable(format!(
+                "{} not found: run `python3 -I tools/refcorpus/build.py build` (SM_REFCORPUS_DIR names the corpus)",
+                path.display()
+            ))
         } else {
             BenchError::io(path, e)
         }
@@ -672,7 +686,10 @@ pub fn build_model(bytes: &[u8], sag: f64, n_rays: usize) -> Result<CaseData> {
     let bb = facets.bbox().ok_or_else(|| BenchError::Geometry("empty facet twin".into()))?;
     let classify = |p: [f64; 3]| -> Option<i32> { (crate::parity::point_in_facets(&facets, p) != 0).then_some(0) };
     let rays = gen_rays("model", bb, n_rays, &classify)?;
-    let notes = vec!["local model: the file and everything derived from it stay out of the repository".to_string(), format!("model sha256 {}", sha256_hex(bytes))];
+    let notes = vec![
+        "local model: the file and everything derived from it stay out of the repository".to_string(),
+        format!("model sha256 {}", sha256_hex(bytes)),
+    ];
     finish("model", "model", facets, rays, None, None, regions(&["solid"]), sag, 1, 1, notes)
 }
 

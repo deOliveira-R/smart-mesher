@@ -158,7 +158,11 @@ fn triangle(t: &mut dyn TopologyEdit, c: Point3, s: f64) -> Result<Vec<CoedgeSpe
     let e1 = line_edge(t, a, b)?;
     let e2 = line_edge(t, b, d)?;
     let e3 = line_edge(t, d, a)?;
-    Ok(vec![CoedgeSpec { edge: e1, sense: Sense::Forward }, CoedgeSpec { edge: e2, sense: Sense::Forward }, CoedgeSpec { edge: e3, sense: Sense::Forward }])
+    Ok(vec![
+        CoedgeSpec { edge: e1, sense: Sense::Forward },
+        CoedgeSpec { edge: e2, sense: Sense::Forward },
+        CoedgeSpec { edge: e3, sense: Sense::Forward },
+    ])
 }
 
 fn free_triangle_face(t: &mut dyn TopologyEdit, c: Point3, s: f64) -> Result<EntityId, TopoError> {
@@ -185,19 +189,25 @@ fn act(t: &mut dyn TopologyEdit, r: &mut Rng) -> String {
             let size = [0.5 + r.unit(), 0.5 + r.unit(), 0.5 + r.unit()];
             format!("brick {:?}", fx(fixtures::brick(t, min, size)).map(|b| b.volume))
         }
-        2 => format!("brick+webcut {:?}", fx((|| {
-            let b = fixtures::brick(t, Point3::new(r.unit() * 3.0, 0.0, 0.0), [1.0, 1.0, 1.0])?;
-            let w = fixtures::webcut_brick(t, &b, 0.15 + 0.7 * r.unit())?;
-            Ok(w.volumes)
-        })())),
-        3 => format!("two bricks {:?}", fx((|| {
-            let (a, b) = fixtures::two_bricks(t)?;
-            if r.below(2) == 0 {
-                fixtures::merge_touching_bricks(t, &a, &b)
-            } else {
-                fixtures::merge_touching_bricks_gap(t, &a, &b, Some(1e-4))
-            }
-        })())),
+        2 => format!(
+            "brick+webcut {:?}",
+            fx((|| {
+                let b = fixtures::brick(t, Point3::new(r.unit() * 3.0, 0.0, 0.0), [1.0, 1.0, 1.0])?;
+                let w = fixtures::webcut_brick(t, &b, 0.15 + 0.7 * r.unit())?;
+                Ok(w.volumes)
+            })())
+        ),
+        3 => format!(
+            "two bricks {:?}",
+            fx((|| {
+                let (a, b) = fixtures::two_bricks(t)?;
+                if r.below(2) == 0 {
+                    fixtures::merge_touching_bricks(t, &a, &b)
+                } else {
+                    fixtures::merge_touching_bricks_gap(t, &a, &b, Some(1e-4))
+                }
+            })())
+        ),
         4 => format!("cylinder {:?}", fx(fixtures::cylinder(t, 0.5 + r.unit(), 1.0 + r.unit())).map(|c| c.volume)),
         5 => format!("sphere {:?}", fx(fixtures::sphere(t, 0.5 + r.unit())).map(|c| c.volume)),
         6 => format!("baffle {:?}", fx(fixtures::brick_with_baffle(t)).map(|c| c.1)),
@@ -306,12 +316,14 @@ fn act(t: &mut dyn TopologyEdit, r: &mut Rng) -> String {
         }
         25 => {
             let Some(v) = pick(t, Dim::Vertex, r) else { return "none".into() };
-            let edges: Vec<EntityId> = t.coboundary(v).iter().map(|e| e.cell).filter(|c| t.dim_of(*c) == Some(Dim::Edge)).filter(|_| r.below(2) == 0).collect();
+            let edges: Vec<EntityId> =
+                t.coboundary(v).iter().map(|e| e.cell).filter(|c| t.dim_of(*c) == Some(Dim::Edge)).filter(|_| r.below(2) == 0).collect();
             format!("unmerge_vertex {:?}", t.unmerge_vertex(v, &edges))
         }
         26 => {
             let Some(e) = pick(t, Dim::Edge, r) else { return "none".into() };
-            let faces: Vec<EntityId> = t.coboundary(e).iter().map(|x| x.cell).filter(|c| t.dim_of(*c) == Some(Dim::Face)).filter(|_| r.below(2) == 0).collect();
+            let faces: Vec<EntityId> =
+                t.coboundary(e).iter().map(|x| x.cell).filter(|c| t.dim_of(*c) == Some(Dim::Face)).filter(|_| r.below(2) == 0).collect();
             format!("unmerge_edge {:?}", t.unmerge_edge(e, &faces))
         }
         27 => {
@@ -338,7 +350,11 @@ fn act(t: &mut dyn TopologyEdit, r: &mut Rng) -> String {
             let Some(f) = pick(t, Dim::Face, r) else { return "none".into() };
             let Some(g) = pick(t, Dim::Face, r) else { return "none".into() };
             let a = t.kill(f);
-            if r.below(2) == 0 { format!("kill+record_split {a:?} {:?}", t.record_split(f, &[g])) } else { format!("kill+record_merged {a:?} {:?}", t.record_merged(f, g, 1e-5)) }
+            if r.below(2) == 0 {
+                format!("kill+record_split {a:?} {:?}", t.record_split(f, &[g]))
+            } else {
+                format!("kill+record_merged {a:?} {:?}", t.record_merged(f, g, 1e-5))
+            }
         }
         31 => {
             // free sheet, then maybe a shell/embed/volume built from free faces
@@ -346,9 +362,16 @@ fn act(t: &mut dyn TopologyEdit, r: &mut Rng) -> String {
             let r2 = (|| {
                 let f = free_triangle_face(t, c, 0.5)?;
                 match r.below(4) {
-                    0 => pick(t, Dim::Volume, r).map(|v| t.add_shell(v, ShellSpec { kind: ShellKind::Internal, uses: &[FaceUseSpec { face: f, side: Side::Both }] })).unwrap_or(Ok(0)).map(|_| f),
+                    0 => pick(t, Dim::Volume, r)
+                        .map(|v| {
+                            t.add_shell(v, ShellSpec { kind: ShellKind::Internal, uses: &[FaceUseSpec { face: f, side: Side::Both }] })
+                        })
+                        .unwrap_or(Ok(0))
+                        .map(|_| f),
                     1 => pick(t, Dim::Volume, r).map(|v| t.embed(v, f)).unwrap_or(Ok(())).map(|_| f),
-                    2 => t.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &[FaceUseSpec { face: f, side: Side::Left }] }]).map(|_| f),
+                    2 => t
+                        .make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &[FaceUseSpec { face: f, side: Side::Left }] }])
+                        .map(|_| f),
                     _ => Ok(f),
                 }
             })();
@@ -362,7 +385,10 @@ fn act(t: &mut dyn TopologyEdit, r: &mut Rng) -> String {
             // tetra from scratch with Carrier::None everywhere, then a body
             let r2 = (|| -> Result<EntityId, TopoError> {
                 let p = |t: &mut dyn TopologyEdit, x, y, z| t.make_vertex(Point3::new(x, y, z));
-                let v: Vec<EntityId> = [(0.0, 0.0, 20.0), (1.0, 0.0, 20.0), (0.0, 1.0, 20.0), (0.0, 0.0, 21.0)].iter().map(|&(x, y, z)| p(t, x, y, z)).collect::<Result<_, _>>()?;
+                let v: Vec<EntityId> = [(0.0, 0.0, 20.0), (1.0, 0.0, 20.0), (0.0, 1.0, 20.0), (0.0, 0.0, 21.0)]
+                    .iter()
+                    .map(|&(x, y, z)| p(t, x, y, z))
+                    .collect::<Result<_, _>>()?;
                 let idx = [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)];
                 let e: Vec<EntityId> = idx.iter().map(|&(a, b)| t.make_edge(v[a], v[b], None)).collect::<Result<_, _>>()?;
                 let c = |i: usize, fwd: bool| CoedgeSpec { edge: e[i], sense: if fwd { Sense::Forward } else { Sense::Reversed } };
@@ -443,7 +469,11 @@ fn act(t: &mut dyn TopologyEdit, r: &mut Rng) -> String {
             let free: Vec<EntityId> = t.cells(Dim::Face).iter().copied().filter(|f| t.face_class(*f) == Some(FaceClass::Free)).collect();
             let (Some(f), Some(g)) = (r.pick(&free), pick(t, Dim::Face, r)) else { return "kill+record none".into() };
             let a = t.kill(f);
-            if r.below(2) == 0 { format!("kill+record_split {a:?} {:?}", t.record_split(f, &[g])) } else { format!("kill+record_merged {a:?} {:?}", t.record_merged(f, g, 1e-5)) }
+            if r.below(2) == 0 {
+                format!("kill+record_split {a:?} {:?}", t.record_split(f, &[g]))
+            } else {
+                format!("kill+record_merged {a:?} {:?}", t.record_merged(f, g, 1e-5))
+            }
         }
         37 => {
             let fs: Vec<EntityId> = t.cells(Dim::Face).iter().copied().filter(|f| t.loops(*f).count() > 1).collect();
@@ -471,7 +501,11 @@ fn act(t: &mut dyn TopologyEdit, r: &mut Rng) -> String {
             1 => {
                 let Some(f) = pick(t, Dim::Face, r) else { return "set_pcurve none".into() };
                 let Some(e) = t.boundary(f).first().copied() else { return "set_pcurve none".into() };
-                let pc = PCurve::Line2(sm_geom_api::Line2 { origin: Uv::new(r.unit(), r.unit()), dir: Uv::new(1.0, 0.5), range: Interval::new(0.0, 1.0) });
+                let pc = PCurve::Line2(sm_geom_api::Line2 {
+                    origin: Uv::new(r.unit(), r.unit()),
+                    dir: Uv::new(1.0, 0.5),
+                    range: Interval::new(0.0, 1.0),
+                });
                 let key = CoedgeKey { face: f, edge: e.cell, side: e.side };
                 format!("set_pcurve {:?}", t.set_pcurve(key, if r.below(4) == 0 { None } else { Some(pc) }))
             }
@@ -561,7 +595,9 @@ fn act_biased(t: &mut dyn TopologyEdit, r: &mut Rng, kind: u8) -> String {
             // Prefer degenerate (pole) edges; fall back to any edge.
             let edges = t.cells(Dim::Edge).to_vec();
             let poles: Vec<EntityId> = edges.iter().copied().filter(|&e| t.flags(e).contains(CellFlags::DEGENERATE)).collect();
-            let Some(e) = (if poles.is_empty() || r.below(4) == 0 { r.pick(&edges) } else { r.pick(&poles) }) else { return "no edge".into() };
+            let Some(e) = (if poles.is_empty() || r.below(4) == 0 { r.pick(&edges) } else { r.pick(&poles) }) else {
+                return "no edge".into();
+            };
             let f = if t.flags(e).contains(CellFlags::DEGENERATE) { CellFlags::NONE } else { CellFlags::DEGENERATE };
             format!("set_flags {:?}", t.set_flags(e, f))
         }
@@ -582,7 +618,6 @@ fn act_biased(t: &mut dyn TopologyEdit, r: &mut Rng, kind: u8) -> String {
         _ => act(t, r),
     }
 }
-
 
 /// Two implementations driven in lock step.
 struct Pair<'a, A, B> {
@@ -640,7 +675,12 @@ pub struct RandomReport<A, B> {
 /// rollback must agree after every operation and the full state ([`same_state`]) must agree at
 /// regular checkpoints and at the end; an abort or a failed `end_op` must restore the canonical
 /// hash. Seeded from `seed` only. Panics with the seed and operation on any difference.
-pub fn run_random_differential<A: TopologyEdit, B: TopologyEdit>(seed: u64, steps: usize, make_a: &dyn Fn() -> A, make_b: &dyn Fn() -> B) -> RandomReport<A, B> {
+pub fn run_random_differential<A: TopologyEdit, B: TopologyEdit>(
+    seed: u64,
+    steps: usize,
+    make_a: &dyn Fn() -> A,
+    make_b: &dyn Fn() -> B,
+) -> RandomReport<A, B> {
     run_random_differential_with(seed, steps, make_a, make_b, &|_, _| {})
 }
 
@@ -697,7 +737,12 @@ pub fn run_random_differential_with<A: TopologyEdit, B: TopologyEdit>(
 /// committed-but-invalid shells can arise (pole and baffle fixtures, lone DEGENERATE toggles,
 /// ops that merely touch faces and volumes) in lock step, with the full state compared after
 /// every operation and `hook(a, b)` called after each comparison. `kind` is below 12.
-pub fn run_biased_differential<A: TopologyEdit, B: TopologyEdit>(ops: &[(u64, u8, bool)], make_a: &dyn Fn() -> A, make_b: &dyn Fn() -> B, hook: &dyn Fn(&A, &B)) -> (A, B) {
+pub fn run_biased_differential<A: TopologyEdit, B: TopologyEdit>(
+    ops: &[(u64, u8, bool)],
+    make_a: &dyn Fn() -> A,
+    make_b: &dyn Fn() -> B,
+    hook: &dyn Fn(&A, &B),
+) -> (A, B) {
     let mut tw = Pair { a: make_a(), b: make_b(), hook };
     for (n, &(s, kind, abort)) in ops.iter().enumerate() {
         let ctx = format!("op {} (sub-seed {s:#x}, kind {kind}, abort {abort})", n + 1);

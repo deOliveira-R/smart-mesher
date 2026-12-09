@@ -12,9 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind};
 use sm_engine::{EngineError, FixedClock, ProjectConfig, Workspace};
-use sm_op_api::{
-    ApplyCtx, Hash256, OpError, Plugin, Registry, RegistryError, ReplayPolicy, Services, TypedOp,
-};
+use sm_op_api::{ApplyCtx, Hash256, OpError, Plugin, Registry, RegistryError, ReplayPolicy, Services, TypedOp};
 
 fn cfg() -> ProjectConfig {
     ProjectConfig::new("demo")
@@ -24,11 +22,7 @@ fn cfg() -> ProjectConfig {
 fn tamper_state(p: &Path, node: Hash256) {
     let f = p.join(format!("timeline/ops/{node}.toml"));
     let text = fs::read_to_string(&f).unwrap();
-    let line = text
-        .lines()
-        .find(|l| l.starts_with("state = "))
-        .unwrap()
-        .to_owned();
+    let line = text.lines().find(|l| l.starts_with("state = ")).unwrap().to_owned();
     let i = line.len() - 3;
     let c = if line.as_bytes()[i] == b'0' { "1" } else { "0" };
     let flipped = format!("{}{}{}", &line[..i], c, &line[i + 1..]);
@@ -73,12 +67,7 @@ fn rebaseline_and_warn_survive_a_stale_snapshot() {
         let (b, _) = builder();
         let mut ws = b.replay_policy(policy).open(&p).unwrap();
         assert_eq!(ws.open_report().seeded_from, None);
-        assert!(
-            ws.open_report()
-                .warnings
-                .iter()
-                .any(|w| w.contains("snapshot"))
-        );
+        assert!(ws.open_report().warnings.iter().any(|w| w.contains("snapshot")));
         if policy == ReplayPolicy::Rebaseline {
             assert_eq!(ws.open_report().rebaselined, vec![tip]);
         }
@@ -146,11 +135,7 @@ impl TypedOp for AddV2 {
     const IMPL_VERSION: u32 = 2;
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let id = ctx.resolve_kind(self.id, EntityKind::TopoBody)?;
-        let c = ctx
-            .layer_mut::<CounterLayer>()?
-            .counters
-            .get_mut(id)
-            .ok_or(OpError::UnknownEntity(id))?;
+        let c = ctx.layer_mut::<CounterLayer>()?.counters.get_mut(id).ok_or(OpError::UnknownEntity(id))?;
         c.value += self.delta;
         Ok(())
     }
@@ -198,21 +183,14 @@ fn snapshot_with_a_changed_op_impl_version_is_not_used() {
     let v2 = || {
         Workspace::builder()
             .plugin(V2Plugin)
-            .services(
-                Services::new()
-                    .with(common::ApplyCount::default())
-                    .with(common::Flaky::default()),
-            )
+            .services(Services::new().with(common::ApplyCount::default()).with(common::Flaky::default()))
             .clock(FixedClock(TIME.to_owned()))
             .author("tester")
     };
     let ws = v2().open(&p).unwrap();
     assert_eq!(ws.open_report().seeded_from, Some(shallow));
     assert!(
-        ws.open_report()
-            .warnings
-            .iter()
-            .any(|w| w.contains(&tip.to_string()) && w.contains("versions")),
+        ws.open_report().warnings.iter().any(|w| w.contains(&tip.to_string()) && w.contains("versions")),
         "{:?}",
         ws.open_report().warnings
     );

@@ -190,7 +190,12 @@ fn set_groups(mesh: &dyn MeshRead, loss: &mut LossReport) -> Result<Vec<Group>, 
         loss.push(LossItem::new("msh.side_orientation_dropped", LossSeverity::Degraded, sides.len() as u64, sides.join(",")));
     }
     if !shells.is_empty() {
-        loss.push(LossItem::new("msh.set_dropped", LossSeverity::Dropped, shells.len() as u64, format!("shell-side sets: {}", shells.join(","))));
+        loss.push(LossItem::new(
+            "msh.set_dropped",
+            LossSeverity::Dropped,
+            shells.len() as u64,
+            format!("shell-side sets: {}", shells.join(",")),
+        ));
     }
     let mut used: [BTreeSet<u32>; 4] = Default::default();
     let mut tags: Vec<Option<u32>> = Vec::new();
@@ -235,7 +240,6 @@ fn class_dim(k: EntityKind) -> Option<u8> {
         _ => None,
     }
 }
-
 
 /// Write `mesh` as Gmsh MSH 4.1.
 ///
@@ -291,7 +295,11 @@ pub fn write_msh4(mesh: &dyn MeshRead, o: &GmshOptions, w: &mut dyn Write) -> Re
         let cl = mesh.cell_class(ci).entity;
         let serial = match cl.kind() {
             EntityKind::TopoVolume => cl.serial(),
-            k => return unsupported(format!("cell {c} is classified on {k:?}, not a TopoVolume (map partitions to their TopoVolume first)")),
+            k => {
+                return unsupported(format!(
+                    "cell {c} is classified on {k:?}, not a TopoVolume (map partitions to their TopoVolume first)"
+                ));
+            }
         };
         vol_serial.push(serial);
         if state[c] == 1 {
@@ -324,7 +332,12 @@ pub fn write_msh4(mesh: &dyn MeshRead, o: &GmshOptions, w: &mut dyn Write) -> Re
         el.push((3, serial, cell_sig[c]), ty, &ids[..n]);
     }
     if high_order > 0 {
-        loss.push(LossItem::new("msh.high_order_dropped", LossSeverity::Degraded, high_order, "high-order cells are written as their linear corner types"));
+        loss.push(LossItem::new(
+            "msh.high_order_dropped",
+            LossSeverity::Degraded,
+            high_order,
+            "high-order cells are written as their linear corner types",
+        ));
     }
 
     // Decomposition: new nodes, then tetrahedra.
@@ -445,10 +458,20 @@ pub fn write_msh4(mesh: &dyn MeshRead, o: &GmshOptions, w: &mut dyn Write) -> Re
         }
     }
     if unclassified > 0 {
-        loss.push(LossItem::new("msh.faces_unclassified_skipped", LossSeverity::Dropped, unclassified, "boundary or interface faces not classified on a TopoFace are not written"));
+        loss.push(LossItem::new(
+            "msh.faces_unclassified_skipped",
+            LossSeverity::Dropped,
+            unclassified,
+            "boundary or interface faces not classified on a TopoFace are not written",
+        ));
     }
     if polygon > 0 {
-        loss.push(LossItem::new("msh.polygon_face_dropped", LossSeverity::Dropped, polygon, "faces with five or more vertices have no msh4 element"));
+        loss.push(LossItem::new(
+            "msh.polygon_face_dropped",
+            LossSeverity::Dropped,
+            polygon,
+            "faces with five or more vertices have no msh4 element",
+        ));
     }
 
     // Lines and points.
@@ -471,11 +494,22 @@ pub fn write_msh4(mesh: &dyn MeshRead, o: &GmshOptions, w: &mut dyn Write) -> Re
         }
     }
     for g in groups.iter().filter(|g| g.dim == 0) {
-        let lost = g.items.iter().filter(|&&v| !(o.lines_and_points && mesh.vertex_class(sm_mesh_api::VertexIx::new(v as usize)).entity.kind() == EntityKind::TopoVertex)).count() as u64;
+        let lost = g
+            .items
+            .iter()
+            .filter(|&&v| {
+                !(o.lines_and_points && mesh.vertex_class(sm_mesh_api::VertexIx::new(v as usize)).entity.kind() == EntityKind::TopoVertex)
+            })
+            .count() as u64;
         not_exported += lost;
     }
     if not_exported > 0 {
-        loss.push(LossItem::new("msh.set_member_not_exported", LossSeverity::Dropped, not_exported, "face or vertex set members that have no dimension 2 or 0 element in the file"));
+        loss.push(LossItem::new(
+            "msh.set_member_not_exported",
+            LossSeverity::Dropped,
+            not_exported,
+            "face or vertex set members that have no dimension 2 or 0 element in the file",
+        ));
     }
 
     // Node entities: the classification entity of each vertex.
@@ -510,10 +544,20 @@ pub fn write_msh4(mesh: &dyn MeshRead, o: &GmshOptions, w: &mut dyn Write) -> Re
     let find = |k: &(u8, u64, u32)| -> Option<usize> { ents.binary_search_by(|e| ord(e, k)).ok() };
     let distinct_volumes = ents.iter().filter(|e| e.0 == 3).map(|e| e.1).collect::<BTreeSet<_>>().len() as u64;
     if counts[3] as u64 > distinct_volumes {
-        loss.push(LossItem::new("msh.entity_split", LossSeverity::Info, counts[3] as u64 - distinct_volumes, "cell sets that hold part of a volume split it into several Gmsh volumes"));
+        loss.push(LossItem::new(
+            "msh.entity_split",
+            LossSeverity::Info,
+            counts[3] as u64 - distinct_volumes,
+            "cell sets that hold part of a volume split it into several Gmsh volumes",
+        ));
     }
     if counts[0] + counts[1] + counts[2] > 0 {
-        loss.push(LossItem::new("msh.entity_boundaries_partial", LossSeverity::Info, (counts[0] + counts[1] + counts[2]) as u64, "only volume to surface boundaries are written; curve and point boundaries are empty"));
+        loss.push(LossItem::new(
+            "msh.entity_boundaries_partial",
+            LossSeverity::Info,
+            (counts[0] + counts[1] + counts[2]) as u64,
+            "only volume to surface boundaries are written; curve and point boundaries are empty",
+        ));
     }
 
     // Node -> entity index.
@@ -660,7 +704,9 @@ pub fn write_msh4(mesh: &dyn MeshRead, o: &GmshOptions, w: &mut dyn Write) -> Re
     let etag: Vec<u32> = elem_ent.iter().map(|&e| tag_of[e as usize]).collect();
     let mut eorder: Vec<u32> = (0..el.len() as u32).collect();
     eorder.sort_unstable_by_key(|&i| (el.dim[i as usize], etag[i as usize], el.etype[i as usize], i));
-    let same = |a: u32, b: u32| (el.dim[a as usize], etag[a as usize], el.etype[a as usize]) == (el.dim[b as usize], etag[b as usize], el.etype[b as usize]);
+    let same = |a: u32, b: u32| {
+        (el.dim[a as usize], etag[a as usize], el.etype[a as usize]) == (el.dim[b as usize], etag[b as usize], el.etype[b as usize])
+    };
     let mut runs: Vec<(usize, usize)> = Vec::new();
     let mut s = 0;
     while s < eorder.len() {

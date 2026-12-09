@@ -218,7 +218,13 @@ mod tests {
         assert_eq!(p.eval(1.5), Uv::new(2.0, 2.0));
         assert_eq!(p.d1(1.5), Uv::new(0.0, 4.0));
         assert_eq!(p.eval(9.0), Uv::new(2.0, 4.0));
-        let n = PCurve::Nurbs2(NurbsCurve2 { degree: 1, knots: vec![0.0, 0.0, 1.0, 1.0], control: vec![Uv::new(0.0, 0.0), Uv::new(2.0, 4.0)], weights: None, periodic: false });
+        let n = PCurve::Nurbs2(NurbsCurve2 {
+            degree: 1,
+            knots: vec![0.0, 0.0, 1.0, 1.0],
+            control: vec![Uv::new(0.0, 0.0), Uv::new(2.0, 4.0)],
+            weights: None,
+            periodic: false,
+        });
         assert_eq!(n.range(), Interval::new(0.0, 1.0));
         let (a, d) = (n.eval(0.5), n.d1(0.5));
         assert!((a.u - 1.0).abs() < 1e-14 && (a.v - 2.0).abs() < 1e-14 && (d.u - 2.0).abs() < 1e-14 && (d.v - 4.0).abs() < 1e-14);
@@ -236,7 +242,13 @@ mod tests {
         // with the analytic quotient-rule second derivative and a finite difference of d1.
         let r = 2.0;
         let w1 = core::f64::consts::FRAC_1_SQRT_2;
-        let n = NurbsCurve2::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![Uv::new(r, 0.0), Uv::new(r, r), Uv::new(0.0, r)], Some(vec![1.0, w1, 1.0])).unwrap();
+        let n = NurbsCurve2::new(
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![Uv::new(r, 0.0), Uv::new(r, r), Uv::new(0.0, r)],
+            Some(vec![1.0, w1, 1.0]),
+        )
+        .unwrap();
         let pc = PCurve::Nurbs2(n);
         for i in 0..=20 {
             let t = i as f64 / 20.0;

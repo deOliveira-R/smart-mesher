@@ -67,10 +67,15 @@ fn permutations(n: usize) -> Vec<Vec<u32>> {
 /// (`hex_tets`) runs all 40320; the full pass (builder, validation, conformity) runs every 97th.
 #[test]
 fn a1_all_40320_orderings_of_a_unit_cube_give_five_or_six_positive_tets() {
-    let cube: [[f64; 3]; 8] = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+    let cube: [[f64; 3]; 8] =
+        [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
     let det = |q: &[u32; 4]| {
         let p = |i: usize| cube[q[i] as usize];
-        let (a, b, c) = ([p(1)[0] - p(0)[0], p(1)[1] - p(0)[1], p(1)[2] - p(0)[2]], [p(2)[0] - p(0)[0], p(2)[1] - p(0)[1], p(2)[2] - p(0)[2]], [p(3)[0] - p(0)[0], p(3)[1] - p(0)[1], p(3)[2] - p(0)[2]]);
+        let (a, b, c) = (
+            [p(1)[0] - p(0)[0], p(1)[1] - p(0)[1], p(1)[2] - p(0)[2]],
+            [p(2)[0] - p(0)[0], p(2)[1] - p(0)[1], p(2)[2] - p(0)[2]],
+            [p(3)[0] - p(0)[0], p(3)[1] - p(0)[1], p(3)[2] - p(0)[2]],
+        );
         a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
     };
     let perms = permutations(8);
@@ -114,7 +119,9 @@ fn a1_all_40320_orderings_of_a_unit_cube_give_five_or_six_positive_tets() {
         assert_valid(m);
         assert_eq!(m.vertex_count(), 8, "no Steiner point");
     }
-    eprintln!("a1 quality: minimum scaled Jacobian of the tets of a unit cube: {sj6:.4} (6-tet cuts), {sj5:.4} (5-tet cuts); the hex had 1");
+    eprintln!(
+        "a1 quality: minimum scaled Jacobian of the tets of a unit cube: {sj6:.4} (6-tet cuts), {sj5:.4} (5-tet cuts); the hex had 1"
+    );
     assert!((sj6 - (1.0f64 / 6.0).sqrt()).abs() < 1e-9 && (sj5 - 0.5f64.sqrt()).abs() < 1e-9, "{sj6} {sj5}");
 }
 
@@ -193,7 +200,10 @@ fn a4_block_4x4x4_to_tets_keeps_volume_sets_and_area() {
         .collect();
     assert_eq!(left.len(), 16);
     src.add_set("xmin", SetMembers::Faces(left), &mut alloc).expect("set");
-    let low: Vec<CellIx> = (0..src.cell_count()).map(CellIx::new).filter(|&c| cell_volume(&src, c) > 0.0 && src.cell_corners(c).expect("hex").iter().all(|v| src.point(v.get()).z <= 2.0)).collect();
+    let low: Vec<CellIx> = (0..src.cell_count())
+        .map(CellIx::new)
+        .filter(|&c| cell_volume(&src, c) > 0.0 && src.cell_corners(c).expect("hex").iter().all(|v| src.point(v.get()).z <= 2.0))
+        .collect();
     src.add_set("lower", SetMembers::Cells(low.clone()), &mut alloc).expect("set");
     let r = run(&src, &HtetOptions::default()).expect("htet");
     let m = &r.finished.mesh;
@@ -257,8 +267,14 @@ fn a5_closure_turns_the_unselected_neighbour_into_a_polyhedron() {
     assert!((iface - 1.0).abs() < 1e-14, "interface area {iface}");
     assert_eq!(r.stats.polyhedra, 1);
     check_map(&src, &r);
-    let Err(e) = run(&src, &HtetOptions { select: Some(&sel), closure: Closure::Whole, ..HtetOptions::default() }) else { panic!("whole refuses") };
-    assert!(matches!(e, HtetError::OpenClosure { neighbour: 1, selected: 0 }) || matches!(e, HtetError::OpenClosure { neighbour: 0, selected: 1 }), "{e}");
+    let Err(e) = run(&src, &HtetOptions { select: Some(&sel), closure: Closure::Whole, ..HtetOptions::default() }) else {
+        panic!("whole refuses")
+    };
+    assert!(
+        matches!(e, HtetError::OpenClosure { neighbour: 1, selected: 0 })
+            || matches!(e, HtetError::OpenClosure { neighbour: 0, selected: 1 }),
+        "{e}"
+    );
     assert!(e.to_string().contains("cell"), "{e}");
 }
 
@@ -274,10 +290,9 @@ fn whole_accepts_a_closed_selection() {
 /// Acceptance 7: QTri on a unit square and a parallelogram of area A.
 #[test]
 fn a7_qtri_two_split_and_four_split_areas() {
-    for (pts, area) in [
-        ([[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]], 1.0),
-        ([[0., 0., 0.], [3., 0., 0.], [4., 2., 0.], [1., 2., 0.]], 6.0),
-    ] {
+    for (pts, area) in
+        [([[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]], 1.0), ([[0., 0., 0.], [3., 0., 0.], [4., 2., 0.], [1., 2., 0.]], 6.0)]
+    {
         let src = quad_mesh(&pts);
         let two = qtri(&src, QtriMode::Two, None, None, MeshBuilder::surface(), &mut SerialAlloc::new()).expect("2-split");
         let m = &two.finished.mesh;
@@ -302,9 +317,12 @@ fn a7_qtri_two_split_and_four_split_areas() {
                 .into_iter()
                 .fold(f64::INFINITY, f64::min)
         };
-        eprintln!("a7 quality: area {area}: min scaled Jacobian {:.4} (2-split), {:.4} (4-split); the quad had {:.4}", sj(&two), sj(&four), {
-            sm_quality::compute(&src, sm_quality::Metric::ScaledJacobian, &sm_quality::Options::default()).expect("sj")[0]
-        });
+        eprintln!(
+            "a7 quality: area {area}: min scaled Jacobian {:.4} (2-split), {:.4} (4-split); the quad had {:.4}",
+            sj(&two),
+            sj(&four),
+            { sm_quality::compute(&src, sm_quality::Metric::ScaledJacobian, &sm_quality::Options::default()).expect("sj")[0] }
+        );
     }
 }
 
@@ -344,14 +362,30 @@ fn a8_deck_roots_make_paired_faces_split_alike_under_permuted_indices() {
     for k in 0..2 {
         for j in 0..2 {
             for i in 0..2 {
-                let v = [id(i, j, k), id(i + 1, j, k), id(i + 1, j + 1, k), id(i, j + 1, k), id(i, j, k + 1), id(i + 1, j, k + 1), id(i + 1, j + 1, k + 1), id(i, j + 1, k + 1)];
+                let v = [
+                    id(i, j, k),
+                    id(i + 1, j, k),
+                    id(i + 1, j + 1, k),
+                    id(i, j + 1, k),
+                    id(i, j, k + 1),
+                    id(i + 1, j, k + 1),
+                    id(i + 1, j + 1, k + 1),
+                    id(i, j + 1, k + 1),
+                ];
                 cells.push(CellSpec::Template(CellShape::Hex, v.iter().map(|&x| perm[x]).collect()));
             }
         }
     }
     let src = build_mesh(&pts, &cells, &mut SerialAlloc::new()).expect("mesh");
     // Deck: A = vertices with x = 0, B = the same shifted by (2, 0, 0).
-    let find = |p: [f64; 3]| (0..27).find(|&v| { let q = src.point(v); [q.x, q.y, q.z].iter().zip(p).all(|(a, b)| (a - b).abs() < 1e-12) }).expect("vertex");
+    let find = |p: [f64; 3]| {
+        (0..27)
+            .find(|&v| {
+                let q = src.point(v);
+                [q.x, q.y, q.z].iter().zip(p).all(|(a, b)| (a - b).abs() < 1e-12)
+            })
+            .expect("vertex")
+    };
     let mut root: Vec<u32> = (0..27).collect();
     let mut a_to_b: BTreeMap<u32, u32> = BTreeMap::new();
     for v in 0..27 {

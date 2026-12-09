@@ -8,8 +8,8 @@ use sm_mesh_api::{MeshRead, SerialAlloc};
 use sm_model_api::Model;
 use sm_scheme_api::stubs::{Equal, Pave};
 use sm_scheme_api::{
-    CornerPicker, Driver, Executor, Firm, IntervalRequest, IntervalSolver, MeshInput, MeshIntent,
-    Meshed, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeDim, SchemeRegistry, WholeFaces,
+    CornerPicker, Driver, Executor, Firm, IntervalRequest, IntervalSolver, MeshInput, MeshIntent, Meshed, ReferenceCornerPicker,
+    ReferenceIntervalSolver, SchemeDim, SchemeRegistry, WholeFaces,
 };
 use sm_testkit::loops2d::Region2;
 use sm_topo_api::CellComplex;
@@ -26,12 +26,7 @@ pub struct BareFace {
 /// The planar face of `region` at `z = 0`.
 pub fn face_of(region: &Region2) -> BareFace {
     let fx = sm_testkit::topo::planar_face(region, 0.0).expect("planar face");
-    BareFace {
-        topo: fx.complex,
-        model: Model::new(),
-        face: fx.face,
-        edges: fx.edges[0].clone(),
-    }
+    BareFace { topo: fx.complex, model: Model::new(), face: fx.face, edges: fx.edges[0].clone() }
 }
 
 /// `equal` (stub curve scheme) plus the real `submap`.
@@ -46,8 +41,7 @@ pub fn registry() -> SchemeRegistry {
 pub fn registry_with_pave_fallback() -> SchemeRegistry {
     let mut reg = registry();
     reg.register(Box::new(Pave)).expect("pave");
-    reg.set_fallback(SchemeDim::Surface, "submap", &["pave"])
-        .expect("chain");
+    reg.set_fallback(SchemeDim::Surface, "submap", &["pave"]).expect("chain");
     reg
 }
 
@@ -79,29 +73,12 @@ pub fn mesh_with(
     let driver = Driver::new(reg, solver, picker);
     let sel = [f.face];
     let input = MeshInput::new(&f.topo, &f.model, &WholeFaces, &sel);
-    driver.mesh(
-        &input,
-        intent,
-        exec,
-        MeshBuilder::surface(),
-        &mut SerialAlloc::new(),
-    )
+    driver.mesh(&input, intent, exec, MeshBuilder::surface(), &mut SerialAlloc::new())
 }
 
 /// Mesh with the reference solver and picker.
-pub fn mesh_face(
-    f: &BareFace,
-    intent: &MeshIntent,
-    exec: &dyn Executor,
-) -> Result<Meshed<Mesh>, sm_scheme_api::SchemeError> {
-    mesh_with(
-        &registry(),
-        &ReferenceIntervalSolver::default(),
-        &ReferenceCornerPicker,
-        f,
-        intent,
-        exec,
-    )
+pub fn mesh_face(f: &BareFace, intent: &MeshIntent, exec: &dyn Executor) -> Result<Meshed<Mesh>, sm_scheme_api::SchemeError> {
+    mesh_with(&registry(), &ReferenceIntervalSolver::default(), &ReferenceCornerPicker, f, intent, exec)
 }
 
 /// Every vertex position of a mesh.
@@ -116,25 +93,11 @@ pub fn points(m: &dyn MeshRead) -> Vec<[f64; 3]> {
 
 /// Total area of a dimension-2 mesh through `sm_quality`.
 pub fn area(m: &dyn MeshRead) -> f64 {
-    sm_quality::compute(
-        m,
-        sm_quality::Metric::Volume,
-        &sm_quality::Options::default(),
-    )
-    .expect("quality")
-    .iter()
-    .sum()
+    sm_quality::compute(m, sm_quality::Metric::Volume, &sm_quality::Options::default()).expect("quality").iter().sum()
 }
 
 /// `(min, max)` scaled Jacobian over the cells.
 pub fn scaled_jacobian_range(m: &dyn MeshRead) -> (f64, f64) {
-    let v = sm_quality::compute(
-        m,
-        sm_quality::Metric::ScaledJacobian,
-        &sm_quality::Options::default(),
-    )
-    .expect("quality");
-    v.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, x| {
-        (a.0.min(*x), a.1.max(*x))
-    })
+    let v = sm_quality::compute(m, sm_quality::Metric::ScaledJacobian, &sm_quality::Options::default()).expect("quality");
+    v.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, x| (a.0.min(*x), a.1.max(*x)))
 }

@@ -14,7 +14,8 @@ use sm_mesh_api::reference::{ReferenceMesh, hex_block};
 use sm_mesh_api::{CellShape, MeshEdit, MeshEntityKind, MeshRead, PointIx, SerialAlloc};
 use sm_mesher::{MeshPlugin, MesherConfig};
 use sm_op_api::{
-    ApplyCtx, Delta, DerivedCache, Engine, Hash256, Meta, Op, OpError, OpRecord, QuietControl, Registry, Services, Session, State, TimelineError, TypedOp,
+    ApplyCtx, Delta, DerivedCache, Engine, Hash256, Meta, Op, OpError, OpRecord, QuietControl, Registry, Services, Session, State,
+    TimelineError, TypedOp,
 };
 use sm_scheme_api::stubs;
 use sm_testkit::meshes::{CellSpec, build_mesh};
@@ -98,7 +99,8 @@ pub struct InsertPair {
     pub kind: String,
 }
 
-pub const CUBE: [[f64; 3]; 8] = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+pub const CUBE: [[f64; 3]; 8] =
+    [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
 
 pub fn pair_mesh(kind: &str, alloc: &mut SerialAlloc) -> ReferenceMesh {
     let mut p = CUBE.to_vec();
@@ -389,7 +391,8 @@ pub fn golden(name: &str, actual: &Value, rel: f64) {
     if std::env::var_os("SM_DIAG_BLESS").is_some() {
         std::fs::write(&p, serde_json::to_string_pretty(actual).unwrap() + "\n").unwrap();
     }
-    let want: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{name}: {e} (SM_DIAG_BLESS=1 creates it)"))).unwrap();
+    let want: Value =
+        serde_json::from_str(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{name}: {e} (SM_DIAG_BLESS=1 creates it)"))).unwrap();
     same(&want, actual, rel, name);
 }
 

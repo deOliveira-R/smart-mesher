@@ -14,7 +14,10 @@ use sm_geom_api::Ray;
 use sm_layer_api::MeshLayer;
 use sm_op_api::Hash256;
 use sm_protocol::{Endpoint, ExportFormat, ExportResult, NoteSeverity, Request, RpcError};
-use sm_rt_api::{BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, MeshInput, PartitionOptions, RecoveryPolicy, RegionRule, TraceOptions, Tracker};
+use sm_rt_api::{
+    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, MeshInput, PartitionOptions, RecoveryPolicy, RegionRule, TraceOptions,
+    Tracker,
+};
 use sm_server::{Server, standard_with};
 
 const TIME: &str = "2026-10-24T00:00:00Z";
@@ -62,7 +65,8 @@ let pm = mesh.to_poly(mesh: mt.mesh[0], keep_source: false)
 fn server(parts: &[&str]) -> Server {
     let mut s = Server::new(builder()).expect("server");
     let text = parts.concat();
-    s.call(Request::ScriptRun { text, path: None, includes: Default::default() }).unwrap_or_else(|e| panic!("fixture script: {e} {}", e.data));
+    s.call(Request::ScriptRun { text, path: None, includes: Default::default() })
+        .unwrap_or_else(|e| panic!("fixture script: {e} {}", e.data));
     s
 }
 
@@ -317,7 +321,11 @@ fn fluent_is_written_only_when_asked_and_is_the_same_bytes_in_process_cli_and_mc
     assert!(text.starts_with("(0 \"smart-mesh Fluent export\")\n"), "{}", &text[..60]);
     assert!(text.contains("\n(2 3)\n"));
     // One cell zone per block, one interior zone, boundary zones typed wall by default.
-    assert!(text.contains("fluid fuel)())") && text.contains("fluid water)())") && text.contains("(39 (4 interior interior)())"), "{}", text.lines().filter(|l| l.starts_with("(39")).collect::<Vec<_>>().join("\n"));
+    assert!(
+        text.contains("fluid fuel)())") && text.contains("fluid water)())") && text.contains("(39 (4 interior interior)())"),
+        "{}",
+        text.lines().filter(|l| l.starts_with("(39")).collect::<Vec<_>>().join("\n")
+    );
     assert!(r.notes.iter().all(|n| n.code.starts_with("fluent.")), "{:?}", r.notes);
     let p1 = dir.path().join("other.dat");
     export(&mut s.borrow_mut(), &p1, Some(ExportFormat::Fluent), None).expect("any extension");
@@ -575,7 +583,8 @@ fn smrt_loads_to_the_in_process_tracker() {
     let model = state.layer::<sm_layer_api::ModelLayer>().expect("model");
     let none = sm_fem::FemLayer::default();
     let lowered = sm_fem::lower(model, entry, state.layer::<sm_fem::FemLayer>().unwrap_or(&none), layer.alloc()).expect("lower");
-    let (rules, complement, spec) = (RegionRule::ByCellSets(vec!["fuel".into(), "water".into()]), ComplementPolicy::Outside, BoundarySpec::default());
+    let (rules, complement, spec) =
+        (RegionRule::ByCellSets(vec!["fuel".into(), "water".into()]), ComplementPolicy::Outside, BoundarySpec::default());
     let input = BuildInput::Mesh(MeshInput::new((*lowered.mesh).as_read(), &rules, &spec, &complement));
     let mut part = PartitionOptions::default();
     part.enabled = true;
@@ -594,13 +603,17 @@ fn smrt_loads_to_the_in_process_tracker() {
             Ray { origin, dir }
         })
         .collect();
-    let (a, b) = (built.trace_bundle(&rays, &TraceOptions::default()).expect("built"), loaded.trace_bundle(&rays, &TraceOptions::default()).expect("loaded"));
+    let (a, b) = (
+        built.trace_bundle(&rays, &TraceOptions::default()).expect("built"),
+        loaded.trace_bundle(&rays, &TraceOptions::default()).expect("loaded"),
+    );
     assert_eq!(a.content_hash(), b.content_hash());
 }
 
 fn staged_part(s: &mut Server) {
     let r = s.stage_input(sm_testkit::w3a::STEP).expect("stage");
-    s.call(Request::Apply { op: "model.import_step".into(), params: json!({"source": {"sha256": r.sha256}}), version: None }).expect("import");
+    s.call(Request::Apply { op: "model.import_step".into(), params: json!({"source": {"sha256": r.sha256}}), version: None })
+        .expect("import");
 }
 
 #[test]
@@ -622,12 +635,17 @@ fn model_export_with_a_path_writes_the_bytes_outside_history() {
     assert_eq!(with, plain, "the reply is the same with or without a path");
     assert_eq!(read(&path), inline, "file is byte-equal to the inline bytes");
     assert_eq!((s.workspace().state_hash(), s.workspace().timeline().len()), (hash, nodes), "no timeline node, no hash change");
-    assert!(std::fs::read_dir(dir.path()).expect("dir").all(|e| !e.expect("e").file_name().to_string_lossy().ends_with(".part")), "no temp file left");
+    assert!(
+        std::fs::read_dir(dir.path()).expect("dir").all(|e| !e.expect("e").file_name().to_string_lossy().ends_with(".part")),
+        "no temp file left"
+    );
 
     // Re-import gives the three volumes.
     let mut t = Server::new(builder()).expect("server");
     let r = t.stage_input(&read(&path)).expect("stage");
-    let out = t.call(Request::Apply { op: "model.import_step".into(), params: json!({"source": {"sha256": r.sha256}}), version: None }).expect("import");
+    let out = t
+        .call(Request::Apply { op: "model.import_step".into(), params: json!({"source": {"sha256": r.sha256}}), version: None })
+        .expect("import");
     let vols = out["delta"]["outputs"]["volumes"].as_array().expect("volumes").clone();
     assert_eq!(vols.len(), 3);
     for (v, want) in vols.iter().zip(sm_testkit::w3a::VOLUMES) {
@@ -642,7 +660,11 @@ fn model_export_with_a_path_writes_the_bytes_outside_history() {
     s.call(Request::ScriptRun { text, path: None, includes: Default::default() }).expect("script");
     assert_eq!(read(&script), inline);
     let bad = s
-        .call(Request::Query { name: "model.export".into(), input: json!({"path": dir.path().join("no/such/dir/x.step").to_string_lossy()}), at: None })
+        .call(Request::Query {
+            name: "model.export".into(),
+            input: json!({"path": dir.path().join("no/such/dir/x.step").to_string_lossy()}),
+            at: None,
+        })
         .expect_err("io");
     assert_eq!(bad.kind, "io");
 }
@@ -688,7 +710,9 @@ fn plugins_install_on_the_calling_thread_when_a_project_opens() {
 #[test]
 fn script_help_lists_the_new_formats() {
     let mut s = Server::new(builder()).expect("server");
-    let r = s.call(Request::ScriptRun { text: "session.export(\"a.xyz\", format: \"nope\")\n".into(), path: None, includes: Default::default() }).expect_err("unknown format");
+    let r = s
+        .call(Request::ScriptRun { text: "session.export(\"a.xyz\", format: \"nope\")\n".into(), path: None, includes: Default::default() })
+        .expect_err("unknown format");
     let rendered = r.data["rendered"].as_str().unwrap_or_default().to_owned() + &r.message;
     for f in ["dagmc", "gmsh", "smrt"] {
         assert!(rendered.contains(f), "{f} missing from: {rendered}");
@@ -736,13 +760,15 @@ fn smrt_warns_when_a_volume_is_in_no_block() {
 fn smrt_block_and_sideset_names_cannot_collide() {
     let dir = TempDir::new("wire-smrt-dup");
     let faces = "topo.related(kind: \"TopoFace\", within: a.volume)";
-    let run = |text: String| Server::new(builder()).expect("server").call(Request::ScriptRun { text, path: None, includes: Default::default() });
+    let run =
+        |text: String| Server::new(builder()).expect("server").call(Request::ScriptRun { text, path: None, includes: Default::default() });
     let side = format!("fem.sideset_add(sideset: 1, faces: {faces}, name: \"fuel\")\n");
     let e = run(format!("{TWO_BRICKS}{side}")).expect_err("sideset named like a block");
     assert!(e.to_string().contains("already used"), "{e}");
     // Sideset first, block second: refused too.
     let no_blocks: String = TWO_BRICKS.lines().filter(|l| !l.contains("fem.block_add")).collect::<Vec<_>>().join("\n");
-    let e = run(format!("{no_blocks}\n{side}fem.block_add(block: 1, volumes: a.volume, name: \"fuel\")\n")).expect_err("block named like a sideset");
+    let e = run(format!("{no_blocks}\n{side}fem.block_add(block: 1, volumes: a.volume, name: \"fuel\")\n"))
+        .expect_err("block named like a sideset");
     assert!(e.to_string().contains("already used"), "{e}");
     // The surviving state exports with block names and no warning.
     let mut s = server(&[TWO_BRICKS, &format!("fem.sideset_add(sideset: 1, faces: {faces}, name: \"outer\")\n"), HEX]);
@@ -756,9 +782,21 @@ fn smrt_block_and_sideset_names_cannot_collide() {
 
 fn foam_req(path: &Path, format: ExportFormat, warp: bool) -> Request {
     match export_req(path, Some(format), None) {
-        Request::Export { path, format, mesh, provenance, inline, options, split_small_determinant, empty_patches, wedge_patches, .. } => {
-            Request::Export { path, format, mesh, provenance, inline, options, split_small_determinant, empty_patches, wedge_patches, split_warped_faces: warp, source: Default::default() }
-        }
+        Request::Export {
+            path, format, mesh, provenance, inline, options, split_small_determinant, empty_patches, wedge_patches, ..
+        } => Request::Export {
+            path,
+            format,
+            mesh,
+            provenance,
+            inline,
+            options,
+            split_small_determinant,
+            empty_patches,
+            wedge_patches,
+            split_warped_faces: warp,
+            source: Default::default(),
+        },
         other => other,
     }
 }
@@ -829,7 +867,9 @@ fn split_warped_faces_reaches_the_openfoam_exporter() {
 fn split_warped_faces_is_openfoam_only_and_planar_meshes_are_unchanged() {
     let dir = TempDir::new("wire-warp-bad");
     let mut s = hex_server();
-    for (fmt, name) in [(ExportFormat::Gmsh, "a.msh"), (ExportFormat::Dagmc, "a.h5m"), (ExportFormat::Smrt, "a.smrt"), (ExportFormat::Vtu, "a.vtu")] {
+    for (fmt, name) in
+        [(ExportFormat::Gmsh, "a.msh"), (ExportFormat::Dagmc, "a.h5m"), (ExportFormat::Smrt, "a.smrt"), (ExportFormat::Vtu, "a.vtu")]
+    {
         let e = s.call(foam_req(&dir.path().join(name), fmt, true)).expect_err("openfoam only");
         assert_eq!(e.kind, "bad-request", "{e}");
         assert!(e.message.contains("split_warped_faces"), "{e}");

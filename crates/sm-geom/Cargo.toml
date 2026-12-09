@@ -13,6 +13,7 @@ default = []
 serde = ["sm-geom-api/serde", "dep:serde"]
 
 [dependencies]
+sm-fmath = { path = "../sm-fmath" }
 sm-core = { path = "../sm-core" }
 sm-geom-api = { path = "../sm-geom-api" }
 smallvec = "1"

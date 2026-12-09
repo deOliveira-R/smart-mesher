@@ -196,12 +196,7 @@ fn acc2_simple_shapes() {
             6,
             vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [0., 1., 1.]],
         ),
-        (
-            meshes::single_pyramid().unwrap(),
-            "PYRAMID5",
-            5,
-            vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0.5, 0.5, 1.]],
-        ),
+        (meshes::single_pyramid().unwrap(), "PYRAMID5", 5, vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0.5, 0.5, 1.]]),
     ];
     for (fx, ty, n, pts) in cases {
         let d = read_exodus(&exodus_bytes(&fx.mesh, &ExodusOptions::default()).unwrap()).unwrap();
@@ -274,7 +269,9 @@ fn acc5_mixed_transition_blocks() {
     let mut m = meshes::mixed_transition().unwrap().mesh;
     let mut a = SerialAlloc::new();
     let by_shape = |m: &ReferenceMesh, s: CellShape| (0..m.cell_count()).find(|c| m.cell_shape(CellIx::new(*c)) == s).unwrap() as u32;
-    for (i, (name, s)) in [("h", CellShape::Hex), ("w", CellShape::Wedge), ("p", CellShape::Pyramid), ("t", CellShape::Tet)].iter().enumerate() {
+    for (i, (name, s)) in
+        [("h", CellShape::Hex), ("w", CellShape::Wedge), ("p", CellShape::Pyramid), ("t", CellShape::Tet)].iter().enumerate()
+    {
         let c = by_shape(&m, *s);
         add_set(&mut m, &mut a, name, Some(i as i64 + 1), cells(&[c]));
     }
@@ -323,7 +320,9 @@ fn block_selection_options() {
     let mut a = SerialAlloc::new();
     add_set(&mut m, &mut a, "lo", Some(3), cells(&[0, 1, 2, 3]));
     add_set(&mut m, &mut a, "hi", None, cells(&[4, 5, 6, 7]));
-    let names = |o: &ExodusOptions| write_exodus(&m, o, &mut std::io::sink()).unwrap().blocks.iter().map(|b| (b.id, b.name.clone())).collect::<Vec<_>>();
+    let names = |o: &ExodusOptions| {
+        write_exodus(&m, o, &mut std::io::sink()).unwrap().blocks.iter().map(|b| (b.id, b.name.clone())).collect::<Vec<_>>()
+    };
     // Labelled: only "lo"; the rest is unassigned with a fresh id above the largest label.
     assert_eq!(names(&ExodusOptions::default()), [(3, "lo".to_string()), (4, "unassigned_HEX8".to_string())]);
     // Names: "hi" has no label, so it gets a fresh id.
@@ -604,10 +603,17 @@ fn acc7_sides_on_polyhedra_are_face_list_positions() {
 }
 
 fn hex_next_to_polyhedron() -> ReferenceMesh {
-    let mut p: Vec<[f64; 3]> = vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+    let mut p: Vec<[f64; 3]> =
+        vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
     p.extend([[2., 0., 0.], [2., 1., 0.], [2., 0., 1.], [2., 1., 1.]]);
-    let poly = vec![vec![1, 5, 6, 2], vec![8, 9, 11, 10], vec![1, 2, 9, 8], vec![5, 10, 11], vec![5, 11, 6], vec![1, 8, 10, 5], vec![2, 6, 11, 9]];
-    meshes::build_mesh(&p, &[meshes::CellSpec::Template(CellShape::Hex, (0..8).collect()), meshes::CellSpec::Poly(poly)], &mut SerialAlloc::new()).unwrap()
+    let poly =
+        vec![vec![1, 5, 6, 2], vec![8, 9, 11, 10], vec![1, 2, 9, 8], vec![5, 10, 11], vec![5, 11, 6], vec![1, 8, 10, 5], vec![2, 6, 11, 9]];
+    meshes::build_mesh(
+        &p,
+        &[meshes::CellSpec::Template(CellShape::Hex, (0..8).collect()), meshes::CellSpec::Poly(poly)],
+        &mut SerialAlloc::new(),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -635,11 +641,22 @@ fn acc7_mixed_template_and_nfaced_blocks() {
 #[test]
 fn several_nfaced_blocks_share_one_face_block() {
     let p: Vec<[f64; 3]> = vec![
-        [0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.],
-        [2., 0., 0.], [2., 1., 0.], [2., 0., 1.], [2., 1., 1.],
+        [0., 0., 0.],
+        [1., 0., 0.],
+        [1., 1., 0.],
+        [0., 1., 0.],
+        [0., 0., 1.],
+        [1., 0., 1.],
+        [1., 1., 1.],
+        [0., 1., 1.],
+        [2., 0., 0.],
+        [2., 1., 0.],
+        [2., 0., 1.],
+        [2., 1., 1.],
     ];
     let left = vec![vec![0, 4, 7, 3], vec![1, 2, 6, 5], vec![0, 1, 5, 4], vec![3, 7, 6, 2], vec![0, 3, 2, 1], vec![4, 5, 6], vec![4, 6, 7]];
-    let right = vec![vec![1, 5, 6, 2], vec![8, 9, 11, 10], vec![1, 2, 9, 8], vec![5, 10, 11], vec![5, 11, 6], vec![1, 8, 10, 5], vec![2, 6, 11, 9]];
+    let right =
+        vec![vec![1, 5, 6, 2], vec![8, 9, 11, 10], vec![1, 2, 9, 8], vec![5, 10, 11], vec![5, 11, 6], vec![1, 8, 10, 5], vec![2, 6, 11, 9]];
     let mut m = meshes::build_mesh(&p, &[meshes::CellSpec::Poly(left), meshes::CellSpec::Poly(right)], &mut SerialAlloc::new()).unwrap();
     let mut a = SerialAlloc::new();
     add_set(&mut m, &mut a, "pa", Some(1), cells(&[0]));
@@ -693,11 +710,8 @@ fn pentagon_and_triangle() -> ReferenceMesh {
     }
     for cell in [&[0usize, 1, 2, 3, 4][..], &[1, 5, 2][..]] {
         let verts: Vec<VertexIx> = cell.iter().map(|i| vs[*i]).collect();
-        let added = if verts.len() == 3 {
-            b.add_cell_from_vertices(CellShape::Tri, &verts).unwrap()
-        } else {
-            b.add_polygon(&verts).unwrap()
-        };
+        let added =
+            if verts.len() == 3 { b.add_cell_from_vertices(CellShape::Tri, &verts).unwrap() } else { b.add_polygon(&verts).unwrap() };
         b.set_class(MeshEntityRef::Cell(added.cell), Classification::on(face)).unwrap();
     }
     for f in 0..b.face_count() {

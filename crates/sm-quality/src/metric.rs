@@ -1,9 +1,10 @@
 //! The metric catalogue and the element-level dispatcher.
 
 use crate::vec::{Scale, V};
-use smallvec::SmallVec;
 use crate::{planar, solid};
+use sm_fmath::FMath;
 use sm_mesh_api::CellShape;
+use smallvec::SmallVec;
 
 /// A quality metric. Names follow the Verdict library; the formulas are in `DESIGN.md`.
 ///
@@ -169,11 +170,7 @@ impl Metric {
             return true;
         }
         match shape {
-            S::Tri => {
-                common
-                    || sized
-                    || matches!(self, M::AspectRatio | M::AspectFrobenius | M::Distortion | M::RadiusRatio)
-            }
+            S::Tri => common || sized || matches!(self, M::AspectRatio | M::AspectFrobenius | M::Distortion | M::RadiusRatio),
             S::Quad => {
                 common
                     || sized
@@ -243,15 +240,8 @@ impl Metric {
                         M::MaxAspectFrobenius | M::MeanAspectFrobenius | M::Distortion | M::Sphericity | M::Starness | M::MaxStretch
                     )
             }
-            S::Pyramid => {
-                common
-                    || sized
-                    || matches!(self, M::MaxAspectFrobenius | M::MeanAspectFrobenius | M::Sphericity | M::Starness)
-            }
-            S::Polyhedron => matches!(
-                self,
-                M::Volume | M::EdgeRatio | M::MinAngle | M::MaxAngle | M::Sphericity | M::Starness
-            ),
+            S::Pyramid => common || sized || matches!(self, M::MaxAspectFrobenius | M::MeanAspectFrobenius | M::Sphericity | M::Starness),
+            S::Polyhedron => matches!(self, M::Volume | M::EdgeRatio | M::MinAngle | M::MaxAngle | M::Sphericity | M::Starness),
             _ => false,
         }
     }
@@ -301,7 +291,7 @@ impl Metric {
             M::MinAngle | M::MaxAngle => match (shape, self) {
                 (S::Tri, _) => 60.0,
                 (S::Quad, _) => 90.0,
-                (S::Tet, _) => (1.0f64 / 3.0).acos().to_degrees(),
+                (S::Tet, _) => (1.0f64 / 3.0).fm_acos().to_degrees(),
                 (S::Wedge, M::MinAngle) => 60.0,
                 (S::Hex | S::Wedge, _) => 90.0,
                 _ => return None,

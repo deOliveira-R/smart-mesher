@@ -99,7 +99,10 @@ impl Core {
     pub fn tri(&self, f: usize, i: usize) -> ([u64; 3], [[f64; 3]; 3]) {
         let l = self.face_verts(f);
         if l.len() == 3 {
-            return ([u64::from(l[0]), u64::from(l[1]), u64::from(l[2])], [self.pos[l[0] as usize], self.pos[l[1] as usize], self.pos[l[2] as usize]]);
+            return (
+                [u64::from(l[0]), u64::from(l[1]), u64::from(l[2])],
+                [self.pos[l[0] as usize], self.pos[l[1] as usize], self.pos[l[2] as usize]],
+            );
         }
         let n = l.len();
         let (a, b) = (l[i], l[(i + 1) % n]);
@@ -205,7 +208,11 @@ impl Core {
                     let ctol = planarity_tol * diam;
                     let convex = fs.iter().all(|&f| {
                         let (pl, s) = (self.f_plane[f as usize], self.sign(c, f as usize));
-                        fs.iter().all(|&g| self.face_verts(g as usize).iter().all(|&v| s * (dot([pl[0], pl[1], pl[2]], self.pos[v as usize]) - pl[3]) <= ctol))
+                        fs.iter().all(|&g| {
+                            self.face_verts(g as usize)
+                                .iter()
+                                .all(|&v| s * (dot([pl[0], pl[1], pl[2]], self.pos[v as usize]) - pl[3]) <= ctol)
+                        })
                     });
                     if convex {
                         flags |= C_CONVEX;
@@ -257,7 +264,8 @@ impl Core {
         let (plo, phi) = (Point3::new(lo.1[0], lo.1[1], lo.1[2]), Point3::new(hi.1[0], hi.1[1], hi.1[2]));
         let s = match orient3d(o, o2, plo, phi) {
             Sign::Zero => {
-                orient3d_sos_noalloc(Tagged::new(o, ID_O), Tagged::new(o2, ID_O2), Tagged::new(plo, lo.0), Tagged::new(phi, hi.0)).unwrap_or(Sign::Positive)
+                orient3d_sos_noalloc(Tagged::new(o, ID_O), Tagged::new(o2, ID_O2), Tagged::new(plo, lo.0), Tagged::new(phi, hi.0))
+                    .unwrap_or(Sign::Positive)
             }
             s => s,
         };

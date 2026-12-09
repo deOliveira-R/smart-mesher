@@ -9,7 +9,10 @@ use sm_core::EntityKind;
 use sm_mesh_api::reference::ReferenceMesh;
 use sm_mesh_api::*;
 use sm_meshio::gmsh::*;
-use sm_testkit::meshes::{CellSpec, MeshFixture, SetSpec, build_mesh, dual_patch, hex_block_2x2x2, hex_block_two_volumes, hexagonal_prism, mixed_transition, single_hex, single_pyramid, single_tet, single_wedge, split_face_cube, tet_block_two_volumes, truncated_octahedron, with_sets};
+use sm_testkit::meshes::{
+    CellSpec, MeshFixture, SetSpec, build_mesh, dual_patch, hex_block_2x2x2, hex_block_two_volumes, hexagonal_prism, mixed_transition,
+    single_hex, single_pyramid, single_tet, single_wedge, split_face_cube, tet_block_two_volumes, truncated_octahedron, with_sets,
+};
 use sm_testkit::strategies;
 use std::collections::BTreeMap;
 
@@ -47,7 +50,16 @@ fn element_volume(ty: u8, p: &[V3]) -> (f64, f64) {
             (d / 6.0, d)
         }
         5 => {
-            const R: [[f64; 3]; 8] = [[-1., -1., -1.], [1., -1., -1.], [1., 1., -1.], [-1., 1., -1.], [-1., -1., 1.], [1., -1., 1.], [1., 1., 1.], [-1., 1., 1.]];
+            const R: [[f64; 3]; 8] = [
+                [-1., -1., -1.],
+                [1., -1., -1.],
+                [1., 1., -1.],
+                [-1., 1., -1.],
+                [-1., -1., 1.],
+                [1., -1., 1.],
+                [1., 1., 1.],
+                [-1., 1., 1.],
+            ];
             let jac = |x: [f64; 3]| -> f64 {
                 let mut j = [[0.0; 3]; 3];
                 for (i, r) in R.iter().enumerate() {
@@ -135,7 +147,10 @@ fn round_trip(mesh: &dyn MeshRead, o: &GmshOptions) -> (Msh4Data, GmshReport) {
     let (pa, pb) = (parse_msh4(&ta).unwrap(), parse_msh4(&tb).unwrap());
     assert!(!pa.binary && pb.binary);
     assert_eq!(Msh4Data { binary: false, ..pb.clone() }, pa, "ASCII and binary carry identical content");
-    assert_eq!((ra.nodes, &ra.elements_by_type, ra.entities, ra.physical_groups), (rb.nodes, &rb.elements_by_type, rb.entities, rb.physical_groups));
+    assert_eq!(
+        (ra.nodes, &ra.elements_by_type, ra.entities, ra.physical_groups),
+        (rb.nodes, &rb.elements_by_type, rb.entities, rb.physical_groups)
+    );
     assert_eq!(pa.node_count() as u64, ra.nodes);
     assert_eq!(pa.elements_by_type(), ra.elements_by_type);
     assert_eq!(ra.bytes as usize, ta.len());
@@ -147,7 +162,15 @@ fn round_trip(mesh: &dyn MeshRead, o: &GmshOptions) -> (Msh4Data, GmshReport) {
 
 #[test]
 fn each_shape_round_trips_with_positive_jacobians_and_analytic_volume() {
-    let fixtures: Vec<MeshFixture> = vec![single_hex().unwrap(), single_tet().unwrap(), single_wedge().unwrap(), single_pyramid().unwrap(), mixed_transition().unwrap(), hex_block_2x2x2().unwrap(), tet_block_two_volumes([3, 2, 2], [0.3, 0.2, 0.7], 1).unwrap()];
+    let fixtures: Vec<MeshFixture> = vec![
+        single_hex().unwrap(),
+        single_tet().unwrap(),
+        single_wedge().unwrap(),
+        single_pyramid().unwrap(),
+        mixed_transition().unwrap(),
+        hex_block_2x2x2().unwrap(),
+        tet_block_two_volumes([3, 2, 2], [0.3, 0.2, 0.7], 1).unwrap(),
+    ];
     for f in &fixtures {
         let (d, r) = round_trip(&f.mesh, &GmshOptions::default());
         let (vol, min) = jacobian_volume(&d);
@@ -212,14 +235,19 @@ fn a_cell_set_that_cuts_a_volume_splits_the_entity() {
     let base = tet_block_two_volumes([4, 2, 2], [0.5; 3], 2).unwrap();
     let c1 = cells_of(&base.mesh, 1);
     let cut: Vec<CellIx> = c1.iter().copied().step_by(2).collect();
-    let f = with_sets(tet_block_two_volumes([4, 2, 2], [0.5; 3], 2).unwrap(), &[SetSpec::new("cut", SetMembers::Cells(cut.clone())).labeled(7)]).unwrap();
+    let f = with_sets(
+        tet_block_two_volumes([4, 2, 2], [0.5; 3], 2).unwrap(),
+        &[SetSpec::new("cut", SetMembers::Cells(cut.clone())).labeled(7)],
+    )
+    .unwrap();
     let (d, r) = round_trip(&f.mesh, &GmshOptions::default());
     assert_eq!(d.physical_names, vec![(3, 7, "cut".to_string())]);
     // Volume 1 -> (no set) and (set 7); volume 2 stays one entity: tags in (model id, signature) order.
     assert_eq!(r.entities[3], 3);
     assert_eq!(d.entities[3].iter().map(|e| e.physical.clone()).collect::<Vec<_>>(), vec![vec![], vec![7], vec![]]);
     assert_eq!(r.loss.get("msh.entity_split").unwrap().count, 1);
-    let counts: Vec<usize> = (1..=3).map(|t| d.element_blocks.iter().filter(|b| b.dim == 3 && b.entity == t).map(|b| b.tags.len()).sum()).collect();
+    let counts: Vec<usize> =
+        (1..=3).map(|t| d.element_blocks.iter().filter(|b| b.dim == 3 && b.entity == t).map(|b| b.tags.len()).sum()).collect();
     assert_eq!(counts, vec![c1.len() - cut.len(), cut.len(), cells_of(&base.mesh, 2).len()]);
     // The total volume is unchanged by the split.
     let (vol, min) = jacobian_volume(&d);
@@ -234,7 +262,9 @@ fn bad_labels_and_names_are_typed_errors() {
     // that are not positive 32-bit integers can.
     for bad in [0i64, -3, 1 << 40] {
         let f = mk(&[SetSpec::new("a", c(1)).labeled(bad)]);
-        assert!(matches!(write_msh4(&f.mesh, &GmshOptions::default(), &mut Vec::new()), Err(GmshError::BadLabel { label, .. }) if label == bad));
+        assert!(
+            matches!(write_msh4(&f.mesh, &GmshOptions::default(), &mut Vec::new()), Err(GmshError::BadLabel { label, .. }) if label == bad)
+        );
     }
     let f = mk(&[SetSpec::new("a\"b", c(1))]);
     assert!(matches!(write_msh4(&f.mesh, &GmshOptions::default(), &mut Vec::new()), Err(GmshError::BadName(_))));
@@ -245,7 +275,14 @@ fn bad_labels_and_names_are_typed_errors() {
     assert_eq!((by["x"], by["volume_1"], by["volume_2"]), (1, 2, 3));
     // Face and side sets become dimension 2 groups; sides lose their orientation.
     let skin: Vec<FaceIx> = (0..f.mesh.face_count()).map(FaceIx::new).filter(|i| f.mesh.face_right(*i).is_none()).collect();
-    let g = with_sets(hex_block_two_volumes([2, 1, 1], [1.0; 3], 1).unwrap(), &[SetSpec::new("wall", SetMembers::Faces(skin.clone())), SetSpec::new("sides", SetMembers::Sides(skin.iter().map(|f| SignedFace::new(*f, Side::Left)).collect()))]).unwrap();
+    let g = with_sets(
+        hex_block_two_volumes([2, 1, 1], [1.0; 3], 1).unwrap(),
+        &[
+            SetSpec::new("wall", SetMembers::Faces(skin.clone())),
+            SetSpec::new("sides", SetMembers::Sides(skin.iter().map(|f| SignedFace::new(*f, Side::Left)).collect())),
+        ],
+    )
+    .unwrap();
     let (d, r) = round_trip(&g.mesh, &GmshOptions::default());
     assert!(d.physical_names.contains(&(2, 1, "wall".to_string())) && d.physical_names.contains(&(2, 2, "sides".to_string())));
     assert!(r.loss.get("msh.side_orientation_dropped").is_some());
@@ -255,10 +292,12 @@ fn bad_labels_and_names_are_typed_errors() {
 
 fn hybrid() -> ReferenceMesh {
     // The split-face cube (polyhedron) next to a hexahedron on its +x face.
-    let mut p: Vec<[f64; 3]> = vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+    let mut p: Vec<[f64; 3]> =
+        vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
     p.extend([[2., 0., 0.], [2., 1., 0.], [2., 0., 1.], [2., 1., 1.]]);
     let poly = vec![vec![0, 2, 1], vec![0, 3, 2], vec![4, 5, 6, 7], vec![0, 1, 5, 4], vec![1, 2, 6, 5], vec![2, 3, 7, 6], vec![3, 0, 4, 7]];
-    build_mesh(&p, &[CellSpec::Poly(poly), CellSpec::Template(CellShape::Hex, vec![1, 8, 9, 2, 5, 10, 11, 6])], &mut SerialAlloc::new()).unwrap()
+    build_mesh(&p, &[CellSpec::Poly(poly), CellSpec::Template(CellShape::Hex, vec![1, 8, 9, 2, 5, 10, 11, 6])], &mut SerialAlloc::new())
+        .unwrap()
 }
 
 #[test]

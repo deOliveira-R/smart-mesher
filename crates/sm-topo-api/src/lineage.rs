@@ -206,7 +206,8 @@ impl LineageLog {
         let records = self.for_op(op);
         // A composite op kills a cell and then records its split: the Split/Merged record
         // supersedes the Deleted one, so each entity yields one row.
-        let replaced = |e: EntityId| records.iter().any(|r| r.entity == e && matches!(r.kind, LineageKind::Split { .. } | LineageKind::Merged { .. }));
+        let replaced =
+            |e: EntityId| records.iter().any(|r| r.entity == e && matches!(r.kind, LineageKind::Split { .. } | LineageKind::Merged { .. }));
         for r in records {
             match &r.kind {
                 LineageKind::Deleted if replaced(r.entity) => {}
@@ -234,7 +235,11 @@ mod tests {
     fn indexes_both_ways_and_truncates() {
         let mut log = LineageLog::new();
         log.push(LineageRecord { op: OpId(1), entity: f(3), kind: LineageKind::Split { children: SmallVec::from_slice(&[f(10), f(11)]) } });
-        log.push(LineageRecord { op: OpId(2), entity: f(10), kind: LineageKind::Split { children: SmallVec::from_slice(&[f(12), f(13)]) } });
+        log.push(LineageRecord {
+            op: OpId(2),
+            entity: f(10),
+            kind: LineageKind::Split { children: SmallVec::from_slice(&[f(12), f(13)]) },
+        });
         log.push(LineageRecord { op: OpId(2), entity: f(11), kind: LineageKind::Merged { into: f(12), gap: 1e-7 } });
         log.push(LineageRecord { op: OpId(3), entity: f(13), kind: LineageKind::Deleted });
         assert_eq!(log.parents(f(12)).as_slice(), &[f(10), f(11)]);

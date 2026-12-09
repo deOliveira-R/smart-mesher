@@ -26,11 +26,12 @@ pub use host::{ExportParams, RELATIONS_QUERY, SessionHost};
 pub use server::Server;
 /// A staged input: its sha256 and size (what `session.stage` returns).
 pub use sm_cadio::InputRef;
-pub use standard::{
-    InputsHandle, ProjectInputs, distribution, distribution_with_core, reference_standard, standard, standard_schemes, standard_with, try_standard,
-};
 /// Re-exported so consumers need not depend on `sm-engine` directly.
 pub use sm_engine::{ApplyOptions, FixedClock, Workspace};
+pub use standard::{
+    InputsHandle, ProjectInputs, distribution, distribution_with_core, reference_standard, standard, standard_schemes, standard_with,
+    try_standard,
+};
 pub use transport::{InProcess, MAX_LINE_BYTES, serve_lines, serve_lines_with_limit, serve_stdio};
 #[cfg(feature = "ws")]
 pub use transport::{MAX_LIVE_CONNECTIONS, serve_http_ws, serve_http_ws_listener, serve_ws, serve_ws_listener};

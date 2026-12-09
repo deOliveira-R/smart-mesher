@@ -7,7 +7,18 @@ use sm_mesh_api::MeshRead;
 use std::io::Write;
 
 /// MOAB element type names and codes (`mhdf` `EntityType` order of `elemtypes`).
-const ELEM_TYPES: [(&str, u8); 10] = [("Edge", 1), ("Tri", 2), ("Quad", 3), ("Polygon", 4), ("Tet", 5), ("Pyramid", 6), ("Prism", 7), ("Knife", 8), ("Hex", 9), ("Polyhedron", 10)];
+const ELEM_TYPES: [(&str, u8); 10] = [
+    ("Edge", 1),
+    ("Tri", 2),
+    ("Quad", 3),
+    ("Polygon", 4),
+    ("Tet", 5),
+    ("Pyramid", 6),
+    ("Prism", 7),
+    ("Knife", 8),
+    ("Hex", 9),
+    ("Polyhedron", 10),
+];
 
 /// Set flags: unordered set semantics, and the range-encoded contents bit.
 const SET: i64 = 2;

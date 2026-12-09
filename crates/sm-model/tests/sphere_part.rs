@@ -146,7 +146,8 @@ fn every_hollow_cut_set_is_clean_with_analytic_volume() {
                     let want = 28.0 * PI / 3.0 / f64::from(1u32 << k);
                     assert!(near(volumes(&s)[0], want, 1e-12), "{x:?}{y:?}{z:?}: {} vs {want}", volumes(&s)[0]);
                     // Each cut plane leaves an annulus (area 3 pi) cut again by the other k - 1 planes.
-                    let area = 20.0 * PI / f64::from(1u32 << k) + if k == 0 { 0.0 } else { k as f64 * 3.0 * PI / f64::from(1u32 << (k - 1)) };
+                    let area =
+                        20.0 * PI / f64::from(1u32 << k) + if k == 0 { 0.0 } else { k as f64 * 3.0 * PI / f64::from(1u32 << (k - 1)) };
                     assert!(near(total_area(&s), area, 1e-12), "{x:?}{y:?}{z:?}: {} vs {area}", total_area(&s));
                     if k > 0 {
                         assert_eq!(euler_with_holes(&s), 2, "{x:?}{y:?}{z:?}");
@@ -189,7 +190,8 @@ fn plain_sphere_part_has_the_create_sphere_hash() {
         assert_eq!(model(&a).topo().canonical_hash(), model(&b).topo().canonical_hash());
         assert_eq!(a.state().hash(), b.state().hash());
         let mut c = session(factory);
-        run(&mut c, &CreateSpherePart { radius: 2.0, inner: None, octants: Some(Octants::default()), center: Some([1.0, 2.0, 3.0]) }).expect("empty octants");
+        run(&mut c, &CreateSpherePart { radius: 2.0, inner: None, octants: Some(Octants::default()), center: Some([1.0, 2.0, 3.0]) })
+            .expect("empty octants");
         assert_eq!(c.state().hash(), b.state().hash());
     });
 }

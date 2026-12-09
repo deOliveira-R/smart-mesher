@@ -164,7 +164,8 @@ impl Env {
         let arch = std::env::consts::ARCH.to_string();
         let ncpu = std::thread::available_parallelism().map_or(1, usize::from);
         let cpu_model = cpu_model(&os);
-        let governor = std::fs::read_to_string("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").map_or_else(|_| "n/a".to_string(), |s| s.trim().to_string());
+        let governor = std::fs::read_to_string("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
+            .map_or_else(|_| "n/a".to_string(), |s| s.trim().to_string());
         let machine_id = sha256_hex(format!("{cpu_model}|{ncpu}|{os}|{arch}").as_bytes())[..16].to_string();
         let (virt, virt_source) = detect_virt(&os);
         Self { cpu_model, governor, ncpu, os, arch, date_utc: utc_now(), machine_id, virt, virt_source }
@@ -231,7 +232,11 @@ fn detect_virt(os: &str) -> (String, String) {
     if os != "linux" {
         return ("n/a".to_string(), "n/a".to_string());
     }
-    let out = std::process::Command::new("systemd-detect-virt").arg("--vm").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let out = std::process::Command::new("systemd-detect-virt")
+        .arg("--vm")
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
     let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").ok();
     (virt_from(out.as_deref(), cpuinfo.as_deref()), virt_source_of(out.as_deref(), cpuinfo.as_deref()).to_string())
 }
@@ -242,14 +247,29 @@ pub fn smt_from(control: Option<&str>) -> String {
 }
 
 fn run_text(prog: &str, args: &[&str]) -> String {
-    std::process::Command::new(prog).args(args).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+    std::process::Command::new(prog)
+        .args(args)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
 }
 
 fn cpu_model(os: &str) -> String {
-    let cmd = |prog: &str, args: &[&str]| std::process::Command::new(prog).args(args).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let cmd = |prog: &str, args: &[&str]| {
+        std::process::Command::new(prog)
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    };
     let found = match os {
         "macos" => cmd("sysctl", &["-n", "machdep.cpu.brand_string"]),
-        "linux" => std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|t| t.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split_once(':')).map(|(_, v)| v.trim().to_string())),
+        "linux" => std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|t| {
+            t.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split_once(':')).map(|(_, v)| v.trim().to_string())
+        }),
         _ => None,
     };
     found.filter(|s| !s.is_empty()).unwrap_or_else(|| "unknown".to_string())
@@ -447,7 +467,14 @@ pub fn write_result(dir: &Path, f: &ResultFile) -> Result<PathBuf> {
     let stamp: String = f.env.date_utc.chars().filter(|c| c.is_ascii_digit() || *c == 'T' || *c == 'Z').collect();
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let name = format!("{}-{}-{}-{}-{}.json", f.case, if f.tracker_set.is_empty() { "none" } else { &f.tracker_set }, stamp, std::process::id(), seq);
+    let name = format!(
+        "{}-{}-{}-{}-{}.json",
+        f.case,
+        if f.tracker_set.is_empty() { "none" } else { &f.tracker_set },
+        stamp,
+        std::process::id(),
+        seq
+    );
     let path = dir.join(name);
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| BenchError::io(&path, e))?;
     let mut text = serde_json::to_vec_pretty(f)?;
@@ -486,7 +513,12 @@ pub struct BenchEnv {
 impl BenchEnv {
     /// Detect the current environment.
     pub fn detect() -> Self {
-        let rustc = std::process::Command::new("rustc").arg("--version").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        let rustc = std::process::Command::new("rustc")
+            .arg("--version")
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
         let read = |p: &str| std::fs::read_to_string(p).ok();
         Self {
             rustc,
@@ -566,7 +598,16 @@ mod tests {
 
     #[test]
     fn bench_env_without_a_docker_block_still_loads() {
-        let e = BenchEnv { rustc: "rustc 1".into(), env: Env::default(), docker: Some(DockerVm { ncpu: 10, ..DockerVm::default() }), kernel: "6.8.0".into(), lscpu: "Architecture: x86_64".into(), smt: "off".into(), isolated_cores: "2-7".into(), cores: "2-7".into() };
+        let e = BenchEnv {
+            rustc: "rustc 1".into(),
+            env: Env::default(),
+            docker: Some(DockerVm { ncpu: 10, ..DockerVm::default() }),
+            kernel: "6.8.0".into(),
+            lscpu: "Architecture: x86_64".into(),
+            smt: "off".into(),
+            isolated_cores: "2-7".into(),
+            cores: "2-7".into(),
+        };
         let text = serde_json::to_string(&e).unwrap();
         assert_eq!(serde_json::from_str::<BenchEnv>(&text).unwrap(), e);
         let mut v: serde_json::Value = serde_json::to_value(&e).unwrap();

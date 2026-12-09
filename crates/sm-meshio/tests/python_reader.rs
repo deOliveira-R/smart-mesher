@@ -4,8 +4,8 @@ mod common;
 
 use common::py::{python, run_json, tmp};
 use common::*;
-use sm_meshio::SmshWriter;
 use sm_mesh_api::*;
+use sm_meshio::SmshWriter;
 
 #[test]
 fn python_reader_agrees_with_the_writer() {
@@ -25,7 +25,8 @@ fn python_reader_agrees_with_the_writer() {
         // Distinct vertices per cell, discovered by walking the CSR arrays in Python.
         let want: Vec<usize> = (0..m.cell_count())
             .map(|c| {
-                let mut v: Vec<u32> = m.cell_faces(CellIx::new(c)).iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|v| v.0)).collect();
+                let mut v: Vec<u32> =
+                    m.cell_faces(CellIx::new(c)).iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|v| v.0)).collect();
                 v.sort_unstable();
                 v.dedup();
                 v.len()

@@ -232,7 +232,9 @@ pub fn unfold(m: &Model, t: &dyn TopologyView, spec: &UnfoldSpec) -> Result<Unfo
                     DeckSide::A => {
                         let mate = mate.unwrap_or(f);
                         match find(&el.compose(&ginv)) {
-                            Some(j) => glued.push(Glue { a: CopyRef { base: f, elem: e }, b: CopyRef { base: mate, elem: j }, boundary: *b }),
+                            Some(j) => {
+                                glued.push(Glue { a: CopyRef { base: f, elem: e }, b: CopyRef { base: mate, elem: j }, boundary: *b })
+                            }
                             None => exposed.push(CopyRef { base: f, elem: e }),
                         }
                     }
@@ -242,7 +244,9 @@ pub fn unfold(m: &Model, t: &dyn TopologyView, spec: &UnfoldSpec) -> Result<Unfo
                         }
                     }
                     DeckSide::SelfPaired => match find(&el.compose(&g)) {
-                        Some(j) if j > e => glued.push(Glue { a: CopyRef { base: f, elem: e }, b: CopyRef { base: f, elem: j }, boundary: *b }),
+                        Some(j) if j > e => {
+                            glued.push(Glue { a: CopyRef { base: f, elem: e }, b: CopyRef { base: f, elem: j }, boundary: *b })
+                        }
                         Some(_) => {}
                         None => exposed.push(CopyRef { base: f, elem: e }),
                     },

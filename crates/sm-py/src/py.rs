@@ -23,12 +23,7 @@ pub mod _native {
     use crate::core::{Column, Host, HostError};
     use crate::errors;
 
-    pyo3::create_exception!(
-        _native,
-        NativeError,
-        PyException,
-        "Native failure; args are `(code, kind, message, data_json)`."
-    );
+    pyo3::create_exception!(_native, NativeError, PyException, "Native failure; args are `(code, kind, message, data_json)`.");
 
     #[pymodule_init]
     fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {

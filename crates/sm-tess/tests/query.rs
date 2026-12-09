@@ -170,7 +170,8 @@ fn missing_model_layer_is_reported() {
 fn query_bytes_are_identical_across_threads_runs_and_cold_replay() {
     let mut s = session_with(&["brick", "cylinder"], DerivedCache::disabled());
     let h = head_of(&mut s, "sphere");
-    let input = json!({ "entities": [id(EntityKind::TopoBody, 1), id(EntityKind::TopoBody, 2), id(EntityKind::TopoBody, 3)], "chord_tol": 0.001 });
+    let input =
+        json!({ "entities": [id(EntityKind::TopoBody, 1), id(EntityKind::TopoBody, 2), id(EntityKind::TopoBody, 3)], "chord_tol": 0.001 });
     let head = s.state().clone();
     let run = |state: &sm_op_api::State, threads: usize| -> String {
         common::pool(threads, || {

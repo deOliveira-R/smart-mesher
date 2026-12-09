@@ -4,15 +4,11 @@
 //! `tests/binary.rs` and `tests/cli_full.rs`.
 mod common;
 
-
 use common::{Outcome, Scratch, canned, go, go_with, h, status_value};
 use serde_json::{Value, json};
 use sm_cli::{Settings, discover_project};
 use sm_protocol::Rev;
-use sm_protocol::{
-    ApplyResult, ExportFormat, ExportResult, HashResult, Request, RpcError, ScriptResult,
-    StatusResult,
-};
+use sm_protocol::{ApplyResult, ExportFormat, ExportResult, HashResult, Request, RpcError, ScriptResult, StatusResult};
 
 fn tmp(name: &str) -> Scratch {
     Scratch::new(&format!("smesh-cli-{}-{name}", std::process::id()))
@@ -29,10 +25,7 @@ fn no_arguments_is_a_usage_error_that_prints_usage() {
     let o = go(&[]);
     assert_eq!(o.code, 2);
     assert!(o.err.starts_with("usage:"), "{}", o.err);
-    assert!(
-        o.settings.is_none(),
-        "no endpoint is built for a usage error"
-    );
+    assert!(o.settings.is_none(), "no endpoint is built for a usage error");
 }
 
 #[test]
@@ -45,17 +38,10 @@ fn unknown_flag_and_unknown_command_are_exit_2() {
 #[test]
 fn version_and_help_exit_0_without_connecting() {
     let v = go(&["--version"]);
-    assert_eq!(
-        (v.code, v.out.trim().to_owned()),
-        (0, sm_cli::version_line())
-    );
+    assert_eq!((v.code, v.out.trim().to_owned()), (0, sm_cli::version_line()));
     let hlp = go(&["--help"]);
     assert_eq!(hlp.code, 0);
-    assert!(
-        hlp.out.contains("export") && hlp.out.contains("serve") && hlp.out.contains("--fixed-time"),
-        "{}",
-        hlp.out
-    );
+    assert!(hlp.out.contains("export") && hlp.out.contains("serve") && hlp.out.contains("--fixed-time"), "{}", hlp.out);
     let sub = go(&["run", "--help"]);
     assert_eq!(sub.code, 0);
     assert!(sub.settings.is_none() && v.settings.is_none() && hlp.settings.is_none());
@@ -64,51 +50,24 @@ fn version_and_help_exit_0_without_connecting() {
 #[test]
 fn server_errors_are_exit_1_with_the_contract_kind() {
     let reply = |_: &Request| Err(RpcError::application("op-invalid", "size must be positive"));
-    let o = go_with(
-        &["apply", "mesh.size", "{}", "--memory"],
-        "",
-        Box::new(reply),
-    );
+    let o = go_with(&["apply", "mesh.size", "{}", "--memory"], "", Box::new(reply));
     assert_eq!(o.code, 1);
-    assert!(
-        o.err.contains("error[op-invalid]: size must be positive"),
-        "{}",
-        o.err
-    );
+    assert!(o.err.contains("error[op-invalid]: size must be positive"), "{}", o.err);
     assert!(o.out.is_empty(), "human errors go to stderr only");
 }
 
 #[test]
 fn server_error_data_is_printed_for_humans() {
-    let reply = |_: &Request| {
-        Err(RpcError::application("script-failed", "assert failed").with_data(json!({"line": 3})))
-    };
-    let o = go_with(
-        &["run", "/nonexistent-but-checked-later"],
-        "",
-        Box::new(reply),
-    );
-    assert_eq!(
-        o.code, 2,
-        "unreadable script is a usage error before any call"
-    );
+    let reply = |_: &Request| Err(RpcError::application("script-failed", "assert failed").with_data(json!({"line": 3})));
+    let o = go_with(&["run", "/nonexistent-but-checked-later"], "", Box::new(reply));
+    assert_eq!(o.code, 2, "unreadable script is a usage error before any call");
     let dir = tmp("errdata");
     let s = dir.join("a.smesh");
     std::fs::write(&s, "assert false\n").unwrap();
-    let reply = |_: &Request| {
-        Err(RpcError::application("script-failed", "assert failed").with_data(json!({"line": 3})))
-    };
-    let o = go_with(
-        &["run", s.to_str().unwrap(), "--memory"],
-        "",
-        Box::new(reply),
-    );
+    let reply = |_: &Request| Err(RpcError::application("script-failed", "assert failed").with_data(json!({"line": 3})));
+    let o = go_with(&["run", s.to_str().unwrap(), "--memory"], "", Box::new(reply));
     assert_eq!(o.code, 1);
-    assert!(
-        o.err.contains("script-failed") && o.err.contains("\"line\": 3"),
-        "{}",
-        o.err
-    );
+    assert!(o.err.contains("script-failed") && o.err.contains("\"line\": 3"), "{}", o.err);
 }
 
 #[test]
@@ -117,10 +76,7 @@ fn json_errors_go_to_stdout_as_an_error_object() {
     let o = go_with(&["--json", "hash", "--memory"], "", Box::new(reply));
     assert_eq!(o.code, 1);
     let e: RpcError = serde_json::from_value(o.json()["error"].clone()).unwrap();
-    assert_eq!(
-        (e.kind.as_str(), e.code),
-        ("unknown-entity", sm_protocol::APPLICATION_ERROR)
-    );
+    assert_eq!((e.kind.as_str(), e.code), ("unknown-entity", sm_protocol::APPLICATION_ERROR));
     // A usage error detected after parsing is also an object, with kind `usage`.
     let u = go(&["--json", "apply", "x.y", "[1]", "--memory"]);
     assert_eq!(u.code, 2);
@@ -140,13 +96,7 @@ fn memory_sessions_do_not_open_or_save() {
 fn project_sessions_open_first_and_save_after_changes_only() {
     let o = go(&["apply", "model.create_brick", r#"{"x":10}"#, "-p", "proj"]);
     assert_eq!(methods(&o), ["session.open", "apply", "session.save"]);
-    assert_eq!(
-        o.requests[0],
-        Request::Open {
-            path: "proj".into(),
-            create: false
-        }
-    );
+    assert_eq!(o.requests[0], Request::Open { path: "proj".into(), create: false });
     assert_eq!(o.settings.unwrap().project, Some("proj".into()));
     // -p works before or after the subcommand and read-only commands never save.
     for cmd in [["-p", "proj", "hash"], ["-p", "proj", "status"]] {
@@ -155,10 +105,7 @@ fn project_sessions_open_first_and_save_after_changes_only() {
         assert!(!methods(&o).contains(&"session.save"), "{:?}", methods(&o));
     }
     let o = go(&["log", "-p", "proj"]);
-    assert_eq!(
-        methods(&o),
-        ["session.open", "timeline.status", "timeline.log"]
-    );
+    assert_eq!(methods(&o), ["session.open", "timeline.status", "timeline.log"]);
 }
 
 #[test]
@@ -168,21 +115,9 @@ fn run_under_p_creates_a_missing_project_and_others_do_not() {
     std::fs::write(&s, "print 1\n").unwrap();
     let o = go(&["run", s.to_str().unwrap(), "-p", "fresh/dir"]);
     assert_eq!(methods(&o), ["session.open", "script.run", "session.save"]);
-    assert_eq!(
-        o.requests[0],
-        Request::Open {
-            path: "fresh/dir".into(),
-            create: true
-        }
-    );
+    assert_eq!(o.requests[0], Request::Open { path: "fresh/dir".into(), create: true });
     let o = go(&["fork", "alt", "-p", "fresh/dir"]);
-    assert_eq!(
-        o.requests[0],
-        Request::Open {
-            path: "fresh/dir".into(),
-            create: false
-        }
-    );
+    assert_eq!(o.requests[0], Request::Open { path: "fresh/dir".into(), create: false });
 }
 
 #[test]
@@ -197,18 +132,7 @@ fn failed_save_prints_only_the_error_object() {
         Request::Save => Err(RpcError::application("io", "disk full")),
         r => canned(r),
     };
-    let o = go_with(
-        &[
-            "--json",
-            "apply",
-            "model.create_brick",
-            r#"{"x":10}"#,
-            "-p",
-            "proj",
-        ],
-        "",
-        Box::new(reply),
-    );
+    let o = go_with(&["--json", "apply", "model.create_brick", r#"{"x":10}"#, "-p", "proj"], "", Box::new(reply));
     assert_eq!(o.code, 1);
     assert_eq!(o.out.lines().count(), 1, "{}", o.out);
     assert_eq!(o.json()["error"]["message"], "disk full");
@@ -232,19 +156,9 @@ fn project_and_memory_are_mutually_exclusive() {
 
 #[test]
 fn author_and_fixed_time_reach_the_connector_and_are_validated() {
-    let o = go(&[
-        "hash",
-        "--memory",
-        "--author",
-        "it",
-        "--fixed-time",
-        "2026-10-24T00:00:00Z",
-    ]);
+    let o = go(&["hash", "--memory", "--author", "it", "--fixed-time", "2026-10-24T00:00:00Z"]);
     let s = o.settings.unwrap();
-    assert_eq!(
-        (s.author.as_deref(), s.fixed_time.as_deref()),
-        (Some("it"), Some("2026-10-24T00:00:00Z"))
-    );
+    assert_eq!((s.author.as_deref(), s.fixed_time.as_deref()), (Some("it"), Some("2026-10-24T00:00:00Z")));
     for bad in [
         "yesterday",
         "2026-10-24 00:00:00",
@@ -259,10 +173,7 @@ fn author_and_fixed_time_reach_the_connector_and_are_validated() {
     ] {
         let o = go(&["hash", "--memory", "--fixed-time", bad]);
         assert_eq!(o.code, 2, "{bad}");
-        assert!(
-            o.settings.is_none(),
-            "an invalid time is rejected before connecting"
-        );
+        assert!(o.settings.is_none(), "an invalid time is rejected before connecting");
     }
 }
 
@@ -287,17 +198,8 @@ fn project_is_discovered_from_an_enclosing_directory() {
 fn new_creates_the_project_and_saves() {
     let o = go(&["new", "some/dir"]);
     assert_eq!(o.code, 0);
-    assert_eq!(
-        o.requests[0],
-        Request::Open {
-            path: "some/dir".into(),
-            create: true
-        }
-    );
-    assert_eq!(
-        methods(&o),
-        ["session.open", "timeline.status", "session.save"]
-    );
+    assert_eq!(o.requests[0], Request::Open { path: "some/dir".into(), create: true });
+    assert_eq!(methods(&o), ["session.open", "timeline.status", "session.save"]);
     assert!(o.out.contains("created project some/dir"), "{}", o.out);
 }
 
@@ -309,18 +211,8 @@ fn run_sends_the_script_and_prints_its_output() {
     let o = go(&["run", s.to_str().unwrap(), "--memory"]);
     assert_eq!(o.code, 0);
     assert_eq!(o.out, "hello\n");
-    let Request::ScriptRun {
-        text,
-        path,
-        includes,
-    } = &o.requests[0]
-    else {
-        panic!("{:?}", o.requests)
-    };
-    assert_eq!(
-        (text.as_str(), path.as_deref(), includes.len()),
-        ("print 1\n", s.to_str(), 0)
-    );
+    let Request::ScriptRun { text, path, includes } = &o.requests[0] else { panic!("{:?}", o.requests) };
+    assert_eq!((text.as_str(), path.as_deref(), includes.len()), ("print 1\n", s.to_str(), 0));
 }
 
 #[test]
@@ -367,10 +259,7 @@ fn run_prints_op_and_batch_diagnostics_in_script_order_on_stderr() {
     let o = go_with(&["run", s.to_str().unwrap(), "--memory"], "", Box::new(diag_reply));
     assert_eq!(o.code, 0, "a warning does not fail the run");
     assert_eq!(o.out, "hello\n");
-    assert_eq!(
-        o.err,
-        "warning: mesh.auto_tet: volume 1\nwarning: mesh.auto_tet: volume 2\nnote: x.note: n\n"
-    );
+    assert_eq!(o.err, "warning: mesh.auto_tet: volume 1\nwarning: mesh.auto_tet: volume 2\nnote: x.note: n\n");
 }
 
 #[test]
@@ -389,27 +278,14 @@ fn run_json_with_diagnostics_is_the_raw_result_and_silent_on_stderr() {
 fn run_sends_included_files_read_next_to_the_script() {
     let dir = tmp("include");
     std::fs::create_dir_all(dir.join("lib")).unwrap();
-    std::fs::write(
-        dir.join("lib/mat.smesh"),
-        "include \"lib/deep.smesh\"\nlet a = 1\n",
-    )
-    .unwrap();
+    std::fs::write(dir.join("lib/mat.smesh"), "include \"lib/deep.smesh\"\nlet a = 1\n").unwrap();
     std::fs::write(dir.join("lib/deep.smesh"), "let z = 2\n").unwrap();
-    std::fs::write(
-        dir.join("main.smesh"),
-        "// include \"commented.smesh\"\ninclude \"lib/mat.smesh\"\ninclude \"missing.smesh\"\n",
-    )
-    .unwrap();
+    std::fs::write(dir.join("main.smesh"), "// include \"commented.smesh\"\ninclude \"lib/mat.smesh\"\ninclude \"missing.smesh\"\n")
+        .unwrap();
     let o = go(&["run", dir.join("main.smesh").to_str().unwrap(), "--memory"]);
-    let Request::ScriptRun { includes, .. } = &o.requests[0] else {
-        panic!()
-    };
+    let Request::ScriptRun { includes, .. } = &o.requests[0] else { panic!() };
     let keys: Vec<&str> = includes.keys().map(String::as_str).collect();
-    assert_eq!(
-        keys,
-        ["lib/deep.smesh", "lib/mat.smesh"],
-        "nested includes found, comments and missing files skipped"
-    );
+    assert_eq!(keys, ["lib/deep.smesh", "lib/mat.smesh"], "nested includes found, comments and missing files skipped");
     assert_eq!(includes["lib/deep.smesh"], "let z = 2\n");
 }
 
@@ -424,46 +300,20 @@ fn run_of_a_missing_script_is_a_usage_error() {
 fn apply_builds_the_request_and_prints_node_state_and_roles() {
     let o = go(&["apply", "model.create_brick", r#"{"x": 10}"#, "--memory"]);
     assert_eq!(o.code, 0);
-    assert_eq!(
-        o.requests,
-        [Request::Apply {
-            op: "model.create_brick".into(),
-            params: json!({"x": 10}),
-            version: None
-        }]
-    );
+    assert_eq!(o.requests, [Request::Apply { op: "model.create_brick".into(), params: json!({"x": 10}), version: None }]);
     assert!(o.out.starts_with("model.create_brick: node "), "{}", o.out);
     assert!(o.out.contains("volume: TopoVolume#1"), "{}", o.out);
-    let o = go(&[
-        "apply",
-        "mesh.size",
-        "{}",
-        "--payload-version",
-        "3",
-        "--memory",
-    ]);
-    assert!(matches!(
-        &o.requests[0],
-        Request::Apply {
-            version: Some(3),
-            ..
-        }
-    ));
+    let o = go(&["apply", "mesh.size", "{}", "--payload-version", "3", "--memory"]);
+    assert!(matches!(&o.requests[0], Request::Apply { version: Some(3), .. }));
 }
 
 #[test]
 fn apply_json_is_the_apply_result_and_reads_params_from_stdin() {
-    let o = go_with(
-        &["apply", "mesh.size", "-", "--json", "--memory"],
-        r#"{"size": 1.0}"#,
-        Box::new(canned),
-    );
+    let o = go_with(&["apply", "mesh.size", "-", "--json", "--memory"], r#"{"size": 1.0}"#, Box::new(canned));
     let r: ApplyResult = serde_json::from_value(o.json()).unwrap();
     assert_eq!(r.node, h("n"));
     assert_eq!(r.delta.outputs["volume"][0].to_string(), "TopoVolume#1");
-    assert!(
-        matches!(&o.requests[0], Request::Apply { params, .. } if params == &json!({"size": 1.0}))
-    );
+    assert!(matches!(&o.requests[0], Request::Apply { params, .. } if params == &json!({"size": 1.0})));
 }
 
 #[test]
@@ -478,40 +328,14 @@ fn apply_rejects_malformed_params_locally() {
 #[test]
 fn query_defaults_to_null_input_and_parses_revisions() {
     let o = go(&["query", "mesh.info", "--memory"]);
-    assert_eq!(
-        o.requests,
-        [Request::Query {
-            name: "mesh.info".into(),
-            input: Value::Null,
-            at: None
-        }]
-    );
-    assert_eq!(
-        serde_json::from_str::<Value>(&o.out).unwrap(),
-        json!({"cells": 1000}),
-        "pretty JSON in human mode"
-    );
+    assert_eq!(o.requests, [Request::Query { name: "mesh.info".into(), input: Value::Null, at: None }]);
+    assert_eq!(serde_json::from_str::<Value>(&o.out).unwrap(), json!({"cells": 1000}), "pretty JSON in human mode");
     let hex = h("n1").to_string();
-    for (arg, rev) in [
-        ("main", Rev::Ref("main".into())),
-        ("empty", Rev::Empty),
-        (hex.as_str(), Rev::Node(h("n1"))),
-    ] {
-        let o = go(&[
-            "query",
-            "mesh.info",
-            r#"{"mesh":"Mesh#1"}"#,
-            "--at",
-            arg,
-            "--memory",
-        ]);
+    for (arg, rev) in [("main", Rev::Ref("main".into())), ("empty", Rev::Empty), (hex.as_str(), Rev::Node(h("n1")))] {
+        let o = go(&["query", "mesh.info", r#"{"mesh":"Mesh#1"}"#, "--at", arg, "--memory"]);
         assert_eq!(
             o.requests,
-            [Request::Query {
-                name: "mesh.info".into(),
-                input: json!({"mesh": "Mesh#1"}),
-                at: Some(rev)
-            }],
+            [Request::Query { name: "mesh.info".into(), input: json!({"mesh": "Mesh#1"}), at: Some(rev) }],
             "--at {arg}"
         );
     }
@@ -523,13 +347,7 @@ fn query_defaults_to_null_input_and_parses_revisions() {
 fn status_prints_head_node_and_branches_and_json_is_verbatim() {
     let o = go(&["status", "--memory"]);
     assert_eq!(o.requests, [Request::Status]);
-    for want in [
-        "head:     main",
-        "state:    ",
-        "branch:   alt ",
-        "branch:   main ",
-        "redo: 1",
-    ] {
+    for want in ["head:     main", "state:    ", "branch:   alt ", "branch:   main ", "redo: 1"] {
         assert!(o.out.contains(want), "{want}: {}", o.out);
     }
     let j = go(&["status", "--json", "--memory"]);
@@ -541,38 +359,17 @@ fn status_prints_head_node_and_branches_and_json_is_verbatim() {
 #[test]
 fn log_asks_for_status_and_log_and_tags_branch_tips() {
     let o = go(&["log", "--memory"]);
-    assert_eq!(
-        o.requests,
-        [
-            Request::Status,
-            Request::Log {
-                from: None,
-                limit: 20
-            }
-        ]
-    );
+    assert_eq!(o.requests, [Request::Status, Request::Log { from: None, limit: 20 }]);
     let lines: Vec<&str> = o.out.lines().collect();
     assert_eq!(lines[0], "HEAD main");
     assert!(
-        lines[1].starts_with(&h("n2").to_string()[..12])
-            && lines[1].contains("(main)")
-            && lines[1].contains("mesh.size"),
+        lines[1].starts_with(&h("n2").to_string()[..12]) && lines[1].contains("(main)") && lines[1].contains("mesh.size"),
         "{}",
         lines[1]
     );
-    assert!(
-        lines[2].contains("(alt)") && lines[2].contains("make a brick"),
-        "{}",
-        lines[2]
-    );
+    assert!(lines[2].contains("(alt)") && lines[2].contains("make a brick"), "{}", lines[2]);
     let o = go(&["log", "-n", "5", "--from", &h("n1").to_string(), "--memory"]);
-    assert_eq!(
-        o.requests[1],
-        Request::Log {
-            from: Some(h("n1")),
-            limit: 5
-        }
-    );
+    assert_eq!(o.requests[1], Request::Log { from: Some(h("n1")), limit: 5 });
 }
 
 #[test]
@@ -580,14 +377,7 @@ fn log_json_is_one_object_with_head_branches_and_nodes() {
     let o = go(&["log", "--json", "--memory"]);
     let v = o.json();
     assert_eq!(v["head"], json!({"ref": "main"}));
-    assert_eq!(
-        v["branches"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .collect::<Vec<_>>(),
-        ["alt", "main"]
-    );
+    assert_eq!(v["branches"].as_object().unwrap().keys().collect::<Vec<_>>(), ["alt", "main"]);
     assert_eq!(v["nodes"].as_array().unwrap().len(), 2);
     assert_eq!(v["nodes"][0]["op"], "mesh.size");
 }
@@ -595,69 +385,30 @@ fn log_json_is_one_object_with_head_branches_and_nodes() {
 #[test]
 fn hash_prints_the_state_hash_and_optionally_layers() {
     let o = go(&["hash", "--memory"]);
-    assert_eq!(
-        (o.requests.clone(), o.out.clone()),
-        (vec![Request::Hash { at: None }], format!("{}\n", h("s")))
-    );
+    assert_eq!((o.requests.clone(), o.out.clone()), (vec![Request::Hash { at: None }], format!("{}\n", h("s"))));
     let o = go(&["hash", "--layers", "--memory"]);
     let lines: Vec<&str> = o.out.lines().collect();
     assert_eq!(lines.len(), 3);
-    assert!(
-        lines[1].starts_with("  meshes: ") && lines[2].starts_with("  model: "),
-        "layers sorted: {lines:?}"
-    );
+    assert!(lines[1].starts_with("  meshes: ") && lines[2].starts_with("  model: "), "layers sorted: {lines:?}");
     let o = go(&["hash", "--at", "main", "--json", "--memory"]);
-    assert_eq!(
-        o.requests,
-        [Request::Hash {
-            at: Some(Rev::Ref("main".into()))
-        }]
-    );
+    assert_eq!(o.requests, [Request::Hash { at: Some(Rev::Ref("main".into())) }]);
     let r: HashResult = serde_json::from_value(o.json()).unwrap();
     assert_eq!(r.state, h("s"));
 }
 
 #[test]
 fn checkout_fork_undo_redo_map_to_timeline_requests() {
-    assert_eq!(
-        go(&["checkout", "alt", "--memory"]).requests,
-        [Request::Checkout {
-            rev: Rev::Ref("alt".into())
-        }]
-    );
-    assert_eq!(
-        go(&["checkout", "empty", "--memory"]).requests,
-        [Request::Checkout { rev: Rev::Empty }]
-    );
+    assert_eq!(go(&["checkout", "alt", "--memory"]).requests, [Request::Checkout { rev: Rev::Ref("alt".into()) }]);
+    assert_eq!(go(&["checkout", "empty", "--memory"]).requests, [Request::Checkout { rev: Rev::Empty }]);
     let hex = h("n1").to_string();
-    assert_eq!(
-        go(&["checkout", &hex, "--memory"]).requests,
-        [Request::Checkout {
-            rev: Rev::Node(h("n1"))
-        }]
-    );
-    assert_eq!(
-        go(&["fork", "alt", "--memory"]).requests,
-        [Request::Branch {
-            name: "alt".into(),
-            at: None
-        }]
-    );
-    assert_eq!(
-        go(&["fork", "alt", "--at", &hex, "--memory"]).requests,
-        [Request::Branch {
-            name: "alt".into(),
-            at: Some(h("n1"))
-        }]
-    );
+    assert_eq!(go(&["checkout", &hex, "--memory"]).requests, [Request::Checkout { rev: Rev::Node(h("n1")) }]);
+    assert_eq!(go(&["fork", "alt", "--memory"]).requests, [Request::Branch { name: "alt".into(), at: None }]);
+    assert_eq!(go(&["fork", "alt", "--at", &hex, "--memory"]).requests, [Request::Branch { name: "alt".into(), at: Some(h("n1")) }]);
     assert_eq!(go(&["undo", "--memory"]).requests, [Request::Undo]);
     assert_eq!(go(&["redo", "--memory"]).requests, [Request::Redo]);
     // All of them print the status afterwards and change a project, so they save under -p.
     let o = go(&["checkout", "alt", "-p", "d"]);
-    assert_eq!(
-        methods(&o),
-        ["session.open", "timeline.checkout", "session.save"]
-    );
+    assert_eq!(methods(&o), ["session.open", "timeline.checkout", "session.save"]);
     assert!(o.out.contains("head:     main"));
 }
 
@@ -689,59 +440,18 @@ fn export_infers_the_format_from_the_extension() {
             source: Default::default(),
         }]
     );
-    assert!(
-        o.out.starts_with("wrote out/a.smsh (42 bytes, sha256 "),
-        "{}",
-        o.out
-    );
+    assert!(o.out.starts_with("wrote out/a.smsh (42 bytes, sha256 "), "{}", o.out);
     let o = go(&["export", "a.vtu", "--memory"]);
-    assert!(matches!(
-        &o.requests[0],
-        Request::Export {
-            format: Some(ExportFormat::Vtu),
-            ..
-        }
-    ));
+    assert!(matches!(&o.requests[0], Request::Export { format: Some(ExportFormat::Vtu), .. }));
 }
 
 #[test]
 fn export_flags_mesh_format_and_provenance() {
-    let o = go(&[
-        "export",
-        "dump.bin",
-        "--format",
-        "vtu",
-        "--mesh",
-        "Mesh#7",
-        "--provenance",
-        "--memory",
-    ]);
-    let Request::Export {
-        path,
-        format,
-        mesh,
-        provenance,
-        inline,
-        ..
-    } = &o.requests[0]
-    else {
-        panic!()
-    };
+    let o = go(&["export", "dump.bin", "--format", "vtu", "--mesh", "Mesh#7", "--provenance", "--memory"]);
+    let Request::Export { path, format, mesh, provenance, inline, .. } = &o.requests[0] else { panic!() };
     assert_eq!(
-        (
-            path.as_deref(),
-            *format,
-            mesh.map(|m| m.to_string()),
-            *provenance,
-            *inline
-        ),
-        (
-            Some("dump.bin"),
-            Some(ExportFormat::Vtu),
-            Some("Mesh#7".to_owned()),
-            true,
-            false
-        )
+        (path.as_deref(), *format, mesh.map(|m| m.to_string()), *provenance, *inline),
+        (Some("dump.bin"), Some(ExportFormat::Vtu), Some("Mesh#7".to_owned()), true, false)
     );
 }
 
@@ -778,10 +488,7 @@ fn export_notes_go_to_stderr_and_stdout_is_unchanged() {
     assert!(o.out.starts_with("wrote a.smrt (42 bytes, sha256 ") && o.out.lines().count() == 1, "{}", o.out);
     assert_eq!(
         o.err.lines().collect::<Vec<_>>(),
-        [
-            "warning: smrt-region-names: regions are named by volume id (no blocks)",
-            "note: foam.small_det_split: split cells (x3)"
-        ]
+        ["warning: smrt-region-names: regions are named by volume id (no blocks)", "note: foam.small_det_split: split cells (x3)"]
     );
 }
 
@@ -792,10 +499,7 @@ fn export_json_stdout_is_the_raw_result_and_warnings_still_reach_stderr() {
     assert_eq!(o.out.lines().count(), 1);
     assert_eq!(o.json(), export_with_notes(&Request::Status).unwrap());
     assert_eq!(o.json()["notes"][0]["severity"], "warning");
-    assert_eq!(
-        o.err.lines().collect::<Vec<_>>(),
-        ["warning: smrt-region-names: regions are named by volume id (no blocks)"]
-    );
+    assert_eq!(o.err.lines().collect::<Vec<_>>(), ["warning: smrt-region-names: regions are named by volume id (no blocks)"]);
 }
 
 #[test]
@@ -821,41 +525,17 @@ fn serve_stdio_answers_one_line_per_request_and_reports_parse_errors() {
     let input = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"timeline.status\"}\n\n{not json\n{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"session.hash\",\"params\":{}}\n";
     let o = go_with(&["serve", "--stdio", "--memory"], input, Box::new(canned));
     assert_eq!(o.code, 0);
-    let replies: Vec<Value> = o
-        .out
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect();
-    assert_eq!(
-        replies.len(),
-        3,
-        "blank lines are skipped, bad lines are answered"
-    );
-    assert_eq!(
-        (
-            replies[0]["id"].clone(),
-            replies[0]["result"]["depth"].clone()
-        ),
-        (json!(7), json!(2))
-    );
-    assert_eq!(
-        (
-            replies[1]["id"].clone(),
-            replies[1]["error"]["code"].clone()
-        ),
-        (Value::Null, json!(sm_protocol::PARSE_ERROR))
-    );
+    let replies: Vec<Value> = o.out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(replies.len(), 3, "blank lines are skipped, bad lines are answered");
+    assert_eq!((replies[0]["id"].clone(), replies[0]["result"]["depth"].clone()), (json!(7), json!(2)));
+    assert_eq!((replies[1]["id"].clone(), replies[1]["error"]["code"].clone()), (Value::Null, json!(sm_protocol::PARSE_ERROR)));
     assert_eq!(replies[2]["result"]["state"], h("s").to_string());
     assert_eq!(methods(&o), ["timeline.status", "session.hash"]);
 }
 
 #[test]
 fn serve_defaults_to_stdio_and_ws_is_reported_unavailable() {
-    let o = go_with(
-        &["serve", "--memory"],
-        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"timeline.status\"}\n",
-        Box::new(canned),
-    );
+    let o = go_with(&["serve", "--memory"], "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"timeline.status\"}\n", Box::new(canned));
     assert_eq!((o.code, o.out.lines().count()), (0, 1));
     // With the `ws` feature `serve --ws` really serves (tests/serve_ws.rs); without it, it is a usage error.
     #[cfg(not(feature = "ws"))]
@@ -888,16 +568,9 @@ fn help_lists_ops_and_queries_sorted_after_the_usage() {
     let o = go(&["help", "--memory"]);
     assert_eq!((o.code, o.requests.clone()), (0, vec![Request::Catalog]));
     assert!(o.out.contains("Usage: smesh"), "{}", o.out);
-    assert!(
-        o.out.contains("mesh.size") && o.out.contains("Set the target size."),
-        "{}",
-        o.out
-    );
+    assert!(o.out.contains("mesh.size") && o.out.contains("Set the target size."), "{}", o.out);
     assert!(o.out.contains("mesh.info") && o.out.contains("Mesh counts."));
-    assert!(
-        !o.out.contains("Second line."),
-        "only the first description line is listed"
-    );
+    assert!(!o.out.contains("Second line."), "only the first description line is listed");
 }
 
 #[test]
@@ -916,22 +589,14 @@ fn help_op_describes_params_kinds_and_outputs() {
         }
     }
     let q = go(&["help", "mesh.info"]);
-    assert!(
-        q.out.starts_with("mesh.info (query, tool mesh__info)"),
-        "{}",
-        q.out
-    );
+    assert!(q.out.starts_with("mesh.info (query, tool mesh__info)"), "{}", q.out);
 }
 
 #[test]
 fn help_unknown_name_is_a_usage_error_with_suggestions() {
     let o = go(&["help", "mesh.siz"]);
     assert_eq!(o.code, 2);
-    assert!(
-        o.err.contains("no op or query named `mesh.siz`"),
-        "{}",
-        o.err
-    );
+    assert!(o.err.contains("no op or query named `mesh.siz`"), "{}", o.err);
     let o = go(&["help", "size"]);
     assert!(o.err.contains("did you mean mesh.size"), "{}", o.err);
 }
@@ -941,10 +606,7 @@ fn help_json_is_the_catalog_or_one_entry() {
     let all = go(&["help", "--json"]).json();
     assert_eq!(all["ops"][0]["name"], "mesh.size");
     let one = go(&["help", "mesh.size", "--json"]).json();
-    assert_eq!(
-        (one["kind"].clone(), one["tool_name"].clone()),
-        (json!("op"), json!("mesh__size"))
-    );
+    assert_eq!((one["kind"].clone(), one["tool_name"].clone()), (json!("op"), json!("mesh__size")));
     let q = go(&["help", "mesh.info", "--json"]).json();
     assert_eq!(q["kind"], "query");
 }
@@ -956,10 +618,7 @@ fn clap_errors_are_json_on_stdout_when_json_is_requested() {
     assert!(o.err.is_empty(), "{}", o.err);
     let v = o.json();
     assert_eq!(v["error"]["kind"], "usage");
-    assert!(
-        v["error"]["message"].as_str().unwrap().contains("required"),
-        "{v}"
-    );
+    assert!(v["error"]["message"].as_str().unwrap().contains("required"), "{v}");
     // Help and version stay plain text.
     assert!(!go(&["--json", "--version"]).out.starts_with('{'));
 }

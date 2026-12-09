@@ -7,6 +7,7 @@
 # skips the Python row with a printed reason only when maturin cannot be installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+cargo fmt --all -- --check
 cargo build --workspace --exclude sm-py --all-features
 cargo build -p sm-py
 # sm-rt-capi without the loader: smrt_open answers SMRT_ERR_UNSUPPORTED (-5), which only this
@@ -23,6 +24,8 @@ cargo test -p sm-py
 RAYON_NUM_THREADS=1 cargo test --workspace --no-fail-fast --exclude sm-py --all-features
 RAYON_NUM_THREADS=1 cargo test -p sm-py
 cargo clippy --workspace --exclude sm-py --all-targets --all-features -- -D warnings
+# C12: library and binary code uses sm_fmath, not platform libm (clippy.toml); tests are exempt.
+cargo clippy --workspace --lib --bins --all-features -- -D clippy::disallowed_methods
 CARGO_TARGET_DIR="$CAPI_STUBS_TARGET" cargo clippy -p sm-rt-capi --no-default-features --features stubs --all-targets -- -D warnings
 cargo clippy -p sm-py --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --exclude sm-py --no-deps --all-features
@@ -49,3 +52,5 @@ if command -v mypy > /dev/null; then
 else
     echo "ci.sh: mypy not installed, skipping the tools/refcorpus type check"
 fi
+# The recomputed platform hashes are printed by tools/platform/ci_print.sh, run as its own CI step
+# after this script with `if: !cancelled()` (W5 OR-c), so they reach the log even when a gate above fails.

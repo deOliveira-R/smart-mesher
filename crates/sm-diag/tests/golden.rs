@@ -14,7 +14,10 @@ fn rig_registry() -> sm_op_api::Registry {
 fn schemas_are_snapshotted() {
     let reg = rig_registry();
     let queries: Vec<_> = reg.query_catalog().into_iter().map(|q| q.expect("schema")).collect();
-    for q in queries.iter().filter(|q| q.name.starts_with("mesh.") && matches!(q.name.as_str(), "mesh.validate" | "mesh.quality" | "mesh.volume_check")) {
+    for q in queries
+        .iter()
+        .filter(|q| q.name.starts_with("mesh.") && matches!(q.name.as_str(), "mesh.validate" | "mesh.quality" | "mesh.volume_check"))
+    {
         golden(&format!("{}.output.schema.json", q.name), &serde_json::to_value(&q.output_schema).unwrap(), 0.0);
         golden(&format!("{}.input.schema.json", q.name), &serde_json::to_value(&q.schema).unwrap(), 0.0);
     }
@@ -37,7 +40,11 @@ fn schemas_are_snapshotted() {
 #[test]
 fn registered_by_the_plugin_only() {
     let reg = rig_registry();
-    assert!(reg.query_names().contains(&"mesh.validate") && reg.query_names().contains(&"mesh.quality") && reg.query_names().contains(&"mesh.volume_check"));
+    assert!(
+        reg.query_names().contains(&"mesh.validate")
+            && reg.query_names().contains(&"mesh.quality")
+            && reg.query_names().contains(&"mesh.volume_check")
+    );
     assert!(reg.op_names().contains(&"mesh.flag_cells"));
     // No layer is registered by the plugin: the layer order is that of CoreLayers + MeshPlugin.
     assert_eq!(sm_op_api::Plugin::id(&sm_diag::DiagPlugin), "diag");
@@ -64,7 +71,11 @@ fn validate_reply_is_golden_and_finite() {
     let mut rig = Rig::new();
     rig.apply(CreateBrick { size: [1.0, 2.0, 3.0] }).unwrap();
     rig.json("mesh.size", json!({"targets": ["TopoVolume#1"], "size": 1.0})).unwrap();
-    rig.json("mesh.scheme", json!({"targets": ["TopoVolume#1"], "scheme": "sweep", "params": {"source": ["TopoFace#5"], "target": ["TopoFace#6"]}})).unwrap();
+    rig.json(
+        "mesh.scheme",
+        json!({"targets": ["TopoVolume#1"], "scheme": "sweep", "params": {"source": ["TopoFace#5"], "target": ["TopoFace#6"]}}),
+    )
+    .unwrap();
     rig.json("mesh.run", json!({"targets": ["TopoVolume#1"]})).unwrap();
     rig.apply(KillVolume { volume: id(EntityKind::TopoVolume, 1) }).unwrap();
     let v = rig.query("mesh.validate", json!({"limit": 4})).unwrap();

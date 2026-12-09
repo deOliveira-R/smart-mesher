@@ -7,6 +7,7 @@
 //! is deterministic.
 
 use super::smooth::quad_valid;
+use sm_fmath::FMath;
 
 /// A changed quad may have a worst corner sine this fraction of the old one at least.
 const KEEP: f64 = 0.9;
@@ -18,7 +19,7 @@ fn sine(pts: &[[f64; 2]], q: &[u32; 4]) -> f64 {
         let (p0, p1, p2) = (pts[q[(k + 3) % 4] as usize], pts[q[k] as usize], pts[q[(k + 1) % 4] as usize]);
         let e1 = [p1[0] - p0[0], p1[1] - p0[1]];
         let e2 = [p2[0] - p1[0], p2[1] - p1[1]];
-        let l = e1[0].hypot(e1[1]) * e2[0].hypot(e2[1]);
+        let l = e1[0].fm_hypot(e1[1]) * e2[0].fm_hypot(e2[1]);
         m = m.min(if l > 0.0 { (e1[0] * e2[1] - e1[1] * e2[0]) / l } else { -1.0 });
     }
     m

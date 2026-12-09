@@ -5,7 +5,10 @@
 //! positions, chord curves, intersection edges), inserted through [`TopologyEdit::shapes_mut`].
 
 use crate::error::TopoError;
-use crate::types::{Carrier, Coincidence, CoedgeKey, CoedgeSpec, CurveCarrier, FaceCut, FaceUseSpec, InnerLoopAssign, OpId, OpSummary, Sense, ShellAssign, ShellSpec, Side, SurfaceCarrier};
+use crate::types::{
+    Carrier, CoedgeKey, CoedgeSpec, Coincidence, CurveCarrier, FaceCut, FaceUseSpec, InnerLoopAssign, OpId, OpSummary, Sense, ShellAssign,
+    ShellSpec, Side, SurfaceCarrier,
+};
 use crate::view::TopologyView;
 use sm_core::{EntityId, Point3};
 use sm_geom_api::{CurveDef, GeomAppend, ModelTolerance, PCurve, SurfaceDef};

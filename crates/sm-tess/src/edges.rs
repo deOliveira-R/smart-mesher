@@ -20,12 +20,19 @@ pub(crate) struct EdgeSamples {
 }
 
 /// `ring_radius`: radius to sample a circle with if larger than its own (see `tess::edge_rule`).
-pub(crate) fn sample_edge(view: &dyn TopologyView, edge: EntityId, closed: bool, o: &TessOptions, ring_radius: Option<f64>) -> Result<EdgeSamples, TessError> {
+pub(crate) fn sample_edge(
+    view: &dyn TopologyView,
+    edge: EntityId,
+    closed: bool,
+    o: &TessOptions,
+    ring_radius: Option<f64>,
+) -> Result<EdgeSamples, TessError> {
     let Carrier::Curve(cc) = view.carrier(edge) else {
         return Ok(EdgeSamples { params: Vec::new(), interior: Vec::new() });
     };
     let shapes = view.shapes();
-    let curve: &dyn ParametricCurve = shapes.curve(cc.curve).ok_or_else(|| TessError::edge(edge, format!("curve {:?} is not in the geometry store", cc.curve)))?;
+    let curve: &dyn ParametricCurve =
+        shapes.curve(cc.curve).ok_or_else(|| TessError::edge(edge, format!("curve {:?} is not in the geometry store", cc.curve)))?;
     let (lo, hi) = (cc.range.lo, cc.range.hi);
     if !(lo.is_finite() && hi.is_finite() && lo < hi) {
         return Err(TessError::edge(edge, format!("unbounded or empty curve range [{lo}, {hi}]")));

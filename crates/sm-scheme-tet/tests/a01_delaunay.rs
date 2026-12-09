@@ -23,7 +23,11 @@ fn sign_conventions_pinned() {
     let q = |a: [f64; 3]| sm_core::Point3::new(a[0], a[1], a[2]);
     // Template convention: orient3d < 0 for the positive tet.
     assert_eq!(sm_math::orient3d(q(p[0]), q(p[1]), q(p[2]), q(p[3])).as_i32(), -1);
-    let cen = [0.25 * (p[0][0] + p[1][0] + p[2][0] + p[3][0]), 0.25 * (p[0][1] + p[1][1] + p[2][1] + p[3][1]), 0.25 * (p[0][2] + p[1][2] + p[2][2] + p[3][2])];
+    let cen = [
+        0.25 * (p[0][0] + p[1][0] + p[2][0] + p[3][0]),
+        0.25 * (p[0][1] + p[1][1] + p[2][1] + p[3][1]),
+        0.25 * (p[0][2] + p[1][2] + p[2][2] + p[3][2]),
+    ];
     assert!(in_sphere(p[0], p[1], p[2], p[3], cen));
     assert!(!in_sphere(p[0], p[1], p[2], p[3], [50.0, 50.0, 50.0]));
 }
@@ -42,10 +46,14 @@ fn delaunay_2000_empty_spheres_volume() {
     }
     assert!((vol - 1.0).abs() < 1e-12, "vol {vol}");
     use rayon::prelude::*;
-    let bad = m.tets.par_iter().filter(|t| {
-        let q = t.map(|i| pts[i as usize]);
-        (0..pts.len() as u32).any(|j| !t.contains(&j) && in_sphere(q[0], q[1], q[2], q[3], pts[j as usize]))
-    }).count();
+    let bad = m
+        .tets
+        .par_iter()
+        .filter(|t| {
+            let q = t.map(|i| pts[i as usize]);
+            (0..pts.len() as u32).any(|j| !t.contains(&j) && in_sphere(q[0], q[1], q[2], q[3], pts[j as usize]))
+        })
+        .count();
     assert_eq!(bad, 0);
 }
 
@@ -63,12 +71,16 @@ fn delaunay_permutation_invariant() {
     let shuf: Vec<[f64; 3]> = idx.iter().map(|&i| pts[i]).collect();
     let b = delaunay(&shuf).unwrap();
     let set = |m: &sm_scheme_tet::TetMesh, pts: &[[f64; 3]]| {
-        let mut s: Vec<Vec<[u64; 3]>> = m.tets.iter().map(|t| {
-            // Sort by coordinates to make it order independent but keep orientation parity out of it.
-            let mut v: Vec<[u64; 3]> = t.iter().map(|&i| pts[i as usize].map(f64::to_bits)).collect();
-            v.sort();
-            v
-        }).collect();
+        let mut s: Vec<Vec<[u64; 3]>> = m
+            .tets
+            .iter()
+            .map(|t| {
+                // Sort by coordinates to make it order independent but keep orientation parity out of it.
+                let mut v: Vec<[u64; 3]> = t.iter().map(|&i| pts[i as usize].map(f64::to_bits)).collect();
+                v.sort();
+                v
+            })
+            .collect();
         s.sort();
         s
     };

@@ -30,10 +30,14 @@ fn assigned_sides(fx: &meshes::MeshFixture) -> Vec<(i64, P)> {
     all.iter()
         .zip(&ss.sides)
         .map(|(sf, side)| {
-            let pts: Vec<P> = m.face_vertices(sf.face()).iter().map(|v| {
-                let c = m.coords();
-                [c.x[v.get()], c.y[v.get()], c.z[v.get()]]
-            }).collect();
+            let pts: Vec<P> = m
+                .face_vertices(sf.face())
+                .iter()
+                .map(|v| {
+                    let c = m.coords();
+                    [c.x[v.get()], c.y[v.get()], c.z[v.get()]]
+                })
+                .collect();
             (*side, mean(&pts))
         })
         .collect()
@@ -72,10 +76,7 @@ fn acc3_tet_sides_by_centroid() {
 fn acc3_wedge_sides_by_centroid() {
     let t = 1.0 / 3.0;
     // s1 y=0, s2 slanted x+y=1, s3 x=0, s4 z=0, s5 z=1.
-    check_centroids(
-        &meshes::single_wedge().unwrap(),
-        &[[0.5, 0.0, 0.5], [0.5, 0.5, 0.5], [0.0, 0.5, 0.5], [t, t, 0.0], [t, t, 1.0]],
-    );
+    check_centroids(&meshes::single_wedge().unwrap(), &[[0.5, 0.0, 0.5], [0.5, 0.5, 0.5], [0.0, 0.5, 0.5], [t, t, 0.0], [t, t, 1.0]]);
 }
 
 #[test]
@@ -109,11 +110,7 @@ fn acc3_template_corner_order_is_the_exodus_order() {
             meshes::single_wedge().unwrap(),
             vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [0., 1., 1.]],
         ),
-        (
-            "PYRAMID5",
-            meshes::single_pyramid().unwrap(),
-            vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0.5, 0.5, 1.]],
-        ),
+        ("PYRAMID5", meshes::single_pyramid().unwrap(), vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0.5, 0.5, 1.]]),
     ];
     for (ty, fx, want) in cases {
         let d = read_exodus(&exodus_bytes(&fx.mesh, &ExodusOptions::default()).unwrap()).unwrap();

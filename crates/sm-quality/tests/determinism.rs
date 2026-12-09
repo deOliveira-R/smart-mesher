@@ -13,14 +13,24 @@ fn with_threads<R: Send>(t: usize, f: impl FnOnce() -> R + Send) -> R {
 }
 
 fn fingerprint(m: &dyn MeshRead) -> Vec<u64> {
-    let metrics: Vec<Metric> = Metric::ALL.iter().copied().filter(|x| (0..m.cell_count()).any(|c| x.applies(m.cell_shape(sm_mesh_api::CellIx::new(c))))).collect();
+    let metrics: Vec<Metric> =
+        Metric::ALL.iter().copied().filter(|x| (0..m.cell_count()).any(|c| x.applies(m.cell_shape(sm_mesh_api::CellIx::new(c))))).collect();
     let opts = Options::default();
     let t = compute_many(m, &metrics, &opts).unwrap();
     let mut out = Vec::new();
     for (metric, col) in t.metrics.iter().zip(&t.columns) {
         out.push(hash_f64_bits(col));
         let s = summarize(col);
-        out.push(hash_f64_bits(&[s.count as f64, s.undefined as f64, s.min, s.max, s.mean, s.std_dev, s.argmin.map_or(-1.0, |i| i as f64), s.argmax.map_or(-1.0, |i| i as f64)]));
+        out.push(hash_f64_bits(&[
+            s.count as f64,
+            s.undefined as f64,
+            s.min,
+            s.max,
+            s.mean,
+            s.std_dev,
+            s.argmin.map_or(-1.0, |i| i as f64),
+            s.argmax.map_or(-1.0, |i| i as f64),
+        ]));
         if s.count > 0 {
             let h = histogram_auto(col, 16).unwrap();
             out.push(h.counts.iter().fold(h.below ^ h.above, |a, &c| a.rotate_left(7) ^ c));

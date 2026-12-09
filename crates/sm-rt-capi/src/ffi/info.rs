@@ -96,7 +96,14 @@ pub unsafe extern "C" fn smrt_region_n_tags(tracker: *const SmrtTracker, region:
 /// `tracker` is null or a live handle; `buf` is null or valid for `cap` bytes of writes;
 /// `out_value` is null or valid for a write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn smrt_region_tag(tracker: *const SmrtTracker, region: i64, index: i64, buf: *mut c_char, cap: i64, out_value: *mut i64) -> i32 {
+pub unsafe extern "C" fn smrt_region_tag(
+    tracker: *const SmrtTracker,
+    region: i64,
+    index: i64,
+    buf: *mut c_char,
+    cap: i64,
+    out_value: *mut i64,
+) -> i32 {
     guard(|| {
         // SAFETY: caller contract above.
         let (t, out) = unsafe { (shared(tracker, "tracker")?, exclusive(out_value, "out_value")?) };

@@ -10,11 +10,7 @@ pub(crate) fn sub(a: V3, b: V3) -> V3 {
 
 #[inline]
 pub(crate) fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 #[inline]
@@ -61,10 +57,7 @@ pub(crate) fn nonplanarity(pts: &[V3]) -> f64 {
     }
     let inv = 1.0 / len;
     let nh = [a[0] * inv, a[1] * inv, a[2] * inv];
-    let dev = pts
-        .iter()
-        .map(|p| dot(sub(*p, apex), nh).abs())
-        .fold(0.0, f64::max);
+    let dev = pts.iter().map(|p| dot(sub(*p, apex), nh).abs()).fold(0.0, f64::max);
     dev / len.sqrt()
 }
 
@@ -79,10 +72,7 @@ pub(crate) fn coplanar(a: V3, b: V3, c: V3, d: V3, rel: f64) -> bool {
     if l1 == 0.0 || l2 == 0.0 {
         return false;
     }
-    let len = [ab, ac, ad, sub(d, b), sub(c, b)]
-        .iter()
-        .map(|v| norm(*v))
-        .fold(0.0, f64::max);
+    let len = [ab, ac, ad, sub(d, b), sub(c, b)].iter().map(|v| norm(*v)).fold(0.0, f64::max);
     let tol = rel * len;
     (dot(ad, n1) / l1).abs() <= tol && (dot(ac, n2) / l2).abs() <= tol
 }

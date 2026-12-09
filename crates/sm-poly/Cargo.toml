@@ -16,6 +16,7 @@ bench = false
 test-hooks = []
 
 [dependencies]
+sm-fmath = { path = "../sm-fmath" }
 sm-core = { path = "../sm-core" }
 sm-mesh-api = { path = "../sm-mesh-api" }
 sm-mesh = { path = "../sm-mesh" }

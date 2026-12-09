@@ -198,7 +198,8 @@ fn dda_cells(o: [f64; 3], d: [f64; 3], n: i64) -> u64 {
         return 0;
     }
     let p = [o[0] + t0 * d[0], o[1] + t0 * d[1]];
-    let mut cell = [((p[0] - lo) / PITCH).floor().clamp(0.0, n as f64 - 1.0) as i64, ((p[1] - lo) / PITCH).floor().clamp(0.0, n as f64 - 1.0) as i64];
+    let mut cell =
+        [((p[0] - lo) / PITCH).floor().clamp(0.0, n as f64 - 1.0) as i64, ((p[1] - lo) / PITCH).floor().clamp(0.0, n as f64 - 1.0) as i64];
     let mut t = t0;
     let mut count = 1u64;
     let step = [if d[0] > 0.0 { 1 } else { -1 }, if d[1] > 0.0 { 1 } else { -1 }];
@@ -245,7 +246,11 @@ fn track_counters_on_p2_segments_and_elements_touched_per_track() {
     let mut rays = Rays::default();
     let span = n as f64 * PITCH;
     for _ in 0..400 {
-        let o = [-0.5 * PITCH + 0.999 * span * rng.unit() + 0.0005 * span, -0.5 * PITCH + 0.999 * span * rng.unit() + 0.0005 * span, 5.0 + 90.0 * rng.unit()];
+        let o = [
+            -0.5 * PITCH + 0.999 * span * rng.unit() + 0.0005 * span,
+            -0.5 * PITCH + 0.999 * span * rng.unit() + 0.0005 * span,
+            5.0 + 90.0 * rng.unit(),
+        ];
         let dir = SplitMix64::new(rng.next_u64()).direction();
         rays.push(o, dir, 2);
     }
@@ -301,7 +306,8 @@ fn delta_flights_report_rejections_and_a_homogeneous_interior_needs_no_surface_w
     let t = sm_rt_bench::smrt::tracker_of(&a);
     let view = t.majorant_view().expect("partition");
     let water = d.manifest.regions.iter().find(|r| r.name == "water").map(|r| r.id).expect("water region");
-    let sigma: Vec<f64> = t.regions().0.iter().map(|r| d.manifest.regions.iter().find(|x| x.name == r.name).map_or(0.0, |x| x.sigma_t)).collect();
+    let sigma: Vec<f64> =
+        t.regions().0.iter().map(|r| d.manifest.regions.iter().find(|x| x.name == r.name).map_or(0.0, |x| x.sigma_t)).collect();
     let _ = water;
     let h = view.hierarchy();
     let maj: Vec<f64> = (0..h.node_count())
@@ -366,7 +372,12 @@ fn assert_transmitted(what: &str, out: &Output, p: &[f64], nreg: usize) {
     let absorbed = out.tally[2 * nreg + 1];
     assert_eq!(leaked + absorbed, n, "{what}: every history ends");
     assert_eq!(out.counters.lost, 0, "{what}");
-    assert!((leaked - mean).abs() <= 4.0 * var.sqrt(), "{what}: transmitted {leaked} vs {mean} +- {} (4 sigma = {})", var.sqrt(), 4.0 * var.sqrt());
+    assert!(
+        (leaked - mean).abs() <= 4.0 * var.sqrt(),
+        "{what}: transmitted {leaked} vs {mean} +- {} (4 sigma = {})",
+        var.sqrt(),
+        4.0 * var.sqrt()
+    );
 }
 
 fn unbiasedness(n: usize) {
@@ -416,7 +427,16 @@ fn p1_collision_tallies_of_walk_delta_and_block_agree_within_4_sigma() {
     let d = build(Case::P1, &scale).unwrap();
     let mut rows = smrt_rows(&d, &scale, 12);
     assert_eq!(rows.mesh_flight.len(), 3, "{:?}", rows.notes);
-    let cfg = RunConfig { reps: 1, warmup: 0, threads: vec![1, 3], workloads: vec![Workload::Flight], histories: 40_000, seed: 5, fire_tol: None, track_tol: None };
+    let cfg = RunConfig {
+        reps: 1,
+        warmup: 0,
+        threads: vec![1, 3],
+        workloads: vec![Workload::Flight],
+        histories: 40_000,
+        seed: 5,
+        fire_tol: None,
+        track_tol: None,
+    };
     let (f, _) = run_case(&d, &mut rows.mesh_flight, "surface", &cfg, Env::detect()).unwrap();
     let modes: Vec<&str> = f.rows.iter().map(|r| r.mode.as_str()).collect();
     assert!(modes.contains(&"walk") && modes.contains(&"delta") && modes.contains(&"block"), "{modes:?}");
@@ -440,7 +460,16 @@ fn no_k_of_n_cell_mixes_geometries() {
         let scale = Scale { rays: 200, ..Scale::reduced() };
         let d = build(case, &scale).unwrap();
         let mut rows = smrt_rows(&d, &scale, 10);
-        let cfg = |w: Vec<Workload>| RunConfig { reps: 1, warmup: 0, threads: vec![1], workloads: w, histories: 100, seed: 1, fire_tol: None, track_tol: None };
+        let cfg = |w: Vec<Workload>| RunConfig {
+            reps: 1,
+            warmup: 0,
+            threads: vec![1],
+            workloads: w,
+            histories: 100,
+            seed: 1,
+            fire_tol: None,
+            track_tol: None,
+        };
         let fire = vec![Workload::Fire, Workload::FireLocate];
         let mut files = Vec::new();
         files.push(run_case(&d, &mut rows.geometric, "surface", &cfg(vec![Workload::Track]), Env::detect()).unwrap().0);
@@ -517,7 +546,11 @@ fn args(v: &[&str]) -> Vec<String> {
 }
 
 fn read_results(dir: &std::path::Path) -> Vec<ResultFile> {
-    let mut paths: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "json") && p.file_name().is_some_and(|n| n != "bench-env.json")).collect();
+    let mut paths: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json") && p.file_name().is_some_and(|n| n != "bench-env.json"))
+        .collect();
     paths.sort();
     paths.iter().map(|p| ResultFile::from_json(&std::fs::read_to_string(p).unwrap()).unwrap()).collect()
 }
@@ -528,13 +561,38 @@ fn two_smrt_runs_give_one_result_hash_and_date_and_sequence_stay_out_of_it() {
     let mut hashes = Vec::new();
     for k in 0..2 {
         let out = tmp.join(format!("run{k}"));
-        let code = sm_rt_bench::cli::main_with(&args(&["run", "--cases", "P1,P2,H1", "--trackers", "smrt", "--scale", "reduced", "--rays", "300", "--reps", "1", "--warmup", "0", "--histories", "1500", "--out", out.to_str().unwrap()])).unwrap();
+        let code = sm_rt_bench::cli::main_with(&args(&[
+            "run",
+            "--cases",
+            "P1,P2,H1",
+            "--trackers",
+            "smrt",
+            "--scale",
+            "reduced",
+            "--rays",
+            "300",
+            "--reps",
+            "1",
+            "--warmup",
+            "0",
+            "--histories",
+            "1500",
+            "--out",
+            out.to_str().unwrap(),
+        ]))
+        .unwrap();
         assert_eq!(code, 0);
         let files = read_results(&out);
         assert_eq!(files.len(), 3);
         assert!(files.iter().all(|f| f.rows.iter().all(|r| r.tracker == "smrt")));
         // The new rows are in the result and stable: jump and poly-walk (H1), analytic-hierarchy (P2).
-        let modes = |case: &str| files.iter().filter(|f| f.case == case).flat_map(|f| f.rows.iter().map(|r| r.mode.clone())).collect::<std::collections::BTreeSet<_>>();
+        let modes = |case: &str| {
+            files
+                .iter()
+                .filter(|f| f.case == case)
+                .flat_map(|f| f.rows.iter().map(|r| r.mode.clone()))
+                .collect::<std::collections::BTreeSet<_>>()
+        };
         assert!(modes("H1").contains("jump") && modes("H1").contains("poly-walk"), "{:?}", modes("H1"));
         assert!(modes("P2").contains("analytic-hierarchy"), "{:?}", modes("P2"));
         assert!(files.iter().all(|f| f.rows.iter().all(|r| r.determinism.stable == Some(true))));
@@ -551,14 +609,23 @@ fn two_smrt_runs_give_one_result_hash_and_date_and_sequence_stay_out_of_it() {
     f.git_sha = "other".into();
     assert_eq!(f.compute_hash().unwrap(), want);
     // Two writes in one second get different names (counter), the same hash.
-    let (p1, p2) = (sm_rt_bench::result::write_result(&tmp.join("names"), &f).unwrap(), sm_rt_bench::result::write_result(&tmp.join("names"), &f).unwrap());
+    let (p1, p2) = (
+        sm_rt_bench::result::write_result(&tmp.join("names"), &f).unwrap(),
+        sm_rt_bench::result::write_result(&tmp.join("names"), &f).unwrap(),
+    );
     assert_ne!(p1, p2);
-    let (g1, g2) = (ResultFile::from_json(&std::fs::read_to_string(&p1).unwrap()).unwrap(), ResultFile::from_json(&std::fs::read_to_string(&p2).unwrap()).unwrap());
+    let (g1, g2) = (
+        ResultFile::from_json(&std::fs::read_to_string(&p1).unwrap()).unwrap(),
+        ResultFile::from_json(&std::fs::read_to_string(&p2).unwrap()).unwrap(),
+    );
     assert_eq!(g1.result_hash, g2.result_hash);
     // Row outputs of the adapters do not mention a date or a counter either.
     let text = std::fs::read_to_string(&p1).unwrap();
     let stem = p1.file_stem().unwrap().to_string_lossy().to_string();
-    assert!(!text.contains(&stem) && !text.contains(&format!("-{}-", std::process::id())), "the file name (date, pid, counter) is not inside the file");
+    assert!(
+        !text.contains(&stem) && !text.contains(&format!("-{}-", std::process::id())),
+        "the file name (date, pid, counter) is not inside the file"
+    );
     std::fs::remove_dir_all(&tmp).unwrap();
 }
 
@@ -574,7 +641,26 @@ fn the_report_labels_macos_rows_smoke_lists_partial_rows_and_claims_no_ratio() {
         }
     }
     let _guard = RemoveOnDrop(tmp.clone());
-    let code = sm_rt_bench::cli::main_with(&args(&["run", "--cases", "P1", "--trackers", "smrt,dagmc-moab,dagmc-dd,xdg", "--scale", "reduced", "--rays", "200", "--reps", "1", "--warmup", "0", "--histories", "800", "--out", tmp.to_str().unwrap()])).unwrap();
+    let code = sm_rt_bench::cli::main_with(&args(&[
+        "run",
+        "--cases",
+        "P1",
+        "--trackers",
+        "smrt,dagmc-moab,dagmc-dd,xdg",
+        "--scale",
+        "reduced",
+        "--rays",
+        "200",
+        "--reps",
+        "1",
+        "--warmup",
+        "0",
+        "--histories",
+        "800",
+        "--out",
+        tmp.to_str().unwrap(),
+    ]))
+    .unwrap();
     let files = read_results(&tmp);
     assert_eq!(files.len(), 1);
     let f = &files[0];
@@ -669,7 +755,16 @@ fn h1_region_jump_fire_agrees_with_the_cell_walk_and_tests_fewer_faces() {
     let d = build(Case::H1, &scale).unwrap();
     let mut rows = smrt_rows(&d, &scale, 12);
     assert_eq!(rows.jump_fire.len(), 2, "{:?}", rows.notes);
-    let cfg = RunConfig { reps: 1, warmup: 0, threads: vec![1], workloads: vec![Workload::Fire, Workload::FireLocate], histories: 0, seed: 1, fire_tol: Some(1e-9 * d.manifest.diag), track_tol: None };
+    let cfg = RunConfig {
+        reps: 1,
+        warmup: 0,
+        threads: vec![1],
+        workloads: vec![Workload::Fire, Workload::FireLocate],
+        histories: 0,
+        seed: 1,
+        fire_tol: Some(1e-9 * d.manifest.diag),
+        track_tol: None,
+    };
     let (file, agreements) = run_case(&d, &mut rows.jump_fire, "surface", &cfg, Env::detect()).unwrap();
     assert!(agreements.iter().all(|a| a.failed == 0), "{agreements:?}");
     for w in ["w-fire", "w-fire-locate"] {
@@ -677,9 +772,20 @@ fn h1_region_jump_fire_agrees_with_the_cell_walk_and_tests_fewer_faces() {
         let (walk, jump) = (row("walk"), row("jump"));
         assert_eq!((jump.agreement.checked, jump.agreement.failed), (d.rays.len(), 0), "{w}");
         assert!(jump.counters.jumps > 0 && walk.counters.jumps == 0, "{w}: jumps {} / {}", jump.counters.jumps, walk.counters.jumps);
-        assert!(jump.counters.face_tests < walk.counters.face_tests, "{w}: face tests {} (jump) against {} (walk)", jump.counters.face_tests, walk.counters.face_tests);
+        assert!(
+            jump.counters.face_tests < walk.counters.face_tests,
+            "{w}: face tests {} (jump) against {} (walk)",
+            jump.counters.face_tests,
+            walk.counters.face_tests
+        );
         assert!(sm_rt_bench::report::is_l3(walk) && sm_rt_bench::report::is_l3(jump), "{w}: group rows are L3, outside the verdict");
-        println!("{w}: face tests per fire {:.1} (walk) {:.1} (jump), {} jumps of {} fires", walk.counters.face_tests as f64 / d.rays.len() as f64, jump.counters.face_tests as f64 / d.rays.len() as f64, jump.counters.jumps, d.rays.len());
+        println!(
+            "{w}: face tests per fire {:.1} (walk) {:.1} (jump), {} jumps of {} fires",
+            walk.counters.face_tests as f64 / d.rays.len() as f64,
+            jump.counters.face_tests as f64 / d.rays.len() as f64,
+            jump.counters.jumps,
+            d.rays.len()
+        );
     }
 }
 
@@ -750,7 +856,16 @@ fn h1_poly_dual_walks_the_same_regions_as_the_tets() {
     let _ = mesh;
     let mut rows = smrt_rows(&d, &scale, 12);
     assert_eq!(rows.poly.len(), 2, "{:?}", rows.notes);
-    let cfg = RunConfig { reps: 1, warmup: 0, threads: vec![1], workloads: vec![Workload::Track, Workload::Flight], histories: 20_000, seed: 3, fire_tol: None, track_tol: Some(1e-9 * d.manifest.diag) };
+    let cfg = RunConfig {
+        reps: 1,
+        warmup: 0,
+        threads: vec![1],
+        workloads: vec![Workload::Track, Workload::Flight],
+        histories: 20_000,
+        seed: 3,
+        fire_tol: None,
+        track_tol: Some(1e-9 * d.manifest.diag),
+    };
     let (file, agreements) = run_case(&d, &mut rows.poly, "surface", &cfg, Env::detect()).unwrap();
     // The reference has its own mode: no duplicate (tracker, mode, workload) with the mesh_flight `walk`.
     assert!(file.rows.iter().all(sm_rt_bench::report::is_polyhedral), "every row of the poly group is outside the verdict");
@@ -769,5 +884,11 @@ fn h1_poly_dual_walks_the_same_regions_as_the_tets() {
     assert!(pf.agreement.checked >= 4 && pf.agreement.failed == 0, "{:?} / {:?}", pf.agreement, tf.agreement);
     // Fewer, larger cells: the dual has fewer cells than the tets have corners times regions.
     assert!(pw.segments_per_track <= tw.segments_per_track * 2.0 + 1.0, "{} against {}", pw.segments_per_track, tw.segments_per_track);
-    println!("poly: {} cells from {} tets; segments per track {:.1} (poly) against {:.1} (tets)", rep.cells, tets.tets.len(), pw.segments_per_track, tw.segments_per_track);
+    println!(
+        "poly: {} cells from {} tets; segments per track {:.1} (poly) against {:.1} (tets)",
+        rep.cells,
+        tets.tets.len(),
+        pw.segments_per_track,
+        tw.segments_per_track
+    );
 }

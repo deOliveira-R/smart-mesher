@@ -58,8 +58,7 @@ fn geometry_and_walking_over_dyn_mesh_read_allocate_nothing() {
                 steps += n.get() & 1;
             }
             let _ = dynm.other_cell(sf.face(), c);
-            acc += face_area_vector(dynm, sf.face()).dot(sm_core::Vector3::new(1.0, 0.0, 0.0))
-                * sf.sign();
+            acc += face_area_vector(dynm, sf.face()).dot(sm_core::Vector3::new(1.0, 0.0, 0.0)) * sf.sign();
         }
         let cols = dynm.columns();
         acc += cols.cell_faces.len() as f64;

@@ -7,9 +7,10 @@ use rayon::prelude::*;
 use sm_core::{Aabb, Point3, Vector3};
 use sm_geom_api::Ray;
 use sm_rt_api::{
-    BoundaryDef, BoundarySelector, BoundarySpec, BuildIssue, BuildOptions, BuildReport, CacheKey, CellId, Closest, ContentHash, ContentHasher, CsgLeafInput, FaceAction,
-    FaceId, LostCause, Located, PeriodicImage, RecoveryPolicy, RegionId, RegionInfo, RegionTable, ResponseKind, Result, RtError, Scratch, Step, StepEnd, SurfaceId, SurfaceInfo, SurfaceTable,
-    TraceOptions, TrackBundle, TrackState, Tracker, TrackerCaps, TrackerInfo, check_direction, hashed_direction, lost,
+    BoundaryDef, BoundarySelector, BoundarySpec, BuildIssue, BuildOptions, BuildReport, CacheKey, CellId, Closest, ContentHash,
+    ContentHasher, CsgLeafInput, FaceAction, FaceId, Located, LostCause, PeriodicImage, RecoveryPolicy, RegionId, RegionInfo, RegionTable,
+    ResponseKind, Result, RtError, Scratch, Step, StepEnd, SurfaceId, SurfaceInfo, SurfaceTable, TraceOptions, TrackBundle, TrackState,
+    Tracker, TrackerCaps, TrackerInfo, check_direction, hashed_direction, lost,
 };
 
 /// Advance the position by `d` along the direction.
@@ -92,7 +93,12 @@ fn box_exit(o: V3, d: V3, b: &Aabb) -> (f64, usize) {
 }
 
 impl AnalyticTracker {
-    pub(crate) fn build(leaf_in: &CsgLeafInput<'_>, boundaries: &BoundarySpec, opts: &BuildOptions, key: CacheKey) -> Result<(Self, BuildReport)> {
+    pub(crate) fn build(
+        leaf_in: &CsgLeafInput<'_>,
+        boundaries: &BoundarySpec,
+        opts: &BuildOptions,
+        key: CacheKey,
+    ) -> Result<(Self, BuildReport)> {
         let (leaf, issues) = Leaf::compile(leaf_in, &opts.tol)?;
         let ns = leaf.n_surfs();
         let mut report = BuildReport::default();
@@ -122,13 +128,18 @@ impl AnalyticTracker {
             });
             let Some(act) = act else {
                 let m = missing.map(|m| format!("{m}")).unwrap_or_default();
-                return Err(RtError::Build(vec![BuildIssue::new("boundary.unknown_mate", format!("the mate surface {m} of a wrap rule is not a surface of the leaf")).with_entity(e)]));
+                return Err(RtError::Build(vec![
+                    BuildIssue::new("boundary.unknown_mate", format!("the mate surface {m} of a wrap rule is not a surface of the leaf"))
+                        .with_entity(e),
+                ]));
             };
             actions[s] = if matches!(act, FaceAction::Transmit) { None } else { Some(act) };
         }
         let default_action = match boundaries.default {
             BoundaryDef::Wrap { .. } => return Err(RtError::Unsupported("a default Wrap boundary on a CSG leaf; name the surfaces")),
-            BoundaryDef::Respond(r) if !r.is_valid() => return Err(RtError::Build(vec![BuildIssue::new("boundary.bad_albedo", "albedo must be in [0, 1]")])),
+            BoundaryDef::Respond(r) if !r.is_valid() => {
+                return Err(RtError::Build(vec![BuildIssue::new("boundary.bad_albedo", "albedo must be in [0, 1]")]));
+            }
             BoundaryDef::Reflect => FaceAction::Reflect,
             BoundaryDef::Respond(r) => FaceAction::Respond(r),
             _ => FaceAction::Respond(ResponseKind::Vacuum),
@@ -221,7 +232,9 @@ impl AnalyticTracker {
         info.tol = opts.tol;
         info.max_events = opts.max_events;
         info.key = Some(key);
-        info.memory_bytes = ns * core::mem::size_of::<super::kernel::Surf>() + leaf.n_cells() * 64 + leaf.index.as_ref().map_or(0, super::cellindex::CellIndex::bytes);
+        info.memory_bytes = ns * core::mem::size_of::<super::kernel::Surf>()
+            + leaf.n_cells() * 64
+            + leaf.index.as_ref().map_or(0, super::cellindex::CellIndex::bytes);
         let wrap = actions.iter().flatten().any(|a| matches!(a, FaceAction::Wrap { .. }));
         let caps = if wrap { TrackerCaps::ANALYTIC.union(TrackerCaps::PERIODIC) } else { TrackerCaps::ANALYTIC };
         let t = Self {
@@ -364,7 +377,9 @@ impl AnalyticTracker {
         }
         let cnt = &mut scratch.counters;
         Ok(match self.leaf.locate_all(pa, d, None, cnt) {
-            Found::One(c) => (Located::new(CellId(c), RegionId(self.leaf.cell_region[c as usize]), self.leaf.on_face(c as usize, pa).map(FaceId)), false),
+            Found::One(c) => {
+                (Located::new(CellId(c), RegionId(self.leaf.cell_region[c as usize]), self.leaf.on_face(c as usize, pa).map(FaceId)), false)
+            }
             Found::Overlap => (Located::new(CellId::NONE, RegionId::NONE, None), true),
             Found::None => (
                 match self.complement {
@@ -404,7 +419,9 @@ impl AnalyticTracker {
         let cnt = &mut scratch.counters;
         cnt.locates += 1;
         Ok(match self.leaf.locate_all(pa, d, None, cnt) {
-            Found::One(c) => Located::new(CellId(c), RegionId(self.leaf.cell_region[c as usize]), self.leaf.on_face(c as usize, pa).map(FaceId)),
+            Found::One(c) => {
+                Located::new(CellId(c), RegionId(self.leaf.cell_region[c as usize]), self.leaf.on_face(c as usize, pa).map(FaceId))
+            }
             Found::None => match self.complement {
                 Some(r) if self.in_bounds(pa) => Located::new(CellId::COMPLEMENT, r, self.leaf.on_face_any(pa).map(FaceId)),
                 _ => Located::new(CellId::NONE, RegionId::NONE, None),
@@ -513,7 +530,15 @@ impl AnalyticTracker {
 
     /// The first of the sorted `sc.hits` that is an event: a crossing out of the current cell
     /// into another cell (or, from the complement, into one), before the box exit.
-    fn first_event(&self, cur_cell: Option<u32>, entry: Option<u32>, comp: bool, t_box: f64, ray: (V3, V3), sc: &mut Scratch) -> Option<(f64, u32, Next)> {
+    fn first_event(
+        &self,
+        cur_cell: Option<u32>,
+        entry: Option<u32>,
+        comp: bool,
+        t_box: f64,
+        ray: (V3, V3),
+        sc: &mut Scratch,
+    ) -> Option<(f64, u32, Next)> {
         let (o, d) = ray;
         for i in 0..sc.hits.len() {
             let (t, s) = sc.hits[i];
@@ -581,7 +606,8 @@ impl AnalyticTracker {
                 // Breakpoints: the first root of each relevant surface ahead of the position.
                 sc.hits.clear();
                 // The complement borders every cell: all surfaces are relevant.
-                let (list, all): (&[u32], core::ops::Range<u32>) = if comp { (&[], 0..ns as u32) } else { (self.leaf.cell_surfs(cur.get()), 0..0) };
+                let (list, all): (&[u32], core::ops::Range<u32>) =
+                    if comp { (&[], 0..ns as u32) } else { (self.leaf.cell_surfs(cur.get()), 0..0) };
                 for s in list.iter().copied().chain(all) {
                     self.push_hits(s, o, d, max_dist, entry, sc);
                 }
@@ -594,7 +620,11 @@ impl AnalyticTracker {
             // Leaving the leaf bounds through a virtual box face.
             let mut q = madd(o, d, t_box);
             let (axis, hi) = (k_box / 2, k_box % 2 == 1);
-            q[axis] = if hi { [self.leaf.bounds.hi.x, self.leaf.bounds.hi.y, self.leaf.bounds.hi.z][axis] } else { [self.leaf.bounds.lo.x, self.leaf.bounds.lo.y, self.leaf.bounds.lo.z][axis] };
+            q[axis] = if hi {
+                [self.leaf.bounds.hi.x, self.leaf.bounds.hi.y, self.leaf.bounds.hi.z][axis]
+            } else {
+                [self.leaf.bounds.lo.x, self.leaf.bounds.lo.y, self.leaf.bounds.lo.z][axis]
+            };
             let face = FaceId::new(ns + k_box);
             let action = self.default_action;
             st.pos = pt(q);
@@ -647,15 +677,25 @@ impl AnalyticTracker {
                     let (nq, ndir) = (a3(np), av(nd));
                     let m = mate.get();
                     let dn = if m < ns { dot(self.leaf.surfs[m].normal(nq), ndir) } else { 0.0 };
-                    let found = if m < ns { self.leaf.across(None, m as u32, if dn >= 0.0 { 1 } else { -1 }, nq, ndir, &mut sc.counters) } else { Next::Exterior };
+                    let found = if m < ns {
+                        self.leaf.across(None, m as u32, if dn >= 0.0 { 1 } else { -1 }, nq, ndir, &mut sc.counters)
+                    } else {
+                        Next::Exterior
+                    };
                     let (cell, reg) = match found {
                         Next::Cell(c) => (CellId(c), RegionId(self.leaf.cell_region[c as usize])),
-                        Next::Exterior if self.complement.is_some() && self.in_bounds(nq) => (CellId::COMPLEMENT, self.region_of(CellId::COMPLEMENT)),
+                        Next::Exterior if self.complement.is_some() && self.in_bounds(nq) => {
+                            (CellId::COMPLEMENT, self.region_of(CellId::COMPLEMENT))
+                        }
                         Next::Exterior | Next::Overlap => {
                             st.pos = op;
                             st.dir = od;
                             st.entered_via = oe;
-                            return Ok(Once::Fail(if found == Next::Overlap { LostCause::Overlap } else { LostCause::NoCellContainsPoint }));
+                            return Ok(Once::Fail(if found == Next::Overlap {
+                                LostCause::Overlap
+                            } else {
+                                LostCause::NoCellContainsPoint
+                            }));
                         }
                     };
                     st.pos = np;
@@ -676,7 +716,11 @@ impl AnalyticTracker {
         st.cell = to;
         st.region = to_region;
         st.entered_via = Some(face);
-        let end = if to_region == region { StepEnd::CellFace { face, to } } else { StepEnd::RegionBoundary { surface, face, to_region, to_cell: to } };
+        let end = if to_region == region {
+            StepEnd::CellFace { face, to }
+        } else {
+            StepEnd::RegionBoundary { surface, face, to_region, to_cell: to }
+        };
         Ok(Once::Done(Step::new(t, cur, region, end)))
     }
 }
@@ -853,7 +897,8 @@ impl Tracker for AnalyticTracker {
 
     fn trace_bundle(&self, rays: &[Ray], opts: &TraceOptions) -> Result<TrackBundle> {
         // Fixed blocks, joined in index order: independent of the thread count.
-        let parts: Vec<Result<TrackBundle>> = rays.par_chunks(self.block_size).map(|b| self.trace_bundle_block(b, opts, &mut Scratch::new())).collect();
+        let parts: Vec<Result<TrackBundle>> =
+            rays.par_chunks(self.block_size).map(|b| self.trace_bundle_block(b, opts, &mut Scratch::new())).collect();
         let mut all = TrackBundle::new();
         for p in parts {
             all.append(&p?)?;
@@ -864,5 +909,12 @@ impl Tracker for AnalyticTracker {
 
 /// The cache key of an analytic tracker (kind `Analytic`).
 pub(crate) fn cache_key(leaf: &CsgLeafInput<'_>, spec_hash: ContentHash, boundaries: &BoundarySpec, opts: &BuildOptions) -> CacheKey {
-    CacheKey::new(sm_rt_api::TrackerKind::Analytic, ANALYTIC_BUILDER_VERSION, leaf.content_hash(), spec_hash, boundaries.content_hash(), opts.content_hash())
+    CacheKey::new(
+        sm_rt_api::TrackerKind::Analytic,
+        ANALYTIC_BUILDER_VERSION,
+        leaf.content_hash(),
+        spec_hash,
+        boundaries.content_hash(),
+        opts.content_hash(),
+    )
 }

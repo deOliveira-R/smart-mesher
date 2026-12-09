@@ -15,15 +15,10 @@ fn web() -> PathBuf {
 }
 
 fn dist_listing(dir: &std::path::Path) -> String {
-    let mut names: Vec<String> = std::fs::read_dir(dir)
-        .expect("dist dir")
-        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
-        .collect();
+    let mut names: Vec<String> =
+        std::fs::read_dir(dir).expect("dist dir").map(|e| e.expect("entry").file_name().to_string_lossy().into_owned()).collect();
     names.sort();
-    names
-        .iter()
-        .map(|n| format!("{}  {n}\n", Hash256::of(&std::fs::read(dir.join(n)).expect("read")).to_hex()))
-        .collect()
+    names.iter().map(|n| format!("{}  {n}\n", Hash256::of(&std::fs::read(dir.join(n)).expect("read")).to_hex())).collect()
 }
 
 #[test]
@@ -85,7 +80,9 @@ fn base64_overhead_is_recorded() {
         let json_len = serde_json::to_string(v).expect("json").len();
         eprintln!(
             "skin {name}: {} triangles, {} vertices, raw {raw} B, base64 {b64} B (x{:.4}), whole reply {json_len} B",
-            v["tri_count"], v["vertex_count"], b64 as f64 / raw as f64
+            v["tri_count"],
+            v["vertex_count"],
+            b64 as f64 / raw as f64
         );
         assert!(b64 >= raw && (b64 as f64) <= raw as f64 * 4.0 / 3.0 + 64.0, "base64 is 4/3 of raw plus padding");
     }

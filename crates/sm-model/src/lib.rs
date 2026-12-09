@@ -23,7 +23,9 @@ pub use prim2::{CreateFrustum, CreatePrism, CreatePyramid, CreateTorus};
 pub use queries::{BBox, Measurement, ModelList, ModelMeasure, TopoRelated};
 pub use region::{FrameRow, HexOrientSpec, LatticeDefine, LatticeTag, LayoutSpec, Outside, RegionClear, RegionTable, RegionTags, TagRow};
 pub use sphere_part::{CreateSpherePart, HalfSpace, Octants};
-pub use vtopo::{CollapseEdge, CompositeEdges, CompositeFaces, PartitionEdge, PartitionFace, RemoveVirtual, SplitRealized, UnsplitRealized};
+pub use vtopo::{
+    CollapseEdge, CompositeEdges, CompositeFaces, PartitionEdge, PartitionFace, RemoveVirtual, SplitRealized, UnsplitRealized,
+};
 pub use vtopo_query::{VirtualInfo, VirtualInfoOut, VirtualOpInfo};
 pub use xform::{Move, Reflect, Rotate, Scale, XformError};
 pub use xform2::{Anchor, AxisName, AxisSpec, MoveTarget, MoveTo, PointSpec, RotateAbout};

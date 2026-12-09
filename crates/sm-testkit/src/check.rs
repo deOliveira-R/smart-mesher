@@ -11,8 +11,9 @@
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_geom_api::{Frame, Line, ParametricCurve, ParametricSurface, Plane};
 use sm_mesh_api::{
-    MeshBuild, VertexIx, add_template_cells_sequential, CellIx, FaceIx, FaceKind, GeomTol, MeshEntityKind, MeshRead, Side, ViolationCode, cell_volume, cell_volume_centroid, connectivity_hash,
-    face_area_vector, face_centroid, geometry_hash, topology_hash, validate, validate_geometry,
+    CellIx, FaceIx, FaceKind, GeomTol, MeshBuild, MeshEntityKind, MeshRead, Side, VertexIx, ViolationCode, add_template_cells_sequential,
+    cell_volume, cell_volume_centroid, connectivity_hash, face_area_vector, face_centroid, geometry_hash, topology_hash, validate,
+    validate_geometry,
 };
 use sm_model_api::{Model, Tolerance};
 use sm_topo_api::{CellFlags, Dim, Severity, TopologyView, euler_characteristic};
@@ -193,7 +194,10 @@ pub fn watertight(m: &dyn MeshRead) -> CheckResult {
             *uses.entry((a.min(b), a.max(b))).or_insert(0) += 1;
         }
     }
-    done("watertight", uses.iter().filter(|(_, n)| **n != 2).map(|((a, b), n)| format!("boundary edge ({a}, {b}) used {n} times")).collect())
+    done(
+        "watertight",
+        uses.iter().filter(|(_, n)| **n != 2).map(|((a, b), n)| format!("boundary edge ({a}, {b}) used {n} times")).collect(),
+    )
 }
 
 /// Classification is complete and consistent: every vertex, face and cell has a valid
@@ -201,7 +205,9 @@ pub fn watertight(m: &dyn MeshRead) -> CheckResult {
 /// `PartitionCell`, and `validate` reports no classification violation.
 pub fn classification_complete(m: &dyn MeshRead) -> CheckResult {
     let mut p = Vec::new();
-    for (k, n) in [(MeshEntityKind::Vertex, m.vertex_count()), (MeshEntityKind::Face, m.face_count()), (MeshEntityKind::Cell, m.cell_count())] {
+    for (k, n) in
+        [(MeshEntityKind::Vertex, m.vertex_count()), (MeshEntityKind::Face, m.face_count()), (MeshEntityKind::Cell, m.cell_count())]
+    {
         for i in 0..n {
             let c = m.classification(k, i as u32);
             if !c.is_valid() {
@@ -220,7 +226,12 @@ pub fn classification_complete(m: &dyn MeshRead) -> CheckResult {
         }
     }
     use ViolationCode::{ClassDimOrder, ClassEntity, ClassIndex, ClassKind, ClassParam};
-    p.extend(validate(m).into_iter().filter(|v| matches!(v.code, ClassEntity | ClassParam | ClassKind | ClassDimOrder | ClassIndex)).map(|v| format!("{v:?}")));
+    p.extend(
+        validate(m)
+            .into_iter()
+            .filter(|v| matches!(v.code, ClassEntity | ClassParam | ClassKind | ClassDimOrder | ClassIndex))
+            .map(|v| format!("{v:?}")),
+    );
     done("classification_complete", p)
 }
 
@@ -309,8 +320,20 @@ pub fn conformity(m: &dyn MeshRead, carriers: &Carriers, tol: f64) -> CheckResul
     let mut p = Vec::new();
     let dist = |e: EntityId, q: Point3| -> Result<f64, String> {
         match e.kind() {
-            EntityKind::TopoFace => carriers.surfaces.get(&e).ok_or_else(|| format!("no surface for {e:?}"))?.project(q, None).map(|r| r.distance).map_err(|x| x.to_string()),
-            EntityKind::TopoEdge => carriers.curves.get(&e).ok_or_else(|| format!("no curve for {e:?}"))?.project(q, None).map(|r| r.distance).map_err(|x| x.to_string()),
+            EntityKind::TopoFace => carriers
+                .surfaces
+                .get(&e)
+                .ok_or_else(|| format!("no surface for {e:?}"))?
+                .project(q, None)
+                .map(|r| r.distance)
+                .map_err(|x| x.to_string()),
+            EntityKind::TopoEdge => carriers
+                .curves
+                .get(&e)
+                .ok_or_else(|| format!("no curve for {e:?}"))?
+                .project(q, None)
+                .map(|r| r.distance)
+                .map_err(|x| x.to_string()),
             EntityKind::TopoVertex => carriers.points.get(&e).map(|c| (*c - q).norm()).ok_or_else(|| format!("no point for {e:?}")),
             _ => Ok(0.0),
         }
@@ -339,7 +362,10 @@ pub fn conformity(m: &dyn MeshRead, carriers: &Carriers, tol: f64) -> CheckResul
 pub fn topo_valid(v: &dyn TopologyView) -> CheckResult {
     let mut issues = sm_topo_api::validate(v);
     issues.extend(sm_topo_api::validate_geometry(v));
-    done("topo_valid", issues.iter().filter(|i| i.severity == Severity::Error).map(|i| format!("{:?} on {:?}: {}", i.rule, i.cell, i.message)).collect())
+    done(
+        "topo_valid",
+        issues.iter().filter(|i| i.severity == Severity::Error).map(|i| format!("{:?} on {:?}: {}", i.rule, i.cell, i.message)).collect(),
+    )
 }
 
 /// `V - E + F` (pole edges excluded) equals `expected`.

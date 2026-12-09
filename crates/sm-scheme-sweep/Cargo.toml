@@ -17,6 +17,7 @@ default = []
 test-hooks = []
 
 [dependencies]
+sm-fmath = { path = "../sm-fmath" }
 sm-core = { path = "../sm-core", features = ["serde"] }
 sm-math = { path = "../sm-math" }
 sm-topo-api = { path = "../sm-topo-api" }

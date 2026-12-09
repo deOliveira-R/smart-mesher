@@ -34,29 +34,12 @@ fn children(inp: &ScheduleInput<'_>, t: Target) -> Result<Vec<Target>> {
     let embedded = |p: EntityId| inp.input.embedded_edges(p).into_iter().map(Target::Curve);
     Ok(match t {
         Target::Curve(_) => Vec::new(),
-        Target::Surface(f) => inp
-            .input
-            .face_edges(f)
-            .into_iter()
-            .map(Target::Curve)
-            .chain(embedded(f))
-            .collect(),
-        Target::Volume(v) => inp
-            .input
-            .piece_faces(t)?
-            .into_iter()
-            .map(Target::Surface)
-            .chain(embedded(v))
-            .collect(),
+        Target::Surface(f) => inp.input.face_edges(f).into_iter().map(Target::Curve).chain(embedded(f)).collect(),
+        Target::Volume(v) => inp.input.piece_faces(t)?.into_iter().map(Target::Surface).chain(embedded(v)).collect(),
         Target::Group(g) => {
             let mut v = Vec::new();
             for m in inp.groups.get(&g).map(Vec::as_slice).unwrap_or(&[]) {
-                v.extend(
-                    inp.input
-                        .piece_faces(Target::Volume(*m))?
-                        .into_iter()
-                        .map(Target::Surface),
-                );
+                v.extend(inp.input.piece_faces(Target::Volume(*m))?.into_iter().map(Target::Surface));
                 v.extend(embedded(*m));
             }
             v
@@ -82,19 +65,14 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
             }
         }
     }
-    let claims: BTreeMap<Target, Target> =
-        first_claim.iter().map(|(c, (by, _))| (*c, *by)).collect();
+    let claims: BTreeMap<Target, Target> = first_claim.iter().map(|(c, (by, _))| (*c, *by)).collect();
     let mut claims_by: BTreeMap<Target, Vec<Target>> = BTreeMap::new();
     for (c, by) in &claims {
         claims_by.entry(*by).or_default().push(*c);
     }
     // Jobs: every planned target that is not claimed, then the transforms.
-    let mut jobs: Vec<Job> = inp
-        .plans
-        .values()
-        .filter(|p| !matches!(p.selection, Selection::Claimed { .. }))
-        .map(|p| Job::Generate(p.target))
-        .collect();
+    let mut jobs: Vec<Job> =
+        inp.plans.values().filter(|p| !matches!(p.selection, Selection::Claimed { .. })).map(|p| Job::Generate(p.target)).collect();
     jobs.extend(inp.transforms.iter().map(|t| Job::Transform(t.id)));
     jobs.sort_unstable();
 
@@ -118,17 +96,8 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
             _ => None,
         })
         .collect();
-    let class_of: BTreeMap<Target, (usize, usize)> = inp
-        .classes
-        .iter()
-        .enumerate()
-        .flat_map(|(ci, c)| {
-            c.members
-                .iter()
-                .enumerate()
-                .map(move |(mi, m)| (m.target, (ci, mi)))
-        })
-        .collect();
+    let class_of: BTreeMap<Target, (usize, usize)> =
+        inp.classes.iter().enumerate().flat_map(|(ci, c)| c.members.iter().enumerate().map(move |(mi, m)| (m.target, (ci, mi)))).collect();
 
     let mut footprints: Vec<Footprint> = Vec::with_capacity(jobs.len());
     let mut deps: BTreeMap<Job, BTreeSet<Job>> = BTreeMap::new();
@@ -136,12 +105,8 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
     for &job in &jobs {
         let (reads, writes) = match job {
             Job::Generate(t) => {
-                let mine: BTreeSet<Target> =
-                    claims_by.get(&t).into_iter().flatten().copied().collect();
-                let mut reads: Vec<Target> = children(inp, t)?
-                    .into_iter()
-                    .filter(|c| !mine.contains(c))
-                    .collect();
+                let mine: BTreeSet<Target> = claims_by.get(&t).into_iter().flatten().copied().collect();
+                let mut reads: Vec<Target> = children(inp, t)?.into_iter().filter(|c| !mine.contains(c)).collect();
                 if let Some(&(ci, mi)) = class_of.get(&t)
                     && inp.classes[ci].members[mi].mode == CopyMode::Generate
                 {
@@ -153,22 +118,18 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
                 (sorted(reads), sorted(writes))
             }
             Job::Transform(id) => {
-                let tp = inp.transforms.iter().find(|x| x.id == id).ok_or_else(|| {
-                    SchemeError::Input(format!("transform {id:?} is not planned"))
-                })?;
+                let tp = inp
+                    .transforms
+                    .iter()
+                    .find(|x| x.id == id)
+                    .ok_or_else(|| SchemeError::Input(format!("transform {id:?} is not planned")))?;
                 (sorted(tp.targets.clone()), sorted(tp.targets.clone()))
             }
         };
         if matches!(job, Job::Generate(_)) {
             for w in &writes {
                 if let Some(prev) = written_by.insert(*w, job) {
-                    let cids: Vec<ConstraintId> = inp
-                        .problem
-                        .claims
-                        .iter()
-                        .filter(|c| c.item.child == *w)
-                        .map(|c| c.id)
-                        .collect();
+                    let cids: Vec<ConstraintId> = inp.problem.claims.iter().filter(|c| c.item.child == *w).map(|c| c.id).collect();
                     return Err(SchemeError::Schedule {
                         jobs: vec![prev, job],
                         constraints: cids,
@@ -232,38 +193,15 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
     let mut remaining: Vec<Job> = jobs.clone();
     let mut waves: Vec<Vec<Job>> = Vec::new();
     while !remaining.is_empty() {
-        let (ready, rest): (Vec<Job>, Vec<Job>) = remaining
-            .iter()
-            .partition(|j| deps[*j].iter().all(|d| done.contains(d)));
+        let (ready, rest): (Vec<Job>, Vec<Job>) = remaining.iter().partition(|j| deps[*j].iter().all(|d| done.contains(d)));
         if ready.is_empty() {
             let involved = |t: Target| writer(t).is_some_and(|w| remaining.contains(&w));
             let mut cids: Vec<ConstraintId> = Vec::new();
-            cids.extend(
-                inp.problem
-                    .copies
-                    .iter()
-                    .filter(|c| involved(c.item.source) && involved(c.item.target))
-                    .map(|c| c.id),
-            );
-            cids.extend(
-                inp.problem
-                    .claims
-                    .iter()
-                    .filter(|c| involved(c.item.child) && involved(c.item.by))
-                    .map(|c| c.id),
-            );
-            cids.extend(
-                precedes
-                    .iter()
-                    .filter(|p| involved(p.0) && involved(p.1))
-                    .map(|p| p.2),
-            );
+            cids.extend(inp.problem.copies.iter().filter(|c| involved(c.item.source) && involved(c.item.target)).map(|c| c.id));
+            cids.extend(inp.problem.claims.iter().filter(|c| involved(c.item.child) && involved(c.item.by)).map(|c| c.id));
+            cids.extend(precedes.iter().filter(|p| involved(p.0) && involved(p.1)).map(|p| p.2));
             cids.sort_unstable();
-            return Err(SchemeError::Schedule {
-                jobs: remaining,
-                constraints: cids,
-                reason: "dependency cycle".into(),
-            });
+            return Err(SchemeError::Schedule { jobs: remaining, constraints: cids, reason: "dependency cycle".into() });
         }
         done.extend(ready.iter().copied());
         waves.push(ready);

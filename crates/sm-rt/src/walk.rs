@@ -1,8 +1,8 @@
 //! Exit-face search inside one cell, ray queries over the face BVH, and exact distances.
 
 use crate::core::{C_BVH, Core, NONE};
-use sm_rt_api::Scratch;
 use crate::vec3::{add, dot, linf, madd, scale, sub};
+use sm_rt_api::Scratch;
 
 /// Why no exit face could be returned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,11 +262,7 @@ fn decide_exit(hits: &[(f64, u32)], o: [f64; 3], tol: f64) -> Result<Exit, ExitF
     // Entering crossings at or behind the start (within 4 tol, twice the 2-tol locate probe)
     // are the entry itself, not evidence of a sense error; outward crossings slightly behind the start are exits at once.
     let usable = |h: &&(f64, u32)| h.0 >= -tol && (h.1 & 1 == 1 || h.0 > 4.0 * tol);
-    let first = hits
-        .iter()
-        .filter(usable)
-        .min_by(|a, b| a.0.total_cmp(&b.0).then((a.1 >> 1).cmp(&(b.1 >> 1))))
-        .copied();
+    let first = hits.iter().filter(usable).min_by(|a, b| a.0.total_cmp(&b.0).then((a.1 >> 1).cmp(&(b.1 >> 1)))).copied();
     let Some((t0, w0)) = first else { return Err(ExitFail::NoExit) };
     if w0 & 1 == 1 {
         let tie = tie_width(o, t0);

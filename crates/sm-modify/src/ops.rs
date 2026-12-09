@@ -63,20 +63,14 @@ pub struct Refine {
     pub project: Option<bool>,
 }
 
-const OUTPUTS: &[OutputRole] = &[OutputRole::new(
-    "mesh",
-    &[EntityKind::Mesh],
-    Cardinality::Many,
-    "the refined meshes, coarsest first",
-)];
+const OUTPUTS: &[OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::Many, "the refined meshes, coarsest first")];
 
 fn refuse(e: RefineError) -> OpError {
     match e {
         RefineError::HighOrder => OpError::Unsupported(e.to_string()),
-        RefineError::UnsupportedCell { .. }
-        | RefineError::Inactive(_)
-        | RefineError::NonConformal(_)
-        | RefineError::Empty => OpError::Invalid(e.to_string()),
+        RefineError::UnsupportedCell { .. } | RefineError::Inactive(_) | RefineError::NonConformal(_) | RefineError::Empty => {
+            OpError::Invalid(e.to_string())
+        }
         e => OpError::Failed(e.to_string()),
     }
 }
@@ -108,14 +102,7 @@ impl TypedOp for Refine {
 
 /// Run `levels` passes of `rule` from `mesh`, each into a new linked mesh entry (the body of
 /// `mesh.refine`, `mesh.thex` and `mesh.tquad`).
-pub(crate) fn drive(
-    ctx: &mut ApplyCtx<'_>,
-    mesh: EntityId,
-    levels: u32,
-    keep: bool,
-    project: bool,
-    rule: Rule,
-) -> Result<(), OpError> {
+pub(crate) fn drive(ctx: &mut ApplyCtx<'_>, mesh: EntityId, levels: u32, keep: bool, project: bool, rule: Rule) -> Result<(), OpError> {
     let (c_report, c_proj) = match rule {
         Rule::Uniform => ("refine.report", "refine.projection"),
         Rule::TetToHex => ("thex.report", "thex.projection"),
@@ -138,8 +125,7 @@ pub(crate) fn drive(
             let src = cur.as_read();
             let builder = if src.dim() == MeshDim::Two { MeshBuilder::surface() } else { MeshBuilder::new() };
             let r = pass(src, topo, project, rule, builder, &mut alloc).map_err(refuse)?;
-            let map = LevelMap::new(&r.finished.mesh, src, r.coarse_of, Some(r.face_map))
-                .map_err(|e| OpError::Failed(e.to_string()))?;
+            let map = LevelMap::new(&r.finished.mesh, src, r.coarse_of, Some(r.face_map)).map_err(|e| OpError::Failed(e.to_string()))?;
             let (sj0, vol0) = quality(src);
             let (sj1, vol1) = quality(&r.finished.mesh);
             let new = r.finished.mesh.mesh_id();
@@ -238,12 +224,7 @@ pub struct Thex {
 
 impl TypedOp for Thex {
     const NAME: &'static str = "mesh.thex";
-    const OUTPUTS: &'static [OutputRole] = &[OutputRole::new(
-        "mesh",
-        &[EntityKind::Mesh],
-        Cardinality::Many,
-        "the hexahedral mesh",
-    )];
+    const OUTPUTS: &'static [OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::Many, "the hexahedral mesh")];
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         drive(ctx, self.mesh, 1, self.keep_source != Some(false), self.project != Some(false), Rule::TetToHex)
@@ -276,12 +257,7 @@ pub struct Tquad {
 
 impl TypedOp for Tquad {
     const NAME: &'static str = "mesh.tquad";
-    const OUTPUTS: &'static [OutputRole] = &[OutputRole::new(
-        "mesh",
-        &[EntityKind::Mesh],
-        Cardinality::Many,
-        "the quadrilateral mesh",
-    )];
+    const OUTPUTS: &'static [OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::Many, "the quadrilateral mesh")];
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         drive(ctx, self.mesh, 1, self.keep_source != Some(false), self.project != Some(false), Rule::TriToQuad)

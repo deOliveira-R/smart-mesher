@@ -1,17 +1,15 @@
 //! The smoothing driver: colouring, sweeps, the Jacobi repair loop, statistics and the outcome.
 
 use rayon::prelude::*;
-use sm_mesh_api::{CellIx, Classification, MeshEdit, MeshEntity, MeshRead, Param, PointIx, VertexIx};
 use sm_core::Point3;
+use sm_mesh_api::{CellIx, Classification, MeshEdit, MeshEntity, MeshRead, Param, PointIx, VertexIx};
 use sm_quality::{Metric, Options, SurfaceNormals, compute, summarize, validity};
 
 use crate::kernel::{CellCache, Kernel, Prop};
 use crate::moved::Moved;
 use crate::normals::CarrierNormals;
 use crate::prep::{Mode, Prep, V};
-use crate::types::{
-    Method, QualityStats, Schedule, SmoothError, SmoothInput, SmoothOutcome, SmoothReport, SmoothRequest,
-};
+use crate::types::{Method, QualityStats, Schedule, SmoothError, SmoothInput, SmoothOutcome, SmoothReport, SmoothRequest};
 
 /// Repair passes of the Jacobi schedule before the whole sweep is reverted.
 const REPAIR_PASSES: usize = 20;
@@ -146,11 +144,8 @@ pub fn smooth(input: &SmoothInput<'_>, req: &SmoothRequest) -> Result<SmoothOutc
         match req.schedule {
             Schedule::Colored => {
                 for col in &colours {
-                    let props: Vec<Prop> = col
-                        .par_iter()
-                        .with_min_len(MIN_LEN)
-                        .map(|&v| kernel.propose(v as usize, &pos, &hint, &cache, method))
-                        .collect();
+                    let props: Vec<Prop> =
+                        col.par_iter().with_min_len(MIN_LEN).map(|&v| kernel.propose(v as usize, &pos, &hint, &cache, method)).collect();
                     for (&v, p) in col.iter().zip(props) {
                         cnt.tally(p, v as usize, &mut pos, &mut hint, &mut cache, &prep, &rel);
                     }
@@ -268,12 +263,8 @@ fn repair(
             stamp[c as usize] = false;
         }
         cells.sort_unstable();
-        let bad: Vec<u32> = cells
-            .par_iter()
-            .with_min_len(MIN_LEN)
-            .copied()
-            .filter(|&c| kernel.cell_violates(c as usize, pos, cache))
-            .collect();
+        let bad: Vec<u32> =
+            cells.par_iter().with_min_len(MIN_LEN).copied().filter(|&c| kernel.cell_violates(c as usize, pos, cache)).collect();
         if bad.is_empty() {
             break;
         }
@@ -323,11 +314,7 @@ fn refresh_cache(prep: &Prep<'_>, kernel: &Kernel<'_, '_>, cache: &mut CellCache
 /// Write an outcome into an editable mesh: `set_point` for each moved vertex, then one `set_classes`.
 pub fn apply_outcome(m: &mut dyn MeshEdit, o: &SmoothOutcome) -> Result<(), SmoothError> {
     if o.points.len() != m.vertex_count() {
-        return Err(SmoothError::BadParams(format!(
-            "outcome has {} points, the mesh {} vertices",
-            o.points.len(),
-            m.vertex_count()
-        )));
+        return Err(SmoothError::BadParams(format!("outcome has {} points, the mesh {} vertices", o.points.len(), m.vertex_count())));
     }
     for (i, p) in o.points.iter().enumerate() {
         let c = m.coords().get(i);
@@ -336,8 +323,7 @@ pub fn apply_outcome(m: &mut dyn MeshEdit, o: &SmoothOutcome) -> Result<(), Smoo
         }
     }
     if !o.classes.is_empty() {
-        let items: Vec<(MeshEntity, Classification)> =
-            o.classes.iter().map(|(v, c)| (MeshEntity::Vertex(*v), *c)).collect();
+        let items: Vec<(MeshEntity, Classification)> = o.classes.iter().map(|(v, c)| (MeshEntity::Vertex(*v), *c)).collect();
         m.set_classes(&items)?;
     }
     Ok(())

@@ -77,10 +77,7 @@ pub struct Classification {
 impl Classification {
     /// Classification without parametric coordinates.
     pub const fn on(entity: EntityId) -> Self {
-        Self {
-            entity,
-            param: Param::None,
-        }
+        Self { entity, param: Param::None }
     }
 
     /// Dimension of the classified entity ([`entity_dim`]: 0 vertex, 1 edge, 2 face, 3 volume,
@@ -121,9 +118,6 @@ pub struct ClassSet {
 impl ClassSet {
     /// True if nothing is classified on the entity.
     pub fn is_empty(&self) -> bool {
-        self.vertices.is_empty()
-            && self.edges.is_empty()
-            && self.faces.is_empty()
-            && self.cells.is_empty()
+        self.vertices.is_empty() && self.edges.is_empty() && self.faces.is_empty() && self.cells.is_empty()
     }
 }

@@ -158,7 +158,10 @@ impl std::fmt::Display for RecordNote {
             Self::Normalized { node, count } => write!(f, "node {node}: {count} bare reference(s) written as `[0]`"),
             Self::Migrated { node, from, to } => write!(f, "node {node}: migrated from op version {from} to {to}"),
             Self::Orphans { count } => write!(f, "{count} node(s) are reachable from no ref and are not recorded"),
-            Self::LargeValue { node, bytes } => write!(f, "node {node}: a string of {bytes} bytes is inlined; stage the input (`session.stage`) and pass its sha256 instead"),
+            Self::LargeValue { node, bytes } => write!(
+                f,
+                "node {node}: a string of {bytes} bytes is inlined; stage the input (`session.stage`) and pass its sha256 instead"
+            ),
         }
     }
 }
@@ -510,10 +513,8 @@ fn walk_refs(em: &mut Em<'_>, head: &Head) -> Result<(), RecordError> {
             // A lone child on a detached walk with nothing to leave behind continues detached; otherwise each child
             // is carried by the smallest ref in its subtree, created here unless it is the one already attached.
             let detached_run = kids.len() == 1 && att_in.is_none() && mine.is_empty();
-            let mut plan: Vec<(Hash256, Option<String>)> = kids
-                .iter()
-                .map(|k| (*k, if detached_run { None } else { minref.get(k).cloned() }))
-                .collect();
+            let mut plan: Vec<(Hash256, Option<String>)> =
+                kids.iter().map(|k| (*k, if detached_run { None } else { minref.get(k).cloned() })).collect();
             for r in mine {
                 if att_in.as_ref() != Some(r) {
                     em.branch(r);
@@ -594,7 +595,10 @@ impl Host for ReplayHost {
         let q = QuietControl::new();
         let r = match cmd {
             TimelineCommand::Branch { name, at: None } => self.session.branch(name),
-            TimelineCommand::Branch { name, at: Some(h) } => self.session.create_branch_at(name, *h).and_then(|()| self.session.checkout(sm_op_api::Rev::Ref(name.clone()), &q.control())),
+            TimelineCommand::Branch { name, at: Some(h) } => self
+                .session
+                .create_branch_at(name, *h)
+                .and_then(|()| self.session.checkout(sm_op_api::Rev::Ref(name.clone()), &q.control())),
             TimelineCommand::Checkout(rev) => self.session.checkout(rev.clone(), &q.control()),
             TimelineCommand::Undo => self.session.undo(),
             TimelineCommand::Redo => self.session.redo(),

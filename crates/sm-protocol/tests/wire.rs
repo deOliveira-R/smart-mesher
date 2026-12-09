@@ -25,35 +25,19 @@ fn cases() -> Vec<(Request, Value)> {
     vec![
         (Request::Catalog, json!({"method": "catalog"})),
         (
-            Request::Apply {
-                op: "model.create_brick".into(),
-                params: json!({"size": [1, 2, 3]}),
-                version: Some(1),
-            },
+            Request::Apply { op: "model.create_brick".into(), params: json!({"size": [1, 2, 3]}), version: Some(1) },
             json!({"method": "apply", "params": {"op": "model.create_brick", "params": {"size": [1, 2, 3]}, "version": 1}}),
         ),
         (
-            Request::Apply {
-                op: "model.delete".into(),
-                params: json!({}),
-                version: None,
-            },
+            Request::Apply { op: "model.delete".into(), params: json!({}), version: None },
             json!({"method": "apply", "params": {"op": "model.delete", "params": {}}}),
         ),
         (
-            Request::Query {
-                name: "model.volumes".into(),
-                input: json!({"k": 1}),
-                at: Some(Rev::Ref("main".into())),
-            },
+            Request::Query { name: "model.volumes".into(), input: json!({"k": 1}), at: Some(Rev::Ref("main".into())) },
             json!({"method": "query", "params": {"name": "model.volumes", "input": {"k": 1}, "at": {"ref": "main"}}}),
         ),
         (
-            Request::Query {
-                name: "model.volumes".into(),
-                input: Value::Null,
-                at: None,
-            },
+            Request::Query { name: "model.volumes".into(), input: Value::Null, at: None },
             json!({"method": "query", "params": {"name": "model.volumes"}}),
         ),
         (
@@ -65,38 +49,16 @@ fn cases() -> Vec<(Request, Value)> {
             json!({"method": "script.run", "params": {"text": "brick x 1", "path": "a.sm", "includes": {"b.sm": "mesh all"}}}),
         ),
         (Request::Status, json!({"method": "timeline.status"})),
+        (Request::Log { from: Some(h(1)), limit: 10 }, json!({"method": "timeline.log", "params": {"from": hs(1), "limit": 10}})),
+        (Request::Checkout { rev: Rev::Node(h(2)) }, json!({"method": "timeline.checkout", "params": {"rev": {"node": hs(2)}}})),
         (
-            Request::Log {
-                from: Some(h(1)),
-                limit: 10,
-            },
-            json!({"method": "timeline.log", "params": {"from": hs(1), "limit": 10}}),
-        ),
-        (
-            Request::Checkout {
-                rev: Rev::Node(h(2)),
-            },
-            json!({"method": "timeline.checkout", "params": {"rev": {"node": hs(2)}}}),
-        ),
-        (
-            Request::Branch {
-                name: "alt".into(),
-                at: Some(h(3)),
-            },
+            Request::Branch { name: "alt".into(), at: Some(h(3)) },
             json!({"method": "timeline.branch", "params": {"name": "alt", "at": hs(3)}}),
         ),
         (Request::Undo, json!({"method": "timeline.undo"})),
         (Request::Redo, json!({"method": "timeline.redo"})),
-        (
-            Request::Hash {
-                at: Some(Rev::Empty),
-            },
-            json!({"method": "session.hash", "params": {"at": "empty"}}),
-        ),
-        (
-            Request::Hash { at: None },
-            json!({"method": "session.hash", "params": {}}),
-        ),
+        (Request::Hash { at: Some(Rev::Empty) }, json!({"method": "session.hash", "params": {"at": "empty"}})),
+        (Request::Hash { at: None }, json!({"method": "session.hash", "params": {}})),
         (
             Request::Export {
                 path: Some("out.vtu".into()),
@@ -210,29 +172,16 @@ fn cases() -> Vec<(Request, Value)> {
             json!({"method": "session.export", "params": {"path": "m.h5m", "format": "dagmc", "source": "model"}}),
         ),
         (
-            Request::ScriptRecord {
-                forks: RecordForks::Head,
-                check: RecordCheck::Tips,
-                verify: false,
-                raw: false,
-            },
+            Request::ScriptRecord { forks: RecordForks::Head, check: RecordCheck::Tips, verify: false, raw: false },
             json!({"method": "script.record", "params": {}}),
         ),
         (
-            Request::ScriptRecord {
-                forks: RecordForks::Refs,
-                check: RecordCheck::Every,
-                verify: true,
-                raw: true,
-            },
+            Request::ScriptRecord { forks: RecordForks::Refs, check: RecordCheck::Every, verify: true, raw: true },
             json!({"method": "script.record", "params": {"forks": "refs", "check": "every", "verify": true, "raw": true}}),
         ),
         (Request::Save, json!({"method": "session.save"})),
         (
-            Request::Open {
-                path: "proj".into(),
-                create: true,
-            },
+            Request::Open { path: "proj".into(), create: true },
             json!({"method": "session.open", "params": {"path": "proj", "create": true}}),
         ),
     ]
@@ -268,9 +217,7 @@ const NAMES: &[&str] = &[
 ];
 
 fn golden_path(name: &str) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("golden")
-        .join(name)
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("golden").join(name)
 }
 
 fn bless() -> bool {
@@ -292,11 +239,7 @@ fn check_fixture(file: &str, shipped: &str, actual: &Value) {
 fn shipped_request_fixtures_match() {
     let cs = cases();
     assert_eq!(NAMES.len(), cs.len());
-    let map: serde_json::Map<String, Value> = NAMES
-        .iter()
-        .zip(cs)
-        .map(|(n, (_, g))| ((*n).to_string(), g))
-        .collect();
+    let map: serde_json::Map<String, Value> = NAMES.iter().zip(cs).map(|(n, (_, g))| ((*n).to_string(), g)).collect();
     check_fixture("requests.json", fixtures::REQUESTS, &Value::Object(map));
 }
 
@@ -305,8 +248,7 @@ fn lenient_params_parse_to_canonical_requests() {
     let table: Vec<Value> = serde_json::from_str(fixtures::LENIENT).unwrap();
     assert!(table.len() >= 20);
     for case in table {
-        let env = Envelope::from_value(case["input"].clone())
-            .unwrap_or_else(|e| panic!("{}: {e}", case["input"]));
+        let env = Envelope::from_value(case["input"].clone()).unwrap_or_else(|e| panic!("{}: {e}", case["input"]));
         let want: Request = serde_json::from_value(case["request"].clone()).unwrap();
         assert_eq!(env.request, want, "{}", case["input"]);
     }
@@ -317,10 +259,7 @@ fn lenient_covers_every_unit_method_and_all_optional_method() {
     let table: Vec<Value> = serde_json::from_str(fixtures::LENIENT).unwrap();
     for m in METHODS.iter().filter(|m| Request::is_unit_method(m)) {
         for shape in ["absent", "null", "{}", "[]"] {
-            assert!(
-                table.iter().any(|c| c["input"]["method"] == *m && c["shape"] == shape),
-                "{m} {shape}"
-            );
+            assert!(table.iter().any(|c| c["input"]["method"] == *m && c["shape"] == shape), "{m} {shape}");
         }
     }
     for m in ["session.hash", "session.export", "script.record"] {
@@ -341,11 +280,9 @@ fn rejected_inputs_map_to_codes() {
 
 #[test]
 fn unit_methods_still_reject_real_params() {
-    let e = Envelope::parse(r#"{"jsonrpc":"2.0","id":1,"method":"catalog","params":{"x":1}}"#)
-        .unwrap_err();
+    let e = Envelope::parse(r#"{"jsonrpc":"2.0","id":1,"method":"catalog","params":{"x":1}}"#).unwrap_err();
     assert_eq!(e.code, INVALID_PARAMS);
-    let e = Envelope::parse(r#"{"jsonrpc":"2.0","id":1,"method":"session.save","params":[1]}"#)
-        .unwrap_err();
+    let e = Envelope::parse(r#"{"jsonrpc":"2.0","id":1,"method":"session.save","params":[1]}"#).unwrap_err();
     assert_eq!(e.code, INVALID_PARAMS);
 }
 
@@ -404,10 +341,8 @@ fn note_severity_wire() {
 
 #[test]
 fn optional_fields_accept_missing_and_null() {
-    let r: Request = serde_json::from_value(
-        json!({"method": "session.export", "params": {"path": null, "format": null, "mesh": null}}),
-    )
-    .unwrap();
+    let r: Request =
+        serde_json::from_value(json!({"method": "session.export", "params": {"path": null, "format": null, "mesh": null}})).unwrap();
     assert_eq!(
         r,
         Request::Export {
@@ -424,44 +359,23 @@ fn optional_fields_accept_missing_and_null() {
             source: Default::default(),
         }
     );
-    let r: Request =
-        serde_json::from_value(json!({"method": "timeline.log", "params": {"limit": 3}})).unwrap();
-    assert_eq!(
-        r,
-        Request::Log {
-            from: None,
-            limit: 3
-        }
-    );
+    let r: Request = serde_json::from_value(json!({"method": "timeline.log", "params": {"limit": 3}})).unwrap();
+    assert_eq!(r, Request::Log { from: None, limit: 3 });
 }
 
 #[test]
 fn envelope_golden_and_round_trip() {
-    let env = Envelope::new(
-        json!(7),
-        Request::Apply {
-            op: "a.b".into(),
-            params: json!({"x": 1}),
-            version: None,
-        },
-    );
+    let env = Envelope::new(json!(7), Request::Apply { op: "a.b".into(), params: json!({"x": 1}), version: None });
     let v = serde_json::to_value(&env).unwrap();
-    assert_eq!(
-        v,
-        json!({"jsonrpc": "2.0", "id": 7, "method": "apply", "params": {"op": "a.b", "params": {"x": 1}}})
-    );
+    assert_eq!(v, json!({"jsonrpc": "2.0", "id": 7, "method": "apply", "params": {"op": "a.b", "params": {"x": 1}}}));
     assert_eq!(Envelope::from_value(v).unwrap(), env);
 
     let unit = Envelope::new(json!("s"), Request::Undo);
     let v = serde_json::to_value(&unit).unwrap();
-    assert_eq!(
-        v,
-        json!({"jsonrpc": "2.0", "id": "s", "method": "timeline.undo"})
-    );
+    assert_eq!(v, json!({"jsonrpc": "2.0", "id": "s", "method": "timeline.undo"}));
     assert_eq!(Envelope::from_value(v).unwrap(), unit);
     // Explicit null params on a unit method also parses.
-    let e =
-        Envelope::parse(r#"{"jsonrpc":"2.0","id":1,"method":"catalog","params":null}"#).unwrap();
+    let e = Envelope::parse(r#"{"jsonrpc":"2.0","id":1,"method":"catalog","params":null}"#).unwrap();
     assert_eq!(e.request, Request::Catalog);
 }
 
@@ -488,18 +402,11 @@ fn protocol_errors_map_to_json_rpc_codes() {
         r#"{"jsonrpc":"2.0","id":1,"method":5}"#,
     ] {
         let e = Envelope::parse(bad).unwrap_err();
-        assert_eq!(
-            (e.code, e.kind.as_str()),
-            (INVALID_REQUEST, "invalid-request"),
-            "{bad}"
-        );
+        assert_eq!((e.code, e.kind.as_str()), (INVALID_REQUEST, "invalid-request"), "{bad}");
     }
 
     let e = Envelope::parse(r#"{"jsonrpc":"2.0","id":1,"method":"nope.nothing"}"#).unwrap_err();
-    assert_eq!(
-        (e.code, e.kind.as_str()),
-        (METHOD_NOT_FOUND, "method-not-found")
-    );
+    assert_eq!((e.code, e.kind.as_str()), (METHOD_NOT_FOUND, "method-not-found"));
     assert!(e.message.contains("nope.nothing"));
 
     for bad in [
@@ -508,18 +415,11 @@ fn protocol_errors_map_to_json_rpc_codes() {
         r#"{"jsonrpc":"2.0","id":1,"method":"session.open"}"#,
     ] {
         let e = Envelope::parse(bad).unwrap_err();
-        assert_eq!(
-            (e.code, e.kind.as_str()),
-            (INVALID_PARAMS, "invalid-params"),
-            "{bad}"
-        );
+        assert_eq!((e.code, e.kind.as_str()), (INVALID_PARAMS, "invalid-params"), "{bad}");
     }
 
     assert!((-32099..=-32000).contains(&APPLICATION_ERROR));
-    assert_eq!(
-        RpcError::application("op-invalid", "m").code,
-        APPLICATION_ERROR
-    );
+    assert_eq!(RpcError::application("op-invalid", "m").code, APPLICATION_ERROR);
     assert_eq!(RpcError::internal("x").code, INTERNAL_ERROR);
 }
 
@@ -537,10 +437,7 @@ impl Endpoint for Fake {
 fn endpoint_handle_text_builds_responses() {
     let mut ep = Fake;
     let ok = ep.handle_text(r#"{"jsonrpc":"2.0","id":3,"method":"timeline.status"}"#);
-    assert_eq!(
-        serde_json::to_value(&ok).unwrap(),
-        json!({"jsonrpc": "2.0", "id": 3, "result": {"echo": "timeline.status"}})
-    );
+    assert_eq!(serde_json::to_value(&ok).unwrap(), json!({"jsonrpc": "2.0", "id": 3, "result": {"echo": "timeline.status"}}));
     let err = ep.handle_text(r#"{"jsonrpc":"2.0","id":4,"method":"timeline.undo"}"#);
     assert_eq!(
         serde_json::to_value(&err).unwrap(),
@@ -589,32 +486,49 @@ fn result_golden_and_round_trip() {
     rt(&mut m, "apply", &a, json!({"node": hs(1), "state": hs(2), "delta": dv}));
     assert_eq!(dv["created"], json!(["TopoVolume#1"]));
 
-    rt(&mut m, "hash", &HashResult::new(
-            h(4),
-            BTreeMap::from([("model".into(), h(5)), ("a".into(), h(6))]),
-        ),
+    rt(
+        &mut m,
+        "hash",
+        &HashResult::new(h(4), BTreeMap::from([("model".into(), h(5)), ("a".into(), h(6))])),
         json!({"state": hs(4), "layers": {"a": hs(6), "model": hs(5)}}),
     );
 
-    rt(&mut m, "export.path", &ExportResult::new(Some("o.smsh".into()), ExportFormat::Smsh, 12, h(7)),
+    rt(
+        &mut m,
+        "export.path",
+        &ExportResult::new(Some("o.smsh".into()), ExportFormat::Smsh, 12, h(7)),
         json!({"path": "o.smsh", "format": "smsh", "bytes": 12, "sha256": hs(7)}),
     );
-    rt(&mut m, "export.inline", &ExportResult::new(None, ExportFormat::Vtu, 3, h(8)).with_base64("AAEC"),
+    rt(
+        &mut m,
+        "export.inline",
+        &ExportResult::new(None, ExportFormat::Vtu, 3, h(8)).with_base64("AAEC"),
         json!({"path": null, "format": "vtu", "bytes": 3, "sha256": hs(8), "base64": "AAEC"}),
     );
 
-    rt(&mut m, "export.warning_note",
-        &ExportResult::new(Some("a.smrt".into()), ExportFormat::Smrt, 5, h(7))
-            .with_notes(vec![sm_protocol::ExportNote::warning("smrt-region-names", 1, "regions are named by volume id")]),
+    rt(
+        &mut m,
+        "export.warning_note",
+        &ExportResult::new(Some("a.smrt".into()), ExportFormat::Smrt, 5, h(7)).with_notes(vec![sm_protocol::ExportNote::warning(
+            "smrt-region-names",
+            1,
+            "regions are named by volume id",
+        )]),
         json!({"path": "a.smrt", "format": "smrt", "bytes": 5, "sha256": hs(7),
                "notes": [{"code": "smrt-region-names", "count": 1, "detail": "regions are named by volume id", "severity": "warning"}]}),
     );
 
-    rt(&mut m, "script", &ScriptResult::new(h(9), "ok\n", vec![json!({"cmd": "brick"})], json!([])),
+    rt(
+        &mut m,
+        "script",
+        &ScriptResult::new(h(9), "ok\n", vec![json!({"cmd": "brick"})], json!([])),
         json!({"state": hs(9), "output": "ok\n", "events": [{"cmd": "brick"}], "diagnostics": []}),
     );
 
-    rt(&mut m, "status.attached", &StatusResult::new(Head::Ref("main".into()), h(2))
+    rt(
+        &mut m,
+        "status.attached",
+        &StatusResult::new(Head::Ref("main".into()), h(2))
             .with_position(Some(h(1)), 2)
             .with_branches(3, BTreeMap::from([("main".into(), h(1))]))
             .with_redo(1)
@@ -623,7 +537,10 @@ fn result_golden_and_round_trip() {
         json!({"head": {"ref": "main"}, "position": hs(1), "depth": 2, "state": hs(2), "nodes": 3,
                "branches": {"main": hs(1)}, "redo": 1, "dirty": true, "project": "demo"}),
     );
-    rt(&mut m, "status.empty", &StatusResult::new(Head::Detached(None), h(0)),
+    rt(
+        &mut m,
+        "status.empty",
+        &StatusResult::new(Head::Detached(None), h(0)),
         json!({"head": "empty", "position": null, "depth": 0, "state": hs(0), "nodes": 0,
                "branches": {}, "redo": 0, "dirty": false, "project": null}),
     );
@@ -644,23 +561,10 @@ impl TypedQuery for CountQ {
 fn catalog_result_serializes_registry_infos() {
     let mut reg = Registry::new();
     reg.register_query::<CountQ>().unwrap();
-    let ops: Vec<_> = reg
-        .catalog()
-        .into_iter()
-        .map(|i| OpInfoOwned::from(&i.unwrap()))
-        .collect();
-    let queries: Vec<_> = reg
-        .query_catalog()
-        .into_iter()
-        .map(|q| QueryInfoOwned::from(&q.unwrap()))
-        .collect();
+    let ops: Vec<_> = reg.catalog().into_iter().map(|i| OpInfoOwned::from(&i.unwrap())).collect();
+    let queries: Vec<_> = reg.query_catalog().into_iter().map(|q| QueryInfoOwned::from(&q.unwrap())).collect();
     let batch_schema = serde_json::to_value(reg.batch_schema().unwrap()).unwrap();
-    let c = CatalogResult {
-        protocol: PROTOCOL_VERSION,
-        ops,
-        queries,
-        batch_schema,
-    };
+    let c = CatalogResult { protocol: PROTOCOL_VERSION, ops, queries, batch_schema };
     let v = serde_json::to_value(&c).unwrap();
     check_fixture("catalog.json", fixtures::CATALOG, &v);
     // Typed round trip, and the same JSON as serializing the borrowed infos.
@@ -668,11 +572,7 @@ fn catalog_result_serializes_registry_infos() {
     assert_eq!(serde_json::to_value(&back).unwrap(), v);
     assert_eq!(v["ops"][0]["tool_name"], json!("core__batch"));
     assert_eq!(v["queries"][0]["tool_name"], json!("demo__count"));
-    let direct: Vec<Value> = reg
-        .catalog()
-        .iter()
-        .map(|i| serde_json::to_value(i.as_ref().unwrap()).unwrap())
-        .collect();
+    let direct: Vec<Value> = reg.catalog().iter().map(|i| serde_json::to_value(i.as_ref().unwrap()).unwrap()).collect();
     assert_eq!(v["ops"], Value::Array(direct));
     assert_eq!(v["protocol"], json!(0));
     assert_eq!(v["ops"][0]["name"], json!("core.batch"));
@@ -696,20 +596,11 @@ fn request_schema_lists_every_method() {
 #[test]
 fn deterministic_encoding() {
     let enc = || {
-        let v: Vec<Value> = cases()
-            .iter()
-            .map(|(r, _)| serde_json::to_value(r).unwrap())
-            .collect();
+        let v: Vec<Value> = cases().iter().map(|(r, _)| serde_json::to_value(r).unwrap()).collect();
         Hash256::of(serde_json::to_string(&v).unwrap().as_bytes())
     };
     assert_eq!(enc(), enc());
-    let schema = || {
-        Hash256::of(
-            serde_json::to_string(&Request::json_schema())
-                .unwrap()
-                .as_bytes(),
-        )
-    };
+    let schema = || Hash256::of(serde_json::to_string(&Request::json_schema()).unwrap().as_bytes());
     assert_eq!(schema(), schema());
 }
 
@@ -754,10 +645,7 @@ fn export_formats_and_file_listing_are_additive() {
     let multi = ExportResult::new(Some("case".into()), ExportFormat::Openfoam, 30, h(1))
         .with_files(vec![ExportedFile::new("points", 10, h(2)), ExportedFile::new("faces", 20, h(3))]);
     let js = serde_json::to_value(&multi).unwrap();
-    assert_eq!(
-        js["files"],
-        json!([{"name": "points", "bytes": 10, "sha256": hs(2)}, {"name": "faces", "bytes": 20, "sha256": hs(3)}])
-    );
+    assert_eq!(js["files"], json!([{"name": "points", "bytes": 10, "sha256": hs(2)}, {"name": "faces", "bytes": 20, "sha256": hs(3)}]));
     assert_eq!(serde_json::from_value::<ExportResult>(js).unwrap(), multi);
     let noted = multi.clone().with_notes(vec![sm_protocol::ExportNote::parse("foam.small_det_split: cells split: a, b x3")]);
     let js = serde_json::to_value(&noted).unwrap();

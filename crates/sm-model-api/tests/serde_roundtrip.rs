@@ -32,13 +32,23 @@ fn model_and_results_round_trip() {
         Ok(())
     })
     .unwrap();
-    let plan = plan_cut(&CutSpec::new(Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 0.5).unwrap() }, Keep::Negative, Point3::new(0.0, 0.0, 0.5))).unwrap();
+    let plan = plan_cut(&CutSpec::new(
+        Deck::Mirror { plane: Plane::new(Vector3::new(0.0, 0.0, 1.0), 0.5).unwrap() },
+        Keep::Negative,
+        Point3::new(0.0, 0.0, 0.5),
+    ))
+    .unwrap();
     rt(&plan);
     m.apply_cut(&plan, &t.lineage().cut_outcome(OpId(2)), Some(cap_color), &t).unwrap();
     let vol = sm_topo_api::TopologyViewExt::volumes(&t)[0];
     let pin = m.add_prototype(&[vol]).unwrap();
     let lat = m
-        .add_lattice(Lattice::new(Layout::Hex { rings: 2, pitch: 1.0, orient: HexOrient::XRows, nz: 1, dz: 0.0 }, Transform::IDENTITY, Fill::Prototype(pin), BTreeMap::from([(SlotIx::new(1, 0, 0), Slot::new(Fill::Void))])))
+        .add_lattice(Lattice::new(
+            Layout::Hex { rings: 2, pitch: 1.0, orient: HexOrient::XRows, nz: 1, dz: 0.0 },
+            Transform::IDENTITY,
+            Fill::Prototype(pin),
+            BTreeMap::from([(SlotIx::new(1, 0, 0), Slot::new(Fill::Void))]),
+        ))
         .unwrap();
     let inst = m.add_instance(InstanceRow::new(Fill::Lattice(lat), Transform::IDENTITY)).unwrap();
     let faces = sm_topo_api::TopologyViewExt::faces(&t).to_vec();

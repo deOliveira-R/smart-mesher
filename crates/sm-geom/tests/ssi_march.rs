@@ -96,11 +96,13 @@ fn steinmetz_equal_radii_branches_end_at_the_crossings() {
             if t.cos().abs() < 0.05 {
                 continue;
             }
-            let near = ms.iter().any(|m| m.points.windows(2).any(|w| {
-                let ab = w[1] - w[0];
-                let tt = ((p - w[0]).dot(ab) / ab.dot(ab).max(1e-300)).clamp(0.0, 1.0);
-                (p - (w[0] + ab * tt)).norm() < 2e-3
-            }));
+            let near = ms.iter().any(|m| {
+                m.points.windows(2).any(|w| {
+                    let ab = w[1] - w[0];
+                    let tt = ((p - w[0]).dot(ab) / ab.dot(ab).max(1e-300)).clamp(0.0, 1.0);
+                    (p - (w[0] + ab * tt)).norm() < 2e-3
+                })
+            });
             if near {
                 covered += 1;
             } else {

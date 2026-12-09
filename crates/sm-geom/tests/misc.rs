@@ -5,7 +5,8 @@ use sm_core::{Point3, Vector3};
 use sm_geom::exact;
 use sm_geom::{CurveGeometry, CurveOnSurface, PreparedSurface, SsiOptions, SsiResult, intersect_surfaces};
 use sm_geom_api::{
-    Crossing, Cylinder, Frame, ImplicitSurface, Interval, ModelTolerance, NurbsCurve2, PCurve, ParametricCurve, ParametricSurface, Plane, Ray, SurfaceDef, Torus, Uv,
+    Crossing, Cylinder, Frame, ImplicitSurface, Interval, ModelTolerance, NurbsCurve2, PCurve, ParametricCurve, ParametricSurface, Plane,
+    Ray, SurfaceDef, Torus, Uv,
 };
 
 fn world() -> Frame {
@@ -33,11 +34,13 @@ fn nurbs_ray_hook_matches_the_analytic_torus() {
     }
     // Range restriction and a miss.
     let mut out = Vec::new();
-    ps.ray_hits(&Ray { origin: Point3::new(-10.0, 0.0, 0.0), dir: Vector3::new(1.0, 0.0, 0.0) }, Interval::new(7.5, 100.0), &mut out).unwrap();
+    ps.ray_hits(&Ray { origin: Point3::new(-10.0, 0.0, 0.0), dir: Vector3::new(1.0, 0.0, 0.0) }, Interval::new(7.5, 100.0), &mut out)
+        .unwrap();
     assert_eq!(out.len(), 3);
     assert_eq!(out[0].crossing, Crossing::AlongNormal, "t = 8 leaves the tube");
     out.clear();
-    ps.ray_hits(&Ray { origin: Point3::new(-10.0, 0.0, 2.5), dir: Vector3::new(1.0, 0.0, 0.0) }, Interval::new(0.0, 100.0), &mut out).unwrap();
+    ps.ray_hits(&Ray { origin: Point3::new(-10.0, 0.0, 2.5), dir: Vector3::new(1.0, 0.0, 0.0) }, Interval::new(0.0, 100.0), &mut out)
+        .unwrap();
     assert!(out.is_empty());
 }
 
@@ -76,7 +79,15 @@ fn marched_loop_pcurves_and_fitted_nurbs() {
 fn nurbs_pcurve_lifted_onto_a_plane() {
     // A rational quadratic quarter circle in (u, v), lifted on the plane z = 0.5.
     let w = core::f64::consts::FRAC_1_SQRT_2;
-    let pc = PCurve::Nurbs2(NurbsCurve2::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![Uv::new(2.0, 0.0), Uv::new(2.0, 2.0), Uv::new(0.0, 2.0)], Some(vec![1.0, w, 1.0])).unwrap());
+    let pc = PCurve::Nurbs2(
+        NurbsCurve2::new(
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![Uv::new(2.0, 0.0), Uv::new(2.0, 2.0), Uv::new(0.0, 2.0)],
+            Some(vec![1.0, w, 1.0]),
+        )
+        .unwrap(),
+    );
     let plane = Plane { frame: Frame { origin: Point3::new(0.0, 0.0, 0.5), ..world() } };
     let c = CurveOnSurface::new(&plane, &pc).unwrap();
     for i in 0..=20 {

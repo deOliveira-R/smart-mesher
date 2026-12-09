@@ -27,14 +27,7 @@ fn brick_s(size: [f64; 3]) -> Session {
 }
 
 /// A face run sees only requests on faces and edges (see `mesh.volume_request_ignored`).
-const FACES: [&str; 6] = [
-    "TopoFace#1",
-    "TopoFace#2",
-    "TopoFace#3",
-    "TopoFace#4",
-    "TopoFace#5",
-    "TopoFace#6",
-];
+const FACES: [&str; 6] = ["TopoFace#1", "TopoFace#2", "TopoFace#3", "TopoFace#4", "TopoFace#5", "TopoFace#6"];
 
 fn run_faces(s: &mut Session, faces: &[&str]) -> Result<Value, sm_op_api::TimelineError> {
     let (_, d) = run_json(s, "mesh.run", json!({ "targets": faces }))?;
@@ -57,28 +50,15 @@ fn first_mesh(s: &Session) -> (sm_core::EntityId, sm_layer_api::MeshEntry) {
 }
 
 fn area(m: &dyn MeshRead) -> f64 {
-    (0..m.cell_count())
-        .map(|c| cell_volume(m, CellIx::new(c)))
-        .sum()
+    (0..m.cell_count()).map(|c| cell_volume(m, CellIx::new(c))).sum()
 }
 
 /// Everything a refused op must leave alone.
 fn fingerprint(s: &Session) -> String {
     let st = s.state();
-    let kinds = [
-        EntityKind::Mesh,
-        EntityKind::MeshVertex,
-        EntityKind::MeshEdge,
-        EntityKind::MeshFace,
-        EntityKind::MeshCell,
-    ];
+    let kinds = [EntityKind::Mesh, EntityKind::MeshVertex, EntityKind::MeshEdge, EntityKind::MeshFace, EntityKind::MeshCell];
     let next: Vec<_> = kinds.iter().map(|k| st.peek_next(*k)).collect();
-    format!(
-        "{:?} {} {next:?} {:?}",
-        st.hash(),
-        st.entity_count(),
-        st.layer_hashes()
-    )
+    format!("{:?} {} {next:?} {:?}", st.hash(), st.entity_count(), st.layer_hashes())
 }
 
 // ------------------------------------------------------------------ acceptance 1 to 3
@@ -95,9 +75,7 @@ fn one_face_of_a_brick_is_a_quad_surface() {
     assert_eq!((m.cell_count(), m.vertex_count()), (6, 12));
     assert!((area(m) - 6.0).abs() < 1e-12);
     assert!(validate(m).is_empty(), "{:?}", validate(m));
-    let boundary = (0..m.face_count())
-        .filter(|&f| m.face_kind(sm_mesh_api::FaceIx::new(f)) == sm_mesh_api::FaceKind::Boundary)
-        .count();
+    let boundary = (0..m.face_count()).filter(|&f| m.face_kind(sm_mesh_api::FaceIx::new(f)) == sm_mesh_api::FaceKind::Boundary).count();
     assert_eq!(boundary, 10, "boundary facets 2 * (2 + 3)");
     assert!((0..6).all(|c| m.cell_shape(CellIx::new(c)) == CellShape::Quad));
     assert_eq!(m.classified_on(face(5)).map(|c| c.cells.len()), Some(6));
@@ -114,44 +92,22 @@ fn one_face_of_a_brick_is_a_quad_surface() {
 #[test]
 fn all_six_faces_make_a_closed_surface() {
     let mut s = brick_s([2.0, 3.0, 4.0]);
-    run_faces(
-        &mut s,
-        &[
-            "TopoFace#1",
-            "TopoFace#2",
-            "TopoFace#3",
-            "TopoFace#4",
-            "TopoFace#5",
-            "TopoFace#6",
-        ],
-    )
-    .expect("run");
+    run_faces(&mut s, &["TopoFace#1", "TopoFace#2", "TopoFace#3", "TopoFace#4", "TopoFace#5", "TopoFace#6"]).expect("run");
     let (_, e) = first_mesh(&s);
     let m = e.mesh();
     assert_eq!(m.cell_count(), 2 * (6 + 8 + 12));
     assert!((area(m) - 52.0).abs() < 1e-12);
     assert!(validate(m).is_empty(), "{:?}", validate(m));
-    assert_eq!(
-        m.vertex_count() as i64 - m.face_count() as i64 + m.cell_count() as i64,
-        2
-    );
+    assert_eq!(m.vertex_count() as i64 - m.face_count() as i64 + m.cell_count() as i64, 2);
     // Closed: every facet has two cells, and the normals agree across shared edges (validate
     // reports an inconsistent orientation).
-    assert!(
-        (0..m.face_count())
-            .all(|f| m.face_kind(sm_mesh_api::FaceIx::new(f)) == sm_mesh_api::FaceKind::Interior)
-    );
+    assert!((0..m.face_count()).all(|f| m.face_kind(sm_mesh_api::FaceIx::new(f)) == sm_mesh_api::FaceKind::Interior));
 }
 
 #[test]
 fn a_tri_scheme_meshes_a_face_with_triangles() {
     let mut s = brick_s([2.0, 3.0, 4.0]);
-    run_json(
-        &mut s,
-        "mesh.scheme",
-        json!({"targets": ["TopoFace#5"], "scheme": "tri"}),
-    )
-    .expect("scheme");
+    run_json(&mut s, "mesh.scheme", json!({"targets": ["TopoFace#5"], "scheme": "tri"})).expect("scheme");
     let (_, d) = run_json(&mut s, "mesh.run", json!({"targets": ["TopoFace#5"]})).expect("run");
     let (mid, e) = first_mesh(&s);
     assert_eq!(d.outputs["mesh"], vec![mid]);
@@ -160,11 +116,7 @@ fn a_tri_scheme_meshes_a_face_with_triangles() {
     assert!((0..m.cell_count()).all(|c| m.cell_shape(CellIx::new(c)) == CellShape::Tri));
     assert!((area(m) - 6.0).abs() < 1e-12);
     let info = query(&s, "mesh.info", json!({"mesh": mid.to_string()})).expect("info");
-    assert_eq!(
-        info["cell_shapes"],
-        json!({"Tri": m.cell_count()}),
-        "{info}"
-    );
+    assert_eq!(info["cell_shapes"], json!({"Tri": m.cell_count()}), "{info}");
 }
 
 // ------------------------------------------------------------------ acceptance 4: guards
@@ -174,45 +126,25 @@ fn guards_refuse_atomically_with_the_documented_text() {
     // Mixed targets.
     let mut s = brick_s([2.0, 3.0, 4.0]);
     let fp = fingerprint(&s);
-    let e = err_text(run_json(
-        &mut s,
-        "mesh.run",
-        json!({"targets": ["TopoVolume#1", "TopoFace#5"]}),
-    ));
-    assert!(
-        e.contains("mesh.run takes volumes or faces, not both; run it twice"),
-        "{e}"
-    );
+    let e = err_text(run_json(&mut s, "mesh.run", json!({"targets": ["TopoVolume#1", "TopoFace#5"]})));
+    assert!(e.contains("mesh.run takes volumes or faces, not both; run it twice"), "{e}");
     assert_eq!(fingerprint(&s), fp);
 
     // A face meshed twice.
     run_faces(&mut s, &["TopoFace#5"]).expect("run");
     let fp = fingerprint(&s);
     let e = err_text(run_faces(&mut s, &["TopoFace#5"]));
-    assert!(
-        e.contains("TopoFace#5 is already meshed (Mesh#1); mesh.delete first"),
-        "{e}"
-    );
+    assert!(e.contains("TopoFace#5 is already meshed (Mesh#1); mesh.delete first"), "{e}");
     assert_eq!(fingerprint(&s), fp);
 
     // A volume with a meshed face.
-    let e = err_text(run_json(
-        &mut s,
-        "mesh.run",
-        json!({"targets": ["TopoVolume#1"]}),
-    ));
-    assert!(
-        e.contains("TopoFace#5 is in Mesh#1; mesh.delete first"),
-        "{e}"
-    );
+    let e = err_text(run_json(&mut s, "mesh.run", json!({"targets": ["TopoVolume#1"]})));
+    assert!(e.contains("TopoFace#5 is in Mesh#1; mesh.delete first"), "{e}");
     assert_eq!(fingerprint(&s), fp);
 
     // An edge neighbour meshed in another entry (Q13 text, verbatim).
     let e = err_text(run_faces(&mut s, &["TopoFace#1"]));
-    assert!(
-        e.contains("mesh them together in one mesh.run, or mesh.delete Mesh#1 first"),
-        "{e}"
-    );
+    assert!(e.contains("mesh them together in one mesh.run, or mesh.delete Mesh#1 first"), "{e}");
     assert!(e.contains("TopoFace#1 shares TopoEdge#"), "{e}");
     assert_eq!(fingerprint(&s), fp);
     // Meshed together they are fine (a neighbour in the same run is no conflict).
@@ -225,10 +157,7 @@ fn guards_refuse_atomically_with_the_documented_text() {
     run_json(&mut s3, "mesh.run", json!({"targets": ["TopoVolume#1"]})).expect("volume");
     let fp = fingerprint(&s3);
     let e = err_text(run_faces(&mut s3, &["TopoFace#5"]));
-    assert!(
-        e.contains("TopoFace#5 bounds TopoVolume#1, already meshed (Mesh#1)"),
-        "{e}"
-    );
+    assert!(e.contains("TopoFace#5 bounds TopoVolume#1, already meshed (Mesh#1)"), "{e}");
     assert_eq!(fingerprint(&s3), fp);
 }
 
@@ -253,29 +182,15 @@ fn delete_stale_and_hard_intervals_work_on_face_meshes() {
 
     // A hard count on an edge of the face, and the opposite edge follows (map rows).
     let rep = plan(&s, json!({"targets": ["TopoFace#5"]}));
-    let e0 = rep["intervals"][0]["edge"]
-        .as_str()
-        .expect("edge")
-        .to_owned();
-    run_json(
-        &mut s,
-        "mesh.intervals",
-        json!({"targets": [e0], "count": 5}),
-    )
-    .expect("hard");
+    let e0 = rep["intervals"][0]["edge"].as_str().expect("edge").to_owned();
+    run_json(&mut s, "mesh.intervals", json!({"targets": [e0], "count": 5})).expect("hard");
     run_faces(&mut s, &["TopoFace#5"]).expect("run");
     let (mid, e) = first_mesh(&s);
     let ran = plan(&s, json!({"mesh": mid.to_string()}));
     let rows = ran["intervals"].as_array().expect("rows");
-    let counts: Vec<u64> = rows
-        .iter()
-        .map(|r| r["count"].as_u64().expect("n"))
-        .collect();
+    let counts: Vec<u64> = rows.iter().map(|r| r["count"].as_u64().expect("n")).collect();
     assert_eq!(counts.iter().filter(|&&c| c == 5).count(), 2, "{counts:?}");
-    assert_eq!(
-        rows.iter().find(|r| r["edge"] == json!(e0)).expect("e0")["count"],
-        5
-    );
+    assert_eq!(rows.iter().find(|r| r["edge"] == json!(e0)).expect("e0")["count"], 5);
     // Opposite edges carry equal counts, so the cells are the product of one count per pair.
     let mut sorted = counts.clone();
     sorted.sort_unstable();
@@ -301,12 +216,7 @@ fn mesh_plan_ran_matches_will_run_and_explains_each_entity() {
     assert_eq!(will["blockers"], json!([]));
     assert_eq!(will["estimated_cells"], 6);
     assert_eq!(will["selection"], json!(["TopoFace#5"]));
-    let face_row = will["entities"]
-        .as_array()
-        .expect("rows")
-        .iter()
-        .find(|r| r["target"] == "TopoFace#5")
-        .expect("face row");
+    let face_row = will["entities"].as_array().expect("rows").iter().find(|r| r["target"] == "TopoFace#5").expect("face row");
     assert_eq!(face_row["elements"], "QUAD4");
     assert_eq!(face_row["cells"], Value::Null, "{face_row}");
 
@@ -320,10 +230,7 @@ fn mesh_plan_ran_matches_will_run_and_explains_each_entity() {
     assert_eq!(ran["dim"], 2);
     assert_eq!(ran["estimated_cells"], Value::Null);
     let rows = ran["entities"].as_array().expect("rows");
-    let f = rows
-        .iter()
-        .find(|r| r["target"] == "TopoFace#5")
-        .expect("face");
+    let f = rows.iter().find(|r| r["target"] == "TopoFace#5").expect("face");
     assert_eq!(f["scheme"], "map");
     assert!(f["how"] == "auto" || f["how"].as_str().is_some_and(|h| h.starts_with("intent#")));
     assert_eq!(f["elements"], json!({"Quad": 6}));
@@ -349,28 +256,16 @@ fn mesh_plan_ran_matches_will_run_and_explains_each_entity() {
     assert!(iv.iter().all(|r| r["goal"].as_f64().is_some()));
     // `attempts: false` leaves out the alternatives.
     let lean = plan(&s, json!({"mesh": mid.to_string(), "attempts": false}));
-    assert!(
-        lean["entities"]
-            .as_array()
-            .expect("rows")
-            .iter()
-            .all(|r| r["alternatives"] == json!([]))
-    );
+    assert!(lean["entities"].as_array().expect("rows").iter().all(|r| r["alternatives"] == json!([])));
 }
 
 #[test]
 fn mesh_plan_reports_claimed_copy_and_failed_alternatives() {
     let mut reg = stubs::registry();
-    reg.register(Box::new(stubs::AlwaysFail))
-        .expect("always_fail");
+    reg.register(Box::new(stubs::AlwaysFail)).expect("always_fail");
     let mut s = Session::new(engine_with(reg, DerivedCache::default()));
     run(&mut s, &brick_op([2.0; 3])).expect("brick");
-    run_json(
-        &mut s,
-        "mesh.size",
-        json!({"targets": ["TopoVolume#1"], "size": 1.0}),
-    )
-    .expect("size");
+    run_json(&mut s, "mesh.size", json!({"targets": ["TopoVolume#1"], "size": 1.0})).expect("size");
     run_json(
         &mut s,
         "mesh.scheme",
@@ -382,32 +277,17 @@ fn mesh_plan_reports_claimed_copy_and_failed_alternatives() {
     assert_eq!(will["status"], "will_run");
     assert_eq!(will["dim"], 3);
     let rows = will["entities"].as_array().expect("rows");
-    let vol_row = rows
-        .iter()
-        .find(|r| r["target"] == "TopoVolume#1")
-        .expect("volume");
+    let vol_row = rows.iter().find(|r| r["target"] == "TopoVolume#1").expect("volume");
     assert_eq!(vol_row["how"], "intent#0");
     assert_eq!(vol_row["scheme"], "sweep");
-    assert!(
-        rows.iter()
-            .any(|r| !r["claimed_by"].is_null() || !r["copy_of"].is_null()),
-        "the sweep target is a copy or claimed: {rows:?}"
-    );
+    assert!(rows.iter().any(|r| !r["claimed_by"].is_null() || !r["copy_of"].is_null()), "the sweep target is a copy or claimed: {rows:?}");
     // Run it: always_fail wins the surface auto score, fails, and the chain recovers.
     mesh_run(&mut s).expect("recovers");
     let (mid, _) = first_mesh(&s);
     let ran = plan(&s, json!({"mesh": mid.to_string()}));
-    let alts: Vec<&Value> = ran["entities"]
-        .as_array()
-        .expect("rows")
-        .iter()
-        .flat_map(|r| r["alternatives"].as_array().expect("alts").iter())
-        .collect();
-    assert!(
-        alts.iter()
-            .any(|a| a["scheme"] == "always_fail" && a["phase"] == "Generate"),
-        "{alts:?}"
-    );
+    let alts: Vec<&Value> =
+        ran["entities"].as_array().expect("rows").iter().flat_map(|r| r["alternatives"].as_array().expect("alts").iter()).collect();
+    assert!(alts.iter().any(|a| a["scheme"] == "always_fail" && a["phase"] == "Generate"), "{alts:?}");
     let stored = first_mesh(&s).1.plan.expect("plan");
     assert_eq!(stored.rejections.len(), 1);
 }
@@ -417,38 +297,15 @@ fn mesh_plan_reports_claimed_copy_and_failed_alternatives() {
 #[test]
 fn an_infeasible_intent_is_a_status_not_an_error() {
     let mut s = brick_session([10.0; 3], 1.0);
-    run_json(
-        &mut s,
-        "mesh.intervals",
-        json!({"targets": ["TopoEdge#1"], "count": 3}),
-    )
-    .expect("3");
-    run_json(
-        &mut s,
-        "mesh.intervals",
-        json!({"targets": ["TopoEdge#3"], "count": 5}),
-    )
-    .expect("5");
+    run_json(&mut s, "mesh.intervals", json!({"targets": ["TopoEdge#1"], "count": 3})).expect("3");
+    run_json(&mut s, "mesh.intervals", json!({"targets": ["TopoEdge#3"], "count": 5})).expect("5");
     let before = fingerprint(&s);
     let r = plan(&s, json!({"targets": ["TopoVolume#1"]}));
     assert_eq!(r["status"], "infeasible");
     let f = &r["failure"];
-    assert!(
-        f["message"]
-            .as_str()
-            .expect("msg")
-            .to_lowercase()
-            .contains("infeasible"),
-        "{f}"
-    );
-    assert!(
-        f["entities"].as_array().is_some_and(|e| !e.is_empty()),
-        "{f}"
-    );
-    assert!(
-        f["constraints"].as_array().is_some_and(|e| !e.is_empty()),
-        "{f}"
-    );
+    assert!(f["message"].as_str().expect("msg").to_lowercase().contains("infeasible"), "{f}");
+    assert!(f["entities"].as_array().is_some_and(|e| !e.is_empty()), "{f}");
+    assert!(f["constraints"].as_array().is_some_and(|e| !e.is_empty()), "{f}");
     assert_eq!(r["entities"], json!([]));
     assert_eq!(r["plan_hash"], Value::Null);
     assert_eq!(fingerprint(&s), before);
@@ -523,60 +380,26 @@ fn two_sources_on_an_edge_are_both_listed_and_the_winner_is_marked() {
     let mut s = Session::new(engine_with(reg, DerivedCache::default()));
     run(&mut s, &brick_op([2.0, 3.0, 4.0])).expect("brick");
     run_json(&mut s, "mesh.size", json!({"targets": FACES, "size": 1.0})).expect("size");
-    run_json(
-        &mut s,
-        "mesh.scheme",
-        json!({"targets": ["TopoFace#5"], "scheme": "mapprefer"}),
-    )
-    .expect("scheme");
+    run_json(&mut s, "mesh.scheme", json!({"targets": ["TopoFace#5"], "scheme": "mapprefer"})).expect("scheme");
     let rep = plan(&s, json!({"targets": ["TopoFace#5"]}));
-    let e0 = rep["intervals"][0]["edge"]
-        .as_str()
-        .expect("edge")
-        .to_owned();
-    run_json(
-        &mut s,
-        "mesh.intervals",
-        json!({"targets": [e0], "count": 3}),
-    )
-    .expect("hard");
+    let e0 = rep["intervals"][0]["edge"].as_str().expect("edge").to_owned();
+    run_json(&mut s, "mesh.intervals", json!({"targets": [e0], "count": 3})).expect("hard");
     let rep = plan(&s, json!({"targets": ["TopoFace#5"]}));
-    let row = rep["intervals"]
-        .as_array()
-        .expect("rows")
-        .iter()
-        .find(|r| r["edge"] == json!(e0))
-        .expect("row");
+    let row = rep["intervals"].as_array().expect("rows").iter().find(|r| r["edge"] == json!(e0)).expect("row");
     assert_eq!(row["count"], 3);
     assert_eq!(row["why"], "hard_intent");
     let reqs = row["requests"].as_array().expect("requests");
     let hard = reqs.iter().find(|r| r["kind"] == "fixed").expect("fixed");
-    assert_eq!(
-        (hard["winner"].as_bool(), hard["agrees"].as_bool()),
-        (Some(true), Some(true))
-    );
+    assert_eq!((hard["winner"].as_bool(), hard["agrees"].as_bool()), (Some(true), Some(true)));
     let pref = reqs
         .iter()
-        .find(|r| {
-            r["kind"] == "goal"
-                && r["origin"]
-                    .as_str()
-                    .is_some_and(|o| o.starts_with("preference"))
-        })
+        .find(|r| r["kind"] == "goal" && r["origin"].as_str().is_some_and(|o| o.starts_with("preference")))
         .expect("the scheme's preference is listed");
-    assert_eq!(
-        (pref["winner"].as_bool(), pref["agrees"].as_bool()),
-        (Some(false), Some(false))
-    );
+    assert_eq!((pref["winner"].as_bool(), pref["agrees"].as_bool()), (Some(false), Some(false)));
     assert_eq!(pref["value"], 4.0);
 
     // An edge nobody fixed: the preference decides (it replaces the sizing goal), named.
-    let other = rep["intervals"]
-        .as_array()
-        .expect("rows")
-        .iter()
-        .find(|r| r["why"] == "scheme")
-        .expect("a scheme-decided edge");
+    let other = rep["intervals"].as_array().expect("rows").iter().find(|r| r["why"] == "scheme").expect("a scheme-decided edge");
     assert_eq!(other["scheme"], "mapprefer");
     assert_eq!(other["target"], "TopoFace#5");
 }
@@ -585,36 +408,18 @@ fn two_sources_on_an_edge_are_both_listed_and_the_winner_is_marked() {
 fn a_count_solved_from_a_row_is_derived_and_lists_the_losing_goal() {
     let mut s = brick_s([2.0, 3.0, 4.0]);
     let rep = plan(&s, json!({"targets": ["TopoFace#5"]}));
-    let e0 = rep["intervals"][0]["edge"]
-        .as_str()
-        .expect("edge")
-        .to_owned();
-    run_json(
-        &mut s,
-        "mesh.intervals",
-        json!({"targets": [e0], "count": 7}),
-    )
-    .expect("hard");
+    let e0 = rep["intervals"][0]["edge"].as_str().expect("edge").to_owned();
+    run_json(&mut s, "mesh.intervals", json!({"targets": [e0], "count": 7})).expect("hard");
     let rep = plan(&s, json!({"targets": ["TopoFace#5"]}));
     let rows = rep["intervals"].as_array().expect("rows");
     let derived: Vec<&Value> = rows.iter().filter(|r| r["why"] == "derived").collect();
-    assert_eq!(
-        derived.len(),
-        1,
-        "the opposite edge follows the row: {rows:?}"
-    );
+    assert_eq!(derived.len(), 1, "the opposite edge follows the row: {rows:?}");
     let d = derived[0];
     assert_eq!(d["count"], 7);
     assert!(d["constraints"].as_array().is_some_and(|c| !c.is_empty()));
     let reqs = d["requests"].as_array().expect("reqs");
-    assert!(
-        reqs.iter()
-            .any(|r| r["kind"] == "goal" && r["agrees"] == false && r["winner"] == false)
-    );
-    assert!(
-        reqs.iter()
-            .any(|r| r["kind"] == "linear" && r["winner"] == true)
-    );
+    assert!(reqs.iter().any(|r| r["kind"] == "goal" && r["agrees"] == false && r["winner"] == false));
+    assert!(reqs.iter().any(|r| r["kind"] == "linear" && r["winner"] == true));
 }
 
 // ------------------------------------------------------------------ acceptance 10
@@ -629,29 +434,12 @@ fn blockers_carry_the_texts_mesh_run_fails_with() {
         let blockers = r["blockers"].as_array().expect("blockers");
         assert!(!blockers.is_empty(), "{target}");
         let e = err_text(run_json(&mut s, "mesh.run", json!({"targets": [target]})));
-        assert!(
-            e.contains(blockers[0].as_str().expect("text")),
-            "{target}: {e} vs {blockers:?}"
-        );
+        assert!(e.contains(blockers[0].as_str().expect("text")), "{target}: {e} vs {blockers:?}");
     }
     // Argument errors are errors.
     assert!(query(&s, "mesh.plan", json!({})).is_err());
-    assert!(
-        query(
-            &s,
-            "mesh.plan",
-            json!({"mesh": "Mesh#1", "targets": ["TopoFace#5"]})
-        )
-        .is_err()
-    );
-    assert!(
-        query(
-            &s,
-            "mesh.plan",
-            json!({"targets": ["TopoFace#5", "TopoVolume#1"]})
-        )
-        .is_err()
-    );
+    assert!(query(&s, "mesh.plan", json!({"mesh": "Mesh#1", "targets": ["TopoFace#5"]})).is_err());
+    assert!(query(&s, "mesh.plan", json!({"targets": ["TopoFace#5", "TopoVolume#1"]})).is_err());
     assert!(query(&s, "mesh.plan", json!({"targets": ["TopoFace#99"]})).is_err());
     assert!(query(&s, "mesh.plan", json!({"mesh": "Mesh#9"})).is_err());
 }
@@ -668,25 +456,20 @@ fn a_mesh_without_a_plan_is_invalid() {
             let alloc0 = ctx.layer::<MeshLayer>()?.alloc().clone();
             let quanta = ctx.layer::<ModelLayer>()?.hash_quanta();
             let mut alloc = alloc0.clone();
-            let fin = sm_mesh::generate::hex_block_bulk([1; 3], [1.0; 3], &mut alloc)
-                .map_err(|e| sm_op_api::OpError::Invalid(e.to_string()))?;
+            let fin =
+                sm_mesh::generate::hex_block_bulk([1; 3], [1.0; 3], &mut alloc).map_err(|e| sm_op_api::OpError::Invalid(e.to_string()))?;
             let entry = MeshEntry::new(Box::new(fin.mesh), vec![vol(1)], None, quanta);
             insert_mesh(ctx, entry, &alloc0, alloc, "mesh")
         }
     }
     let mut reg = sm_op_api::Registry::new();
-    reg.install(&sm_layer_api::CoreLayers::new(cell_complex))
-        .expect("core");
+    reg.install(&sm_layer_api::CoreLayers::new(cell_complex)).expect("core");
     reg.install(&sm_mesher::MeshPlugin).expect("mesher");
     reg.register::<CreateBrick>().expect("brick");
     reg.register::<Imported>().expect("imported");
     let eng = sm_op_api::Engine::new(
         std::sync::Arc::new(reg),
-        sm_op_api::Services::new().with_versioned(
-            "mesher",
-            1,
-            sm_mesher::MesherConfig::new(stubs::registry()),
-        ),
+        sm_op_api::Services::new().with_versioned("mesher", 1, sm_mesher::MesherConfig::new(stubs::registry())),
         std::sync::Arc::new(DerivedCache::default()),
     )
     .expect("engine");
@@ -700,35 +483,19 @@ fn a_mesh_without_a_plan_is_invalid() {
 // ------------------------------------------------------------------ acceptance 11
 
 fn flow(threads: usize) -> (sm_op_api::Hash256, sm_op_api::Hash256, String) {
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build()
-        .expect("pool");
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
     pool.install(|| {
         let mut s = brick_s([2.0, 3.0, 4.0]);
         let will = plan(&s, json!({"targets": ["TopoFace#5"]}));
         run_faces(&mut s, &["TopoFace#5"]).expect("run");
-        run_json(
-            &mut s,
-            "mesh.scheme",
-            json!({"targets": ["TopoFace#1"], "scheme": "tri"}),
-        )
-        .expect("scheme");
+        run_json(&mut s, "mesh.scheme", json!({"targets": ["TopoFace#1"], "scheme": "tri"})).expect("scheme");
         // A second, disjoint-edge-free check: face 1 touches face 5, so mesh it after delete.
         run_json(&mut s, "mesh.delete", json!({"targets": ["TopoFace#5"]})).expect("delete");
         run_faces(&mut s, &["TopoFace#1"]).expect("tri face");
         run_faces(&mut s, &["TopoFace#5"]).expect_err("shares an edge with face 1");
         let exact = sm_op_api::Layer::exact_hash(s.state().layer::<MeshLayer>().expect("layer"));
         let ran = plan(&s, json!({"mesh": "Mesh#2"}));
-        (
-            s.state().hash(),
-            exact,
-            format!(
-                "{}|{}",
-                serde_json::to_string(&will).expect("json"),
-                serde_json::to_string(&ran).expect("json")
-            ),
-        )
+        (s.state().hash(), exact, format!("{}|{}", serde_json::to_string(&will).expect("json"), serde_json::to_string(&ran).expect("json")))
     })
 }
 
@@ -743,21 +510,11 @@ fn cold_replay_of_a_face_script_reproduces_the_state_hash() {
     let mut s = Session::new(eng);
     run(&mut s, &brick_op([2.0, 3.0, 4.0])).expect("brick");
     run_json(&mut s, "mesh.size", json!({"targets": FACES, "size": 1.0})).expect("size");
-    run_json(
-        &mut s,
-        "mesh.scheme",
-        json!({"targets": ["TopoFace#5"], "scheme": "tri"}),
-    )
-    .expect("scheme");
+    run_json(&mut s, "mesh.scheme", json!({"targets": ["TopoFace#5"], "scheme": "tri"})).expect("scheme");
     let (h, _) = run_json(&mut s, "mesh.run", json!({"targets": ["TopoFace#5"]})).expect("run");
     let want = s.state().hash();
     let q = QuietControl::new();
-    assert_eq!(
-        s.state_at_from_root(h, &q.control())
-            .expect("replay")
-            .hash(),
-        want
-    );
+    assert_eq!(s.state_at_from_root(h, &q.control()).expect("replay").hash(), want);
 }
 
 // ------------------------------------------------------------------ acceptance 12
@@ -769,37 +526,15 @@ fn schemas_list_faces() {
     for name in ["mesh.run", "mesh.delete"] {
         let schema = serde_json::to_value(reg.schema(name).expect("schema")).expect("json");
         let kinds = &schema["properties"]["targets"]["x-entity-kind"];
-        assert!(
-            kinds
-                .as_array()
-                .expect("kinds")
-                .contains(&json!("TopoFace")),
-            "{name}: {kinds}"
-        );
-        assert!(
-            kinds
-                .as_array()
-                .expect("kinds")
-                .contains(&json!("TopoVolume")),
-            "{name}: {kinds}"
-        );
+        assert!(kinds.as_array().expect("kinds").contains(&json!("TopoFace")), "{name}: {kinds}");
+        assert!(kinds.as_array().expect("kinds").contains(&json!("TopoVolume")), "{name}: {kinds}");
     }
     assert!(reg.query_names().contains(&"mesh.plan"));
     let cat = reg.query_catalog();
-    let plan_q = cat
-        .into_iter()
-        .map(|c| c.expect("entry"))
-        .find(|c| c.name == "mesh.plan")
-        .expect("mesh.plan in the catalog");
+    let plan_q = cat.into_iter().map(|c| c.expect("entry")).find(|c| c.name == "mesh.plan").expect("mesh.plan in the catalog");
     let schema = serde_json::to_value(plan_q.schema).expect("json");
     let kinds = &schema["properties"]["targets"]["x-entity-kind"];
-    assert!(
-        kinds
-            .as_array()
-            .expect("kinds")
-            .contains(&json!("TopoFace")),
-        "{kinds}"
-    );
+    assert!(kinds.as_array().expect("kinds").contains(&json!("TopoFace")), "{kinds}");
     assert!(schema["properties"]["mesh"].get("x-entity-kind").is_some());
 }
 
@@ -835,28 +570,11 @@ proptest! {
 fn a_size_on_the_volume_does_not_reach_a_face_run_and_says_so() {
     let mut s = session();
     run(&mut s, &brick_op([2.0, 3.0, 4.0])).expect("brick");
-    run_json(
-        &mut s,
-        "mesh.size",
-        json!({"targets": ["TopoVolume#1"], "size": 1.0}),
-    )
-    .expect("size");
+    run_json(&mut s, "mesh.size", json!({"targets": ["TopoVolume#1"], "size": 1.0})).expect("size");
     let (_, d) = run_json(&mut s, "mesh.run", json!({"targets": ["TopoFace#5"]})).expect("run");
     assert_eq!(first_mesh(&s).1.mesh().cell_count(), 1);
-    assert!(
-        d.diagnostics
-            .iter()
-            .any(|x| x.code == "mesh.volume_request_ignored"),
-        "{:?}",
-        d.diagnostics
-    );
+    assert!(d.diagnostics.iter().any(|x| x.code == "mesh.volume_request_ignored"), "{:?}", d.diagnostics);
     // mesh.plan shows it: every edge is the built-in default.
     let r = plan(&s, json!({"mesh": "Mesh#1"}));
-    assert!(
-        r["intervals"]
-            .as_array()
-            .expect("rows")
-            .iter()
-            .all(|x| x["why"] == "default")
-    );
+    assert!(r["intervals"].as_array().expect("rows").iter().all(|x| x["why"] == "default"));
 }

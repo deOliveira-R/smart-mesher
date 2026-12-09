@@ -3,6 +3,7 @@
 
 use crate::error::{ModelError, Result};
 use sm_core::{EntityId, Point3, Transform, Vector3};
+use sm_fmath::FMath;
 use sm_topo_api::{FaceMoments, Moments, TopologyView};
 use std::collections::BTreeMap;
 
@@ -258,7 +259,12 @@ pub fn transform_moments(m: &Moments, x: &Transform) -> Moments {
 /// not `x` is improper. (The image face's loop must be reversed under an improper `x` for its
 /// stored normal to follow the right-hand rule again; see `UnfoldedModel::sense`.)
 pub fn transform_face_moments(m: &FaceMoments, x: &Transform) -> FaceMoments {
-    FaceMoments { area: m.area, first: x.apply_vector(m.first) + x.t * m.area, second: second_under(&m.second, m.first, m.area, x), vector_area: x.apply_vector(m.vector_area) }
+    FaceMoments {
+        area: m.area,
+        first: x.apply_vector(m.first) + x.t * m.area,
+        second: second_under(&m.second, m.first, m.area, x),
+        vector_area: x.apply_vector(m.vector_area),
+    }
 }
 
 /// Compare face moments (area, first, second); the vector area is checked separately.
@@ -327,7 +333,9 @@ impl<'a> GeomCache<'a> {
     pub(crate) fn face_res(&mut self, f: EntityId) -> Result<FaceMoments> {
         match self.face(f) {
             Some(m) => Ok(m),
-            None => Err(self.t.face_moments(f).err().map_or_else(|| ModelError::Invalid(format!("no moments for face {f}")), ModelError::from)),
+            None => {
+                Err(self.t.face_moments(f).err().map_or_else(|| ModelError::Invalid(format!("no moments for face {f}")), ModelError::from))
+            }
         }
     }
 
@@ -335,7 +343,11 @@ impl<'a> GeomCache<'a> {
     pub(crate) fn volume_res(&mut self, v: EntityId) -> Result<Moments> {
         match self.volume(v) {
             Some(m) => Ok(m),
-            None => Err(self.t.volume_moments(v).err().map_or_else(|| ModelError::Invalid(format!("no moments for volume {v}")), ModelError::from)),
+            None => Err(self
+                .t
+                .volume_moments(v)
+                .err()
+                .map_or_else(|| ModelError::Invalid(format!("no moments for volume {v}")), ModelError::from)),
         }
     }
 
@@ -346,7 +358,7 @@ impl<'a> GeomCache<'a> {
         }
         let vols: Vec<EntityId> = self.t.cells(sm_topo_api::Dim::Volume).to_vec();
         let total: f64 = vols.iter().filter_map(|v| self.volume(*v)).map(|m| m.volume.abs()).sum();
-        let s = if total > 0.0 && total.is_finite() { total.cbrt() } else { 1.0 };
+        let s = if total > 0.0 && total.is_finite() { total.fm_cbrt() } else { 1.0 };
         self.scale = Some(s);
         s
     }

@@ -70,16 +70,20 @@ const NEW: u32 = u32::MAX - 1;
 
 /// Smallest dihedral angle (degrees) of `tets`, `NEW` standing for `t`.
 fn min_dihedral(pts: &[V3], tets: &[[u32; 4]], t: V3) -> f64 {
-    tets.iter()
-        .map(|w| tet_quality(w.map(|i| if i == NEW { t } else { pts[i as usize] })).min_dihedral)
-        .fold(f64::INFINITY, f64::min)
+    tets.iter().map(|w| tet_quality(w.map(|i| if i == NEW { t } else { pts[i as usize] })).min_dihedral).fold(f64::INFINITY, f64::min)
 }
 
 impl Dt {
     /// Remove or move the interior points (index `from..`) that violate ruling S4 (see the module
     /// docs), spending at most `budget` units of fill work (the rest is left in `budget`; a
     /// point is not started once it is used up). Returns the number of points removed or moved.
-    pub(crate) fn relocate_for_s4(&mut self, from: usize, guard: &Guard<'_>, meter: &Meter<'_, '_>, budget: &mut u64) -> Result<usize, TetError> {
+    pub(crate) fn relocate_for_s4(
+        &mut self,
+        from: usize,
+        guard: &Guard<'_>,
+        meter: &Meter<'_, '_>,
+        budget: &mut u64,
+    ) -> Result<usize, TetError> {
         let start = self.work.load(std::sync::atomic::Ordering::Relaxed);
         let r = self.relocate_within(from, guard, meter, start.saturating_add(*budget));
         *budget = budget.saturating_sub(self.work.load(std::sync::atomic::Ordering::Relaxed).saturating_sub(start));
@@ -210,7 +214,8 @@ impl Dt {
         let mut bverts: Vec<u32> = faces.iter().flatten().copied().collect();
         bverts.sort_unstable();
         bverts.dedup();
-        let mut inner: Vec<u32> = cav.iter().flat_map(|&t| self.tds.verts[t as usize]).filter(|x| bverts.binary_search(x).is_err()).collect();
+        let mut inner: Vec<u32> =
+            cav.iter().flat_map(|&t| self.tds.verts[t as usize]).filter(|x| bverts.binary_search(x).is_err()).collect();
         inner.sort_unstable();
         inner.dedup();
         inner.iter().all(|&x| x >= from).then_some(inner)

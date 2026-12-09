@@ -5,10 +5,9 @@ use crate::util::{FxBuild, nil, range, set_hash};
 use indexmap::IndexMap;
 use sm_core::Point3;
 use sm_mesh_api::{
-    Basis, CellAdded, CellIx, CellShape, Classification, FaceIx, FaceKind, Finished, LoopRelation,
-    MAX_FACES, MeshBuild, MeshDim, MeshEntityKind, MeshEntityRef, MeshError, NodeRef, Result,
-    SerialAlloc, SetMembers, Side, SignedFace, TagValues, VertexIx, edges::edge_key, face_node_count,
-    loop_relation, node_count,
+    Basis, CellAdded, CellIx, CellShape, Classification, FaceIx, FaceKind, Finished, LoopRelation, MAX_FACES, MeshBuild, MeshDim,
+    MeshEntityKind, MeshEntityRef, MeshError, NodeRef, Result, SerialAlloc, SetMembers, Side, SignedFace, TagValues, VertexIx,
+    edges::edge_key, face_node_count, loop_relation, node_count,
 };
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, HashMap};
@@ -123,11 +122,7 @@ pub(crate) fn check_class(c: &Classification) -> Result<()> {
         return Err(MeshError::BadClassification("must name a model or partition entity".into()));
     }
     if !c.param.fits(c.entity.kind()) {
-        return Err(MeshError::BadClassification(format!(
-            "parameter {:?} does not fit {:?}",
-            c.param,
-            c.entity.kind()
-        )));
+        return Err(MeshError::BadClassification(format!("parameter {:?} does not fit {:?}", c.param, c.entity.kind())));
     }
     Ok(())
 }
@@ -280,11 +275,7 @@ impl MeshBuilder {
     }
 
     /// Faces with the same vertex set as `l`, in creation order, with their loop relation.
-    fn candidates<R>(
-        &self,
-        l: &[VertexIx],
-        mut visit: impl FnMut(FaceIx, LoopRelation) -> Option<R>,
-    ) -> Option<R> {
+    fn candidates<R>(&self, l: &[VertexIx], mut visit: impl FnMut(FaceIx, LoopRelation) -> Option<R>) -> Option<R> {
         let ix = self.synced_index();
         if ix.slots.is_empty() {
             return None;
@@ -335,10 +326,7 @@ impl MeshBuilder {
             return Err(MeshError::TooLarge);
         }
         if faces.len() < self.dim.min_cell_facets() {
-            return Err(MeshError::State(format!(
-                "a cell needs at least {} faces",
-                self.dim.min_cell_facets()
-            )));
+            return Err(MeshError::State(format!("a cell needs at least {} faces", self.dim.min_cell_facets())));
         }
         let mut seen: SmallVec<[u32; 8]> = faces.iter().map(|sf| sf.face().0).collect();
         seen.sort_unstable();
@@ -364,9 +352,7 @@ impl MeshBuilder {
                 || s.windows(2).any(|w| w[0] == w[1])
                 || ov.iter().any(|v| v.get() >= self.x.len())
             {
-                return Err(MeshError::State(
-                    "corners are not distinct vertices of a template shape".into(),
-                ));
+                return Err(MeshError::State("corners are not distinct vertices of a template shape".into()));
             }
         }
         // Phase 2: commit.
@@ -394,22 +380,14 @@ impl MeshBuilder {
     }
 
     /// `add_polyhedron_with_corners` with an explicit template flag.
-    fn add_poly_flagged(
-        &mut self,
-        outward: &[&[VertexIx]],
-        corners: Option<&[VertexIx]>,
-        flag: u8,
-    ) -> Result<CellAdded> {
+    fn add_poly_flagged(&mut self, outward: &[&[VertexIx]], corners: Option<&[VertexIx]>, flag: u8) -> Result<CellAdded> {
         let mark = self.nfaces();
         let mut faces: SmallVec<[SignedFace; 6]> = SmallVec::new();
         let mut reused: SmallVec<[bool; 6]> = SmallVec::new();
         for l in outward {
             match self.find_face(l) {
                 Some((f, rel)) => {
-                    faces.push(SignedFace::new(
-                        f,
-                        if rel == LoopRelation::Same { Side::Left } else { Side::Right },
-                    ));
+                    faces.push(SignedFace::new(f, if rel == LoopRelation::Same { Side::Left } else { Side::Right }));
                     reused.push(true);
                 }
                 None => match self.add_face(l) {
@@ -444,12 +422,7 @@ impl MeshBuild for MeshBuilder {
     /// the default loop otherwise. Same cells, face numbering and errors as the default; if the
     /// bulk path fails (it leaves the builder unchanged) the loop is replayed so the error and
     /// the cells kept before it are exactly the default's.
-    fn add_template_cells(
-        &mut self,
-        shapes: &[CellShape],
-        offsets: &[u64],
-        verts: &[VertexIx],
-    ) -> Result<std::ops::Range<usize>> {
+    fn add_template_cells(&mut self, shapes: &[CellShape], offsets: &[u64], verts: &[VertexIx]) -> Result<std::ops::Range<usize>> {
         if self.nfaces() == 0
             && self.ncells() == 0
             && let Ok(r) = self.add_cells_bulk(shapes, offsets, verts)
@@ -514,29 +487,19 @@ impl MeshBuild for MeshBuilder {
             if exact {
                 g.exact.entry([norm_bits(qx), norm_bits(qy), norm_bits(qz)]).or_insert(i as u32);
             } else {
-                g.bins
-                    .entry([quant(qx, tol), quant(qy, tol), quant(qz, tol)])
-                    .or_default()
-                    .push(i as u32);
+                g.bins.entry([quant(qx, tol), quant(qy, tol), quant(qz, tol)]).or_default().push(i as u32);
             }
         }
         g.upto = self.x.len();
         if exact {
-            return g
-                .exact
-                .get(&[norm_bits(p.x), norm_bits(p.y), norm_bits(p.z)])
-                .map(|&i| VertexIx(i));
+            return g.exact.get(&[norm_bits(p.x), norm_bits(p.y), norm_bits(p.z)]).map(|&i| VertexIx(i));
         }
         let (kx, ky, kz) = (quant(p.x, tol), quant(p.y, tol), quant(p.z, tol));
         let mut best: Option<u32> = None;
         for dx in -1..=1 {
             for dy in -1..=1 {
                 for dz in -1..=1 {
-                    let Some(bin) = g.bins.get(&[
-                        kx.saturating_add(dx),
-                        ky.saturating_add(dy),
-                        kz.saturating_add(dz),
-                    ]) else {
+                    let Some(bin) = g.bins.get(&[kx.saturating_add(dx), ky.saturating_add(dy), kz.saturating_add(dz)]) else {
                         continue;
                     };
                     for &i in bin {
@@ -571,11 +534,7 @@ impl MeshBuild for MeshBuilder {
     fn find_face(&self, l: &[VertexIx]) -> Option<(FaceIx, LoopRelation)> {
         self.candidates(l, |f, rel| Some((f, rel)))
     }
-    fn find_face_where(
-        &self,
-        l: &[VertexIx],
-        accept: &mut dyn FnMut(FaceIx, LoopRelation) -> bool,
-    ) -> Option<(FaceIx, LoopRelation)> {
+    fn find_face_where(&self, l: &[VertexIx], accept: &mut dyn FnMut(FaceIx, LoopRelation) -> bool) -> Option<(FaceIx, LoopRelation)> {
         self.candidates(l, |f, rel| accept(f, rel).then_some((f, rel)))
     }
     fn face_loop(&self, f: FaceIx) -> &[VertexIx] {
@@ -626,16 +585,13 @@ impl MeshBuild for MeshBuilder {
         self.vcell.get(v.get()).and_then(|&c| (c != CellIx::NONE).then_some(CellIx(c)))
     }
     fn vertex_class(&self, v: VertexIx) -> Option<Classification> {
-        (v.get() < self.vclass.len() && self.vclass.ent[v.get()] != nil())
-            .then(|| self.vclass.get(v.get()))
+        (v.get() < self.vclass.len() && self.vclass.ent[v.get()] != nil()).then(|| self.vclass.get(v.get()))
     }
     fn face_class(&self, f: FaceIx) -> Option<Classification> {
-        (f.get() < self.fclass.len() && self.fclass.ent[f.get()] != nil())
-            .then(|| self.fclass.get(f.get()))
+        (f.get() < self.fclass.len() && self.fclass.ent[f.get()] != nil()).then(|| self.fclass.get(f.get()))
     }
     fn cell_class(&self, c: CellIx) -> Option<Classification> {
-        (c.get() < self.cclass.len() && self.cclass.ent[c.get()] != nil())
-            .then(|| self.cclass.get(c.get()))
+        (c.get() < self.cclass.len() && self.cclass.ent[c.get()] != nil()).then(|| self.cclass.get(c.get()))
     }
 
     fn set_class(&mut self, e: MeshEntityRef, c: Classification) -> Result<()> {
@@ -681,9 +637,7 @@ impl MeshBuild for MeshBuilder {
             return Err(MeshError::OutOfRange(format!("{f:?}")));
         }
         if kind == FaceKind::Interior {
-            return Err(MeshError::State(
-                "Interior is derived from having two cells and cannot be set".into(),
-            ));
+            return Err(MeshError::State("Interior is derived from having two cells and cannot be set".into()));
         }
         if kind == FaceKind::Boundary {
             self.fkind.remove(&f.0); // back to the derived default
@@ -694,18 +648,13 @@ impl MeshBuild for MeshBuilder {
     }
     fn set_cell_parent(&mut self, c: CellIx, parent: CellIx) -> Result<()> {
         if c.get() >= self.ncells() || parent >= c {
-            return Err(MeshError::OutOfRange(
-                "parent must exist and have a lower index than its child".into(),
-            ));
+            return Err(MeshError::OutOfRange("parent must exist and have a lower index than its child".into()));
         }
         self.parent[c.get()] = parent.0;
         Ok(())
     }
     fn set_cell_active(&mut self, c: CellIx, active: bool) -> Result<()> {
-        *self
-            .active
-            .get_mut(c.get())
-            .ok_or_else(|| MeshError::OutOfRange(format!("{c:?}")))? = active;
+        *self.active.get_mut(c.get()).ok_or_else(|| MeshError::OutOfRange(format!("{c:?}")))? = active;
         Ok(())
     }
     fn set_high_order(&mut self, c: CellIx, degree: u8, basis: Basis, nodes: &[NodeRef]) -> Result<()> {
@@ -714,26 +663,18 @@ impl MeshBuild for MeshBuilder {
         }
         let shape = self.shape_of(c.get());
         if shape == CellShape::Polyhedron {
-            return Err(MeshError::Unsupported(
-                "polyhedra cannot carry a high-order record; curve their faces instead".into(),
-            ));
+            return Err(MeshError::Unsupported("polyhedra cannot carry a high-order record; curve their faces instead".into()));
         }
         let Some(corners) = self.corners_of(c.get()) else {
-            return Err(MeshError::Unsupported(
-                "high order needs template corners (use add_cell_from_vertices)".into(),
-            ));
+            return Err(MeshError::Unsupported("high order needs template corners (use add_cell_from_vertices)".into()));
         };
         if degree < 2 {
             return Err(MeshError::Unsupported("a high-order record needs degree >= 2".into()));
         }
-        let want = node_count(shape, degree, basis).ok_or_else(|| {
-            MeshError::Unsupported(format!("high order {shape:?} degree {degree} {basis:?}"))
-        })?;
+        let want = node_count(shape, degree, basis)
+            .ok_or_else(|| MeshError::Unsupported(format!("high order {shape:?} degree {degree} {basis:?}")))?;
         if nodes.len() != want {
-            return Err(MeshError::OutOfRange(format!(
-                "{shape:?} degree {degree} {basis:?} needs {want} nodes, got {}",
-                nodes.len()
-            )));
+            return Err(MeshError::OutOfRange(format!("{shape:?} degree {degree} {basis:?} needs {want} nodes, got {}", nodes.len())));
         }
         if nodes.iter().zip(corners).any(|(n, v)| *n != NodeRef::Vertex(*v)) {
             return Err(MeshError::OutOfRange("the first nodes must be the cell corners".into()));
@@ -752,19 +693,13 @@ impl MeshBuild for MeshBuilder {
             return Err(MeshError::OutOfRange(format!("{f:?}")));
         }
         let l = self.loop_of(f.get());
-        let want = face_node_count(l.len(), degree, basis).ok_or_else(|| {
-            MeshError::Unsupported(format!(
-                "face curve with {} vertices, degree {degree}, {basis:?}",
-                l.len()
-            ))
-        })?;
+        let want = face_node_count(l.len(), degree, basis)
+            .ok_or_else(|| MeshError::Unsupported(format!("face curve with {} vertices, degree {degree}, {basis:?}", l.len())))?;
         if nodes.len() != want {
             return Err(MeshError::OutOfRange(format!("expected {want} nodes, got {}", nodes.len())));
         }
         if nodes.iter().zip(l).any(|(n, v)| *n != NodeRef::Vertex(*v)) {
-            return Err(MeshError::OutOfRange(
-                "the first nodes must be the face loop vertices in loop order".into(),
-            ));
+            return Err(MeshError::OutOfRange("the first nodes must be the face loop vertices in loop order".into()));
         }
         if nodes.iter().any(|n| matches!(*n, NodeRef::Extra(k) if k as usize >= self.extra.len())) {
             return Err(MeshError::OutOfRange("node does not exist".into()));
@@ -791,9 +726,7 @@ impl MeshBuild for MeshBuilder {
     }
     fn add_tag(&mut self, name: &str, target: MeshEntityKind, values: TagValues) -> Result<()> {
         if target == MeshEntityKind::Edge {
-            return Err(MeshError::State(
-                "edge tags belong on the finished mesh (MeshEdit::set_tag)".into(),
-            ));
+            return Err(MeshError::State("edge tags belong on the finished mesh (MeshEdit::set_tag)".into()));
         }
         let key = (target, name.to_string());
         if self.tags.contains_key(&key) {
@@ -811,27 +744,16 @@ impl MeshBuild for MeshBuilder {
         Ok(fin)
     }
 
-    fn add_polyhedron_with_corners(
-        &mut self,
-        outward: &[&[VertexIx]],
-        corners: Option<&[VertexIx]>,
-    ) -> Result<CellAdded> {
+    fn add_polyhedron_with_corners(&mut self, outward: &[&[VertexIx]], corners: Option<&[VertexIx]>) -> Result<CellAdded> {
         self.add_poly_flagged(outward, corners, 0)
     }
 
     fn add_cell_from_vertices(&mut self, shape: CellShape, verts: &[VertexIx]) -> Result<CellAdded> {
         if shape.vertex_count() != Some(verts.len()) {
-            return Err(MeshError::State(format!(
-                "{shape:?} needs {:?} vertices, got {}",
-                shape.vertex_count(),
-                verts.len()
-            )));
+            return Err(MeshError::State(format!("{shape:?} needs {:?} vertices, got {}", shape.vertex_count(), verts.len())));
         }
         if shape.dim() != self.dim {
-            return Err(MeshError::State(format!(
-                "{shape:?} cells do not belong in a {:?} mesh",
-                self.dim
-            )));
+            return Err(MeshError::State(format!("{shape:?} cells do not belong in a {:?} mesh", self.dim)));
         }
         let lf = shape.local_faces();
         let mut buf = [[VertexIx(0); 4]; 6];

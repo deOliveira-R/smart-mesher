@@ -71,9 +71,7 @@ fn matches_allocating_on_degenerate_grid() {
     let stride = if cfg!(debug_assertions) { 16 } else { 1 };
     for (k, (o, d)) in rays.iter().enumerate().step_by(stride) {
         // Four lattice points on the ray: o + t d for t = 0..3 are collinear, so degenerate.
-        let q = |t: f64, id: u64| {
-            Tagged::new(Point3::new(o.x + t * d.x, o.y + t * d.y, o.z + t * d.z), id + 4 * k as u64)
-        };
+        let q = |t: f64, id: u64| Tagged::new(Point3::new(o.x + t * d.x, o.y + t * d.y, o.z + t * d.z), id + 4 * k as u64);
         let (a, b, c, e) = (q(0.0, 0), q(1.0, 1), q(2.0, 2), q(3.0, 3));
         // Fourth point off the line but in a lattice plane through the line.
         let f = Tagged::new(Point3::new(o.x + 2.0 * d.x + d.y, o.y + 2.0 * d.y - d.x, o.z + 2.0 * d.z), 9_000_000 + k as u64);

@@ -23,7 +23,8 @@ fn ball(level: u32, h: f64, optimize: u8) {
     let f = surf3::icosphere(1.0, level);
     let inp = input_of(&f, 0);
     let t = Instant::now();
-    let m = tetrahedralize(&inp, &TetOptions { size: SizeSpec::Constant(h), optimize, max_steiner: 500_000, ..TetOptions::default() }).unwrap();
+    let m =
+        tetrahedralize(&inp, &TetOptions { size: SizeSpec::Constant(h), optimize, max_steiner: 500_000, ..TetOptions::default() }).unwrap();
     let s = t.elapsed().as_secs_f64();
     let st = &m.stats;
     eprintln!(

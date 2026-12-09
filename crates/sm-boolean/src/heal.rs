@@ -28,10 +28,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, Point3, Vector3};
 use sm_geom_api::{Frame, Plane, SurfaceDef};
-use sm_topo_api::{
-    CoedgeSpec, Dim, FaceUseSpec, Sense, ShellKind, Side, SurfaceCarrier, TopologyEdit,
-    TopologyView, TopologyViewExt,
-};
+use sm_topo_api::{CoedgeSpec, Dim, FaceUseSpec, Sense, ShellKind, Side, SurfaceCarrier, TopologyEdit, TopologyView, TopologyViewExt};
 
 use crate::error::BooleanError;
 use crate::geo;
@@ -52,11 +49,7 @@ pub struct HealFixes {
 
 impl Default for HealFixes {
     fn default() -> Self {
-        Self {
-            weld: true,
-            orient: true,
-            close: true,
-        }
+        Self { weld: true, orient: true, close: true }
     }
 }
 
@@ -123,19 +116,12 @@ pub struct HealOutcome {
 impl HealOutcome {
     /// True if nothing was changed.
     pub fn is_empty(&self) -> bool {
-        self.raised.is_empty()
-            && self.merged.is_empty()
-            && self.reoriented.is_empty()
-            && self.closed.is_empty()
+        self.raised.is_empty() && self.merged.is_empty() && self.reoriented.is_empty() && self.closed.is_empty()
     }
 }
 
 fn skip(out: &mut HealOutcome, fix: &str, entities: Vec<EntityId>, reason: impl Into<String>) {
-    let s = HealSkip {
-        fix: fix.to_owned(),
-        entities,
-        reason: reason.into(),
-    };
+    let s = HealSkip { fix: fix.to_owned(), entities, reason: reason.into() };
     if !out.skipped.contains(&s) {
         out.skipped.push(s);
     }
@@ -145,9 +131,7 @@ fn check_tol(topo: &dyn TopologyEdit, o: &HealApply) -> Result<f64, BooleanError
     let max = topo.tolerance().linear_max;
     let tol = o.tol.unwrap_or(max);
     if !(tol.is_finite() && tol > 0.0 && tol <= max) {
-        return Err(BooleanError::Invalid(format!(
-            "heal tolerance {tol:e} is outside (0, linear_max = {max:e}]"
-        )));
+        return Err(BooleanError::Invalid(format!("heal tolerance {tol:e} is outside (0, linear_max = {max:e}]")));
     }
     Ok(tol)
 }
@@ -180,21 +164,12 @@ fn scope_volumes(view: &dyn TopologyView, entities: &Option<Vec<EntityId>>) -> V
         None => all,
         Some(list) => {
             let set: BTreeSet<EntityId> = list.iter().copied().collect();
-            all.into_iter()
-                .filter(|v| {
-                    set.contains(v) || view.volume_faces(*v).iter().any(|f| set.contains(f))
-                })
-                .collect()
+            all.into_iter().filter(|v| set.contains(v) || view.volume_faces(*v).iter().any(|f| set.contains(f))).collect()
         }
     }
 }
 
-fn raise(
-    topo: &mut dyn TopologyEdit,
-    cell: EntityId,
-    to: f64,
-    out: &mut HealOutcome,
-) -> Result<(), BooleanError> {
+fn raise(topo: &mut dyn TopologyEdit, cell: EntityId, to: f64, out: &mut HealOutcome) -> Result<(), BooleanError> {
     if topo.tolerance_of(cell) < to {
         topo.raise_tolerance(cell, to)?;
         out.raised.push(RaisedTolerance { cell, tol: to });
@@ -249,12 +224,8 @@ pub fn weld_gaps(
                 continue;
             }
             let rep = merge_check(&*topo, &scope, &[], &MergeOptions::default());
-            let mut pairs: Vec<_> = rep
-                .pairs
-                .iter()
-                .filter(|p| p.status == MergeStatus::Near && p.gap <= tol)
-                .map(|p| (p.a, p.b, p.gap))
-                .collect();
+            let mut pairs: Vec<_> =
+                rep.pairs.iter().filter(|p| p.status == MergeStatus::Near && p.gap <= tol).map(|p| (p.a, p.b, p.gap)).collect();
             pairs.sort_by_key(|x| (x.0, x.1));
             for (x, y, gap) in pairs {
                 // Cells coincide when `gap <= tol_x + tol_y`: half the gap each (rounded up).
@@ -262,15 +233,7 @@ pub fn weld_gaps(
                 raise(topo, x, to, out)?;
                 raise(topo, y, to, out)?;
             }
-            let r = merge(
-                topo,
-                &scope,
-                &[],
-                &MergeOptions {
-                    tol: None,
-                    kinds: MergeKinds::default(),
-                },
-            )?;
+            let r = merge(topo, &scope, &[], &MergeOptions { tol: None, kinds: MergeKinds::default() })?;
             // The surviving face keeps the larger tolerance: its boundary moved by the gap.
             for m in r.merged.iter().filter(|m| m.kind == MergeKind::Face) {
                 let to = (m.gap * (1.0 + 1e-9)).min(max);
@@ -288,15 +251,7 @@ pub fn weld_gaps(
     // Anything still near and within tol could not be merged (a conflict or an overlap).
     for f in near_gaps(&*topo, entities) {
         if f.entities.len() == 2 && f.value <= tol {
-            skip(
-                out,
-                "weld",
-                f.entities.clone(),
-                format!(
-                    "the gap {:e} could not be merged (see model.merge_check)",
-                    f.value
-                ),
-            );
+            skip(out, "weld", f.entities.clone(), format!("the gap {:e} could not be merged (see model.merge_check)", f.value));
         }
     }
     Ok(())
@@ -307,11 +262,7 @@ pub fn weld_gaps(
 ///
 /// # Errors
 /// As [`heal`].
-pub fn orient_volumes(
-    topo: &mut dyn TopologyEdit,
-    volumes: &[EntityId],
-    out: &mut HealOutcome,
-) -> Result<(), BooleanError> {
+pub fn orient_volumes(topo: &mut dyn TopologyEdit, volumes: &[EntityId], out: &mut HealOutcome) -> Result<(), BooleanError> {
     for &v in volumes {
         if !topo.is_alive(v) {
             continue;
@@ -327,15 +278,9 @@ pub fn orient_volumes(
             let uses = topo.face_uses_of(f);
             uses.len() == 1 && uses[0].volume == v && uses[0].sense == Sense::Forward
         });
-        let one_shell =
-            topo.shells(v).count() == 1 && topo.shell_kind(v, 0) == Some(ShellKind::Outer);
+        let one_shell = topo.shells(v).count() == 1 && topo.shell_kind(v, 0) == Some(ShellKind::Outer);
         if !alone || !one_shell {
-            skip(
-                out,
-                "orient",
-                vec![v],
-                "the volume has other shells, shares a face or uses one on its right: not re-oriented",
-            );
+            skip(out, "orient", vec![v], "the volume has other shells, shares a face or uses one on its right: not re-oriented");
             continue;
         }
         for &f in &faces {
@@ -345,14 +290,7 @@ pub fn orient_volumes(
             topo.reverse_face(f)?;
         }
         for &f in &faces {
-            topo.add_face_use(
-                v,
-                0,
-                FaceUseSpec {
-                    face: f,
-                    side: Side::Left,
-                },
-            )?;
+            topo.add_face_use(v, 0, FaceUseSpec { face: f, side: Side::Left })?;
         }
         out.reoriented.push(v);
     }
@@ -366,11 +304,7 @@ struct Rail {
 }
 
 fn free_face_use(view: &dyn TopologyView, e: EntityId) -> Option<(EntityId, Sense)> {
-    let uses: Vec<_> = view
-        .coboundary(e)
-        .iter()
-        .filter(|i| view.dim_of(i.cell) == Some(Dim::Face))
-        .collect();
+    let uses: Vec<_> = view.coboundary(e).iter().filter(|i| view.dim_of(i.cell) == Some(Dim::Face)).collect();
     match uses[..] {
         [u] if u.side != Side::Both => Some((u.cell, u.side.sense())),
         _ => None,
@@ -382,26 +316,17 @@ fn order_loop(view: &dyn TopologyView, edges: &[EntityId]) -> Result<Vec<Rail>, 
     let mut by_tail: BTreeMap<EntityId, Vec<(EntityId, Sense, EntityId)>> = BTreeMap::new();
     let mut degree: BTreeMap<EntityId, usize> = BTreeMap::new();
     for &e in edges {
-        let (_, existing) =
-            free_face_use(view, e).ok_or_else(|| format!("{e} is not a free edge"))?;
-        let (s, t) = view
-            .edge_ends(e)
-            .ok_or_else(|| format!("{e} has no end vertices"))?;
+        let (_, existing) = free_face_use(view, e).ok_or_else(|| format!("{e} is not a free edge"))?;
+        let (s, t) = view.edge_ends(e).ok_or_else(|| format!("{e} has no end vertices"))?;
         // The new face runs against the neighbour: reversed sense.
         let sense = existing.flip();
-        let (tail, head) = if sense == Sense::Forward {
-            (s, t)
-        } else {
-            (t, s)
-        };
+        let (tail, head) = if sense == Sense::Forward { (s, t) } else { (t, s) };
         by_tail.entry(tail).or_default().push((e, sense, head));
         *degree.entry(s).or_default() += 1;
         *degree.entry(t).or_default() += 1;
     }
     if degree.values().any(|&d| d != 2) {
-        return Err(
-            "the free edges branch or do not close (a vertex is not on exactly two)".into(),
-        );
+        return Err("the free edges branch or do not close (a vertex is not on exactly two)".into());
     }
     if by_tail.values().any(|v| v.len() != 1) {
         return Err("the free edges are not consistently oriented".into());
@@ -410,10 +335,7 @@ fn order_loop(view: &dyn TopologyView, edges: &[EntityId]) -> Result<Vec<Rail>, 
     let mut rails = Vec::new();
     let mut tail = first;
     loop {
-        let &(e, sense, head) = by_tail
-            .get(&tail)
-            .and_then(|v| v.first())
-            .ok_or("the free edges do not chain head to tail")?;
+        let &(e, sense, head) = by_tail.get(&tail).and_then(|v| v.first()).ok_or("the free edges do not chain head to tail")?;
         rails.push(Rail { edge: e, sense });
         tail = head;
         if tail == first {
@@ -468,11 +390,7 @@ fn loop_nested_in(a: &LoopCand, b: &LoopCand, tol: f64) -> bool {
     if a.normal.dot(b.normal) >= 0.0 {
         return false;
     }
-    if !a
-        .pts
-        .iter()
-        .all(|p| ((*p - b.c).dot(b.normal)).abs() <= tol)
-    {
+    if !a.pts.iter().all(|p| ((*p - b.c).dot(b.normal)).abs() <= tol) {
         return false;
     }
     // Project dropping the dominant normal component.
@@ -528,21 +446,9 @@ pub fn close_open_loops(
             }
         };
         // A lone face's whole boundary: closing it would make a pillow, not heal a hole.
-        let users: BTreeSet<EntityId> = edges
-            .iter()
-            .filter_map(|&e| free_face_use(&*topo, e).map(|u| u.0))
-            .collect();
-        if users.len() == 1
-            && users
-                .iter()
-                .all(|&f| topo.face_edges(f).len() == edges.len())
-        {
-            skip(
-                out,
-                "close",
-                edges.clone(),
-                "the loop is the whole boundary of a lone face (a sheet, not a hole)",
-            );
+        let users: BTreeSet<EntityId> = edges.iter().filter_map(|&e| free_face_use(&*topo, e).map(|u| u.0)).collect();
+        if users.len() == 1 && users.iter().all(|&f| topo.face_edges(f).len() == edges.len()) {
+            skip(out, "close", edges.clone(), "the loop is the whole boundary of a lone face (a sheet, not a hole)");
             continue;
         }
         // Sample the loop in traversal order.
@@ -550,11 +456,7 @@ pub fn close_open_loops(
         for r in &rails {
             for k in 0..8 {
                 let f = k as f64 / 8.0;
-                let f = if r.sense == Sense::Forward {
-                    f
-                } else {
-                    1.0 - f
-                };
+                let f = if r.sense == Sense::Forward { f } else { 1.0 - f };
                 if let Some(p) = geo::edge_sample(&*topo, r.edge, f) {
                     pts.push(p);
                 }
@@ -565,9 +467,7 @@ pub fn close_open_loops(
             continue;
         }
         let n = pts.len() as f64;
-        let c = pts.iter().fold(Vector3::new(0.0, 0.0, 0.0), |a, p| {
-            a + Vector3::new(p.x, p.y, p.z)
-        }) * (1.0 / n);
+        let c = pts.iter().fold(Vector3::new(0.0, 0.0, 0.0), |a, p| a + Vector3::new(p.x, p.y, p.z)) * (1.0 / n);
         let c = Point3::new(c.x, c.y, c.z);
         // Newell's area vector, about the centroid.
         let mut area = Vector3::new(0.0, 0.0, 0.0);
@@ -579,34 +479,21 @@ pub fn close_open_loops(
             skip(out, "close", edges.clone(), "the loop has no area");
             continue;
         };
-        let flat = pts
-            .iter()
-            .map(|p| ((*p - c).dot(normal)).abs())
-            .fold(0.0, f64::max);
+        let flat = pts.iter().map(|p| ((*p - c).dot(normal)).abs()).fold(0.0, f64::max);
         if flat > tol {
-            skip(
-                out,
-                "close",
-                edges.clone(),
-                format!("the loop is {flat:e} from a plane, above the tolerance {tol:e}"),
-            );
+            skip(out, "close", edges.clone(), format!("the loop is {flat:e} from a plane, above the tolerance {tol:e}"));
             continue;
         }
         // A planar sheet of several coplanar faces: the cap would lie on the sheet, a zero-volume
         // double cover. Skip when every face using a loop edge lies within tol of the cap plane.
         let coplanar = users.iter().all(|&f| {
-            topo.face_edges(f).iter().all(|&e| {
-                (0..=4).all(|k| {
-                    geo::edge_sample(&*topo, e, k as f64 / 4.0)
-                        .is_some_and(|p| ((p - c).dot(normal)).abs() <= tol)
-                })
-            })
+            topo.face_edges(f)
+                .iter()
+                .all(|&e| (0..=4).all(|k| geo::edge_sample(&*topo, e, k as f64 / 4.0).is_some_and(|p| ((p - c).dot(normal)).abs() <= tol)))
         });
         // A sheet's cap covers the sheet (its area vector opposes the faces' oriented normals); the
         // cap of a hole in a planar face covers the excluded region and agrees with them.
-        let overlaps = users.iter().any(|&f| {
-            geo::face_normal_near(&*topo, f, c).is_some_and(|(n, _, _)| n.dot(normal) < 0.0)
-        });
+        let overlaps = users.iter().any(|&f| geo::face_normal_near(&*topo, f, c).is_some_and(|(n, _, _)| n.dot(normal) < 0.0));
         if coplanar && overlaps {
             skip(
                 out,
@@ -616,13 +503,7 @@ pub fn close_open_loops(
             );
             continue;
         }
-        cands.push(LoopCand {
-            rails,
-            pts,
-            c,
-            normal,
-            flat,
-        });
+        cands.push(LoopCand { rails, pts, c, normal, flat });
     }
     // Group coplanar loops: a loop nested in a coplanar loop of opposing Newell normal is an
     // inner loop of that loop's cap (a hole in the missing planar face).
@@ -660,34 +541,15 @@ pub fn close_open_loops(
             continue;
         }
         let cd = &cands[i];
-        let inners: Vec<usize> = (0..n_c)
-            .filter(|&k| parent[k] == Some(i))
-            .collect();
+        let inners: Vec<usize> = (0..n_c).filter(|&k| parent[k] == Some(i)).collect();
         let frame = Frame::from_z(cd.c, cd.normal)?;
-        let surface = topo
-            .shapes_mut()?
-            .add_surface(SurfaceDef::Plane(Plane { frame }))?;
-        let specs = |k: usize| -> Vec<CoedgeSpec> {
-            cands[k]
-                .rails
-                .iter()
-                .map(|r| CoedgeSpec {
-                    edge: r.edge,
-                    sense: r.sense,
-                })
-                .collect()
-        };
+        let surface = topo.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame }))?;
+        let specs = |k: usize| -> Vec<CoedgeSpec> { cands[k].rails.iter().map(|r| CoedgeSpec { edge: r.edge, sense: r.sense }).collect() };
         let outer = specs(i);
         let inner_specs: Vec<Vec<CoedgeSpec>> = inners.iter().map(|&k| specs(k)).collect();
         let mut loops: Vec<&[CoedgeSpec]> = vec![&outer];
         loops.extend(inner_specs.iter().map(|v| v.as_slice()));
-        let face = topo.make_face(
-            &loops,
-            Some(SurfaceCarrier {
-                surface,
-                sense: Sense::Forward,
-            }),
-        )?;
+        let face = topo.make_face(&loops, Some(SurfaceCarrier { surface, sense: Sense::Forward }))?;
         topo.record_created(face)?;
         let mut all_edges: Vec<EntityId> = cd.rails.iter().map(|r| r.edge).collect();
         let mut flat = cd.flat;
@@ -695,11 +557,7 @@ pub fn close_open_loops(
             all_edges.extend(cands[k].rails.iter().map(|r| r.edge));
             flat = flat.max(cands[k].flat);
         }
-        out.closed.push(ClosedHole {
-            face,
-            edges: all_edges,
-            flatness: flat,
-        });
+        out.closed.push(ClosedHole { face, edges: all_edges, flatness: flat });
     }
     Ok(())
 }

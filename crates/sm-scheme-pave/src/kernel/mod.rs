@@ -7,6 +7,7 @@
 //! convex quads (greedy by quality plus blossom augmentation, edge splitting when no
 //! perfect matching exists); smart-Laplacian smoothing.
 
+use sm_fmath::FMath;
 mod cdt;
 mod clean;
 mod corner;
@@ -142,7 +143,10 @@ fn segments_touch(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
     if o1 != o2 && o3 != o4 && o1 != Sign::Zero && o2 != Sign::Zero && o3 != Sign::Zero && o4 != Sign::Zero {
         return true;
     }
-    (o1 == Sign::Zero && on(a, b, c)) || (o2 == Sign::Zero && on(a, b, d)) || (o3 == Sign::Zero && on(c, d, a)) || (o4 == Sign::Zero && on(c, d, b))
+    (o1 == Sign::Zero && on(a, b, c))
+        || (o2 == Sign::Zero && on(a, b, d))
+        || (o3 == Sign::Zero && on(c, d, a))
+        || (o4 == Sign::Zero && on(c, d, b))
 }
 
 /// Exact check that no two segments of the loops cross or touch, apart from the shared end
@@ -318,9 +322,9 @@ fn measured_scale(m: &QuadMesh2, metric: &dyn Fn([f64; 2]) -> [f64; 3], size: &d
             })
             .sum::<f64>()
             / 4.0;
-        log_sum += (edge / size(c)).ln();
+        log_sum += (edge / size(c)).fm_ln();
     }
-    let s = (log_sum / m.quads.len().max(1) as f64).exp();
+    let s = (log_sum / m.quads.len().max(1) as f64).fm_exp();
     if s.is_finite() { s } else { 1.0 }
 }
 
@@ -409,9 +413,9 @@ fn pave_with(
             let c = [0.25 * (p[0][0] + p[1][0] + p[2][0] + p[3][0]), 0.25 * (p[0][1] + p[1][1] + p[2][1] + p[3][1])];
             let m = space.met(c)?;
             let edge = (0..4).map(|k| m.len([p[(k + 1) % 4][0] - p[k][0], p[(k + 1) % 4][1] - p[k][1]])).sum::<f64>() / 4.0;
-            log_sum += (edge / probe.wanted(c)?).ln();
+            log_sum += (edge / probe.wanted(c)?).fm_ln();
         }
-        let scale = (log_sum / quads.len().max(1) as f64).exp();
+        let scale = (log_sum / quads.len().max(1) as f64).fm_exp();
         Ok(if scale.is_finite() { scale } else { 1.0 })
     };
     let finish_strip = |s: strip::Strip| -> Result<Solution, PaveError> {

@@ -9,10 +9,16 @@
 
 use crate::edit::TopologyEdit;
 use crate::error::TopoError;
-use crate::types::{CellFlags, CoedgeKey, CoedgeSpec, Coincidence, CurveCarrier, FaceCut, FaceUseSpec, InnerLoopAssign, OpId, Sense, ShellAssign, ShellKind, ShellSpec, Side, SurfaceCarrier};
+use crate::types::{
+    CellFlags, CoedgeKey, CoedgeSpec, Coincidence, CurveCarrier, FaceCut, FaceUseSpec, InnerLoopAssign, OpId, Sense, ShellAssign,
+    ShellKind, ShellSpec, Side, SurfaceCarrier,
+};
 use core::f64::consts::{FRAC_PI_2, TAU};
 use sm_core::{EntityId, Point3, Vector3};
-use sm_geom_api::{Circle, Cone, CurveDef, Cylinder, Frame, GeomError, Interval, Line, Line2, PCurve, Plane, Sphere, SurfaceDef, Torus, Uv};
+use sm_fmath::FMath;
+use sm_geom_api::{
+    Circle, Cone, CurveDef, Cylinder, Frame, GeomError, Interval, Line, Line2, PCurve, Plane, Sphere, SurfaceDef, Torus, Uv,
+};
 
 /// A fixture could not be built.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
@@ -27,7 +33,11 @@ pub enum FixtureError {
 
 /// Run `f` inside operation `op`: `begin_op`, then `f`, then `end_op` (or `abort_op` if `f`
 /// failed).
-pub fn with_op<E: TopologyEdit + ?Sized, T>(topo: &mut E, op: OpId, f: impl FnOnce(&mut E) -> Result<T, FixtureError>) -> Result<T, FixtureError> {
+pub fn with_op<E: TopologyEdit + ?Sized, T>(
+    topo: &mut E,
+    op: OpId,
+    f: impl FnOnce(&mut E) -> Result<T, FixtureError>,
+) -> Result<T, FixtureError> {
     topo.begin_op(op)?;
     match f(topo) {
         Ok(v) => {
@@ -89,7 +99,13 @@ fn arr<const N: usize>(v: Vec<EntityId>) -> Result<[EntityId; N], FixtureError> 
 
 /// `inward` builds a cavity: loops and plane normals point into the box (out of the solid around it).
 fn brick_parts<E: TopologyEdit + ?Sized>(topo: &mut E, min: Point3, size: [f64; 3], inward: bool) -> Result<BrickParts, FixtureError> {
-    let corner = |idx: usize| Point3::new(min.x + (idx & 1) as f64 * size[0], min.y + ((idx >> 1) & 1) as f64 * size[1], min.z + ((idx >> 2) & 1) as f64 * size[2]);
+    let corner = |idx: usize| {
+        Point3::new(
+            min.x + (idx & 1) as f64 * size[0],
+            min.y + ((idx >> 1) & 1) as f64 * size[1],
+            min.z + ((idx >> 2) & 1) as f64 * size[2],
+        )
+    };
     let vs: Vec<EntityId> = (0..8).map(|idx| topo.make_vertex(corner(idx))).collect::<Result<_, _>>()?;
     let vertices: [EntityId; 8] = arr(vs)?;
     // (start corner, end corner, axis)
@@ -114,7 +130,11 @@ fn brick_parts<E: TopologyEdit + ?Sized>(topo: &mut E, min: Point3, size: [f64; 
         let mut d = [0.0; 3];
         d[*axis] = 1.0;
         let curve = add_curve(topo, CurveDef::Line(Line::new(corner(*a), Vector3::new(d[0], d[1], d[2]))?))?;
-        edge_vec.push(topo.make_edge(vertices[*a], vertices[*b], Some(CurveCarrier { curve, range: Interval::new(0.0, size[*axis]), sense: Sense::Forward }))?);
+        edge_vec.push(topo.make_edge(
+            vertices[*a],
+            vertices[*b],
+            Some(CurveCarrier { curve, range: Interval::new(0.0, size[*axis]), sense: Sense::Forward }),
+        )?);
     }
     let edges: [EntityId; 12] = arr(edge_vec)?;
     let coedge = |a: usize, b: usize| -> CoedgeSpec {
@@ -168,7 +188,12 @@ pub fn merge_touching_bricks<E: TopologyEdit + ?Sized>(topo: &mut E, a: &BrickId
 }
 
 /// [`merge_touching_bricks`] with an op-level merge tolerance `max_gap` for the vertex merges.
-pub fn merge_touching_bricks_gap<E: TopologyEdit + ?Sized>(topo: &mut E, a: &BrickIds, b: &BrickIds, max_gap: Option<f64>) -> Result<(), FixtureError> {
+pub fn merge_touching_bricks_gap<E: TopologyEdit + ?Sized>(
+    topo: &mut E,
+    a: &BrickIds,
+    b: &BrickIds,
+    max_gap: Option<f64>,
+) -> Result<(), FixtureError> {
     for j in 0..2 {
         for k in 0..2 {
             topo.merge_vertices(a.vertices[1 + 2 * j + 4 * k], b.vertices[2 * j + 4 * k], max_gap)?;
@@ -235,7 +260,10 @@ pub fn webcut_brick<E: TopologyEdit + ?Sized>(topo: &mut E, b: &BrickIds, frac: 
         split_faces.push(topo.split_face(face, FaceCut::Chord { edge: chord }, InnerLoopAssign::None)?);
     }
     let split_faces: [[EntityId; 2]; 4] = split_faces.try_into().map_err(|_| FixtureError::Topo(TopoError::IdExhausted))?;
-    let plane = add_surface(topo, SurfaceDef::Plane(Plane { frame: Frame::from_z(Point3::new(b.min.x, b.min.y, z), Vector3::new(0.0, 0.0, 1.0))? }))?;
+    let plane = add_surface(
+        topo,
+        SurfaceDef::Plane(Plane { frame: Frame::from_z(Point3::new(b.min.x, b.min.y, z), Vector3::new(0.0, 0.0, 1.0))? }),
+    )?;
     let lp = [
         CoedgeSpec { edge: c_my, sense: Sense::Forward },
         CoedgeSpec { edge: c_px, sense: Sense::Forward },
@@ -283,11 +311,20 @@ pub fn cylinder<E: TopologyEdit + ?Sized>(topo: &mut E, r: f64, h: f64) -> Resul
     let e_bot = topo.make_edge(vb, vb, Some(CurveCarrier { curve: cb, range: full, sense: Sense::Forward }))?;
     let e_top = topo.make_edge(vt, vt, Some(CurveCarrier { curve: ct, range: full, sense: Sense::Forward }))?;
     let e_seam = topo.make_edge(vb, vt, Some(CurveCarrier { curve: cs, range: Interval::new(0.0, h), sense: Sense::Forward }))?;
-    let s_bot = add_surface(topo, SurfaceDef::Plane(Plane { frame: Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, -1.0), x)? }))?;
+    let s_bot = add_surface(
+        topo,
+        SurfaceDef::Plane(Plane { frame: Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, -1.0), x)? }),
+    )?;
     let s_top = add_surface(topo, SurfaceDef::Plane(Plane { frame: top_frame }))?;
     let s_lat = add_surface(topo, SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), r)?))?;
-    let f_bot = topo.make_face(&[&[CoedgeSpec { edge: e_bot, sense: Sense::Reversed }]], Some(SurfaceCarrier { surface: s_bot, sense: Sense::Forward }))?;
-    let f_top = topo.make_face(&[&[CoedgeSpec { edge: e_top, sense: Sense::Forward }]], Some(SurfaceCarrier { surface: s_top, sense: Sense::Forward }))?;
+    let f_bot = topo.make_face(
+        &[&[CoedgeSpec { edge: e_bot, sense: Sense::Reversed }]],
+        Some(SurfaceCarrier { surface: s_bot, sense: Sense::Forward }),
+    )?;
+    let f_top = topo.make_face(
+        &[&[CoedgeSpec { edge: e_top, sense: Sense::Forward }]],
+        Some(SurfaceCarrier { surface: s_top, sense: Sense::Forward }),
+    )?;
     let lateral = [
         CoedgeSpec { edge: e_bot, sense: Sense::Forward },
         CoedgeSpec { edge: e_seam, sense: Sense::Forward },
@@ -295,7 +332,9 @@ pub fn cylinder<E: TopologyEdit + ?Sized>(topo: &mut E, r: f64, h: f64) -> Resul
         CoedgeSpec { edge: e_seam, sense: Sense::Reversed },
     ];
     let f_lat = topo.make_face(&[&lateral], Some(SurfaceCarrier { surface: s_lat, sense: Sense::Forward }))?;
-    let line2 = |origin: (f64, f64), dir: (f64, f64), range: Interval| PCurve::Line2(Line2 { origin: Uv::new(origin.0, origin.1), dir: Uv::new(dir.0, dir.1), range });
+    let line2 = |origin: (f64, f64), dir: (f64, f64), range: Interval| {
+        PCurve::Line2(Line2 { origin: Uv::new(origin.0, origin.1), dir: Uv::new(dir.0, dir.1), range })
+    };
     let key = |edge, side| CoedgeKey { face: f_lat, edge, side };
     topo.set_pcurve(key(e_bot, Side::Left), Some(line2((0.0, 0.0), (1.0, 0.0), full)))?;
     topo.set_pcurve(key(e_seam, Side::Left), Some(line2((TAU, 0.0), (0.0, 1.0), Interval::new(0.0, h))))?;
@@ -304,7 +343,14 @@ pub fn cylinder<E: TopologyEdit + ?Sized>(topo: &mut E, r: f64, h: f64) -> Resul
     let uses = [f_bot, f_top, f_lat].map(|face| FaceUseSpec { face, side: Side::Left });
     let volume = topo.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &uses }])?;
     let body = topo.make_body(&[volume])?;
-    Ok(CylinderIds { vertices: [vb, vt], edges: [e_bot, e_top, e_seam], faces: [f_bot, f_top, f_lat], volume, body, lateral_surface: s_lat })
+    Ok(CylinderIds {
+        vertices: [vb, vt],
+        edges: [e_bot, e_top, e_seam],
+        faces: [f_bot, f_top, f_lat],
+        volume,
+        body,
+        lateral_surface: s_lat,
+    })
 }
 
 /// Ids of the sphere fixture.
@@ -342,7 +388,8 @@ fn sphere_face<E: TopologyEdit + ?Sized>(topo: &mut E, r: f64) -> Result<([Entit
     let vn = topo.make_vertex(Point3::new(0.0, 0.0, r))?;
     let frame = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, -1.0, 0.0), Vector3::new(1.0, 0.0, 0.0))?;
     let meridian = add_curve(topo, CurveDef::Circle(Circle::new(frame, r)?))?;
-    let seam = topo.make_edge(vs, vn, Some(CurveCarrier { curve: meridian, range: Interval::new(-FRAC_PI_2, FRAC_PI_2), sense: Sense::Forward }))?;
+    let seam =
+        topo.make_edge(vs, vn, Some(CurveCarrier { curve: meridian, range: Interval::new(-FRAC_PI_2, FRAC_PI_2), sense: Sense::Forward }))?;
     let pole_s = topo.make_edge(vs, vs, None)?;
     let pole_n = topo.make_edge(vn, vn, None)?;
     topo.set_flags(pole_s, CellFlags::DEGENERATE)?;
@@ -355,7 +402,9 @@ fn sphere_face<E: TopologyEdit + ?Sized>(topo: &mut E, r: f64) -> Result<([Entit
         CoedgeSpec { edge: seam, sense: Sense::Reversed },
     ];
     let face = topo.make_face(&[&lp], Some(SurfaceCarrier { surface, sense: Sense::Forward }))?;
-    let line2 = |origin: (f64, f64), dir: (f64, f64), range: Interval| PCurve::Line2(Line2 { origin: Uv::new(origin.0, origin.1), dir: Uv::new(dir.0, dir.1), range });
+    let line2 = |origin: (f64, f64), dir: (f64, f64), range: Interval| {
+        PCurve::Line2(Line2 { origin: Uv::new(origin.0, origin.1), dir: Uv::new(dir.0, dir.1), range })
+    };
     let key = |edge, side| CoedgeKey { face, edge, side };
     topo.set_pcurve(key(pole_s, Side::Left), Some(line2((0.0, -FRAC_PI_2), (1.0, 0.0), Interval::new(0.0, TAU))))?;
     topo.set_pcurve(key(seam, Side::Left), Some(line2((TAU, 0.0), (0.0, 1.0), Interval::new(-FRAC_PI_2, FRAC_PI_2))))?;
@@ -390,13 +439,18 @@ pub fn brick_with_baffle<E: TopologyEdit + ?Sized>(topo: &mut E) -> Result<(Bric
     }
     let es: [EntityId; 4] = arr(ev)?;
     let l: Vec<CoedgeSpec> = es.iter().map(|&edge| CoedgeSpec { edge, sense: Sense::Forward }).collect();
-    let surface = add_surface(topo, SurfaceDef::Plane(Plane { frame: Frame::from_z(Point3::new(0.5, 0.25, 0.25), Vector3::new(1.0, 0.0, 0.0))? }))?;
+    let surface =
+        add_surface(topo, SurfaceDef::Plane(Plane { frame: Frame::from_z(Point3::new(0.5, 0.25, 0.25), Vector3::new(1.0, 0.0, 0.0))? }))?;
     let face = topo.make_face(&[&l], Some(SurfaceCarrier { surface, sense: Sense::Forward }))?;
     let outer: Vec<FaceUseSpec> = p.faces.iter().map(|&face| FaceUseSpec { face, side: Side::Left }).collect();
     let baffle = [FaceUseSpec { face, side: Side::Both }];
-    let volume = topo.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &outer }, ShellSpec { kind: ShellKind::Internal, uses: &baffle }])?;
+    let volume =
+        topo.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &outer }, ShellSpec { kind: ShellKind::Internal, uses: &baffle }])?;
     let body = topo.make_body(&[volume])?;
-    Ok((BrickIds { min, size: [1.0; 3], vertices: p.vertices, edges: p.edges, faces: p.faces, volume, body }, BaffleIds { vertices: vs, edges: es, face }))
+    Ok((
+        BrickIds { min, size: [1.0; 3], vertices: p.vertices, edges: p.edges, faces: p.faces, volume, body },
+        BaffleIds { vertices: vs, edges: es, face },
+    ))
 }
 
 /// Ids of the fin added by [`brick_with_fin`].
@@ -460,7 +514,10 @@ pub fn torus<E: TopologyEdit + ?Sized>(topo: &mut E, major: f64, minor: f64) -> 
     let x = Vector3::new(1.0, 0.0, 0.0);
     let c_u = add_curve(topo, CurveDef::Circle(Circle::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), major + minor)?))?;
     // Meridian circle: x = R + r cos v, z = r sin v (normal -y so the angle runs from +x to +z).
-    let c_v = add_curve(topo, CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(major, 0.0, 0.0), Vector3::new(0.0, -1.0, 0.0), x)?, minor)?))?;
+    let c_v = add_curve(
+        topo,
+        CurveDef::Circle(Circle::new(Frame::from_zx(Point3::new(major, 0.0, 0.0), Vector3::new(0.0, -1.0, 0.0), x)?, minor)?),
+    )?;
     let full = Interval::new(0.0, TAU);
     let e_u = topo.make_edge(v, v, Some(CurveCarrier { curve: c_u, range: full, sense: Sense::Forward }))?;
     let e_v = topo.make_edge(v, v, Some(CurveCarrier { curve: c_v, range: full, sense: Sense::Forward }))?;
@@ -472,7 +529,9 @@ pub fn torus<E: TopologyEdit + ?Sized>(topo: &mut E, major: f64, minor: f64) -> 
         CoedgeSpec { edge: e_v, sense: Sense::Reversed },
     ];
     let face = topo.make_face(&[&lp], Some(SurfaceCarrier { surface, sense: Sense::Forward }))?;
-    let line2 = |origin: (f64, f64), dir: (f64, f64)| PCurve::Line2(Line2 { origin: Uv::new(origin.0, origin.1), dir: Uv::new(dir.0, dir.1), range: full });
+    let line2 = |origin: (f64, f64), dir: (f64, f64)| {
+        PCurve::Line2(Line2 { origin: Uv::new(origin.0, origin.1), dir: Uv::new(dir.0, dir.1), range: full })
+    };
     let key = |edge, side| CoedgeKey { face, edge, side };
     topo.set_pcurve(key(e_u, Side::Left), Some(line2((0.0, 0.0), (1.0, 0.0))))?;
     topo.set_pcurve(key(e_v, Side::Left), Some(line2((TAU, 0.0), (0.0, 1.0))))?;
@@ -508,8 +567,8 @@ pub struct ConeIds {
 /// toward the base), so `u` runs clockwise seen from `+z` and the base circle edge runs with
 /// `u`.
 pub fn cone<E: TopologyEdit + ?Sized>(topo: &mut E, r: f64, h: f64) -> Result<ConeIds, FixtureError> {
-    let slant = r.hypot(h);
-    let half_angle = r.atan2(h);
+    let slant = r.fm_hypot(h);
+    let half_angle = r.fm_atan2(h);
     let origin = Point3::new(0.0, 0.0, 0.0);
     let down = Vector3::new(0.0, 0.0, -1.0);
     let x = Vector3::new(1.0, 0.0, 0.0);
@@ -521,7 +580,8 @@ pub fn cone<E: TopologyEdit + ?Sized>(topo: &mut E, r: f64, h: f64) -> Result<Co
     let generator = add_curve(topo, CurveDef::Line(Line::new(Point3::new(r, 0.0, 0.0), Vector3::new(-r / slant, 0.0, h / slant))?))?;
     let full = Interval::new(0.0, TAU);
     let e_base = topo.make_edge(vb, vb, Some(CurveCarrier { curve: base, range: full, sense: Sense::Forward }))?;
-    let e_seam = topo.make_edge(vb, va, Some(CurveCarrier { curve: generator, range: Interval::new(0.0, slant), sense: Sense::Forward }))?;
+    let e_seam =
+        topo.make_edge(vb, va, Some(CurveCarrier { curve: generator, range: Interval::new(0.0, slant), sense: Sense::Forward }))?;
     let e_apex = topo.make_edge(va, va, None)?;
     topo.set_flags(e_apex, CellFlags::DEGENERATE)?;
     let s_lat = add_surface(topo, SurfaceDef::Cone(cone))?;
@@ -533,14 +593,19 @@ pub fn cone<E: TopologyEdit + ?Sized>(topo: &mut E, r: f64, h: f64) -> Result<Co
         CoedgeSpec { edge: e_seam, sense: Sense::Forward },
     ];
     let f_lat = topo.make_face(&[&lateral], Some(SurfaceCarrier { surface: s_lat, sense: Sense::Forward }))?;
-    let line2 = |origin: (f64, f64), dir: (f64, f64), range: Interval| PCurve::Line2(Line2 { origin: Uv::new(origin.0, origin.1), dir: Uv::new(dir.0, dir.1), range });
+    let line2 = |origin: (f64, f64), dir: (f64, f64), range: Interval| {
+        PCurve::Line2(Line2 { origin: Uv::new(origin.0, origin.1), dir: Uv::new(dir.0, dir.1), range })
+    };
     let key = |edge, side| CoedgeKey { face: f_lat, edge, side };
     topo.set_pcurve(key(e_apex, Side::Left), Some(line2((0.0, cone.apex_v()), (1.0, 0.0), full)))?;
     topo.set_pcurve(key(e_seam, Side::Right), Some(line2((TAU, 0.0), (0.0, -1.0), Interval::new(0.0, slant))))?;
     topo.set_pcurve(key(e_base, Side::Right), Some(line2((0.0, 0.0), (1.0, 0.0), full)))?;
     topo.set_pcurve(key(e_seam, Side::Left), Some(line2((0.0, 0.0), (0.0, -1.0), Interval::new(0.0, slant))))?;
     let s_disc = add_surface(topo, SurfaceDef::Plane(Plane { frame: Frame::from_zx(origin, down, x)? }))?;
-    let f_disc = topo.make_face(&[&[CoedgeSpec { edge: e_base, sense: Sense::Forward }]], Some(SurfaceCarrier { surface: s_disc, sense: Sense::Forward }))?;
+    let f_disc = topo.make_face(
+        &[&[CoedgeSpec { edge: e_base, sense: Sense::Forward }]],
+        Some(SurfaceCarrier { surface: s_disc, sense: Sense::Forward }),
+    )?;
     let uses = [f_lat, f_disc].map(|face| FaceUseSpec { face, side: Side::Left });
     let volume = topo.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &uses }])?;
     let body = topo.make_body(&[volume])?;
@@ -561,12 +626,19 @@ pub struct VoidBrickIds {
 /// volume with an `Outer` shell (ring 0) and a `Void` shell (ring 1), 16 vertices, 24 edges, 12
 /// faces. Euler characteristic 4, volume `prod(size) - prod(void_size)`, area the sum of both
 /// boxes' surface areas. The cavity must lie strictly inside the brick (not checked).
-pub fn brick_with_void<E: TopologyEdit + ?Sized>(topo: &mut E, min: Point3, size: [f64; 3], void_min: Point3, void_size: [f64; 3]) -> Result<VoidBrickIds, FixtureError> {
+pub fn brick_with_void<E: TopologyEdit + ?Sized>(
+    topo: &mut E,
+    min: Point3,
+    size: [f64; 3],
+    void_min: Point3,
+    void_size: [f64; 3],
+) -> Result<VoidBrickIds, FixtureError> {
     let o = brick_parts(topo, min, size, false)?;
     let c = brick_parts(topo, void_min, void_size, true)?;
     let outer_uses: Vec<FaceUseSpec> = o.faces.iter().map(|&face| FaceUseSpec { face, side: Side::Left }).collect();
     let void_uses: Vec<FaceUseSpec> = c.faces.iter().map(|&face| FaceUseSpec { face, side: Side::Left }).collect();
-    let volume = topo.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &outer_uses }, ShellSpec { kind: ShellKind::Void, uses: &void_uses }])?;
+    let volume = topo
+        .make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &outer_uses }, ShellSpec { kind: ShellKind::Void, uses: &void_uses }])?;
     let body = topo.make_body(&[volume])?;
     Ok(VoidBrickIds {
         outer: BrickIds { min, size, vertices: o.vertices, edges: o.edges, faces: o.faces, volume, body },

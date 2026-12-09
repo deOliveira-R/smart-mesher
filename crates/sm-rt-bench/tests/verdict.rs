@@ -5,7 +5,17 @@ use sm_rt_bench::report::{self, Sign, is_polyhedral, render, render_sessions, ve
 use sm_rt_bench::result::{AgreementSummary, Env, ResultFile, Row, Stat};
 
 fn env(day: &str, os: &str, arch: &str, virt: &str, governor: &str) -> Env {
-    Env { cpu_model: "CPU A".into(), governor: governor.into(), ncpu: 16, os: os.into(), arch: arch.into(), date_utc: format!("{day}T10:00:00Z"), machine_id: "m1".into(), virt: virt.into(), virt_source: "systemd-detect-virt".into() }
+    Env {
+        cpu_model: "CPU A".into(),
+        governor: governor.into(),
+        ncpu: 16,
+        os: os.into(),
+        arch: arch.into(),
+        date_utc: format!("{day}T10:00:00Z"),
+        machine_id: "m1".into(),
+        virt: virt.into(),
+        virt_source: "systemd-detect-virt".into(),
+    }
 }
 
 fn bare(day: &str) -> Env {
@@ -294,7 +304,9 @@ fn report_sessions_is_wired_to_the_aggregator() {
     let err = main_with(&a(&["report", "--sessions", &dirs[..2].join(",")])).unwrap_err().to_string();
     assert!(err.contains("exactly 3 sessions"), "{err}");
     std::fs::create_dir_all(root.join("empty")).unwrap();
-    let err = main_with(&a(&["report", "--sessions", &format!("{},{},{}", dirs[0], dirs[1], root.join("empty").display())])).unwrap_err().to_string();
+    let err = main_with(&a(&["report", "--sessions", &format!("{},{},{}", dirs[0], dirs[1], root.join("empty").display())]))
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("holds no result files"), "{err}");
 }
 
@@ -303,7 +315,12 @@ fn report_sessions_is_wired_to_the_aggregator() {
 #[test]
 fn a_duplicate_row_at_one_thread_count_is_ignored_after_the_first() {
     let e = bare("2026-11-10");
-    let base = [r("smrt", "analytic", "w-fire", 1, 200.0, 20.0), r("smrt", "analytic", "w-fire", 16, 3000.0, 20.0), r("dagmc-dd", "surface", "w-fire", 1, 100.0, 10.0), r("dagmc-dd", "surface", "w-fire", 16, 1000.0, 10.0)];
+    let base = [
+        r("smrt", "analytic", "w-fire", 1, 200.0, 20.0),
+        r("smrt", "analytic", "w-fire", 16, 3000.0, 20.0),
+        r("dagmc-dd", "surface", "w-fire", 1, 100.0, 10.0),
+        r("dagmc-dd", "surface", "w-fire", 16, 1000.0, 10.0),
+    ];
     let plain = file("P1", &e, &base);
     let mut dup = base.to_vec();
     dup.insert(1, r("smrt", "analytic", "w-fire", 1, 1.0, 20.0)); // would be a loss if it counted
@@ -323,7 +340,12 @@ fn l3_fire_rows_are_outside_the_verdict() {
     let want = verdicts(&base, "dagmc-dd").unwrap();
     let mut bad = r("smrt", "jump", "w-fire", 1, 1e12, 1.0);
     bad.failed = 3;
-    let extra = vec![bad, r("smrt", "jump", "w-fire", 16, 1e12, 1.0), r("smrt", "walk", "w-fire-locate", 1, 1e12, 1.0), r("smrt", "walk", "w-fire-locate", 16, 1e12, 1.0)];
+    let extra = vec![
+        bad,
+        r("smrt", "jump", "w-fire", 16, 1e12, 1.0),
+        r("smrt", "walk", "w-fire-locate", 1, 1e12, 1.0),
+        r("smrt", "walk", "w-fire-locate", 16, 1e12, 1.0),
+    ];
     assert!(extra.iter().all(|x| is_l3(&row(x))));
     assert!(is_l3(&row(&r("smrt", "walk", "w-flight", 1, 1.0, 1.0))), "the mesh_flight walk row is on the tets: L3");
     let mut plain = row(&r("smrt", "jump", "w-fire", 1, 1.0, 1.0));

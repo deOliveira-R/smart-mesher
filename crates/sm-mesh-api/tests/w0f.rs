@@ -11,7 +11,12 @@ use sm_mesh_api::*;
 /// the second cell's signed use of the shared face (provisional).
 fn two_hex_builder() -> (ReferenceBuilder, SignedFace) {
     let mut b = ReferenceBuilder::new();
-    let pts = |dx: f64| -> Vec<Point3> { [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]].iter().map(|p| Point3::new(p[0] + dx, p[1], p[2])).collect() };
+    let pts = |dx: f64| -> Vec<Point3> {
+        [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]]
+            .iter()
+            .map(|p| Point3::new(p[0] + dx, p[1], p[2]))
+            .collect()
+    };
     let mut vs = Vec::new();
     for (i, p) in pts(0.0).into_iter().chain(pts(1.0).into_iter().filter(|p| p.x > 1.5)).enumerate() {
         let v = b.add_vertex(p).unwrap();
@@ -104,7 +109,15 @@ fn edit_side_sets_labels_and_hashes() {
     assert!(MeshEdit::add_set(&mut m, "x", SetMembers::Sides(vec![SignedFace::new(bnd, Side::Right)]), &mut alloc).is_err());
     assert_eq!(alloc.state().collect::<Vec<_>>(), before);
     // Unsorted: rejected.
-    assert!(MeshEdit::add_set(&mut m, "x", SetMembers::Sides(vec![SignedFace::new(f, Side::Right), SignedFace::new(f, Side::Left)]), &mut alloc).is_err());
+    assert!(
+        MeshEdit::add_set(
+            &mut m,
+            "x",
+            SetMembers::Sides(vec![SignedFace::new(f, Side::Right), SignedFace::new(f, Side::Left)]),
+            &mut alloc
+        )
+        .is_err()
+    );
     MeshEdit::add_set(&mut m, "s", SetMembers::Sides(vec![SignedFace::new(bnd, Side::Left)]), &mut alloc).unwrap();
     let h1 = topology_hash(&m);
     assert_ne!(h0, h1);

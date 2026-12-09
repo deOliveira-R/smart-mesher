@@ -39,7 +39,12 @@ pub const REQUIRED_PINS: [(&str, &str); 7] = [
 
 /// Parse `KEY=VALUE` lines (`#` comments and blank lines ignored).
 pub fn parse_pins(text: &str) -> BTreeMap<String, String> {
-    text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).collect()
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        .collect()
 }
 
 /// Problems of a Dockerfile text: a `FROM` without `@sha256:` or with `:latest`, an `ADD`/`curl`
@@ -67,7 +72,11 @@ pub fn lint_dockerfile(text: &str) -> Vec<String> {
 
 /// The default of `ARG key=default` in a Dockerfile text (`None` when absent or without default).
 pub fn arg_default(text: &str, key: &str) -> Option<String> {
-    text.lines().map(str::trim).filter_map(|l| l.strip_prefix("ARG ")).find_map(|a| a.trim().strip_prefix(key)?.strip_prefix('=')).map(|v| v.trim().to_string())
+    text.lines()
+        .map(str::trim)
+        .filter_map(|l| l.strip_prefix("ARG "))
+        .find_map(|a| a.trim().strip_prefix(key)?.strip_prefix('='))
+        .map(|v| v.trim().to_string())
 }
 
 /// True when the Dockerfile declares `ARG key` (with or without a default).
@@ -148,7 +157,8 @@ impl Platform {
     /// # Errors
     /// [`BenchError::Unavailable`] on an architecture the images are not built for.
     pub fn host() -> Result<Self> {
-        Self::of_arch(std::env::consts::ARCH).ok_or_else(|| BenchError::Unavailable(format!("no linux image platform for architecture {}", std::env::consts::ARCH)))
+        Self::of_arch(std::env::consts::ARCH)
+            .ok_or_else(|| BenchError::Unavailable(format!("no linux image platform for architecture {}", std::env::consts::ARCH)))
     }
 }
 
@@ -158,7 +168,14 @@ impl Platform {
 /// # Errors
 /// The refusal message.
 pub fn check_image_platform(image: &str, image_platform: &str, host: Platform) -> core::result::Result<(), String> {
-    if image_platform == host.docker { Ok(()) } else { Err(format!("{image} is {image_platform} but this host runs {}: mixed-architecture runs are refused (rebuild with `smrt-bench docker-check`)", host.docker)) }
+    if image_platform == host.docker {
+        Ok(())
+    } else {
+        Err(format!(
+            "{image} is {image_platform} but this host runs {}: mixed-architecture runs are refused (rebuild with `smrt-bench docker-check`)",
+            host.docker
+        ))
+    }
 }
 
 /// Refuse more threads than the Docker VM has CPUs; returns the CPU limit to pass (`--cpus`).
@@ -167,7 +184,13 @@ pub fn check_image_platform(image: &str, image_platform: &str, host: Platform) -
 /// The refusal message.
 pub fn check_cpus(threads: &[usize], vm_ncpu: usize) -> core::result::Result<usize, String> {
     let want = threads.iter().copied().max().unwrap_or(1).max(1);
-    if want > vm_ncpu { Err(format!("--threads asks for {want} CPUs but the Docker VM has {vm_ncpu} (raise it in Docker Desktop settings, or lower --threads); not clamped")) } else { Ok(want) }
+    if want > vm_ncpu {
+        Err(format!(
+            "--threads asks for {want} CPUs but the Docker VM has {vm_ncpu} (raise it in Docker Desktop settings, or lower --threads); not clamped"
+        ))
+    } else {
+        Ok(want)
+    }
 }
 
 /// The conda lock a build of image `key` (`dagmc-moab`, ...) on `platform` would use.
@@ -191,7 +214,9 @@ pub fn select_lock(root: &Path, key: &str, platform: Platform) -> LockChoice {
     if root.join("docker/locks").join(&file).is_file() {
         LockChoice::Use { file }
     } else {
-        LockChoice::Missing { note: format!("no lock for {}: will solve and write one (`smrt-bench docker-lock {key}` after the build)", platform.docker) }
+        LockChoice::Missing {
+            note: format!("no lock for {}: will solve and write one (`smrt-bench docker-lock {key}` after the build)", platform.docker),
+        }
     }
 }
 
@@ -207,8 +232,16 @@ fn has_conda(name: &str) -> bool {
 
 /// The `docker build` argument vector (without the program name) for an image: explicit
 /// `--platform`, the pins its Dockerfile declares, the lock of this platform when there is one.
-pub fn build_args(root: &Path, name: &str, rel: &str, dockerfile: &str, pins: &BTreeMap<String, String>, platform: Platform) -> (Vec<String>, Option<LockChoice>) {
-    let mut a: Vec<String> = ["build", "-q", "--platform", platform.docker, "-t", name, "-f", rel].iter().map(|s| (*s).to_string()).collect();
+pub fn build_args(
+    root: &Path,
+    name: &str,
+    rel: &str,
+    dockerfile: &str,
+    pins: &BTreeMap<String, String>,
+    platform: Platform,
+) -> (Vec<String>, Option<LockChoice>) {
+    let mut a: Vec<String> =
+        ["build", "-q", "--platform", platform.docker, "-t", name, "-f", rel].iter().map(|s| (*s).to_string()).collect();
     for (k, v) in pins.iter().filter(|(k, _)| declares_arg(dockerfile, k)) {
         a.push("--build-arg".into());
         a.push(format!("{k}={v}"));
@@ -250,7 +283,12 @@ pub enum ImageStatus {
 }
 
 fn docker_ok(args: &[&str]) -> Option<String> {
-    std::process::Command::new("docker").args(args).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    std::process::Command::new("docker")
+        .args(args)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
 /// Run `docker-check`: lint, pins, then build each image on the host platform (D acceptance,
@@ -264,16 +302,21 @@ pub fn docker_check(root: &Path) -> Result<Vec<(String, ImageStatus)>> {
     let lint = lint_all(root)?;
     let platform = Platform::host()?;
     let mut out = Vec::new();
-    let unset: Vec<String> = pins.iter().filter(|(k, v)| k.ends_with("_DIGEST") && (v.as_str() == "UNSET" || v.is_empty())).map(|(k, _)| k.clone()).collect();
+    let unset: Vec<String> =
+        pins.iter().filter(|(k, v)| k.ends_with("_DIGEST") && (v.as_str() == "UNSET" || v.is_empty())).map(|(k, _)| k.clone()).collect();
     // Probed only once lint and pins pass: an unpinned tree never touches Docker.
     let mut docker: Option<bool> = None;
     for (name, rel) in IMAGES {
-        let mine: Vec<String> = lint.iter().filter(|m| m.starts_with(name) || m.starts_with(rel) || m.starts_with("docker/pins.env")).cloned().collect();
+        let mine: Vec<String> =
+            lint.iter().filter(|m| m.starts_with(name) || m.starts_with(rel) || m.starts_with("docker/pins.env")).cloned().collect();
         let driver = if name.contains("xdg") { "drivers/xdg" } else { "drivers/dagmc" };
         let status = if !mine.is_empty() {
             ImageStatus::LintFailed(mine)
         } else if !root.join(driver).join(if name.contains("xdg") { "xdg_driver.cpp" } else { "dagmc_driver.cpp" }).is_file() {
-            ImageStatus::NoDriver(format!("`COPY {driver}/ /bench/` in {rel} would fail: {driver}/{} does not exist", if name.contains("xdg") { "xdg_driver.cpp" } else { "dagmc_driver.cpp" }))
+            ImageStatus::NoDriver(format!(
+                "`COPY {driver}/ /bench/` in {rel} would fail: {driver}/{} does not exist",
+                if name.contains("xdg") { "xdg_driver.cpp" } else { "dagmc_driver.cpp" }
+            ))
         } else if !unset.is_empty() {
             ImageStatus::Unpinned(unset.clone())
         } else if !*docker.get_or_insert_with(|| docker_ok(&["version"]).is_some()) {
@@ -341,7 +384,11 @@ fn build_image(root: &Path, name: &str, rel: &str, pins: &BTreeMap<String, Strin
             // The last line is a pointer to the build dashboard; the cause is in the error lines.
             let text = String::from_utf8_lossy(&o.stderr).to_string();
             let errors: Vec<&str> = text.lines().filter(|l| l.to_ascii_lowercase().contains("error")).collect();
-            let why = if errors.is_empty() { text.lines().last().unwrap_or("").to_string() } else { errors[errors.len().saturating_sub(2)..].join(" | ") };
+            let why = if errors.is_empty() {
+                text.lines().last().unwrap_or("").to_string()
+            } else {
+                errors[errors.len().saturating_sub(2)..].join(" | ")
+            };
             ImageStatus::Failed(format!("`{shown}` failed: {why}"))
         }
         Err(e) => ImageStatus::Failed(format!("{shown}: {e}")),
@@ -390,7 +437,11 @@ pub fn identity_from(inspect: &str, dump: &str) -> Result<ImageIdentity> {
     let sec = parse_dump(dump);
     let get = |k: &str| sec.get(k).map_or("", String::as_str);
     let versions = get("versions.txt");
-    let moab = versions.lines().find_map(|l| l.strip_prefix("moab=")).map(|v| v.split('=').next().unwrap_or("").trim().to_string()).unwrap_or_default();
+    let moab = versions
+        .lines()
+        .find_map(|l| l.strip_prefix("moab="))
+        .map(|v| v.split('=').next().unwrap_or("").trim().to_string())
+        .unwrap_or_default();
     Ok(ImageIdentity {
         image_id: id.to_string(),
         repo_digest: repo.split(',').next().unwrap_or("").to_string(),
@@ -409,9 +460,11 @@ pub fn identity_from(inspect: &str, dump: &str) -> Result<ImageIdentity> {
 /// [`BenchError::Unavailable`] when Docker or the image does not answer. An image built before the
 /// identity files existed yields an identity with id and platform only.
 pub fn image_identity(image: &str) -> Result<ImageIdentity> {
-    let inspect = docker_ok(&["image", "inspect", "--format", "{{.Id}}|{{.Os}}/{{.Architecture}}|{{join .RepoDigests \",\"}}", image]).ok_or_else(|| BenchError::Unavailable(format!("`docker image inspect {image}` failed")))?;
+    let inspect = docker_ok(&["image", "inspect", "--format", "{{.Id}}|{{.Os}}/{{.Architecture}}|{{join .RepoDigests \",\"}}", image])
+        .ok_or_else(|| BenchError::Unavailable(format!("`docker image inspect {image}` failed")))?;
     let script = "for f in base-index-digest.txt source-commits.txt conda-explicit.txt versions.txt; do echo \"=== $f\"; cat /bench/$f 2>/dev/null || true; done";
-    let dump = docker_ok(&["run", "--rm", "--entrypoint", "sh", image, "-c", script]).ok_or_else(|| BenchError::Unavailable(format!("`docker run --rm --entrypoint sh {image} -c '{script}'` failed")))?;
+    let dump = docker_ok(&["run", "--rm", "--entrypoint", "sh", image, "-c", script])
+        .ok_or_else(|| BenchError::Unavailable(format!("`docker run --rm --entrypoint sh {image} -c '{script}'` failed")))?;
     identity_from(&inspect, &dump)
 }
 
@@ -427,10 +480,13 @@ pub fn docker_lock(root: &Path, which: &str) -> Result<PathBuf> {
     if !IMAGES.iter().any(|(n, _)| *n == name) || !has_conda(&name) {
         return Err(BenchError::Usage(format!("docker-lock: {which:?} is not a conda image (known: dagmc-moab, dagmc-dd)")));
     }
-    let plat = docker_ok(&["image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", &name]).ok_or_else(|| BenchError::Unavailable(format!("`docker image inspect {name}` failed: build it with `smrt-bench docker-check`")))?;
+    let plat = docker_ok(&["image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", &name])
+        .ok_or_else(|| BenchError::Unavailable(format!("`docker image inspect {name}` failed: build it with `smrt-bench docker-check`")))?;
     let p = Platform::of_docker(&plat).ok_or_else(|| BenchError::Unavailable(format!("{name} is {plat}, not a linux image")))?;
-    let text = docker_ok(&["run", "--rm", "--entrypoint", "cat", &name, "/bench/conda-explicit.txt"]).ok_or_else(|| BenchError::Unavailable(format!("`docker run --rm --entrypoint cat {name} /bench/conda-explicit.txt` failed")))?;
-    let lock = lock_text(&text).ok_or_else(|| BenchError::Unavailable(format!("{name}: /bench/conda-explicit.txt has no @EXPLICIT line")))?;
+    let text = docker_ok(&["run", "--rm", "--entrypoint", "cat", &name, "/bench/conda-explicit.txt"])
+        .ok_or_else(|| BenchError::Unavailable(format!("`docker run --rm --entrypoint cat {name} /bench/conda-explicit.txt` failed")))?;
+    let lock =
+        lock_text(&text).ok_or_else(|| BenchError::Unavailable(format!("{name}: /bench/conda-explicit.txt has no @EXPLICIT line")))?;
     let path = root.join("docker/locks").join(format!("{key}.{}.txt", p.conda));
     std::fs::create_dir_all(root.join("docker/locks")).map_err(|e| BenchError::io(root.join("docker/locks"), e))?;
     std::fs::write(&path, lock).map_err(|e| BenchError::io(&path, e))?;
@@ -445,7 +501,14 @@ pub fn parse_vm(info: &str, server_version: &str, container_cpu: &str) -> Option
     let mem_total_bytes = it.next()?.trim().parse().ok()?;
     let kernel = it.next()?.trim().to_string();
     let operating_system = it.next()?.trim().to_string();
-    Some(DockerVm { ncpu, mem_total_bytes, kernel, server_version: server_version.trim().to_string(), operating_system, container_cpu: container_cpu.trim().to_string() })
+    Some(DockerVm {
+        ncpu,
+        mem_total_bytes,
+        kernel,
+        server_version: server_version.trim().to_string(),
+        operating_system,
+        container_cpu: container_cpu.trim().to_string(),
+    })
 }
 
 /// Detect the Docker VM (`None` when Docker does not answer). `image` is any local image with
@@ -592,7 +655,15 @@ fn last_line(b: &[u8]) -> String {
 /// with `{` is a `Row`. Anything that stops the run (no Docker, digests `UNSET`, image not built,
 /// an image of another architecture, too many threads, a failing container, unparsable output) is
 /// [`Competitor::Partial`] with the command and its last line of output.
-pub fn run_competitor(root: &Path, tracker: &str, data_dir: &Path, case: &str, threads: &[usize], reps: usize, warmup: usize) -> Competitor {
+pub fn run_competitor(
+    root: &Path,
+    tracker: &str,
+    data_dir: &Path,
+    case: &str,
+    threads: &[usize],
+    reps: usize,
+    warmup: usize,
+) -> Competitor {
     run_competitor_with(root, tracker, data_dir, case, threads, reps, warmup, &CompetitorOpts::default())
 }
 
@@ -600,7 +671,16 @@ pub fn run_competitor(root: &Path, tracker: &str, data_dir: &Path, case: &str, t
 /// and `SMRT_SEED`, and `flight` needs `opts.regions` (written to `DIR/<case>/sigma.txt` before
 /// the container starts). A `fires` or `tally` dump line belongs to the row printed before it.
 #[allow(clippy::too_many_arguments)]
-pub fn run_competitor_with(root: &Path, tracker: &str, data_dir: &Path, case: &str, threads: &[usize], reps: usize, warmup: usize, opts: &CompetitorOpts) -> Competitor {
+pub fn run_competitor_with(
+    root: &Path,
+    tracker: &str,
+    data_dir: &Path,
+    case: &str,
+    threads: &[usize],
+    reps: usize,
+    warmup: usize,
+    opts: &CompetitorOpts,
+) -> Competitor {
     let Some(image) = image_of(tracker) else { return Competitor::Partial(format!("unknown competitor {tracker:?}")) };
     let probe = |args: &[&str]| std::process::Command::new("docker").args(args).output();
     match probe(&["version", "--format", "{{.Server.Version}}"]) {
@@ -609,14 +689,19 @@ pub fn run_competitor_with(root: &Path, tracker: &str, data_dir: &Path, case: &s
         Err(e) => return Competitor::Partial(format!("`docker version` failed: {e}")),
     }
     let pins = std::fs::read_to_string(root.join("docker/pins.env")).map(|t| parse_pins(&t)).unwrap_or_default();
-    let unset: Vec<&String> = pins.iter().filter(|(k, v)| k.ends_with("_DIGEST") && (v.as_str() == "UNSET" || v.is_empty())).map(|(k, _)| k).collect();
+    let unset: Vec<&String> =
+        pins.iter().filter(|(k, v)| k.ends_with("_DIGEST") && (v.as_str() == "UNSET" || v.is_empty())).map(|(k, _)| k).collect();
     if !unset.is_empty() {
-        return Competitor::Partial(format!("{image}: docker/pins.env has {unset:?} UNSET; pin the base digests, then `smrt-bench docker-check`"));
+        return Competitor::Partial(format!(
+            "{image}: docker/pins.env has {unset:?} UNSET; pin the base digests, then `smrt-bench docker-check`"
+        ));
     }
     // The id is read once, here, and the container runs by id: a rebuild of the tag during the
     // run cannot swap the image under the rows.
     let Some(inspected) = docker_ok(&["image", "inspect", "--format", "{{.Id}}|{{.Os}}/{{.Architecture}}", image]) else {
-        return Competitor::Partial(format!("`docker image inspect {image}` failed: the image is not built (`smrt-bench docker-check` builds it)"));
+        return Competitor::Partial(format!(
+            "`docker image inspect {image}` failed: the image is not built (`smrt-bench docker-check` builds it)"
+        ));
     };
     let (image_id, image_platform) = inspected.split_once('|').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or_default();
     let host = match Platform::host() {
@@ -645,7 +730,13 @@ pub fn run_competitor_with(root: &Path, tracker: &str, data_dir: &Path, case: &s
             return Competitor::Partial(format!("{image}: cannot write {}: {e}", p.display()));
         }
     }
-    let envs = [("SMRT_REPS", reps.to_string()), ("SMRT_WARMUP", warmup.to_string()), ("SMRT_WORKLOADS", opts.workloads.join(",")), ("SMRT_HISTORIES", opts.histories.to_string()), ("SMRT_SEED", opts.seed.to_string())];
+    let envs = [
+        ("SMRT_REPS", reps.to_string()),
+        ("SMRT_WARMUP", warmup.to_string()),
+        ("SMRT_WORKLOADS", opts.workloads.join(",")),
+        ("SMRT_HISTORIES", opts.histories.to_string()),
+        ("SMRT_SEED", opts.seed.to_string()),
+    ];
     let mut cmd = std::process::Command::new("docker");
     cmd.args(["run", "--rm", "--platform", host.docker, "--cpus", &cpus.to_string(), "-v"]).arg(format!("{}:/data:ro", data_dir.display()));
     let mut shown = format!("docker run --rm --platform {} --cpus {cpus} -v {}:/data:ro", host.docker, data_dir.display());
@@ -745,7 +836,10 @@ mod tests {
             std::fs::copy(root().join(rel), to).unwrap();
         }
         let real = std::fs::read_to_string(root().join("docker/pins.env")).unwrap();
-        let unset: String = real.lines().map(|l| if l.contains("_DIGEST=") { format!("{}=UNSET\n", l.split('=').next().unwrap_or("")) } else { format!("{l}\n") }).collect();
+        let unset: String = real
+            .lines()
+            .map(|l| if l.contains("_DIGEST=") { format!("{}=UNSET\n", l.split('=').next().unwrap_or("")) } else { format!("{l}\n") })
+            .collect();
         std::fs::write(tmp.join("docker/pins.env"), unset).unwrap();
         // The dagmc driver is present, the xdg driver is not: its image stops at the missing COPY
         // source (with the command), the others at the pins.
@@ -785,7 +879,8 @@ mod tests {
             other => panic!("{other:?}"),
         }
         // A directory that only has the x86_64 lock: the aarch64 build does not use it.
-        std::fs::rename(tmp.join("docker/locks/dagmc-moab.linux-aarch64.txt"), tmp.join("docker/locks/dagmc-moab.linux-x86_64.txt")).unwrap();
+        std::fs::rename(tmp.join("docker/locks/dagmc-moab.linux-aarch64.txt"), tmp.join("docker/locks/dagmc-moab.linux-x86_64.txt"))
+            .unwrap();
         assert!(matches!(select_lock(&tmp, "dagmc-moab", arm), LockChoice::Missing { .. }));
         assert_eq!(select_lock(&tmp, "dagmc-moab", x86), LockChoice::Use { file: "dagmc-moab.linux-x86_64.txt".into() });
         // The build command carries the platform and the lock of that platform only.
@@ -793,7 +888,10 @@ mod tests {
         let df = std::fs::read_to_string(root().join("docker/dagmc-moab/Dockerfile")).unwrap();
         let (a, l) = build_args(&tmp, "smrt-bench-dagmc-moab", "docker/dagmc-moab/Dockerfile", &df, &pins, x86);
         let a = a.join(" ");
-        assert!(a.contains("--platform linux/amd64") && a.contains("LOCKFILE=dagmc-moab.linux-x86_64.txt") && a.contains("MINIFORGE_DIGEST="), "{a}");
+        assert!(
+            a.contains("--platform linux/amd64") && a.contains("LOCKFILE=dagmc-moab.linux-x86_64.txt") && a.contains("MINIFORGE_DIGEST="),
+            "{a}"
+        );
         assert!(matches!(l, Some(LockChoice::Use { .. })));
         let (a, _) = build_args(&tmp, "smrt-bench-dagmc-moab", "docker/dagmc-moab/Dockerfile", &df, &pins, arm);
         let a = a.join(" ");
@@ -802,7 +900,14 @@ mod tests {
         let dx = std::fs::read_to_string(root().join("docker/xdg/Dockerfile")).unwrap();
         let (ax, lx) = build_args(&tmp, "smrt-bench-xdg", "docker/xdg/Dockerfile", &dx, &pins, arm);
         let ax = ax.join(" ");
-        assert!(ax.contains(&format!("XDG_COMMIT={XDG_PIN}")) && ax.contains("MOAB_VERSION=5.6.0") && ax.contains("UBUNTU_DIGEST=") && !ax.contains("MINIFORGE") && !ax.contains("LOCKFILE"), "{ax}");
+        assert!(
+            ax.contains(&format!("XDG_COMMIT={XDG_PIN}"))
+                && ax.contains("MOAB_VERSION=5.6.0")
+                && ax.contains("UBUNTU_DIGEST=")
+                && !ax.contains("MINIFORGE")
+                && !ax.contains("LOCKFILE"),
+            "{ax}"
+        );
         assert!(lx.is_none());
         std::fs::remove_dir_all(&tmp).unwrap();
     }
@@ -831,7 +936,11 @@ mod tests {
         assert_eq!(id.conda_lock_sha256, crate::rng::sha256_hex(b"@EXPLICIT\nhttps://x/moab-5.6.0.conda#abc\n"));
         assert_eq!(id.versions_sha256, crate::rng::sha256_hex(b"moab=5.6.0=nompi_0\neigen=3.4.0=h0\n"));
         // An apt image has no lock; a local image has no repo digest.
-        let apt = identity_from("sha256:a|linux/arm64|", "=== conda-explicit.txt\nnot a conda image\n=== versions.txt\nmoab=5.6.0\nlibc6\t2.39\n").unwrap();
+        let apt = identity_from(
+            "sha256:a|linux/arm64|",
+            "=== conda-explicit.txt\nnot a conda image\n=== versions.txt\nmoab=5.6.0\nlibc6\t2.39\n",
+        )
+        .unwrap();
         assert_eq!((apt.conda_lock_sha256.as_str(), apt.repo_digest.as_str(), apt.moab_version.as_str()), ("", "", "5.6.0"));
         assert!(identity_from("garbage", "").is_err());
         assert_eq!(lock_text("# x\n@EXPLICIT\nu1\nu2").as_deref(), Some("@EXPLICIT\nu1\nu2\n"));
@@ -841,7 +950,10 @@ mod tests {
     #[test]
     fn the_docker_vm_block_is_parsed() {
         let vm = parse_vm("10|16745758720|7.0.14-linuxkit|Docker Desktop\n", "29.0.1\n", "CPU part\t: 0x022\n").unwrap();
-        assert_eq!((vm.ncpu, vm.mem_total_bytes, vm.kernel.as_str(), vm.operating_system.as_str()), (10, 16_745_758_720, "7.0.14-linuxkit", "Docker Desktop"));
+        assert_eq!(
+            (vm.ncpu, vm.mem_total_bytes, vm.kernel.as_str(), vm.operating_system.as_str()),
+            (10, 16_745_758_720, "7.0.14-linuxkit", "Docker Desktop")
+        );
         assert_eq!((vm.server_version.as_str(), vm.container_cpu.as_str()), ("29.0.1", "CPU part\t: 0x022"));
         assert!(parse_vm("x|y", "", "").is_none());
     }

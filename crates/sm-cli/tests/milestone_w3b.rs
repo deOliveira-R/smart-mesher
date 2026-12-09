@@ -121,7 +121,8 @@ fn cli_project() -> R<(Front, PathBuf)> {
     let proj = dir.join("proj");
     ok_text(&["new", &ts(&proj)], Some(&dir), Threads::Inherit)?;
     let t = Instant::now();
-    let out = ok_text(&["-p", &ts(&proj), "run", &ts(&script_path()), "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit)?;
+    let out =
+        ok_text(&["-p", &ts(&proj), "run", &ts(&script_path()), "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit)?;
     Ok((Front::new("cli_project", &out, &proj, t)?, proj))
 }
 
@@ -338,7 +339,13 @@ fn milestone_w3b() {
             rows.eq(5, "volume count is 45", &a.len(), &45);
             let worst = a.iter().zip(&b).map(|(x, y)| (x - y).abs() / x.abs().max(1e-300)).fold(0.0, f64::max);
             rows.check(5, worst < 1e-9, || format!("re-imported volumes differ by {worst:e} (relative)"));
-            rows.note(5, format!("{} volumes, worst relative difference {worst:.2e}; script asserted the state hash and node unchanged by model.export", a.len()));
+            rows.note(
+                5,
+                format!(
+                    "{} volumes, worst relative difference {worst:.2e}; script asserted the state hash and node unchanged by model.export",
+                    a.len()
+                ),
+            );
         }
         (a, b) => rows.fail(5, format!("vol_a/vol_b: {a:?} {b:?}")),
     }
@@ -362,7 +369,9 @@ fn milestone_w3b() {
         }
         (a, b) => rows.fail(4, format!("exports unreadable: {:?} {:?}", a.err(), b.err())),
     }
-    match read_bytes(&dir.join("milestone.smsh")).and_then(|b| sm_meshio::SmshFile::parse(&b).map_err(e)?.decode().map_err(e).map(|d| d.cell_ids.len())) {
+    match read_bytes(&dir.join("milestone.smsh"))
+        .and_then(|b| sm_meshio::SmshFile::parse(&b).map_err(e)?.decode().map_err(e).map(|d| d.cell_ids.len()))
+    {
         Ok(n) => rows.eq(4, ".smsh decodes with 675 cells", &n, &675),
         Err(x) => rows.fail(4, format!(".smsh: {x}")),
     }
@@ -370,7 +379,13 @@ fn milestone_w3b() {
     if let Some((pf, pdir)) = proj_result {
         timings.push(("CLI project run".into(), pf.secs));
         let outdir = scratch("cli_options");
-        let export = |file: &str, fmt: &str, opt: &str| ok_text(&["-p", &ts(pdir), "export", &ts(&outdir.join(file)), "--format", fmt, "--option", opt], Some(&outdir), Threads::Inherit);
+        let export = |file: &str, fmt: &str, opt: &str| {
+            ok_text(
+                &["-p", &ts(pdir), "export", &ts(&outdir.join(file)), "--format", fmt, "--option", opt],
+                Some(&outdir),
+                Threads::Inherit,
+            )
+        };
         for (file, fmt, opt) in [("gy.h5m", "dagmc", "graveyard=true"), ("bin.msh", "gmsh", "binary=true")] {
             if let Err(x) = export(file, fmt, opt) {
                 rows.fail(4, format!("export {file}: {x}"));
@@ -378,8 +393,12 @@ fn milestone_w3b() {
         }
         match (read_bytes(&outdir.join("gy.h5m")), read_bytes(&dir.join("milestone.h5m"))) {
             (Ok(gy), Ok(plain)) => {
-                rows.check(4, gy.starts_with(b"\x89HDF\r\n\x1a\n") && contains(&gy, b"mat:Graveyard"), || "graveyard h5m lacks mat:Graveyard".into());
-                rows.check(4, gy.len() > plain.len(), || format!("graveyard h5m ({}) is not larger than the plain one ({})", gy.len(), plain.len()));
+                rows.check(4, gy.starts_with(b"\x89HDF\r\n\x1a\n") && contains(&gy, b"mat:Graveyard"), || {
+                    "graveyard h5m lacks mat:Graveyard".into()
+                });
+                rows.check(4, gy.len() > plain.len(), || {
+                    format!("graveyard h5m ({}) is not larger than the plain one ({})", gy.len(), plain.len())
+                });
                 rows.note(4, format!("h5m {} bytes, with graveyard {} bytes", plain.len(), gy.len()));
             }
             (a, b) => rows.fail(4, format!("graveyard export: {:?} {:?}", a.err(), b.err())),
@@ -440,7 +459,9 @@ fn milestone_w3b() {
     if let Some(Ok(f)) = &pyf {
         fronts.push(f);
     }
-    for (what, r) in [("MCP", mcp.as_ref().err()), ("in-process", inproc.as_ref().err()), ("Python", pyf.as_ref().and_then(|r| r.as_ref().err()))] {
+    for (what, r) in
+        [("MCP", mcp.as_ref().err()), ("in-process", inproc.as_ref().err()), ("Python", pyf.as_ref().and_then(|r| r.as_ref().err()))]
+    {
         if let Some(x) = r {
             rows.fail(9, format!("{what} front end: {x}"));
             if what == "Python" {
@@ -465,7 +486,13 @@ fn milestone_w3b() {
         }
         timings.push((format!("{} run", f.name), f.secs));
         if f.name == "python" {
-            rows.note(8, format!("wheel ran the script; hashes {} {} {}; files equal", f.prints["h_model"][0], f.prints["h_auto"][0], f.prints["h_mesh"][0]));
+            rows.note(
+                8,
+                format!(
+                    "wheel ran the script; hashes {} {} {}; files equal",
+                    f.prints["h_model"][0], f.prints["h_auto"][0], f.prints["h_mesh"][0]
+                ),
+            );
         }
     }
     if let Some((_, rec)) = mcp_ok {
@@ -501,7 +528,12 @@ fn milestone_w3b() {
                 rows.note(6, l.to_owned());
             }
             // The same on the .smrt of the one-thread run: identical bytes imply identical results.
-            rows.eq(6, "smrt of the 1-thread CLI run", &cli1.as_ref().map(|f| f.files["milestone.smrt"].clone()).unwrap_or_default(), &cli.files["milestone.smrt"]);
+            rows.eq(
+                6,
+                "smrt of the 1-thread CLI run",
+                &cli1.as_ref().map(|f| f.files["milestone.smrt"].clone()).unwrap_or_default(),
+                &cli.files["milestone.smrt"],
+            );
         }
         Err(x) => rows.fail(6, format!("C driver: {x}")),
     }
@@ -520,7 +552,9 @@ fn record_rows(rows: &mut Rows, rec: &str, cli: &Front, timings: &mut Vec<(Strin
     if let Some(l) = auto.first() {
         let n = l.matches("scheme:").count();
         // One assignment per volume (45) and per face the strategy had to decide (18 interface faces).
-        rows.check(2, l.starts_with("mesh.auto(assignments: [") && n >= 45, || format!("mesh.auto record has {n} explicit assignments: {}", &l[..l.len().min(160)]));
+        rows.check(2, l.starts_with("mesh.auto(assignments: [") && n >= 45, || {
+            format!("mesh.auto record has {n} explicit assignments: {}", &l[..l.len().min(160)])
+        });
         rows.check(2, l.ends_with("strategy: \"default\")"), || "the recorded mesh.auto does not end with the strategy name".into());
         let sweeps = l.matches("scheme: \"sweep\"").count();
         rows.note(2, format!("history: mesh.auto stored {n} explicit scheme assignments ({sweeps} sweep); a record with `assignments` applies them as given and calls no strategy"));
@@ -535,7 +569,8 @@ fn record_rows(rows: &mut Rows, rec: &str, cli: &Front, timings: &mut Vec<(Strin
         return;
     }
     let t = Instant::now();
-    match ok_text(&["--memory", "run", &ts(&path), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit) {
+    match ok_text(&["--memory", "run", &ts(&path), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit)
+    {
         Ok(out) => {
             timings.push(("replay of the recorded script".into(), t.elapsed().as_secs_f64()));
             let last = out.lines().last().unwrap_or("").to_owned();
@@ -556,9 +591,15 @@ fn record_rows(rows: &mut Rows, rec: &str, cli: &Front, timings: &mut Vec<(Strin
         rows.fail(2, "cannot build the unregistered-strategy twin of the record");
         return;
     }
-    match ok_text(&["--memory", "run", &ts(&ghost), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit) {
+    match ok_text(&["--memory", "run", &ts(&ghost), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit)
+    {
         Ok(out) => {
-            rows.eq(2, "replay under an unregistered strategy name reaches h_mesh", &out.lines().last().unwrap_or("").to_owned(), &one(&cli.prints, "h_mesh").unwrap_or_default());
+            rows.eq(
+                2,
+                "replay under an unregistered strategy name reaches h_mesh",
+                &out.lines().last().unwrap_or("").to_owned(),
+                &one(&cli.prints, "h_mesh").unwrap_or_default(),
+            );
             rows.note(2, "replay with strategy renamed to `no_such_strategy`: same state hash, so no strategy ran");
         }
         Err(x) => rows.fail(2, format!("replay under an unregistered strategy name: {x}")),
@@ -632,7 +673,10 @@ fn submap_graded_input_is_pinned() {
     // One thread gives the same bytes.
     let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().expect("pool");
     let (info1, state1, _) = pool.install(|| graded_submap_run().expect("1 thread"));
-    assert_eq!((info1["topology_hash"].clone(), info1["geometry_hash"].clone(), state1), (info["topology_hash"].clone(), info["geometry_hash"].clone(), state));
+    assert_eq!(
+        (info1["topology_hash"].clone(), info1["geometry_hash"].clone(), state1),
+        (info["topology_hash"].clone(), info["geometry_hash"].clone(), state)
+    );
 }
 
 // ------------------------------------------------------------------ viewer live smoke (plan 5.3)
@@ -684,7 +728,8 @@ mod viewer {
     }
 
     fn rpc(ws: &mut tungstenite::WebSocket<TcpStream>, id: u64, method: &str, params: Value) -> Value {
-        ws.send(tungstenite::Message::text(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string())).expect("send");
+        ws.send(tungstenite::Message::text(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string()))
+            .expect("send");
         loop {
             if let tungstenite::Message::Text(t) = ws.read().expect("read") {
                 let v: Value = serde_json::from_str(t.as_str()).expect("json");
@@ -696,7 +741,12 @@ mod viewer {
     }
 
     fn tool(name: &str) -> Option<String> {
-        Command::new(name).arg("--version").output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        Command::new(name)
+            .arg("--version")
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
     }
 
     /// A directory with `node_modules/playwright-core`, installed on demand; the reason when it cannot be.
@@ -731,7 +781,12 @@ mod viewer {
         let dir = common::Scratch::new(&format!("milestone_w3b-{}-viewer", std::process::id()));
         let proj = dir.join("proj");
         ok_text(&["new", &ts(&proj)], Some(&dir), Threads::Inherit).expect("new");
-        let out = ok_text(&["-p", &ts(&proj), "run", &ts(&script_path()), "--author", AUTHOR, "--fixed-time", TIME], Some(&dir), Threads::Inherit).expect("run");
+        let out = ok_text(
+            &["-p", &ts(&proj), "run", &ts(&script_path()), "--author", AUTHOR, "--fixed-time", TIME],
+            Some(&dir),
+            Threads::Inherit,
+        )
+        .expect("run");
         let h_mesh = one(&prints_of(&out), "h_mesh").expect("h_mesh");
 
         let addr = free_addr();
@@ -779,7 +834,11 @@ mod viewer {
         let o = cmd.output().expect("run node");
         let text = String::from_utf8_lossy(&o.stdout).into_owned();
         println!("{text}");
-        assert!(o.status.success() && text.lines().any(|l| l == "OK"), "viewer smoke failed:\n{text}\n{}", String::from_utf8_lossy(&o.stderr));
+        assert!(
+            o.status.success() && text.lines().any(|l| l == "OK"),
+            "viewer smoke failed:\n{text}\n{}",
+            String::from_utf8_lossy(&o.stderr)
+        );
         if let Some(l) = text.lines().find(|l| l.starts_with("SKIP browser")) {
             println!("{l}");
         } else {

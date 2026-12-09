@@ -135,7 +135,8 @@ fn brick_with_slab() -> Server {
     let mut s = server();
     script(&mut s, BRICK);
     assert_eq!(mesh(&s, 1).cell_count(), 64);
-    s.call(Request::Apply { op: "test.cell_set".into(), params: json!({"mesh": "Mesh#1", "name": "slab", "max_x": 0.0}), version: None }).expect("set");
+    s.call(Request::Apply { op: "test.cell_set".into(), params: json!({"mesh": "Mesh#1", "name": "slab", "max_x": 0.0}), version: None })
+        .expect("set");
     s
 }
 
@@ -193,12 +194,21 @@ fn balance_false_refuses_a_jump_above_one_and_leaves_the_state_alone() {
     let mut s = brick_with_slab();
     let h = hash(&s);
     let e = s
-        .call(Request::Apply { op: "mesh.refine_local".into(), params: json!({"mesh": "Mesh#1", "cell_set": "slab", "levels": 2, "balance": false}), version: None })
+        .call(Request::Apply {
+            op: "mesh.refine_local".into(),
+            params: json!({"mesh": "Mesh#1", "cell_set": "slab", "levels": 2, "balance": false}),
+            version: None,
+        })
         .expect_err("jump 2");
     assert!(e.to_string().contains("jump above 1"), "{e}");
     assert_eq!(hash(&s), h);
     // Selection errors.
-    for p in [json!({"mesh": "Mesh#1"}), json!({"mesh": "Mesh#1", "cell_set": "nope"}), json!({"mesh": "Mesh#1", "tag": "w"}), json!({"mesh": "Mesh#1", "cell_set": "slab", "levels": 4})] {
+    for p in [
+        json!({"mesh": "Mesh#1"}),
+        json!({"mesh": "Mesh#1", "cell_set": "nope"}),
+        json!({"mesh": "Mesh#1", "tag": "w"}),
+        json!({"mesh": "Mesh#1", "cell_set": "slab", "levels": 4}),
+    ] {
         assert!(s.call(Request::Apply { op: "mesh.refine_local".into(), params: p, version: None }).is_err());
         assert_eq!(hash(&s), h);
     }
@@ -274,7 +284,8 @@ fn rim_radii(m: &dyn MeshRead) -> Vec<f64> {
 fn a_cylinder_half_refined_projects_onto_the_circle_with_the_analytic_volume() {
     let mut s = server();
     script(&mut s, CYLINDER);
-    s.call(Request::Apply { op: "test.cell_set".into(), params: json!({"mesh": "Mesh#1", "name": "half", "max_x": 0.0}), version: None }).expect("set");
+    s.call(Request::Apply { op: "test.cell_set".into(), params: json!({"mesh": "Mesh#1", "name": "half", "max_x": 0.0}), version: None })
+        .expect("set");
     let n0 = mesh(&s, 1).cell_count();
     let run = script(&mut s, r#"mesh.refine_local(mesh: Mesh#1, cell_set: "half")"#);
     let r = report(&run);
@@ -292,8 +303,17 @@ fn a_cylinder_half_refined_projects_onto_the_circle_with_the_analytic_volume() {
     assert_eq!(layer(&s).maps_from(mesh_id(2)).len(), 1);
     eprintln!(
         "cylinder half: {n0} -> {} cells ({} hexes, {} polyhedra), volume {:.9} -> {:.9} (polygon {exact:.9}, 2 pi = {:.9}), min SJ {} -> {}, hex edge ratio {} -> {} (polyhedra {})",
-        m.cell_count(), r["hexes"], r["polyhedra"], volume(mesh(&s, 1)), volume(m), 2.0 * pi,
-        r["min_scaled_jacobian_parent"], r["min_scaled_jacobian"], r["max_edge_ratio_parent"], r["max_edge_ratio"], r["max_edge_ratio_polyhedra"]
+        m.cell_count(),
+        r["hexes"],
+        r["polyhedra"],
+        volume(mesh(&s, 1)),
+        volume(m),
+        2.0 * pi,
+        r["min_scaled_jacobian_parent"],
+        r["min_scaled_jacobian"],
+        r["max_edge_ratio_parent"],
+        r["max_edge_ratio"],
+        r["max_edge_ratio_polyhedra"]
     );
 }
 
@@ -314,7 +334,12 @@ let au = mesh.auto(strategy: "default")
 let m = mesh.run(targets: all volumes)
 "#,
     );
-    s.call(Request::Apply { op: "test.cell_set_r".into(), params: json!({"mesh": "Mesh#1", "name": "fuel", "max_r": 0.39}), version: None }).expect("set");
+    s.call(Request::Apply {
+        op: "test.cell_set_r".into(),
+        params: json!({"mesh": "Mesh#1", "name": "fuel", "max_r": 0.39}),
+        version: None,
+    })
+    .expect("set");
     let n0 = mesh(&s, 1).cell_count();
     let run = script(&mut s, r#"mesh.refine_local(mesh: Mesh#1, cell_set: "fuel")"#);
     let r = report(&run);
@@ -327,9 +352,20 @@ let m = mesh.run(targets: all volumes)
     assert!(r["min_scaled_jacobian"].as_f64().expect("sj") > 0.5);
     eprintln!(
         "pin fuel only: {n0} -> {} cells ({} hexes, {} polyhedra, {} refined, {} balanced), volume {:.9} -> {:.9}, min SJ {} -> {}, hex edge ratio {} -> {} (polyhedra {}), projected {} rejected {}",
-        m.cell_count(), r["hexes"], r["polyhedra"], r["refined"], r["balanced"], volume(mesh(&s, 1)), volume(m),
-        r["min_scaled_jacobian_parent"], r["min_scaled_jacobian"], r["max_edge_ratio_parent"], r["max_edge_ratio"], r["max_edge_ratio_polyhedra"],
-        r["projected"], r["projection_rejected"]
+        m.cell_count(),
+        r["hexes"],
+        r["polyhedra"],
+        r["refined"],
+        r["balanced"],
+        volume(mesh(&s, 1)),
+        volume(m),
+        r["min_scaled_jacobian_parent"],
+        r["min_scaled_jacobian"],
+        r["max_edge_ratio_parent"],
+        r["max_edge_ratio"],
+        r["max_edge_ratio_polyhedra"],
+        r["projected"],
+        r["projection_rejected"]
     );
 }
 
@@ -350,7 +386,8 @@ fn rt_check_and_locate_accept_the_refined_mesh() {
             .collect();
         (pts, m.cell_count())
     };
-    let loc = s.call(Request::Query { name: "rt.locate".into(), input: json!({"mesh": "Mesh#2", "points": pts}), at: None }).expect("rt.locate");
+    let loc =
+        s.call(Request::Query { name: "rt.locate".into(), input: json!({"mesh": "Mesh#2", "points": pts}), at: None }).expect("rt.locate");
     let found: Vec<u64> = loc.as_array().expect("array").iter().map(|o| o["cell_index"].as_u64().expect("inside")).collect();
     assert_eq!(found, (0..ncells as u64).collect::<Vec<_>>(), "every centroid is located in its own cell");
 }
@@ -359,7 +396,11 @@ fn rt_check_and_locate_accept_the_refined_mesh() {
 fn tag_selection_errors_are_typed_and_leave_the_state_alone() {
     let mut s = brick_with_slab();
     let h = hash(&s);
-    for p in [json!({"mesh": "Mesh#1", "tag": "w", "threshold": 1.0}), json!({"mesh": "Mesh#1", "tag": "w"}), json!({"mesh": "Mesh#1", "cell_set": "slab", "tag": "w", "threshold": 1.0})] {
+    for p in [
+        json!({"mesh": "Mesh#1", "tag": "w", "threshold": 1.0}),
+        json!({"mesh": "Mesh#1", "tag": "w"}),
+        json!({"mesh": "Mesh#1", "cell_set": "slab", "tag": "w", "threshold": 1.0}),
+    ] {
         assert!(s.call(Request::Apply { op: "mesh.refine_local".into(), params: p, version: None }).is_err());
         assert_eq!(hash(&s), h);
     }
@@ -370,7 +411,11 @@ fn cell_set_with_threshold_is_refused_not_ignored() {
     let mut s = brick_with_slab();
     let h = hash(&s);
     let e = s
-        .call(Request::Apply { op: "mesh.refine_local".into(), params: json!({"mesh": "Mesh#1", "cell_set": "slab", "threshold": 0.5}), version: None })
+        .call(Request::Apply {
+            op: "mesh.refine_local".into(),
+            params: json!({"mesh": "Mesh#1", "cell_set": "slab", "threshold": 0.5}),
+            version: None,
+        })
         .expect_err("cell_set + threshold");
     assert!(e.to_string().contains("threshold") && e.to_string().contains("cell_set"), "{e}");
     assert_eq!(hash(&s), h);

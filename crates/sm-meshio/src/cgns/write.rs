@@ -46,7 +46,8 @@ fn type_word(t: i32) -> &'static str {
 
 /// A CGNS node name: `[A-Za-z0-9_.+-]`, at most 32 bytes, not `.` or `..`.
 fn clean_name(raw: &str) -> String {
-    let mut s: String = raw.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '+' | '-') { c } else { '_' }).collect();
+    let mut s: String =
+        raw.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '+' | '-') { c } else { '_' }).collect();
     s.truncate(NAME_LEN);
     if s.is_empty() || s.chars().all(|c| c == '.') {
         s = "node".into();
@@ -344,7 +345,12 @@ pub fn write_cgns<W: Write>(mesh: &dyn MeshRead, opts: &CgnsOptions, out: &mut W
     // ---- names and cell zones ------------------------------------------------------------------
     // The fixed node names of the file and zone are reserved, so a set, BC or section
     // that collides is renamed (and reported) rather than merged into them.
-    let mut names = Names { used: ["Base", "CGNSLibraryVersion", "ZoneType", "GridCoordinates", "ZoneBC", "NGON", "NFACE"].iter().map(|s| s.to_string()).collect() };
+    let mut names = Names {
+        used: ["Base", "CGNSLibraryVersion", "ZoneType", "GridCoordinates", "ZoneBC", "NGON", "NFACE"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+    };
     let zone_name = names.take("Zone", &mut loss);
     let mut zone_of = vec![NONE; nc];
     let mut blocks: Vec<String> = Vec::new();
@@ -360,7 +366,12 @@ pub fn write_cgns<W: Write>(mesh: &dyn MeshRead, opts: &CgnsOptions, out: &mut W
             }
         }
         if lost > 0 {
-            loss.push(LossItem::new("cgns.cell_zone_overlap", LossSeverity::Degraded, lost as u64, format!("cell set '{}': cells already in an earlier block stay there", z.name)));
+            loss.push(LossItem::new(
+                "cgns.cell_zone_overlap",
+                LossSeverity::Degraded,
+                lost as u64,
+                format!("cell set '{}': cells already in an earlier block stay there", z.name),
+            ));
         }
         if mine > 0 {
             blocks.push(names.take(&z.name, &mut loss));
@@ -393,7 +404,12 @@ pub fn write_cgns<W: Write>(mesh: &dyn MeshRead, opts: &CgnsOptions, out: &mut W
         bc_types.push(bc);
     }
     if !defaulted.is_empty() {
-        loss.push(LossItem::new("cgns.boundary_type_default", LossSeverity::Info, defaulted.len() as u64, format!("written as UserDefined: {}", defaulted.join(","))));
+        loss.push(LossItem::new(
+            "cgns.boundary_type_default",
+            LossSeverity::Info,
+            defaulted.len() as u64,
+            format!("written as UserDefined: {}", defaulted.join(",")),
+        ));
     }
     let live_patches: Vec<&crate::foam::PolyPatch> = poly.patches.iter().filter(|p| p.n_faces > 0).collect();
 
@@ -411,7 +427,9 @@ pub fn write_cgns<W: Write>(mesh: &dyn MeshRead, opts: &CgnsOptions, out: &mut W
 
     // Element ids are one space from 1; sizes decide the index width.
     let conn_len_ngon: usize = poly.face_points.len() + cell_faces.len();
-    let wide = (nf + nc + nv) as u64 > i32::MAX as u64 || conn_len_ngon as u64 > i32::MAX as u64 || poly.face_points.len() as u64 > i32::MAX as u64;
+    let wide = (nf + nc + nv) as u64 > i32::MAX as u64
+        || conn_len_ngon as u64 > i32::MAX as u64
+        || poly.face_points.len() as u64 > i32::MAX as u64;
     let w = Width(wide);
 
     let mut sections: Vec<CgnsSection> = Vec::new();
@@ -426,7 +444,14 @@ pub fn write_cgns<W: Write>(mesh: &dyn MeshRead, opts: &CgnsOptions, out: &mut W
         // NGON: every face; NFACE: signed face ids per cell.
         let offs: Vec<u64> = poly.face_offsets.clone();
         let conn: Vec<u64> = poly.face_points.iter().map(|&v| u64::from(v) + 1).collect();
-        section_nodes.push(("NGON".into(), E_NGON, 1, nf as u64, w.data(vec![conn.len() as u64], &conn), Some(w.data(vec![offs.len() as u64], &offs))));
+        section_nodes.push((
+            "NGON".into(),
+            E_NGON,
+            1,
+            nf as u64,
+            w.data(vec![conn.len() as u64], &conn),
+            Some(w.data(vec![offs.len() as u64], &offs)),
+        ));
         let mut noffs: Vec<u64> = Vec::with_capacity(nc + 1);
         noffs.push(0);
         let mut nconn: Vec<i64> = Vec::with_capacity(cell_faces.len());
@@ -438,7 +463,14 @@ pub fn write_cgns<W: Write>(mesh: &dyn MeshRead, opts: &CgnsOptions, out: &mut W
             noffs.push(nconn.len() as u64);
             cell_of_cgns.push(src(c as u32));
         }
-        section_nodes.push(("NFACE".into(), E_NFACE, nf as u64 + 1, (nf + nc) as u64, w.signed(vec![nconn.len() as u64], &nconn), Some(w.data(vec![noffs.len() as u64], &noffs))));
+        section_nodes.push((
+            "NFACE".into(),
+            E_NFACE,
+            nf as u64 + 1,
+            (nf + nc) as u64,
+            w.signed(vec![nconn.len() as u64], &nconn),
+            Some(w.data(vec![noffs.len() as u64], &noffs)),
+        ));
         for p in &live_patches {
             bc_ids.push((u64::from(p.start_face)..u64::from(p.start_face) + u64::from(p.n_faces)).map(|f| f + 1).collect());
         }
@@ -469,7 +501,12 @@ pub fn write_cgns<W: Write>(mesh: &dyn MeshRead, opts: &CgnsOptions, out: &mut W
                 E_PENTA6 => 6,
                 _ => 8,
             };
-            let conn: Vec<u64> = order[i..j].iter().flat_map(|&c| std_cells[c as usize].map(|(_, v)| v).unwrap_or([0; 8])[..width].iter().map(|&x| u64::from(x) + 1).collect::<Vec<_>>()).collect();
+            let conn: Vec<u64> = order[i..j]
+                .iter()
+                .flat_map(|&c| {
+                    std_cells[c as usize].map(|(_, v)| v).unwrap_or([0; 8])[..width].iter().map(|&x| u64::from(x) + 1).collect::<Vec<_>>()
+                })
+                .collect();
             let word = type_word(t);
             let sec_name = if k.0 == NONE {
                 names.take(word, &mut loss)

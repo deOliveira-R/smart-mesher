@@ -1,10 +1,9 @@
 //! Conformance scenarios: The decomposition overlay with volume cuts.
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop)]
 
-
+use super::{Mk, Scenario, Sys};
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
 use sm_topo_api::fixtures::{self, BrickIds, with_op};
-use super::{Mk, Scenario, Sys};
 use sm_topo_api::*;
 use std::sync::Arc;
 
@@ -41,8 +40,14 @@ pub(super) fn plane_split_creates_partition_cells_and_two_virtual_volumes<E: Sys
     assert_eq!(pc.children, [cell(10), cell(11)]);
     assert_eq!(pc.split_edges.len(), 4);
     assert_eq!(pc.split_faces.len(), 4);
-    assert!(pc.split_edges.iter().all(|(e, v, h)| v.kind() == EntityKind::PartitionVertex && h.iter().all(|x| x.kind() == EntityKind::PartitionEdge) && b.edges.contains(e)));
-    assert!(pc.split_faces.iter().all(|(_, c, h)| c.kind() == EntityKind::PartitionEdge && h.iter().all(|x| x.kind() == EntityKind::PartitionFace)));
+    assert!(pc.split_edges.iter().all(|(e, v, h)| v.kind() == EntityKind::PartitionVertex
+        && h.iter().all(|x| x.kind() == EntityKind::PartitionEdge)
+        && b.edges.contains(e)));
+    assert!(
+        pc.split_faces
+            .iter()
+            .all(|(_, c, h)| c.kind() == EntityKind::PartitionEdge && h.iter().all(|x| x.kind() == EntityKind::PartitionFace))
+    );
     assert_eq!(pc.loop_edges.len(), 4);
     assert!(pc.loop_edges.iter().all(|e| e.kind() == EntityKind::PartitionEdge));
     assert_eq!(pc.loop_vertices.len(), 4);
@@ -141,7 +146,15 @@ pub(super) fn volume_split_is_atomic_on_error<E: Sys>(make: &Mk<E>) {
     assert_eq!(ov.canonical_hash(), h);
     assert_eq!(ov.data(), d);
     // The primitive refuses a loop that does not separate the volume.
-    let e = ov.partition_volume(b.volume, VolumeCut { edges: vec![b.edges[0]], surface: sm_geom_api::SurfaceDef::Plane(sm_geom_api::Plane { frame: sm_geom_api::Frame::at(Point3::default()) }), seed: b.faces[0] }, [cell(1), cell(2)]);
+    let e = ov.partition_volume(
+        b.volume,
+        VolumeCut {
+            edges: vec![b.edges[0]],
+            surface: sm_geom_api::SurfaceDef::Plane(sm_geom_api::Plane { frame: sm_geom_api::Frame::at(Point3::default()) }),
+            seed: b.faces[0],
+        },
+        [cell(1), cell(2)],
+    );
     assert!(e.is_err());
     assert_eq!(ov.canonical_hash(), h);
     // A used child id is refused.

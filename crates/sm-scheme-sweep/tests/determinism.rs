@@ -6,19 +6,13 @@ mod common;
 use common::{hex_gauss_volume, mesh_with, registry, registry_with_sources};
 use sm_mesh_api::{MeshEntityKind, MeshRead};
 use sm_model_api::Model;
-use sm_scheme_api::{
-    Executor, Firm, Firmness, IntervalRequest, MeshIntent, SchemeChoice, ScopedThreads, Sequential,
-    SizingSpec,
-};
+use sm_scheme_api::{Executor, Firm, Firmness, IntervalRequest, MeshIntent, SchemeChoice, ScopedThreads, Sequential, SizingSpec};
 use sm_testkit::check::mesh_hash;
 use sm_testkit::determinism::{check, hash_f64_bits};
 use sm_testkit::topo::{SweepFixture, extruded_l, twisted_prism};
 
 fn pool(n: usize) -> rayon::ThreadPool {
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(n)
-        .build()
-        .expect("pool")
+    rayon::ThreadPoolBuilder::new().num_threads(n).build().expect("pool")
 }
 
 fn coords_hash(m: &dyn MeshRead) -> u64 {
@@ -31,11 +25,7 @@ fn coords_hash(m: &dyn MeshRead) -> u64 {
 }
 
 fn sweep_choice(fx: &SweepFixture) -> SchemeChoice {
-    SchemeChoice::with_params(
-        "sweep",
-        serde_json::json!({ "source": [fx.source], "target": [fx.target] }),
-        Firmness::Hard,
-    )
+    SchemeChoice::with_params("sweep", serde_json::json!({ "source": [fx.source], "target": [fx.target] }), Firmness::Hard)
 }
 
 type Hashes = (u64, u64, u64, usize);
@@ -49,33 +39,13 @@ fn l_prism(exec: &dyn Executor) -> Hashes {
         intent.set_intervals(*e, Firm::hard(IntervalRequest::Count(25)));
     }
     intent.set_scheme(fx.volume, sweep_choice(&fx));
-    intent.set_scheme(
-        fx.source,
-        SchemeChoice::with_params(
-            "gridface",
-            serde_json::json!({ "h": 2.0 / 48.0 }),
-            Firmness::Hard,
-        ),
-    );
-    let out = mesh_with(
-        &registry_with_sources(),
-        &fx.topo.complex,
-        &Model::new(),
-        &[fx.volume],
-        &intent,
-        exec,
-    )
-    .expect("mesh");
+    intent.set_scheme(fx.source, SchemeChoice::with_params("gridface", serde_json::json!({ "h": 2.0 / 48.0 }), Firmness::Hard));
+    let out = mesh_with(&registry_with_sources(), &fx.topo.complex, &Model::new(), &[fx.volume], &intent, exec).expect("mesh");
     let m = &out.finished.mesh;
     (
         mesh_hash(m),
         coords_hash(m),
-        hash_f64_bits(
-            &out.patches
-                .nodes()
-                .flat_map(|(_, p, _)| [p.x, p.y, p.z])
-                .collect::<Vec<_>>(),
-        ),
+        hash_f64_bits(&out.patches.nodes().flat_map(|(_, p, _)| [p.x, p.y, p.z]).collect::<Vec<_>>()),
         m.count(MeshEntityKind::Cell),
     )
 }
@@ -94,15 +64,7 @@ fn twisted(exec: &dyn Executor) -> Hashes {
     }
     intent.set_scheme(fx.volume, sweep_choice(&fx));
     intent.set_scheme(fx.source, SchemeChoice::new("submap", Firmness::Hard));
-    let out = mesh_with(
-        &registry(),
-        topo,
-        &Model::new(),
-        &[fx.volume],
-        &intent,
-        exec,
-    )
-    .expect("mesh");
+    let out = mesh_with(&registry(), topo, &Model::new(), &[fx.volume], &intent, exec).expect("mesh");
     let m = &out.finished.mesh;
     let (vol, least) = hex_gauss_volume(m);
     assert!(least > 0.0);
@@ -111,12 +73,7 @@ fn twisted(exec: &dyn Executor) -> Hashes {
     (
         mesh_hash(m),
         coords_hash(m),
-        hash_f64_bits(
-            &out.patches
-                .nodes()
-                .flat_map(|(_, p, _)| [p.x, p.y, p.z])
-                .collect::<Vec<_>>(),
-        ),
+        hash_f64_bits(&out.patches.nodes().flat_map(|(_, p, _)| [p.x, p.y, p.z]).collect::<Vec<_>>()),
         m.count(MeshEntityKind::Cell),
     )
 }
@@ -125,10 +82,7 @@ fn executors(run: impl Fn(&dyn Executor) -> Hashes + Sync) -> Hashes {
     let base = pool(1).install(|| run(&Sequential));
     let scoped = pool(4).install(|| run(&ScopedThreads(4)));
     let default_pool = run(&Sequential);
-    assert_eq!(
-        base, scoped,
-        "Sequential/1 thread vs ScopedThreads(4)/4 threads"
-    );
+    assert_eq!(base, scoped, "Sequential/1 thread vs ScopedThreads(4)/4 threads");
     assert_eq!(base, default_pool, "one-thread pool vs the default pool");
     base
 }
@@ -148,11 +102,7 @@ fn twisted_prism_with_shepard_is_bit_identical_across_executors_and_pools() {
 #[test]
 fn harness_check_over_repeated_and_concurrent_runs() {
     let r = check(1, 4, |threads| {
-        if threads == 1 {
-            pool(1).install(|| twisted(&Sequential))
-        } else {
-            pool(threads).install(|| twisted(&ScopedThreads(threads)))
-        }
+        if threads == 1 { pool(1).install(|| twisted(&Sequential)) } else { pool(threads).install(|| twisted(&ScopedThreads(threads))) }
     });
     assert!(r.is_ok(), "{r:?}");
 }

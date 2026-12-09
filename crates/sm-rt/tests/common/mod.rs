@@ -2,17 +2,18 @@
 #![allow(dead_code)]
 
 use rayon::prelude::*;
+use sm_core::{EntityId, EntityKind};
 use sm_core::{Point3, Vector3};
 use sm_mesh_api::{CellIx, FaceIx, MeshRead, Side};
-use sm_core::{EntityId, EntityKind};
 use sm_rt::{MeshTracker, MeshTrackerBuilder};
+use sm_rt_api::{
+    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, FaceAction, RecoveryPolicy, RegionRule, Scratch, StepEnd, Tracker,
+    TrackerBuilder,
+};
 use sm_rt_api::{FacetInput, RtError};
+pub use sm_testkit::surf3::SplitMix64;
 use sm_testkit::surf3::{SurfaceFixture, icosphere};
 use sm_topo_api::Region;
-use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, FaceAction, RecoveryPolicy, RegionRule, Scratch, StepEnd, Tracker, TrackerBuilder,
-};
-pub use sm_testkit::surf3::SplitMix64;
 
 /// Number of lines for the statistical acceptance tests: the full count in release builds,
 /// a tenth in debug builds (documented in W3_REPORT.md).
@@ -230,7 +231,16 @@ pub fn run_iur(
         .map(|ci| {
             let mut r = SplitMix64(seed_of(name) ^ sm_testkit::surf3::mix64(ci as u64 + 1));
             let mut sc = Scratch::new();
-            let mut s = CellStats { sum: vec![0.0; nc], sumsq: vec![0.0; nc], hits: 0, line_sum: 0.0, line_sumsq: 0.0, n: 0, lost: 0, max_err: 0.0 };
+            let mut s = CellStats {
+                sum: vec![0.0; nc],
+                sumsq: vec![0.0; nc],
+                hits: 0,
+                line_sum: 0.0,
+                line_sumsq: 0.0,
+                n: 0,
+                lost: 0,
+                max_err: 0.0,
+            };
             let mut line_cell = vec![0.0; nc];
             for _ in 0..chunk.min(n - ci * chunk) {
                 let (o, d) = iur_line(&mut r, center, rho);
@@ -271,7 +281,8 @@ pub fn run_iur(
             s
         })
         .collect();
-    let mut tot = CellStats { sum: vec![0.0; nc], sumsq: vec![0.0; nc], hits: 0, line_sum: 0.0, line_sumsq: 0.0, n: 0, lost: 0, max_err: 0.0 };
+    let mut tot =
+        CellStats { sum: vec![0.0; nc], sumsq: vec![0.0; nc], hits: 0, line_sum: 0.0, line_sumsq: 0.0, n: 0, lost: 0, max_err: 0.0 };
     for p in parts {
         for c in 0..nc {
             tot.sum[c] += p.sum[c];
@@ -365,10 +376,11 @@ pub fn cell_vertices(m: &dyn MeshRead, c: usize) -> Vec<(usize, [f64; 3], Vec<Fa
     vs.sort_unstable();
     vs.dedup();
     vs.into_iter()
-        .map(|v| (v, [co.x[v], co.y[v], co.z[v]], faces.iter().copied().filter(|&f| m.face_vertices(f).iter().any(|x| x.get() == v)).collect()))
+        .map(|v| {
+            (v, [co.x[v], co.y[v], co.z[v]], faces.iter().copied().filter(|&f| m.face_vertices(f).iter().any(|x| x.get() == v)).collect())
+        })
         .collect()
 }
-
 
 pub fn ent(kind: EntityKind, n: u64) -> EntityId {
     EntityId::new(kind, n).unwrap()
@@ -425,4 +437,3 @@ pub fn remove_triangle(f: &FacetInput, i: usize) -> FacetInput {
     g.face.remove(i);
     g
 }
-

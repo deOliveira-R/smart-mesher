@@ -107,11 +107,7 @@ impl TypedOp for CreateSpherePart {
         }
         let plan = Plan::from_cuts(&cuts);
         create(ctx, smallest, |topo| {
-            if inner.is_none() && plan.is_whole() {
-                build_sphere(topo, c, r)
-            } else {
-                build_part(topo, c, r, inner, &plan)
-            }
+            if inner.is_none() && plan.is_whole() { build_sphere(topo, c, r) } else { build_part(topo, c, r, inner, &plan) }
         })
     }
 }
@@ -230,7 +226,9 @@ fn build_part(topo: &mut dyn TopoHost, c: Point3, outer: f64, inner: Option<f64>
         for k in 0..if partial { 2 } else { 1 } {
             let lo = if zm == Zm::Up { ring.eq[k] } else { ring.vs };
             let hi = if zm == Zm::Low { ring.eq[k] } else { ring.vn };
-            let (Some(lo), Some(hi)) = (lo, hi) else { return Err(LayerError::from(sm_topo_api::TopoError::InvalidParameter("sphere part: missing meridian end"))) };
+            let (Some(lo), Some(hi)) = (lo, hi) else {
+                return Err(LayerError::from(sm_topo_api::TopoError::InvalidParameter("sphere part: missing meridian end")));
+            };
             let frame = Frame::from_zx(c, -normals[k], dirs[k])?;
             let cv = curve(topo, CurveDef::Circle(Circle::new(frame, rho)?))?;
             ring.m[k] = Some(topo.make_edge(lo, hi, Some(CurveCarrier { curve: cv, range: Interval::new(v0, v1), sense: F }))?);
@@ -238,7 +236,9 @@ fn build_part(topo: &mut dyn TopoHost, c: Point3, outer: f64, inner: Option<f64>
         if zm != Zm::Full {
             let cv = curve(topo, CurveDef::Circle(Circle::new(frame_u, rho)?))?;
             let end = if partial { ring.eq[1] } else { ring.eq[0] };
-            let (Some(a), Some(b)) = (ring.eq[0], end) else { return Err(LayerError::from(sm_topo_api::TopoError::InvalidParameter("sphere part: missing equator end"))) };
+            let (Some(a), Some(b)) = (ring.eq[0], end) else {
+                return Err(LayerError::from(sm_topo_api::TopoError::InvalidParameter("sphere part: missing equator end")));
+            };
             ring.q = Some(topo.make_edge(a, b, Some(CurveCarrier { curve: cv, range: Interval::new(0.0, delta), sense: F }))?);
         }
         if let Some(vn) = ring.vn {
@@ -427,8 +427,22 @@ fn build_part(topo: &mut dyn TopoHost, c: Point3, outer: f64, inner: Option<f64>
                         loops.push(vec![(m(big, 0)?, F), (m(big, 1)?, R)]);
                         loops.push(vec![(m(s, 1)?, F), (m(s, 0)?, R)]);
                     }
-                    Zm::Up => loops.push(vec![(m(big, 0)?, F), (m(big, 1)?, R), (unwrap_e(rad[1])?, R), (m(s, 1)?, F), (m(s, 0)?, R), (unwrap_e(rad[0])?, F)]),
-                    Zm::Low => loops.push(vec![(unwrap_e(rad[0])?, R), (m(s, 0)?, R), (m(s, 1)?, F), (unwrap_e(rad[1])?, F), (m(big, 1)?, R), (m(big, 0)?, F)]),
+                    Zm::Up => loops.push(vec![
+                        (m(big, 0)?, F),
+                        (m(big, 1)?, R),
+                        (unwrap_e(rad[1])?, R),
+                        (m(s, 1)?, F),
+                        (m(s, 0)?, R),
+                        (unwrap_e(rad[0])?, F),
+                    ]),
+                    Zm::Low => loops.push(vec![
+                        (unwrap_e(rad[0])?, R),
+                        (m(s, 0)?, R),
+                        (m(s, 1)?, F),
+                        (unwrap_e(rad[1])?, F),
+                        (m(big, 1)?, R),
+                        (m(big, 0)?, F),
+                    ]),
                 },
             }
             let p = surface(topo, SurfaceDef::Plane(Plane { frame: Frame::from_zx(c, -n0, e0)? }))?;

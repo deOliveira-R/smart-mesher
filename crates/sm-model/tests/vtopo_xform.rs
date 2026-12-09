@@ -12,7 +12,10 @@ use sm_boolean::BooleanPlugin;
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_geom_api::SurfaceDef;
 use sm_layer_api::{CoreLayers, ModelLayer};
-use sm_model::{CollapseEdge, CreateBrick, CreateCylinder, ModelPlugin, Move, MoveTo, MoveTarget, PartitionEdge, PartitionFace, Reflect, Rotate, Scale, SplitRealized, UnsplitRealized};
+use sm_model::{
+    CollapseEdge, CreateBrick, CreateCylinder, ModelPlugin, Move, MoveTarget, MoveTo, PartitionEdge, PartitionFace, Reflect, Rotate, Scale,
+    SplitRealized, UnsplitRealized,
+};
 use sm_op_api::{DerivedCache, Engine, Op, QuietControl, Registry, Services, Session};
 use sm_topo_api::{Carrier, Dim, TopologyView};
 
@@ -183,7 +186,10 @@ fn partitioned_top(factory: Factory) -> Session {
     let top = {
         let t = layer(&s).topo();
         let ws = [a, b, vertex_at(&s, [2., 0., 2.]), vertex_at(&s, [0., 2., 2.])];
-        *t.cells(Dim::Face).iter().find(|&&f| ws.iter().all(|w| t.boundary(f).iter().any(|c| t.boundary(c.cell).iter().any(|e| e.cell == *w)))).expect("top face")
+        *t.cells(Dim::Face)
+            .iter()
+            .find(|&&f| ws.iter().all(|w| t.boundary(f).iter().any(|c| t.boundary(c.cell).iter().any(|e| e.cell == *w))))
+            .expect("top face")
     };
     go(&mut s, &PartitionFace { face: top, start: a, end: b });
     s
@@ -205,7 +211,13 @@ fn move_of_a_realized_split_moves_the_cut_chords_and_plane_repro_a() {
         let cut_planes: Vec<_> = virtual_planes(&s).into_iter().filter(|(o, n)| n.x.abs() > 0.5 && (o.x - 11.0).abs() < 1e-9).collect();
         assert_eq!(cut_planes.len(), 1, "{:?}", virtual_planes(&s));
         // The cut still unsplits cleanly on the moved model.
-        let pieces = layer(&s).overlay().unwrap().ops().iter().find_map(|o| if let sm_topo_api::VirtualOp::PartitionVolume { children, .. } = o { Some(children[0]) } else { None }).unwrap();
+        let pieces = layer(&s)
+            .overlay()
+            .unwrap()
+            .ops()
+            .iter()
+            .find_map(|o| if let sm_topo_api::VirtualOp::PartitionVolume { children, .. } = o { Some(children[0]) } else { None })
+            .unwrap();
         let mut s = s;
         go(&mut s, &UnsplitRealized { piece: pieces });
         assert_clean(&s, "unsplit");
@@ -220,7 +232,10 @@ fn rotate_of_a_realized_split_rotates_the_cut_repro_b() {
     let cut_pts: Vec<Point3> = virtual_points(&s).into_iter().filter(|p| (p.y - 1.0).abs() < 1e-9).collect();
     assert!(cut_pts.len() >= 8, "{}", cut_pts.len());
     // Exactly one virtual plane is the cut y = 1 (the others are halves of host faces).
-    let cut_planes: Vec<_> = virtual_planes(&s).into_iter().filter(|(o, n)| n.y.abs() > 0.5 && (o.y - 1.0).abs() < 1e-9 && n.x.abs() < 1e-9 && n.z.abs() < 1e-9).collect();
+    let cut_planes: Vec<_> = virtual_planes(&s)
+        .into_iter()
+        .filter(|(o, n)| n.y.abs() > 0.5 && (o.y - 1.0).abs() < 1e-9 && n.x.abs() < 1e-9 && n.z.abs() < 1e-9)
+        .collect();
     assert_eq!(cut_planes.len(), 1, "{:?}", virtual_planes(&s));
 }
 
@@ -229,12 +244,27 @@ fn scale_and_reflect_of_a_realized_split_follow() {
     let s = split_brick(cell_complex);
     follows(s, &Scale { entities: vec![body()], factor: 2.0, origin: None }, &|p| Point3::new(2.0 * p.x, 2.0 * p.y, 2.0 * p.z), "scale");
     let s = split_brick(topo_store);
-    follows(s, &Scale { entities: vec![body()], factor: 0.5, origin: Some([1.0, 1.0, 1.0]) }, &|p| Point3::new(1.0 + 0.5 * (p.x - 1.0), 1.0 + 0.5 * (p.y - 1.0), 1.0 + 0.5 * (p.z - 1.0)), "scale about a point");
+    follows(
+        s,
+        &Scale { entities: vec![body()], factor: 0.5, origin: Some([1.0, 1.0, 1.0]) },
+        &|p| Point3::new(1.0 + 0.5 * (p.x - 1.0), 1.0 + 0.5 * (p.y - 1.0), 1.0 + 0.5 * (p.z - 1.0)),
+        "scale about a point",
+    );
     for factory in [cell_complex as Factory, topo_store] {
         let s = split_brick(factory);
-        follows(s, &Reflect { entities: vec![body()], normal: [1.0, 0.0, 0.0], origin: Some([0.0, 0.0, 0.0]) }, &|p| Point3::new(-p.x, p.y, p.z), "reflect x");
+        follows(
+            s,
+            &Reflect { entities: vec![body()], normal: [1.0, 0.0, 0.0], origin: Some([0.0, 0.0, 0.0]) },
+            &|p| Point3::new(-p.x, p.y, p.z),
+            "reflect x",
+        );
         let s = split_brick(factory);
-        follows(s, &Reflect { entities: vec![body()], normal: [0.0, 1.0, 1.0], origin: Some([0.0, 0.0, 0.0]) }, &|p| Point3::new(p.x, -p.z, -p.y), "reflect y+z");
+        follows(
+            s,
+            &Reflect { entities: vec![body()], normal: [0.0, 1.0, 1.0], origin: Some([0.0, 0.0, 0.0]) },
+            &|p| Point3::new(p.x, -p.z, -p.y),
+            "reflect y+z",
+        );
     }
 }
 
@@ -242,7 +272,12 @@ fn scale_and_reflect_of_a_realized_split_follow() {
 fn move_to_and_rotate_about_follow_too() {
     let s = split_brick(cell_complex);
     let c = Point3::new(2.0, 1.0, 1.0);
-    follows(s, &MoveTo { entities: vec![body()], to: MoveTarget::Coords([0.0, 0.0, 0.0]), anchor: None }, &|p| Point3::new(p.x - c.x, p.y - c.y, p.z - c.z), "move_to");
+    follows(
+        s,
+        &MoveTo { entities: vec![body()], to: MoveTarget::Coords([0.0, 0.0, 0.0]), anchor: None },
+        &|p| Point3::new(p.x - c.x, p.y - c.y, p.z - c.z),
+        "move_to",
+    );
 }
 
 #[test]
@@ -255,17 +290,42 @@ fn a_plain_face_partition_follows_a_move_a_rotation_a_scale_and_a_reflection_rep
     let sm = t.edge_sampler(chord).unwrap();
     assert!(dist(sm.eval(0.0), Point3::new(10., 0., 2.)) < 1e-9 && dist(sm.eval(1.0), Point3::new(12., 2., 2.)) < 1e-9);
     assert!((sm.length() - 8f64.sqrt()).abs() < 1e-12);
-    follows(partitioned_top(topo_store), &Rotate { entities: vec![body()], axis: [1.0, 0.0, 0.0], angle_deg: 90.0, origin: Some([0.0, 1.0, 1.0]) }, &|p| Point3::new(p.x, 1.0 - (p.z - 1.0), 1.0 + (p.y - 1.0)), "rotate x");
-    let s = follows(partitioned_top(cell_complex), &Scale { entities: vec![body()], factor: 3.0, origin: None }, &|p| Point3::new(3.0 * p.x, 3.0 * p.y, 3.0 * p.z), "scale");
+    follows(
+        partitioned_top(topo_store),
+        &Rotate { entities: vec![body()], axis: [1.0, 0.0, 0.0], angle_deg: 90.0, origin: Some([0.0, 1.0, 1.0]) },
+        &|p| Point3::new(p.x, 1.0 - (p.z - 1.0), 1.0 + (p.y - 1.0)),
+        "rotate x",
+    );
+    let s = follows(
+        partitioned_top(cell_complex),
+        &Scale { entities: vec![body()], factor: 3.0, origin: None },
+        &|p| Point3::new(3.0 * p.x, 3.0 * p.y, 3.0 * p.z),
+        "scale",
+    );
     let t = layer(&s).topo();
     let chord = t.cells(Dim::Edge).iter().copied().find(|e| e.kind() == EntityKind::PartitionEdge).unwrap();
     assert!((t.edge_sampler(chord).unwrap().length() - 3.0 * 8f64.sqrt()).abs() < 1e-9);
     // A reflection reverses the loop: ids must keep naming the image of the same half.
     for factory in [cell_complex as Factory, topo_store] {
-        follows(partitioned_top(factory), &Reflect { entities: vec![body()], normal: [1.0, 0.0, 0.0], origin: Some([0.0, 0.0, 0.0]) }, &|p| Point3::new(-p.x, p.y, p.z), "reflect x");
-        follows(partitioned_top(factory), &Reflect { entities: vec![body()], normal: [0.0, 1.0, 1.0], origin: Some([0.0, 0.0, 0.0]) }, &|p| Point3::new(p.x, -p.z, -p.y), "reflect y+z");
+        follows(
+            partitioned_top(factory),
+            &Reflect { entities: vec![body()], normal: [1.0, 0.0, 0.0], origin: Some([0.0, 0.0, 0.0]) },
+            &|p| Point3::new(-p.x, p.y, p.z),
+            "reflect x",
+        );
+        follows(
+            partitioned_top(factory),
+            &Reflect { entities: vec![body()], normal: [0.0, 1.0, 1.0], origin: Some([0.0, 0.0, 0.0]) },
+            &|p| Point3::new(p.x, -p.z, -p.y),
+            "reflect y+z",
+        );
     }
-    follows(partitioned_top(topo_store), &Reflect { entities: vec![body()], normal: [0.0, 0.0, 1.0], origin: Some([0.0, 0.0, 0.0]) }, &|p| Point3::new(p.x, p.y, -p.z), "reflect z");
+    follows(
+        partitioned_top(topo_store),
+        &Reflect { entities: vec![body()], normal: [0.0, 0.0, 1.0], origin: Some([0.0, 0.0, 0.0]) },
+        &|p| Point3::new(p.x, p.y, -p.z),
+        "reflect z",
+    );
 }
 
 #[test]
@@ -274,20 +334,43 @@ fn an_edge_partition_follows_scale_on_a_line_and_rotation_on_a_circle() {
     let mut s = session_for(cell_complex);
     go(&mut s, &CreateBrick { x: 2.0, y: Some(3.0), z: Some(4.0), center: None });
     let t = layer(&s).topo();
-    let edge = *t.cells(Dim::Edge).iter().find(|&&e| e.kind() == EntityKind::TopoEdge && t.edge_sampler(e).is_some_and(|x| x.length() > 3.5)).unwrap();
+    let edge = *t
+        .cells(Dim::Edge)
+        .iter()
+        .find(|&&e| e.kind() == EntityKind::TopoEdge && t.edge_sampler(e).is_some_and(|x| x.length() > 3.5))
+        .unwrap();
     let Carrier::Curve(cc) = t.carrier(edge).clone() else { panic!() };
     go(&mut s, &PartitionEdge { edge, param: 0.5 * (cc.range.lo + cc.range.hi) });
-    follows(s, &Scale { entities: vec![body()], factor: 2.5, origin: Some([1.0, 0.0, 0.0]) }, &|p| Point3::new(1.0 + 2.5 * (p.x - 1.0), 2.5 * p.y, 2.5 * p.z), "line scale");
+    follows(
+        s,
+        &Scale { entities: vec![body()], factor: 2.5, origin: Some([1.0, 0.0, 0.0]) },
+        &|p| Point3::new(1.0 + 2.5 * (p.x - 1.0), 2.5 * p.y, 2.5 * p.z),
+        "line scale",
+    );
 
     // Circle edge: the parameter is an angle, it stays.
     let mut s = session_for(topo_store);
     go(&mut s, &CreateCylinder { height: 4.0, radius: 1.5, center: None });
     let t = layer(&s).topo();
-    let circle = *t.cells(Dim::Edge).iter().find(|&&e| e.kind() == EntityKind::TopoEdge && t.edge_sampler(e).is_some_and(|x| x.length() > 4.0)).unwrap();
+    let circle = *t
+        .cells(Dim::Edge)
+        .iter()
+        .find(|&&e| e.kind() == EntityKind::TopoEdge && t.edge_sampler(e).is_some_and(|x| x.length() > 4.0))
+        .unwrap();
     let Carrier::Curve(cc) = t.carrier(circle).clone() else { panic!() };
     go(&mut s, &PartitionEdge { edge: circle, param: 0.25 * (cc.range.lo + cc.range.hi) });
-    let s = follows(s, &Rotate { entities: vec![body()], axis: [0.0, 1.0, 0.0], angle_deg: 90.0, origin: None }, &|p| Point3::new(p.z, p.y, -p.x), "circle rotate");
-    follows(s, &Scale { entities: vec![body()], factor: 2.0, origin: None }, &|p| Point3::new(2.0 * p.x, 2.0 * p.y, 2.0 * p.z), "circle scale");
+    let s = follows(
+        s,
+        &Rotate { entities: vec![body()], axis: [0.0, 1.0, 0.0], angle_deg: 90.0, origin: None },
+        &|p| Point3::new(p.z, p.y, -p.x),
+        "circle rotate",
+    );
+    follows(
+        s,
+        &Scale { entities: vec![body()], factor: 2.0, origin: None },
+        &|p| Point3::new(2.0 * p.x, 2.0 * p.y, 2.0 * p.z),
+        "circle scale",
+    );
 }
 
 #[test]
@@ -295,7 +378,13 @@ fn a_transform_of_another_body_leaves_the_overlay_alone() {
     let mut s = session_for(cell_complex);
     go(&mut s, &CreateBrick { x: 2.0, y: Some(2.0), z: Some(2.0), center: Some([1.0, 1.0, 1.0]) });
     go(&mut s, &CreateBrick { x: 2.0, y: Some(2.0), z: Some(2.0), center: Some([11.0, 1.0, 1.0]) });
-    let edge = layer(&s).topo().cells(Dim::Edge).iter().copied().find(|&e| e.kind() == EntityKind::TopoEdge && layer(&s).topo().boundary(e).iter().all(|i| pt(layer(&s).topo(), i.cell).x > 5.0)).unwrap();
+    let edge = layer(&s)
+        .topo()
+        .cells(Dim::Edge)
+        .iter()
+        .copied()
+        .find(|&e| e.kind() == EntityKind::TopoEdge && layer(&s).topo().boundary(e).iter().all(|i| pt(layer(&s).topo(), i.cell).x > 5.0))
+        .unwrap();
     go(&mut s, &PartitionEdge { edge, param: 0.5 });
     let before = layer(&s).overlay().unwrap().data();
     let pts = virtual_points(&s);
@@ -326,9 +415,19 @@ fn collapsed_plate(factory: Factory) -> (Session, EntityId) {
 fn a_collapse_follows_scale_reflect_rotate_and_move() {
     for factory in [cell_complex as Factory, topo_store] {
         let (s, _) = collapsed_plate(factory);
-        follows(s, &Scale { entities: vec![body()], factor: 2.0, origin: None }, &|p| Point3::new(2.0 * p.x, 2.0 * p.y, 2.0 * p.z), "collapse + scale");
+        follows(
+            s,
+            &Scale { entities: vec![body()], factor: 2.0, origin: None },
+            &|p| Point3::new(2.0 * p.x, 2.0 * p.y, 2.0 * p.z),
+            "collapse + scale",
+        );
         let (s, _) = collapsed_plate(factory);
-        follows(s, &Reflect { entities: vec![body()], normal: [1.0, 0.0, 0.0], origin: Some([0.0, 0.0, 0.0]) }, &|p| Point3::new(-p.x, p.y, p.z), "collapse + reflect");
+        follows(
+            s,
+            &Reflect { entities: vec![body()], normal: [1.0, 0.0, 0.0], origin: Some([0.0, 0.0, 0.0]) },
+            &|p| Point3::new(-p.x, p.y, p.z),
+            "collapse + reflect",
+        );
         let (s, _) = collapsed_plate(factory);
         follows(s, &Rotate { entities: vec![body()], angle_deg: 90.0, axis: [0.0, 0.0, 1.0], origin: None }, &rot_z90, "collapse + rotate");
         let (s, _) = collapsed_plate(factory);

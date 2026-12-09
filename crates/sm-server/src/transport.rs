@@ -145,10 +145,7 @@ pub fn serve_lines_with_limit(
             Line::Eof => return Ok(()),
             Line::Text(t) if t.trim().is_empty() => continue,
             Line::Text(t) => endpoint.handle_text(&t),
-            Line::TooLong => Response::err(
-                Value::Null,
-                RpcError::invalid_request(format!("request line exceeds {max_line} bytes")),
-            ),
+            Line::TooLong => Response::err(Value::Null, RpcError::invalid_request(format!("request line exceeds {max_line} bytes"))),
             Line::NotUtf8 => Response::err(Value::Null, RpcError::parse("request line is not valid UTF-8")),
         };
         output.write_all(reply_text(&resp).as_bytes())?;
@@ -245,7 +242,9 @@ mod ws {
             };
             let resp = match msg {
                 Message::Text(t) => endpoint.handle_text(t.as_str()),
-                Message::Binary(_) => Response::err(Value::Null, RpcError::invalid_request("binary frames are not supported; send JSON text")),
+                Message::Binary(_) => {
+                    Response::err(Value::Null, RpcError::invalid_request("binary frames are not supported; send JSON text"))
+                }
                 Message::Close(_) => return Ok(()),
                 // Ping/pong are answered by the library.
                 _ => continue,
@@ -331,8 +330,7 @@ mod ws {
         let mut first = lines.next().unwrap_or("").split(' ');
         let (Some(method), Some(target)) = (first.next(), first.next()) else { return Kind::Bad };
         let upgrade = lines.any(|l| {
-            l.split_once(':')
-                .is_some_and(|(k, v)| k.trim().eq_ignore_ascii_case("upgrade") && v.trim().eq_ignore_ascii_case("websocket"))
+            l.split_once(':').is_some_and(|(k, v)| k.trim().eq_ignore_ascii_case("upgrade") && v.trim().eq_ignore_ascii_case("websocket"))
         });
         if upgrade {
             return Kind::Upgrade;
@@ -558,7 +556,8 @@ mod ws {
             let stats = Arc::new(RefusalStats::default());
             let seen = Arc::clone(&stats);
             let h = std::thread::spawn(move || {
-                let mut s = crate::Server::new(crate::standard_with(Some("t".into()), Some("2026-10-24T00:00:00Z".into()))).expect("server");
+                let mut s =
+                    crate::Server::new(crate::standard_with(Some("t".into()), Some("2026-10-24T00:00:00Z".into()))).expect("server");
                 serve_shared(&mut s, &listener, Some(connections), |_| {}, &seen).expect("serve");
             });
             (addr, stats, h)

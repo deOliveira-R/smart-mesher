@@ -72,7 +72,13 @@ fn perpendicular_cylinders_with_a_gap_of_a_few_chord_tol_keep_two_loops() {
             let (a, b) = (cyl(world(), 1.0), cyl(x_axis, 1.0 + dr));
             let (a, b) = if swap { (b, a) } else { (a, b) };
             let ms = marched(intersect_surfaces(&a, &b, &o).unwrap());
-            assert_eq!(ms.len(), 2, "dr={dr} swap={swap}: two loops, got {} ({:?})", ms.len(), ms.iter().map(|m| m.points.len()).collect::<Vec<_>>());
+            assert_eq!(
+                ms.len(),
+                2,
+                "dr={dr} swap={swap}: two loops, got {} ({:?})",
+                ms.len(),
+                ms.iter().map(|m| m.points.len()).collect::<Vec<_>>()
+            );
             for m in &ms {
                 assert!(m.closed, "dr={dr} swap={swap}: loop closes");
                 assert!(m.points.len() < 20_000, "dr={dr} swap={swap}: runaway");
@@ -174,7 +180,15 @@ fn open_conics_are_clipped_to_each_stretch_inside_the_window() {
             for i in 0..=40 {
                 let p = curve.as_curve().eval(range.lo + (range.hi - range.lo) * i as f64 / 40.0);
                 let pad = 2e-6;
-                assert!(p.x >= window[0] - pad && p.x <= window[3] + pad && p.y >= window[1] - pad && p.y <= window[4] + pad && p.z >= window[2] - pad && p.z <= window[5] + pad, "{p:?} outside {window:?}");
+                assert!(
+                    p.x >= window[0] - pad
+                        && p.x <= window[3] + pad
+                        && p.y >= window[1] - pad
+                        && p.y <= window[4] + pad
+                        && p.z >= window[2] - pad
+                        && p.z <= window[5] + pad,
+                    "{p:?} outside {window:?}"
+                );
                 assert!((p.x + p.z - 2.0).abs() < 1e-9 && (p.x * p.x + p.y * p.y - p.z * p.z).abs() < 1e-6 * (1.0 + p.z * p.z));
             }
             sides.push(curve.as_curve().eval(0.5 * (range.lo + range.hi)).y.signum());
@@ -216,7 +230,8 @@ fn plane_sphere_gap_within_tolerance_is_a_point() {
 /// Same for a cylinder: a plane parallel to the axis at distance `1 + gap` gives the tangent line.
 #[test]
 fn plane_cylinder_gap_within_tolerance_is_a_line() {
-    let x_plane = |x: f64| SurfaceDef::Plane(Plane { frame: Frame::from_z(Point3::new(x, 0.0, 0.0), Vector3::new(1.0, 0.0, 0.0)).unwrap() });
+    let x_plane =
+        |x: f64| SurfaceDef::Plane(Plane { frame: Frame::from_z(Point3::new(x, 0.0, 0.0), Vector3::new(1.0, 0.0, 0.0)).unwrap() });
     for gap in [1e-13, 1e-10, 1e-8, 5e-7] {
         let r = intersect_surfaces(&cyl(world(), 1.0), &x_plane(1.0 + gap), &opts()).unwrap();
         let SsiResult::Curves(cs) = r else { panic!("gap {gap}: expected a line, got {r:?}") };

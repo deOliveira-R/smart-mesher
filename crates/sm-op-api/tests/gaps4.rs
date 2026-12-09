@@ -91,14 +91,7 @@ fn registry() -> Registry {
 }
 
 fn session_with(services: Services) -> Session {
-    Session::new(
-        Engine::new(
-            Arc::new(registry()),
-            services,
-            Arc::new(DerivedCache::default()),
-        )
-        .unwrap(),
-    )
+    Session::new(Engine::new(Arc::new(registry()), services, Arc::new(DerivedCache::default())).unwrap())
 }
 
 fn rec(name: &str, p: serde_json::Value) -> OpRecord {
@@ -117,10 +110,7 @@ fn star_reference_splices_every_piece_and_round_trips() {
         ops: vec![
             rec("t.cut", json!({"n": 4})),
             rec("t.cut", json!({"n": 0})),
-            rec(
-                "t.fuse",
-                json!({"pieces": ["$0.piece[*]", "$1.piece[*]"], "label": "$$0.piece[*]"}),
-            ),
+            rec("t.fuse", json!({"pieces": ["$0.piece[*]", "$1.piece[*]"], "label": "$$0.piece[*]"})),
         ],
     };
     let (h, d) = apply(&mut s, &b).unwrap();
@@ -133,10 +123,7 @@ fn star_reference_splices_every_piece_and_round_trips() {
     // The stored node keeps the reference strings, not the spliced ids.
     let stored = &s.timeline().get(h).unwrap().body.op;
     let ops = stored.params["ops"].as_array().unwrap();
-    assert_eq!(
-        ops[2]["params"],
-        json!({"pieces": ["$0.piece[*]", "$1.piece[*]"], "label": "$$0.piece[*]"})
-    );
+    assert_eq!(ops[2]["params"], json!({"pieces": ["$0.piece[*]", "$1.piece[*]"], "label": "$$0.piece[*]"}));
 
     // A client re-sending the stored record gets the same node; replay gives the same hash.
     let again: Batch = from_value(&stored.params).unwrap();
@@ -144,19 +131,11 @@ fn star_reference_splices_every_piece_and_round_trips() {
     let (h2, _) = apply(&mut s2, &again).unwrap();
     assert_eq!(h, h2);
     let c = QuietControl::new();
-    assert_eq!(
-        s.state_at_from_root(h, &c.control()).unwrap().hash(),
-        s.state().hash()
-    );
+    assert_eq!(s.state_at_from_root(h, &c.control()).unwrap().hash(), s.state().hash());
     let files = s.timeline().to_files().unwrap();
     let t = Timeline::from_files(&files).unwrap();
     let reopened = Session::open(
-        Engine::new(
-            Arc::new(registry()),
-            Services::new(),
-            Arc::new(DerivedCache::default()),
-        )
-        .unwrap(),
+        Engine::new(Arc::new(registry()), Services::new(), Arc::new(DerivedCache::default())).unwrap(),
         t,
         Head::Ref("main".into()),
         &c.control(),
@@ -168,24 +147,11 @@ fn star_reference_splices_every_piece_and_round_trips() {
 #[test]
 fn star_reference_outside_an_array_is_invalid_and_bare_alias_is_first() {
     let mut s = session_with(Services::new());
-    let bad = Batch {
-        ops: vec![
-            rec("t.cut", json!({"n": 2})),
-            rec("t.fuse", json!({"pieces": [], "label": "$0.piece[*]"})),
-        ],
-    };
+    let bad = Batch { ops: vec![rec("t.cut", json!({"n": 2})), rec("t.fuse", json!({"pieces": [], "label": "$0.piece[*]"}))] };
     assert!(apply(&mut s, &bad).is_err());
-    let ok = Batch {
-        ops: vec![
-            rec("t.cut", json!({"n": 2})),
-            rec("t.fuse", json!({"pieces": ["$0.piece"]})),
-        ],
-    };
+    let ok = Batch { ops: vec![rec("t.cut", json!({"n": 2})), rec("t.fuse", json!({"pieces": ["$0.piece"]}))] };
     let (_, d) = apply(&mut s, &ok).unwrap();
-    assert_eq!(
-        s.state().layer::<Pieces>().unwrap().fused,
-        vec![vec![d.outputs["0.piece"][0]]]
-    );
+    assert_eq!(s.state().layer::<Pieces>().unwrap().fused, vec![vec![d.outputs["0.piece"][0]]]);
 }
 
 #[test]
@@ -198,12 +164,8 @@ fn concat_matches_sequential_application() {
         ],
     })
     .unwrap();
-    let rs = vec![
-        rec("t.cut", json!({"n": 2})),
-        member.clone(),
-        rec("t.fuse", json!({"pieces": ["TopoVolume#1"], "label": "$lit"})),
-        member,
-    ];
+    let rs =
+        vec![rec("t.cut", json!({"n": 2})), member.clone(), rec("t.fuse", json!({"pieces": ["TopoVolume#1"], "label": "$lit"})), member];
     let mut seq = session_with(Services::new());
     for r in &rs {
         let op = seq.engine().registry().decode(r).unwrap();
@@ -227,46 +189,25 @@ fn batch_schema_types_every_op_and_accepts_references() {
     let s = r.batch_schema().unwrap();
     assert_eq!(r.schema("core.batch").unwrap(), s);
     let cat = r.catalog();
-    let b = cat
-        .iter()
-        .map(|x| x.as_ref().unwrap())
-        .find(|i| i.name == "core.batch")
-        .unwrap();
+    let b = cat.iter().map(|x| x.as_ref().unwrap()).find(|i| i.name == "core.batch").unwrap();
     assert_eq!(b.schema, s);
     let v = s.as_value();
     let variants = v["properties"]["ops"]["items"]["oneOf"].as_array().unwrap();
-    let names: Vec<&str> = variants
-        .iter()
-        .map(|x| x["properties"]["name"]["const"].as_str().unwrap())
-        .collect();
+    let names: Vec<&str> = variants.iter().map(|x| x["properties"]["name"]["const"].as_str().unwrap()).collect();
     assert_eq!(names, vec!["t.cut", "t.fuse"], "core.batch itself excluded");
-    assert_eq!(
-        variants[1]["properties"]["params"]["$ref"],
-        json!("#/$defs/t.fuse.params")
-    );
+    assert_eq!(variants[1]["properties"]["params"]["$ref"], json!("#/$defs/t.fuse.params"));
     let defs = v["$defs"].as_object().unwrap();
     assert!(defs.contains_key("t.cut.params") && defs.contains_key("t.fuse.params"));
     let any = defs["BatchEntityId"]["anyOf"].as_array().unwrap();
     let pats: Vec<&str> = any.iter().map(|x| x["pattern"].as_str().unwrap()).collect();
-    assert_eq!(
-        pats,
-        vec![
-            "^[A-Za-z]+#[0-9]+$",
-            batch::REF_PATTERN,
-            batch::ESCAPED_LITERAL_PATTERN
-        ]
-    );
+    assert_eq!(pats, vec!["^[A-Za-z]+#[0-9]+$", batch::REF_PATTERN, batch::ESCAPED_LITERAL_PATTERN]);
     // No raw EntityId pattern or `#/$defs/EntityId` reference survives in the op params.
     let text = serde_json::to_string(&defs["t.fuse.params"]).unwrap();
     assert!(text.contains("#/$defs/BatchEntityId"), "{text}");
     assert!(!text.contains("#/$defs/EntityId"), "{text}");
     assert!(!text.contains("[A-Za-z]"), "{text}");
     // The per-op schema is unchanged.
-    assert!(
-        serde_json::to_string(&r.schema("t.fuse").unwrap())
-            .unwrap()
-            .contains("EntityId")
-    );
+    assert!(serde_json::to_string(&r.schema("t.fuse").unwrap()).unwrap().contains("EntityId"));
 }
 
 #[test]
@@ -274,25 +215,14 @@ fn versioned_service_change_reports_upgraded() {
     let svc = |v: u32, k: i64| Services::new().with_versioned("scale", v, Scale(k));
     let mut s = session_with(svc(1, 2));
     let (_, d) = apply(&mut s, &Cut { n: 2 }).unwrap();
-    let (h, _) = apply(
-        &mut s,
-        &Fuse {
-            pieces: d.outputs["piece"].clone(),
-            label: None,
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        s.timeline().get(h).unwrap().check.versions.get("service:scale"),
-        Some(&1)
-    );
+    let (h, _) = apply(&mut s, &Fuse { pieces: d.outputs["piece"].clone(), label: None }).unwrap();
+    assert_eq!(s.timeline().get(h).unwrap().check.versions.get("service:scale"), Some(&1));
     assert_eq!(s.engine().services().versions().collect::<Vec<_>>(), vec![("scale", 1)]);
     let t = s.timeline().clone();
     let c = QuietControl::new();
     let open = |services: Services| {
         Session::open(
-            Engine::new(Arc::new(registry()), services, Arc::new(DerivedCache::default()))
-                .unwrap(),
+            Engine::new(Arc::new(registry()), services, Arc::new(DerivedCache::default())).unwrap(),
             t.clone(),
             Head::Ref("main".into()),
             &c.control(),
@@ -305,14 +235,8 @@ fn versioned_service_change_reports_upgraded() {
         e => panic!("{e:?}"),
     }
     // Same version, different behaviour: plain divergence.
-    assert!(matches!(
-        open(svc(1, 3)).err().unwrap(),
-        TimelineError::Diverged { .. }
-    ));
+    assert!(matches!(open(svc(1, 3)).err().unwrap(), TimelineError::Diverged { .. }));
     // Unversioned service (old timelines): the key exists on one side only, so Diverged.
-    assert!(matches!(
-        open(Services::new().with(Scale(3))).err().unwrap(),
-        TimelineError::Diverged { .. }
-    ));
+    assert!(matches!(open(Services::new().with(Scale(3))).err().unwrap(), TimelineError::Diverged { .. }));
     assert!(open(svc(1, 2)).is_ok());
 }

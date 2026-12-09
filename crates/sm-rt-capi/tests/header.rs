@@ -91,7 +91,11 @@ fn header_and_fortran_list_exactly_the_exported_symbols() {
 
     // The test header declares exactly the hooks.
     let th = strip_c_comments(&read(crate_dir().join("tests/c/smrt_test.h")));
-    let in_th: BTreeSet<String> = th.lines().filter(|l| l.starts_with("int32_t smrt_test_")).map(|l| l["int32_t ".len()..].split('(').next().expect("n").to_string()).collect();
+    let in_th: BTreeSet<String> = th
+        .lines()
+        .filter(|l| l.starts_with("int32_t smrt_test_"))
+        .map(|l| l["int32_t ".len()..].split('(').next().expect("n").to_string())
+        .collect();
     assert_eq!(in_th, hooks);
 
     // Status constants agree across Rust, C and Fortran.
@@ -160,7 +164,8 @@ fn header_and_fortran_list_exactly_the_exported_symbols() {
         let f = format!("{name} = {v}");
         assert!(raw_f90.contains(&f) || raw_f90.contains(&format!("{f}_c_int64_t")), "{f} in smrt.f90");
     }
-    let id_consts: [(&str, i64); 3] = [("SMRT_NONE", SMRT_NONE), ("SMRT_COMPLEMENT", SMRT_COMPLEMENT), ("SMRT_MAX_LEVELS", SMRT_MAX_LEVELS as i64)];
+    let id_consts: [(&str, i64); 3] =
+        [("SMRT_NONE", SMRT_NONE), ("SMRT_COMPLEMENT", SMRT_COMPLEMENT), ("SMRT_MAX_LEVELS", SMRT_MAX_LEVELS as i64)];
     for (name, v) in id_consts {
         assert!(raw_header.contains(&format!("#define {name} ")), "{name}");
         assert!(raw_header.contains(&format!("({v})")) || raw_header.contains(&format!(" {v}")), "{name}");
@@ -177,10 +182,45 @@ fn layout_c() -> String {
     }
     lay!(SmrtLevel { component, instance, lattice, pad });
     lay!(SmrtState { pos, dir, cell, region, entered_via, levels_total, levels_len, levels });
-    lay!(SmrtStep { dist, cell, region, end, action, face, surface, to_region, to_cell, albedo, lost_cause, pad, lost_cell, lost_pos, lost_dir });
+    lay!(SmrtStep {
+        dist,
+        cell,
+        region,
+        end,
+        action,
+        face,
+        surface,
+        to_region,
+        to_cell,
+        albedo,
+        lost_cause,
+        pad,
+        lost_cell,
+        lost_pos,
+        lost_dir
+    });
     lay!(SmrtLocated { cell, region, on_face, levels_total, levels_len, levels });
     lay!(SmrtClosest { dist, surface, point });
-    lay!(SmrtInfo { cells, faces, regions, surfaces, prototypes, copies, memory_bytes, exact_faces, faceted_faces, caps, complement_region, max_events, structure_hash_lo, structure_hash_hi, bounds_lo, bounds_hi, tol_linear, tol_angular });
+    lay!(SmrtInfo {
+        cells,
+        faces,
+        regions,
+        surfaces,
+        prototypes,
+        copies,
+        memory_bytes,
+        exact_faces,
+        faceted_faces,
+        caps,
+        complement_region,
+        max_events,
+        structure_hash_lo,
+        structure_hash_hi,
+        bounds_lo,
+        bounds_hi,
+        tol_linear,
+        tol_angular
+    });
     lay!(SmrtRegionInfo { original_id, color_id, measure, implicit_complement });
     lay!(SmrtTraceOpts { max_dist, max_steps, stop_at_deck });
     lay!(SmrtRays { x, y, z, u, v, w, start_cell });
@@ -203,7 +243,9 @@ fn struct_sizes_and_offsets_match_the_header() {
     std::fs::write(&cpp, "#include \"smrt.h\"\nint main() { return smrt_version() == SMRT_ABI_VERSION ? 0 : 1; }\n").expect("write");
     let mut cxx = c_compiler();
     // Reuse the C driver in C++ mode.
-    cxx.args(["-x", "c++", "-std=c++17", "-fsyntax-only", "-Wall", "-Werror"]).arg(format!("-I{}", crate_dir().join("include").display())).arg(&cpp);
+    cxx.args(["-x", "c++", "-std=c++17", "-fsyntax-only", "-Wall", "-Werror"])
+        .arg(format!("-I{}", crate_dir().join("include").display()))
+        .arg(&cpp);
     let out = run(&mut cxx);
     if String::from_utf8_lossy(&out.stderr).contains("not found") || String::from_utf8_lossy(&out.stderr).contains("cannot execute") {
         eprintln!("SKIPPED C++ header check: no C++ front end ({})", String::from_utf8_lossy(&out.stderr));
@@ -230,7 +272,14 @@ fn fortran_module_compiles_and_runs_when_gfortran_exists() {
     let module = crate_dir().join("fortran/smrt.f90");
     compile(&["-c", module.to_str().expect("utf8"), "-o", "smrt.o"]);
     let link = |prog: &str, exe: &str, extra: &[&str]| {
-        let mut args: Vec<String> = vec![crate_dir().join(prog).display().to_string(), "smrt.o".into(), "-o".into(), exe.into(), lib.display().to_string(), format!("-Wl,-rpath,{}", deps.display())];
+        let mut args: Vec<String> = vec![
+            crate_dir().join(prog).display().to_string(),
+            "smrt.o".into(),
+            "-o".into(),
+            exe.into(),
+            lib.display().to_string(),
+            format!("-Wl,-rpath,{}", deps.display()),
+        ];
         args.extend(extra.iter().map(|s| s.to_string()));
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         compile(&refs);
@@ -285,7 +334,13 @@ fn no_unsafe_outside_the_ffi_module() {
                 assert!(window.contains("SAFETY"), "{}:{}: unsafe block without SAFETY comment", f.display(), i + 1);
             }
             if t.contains("unsafe extern \"C\" fn") || t.starts_with("pub(crate) unsafe fn") || t.starts_with("unsafe fn") {
-                let docs: String = lines[..i].iter().rev().take_while(|x| x.trim().starts_with("///") || x.trim().starts_with("#[")).copied().collect::<Vec<_>>().join("\n");
+                let docs: String = lines[..i]
+                    .iter()
+                    .rev()
+                    .take_while(|x| x.trim().starts_with("///") || x.trim().starts_with("#["))
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 assert!(docs.contains("# Safety"), "{}:{}: unsafe fn without `# Safety` docs", f.display(), i + 1);
             }
         }

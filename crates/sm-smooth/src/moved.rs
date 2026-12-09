@@ -2,8 +2,8 @@
 
 use sm_core::EntityId;
 use sm_mesh_api::{
-    CellIx, CellShape, ClassSet, Classification, Coords, EdgeTable, FaceCurve, FaceIx, FaceKind, GeometryCache,
-    HighOrderCell, MeshDim, MeshEntityKind, MeshRead, MeshSet, SignedFace, TagColumn, TopologyColumns, VertexIx,
+    CellIx, CellShape, ClassSet, Classification, Coords, EdgeTable, FaceCurve, FaceIx, FaceKind, GeometryCache, HighOrderCell, MeshDim,
+    MeshEntityKind, MeshRead, MeshSet, SignedFace, TagColumn, TopologyColumns, VertexIx,
 };
 
 /// `inner` with the coordinates `x`, `y`, `z` (one per vertex; the smoother rejects high-order
@@ -17,12 +17,7 @@ pub(crate) struct Moved<'a> {
 
 impl<'a> Moved<'a> {
     pub fn new(inner: &'a dyn MeshRead, pts: &[[f64; 3]]) -> Self {
-        Self {
-            inner,
-            x: pts.iter().map(|p| p[0]).collect(),
-            y: pts.iter().map(|p| p[1]).collect(),
-            z: pts.iter().map(|p| p[2]).collect(),
-        }
+        Self { inner, x: pts.iter().map(|p| p[0]).collect(), y: pts.iter().map(|p| p[1]).collect(), z: pts.iter().map(|p| p[2]).collect() }
     }
 }
 

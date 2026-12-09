@@ -16,6 +16,8 @@
 //! # Rules
 //! Record-only: no wall-clock gate, no speedup claim, no number typed in by hand. Tests assert work
 //! counters, hashes and analytic values.
+// benchmark code: not hash-reachable, platform libm is fine here (see clippy.toml).
+#![allow(clippy::disallowed_methods)]
 #![forbid(unsafe_code)]
 
 pub mod adapter;

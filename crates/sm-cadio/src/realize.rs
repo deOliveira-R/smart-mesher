@@ -20,8 +20,11 @@
 //! with positive signed volume, has its loops and carrier senses flipped before the real run.
 
 use sm_core::{EntityId, Point3};
-use sm_geom_api::{Interval, Line2, ParamAxis, ParametricCurve, ParametricSurface, PCurve, SurfaceDef, Uv};
-use sm_topo_api::{CellComplex, CellFlags, CoedgeKey, CoedgeSpec, CurveCarrier, FaceUseSpec, OpId, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopologyEdit, TopologyView};
+use sm_geom_api::{Interval, Line2, PCurve, ParamAxis, ParametricCurve, ParametricSurface, SurfaceDef, Uv};
+use sm_topo_api::{
+    CellComplex, CellFlags, CoedgeKey, CoedgeSpec, CurveCarrier, FaceUseSpec, OpId, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier,
+    TopologyEdit, TopologyView,
+};
 
 use crate::error::StepError;
 use crate::model::{BrepModel, Coedge, Solid, SolidKind};
@@ -161,7 +164,13 @@ struct PoleSpec {
     at: f64,
 }
 
-fn build<E: TopologyEdit + ?Sized>(topo: &mut E, solids: &[&Solid], flips: &[Vec<bool>], per_shell_volumes: bool, o: &RealizeOptions) -> Result<Realized, StepError> {
+fn build<E: TopologyEdit + ?Sized>(
+    topo: &mut E,
+    solids: &[&Solid],
+    flips: &[Vec<bool>],
+    per_shell_volumes: bool,
+    o: &RealizeOptions,
+) -> Result<Realized, StepError> {
     let mut out = Realized::default();
     // ---- vertices
     let mut vids: Vec<Vec<EntityId>> = Vec::with_capacity(solids.len());
@@ -182,13 +191,20 @@ fn build<E: TopologyEdit + ?Sized>(topo: &mut E, solids: &[&Solid], flips: &[Vec
             let h = match curve_h[e.curve] {
                 Some(h) => h,
                 None => {
-                    let h = topo.shapes_mut()?.add_curve(s.curves[e.curve].def.clone()).map_err(|g| StepError::GeometryMismatch { id: s.curves[e.curve].id, msg: g.to_string() })?;
+                    let h = topo
+                        .shapes_mut()?
+                        .add_curve(s.curves[e.curve].def.clone())
+                        .map_err(|g| StepError::GeometryMismatch { id: s.curves[e.curve].id, msg: g.to_string() })?;
                     curve_h[e.curve] = Some(h);
                     h
                 }
             };
             let sol_idx = eids.len();
-            ev.push(topo.make_edge(vids[sol_idx][e.start], vids[sol_idx][e.end], Some(CurveCarrier { curve: h, range: e.range, sense: e.sense }))?);
+            ev.push(topo.make_edge(
+                vids[sol_idx][e.start],
+                vids[sol_idx][e.end],
+                Some(CurveCarrier { curve: h, range: e.range, sense: e.sense }),
+            )?);
         }
         out.edges.extend_from_slice(&ev);
         eids.push(ev);
@@ -203,7 +219,10 @@ fn build<E: TopologyEdit + ?Sized>(topo: &mut E, solids: &[&Solid], flips: &[Vec
             let h = match surf_h[f.surface] {
                 Some(h) => h,
                 None => {
-                    let h = topo.shapes_mut()?.add_surface(s.surfaces[f.surface].def.clone()).map_err(|g| StepError::GeometryMismatch { id: s.surfaces[f.surface].id, msg: g.to_string() })?;
+                    let h = topo
+                        .shapes_mut()?
+                        .add_surface(s.surfaces[f.surface].def.clone())
+                        .map_err(|g| StepError::GeometryMismatch { id: s.surfaces[f.surface].id, msg: g.to_string() })?;
                     surf_h[f.surface] = Some(h);
                     h
                 }
@@ -212,7 +231,8 @@ fn build<E: TopologyEdit + ?Sized>(topo: &mut E, solids: &[&Solid], flips: &[Vec
             let sdef = &s.surfaces[f.surface].def;
             let mut loops: Vec<Vec<Slot>> = Vec::with_capacity(f.loops.len());
             for lp in &f.loops {
-                let mut slots: Vec<Slot> = lp.iter().map(|c| Slot { edge: eids[k][c.edge], sense: c.sense, model: Some(*c), pole: None }).collect();
+                let mut slots: Vec<Slot> =
+                    lp.iter().map(|c| Slot { edge: eids[k][c.edge], sense: c.sense, model: Some(*c), pole: None }).collect();
                 if flip {
                     slots.reverse();
                     for sl in &mut slots {
@@ -228,10 +248,11 @@ fn build<E: TopologyEdit + ?Sized>(topo: &mut E, solids: &[&Solid], flips: &[Vec
             // afterwards from the final loop order.
             let mut pending: Vec<(EntityId, Side, PCurve)> = Vec::new();
             for slots in loops.iter_mut() {
-                                let poles = insert_poles(topo, s, sdef, sense, slots, &vids[k], &mut out, o, f.id)?;
+                let poles = insert_poles(topo, s, sdef, sense, slots, &vids[k], &mut out, o, f.id)?;
                 pending.extend(poles);
             }
-            let specs: Vec<Vec<CoedgeSpec>> = loops.iter().map(|l| l.iter().map(|sl| CoedgeSpec { edge: sl.edge, sense: sl.sense }).collect()).collect();
+            let specs: Vec<Vec<CoedgeSpec>> =
+                loops.iter().map(|l| l.iter().map(|sl| CoedgeSpec { edge: sl.edge, sense: sl.sense }).collect()).collect();
             let spec_refs: Vec<&[CoedgeSpec]> = specs.iter().map(Vec::as_slice).collect();
             let face = topo.make_face(&spec_refs, Some(SurfaceCarrier { surface: h, sense }))?;
             for (edge, side, pc) in pending {
@@ -252,7 +273,8 @@ fn build<E: TopologyEdit + ?Sized>(topo: &mut E, solids: &[&Solid], flips: &[Vec
             }
             continue;
         }
-        let uses: Vec<Vec<FaceUseSpec>> = s.shells.iter().map(|sh| sh.faces.iter().map(|&f| FaceUseSpec { face: fids[k][f], side: Side::Left }).collect()).collect();
+        let uses: Vec<Vec<FaceUseSpec>> =
+            s.shells.iter().map(|sh| sh.faces.iter().map(|&f| FaceUseSpec { face: fids[k][f], side: Side::Left }).collect()).collect();
         if per_shell_volumes {
             for u in &uses {
                 let v = topo.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: u }])?;
@@ -274,13 +296,22 @@ const GAUSS_X0: f64 = 0.906_179_845_938_664;
 const WALK_STEPS: usize = 32;
 
 fn project_uv(surf: &dyn ParametricSurface, p: Point3, face: u64) -> Result<Uv, StepError> {
-    surf.project(p, None).map(|r| r.uv).map_err(|e| StepError::GeometryMismatch { id: face, msg: format!("cannot parametrize a pole loop: {e}") })
+    surf.project(p, None)
+        .map(|r| r.uv)
+        .map_err(|e| StepError::GeometryMismatch { id: face, msg: format!("cannot parametrize a pole loop: {e}") })
 }
 
 /// The `u` reached after traversing coedge `c` of `s`, continuing from `prev` the way the face
 /// sampler unwraps parameters (nearest period copy). With no `prev` it starts from the raw `u`
 /// of the sampler's first Gauss node, so the branch matches what the sampler will see.
-fn walk(surf: &dyn ParametricSurface, period_dom: sm_geom_api::Domain1, s: &Solid, c: Coedge, prev: Option<f64>, face: u64) -> Result<f64, StepError> {
+fn walk(
+    surf: &dyn ParametricSurface,
+    period_dom: sm_geom_api::Domain1,
+    s: &Solid,
+    c: Coedge,
+    prev: Option<f64>,
+    face: u64,
+) -> Result<f64, StepError> {
     let e = &s.edges[c.edge];
     let curve: &dyn ParametricCurve = s.curves[e.curve].def.as_curve();
     let along = (e.sense == Sense::Forward) == (c.sense == Sense::Forward);
@@ -361,10 +392,8 @@ fn insert_poles<E: TopologyEdit + ?Sized>(
     }
     // Walk the loop in the order the store will keep it (smallest `(edge, side)` first).
     let m = new_slots.len();
-    let start = (0..m)
-        .filter(|&i| new_slots[i].model.is_some())
-        .min_by_key(|&i| (new_slots[i].edge, new_slots[i].sense.side()))
-        .unwrap_or(0);
+    let start =
+        (0..m).filter(|&i| new_slots[i].model.is_some()).min_by_key(|&i| (new_slots[i].edge, new_slots[i].sense.side())).unwrap_or(0);
     let sigma = carrier.sign();
     let mut pending = Vec::new();
     let mut prev: Option<f64> = None;
@@ -375,7 +404,8 @@ fn insert_poles<E: TopologyEdit + ?Sized>(
             continue;
         }
         let Some(spec) = new_slots[i].pole else { continue };
-        let before = new_slots[(i + m - 1) % m].model.ok_or(StepError::GeometryMismatch { id: face_id, msg: "two pole edges in a row".into() })?;
+        let before =
+            new_slots[(i + m - 1) % m].model.ok_or(StepError::GeometryMismatch { id: face_id, msg: "two pole edges in a row".into() })?;
         let e = &s.edges[before.edge];
         let mid = s.curves[e.curve].def.as_curve().eval(0.5 * (e.range.lo + e.range.hi));
         let v_mid = project_uv(surf, mid, face_id)?.v;
@@ -388,7 +418,11 @@ fn insert_poles<E: TopologyEdit + ?Sized>(
         let sweep = -arrive * sigma * period;
         let (sense, origin_u) = if sweep > 0.0 { (Sense::Forward, u_in) } else { (Sense::Reversed, u_in - period) };
         new_slots[i].sense = sense;
-        pending.push((new_slots[i].edge, sense.side(), PCurve::Line2(Line2 { origin: Uv::new(origin_u, spec.at), dir: Uv::new(1.0, 0.0), range: Interval::new(0.0, period) })));
+        pending.push((
+            new_slots[i].edge,
+            sense.side(),
+            PCurve::Line2(Line2 { origin: Uv::new(origin_u, spec.at), dir: Uv::new(1.0, 0.0), range: Interval::new(0.0, period) }),
+        ));
         prev = Some(u_in + sweep);
     }
     *slots = new_slots;

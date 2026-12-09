@@ -1,27 +1,28 @@
 //! `model.import_openmc`: an OpenMC deck becomes B-rep volumes in one history node.
 
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use sm_boolean::{ImprintOptions, MergeOptions, imprint_bodies, merge};
 use sm_cadio::{MAX_INLINE_BYTES, Source, StepInputs, sha256_hex};
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
 use sm_csgio::ir::BoundaryFlag;
+use sm_csgio::ir::HexOrientation;
 use sm_fem::{BlockAdd, SidesetAdd};
 use sm_geom_api::SurfaceDef;
-use sm_boolean::{ImprintOptions, MergeOptions, imprint_bodies, merge};
 use sm_layer_api::{ModelLayer, TopoHost, commit_topology, model_txn, topo_txn};
 use sm_model::{CopyXform, ModelCopy};
-use sm_topo_api::{Carrier, Dim, TopologyView};
-use sm_csgio::ir::HexOrientation;
 use sm_model_api::{HexOrient, LatticeFrame, Layout, RegionTag, SlotIx};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
+use sm_topo_api::{Carrier, Dim, TopologyView};
 
 use crate::deck::{self, Placed};
 use crate::error::CsgbrepError;
-use crate::partition::{self, Built, BuildOptions, OverlapPolicy, Vol};
+use crate::partition::{self, BuildOptions, Built, OverlapPolicy, Vol};
 use crate::reuse::{self, ReusePlan};
 
 /// Default cap on placed cells.
@@ -30,12 +31,27 @@ const DEFAULT_MAX_CELLS: usize = 20_000;
 /// Output roles. `deck_volumes` and `deck_bodies` are the result; the rest are the roles of the
 /// nested ops the import runs (they hold intermediate ids a later cut or union may have retired).
 const OUTPUTS: &[OutputRole] = &[
-    OutputRole::new("volumes", &[EntityKind::TopoVolume], Cardinality::Many, "Intermediate: the lattice element copies the import placed (a later merge may change their faces). Read `deck_volumes`."),
-    OutputRole::new("bodies", &[EntityKind::TopoBody], Cardinality::Many, "Intermediate: the bodies of the lattice element copies. Read `deck_bodies`."),
+    OutputRole::new(
+        "volumes",
+        &[EntityKind::TopoVolume],
+        Cardinality::Many,
+        "Intermediate: the lattice element copies the import placed (a later merge may change their faces). Read `deck_volumes`.",
+    ),
+    OutputRole::new(
+        "bodies",
+        &[EntityKind::TopoBody],
+        Cardinality::Many,
+        "Intermediate: the bodies of the lattice element copies. Read `deck_bodies`.",
+    ),
     OutputRole::new("deck_volumes", &[EntityKind::TopoVolume], Cardinality::Many, "The final volumes of the deck, ascending."),
     OutputRole::new("deck_bodies", &[EntityKind::TopoBody], Cardinality::Many, "The final bodies of the deck, ascending."),
     OutputRole::new("block", &[EntityKind::Color], Cardinality::Many, "The volume colors that are the blocks, one per region name."),
-    OutputRole::new("sideset", &[EntityKind::Color], Cardinality::Many, "The face colors that are the sidesets (vacuum, reflective, white)."),
+    OutputRole::new(
+        "sideset",
+        &[EntityKind::Color],
+        Cardinality::Many,
+        "The face colors that are the sidesets (vacuum, reflective, white).",
+    ),
 ];
 
 /// What to do with a piece of space two cells own.
@@ -132,9 +148,13 @@ fn load_text(ctx: &ApplyCtx<'_>, source: &Source, what: &str) -> Result<String, 
     let bytes: Vec<u8> = match source {
         Source::Inline(i) => {
             if i.inline.len() > MAX_INLINE_BYTES.div_ceil(3) * 4 {
-                return Err(OpError::Invalid(format!("csg.inline: the inline {what} is over {MAX_INLINE_BYTES} bytes (stage the file and use sha256)")));
+                return Err(OpError::Invalid(format!(
+                    "csg.inline: the inline {what} is over {MAX_INLINE_BYTES} bytes (stage the file and use sha256)"
+                )));
             }
-            STANDARD.decode(i.inline.as_bytes()).map_err(|e| OpError::Invalid(format!("csg.inline: the inline {what} is not valid base64: {e}")))?
+            STANDARD
+                .decode(i.inline.as_bytes())
+                .map_err(|e| OpError::Invalid(format!("csg.inline: the inline {what} is not valid base64: {e}")))?
         }
         Source::Sha256(s) => {
             if !is_sha256_hex(&s.sha256) {
@@ -156,7 +176,12 @@ fn load_text(ctx: &ApplyCtx<'_>, source: &Source, what: &str) -> Result<String, 
 
 /// Frame definitions in parents-first order and the region tags, written in one model-only
 /// transaction after the last geometry edit.
-fn write_frames_and_tags(ctx: &mut ApplyCtx<'_>, placed: &Placed, built: &partition::Built, bounds: ([f64; 3], [f64; 3])) -> Result<(), OpError> {
+fn write_frames_and_tags(
+    ctx: &mut ApplyCtx<'_>,
+    placed: &Placed,
+    built: &partition::Built,
+    bounds: ([f64; 3], [f64; 3]),
+) -> Result<(), OpError> {
     if placed.lattices.is_empty() {
         return Ok(());
     }
@@ -170,7 +195,8 @@ fn write_frames_and_tags(ctx: &mut ApplyCtx<'_>, placed: &Placed, built: &partit
             // Slot (0, 0, 0) is the centre of the first layer. Without z extent one slab of the
             // model height keeps every point in layer 0 (as for the rectangular frame).
             let finite = h.z_pitch.is_finite();
-            let (dz, z) = if finite { (h.z_pitch, h.center[2] + h.z_pitch * (0.5 - f64::from(h.n_axial) / 2.0)) } else { (hi[2] - lo[2], 0.0) };
+            let (dz, z) =
+                if finite { (h.z_pitch, h.center[2] + h.z_pitch * (0.5 - f64::from(h.n_axial) / 2.0)) } else { (hi[2] - lo[2], 0.0) };
             let mut origin = l.xf.apply_point(Point3::new(h.center[0], h.center[1], z));
             if !finite {
                 origin.z = 0.5 * (lo[2] + hi[2]);
@@ -355,12 +381,16 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
             out.stats.proto_cuts += b.stats.cuts;
             out.notes.extend(b.notes.iter().cloned());
             if b.vols.is_empty() {
-                return Err(OpError::Invalid(format!("csg.invalid: universe {} of lattice {} has no volume in an element", p.universe, g.lattice)));
+                return Err(OpError::Invalid(format!(
+                    "csg.invalid: universe {} of lattice {} has no volume in an element",
+                    p.universe, g.lattice
+                )));
             }
             elems.extend(b.vols.iter().cloned());
             let src_bodies: Vec<EntityId> = b.vols.iter().map(|v| v.body).collect();
             let at = |slot: [i32; 3], v: &Vol| -> Result<usize, OpError> {
-                let o = reuse::at_slot(&placed.cells[v.cell].origin, slot).ok_or_else(|| OpError::Invalid("csg.invalid: a lattice cell has no element hop".into()))?;
+                let o = reuse::at_slot(&placed.cells[v.cell].origin, slot)
+                    .ok_or_else(|| OpError::Invalid("csg.invalid: a lattice cell has no element hop".into()))?;
                 by_origin.get(&o).copied().ok_or_else(|| OpError::Invalid(format!("csg.invalid: no placed cell {o} for a lattice copy")))
             };
             let delta = |from: [i32; 3], to: [i32; 3]| [0, 1, 2].map(|a| f64::from(to[a] - from[a]) * g.pitch[a]);
@@ -369,14 +399,28 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
             let mut want: BTreeSet<[i32; 3]> = p.slots.iter().copied().collect();
             // One call places `count` copies from `from` (bodies `src`) along `step`; the new
             // bodies, ascending, are copy 1.. in order, each in source order.
-            let place = |ctx: &mut ApplyCtx<'_>, from: [i32; 3], src: &[EntityId], step: [i32; 3], count: u32, out: &mut Built| -> Result<Vec<Placed3>, OpError> {
+            let place = |ctx: &mut ApplyCtx<'_>,
+                         from: [i32; 3],
+                         src: &[EntityId],
+                         step: [i32; 3],
+                         count: u32,
+                         out: &mut Built|
+             -> Result<Vec<Placed3>, OpError> {
                 let before = live_bodies(ctx)?;
                 let d = delta([0; 3], step);
-                TypedOp::apply(&ModelCopy { entities: src.to_vec(), count: Some(count), xform: Some(CopyXform::Move { delta: d }), lattice: None }, ctx)?;
+                TypedOp::apply(
+                    &ModelCopy { entities: src.to_vec(), count: Some(count), xform: Some(CopyXform::Move { delta: d }), lattice: None },
+                    ctx,
+                )?;
                 let after = live_bodies(ctx)?;
                 let new: Vec<EntityId> = after.difference(&before).copied().collect();
                 if new.len() != src.len() * count as usize {
-                    return Err(OpError::Failed(format!("csg.copy: {} copies of {} bodies gave {} new bodies", count, src.len(), new.len())));
+                    return Err(OpError::Failed(format!(
+                        "csg.copy: {} copies of {} bodies gave {} new bodies",
+                        count,
+                        src.len(),
+                        new.len()
+                    )));
                 }
                 out.stats.copies += count as usize;
                 let mut placed_at = Vec::new();
@@ -387,11 +431,18 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
                 Ok(placed_at)
             };
             // Slots reached by runs from slots already placed: x, then y, then z.
-            let record = |ctx: &mut ApplyCtx<'_>, slot: [i32; 3], bodies: &[EntityId], elems: &mut Vec<Vol>, have: &mut BTreeMap<[i32; 3], Vec<EntityId>>| -> Result<(), OpError> {
+            let record = |ctx: &mut ApplyCtx<'_>,
+                          slot: [i32; 3],
+                          bodies: &[EntityId],
+                          elems: &mut Vec<Vol>,
+                          have: &mut BTreeMap<[i32; 3], Vec<EntityId>>|
+             -> Result<(), OpError> {
                 let topo = ctx.layer::<ModelLayer>()?.host();
                 for (v, &nb) in b.vols.iter().zip(bodies) {
                     let vs = volumes_of(topo, nb);
-                    let [vol] = vs.as_slice() else { return Err(OpError::Failed(format!("csg.copy: a copied body holds {} volumes", vs.len()))) };
+                    let [vol] = vs.as_slice() else {
+                        return Err(OpError::Failed(format!("csg.copy: a copied body holds {} volumes", vs.len())));
+                    };
                     elems.push(Vol { volume: *vol, body: nb, cell: at(slot, v)? });
                 }
                 have.insert(slot, bodies.to_vec());
@@ -421,7 +472,10 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
             for slot in left {
                 let d = delta(p.ref_slot, slot);
                 let before = live_bodies(ctx)?;
-                TypedOp::apply(&ModelCopy { entities: src_bodies.clone(), count: Some(1), xform: Some(CopyXform::Move { delta: d }), lattice: None }, ctx)?;
+                TypedOp::apply(
+                    &ModelCopy { entities: src_bodies.clone(), count: Some(1), xform: Some(CopyXform::Move { delta: d }), lattice: None },
+                    ctx,
+                )?;
                 let after = live_bodies(ctx)?;
                 let new: Vec<EntityId> = after.difference(&before).copied().collect();
                 if new.len() != src_bodies.len() {
@@ -447,7 +501,9 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
         let r = merge(topo, &elem_vols, &[], &mo).map_err(|e| OpError::Failed(format!("csg.merge: merging the lattice copies: {e}")))?;
         merged += r.merged.len();
         let tol = 10.0 * topo.tolerance().linear;
-        let body_of = |t: &dyn TopoHost, v: EntityId| -> Option<EntityId> { t.coboundary(v).iter().map(|i| i.cell).find(|c| t.dim_of(*c) == Some(Dim::Body)) };
+        let body_of = |t: &dyn TopoHost, v: EntityId| -> Option<EntityId> {
+            t.coboundary(v).iter().map(|i| i.cell).find(|c| t.dim_of(*c) == Some(Dim::Body))
+        };
         let mut pairs: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
         for (h, ss) in hulls.iter().zip(&sides) {
             for &(axis, upper) in ss {
@@ -464,7 +520,8 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
             }
         }
         for (rb, eb) in pairs {
-            let o = imprint_bodies(topo, &[rb, eb], &ImprintOptions { merge: true, tol: None }).map_err(|e| OpError::Failed(format!("csg.imprint: imprinting the remainder on a lattice element: {e}")))?;
+            let o = imprint_bodies(topo, &[rb, eb], &ImprintOptions { merge: true, tol: None })
+                .map_err(|e| OpError::Failed(format!("csg.imprint: imprinting the remainder on a lattice element: {e}")))?;
             imprints += 1;
             merged += o.merge.map_or(0, |m| m.merged.len());
         }
@@ -510,7 +567,14 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
     }
     for e in &placed.hex_elements {
         if (1..e.path.len()).any(|n| by_path.contains_key(&e.path[..n])) {
-            return Err(CsgbrepError::Unsupported { line: None, what: format!("hex_lattice {}: a hexagonal lattice inside the element of another one is not supported by the B-rep import yet", e.lattice) }.into());
+            return Err(CsgbrepError::Unsupported {
+                line: None,
+                what: format!(
+                    "hex_lattice {}: a hexagonal lattice inside the element of another one is not supported by the B-rep import yet",
+                    e.lattice
+                ),
+            }
+            .into());
         }
     }
     let mut groups: Vec<Vec<usize>> = vec![Vec::new(); n_el];
@@ -531,7 +595,11 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
             None => (b.lo[2], b.hi[2], b.lo_plane[2], b.hi_plane[2]),
         };
         if !(z.0.is_finite() && z.1.is_finite() && z.0 < z.1) {
-            return Err(CsgbrepError::Unbounded(format!("the z extent of hexagonal lattice {} is {:?} to {:?}; give `options.bounds`", e.lattice, z.0, z.1)).into());
+            return Err(CsgbrepError::Unbounded(format!(
+                "the z extent of hexagonal lattice {} is {:?} to {:?}; give `options.bounds`",
+                e.lattice, z.0, z.1
+            ))
+            .into());
         }
         zs.push(z);
     }
@@ -550,7 +618,7 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
     };
     let pitch_of = |e: &deck::HexElement| {
         let (a, b) = (e.polygon[0], e.polygon[3]);
-        (a[0] - b[0]).hypot(a[1] - b[1]) * 3f64.sqrt() / 2.0
+        (a[0] - b[0]).fm_hypot(a[1] - b[1]) * 3f64.sqrt() / 2.0
     };
 
     let ((elem_built, rest_built, prism_notes, arrays), txn) = topo_txn(ctx, |topo, _model| {
@@ -582,7 +650,13 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
             let want = area * (zs[i].1 - zs[i].0);
             let got: f64 = g.vols.iter().map(|v| topo.volume_moments(v.volume).map_or(0.0, |m| m.volume)).sum();
             if (got - want).abs() > 1e-9 * want {
-                notes.push(partition::Note { code: "import.gap", message: format!("the cells of hexagonal element {} cover {got:e} of its volume {want:e}; the rest is not part of the model", placed.hex_elements[i].path.last().map_or(String::new(), |h| format!("{}[{:?}]", h.cell, h.element.map(|e| e.1)))) });
+                notes.push(partition::Note {
+                    code: "import.gap",
+                    message: format!(
+                        "the cells of hexagonal element {} cover {got:e} of its volume {want:e}; the rest is not part of the model",
+                        placed.hex_elements[i].path.last().map_or(String::new(), |h| format!("{}[{:?}]", h.cell, h.element.map(|e| e.1)))
+                    ),
+                });
             }
         }
         let n_pr = prisms.len();
@@ -605,7 +679,7 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
                     }
                     let (ea, eb) = (&placed.hex_elements[feet[a].0], &placed.hex_elements[feet[b].0]);
                     let (ca, cb) = (centre(ea), centre(eb));
-                    if (ca[0] - cb[0]).hypot(ca[1] - cb[1]) <= 1.01 * pitch_of(ea) {
+                    if (ca[0] - cb[0]).fm_hypot(ca[1] - cb[1]) <= 1.01 * pitch_of(ea) {
                         seen[b] = true;
                         comp.push(b);
                     }
@@ -616,10 +690,15 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
                 continue;
             }
             let rest_bodies: Vec<EntityId> = comp[1..].iter().map(|&i| prisms[i]).collect();
-            let r = boolean(topo, BoolRule::Unite, &[prisms[start]], &rest_bodies, &BoolOptions::default()).map_err(|e| partition::kernel("uniting the prisms of a hexagonal lattice", e))?;
+            let r = boolean(topo, BoolRule::Unite, &[prisms[start]], &rest_bodies, &BoolOptions::default())
+                .map_err(|e| partition::kernel("uniting the prisms of a hexagonal lattice", e))?;
             match r.bodies.as_slice() {
                 [one] => arrays.push(*one),
-                other => return Err(CsgbrepError::Kernel(format!("uniting the prisms of a hexagonal lattice gave {} bodies", other.len())).into()),
+                other => {
+                    return Err(
+                        CsgbrepError::Kernel(format!("uniting the prisms of a hexagonal lattice gave {} bodies", other.len())).into()
+                    );
+                }
             }
         }
         Ok((elem_built, rest_built, notes, arrays))
@@ -663,7 +742,8 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
                 kept.push(v);
                 continue;
             }
-            let r = boolean(topo, BoolRule::Subtract, &[v.body], &arrays, &BoolOptions { keep: true, ..BoolOptions::default() }).map_err(|e| partition::kernel(&format!("subtracting the hexagonal array from cell {}", placed.cells[v.cell].origin), e))?;
+            let r = boolean(topo, BoolRule::Subtract, &[v.body], &arrays, &BoolOptions { keep: true, ..BoolOptions::default() })
+                .map_err(|e| partition::kernel(&format!("subtracting the hexagonal array from cell {}", placed.cells[v.cell].origin), e))?;
             topo.kill_cascade(v.body).map_err(|e| CsgbrepError::Kernel(e.to_string()))?;
             for &b in &r.bodies {
                 let volume = partition::volume_of_body(&*topo, b).ok_or_else(|| CsgbrepError::Invalid("a result has no volume".into()))?;
@@ -679,7 +759,9 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
         // Faces that lie in one plane but are cut differently (a pin of another radius one layer up, a slab
         // or the gas above the layers) are imprinted on each other first; the shared walls match as built.
         let tol = 10.0 * topo.tolerance().linear;
-        let body_of = |t: &dyn TopoHost, v: EntityId| -> Option<EntityId> { t.coboundary(v).iter().map(|i| i.cell).find(|c| t.dim_of(*c) == Some(Dim::Body)) };
+        let body_of = |t: &dyn TopoHost, v: EntityId| -> Option<EntityId> {
+            t.coboundary(v).iter().map(|i| i.cell).find(|c| t.dim_of(*c) == Some(Dim::Body))
+        };
         let mut pairs: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
         let mut pairs_rest: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
         let foot = |e: &deck::HexElement| (e.lattice, e.polygon.iter().flatten().map(|v| v.to_bits()).collect::<Vec<u64>>());
@@ -711,10 +793,12 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
             }
         }
         let mo = MergeOptions::default();
-        let r = merge(topo, &all, &[], &mo).map_err(|e| OpError::Failed(format!("csg.merge: merging the hexagonal array and its surroundings: {e}")))?;
+        let r = merge(topo, &all, &[], &mo)
+            .map_err(|e| OpError::Failed(format!("csg.merge: merging the hexagonal array and its surroundings: {e}")))?;
         let mut merged = r.merged.len();
         for (x, y) in pairs {
-            let o = imprint_bodies(topo, &[x, y], &ImprintOptions { merge: true, tol: None }).map_err(|e| OpError::Failed(format!("csg.imprint: imprinting a hexagonal element: {e}")))?;
+            let o = imprint_bodies(topo, &[x, y], &ImprintOptions { merge: true, tol: None })
+                .map_err(|e| OpError::Failed(format!("csg.imprint: imprinting a hexagonal element: {e}")))?;
             out.stats.imprints += 1;
             merged += o.merge.map_or(0, |m| m.merged.len());
         }
@@ -729,7 +813,8 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
             out.stats.imprints += 1;
             merged += o.merge.map_or(0, |m| m.merged.len());
         }
-        let r = merge(topo, &all, &[], &mo).map_err(|e| OpError::Failed(format!("csg.merge: merging the hexagonal array and its surroundings: {e}")))?;
+        let r = merge(topo, &all, &[], &mo)
+            .map_err(|e| OpError::Failed(format!("csg.merge: merging the hexagonal array and its surroundings: {e}")))?;
         out.stats.merged = merged + r.merged.len();
         Ok(vols)
     })?;
@@ -766,15 +851,29 @@ impl TypedOp for ImportOpenmc {
         let placed = deck::place(&ir, &o.material_names.clone().unwrap_or_default(), o.max_cells.unwrap_or(DEFAULT_MAX_CELLS))?;
         for s in &placed.surfaces {
             if s.flag == BoundaryFlag::Reflective && !matches!(s.def, SurfaceDef::Plane(_)) {
-                ctx.warn("import.reflective_curved", format!("deck surface {} is reflective but not planar; reflection is exact on planes only", s.deck_id), &[]);
+                ctx.warn(
+                    "import.reflective_curved",
+                    format!("deck surface {} is reflective but not planar; reflection is exact on planes only", s.deck_id),
+                    &[],
+                );
             }
         }
         for l in &placed.lattices {
             if l.rotated {
-                ctx.warn("import.lattice_rotated", format!("lattice {} is placed with a rotation: its frame cannot describe it, the region tags come from the deck indices", l.id), &[]);
+                ctx.warn(
+                    "import.lattice_rotated",
+                    format!(
+                        "lattice {} is placed with a rotation: its frame cannot describe it, the region tags come from the deck indices",
+                        l.id
+                    ),
+                    &[],
+                );
             }
             if l.placements > 1 {
-                let msg = format!("lattice {} is placed {} times; its frame describes the first placement, the tags carry the deck indices", l.id, l.placements);
+                let msg = format!(
+                    "lattice {} is placed {} times; its frame describes the first placement, the tags carry the deck indices",
+                    l.id, l.placements
+                );
                 if l.parents_differ {
                     ctx.warn("import.lattice_multi_placement", msg, &[]);
                 } else {
@@ -789,7 +888,11 @@ impl TypedOp for ImportOpenmc {
         };
         let bopts = BuildOptions { overlap: policy, bounds: o.bounds.map(|b| ([b[0], b[1], b[2]], [b[3], b[4], b[5]])), quiet_gaps: false };
         let has_hex = !placed.hex_elements.is_empty();
-        let plan = if o.reuse_lattices.unwrap_or(true) && !has_hex { reuse::plan(&placed) } else { ReusePlan { groups: Vec::new(), rest: Vec::new() } };
+        let plan = if o.reuse_lattices.unwrap_or(true) && !has_hex {
+            reuse::plan(&placed)
+        } else {
+            ReusePlan { groups: Vec::new(), rest: Vec::new() }
+        };
         let built = if has_hex {
             build_hex(ctx, &placed, &bopts)?
         } else if plan.groups.is_empty() {
@@ -830,12 +933,18 @@ impl TypedOp for ImportOpenmc {
             by_name.entry(placed.cells[v.cell].name.as_str()).or_default().push(v.volume);
         }
         for (n, (name, vols)) in by_name.iter().enumerate() {
-            TypedOp::apply(&BlockAdd { block: n as u32 + 1, volumes: vols.clone(), faces: Vec::new(), name: Some((*name).to_owned()) }, ctx)?;
+            TypedOp::apply(
+                &BlockAdd { block: n as u32 + 1, volumes: vols.clone(), faces: Vec::new(), name: Some((*name).to_owned()) },
+                ctx,
+            )?;
         }
         // Sidesets: vacuum 1, reflective 2, white 3, when present.
         for (k, name) in ["vacuum", "reflective", "white"].into_iter().enumerate() {
             if !built.boundary_faces[k].is_empty() {
-                TypedOp::apply(&SidesetAdd { sideset: k as u32 + 1, faces: built.boundary_faces[k].clone(), wrt: None, name: Some(name.to_owned()) }, ctx)?;
+                TypedOp::apply(
+                    &SidesetAdd { sideset: k as u32 + 1, faces: built.boundary_faces[k].clone(), wrt: None, name: Some(name.to_owned()) },
+                    ctx,
+                )?;
             }
         }
         let names: BTreeSet<&str> = by_name.keys().copied().collect();

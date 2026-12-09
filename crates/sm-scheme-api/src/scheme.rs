@@ -41,16 +41,11 @@ pub enum Applicability {
 impl Applicability {
     /// Applicable with `score`.
     pub fn yes(score: u32, reason: impl Into<String>) -> Self {
-        Applicability::Applicable {
-            score,
-            reason: reason.into(),
-        }
+        Applicability::Applicable { score, reason: reason.into() }
     }
     /// Not applicable.
     pub fn no(reason: impl Into<String>) -> Self {
-        Applicability::NotApplicable {
-            reason: reason.into(),
-        }
+        Applicability::NotApplicable { reason: reason.into() }
     }
 }
 
@@ -61,12 +56,7 @@ impl Applicability {
 /// decomposition overlay.
 pub trait PieceResolver: Send + Sync {
     /// Faces of the view bounding `piece`, ascending.
-    fn faces(
-        &self,
-        topo: &dyn TopologyView,
-        model: &Model,
-        piece: PieceRef,
-    ) -> Result<Vec<EntityId>>;
+    fn faces(&self, topo: &dyn TopologyView, model: &Model, piece: PieceRef) -> Result<Vec<EntityId>>;
     /// The face of the view that realizes a piece face, if it is a single face.
     fn face_of(&self, topo: &dyn TopologyView, model: &Model, pf: &PieceFace) -> Option<EntityId>;
     /// The model or decomposition entity (`Topo*` or `Partition*`) a node owned by `owner` is
@@ -93,12 +83,7 @@ pub struct WholeFaces;
 pub struct DecompositionFaces;
 
 impl PieceResolver for DecompositionFaces {
-    fn faces(
-        &self,
-        topo: &dyn TopologyView,
-        model: &Model,
-        piece: PieceRef,
-    ) -> Result<Vec<EntityId>> {
+    fn faces(&self, topo: &dyn TopologyView, model: &Model, piece: PieceRef) -> Result<Vec<EntityId>> {
         match piece {
             PieceRef::Whole(v) => Ok(topo.volume_faces(v).to_vec()),
             PieceRef::Cell(_) => {
@@ -132,12 +117,7 @@ impl PieceResolver for DecompositionFaces {
 }
 
 impl PieceResolver for WholeFaces {
-    fn faces(
-        &self,
-        topo: &dyn TopologyView,
-        model: &Model,
-        piece: PieceRef,
-    ) -> Result<Vec<EntityId>> {
+    fn faces(&self, topo: &dyn TopologyView, model: &Model, piece: PieceRef) -> Result<Vec<EntityId>> {
         match piece {
             PieceRef::Whole(v) => Ok(topo.volume_faces(v).to_vec()),
             PieceRef::Cell(_) => {
@@ -159,12 +139,7 @@ impl PieceResolver for WholeFaces {
         }
     }
 
-    fn face_of(
-        &self,
-        _topo: &dyn TopologyView,
-        _model: &Model,
-        pf: &PieceFace,
-    ) -> Option<EntityId> {
+    fn face_of(&self, _topo: &dyn TopologyView, _model: &Model, pf: &PieceFace) -> Option<EntityId> {
         match pf {
             PieceFace::Whole(f) => Some(*f),
             _ => None,
@@ -195,36 +170,19 @@ pub struct MeshInput<'a> {
 
 impl<'a> MeshInput<'a> {
     /// The input of one meshing run.
-    pub fn new(
-        topo: &'a dyn TopologyView,
-        model: &'a Model,
-        pieces: &'a dyn PieceResolver,
-        selection: &'a [EntityId],
-    ) -> Self {
-        Self {
-            topo,
-            model,
-            pieces,
-            selection,
-        }
+    pub fn new(topo: &'a dyn TopologyView, model: &'a Model, pieces: &'a dyn PieceResolver, selection: &'a [EntityId]) -> Self {
+        Self { topo, model, pieces, selection }
     }
 
     /// Faces of a volume target (via the resolver).
     pub fn piece_faces(&self, t: Target) -> Result<Vec<EntityId>> {
-        let p = t
-            .piece()
-            .ok_or_else(|| SchemeError::Input(format!("{t:?} is not a piece")))?;
+        let p = t.piece().ok_or_else(|| SchemeError::Input(format!("{t:?} is not a piece")))?;
         self.pieces.faces(self.topo, self.model, p)
     }
 
     /// Real (non-pole) edges of a face, ascending.
     pub fn face_edges(&self, f: EntityId) -> Vec<EntityId> {
-        self.topo
-            .face_edges(f)
-            .iter()
-            .copied()
-            .filter(|e| !self.topo.flags(*e).contains(CellFlags::DEGENERATE))
-            .collect()
+        self.topo.face_edges(f).iter().copied().filter(|e| !self.topo.flags(*e).contains(CellFlags::DEGENERATE)).collect()
     }
 
     /// Embedded (wire) edges of a face or piece (`Incidence::EMBEDDED` edge members of its
@@ -237,9 +195,7 @@ impl<'a> MeshInput<'a> {
             .boundary(parent)
             .iter()
             .filter(|i| {
-                i.ring == Incidence::EMBEDDED
-                    && t.dim_of(i.cell) == Some(Dim::Edge)
-                    && !t.flags(i.cell).contains(CellFlags::DEGENERATE)
+                i.ring == Incidence::EMBEDDED && t.dim_of(i.cell) == Some(Dim::Edge) && !t.flags(i.cell).contains(CellFlags::DEGENERATE)
             })
             .map(|i| i.cell)
             .collect();
@@ -301,25 +257,12 @@ pub struct IntervalCtx<'a> {
 
 impl<'a> IntervalCtx<'a> {
     /// The interval-phase context.
-    pub fn new(
-        input: &'a MeshInput<'a>,
-        layouts: &'a [FaceLayout],
-        roles: &'a [(Target, Role)],
-        targets: &'a [TargetPlan],
-    ) -> Self {
-        Self {
-            input,
-            layouts,
-            roles,
-            targets,
-        }
+    pub fn new(input: &'a MeshInput<'a>, layouts: &'a [FaceLayout], roles: &'a [(Target, Role)], targets: &'a [TargetPlan]) -> Self {
+        Self { input, layouts, roles, targets }
     }
     /// Layout of `face`.
     pub fn layout(&self, face: EntityId) -> Option<&FaceLayout> {
-        self.layouts
-            .binary_search_by(|l| l.face.cmp(&face))
-            .ok()
-            .map(|i| &self.layouts[i])
+        self.layouts.binary_search_by(|l| l.face.cmp(&face)).ok().map(|i| &self.layouts[i])
     }
     /// Roles of `t`.
     pub fn roles_of(&self, t: Target) -> impl Iterator<Item = Role> + '_ {
@@ -327,10 +270,7 @@ impl<'a> IntervalCtx<'a> {
     }
     /// The plan row of `t`.
     pub fn target(&self, t: Target) -> Option<&TargetPlan> {
-        self.targets
-            .binary_search_by(|p| p.target.cmp(&t))
-            .ok()
-            .map(|i| &self.targets[i])
+        self.targets.binary_search_by(|p| p.target.cmp(&t)).ok().map(|i| &self.targets[i])
     }
     /// Scheme-private data stored for `t` ([`Requirements::set_data`]).
     pub fn data(&self, t: Target) -> Option<&Params> {
@@ -380,18 +320,8 @@ pub struct GenCtx<'a> {
 
 impl<'a> GenCtx<'a> {
     /// The generation-phase context.
-    pub fn new(
-        input: &'a MeshInput<'a>,
-        plan: &'a Plan,
-        patches: &'a PatchSet,
-        size: Option<&'a dyn SizeField>,
-    ) -> Self {
-        Self {
-            input,
-            plan,
-            patches,
-            size,
-        }
+    pub fn new(input: &'a MeshInput<'a>, plan: &'a Plan, patches: &'a PatchSet, size: Option<&'a dyn SizeField>) -> Self {
+        Self { input, plan, patches, size }
     }
 
     /// Solved interval count of `edge`.
@@ -441,25 +371,12 @@ impl<'a> GenCtx<'a> {
         let t = self.input.topo;
         let mut out = Vec::new();
         for lp in t.loops(face) {
-            let mut bl = BoundaryLoop {
-                ring: lp.ring,
-                nodes: Vec::new(),
-                uses: Vec::new(),
-            };
-            for k in lp
-                .keys()
-                .filter(|k| !t.flags(k.edge).contains(CellFlags::DEGENERATE))
-            {
-                let cn = self.coedge_nodes(k).ok_or_else(|| {
-                    SchemeError::Input(format!("edge {} has no interval count", k.edge))
-                })?;
+            let mut bl = BoundaryLoop { ring: lp.ring, nodes: Vec::new(), uses: Vec::new() };
+            for k in lp.keys().filter(|k| !t.flags(k.edge).contains(CellFlags::DEGENERATE)) {
+                let cn = self.coedge_nodes(k).ok_or_else(|| SchemeError::Input(format!("edge {} has no interval count", k.edge)))?;
                 let first = bl.nodes.len() as u32;
                 bl.nodes.extend_from_slice(&cn[..cn.len() - 1]);
-                bl.uses.push(BoundaryUse {
-                    coedge: k,
-                    first,
-                    segments: (cn.len() - 1) as u32,
-                });
+                bl.uses.push(BoundaryUse { coedge: k, first, segments: (cn.len() - 1) as u32 });
             }
             if !bl.nodes.is_empty() {
                 out.push(bl);
@@ -518,11 +435,7 @@ impl<'a> GenCtx<'a> {
                 };
                 for j in 0..n {
                     let key = lp.nodes[first + j];
-                    let frac = if left {
-                        j as f64 / n as f64
-                    } else {
-                        1.0 - j as f64 / n as f64
-                    };
+                    let frac = if left { j as f64 / n as f64 } else { 1.0 - j as f64 / n as f64 };
                     let uv = match (j, self.patches.node(key)) {
                         (j, Some((_, Param::Curve(p)))) if j > 0 => {
                             let uv = pc.eval(p);
@@ -541,9 +454,7 @@ impl<'a> GenCtx<'a> {
                 for j in 0..n {
                     let key = lp.nodes[first + j];
                     let p = self.point(key).or_else(|| {
-                        (key.owner.kind() == sm_core::EntityKind::TopoVertex)
-                            .then(|| geom::vertex_point(t, key.owner).ok())
-                            .flatten()
+                        (key.owner.kind() == sm_core::EntityKind::TopoVertex).then(|| geom::vertex_point(t, key.owner).ok()).flatten()
                     })?;
                     let uv = surf.project(p, None).ok()?.uv;
                     out[first + j] = [uv.u, uv.v];
@@ -558,10 +469,8 @@ impl<'a> GenCtx<'a> {
                 continue;
             };
             let a = lp.uses[i].coedge;
-            let pole_between = full.iter().position(|k| *k == a).is_some_and(|p| {
-                t.flags(full[(p + 1) % full.len()].edge)
-                    .contains(CellFlags::DEGENERATE)
-            });
+            let pole_between =
+                full.iter().position(|k| *k == a).is_some_and(|p| t.flags(full[(p + 1) % full.len()].edge).contains(CellFlags::DEGENERATE));
             if pole_between {
                 continue;
             }
@@ -585,9 +494,7 @@ impl<'a> GenCtx<'a> {
         let mut out: Vec<Vec<NodeKey>> = Vec::new();
         let mut ends: Vec<EntityId> = Vec::new();
         for e in self.input.embedded_edges(parent) {
-            let chain = self.edge_nodes(e).ok_or_else(|| {
-                SchemeError::Input(format!("embedded edge {e} has no interval count"))
-            })?;
+            let chain = self.edge_nodes(e).ok_or_else(|| SchemeError::Input(format!("embedded edge {e} has no interval count")))?;
             if let Some((a, b)) = self.input.topo.edge_ends(e) {
                 ends.extend([a, b]);
             }
@@ -604,9 +511,7 @@ impl<'a> GenCtx<'a> {
     /// The single-block structured view of an already generated face (map; see
     /// [`Patch::grid`]).
     pub fn grid(&self, face: EntityId) -> Option<&NodeGrid> {
-        self.patches
-            .get(Target::Surface(face))
-            .and_then(|p| p.grid.as_ref())
+        self.patches.get(Target::Surface(face)).and_then(|p| p.grid.as_ref())
     }
 
     /// The patch of an already generated face.
@@ -630,40 +535,21 @@ impl<'a> GenCtx<'a> {
     /// compute fractions; positions, parameters and keys are the driver's business.
     pub fn curve_patch(&self, edge: EntityId, fractions: &[f64]) -> Result<Patch, GenerateFailure> {
         let target = Target::Curve(edge);
-        let scheme = self
-            .plan
-            .target(target)
-            .map_or("curve", |p| p.scheme.as_str());
+        let scheme = self.plan.target(target).map_or("curve", |p| p.scheme.as_str());
         let fail = |kind: FailureKind, r: String| GenerateFailure::new(target, scheme, kind, r);
-        let n = self.intervals(edge).ok_or_else(|| {
-            fail(
-                FailureKind::Internal,
-                format!("edge {edge} has no interval count"),
-            )
-        })?;
+        let n = self.intervals(edge).ok_or_else(|| fail(FailureKind::Internal, format!("edge {edge} has no interval count")))?;
         if fractions.len() != n.saturating_sub(1) as usize {
-            return Err(fail(
-                FailureKind::Internal,
-                format!("{} fractions for {n} intervals", fractions.len()),
-            ));
+            return Err(fail(FailureKind::Internal, format!("{} fractions for {n} intervals", fractions.len())));
         }
         let mut prev = 0.0;
         for f in fractions {
             if !(f.is_finite() && *f > prev && *f < 1.0) {
-                return Err(fail(
-                    FailureKind::Geometry,
-                    format!("fractions must increase strictly inside (0, 1); got {f} after {prev}"),
-                ));
+                return Err(fail(FailureKind::Geometry, format!("fractions must increase strictly inside (0, 1); got {f} after {prev}")));
             }
             prev = *f;
         }
-        let (a, b) = self
-            .input
-            .topo
-            .edge_ends(edge)
-            .ok_or_else(|| fail(FailureKind::Internal, "edge without ends".into()))?;
-        let (c, cc) = geom::edge_curve(self.input.topo, edge)
-            .map_err(|e| fail(FailureKind::Geometry, e.to_string()))?;
+        let (a, b) = self.input.topo.edge_ends(edge).ok_or_else(|| fail(FailureKind::Internal, "edge without ends".into()))?;
+        let (c, cc) = geom::edge_curve(self.input.topo, edge).map_err(|e| fail(FailureKind::Geometry, e.to_string()))?;
         let mut pb = PatchBuilder::new(target);
         let mut chain = Vec::with_capacity(n as usize + 1);
         chain.push(pb.refer(NodeKey::vertex(a)));
@@ -703,34 +589,17 @@ pub trait Scheme: Send + Sync {
     /// Can this scheme mesh `target`?
     fn applicability(&self, cx: &PlanCtx<'_>, target: Target, params: &Params) -> Applicability;
     /// Contribute requirements (impositions on children, roles, claims, copies, corner rules).
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        target: Target,
-        params: &Params,
-        out: &mut Requirements<'_>,
-    ) -> Result<()> {
+    fn requirements(&self, cx: &PlanCtx<'_>, target: Target, params: &Params, out: &mut Requirements<'_>) -> Result<()> {
         let _ = (cx, target, params, out);
         Ok(())
     }
     /// Contribute interval constraints (opposite sides, sums, parity, layer counts).
-    fn interval_constraints(
-        &self,
-        cx: &IntervalCtx<'_>,
-        target: Target,
-        params: &Params,
-        out: &mut IntervalSink<'_>,
-    ) -> Result<()> {
+    fn interval_constraints(&self, cx: &IntervalCtx<'_>, target: Target, params: &Params, out: &mut IntervalSink<'_>) -> Result<()> {
         let _ = (cx, target, params, out);
         Ok(())
     }
     /// Generate the patch of `target`.
-    fn generate(
-        &self,
-        cx: &GenCtx<'_>,
-        target: Target,
-        params: &Params,
-    ) -> Result<Patch, GenerateFailure>;
+    fn generate(&self, cx: &GenCtx<'_>, target: Target, params: &Params) -> Result<Patch, GenerateFailure>;
 }
 
 /// A **topology-preserving patch edit** applied to the patches of its targets atomically after
@@ -747,13 +616,7 @@ pub trait MeshTransform: Send + Sync {
     fn caps(&self, params: &Params) -> Caps;
     /// Rewrite `patches` (one per target, in target order) in place. The driver keeps the
     /// rewritten patches only if every transform of the plan succeeds.
-    fn apply(
-        &self,
-        cx: &GenCtx<'_>,
-        targets: &[Target],
-        params: &Params,
-        patches: &mut [Patch],
-    ) -> Result<(), GenerateFailure>;
+    fn apply(&self, cx: &GenCtx<'_>, targets: &[Target], params: &Params, patches: &mut [Patch]) -> Result<(), GenerateFailure>;
 }
 
 /// Schemes and transforms by name, plus fallback chains and automatic-selection lists.
@@ -776,10 +639,7 @@ impl SchemeRegistry {
         let (dim, name) = (s.dim(), s.name().to_owned());
         let of_dim = self.schemes.entry(dim).or_default();
         if name == SchemeName::COPY || of_dim.contains_key(&name) {
-            return Err(SchemeError::BadParams {
-                scheme: SchemeName(name),
-                reason: "name reserved or already registered".into(),
-            });
+            return Err(SchemeError::BadParams { scheme: SchemeName(name), reason: "name reserved or already registered".into() });
         }
         of_dim.insert(name, s);
         Ok(())
@@ -789,10 +649,7 @@ impl SchemeRegistry {
     pub fn register_transform(&mut self, t: Box<dyn MeshTransform>) -> Result<()> {
         let k = t.name().to_owned();
         if self.transforms.contains_key(&k) {
-            return Err(SchemeError::BadParams {
-                scheme: SchemeName(k),
-                reason: "already registered".into(),
-            });
+            return Err(SchemeError::BadParams { scheme: SchemeName(k), reason: "already registered".into() });
         }
         self.transforms.insert(k, t);
         Ok(())
@@ -810,11 +667,7 @@ impl SchemeRegistry {
 
     /// Schemes of a dimension in name order.
     pub fn of_dim(&self, dim: SchemeDim) -> impl Iterator<Item = &dyn Scheme> {
-        self.schemes
-            .get(&dim)
-            .into_iter()
-            .flat_map(|m| m.values())
-            .map(|v| v.as_ref())
+        self.schemes.get(&dim).into_iter().flat_map(|m| m.values()).map(|v| v.as_ref())
     }
 
     /// Set the registry-level fallback chain of scheme `name`: tried, in order, after the
@@ -829,19 +682,13 @@ impl SchemeRegistry {
                 });
             }
         }
-        self.fallbacks.entry(dim).or_default().insert(
-            name.to_owned(),
-            chain.iter().map(|n| SchemeName::new(n)).collect(),
-        );
+        self.fallbacks.entry(dim).or_default().insert(name.to_owned(), chain.iter().map(|n| SchemeName::new(n)).collect());
         Ok(())
     }
 
     /// The fallback chain of `name` (empty if none).
     pub fn fallbacks(&self, dim: SchemeDim, name: &str) -> &[SchemeName] {
-        self.fallbacks
-            .get(&dim)
-            .and_then(|m| m.get(name))
-            .map_or(&[], Vec::as_slice)
+        self.fallbacks.get(&dim).and_then(|m| m.get(name)).map_or(&[], Vec::as_slice)
     }
 
     /// Set the candidate list of automatic selection for `dim`, in priority order.
@@ -855,8 +702,7 @@ impl SchemeRegistry {
                 });
             }
         }
-        self.auto
-            .insert(dim, names.iter().map(|n| SchemeName::new(n)).collect());
+        self.auto.insert(dim, names.iter().map(|n| SchemeName::new(n)).collect());
         Ok(())
     }
 

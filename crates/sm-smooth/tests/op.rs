@@ -144,7 +144,8 @@ fn a7_failures_leave_the_state_hash_unchanged() {
 fn a7_nothing_to_smooth_fails_without_a_change() {
     let (mut s, mesh) = meshed_brick([1.0; 3], 1.0); // one hex: eight vertex nodes only
     let h = s.state().hash();
-    let e = run_json(&mut s, "mesh.smooth", json!({"mesh": mesh.to_string(), "method": {"kind": "laplacian"}})).expect_err("nothing to smooth");
+    let e =
+        run_json(&mut s, "mesh.smooth", json!({"mesh": mesh.to_string(), "method": {"kind": "laplacian"}})).expect_err("nothing to smooth");
     assert!(format!("{e}").contains("nothing to smooth"), "{e}");
     assert_eq!(s.state().hash(), h);
 }
@@ -196,7 +197,11 @@ fn a7_diagnostics_name_the_problem() {
     assert!(codes.contains(&"smooth.inverted_input"), "{codes:?}");
     assert!(codes.contains(&"smooth.not_converged"), "{codes:?}");
     let deck = d.diagnostics.iter().find(|x| x.code == "smooth.pinned_deck").expect("pinned_deck");
-    assert!(deck.entities.contains(&id(EntityKind::TopoFace, 1)) && deck.entities.contains(&id(EntityKind::TopoFace, 2)), "{:?}", deck.entities);
+    assert!(
+        deck.entities.contains(&id(EntityKind::TopoFace, 1)) && deck.entities.contains(&id(EntityKind::TopoFace, 2)),
+        "{:?}",
+        deck.entities
+    );
 }
 
 #[test]
@@ -228,7 +233,8 @@ fn a7_a_face_shared_with_an_unselected_volume_stays_conformal() {
     let topo = model.topo();
     let layer = s.state().layer::<MeshLayer>().expect("layer");
     let m = layer.get(mesh).expect("mesh").mesh();
-    let nodes_of = |e: EntityId| -> Vec<usize> { m.classified_on(e).map(|c| c.vertices.iter().map(|v| v.get()).collect()).unwrap_or_default() };
+    let nodes_of =
+        |e: EntityId| -> Vec<usize> { m.classified_on(e).map(|c| c.vertices.iter().map(|v| v.get()).collect()).unwrap_or_default() };
     let same = |i: usize| bits(&start[i..=i]) == bits(&end[i..=i]);
 
     // The cap and its edges (below both volumes), and everything of the first volume, did not move.

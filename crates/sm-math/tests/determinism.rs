@@ -15,10 +15,7 @@ use sm_testkit::determinism::{check, hash_f64_bits};
 
 /// Every public numeric entry point, over a rayon pool of `threads` workers, as one hash.
 fn workload(threads: usize) -> u64 {
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build()
-        .expect("pool");
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
     pool.install(|| {
         let n = 3_000;
         // Predicates over lattice (degenerate) and random inputs, evaluated in parallel.
@@ -31,26 +28,19 @@ fn workload(threads: usize) -> u64 {
                 let (a, b, c, d, e) = (p(&mut r), p(&mut r), p(&mut r), p(&mut r), p(&mut r));
                 let s = f64::from(orient2d([a.x, a.y], [b.x, b.y], [c.x, c.y]).as_i32())
                     + 3.0 * f64::from(orient3d(a, b, c, d).as_i32())
-                    + 9.0
-                        * f64::from(
-                            incircle([a.x, a.y], [b.x, b.y], [c.x, c.y], [d.x, d.y]).as_i32(),
-                        )
+                    + 9.0 * f64::from(incircle([a.x, a.y], [b.x, b.y], [c.x, c.y], [d.x, d.y]).as_i32())
                     + 27.0 * f64::from(insphere(a, b, c, d, e).as_i32());
                 let ids = [i as u64, 7, 3, 11, 5];
                 let t = |q: Point3, k: usize| Tagged::new(q, ids[k] + 100 * k as u64);
-                let sos = insphere_sos(t(a, 0), t(b, 1), t(c, 2), t(d, 3), t(e, 4))
-                    .map_or(9.0, |s| f64::from(s.as_i32()));
+                let sos = insphere_sos(t(a, 0), t(b, 1), t(c, 2), t(d, 3), t(e, 4)).map_or(9.0, |s| f64::from(s.as_i32()));
                 let t2 = |q: Point3, k: usize| Tagged::new([q.x, q.y], ids[k] + 100 * k as u64);
-                let sos2 = incircle_sos(t2(a, 0), t2(b, 1), t2(c, 2), t2(d, 3))
-                    .map_or(9.0, |s| f64::from(s.as_i32()));
+                let sos2 = incircle_sos(t2(a, 0), t2(b, 1), t2(c, 2), t2(d, 3)).map_or(9.0, |s| f64::from(s.as_i32()));
                 s + 81.0 * sos + 243.0 * sos2
             })
             .collect();
         let mut out = signs;
         // Reductions.
-        let xs: Vec<f64> = (0..50_000)
-            .map(|i| ((i * 7919) % 10007) as f64 * 1e-3 - 5.0 + 1e9 * f64::from(i % 3 == 0))
-            .collect();
+        let xs: Vec<f64> = (0..50_000).map(|i| ((i * 7919) % 10007) as f64 * 1e-3 - 5.0 + 1e9 * f64::from(i % 3 == 0)).collect();
         out.push(par_sum(&xs));
         out.push(par_sum_by(xs.len(), 128, |i| xs[i] * xs[i]));
         let v = par_sum_vec3_by(xs.len(), 1000, |i| Vector3::new(xs[i], 1.0, -xs[i]));
@@ -67,8 +57,7 @@ fn workload(threads: usize) -> u64 {
         out.extend([x.x, x.y, x.z]);
         let r = brent(|x| x.cos() - x, 0.0, 1.0, RootOptions::default()).expect("root");
         out.extend([r.x, r.fx]);
-        let iv = (Interval::new(-1.5, 2.5).expect("iv").powi(3) + Interval::point(0.1))
-            / Interval::new(1.0, 3.0).expect("iv");
+        let iv = (Interval::new(-1.5, 2.5).expect("iv").powi(3) + Interval::point(0.1)) / Interval::new(1.0, 3.0).expect("iv");
         out.extend([iv.lo(), iv.hi()]);
         hash_f64_bits(&out)
     })

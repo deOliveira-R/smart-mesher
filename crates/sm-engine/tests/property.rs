@@ -50,16 +50,7 @@ fn run(ws: &mut Workspace, id: sm_core::EntityId, a: &Act) -> Option<&'static st
     let code = |r: Result<(), sm_engine::EngineError>| r.err().map(|e| e.code());
     match a {
         Act::Add(d) => code(ws.apply(&Add { id, delta: *d }, &opts()).map(|_| ())),
-        Act::Scale(f) => code(
-            ws.apply(
-                &ScaleGain {
-                    id,
-                    factor: f64::from(*f),
-                },
-                &opts(),
-            )
-            .map(|_| ()),
-        ),
+        Act::Scale(f) => code(ws.apply(&ScaleGain { id, factor: f64::from(*f) }, &opts()).map(|_| ())),
         Act::Fork(i) => code(ws.fork(&name(*i), None)),
         Act::Checkout(i) => pick(ws, *i).and_then(|n| code(ws.checkout(Rev::Ref(n)))),
         Act::Undo => code(ws.undo()),
@@ -68,11 +59,7 @@ fn run(ws: &mut Workspace, id: sm_core::EntityId, a: &Act) -> Option<&'static st
         Act::Rename(i, j) => pick(ws, *i).and_then(|n| code(ws.rename_branch(&n, &name(*j)))),
         Act::Detach(i) => {
             let nodes: Vec<_> = ws.timeline().nodes().map(|(h, _)| h).collect();
-            if nodes.is_empty() {
-                None
-            } else {
-                code(ws.checkout(Rev::Node(nodes[*i as usize % nodes.len()])))
-            }
+            if nodes.is_empty() { None } else { code(ws.checkout(Rev::Node(nodes[*i as usize % nodes.len()]))) }
         }
     }
 }

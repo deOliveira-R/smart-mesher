@@ -75,7 +75,12 @@ pub fn write_exodus(mesh: &dyn MeshRead, opts: &ExodusOptions, w: &mut dyn Write
         blocks: p
             .blocks
             .iter()
-            .map(|b| BlockSummary { id: b.id, name: b.name.clone(), elem_type: exodus_element_type(b.shape).to_string(), count: b.cells.len() })
+            .map(|b| BlockSummary {
+                id: b.id,
+                name: b.name.clone(),
+                elem_type: exodus_element_type(b.shape).to_string(),
+                count: b.cells.len(),
+            })
             .collect(),
         sidesets: p.sidesets.iter().map(|s| SetSummary { id: s.id, name: s.name.clone(), count: s.elems.len() }).collect(),
         nodesets: p.nodesets.iter().map(|s| SetSummary { id: s.id, name: s.name.clone(), count: s.nodes.len() }).collect(),
@@ -200,19 +205,25 @@ fn build<'a>(mesh: &'a dyn MeshRead, opts: &'a ExodusOptions, p: &'a ExodusPlan)
     }
 
     // Per-block derived data.
-    let poly: Vec<Option<PolyFaces>> =
-        p.blocks.iter().map(|b| (b.shape == CellShape::Polyhedron).then(|| poly_faces(mesh, b))).collect();
+    let poly: Vec<Option<PolyFaces>> = p.blocks.iter().map(|b| (b.shape == CellShape::Polyhedron).then(|| poly_faces(mesh, b))).collect();
     let nsided_nodes: Vec<usize> = p
         .blocks
         .iter()
-        .map(|b| if b.shape == CellShape::Polygon { b.cells.iter().map(|&c| mesh.cell_corners(CellIx(c)).map_or(0, <[_]>::len)).sum() } else { 0 })
+        .map(|b| {
+            if b.shape == CellShape::Polygon {
+                b.cells.iter().map(|&c| mesh.cell_corners(CellIx(c)).map_or(0, <[_]>::len)).sum()
+            } else {
+                0
+            }
+        })
         .collect();
     let total_faces: usize = poly.iter().flatten().map(|pf| pf.per_face.len()).sum();
     // One shared face block for all NFACED blocks (vtkExodusIIReader misreads several).
     let n_fa_blk = usize::from(poly.iter().any(Option::is_some));
 
     if !int64 {
-        let max_id = p.blocks.iter().map(|b| b.id).chain(p.sidesets.iter().map(|s| s.id)).chain(p.nodesets.iter().map(|s| s.id)).max().unwrap_or(0);
+        let max_id =
+            p.blocks.iter().map(|b| b.id).chain(p.sidesets.iter().map(|s| s.id)).chain(p.nodesets.iter().map(|s| s.id)).max().unwrap_or(0);
         let biggest = (p.num_nodes as u64).max(p.num_elem as u64).max(max_id as u64).max(total_faces as u64);
         if biggest > i32::MAX as u64 {
             return Err(too_large("id or count (use int64)", biggest, i32::MAX as u64));
@@ -340,8 +351,7 @@ fn build<'a>(mesh: &'a dyn MeshRead, opts: &'a ExodusOptions, p: &'a ExodusPlan)
         let d_fn = f.dim("num_nod_per_fa1", Some(nnod as u64));
         let fc = f.var("fbconn1", id_ty, &[d_fn]);
         f.var_attr(fc, "elem_type", NcValue::Text("NSIDED".into()));
-        let polys: Vec<&'a [u32]> =
-            p.blocks.iter().zip(&poly).filter(|(_, pf)| pf.is_some()).map(|(b, _)| &b.cells[..]).collect();
+        let polys: Vec<&'a [u32]> = p.blocks.iter().zip(&poly).filter(|(_, pf)| pf.is_some()).map(|(b, _)| &b.cells[..]).collect();
         f.set_data(
             fc,
             NcData::Lazy(Box::new(move || {

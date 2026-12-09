@@ -12,8 +12,7 @@
 use core::f64::consts::{PI, TAU};
 use sm_core::{Point3, Vector3};
 use sm_geom_api::{
-    Circle, Cone, Cylinder, Ellipse, Frame, Interval, Line, ParametricCurve, ParametricSurface, Plane, Sphere,
-    SurfaceJet, Torus, Uv,
+    Circle, Cone, Cylinder, Ellipse, Frame, Interval, Line, ParametricCurve, ParametricSurface, Plane, Sphere, SurfaceJet, Torus, Uv,
 };
 
 /// Dot product helper.
@@ -440,4 +439,3 @@ pub fn torus_area(major: f64, minor: f64) -> f64 {
 pub fn cylinder_lateral_area(r: f64, h: f64) -> f64 {
     TAU * r * h
 }
-

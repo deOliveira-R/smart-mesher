@@ -14,8 +14,7 @@ use sm_core::{EntityId, EntityKind};
 use sm_layer_api::{CoreLayers, MeshEntry, MeshLayer, ModelLayer, TopoHost, insert_mesh};
 use sm_model::ModelPlugin;
 use sm_op_api::{
-    ApplyCtx, DerivedCache, Engine, Hash256, Meta, Op, OpError, QuietControl, Registry, Services,
-    Session, TimelineError, TypedOp,
+    ApplyCtx, DerivedCache, Engine, Hash256, Meta, Op, OpError, QuietControl, Registry, Services, Session, TimelineError, TypedOp,
 };
 use sm_topo_api::CellComplex;
 
@@ -29,7 +28,8 @@ pub fn topo_store() -> Box<dyn TopoHost> {
     Box::new(sm_topo::TopoStore::new())
 }
 
-const UNIT_CUBE: [[f64; 3]; 8] = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+const UNIT_CUBE: [[f64; 3]; 8] =
+    [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
 
 /// Inserts the unit hex mesh with `selection = [volume]` (test only).
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -271,7 +271,8 @@ pub fn check_sphere(s: &Session, center: [f64; 3], r: f64) {
     for co in t.coedges(face) {
         let pc = t.pcurve(co.key).expect("pcurve");
         let rg = pc.range();
-        let mut seg: Vec<(f64, f64)> = (0..=16).map(|k| rg.lo + (rg.hi - rg.lo) * k as f64 / 16.0).map(|x| (pc.eval(x).u, pc.eval(x).v)).collect();
+        let mut seg: Vec<(f64, f64)> =
+            (0..=16).map(|k| rg.lo + (rg.hi - rg.lo) * k as f64 / 16.0).map(|x| (pc.eval(x).u, pc.eval(x).v)).collect();
         if let Carrier::Curve(cc) = t.carrier(co.key.edge) {
             let curve = t.shapes().curve(cc.curve).expect("curve");
             for k in 0..=4 {
@@ -293,5 +294,8 @@ pub fn check_sphere(s: &Session, center: [f64; 3], r: f64) {
 /// Model validation errors against the model layer's topology at the default tolerance.
 pub fn model_errors(s: &Session) -> Vec<String> {
     let l = model(s);
-    sm_model_api::validate(l.model(), l.topo(), sm_model_api::Tolerance::default()).errors().map(|i| format!("{:?}: {}", i.code, i.detail)).collect()
+    sm_model_api::validate(l.model(), l.topo(), sm_model_api::Tolerance::default())
+        .errors()
+        .map(|i| format!("{:?}: {}", i.code, i.detail))
+        .collect()
 }

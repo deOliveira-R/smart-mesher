@@ -59,7 +59,10 @@ pub fn scenario_count() -> usize {
 }
 
 fn message(e: &(dyn std::any::Any + Send)) -> String {
-    e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_string())).unwrap_or_else(|| "non-string panic".into())
+    e.downcast_ref::<String>()
+        .cloned()
+        .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_string()))
+        .unwrap_or_else(|| "non-string panic".into())
 }
 
 /// Run every conformance scenario against the implementation `make` builds.
@@ -82,7 +85,12 @@ pub fn run_topology_conformance<E: Sys>(name: &str, make: &(dyn Fn(Option<ModelT
             }
         }
     }
-    assert!(failed.is_empty(), "{name}: {} of {total} topology conformance scenarios failed:\n{}", failed.len(), failed.iter().map(|f| format!("  - {f}")).collect::<Vec<_>>().join("\n"));
+    assert!(
+        failed.is_empty(),
+        "{name}: {} of {total} topology conformance scenarios failed:\n{}",
+        failed.len(),
+        failed.iter().map(|f| format!("  - {f}")).collect::<Vec<_>>().join("\n")
+    );
 }
 
 #[cfg(test)]
@@ -99,7 +107,9 @@ mod tests {
     #[test]
     fn a_failing_implementation_is_reported_by_scenario_name() {
         // An implementation that cannot honor a model tolerance fails the scenarios that ask for one.
-        let r = catch_unwind(|| run_topology_conformance("broken", &|t| if t.is_some() { panic!("no tolerance support") } else { CellComplex::new() }));
+        let r = catch_unwind(|| {
+            run_topology_conformance("broken", &|t| if t.is_some() { panic!("no tolerance support") } else { CellComplex::new() })
+        });
         let msg = message(&*r.expect_err("the suite must fail"));
         assert!(msg.starts_with("broken: ") && msg.contains("topology conformance scenarios failed"), "{msg}");
         assert!(msg.contains("no tolerance support") && msg.contains("  - reference::"), "{msg}");

@@ -7,7 +7,9 @@ pub(crate) fn serialize<S: Serializer, K: Serialize, V: Serialize>(m: &BTreeMap<
     s.collect_seq(m.iter())
 }
 
-pub(crate) fn deserialize<'de, D: Deserializer<'de>, K: Deserialize<'de> + Ord, V: Deserialize<'de>>(d: D) -> Result<BTreeMap<K, V>, D::Error> {
+pub(crate) fn deserialize<'de, D: Deserializer<'de>, K: Deserialize<'de> + Ord, V: Deserialize<'de>>(
+    d: D,
+) -> Result<BTreeMap<K, V>, D::Error> {
     let v: Vec<(K, V)> = Vec::deserialize(d)?;
     Ok(v.into_iter().collect())
 }

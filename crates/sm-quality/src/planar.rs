@@ -5,6 +5,7 @@
 
 use crate::metric::{Context, Metric, relative_size_squared};
 use crate::vec::{DBL_MAX, TINY, V, add, cap, cross, dot, norm, norm2, scale, sub, unit};
+use sm_fmath::FMath;
 use sm_mesh_api::CellShape;
 
 const SQRT3: f64 = 1.732_050_807_568_877_2;
@@ -48,7 +49,7 @@ fn min_max_edges(p: &[V]) -> (f64, f64) {
 /// Interior angle at corner `k` in degrees, in `[0, 360)` (reflex corners exceed 180).
 fn angle(p: &[V], k: usize, nh: V) -> f64 {
     let (a, b, _) = corner(p, k, nh);
-    let t = dot(cross(a, b), nh).atan2(dot(a, b)).to_degrees();
+    let t = dot(cross(a, b), nh).fm_atan2(dot(a, b)).to_degrees();
     if t < 0.0 { t + 360.0 } else { t }
 }
 
@@ -136,11 +137,7 @@ pub(crate) fn eval(m: Metric, shape: CellShape, p: &[V], ctx: &Context) -> Optio
     };
     // Quad principal axes and cross derivative.
     let (x1, x2, x12) = if n >= 4 {
-        (
-            add(sub(p[1], p[0]), sub(p[2], p[3])),
-            add(sub(p[2], p[1]), sub(p[3], p[0])),
-            add(sub(p[0], p[1]), sub(p[2], p[3])),
-        )
+        (add(sub(p[1], p[0]), sub(p[2], p[3])), add(sub(p[2], p[1]), sub(p[3], p[0])), add(sub(p[0], p[1]), sub(p[2], p[3])))
     } else {
         ([0.0; 3], [0.0; 3], [0.0; 3])
     };
@@ -154,18 +151,28 @@ pub(crate) fn eval(m: Metric, shape: CellShape, p: &[V], ctx: &Context) -> Optio
             j
         }
         // Triangles are normalised by 2/sqrt(3) so the equilateral triangle scores 1.
-        Metric::ScaledJacobian => if is_tri { scaled_jac() * 2.0 / SQRT3 } else { scaled_jac() },
+        Metric::ScaledJacobian => {
+            if is_tri {
+                scaled_jac() * 2.0 / SQRT3
+            } else {
+                scaled_jac()
+            }
+        }
         Metric::AspectRatio => {
             let (_, lmax) = min_max_edges(p);
             if a_signed <= TINY {
                 DBL_MAX
             } else {
-                let c = 4.0 * (core::f64::consts::PI / n as f64).tan();
+                let c = 4.0 * (core::f64::consts::PI / n as f64).fm_tan();
                 cap(lmax * perimeter() / (c * a_signed))
             }
         }
         Metric::AspectFrobenius | Metric::Condition if is_tri => {
-            if a_signed <= TINY { DBL_MAX } else { cap(sum_l2() / (4.0 * SQRT3 * a_signed)) }
+            if a_signed <= TINY {
+                DBL_MAX
+            } else {
+                cap(sum_l2() / (4.0 * SQRT3 * a_signed))
+            }
         }
         Metric::Condition => af_quad(false),
         Metric::MaxAspectFrobenius => af_quad(false),

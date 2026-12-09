@@ -25,9 +25,7 @@ pub(crate) fn split_params(p: &Params) -> Result<(DualPoints, Params), OpError> 
                 Some("barycentric") => DualPoints::Barycentric,
                 Some("circumcentric") => DualPoints::Circumcentric,
                 _ => {
-                    return Err(OpError::Invalid(format!(
-                        "polyhedron: `dual` is \"barycentric\" or \"circumcentric\", got {d}"
-                    )));
+                    return Err(OpError::Invalid(format!("polyhedron: `dual` is \"barycentric\" or \"circumcentric\", got {d}")));
                 }
             };
         }
@@ -41,12 +39,8 @@ pub(crate) fn split_params(p: &Params) -> Result<(DualPoints, Params), OpError> 
 /// The intent with every `polyhedron` choice replaced by `tetmesh`, and the dual rule, when the
 /// volumes in `targets` run as polyhedra. `None`: no target uses the scheme. A mix of polyhedron
 /// and other volumes, or two dual rules, in one run is refused.
-pub(crate) fn lower(
-    intent: &MeshIntent,
-    targets: &[EntityId],
-) -> Result<Option<(MeshIntent, DualPoints)>, OpError> {
-    let is_poly =
-        |c: &Option<SchemeChoice>| c.as_ref().is_some_and(|c| c.name.as_str() == POLYHEDRON);
+pub(crate) fn lower(intent: &MeshIntent, targets: &[EntityId]) -> Result<Option<(MeshIntent, DualPoints)>, OpError> {
+    let is_poly = |c: &Option<SchemeChoice>| c.as_ref().is_some_and(|c| c.name.as_str() == POLYHEDRON);
     if !intent.entities.values().any(|e| is_poly(&e.scheme)) {
         return Ok(None);
     }
@@ -70,10 +64,7 @@ pub(crate) fn lower(
         n_poly += 1;
         let d = split_params(&e.scheme.as_ref().map_or_else(Params::empty, |c| c.params.clone()))?.0;
         if dual.is_some_and(|x| x != d) {
-            return Err(OpError::Invalid(
-                "mesh.run: the polyhedron volumes of one run need the same `dual`; run them apart"
-                    .into(),
-            ));
+            return Err(OpError::Invalid("mesh.run: the polyhedron volumes of one run need the same `dual`; run them apart".into()));
         }
         dual = Some(d);
     }
@@ -114,11 +105,7 @@ mod tests {
     #[test]
     fn lower_rewrites_scheme_and_refuses_mixes() {
         let mut i = MeshIntent::new();
-        i.entity_mut(vol(1)).scheme = Some(SchemeChoice::with_params(
-            POLYHEDRON,
-            json!({"dual": "circumcentric"}),
-            Firmness::Hard,
-        ));
+        i.entity_mut(vol(1)).scheme = Some(SchemeChoice::with_params(POLYHEDRON, json!({"dual": "circumcentric"}), Firmness::Hard));
         let (low, d) = lower(&i, &[vol(1)]).expect("ok").expect("some");
         assert_eq!(d, DualPoints::Circumcentric);
         let c = low.entities[&vol(1)].scheme.as_ref().expect("scheme");

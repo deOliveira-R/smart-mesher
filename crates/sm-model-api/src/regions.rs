@@ -52,7 +52,9 @@ impl LatticeFrame {
             return None;
         }
         let ix = match self.layout {
-            Layout::Cartesian { n, pitch } => SlotIx::new(axis_index(d[0], pitch.x, n[0])?, axis_index(d[1], pitch.y, n[1])?, axis_index(d[2], pitch.z, n[2])?),
+            Layout::Cartesian { n, pitch } => {
+                SlotIx::new(axis_index(d[0], pitch.x, n[0])?, axis_index(d[1], pitch.y, n[1])?, axis_index(d[2], pitch.z, n[2])?)
+            }
             Layout::Hex { pitch, orient, nz, dz, .. } => {
                 if !(pitch.is_finite() && pitch > 0.0) {
                     return None;
@@ -269,7 +271,11 @@ mod tests {
     use super::*;
 
     fn cart() -> LatticeFrame {
-        LatticeFrame::new(Layout::Cartesian { n: [3, 3, 1], pitch: sm_core::Vector3::new(1.26, 1.26, 1.0) }, Point3::new(0.0, 0.0, 0.0), None)
+        LatticeFrame::new(
+            Layout::Cartesian { n: [3, 3, 1], pitch: sm_core::Vector3::new(1.26, 1.26, 1.0) },
+            Point3::new(0.0, 0.0, 0.0),
+            None,
+        )
     }
     fn vol(n: u64) -> EntityId {
         EntityId::new(EntityKind::TopoVolume, n).unwrap()
@@ -349,7 +355,11 @@ mod tests {
             let t = RegionTag::new(BTreeMap::new(), None, Some(SubIndex::new(i, c)));
             assert_eq!(m.set_region_tag(vol(1), t), Err(e));
         }
-        m.set_region_tag(vol(1), RegionTag::new([("a".to_string(), SlotIx::new(2, 2, 0))].into(), Some(SubIndex::new(2, 3)), Some(SubIndex::new(0, 4)))).unwrap();
+        m.set_region_tag(
+            vol(1),
+            RegionTag::new([("a".to_string(), SlotIx::new(2, 2, 0))].into(), Some(SubIndex::new(2, 3)), Some(SubIndex::new(0, 4))),
+        )
+        .unwrap();
         m.check_integrity().unwrap();
     }
 

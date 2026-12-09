@@ -24,8 +24,10 @@ pub use diag::{Diagnostic, Severity};
 pub use entity::{EntitySet, Relations};
 pub use host::{EngineHost, Host, HostError, PlanHost, QueryRelations, SessionCommand, TimelineCommand, TimelineHead};
 pub use interp::{Event, Interpreter, Options, RunReport, respell_json};
-pub use value::Val;
-pub use print::{PrintError, Style, print_op};
-pub use record::{Check, Forks, RecordError, RecordNote, RecordOptions, Recording, RefCheck, Requirement, VerifyReport, record_script, verify_recording};
 pub use parser::{ParseLimits, ParseOutput, parse, parse_many, parse_with};
+pub use print::{PrintError, Style, print_op};
+pub use record::{
+    Check, Forks, RecordError, RecordNote, RecordOptions, Recording, RefCheck, Requirement, VerifyReport, record_script, verify_recording,
+};
 pub use span::{Source, SourceMap, Span};
+pub use value::Val;

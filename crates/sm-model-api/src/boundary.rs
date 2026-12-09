@@ -87,14 +87,23 @@ impl Deck {
     pub fn check(&self) -> Result<()> {
         let unit = |v: Vector3| v.norm().is_finite() && (v.norm() - 1.0).abs() <= 1e-9;
         match self {
-            Deck::Mirror { plane } if !(unit(plane.normal) && plane.offset.is_finite()) => Err(ModelError::Invalid("mirror plane needs a unit normal".into())),
-            Deck::Translation { vector } if !(vector.norm().is_finite() && vector.norm() > 0.0) => Err(ModelError::Invalid("translation must be finite and non-zero".into())),
-            Deck::Rotation { axis, .. } if !unit(axis.dir) || !(axis.point.x.is_finite() && axis.point.y.is_finite() && axis.point.z.is_finite()) => {
+            Deck::Mirror { plane } if !(unit(plane.normal) && plane.offset.is_finite()) => {
+                Err(ModelError::Invalid("mirror plane needs a unit normal".into()))
+            }
+            Deck::Translation { vector } if !(vector.norm().is_finite() && vector.norm() > 0.0) => {
+                Err(ModelError::Invalid("translation must be finite and non-zero".into()))
+            }
+            Deck::Rotation { axis, .. }
+                if !unit(axis.dir) || !(axis.point.x.is_finite() && axis.point.y.is_finite() && axis.point.z.is_finite()) =>
+            {
                 Err(ModelError::Invalid("rotation needs a finite unit axis".into()))
             }
-            Deck::Rotation { angle, .. } if !angle.is_proper(crate::symmetry::MAX_GROUP_ORDER as u32) => {
-                Err(ModelError::Invalid(format!("rotation angle {}/{} must be a reduced fraction 0 < num < den with den <= {}", angle.num, angle.den, crate::symmetry::MAX_GROUP_ORDER)))
-            }
+            Deck::Rotation { angle, .. } if !angle.is_proper(crate::symmetry::MAX_GROUP_ORDER as u32) => Err(ModelError::Invalid(format!(
+                "rotation angle {}/{} must be a reduced fraction 0 < num < den with den <= {}",
+                angle.num,
+                angle.den,
+                crate::symmetry::MAX_GROUP_ORDER
+            ))),
             _ => Ok(()),
         }
     }
@@ -457,7 +466,11 @@ impl Model {
                     Region::Volume(v) => self.volume_color.get(&v).copied(),
                     Region::Exterior => None,
                 };
-                if col(s.left) != col(s.right) { FaceKindView::Interface { boundary: None, intent: InterfaceIntent::Conformal } } else { FaceKindView::Interior }
+                if col(s.left) != col(s.right) {
+                    FaceKindView::Interface { boundary: None, intent: InterfaceIntent::Conformal }
+                } else {
+                    FaceKindView::Interior
+                }
             }
             FaceClass::Baffle => FaceKindView::Interior,
             FaceClass::Boundary | FaceClass::Free => FaceKindView::Unassigned,
@@ -474,7 +487,11 @@ impl Model {
         let faces: Vec<EntityId> = t.cells(Dim::Face).to_vec();
         let mut hits: Vec<Option<DeckHit>> = vec![None; faces.len()];
         for (f, fb) in self.deck_faces() {
-            let (Some(i), Some(row), FaceRole::Deck { side, mate }) = (faces.binary_search(&f).ok(), self.boundaries.get(&fb.boundary), fb.role) else { continue };
+            let (Some(i), Some(row), FaceRole::Deck { side, mate }) =
+                (faces.binary_search(&f).ok(), self.boundaries.get(&fb.boundary), fb.role)
+            else {
+                continue;
+            };
             let Some(deck) = row.kind.as_deck() else { continue };
             let g = deck.transform();
             let (to_mate, mate_id) = match side {

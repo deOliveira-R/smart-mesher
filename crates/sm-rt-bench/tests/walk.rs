@@ -63,7 +63,11 @@ fn brute(d: &CaseData) -> Vec<Track> {
                 .tets
                 .iter()
                 .enumerate()
-                .filter_map(|(k, &t)| clip(&tets.nodes, t, d.rays.origin[i], d.rays.dir[i]).map(|(a, b)| (a.max(0.0), k, b - a.max(0.0))).filter(|h| h.2 > 0.0))
+                .filter_map(|(k, &t)| {
+                    clip(&tets.nodes, t, d.rays.origin[i], d.rays.dir[i])
+                        .map(|(a, b)| (a.max(0.0), k, b - a.max(0.0)))
+                        .filter(|h| h.2 > 0.0)
+                })
                 .collect();
             hits.sort_by(|a, b| a.0.total_cmp(&b.0));
             Track { regions: hits.iter().map(|h| h.1 as i32).collect(), chords: hits.iter().map(|h| h.2).collect() }
@@ -168,7 +172,10 @@ fn saved_xdg_walk_output_agrees_with_the_sm_rt_walk() {
     let n = dumps["w-walk"].tracks.len();
     let scale = match std::env::var("SMRT_XDG_SCALE") {
         Ok(s) => Scale::parse(&s).unwrap_or_else(|| panic!("SMRT_XDG_SCALE={s}: unknown scale")),
-        Err(_) => [Scale::tiny(), Scale::reduced(), Scale::full()].into_iter().find(|s| s.rays == n).unwrap_or_else(|| panic!("the saved walk output has {n} tracks, which is no scale's ray count; set SMRT_XDG_SCALE")),
+        Err(_) => [Scale::tiny(), Scale::reduced(), Scale::full()]
+            .into_iter()
+            .find(|s| s.rays == n)
+            .unwrap_or_else(|| panic!("the saved walk output has {n} tracks, which is no scale's ray count; set SMRT_XDG_SCALE")),
     };
     assert_eq!(n, scale.rays, "the saved walk output has {n} tracks but scale {} has {} rays", scale.name, scale.rays);
     let d = build(Case::H1, &scale).unwrap();

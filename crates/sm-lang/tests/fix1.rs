@@ -98,7 +98,8 @@ fn surface_and_curve_prefixes_in_user_strings_are_ambiguous() {
 
 #[test]
 fn unambiguous_spellings_still_work_in_strings() {
-    let (_, st) = ok("model.create_brick(x: 1, y: 1, z: 1)\nmodel.pick(\"Face#1\")\nmodel.pick(\"TopoFace#2\")\nassert ents(\"Face#3\") == Face#3\n");
+    let (_, st) =
+        ok("model.create_brick(x: 1, y: 1, z: 1)\nmodel.pick(\"Face#1\")\nmodel.pick(\"TopoFace#2\")\nassert ents(\"Face#3\") == Face#3\n");
     assert_eq!(notes(&st), ["TopoFace#1", "TopoFace#2"]);
 }
 
@@ -154,7 +155,9 @@ fn timeline_cmds(src: &str) -> (RunReport, Vec<TimelineCommand>, SourceMap) {
 
 #[test]
 fn checkout_and_branch_carry_contract_revisions() {
-    let (rep, cmds, _) = timeline_cmds(&format!("timeline.checkout(node: \"{HASH}\")\ntimeline.branch(\"x\", at: \"{HASH}\")\ntimeline.branch(\"y\")\ntimeline.checkout(\"main\")\n"));
+    let (rep, cmds, _) = timeline_cmds(&format!(
+        "timeline.checkout(node: \"{HASH}\")\ntimeline.branch(\"x\", at: \"{HASH}\")\ntimeline.branch(\"y\")\ntimeline.checkout(\"main\")\n"
+    ));
     assert!(rep.ok(), "{:?}", rep.diagnostics);
     let h: sm_op_api::Hash256 = HASH.parse().unwrap();
     assert_eq!(
@@ -254,7 +257,9 @@ fn a_bare_role_message_names_the_written_variable() {
 
 #[test]
 fn references_inside_lists_and_objects_are_rebound_after_the_batch() {
-    let (_, st) = ok("batch {\n let p = model.create_brick(x: 1, y: 1, z: 1)\n let l = [p.body[0], p.volume[0]]\n let o = { b: p.body[0], inner: [p.faces[1]] }\n}\nmodel.pick(l[0])\nmodel.pick(l[1])\nmodel.pick(o.b)\nmodel.pick(o.inner[0])\n");
+    let (_, st) = ok(
+        "batch {\n let p = model.create_brick(x: 1, y: 1, z: 1)\n let l = [p.body[0], p.volume[0]]\n let o = { b: p.body[0], inner: [p.faces[1]] }\n}\nmodel.pick(l[0])\nmodel.pick(l[1])\nmodel.pick(o.b)\nmodel.pick(o.inner[0])\n",
+    );
     assert_eq!(notes(&st), ["TopoBody#1", "TopoVolume#1", "TopoBody#1", "TopoFace#2"]);
 }
 
@@ -270,7 +275,11 @@ fn a_selection_past_the_end_of_a_role_says_why_it_is_unusable() {
 
 #[test]
 fn ambiguous_in_help_echoes_the_operator() {
-    for (op, src) in [("&", "let s = faces in Volume#1 & faces in Volume#2"), ("-", "let s = faces in Volume#1 - faces in Volume#2"), ("except", "let s = faces in Volume#1 except Face#1")] {
+    for (op, src) in [
+        ("&", "let s = faces in Volume#1 & faces in Volume#2"),
+        ("-", "let s = faces in Volume#1 - faces in Volume#2"),
+        ("except", "let s = faces in Volume#1 except Face#1"),
+    ] {
         let d = err(src);
         assert_eq!(d.code, "ambiguous-in");
         let help = d.help.unwrap();
@@ -294,7 +303,9 @@ fn line_start_operators_ranges_and_juxtaposition_get_targeted_help() {
 
 #[test]
 fn printed_entity_sets_are_source_and_can_be_pasted_back() {
-    let (rep, _) = ok("model.create_brick(x: 1, y: 1, z: 1)\nprint all faces\nprint all faces | Volume#1\nprint Face#[1, 3, 4, 5]\nprint Face#2\nprint all faces - all faces\n");
+    let (rep, _) = ok(
+        "model.create_brick(x: 1, y: 1, z: 1)\nprint all faces\nprint all faces | Volume#1\nprint Face#[1, 3, 4, 5]\nprint Face#2\nprint all faces - all faces\n",
+    );
     let (rep2, _) = ok("let p = test.mixed()\nprint p.mix\n");
     let out = prints(&rep);
     assert_eq!(out[0], "Face#[1..6]");
@@ -305,7 +316,10 @@ fn printed_entity_sets_are_source_and_can_be_pasted_back() {
     // An ordered op output keeps its order and prints as a list, not as a set.
     assert_eq!(prints(&rep2), ["[Face#1, Body#1, Volume#1]"]);
     // Pasting the printed text back gives the same set.
-    let script = format!("model.create_brick(x: 1, y: 1, z: 1)\nassert all faces | Volume#1 == {}\nassert Face#[1, 3, 4, 5] == {}\n", out[1], out[2]);
+    let script = format!(
+        "model.create_brick(x: 1, y: 1, z: 1)\nassert all faces | Volume#1 == {}\nassert Face#[1, 3, 4, 5] == {}\n",
+        out[1], out[2]
+    );
     ok(&script);
 }
 

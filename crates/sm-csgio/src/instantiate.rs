@@ -8,10 +8,10 @@
 //! half-spaces within a term and terms within a region sorted. The result does not depend on
 //! deck ids or on the order cells were written.
 
+use crate::ImportError;
 use crate::dnf::{Term, to_dnf};
 use crate::error::{CellSource, PathStep};
 use crate::ir::{BoundaryFlag, CsgIr, Expr, Fill, HexLattice, Lattice, Sign, Surf, axis_plane_def};
-use crate::ImportError;
 use sm_core::{Point3, Transform, Vector3};
 use sm_geom_api::{Frame, Plane, Sense, ShapeValue, SurfaceDef};
 use std::collections::{BTreeMap, BTreeSet};
@@ -65,7 +65,8 @@ fn canonical_plane(p: &Plane) -> Result<(SurfaceDef, bool), ImportError> {
         n = Vector3::new(-n.x, -n.y, -n.z);
         d = -d;
     }
-    let frame = Frame::from_z(Point3::new(n.x * d, n.y * d, n.z * d), n).map_err(|e| ImportError::Invalid(format!("invalid plane: {e}")))?;
+    let frame =
+        Frame::from_z(Point3::new(n.x * d, n.y * d, n.z * d), n).map_err(|e| ImportError::Invalid(format!("invalid plane: {e}")))?;
     Ok((SurfaceDef::Plane(Plane { frame }), flip))
 }
 
@@ -362,8 +363,13 @@ impl Placer<'_> {
         for k in 0..l.n_axial {
             for ring in 0..l.n_rings {
                 for pos in 0..HexLattice::ring_len(l.n_rings, ring) as u32 {
-                    let (q, r) = HexLattice::ring_axial(l.orientation, l.n_rings, ring, pos).ok_or_else(|| ImportError::Invalid("hex lattice index out of range".into()))?;
-                    let uid = l.flat_index(k, ring, pos).and_then(|i| l.universes.get(i)).copied().ok_or_else(|| ImportError::Invalid("hex lattice universes do not match its size".into()))?;
+                    let (q, r) = HexLattice::ring_axial(l.orientation, l.n_rings, ring, pos)
+                        .ok_or_else(|| ImportError::Invalid("hex lattice index out of range".into()))?;
+                    let uid = l
+                        .flat_index(k, ring, pos)
+                        .and_then(|i| l.universes.get(i))
+                        .copied()
+                        .ok_or_else(|| ImportError::Invalid("hex lattice universes do not match its size".into()))?;
                     let mut parts: Vec<Expr> = clips.to_vec();
                     parts.extend(self.hex_prism(l, q, r, t)?);
                     if bounded_z {
@@ -416,7 +422,18 @@ pub(crate) fn instantiate(ir: &CsgIr, max_cells: usize) -> Result<Instantiated, 
         by_universe.entry(c.universe).or_default().push(*id);
     }
     validate(ir, &by_universe, max_cells)?;
-    let mut p = Placer { ir, max_cells, by_universe, defs: Vec::new(), keys: Vec::new(), flags: Vec::new(), index: BTreeMap::new(), cells: Vec::new(), stack: Vec::new(), path: Vec::new() };
+    let mut p = Placer {
+        ir,
+        max_cells,
+        by_universe,
+        defs: Vec::new(),
+        keys: Vec::new(),
+        flags: Vec::new(),
+        index: BTreeMap::new(),
+        cells: Vec::new(),
+        stack: Vec::new(),
+        path: Vec::new(),
+    };
     p.place_universe(ir.root_universe, &Transform::IDENTITY, &[])?;
 
     // Canonical surface order: referenced surfaces only, sorted by definition bytes.

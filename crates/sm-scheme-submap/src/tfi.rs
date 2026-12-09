@@ -32,12 +32,7 @@ pub(crate) fn chord_fractions(line: &[[f64; 3]]) -> Vec<f64> {
 /// (`(j-1) * (ni-2) + (i-1)`). `bottom`/`top` have `ni` nodes, `left`/`right` have `nj`; the
 /// corners are read from `bottom` and `top`. Returns `None` if the shapes disagree or the
 /// block is smaller than 2 x 2 nodes.
-pub(crate) fn coons(
-    bottom: &[[f64; 3]],
-    top: &[[f64; 3]],
-    left: &[[f64; 3]],
-    right: &[[f64; 3]],
-) -> Option<Vec<[f64; 3]>> {
+pub(crate) fn coons(bottom: &[[f64; 3]], top: &[[f64; 3]], left: &[[f64; 3]], right: &[[f64; 3]]) -> Option<Vec<[f64; 3]>> {
     let w = [bottom, top, left, right].map(chord_fractions);
     blend(bottom, top, left, right, &w)
 }
@@ -68,10 +63,7 @@ pub(crate) fn blend<const D: usize>(
             let p: [f64; D] = std::array::from_fn(|d| {
                 let edges = (1.0 - v) * bottom[i][d] + v * top[i][d];
                 let sides = (1.0 - u) * left[j][d] + u * right[j][d];
-                let corners = (1.0 - u) * (1.0 - v) * p00[d]
-                    + u * (1.0 - v) * p10[d]
-                    + (1.0 - u) * v * p01[d]
-                    + u * v * p11[d];
+                let corners = (1.0 - u) * (1.0 - v) * p00[d] + u * (1.0 - v) * p10[d] + (1.0 - u) * v * p01[d] + u * v * p11[d];
                 edges + sides - corners
             });
             out.push(p);
@@ -89,25 +81,16 @@ mod tests {
         let line: Vec<[f64; 3]> = (0..5).map(|i| [f64::from(i), 0.0, 0.0]).collect();
         assert_eq!(chord_fractions(&line), vec![0.0, 0.25, 0.5, 0.75, 1.0]);
         let graded = [[0.0; 3], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [7.0, 0.0, 0.0]];
-        assert_eq!(
-            chord_fractions(&graded),
-            vec![0.0, 1.0 / 7.0, 3.0 / 7.0, 1.0]
-        );
+        assert_eq!(chord_fractions(&graded), vec![0.0, 1.0 / 7.0, 3.0 / 7.0, 1.0]);
         assert_eq!(chord_fractions(&[[1.0; 3]; 3]), vec![0.0, 0.5, 1.0]);
     }
 
     #[test]
     fn uniform_straight_sides_give_the_bilinear_map() {
         let (ni, nj) = (6usize, 4usize);
-        let lerp = |a: [f64; 3], b: [f64; 3], t: f64| -> [f64; 3] {
-            std::array::from_fn(|d| a[d] + t * (b[d] - a[d]))
-        };
+        let lerp = |a: [f64; 3], b: [f64; 3], t: f64| -> [f64; 3] { std::array::from_fn(|d| a[d] + t * (b[d] - a[d])) };
         let c = [[0.0; 3], [10.0, 0.0, 0.0], [2.0, 6.0, 0.0], [8.0, 6.0, 0.0]];
-        let line = |a, b, n: usize| -> Vec<[f64; 3]> {
-            (0..n)
-                .map(|i| lerp(a, b, i as f64 / (n - 1) as f64))
-                .collect()
-        };
+        let line = |a, b, n: usize| -> Vec<[f64; 3]> { (0..n).map(|i| lerp(a, b, i as f64 / (n - 1) as f64)).collect() };
         let (bottom, top) = (line(c[0], c[1], ni), line(c[2], c[3], ni));
         let (left, right) = (line(c[0], c[2], nj), line(c[1], c[3], nj));
         let inner = coons(&bottom, &top, &left, &right).expect("coons");
@@ -116,10 +99,7 @@ mod tests {
                 let (s, t) = (i as f64 / (ni - 1) as f64, j as f64 / (nj - 1) as f64);
                 let want = lerp(lerp(c[0], c[1], s), lerp(c[2], c[3], s), t);
                 let got = inner[(j - 1) * (ni - 2) + (i - 1)];
-                assert!(
-                    (0..3).all(|d| (got[d] - want[d]).abs() < 1e-13),
-                    "{got:?} {want:?}"
-                );
+                assert!((0..3).all(|d| (got[d] - want[d]).abs() < 1e-13), "{got:?} {want:?}");
             }
         }
     }

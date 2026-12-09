@@ -16,10 +16,7 @@ use sm_fem::{ExportFormat, ExportRequest, export};
 use sm_layer_api::{MeshEntry, MeshLayer, ModelLayer, insert_mesh};
 use sm_mesh_api::{CatalogEdit, CellIx, LevelMap, MeshCatalog, SerialAlloc};
 use sm_meshio::SmshFile;
-use sm_op_api::{
-    ApplyCtx, DerivedCache, Engine, Meta, OpError, QuietControl, Registry, Services, Session,
-    TypedOp,
-};
+use sm_op_api::{ApplyCtx, DerivedCache, Engine, Meta, OpError, QuietControl, Registry, Services, Session, TypedOp};
 
 fn mesh_id(n: u64) -> EntityId {
     EntityId::new(EntityKind::Mesh, n).expect("id")
@@ -35,17 +32,9 @@ impl TypedOp for Pair {
         for (n, h) in [([4u32, 2, 2], 0.5), ([2, 1, 1], 1.0)] {
             let before = ctx.layer::<MeshLayer>()?.alloc().clone();
             let mut alloc: SerialAlloc = before.clone();
-            let m = sm_mesh::generate::hex_block_bulk(n, [h; 3], &mut alloc)
-                .map_err(|e| OpError::Failed(e.to_string()))?
-                .mesh;
+            let m = sm_mesh::generate::hex_block_bulk(n, [h; 3], &mut alloc).map_err(|e| OpError::Failed(e.to_string()))?.mesh;
             let q = ctx.layer::<ModelLayer>()?.hash_quanta();
-            insert_mesh(
-                ctx,
-                MeshEntry::new(Box::new(m), vec![], None, q),
-                &before,
-                alloc,
-                "mesh",
-            )?;
+            insert_mesh(ctx, MeshEntry::new(Box::new(m), vec![], None, q), &before, alloc, "mesh")?;
         }
         Ok(())
     }
@@ -71,9 +60,7 @@ impl TypedOp for Link {
                 .collect();
             LevelMap::new(f, c, parents, None).map_err(|e| OpError::Failed(e.to_string()))?
         };
-        ctx.layer_mut::<MeshLayer>()?
-            .link(map)
-            .map_err(|e| OpError::Failed(e.to_string()))
+        ctx.layer_mut::<MeshLayer>()?.link(map).map_err(|e| OpError::Failed(e.to_string()))
     }
 }
 
@@ -81,29 +68,18 @@ fn session() -> Session {
     let mut reg: Registry = common::registry(true);
     reg.register::<Pair>().expect("pair");
     reg.register::<Link>().expect("link");
-    let e = Engine::new(
-        Arc::new(reg),
-        Services::new(),
-        Arc::new(DerivedCache::disabled()),
-    )
-    .expect("engine");
+    let e = Engine::new(Arc::new(reg), Services::new(), Arc::new(DerivedCache::disabled())).expect("engine");
     Session::new(e)
 }
 
 fn run(s: &mut Session, op: &dyn sm_op_api::Op) {
     let q = QuietControl::new();
-    s.apply(op, Meta::new("test", "", ""), &q.control())
-        .expect("apply");
+    s.apply(op, Meta::new("test", "", ""), &q.control()).expect("apply");
 }
 
 fn smsh_of(s: &Session, id: EntityId) -> Vec<u8> {
     let mut out = Vec::new();
-    export(
-        s.state(),
-        &ExportRequest::new(ExportFormat::Smsh).mesh(id),
-        &mut out,
-    )
-    .expect("export");
+    export(s.state(), &ExportRequest::new(ExportFormat::Smsh).mesh(id), &mut out).expect("export");
     out
 }
 
@@ -142,10 +118,7 @@ fn a_linked_mesh_exports_its_level_map_from_either_side() {
     let bytes = smsh_of(&s, mesh_id(2));
     let d = SmshFile::parse(&bytes).expect("parse").decode().expect("decode");
     assert_eq!(d.level_maps.len(), 1);
-    assert_eq!(
-        (d.level_maps[0].fine, d.level_maps[0].coarse),
-        (mesh_id(1), mesh_id(2))
-    );
+    assert_eq!((d.level_maps[0].fine, d.level_maps[0].coarse), (mesh_id(1), mesh_id(2)));
     assert_ne!(bytes, unlinked.1);
 }
 
@@ -170,22 +143,13 @@ fn a_dimension_only_select_keeps_the_level_map_and_the_plain_bytes() {
     for n in [1, 2] {
         let plain = smsh_of(&s, mesh_id(n));
         let mut out = Vec::new();
-        export(
-            s.state(),
-            &ExportRequest::new(ExportFormat::Smsh).mesh(mesh_id(n)).select(sel.clone()),
-            &mut out,
-        )
-        .expect("export");
+        export(s.state(), &ExportRequest::new(ExportFormat::Smsh).mesh(mesh_id(n)).select(sel.clone()), &mut out).expect("export");
         assert_eq!(out, plain);
         let d = SmshFile::parse(&out).expect("parse").decode().expect("decode");
         assert_eq!(d.level_maps.len(), 1);
     }
     // A wrong dimension is still refused: the check runs.
     let bad = Select { dimension: Dimension::Two, ..Default::default() };
-    let r = export(
-        s.state(),
-        &ExportRequest::new(ExportFormat::Smsh).mesh(mesh_id(1)).select(bad),
-        &mut Vec::new(),
-    );
+    let r = export(s.state(), &ExportRequest::new(ExportFormat::Smsh).mesh(mesh_id(1)).select(bad), &mut Vec::new());
     assert!(r.is_err());
 }

@@ -9,7 +9,9 @@ use sm_core::EntityId;
 use sm_layer_api::MeshLayer;
 use sm_mesh_api::{CellIx, FaceIx, MeshDim, MeshEntityKind, MeshRead, entity_dim};
 use sm_op_api::{OpError, QueryCtx, State, TypedQuery};
-use sm_quality::{CHUNK, check_indices, CellStatus, DBL_MAX, FvEntity, Measure, Options, Profile, Rule, Sense, histogram_auto, summarize, validity};
+use sm_quality::{
+    CHUNK, CellStatus, DBL_MAX, FvEntity, Measure, Options, Profile, Rule, Sense, check_indices, histogram_auto, summarize, validity,
+};
 
 use crate::OpNames;
 use crate::analysis::{G_FAIL, G_WARN, MetricColumn, SkippedMetric, ThresholdOverride, compute_columns, grade_ranks, resolve, sense_of};
@@ -557,7 +559,8 @@ pub fn quality_report(m: &dyn MeshRead, o: &QualityOptions, ops: &dyn Fn(&str) -
             e.1 += 1;
         }
     }
-    let invalid: Vec<InvalidOwner> = by_owner.into_iter().map(|(owner, (n_inverted, n_degenerate))| InvalidOwner { owner, n_inverted, n_degenerate }).collect();
+    let invalid: Vec<InvalidOwner> =
+        by_owner.into_iter().map(|(owner, (n_inverted, n_degenerate))| InvalidOwner { owner, n_inverted, n_degenerate }).collect();
     let suggestions = suggest(m, o.profile, &facts, &invalid, ops, o.registry_provided);
     let verdict = if v.n_inverted + v.n_degenerate > 0 || metrics.iter().any(|r| r.n_fail > 0) {
         Verdict::Fail
@@ -649,4 +652,3 @@ impl TypedQuery for MeshQuality {
         Ok(report)
     }
 }
-

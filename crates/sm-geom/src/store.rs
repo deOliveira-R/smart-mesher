@@ -7,7 +7,10 @@
 
 use crate::nurbs::{PreparedCurve, PreparedSurface};
 use sm_core::{EntityId, EntityKind};
-use sm_geom_api::{CurveDef, GeomAppend, GeomError, GeomStore, GeomStoreMut, ImplicitDef, ImplicitSurface, MemoryStore, ParametricCurve, ParametricSurface, StoreData, SurfaceDef};
+use sm_geom_api::{
+    CurveDef, GeomAppend, GeomError, GeomStore, GeomStoreMut, ImplicitDef, ImplicitSurface, MemoryStore, ParametricCurve,
+    ParametricSurface, StoreData, SurfaceDef,
+};
 
 /// Geometry store with prepared NURBS evaluators. Deterministic: the same insertion order gives
 /// the same handles, and all lookups are O(1) slot reads.

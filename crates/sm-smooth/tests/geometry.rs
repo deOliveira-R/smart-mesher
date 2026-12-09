@@ -93,7 +93,10 @@ fn stay_on_cylinder(nt: usize, nz: usize, iters: u32) {
             assert!(o.report.movable > 0);
             // edge and face nodes were refreshed
             assert!(!o.classes.is_empty());
-            eprintln!("a5 {name} {sched:?}: sweeps {} accepted {} rej_guard {} rej_geom {}", o.report.iterations_run, o.report.accepted, o.report.rejected_guard, o.report.rejected_geometry);
+            eprintln!(
+                "a5 {name} {sched:?}: sweeps {} accepted {} rej_guard {} rej_geom {}",
+                o.report.iterations_run, o.report.accepted, o.report.rejected_guard, o.report.rejected_geometry
+            );
         }
     }
 }

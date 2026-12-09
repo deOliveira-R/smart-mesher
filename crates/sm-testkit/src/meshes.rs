@@ -11,7 +11,8 @@ use core::f64::consts::TAU;
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh, hex_block};
 use sm_mesh_api::{
-    CellShape, Classification, FaceIx, MeshBuild, MeshEdit, MeshEntityRef, MeshError, MeshRead, Param, Result, SerialAlloc, SetMembers, VertexIx,
+    CellShape, Classification, FaceIx, MeshBuild, MeshEdit, MeshEntityRef, MeshError, MeshRead, Param, Result, SerialAlloc, SetMembers,
+    VertexIx,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -260,21 +261,20 @@ pub fn hexagonal_prism(r: f64, h: f64) -> Result<MeshFixture> {
     let mut pts = ring(6, r, (0.0, 0.0), 0.0, 0.0);
     pts.extend(ring(6, r, (0.0, 0.0), 0.0, h));
     let loops = prism_loops(&(0..6).collect::<Vec<_>>(), &(6..12).collect::<Vec<_>>());
-    fixture("hexagonal_prism", &pts, &[CellSpec::Poly(loops)], vec![1.5 * 3.0_f64.sqrt() * r * r * h], 3.0 * 3.0_f64.sqrt() * r * r + 6.0 * r * h)
+    fixture(
+        "hexagonal_prism",
+        &pts,
+        &[CellSpec::Poly(loops)],
+        vec![1.5 * 3.0_f64.sqrt() * r * r * h],
+        3.0 * 3.0_f64.sqrt() * r * r + 6.0 * r * h,
+    )
 }
 
 /// The unit cube as a polyhedron whose `-z` face is split into two triangles (7 faces, shape
 /// `Polyhedron`): volume 1, area 6.
 pub fn split_face_cube() -> Result<MeshFixture> {
-    let loops = vec![
-        vec![0, 2, 1],
-        vec![0, 3, 2],
-        vec![4, 5, 6, 7],
-        vec![0, 1, 5, 4],
-        vec![1, 2, 6, 5],
-        vec![2, 3, 7, 6],
-        vec![3, 0, 4, 7],
-    ];
+    let loops =
+        vec![vec![0, 2, 1], vec![0, 3, 2], vec![4, 5, 6, 7], vec![0, 1, 5, 4], vec![1, 2, 6, 5], vec![2, 3, 7, 6], vec![3, 0, 4, 7]];
     fixture("split_face_cube", &UNIT_CUBE, &[CellSpec::Poly(loops)], vec![1.0], 6.0)
 }
 
@@ -468,9 +468,7 @@ pub(crate) fn build_box_lattice(
             continue;
         }
         let ps: Vec<[usize; 3]> = b.face_loop(f).iter().map(|v| pos_of(*v)).collect();
-        let on = (0..3).find_map(|a| {
-            [0, nn[a]].into_iter().find(|&q| ps.iter().all(|p| p[a] == q)).map(|q| (a, usize::from(q == nn[a])))
-        });
+        let on = (0..3).find_map(|a| [0, nn[a]].into_iter().find(|&q| ps.iter().all(|p| p[a] == q)).map(|q| (a, usize::from(q == nn[a]))));
         let (a, s) = on.ok_or_else(|| MeshError::State("a boundary face is not on a box side".into()))?;
         let e = EntityId::new(EntityKind::TopoFace, 1 + (2 * a + s) as u64).ok_or(MeshError::SerialOverflow)?;
         b.set_class(MeshEntityRef::Face(f), Classification::on(e))?;
@@ -479,11 +477,7 @@ pub(crate) fn build_box_lattice(
 }
 
 fn boundary_area(m: &ReferenceMesh) -> f64 {
-    (0..m.face_count())
-        .map(FaceIx::new)
-        .filter(|f| m.face_right(*f).is_none())
-        .map(|f| sm_mesh_api::face_area_vector(m, f).norm())
-        .sum()
+    (0..m.face_count()).map(FaceIx::new).filter(|f| m.face_right(*f).is_none()).map(|f| sm_mesh_api::face_area_vector(m, f).norm()).sum()
 }
 
 fn boundary_face_count(m: &ReferenceMesh) -> usize {

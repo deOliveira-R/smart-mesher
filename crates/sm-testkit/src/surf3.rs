@@ -178,7 +178,8 @@ fn box_faces(soup: &mut Soup, n: u32, min: [f64; 3], size: [f64; 3]) -> [Vec<[u3
                         l[v] = b + dv;
                         q[slot] = soup.add(coord(l));
                     }
-                    let pair = if (a + b) % 2 == 0 { [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] } else { [[q[0], q[1], q[3]], [q[1], q[2], q[3]]] };
+                    let pair =
+                        if (a + b) % 2 == 0 { [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] } else { [[q[0], q[1], q[3]], [q[1], q[2], q[3]]] };
                     for t in pair {
                         tris.push(if s == 1 { t } else { [t[0], t[2], t[1]] });
                     }

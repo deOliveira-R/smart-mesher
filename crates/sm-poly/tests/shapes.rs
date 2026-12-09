@@ -8,40 +8,29 @@ use common::*;
 use sm_mesh_api::reference::ReferenceMesh;
 use sm_mesh_api::{CellIx, CellShape, GeomTol, MeshRead, SerialAlloc, validate, validate_geometry};
 use sm_poly::{FaceMode, PolyOptions, TopologyResolver};
-use sm_testkit::meshes::{self, CellSpec};
 use sm_testkit::lattice;
+use sm_testkit::meshes::{self, CellSpec};
 
 /// One tet split at its centroid: four tets around a vertex of degree 4, whose dual cell is a
 /// tetrahedron.
 fn tet_with_centre() -> ReferenceMesh {
     let pts = [[0., 0., 0.], [3., 0., 0.], [0., 3., 0.], [0., 0., 3.], [0.75, 0.75, 0.75]];
-    let cells: Vec<CellSpec> = [[0, 1, 2, 4], [0, 3, 1, 4], [0, 2, 3, 4], [1, 3, 2, 4]]
-        .iter()
-        .map(|t| CellSpec::Template(CellShape::Tet, t.to_vec()))
-        .collect();
+    let cells: Vec<CellSpec> =
+        [[0, 1, 2, 4], [0, 3, 1, 4], [0, 2, 3, 4], [1, 3, 2, 4]].iter().map(|t| CellSpec::Template(CellShape::Tet, t.to_vec())).collect();
     meshes::build_mesh(&pts, &cells, &mut SerialAlloc::new()).unwrap()
 }
 
 #[test]
 fn tetrahedral_dual_cells_stay_polyhedra() {
     let src = tet_with_centre();
-    let vol: f64 = (0..src.cell_count())
-        .map(|c| sm_mesh_api::cell_volume(&src, CellIx::new(c)))
-        .sum();
+    let vol: f64 = (0..src.cell_count()).map(|c| sm_mesh_api::cell_volume(&src, CellIx::new(c))).sum();
     for mode in [FaceMode::Planar, FaceMode::Keep] {
-        let (m, rep) =
-            dual_prod(&src, &PolyOptions::new().with_faces(mode).with_all_polyhedra(true), &PairResolver).unwrap();
+        let (m, rep) = dual_prod(&src, &PolyOptions::new().with_faces(mode).with_all_polyhedra(true), &PairResolver).unwrap();
         assert_eq!(m.cell_count(), 5);
         // the interior vertex has four neighbours: its dual is a tetrahedron before the repair
         for c in 0..m.cell_count() {
             let s = m.cell_shape(CellIx::new(c));
-            assert!(
-                !matches!(
-                    s,
-                    CellShape::Tet | CellShape::Hex | CellShape::Wedge | CellShape::Pyramid
-                ),
-                "{mode:?}: cell {c} is a {s:?}"
-            );
+            assert!(!matches!(s, CellShape::Tet | CellShape::Hex | CellShape::Wedge | CellShape::Pyramid), "{mode:?}: cell {c} is a {s:?}");
         }
         assert!(validate(&m).is_empty(), "{:?}", validate(&m));
         let g = validate_geometry(&m, &GeomTol::new().with_planarity(f64::INFINITY));
@@ -69,4 +58,3 @@ fn repair_cascade_converges_on_perturbed_blocks() {
         }
     }
 }
-

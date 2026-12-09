@@ -9,10 +9,11 @@ use crate::mesh::{OgridError, PHASE_MAX_DEG, PlanarMesh, RATIO_MAX};
 use crate::select::{self, Fixed};
 use serde::Deserialize;
 use sm_core::{EntityId, Point3};
+use sm_fmath::FMath;
 use sm_scheme_api::geom;
 use sm_scheme_api::{
-    Applicability, Caps, ElemShape, FailureKind, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, NodeKey, Params,
-    Patch, PatchBuilder, PlanCtx, Rel, Requirements, Scheme, SchemeDim, SchemeError, Target, VertexRule,
+    Applicability, Caps, ElemShape, FailureKind, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, NodeKey, Params, Patch, PatchBuilder,
+    PlanCtx, Rel, Requirements, Scheme, SchemeDim, SchemeError, Target, VertexRule,
 };
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_PI_4, PI, TAU};
@@ -159,7 +160,8 @@ impl Scheme for Ogrid {
     fn applicability(&self, cx: &PlanCtx<'_>, target: Target, params: &Params) -> Applicability {
         let Target::Surface(f) = target else {
             return Applicability::no("ogrid meshes surfaces");
-        };        let o = match options(params) {
+        };
+        let o = match options(params) {
             Ok(o) => o,
             Err(e) => return Applicability::no(e),
         };
@@ -180,41 +182,33 @@ impl Scheme for Ogrid {
         // quality and the size intent, below pave (40) where it does not.
         // Counts the user fixed are the user's resolution: nothing to predict or protect.
         if select::has_user_counts(cx, f) {
-            return Applicability::yes(70, match shape {
-                Shape::Disk { .. } => "exact disk",
-                Shape::SquareAnnulus { .. } => "circle in a square",
-                Shape::Ring { .. } => "two concentric circles",
-            });
+            return Applicability::yes(
+                70,
+                match shape {
+                    Shape::Disk { .. } => "exact disk",
+                    Shape::SquareAnnulus { .. } => "circle in a square",
+                    Shape::Ring { .. } => "two concentric circles",
+                },
+            );
         }
         let size = select::wanted_size(cx, f);
         let fx = Fixed { rings: o.rings, ratio: o.ratio, phase_deg: o.phase };
         let (name, verdict) = match shape {
             Shape::Disk { radius, .. } => (
                 "exact disk",
-                predict(
-                    size_n(2.0 * PI * radius, size, 2, 4),
-                    size,
-                    true,
-                    |n, h| select::disk(n, radius, h, fx).map(|b| b.2),
-                ),
+                predict(size_n(2.0 * PI * radius, size, 2, 4), size, true, |n, h| select::disk(n, radius, h, fx).map(|b| b.2)),
             ),
             Shape::SquareAnnulus { radius, half, .. } => (
                 "circle in a square",
-                predict(
-                    size_n((2.0 * PI * radius * 8.0 * half).sqrt(), size, 4, 4),
-                    size,
-                    false,
-                    |n, h| select::annulus([n / 4; 4], radius, half, 45.0, h, fx).map(|b| b.2),
-                ),
+                predict(size_n((2.0 * PI * radius * 8.0 * half).sqrt(), size, 4, 4), size, false, |n, h| {
+                    select::annulus([n / 4; 4], radius, half, 45.0, h, fx).map(|b| b.2)
+                }),
             ),
             Shape::Ring { r_in, r_out, .. } => (
                 "two concentric circles",
-                predict(
-                    size_n(PI * (r_in + r_out), size, 1, 3),
-                    size,
-                    false,
-                    |n, h| select::ring_of(n, r_in, r_out, 0.0, h, fx).map(|b| b.2),
-                ),
+                predict(size_n(PI * (r_in + r_out), size, 1, 3), size, false, |n, h| {
+                    select::ring_of(n, r_in, r_out, 0.0, h, fx).map(|b| b.2)
+                }),
             ),
         };
         match verdict {
@@ -223,13 +217,7 @@ impl Scheme for Ogrid {
         }
     }
 
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        target: Target,
-        _params: &Params,
-        out: &mut Requirements<'_>,
-    ) -> sm_scheme_api::Result<()> {
+    fn requirements(&self, cx: &PlanCtx<'_>, target: Target, _params: &Params, out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Free);
             // The interval phase has no intent: hand it the wanted size, unless the user fixed
@@ -252,8 +240,7 @@ impl Scheme for Ogrid {
         let Target::Surface(f) = target else {
             return Ok(());
         };
-        let o = options(params)
-            .map_err(|e| SchemeError::BadParams { scheme: sm_scheme_api::SchemeName::new(NAME), reason: e })?;
+        let o = options(params).map_err(|e| SchemeError::BadParams { scheme: sm_scheme_api::SchemeName::new(NAME), reason: e })?;
         let topo = cx.input.topo;
         let shape = fit::analyze(topo, f).map_err(SchemeError::Input)?;
         let loops = geom::face_loops(topo, f);
@@ -339,9 +326,9 @@ impl Scheme for Ogrid {
             lp.nodes
                 .iter()
                 .map(|k| {
-                    cx.point(*k).map(|p| [p.x, p.y, p.z]).ok_or_else(|| {
-                        fail(FailureKind::Internal, format!("boundary node {k:?} of an earlier wave is missing"))
-                    })
+                    cx.point(*k)
+                        .map(|p| [p.x, p.y, p.z])
+                        .ok_or_else(|| fail(FailureKind::Internal, format!("boundary node {k:?} of an earlier wave is missing")))
                 })
                 .collect()
         };
@@ -362,8 +349,7 @@ impl Scheme for Ogrid {
         let fx = |phase_deg: f64| Fixed { rings: o.rings, ratio: o.ratio, phase_deg: Some(phase_deg) };
         let no_grid = |what: &str| fail(FailureKind::Quality, format!("no valid O-grid for {what}"));
         let kerr = |e: OgridError| {
-            let kind =
-                if matches!(e, OgridError::Inverted(_)) { FailureKind::Quality } else { FailureKind::Constraint };
+            let kind = if matches!(e, OgridError::Inverted(_)) { FailureKind::Quality } else { FailureKind::Constraint };
             fail(kind, e.to_string())
         };
 
@@ -374,8 +360,7 @@ impl Scheme for Ogrid {
                 let n = keys.len();
                 if o.polar {
                     let s = o.phase.map_or(0, |ph| nearest(&ang, ph.to_radians()));
-                    let k =
-                        o.rings.unwrap_or_else(|| ((n as f64 / TAU).round() as usize).saturating_sub(1).clamp(1, 1000));
+                    let k = o.rings.unwrap_or_else(|| ((n as f64 / TAU).round() as usize).saturating_sub(1).clamp(1, 1000));
                     let mut p = PolarParams::new(n, k);
                     p.ratio = o.ratio.unwrap_or(1.0);
                     p.radius = radius;
@@ -385,10 +370,7 @@ impl Scheme for Ogrid {
                     (m, frame, 0.0, b)
                 } else {
                     if n < 4 || n % 2 == 1 {
-                        return Err(fail(
-                            FailureKind::Constraint,
-                            format!("{n} circle nodes; the O-grid needs an even count >= 4"),
-                        ));
+                        return Err(fail(FailureKind::Constraint, format!("{n} circle nodes; the O-grid needs an even count >= 4")));
                     }
                     let s = nearest(&ang, o.phase.unwrap_or(45.0).to_radians());
                     let h = field_size(&loops[0]).or(Some(TAU * radius / n as f64));
@@ -403,10 +385,7 @@ impl Scheme for Ogrid {
                 let outer = &loops[0];
                 let m: Vec<usize> = outer.uses.iter().map(|u| u.segments as usize).collect();
                 if m.len() != 4 || m.iter().sum::<usize>() != n || outer.nodes.len() != n {
-                    return Err(fail(
-                        FailureKind::Constraint,
-                        format!("square sides {m:?} do not add up to the {n} circle nodes"),
-                    ));
+                    return Err(fail(FailureKind::Constraint, format!("square sides {m:?} do not add up to the {n} circle nodes")));
                 }
                 let s = nearest(&ang, psi);
                 let skew = wrap(ang[s] - psi);
@@ -430,8 +409,8 @@ impl Scheme for Ogrid {
                 }
                 let so = nearest(&aout, ain[0]);
                 let h = field_size(&loops[0]).or(Some(PI * (r_in + r_out) / n as f64));
-                let (p, mesh, _) = select::ring_of(n, r_in, r_out, ain[0].to_degrees(), h, fx(ain[0].to_degrees()))
-                    .ok_or_else(|| no_grid("the ring"))?;
+                let (p, mesh, _) =
+                    select::ring_of(n, r_in, r_out, ain[0].to_degrees(), h, fx(ain[0].to_degrees())).ok_or_else(|| no_grid("the ring"))?;
                 let k = p.k;
                 let mut b: Vec<(u32, NodeKey)> = (0..n).map(|j| (j as u32, kin[j])).collect();
                 b.extend((0..n).map(|j| ((k * n + j) as u32, kout[(so + j) % n])));
@@ -444,7 +423,7 @@ impl Scheme for Ogrid {
         for (kn, key) in &bound {
             key_of[*kn as usize] = Some(*key);
         }
-        let (c, s) = (rho.cos(), rho.sin());
+        let (c, s) = (rho.fm_cos(), rho.fm_sin());
         let world = |q: [f64; 2]| frame.world(c * q[0] - s * q[1], s * q[0] + c * q[1]);
         // The earlier waves' nodes must sit where the kernel puts its boundary.
         let scale = mesh.nodes.iter().fold(0.0f64, |m, q| m.max(q[0].abs()).max(q[1].abs())).max(f64::MIN_POSITIVE);
@@ -467,8 +446,7 @@ impl Scheme for Ogrid {
                 Some(key) => pb.refer(key),
                 None => {
                     let w = world(*q);
-                    let (p, param) = geom::snap_to_face(topo, f, Point3::new(w[0], w[1], w[2]))
-                        .map_err(|e| geometry(e.to_string()))?;
+                    let (p, param) = geom::snap_to_face(topo, f, Point3::new(w[0], w[1], w[2])).map_err(|e| geometry(e.to_string()))?;
                     let key = NodeKey::new(f, fresh);
                     fresh += 1;
                     pb.node(key, p, param)

@@ -6,7 +6,10 @@ mod common;
 use common::*;
 use serde_json::json;
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
-use sm_model::{CopyXform, CreateBrick, CreatePrism, HexOrientSpec, LatticeDefine, LatticeTag, LayoutSpec, ModelCopy, Move, Outside, RegionClear, RegionTable};
+use sm_model::{
+    CopyXform, CreateBrick, CreatePrism, HexOrientSpec, LatticeDefine, LatticeTag, LayoutSpec, ModelCopy, Move, Outside, RegionClear,
+    RegionTable,
+};
 use sm_model_api::{HexOrient, Layout};
 use sm_op_api::Session;
 
@@ -79,7 +82,8 @@ fn region_clear_leaves_floats_of_decks_and_the_state_hash_untouched() {
     both(|factory| {
         let mut s = session(factory);
         run(&mut s, &CreateBrick { x: 1.0, y: Some(1.0), z: Some(1.0), center: None }).expect("brick");
-        run(&mut s, &MirrorDeck { face: id(EntityKind::TopoFace, 1), normal: [0.1, 0.7, 0.3], offset: 0.123_456_789_123_456_7 }).expect("deck");
+        run(&mut s, &MirrorDeck { face: id(EntityKind::TopoFace, 1), normal: [0.1, 0.7, 0.3], offset: 0.123_456_789_123_456_7 })
+            .expect("deck");
         let before = s.state().hash();
         define(&mut s, "a", cart(2, 1.0), None);
         run(&mut s, &LatticeTag { lattice: "a".into(), volumes: vec![vol(1)], outside: Some(Outside::Skip) }).expect("tag");
@@ -239,7 +243,8 @@ fn several_z_slots_demand_an_explicit_z_pitch() {
         let e = run(&mut s, &LatticeDefine { name: "m".into(), layout: hex, origin: None, parent: None }).expect_err("dz").to_string();
         assert!(e.contains("dz"), "{e}");
         let cart3 = LayoutSpec::Cartesian { n: vec![2, 2, 2], pitch: vec![1.0, 1.0] };
-        let e = run(&mut s, &LatticeDefine { name: "c".into(), layout: cart3, origin: None, parent: None }).expect_err("z pitch").to_string();
+        let e =
+            run(&mut s, &LatticeDefine { name: "c".into(), layout: cart3, origin: None, parent: None }).expect_err("z pitch").to_string();
         assert!(e.contains("z slot"), "{e}");
     });
 }

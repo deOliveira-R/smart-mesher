@@ -2,8 +2,8 @@
 //! the chord sums of the box, and the OpenFOAM polyMesh and Exodus exports accept it.
 
 use sm_core::{Point3, Vector3};
-use sm_geom_api::Ray;
 use sm_exodus::{ExodusOptions, exodus_bytes, read_exodus};
+use sm_geom_api::Ray;
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::reference::hex_block_with_edges;
 use sm_mesh_api::{CellShape, MeshRead, SerialAlloc};
@@ -18,7 +18,16 @@ fn refined(n: u32, sel: &[usize], levels: u32) -> sm_mesh::Mesh {
     for &c in sel {
         mask[c] = true;
     }
-    refine_local(&src, None, &LocalOptions { selected: &mask, levels, balance: true, project: false }, MeshBuilder::new(), &mut SerialAlloc::new()).expect("refine").finished.mesh
+    refine_local(
+        &src,
+        None,
+        &LocalOptions { selected: &mask, levels, balance: true, project: false },
+        MeshBuilder::new(),
+        &mut SerialAlloc::new(),
+    )
+    .expect("refine")
+    .finished
+    .mesh
 }
 
 fn tracker(m: &dyn MeshRead) -> sm_rt::MeshTracker {
@@ -29,10 +38,7 @@ fn tracker(m: &dyn MeshRead) -> sm_rt::MeshTracker {
 
 /// Distance from `o` along unit `d` to the exit of `[0, side]^3` (slab method; `o` inside).
 fn box_exit(o: [f64; 3], d: [f64; 3], side: f64) -> f64 {
-    (0..3)
-        .filter(|&i| d[i] != 0.0)
-        .map(|i| if d[i] > 0.0 { (side - o[i]) / d[i] } else { -o[i] / d[i] })
-        .fold(f64::INFINITY, f64::min)
+    (0..3).filter(|&i| d[i] != 0.0).map(|i| if d[i] > 0.0 { (side - o[i]) / d[i] } else { -o[i] / d[i] }).fold(f64::INFINITY, f64::min)
 }
 
 #[test]

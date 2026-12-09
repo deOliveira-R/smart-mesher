@@ -55,10 +55,7 @@ pub struct Cut {
 /// Decompose `p` into rectangles, sorted by `(j0, i0)`. `p` must come from
 /// [`lattice_polygon`](crate::lattice::lattice_polygon) (simple, positive).
 pub fn decompose(p: &LatticePolygon) -> Vec<Block> {
-    debug_assert!(
-        p.verts.len() == p.dirs.len() && p.verts.len() == p.lens.len() && p.area2() > 0,
-        "decompose needs a validated polygon"
-    );
+    debug_assert!(p.verts.len() == p.dirs.len() && p.verts.len() == p.lens.len() && p.area2() > 0, "decompose needs a validated polygon");
     let mut xs: Vec<i64> = p.verts.iter().map(|v| v.0).collect();
     xs.sort_unstable();
     xs.dedup();
@@ -88,12 +85,7 @@ pub fn decompose(p: &LatticePolygon) -> Vec<Block> {
                     bi
                 }
                 None => {
-                    blocks.push(Block {
-                        i0: x0,
-                        i1: x1,
-                        j0: key.0,
-                        j1: key.1,
-                    });
+                    blocks.push(Block { i0: x0, i1: x1, j0: key.0, j1: key.1 });
                     blocks.len() - 1
                 }
             };
@@ -117,11 +109,7 @@ pub fn cuts(blocks: &[Block]) -> Vec<Cut> {
         for &q in by_left.get(&p.i1).map_or(&[][..], Vec::as_slice) {
             let (lo, hi) = (p.j0.max(blocks[q].j0), p.j1.min(blocks[q].j1));
             if lo < hi {
-                out.push(Cut {
-                    x: p.i1,
-                    j0: lo,
-                    j1: hi,
-                });
+                out.push(Cut { x: p.i1, j0: lo, j1: hi });
             }
         }
     }
@@ -144,10 +132,7 @@ mod tests {
         for v in 0..n {
             let (inc, outg) = ((v + n - 1) % n, v);
             let turn = {
-                let (a, b) = (
-                    crate::lattice::step(p.dirs[inc]),
-                    crate::lattice::step(p.dirs[outg]),
-                );
+                let (a, b) = (crate::lattice::step(p.dirs[inc]), crate::lattice::step(p.dirs[outg]));
                 a.0 * b.1 - a.1 * b.0
             };
             if turn >= 0 {
@@ -155,11 +140,7 @@ mod tests {
             }
             // The side along j and the direction of its extension through the vertex.
             let (x, y) = p.verts[v];
-            let dj = if !p.dirs[inc].along_i() {
-                crate::lattice::step(p.dirs[inc]).1
-            } else {
-                -crate::lattice::step(p.dirs[outg]).1
-            };
+            let dj = if !p.dirs[inc].along_i() { crate::lattice::step(p.dirs[inc]).1 } else { -crate::lattice::step(p.dirs[outg]).1 };
             let mut t = 1i64;
             let end = loop {
                 let yy = y + dj * t;
@@ -168,16 +149,8 @@ mod tests {
                 }
                 t += 1;
             };
-            assert_eq!(
-                p.inside(x, end),
-                Location::Boundary,
-                "ray ends on the boundary"
-            );
-            out.push(Cut {
-                x,
-                j0: y.min(end),
-                j1: y.max(end),
-            });
+            assert_eq!(p.inside(x, end), Location::Boundary, "ray ends on the boundary");
+            out.push(Cut { x, j0: y.min(end), j1: y.max(end) });
         }
         out.sort_unstable();
         out.dedup();
@@ -194,51 +167,18 @@ mod tests {
                 assert!(!overlap, "{p1:?} overlaps {p2:?}");
             }
             // Every block is inside the polygon (corners and centre).
-            for (x, y) in [
-                (p1.i0, p1.j0),
-                (p1.i1, p1.j0),
-                (p1.i0, p1.j1),
-                (p1.i1, p1.j1),
-            ] {
+            for (x, y) in [(p1.i0, p1.j0), (p1.i1, p1.j0), (p1.i0, p1.j1), (p1.i1, p1.j1)] {
                 assert_ne!(p.inside(x, y), Location::Outside);
             }
         }
-        assert!(
-            blocks
-                .windows(2)
-                .all(|w| (w[0].j0, w[0].i0) < (w[1].j0, w[1].i0))
-        );
+        assert!(blocks.windows(2).all(|w| (w[0].j0, w[0].i0) < (w[1].j0, w[1].i0)));
     }
 
     #[test]
     fn the_l_has_two_blocks_and_one_cut() {
-        let p = lattice_polygon(&[
-            (PlusI, 4),
-            (PlusJ, 4),
-            (PlusI, 4),
-            (PlusJ, 4),
-            (MinusI, 8),
-            (MinusJ, 8),
-        ])
-        .expect("L");
+        let p = lattice_polygon(&[(PlusI, 4), (PlusJ, 4), (PlusI, 4), (PlusJ, 4), (MinusI, 8), (MinusJ, 8)]).expect("L");
         let blocks = decompose(&p);
-        assert_eq!(
-            blocks,
-            vec![
-                Block {
-                    i0: 0,
-                    i1: 4,
-                    j0: 0,
-                    j1: 8
-                },
-                Block {
-                    i0: 4,
-                    i1: 8,
-                    j0: 4,
-                    j1: 8
-                },
-            ]
-        );
+        assert_eq!(blocks, vec![Block { i0: 0, i1: 4, j0: 0, j1: 8 }, Block { i0: 4, i1: 8, j0: 4, j1: 8 },]);
         assert_partition(&p, &blocks);
         assert_eq!(cuts(&blocks), vec![Cut { x: 4, j0: 4, j1: 8 }]);
         assert_eq!(cuts(&blocks), literal_cuts(&p));
@@ -248,15 +188,7 @@ mod tests {
     fn a_rectangle_is_one_block_without_cuts() {
         let p = lattice_polygon(&[(PlusI, 6), (PlusJ, 4), (MinusI, 6), (MinusJ, 4)]).expect("rect");
         let blocks = decompose(&p);
-        assert_eq!(
-            blocks,
-            vec![Block {
-                i0: 0,
-                i1: 6,
-                j0: 0,
-                j1: 4
-            }]
-        );
+        assert_eq!(blocks, vec![Block { i0: 0, i1: 6, j0: 0, j1: 4 }]);
         assert!(cuts(&blocks).is_empty());
     }
 
@@ -306,18 +238,8 @@ mod tests {
             (MinusJ, 5),
         ];
         // T: a 5 x 1 bar on a 1 x 3 stem.
-        let t = [
-            (PlusI, 1),
-            (PlusJ, 3),
-            (PlusI, 2),
-            (PlusJ, 1),
-            (MinusI, 5),
-            (MinusJ, 1),
-            (PlusI, 2),
-            (MinusJ, 3),
-        ];
-        for (name, sides, n_blocks) in [("plus", &plus[..], 3), ("H", &h[..], 3), ("T", &t[..], 3)]
-        {
+        let t = [(PlusI, 1), (PlusJ, 3), (PlusI, 2), (PlusJ, 1), (MinusI, 5), (MinusJ, 1), (PlusI, 2), (MinusJ, 3)];
+        for (name, sides, n_blocks) in [("plus", &plus[..], 3), ("H", &h[..], 3), ("T", &t[..], 3)] {
             let p = lattice_polygon(sides).unwrap_or_else(|e| panic!("{name}: {e}"));
             let blocks = decompose(&p);
             assert_partition(&p, &blocks);

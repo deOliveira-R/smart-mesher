@@ -3,12 +3,12 @@
 #![allow(dead_code)]
 
 use sm_core::{Aabb, EntityId, Point3, Vector3};
-use sm_geom_api::{Cone, CsgCell, Cylinder, Frame, GeomAppend, HalfSpace, MemoryStore, Plane, Quadric, Sign, Sphere, SurfaceDef, Torus};
 pub use sm_geom_api::ImplicitDef;
+use sm_geom_api::{Cone, CsgCell, Cylinder, Frame, GeomAppend, HalfSpace, MemoryStore, Plane, Quadric, Sign, Sphere, SurfaceDef, Torus};
 use sm_rt::{AnalyticTracker, AnalyticTrackerBuilder};
 use sm_rt_api::{
-    BoundarySpec, BuildInput, BuildIssue, BuildOptions, CellId, ComplementPolicy, ComponentId, ComponentKind, CsgCellDef, CsgLeafInput, CsgRegion, Flow, HierInput, InstancePolicy, LeafInput, Result,
-    Scratch, Segment, TraceEnd, TraceOptions, Tracker, WorldSpec,
+    BoundarySpec, BuildInput, BuildIssue, BuildOptions, CellId, ComplementPolicy, ComponentId, ComponentKind, CsgCellDef, CsgLeafInput,
+    CsgRegion, Flow, HierInput, InstancePolicy, LeafInput, Result, Scratch, Segment, TraceEnd, TraceOptions, Tracker, WorldSpec,
 };
 pub use sm_testkit::surf3::SplitMix64;
 

@@ -64,7 +64,9 @@ fn large_entity_lists_lower_identically_on_every_run_and_thread_count() {
 
 #[test]
 fn parsing_many_sources_in_parallel_matches_sequential() {
-    let sources: Vec<String> = (0..64).map(|i| format!("let a{i} = {i} * 2\nmodel.f(x: [{i}, Volume#{i}..{}], y: faces in Volume#{i})\nlet = {i}\n", i + 5)).collect();
+    let sources: Vec<String> = (0..64)
+        .map(|i| format!("let a{i} = {i} * 2\nmodel.f(x: [{i}, Volume#{i}..{}], y: faces in Volume#{i})\nlet = {i}\n", i + 5))
+        .collect();
     let refs: Vec<&str> = sources.iter().map(String::as_str).collect();
     let digest = |workers: usize| {
         let pool = rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap();
@@ -82,7 +84,8 @@ fn parsing_many_sources_in_parallel_matches_sequential() {
 
 #[test]
 fn repeated_runs_of_a_small_script_are_identical() {
-    let small = "let b = model.create_brick(x: 1, y: 2, z: 3)\nintent.set_size(ids: faces in b.volume, size: 0.5)\nbatch { model.pick(b.body) }\n";
+    let small =
+        "let b = model.create_brick(x: 1, y: 2, z: 3)\nintent.set_size(ids: faces in b.volume, size: 0.5)\nbatch { model.pick(b.body) }\n";
     let hash = |_: usize| {
         let engine = engine();
         let mut h = host(&engine);

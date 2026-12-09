@@ -30,9 +30,7 @@ use crate::cache::{CacheImage, CacheKey, ContentHash, ContentHasher};
 use crate::error::{LostCause, LostInfo, Result, RtError};
 use crate::ids::{CellId, FaceId, InstanceId, RegionId, SurfaceId};
 use crate::input::Precision;
-use crate::state::{
-    BoundaryHit, Closest, Located, Peek, RegionTable, Scratch, Step, StepEnd, SurfaceTable, TrackState, TrackerCaps,
-};
+use crate::state::{BoundaryHit, Closest, Located, Peek, RegionTable, Scratch, Step, StepEnd, SurfaceTable, TrackState, TrackerCaps};
 use crate::tally::{BinMap, FireResult, Flow, Segment, SegmentSink, TallySpec, TraceEnd, TraceOptions, TrackBundle, advance};
 use sm_core::{Aabb, Point3, Transform, Vector3};
 use sm_geom_api::{ModelTolerance, Ray};
@@ -296,12 +294,8 @@ pub trait Tracker: Send + Sync {
         let r = self.fire(&mut tmp, limit, self.info().max_events, scratch)?;
         Ok(match r.end {
             StepEnd::Limit => Peek::Limit,
-            StepEnd::RegionBoundary { surface, face, to_region, .. } => {
-                Peek::Hit(BoundaryHit::new(r.dist, surface, face, to_region, None))
-            }
-            StepEnd::Boundary { surface, face, action } => {
-                Peek::Hit(BoundaryHit::new(r.dist, surface, face, RegionId::NONE, Some(action)))
-            }
+            StepEnd::RegionBoundary { surface, face, to_region, .. } => Peek::Hit(BoundaryHit::new(r.dist, surface, face, to_region, None)),
+            StepEnd::Boundary { surface, face, action } => Peek::Hit(BoundaryHit::new(r.dist, surface, face, RegionId::NONE, Some(action))),
             StepEnd::Lost(l) => Peek::Lost(l),
             // `fire` never returns these; treat defensively as the limit.
             StepEnd::CellFace { .. } | StepEnd::SlotChange { .. } => Peek::Limit,

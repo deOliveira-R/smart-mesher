@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use sm_core::{EntityId, EntityKind};
 use sm_mesh_api::{
-    CatalogEdit, CellIx, HashQuanta, InstancedView, LevelMap, MeshCatalog, MeshEntityKind,
-    MeshError, MeshRead, SerialAlloc, SetMembers, TagValues, connectivity_hash, topology_hash,
+    CatalogEdit, CellIx, HashQuanta, InstancedView, LevelMap, MeshCatalog, MeshEntityKind, MeshError, MeshRead, SerialAlloc, SetMembers,
+    TagValues, connectivity_hash, topology_hash,
 };
 use sm_op_api::{ApplyCtx, Digest, LayerType, OpError, names};
 use sm_scheme_api::{Plan, SchemeNote};
@@ -44,21 +44,8 @@ pub struct MeshEntry {
 
 impl MeshEntry {
     /// A fresh (not stale) entry.
-    pub fn new(
-        mesh: Box<dyn MeshHost>,
-        selection: Vec<EntityId>,
-        plan: Option<Plan>,
-        quanta: HashQuanta,
-    ) -> Self {
-        Self {
-            mesh: Arc::from(mesh),
-            selection,
-            plan: plan.map(Arc::new),
-            quanta,
-            stale: false,
-            derived_from: None,
-            notes: Vec::new(),
-        }
+    pub fn new(mesh: Box<dyn MeshHost>, selection: Vec<EntityId>, plan: Option<Plan>, quanta: HashQuanta) -> Self {
+        Self { mesh: Arc::from(mesh), selection, plan: plan.map(Arc::new), quanta, stale: false, derived_from: None, notes: Vec::new() }
     }
 
     /// Read access to the mesh.
@@ -122,10 +109,7 @@ impl MeshLayer {
 
     /// The lowest-id mesh whose selection contains `entity` (a volume or a face).
     pub fn mesh_of(&self, entity: EntityId) -> Option<EntityId> {
-        self.entries
-            .iter()
-            .find(|(_, e)| e.selection.contains(&entity))
-            .map(|(k, _)| *k)
+        self.entries.iter().find(|(_, e)| e.selection.contains(&entity)).map(|(k, _)| *k)
     }
 
     /// The allocator for mesh-kind ids (clone it to build a mesh, then pass the advanced clone
@@ -148,12 +132,7 @@ impl MeshLayer {
     ///
     /// `id` must be a new `Mesh` id equal to the id of the mesh in `entry`, and `alloc_after`
     /// must not be behind the current allocator for any kind (serials are never reused).
-    pub fn insert(
-        &mut self,
-        id: EntityId,
-        entry: MeshEntry,
-        alloc_after: SerialAlloc,
-    ) -> Result<(), LayerError> {
+    pub fn insert(&mut self, id: EntityId, entry: MeshEntry, alloc_after: SerialAlloc) -> Result<(), LayerError> {
         self.check_insert(id, &entry, &alloc_after)?;
         let at = self.ids.partition_point(|x| *x < id);
         self.ids.insert(at, id);
@@ -163,25 +142,16 @@ impl MeshLayer {
     }
 
     /// The validation of [`insert`](Self::insert), without changing the layer.
-    pub fn check_insert(
-        &self,
-        id: EntityId,
-        entry: &MeshEntry,
-        alloc_after: &SerialAlloc,
-    ) -> Result<(), LayerError> {
+    pub fn check_insert(&self, id: EntityId, entry: &MeshEntry, alloc_after: &SerialAlloc) -> Result<(), LayerError> {
         if id.kind() != EntityKind::Mesh {
             return Err(LayerError::BadMeshId(format!("{id} is not a Mesh id")));
         }
         if self.entries.contains_key(&id) {
-            return Err(LayerError::BadMeshId(format!(
-                "{id} is already in the layer"
-            )));
+            return Err(LayerError::BadMeshId(format!("{id} is already in the layer")));
         }
         let own = entry.mesh().mesh_id();
         if own != id {
-            return Err(LayerError::BadMeshId(format!(
-                "{id} given, the mesh says {own}"
-            )));
+            return Err(LayerError::BadMeshId(format!("{id} given, the mesh says {own}")));
         }
         for (kind, next) in self.alloc.state() {
             if alloc_after.next_serial(kind) < next {
@@ -198,18 +168,11 @@ impl MeshLayer {
     /// quanta and `stale` of the entry are unchanged. Ids the new host holds beyond the old
     /// one's must be adopted by the caller (see [`add_mesh_set`]). Level-map links of the mesh
     /// whose recorded connectivity no longer matches the new host are dropped.
-    pub fn replace_mesh(
-        &mut self,
-        mesh: EntityId,
-        host: Arc<dyn MeshHost>,
-        alloc_after: SerialAlloc,
-    ) -> Result<(), LayerError> {
+    pub fn replace_mesh(&mut self, mesh: EntityId, host: Arc<dyn MeshHost>, alloc_after: SerialAlloc) -> Result<(), LayerError> {
         self.check_replace(mesh, &*host, &alloc_after)?;
         if self.links.keys().any(|(f, c)| *f == mesh || *c == mesh) {
             let h = connectivity_hash((*host).as_read());
-            self.links.retain(|(f, c), m| {
-                !((*f == mesh && m.fine_hash() != h) || (*c == mesh && m.coarse_hash() != h))
-            });
+            self.links.retain(|(f, c), m| !((*f == mesh && m.fine_hash() != h) || (*c == mesh && m.coarse_hash() != h)));
         }
         if let Some(e) = self.entries.get_mut(&mesh) {
             e.mesh = host;
@@ -219,20 +182,13 @@ impl MeshLayer {
     }
 
     /// The validation of [`replace_mesh`](Self::replace_mesh), without changing the layer.
-    pub fn check_replace(
-        &self,
-        mesh: EntityId,
-        host: &dyn MeshHost,
-        alloc_after: &SerialAlloc,
-    ) -> Result<(), LayerError> {
+    pub fn check_replace(&self, mesh: EntityId, host: &dyn MeshHost, alloc_after: &SerialAlloc) -> Result<(), LayerError> {
         if !self.entries.contains_key(&mesh) {
             return Err(LayerError::BadMeshId(format!("{mesh} is not in the layer")));
         }
         let own = host.as_read().mesh_id();
         if own != mesh {
-            return Err(LayerError::BadMeshId(format!(
-                "{mesh} given, the mesh says {own}"
-            )));
+            return Err(LayerError::BadMeshId(format!("{mesh} given, the mesh says {own}")));
         }
         for (kind, next) in self.alloc.state() {
             if alloc_after.next_serial(kind) < next {
@@ -299,11 +255,7 @@ fn digest_entry(d: &mut Digest, id: EntityId, e: &MeshEntry) {
             }
         }
     };
-    for kind in [
-        MeshEntityKind::Vertex,
-        MeshEntityKind::Face,
-        MeshEntityKind::Cell,
-    ] {
+    for kind in [MeshEntityKind::Vertex, MeshEntityKind::Face, MeshEntityKind::Cell] {
         for i in 0..m.count(kind) {
             param(d, m.classification(kind, i as u32));
         }
@@ -362,26 +314,14 @@ impl MeshCatalog for MeshLayer {
     fn maps_from(&self, fine: EntityId) -> Vec<(EntityId, &LevelMap)> {
         // Keys ascend by `(fine, coarse)`: scan only the run of `fine`. Ids order by raw value
         // (kind byte first), so the lowest id is serial 0 of the lowest kind.
-        let Some(lo) = EntityKind::ALL
-            .iter()
-            .filter_map(|k| EntityId::new(*k, 0))
-            .min()
-        else {
+        let Some(lo) = EntityKind::ALL.iter().filter_map(|k| EntityId::new(*k, 0)).min() else {
             return Vec::new();
         };
-        self.links
-            .range((fine, lo)..)
-            .take_while(|((f, _), _)| *f == fine)
-            .map(|((_, c), m)| (*c, &**m))
-            .collect()
+        self.links.range((fine, lo)..).take_while(|((f, _), _)| *f == fine).map(|((_, c), m)| (*c, &**m)).collect()
     }
     fn maps_to(&self, coarse: EntityId) -> Vec<(EntityId, &LevelMap)> {
         // Keys ascend by fine id, so the result is already in ascending fine id.
-        self.links
-            .iter()
-            .filter(|((_, c), _)| *c == coarse)
-            .map(|((f, _), m)| (*f, &**m))
-            .collect()
+        self.links.iter().filter(|((_, c), _)| *c == coarse).map(|((f, _), m)| (*f, &**m)).collect()
     }
     fn views(&self) -> &[InstancedView] {
         &[]
@@ -397,17 +337,13 @@ impl CatalogEdit for MeshLayer {
     fn link(&mut self, map: LevelMap) -> sm_mesh_api::Result<()> {
         let (f, c) = (map.fine_id(), map.coarse_id());
         if f == c {
-            return Err(MeshError::Hierarchy(
-                "a mesh cannot be linked to itself".into(),
-            ));
+            return Err(MeshError::Hierarchy("a mesh cannot be linked to itself".into()));
         }
         let fm = self.entries.get(&f).ok_or(MeshError::UnknownMesh(f))?;
         let cm = self.entries.get(&c).ok_or(MeshError::UnknownMesh(c))?;
         map.check_meshes(fm.mesh(), cm.mesh())?;
         if self.links.contains_key(&(f, c)) {
-            return Err(MeshError::Hierarchy(
-                "these meshes are already linked".into(),
-            ));
+            return Err(MeshError::Hierarchy("these meshes are already linked".into()));
         }
         self.links.insert((f, c), Arc::new(map));
         Ok(())
@@ -452,8 +388,7 @@ impl LayerType for MeshLayer {
         let set = SortedIds::new(ids);
         self.entries.retain(|k, _| !set.contains(*k));
         self.ids.retain(|k| !set.contains(*k));
-        self.links
-            .retain(|(f, c), _| !set.contains(*f) && !set.contains(*c));
+        self.links.retain(|(f, c), _| !set.contains(*f) && !set.contains(*c));
         for e in self.entries.values_mut() {
             if !e.stale && e.selection.iter().any(|s| set.contains(*s)) {
                 e.stale = true;
@@ -463,9 +398,7 @@ impl LayerType for MeshLayer {
 
     fn references_any(&self, ids: &[EntityId]) -> bool {
         let set = SortedIds::new(ids);
-        self.entries.iter().any(|(k, e)| {
-            set.contains(*k) || (!e.stale && e.selection.iter().any(|s| set.contains(*s)))
-        })
+        self.entries.iter().any(|(k, e)| set.contains(*k) || (!e.stale && e.selection.iter().any(|s| set.contains(*s))))
     }
 }
 
@@ -493,12 +426,7 @@ impl<'a> SortedIds<'a> {
 /// ascending order, the `Mesh` ids with [`ApplyCtx::adopt_as`] under `mesh_role` and every other
 /// kind as one [`ApplyCtx::adopt_range`]. Call it in the same op that inserts the entry, with
 /// `before` = [`MeshLayer::alloc`] as read before building and `after` = the advanced clone.
-pub fn adopt_minted(
-    ctx: &mut ApplyCtx<'_>,
-    before: &SerialAlloc,
-    after: &SerialAlloc,
-    mesh_role: &str,
-) -> Result<(), OpError> {
+pub fn adopt_minted(ctx: &mut ApplyCtx<'_>, before: &SerialAlloc, after: &SerialAlloc, mesh_role: &str) -> Result<(), OpError> {
     for (kind, next) in after.state() {
         let first = before.next_serial(kind);
         if next <= first {
@@ -506,9 +434,7 @@ pub fn adopt_minted(
         }
         let n = next - first;
         if kind == EntityKind::Mesh {
-            let ids: Vec<EntityId> = (first..next)
-                .filter_map(|s| EntityId::new(kind, s))
-                .collect();
+            let ids: Vec<EntityId> = (first..next).filter_map(|s| EntityId::new(kind, s)).collect();
             ctx.adopt_as(mesh_role, &ids)?;
         } else {
             let first_id = EntityId::new(kind, first).ok_or(OpError::IdExhausted)?;
@@ -546,10 +472,7 @@ pub fn insert_mesh(
         let layer = ctx.layer::<MeshLayer>()?;
         layer.check_insert(id, &entry, &after)?;
         if before.state().ne(layer.alloc().state()) {
-            return Err(LayerError::AllocMismatch(
-                "the allocator before the build is not the layer's".into(),
-            )
-            .into());
+            return Err(LayerError::AllocMismatch("the allocator before the build is not the layer's".into()).into());
         }
     }
     check_minted(id, entry.mesh(), before, &after)?;
@@ -562,10 +485,7 @@ pub fn insert_mesh(
         match ctx.state().peek_next(kind) {
             Some(got) if got == want => {}
             Some(got) => {
-                return Err(OpError::IdMismatch {
-                    expected: got,
-                    got: want,
-                });
+                return Err(OpError::IdMismatch { expected: got, got: want });
             }
             None => return Err(OpError::IdExhausted),
         }
@@ -585,82 +505,50 @@ pub fn insert_mesh(
 ///
 /// Atomic on every `Err` (unknown mesh, duplicate name, bad members, allocator or id mismatch):
 /// nothing is adopted and the layer is untouched.
-pub fn add_mesh_set(
-    ctx: &mut ApplyCtx<'_>,
-    mesh: EntityId,
-    name: &str,
-    members: SetMembers,
-    role: &str,
-) -> Result<EntityId, OpError> {
+pub fn add_mesh_set(ctx: &mut ApplyCtx<'_>, mesh: EntityId, name: &str, members: SetMembers, role: &str) -> Result<EntityId, OpError> {
     let (mut host, before) = {
         let layer = ctx.layer::<MeshLayer>()?;
         let entry = layer.get(mesh).ok_or(OpError::UnknownEntity(mesh))?;
         (entry.mesh.clone_host(), layer.alloc().clone())
     };
     let mut after = before.clone();
-    let id = host
-        .add_set(name, members, &mut after)
-        .map_err(LayerError::from)?;
+    let id = host.add_set(name, members, &mut after).map_err(LayerError::from)?;
     let first = before.next_serial(EntityKind::MeshSet);
     let minted_one = id.kind() == EntityKind::MeshSet
         && id.serial() == first
         && after.next_serial(EntityKind::MeshSet) == first + 1
-        && after
-            .state()
-            .all(|(k, n)| k == EntityKind::MeshSet || n == before.next_serial(k));
+        && after.state().all(|(k, n)| k == EntityKind::MeshSet || n == before.next_serial(k));
     if !minted_one {
-        return Err(
-            LayerError::MintedNotInMesh("add_set must mint exactly one MeshSet id".into()).into(),
-        );
+        return Err(LayerError::MintedNotInMesh("add_set must mint exactly one MeshSet id".into()).into());
     }
     match ctx.state().peek_next(EntityKind::MeshSet) {
         Some(got) if got == id => {}
         Some(got) => {
-            return Err(OpError::IdMismatch {
-                expected: got,
-                got: id,
-            });
+            return Err(OpError::IdMismatch { expected: got, got: id });
         }
         None => return Err(OpError::IdExhausted),
     }
     let host: Arc<dyn MeshHost> = Arc::from(host);
-    ctx.layer::<MeshLayer>()?
-        .check_replace(mesh, &*host, &after)?;
+    ctx.layer::<MeshLayer>()?.check_replace(mesh, &*host, &after)?;
     ctx.adopt_as(role, &[id])?;
-    ctx.layer_mut::<MeshLayer>()?
-        .replace_mesh(mesh, host, after)?;
+    ctx.layer_mut::<MeshLayer>()?.replace_mesh(mesh, host, after)?;
     Ok(id)
 }
 
 /// The minted set (per kind, `before..after`) must equal [`mesh_ids`]: same count, and every
 /// mesh id inside its kind's minted range. One pass over the (sorted, distinct) mesh ids.
-fn check_minted(
-    mesh_id: EntityId,
-    m: &dyn MeshRead,
-    before: &SerialAlloc,
-    after: &SerialAlloc,
-) -> Result<(), LayerError> {
-    let ranges: Vec<(EntityKind, u64, u64)> = after
-        .state()
-        .map(|(k, next)| (k, before.next_serial(k), next))
-        .filter(|(_, first, next)| next > first)
-        .collect();
+fn check_minted(mesh_id: EntityId, m: &dyn MeshRead, before: &SerialAlloc, after: &SerialAlloc) -> Result<(), LayerError> {
+    let ranges: Vec<(EntityKind, u64, u64)> =
+        after.state().map(|(k, next)| (k, before.next_serial(k), next)).filter(|(_, first, next)| next > first).collect();
     let minted: u64 = ranges.iter().map(|(_, f, n)| n - f).sum();
     let ids = mesh_ids(mesh_id, m);
     if minted != ids.len() as u64 {
-        return Err(LayerError::MintedNotInMesh(format!(
-            "{minted} ids were minted but the mesh holds {}",
-            ids.len()
-        )));
+        return Err(LayerError::MintedNotInMesh(format!("{minted} ids were minted but the mesh holds {}", ids.len())));
     }
     for id in &ids {
-        let inside = ranges
-            .iter()
-            .any(|(k, f, n)| *k == id.kind() && (*f..*n).contains(&id.serial()));
+        let inside = ranges.iter().any(|(k, f, n)| *k == id.kind() && (*f..*n).contains(&id.serial()));
         if !inside {
-            return Err(LayerError::MintedNotInMesh(format!(
-                "{id} of the mesh was not minted by this build"
-            )));
+            return Err(LayerError::MintedNotInMesh(format!("{id} of the mesh was not minted by this build")));
         }
     }
     Ok(())
@@ -670,12 +558,7 @@ fn check_minted(
 /// ascending by `(kind, serial)`.
 fn mesh_ids(mesh_id: EntityId, m: &dyn MeshRead) -> Vec<EntityId> {
     let mut ids = vec![mesh_id];
-    for kind in [
-        MeshEntityKind::Vertex,
-        MeshEntityKind::Edge,
-        MeshEntityKind::Face,
-        MeshEntityKind::Cell,
-    ] {
+    for kind in [MeshEntityKind::Vertex, MeshEntityKind::Edge, MeshEntityKind::Face, MeshEntityKind::Cell] {
         ids.extend((0..m.count(kind)).map(|i| m.id(kind, i as u32)));
     }
     ids.extend(m.sets().iter().map(|s| s.id));
@@ -699,10 +582,7 @@ fn mesh_ids(mesh_id: EntityId, m: &dyn MeshRead) -> Vec<EntityId> {
 /// every child id.
 pub fn retire_mesh(ctx: &mut ApplyCtx<'_>, mesh: EntityId) -> Result<(), OpError> {
     let ids = {
-        let entry = ctx
-            .layer::<MeshLayer>()?
-            .get(mesh)
-            .ok_or(OpError::UnknownEntity(mesh))?;
+        let entry = ctx.layer::<MeshLayer>()?.get(mesh).ok_or(OpError::UnknownEntity(mesh))?;
         mesh_ids(mesh, entry.mesh())
     };
     if let Some(&dead) = ids.iter().find(|i| !ctx.state().contains(**i)) {

@@ -49,12 +49,7 @@ pub struct ToPoly {
     pub dual: DualPoints,
 }
 
-const OUTPUTS: &[OutputRole] = &[OutputRole::new(
-    "mesh",
-    &[EntityKind::Mesh],
-    Cardinality::One,
-    "the new polyhedral mesh",
-)];
+const OUTPUTS: &[OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::One, "the new polyhedral mesh")];
 
 /// The op error of a [`PolyError`], the same mapping for every op that dualizes (`mesh.to_poly`,
 /// the mesher's dual strategies): construction failures are `Failed`, an unsupported feature is
@@ -62,7 +57,10 @@ const OUTPUTS: &[OutputRole] = &[OutputRole::new(
 pub fn poly_error_to_op(e: PolyError) -> OpError {
     match e {
         PolyError::Mesh(m) => OpError::Failed(m.to_string()),
-        e @ (PolyError::UnrepairedCell { .. } | PolyError::InvalidAgglomeration { .. } | PolyError::NotOrthogonalDual { .. } | PolyError::InvalidOutput { .. }) => OpError::Failed(e.to_string()),
+        e @ (PolyError::UnrepairedCell { .. }
+        | PolyError::InvalidAgglomeration { .. }
+        | PolyError::NotOrthogonalDual { .. }
+        | PolyError::InvalidOutput { .. }) => OpError::Failed(e.to_string()),
         PolyError::UnsupportedFeature { vertex } => OpError::Unsupported(format!(
             "vertex {} has exactly one feature edge in a region (a seam or a dangling curve); not supported in this version",
             vertex.0
@@ -136,9 +134,7 @@ impl TypedQuery for PolyInfo {
     type Output = PolyStats;
 
     fn run(&self, state: &State, _cx: &QueryCtx<'_>) -> Result<PolyStats, OpError> {
-        let layer = state
-            .layer::<MeshLayer>()
-            .ok_or_else(|| OpError::MissingLayer("meshes".into()))?;
+        let layer = state.layer::<MeshLayer>().ok_or_else(|| OpError::MissingLayer("meshes".into()))?;
         let e = layer.get(self.mesh).ok_or(OpError::UnknownEntity(self.mesh))?;
         Ok(poly_stats(e.mesh()))
     }

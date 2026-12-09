@@ -17,11 +17,7 @@ impl McpVersion {
     pub const LATEST: McpVersion = McpVersion::V2025_06_18;
 
     /// Every supported version, newest first.
-    pub const ALL: [McpVersion; 3] = [
-        McpVersion::V2025_06_18,
-        McpVersion::V2025_03_26,
-        McpVersion::V2024_11_05,
-    ];
+    pub const ALL: [McpVersion; 3] = [McpVersion::V2025_06_18, McpVersion::V2025_03_26, McpVersion::V2024_11_05];
 
     /// The wire string (`"2025-06-18"`).
     pub fn as_str(self) -> &'static str {

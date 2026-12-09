@@ -1,12 +1,13 @@
 //! Radial rings: the faces around an edge in canonical angular order.
 
 use super::CellComplex;
-use crate::view::TopologyView;
-use sm_geom_api::GeomStore;
 use crate::types::{Carrier, CellFlags, Dim, Sense};
+use crate::view::TopologyView;
 use crate::view::{EdgeUse, RADIAL_ANGLE_STEP};
 use core::f64::consts::TAU;
 use sm_core::{EntityId, Vector3};
+use sm_fmath::FMath;
+use sm_geom_api::GeomStore;
 use smallvec::SmallVec;
 
 impl CellComplex {
@@ -36,7 +37,7 @@ impl CellComplex {
             dirs.push(d * (1.0 / l));
         }
         let r = dirs[0];
-        Some(dirs.iter().map(|d| (r.cross(*d).dot(t)).atan2(r.dot(*d))).collect())
+        Some(dirs.iter().map(|d| (r.cross(*d).dot(t)).fm_atan2(r.dot(*d))).collect())
     }
 
     /// Compute the radial ring of one edge (see [`crate::TopologyView::radial_uses`]).

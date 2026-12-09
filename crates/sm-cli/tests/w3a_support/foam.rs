@@ -187,7 +187,12 @@ pub fn compare_counts(pm: &PolyMesh, mesh: &dyn sm_mesh_api::MeshRead) -> (Vec<S
     let our_internal = (0..nf).filter(|&f| mesh.face_right(FaceIx::new(f)).is_some()).count();
     let (fb, fi) = (pm.n_faces() - pm.n_internal(), pm.n_internal());
     if pm.cell_map.is_empty() {
-        for (what, a, b) in [("points", pm.points.len(), nv), ("cells", pm.n_cells as usize, nc), ("faces", pm.n_faces(), nf), ("internal faces", fi, our_internal)] {
+        for (what, a, b) in [
+            ("points", pm.points.len(), nv),
+            ("cells", pm.n_cells as usize, nc),
+            ("faces", pm.n_faces(), nf),
+            ("internal faces", fi, our_internal),
+        ] {
             if a != b {
                 p.push(format!("{what}: {a} != {b}"));
             }
@@ -229,7 +234,11 @@ pub fn compare_counts(pm: &PolyMesh, mesh: &dyn sm_mesh_api::MeshRead) -> (Vec<S
         *sf.by_shape.entry(format!("{:?}", mesh.cell_shape(CellIx::new(c)))).or_insert(0) += 1;
     }
     if !bad_mult.is_empty() {
-        p.push(format!("{} split parents do not have one sub-cell per face (cell, sub-cells, faces): {:?}", bad_mult.len(), &bad_mult[..bad_mult.len().min(5)]));
+        p.push(format!(
+            "{} split parents do not have one sub-cell per face (cell, sub-cells, faces): {:?}",
+            bad_mult.len(),
+            &bad_mult[..bad_mult.len().min(5)]
+        ));
     }
     let want_cells = nc + sf.sub_cells - sf.parents;
     for (what, a, b) in [

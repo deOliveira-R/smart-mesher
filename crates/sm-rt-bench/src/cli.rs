@@ -78,12 +78,21 @@ fn scale_of(a: &Args) -> Result<Scale> {
 fn cases_of(a: &Args) -> Result<Vec<Case>> {
     match a.opts.get("cases") {
         None => Ok(Case::ALL.to_vec()),
-        Some(list) => list.split(',').map(|n| Case::parse(n.trim()).ok_or_else(|| BenchError::Usage(format!("unknown case {n:?}")))).collect(),
+        Some(list) => {
+            list.split(',').map(|n| Case::parse(n.trim()).ok_or_else(|| BenchError::Usage(format!("unknown case {n:?}")))).collect()
+        }
     }
 }
 
 fn git_sha() -> String {
-    std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(crate_dir()).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+    std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(crate_dir())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
 }
 
 /// Entry point: returns the process exit code (0 ok, 1 failure, 2 unavailable or unblessed).
@@ -115,7 +124,8 @@ pub fn main_with(args: &[String]) -> Result<i32> {
             Ok(code)
         }
         "docker-lock" => {
-            let which = a.positional.first().ok_or_else(|| BenchError::Usage("docker-lock needs an image (dagmc-moab or dagmc-dd)".into()))?;
+            let which =
+                a.positional.first().ok_or_else(|| BenchError::Usage("docker-lock needs an image (dagmc-moab or dagmc-dd)".into()))?;
             let path = crate::docker::docker_lock(&crate_dir(), which)?;
             println!("wrote {}", path.display());
             Ok(0)
@@ -133,7 +143,14 @@ fn print_image_status(name: &str, st: &crate::docker::ImageStatus) {
             println!("  base index       sha256:{}", identity.base_index_digest);
             println!("  source commits   {}", identity.source_commits.join("; "));
             println!("  moab             {}", if identity.moab_version.is_empty() { "not listed" } else { &identity.moab_version });
-            println!("  conda lock       {}", if identity.conda_lock_sha256.is_empty() { "none (apt image)".to_string() } else { format!("sha256:{}", identity.conda_lock_sha256) });
+            println!(
+                "  conda lock       {}",
+                if identity.conda_lock_sha256.is_empty() {
+                    "none (apt image)".to_string()
+                } else {
+                    format!("sha256:{}", identity.conda_lock_sha256)
+                }
+            );
             println!("  versions.txt     sha256:{}", identity.versions_sha256);
             println!("  build            {lock}");
             println!("  driver --version {driver_version}");
@@ -146,7 +163,11 @@ fn cmd_gen(a: &Args) -> Result<i32> {
     let scale = scale_of(a)?;
     let cases = cases_of(a)?;
     let expected_path = a.opts.get("expected").map_or_else(|| crate_dir().join("expected_sha256.txt"), PathBuf::from);
-    let expected = if a.flags.iter().any(|f| f == "check") { Some(std::fs::read_to_string(&expected_path).map_err(|e| BenchError::io(&expected_path, e))?) } else { None };
+    let expected = if a.flags.iter().any(|f| f == "check") {
+        Some(std::fs::read_to_string(&expected_path).map_err(|e| BenchError::io(&expected_path, e))?)
+    } else {
+        None
+    };
     let out_dir = a.opts.get("out").map(PathBuf::from);
     let mut code = 0;
     for case in cases {
@@ -169,7 +190,14 @@ fn cmd_gen(a: &Args) -> Result<i32> {
         }
         if let Some(text) = &expected {
             let rep = cases::check_against(text, &scale, &data)?;
-            println!("{} {}: {} matched, {} mismatched, {} unblessed for this platform", scale.name, case.name(), rep.matched, rep.mismatched.len(), rep.unblessed.len());
+            println!(
+                "{} {}: {} matched, {} mismatched, {} unblessed for this platform",
+                scale.name,
+                case.name(),
+                rep.matched,
+                rep.mismatched.len(),
+                rep.unblessed.len()
+            );
             for m in &rep.mismatched {
                 println!("  MISMATCH {m}");
             }
@@ -199,7 +227,11 @@ fn verify_legacy(dir: &Path, case: Case, data: &cases::CaseData) -> Result<()> {
     let f = Facets::from_bytes(&std::fs::read(&fpath).map_err(|e| BenchError::io(&fpath, e))?)?;
     let r = Rays::from_bytes(&std::fs::read(&rpath).map_err(|e| BenchError::io(&rpath, e))?)?;
     if f != data.facets || r != data.rays.truncated(r.len()) || r.len() != data.rays.len() {
-        return Err(BenchError::Check(format!("{} differs from the W3a files (use --rays {} to match the W3a count)", case.name(), r.len())));
+        return Err(BenchError::Check(format!(
+            "{} differs from the W3a files (use --rays {} to match the W3a count)",
+            case.name(),
+            r.len()
+        )));
     }
     Ok(())
 }
@@ -215,9 +247,23 @@ fn run(a: &Args) -> Result<i32> {
             return Err(BenchError::Usage(format!("unknown tracker {t:?} (known: {})", TRACKERS.join(", "))));
         }
     }
-    let threads: Vec<usize> = a.opts.get("threads").map_or("1", String::as_str).split(',').map(|s| s.trim().parse().map_err(|_| BenchError::Usage("--threads".into()))).collect::<Result<_>>()?;
-    let cfg = RunConfig { reps: num(a, "reps", 7)?, warmup: num(a, "warmup", 3)?, threads, histories: num(a, "histories", 10_000)?, seed: num(a, "seed", RunConfig::default().seed)?, ..RunConfig::default() };
-    let workloads: Vec<&str> = a.opts.get("workloads").map_or("track,fire,fire-locate,flight,walk", String::as_str).split(',').map(str::trim).collect();
+    let threads: Vec<usize> = a
+        .opts
+        .get("threads")
+        .map_or("1", String::as_str)
+        .split(',')
+        .map(|s| s.trim().parse().map_err(|_| BenchError::Usage("--threads".into())))
+        .collect::<Result<_>>()?;
+    let cfg = RunConfig {
+        reps: num(a, "reps", 7)?,
+        warmup: num(a, "warmup", 3)?,
+        threads,
+        histories: num(a, "histories", 10_000)?,
+        seed: num(a, "seed", RunConfig::default().seed)?,
+        ..RunConfig::default()
+    };
+    let workloads: Vec<&str> =
+        a.opts.get("workloads").map_or("track,fire,fire-locate,flight,walk", String::as_str).split(',').map(str::trim).collect();
     for w in &workloads {
         if !["track", "fire", "fire-locate", "flight", "walk"].contains(w) {
             return Err(BenchError::Usage(format!("unknown workload {w:?} (known: track, fire, fire-locate, flight, walk)")));
@@ -243,7 +289,8 @@ fn run(a: &Args) -> Result<i32> {
         let mut file = ResultFile::new(&data.case, &data.manifest.scale, env.clone());
         let mut failed = 0usize;
         let mut absorb = |f: ResultFile, ag: Vec<crate::compare::Agreement>| {
-            failed += ag.iter().map(|g| g.failed).sum::<usize>() + f.rows.iter().filter(|r| r.workload == "w-flight").map(|r| r.agreement.failed).sum::<usize>();
+            failed += ag.iter().map(|g| g.failed).sum::<usize>()
+                + f.rows.iter().filter(|r| r.workload == "w-flight").map(|r| r.agreement.failed).sum::<usize>();
             file.rows.extend(f.rows);
         };
         if trackers.contains(&"stub") {
@@ -277,7 +324,12 @@ fn run(a: &Args) -> Result<i32> {
             // `jump` (cases with a tet mesh): W-fire of the region jump against the cell walk on the same tets.
             if !rows.jump_fire.is_empty() && workloads.iter().any(|w| w.starts_with("fire")) {
                 let diag = data.manifest.diag;
-                let fire = RunConfig { workloads: vec![Workload::Fire, Workload::FireLocate], fire_tol: Some(1e-9 * diag), track_tol: None, ..cfg.clone() };
+                let fire = RunConfig {
+                    workloads: vec![Workload::Fire, Workload::FireLocate],
+                    fire_tol: Some(1e-9 * diag),
+                    track_tol: None,
+                    ..cfg.clone()
+                };
                 let (f, ag) = run_case(&data, &mut rows.jump_fire, "surface", &fire, env.clone())?;
                 if let [w, j] = rows.jump_fire.as_mut_slice() {
                     match crate::smrt::max_fire_delta(&data, w.as_mut(), j.as_mut()) {
@@ -287,9 +339,17 @@ fn run(a: &Args) -> Result<i32> {
                 }
                 file.notes.push(format!("{}: jump and walk W-fire rows are L3 (stair-stepped tets against the facet twin of the baselines); they render apart and no verdict reads them", data.case));
                 for w in ["w-fire", "w-fire-locate"] {
-                    let per = |m: &str| f.rows.iter().find(|r| r.workload == w && r.mode == m && r.threads == cfg.threads[0]).map(|r| (r.counters.face_tests as f64 / r.counters.fires.max(1) as f64, r.counters.jumps));
+                    let per = |m: &str| {
+                        f.rows
+                            .iter()
+                            .find(|r| r.workload == w && r.mode == m && r.threads == cfg.threads[0])
+                            .map(|r| (r.counters.face_tests as f64 / r.counters.fires.max(1) as f64, r.counters.jumps))
+                    };
                     if let (Some((fw, _)), Some((fj, jumps))) = (per("walk"), per("jump")) {
-                        file.notes.push(format!("{} {w}: face tests per fire {fw:.1} (cell walk), {fj:.1} (region jump); {jumps} jumps taken", data.case));
+                        file.notes.push(format!(
+                            "{} {w}: face tests per fire {fw:.1} (cell walk), {fj:.1} (region jump); {jumps} jumps taken",
+                            data.case
+                        ));
                     }
                 }
                 absorb(f, ag);
@@ -348,12 +408,18 @@ fn run(a: &Args) -> Result<i32> {
             let mut dumps: Vec<(String, Vec<crate::truth::Track>)> = Vec::new();
             for t in competitors {
                 // `walk` is a tet-mesh workload only the xdg driver has; no other tracker is asked for it.
-                let mine: Vec<String> = workloads.iter().filter(|w| **w != "walk" || (**t == *"xdg" && data.tets.is_some())).map(|w| w.to_string()).collect();
+                let mine: Vec<String> =
+                    workloads.iter().filter(|w| **w != "walk" || (**t == *"xdg" && data.tets.is_some())).map(|w| w.to_string()).collect();
                 if mine.is_empty() {
                     file.notes.push(format!("{t}: no requested workload applies to {}", case.name()));
                     continue;
                 }
-                let opts = crate::docker::CompetitorOpts { workloads: mine, histories: cfg.histories, seed: cfg.seed, regions: data.manifest.regions.clone() };
+                let opts = crate::docker::CompetitorOpts {
+                    workloads: mine,
+                    histories: cfg.histories,
+                    seed: cfg.seed,
+                    regions: data.manifest.regions.clone(),
+                };
                 match crate::docker::run_competitor_with(&crate_dir(), t, &dir, &data.case, &cfg.threads, cfg.reps, cfg.warmup, &opts) {
                     crate::docker::Competitor::Rows { mut rows, image_id, tracks, dumps: other } => {
                         if let Some(tracks) = tracks {
@@ -383,7 +449,8 @@ fn run(a: &Args) -> Result<i32> {
                         match crate::docker::image_identity(&image_id) {
                             Ok(id) => {
                                 if id.image_id != image_id {
-                                    file.partial.push(format!("{t}: image id {} differs from the id the rows ran on ({image_id})", id.image_id));
+                                    file.partial
+                                        .push(format!("{t}: image id {} differs from the id the rows ran on ({image_id})", id.image_id));
                                 }
                                 if file.image_digest.is_empty() {
                                     file.image_digest = id.image_id.clone();
@@ -392,7 +459,10 @@ fn run(a: &Args) -> Result<i32> {
                             }
                             Err(e) => file.partial.push(format!("{t}: image identity not recorded: {e}")),
                         }
-                        file.notes.push(format!("{t}: cores not pinned (Docker Desktop VM does not allow it); container limited with --cpus {}", cfg.threads.iter().copied().max().unwrap_or(1)));
+                        file.notes.push(format!(
+                            "{t}: cores not pinned (Docker Desktop VM does not allow it); container limited with --cpus {}",
+                            cfg.threads.iter().copied().max().unwrap_or(1)
+                        ));
                     }
                     crate::docker::Competitor::Partial(why) => {
                         println!("{}: partial: {t}: {why}", case.name());
@@ -411,7 +481,13 @@ fn run(a: &Args) -> Result<i32> {
         file.git_sha = git_sha();
         file.seal()?;
         let path = write_result(&out_dir, &file)?;
-        println!("{}: {} rows, {failed} disagreements, result_hash {} -> {}", case.name(), file.rows.len(), file.result_hash, path.display());
+        println!(
+            "{}: {} rows, {failed} disagreements, result_hash {} -> {}",
+            case.name(),
+            file.rows.len(),
+            file.result_hash,
+            path.display()
+        );
         if failed > 0 {
             code = 1;
         }
@@ -451,7 +527,12 @@ fn run_model(a: &Args, model: &Path, cfg: &RunConfig, out_dir: &Path) -> Result<
 /// The result files of one results directory, in file-name order.
 fn load_results(dir: &str) -> Result<Vec<ResultFile>> {
     let mut files = Vec::new();
-    let mut paths: Vec<PathBuf> = std::fs::read_dir(dir).map_err(|e| BenchError::io(dir, e))?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json") && p.file_name().is_some_and(|n| n != "bench-env.json")).collect();
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(|e| BenchError::io(dir, e))?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json") && p.file_name().is_some_and(|n| n != "bench-env.json"))
+        .collect();
     paths.sort();
     for p in paths {
         let text = std::fs::read_to_string(&p).map_err(|e| BenchError::io(&p, e))?;
@@ -515,7 +596,11 @@ fn facet_reference(data: &cases::CaseData, cfg: &RunConfig, workloads: &[&str]) 
             None
         }
     };
-    let fire = if workloads.iter().any(|x| x.starts_with("fire")) { keep("fire", adapter.prepare(Workload::Fire, &w).and_then(|()| adapter.run(Workload::Fire, &w))) } else { None };
+    let fire = if workloads.iter().any(|x| x.starts_with("fire")) {
+        keep("fire", adapter.prepare(Workload::Fire, &w).and_then(|()| adapter.run(Workload::Fire, &w)))
+    } else {
+        None
+    };
     let flight = if workloads.contains(&"flight") { keep("flight", adapter.run(Workload::Flight, &w)) } else { None };
     let walk = match data.tets.as_ref().filter(|_| workloads.contains(&"walk")) {
         Some(tets) => keep("walk", crate::smrt::walk_adapter(tets).and_then(|mut a| a.run(Workload::Walk, &w))),
@@ -528,7 +613,15 @@ fn facet_reference(data: &cases::CaseData, cfg: &RunConfig, workloads: &[&str]) 
 /// workload (printed for the first thread count) is compared once and its summary is put on every
 /// row of that workload whose output hash equals the dumped row's; a row with another hash (a
 /// different output across thread counts) is marked unstable. Returns the number of failed checks.
-fn judge_workloads(tracker: &str, data: &cases::CaseData, reference: &FacetReference, dumps: &std::collections::BTreeMap<String, crate::adapter::Output>, rows: &mut [crate::result::Row], notes: &mut Vec<String>, partial: &mut Vec<String>) -> Result<usize> {
+fn judge_workloads(
+    tracker: &str,
+    data: &cases::CaseData,
+    reference: &FacetReference,
+    dumps: &std::collections::BTreeMap<String, crate::adapter::Output>,
+    rows: &mut [crate::result::Row],
+    notes: &mut Vec<String>,
+    partial: &mut Vec<String>,
+) -> Result<usize> {
     let mut failed = 0;
     for (workload, out) in dumps {
         let Some(dumped_hash) = rows.iter().find(|r| &r.workload == workload).map(|r| r.determinism.hash.clone()) else { continue };
@@ -537,9 +630,19 @@ fn judge_workloads(tracker: &str, data: &cases::CaseData, reference: &FacetRefer
                 Some(r) => {
                     let (s, bad) = crate::compare::compare_fires(&out.fires, &r.fires, data.manifest.diag, data.manifest.chord_tol)?;
                     if !bad.is_empty() {
-                        notes.push(format!("{tracker} {workload}: failed rays (first {}): {:?}", bad.len().min(10), &bad[..bad.len().min(10)]));
+                        notes.push(format!(
+                            "{tracker} {workload}: failed rays (first {}): {:?}",
+                            bad.len().min(10),
+                            &bad[..bad.len().min(10)]
+                        ));
                     }
-                    notes.push(format!("{tracker} {workload}: {} of {} rays agree with the sm-rt facets fire ({} grazing, {} failed)", s.checked - s.failed, s.checked, s.grazing, s.failed));
+                    notes.push(format!(
+                        "{tracker} {workload}: {} of {} rays agree with the sm-rt facets fire ({} grazing, {} failed)",
+                        s.checked - s.failed,
+                        s.checked,
+                        s.grazing,
+                        s.failed
+                    ));
                     Some(s)
                 }
                 None => {
@@ -557,7 +660,8 @@ fn judge_workloads(tracker: &str, data: &cases::CaseData, reference: &FacetRefer
                     Some(s)
                 }
                 None => {
-                    partial.push(format!("{tracker} {workload}: sm-rt facets flight reference not available ({})", reference.why.join("; ")));
+                    partial
+                        .push(format!("{tracker} {workload}: sm-rt facets flight reference not available ({})", reference.why.join("; ")));
                     None
                 }
             },
@@ -567,7 +671,11 @@ fn judge_workloads(tracker: &str, data: &cases::CaseData, reference: &FacetRefer
                     let a = crate::compare::compare(&out.tracks, &r.tracks, diag, 1e-9 * diag)?;
                     let (g, bad_truth) = crate::runner::walk_truth(tets, &data.rays, &out.tracks, diag)?;
                     if !a.listed.is_empty() {
-                        notes.push(format!("{tracker} {workload}: rays that differ from the sm-rt walk (first {}): {:?}", a.listed.len().min(10), a.listed.iter().take(10).map(|d| d.ray).collect::<Vec<_>>()));
+                        notes.push(format!(
+                            "{tracker} {workload}: rays that differ from the sm-rt walk (first {}): {:?}",
+                            a.listed.len().min(10),
+                            a.listed.iter().take(10).map(|d| d.ray).collect::<Vec<_>>()
+                        ));
                     }
                     notes.push(format!(
                         "{tracker} {workload}: {} of {} rays walk the same tets as sm-rt with chords within 1e-9 diag ({} grazing chords dropped, {} sequence failures); chord sums equal the analytic cube chord within 1e-9 diag on {} of {} rays (max error {:.3e})",

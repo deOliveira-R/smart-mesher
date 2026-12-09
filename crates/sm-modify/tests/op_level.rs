@@ -92,7 +92,13 @@ fn a5_cylinder_projection_is_analytic_for_two_levels() {
             );
             if on_boundary && p.z.abs() < 1.0 - 1e-9 {
                 lateral += 1;
-                assert!((p.x.hypot(p.y) - 1.0).abs() < 1e-12, "level {level}: node {v} at r = {} z = {} class {:?}", p.x.hypot(p.y), p.z, m.classification(sm_mesh_api::MeshEntityKind::Vertex, v as u32));
+                assert!(
+                    (p.x.hypot(p.y) - 1.0).abs() < 1e-12,
+                    "level {level}: node {v} at r = {} z = {} class {:?}",
+                    p.x.hypot(p.y),
+                    p.z,
+                    m.classification(sm_mesh_api::MeshEntityKind::Vertex, v as u32)
+                );
             }
         }
         assert!(lateral > 0);
@@ -109,7 +115,10 @@ fn a5_cylinder_projection_is_analytic_for_two_levels() {
         // n chords of length 2 sin(pi/n) over the height 2.
         let lateral_area: f64 = (0..m.face_count())
             .map(FaceIx::new)
-            .filter(|&f| m.face_kind(f) == FaceKind::Boundary && m.face_vertices(f).iter().all(|v| (m.point(v.get()).x.hypot(m.point(v.get()).y) - 1.0).abs() < 1e-12))
+            .filter(|&f| {
+                m.face_kind(f) == FaceKind::Boundary
+                    && m.face_vertices(f).iter().all(|v| (m.point(v.get()).x.hypot(m.point(v.get()).y) - 1.0).abs() < 1e-12)
+            })
             .map(|f| sm_mesh_api::face_area_vector(m, f).norm())
             .sum();
         let want_area = n * 2.0 * (std::f64::consts::PI / n).sin() * 2.0;
@@ -159,8 +168,13 @@ let m = mesh.run(targets: all volumes)
     assert!(validate(m).is_empty());
     eprintln!(
         "coarse cylinder: cells {} -> {}, projected {}, failed {}, rejected {}, min SJ {} -> {}",
-        rep["parent_cells"], rep["cells"], rep["projected"], rep["projection_failed"], rep["projection_rejected"],
-        rep["min_scaled_jacobian_parent"], rep["min_scaled_jacobian"]
+        rep["parent_cells"],
+        rep["cells"],
+        rep["projected"],
+        rep["projection_failed"],
+        rep["projection_rejected"],
+        rep["min_scaled_jacobian_parent"],
+        rep["min_scaled_jacobian"]
     );
     let warned = run["events"]
         .as_array()
@@ -428,7 +442,9 @@ let p = mesh.to_poly(mesh: m.mesh[0])
     assert_eq!(hash(&s), h);
     assert_eq!(layer(&s).mesh_ids().len(), n);
     // levels out of range.
-    let e = s.call(Request::Apply { op: "mesh.refine".into(), params: json!({"mesh": "Mesh#1", "levels": 7}), version: None }).expect_err("levels");
+    let e = s
+        .call(Request::Apply { op: "mesh.refine".into(), params: json!({"mesh": "Mesh#1", "levels": 7}), version: None })
+        .expect_err("levels");
     assert!(e.to_string().contains("levels"), "{e}");
     assert_eq!(hash(&s), h);
     // The tet mesh itself refines, and its boundary stays valid.

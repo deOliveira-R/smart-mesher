@@ -18,6 +18,7 @@ serde = ["dep:serde", "sm-core/serde", "sm-geom-api/serde", "smallvec/serde"]
 schemars = ["serde", "dep:schemars", "sm-core/schemars", "sm-geom-api/schemars"]
 
 [dependencies]
+sm-fmath = { path = "../sm-fmath" }
 sm-core = { path = "../sm-core" }
 sm-geom-api = { path = "../sm-geom-api" }
 serde = { version = "1", features = ["derive"], optional = true }

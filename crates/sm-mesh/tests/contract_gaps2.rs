@@ -3,9 +3,9 @@
 
 mod common;
 
+use common::shim::{ReferenceBuilder, ReferenceMesh};
 use common::*;
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
-use common::shim::{ReferenceBuilder, ReferenceMesh};
 use sm_mesh_api::*;
 
 fn mid(a: Point3, b: Point3) -> Point3 {
@@ -90,7 +90,12 @@ fn point_class_follows_the_slot_owner() {
                 t.class[t.find(corners[a as usize], corners[b as usize]).unwrap().get()]
             }
             NodeSlot::Face(q) => {
-                let f = m.cell_faces(CellIx(0)).iter().map(|sf| sf.face()).find(|f| q.iter().all(|i| m.face_vertices(*f).contains(&corners[*i as usize]))).unwrap();
+                let f = m
+                    .cell_faces(CellIx(0))
+                    .iter()
+                    .map(|sf| sf.face())
+                    .find(|f| q.iter().all(|i| m.face_vertices(*f).contains(&corners[*i as usize])))
+                    .unwrap();
                 m.face_class(f)
             }
             NodeSlot::Interior => m.cell_class(CellIx(0)),
@@ -138,7 +143,8 @@ fn point_sets_address_the_coords_space() {
     assert_ne!(topology_hash(&a), topology_hash(&b));
     // Builder path: extra nodes are numbered after the vertices.
     let mut bld = ReferenceBuilder::new();
-    let vs: Vec<VertexIx> = template_points(CellShape::Tet).iter().map(|p| bld.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap()).collect();
+    let vs: Vec<VertexIx> =
+        template_points(CellShape::Tet).iter().map(|p| bld.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap()).collect();
     let c = bld.add_cell_from_vertices(CellShape::Tet, &vs).unwrap();
     bld.set_class(MeshEntityRef::Cell(c.cell), vol()).unwrap();
     for sf in &c.faces {

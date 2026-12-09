@@ -8,8 +8,8 @@ use crate::topo::{BuildError, ModelFixture, finish_boundaries};
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
 use sm_mesh_api::reference::ReferenceMesh;
 use sm_mesh_api::{
-    CellIx, CellShape, ClassSet, Classification, Coords, EdgeTable, FaceCurve, FaceIx, FaceKind, HighOrderCell, MeshEntityKind, MeshRead, MeshSet,
-    SignedFace, TagColumn, TopologyColumns, VertexIx,
+    CellIx, CellShape, ClassSet, Classification, Coords, EdgeTable, FaceCurve, FaceIx, FaceKind, HighOrderCell, MeshEntityKind, MeshRead,
+    MeshSet, SignedFace, TagColumn, TopologyColumns, VertexIx,
 };
 use sm_model_api::{BoundaryKind, Deck, Domain, Model, Plane};
 use sm_topo_api::fixtures::{self, FixtureError, with_op};
@@ -207,7 +207,14 @@ impl MeshRead for Tampered<'_> {
 pub fn brick_with_fin() -> Result<TopoFixture, FixtureError> {
     let mut t = CellComplex::new();
     with_op(&mut t, OpId(1), fixtures::brick_with_fin)?;
-    Ok(TopoFixture { name: "brick_with_fin", complex: t, counts: [10, 15, 7, 1, 1], euler: 2, volumes: vec![1.0], area: 6.0 + 2.0_f64.sqrt() })
+    Ok(TopoFixture {
+        name: "brick_with_fin",
+        complex: t,
+        counts: [10, 15, 7, 1, 1],
+        euler: 2,
+        volumes: vec![1.0],
+        area: 6.0 + 2.0_f64.sqrt(),
+    })
 }
 
 /// A unit brick with an internal baffle sheet: valid, but its baffle edges have a single face

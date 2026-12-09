@@ -52,7 +52,12 @@ impl Twin {
 
     /// `begin_op`, `f`, `end_op` on both (abort if `f` fails), comparing every result and the
     /// final state. Returns `f`'s result.
-    pub fn op<R: PartialEq + Debug>(&mut self, ctx: &str, op: u64, f: impl Fn(&mut dyn TopologyEdit) -> Result<R, sm_topo_api::TopoError>) -> Result<R, sm_topo_api::TopoError> {
+    pub fn op<R: PartialEq + Debug>(
+        &mut self,
+        ctx: &str,
+        op: u64,
+        f: impl Fn(&mut dyn TopologyEdit) -> Result<R, sm_topo_api::TopoError>,
+    ) -> Result<R, sm_topo_api::TopoError> {
         self.run(ctx, |t| t.begin_op(sm_topo_api::OpId(op))).expect("begin_op");
         let r = self.run(ctx, &f);
         if r.is_ok() {

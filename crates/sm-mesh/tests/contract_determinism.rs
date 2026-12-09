@@ -1,22 +1,17 @@
 //! Determinism: same inputs, same hashes, regardless of run count, thread count or face creation order.
 
 mod common;
+use common::shim::{ReferenceBuilder, ReferenceMesh, hex_block};
 use common::*;
 use sm_core::{EntityKind, Point3};
-use common::shim::{ReferenceBuilder, ReferenceMesh, hex_block};
 use sm_mesh_api::*;
 
 fn build() -> (ReferenceMesh, u64, u64) {
     let mut alloc = SerialAlloc::new();
     let m = hex_block([3, 3, 2], [1.0, 2.0, 0.5], &mut alloc).unwrap();
-    let (u, _) = unfold(
-        &m,
-        &[mirror_x(0.0), mirror_y(0.0)],
-        ReferenceBuilder::new(),
-        &FlattenOptions::new().with_weld_tol(1e-9),
-        &mut alloc,
-    )
-    .unwrap();
+    let (u, _) =
+        unfold(&m, &[mirror_x(0.0), mirror_y(0.0)], ReferenceBuilder::new(), &FlattenOptions::new().with_weld_tol(1e-9), &mut alloc)
+            .unwrap();
     let (t, g) = (topology_hash(&u), geometry_hash(&u));
     (u, t, g)
 }
@@ -53,13 +48,7 @@ fn hashes_do_not_depend_on_threads() {
 #[test]
 fn canonical_output_is_independent_of_face_creation_order() {
     // The same two tets sharing a face, with faces created in two different orders.
-    let pts = [
-        [0., 0., 0.],
-        [1., 0., 0.],
-        [0., 1., 0.],
-        [0., 0., 1.],
-        [1., 1., 1.],
-    ];
+    let pts = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [1., 1., 1.]];
     let make = |flip: bool| {
         let mut b = ReferenceBuilder::new();
         let vs: Vec<VertexIx> = pts
@@ -67,11 +56,7 @@ fn canonical_output_is_independent_of_face_creation_order() {
             .enumerate()
             .map(|(i, p)| {
                 let v = b.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap();
-                b.set_class(
-                    MeshEntityRef::Vertex(v),
-                    on(EntityKind::TopoVertex, 1 + i as u64),
-                )
-                .unwrap();
+                b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, 1 + i as u64)).unwrap();
                 v
             })
             .collect();
@@ -87,11 +72,7 @@ fn canonical_output_is_independent_of_face_creation_order() {
         for a in &created {
             for sf in &a.faces {
                 if b.face_degree(sf.face()) == 1 {
-                    b.set_class(
-                        MeshEntityRef::Face(sf.face()),
-                        on(EntityKind::TopoFace, 1 + sf.face().0 as u64 % 2),
-                    )
-                    .unwrap();
+                    b.set_class(MeshEntityRef::Face(sf.face()), on(EntityKind::TopoFace, 1 + sf.face().0 as u64 % 2)).unwrap();
                 }
             }
         }
@@ -106,13 +87,7 @@ fn canonical_output_is_independent_of_face_creation_order() {
     for m in [&a, &b] {
         for f in 1..m.face_count() {
             let (x, y) = (FaceIx::new(f - 1), FaceIx::new(f));
-            let key = |f: FaceIx| {
-                (
-                    m.face_left(f),
-                    m.face_right(f).map_or(u32::MAX, |c| c.0),
-                    m.face_vertices(f).to_vec(),
-                )
-            };
+            let key = |f: FaceIx| (m.face_left(f), m.face_right(f).map_or(u32::MAX, |c| c.0), m.face_vertices(f).to_vec());
             assert!(key(x) < key(y));
         }
     }
@@ -124,10 +99,7 @@ fn serial_allocator_is_deterministic_and_shared() {
     let a = hex_block([1, 1, 1], [1.0; 3], &mut alloc).unwrap();
     let b = hex_block([1, 1, 1], [1.0; 3], &mut alloc).unwrap();
     assert_ne!(a.mesh_id(), b.mesh_id());
-    assert_eq!(
-        a.cell_id(CellIx(0)).serial() + 1,
-        b.cell_id(CellIx(0)).serial()
-    );
+    assert_eq!(a.cell_id(CellIx(0)).serial() + 1, b.cell_id(CellIx(0)).serial());
     // Ids never collide across meshes of one model.
     for v in 0..8 {
         assert_ne!(a.vertex_id(VertexIx::new(v)), b.vertex_id(VertexIx::new(v)));

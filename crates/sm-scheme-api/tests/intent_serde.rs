@@ -5,9 +5,8 @@ use sm_scheme_api::stubs as stub_schemes;
 
 use sm_core::{EntityId, EntityKind};
 use sm_scheme_api::{
-    CornerIntent, Driver, Firm, Firmness, GroupId, IntervalRequest, MeshGroup, MeshInput,
-    MeshIntent, Params, Plan, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice,
-    SizingSpec, TransformId, TransformIntent, VertexType, WholeFaces,
+    CornerIntent, Driver, Firm, Firmness, GroupId, IntervalRequest, MeshGroup, MeshInput, MeshIntent, Params, Plan, ReferenceCornerPicker,
+    ReferenceIntervalSolver, SchemeChoice, SizingSpec, TransformId, TransformIntent, VertexType, WholeFaces,
 };
 use sm_topo_api::{CoedgeKey, CornerKey, Side};
 use stub_schemes::{brick_setup, registry};
@@ -18,38 +17,16 @@ fn id(k: EntityKind, n: u64) -> EntityId {
 
 fn sample_intent() -> MeshIntent {
     let f = id(EntityKind::TopoFace, 3);
-    let corner = CornerKey {
-        face: f,
-        incoming: CoedgeKey {
-            face: f,
-            edge: id(EntityKind::TopoEdge, 2),
-            side: Side::Left,
-        },
-    };
+    let corner = CornerKey { face: f, incoming: CoedgeKey { face: f, edge: id(EntityKind::TopoEdge, 2), side: Side::Left } };
     let mut a = MeshIntent::default();
     a.set_scheme(f, SchemeChoice::new("pave", Firmness::Soft));
-    a.entity_mut(f).fallbacks = vec![
-        SchemeChoice::new("tridelaunay", Firmness::Default),
-        SchemeChoice::new("qtri", Firmness::Default),
-    ];
-    a.set_intervals(
-        id(EntityKind::TopoEdge, 2),
-        Firm::hard(IntervalRequest::Count(7)),
-    );
-    a.corners
-        .push(CornerIntent::new(corner, Firm::soft(VertexType::Side)));
-    a.corners
-        .push(CornerIntent::new(corner, Firm::hard(VertexType::End)));
-    let mut g = MeshGroup::new(
-        GroupId(1),
-        vec![id(EntityKind::TopoVolume, 2), id(EntityKind::TopoVolume, 1)],
-    )
-    .with_scheme(SchemeChoice::new("sweep", Firmness::Hard))
-    .with_fallbacks(vec![SchemeChoice::with_params(
-        "tetmesh",
-        serde_json::json!({ "growth": 1.3 }),
-        Firmness::Default,
-    )]);
+    a.entity_mut(f).fallbacks = vec![SchemeChoice::new("tridelaunay", Firmness::Default), SchemeChoice::new("qtri", Firmness::Default)];
+    a.set_intervals(id(EntityKind::TopoEdge, 2), Firm::hard(IntervalRequest::Count(7)));
+    a.corners.push(CornerIntent::new(corner, Firm::soft(VertexType::Side)));
+    a.corners.push(CornerIntent::new(corner, Firm::hard(VertexType::End)));
+    let mut g = MeshGroup::new(GroupId(1), vec![id(EntityKind::TopoVolume, 2), id(EntityKind::TopoVolume, 1)])
+        .with_scheme(SchemeChoice::new("sweep", Firmness::Hard))
+        .with_fallbacks(vec![SchemeChoice::with_params("tetmesh", serde_json::json!({ "growth": 1.3 }), Firmness::Default)]);
     g.conversion = Some(SchemeChoice::new("thex", Firmness::Hard));
     a.groups.push(g);
     a.transforms.push(TransformIntent::new(
@@ -91,16 +68,10 @@ fn intent_crosses_the_op_codec_and_rejects_non_toml_params() {
     assert!(!serde_json::to_string(&c).expect("json").contains("params"));
     // Parameters the codec cannot hold are refused when the intent is checked.
     let mut bad = sample_intent();
-    bad.set_scheme(
-        id(EntityKind::TopoFace, 4),
-        SchemeChoice::with_params("x", serde_json::json!({ "a": null }), Firmness::Soft),
-    );
+    bad.set_scheme(id(EntityKind::TopoFace, 4), SchemeChoice::with_params("x", serde_json::json!({ "a": null }), Firmness::Soft));
     assert!(bad.check().is_err());
     let mut bad = sample_intent();
-    bad.set_scheme(
-        id(EntityKind::TopoFace, 4),
-        SchemeChoice::with_params("x", serde_json::json!([1, 2]), Firmness::Soft),
-    );
+    bad.set_scheme(id(EntityKind::TopoFace, 4), SchemeChoice::with_params("x", serde_json::json!([1, 2]), Firmness::Soft));
     assert!(bad.check().is_err());
     // Reserved and duplicate ids.
     let mut bad = sample_intent();

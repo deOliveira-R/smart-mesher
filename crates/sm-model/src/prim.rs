@@ -36,7 +36,11 @@ pub(crate) fn positive(name: &str, v: f64) -> Result<f64, OpError> {
 }
 
 pub(crate) fn finite3(name: &str, v: [f64; 3]) -> Result<Point3, OpError> {
-    if v.iter().all(|c| c.is_finite()) { Ok(Point3::new(v[0], v[1], v[2])) } else { Err(OpError::Invalid(format!("`{name}` must be finite, got {v:?}"))) }
+    if v.iter().all(|c| c.is_finite()) {
+        Ok(Point3::new(v[0], v[1], v[2]))
+    } else {
+        Err(OpError::Invalid(format!("`{name}` must be finite, got {v:?}")))
+    }
 }
 
 /// Require `lo < hi` and both finite: the derived coordinates must be representable and
@@ -54,7 +58,11 @@ pub(crate) fn span(name: &str, lo: f64, hi: f64) -> Result<(), OpError> {
 ///
 /// `smallest` is the smallest feature size (an extent or a diameter); one at or below the model's
 /// linear tolerance would merge points the tolerance calls identical, so it is refused.
-pub(crate) fn create(ctx: &mut ApplyCtx<'_>, smallest: f64, build: impl FnOnce(&mut dyn TopoHost) -> Result<Built, LayerError>) -> Result<(), OpError> {
+pub(crate) fn create(
+    ctx: &mut ApplyCtx<'_>,
+    smallest: f64,
+    build: impl FnOnce(&mut dyn TopoHost) -> Result<Built, LayerError>,
+) -> Result<(), OpError> {
     let (b, txn) = topo_txn(ctx, |topo, _model| {
         let tol = topo.tolerance().linear;
         if smallest <= tol {
@@ -206,8 +214,14 @@ pub(crate) fn build_cylinder(topo: &mut dyn TopoHost, base: Point3, r: f64, h: f
     let s_bot = surface(topo, SurfaceDef::Plane(Plane { frame: Frame::from_zx(base, Vector3::new(0.0, 0.0, -1.0), x)? }))?;
     let s_top = surface(topo, SurfaceDef::Plane(Plane { frame: top_frame }))?;
     let s_lat = surface(topo, SurfaceDef::Cylinder(Cylinder::new(Frame::at(base), r)?))?;
-    let f_bot = topo.make_face(&[&[CoedgeSpec { edge: e_bot, sense: Sense::Reversed }]], Some(SurfaceCarrier { surface: s_bot, sense: Sense::Forward }))?;
-    let f_top = topo.make_face(&[&[CoedgeSpec { edge: e_top, sense: Sense::Forward }]], Some(SurfaceCarrier { surface: s_top, sense: Sense::Forward }))?;
+    let f_bot = topo.make_face(
+        &[&[CoedgeSpec { edge: e_bot, sense: Sense::Reversed }]],
+        Some(SurfaceCarrier { surface: s_bot, sense: Sense::Forward }),
+    )?;
+    let f_top = topo.make_face(
+        &[&[CoedgeSpec { edge: e_top, sense: Sense::Forward }]],
+        Some(SurfaceCarrier { surface: s_top, sense: Sense::Forward }),
+    )?;
     let lateral = [
         CoedgeSpec { edge: e_bot, sense: Sense::Forward },
         CoedgeSpec { edge: e_seam, sense: Sense::Forward },
@@ -232,7 +246,8 @@ pub(crate) fn build_sphere(topo: &mut dyn TopoHost, c: Point3, r: f64) -> Result
     let vn = topo.make_vertex(Point3::new(c.x, c.y, c.z + r))?;
     let frame = Frame::from_zx(c, Vector3::new(0.0, -1.0, 0.0), Vector3::new(1.0, 0.0, 0.0))?;
     let meridian = curve(topo, CurveDef::Circle(Circle::new(frame, r)?))?;
-    let seam = topo.make_edge(vs, vn, Some(CurveCarrier { curve: meridian, range: Interval::new(-FRAC_PI_2, FRAC_PI_2), sense: Sense::Forward }))?;
+    let seam =
+        topo.make_edge(vs, vn, Some(CurveCarrier { curve: meridian, range: Interval::new(-FRAC_PI_2, FRAC_PI_2), sense: Sense::Forward }))?;
     let pole_s = topo.make_edge(vs, vs, None)?;
     let pole_n = topo.make_edge(vn, vn, None)?;
     topo.set_flags(pole_s, CellFlags::DEGENERATE)?;

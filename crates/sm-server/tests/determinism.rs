@@ -11,10 +11,16 @@ use sm_testkit::determinism::check;
 
 /// A request log that exercises scripts, apply, forks, undo/redo, queries, export and hashing.
 fn log() -> Vec<String> {
-    let r = |id: u32, method: &str, params: Value| serde_json::json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
+    let r = |id: u32, method: &str, params: Value| {
+        serde_json::json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string()
+    };
     vec![
         r(1, "apply", serde_json::json!({"op": "demo.add_item", "params": {"name": "a"}})),
-        r(2, "script.run", serde_json::json!({"text": "let b = demo.add_item(\"b\")\ndemo.rename(item: b.item[0], name: \"c\")\nprint \"ok\"\n"})),
+        r(
+            2,
+            "script.run",
+            serde_json::json!({"text": "let b = demo.add_item(\"b\")\ndemo.rename(item: b.item[0], name: \"c\")\nprint \"ok\"\n"}),
+        ),
         r(3, "apply", serde_json::json!({"op": "demo.add_hex", "params": {"n": 3}})),
         r(4, "session.export", serde_json::json!({"format": "smsh", "inline": true})),
         r(5, "session.export", serde_json::json!({"format": "smsh", "inline": true, "provenance": true})),

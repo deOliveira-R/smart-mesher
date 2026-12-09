@@ -1,8 +1,8 @@
 //! The `.smsh` header schema and file-layout constants (see `SMSH_FORMAT.md`).
 
 use crate::error::{MeshioError, Result};
-use serde::{Deserialize, Serialize};
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use sm_core::Transform;
 use sm_mesh_api::{CellShape, FaceKind};
 use sm_model_api::Deck;

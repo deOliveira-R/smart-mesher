@@ -8,13 +8,9 @@ use sm_core::{EntityId, Point3};
 use sm_geom_api::{CurveDef, Interval, Line};
 use sm_scheme_api::geom;
 use sm_scheme_api::stubs::brick_setup;
-use sm_scheme_api::{
-    Applicability, Caps, MeshInput, MeshIntent, Params, PlanCtx, SchemeDim, Target, WholeFaces,
-};
+use sm_scheme_api::{Applicability, Caps, MeshInput, MeshIntent, Params, PlanCtx, SchemeDim, Target, WholeFaces};
 use sm_topo_api::fixtures::with_op;
-use sm_topo_api::{
-    CellComplex, CoedgeKey, CoedgeSpec, CurveCarrier, OpId, Sense, TopologyEdit,
-};
+use sm_topo_api::{CellComplex, CoedgeKey, CoedgeSpec, CurveCarrier, OpId, Sense, TopologyEdit};
 
 fn applicability(topo: &CellComplex, face: EntityId, params: Params) -> Applicability {
     let reg = registry();
@@ -65,7 +61,8 @@ fn a_face_with_an_embedded_edge_is_refused() {
     let (pa, pc) = (geom::vertex_point(&topo, a).expect("a"), geom::vertex_point(&topo, c).expect("c"));
     with_op(&mut topo, OpId(2), |t| {
         let line = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(pa, pc - pa)?))?;
-        let e = t.make_edge(a, c, Some(CurveCarrier { curve: line, range: Interval::new(0.0, (pc - pa).norm()), sense: Sense::Forward }))?;
+        let e =
+            t.make_edge(a, c, Some(CurveCarrier { curve: line, range: Interval::new(0.0, (pc - pa).norm()), sense: Sense::Forward }))?;
         t.embed(face, e)?;
         Ok(())
     })
@@ -92,7 +89,11 @@ fn a_face_without_a_surface_carrier_is_refused() {
         for i in 0..3 {
             let (p, q) = (pts[i], pts[(i + 1) % 3]);
             let line = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(p, (q - p) * (1.0 / (q - p).norm()))?))?;
-            let e = t.make_edge(vs[i], vs[(i + 1) % 3], Some(CurveCarrier { curve: line, range: Interval::new(0.0, (q - p).norm()), sense: Sense::Forward }))?;
+            let e = t.make_edge(
+                vs[i],
+                vs[(i + 1) % 3],
+                Some(CurveCarrier { curve: line, range: Interval::new(0.0, (q - p).norm()), sense: Sense::Forward }),
+            )?;
             loop_.push(CoedgeSpec { edge: e, sense: Sense::Forward });
         }
         Ok(t.make_face(&[&loop_], None)?)

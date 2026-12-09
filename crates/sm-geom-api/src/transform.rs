@@ -21,11 +21,13 @@
 //! NURBS surfaces under an improper map; surfaces of revolution and implicit forms keep their
 //! outward normal.
 
+use crate::elliptic::{cone_from_quadric, cylinder_from_section};
 use crate::implicit::{ImplicitDef, ImplicitTorus};
 use crate::store::{CurveDef, SurfaceDef};
 use crate::util::unit;
-use crate::elliptic::{cone_from_quadric, cylinder_from_section};
-use crate::{Circle, Cone, Cylinder, EllipticCone, EllipticCylinder, Ellipse, Frame, GeomError, Line, NurbsCurve, NurbsSurface, Plane, Sphere, Torus};
+use crate::{
+    Circle, Cone, Cylinder, Ellipse, EllipticCone, EllipticCylinder, Frame, GeomError, Line, NurbsCurve, NurbsSurface, Plane, Sphere, Torus,
+};
 use sm_core::{Point3, Transform, Vector3};
 
 /// Whether a transformed surface's natural normal agrees with the image of the original normal.
@@ -130,7 +132,8 @@ impl CurveDef {
             CurveDef::Circle(c) => match sim {
                 Some((s, _)) => CurveDef::Circle(Circle::new(frame_xy(&c.frame, t, s), c.radius * s)?),
                 None => {
-                    let (fr, a, b, _) = principal_ellipse(t.apply_point(c.frame.origin), lin(t, c.frame.x) * c.radius, lin(t, c.frame.y) * c.radius)?;
+                    let (fr, a, b, _) =
+                        principal_ellipse(t.apply_point(c.frame.origin), lin(t, c.frame.x) * c.radius, lin(t, c.frame.y) * c.radius)?;
                     CurveDef::Ellipse(Ellipse::new(fr, a, b)?)
                 }
             },
@@ -171,26 +174,56 @@ impl SurfaceDef {
                 let frame = Frame::from_zx(t.apply_point(p.frame.origin), n, x)?;
                 (SurfaceDef::Plane(Plane { frame }), flip)
             }
-            (SurfaceDef::Cylinder(c), Some((s, _))) => (SurfaceDef::Cylinder(Cylinder::new(frame_zx(&c.frame, t, s), c.radius * s)?), Sense::Forward),
-            (SurfaceDef::Cone(c), Some((s, _))) => (SurfaceDef::Cone(Cone::new(frame_zx(&c.frame, t, s), c.radius * s, c.half_angle)?), Sense::Forward),
-            (SurfaceDef::Sphere(c), Some((s, _))) => (SurfaceDef::Sphere(Sphere::new(frame_zx(&c.frame, t, s), c.radius * s)?), Sense::Forward),
-            (SurfaceDef::Torus(c), Some((s, _))) => (SurfaceDef::Torus(Torus::new(frame_zx(&c.frame, t, s), c.major * s, c.minor * s)?), Sense::Forward),
+            (SurfaceDef::Cylinder(c), Some((s, _))) => {
+                (SurfaceDef::Cylinder(Cylinder::new(frame_zx(&c.frame, t, s), c.radius * s)?), Sense::Forward)
+            }
+            (SurfaceDef::Cone(c), Some((s, _))) => {
+                (SurfaceDef::Cone(Cone::new(frame_zx(&c.frame, t, s), c.radius * s, c.half_angle)?), Sense::Forward)
+            }
+            (SurfaceDef::Sphere(c), Some((s, _))) => {
+                (SurfaceDef::Sphere(Sphere::new(frame_zx(&c.frame, t, s), c.radius * s)?), Sense::Forward)
+            }
+            (SurfaceDef::Torus(c), Some((s, _))) => {
+                (SurfaceDef::Torus(Torus::new(frame_zx(&c.frame, t, s), c.major * s, c.minor * s)?), Sense::Forward)
+            }
             (SurfaceDef::Cylinder(c), None) => {
                 let f = &c.frame;
-                (SurfaceDef::EllipticCylinder(cylinder_from_section(t.apply_point(f.origin), lin(t, f.x) * c.radius, lin(t, f.y) * c.radius, lin(t, f.z))?), Sense::Forward)
+                (
+                    SurfaceDef::EllipticCylinder(cylinder_from_section(
+                        t.apply_point(f.origin),
+                        lin(t, f.x) * c.radius,
+                        lin(t, f.y) * c.radius,
+                        lin(t, f.z),
+                    )?),
+                    Sense::Forward,
+                )
             }
-            (SurfaceDef::EllipticCylinder(c), Some((s, _))) => (SurfaceDef::EllipticCylinder(EllipticCylinder::new(frame_zx(&c.frame, t, s), c.a * s, c.b * s)?), Sense::Forward),
+            (SurfaceDef::EllipticCylinder(c), Some((s, _))) => {
+                (SurfaceDef::EllipticCylinder(EllipticCylinder::new(frame_zx(&c.frame, t, s), c.a * s, c.b * s)?), Sense::Forward)
+            }
             (SurfaceDef::EllipticCylinder(c), None) => {
                 let f = &c.frame;
-                (SurfaceDef::EllipticCylinder(cylinder_from_section(t.apply_point(f.origin), lin(t, f.x) * c.a, lin(t, f.y) * c.b, lin(t, f.z))?), Sense::Forward)
+                (
+                    SurfaceDef::EllipticCylinder(cylinder_from_section(
+                        t.apply_point(f.origin),
+                        lin(t, f.x) * c.a,
+                        lin(t, f.y) * c.b,
+                        lin(t, f.z),
+                    )?),
+                    Sense::Forward,
+                )
             }
             (SurfaceDef::Cone(c), None) => {
                 // The v = 0 section centre, or one unit up the axis when it is the apex.
                 let up = if c.radius > 0.0 { 0.0 } else { 1.0 };
                 (SurfaceDef::EllipticCone(cone_image(c.implicit(), t, lin(t, c.frame.z), c.frame.origin + c.frame.z * up)?), Sense::Forward)
             }
-            (SurfaceDef::EllipticCone(c), Some((s, _))) => (SurfaceDef::EllipticCone(EllipticCone::new(frame_zx(&c.frame, t, s), c.a * s, c.b * s, c.half_angle)?), Sense::Forward),
-            (SurfaceDef::EllipticCone(c), None) => (SurfaceDef::EllipticCone(cone_image(c.implicit(), t, lin(t, c.frame.z), c.frame.origin)?), Sense::Forward),
+            (SurfaceDef::EllipticCone(c), Some((s, _))) => {
+                (SurfaceDef::EllipticCone(EllipticCone::new(frame_zx(&c.frame, t, s), c.a * s, c.b * s, c.half_angle)?), Sense::Forward)
+            }
+            (SurfaceDef::EllipticCone(c), None) => {
+                (SurfaceDef::EllipticCone(cone_image(c.implicit(), t, lin(t, c.frame.z), c.frame.origin)?), Sense::Forward)
+            }
             (SurfaceDef::Sphere(c), None) => quadric(c.implicit())?,
             (SurfaceDef::Torus(_), None) => return Err(GeomError::Unsupported("non-uniformly scaled torus")),
             (SurfaceDef::Nurbs(n), _) => (SurfaceDef::Nurbs(n.transformed(t)?), flip),
@@ -306,8 +339,13 @@ mod tests {
         let ellipse = CurveDef::Ellipse(Ellipse::new(tilted(), 2.0, 0.5).unwrap());
         let line = CurveDef::Line(Line::new(Point3::new(1.0, 2.0, 3.0), Vector3::new(1.0, -1.0, 2.0)).unwrap());
         let nurbs = CurveDef::Nurbs(
-            NurbsCurve::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)], Some(vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0]))
-                .unwrap(),
+            NurbsCurve::new(
+                2,
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                vec![Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)],
+                Some(vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0]),
+            )
+            .unwrap(),
         );
         let samples = [0.0, 0.3, 1.1, 2.0, 4.0, 5.9];
         for t in all() {
@@ -366,7 +404,11 @@ mod tests {
         // M^-T n.
         let inv = t.inverse().unwrap();
         let m = inv.m;
-        Vector3::new(m[0][0] * n.x + m[1][0] * n.y + m[2][0] * n.z, m[0][1] * n.x + m[1][1] * n.y + m[2][1] * n.z, m[0][2] * n.x + m[1][2] * n.y + m[2][2] * n.z)
+        Vector3::new(
+            m[0][0] * n.x + m[1][0] * n.y + m[2][0] * n.z,
+            m[0][1] * n.x + m[1][1] * n.y + m[2][1] * n.z,
+            m[0][2] * n.x + m[1][2] * n.y + m[2][2] * n.z,
+        )
     }
 
     #[test]
@@ -387,7 +429,12 @@ mod tests {
                 knots_v: vec![0.0, 0.0, 1.0, 1.0],
                 nu: 2,
                 nv: 2,
-                control: vec![Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.2), Point3::new(1.0, 0.0, 0.1), Point3::new(1.0, 1.0, 0.0)],
+                control: vec![
+                    Point3::new(0.0, 0.0, 0.0),
+                    Point3::new(0.0, 1.0, 0.2),
+                    Point3::new(1.0, 0.0, 0.1),
+                    Point3::new(1.0, 1.0, 0.0),
+                ],
                 weights: None,
                 periodic: [false; 2],
             }),
@@ -434,7 +481,9 @@ mod tests {
     fn non_uniform_cylinders_and_cones_become_elliptic_kinds() {
         // Unit cylinder about z stretched by (2, 1, 0.5): elliptic, a = 2, b = 1 (in some order).
         let cyl = SurfaceDef::Cylinder(Cylinder::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), 1.0).unwrap());
-        let (SurfaceDef::EllipticCylinder(e), Sense::Forward) = cyl.transformed(&stretch()).unwrap() else { panic!("elliptic cylinder expected") };
+        let (SurfaceDef::EllipticCylinder(e), Sense::Forward) = cyl.transformed(&stretch()).unwrap() else {
+            panic!("elliptic cylinder expected")
+        };
         assert!((e.a.max(e.b) - 2.0).abs() < 1e-14 && (e.a.min(e.b) - 1.0).abs() < 1e-14);
         assert!((e.frame.z.cross(Vector3::new(0.0, 0.0, 1.0))).norm() < 1e-14);
         // A shear tilts the axis: the section is taken perpendicular to it.
@@ -510,6 +559,9 @@ mod tests {
         // Singular maps are rejected.
         let flat = Transform { m: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0]], t: Vector3::default() };
         assert!(matches!(pl.transformed(&flat), Err(GeomError::Singular(_))));
-        assert!(matches!(CurveDef::Line(Line::new(Point3::default(), Vector3::new(0.0, 0.0, 1.0)).unwrap()).transformed(&flat), Err(GeomError::Singular(_))));
+        assert!(matches!(
+            CurveDef::Line(Line::new(Point3::default(), Vector3::new(0.0, 0.0, 1.0)).unwrap()).transformed(&flat),
+            Err(GeomError::Singular(_))
+        ));
     }
 }

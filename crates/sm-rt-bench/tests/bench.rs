@@ -65,7 +65,11 @@ fn a_perturbed_competitor_is_detected_located_and_written() {
     assert!(rep.failed < rep.checked, "rays that miss sphere 2 still agree");
     for dis in &rep.listed {
         let t = &reference[dis.ray];
-        assert!(t.regions.contains(&2) || dis.kind == "region_sequence", "disagreement on ray {} does not involve the perturbed sphere", dis.ray);
+        assert!(
+            t.regions.contains(&2) || dis.kind == "region_sequence",
+            "disagreement on ray {} does not involve the perturbed sphere",
+            dis.ray
+        );
         assert_eq!(dis.b, t.clone(), "the listed reference sequence is the one of that ray index");
     }
     let dir = std::env::temp_dir().join(format!("smrt-bench-dis-{}", std::process::id()));
@@ -101,9 +105,17 @@ fn flight_leakage_of_a_pure_absorber_sphere_is_unbiased() {
     // has mean sum(p) and variance sum(p (1 - p)).
     let sphere = Solid { shape: Shape::Sphere { c: [0.0; 3], r: 5.0 }, region: 0, depth: 1 };
     let rays = gen_rays("absorber", ([-5.0; 3], [5.0; 3]), 20_000, &|p| (sphere.contains(p)).then_some(0)).unwrap();
-    let world = AnalyticWorld::simple(vec![StubShape::Sphere { center: Point3::new(0.0, 0.0, 0.0), radius: 5.0 }], Aabb { lo: Point3::new(-10.0, -10.0, -10.0), hi: Point3::new(10.0, 10.0, 10.0) }, ResponseKind::Vacuum).unwrap();
+    let world = AnalyticWorld::simple(
+        vec![StubShape::Sphere { center: Point3::new(0.0, 0.0, 0.0), radius: 5.0 }],
+        Aabb { lo: Point3::new(-10.0, -10.0, -10.0), hi: Point3::new(10.0, 10.0, 10.0) },
+        ResponseKind::Vacuum,
+    )
+    .unwrap();
     let mut a = TrackerAdapter::new("stub", Box::new(world));
-    let regions = vec![RegionSpec { id: 0, name: "absorber".into(), sigma_t: 0.3, sigma_a: 0.3 }, RegionSpec { id: 1, name: "vacuum".into(), sigma_t: 0.0, sigma_a: 0.0 }];
+    let regions = vec![
+        RegionSpec { id: 0, name: "absorber".into(), sigma_t: 0.3, sigma_a: 0.3 },
+        RegionSpec { id: 1, name: "vacuum".into(), sigma_t: 0.0, sigma_a: 0.0 },
+    ];
     let inp = WorkInput { rays: &rays, regions: &regions, threads: 2, histories: rays.len(), seed: 5 };
     let out = a.run(Workload::Flight, &inp).unwrap();
     let (mut mean, mut var) = (0.0, 0.0);
@@ -126,9 +138,17 @@ fn flight_leakage_of_a_pure_absorber_sphere_is_unbiased() {
 fn complement_run(map: Vec<i32>, inside: bool) -> (Output, usize, usize) {
     let sphere = Solid { shape: Shape::Sphere { c: [0.0; 3], r: 5.0 }, region: 0, depth: 1 };
     let rays = gen_rays("complement", ([-8.0; 3], [8.0; 3]), 400, &|p| (sphere.contains(p) == inside).then_some(0)).unwrap();
-    let world = AnalyticWorld::simple(vec![StubShape::Sphere { center: Point3::new(0.0, 0.0, 0.0), radius: 5.0 }], Aabb { lo: Point3::new(-10.0, -10.0, -10.0), hi: Point3::new(10.0, 10.0, 10.0) }, ResponseKind::Vacuum).unwrap();
+    let world = AnalyticWorld::simple(
+        vec![StubShape::Sphere { center: Point3::new(0.0, 0.0, 0.0), radius: 5.0 }],
+        Aabb { lo: Point3::new(-10.0, -10.0, -10.0), hi: Point3::new(10.0, 10.0, 10.0) },
+        ResponseKind::Vacuum,
+    )
+    .unwrap();
     let mut a = TrackerAdapter::new("stub", Box::new(world)).with_region_map(map);
-    let regions = vec![RegionSpec { id: 0, name: "a".into(), sigma_t: 0.0, sigma_a: 0.0 }, RegionSpec { id: 1, name: "b".into(), sigma_t: 0.0, sigma_a: 0.0 }];
+    let regions = vec![
+        RegionSpec { id: 0, name: "a".into(), sigma_t: 0.0, sigma_a: 0.0 },
+        RegionSpec { id: 1, name: "b".into(), sigma_t: 0.0, sigma_a: 0.0 },
+    ];
     let n = rays.len();
     // Rays that meet the sphere ahead of them (starts outside it, so a hit has `t_in > 0`).
     let hits = (0..n).filter(|&i| sphere.interval(rays.origin[i], rays.dir[i]).is_some_and(|(t_in, _)| t_in > 0.0)).count();
@@ -167,7 +187,10 @@ fn stub_outputs_are_deterministic_across_threads_and_runs() {
     let mut a = stub_adapter(&d).unwrap();
     let mut other = input(&d, 1, 700);
     other.seed = 12;
-    assert_ne!(a.run(Workload::Flight, &input(&d, 1, 700)).unwrap().content_hash(), a.run(Workload::Flight, &other).unwrap().content_hash());
+    assert_ne!(
+        a.run(Workload::Flight, &input(&d, 1, 700)).unwrap().content_hash(),
+        a.run(Workload::Flight, &other).unwrap().content_hash()
+    );
     let _ = pool(1);
 }
 
@@ -200,7 +223,8 @@ impl Adapter for Rec {
 #[test]
 fn trackers_are_interleaved_abab_per_repetition() {
     let log = Arc::new(Mutex::new(Vec::new()));
-    let mut adapters: Vec<Box<dyn Adapter>> = vec![Box::new(Rec { name: "A", log: log.clone() }), Box::new(Rec { name: "B", log: log.clone() })];
+    let mut adapters: Vec<Box<dyn Adapter>> =
+        vec![Box::new(Rec { name: "A", log: log.clone() }), Box::new(Rec { name: "B", log: log.clone() })];
     let d = build(Case::H1, &Scale { rays: 5, ..Scale::tiny() }).unwrap();
     let (samples, trace) = run_interleaved(&mut adapters, Workload::Track, &input(&d, 1, 0), 3, 2).unwrap();
     let calls = log.lock().unwrap().clone();
@@ -210,12 +234,36 @@ fn trackers_are_interleaved_abab_per_repetition() {
     }
     assert_eq!(calls, want, "ABAB per repetition, warm-up first, preparation untimed and first");
     let t: Vec<(usize, usize, bool)> = trace.iter().map(|e: &TraceEntry| (e.rep, e.adapter, e.warmup)).collect();
-    assert_eq!(t, vec![(0, 0, true), (0, 1, true), (1, 0, true), (1, 1, true), (2, 0, false), (2, 1, false), (3, 0, false), (3, 1, false), (4, 0, false), (4, 1, false)]);
+    assert_eq!(
+        t,
+        vec![
+            (0, 0, true),
+            (0, 1, true),
+            (1, 0, true),
+            (1, 1, true),
+            (2, 0, false),
+            (2, 1, false),
+            (3, 0, false),
+            (3, 1, false),
+            (4, 0, false),
+            (4, 1, false)
+        ]
+    );
     assert_eq!(samples[0].ns.len(), 3, "warm-up repetitions are not sampled");
 }
 
 fn env(cpu: &str, day: &str, os: &str, arch: &str) -> Env {
-    Env { cpu_model: cpu.into(), governor: "performance".into(), ncpu: 8, os: os.into(), arch: arch.into(), date_utc: format!("{day}T10:00:00Z"), machine_id: "m1".into(), virt: "none".into(), virt_source: "systemd-detect-virt".into() }
+    Env {
+        cpu_model: cpu.into(),
+        governor: "performance".into(),
+        ncpu: 8,
+        os: os.into(),
+        arch: arch.into(),
+        date_utc: format!("{day}T10:00:00Z"),
+        machine_id: "m1".into(),
+        virt: "none".into(),
+        virt_source: "systemd-detect-virt".into(),
+    }
 }
 
 fn file(case: &str, tracker: &str, e: Env, failed: usize) -> ResultFile {
@@ -316,7 +364,11 @@ fn model_dry_run_writes_nothing_under_the_repo() {
     std::fs::write(&step, sm_testkit::step::W3A_PART.bytes).unwrap();
     let before = listing(crate_dir);
     let args = |extra: &[&str]| -> Vec<String> {
-        ["run", "--model", step.to_str().unwrap(), "--sag", "0.1", "--rays", "50", "--threads", "1"].iter().chain(extra.iter()).map(|s| s.to_string()).collect()
+        ["run", "--model", step.to_str().unwrap(), "--sag", "0.1", "--rays", "50", "--threads", "1"]
+            .iter()
+            .chain(extra.iter())
+            .map(|s| s.to_string())
+            .collect()
     };
     assert_eq!(sm_rt_bench::cli::main_with(&args(&["--dry-run"])).unwrap(), 0);
     assert_eq!(listing(crate_dir), before, "dry run: nothing new under the crate (and so nothing under the repo)");
@@ -340,7 +392,16 @@ fn model_dry_run_writes_nothing_under_the_repo() {
 fn run_case_produces_a_sealed_stable_result_and_cli_self_test_passes() {
     let d = build(Case::C2, &Scale { rays: 200, ..Scale::tiny() }).unwrap();
     let mut adapters: Vec<Box<dyn Adapter>> = vec![Box::new(stub_adapter(&d).unwrap())];
-    let cfg = RunConfig { reps: 2, warmup: 1, threads: vec![1, 3], workloads: vec![Workload::Track, Workload::Flight], histories: 300, seed: 3, fire_tol: None, track_tol: None };
+    let cfg = RunConfig {
+        reps: 2,
+        warmup: 1,
+        threads: vec![1, 3],
+        workloads: vec![Workload::Track, Workload::Flight],
+        histories: 300,
+        seed: 3,
+        fire_tol: None,
+        track_tol: None,
+    };
     let (f1, ag) = run_case(&d, &mut adapters, "surface", &cfg, Env::detect()).unwrap();
     let (f2, _) = run_case(&d, &mut adapters, "surface", &cfg, Env::detect()).unwrap();
     assert_eq!(f1.result_hash, f2.result_hash, "two runs, one string");
@@ -361,12 +422,36 @@ fn the_report_prints_the_docker_vm_images_and_the_limits_of_a_mac_smoke_run_with
     let mut f = file("P1", "dagmc-moab", env("Apple M1 Max", "2026-11-07", "macos", "aarch64"), 0);
     f.images.insert(
         "dagmc-moab".into(),
-        ImageIdentity { image_id: "sha256:feed".into(), platform: "linux/arm64".into(), base_index_digest: "937d".into(), moab_version: "5.6.0".into(), ..ImageIdentity::default() },
+        ImageIdentity {
+            image_id: "sha256:feed".into(),
+            platform: "linux/arm64".into(),
+            base_index_digest: "937d".into(),
+            moab_version: "5.6.0".into(),
+            ..ImageIdentity::default()
+        },
     );
     assert_eq!(f.compute_hash().unwrap(), f.result_hash, "images stay out of the hash");
-    let vm = DockerVm { ncpu: 10, mem_total_bytes: 16_745_758_720, kernel: "7.0.14-linuxkit".into(), server_version: "29".into(), operating_system: "Docker Desktop".into(), container_cpu: "CPU part : 0x022".into() };
+    let vm = DockerVm {
+        ncpu: 10,
+        mem_total_bytes: 16_745_758_720,
+        kernel: "7.0.14-linuxkit".into(),
+        server_version: "29".into(),
+        operating_system: "Docker Desktop".into(),
+        container_cpu: "CPU part : 0x022".into(),
+    };
     let md = report::render_with_docker(&[f.clone()], Some(&vm)).unwrap();
-    for needle in ["SMOKE RESULT", "Docker VM: 10 CPUs", "15.6 GiB", "7.0.14-linuxkit", "cores not pinned", "sha256:feed linux/arm64", "H1 analytic", "P2 tet twin", "--model", "8P+2E"] {
+    for needle in [
+        "SMOKE RESULT",
+        "Docker VM: 10 CPUs",
+        "15.6 GiB",
+        "7.0.14-linuxkit",
+        "cores not pinned",
+        "sha256:feed linux/arm64",
+        "H1 analytic",
+        "P2 tet twin",
+        "--model",
+        "8P+2E",
+    ] {
         assert!(md.contains(needle), "{needle} missing:\n{md}");
     }
     let lower = md.to_lowercase();

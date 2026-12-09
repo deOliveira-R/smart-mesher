@@ -8,9 +8,7 @@ use sm_mesh_api::CellShape;
 ///
 /// Only the linear types and the general `Polyhedron` / `Polygon` are supported:
 /// [`ElementType::is_linear`] is false for the others, and `fem.block_element_type` refuses them until degree elevation exists.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub enum ElementType {
     /// 8-node hexahedron.
@@ -86,14 +84,7 @@ impl ElementType {
     pub const fn is_linear(self) -> bool {
         matches!(
             self,
-            Self::Hex8
-                | Self::Tet4
-                | Self::Wedge6
-                | Self::Pyramid5
-                | Self::Quad4
-                | Self::Tri3
-                | Self::Polyhedron
-                | Self::Polygon
+            Self::Hex8 | Self::Tet4 | Self::Wedge6 | Self::Pyramid5 | Self::Quad4 | Self::Tri3 | Self::Polyhedron | Self::Polygon
         )
     }
 

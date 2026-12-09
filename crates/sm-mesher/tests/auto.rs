@@ -10,15 +10,12 @@ use std::sync::{Arc, Mutex};
 use common::*;
 use serde_json::json;
 use sm_layer_api::MeshLayer;
-use sm_mesher::{
-    AutoInput, AutoLists, AutoStrategy, DefaultStrategy, MesherConfig, SchemeAssignment,
-    replan_budget,
-};
+use sm_mesher::{AutoInput, AutoLists, AutoStrategy, DefaultStrategy, MesherConfig, SchemeAssignment, replan_budget};
 use sm_op_api::{DerivedCache, Hash256, OpRecord, QuietControl, Session};
 use sm_scheme_api::stubs;
 use sm_scheme_api::{
-    Applicability, Caps, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, Params, Patch,
-    PlanCtx, Requirements, Scheme, SchemeDim, SchemeError, Target,
+    Applicability, Caps, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, Params, Patch, PlanCtx, Requirements, Scheme, SchemeDim,
+    SchemeError, Target,
 };
 
 // ------------------------------------------------------------------ test schemes
@@ -43,33 +40,16 @@ impl Scheme for Twin {
         stubs::Map.caps(p)
     }
     fn applicability(&self, cx: &PlanCtx<'_>, t: Target, p: &Params) -> Applicability {
-        *self
-            .calls
-            .lock()
-            .expect("lock")
-            .entry((t, self.name.to_owned()))
-            .or_default() += 1;
+        *self.calls.lock().expect("lock").entry((t, self.name.to_owned())).or_default() += 1;
         match stubs::Map.applicability(cx, t, p) {
             Applicability::Applicable { .. } => Applicability::yes(150, "twin"),
             other => other,
         }
     }
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        t: Target,
-        p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> Result<(), SchemeError> {
+    fn requirements(&self, cx: &PlanCtx<'_>, t: Target, p: &Params, out: &mut Requirements<'_>) -> Result<(), SchemeError> {
         stubs::Map.requirements(cx, t, p, out)
     }
-    fn interval_constraints(
-        &self,
-        cx: &IntervalCtx<'_>,
-        t: Target,
-        p: &Params,
-        out: &mut IntervalSink<'_>,
-    ) -> Result<(), SchemeError> {
+    fn interval_constraints(&self, cx: &IntervalCtx<'_>, t: Target, p: &Params, out: &mut IntervalSink<'_>) -> Result<(), SchemeError> {
         stubs::Map.interval_constraints(cx, t, p, out)
     }
     fn generate(&self, cx: &GenCtx<'_>, t: Target, p: &Params) -> Result<Patch, GenerateFailure> {
@@ -99,22 +79,10 @@ impl Scheme for SweepAs {
             other => other,
         }
     }
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        t: Target,
-        p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> Result<(), SchemeError> {
+    fn requirements(&self, cx: &PlanCtx<'_>, t: Target, p: &Params, out: &mut Requirements<'_>) -> Result<(), SchemeError> {
         stubs::Sweep.requirements(cx, t, p, out)
     }
-    fn interval_constraints(
-        &self,
-        cx: &IntervalCtx<'_>,
-        t: Target,
-        p: &Params,
-        out: &mut IntervalSink<'_>,
-    ) -> Result<(), SchemeError> {
+    fn interval_constraints(&self, cx: &IntervalCtx<'_>, t: Target, p: &Params, out: &mut IntervalSink<'_>) -> Result<(), SchemeError> {
         stubs::Sweep.interval_constraints(cx, t, p, out)
     }
     fn generate(&self, cx: &GenCtx<'_>, t: Target, p: &Params) -> Result<Patch, GenerateFailure> {
@@ -145,29 +113,16 @@ impl Scheme for Flaky {
 
 fn lists(surface: &[&str], volume: &[&str]) -> AutoLists {
     let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect();
-    AutoLists {
-        curve: v(&["equal"]),
-        surface: v(surface),
-        volume: v(volume),
-    }
+    AutoLists { curve: v(&["equal"]), surface: v(surface), volume: v(volume) }
 }
 
-fn session_with(
-    reg: sm_scheme_api::SchemeRegistry,
-    cfg: impl FnOnce(MesherConfig) -> MesherConfig,
-) -> Session {
-    Session::new(engine_cfg(
-        cfg(MesherConfig::new(reg)),
-        DerivedCache::default(),
-    ))
+fn session_with(reg: sm_scheme_api::SchemeRegistry, cfg: impl FnOnce(MesherConfig) -> MesherConfig) -> Session {
+    Session::new(engine_cfg(cfg(MesherConfig::new(reg)), DerivedCache::default()))
 }
 
 fn brick_n(s: &mut Session, n: usize) {
     for i in 0..n {
-        let op = CreateBrick {
-            origin: [3.0 * i as f64, 0.0, 0.0],
-            size: [1.0; 3],
-        };
+        let op = CreateBrick { origin: [3.0 * i as f64, 0.0, 0.0], size: [1.0; 3] };
         run(s, &op).expect("brick");
     }
 }
@@ -184,11 +139,7 @@ fn assignments_of(rec: &OpRecord) -> Vec<(String, String, Option<serde_json::Val
         .expect("assignments")
         .iter()
         .map(|a| {
-            (
-                a["target"].as_str().expect("target").to_owned(),
-                a["scheme"].as_str().expect("scheme").to_owned(),
-                a.get("params").cloned(),
-            )
+            (a["target"].as_str().expect("target").to_owned(), a["scheme"].as_str().expect("scheme").to_owned(), a.get("params").cloned())
         })
         .collect()
 }
@@ -205,10 +156,7 @@ fn a1_stored_record_is_explicit_and_equals_the_scheme_script() {
     assert_eq!(rec.params["strategy"], "default");
     assert!(rec.params.get("targets").is_none());
     let asg = assignments_of(&rec);
-    assert!(
-        asg.iter().any(|x| x.0 == "TopoVolume#1" && x.1 == "sweep"),
-        "{asg:?}"
-    );
+    assert!(asg.iter().any(|x| x.0 == "TopoVolume#1" && x.1 == "sweep"), "{asg:?}");
     mesh_run(&mut a).expect("run a");
 
     // The same intent through `mesh.scheme` per assignment.
@@ -227,12 +175,7 @@ fn a1_stored_record_is_explicit_and_equals_the_scheme_script() {
 fn brick_session_plain() -> Session {
     let mut s = session();
     run(&mut s, &brick_op([2.0; 3])).expect("brick");
-    run_json(
-        &mut s,
-        "mesh.size",
-        json!({"targets": ["TopoVolume#1"], "size": 1.0}),
-    )
-    .expect("size");
+    run_json(&mut s, "mesh.size", json!({"targets": ["TopoVolume#1"], "size": 1.0})).expect("size");
     s
 }
 
@@ -257,16 +200,10 @@ fn a2_unknown_strategy_and_wrong_kind_targets_are_invalid_and_change_nothing() {
     for p in bad {
         let r = run_json(&mut s, "mesh.auto", p.clone());
         let e = format!("{:?}", r.expect_err("must fail"));
-        assert!(
-            e.contains("Invalid") || e.contains("UnknownEntity"),
-            "{p}: {e}"
-        );
+        assert!(e.contains("Invalid") || e.contains("UnknownEntity"), "{p}: {e}");
         assert_eq!(s.state().hash(), h, "{p}");
     }
-    let e = format!(
-        "{:?}",
-        run_json(&mut s, "mesh.auto", json!({"strategy": "nope"})).expect_err("fail")
-    );
+    let e = format!("{:?}", run_json(&mut s, "mesh.auto", json!({"strategy": "nope"})).expect_err("fail"));
     assert!(e.contains("default"), "names the known strategies: {e}");
 }
 
@@ -275,26 +212,12 @@ fn a2_unknown_strategy_and_wrong_kind_targets_are_invalid_and_change_nothing() {
 fn twin_session(order: &[&'static str], calls: &Calls) -> Session {
     let mut reg = stubs::registry();
     for n in ["twin_a", "twin_b"] {
-        reg.register(Box::new(Twin {
-            name: n,
-            calls: calls.clone(),
-        }))
-        .expect("twin");
+        reg.register(Box::new(Twin { name: n, calls: calls.clone() })).expect("twin");
     }
     let order: Vec<&str> = order.to_vec();
-    let mut s = session_with(reg, |c| {
-        c.with_strategy(Arc::new(DefaultStrategy::with_lists(lists(
-            &order,
-            &["sweep"],
-        ))))
-    });
+    let mut s = session_with(reg, |c| c.with_strategy(Arc::new(DefaultStrategy::with_lists(lists(&order, &["sweep"])))));
     run(&mut s, &brick_op([2.0; 3])).expect("brick");
-    run_json(
-        &mut s,
-        "mesh.size",
-        json!({"targets": ["TopoFace#1"], "size": 1.0}),
-    )
-    .expect("size");
+    run_json(&mut s, "mesh.size", json!({"targets": ["TopoFace#1"], "size": 1.0})).expect("size");
     s
 }
 
@@ -349,19 +272,13 @@ fn a5_twenty_volume_fallback_model_succeeds_within_the_budget_and_fails_at_a_fix
     let mut s = flaky_session(DefaultStrategy::with_lists(l.clone()), 20);
     run_json(&mut s, "mesh.auto", json!({})).expect("budget 16 + 2n suffices");
     let asg = assignments_of(&head_record(&s));
-    let vols: Vec<_> = asg
-        .iter()
-        .filter(|a| a.0.starts_with("TopoVolume"))
-        .collect();
+    let vols: Vec<_> = asg.iter().filter(|a| a.0.starts_with("TopoVolume")).collect();
     assert_eq!(vols.len(), 20);
     assert!(vols.iter().all(|a| a.1 == "sweep"), "{vols:?}");
 
     let mut s = flaky_session(DefaultStrategy::with_lists(l).with_fixed_budget(16), 20);
     let h = s.state().hash();
-    let e = format!(
-        "{:?}",
-        run_json(&mut s, "mesh.auto", json!({})).expect_err("fixed 16 fails")
-    );
+    let e = format!("{:?}", run_json(&mut s, "mesh.auto", json!({})).expect_err("fixed 16 fails"));
     assert!(e.contains("gave up") || e.contains("Failed"), "{e}");
     assert_eq!(s.state().hash(), h);
 }
@@ -372,40 +289,22 @@ fn a5_twenty_volume_fallback_model_succeeds_within_the_budget_and_fails_at_a_fix
 fn a6_auto_tet_only_for_a_tet_fallback_volume() {
     let mut reg = stubs::registry();
     reg.register(Box::new(Flaky)).expect("flaky");
-    reg.register(Box::new(SweepAs {
-        name: "tetfall",
-        score: 10,
-    }))
-    .expect("tetfall");
-    let strat = |first: &str| {
-        DefaultStrategy::with_lists(lists(&["map"], &[first, "tetfall"])).with_tet_scheme("tetfall")
-    };
+    reg.register(Box::new(SweepAs { name: "tetfall", score: 10 })).expect("tetfall");
+    let strat = |first: &str| DefaultStrategy::with_lists(lists(&["map"], &[first, "tetfall"])).with_tet_scheme("tetfall");
     // First choice works: no warning.
     let mut s = session_with(reg, |c| c.with_strategy(Arc::new(strat("sweep"))));
     brick_n(&mut s, 1);
     let (_, d) = run_json(&mut s, "mesh.auto", json!({})).expect("auto");
-    assert!(
-        d.diagnostics.iter().all(|x| x.code != "mesh.auto_tet"),
-        "{:?}",
-        d.diagnostics
-    );
+    assert!(d.diagnostics.iter().all(|x| x.code != "mesh.auto_tet"), "{:?}", d.diagnostics);
 
     // First choice fails to generate: the tet fallback is used and explained.
     let mut reg = stubs::registry();
     reg.register(Box::new(Flaky)).expect("flaky");
-    reg.register(Box::new(SweepAs {
-        name: "tetfall",
-        score: 10,
-    }))
-    .expect("tetfall");
+    reg.register(Box::new(SweepAs { name: "tetfall", score: 10 })).expect("tetfall");
     let mut s = session_with(reg, |c| c.with_strategy(Arc::new(strat("flaky"))));
     brick_n(&mut s, 2);
     let (_, d) = run_json(&mut s, "mesh.auto", json!({})).expect("auto");
-    let tet: Vec<_> = d
-        .diagnostics
-        .iter()
-        .filter(|x| x.code == "mesh.auto_tet")
-        .collect();
+    let tet: Vec<_> = d.diagnostics.iter().filter(|x| x.code == "mesh.auto_tet").collect();
     assert_eq!(tet.len(), 2, "{:?}", d.diagnostics);
     for t in tet {
         assert!(t.message.contains("flaky"), "{}", t.message);
@@ -429,23 +328,12 @@ impl AutoStrategy for Counting {
     }
     fn choose(&self, input: &AutoInput<'_>) -> Result<Vec<SchemeAssignment>, SchemeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        Ok(input
-            .targets()
-            .iter()
-            .map(|&t| SchemeAssignment::new(t, self.pick))
-            .collect())
+        Ok(input.targets().iter().map(|&t| SchemeAssignment::new(t, self.pick)).collect())
     }
 }
 
-fn counting_engine(
-    pick: &'static str,
-    calls: &Arc<AtomicUsize>,
-    cache: DerivedCache,
-) -> sm_op_api::Engine {
-    let cfg = MesherConfig::new(stubs::registry()).with_strategy(Arc::new(Counting {
-        pick,
-        calls: calls.clone(),
-    }));
+fn counting_engine(pick: &'static str, calls: &Arc<AtomicUsize>, cache: DerivedCache) -> sm_op_api::Engine {
+    let cfg = MesherConfig::new(stubs::registry()).with_strategy(Arc::new(Counting { pick, calls: calls.clone() }));
     engine_cfg(cfg, cache)
 }
 
@@ -456,12 +344,7 @@ fn record_timeline(pick: &'static str, calls: &Arc<AtomicUsize>) -> (Session, Ve
     nodes.push(s.position().expect("pos"));
     run_json(&mut s, "mesh.auto", json!({"strategy": "counting"})).expect("auto");
     nodes.push(s.position().expect("pos"));
-    run_json(
-        &mut s,
-        "mesh.size",
-        json!({"targets": ["TopoVolume#1"], "size": 1.0}),
-    )
-    .expect("size");
+    run_json(&mut s, "mesh.size", json!({"targets": ["TopoVolume#1"], "size": 1.0})).expect("size");
     nodes.push(s.position().expect("pos"));
     (s, nodes)
 }
@@ -473,16 +356,10 @@ fn a7_replay_from_root_calls_no_strategy_and_reproduces_every_hash() {
     assert_eq!(calls.load(Ordering::SeqCst), 1, "one call at record time");
     let q = QuietControl::new();
     for &n in &nodes {
-        let st = s
-            .state_at_from_root(n, &q.control())
-            .expect("replay verifies the recorded hash");
+        let st = s.state_at_from_root(n, &q.control()).expect("replay verifies the recorded hash");
         assert_eq!(st.hash(), s.timeline().get(n).expect("node").check.state);
     }
-    assert_eq!(
-        calls.load(Ordering::SeqCst),
-        1,
-        "replay called the strategy 0 times"
-    );
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "replay called the strategy 0 times");
     let rec = head_record_of(&s, nodes[1]);
     assert_eq!(assignments_of(&rec)[0].1, "sweep");
 }
@@ -495,10 +372,7 @@ fn head_record_of(s: &Session, h: Hash256) -> OpRecord {
 fn a8_swapping_the_strategy_does_not_move_recorded_hashes() {
     let c1 = Arc::new(AtomicUsize::new(0));
     let (s1, nodes) = record_timeline("sweep", &c1);
-    let recorded: Vec<Hash256> = nodes
-        .iter()
-        .map(|&n| s1.timeline().get(n).expect("node").check.state)
-        .collect();
+    let recorded: Vec<Hash256> = nodes.iter().map(|&n| s1.timeline().get(n).expect("node").check.state).collect();
     let recs: Vec<OpRecord> = nodes.iter().map(|&n| head_record_of(&s1, n)).collect();
 
     // Engine with the v2 implementation under the same name; replay the stored records.
@@ -507,8 +381,7 @@ fn a8_swapping_the_strategy_does_not_move_recorded_hashes() {
     let q = QuietControl::new();
     let mut st = eng2.registry().new_state();
     for (rec, want) in recs.iter().zip(&recorded) {
-        eng2.apply_record(&mut st, rec, &q.control())
-            .expect("replay");
+        eng2.apply_record(&mut st, rec, &q.control()).expect("replay");
         assert_eq!(st.hash(), *want);
     }
     assert_eq!(c2.load(Ordering::SeqCst), 0);
@@ -519,19 +392,13 @@ fn a8_swapping_the_strategy_does_not_move_recorded_hashes() {
     run_json(&mut s2, "mesh.auto", json!({"strategy": "counting"})).expect("auto");
     assert_eq!(c2.load(Ordering::SeqCst), 1);
     assert_eq!(assignments_of(&head_record(&s2))[0].1, "mapvol");
-    assert_ne!(
-        s2.state().hash(),
-        s1.timeline().get(nodes[1]).expect("node").check.state
-    );
+    assert_ne!(s2.state().hash(), s1.timeline().get(nodes[1]).expect("node").check.state);
 }
 
 // ------------------------------------------------------------------ A9
 
 fn auto_flow(threads: usize) -> (Hash256, String) {
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build()
-        .expect("pool");
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
     pool.install(|| {
         let mut s = brick_session_plain();
         run_json(&mut s, "mesh.auto", json!({})).expect("auto");
@@ -553,22 +420,10 @@ fn a9_explicit_runs_do_not_see_the_strategy_registry() {
     // With and without extra strategies registered, an explicit-scheme run is bit-identical.
     let run_it = |extra: bool| {
         let cfg = MesherConfig::new(stubs::registry());
-        let cfg = if extra {
-            cfg.with_strategy(Arc::new(DefaultStrategy::with_lists(lists(
-                &["pave"],
-                &["sweep"],
-            ))))
-        } else {
-            cfg
-        };
+        let cfg = if extra { cfg.with_strategy(Arc::new(DefaultStrategy::with_lists(lists(&["pave"], &["sweep"])))) } else { cfg };
         let mut s = Session::new(engine_cfg(cfg, DerivedCache::default()));
         run(&mut s, &brick_op([4.0; 3])).expect("brick");
-        run_json(
-            &mut s,
-            "mesh.size",
-            json!({"targets": ["TopoVolume#1"], "size": 1.0}),
-        )
-        .expect("size");
+        run_json(&mut s, "mesh.size", json!({"targets": ["TopoVolume#1"], "size": 1.0})).expect("size");
         run_json(
             &mut s,
             "mesh.scheme",
@@ -586,15 +441,9 @@ fn a9_explicit_runs_do_not_see_the_strategy_registry() {
 fn strategies_query_lists_names_and_descriptions() {
     let s = session();
     let q = QuietControl::new();
-    let out = s
-        .engine()
-        .run_query(s.state(), "mesh.auto_strategies", &json!({}), &q.control())
-        .expect("query");
+    let out = s.engine().run_query(s.state(), "mesh.auto_strategies", &json!({}), &q.control()).expect("query");
     let rows = out["strategies"].as_array().expect("rows");
-    let names: Vec<&str> = rows
-        .iter()
-        .map(|r| r["name"].as_str().expect("str"))
-        .collect();
+    let names: Vec<&str> = rows.iter().map(|r| r["name"].as_str().expect("str")).collect();
     assert_eq!(names, ["default", "hex_only", "tet"]);
     for r in rows {
         assert!(!r["description"].as_str().expect("str").is_empty());
@@ -605,8 +454,7 @@ fn strategies_query_lists_names_and_descriptions() {
 fn census_lists_changed_cases_and_reads_only() {
     // Registry lists make volumes `mapvol` (no sweep candidate before); the strategy adds sweep.
     let mut reg = stubs::registry();
-    reg.set_auto(SchemeDim::Volume, &["mapvol"])
-        .expect("auto list");
+    reg.set_auto(SchemeDim::Volume, &["mapvol"]).expect("auto list");
     let cfg = MesherConfig::new(reg);
     let mut s = Session::new(engine_cfg(cfg.clone(), DerivedCache::default()));
     brick_n(&mut s, 2);
@@ -622,9 +470,6 @@ fn census_lists_changed_cases_and_reads_only() {
     }
     let md = rep.to_markdown();
     assert!(md.contains("2 changed"), "{md}");
-    assert_eq!(
-        rep,
-        sm_mesher::census(s.state(), &cfg, None, None).expect("again")
-    );
+    assert_eq!(rep, sm_mesher::census(s.state(), &cfg, None, None).expect("again"));
     assert!(sm_mesher::census(s.state(), &cfg, Some("nope"), None).is_err());
 }

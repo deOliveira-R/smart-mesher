@@ -106,7 +106,8 @@ impl ModelTolerance {
 
     /// True if all components are finite and strictly positive and `linear <= linear_max`.
     pub fn is_valid(&self) -> bool {
-        [self.linear, self.angular, self.parametric, self.linear_max].iter().all(|v| v.is_finite() && *v > 0.0) && self.linear <= self.linear_max
+        [self.linear, self.angular, self.parametric, self.linear_max].iter().all(|v| v.is_finite() && *v > 0.0)
+            && self.linear <= self.linear_max
     }
 
     /// Hash step for length-valued floats: `linear * 2^-10`.

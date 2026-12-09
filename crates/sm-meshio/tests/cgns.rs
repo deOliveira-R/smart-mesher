@@ -12,7 +12,10 @@ use sm_meshio::cgns::*;
 use sm_meshio::foam::{FoamOptions, ZoneSelect, build_polymesh};
 use sm_meshio::h5::read::read_file;
 use sm_meshio::h5::{Dtype, Group, Obj};
-use sm_testkit::meshes::{MeshFixture, dual_patch, hex_block_2x2x2, hexagonal_prism, mixed_transition, single_hex, single_pyramid, single_tet, single_wedge, split_face_cube, truncated_octahedron};
+use sm_testkit::meshes::{
+    MeshFixture, dual_patch, hex_block_2x2x2, hexagonal_prism, mixed_transition, single_hex, single_pyramid, single_tet, single_wedge,
+    split_face_cube, truncated_octahedron,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 type V3 = [f64; 3];
@@ -108,7 +111,11 @@ fn check_tree(root: &Group) -> BTreeMap<String, (String, String)> {
             assert_eq!(attr_str(c, "name"), *name, "{p}");
             let (label, ty) = (attr_str(c, "label"), attr_str(c, "type"));
             let flags = c.attrs.iter().find(|a| a.name == "flags").unwrap();
-            assert_eq!((flags.dtype.clone(), flags.dims.clone(), flags.data.clone()), (Dtype::I32, vec![1], 1i32.to_le_bytes().to_vec()), "{p}");
+            assert_eq!(
+                (flags.dtype.clone(), flags.dims.clone(), flags.data.clone()),
+                (Dtype::I32, vec![1], 1i32.to_le_bytes().to_vec()),
+                "{p}"
+            );
             let names: Vec<_> = c.attrs.iter().map(|a| (a.name.as_str(), a.dtype.clone())).collect();
             assert_eq!(names, [("name", Dtype::Str(33)), ("label", Dtype::Str(33)), ("type", Dtype::Str(3)), ("flags", Dtype::I32)], "{p}");
             match (ty.as_str(), c.dataset(" data")) {
@@ -291,7 +298,10 @@ fn cells(m: &Model) -> Vec<(usize, Vec<Vec<usize>>)> {
                 };
                 for k in 0..s.last - s.first + 1 {
                     let v = &s.conn[w * k..w * k + w];
-                    out.push((s.first + k, std_faces(s.etype).iter().map(|f| f.iter().map(|&i| v[i - 1] as usize - 1).collect()).collect()));
+                    out.push((
+                        s.first + k,
+                        std_faces(s.etype).iter().map(|f| f.iter().map(|&i| v[i - 1] as usize - 1).collect()).collect(),
+                    ));
                 }
             }
             _ => {}
@@ -403,7 +413,12 @@ fn every_fixture_has_the_analytic_volumes_orientation_and_area_in_both_layouts()
 
 #[test]
 fn standard_cells_use_standard_sections_and_polyhedra_use_ngon() {
-    let want: [(&str, MeshFixture, &str); 4] = [("single_hex", single_hex().unwrap(), "HEXA_8"), ("tet", single_tet().unwrap(), "TETRA_4"), ("wedge", single_wedge().unwrap(), "PENTA_6"), ("pyramid", single_pyramid().unwrap(), "PYRA_5")];
+    let want: [(&str, MeshFixture, &str); 4] = [
+        ("single_hex", single_hex().unwrap(), "HEXA_8"),
+        ("tet", single_tet().unwrap(), "TETRA_4"),
+        ("wedge", single_wedge().unwrap(), "PENTA_6"),
+        ("pyramid", single_pyramid().unwrap(), "PYRA_5"),
+    ];
     for (n, f, word) in want {
         let (_, r) = write(&f.mesh, &CgnsOptions::default());
         assert_eq!(r.layout, CgnsLayout::Auto, "{n}");
@@ -584,7 +599,11 @@ fn cell_zone_overlaps_loose_cells_and_names() {
     assert!(r.blocks.iter().all(|b| b.len() <= 32), "{:?}", r.blocks);
     assert_eq!(r.blocks.iter().collect::<BTreeSet<_>>().len(), 2);
     // `cell_zones: none` writes no blocks.
-    let o = { let mut o = CgnsOptions::default(); o.cell_zones = ZoneSelect::None; o };
+    let o = {
+        let mut o = CgnsOptions::default();
+        o.cell_zones = ZoneSelect::None;
+        o
+    };
     let (_, r) = write(&m, &o);
     assert!(r.blocks.is_empty());
 }
@@ -641,7 +660,10 @@ fn bytes_are_identical_across_runs_and_thread_counts() {
 
 #[test]
 fn options_have_a_stable_json_shape() {
-    let o: CgnsOptions = serde_json::from_str(r#"{"layout":"ngon","cell_zones":{"names":["b1"]},"boundary_types":{"inlet":"inflow","w":"wall","s":"symmetry-plane"}}"#).unwrap();
+    let o: CgnsOptions = serde_json::from_str(
+        r#"{"layout":"ngon","cell_zones":{"names":["b1"]},"boundary_types":{"inlet":"inflow","w":"wall","s":"symmetry-plane"}}"#,
+    )
+    .unwrap();
     assert_eq!(o.layout, CgnsLayout::Ngon);
     assert_eq!(o.boundary_types["inlet"], CgnsBc::Inflow);
     assert_eq!(o.boundary_types["s"], CgnsBc::SymmetryPlane);
@@ -668,7 +690,13 @@ fn docker_ok(image: &str) -> bool {
 }
 
 fn sh(image: &str, dir: &std::path::Path, cmd: &str) -> String {
-    let id = |flag: &str| std::process::Command::new("id").arg(flag).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned()).unwrap_or_else(|_| "1000".into());
+    let id = |flag: &str| {
+        std::process::Command::new("id")
+            .arg(flag)
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+            .unwrap_or_else(|_| "1000".into())
+    };
     let o = std::process::Command::new("docker")
         .args(["run", "--rm", "--user"])
         .arg(format!("{}:{}", id("-u"), id("-g")))
@@ -696,7 +724,14 @@ fn parse_dump(text: &str) -> Model {
                 let nums = |l: &str| -> Vec<i64> { l.split_whitespace().skip(2).map(|x| x.parse().unwrap()).collect() };
                 let conn = nums(lines.next().unwrap());
                 let offs = nums(lines.next().unwrap());
-                m.secs.push(Sec { name: t[1].into(), etype: t[2].parse().unwrap(), first: t[3].parse().unwrap(), last: t[4].parse().unwrap(), conn, offs });
+                m.secs.push(Sec {
+                    name: t[1].into(),
+                    etype: t[2].parse().unwrap(),
+                    first: t[3].parse().unwrap(),
+                    last: t[4].parse().unwrap(),
+                    conn,
+                    offs,
+                });
             }
             Some("B") => m.bcs.push((t[1].into(), t[3..].iter().map(|x| x.parse().unwrap()).collect())),
             Some("R") => m.blocks.push((t[1].into(), t[3..].iter().map(|x| x.parse().unwrap()).collect())),
@@ -729,12 +764,35 @@ fn cgns_library_reads_the_file_and_cgnscheck_passes() {
     std::fs::create_dir_all(&scratch.0).unwrap();
     let dir = scratch.0.canonicalize().unwrap();
     std::fs::write(dir.join("cgns_dump.c"), include_str!("cgns_dump.c")).unwrap();
-    let out = sh(&image, &dir, "/opt/conda/bin/gcc -O1 -o cgns_dump cgns_dump.c -I/opt/conda/include -L/opt/conda/lib -lcgns -Wl,-rpath,/opt/conda/lib 2>&1 && echo built");
-    assert!(out.trim_end().ends_with("built"), "image {image} needs conda-forge `cgns` and a compiler (rebuild tools/conformance/dagmc after ACR-EXPFMT):\n{out}");
+    let out = sh(
+        &image,
+        &dir,
+        "/opt/conda/bin/gcc -O1 -o cgns_dump cgns_dump.c -I/opt/conda/include -L/opt/conda/lib -lcgns -Wl,-rpath,/opt/conda/lib 2>&1 && echo built",
+    );
+    assert!(
+        out.trim_end().ends_with("built"),
+        "image {image} needs conda-forge `cgns` and a compiler (rebuild tools/conformance/dagmc after ACR-EXPFMT):\n{out}"
+    );
     let mut alloc = SerialAlloc::new();
-    let brick = MeshFixture { name: "brick", mesh: hex_block([4, 3, 2], [0.25, 0.5, 0.125], &mut alloc).unwrap(), cell_volumes: vec![0.25 * 0.5 * 0.125; 24], volume: 0.0, area: 2.0 * (1.0 * 1.5 + 1.0 * 0.25 + 1.5 * 0.25), boundary_faces: 2 * (12 + 8 + 6) };
+    let brick = MeshFixture {
+        name: "brick",
+        mesh: hex_block([4, 3, 2], [0.25, 0.5, 0.125], &mut alloc).unwrap(),
+        cell_volumes: vec![0.25 * 0.5 * 0.125; 24],
+        volume: 0.0,
+        area: 2.0 * (1.0 * 1.5 + 1.0 * 0.25 + 1.5 * 0.25),
+        boundary_faces: 2 * (12 + 8 + 6),
+    };
     let mut cases: Vec<(String, MeshFixture, CgnsLayout)> = Vec::new();
-    for f in [brick, single_tet().unwrap(), single_wedge().unwrap(), single_pyramid().unwrap(), mixed_transition().unwrap(), dual_patch().unwrap(), truncated_octahedron().unwrap(), hexagonal_prism(1.0, 2.0).unwrap()] {
+    for f in [
+        brick,
+        single_tet().unwrap(),
+        single_wedge().unwrap(),
+        single_pyramid().unwrap(),
+        mixed_transition().unwrap(),
+        dual_patch().unwrap(),
+        truncated_octahedron().unwrap(),
+        hexagonal_prism(1.0, 2.0).unwrap(),
+    ] {
         cases.push((format!("{}_auto", f.name), f.clone(), CgnsLayout::Auto));
         cases.push((format!("{}_ngon", f.name), f, CgnsLayout::Ngon));
     }
@@ -762,7 +820,12 @@ fn cgns_library_reads_the_file_and_cgnscheck_passes() {
         assert_eq!(lib.points, ours.points, "{name}: coordinates");
         assert_eq!(lib.secs.len(), ours.secs.len(), "{name}");
         for (a, b) in lib.secs.iter().zip(&ours.secs) {
-            assert_eq!((&a.name, a.etype, a.first, a.last, &a.conn, &a.offs), (&b.name, b.etype, b.first, b.last, &b.conn, &b.offs), "{name}: section {}", b.name);
+            assert_eq!(
+                (&a.name, a.etype, a.first, a.last, &a.conn, &a.offs),
+                (&b.name, b.etype, b.first, b.last, &b.conn, &b.offs),
+                "{name}: section {}",
+                b.name
+            );
         }
         assert_eq!(lib.bcs, ours.bcs, "{name}: BCs");
         assert_eq!(lib.blocks, ours.blocks, "{name}: sub-regions");

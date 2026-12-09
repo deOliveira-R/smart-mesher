@@ -15,9 +15,7 @@ use sm_topo_api::{QueryError, TopoError};
 #[non_exhaustive]
 pub enum BooleanError {
     /// The result has no volume (for example the intersection of disjoint bodies).
-    #[error(
-        "the result is empty: the operands share no volume; check that the bodies overlap, or use a different rule"
-    )]
+    #[error("the result is empty: the operands share no volume; check that the bodies overlap, or use a different rule")]
     EmptyResult,
     /// The inputs are valid but outside what this kernel handles.
     #[error("unsupported: {0}")]
@@ -39,9 +37,7 @@ pub enum BooleanError {
         detail: &'static str,
     },
     /// Two surfaces could not be intersected.
-    #[error(
-        "intersecting the surfaces of faces {a} and {b} failed: {source}; perturb the tool or intersect fewer bodies"
-    )]
+    #[error("intersecting the surfaces of faces {a} and {b} failed: {source}; perturb the tool or intersect fewer bodies")]
     Ssi {
         /// First face.
         a: EntityId,
@@ -51,9 +47,7 @@ pub enum BooleanError {
         source: GeomError,
     },
     /// Closing a geometric gap needs a tolerance above the model maximum.
-    #[error(
-        "{entity} needs a tolerance of {needed:e}, above the model maximum {max:e}; perturb the tool or use a coarser model tolerance"
-    )]
+    #[error("{entity} needs a tolerance of {needed:e}, above the model maximum {max:e}; perturb the tool or use a coarser model tolerance")]
     Tolerance {
         /// The cell that cannot be closed.
         entity: EntityId,
@@ -83,9 +77,7 @@ pub enum BooleanError {
     /// The edit would change a host cell that the model's virtual topology (a partition or a
     /// composite) is built on while keeping its id; the overlay would silently describe a
     /// different cell.
-    #[error(
-        "{edit} would change {entity}, which carries virtual topology (a partition or composite): model.remove_virtual it first"
-    )]
+    #[error("{edit} would change {entity}, which carries virtual topology (a partition or composite): model.remove_virtual it first")]
     VirtualTopology {
         /// The host cell the overlay refers to.
         entity: EntityId,
@@ -111,9 +103,7 @@ impl From<BooleanError> for OpError {
         match e {
             BooleanError::Invalid(m) => OpError::Invalid(m),
             BooleanError::Unsupported(m) => OpError::Unsupported(m.to_owned()),
-            e @ (BooleanError::TangentContact { .. } | BooleanError::VirtualTopology { .. }) => {
-                OpError::Unsupported(e.to_string())
-            }
+            e @ (BooleanError::TangentContact { .. } | BooleanError::VirtualTopology { .. }) => OpError::Unsupported(e.to_string()),
             other => OpError::Failed(other.to_string()),
         }
     }

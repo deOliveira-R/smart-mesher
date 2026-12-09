@@ -56,37 +56,23 @@ fn smesh(args: &[&str], cwd: &Path, threads: Option<&str>) -> R<String> {
         Some(t) => c.env("RAYON_NUM_THREADS", t),
         None => c.env_remove("RAYON_NUM_THREADS"),
     };
-    let o = c
-        .output()
-        .map_err(|e| format!("spawn smesh {args:?}: {e}"))?;
+    let o = c.output().map_err(|e| format!("spawn smesh {args:?}: {e}"))?;
     if !o.status.success() {
-        return Err(format!(
-            "smesh {args:?} failed: {}",
-            String::from_utf8_lossy(&o.stderr)
-        ));
+        return Err(format!("smesh {args:?} failed: {}", String::from_utf8_lossy(&o.stderr)));
     }
     Ok(String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
 fn json(args: &[&str], cwd: &Path, threads: Option<&str>) -> R<Value> {
-    serde_json::from_str(&smesh(args, cwd, threads)?)
-        .map_err(|e| format!("smesh {args:?}: bad json: {e}"))
+    serde_json::from_str(&smesh(args, cwd, threads)?).map_err(|e| format!("smesh {args:?}: bad json: {e}"))
 }
 
 fn s(v: &Value) -> R<String> {
-    v.as_str()
-        .map(str::to_owned)
-        .ok_or_else(|| format!("not a string: {v}"))
+    v.as_str().map(str::to_owned).ok_or_else(|| format!("not a string: {v}"))
 }
 
 /// The pinned lines of one script, same keys as `tools/platform/collect.py` minus the per-node rows.
-fn collect(
-    name: &str,
-    script: &Path,
-    stage: &[PathBuf],
-    scratch: &Path,
-    threads: Option<&str>,
-) -> R<BTreeSet<String>> {
+fn collect(name: &str, script: &Path, stage: &[PathBuf], scratch: &Path, threads: Option<&str>) -> R<BTreeSet<String>> {
     let dir = scratch.join(format!("{name}-{}", threads.unwrap_or("default")));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("mem")).map_err(|e| e.to_string())?;
@@ -126,14 +112,7 @@ fn collect(
     let mut m = vec!["run", script.as_str(), "--memory", "--print-hash"];
     m.extend(PIN);
     let mem = smesh(&m, &dir.join("mem"), threads)?;
-    add(
-        "mem.state",
-        mem.trim()
-            .lines()
-            .last()
-            .ok_or("empty memory run")?
-            .to_owned(),
-    );
+    add("mem.state", mem.trim().lines().last().ok_or("empty memory run")?.to_owned());
     Ok(rows)
 }
 
@@ -142,10 +121,7 @@ fn all(threads: Option<&str>, scratch: &Path) -> R<BTreeSet<String>> {
     let data = root().join("crates/sm-cli/tests/data");
     let emit = scratch.join("emit");
     std::fs::create_dir_all(&emit).map_err(|e| e.to_string())?;
-    for (f, text) in [
-        ("w3a_hybrid.smesh", w3a_support::emit_hybrid()),
-        ("w3a_tet.smesh", w3a_support::emit_tet()),
-    ] {
+    for (f, text) in [("w3a_hybrid.smesh", w3a_support::emit_hybrid()), ("w3a_tet.smesh", w3a_support::emit_tet())] {
         std::fs::write(emit.join(f), text).map_err(|e| e.to_string())?;
     }
     // the OpenMC `pin` deck that tools/w4_poly.smesh stages from its working directory
@@ -186,16 +162,12 @@ fn expected(os_arch: &str) -> R<BTreeSet<String>> {
     for l in text.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let (tag, line) = match l.strip_prefix('[') {
             Some(rest) => {
-                let (t, line) = rest
-                    .split_once("] ")
-                    .ok_or_else(|| format!("bad tagged line: {l}"))?;
+                let (t, line) = rest.split_once("] ").ok_or_else(|| format!("bad tagged line: {l}"))?;
                 (Some(t), line)
             }
             None => (None, l),
         };
-        let (key, value) = line
-            .rsplit_once('|')
-            .ok_or_else(|| format!("bad line: {l}"))?;
+        let (key, value) = line.rsplit_once('|').ok_or_else(|| format!("bad line: {l}"))?;
         match tag {
             None => base.insert(key.to_owned(), value.to_owned()),
             Some(t) if t == os_arch => over.insert(key.to_owned(), value.to_owned()),
@@ -223,14 +195,12 @@ fn diff(want: &BTreeSet<String>, got: &BTreeSet<String>) -> String {
 
 #[test]
 fn identity_hashes_match_expected_on_every_platform() {
-    let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("platform_pins-{}", std::process::id()));
+    let scratch = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("platform_pins-{}", std::process::id()));
     let _guard = Cleanup(scratch.clone());
     let default = all(None, &scratch).expect("default-thread run");
     if let Some(p) = std::env::var_os("PLATFORM_PINS_EMIT") {
-        let mut text = String::from(
-            "# Identity hashes of the milestone scripts (see tests/platform_pins.rs, docs/design/w3c/platform-hashes.md).\n",
-        );
+        let mut text =
+            String::from("# Identity hashes of the milestone scripts (see tests/platform_pins.rs, docs/design/w3c/platform-hashes.md).\n");
         for l in &default {
             text.push_str(l);
             text.push('\n');
@@ -240,15 +210,8 @@ fn identity_hashes_match_expected_on_every_platform() {
     }
     let want = expected(&os_arch()).expect("expected.txt");
     let d = diff(&want, &default);
-    assert!(
-        d.is_empty(),
-        "identity hashes moved on {} (C3/C12: do not re-bless):\n{d}",
-        os_arch()
-    );
+    assert!(d.is_empty(), "identity hashes moved on {} (C3/C12: do not re-bless):\n{d}", os_arch());
     let one = all(Some("1"), &scratch).expect("1-thread run");
     let d = diff(&default, &one);
-    assert!(
-        d.is_empty(),
-        "RAYON_NUM_THREADS=1 differs from default threads:\n{d}"
-    );
+    assert!(d.is_empty(), "RAYON_NUM_THREADS=1 differs from default threads:\n{d}");
 }

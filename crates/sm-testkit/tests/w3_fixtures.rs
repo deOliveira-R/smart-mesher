@@ -62,7 +62,12 @@ fn check_basic(f: &SurfaceFixture) {
     }
     for (v, vol) in f.volumes.iter().enumerate() {
         let got = volume_about_origin(f, v);
-        assert!((got - vol.enclosed_volume).abs() <= 1e-13 * vol.enclosed_volume.abs().max(1.0), "{}: {got} vs {}", f.name, vol.enclosed_volume);
+        assert!(
+            (got - vol.enclosed_volume).abs() <= 1e-13 * vol.enclosed_volume.abs().max(1.0),
+            "{}: {got} vs {}",
+            f.name,
+            vol.enclosed_volume
+        );
         assert!(vol.enclosed_volume > 0.0, "{}", f.name);
         assert!(f.oriented_tris(v).iter().all(|t| tri_area(&f.points, *t) > 0.0));
     }
@@ -194,7 +199,8 @@ fn schonhardt_matches_its_closed_form_and_is_nonconvex() {
             }
             let far = *s.iter().find(|x| !t.contains(x)).unwrap();
             let (a, b, c, d) = (f.points[t[0] as usize], f.points[t[1] as usize], f.points[t[2] as usize], f.points[far as usize]);
-            let (u, v, w) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]], [d[0] - a[0], d[1] - a[1], d[2] - a[2]]);
+            let (u, v, w) =
+                ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]], [d[0] - a[0], d[1] - a[1], d[2] - a[2]]);
             let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
             if n[0] * w[0] + n[1] * w[1] + n[2] * w[2] > 1e-9 {
                 reflex += 1;
@@ -249,7 +255,11 @@ fn surface_fixtures_are_deterministic() {
             _ => surf3::tri_torus(2.0, 0.7, 12, 8),
         })
         .iter()
-        .map(|f| determinism::hash_f64_bits(&f.points.iter().flatten().copied().chain(f.volumes.iter().map(|v| v.enclosed_volume)).collect::<Vec<_>>()))
+        .map(|f| {
+            determinism::hash_f64_bits(
+                &f.points.iter().flatten().copied().chain(f.volumes.iter().map(|v| v.enclosed_volume)).collect::<Vec<_>>(),
+            )
+        })
         .collect::<Vec<u64>>()
     };
     determinism::check(2, 4, h).unwrap();
@@ -288,7 +298,9 @@ fn check_valid(f: &MeshFixture, euler: i64) {
 
 #[test]
 fn tet_block_has_the_documented_counts_and_classifies_like_hex_block() {
-    for (n, h) in [([2, 2, 2], [1.0; 3]), ([3, 2, 4], [0.5, 1.0, 0.25]), ([3, 3, 3], [1.0; 3]), ([1, 1, 1], [2.0; 3]), ([2, 3, 1], [1.0, 0.5, 2.0])] {
+    for (n, h) in
+        [([2, 2, 2], [1.0; 3]), ([3, 2, 4], [0.5, 1.0, 0.25]), ([3, 3, 3], [1.0; 3]), ([1, 1, 1], [2.0; 3]), ([2, 3, 1], [1.0, 0.5, 2.0])]
+    {
         let f = meshes::tet_block(n, h).unwrap();
         let nn = n.map(|x| x as usize);
         let (v, t) = ((nn[0] + 1) * (nn[1] + 1) * (nn[2] + 1), 6 * nn[0] * nn[1] * nn[2]);
@@ -400,7 +412,8 @@ fn tet_block_warped_conserves_volume_and_stays_positive() {
     assert!((f.volume - exact).abs() / exact < 0.01, "{} vs {exact}", f.volume);
     // The top face is curved: its z values are not all equal.
     let m = &f.mesh;
-    let top: Vec<f64> = (0..m.vertex_count()).map(|i| m.point(i)).filter(|p| (p.z - p.z.round()).abs() > 1e-9 || p.z > 1.9).map(|p| p.z).collect();
+    let top: Vec<f64> =
+        (0..m.vertex_count()).map(|i| m.point(i)).filter(|p| (p.z - p.z.round()).abs() > 1e-9 || p.z > 1.9).map(|p| p.z).collect();
     assert!(top.iter().any(|z| *z > 2.0 + 0.1));
     // Both signs of amp, odd and unit counts: all tets stay positive.
     for n in [[1, 1, 1], [2, 5, 3], [4, 4, 4]] {
@@ -476,7 +489,8 @@ fn nonconvex_poly_has_exact_volumes_and_two_chords() {
     assert!(inside_l(0.75, 1.75) && inside_l(1.75, 0.75) && !inside_l(1.25, 1.25));
     // The reflex corner is a polyhedron vertex: the cell's convex hull volume (the hull adds the
     // notch tetra-prism) is larger than the cell.
-    let cell_pts: BTreeSet<usize> = m.cell_faces(CellIx::new(0)).iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|v| v.get())).collect();
+    let cell_pts: BTreeSet<usize> =
+        m.cell_faces(CellIx::new(0)).iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|v| v.get())).collect();
     assert_eq!(cell_pts.len(), 16);
 }
 
@@ -505,9 +519,7 @@ fn assert_class_params(f: &lattice::LatticeFixture) {
 }
 
 fn area_of_quads(m: &dyn MeshRead) -> f64 {
-    (0..m.cell_count())
-        .map(|c| m.cell_normal(CellIx::new(c)).map_or(f64::NAN, |n| 0.5 * n.norm()))
-        .sum()
+    (0..m.cell_count()).map(|c| m.cell_normal(CellIx::new(c)).map_or(f64::NAN, |n| 0.5 * n.norm())).sum()
 }
 
 #[test]
@@ -523,16 +535,18 @@ fn hex_lattice_is_classified_with_parameters() {
     for (i, e) in f.exact.iter().enumerate() {
         assert_eq!(f.mesh.point(i), Point3::new(e[0], e[1], e[2]));
     }
-    assert!(sm_testkit::topo::model_errors(&sm_testkit::topo::ModelFixture {
-        name: "lattice",
-        complex: f.topo.clone(),
-        model: f.model.clone(),
-        flat_paths: 0,
-        flat_entries: 0,
-        deck_faces: 0,
-        volume: 0.0
-    })
-    .is_empty());
+    assert!(
+        sm_testkit::topo::model_errors(&sm_testkit::topo::ModelFixture {
+            name: "lattice",
+            complex: f.topo.clone(),
+            model: f.model.clone(),
+            flat_paths: 0,
+            flat_entries: 0,
+            deck_faces: 0,
+            volume: 0.0
+        })
+        .is_empty()
+    );
     // The far corner is exact (no accumulated rounding).
     let last = f.mesh.point(f.mesh.vertex_count() - 1);
     assert_eq!((last.x, last.y, last.z), (1.5, 2.0, 2.5));
@@ -611,12 +625,15 @@ fn tube_quad_is_closed_across_the_seam() {
     // Outward-facing quads.
     for c in 0..m.cell_count() {
         let n = m.cell_normal(CellIx::new(c)).unwrap();
-        let ctr = (0..4).map(|k| m.point(m.cell_corners(CellIx::new(c)).unwrap()[k].get())).fold(Point3::new(0.0, 0.0, 0.0), |a, p| Point3::new(a.x + p.x, a.y + p.y, 0.0));
+        let ctr = (0..4)
+            .map(|k| m.point(m.cell_corners(CellIx::new(c)).unwrap()[k].get()))
+            .fold(Point3::new(0.0, 0.0, 0.0), |a, p| Point3::new(a.x + p.x, a.y + p.y, 0.0));
         assert!(n.x * ctr.x + n.y * ctr.y > 0.0);
     }
     assert_class_params(&f);
     mesh_valid(m).unwrap();
-    let count = |k: EntityKind| (0..m.vertex_count()).filter(|&i| m.classification(MeshEntityKind::Vertex, i as u32).entity.kind() == k).count();
+    let count =
+        |k: EntityKind| (0..m.vertex_count()).filter(|&i| m.classification(MeshEntityKind::Vertex, i as u32).entity.kind() == k).count();
     assert_eq!((count(EntityKind::TopoVertex), count(EntityKind::TopoEdge)), (2, 2 * (nt - 1) + (nz - 1)));
     assert!((f.h - (TAU * r / nt as f64).min(height / nz as f64)).abs() < 1e-15);
     assert!(lattice::tube_quad(2, 3, 1.0, 1.0).is_err());

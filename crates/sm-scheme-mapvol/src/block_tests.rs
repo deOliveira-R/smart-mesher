@@ -110,10 +110,13 @@ fn cells_of(p: &sm_scheme_api::Patch, pos: &BTreeMap<NodeKey, Point3>) -> BTreeS
         .iter()
         .map(|(shape, c)| {
             assert_eq!(shape, ElemShape::Cell(sm_mesh_api::CellShape::Hex));
-            let mut v: Vec<[i64; 3]> = c.iter().map(|l| {
-                let q = at(*l);
-                [(q.x * 1e9).round() as i64, (q.y * 1e9).round() as i64, (q.z * 1e9).round() as i64]
-            }).collect();
+            let mut v: Vec<[i64; 3]> = c
+                .iter()
+                .map(|l| {
+                    let q = at(*l);
+                    [(q.x * 1e9).round() as i64, (q.y * 1e9).round() as i64, (q.z * 1e9).round() as i64]
+                })
+                .collect();
             v.sort_unstable();
             v
         })
@@ -260,7 +263,8 @@ fn faces_that_do_not_close_a_hex_block_are_refused() {
     // Drop one interior column of the k = 0 face: its corners stay vertices, only the count differs.
     let g = &bad[4];
     let (ni, nj) = (g.ni, g.nj);
-    let nodes: Vec<NodeKey> = (0..nj).flat_map(|j| (0..ni).filter(|i| *i != 1).map(move |i| (i, j))).map(|(i, j)| g.at(i, j).expect("node")).collect();
+    let nodes: Vec<NodeKey> =
+        (0..nj).flat_map(|j| (0..ni).filter(|i| *i != 1).map(move |i| (i, j))).map(|(i, j)| g.at(i, j).expect("node")).collect();
     bad[4] = NodeGrid::new(ni - 1, nj, nodes);
     let refs: Vec<&NodeGrid> = bad.iter().collect();
     let e = assemble(owner, &refs, &point).expect_err("count mismatch");

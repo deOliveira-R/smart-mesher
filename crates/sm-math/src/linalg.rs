@@ -61,11 +61,7 @@ pub fn mat3_mul(a: &Mat3, b: &Mat3) -> Mat3 {
 
 /// Transpose.
 pub fn mat3_transpose(a: &Mat3) -> Mat3 {
-    [
-        [a[0][0], a[1][0], a[2][0]],
-        [a[0][1], a[1][1], a[2][1]],
-        [a[0][2], a[1][2], a[2][2]],
-    ]
+    [[a[0][0], a[1][0], a[2][0]], [a[0][1], a[1][1], a[2][1]], [a[0][2], a[1][2], a[2][2]]]
 }
 
 /// Matrix-vector product `a * v`.
@@ -89,8 +85,7 @@ pub fn mat3_frobenius(a: &Mat3) -> f64 {
 
 /// Determinant of a 3x3 matrix (plain floating point, not exact).
 pub fn det3(m: &Mat3) -> f64 {
-    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
 }
 
@@ -344,11 +339,7 @@ fn sym3_eigen_scaled(a: &Mat3) -> Result<SymEigen3, LinAlgError> {
                 continue;
             }
             let theta = (m[q][q] - m[p][p]) / (2.0 * apq);
-            let t = if theta.abs() > 1e150 {
-                0.5 / theta
-            } else {
-                theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt())
-            };
+            let t = if theta.abs() > 1e150 { 0.5 / theta } else { theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt()) };
             // `signum` of +0.0 is 1.0, which is what we want when theta == 0.
             let c = 1.0 / (t * t + 1.0).sqrt();
             let s = t * c;
@@ -381,10 +372,7 @@ fn sym3_eigen_scaled(a: &Mat3) -> Result<SymEigen3, LinAlgError> {
     let mut idx = [0usize, 1, 2];
     let vals = [m[0][0], m[1][1], m[2][2]];
     idx.sort_by(|&i, &j| vals[i].total_cmp(&vals[j]));
-    let mut out = SymEigen3 {
-        values: [vals[idx[0]], vals[idx[1]], vals[idx[2]]],
-        vectors: [[0.0; 3]; 3],
-    };
+    let mut out = SymEigen3 { values: [vals[idx[0]], vals[idx[1]], vals[idx[2]]], vectors: [[0.0; 3]; 3] };
     for (k, &src) in idx.iter().enumerate() {
         let col = [v[0][src], v[1][src], v[2][src]];
         let sg = canonical_sign(col);
@@ -409,11 +397,7 @@ pub struct Svd3 {
 impl Svd3 {
     /// `s_max / s_min`, or `+inf` for a singular matrix.
     pub fn condition(&self) -> f64 {
-        if self.s[2] == 0.0 {
-            f64::INFINITY
-        } else {
-            self.s[0] / self.s[2]
-        }
+        if self.s[2] == 0.0 { f64::INFINITY } else { self.s[0] / self.s[2] }
     }
 
     /// Rebuild `U diag(s) Vᵀ`.
@@ -500,18 +484,13 @@ fn svd3_scaled(a: &Mat3) -> Result<Svd3, LinAlgError> {
                 continue;
             }
             let zeta = (beta - alpha) / (2.0 * gamma);
-            let t = if zeta.abs() > 1e150 {
-                0.5 / zeta
-            } else {
-                zeta.signum() / (zeta.abs() + (1.0 + zeta * zeta).sqrt())
-            };
+            let t = if zeta.abs() > 1e150 { 0.5 / zeta } else { zeta.signum() / (zeta.abs() + (1.0 + zeta * zeta).sqrt()) };
             let c = 1.0 / (1.0 + t * t).sqrt();
             let s = c * t;
             // A rotation that cannot change the result would only flip the sign of a gamma
             // sitting at the rounding floor, forever. Treat it as not performed.
             // The column ratio matters: the smaller column moves by `|t|` times the larger one.
-            if c == 1.0 && t.abs() * ((alpha / beta).sqrt() + (beta / alpha).sqrt()) <= f64::EPSILON
-            {
+            if c == 1.0 && t.abs() * ((alpha / beta).sqrt() + (beta / alpha).sqrt()) <= f64::EPSILON {
                 continue;
             }
             rotated = true;
@@ -531,9 +510,7 @@ fn svd3_scaled(a: &Mat3) -> Result<Svd3, LinAlgError> {
     if !converged {
         return Err(LinAlgError::NoConvergence);
     }
-    let sig: [f64; 3] = core::array::from_fn(|k| {
-        (w[0][k] * w[0][k] + w[1][k] * w[1][k] + w[2][k] * w[2][k]).sqrt()
-    });
+    let sig: [f64; 3] = core::array::from_fn(|k| (w[0][k] * w[0][k] + w[1][k] * w[1][k] + w[2][k] * w[2][k]).sqrt());
     let mut idx = [0usize, 1, 2];
     idx.sort_by(|&i, &j| sig[j].total_cmp(&sig[i]));
     let smax = sig[idx[0]];
@@ -542,30 +519,16 @@ fn svd3_scaled(a: &Mat3) -> Result<Svd3, LinAlgError> {
     for (k, col) in cols.iter_mut().enumerate() {
         if live(k) {
             let s = sig[idx[k]];
-            *col = Some(Vector3::new(
-                w[0][idx[k]] / s,
-                w[1][idx[k]] / s,
-                w[2][idx[k]] / s,
-            ));
+            *col = Some(Vector3::new(w[0][idx[k]] / s, w[1][idx[k]] / s, w[2][idx[k]] / s));
         }
     }
     // Complete missing left vectors (only trailing ones can be missing).
     let rank = cols.iter().take_while(|c| c.is_some()).count();
     match rank {
-        0 => {
-            cols = [
-                Some(Vector3::new(1.0, 0.0, 0.0)),
-                Some(Vector3::new(0.0, 1.0, 0.0)),
-                Some(Vector3::new(0.0, 0.0, 1.0)),
-            ]
-        }
+        0 => cols = [Some(Vector3::new(1.0, 0.0, 0.0)), Some(Vector3::new(0.0, 1.0, 0.0)), Some(Vector3::new(0.0, 0.0, 1.0))],
         1 => {
             let u1 = cols[0].unwrap_or_default();
-            let axes = [
-                Vector3::new(1.0, 0.0, 0.0),
-                Vector3::new(0.0, 1.0, 0.0),
-                Vector3::new(0.0, 0.0, 1.0),
-            ];
+            let axes = [Vector3::new(1.0, 0.0, 0.0), Vector3::new(0.0, 1.0, 0.0), Vector3::new(0.0, 0.0, 1.0)];
             let mut best = 0;
             for i in 1..3 {
                 if [u1.x, u1.y, u1.z][i].abs() < [u1.x, u1.y, u1.z][best].abs() {
@@ -582,11 +545,7 @@ fn svd3_scaled(a: &Mat3) -> Result<Svd3, LinAlgError> {
         }
         _ => {}
     }
-    let mut out = Svd3 {
-        u: [[0.0; 3]; 3],
-        s: [sig[idx[0]], sig[idx[1]], sig[idx[2]]],
-        v: [[0.0; 3]; 3],
-    };
+    let mut out = Svd3 { u: [[0.0; 3]; 3], s: [sig[idx[0]], sig[idx[1]], sig[idx[2]]], v: [[0.0; 3]; 3] };
     for k in 0..3 {
         let c = cols[k].unwrap_or_default();
         let (cx, cy, cz) = (c.x, c.y, c.z);

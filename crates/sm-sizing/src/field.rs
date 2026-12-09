@@ -18,6 +18,7 @@
 
 use serde_json::Value;
 use sm_core::{Point3, Vector3};
+use sm_fmath::FMath;
 use sm_scheme_api::{SchemeError, SchemeName, SizeField, SizingSpec};
 
 /// Build the size field of a sizing spec (`None` for no field). `Constant` goes through
@@ -27,10 +28,7 @@ pub fn size_field(spec: &SizingSpec) -> Result<Option<Box<dyn SizeField>>, Schem
     match spec {
         SizingSpec::Constant { .. } => sm_scheme_api::sizing::field_for(Some(spec)),
         SizingSpec::Function { name, params } => {
-            let bad = |reason: String| SchemeError::BadParams {
-                scheme: SchemeName(format!("size_field:{name}")),
-                reason,
-            };
+            let bad = |reason: String| SchemeError::BadParams { scheme: SchemeName(format!("size_field:{name}")), reason };
             let field: Box<dyn SizeField> = match name.as_str() {
                 "linear" => Box::new(Interp::new(&params.0, false).map_err(bad)?),
                 "geometric" => Box::new(Interp::new(&params.0, true).map_err(bad)?),
@@ -41,18 +39,12 @@ pub fn size_field(spec: &SizingSpec) -> Result<Option<Box<dyn SizeField>>, Schem
         }
         // `SizingSpec` is non-exhaustive: a variant added later is reported, never ignored.
         #[allow(unreachable_patterns)]
-        _ => Err(SchemeError::BadParams {
-            scheme: SchemeName("size_field".into()),
-            reason: "unsupported sizing spec".into(),
-        }),
+        _ => Err(SchemeError::BadParams { scheme: SchemeName("size_field".into()), reason: "unsupported sizing spec".into() }),
     }
 }
 
 pub(crate) fn num(p: &Value, key: &str) -> Result<f64, String> {
-    p.get(key)
-        .and_then(Value::as_f64)
-        .filter(|x| x.is_finite())
-        .ok_or_else(|| format!("`{key}` must be a finite number"))
+    p.get(key).and_then(Value::as_f64).filter(|x| x.is_finite()).ok_or_else(|| format!("`{key}` must be a finite number"))
 }
 
 pub(crate) fn pos(p: &Value, key: &str) -> Result<f64, String> {
@@ -61,11 +53,7 @@ pub(crate) fn pos(p: &Value, key: &str) -> Result<f64, String> {
 }
 
 fn point(p: &Value, key: &str) -> Result<Point3, String> {
-    let a = p
-        .get(key)
-        .and_then(Value::as_array)
-        .filter(|a| a.len() == 3)
-        .ok_or_else(|| format!("`{key}` must be [x, y, z]"))?;
+    let a = p.get(key).and_then(Value::as_array).filter(|a| a.len() == 3).ok_or_else(|| format!("`{key}` must be [x, y, z]"))?;
     let c: Vec<f64> = a.iter().filter_map(Value::as_f64).filter(|x| x.is_finite()).collect();
     if c.len() == 3 { Ok(Point3::new(c[0], c[1], c[2])) } else { Err(format!("`{key}` must be [x, y, z] of finite numbers")) }
 }
@@ -96,7 +84,7 @@ impl Interp {
 impl SizeField for Interp {
     fn size(&self, p: Point3) -> f64 {
         let t = ((p - self.p0).dot(self.d) * self.inv_len2).clamp(0.0, 1.0);
-        if self.geometric { self.h0 * (self.h1 / self.h0).powf(t) } else { self.h0 + (self.h1 - self.h0) * t }
+        if self.geometric { self.h0 * (self.h1 / self.h0).fm_powf(t) } else { self.h0 + (self.h1 - self.h0) * t }
     }
 }
 

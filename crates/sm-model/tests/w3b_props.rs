@@ -112,7 +112,12 @@ fn overflowing_sizes_are_invalid_and_leave_the_state_alone() {
         Box::new(CreatePrism { height: m, sides: 4, radius: 1.0, minor: None, center: None }),
         Box::new(CreatePyramid { height: 1.0, sides: 4, radius: 1.0, top: Some(m), minor: Some(m), center: None }),
         Box::new(CreateTorus { major: m, minor: 1.0, center: Some([m, 0.0, 0.0]) }),
-        Box::new(CreateSpherePart { radius: m, inner: None, octants: Some(Octants { x: Some(HalfSpace::Positive), y: None, z: None }), center: None }),
+        Box::new(CreateSpherePart {
+            radius: m,
+            inner: None,
+            octants: Some(Octants { x: Some(HalfSpace::Positive), y: None, z: None }),
+            center: None,
+        }),
         Box::new(CreateSpherePart { radius: 1.0, inner: Some(1e-300), octants: None, center: None }),
     ];
     for op in &ops {

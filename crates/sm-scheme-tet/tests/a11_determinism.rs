@@ -24,7 +24,8 @@ pub fn mesh_hash(m: &TetMesh) -> u64 {
     h.write(&(m.stats.flips as u64).to_le_bytes());
     h.write(&(m.stats.smooth_passes as u64).to_le_bytes());
     h.write(&(m.stats.unrefinable as u64).to_le_bytes());
-    for x in [m.stats.min_dihedral_deg, m.stats.max_dihedral_deg, m.stats.max_radius_edge, m.stats.min_mean_ratio, m.stats.mean_mean_ratio] {
+    for x in [m.stats.min_dihedral_deg, m.stats.max_dihedral_deg, m.stats.max_radius_edge, m.stats.min_mean_ratio, m.stats.mean_mean_ratio]
+    {
         h.write(&x.to_bits().to_le_bytes());
     }
     h.finish()

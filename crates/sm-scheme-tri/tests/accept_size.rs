@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use sm_core::Point3;
 use sm_mesh_api::{MeshRead, validate};
-use sm_scheme_api::{SizeField, Sequential, SymMat3};
+use sm_scheme_api::{Sequential, SizeField, SymMat3};
 use sm_testkit::loops2d;
 use sm_testkit::topo::planar_face;
 
@@ -36,8 +36,7 @@ fn acc7_graded_size_field_counts_and_edge_lengths() {
     let fx = planar_face(&loops2d::square(), 0.0).unwrap();
     let reg = registry();
     // Counts come from the size field through the driver (geom::edge_size_goal).
-    let out = mesh_faces_params(&reg, &fx.complex, &[fx.face], &[], serde_json::json!({}), &Sequential, Some(&Graded))
-        .expect("mesh");
+    let out = mesh_faces_params(&reg, &fx.complex, &[fx.face], &[], serde_json::json!({}), &Sequential, Some(&Graded)).expect("mesh");
     let m = &out.finished.mesh;
     assert!(validate(m).is_empty());
     let n = m.cell_count() as f64;
@@ -70,8 +69,7 @@ fn acc7_anisotropic_metric_stretches_edges_four_to_one() {
     let counts = vec![(e[0], 5u32), (e[1], 20), (e[2], 5), (e[3], 20)];
     let reg = registry();
     let f = Stretched(0.05);
-    let out = mesh_faces_params(&reg, &fx.complex, &[fx.face], &counts, serde_json::json!({}), &Sequential, Some(&f))
-        .expect("mesh");
+    let out = mesh_faces_params(&reg, &fx.complex, &[fx.face], &counts, serde_json::json!({}), &Sequential, Some(&f)).expect("mesh");
     let m = &out.finished.mesh;
     assert!(validate(m).is_empty());
     let (mut sx, mut sy, mut n) = (0.0, 0.0, 0.0);

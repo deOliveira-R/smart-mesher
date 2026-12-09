@@ -8,7 +8,10 @@
 //! `implicit(id)` is `Some`.
 
 use crate::implicit::ImplicitSurface;
-use crate::{Circle, Cone, Frame, Cylinder, Ellipse, GeomError, ImplicitDef, Line, NurbsCurve, NurbsSurface, ParametricCurve, ParametricSurface, Plane, Sphere, Torus};
+use crate::{
+    Circle, Cone, Cylinder, Ellipse, Frame, GeomError, ImplicitDef, Line, NurbsCurve, NurbsSurface, ParametricCurve, ParametricSurface,
+    Plane, Sphere, Torus,
+};
 use sm_core::{EntityId, EntityKind};
 
 /// Serializable description of a curve.
@@ -315,12 +318,24 @@ impl SurfaceDef {
         match self {
             Self::Cylinder(c) if !finite_pos(c.radius) => Err(GeomError::Invalid("cylinder radius")),
             Self::Sphere(s) if !finite_pos(s.radius) => Err(GeomError::Invalid("sphere radius")),
-            Self::Cone(c) if !(c.radius.is_finite() && c.radius >= 0.0 && c.half_angle > 0.0 && c.half_angle < core::f64::consts::FRAC_PI_2) => Err(GeomError::Invalid("cone")),
-            Self::Torus(t) if !(finite_pos(t.minor) && t.major > t.minor && t.major.is_finite()) => Err(GeomError::Invalid("torus must satisfy major > minor > 0")),
+            Self::Cone(c)
+                if !(c.radius.is_finite() && c.radius >= 0.0 && c.half_angle > 0.0 && c.half_angle < core::f64::consts::FRAC_PI_2) =>
+            {
+                Err(GeomError::Invalid("cone"))
+            }
+            Self::Torus(t) if !(finite_pos(t.minor) && t.major > t.minor && t.major.is_finite()) => {
+                Err(GeomError::Invalid("torus must satisfy major > minor > 0"))
+            }
             Self::Nurbs(n) => n.validate(),
-            Self::Implicit(ImplicitDef::Quadric(q)) if q.coeffs.iter().any(|c| !c.is_finite()) => Err(GeomError::Invalid("quadric coefficients")),
+            Self::Implicit(ImplicitDef::Quadric(q)) if q.coeffs.iter().any(|c| !c.is_finite()) => {
+                Err(GeomError::Invalid("quadric coefficients"))
+            }
             Self::EllipticCylinder(c) if !(finite_pos(c.a) && finite_pos(c.b)) => Err(GeomError::Invalid("elliptic cylinder semi-axes")),
-            Self::EllipticCone(c) if !(finite_pos(c.a) && finite_pos(c.b) && c.half_angle > 0.0 && c.half_angle < core::f64::consts::FRAC_PI_2) => Err(GeomError::Invalid("elliptic cone")),
+            Self::EllipticCone(c)
+                if !(finite_pos(c.a) && finite_pos(c.b) && c.half_angle > 0.0 && c.half_angle < core::f64::consts::FRAC_PI_2) =>
+            {
+                Err(GeomError::Invalid("elliptic cone"))
+            }
             _ => Ok(()),
         }
     }
@@ -566,10 +581,22 @@ mod tests {
         let c = s.add_curve(CurveDef::Line(Line::new(Point3::default(), Vector3::new(1.0, 0.0, 0.0)).unwrap())).unwrap();
         assert!(s.curve(c).is_some());
         assert!(s.add_curve(CurveDef::Circle(Circle { frame: Frame::at(Point3::default()), radius: -1.0 })).is_err());
-        let n = NurbsCurve { degree: 1, knots: vec![0.0, 0.0, 1.0, 1.0], control: vec![Point3::default(), Point3::new(1.0, 0.0, 0.0)], weights: None, periodic: false };
+        let n = NurbsCurve {
+            degree: 1,
+            knots: vec![0.0, 0.0, 1.0, 1.0],
+            control: vec![Point3::default(), Point3::new(1.0, 0.0, 0.0)],
+            weights: None,
+            periodic: false,
+        };
         let nc = s.add_curve(CurveDef::Nurbs(n)).unwrap();
         assert!((s.curve(nc).unwrap().eval(0.5) - Point3::new(0.5, 0.0, 0.0)).norm() < 1e-14, "NURBS is evaluable through the store");
-        let bad = NurbsCurve { degree: 1, knots: vec![0.0, 1.0], control: vec![Point3::default(), Point3::default()], weights: None, periodic: false };
+        let bad = NurbsCurve {
+            degree: 1,
+            knots: vec![0.0, 1.0],
+            control: vec![Point3::default(), Point3::default()],
+            weights: None,
+            periodic: false,
+        };
         assert!(s.add_curve(CurveDef::Nurbs(bad)).is_err());
         // Replace and truncate.
         let old = s.replace_curve(c, CurveDef::Line(Line::new(Point3::default(), Vector3::new(0.0, 1.0, 0.0)).unwrap())).unwrap();

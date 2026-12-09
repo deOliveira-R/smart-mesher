@@ -9,9 +9,7 @@
 use crate::classify::{ClassSet, Classification};
 use crate::geometry::{cell_volume_centroid, face_geometry};
 use crate::highorder::{face_node_count, node_count};
-use crate::index::{
-    CellIx, EdgeIx, FaceIx, FaceKind, MeshDim, MeshEntity, MeshEntityKind, Side, VertexIx,
-};
+use crate::index::{CellIx, EdgeIx, FaceIx, FaceKind, MeshDim, MeshEntity, MeshEntityKind, Side, VertexIx};
 use crate::read::MeshRead;
 use crate::sets::{SetMembers, TagValues};
 use crate::shape::{CellShape, LoopRelation, derive_corners, loop_relation, polygon_cycle};
@@ -143,11 +141,7 @@ pub struct Violation {
 impl Violation {
     /// A finding with `code`, the offending `entity` (if one can be named) and a `detail` text.
     pub fn new(code: ViolationCode, entity: Option<MeshEntity>, detail: impl Into<String>) -> Self {
-        Self {
-            code,
-            entity,
-            detail: detail.into(),
-        }
+        Self { code, entity, detail: detail.into() }
     }
 }
 
@@ -181,20 +175,12 @@ impl Sink {
 pub fn validate(m: &dyn MeshRead) -> Vec<Violation> {
     let mut s = Sink(Vec::new());
     let dim = m.dim();
-    let (nv, nf, nc) = (
-        m.count(MeshEntityKind::Vertex),
-        m.count(MeshEntityKind::Face),
-        m.count(MeshEntityKind::Cell),
-    );
+    let (nv, nf, nc) = (m.count(MeshEntityKind::Vertex), m.count(MeshEntityKind::Face), m.count(MeshEntityKind::Cell));
     let ne = m.count(MeshEntityKind::Edge);
     let co = m.coords();
     let np = co.len();
     if co.y.len() != np || co.z.len() != np || np < nv {
-        s.add(
-            ViolationCode::IndexRange,
-            None,
-            "coordinate arrays have inconsistent lengths or fewer points than vertices",
-        );
+        s.add(ViolationCode::IndexRange, None, "coordinate arrays have inconsistent lengths or fewer points than vertices");
         return s.0;
     }
     let cols = m.columns();
@@ -203,21 +189,12 @@ pub fn validate(m: &dyn MeshRead) -> Vec<Violation> {
         || cols.face_right.len() != nf
         || cols.cell_face_offsets.len() != nc + 1
     {
-        s.add(
-            ViolationCode::IndexRange,
-            None,
-            "topology column sizes disagree with the entity counts",
-        );
+        s.add(ViolationCode::IndexRange, None, "topology column sizes disagree with the entity counts");
         return s.0;
     }
 
     // ids
-    for (k, n) in [
-        (MeshEntityKind::Vertex, nv),
-        (MeshEntityKind::Edge, ne),
-        (MeshEntityKind::Face, nf),
-        (MeshEntityKind::Cell, nc),
-    ] {
+    for (k, n) in [(MeshEntityKind::Vertex, nv), (MeshEntityKind::Edge, ne), (MeshEntityKind::Face, nf), (MeshEntityKind::Cell, nc)] {
         let want = match k {
             MeshEntityKind::Vertex => EntityKind::MeshVertex,
             MeshEntityKind::Edge => EntityKind::MeshEdge,
@@ -226,10 +203,7 @@ pub fn validate(m: &dyn MeshRead) -> Vec<Violation> {
         };
         for i in 0..n {
             let id = m.id(k, i as u32);
-            if id.kind() != want
-                || (i > 0 && m.id(k, i as u32 - 1) >= id)
-                || m.index_of(id) != Some(i as u32)
-            {
+            if id.kind() != want || (i > 0 && m.id(k, i as u32 - 1) >= id) || m.index_of(id) != Some(i as u32) {
                 s.add(
                     ViolationCode::IdsOrder,
                     Some(MeshEntity::from_parts(k, i as u32)),
@@ -252,8 +226,7 @@ pub fn validate(m: &dyn MeshRead) -> Vec<Violation> {
         let mut sorted = l.to_vec();
         sorted.sort_unstable();
         sorted.dedup();
-        if !dim.facet_len_ok(l.len()) || sorted.len() != l.len() || l.iter().any(|v| v.get() >= nv)
-        {
+        if !dim.facet_len_ok(l.len()) || sorted.len() != l.len() || l.iter().any(|v| v.get() >= nv) {
             s.add(
                 ViolationCode::LoopInvalid,
                 e,
@@ -263,11 +236,7 @@ pub fn validate(m: &dyn MeshRead) -> Vec<Violation> {
             continue;
         }
         if dim == MeshDim::Three && l[0] != sorted[0] {
-            s.add(
-                ViolationCode::LoopNotCanonical,
-                e,
-                "loop does not start at its smallest vertex",
-            );
+            s.add(ViolationCode::LoopNotCanonical, e, "loop does not start at its smallest vertex");
         }
         let (left, right, kind) = (m.face_left(fi), m.face_right(fi), m.face_kind(fi));
         if left.get() >= nc || right.is_some_and(|r| r.get() >= nc) {
@@ -276,22 +245,11 @@ pub fn validate(m: &dyn MeshRead) -> Vec<Violation> {
             continue;
         }
         match (kind, right) {
-            (FaceKind::Interior, None) => s.add(
-                ViolationCode::FaceLeftRight,
-                e,
-                "Interior face has no right cell",
-            ),
-            (FaceKind::Interior, Some(r)) if left >= r => s.add(
-                ViolationCode::FaceLeftRight,
-                e,
-                "left cell is not lower than right",
-            ),
-            (FaceKind::Boundary | FaceKind::NonConformal | FaceKind::PartitionCut, Some(_)) => s
-                .add(
-                    ViolationCode::FaceLeftRight,
-                    e,
-                    format!("{kind:?} face must have exactly one cell"),
-                ),
+            (FaceKind::Interior, None) => s.add(ViolationCode::FaceLeftRight, e, "Interior face has no right cell"),
+            (FaceKind::Interior, Some(r)) if left >= r => s.add(ViolationCode::FaceLeftRight, e, "left cell is not lower than right"),
+            (FaceKind::Boundary | FaceKind::NonConformal | FaceKind::PartitionCut, Some(_)) => {
+                s.add(ViolationCode::FaceLeftRight, e, format!("{kind:?} face must have exactly one cell"))
+            }
             _ => {}
         }
     }
@@ -300,19 +258,9 @@ pub fn validate(m: &dyn MeshRead) -> Vec<Violation> {
             continue;
         }
         let (a, b) = (FaceIx::new(f - 1), FaceIx::new(f));
-        let key = |x: FaceIx| {
-            (
-                m.face_left(x),
-                m.face_right(x).map_or(u32::MAX, |c| c.0),
-                m.face_vertices(x),
-            )
-        };
+        let key = |x: FaceIx| (m.face_left(x), m.face_right(x).map_or(u32::MAX, |c| c.0), m.face_vertices(x));
         if key(a) >= key(b) {
-            s.add(
-                ViolationCode::FaceOrder,
-                Some(MeshEntity::Face(b)),
-                "faces are not strictly ascending by (left, right, loop)",
-            );
+            s.add(ViolationCode::FaceOrder, Some(MeshEntity::Face(b)), "faces are not strictly ascending by (left, right, loop)");
         }
     }
 
@@ -325,26 +273,14 @@ pub fn validate(m: &dyn MeshRead) -> Vec<Violation> {
         for &sf in m.cell_faces(ci) {
             let face = sf.face();
             if face.get() >= nf || prev.is_some_and(|p| p >= face) {
-                s.add(
-                    ViolationCode::CellFacesOrder,
-                    Some(MeshEntity::Cell(ci)),
-                    "faces out of range, repeated or not ascending",
-                );
+                s.add(ViolationCode::CellFacesOrder, Some(MeshEntity::Cell(ci)), "faces out of range, repeated or not ascending");
                 cell_ok[c] = false;
                 break;
             }
             prev = Some(face);
-            let expect = if m.face_left(face) == ci {
-                Side::Left
-            } else {
-                Side::Right
-            };
+            let expect = if m.face_left(face) == ci { Side::Left } else { Side::Right };
             if sf.side() != expect {
-                s.add(
-                    ViolationCode::CellSide,
-                    Some(MeshEntity::Cell(ci)),
-                    format!("sign for face {face:?} disagrees with face_left"),
-                );
+                s.add(ViolationCode::CellSide, Some(MeshEntity::Cell(ci)), format!("sign for face {face:?} disagrees with face_left"));
             }
             seen[face.get()].push((ci, sf.side()));
         }
@@ -354,25 +290,16 @@ pub fn validate(m: &dyn MeshRead) -> Vec<Violation> {
             continue;
         }
         let fi = FaceIx::new(f);
-        let expect: Vec<(CellIx, Side)> = std::iter::once((m.face_left(fi), Side::Left))
-            .chain(m.face_right(fi).map(|c| (c, Side::Right)))
-            .collect();
+        let expect: Vec<(CellIx, Side)> =
+            std::iter::once((m.face_left(fi), Side::Left)).chain(m.face_right(fi).map(|c| (c, Side::Right))).collect();
         if *got != expect {
-            s.add(
-                ViolationCode::Incidence,
-                Some(MeshEntity::Face(fi)),
-                "cell incidence does not match cell_faces",
-            );
+            s.add(ViolationCode::Incidence, Some(MeshEntity::Face(fi)), "cell incidence does not match cell_faces");
         }
     }
 
     // per cell: closedness, shape, corners, high order
     for c in 0..nc {
-        if !cell_ok[c]
-            || m.cell_faces(CellIx::new(c))
-                .iter()
-                .any(|sf| !loops_ok[sf.face().get()])
-        {
+        if !cell_ok[c] || m.cell_faces(CellIx::new(c)).iter().any(|sf| !loops_ok[sf.face().get()]) {
             continue;
         }
         validate_cell(m, CellIx::new(c), np, &mut s);
@@ -396,23 +323,11 @@ pub fn validate(m: &dyn MeshRead) -> Vec<Violation> {
             && g.cell_volume.len() == nc
             && g.cell_centroid.len() == nc;
         if !ok {
-            s.add(
-                ViolationCode::Cache,
-                None,
-                "geometry cache rule or sizes do not match the mesh",
-            );
+            s.add(ViolationCode::Cache, None, "geometry cache rule or sizes do not match the mesh");
         } else if g.connectivity_hash != connectivity_hash(m) {
-            s.add(
-                ViolationCode::Cache,
-                None,
-                "geometry cache was computed for different connectivity",
-            );
+            s.add(ViolationCode::Cache, None, "geometry cache was computed for different connectivity");
         } else if g.coordinate_hash != coordinate_hash(m) {
-            s.add(
-                ViolationCode::Cache,
-                None,
-                "geometry cache was computed for different coordinates",
-            );
+            s.add(ViolationCode::Cache, None, "geometry cache was computed for different coordinates");
         }
     }
     let _ = ne;
@@ -469,11 +384,7 @@ pub fn validate_classification_with(m: &dyn MeshRead, loops_ok: &[bool]) -> Vec<
     if loops_ok.len() != m.count(MeshEntityKind::Face) {
         return s.0;
     }
-    let (nv, nf, nc) = (
-        m.count(MeshEntityKind::Vertex),
-        m.count(MeshEntityKind::Face),
-        m.count(MeshEntityKind::Cell),
-    );
+    let (nv, nf, nc) = (m.count(MeshEntityKind::Vertex), m.count(MeshEntityKind::Face), m.count(MeshEntityKind::Cell));
     classification_rules(m, nv, nf, nc, loops_ok, &mut s);
     lineage_rules(m, nc, &mut s);
     s.0
@@ -499,11 +410,7 @@ pub fn validate_records_with(m: &dyn MeshRead, loops_ok: &[bool]) -> Vec<Violati
     if loops_ok.len() != m.count(MeshEntityKind::Face) {
         return s.0;
     }
-    let (nv, nf, nc) = (
-        m.count(MeshEntityKind::Vertex),
-        m.count(MeshEntityKind::Face),
-        m.count(MeshEntityKind::Cell),
-    );
+    let (nv, nf, nc) = (m.count(MeshEntityKind::Vertex), m.count(MeshEntityKind::Face), m.count(MeshEntityKind::Cell));
     let np = m.coords().len();
     for c in 0..nc {
         validate_high_order(m, CellIx::new(c), np, &mut s);
@@ -523,44 +430,24 @@ fn validate_cell_2d(m: &dyn MeshRead, ci: CellIx, s: &mut Sink) {
         .iter()
         .filter_map(|sf| {
             let l = m.face_vertices(sf.face());
-            (l.len() == 2).then(|| {
-                if sf.side() == Side::Left {
-                    [l[0], l[1]]
-                } else {
-                    [l[1], l[0]]
-                }
-            })
+            (l.len() == 2).then(|| if sf.side() == Side::Left { [l[0], l[1]] } else { [l[1], l[0]] })
         })
         .collect();
     let refs: Vec<&[VertexIx]> = directed.iter().map(|d| d.as_slice()).collect();
     let Some(cyc) = polygon_cycle(&refs) else {
-        s.add(
-            ViolationCode::Closedness,
-            e,
-            "directed facets do not chain into one closed cycle",
-        );
+        s.add(ViolationCode::Closedness, e, "directed facets do not chain into one closed cycle");
         return;
     };
     let detected = CellShape::detect(cyc.len(), &vec![2; faces.len()]);
     let shape = m.cell_shape(ci);
     if shape != detected {
-        s.add(
-            ViolationCode::ShapeTag,
-            e,
-            format!("tag {shape:?} but topology is {detected:?}"),
-        );
+        s.add(ViolationCode::ShapeTag, e, format!("tag {shape:?} but topology is {detected:?}"));
     }
     match m.cell_corners(ci) {
-        None => s.add(
-            ViolationCode::Corners,
-            e,
-            "a dimension-2 cell must carry its vertex cycle as corners",
-        ),
-        Some(ov) if loop_relation(ov, &cyc) != Some(LoopRelation::Same) => s.add(
-            ViolationCode::Corners,
-            e,
-            "corners are not the cell's vertex cycle in boundary order",
-        ),
+        None => s.add(ViolationCode::Corners, e, "a dimension-2 cell must carry its vertex cycle as corners"),
+        Some(ov) if loop_relation(ov, &cyc) != Some(LoopRelation::Same) => {
+            s.add(ViolationCode::Corners, e, "corners are not the cell's vertex cycle in boundary order")
+        }
         Some(_) => {}
     }
 }
@@ -581,30 +468,18 @@ fn validate_cell(m: &dyn MeshRead, ci: CellIx, np: usize, s: &mut Sink) {
         let n = l.len();
         for i in 0..n {
             let (a, b) = (l[i], l[(i + 1) % n]);
-            dir.push(if sf.side() == Side::Left {
-                (a.0, b.0)
-            } else {
-                (b.0, a.0)
-            });
+            dir.push(if sf.side() == Side::Left { (a.0, b.0) } else { (b.0, a.0) });
         }
         verts.extend_from_slice(l);
     }
     dir.sort_unstable();
-    let closed = dir.windows(2).all(|w| w[0] != w[1])
-        && dir.iter().all(|&(a, b)| dir.binary_search(&(b, a)).is_ok());
+    let closed = dir.windows(2).all(|w| w[0] != w[1]) && dir.iter().all(|&(a, b)| dir.binary_search(&(b, a)).is_ok());
     if !closed {
-        s.add(
-            ViolationCode::Closedness,
-            e,
-            "directed loop edges do not cancel: not a closed oriented surface",
-        );
+        s.add(ViolationCode::Closedness, e, "directed loop edges do not cancel: not a closed oriented surface");
     }
     verts.sort_unstable();
     verts.dedup();
-    let sizes: Vec<usize> = faces
-        .iter()
-        .map(|sf| m.face_vertices(sf.face()).len())
-        .collect();
+    let sizes: Vec<usize> = faces.iter().map(|sf| m.face_vertices(sf.face()).len()).collect();
     let detected = CellShape::detect(verts.len(), &sizes);
     let shape = m.cell_shape(ci);
     let corners = m.cell_corners(ci);
@@ -615,66 +490,32 @@ fn validate_cell(m: &dyn MeshRead, ci: CellIx, np: usize, s: &mut Sink) {
                     .iter()
                     .map(|sf| {
                         let l = m.face_vertices(sf.face());
-                        if sf.side() == Side::Left {
-                            l.to_vec()
-                        } else {
-                            l.iter().rev().copied().collect()
-                        }
+                        if sf.side() == Side::Left { l.to_vec() } else { l.iter().rev().copied().collect() }
                     })
                     .collect();
                 let refs: Vec<&[VertexIx]> = loops.iter().map(Vec::as_slice).collect();
                 if derive_corners(detected, &refs).is_some() {
-                    s.add(
-                        ViolationCode::ShapeTag,
-                        e,
-                        format!("tagged Polyhedron but the topology is a {detected:?}"),
-                    );
+                    s.add(ViolationCode::ShapeTag, e, format!("tagged Polyhedron but the topology is a {detected:?}"));
                 }
             }
         }
-        (CellShape::Polyhedron, Some(_)) => s.add(
-            ViolationCode::Corners,
-            e,
-            "a polyhedron cannot carry template corners",
-        ),
-        (_, None) => s.add(
-            ViolationCode::Corners,
-            e,
-            format!("{shape:?} cell has no corner list"),
-        ),
+        (CellShape::Polyhedron, Some(_)) => s.add(ViolationCode::Corners, e, "a polyhedron cannot carry template corners"),
+        (_, None) => s.add(ViolationCode::Corners, e, format!("{shape:?} cell has no corner list")),
         (sh, Some(ov)) => {
             if sh != detected {
-                s.add(
-                    ViolationCode::ShapeTag,
-                    e,
-                    format!("tag {sh:?} but topology is {detected:?}"),
-                );
+                s.add(ViolationCode::ShapeTag, e, format!("tag {sh:?} but topology is {detected:?}"));
             }
-            if sh.vertex_count() != Some(ov.len())
-                || ov.iter().any(|v| verts.binary_search(v).is_err())
-            {
-                s.add(
-                    ViolationCode::Corners,
-                    e,
-                    "corner list does not fit the shape or names foreign vertices",
-                );
+            if sh.vertex_count() != Some(ov.len()) || ov.iter().any(|v| verts.binary_search(v).is_err()) {
+                s.add(ViolationCode::Corners, e, "corner list does not fit the shape or names foreign vertices");
             } else {
                 for lf in sh.local_faces() {
                     let want: Vec<VertexIx> = lf.iter().map(|&i| ov[i as usize]).collect();
                     let ok = faces.iter().any(|sf| {
                         loop_relation(&want, m.face_vertices(sf.face()))
-                            == Some(if sf.side() == Side::Left {
-                                LoopRelation::Same
-                            } else {
-                                LoopRelation::Reversed
-                            })
+                            == Some(if sf.side() == Side::Left { LoopRelation::Same } else { LoopRelation::Reversed })
                     });
                     if !ok {
-                        s.add(
-                            ViolationCode::Corners,
-                            e,
-                            format!("template face {lf:?} not found with outward orientation"),
-                        );
+                        s.add(ViolationCode::Corners, e, format!("template face {lf:?} not found with outward orientation"));
                     }
                 }
             }
@@ -689,33 +530,19 @@ fn validate_high_order(m: &dyn MeshRead, ci: CellIx, np: usize, s: &mut Sink) {
     let corners = m.cell_corners(ci);
     if let Some(h) = m.high_order_cell(ci) {
         match (corners, node_count(shape, h.degree, h.basis)) {
-            _ if shape.is_general() => s.add(
-                ViolationCode::HighOrder,
-                e,
-                "polyhedra and polygons cannot carry a high-order record (use face curves)",
-            ),
-            (_, _) if h.degree < 2 => {
-                s.add(ViolationCode::HighOrder, e, "stored degree must be >= 2")
+            _ if shape.is_general() => {
+                s.add(ViolationCode::HighOrder, e, "polyhedra and polygons cannot carry a high-order record (use face curves)")
             }
-            (_, None) => s.add(
-                ViolationCode::HighOrder,
-                e,
-                "unsupported (shape, degree, basis)",
-            ),
-            (_, Some(n)) if n != h.nodes.len() => s.add(
-                ViolationCode::HighOrder,
-                e,
-                format!("expected {n} nodes, found {}", h.nodes.len()),
-            ),
+            (_, _) if h.degree < 2 => s.add(ViolationCode::HighOrder, e, "stored degree must be >= 2"),
+            (_, None) => s.add(ViolationCode::HighOrder, e, "unsupported (shape, degree, basis)"),
+            (_, Some(n)) if n != h.nodes.len() => {
+                s.add(ViolationCode::HighOrder, e, format!("expected {n} nodes, found {}", h.nodes.len()))
+            }
             (Some(ov), Some(_)) => {
                 if h.nodes.iter().any(|p| p.get() >= np) {
                     s.add(ViolationCode::HighOrder, e, "node out of range");
                 } else if h.nodes.iter().zip(ov).any(|(p, v)| p.get() != v.get()) {
-                    s.add(
-                        ViolationCode::HighOrder,
-                        e,
-                        "first nodes must equal the cell corners",
-                    );
+                    s.add(ViolationCode::HighOrder, e, "first nodes must equal the cell corners");
                 }
             }
             (None, Some(_)) => s.add(ViolationCode::HighOrder, e, "cell has no corners"),
@@ -734,19 +561,11 @@ fn face_curve_rules(m: &dyn MeshRead, np: usize, loops_ok: &[bool], s: &mut Sink
             let l = m.face_vertices(fi);
             let e = Some(MeshEntity::Face(fi));
             if face_node_count(l.len(), fc.degree, fc.basis) != Some(fc.nodes.len()) {
-                s.add(
-                    ViolationCode::FaceCurve,
-                    e,
-                    "node count does not match (loop length, degree, basis)",
-                );
+                s.add(ViolationCode::FaceCurve, e, "node count does not match (loop length, degree, basis)");
             } else if fc.nodes.iter().any(|n| n.get() >= np) {
                 s.add(ViolationCode::FaceCurve, e, "node out of range");
             } else if fc.nodes.iter().zip(l).any(|(n, v)| n.get() != v.get()) {
-                s.add(
-                    ViolationCode::FaceCurve,
-                    e,
-                    "curve nodes must start with the loop vertices in loop order",
-                );
+                s.add(ViolationCode::FaceCurve, e, "curve nodes must start with the loop vertices in loop order");
             }
         }
     }
@@ -759,17 +578,9 @@ fn lineage_rules(m: &dyn MeshRead, nc: usize, s: &mut Sink) {
         if let Some(p) = m.cell_parent(ci) {
             let e = Some(MeshEntity::Cell(ci));
             if p.get() >= c {
-                s.add(
-                    ViolationCode::Lineage,
-                    e,
-                    "parent must exist and have a lower index than its child",
-                );
+                s.add(ViolationCode::Lineage, e, "parent must exist and have a lower index than its child");
             } else if m.cell_active(ci) && m.cell_active(p) {
-                s.add(
-                    ViolationCode::Lineage,
-                    e,
-                    "an active cell's parent must be inactive",
-                );
+                s.add(ViolationCode::Lineage, e, "an active cell's parent must be inactive");
             }
         }
     }
@@ -783,46 +594,30 @@ fn ho_needs_edge_table_rule(m: &dyn MeshRead, nf: usize, nc: usize, s: &mut Sink
         let cell = (0..nc).find(|c| m.high_order_cell(CellIx::new(*c)).is_some()).map(|c| MeshEntity::Cell(CellIx::new(c)));
         let face = (0..nf).find(|f| m.face_curve(FaceIx::new(*f)).is_some()).map(|f| MeshEntity::Face(FaceIx::new(f)));
         if let Some(e) = cell.or(face) {
-            s.add(ViolationCode::HighOrder, Some(e), "high-order cells and face curves need an edge table (their edge nodes take the class of their edge)");
+            s.add(
+                ViolationCode::HighOrder,
+                Some(e),
+                "high-order cells and face curves need an edge table (their edge nodes take the class of their edge)",
+            );
         }
     }
 }
 
-fn classification_rules(
-    m: &dyn MeshRead,
-    nv: usize,
-    nf: usize,
-    nc: usize,
-    loops_ok: &[bool],
-    s: &mut Sink,
-) {
+fn classification_rules(m: &dyn MeshRead, nv: usize, nf: usize, nc: usize, loops_ok: &[bool], s: &mut Sink) {
     let dim = m.dim();
     let check = |k: MeshEntityKind, ix: usize, s: &mut Sink| -> Option<u8> {
         let c = m.classification(k, ix as u32);
         let e = Some(MeshEntity::from_parts(k, ix as u32));
         let Some(d) = c.dim() else {
-            s.add(
-                ViolationCode::ClassEntity,
-                e,
-                format!(
-                    "classified on {:?}, not a model/partition entity",
-                    c.entity.kind()
-                ),
-            );
+            s.add(ViolationCode::ClassEntity, e, format!("classified on {:?}, not a model/partition entity", c.entity.kind()));
             return None;
         };
         if !c.param.fits(c.entity.kind()) {
-            s.add(
-                ViolationCode::ClassParam,
-                e,
-                format!("parameter {:?} does not fit {:?}", c.param, c.entity.kind()),
-            );
+            s.add(ViolationCode::ClassParam, e, format!("parameter {:?} does not fit {:?}", c.param, c.entity.kind()));
         }
         Some(d)
     };
-    let vdim: Vec<Option<u8>> = (0..nv)
-        .map(|i| check(MeshEntityKind::Vertex, i, s))
-        .collect();
+    let vdim: Vec<Option<u8>> = (0..nv).map(|i| check(MeshEntityKind::Vertex, i, s)).collect();
     let fdim: Vec<Option<u8>> = (0..nf).map(|i| check(MeshEntityKind::Face, i, s)).collect();
     // Faces at least as high-dimensional as every vertex need no per-vertex scan.
     let vmax = vdim.iter().flatten().copied().max().unwrap_or(0);
@@ -833,10 +628,7 @@ fn classification_rules(
             s.add(
                 ViolationCode::ClassKind,
                 Some(MeshEntity::Cell(CellIx::new(c))),
-                format!(
-                    "cells of a {dim:?} mesh must be classified on an entity of that dimension, not {:?}",
-                    cl.entity.kind()
-                ),
+                format!("cells of a {dim:?} mesh must be classified on an entity of that dimension, not {:?}", cl.entity.kind()),
             );
         }
     }
@@ -848,18 +640,12 @@ fn classification_rules(
             continue;
         }
         if !dim.accepts_facet(m.face_kind(fi), k) {
-            s.add(
-                ViolationCode::ClassKind,
-                Some(MeshEntity::Face(fi)),
-                format!("{:?} face classified on {k:?}", m.face_kind(fi)),
-            );
+            s.add(ViolationCode::ClassKind, Some(MeshEntity::Face(fi)), format!("{:?} face classified on {k:?}", m.face_kind(fi)));
         }
         if loops_ok[f]
             && let Some(fd) = fdim[f]
             && fd < vmax
-            && m.face_vertices(fi)
-                .iter()
-                .any(|v| vdim[v.get()].is_some_and(|d| d > fd))
+            && m.face_vertices(fi).iter().any(|v| vdim[v.get()].is_some_and(|d| d > fd))
         {
             s.add(
                 ViolationCode::ClassDimOrder,
@@ -874,43 +660,21 @@ fn classification_rules(
             let e = Some(MeshEntity::Edge(EdgeIx::new(i)));
             let d = c.dim();
             if d.is_none() {
-                s.add(
-                    ViolationCode::ClassEntity,
-                    e,
-                    "edge classified on a non model/partition entity",
-                );
+                s.add(ViolationCode::ClassEntity, e, "edge classified on a non model/partition entity");
             } else if !c.param.fits(c.entity.kind()) {
-                s.add(
-                    ViolationCode::ClassParam,
-                    e,
-                    "edge parameter does not fit the classified entity",
-                );
+                s.add(ViolationCode::ClassParam, e, "edge parameter does not fit the classified entity");
             }
             edim.push(d);
             if let (Some(d), Some([a, b])) = (d, t.vertices.get(i))
-                && [a, b].iter().any(|v| {
-                    vdim.get(v.get())
-                        .copied()
-                        .flatten()
-                        .is_some_and(|vd| vd > d)
-                })
+                && [a, b].iter().any(|v| vdim.get(v.get()).copied().flatten().is_some_and(|vd| vd > d))
             {
-                s.add(
-                    ViolationCode::ClassDimOrder,
-                    e,
-                    "an edge vertex is classified on a higher-dimensional entity than the edge",
-                );
+                s.add(ViolationCode::ClassDimOrder, e, "an edge vertex is classified on a higher-dimensional entity than the edge");
             }
         }
         for f in 0..nf.min(t.face_off.len().saturating_sub(1)) {
             if let Some(fd) = fdim[f] {
                 for fe in t.of_face(FaceIx::new(f)) {
-                    if edim
-                        .get(fe.edge.get())
-                        .copied()
-                        .flatten()
-                        .is_some_and(|d| d > fd)
-                    {
+                    if edim.get(fe.edge.get()).copied().flatten().is_some_and(|d| d > fd) {
                         s.add(
                             ViolationCode::ClassDimOrder,
                             Some(MeshEntity::Edge(fe.edge)),
@@ -949,14 +713,8 @@ fn classification_rules(
     group!(nf, |i| m.face_class(FaceIx::new(i)).entity, faces, FaceIx);
     group!(nc, |i| m.cell_class(CellIx::new(i)).entity, cells, CellIx);
     let ents: Vec<EntityId> = want.keys().copied().collect();
-    if m.classified_entities() != ents.as_slice()
-        || want.iter().any(|(k, v)| m.classified_on(*k) != Some(v))
-    {
-        s.add(
-            ViolationCode::ClassIndex,
-            None,
-            "reverse classification index disagrees with the per-entity classifications",
-        );
+    if m.classified_entities() != ents.as_slice() || want.iter().any(|(k, v)| m.classified_on(*k) != Some(v)) {
+        s.add(ViolationCode::ClassIndex, None, "reverse classification index disagrees with the per-entity classifications");
     }
 }
 
@@ -981,7 +739,11 @@ fn set_tag_rules(m: &dyn MeshRead, nv: usize, nf: usize, nc: usize, s: &mut Sink
             || raw.windows(2).any(|w| w[0] >= w[1])
             || st.members.max_index().is_some_and(|x| x as usize >= n)
         {
-            s.add(ViolationCode::Set, None, format!("set '{}' is invalid (id kind/order, duplicate name, or members not ascending/in range)", st.name));
+            s.add(
+                ViolationCode::Set,
+                None,
+                format!("set '{}' is invalid (id kind/order, duplicate name, or members not ascending/in range)", st.name),
+            );
         }
         if let SetMembers::Sides(v) = &st.members
             && v.iter().any(|sf| (sf.face().0 as usize) < nf && sf.side() == Side::Right && m.face_right(sf.face()).is_none())
@@ -995,35 +757,18 @@ fn set_tag_rules(m: &dyn MeshRead, nv: usize, nf: usize, nc: usize, s: &mut Sink
     let tags = m.tags();
     for (i, t) in tags.iter().enumerate() {
         let n = m.count(t.target);
-        if t.values.len() != n
-            || (i > 0 && (tags[i - 1].target, &tags[i - 1].name) >= (t.target, &t.name))
-        {
-            s.add(
-                ViolationCode::Tag,
-                None,
-                format!(
-                    "tag '{}' has wrong length, is duplicated, or is out of order",
-                    t.name
-                ),
-            );
+        if t.values.len() != n || (i > 0 && (tags[i - 1].target, &tags[i - 1].name) >= (t.target, &t.name)) {
+            s.add(ViolationCode::Tag, None, format!("tag '{}' has wrong length, is duplicated, or is out of order", t.name));
         }
         if t.target == MeshEntityKind::Edge && m.edges().is_none() {
-            s.add(
-                ViolationCode::Tag,
-                None,
-                format!("edge tag '{}' without an edge table", t.name),
-            );
+            s.add(ViolationCode::Tag, None, format!("edge tag '{}' without an edge table", t.name));
         }
     }
 }
 
 fn edge_table_rules(m: &dyn MeshRead, nf: usize, loops_ok: &[bool], s: &mut Sink) {
     if m.edges().is_some() && m.dim() == MeshDim::Two {
-        s.add(
-            ViolationCode::EdgeTable,
-            None,
-            "a dimension-2 mesh has no edge table (its facets are the edges)",
-        );
+        s.add(ViolationCode::EdgeTable, None, "a dimension-2 mesh has no edge table (its facets are the edges)");
     } else if let Some(t) = m.edges() {
         let mut want: BTreeSet<[VertexIx; 2]> = BTreeSet::new();
         let mut face_ok = true;
@@ -1046,11 +791,7 @@ fn edge_table_rules(m: &dyn MeshRead, nf: usize, loops_ok: &[bool], s: &mut Sink
             && have.windows(2).all(|w| w[0] < w[1])
             && have.iter().all(|[a, b]| a < b);
         if !consistent || (face_ok && have != want.iter().copied().collect::<Vec<_>>()) {
-            s.add(
-                ViolationCode::EdgeTable,
-                None,
-                "edge table is not the sorted unique edge set of the faces",
-            );
+            s.add(ViolationCode::EdgeTable, None, "edge table is not the sorted unique edge set of the faces");
         } else if face_ok {
             for f in 0..nf {
                 let l = m.face_vertices(FaceIx::new(f));
@@ -1058,15 +799,10 @@ fn edge_table_rules(m: &dyn MeshRead, nf: usize, loops_ok: &[bool], s: &mut Sink
                 let ok = fe.len() == l.len()
                     && (0..l.len()).all(|i| {
                         let (a, b) = (l[i], l[(i + 1) % l.len()]);
-                        t.vertices.get(fe[i].edge.get()) == Some(&crate::edges::edge_key(a, b))
-                            && fe[i].forward == (a < b)
+                        t.vertices.get(fe[i].edge.get()) == Some(&crate::edges::edge_key(a, b)) && fe[i].forward == (a < b)
                     });
                 if !ok {
-                    s.add(
-                        ViolationCode::EdgeTable,
-                        Some(MeshEntity::Face(FaceIx::new(f))),
-                        "face->edge incidence is wrong",
-                    );
+                    s.add(ViolationCode::EdgeTable, Some(MeshEntity::Face(FaceIx::new(f))), "face->edge incidence is wrong");
                     break;
                 }
             }
@@ -1088,10 +824,7 @@ pub struct GeomTol {
 
 impl Default for GeomTol {
     fn default() -> Self {
-        Self {
-            planarity: 1e-6,
-            min_volume: 0.0,
-        }
+        Self { planarity: 1e-6, min_volume: 0.0 }
     }
 }
 
@@ -1175,9 +908,7 @@ pub fn validate_geometry_with(m: &dyn MeshRead, tol: &GeomTol, normals: &dyn Fac
 pub fn validate_geometry(m: &dyn MeshRead, tol: &GeomTol) -> Vec<Violation> {
     let mut s = Sink(Vec::new());
     let (nf, nc) = (m.count(MeshEntityKind::Face), m.count(MeshEntityKind::Cell));
-    let cent: Vec<(f64, Point3)> = (0..nc)
-        .map(|c| cell_volume_centroid(m, CellIx::new(c)))
-        .collect();
+    let cent: Vec<(f64, Point3)> = (0..nc).map(|c| cell_volume_centroid(m, CellIx::new(c))).collect();
     if m.dim() == MeshDim::Two {
         for (c, (area, _)) in cent.iter().enumerate() {
             if *area <= tol.min_volume {
@@ -1195,11 +926,7 @@ pub fn validate_geometry(m: &dyn MeshRead, tol: &GeomTol) -> Vec<Violation> {
         let ci = CellIx::new(c);
         let e = Some(MeshEntity::Cell(ci));
         if *vol <= tol.min_volume {
-            s.add(
-                ViolationCode::GeomVolume,
-                e,
-                format!("volume {vol} is not above {}", tol.min_volume),
-            );
+            s.add(ViolationCode::GeomVolume, e, format!("volume {vol} is not above {}", tol.min_volume));
             continue;
         }
         'cell: for sf in m.cell_faces(ci) {
@@ -1211,11 +938,7 @@ pub fn validate_geometry(m: &dyn MeshRead, tol: &GeomTol) -> Vec<Violation> {
                     std::mem::swap(&mut a, &mut b);
                 }
                 if (fg.apex - *g).dot((a - *g).cross(b - *g)) <= 0.0 {
-                    s.add(
-                        ViolationCode::GeomSideTet,
-                        e,
-                        format!("side tetrahedron on face {:?} is not positive", sf.face()),
-                    );
+                    s.add(ViolationCode::GeomSideTet, e, format!("side tetrahedron on face {:?} is not positive", sf.face()));
                     break 'cell;
                 }
             }
@@ -1231,26 +954,15 @@ pub fn validate_geometry(m: &dyn MeshRead, tol: &GeomTol) -> Vec<Violation> {
             None => g.centroid - lc,
         };
         if g.area_vector.dot(target) <= 0.0 {
-            s.add(
-                ViolationCode::GeomNormal,
-                e,
-                "normal does not point left -> right (outward at one-cell faces)",
-            );
+            s.add(ViolationCode::GeomNormal, e, "normal does not point left -> right (outward at one-cell faces)");
         }
         let l = m.face_vertices(fi);
         let len = g.area_vector.norm();
         if l.len() > 3 && len > 0.0 {
             let nhat = g.area_vector * (1.0 / len);
-            let dev = l
-                .iter()
-                .map(|v| (co.get(v.get()) - g.apex).dot(nhat).abs())
-                .fold(0.0, f64::max);
+            let dev = l.iter().map(|v| (co.get(v.get()) - g.apex).dot(nhat).abs()).fold(0.0, f64::max);
             if dev / len.sqrt() > tol.planarity {
-                s.add(
-                    ViolationCode::GeomPlanar,
-                    e,
-                    format!("deviation {dev:e} from the face plane"),
-                );
+                s.add(ViolationCode::GeomPlanar, e, format!("deviation {dev:e} from the face plane"));
             }
         }
     }
@@ -1280,12 +992,7 @@ impl Hasher {
 }
 
 fn counts(m: &dyn MeshRead) -> [usize; 4] {
-    [
-        m.count(MeshEntityKind::Vertex),
-        m.count(MeshEntityKind::Edge),
-        m.count(MeshEntityKind::Face),
-        m.count(MeshEntityKind::Cell),
-    ]
+    [m.count(MeshEntityKind::Vertex), m.count(MeshEntityKind::Edge), m.count(MeshEntityKind::Face), m.count(MeshEntityKind::Cell)]
 }
 
 fn hash_connectivity(h: &mut Hasher, m: &dyn MeshRead) {
@@ -1361,11 +1068,7 @@ pub fn topology_hash(m: &dyn MeshRead) -> u64 {
     let mut h = Hasher::new("smartmesh.topology.v1");
     hash_connectivity(&mut h, m);
     let [nv, _, nf, nc] = counts(m);
-    for (k, n) in [
-        (MeshEntityKind::Vertex, nv),
-        (MeshEntityKind::Face, nf),
-        (MeshEntityKind::Cell, nc),
-    ] {
+    for (k, n) in [(MeshEntityKind::Vertex, nv), (MeshEntityKind::Face, nf), (MeshEntityKind::Cell, nc)] {
         for i in 0..n {
             h.u(m.classification(k, i as u32).entity.to_raw());
         }
@@ -1563,11 +1266,7 @@ pub fn geometry_hash_quantized(m: &dyn MeshRead, q: &HashQuanta) -> u64 {
         }
     };
     let [nv, _, nf, nc] = counts(m);
-    for (k, n) in [
-        (MeshEntityKind::Vertex, nv),
-        (MeshEntityKind::Face, nf),
-        (MeshEntityKind::Cell, nc),
-    ] {
+    for (k, n) in [(MeshEntityKind::Vertex, nv), (MeshEntityKind::Face, nf), (MeshEntityKind::Cell, nc)] {
         for i in 0..n {
             param(&mut h, m.classification(k, i as u32));
         }
@@ -1604,11 +1303,7 @@ pub fn geometry_hash(m: &dyn MeshRead) -> u64 {
         h.u(co.z[i].to_bits());
     }
     let [nv, _, nf, nc] = counts(m);
-    for (k, n) in [
-        (MeshEntityKind::Vertex, nv),
-        (MeshEntityKind::Face, nf),
-        (MeshEntityKind::Cell, nc),
-    ] {
+    for (k, n) in [(MeshEntityKind::Vertex, nv), (MeshEntityKind::Face, nf), (MeshEntityKind::Cell, nc)] {
         for i in 0..n {
             for w in m.classification(k, i as u32).param_bits() {
                 h.u(w);

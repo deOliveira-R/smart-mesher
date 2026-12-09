@@ -7,8 +7,8 @@ use std::sync::Arc;
 use serde_json::Value as Json;
 use sm_core::EntityId;
 
-use crate::kinds;
 use crate::entity::EntitySet;
+use crate::kinds;
 
 /// Which outputs of a symbolic batch member a reference selects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,7 +160,9 @@ impl Val {
             Json::String(s) => Val::Str(s.clone()),
             Json::Array(a) if a.len() > max_len => return Err(format!("a list of {} elements exceeds the limit of {max_len}", a.len())),
             Json::Array(a) => Val::list(a.iter().map(|x| Val::from_json_limited(x, max_len)).collect::<Result<_, _>>()?),
-            Json::Object(m) => Val::obj(m.iter().map(|(k, x)| Ok((k.clone(), Val::from_json_limited(x, max_len)?))).collect::<Result<_, String>>()?),
+            Json::Object(m) => {
+                Val::obj(m.iter().map(|(k, x)| Ok((k.clone(), Val::from_json_limited(x, max_len)?))).collect::<Result<_, String>>()?)
+            }
         })
     }
 }

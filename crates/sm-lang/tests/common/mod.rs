@@ -325,8 +325,12 @@ pub fn related(state: &State, target: EntityKind, within: &[EntityId]) -> Vec<En
         match (w.kind(), target) {
             (EntityKind::TopoVolume, EntityKind::TopoFace) => out.extend(m.faces_of.get(w).into_iter().flatten().copied()),
             (EntityKind::TopoBody, EntityKind::TopoVolume) => out.extend(m.volume_of.get(w).copied()),
-            (EntityKind::TopoBody, EntityKind::TopoFace) => out.extend(m.volume_of.get(w).and_then(|v| m.faces_of.get(v)).into_iter().flatten().copied()),
-            (EntityKind::TopoFace, EntityKind::TopoVolume) => out.extend(m.faces_of.iter().filter(|(_, fs)| fs.contains(w)).map(|(v, _)| *v)),
+            (EntityKind::TopoBody, EntityKind::TopoFace) => {
+                out.extend(m.volume_of.get(w).and_then(|v| m.faces_of.get(v)).into_iter().flatten().copied())
+            }
+            (EntityKind::TopoFace, EntityKind::TopoVolume) => {
+                out.extend(m.faces_of.iter().filter(|(_, fs)| fs.contains(w)).map(|(v, _)| *v))
+            }
             _ => {}
         }
     }

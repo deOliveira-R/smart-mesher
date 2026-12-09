@@ -5,7 +5,7 @@
 use sm_core::{Aabb, Point3, Vector3};
 use sm_geom_api::Ray;
 use sm_rt_api::stub::{AnalyticWorld, RectLattice, Shape};
-use sm_rt_api::{ContentHash, FaceAction, ResponseKind, Tracker, TraceOptions};
+use sm_rt_api::{ContentHash, FaceAction, ResponseKind, TraceOptions, Tracker};
 
 fn world() -> AnalyticWorld {
     let shapes = vec![
@@ -32,7 +32,9 @@ fn rays(n: usize) -> Vec<Ray> {
 fn bundle_hash(w: &AnalyticWorld, r: &[Ray], threads: Option<usize>) -> ContentHash {
     let opts = TraceOptions::default();
     match threads {
-        Some(n) => rayon::ThreadPoolBuilder::new().num_threads(n).build().unwrap().install(|| w.trace_bundle(r, &opts).unwrap().content_hash()),
+        Some(n) => {
+            rayon::ThreadPoolBuilder::new().num_threads(n).build().unwrap().install(|| w.trace_bundle(r, &opts).unwrap().content_hash())
+        }
         None => w.trace_bundle(r, &opts).unwrap().content_hash(),
     }
 }

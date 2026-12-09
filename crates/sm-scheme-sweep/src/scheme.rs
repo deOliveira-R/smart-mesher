@@ -6,9 +6,8 @@ use crate::fit::{best_effort_transform, fit_target_transform};
 use crate::params::{SweepParams, TargetMode};
 use sm_core::{EntityId, Point3, Transform, Vector3};
 use sm_scheme_api::{
-    Applicability, Caps, CopyConstraint, CopyReason, Firmness, GenCtx, GenerateFailure,
-    IntervalCtx, IntervalSink, MeshInput, Params, Patch, PlanCtx, Rel, Requirements, Role, Scheme,
-    SchemeDim, SchemeError, SchemeName, Target, geom,
+    Applicability, Caps, CopyConstraint, CopyReason, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, MeshInput, Params,
+    Patch, PlanCtx, Rel, Requirements, Role, Scheme, SchemeDim, SchemeError, SchemeName, Target, geom,
 };
 use sm_topo_api::{Side, TopologyView, TopologyViewExt};
 
@@ -29,21 +28,10 @@ pub(crate) struct Analysis {
     pub transforms: Vec<Transform>,
 }
 
-fn outward_normal(
-    t: &dyn TopologyView,
-    volume: EntityId,
-    face: EntityId,
-) -> Result<Vector3, String> {
-    let p = t
-        .face_outline(face)
-        .first()
-        .copied()
-        .ok_or_else(|| format!("face {face} has no outline"))?;
+fn outward_normal(t: &dyn TopologyView, volume: EntityId, face: EntityId) -> Result<Vector3, String> {
+    let p = t.face_outline(face).first().copied().ok_or_else(|| format!("face {face} has no outline"))?;
     let n = geom::face_normal(t, face, p).map_err(|e| e.to_string())?;
-    let side = geom::volume_face_uses(t, volume)
-        .into_iter()
-        .find(|(f, _)| *f == face)
-        .map(|(_, s)| s);
+    let side = geom::volume_face_uses(t, volume).into_iter().find(|(f, _)| *f == face).map(|(_, s)| s);
     match side {
         Some(Side::Right) => Ok(-n),
         Some(Side::Both) => Err(format!("face {face} is a baffle of the volume")),
@@ -56,12 +44,7 @@ fn outward_normal(
 /// exhaustively only when `count_all` (otherwise the search stops at the first and the count
 /// is 1). Pairs failing the cheap vertex prefilter skip the column walk with the same error
 /// text.
-fn find_columns(
-    input: &MeshInput<'_>,
-    target: Target,
-    sp: &SweepParams,
-    count_all: bool,
-) -> Result<(Columns, usize), String> {
+fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_all: bool) -> Result<(Columns, usize), String> {
     let t = input.topo;
     let faces = input.piece_faces(target).map_err(|e| e.to_string())?;
     let v = target.entity().ok_or("a sweep meshes a single piece")?;
@@ -107,12 +90,7 @@ fn find_columns(
     }
 }
 
-pub(crate) fn analyse(
-    input: &MeshInput<'_>,
-    target: Target,
-    sp: &SweepParams,
-    count_all: bool,
-) -> Result<(Analysis, usize), String> {
+pub(crate) fn analyse(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_all: bool) -> Result<(Analysis, usize), String> {
     let t = input.topo;
     let (columns, pairs) = find_columns(input, target, sp, count_all)?;
     let v = target.entity().ok_or("a sweep meshes a single piece")?;
@@ -120,13 +98,7 @@ pub(crate) fn analyse(
     for [fs, fg] in columns.pairs() {
         transforms.push(pair_transform(t, v, &columns, fs, fg, sp.target_mode)?);
     }
-    Ok((
-        Analysis {
-            columns,
-            transforms,
-        },
-        pairs,
-    ))
+    Ok((Analysis { columns, transforms }, pairs))
 }
 
 /// The copy transform of one source/target face pair.
@@ -160,8 +132,8 @@ fn pair_transform(
     let transform = match (strict, mode) {
         (Some(tr), _) => tr,
         (None, TargetMode::Copy) => {
-            let (tr, resid) = best_effort_transform(&src, &dst, n_s, n_t)
-                .ok_or("no transform can be fitted to the vertex correspondence")?;
+            let (tr, resid) =
+                best_effort_transform(&src, &dst, n_s, n_t).ok_or("no transform can be fitted to the vertex correspondence")?;
             // Until `project` mode exists a copy must be a true copy: refuse a bad fit.
             if resid.is_nan() || resid > tol {
                 return Err(format!(
@@ -223,37 +195,20 @@ impl Scheme for Sweep {
             return Applicability::yes(60, "parameters are checked when planning");
         };
         match analyse(cx.input, target, &sp, true) {
-            Ok((an, k)) if an.columns.more.is_empty() => Applicability::yes(
-                60,
-                format!(
-                    "1-to-1 sweepable from {} to {} ({k} valid pairs)",
-                    an.columns.source, an.columns.target
-                ),
-            ),
-            Ok((an, _)) => Applicability::yes(
-                60,
-                format!(
-                    "many-to-many sweepable over imprinted faces, {:?}",
-                    an.columns.pairs()
-                ),
-            ),
+            Ok((an, k)) if an.columns.more.is_empty() => {
+                Applicability::yes(60, format!("1-to-1 sweepable from {} to {} ({k} valid pairs)", an.columns.source, an.columns.target))
+            }
+            Ok((an, _)) => Applicability::yes(60, format!("many-to-many sweepable over imprinted faces, {:?}", an.columns.pairs())),
             Err(e) => Applicability::no(e),
         }
     }
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        target: Target,
-        p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> sm_scheme_api::Result<()> {
+    fn requirements(&self, cx: &PlanCtx<'_>, target: Target, p: &Params, out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
         let sp = SweepParams::from_params(p)?;
-        let (an, _) =
-            analyse(cx.input, target, &sp, false).map_err(|reason| SchemeError::NotApplicable {
-                target,
-                scheme: SchemeName::new(crate::NAME),
-                reason,
-            })?;
+        let (an, _) = analyse(cx.input, target, &sp, false).map_err(|reason| SchemeError::NotApplicable {
+            target,
+            scheme: SchemeName::new(crate::NAME),
+            reason,
+        })?;
         let st = &an.columns;
         let pairs = st.pairs();
         for [s, g] in &pairs {
@@ -262,26 +217,15 @@ impl Scheme for Sweep {
         }
         for l in &st.linking {
             out.role(Target::Surface(*l), Role::SweepLinking { volume: target });
-            out.require_caps(
-                Target::Surface(*l),
-                Caps::QUAD | Caps::BLOCK_STRUCTURED,
-                Firmness::Hard,
-            );
+            out.require_caps(Target::Surface(*l), Caps::QUAD | Caps::BLOCK_STRUCTURED, Firmness::Hard);
         }
         for ([s, g], tr) in pairs.iter().zip(&an.transforms) {
             out.copy(
-                CopyConstraint::new(
-                    Target::Surface(*s),
-                    Target::Surface(*g),
-                    *tr,
-                    CopyReason::SweepTarget { volume: target },
-                )
-                .with_vertex_map(st.face_vertex_map(cx.input.topo, *s)),
+                CopyConstraint::new(Target::Surface(*s), Target::Surface(*g), *tr, CopyReason::SweepTarget { volume: target })
+                    .with_vertex_map(st.face_vertex_map(cx.input.topo, *s)),
             );
         }
-        out.set_data(Params(
-            serde_json::to_value(st).map_err(|e| bad_input(e.to_string()))?,
-        ));
+        out.set_data(Params(serde_json::to_value(st).map_err(|e| bad_input(e.to_string()))?));
         Ok(())
     }
     fn interval_constraints(
@@ -300,22 +244,10 @@ impl Scheme for Sweep {
         }
         Ok(())
     }
-    fn generate(
-        &self,
-        cx: &GenCtx<'_>,
-        target: Target,
-        p: &Params,
-    ) -> Result<Patch, GenerateFailure> {
-        let sp = SweepParams::from_params(p).map_err(|e| {
-            GenerateFailure::new(
-                target,
-                crate::NAME,
-                sm_scheme_api::FailureKind::Constraint,
-                e.to_string(),
-            )
-        })?;
-        let st = columns_of(cx.data(target))
-            .map_err(|e| GenerateFailure::fatal(target, crate::NAME, e.to_string()))?;
+    fn generate(&self, cx: &GenCtx<'_>, target: Target, p: &Params) -> Result<Patch, GenerateFailure> {
+        let sp = SweepParams::from_params(p)
+            .map_err(|e| GenerateFailure::new(target, crate::NAME, sm_scheme_api::FailureKind::Constraint, e.to_string()))?;
+        let st = columns_of(cx.data(target)).map_err(|e| GenerateFailure::fatal(target, crate::NAME, e.to_string()))?;
         generate_prism(cx, target, &st, &sp)
     }
 }

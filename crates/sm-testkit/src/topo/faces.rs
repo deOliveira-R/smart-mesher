@@ -76,7 +76,11 @@ pub fn planar_face(region: &Region2, z: f64) -> Result<FaceFixture, FixtureError
                 let j = (i + 1) % pts.len();
                 let d = pts[j] - pts[i];
                 let curve = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(pts[i], d)?))?;
-                es.push(t.make_edge(vs[i], vs[j], Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }))?);
+                es.push(t.make_edge(
+                    vs[i],
+                    vs[j],
+                    Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }),
+                )?);
             }
             loops.push(es.iter().map(|e| CoedgeSpec { edge: *e, sense: Sense::Forward }).collect::<Vec<_>>());
             vertices.push(vs);
@@ -141,7 +145,8 @@ pub fn sphere_zone(r: f64, u: [f64; 2], v: [f64; 2]) -> Result<FaceFixture, Fixt
             Ok(t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, r * v.cos())?))?)
         };
         let mer = |t: &mut CellComplex, u: f64| -> Result<EntityId, FixtureError> {
-            let frame = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(u.sin(), -u.cos(), 0.0), Vector3::new(u.cos(), u.sin(), 0.0))?;
+            let frame =
+                Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(u.sin(), -u.cos(), 0.0), Vector3::new(u.cos(), u.sin(), 0.0))?;
             Ok(t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, r)?))?)
         };
         let (cb, ct, cr, cl) = (lat(t, v[0])?, lat(t, v[1])?, mer(t, u[1])?, mer(t, u[0])?);

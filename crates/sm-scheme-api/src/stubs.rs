@@ -11,10 +11,9 @@
 
 use crate::geom;
 use crate::{
-    Applicability, Caps, CopyConstraint, CopyReason, ElemShape, FailureKind, Firmness, GenCtx,
-    GenerateFailure, IntervalCtx, IntervalSink, MeshInput, MeshTransform, NodeGrid, NodeKey,
-    Params, Patch, PatchBuilder, PlanCtx, Requirements, Role, Scheme, SchemeDim, SchemeRegistry,
-    SideDir, Target, VertexRule,
+    Applicability, Caps, CopyConstraint, CopyReason, ElemShape, FailureKind, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink,
+    MeshInput, MeshTransform, NodeGrid, NodeKey, Params, Patch, PatchBuilder, PlanCtx, Requirements, Role, Scheme, SchemeDim,
+    SchemeRegistry, SideDir, Target, VertexRule,
 };
 use core::f64::consts::FRAC_PI_2;
 use serde::{Deserialize, Serialize};
@@ -55,9 +54,7 @@ impl Scheme for Equal {
         let Target::Curve(e) = target else {
             return Err(GenerateFailure::fatal(target, "equal", "not a curve"));
         };
-        let n = cx
-            .intervals(e)
-            .ok_or_else(|| GenerateFailure::fatal(target, "equal", "no intervals"))?;
+        let n = cx.intervals(e).ok_or_else(|| GenerateFailure::fatal(target, "equal", "no intervals"))?;
         let fr: Vec<f64> = (1..n).map(|i| f64::from(i) / f64::from(n)).collect();
         cx.curve_patch(e, &fr)
     }
@@ -80,10 +77,7 @@ fn structured_patch(cx: &GenCtx<'_>, target: Target, name: &str) -> GResult<Patc
             format!("{} logical sides (stub meshes four)", layout.sides.len()),
         ));
     }
-    let side = |k: usize| {
-        cx.side_nodes(f, k)
-            .ok_or_else(|| fatal(format!("side {k} unavailable")))
-    };
+    let side = |k: usize| cx.side_nodes(f, k).ok_or_else(|| fatal(format!("side {k} unavailable")));
     let (s0, s1, s2, s3) = (side(0)?, side(1)?, side(2)?, side(3)?);
     if s0.len() != s2.len() || s1.len() != s3.len() {
         return Err(fatal("opposite sides differ (solver bug)".into()));
@@ -98,10 +92,7 @@ fn structured_patch(cx: &GenCtx<'_>, target: Target, name: &str) -> GResult<Patc
         keys[j * ni + ni - 1] = s1[j];
         keys[j * ni] = s3[nj - 1 - j];
     }
-    let pt = |k: NodeKey| {
-        cx.point(k)
-            .ok_or_else(|| fatal(format!("node {k:?} missing")))
-    };
+    let pt = |k: NodeKey| cx.point(k).ok_or_else(|| fatal(format!("node {k:?} missing")));
     // Normalized arc-length fractions along a boundary line.
     let frac = |line: &[Point3]| -> Vec<f64> {
         let mut acc = vec![0.0; line.len()];
@@ -111,10 +102,8 @@ fn structured_patch(cx: &GenCtx<'_>, target: Target, name: &str) -> GResult<Patc
         let total = acc[line.len() - 1].max(1e-300);
         acc.iter().map(|a| a / total).collect()
     };
-    let row =
-        |j: usize| -> GResult<Vec<Point3>> { (0..ni).map(|i| pt(keys[j * ni + i])).collect() };
-    let col =
-        |i: usize| -> GResult<Vec<Point3>> { (0..nj).map(|j| pt(keys[j * ni + i])).collect() };
+    let row = |j: usize| -> GResult<Vec<Point3>> { (0..ni).map(|i| pt(keys[j * ni + i])).collect() };
+    let col = |i: usize| -> GResult<Vec<Point3>> { (0..nj).map(|j| pt(keys[j * ni + i])).collect() };
     let (bot, top, lef, rig) = (row(0)?, row(nj - 1)?, col(0)?, col(ni - 1)?);
     let (ub, ut, vl, vr) = (frac(&bot), frac(&top), frac(&lef), frac(&rig));
     let mut pb = PatchBuilder::new(target);
@@ -131,15 +120,10 @@ fn structured_patch(cx: &GenCtx<'_>, target: Target, name: &str) -> GResult<Patc
             let (u, v) = (0.5 * (ub[i] + ut[i]), 0.5 * (vl[j] + vr[j]));
             let edges = lerp(bot[i], top[i], v) - Point3::default();
             let sides = lerp(lef[j], rig[j], u) - Point3::default();
-            let corners = lerp(
-                lerp(bot[0], bot[ni - 1], u),
-                lerp(top[0], top[ni - 1], u),
-                v,
-            ) - Point3::default();
+            let corners = lerp(lerp(bot[0], bot[ni - 1], u), lerp(top[0], top[ni - 1], u), v) - Point3::default();
             let p = Point3::default() + (edges + sides - corners);
-            let (p, param) = geom::snap_to_face(cx.input.topo, f, p).map_err(|e| {
-                GenerateFailure::new(target, name, FailureKind::Geometry, e.to_string())
-            })?;
+            let (p, param) = geom::snap_to_face(cx.input.topo, f, p)
+                .map_err(|e| GenerateFailure::new(target, name, FailureKind::Geometry, e.to_string()))?;
             let key = NodeKey::new(f, ((j - 1) * (ni - 2) + (i - 1)) as u32);
             keys[at] = key;
             idx[at] = pb.node(key, p, param);
@@ -147,15 +131,7 @@ fn structured_patch(cx: &GenCtx<'_>, target: Target, name: &str) -> GResult<Patc
     }
     for j in 0..nj - 1 {
         for i in 0..ni - 1 {
-            pb.push(
-                ElemShape::Quad,
-                &[
-                    idx[j * ni + i],
-                    idx[j * ni + i + 1],
-                    idx[(j + 1) * ni + i + 1],
-                    idx[(j + 1) * ni + i],
-                ],
-            );
+            pb.push(ElemShape::Quad, &[idx[j * ni + i], idx[j * ni + i + 1], idx[(j + 1) * ni + i + 1], idx[(j + 1) * ni + i]]);
         }
     }
     pb.grid(NodeGrid::new(ni as u32, nj as u32, keys));
@@ -190,54 +166,29 @@ impl Scheme for Map {
             return Applicability::no("fewer than four corners");
         }
         let fuzzy = 0.35;
-        let ends = corners
-            .iter()
-            .filter(|c| (c.angle - FRAC_PI_2).abs() < fuzzy)
-            .count();
-        let sides = corners
-            .iter()
-            .filter(|c| (c.angle - 2.0 * FRAC_PI_2).abs() < fuzzy)
-            .count();
+        let ends = corners.iter().filter(|c| (c.angle - FRAC_PI_2).abs() < fuzzy).count();
+        let sides = corners.iter().filter(|c| (c.angle - 2.0 * FRAC_PI_2).abs() < fuzzy).count();
         if ends == 4 && ends + sides == corners.len() {
             Applicability::yes(100, "four End corners")
         } else {
             Applicability::yes(30, "corners need picking")
         }
     }
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> crate::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _p: &Params, out: &mut Requirements<'_>) -> crate::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Map);
         }
         Ok(())
     }
-    fn interval_constraints(
-        &self,
-        cx: &IntervalCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut IntervalSink<'_>,
-    ) -> crate::Result<()> {
+    fn interval_constraints(&self, cx: &IntervalCtx<'_>, target: Target, _p: &Params, out: &mut IntervalSink<'_>) -> crate::Result<()> {
         let Target::Surface(f) = target else {
             return Ok(());
         };
-        let layout = cx
-            .layout(f)
-            .ok_or_else(|| crate::SchemeError::Input(format!("map face {f} has no layout")))?;
+        let layout = cx.layout(f).ok_or_else(|| crate::SchemeError::Input(format!("map face {f} has no layout")))?;
         if layout.sides.len() != 4 {
-            return Err(crate::SchemeError::Input(format!(
-                "map face {f}: {} sides",
-                layout.sides.len()
-            )));
+            return Err(crate::SchemeError::Input(format!("map face {f}: {} sides", layout.sides.len())));
         }
-        let edges = |k: usize| -> Vec<EntityId> {
-            layout.sides[k].coedges.iter().map(|c| c.edge).collect()
-        };
+        let edges = |k: usize| -> Vec<EntityId> { layout.sides[k].coedges.iter().map(|c| c.edge).collect() };
         out.equal(&edges(0), &edges(2));
         out.equal(&edges(1), &edges(3));
         Ok(())
@@ -266,45 +217,24 @@ impl Scheme for Submap {
             return Applicability::no("not a surface");
         };
         match geom::corners(cx.input.topo, f) {
-            Ok(c) if c.iter().all(|c| c.ring == 0) && c.len() >= 4 => {
-                Applicability::yes(90, "single loop")
-            }
+            Ok(c) if c.iter().all(|c| c.ring == 0) && c.len() >= 4 => Applicability::yes(90, "single loop"),
             Ok(_) => Applicability::no("submap needs a single loop of >= 4 corners"),
             Err(e) => Applicability::no(e.to_string()),
         }
     }
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> crate::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _p: &Params, out: &mut Requirements<'_>) -> crate::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Submap);
         }
         Ok(())
     }
-    fn interval_constraints(
-        &self,
-        cx: &IntervalCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut IntervalSink<'_>,
-    ) -> crate::Result<()> {
+    fn interval_constraints(&self, cx: &IntervalCtx<'_>, target: Target, _p: &Params, out: &mut IntervalSink<'_>) -> crate::Result<()> {
         let Target::Surface(f) = target else {
             return Ok(());
         };
-        let layout = cx
-            .layout(f)
-            .ok_or_else(|| crate::SchemeError::Input(format!("submap face {f} has no layout")))?;
+        let layout = cx.layout(f).ok_or_else(|| crate::SchemeError::Input(format!("submap face {f} has no layout")))?;
         let edges = |d: SideDir| -> Vec<EntityId> {
-            layout
-                .sides
-                .iter()
-                .filter(|s| s.dir == d)
-                .flat_map(|s| s.coedges.iter().map(|c| c.edge))
-                .collect()
+            layout.sides.iter().filter(|s| s.dir == d).flat_map(|s| s.coedges.iter().map(|c| c.edge)).collect()
         };
         out.equal(&edges(SideDir::PlusI), &edges(SideDir::MinusI));
         out.equal(&edges(SideDir::PlusJ), &edges(SideDir::MinusJ));
@@ -324,40 +254,26 @@ fn fan(cx: &GenCtx<'_>, target: Target, name: &str, quads: bool) -> GResult<Patc
     let Target::Surface(f) = target else {
         return Err(GenerateFailure::fatal(target, name, "not a surface"));
     };
-    let loops = cx
-        .loops(f)
-        .map_err(|e| GenerateFailure::fatal(target, name, e.to_string()))?;
-    let outer = loops
-        .first()
-        .ok_or_else(|| GenerateFailure::fatal(target, name, "no loop"))?;
+    let loops = cx.loops(f).map_err(|e| GenerateFailure::fatal(target, name, e.to_string()))?;
+    let outer = loops.first().ok_or_else(|| GenerateFailure::fatal(target, name, "no loop"))?;
     let n = outer.nodes.len();
     if quads && n % 2 != 0 {
-        return Err(GenerateFailure::new(
-            target,
-            name,
-            FailureKind::Constraint,
-            format!("odd loop of {n} nodes"),
-        ));
+        return Err(GenerateFailure::new(target, name, FailureKind::Constraint, format!("odd loop of {n} nodes")));
     }
     let mut pb = PatchBuilder::new(target);
     let refs: Vec<u32> = outer.nodes.iter().map(|k| pb.refer(*k)).collect();
     let mut acc = Vector3::default();
     for k in &outer.nodes {
-        let p = cx
-            .point(*k)
-            .ok_or_else(|| GenerateFailure::fatal(target, name, format!("node {k:?} missing")))?;
+        let p = cx.point(*k).ok_or_else(|| GenerateFailure::fatal(target, name, format!("node {k:?} missing")))?;
         acc = acc + (p - Point3::default());
     }
     let c0 = Point3::default() + acc * (1.0 / n as f64);
-    let (c, param) = geom::snap_to_face(cx.input.topo, f, c0)
-        .map_err(|e| GenerateFailure::new(target, name, FailureKind::Geometry, e.to_string()))?;
+    let (c, param) =
+        geom::snap_to_face(cx.input.topo, f, c0).map_err(|e| GenerateFailure::new(target, name, FailureKind::Geometry, e.to_string()))?;
     let ci = pb.node(NodeKey::new(f, 0), c, param);
     if quads {
         for i in 0..n / 2 {
-            pb.push(
-                ElemShape::Quad,
-                &[ci, refs[2 * i], refs[2 * i + 1], refs[(2 * i + 2) % n]],
-            );
+            pb.push(ElemShape::Quad, &[ci, refs[2 * i], refs[2 * i + 1], refs[(2 * i + 2) % n]]);
         }
     } else {
         for i in 0..n {
@@ -390,33 +306,17 @@ impl Scheme for Pave {
             Applicability::no("stub paves single loops")
         }
     }
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> crate::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _p: &Params, out: &mut Requirements<'_>) -> crate::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Free);
         }
         Ok(())
     }
-    fn interval_constraints(
-        &self,
-        cx: &IntervalCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut IntervalSink<'_>,
-    ) -> crate::Result<()> {
+    fn interval_constraints(&self, cx: &IntervalCtx<'_>, target: Target, _p: &Params, out: &mut IntervalSink<'_>) -> crate::Result<()> {
         let Target::Surface(f) = target else {
             return Ok(());
         };
-        let edges: Vec<EntityId> = geom::face_loops(cx.input.topo, f)
-            .iter()
-            .flatten()
-            .map(|k| k.edge)
-            .collect();
+        let edges: Vec<EntityId> = geom::face_loops(cx.input.topo, f).iter().flatten().map(|k| k.edge).collect();
         out.even(&edges);
         Ok(())
     }
@@ -448,13 +348,7 @@ impl Scheme for Tri {
             Applicability::no("stub triangulates single loops")
         }
     }
-    fn requirements(
-        &self,
-        _cx: &PlanCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> crate::Result<()> {
+    fn requirements(&self, _cx: &PlanCtx<'_>, target: Target, _p: &Params, out: &mut Requirements<'_>) -> crate::Result<()> {
         if let Target::Surface(f) = target {
             out.vertex_rule(f, VertexRule::Free);
         }
@@ -484,12 +378,7 @@ pub struct Stack {
 }
 
 fn face_vertices(t: &dyn TopologyView, f: EntityId) -> Vec<EntityId> {
-    let mut v: Vec<EntityId> = t
-        .face_edges(f)
-        .iter()
-        .filter_map(|e| t.edge_ends(*e))
-        .flat_map(|(a, b)| [a, b])
-        .collect();
+    let mut v: Vec<EntityId> = t.face_edges(f).iter().filter_map(|e| t.edge_ends(*e)).flat_map(|(a, b)| [a, b]).collect();
     v.sort_unstable();
     v.dedup();
     v
@@ -497,18 +386,10 @@ fn face_vertices(t: &dyn TopologyView, f: EntityId) -> Vec<EntityId> {
 
 /// Discover the columns of a stack of `members` (volumes with their faces) between `source`
 /// and `target`.
-fn discover(
-    t: &dyn TopologyView,
-    members: &[(EntityId, Vec<EntityId>)],
-    source: EntityId,
-    target: EntityId,
-) -> Result<Stack, String> {
+fn discover(t: &dyn TopologyView, members: &[(EntityId, Vec<EntityId>)], source: EntityId, target: EntityId) -> Result<Stack, String> {
     let all: BTreeSet<EntityId> = members.iter().flat_map(|m| m.1.iter().copied()).collect();
-    let interfaces_set: BTreeSet<EntityId> = all
-        .iter()
-        .copied()
-        .filter(|f| members.iter().filter(|m| m.1.contains(f)).count() >= 2)
-        .collect();
+    let interfaces_set: BTreeSet<EntityId> =
+        all.iter().copied().filter(|f| members.iter().filter(|m| m.1.contains(f)).count() >= 2).collect();
     let (vs, vg) = (face_vertices(t, source), face_vertices(t, target));
     if vs.iter().any(|v| vg.contains(v)) {
         return Err("source and target touch".into());
@@ -517,22 +398,15 @@ fn discover(
         return Err("many-to-one/many-to-many sweeps are not in the stub".into());
     }
     let mut excluded: BTreeSet<EntityId> = BTreeSet::new();
-    for f in std::iter::once(&source)
-        .chain(std::iter::once(&target))
-        .chain(interfaces_set.iter())
-    {
+    for f in std::iter::once(&source).chain(std::iter::once(&target)).chain(interfaces_set.iter()) {
         excluded.extend(t.face_edges(*f).iter().copied());
     }
-    let piece_edges: BTreeSet<EntityId> = all
-        .iter()
-        .flat_map(|f| t.face_edges(*f).iter().copied())
-        .collect();
+    let piece_edges: BTreeSet<EntityId> = all.iter().flat_map(|f| t.face_edges(*f).iter().copied()).collect();
     let pos = |v: EntityId| geom::vertex_point(t, v).map_err(|e| e.to_string());
     let mut columns = Vec::new();
     for &v in &vs {
         let mut path: Vec<(EntityId, bool)> = Vec::new();
-        let (mut cur, mut last, mut dir): (EntityId, Option<EntityId>, Option<Vector3>) =
-            (v, None, None);
+        let (mut cur, mut last, mut dir): (EntityId, Option<EntityId>, Option<Vector3>) = (v, None, None);
         for _ in 0..64 {
             if vg.contains(&cur) {
                 break;
@@ -567,16 +441,12 @@ fn discover(
                     match best {
                         Some((dot, c)) if dot > 0.9 => c,
                         _ => {
-                            return Err(format!(
-                                "column at {v}: no straight continuation at {cur}"
-                            ));
+                            return Err(format!("column at {v}: no straight continuation at {cur}"));
                         }
                     }
                 }
                 _ => {
-                    return Err(format!(
-                        "vertex {cur} needs exactly one linking edge (stub)"
-                    ));
+                    return Err(format!("vertex {cur} needs exactly one linking edge (stub)"));
                 }
             };
             let (e, next) = pick;
@@ -606,27 +476,17 @@ fn discover(
     }
     // Which member owns each step: the one whose non-interface, non-end faces hold the edge.
     let linking_of = |m: &(EntityId, Vec<EntityId>)| -> Vec<EntityId> {
-        m.1.iter()
-            .copied()
-            .filter(|f| *f != source && *f != target && !interfaces_set.contains(f))
-            .collect()
+        m.1.iter().copied().filter(|f| *f != source && *f != target && !interfaces_set.contains(f)).collect()
     };
     let mut step_member = Vec::new();
     for j in 0..steps {
         let e = columns[0].1[j].0;
-        let ms: Vec<usize> = (0..members.len())
-            .filter(|&i| {
-                linking_of(&members[i])
-                    .iter()
-                    .any(|f| t.face_edges(*f).contains(&e))
-            })
-            .collect();
+        let ms: Vec<usize> =
+            (0..members.len()).filter(|&i| linking_of(&members[i]).iter().any(|f| t.face_edges(*f).contains(&e))).collect();
         match ms.as_slice() {
             [m] => step_member.push(*m),
             _ => {
-                return Err(format!(
-                    "step {j}: edge {e} does not belong to exactly one member"
-                ));
+                return Err(format!("step {j}: edge {e} does not belong to exactly one member"));
             }
         }
     }
@@ -640,51 +500,28 @@ fn discover(
     if order.len() != members.len() {
         return Err("a member is not on the column".into());
     }
-    let step_member: Vec<usize> = step_member
-        .iter()
-        .map(|m| order.iter().position(|o| o == m).unwrap_or(0))
-        .collect();
+    let step_member: Vec<usize> = step_member.iter().map(|m| order.iter().position(|o| o == m).unwrap_or(0)).collect();
     let mut interfaces = Vec::new();
     for w in order.windows(2) {
-        let shared: Vec<EntityId> = members[w[0]]
-            .1
-            .iter()
-            .copied()
-            .filter(|f| members[w[1]].1.contains(f))
-            .collect();
+        let shared: Vec<EntityId> = members[w[0]].1.iter().copied().filter(|f| members[w[1]].1.contains(f)).collect();
         match shared.as_slice() {
             [f] => interfaces.push(*f),
             _ => return Err("consecutive members must share exactly one face".into()),
         }
     }
-    let linking: Vec<EntityId> = all
-        .iter()
-        .copied()
-        .filter(|f| *f != source && *f != target && !interfaces_set.contains(f))
-        .collect();
+    let linking: Vec<EntityId> = all.iter().copied().filter(|f| *f != source && *f != target && !interfaces_set.contains(f)).collect();
     for l in &linking {
         if t.face_edges(*l).len() < 4 {
             return Err(format!("linking face {l} has fewer than four edges (stub)"));
         }
     }
-    Ok(Stack {
-        members: order.iter().map(|&i| members[i].0).collect(),
-        source,
-        target,
-        interfaces,
-        linking,
-        columns,
-        step_member,
-    })
+    Ok(Stack { members: order.iter().map(|&i| members[i].0).collect(), source, target, interfaces, linking, columns, step_member })
 }
 
 fn ids_param(p: &Params, key: &str) -> Result<Option<Vec<EntityId>>, String> {
     match p.get::<Vec<EntityId>>("sweep", key) {
         Ok(v) => Ok(v),
-        Err(_) => p
-            .get::<EntityId>("sweep", key)
-            .map(|o| o.map(|x| vec![x]))
-            .map_err(|e| e.to_string()),
+        Err(_) => p.get::<EntityId>("sweep", key).map(|o| o.map(|x| vec![x])).map_err(|e| e.to_string()),
     }
 }
 
@@ -705,17 +542,12 @@ fn end_vertex(t: &dyn TopologyView, path: &[(EntityId, bool)]) -> Option<EntityI
 }
 
 fn stack_of(cx: &GenCtx<'_>, target: Target, name: &str) -> GResult<Stack> {
-    let d = cx
-        .data(target)
-        .ok_or_else(|| GenerateFailure::fatal(target, name, "no stack data"))?;
-    serde_json::from_value(d.0.clone())
-        .map_err(|e| GenerateFailure::fatal(target, name, e.to_string()))
+    let d = cx.data(target).ok_or_else(|| GenerateFailure::fatal(target, name, "no stack data"))?;
+    serde_json::from_value(d.0.clone()).map_err(|e| GenerateFailure::fatal(target, name, e.to_string()))
 }
 
 fn stack_of_ic(cx: &IntervalCtx<'_>, target: Target) -> crate::Result<Stack> {
-    let d = cx
-        .data(target)
-        .ok_or_else(|| crate::SchemeError::Input("no stack data".into()))?;
+    let d = cx.data(target).ok_or_else(|| crate::SchemeError::Input("no stack data".into()))?;
     serde_json::from_value(d.0.clone()).map_err(|e| crate::SchemeError::Input(e.to_string()))
 }
 
@@ -734,26 +566,11 @@ fn column_equalities(st: &Stack, out: &mut IntervalSink<'_>) {
 /// Generate the cells (and, for a group, the claimed interface and target faces) of a stack.
 /// `group` selects the group conventions: interface planes belong to the interface faces,
 /// the target plane is written here, and cells carry their member as owner.
-fn generate_stack(
-    cx: &GenCtx<'_>,
-    target: Target,
-    st: &Stack,
-    group: bool,
-    name: &str,
-    perturb: bool,
-    misorient: bool,
-) -> GResult<Patch> {
+fn generate_stack(cx: &GenCtx<'_>, target: Target, st: &Stack, group: bool, name: &str, perturb: bool, misorient: bool) -> GResult<Patch> {
     let fatal = |r: String| GenerateFailure::fatal(target, name, r);
     let t = cx.input.topo;
-    let src = cx
-        .patches
-        .get(Target::Surface(st.source))
-        .ok_or_else(|| fatal("source patch missing".into()))?;
-    let steps: Vec<usize> = st.columns[0]
-        .1
-        .iter()
-        .map(|(e, _)| cx.intervals(*e).unwrap_or(1) as usize)
-        .collect();
+    let src = cx.patches.get(Target::Surface(st.source)).ok_or_else(|| fatal("source patch missing".into()))?;
+    let steps: Vec<usize> = st.columns[0].1.iter().map(|(e, _)| cx.intervals(*e).unwrap_or(1) as usize).collect();
     let layers: usize = steps.iter().sum();
     // Plane -> member below it, and interface plane -> face.
     let mut layer_member = Vec::with_capacity(layers);
@@ -770,11 +587,7 @@ fn generate_stack(
     }
     let shared_vol = |l: usize| st.members[layer_member[l.saturating_sub(1).min(layers - 1)]];
     let owner_of_plane = |p: usize| -> EntityId {
-        if group {
-            plane_owner[p].unwrap_or_else(|| shared_vol(p))
-        } else {
-            target.entity().unwrap_or(st.members[0])
-        }
+        if group { plane_owner[p].unwrap_or_else(|| shared_vol(p)) } else { target.entity().unwrap_or(st.members[0]) }
     };
     // Fractions along the first column.
     let first = &st.columns[0].1;
@@ -787,37 +600,19 @@ fn generate_stack(
         let skip = usize::from(!chain.is_empty());
         chain.extend_from_slice(&c[skip..]);
     }
-    let pts0: Vec<Point3> = chain
-        .iter()
-        .map(|k| cx.point(*k))
-        .collect::<Option<_>>()
-        .ok_or_else(|| fatal("column nodes".into()))?;
+    let pts0: Vec<Point3> = chain.iter().map(|k| cx.point(*k)).collect::<Option<_>>().ok_or_else(|| fatal("column nodes".into()))?;
     let mut acc = vec![0.0; pts0.len()];
     for q in 1..pts0.len() {
         acc[q] = acc[q - 1] + (pts0[q] - pts0[q - 1]).norm();
     }
     let frac: Vec<f64> = acc.iter().map(|a| a / acc[layers]).collect();
-    let shift = mean(
-        t,
-        &st.columns
-            .iter()
-            .filter_map(|(_, p)| end_vertex(t, p))
-            .collect::<Vec<_>>(),
-    ) - mean(t, &st.columns.iter().map(|c| c.0).collect::<Vec<_>>());
+    let shift = mean(t, &st.columns.iter().filter_map(|(_, p)| end_vertex(t, p)).collect::<Vec<_>>())
+        - mean(t, &st.columns.iter().map(|c| c.0).collect::<Vec<_>>());
 
-    let mut keys: Vec<NodeKey> = src
-        .nodes
-        .iter()
-        .map(|n| n.key)
-        .chain(src.refs.iter().copied())
-        .collect();
+    let mut keys: Vec<NodeKey> = src.nodes.iter().map(|n| n.key).chain(src.refs.iter().copied()).collect();
     keys.sort_unstable();
     keys.dedup();
-    let interior: Vec<NodeKey> = keys
-        .iter()
-        .copied()
-        .filter(|k| k.owner == st.source)
-        .collect();
+    let interior: Vec<NodeKey> = keys.iter().copied().filter(|k| k.owner == st.source).collect();
     let target_nodes = !group;
     let mut pb = PatchBuilder::new(target);
     let mut own: BTreeMap<NodeKey, u32> = BTreeMap::new();
@@ -826,11 +621,7 @@ fn generate_stack(
     for k in &keys {
         let col: Vec<NodeKey> = match t.dim_of(k.owner) {
             Some(sm_topo_api::Dim::Vertex) => {
-                let (_, path) = st
-                    .columns
-                    .iter()
-                    .find(|c| c.0 == k.owner)
-                    .ok_or_else(|| fatal(format!("no column at {}", k.owner)))?;
+                let (_, path) = st.columns.iter().find(|c| c.0 == k.owner).ok_or_else(|| fatal(format!("no column at {}", k.owner)))?;
                 let mut c: Vec<NodeKey> = Vec::new();
                 for (e, fwd) in path {
                     let mut en = cx.edge_nodes(*e).ok_or_else(|| fatal("edge".into()))?;
@@ -844,8 +635,7 @@ fn generate_stack(
             }
             Some(sm_topo_api::Dim::Edge) => {
                 // Cross the linking faces one after another until the target boundary.
-                let end_edges: BTreeSet<EntityId> =
-                    t.face_edges(st.target).iter().copied().collect();
+                let end_edges: BTreeSet<EntityId> = t.face_edges(st.target).iter().copied().collect();
                 let mut col = vec![*k];
                 let mut used: Vec<EntityId> = Vec::new();
                 let mut cur = *k;
@@ -857,11 +647,8 @@ fn generate_stack(
                         .find(|l| !used.contains(l) && t.face_edges(*l).contains(&cur.owner))
                         .ok_or_else(|| fatal(format!("edge {} has no linking face", cur.owner)))?;
                     used.push(l);
-                    let line = cx.strip_from(l, cur).ok_or_else(|| {
-                        fatal(format!(
-                            "node {cur:?} starts no quad strip of linking face {l}"
-                        ))
-                    })?;
+                    let line =
+                        cx.strip_from(l, cur).ok_or_else(|| fatal(format!("node {cur:?} starts no quad strip of linking face {l}")))?;
                     col.extend_from_slice(&line[1..]);
                     cur = *line.last().ok_or_else(|| fatal("empty line".into()))?;
                     if end_edges.contains(&cur.owner) {
@@ -871,9 +658,7 @@ fn generate_stack(
                 col
             }
             _ => {
-                let slot = interior
-                    .binary_search(k)
-                    .map_err(|_| fatal("interior node".into()))?;
+                let slot = interior.binary_search(k).map_err(|_| fatal("interior node".into()))?;
                 let a = cx.point(*k).ok_or_else(|| fatal("node".into()))?;
                 let mut c = vec![*k];
                 for p in 1..layers {
@@ -897,40 +682,21 @@ fn generate_stack(
             }
         };
         if col.len() != layers + 1 {
-            return Err(fatal(format!(
-                "column at {k:?} has {} nodes, expected {}",
-                col.len(),
-                layers + 1
-            )));
+            return Err(fatal(format!("column at {k:?} has {} nodes, expected {}", col.len(), layers + 1)));
         }
         cols.insert(*k, col);
     }
     let _ = target_nodes;
-    let idx = |pb: &mut PatchBuilder, k: NodeKey| -> u32 {
-        own.get(&k).copied().unwrap_or_else(|| pb.refer(k))
-    };
-    let point = |k: NodeKey| {
-        pos.get(&k)
-            .copied()
-            .or_else(|| cx.point(k))
-            .ok_or_else(|| fatal(format!("node {k:?}")))
-    };
+    let idx = |pb: &mut PatchBuilder, k: NodeKey| -> u32 { own.get(&k).copied().unwrap_or_else(|| pb.refer(k)) };
+    let point = |k: NodeKey| pos.get(&k).copied().or_else(|| cx.point(k)).ok_or_else(|| fatal(format!("node {k:?}")));
     // Claimed planes follow their face's normal (the patch contract): flip the source
     // orientation where the plane face's normal opposes the source normal.
     let mut plane_flip = vec![false; layers + 1];
     if group {
-        let p0 = t
-            .face_outline(st.source)
-            .first()
-            .copied()
-            .ok_or_else(|| fatal("source outline".into()))?;
+        let p0 = t.face_outline(st.source).first().copied().ok_or_else(|| fatal("source outline".into()))?;
         let ns = geom::face_normal(t, st.source, p0).map_err(|e| fatal(e.to_string()))?;
         for (p, flip) in plane_flip.iter_mut().enumerate().skip(1) {
-            let face = if p == layers {
-                Some(st.target)
-            } else {
-                plane_owner[p]
-            };
+            let face = if p == layers { Some(st.target) } else { plane_owner[p] };
             if let Some(f) = face {
                 let q = p0 + shift * frac[p];
                 let nf = geom::face_normal(t, f, q).map_err(|e| fatal(e.to_string()))?;
@@ -940,21 +706,12 @@ fn generate_stack(
     }
     let mut buf: Vec<u32> = Vec::with_capacity(8);
     for (shape, nodes) in src.elements.iter() {
-        let sk: Vec<NodeKey> = nodes
-            .iter()
-            .map(|l| src.key(*l))
-            .collect::<Option<_>>()
-            .ok_or_else(|| fatal("source element".into()))?;
+        let sk: Vec<NodeKey> = nodes.iter().map(|l| src.key(*l)).collect::<Option<_>>().ok_or_else(|| fatal("source element".into()))?;
         let cell = match shape {
             ElemShape::Quad => CellShape::Hex,
             ElemShape::Tri => CellShape::Wedge,
             other => {
-                return Err(GenerateFailure::new(
-                    target,
-                    name,
-                    FailureKind::Unsupported,
-                    format!("cannot sweep {other:?}"),
-                ));
+                return Err(GenerateFailure::new(target, name, FailureKind::Unsupported, format!("cannot sweep {other:?}")));
             }
         };
         let c: Vec<&Vec<NodeKey>> = sk.iter().map(|k| &cols[k]).collect();
@@ -965,11 +722,8 @@ fn generate_stack(
         for l in 0..layers {
             buf.clear();
             for layer in [l, l + 1] {
-                let order: Vec<usize> = if forward {
-                    (0..sk.len()).collect()
-                } else {
-                    std::iter::once(0).chain((1..sk.len()).rev()).collect()
-                };
+                let order: Vec<usize> =
+                    if forward { (0..sk.len()).collect() } else { std::iter::once(0).chain((1..sk.len()).rev()).collect() };
                 for i in order {
                     buf.push(idx(&mut pb, c[i][layer]));
                 }
@@ -990,11 +744,7 @@ fn generate_stack(
                 if plane_flip[p] != (misorient && p == layers) {
                     buf[1..].reverse();
                 }
-                pb.owner(if p == layers {
-                    st.target
-                } else {
-                    plane_owner[p].unwrap_or(st.target)
-                });
+                pb.owner(if p == layers { st.target } else { plane_owner[p].unwrap_or(st.target) });
                 pb.push(shape, &buf);
             }
         }
@@ -1051,43 +801,21 @@ impl Scheme for Sweep {
             Err(e) => Applicability::no(e),
         }
     }
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        target: Target,
-        p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> crate::Result<()> {
-        let st =
-            single_stack(cx.input, target, p).map_err(|e| crate::SchemeError::NotApplicable {
-                target,
-                scheme: crate::SchemeName::new("sweep"),
-                reason: e,
-            })?;
-        out.role(
-            Target::Surface(st.source),
-            Role::SweepSource { volume: target },
-        );
-        out.role(
-            Target::Surface(st.target),
-            Role::SweepTarget { volume: target },
-        );
+    fn requirements(&self, cx: &PlanCtx<'_>, target: Target, p: &Params, out: &mut Requirements<'_>) -> crate::Result<()> {
+        let st = single_stack(cx.input, target, p).map_err(|e| crate::SchemeError::NotApplicable {
+            target,
+            scheme: crate::SchemeName::new("sweep"),
+            reason: e,
+        })?;
+        out.role(Target::Surface(st.source), Role::SweepSource { volume: target });
+        out.role(Target::Surface(st.target), Role::SweepTarget { volume: target });
         for l in &st.linking {
             out.role(Target::Surface(*l), Role::SweepLinking { volume: target });
-            out.require_caps(
-                Target::Surface(*l),
-                Caps::QUAD | Caps::BLOCK_STRUCTURED,
-                Firmness::Hard,
-            );
+            out.require_caps(Target::Surface(*l), Caps::QUAD | Caps::BLOCK_STRUCTURED, Firmness::Hard);
         }
         let t = cx.input.topo;
-        let vm: Vec<(EntityId, EntityId)> = st
-            .columns
-            .iter()
-            .filter_map(|(v, path)| Some((*v, end_vertex(t, path)?)))
-            .collect();
-        let shift = mean(t, &vm.iter().map(|x| x.1).collect::<Vec<_>>())
-            - mean(t, &vm.iter().map(|x| x.0).collect::<Vec<_>>());
+        let vm: Vec<(EntityId, EntityId)> = st.columns.iter().filter_map(|(v, path)| Some((*v, end_vertex(t, path)?))).collect();
+        let shift = mean(t, &vm.iter().map(|x| x.1).collect::<Vec<_>>()) - mean(t, &vm.iter().map(|x| x.0).collect::<Vec<_>>());
         out.copy(
             CopyConstraint::new(
                 Target::Surface(st.source),
@@ -1097,18 +825,10 @@ impl Scheme for Sweep {
             )
             .with_vertex_map(vm),
         );
-        out.set_data(Params(
-            serde_json::to_value(&st).map_err(|e| crate::SchemeError::Input(e.to_string()))?,
-        ));
+        out.set_data(Params(serde_json::to_value(&st).map_err(|e| crate::SchemeError::Input(e.to_string()))?));
         Ok(())
     }
-    fn interval_constraints(
-        &self,
-        cx: &IntervalCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut IntervalSink<'_>,
-    ) -> crate::Result<()> {
+    fn interval_constraints(&self, cx: &IntervalCtx<'_>, target: Target, _p: &Params, out: &mut IntervalSink<'_>) -> crate::Result<()> {
         column_equalities(&stack_of_ic(cx, target)?, out);
         Ok(())
     }
@@ -1124,36 +844,17 @@ impl Scheme for Sweep {
 /// `perturb`/`fail` are test hooks.
 pub struct MSweep;
 
-fn group_stack(
-    input: &MeshInput<'_>,
-    cx: &PlanCtx<'_>,
-    target: Target,
-    p: &Params,
-) -> Result<Stack, String> {
+fn group_stack(input: &MeshInput<'_>, cx: &PlanCtx<'_>, target: Target, p: &Params) -> Result<Stack, String> {
     let Target::Group(g) = target else {
         return Err("not a group".into());
     };
-    let grp = cx
-        .intent
-        .groups
-        .iter()
-        .find(|x| x.id == g)
-        .ok_or("unknown group")?;
+    let grp = cx.intent.groups.iter().find(|x| x.id == g).ok_or("unknown group")?;
     let mut members = Vec::new();
     for m in &grp.members {
-        members.push((
-            *m,
-            input
-                .piece_faces(Target::Volume(*m))
-                .map_err(|e| e.to_string())?,
-        ));
+        members.push((*m, input.piece_faces(Target::Volume(*m)).map_err(|e| e.to_string())?));
     }
-    let s = ids_param(p, "source")?
-        .and_then(|v| v.first().copied())
-        .ok_or("msweep needs `source`")?;
-    let g2 = ids_param(p, "target")?
-        .and_then(|v| v.first().copied())
-        .ok_or("msweep needs `target`")?;
+    let s = ids_param(p, "source")?.and_then(|v| v.first().copied()).ok_or("msweep needs `source`")?;
+    let g2 = ids_param(p, "target")?.and_then(|v| v.first().copied()).ok_or("msweep needs `target`")?;
     discover(input.topo, &members, s, g2)
 }
 
@@ -1165,12 +866,7 @@ impl Scheme for MSweep {
         SchemeDim::Volume
     }
     fn caps(&self, _p: &Params) -> Caps {
-        Caps::HEX
-            | Caps::WEDGE
-            | Caps::MESHES_CHILDREN
-            | Caps::QUAD
-            | Caps::STRUCTURED
-            | Caps::BLOCK_STRUCTURED
+        Caps::HEX | Caps::WEDGE | Caps::MESHES_CHILDREN | Caps::QUAD | Caps::STRUCTURED | Caps::BLOCK_STRUCTURED
     }
     fn supports_groups(&self) -> bool {
         true
@@ -1181,52 +877,26 @@ impl Scheme for MSweep {
             Err(e) => Applicability::no(e),
         }
     }
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        target: Target,
-        p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> crate::Result<()> {
-        let st = group_stack(cx.input, cx, target, p).map_err(|e| {
-            crate::SchemeError::NotApplicable {
-                target,
-                scheme: crate::SchemeName::new("msweep"),
-                reason: e,
-            }
+    fn requirements(&self, cx: &PlanCtx<'_>, target: Target, p: &Params, out: &mut Requirements<'_>) -> crate::Result<()> {
+        let st = group_stack(cx.input, cx, target, p).map_err(|e| crate::SchemeError::NotApplicable {
+            target,
+            scheme: crate::SchemeName::new("msweep"),
+            reason: e,
         })?;
-        out.role(
-            Target::Surface(st.source),
-            Role::SweepSource { volume: target },
-        );
-        out.role(
-            Target::Surface(st.target),
-            Role::SweepTarget { volume: target },
-        );
+        out.role(Target::Surface(st.source), Role::SweepSource { volume: target });
+        out.role(Target::Surface(st.target), Role::SweepTarget { volume: target });
         out.claim(Target::Surface(st.target));
         for i in &st.interfaces {
             out.claim(Target::Surface(*i));
         }
         for l in &st.linking {
             out.role(Target::Surface(*l), Role::SweepLinking { volume: target });
-            out.require_caps(
-                Target::Surface(*l),
-                Caps::QUAD | Caps::BLOCK_STRUCTURED,
-                Firmness::Hard,
-            );
+            out.require_caps(Target::Surface(*l), Caps::QUAD | Caps::BLOCK_STRUCTURED, Firmness::Hard);
         }
-        out.set_data(Params(
-            serde_json::to_value(&st).map_err(|e| crate::SchemeError::Input(e.to_string()))?,
-        ));
+        out.set_data(Params(serde_json::to_value(&st).map_err(|e| crate::SchemeError::Input(e.to_string()))?));
         Ok(())
     }
-    fn interval_constraints(
-        &self,
-        cx: &IntervalCtx<'_>,
-        target: Target,
-        p: &Params,
-        out: &mut IntervalSink<'_>,
-    ) -> crate::Result<()> {
+    fn interval_constraints(&self, cx: &IntervalCtx<'_>, target: Target, p: &Params, out: &mut IntervalSink<'_>) -> crate::Result<()> {
         let st = stack_of_ic(cx, target)?;
         column_equalities(&st, out);
         if let Some(total) = p.get::<i64>("msweep", "layers")?
@@ -1240,11 +910,7 @@ impl Scheme for MSweep {
     fn generate(&self, cx: &GenCtx<'_>, target: Target, p: &Params) -> GResult<Patch> {
         match p.get::<String>("msweep", "fail").ok().flatten().as_deref() {
             Some("quality") => {
-                return Err(GenerateFailure::fallback(
-                    target,
-                    "msweep",
-                    "refused (test hook)",
-                ));
+                return Err(GenerateFailure::fallback(target, "msweep", "refused (test hook)"));
             }
             Some("boom") => {
                 return Err(GenerateFailure::fatal(target, "msweep", "boom (test hook)"));
@@ -1253,15 +919,7 @@ impl Scheme for MSweep {
         }
         let st = stack_of(cx, target, "msweep")?;
         let flag = |k: &str| p.get::<bool>("msweep", k).ok().flatten().unwrap_or(false);
-        generate_stack(
-            cx,
-            target,
-            &st,
-            true,
-            "msweep",
-            flag("perturb"),
-            flag("misorient"),
-        )
+        generate_stack(cx, target, &st, true, "msweep", flag("perturb"), flag("misorient"))
     }
 }
 
@@ -1283,29 +941,14 @@ impl Scheme for MapVol {
     fn applicability(&self, _cx: &PlanCtx<'_>, _t: Target, _p: &Params) -> Applicability {
         Applicability::yes(30, "plan-level stub")
     }
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> crate::Result<()> {
+    fn requirements(&self, cx: &PlanCtx<'_>, target: Target, _p: &Params, out: &mut Requirements<'_>) -> crate::Result<()> {
         for f in cx.input.piece_faces(target)? {
-            out.require_caps(
-                Target::Surface(f),
-                Caps::QUAD | Caps::STRUCTURED,
-                Firmness::Hard,
-            );
+            out.require_caps(Target::Surface(f), Caps::QUAD | Caps::STRUCTURED, Firmness::Hard);
         }
         Ok(())
     }
     fn generate(&self, _cx: &GenCtx<'_>, target: Target, _p: &Params) -> GResult<Patch> {
-        Err(GenerateFailure::new(
-            target,
-            "mapvol",
-            FailureKind::Unsupported,
-            "plan-level stub",
-        ))
+        Err(GenerateFailure::new(target, "mapvol", FailureKind::Unsupported, "plan-level stub"))
     }
 }
 
@@ -1326,12 +969,7 @@ impl Scheme for TetVol {
         Applicability::yes(10, "last resort")
     }
     fn generate(&self, _cx: &GenCtx<'_>, target: Target, _p: &Params) -> GResult<Patch> {
-        Err(GenerateFailure::new(
-            target,
-            "tetvol",
-            FailureKind::Unsupported,
-            "plan-level stub",
-        ))
+        Err(GenerateFailure::new(target, "tetvol", FailureKind::Unsupported, "plan-level stub"))
     }
 }
 
@@ -1351,28 +989,15 @@ impl Scheme for PolyVol {
     fn applicability(&self, _cx: &PlanCtx<'_>, _t: Target, _p: &Params) -> Applicability {
         Applicability::yes(5, "polyhedral stub")
     }
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        target: Target,
-        _p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> crate::Result<()> {
+    fn requirements(&self, cx: &PlanCtx<'_>, target: Target, _p: &Params, out: &mut Requirements<'_>) -> crate::Result<()> {
         for f in cx.input.piece_faces(target)? {
-            out.require_caps(
-                Target::Surface(f),
-                Caps::QUAD | Caps::STRUCTURED,
-                Firmness::Hard,
-            );
+            out.require_caps(Target::Surface(f), Caps::QUAD | Caps::STRUCTURED, Firmness::Hard);
         }
         Ok(())
     }
     fn generate(&self, cx: &GenCtx<'_>, target: Target, _p: &Params) -> GResult<Patch> {
         let fatal = |r: String| GenerateFailure::fatal(target, "polyvol", r);
-        let faces = cx
-            .input
-            .piece_faces(target)
-            .map_err(|e| fatal(e.to_string()))?;
+        let faces = cx.input.piece_faces(target).map_err(|e| fatal(e.to_string()))?;
         let mut pb = PatchBuilder::new(target);
         let mut locals: Vec<Vec<u32>> = Vec::new();
         for f in faces {
@@ -1423,27 +1048,14 @@ impl Scheme for BadReq {
     fn applicability(&self, _cx: &PlanCtx<'_>, _t: Target, _p: &Params) -> Applicability {
         Applicability::yes(1, "test")
     }
-    fn requirements(
-        &self,
-        cx: &PlanCtx<'_>,
-        _target: Target,
-        p: &Params,
-        out: &mut Requirements<'_>,
-    ) -> crate::Result<()> {
+    fn requirements(&self, cx: &PlanCtx<'_>, _target: Target, p: &Params, out: &mut Requirements<'_>) -> crate::Result<()> {
         // A sibling volume, or (param `face`) a face of another model: neither is a sub-entity.
-        let other = p
-            .get::<EntityId>("badreq", "other")?
-            .unwrap_or(cx.input.selection[0]);
+        let other = p.get::<EntityId>("badreq", "other")?.unwrap_or(cx.input.selection[0]);
         out.impose(Target::Volume(other), &["map"]);
         Ok(())
     }
     fn generate(&self, _cx: &GenCtx<'_>, target: Target, _p: &Params) -> GResult<Patch> {
-        Err(GenerateFailure::new(
-            target,
-            "badreq",
-            FailureKind::Unsupported,
-            "plan-level stub",
-        ))
+        Err(GenerateFailure::new(target, "badreq", FailureKind::Unsupported, "plan-level stub"))
     }
 }
 
@@ -1459,13 +1071,7 @@ impl MeshTransform for Noop {
     fn caps(&self, _p: &Params) -> Caps {
         Caps::NONE
     }
-    fn apply(
-        &self,
-        _cx: &GenCtx<'_>,
-        _targets: &[Target],
-        _params: &Params,
-        _patches: &mut [Patch],
-    ) -> GResult<()> {
+    fn apply(&self, _cx: &GenCtx<'_>, _targets: &[Target], _params: &Params, _patches: &mut [Patch]) -> GResult<()> {
         Ok(())
     }
 }
@@ -1480,18 +1086,8 @@ impl MeshTransform for Lift {
     fn caps(&self, _p: &Params) -> Caps {
         Caps::NONE
     }
-    fn apply(
-        &self,
-        _cx: &GenCtx<'_>,
-        targets: &[Target],
-        params: &Params,
-        patches: &mut [Patch],
-    ) -> GResult<()> {
-        let dz = params
-            .get::<f64>("lift", "dz")
-            .ok()
-            .flatten()
-            .unwrap_or(0.0);
+    fn apply(&self, _cx: &GenCtx<'_>, targets: &[Target], params: &Params, patches: &mut [Patch]) -> GResult<()> {
+        let dz = params.get::<f64>("lift", "dz").ok().flatten().unwrap_or(0.0);
         for (t, p) in targets.iter().zip(patches.iter_mut()) {
             let owned: Vec<EntityId> = t.entity().into_iter().collect();
             for n in &mut p.nodes {
@@ -1514,18 +1110,8 @@ impl MeshTransform for Boom {
     fn caps(&self, _p: &Params) -> Caps {
         Caps::NONE
     }
-    fn apply(
-        &self,
-        _cx: &GenCtx<'_>,
-        targets: &[Target],
-        _params: &Params,
-        _patches: &mut [Patch],
-    ) -> GResult<()> {
-        Err(GenerateFailure::fatal(
-            targets[0],
-            "boom",
-            "transform failed",
-        ))
+    fn apply(&self, _cx: &GenCtx<'_>, targets: &[Target], _params: &Params, _patches: &mut [Patch]) -> GResult<()> {
+        Err(GenerateFailure::fatal(targets[0], "boom", "transform failed"))
     }
 }
 
@@ -1554,10 +1140,7 @@ pub fn registry() -> SchemeRegistry {
 /// A brick `[0,size]` in a fresh complex, plus an empty model.
 pub fn brick_setup(size: [f64; 3]) -> (CellComplex, BrickIds, Model) {
     let mut c = CellComplex::new();
-    let ids = with_op(&mut c, OpId(1), |t| {
-        brick(t, Point3::new(0.0, 0.0, 0.0), size)
-    })
-    .expect("brick");
+    let ids = with_op(&mut c, OpId(1), |t| brick(t, Point3::new(0.0, 0.0, 0.0), size)).expect("brick");
     (c, ids, Model::new())
 }
 
@@ -1570,11 +1153,7 @@ pub fn row_setup(n: usize) -> (CellComplex, Vec<BrickIds>, Model) {
             v.push(brick(t, Point3::new(i as f64, 0.0, 0.0), [1.0, 1.0, 1.0])?);
         }
         for w in v.windows(2) {
-            t.record_coincidence(
-                w[0].faces[1],
-                w[1].faces[0],
-                Coincidence::CoincidentUnimprinted,
-            )?;
+            t.record_coincidence(w[0].faces[1], w[1].faces[0], Coincidence::CoincidentUnimprinted)?;
         }
         for w in v.windows(2) {
             merge_touching_bricks(t, &w[0], &w[1])?;

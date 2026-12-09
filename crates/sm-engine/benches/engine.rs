@@ -15,10 +15,7 @@ fn project_with(n: usize, tag: &str) -> (TempDir, std::path::PathBuf) {
     let dir = TempDir::new(tag);
     let p = dir.project("p");
     let (b, _) = builder();
-    let mut ws = b
-        .autosave(false)
-        .create(&p, ProjectConfig::new("bench"))
-        .unwrap();
+    let mut ws = b.autosave(false).create(&p, ProjectConfig::new("bench")).unwrap();
     let id = create(&mut ws, "a", 0);
     for k in 1..n {
         add(&mut ws, id, k as i64 % 7);
@@ -33,10 +30,7 @@ fn apply_with_autosave(c: &mut Criterion) {
     for (name, dur) in [("fast", Durability::Fast), ("full_fsync", Durability::Full)] {
         let dir = TempDir::new("bench-apply");
         let (b, _) = builder();
-        let mut ws = b
-            .durability(dur)
-            .create(dir.project("p"), ProjectConfig::new("b"))
-            .unwrap();
+        let mut ws = b.durability(dur).create(dir.project("p"), ProjectConfig::new("b")).unwrap();
         let id = create(&mut ws, "a", 0);
         g.bench_function(name, |b| b.iter(|| black_box(add(&mut ws, id, 1))));
     }
@@ -47,9 +41,7 @@ fn apply_in_memory(c: &mut Criterion) {
     let (b, _) = builder();
     let mut ws = b.memory().unwrap();
     let id = create(&mut ws, "a", 0);
-    c.bench_function("apply_in_memory", |b| {
-        b.iter(|| black_box(add(&mut ws, id, 1)))
-    });
+    c.bench_function("apply_in_memory", |b| b.iter(|| black_box(add(&mut ws, id, 1))));
 }
 
 fn bulk_save(c: &mut Criterion) {
@@ -67,8 +59,7 @@ fn bulk_save(c: &mut Criterion) {
             b.iter_batched(
                 || TempDir::new("bench-save"),
                 |dir| {
-                    save_timeline(&Layout::new(dir.project("p")), &tl, &[], Durability::Fast)
-                        .unwrap();
+                    save_timeline(&Layout::new(dir.project("p")), &tl, &[], Durability::Fast).unwrap();
                     dir
                 },
                 BatchSize::PerIteration,
@@ -83,9 +74,7 @@ fn open_project(c: &mut Criterion) {
     g.sample_size(10);
     for n in [1_000usize, 5_000] {
         let (_dir, p) = project_with(n, "bench-open");
-        g.bench_function(format!("load_timeline_{n}"), |b| {
-            b.iter(|| black_box(load_timeline(&Layout::new(&p)).unwrap().0.len()))
-        });
+        g.bench_function(format!("load_timeline_{n}"), |b| b.iter(|| black_box(load_timeline(&Layout::new(&p)).unwrap().0.len())));
         g.bench_function(format!("open_replay_{n}"), |b| {
             b.iter(|| {
                 let (bld, _) = builder();
@@ -113,26 +102,9 @@ fn facade_json(c: &mut Criterion) {
     let mut ws: Workspace = b.memory().unwrap();
     let id = create(&mut ws, "a", 0);
     let params = serde_json::json!({"id": id, "delta": 1});
-    c.bench_function("apply_json_in_memory", |b| {
-        b.iter(|| {
-            black_box(
-                ws.apply_json("counter.add", params.clone(), &opts())
-                    .unwrap()
-                    .node,
-            )
-        })
-    });
-    c.bench_function("query_json", |b| {
-        b.iter(|| black_box(ws.query("counter.total", &serde_json::json!({})).unwrap()))
-    });
+    c.bench_function("apply_json_in_memory", |b| b.iter(|| black_box(ws.apply_json("counter.add", params.clone(), &opts()).unwrap().node)));
+    c.bench_function("query_json", |b| b.iter(|| black_box(ws.query("counter.total", &serde_json::json!({})).unwrap())));
 }
 
-criterion_group!(
-    benches,
-    apply_in_memory,
-    facade_json,
-    apply_with_autosave,
-    bulk_save,
-    open_project
-);
+criterion_group!(benches, apply_in_memory, facade_json, apply_with_autosave, bulk_save, open_project);
 criterion_main!(benches);

@@ -5,10 +5,10 @@ mod common;
 use common::foam::*;
 use common::wrap::Wrap;
 use sm_core::EntityKind;
-use sm_meshio::foam::*;
-use sm_meshio::{LossSeverity, MeshioError};
 use sm_mesh_api::reference::{ReferenceMesh, hex_block};
 use sm_mesh_api::*;
+use sm_meshio::foam::*;
+use sm_meshio::{LossSeverity, MeshioError};
 use sm_testkit::meshes::*;
 
 fn fixtures() -> Vec<MeshFixture> {
@@ -215,14 +215,19 @@ fn interleaved_boundary_faces_are_moved_behind_the_interior_ones() {
     // Natural order: cell 0 already has boundary faces between faces of later cells.
     let b = build(&m);
     assert!(b.mesh.n_internal() == 12);
-    let natural_interleaved = (1..m.face_count()).any(|f| m.face_kind(FaceIx::new(f - 1)) == FaceKind::Boundary && m.face_kind(FaceIx::new(f)) == FaceKind::Interior);
+    let natural_interleaved = (1..m.face_count())
+        .any(|f| m.face_kind(FaceIx::new(f - 1)) == FaceKind::Boundary && m.face_kind(FaceIx::new(f)) == FaceKind::Interior);
     assert!(natural_interleaved, "the canonical order of the block interleaves boundary and interior faces");
     check_ordering("block", &m, &b, true);
 
     // Hand-built: put a boundary face of cell 0 between two of its interior faces.
-    let int0: Vec<usize> = (0..m.face_count()).filter(|&f| m.face_left(FaceIx::new(f)) == CellIx(0) && m.face_kind(FaceIx::new(f)) == FaceKind::Interior).collect();
+    let int0: Vec<usize> = (0..m.face_count())
+        .filter(|&f| m.face_left(FaceIx::new(f)) == CellIx(0) && m.face_kind(FaceIx::new(f)) == FaceKind::Interior)
+        .collect();
     assert_eq!(int0.len(), 3);
-    let bnd0 = (0..m.face_count()).find(|&f| m.face_left(FaceIx::new(f)) == CellIx(0) && m.face_kind(FaceIx::new(f)) == FaceKind::Boundary).unwrap();
+    let bnd0 = (0..m.face_count())
+        .find(|&f| m.face_left(FaceIx::new(f)) == CellIx(0) && m.face_kind(FaceIx::new(f)) == FaceKind::Boundary)
+        .unwrap();
     let mut order: Vec<usize> = (0..m.face_count()).filter(|f| *f != bnd0).collect();
     let at = order.iter().position(|f| *f == int0[1]).unwrap();
     order.insert(at, bnd0);
@@ -328,7 +333,10 @@ fn an_unlisted_boundary_face_lands_in_default_faces() {
     let l = b.report.loss.get("foam.default_patch").expect("default patch loss");
     assert_eq!((l.count, l.severity), (1, LossSeverity::Info));
     let last = b.mesh.patches.last().unwrap();
-    assert_eq!((last.name.as_str(), last.patch_type, last.origin.clone(), last.n_faces), ("defaultFaces", FoamPatchType::Patch, PatchOrigin::Default, 1));
+    assert_eq!(
+        (last.name.as_str(), last.patch_type, last.origin.clone(), last.n_faces),
+        ("defaultFaces", FoamPatchType::Patch, PatchOrigin::Default, 1)
+    );
     assert_eq!(b.mesh.patches.len(), 7);
     assert_eq!(b.mesh.patches[0].n_faces, 3);
     check_ordering("default", &m, &b, true);
@@ -370,17 +378,21 @@ fn overlapping_sets_report_in_sets_mode_and_fail_when_explicit() {
     }
     // Disjoint listing is fine, in listed order with new names and types.
     let m = sets_block();
-    let opts = FoamOptions::new().patches(PatchSource::Explicit(vec![
-        PatchSpec::new("xmax").named("inlet").of_type(FoamPatchType::Wall),
-        PatchSpec::new("xmin"),
-    ]));
+    let opts = FoamOptions::new()
+        .patches(PatchSource::Explicit(vec![PatchSpec::new("xmax").named("inlet").of_type(FoamPatchType::Wall), PatchSpec::new("xmin")]));
     let b = build_polymesh(&m, &opts).unwrap();
     let p: Vec<(&str, FoamPatchType)> = b.mesh.patches.iter().map(|p| (p.name.as_str(), p.patch_type)).collect();
     assert_eq!(p, [("inlet", FoamPatchType::Wall), ("xmin", FoamPatchType::Patch), ("defaultFaces", FoamPatchType::Patch)]);
     assert_eq!(b.report.loss.get("foam.default_patch").unwrap().count, 16);
-    assert!(matches!(foam_err(build_polymesh(&m, &FoamOptions::new().patches(PatchSource::Explicit(vec![PatchSpec::new("zzz")])))), FoamError::UnknownSet(_)));
+    assert!(matches!(
+        foam_err(build_polymesh(&m, &FoamOptions::new().patches(PatchSource::Explicit(vec![PatchSpec::new("zzz")])))),
+        FoamError::UnknownSet(_)
+    ));
     // A cell set cannot be a patch.
-    assert!(matches!(foam_err(build_polymesh(&m, &FoamOptions::new().patches(PatchSource::Explicit(vec![PatchSpec::new("b1")])))), FoamError::IneligibleSet { .. }));
+    assert!(matches!(
+        foam_err(build_polymesh(&m, &FoamOptions::new().patches(PatchSource::Explicit(vec![PatchSpec::new("b1")])))),
+        FoamError::IneligibleSet { .. }
+    ));
 }
 
 #[test]
@@ -414,7 +426,11 @@ fn non_conformal_and_partition_cut_faces_go_to_their_own_patches() {
     let p: Vec<(&str, u32, PatchOrigin)> = b.mesh.patches.iter().map(|p| (p.name.as_str(), p.n_faces, p.origin.clone())).collect();
     assert_eq!(
         p,
-        [("defaultFaces", 21, PatchOrigin::Default), ("nonConformal", 2, PatchOrigin::NonConformal), ("partitionCut", 1, PatchOrigin::PartitionCut)]
+        [
+            ("defaultFaces", 21, PatchOrigin::Default),
+            ("nonConformal", 2, PatchOrigin::NonConformal),
+            ("partitionCut", 1, PatchOrigin::PartitionCut)
+        ]
     );
     assert_eq!(b.report.loss.get("foam.nonconformal_as_patch").unwrap().count, 2);
     assert_eq!(b.report.loss.get("foam.partition_cut_as_patch").unwrap().count, 1);
@@ -455,7 +471,9 @@ fn a_planar_mirror_set_becomes_a_symmetry_plane_and_a_bent_one_a_patch() {
     assert_eq!(b.mesh.patches[0].patch_type, FoamPatchType::Patch);
     assert_eq!(b.report.loss.get("foam.symmetry_not_planar").unwrap().count, 2);
     // An explicit type wins over the deck.
-    let opts = FoamOptions::new().deck(mirror_deck("xmin")).patches(PatchSource::Explicit(vec![PatchSpec::new("xmin").of_type(FoamPatchType::Wall)]));
+    let opts = FoamOptions::new()
+        .deck(mirror_deck("xmin"))
+        .patches(PatchSource::Explicit(vec![PatchSpec::new("xmin").of_type(FoamPatchType::Wall)]));
     assert_eq!(build_polymesh(&sets_block(), &opts).unwrap().mesh.patches[0].patch_type, FoamPatchType::Wall);
 }
 
@@ -474,7 +492,8 @@ fn translation_decks_stay_plain_patches_with_a_loss_item() {
     };
     let b = build_polymesh(&sets_block(), &FoamOptions::new().deck(d)).unwrap();
     assert!(b.mesh.patches.iter().all(|p| p.patch_type == FoamPatchType::Patch));
-    let items: Vec<(u64, &str)> = b.report.loss.items.iter().filter(|i| i.code == "foam.deck_cyclic_not_emitted").map(|i| (i.count, i.detail.as_str())).collect();
+    let items: Vec<(u64, &str)> =
+        b.report.loss.items.iter().filter(|i| i.code == "foam.deck_cyclic_not_emitted").map(|i| (i.count, i.detail.as_str())).collect();
     assert_eq!(items.len(), 2, "one item per patch of the pair: {items:?}");
     assert!(items.iter().all(|i| i.0 == 4));
 }
@@ -553,7 +572,8 @@ fn names_are_sanitized_and_collisions_are_errors() {
 #[test]
 fn names_that_read_as_numbers_get_a_prefix() {
     let mut alloc = SerialAlloc::new();
-    for (given, want) in [("1e5", "_1e5"), ("1", "_1"), ("+x", "_+x"), ("-x", "_-x"), (".x", "_.x"), ("3 inlet", "_3_inlet"), ("e5", "e5")] {
+    for (given, want) in [("1e5", "_1e5"), ("1", "_1"), ("+x", "_+x"), ("-x", "_-x"), (".x", "_.x"), ("3 inlet", "_3_inlet"), ("e5", "e5")]
+    {
         let mut m = hex_block([2, 2, 2], [0.5; 3], &mut alloc).unwrap();
         let f = faces_on(&m, 0, 0.0);
         add_faces(&mut m, given, f, &mut alloc);
@@ -594,8 +614,14 @@ fn out_of_range_columns_are_inconsistent_not_panics() {
 fn unsupported_inputs_are_typed_errors() {
     let m = hex_block([2, 2, 2], [0.5; 3], &mut SerialAlloc::new()).unwrap();
     assert!(matches!(foam_err(build_polymesh(&Wrap::new(&m).dim2(), &FoamOptions::default())), FoamError::NotThreeDimensional));
-    assert!(matches!(foam_err(build_polymesh(&Wrap::new(&m).inactive(&[0, 3]), &FoamOptions::default())), FoamError::InactiveCells { count: 2 }));
-    assert!(matches!(foam_err(build_polymesh(&Wrap::new(&m).with_x(4, f64::NAN), &FoamOptions::default())), FoamError::NonFinite { point: 4 }));
+    assert!(matches!(
+        foam_err(build_polymesh(&Wrap::new(&m).inactive(&[0, 3]), &FoamOptions::default())),
+        FoamError::InactiveCells { count: 2 }
+    ));
+    assert!(matches!(
+        foam_err(build_polymesh(&Wrap::new(&m).with_x(4, f64::NAN), &FoamOptions::default())),
+        FoamError::NonFinite { point: 4 }
+    ));
 }
 
 #[test]
@@ -605,7 +631,10 @@ fn options_json_shape() {
             "cell_zones":{"names":["b1"]},"face_zones":["s"]}"#,
     )
     .unwrap();
-    assert_eq!(o.patches, PatchSource::Explicit(vec![PatchSpec::new("xmin").named("inlet"), PatchSpec::new("ymin").of_type(FoamPatchType::SymmetryPlane)]));
+    assert_eq!(
+        o.patches,
+        PatchSource::Explicit(vec![PatchSpec::new("xmin").named("inlet"), PatchSpec::new("ymin").of_type(FoamPatchType::SymmetryPlane)])
+    );
     assert_eq!(o.cell_zones, ZoneSelect::Names(vec!["b1".into()]));
     assert_eq!(o.face_zones, ["s"]);
     assert_eq!(o.default_patch, "defaultFaces");

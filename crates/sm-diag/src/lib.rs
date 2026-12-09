@@ -33,15 +33,16 @@ pub use flag::{Level, MAX_GROW, MeshFlagCells, flagged_cells, grow_cells};
 pub use locate::{EntityRef, NEAR_CAP};
 pub use notes::{MAX_SCHEME_NOTES, SchemeFinding, scheme_findings};
 pub use quality::{
-    Cluster, HistogramOut, MAX_CLUSTERS, MAX_WORST, MeshQuality, MetricReport, ProfileName, QualityOptions, QualityReport, SummaryOut, ThresholdOut, ValiditySummary,
-    Verdict, WorstEntry, quality_report,
+    Cluster, HistogramOut, MAX_CLUSTERS, MAX_WORST, MeshQuality, MetricReport, ProfileName, QualityOptions, QualityReport, SummaryOut,
+    ThresholdOut, ValiditySummary, Verdict, WorstEntry, quality_report,
 };
-pub use unflag::MeshUnflagCells;
-pub use volume::{MeshVolumeCheck, RegionVolume, VolumeReport, volume_report};
 pub use suggest::{MIN_ENRICHMENT, MIN_FRACTION, OP_INTERVALS, OP_SCHEME, OP_SIZE, OP_SMOOTH, SPREAD_ENRICHMENT, Suggestion};
+pub use unflag::MeshUnflagCells;
 pub use validate::{
-    Finding, GeometryStatus, MAX_LIMIT, MeshValidate, OwnerCount, Severity, ValidateOptions, ValidateReport, Violation, build_report, validate_mesh,
+    Finding, GeometryStatus, MAX_LIMIT, MeshValidate, OwnerCount, Severity, ValidateOptions, ValidateReport, Violation, build_report,
+    validate_mesh,
 };
+pub use volume::{MeshVolumeCheck, RegionVolume, VolumeReport, volume_report};
 
 /// Names of the registered ops, as a service: `mesh.quality` reads it to mark suggestions
 /// available. The host (sm-server) fills it from `Registry::op_names()`; without it every

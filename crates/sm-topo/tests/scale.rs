@@ -77,6 +77,10 @@ fn large_sizes() {
         let t2 = Instant::now();
         let issues = b.validate_par().len();
         let tv = t2.elapsed();
-        println!("n={n:7} per_op={per_op:5}: build {tb:>9.2?} ({:.2} us/split)  hash {th:>8.2?}  validate_par {tv:>9.2?} issues={issues} faces={} hash={h:#x}", tb.as_secs_f64() * 1e6 / n as f64, b.cells(Dim::Face).len());
+        println!(
+            "n={n:7} per_op={per_op:5}: build {tb:>9.2?} ({:.2} us/split)  hash {th:>8.2?}  validate_par {tv:>9.2?} issues={issues} faces={} hash={h:#x}",
+            tb.as_secs_f64() * 1e6 / n as f64,
+            b.cells(Dim::Face).len()
+        );
     }
 }

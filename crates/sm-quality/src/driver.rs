@@ -10,8 +10,9 @@ use crate::solid;
 use crate::stats::{Acc, CHUNK, Summary, summarize};
 use crate::vec::V;
 use rayon::prelude::*;
-use sm_mesh_api::{CellIx, CellShape, Coords, FaceNormals, MeshRead, MeshEntityKind};
 use sm_core::Point3;
+use sm_fmath::FMath;
+use sm_mesh_api::{CellIx, CellShape, Coords, FaceNormals, MeshEntityKind, MeshRead};
 use smallvec::SmallVec;
 
 /// Where the reference normal of 2-D cells comes from. It fixes the sign of Jacobians and
@@ -418,7 +419,7 @@ pub fn validity(mesh: &dyn MeshRead, opts: &Options<'_>) -> Result<Validity> {
             }
             *slot = if mesh.cell_shape(cell) == CellShape::Polyhedron {
                 let (v, s, star) = polyhedron::validity_inputs(mesh, cell);
-                let scale = s.powf(1.5);
+                let scale = s.fm_powf(1.5);
                 if !(v.is_finite() && star.is_finite()) {
                     CellStatus::Degenerate
                 } else if v < -tol * scale || star < -tol {

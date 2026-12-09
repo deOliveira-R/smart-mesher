@@ -260,9 +260,7 @@ pub fn append_transformed<B: MeshBuild>(
     o: &FlattenOptions<'_>,
 ) -> Result<AppendMap> {
     if src.dim() != crate::index::MeshDim::Three || b.dim() != crate::index::MeshDim::Three {
-        return Err(MeshError::Unsupported(
-            "instancing, welding and unfolding work on dimension-3 meshes in v1".into(),
-        ));
+        return Err(MeshError::Unsupported("instancing, welding and unfolding work on dimension-3 meshes in v1".into()));
     }
     let remap = |c: Classification| o.remap_class.map_or(c, |f| f(instance, c));
     let improper = t.is_improper();
@@ -270,9 +268,7 @@ pub fn append_transformed<B: MeshBuild>(
     let co = src.coords();
     let has_ho = (0..nc).any(|c| src.high_order_cell(CellIx::new(c)).is_some());
     if has_ho && (improper || o.weld_tol.is_some()) {
-        return Err(MeshError::Unsupported(
-            "high-order cells cannot be mirrored or welded in v1".into(),
-        ));
+        return Err(MeshError::Unsupported("high-order cells cannot be mirrored or welded in v1".into()));
     }
     let (vertex_start, face_start) = (b.vertex_count(), b.face_count());
 
@@ -313,20 +309,14 @@ pub fn append_transformed<B: MeshBuild>(
     for i in 0..nv {
         let p = t.apply_point(co.get(i));
         let merged = match o.weld_tol {
-            Some(tol) if on_boundary[i] => b
-                .find_vertex(p, tol)
-                .filter(|v| v.get() < vertex_start && target_ok[v.get()]),
+            Some(tol) if on_boundary[i] => b.find_vertex(p, tol).filter(|v| v.get() < vertex_start && target_ok[v.get()]),
             _ => None,
         };
         let cls = remap(src.vertex_class(VertexIx::new(i)));
         match merged {
             Some(v) => {
                 let cell = src.cell_class(CellIx(first_cell[i]));
-                welds.push(Weld {
-                    vertex: v,
-                    incoming: cls,
-                    incoming_cell: remap(cell),
-                });
+                welds.push(Weld { vertex: v, incoming: cls, incoming_cell: remap(cell) });
                 vmap.push(v);
             }
             None => {
@@ -336,9 +326,7 @@ pub fn append_transformed<B: MeshBuild>(
             }
         }
     }
-    let extra: Vec<NodeRef> = (nv..co.len())
-        .map(|i| b.add_extra_node(t.apply_point(co.get(i))))
-        .collect::<Result<_>>()?;
+    let extra: Vec<NodeRef> = (nv..co.len()).map(|i| b.add_extra_node(t.apply_point(co.get(i)))).collect::<Result<_>>()?;
 
     let mut fmap = vec![FaceIx(FaceIx::NONE); nf];
     // Per source face: true when the new face's loop runs opposite to the source loop.
@@ -354,28 +342,16 @@ pub fn append_transformed<B: MeshBuild>(
         let mut reused: SmallVec<[bool; 6]> = SmallVec::new();
         for sf in sfs.iter() {
             let sface = sf.face();
-            let base = if improper {
-                sf.side().flipped()
-            } else {
-                sf.side()
-            };
+            let base = if improper { sf.side().flipped() } else { sf.side() };
             let (nf_ix, flip, was) = match fflip[sface.get()] {
                 Some(flip) => (fmap[sface.get()], flip, true),
                 None => {
-                    let l: SmallVec<[VertexIx; 4]> = src
-                        .face_vertices(sface)
-                        .iter()
-                        .map(|v| vmap[v.get()])
-                        .collect();
+                    let l: SmallVec<[VertexIx; 4]> = src.face_vertices(sface).iter().map(|v| vmap[v.get()]).collect();
                     // Any earlier face on this cycle with the needed side free (coincident
                     // baffle faces share a cycle); creation order keeps it deterministic.
                     let shared = b
                         .find_face_where(&l, &mut |f, rel| {
-                            let side = if rel == LoopRelation::Reversed {
-                                base.flipped()
-                            } else {
-                                base
-                            };
+                            let side = if rel == LoopRelation::Reversed { base.flipped() } else { base };
                             f.get() < face_start && b.face_cell(f, side).is_none()
                         })
                         .map(|(f, rel)| (f, rel == LoopRelation::Reversed));
@@ -393,21 +369,9 @@ pub fn append_transformed<B: MeshBuild>(
         }
         let corners: Option<SmallVec<[VertexIx; 8]>> = src.cell_corners(c).map(|ov| {
             let mapped: SmallVec<[VertexIx; 8]> = ov.iter().map(|v| vmap[v.get()]).collect();
-            if improper {
-                src.cell_shape(c)
-                    .reflect_permutation()
-                    .iter()
-                    .map(|&k| mapped[k as usize])
-                    .collect()
-            } else {
-                mapped
-            }
+            if improper { src.cell_shape(c).reflect_permutation().iter().map(|&k| mapped[k as usize]).collect() } else { mapped }
         });
-        let added = CellAdded {
-            cell: b.add_cell(&signed, corners.as_deref())?,
-            faces: signed,
-            reused,
-        };
+        let added = CellAdded { cell: b.add_cell(&signed, corners.as_deref())?, faces: signed, reused };
         let nc_ix = added.cell;
         let cell_cls = remap(src.cell_class(c));
         b.set_class(crate::index::MeshEntityRef::Cell(nc_ix), cell_cls)?;
@@ -416,14 +380,8 @@ pub fn append_transformed<B: MeshBuild>(
             fmap[sf.face().get()] = nf_ix;
             let sface = sf.face();
             if !reused {
-                b.set_class(
-                    crate::index::MeshEntityRef::Face(nf_ix),
-                    remap(src.face_class(sface)),
-                )?;
-                if matches!(
-                    src.face_kind(sface),
-                    FaceKind::NonConformal | FaceKind::PartitionCut
-                ) {
+                b.set_class(crate::index::MeshEntityRef::Face(nf_ix), remap(src.face_class(sface)))?;
+                if matches!(src.face_kind(sface), FaceKind::NonConformal | FaceKind::PartitionCut) {
                     b.set_face_kind(nf_ix, src.face_kind(sface))?;
                 }
             } else if nf_ix.get() < face_start {
@@ -431,24 +389,14 @@ pub fn append_transformed<B: MeshBuild>(
                 let other = b
                     .face_cell(nf_ix, added.faces[i].side().flipped())
                     .ok_or_else(|| MeshError::State("merged face lost its cell".into()))?;
-                let (existing_cell, incoming_cell) = (
-                    b.cell_class(other)
-                        .ok_or_else(|| MeshError::State("cell unclassified".into()))?,
-                    cell_cls,
-                );
+                let (existing_cell, incoming_cell) =
+                    (b.cell_class(other).ok_or_else(|| MeshError::State("cell unclassified".into()))?, cell_cls);
                 let existing = b.face_class(nf_ix).unwrap_or(existing_cell);
                 let incoming = remap(src.face_class(sface));
-                let ctx = MergeCtx {
-                    kind: MeshEntityKind::Face,
-                    existing,
-                    incoming,
-                    cells: [existing_cell, incoming_cell],
-                };
+                let ctx = MergeCtx { kind: MeshEntityKind::Face, existing, incoming, cells: [existing_cell, incoming_cell] };
                 let new = match o.on_merge {
                     Some(f) => f(&ctx)?,
-                    None if existing_cell.entity == incoming_cell.entity => {
-                        Classification::on(existing_cell.entity)
-                    }
+                    None if existing_cell.entity == incoming_cell.entity => Classification::on(existing_cell.entity),
                     None => {
                         return Err(MeshError::ClassConflict(format!(
                             "seam face between cells on {:?} and {:?} needs an on_merge rule",
@@ -469,17 +417,8 @@ pub fn append_transformed<B: MeshBuild>(
             b.set_cell_active(nc_ix, false)?;
         }
         if let Some(h) = src.high_order_cell(c) {
-            let nodes: Vec<NodeRef> = h
-                .nodes
-                .iter()
-                .map(|n| {
-                    if n.get() < nv {
-                        NodeRef::Vertex(vmap[n.get()])
-                    } else {
-                        extra[n.get() - nv]
-                    }
-                })
-                .collect();
+            let nodes: Vec<NodeRef> =
+                h.nodes.iter().map(|n| if n.get() < nv { NodeRef::Vertex(vmap[n.get()]) } else { extra[n.get() - nv] }).collect();
             b.set_high_order(nc_ix, h.degree, h.basis, &nodes)?;
         }
         cmap.push(nc_ix);
@@ -506,22 +445,11 @@ pub fn append_transformed<B: MeshBuild>(
     if src.edges().is_some() && !carried_edges {
         loss.push(LossKind::EdgeTable);
     }
-    let curves = (0..nf)
-        .filter(|&f| src.face_curve(FaceIx::new(f)).is_some())
-        .count();
+    let curves = (0..nf).filter(|&f| src.face_curve(FaceIx::new(f)).is_some()).count();
     if curves > 0 {
         loss.push(LossKind::FaceCurves(curves));
     }
-    Ok(AppendMap {
-        vertex: vmap,
-        face: fmap,
-        cell: cmap,
-        merged_faces,
-        welds,
-        face_start,
-        vertex_start,
-        loss,
-    })
+    Ok(AppendMap { vertex: vmap, face: fmap, cell: cmap, merged_faces, welds, face_start, vertex_start, loss })
 }
 
 /// Final classification of welded vertices. Call once after the last [`append_transformed`] and
@@ -531,19 +459,12 @@ pub fn append_transformed<B: MeshBuild>(
 /// the classification shared by all cells around it. One that still lies on the boundary keeps
 /// its classification if the two sides agree; otherwise `on_merge` decides, and without it the
 /// call fails with [`MeshError::ClassConflict`].
-pub fn finalize_welds<B: MeshBuild>(
-    b: &mut B,
-    welds: &[Weld],
-    o: &FlattenOptions<'_>,
-) -> Result<()> {
+pub fn finalize_welds<B: MeshBuild>(b: &mut B, welds: &[Weld], o: &FlattenOptions<'_>) -> Result<()> {
     if welds.is_empty() {
         return Ok(());
     }
     if let Some(w) = welds.iter().find(|w| w.vertex.get() >= b.vertex_count()) {
-        return Err(MeshError::State(format!(
-            "weld names vertex {:?} that does not exist",
-            w.vertex
-        )));
+        return Err(MeshError::State(format!("weld names vertex {:?} that does not exist", w.vertex)));
     }
     let wanted: std::collections::BTreeSet<VertexIx> = welds.iter().map(|w| w.vertex).collect();
     let mut bnd: BTreeMap<VertexIx, bool> = wanted.iter().map(|&v| (v, false)).collect();
@@ -562,12 +483,7 @@ pub fn finalize_welds<B: MeshBuild>(
         let ce = b.cell_class(CellIx::new(c)).map(|c| c.entity);
         let mut vs: SmallVec<[VertexIx; 16]> = SmallVec::new();
         for sf in b.cell_faces(CellIx::new(c)) {
-            vs.extend(
-                b.face_loop(sf.face())
-                    .iter()
-                    .copied()
-                    .filter(|v| wanted.contains(v)),
-            );
+            vs.extend(b.face_loop(sf.face()).iter().copied().filter(|v| wanted.contains(v)));
         }
         vs.sort_unstable();
         vs.dedup();
@@ -578,16 +494,10 @@ pub fn finalize_welds<B: MeshBuild>(
         }
     }
     for w in welds {
-        let existing = b.vertex_class(w.vertex).ok_or(MeshError::Unclassified(
-            crate::index::MeshEntity::Vertex(w.vertex),
-        ))?;
-        let on_bnd = *bnd
-            .get(&w.vertex)
-            .ok_or_else(|| MeshError::State("weld vertex not tracked".into()))?;
+        let existing = b.vertex_class(w.vertex).ok_or(MeshError::Unclassified(crate::index::MeshEntity::Vertex(w.vertex)))?;
+        let on_bnd = *bnd.get(&w.vertex).ok_or_else(|| MeshError::State("weld vertex not tracked".into()))?;
         let result = if !on_bnd {
-            let ents = around.get(&w.vertex).ok_or_else(|| {
-                MeshError::State(format!("welded vertex {:?} touches no cell", w.vertex))
-            })?;
+            let ents = around.get(&w.vertex).ok_or_else(|| MeshError::State(format!("welded vertex {:?} touches no cell", w.vertex)))?;
             match ents.split_first() {
                 Some((e0, rest)) if rest.iter().all(|e| e == e0) => Classification::on(*e0),
                 _ => resolve_vertex(b, w, existing, o)?,
@@ -604,22 +514,10 @@ pub fn finalize_welds<B: MeshBuild>(
     Ok(())
 }
 
-fn resolve_vertex<B: MeshBuild>(
-    b: &B,
-    w: &Weld,
-    existing: Classification,
-    o: &FlattenOptions<'_>,
-) -> Result<Classification> {
-    let existing_cell = b
-        .vertex_cell(w.vertex)
-        .and_then(|c| b.cell_class(c))
-        .ok_or_else(|| MeshError::State("welded vertex has no cell".into()))?;
-    let ctx = MergeCtx {
-        kind: MeshEntityKind::Vertex,
-        existing,
-        incoming: w.incoming,
-        cells: [existing_cell, w.incoming_cell],
-    };
+fn resolve_vertex<B: MeshBuild>(b: &B, w: &Weld, existing: Classification, o: &FlattenOptions<'_>) -> Result<Classification> {
+    let existing_cell =
+        b.vertex_cell(w.vertex).and_then(|c| b.cell_class(c)).ok_or_else(|| MeshError::State("welded vertex has no cell".into()))?;
+    let ctx = MergeCtx { kind: MeshEntityKind::Vertex, existing, incoming: w.incoming, cells: [existing_cell, w.incoming_cell] };
     match o.on_merge {
         Some(f) => f(&ctx),
         None => Err(MeshError::ClassConflict(format!(
@@ -667,21 +565,13 @@ fn flatten_items<B: MeshBuild>(
         }
         merged.extend(am.merged_faces);
         welds.extend(am.welds);
-        loss.extend(am.loss.into_iter().map(|what| LossNote {
-            instance: it.id,
-            what,
-        }));
+        loss.extend(am.loss.into_iter().map(|what| LossNote { instance: it.id, what }));
         inst_vertices.push((it.id, am.vertex));
     }
     finalize_welds(&mut b, &welds, o)?;
     let fin = b.finish(alloc)?;
-    let mut face_origin = vec![
-        (
-            EntityId::new(EntityKind::MeshInstance, 0).ok_or(MeshError::SerialOverflow)?,
-            FaceIx(0)
-        );
-        face_origin_prov.len()
-    ];
+    let mut face_origin =
+        vec![(EntityId::new(EntityKind::MeshInstance, 0).ok_or(MeshError::SerialOverflow)?, FaceIx(0)); face_origin_prov.len()];
     for (p, orig) in face_origin_prov.iter().enumerate() {
         if let Some(orig) = orig {
             face_origin[fin.face_remap[p].get()] = *orig;
@@ -690,17 +580,7 @@ fn flatten_items<B: MeshBuild>(
     let mut merged_faces: Vec<FaceIx> = merged.iter().map(|f| fin.face_remap[f.get()]).collect();
     merged_faces.sort_unstable();
     merged_faces.dedup();
-    Ok((
-        fin.mesh,
-        FlattenMap {
-            cells,
-            instance_vertices: inst_vertices,
-            vertex_origin,
-            face_origin,
-            merged_faces,
-            loss,
-        },
-    ))
+    Ok((fin.mesh, FlattenMap { cells, instance_vertices: inst_vertices, vertex_origin, face_origin, merged_faces, loss }))
 }
 
 /// Expand an instanced view into one mesh. Instances are placed in ascending id order, so the
@@ -714,24 +594,12 @@ pub fn flatten<B: MeshBuild>(
     o: &FlattenOptions<'_>,
     alloc: &mut SerialAlloc,
 ) -> Result<(B::Output, FlattenMap)> {
-    let v = cat
-        .views()
-        .iter()
-        .find(|v| v.id == view)
-        .ok_or_else(|| MeshError::Hierarchy(format!("unknown view {view:?}")))?;
+    let v = cat.views().iter().find(|v| v.id == view).ok_or_else(|| MeshError::Hierarchy(format!("unknown view {view:?}")))?;
     let mut insts: Vec<&Instance> = v.instances.iter().collect();
     insts.sort_by_key(|i| i.id);
     let items: Vec<Item<'_>> = insts
         .into_iter()
-        .map(|i| {
-            Ok(Item {
-                id: i.id,
-                mesh: cat
-                    .mesh(i.prototype)
-                    .ok_or(MeshError::UnknownMesh(i.prototype))?,
-                t: i.transform,
-            })
-        })
+        .map(|i| Ok(Item { id: i.id, mesh: cat.mesh(i.prototype).ok_or(MeshError::UnknownMesh(i.prototype))?, t: i.transform }))
         .collect::<Result<_>>()?;
     let mut a = alloc.clone();
     let r = flatten_items(&items, b, o, &mut a)?;
@@ -765,9 +633,7 @@ pub fn unfold<B: MeshBuild>(
     alloc: &mut SerialAlloc,
 ) -> Result<(B::Output, FlattenMap)> {
     if deck.len() > 16 {
-        return Err(MeshError::Unsupported(
-            "an unfold deck has at most 16 transforms".into(),
-        ));
+        return Err(MeshError::Unsupported("an unfold deck has at most 16 transforms".into()));
     }
     check_unfold_deck(deck)?;
     let mut a = alloc.clone();
@@ -779,11 +645,7 @@ pub fn unfold<B: MeshBuild>(
                 t = compose(d, &t);
             }
         }
-        items.push(Item {
-            id: a.one(EntityKind::MeshInstance)?,
-            mesh: src,
-            t,
-        });
+        items.push(Item { id: a.one(EntityKind::MeshInstance)?, mesh: src, t });
     }
     let r = flatten_items(&items, b, o, &mut a)?;
     *alloc = a;

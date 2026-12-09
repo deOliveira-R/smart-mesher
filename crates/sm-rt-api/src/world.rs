@@ -121,7 +121,11 @@ impl Lattice {
             let i = ((v - o) / h).floor();
             (i >= 0.0 && i < f64::from(n)).then_some(i as i32)
         };
-        Some([f(p.x, self.origin.x, pitch[0], self.dims[0])?, f(p.y, self.origin.y, pitch[1], self.dims[1])?, f(p.z, self.origin.z, pitch[2], self.dims[2])?])
+        Some([
+            f(p.x, self.origin.x, pitch[0], self.dims[0])?,
+            f(p.y, self.origin.y, pitch[1], self.dims[1])?,
+            f(p.z, self.origin.z, pitch[2], self.dims[2])?,
+        ])
     }
 
     /// Number of elements, `None` if the product overflows `usize`.
@@ -134,7 +138,10 @@ impl Lattice {
     fn shape_issues(&self, comp: usize) -> Vec<BuildIssue> {
         let mut out = Vec::new();
         if self.dims.contains(&0) || self.dims.iter().any(|&d| d > i32::MAX as u32) || self.element_count().is_none() {
-            out.push(BuildIssue::new("world.lattice_dims", format!("component {comp}: dims {:?} must be in 1..=i32::MAX with a product that fits usize", self.dims)));
+            out.push(BuildIssue::new(
+                "world.lattice_dims",
+                format!("component {comp}: dims {:?} must be in 1..=i32::MAX with a product that fits usize", self.dims),
+            ));
         }
         let pos = |v: f64| v.is_finite() && v > 0.0;
         let z_used = self.dims[2] > 1;
@@ -240,7 +247,10 @@ impl WorldSpec {
                     if let (true, Some(need)) = (shape_ok, l.element_count())
                         && l.fill.len() != need
                     {
-                        issues.push(BuildIssue::new("world.lattice_fill", format!("component {i}: fill has {} entries, dims need {need}", l.fill.len())));
+                        issues.push(BuildIssue::new(
+                            "world.lattice_fill",
+                            format!("component {i}: fill has {} entries, dims need {need}", l.fill.len()),
+                        ));
                     }
                     if l.fill.iter().chain(l.outer.iter()).any(|&c| !ok(c)) {
                         issues.push(BuildIssue::new("world.child", format!("component {i}: lattice fill references a missing component")));
@@ -253,7 +263,14 @@ impl WorldSpec {
             match self.depth() {
                 None => issues.push(BuildIssue::new("world.cycle", "component graph has a cycle")),
                 Some(d) if d > crate::state::LEVEL_INLINE + 1 => {
-                    warnings.push(BuildIssue::new("world.deep_hierarchy", format!("hierarchy has {} levels below the root; more than {} spill to the heap", d - 1, crate::state::LEVEL_INLINE)));
+                    warnings.push(BuildIssue::new(
+                        "world.deep_hierarchy",
+                        format!(
+                            "hierarchy has {} levels below the root; more than {} spill to the heap",
+                            d - 1,
+                            crate::state::LEVEL_INLINE
+                        ),
+                    ));
                 }
                 _ => {}
             }
@@ -400,7 +417,10 @@ mod tests {
 
     fn pinned_world(kind: LatticeKind) -> WorldSpec {
         WorldSpec::new(
-            vec![ComponentKind::Leaf { input: 0 }, ComponentKind::Lattice(Lattice::new(kind, Point3::new(0.5, -1.0, 0.25), [3, 2, 1], vec![ComponentId(0); 6], None))],
+            vec![
+                ComponentKind::Leaf { input: 0 },
+                ComponentKind::Lattice(Lattice::new(kind, Point3::new(0.5, -1.0, 0.25), [3, 2, 1], vec![ComponentId(0); 6], None)),
+            ],
             ComponentId(1),
             InstancePolicy::Hierarchical,
         )
@@ -463,7 +483,12 @@ mod tests {
                 ComponentKind::Leaf { input: 0 },
                 u(0),
                 u(0),
-                ComponentKind::Union { placements: vec![Placement { child: ComponentId(1), transform: id }, Placement { child: ComponentId(2), transform: id }] },
+                ComponentKind::Union {
+                    placements: vec![
+                        Placement { child: ComponentId(1), transform: id },
+                        Placement { child: ComponentId(2), transform: id },
+                    ],
+                },
             ],
             root: ComponentId(3),
             policy: InstancePolicy::Hierarchical,
@@ -492,7 +517,10 @@ mod tests {
         assert!(code_of(&|l| l.origin = Point3::new(f64::INFINITY, 0.0, 0.0)).contains(&"world.lattice_origin"));
         // 2D lattice: z pitch is not validated (it still sets the centre z, see `element_center_z_2d`).
         assert!(code_of(&|l| l.kind = LatticeKind::Rect { pitch: [1.0, 1.0, 0.0] }).is_empty());
-        assert_eq!(Lattice::new(LatticeKind::Rect { pitch: [1.0; 3] }, Point3::new(0.0, 0.0, 0.0), [u32::MAX; 3], vec![], None).element_count(), None);
+        assert_eq!(
+            Lattice::new(LatticeKind::Rect { pitch: [1.0; 3] }, Point3::new(0.0, 0.0, 0.0), [u32::MAX; 3], vec![], None).element_count(),
+            None
+        );
     }
 
     #[test]
@@ -511,7 +539,9 @@ mod tests {
     #[test]
     fn cycles_and_bad_fills_are_rejected() {
         let mut w = pin_lattice();
-        w.components[0] = ComponentKind::Union { placements: vec![Placement { child: ComponentId(1), transform: Transform::translation(Vector3::new(0.0, 0.0, 0.0)) }] };
+        w.components[0] = ComponentKind::Union {
+            placements: vec![Placement { child: ComponentId(1), transform: Transform::translation(Vector3::new(0.0, 0.0, 0.0)) }],
+        };
         assert!(w.validate(1).is_err());
         let mut w = pin_lattice();
         if let ComponentKind::Lattice(l) = &mut w.components[1] {

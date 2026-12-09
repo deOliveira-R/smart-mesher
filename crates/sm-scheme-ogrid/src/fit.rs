@@ -2,6 +2,7 @@
 //! the loops' geometry, in a face-oriented frame. Pure geometry, no meshing.
 
 use sm_core::{EntityId, Point3};
+use sm_fmath::FMath;
 use sm_scheme_api::geom;
 use sm_topo_api::{CoedgeKey, TopologyView};
 use std::f64::consts::{PI, TAU};
@@ -117,8 +118,7 @@ pub(crate) fn analyze(t: &dyn TopologyView, f: EntityId) -> Result<Shape, String
         return Err(format!("{} boundary loops; the O-grid needs a disk or an annulus", loops.len()));
     }
     let samples: Vec<Vec<V3>> = loops.iter().map(|l| loop_samples(t, l)).collect::<Result<_, _>>()?;
-    let n = geom::face_normal(t, f, Point3::new(samples[0][0][0], samples[0][0][1], samples[0][0][2]))
-        .map_err(|e| e.to_string())?;
+    let n = geom::face_normal(t, f, Point3::new(samples[0][0][0], samples[0][0][1], samples[0][0][2])).map_err(|e| e.to_string())?;
     let n = arr(Point3::new(n.x, n.y, n.z));
     // Planar: the oriented face normal agrees everywhere on the loops.
     for p in samples.iter().flatten() {
@@ -156,7 +156,7 @@ pub(crate) fn analyze(t: &dyn TopologyView, f: EntityId) -> Result<Shape, String
             let (half, q0) = square_annulus(t, &loops[0], &samples[0], n, &ci)?;
             let frame = frame_at(ci.c);
             let l = frame.local(q0);
-            Ok(Shape::SquareAnnulus { frame, radius: ci.r, half, psi: l[1].atan2(l[0]) })
+            Ok(Shape::SquareAnnulus { frame, radius: ci.r, half, psi: l[1].fm_atan2(l[0]) })
         }
         (Err(e), None) => Err(e),
     }
@@ -173,13 +173,7 @@ pub(crate) fn analyze(t: &dyn TopologyView, f: EntityId) -> Result<Shape, String
 
 /// A square outer loop of four distinct straight edges, centred on the hole. Returns the
 /// half side and the first corner point.
-fn square_annulus(
-    t: &dyn TopologyView,
-    lp: &[CoedgeKey],
-    samples: &[V3],
-    n: V3,
-    hole: &Circle,
-) -> Result<(f64, V3), String> {
+fn square_annulus(t: &dyn TopologyView, lp: &[CoedgeKey], samples: &[V3], n: V3, hole: &Circle) -> Result<(f64, V3), String> {
     if lp.len() != 4 {
         return Err(format!("outer loop has {} edges; need a circle or four straight edges", lp.len()));
     }
@@ -235,11 +229,11 @@ pub(crate) fn ccw_circle_nodes(frame: &Frame, pts: &[V3], radius: f64) -> Result
     }
     let loc: Vec<[f64; 2]> = pts.iter().map(|p| frame.local(*p)).collect();
     for l in &loc {
-        if (l[0].hypot(l[1]) - radius).abs() > 1e-7 * radius {
+        if (l[0].fm_hypot(l[1]) - radius).abs() > 1e-7 * radius {
             return Err("a circle node is off the circle".into());
         }
     }
-    let ang: Vec<f64> = loc.iter().map(|l| l[1].atan2(l[0])).collect();
+    let ang: Vec<f64> = loc.iter().map(|l| l[1].fm_atan2(l[0])).collect();
     let step = |a: f64, b: f64| {
         let mut d = (b - a) % TAU;
         if d > PI {

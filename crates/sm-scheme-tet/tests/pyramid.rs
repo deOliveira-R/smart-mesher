@@ -11,8 +11,8 @@ use sm_mesh_api::{CellIx, CellShape, MeshEntityKind, MeshRead, SerialAlloc, cell
 use sm_quality::{Metric, Options, compute};
 use sm_scheme_api::stubs::Equal;
 use sm_scheme_api::{
-    Caps, Driver, Executor, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, Meshed, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice, SchemeError,
-    SchemeRegistry, ScopedThreads, Sequential, SizingSpec, Target, WholeFaces,
+    Caps, Driver, Executor, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, Meshed, ReferenceCornerPicker, ReferenceIntervalSolver,
+    SchemeChoice, SchemeError, SchemeRegistry, ScopedThreads, Sequential, SizingSpec, Target, WholeFaces,
 };
 use sm_scheme_tet::{NAME, TetParams, Transition};
 use sm_topo_api::fixtures::{BrickIds, brick, merge_touching_bricks, two_bricks, with_op};
@@ -128,7 +128,12 @@ fn the_pyramid_count_is_n_squared() {
         assert_eq!(count_shape(m, CellShape::Hex), (n * n * n) as usize);
         let total = volume_of(m, CellShape::Hex) + volume_of(m, CellShape::Pyramid) + volume_of(m, CellShape::Tet);
         assert!((total - 2.0).abs() < 1e-12, "n={n}: total {total}");
-        eprintln!("n={n}: tets {}, min SJ pyramid {:.3}, tet {:.3}", count_shape(m, CellShape::Tet), min_sj(m, CellShape::Pyramid), min_sj(m, CellShape::Tet));
+        eprintln!(
+            "n={n}: tets {}, min SJ pyramid {:.3}, tet {:.3}",
+            count_shape(m, CellShape::Tet),
+            min_sj(m, CellShape::Pyramid),
+            min_sj(m, CellShape::Tet)
+        );
     }
 }
 
@@ -230,7 +235,12 @@ fn sandwich_with_nearly_coincident_apexes_is_valid_or_typed_geometry() {
         Ok(out) => {
             let m = &out.finished.mesh;
             sm_testkit::check::mesh_valid(m).unwrap();
-            eprintln!("sandwich: hex {}, pyr {}, tet {}", count_shape(m, CellShape::Hex), count_shape(m, CellShape::Pyramid), count_shape(m, CellShape::Tet));
+            eprintln!(
+                "sandwich: hex {}, pyr {}, tet {}",
+                count_shape(m, CellShape::Hex),
+                count_shape(m, CellShape::Pyramid),
+                count_shape(m, CellShape::Tet)
+            );
         }
         Err(e) => assert!(format!("{e}").contains("(Geometry)"), "{e}"),
     }

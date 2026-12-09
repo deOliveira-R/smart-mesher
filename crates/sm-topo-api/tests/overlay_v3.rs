@@ -36,7 +36,18 @@ fn line_edge(t: &mut CellComplex, a: EntityId, b: EntityId, pa: Point3, pb: Poin
 fn strip() -> Strip {
     let mut t = CellComplex::new();
     let ids = with_op(&mut t, OpId(1), |t| {
-        let p = [pt(0.0, 0.0), pt(1.0, 0.0), pt(1.0, 0.5), pt(1.0, 0.5 + SHORT), pt(1.0, 1.0), pt(0.0, 1.0), pt(2.0, 0.0), pt(2.0, 1.0), pt(-1.0, 0.0), pt(-1.0, 1.0)];
+        let p = [
+            pt(0.0, 0.0),
+            pt(1.0, 0.0),
+            pt(1.0, 0.5),
+            pt(1.0, 0.5 + SHORT),
+            pt(1.0, 1.0),
+            pt(0.0, 1.0),
+            pt(2.0, 0.0),
+            pt(2.0, 1.0),
+            pt(-1.0, 0.0),
+            pt(-1.0, 1.0),
+        ];
         let v: Vec<EntityId> = p.iter().map(|q| t.make_vertex(*q).unwrap()).collect();
         let e = |t: &mut CellComplex, a: usize, b: usize| line_edge(t, v[a], v[b], p[a], p[b]);
         let (e01, e12, e23, e34, e45, e50) = (e(t, 0, 1), e(t, 1, 2), e(t, 2, 3), e(t, 3, 4), e(t, 4, 5), e(t, 5, 0));
@@ -53,7 +64,17 @@ fn strip() -> Strip {
     })
     .unwrap();
     let (v, e, faces) = ids;
-    Strip { host: Arc::new(t), v: [v[0], v[1], v[2], v[3], v[4], v[5]], e01: e[0], e12: e[1], e23: e[2], e34: e[3], e45: e[4], e1w: e[5], faces }
+    Strip {
+        host: Arc::new(t),
+        v: [v[0], v[1], v[2], v[3], v[4], v[5]],
+        e01: e[0],
+        e12: e[1],
+        e23: e[2],
+        e34: e[3],
+        e45: e[4],
+        e1w: e[5],
+        faces,
+    }
 }
 
 fn host_dyn(s: &Strip) -> Arc<dyn TopologyView> {
@@ -107,7 +128,10 @@ fn composite_of_two_collinear_edges_hides_the_inner_vertex_and_replays_equal() {
     let sm = ov.edge_sampler(id).unwrap();
     assert!(near(sm.eval(0.0), pt(1.0, 0.0), 1e-12));
     // Shares of [0, 1] follow each member's arc length (here equal to its parameter span), not an even split.
-    let (l12, l23) = ((vertex_point(&*s.host, s.v[2]) - vertex_point(&ov, s.v[1])).norm(), (vertex_point(&ov, s.v[3]) - vertex_point(&*s.host, s.v[2])).norm());
+    let (l12, l23) = (
+        (vertex_point(&*s.host, s.v[2]) - vertex_point(&ov, s.v[1])).norm(),
+        (vertex_point(&ov, s.v[3]) - vertex_point(&*s.host, s.v[2])).norm(),
+    );
     let s_inner = l12 / (l12 + l23);
     assert!(s_inner > 0.99, "inner vertex sits near the far end, s = {s_inner}");
     assert!(near(sm.eval(s_inner), vertex_point(&*s.host, s.v[2]), 1e-9));
@@ -334,8 +358,18 @@ fn write_canonical_separates_every_op_field_and_survives_replay() {
         vec![
             VirtualOp::Composite { faces: vec![id(2, 1), id(2, 2)], id: id(5, 1) },
             VirtualOp::PartitionEdge { edge: id(1, 1), param: p, vertex: id(3, 1), halves: [id(4, 1), id(4, 2)] },
-            VirtualOp::PartitionFace { face: id(2, 3), cut: VirtualCut { from: id(0, 1), to: id(0, 2), curve: line(p), range: Interval::new(0.0, p) }, chord: id(4, 3), halves: [id(5, 2), id(5, 3)] },
-            VirtualOp::PartitionVolume { volume: id(6, 1), cut: VolumeCut { edges: vec![id(1, 4), id(1, 5)], surface: plane(p), seed: id(2, 9) }, face: id(5, 4), children: [id(7, 1), id(7, 2)] },
+            VirtualOp::PartitionFace {
+                face: id(2, 3),
+                cut: VirtualCut { from: id(0, 1), to: id(0, 2), curve: line(p), range: Interval::new(0.0, p) },
+                chord: id(4, 3),
+                halves: [id(5, 2), id(5, 3)],
+            },
+            VirtualOp::PartitionVolume {
+                volume: id(6, 1),
+                cut: VolumeCut { edges: vec![id(1, 4), id(1, 5)], surface: plane(p), seed: id(2, 9) },
+                face: id(5, 4),
+                children: [id(7, 1), id(7, 2)],
+            },
             VirtualOp::CompositeEdges { edges: vec![id(1, 7), id(1, 8)], id: id(4, 9) },
             VirtualOp::CollapseEdge { edge: id(1, 10), into_vertex: id(0, 3), gap: p, repointed: vec![(id(1, 11), id(4, 10))] },
         ]
@@ -377,44 +411,240 @@ fn write_canonical_separates_every_op_field_and_survives_replay() {
         };
         match i {
             0 => {
-                check("composite.faces".into(), tweak(&|o| if let VirtualOp::Composite { faces, .. } = o { faces[1] = bump(faces[1]) }));
-                check("composite.id".into(), tweak(&|o| if let VirtualOp::Composite { id, .. } = o { *id = bump(*id) }));
+                check(
+                    "composite.faces".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::Composite { faces, .. } = o {
+                            faces[1] = bump(faces[1])
+                        }
+                    }),
+                );
+                check(
+                    "composite.id".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::Composite { id, .. } = o {
+                            *id = bump(*id)
+                        }
+                    }),
+                );
             }
             1 => {
-                check("pe.edge".into(), tweak(&|o| if let VirtualOp::PartitionEdge { edge, .. } = o { *edge = bump(*edge) }));
-                check("pe.param".into(), tweak(&|o| if let VirtualOp::PartitionEdge { param, .. } = o { *param = 0.75 }));
-                check("pe.vertex".into(), tweak(&|o| if let VirtualOp::PartitionEdge { vertex, .. } = o { *vertex = bump(*vertex) }));
-                check("pe.halves".into(), tweak(&|o| if let VirtualOp::PartitionEdge { halves, .. } = o { halves[1] = bump(halves[1]) }));
+                check(
+                    "pe.edge".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionEdge { edge, .. } = o {
+                            *edge = bump(*edge)
+                        }
+                    }),
+                );
+                check(
+                    "pe.param".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionEdge { param, .. } = o {
+                            *param = 0.75
+                        }
+                    }),
+                );
+                check(
+                    "pe.vertex".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionEdge { vertex, .. } = o {
+                            *vertex = bump(*vertex)
+                        }
+                    }),
+                );
+                check(
+                    "pe.halves".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionEdge { halves, .. } = o {
+                            halves[1] = bump(halves[1])
+                        }
+                    }),
+                );
             }
             2 => {
-                check("pf.face".into(), tweak(&|o| if let VirtualOp::PartitionFace { face, .. } = o { *face = bump(*face) }));
-                check("pf.from".into(), tweak(&|o| if let VirtualOp::PartitionFace { cut, .. } = o { cut.from = bump(cut.from) }));
-                check("pf.to".into(), tweak(&|o| if let VirtualOp::PartitionFace { cut, .. } = o { cut.to = bump(cut.to) }));
-                check("pf.curve".into(), tweak(&|o| if let VirtualOp::PartitionFace { cut, .. } = o { cut.curve = line(3.0) }));
-                check("pf.range.lo".into(), tweak(&|o| if let VirtualOp::PartitionFace { cut, .. } = o { cut.range.lo = 0.25 }));
-                check("pf.range.hi".into(), tweak(&|o| if let VirtualOp::PartitionFace { cut, .. } = o { cut.range.hi = 0.75 }));
-                check("pf.chord".into(), tweak(&|o| if let VirtualOp::PartitionFace { chord, .. } = o { *chord = bump(*chord) }));
-                check("pf.halves".into(), tweak(&|o| if let VirtualOp::PartitionFace { halves, .. } = o { halves[0] = bump(halves[0]) }));
+                check(
+                    "pf.face".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionFace { face, .. } = o {
+                            *face = bump(*face)
+                        }
+                    }),
+                );
+                check(
+                    "pf.from".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionFace { cut, .. } = o {
+                            cut.from = bump(cut.from)
+                        }
+                    }),
+                );
+                check(
+                    "pf.to".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionFace { cut, .. } = o {
+                            cut.to = bump(cut.to)
+                        }
+                    }),
+                );
+                check(
+                    "pf.curve".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionFace { cut, .. } = o {
+                            cut.curve = line(3.0)
+                        }
+                    }),
+                );
+                check(
+                    "pf.range.lo".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionFace { cut, .. } = o {
+                            cut.range.lo = 0.25
+                        }
+                    }),
+                );
+                check(
+                    "pf.range.hi".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionFace { cut, .. } = o {
+                            cut.range.hi = 0.75
+                        }
+                    }),
+                );
+                check(
+                    "pf.chord".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionFace { chord, .. } = o {
+                            *chord = bump(*chord)
+                        }
+                    }),
+                );
+                check(
+                    "pf.halves".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionFace { halves, .. } = o {
+                            halves[0] = bump(halves[0])
+                        }
+                    }),
+                );
             }
             3 => {
-                check("pv.volume".into(), tweak(&|o| if let VirtualOp::PartitionVolume { volume, .. } = o { *volume = bump(*volume) }));
-                check("pv.edges".into(), tweak(&|o| if let VirtualOp::PartitionVolume { cut, .. } = o { cut.edges.reverse() }));
-                check("pv.surface".into(), tweak(&|o| if let VirtualOp::PartitionVolume { cut, .. } = o { cut.surface = plane(2.0) }));
-                check("pv.seed".into(), tweak(&|o| if let VirtualOp::PartitionVolume { cut, .. } = o { cut.seed = bump(cut.seed) }));
-                check("pv.face".into(), tweak(&|o| if let VirtualOp::PartitionVolume { face, .. } = o { *face = bump(*face) }));
-                check("pv.children".into(), tweak(&|o| if let VirtualOp::PartitionVolume { children, .. } = o { children[1] = bump(children[1]) }));
+                check(
+                    "pv.volume".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionVolume { volume, .. } = o {
+                            *volume = bump(*volume)
+                        }
+                    }),
+                );
+                check(
+                    "pv.edges".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionVolume { cut, .. } = o {
+                            cut.edges.reverse()
+                        }
+                    }),
+                );
+                check(
+                    "pv.surface".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionVolume { cut, .. } = o {
+                            cut.surface = plane(2.0)
+                        }
+                    }),
+                );
+                check(
+                    "pv.seed".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionVolume { cut, .. } = o {
+                            cut.seed = bump(cut.seed)
+                        }
+                    }),
+                );
+                check(
+                    "pv.face".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionVolume { face, .. } = o {
+                            *face = bump(*face)
+                        }
+                    }),
+                );
+                check(
+                    "pv.children".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::PartitionVolume { children, .. } = o {
+                            children[1] = bump(children[1])
+                        }
+                    }),
+                );
             }
             4 => {
-                check("ce.edges".into(), tweak(&|o| if let VirtualOp::CompositeEdges { edges, .. } = o { edges[0] = bump(edges[0]) }));
-                check("ce.id".into(), tweak(&|o| if let VirtualOp::CompositeEdges { id, .. } = o { *id = bump(*id) }));
+                check(
+                    "ce.edges".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::CompositeEdges { edges, .. } = o {
+                            edges[0] = bump(edges[0])
+                        }
+                    }),
+                );
+                check(
+                    "ce.id".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::CompositeEdges { id, .. } = o {
+                            *id = bump(*id)
+                        }
+                    }),
+                );
             }
             _ => {
-                check("collapse.repointed.original".into(), tweak(&|o| if let VirtualOp::CollapseEdge { repointed, .. } = o { repointed[0].0 = bump(repointed[0].0) }));
-                check("collapse.repointed.copy".into(), tweak(&|o| if let VirtualOp::CollapseEdge { repointed, .. } = o { repointed[0].1 = bump(repointed[0].1) }));
-                check("collapse.edge".into(), tweak(&|o| if let VirtualOp::CollapseEdge { edge, .. } = o { *edge = bump(*edge) }));
-                check("collapse.into".into(), tweak(&|o| if let VirtualOp::CollapseEdge { into_vertex, .. } = o { *into_vertex = bump(*into_vertex) }));
-                check("collapse.gap".into(), tweak(&|o| if let VirtualOp::CollapseEdge { gap, .. } = o { *gap = 0.9 }));
-                check("collapse.repointed".into(), tweak(&|o| if let VirtualOp::CollapseEdge { repointed, .. } = o { repointed.push((id(1, 12), id(4, 11))) }));
+                check(
+                    "collapse.repointed.original".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::CollapseEdge { repointed, .. } = o {
+                            repointed[0].0 = bump(repointed[0].0)
+                        }
+                    }),
+                );
+                check(
+                    "collapse.repointed.copy".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::CollapseEdge { repointed, .. } = o {
+                            repointed[0].1 = bump(repointed[0].1)
+                        }
+                    }),
+                );
+                check(
+                    "collapse.edge".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::CollapseEdge { edge, .. } = o {
+                            *edge = bump(*edge)
+                        }
+                    }),
+                );
+                check(
+                    "collapse.into".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::CollapseEdge { into_vertex, .. } = o {
+                            *into_vertex = bump(*into_vertex)
+                        }
+                    }),
+                );
+                check(
+                    "collapse.gap".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::CollapseEdge { gap, .. } = o {
+                            *gap = 0.9
+                        }
+                    }),
+                );
+                check(
+                    "collapse.repointed".into(),
+                    tweak(&|o| {
+                        if let VirtualOp::CollapseEdge { repointed, .. } = o {
+                            repointed.push((id(1, 12), id(4, 11)))
+                        }
+                    }),
+                );
             }
         }
     }
@@ -424,7 +654,8 @@ fn write_canonical_separates_every_op_field_and_survives_replay() {
 
 fn k_of(k: u64) -> sm_core::EntityKind {
     use sm_core::EntityKind as K;
-    [K::TopoVertex, K::TopoEdge, K::TopoFace, K::PartitionVertex, K::PartitionEdge, K::PartitionFace, K::TopoVolume, K::PartitionCell][k as usize]
+    [K::TopoVertex, K::TopoEdge, K::TopoFace, K::PartitionVertex, K::PartitionEdge, K::PartitionFace, K::TopoVolume, K::PartitionCell]
+        [k as usize]
 }
 
 #[test]
@@ -449,7 +680,10 @@ fn existing_overlay_data_serialises_as_before() {
     ov.partition_edge(s.e45, 0.25).unwrap();
     let json = serde_json::to_string(&ov.data()).unwrap();
     // Variants are externally tagged and the new ones do not disturb the old shapes.
-    assert_eq!(json, r#"{"host_revision":1,"ops":[{"PartitionEdge":{"edge":"TopoEdge#5","param":0.25,"vertex":"PartitionVertex#1","halves":["PartitionEdge#1","PartitionEdge#2"]}}],"next_serial":[2,3,1]}"#);
+    assert_eq!(
+        json,
+        r#"{"host_revision":1,"ops":[{"PartitionEdge":{"edge":"TopoEdge#5","param":0.25,"vertex":"PartitionVertex#1","halves":["PartitionEdge#1","PartitionEdge#2"]}}],"next_serial":[2,3,1]}"#
+    );
     let back: OverlayData = serde_json::from_str(&json).unwrap();
     assert_eq!(back, ov.data());
     // The new variants round-trip and use the same tagging.
@@ -520,7 +754,13 @@ fn arc_line() -> (Arc<CellComplex>, [EntityId; 3], [EntityId; 2]) {
         let v: Vec<EntityId> = p.iter().map(|q| t.make_vertex(*q).unwrap()).collect();
         let frame = Frame::from_z(pt(0.0, 0.0), Vector3::new(0.0, 0.0, 1.0)).unwrap();
         let arc = t.shapes_mut().unwrap().add_curve(CurveDef::Circle(sm_geom_api::Circle::new(frame, 10.0).unwrap())).unwrap();
-        let ea = t.make_edge(v[0], v[1], Some(CurveCarrier { curve: arc, range: Interval::new(0.0, std::f64::consts::FRAC_PI_2), sense: Sense::Forward })).unwrap();
+        let ea = t
+            .make_edge(
+                v[0],
+                v[1],
+                Some(CurveCarrier { curve: arc, range: Interval::new(0.0, std::f64::consts::FRAC_PI_2), sense: Sense::Forward }),
+            )
+            .unwrap();
         // Edge runs v2 -> v1 along the line from (0, 11) down to (0, 10); the chain walks it v1 -> v2.
         let el = line_edge(t, v[2], v[1], p[2], p[1]);
         Ok((v, [ea, el]))

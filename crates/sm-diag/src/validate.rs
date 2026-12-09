@@ -130,9 +130,7 @@ pub enum GeometryStatus {
 }
 
 fn is_structural(code: &str) -> bool {
-    code == "ids.order"
-        || code == "index.range"
-        || ["loop.", "face.", "cell.", "shape."].iter().any(|p| code.starts_with(p))
+    code == "ids.order" || code == "index.range" || ["loop.", "face.", "cell.", "shape."].iter().any(|p| code.starts_with(p))
 }
 
 fn kind_rank(e: Option<MeshEntity>) -> (u8, u32) {
@@ -204,7 +202,8 @@ pub fn build_report(m: &dyn MeshRead, mut findings: Vec<Finding>, o: &ValidateOp
 /// Collect every finding of `m` (the sources of `mesh.validate`, in order), plus `mesh.stale`
 /// when `stale`.
 fn collect(m: &dyn MeshRead, o: &ValidateOptions, live: Option<&dyn Fn(EntityId) -> bool>, stale: bool) -> (Vec<Finding>, GeometryStatus) {
-    let mut out: Vec<Finding> = validate(m).into_iter().map(|v| Finding::new(v.code.as_str(), Severity::Error, v.entity, v.detail)).collect();
+    let mut out: Vec<Finding> =
+        validate(m).into_iter().map(|v| Finding::new(v.code.as_str(), Severity::Error, v.entity, v.detail)).collect();
     let structural = out.iter().find(|f| is_structural(&f.code)).map(|f| f.code.clone());
     let status = if !o.geometry {
         GeometryStatus::Skipped("geometry checks disabled by the request".into())
@@ -226,12 +225,22 @@ fn collect(m: &dyn MeshRead, o: &ValidateOptions, live: Option<&dyn Fn(EntityId)
                     out.push(Finding::new(code, Severity::Error, Some(MeshEntity::Cell(sm_mesh_api::CellIx::new(c))), what));
                 }
             }
-            Err(e) => out.push(Finding::new("diag.validity_unavailable", Severity::Warning, None, format!("cell validity (inverted and degenerate cells) could not be computed: {e}"))),
+            Err(e) => out.push(Finding::new(
+                "diag.validity_unavailable",
+                Severity::Warning,
+                None,
+                format!("cell validity (inverted and degenerate cells) could not be computed: {e}"),
+            )),
         }
         GeometryStatus::Checked
     };
     if stale {
-        out.push(Finding::new("mesh.stale", Severity::Warning, None, "the model entities this mesh was generated for changed or were deleted after meshing"));
+        out.push(Finding::new(
+            "mesh.stale",
+            Severity::Warning,
+            None,
+            "the model entities this mesh was generated for changed or were deleted after meshing",
+        ));
     }
     if let Some(live) = live {
         for &id in m.classified_entities() {
@@ -247,7 +256,12 @@ fn collect(m: &dyn MeshRead, o: &ValidateOptions, live: Option<&dyn Fn(EntityId)
                 .or_else(|| set.faces.first().map(|f| MeshEntity::Face(*f)))
                 .or_else(|| set.edges.first().map(|e| MeshEntity::Edge(*e)))
                 .or_else(|| set.vertices.first().map(|v| MeshEntity::Vertex(*v)));
-            out.push(Finding::new("diag.class_retired", Severity::Error, first, format!("{id} classifies {n} mesh entities but is no longer live")));
+            out.push(Finding::new(
+                "diag.class_retired",
+                Severity::Error,
+                first,
+                format!("{id} classifies {n} mesh entities but is no longer live"),
+            ));
         }
     }
     (out, status)
@@ -322,4 +336,3 @@ impl TypedQuery for MeshValidate {
         Ok(validate_with(entry.mesh(), &o, Some(&live), entry.stale))
     }
 }
-

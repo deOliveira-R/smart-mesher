@@ -123,7 +123,10 @@ fn fixture(name: &str, f: &str) -> String {
 fn fingerprint(name: &str) -> (u128, Vec<String>, Vec<u64>) {
     let ir = openmc::import(&fixture(name, "geometry.xml"), Some(&fixture(name, "materials.xml"))).unwrap();
     // The smallest check the importer allows keeps four imports per model quick.
-    let quick = ImportOptions { check: sm_csgio::CheckOptions { samples: sm_csgio::MIN_SAMPLES, rays: sm_csgio::MIN_RAYS, seed: 0 }, ..ImportOptions::default() };
+    let quick = ImportOptions {
+        check: sm_csgio::CheckOptions { samples: sm_csgio::MIN_SAMPLES, rays: sm_csgio::MIN_RAYS, seed: 0 },
+        ..ImportOptions::default()
+    };
     let m = ImportedCsg::import(&ir, &quick).unwrap();
     let t = tracker(&m);
     let mut table = vec![m.surface_count() as u64];
@@ -179,7 +182,9 @@ mod property {
         for (s, r) in radii.iter().enumerate() {
             surf.push(format!(r#"<surface id="{}" type="z-cylinder" coeffs="0 0 {r}"/>"#, sid(s)));
         }
-        for (b, (ty, c)) in ["x-plane", "x-plane", "y-plane", "y-plane", "z-plane", "z-plane"].iter().zip([-3.0, 3.0, -3.0, 3.0, -1.0, 1.0]).enumerate() {
+        for (b, (ty, c)) in
+            ["x-plane", "x-plane", "y-plane", "y-plane", "z-plane", "z-plane"].iter().zip([-3.0, 3.0, -3.0, 3.0, -1.0, 1.0]).enumerate()
+        {
             surf.push(format!(r#"<surface id="{}" type="{ty}" coeffs="{c}" boundary="vacuum"/>"#, boxes[b]));
         }
         let ns = surf.len();

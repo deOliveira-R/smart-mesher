@@ -7,7 +7,9 @@ mod common;
 use common::*;
 use sm_core::{EntityId, Point3};
 use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh};
-use sm_mesh_api::{CellShape, Classification, FaceIx, MeshBuild, MeshEdit, MeshEntityKind, MeshEntityRef, MeshRead, PointIx, SerialAlloc, VertexIx};
+use sm_mesh_api::{
+    CellShape, Classification, FaceIx, MeshBuild, MeshEdit, MeshEntityKind, MeshEntityRef, MeshRead, PointIx, SerialAlloc, VertexIx,
+};
 use sm_quality::{Metric, Options, SurfaceNormals, compute, summarize, validity};
 use sm_smooth::{Method, NodeSelect, Objective, Schedule, SmoothInput, SmoothRequest, smooth};
 use sm_testkit::lattice;
@@ -221,7 +223,14 @@ fn a4_the_guard_is_exercised_on_an_l_shaped_region() {
     for (name, method) in methods() {
         for sched in [Schedule::Colored, Schedule::Jacobi] {
             for iters in [1, 2, 5, 10] {
-                let r = SmoothRequest { nodes: NodeSelect::All, method, iterations: iters, tolerance: 0.0, schedule: sched, ..SmoothRequest::default() };
+                let r = SmoothRequest {
+                    nodes: NodeSelect::All,
+                    method,
+                    iterations: iters,
+                    tolerance: 0.0,
+                    schedule: sched,
+                    ..SmoothRequest::default()
+                };
                 let o = smooth(&input, &r).expect("smooth");
                 let mut mm = m.clone();
                 set_points(&mut mm, &o.points);

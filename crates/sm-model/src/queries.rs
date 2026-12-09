@@ -1,6 +1,7 @@
 //! Read-only queries: `topo.related`, `model.list`, `model.measure`.
 
 use core::f64::consts::{PI, TAU};
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
@@ -228,9 +229,9 @@ fn whole_sphere(topo: &dyn TopologyView, f: EntityId) -> Option<(Point3, f64)> {
 /// Extreme angles of `c + a cos t x + b sin t y` along axis `i` inside `range`.
 fn ellipse_extremes(frame: &sm_geom_api::Frame, a: f64, b: f64, range: Interval, bb: &mut Aabb) {
     let axes = [(frame.x.x, frame.y.x), (frame.x.y, frame.y.y), (frame.x.z, frame.y.z)];
-    let eval = |t: f64| frame.origin + frame.x * (a * t.cos()) + frame.y * (b * t.sin());
+    let eval = |t: f64| frame.origin + frame.x * (a * t.fm_cos()) + frame.y * (b * t.fm_sin());
     for (xi, yi) in axes {
-        let t0 = (b * yi).atan2(a * xi);
+        let t0 = (b * yi).fm_atan2(a * xi);
         for t in [t0, t0 + PI] {
             let span = range.hi - range.lo;
             let dt = (t - range.lo).rem_euclid(TAU);
@@ -301,7 +302,9 @@ pub(crate) fn face_area(topo: &dyn TopologyView, f: EntityId) -> Result<(f64, Op
         Ok(m) => m,
         // A half of a partitioned virtual face keeps the parent's surface: integrate it on the
         // view (its loops include the chord).
-        Err(QueryError::Unsupported("moments of a partitioned virtual face")) => sm_topo_api::geometry::face_moments(topo, f).map_err(qerr)?,
+        Err(QueryError::Unsupported("moments of a partitioned virtual face")) => {
+            sm_topo_api::geometry::face_moments(topo, f).map_err(qerr)?
+        }
         Err(e) => return Err(qerr(e)),
     };
     Ok((m.area, m.centroid()))
@@ -311,7 +314,8 @@ pub(crate) fn face_area(topo: &dyn TopologyView, f: EntityId) -> Result<(f64, Op
 /// would sum to the whole composite's moments: refuse that case with a clear message.
 fn guard_virtual_face(layer: &ModelLayer, f: EntityId) -> Result<(), OpError> {
     let Carrier::Composite(_) = layer.topo().carrier(f) else { return Ok(()) };
-    let made_by_composite = layer.overlay().is_some_and(|ov| ov.ops().iter().any(|op| matches!(op, VirtualOp::Composite { id, .. } if *id == f)));
+    let made_by_composite =
+        layer.overlay().is_some_and(|ov| ov.ops().iter().any(|op| matches!(op, VirtualOp::Composite { id, .. } if *id == f)));
     if made_by_composite {
         Ok(())
     } else {
@@ -356,7 +360,8 @@ impl TypedQuery for ModelMeasure {
         if e.kind() == EntityKind::PartitionFace {
             guard_virtual_face(model_layer(state)?, e)?;
         }
-        let mut out = Measurement { entity: e, length: None, area: None, volume: None, centroid: None, bbox: BBox { lo: [0.0; 3], hi: [0.0; 3] } };
+        let mut out =
+            Measurement { entity: e, length: None, area: None, volume: None, centroid: None, bbox: BBox { lo: [0.0; 3], hi: [0.0; 3] } };
         let bb = match dim {
             Dim::Vertex => match topo.carrier(e) {
                 Carrier::Point(p) => Aabb::from_point(*p),
@@ -365,7 +370,10 @@ impl TypedQuery for ModelMeasure {
             Dim::Edge => {
                 out.length = Some(match topo.carrier(e) {
                     Carrier::Curve(cc) => {
-                        let curve = topo.shapes().curve(cc.curve).ok_or_else(|| OpError::Failed(format!("curve {} is not in the store", cc.curve)))?;
+                        let curve = topo
+                            .shapes()
+                            .curve(cc.curve)
+                            .ok_or_else(|| OpError::Failed(format!("curve {} is not in the store", cc.curve)))?;
                         curve.length(cc.range, topo.tolerance().linear).map_err(|er| OpError::Failed(format!("measure: {er}")))?
                     }
                     // A composite edge: the chain's sampler knows the length.

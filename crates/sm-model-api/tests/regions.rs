@@ -49,8 +49,57 @@ fn topo() -> CellComplex {
 }
 
 // Pre-change outputs (commit 69ba521), pinned: an empty model and a model with one color.
-const EMPTY_WORDS: &[u64] = &[1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10, 0, 11, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-const COLOR_WORDS: &[u64] = &[1, 1, 32, 2, 2, 1, 2305843009213693953, 2305843009213693953, 1, 3, 7627117, 1, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10, 0, 11, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const EMPTY_WORDS: &[u64] =
+    &[1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10, 0, 11, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const COLOR_WORDS: &[u64] = &[
+    1,
+    1,
+    32,
+    2,
+    2,
+    1,
+    2305843009213693953,
+    2305843009213693953,
+    1,
+    3,
+    7627117,
+    1,
+    3,
+    0,
+    4,
+    0,
+    5,
+    0,
+    6,
+    0,
+    7,
+    0,
+    8,
+    0,
+    9,
+    0,
+    10,
+    0,
+    11,
+    0,
+    0,
+    0,
+    0,
+    12,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+];
 
 #[test]
 fn empty_model_word_stream_is_unchanged() {
@@ -120,7 +169,11 @@ fn locate_hex_round_trips_and_stays_in_slot() {
 
 #[test]
 fn locate_hex_layers() {
-    let f = LatticeFrame::new(Layout::Hex { rings: 2, pitch: PITCH, orient: HexOrient::XRows, nz: 3, dz: 2.0 }, Point3::new(0.0, 0.0, 0.0), None);
+    let f = LatticeFrame::new(
+        Layout::Hex { rings: 2, pitch: PITCH, orient: HexOrient::XRows, nz: 3, dz: 2.0 },
+        Point3::new(0.0, 0.0, 0.0),
+        None,
+    );
     assert_eq!(f.locate(Point3::new(0.0, 0.0, 4.0)), Some(SlotIx::new(0, 0, 2)));
     assert_eq!(f.locate(Point3::new(0.0, 0.0, 6.5)), None);
 }
@@ -190,7 +243,11 @@ fn word_stream_hashes_the_tables() {
 fn serde_round_trip_is_identity() {
     let mut m = Model::new();
     m.define_lattice_frame("core", cart(Point3::new(0.0, 0.0, 0.0))).unwrap();
-    m.define_lattice_frame("asm", LatticeFrame::new(hex(HexOrient::YRows, Point3::new(1.0, 2.0, 3.0)).layout, Point3::new(1.0, 2.0, 3.0), Some("core".into()))).unwrap();
+    m.define_lattice_frame(
+        "asm",
+        LatticeFrame::new(hex(HexOrient::YRows, Point3::new(1.0, 2.0, 3.0)).layout, Point3::new(1.0, 2.0, 3.0), Some("core".into())),
+    )
+    .unwrap();
     let slots: BTreeMap<String, SlotIx> = [("core".to_string(), SlotIx::new(2, 1, 0)), ("asm".to_string(), SlotIx::new(-1, 2, 0))].into();
     m.set_region_tag(vol(3), RegionTag::new(slots, Some(SubIndex::new(1, 3)), Some(SubIndex::new(3, 4)))).unwrap();
     m.set_region_tag(vol(4), RegionTag::default()).unwrap();
@@ -220,16 +277,22 @@ fn tag_strategy() -> impl Strategy<Value = RegionTag> {
     let a = cart(Point3::new(0.0, 0.0, 0.0)).layout.indices();
     let b = hex(HexOrient::XRows, Point3::new(0.0, 0.0, 0.0)).layout.indices();
     let sub = (1u32..5).prop_flat_map(|c| (0..c, Just(c))).prop_map(|(i, c)| SubIndex::new(i, c));
-    (proptest::option::of(proptest::sample::select(a)), proptest::option::of(proptest::sample::select(b)), proptest::option::of(sub.clone()), proptest::option::of(sub)).prop_map(|(sa, sb, ring, sector)| {
-        let mut slots = BTreeMap::new();
-        if let Some(x) = sa {
-            slots.insert("a".to_string(), x);
-        }
-        if let Some(x) = sb {
-            slots.insert("b".to_string(), x);
-        }
-        RegionTag::new(slots, ring, sector)
-    })
+    (
+        proptest::option::of(proptest::sample::select(a)),
+        proptest::option::of(proptest::sample::select(b)),
+        proptest::option::of(sub.clone()),
+        proptest::option::of(sub),
+    )
+        .prop_map(|(sa, sb, ring, sector)| {
+            let mut slots = BTreeMap::new();
+            if let Some(x) = sa {
+                slots.insert("a".to_string(), x);
+            }
+            if let Some(x) = sb {
+                slots.insert("b".to_string(), x);
+            }
+            RegionTag::new(slots, ring, sector)
+        })
 }
 
 proptest! {

@@ -9,7 +9,10 @@ use serde_json::{Value, json};
 use sm_mesh_api::{CellIx, MeshRead, SetMembers};
 use sm_meshio::dagmc::{DagmcOptions, Graveyard, export_h5m};
 use sm_meshio::gmsh::{GmshOptions, write_msh4};
-use sm_testkit::meshes::{MeshFixture, SetSpec, hex_block_two_volumes, mixed_transition, single_hex, single_pyramid, single_tet, single_wedge, tet_block_two_volumes, with_sets};
+use sm_testkit::meshes::{
+    MeshFixture, SetSpec, hex_block_two_volumes, mixed_transition, single_hex, single_pyramid, single_tet, single_wedge,
+    tet_block_two_volumes, with_sets,
+};
 use std::path::Path;
 
 fn cells_of(mesh: &dyn MeshRead, volume: u64) -> Vec<CellIx> {
@@ -25,7 +28,10 @@ fn put(dir: &Path, name: &str, bytes: &[u8], expect: &Value) -> Result<(), Box<d
 
 fn h5m_case(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let base = tet_block_two_volumes([4, 4, 4], [0.25; 3], 2)?;
-    let sets = [SetSpec::new("fuel", SetMembers::Cells(cells_of(&base.mesh, 1))), SetSpec::new("water", SetMembers::Cells(cells_of(&base.mesh, 2)))];
+    let sets = [
+        SetSpec::new("fuel", SetMembers::Cells(cells_of(&base.mesh, 1))),
+        SetSpec::new("water", SetMembers::Cells(cells_of(&base.mesh, 2))),
+    ];
     let f = with_sets(tet_block_two_volumes([4, 4, 4], [0.25; 3], 2)?, &sets)?;
     let mut out = Vec::new();
     let o = DagmcOptions::with_graveyard(Graveyard::default());
@@ -67,7 +73,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     msh_case(dir, "single_wedge", &single_wedge()?, json!({"wedge": 1}), json!([]))?;
     msh_case(dir, "single_pyramid", &single_pyramid()?, json!({"pyramid": 1}), json!([]))?;
     msh_case(dir, "mixed", &mixed_transition()?, json!({"hexahedron": 1, "wedge": 1, "pyramid": 1, "tetra": 1}), json!([]))?;
-    msh_case(dir, "hex_two_volume", &hex_block_two_volumes([2, 2, 2], [1.0; 3], 1)?, json!({"hexahedron": 8}), json!([[3, 1, "volume_1"], [3, 2, "volume_2"]]))?;
+    msh_case(
+        dir,
+        "hex_two_volume",
+        &hex_block_two_volumes([2, 2, 2], [1.0; 3], 1)?,
+        json!({"hexahedron": 8}),
+        json!([[3, 1, "volume_1"], [3, 2, "volume_2"]]),
+    )?;
     println!("wrote the conformance inputs to {}", dir.display());
     Ok(())
 }

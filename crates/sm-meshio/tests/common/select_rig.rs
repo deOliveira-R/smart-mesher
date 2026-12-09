@@ -2,9 +2,7 @@
 #![allow(dead_code)]
 
 use sm_mesh_api::reference::ReferenceMesh;
-use sm_mesh_api::{
-    CellIx, CellShape, FaceIx, MeshRead, SerialAlloc, SetMembers, Side, SignedFace, VertexIx,
-};
+use sm_mesh_api::{CellIx, CellShape, FaceIx, MeshRead, SerialAlloc, SetMembers, Side, SignedFace, VertexIx};
 use sm_testkit::meshes::{CellSpec, MeshFixture, SetSpec, build_mesh_volumes, with_sets};
 
 /// `vols.len()` unit hexes along x; cell `i` is on `TopoVolume#vols[i]`. Points are numbered
@@ -42,14 +40,8 @@ pub fn row_points_cells(vols: &[u64]) -> (Vec<[f64; 3]>, Vec<(CellSpec, u64)>) {
 /// loop lies in the plane; one `Left` side each), only the planes that have faces.
 pub fn plane_sidesets(m: &dyn MeshRead) -> Vec<SetSpec> {
     let n = m.vertex_count() / 4;
-    let planes: [(&str, usize, f64); 6] = [
-        ("xmin", 0, 0.0),
-        ("xmax", 0, (n - 1) as f64),
-        ("ymin", 1, 0.0),
-        ("ymax", 1, 1.0),
-        ("zmin", 2, 0.0),
-        ("zmax", 2, 1.0),
-    ];
+    let planes: [(&str, usize, f64); 6] =
+        [("xmin", 0, 0.0), ("xmax", 0, (n - 1) as f64), ("ymin", 1, 0.0), ("ymax", 1, 1.0), ("zmin", 2, 0.0), ("zmax", 2, 1.0)];
     planes
         .iter()
         .filter_map(|&(name, axis, v)| {
@@ -70,10 +62,7 @@ pub fn plane_sidesets(m: &dyn MeshRead) -> Vec<SetSpec> {
 
 /// The vertices with `x == 0` as nodeset `nx0`.
 pub fn nodeset_x0(m: &dyn MeshRead) -> SetSpec {
-    let v = (0..m.vertex_count())
-        .filter(|&v| m.point(v).x == 0.0)
-        .map(VertexIx::new)
-        .collect();
+    let v = (0..m.vertex_count()).filter(|&v| m.point(v).x == 0.0).map(VertexIx::new).collect();
     SetSpec::new("nx0", SetMembers::Vertices(v))
 }
 
@@ -84,12 +73,7 @@ pub fn block_sets(vols: &[u64], names: &[&str]) -> Vec<SetSpec> {
         .enumerate()
         .map(|(k, name)| {
             let want = (k + 1) as u64;
-            let c: Vec<CellIx> = vols
-                .iter()
-                .enumerate()
-                .filter(|(_, v)| **v == want)
-                .map(|(i, _)| CellIx::new(i))
-                .collect();
+            let c: Vec<CellIx> = vols.iter().enumerate().filter(|(_, v)| **v == want).map(|(i, _)| CellIx::new(i)).collect();
             SetSpec::new(name, SetMembers::Cells(c))
         })
         .collect()
@@ -97,14 +81,7 @@ pub fn block_sets(vols: &[u64], names: &[&str]) -> Vec<SetSpec> {
 
 /// A fixture wrapper for [`with_sets`].
 pub fn fixture(mesh: ReferenceMesh, n: usize) -> MeshFixture {
-    MeshFixture {
-        name: "row",
-        mesh,
-        cell_volumes: vec![1.0; n],
-        volume: n as f64,
-        area: 0.0,
-        boundary_faces: 0,
-    }
+    MeshFixture { name: "row", mesh, cell_volumes: vec![1.0; n], volume: n as f64, area: 0.0, boundary_faces: 0 }
 }
 
 /// A row with the volumes `vols` and the sets: blocks `names`, the plane sidesets (without
@@ -113,15 +90,9 @@ pub fn row_without(vols: &[u64], names: &[&str], skip: &[&str]) -> ReferenceMesh
     let (pts, cells) = row_points_cells(vols);
     let mesh = build_mesh_volumes(&pts, &cells, &mut SerialAlloc::new()).expect("mesh");
     let mut specs = block_sets(vols, names);
-    specs.extend(
-        plane_sidesets(&mesh)
-            .into_iter()
-            .filter(|s| !skip.contains(&s.name.as_str())),
-    );
+    specs.extend(plane_sidesets(&mesh).into_iter().filter(|s| !skip.contains(&s.name.as_str())));
     specs.push(nodeset_x0(&mesh));
-    with_sets(fixture(mesh, vols.len()), &specs)
-        .expect("sets")
-        .mesh
+    with_sets(fixture(mesh, vols.len()), &specs).expect("sets").mesh
 }
 
 /// [`row_without`] with every sideset.

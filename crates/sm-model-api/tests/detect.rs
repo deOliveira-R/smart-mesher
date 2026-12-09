@@ -37,7 +37,11 @@ fn colored_bricks_have_a_verified_mirror_and_a_square_rotation() {
     let CandidateKind::Mirror(p) = mx.kind else { unreachable!() };
     assert!((p.offset.abs() - 1.5).abs() < 1e-12, "through the global barycentre x = 1.5: {p:?}");
     // Only the maximal order per axis: C4 about x, not C2 and C4 separately.
-    let rx: Vec<&Candidate> = r.candidates.iter().filter(|c| matches!(c.kind, CandidateKind::Rotation { axis, .. } if axis.dir.cross(Vector3::new(1.0, 0.0, 0.0)).norm() < 1e-9)).collect();
+    let rx: Vec<&Candidate> = r
+        .candidates
+        .iter()
+        .filter(|c| matches!(c.kind, CandidateKind::Rotation { axis, .. } if axis.dir.cross(Vector3::new(1.0, 0.0, 0.0)).norm() < 1e-9))
+        .collect();
     assert_eq!(rx.len(), 1);
     assert!(matches!(rx[0].kind, CandidateKind::Rotation { order: 4, .. }) && rx[0].is_verified());
     // Elements through the middle brick: mirrors x, y, z + diagonals, order of D4h.
@@ -79,7 +83,10 @@ fn face_colors_and_kinds_break_candidates_at_the_faces_stage() {
     assert_eq!(m2.provenance().len(), 2);
     // verify_transform on a transform that is no symmetry at all.
     let shift = sm_core::Transform::translation(Vector3::new(0.1, 0.0, 0.0));
-    assert!(matches!(verify_transform(&m, &t, &shift, Tolerance::default()).unwrap(), Verification::Rejected { stage: Stage::Invariants, .. }));
+    assert!(matches!(
+        verify_transform(&m, &t, &shift, Tolerance::default()).unwrap(),
+        Verification::Rejected { stage: Stage::Invariants, .. }
+    ));
     // A color swap symmetry candidate fails at the volumes stage when colors differ.
     let mirror_x0 = Plane::new(Vector3::new(1.0, 0.0, 0.0), 1.0).unwrap().reflection();
     assert!(matches!(verify_transform(&m, &t, &mirror_x0, Tolerance::default()).unwrap(), Verification::Rejected { .. }));
@@ -101,7 +108,12 @@ fn rotated_hex_prism_has_seven_mirrors_group_order_24_and_is_complete() {
     let z = r.candidates.iter().find(|c| matches!(c.kind, CandidateKind::Rotation { axis, .. } if axis.dir.z.abs() > 0.999)).unwrap();
     assert!(matches!(z.kind, CandidateKind::Rotation { order: 6, .. }) && z.is_verified());
     // Only maximal orders are reported: six C2 axes in the plane, one C6 on z.
-    let rots: Vec<u32> = r.candidates.iter().filter(|c| c.is_verified()).filter_map(|c| if let CandidateKind::Rotation { order, .. } = c.kind { Some(order) } else { None }).collect();
+    let rots: Vec<u32> = r
+        .candidates
+        .iter()
+        .filter(|c| c.is_verified())
+        .filter_map(|c| if let CandidateKind::Rotation { order, .. } = c.kind { Some(order) } else { None })
+        .collect();
     assert_eq!(rots.iter().filter(|o| **o == 6).count(), 1);
     assert_eq!(rots.iter().filter(|o| **o == 2).count(), 6);
     assert_eq!(rots.len(), 7);

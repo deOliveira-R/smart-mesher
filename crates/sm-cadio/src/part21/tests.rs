@@ -73,7 +73,9 @@ fn reals_ints_and_enums() {
     // Bit-equality with the standard parser.
     let (Param::Real(a), Some(b)) = (&p[2], "1.E-3".parse::<f64>().ok()) else { panic!() };
     assert_eq!(a.to_bits(), b.to_bits());
-    let (Param::Real(a), Some(b)) = (&params("#1 = A(-4.898587196589E-16);")[0], "-4.898587196589E-16".parse::<f64>().ok()) else { panic!() };
+    let (Param::Real(a), Some(b)) = (&params("#1 = A(-4.898587196589E-16);")[0], "-4.898587196589E-16".parse::<f64>().ok()) else {
+        panic!()
+    };
     assert_eq!(a.to_bits(), b.to_bits());
 }
 
@@ -129,7 +131,8 @@ fn deep_nesting_is_rejected_without_overflowing_the_stack() {
 #[test]
 fn errors_carry_exact_line_and_column() {
     // Missing `;` after the first entity: the `#` of the next entity is at 9:1.
-    let text = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('X'));\nENDSEC;\nDATA;\n#1 = A(1);\n\n#2 = B(2)\n#3 = C(3);\nENDSEC;\nEND-ISO-10303-21;\n";
+    let text =
+        "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('X'));\nENDSEC;\nDATA;\n#1 = A(1);\n\n#2 = B(2)\n#3 = C(3);\nENDSEC;\nEND-ISO-10303-21;\n";
     let Err(StepError::Syntax { line, col, .. }) = parse(text.as_bytes()) else { panic!("syntax error expected") };
     assert_eq!((line, col), (9, 1));
     // A bad token inside a record.

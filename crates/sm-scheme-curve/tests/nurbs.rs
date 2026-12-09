@@ -15,7 +15,8 @@ fn carrier(sense: Sense) -> CurveCarrier {
 }
 
 const GL_X: [f64; 5] = [0.0, -0.538_469_310_105_683_1, 0.538_469_310_105_683_1, -0.906_179_845_938_664, 0.906_179_845_938_664];
-const GL_W: [f64; 5] = [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
+const GL_W: [f64; 5] =
+    [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
 
 /// Independent arc length on `[a, b]`, split at the knot so each piece is smooth.
 fn length(c: &dyn ParametricCurve, a: f64, b: f64) -> f64 {
@@ -367,7 +368,11 @@ fn worst_ratio(c: &dyn ParametricCurve, knots: &[f64], lo: f64, hi: f64, sense: 
     edges.extend(knots.iter().copied().filter(|k| *k > lo && *k < hi));
     edges.dedup();
     edges.push(hi);
-    let vmax = edges.windows(2).flat_map(|w| (0..32).map(move |j| w[0] + (w[1] - w[0]) * (f64::from(j) + 0.5) / 32.0)).map(|t| c.d1(t).norm()).fold(0.0, f64::max);
+    let vmax = edges
+        .windows(2)
+        .flat_map(|w| (0..32).map(move |j| w[0] + (w[1] - w[0]) * (f64::from(j) + 0.5) / 32.0))
+        .map(|t| c.d1(t).norm())
+        .fold(0.0, f64::max);
     let tol = 1e-9 * want + f64::EPSILON * lo.abs().max(hi.abs()).max(1.0) * vmax;
     ts.windows(2).map(|w| (ref_len(c, knots, w[0], w[1]) - want).abs() / tol).fold(0.0, f64::max)
 }
@@ -426,7 +431,11 @@ fn edge_ends_within_ulps_of_a_knot_have_the_exact_total_length() {
     edges.extend(knots.iter().copied().filter(|k| *k > 0.0 && *k < 1.0));
     edges.dedup();
     edges.push(1.0);
-    let vmax = edges.windows(2).flat_map(|w| (0..8).map(move |j| w[0] + (w[1] - w[0]) * (f64::from(j) + 0.5) / 8.0)).map(|t| c.d1(t).norm()).fold(0.0, f64::max);
+    let vmax = edges
+        .windows(2)
+        .flat_map(|w| (0..8).map(move |j| w[0] + (w[1] - w[0]) * (f64::from(j) + 0.5) / 8.0))
+        .map(|t| c.d1(t).norm())
+        .fold(0.0, f64::max);
     for k in -8..=8 {
         let ranges = [(0.0, ulps(k2, k)), (0.0, ulps(k1, k)), (ulps(k1, k), 1.0), (ulps(k2, k), 1.0)];
         for (lo, hi) in ranges {
@@ -544,7 +553,10 @@ fn probe(seed: u64, cases: usize, offsets: &[f64]) {
         }
         let sense = if case % 2 == 0 { Sense::Forward } else { Sense::Reversed };
         let r = worst_ratio(&c, &k, lo, hi, sense, 6);
-        assert!(r <= 1.0, "case {case} d={d} off={off} scale={scale} knots={interior:?} range=[{lo}, {hi}] {sense:?}: error is {r} x the allowance");
+        assert!(
+            r <= 1.0,
+            "case {case} d={d} off={off} scale={scale} knots={interior:?} range=[{lo}, {hi}] {sense:?}: error is {r} x the allowance"
+        );
     }
 }
 

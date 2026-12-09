@@ -47,11 +47,7 @@ pub use version::McpVersion;
 ///
 /// # Errors
 /// Only I/O errors of `input` or `output` end the loop early.
-pub fn run_stdio(
-    endpoint: &mut dyn Endpoint,
-    mut input: impl BufRead,
-    mut output: impl Write,
-) -> io::Result<()> {
+pub fn run_stdio(endpoint: &mut dyn Endpoint, mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
     let mut mcp = server::Mcp::new(endpoint);
     let mut line = Vec::new();
     loop {

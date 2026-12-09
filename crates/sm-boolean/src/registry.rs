@@ -21,12 +21,7 @@ pub(crate) struct VertexIndex {
 
 impl VertexIndex {
     pub(crate) fn new(tol: f64) -> Self {
-        Self {
-            tol,
-            cell: (tol * 8.0).max(1e-12),
-            cells: BTreeMap::new(),
-            all: Vec::new(),
-        }
+        Self { tol, cell: (tol * 8.0).max(1e-12), cells: BTreeMap::new(), all: Vec::new() }
     }
 
     fn key(&self, p: Point3) -> (i64, i64, i64) {

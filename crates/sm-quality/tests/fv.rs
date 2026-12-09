@@ -9,8 +9,8 @@ use sm_mesh_api::{CellIx, CellShape, FaceIx, MeshRead, SerialAlloc, cell_volume}
 use sm_quality::*;
 use sm_testkit::broken::Tampered;
 use sm_testkit::determinism::{check, hash_f64_bits};
-use sm_testkit::strategies::{config, proper_transform};
 use sm_testkit::meshes::{CellSpec, all_mesh_fixtures, build_mesh, hexagonal_prism, single_hex};
+use sm_testkit::strategies::{config, proper_transform};
 
 const TOL: f64 = 1e-12;
 const FV_ALL: &[FvMetric] = FvMetric::ALL;
@@ -23,16 +23,14 @@ fn col(cols: &[FvColumn], m: FvMetric) -> &[f64] {
     &cols.iter().find(|c| c.metric == m).unwrap().values
 }
 
-const CUBE: [[f64; 3]; 8] = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+const CUBE: [[f64; 3]; 8] =
+    [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
 
 /// Hex A = [0,1]^3 and hex B on [1,2] in x whose x=2 layer is shifted by 2 in y.
 fn sheared_pair() -> sm_mesh_api::reference::ReferenceMesh {
     let mut p = CUBE.to_vec();
     p.extend([[2., 2., 0.], [2., 3., 0.], [2., 2., 1.], [2., 3., 1.]]); // 8..11
-    let cells = [
-        CellSpec::Template(CellShape::Hex, (0..8).collect()),
-        CellSpec::Template(CellShape::Hex, vec![1, 8, 9, 2, 5, 10, 11, 6]),
-    ];
+    let cells = [CellSpec::Template(CellShape::Hex, (0..8).collect()), CellSpec::Template(CellShape::Hex, vec![1, 8, 9, 2, 5, 10, 11, 6])];
     build_mesh(&p, &cells, &mut SerialAlloc::new()).unwrap()
 }
 
@@ -40,10 +38,7 @@ fn sheared_pair() -> sm_mesh_api::reference::ReferenceMesh {
 fn stretched_pair() -> sm_mesh_api::reference::ReferenceMesh {
     let mut p = CUBE.to_vec();
     p.extend([[3., 0., 0.], [3., 1., 0.], [3., 0., 1.], [3., 1., 1.]]);
-    let cells = [
-        CellSpec::Template(CellShape::Hex, (0..8).collect()),
-        CellSpec::Template(CellShape::Hex, vec![1, 8, 9, 2, 5, 10, 11, 6]),
-    ];
+    let cells = [CellSpec::Template(CellShape::Hex, (0..8).collect()), CellSpec::Template(CellShape::Hex, vec![1, 8, 9, 2, 5, 10, 11, 6])];
     build_mesh(&p, &cells, &mut SerialAlloc::new()).unwrap()
 }
 

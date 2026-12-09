@@ -4,10 +4,10 @@ mod common;
 
 use common::foam::sets_block;
 use proptest::prelude::*;
-use sm_meshio::foam::*;
-use sm_meshio::MeshioError;
-use sm_mesh_api::reference::hex_block;
 use sm_mesh_api::SerialAlloc;
+use sm_mesh_api::reference::hex_block;
+use sm_meshio::MeshioError;
+use sm_meshio::foam::*;
 use sm_testkit::meshes::{hex_block_2x2x2, single_hex};
 
 // ---- helpers --------------------------------------------------------------------------------------
@@ -56,7 +56,10 @@ fn truncated_files_are_errors() {
         // Cut before the last closing bracket: always an error, never a panic.
         let last = f.bytes.iter().rposition(|b| *b == b')' || *b == b'}').unwrap();
         for cut in (0..=last).step_by(1) {
-            let t: Vec<FoamFile> = g.iter().map(|x| if x.name == f.name { FoamFile { name: x.name.clone(), bytes: x.bytes[..cut].to_vec() } } else { x.clone() }).collect();
+            let t: Vec<FoamFile> = g
+                .iter()
+                .map(|x| if x.name == f.name { FoamFile { name: x.name.clone(), bytes: x.bytes[..cut].to_vec() } } else { x.clone() })
+                .collect();
             let r = parse_checked(&t);
             assert!(r.is_err(), "{} cut at {cut} parsed", f.name);
         }
@@ -121,10 +124,28 @@ fn uniform_lists_of_big_elements_are_refused() {
     let text = String::from_utf8(p.bytes.clone()).unwrap();
     let head = &text[..text.find("8\n(").unwrap()];
     let n = head.len() / 2; // passes the plain count check, fails n * element size
-    let files: Vec<FoamFile> = g.iter().map(|x| if x.name == "points" { FoamFile { name: "points".into(), bytes: format!("{head}{n}{{(0 0 0)}}\n").into_bytes() } } else { x.clone() }).collect();
+    let files: Vec<FoamFile> = g
+        .iter()
+        .map(|x| {
+            if x.name == "points" {
+                FoamFile { name: "points".into(), bytes: format!("{head}{n}{{(0 0 0)}}\n").into_bytes() }
+            } else {
+                x.clone()
+            }
+        })
+        .collect();
     assert!(parse_checked(&files).is_err());
     // A small uniform point list still parses (and then fails the face index check, not the lexer).
-    let files: Vec<FoamFile> = g.iter().map(|x| if x.name == "points" { FoamFile { name: "points".into(), bytes: format!("{head}8{{(0 0 0)}}\n").into_bytes() } } else { x.clone() }).collect();
+    let files: Vec<FoamFile> = g
+        .iter()
+        .map(|x| {
+            if x.name == "points" {
+                FoamFile { name: "points".into(), bytes: format!("{head}8{{(0 0 0)}}\n").into_bytes() }
+            } else {
+                x.clone()
+            }
+        })
+        .collect();
     assert!(parse_checked(&files).is_ok());
 }
 
@@ -215,11 +236,31 @@ fn deep_nesting_and_junk_do_not_recurse_or_panic() {
     let g = good();
     let deep = format!("{}{}", "(".repeat(200_000), ")".repeat(200_000));
     for name in ["points", "faces", "owner", "neighbour", "boundary"] {
-        let t: Vec<FoamFile> = g.iter().map(|f| if f.name == name { FoamFile { name: f.name.clone(), bytes: format!("{}{deep}", String::from_utf8_lossy(&f.bytes)).into_bytes() } } else { f.clone() }).collect();
+        let t: Vec<FoamFile> = g
+            .iter()
+            .map(|f| {
+                if f.name == name {
+                    FoamFile { name: f.name.clone(), bytes: format!("{}{deep}", String::from_utf8_lossy(&f.bytes)).into_bytes() }
+                } else {
+                    f.clone()
+                }
+            })
+            .collect();
         let _ = parse_checked(&t);
     }
     // Header values with brackets, unterminated strings and comments, stray bytes.
-    for junk in ["FoamFile { a (( ; }", "\"unterminated", "/* never closed", "\u{0}\u{1}\u{2}", "\\", "FoamFile", "FoamFile {", "{{{{", ";;;;", "// only a comment"] {
+    for junk in [
+        "FoamFile { a (( ; }",
+        "\"unterminated",
+        "/* never closed",
+        "\u{0}\u{1}\u{2}",
+        "\\",
+        "FoamFile",
+        "FoamFile {",
+        "{{{{",
+        ";;;;",
+        "// only a comment",
+    ] {
         let t: Vec<FoamFile> = g.iter().map(|f| FoamFile { name: f.name.clone(), bytes: junk.as_bytes().to_vec() }).collect();
         assert!(parse_checked(&t).is_err(), "{junk}");
     }
@@ -272,15 +313,24 @@ proptest! {
 
 #[test]
 fn accepts_comments_and_the_list_spellings() {
-    let hdr = |class: &str, obj: &str| format!("/* banner */\nFoamFile\n{{\n  version 2.0; // c\n  format ascii;\n  class {class};\n  object {obj};\n}}\n");
-    let f = |name: &str, class: &str, body: &str| FoamFile { name: name.into(), bytes: format!("{}{body}\n// ***\n", hdr(class, name)).into_bytes() };
+    let hdr = |class: &str, obj: &str| {
+        format!("/* banner */\nFoamFile\n{{\n  version 2.0; // c\n  format ascii;\n  class {class};\n  object {obj};\n}}\n")
+    };
+    let f = |name: &str, class: &str, body: &str| FoamFile {
+        name: name.into(),
+        bytes: format!("{}{body}\n// ***\n", hdr(class, name)).into_bytes(),
+    };
     // One tetrahedron with every spelling of the list syntax.
     let files = vec![
         f("points", "vectorField", "4 ((0 0 0) (1 0 0) (0 1 0) (0 0 1))"),
         f("faces", "faceList", "List<face> 4\n(\n3(0 2 1)\n3 (0 1 3)\n3(1 2 3)\n3(2 0 3)\n)"),
         f("owner", "labelList", "List<label> 4(0 0 0 0)"),
         f("neighbour", "labelList", "0()"),
-        f("boundary", "polyBoundaryMesh", "1\n(\n    \"walls\"\n    {\n        type wall;\n        inGroups List<word> 1(wall);\n        nFaces 4;\n        startFace 0;\n    }\n)"),
+        f(
+            "boundary",
+            "polyBoundaryMesh",
+            "1\n(\n    \"walls\"\n    {\n        type wall;\n        inGroups List<word> 1(wall);\n        nFaces 4;\n        startFace 0;\n    }\n)",
+        ),
     ];
     let m = parse_polymesh(&files).unwrap();
     assert_eq!((m.points.len(), m.n_faces(), m.n_internal(), m.n_cells), (4, 4, 0, 1));
@@ -290,11 +340,7 @@ fn accepts_comments_and_the_list_spellings() {
     assert!(check_polymesh(&m, 1e-9).is_empty(), "{:?}", check_polymesh(&m, 1e-9));
     // A multi-line block list with the trailing semicolon style of OpenFOAM zone files.
     let mut files = files;
-    files.push(f(
-        "cellZones",
-        "regIOobject",
-        "1\n(\nz\n{\n    type cellZone;\n    cellLabels      List<label> \n1\n(\n0\n)\n;\n}\n)",
-    ));
+    files.push(f("cellZones", "regIOobject", "1\n(\nz\n{\n    type cellZone;\n    cellLabels      List<label> \n1\n(\n0\n)\n;\n}\n)"));
     files.push(f(
         "faceZones",
         "regIOobject",
@@ -319,7 +365,12 @@ fn read_dir_round_trips_and_write_dir_removes_stale_zone_files() {
     assert!(!dir.join("cellZones").exists() && !dir.join("faceZones").exists());
     assert_eq!(read_polymesh_dir(&dir).unwrap(), bare.mesh);
     // write_polymesh = build + write_dir, returning the report.
-    let r = write_polymesh(&hex_block([2, 1, 1], [1.0; 3], &mut SerialAlloc::new()).unwrap(), &FoamOptions::new().split_small_determinant(false), &dir).unwrap();
+    let r = write_polymesh(
+        &hex_block([2, 1, 1], [1.0; 3], &mut SerialAlloc::new()).unwrap(),
+        &FoamOptions::new().split_small_determinant(false),
+        &dir,
+    )
+    .unwrap();
     assert_eq!((r.n_cells, r.n_faces, r.n_internal_faces), (2, 11, 1));
     assert_eq!(read_polymesh_dir(&dir).unwrap().n_cells, 2);
     assert!(matches!(read_polymesh_dir(&dir.join("nope")), Err(MeshioError::Io(_))));
@@ -361,14 +412,18 @@ fn tar_holds_the_files_with_valid_headers_and_is_deterministic() {
     assert_eq!(a, b, "byte-identical across runs");
     assert_eq!(a.len() % 512, 0);
     let entries = untar(&a);
-    let mut want: Vec<(String, Vec<u8>)> = m.files().unwrap().into_iter().map(|f| (format!("constant/polyMesh/{}", f.name), f.bytes)).collect();
+    let mut want: Vec<(String, Vec<u8>)> =
+        m.files().unwrap().into_iter().map(|f| (format!("constant/polyMesh/{}", f.name), f.bytes)).collect();
     want.sort();
     assert_eq!(entries, want);
     assert_eq!(entries.len(), 6);
     // No prefix, and a long prefix that needs the ustar prefix field.
     let mut c = Vec::new();
     m.write_tar(&mut c, "").unwrap();
-    assert_eq!(untar(&c).iter().map(|e| e.0.as_str()).collect::<Vec<_>>(), ["boundary", "cellZones", "faces", "neighbour", "owner", "points"]);
+    assert_eq!(
+        untar(&c).iter().map(|e| e.0.as_str()).collect::<Vec<_>>(),
+        ["boundary", "cellZones", "faces", "neighbour", "owner", "points"]
+    );
     let long = format!("{}/", "d".repeat(60) + "/" + &"e".repeat(60));
     let mut d = Vec::new();
     m.write_tar(&mut d, &long).unwrap();

@@ -54,20 +54,18 @@ pub use error::{Attempt, FailureKind, GenerateFailure, Infeasible, Phase, Result
 pub use exec::{Executor, ScopedThreads, Sequential};
 pub use firm::{Firm, Firmness};
 pub use intent::{
-    AutoPolicy, BoundaryLayerIntent, CommandSeq, CornerIntent, Defaults, EntityIntent,
-    IntervalRequest, MeshGroup, MeshIntent, Params, RequestCascade, SchemeChoice, SchemeName,
-    SizingSpec, TransformIntent,
+    AutoPolicy, BoundaryLayerIntent, CommandSeq, CornerIntent, Defaults, EntityIntent, IntervalRequest, MeshGroup, MeshIntent, Params,
+    RequestCascade, SchemeChoice, SchemeName, SizingSpec, TransformIntent,
 };
 pub use patch::{ElemShape, Elements, NodeGrid, Patch, PatchBuilder, PatchNode, PatchSet, SchemeNote};
 pub use plan::{CopyClass, CopyMember, CopyMode, Footprint, Plan, TransformPlan};
 pub use problem::{
-    Claim, ConstraintId, CopyConstraint, CopyReason, Imposition, IntervalConstraint, IntervalSink,
-    MeshConstraint, MeshingProblem, Need, Origin, Record, Rel, Requirements, Role, Selection,
-    TargetPlan,
+    Claim, ConstraintId, CopyConstraint, CopyReason, Imposition, IntervalConstraint, IntervalSink, MeshConstraint, MeshingProblem, Need,
+    Origin, Record, Rel, Requirements, Role, Selection, TargetPlan,
 };
 pub use scheme::{
-    Applicability, BoundaryLoop, BoundaryUse, DecompositionFaces, GenCtx, IntervalCtx, MeshInput,
-    MeshTransform, PieceResolver, PlanCtx, Scheme, SchemeRegistry, WholeFaces,
+    Applicability, BoundaryLoop, BoundaryUse, DecompositionFaces, GenCtx, IntervalCtx, MeshInput, MeshTransform, PieceResolver, PlanCtx,
+    Scheme, SchemeRegistry, WholeFaces,
 };
 pub use sizing::{ConstantSize, SizeField, SymMat3};
 /// Re-export of [`sm_mesh_api::Param`], so scheme crates need no direct `sm-mesh-api` edge for it.

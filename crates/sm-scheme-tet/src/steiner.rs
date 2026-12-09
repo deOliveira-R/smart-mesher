@@ -32,6 +32,7 @@ use crate::error::TetError;
 use crate::geom::{V3, add, cross, dist, dot, mean_ratio, ori, sanitize, scale, sub};
 use crate::recover::{Constraints, Recover};
 use crate::tds::{GHOST, same_cycle, sorted3};
+use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Splits per segment recovery.
@@ -143,7 +144,21 @@ impl Bnd {
         let chains = orig.edges.iter().map(|e| e.0.to_vec()).collect();
         let segs = orig.edges.iter().enumerate().map(|(i, e)| (e.0, i as u32)).collect();
         let work = orig.edges.len() as u64;
-        Self { subs: BTreeMap::new(), next_sub: 0, by_vertex: BTreeMap::new(), chains, segs, on: BTreeMap::new(), face_pts: BTreeMap::new(), done: vec![false; orig.tris.len()], tile_faces: BTreeMap::new(), tile_edges: BTreeMap::new(), work, rebuilds: 0, hole_rounds: 0 }
+        Self {
+            subs: BTreeMap::new(),
+            next_sub: 0,
+            by_vertex: BTreeMap::new(),
+            chains,
+            segs,
+            on: BTreeMap::new(),
+            face_pts: BTreeMap::new(),
+            done: vec![false; orig.tris.len()],
+            tile_faces: BTreeMap::new(),
+            tile_edges: BTreeMap::new(),
+            work,
+            rebuilds: 0,
+            hole_rounds: 0,
+        }
     }
 
     /// Owner of constraint edge `(a,b)`: the smallest of the owner of the input edge whose
@@ -286,7 +301,7 @@ fn min_angle_2d(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
         let (u, v) = ([q[0] - p[0], q[1] - p[1]], [r[0] - p[0], r[1] - p[1]]);
         let cr = u[0] * v[1] - u[1] * v[0];
         let dt = u[0] * v[0] + u[1] * v[1];
-        cr.abs().atan2(dt)
+        cr.abs().fm_atan2(dt)
     };
     ang(a, b, c).min(ang(b, c, a)).min(ang(c, a, b))
 }
@@ -631,10 +646,12 @@ impl Recover<'_> {
                 continue;
             }
             let c = v.map(|x| self.dt.pts[x as usize]);
-            let o: Vec<i32> = (0..4).map(|k| {
-                let f = crate::tds::FACE[k];
-                ori(c[f[0]], c[f[1]], c[f[2]], p)
-            }).collect();
+            let o: Vec<i32> = (0..4)
+                .map(|k| {
+                    let f = crate::tds::FACE[k];
+                    ori(c[f[0]], c[f[1]], c[f[2]], p)
+                })
+                .collect();
             if o.iter().any(|&z| z > 0) {
                 continue;
             }
@@ -807,7 +824,9 @@ impl Recover<'_> {
                 break;
             }
         }
-        let tiles = self.read_tiling(t, &poly, &vs).ok_or_else(|| fail(tri, None, "triangle is not tiled by mesh faces after removing its crossing edges"))?;
+        let tiles = self
+            .read_tiling(t, &poly, &vs)
+            .ok_or_else(|| fail(tri, None, "triangle is not tiled by mesh faces after removing its crossing edges"))?;
         self.commit_tiles(tri, tiles);
         Ok(())
     }
@@ -1054,7 +1073,10 @@ impl Recover<'_> {
         // is almost perpendicular to `t`'s may be used either way.
         let mut cand: BTreeMap<(u32, u32), Vec<[u32; 3]>> = BTreeMap::new();
         for k in keys {
-            let n = cross(sub(self.dt.pts[k[1] as usize], self.dt.pts[k[0] as usize]), sub(self.dt.pts[k[2] as usize], self.dt.pts[k[0] as usize]));
+            let n = cross(
+                sub(self.dt.pts[k[1] as usize], self.dt.pts[k[0] as usize]),
+                sub(self.dt.pts[k[2] as usize], self.dt.pts[k[0] as usize]),
+            );
             let d = dot(n, ns);
             let nl = dot(n, n).sqrt();
             let pk = k.map(|i| self.dt.pts[i as usize]);
@@ -1084,7 +1106,15 @@ impl Recover<'_> {
         // lying flat in the triangle offer two tilings of their outline; the search backtracks.
         let m = poly.len();
         let bnd: BTreeSet<(u32, u32)> = (0..m).map(|r| (poly[r], poly[(r + 1) % m])).collect();
-        let mut st = TileSearch { cand: &cand, bnd: &bnd, vset: &vset, covered: BTreeSet::new(), need: bnd.clone(), tiles: Vec::new(), budget: 20_000 };
+        let mut st = TileSearch {
+            cand: &cand,
+            bnd: &bnd,
+            vset: &vset,
+            covered: BTreeSet::new(),
+            need: bnd.clone(),
+            tiles: Vec::new(),
+            budget: 20_000,
+        };
         if st.dfs() {
             return Some(st.tiles);
         }
@@ -1116,7 +1146,11 @@ impl Recover<'_> {
                 match self.bnd.owner_near(p) {
                     Some(owner) => Err(fail(owner, None, "a temporary boundary Steiner point could not be moved off the surface")),
                     // `tri` is a placeholder (0) here: no triangle is known.
-                    None => Err(fail(0, None, "a temporary boundary Steiner point could not be moved off the surface (no surface tile has it: `tri` is a placeholder, not a triangle)")),
+                    None => Err(fail(
+                        0,
+                        None,
+                        "a temporary boundary Steiner point could not be moved off the surface (no surface tile has it: `tri` is a placeholder, not a triangle)",
+                    )),
                 }
             }
         }
@@ -1144,7 +1178,11 @@ impl Recover<'_> {
         if fans.len() != want {
             return Err(match fan_idx.first() {
                 Some(i) => fail(self.bnd.subs[i].1, None, "inconsistent fan around a boundary Steiner point"),
-                None => fail(0, None, "inconsistent fan around a boundary Steiner point (no surface tile has it: `tri` is a placeholder, not a triangle)"),
+                None => fail(
+                    0,
+                    None,
+                    "inconsistent fan around a boundary Steiner point (no surface tile has it: `tri` is a placeholder, not a triangle)",
+                ),
             });
         }
         // Polygons without `p`, triangulated in their input triangle's plane.
@@ -1201,10 +1239,13 @@ impl Recover<'_> {
         let mut star = Vec::new();
         self.dt.tds.star(p, &mut star);
         star.sort_unstable();
-        let fan_keys: BTreeSet<[u32; 3]> = fan_idx.iter().map(|&i| {
-            let t = self.bnd.subs[&i].0;
-            sorted3(t[0], t[1], t[2])
-        }).collect();
+        let fan_keys: BTreeSet<[u32; 3]> = fan_idx
+            .iter()
+            .map(|&i| {
+                let t = self.bnd.subs[&i].0;
+                sorted3(t[0], t[1], t[2])
+            })
+            .collect();
         let mut seed_in = None;
         let mut seed_out = None;
         for &t in &star {
@@ -1296,7 +1337,15 @@ impl Recover<'_> {
     /// [`SIDE_GROW`] times. Returns the old tets (sorted) and the new ones. (Growing the solid
     /// side further for ruling S4 was tried and made later suppressions fail; points left too
     /// shallow are moved after classification instead, see [`crate::relocate`].)
-    fn side_fill(&mut self, p: u32, group: &[u32], polys: &[[u32; 3]], star: &[u32], solid: bool, dir: V3) -> Result<Option<SideFill>, TetError> {
+    fn side_fill(
+        &mut self,
+        p: u32,
+        group: &[u32],
+        polys: &[[u32; 3]],
+        star: &[u32],
+        solid: bool,
+        dir: V3,
+    ) -> Result<Option<SideFill>, TetError> {
         let mut cav: Vec<u32> = group.to_vec();
         cav.sort_unstable();
         let pp = self.dt.pts[p as usize];
@@ -1503,7 +1552,13 @@ impl crate::delaunay::Dt {
     /// [`MAX_REMOVE_STAR`] tets is not tried, and no point is started once the fill work of this
     /// call reaches `limit` (see [`REMOVE_WORK`]). Every point skipped that way is added to
     /// the set `deferred` (a point skipped by two calls is one entry) (the point stays, which is always valid).
-    pub(crate) fn remove_points(&mut self, from: usize, to: usize, limit: u64, deferred: &mut std::collections::BTreeSet<u32>) -> Result<usize, TetError> {
+    pub(crate) fn remove_points(
+        &mut self,
+        from: usize,
+        to: usize,
+        limit: u64,
+        deferred: &mut std::collections::BTreeSet<u32>,
+    ) -> Result<usize, TetError> {
         // Cheapest first (smallest star, then index), so the work cap is spent on many small
         // refills rather than a few large ones.
         let mut star = Vec::new();
@@ -1571,7 +1626,8 @@ mod tests {
     /// Mesh with complete recovery only (no interior-point recovery first) and check the
     /// boundary exactly, the orientation, the input points and the volume.
     fn complete_only(name: &str, inp: &SurfaceInput) {
-        let m = crate::pipeline::tetrahedralize_with(inp, &TetOptions { optimize: 0, ..TetOptions::default() }, true, true).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let m = crate::pipeline::tetrahedralize_with(inp, &TetOptions { optimize: 0, ..TetOptions::default() }, true, true)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(m.points[..inp.points.len()], inp.points[..], "{name}");
         let mut faces: BTreeMap<[u32; 3], usize> = BTreeMap::new();
         let mut vol = 0.0;

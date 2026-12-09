@@ -96,9 +96,23 @@ fn tools_list_sorted_stable_valid() {
 fn tools_cover_catalog_batch_and_fixed() {
     let n = names(&tools(&mut Mock::new(), "2025-06-18"));
     for want in [
-        "core__batch", "model__create_brick", "mesh__run", "demo__count", "topo__related",
-        "run_script", "record_script", "session_hash", "session_export", "session_stage", "session_status",
-        "timeline_branch", "timeline_checkout", "timeline_undo", "timeline_redo", "timeline_log", "help",
+        "core__batch",
+        "model__create_brick",
+        "mesh__run",
+        "demo__count",
+        "topo__related",
+        "run_script",
+        "record_script",
+        "session_hash",
+        "session_export",
+        "session_stage",
+        "session_status",
+        "timeline_branch",
+        "timeline_checkout",
+        "timeline_undo",
+        "timeline_redo",
+        "timeline_log",
+        "help",
     ] {
         assert!(n.iter().any(|x| x == want), "missing {want}: {n:?}");
     }
@@ -106,8 +120,18 @@ fn tools_cover_catalog_batch_and_fixed() {
     for x in &n {
         let fixed = !x.contains("__");
         let is_fixed = [
-            "run_script", "record_script", "session_hash", "session_export", "session_stage", "session_status",
-            "timeline_branch", "timeline_checkout", "timeline_undo", "timeline_redo", "timeline_log", "help",
+            "run_script",
+            "record_script",
+            "session_hash",
+            "session_export",
+            "session_stage",
+            "session_status",
+            "timeline_branch",
+            "timeline_checkout",
+            "timeline_undo",
+            "timeline_redo",
+            "timeline_log",
+            "help",
         ]
         .contains(&x.as_str());
         assert_eq!(fixed, is_fixed, "{x}");
@@ -120,10 +144,7 @@ fn schemas_keep_extensions_and_describe_outputs() {
     let ts = tools(&mut Mock::new(), "2025-06-18");
     let by = |n: &str| ts.iter().find(|t| t["name"] == n).unwrap().clone();
     let run_t = by("mesh__run");
-    assert_eq!(
-        run_t["inputSchema"]["properties"]["targets"]["x-entity-kind"],
-        json!(["TopoVolume"])
-    );
+    assert_eq!(run_t["inputSchema"]["properties"]["targets"]["x-entity-kind"], json!(["TopoVolume"]));
     let brick = by("model__create_brick");
     assert_eq!(brick["inputSchema"]["properties"]["x"]["x-positional"], json!(true));
     let d = brick["description"].as_str().unwrap();
@@ -191,19 +212,14 @@ fn non_object_input_schemas_are_forced_to_object() {
         mk("x.true", "x__true", json!(true)),
         mk("x.false", "x__false", json!(false)),
     ];
-    let q = |name: &str, tool: &str, schema: Value| {
-        json!({"name": name, "tool_name": tool, "schema": schema, "output_schema": {}})
-    };
+    let q = |name: &str, tool: &str, schema: Value| json!({"name": name, "tool_name": tool, "schema": schema, "output_schema": {}});
     m.extra_queries = vec![
         q("y.notype", "y__notype", json!({})),
         q("y.array", "y__array", json!({"type": "array"})),
         q("y.true", "y__true", json!(true)),
     ];
     let ts = tools(&mut m, "2025-06-18");
-    for t in [
-        "x__notype", "x__string", "x__union", "x__true", "x__false", "y__notype", "y__array",
-        "y__true",
-    ] {
+    for t in ["x__notype", "x__string", "x__union", "x__true", "x__false", "y__notype", "y__array", "y__true"] {
         let tool = ts.iter().find(|x| x["name"] == t).unwrap_or_else(|| panic!("{t} missing"));
         assert_eq!(tool["inputSchema"]["type"], "object", "{t}: {}", tool["inputSchema"]);
     }
@@ -330,19 +346,19 @@ fn unknown_tool_and_method_and_bad_params() {
 fn framing_and_malformed_input() {
     let mut m = Mock::new();
     let input = [
-        "{not json",                                        // parse error
-        "[1,2]",                                            // batch
+        "{not json", // parse error
+        "[1,2]",     // batch
         "[]",
         "42",
         "\"str\"",
-        "{\"jsonrpc\":\"2.0\",\"id\":1}",                   // no method, readable id
+        "{\"jsonrpc\":\"2.0\",\"id\":1}",                        // no method, readable id
         "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"ping\"}", // null id
         "{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":\"ping\"}",
         "{\"jsonrpc\":\"1.0\",\"id\":2,\"method\":\"ping\"}",
         "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":5}",
-        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/list\"}",    // notification: silent
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/list\"}", // notification: silent
         "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":9,\"result\":{}}",     // client response: silent
+        "{\"jsonrpc\":\"2.0\",\"id\":9,\"result\":{}}", // client response: silent
         "",
         "   ",
         "{\"jsonrpc\":\"2.0\",\"id\":\"s\",\"method\":\"ping\"}\r", // CRLF
@@ -350,11 +366,7 @@ fn framing_and_malformed_input() {
     .join("\n");
     let out = run_raw(&mut m, &input); // no trailing newline on the last line
     let r: Vec<Value> = out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-    let codes: Vec<(Value, i64)> = r
-        .iter()
-        .take(10)
-        .map(|v| (v["id"].clone(), v["error"]["code"].as_i64().unwrap()))
-        .collect();
+    let codes: Vec<(Value, i64)> = r.iter().take(10).map(|v| (v["id"].clone(), v["error"]["code"].as_i64().unwrap())).collect();
     assert_eq!(
         codes,
         vec![
@@ -429,8 +441,7 @@ fn invalid_utf8_is_a_parse_error_not_a_crash() {
     let mut input = b"\xff\xfe\n".to_vec();
     input.extend_from_slice(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n");
     sm_mcp::run_stdio(&mut Mock::new(), std::io::Cursor::new(input), &mut out).unwrap();
-    let lines: Vec<Value> =
-        String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let lines: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(lines[0]["error"]["code"], -32700);
     assert_eq!(lines[1]["result"], json!({}));
 }
@@ -448,10 +459,7 @@ fn ping_works_before_initialize_and_eof_ends_cleanly() {
 fn op_call_maps_to_apply_and_returns_structured_and_text() {
     let mut m = Mock::new();
     let r = run(&mut m, &[call(1, "model__create_brick", json!({"x": 10}))]);
-    assert_eq!(
-        m.log.last().unwrap(),
-        &Request::Apply { op: "model.create_brick".into(), params: json!({"x": 10}), version: None }
-    );
+    assert_eq!(m.log.last().unwrap(), &Request::Apply { op: "model.create_brick".into(), params: json!({"x": 10}), version: None });
     let res = &r[0]["result"];
     assert_eq!(res["isError"], false);
     assert_eq!(res["structuredContent"]["delta"]["outputs"]["volume"], json!(["TopoVolume#1"]));
@@ -468,25 +476,16 @@ fn op_call_maps_to_apply_and_returns_structured_and_text() {
 fn missing_arguments_default_to_empty_object() {
     let mut m = Mock::new();
     run(&mut m, &[json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mesh__run"}})]);
-    assert_eq!(
-        m.log.last().unwrap(),
-        &Request::Apply { op: "mesh.run".into(), params: json!({}), version: None }
-    );
+    assert_eq!(m.log.last().unwrap(), &Request::Apply { op: "mesh.run".into(), params: json!({}), version: None });
 }
 
 #[test]
 fn query_call_maps_to_query_and_wraps_non_objects() {
     let mut m = Mock::new();
     let r = run(&mut m, &[call(1, "demo__count", json!({})), call(2, "topo__related", json!({"within":"TopoVolume#1"}))]);
-    assert_eq!(
-        m.log[1],
-        Request::Query { name: "demo.count".into(), input: json!({}), at: None }
-    );
+    assert_eq!(m.log[1], Request::Query { name: "demo.count".into(), input: json!({}), at: None });
     assert_eq!(r[0]["result"]["structuredContent"], json!({"result": 7}));
-    assert_eq!(
-        r[1]["result"]["structuredContent"],
-        json!({"result": ["TopoFace#1", "TopoFace#2"]})
-    );
+    assert_eq!(r[1]["result"]["structuredContent"], json!({"result": ["TopoFace#1", "TopoFace#2"]}));
     assert_eq!(r[1]["result"]["isError"], false);
 }
 
@@ -542,10 +541,7 @@ fn core_batch_is_applied_as_core_batch() {
     let mut m = Mock::new();
     let ops = json!({"ops": [{"name": "model.create_brick", "version": 1, "params": {"x": 1}}]});
     run(&mut m, &[call(1, "core__batch", ops.clone())]);
-    assert_eq!(
-        m.log.last().unwrap(),
-        &Request::Apply { op: "core.batch".into(), params: ops, version: None }
-    );
+    assert_eq!(m.log.last().unwrap(), &Request::Apply { op: "core.batch".into(), params: ops, version: None });
 }
 
 // ---- fixed tools ----
@@ -574,11 +570,15 @@ fn fixed_tools_map_to_protocol_requests() {
     );
     assert!(r.iter().all(|x| x["result"]["isError"] == false), "{r:?}");
     let reqs = &m.log;
-    assert!(matches!(&reqs[0], Request::ScriptRun { text, path: Some(p), includes } if text == "print 1" && p == "a.sm" && includes.len() == 1));
+    assert!(
+        matches!(&reqs[0], Request::ScriptRun { text, path: Some(p), includes } if text == "print 1" && p == "a.sm" && includes.len() == 1)
+    );
     assert!(matches!(&reqs[1], Request::Hash { at: None }));
     assert!(matches!(&reqs[2], Request::Hash { at: Some(sm_op_api::Rev::Empty) }));
     assert!(matches!(&reqs[3], Request::Hash { at: Some(sm_op_api::Rev::Node(_)) }));
-    assert!(matches!(&reqs[4], Request::Export { path: Some(p), format: Some(ExportFormat::Vtu), mesh: Some(_), provenance: true, inline: true, .. } if p == "o.vtu"));
+    assert!(
+        matches!(&reqs[4], Request::Export { path: Some(p), format: Some(ExportFormat::Vtu), mesh: Some(_), provenance: true, inline: true, .. } if p == "o.vtu")
+    );
     assert!(matches!(&reqs[5], Request::Status));
     assert!(matches!(&reqs[6], Request::Branch { name, at: Some(_) } if name == "alt"));
     assert!(matches!(&reqs[7], Request::Checkout { rev: sm_op_api::Rev::Ref(b) } if b == "main"));
@@ -596,9 +596,9 @@ fn fixed_tool_arguments_are_validated_before_the_endpoint_is_called() {
     let r = run(
         &mut m,
         &[
-            call(1, "run_script", json!({})),                        // text missing
+            call(1, "run_script", json!({})), // text missing
             call(2, "run_script", json!({"text": 5})),
-            call(3, "session_status", json!({"extra": 1})),          // unit method, args
+            call(3, "session_status", json!({"extra": 1})), // unit method, args
             call(4, "session_export", json!({"typo": true})),
             call(5, "timeline_branch", json!({})),
             call(6, "timeline_checkout", json!({})),
@@ -623,8 +623,17 @@ fn fixed_tool_schemas_match_the_protocol_request_fields() {
     assert_eq!(
         props("session_export"),
         [
-            "empty_patches", "format", "inline", "mesh", "options", "path", "provenance", "source",
-            "split_small_determinant", "split_warped_faces", "wedge_patches"
+            "empty_patches",
+            "format",
+            "inline",
+            "mesh",
+            "options",
+            "path",
+            "provenance",
+            "source",
+            "split_small_determinant",
+            "split_warped_faces",
+            "wedge_patches"
         ]
     );
     assert_eq!(props("run_script"), ["includes", "path", "text"]);
@@ -792,7 +801,11 @@ fn export_arguments_build_the_matching_request() {
             init("2025-06-18"),
             call(1, "session_export", json!({"format": "smrt", "path": "a.smrt", "mesh": "Mesh#1"})),
             call(2, "session_export", json!({"format": "gmsh", "path": "a.msh", "mesh": "Mesh#1", "options": {"binary": true}})),
-            call(3, "session_export", json!({"format": "openfoam", "path": "c", "mesh": "Mesh#1", "split_warped_faces": true, "empty_patches": ["e"]})),
+            call(
+                3,
+                "session_export",
+                json!({"format": "openfoam", "path": "c", "mesh": "Mesh#1", "split_warped_faces": true, "empty_patches": ["e"]}),
+            ),
             call(4, "session_export", json!({"format": "dagmc", "path": "m.h5m", "source": "model", "options": {"chord_tol": 0.001}})),
         ],
     );
@@ -800,16 +813,27 @@ fn export_arguments_build_the_matching_request() {
     // the fourth is checked through the request it logged.
     assert!(r[1..4].iter().all(|x| x["result"]["isError"] == false), "{r:?}");
     let reqs = &m.log;
-    assert!(matches!(&reqs[0], Request::Export { format: Some(ExportFormat::Smrt), path: Some(p), options: None, split_warped_faces: false, .. } if p == "a.smrt"));
-    assert!(matches!(&reqs[1], Request::Export { format: Some(ExportFormat::Gmsh), options: Some(o), .. } if *o == json!({"binary": true})));
-    assert!(matches!(&reqs[2], Request::Export { format: Some(ExportFormat::Openfoam), split_warped_faces: true, empty_patches, .. } if empty_patches == &["e".to_owned()]));
+    assert!(
+        matches!(&reqs[0], Request::Export { format: Some(ExportFormat::Smrt), path: Some(p), options: None, split_warped_faces: false, .. } if p == "a.smrt")
+    );
+    assert!(
+        matches!(&reqs[1], Request::Export { format: Some(ExportFormat::Gmsh), options: Some(o), .. } if *o == json!({"binary": true}))
+    );
+    assert!(
+        matches!(&reqs[2], Request::Export { format: Some(ExportFormat::Openfoam), split_warped_faces: true, empty_patches, .. } if empty_patches == &["e".to_owned()])
+    );
     // `source` reaches the request; absent, it is the mesh.
-    assert!(matches!(&reqs[3], Request::Export { format: Some(ExportFormat::Dagmc), source: ExportSource::Model, options: Some(o), .. } if *o == json!({"chord_tol": 0.001})));
+    assert!(
+        matches!(&reqs[3], Request::Export { format: Some(ExportFormat::Dagmc), source: ExportSource::Model, options: Some(o), .. } if *o == json!({"chord_tol": 0.001}))
+    );
     assert!(matches!(&reqs[0], Request::Export { source: ExportSource::Mesh, .. }));
     let ts = tools(&mut Mock::new(), "2025-06-18");
     let t = ts.iter().find(|t| t["name"] == "session_export").unwrap();
     assert_eq!(t["inputSchema"]["properties"]["source"]["enum"], json!(["mesh", "model"]));
-    let bad = run(&mut Mock::new(), &[init("2025-06-18"), call(1, "session_export", json!({"source": "brep", "format": "dagmc", "path": "x.h5m"}))]);
+    let bad = run(
+        &mut Mock::new(),
+        &[init("2025-06-18"), call(1, "session_export", json!({"source": "brep", "format": "dagmc", "path": "x.h5m"}))],
+    );
     assert_eq!(bad[1]["error"]["code"], -32602, "{bad:?}");
 }
 

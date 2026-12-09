@@ -8,11 +8,12 @@
 use super::{Ctx, invalid, numbers, unsupported};
 use crate::ImportError;
 use sm_core::{Transform, Vector3};
+use sm_fmath::FMath;
 
 /// OpenMC's matrix for the angles (degrees): the product `Rz(-psi) Ry(-theta) Rx(-phi)`.
 fn from_angles(a: [f64; 3]) -> [[f64; 3]; 3] {
     let (p, t, s) = (-a[0].to_radians(), -a[1].to_radians(), -a[2].to_radians());
-    let (sp, cp, st, ct, ss, cs) = (p.sin(), p.cos(), t.sin(), t.cos(), s.sin(), s.cos());
+    let (sp, cp, st, ct, ss, cs) = (p.fm_sin(), p.fm_cos(), t.fm_sin(), t.fm_cos(), s.fm_sin(), s.fm_cos());
     [
         [ct * cs, -cp * ss + sp * st * cs, sp * ss + cp * st * cs],
         [ct * ss, cp * cs + sp * st * ss, -sp * cs + cp * st * ss],
@@ -60,7 +61,8 @@ fn check_rotation(cx: &Ctx, m: &[[f64; 3]; 3]) -> Result<(), ImportError> {
             }
         }
     }
-    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
     if det < 0.0 {
         return Err(unsupported(cx, "rotation matrix is a reflection (determinant -1)".into()));
     }

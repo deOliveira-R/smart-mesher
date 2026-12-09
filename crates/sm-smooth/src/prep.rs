@@ -4,9 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sm_core::{EntityId, EntityKind};
 use sm_geom_api::{Domain1, Interval, ParametricCurve, ParametricSurface};
-use sm_mesh_api::{
-    CellIx, CellShape, Classification, FaceIx, MeshDim, MeshEntityKind, MeshRead, MeshSet, Param, SetMembers, VertexIx,
-};
+use sm_mesh_api::{CellIx, CellShape, Classification, FaceIx, MeshDim, MeshEntityKind, MeshRead, MeshSet, Param, SetMembers, VertexIx};
 use sm_model_api::{BoundaryKind, Deck};
 use sm_quality::Metric;
 use sm_topo_api::{Carrier, TopologyView};
@@ -43,10 +41,7 @@ pub(crate) fn planar_dev(p: &[V]) -> f64 {
     if len.is_nan() || len <= 0.0 {
         return 0.0;
     }
-    let dev = p
-        .iter()
-        .map(|q| ((q[0] - a[0]) * av[0] + (q[1] - a[1]) * av[1] + (q[2] - a[2]) * av[2]).abs() / len)
-        .fold(0.0, f64::max);
+    let dev = p.iter().map(|q| ((q[0] - a[0]) * av[0] + (q[1] - a[1]) * av[1] + (q[2] - a[2]) * av[2]).abs() / len).fold(0.0, f64::max);
     dev / len.sqrt()
 }
 
@@ -191,10 +186,7 @@ pub(crate) fn validate_request(req: &SmoothRequest) -> Result<(), SmoothError> {
         return bad(format!("guard_floor {} must be in [0, 1)", req.guard_floor));
     }
     match req.method {
-        Method::Laplacian { relax }
-        | Method::SmartLaplacian { relax }
-        | Method::CentroidArea { relax }
-        | Method::Winslow { relax } => {
+        Method::Laplacian { relax } | Method::SmartLaplacian { relax } | Method::CentroidArea { relax } | Method::Winslow { relax } => {
             if !(relax.is_finite() && relax > 0.0 && relax < 2.0) {
                 return bad(format!("relax {relax} must be in (0, 2)"));
             }
@@ -327,10 +319,7 @@ impl<'a> Prep<'a> {
         // ---- classification tables ------------------------------------------------------------
         let ents = mesh.classified_entities();
         let vcls: Vec<Classification> = (0..n).map(|i| mesh.vertex_class(VertexIx::new(i))).collect();
-        let vei: Vec<u32> = vcls
-            .iter()
-            .map(|c| ents.binary_search(&c.entity).map_or(u32::MAX, |i| i as u32))
-            .collect();
+        let vei: Vec<u32> = vcls.iter().map(|c| ents.binary_search(&c.entity).map_or(u32::MAX, |i| i as u32)).collect();
         let nf = mesh.face_count();
         let fei: Vec<u32> = (0..nf)
             .map(|f| {
@@ -344,16 +333,12 @@ impl<'a> Prep<'a> {
         for (i, e) in ents.iter().enumerate() {
             match e.kind() {
                 EntityKind::TopoFace | EntityKind::TopoEdge => {
-                    let mut cl: Vec<u32> =
-                        closure(topo, *e).iter().filter_map(|x| ents.binary_search(x).ok().map(|j| j as u32)).collect();
+                    let mut cl: Vec<u32> = closure(topo, *e).iter().filter_map(|x| ents.binary_search(x).ok().map(|j| j as u32)).collect();
                     cl.sort_unstable();
                     closure_ix[i] = cl;
                     if e.kind() == EntityKind::TopoEdge {
-                        let mut cb: Vec<u32> = topo
-                            .coboundary(*e)
-                            .iter()
-                            .filter_map(|inc| ents.binary_search(&inc.cell).ok().map(|j| j as u32))
-                            .collect();
+                        let mut cb: Vec<u32> =
+                            topo.coboundary(*e).iter().filter_map(|inc| ents.binary_search(&inc.cell).ok().map(|j| j as u32)).collect();
                         cb.sort_unstable();
                         cob_ix[i] = cb;
                     }
@@ -370,9 +355,7 @@ impl<'a> Prep<'a> {
             }
             match ents[ve as usize].kind() {
                 EntityKind::TopoVolume => true,
-                EntityKind::TopoFace => {
-                    x == ve && vei[w] != u32::MAX && closure_ix[ve as usize].binary_search(&vei[w]).is_ok()
-                }
+                EntityKind::TopoFace => x == ve && vei[w] != u32::MAX && closure_ix[ve as usize].binary_search(&vei[w]).is_ok(),
                 EntityKind::TopoEdge => {
                     (x == ve || cob_ix[ve as usize].binary_search(&x).is_ok())
                         && vei[w] != u32::MAX
@@ -530,8 +513,7 @@ impl<'a> Prep<'a> {
                 tops.dedup();
                 if !req.fix_boundary && !tops.is_empty() {
                     for &e in ents {
-                        let below = matches!(e.kind(), EntityKind::TopoEdge)
-                            || (!dim2 && e.kind() == EntityKind::TopoFace);
+                        let below = matches!(e.kind(), EntityKind::TopoEdge) || (!dim2 && e.kind() == EntityKind::TopoFace);
                         if !below {
                             continue;
                         }
@@ -618,18 +600,14 @@ impl<'a> Prep<'a> {
             let mut m = Mode::Free;
             if reason.is_none() && matches!(kind, EntityKind::TopoEdge | EntityKind::TopoFace) {
                 let g = *geo_of.entry(e).or_insert_with(|| match topo.carrier(e) {
-                    Carrier::Curve(cc) if kind == EntityKind::TopoEdge => {
-                        topo.shapes().curve(cc.curve).map(|c| {
-                            geos.push(Geo::Curve { curve: c, range: cc.range, domain: c.domain() });
-                            (geos.len() - 1) as u32
-                        })
-                    }
-                    Carrier::Surface(sc) if kind == EntityKind::TopoFace => {
-                        topo.shapes().surface(sc.surface).map(|s| {
-                            geos.push(Geo::Surf { surf: s, face: e });
-                            (geos.len() - 1) as u32
-                        })
-                    }
+                    Carrier::Curve(cc) if kind == EntityKind::TopoEdge => topo.shapes().curve(cc.curve).map(|c| {
+                        geos.push(Geo::Curve { curve: c, range: cc.range, domain: c.domain() });
+                        (geos.len() - 1) as u32
+                    }),
+                    Carrier::Surface(sc) if kind == EntityKind::TopoFace => topo.shapes().surface(sc.surface).map(|s| {
+                        geos.push(Geo::Surf { surf: s, face: e });
+                        (geos.len() - 1) as u32
+                    }),
                     _ => None,
                 });
                 match g {
@@ -682,10 +660,7 @@ impl<'a> Prep<'a> {
                 movable.push(v as u32);
             }
         }
-        let pinned_entities = pinned_sets
-            .into_iter()
-            .map(|(k, s)| (k, s.into_iter().take(20).collect::<Vec<_>>()))
-            .collect();
+        let pinned_entities = pinned_sets.into_iter().map(|(k, s)| (k, s.into_iter().take(20).collect::<Vec<_>>())).collect();
 
         // ---- in-entity faces of face nodes (3-D CentroidArea) ----------------------------------------
         let (mut vf_off, mut vf) = (Vec::new(), Vec::new());
