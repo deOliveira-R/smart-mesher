@@ -5,6 +5,14 @@ use sm_geom_api::GeomError;
 use sm_op_api::OpError;
 use sm_topo_api::{QueryError, TopoError};
 
+/// Message of the `Unsupported` error for a result that touches itself along an edge.
+///
+/// Two parts of the result meet along a line only (a pinched solid, such as two bricks that share
+/// an edge inside the united body), and the topology holds no such edge. A unite of several parts
+/// can avoid it by fusing them in another order, because the final solid may be free of the
+/// pinch that an intermediate one has.
+pub const PINCHED_RESULT: &str = "the result touches itself along an edge (two parts of the solid meet along a line only, a non-manifold edge): fuse the parts in another order, or keep them as separate volumes";
+
 /// Why a boolean, imprint, merge or webcut failed.
 ///
 /// Every variant names the entities involved and, where one exists, the way out (raise `tol`,

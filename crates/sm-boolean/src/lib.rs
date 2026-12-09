@@ -39,7 +39,7 @@ pub mod webcut;
 
 pub use boolean::{BoolOptions, BoolOutcome, BoolRule, boolean};
 pub use bvh::CandidateStats;
-pub use error::BooleanError;
+pub use error::{BooleanError, PINCHED_RESULT};
 pub use heal::{
     ClosedHole, HealApply, HealFixes, HealOutcome, HealSkip, RaisedTolerance, close_open_loops, heal, orient_volumes, weld_gaps,
 };
