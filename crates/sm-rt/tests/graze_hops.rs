@@ -160,7 +160,7 @@ mod world {
     use sm_core::{Point3, Transform, Vector3};
     use sm_rt::WorldTracker;
     use sm_rt_api::{
-        ComponentId, ComponentKind, Flow, HierInput, InstancePolicy, Lattice, LatticeKind, LeafInput, NodeId, Placement, Segment, TraceEnd,
+        ComponentId, ComponentKind, Flow, HierInput, InstancePolicy, Lattice, LatticeKind, LeafInput, Placement, Segment, TraceEnd,
         TraceOptions, WorldSpec,
     };
 
@@ -308,7 +308,6 @@ mod world {
                 .trace(&mut st, &TraceOptions::default().with_max_dist(lim).with_max_steps(12), &mut |_: &Segment| Flow::Continue, &mut sc)
                 .expect("trace");
             assert!(matches!(end, TraceEnd::Limit), "ns {ns} trace: {end:?}");
-            let _ = NodeId::new(0);
         }
     }
 }
