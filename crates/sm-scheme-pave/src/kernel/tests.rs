@@ -540,11 +540,12 @@ fn survey_cover() {
     corpus.extend(corpus_isoceles());
     let mut hard: Vec<(String, Vec<usize>)> = Vec::new();
     for (name, l) in &corpus {
-        if pave_with(std::slice::from_ref(l), &id_metric, None, &o, &cands[..1]).is_ok() {
+        if pave_with(std::slice::from_ref(l), &id_metric, None, &o, &cands[..1], false, &Counts::default()).is_ok() {
             continue;
         }
-        let ok: Vec<usize> =
-            (1..cands.len()).filter(|k| pave_with(std::slice::from_ref(l), &id_metric, None, &o, &cands[*k..*k + 1]).is_ok()).collect();
+        let ok: Vec<usize> = (1..cands.len())
+            .filter(|k| pave_with(std::slice::from_ref(l), &id_metric, None, &o, &cands[*k..*k + 1], false, &Counts::default()).is_ok())
+            .collect();
         hard.push((name.clone(), ok));
     }
     eprintln!(
@@ -727,14 +728,32 @@ fn a_thin_strip_in_a_stretched_metric_still_meshes() {
 
 /// The wedge `10 x 0.5` with 20/1/21 intervals has no all-quad mesh without irregular
 /// transition pairs (its three-block decomposition would need a zero-width block), so it
-/// stays a typed failure: and, since the ladder is cut off by counts, a fast one.
+/// stays a typed failure (since W5 `NoConvexQuads`: the Steiner dissection finds no convex
+/// mesh above the corner-sine floor either): and, since the ladders are cut off by counts, a
+/// fast one.
 #[test]
 fn the_degenerate_wedge_fails_typed_and_fast() {
     let l = counted_polygon(&[[0.0, 0.0], [10.0, 0.0], [10.0, 0.5]], &[20, 1, 21]);
     let t = std::time::Instant::now();
     let r = pave_region(&[l], &id_metric, None, &PaveOptions::default());
-    assert!(matches!(r, Err(PaveError::NoPerfectMatching { .. })), "{r:?}");
+    assert!(matches!(r, Err(PaveError::NoConvexQuads { .. })), "{r:?}");
     assert!(t.elapsed().as_secs() < 20, "took {:?}", t.elapsed());
+}
+
+/// The wedge refusals do dissection work within a small multiple of the strict ladder's (counts,
+/// not clocks), so a face pave cannot mesh is refused at about the cost of the strict attempts.
+#[test]
+fn a_dissection_refusal_costs_a_small_multiple_of_the_strict_ladder() {
+    for k in [20usize, 80, 200] {
+        let l = counted_polygon(&[[0.0, 0.0], [10.0, 0.0], [10.0, 0.5]], &[k, 1, k + 1]);
+        let t = std::time::Instant::now();
+        let (r, strict, dissect) = pave_region_counted(&[l], &id_metric, None, &PaveOptions::default());
+        eprintln!("wedge k={k}: {:?} strict {strict} dissect {dissect} in {:?}", r.as_ref().err(), t.elapsed());
+        assert!(matches!(r, Err(PaveError::NoConvexQuads { .. })), "k={k}: {r:?}");
+        assert!(dissect > 0, "k={k}: the dissection did not run");
+        // The budget plus the overshoot of the last move (a move scores at most 4 * n triangles).
+        assert!(dissect <= DISSECT_FACTOR * strict + MIN_DISSECT_WORK + 16 * 4 * k, "k={k}: strict {strict} dissect {dissect}");
+    }
 }
 
 #[test]
@@ -745,7 +764,7 @@ fn a_failing_small_region_stops_after_a_bounded_number_of_attempts() {
     for k in [3usize, 5, 7] {
         let l = counted_polygon(&[[0.0, 0.0], [10.0, 0.0], [10.0, 0.5]], &[20, k, 21]);
         let r = pave_region(&[l], &id_metric, None, &PaveOptions::default());
-        assert!(r.is_ok() || matches!(r, Err(PaveError::NoPerfectMatching { .. })), "{r:?}");
+        assert!(r.is_ok() || matches!(r, Err(PaveError::NoConvexQuads { .. })), "{r:?}");
     }
     assert!(t.elapsed().as_secs() < 60, "took {:?}", t.elapsed());
 }
