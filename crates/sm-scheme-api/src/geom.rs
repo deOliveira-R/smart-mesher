@@ -116,7 +116,9 @@ fn coedge_dir(t: &dyn TopologyView, k: CoedgeKey, s: f64) -> Result<Vector3> {
 /// rule). Uses the surface carrier (a composite's shared surface, see
 /// [`TopologyView::composite_surface`]) when present, else the Newell normal of the outline.
 /// A composite without a shared surface keeps the Newell normal only when it is planar (all
-/// members on one plane); any other is a typed error, never a guess.
+/// members on one plane); any other is a typed error, never a guess. Planarity is judged at the
+/// face's own tolerance (`tolerance_of(f)`, never tighter than the model linear tolerance),
+/// because imported or defeatured composites carry a looser tolerance than the model default.
 pub fn face_normal(t: &dyn TopologyView, f: EntityId, p: Point3) -> Result<Vector3> {
     if let Some(sc) = t.composite_surface(f)
         && let Some(s) = t.shapes().surface(sc.surface)

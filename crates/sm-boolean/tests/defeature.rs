@@ -167,8 +167,8 @@ fn step_defeatures_in_the_view() {
     check_fixture("step-dirty-step", 2.0, ["sliver_face", "small_edge"], false);
 }
 
-/// Acceptance 1 for the step: blocked on the mesh layer judging a composite's planarity at the
-/// model's linear tolerance (see `step_composites_are_planar_within_their_own_tolerance_only`).
+/// Acceptance 1 for the step: step-dirty-step meshes to volume 2.0 after defeature, because
+/// `face_normal` judges a composite's planarity at `tolerance_of(f)` (W5 OR-z).
 #[test]
 fn step_meshes_after_defeature() {
     check_fixture("step-dirty-step", 2.0, ["sliver_face", "small_edge"], true);
@@ -237,9 +237,9 @@ fn defeature_is_deterministic_across_runs_and_thread_counts() {
 }
 
 /// The composites of the step fixture are planar within the collapse gap, which the overlay
-/// reports as the face tolerance, but not within the model's linear tolerance. The mesh layer
-/// judges planarity at the linear tolerance (`sm_scheme_api::geom::face_normal`), which is why
-/// the step does not mesh yet (see the INT-DEFEATURE report: api change request).
+/// reports as the face tolerance, but not within the model's linear tolerance.
+/// `sm_scheme_api::geom::face_normal` now uses `tolerance_of(f).max(linear)` (W5 OR-z); this
+/// test pins why: the composites are planar at their own tolerance but not at the linear one.
 #[test]
 fn step_composites_are_planar_within_their_own_tolerance_only() {
     let mut s = import("step-dirty-step");
