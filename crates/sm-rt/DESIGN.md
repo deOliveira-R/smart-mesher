@@ -302,7 +302,12 @@ rings is a sub-set of it and the other elements need a (possibly empty-looking) 
   alternates a grazing segment of length `s = p / sqrt 3` with an interior vertex-to-vertex chord `2 s`; `2 m`
   rows sum to `3 m s`. Over 1e4 seeded rays per world the grazing segment is always reported in the
   upper-`q` element of the two sharing the edge (descending `(r, q)`), the element of the ray displaced
-  `1e-9 p` to that side; every step is longer than `tol.linear` and a run ends in at most `3 n` steps.
+  `1e-9 p` to that side; a run ends in at most `3 n` steps. The prisms use exact closed-form vertices, so the
+  test is the same on every platform. On the line of an edge the last step of a downward ray is the exit at
+  the vertex of the last edge: a step of ulp length (2.6e-16 here, 1.3e-16 with libm-rounded vertices) after
+  the slot change to the sibling at the vertex. That is the documented zero-length leaf exit above, not a
+  tracker defect (a "every step is longer than `tol`" assertion was wrong and failed on Linux x86_64);
+  the test asserts that a step of at most `tol` can only be the last one, so no hand-back chain forms.
 * **z-wall of a stack.** A ray with `|dz| <= 1e-9` on the wall between two layers is in both, and each
   leaf's tie on its z plane is a hashed direction. Two rules keep it in one layer: the locate rules on
   the point with the direction nudged (`dz = 1e-8`) into the candidate's layer, so the first candidate in

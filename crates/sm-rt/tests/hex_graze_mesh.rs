@@ -10,8 +10,8 @@
 //!   edge) with an interior vertex-to-vertex chord of `2 s`, so `2 m` rows sum to `3 m s`; a grazing
 //!   segment is reported in one of the two cells sharing the edge, the cell of the ray displaced
 //!   `1e-9 p` to that side;
-//! * (c) every step of a vertex-crossing ray is longer than the world tolerance and the run ends within
-//!   `3 n` steps; two runs and one thread against many give identical event hashes.
+//! * (c) the only step of a vertex-line ray of at most the world tolerance is the last one (the exit at
+//!   the vertex of the last edge; the exact vertices put it near 1e-16) and the run ends within `3 n` steps; two runs and one thread against many give identical event hashes.
 #[path = "common/csg.rs"]
 mod csg;
 
@@ -26,7 +26,6 @@ use sm_rt_api::{
     LeafInput, MeshInput, Placement, RegionRule, Scratch, StepEnd, Tracker, WorldSpec,
 };
 use sm_testkit::meshes::{CellSpec, build_mesh};
-use std::f64::consts::TAU;
 
 const P: f64 = 1.5;
 const H: f64 = 2.0;
@@ -66,13 +65,17 @@ impl Or {
     }
 }
 
-/// A hexagonal prism, z in `[0, H]`, vertices at `phase + 60 k` degrees, circumradius `S`.
-fn prism(phase: f64) -> ReferenceMesh {
+/// A hexagonal prism, z in `[0, H]`, circumradius `S`, with exact closed-form vertices (no libm
+/// trig, so the mesh is the same on every platform): pointy-top has vertices at `(0, +-S)` and
+/// `(+-P/2, +-S/2)`; flat-top is the same with x and y swapped.
+fn prism(pointy: bool) -> ReferenceMesh {
+    let ring = [(0.5 * P, 0.5 * S), (0.0, S), (-0.5 * P, 0.5 * S), (-0.5 * P, -0.5 * S), (0.0, -S), (0.5 * P, -0.5 * S)];
     let mut pts = Vec::new();
     for z in [0.0, H] {
         for k in 0..6 {
-            let a = phase + TAU * f64::from(k) / 6.0;
-            pts.push([S * a.cos(), S * a.sin(), z]);
+            // The swap mirrors the ring, so flat-top walks it backwards to stay counter-clockwise.
+            let (x, y) = if pointy { ring[k] } else { ring[(6 - k) % 6] };
+            pts.push(if pointy { [x, y, z] } else { [y, x, z] });
         }
     }
     let mut loops: Vec<Vec<usize>> = vec![(0..6).rev().collect(), (6..12).collect()];
@@ -86,7 +89,7 @@ fn prism(phase: f64) -> ReferenceMesh {
 /// The lattice world; with `nested` the hex lattice sits in the element frame of a 1 x 1 x 2 stack of
 /// a large rectangular lattice (layer `k` centred at `z = k H`, so the hex lattice is at `z = k H`).
 fn world(o: Or, nested: bool) -> WorldTracker {
-    let mesh = prism(if o == Or::Pointy { 30f64.to_radians() } else { 0.0 });
+    let mesh = prism(o == Or::Pointy);
     let (rules, bnd, comp) = (RegionRule::ByVolumeClassification, BoundarySpec::default(), ComplementPolicy::Outside);
     let leaves = [LeafInput::Mesh(MeshInput::new(&mesh, &rules, &bnd, &comp))];
     let n = N as usize;
@@ -128,17 +131,19 @@ type Variant = (Or, bool, f64);
 struct Run {
     hops: Vec<Hop>,
     steps: usize,
-    min_step: f64,
+    /// Indices (in order of travel) of the steps of at most the world tolerance.
+    tiny: Vec<usize>,
     lost: bool,
 }
 
 fn run(w: &WorldTracker, o: Or, org: Point3, d: Vector3) -> Option<Run> {
+    let tol = w.info().tol.linear;
     let mut sc = Scratch::new();
     let mut st = w.init_state(org, d, None, &mut sc).ok()?;
     if st.cell.is_none() {
         return None;
     }
-    let mut r = Run { hops: Vec::new(), steps: 0, min_step: f64::INFINITY, lost: false };
+    let mut r = Run { hops: Vec::new(), steps: 0, tiny: Vec::new(), lost: false };
     for _ in 0..1000 {
         let before = st.clone();
         let Ok(s) = w.step(&mut st, f64::INFINITY, &mut sc) else {
@@ -149,8 +154,11 @@ fn run(w: &WorldTracker, o: Or, org: Point3, d: Vector3) -> Option<Run> {
         // The hex lattice is component 2; the nested rectangular one is level 0 of the nested world.
         let lat = before.levels.iter().rev().find(|l| l.component == ComponentId(2)).map_or([0; 3], |l| l.lattice);
         let e = o.canon(lat);
-        if s.dist > 0.0 {
-            r.min_step = r.min_step.min(s.dist);
+        if s.dist <= tol {
+            r.tiny.push(r.steps - 1);
+        }
+        // A step of at most tol is an ulp-scale exit step, not a chord: it makes no hop.
+        if s.dist > tol {
             match r.hops.last_mut() {
                 Some(h) if h.0 == e => h.1 += s.dist,
                 _ => r.hops.push((e, s.dist)),
@@ -255,7 +263,9 @@ fn grazing_battery(w: &WorldTracker, o: Or, z_mid: f64, seed: u64, count: usize)
         let r = run(w, o, o.pt(line_x(a), y0, z), o.dir(0.0, if up { 1.0 } else { -1.0 }, 0.0)).expect("start inside the model");
         assert!(!r.lost, "{o:?} ray {i}: lost");
         assert!(r.steps <= 3 * N as usize, "{o:?} ray {i}: {} steps", r.steps);
-        assert!(r.min_step > tol, "{o:?} ray {i}: a step of {} (tol {tol})", r.min_step);
+        // A ray leaving the model at the vertex of its last edge may end with a step of ulp length (the
+        // documented zero-length leaf exit); no other step is that short, so no hand-back chain forms.
+        assert!(r.tiny.iter().all(|&k| k + 1 == r.steps), "{o:?} ray {i}: steps of at most {tol} at {:?} of {}", r.tiny, r.steps);
         // Rows in order of travel.
         let rows: Vec<i32> = if up { (r0..N as i32).collect() } else { (0..=r0).rev().collect() };
         assert_eq!(r.hops.len(), rows.len(), "{o:?} ray {i}: {:?}", r.hops);
