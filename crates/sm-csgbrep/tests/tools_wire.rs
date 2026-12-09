@@ -309,3 +309,42 @@ fn the_import_is_deterministic_across_threads() {
     assert_eq!(a, pool(1));
     assert_eq!(a, pool(4));
 }
+
+#[test]
+fn an_elliptic_cone_has_the_frustum_volume_and_bounds() {
+    // x^2 / 0.8^2 + y^2 / 0.5^2 - z^2 = 0 between z = 1 and z = 3: sections pi a b z^2.
+    let s = "  <surface id=\"1\" type=\"quadric\" coeffs=\"1.5625 4 -1 0 0 0 0 0 0 0\"/>\n  <surface id=\"2\" type=\"z-plane\" coeffs=\"1\"/>\n  <surface id=\"3\" type=\"z-plane\" coeffs=\"3\"/>\n";
+    let g = deck(&[(1, "-1 2 -3"), (2, "1 2 -3 101 -102 103 -104")], s, 4.0, (0.0, 5.0));
+    let by = per_material(&g, 2);
+    let frustum = PI * 0.8 * 0.5 * (27.0 - 1.0) / 3.0;
+    close("elliptic frustum", by["m1"], frustum, 1e-9);
+    close("outside", by["m2"], 8.0 * 8.0 * 2.0 - frustum, 1e-9);
+    assert_box("elliptic cone", &cell_of(&g, 1), [-2.4, -1.5, 1.0], [2.4, 1.5, 3.0]);
+}
+
+#[test]
+fn a_vacuum_sphere_and_torus_are_sideset_faces() {
+    for (s, id) in [
+        ("  <surface id=\"1\" type=\"sphere\" boundary=\"vacuum\" coeffs=\"0 0 0 2\"/>\n", "sphere"),
+        ("  <surface id=\"1\" type=\"z-torus\" boundary=\"vacuum\" coeffs=\"0 0 0 3 0.6 0.6\"/>\n", "torus"),
+    ] {
+        let g = format!("<?xml version=\"1.0\"?><geometry><cell id=\"1\" material=\"1\" region=\"-1\" universe=\"0\"/>\n{s}</geometry>");
+        let mut r = Rig::new();
+        r.import(&g, Some(&materials(1))).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let m = r.model();
+        let faces = m.color_by_name("vacuum").map(|c| m.faces_of_color(c).len());
+        assert_eq!(faces, Some(1), "{id}: the one curved face is the vacuum sideset");
+    }
+}
+
+/// The literal "cone apex on a face" geometry of the intake draft: the z-cone of `openmc-cone-torus`
+/// with its apex (-3, 0, 0) on the bottom face of the box [-6, 6]^2 x [0, 5], whole nappe in the cell.
+#[test]
+fn a_cone_nappe_with_its_apex_on_the_box_face_has_the_analytic_volume() {
+    let s = "  <surface id=\"1\" type=\"z-cone\" coeffs=\"-3 0 0 0.25\"/>\n";
+    let g = deck(&[(1, "-1 105 -106"), (2, &format!("1 {BOX}"))], s, 6.0, (0.0, 5.0));
+    let by = per_material(&g, 2);
+    let nappe = PI * 0.25 * 125.0 / 3.0;
+    close("nappe", by["m1"], nappe, 1e-9);
+    close("rest", by["m2"], 12.0 * 12.0 * 5.0 - nappe, 1e-9);
+}
