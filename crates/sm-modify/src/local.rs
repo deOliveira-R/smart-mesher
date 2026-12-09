@@ -38,6 +38,8 @@ const HEX_XYZ: [[i64; 3]; 8] = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 
 
 type Key = SmallVec<[(u32, i64); 8]>;
 type V = [f64; 3];
+/// Face loops of a cell; six inline, so a hex leaf allocates nothing.
+type Loops = SmallVec<[SmallVec<[u32; 6]>; 6]>;
 
 /// Why a local refinement was refused.
 #[derive(Debug, thiserror::Error)]
@@ -139,7 +141,10 @@ fn vkey(v: u32) -> Key {
 }
 
 /// `a + (b - a) j / n` on weights (exact: lattice steps divide `n`).
-fn lerp(a: &Key, b: &Key, j: i64, n: i64) -> Key {
+fn lerp(a: &Key, b: &Key, j: i64, n: i64) -> Result<Key, LocalError> {
+    if n <= 0 {
+        return Err(LocalError::Inconsistent(format!("lattice step count {n} is not positive")));
+    }
     let mut out = Key::new();
     let (mut i, mut k) = (0, 0);
     while i < a.len() || k < b.len() {
@@ -164,12 +169,14 @@ fn lerp(a: &Key, b: &Key, j: i64, n: i64) -> Key {
             (None, None) => break,
         };
         let w = wa * (n - j) + wb * j;
-        debug_assert_eq!(w % n, 0, "lattice step does not divide the segment");
+        if w % n != 0 {
+            return Err(LocalError::Inconsistent(format!("lattice step {j}/{n} does not divide the segment weight {w} of vertex {v}")));
+        }
         if w / n != 0 {
             out.push((v, w / n));
         }
     }
-    out
+    Ok(out)
 }
 
 /// The multilinear point `(x, y, z) / 2^M` of a hex.
@@ -193,9 +200,9 @@ struct Desc {
     /// Template corners (`Hex` leaves and untouched template cells), else empty.
     corners: SmallVec<[u32; 8]>,
     /// Outward face loops (template face order when `corners` is non-empty).
-    loops: Vec<SmallVec<[u32; 6]>>,
+    loops: Loops,
     /// Source face carrying each loop, or `NONE`.
-    pf: Vec<u32>,
+    pf: SmallVec<[u32; 6]>,
 }
 
 struct Pass<'a> {
@@ -211,6 +218,52 @@ struct Pass<'a> {
     keys: Vec<Key>,
     /// Lookup only (ids come from creation order, never from iteration), so it cannot affect output order.
     map: HashMap<Key, u32>,
+}
+
+impl<'a> Pass<'a> {
+    /// A pass over `src` with the grid levels derived from the cell levels `lv`.
+    fn new(src: &'a dyn MeshRead, lv: &[u8], nv: usize, nf: usize, pairs: Vec<[u32; 2]>, eclass: Vec<Classification>) -> Self {
+        let nc = src.cell_count();
+        // Grid levels: a face takes the finer of its two cells, an edge the finest around it.
+        let mut elev = vec![0u8; pairs.len()];
+        for c in 0..nc {
+            for sf in src.cell_faces(CellIx::new(c)) {
+                let l = src.face_vertices(sf.face());
+                for i in 0..l.len() {
+                    let (x, y) = (l[i].0, l[(i + 1) % l.len()].0);
+                    if let Ok(e) = pairs.binary_search(&[x.min(y), x.max(y)]) {
+                        elev[e] = elev[e].max(lv[c]);
+                    }
+                }
+            }
+        }
+        let flev: Vec<u8> = (0..nf)
+            .map(|f| {
+                let fi = FaceIx::new(f);
+                let a = lv[src.face_left(fi).get()];
+                src.face_right(fi).map_or(a, |r| a.max(lv[r.get()]))
+            })
+            .collect();
+        let mut face_by_verts = BTreeMap::new();
+        for f in 0..nf {
+            let mut k: Vec<u32> = src.face_vertices(FaceIx::new(f)).iter().map(|v| v.0).collect();
+            k.sort_unstable();
+            face_by_verts.insert(k, f as u32);
+        }
+        Pass {
+            src,
+            nv,
+            pairs,
+            eclass,
+            elev,
+            flev,
+            face_by_verts,
+            pos: Vec::new(),
+            class: Vec::new(),
+            keys: Vec::new(),
+            map: HashMap::new(),
+        }
+    }
 }
 
 impl Pass<'_> {
@@ -253,7 +306,7 @@ impl Pass<'_> {
 
     /// Level of the grid the segment `p q` lies on: its source edge's or face's, else 0.
     fn host(&self, p: &Key, q: &Key) -> u8 {
-        let mut u: SmallVec<[u32; 8]> = p.iter().chain(q.iter()).map(|e| e.0).collect();
+        let mut u: SmallVec<[u32; 16]> = p.iter().chain(q.iter()).map(|e| e.0).collect();
         u.sort_unstable();
         u.dedup();
         match u.len() {
@@ -265,7 +318,7 @@ impl Pass<'_> {
 
     /// Node ids around `ring` (points on a lattice of level `lam`), with the hanging nodes of every
     /// edge whose host grid is finer.
-    fn sub_ring(&mut self, ring: &[Key], lam: u32, cc: Classification) -> SmallVec<[u32; 6]> {
+    fn sub_ring(&mut self, ring: &[Key], lam: u32, cc: Classification) -> Result<SmallVec<[u32; 6]>, LocalError> {
         let mut out: SmallVec<[u32; 6]> = SmallVec::new();
         for i in 0..ring.len() {
             let (p, q) = (&ring[i], &ring[(i + 1) % ring.len()]);
@@ -273,23 +326,23 @@ impl Pass<'_> {
             let h = u32::from(self.host(p, q)).max(lam);
             let n = 1i64 << (h - lam);
             for j in 1..n {
-                let k = lerp(p, q, j, n);
+                let k = lerp(p, q, j, n)?;
                 out.push(self.node(&k, cc));
             }
         }
-        out
+        Ok(out)
     }
 
     /// The `n x n` sub-quads of a quad ring, each in the parent's orientation.
-    fn grid(ring: &[Key; 4], n: i64) -> Vec<[Key; 4]> {
-        let g = |a: i64, b: i64| lerp(&lerp(&ring[0], &ring[1], a, n), &lerp(&ring[3], &ring[2], a, n), b, n);
+    fn grid(ring: &[Key; 4], n: i64) -> Result<Vec<[Key; 4]>, LocalError> {
+        let g = |a: i64, b: i64| lerp(&lerp(&ring[0], &ring[1], a, n)?, &lerp(&ring[3], &ring[2], a, n)?, b, n);
         let mut out = Vec::with_capacity((n * n) as usize);
         for b in 0..n {
             for a in 0..n {
-                out.push([g(a, b), g(a + 1, b), g(a + 1, b + 1), g(a, b + 1)]);
+                out.push([g(a, b)?, g(a + 1, b)?, g(a + 1, b + 1)?, g(a, b + 1)?]);
             }
         }
-        out
+        Ok(out)
     }
 
     fn lf2f(&self, corners: &[u32], shape: CellShape) -> Vec<u32> {
@@ -310,8 +363,8 @@ impl Pass<'_> {
         let ci = CellIx::new(c);
         let cc = src.cell_class(ci);
         let shape = src.cell_shape(ci);
-        let mut loops: Vec<SmallVec<[u32; 6]>> = Vec::new();
-        let mut pf: Vec<u32> = Vec::new();
+        let mut loops = Loops::new();
+        let mut pf: SmallVec<[u32; 6]> = SmallVec::new();
         let mut changed = false;
         for sf in src.cell_faces(ci) {
             let f = sf.face().get();
@@ -324,12 +377,12 @@ impl Pass<'_> {
             if ring.len() == 4 && fl > 0 {
                 changed = true;
                 let q: [Key; 4] = [pts[0].clone(), pts[1].clone(), pts[2].clone(), pts[3].clone()];
-                for sq in Self::grid(&q, 1i64 << fl) {
-                    loops.push(self.sub_ring(&sq, fl, cc));
+                for sq in Self::grid(&q, 1i64 << fl)? {
+                    loops.push(self.sub_ring(&sq, fl, cc)?);
                     pf.push(f as u32);
                 }
             } else {
-                let r = self.sub_ring(&pts, 0, cc);
+                let r = self.sub_ring(&pts, 0, cc)?;
                 changed |= r.len() != ring.len();
                 loops.push(r);
                 pf.push(f as u32);
@@ -342,7 +395,7 @@ impl Pass<'_> {
             let corners: SmallVec<[u32; 8]> = cs.iter().map(|v| v.0).collect();
             let lf = self.lf2f(&corners, shape);
             let loops = shape.local_faces().iter().map(|l| l.iter().map(|&i| corners[i as usize]).collect()).collect();
-            return Ok(Desc { parent: c as u32, shape, corners, loops, pf: lf });
+            return Ok(Desc { parent: c as u32, shape, corners, loops, pf: lf.into() });
         }
         Ok(Desc { parent: c as u32, shape: CellShape::Polyhedron, corners: SmallVec::new(), loops, pf })
     }
@@ -360,10 +413,11 @@ impl Pass<'_> {
         for k in 0..n {
             for j in 0..n {
                 for i in 0..n {
-                    let lc: Vec<Key> =
-                        HEX_XYZ.iter().map(|d| hex_pt(&corners, (i + d[0]) * unit, (j + d[1]) * unit, (k + d[2]) * unit)).collect();
-                    let mut loops: Vec<SmallVec<[u32; 6]>> = Vec::with_capacity(6);
-                    let mut pf: Vec<u32> = Vec::with_capacity(6);
+                    let lc: [Key; 8] = std::array::from_fn(|t| {
+                        hex_pt(&corners, (i + HEX_XYZ[t][0]) * unit, (j + HEX_XYZ[t][1]) * unit, (k + HEX_XYZ[t][2]) * unit)
+                    });
+                    let mut loops = Loops::new();
+                    let mut pf: SmallVec<[u32; 6]> = SmallVec::new();
                     let mut plain = true;
                     for (jf, lf) in faces.iter().enumerate() {
                         let ring: [Key; 4] = std::array::from_fn(|t| lc[lf[t] as usize].clone());
@@ -376,18 +430,18 @@ impl Pass<'_> {
                             let fl = u32::from(self.flev[f as usize]).max(lv);
                             if fl > lv {
                                 plain = false;
-                                for sq in Self::grid(&ring, 1i64 << (fl - lv)) {
-                                    loops.push(self.sub_ring(&sq, fl, cc));
+                                for sq in Self::grid(&ring, 1i64 << (fl - lv))? {
+                                    loops.push(self.sub_ring(&sq, fl, cc)?);
                                     pf.push(f);
                                 }
                                 continue;
                             }
-                            let r = self.sub_ring(&ring, lv, cc);
+                            let r = self.sub_ring(&ring, lv, cc)?;
                             plain &= r.len() == 4;
                             loops.push(r);
                             pf.push(f);
                         } else {
-                            let r = self.sub_ring(&ring, lv, cc);
+                            let r = self.sub_ring(&ring, lv, cc)?;
                             plain &= r.len() == 4;
                             loops.push(r);
                             pf.push(NONE);
@@ -549,45 +603,7 @@ pub fn refine_local<B: MeshBuild>(
             .map_err(|e| LocalError::EdgeClass(e.to_string()))?;
         (t.vertices.iter().map(|[a, bb]| [a.0, bb.0]).collect(), t.class)
     };
-    // Grid levels: a face takes the finer of its two cells, an edge the finest around it.
-    let mut elev = vec![0u8; pairs.len()];
-    for c in 0..nc {
-        for sf in src.cell_faces(CellIx::new(c)) {
-            let l = src.face_vertices(sf.face());
-            for i in 0..l.len() {
-                let (x, y) = (l[i].0, l[(i + 1) % l.len()].0);
-                if let Ok(e) = pairs.binary_search(&[x.min(y), x.max(y)]) {
-                    elev[e] = elev[e].max(lv[c]);
-                }
-            }
-        }
-    }
-    let flev: Vec<u8> = (0..nf)
-        .map(|f| {
-            let fi = FaceIx::new(f);
-            let a = lv[src.face_left(fi).get()];
-            src.face_right(fi).map_or(a, |r| a.max(lv[r.get()]))
-        })
-        .collect();
-    let mut face_by_verts = BTreeMap::new();
-    for f in 0..nf {
-        let mut k: Vec<u32> = src.face_vertices(FaceIx::new(f)).iter().map(|v| v.0).collect();
-        k.sort_unstable();
-        face_by_verts.insert(k, f as u32);
-    }
-    let mut p = Pass {
-        src,
-        nv,
-        pairs,
-        eclass,
-        elev,
-        flev,
-        face_by_verts,
-        pos: Vec::new(),
-        class: Vec::new(),
-        keys: Vec::new(),
-        map: HashMap::new(),
-    };
+    let mut p = Pass::new(src, &lv, nv, nf, pairs, eclass);
     let mut descs: Vec<Desc> = Vec::with_capacity(nc);
     let mut child_start: Vec<u32> = Vec::with_capacity(nc + 1);
     for c in 0..nc {
@@ -743,10 +759,10 @@ pub fn refine_local<B: MeshBuild>(
             let (ka, kb) = (vkey(*a), vkey(*bb));
             let ids: Vec<u32> = (0..=n)
                 .map(|j| {
-                    let k = lerp(&ka, &kb, j, n);
-                    if k.len() == 1 { k[0].0 } else { p.map.get(&k).copied().unwrap_or(NONE) }
+                    let k = lerp(&ka, &kb, j, n)?;
+                    Ok(if k.len() == 1 { k[0].0 } else { p.map.get(&k).copied().unwrap_or(NONE) })
                 })
-                .collect();
+                .collect::<Result<_, LocalError>>()?;
             for w in ids.windows(2) {
                 if w[0] != NONE && w[1] != NONE {
                     b.set_class(MeshEntityRef::Edge(VertexIx(w[0]), VertexIx(w[1])), p.eclass[e])?;
@@ -804,4 +820,76 @@ pub fn refine_local<B: MeshBuild>(
     }
     let coarse_of = c_parent.iter().map(|&q| CellIx::new(q as usize)).collect();
     Ok(LocalRefined { finished: fin, coarse_of, face_map, stats, notes })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
+    use sm_mesh_api::reference::hex_block_with_edges;
+
+    use super::*;
+
+    thread_local! {
+        static COUNT: Cell<Option<usize>> = const { Cell::new(None) };
+    }
+
+    /// Counts allocations of the current thread while `COUNT` is `Some`.
+    struct Counting;
+
+    // SAFETY: every call forwards unchanged to `System`; the counter is a const-initialised
+    // thread-local `Cell` that never allocates.
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            COUNT.with(|c| c.set(c.get().map(|n| n + 1)));
+            // SAFETY: same contract as the caller's.
+            unsafe { System.alloc(l) }
+        }
+        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+            // SAFETY: `p` came from `System.alloc` with `l`.
+            unsafe { System.dealloc(p, l) }
+        }
+        unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
+            COUNT.with(|c| c.set(c.get().map(|n| n + 1)));
+            // SAFETY: `p` came from `System.alloc` with `l`.
+            unsafe { System.realloc(p, l, new) }
+        }
+    }
+
+    #[global_allocator]
+    static A: Counting = Counting;
+
+    #[test]
+    fn lerp_refuses_a_step_that_does_not_divide_the_segment() {
+        let (a, b) = (vkey(0), SmallVec::from_slice(&[(1u32, 1i64)]));
+        // Weights 512 and 1 at j = 1 of n = 2: 512 + 1 is odd.
+        let e = lerp(&a, &b, 1, 2).expect_err("odd weight");
+        assert!(matches!(e, LocalError::Inconsistent(ref m) if m.contains("does not divide")), "{e}");
+        assert!(matches!(lerp(&a, &b, 0, 0), Err(LocalError::Inconsistent(_))));
+        let mid = lerp(&vkey(0), &vkey(1), 1, 2).expect("even");
+        assert_eq!(mid.as_slice(), &[(0, W / 2), (1, W / 2)]);
+    }
+
+    /// Splitting a hex into its leaves allocates nothing per leaf once the nodes exist.
+    #[test]
+    fn plain_leaves_allocate_nothing() {
+        let src = hex_block_with_edges([2, 2, 2], [1.0; 3], &mut SerialAlloc::new()).expect("block");
+        let mut lv = vec![0u8; 8];
+        lv[0] = 3;
+        let t = src.edges().expect("edges");
+        let pairs: Vec<[u32; 2]> = t.vertices.iter().map(|[a, b]| [a.0, b.0]).collect();
+        let mut p = Pass::new(&src, &lv, src.vertex_count(), src.face_count(), pairs, t.class.clone());
+        let mut out: Vec<Desc> = Vec::with_capacity(1024);
+        p.leaves(0, 3, &mut out).expect("warm");
+        assert_eq!(out.len(), 512);
+        out.clear();
+        COUNT.with(|c| c.set(Some(0)));
+        let r = p.leaves(0, 3, &mut out);
+        let n = COUNT.with(|c| c.replace(None)).unwrap_or(usize::MAX);
+        r.expect("leaves");
+        assert_eq!(out.len(), 512);
+        // The 7 left are the per-hex face lookup (`lf2f`: one `Vec` per face and one for the list).
+        assert_eq!(n, 7, "{n} allocations for 512 leaves: the count must not grow with the leaves");
+    }
 }
