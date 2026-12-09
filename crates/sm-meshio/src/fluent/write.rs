@@ -73,8 +73,9 @@ struct Names {
 }
 
 impl Names {
-    fn take(&mut self, raw: &str, loss: &mut LossReport) -> String {
-        let base = clean_name(raw);
+    /// `raw` is the user name (reported); `foam` the OpenFOAM-sanitized name the written name derives from.
+    fn take(&mut self, raw: &str, foam: &str, loss: &mut LossReport) -> String {
+        let base = clean_name(foam);
         let mut name = base.clone();
         let mut k = 2;
         while !self.used.insert(name.clone()) {
@@ -185,13 +186,13 @@ pub fn write_fluent<W: Write>(mesh: &dyn MeshRead, opts: &FluentOptions, out: &m
             ));
         }
         if mine > 0 {
-            cell_zone_names.push(names.take(&original_cell_set_name(mesh, &z.name), &mut loss));
+            cell_zone_names.push(names.take(&original_cell_set_name(mesh, &z.name), &z.name, &mut loss));
         }
     }
     let loose = zone_of.iter().filter(|z| **z == NONE).count();
     if loose > 0 {
         let idx = cell_zone_names.len() as u32;
-        cell_zone_names.push(names.take("fluid", &mut loss));
+        cell_zone_names.push(names.take("fluid", "fluid", &mut loss));
         for z in zone_of.iter_mut().filter(|z| **z == NONE) {
             *z = idx;
         }
@@ -262,7 +263,7 @@ pub fn write_fluent<W: Write>(mesh: &dyn MeshRead, opts: &FluentOptions, out: &m
     if n_int > 0 {
         face_zones.push(FluentZone {
             id: next_id,
-            name: names.take("interior", &mut loss),
+            name: names.take("interior", "interior", &mut loss),
             kind: "interior",
             first: 1,
             count: n_int as u64,
@@ -281,7 +282,7 @@ pub fn write_fluent<W: Write>(mesh: &dyn MeshRead, opts: &FluentOptions, out: &m
         };
         face_zones.push(FluentZone {
             id: next_id,
-            name: names.take(&zone_key(p), &mut loss),
+            name: names.take(&zone_key(p), &p.name, &mut loss),
             kind: bc.word(),
             first: u64::from(p.start_face) + 1,
             count: u64::from(p.n_faces),
