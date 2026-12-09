@@ -96,7 +96,7 @@ pub(crate) fn guard_volumes(ctx: &ApplyCtx<'_>, volumes: &[EntityId]) -> Result<
     let mesh = ctx.state().layer::<MeshLayer>();
     for &v in volumes {
         if decomposed.contains(&v) {
-            return Err(OpError::Unsupported(format!("{v} is decomposed: undo the decomposition first")));
+            return Err(OpError::Invalid(format!("{v} is decomposed: undo the split first")));
         }
         if model.instancing().prototypes.values().any(|p| p.volumes.contains(&v)) {
             return Err(OpError::Unsupported(format!("{v} is a prototype volume of an instance: instanced volumes cannot be edited")));
