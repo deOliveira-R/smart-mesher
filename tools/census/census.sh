@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --compare) compare="${2:?--compare needs a file}"; shift 2 ;;
     --no-linux) linux=0; shift ;;
-    -h | --help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,16p' "$here/census.sh"; exit 0 ;;
     *) echo "census.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -41,13 +41,14 @@ census() { python3 -I "$here/census.py" "$@"; }
 tgt="${CARGO_TARGET_DIR:-$root/target}"
 smesh="$tgt/debug/smesh"
 
+# The number in the comment above must equal the row count of expected.txt (so the comment cannot rot).
+want="$(sed -n 's/^# platform (\([0-9][0-9]*\) recomputed lines.*/\1/p' "$here/census.sh")"
+have="$(grep -vc '^#' tools/platform/expected.txt || true)"
+[ "$want" = "$have" ] || { echo "census.sh: comment says $want expected.txt rows, file has $have" >&2; exit 2; }
+
 cargo build -p sm-cli -p sm-rt-bench --bin smesh --bin smrt-bench --locked >&2
 
 # platform (108 recomputed lines of tools/platform/expected.txt plus its sha256), submap_graded, w3c_pin hexes
-# The number in the comment above must equal the row count of expected.txt (so the comment cannot rot).
-want="$(sed -n 's/^# platform (\([0-9][0-9]*\) recomputed lines.*/\1/p' "$0")"
-have="$(grep -vc '^#' tools/platform/expected.txt || true)"
-[ "$want" = "$have" ] || { echo "census.sh: comment says $want expected.txt rows, file has $have" >&2; exit 2; }
 PLATFORM_SCRATCH="$tmp/platform" SMESH_SKIP_BUILD=1 tools/platform/hashes.sh "$tmp/h.txt" >&2
 : > "$tmp/rows"
 # shellcheck disable=SC2129
