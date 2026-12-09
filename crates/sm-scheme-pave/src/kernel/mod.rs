@@ -45,6 +45,12 @@ impl Default for PaveOptions {
 }
 
 /// An all-quad mesh of a region.
+///
+/// Quads are positively oriented with positive area and conform to each other, but they are
+/// **not guaranteed convex**: when the strict route finds no perfect matching, the reflex
+/// fallback may return quads that are reflex at corners 1 and 3 (the former shared edge of
+/// two triangles). Callers that need convex cells must check, as `Pave::generate` does with
+/// its `MIN_SJ_3D` floor. See `DESIGN.md`, "Reflex fallback".
 #[derive(Clone, Debug, PartialEq)]
 pub struct QuadMesh2 {
     /// Points: `points[..nb]` are the input boundary points in loop-concatenated order,
@@ -85,7 +91,8 @@ pub enum PaveError {
     /// Two boundary segments cross or touch, nodes coincide, or the outer loop has no area.
     #[error("the boundary loops intersect themselves or each other")]
     BoundaryIntersects,
-    /// The triangle dual has no perfect matching even after edge splitting.
+    /// The triangle dual has no perfect matching even after edge splitting. Returned only when
+    /// the relaxed (reflex-allowed) fallback has also failed on every strategy.
     #[error("no perfect matching: {unmatched} triangles left unmatched")]
     NoPerfectMatching {
         /// Triangles still unmatched.
@@ -287,6 +294,13 @@ fn candidates() -> Vec<Strategy> {
 /// surface being meshed, so lengths and angles are those of the surface. `size(uv)` is the
 /// wanted metric edge length; by default the boundary segment lengths are interpolated over
 /// the boundary-node triangulation and limited by `opts.gradation`.
+///
+/// The strict route (convex quads only) is tried first. Only if it ends in
+/// [`PaveError::NoPerfectMatching`] does a relaxed route run that also pairs triangles into
+/// quads that are reflex at the two corners of their former shared edge (up to 60 splitting
+/// rounds and a bounded improvement pass), so a result **may contain non-convex quads**. A caller
+/// that needs convex cells must check the returned quads itself, as `Pave::generate` does
+/// with its 3-D scaled-Jacobian floor.
 ///
 /// Fails with a typed [`PaveError`]; see its variants. Deterministic and sequential.
 pub fn pave_region(

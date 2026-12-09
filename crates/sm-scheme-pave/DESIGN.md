@@ -3,7 +3,8 @@
 The surface `pave` scheme: an unstructured all-quad mesh of a face with fixed boundary nodes.
 The face is meshed in its metric-corrected `(u, v)` parameter space: constrained Delaunay
 triangulation of the given boundary nodes, rows of frontal points, a perfect matching of the
-triangles into convex quads, smoothing. The interval solver only has to supply an even boundary
+triangles into quads (convex whenever the strict route succeeds; see "Reflex fallback"),
+smoothing. The interval solver only has to supply an even boundary
 total.
 
 ## Positioning
@@ -103,7 +104,9 @@ Pure and sequential, in the module `kernel` (`cdt`, `metric`, `front`, `matching
    repair** (flip any convex edge within two triangles of an exposed one, keep it if
    re-augmenting lowers the exposure), then **edge splitting** exactly as the plan says (the
    longest interior edge of each unmatched triangle gets its midpoint, `T` grows by two per
-   split, the boundary is untouched), at most `max_rounds` rounds. Then `NoPerfectMatching`.
+   split, the boundary is untouched), at most `max_rounds` rounds. If that still leaves triangles unmatched on every strategy of the
+   ladder, the **reflex fallback** below runs; only when it also fails is `NoPerfectMatching`
+   returned.
 8. **Smoothing.** Gauss-Seidel smart Laplacian in the `B`-frame over the interior points only
    (`smooth_iters` sweeps): a move is kept iff every incident quad stays strictly convex (exact),
    the worst incident corner sine does not drop and the mean rises. Boundary points are never
@@ -111,6 +114,31 @@ Pure and sequential, in the module `kernel` (`cdt`, `metric`, `front`, `matching
 9. **Output.** Interior points go back to `(u, v)` through `A^-1 R`; boundary points are the
    input, bit for bit. A last exact `orient2d` pass over every quad in the original parameter
    space guards against a numerically singular metric map (`Degenerate`).
+
+### Reflex fallback (W5)
+
+Some regions have no perfect matching into *convex* quads on any strategy (thin wedges, plates
+with a grid of holes: the strict dual is not matchable even after splitting). They used to end
+in `NoPerfectMatching`. Now, **only after the whole strict route failed with
+`NoPerfectMatching`** (anything the strict route meshes is bit-identical to before), the kernel
+reruns a short *relaxed ladder* (the default placement, then the bare boundary triangulation),
+each strategy with reflex pairs allowed:
+
+- The union of two triangles sharing an edge is always a simple quad of positive area, so any
+  perfect matching of the triangle dual is a valid quad mesh. The matching stages are the usual
+  sine floors plus a last stage `-2.0` that admits every pair, reflex ones included.
+- Edge splitting runs for up to `RELAXED_ROUNDS = 60` rounds (instead of `max_rounds`).
+- A bounded improvement pass (`IMPROVE_TRIALS = 400` flip trials, skipped above 20 000
+  triangles; counts, never time) flips edges around reflex pairs and re-matches, keeping a flip
+  only if (reflex pairs, worst pair sine) improves.
+- Of the strategies that succeed, the mesh with the fewest reflex quads/corners is returned.
+
+**Contract consequence.** Such a quad may be **reflex (non-convex) at the two corners of its
+former shared edge** (corners 1 and 3 of the quad); every other corner is strictly convex, the
+quad has positive area and the mesh is conforming. The final `orient2d` guard accepts that and
+nothing else. `pave_region` therefore no longer guarantees convex cells. A caller that needs
+convex cells must check them; `Pave::generate` does, with its 3-D `MIN_SJ_3D` scaled-Jacobian
+floor, and reports `Quality` for a mesh that fails it.
 
 ### Strategy ladder
 
