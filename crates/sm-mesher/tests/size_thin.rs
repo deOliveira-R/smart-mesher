@@ -5,7 +5,8 @@
 //! 0.0084 wide (`Face#18` in the scout's numbering). At the default size the tet chain refuses it
 //! (loop with fewer than 3 nodes); with `mesh.default_size(function: "thickness")` it runs tet
 //! `mesh.auto` + `mesh.run` + `mesh.to_poly` + `mesh.validate`. The step 1 survey over the other
-//! inputs is `crates/sm-sizing/tests/thin_survey.rs` (it needs `face_width`).
+//! inputs is the ignored driver `crates/sm-sizing/tests/thin_survey.rs` at commit e5e67fa (removed from the
+//! tip: it needed dev-dependencies on the server stack; `git show e5e67fa:crates/sm-sizing/tests/thin_survey.rs`).
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
