@@ -297,6 +297,8 @@ fn merge_group(solids: &[Solid], members: &[usize], free: &[Free], pairs: &[&Pai
     let mut surfaces: Vec<SurfaceRec> = Vec::new();
     let mut surf_of: BTreeMap<(usize, usize), usize> = BTreeMap::new();
     let mut faces: Vec<Face> = Vec::new();
+    // Per face: owner sheet and merged vertex positions (for the coincidence check).
+    let mut shapes: Vec<(usize, Vec<Point3>)> = Vec::new();
     for &m in members {
         let s = &solids[m];
         for &fi in &s.shells[0].faces {
@@ -362,8 +364,12 @@ fn merge_group(solids: &[Solid], members: &[usize], free: &[Free], pairs: &[&Pai
                     surfaces.len() - 1
                 }
             };
+            shapes.push((m, gverts.iter().map(|&g| new_pos[g]).collect()));
             faces.push(Face { id: f.id, surface: si, sense: f.sense, loops, shell: 0 });
         }
+    }
+    if has_coincident_faces(&shapes, tol) {
+        return None;
     }
     faces.sort_by_key(|f| f.id);
     let first = &solids[members[0]];
@@ -384,6 +390,26 @@ fn merge_group(solids: &[Solid], members: &[usize], free: &[Free], pairs: &[&Pai
     };
     compact_curves(&mut out);
     Some((out, max_move))
+}
+
+/// Faces of different sheets whose vertices coincide within `tol` as sets: two bodies that only
+/// touch (or back-to-back walls), which sewing would fuse into internal faces.
+fn has_coincident_faces(shapes: &[(usize, Vec<Point3>)], tol: f64) -> bool {
+    let near = |a: &[Point3], b: &[Point3]| a.iter().all(|p| b.iter().any(|q| (*p - *q).norm() <= tol));
+    let mut order: Vec<usize> = (0..shapes.len()).collect();
+    let key = |i: usize| shapes[i].1.iter().map(|p| p.x).sum::<f64>() / shapes[i].1.len().max(1) as f64;
+    order.sort_by(|&a, &b| key(a).total_cmp(&key(b)));
+    for (k, &i) in order.iter().enumerate() {
+        for &j in &order[k + 1..] {
+            if key(j) - key(i) > tol {
+                break;
+            }
+            if shapes[i].0 != shapes[j].0 && near(&shapes[i].1, &shapes[j].1) && near(&shapes[j].1, &shapes[i].1) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Drop the curves no edge refers to (replaced lines, folded edges).

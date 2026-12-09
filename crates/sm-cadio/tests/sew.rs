@@ -152,3 +152,63 @@ fn sewing_is_deterministic_across_runs_and_threads() {
     assert_eq!(a, run(1));
     assert_eq!(a, run(4));
 }
+
+/// Second copy of the open box shifted by `dx`, ids offset so both live in one file.
+fn shifted(dx: f64, off: u64) -> String {
+    let text = String::from_utf8(data("sheet_open_box.stp")).expect("utf8");
+    let mut out = String::new();
+    for line in text.lines() {
+        let Some(rest) = line.strip_prefix('#') else { continue };
+        let Some((id, _)) = rest.split_once(" = ") else { continue };
+        let id: u64 = id.parse().unwrap();
+        if !(6..=155).contains(&id) {
+            continue;
+        }
+        // offset all #n refs with n >= 6
+        let mut s = String::new();
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '#' {
+                let mut num = String::new();
+                while let Some(d) = chars.peek().filter(|d| d.is_ascii_digit()) {
+                    num.push(*d);
+                    chars.next();
+                }
+                let n: u64 = num.parse().unwrap();
+                s.push_str(&format!("#{}", if n >= 6 { n + off } else { n }));
+            } else {
+                s.push(c);
+            }
+        }
+        if s.contains("CARTESIAN_POINT('',(") {
+            let a = s.find("((").unwrap_or(0);
+            let st = s.find("',(").unwrap() + 3;
+            let _ = a;
+            let comma = st + s[st..].find(',').unwrap();
+            let x: f64 = s[st..comma].parse().unwrap();
+            s = format!("{}{:?}{}", &s[..st], x + dx, &s[comma..]);
+        }
+        out.push_str(&s);
+        out.push('\n');
+    }
+    out
+}
+
+/// Two adjacent open-top boxes as separate sheets stay two bricks (no fusing, no sewing).
+#[test]
+fn touching_open_boxes_are_not_fused() {
+    let text = String::from_utf8(data("sheet_open_box.stp")).expect("utf8");
+    let at = text.rfind("ENDSEC;").unwrap();
+    for gap in [0.0, 1e-5, 0.5] {
+        let t = format!("{}{}{}", &text[..at], shifted(2.0 + gap, 1000), &text[at..]);
+        let m = read_step(t.as_bytes(), &opts()).expect("read");
+        assert!(sewn(&m.notes).is_empty(), "gap {gap}: {:?}", m.notes);
+        let (h, _) = import_into(cell_complex, &m);
+        let view: &dyn TopologyView = &*h;
+        let vols = view.cells(Dim::Volume);
+        assert_eq!(vols.len(), 2, "gap {gap}");
+        for v in vols {
+            assert!((volume(view, *v) - 24.0).abs() < 1e-3, "gap {gap}");
+        }
+    }
+}
