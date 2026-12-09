@@ -155,6 +155,15 @@ fn the_pin_deck_tet_mesh_holds_every_region_volume_to_1e_12() {
     let faces = curved_faces(&s);
     assert_eq!(faces.len(), 3, "one cylinder face per radius: {faces:?}");
 
+    // Independent f_k: cumulative mesh volumes from `mesh.volume_check` before the op.
+    let vc = query(&mut s, "mesh.volume_check");
+    let mesh_of = |w: f64| {
+        let r = vc["regions"].as_array().expect("regions").iter().find(|r| (r["model_volume"].as_f64().expect("m") / w - 1.0).abs() < 1e-9);
+        r.expect("region")["mesh_volume"].as_f64().expect("mesh volume")
+    };
+    let f_indep: Vec<f64> =
+        (0..3).map(|k| (want[..=k].iter().sum::<f64>() / (0..=k).map(|j| mesh_of(want[j])).sum::<f64>()).sqrt()).collect();
+
     // Dry run first: f_k = sqrt(T_k / C_k) and the shift below 0.5 percent of the radius.
     let rep = dry(&s, &faces);
     assert_eq!(rep.skipped_shells, 0);
@@ -162,7 +171,7 @@ fn the_pin_deck_tet_mesh_holds_every_region_volume_to_1e_12() {
         assert!((sh.radius - RADII[k]).abs() < 1e-12);
         let cum: f64 = want[..=k].iter().sum();
         assert!((sh.model_volume / cum - 1.0).abs() < 1e-12, "{} vs {cum}", sh.model_volume);
-        assert!((sh.scale - (sh.model_volume / sh.mesh_volume).sqrt()).abs() < 1e-14);
+        assert!((sh.scale - f_indep[k]).abs() < 1e-14, "f_{k}: {} vs {}", sh.scale, f_indep[k]);
         assert!(sh.shift_rel > 0.0 && sh.shift_rel < 0.005, "shift {}", sh.shift_rel);
     }
 
@@ -335,6 +344,9 @@ fn the_default_op_keeps_its_canonical_params() {
     let old: MeshPreserveVolume = serde_json::from_value(json!({"mesh": "Mesh#1", "surfaces": ["TopoFace#1"]})).expect("old params");
     let v = serde_json::to_value(&old).expect("json");
     assert!(v.get("method").is_none(), "default params omit `method`: {v}");
+    let circle: MeshPreserveVolume =
+        serde_json::from_value(json!({"mesh": "Mesh#1", "surfaces": ["TopoFace#1"], "method": "circle"})).expect("circle params");
+    assert!(serde_json::to_value(&circle).expect("json").get("method").is_none(), "an explicit default is omitted too");
     let new: MeshPreserveVolume =
         serde_json::from_value(json!({"mesh": "Mesh#1", "surfaces": ["TopoFace#1"], "method": "radial"})).expect("radial params");
     assert_eq!(serde_json::to_value(&new).expect("json")["method"], "radial");
@@ -351,4 +363,27 @@ fn same_input_same_state_hash_and_node_bits() {
     assert_eq!(run(), run());
     let in_pool = |threads: usize| rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool").install(run);
     assert_eq!(in_pool(1), in_pool(4), "1 vs 4 threads");
+}
+
+#[test]
+fn replay_from_the_root_and_a_fork_reach_the_same_hash() {
+    let mut s = pin_tet();
+    let faces = curved_faces(&s);
+    radial(&mut s, &faces).expect("radial");
+    let h = s.workspace().state_hash();
+    let head = s.workspace().log(None, 1).expect("log")[0].node;
+    assert_eq!(s.workspace().state_from_root(head).expect("replay").hash(), h, "replay from the root");
+    s.call(Request::Branch { name: "fork".into(), at: None }).expect("fork");
+    assert_eq!(s.workspace().state_hash(), h, "a fork at the head keeps the state");
+}
+
+#[test]
+fn a_surface_mesh_is_refused() {
+    let mut s = server();
+    script(&mut s, "let br = model.create_brick(x: 1.0, y: 1.0, z: 1.0)\nmesh.size(targets: all faces, size: 0.5)\nlet m = mesh.run(targets: all faces)\n")
+        .unwrap_or_else(|e| panic!("surface mesh: {e}"));
+    let h0 = s.workspace().state_hash();
+    let e = radial(&mut s, &["TopoFace#1".to_string()]).expect_err("must refuse").to_string();
+    assert!(e.contains("volume mesh"), "{e}");
+    assert_eq!(s.workspace().state_hash(), h0);
 }

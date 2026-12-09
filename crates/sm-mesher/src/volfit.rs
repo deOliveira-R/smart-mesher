@@ -67,8 +67,13 @@ pub struct MeshPreserveVolume {
     pub surfaces: Option<Vec<EntityId>>,
     /// `circle` (the default, omitted from canonical params): equal-area circle nodes. `radial`:
     /// closed-form volume match of coaxial cylinders and concentric spheres, any cell shape.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "is_default_method")]
     pub method: Option<PreserveMethod>,
+}
+
+/// The default method is omitted from canonical params (W5 section 7).
+fn is_default_method(m: &Option<PreserveMethod>) -> bool {
+    matches!(m, None | Some(PreserveMethod::Circle))
 }
 
 /// Method of [`MeshPreserveVolume`].

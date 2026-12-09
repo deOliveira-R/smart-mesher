@@ -27,7 +27,7 @@ const SAME: f64 = 1e-7;
 /// A shell with `|f - 1|` at or below this is left untouched (no node written).
 const SKIP: f64 = 1e-12;
 /// Relative tolerance of the read-back of the cumulative volumes.
-const READBACK: f64 = 1e-9;
+const READBACK: f64 = 1e-11;
 /// A shell node farther than this fraction from the model radius is a misclassified node.
 const NEAR: f64 = 0.1;
 
@@ -362,8 +362,9 @@ pub(crate) fn plan_radial(m: &dyn MeshRead, t: &dyn TopologyView, faces: &[Entit
         taper = 2.0 * rho_top;
     }
     let mut knots: Vec<(f64, f64)> = vec![(0.0, 0.0)];
-    for (sh, (f, _)) in shells.iter().zip(&scales) {
-        knots.push((sh.rho_hi, f * sh.rho_hi));
+    for (sh, (f, skip)) in shells.iter().zip(&scales) {
+        // A skipped shell keeps its place exactly: no interior remap writes through it.
+        knots.push((sh.rho_hi, if *skip { sh.rho_hi } else { f * sh.rho_hi }));
     }
     knots.push((taper, taper));
     if knots.windows(2).any(|w| w[1].0 <= w[0].0 || w[1].1 <= w[0].1) {
