@@ -54,7 +54,8 @@ def model(f):
 class Spec:
     """A model: its openmc geometry/materials, a sampling box and a few rays."""
 
-    def __init__(self, geometry=None, materials=None, box=None, rays=(), raw_geometry=None, seed=1):
+    def __init__(self, geometry=None, materials=None, box=None, rays=(), raw_geometry=None, seed=1, far=None):
+        self.far = far  # ray length cap (default: 1.5 box diagonals)
         self.geometry = geometry
         self.materials = materials
         self.raw_geometry = raw_geometry
@@ -560,6 +561,99 @@ def ref_beavrs_assembly():
 
 
 # ----------------------------------------------------------------------------------------------
+# W5 INT-MODELXML: the decks of `openmc.examples` (all but `pwr_core`, which is a scale-cap refusal
+# and has no oracle). The geometry is OpenMC's own export; the committed materials.xml names the
+# same ids and names with the dummy macroscopic material (the oracle runs multi-group), so the
+# pair hashes like the real export (`openmc_model/gen_model.py` writes that one).
+# ----------------------------------------------------------------------------------------------
+
+
+def example_deck(name, lo, hi, far=None):
+    """`openmc.examples.<name>()` with a sampling box and four rays through it. The z (or y, z)
+    extent of a deck without planes there is arbitrary: every point of that axis is the same."""
+    import tempfile
+
+    import openmc
+    import openmc.examples as ex
+
+    d = tempfile.mkdtemp(prefix="smcsg_ex_")
+    here = os.getcwd()
+    try:
+        # Some examples write `mgxs.h5` into the working directory while they build.
+        os.chdir(d)
+        m = getattr(ex, name)()
+        os.chdir(here)
+        mats = sorted((mm.id, mm.name or "material_%d" % mm.id) for mm in m.geometry.get_all_materials().values())
+        path = os.path.join(d, "geometry.xml")
+        m.geometry.export_to_xml(path)
+        with open(path) as f:
+            geometry = f.read()
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    lo, hi = np.array(lo, dtype=float), np.array(hi, dtype=float)
+    span = hi - lo
+    rays = [
+        (tuple(lo + 0.03 * span), (1.0, 0.37, 0.21)),
+        (tuple(lo + np.array([0.0, 0.31, 0.62]) * span), (1.0, 0.0, 0.0)),
+        (tuple(lo + np.array([0.27, 0.0, 0.1]) * span), (0.2, 1.0, 0.4)),
+        (tuple(lo + np.array([0.6, 0.9, 0.05]) * span), (-0.3, -1.0, 0.5)),
+    ]
+    return Spec(raw_geometry=geometry, materials=mats, box=(tuple(lo), tuple(hi)), rays=rays, far=far)
+
+
+@model
+def ex_pwr_pin_cell():
+    """`openmc.examples.pwr_pin_cell`: fuel, clad, water; 2-D (no z planes)."""
+    return example_deck("pwr_pin_cell", (-0.63, -0.63, -5.0), (0.63, 0.63, 5.0))
+
+
+@model
+def ex_pwr_assembly():
+    """`openmc.examples.pwr_assembly`: a 17x17 lattice with guide tubes; 2-D. The lattice has no `outer`
+    and fills the container exactly, so OpenMC aborts on a point a rounding error outside it: the rays
+    are capped at 15 (they all stay inside)."""
+    return example_deck("pwr_assembly", (-10.71, -10.71, -5.0), (10.71, 10.71, 5.0), far=15.0)
+
+
+@model
+def ex_slab_mg():
+    """`openmc.examples.slab_mg`: a 1-D slab, one material (infinite y and z)."""
+    return example_deck("slab_mg", (0.0, -5.0, -5.0), (929.45, 5.0, 5.0))
+
+
+@model
+def ex_random_ray_pin_cell():
+    """`openmc.examples.random_ray_pin_cell`: a pin in a box, 2-D."""
+    return example_deck("random_ray_pin_cell", (-0.63, -0.63, -5.0), (0.63, 0.63, 5.0))
+
+
+@model
+def ex_random_ray_lattice():
+    """`openmc.examples.random_ray_lattice`: a 10x10 lattice of pin subdivisions, 2-D. The lattice covers
+    +-0.63 inside a +-1.26 container and has no `outer`: OpenMC aborts on a point between the two, so the
+    sampling box and the rays (capped at 1.2) stay inside the lattice."""
+    return example_deck("random_ray_lattice", (-0.63, -0.63, -5.0), (0.63, 0.63, 5.0), far=1.2)
+
+
+@model
+def ex_random_ray_three_region_cube():
+    """`openmc.examples.random_ray_three_region_cube`: a 30 cm cube in three regions."""
+    return example_deck("random_ray_three_region_cube", (0.0, 0.0, 0.0), (30.0, 30.0, 30.0))
+
+
+@model
+def ex_random_ray_three_region_cube_with_detectors():
+    """`openmc.examples.random_ray_three_region_cube_with_detectors`: a 35 cm cube with detector cells."""
+    return example_deck("random_ray_three_region_cube_with_detectors", (0.0, 0.0, 0.0), (35.0, 35.0, 35.0))
+
+
+@model
+def ex_sphere_with_shielded_pocket():
+    """`openmc.examples.sphere_with_shielded_pocket`: spheres in a 140 cm cube."""
+    return example_deck("sphere_with_shielded_pocket", (-70.0, -70.0, -70.0), (70.0, 70.0, 70.0))
+
+
+# ----------------------------------------------------------------------------------------------
 # writing and asking OpenMC
 # ----------------------------------------------------------------------------------------------
 
@@ -646,7 +740,9 @@ def oracle(work, spec_name):
 
     names = {}
     for e in ET.parse(os.path.join(work, "materials.xml")).getroot().findall("material"):
-        names[e.attrib["id"]] = e.attrib.get("name") or ("material_" + e.attrib["id"])
+        # The reader never names a region `void` after a material (that name is the void region's).
+        nm = e.attrib.get("name")
+        names[e.attrib["id"]] = nm if nm and nm != "void" else "material_" + e.attrib["id"]
     cell_mat = {}
     for e in ET.parse(os.path.join(work, "geometry.xml")).getroot().findall("cell"):
         mat = val(e, "material")
@@ -689,7 +785,7 @@ def oracle(work, spec_name):
         o = o + 5.0e-3 * d
         # Step along the ray; every change of (cell, instance) is bisected to ~1e-12. Points in no
         # cell give key None; the ray ends once it has left the model for good.
-        far = np.linalg.norm(box[1] - box[0]) * 1.5
+        far = np.linalg.norm(box[1] - box[0]) * 1.5 if spec.far is None else spec.far
 
         def key(t):
             return find(o + t * d)

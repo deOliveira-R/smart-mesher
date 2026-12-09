@@ -49,7 +49,19 @@ PITCH = 1.5
 ZPITCH = 0.8
 CENTER = (0.35, -0.2, 0.1)
 N_RINGS = 3
-MODELS = {"hex_x": ("x", 1), "hex_y": ("y", 1), "hex_x3d": ("x", 2), "hex_y3d": ("y", 2)}
+MODELS = {"hex_x": ("x", 1), "hex_y": ("y", 1), "hex_x3d": ("x", 2), "hex_y3d": ("y", 2), "slab_hex7": ("y", 1)}
+# W5 INT-MODELXML `slab_hex7`: a 2-ring (7 element) lattice with a 1 cm water slab above it that
+# shares the z = 1 plane with the whole lattice cell (the reflector/plenum case of INT-HEX-SLAB).
+EXTRA = {"slab_hex7": {"n_rings": 2, "slab": 1.0}}
+SLAB = None
+
+
+def configure(name):
+    """Set the module-level ring count and slab thickness of model `name` (default: 3 rings, no slab)."""
+    global N_RINGS, SLAB
+    x = EXTRA.get(name, {})
+    N_RINGS = x.get("n_rings", 3)
+    SLAB = x.get("slab")
 
 
 def radius(u):
@@ -143,11 +155,17 @@ def build(orientation, n_axial):
     big = 2.0 * N_RINGS * PITCH
     zh = ZPITCH * n_axial / 2.0
     zlo = openmc.ZPlane(CENTER[2] - zh if n_axial > 1 else -1.0, boundary_type="vacuum")
-    zhi = openmc.ZPlane(CENTER[2] + zh if n_axial > 1 else 1.0, boundary_type="vacuum")
+    zhi = openmc.ZPlane(CENTER[2] + zh if n_axial > 1 else 1.0, boundary_type="transmission" if SLAB else "vacuum")
     x0, x1 = openmc.XPlane(-big, boundary_type="vacuum"), openmc.XPlane(big, boundary_type="vacuum")
     y0, y1 = openmc.YPlane(-big, boundary_type="vacuum"), openmc.YPlane(big, boundary_type="vacuum")
-    root = openmc.Universe(0, cells=[openmc.Cell(1, fill=lat, region=+x0 & -x1 & +y0 & -y1 & +zlo & -zhi)])
-    return openmc.Geometry(root), openmc.Materials([fuel, water, gas]), per, (zlo.z0, zhi.z0)
+    cells = [openmc.Cell(1, fill=lat, region=+x0 & -x1 & +y0 & -y1 & +zlo & -zhi)]
+    ztop = zhi.z0
+    if SLAB:
+        top = openmc.ZPlane(zhi.z0 + SLAB, boundary_type="vacuum")
+        cells.append(openmc.Cell(2, fill=water, region=+x0 & -x1 & +y0 & -y1 & +zhi & -top))
+        ztop = top.z0
+    root = openmc.Universe(0, cells=cells)
+    return openmc.Geometry(root), openmc.Materials([fuel, water, gas]), per, (zlo.z0, ztop)
 
 
 def write_support(work):
@@ -267,12 +285,16 @@ def oracle(work, orientation, n_axial):
         "outer_cell": 900,
         "points": pts,
     }
+    if SLAB:
+        out["slab_cell"] = 2
+        out["lattice_z_range"] = [zlo, zhi - SLAB]
     with open(os.path.join(work, "oracle.json"), "w") as f:
         json.dump(out, f, indent=None, separators=(",", ":"))
     openmc.lib.finalize()
 
 
 def run_model(name, outdir):
+    configure(name)
     orientation, n_axial = MODELS[name]
     geom, mats, _, _ = build(orientation, n_axial)
     work = tempfile.mkdtemp(prefix="smcsg_hex_omc_")
@@ -304,6 +326,7 @@ def main():
     a = ap.parse_args()
     if a.oracle:
         os.chdir(a.work)
+        configure(a.oracle)
         oracle(a.work, *MODELS[a.oracle])
         return
     for name in a.models or list(MODELS):

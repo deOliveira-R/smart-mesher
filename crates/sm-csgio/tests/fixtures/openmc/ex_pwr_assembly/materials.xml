@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<materials>
+  <material id="1" name="Fuel">
+    <density value="1.0" units="macro"/>
+    <macroscopic name="dummy"/>
+  </material>
+  <material id="2" name="Cladding">
+    <density value="1.0" units="macro"/>
+    <macroscopic name="dummy"/>
+  </material>
+  <material id="3" name="Hot borated water">
+    <density value="1.0" units="macro"/>
+    <macroscopic name="dummy"/>
+  </material>
+</materials>

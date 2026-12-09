@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<geometry>
+  <cell id="1" fill="50" region="10 -11 12 -13 8 -9" universe="0"/>
+  <cell id="2" material="2" region="10 -11 12 -13 9 -14" universe="0"/>
+  <cell id="100" material="1" region="-1" universe="10"/>
+  <cell id="101" material="2" region="1" universe="10"/>
+  <cell id="110" material="1" region="-2" universe="11"/>
+  <cell id="111" material="2" region="2" universe="11"/>
+  <cell id="120" material="1" region="-3" universe="12"/>
+  <cell id="121" material="2" region="3" universe="12"/>
+  <cell id="130" material="1" region="-4" universe="13"/>
+  <cell id="131" material="2" region="4" universe="13"/>
+  <cell id="140" material="1" region="-5" universe="14"/>
+  <cell id="141" material="2" region="5" universe="14"/>
+  <cell id="150" material="1" region="-6" universe="15"/>
+  <cell id="151" material="2" region="6" universe="15"/>
+  <cell id="160" material="1" region="-7" universe="16"/>
+  <cell id="161" material="2" region="7" universe="16"/>
+  <cell id="900" material="3" universe="900"/>
+  <hex_lattice id="50" n_rings="2">
+    <pitch>1.5</pitch>
+    <outer>900</outer>
+    <center>0.35 -0.2</center>
+    <universes>
+  10
+15  11
+  16
+14  12
+  13</universes>
+  </hex_lattice>
+  <surface id="1" type="z-cylinder" coeffs="0.0 0.0 0.2"/>
+  <surface id="2" type="z-cylinder" coeffs="0.0 0.0 0.21200000000000002"/>
+  <surface id="3" type="z-cylinder" coeffs="0.0 0.0 0.224"/>
+  <surface id="4" type="z-cylinder" coeffs="0.0 0.0 0.23600000000000002"/>
+  <surface id="5" type="z-cylinder" coeffs="0.0 0.0 0.248"/>
+  <surface id="6" type="z-cylinder" coeffs="0.0 0.0 0.26"/>
+  <surface id="7" type="z-cylinder" coeffs="0.0 0.0 0.272"/>
+  <surface id="8" type="z-plane" boundary="vacuum" coeffs="-1.0"/>
+  <surface id="9" type="z-plane" coeffs="1.0"/>
+  <surface id="10" type="x-plane" boundary="vacuum" coeffs="-6.0"/>
+  <surface id="11" type="x-plane" boundary="vacuum" coeffs="6.0"/>
+  <surface id="12" type="y-plane" boundary="vacuum" coeffs="-6.0"/>
+  <surface id="13" type="y-plane" boundary="vacuum" coeffs="6.0"/>
+  <surface id="14" type="z-plane" boundary="vacuum" coeffs="2.0"/>
+</geometry>

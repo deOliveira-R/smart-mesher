@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<materials>
+  <material id="1" name="Air">
+    <density value="0.001225" units="g/cm3"/>
+    <nuclide name="N14" ao="0.79"/>
+    <nuclide name="O16" ao="0.21"/>
+  </material>
+  <material id="2" name="Concrete">
+    <density value="2.3" units="g/cm3"/>
+    <nuclide name="H1" ao="0.168759"/>
+    <nuclide name="O16" ao="0.562489"/>
+    <nuclide name="Si28" ao="0.203031"/>
+    <nuclide name="Ca40" ao="0.044849"/>
+    <nuclide name="Al27" ao="0.020872"/>
+  </material>
+  <material id="3" name="Steel">
+    <density value="7.87" units="g/cm3"/>
+    <nuclide name="Fe56" ao="1.0"/>
+  </material>
+</materials>
