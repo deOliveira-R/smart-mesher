@@ -94,7 +94,7 @@ fn a_ring_torus_has_the_volume_two_pi_squared_r_r_squared() {
 fn a_cone_nappe_between_two_planes_is_a_frustum() {
     // z-cone x0 = -3, R^2 = 0.25 (r = 0.5 z): the frustum z in [1, 4], and the slab outside it.
     let s = "  <surface id=\"1\" type=\"z-cone\" coeffs=\"-3 0 0 0.25\"/>\n  <surface id=\"2\" type=\"z-plane\" coeffs=\"1\"/>\n  <surface id=\"3\" type=\"z-plane\" coeffs=\"4\"/>\n";
-    let g = deck(&[(1, "-1 2 -3"), (2, &format!("1 2 -3 101 -102 103 -104"))], s, 6.0, (0.0, 5.0));
+    let g = deck(&[(1, "-1 2 -3"), (2, "1 2 -3 101 -102 103 -104")], s, 6.0, (0.0, 5.0));
     let by = per_material(&g, 2);
     let frustum = PI * 3.0 / 3.0 * (0.5f64.powi(2) + 0.5 * 2.0 + 2.0f64.powi(2));
     close("frustum", by["m1"], frustum, 1e-9);
@@ -297,7 +297,7 @@ proptest! {
 #[test]
 fn the_import_is_deterministic_across_threads() {
     let s = "  <surface id=\"1\" type=\"z-cone\" coeffs=\"-3 0 0 0.25\"/>\n  <surface id=\"2\" type=\"z-plane\" coeffs=\"1\"/>\n  <surface id=\"3\" type=\"z-plane\" coeffs=\"4\"/>\n  <surface id=\"4\" type=\"sphere\" coeffs=\"2 1 3 0.7\"/>\n  <surface id=\"5\" type=\"z-torus\" coeffs=\"2 -2 2.5 1.5 0.3 0.3\"/>\n";
-    let g = deck(&[(1, "-1 2 -3"), (2, "-4"), (3, "-5"), (4, &format!("1 2 -3 4 5 101 -102 103 -104"))], s, 6.0, (0.0, 5.0));
+    let g = deck(&[(1, "-1 2 -3"), (2, "-4"), (3, "-5"), (4, "1 2 -3 4 5 101 -102 103 -104")], s, 6.0, (0.0, 5.0));
     let run = || {
         let mut r = Rig::new();
         r.import(&g, Some(&materials(4))).expect("import");

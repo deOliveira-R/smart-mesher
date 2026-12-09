@@ -4,7 +4,8 @@
 //!   volumes by space partition ([`partition`]), with blocks per region name, sidesets per
 //!   boundary kind and lattice frames and region tags per deck lattice.
 //! * [`deck`]: the deck placed in the global frame (canonical surfaces, cell regions, origins).
-//! * [`quadric`]: the classifier that turns an OpenMC quadric into an exact plane or cylinder.
+//! * [`quadric`]: the classifier that turns an OpenMC quadric into an exact plane, sphere, cylinder, elliptic
+//!   cylinder or cone.
 
 pub mod deck;
 mod error;

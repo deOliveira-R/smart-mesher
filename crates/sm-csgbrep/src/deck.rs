@@ -18,7 +18,7 @@ use crate::quadric::{DeckSurface, classify};
 use sm_core::{Point3, Transform, Vector3};
 use sm_csgio::ir::{BoundaryFlag, CsgIr, Expr, Fill, HexLattice, HexOrientation, Lattice, Sign};
 use sm_csgio::resolve_region_names;
-use sm_geom_api::{Cylinder, EllipticCylinder, Frame, ImplicitDef, Plane, Sense, ShapeValue, Sphere, SurfaceDef, Torus};
+use sm_geom_api::{Cone, Cylinder, EllipticCylinder, Frame, ImplicitDef, Plane, Sense, ShapeValue, Sphere, SurfaceDef, Torus};
 
 /// Maximum nesting of universes.
 const MAX_DEPTH: usize = 64;
@@ -54,11 +54,11 @@ impl core::fmt::Display for Origin {
     }
 }
 
-/// A placed surface: the kernel definition (a plane or a cylinder), its flag and the deck surface
-/// it first came from.
+/// A placed surface: the kernel definition (plane, cylinder, sphere, torus, elliptic cylinder or
+/// one cone nappe), its flag and the deck surface it first came from.
 #[derive(Clone, Debug)]
 pub struct PSurf {
-    /// Plane or cylinder; the positive side is the side of the plane normal, or the outside.
+    /// The positive side is the side of the plane normal, or the outside.
     pub def: SurfaceDef,
     /// Boundary condition.
     pub flag: BoundaryFlag,
@@ -426,8 +426,18 @@ impl Placer<'_> {
             Stored::One(i, f) => (i, f),
             Stored::Cone { .. } => return Err(unsupported(deck_id, "not a plane".into())),
         };
-        let i0 = self.intern(deck_id, n0.clone(), flag)?;
-        let i1 = self.intern(deck_id, n1.clone(), flag)?;
+        // A circular nappe gets the default frame about its axis (the same surface for any x).
+        let canon = |n: &SurfaceDef| -> Result<SurfaceDef, CsgbrepError> {
+            match n {
+                SurfaceDef::Cone(c) => {
+                    let frame = Frame::from_z(c.frame.origin, c.frame.z).map_err(invalid)?;
+                    Ok(SurfaceDef::Cone(Cone::new(frame, c.radius, c.half_angle).map_err(invalid)?))
+                }
+                other => Ok(other.clone()),
+            }
+        };
+        let i0 = self.intern(deck_id, canon(n0)?, flag)?;
+        let i1 = self.intern(deck_id, canon(n1)?, flag)?;
         Ok(Stored::Cone { apex: (pl, pflip), n0: i0, n1: i1, outside })
     }
 
@@ -1033,14 +1043,10 @@ fn nappe_bounds(apex: Point3, frame: &Frame, widths: [f64; 2], ctx: &Bounds) -> 
         return Bounds::ALL;
     }
     let h = far.max(0.0);
-    let mut half = [0.0; 3];
-    for k in 0..3 {
-        if k != ax {
-            // The frame x and y reference directions give the width along each world axis.
-            let (x, y) = (world_axes(frame.x)[k], world_axes(frame.y)[k]);
-            half[k] = h * ((widths[0] * x).powi(2) + (widths[1] * y).powi(2)).sqrt();
-        }
-    }
+    // The frame x and y reference directions give the width along each world axis.
+    let (fx, fy) = (world_axes(frame.x), world_axes(frame.y));
+    let half: [f64; 3] =
+        std::array::from_fn(|k| if k == ax { 0.0 } else { h * ((widths[0] * fx[k]).powi(2) + (widths[1] * fy[k]).powi(2)).sqrt() });
     let mut b = around(apex_c, half);
     b.lo[ax] = f64::NEG_INFINITY;
     b.hi[ax] = f64::INFINITY;
