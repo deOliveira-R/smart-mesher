@@ -174,7 +174,7 @@ fn check_options(o: &TetOptions<'_>) -> Result<(), TetError> {
 
 /// Classify tets as inside/outside by flooding from the ghost tets across non-constraint faces,
 /// toggling at constraint triangles; returns the outside tets.
-fn classify(dt: &Dt, con: &Constraints, tris: &[[u32; 3]]) -> Result<Vec<u32>, TetError> {
+pub(crate) fn classify(dt: &Dt, con: &Constraints, tris: &[[u32; 3]]) -> Result<Vec<u32>, TetError> {
     let slots = dt.tds.slots();
     let mut state = vec![0u8; slots]; // 0 unknown, 1 outside, 2 inside
     let mut witness = vec![0u32; slots];
@@ -442,6 +442,12 @@ fn run(
     if moved > 0 && opts.optimize >= 1 {
         flips += dt.flip_optimize(0.7, 4)?;
     }
+    // Delaunay restoration: after the last node move; no node moves in the pass.
+    let restore = if opts.restore_delaunay {
+        Some(crate::restore::restore_delaunay(&mut dt, n, &input.tris, &con, &guard, opts.floor_mean_ratio)?)
+    } else {
+        None
+    };
     stage_ms[4] = ms(t4);
 
     // Stage 7: canonical output.
@@ -514,6 +520,7 @@ fn run(
         max_radius_edge: max_re,
         min_mean_ratio: min_mr,
         mean_mean_ratio: mean_mr,
+        restore,
         stage_ms,
     };
     Ok(TetMesh { points, n_input: n, tets, stats })

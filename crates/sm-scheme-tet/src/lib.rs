@@ -18,6 +18,7 @@ mod quality;
 mod recover;
 mod refine;
 mod relocate;
+mod restore;
 mod scheme;
 mod spacing;
 mod steiner;
@@ -30,7 +31,7 @@ pub use pipeline::tetrahedralize;
 #[doc(hidden)]
 pub use pipeline::tetrahedralize_without_respace;
 pub use quality::{TetQ, scaled_jacobian, tet_quality};
-pub use scheme::{DEFAULT_PYRAMID_HEIGHT, NAME, TetParams, TetVolume, Transition, register};
+pub use scheme::{DEFAULT_PYRAMID_HEIGHT, DelaunayMode, NAME, TetParams, TetVolume, Transition, register};
 pub use spacing::{MIN_DIHEDRAL_DEG, MIN_MEAN_RATIO, TARGET_R};
 
 use geom::V3;
@@ -99,6 +100,10 @@ pub struct TetOptions<'a> {
     /// Reporting floor for the mean ratio of a tet (default [`MIN_MEAN_RATIO`]). Only the
     /// diagnostics and their count change; the mesh does not.
     pub floor_mean_ratio: f64,
+    /// Restore the Delaunay property of the interior faces after the last node move (flips to
+    /// a fixed point, then a rebuild of the Delaunay of the final node set if that conforms to
+    /// the surface). No node moves. Reported in [`TetStats::restore`]. Default off.
+    pub restore_delaunay: bool,
 }
 
 impl Default for TetOptions<'_> {
@@ -113,6 +118,7 @@ impl Default for TetOptions<'_> {
             max_diagnostics: 0,
             floor_dihedral_deg: MIN_DIHEDRAL_DEG,
             floor_mean_ratio: MIN_MEAN_RATIO,
+            restore_delaunay: false,
         }
     }
 }
@@ -214,6 +220,55 @@ impl PartialEq for QualityDiagnostic {
     }
 }
 
+/// How [`RestoreReport`] reached its mesh.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestoreMethod {
+    /// Flips to a fixed point (the rebuild was not needed or did not conform).
+    Flips,
+    /// The Delaunay of the final node set, which conforms to the surface.
+    Rebuild,
+}
+
+/// Report of the Delaunay restoration pass (`restore_delaunay`). Counts are over interior
+/// faces of the returned mesh, by exact `insphere` (cospherical ties are Delaunay).
+#[derive(Clone, Copy, Debug)]
+pub struct RestoreReport {
+    /// Method that produced the kept mesh (the one attempted last when
+    /// `delaunay_blocked_by_quality`).
+    pub method: RestoreMethod,
+    /// Flips performed.
+    pub flips: usize,
+    /// Non-Delaunay interior faces left: `stuck_unflippable + blocked_by_constraint`.
+    pub remaining_non_delaunay: usize,
+    /// Remaining faces with no edge on the input surface (no valid flip, or the flip budget).
+    pub stuck_unflippable: usize,
+    /// Remaining faces with an edge on the input surface.
+    pub blocked_by_constraint: usize,
+    /// Smallest mean ratio before the pass.
+    pub min_quality_before: f64,
+    /// Smallest mean ratio of the kept mesh.
+    pub min_quality_after: f64,
+    /// The restored mesh would have fallen below the mean-ratio floor (and below the
+    /// before value), so the pre-restore mesh is kept.
+    pub delaunay_blocked_by_quality: bool,
+    /// Smallest mean ratio of the restored mesh (equals `min_quality_after` unless blocked).
+    pub attempted_min_quality: f64,
+}
+
+impl PartialEq for RestoreReport {
+    fn eq(&self, o: &Self) -> bool {
+        self.method == o.method
+            && self.flips == o.flips
+            && self.remaining_non_delaunay == o.remaining_non_delaunay
+            && self.stuck_unflippable == o.stuck_unflippable
+            && self.blocked_by_constraint == o.blocked_by_constraint
+            && self.min_quality_before.to_bits() == o.min_quality_before.to_bits()
+            && self.min_quality_after.to_bits() == o.min_quality_after.to_bits()
+            && self.delaunay_blocked_by_quality == o.delaunay_blocked_by_quality
+            && self.attempted_min_quality.to_bits() == o.attempted_min_quality.to_bits()
+    }
+}
+
 /// Statistics of a run. `stage_ms` is excluded from equality and from every hash.
 #[derive(Clone, Debug, Default)]
 pub struct TetStats {
@@ -284,6 +339,8 @@ pub struct TetStats {
     pub min_mean_ratio: f64,
     /// Mean of the mean ratio.
     pub mean_mean_ratio: f64,
+    /// Delaunay restoration report (`None` unless [`TetOptions::restore_delaunay`]).
+    pub restore: Option<RestoreReport>,
     /// Wall time per stage in ms: validate, delaunay, recover+classify, refine, optimize.
     pub stage_ms: [f64; 5],
 }
@@ -315,6 +372,7 @@ impl PartialEq for TetStats {
             && self.max_radius_edge.to_bits() == o.max_radius_edge.to_bits()
             && self.min_mean_ratio.to_bits() == o.min_mean_ratio.to_bits()
             && self.mean_mean_ratio.to_bits() == o.mean_mean_ratio.to_bits()
+            && self.restore == o.restore
     }
 }
 
