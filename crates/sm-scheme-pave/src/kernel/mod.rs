@@ -309,13 +309,23 @@ pub fn pave_region(
     size: Option<&dyn Fn([f64; 2]) -> f64>,
     opts: &PaveOptions,
 ) -> Result<QuadMesh2, PaveError> {
+    pave_region_with(loops, metric, size, opts, &Counts::default())
+}
+
+fn pave_region_with(
+    loops: &[Vec<[f64; 2]>],
+    metric: &dyn Fn([f64; 2]) -> [f64; 3],
+    size: Option<&dyn Fn([f64; 2]) -> f64>,
+    opts: &PaveOptions,
+    counts: &Counts,
+) -> Result<QuadMesh2, PaveError> {
     let ladder = ladder();
-    let strict = match pave_with(loops, metric, size, opts, &ladder, false) {
+    let strict = match pave_with(loops, metric, size, opts, &ladder, false, counts) {
         // A size finer than the boundary spacing can leave every placement without a perfect
         // matching: fall back to the size the boundary allows and report how much coarser
         // than asked the result is (`size_scale`).
         Err(PaveError::NoPerfectMatching { .. } | PaveError::Internal(_)) if size.is_some() => {
-            pave_with(loops, metric, None, opts, &ladder, false).map(|mut m| {
+            pave_with(loops, metric, None, opts, &ladder, false, counts).map(|mut m| {
                 if let Some(f) = size {
                     m.size_scale = measured_scale(&m, metric, f);
                 }
@@ -328,16 +338,44 @@ pub fn pave_region(
     // triangulation of the first placements with Steiner points. Everything the strict route
     // meshes is untouched.
     match strict {
-        Err(PaveError::NoPerfectMatching { .. }) => pave_with(loops, metric, size, opts, &dissect_ladder(), true),
+        Err(PaveError::NoPerfectMatching { .. }) => pave_with(loops, metric, size, opts, &dissect_ladder(), true, counts),
         r => r,
     }
+}
+
+/// Work counts of one [`pave_region`] run (triangle-visit units, see [`WORK_FACTOR`]).
+#[derive(Default)]
+struct Counts {
+    /// Work of the failed strict attempts.
+    strict: std::cell::Cell<usize>,
+    /// Work of the dissection searches.
+    dissect: std::cell::Cell<usize>,
+}
+
+/// [`pave_region`] and the work its strict ladder and its dissection did (for tests).
+#[cfg(test)]
+fn pave_region_counted(
+    loops: &[Vec<[f64; 2]>],
+    metric: &dyn Fn([f64; 2]) -> [f64; 3],
+    size: Option<&dyn Fn([f64; 2]) -> f64>,
+    opts: &PaveOptions,
+) -> (Result<QuadMesh2, PaveError>, usize, usize) {
+    let counts = Counts::default();
+    let r = pave_region_with(loops, metric, size, opts, &counts);
+    (r, counts.strict.get(), counts.dissect.get())
 }
 
 /// Smallest corner sine (in the corrected frame) a dissection must reach to be returned.
 const DISSECT_MIN_SINE: f64 = 0.1;
 
-/// Work budget of all dissection searches of a region, in triangle visits.
-const DISSECT_BUDGET: usize = 500_000_000;
+/// Work budget of all dissection searches of a region: this many times the work of the failed
+/// strict ladder (a count of triangles scored) plus [`MIN_DISSECT_WORK`], so a refusal costs a
+/// small multiple of the strict ladder's whatever the size of the region.
+const DISSECT_FACTOR: usize = 2;
+/// The floor of the dissection work budget.
+const MIN_DISSECT_WORK: usize = 2_000_000;
+/// Placements in a row that fail to improve the best dissection before the ladder stops.
+const PLACEMENT_STALL: usize = 2;
 
 /// The placements the dissection is tried on: the default, a coarser and a finer one, and the
 /// bare boundary triangulation.
@@ -445,6 +483,7 @@ fn pave_with(
     opts: &PaveOptions,
     ladder: &[Strategy],
     dissect: bool,
+    counts: &Counts,
 ) -> Result<QuadMesh2, PaveError> {
     let Prepared { uv, ranges, nb, reflect, frame, w, cdt } = prepare(loops, metric, opts)?;
     let space = Space { frame, metric, size };
@@ -499,7 +538,8 @@ fn pave_with(
     // (vertices of the failed attempts), never by the clock.
     let mut last_err = PaveError::Internal("no strategy ran");
     let mut best_sine = f64::NEG_INFINITY;
-    let mut dissect_left = DISSECT_BUDGET;
+    let mut dissect_left = DISSECT_FACTOR * counts.strict.get() + MIN_DISSECT_WORK;
+    let (mut best_cost, mut stall) = (f64::INFINITY, 0usize);
     let mut result: Option<Solution> = None;
     let mut held: Option<Solution> = None;
     let (mut spent, mut first, mut first_work) = (0usize, 0usize, 0usize);
@@ -548,6 +588,13 @@ fn pave_with(
             }
             let (found, used) = steiner::dissect(&mesher.cdt, dissect_left);
             dissect_left = dissect_left.saturating_sub(used);
+            counts.dissect.set(counts.dissect.get() + used);
+            if found.as_ref().is_some_and(|d| d.cost < best_cost - 1e-12) {
+                best_cost = found.as_ref().map_or(best_cost, |d| d.cost);
+                stall = 0;
+            } else {
+                stall += 1;
+            }
             if let Some(mut d) = found {
                 best_sine = best_sine.max(d.min_sine);
                 if d.min_sine >= DISSECT_MIN_SINE {
@@ -562,6 +609,9 @@ fn pave_with(
                         break;
                     }
                 }
+            }
+            if dissect_left == 0 || stall >= PLACEMENT_STALL {
+                break;
             }
             continue;
         }
@@ -597,6 +647,9 @@ fn pave_with(
             }
             Err(e) => return Err(e),
         }
+    }
+    if !dissect {
+        counts.strict.set(counts.strict.get() + spent);
     }
     if result.is_none() {
         result = match held {

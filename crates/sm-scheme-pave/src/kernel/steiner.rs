@@ -37,6 +37,8 @@ const TARGET_SINE: f64 = 0.3;
 const FLOOR_SINE: f64 = 0.1;
 /// Passes of the cycle search at most, per root.
 const PASSES: usize = 12;
+/// Roots in a row that fail to beat the best cost before the search stops.
+const ROOT_STALL: usize = 3;
 
 /// Up to this many independent cycles all T-joins are enumerated.
 const EXHAUSTIVE: usize = 14;
@@ -46,19 +48,24 @@ pub(crate) struct Dissection {
     pub pts: Vec<[f64; 2]>,
     pub quads: Vec<[u32; 4]>,
     pub min_sine: f64,
+    /// Penalty of the mesh (see `cost`): lower is better.
+    pub cost: f64,
 }
 
 /// Smallest corner sine over the quads (counter-clockwise quads: negative for a reflex or
 /// inverted corner).
 pub(crate) fn min_sine(pts: &[[f64; 2]], quads: &[[u32; 4]]) -> f64 {
+    quads.iter().fold(f64::INFINITY, |m, q| m.min(quad_sine(core::array::from_fn(|k| pts[q[k] as usize]))))
+}
+
+/// Smallest corner sine of one counter-clockwise quad.
+fn quad_sine(p: [[f64; 2]; 4]) -> f64 {
     let mut m = f64::INFINITY;
-    for q in quads {
-        for k in 0..4 {
-            let (a, b, c) = (pts[q[(k + 3) % 4] as usize], pts[q[k] as usize], pts[q[(k + 1) % 4] as usize]);
-            let (e1, e2) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
-            let l = e1[0].fm_hypot(e1[1]) * e2[0].fm_hypot(e2[1]);
-            m = m.min(if l > 0.0 { (e1[0] * e2[1] - e1[1] * e2[0]) / l } else { -1.0 });
-        }
+    for k in 0..4 {
+        let (a, b, c) = (p[(k + 3) % 4], p[k], p[(k + 1) % 4]);
+        let (e1, e2) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+        let l = e1[0].fm_hypot(e1[1]) * e2[0].fm_hypot(e2[1]);
+        m = m.min(if l > 0.0 { (e1[0] * e2[1] - e1[1] * e2[0]) / l } else { -1.0 });
     }
     m
 }
@@ -157,9 +164,11 @@ fn t_join(m: &Mesh, d: &Dual, start: usize) -> Option<(Vec<[bool; 3]>, Forest)> 
 }
 
 /// Toggle the fundamental cycle of the non-tree edge (`u`, side `s`) in `x`.
-fn flip_cycle(m: &Mesh, d: &Dual, f: &Forest, x: &mut [[bool; 3]], u: usize, s: usize) {
-    let toggle = |x: &mut [[bool; 3]], a: usize, sa: usize| {
+fn flip_cycle(m: &Mesh, d: &Dual, f: &Forest, x: &mut [[bool; 3]], u: usize, s: usize, touched: &mut Vec<usize>) {
+    let mut toggle = |x: &mut [[bool; 3]], a: usize, sa: usize| {
         let b = m.tn[a][sa] as usize;
+        touched.push(a);
+        touched.push(b);
         x[a][sa] ^= true;
         x[b][d.back[a][sa] as usize] ^= true;
     };
@@ -210,9 +219,11 @@ fn vertex_stars(m: &Mesh) -> Vec<Vec<(usize, usize)>> {
 }
 
 /// Toggle the given dual edges in `x`.
-fn toggle_all(m: &Mesh, d: &Dual, x: &mut [[bool; 3]], edges: &[(usize, usize)]) {
+fn toggle_all(m: &Mesh, d: &Dual, x: &mut [[bool; 3]], edges: &[(usize, usize)], touched: &mut Vec<usize>) {
     for &(t, s) in edges {
         let u = m.tn[t][s] as usize;
+        touched.push(t);
+        touched.push(u);
         x[t][s] ^= true;
         x[u][d.back[t][s] as usize] ^= true;
     }
@@ -295,26 +306,174 @@ fn cost(pts: &[[f64; 2]], quads: &[[u32; 4]]) -> (f64, f64) {
     (pen, worst)
 }
 
-/// A mesh with its cost.
-type Scored = ((f64, f64), Built);
+/// Penalty of one quad: squared shortfall of its worst corner sine below [`TARGET_SINE`] plus a
+/// flat one under [`FLOOR_SINE`].
+fn quad_pen(p: [[f64; 2]; 4]) -> f64 {
+    let s = quad_sine(p);
+    (TARGET_SINE - s).max(0.0).powi(2) + if s < FLOOR_SINE { 10.0 } else { 0.0 }
+}
 
-/// Best bend for a T-join.
-fn best_bend(m: &Mesh, d: &Dual, x: &[[bool; 3]]) -> Option<Scored> {
-    let mut best: Option<Scored> = None;
-    for bend in BENDS {
-        let Some(b) = build(m, d, x, bend) else { continue };
-        let c = cost(&b.0, &b.1);
-        if best.as_ref().is_none_or(|s| c.0 < s.0.0) {
-            best = Some((c, b));
+/// Penalty of the quads `build` makes from triangle `i` (a lone pair is counted by its
+/// lower-index triangle), for one bend: the same quads, computed locally. Triangles of degree
+/// other than 1 or 3 cannot occur (every move keeps the degrees odd).
+fn tri_pen(m: &Mesh, d: &Dual, x: &[[bool; 3]], i: usize, bend: f64) -> f64 {
+    let deg = |t: usize| x[t].iter().filter(|b| **b).count();
+    let v = m.tv[i];
+    let p = |k: usize| m.pts[v[k] as usize];
+    // The edge point on side `s` of `i`, as `build` places it (from the lower-index triangle).
+    let mid = |s: usize| {
+        let j = m.tn[i][s] as usize;
+        let (lo, hi, slo) = if i < j { (i, j, s) } else { (j, i, d.back[i][s] as usize) };
+        let vl = m.tv[lo];
+        let (a, b) = (m.pts[vl[(slo + 1) % 3] as usize], m.pts[vl[(slo + 2) % 3] as usize]);
+        let out = [b[1] - a[1], a[0] - b[0]];
+        let sign = if deg(lo) == 1 {
+            bend
+        } else if deg(hi) == 1 {
+            -bend
+        } else {
+            0.0
+        };
+        [0.5 * (a[0] + b[0]) + sign * out[0], 0.5 * (a[1] + b[1]) + sign * out[1]]
+    };
+    if deg(i) == 1 {
+        let Some(s) = (0..3).find(|s| x[i][*s]) else { return f64::INFINITY };
+        let (a, b) = (p((s + 1) % 3), p((s + 2) % 3));
+        let j = m.tn[i][s] as usize;
+        if deg(j) == 1 {
+            if j < i {
+                return 0.0;
+            }
+            return quad_pen([p(s), a, m.pts[m.tv[j][d.back[i][s] as usize] as usize], b]);
+        }
+        quad_pen([p(s), a, mid(s), b])
+    } else if deg(i) == 3 {
+        let ctr = [(p(0)[0] + p(1)[0] + p(2)[0]) / 3.0, (p(0)[1] + p(1)[1] + p(2)[1]) / 3.0];
+        (0..3).map(|k| quad_pen([ctr, mid((k + 2) % 3), p((k + 1) % 3), mid(k)])).sum()
+    } else {
+        f64::INFINITY
+    }
+}
+
+/// Penalties of a T-join per triangle and per bend, kept up to date move by move: a move only
+/// changes the triangles it toggles and their neighbours, so scoring it costs that many
+/// triangles, not the whole mesh.
+struct Score {
+    /// `pen[b][i]`: penalty of triangle `i` at bend `BENDS[b]`.
+    pen: [Vec<f64>; BENDS.len()],
+    total: [f64; BENDS.len()],
+    /// Epoch stamp of the triangles gathered in the current move.
+    stamp: Vec<u32>,
+    epoch: u32,
+    /// The triangles of the pending move and their new penalties.
+    pend: Vec<(usize, [f64; BENDS.len()])>,
+    pend_total: [f64; BENDS.len()],
+}
+
+impl Score {
+    fn new(n: usize) -> Score {
+        Score {
+            pen: core::array::from_fn(|_| vec![0.0; n]),
+            total: [0.0; BENDS.len()],
+            stamp: vec![0; n],
+            epoch: 0,
+            pend: Vec::new(),
+            pend_total: [0.0; BENDS.len()],
         }
     }
-    best
+
+    /// Score every triangle of `x` from scratch.
+    fn refresh(&mut self, m: &Mesh, d: &Dual, x: &[[bool; 3]]) {
+        self.total = [0.0; BENDS.len()];
+        for i in 0..m.tv.len() {
+            for (b, bend) in BENDS.iter().enumerate() {
+                let p = tri_pen(m, d, x, i, *bend);
+                self.pen[b][i] = p;
+                self.total[b] += p;
+            }
+        }
+    }
+
+    /// Score the move that toggled the triangles `touched` (pending until `commit`); returns
+    /// the lowest total over the bends and its bend index. Counts into `spent`.
+    fn eval(&mut self, m: &Mesh, d: &Dual, x: &[[bool; 3]], touched: &[usize], spent: &mut usize) -> (f64, usize) {
+        self.epoch += 1;
+        self.pend.clear();
+        let gather = |s: &mut Score, t: usize| {
+            if s.stamp[t] != s.epoch {
+                s.stamp[t] = s.epoch;
+                s.pend.push((t, [0.0; BENDS.len()]));
+            }
+        };
+        for &t in touched {
+            gather(self, t);
+            for k in 0..3 {
+                let u = m.tn[t][k];
+                if u != NONE {
+                    gather(self, u as usize);
+                }
+            }
+        }
+        self.pend_total = self.total;
+        for e in 0..self.pend.len() {
+            let t = self.pend[e].0;
+            for (b, bend) in BENDS.iter().enumerate() {
+                let p = tri_pen(m, d, x, t, *bend);
+                self.pend[e].1[b] = p;
+                self.pend_total[b] += p - self.pen[b][t];
+            }
+        }
+        *spent += 4 * self.pend.len() + 4;
+        self.best_of(&self.pend_total)
+    }
+
+    /// Make the pending move the current one.
+    fn commit(&mut self) {
+        for &(t, p) in &self.pend {
+            for b in 0..BENDS.len() {
+                self.pen[b][t] = p[b];
+            }
+        }
+        self.total = self.pend_total;
+    }
+
+    /// Lowest total and its bend (the first on ties).
+    fn best_of(&self, tot: &[f64; BENDS.len()]) -> (f64, usize) {
+        let mut best = (tot[0], 0);
+        for b in 1..BENDS.len() {
+            if tot[b] < best.0 {
+                best = (tot[b], b);
+            }
+        }
+        best
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+/// One move of the hill climb: all dual edges around a vertex, or the cycle of a chord.
+fn apply_move(
+    m: &Mesh,
+    d: &Dual,
+    f: &Forest,
+    x: &mut [[bool; 3]],
+    stars: &[Vec<(usize, usize)>],
+    chords: &[(usize, usize)],
+    mv: usize,
+    touched: &mut Vec<usize>,
+) {
+    if mv < stars.len() {
+        toggle_all(m, d, x, &stars[mv], touched);
+    } else {
+        let (u, s) = chords[mv - stars.len()];
+        flip_cycle(m, d, f, x, u, s, touched);
+    }
 }
 
 /// The best dissection of the triangulation `cdt` over the roots tried, each improved by hill
 /// climbing over the moves (stars of interior vertices, then cycles of the spanning forest;
-/// exhaustively over the cycles when there are few). `budget` bounds the work in triangle
-/// visits (a count, not a clock). `None` if the dual has an odd component.
+/// exhaustively over the cycles when there are few). `budget` bounds the work in triangles
+/// scored (a count, not a clock); the search also stops when [`ROOT_STALL`] roots in a row do
+/// not beat the best. `None` if the dual has an odd component.
 pub(crate) fn dissect(cdt: &Cdt, budget: usize) -> (Option<Dissection>, usize) {
     let m = Mesh::from_cdt(cdt);
     let d = dual(&m);
@@ -324,12 +483,21 @@ pub(crate) fn dissect(cdt: &Cdt, budget: usize) -> (Option<Dissection>, usize) {
     }
     let stars = vertex_stars(&m);
     let mut spent = 0usize;
-    let mut best: Option<Scored> = None;
+    // Best T-join found: penalty, bend index, edges.
+    let mut best: Option<(f64, usize, Vec<[bool; 3]>)> = None;
+    let mut stall = 0;
+    let mut sc = Score::new(n);
+    let mut touched: Vec<usize> = Vec::new();
     let roots = n.min(ROOTS);
     for k in 0..roots {
+        if spent > budget {
+            break;
+        }
         let Some((mut x, forest)) = t_join(&m, &d, k * n / roots) else { return (None, spent) };
-        let Some(mut cur) = best_bend(&m, &d, &x) else { continue };
+        sc.refresh(&m, &d, &x);
         spent += 4 * n;
+        let mut cur = sc.best_of(&sc.total);
+        let mut cur_x = x.clone();
         let mut chords: Vec<(usize, usize)> = Vec::new();
         for u in 0..n {
             for s in 0..3 {
@@ -348,56 +516,64 @@ pub(crate) fn dissect(cdt: &Cdt, budget: usize) -> (Option<Dissection>, usize) {
         if chords.len() <= EXHAUSTIVE {
             for g in 1u32..(1 << chords.len()) {
                 let (u, s) = chords[g.trailing_zeros() as usize];
-                flip_cycle(&m, &d, &forest, &mut x, u, s);
-                spent += 4 * n;
-                if let Some(c) = best_bend(&m, &d, &x)
-                    && c.0.0 < cur.0.0
-                {
+                touched.clear();
+                flip_cycle(&m, &d, &forest, &mut x, u, s, &mut touched);
+                let c = sc.eval(&m, &d, &x, &touched, &mut spent);
+                sc.commit();
+                if c.0 < cur.0 {
                     cur = c;
+                    cur_x.clone_from(&x);
+                }
+                if spent > budget {
+                    break;
                 }
             }
         } else {
             'passes: for _ in 0..PASSES {
                 let mut improved = false;
-                for star in &stars {
-                    toggle_all(&m, &d, &mut x, star);
-                    spent += 4 * n;
-                    match best_bend(&m, &d, &x) {
-                        Some(c) if c.0.0 < cur.0.0 - 1e-12 => {
-                            cur = c;
-                            improved = true;
-                        }
-                        _ => toggle_all(&m, &d, &mut x, star),
+                // Rounding drift of the running totals does not outlive a pass.
+                sc.refresh(&m, &d, &x);
+                spent += 4 * n;
+                cur = sc.best_of(&sc.total);
+                for mv in 0..stars.len() + chords.len() {
+                    touched.clear();
+                    apply_move(&m, &d, &forest, &mut x, &stars, &chords, mv, &mut touched);
+                    let c = sc.eval(&m, &d, &x, &touched, &mut spent);
+                    if c.0 < cur.0 - 1e-12 {
+                        sc.commit();
+                        cur = c;
+                        improved = true;
+                    } else {
+                        // Undo with the same toggles (the penalties were never committed).
+                        touched.clear();
+                        apply_move(&m, &d, &forest, &mut x, &stars, &chords, mv, &mut touched);
                     }
                     if spent > budget {
+                        cur_x.clone_from(&x);
                         break 'passes;
                     }
                 }
-                for &(u, s) in &chords {
-                    flip_cycle(&m, &d, &forest, &mut x, u, s);
-                    spent += 4 * n;
-                    match best_bend(&m, &d, &x) {
-                        Some(c) if c.0.0 < cur.0.0 - 1e-12 => {
-                            cur = c;
-                            improved = true;
-                        }
-                        _ => flip_cycle(&m, &d, &forest, &mut x, u, s),
-                    }
-                    if spent > budget {
-                        break 'passes;
-                    }
-                }
-                if !improved || cur.0.0 == 0.0 {
+                cur_x.clone_from(&x);
+                if !improved || cur.0 == 0.0 {
                     break;
                 }
             }
         }
-        if best.as_ref().is_none_or(|b| cur.0.0 < b.0.0) {
-            best = Some(cur);
+        if best.as_ref().is_none_or(|b| cur.0 < b.0) {
+            best = Some((cur.0, cur.1, cur_x));
+            stall = 0;
+        } else {
+            stall += 1;
         }
-        if best.as_ref().is_some_and(|b| b.0.0 == 0.0) || spent > budget {
+        if best.as_ref().is_some_and(|b| b.0 == 0.0) || spent > budget || stall >= ROOT_STALL {
             break;
         }
     }
-    (best.map(|(c, (pts, quads))| Dissection { pts, quads, min_sine: c.1 }), spent)
+    // Build the winner once, at its bend, and report its true penalty and worst sine.
+    let found = best.and_then(|(_, b, x)| build(&m, &d, &x, BENDS[b]));
+    let dissection = found.map(|(pts, quads)| {
+        let (cost, min_sine) = cost(&pts, &quads);
+        Dissection { pts, quads, min_sine, cost }
+    });
+    (dissection, spent)
 }
