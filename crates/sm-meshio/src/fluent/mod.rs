@@ -155,7 +155,4 @@ pub enum FluentError {
     /// A `boundary_types` key is no boundary zone of this export.
     #[error("boundary_types names '{0}', which is no boundary zone of this mesh")]
     UnknownBoundary(String),
-    /// More entities than the writer's 32-bit ids allow.
-    #[error("the mesh is too large for the Fluent writer: {0}")]
-    TooLarge(&'static str),
 }

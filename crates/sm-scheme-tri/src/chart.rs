@@ -257,18 +257,24 @@ impl<'a> FaceChart<'a> {
                 }
             }
             if n == 0 || !is_pos(sum) {
-                return Err(TriError::Degenerate("boundary has zero length".into()));
+                return Err(TriError::BoundaryTooCoarse { face, nodes: pos.iter().map(Vec::len).sum() });
             }
             sum / n as f64
         };
         // Surface parameters of the loop nodes.
         let plane = if surface.is_none() { Some(newell_frame(cx, face, &pos)?) } else { None };
         let mut uvs: Vec<Vec<[f64; 2]>> = Vec::new();
+        // Pole nodes of loops lifted by projection (no pcurves): they must sit on collapsed coedges.
+        let mut projected_poles: Vec<Vec<usize>> = vec![Vec::new(); loops.len()];
         for (li, lp) in loops.iter().enumerate() {
             let v = if let Some(s) = surface {
                 match cx.loop_uvs(face, lp) {
                     Some(v) => v,
-                    None => project_loop(s, &pos[li], &lp.nodes)?,
+                    None => {
+                        let (v, p) = project_loop(s, &pos[li], &lp.nodes, flip)?;
+                        projected_poles[li] = p;
+                        v
+                    }
                 }
             } else if let Some(fr) = &plane {
                 pos[li]
@@ -308,6 +314,13 @@ impl<'a> FaceChart<'a> {
             }
             poles[li].sort_by_key(|p| p.0);
         }
+        for (li, found) in projected_poles.iter().enumerate() {
+            if found.iter().any(|i| !poles[li].iter().any(|p| p.0 == *i)) {
+                return Err(TriError::Unsupported(
+                    "surface with a pole or apex whose boundary has no collapsed (pole) coedge needs a model-level partition".into(),
+                ));
+            }
+        }
         let period_u = surface.and_then(|s| s.domain().u.period);
 
         // Assemble nodes (pole nodes replaced by rings), uv still raw.
@@ -321,7 +334,10 @@ impl<'a> FaceChart<'a> {
             for i in 0..n {
                 if let Some((_, pole)) = poles[li].iter().find(|p| p.0 == i) {
                     if n < 3 {
-                        return Err(TriError::Unsupported("pole loop with fewer than 3 nodes".into()));
+                        return Err(TriError::Unsupported(
+                            "pole loop with fewer than 3 nodes; give the seam edge at least 4 intervals (or mesh with a smaller size)"
+                                .into(),
+                        ));
                     }
                     let (ia, ib) = ((i + n - 1) % n, (i + 1) % n);
                     let (ka, kb) = (lp.nodes[ia], lp.nodes[ib]);
@@ -516,6 +532,17 @@ impl<'a> FaceChart<'a> {
                 [self.uv0[0] + self.flip * w[0], self.uv0[1] + w[1]]
             }
             ChartKind::ConformalV(psi) => [self.uv0[0] + self.flip * z[0], psi.inverse(z[1] + self.psi0)],
+        }
+    }
+
+    /// The periodic representative of `uv` closest to `hint` (unchanged on a plane).
+    pub fn unwrap_near(&self, uv: [f64; 2], hint: [f64; 2]) -> [f64; 2] {
+        match self.surface {
+            Some(s) => {
+                let d = s.domain();
+                [d.u.nearest_to(uv[0], hint[0]), d.v.nearest_to(uv[1], hint[1])]
+            }
+            None => uv,
         }
     }
 
@@ -759,24 +786,72 @@ fn newell_frame(cx: &GenCtx<'_>, face: EntityId, pos: &[Vec<Point3>]) -> Result<
 }
 
 /// Projection fallback: project each node, unwrapping against the previous uv.
-fn project_loop(s: &dyn ParametricSurface, pos: &[Point3], nodes: &[NodeKey]) -> Result<Vec<[f64; 2]>, TriError> {
+///
+/// A node at a `v` singularity (pole or apex) has no `u`: the walk skips it, takes the `v` of
+/// the singularity for it and advances `u` by one period across it (direction from the arrival
+/// side and the face sense, as `sm-cadio` places its pole pcurves). Returns the uv and the
+/// indices of the pole nodes.
+fn project_loop(s: &dyn ParametricSurface, pos: &[Point3], nodes: &[NodeKey], flip: f64) -> Result<(Vec<[f64; 2]>, Vec<usize>), TriError> {
     let d = s.domain();
-    if !d.singularities.is_empty() {
-        return Err(TriError::Unsupported(
+    let n = pos.len();
+    let unsupported = || {
+        TriError::Unsupported(
             "surface with a pole or apex whose boundary has no collapsed (pole) coedge needs a model-level partition".into(),
-        ));
-    }
-    let mut out: Vec<[f64; 2]> = Vec::with_capacity(pos.len());
+        )
+    };
+    // The singularity (if any) each node sits on.
+    let mut at_pole: Vec<Option<f64>> = vec![None; n];
     for (i, p) in pos.iter().enumerate() {
-        let hint = out.last().map(|u| Uv::new(u[0], u[1]));
-        let pr = s.project(*p, hint).map_err(|_| TriError::Lift { key: nodes[i] })?;
-        let uv = match out.last() {
-            Some(prev) => [d.u.nearest_to(pr.uv.u, prev[0]), d.v.nearest_to(pr.uv.v, prev[1])],
+        for g in &d.singularities {
+            if (*p - g.point).norm() <= 1e-6 * (1.0 + g.point.x.abs().max(g.point.y.abs()).max(g.point.z.abs())) {
+                if g.along != sm_geom_api::ParamAxis::V {
+                    return Err(unsupported());
+                }
+                at_pole[i] = Some(g.at);
+            }
+        }
+    }
+    let poles: Vec<usize> = (0..n).filter(|&i| at_pole[i].is_some()).collect();
+    let period = if poles.is_empty() { 0.0 } else { d.u.period.ok_or_else(unsupported)? };
+    let Some(start) = (0..n).find(|&i| at_pole[i].is_none()) else {
+        return Err(TriError::Unsupported(
+            "pole loop with fewer than 3 nodes; give the seam edge at least 4 intervals (or mesh with a smaller size)".into(),
+        ));
+    };
+    let mut out: Vec<[f64; 2]> = vec![[0.0; 2]; n];
+    let mut prev: Option<[f64; 2]> = None;
+    let mut sweep = 0.0;
+    for step in 0..n {
+        let i = (start + step) % n;
+        if let Some(at) = at_pole[i] {
+            let Some(pv) = prev else { return Err(unsupported()) };
+            let dv = at - pv[1];
+            if dv == 0.0 || dv.is_nan() {
+                return Err(TriError::Unsupported(
+                    "pole loop with fewer than 3 nodes; give the seam edge at least 4 intervals (or mesh with a smaller size)".into(),
+                ));
+            }
+            if sweep != 0.0 {
+                // Two poles in a row (a seam of one interval).
+                return Err(TriError::Unsupported(
+                    "pole loop with fewer than 3 nodes; give the seam edge at least 4 intervals (or mesh with a smaller size)".into(),
+                ));
+            }
+            sweep = -dv.signum() * flip * period;
+            out[i] = [pv[0], at];
+            continue;
+        }
+        let hint = prev.map(|u| Uv::new(u[0] + sweep, u[1]));
+        let pr = s.project(pos[i], hint).map_err(|_| TriError::Lift { key: nodes[i] })?;
+        let uv = match prev {
+            Some(pv) => [d.u.nearest_to(pr.uv.u, pv[0] + sweep), d.v.nearest_to(pr.uv.v, pv[1])],
             None => [pr.uv.u, pr.uv.v],
         };
-        out.push(uv);
+        sweep = 0.0;
+        prev = Some(uv);
+        out[i] = uv;
     }
-    Ok(out)
+    Ok((out, poles))
 }
 
 /// The closing step of the loop must not be longer than a few typical steps.

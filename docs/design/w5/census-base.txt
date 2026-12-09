@@ -1,6 +1,7 @@
 # smart-mesh hash census (tools/census/census.sh)
 # commit: 97d926d62ce1263e617e72c61f05c194f4b77efc
 # note: W5-0.7 base, measured at the W5-0 combine (PR #19). Linux rows come from that PR's green CI run 48157503946 (CENSUS_CI_RUN; the run is on branch w5/w5-0-combined, not main). Data rows are identical, value for value, to docs/design/w4/census-base.txt.
+# note: W5a1 combine refresh (plan section 7): added the 16 allowed INT-MODELXML rows csgio|content_hash.ex_* (macos-aarch64) and csgio|oracle.ex_*.sha256; re-blessed golden-reviewed|crates/sm-mcp/tests/golden/tools.standard.txt (new entry model__defeature, W4 OR-e) 4dc226a4... -> a90d7901.... No other row changed. Linux rows unchanged (--no-linux).
 # uname: Darwin arm64
 # rustc: rustc 1.99.1 (58cf8f9c3 2026-10-13)
 # ci-run: 48157503946 (success, main, headSha 97d926d62ce1263e617e72c61f05c194f4b77efc)
@@ -12,6 +13,14 @@ conformance|tetbox.smesh|any|f09391d01605bba85c5798a2d0d7af723273bbff2127589b3eb
 conformance|wedgeprism.smesh|any|ba42aa67098317a92f53f7fa2d9cc52bf2c3a6f8818533c2957278d8d6055dbd
 csgio|content_hash.deck_o|macos-aarch64|b240ce707ff6a7d383dc79622befdafa
 csgio|content_hash.disconnected|macos-aarch64|5616e4dd297a776251c439b8c5531617
+csgio|content_hash.ex_pwr_assembly|macos-aarch64|7d837d9a4d8fac422fc86f94dc14409c
+csgio|content_hash.ex_pwr_pin_cell|macos-aarch64|626786d471d695caaf5f2f24cbbf3d6c
+csgio|content_hash.ex_random_ray_lattice|macos-aarch64|b6c9545f554abb0925726ac46c44a905
+csgio|content_hash.ex_random_ray_pin_cell|macos-aarch64|124f402b46d3f3256e2f72baa5b664ed
+csgio|content_hash.ex_random_ray_three_region_cube_with_detectors|macos-aarch64|228336b1d6ff67e84183983cfabdeed4
+csgio|content_hash.ex_random_ray_three_region_cube|macos-aarch64|65a2170d3fc2902e9a373fbd7315f501
+csgio|content_hash.ex_slab_mg|macos-aarch64|e9c9c312556fd6e1b4a567aa0d44aaff
+csgio|content_hash.ex_sphere_with_shielded_pocket|macos-aarch64|369919b47c5c9550f1720a6a3f477fc4
 csgio|content_hash.grammar|macos-aarch64|395932b07c0656d9dcd9d12e84f7edaf
 csgio|content_hash.lattice2d|macos-aarch64|7d32c320d196aa2b9e8acbe83c4ca57a
 csgio|content_hash.lattice3d|macos-aarch64|e16b60a8099d6537e254604375a8767d
@@ -34,6 +43,14 @@ csgio|content_hash.translated|macos-aarch64|55857f088a948bf0ab5faa75ae1bb9c1
 csgio|golden.deck_o_overlap.json.sha256|any|b80ad1ffa99e66987312ac0cc1abdb9f12f673ada125ce25aa6fbe58c21f6897
 csgio|oracle.deck_o.sha256|any|d393d844bf790c01db44a6c83c3c8193c41c9ed11dff02afe9d48df8f7057cd9
 csgio|oracle.disconnected.sha256|any|98d22b72c15858dff4af7a6c0067ffb24a6707a2137a568a93c862869d868c33
+csgio|oracle.ex_pwr_assembly.sha256|any|11faf921fc2e8c3a94e0425057cdec8e0fbd5cfec3d974c695d40f9e5db558cf
+csgio|oracle.ex_pwr_pin_cell.sha256|any|f5ae5d61b2d57a80677397ed864da73edeb0b561dac909c40068601fba5fe187
+csgio|oracle.ex_random_ray_lattice.sha256|any|ab96973ab1e9de7b42ed913025c2cbc4c5d159e76b9e7bbaf14f19f78b0b3367
+csgio|oracle.ex_random_ray_pin_cell.sha256|any|2a735ddb631cabde80de8c8aa6db999a2824efb7561ce8f2e3fd7ec5aaf2fe47
+csgio|oracle.ex_random_ray_three_region_cube.sha256|any|dcdab1546f5363481cccfd7510d002d2dab6703c0ee021d54effa8f32f8f2e40
+csgio|oracle.ex_random_ray_three_region_cube_with_detectors.sha256|any|3b7969cc4c3eb48d4e5bc851ffc76c61ffc898c50ac6cf5971874e3b045a0779
+csgio|oracle.ex_slab_mg.sha256|any|4f02ea3e61300a5c07f854420ce1c3bb97051c05e04e0bdc863882699eb05e92
+csgio|oracle.ex_sphere_with_shielded_pocket.sha256|any|aa34b0000a88992034c299156951a8bf613faec7badef1ed18f8b8fb23221121
 csgio|oracle.grammar.sha256|any|90ec1df67a66e4e10a71e01f1cdea03dae9540bd69042687970208d5e07c8295
 csgio|oracle.lattice2d.sha256|any|9fe24095e1e90b06bf6edfda46ba759be9c5d77702c5ca197a18218d9bd0e8ac
 csgio|oracle.lattice3d.sha256|any|11ee11978c9d9dbf6b10426a69cb28ae2210db6a3acfcf1a844b472892d0432c
@@ -260,7 +277,7 @@ golden-reviewed|crates/sm-lang/tests/golden/w2/wrong_kind_in_array.txt|any|416af
 golden-reviewed|crates/sm-mcp/tests/golden/session.in.jsonl|any|6e78c1f184ddd2601deb019714f0def4730d7cc4fd730fde2e7d93bc3a326419
 golden-reviewed|crates/sm-mcp/tests/golden/session.out.jsonl|any|68e2f350e6903673fdaa39c7705dd6936e69fc976f5def9d1e78cb3809c30bf1
 golden-reviewed|crates/sm-mcp/tests/golden/session.out.respell.jsonl|any|ebef4ccf3b5a04e55e35fd685bdb87046b65b118ea0afcf0ae8d638ad6305b18
-golden-reviewed|crates/sm-mcp/tests/golden/tools.standard.txt|any|4dc226a4f7d2ebb969fe492ab1c068e0c3a2eea1333996a834042e307d20f186
+golden-reviewed|crates/sm-mcp/tests/golden/tools.standard.txt|any|a90d790125f5b919de54a56e31600822e10bcf34045b4d7b536f24387d8dce28
 golden-reviewed|crates/sm-mesh-api/tests/golden/validate_broken.txt|any|1bae7b5412546e55a0011438cdea9f8d016e9f90845ec64eb96f8bd23fc6dfad
 golden-reviewed|crates/sm-protocol/golden/catalog.json|any|01d3b85aefa31cbb182bf06cafdae2c2ec604ed2a172706354f1817212ffc60a
 golden-reviewed|crates/sm-protocol/golden/lenient.json|any|104ca833bb34bfd34ae1123f86615f45267a272a7c72dcb8a8adb2470a272be0

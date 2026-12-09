@@ -100,6 +100,20 @@ pub enum TessError {
         /// What went wrong.
         reason: String,
     },
+    /// A requested id is not a live volume.
+    #[error("{0:?} is not a live volume")]
+    NotAVolume(EntityId),
+    /// A volume match needs at least one volume entity (faces and edges alone have no volume).
+    #[error("match_volume needs a volume or body entity; none was given")]
+    NoVolumes,
+    /// The volume match does not handle this volume's shape.
+    #[error("volume {entity:?} cannot be volume-matched: {reason}")]
+    Unsupported {
+        /// The volume.
+        entity: EntityId,
+        /// What is unsupported.
+        reason: String,
+    },
     /// The result would exceed the sampling cap of one curve or row (2^20 segments) or the limit
     /// of 2^24 vertices per tessellation (checked before allocation; raise `chord_tol`).
     #[error("tessellation too large: {0}")]

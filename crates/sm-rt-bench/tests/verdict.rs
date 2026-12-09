@@ -167,6 +167,11 @@ fn rendered_report_carries_the_verdict_and_the_smoke_banner() {
     let smoke = render(&session(&env("2026-11-10", "macos", "aarch64", "n/a", "n/a"), false)).unwrap();
     assert!(smoke.contains("SMOKE RESULT") && smoke.contains("macos-aarch64 is not Linux x86_64"), "{smoke}");
     assert!(smoke.contains("not a published verdict"));
+    // Under the banner no verdict cell and no statement is printed (not even `incomplete`).
+    assert!(smoke.contains("## Verdict against dagmc-dd"), "{smoke}");
+    for cell in ["| cell | verdict |", "P1/w-fire/analytic", "| win |", "| loss |", "incomplete", "sm-rt beats"] {
+        assert!(!smoke.contains(cell), "{cell} printed under the SMOKE banner:\n{smoke}");
+    }
 }
 
 #[test]

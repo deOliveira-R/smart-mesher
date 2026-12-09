@@ -2096,6 +2096,7 @@ dependencies = [
  "serde_json",
  "sm-core",
  "sm-fmath",
+ "sm-geom-api",
  "sm-math",
  "sm-mesh",
  "sm-mesh-api",
@@ -2140,6 +2141,7 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sm-cadio",
  "sm-core",
  "sm-fmath",
  "sm-geom-api",

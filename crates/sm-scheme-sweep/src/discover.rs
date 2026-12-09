@@ -268,7 +268,12 @@ pub fn discover_column_sets(
                     }
                 }
                 _ => {
-                    return Err(no(format!("vertex {cur} needs exactly one linking edge, found {}", cands.len())));
+                    let hint = if cands.is_empty() {
+                        "; an imprinted line with an interior vertex is not supported (end the line at vertices of the source boundary)"
+                    } else {
+                        ""
+                    };
+                    return Err(no(format!("vertex {cur} needs exactly one linking edge, found {}{hint}", cands.len())));
                 }
             };
             let (e, next) = pick;

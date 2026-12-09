@@ -185,6 +185,10 @@ const IMPORTING: &[(&str, usize)] = &[
     ("quadric_cyl", 0),
     ("disconnected", 0),
     ("placed_z", 0),
+    // W5 INT-TOOLS-WIRE: sphere, cone and torus decks.
+    ("deck_o", 0),
+    ("nested", 0),
+    ("grammar", 0),
     ("ref_pin_h2", 0),
     ("ref_pin", 0),
     ("ref_mini3x3_h2", 590),

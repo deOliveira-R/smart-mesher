@@ -5,7 +5,8 @@
 //! |---|---|---|
 //! | `"curvature"` | `tol`, `h_max`; optional `angle`, `h_min`, `grade` (default 0.5, or `"off"`), `samples` | chord-height rule of the local radius |
 //! | `"point"` | `points: [[[x, y, z], h], ...]`, `grade`, `h_max` | `min(h_max, min_i h_i + grade \|p - x_i\|)` |
-//! | `"grade"` | `grade`, `of: {name, params}` | the inner `curvature` or `point` field with that `grade` |
+//! | `"thickness"` | the `curvature` ones plus `k` | `curvature` capped by `width / k` on thin faces, see [`crate::thickness`] |
+//! | `"grade"` | `grade`, `of: {name, params}` | the inner `curvature`, `point` or `thickness` field with that `grade` |
 //!
 //! **Curvature.** A chord of length `h` on a circle of radius `R` has sagitta `R - sqrt(R^2 -
 //! h^2 / 4)`; requiring it to be at most `tol` gives `h = 2 sqrt(tol (2R - tol))` (every size is
@@ -57,7 +58,7 @@ use crate::grade::Graded;
 /// the whole model). Bad parameters are [`SchemeError::BadParams`] naming the key.
 pub fn size_field_geo(view: &dyn TopologyView, targets: &[EntityId], spec: &SizingSpec) -> Result<Option<Box<dyn SizeField>>, SchemeError> {
     match spec {
-        SizingSpec::Function { name, params } if matches!(name.as_str(), "curvature" | "point" | "grade") => {
+        SizingSpec::Function { name, params } if matches!(name.as_str(), "curvature" | "point" | "thickness" | "grade") => {
             let bad = |reason: String| SchemeError::BadParams { scheme: SchemeName(format!("size_field:{name}")), reason };
             build(view, targets, name, &params.0).map(Some).map_err(bad)
         }
@@ -78,12 +79,13 @@ fn build(view: &dyn TopologyView, targets: &[EntityId], name: &str, p: &Value) -
     match name {
         "curvature" => Ok(curvature_field(view, targets, p)?),
         "point" => Ok(point_field(p)?),
+        "thickness" => crate::thickness::thickness_field(view, targets, p),
         _ => {
             let g = nonneg(p, "grade")?;
             let of = p.get("of").and_then(Value::as_object).ok_or("`of` must be {\"name\": ..., \"params\": {...}}")?;
             let inner = of.get("name").and_then(Value::as_str).ok_or("`of.name` must be a string")?;
-            if !matches!(inner, "curvature" | "point") {
-                return Err(format!("`of.name` must be `curvature` or `point`, got `{inner}`"));
+            if !matches!(inner, "curvature" | "point" | "thickness") {
+                return Err(format!("`of.name` must be `curvature`, `point` or `thickness`, got `{inner}`"));
             }
             let mut ip = of.get("params").cloned().unwrap_or_else(|| json!({}));
             let obj = ip.as_object_mut().ok_or("`of.params` must be an object")?;
@@ -162,7 +164,7 @@ impl Opts {
     }
 }
 
-fn curvature_field(view: &dyn TopologyView, targets: &[EntityId], p: &Value) -> Result<Box<dyn SizeField>, String> {
+pub(crate) fn curvature_field(view: &dyn TopologyView, targets: &[EntityId], p: &Value) -> Result<Box<dyn SizeField>, String> {
     let tol = pos(p, "tol")?;
     let h_max = pos(p, "h_max")?;
     let h_min = if p.get("h_min").is_some() { pos(p, "h_min")? } else { tol.min(h_max) * 1e-3 };
@@ -208,7 +210,7 @@ fn curvature_field(view: &dyn TopologyView, targets: &[EntityId], p: &Value) -> 
 }
 
 /// The live edges and faces of the region, sorted and deduplicated.
-fn gather(view: &dyn TopologyView, targets: &[EntityId]) -> (Vec<EntityId>, Vec<EntityId>) {
+pub(crate) fn gather(view: &dyn TopologyView, targets: &[EntityId]) -> (Vec<EntityId>, Vec<EntityId>) {
     let mut edges = Vec::new();
     let mut faces = Vec::new();
     if targets.is_empty() {

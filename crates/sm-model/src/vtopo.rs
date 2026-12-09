@@ -98,6 +98,11 @@ fn cut_owned(m: &Model, ov: &Overlay) -> BTreeSet<EntityId> {
     out
 }
 
+/// The one refusal (class `Invalid`, one wording) for an op that would touch a cell of a realized split.
+pub(crate) fn realized_split_refusal(what: &str, cell: EntityId) -> OpError {
+    OpError::Invalid(format!("{what}: {cell} belongs to a realized split; undo the split with model.unsplit_realized first"))
+}
+
 /// Refuses (typed, naming the cell) when any of `ids` belongs to a realized split.
 fn refuse_cut_cells(m: &Model, ov: &Overlay, ids: &[EntityId], what: &str) -> Result<(), OpError> {
     if ids.is_empty() {
@@ -105,9 +110,7 @@ fn refuse_cut_cells(m: &Model, ov: &Overlay, ids: &[EntityId], what: &str) -> Re
     }
     let owned = cut_owned(m, ov);
     match ids.iter().find(|i| owned.contains(i)) {
-        Some(c) => {
-            Err(OpError::Invalid(format!("{what}: {c} belongs to a realized split; undo the split with model.unsplit_realized first")))
-        }
+        Some(c) => Err(realized_split_refusal(what, *c)),
         None => Ok(()),
     }
 }
@@ -511,9 +514,7 @@ impl TypedOp for RemoveVirtual {
             |m, ov| {
                 if let Some(op) = ov.ops().iter().find(|o| found(o)) {
                     if matches!(op, VirtualOp::PartitionVolume { .. }) {
-                        return Err(OpError::Invalid(format!(
-                            "{id} belongs to a realized split (a volume partition); undo the split with model.unsplit_realized"
-                        )));
+                        return Err(realized_split_refusal("remove_virtual", id));
                     }
                     let mut ids: Vec<EntityId> = op.created().to_vec();
                     ids.push(id);

@@ -146,6 +146,23 @@ fn region_grammar_and_precedence() {
     conforms("grammar");
 }
 
+/// The decks of `openmc.examples` (W5 INT-MODELXML, `gen.py` `ex_*`), with OpenMC's answers.
+#[test]
+fn the_openmc_examples_agree_with_openmc() {
+    for name in [
+        "ex_pwr_pin_cell",
+        "ex_pwr_assembly",
+        "ex_slab_mg",
+        "ex_random_ray_pin_cell",
+        "ex_random_ray_lattice",
+        "ex_random_ray_three_region_cube",
+        "ex_random_ray_three_region_cube_with_detectors",
+        "ex_sphere_with_shielded_pocket",
+    ] {
+        conforms(name);
+    }
+}
+
 /// Import `name` with its `geometry.xml` edited by `edit` and count the oracle points where the
 /// imported material differs from what OpenMC recorded for the unedited deck.
 fn disagreements(name: &str, edit: impl FnOnce(&str) -> String) -> usize {

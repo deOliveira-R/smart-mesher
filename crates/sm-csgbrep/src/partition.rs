@@ -244,13 +244,43 @@ fn same_surface(a: &SurfaceDef, b: &SurfaceDef, tol: f64) -> bool {
             let (z, w) = (p.frame.z, q.frame.z);
             z.dot(w).abs() >= 1.0 - 1e-12 && (p.radius - q.radius).abs() <= tol && (q.frame.origin - p.frame.origin).cross(z).norm() <= tol
         }
+        (SurfaceDef::Sphere(p), SurfaceDef::Sphere(q)) => {
+            (p.radius - q.radius).abs() <= tol && (p.frame.origin - q.frame.origin).norm() <= tol
+        }
+        (SurfaceDef::Torus(p), SurfaceDef::Torus(q)) => {
+            p.frame.z.dot(q.frame.z).abs() >= 1.0 - 1e-12
+                && (p.major - q.major).abs() <= tol
+                && (p.minor - q.minor).abs() <= tol
+                && (p.frame.origin - q.frame.origin).norm() <= tol
+        }
+        (SurfaceDef::EllipticCylinder(p), SurfaceDef::EllipticCylinder(q)) => {
+            p.frame.z.dot(q.frame.z).abs() >= 1.0 - 1e-12
+                && p.frame.x.dot(q.frame.x).abs() >= 1.0 - 1e-12
+                && (p.a - q.a).abs() <= tol
+                && (p.b - q.b).abs() <= tol
+                && (q.frame.origin - p.frame.origin).cross(p.frame.z).norm() <= tol
+        }
+        (SurfaceDef::Cone(p), SurfaceDef::Cone(q)) => {
+            p.frame.z.dot(q.frame.z) >= 1.0 - 1e-12 && (p.half_angle - q.half_angle).abs() <= 1e-12 && (p.apex() - q.apex()).norm() <= tol
+        }
+        (SurfaceDef::EllipticCone(p), SurfaceDef::EllipticCone(q)) => {
+            p.frame.z.dot(q.frame.z) >= 1.0 - 1e-12
+                && p.frame.x.dot(q.frame.x).abs() >= 1.0 - 1e-12
+                && (p.a - q.a).abs() <= 1e-12
+                && (p.b - q.b).abs() <= 1e-12
+                && (p.apex() - q.apex()).norm() <= tol
+        }
         _ => false,
     }
 }
 
-/// Seam reference turn (radians) of a cylinder cut tool. With the default frame, the kernel fails
-/// on some concentric cuts of a pin (the W4-REGIONS-CUT finding); the same surface with its x
-/// reference turned avoids it. The surface is unchanged.
+/// Seam reference turn (radians) of a cylinder cut tool. It only places the seam of the tool
+/// (the surface is unchanged). It first avoided a kernel failure on concentric cuts of a pin
+/// (W4-REGIONS-CUT); measured in W5: with the turn at 0 `the_real_pwr_gap_imports` passes, so it is
+/// no longer needed there. It stays
+/// because removing it would move the canonical hash of every cylinder import. A cylinder cut
+/// whose seam crosses a contractible loop depends on this frame (W5 INT-CYL-PATCH). Spheres,
+/// tori, cones and elliptic cylinders are cut in their canonical frame, unturned.
 const SEAM_TURN: f64 = 1.0;
 
 /// The kernel tool for a placed surface: planes as they are, cylinders with the seam turned.
@@ -694,6 +724,11 @@ fn signs_at(placed: &Placed, e: &Expr, p: [f64; 3], tol: f64) -> Signs {
                 let r = [d[0] - t * z.x, d[1] - t * z.y, d[2] - t * z.z];
                 (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt() - c.radius
             }
+            // Distance to a sphere; other curved kinds are left undecided here.
+            SurfaceDef::Sphere(sp) => {
+                let d = [p[0] - sp.frame.origin.x, p[1] - sp.frame.origin.y, p[2] - sp.frame.origin.z];
+                (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - sp.radius
+            }
             _ => continue,
         };
         if v.abs() > tol {
@@ -703,8 +738,8 @@ fn signs_at(placed: &Placed, e: &Expr, p: [f64; 3], tol: f64) -> Signs {
     signs
 }
 
-/// True when the point `p` is in the region `e` (every surface it uses must be a plane or a
-/// cylinder; on a surface counts as the negative side).
+/// True when the point `p` is in the region `e` (every surface it uses must be a plane, a cylinder
+/// or a sphere; on a surface counts as the negative side).
 pub(crate) fn contains(placed: &Placed, e: &Expr, p: [f64; 3]) -> bool {
     eval(e, &signs_at(placed, e, p, -1.0)) == Tri::T
 }

@@ -170,7 +170,11 @@ fn a_brick_plus_a_stray_face_gives_one_brick_and_one_failure() {
     );
     let m = read_step(&b, &repair_opts()).expect("read");
     assert_eq!(m.solids.len(), 1);
-    assert_eq!((repaired(&m), failed(&m)), (1, 1));
+    // The stray face is the brick's own top: it is sewn in (4 pairs, distance 0), not replaced by
+    // a cap, so only the promotion to a solid is noted and nothing fails. (Before W5 INT-STEP-SEW:
+    // `(1, 1)`, a cap plus a failed stray sheet.)
+    assert_eq!((repaired(&m), failed(&m)), (1, 0));
+    assert_eq!(m.notes.iter().filter(|n| n.code == NoteCode::Sewn).count(), 4);
     check_brick(&m);
 }
 
@@ -197,6 +201,7 @@ fn the_op_refuses_without_repair_and_imports_with_it() {
         check: None,
         attributes: None,
         repair: None,
+        sew_tol: None,
     };
     let e = format!("{:?}", run(&mut s, &op).expect_err("open shell"));
     assert!(e.contains("step.open_shell"), "{e}");
@@ -261,10 +266,25 @@ fn displaced_top(dz: f64) -> Vec<u8> {
 fn a_displaced_face_in_another_sheet_is_named_in_the_cap_note() {
     let m = read_step(&displaced_top(5e-5), &repair_opts()).expect("read");
     assert_eq!(m.solids.len(), 1);
-    assert_eq!((repaired(&m), failed(&m)), (1, 1));
-    let n = m.notes.iter().find(|n| n.code == NoteCode::Repaired).expect("note");
+    // Sewn: the top moves to the midpoint, z = 4 + 2.5e-5 (before W5 INT-STEP-SEW: capped at
+    // z = 4 with a note naming #507, `(repaired, failed) == (1, 1)`).
+    assert_eq!((repaired(&m), failed(&m)), (1, 0));
+    let sewn: Vec<_> = m.notes.iter().filter(|n| n.code == NoteCode::Sewn).collect();
+    assert_eq!(sewn.len(), 4);
+    assert!(sewn.iter().all(|n| n.message.contains("distance 5.000000e-5")), "{:?}", sewn[0].message);
+    let (h, _) = import_into(cell_complex, &m);
+    let view: &dyn TopologyView = &*h;
+    assert!(issues(view).is_empty(), "{:?}", issues(view));
+    let vols = view.cells(Dim::Volume);
+    assert_eq!(vols.len(), 1);
+    assert!(rel(volume(view, vols[0]), 6.0 * (4.0 + 2.5e-5)) < 1e-12);
+    assert!(rel(total_area(view), 2.0 * 6.0 + 10.0 * (4.0 + 2.5e-5)) < 1e-12);
+    // Under the cap path (an explicit sew_tol below the offset) the old result stands.
+    let capped = read_step(&displaced_top(5e-5), &ReadOptions { sew_tol: Some(1e-5), ..repair_opts() }).expect("read");
+    assert_eq!((repaired(&capped), failed(&capped)), (1, 1));
+    let n = capped.notes.iter().find(|n| n.code == NoteCode::Repaired).expect("note");
     assert!(n.message.contains("#507") && n.message.contains("5.000e-5") && !n.message.contains("a face was missing"), "{}", n.message);
-    check_brick(&m);
+    check_brick(&capped);
     // A face far off (10% of the extent) is not claimed as the displaced one.
     let far = read_step(&displaced_top(0.5), &repair_opts()).expect("read");
     let n = far.notes.iter().find(|n| n.code == NoteCode::Repaired).expect("note");
@@ -295,6 +315,7 @@ fn an_undecodable_sheet_has_its_own_code_not_open_shell() {
         check: None,
         attributes: None,
         repair: Some(RepairMode::Tolerant),
+        sew_tol: None,
     };
     let e = format!("{:?}", run(&mut s, &op).expect_err("nothing imports"));
     assert!(e.contains("step.sheet_undecoded") && !e.contains("step.open_shell"), "{e}");

@@ -290,6 +290,10 @@ digest-less `FROM`). `docker-check` passes each pin the Dockerfile declares as a
   versions hash, MOAB version) is read after the build and stored per competitor tracker in the result's
   `images` map (`image_digest` keeps the first image id). It is not in `result_hash`, and files without
   `images` still load. `docker-check` prints it per image together with the driver's `--version` line.
+* **Tags (W5 H5-RTBENCH).** `docker-check` builds under the private tag `smrt-bench-check/<key>:<conda platform>` and never
+  builds over or `docker tag`s the shared `smrt-bench-dagmc-moab` / `smrt-bench-dagmc-dd` names; `run` and `docker-lock` read the
+  private tag when it exists, else the shared name. Image ids are recorded in the result files only. A failed build reports the
+  last two error lines (else the last two lines) of its stderr. Under the SMOKE banner `report` prints no verdict cell.
 * **VM block.** On macOS the container is in Docker Desktop's Linux VM. `bench-env.json` gets a
   `docker` block (`NCPU`, `MemTotal`, kernel, server version, OS, the container's own CPU line) and
   `report` prints it under the banner. `run` passes `--cpus` = the largest requested thread count and

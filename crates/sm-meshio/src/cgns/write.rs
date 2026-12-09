@@ -88,6 +88,13 @@ fn name_attrs(g: &mut Group, name: &str, label: &str, ty: &str) {
     g.put_attr(Attr::i32s("flags", &[1]));
 }
 
+/// A new child group for a set, BC, section or family node. The unique-name allocator must
+/// keep these off every fixed node of the parent; a clash would silently merge two nodes.
+fn fresh_group<'a>(parent: &'a mut Group, name: &str) -> &'a mut Group {
+    debug_assert!(!parent.children.contains_key(name), "CGNS node '{name}' already exists in its parent");
+    parent.tracked_group(name)
+}
+
 /// A node with data: `ty` is the CGNS type tag (`I4`, `I8`, `R4`, `R8`, `C1`).
 fn leaf<'a>(parent: &'a mut Group, name: &str, label: &str, ty: &str, data: Dataset) -> &'a mut Group {
     let g = parent.tracked_group(name);
@@ -143,7 +150,7 @@ struct Section<'a> {
 }
 
 fn put_section(zone: &mut Group, w: Width, s: Section) {
-    let g = zone.tracked_group(s.name);
+    let g = fresh_group(zone, s.name);
     name_attrs(g, s.name, "Elements_t", "I4");
     g.put_dataset(" data", Dataset::i32s(vec![2], &[s.etype, 0]));
     index_leaf(g, w, "ElementRange", "IndexRange_t", vec![2], &[s.first, s.last]);
@@ -566,7 +573,7 @@ pub fn write_cgns<W: Write>(mesh: &dyn MeshRead, opts: &CgnsOptions, out: &mut W
     {
         let zbc = empty(zone, "ZoneBC", "ZoneBC_t");
         for (pi, name) in bc_names.iter().enumerate() {
-            let g = zbc.tracked_group(name);
+            let g = fresh_group(zbc, name);
             name_attrs(g, name, "BC_t", "C1");
             g.put_dataset(" data", Dataset::raw(Dtype::U8, vec![15], b"FamilySpecified".to_vec()));
             index_leaf(g, w, "PointList", "IndexArray_t", vec![bc_ids[pi].len() as u64, 1], &bc_ids[pi]);
@@ -575,7 +582,7 @@ pub fn write_cgns<W: Write>(mesh: &dyn MeshRead, opts: &CgnsOptions, out: &mut W
         }
     }
     for (z, name) in blocks.iter().enumerate() {
-        let g = zone.tracked_group(name);
+        let g = fresh_group(zone, name);
         name_attrs(g, name, "ZoneSubRegion_t", "I4");
         g.put_dataset(" data", Dataset::i32s(vec![1], &[3]));
         text(g, "GridLocation", "GridLocation_t", "CellCenter");
@@ -583,11 +590,13 @@ pub fn write_cgns<W: Write>(mesh: &dyn MeshRead, opts: &CgnsOptions, out: &mut W
         text(g, "FamilyName", "FamilyName_t", name);
     }
     for (pi, name) in bc_names.iter().enumerate() {
-        let fam = empty(base, name, "Family_t");
+        let fam = fresh_group(base, name);
+        name_attrs(fam, name, "Family_t", "MT");
         text(fam, "FamilyBC", "FamilyBC_t", bc_types[pi].word());
     }
     for name in &blocks {
-        empty(base, name, "Family_t");
+        let fam = fresh_group(base, name);
+        name_attrs(fam, name, "Family_t", "MT");
     }
 
     let bytes = write_file(tree)?;

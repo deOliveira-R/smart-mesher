@@ -1,0 +1,293 @@
+//! The opt-in `thickness` size field against closed forms (annulus, rectangle, brick).
+use std::f64::consts::TAU;
+
+use serde_json::json;
+use sm_core::{EntityId, Point3, Vector3};
+use sm_geom_api::{Circle, CurveDef, Frame, Interval, Line, Plane, SurfaceDef};
+use sm_scheme_api::{Params, SchemeError, SizeField, SizingSpec};
+use sm_sizing::{face_width, size_field_geo};
+use sm_topo_api::fixtures::{FixtureError, brick, cylinder, with_op};
+use sm_topo_api::{CellComplex, CoedgeSpec, CurveCarrier, OpId, Sense, SurfaceCarrier, TopologyEdit};
+
+const R_IN: f64 = 0.4;
+const R_OUT: f64 = 0.418;
+
+fn func(name: &str, params: serde_json::Value) -> SizingSpec {
+    SizingSpec::Function { name: name.into(), params: Params(params) }
+}
+
+fn geo(topo: &CellComplex, targets: &[EntityId], spec: &SizingSpec) -> Box<dyn SizeField> {
+    size_field_geo(topo, targets, spec).expect("field").expect("some")
+}
+
+/// A planar annulus sheet in z = 0 between `r_in` and `r_out` (one face, two circle edges).
+fn annulus(r_in: f64, r_out: f64) -> (CellComplex, EntityId) {
+    let mut topo = CellComplex::new();
+    let f = with_op(&mut topo, OpId(1), |t| -> Result<EntityId, FixtureError> {
+        let frame = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0))?;
+        let mut ring = |r: f64| -> Result<EntityId, FixtureError> {
+            let v = t.make_vertex(Point3::new(r, 0.0, 0.0))?;
+            let curve = t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(frame, r)?))?;
+            Ok(t.make_edge(v, v, Some(CurveCarrier { curve, range: Interval::new(0.0, TAU), sense: Sense::Forward }))?)
+        };
+        let (eo, ei) = (ring(r_out)?, ring(r_in)?);
+        let s = t.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame }))?;
+        Ok(t.make_face(
+            &[&[CoedgeSpec { edge: eo, sense: Sense::Forward }], &[CoedgeSpec { edge: ei, sense: Sense::Reversed }]],
+            Some(SurfaceCarrier { surface: s, sense: Sense::Forward }),
+        )?)
+    })
+    .expect("annulus");
+    (topo, f)
+}
+
+fn at_r(r: f64, a: f64, z: f64) -> Point3 {
+    Point3::new(r * a.cos(), r * a.sin(), z)
+}
+
+#[test]
+fn annulus_width_is_the_radial_gap_to_1e_12() {
+    let (topo, f) = annulus(R_IN, R_OUT);
+    let w = face_width(&topo, f).expect("width");
+    assert!((w - (R_OUT - R_IN)).abs() < 1e-12, "{w}");
+    for (a, b) in [(1.0, 1.5), (0.02, 3.0)] {
+        let (t, f) = annulus(a, b);
+        assert!((face_width(&t, f).expect("width") - (b - a)).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn rectangle_width_is_the_short_side() {
+    let (w, l, h) = (0.2, 3.0, 5.0);
+    let mut topo = CellComplex::new();
+    let b = with_op(&mut topo, OpId(1), |t| brick(t, Point3::new(1.0, -2.0, 0.5), [w, l, h])).expect("brick");
+    // Faces -x, +x (l x h), -y, +y (w x h), -z, +z (w x l).
+    let want = [l.min(h), l.min(h), w.min(h), w.min(h), w.min(l), w.min(l)];
+    for (f, want) in b.faces.iter().zip(want) {
+        let got = face_width(&topo, *f).expect("width");
+        assert!((got - want).abs() < 1e-12, "{got} vs {want}");
+    }
+}
+
+#[test]
+fn field_on_the_annulus_is_the_cap_and_grades_away() {
+    let (topo, f) = annulus(R_IN, R_OUT);
+    let w = R_OUT - R_IN;
+    let (tol, h_max, g) = (0.01, 0.5, 0.5);
+    for k in [0.5, 1.0, 2.0, 4.0] {
+        let cap = w / k;
+        let spec = func("thickness", json!({ "tol": tol, "h_max": h_max, "k": k, "grade": g }));
+        let fld = geo(&topo, &[f], &spec);
+        let curv = geo(&topo, &[f], &func("curvature", json!({ "tol": tol, "h_max": h_max, "grade": g })));
+        for i in 0..40 {
+            let a = 0.37 * f64::from(i);
+            for r in [R_IN + 1e-3, 0.409, R_OUT - 1e-3] {
+                let p = at_r(r, a, 0.0);
+                let h = fld.size(p);
+                assert!(h <= cap + 1e-12 && h >= cap - 1e-12, "k={k} r={r}: {h} vs cap {cap}");
+                assert!(h <= curv.size(p) + 1e-15);
+            }
+            // On the rims themselves: the 256-segment polyline is inscribed, so the circle lies
+            // outside it by at most the sagitta r (1 - cos(pi / 256)) < 3.2e-5.
+            for r in [R_IN, R_OUT] {
+                let h = fld.size(at_r(r, a, 0.0));
+                assert!(h >= cap - 1e-12 && h <= cap + g * 3.2e-5, "k={k} r={r}: {h} vs cap {cap}");
+            }
+            // Above the face: cap + g d.
+            for d in [0.01, 0.1] {
+                let h = fld.size(at_r(0.409, a, d));
+                assert!((h - (cap + g * d).min(h_max)).abs() < 1e-12, "k={k} d={d}: {h}");
+            }
+            // In the hole (the fuel disc side): graded from the inner rim, not capped.
+            let h = fld.size(at_r(0.2, a, 0.0));
+            assert!((h - (cap + g * (R_IN - 0.2)).min(h_max)).abs() < 1e-4, "k={k}: {h}");
+            // Far away: the curvature field (h_max).
+            assert_eq!(fld.size(at_r(5.0, a, 0.0)), h_max);
+        }
+    }
+}
+
+#[test]
+fn thin_brick_faces_are_capped_and_wide_ones_are_not() {
+    let mut topo = CellComplex::new();
+    let b = with_op(&mut topo, OpId(1), |t| brick(t, Point3::new(0.0, 0.0, 0.0), [0.2, 3.0, 5.0])).expect("brick");
+    let (h_max, k) = (1.0, 2.0);
+    let spec = func("thickness", json!({ "tol": 0.01, "h_max": h_max, "k": k }));
+    let fld = geo(&topo, &[], &spec);
+    // On the -z face (0.2 x 3): width 0.2, cap 0.1.
+    for p in [Point3::new(0.1, 1.5, 0.0), Point3::new(0.05, 0.3, 0.0), Point3::new(0.19, 2.9, 0.0)] {
+        assert!(fld.size(p) <= 0.2 / k + 1e-12, "{}", fld.size(p));
+    }
+    // The +x face (3 x 5): cap 1.5 >= h_max, so it adds nothing; targeting it alone gives the
+    // curvature field.
+    let curv = geo(&topo, &[], &func("curvature", json!({ "tol": 0.01, "h_max": h_max })));
+    let only = geo(&topo, &[b.faces[1]], &spec);
+    for p in [Point3::new(0.2, 1.5, 2.5), Point3::new(0.2, 0.1, 0.1), Point3::new(0.3, 1.5, 2.5)] {
+        assert_eq!(only.size(p), curv.size(p));
+    }
+}
+
+#[test]
+fn wide_faces_give_the_curvature_field_everywhere() {
+    let mut topo = CellComplex::new();
+    with_op(&mut topo, OpId(1), |t| brick(t, Point3::new(0.0, 0.0, 0.0), [3.0, 3.0, 3.0])).expect("brick");
+    let (h_max, k) = (1.0, 1.0);
+    let t = geo(&topo, &[], &func("thickness", json!({ "tol": 0.01, "h_max": h_max, "k": k })));
+    let c = geo(&topo, &[], &func("curvature", json!({ "tol": 0.01, "h_max": h_max })));
+    for p in [Point3::new(0.0, 0.0, 0.0), Point3::new(1.5, 1.5, 3.0), Point3::new(2.0, 0.5, 1.0), Point3::new(-1.0, 4.0, 2.0)] {
+        assert_eq!(t.size(p), c.size(p));
+    }
+}
+
+#[test]
+fn grade_wrapper_accepts_thickness_and_off_is_refused() {
+    let (topo, f) = annulus(R_IN, R_OUT);
+    let inner = json!({ "tol": 0.01, "h_max": 0.5, "k": 1.0 });
+    let wrapped = geo(&topo, &[f], &func("grade", json!({ "grade": 0.25, "of": { "name": "thickness", "params": inner } })));
+    let direct = geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": 1.0, "grade": 0.25 })));
+    for p in [at_r(0.409, 0.3, 0.0), at_r(0.409, 1.0, 0.05), at_r(0.1, 2.0, 0.0)] {
+        assert_eq!(wrapped.size(p), direct.size(p));
+    }
+    let off = size_field_geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "grade": "off" })));
+    assert!(matches!(off, Err(SchemeError::BadParams { .. })));
+    let bad_k = size_field_geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": -1.0 })));
+    assert!(matches!(bad_k, Err(SchemeError::BadParams { .. })));
+}
+
+#[test]
+fn thickness_is_deterministic() {
+    let (topo, f) = annulus(R_IN, R_OUT);
+    let spec = func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": 2.0 }));
+    let pts: Vec<Point3> = (0..200).map(|i| at_r(0.3 + 0.001 * f64::from(i), 0.1 * f64::from(i), 0.002 * f64::from(i % 7))).collect();
+    let hash = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
+        pool.install(|| {
+            let fld = geo(&topo, &[f], &spec);
+            pts.iter().fold(0_u64, |h, p| h.rotate_left(7) ^ fld.size(*p).to_bits())
+        })
+    };
+    assert_eq!(hash(1), hash(4));
+    assert_eq!(hash(1), hash(1));
+}
+
+/// A thin non-planar face (the lateral face of a flat cylinder, width = its height): the cap is
+/// imposed on the sampled edge points and grades away from them (the documented non-planar rule).
+#[test]
+fn thin_cylinder_wall_is_capped_on_its_circles() {
+    let (r, h, k, g) = (1.0, 0.05, 1.0, 0.5);
+    let mut topo = CellComplex::new();
+    let ids = with_op(&mut topo, OpId(1), |t| cylinder(t, r, h)).expect("cylinder");
+    let lateral = ids.faces[2];
+    let w = face_width(&topo, lateral).expect("width");
+    assert!((w - h).abs() < 1e-12, "{w}");
+    // The two disc faces have one edge each: no width.
+    assert!(face_width(&topo, ids.faces[0]).is_none() && face_width(&topo, ids.faces[1]).is_none());
+    let (tol, h_max) = (0.01, 0.5);
+    let spec = func("thickness", json!({ "tol": tol, "h_max": h_max, "k": k, "grade": g }));
+    let fld = geo(&topo, &[lateral], &spec);
+    let curv = geo(&topo, &[lateral], &func("curvature", json!({ "tol": tol, "h_max": h_max, "grade": g })));
+    let cap = h / k;
+    // ceil(2 pi r / cap) = 126 samples per circle, uniform in the angle.
+    let n = (TAU * r / cap).ceil() as usize;
+    let step = TAU / n as f64;
+    for i in 0..n {
+        for z in [0.0, h] {
+            let a = step * i as f64;
+            let at = fld.size(at_r(r, a, z));
+            assert!(at <= cap + 1e-12, "i={i} z={z}: {at}");
+            // Half-way between two samples: at most cap + g * (half the chord).
+            let mid = fld.size(at_r(r, a + 0.5 * step, z));
+            assert!(mid <= cap + g * r * 0.5 * step + 1e-9, "i={i} z={z}: {mid}");
+            assert!(mid <= curv.size(at_r(r, a + 0.5 * step, z)) + 1e-15);
+        }
+    }
+    // Half way up the wall: graded from the circles, h / 2 away.
+    let mid = fld.size(at_r(r, 0.3, 0.5 * h));
+    assert!((mid - (cap + g * 0.5 * h)).abs() < 1e-3, "{mid}");
+}
+
+/// A planar polygon sheet in z = 0 with straight edges through `pts` (counter-clockwise).
+fn polygon(pts: &[(f64, f64)]) -> (CellComplex, EntityId) {
+    let mut topo = CellComplex::new();
+    let f = with_op(&mut topo, OpId(1), |t| -> Result<EntityId, FixtureError> {
+        let at = |i: usize| Point3::new(pts[i % pts.len()].0, pts[i % pts.len()].1, 0.0);
+        let vs: Vec<EntityId> = (0..pts.len()).map(|i| t.make_vertex(at(i))).collect::<Result<_, _>>()?;
+        let mut cs = Vec::new();
+        for i in 0..pts.len() {
+            let d = at(i + 1) - at(i);
+            let curve = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(at(i), d)?))?;
+            let range = Interval::new(0.0, d.norm());
+            let e = t.make_edge(vs[i], vs[(i + 1) % pts.len()], Some(CurveCarrier { curve, range, sense: Sense::Forward }))?;
+            cs.push(CoedgeSpec { edge: e, sense: Sense::Forward });
+        }
+        let s = t.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame: Frame::from_z(at(0), Vector3::new(0.0, 0.0, 1.0))? }))?;
+        Ok(t.make_face(&[&cs], Some(SurfaceCarrier { surface: s, sense: Sense::Forward }))?)
+    })
+    .expect("polygon");
+    (topo, f)
+}
+
+#[test]
+fn chamfered_square_keeps_its_width_and_the_curvature_field() {
+    for eps in [1e-1, 1e-2, 1e-3] {
+        // 3 x 3 with a 45-degree chamfer of leg eps at the (0, 0) corner.
+        let pts = [(eps, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0), (0.0, eps)];
+        let (topo, f) = polygon(&pts);
+        let w = face_width(&topo, f).expect("width");
+        // Opposite sides are 3 apart (3 - eps at worst from the shortened ones): never O(eps).
+        assert!(w > 3.0 - eps - 1e-9 && w <= 3.0 + 1e-9, "eps={eps}: {w}");
+        let t = geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": 0.25 })));
+        let c = geo(&topo, &[f], &func("curvature", json!({ "tol": 0.01, "h_max": 0.5 })));
+        for q in [Point3::new(1.5, 1.5, 0.0), Point3::new(0.5, 2.0, 0.0), Point3::new(eps, eps, 0.0)] {
+            assert_eq!(t.size(q), c.size(q), "eps={eps} at {q:?}");
+        }
+    }
+}
+
+#[test]
+fn regular_polygons_are_as_wide_as_their_apothems() {
+    // Circumradius 1, n even: opposite sides are 2 cos(pi / n) apart; no other pair undercuts it.
+    for n in [8_usize, 32] {
+        let pts: Vec<(f64, f64)> = (0..n).map(|i| ((TAU * i as f64 / n as f64).cos(), (TAU * i as f64 / n as f64).sin())).collect();
+        let (topo, f) = polygon(&pts);
+        let w = face_width(&topo, f).expect("width");
+        let want = 2.0 * (std::f64::consts::PI / n as f64).cos();
+        assert!((w - want).abs() < 1e-9, "n={n}: {w} vs {want}");
+        let t = geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": 0.25 })));
+        let c = geo(&topo, &[f], &func("curvature", json!({ "tol": 0.01, "h_max": 0.5 })));
+        let o = Point3::new(0.0, 0.0, 0.0);
+        assert_eq!(t.size(o), c.size(o));
+    }
+}
+
+fn assert_wide_and_curvature(pts: &[(f64, f64)], probe: Point3, name: &str) {
+    let (topo, f) = polygon(pts);
+    let w = face_width(&topo, f).expect("width");
+    assert!(w >= 1.0 - 1e-4 - 1e-9, "{name}: {w}");
+    let t = geo(&topo, &[f], &func("thickness", json!({ "tol": 0.01, "h_max": 0.5, "k": 0.25 })));
+    let c = geo(&topo, &[f], &func("curvature", json!({ "tol": 0.01, "h_max": 0.5 })));
+    assert_eq!(t.size(probe), c.size(probe), "{name}");
+}
+
+#[test]
+fn corner_notch_does_not_make_a_wide_square_thin() {
+    // 1 x 1 square with a 1e-4 square notch at the (0, 0) corner: the notch edges end exactly
+    // on the opposite sides' end points, which must not count as feet.
+    let e = 1e-4;
+    let pts = [(e, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, e), (e, e)];
+    assert_wide_and_curvature(&pts, Point3::new(0.5, 0.5, 0.0), "notch");
+}
+
+#[test]
+fn l_shaped_step_side_keeps_its_width() {
+    // L-shape whose short step edge (length 1e-4) sits at a reflex corner.
+    let pts = [(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (1e-4, 2.0), (1e-4, 1.0), (0.0, 1.0)];
+    assert_wide_and_curvature(&pts, Point3::new(0.6, 0.5, 0.0), "L");
+}
+
+#[test]
+fn genuine_sliver_keeps_its_width() {
+    let (topo, f) = polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1e-4), (0.0, 1e-4)]);
+    let w = face_width(&topo, f).expect("width");
+    assert!((w - 1e-4).abs() < 1e-12, "{w}");
+}

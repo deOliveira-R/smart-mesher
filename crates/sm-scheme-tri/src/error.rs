@@ -73,6 +73,16 @@ pub enum TriError {
     /// The face needs a feature this scheme does not implement.
     #[error("unsupported: {0}")]
     Unsupported(String),
+    /// Every boundary node of the face coincides: the closed boundary edges have too few intervals.
+    #[error(
+        "face {face}: all {nodes} boundary nodes coincide (closed edges with one interval each); give the face's edges at least 3 intervals each or mesh with a size no larger than a third of the smallest circumference"
+    )]
+    BoundaryTooCoarse {
+        /// The face.
+        face: sm_core::EntityId,
+        /// Boundary nodes counted.
+        nodes: usize,
+    },
     /// The input is geometrically degenerate (collinear points, zero-area face, repeated key).
     #[error("degenerate input: {0}")]
     Degenerate(String),
@@ -83,7 +93,9 @@ impl TriError {
     pub fn kind(&self) -> FailureKind {
         match self {
             TriError::Unsupported(_) => FailureKind::Unsupported,
-            TriError::Quality { .. } | TriError::TooManyPoints { .. } | TriError::Stuck { .. } => FailureKind::Quality,
+            TriError::Quality { .. } | TriError::BoundaryTooCoarse { .. } | TriError::TooManyPoints { .. } | TriError::Stuck { .. } => {
+                FailureKind::Quality
+            }
             _ => FailureKind::Geometry,
         }
     }

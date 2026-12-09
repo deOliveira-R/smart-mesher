@@ -29,6 +29,7 @@ mod mesh_ops;
 mod plan_query;
 mod polyscheme;
 mod volfit;
+mod voltet;
 
 pub use auto::{
     AutoInput, AutoLists, AutoStrategy, DEFAULT_STRATEGY, DefaultStrategy, HEX_ONLY_STRATEGY, MeshAuto, MeshAutoStrategiesQuery,
@@ -47,7 +48,8 @@ pub use plan_query::{
     PlanStatus, WhyKind, explain_plan,
 };
 pub use polyscheme::POLYHEDRON;
-pub use volfit::MeshPreserveVolume;
+pub use volfit::{MeshPreserveVolume, PreserveMethod};
+pub use voltet::{RadialReport, RadialShellReport, radial_report};
 
 use sm_op_api::{Plugin, Registry, RegistryError};
 

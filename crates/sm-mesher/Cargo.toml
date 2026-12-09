@@ -21,6 +21,7 @@ sm-scheme-api = { path = "../sm-scheme-api", features = ["schemars"] }
 sm-op-api = { path = "../sm-op-api" }
 sm-decomp = { path = "../sm-decomp" }
 sm-poly = { path = "../sm-poly" }
+sm-geom-api = { path = "../sm-geom-api" }
 sm-layer-api = { path = "../sm-layer-api" }
 rayon = "1"
 serde = { version = "1", features = ["derive"] }
@@ -36,7 +37,6 @@ sm-scheme-pave = { path = "../sm-scheme-pave" }
 sm-scheme-map = { path = "../sm-scheme-map" }
 sm-scheme-submap = { path = "../sm-scheme-submap" }
 sm-quality = { path = "../sm-quality" }
-sm-geom-api = { path = "../sm-geom-api" }
 sm-scheme-tet = { path = "../sm-scheme-tet" }
 sm-server = { path = "../sm-server" }
 sm-protocol = { path = "../sm-protocol" }

@@ -77,7 +77,7 @@ impl Default for ImportOptions {
 /// A non-fatal finding of an import. A clean import has none (ruling C9).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Warning {
-    /// Stable code: `import.gap`, `import.unbounded`, `import.reflective_curved`.
+    /// Stable code: `import.gap`, `import.unbounded`, `import.reflective_curved`, `import.ignored`.
     pub code: &'static str,
     /// Human text.
     pub message: String,
@@ -173,6 +173,14 @@ impl ImportedCsg {
         let mut rules = Vec::new();
         let mut flagged = Vec::new();
         let mut warnings = Vec::new();
+        // Reader notes that are warnings (a `model.xml`'s ignored children), not dropped data.
+        let mut dropped = Vec::new();
+        for d in &ir.dropped {
+            match d.strip_prefix(crate::openmc::IGNORED_PREFIX) {
+                Some(msg) => warnings.push(Warning { code: "import.ignored", message: msg.to_owned(), point: None }),
+                None => dropped.push(d.clone()),
+            }
+        }
         for (i, f) in flags.iter().enumerate() {
             let def = match f {
                 BoundaryFlag::None => continue,
@@ -202,7 +210,7 @@ impl ImportedCsg {
             bounds: opts.bounds,
             complement: ComplementPolicy::Outside,
             flagged,
-            report: ImportReport { warnings, dropped: ir.dropped.clone(), checked: None },
+            report: ImportReport { warnings, dropped, checked: None },
             hex: ir.hex_section_hash(),
         })
     }

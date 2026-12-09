@@ -455,9 +455,9 @@ fn format_of(path: &Path) -> Result<ExportFormat, SessionError> {
 
 fn parse_format(s: &str) -> Result<ExportFormat, SessionError> {
     ExportFormat::from_name(s).ok_or_else(|| {
-        SessionError::bad_request(format!(
-            "unknown export format `{s}` (expected `smsh`, `vtu`, `exodus`, `openfoam`, `dagmc`, `gmsh`, `smrt`, `fluent`, `cgns` or `abaqus`)"
-        ))
+        let names: Vec<String> = ExportFormat::ALL.iter().map(|f| format!("`{}`", f.name())).collect();
+        let (last, rest) = names.split_last().expect("ALL is not empty");
+        SessionError::bad_request(format!("unknown export format `{s}` (expected {} or {last})", rest.join(", ")))
     })
 }
 
@@ -472,14 +472,16 @@ fn format_name(f: ExportFormat) -> &'static str {
     f.name()
 }
 
-/// Whether `format` is named in the protocol (`fluent`, `cgns`, `abaqus`) but this server has no
-/// exporter for it yet. An exporter that adds its arm to `mesh_export::handles` clears this.
+/// Whether `format` is one of the three that were once named in the protocol before their
+/// exporters existed (`fluent`, `cgns`, `abaqus`) and has no exporter. All three are written now
+/// (`mesh_export::handles`), so this is false for each; the refusal that remains is
+/// `mesh_export::write`'s, for `smsh`, `vtu`, `exodus`, `openfoam`.
 fn awaiting_exporter(f: ExportFormat) -> bool {
     matches!(f, ExportFormat::Fluent | ExportFormat::Cgns | ExportFormat::Abaqus) && !mesh_export::handles(f)
 }
 
-/// The refusal for a format that is in the protocol but has no exporter yet (`fluent`, `cgns`,
-/// `abaqus`): code `format-not-implemented`, never a fallback to another format.
+/// The refusal for a format that is in the protocol but has no exporter: code
+/// `format-not-implemented`, never a fallback to another format.
 fn not_implemented(f: ExportFormat) -> SessionError {
     SessionError::new("format-not-implemented", format!("export format `{}` is not implemented yet", format_name(f)))
 }
@@ -649,6 +651,19 @@ mod tests {
         fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
             Err(serde::ser::Error::custom("boom"))
         }
+    }
+
+    #[test]
+    fn no_format_awaits_an_exporter_and_the_unknown_format_text_lists_all() {
+        for f in [ExportFormat::Fluent, ExportFormat::Cgns, ExportFormat::Abaqus] {
+            assert!(!awaiting_exporter(f), "{f:?}");
+        }
+        let e = parse_format("nope").expect_err("unknown");
+        assert!(
+            e.message.ends_with("(expected `smsh`, `vtu`, `exodus`, `openfoam`, `dagmc`, `gmsh`, `smrt`, `fluent`, `cgns` or `abaqus`)"),
+            "{}",
+            e.message
+        );
     }
 
     #[test]

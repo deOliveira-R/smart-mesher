@@ -637,3 +637,16 @@ n=2: 4 pyramids, 127 tets, min SJ pyramid 0.915, tet 0.450; n=3: 9 / 337 /
 Pyramid volume equals `s^2 h / 3` to 1e-12; total volume 2 to 1e-12.
 
 Not here: the exporter rows (Gmsh, VTU, OpenFOAM, Exodus) and B6 live in other crates.
+
+## Delaunay restoration (W5-TR-CONFORM-A, opt-in)
+
+`TetOptions::restore_delaunay` / scheme param `delaunay: "restore"`. After the last node move
+(stage 6, including the last S4 pass) the interior faces are flipped to a fixed point
+(`delaunay_flips`, at most 24 rounds, each with its own work budget). If non-Delaunay faces
+remain, the Delaunay of the final node set is built (stage-1 kernel, same SoS ids) and kept only
+if every input triangle is one of its faces, it classifies, and it has no flat tet. If the
+restored mesh has a smaller minimum mean ratio than before and that is below
+`floor_mean_ratio`, the pre-restore mesh is kept (`delaunay_blocked_by_quality`). No node moves.
+Report: `TetStats::restore` (`RestoreReport`). A remaining face is `blocked_by_constraint` when
+one of its edges lies on the input surface, else `stuck_unflippable`. Off (default): no code
+runs, `restore` is `None`, every output is unchanged.

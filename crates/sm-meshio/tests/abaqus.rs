@@ -563,6 +563,29 @@ fn polyhedra_policies() {
 }
 
 #[test]
+fn face_set_nsets_agree_with_the_surface_when_a_cell_is_dropped() {
+    // The polyhedron is dropped; faces whose written cell is gone must not leave nodes in the NSET.
+    let mut alloc = SerialAlloc::new();
+    let mut h = hybrid();
+    let all: Vec<FaceIx> = (0..h.face_count()).map(FaceIx::new).collect();
+    MeshEdit::add_set(&mut h, "skin", SetMembers::Faces(all), &mut alloc).unwrap();
+    let o = AbaqusOptions::default().with_polyhedra(PolyPolicy::Drop);
+    let (bytes, r) = write(&h, &o);
+    assert_eq!(r.loss.get("abaqus.poly_dropped").unwrap().count, 1);
+    let inp = parse(&bytes);
+    let hex_faces: [&[usize]; 6] = [&[0, 1, 2, 3], &[4, 5, 6, 7], &[0, 1, 5, 4], &[1, 2, 6, 5], &[2, 3, 7, 6], &[3, 0, 4, 7]];
+    let hex_nodes = &inp.elems.iter().find(|e| e.0 == "C3D8").unwrap().2;
+    let mut want: Vec<u32> =
+        inp.surfaces["skin"].iter().flat_map(|(_, sn)| hex_faces[*sn as usize - 1].iter().map(|&i| hex_nodes[i])).collect();
+    want.sort_unstable();
+    want.dedup();
+    assert!(!want.is_empty());
+    assert_eq!(inp.nsets["skin"], want, "NSET members equal the SURFACE vertex set");
+    // Nodes only the dropped polyhedron used (0-based 0, 3, 4, 7) are absent.
+    assert!([1, 4, 5, 8].iter().all(|n| !inp.nsets["skin"].contains(n)));
+}
+
+#[test]
 fn a_decomposition_with_an_inverted_tet_is_refused_typed() {
     // The split-face cube with one corner pushed through the opposite side: the faces at that
     // corner fold over, so some fan tets of the face have volume <= 0.

@@ -50,7 +50,7 @@ class MeshOps:
     def intervals(self, *, count: int, firmness: Literal['default', 'soft', 'hard'] | None = ..., targets: Sequence[EntityId | str]) -> ApplyResult:
         """`mesh.intervals`: ask for an interval count on volumes, faces or curves."""
 
-    def preserve_volume(self, *, curves: Sequence[EntityId | str] | None = ..., mesh: EntityId | str, surfaces: Sequence[EntityId | str] | None = ...) -> ApplyResult:
+    def preserve_volume(self, *, curves: Sequence[EntityId | str] | None = ..., mesh: EntityId | str, method: Literal['circle', 'radial'] | None = ..., surfaces: Sequence[EntityId | str] | None = ...) -> ApplyResult:
         """`mesh.preserve_volume`: move the nodes classified on circular edges (`curves`), or on circular cylinder faces (`surfaces`), radially to the equal-area radius, so that the linear mesh of each round region has the exact volume of the cylinder it approximates. Opt-in; recorded in the history and replayed as an op (no strategy is consulted); deterministic; the node count and every id stay."""
 
     def qtri(self, *, cell_set: str | None = ..., keep_source: bool | None = ..., mesh: EntityId | str, mode: Literal['two', 'four'] | None = ...) -> ApplyResult:
@@ -176,6 +176,11 @@ class ModelOps:
         Output `edges` (many, TopoEdge): The edges of the solid.
         Output `vertices` (many, TopoVertex): The vertices of the solid."""
 
+    def defeature(self, *, entities: Sequence[EntityId | str] | None = ..., sliver_aspect: float | None = ..., sliver_width: float | None = ..., small_edge: float | None = ..., small_face_area: float | None = ...) -> ApplyResult:
+        """`model.defeature {entities?, small_edge?, small_face_area?, sliver_aspect?, sliver_width?}`: virtual defeaturing of what `model.heal_check` reports (see [`mod@crate::defeature`]).
+        Output `faces` (many, PartitionFace): The composite faces.
+        Output `edges` (many, PartitionEdge): Virtual copies of the edges re-pointed by collapses."""
+
     def delete(self, *, bodies: Sequence[EntityId | str]) -> ApplyResult:
         """`model.delete`: delete bodies, their volumes, and every face, edge and vertex that no surviving cell uses (`kill_cascade`). All retired ids are retired in the entity table, the model tables drop the deleted volumes and faces, and `meshes` entries on a deleted volume become `stale` (they are not deleted: `mesh.delete` retires meshes)."""
 
@@ -194,7 +199,7 @@ class ModelOps:
         Output `block` (many, Color): The volume colors that are the blocks, one per region name.
         Output `sideset` (many, Color): The face colors that are the sidesets (vacuum, reflective, white)."""
 
-    def import_step(self, *, assume_unit: Literal['um', 'mm', 'cm', 'm', 'in', 'ft'] | None = ..., attributes: bool | None = ..., check: bool | None = ..., name: str | None = ..., repair: Literal['tolerant'] | None = ..., sheets: bool | None = ..., solids: Sequence[int] | None = ..., source: Mapping[str, Any], to_unit: Literal['um', 'mm', 'cm', 'm', 'in', 'ft'] | None = ..., weld_tol: float | None = ...) -> ApplyResult:
+    def import_step(self, *, assume_unit: Literal['um', 'mm', 'cm', 'm', 'in', 'ft'] | None = ..., attributes: bool | None = ..., check: bool | None = ..., name: str | None = ..., repair: Literal['tolerant'] | None = ..., sew_tol: float | None = ..., sheets: bool | None = ..., solids: Sequence[int] | None = ..., source: Mapping[str, Any], to_unit: Literal['um', 'mm', 'cm', 'm', 'in', 'ft'] | None = ..., weld_tol: float | None = ...) -> ApplyResult:
         """`model.import_step`: read the B-rep solids of a STEP file into the model.
         Output `bodies` (many, TopoBody): One body per imported solid.
         Output `volumes` (many, TopoVolume): One volume per imported solid (none for sheets).
@@ -412,7 +417,7 @@ class ViewQueries:
     def scene(self) -> Any:
         """Input of `view.scene` (none)."""
 
-    def tessellate(self, *, angle_tol: float | None = ..., chord_tol: float | None = ..., entities: Sequence[EntityId | str], max_edge: float | None = ...) -> Any:
+    def tessellate(self, *, angle_tol: float | None = ..., chord_tol: float | None = ..., entities: Sequence[EntityId | str], match_volume: bool | None = ..., max_edge: float | None = ...) -> Any:
         """Input of `view.tessellate`."""
 
 class Ops:

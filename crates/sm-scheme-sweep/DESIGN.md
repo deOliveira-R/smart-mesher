@@ -142,7 +142,7 @@ shared by two source faces (no linking face) get a column of new interior nodes 
 the matching node of the target edge (`shared_edge_top`), placed like face-interior nodes.
 Not supported (errors name the face ids): sets of different sizes or without a face-to-face
 correspondence (true many-to-one is W5, ruling D10), a closed imprinted edge, two target edges
-with the same ends. The automatic search (no `source`/`target`) still tries single faces only,
+with the same ends, and an imprinted line with an interior vertex (a vertex of the source set that no linking edge leaves: discovery stops with "vertex X needs exactly one linking edge, found 0; an imprinted line with an interior vertex is not supported"; end the line at vertices of the source boundary). The automatic search (no `source`/`target`) still tries single faces only,
 so no existing choice changes.
 
 ## Determinism and parallelism

@@ -119,9 +119,12 @@ pub struct OpenmcOptions {
 /// of `n` rings gives `3 n (n - 1) + 1` prisms per layer, each of area `sqrt(3)/2 p^2` for the
 /// flat-to-flat pitch `p`); hexagonal lattices keep the flat partition (no prototype copies).
 ///
-/// Refused with `csg.unsupported`, naming the deck surface: spheres, cones, tori, elliptic and
-/// non-classifiable quadrics (until the sm-boolean tools exist) and a structured lattice
-/// `outer` (the reader refuses that). Gaps inside the bounds are dropped with an
+/// Spheres, circular tori, cones (both nappes: an apex plane and two one-nappe surfaces) and
+/// elliptic cylinders, written as deck surfaces or as quadrics, are cut like planes and
+/// cylinders. Refused with `csg.unsupported`, naming the deck surface: ellipsoids, paraboloids,
+/// hyperboloids, elliptic tori and other non-classifiable quadrics, and a structured lattice
+/// `outer` (the reader refuses that). A cut the kernel cannot do (tangent surfaces, concentric
+/// spheres, a cone apex at the centre of a piece face) is refused with `csg.kernel`. Gaps inside the bounds are dropped with an
 /// `import.gap` warning; overlaps fail (`csg.overlap`) unless `options.overlap` says otherwise.
 /// Diagnostics: `import.partition` (info: kernel cuts, calls, pieces, unions),
 /// `import.reflective_curved`, `import.lattice_rotated`, `import.lattice_multi_placement`.

@@ -88,6 +88,16 @@ impl Names {
     }
 }
 
+/// The name a cell set had before the OpenFOAM build sanitized it into `zone` (the zone name
+/// itself when no cell set maps to it), so `fluent.name_changed` reports the user's name.
+fn original_cell_set_name(mesh: &dyn MeshRead, zone: &str) -> String {
+    use sm_mesh_api::SetMembers;
+    mesh.sets()
+        .iter()
+        .find(|s| matches!(&s.members, SetMembers::Cells(c) if !c.is_empty()) && crate::foam::sanitize(&s.name).is_ok_and(|c| c == zone))
+        .map_or_else(|| zone.to_string(), |s| s.name.clone())
+}
+
 /// Element type of a cell from its face census: tet 4 triangles, hex 6 quads, wedge 2 triangles
 /// and 3 quads, pyramid 4 triangles and a quad; anything else, including a hex with a split
 /// face, is a polyhedron. For a closed cell these census values force the vertex count.
@@ -175,7 +185,7 @@ pub fn write_fluent<W: Write>(mesh: &dyn MeshRead, opts: &FluentOptions, out: &m
             ));
         }
         if mine > 0 {
-            cell_zone_names.push(names.take(&z.name, &mut loss));
+            cell_zone_names.push(names.take(&original_cell_set_name(mesh, &z.name), &mut loss));
         }
     }
     let loose = zone_of.iter().filter(|z| **z == NONE).count();
@@ -271,7 +281,7 @@ pub fn write_fluent<W: Write>(mesh: &dyn MeshRead, opts: &FluentOptions, out: &m
         };
         face_zones.push(FluentZone {
             id: next_id,
-            name: names.take(&p.name, &mut loss),
+            name: names.take(&zone_key(p), &mut loss),
             kind: bc.word(),
             first: u64::from(p.start_face) + 1,
             count: u64::from(p.n_faces),

@@ -371,8 +371,14 @@ impl FaceTriangulation<'_> {
                     let (Some(&ia), Some(&ib)) = (pos.get(&w[0]), pos.get(&w[1])) else { continue };
                     let (a, b) = (p3[ia], p3[ib]);
                     let ang = tri_min_angle_deg(b, a, pole);
-                    let mid = [0, 1].map(|k| 0.5 * (self.cdt.points()[ia][k] + self.cdt.points()[ib][k]));
-                    let folded = self.chart.normal_at(self.chart.to_uv(mid)).is_some_and(|f| (a - b).cross(pole - b).dot(f) <= 0.0);
+                    // A seam node sits at two chart positions (u and u + period) under one key, so
+                    // `pos` may hold the wrong copy: take the ring node this face created (it is
+                    // unique) and unwrap the other end next to it.
+                    let (iu, io) = if self.new.get(ia).copied().unwrap_or(false) { (ia, ib) } else { (ib, ia) };
+                    let uv_new = self.chart.to_uv(self.cdt.points()[iu]);
+                    let uv_old = self.chart.unwrap_near(self.chart.to_uv(self.cdt.points()[io]), uv_new);
+                    let mid_uv = [0, 1].map(|k| 0.5 * (uv_new[k] + uv_old[k]));
+                    let folded = self.chart.normal_at(mid_uv).is_some_and(|f| (a - b).cross(pole - b).dot(f) <= 0.0);
                     if ang < limit || folded {
                         let worst = [w[1], w[0], fan.pole];
                         let msg = if folded {

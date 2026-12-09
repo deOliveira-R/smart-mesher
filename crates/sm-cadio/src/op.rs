@@ -65,7 +65,7 @@ const MAX_LISTED_ISSUES: usize = 20;
 /// Diagnostic codes: `step.units`, `step.inverted_solid`, `step.welded`, `step.sheets_skipped`,
 /// `step.unsupported_entity`, `step.validate`, `step.edge_gap`, `step.edge_sense`,
 /// `step.attributes`, `step.assembly_transforms_ignored`, `step.assembly_flattened`,
-/// `step.split_closed_face`, and with `attributes`: `step.attr_groups`, `step.attr_colors`,
+/// `step.split_closed_face`, `step.sewn`, `step.repaired`, `step.repair_failed`, `step.sheet_undecoded`, and with `attributes`: `step.attr_groups`, `step.attr_colors`,
 /// `step.attr_ignored`, `step.attr_skipped`.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -99,9 +99,17 @@ pub struct ImportStep {
     /// Repair mode. `tolerant` closes an open shell that lacks planar faces (and treats open
     /// `SHELL_BASED_SURFACE_MODEL` sheets as candidates), one `step.repaired` warning per fix;
     /// what it cannot close is refused as `step.open_shell` (solids) or reported as
-    /// `step.repair_failed` (sheets); a sheet that does not decode is `step.sheet_undecoded`. Default: detect and refuse.
+    /// `step.repair_failed` (sheets); a sheet that does not decode is `step.sheet_undecoded`.
+    /// Sheets are first sewn to each other within `sew_tol` (`step.sewn`). Default: detect and refuse.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repair: Option<RepairMode>,
+    /// Sewing tolerance in target units (used with `repair`; default `1e-4` of the sheets'
+    /// bounding diagonal, at least `weld_tol`). Free edges of different sheets whose end points
+    /// match within it are identified (one `step.sewn` note each) and their vertices move to the
+    /// midpoint, so a face displaced by at most `sew_tol` is sewn instead of replaced by a cap.
+    /// Must be finite, positive and at least `weld_tol`, else `step.bad_option`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sew_tol: Option<f64>,
 }
 
 /// The repair modes of `model.import_step`.
@@ -110,6 +118,21 @@ pub struct ImportStep {
 pub enum RepairMode {
     /// Close open shells whose boundary is planar (see [`ImportStep::repair`]).
     Tolerant,
+}
+
+/// Counts of `OPEN_SHELL` and `SHELL_BASED_SURFACE_MODEL` entities from the `step.sheets_skipped`
+/// note of a read (the reader formats it as `sheets not imported: <n> <ENTITY>, ...`).
+fn skipped_sheet_counts(model: &BrepModel) -> (usize, usize) {
+    let Some(n) = model.notes.iter().find(|n| n.code == NoteCode::SheetsSkipped) else { return (0, 0) };
+    let list = n.message.split_once(": ").map_or("", |x| x.1);
+    let count = |name: &str| {
+        list.split(", ")
+            .filter_map(|it| it.split_once(' '))
+            .filter(|(_, e)| *e == name)
+            .filter_map(|(c, _)| c.parse::<usize>().ok())
+            .sum::<usize>()
+    };
+    (count("OPEN_SHELL"), count("SHELL_BASED_SURFACE_MODEL"))
 }
 
 fn emit(ctx: &mut ApplyCtx<'_>, n: &crate::model::Note, label: &str, ents: &[EntityId]) {
@@ -147,6 +170,7 @@ impl TypedOp for ImportStep {
             sheets: self.sheets.unwrap_or(false),
             flatten_assemblies: true,
             repair: self.repair.is_some(),
+            sew_tol: self.sew_tol,
         };
         let model = read_step(&bytes, &opts)?;
         if model.solids.is_empty() {
@@ -160,6 +184,12 @@ impl TypedOp for ImportStep {
             }
         }
         if model.solids.is_empty() {
+            let (shells, sheets) = skipped_sheet_counts(&model);
+            if self.repair.is_none() && shells + sheets > 0 {
+                return Err(OpError::Invalid(format!(
+                    "step.no_solids: the file contains no solid but {shells} open shell(s) / {sheets} sheet(s); import with repair: \"tolerant\""
+                )));
+            }
             return Err(OpError::Invalid(
                 "step.no_solids: the file contains no solid (MANIFOLD_SOLID_BREP, BREP_WITH_VOIDS, FACETED_BREP) to import".to_owned(),
             ));

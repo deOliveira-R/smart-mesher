@@ -105,6 +105,9 @@ pub enum NoteCode {
     Repaired,
     /// `step.repair_failed`: `repair: "tolerant"` could not close an open shell.
     RepairFailed,
+    /// `step.sewn`: with `repair`, two free edges of different sheets were identified (one note
+    /// per edge pair, with the distance between them).
+    Sewn,
     /// `step.sheet_undecoded`: with `repair`, a sheet could not be decoded (an unsupported
     /// surface or a missing reference), so it was dropped; it is not an open shell.
     SheetUndecoded,
@@ -128,6 +131,7 @@ impl NoteCode {
             Self::Attributes => "step.attributes",
             Self::Repaired => "step.repaired",
             Self::RepairFailed => "step.repair_failed",
+            Self::Sewn => "step.sewn",
             Self::SheetUndecoded => "step.sheet_undecoded",
         }
     }
@@ -180,11 +184,25 @@ pub struct ReadOptions {
     /// cannot be closed stays an error (solids) or a `step.repair_failed` note (sheets). Default
     /// `false`: detect and refuse.
     pub repair: bool,
+    /// Tolerance sewing (only with `repair`): free edges of different sheets whose end points
+    /// match within this distance are identified and their vertices moved to the midpoint (each by
+    /// at most this). `None` is `1e-4` of the sheets' bounding diagonal, at least `weld_tol`. An
+    /// explicit value must be finite, positive and at least `weld_tol`.
+    pub sew_tol: Option<f64>,
 }
 
 impl Default for ReadOptions {
     fn default() -> Self {
-        Self { to_unit: None, assume_unit: None, weld_tol: 1e-6, solids: None, sheets: false, flatten_assemblies: true, repair: false }
+        Self {
+            to_unit: None,
+            assume_unit: None,
+            weld_tol: 1e-6,
+            solids: None,
+            sheets: false,
+            flatten_assemblies: true,
+            repair: false,
+            sew_tol: None,
+        }
     }
 }
 
