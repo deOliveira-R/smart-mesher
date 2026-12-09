@@ -174,6 +174,29 @@ fn hand_built_plates_with_3x3_holes_are_convex_all_quad() {
     }
 }
 
+/// Dissection quality pinned at what the search reached before the early stops were tried
+/// (quad count, floor of the smallest corner sine, a hair under the measured value). A change
+/// that lowers either, or adds quads, fails here instead of quietly degrading the mesh.
+#[test]
+fn dissection_quality_is_pinned() {
+    // (n_out, n_hole, quads, min sine floor); measured sines: .163 .154 .147 .145 .359 .133 and .369.
+    let pins = [
+        (1, 4, 118, 0.16),
+        (2, 4, 321, 0.15),
+        (2, 6, 341, 0.145),
+        (3, 6, 222, 0.14),
+        (4, 8, 386, 0.35),
+        (5, 10, 994, 0.13),
+        (8, 12, 1161, 0.36),
+    ];
+    for (n_out, n_hole, quads, floor) in pins {
+        let m = check(&format!("pinned plate {n_out}/{n_hole}"), &plate(n_out, n_hole)).expect("meshes");
+        let (_, min_sine, _) = quality(&m);
+        assert!(m.quads.len() <= quads, "plate {n_out}/{n_hole}: {} quads, pinned {quads}", m.quads.len());
+        assert!(min_sine >= floor, "plate {n_out}/{n_hole}: min sine {min_sine}, pinned {floor}");
+    }
+}
+
 /// A gap annulus 0.018 wide with unequal node counts has no strictly convex all-quad mesh that
 /// the dissection finds (its triangles are slivers): an honest typed refusal, not a mesh with
 /// reflex quads and not `NoPerfectMatching`.

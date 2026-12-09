@@ -374,8 +374,6 @@ const DISSECT_MIN_SINE: f64 = 0.1;
 const DISSECT_FACTOR: usize = 2;
 /// The floor of the dissection work budget.
 const MIN_DISSECT_WORK: usize = 2_000_000;
-/// Placements in a row that fail to improve the best dissection before the ladder stops.
-const PLACEMENT_STALL: usize = 2;
 
 /// The placements the dissection is tried on: the default, a coarser and a finer one, and the
 /// bare boundary triangulation.
@@ -539,7 +537,6 @@ fn pave_with(
     let mut last_err = PaveError::Internal("no strategy ran");
     let mut best_sine = f64::NEG_INFINITY;
     let mut dissect_left = DISSECT_FACTOR * counts.strict.get() + MIN_DISSECT_WORK;
-    let (mut best_cost, mut stall) = (f64::INFINITY, 0usize);
     let mut result: Option<Solution> = None;
     let mut held: Option<Solution> = None;
     let (mut spent, mut first, mut first_work) = (0usize, 0usize, 0usize);
@@ -589,12 +586,6 @@ fn pave_with(
             let (found, used) = steiner::dissect(&mesher.cdt, dissect_left);
             dissect_left = dissect_left.saturating_sub(used);
             counts.dissect.set(counts.dissect.get() + used);
-            if found.as_ref().is_some_and(|d| d.cost < best_cost - 1e-12) {
-                best_cost = found.as_ref().map_or(best_cost, |d| d.cost);
-                stall = 0;
-            } else {
-                stall += 1;
-            }
             if let Some(mut d) = found {
                 best_sine = best_sine.max(d.min_sine);
                 if d.min_sine >= DISSECT_MIN_SINE {
@@ -610,7 +601,7 @@ fn pave_with(
                     }
                 }
             }
-            if dissect_left == 0 || stall >= PLACEMENT_STALL {
+            if dissect_left == 0 {
                 break;
             }
             continue;

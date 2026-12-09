@@ -37,8 +37,6 @@ const TARGET_SINE: f64 = 0.3;
 const FLOOR_SINE: f64 = 0.1;
 /// Passes of the cycle search at most, per root.
 const PASSES: usize = 12;
-/// Roots in a row that fail to beat the best cost before the search stops.
-const ROOT_STALL: usize = 3;
 
 /// Up to this many independent cycles all T-joins are enumerated.
 const EXHAUSTIVE: usize = 14;
@@ -48,8 +46,6 @@ pub(crate) struct Dissection {
     pub pts: Vec<[f64; 2]>,
     pub quads: Vec<[u32; 4]>,
     pub min_sine: f64,
-    /// Penalty of the mesh (see `cost`): lower is better.
-    pub cost: f64,
 }
 
 /// Smallest corner sine over the quads (counter-clockwise quads: negative for a reflex or
@@ -472,8 +468,7 @@ fn apply_move(
 /// The best dissection of the triangulation `cdt` over the roots tried, each improved by hill
 /// climbing over the moves (stars of interior vertices, then cycles of the spanning forest;
 /// exhaustively over the cycles when there are few). `budget` bounds the work in triangles
-/// scored (a count, not a clock); the search also stops when [`ROOT_STALL`] roots in a row do
-/// not beat the best. `None` if the dual has an odd component.
+/// scored (a count, not a clock). `None` if the dual has an odd component.
 pub(crate) fn dissect(cdt: &Cdt, budget: usize) -> (Option<Dissection>, usize) {
     let m = Mesh::from_cdt(cdt);
     let d = dual(&m);
@@ -485,7 +480,6 @@ pub(crate) fn dissect(cdt: &Cdt, budget: usize) -> (Option<Dissection>, usize) {
     let mut spent = 0usize;
     // Best T-join found: penalty, bend index, edges.
     let mut best: Option<(f64, usize, Vec<[bool; 3]>)> = None;
-    let mut stall = 0;
     let mut sc = Score::new(n);
     let mut touched: Vec<usize> = Vec::new();
     let roots = n.min(ROOTS);
@@ -561,19 +555,16 @@ pub(crate) fn dissect(cdt: &Cdt, budget: usize) -> (Option<Dissection>, usize) {
         }
         if best.as_ref().is_none_or(|b| cur.0 < b.0) {
             best = Some((cur.0, cur.1, cur_x));
-            stall = 0;
-        } else {
-            stall += 1;
         }
-        if best.as_ref().is_some_and(|b| b.0 == 0.0) || spent > budget || stall >= ROOT_STALL {
+        if best.as_ref().is_some_and(|b| b.0 == 0.0) || spent > budget {
             break;
         }
     }
     // Build the winner once, at its bend, and report its true penalty and worst sine.
     let found = best.and_then(|(_, b, x)| build(&m, &d, &x, BENDS[b]));
     let dissection = found.map(|(pts, quads)| {
-        let (cost, min_sine) = cost(&pts, &quads);
-        Dissection { pts, quads, min_sine, cost }
+        let (_, min_sine) = cost(&pts, &quads);
+        Dissection { pts, quads, min_sine }
     });
     (dissection, spent)
 }

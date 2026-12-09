@@ -753,9 +753,6 @@ fn a_dissection_refusal_costs_a_small_multiple_of_the_strict_ladder() {
         assert!(dissect > 0, "k={k}: the dissection did not run");
         // The budget plus the overshoot of the last move (a move scores at most 4 * n triangles).
         assert!(dissect <= DISSECT_FACTOR * strict + MIN_DISSECT_WORK + 16 * 4 * k, "k={k}: strict {strict} dissect {dissect}");
-        if k >= 80 {
-            assert!(dissect <= DISSECT_FACTOR * strict, "k={k}: strict {strict} dissect {dissect}");
-        }
     }
 }
 
