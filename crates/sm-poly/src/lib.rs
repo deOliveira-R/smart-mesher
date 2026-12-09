@@ -9,6 +9,7 @@
 //! | [`EdgeResolver`], [`VertexClassResolver`], [`TopologyResolver`] | feature-curve identity of boundary edges |
 //! | [`GENERATOR_TAGS`] | cell tags holding the generator point of a circumcentric dual |
 //! | [`poly_stats`], [`PolyStats`] | statistics of a polyhedral mesh |
+//! | [`dual_eligibility`], [`encroached_wall_triangles`], [`reflex_wall_edges`], [`convexity_by_wall_class`] | tet-mesh measures for circumcentric duals |
 //! | [`MeshAgglomerate`], [`AggMode`], [`PinGroup`] | op `mesh.agglomerate`: coarse mesh plus `LevelMap` |
 //! | [`PolyPlugin`] | registers ops `mesh.to_poly`, `mesh.agglomerate` and query `mesh.poly_info` (no layers) |
 //!
@@ -30,6 +31,7 @@ mod polydata;
 mod prep;
 mod resolver;
 mod stats;
+mod wall;
 
 pub use agg::{AggMode, MeshAgglomerate, PinGroup};
 #[cfg(feature = "test-hooks")]
@@ -41,11 +43,16 @@ pub use dual::dualize_with_rounds;
 #[doc(hidden)]
 pub use dual::{with_gate_off_circumcentric, with_ungated_circumcentric};
 pub use error::PolyError;
-pub use measure::{DualEligibility, dual_eligibility};
+pub use measure::{DualEligibility, MeasureOptions, dual_eligibility, dual_eligibility_with};
 pub use ops::{PolyInfo, ToPoly, poly_error_to_op};
 pub use options::{Agglomerate, DualPoints, DualReport, FaceMode, PolyOptions};
 pub use resolver::{EdgeResolver, TopologyResolver, VertexClassResolver};
 pub use stats::{GENERATOR_TAGS, PolyStats, Spread, WEDGE_TAG, face_nonplanarity, poly_stats};
+
+pub use wall::{
+    ConvexityGroup, REFLEX_DEG_DEFAULT, ReflexEdge, WallClassConvexity, convexity_by_wall_class, encroached_wall_triangles,
+    reflex_wall_edges,
+};
 
 use sm_op_api::{Plugin, Registry, RegistryError};
 

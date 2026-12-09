@@ -13,6 +13,7 @@ use sm_math::{Point3, Sign, predicates};
 use sm_mesh_api::{CellIx, CellShape, FaceIx, MeshDim, MeshEntityKind, MeshRead, VertexIx};
 
 use crate::stats::CHUNK;
+use crate::wall::{circumcentre_outside_region, encroachment, is_wall, reflex_wall_edges};
 
 /// Counts that decide whether a circumcentric dual of a tet mesh is valid, see
 /// [`dual_eligibility`].
@@ -33,6 +34,54 @@ pub struct DualEligibility {
     pub non_delaunay_share: f64,
     /// `outside_circumcentres / tets` (0 without tets).
     pub outside_share: f64,
+    /// Tets whose circumcentre lies outside their whole region, not only beyond one of their own
+    /// walls: this counts every tet of `outside_circumcentres` plus those whose circumcentre
+    /// leaves the region through a wall of another tet (a walk through tets of the same region
+    /// from the tet's centroid to the circumcentre; steps after the first test the rounded
+    /// circumcentre). Always at least `outside_circumcentres`.
+    #[serde(default)]
+    pub outside_circumcentres_domain: usize,
+    /// Non-Delaunay interior faces whose two tets belong to different regions (a subset of
+    /// `non_delaunay_faces`; interface faces are the ones per-volume restoration cannot reach).
+    #[serde(default)]
+    pub interface_non_delaunay_faces: usize,
+    /// Wall faces: boundary faces and faces between two regions.
+    #[serde(default)]
+    pub wall_triangles: usize,
+    /// Wall triangles with a node strictly inside their diametral ball (Gabriel test, see
+    /// [`encroached_wall_triangles`](crate::encroached_wall_triangles)).
+    #[serde(default)]
+    pub encroached_wall_triangles: usize,
+    /// Wall triangles with no clear encroacher but a node within a relative `1e-12` of the ball
+    /// surface (counted apart, not encroached).
+    #[serde(default)]
+    pub encroached_near_ties: usize,
+    /// (edge, region) wedges bounded by walls whose interior angle exceeds
+    /// [`MeasureOptions::reflex_deg`] (see [`reflex_wall_edges`](crate::reflex_wall_edges)).
+    #[serde(default)]
+    pub reflex_wall_edges: usize,
+}
+
+/// Options of [`dual_eligibility_with`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct MeasureOptions {
+    /// A wall wedge with an interior angle above this many degrees is reflex (default 185).
+    pub reflex_deg: f64,
+}
+
+impl MeasureOptions {
+    /// Options with the given reflex threshold in degrees.
+    pub fn with_reflex_deg(mut self, deg: f64) -> Self {
+        self.reflex_deg = deg;
+        self
+    }
+}
+
+impl Default for MeasureOptions {
+    fn default() -> Self {
+        Self { reflex_deg: crate::wall::REFLEX_DEG_DEFAULT }
+    }
 }
 
 pub(crate) type P = [f64; 3];
@@ -96,7 +145,7 @@ pub(crate) fn circumcentre_side_exact(a: P, b: P, c: P, d: P) -> Sign {
 }
 
 /// The four corners of tet `c`, if it is one.
-fn tet_corners(m: &dyn MeshRead, c: CellIx) -> Option<[VertexIx; 4]> {
+pub(crate) fn tet_corners(m: &dyn MeshRead, c: CellIx) -> Option<[VertexIx; 4]> {
     if m.cell_shape(c) != CellShape::Tet {
         return None;
     }
@@ -146,19 +195,26 @@ fn tet_outside(m: &dyn MeshRead, c: CellIx) -> bool {
 }
 
 /// Counts for one chunk of faces (interior faces, non-Delaunay faces) and of cells (outside).
-fn count_chunk(m: &dyn MeshRead, k: usize, nf: usize, nc: usize) -> (usize, usize, usize) {
-    let (mut interior, mut non_del, mut outside) = (0, 0, 0);
+fn count_chunk(m: &dyn MeshRead, k: usize, nf: usize, nc: usize) -> [usize; 5] {
+    let (mut interior, mut non_del, mut outside, mut interface, mut domain) = (0, 0, 0, 0, 0);
     for f in k * CHUNK..((k + 1) * CHUNK).min(nf) {
-        if let Some(bad) = face_non_delaunay(m, FaceIx::new(f)) {
+        let f = FaceIx::new(f);
+        if let Some(bad) = face_non_delaunay(m, f) {
             interior += 1;
             non_del += usize::from(bad);
+            if bad && is_wall(m, f) {
+                interface += 1;
+            }
         }
     }
     // Cells of this chunk index range (same chunking over cells).
     for c in k * CHUNK..((k + 1) * CHUNK).min(nc) {
-        outside += usize::from(tet_outside(m, CellIx::new(c)));
+        let c = CellIx::new(c);
+        let old = tet_outside(m, c);
+        outside += usize::from(old);
+        domain += usize::from(old || circumcentre_outside_region(m, c));
     }
-    (interior, non_del, outside)
+    [interior, non_del, outside, interface, domain]
 }
 
 /// Where the first violation is: the centroid of the lowest non-Delaunay face, else the vertex
@@ -181,7 +237,9 @@ pub(crate) fn first_violation(m: &dyn MeshRead) -> Option<[f64; 3]> {
     tet_corners(m, CellIx::new(c)).map(|t| mean(&t))
 }
 
-/// Dual-eligibility counts of an all-tet 3-D mesh; `None` for any other mesh.
+/// Dual-eligibility counts of an all-tet 3-D mesh; `None` for any other mesh. The wall measures
+/// (encroachment, reflex edges, interface faces) are described on the fields of
+/// [`DualEligibility`].
 ///
 /// * Non-Delaunay faces: for each interior face `abc` between tets `abcd1` and `abcd2`, the
 ///   exact `insphere(a, b, c, d1, d2)` (cospherical is accepted).
@@ -192,6 +250,11 @@ pub(crate) fn first_violation(m: &dyn MeshRead) -> Option<[f64; 3]> {
 ///
 /// Counts are sums over fixed chunks, so the result does not depend on the thread count.
 pub fn dual_eligibility(m: &dyn MeshRead) -> Option<DualEligibility> {
+    dual_eligibility_with(m, &MeasureOptions::default())
+}
+
+/// [`dual_eligibility`] with options.
+pub fn dual_eligibility_with(m: &dyn MeshRead, opts: &MeasureOptions) -> Option<DualEligibility> {
     if m.dim() != MeshDim::Three {
         return None;
     }
@@ -199,8 +262,10 @@ pub fn dual_eligibility(m: &dyn MeshRead) -> Option<DualEligibility> {
     if nc == 0 || (0..nc).any(|c| m.cell_shape(CellIx::new(c)) != CellShape::Tet) {
         return None;
     }
-    let parts: Vec<(usize, usize, usize)> = (0..nf.max(nc).div_ceil(CHUNK)).into_par_iter().map(|k| count_chunk(m, k, nf, nc)).collect();
-    let (interior, non_del, outside) = parts.into_iter().fold((0, 0, 0), |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2));
+    let parts: Vec<[usize; 5]> = (0..nf.max(nc).div_ceil(CHUNK)).into_par_iter().map(|k| count_chunk(m, k, nf, nc)).collect();
+    let [interior, non_del, outside, interface, domain] = parts.into_iter().fold([0; 5], |a, b| std::array::from_fn(|i| a[i] + b[i]));
+    let enc = encroachment(m);
+    let reflex = reflex_wall_edges(m, opts.reflex_deg).len();
     Some(DualEligibility {
         tets: nc,
         interior_faces: interior,
@@ -208,6 +273,12 @@ pub fn dual_eligibility(m: &dyn MeshRead) -> Option<DualEligibility> {
         outside_circumcentres: outside,
         non_delaunay_share: if interior > 0 { non_del as f64 / interior as f64 } else { 0.0 },
         outside_share: outside as f64 / nc as f64,
+        outside_circumcentres_domain: domain,
+        interface_non_delaunay_faces: interface,
+        wall_triangles: enc.wall_triangles,
+        encroached_wall_triangles: enc.pairs.len(),
+        encroached_near_ties: enc.near_ties,
+        reflex_wall_edges: reflex,
     })
 }
 
