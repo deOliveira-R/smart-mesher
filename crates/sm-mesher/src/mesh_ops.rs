@@ -9,7 +9,9 @@ use sm_mesh::MeshBuilder;
 use sm_mesh_api::{MeshEntityKind, MeshRead, SerialAlloc};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
 use sm_poly::{DualPoints, PolyOptions, TopologyResolver};
-use sm_scheme_api::{Driver, DriverOptions, MeshInput, MeshIntent, Params, Plan, SchemeError, SizeField, SizingSpec, WholeFaces};
+use sm_scheme_api::{
+    Attempt, Driver, DriverOptions, FailureKind, MeshInput, MeshIntent, Params, Plan, SchemeError, SizeField, SizingSpec, WholeFaces,
+};
 use sm_topo_api::{Dim, TopologyView};
 
 use crate::config::MesherConfig;
@@ -152,7 +154,42 @@ fn longest_boundary_edge(m: &dyn MeshRead) -> f64 {
 
 const RUN_OUTPUTS: &[OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::One, "the new mesh")];
 
+/// Prefix of the `OpError::Failed` message for a non-manifold surface (W5 OR-as, intake D1).
+/// `OpError` is a frozen contract with no geometry variant, so the op-level code travels as a
+/// stable message prefix, like `csg.kernel`.
+pub(crate) const NON_MANIFOLD_CODE: &str = "mesh.non_manifold_surface";
+
+/// The text `sm-scheme-tet` gives a non-manifold shell (`TetError::NonManifold`'s `Display`).
+const NON_MANIFOLD_TEXT: &str = "surface is non-manifold";
+
+/// The tet scheme's typed `Geometry` refusal of a non-manifold shell, whether it ended the run
+/// itself or was passed over on the way to `NoApplicableScheme` / `ReplanLimit`. Its message
+/// names the face. Attempts are matched by scheme and text, not kind: the driver replans after a
+/// fallback-allowing `Geometry` failure and the planner then records the scheme as `Rejected`
+/// with the original message embedded.
+fn non_manifold_reason(e: &SchemeError) -> Option<&str> {
+    fn find(tried: &[Attempt]) -> Option<&str> {
+        tried
+            .iter()
+            .find(|a| {
+                a.scheme.as_str() == "tetmesh"
+                    && matches!(a.kind, FailureKind::Geometry | FailureKind::Rejected)
+                    && a.message.contains(NON_MANIFOLD_TEXT)
+            })
+            .map(|a| a.message.as_str())
+    }
+    match e {
+        SchemeError::Generate(g) if g.kind == FailureKind::Geometry && g.reason.contains(NON_MANIFOLD_TEXT) => Some(&g.reason),
+        SchemeError::NoApplicableScheme { tried, .. } => find(tried),
+        SchemeError::ReplanLimit { attempts } => find(attempts),
+        _ => None,
+    }
+}
+
 pub(crate) fn failed(e: SchemeError) -> OpError {
+    if let Some(reason) = non_manifold_reason(&e) {
+        return OpError::Failed(format!("{NON_MANIFOLD_CODE}: {reason}"));
+    }
     match e {
         SchemeError::Input(_) | SchemeError::BadParams { .. } | SchemeError::OverBudget { .. } | SchemeError::UnknownScheme { .. } => {
             OpError::Invalid(e.to_string())
@@ -667,4 +704,51 @@ fn retire_mesh_bulk(ctx: &mut ApplyCtx<'_>, mesh: EntityId) -> Result<(), OpErro
         ctx.retire_range(first, n)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod non_manifold_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sm_core::{EntityId, EntityKind};
+    use sm_scheme_api::{Attempt, GenerateFailure, Phase, SchemeName, Target};
+    use sm_scheme_tet::TetError;
+
+    fn face() -> EntityId {
+        EntityId::new(EntityKind::TopoFace, 7).expect("id")
+    }
+
+    fn msg() -> String {
+        format!("{} on {}; suggested action: remesh", TetError::NonManifold { edge: [3, 9] }, face())
+    }
+
+    #[test]
+    fn non_manifold_marker_matches_the_tet_error_text() {
+        assert!(TetError::NonManifold { edge: [0, 1] }.to_string().contains(NON_MANIFOLD_TEXT));
+    }
+
+    #[test]
+    fn a_non_manifold_refusal_gets_the_geometry_code_and_names_the_face() {
+        let g = GenerateFailure::new(Target::Volume(face()), "tetmesh", FailureKind::Geometry, msg());
+        let a = Attempt::new(Target::Volume(face()), SchemeName::new("tetmesh"), Phase::Generate, FailureKind::Geometry, msg());
+        let nas = SchemeError::NoApplicableScheme { target: Target::Volume(face()), tried: vec![a], imposed_by: vec![] };
+        for e in [SchemeError::Generate(g), nas] {
+            let OpError::Failed(m) = failed(e) else { panic!("expected Failed") };
+            assert!(m.starts_with("mesh.non_manifold_surface: "), "{m}");
+            assert!(m.contains("TopoFace#7") && m.contains("[3, 9]"), "{m}");
+        }
+    }
+
+    #[test]
+    fn other_failures_keep_their_message() {
+        let g = GenerateFailure::new(Target::Volume(face()), "tetmesh", FailureKind::Internal, "boom");
+        let OpError::Failed(m) = failed(SchemeError::Generate(g)) else { panic!("expected Failed") };
+        assert!(!m.contains("mesh.non_manifold_surface"), "{m}");
+        let a = Attempt::new(Target::Volume(face()), SchemeName::new("tetmesh"), Phase::Generate, FailureKind::Quality, "no");
+        let nas = SchemeError::NoApplicableScheme { target: Target::Volume(face()), tried: vec![a], imposed_by: vec![] };
+        let OpError::Failed(m) = failed(nas) else { panic!("expected Failed") };
+        assert!(!m.contains("mesh.non_manifold_surface"), "{m}");
+    }
 }
