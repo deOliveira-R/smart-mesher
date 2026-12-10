@@ -131,9 +131,9 @@ The five twins that run in CI: `testkit-torus_R5_r1`, `cadio-step-dirty-tol-edge
 
 - **Pinned hashes:** none (the table digest is compared between runs, not stored). Determinism digests of the 11 fast rows (final run): `6c90b66b2d61256c` three times (first run, second run, `RAYON_NUM_THREADS=1`) on macOS arm64. Nothing for `tools/platform/expected.txt`.
 - **Catalog goldens:** no op or parameter was added; none of `tools.standard.txt`, the session transcripts, `ops.pyi`, or the protocol catalog changes.
-- **Census:** see "Runs".
+- **Census:** 0 differing of 549 keys (see "Runs").
 
 ## Runs
 
 - Final run, `cargo test -p sm-cli --test milestone_w5_intake -- --nocapture` (3 tests, corpus present): `78 ran, 0 skipped, 0 failed`, `M1: 10 of 14 corpus OpenMC decks import`, 3 passed, 124 s wall. Checks run: `cargo fmt --all -- --check`, `cargo clippy -p sm-cli -p sm-poly --all-targets -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p sm-cli -p sm-poly`, `cargo clippy --workspace --lib --bins --all-features -- -D clippy::disallowed_methods`: all clean.
-- Census: see the line below (filled after the run).
+- Census: `tools/census/census.sh --no-linux --compare docs/design/w5/census-base.txt` gives `census compare: 0 differing of 549 keys` (log `w5int-INT-MILESTONE-census.log`). `cargo test -p sm-poly` passes.
