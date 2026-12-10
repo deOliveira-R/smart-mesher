@@ -19,7 +19,7 @@ const MAX_FLIP_ROUNDS: usize = 24;
 pub(crate) static SKIP_FLIPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Smallest mean ratio over the live real tets.
-fn min_quality(dt: &Dt) -> f64 {
+pub(crate) fn min_quality(dt: &Dt) -> f64 {
     let mut m = f64::INFINITY;
     for t in 0..dt.tds.slots() as u32 {
         if dt.tds.alive[t as usize] && dt.tds.ghost_slot(t).is_none() {

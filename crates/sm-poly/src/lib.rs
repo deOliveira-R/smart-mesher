@@ -53,9 +53,9 @@ pub use resolver::{EdgeResolver, TopologyResolver, VertexClassResolver};
 pub use stats::{GENERATOR_TAGS, PolyStats, Spread, WEDGE_TAG, face_nonplanarity, poly_stats};
 pub use sweep::{
     DirectionSweep, GRAZE_TOL_DEFAULT, QuadPoint, SWEEP_TAG_PREFIX, SweepError, dependencies, level_symmetric, sweep_order,
-    sweep_tagged_mesh,
+    sweep_tagged_mesh, unit_directions,
 };
-pub use sweep_op::{QuadKind, Quadrature, SweepOrder};
+pub use sweep_op::{QuadKind, Quadrature, SweepDirectionTable, SweepOrder};
 
 pub use wall::{
     ConvexityGroup, REFLEX_DEG_DEFAULT, ReflexEdge, WallClassConvexity, convexity_by_wall_class, encroached_wall_triangles,

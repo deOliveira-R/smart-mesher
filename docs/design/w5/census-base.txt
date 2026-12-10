@@ -6,6 +6,7 @@
 # rustc: rustc 1.99.1 (58cf8f9c3 2026-10-13)
 # ci-run: 48157503946 (success, main, headSha 97d926d62ce1263e617e72c61f05c194f4b77efc)
 # note: W5a2 combine refreshed 4 golden-reviewed rows: tools.standard.txt (+mesh__sweep_order, W4 OR-e); session.out.jsonl, session.out.respell.jsonl and sm-lang session_unknown_verb.txt (H5-LANG session.export options text, W4 OR-g). No other row moved.
+# note: W5a3 combine refreshed 2 golden-reviewed rows: session.out.jsonl (5bf4e4bd... -> 54de7040...) and session.out.respell.jsonl (7bc58442... -> 3ea8d6a0...), W5-EXPORT-TEXT session.export options text ({select} lists all formats incl. dagmc), W4 OR-g. No other row moved.
 conformance|emitted.w3a_hybrid.smesh|any|17763352fdf0fdcc62d9fce231ea0cc4b74799a0d7fa56e6148c5ded88bef1a2
 conformance|emitted.w3a_tet.smesh|any|589e77353e39fee0872c47f327b4b125207bdba3a55837797d9d877b68f16c41
 conformance|hexbox.smesh|any|87a381c8753465b750f16e4c9a7dab120b24b420ca83c78cd8ce84b18345d9eb
@@ -276,8 +277,8 @@ golden-reviewed|crates/sm-lang/tests/golden/w2/wrong_kind_face_for_volume.txt|an
 golden-reviewed|crates/sm-lang/tests/golden/w2/wrong_kind_in_array.smesh|any|ff5c2c833613a65111947c69765906d8fea69fbbd1033c550ac13795a2e81df2
 golden-reviewed|crates/sm-lang/tests/golden/w2/wrong_kind_in_array.txt|any|416af7b42af489dbeead694b08208ca315d09e1a69015ad844ea264995a159a8
 golden-reviewed|crates/sm-mcp/tests/golden/session.in.jsonl|any|6e78c1f184ddd2601deb019714f0def4730d7cc4fd730fde2e7d93bc3a326419
-golden-reviewed|crates/sm-mcp/tests/golden/session.out.jsonl|any|5bf4e4bd5cfc9aa94ab50ec3b808c6353ac28e8af6c412670cf1d7a5967b2de0
-golden-reviewed|crates/sm-mcp/tests/golden/session.out.respell.jsonl|any|7bc58442644a582b2f1b8b0c14b50f015afb828fbbca4d84ef0678a2da3002e7
+golden-reviewed|crates/sm-mcp/tests/golden/session.out.jsonl|any|54de7040a5f5593d3e9aa7f4223f6fa0662311b6b7dc67feb498b99e960f4a33
+golden-reviewed|crates/sm-mcp/tests/golden/session.out.respell.jsonl|any|3ea8d6a037f3a3d69a53895084f395249777db11c8ac7cc4ea5951e9fefb75d5
 golden-reviewed|crates/sm-mcp/tests/golden/tools.standard.txt|any|a5ec8eae3aab4890d242e8a7b712af23b65ede52d33b563e5a63151c433614b5
 golden-reviewed|crates/sm-mesh-api/tests/golden/validate_broken.txt|any|1bae7b5412546e55a0011438cdea9f8d016e9f90845ec64eb96f8bd23fc6dfad
 golden-reviewed|crates/sm-protocol/golden/catalog.json|any|01d3b85aefa31cbb182bf06cafdae2c2ec604ed2a172706354f1817212ffc60a

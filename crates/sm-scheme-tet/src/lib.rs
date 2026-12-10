@@ -14,6 +14,7 @@ mod geom;
 mod guard;
 mod optimize;
 mod pipeline;
+mod protect;
 mod quality;
 mod recover;
 mod refine;
@@ -104,6 +105,11 @@ pub struct TetOptions<'a> {
     /// a fixed point, then a rebuild of the Delaunay of the final node set if that conforms to
     /// the surface). No node moves. Reported in [`TetStats::restore`]. Default off.
     pub restore_delaunay: bool,
+    /// Before the restoration, remove or move the interior points that lie strictly inside the
+    /// diametral ball of an input triangle (they encroach it; the Gabriel test), with the S4
+    /// relocation machinery: a target is outside every ball. Input points are never moved.
+    /// Reported in [`TetStats::protect`]. Default off.
+    pub protect_interior: bool,
 }
 
 impl Default for TetOptions<'_> {
@@ -119,6 +125,7 @@ impl Default for TetOptions<'_> {
             floor_dihedral_deg: MIN_DIHEDRAL_DEG,
             floor_mean_ratio: MIN_MEAN_RATIO,
             restore_delaunay: false,
+            protect_interior: false,
         }
     }
 }
@@ -227,6 +234,28 @@ pub enum RestoreMethod {
     Flips,
     /// The Delaunay of the final node set, which conforms to the surface.
     Rebuild,
+}
+
+/// Report of the interior-point protection pass (`protect_interior`). A point encroaches an
+/// input triangle when it is strictly inside its diametral ball (relative slack `1e-12`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ProtectReport {
+    /// Interior points that encroached an input triangle before the pass.
+    pub interior_encroachers_before: usize,
+    /// Interior points removed or moved (a point moved twice counts twice).
+    pub relocated: usize,
+    /// Interior points that still encroach (0: the pass cured them all).
+    pub interior_encroachers_after: usize,
+    /// Input triangles encroached by an input point (not a corner of it); the pass never moves
+    /// input points, so this is a property of the surface mesh, counted before and after
+    /// (equal).
+    pub wall_node_encroached_triangles: usize,
+    /// The work budget of the pass ran out before it finished.
+    pub work_exhausted: bool,
+    /// Smallest mean ratio before the pass.
+    pub min_quality_before: f64,
+    /// Smallest mean ratio after the pass.
+    pub min_quality_after: f64,
 }
 
 /// Report of the Delaunay restoration pass (`restore_delaunay`). Counts are over interior
@@ -341,6 +370,8 @@ pub struct TetStats {
     pub mean_mean_ratio: f64,
     /// Delaunay restoration report (`None` unless [`TetOptions::restore_delaunay`]).
     pub restore: Option<RestoreReport>,
+    /// Interior-point protection report (`None` unless [`TetOptions::protect_interior`]).
+    pub protect: Option<ProtectReport>,
     /// Wall time per stage in ms: validate, delaunay, recover+classify, refine, optimize.
     pub stage_ms: [f64; 5],
 }
@@ -373,6 +404,7 @@ impl PartialEq for TetStats {
             && self.min_mean_ratio.to_bits() == o.min_mean_ratio.to_bits()
             && self.mean_mean_ratio.to_bits() == o.mean_mean_ratio.to_bits()
             && self.restore == o.restore
+            && self.protect == o.protect
     }
 }
 

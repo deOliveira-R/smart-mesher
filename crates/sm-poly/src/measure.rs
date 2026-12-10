@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn gate_counts_skip_wall_measures_and_match_full() {
-        use crate::wall::probe::snapshot;
+        use crate::wall::probe::{CC_OUTSIDE, ENCROACHMENT, IS_WALL, REFLEX, snapshot};
         let f = sm_testkit::meshes::tet_block_warped([3, 3, 3], [1.0; 3], 0.3).unwrap();
         let m = &f.mesh;
         let (nf, nc) = (m.count(MeshEntityKind::Face), m.count(MeshEntityKind::Cell));
@@ -349,8 +349,8 @@ mod tests {
         let s1 = snapshot();
         let non_del: usize = full.iter().map(|c| c[1]).sum();
         assert!(non_del > 0, "fixture must have non-Delaunay faces");
-        assert_eq!(s1[3] - s0[3], nc);
-        assert_eq!(s1[0] - s0[0], non_del);
+        assert_eq!(s1[CC_OUTSIDE] - s0[CC_OUTSIDE], nc);
+        assert_eq!(s1[IS_WALL] - s0[IS_WALL], non_del);
         for (a, b) in core.iter().zip(&full) {
             assert_eq!((a[0], a[1], a[2]), (b[0], b[1], b[2]));
         }
@@ -359,7 +359,7 @@ mod tests {
         assert_eq!(snapshot(), s1, "gate ran a wall measure");
         let el = dual_eligibility(m).unwrap();
         let s2 = snapshot();
-        assert_eq!((s2[1] - s1[1], s2[2] - s1[2]), (1, 1));
+        assert_eq!((s2[ENCROACHMENT] - s1[ENCROACHMENT], s2[REFLEX] - s1[REFLEX]), (1, 1));
         assert_eq!((nd, out), (el.non_delaunay_faces, el.outside_circumcentres));
     }
 

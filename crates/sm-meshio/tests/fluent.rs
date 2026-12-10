@@ -651,3 +651,37 @@ fn unsafe_free_gid() -> String {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
         .unwrap_or_else(|_| "1000".into())
 }
+
+/// Boundary (face-set) zone names go through the same path as cell zones: the OpenFOAM name,
+/// then `clean_name`, then uniqueness; `fluent.name_changed` reports the user's set name. Pinned
+/// byte for byte (a2 review nit).
+#[test]
+fn patch_names_are_pinned_byte_for_byte() {
+    let mut alloc = SerialAlloc::new();
+    let mut m = hex_block([2, 2, 2], [0.5; 3], &mut alloc).unwrap();
+    let named = [("Inlet Face", 0usize, 0.0), ("2nd-side", 0, 1.0), ("+Top", 1, 0.0), ("inlet_face", 1, 1.0)];
+    for (name, axis, at) in named {
+        let f = common::foam::faces_on(&m, axis, at);
+        assert_eq!(f.len(), 4);
+        MeshEdit::add_set(&mut m, name, SetMembers::Faces(f), &mut alloc).unwrap();
+    }
+    let (text, r) = write(&m, &FluentOptions::default());
+    let fz: Vec<(u32, &str, u64, u64)> = r.face_zones.iter().map(|z| (z.id, z.name.as_str(), z.first, z.count)).collect();
+    assert_eq!(
+        fz,
+        [
+            (3, "interior", 1, 12),
+            (4, "inlet_face", 13, 4),
+            (5, "z_2nd-side", 17, 4),
+            (6, "z__top", 21, 4),
+            (7, "inlet_face_2", 25, 4),
+            (8, "default_faces", 29, 8)
+        ]
+    );
+    for (id, name, _, _) in &fz {
+        let kind = if *name == "interior" { "interior" } else { "wall" };
+        assert!(text.contains(&format!("(39 ({id} {kind} {name})())\n")), "{name}");
+    }
+    let d: Vec<_> = r.loss.items.iter().filter(|i| i.code == "fluent.name_changed").map(|i| i.detail.as_str()).collect();
+    assert_eq!(d, ["'+Top' -> 'z__top'", "'2nd-side' -> 'z_2nd-side'", "'Inlet Face' -> 'inlet_face'", "'inlet_face' -> 'inlet_face_2'"]);
+}

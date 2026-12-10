@@ -641,7 +641,14 @@ Measured (hex brick `[0,1]^3` n^3 hexes against tet brick `[1,2]x[0,1]^2`, size 
 n=2: 4 pyramids, 127 tets, min SJ pyramid 0.915, tet 0.450; n=3: 9 / 337 /
 0.915 / 0.302; n=4: 16 / 766 / 0.915 / 0.391 (hexes 64, SJ 1.000); n=5: 25 / 1376 / 0.915 / 0.344.
 Pyramid volume equals `s^2 h / 3` to 1e-12; total volume 2 to 1e-12. Hex | tet-slab | hex
-(size 1000x finer than the quads): the slab tets are all accepted (`guard_slab` test).
+(size 1000x finer than the quads): unit test `guard_slab_tets_positive_is_per_tet` (one tet of
+edge 1e-3: 6 x volume 1e-9, threshold `1e-9 l^3` with `l = 1.414e-3`, i.e. 2.8e-18, ratio 3.5e8;
+its inverted twin has 6 x volume -1e-9; a flat one 0; a tet of edge 1 beside it changes neither
+verdict). There is no integration test at the 1000x ratio; the nearest is `tests/pyramid.rs`
+`sandwich_with_nearly_coincident_apexes...` (hex | tet slab of thickness 0.3 = 2 apex heights |
+hex, 4 x 4 quads per interface), which is valid with 128 hexes, 32 pyramids, 225 tets. A refusal names the tet, its 6 x volume, its longest edge and the `TopoFace` of
+the apex in it (apex nodes only; else of the first input triangle sharing a node with it; unit test
+`refused_tet_names_the_face_of_its_apex_or_of_a_shared_input_triangle`).
 
 Not here: the exporter rows (Gmsh, VTU, OpenFOAM, Exodus) and B6 live in other crates.
 
@@ -661,3 +668,63 @@ error would need one in `TetOptions`.) No node moves.
 Report: `TetStats::restore` (`RestoreReport`). A remaining face is `blocked_by_constraint` when
 one of its edges lies on the input surface, else `stuck_unflippable`. Off (default): no code
 runs, `restore` is `None`, every output is unchanged.
+
+## Boundary protection (W5-TR-CONFORM-C, opt-in)
+
+`TetOptions::protect_interior` / scheme param `delaunay: "protect"` (protection, then the
+restoration above). An interior point *encroaches* an input triangle when it lies strictly inside
+its diametral ball (centre the circumcentre, radius the circumradius; the Gabriel test of
+`sm-poly`'s `encroached_wall_triangles`, same `1e-12` tie band). Refinement points are not kept
+out of these balls, so a surface mesh can finish with interior encroachers that refining the
+surface does not cure. After the last S4 pass and before the restoration, `Dt::protect_interior`
+(`relocate.rs`) visits the interior points in index order (up to 3 sweeps, 80M units of fill
+work) and removes or moves each encroacher with the `relocate_for_s4` machinery: the same cavity
+growth, gift-wrap refill and kernel-point fallback, with one more condition on every target and
+kernel point: it is outside every ball by `1e-6 r^2` (`Balls::clear`, a grid over the balls;
+balls spanning more than 4 cells go in a linear list). Extra target offsets run along the normal
+through the circumcentre up to `1.6 r`. The S4 margin rule still holds for targets; the "raise the
+margin" partial fallback of S4 is not used. Then flips (`flip_optimize`) and, at `optimize = 2`,
+up to 8 smoothing passes that accept only moves staying clear of the balls. Input points never
+move. Input points inside a ball (wall nodes) are counted, not treated.
+
+Report: `TetStats::protect` (`ProtectReport`): encroachers before and after, points relocated,
+input triangles encroached by input nodes, quality before and after, whether the work ran out.
+`sm-scheme-api` has no slot for it (W5 OR-ak): `sm-mesher` cannot read it through the `Patch`.
+Off (default): no code runs, `protect` is `None`, every output is unchanged.
+
+Measured (`tests/a17_protect.rs`, constant size h, `protect` against off, independent brute-force
+Gabriel count; min mean ratio / min dihedral in degrees):
+
+| fixture | tets | interior points | interior encroachers | min mean ratio | min dihedral |
+|---|---|---|---|---|---|
+| unit cube, 12 triangles, h 0.4 | 12 -> 6 | 1 -> 0 | 1 -> 0 | 0.762 -> 0.756 | |
+| box 2x2 per face, h 0.2 | 96 -> 95 | 9 -> 9 | 8 -> 0 | 0.810 -> 0.485 | 45.0 -> 17.1 |
+| cylinder r 1, h 2, 24 x 8, h 0.3 | 2402 -> 2388 | 284 -> 283 | 23 -> 0 | 0.406 -> 0.374 | 17.2 -> 12.3 |
+| same, h 0.2 | 5837 -> 5764 | 870 -> 860 | 83 -> 0 | 0.392 -> 0.394 | 16.8 -> 15.6 |
+| annulus R 2, r 1, h 0.4 | 2037 -> 1959 | 246 -> 232 | 94 -> 0 | 0.397 -> 0.290 | 14.8 -> 7.6 |
+| icosphere level 2, h 0.25 | 2432 -> 2433 | 344 -> 344 | 23 -> 0 | 0.680 -> 0.542 | 29.0 -> 19.1 |
+
+Analytic check: in the unit cube each face's two triangles have the face centre as circumcentre
+and `r^2 = 1/2`; no point of the open cube is outside all six balls (the corners lie on their
+surfaces), so protection leaves the 8 corner nodes and a 6-tet decomposition of volume 1. Without
+the smoothing that follows the repair the box fell to a minimum mean ratio of 0.245 and a minimum
+dihedral of 5.9 degrees, the cylinder to 0.233 / 5.8 degrees: the smoothing is part of the pass.
+
+Protection then restoration (`delaunay: "protect"`, `tests/a17_protect.rs`). Empty diametral balls
+make every input triangle a face of the Delaunay of the nodes, so the rebuild conforms and
+restoration is exact. Measured (min mean ratio of the protect+restore mesh; "left" = non-Delaunay
+faces after restoration):
+
+| fixture | restore only, left | protect+restore, left | note |
+|---|---|---|---|
+| icosphere level 2, h 0.25 | 0 | 0 | min mean ratio 0.119 -> 0.135 |
+| icosphere level 3, h 0.2 | 0 | 0 | 0.073 -> 0.073 (6985 tets) |
+| icosphere level 1, h 0.5 | 0 | 12 | 14 interior encroachers cured; the exact Delaunay of the nodes has min mean ratio 0.026, below the 0.05 floor, so `delaunay_blocked_by_quality`: the protected mesh (min mean ratio 0.589) is kept |
+| cylinder 24 x 8, h 0.3 | 22 | 22 | 480 triangles have a node exactly on their ball (a rectangle's other corner): the Delaunay of the nodes may not contain the input diagonal; all 22 are `blocked_by_constraint`, protected or not |
+| box, annulus, L-prism (lattices) | 0, 20, 0 | 0, 20, 0 | same ties (48, 480, 28) |
+
+So the interior encroachers are cured in every fixture; restoration is exact on the tie-free,
+quality-passing ones. Cospherical wall nodes (ties) are outside this pass: the Gabriel test, here
+and in `sm-poly`, treats them as not encroaching, and they are the cause of a Delaunay that
+does not contain the input triangle. A mesher that wants `non_delaunay_faces = 0` on a surface
+made of rectangles must not hand over rectangles.

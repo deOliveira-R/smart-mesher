@@ -217,6 +217,23 @@ pub struct AnnulusQuadParams {
 /// outside `1e-6..=1e6` or `|phase_deg| > 3600` with [`OgridError::Param`], and runs the same
 /// finite-node and scaled-Jacobian check before returning.
 pub fn ogrid_annulus_quad(p: &AnnulusQuadParams) -> Result<PlanarMesh> {
+    annulus(p, false)
+}
+
+/// [`ogrid_annulus_quad`] followed by an orthogonality relaxation of the interior nodes (opt-in;
+/// W5 TR-ORTHO). Straight radial lines slant against the cell-centre direction where the equal
+/// circle angles meet the equal square spacings, up to 44.6 degrees non-orthogonality on the
+/// four-region pin deck whose circle seam skews the radial lines by half a step. A deterministic
+/// pattern search moves the free nodes (neither on the circle nor on the square) to lower the
+/// largest face non-orthogonality while every quad corner keeps a scaled Jacobian of at least
+/// 0.3; a circle chord counts against a neighbour on the radial through its midpoint (the ring
+/// cell of a pin). Same counts, node order, boundary nodes, area and errors as
+/// [`ogrid_annulus_quad`]; `ratio` still grades the starting layers.
+pub fn ogrid_annulus_orth(p: &AnnulusQuadParams) -> Result<PlanarMesh> {
+    annulus(p, true)
+}
+
+fn annulus(p: &AnnulusQuadParams, orth: bool) -> Result<PlanarMesh> {
     check_common(p.k, p.ratio, p.radius, p.phase_deg)?;
     let n: usize = p.m.iter().sum();
     if p.m.contains(&0) {
@@ -245,8 +262,12 @@ pub fn ogrid_annulus_quad(p: &AnnulusQuadParams) -> Result<PlanarMesh> {
     let t = grading(p.k, p.ratio);
     let mut quads = Vec::new();
     fill_collar(&mut nodes, &mut quads, p.m, p.k, &t, &inner, &outer);
+    let mut mesh = PlanarMesh { nodes, quads, polys: Vec::new() };
+    if orth {
+        crate::orth::relax(&mut mesh, 2 * n, n as u32);
+    }
     // Unequal side counts twist the radial lines; never return a tangled mesh.
-    guard(PlanarMesh { nodes, quads, polys: Vec::new() }, &format!("m={:?}", p.m))
+    guard(mesh, &format!("m={:?}", p.m))
 }
 
 /// Parameters of [`ring`].

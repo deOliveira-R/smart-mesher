@@ -356,7 +356,10 @@ fn rest_sides(placed: &Placed, rest: &[usize], hull: ([f64; 3], [f64; 3])) -> Ve
 /// Build the deck with lattice reuse (draft D4): one prototype element per distinct universe,
 /// `model.copy` for the other slots, the remainder cut flat, then imprint and merge so the
 /// result is conformal. Three kernel phases, each its own transaction (`model.copy` opens its own).
-fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopts: &BuildOptions) -> Result<Built, OpError> {
+///
+/// `finish` publishes the deck outputs and the exterior faces; `build_hex` calls it with `false`
+/// for the rectangular part of a mixed deck and publishes the whole itself.
+fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopts: &BuildOptions, finish: bool) -> Result<Built, OpError> {
     let reserved = plan.reserved();
     let sub = BuildOptions { overlap: bopts.overlap, bounds: None, axes: [None; 3], quiet_gaps: false, align_seams: bopts.align_seams };
     // Phase A: the prototypes and the remainder.
@@ -563,15 +566,55 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
     vols.sort_by_key(|v| (v.body, v.cell));
     let volumes: Vec<EntityId> = vols.iter().map(|v| v.volume).collect();
     let bodies: Vec<EntityId> = vols.iter().map(|v| v.body).collect();
-    commit_topology(ctx, &txn, &[("deck_volumes", &volumes), ("deck_bodies", &bodies)])?;
-    out.boundary_faces = {
-        let topo = ctx.layer::<ModelLayer>()?.topo_host();
-        partition::boundary_faces(&**topo, placed, &vols)
-    };
+    if finish {
+        commit_topology(ctx, &txn, &[("deck_volumes", &volumes), ("deck_bodies", &bodies)])?;
+        out.boundary_faces = {
+            let topo = ctx.layer::<ModelLayer>()?.topo_host();
+            partition::boundary_faces(&**topo, placed, &vols)
+        };
+    } else {
+        commit_topology(ctx, &txn, &[])?;
+    }
     out.vols = vols;
     Ok(out)
 }
 
+/// The reuse plan of the rectangular lattices of a deck with hexagonal ones: a lattice reached
+/// through a hexagonal element is left to `build_hex`, the cells of the other lattices are
+/// prototyped and copied, and `rest` keeps only the cells outside every group and every hex
+/// element. Empty when the user's bounds cut into an array box.
+fn plan_beside_hex(placed: &Placed, rest: &[usize], bopts: &BuildOptions, hex_cells: &BTreeSet<usize>) -> ReusePlan {
+    let none = ReusePlan { groups: Vec::new(), rest: Vec::new() };
+    let mut plan = reuse::plan(placed);
+    let inside_hex =
+        |lattice: u32| hex_cells.iter().any(|&c| placed.cells[c].origin.path.iter().any(|h| h.element.is_some_and(|e| e.0 == lattice)));
+    plan.groups.retain(|g| !inside_hex(g.lattice));
+    if plan.groups.is_empty() || plan.groups.iter().any(|g| cuts_into(bopts, g.hull)) {
+        return none;
+    }
+    // Cells of the kept groups are exactly the cells of `rest` that the plan did not leave over.
+    let left: BTreeSet<usize> = plan.rest.iter().copied().collect();
+    plan.rest = rest.iter().copied().filter(|c| left.contains(c)).collect();
+    plan
+}
+
+/// True when the user's bounds (`bounds`, or per-axis `bounds_x|y|z`) lie inside `hull` on some axis.
+fn cuts_into(b: &BuildOptions, hull: ([f64; 3], [f64; 3])) -> bool {
+    (0..3).any(|a| {
+        let (lo, hi) = match (b.bounds, b.axes[a]) {
+            (Some((l, h)), _) => (l[a], h[a]),
+            (None, Some((l, h))) => (l, h),
+            (None, None) => return false,
+        };
+        let tol = 1e-9 * (hull.1[a] - hull.0[a]).abs().max(1.0);
+        lo > hull.0[a] + tol || hi < hull.1[a] - tol
+    })
+}
+
+/// Profile of `openmc-hex-x-7ring` with `bounds_z` (38 s): element cells and prisms 10.6 s, the
+/// array unions 3.4 s, subtraction, imprints and merges 24 s. The O(n^2) neighbour scan over the 127
+/// prisms is microseconds, so it stays. The rectangular lattices of a mixed deck keep prototype reuse.
+///
 /// The hexagonal elements of a deck: each is built on its own (the brick of its hexagon cut by its
 /// six walls and by what its universe holds), the rest of the deck is cut without the hex walls
 /// (a hex lattice's `outer` cells are cut as the whole region around, `PCell::core`), and the
@@ -579,7 +622,7 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
 /// the result is conformal. No plane of the tiling ever cuts a piece: the triple junctions of a
 /// hexagonal tiling lie on lines where three walls meet, and cutting a convex piece by the third
 /// wall through two of its edges is what `sm_boolean::webcut` does not do robustly.
-fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> Result<Built, OpError> {
+fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions, reuse_lattices: bool) -> Result<(Built, usize), OpError> {
     use sm_boolean::{BoolOptions, BoolRule, boolean};
     let n_el = placed.hex_elements.len();
     // Cells by the innermost hex element whose path starts their path.
@@ -649,8 +692,22 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
         (a[0] - b[0]).fm_hypot(a[1] - b[1]) * 3f64.sqrt() / 2.0
     };
 
+    // The rectangular lattices of a mixed deck keep prototype reuse: they are built and copied first
+    // (own transactions), and enter the subtraction below as part of the rest.
+    let reuse_rest = if reuse_lattices {
+        let hex_cells: BTreeSet<usize> = groups.iter().flatten().copied().collect();
+        let plan = plan_beside_hex(&view, &rest, bopts, &hex_cells);
+        if plan.groups.is_empty() { None } else { Some(plan) }
+    } else {
+        None
+    };
+    let mut rest_reused = match &reuse_rest {
+        Some(plan) => Some((build_reusing(ctx, &view, plan, bopts, false)?, plan.groups.len())),
+        None => None,
+    };
     let ((elem_built, rest_built, prism_notes, arrays), txn) = topo_txn(ctx, |topo, _model| {
-        let rest_built = if rest.is_empty() { None } else { Some(partition::build_subset(topo, &view, &rest, &[], bopts)?) };
+        let rest_built =
+            if rest.is_empty() || reuse_rest.is_some() { None } else { Some(partition::build_subset(topo, &view, &rest, &[], bopts)?) };
         let mut elem_built: Vec<partition::Built> = Vec::new();
         for (i, g) in groups.iter().enumerate() {
             let (lo, hi) = partition::hex_box(&placed.hex_elements[i].polygon, zs[i]);
@@ -739,6 +796,12 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
     })?;
     commit_topology(ctx, &txn, &[])?;
 
+    let mut rest_built = rest_built;
+    let mut reused_groups = 0;
+    if let Some((b, n)) = rest_reused.take() {
+        rest_built = Some(b);
+        reused_groups = n;
+    }
     let mut out = Built::default();
     let mut elems: Vec<Vol> = Vec::new();
     for b in &elem_built {
@@ -751,6 +814,10 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
     let mut rest_vols: Vec<Vol> = Vec::new();
     if let Some(r) = rest_built {
         out.stats.absorb(&r.stats);
+        out.stats.copies += r.stats.copies;
+        out.stats.proto_cuts += r.stats.proto_cuts;
+        out.stats.imprints += r.stats.imprints;
+        out.stats.merged += r.stats.merged;
         out.notes.extend(r.notes);
         out.start = r.start;
         rest_vols = r.vols;
@@ -849,7 +916,7 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
         }
         let r = merge(topo, &all, &[], &mo)
             .map_err(|e| OpError::Failed(format!("csg.merge: merging the hexagonal array and its surroundings: {e}")))?;
-        out.stats.merged = merged + r.merged.len();
+        out.stats.merged += merged + r.merged.len();
         Ok(vols)
     })?;
     let mut vols = vols;
@@ -863,7 +930,7 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions) -> R
         partition::boundary_faces(&**topo, placed, &vols)
     };
     out.vols = vols;
-    Ok(out)
+    Ok((out, reused_groups))
 }
 
 impl TypedOp for ImportOpenmc {
@@ -947,12 +1014,26 @@ impl TypedOp for ImportOpenmc {
         };
         let has_hex = !placed.hex_elements.is_empty();
         let plan = if o.reuse_lattices.unwrap_or(true) && !has_hex {
-            reuse::plan(&placed)
+            let plan = reuse::plan(&placed);
+            // Prototype copies span the whole array box; user bounds that cut into it need the flat cut.
+            if plan.groups.iter().any(|g| cuts_into(&bopts, g.hull)) {
+                ctx.info(
+                    "import.reuse_skipped",
+                    "lattice reuse skipped: the given bounds cut into a lattice array, the flat partition applies them".to_owned(),
+                    &[],
+                );
+                ReusePlan { groups: Vec::new(), rest: Vec::new() }
+            } else {
+                plan
+            }
         } else {
             ReusePlan { groups: Vec::new(), rest: Vec::new() }
         };
+        let mut reused = plan.groups.len();
         let built = if has_hex {
-            build_hex(ctx, &placed, &bopts)?
+            let (built, n) = build_hex(ctx, &placed, &bopts, o.reuse_lattices.unwrap_or(true))?;
+            reused = n;
+            built
         } else if plan.groups.is_empty() {
             let (built, txn) = topo_txn(ctx, |topo, _model| partition::build(topo, &placed, &bopts).map_err(OpError::from))?;
             let volumes: Vec<EntityId> = built.vols.iter().map(|v| v.volume).collect();
@@ -960,7 +1041,7 @@ impl TypedOp for ImportOpenmc {
             commit_topology(ctx, &txn, &[("deck_volumes", &volumes), ("deck_bodies", &bodies)])?;
             built
         } else {
-            build_reusing(ctx, &placed, &plan, &bopts)?
+            build_reusing(ctx, &placed, &plan, &bopts, true)?
         };
         let volumes: Vec<EntityId> = built.vols.iter().map(|v| v.volume).collect();
         let s = built.stats;
@@ -973,7 +1054,7 @@ impl TypedOp for ImportOpenmc {
                 s.pieces,
                 s.unions,
                 volumes.len(),
-                plan.groups.len(),
+                reused,
                 s.proto_cuts,
                 s.copies,
                 s.imprints,

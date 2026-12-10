@@ -73,6 +73,25 @@ pub enum PolyError {
         /// Number of unrepaired cells.
         count: usize,
     },
+    /// Dual cells could not be repaired and the cause is the source mesh: a sliver tet (about
+    /// zero volume against its longest edge cubed) touches them, so the dual of its corners is
+    /// folded. `cell` is the worst such tet, `quality` its `|volume| / longest_edge^3`, `at` the
+    /// first failing dual cell's centroid and `count` the number of unrepaired cells. Remesh (or
+    /// collapse the sliver) before dualizing.
+    #[error(
+        "tet {} is a sliver (volume / longest edge^3 = {quality:.3e}) and the dual cells around it near ({:.6e}, {:.6e}, {:.6e}) cannot be repaired ({count} such cell(s)); the tet mesh needs remeshing",
+        cell.0, at[0], at[1], at[2]
+    )]
+    SliverTet {
+        /// The worst sliver tet touching a failing dual cell.
+        cell: CellIx,
+        /// `|volume| / longest_edge^3` of that tet.
+        quality: f64,
+        /// Centroid of the first failing dual cell.
+        at: [f64; 3],
+        /// Number of unrepaired dual cells.
+        count: usize,
+    },
     /// After agglomeration a merged cell is not star-shaped or has non-positive volume, so the
     /// output would fail `validate_geometry`. `region` and `at` describe the first such cell
     /// (by output order); `count` is the number of such cells. Lower the merge ratio or the

@@ -393,6 +393,11 @@ impl TypedOp for MeshRun {
                 return Err(failed(SchemeError::OverBudget { cells, max: cfg.max_cells() }));
             }
         }
+        if let Some(msg) =
+            cfg.ungraded_simplex_warning(intent.defaults.sizing.as_ref(), plan.problem.targets.iter().map(|t| t.scheme.as_str()))
+        {
+            ctx.warn("mesh.ungraded_simplex", msg, &targets);
+        }
         let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
         // Work on a copy of the allocator; the layer only advances on success.
         let mut alloc = alloc0.clone();

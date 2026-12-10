@@ -23,10 +23,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use serde_json::{Value, json};
 use sm_layer_api::MeshLayer;
-use sm_mesh_api::{CellIx, MeshRead, cell_volume};
+use sm_mesh_api::{CellIx, MeshRead, Side};
 use sm_meshio::{SmshFile, SmshMesh};
 use sm_protocol::{Endpoint, ExportFormat, ExportResult, ExportSource, Request};
 use sm_rt_api::Tracker;
@@ -104,10 +106,6 @@ fn run_script(s: &mut Server, text: &str) -> String {
 
 fn prints(out: &str) -> BTreeMap<String, String> {
     printed(out)
-}
-
-fn all_split() -> Value {
-    json!({"regions": {"split": ["lattice", "ring", "sector"]}})
 }
 
 fn export(s: &mut Server, format: ExportFormat, options: Option<Value>) -> (Vec<u8>, String) {
@@ -330,23 +328,103 @@ fn build_c_driver(dir: &Path) -> R<PathBuf> {
 
 /// The session of `tools/w4_regions.smesh` and its exports.
 struct Built {
-    s: Server,
+    s: Mutex<Server>,
     out: BTreeMap<String, String>,
     smsh: (Vec<u8>, String),
     smrt: (Vec<u8>, String),
 }
 
+/// The split export goes through the script (`session.export(..., options: {regions: ...})`,
+/// H5-LANG) into a scratch directory; the files are read back and removed at once.
 fn build() -> Built {
     let mut s = server();
     let out = prints(&run_script(&mut s, &script_text()));
-    let smsh = export(&mut s, ExportFormat::Smsh, Some(all_split()));
-    let smrt = export(&mut s, ExportFormat::Smrt, Some(all_split()));
-    Built { s, out, smsh, smrt }
+    let dir = Scratch::new();
+    let mut files = Vec::new();
+    for ext in ["smsh", "smrt"] {
+        let path = dir.0.join(format!("lattice.{ext}"));
+        let line = format!(
+            "session.export({}, format: \"{ext}\", options: {{regions: {{split: [\"lattice\", \"ring\", \"sector\"]}}}})\n",
+            serde_json::to_string(&ts(&path)).expect("path")
+        );
+        let run = s
+            .call(Request::ScriptRun { text: line, path: None, includes: Default::default() })
+            .unwrap_or_else(|x| panic!("script export {ext}: {x} {}", x.data));
+        let sha = run["events"]
+            .as_array()
+            .expect("events")
+            .iter()
+            .find(|e| e["event"] == "session")
+            .and_then(|e| e["result"]["sha256"].as_str().map(str::to_owned))
+            .expect("export event sha256");
+        let bytes = read_bytes(&path).expect("exported file");
+        assert_eq!(sha_hex(&bytes), sha, "the reported digest is the file's");
+        files.push((bytes, sha));
+    }
+    let smrt = files.pop().expect("smrt");
+    let smsh = files.pop().expect("smsh");
+    Built { s: Mutex::new(s), out, smsh, smrt }
+}
+
+static BUILDS: AtomicUsize = AtomicUsize::new(0);
+static SHARED: OnceLock<Built> = OnceLock::new();
+
+/// The one build shared by G1, G2, G3 and G4; the counter proves it ran once.
+fn shared() -> &'static Built {
+    let b = SHARED.get_or_init(|| {
+        BUILDS.fetch_add(1, Ordering::SeqCst);
+        build()
+    });
+    assert_eq!(BUILDS.load(Ordering::SeqCst), 1, "the shared build runs once per process");
+    b
+}
+
+/// Per-cell volumes of a decoded `.smsh`: the fan polyhedron of the cell's faces about the vertex
+/// mean of each face (the rule the VOLFIT target uses), summed with the divergence theorem.
+fn smsh_cell_volumes(m: &SmshMesh) -> Vec<f64> {
+    let p = |v: u32| [m.x[v as usize], m.y[v as usize], m.z[v as usize]];
+    (0..m.cell_ids.len())
+        .map(|c| {
+            let mut vol = 0.0;
+            for sf in m.cell_face_list(c) {
+                let l = m.face_loop(sf.face().get());
+                let n = l.len();
+                let mut apex = [0.0; 3];
+                for &v in l {
+                    for (a, x) in apex.iter_mut().zip(p(v)) {
+                        *a += x / n as f64;
+                    }
+                }
+                for i in 0..n {
+                    let (mut a, mut b) = (p(l[i]), p(l[(i + 1) % n]));
+                    if sf.side() == Side::Right {
+                        std::mem::swap(&mut a, &mut b);
+                    }
+                    let cr = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+                    vol += (apex[0] * cr[0] + apex[1] * cr[1] + apex[2] * cr[2]) / 6.0;
+                }
+            }
+            vol
+        })
+        .collect()
+}
+
+/// G2: every region's volume equals the closed form to 1e-12 relative (Err names the first miss).
+fn check_region_volumes(sets: &BTreeMap<String, Vec<u32>>, vols: &[f64]) -> Result<(), String> {
+    let (fuel, water) = (PI * R * R / 12.0, PITCH * PITCH - PI * R * R);
+    for (name, cells) in sets {
+        let got: f64 = cells.iter().map(|&c| vols[c as usize]).sum();
+        let want = if name.starts_with("fuel@") { fuel } else { water };
+        if ((got - want) / want).abs() >= 1e-12 {
+            return Err(format!("{name}: volume {got} vs {want}"));
+        }
+    }
+    Ok(())
 }
 
 #[test]
 fn the_split_lattice_has_117_regions_with_exact_volumes_in_smsh() {
-    let b = build();
+    let b = shared();
     eprintln!("w4 regions h_mesh {}", b.out["h_mesh"]);
     eprintln!("w4 regions smsh sha256 {}", b.smsh.1);
     eprintln!("w4 regions smrt sha256 {}", b.smrt.1);
@@ -362,7 +440,8 @@ fn the_split_lattice_has_117_regions_with_exact_volumes_in_smsh() {
     let blocks: Vec<&str> = mesh.sets.iter().filter(|x| !x.name.starts_with("region/")).map(|x| x.name.as_str()).collect();
     assert_eq!(blocks, ["fuel", "water"], "the block sets stay");
 
-    let st = b.s.workspace().state();
+    let srv = b.s.lock().expect("server");
+    let st = srv.workspace().state();
     let layer = st.layer::<MeshLayer>().expect("meshes");
     let (_, entry) = layer.meshes().next().expect("one mesh");
     let m = entry.mesh();
@@ -391,18 +470,37 @@ fn the_split_lattice_has_117_regions_with_exact_volumes_in_smsh() {
     }
     assert!(seen.iter().all(|&s| s), "the regions cover every cell");
 
-    // G2: per-region volume after VOLFIT.
-    let (fuel, water) = (PI * R * R / 12.0, PITCH * PITCH - PI * R * R);
-    for (name, cells) in &sets {
-        let got: f64 = cells.iter().map(|&c| cell_volume(m, CellIx::new(c as usize))).sum();
-        let want = if name.starts_with("fuel@") { fuel } else { water };
-        assert!(((got - want) / want).abs() < 1e-12, "{name}: volume {got} vs {want}");
+    // G2: per-region volume after VOLFIT, from the decoded `.smsh` (what a reader gets), not the session.
+    let vols = smsh_cell_volumes(&mesh);
+    check_region_volumes(&sets, &vols).expect("G2");
+    // The decoded volumes agree with the session's own to rounding (the file is the session's mesh).
+    for (c, &v) in vols.iter().enumerate() {
+        let w = sm_mesh_api::cell_volume(m, CellIx::new(c));
+        assert!((v - w).abs() <= 1e-12 * w.abs(), "cell {c}: decoded {v} vs session {w}");
     }
+}
+
+/// G2 is a real check: one altered byte of the decoded volume array fails it.
+#[test]
+fn g2_fails_when_one_byte_of_the_decoded_volumes_changes() {
+    let b = shared();
+    let mesh = smsh_of(&b.smsh.0);
+    let sets = region_sets(&mesh);
+    let mut vols = smsh_cell_volumes(&mesh);
+    check_region_volumes(&sets, &vols).expect("unaltered");
+    let mut raw: Vec<u8> = vols.iter().flat_map(|v| v.to_le_bytes()).collect();
+    raw[5] ^= 1; // bit 40 of the first volume: a relative change of 2^-12 of one cell
+    let (chunks, _) = raw.as_chunks::<8>();
+    for (v, c) in vols.iter_mut().zip(chunks) {
+        *v = f64::from_le_bytes(*c);
+    }
+    let err = check_region_volumes(&sets, &vols).expect_err("one altered byte must fail G2");
+    assert!(err.contains("volume"), "{err}");
 }
 
 #[test]
 fn the_smrt_tags_and_regions_read_back_through_the_c_abi() {
-    let b = build();
+    let b = shared();
     let dir = Scratch::new();
     let smrt = dir.0.join("lattice.smrt");
     std::fs::write(&smrt, &b.smrt.0).expect("write smrt");
@@ -540,8 +638,8 @@ fn the_openmc_deck_gives_the_same_lattice_region_names() {
     let from_deck = smrt_regions(&export(&mut s, ExportFormat::Smrt, lat.clone()).0);
 
     // The model path: the script's session (rings and sectors cut) under the same split.
-    let mut b = build();
-    let from_model = smrt_regions(&export(&mut b.s, ExportFormat::Smrt, lat).0);
+    let b = shared();
+    let from_model = smrt_regions(&export(&mut b.s.lock().expect("server"), ExportFormat::Smrt, lat).0);
 
     assert_eq!(from_deck.len(), 18, "9 fuel and 9 water regions: {:?}", from_deck.keys());
     assert_eq!(from_deck.keys().collect::<Vec<_>>(), from_model.keys().collect::<Vec<_>>(), "same region names");
@@ -552,7 +650,7 @@ fn the_openmc_deck_gives_the_same_lattice_region_names() {
 
 #[test]
 fn the_exports_are_identical_across_front_ends_runs_and_thread_counts() {
-    let a = build();
+    let a = shared();
     let again = build();
     assert_eq!((&a.smsh.0, &a.smrt.0), (&again.smsh.0, &again.smrt.0), "two runs");
     assert_eq!(a.out["h_mesh"], again.out["h_mesh"]);

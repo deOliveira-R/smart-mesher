@@ -11,7 +11,8 @@ use crate::prep::Prep;
 use crate::resolver::EdgeResolver;
 use crate::stats;
 use sm_mesh_api::{
-    Finished, GeomTol, MeshBuild, MeshDim, MeshEntityKind, MeshError, MeshRead, SerialAlloc, TagValues, VertexIx, validate_geometry,
+    CellIx, CellShape, Finished, GeomTol, MeshBuild, MeshDim, MeshEntityKind, MeshError, MeshRead, SerialAlloc, TagValues, VertexIx,
+    validate_geometry,
 };
 
 /// Rounds of the concave-cell repair. Each round splits every cell that still fails; split
@@ -62,6 +63,40 @@ fn ungated() -> bool {
     }
 }
 
+/// Tets with `|volume| / longest_edge^3` below this are slivers: a well-shaped tet is above 1e-2
+/// and a flat one (four near-coplanar corners) is at rounding level.
+const SLIVER_QUALITY: f64 = 1e-8;
+
+/// The worst tet of `src` that touches one of the vertices `verts` and is a sliver, as
+/// (cell, quality); ties go to the lowest cell. Only run when a refusal is about to be returned.
+fn sliver_cause(src: &dyn MeshRead, verts: &[u32]) -> Option<(CellIx, f64)> {
+    let co = src.coords();
+    let mut worst: Option<(CellIx, f64)> = None;
+    for c in 0..src.cell_count() {
+        let cell = CellIx::new(c);
+        let Some(k) = src.cell_corners(cell).filter(|k| src.cell_shape(cell) == CellShape::Tet && k.len() == 4) else { continue };
+        if !k.iter().any(|v| verts.contains(&v.0)) {
+            continue;
+        }
+        let p: Vec<[f64; 3]> = k.iter().map(|v| [co.x[v.0 as usize], co.y[v.0 as usize], co.z[v.0 as usize]]).collect();
+        let d = |a: usize, b: usize| [p[b][0] - p[a][0], p[b][1] - p[a][1], p[b][2] - p[a][2]];
+        let (u, v, w) = (d(0, 1), d(0, 2), d(0, 3));
+        let det = u[0] * (v[1] * w[2] - v[2] * w[1]) - u[1] * (v[0] * w[2] - v[2] * w[0]) + u[2] * (v[0] * w[1] - v[1] * w[0]);
+        let mut e2 = 0.0f64;
+        for a in 0..4 {
+            for b in a + 1..4 {
+                let e = d(a, b);
+                e2 = e2.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+            }
+        }
+        let q = det.abs() / 6.0 / (e2 * e2.sqrt());
+        if q < SLIVER_QUALITY && worst.is_none_or(|(_, w)| q < w) {
+            worst = Some((cell, q));
+        }
+    }
+    worst
+}
+
 /// Test hook: run `f` with the circumcentric strict gate and the `UnrepairedCell` refusal
 /// disabled on this thread, so the shape of the interior cells of a patch whose boundary is not
 /// orthogonal (a BCC block, a random Delaunay set) can be checked. Boundary cells of such a
@@ -96,7 +131,7 @@ pub fn with_ungated_circumcentric<R>(f: impl FnOnce() -> R) -> R {
 /// # Errors
 /// [`PolyError::NotTet`], [`PolyError::Dim2`], [`PolyError::UnsupportedFaceKind`],
 /// [`PolyError::OpenRing`], [`PolyError::AmbiguousEdge`], [`PolyError::UnsupportedFeature`],
-/// [`PolyError::BadClassification`], [`PolyError::UnrepairedCell`], [`PolyError::InvalidAgglomeration`],
+/// [`PolyError::BadClassification`], [`PolyError::UnrepairedCell`], [`PolyError::SliverTet`], [`PolyError::InvalidAgglomeration`],
 /// [`PolyError::InvalidOutput`] (circumcentric), [`PolyError::Mixed`] and [`PolyError::Mesh`] (builder failure).
 ///
 /// With [`PolyOptions::agglomerate`] and the circumcentric dual, the generator tags are omitted when
@@ -208,6 +243,10 @@ fn run<B: MeshBuild>(
     {
         let key = prep.ckeys[c_key[first as usize] as usize];
         let at = concave::cell_location(&data, first as usize);
+        let verts: Vec<u32> = unrepaired.iter().map(|&c| prep.ckeys[c_key[c as usize] as usize] as u32).collect();
+        if let Some((cell, quality)) = sliver_cause(src, &verts) {
+            return Err(PolyError::SliverTet { cell, quality, at, count: unrepaired.len() });
+        }
         return Err(PolyError::UnrepairedCell {
             vertex: VertexIx(key as u32),
             region: prep.regions[(key >> 32) as usize],

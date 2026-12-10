@@ -37,6 +37,11 @@ pub struct OgridParams {
     /// plane), of the first block corner of a disk (default 45) or of circle node 0 of a polar
     /// disk (default: the loop's first node). Ignored on annuli, whose corners are the square's.
     pub phase: Option<f64>,
+    /// `true` relaxes the interior nodes of a circle-in-square annulus for orthogonality (opt-in,
+    /// default `false`; ignored on disks and rings). It keeps the boundary nodes and the cell
+    /// count of the plain annulus and lowers the largest face non-orthogonality (44.6 to 22
+    /// degrees on the four-region OpenMC pin deck).
+    pub orth: Option<bool>,
 }
 
 /// Parsed, validated parameters.
@@ -46,6 +51,7 @@ struct Opts {
     rings: Option<usize>,
     ratio: Option<f64>,
     phase: Option<f64>,
+    orth: bool,
 }
 
 fn options(p: &Params) -> Result<Opts, String> {
@@ -74,7 +80,7 @@ fn options(p: &Params) -> Result<Opts, String> {
     {
         return Err(format!("ogrid: phase {ph} must be finite with |phase| <= {PHASE_MAX_DEG}"));
     }
-    Ok(Opts { polar, rings: q.rings.map(|r| r as usize), ratio: q.ratio, phase: q.phase })
+    Ok(Opts { polar, rings: q.rings.map(|r| r as usize), ratio: q.ratio, phase: q.phase, orth: q.orth.unwrap_or(false) })
 }
 
 /// The O-grid scheme: disks, circle-in-square annuli and two-circle rings as all-quad meshes.
@@ -192,7 +198,7 @@ impl Scheme for Ogrid {
             );
         }
         let size = select::wanted_size(cx, f);
-        let fx = Fixed { rings: o.rings, ratio: o.ratio, phase_deg: o.phase };
+        let fx = Fixed { rings: o.rings, ratio: o.ratio, phase_deg: o.phase, orth: o.orth };
         let (name, verdict) = match shape {
             Shape::Disk { radius, .. } => (
                 "exact disk",
@@ -346,7 +352,7 @@ impl Scheme for Ogrid {
             let p = lp.nodes.first().and_then(|k| cx.point(*k))?;
             cx.size.map(|s| s.size(p)).filter(|h| h.is_finite() && *h > 0.0)
         };
-        let fx = |phase_deg: f64| Fixed { rings: o.rings, ratio: o.ratio, phase_deg: Some(phase_deg) };
+        let fx = |phase_deg: f64| Fixed { rings: o.rings, ratio: o.ratio, phase_deg: Some(phase_deg), orth: o.orth };
         let no_grid = |what: &str| fail(FailureKind::Quality, format!("no valid O-grid for {what}"));
         let kerr = |e: OgridError| {
             let kind = if matches!(e, OgridError::Inverted(_)) { FailureKind::Quality } else { FailureKind::Constraint };

@@ -51,7 +51,7 @@ pub fn usage() -> &'static str {
      \x20 checkout <rev>                move HEAD\n\
      \x20 fork <name> [--at hash]       branch and switch\n\
      \x20 undo | redo                   step through the timeline\n\
-     \x20 export <file> [--mesh id]     write .smsh, .vtu, .exo, .h5m, .msh, .smrt or (--format openfoam) a case dir\n\
+     \x20 export <file> [--mesh id]     write .smsh, .vtu, .exo, .e, .g, .exodus, .h5m, .msh, .smrt, .cgns, .inp or (--format openfoam) a case dir\n\
      \x20 import-openmc <geometry.xml> [--materials f] [--overlap p]\n\
      \x20                               import an OpenMC deck as B-rep volumes\n\
      \x20 stage <file>                  store a file in the input store: {sha256, bytes}\n\
@@ -483,7 +483,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
                     Some(f) => f,
                     None => {
                         return Err(Failure::usage(format!(
-                            "cannot infer the export format of {}; use a .smsh, .vtu, .exo, .h5m, .msh (Gmsh), .smrt, .cgns or .inp name or pass --format (openfoam and fluent always need it)",
+                            "cannot infer the export format of {}; use a .smsh, .vtu, .exo (.e .g .exodus), .h5m, .msh (Gmsh), .smrt, .cgns or .inp name or pass --format (openfoam and fluent always need it)",
                             file.display()
                         )));
                     }
@@ -528,7 +528,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             render::staged(io, json, file, &staged);
             Ok(())
         }
-        Command::ImportOpenmc { geometry, materials, overlap, max_cells, no_reuse_lattices } => {
+        Command::ImportOpenmc { geometry, materials, overlap, max_cells, no_reuse_lattices, align_seams } => {
             let by_hash = |ep: &mut dyn Endpoint, f: &Path| -> Res<Value> {
                 let r = stage_file(ep, f)?;
                 Ok(serde_json::json!({ "sha256": r["sha256"] }))
@@ -547,6 +547,9 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             }
             if *no_reuse_lattices {
                 opts.insert("reuse_lattices".to_owned(), Value::Bool(false));
+            }
+            if *align_seams {
+                opts.insert("align_seams".to_owned(), Value::Bool(true));
             }
             if !opts.is_empty() {
                 params.insert("options".to_owned(), Value::Object(opts));

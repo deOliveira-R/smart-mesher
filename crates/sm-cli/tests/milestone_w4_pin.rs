@@ -478,17 +478,16 @@ fn invariant_under(pts: &[[f64; 3]], map: impl Fn([f64; 3]) -> [f64; 3], tol: f6
     Ok(())
 }
 
-fn auto_tet_warnings(run: &Value) -> usize {
-    run["events"]
-        .as_array()
-        .map(|ev| {
-            ev.iter()
-                .filter(|e| e["op"] == "mesh.auto")
-                .flat_map(|e| e["delta"]["diagnostics"].as_array().cloned().unwrap_or_default())
-                .filter(|d| d["code"] == "mesh.auto_tet")
-                .count()
-        })
-        .unwrap_or(0)
+/// The `mesh.auto_tet` warnings of a script run; a run without an `events` array is an error
+/// (a missing key must not read as "no warnings").
+fn auto_tet_warnings(run: &Value) -> Result<usize, String> {
+    let ev = run["events"].as_array().ok_or_else(|| format!("script run has no `events` array: {run}"))?;
+    Ok(ev
+        .iter()
+        .filter(|e| e["op"] == "mesh.auto")
+        .flat_map(|e| e["delta"]["diagnostics"].as_array().cloned().unwrap_or_default())
+        .filter(|d| d["code"] == "mesh.auto_tet")
+        .count())
 }
 
 // ------------------------------------------------------------------ H1 .. H5
@@ -543,8 +542,11 @@ fn hashes(rows: &mut Rows, tag: u8, script: &str, f: &Front) {
             Ok(h) => {
                 rows.check(tag, h.len() == 64, || format!("{script}: {k} is not a sha256: {h}"));
                 println!("HASH {script} {k} {h}");
-                let pin =
-                    PINS.iter().find(|(n, _)| *n == script).map(|(_, p)| p[KEYS.iter().position(|x| *x == k).unwrap_or(0)].to_owned());
+                let Some(ki) = KEYS.iter().position(|x| *x == k) else {
+                    rows.fail(tag, format!("{script}: key `{k}` is not in KEYS"));
+                    continue;
+                };
+                let pin = PINS.iter().find(|(n, _)| *n == script).map(|(_, p)| p[ki].to_owned());
                 rows.eq(tag, &format!("{script} pinned {k}"), &Some(h), &pin);
             }
             Err(x) => rows.fail(tag, x),
@@ -702,7 +704,10 @@ fn milestone_w4_pin() {
         // No `mesh.auto_tet` warning anywhere in the run, and the exports are silent.
         let rerun = in_process_text(&script_text("w4_pin_enclosed_hex.smesh"), &scratch("enclosed-events"));
         match rerun {
-            Ok((_, v, _)) => rows.eq(2, "mesh.auto_tet warnings", &auto_tet_warnings(&v), &0),
+            Ok((_, v, _)) => match auto_tet_warnings(&v) {
+                Ok(n) => rows.eq(2, "mesh.auto_tet warnings", &n, &0),
+                Err(x) => rows.fail(2, x),
+            },
             Err(x) => rows.fail(2, format!("enclosed rerun: {x}")),
         }
         match export_in_process(&mut s, &proj.join("again.smrt"), None) {

@@ -57,7 +57,8 @@ pub struct TetParams {
     /// recovery retries with 0.6 and 0.35 times this value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pyramid_height: Option<f64>,
-    /// `"restore"`: restore the Delaunay property of this volume's interior faces after the
+    /// `"protect"`: first remove or move the interior points that encroach an input triangle
+    /// (inside its diametral ball), then restore as for `"restore"`. `"restore"`: restore the Delaunay property of this volume's interior faces after the
     /// last node move (flips, then a rebuild if it conforms to the volume boundary). Default
     /// off; absent from canonical params when off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -70,6 +71,8 @@ pub struct TetParams {
 pub enum DelaunayMode {
     /// Restore the Delaunay property of the interior faces.
     Restore,
+    /// Protect the boundary triangles from interior points (W5-TR-CONFORM-C), then restore.
+    Protect,
 }
 
 /// Default pyramid height over the mean edge of its base quad (the spike value: 0.6 keeps the
@@ -343,7 +346,8 @@ impl Scheme for TetVolume {
         if let Some(m) = p.min_mean_ratio {
             opts.floor_mean_ratio = m;
         }
-        opts.restore_delaunay = p.delaunay == Some(DelaunayMode::Restore);
+        opts.restore_delaunay = p.delaunay.is_some();
+        opts.protect_interior = p.delaunay == Some(DelaunayMode::Protect);
         // One shell per apex height: volume triangles + the four side triangles of every
         // pyramid (see `pyramid_apexes`). Without quads this runs once, on the plain input.
         let base = p.pyramid_height.unwrap_or(DEFAULT_PYRAMID_HEIGHT);
@@ -390,12 +394,17 @@ impl Scheme for TetVolume {
                 }
             }
             match tetrahedralize(&input, &opts) {
-                Ok(mesh) if !quads.is_empty() && !tets_positive(&mesh) => {
+                Ok(mesh) if !quads.is_empty() && first_nonpositive(&mesh).is_some() => {
+                    let (ti, vol6, l) = first_nonpositive(&mesh).unwrap_or((0, 0.0, 0.0));
+                    let face = tet_face(&mesh.tets[ti], plain.points.len(), quads.len(), &quad_face, &input.tris, &tri_face);
+                    let at = face.map_or_else(|| "no input face".to_owned(), |f| f.to_string());
                     last = Some(GenerateFailure::new(
                         target,
                         NAME,
                         FailureKind::Geometry,
-                        "pyramid transition: pyramid apex height too large, the tetrahedralization has a non-positive or degenerate tet (apexes too close to other apexes or faces)".to_owned(),
+                        format!(
+                            "pyramid transition: pyramid apex height too large, the tetrahedralization has a non-positive or degenerate tet (tet {ti}, 6 x volume {vol6:e}, longest edge {l:e}, at {at}; apexes too close to other apexes or faces)"
+                        ),
                     ));
                     retried_out = false;
                 }
@@ -507,11 +516,30 @@ fn apex_crowding(points: &[[f64; 3]], quads: &[[u32; 4]], quad_face: &[EntityId]
 /// Every output tet has a clearly positive volume relative to its own size (`1e-9 * l^3`, `l` its
 /// longest edge), so a slab of tets much smaller than the hex quads is judged at its own scale
 /// while an inverted or flat apex tet is still refused.
-fn tets_positive(mesh: &TetMesh) -> bool {
-    mesh.tets.iter().all(|t| {
+///
+/// The `TopoFace` to name for a refused tet: that of the pyramid apex in it (apex nodes are
+/// `n_plain..n_plain + n_quads`; Steiner nodes come after them and own no face), else of the first
+/// input triangle sharing a node with it.
+fn tet_face(
+    tet: &[u32; 4],
+    n_plain: usize,
+    n_quads: usize,
+    quad_face: &[EntityId],
+    tris: &[[u32; 3]],
+    tri_face: &[EntityId],
+) -> Option<EntityId> {
+    let apex = tet.iter().find(|&&x| (n_plain..n_plain + n_quads).contains(&(x as usize)));
+    apex.map(|&x| quad_face[x as usize - n_plain])
+        .or_else(|| tris.iter().position(|t| t.iter().any(|x| tet.contains(x))).map(|i| tri_face[i]))
+}
+
+/// The first tet that is not: `(tet index, six times its signed volume, longest edge)`.
+fn first_nonpositive(mesh: &TetMesh) -> Option<(usize, f64, f64)> {
+    mesh.tets.iter().enumerate().find_map(|(i, t)| {
         let p = t.map(|i| mesh.points[i as usize]);
         let l = (0..4).flat_map(|a| (a + 1..4).map(move |b| (a, b))).map(|(a, b)| norm(sub(p[a], p[b]))).fold(0.0, f64::max);
-        dot(cross(sub(p[1], p[0]), sub(p[2], p[0])), sub(p[3], p[0])) > 1e-9 * l * l * l
+        let v6 = dot(cross(sub(p[1], p[0]), sub(p[2], p[0])), sub(p[3], p[0]));
+        (v6 <= 1e-9 * l * l * l).then_some((i, v6, l))
     })
 }
 
@@ -694,14 +722,30 @@ mod tests {
     fn guard_slab_tets_positive_is_per_tet() {
         let s = 1e-3;
         let pts = vec![[0.0; 3], [s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, s]];
-        assert!(tets_positive(&mesh_of(pts.clone(), vec![[0, 1, 2, 3]])));
-        assert!(!tets_positive(&mesh_of(pts.clone(), vec![[0, 2, 1, 3]])), "inverted");
+        assert!(first_nonpositive(&mesh_of(pts.clone(), vec![[0, 1, 2, 3]])).is_none());
+        let (ti, v6, _) = first_nonpositive(&mesh_of(pts.clone(), vec![[0, 2, 1, 3]])).expect("inverted");
+        assert!(ti == 0 && (v6 + s * s * s).abs() < 1e-24, "6 x volume of the inverted tet is -s^3: {v6}");
         let flat = vec![[0.0; 3], [s, 0.0, 0.0], [0.0, s, 0.0], [s, s, 0.0]];
-        assert!(!tets_positive(&mesh_of(flat, vec![[0, 1, 2, 3]])), "flat");
+        assert_eq!(first_nonpositive(&mesh_of(flat, vec![[0, 1, 2, 3]])).map(|x| x.0), Some(0), "flat");
         // A big tet next to the tiny one does not change the verdict on either.
         let mut both = pts.clone();
         both.extend([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]].map(|p| [p[0] + 5.0, p[1], p[2]]));
-        assert!(tets_positive(&mesh_of(both, vec![[0, 1, 2, 3], [7, 4, 5, 6]])));
+        assert!(first_nonpositive(&mesh_of(both, vec![[0, 1, 2, 3], [7, 4, 5, 6]])).is_none());
+    }
+
+    /// The refused tet's face: an apex's quad face, not a Steiner node's out-of-range index.
+    #[test]
+    fn refused_tet_names_the_face_of_its_apex_or_of_a_shared_input_triangle() {
+        let (f0, f1) = (EntityId::new(EntityKind::TopoFace, 3).unwrap(), EntityId::new(EntityKind::TopoFace, 9).unwrap());
+        // 5 plain nodes (0..5), 2 apexes (5, 6; quads on f1, f0), then Steiner nodes 7, 8.
+        let tris = [[0, 1, 2], [2, 3, 4]];
+        let tri_face = [f0, f1];
+        let quad_face = [f1, f0];
+        assert_eq!(tet_face(&[7, 5, 0, 1], 5, 2, &quad_face, &tris, &tri_face), Some(f1), "apex 5 is quad 0");
+        assert_eq!(tet_face(&[8, 6, 0, 1], 5, 2, &quad_face, &tris, &tri_face), Some(f0), "apex 6 is quad 1");
+        // No apex: the Steiner node 7 comes first and must not index quad_face.
+        assert_eq!(tet_face(&[7, 8, 3, 4], 5, 2, &quad_face, &tris, &tri_face), Some(f1), "shares node 3 with triangle 1");
+        assert_eq!(tet_face(&[7, 8, 7, 8], 5, 2, &quad_face, &tris, &tri_face), None);
     }
 
     /// Two apexes closer than half a height: the message names the face, not a quad index.

@@ -8,6 +8,7 @@ use crate::geom::{V3, coord_ok, ori, sanitize};
 use crate::guard::Guard;
 use crate::quality::mesh_stats;
 use crate::recover::{Constraints, Recover};
+use crate::spacing::Meter;
 use crate::steiner::REMOVE_WORK;
 use crate::tds::{NONE, same_cycle, sorted3};
 use crate::{SurfaceInput, TetMesh, TetOptions, TetStats, validate};
@@ -442,6 +443,22 @@ fn run(
     if moved > 0 && opts.optimize >= 1 {
         flips += dt.flip_optimize(0.7, 4)?;
     }
+    // Protection of the input triangles: interior points inside a diametral ball are removed or
+    // moved before the restoration (flips and the rebuild move no node).
+    let protect = if opts.protect_interior {
+        let (r, balls) = protect_pass(&mut dt, n, &input.points, &input.tris, &guard, &meter)?;
+        if r.relocated > 0 && opts.optimize >= 1 {
+            flips += dt.flip_optimize(0.7, 4)?;
+            if opts.optimize >= 2 {
+                // The mesh was repaired locally: smooth again, never into a ball.
+                smooth_passes += dt.smooth_protected(n + N_FAR, 8, &guard, &balls);
+                flips += dt.flip_optimize(0.7, 4)?;
+            }
+        }
+        Some(crate::ProtectReport { min_quality_after: crate::restore::min_quality(&dt), ..r })
+    } else {
+        None
+    };
     // Delaunay restoration: after the last node move; no node moves in the pass.
     let restore = if opts.restore_delaunay {
         Some(crate::restore::restore_delaunay(&mut dt, n, &input.tris, &con, &guard, opts.floor_mean_ratio)?)
@@ -521,9 +538,60 @@ fn run(
         min_mean_ratio: min_mr,
         mean_mean_ratio: mean_mr,
         restore,
+        protect,
         stage_ms,
     };
     Ok(TetMesh { points, n_input: n, tets, stats })
+}
+
+/// Work (fill units) the protection pass may spend.
+const PROTECT_WORK: u64 = 80_000_000;
+
+/// Interior points (live, index `n + N_FAR..`) strictly inside a diametral ball of an input
+/// triangle, and input triangles encroached by an input point (not a corner of it).
+fn count_encroachers(dt: &Dt, n: usize, balls: &crate::protect::Balls) -> (usize, usize) {
+    let mut used = vec![false; dt.pts.len()];
+    for t in 0..dt.tds.slots() as u32 {
+        if dt.tds.alive[t as usize] && dt.tds.ghost_slot(t).is_none() {
+            for &x in &dt.tds.verts[t as usize] {
+                used[x as usize] = true;
+            }
+        }
+    }
+    let inside =
+        (n + N_FAR..dt.pts.len()).filter(|&v| used[v] && !balls.hits(dt.pts[v], crate::protect::COUNT_TOL, None).is_empty()).count();
+    let mut wall: Vec<u32> =
+        (0..n).flat_map(|v| balls.hits(dt.pts[v], crate::protect::COUNT_TOL, Some(v as u32)).into_iter().map(|h| h.tri)).collect();
+    wall.sort_unstable();
+    wall.dedup();
+    (inside, wall.len())
+}
+
+/// The protection pass and its report (`min_quality_after` is set by the caller after the flips).
+fn protect_pass(
+    dt: &mut Dt,
+    n: usize,
+    points: &[V3],
+    tris: &[[u32; 3]],
+    guard: &Guard<'_>,
+    meter: &Meter<'_, '_>,
+) -> Result<(crate::ProtectReport, crate::protect::Balls), TetError> {
+    let balls = crate::protect::Balls::new(points, tris);
+    let q0 = crate::restore::min_quality(dt);
+    let (before, wall) = count_encroachers(dt, n, &balls);
+    let mut budget = PROTECT_WORK;
+    let relocated = if before > 0 { dt.protect_interior(n + N_FAR, tris, &balls, guard, meter, &mut budget)? } else { 0 };
+    let (after, _) = count_encroachers(dt, n, &balls);
+    let report = crate::ProtectReport {
+        interior_encroachers_before: before,
+        relocated,
+        interior_encroachers_after: after,
+        wall_node_encroached_triangles: wall,
+        work_exhausted: budget == 0,
+        min_quality_before: q0,
+        min_quality_after: crate::restore::min_quality(dt),
+    };
+    Ok((report, balls))
 }
 
 /// Coordinate-key set whose `contains`/`insert` count themselves, so the hint-lookup work
