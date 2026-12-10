@@ -572,6 +572,19 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
     Ok(out)
 }
 
+/// True when the user's bounds (`bounds`, or per-axis `bounds_x|y|z`) lie inside `hull` on some axis.
+fn cuts_into(b: &BuildOptions, hull: ([f64; 3], [f64; 3])) -> bool {
+    (0..3).any(|a| {
+        let (lo, hi) = match (b.bounds, b.axes[a]) {
+            (Some((l, h)), _) => (l[a], h[a]),
+            (None, Some((l, h))) => (l, h),
+            (None, None) => return false,
+        };
+        let tol = 1e-9 * (hull.1[a] - hull.0[a]).abs().max(1.0);
+        lo > hull.0[a] + tol || hi < hull.1[a] - tol
+    })
+}
+
 /// The hexagonal elements of a deck: each is built on its own (the brick of its hexagon cut by its
 /// six walls and by what its universe holds), the rest of the deck is cut without the hex walls
 /// (a hex lattice's `outer` cells are cut as the whole region around, `PCell::core`), and the
@@ -947,7 +960,18 @@ impl TypedOp for ImportOpenmc {
         };
         let has_hex = !placed.hex_elements.is_empty();
         let plan = if o.reuse_lattices.unwrap_or(true) && !has_hex {
-            reuse::plan(&placed)
+            let plan = reuse::plan(&placed);
+            // Prototype copies span the whole array box; user bounds that cut into it need the flat cut.
+            if plan.groups.iter().any(|g| cuts_into(&bopts, g.hull)) {
+                ctx.info(
+                    "import.reuse_skipped",
+                    "lattice reuse skipped: the given bounds cut into a lattice array, the flat partition applies them".to_owned(),
+                    &[],
+                );
+                ReusePlan { groups: Vec::new(), rest: Vec::new() }
+            } else {
+                plan
+            }
         } else {
             ReusePlan { groups: Vec::new(), rest: Vec::new() }
         };
