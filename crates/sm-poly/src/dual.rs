@@ -1,6 +1,7 @@
 //! The barycentric dual: the entry point [`dualize`].
 
 use crate::agglom;
+use crate::cellclass;
 use crate::concave::{self, Split};
 use crate::error::PolyError;
 use crate::measure;
@@ -9,6 +10,7 @@ use crate::options::{DualPoints, DualReport, PolyOptions};
 use crate::polydata;
 use crate::prep::Prep;
 use crate::resolver::EdgeResolver;
+use crate::starface;
 use crate::stats;
 use sm_mesh_api::{
     CellIx, CellShape, Finished, GeomTol, MeshBuild, MeshDim, MeshEntityKind, MeshError, MeshRead, SerialAlloc, TagValues, VertexIx,
@@ -237,6 +239,19 @@ fn run<B: MeshBuild>(
         }
         prep.set_split_vertices(vsplit)?;
     };
+    // Circumcentric failure path (W5 OR-am), three passes over faces only: weld points that
+    // differ in the last bits, drop wall-midpoint spikes, cut faces that are not star-shaped
+    // about their vertex mean (the L-shaped bisector face at a reflex edge).
+    let mut unrepaired = unrepaired;
+    let (mut star_split_faces, mut near_welded_points, mut spike_points) = (0, 0, 0);
+    if !unrepaired.is_empty() && opts.dual == DualPoints::Circumcentric && !ungated() && !gate_off() {
+        near_welded_points = starface::weld_near_points(&mut data);
+        spike_points = starface::remove_spike_points(&mut data);
+        star_split_faces = starface::split_non_star_faces(&mut data);
+        // the output is judged by `validate_geometry` (side tetrahedra); a cell that only fails
+        // the vertex-mean `Starness` quality rule (a reflex cell) is accepted and reported
+        unrepaired = concave::bad_cells_validator(&data);
+    }
     if let Some(&first) = unrepaired.first()
         && !ungated()
         && !gate_off()
@@ -247,8 +262,12 @@ fn run<B: MeshBuild>(
         if let Some((cell, quality)) = sliver_cause(src, &verts) {
             return Err(PolyError::SliverTet { cell, quality, at, count: unrepaired.len() });
         }
+        let nodes: Vec<VertexIx> = verts.iter().map(|&v| VertexIx(v)).collect();
+        let classes = cellclass::classify_dual_cells(src, &nodes);
         return Err(PolyError::UnrepairedCell {
             vertex: VertexIx(key as u32),
+            class: classes[0],
+            by_class: cellclass::ClassCounts::of(&classes),
             region: prep.regions[(key >> 32) as usize],
             at,
             count: unrepaired.len(),
@@ -256,6 +275,9 @@ fn run<B: MeshBuild>(
     }
     let mut rep = DualReport::default();
     polydata::fill_report(&mut rep, &counts, &prep);
+    rep.star_split_faces = star_split_faces;
+    rep.near_welded_points = near_welded_points;
+    rep.spike_points = spike_points;
     if let Some(a) = &opts.agglomerate {
         rep.merges = agglom::agglomerate(&mut data, a);
         if rep.merges > 0 {

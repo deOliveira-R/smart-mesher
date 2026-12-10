@@ -18,6 +18,7 @@
 
 mod agg;
 mod agglom;
+mod cellclass;
 mod circum;
 mod coarsen;
 mod concave;
@@ -31,6 +32,7 @@ mod options;
 mod polydata;
 mod prep;
 mod resolver;
+mod starface;
 mod stats;
 mod sweep;
 mod sweep_op;
@@ -39,6 +41,7 @@ mod wall;
 pub use agg::{AggMode, MeshAgglomerate, PinGroup};
 #[cfg(feature = "test-hooks")]
 pub use agglom::with_unchecked_merges;
+pub use cellclass::{ClassCounts, DualCellClass, classify_dual_cells};
 pub use dual::dualize;
 #[doc(hidden)]
 pub use dual::dualize_with_rounds;

@@ -53,9 +53,10 @@ pub struct SweepDirectionTable {
 ///
 /// **`k` is the position in `directions`**, or in the table order of the quadrature (octants
 /// `(+,+,+)`, `(-,+,+)`, `(+,-,+)`, `(-,-,+)`, `(+,+,-)`, `(-,+,-)`, `(+,-,-)`, `(-,-,-)`; see
-/// `level_symmetric`). [`SweepOrder::direction_table`] gives the directions for the `.smsh`
-/// export (`SmshWriter::sweep_directions`, header field `sweep_directions`, format 1.2); the op's
-/// info note `sweep.directions` lists every direction and its statistics.
+/// `level_symmetric`). A `.smsh` export of the result (`session.export`, MCP, CLI) writes the
+/// directions into the header field `sweep_directions` (format 1.2; direction `k` of the header is
+/// tag index `k`), taken from [`SweepOrder::direction_table`], the same table `apply` sweeps; the
+/// op's info note `sweep.directions` lists every direction and its statistics.
 ///
 /// Exactly one of `directions` and `quadrature` is given. The result is a NEW mesh entry (a copy
 /// with the tags added; geometry cache not carried; `sweep.*` tags of the source are replaced),
@@ -85,26 +86,46 @@ pub struct SweepOrder {
 
 impl SweepOrder {
     /// The unit directions the op sweeps, in tag order `k`, plus the quadrature name when one was
-    /// given. Pure in the parameters (no mesh needed), so an exporter can call it for the op that
-    /// produced a mesh and pass the result to `SmshWriter::sweep_directions`.
+    /// given. Pure in the parameters (no mesh needed). `apply` takes its directions from the same
+    /// code; the session export calls this for the op that produced the mesh and writes the result
+    /// with `SmshWriter::sweep_directions`.
     ///
     /// # Errors
     /// [`OpError::Invalid`] for both or neither of `directions` and `quadrature`, a bad quadrature
     /// order, or a zero or non-finite direction.
     pub fn direction_table(&self) -> Result<SweepDirectionTable, OpError> {
-        let (raw, quadrature): (Vec<[f64; 3]>, Option<String>) = match (&self.directions, &self.quadrature) {
+        Ok(self.plan()?.table)
+    }
+
+    /// The one place the parameters become directions: `apply` and [`Self::direction_table`] both
+    /// read it, so the exported table cannot drift from the swept directions.
+    fn plan(&self) -> Result<Plan, OpError> {
+        let (raw, weights, quadrature): (Vec<[f64; 3]>, Option<Vec<f64>>, Option<String>) = match (&self.directions, &self.quadrature) {
             (Some(_), Some(_)) => return Err(OpError::Invalid("give either `directions` or `quadrature`, not both".into())),
             (None, None) => return Err(OpError::Invalid("give `directions` or `quadrature`".into())),
-            (Some(d), None) => (d.clone(), None),
+            (Some(d), None) => (d.clone(), None, None),
             (None, Some(q)) => {
                 let pts = match q.kind {
                     QuadKind::LevelSymmetric => level_symmetric(q.order).map_err(invalid)?,
                 };
-                (pts.iter().map(|p| p.direction).collect(), Some(format!("level_symmetric_{}", q.order)))
+                (
+                    pts.iter().map(|p| p.direction).collect(),
+                    Some(pts.iter().map(|p| p.weight).collect()),
+                    Some(format!("level_symmetric_{}", q.order)),
+                )
             }
         };
-        Ok(SweepDirectionTable { directions: unit_directions(&raw).map_err(invalid)?, quadrature })
+        let directions = unit_directions(&raw).map_err(invalid)?;
+        Ok(Plan { raw, weights, table: SweepDirectionTable { directions, quadrature } })
     }
+}
+
+/// The resolved parameters of one call: the directions as given (the sweep normalises them
+/// itself, once), the quadrature weights, and the exported table.
+struct Plan {
+    raw: Vec<[f64; 3]>,
+    weights: Option<Vec<f64>>,
+    table: SweepDirectionTable,
 }
 
 const OUTPUTS: &[OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::One, "the mesh copy with the sweep tags")];
@@ -122,17 +143,7 @@ impl TypedOp for SweepOrder {
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let source = ctx.resolve_kind(self.mesh, EntityKind::Mesh)?;
-        let (dirs, weights): (Vec<[f64; 3]>, Option<Vec<f64>>) = match (&self.directions, &self.quadrature) {
-            (Some(_), Some(_)) => return Err(OpError::Invalid("give either `directions` or `quadrature`, not both".into())),
-            (None, None) => return Err(OpError::Invalid("give `directions` or `quadrature`".into())),
-            (Some(d), None) => (d.clone(), None),
-            (None, Some(q)) => {
-                let pts = match q.kind {
-                    QuadKind::LevelSymmetric => level_symmetric(q.order).map_err(invalid)?,
-                };
-                (pts.iter().map(|p| p.direction).collect(), Some(pts.iter().map(|p| p.weight).collect()))
-            }
-        };
+        let Plan { raw: dirs, weights, .. } = self.plan()?;
         let tol = self.graze_tol.unwrap_or(GRAZE_TOL_DEFAULT);
         let (host, selection, plan, quanta, stale, alloc0) = {
             let layer = ctx.layer::<MeshLayer>()?;

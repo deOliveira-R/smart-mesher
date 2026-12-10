@@ -539,7 +539,7 @@ impl Placer<'_> {
             return Ok(());
         }
         if self.cells.len() >= self.max_cells {
-            return Err(CsgbrepError::Invalid(format!("the flat model has more than {} cells", self.max_cells)));
+            return Err(CsgbrepError::TooLarge(format!("the flat model has more than {} cells; raise options.max_cells", self.max_cells)));
         }
         self.cells.push((Expr::And(parts), material, Origin { cell, path: self.path.clone() }));
         Ok(())
@@ -925,7 +925,7 @@ pub fn place(ir: &CsgIr, material_names: &BTreeMap<u32, String>, max_cells: usiz
             return Err(CsgbrepError::Invalid(format!("hex lattice {id} uses undefined universe {u}")));
         }
         if l.universes.len() > max_cells.saturating_mul(1024) {
-            return Err(CsgbrepError::Invalid(format!("the flat model has more than {max_cells} cells")));
+            return Err(CsgbrepError::TooLarge(format!("the flat model has more than {max_cells} cells; raise options.max_cells")));
         }
     }
     let mut p = Placer {

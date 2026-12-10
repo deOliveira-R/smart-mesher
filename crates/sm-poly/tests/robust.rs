@@ -429,7 +429,7 @@ fn unrepaired_cell_is_a_typed_error() {
     let opts = PolyOptions::new();
     let r = sm_poly::dualize_with_rounds(&m, &opts, &EndsResolver, ReferenceBuilder::new(), &mut SerialAlloc::new(), 0);
     let Err(e) = r else { panic!("expected UnrepairedCell, got Ok") };
-    let PolyError::UnrepairedCell { vertex, region, at, count } = &e else { panic!("expected UnrepairedCell, got {e}") };
+    let PolyError::UnrepairedCell { vertex, region, at, count, class, by_class } = &e else { panic!("expected UnrepairedCell, got {e}") };
     assert!(*count > 0);
     assert!((vertex.0 as usize) < m.vertex_count());
     // one of the two regions of the fixture (volume ids 1 and 2)
@@ -439,6 +439,10 @@ fn unrepaired_cell_is_a_typed_error() {
     assert!((0.0..=4.0).contains(&at[2]), "{at:?}");
     let msg = e.to_string();
     assert!(msg.contains("not star-shaped") && msg.contains(&format!("vertex {}", vertex.0)), "{msg}");
+    // the notch edge is a reflex wall edge of the region; the class counts add up to the count
+    assert_eq!(*class, sm_poly::DualCellClass::ReflexEdge, "{msg}");
+    assert_eq!(by_class.interior + by_class.wall_face + by_class.wall_edge + by_class.wall_corner + by_class.reflex_edge, *count);
+    assert!(msg.contains("reflex-edge node"), "{msg}");
     assert!(dual_ref(&m, &opts, &EndsResolver).is_ok());
 }
 
