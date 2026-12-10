@@ -217,7 +217,8 @@ pub(crate) fn split_non_star_faces(d: &mut PolyData) -> usize {
 const WELD_REL: f64 = 1e-12;
 
 /// Merge the neighbouring loop points of any alive face that lie within `WELD_REL` of each
-/// other (the lower point number wins, the point keeps its coordinates). The exact welding of
+/// other (the point on the lower-dimensional model entity is kept, then the lower point
+/// number; it keeps its coordinates). The exact welding of
 /// `circum.rs` leaves two circumcentres apart that differ in the last bits (a near-cospherical
 /// wall configuration), so a face between them is a sliver of zero area that no fan about its
 /// mean can cover. After the merge, consecutive repeats are dropped and a loop that keeps fewer

@@ -259,6 +259,15 @@ fn hex_imports_are_bit_identical_across_runs_and_thread_counts() {
         let (g, m) = (hex_fixture(name, "geometry.xml"), hex_fixture(name, "materials.xml"));
         assert_eq!(in_pool(1, || state(&g, &m)), in_pool(4, || state(&g, &m)), "{name}");
     }
+    // Slabs over the lattice (W5 INT-HEX-SLAB): the committed deck and a generated one, two runs and one thread against many.
+    let slab = (hex_fixture("slab_hex7", "geometry.xml"), hex_fixture("slab_hex7", "materials.xml"));
+    let gen_slab = (deck_with_slabs("x", 2, true, true), materials(3));
+    for (what, (g, m)) in [("slab_hex7", slab), ("deck_with_slabs", gen_slab)] {
+        let a = state(&g, &m);
+        assert_eq!(a, state(&g, &m), "{what}: two runs");
+        assert_eq!(a, in_pool(1, || state(&g, &m)), "{what}: one thread");
+        assert_eq!(a, in_pool(4, || state(&g, &m)), "{what}: four threads");
+    }
 }
 
 #[test]
