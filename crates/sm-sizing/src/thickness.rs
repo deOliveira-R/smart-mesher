@@ -10,8 +10,10 @@
 //! to another edge of the same face that does not share a vertex with it (so the two circles of
 //! an annulus, or the opposite sides of a rectangle, but never two sides that meet at a corner).
 //! A sample counts only if its closest point on the other edge's curve lies inside that edge's
-//! parameter range (a perpendicular foot); a sample whose nearest point would be an end point
-//! is ignored. So two edges separated by a short edge (a chamfer, a fillet strip, a split arc,
+//! parameter range (a perpendicular foot) and farther than the face's modelling tolerance (a
+//! length, `tolerance_of`) from both end points; a sample whose nearest point is an end point,
+//! or within that tolerance of one, is ignored. The exception is a full-period edge (a closed
+//! circle or ellipse): its seam is not an end, so every foot counts. So two edges separated by a short edge (a chamfer, a fillet strip, a split arc,
 //! one facet of a polygonal boundary) are not a thin face: a short edge or a sharp corner is a
 //! defeaturing matter. Points are sampled on the first edge (33 per edge, end points included)
 //! and measured to the exact second curve, so concentric circles and parallel lines are exact
