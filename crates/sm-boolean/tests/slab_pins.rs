@@ -1,10 +1,9 @@
 //! W5-BOOL-SLAB-TESTS: regression tests for the slab over the hexagon ring (INT-ARRANGE-LOOPS),
 //! with and without a pin cylinder in each hexagon, imprinted in one pass and pairwise.
 //!
-//! The tests that pass pin what works. The `#[ignore]` test is an analytic repro of a kernel
-//! defect: imprinting the slab and all annuli and pins in ONE pass returns Ok but silently wrong
-//! (no slab face is an interface face, the slab shares no face with any ring body, and there are
-//! no pin circles); un-ignore it when fixed. Pairwise with pins works for half = 6 and is
+//! The tests that pass pin what works. Imprinting the slab and all annuli and pins in ONE pass
+//! used to return Ok but silently wrong (no interface faces, no pin circles); it is now refused
+//! with `Unsupported` (W6-BL-9 keeps the real fix). Pairwise with pins works for half = 6 and is
 //! refused (`Unsupported`) for half = 3.
 //!
 //! Contact plane z = 1. Each hexagon (flat-to-flat 2) has area 2 sqrt(3); a pin of radius 0.5
@@ -158,6 +157,7 @@ fn verify(r: &Scene, half: f64, mode: Ring) -> u64 {
     // Every face bounds one volume, or two different ones and then it is an interface face.
     for &f in t.cells(Dim::Face) {
         let mut vols: Vec<EntityId> = t.coboundary(f).iter().map(|u| u.cell).collect();
+        vols.sort();
         vols.dedup();
         assert!((1..=2).contains(&vols.len()), "face {f:?} bounds {} volumes", vols.len());
         assert_eq!(t.is_interface_face(f), vols.len() == 2, "face {f:?}");
@@ -237,10 +237,14 @@ fn pairwise_slab_with_edges_on_the_hull_is_refused_not_wrong() {
 }
 
 #[test]
-#[ignore = "kernel: one-pass imprint of slab + annuli + pins returns Ok but silently wrong: the slab's contact faces are the 7 hexagons plus the remainder, none is an interface face, no pin circles"]
-fn one_pass_slab_over_hexagons_with_pins() {
+fn one_pass_slab_over_hexagons_with_pins_is_refused_not_wrong() {
     for (half, above) in CASES {
-        one_pass(half, above, Ring::Both);
+        let mut r = build(half, above, Ring::Both);
+        let mut bodies = vec![r.slab];
+        bodies.extend(r.ring.iter().copied());
+        let op = r.op;
+        let e = imprint(&mut r, &bodies, op).expect_err("one-pass, annuli and pins");
+        assert!(matches!(e, BooleanError::Unsupported(m) if m.contains("pairwise")), "{e}");
     }
 }
 
@@ -262,8 +266,14 @@ fn pairwise_pinned_slab_with_edges_on_the_hull_is_refused_not_wrong() {
 
 #[test]
 fn slab_against_the_united_pinned_ring_imprints() {
+    for half in [6.0, 3.0] {
+        united_ring(half);
+    }
+}
+
+fn united_ring(half: f64) {
     // The importer's shape: one body made of the ring (annuli and pins united).
-    let mut r = build(6.0, true, Ring::Both);
+    let mut r = build(half, true, Ring::Both);
     let mut op = r.op;
     let mut cur = r.ring[0];
     for &b in &r.ring[1..] {
@@ -275,16 +285,40 @@ fn slab_against_the_united_pinned_ring_imprints() {
     imprint(&mut r, &[slab, cur], op).expect("imprint");
     assert_valid(&r.t);
     let slab_vol = r.t.boundary(slab)[0].cell;
-    assert!((volume_of(&r.t, slab_vol) - 144.0).abs() < 1e-9 * 144.0);
-    let n = r.t.volume_faces(slab_vol).iter().filter(|&&f| r.t.is_interface_face(f)).count();
-    assert!(n >= 1, "the ring's contact face is an interface face");
+    let full = 4.0 * half * half;
+    assert!((volume_of(&r.t, slab_vol) - full).abs() < 1e-9 * full);
+    // Analytic: 7 interface faces of area 2 sqrt(3), the remainder 144 - 14 sqrt(3) is free.
+    let (mut iface, mut free) = (Vec::new(), Vec::new());
+    for &f in r.t.volume_faces(slab_vol) {
+        if !r.t.face_outline(f).iter().all(|p| (p.z - 1.0).abs() < 1e-12) {
+            continue;
+        }
+        let area = r.t.face_moments(f).expect("moments").area;
+        if r.t.is_interface_face(f) { iface.push(area) } else { free.push(area) }
+    }
+    assert_eq!(iface.len(), 7, "{iface:?}");
+    assert!(iface.iter().all(|a| (a - hex_area()).abs() < 1e-9), "{iface:?}");
+    let rem = full - 7.0 * hex_area();
+    assert!((free.iter().sum::<f64>() - rem).abs() < 1e-9, "{free:?}");
+    if half == 3.0 {
+        // The hull cuts the remainder into two free faces.
+        assert_eq!(free.len(), 2, "{free:?}");
+        assert!(free.iter().all(|a| (a - rem / 2.0).abs() < 1e-9), "{free:?}");
+    }
 }
 
 #[test]
 fn the_slab_imprints_are_deterministic_across_runs_and_thread_counts() {
     let run = |threads: usize| {
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
-        pool.install(|| (one_pass(6.0, true, Ring::Annuli), one_pass(3.0, false, Ring::Pins), pairwise(3.0, false, Ring::Pins).unwrap()))
+        pool.install(|| {
+            (
+                one_pass(6.0, true, Ring::Annuli),
+                one_pass(3.0, false, Ring::Pins),
+                pairwise(3.0, false, Ring::Pins).unwrap(),
+                pairwise(6.0, true, Ring::Both).unwrap(),
+            )
+        })
     };
     let base = run(1);
     for threads in [1, 4] {

@@ -88,6 +88,7 @@ pub fn imprint_bodies<E: TopologyEdit + ?Sized>(
     }
     let group_of = |f: EntityId| -> usize { owner.get(&f).and_then(|g| g.first()).copied().unwrap_or(0) };
     let computed = pieces::compute(&*topo, &pairs, Share::Private, &group_of, 10.0 * tol.linear_max)?;
+    refuse_nested_coplanar(&*topo, &computed.coincident, &group_of, tol.linear)?;
     let mut out = ImprintOutcome::default();
     let mut fragments: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
     for (g, faces) in faces_for.iter().enumerate().take(groups.len()) {
@@ -131,6 +132,53 @@ pub fn imprint_bodies<E: TopologyEdit + ?Sized>(
     out.edges.sort();
     out.edges.retain(|e| topo.is_alive(*e));
     Ok(out)
+}
+
+/// Refuse (W6-BL-9) a one-pass imprint in which one face `x` is coplanar with a face `y` that has
+/// a hole and with a face `z` of a third operand that fills the hole (the hole's vertex is a
+/// vertex of `z`), e.g. a slab over an annulus and its pin. The arrangement returns `Ok` but
+/// leaves no interface faces there; imprint the operands pairwise instead.
+fn refuse_nested_coplanar<V: TopologyView + ?Sized>(
+    view: &V,
+    coincident: &[(EntityId, EntityId)],
+    group_of: &dyn Fn(EntityId) -> usize,
+    tol: f64,
+) -> Result<(), BooleanError> {
+    let mut partners: BTreeMap<EntityId, BTreeSet<EntityId>> = BTreeMap::new();
+    for &(a, b) in coincident {
+        partners.entry(a).or_default().insert(b);
+        partners.entry(b).or_default().insert(a);
+    }
+    let verts = |f: EntityId, inner_only: bool| -> Vec<sm_core::Point3> {
+        let mut v = Vec::new();
+        for l in view.loops(f) {
+            if inner_only && l.ring == 0 {
+                continue;
+            }
+            v.extend(l.entries.iter().filter_map(|e| view.edge_ends(e.cell).and_then(|(s, _)| crate::geo::vertex_point(view, s))));
+        }
+        v
+    };
+    for ps in partners.values() {
+        for &y in ps {
+            let holes = verts(y, true);
+            if holes.is_empty() {
+                continue;
+            }
+            for &z in ps {
+                if group_of(z) == group_of(y) {
+                    continue;
+                }
+                let zv = verts(z, false);
+                if holes.iter().any(|h| zv.iter().any(|q| crate::geo::dist(*h, *q) <= tol)) {
+                    return Err(BooleanError::Unsupported(
+                        "one-pass imprint of a face over a body with a hole and the body that fills the hole is not supported: imprint the bodies pairwise",
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// True if the vertex position sets of two faces match within `tol` (the faces are imprinted onto
