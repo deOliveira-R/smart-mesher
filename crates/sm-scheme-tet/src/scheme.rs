@@ -394,8 +394,11 @@ impl Scheme for TetVolume {
                 }
             }
             match tetrahedralize(&input, &opts) {
-                Ok(mesh) if !quads.is_empty() && first_nonpositive(&mesh).is_some() => {
-                    let (ti, vol6, l) = first_nonpositive(&mesh).unwrap_or((0, 0.0, 0.0));
+                Ok(mesh) => {
+                    let bad = if quads.is_empty() { None } else { first_nonpositive(&mesh) };
+                    let Some((ti, vol6, l)) = bad else {
+                        return Ok(build_patch(target, owner, &mesh, &keys, &tri_face, n_ref, &quads));
+                    };
                     let face = tet_face(&mesh.tets[ti], plain.points.len(), quads.len(), &quad_face, &input.tris, &tri_face);
                     let at = face.map_or_else(|| "no input face".to_owned(), |f| f.to_string());
                     last = Some(GenerateFailure::new(
@@ -408,7 +411,6 @@ impl Scheme for TetVolume {
                     ));
                     retried_out = false;
                 }
-                Ok(mesh) => return Ok(build_patch(target, owner, &mesh, &keys, &tri_face, n_ref, &quads)),
                 Err(e) => {
                     let retry =
                         matches!(e, TetError::RecoveryFailed { .. } | TetError::SelfIntersection { .. } | TetError::InvertedShell { .. });
@@ -513,10 +515,6 @@ fn apex_crowding(points: &[[f64; 3]], quads: &[[u32; 4]], quad_face: &[EntityId]
     None
 }
 
-/// Every output tet has a clearly positive volume relative to its own size (`1e-9 * l^3`, `l` its
-/// longest edge), so a slab of tets much smaller than the hex quads is judged at its own scale
-/// while an inverted or flat apex tet is still refused.
-///
 /// The `TopoFace` to name for a refused tet: that of the pyramid apex in it (apex nodes are
 /// `n_plain..n_plain + n_quads`; Steiner nodes come after them and own no face), else of the first
 /// input triangle sharing a node with it.
@@ -533,13 +531,17 @@ fn tet_face(
         .or_else(|| tris.iter().position(|t| t.iter().any(|x| tet.contains(x))).map(|i| tri_face[i]))
 }
 
-/// The first tet that is not: `(tet index, six times its signed volume, longest edge)`.
+/// The first output tet that does not have a clearly positive volume relative to its own size
+/// (six times the volume above `1e-9 * l^3`, `l` its longest edge; a NaN volume or edge fails
+/// too), so a slab of tets much smaller than the hex quads is judged at its own scale while an
+/// inverted or flat apex tet is still refused: `(tet index, six times its signed volume, longest
+/// edge)`.
 fn first_nonpositive(mesh: &TetMesh) -> Option<(usize, f64, f64)> {
     mesh.tets.iter().enumerate().find_map(|(i, t)| {
         let p = t.map(|i| mesh.points[i as usize]);
         let l = (0..4).flat_map(|a| (a + 1..4).map(move |b| (a, b))).map(|(a, b)| norm(sub(p[a], p[b]))).fold(0.0, f64::max);
         let v6 = dot(cross(sub(p[1], p[0]), sub(p[2], p[0])), sub(p[3], p[0]));
-        (v6 <= 1e-9 * l * l * l).then_some((i, v6, l))
+        (v6.is_nan() || v6 <= 1e-9 * l * l * l).then_some((i, v6, l))
     })
 }
 
@@ -578,9 +580,10 @@ fn explain(
                 "refine intervals on the curves of {face} or remesh it; the surface triangles could not be conformed without boundary Steiner points"
             )
         }
-        TetError::NotClosed { .. } | TetError::NonManifold { .. } => {
-            "check that the volume shell is closed and every face is meshed (merge coincident faces)".to_owned()
-        }
+        TetError::NotClosed { .. } => "check that the volume shell is closed and every face is meshed (merge coincident faces)".to_owned(),
+        TetError::NonManifold { .. } => format!(
+            "the face mesh of {face} covers itself or another face (an edge shared by more than two triangles); remesh {face} with a smaller size so that curved or periodic walls get enough nodes around, or merge coincident faces"
+        ),
         TetError::InvertedShell { .. } => "check the orientation of the face meshes of the volume".to_owned(),
         TetError::DegenerateTri { .. } => format!("remesh {face}: it contains a degenerate triangle"),
         TetError::BadIndex { .. } => "the mesh refers to a node that does not exist (internal error in the adapter)".to_owned(),
@@ -591,8 +594,11 @@ fn explain(
     };
     // Spec (W3-TET): a TetError is `fatal` with the offending nodes attached. Kept `Internal` on
     // purpose: `Geometry` would let the driver fall back and drop the nodes (an `Attempt`
-    // carries only a message), and `tetmesh` is the last resort anyway.
-    GenerateFailure::fatal(target, NAME, format!("{e}{at}; suggested action: {action}")).with_nodes(nodes)
+    // carries only a message), and `tetmesh` is the last resort anyway. Exception (W5-MESH-TET,
+    // intake D1): a non-manifold shell is a defect of the face meshes, not of this scheme, so it
+    // is a typed `Geometry` refusal naming the face.
+    let kind = if matches!(e, TetError::NonManifold { .. }) { FailureKind::Geometry } else { FailureKind::Internal };
+    GenerateFailure::new(target, NAME, kind, format!("{e}{at}; suggested action: {action}")).with_nodes(nodes)
 }
 
 /// The node keys locating `e` (the offending triangle's corners, the edge's or points' keys) and
@@ -727,6 +733,10 @@ mod tests {
         assert!(ti == 0 && (v6 + s * s * s).abs() < 1e-24, "6 x volume of the inverted tet is -s^3: {v6}");
         let flat = vec![[0.0; 3], [s, 0.0, 0.0], [0.0, s, 0.0], [s, s, 0.0]];
         assert_eq!(first_nonpositive(&mesh_of(flat, vec![[0, 1, 2, 3]])).map(|x| x.0), Some(0), "flat");
+        // A NaN coordinate is refused, not passed (`NaN <= x` is false).
+        let mut nan = pts.clone();
+        nan[3][2] = f64::NAN;
+        assert_eq!(first_nonpositive(&mesh_of(nan, vec![[0, 1, 2, 3]])).map(|x| x.0), Some(0), "NaN");
         // A big tet next to the tiny one does not change the verdict on either.
         let mut both = pts.clone();
         both.extend([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]].map(|p| [p[0] + 5.0, p[1], p[2]]));
@@ -781,5 +791,11 @@ mod tests {
         let g = explain(&TetError::NotClosed { edge: [1, 2] }, Target::Volume(vol), &input, &tri_keys, &tri_face, &keys);
         assert_eq!(g.nodes, vec![keys[1], keys[2]]);
         assert!(g.reason.contains("TopoFace#12"));
+        assert_eq!(g.kind, sm_scheme_api::FailureKind::Internal, "NotClosed stays fatal");
+        // A non-manifold shell is a typed geometry refusal that names the face and the edge keys.
+        let g = explain(&TetError::NonManifold { edge: [0, 1] }, Target::Volume(vol), &input, &tri_keys, &tri_face, &keys);
+        assert_eq!(g.kind, sm_scheme_api::FailureKind::Geometry);
+        assert!(g.reason.contains("TopoFace#12") && g.reason.contains("non-manifold"), "{}", g.reason);
+        assert_eq!(g.nodes, vec![keys[0], keys[1]]);
     }
 }

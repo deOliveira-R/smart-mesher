@@ -287,6 +287,135 @@ impl Dt {
     }
 }
 
+/// A tet whose six times volume is below this fraction of its longest edge cubed is flat for
+/// every purpose of quality, whatever the exact sign (roundoff in the input can make a flat
+/// tet exactly positive).
+pub(crate) const NEAR_FLAT: f64 = 1e-9;
+
+/// Mean ratio a replacement tet must exceed when a near-flat tet is repaired.
+const NEAR_FLAT_FIX_MR: f64 = 1e-3;
+
+/// `true` if the tet is flat up to [`NEAR_FLAT`] (also when exactly flat, inverted or NaN).
+pub(crate) fn near_flat(p: [crate::geom::V3; 4]) -> bool {
+    let mut l = 0.0f64;
+    for a in 0..4 {
+        for b in a + 1..4 {
+            l = l.max(crate::geom::dist(p[a], p[b]));
+        }
+    }
+    let v6 = crate::geom::vol6(p[0], p[1], p[2], p[3]);
+    v6.is_nan() || v6 <= NEAR_FLAT * l * l * l
+}
+
+impl Dt {
+    /// Remove the tets that are exactly positive but flat up to [`NEAR_FLAT`] (cospherical
+    /// input such as an extruded slab, whose tie-breaking leaves one when two neighbouring
+    /// prisms split their common quad by different diagonals; every flip then makes another flat
+    /// tet). A flip or edge removal is taken when all its new tets exceed a mean ratio of
+    /// `1e-3`; else the tet and one to three layers around it are replaced by a star from an
+    /// interior point. Tets that cannot be repaired are left (the quality diagnostics report
+    /// them). Returns the number of repairs.
+    pub(crate) fn remove_near_flats(&mut self, guard: &crate::guard::Guard<'_>) -> Result<usize, crate::TetError> {
+        use crate::tds::NONE;
+        let mut sc = FlipScratch::default();
+        let mut done = 0;
+        let mut tried = std::collections::BTreeSet::<[u32; 4]>::new();
+        for _round in 0..16 {
+            let mut flats: Vec<[u32; 4]> = (0..self.tds.slots() as u32)
+                .filter(|&t| self.tds.alive[t as usize] && self.tds.ghost_slot(t).is_none())
+                .map(|t| self.tds.verts[t as usize])
+                .filter(|v| near_flat(v.map(|i| self.pts[i as usize])))
+                .map(|mut v| {
+                    v.sort_unstable();
+                    v
+                })
+                .filter(|v| !tried.contains(v))
+                .collect();
+            flats.sort_unstable();
+            if flats.is_empty() {
+                break;
+            }
+            for key in flats {
+                tried.insert(key);
+                let Some(f) = (0..self.tds.slots() as u32).find(|&t| {
+                    self.tds.alive[t as usize] && self.tds.ghost_slot(t).is_none() && {
+                        let mut v = self.tds.verts[t as usize];
+                        v.sort_unstable();
+                        v == key
+                    }
+                }) else {
+                    continue;
+                };
+                let v = self.tds.verts[f as usize];
+                let mut best: Option<Plan> = None;
+                let mut consider = |plan: Plan| {
+                    if plan.min_q > NEAR_FLAT_FIX_MR && best.as_ref().is_none_or(|b| plan.min_q > b.min_q) {
+                        best = Some(plan);
+                    }
+                };
+                for i in 0..4 {
+                    for j in i + 1..4 {
+                        if let Some(plan) = self.plan_edge_removal(v[i], v[j], f, 24, &mut sc) {
+                            consider(plan);
+                        }
+                    }
+                    if let Some(plan) = self.plan_flip23(f, i) {
+                        consider(plan);
+                    }
+                }
+                if let Some(plan) = best {
+                    self.apply(&plan)?;
+                    done += 1;
+                    continue;
+                }
+                // Star replacement of the tet and its layers.
+                let mut r: Vec<u32> = vec![f];
+                for _level in 0..3 {
+                    let snapshot = r.clone();
+                    for &t in &snapshot {
+                        for k in 0..4 {
+                            let n = self.tds.nbr[t as usize][k];
+                            if n != NONE && !r.contains(&n) && self.tds.ghost_slot(n).is_none() {
+                                r.push(n);
+                            }
+                        }
+                    }
+                    let mut front: Vec<[u32; 3]> = Vec::new();
+                    for &t in &r {
+                        for k in 0..4 {
+                            let n = self.tds.nbr[t as usize][k];
+                            if n == NONE || !r.contains(&n) {
+                                front.push(self.tds.face(t, k));
+                            }
+                        }
+                    }
+                    let mut bverts: Vec<u32> = front.iter().flatten().copied().collect();
+                    bverts.sort_unstable();
+                    bverts.dedup();
+                    if r.iter().any(|&t| self.tds.verts[t as usize].iter().any(|x| bverts.binary_search(x).is_err())) {
+                        continue;
+                    }
+                    let Some(p) = self.kernel_point(&front, guard) else { continue };
+                    let ok = front.iter().all(|fc| {
+                        let q = [p, self.pts[fc[0] as usize], self.pts[fc[1] as usize], self.pts[fc[2] as usize]];
+                        ori(q[0], q[1], q[2], q[3]) > 0 && mean_ratio(q[0], q[1], q[2], q[3]) > NEAR_FLAT_FIX_MR
+                    });
+                    if !ok {
+                        continue;
+                    }
+                    let id = self.push_point(p);
+                    let new: Vec<[u32; 4]> = front.iter().map(|fc| [id, fc[0], fc[1], fc[2]]).collect();
+                    let mut ids = Vec::new();
+                    self.tds.replace(&r, &new, &mut ids)?;
+                    done += 1;
+                    break;
+                }
+            }
+        }
+        Ok(done)
+    }
+}
+
 impl Dt {
     /// Locally-Delaunay flips on interior faces (constrained: boundary faces have no neighbour
     /// and never move). A face whose neighbour apex lies inside the circumsphere is flipped (2-3)
@@ -357,6 +486,18 @@ impl Dt {
 mod tests {
     use super::*;
     use crate::geom::V3;
+
+    /// A regular-ish tet is not near-flat; a rectangle's corners (coplanar to 1e-15, so the exact
+    /// orientation can be positive), an inverted tet and a NaN corner are.
+    #[test]
+    fn near_flat_tells_slivers_from_tets() {
+        let reg = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        assert!(!near_flat(reg));
+        assert!(near_flat([reg[0], reg[2], reg[1], reg[3]]), "inverted");
+        let rect = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.2], [1.0, 1.0, 0.2], [1.0, 1.0, 1e-15]];
+        assert!(near_flat(rect) && near_flat([rect[0], rect[1], rect[3], rect[2]]));
+        assert!(near_flat([[f64::NAN, 0.0, 0.0], reg[1], reg[2], reg[3]]));
+    }
 
     /// Three tets around the axis a-b (a above, b below); the 3-2 flip must produce two tets.
     #[test]
