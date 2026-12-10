@@ -181,6 +181,7 @@ pub fn distribution_with_core(core: CoreLayers, schemes: SchemeRegistry) -> Work
         .with_solver(Box::new(IiaSolver::default()))
         .with_picker(Box::new(AnglePicker))
         .with_geo_size_fields(Arc::new(sm_sizing::size_field_geo))
+        .with_ungraded_check(Arc::new(sm_sizing::is_ungraded_curvature))
         .with_auto_size(Arc::new(|view, targets, factor| sm_sizing::auto_size(view, targets, factor).map_err(|e| e.to_string())));
     let inputs = Arc::new(ProjectInputs::new());
     let names = op_names(&core);
