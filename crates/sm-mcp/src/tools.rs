@@ -212,7 +212,7 @@ impl Fixed {
                     },
                     "provenance": {"type": "boolean", "description": "Include provenance data."},
                     "inline": {"type": "boolean", "description": "Return the bytes base64-encoded in the result."},
-                    "options": {"type": "object", "description": "Per-format options, validated by the exporter: gmsh {binary: boolean, polyhedra: \"error\"|\"decompose\"|\"drop\"}, dagmc {graveyard, chord_tol (source model only)}; smsh and smrt {regions: {split: [\"lattice\"|\"ring\"|\"sector\"]}}, {select} for vtu, exodus, smsh, gmsh, abaqus, fluent and cgns."},
+                    "options": {"type": "object", "description": "Per-format options, validated by the exporter: gmsh {binary: boolean, polyhedra: \"error\"|\"decompose\"|\"drop\"}, dagmc {graveyard, chord_tol (source model only)}; smsh and smrt {regions: {split: [\"lattice\"|\"ring\"|\"sector\"]}}, {select} for vtu, exodus, smsh, gmsh, abaqus, fluent, cgns and dagmc (source mesh only)."},
                     "source": {"type": "string", "enum": ["mesh", "model"], "description": "What is exported (default mesh). model: DAGMC only; facets straight from the B-rep at options.chord_tol, no volume mesh (do not pass `mesh`)."},
                     "split_small_determinant": {"type": "boolean", "description": "OpenFOAM only: split cells that fail checkMesh's determinant check (default true)."},
                     "split_warped_faces": {"type": "boolean", "description": "OpenFOAM only: split warped faces into planar triangles (default false; makes checkMesh's concave-cell check fail on warped hex meshes)."},
