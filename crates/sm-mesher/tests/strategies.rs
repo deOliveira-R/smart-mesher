@@ -319,3 +319,50 @@ fn volume_by_owner_is_bit_identical_across_threads_and_runs() {
     assert_eq!(a, info_with(1));
     assert_eq!(a, info_with(4));
 }
+
+/// A size-field hook and an ungraded check keyed on the function name (`ungraded` is flagged).
+fn ungraded_session(with_check: bool) -> Session {
+    let mut cfg = MesherConfig::new(registry(true)).with_size_fields(Arc::new(|spec| match spec {
+        sm_scheme_api::SizingSpec::Function { .. } => Ok(Some(Box::new(sm_scheme_api::ConstantSize(1.0)))),
+        _ => Ok(None),
+    }));
+    if with_check {
+        cfg = cfg
+            .with_ungraded_check(Arc::new(|spec| matches!(spec, sm_scheme_api::SizingSpec::Function { name, .. } if name == "ungraded")));
+    }
+    Session::new(engine_cfg(cfg, DerivedCache::default()))
+}
+
+fn codes(s: &mut Session, op: &str, params: Value) -> Vec<String> {
+    let (_, d) = run_json(s, op, params).unwrap_or_else(|e| panic!("{op}: {e}"));
+    d.diagnostics.iter().map(|x| x.code.to_string()).collect()
+}
+
+#[test]
+fn auto_and_run_warn_for_a_flagged_sizing_with_a_tet_scheme_only() {
+    const CODE: &str = "mesh.ungraded_simplex";
+    for (function, strategy, check, expect) in [
+        ("ungraded", "tet", true, true),
+        ("graded", "tet", true, false),
+        ("ungraded", "tet", false, false),
+        ("ungraded", "hex_only", true, false),
+    ] {
+        let mut s = ungraded_session(check);
+        bricks(&mut s, &[[2.0; 3]]);
+        run_json(&mut s, "mesh.default_size", json!({"function": function})).expect("default_size");
+        let on_auto = codes(&mut s, "mesh.auto", json!({"strategy": strategy}));
+        assert_eq!(on_auto.iter().any(|c| c == CODE), expect, "auto {function} {strategy} {check}: {on_auto:?}");
+        let on_run = codes(&mut s, "mesh.run", json!({"targets": ["TopoVolume#1"]}));
+        assert_eq!(on_run.iter().any(|c| c == CODE), expect, "run {function} {strategy} {check}: {on_run:?}");
+    }
+}
+
+#[test]
+fn the_ungraded_warning_quotes_no_number() {
+    let cfg = MesherConfig::new(registry(true)).with_ungraded_check(Arc::new(|_| true));
+    let spec = sm_scheme_api::SizingSpec::Constant { size: 1.0 };
+    let msg = cfg.ungraded_simplex_warning(Some(&spec), ["tetmesh"]).expect("flagged");
+    assert!(!msg.chars().any(|c| c.is_ascii_digit()), "{msg}");
+    assert!(cfg.ungraded_simplex_warning(Some(&spec), ["sweep"]).is_none());
+    assert!(cfg.ungraded_simplex_warning(None, ["tetmesh"]).is_none());
+}

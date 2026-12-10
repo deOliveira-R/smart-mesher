@@ -566,6 +566,15 @@ impl TypedOp for MeshAuto {
         }
         finish(layer)?;
         warn_kept(ctx, Self::NAME, &kept);
+        let ungraded = {
+            let intent = ctx.layer::<IntentLayer>()?.intent();
+            cfg.ungraded_simplex_warning(intent.defaults.sizing.as_ref(), assignments.iter().map(|a| a.scheme.as_str()))
+        };
+        if let Some(msg) = ungraded {
+            let ids: Vec<EntityId> =
+                assignments.iter().filter(|a| matches!(a.scheme.as_str(), "tetmesh" | "trimesh")).map(|a| a.target).collect();
+            ctx.warn("mesh.ungraded_simplex", msg, &ids);
+        }
         for a in &assignments {
             if let Some(why) = &a.tet_reasons {
                 let mut msg = format!("{} was given a tet mesh by strategy `{strategy_name}`", a.target);
