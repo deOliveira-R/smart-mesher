@@ -470,13 +470,10 @@ fn brute_components(n: usize, edges: &[(u32, u32)]) -> Vec<u32> {
         reach[a as usize][b as usize] = true;
     }
     for k in 0..n {
-        for i in 0..n {
-            if reach[i][k] {
-                for j in 0..n {
-                    if reach[k][j] {
-                        reach[i][j] = true;
-                    }
-                }
+        let rk = reach[k].clone();
+        for row in reach.iter_mut().filter(|r| r[k]) {
+            for (x, y) in row.iter_mut().zip(&rk) {
+                *x |= *y;
             }
         }
     }
@@ -534,12 +531,16 @@ fn graph_rows(rows: &mut Rows, label: &str, d: &SmshMesh, tol: f64) -> Vec<(usiz
     for (k, w) in sd.directions.iter().enumerate() {
         let edges = dependencies(d, *w, tol);
         let ex = expected(n, &edges);
-        let (lv, sc, id) = (column(d, &format!("sweep.level.{k}")), column(d, &format!("sweep.scc.{k}")), column(d, &format!("sweep.sccid.{k}")));
+        let (lv, sc, id) =
+            (column(d, &format!("sweep.level.{k}")), column(d, &format!("sweep.scc.{k}")), column(d, &format!("sweep.sccid.{k}")));
         rows.check(6, lv.as_ref() == Some(&ex.level), || format!("{label} k={k}: sweep.level differs from the longest-path levels"));
         rows.check(6, sc.as_ref() == Some(&ex.scc), || format!("{label} k={k}: sweep.scc differs from the component sizes"));
         rows.check(6, id.as_ref() == Some(&ex.sccid), || format!("{label} k={k}: sweep.sccid differs from the smallest member"));
         // (1) every dependency raises the level or stays in one component.
-        let bad1 = edges.iter().filter(|&&(a, b)| ex.comp[a as usize] != ex.comp[b as usize] && ex.level[b as usize] < ex.level[a as usize] + 1).count();
+        let bad1 = edges
+            .iter()
+            .filter(|&&(a, b)| ex.comp[a as usize] != ex.comp[b as usize] && ex.level[b as usize] < ex.level[a as usize] + 1)
+            .count();
         rows.eq(6, &format!("{label} k={k}: check 1 violations"), &bad1, &0);
         // (2) a component with level > 0 has a member with an upwind neighbour outside it at exactly level - 1.
         let mut ok: BTreeMap<u32, bool> = BTreeMap::new();
@@ -587,7 +588,11 @@ fn mesh_id(prints: &BTreeMap<String, String>, key: &str) -> EntityId {
 
 /// Every `key a b ...` line of the output as `key -> [rest]`.
 fn lines_of(output: &str, key: &str) -> Vec<Vec<String>> {
-    output.lines().filter_map(|l| l.strip_prefix(key).and_then(|r| r.strip_prefix(' '))).map(|r| r.split(' ').map(str::to_owned).collect()).collect()
+    output
+        .lines()
+        .filter_map(|l| l.strip_prefix(key).and_then(|r| r.strip_prefix(' ')))
+        .map(|r| r.split(' ').map(str::to_owned).collect())
+        .collect()
 }
 
 fn fnum(prints: &BTreeMap<String, String>, key: &str) -> f64 {
@@ -719,7 +724,9 @@ fn leg_a(rows: &mut Rows, cli: &Front, s: &Server, proj: &Path) {
     rows.check(1, fnum(p, "a_convexity") < 1e-12, || format!("max_cell_convexity {}", pr(p, "a_convexity")));
     rows.check(1, fnum(p, "a_nonplanarity") < 1e-12, || format!("max_nonplanarity {}", pr(p, "a_nonplanarity")));
     let mf: Vec<usize> = pr(p, "a_max_faces").split(' ').filter_map(|v| v.parse().ok()).collect();
-    rows.check(1, mf.len() == 3 && mf[0] <= 64 && mf[1] == 0 && mf[2] == ncells, || format!("faces per cell / over cap / fast path: {mf:?}"));
+    rows.check(1, mf.len() == 3 && mf[0] <= 64 && mf[1] == 0 && mf[2] == ncells, || {
+        format!("faces per cell / over cap / fast path: {mf:?}")
+    });
     // A4: non-orthogonality
     let metric = lines_of(&cli.output, "a_metric").into_iter().find(|l| l[0] == "non_orthogonality").unwrap_or_default();
     let (mean, max): (f64, f64) = (metric[1].parse().unwrap_or(f64::NAN), metric[2].parse().unwrap_or(f64::NAN));
@@ -839,7 +846,9 @@ fn oracle_rows(rows: &mut Rows, d: &SmshMesh, smrt: &Path) {
         }
     }
     rows.eq(2, "oracle points: compared + outside", &(compared + outside), &600);
-    println!("NOTE A3 600 points: {outside} outside the deck, {compared} compared, {equal} equal to OpenMC, {mismatch} in the polygon band");
+    println!(
+        "NOTE A3 600 points: {outside} outside the deck, {compared} compared, {equal} equal to OpenMC, {mismatch} in the polygon band"
+    );
     println!("MISMATCH w5_transport {mismatch}");
     rows.eq(2, "pinned oracle band mismatch count", &mismatch.to_string(), &MISMATCH_PIN.to_owned());
 }
@@ -873,9 +882,15 @@ fn leg_c(rows: &mut Rows, cli: &Front, s: &Server, proj: &Path) {
                 })
                 .collect()
         });
-        let dec: BTreeMap<String, Vec<i64>> =
-            d.tags.iter().filter(|t| t.name.starts_with("sweep.")).filter_map(|t| column(&d, &t.name).map(|v| (t.name.clone(), v))).collect();
-        rows.check(6, !mem.is_empty() && mem == dec, || format!("{file}: decoded sweep.* columns differ from the in-memory ones ({} vs {})", dec.len(), mem.len()));
+        let dec: BTreeMap<String, Vec<i64>> = d
+            .tags
+            .iter()
+            .filter(|t| t.name.starts_with("sweep."))
+            .filter_map(|t| column(&d, &t.name).map(|v| (t.name.clone(), v)))
+            .collect();
+        rows.check(6, !mem.is_empty() && mem == dec, || {
+            format!("{file}: decoded sweep.* columns differ from the in-memory ones ({} vs {})", dec.len(), mem.len())
+        });
         let sd = d.header.sweep_directions.clone();
         let dirs = sd.as_ref().map(|x| x.directions.clone()).unwrap_or_default();
         if file == "a_dirs.smsh" {
@@ -896,8 +911,9 @@ fn leg_c(rows: &mut Rows, cli: &Front, s: &Server, proj: &Path) {
             let sc = column(&d, "sweep.scc.0").unwrap_or_default();
             let mut bad = 0usize;
             for c in 0..d.cell_ids.len() {
-                let cz: f64 = (d.cell_corner_offsets[c]..d.cell_corner_offsets[c + 1]).map(|i| d.z[d.cell_corners[i as usize] as usize]).sum::<f64>()
-                    / (d.cell_corner_offsets[c + 1] - d.cell_corner_offsets[c]) as f64;
+                let cz: f64 =
+                    (d.cell_corner_offsets[c]..d.cell_corner_offsets[c + 1]).map(|i| d.z[d.cell_corners[i as usize] as usize]).sum::<f64>()
+                        / (d.cell_corner_offsets[c + 1] - d.cell_corner_offsets[c]) as f64;
                 let layer = zs.iter().filter(|&&z| z < cz - 1e-9).count() as i64 - 1;
                 if lv.get(c) != Some(&layer) {
                     bad += 1;
@@ -915,16 +931,25 @@ fn leg_c(rows: &mut Rows, cli: &Front, s: &Server, proj: &Path) {
                 let t = q.direction;
                 let m = dot(t, t).sqrt();
                 let h = dirs.get(k).copied().unwrap_or([f64::NAN; 3]);
-                rows.check(6, (0..3).all(|i| (h[i] - t[i] / m).abs() <= 1e-15), || format!("S4 direction {k}: header {h:?} vs table {t:?}"));
+                rows.check(6, (0..3).all(|i| (h[i] - t[i] / m).abs() <= 1e-15), || {
+                    format!("S4 direction {k}: header {h:?} vs table {t:?}")
+                });
                 let sg = octant_signs(k / 3);
                 let w = dirs.get(k).copied().unwrap_or([0.0; 3]);
-                rows.check(6, (0..3).all(|i| w[i] * sg[i] > 0.0), || format!("S4 direction {k} {w:?} is not in octant {} (documented rule)", k / 3));
+                rows.check(6, (0..3).all(|i| w[i] * sg[i] > 0.0), || {
+                    format!("S4 direction {k} {w:?} is not in octant {} (documented rule)", k / 3)
+                });
             }
             rows.check(6, (dirs[0][0] - 0.350_021_2).abs() < 1e-7, || format!("S4 mu_1 {}", dirs[0][0]));
         }
         let all = graph_rows(rows, file, &d, 1e-12);
         let cyc: usize = all.iter().map(|(_, e)| e.cycles).sum();
-        println!("NOTE C1 {file}: {} directions, {} cells, SCCs of size >= 2 over all directions: {cyc}; max level per direction {:?}", all.len(), d.cell_ids.len(), all.iter().map(|(_, e)| e.level.iter().max().copied().unwrap_or(0)).collect::<Vec<_>>());
+        println!(
+            "NOTE C1 {file}: {} directions, {} cells, SCCs of size >= 2 over all directions: {cyc}; max level per direction {:?}",
+            all.len(),
+            d.cell_ids.len(),
+            all.iter().map(|(_, e)| e.level.iter().max().copied().unwrap_or(0)).collect::<Vec<_>>()
+        );
         rows.eq(6, &format!("{file}: format-1.2 geometry cache absent or valid"), &d.header.version.major, &1);
     }
 }
@@ -968,35 +993,63 @@ fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
     let (tv, reflex180, reflex185, n_tets) = with_mesh(s, bid, |m| {
         (tet_volume(m), sm_poly::reflex_wall_edges(m, 180.0).len(), sm_poly::reflex_wall_edges(m, 185.0).len(), m.cell_count())
     });
-    println!("NOTE B1 tets {n_tets}, tet volume {tv:.12} (2 pi = {two_pi:.12}, deficit {:.3e}), reflex wall edges: {reflex180} at 180, {reflex185} at 185", two_pi - tv);
+    println!(
+        "NOTE B1 tets {n_tets}, tet volume {tv:.12} (2 pi = {two_pi:.12}, deficit {:.3e}), reflex wall edges: {reflex180} at 180, {reflex185} at 185",
+        two_pi - tv
+    );
     rows.check(5, tv < two_pi && tv > 0.97 * two_pi, || format!("faceted cylinder volume {tv} vs 2 pi"));
     // (i) the circumcentric dual, as the script's mesh.
     let h0 = s.call(Request::Hash { at: None }).map(|v| v["state"].clone()).map_err(e);
-    let r = s.call(Request::Apply { op: "mesh.to_poly".into(), params: json!({"mesh": bid.to_string(), "dual": "circumcentric"}), version: None });
+    let r = s.call(Request::Apply {
+        op: "mesh.to_poly".into(),
+        params: json!({"mesh": bid.to_string(), "dual": "circumcentric"}),
+        version: None,
+    });
     let h1 = s.call(Request::Hash { at: None }).map(|v| v["state"].clone()).map_err(e);
     rows.eq(5, "a refused to_poly leaves the state", &h1, &h0);
     match r {
-        Ok(_) => println!("NOTE B1 (i) circumcentric to_poly of the protected cylinder SUCCEEDED (the known limit is gone: assert the dual's volume here)"),
+        Ok(_) => println!(
+            "NOTE B1 (i) circumcentric to_poly of the protected cylinder SUCCEEDED (the known limit is gone: assert the dual's volume here)"
+        ),
         Err(x) => {
             let msg = x.to_string();
             println!("NOTE B1 (i) KNOWN LIMIT, transport milestone leg B (i) not met: {}", msg.chars().take(260).collect::<String>());
-            rows.check(5, msg.contains("not star-shaped") && msg.contains("could not be repaired"), || format!("unexpected refusal: {msg}"));
+            rows.check(5, msg.contains("not star-shaped") && msg.contains("could not be repaired"), || {
+                format!("unexpected refusal: {msg}")
+            });
             rows.check(5, reflex180 > 0, || "the refusal needs reflex wall edges on the faceted cylinder".into());
         }
     }
     // The CONFORM variants (A: restore, B: restore + conform, C: protect + conform) and the options-off chain.
-    for (label, delaunay, conform) in [("off", None, false), ("A restore", Some("restore"), false), ("A+B restore + conform", Some("restore"), true), ("C protect + conform", Some("protect"), true)] {
+    for (label, delaunay, conform) in [
+        ("off", None, false),
+        ("A restore", Some("restore"), false),
+        ("A+B restore + conform", Some("restore"), true),
+        ("C protect + conform", Some("protect"), true),
+    ] {
         let (mut v, id) = cylinder_server(delaunay, conform);
-        let (el, enc, vol) = with_mesh(&v, id, |m| (sm_poly::dual_eligibility(m), sm_poly::encroached_wall_triangles(m).len(), tet_volume(m)));
-        let r = v.call(Request::Apply { op: "mesh.to_poly".into(), params: json!({"mesh": id.to_string(), "dual": "circumcentric"}), version: None });
+        let (el, enc, vol) =
+            with_mesh(&v, id, |m| (sm_poly::dual_eligibility(m), sm_poly::encroached_wall_triangles(m).len(), tet_volume(m)));
+        let r = v.call(Request::Apply {
+            op: "mesh.to_poly".into(),
+            params: json!({"mesh": id.to_string(), "dual": "circumcentric"}),
+            version: None,
+        });
         let outcome = match &r {
             Ok(_) => "built".to_owned(),
             Err(x) => x.to_string().split(" --> ").next().unwrap_or("").chars().take(190).collect(),
         };
-        println!("NOTE B1 variant {label}: encroached {enc}, eligibility {:?}, volume {vol:.9}; circumcentric dual: {outcome}", el.map(|e| (e.non_delaunay_faces, e.outside_circumcentres, e.reflex_wall_edges)));
+        println!(
+            "NOTE B1 variant {label}: encroached {enc}, eligibility {:?}, volume {vol:.9}; circumcentric dual: {outcome}",
+            el.map(|e| (e.non_delaunay_faces, e.outside_circumcentres, e.reflex_wall_edges))
+        );
         if conform || delaunay == Some("restore") {
             // Barycentric works whatever the walls look like: its volume is the faceted tet volume.
-            let b = v.call(Request::Apply { op: "mesh.to_poly".into(), params: json!({"mesh": id.to_string(), "dual": "barycentric", "keep_source": true}), version: None });
+            let b = v.call(Request::Apply {
+                op: "mesh.to_poly".into(),
+                params: json!({"mesh": id.to_string(), "dual": "barycentric", "keep_source": true}),
+                version: None,
+            });
             match b {
                 Ok(_) => {
                     let st = v.workspace().state();
@@ -1010,24 +1063,43 @@ fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
             }
         }
         if delaunay.is_none() {
-            rows.check(5, r.as_ref().err().is_some_and(|x| x.to_string().contains("no valid circumcentric dual")), || format!("options off: expected the strict gate refusal, got {outcome}"));
+            rows.check(5, r.as_ref().err().is_some_and(|x| x.to_string().contains("no valid circumcentric dual")), || {
+                format!("options off: expected the strict gate refusal, got {outcome}")
+            });
         }
         if let Some(x) = r.err().filter(|_| conform && delaunay == Some("protect")) {
             let m = x.to_string();
             // Pin the class counts of the known limit (18 cells: 3 wall-edge, 6 wall-corner, 9 reflex-edge).
-            rows.check(5, m.contains("18 such cell(s): 3 wall-edge, 6 wall-corner, 9 reflex-edge"), || format!("class counts moved: {}", m.chars().take(300).collect::<String>()));
+            rows.check(5, m.contains("18 such cell(s): 3 wall-edge, 6 wall-corner, 9 reflex-edge"), || {
+                format!("class counts moved: {}", m.chars().take(300).collect::<String>())
+            });
         }
     }
     // (ii) VOLTET on the script's tet mesh, then the gate and the dual.
     let side = pr(p, "b_side").replace("Face#", "TopoFace#");
-    let res = s.call(Request::Apply { op: "mesh.preserve_volume".into(), params: json!({"mesh": bid.to_string(), "surfaces": [side], "method": "radial"}), version: None });
+    let res = s.call(Request::Apply {
+        op: "mesh.preserve_volume".into(),
+        params: json!({"mesh": bid.to_string(), "surfaces": [side], "method": "radial"}),
+        version: None,
+    });
     match res {
         Ok(_) => {
             let (el, vol) = with_mesh(s, bid, |m| (sm_poly::dual_eligibility(m), tet_volume(m)));
-            println!("NOTE B1 (ii) after VOLTET: volume {vol:.12} (2 pi {two_pi:.12}, rel {:.2e}), eligibility {:?}", (vol - two_pi) / two_pi, el.map(|e| (e.non_delaunay_faces, e.outside_circumcentres)));
+            println!(
+                "NOTE B1 (ii) after VOLTET: volume {vol:.12} (2 pi {two_pi:.12}, rel {:.2e}), eligibility {:?}",
+                (vol - two_pi) / two_pi,
+                el.map(|e| (e.non_delaunay_faces, e.outside_circumcentres))
+            );
             rows.check(5, ((vol - two_pi) / two_pi).abs() < 1e-12, || format!("VOLTET volume {vol} vs 2 pi"));
-            let r = s.call(Request::Apply { op: "mesh.to_poly".into(), params: json!({"mesh": bid.to_string(), "dual": "circumcentric", "keep_source": true}), version: None });
-            println!("NOTE B1 (ii) circumcentric after VOLTET: {}", r.map_or_else(|x| x.to_string().split(" --> ").next().unwrap_or("").chars().take(200).collect(), |_| "built".to_owned()));
+            let r = s.call(Request::Apply {
+                op: "mesh.to_poly".into(),
+                params: json!({"mesh": bid.to_string(), "dual": "circumcentric", "keep_source": true}),
+                version: None,
+            });
+            println!(
+                "NOTE B1 (ii) circumcentric after VOLTET: {}",
+                r.map_or_else(|x| x.to_string().split(" --> ").next().unwrap_or("").chars().take(200).collect(), |_| "built".to_owned())
+            );
         }
         Err(x) => rows.fail(5, format!("VOLTET: {x}")),
     }
@@ -1042,7 +1114,11 @@ fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
         Ok(_) => match decode(&proj.join("b_s4.smsh")) {
             Ok(d) => {
                 let all = graph_rows(rows, "b_s4.smsh (tets)", &d, 1e-12);
-                println!("NOTE C1 b_s4.smsh: {} tets, SCCs of size >= 2 per direction {:?}", d.cell_ids.len(), all.iter().map(|(_, e)| e.cycles).collect::<Vec<_>>());
+                println!(
+                    "NOTE C1 b_s4.smsh: {} tets, SCCs of size >= 2 per direction {:?}",
+                    d.cell_ids.len(),
+                    all.iter().map(|(_, e)| e.cycles).collect::<Vec<_>>()
+                );
             }
             Err(x) => rows.fail(6, format!("b_s4.smsh: {x}")),
         },
@@ -1054,7 +1130,7 @@ fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
 
 fn lattice_control(rows: &mut Rows) {
     let dir = scratch("lattice");
-    let mut s = Server::create(standard_with(Some(AUTHOR.into()), Some(TIME.into())), &dir.join("proj"), "w5l").map_err(e).expect("server");
+    let mut s = Server::create(standard_with(Some(AUTHOR.into()), Some(TIME.into())), dir.join("proj"), "w5l").map_err(e).expect("server");
     let text = read_text(&repo().join("tools/w4_pin_ogrid.smesh"));
     let v = match s.call(Request::ScriptRun { text, path: None, includes: Default::default() }) {
         Ok(v) => v,
@@ -1068,15 +1144,24 @@ fn lattice_control(rows: &mut Rows) {
     let info = query(&mut s, "mesh.poly_info", json!({"mesh": mid.to_string()})).expect("poly_info");
     let cells = info["cells"].as_u64().unwrap_or(0);
     rows.eq(9, "lattice convex cells", &info["convex_cells"].as_u64().unwrap_or(1), &cells);
-    rows.check(9, info["max_cell_convexity"].as_f64().unwrap_or(1.0) < 1e-12, || format!("lattice convexity {}", info["max_cell_convexity"]));
+    rows.check(9, info["max_cell_convexity"].as_f64().unwrap_or(1.0) < 1e-12, || {
+        format!("lattice convexity {}", info["max_cell_convexity"])
+    });
     let q = query(&mut s, "mesh.quality", json!({"mesh": mid.to_string(), "profile": "openfoam"})).expect("quality");
     let no = q["metrics"].as_array().and_then(|m| m.iter().find(|x| x["metric"] == "non_orthogonality").cloned()).unwrap_or_default();
     let (mean, max) = (no["summary"]["mean"].as_f64().unwrap_or(f64::NAN), no["summary"]["max"].as_f64().unwrap_or(f64::NAN));
-    println!("NOTE D1 scripted 3x3 lattice (ref_mini3x3_h2 does not mesh, PROBE): {cells} cells, convexity {}, non-orthogonality mean {mean:.3} max {max:.2} (PROBE 5.26 / 28.0)", info["max_cell_convexity"]);
+    println!(
+        "NOTE D1 scripted 3x3 lattice (ref_mini3x3_h2 does not mesh, PROBE): {cells} cells, convexity {}, non-orthogonality mean {mean:.3} max {max:.2} (PROBE 5.26 / 28.0)",
+        info["max_cell_convexity"]
+    );
     rows.check(9, max <= 30.0, || format!("lattice non-orthogonality {max} > 30"));
     rows.check(9, max <= 28.1, || format!("lattice non-orthogonality {max} worse than PROBE 28.0"));
     let path = dir.join("proj").join("lat.smsh");
-    if let Err(x) = s.call(Request::ScriptRun { text: format!("session.export(\"lat.smsh\", mesh: {mid})\n"), path: None, includes: Default::default() }) {
+    if let Err(x) = s.call(Request::ScriptRun {
+        text: format!("session.export(\"lat.smsh\", mesh: {mid})\n"),
+        path: None,
+        includes: Default::default(),
+    }) {
         rows.fail(9, format!("export: {x}"));
         return;
     }
@@ -1088,9 +1173,194 @@ fn lattice_control(rows: &mut Rows) {
             rows.check(9, ((total - 9.0 * 1.5876) / total).abs() < 1e-12, || format!("lattice total {total}"));
             let sv = set_volumes(&d, &g.cell_volume);
             let disk = PI * 0.16;
-            rows.check(9, ((sv.get("fuel").copied().unwrap_or(0.0) - 9.0 * disk) / (9.0 * disk)).abs() < 1e-12, || format!("fuel set {:?}", sv.get("fuel")));
-            rows.check(9, ((sv.get("moderator").copied().unwrap_or(0.0) - 9.0 * (1.5876 - disk)) / total).abs() < 1e-12, || format!("moderator set {:?}", sv.get("moderator")));
+            rows.check(9, ((sv.get("fuel").copied().unwrap_or(0.0) - 9.0 * disk) / (9.0 * disk)).abs() < 1e-12, || {
+                format!("fuel set {:?}", sv.get("fuel"))
+            });
+            rows.check(9, ((sv.get("moderator").copied().unwrap_or(0.0) - 9.0 * (1.5876 - disk)) / total).abs() < 1e-12, || {
+                format!("moderator set {:?}", sv.get("moderator"))
+            });
         }
         Err(x) => rows.fail(9, format!("lat.smsh: {x}")),
+    }
+}
+
+// ------------------------------------------------------------------ corpus legs (skip when the corpus is absent)
+
+fn corpus_dir() -> PathBuf {
+    std::env::var_os("SM_REFCORPUS_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".cache/smart-mesh/refcorpus")))
+        .unwrap_or_default()
+}
+
+/// Leg B on the STEP pin of the reference corpus (`step-clean-pin`, size 0.1), and leg C on its tets.
+#[test]
+fn corpus_step_pin_leg_b() {
+    let step = corpus_dir().join("step-clean-pin/step-clean-pin.step");
+    if !step.is_file() {
+        println!("SKIP corpus_step_pin_leg_b: {} not found (set SM_REFCORPUS_DIR)", step.display());
+        return;
+    }
+    // Own tree: the tests of this file run concurrently in one process.
+    struct StepCleanup(PathBuf);
+    impl Drop for StepCleanup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("milestone_w5_transport-step-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("step dir");
+    let _cleanup = StepCleanup(dir.clone());
+    let mut rows = Rows::default();
+    let proj = dir.join("proj");
+    let mut s = Server::create(standard_with(Some(AUTHOR.into()), Some(TIME.into())), &proj, "w5s").map_err(e).expect("server");
+    std::fs::copy(&step, proj.join("pin.step")).expect("copy step");
+    let text = "let st = session.stage(\"pin.step\")\n\
+        let imp = model.import_step(source: {sha256: st.sha256})\n\
+        mesh.size(targets: all volumes, size: 0.1)\n\
+        mesh.scheme(targets: all volumes, scheme: \"tetmesh\", params: {delaunay: \"protect\"})\n\
+        let m = mesh.run(targets: all volumes, conform: {})\n\
+        print \"mesh\", m.mesh[0]\n\
+        let sw = mesh.sweep_order(mesh: m.mesh[0], quadrature: {kind: \"level_symmetric\", order: 4})\n\
+        session.export(\"step_s4.smsh\", mesh: sw.mesh[0])\n";
+    let t = std::time::Instant::now();
+    let v = s
+        .call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() })
+        .unwrap_or_else(|x| panic!("step pin: {x} {}", x.data["rendered"].as_str().unwrap_or("")));
+    let out = v["output"].as_str().unwrap_or_default().to_owned();
+    let id = printed(&out).get("mesh").and_then(|m| m.parse::<EntityId>().ok()).expect("mesh id");
+    let (el, enc, vol, n, r180) = with_mesh(&s, id, |m| {
+        (
+            sm_poly::dual_eligibility(m),
+            sm_poly::encroached_wall_triangles(m).len(),
+            tet_volume(m),
+            m.cell_count(),
+            sm_poly::reflex_wall_edges(m, 180.0).len(),
+        )
+    });
+    println!(
+        "NOTE B2 STEP pin 0.1 ({:.1} s): {n} tets, volume {vol:.9}, encroached {enc}, eligibility {:?}, reflex wall edges at 180: {r180}",
+        t.elapsed().as_secs_f64(),
+        el.as_ref().map(|e| (e.non_delaunay_faces, e.outside_circumcentres, e.interior_faces, e.wall_triangles))
+    );
+    let r = s.call(Request::Apply {
+        op: "mesh.to_poly".into(),
+        params: json!({"mesh": id.to_string(), "dual": "circumcentric", "keep_source": true}),
+        version: None,
+    });
+    match r {
+        Ok(_) => println!("NOTE B2 STEP pin: circumcentric to_poly built"),
+        Err(x) => {
+            let m = x.to_string();
+            println!(
+                "NOTE B2 STEP pin: circumcentric to_poly refused: {}",
+                m.split(" --> ").next().unwrap_or("").chars().take(300).collect::<String>()
+            );
+            println!("NOTE B2 this output is not an E4 transport mesh (W5 OR-e)");
+        }
+    }
+    match decode(&proj.join("step_s4.smsh")) {
+        Ok(d) => {
+            let all = graph_rows(&mut rows, "step_s4.smsh (tets)", &d, 1e-12);
+            println!(
+                "NOTE C2 STEP pin tets: {} cells, SCCs of size >= 2 per direction {:?}",
+                d.cell_ids.len(),
+                all.iter().map(|(_, e)| e.cycles).collect::<Vec<_>>()
+            );
+        }
+        Err(x) => rows.fail(6, format!("step_s4.smsh: {x}")),
+    }
+    for (row, fails) in &rows.fails {
+        for f in fails {
+            println!("FAIL row{row} {f}");
+        }
+    }
+    assert!(rows.fails.is_empty());
+}
+
+/// Leg A's recipe on the lattice deck: 36 intervals per circle, `orth` on the moderator end faces, `hex_only`, VOLFIT on every cylinder face.
+const MINI: &str = r#"
+for e in all edges {
+  let me = model.measure(entity: e)
+  let dx = me.bbox.hi[0] - me.bbox.lo[0]
+  let dy = me.bbox.hi[1] - me.bbox.lo[1]
+  let dz = me.bbox.hi[2] - me.bbox.lo[2]
+  if me.length > ((dx * dx + dy * dy + dz * dz) ** 0.5) * 1.000001 {
+    mesh.intervals(targets: e, count: 36)
+  }
+}
+mesh.size(targets: all volumes, size: 0.3)
+for f in all faces {
+  let mf = model.measure(entity: f)
+  let w = mf.bbox.hi[0] - mf.bbox.lo[0]
+  if w > 1.25 and mf.bbox.hi[2] - mf.bbox.lo[2] < 0.01 and mf.bbox.lo[2] < 0.0 and mf.area < 1.5 {
+    mesh.scheme(targets: f, scheme: "ogrid", params: {orth: true})
+  }
+}
+let au = mesh.auto(strategy: "hex_only")
+let m = mesh.run(targets: all volumes)
+print "cells", mesh.info(mesh: m.mesh[0]).cells
+let cyl = all faces - all faces
+for f in all faces {
+  let bb = model.measure(entity: f).bbox
+  if bb.hi[2] - bb.lo[2] > 1.5 and bb.hi[0] - bb.lo[0] > 0.8 and bb.hi[1] - bb.lo[1] > 0.8 and bb.hi[0] - bb.lo[0] < 1.22 {
+    set cyl = cyl | f
+  }
+}
+print "ncyl", count(cyl)
+mesh.preserve_volume(mesh: m.mesh[0], surfaces: cyl)
+let pj = mesh.poly_info(mesh: m.mesh[0])
+print "convex", pj.convex_cells, pj.cells, pj.max_cell_convexity, pj.max_nonplanarity
+let q = mesh.quality(mesh: m.mesh[0], profile: "openfoam")
+for mt in q.metrics {
+  print "metric", mt.metric, mt.summary.mean, mt.summary.max
+}
+"#;
+
+/// PROBE item 2 at INT: `ref_mini3x3_h2` with `align_seams` and `hex_only` (reported; the leg falls back to the scripted lattice).
+#[test]
+fn mini3x3_h2_probe() {
+    let dir = repo().join("crates/sm-csgio/tests/fixtures/openmc/ref_mini3x3_h2");
+    let mut s = Server::new(standard_with(Some("tester".into()), Some("2026-12-10T00:00:00Z".into()))).expect("server");
+    let b64 = |p: PathBuf| {
+        const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let b = std::fs::read(p).expect("deck");
+        let mut o = String::new();
+        for c in b.chunks(3) {
+            let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+            for i in 0..4 {
+                o.push(if i <= c.len() { T[((n >> (18 - 6 * i)) & 63) as usize] as char } else { '=' });
+            }
+        }
+        o
+    };
+    s.call(Request::Apply {
+        op: "model.import_openmc".into(),
+        params: json!({"geometry": {"inline": b64(dir.join("geometry.xml"))}, "materials": {"inline": b64(dir.join("materials.xml"))}, "options": {"align_seams": true}}),
+        version: None,
+    })
+    .unwrap_or_else(|x| panic!("import: {x}"));
+    let r = s.call(Request::ScriptRun { text: MINI.into(), path: None, includes: Default::default() });
+    match r {
+        Ok(v) => {
+            let out = v["output"].as_str().unwrap_or("").to_owned();
+            let c: Vec<String> = lines_of(&out, "convex").into_iter().next().unwrap_or_default();
+            let no = lines_of(&out, "metric").into_iter().find(|l| l[0] == "non_orthogonality").unwrap_or_default();
+            let met = no.get(2).and_then(|m| m.parse::<f64>().ok()).is_some_and(|m| m <= 30.0);
+            println!(
+                "NOTE D1 ref_mini3x3_h2 MESHED (hex_only + orth + VOLFIT): cells {}, convex {:?}, non-orthogonality mean {:?} max {:?} (E6 bound 30 degrees: {})",
+                lines_of(&out, "cells")[0][0],
+                c,
+                no.get(1),
+                no.get(2),
+                if met { "met" } else { "NOT met, so the lattice leg uses the scripted lattice" }
+            );
+            assert_eq!(c.first(), c.get(1), "every cell convex");
+        }
+        Err(x) => {
+            let m = x.data["rendered"].as_str().unwrap_or("").lines().next().unwrap_or("").chars().take(300).collect::<String>();
+            println!("NOTE D1 ref_mini3x3_h2 does not mesh hex_only (leg A uses the scripted lattice): {m}");
+        }
     }
 }
