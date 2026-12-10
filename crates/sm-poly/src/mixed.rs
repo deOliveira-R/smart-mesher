@@ -31,6 +31,9 @@ pub(crate) struct Mixed<'a> {
     pub inner: Vec<Option<Classification>>,
     /// Per vertex: on a transition triangle (its fans are emitted as one kite per triangle).
     pub vsplit: Vec<bool>,
+    /// Vertices whose volume class was lowered to the synthetic face in the sub-mesh (they lie on a
+    /// transition triangle inside a volume); the output points get the true class back.
+    lowered: Vec<VertexIx>,
 }
 
 fn is_tet(m: &dyn MeshRead, c: usize) -> bool {
@@ -50,10 +53,6 @@ pub(crate) fn split(src: &dyn MeshRead) -> Result<Option<Mixed<'_>>, PolyError> 
     }
     let co = src.coords();
     let mut b = MeshBuilder::new();
-    for v in 0..nv {
-        b.add_vertex(sm_core::Point3::new(co.x[v], co.y[v], co.z[v]))?;
-        b.set_class(MeshEntityRef::Vertex(VertexIx::new(v)), src.vertex_class(VertexIx::new(v)))?;
-    }
     let top = (0..nf)
         .map(|f| src.face_class(FaceIx::new(f)).entity)
         .filter(|e| e.kind() == EntityKind::TopoFace)
@@ -61,6 +60,34 @@ pub(crate) fn split(src: &dyn MeshRead) -> Result<Option<Mixed<'_>>, PolyError> 
         .max()
         .unwrap_or(0);
     let synthetic = Classification::on(EntityId::new(EntityKind::TopoFace, top + 1).ok_or(PolyError::Mixed("too many model faces"))?);
+    // A transition triangle inside a volume takes the synthetic face class in the sub-mesh, so its
+    // vertices and edges classified on the volume are lowered to it there (class dimension order).
+    let mut inside = vec![false; nv];
+    let mut inside_edges: BTreeSet<u64> = BTreeSet::new();
+    for f in 0..nf {
+        let fi = FaceIx::new(f);
+        let (l, r) = (src.face_left(fi).get(), src.face_right(fi).map(|r| r.get()));
+        if r.is_some_and(|r| is_tet(src, r) != is_tet(src, l)) && src.face_class(fi).dim() != Some(2) {
+            let lp = src.face_vertices(fi);
+            for i in 0..lp.len() {
+                inside[lp[i].get()] = true;
+                inside_edges.insert(pair_key(lp[i].0, lp[(i + 1) % lp.len()].0));
+            }
+        }
+    }
+    let mut lowered = Vec::new();
+    #[allow(clippy::needless_range_loop)]
+    for v in 0..nv {
+        let vi = VertexIx::new(v);
+        b.add_vertex(sm_core::Point3::new(co.x[v], co.y[v], co.z[v]))?;
+        let c = src.vertex_class(vi);
+        if inside[v] && c.dim() == Some(3) {
+            lowered.push(vi);
+            b.set_class(MeshEntityRef::Vertex(vi), synthetic)?;
+        } else {
+            b.set_class(MeshEntityRef::Vertex(vi), c)?;
+        }
+    }
     // `finish` renumbers faces, so the sub-faces are matched back to the source by vertex set
     let mut prov = vec![NONE; nf];
     let mut trans: BTreeMap<usize, Classification> = BTreeMap::new();
@@ -108,7 +135,9 @@ pub(crate) fn split(src: &dyn MeshRead) -> Result<Option<Mixed<'_>>, PolyError> 
     if let Some(t) = src.edges() {
         for (i, vv) in t.vertices.iter().enumerate() {
             if sub_edges.contains(&pair_key(vv[0].0, vv[1].0)) {
-                b.set_class(MeshEntityRef::Edge(vv[0], vv[1]), t.class[i])?;
+                let c = t.class[i];
+                let lower = c.dim() == Some(3) && inside_edges.contains(&pair_key(vv[0].0, vv[1].0));
+                b.set_class(MeshEntityRef::Edge(vv[0], vv[1]), if lower { synthetic } else { c })?;
             }
         }
     }
@@ -127,7 +156,7 @@ pub(crate) fn split(src: &dyn MeshRead) -> Result<Option<Mixed<'_>>, PolyError> 
         full_to_sub[f] = sf as u32;
         *slot = trans.get(&f).copied();
     }
-    Ok(Some(Mixed { full: src, sub, full_to_sub, inner, vsplit }))
+    Ok(Some(Mixed { full: src, sub, full_to_sub, inner, vsplit, lowered }))
 }
 
 impl Mixed<'_> {
@@ -181,6 +210,11 @@ impl Mixed<'_> {
             }
             vpt[v as usize]
         };
+        for &v in &self.lowered {
+            if let Some(p) = d.vnum.get(prep.p_vert(v.0) as usize).copied().filter(|&p| p != NONE) {
+                d.pcls[p as usize] = full.vertex_class(v);
+            }
+        }
         let base = d.n_cells() as u32;
         let mut cell_new = vec![NONE; nc];
         let mut kept = 0u32;
