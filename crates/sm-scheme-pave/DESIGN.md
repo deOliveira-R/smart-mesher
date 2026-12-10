@@ -170,12 +170,13 @@ triangle scored with its neighbours) is about 3 to 4 times dearer in time than a
 production driver falls back to `trimesh` after a refusal, so this is the extra latency of a
 face `pave` cannot mesh.
 
-**Fixed cost of the work floor.** `MIN_DISSECT_WORK = 2e6` is paid whole by any refusal the
-strict work does not already exceed: at k=80 the strict ladder counts 3.6e6 and the dissection
+**Fixed cost of the work floor.** The dissection budget is `W + 2e6` (`MIN_DISSECT_WORK`), so
+every refusal pays up to the 2e6 floor on top of the strict ladder's `W`, unless the dissection
+exhausts its search sooner. Measured: at k=80 the strict ladder counts 3.6e6 and the dissection
 5.6e6, so the refusal costs about 9x the old strict-only failure in wall time (0.60 s against
 68 ms), and at k=20 the fixed floor is what is left (the dissection stops far below it only when
-the search is exhausted). The floor is a constant, not a multiple of the region, so small
-refusals pay proportionally most.
+the search is exhausted). The floor is a constant (2e6 work units, whatever the region
+size), so small refusals pay proportionally most.
 
 **Size retry.** When the dissection ladder refuses with a size (`NoConvexQuads`,
 `NoPerfectMatching` or `Internal`), it is run once more with `size = None` (the boundary's own

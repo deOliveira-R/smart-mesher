@@ -221,7 +221,7 @@ pub fn ogrid_annulus_quad(p: &AnnulusQuadParams) -> Result<PlanarMesh> {
 }
 
 /// [`ogrid_annulus_quad`] followed by an orthogonality relaxation of the interior nodes (opt-in;
-/// W5 TR-ORTHO). Straight radial lines slant against the cell-centre direction where the equal
+/// W5 TR-ORTHO; the 22 degree figure is the pin deck, the deck-wide maximum measured is 26.07). Straight radial lines slant against the cell-centre direction where the equal
 /// circle angles meet the equal square spacings, up to 44.6 degrees non-orthogonality on the
 /// four-region pin deck whose circle seam skews the radial lines by half a step. A deterministic
 /// pattern search moves the free nodes (neither on the circle nor on the square) to lower the
