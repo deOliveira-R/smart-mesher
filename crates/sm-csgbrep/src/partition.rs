@@ -697,7 +697,8 @@ fn would_pinch(topo: &dyn TopoHost, a: &Sets, b: &Sets) -> bool {
 /// Fuse the pieces of one cell (in breadth-first order over shared faces) into one body. The
 /// first pair, in piece order, that shares a face and would not pinch is fused, so a chain from
 /// the first piece is kept when nothing pinches. When every pair of the first piece would pinch,
-/// other pairs go first: the final solid can be free of a pinch that an intermediate one has.
+/// other pairs go first: the final solid can be free of a pinch that an intermediate one has. When
+/// no pair shares a face, pieces 0 and 1 are united, as the chain did.
 fn fuse_parts(
     topo: &mut dyn TopoHost,
     mut parts: Vec<EntityId>,
@@ -720,10 +721,9 @@ fn fuse_parts(
                 }
             }
         }
-        // No pair avoids the pinch: fuse the first touching pair and let the kernel say so.
-        let Some((i, j)) = pick.or(first_touching) else {
-            return Err(CsgbrepError::Kernel(format!("uniting the pieces of cell {origin}: the pieces share no face")));
-        };
+        // No pair avoids the pinch: fuse the first touching pair and let the kernel say so. With no
+        // shared face at all, unite (0, 1) as the old chain did (the kernel decides).
+        let (i, j) = pick.or(first_touching).unwrap_or((0, 1));
         let r = boolean(topo, BoolRule::Unite, &[parts[i]], &[parts[j]], &BoolOptions::default())
             .map_err(|e| kernel(&format!("uniting the pieces of cell {origin}"), e))?;
         let [one] = r.bodies.as_slice() else {
@@ -937,6 +937,47 @@ mod tests {
         assert!(meets(2e-3));
         // A box clear of the circle by more than the margin (about 3e-3 here) is not met.
         assert!(!meets(-1e-2));
+    }
+
+    /// `would_pinch` on the faces and edges of one brick: a shared edge off the shared faces
+    /// pinches; edges that lie on the shared face do not.
+    #[test]
+    fn would_pinch_tells_a_line_contact_from_a_shared_face() {
+        let mut t = sm_topo::TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let b = brick(&mut t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let vol = t.boundary(b.body).iter().map(|i| i.cell).find(|c| t.dim_of(*c) == Some(Dim::Volume)).unwrap();
+        let faces: Vec<EntityId> = t.volume_faces(vol).to_vec();
+        let f1 = faces[0];
+        let on_f1: BTreeSet<EntityId> = t.face_edges(f1).iter().copied().collect();
+        let off = faces.iter().flat_map(|&f| t.face_edges(f).iter().copied()).find(|e| !on_f1.contains(e)).expect("an edge off f1");
+        let sets = |extra: Option<EntityId>| {
+            let mut edges = on_f1.clone();
+            edges.extend(extra);
+            Sets { faces: BTreeSet::from([f1]), edges }
+        };
+        // Negative: the pair shares f1 and every shared edge lies on it.
+        assert!(!would_pinch(&t, &sets(None), &sets(None)));
+        // Positive: both also hold an edge off the shared face, so they meet along that line too.
+        assert!(would_pinch(&t, &sets(Some(off)), &sets(Some(off))));
+        // Only one side holds it: not a shared edge.
+        assert!(!would_pinch(&t, &sets(Some(off)), &sets(None)));
+    }
+
+    /// Two bricks that share no face id (separate bodies): `fuse_parts` unites (0, 1) as the old
+    /// chain did instead of returning a `csg.kernel` error. The kernel merges the touching pair.
+    #[test]
+    fn fuse_parts_falls_back_to_the_first_pair_when_no_face_is_shared() {
+        let mut t = sm_topo::TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = brick(&mut t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let b = brick(&mut t, Point3::new(1.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let mut unions = 0;
+        let origin = Origin { cell: 1, path: Vec::new() };
+        let one = fuse_parts(&mut t, vec![a.body, b.body], &origin, &mut unions).expect("no csg.kernel for a pair without a shared face id");
+        assert_eq!(unions, 1);
+        let vol = volume_of_body(&t, one).expect("a volume");
+        assert_eq!(t.volume_faces(vol).len(), 6, "one box of 2 x 1 x 1");
     }
 
     /// A placed surface for the guard test.
