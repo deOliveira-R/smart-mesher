@@ -328,6 +328,13 @@ fn run<B: MeshBuild>(
         if let Some(first) = bad.first() {
             return Err(PolyError::InvalidOutput { count: bad.len(), first: format!("{first:?}") });
         }
+        // the repairs edit faces only: the topology check is the proof they left a closed mesh
+        if near_welded_points + spike_points + star_split_faces > 0 {
+            let bad = sm_mesh_api::validate(&fin.mesh);
+            if let Some(first) = bad.first() {
+                return Err(PolyError::InvalidOutput { count: bad.len(), first: format!("{first:?}") });
+            }
+        }
         *alloc = next;
         fin
     } else {

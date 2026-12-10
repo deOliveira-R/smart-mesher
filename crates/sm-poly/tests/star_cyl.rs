@@ -1,5 +1,8 @@
-//! W5-MESH-STAR: the curvature-sized tet mesh of the OpenMC fixture `quadric_cyl`
-//! (`tests/data/quadric_cyl_tet.smsh`, written by the release CLI at the W5 base).
+//! W5-MESH-STAR: the curvature-sized tet mesh of the OpenMC fixture `quadric_cyl`.
+//! `tests/data/quadric_cyl_sliver.smsh` is the one written at the W5 base (it holds a flat tet,
+//! so `to_poly` refuses it by name); `tests/data/quadric_cyl_tet.smsh` is the current tet scheme's
+//! mesh of the same deck (W5 OR-an), which `to_poly` accepts. Both: release CLI, curvature
+//! sizing `tol 0.001, h_max 0.531`.
 #![allow(missing_docs)]
 
 mod common;
@@ -7,18 +10,19 @@ mod common;
 use common::*;
 use sm_core::EntityId;
 use sm_core::Point3;
-use sm_mesh_api::CellIx;
 use sm_mesh_api::Classification;
 use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh};
+use sm_mesh_api::{CellIx, MeshRead};
 use sm_mesh_api::{CellShape, FaceIx, MeshBuild, MeshEdit, MeshEntityRef, SerialAlloc, VertexIx};
 use sm_meshio::SmshFile;
 use sm_poly::{EdgeResolver, PolyError, PolyOptions, VertexClassResolver, poly_error_to_op};
 
+const SLIVER: &[u8] = include_bytes!("data/quadric_cyl_sliver.smsh");
 const SMSH: &[u8] = include_bytes!("data/quadric_cyl_tet.smsh");
 
 /// Points, tets (vertex quadruples) and the classified mesh of the fixture.
-fn load() -> (Vec<[f64; 3]>, Vec<[usize; 4]>, ReferenceMesh) {
-    let d = SmshFile::parse(SMSH).unwrap().decode().unwrap();
+fn load(bytes: &[u8]) -> (Vec<[f64; 3]>, Vec<[usize; 4]>, ReferenceMesh) {
+    let d = SmshFile::parse(bytes).unwrap().decode().unwrap();
     let pts: Vec<[f64; 3]> = (0..d.x.len()).map(|i| [d.x[i], d.y[i], d.z[i]]).collect();
     let mut b = ReferenceBuilder::new();
     let vs: Vec<VertexIx> = pts.iter().map(|p| b.add_vertex(Point3::new(p[0], p[1], p[2])).unwrap()).collect();
@@ -88,7 +92,7 @@ fn quality(pts: &[P], t: &[usize; 4]) -> f64 {
 /// refused dual cell. The 4 unrepaired cells are the duals of its 4 corners.
 #[test]
 fn the_tet_mesh_has_one_flat_sliver_at_the_refused_cell() {
-    let (pts, tets, m) = load();
+    let (pts, tets, m) = load(SLIVER);
     assert_eq!(tets.len(), 5857);
     let total: f64 = tets.iter().map(|t| tet_volume(&pts, t)).sum();
     assert!((total - 1.8).abs() <= 1e-12, "tet volume {total}"); // 3 x 3 x 0.2
@@ -103,7 +107,7 @@ fn the_tet_mesh_has_one_flat_sliver_at_the_refused_cell() {
 /// "not star-shaped" refusal.
 #[test]
 fn dualize_refuses_with_the_sliver_named() {
-    let (_, _, m) = load();
+    let (_, _, m) = load(SLIVER);
     let e = dual_ref(&m, &PolyOptions::new(), &FixtureResolver).unwrap_err();
     let PolyError::SliverTet { cell, quality, at, count } = e.clone() else { panic!("{e:?}") };
     assert_eq!(cell, CellIx::new(19));
@@ -112,4 +116,42 @@ fn dualize_refuses_with_the_sliver_named() {
     assert!(at.iter().all(|x| x.is_finite()));
     assert!(e.to_string().contains("tet 19 is a sliver"), "{e}");
     assert!(matches!(poly_error_to_op(e), sm_op_api::OpError::Failed(_)));
+}
+
+/// W5 OR-an: the current tet scheme's mesh of the same deck has no sliver, and `to_poly`
+/// accepts it. The mesh is valid, and the total and per-region poly volumes equal the tet
+/// volumes to 1e-12 (3 x 3 x 0.2 in all).
+#[test]
+fn current_tet_mesh_dualizes_with_volumes_equal_to_the_tets() {
+    let d = SmshFile::parse(SMSH).unwrap().decode().unwrap();
+    let (pts, tets, m) = load(SMSH);
+    assert_eq!(tets.len(), 5855);
+    assert!(sm_mesh_api::validate(&m).is_empty());
+    let worst = tets.iter().map(|t| quality(&pts, t)).fold(f64::MAX, f64::min);
+    assert!(worst > 1e-3, "tet quality {worst}");
+    let mut want: std::collections::BTreeMap<EntityId, f64> = Default::default();
+    for (c, t) in tets.iter().enumerate() {
+        *want.entry(d.cell_class[c].entity).or_default() += tet_volume(&pts, t);
+    }
+    assert_eq!(want.len(), 2, "two regions");
+    let total: f64 = want.values().sum();
+    assert!((total - 1.8).abs() <= 1e-12, "tet volume {total}");
+
+    let (p, rep) = dual_ref(&m, &PolyOptions::new(), &FixtureResolver).unwrap_or_else(|e| panic!("{e}"));
+    assert!(sm_mesh_api::validate(&p).is_empty());
+    assert!(sm_mesh_api::validate_geometry(&p, &sm_mesh_api::GeomTol::default()).is_empty());
+    let vols = volumes(&p);
+    assert!(vols.iter().all(|&v| v > 0.0));
+    let sum: f64 = vols.iter().sum();
+    assert!((sum - total).abs() <= 1e-12, "poly {sum} tets {total}");
+    let mut got: std::collections::BTreeMap<EntityId, f64> = Default::default();
+    for (c, v) in vols.iter().enumerate() {
+        *got.entry(p.classification(sm_mesh_api::MeshEntityKind::Cell, c as u32).entity).or_default() += v;
+    }
+    assert_eq!(got.keys().collect::<Vec<_>>(), want.keys().collect::<Vec<_>>());
+    for (k, w) in &want {
+        assert!((got[k] - w).abs() <= 1e-12, "{k:?}: poly {} tets {w}", got[k]);
+    }
+    assert_eq!(rep.cells, vols.len());
+    assert_eq!(vols.len(), 1636, "one cell per tet vertex");
 }
