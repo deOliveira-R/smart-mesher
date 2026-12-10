@@ -14,7 +14,7 @@
 //! | Q3 | `.smrt` regions equal the block names (the `.smsh` cell sets) and the exports carry no warning |
 //! | Q4 | the 600 oracle points through the `.smrt`: the region is OpenMC's or further out (then within the circle band), never further in |
 //! | Q5 | `mesh.validate` 0 violations (tet and polyhedral); `.smsh` `gc_*` equals the recomputed geometry and `validate_geometry` is empty |
-//! | Q6 | CLI (twice, 1 thread), MCP, in-process and Python agree on prints and file digests |
+//! | Q6 | CLI (default threads and, unless this process is at one thread, 1 thread), MCP, project, in-process and Python agree on prints and file digests |
 //! | Q7 | the project record replays (also under an unregistered strategy name) to the same state |
 //! | Q8 | the hashes and the export digests are pinned (every platform) and printed |
 //!
@@ -24,7 +24,7 @@
 //! about one interval long: the fuel is 0.7% below the circle where the 36-gon prism is 0.5%
 //! below it. The test asserts two-sided bounds per disc (mesh <= circle, mesh >= prism - 0.55 h^2 H)
 //! and, for the oracle points the mesh puts further out than OpenMC, the band between the circle
-//! and its 36-gon apothem. The closed form needs a swept mesh (`drafts/csgbrep.md` D7), and
+//! and the apothem of its widest interval. The closed form needs a swept mesh (`drafts/csgbrep.md` D7), and
 //! `mesh.preserve_volume` refuses a tet mesh (not a sweep of the circle).
 //!
 //! The Python leg runs an inline driver through the installed wheel (`W3C_PYTHON` / `W3B_PYTHON`,
@@ -58,6 +58,10 @@ const NAMES: [&str; 4] = ["fuel", "void", "clad", "water"];
 const RADII: [f64; 3] = [0.4, 0.42, 0.46];
 const HEIGHT: f64 = 4.0;
 const PITCH: f64 = 1.26;
+/// Half the angle of the widest interval of the 6 + 30 interval circle polygon (1 rad split in 6,
+/// the other 2 pi - 1 rad in 30): `(2 pi - 1) / 60`. Its apothem is `r cos(HALF)` and its longest
+/// chord `2 r sin(HALF)`; the equal 36-gon's `pi / 36` is not the bound of this polygon.
+const HALF_ANGLE: f64 = (2.0 * PI - 1.0) / 60.0;
 
 /// Pins (Q8), one set for every platform since C12; the last is the oracle mismatch count.
 const PINS: [&str; 7] = [
@@ -334,18 +338,38 @@ fn region_rank(name: &str) -> Option<usize> {
 fn milestone_w4_poly() {
     let _cleanup = Cleanup;
     let mut rows = Rows::default();
+    let t0 = std::time::Instant::now();
 
-    // ---------------- the front ends (concurrently: each run is tens of seconds in debug)
-    let (cli, again, one, mcp, inproc, project) = std::thread::scope(|sc| {
+    // ---------------- the front ends (concurrently: each run is tens of seconds in debug).
+    // Build sharing (H5-CLI): a run is made only when it covers something no other run covers. The
+    // default-thread CLI run, the MCP, project and in-process runs agree with each other (the
+    // "run twice" check: four independent runs), so there is no extra "again" run. The explicit
+    // 1-thread CLI run is skipped when this process already runs at one thread, because the MCP,
+    // project and in-process runs then are the 1-thread runs and the default-thread CLI run is the N-thread one.
+    let one_thread = std::env::var("RAYON_NUM_THREADS").ok().as_deref() == Some("1");
+    let (cli, one, mcp, inproc, project, py) = std::thread::scope(|sc| {
+        // The Python leg (wheel build, then a run) overlaps the other front ends.
+        let p = sc.spawn(|| {
+            let t = std::time::Instant::now();
+            let r = python_lines();
+            println!("TIME python leg {:.1} s", t.elapsed().as_secs_f64());
+            r
+        });
         let a = sc.spawn(|| cli_memory("cli", Threads::Default, true));
-        let b = sc.spawn(|| cli_memory("again", Threads::Default, false));
-        let c = sc.spawn(|| cli_memory("one-thread", Threads::One, false));
+        let c = (!one_thread).then(|| sc.spawn(|| cli_memory("one-thread", Threads::One, false)));
         let d = sc.spawn(|| mcp_front("mcp"));
         let f = sc.spawn(|| cli_project("project"));
         let g = in_process("inproc");
-        (a.join().expect("cli"), b.join().expect("again"), c.join().expect("1t"), d.join().expect("mcp"), g, f.join().expect("project"))
+        (
+            a.join().expect("cli"),
+            c.map(|c| c.join().expect("1t")),
+            d.join().expect("mcp"),
+            g,
+            f.join().expect("project"),
+            p.join().expect("python"),
+        )
     });
-    let py = python_lines();
+    println!("TIME front ends {:.1} s", t0.elapsed().as_secs_f64());
 
     let cli = match cli {
         Ok(f) => f,
@@ -354,12 +378,10 @@ fn milestone_w4_poly() {
             panic!("the CLI run failed: {x}");
         }
     };
-    for (label, other) in [
-        ("CLI again", again.as_ref().map(|f| (&f.prints, &f.files))),
-        ("CLI 1 thread", one.as_ref().map(|f| (&f.prints, &f.files))),
+    for (label, other) in one.iter().map(|o| ("CLI 1 thread", o.as_ref().map(|f| (&f.prints, &f.files)))).chain([
         ("MCP", mcp.as_ref().map(|f| (&f.prints, &f.files))),
         ("project run", project.as_ref().map(|(f, _)| (&f.prints, &f.files))),
-    ] {
+    ]) {
         match other {
             Ok((p, f)) => {
                 rows.eq(6, &format!("{label} prints"), p, &cli.prints);
@@ -465,6 +487,7 @@ fn milestone_w4_poly() {
         let smsh_path = proj.join("pin.smsh");
         let smrt_path = proj.join("pin.smrt");
         content_rows(&mut rows, &mut s, tet, poly, &smsh_path, &smrt_path);
+        println!("TIME content rows (cumulative) {:.1} s", t0.elapsed().as_secs_f64());
         // The exports are silent (no warning note), through the in-process server.
         let out = scratch("exports");
         for (f, fmt) in [("a.smsh", ExportFormat::Smsh), ("a.smrt", ExportFormat::Smrt)] {
@@ -478,7 +501,10 @@ fn milestone_w4_poly() {
 
     // ---------------- Q7: replay of the project record
     match &project {
-        Ok((_, pdir)) => replay_rows(&mut rows, pdir, &cli),
+        Ok((_, pdir)) => {
+            replay_rows(&mut rows, pdir, &cli);
+            println!("TIME replay (cumulative) {:.1} s", t0.elapsed().as_secs_f64());
+        }
         Err(x) => rows.fail(7, format!("project run: {x}")),
     }
 
@@ -499,6 +525,8 @@ fn milestone_w4_poly() {
 
 /// Q2 to Q5 on the in-process server `s` and the exported files.
 fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: sm_core::EntityId, smsh_path: &Path, smrt_path: &Path) {
+    let t0 = std::time::Instant::now();
+    let lap = |what: &str| println!("TIME   content: {what} {:.1} s", t0.elapsed().as_secs_f64());
     let want = model_volumes();
     let box_volume = PITCH * PITCH * HEIGHT;
 
@@ -510,11 +538,13 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
             return;
         }
     };
+    lap("smsh decoded");
     let vcheck = query(s, "mesh.volume_check", json!({"mesh": tet.to_string()}));
     let validated = [
         ("tet", query(s, "mesh.validate", json!({"mesh": tet.to_string()}))),
         ("polyhedral", query(s, "mesh.validate", json!({"mesh": poly.to_string()}))),
     ];
+    lap("volume_check + validate x2");
     let st = s.workspace().state();
     let layer = st.layer::<MeshLayer>().expect("meshes");
     let pm = layer.get(poly).expect("poly").mesh();
@@ -531,6 +561,7 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
     expect_names.sort_unstable();
     rows.eq(3, ".smsh cell sets are the block names", &names, &expect_names);
 
+    lap("set volumes");
     // `.smrt`: regions are the block names; region volumes from the tracker's cells.
     let mut rt_vol: BTreeMap<String, f64> = BTreeMap::new();
     let tracker = match read_bytes(smrt_path).and_then(|b| sm_rt::read_smrt(&b).map_err(e)).and_then(|i| sm_rt::load_image(&i).map_err(e)) {
@@ -553,6 +584,7 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
         }
     }
 
+    lap("smrt loaded");
     // Tet block volumes: the owner whose model volume is the block's closed form.
     let tet_vol: BTreeMap<String, f64> = match vcheck {
         Ok(vc) => {
@@ -599,9 +631,9 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
         cum += get(&set_vol, NAMES[k]);
         let circle = PI * RADII[k] * RADII[k] * HEIGHT;
         rows.check(2, cum <= circle * (1.0 + 1e-12), || format!("the mesh inside radius {} is {cum} > the circle {circle}", RADII[k]));
-        // Two-sided (ruling OR-j): not below the 36-gon prism by more than 0.55 h^2 H, h = 2 pi r / 36
-        // (the curvature sizing of the script keeps the lateral triangles to about one interval).
-        let h = 2.0 * PI * RADII[k] / 36.0;
+        // Two-sided (ruling OR-j): not below the 6 + 30 interval prism by more than 0.55 h^2 H, h the
+        // longest chord of that polygon (the curvature sizing keeps the lateral triangles to about one interval).
+        let h = 2.0 * RADII[k] * HALF_ANGLE.sin();
         let floor = prism(RADII[k], 6.0, 30.0) - 0.55 * h * h * HEIGHT;
         rows.check(2, cum >= floor, || {
             format!("the mesh inside radius {} is {cum} < the 36-gon prism less 0.55 h^2 H = {floor} (circle {circle})", RADII[k])
@@ -615,9 +647,11 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
         prism(RADII[2], 6.0, 30.0)
     );
 
+    lap("Q2");
     // Q4: the 600 oracle points through the `.smrt`.
     oracle_rows(rows, &tracker);
 
+    lap("Q4");
     // Q5: validate and gc_*.
     for (label, res) in validated {
         match res {
@@ -629,6 +663,7 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
         }
     }
     let viol = validate_geometry(pm, &GeomTol::default());
+    lap("validate_geometry");
     rows.check(5, viol.is_empty(), || {
         format!("validate_geometry of the polyhedral mesh: {} violations, first {:?}", viol.len(), viol.first())
     });
@@ -688,9 +723,9 @@ fn oracle_rows(rows: &mut Rows, t: &sm_rt::MeshTracker) {
             Some(g) if g == want => equal += 1,
             Some(g) if g > want => {
                 further_out += 1;
-                // Band: inside the circle of OpenMC's region, outside its inscribed 36-gon apothem.
+                // Band: inside the circle of OpenMC's region, outside the apothem of its widest polygon interval.
                 let r = q[0].hypot(q[1]);
-                let (hi, lo) = (RADII[want], RADII[want] * (PI / 36.0).cos());
+                let (hi, lo) = (RADII[want], RADII[want] * HALF_ANGLE.cos());
                 min_margin = min_margin.min((r - lo).min(hi - r));
                 rows.check(4, r < hi && r > lo, || {
                     format!(
@@ -723,8 +758,9 @@ fn replay_rows(rows: &mut Rows, proj: &Path, cli: &Front) {
         return;
     }
     let rec = dir.join("rec.smesh");
-    if let Err(x) = ok_text(&["-p", &ts(proj), "record", "--forks", "refs", "--verify", "-o", &ts(&rec)], Some(proj), Threads::Inherit) {
-        rows.fail(7, format!("smesh record --verify: {x}"));
+    // The record itself is cheap; its verification (a replay) runs beside the two replays below.
+    if let Err(x) = ok_text(&["-p", &ts(proj), "record", "--forks", "refs", "-o", &ts(&rec)], Some(proj), Threads::Inherit) {
+        rows.fail(7, format!("smesh record: {x}"));
         return;
     }
     let text = read_text(&rec);
@@ -740,18 +776,37 @@ fn replay_rows(rows: &mut Rows, proj: &Path, cli: &Front) {
     let stage = "session.stage(\"geometry.xml\")\nsession.stage(\"materials.xml\")\n";
     let twin = text.replace("strategy: \"tet\")", "strategy: \"no_such_strategy\")");
     rows.check(7, twin != text, || "cannot build the unregistered-strategy twin".into());
-    for (label, file, body) in [("replay", "replay.smesh", &text), ("replay under an unregistered strategy name", "ghost.smesh", &twin)] {
-        let path = dir.join(file);
-        if let Err(x) = std::fs::write(&path, format!("{stage}{body}")) {
-            rows.fail(7, format!("{label}: {x}"));
-            continue;
-        }
-        match ok_text(
-            &["--memory", "run", &ts(&path), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME],
-            Some(&dir),
-            Threads::Inherit,
-        ) {
-            Ok(out) => rows.eq(7, &format!("{label} reaches h_mesh"), &out.lines().last().unwrap_or("").to_owned(), &want),
+    let rec_check = dir.join("rec-verified.smesh");
+    let jobs = [("replay", "replay.smesh", &text), ("replay under an unregistered strategy name", "ghost.smesh", &twin)];
+    // The three replays are independent: run them at once (each is a full build).
+    let (verified, results) = std::thread::scope(|sc| {
+        let v = sc.spawn(|| {
+            ok_text(&["-p", &ts(proj), "record", "--forks", "refs", "--verify", "-o", &ts(&rec_check)], Some(proj), Threads::Inherit)
+        });
+        let hs: Vec<_> = jobs
+            .iter()
+            .map(|&(label, file, body)| {
+                let (dir, stage) = (&dir, stage);
+                sc.spawn(move || -> R<String> {
+                    let path = dir.join(file);
+                    std::fs::write(&path, format!("{stage}{body}")).map_err(|x| format!("{label}: {x}"))?;
+                    let out = ok_text(
+                        &["--memory", "run", &ts(&path), "--print-hash", "--author", AUTHOR, "--fixed-time", TIME],
+                        Some(dir),
+                        Threads::Inherit,
+                    )?;
+                    Ok(out.lines().last().unwrap_or("").to_owned())
+                })
+            })
+            .collect();
+        (v.join().expect("verify"), hs.into_iter().map(|h| h.join().expect("replay")).collect::<Vec<_>>())
+    });
+    if let Err(x) = verified {
+        rows.fail(7, format!("smesh record --verify: {x}"));
+    }
+    for ((label, _, _), res) in jobs.iter().zip(results) {
+        match res {
+            Ok(last) => rows.eq(7, &format!("{label} reaches h_mesh"), &last, &want),
             Err(x) => rows.fail(7, format!("{label}: {x}")),
         }
     }

@@ -51,7 +51,7 @@ pub fn usage() -> &'static str {
      \x20 checkout <rev>                move HEAD\n\
      \x20 fork <name> [--at hash]       branch and switch\n\
      \x20 undo | redo                   step through the timeline\n\
-     \x20 export <file> [--mesh id]     write .smsh, .vtu, .exo, .h5m, .msh, .smrt or (--format openfoam) a case dir\n\
+     \x20 export <file> [--mesh id]     write .smsh, .vtu, .exo, .e, .g, .exodus, .h5m, .msh, .smrt, .cgns, .inp or (--format openfoam) a case dir\n\
      \x20 import-openmc <geometry.xml> [--materials f] [--overlap p]\n\
      \x20                               import an OpenMC deck as B-rep volumes\n\
      \x20 stage <file>                  store a file in the input store: {sha256, bytes}\n\
@@ -483,7 +483,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
                     Some(f) => f,
                     None => {
                         return Err(Failure::usage(format!(
-                            "cannot infer the export format of {}; use a .smsh, .vtu, .exo, .h5m, .msh (Gmsh), .smrt, .cgns or .inp name or pass --format (openfoam and fluent always need it)",
+                            "cannot infer the export format of {}; use a .smsh, .vtu, .exo (.e .g .exodus), .h5m, .msh (Gmsh), .smrt, .cgns or .inp name or pass --format (openfoam and fluent always need it)",
                             file.display()
                         )));
                     }
