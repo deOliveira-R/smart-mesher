@@ -2,7 +2,7 @@
 //! function of the shape, the circle count and the wanted size, so the applicability score and
 //! `generate` agree: the score is the quality of the mesh `generate` would build.
 
-use crate::kernels::{AnnulusQuadParams, DiskParams, RingParams, ogrid_annulus_quad, ogrid_disk, ring};
+use crate::kernels::{AnnulusQuadParams, DiskParams, RingParams, ogrid_annulus_orth, ogrid_annulus_quad, ogrid_disk, ring};
 use crate::mesh::PlanarMesh;
 use sm_core::EntityId;
 use sm_fmath::FMath;
@@ -154,6 +154,8 @@ pub(crate) struct Fixed {
     pub rings: Option<usize>,
     pub ratio: Option<f64>,
     pub phase_deg: Option<f64>,
+    /// Orthogonality-relaxed annulus ([`ogrid_annulus_orth`]); ignored by disks and rings.
+    pub orth: bool,
 }
 
 /// Best disk of `n` circle nodes: layers, grading and core radius selected for the quality.
@@ -194,7 +196,7 @@ pub(crate) fn annulus(
         .into_iter()
         .filter_map(|(k, ratio)| {
             let p = AnnulusQuadParams { m, k, ratio, phase_deg, radius, side: 2.0 * half };
-            ogrid_annulus_quad(&p).ok().map(|mesh| (p, mesh))
+            (if fx.orth { ogrid_annulus_orth(&p) } else { ogrid_annulus_quad(&p) }).ok().map(|mesh| (p, mesh))
         })
         .collect();
     best(list)
