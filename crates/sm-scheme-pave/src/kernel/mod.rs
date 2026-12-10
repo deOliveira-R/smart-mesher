@@ -338,7 +338,24 @@ fn pave_region_with(
     // triangulation of the first placements with Steiner points. Everything the strict route
     // meshes is untouched.
     match strict {
-        Err(PaveError::NoPerfectMatching { .. }) => pave_with(loops, metric, size, opts, &dissect_ladder(), true, counts),
+        Err(PaveError::NoPerfectMatching { .. }) => {
+            let first = pave_with(loops, metric, size, opts, &dissect_ladder(), true, counts);
+            match (&first, size) {
+                // The size steers only the placements: when none dissects convexly with it,
+                // the placements of the boundary's own size may (as the strict route's retry).
+                (Err(PaveError::NoConvexQuads { .. } | PaveError::NoPerfectMatching { .. } | PaveError::Internal(_)), Some(f)) => {
+                    match pave_with(loops, metric, None, opts, &dissect_ladder(), true, counts) {
+                        Ok(mut m) => {
+                            m.size_scale = measured_scale(&m, metric, f);
+                            Ok(m)
+                        }
+                        // Keep the refusal of the asked size.
+                        Err(_) => first,
+                    }
+                }
+                _ => first,
+            }
+        }
         r => r,
     }
 }
