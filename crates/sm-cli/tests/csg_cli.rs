@@ -244,3 +244,26 @@ fn export_regions_and_source_build_the_request() {
     let Request::Export { source, .. } = &reqs[0] else { panic!() };
     assert_eq!(*source, ExportSource::Model);
 }
+
+/// `--align-seams` (TR-PINHEX) is opt-in: it reaches the op as `align_seams: true`, moves the
+/// pin deck's hash, and leaves the default hash alone.
+#[test]
+fn align_seams_is_opt_in_and_reaches_the_op() {
+    let pin = fixture("pin");
+    let (g, m) = (s(&pin.join("geometry.xml")), s(&pin.join("materials.xml")));
+    let state = |extra: &[&str]| -> String {
+        let mut a = vec!["--memory", "--json", "import-openmc", &g, "--materials", &m];
+        a.extend_from_slice(extra);
+        ok_json(&a, None, Threads::Inherit).unwrap()["state"].as_str().expect("state").to_owned()
+    };
+    let (default, aligned) = (state(&[]), state(&["--align-seams"]));
+    assert_ne!(default, aligned, "align_seams must change the cylinder topology");
+    assert_eq!(aligned, state(&["--align-seams"]), "deterministic");
+
+    let dir = Scratch::new("csg_cli_align");
+    let proj = dir.join("proj");
+    ok_text(&["new", &s(&proj)], None, Threads::Inherit).unwrap();
+    ok_text(&["-p", &s(&proj), "import-openmc", &g, "--materials", &m, "--align-seams"], None, Threads::Inherit).unwrap();
+    let rec = ok_text(&["-p", &s(&proj), "record", "--raw"], None, Threads::Inherit).unwrap();
+    assert!(rec.contains("align_seams: true"), "{rec}");
+}

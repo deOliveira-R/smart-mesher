@@ -56,11 +56,48 @@ fn export_new_formats_are_named_and_msh_stays_gmsh() {
         assert_eq!(o.code, 0, "{}", o.err);
         assert!(matches!(&o.requests[0], Request::Export { format: Some(f), .. } if *f == want));
     }
-    for (file, want) in [("a.cgns", ExportFormat::Cgns), ("a.inp", ExportFormat::Abaqus), ("a.msh", ExportFormat::Gmsh)] {
+    for (file, want) in [
+        ("a.cgns", ExportFormat::Cgns),
+        ("a.inp", ExportFormat::Abaqus),
+        ("a.msh", ExportFormat::Gmsh),
+        ("a.CGNS", ExportFormat::Cgns),
+        ("a.Msh", ExportFormat::Gmsh),
+    ] {
         let o = go(&["export", file, "--memory"]);
         assert_eq!(o.code, 0, "{}", o.err);
         assert!(matches!(&o.requests[0], Request::Export { format: Some(f), .. } if *f == want), "{file}");
     }
+}
+
+/// Drift guard: the usage text names exactly the extensions `ExportFormat::from_extension` accepts.
+#[test]
+fn usage_lists_every_inferred_export_extension() {
+    use ExportFormat::*;
+    const CANDIDATES: [(&str, ExportFormat); 11] = [
+        ("e", Exodus),
+        ("g", Exodus),
+        ("exodus", Exodus),
+        ("exo", Exodus),
+        ("msh", Gmsh),
+        ("h5m", Dagmc),
+        ("cgns", Cgns),
+        ("inp", Abaqus),
+        ("smsh", Smsh),
+        ("vtu", Vtu),
+        ("smrt", Smrt),
+    ];
+    let line = sm_cli::usage().lines().find(|l| l.trim_start().starts_with("export <file>")).expect("export line");
+    let listed: Vec<&str> =
+        line.split(|c: char| c.is_whitespace() || c == ',').filter(|w| w.starts_with('.') && w.len() > 1).map(|w| &w[1..]).collect();
+    for ext in &listed {
+        assert!(ExportFormat::from_extension(ext).is_some(), "usage lists .{ext}, which from_extension rejects");
+    }
+    for (ext, want) in CANDIDATES {
+        assert_eq!(ExportFormat::from_extension(ext), Some(want), ".{ext}");
+        assert_eq!(ExportFormat::from_extension(&ext.to_ascii_uppercase()), Some(want), ".{ext} in capitals");
+        assert!(listed.contains(&ext), ".{ext} is inferred but missing from the usage text");
+    }
+    assert_eq!(listed.len(), CANDIDATES.len(), "{listed:?}");
 }
 
 #[test]

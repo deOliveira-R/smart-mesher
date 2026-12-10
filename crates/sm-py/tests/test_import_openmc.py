@@ -60,3 +60,15 @@ def test_export_regions_is_sugar_for_the_option() -> None:
         s.export(format="smsh", inline=True, options={"regions": {"split": []}}, regions=["lattice"])
     with pytest.raises(sm.SmartMeshError, match="unknown part"):
         s.export(format="smsh", inline=True, regions=["bogus"])  # type: ignore[list-item]
+
+
+def test_align_seams_is_opt_in_and_matches_the_cli() -> None:
+    default = sm.Session.memory().import_openmc(PIN / "geometry.xml", PIN / "materials.xml")
+    s = sm.Session.memory()
+    aligned = s.import_openmc(PIN / "geometry.xml", PIN / "materials.xml", align_seams=True)
+    assert aligned.state != default.state
+    # Passing the default explicitly keeps the default hash (the option is omitted when unset).
+    assert sm.Session.memory().import_openmc(PIN / "geometry.xml", PIN / "materials.xml", align_seams=None).state == default.state
+    cli = _cli("import-openmc", str(PIN / "geometry.xml"), "--materials", str(PIN / "materials.xml"), "--align-seams")
+    assert cli.returncode == 0, cli.stderr
+    assert json.loads(cli.stdout)["state"] == aligned.state
