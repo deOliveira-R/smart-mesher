@@ -7,8 +7,8 @@ mod writer;
 
 pub use format::{
     ALIGN, ArrayInfo, DeckParams, DeckRecord, Dtype, ELEMENT_TYPES, ElementTypeInfo, ExtrusionInfo, GeometryCacheInfo, HashInfo, Header,
-    LevelMapInfo, MAGIC, MeshInfo, MeshStats, PREAMBLE, Provenance, SetInfo, TagInfo, VERSION_MAJOR, VERSION_MINOR, Version,
-    element_type_shape,
+    LevelMapInfo, MAGIC, MeshInfo, MeshStats, PREAMBLE, Provenance, SetInfo, SweepDirectionsInfo, TagInfo, VERSION_MAJOR, VERSION_MINOR,
+    VERSION_MINOR_SWEEP, Version, element_type_shape,
 };
 #[cfg(feature = "mmap")]
 pub use reader::SmshMap;

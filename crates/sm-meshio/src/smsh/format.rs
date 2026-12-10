@@ -17,6 +17,9 @@ pub const PREAMBLE: u64 = 16;
 pub const VERSION_MAJOR: u32 = 1;
 /// Format minor version written by this crate. Minor bumps only add optional fields and arrays.
 pub const VERSION_MINOR: u32 = 1;
+/// Format minor version of a file that carries `sweep_directions` (1.2). Any other file is
+/// written as [`VERSION_MINOR`], so every file without sweep directions keeps its bytes.
+pub const VERSION_MINOR_SWEEP: u32 = 2;
 
 /// Round `x` up to a multiple of [`ALIGN`].
 pub(crate) const fn align_up(x: u64) -> u64 {
@@ -487,6 +490,21 @@ pub struct Header {
     /// empty; ascending by set id.
     #[serde(default)]
     pub element_types: Vec<ElementTypeInfo>,
+    /// Sweep directions behind the `sweep.*.<k>` cell tags (1.2). Absent unless the tags are
+    /// present and the writer was given the directions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sweep_directions: Option<SweepDirectionsInfo>,
+}
+
+/// The `sweep_directions` header field (1.2): direction index `k` of `sweep.level.<k>`,
+/// `sweep.scc.<k>`, `sweep.sccid.<k>` maps to `directions[k]`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SweepDirectionsInfo {
+    /// Unit vector of direction `k` (the sweep op normalises its input).
+    pub directions: Vec<[f64; 3]>,
+    /// Name of the quadrature the directions came from (`level_symmetric_4`), when one was used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quadrature: Option<String>,
 }
 
 impl Header {

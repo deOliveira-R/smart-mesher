@@ -387,3 +387,47 @@ fn copy_keeps_sets_and_labels() {
     let s = fin.mesh.set_by_name("region_a").expect("set carried");
     assert_eq!((s.label, &s.members), (Some(7), &cells));
 }
+
+/// Same-order copy of `src` with cell `inactive` marked inactive and/or boundary face
+/// `nonconf` marked non-conformal.
+fn marked_copy(src: &dyn MeshRead, inactive: Option<usize>, nonconf: Option<usize>) -> Mesh {
+    use sm_mesh_api::{FaceIx, FaceKind, MeshBuild, MeshEntityRef, VertexIx};
+    let mut b = MeshBuilder::new();
+    for v in 0..src.vertex_count() {
+        let nv = b.add_vertex(src.point(v)).unwrap();
+        b.set_class(MeshEntityRef::Vertex(nv), src.vertex_class(VertexIx::new(v))).unwrap();
+    }
+    for f in 0..src.face_count() {
+        let fi = b.add_face(src.face_vertices(FaceIx::new(f))).unwrap();
+        b.set_class(MeshEntityRef::Face(fi), src.face_class(FaceIx::new(f))).unwrap();
+        if nonconf == Some(f) {
+            b.set_face_kind(fi, FaceKind::NonConformal).unwrap();
+        }
+    }
+    for c in 0..src.cell_count() {
+        let ci = CellIx::new(c);
+        let n = b.add_cell(src.cell_faces(ci), src.cell_corners(ci)).unwrap();
+        b.set_class(MeshEntityRef::Cell(n), src.cell_class(ci)).unwrap();
+        if inactive == Some(c) {
+            b.set_cell_active(n, false).unwrap();
+        }
+    }
+    b.finish(&mut SerialAlloc::new()).unwrap().mesh
+}
+
+#[test]
+fn nonconformal_face_and_inactive_cell_are_typed_refusals() {
+    let src = block([2, 2, 2], [1.0; 3]);
+    let w = [[1.0, 0.0, 0.0]];
+    // Baseline: the unmarked copy sweeps.
+    assert!(sweep_order(&marked_copy(&src, None, None), &w, TOL).is_ok());
+    let nf = (0..src.face_count()).find(|&f| src.face_right(sm_mesh_api::FaceIx::new(f)).is_none()).unwrap();
+    let m = marked_copy(&src, None, Some(nf));
+    assert_eq!(sweep_order(&m, &w, TOL), Err(SweepError::NonConformal(nf as u32)));
+    assert!(matches!(dependencies(&m, w[0], TOL), Err(SweepError::NonConformal(_))));
+    let m = marked_copy(&src, Some(3), None);
+    assert_eq!(sweep_order(&m, &w, TOL), Err(SweepError::Inactive(3)));
+    assert!(matches!(dependencies(&m, w[0], TOL), Err(SweepError::Inactive(3))));
+    let err = sweep_tagged_mesh(&m, &w, TOL, MeshBuilder::new(), &mut SerialAlloc::new()).err();
+    assert_eq!(err, Some(SweepError::Inactive(3)));
+}
