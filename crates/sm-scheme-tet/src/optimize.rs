@@ -10,6 +10,7 @@ use crate::error::TetError;
 use crate::flips::{FlipScratch, Plan};
 use crate::geom::{V3, add, mean_ratio, ori, scale, sub};
 use crate::guard::Guard;
+use crate::protect::Balls;
 use crate::spacing::{MIN_DIHEDRAL_DEG, MIN_MEAN_RATIO, Meter};
 use rayon::prelude::*;
 
@@ -85,7 +86,13 @@ impl Dt {
     /// and keep every incident tet strictly positive. Stops early when a pass gains less than
     /// `1e-4` per movable vertex on average. Moves respect the S4 guard. Returns the number of passes performed.
     pub(crate) fn smooth(&mut self, first_movable: usize, max_passes: usize, guard: &Guard<'_>) -> usize {
-        self.smooth_with(first_movable, max_passes, guard, None)
+        self.smooth_with(first_movable, max_passes, guard, None, None)
+    }
+
+    /// [`Dt::smooth`] where a point also stays out of every diametral ball (a protected mesh
+    /// keeps its protection).
+    pub(crate) fn smooth_protected(&mut self, first_movable: usize, max_passes: usize, guard: &Guard<'_>, balls: &Balls) -> usize {
+        self.smooth_with(first_movable, max_passes, guard, None, Some(balls))
     }
 
     /// Spacing pass (ruling INT-7): vertices `>= first_movable` that are too close to the
@@ -114,7 +121,7 @@ impl Dt {
             }
         }
         let floors = (gmr.max(MIN_MEAN_RATIO), gdih.max(MIN_DIHEDRAL_DEG), gsj);
-        self.smooth_with(first_movable, max_passes, guard, Some((meter, floors)))
+        self.smooth_with(first_movable, max_passes, guard, Some((meter, floors)), None)
     }
 
     fn smooth_with(
@@ -123,6 +130,7 @@ impl Dt {
         max_passes: usize,
         guard: &Guard<'_>,
         meter: Option<(&Meter<'_, '_>, (f64, f64, f64))>,
+        balls: Option<&Balls>,
     ) -> usize {
         let np = self.pts.len();
         // Vertex -> tets (CSR). The topology does not change while smoothing.
@@ -192,7 +200,7 @@ impl Dt {
                         .map(|&v| {
                             let inc = &inc[count[v as usize] as usize..count[v as usize + 1] as usize];
                             match meter {
-                                None => this.smooth_vertex(v, guard, inc),
+                                None => this.smooth_vertex(v, guard, inc, balls),
                                 Some((m, floors)) => this.respace_vertex(v, guard, m, floors, inc),
                             }
                         })
@@ -214,7 +222,7 @@ impl Dt {
         passes
     }
 
-    fn smooth_vertex(&self, v: u32, guard: &Guard<'_>, inc: &[u32]) -> Option<(V3, f64)> {
+    fn smooth_vertex(&self, v: u32, guard: &Guard<'_>, inc: &[u32], balls: Option<&Balls>) -> Option<(V3, f64)> {
         let x = self.pts[v as usize];
         // Neighbour centroid (each neighbour counted once per incident tet; stable and cheap).
         let mut c = [0.0; 3];
@@ -253,6 +261,7 @@ impl Dt {
             if let Some(m) = local_min(cand)
                 && m > base + 1e-12
                 && guard.margin(cand) >= floor
+                && balls.is_none_or(|b| b.clear(cand))
             {
                 return Some((cand, m - base));
             }
