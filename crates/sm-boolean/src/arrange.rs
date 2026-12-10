@@ -359,6 +359,8 @@ enum StepKind {
     Chain,
     /// Closed chain: interior (no vertex on the face) or through a vertex occurring twice.
     Closed,
+    /// A chain from an inner loop (this ring) back to the same inner loop.
+    InnerChain(u16),
     /// A single edge joining two different loops: bridge them.
     Bridge(EntityId),
 }
@@ -380,6 +382,11 @@ impl<E: TopologyEdit + ?Sized> Applier<'_, E> {
                 work.push((f, rest));
                 continue;
             }
+            if let StepKind::InnerChain(ring) = step.kind {
+                let [c0, c1] = self.split_inner_chain(f, ring, &step.chain)?;
+                self.distribute(&mut work, &cuts, &step.used, [c0, c1])?;
+                continue;
+            }
             let has_inner = self.topo.loops(f).any(|l| l.ring > 0);
             let inner = if has_inner { InnerLoopAssign::ByPointTest } else { InnerLoopAssign::None };
             let corners = match step.ends {
@@ -396,31 +403,103 @@ impl<E: TopologyEdit + ?Sized> Applier<'_, E> {
                 (StepKind::Chain, None) if step.chain.len() == 1 => FaceCut::Chord { edge: step.chain[0].edge },
                 (StepKind::Chain, None) => FaceCut::Chain { edges: &step.chain },
                 (StepKind::Closed, _) => FaceCut::ClosedLoop { edges: &step.chain },
-                (StepKind::Bridge(_), _) => unreachable!("handled above"),
+                (StepKind::Bridge(_) | StepKind::InnerChain(_), _) => unreachable!("handled above"),
             };
             let [c0, c1] = self.topo.split_face(f, cut, inner)?;
-            let rest: Vec<Cut> = cuts.iter().enumerate().filter(|(i, _)| !step.used.contains(i)).map(|(_, c)| *c).collect();
-            let (mut r0, mut r1) = (Vec::new(), Vec::new());
-            let cache = faceclass::FaceCache::new();
-            for c in rest {
-                let (class, _) = faceclass::classify(&*self.topo, &cache, c0, c.mid, self.lin)?;
-                if class == PointClass::In {
-                    r0.push(c);
-                } else {
-                    let (class1, _) = faceclass::classify(&*self.topo, &cache, c1, c.mid, self.lin)?;
-                    if class1 != PointClass::In {
-                        return Err(BooleanError::Unsupported(
-                            "a cut lies on neither side of the cut just inserted (crossing cuts inside a face)",
-                        ));
-                    }
-                    r1.push(c);
-                }
-            }
-            work.push((c1, r1));
-            work.push((c0, r0));
+            self.distribute(&mut work, &cuts, &step.used, [c0, c1])?;
         }
         done.sort();
         Ok(done)
+    }
+
+    /// Hand the cuts not yet inserted (`cuts` without `used`) to the child of a split that holds them.
+    fn distribute(
+        &self,
+        work: &mut Vec<(EntityId, Vec<Cut>)>,
+        cuts: &[Cut],
+        used: &[usize],
+        [c0, c1]: [EntityId; 2],
+    ) -> Result<(), BooleanError> {
+        let rest: Vec<Cut> = cuts.iter().enumerate().filter(|(i, _)| !used.contains(i)).map(|(_, c)| *c).collect();
+        let (mut r0, mut r1) = (Vec::new(), Vec::new());
+        let cache = faceclass::FaceCache::new();
+        for c in rest {
+            let (class, _) = faceclass::classify(&*self.topo, &cache, c0, c.mid, self.lin)?;
+            if class == PointClass::In {
+                r0.push(c);
+            } else {
+                let (class1, _) = faceclass::classify(&*self.topo, &cache, c1, c.mid, self.lin)?;
+                if class1 != PointClass::In {
+                    return Err(BooleanError::Unsupported(
+                        "a cut lies on neither side of the cut just inserted (crossing cuts inside a face)",
+                    ));
+                }
+                r1.push(c);
+            }
+        }
+        work.push((c1, r1));
+        work.push((c0, r0));
+        Ok(())
+    }
+
+    /// Cut `f` along `chain`, which runs from a vertex of its inner loop `ring` to another vertex
+    /// of the same loop. `split_face` takes cuts between vertices of the outer loop only, so this
+    /// composes it: the hole is dropped, the loop "chain + the arc that stays a hole boundary" is
+    /// cut as an interior loop (the face keeps the enlarged hole, a disk covers hole and
+    /// crescent), the disk is split along the other arc into the crescent and a copy of the hole
+    /// that is deleted. Returns `[face with the enlarged hole, crescent]`.
+    fn split_inner_chain(&mut self, f: EntityId, ring: u16, chain: &[CoedgeSpec]) -> Result<[EntityId; 2], BooleanError> {
+        let entries: Vec<(EntityId, Side)> =
+            self.topo.loops(f).find(|l| l.ring == ring).map(|l| l.entries.iter().map(|e| (e.cell, e.side)).collect()).unwrap_or_default();
+        let n = entries.len();
+        let tail = |spec: &CoedgeSpec| -> Option<EntityId> {
+            self.topo.edge_ends(spec.edge).map(|(s, h)| if spec.sense == Sense::Forward { s } else { h })
+        };
+        let spec_of =
+            |i: usize| CoedgeSpec { edge: entries[i].0, sense: if entries[i].1 == Side::Left { Sense::Forward } else { Sense::Reversed } };
+        let (Some(first), Some(last)) = (chain.first(), chain.last()) else {
+            return Err(BooleanError::Unsupported("an empty cut chain"));
+        };
+        let (start, end) = (tail(first), tail(&CoedgeSpec { edge: last.edge, sense: last.sense.flip() }));
+        let at = |v: Option<EntityId>| -> Result<usize, BooleanError> {
+            let hits: Vec<usize> = (0..n).filter(|&i| tail(&spec_of(i)) == v && v.is_some()).collect();
+            match hits[..] {
+                [i] => Ok(i),
+                _ => Err(BooleanError::Unsupported("a cut meets an inner loop at a vertex that occurs more than once in it")),
+            }
+        };
+        let (i_s, i_e) = (at(start)?, at(end)?);
+        let arc = |from: usize, to: usize| -> Vec<CoedgeSpec> {
+            let len = (to + n - from) % n;
+            (0..len).map(|k| spec_of((from + k) % n)).collect()
+        };
+        let rev =
+            |c: &[CoedgeSpec]| -> Vec<CoedgeSpec> { c.iter().rev().map(|s| CoedgeSpec { edge: s.edge, sense: s.sense.flip() }).collect() };
+        let (arc_se, arc_es) = (arc(i_s, i_e), arc(i_e, i_s));
+        // Both ways to close the chain along the hole; the counter-clockwise one bounds the crescent.
+        let loop1: Vec<CoedgeSpec> = arc_se.iter().chain(rev(chain).iter()).copied().collect();
+        let loop2: Vec<CoedgeSpec> = arc_es.iter().chain(chain.iter()).copied().collect();
+        let (o1, o2) = (self.loop_orientation(f, &loop1)?, self.loop_orientation(f, &loop2)?);
+        if o1 * o2 >= 0.0 {
+            return Err(BooleanError::Unsupported("a cut from an inner loop back to itself does not separate a crescent from the hole"));
+        }
+        let (arc_crescent, arc_hole, hole_loop) = if o1 > 0.0 { (arc_se, arc_es, loop2) } else { (arc_es, arc_se, loop1) };
+        let enlarged = rev(&hole_loop);
+        self.topo.kill_inner_loop(f, ring)?;
+        let has_inner = self.topo.loops(f).any(|l| l.ring > 0);
+        let inner = if has_inner { InnerLoopAssign::ByPointTest } else { InnerLoopAssign::None };
+        let [main, disk] = self.topo.split_face(f, FaceCut::ClosedLoop { edges: &enlarged }, inner)?;
+        let has_inner = self.topo.loops(disk).any(|l| l.ring > 0);
+        let inner = if has_inner { InnerLoopAssign::ByPointTest } else { InnerLoopAssign::None };
+        let [a, b] = self.topo.split_face(disk, FaceCut::Chain { edges: &arc_crescent }, inner)?;
+        let probe = arc_hole[0].edge;
+        let (hole_copy, crescent) = if self.topo.face_edges(a).contains(&probe) { (a, b) } else { (b, a) };
+        let uses: Vec<EntityId> = self.topo.coboundary(hole_copy).iter().map(|u| u.cell).collect();
+        for v in uses {
+            self.topo.remove_face_use(v, hole_copy, Side::Both)?;
+        }
+        self.topo.kill(hole_copy)?;
+        Ok([main, crescent])
     }
 
     /// Loop vertex positions of a face: vertex -> list of `(ring, index)`.
@@ -520,8 +599,8 @@ impl<E: TopologyEdit + ?Sized> Applier<'_, E> {
                         "a multi-edge cut joins two different loops of a face (bridge_loops takes a single edge)",
                     ));
                 }
-                if rs != Some(0) {
-                    return Err(BooleanError::Unsupported("a cut runs from an inner loop back to the same inner loop"));
+                if let Some(r) = rs.filter(|&r| r != 0) {
+                    return Ok(Step { kind: StepKind::InnerChain(r), chain, used, ends: None });
                 }
                 let end_of = |v: EntityId, first: bool| -> End {
                     if pos.get(&v).map_or(0, Vec::len) <= 1 {
