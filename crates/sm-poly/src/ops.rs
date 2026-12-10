@@ -58,6 +58,7 @@ pub fn poly_error_to_op(e: PolyError) -> OpError {
     match e {
         PolyError::Mesh(m) => OpError::Failed(m.to_string()),
         e @ (PolyError::UnrepairedCell { .. }
+        | PolyError::SliverTet { .. }
         | PolyError::InvalidAgglomeration { .. }
         | PolyError::NotOrthogonalDual { .. }
         | PolyError::InvalidOutput { .. }) => OpError::Failed(e.to_string()),
