@@ -282,18 +282,26 @@ fn the_ir_and_the_frame_use_one_orientation_map() {
     assert!((c[0] - 3f64.sqrt() / 2.0).abs() < 1e-15 && (c[1] - 0.5).abs() < 1e-15);
 }
 
-/// A homogeneous hex lattice (z in -1..1) under a slab cell of material 3 (z in 1..2) over the same box:
-/// the slab's bottom meets the tops of the elements.
-fn deck_with_slab(orientation: &str, n: u32) -> String {
+/// A homogeneous hex lattice (z in -1..1) with slab cells of material 3 over the same box: `above`
+/// z in 1..2 and `below` z in -2..-1. The slabs meet the tops and bottoms of the elements.
+fn deck_with_slabs(orientation: &str, n: u32, above: bool, below: bool) -> String {
+    let plane = |id: u32, z: &str, vacuum: bool| {
+        format!("<surface id=\"{id}\" type=\"z-plane\" coeffs=\"{z}\"{}/>", if vacuum { " boundary=\"vacuum\"" } else { "" })
+    };
+    let (mut cells, mut surfs) = (String::new(), String::new());
+    if above {
+        cells.push_str("\n  <cell id=\"4\" material=\"3\" universe=\"0\" region=\"1 -2 3 -4 6 -7\"/>");
+        surfs.push_str(&format!("\n  {}", plane(7, "2", true)));
+    }
+    if below {
+        cells.push_str("\n  <cell id=\"8\" material=\"3\" universe=\"0\" region=\"1 -2 3 -4 9 -5\"/>");
+        surfs.push_str(&format!("\n  {}", plane(9, "-2", true)));
+    }
     homogeneous_deck(orientation, n)
-        .replace(
-            "  <cell id=\"3\" material=\"2\" universe=\"9\"/>",
-            "  <cell id=\"3\" material=\"2\" universe=\"9\"/>\n  <cell id=\"4\" material=\"3\" universe=\"0\" region=\"1 -2 3 -4 6 -7\"/>",
-        )
-        .replace(
-            "  <surface id=\"6\" type=\"z-plane\" coeffs=\"1\" boundary=\"vacuum\"/>",
-            "  <surface id=\"6\" type=\"z-plane\" coeffs=\"1\"/>\n  <surface id=\"7\" type=\"z-plane\" coeffs=\"2\" boundary=\"vacuum\"/>",
-        )
+        .replace("  <cell id=\"3\" material=\"2\" universe=\"9\"/>", &format!("  <cell id=\"3\" material=\"2\" universe=\"9\"/>{cells}"))
+        .replace(&plane(5, "-1", true), &plane(5, "-1", !below))
+        .replace(&plane(6, "1", true), &plane(6, "1", !above))
+        .replace("</geometry>", &format!("{surfs}\n</geometry>"))
 }
 
 /// Every face of the deck volumes is shared by two volumes, or by one and then lies on a vacuum
@@ -324,6 +332,72 @@ fn assert_conformal(r: &Rig, d: &sm_op_api::Delta, what: &str) -> (usize, usize)
     (shared, exterior)
 }
 
+/// W5 INT-HEX-SLAB: `slab_hex7` (7 hexagons, z in -1..1, under a water slab z in 1..2 over the same
+/// box) imports with a conformal interface and agrees with OpenMC at the 600 oracle points
+/// (0 disagreements, 0 contested, at least 595 decided), and the volumes are analytic.
+#[test]
+fn the_slab_over_seven_hexagons_imports_conformal_and_agrees_with_openmc() {
+    let name = "slab_hex7";
+    let (g, m, o) = (hex_fixture(name, "geometry.xml"), hex_fixture(name, "materials.xml"), oracle(name));
+    let mut r = Rig::new();
+    let d = r.import(&g, Some(&m)).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let volumes = d.outputs["deck_volumes"].clone();
+    let blocks = block_of(&r, &volumes);
+    // Analytic volumes: 7 hexagons of area (sqrt 3 / 2) p^2, height 2; the slab is 12 x 12 x 1.
+    let p = f(&o["pitch"]);
+    let hexes = 7.0 * 3f64.sqrt() / 2.0 * p * p * 2.0;
+    let sum_of = |mat: &str| -> f64 { blocks.iter().filter(|(_, n)| n.as_str() == mat).map(|(v, _)| r.volume(*v)).sum() };
+    let slab = 12.0 * 12.0 * 1.0;
+    let near = |a: f64, b: f64, what: &str| assert!((a - b).abs() <= 1e-9 * b, "{what}: {a} vs {b}");
+    near(sum_of("gas"), 12.0 * 12.0 * 2.0 - hexes, "gas");
+    near(sum_of("fuel") + sum_of("water"), hexes + slab, "elements and slab");
+    near(volumes.iter().map(|v| r.volume(*v)).sum::<f64>(), 12.0 * 12.0 * 3.0, "total");
+    let (shared, exterior) = assert_conformal(&r, &d, name);
+    assert!(shared > 0 && exterior > 0, "{shared} shared, {exterior} exterior");
+    // The slab's contact face is split along each hexagon and each pin circle (a fuel disc and a water
+    // ring per element) plus the outer remainder: 5 box faces, 7 x 2 element faces and 1 remainder.
+    let slab_v = volumes.iter().copied().find(|v| r.centroid(*v).z > 1.0).expect("the slab volume");
+    assert_eq!(r.topo().volume_faces(slab_v).len(), 5 + 7 * 2 + 1);
+    let boxes: Vec<_> = volumes.iter().map(|v| bbox(&r, *v)).collect();
+    let (mut decided, mut undecided, mut contested) = (0, 0, 0);
+    for (i, pt) in o["points"].as_array().unwrap().iter().enumerate() {
+        let a = pt["p"].as_array().unwrap();
+        let q = [f(&a[0]), f(&a[1]), f(&a[2])];
+        let Some(cell) = pt["cell"].as_u64() else { continue };
+        let want = match cell {
+            900 => "gas",
+            c if c % 10 == 0 => "fuel",
+            _ => "water",
+        };
+        let full = i % 20 == 0;
+        let (mut inside, mut on) = (Vec::new(), false);
+        for (v, (lo, hi)) in volumes.iter().zip(&boxes) {
+            if !full && !(0..3).all(|k| q[k] >= lo[k] - 1e-3 && q[k] <= hi[k] + 1e-3) {
+                continue;
+            }
+            match locate_point(r.topo(), *v, Point3::new(q[0], q[1], q[2])) {
+                Ok(PointLocation::In) => inside.push(*v),
+                Ok(PointLocation::Out) => {}
+                Ok(PointLocation::On) | Err(_) => on = true,
+            }
+        }
+        if inside.len() > 1 {
+            contested += 1;
+        }
+        if on {
+            undecided += 1;
+            continue;
+        }
+        decided += 1;
+        match inside.as_slice() {
+            [v] => assert_eq!(blocks[v], want, "{name}: B-rep at {q:?}, OpenMC cell {cell}"),
+            other => panic!("{name}: {} B-rep volumes contain {q:?} (OpenMC cell {cell})", other.len()),
+        }
+    }
+    assert_eq!(contested, 0);
+    assert!(decided >= 595 && undecided <= 5, "{decided} decided, {undecided} undecided");
+}
+
 #[test]
 fn the_hex_imports_are_conformal() {
     // Layered lattices (different pin radii stacked), the 2-D fixtures, and a slab above a lattice.
@@ -333,18 +407,26 @@ fn the_hex_imports_are_conformal() {
         let (shared, exterior) = assert_conformal(&r, &d, name);
         assert!(shared > 50 && exterior > 0, "{name}: {shared} shared, {exterior} exterior faces");
     }
-    // A cell that abuts the layers in a z plane is refused, typed, until the kernel can imprint one
-    // face on many hexagons (never returned non-conformal).
+    // Cells that abut the layers in a z plane (INT-HEX-SLAB): above, below, both; 2 and 3 rings, both
+    // orientations. Conformal, and the volumes are analytic (hexagon area (sqrt 3 / 2) 1.7^2).
+    let hex_area = 3f64.sqrt() / 2.0 * 1.7 * 1.7;
     for orientation in ["x", "y"] {
-        let mut r = Rig::new();
-        match r.import(&deck_with_slab(orientation, 2), Some(&materials(3))) {
-            Err(e) => {
-                let m = e.to_string();
-                assert!(m.contains("csg.unsupported") && m.contains("hex_lattice"), "slab {orientation}: {m}");
-            }
-            Ok(d) => {
-                // If a later kernel can do it, it must be conformal.
-                assert_conformal(&r, &d, &format!("slab {orientation}"));
+        for n in [2u32, 3] {
+            for (above, below) in [(true, false), (false, true), (true, true)] {
+                let what = format!("slab {orientation} n={n} above={above} below={below}");
+                let mut r = Rig::new();
+                let d =
+                    r.import(&deck_with_slabs(orientation, n, above, below), Some(&materials(3))).unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert_conformal(&r, &d, &what);
+                let blocks = block_of(&r, &d.outputs["deck_volumes"]);
+                let sum_of = |mat: &str| -> f64 { blocks.iter().filter(|(_, b)| b.as_str() == mat).map(|(v, _)| r.volume(*v)).sum() };
+                let n_hex = f64::from(3 * n * (n - 1) + 1);
+                let slabs = 40.0 * 40.0 * f64::from(u8::from(above) + u8::from(below));
+                let want_m1 = n_hex * hex_area * 2.0;
+                let close = |a: f64, b: f64, w: &str| assert!((a - b).abs() <= 1e-9 * b, "{what}: {w} {a} vs {b}");
+                close(sum_of("m1"), want_m1, "elements");
+                close(sum_of("m2"), 40.0 * 40.0 * 2.0 - want_m1, "gas");
+                close(sum_of("m3"), slabs, "slabs");
             }
         }
     }

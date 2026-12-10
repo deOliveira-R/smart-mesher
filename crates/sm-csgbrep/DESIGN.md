@@ -18,7 +18,7 @@ Pipeline (all geometry inside one `topo_txn`, so one `commit_topology`):
 
 `TypedOp::apply` of `BlockAdd` and `SidesetAdd` is called with the import's own context (disambiguated from the `Op` blanket impl). The roles they record, `block` and `sideset`, are declared `Many`; the result roles are `deck_volumes` and `deck_bodies` (ascending). The nested `model.copy` records `volumes` and `bodies`: they are declared `Many` and documented as intermediate (the copies, whose faces a later merge changes); consumers read `deck_volumes` and `deck_bodies`.
 
-Diagnostics: `import.partition` (info: kernel cuts, webcut calls, pieces, unions, volumes; work counters, no clock), `import.regions`, `import.gap`, `import.overlap`, `import.reflective_curved`, `import.lattice_rotated`, `import.lattice_multi_placement`.
+Diagnostics: `import.partition` (info: kernel cuts, webcut calls, pieces, unions, volumes; work counters, no clock), `import.regions`, `import.gap`, `import.overlap`, `import.reflective_curved`, `import.lattice_rotated`, `import.lattice_multi_placement`, `import.reuse_skipped` (info: the given bounds cut into a lattice array, so reuse is skipped and the flat partition applies them; asserted in `tests/bounds_reuse.rs`).
 
 ## Known limits and deviations
 
@@ -27,7 +27,7 @@ Diagnostics: `import.partition` (info: kernel cuts, webcut calls, pieces, unions
 - **Ring unite (kernel fixed in W4-BOOL-TOOLS).** Uniting the four pieces of an `outer` ring around a 9 x 9 array used to be refused by the kernel; it now returns `Ok` and `tests/reuse.rs` asserts the volumes analytically.
 - **Flat classification is O(pieces x cells)** (every piece evaluates every cell of its build). Reuse keeps each build small (one element, or the remainder), which is what makes 17 x 17 cheap; a core deck of flat assemblies would still pay it per assembly.
 - **Seam turn.** Cylinder tools are cut with their x reference turned by 1 rad about the axis (the surface is unchanged, the canonical form used for ordering and dedup is not). With the default frame the real PWR gap (fuel 0.4096, clad 0.418 to 0.475; clearance 0.0084) fails with `cannot find a point inside a fragment`, the W4-REGIONS-CUT finding; with the turn it imports (`the_real_pwr_gap_imports`, the 17 x 17 test). W5 INT-TOOLS-WIRE measured it: with the turn at 0 `the_real_pwr_gap_imports` also passes, so the turn is no longer needed there; it stays because removing it would move the canonical hash of every cylinder import (nothing else was re-measured). Spheres, tori, cones and elliptic cylinders are cut unturned.
-- **Tangent pin.** A pin tangent to its element box (line contact) is a typed `csg.kernel` error naming the deck surface (`the cut curves branch`), pinned in `tests/import.rs`.
+- **Tangent pin.** A pin tangent to its element box (line contact) is a typed `csg.unsupported` refusal (kernel `Unsupported`, W5 INT-CODES) naming the deck surface, pinned in `tests/import.rs`.
 - **Frame names follow the deck lattice id** (`lat<id>`), so renumbering a lattice id moves the state hash; renumbering surfaces, cells, universes and text order does not (`tests/determinism.rs`).
 - **Placed-surface dedup** is by exact bits first, then planes (equal normal) and cylinders (equal axis) that differ by at most 1e-7 (below the kernel's linear tolerance) are one surface; the representative is the smaller definition key and the smaller deck id, so text order does not move the hash (`tests/check.rs`). A pin whose clad starts exactly at the fuel radius (two ids, equal radius) therefore has no zero-width cylinder sliver.
 - A deck whose cells have no finite bounds needs `options.bounds`.
@@ -75,6 +75,13 @@ centre (about half of the pitch/centre combinations tried failed, and the 7-ring
    hexagon, all layers of a column in one prism), united per connected component, and subtracted from the
    cells of 2 (`model.subtract` semantics with `keep`);
 4. everything is merged (`merge`), so the faces the prisms share with the elements are single faces.
+
+**Cells that abut the array in a z plane** (a slab above or below the layers; `tests/hex.rs`, fixture
+`slab_hex7`): the faces on the plane are imprinted pairwise, remainder body against element body. Since W5
+INT-ARRANGE-LOOPS the arrangement supports a cut from an inner loop back to the same inner loop, so the slab's
+contact face splits into one face per hexagon plus the outer remainder (volumes analytic to 1e-9, every
+interface face shared by two volumes). The typed refusal remains only for what the kernel still refuses
+(`csg.unsupported`, `hex_lattice: the kernel could not imprint ...`).
 
 Limits, all reported or typed: a hex lattice inside the element of another is `csg.unsupported`; the gap
 warning of an element reports only a hexagon its cells do not cover (volume sum against the prism); an

@@ -273,12 +273,12 @@ fn the_real_pwr_gap_imports() {
 }
 
 /// A kernel limit the import still meets, pinned so a kernel fix shows up here: a pin tangent
-/// to its element box (line contact) is a typed `csg.kernel` error naming the deck surface.
+/// to its element box (line contact) is a typed `csg.unsupported` error naming the deck surface (the kernel refuses curves that branch).
 #[test]
-fn a_pin_tangent_to_its_box_is_a_typed_kernel_error() {
+fn a_pin_tangent_to_its_box_is_a_typed_tangent_refusal() {
     let mut r = Rig::new();
     let e = r.import(&pin_lattice(1, 1.0, (0.2, 0.3, 0.5), 1.0, false), Some(&materials(4))).unwrap_err().to_string();
-    assert!(e.contains("csg.kernel") && e.contains("deck surface"), "{e}");
+    assert!(e.contains("csg.unsupported") && e.contains("the cut curves branch") && e.contains("deck surface"), "{e}");
 }
 
 /// A curved outer boundary: a pin inside a vacuum z-cylinder (the box corners beyond the vacuum

@@ -11,6 +11,13 @@ fn total_of(name: &str, o: OpenmcOptions) -> Result<f64, String> {
     Ok(d.outputs["deck_volumes"].iter().map(|v| rig.volume(*v)).sum())
 }
 
+/// Number of `import.reuse_skipped` diagnostics of the import of `name` with `o`.
+fn reuse_skipped_count(name: &str, o: OpenmcOptions) -> usize {
+    let (g, m) = (fixture(name, "geometry.xml"), fixture(name, "materials.xml"));
+    let d = Rig::new().import_with(&g, Some(&m), Some(o)).expect("import");
+    diag(&d, "import.reuse_skipped").len()
+}
+
 fn rel(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-9 * b.abs()
 }
@@ -56,6 +63,10 @@ fn user_bounds_apply_with_lattice_reuse() {
         for reuse in [None, Some(false)] {
             let v = total_of(name, OpenmcOptions { reuse_lattices: reuse, ..o.clone() }).unwrap();
             assert!(rel(v, want), "{what} reuse={reuse:?}: {v} vs {want}");
+            // Bounds that cut into the array make the default path skip reuse, and say so; with reuse off
+            // there is nothing to skip.
+            let n = reuse_skipped_count(name, OpenmcOptions { reuse_lattices: reuse, ..o.clone() });
+            assert_eq!(n, usize::from(reuse.is_none()), "{what} reuse={reuse:?}: import.reuse_skipped diagnostics");
         }
     }
 }
