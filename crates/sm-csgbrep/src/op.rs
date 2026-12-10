@@ -904,12 +904,14 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions, reus
             merged += o.merge.map_or(0, |m| m.merged.len());
         }
         // A cell that abuts the elements in a z plane (a slab above or below the layers) has one face under
-        // many hexagons. The kernel's imprint stops at the second hexagon that shares an edge with the first
-        // ("a cut runs from an inner loop back to the same inner loop"): the import is refused, typed, rather
-        // than returned with a non-conformal interface.
+        // many hexagons. Since W5 INT-ARRANGE-LOOPS the pairwise imprint handles the second hexagon that shares
+        // an edge with the first (a cut from an inner loop back to the same loop), so the slab face splits into
+        // one face per hexagon plus the remainder. What the kernel still refuses is a typed `csg.unsupported`,
+        // never a non-conformal result.
         for (x, y) in pairs_rest {
-            let o = imprint_bodies(topo, &[x, y], &ImprintOptions { merge: true, tol: None }).map_err(|e| {
-                CsgbrepError::Unsupported { line: None, what: format!("hex_lattice: a cell that abuts the lattice in a z plane (a slab above or below its layers) needs the kernel to imprint one face on many hexagons, which it does not do yet: {e}") }
+            let o = imprint_bodies(topo, &[x, y], &ImprintOptions { merge: true, tol: None }).map_err(|e| CsgbrepError::Unsupported {
+                line: None,
+                what: format!("hex_lattice: the kernel could not imprint a cell that abuts the lattice in a z plane on the hexagons: {e}"),
             })?;
             out.stats.imprints += 1;
             merged += o.merge.map_or(0, |m| m.merged.len());

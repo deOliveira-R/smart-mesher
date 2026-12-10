@@ -18,7 +18,7 @@ Pipeline (all geometry inside one `topo_txn`, so one `commit_topology`):
 
 `TypedOp::apply` of `BlockAdd` and `SidesetAdd` is called with the import's own context (disambiguated from the `Op` blanket impl). The roles they record, `block` and `sideset`, are declared `Many`; the result roles are `deck_volumes` and `deck_bodies` (ascending). The nested `model.copy` records `volumes` and `bodies`: they are declared `Many` and documented as intermediate (the copies, whose faces a later merge changes); consumers read `deck_volumes` and `deck_bodies`.
 
-Diagnostics: `import.partition` (info: kernel cuts, webcut calls, pieces, unions, volumes; work counters, no clock), `import.regions`, `import.gap`, `import.overlap`, `import.reflective_curved`, `import.lattice_rotated`, `import.lattice_multi_placement`.
+Diagnostics: `import.partition` (info: kernel cuts, webcut calls, pieces, unions, volumes; work counters, no clock), `import.regions`, `import.gap`, `import.overlap`, `import.reflective_curved`, `import.lattice_rotated`, `import.lattice_multi_placement`, `import.reuse_skipped` (info: the given bounds cut into a lattice array, so reuse is skipped and the flat partition applies them; asserted in `tests/bounds_reuse.rs`).
 
 ## Known limits and deviations
 
@@ -75,6 +75,13 @@ centre (about half of the pitch/centre combinations tried failed, and the 7-ring
    hexagon, all layers of a column in one prism), united per connected component, and subtracted from the
    cells of 2 (`model.subtract` semantics with `keep`);
 4. everything is merged (`merge`), so the faces the prisms share with the elements are single faces.
+
+**Cells that abut the array in a z plane** (a slab above or below the layers; `tests/hex.rs`, fixture
+`slab_hex7`): the faces on the plane are imprinted pairwise, remainder body against element body. Since W5
+INT-ARRANGE-LOOPS the arrangement supports a cut from an inner loop back to the same inner loop, so the slab's
+contact face splits into one face per hexagon plus the outer remainder (volumes analytic to 1e-9, every
+interface face shared by two volumes). The typed refusal remains only for what the kernel still refuses
+(`csg.unsupported`, `hex_lattice: the kernel could not imprint ...`).
 
 Limits, all reported or typed: a hex lattice inside the element of another is `csg.unsupported`; the gap
 warning of an element reports only a hexagon its cells do not cover (volume sum against the prism); an
