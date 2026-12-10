@@ -351,16 +351,19 @@ impl<'w> SessionHost<'w> {
             }
         }
         cands.sort_by_key(|c| (c.0, c.1));
-        let Some(best) = cands.first().map(|c| c.0) else { return Some(None) };
-        let same: Vec<&(usize, usize, Hash256, SweepOrder)> = cands.iter().filter(|c| c.0 == best).collect();
-        // The candidate whose own step made the mesh (also when it is the only one: a later
-        // sweep on the parent of an inherited-tag mesh must not claim it).
-        let parents: Vec<Option<Hash256>> = same.iter().map(|c| tl.get(c.2).and_then(|n| n.body.parent)).collect();
-        let found: Vec<(Hash256, SweepOrder)> = same.iter().map(|c| (c.2, c.3.clone())).collect();
-        for ((h, so), parent) in found.into_iter().zip(parents) {
-            let made = self.ws.state_at(&Rev::Node(h)).ok().is_some_and(|s| has_mesh(&s, id));
+        // Each candidate must have made its own target: `id` at distance 0, else the chain mesh one
+        // step nearer (a later sweep on a parent, or one that did not make it, is rejected).
+        let steps: Vec<(Hash256, Option<Hash256>, EntityId, SweepOrder)> = cands
+            .into_iter()
+            .map(|(dist, _, h, so)| {
+                let target = if dist == 0 { id } else { chain[dist - 1] };
+                (h, tl.get(h).and_then(|n| n.body.parent), target, so)
+            })
+            .collect();
+        for (h, parent, target, so) in steps {
+            let made = self.ws.state_at(&Rev::Node(h)).ok().is_some_and(|s| has_mesh(&s, target));
             let before = match parent {
-                Some(p) => self.ws.state_at(&Rev::Node(p)).ok().is_some_and(|s| has_mesh(&s, id)),
+                Some(p) => self.ws.state_at(&Rev::Node(p)).ok().is_some_and(|s| has_mesh(&s, target)),
                 None => false,
             };
             if made && !before {
