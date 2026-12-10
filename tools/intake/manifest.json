@@ -1,0 +1,1069 @@
+{
+ "doc": "W5 INT-MILESTONE manifest (docs/design/w5/drafts/intake.md). One row per public model. Read by crates/sm-cli/tests/milestone_w5_intake.rs; run with tools/intake/run.sh.",
+ "m1_target_unadjusted": 12,
+ "m1_target": 10,
+ "m1_target_basis": "12 of 14 minus one for each failed probe (draft critique deltas): TRISO concentric spheres (W6-BL-2) and the startr deck, now a genuine overlap (OR-ac)",
+ "corpus_openmc": [
+  "openmc-pin",
+  "openmc-pin-layered",
+  "openmc-mini-3x3",
+  "openmc-assembly-17x17",
+  "beavrs-assembly",
+  "beavrs-pin",
+  "openmc-hex-x-7ring",
+  "openmc-hex-y-7ring",
+  "openmc-hex-y-mixed",
+  "openmc-cone-torus",
+  "openmc-triso-lattice",
+  "vtb-startr-openmc",
+  "beavrs-core-2d",
+  "vtb-htgr-assembly"
+ ],
+ "corpus_step": [
+  "step-clean-pin",
+  "step-clean-cladded-pin",
+  "step-clean-grid-spacer",
+  "step-clean-assembly-can",
+  "step-dirty-fillet",
+  "step-dirty-gap",
+  "step-dirty-notch",
+  "step-dirty-step",
+  "step-dirty-open-shell",
+  "step-dirty-tol-edge",
+  "step-dirty-small-hole"
+ ],
+ "model_xml": [
+  "mx-pwr_assembly",
+  "mx-pwr_core",
+  "mx-pwr_pin_cell",
+  "mx-random_ray_lattice",
+  "mx-random_ray_pin_cell",
+  "mx-random_ray_three_region_cube",
+  "mx-random_ray_three_region_cube_with_detectors",
+  "mx-slab_mg",
+  "mx-sphere_with_shielded_pocket"
+ ],
+ "rows": [
+  {
+   "id": "openmc-pin",
+   "kind": "openmc",
+   "src": "corpus:openmc-pin",
+   "expect": "import",
+   "volumes": [
+    0.43679698945863255,
+    3.198204153207481,
+    10.541435706657827,
+    17.57556315067606
+   ],
+   "partition_box": true,
+   "basis": "pi r^2 H per cylinder, (1.26^2 - pi r^3^2) H for the water, H = 20",
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25
+    },
+    "note": "gap 0.4096 to 0.418"
+   },
+   "membership": "sm-csgbrep tests/oracle.rs membership_at_the_600_oracle_points_equals_openmc (fixture ref_pin, same deck)"
+  },
+  {
+   "id": "openmc-pin-layered",
+   "kind": "openmc",
+   "src": "corpus:openmc-pin-layered",
+   "expect": "import",
+   "partition_box": true,
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25
+    },
+    "note": ""
+   },
+   "membership": "sm-csgbrep tests/oracle.rs (layered pin twin: fixture placed_z / ref_pin)"
+  },
+  {
+   "id": "openmc-mini-3x3",
+   "kind": "openmc",
+   "src": "corpus:openmc-mini-3x3",
+   "expect": "import",
+   "partition_box": true,
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25
+    },
+    "note": ""
+   },
+   "membership": "sm-csgbrep tests/oracle.rs membership_at_the_600_oracle_points_equals_openmc (fixture ref_mini3x3)"
+  },
+  {
+   "id": "openmc-assembly-17x17",
+   "kind": "openmc",
+   "src": "corpus:openmc-assembly-17x17",
+   "expect": "import",
+   "partition_box": true,
+   "budget_s": 300,
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25
+    },
+    "note": ""
+   },
+   "membership": "sm-csgbrep tests/oracle.rs (fixture ref_assembly17)"
+  },
+  {
+   "id": "beavrs-assembly",
+   "kind": "openmc",
+   "src": "corpus:beavrs-assembly",
+   "expect": "import",
+   "partition_box": true,
+   "budget_s": 900,
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25
+    },
+    "note": ""
+   },
+   "membership": "sm-csgbrep tests/oracle.rs the_beavrs_assembly_imports_with_the_analytic_fuel_and_agrees_with_openmc (fixture ref_beavrs_assembly)"
+  },
+  {
+   "id": "beavrs-pin",
+   "kind": "openmc",
+   "src": "corpus:beavrs-pin",
+   "expect": "import",
+   "options": {
+    "bounds_z": [
+     0.0,
+     10.0
+    ]
+   },
+   "basis": "bounds_z [0, 10] (OR-m); the deck has no z surfaces",
+   "partition_box": true,
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25
+    },
+    "note": ""
+   }
+  },
+  {
+   "id": "openmc-hex-x-7ring",
+   "kind": "openmc",
+   "src": "corpus:openmc-hex-x-7ring",
+   "expect": "import",
+   "budget_s": 600,
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25
+    },
+    "note": ""
+   },
+   "membership": "sm-csgbrep tests/hex.rs (fixtures hex_x / hex_y, same builder)"
+  },
+  {
+   "id": "openmc-hex-y-7ring",
+   "kind": "openmc",
+   "src": "corpus:openmc-hex-y-7ring",
+   "expect": "import",
+   "budget_s": 600,
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25
+    },
+    "note": ""
+   },
+   "membership": "sm-csgbrep tests/hex.rs (fixtures hex_x / hex_y, same builder)"
+  },
+  {
+   "id": "openmc-hex-y-mixed",
+   "kind": "openmc",
+   "src": "corpus:openmc-hex-y-mixed",
+   "expect": "import",
+   "budget_s": 600,
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25
+    },
+    "note": ""
+   },
+   "membership": "sm-csgbrep tests/hex_mixed.rs"
+  },
+  {
+   "id": "openmc-cone-torus",
+   "kind": "openmc",
+   "src": "corpus:openmc-cone-torus",
+   "expect": "import",
+   "volumes": [
+    2.144660584850632,
+    4.737410112522892,
+    16.493361431346415,
+    696.6245678712801
+   ],
+   "partition_box": true,
+   "basis": "frustum pi (0.25 + 1 + 4) (r = 0.5 z on [1, 4]), torus 2 pi^2 R r^2 (R 1.5, r 0.4), ball 4/3 pi 0.8^3, water 12*12*5 minus those",
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25
+    },
+    "note": "thickness sizing meshes the cone, torus and ball"
+   },
+   "membership": "sm-csgbrep tests/tools_wire_refcorpus.rs the_cone_torus_deck_imports_with_analytic_volumes_and_the_tracker_membership"
+  },
+  {
+   "id": "openmc-triso-lattice",
+   "kind": "openmc",
+   "src": "corpus:openmc-triso-lattice",
+   "expect": "refused:csg.kernel",
+   "task": "W6-BL-2",
+   "basis": "concentric spheres 0.004 apart: sphere-centre projection (INT-CODES probe)"
+  },
+  {
+   "id": "vtb-startr-openmc",
+   "kind": "openmc",
+   "src": "corpus:vtb-startr-openmc",
+   "expect": "refused:csg.overlap",
+   "budget_s": 300,
+   "basis": "OR-ac: a genuine deck overlap of cells 33/29/25 and 33/29/26, volume 783.759"
+  },
+  {
+   "id": "beavrs-core-2d",
+   "kind": "openmc",
+   "src": "corpus:beavrs-core-2d",
+   "expect": "refused:csg.too_large",
+   "basis": "more than 20000 flat cells (E1: scale is W6, OR-r)"
+  },
+  {
+   "id": "vtb-htgr-assembly",
+   "kind": "openmc",
+   "src": "corpus:vtb-htgr-assembly",
+   "expect": "refused:csg.unsupported",
+   "budget_s": 300,
+   "basis": "cell 20733 has a material list (a distributed material)"
+  },
+  {
+   "id": "step-clean-pin",
+   "kind": "step",
+   "src": "corpus:step-clean-pin",
+   "expect": "mesh",
+   "volumes": [
+    7.088218424661971
+   ],
+   "basis": "pi r^2 h, r 0.475, h 10",
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "curvature"
+    }
+   }
+  },
+  {
+   "id": "step-clean-cladded-pin",
+   "kind": "step",
+   "src": "corpus:step-clean-cladded-pin",
+   "expect": "mesh",
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "curvature"
+    }
+   }
+  },
+  {
+   "id": "step-clean-grid-spacer",
+   "kind": "step",
+   "src": "corpus:step-clean-grid-spacer",
+   "expect": "mesh",
+   "budget_s": 240,
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "curvature"
+    }
+   }
+  },
+  {
+   "id": "step-clean-assembly-can",
+   "kind": "step",
+   "src": "corpus:step-clean-assembly-can",
+   "expect": "import",
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "curvature"
+    },
+    "note": "default tet chain: no applicable scheme (min angle gate)"
+   }
+  },
+  {
+   "id": "step-dirty-fillet",
+   "kind": "step",
+   "src": "corpus:step-dirty-fillet",
+   "expect": "import",
+   "volumes": [
+    0.9978539816339744
+   ],
+   "basis": "unit cube minus the 0.1 fillet: 1 - r^2 (1 - pi/4) h",
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "curvature"
+    },
+    "note": "blend: passes with curvature sizing"
+   }
+  },
+  {
+   "id": "step-dirty-gap",
+   "kind": "step",
+   "src": "corpus:step-dirty-gap",
+   "expect": "mesh",
+   "volumes": [
+    1.0,
+    1.0
+   ],
+   "vol_tol": 1e-12,
+   "basis": "two unit bricks 1e-5 apart",
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "curvature"
+    }
+   }
+  },
+  {
+   "id": "step-dirty-notch",
+   "kind": "step",
+   "src": "corpus:step-dirty-notch",
+   "expect": "mesh",
+   "volumes": [
+    0.999999999999
+   ],
+   "vol_tol": 1e-09,
+   "basis": "unit brick minus a 1e-4 corner cube",
+   "mesh": {
+    "assert": true,
+    "pre": "let dn = model.defeature()",
+    "sizing": {},
+    "deficit_max": 0.001
+   }
+  },
+  {
+   "id": "step-dirty-step",
+   "kind": "step",
+   "src": "corpus:step-dirty-step",
+   "expect": "mesh",
+   "volumes": [
+    2.0
+   ],
+   "basis": "two bricks offset 1e-4, fused",
+   "mesh": {
+    "assert": true,
+    "pre": "let dn = model.defeature()",
+    "sizing": {},
+    "deficit_max": 0.001
+   }
+  },
+  {
+   "id": "step-dirty-open-shell",
+   "kind": "step",
+   "src": "corpus:step-dirty-open-shell",
+   "repair": "tolerant",
+   "expect": "mesh",
+   "volumes": [
+    1.0
+   ],
+   "vol_tol": 1e-09,
+   "basis": "strict import is refused step.no_solids; tolerant closes the one open loop",
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "curvature"
+    }
+   }
+  },
+  {
+   "id": "step-dirty-tol-edge",
+   "kind": "step",
+   "src": "corpus:step-dirty-tol-edge",
+   "repair": "tolerant",
+   "expect": "mesh",
+   "volumes": [
+    1.0
+   ],
+   "vol_tol": 0.0001,
+   "basis": "two faces displaced 5e-5 are sewn (OR-n); the brick is 1 within the displacement",
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "curvature"
+    }
+   }
+  },
+  {
+   "id": "step-dirty-small-hole",
+   "kind": "step",
+   "src": "corpus:step-dirty-small-hole",
+   "expect": "import",
+   "volumes": [
+    0.09999968584073465
+   ],
+   "basis": "0.1 thick unit plate minus a through hole r 1e-3: 0.1 - pi r^2 0.1",
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "curvature"
+    },
+    "note": "W6-BL-5: mesh.non_manifold_surface on the periodic Face#7"
+   }
+  },
+  {
+   "id": "testkit-cylinder_r2_h5",
+   "kind": "step",
+   "src": "repo:crates/sm-testkit/data/step/cylinder_r2_h5.step",
+   "expect": "import",
+   "volumes": [
+    62.83185307179586
+   ],
+   "basis": "pi r^2 h",
+   "det": true,
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "curvature"
+    },
+    "note": "curvature sizing meshes"
+   }
+  },
+  {
+   "id": "testkit-cone_r2_h3",
+   "kind": "step",
+   "src": "repo:crates/sm-testkit/data/step/cone_r2_h3.step",
+   "expect": "import",
+   "volumes": [
+    12.566370614359172
+   ],
+   "basis": "pi r^2 h / 3",
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "curvature"
+    },
+    "note": "tet mesh refused: Internal predicate range at the apex (new finding, not in backlog-w6)"
+   }
+  },
+  {
+   "id": "testkit-sphere_r3",
+   "kind": "step",
+   "src": "repo:crates/sm-testkit/data/step/sphere_r3.step",
+   "expect": "import",
+   "volumes": [
+    113.09733552923254
+   ],
+   "basis": "4/3 pi r^3",
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "curvature"
+    },
+    "note": "tet mesh refused: Internal predicate range at the pole (new finding)"
+   }
+  },
+  {
+   "id": "testkit-torus_R5_r1",
+   "kind": "step",
+   "src": "repo:crates/sm-testkit/data/step/torus_R5_r1.step",
+   "expect": "mesh",
+   "volumes": [
+    98.69604401089359
+   ],
+   "basis": "2 pi^2 R r^2",
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "curvature"
+    },
+    "deficit_max": 0.05
+   }
+  },
+  {
+   "id": "testkit-box_fillet1",
+   "kind": "step",
+   "src": "repo:crates/sm-testkit/data/step/box_fillet1.step",
+   "expect": "import",
+   "volumes": [
+    997.8539816339745
+   ],
+   "basis": "1000 - r^2 (1 - pi/4) 10",
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "curvature"
+    },
+    "note": "blend: passes with curvature sizing"
+   }
+  },
+  {
+   "id": "testkit-w3a_part",
+   "kind": "step",
+   "src": "repo:crates/sm-testkit/data/step/w3a_part.step",
+   "expect": "import",
+   "volumes": [
+    200.0,
+    600.0,
+    1200.0
+   ],
+   "basis": "boxes",
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "curvature"
+    },
+    "note": ""
+   }
+  },
+  {
+   "id": "testkit-loft_bspline",
+   "kind": "step",
+   "src": "repo:crates/sm-testkit/data/step/loft_bspline.step",
+   "expect": "import",
+   "slow": true,
+   "budget_s": 300,
+   "mesh": {
+    "assert": false,
+    "sizing": {
+     "fn": "curvature"
+    },
+    "note": "curvature variant timed out at 240 s in the scout"
+   }
+  },
+  {
+   "id": "cadio-brick_2x3x4",
+   "kind": "step",
+   "src": "repo:crates/sm-cadio/tests/data/brick_2x3x4.stp",
+   "expect": "import",
+   "volumes": [
+    24.0
+   ],
+   "basis": "2 x 3 x 4",
+   "det": true
+  },
+  {
+   "id": "cadio-frustum_r2_r1_h3",
+   "kind": "step",
+   "src": "repo:crates/sm-cadio/tests/data/frustum_r2_r1_h3.stp",
+   "expect": "import",
+   "volumes": [
+    21.991148575128552
+   ],
+   "basis": "pi h (R^2 + R r + r^2) / 3"
+  },
+  {
+   "id": "cadio-sphere_seam_r3",
+   "kind": "step",
+   "src": "repo:crates/sm-cadio/tests/data/sphere_seam_r3.stp",
+   "expect": "import",
+   "volumes": [
+    113.09733552923254
+   ],
+   "basis": "4/3 pi r^3"
+  },
+  {
+   "id": "cadio-sheet_open_box",
+   "kind": "step",
+   "src": "repo:crates/sm-cadio/tests/data/sheet_open_box.stp",
+   "expect": "refused:step.no_solids",
+   "basis": "an open sheet is no solid; strict import names the repair"
+  },
+  {
+   "id": "cadio-step-dirty-tol-edge",
+   "kind": "step",
+   "src": "repo:crates/sm-cadio/tests/data/step-dirty-tol-edge.step",
+   "repair": "tolerant",
+   "expect": "mesh",
+   "volumes": [
+    1.0
+   ],
+   "vol_tol": 0.0001,
+   "det": true,
+   "basis": "twin of the corpus model: sewn (OR-n)",
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "curvature"
+    }
+   }
+  },
+  {
+   "id": "cadio-step-dirty-tol-edge-strict",
+   "kind": "step",
+   "src": "repo:crates/sm-cadio/tests/data/step-dirty-tol-edge.step",
+   "expect": "refused:step.no_solids",
+   "det": true,
+   "basis": "strict import: no solid; the message names repair: tolerant"
+  },
+  {
+   "id": "boolean-step-dirty-notch",
+   "kind": "step",
+   "src": "repo:crates/sm-boolean/tests/data/step-dirty-notch.step",
+   "expect": "mesh",
+   "volumes": [
+    0.999999999999
+   ],
+   "basis": "twin of the corpus model",
+   "det": true,
+   "mesh": {
+    "assert": true,
+    "pre": "let dn = model.defeature()",
+    "sizing": {},
+    "deficit_max": 0.001
+   }
+  },
+  {
+   "id": "boolean-step-dirty-step",
+   "kind": "step",
+   "src": "repo:crates/sm-boolean/tests/data/step-dirty-step.step",
+   "expect": "mesh",
+   "volumes": [
+    2.0
+   ],
+   "basis": "twin of the corpus model",
+   "mesh": {
+    "assert": true,
+    "pre": "let dn = model.defeature()",
+    "sizing": {},
+    "deficit_max": 0.001
+   }
+  },
+  {
+   "id": "fx-pin",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/pin",
+   "expect": "mesh",
+   "volumes": [
+    0.20608847807548972,
+    0.4423362456254433,
+    2.0106192982974678,
+    3.6913559780015994
+   ],
+   "partition_box": true,
+   "basis": "pi r^2 H, r 0.4 / 0.42 / 0.46, H = 4; water (1.26^2 - pi 0.46^2) H",
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "size": 0.08
+    },
+    "deficit_max": 0.05
+   },
+   "membership": "sm-csgbrep tests/oracle.rs membership_at_the_600_oracle_points_equals_openmc"
+  },
+  {
+   "id": "fx-ref_pin",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ref_pin",
+   "expect": "mesh",
+   "volumes": [
+    0.43679698945863255,
+    3.198204153207481,
+    10.541435706657827,
+    17.57556315067606
+   ],
+   "partition_box": true,
+   "basis": "as openmc-pin. The thickness mesh (185k tets, min scaled Jacobian 0.009) is the regression test of the sm-poly micro-fix: to_poly panicked on a debug assertion",
+   "budget_s": 300,
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25,
+     "tol": 0.004096,
+     "h_max": 2.5
+    },
+    "deficit_max": 0.05
+   }
+  },
+  {
+   "id": "fx-ref_pin_h2",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ref_pin_h2",
+   "expect": "mesh",
+   "volumes": [
+    0.04367969894586325,
+    0.3198204153207481,
+    1.0541435706657827,
+    1.7575563150676061
+   ],
+   "partition_box": true,
+   "basis": "H = 2; the gap annulus is 0.0084 wide",
+   "budget_s": 300,
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25,
+     "tol": 0.004096,
+     "h_max": 0.3348
+    },
+    "deficit_max": 0.05
+   },
+   "membership": "sm-csgbrep tests/oracle.rs"
+  },
+  {
+   "id": "fx-ref_mini3x3",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ref_mini3x3",
+   "expect": "import",
+   "partition_box": true,
+   "membership": "sm-csgbrep tests/oracle.rs membership_at_the_600_oracle_points_equals_openmc"
+  },
+  {
+   "id": "fx-ref_assembly17",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ref_assembly17",
+   "expect": "import",
+   "partition_box": true,
+   "budget_s": 300
+  },
+  {
+   "id": "fx-ref_beavrs_assembly",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ref_beavrs_assembly",
+   "expect": "import",
+   "partition_box": true,
+   "slow": true,
+   "budget_s": 900,
+   "membership": "sm-csgbrep tests/oracle.rs the_beavrs_assembly_imports_with_the_analytic_fuel_and_agrees_with_openmc"
+  },
+  {
+   "id": "fx-hex_x",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_hex/hex_x",
+   "expect": "import",
+   "det": true,
+   "membership": "sm-csgbrep tests/hex.rs"
+  },
+  {
+   "id": "fx-hex_y",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_hex/hex_y",
+   "expect": "import",
+   "det": false,
+   "membership": "sm-csgbrep tests/hex.rs"
+  },
+  {
+   "id": "fx-hex_x3d",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_hex/hex_x3d",
+   "expect": "import",
+   "budget_s": 300,
+   "membership": "sm-csgbrep tests/hex.rs"
+  },
+  {
+   "id": "fx-hex_y3d",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_hex/hex_y3d",
+   "expect": "import",
+   "budget_s": 300,
+   "membership": "sm-csgbrep tests/hex.rs"
+  },
+  {
+   "id": "fx-slab_hex7",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_hex/slab_hex7",
+   "expect": "import",
+   "budget_s": 300,
+   "membership": "sm-csgbrep tests/hex.rs"
+  },
+  {
+   "id": "fx-quadric_cyl",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/quadric_cyl",
+   "expect": "import",
+   "det": true
+  },
+  {
+   "id": "fx-deck_o",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/deck_o",
+   "expect": "import",
+   "det": true
+  },
+  {
+   "id": "fx-grammar",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/grammar",
+   "expect": "import",
+   "det": false
+  },
+  {
+   "id": "fx-lattice2d",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/lattice2d",
+   "expect": "import",
+   "det": false
+  },
+  {
+   "id": "fx-lattice_xf",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/lattice_xf",
+   "expect": "import",
+   "det": false
+  },
+  {
+   "id": "fx-nested",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/nested",
+   "expect": "import",
+   "det": false
+  },
+  {
+   "id": "fx-placed_z",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/placed_z",
+   "expect": "import",
+   "det": false
+  },
+  {
+   "id": "fx-disconnected",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/disconnected",
+   "expect": "import",
+   "det": false
+  },
+  {
+   "id": "fx-lattice3d",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/lattice3d",
+   "expect": "refused:csg.unsupported",
+   "basis": "tangent contact in a cut (a documented kernel limit)"
+  },
+  {
+   "id": "fx-rotations",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/rotations",
+   "expect": "refused:csg.unsupported",
+   "basis": "tangent contact in a cut (a documented kernel limit)"
+  },
+  {
+   "id": "fx-translated",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/translated",
+   "expect": "refused:csg.unsupported",
+   "basis": "tangent contact in a cut (a documented kernel limit)"
+  },
+  {
+   "id": "fx-surfaces",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/surfaces",
+   "expect": "refused:csg.unsupported",
+   "basis": "ellipsoid (OR-l: ellipsoid, paraboloid and hyperboloid are typed refusals)"
+  },
+  {
+   "id": "fx-outer_structured",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/outer_structured",
+   "expect": "refused:csg.unsupported",
+   "basis": "a position-dependent lattice outer universe (OR-o)"
+  },
+  {
+   "id": "fx-ex_pwr_pin_cell-unbounded",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ex_pwr_pin_cell",
+   "expect": "refused:csg.unbounded",
+   "det": true,
+   "basis": "OR-m: bounds_z is required and the error names the axis"
+  },
+  {
+   "id": "fx-ex_pwr_pin_cell",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ex_pwr_pin_cell",
+   "expect": "import",
+   "options": {
+    "bounds_z": [
+     -5.0,
+     5.0
+    ]
+   },
+   "partition_box": true,
+   "volumes": [
+    1.7349975604625858,
+    4.831931368640985,
+    9.309071070896431
+   ],
+   "basis": "bounds_z [-5, 5], H = 10",
+   "membership": "sm-csgbrep tests/oracle.rs"
+  },
+  {
+   "id": "fx-ex_sphere_with_shielded_pocket",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ex_sphere_with_shielded_pocket",
+   "expect": "refused:csg.kernel",
+   "task": "W6-BL-1"
+  },
+  {
+   "id": "fx-ex_random_ray_three_region_cube",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ex_random_ray_three_region_cube",
+   "expect": "import",
+   "partition_box": true,
+   "budget_s": 300
+  },
+  {
+   "id": "fx-ex_random_ray_three_region_cube_with_detectors",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ex_random_ray_three_region_cube_with_detectors",
+   "expect": "import",
+   "partition_box": true,
+   "budget_s": 300,
+   "basis": "INT-CODES: the detectors deck imports at the analytic volumes (cell 8 is 15625)"
+  },
+  {
+   "id": "mx-pwr_assembly",
+   "kind": "model_xml",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_model/pwr_assembly",
+   "pair": "crates/sm-csgio/tests/fixtures/openmc_model/pwr_assembly",
+   "expect": "import",
+   "options": {
+    "bounds_z": [
+     -5.0,
+     5.0
+    ]
+   },
+   "budget_s": 300,
+   "det": false,
+   "basis": "model.xml equals its geometry.xml + materials.xml pair (sm-csgio tests/model_xml.rs pins the content hashes)"
+  },
+  {
+   "id": "mx-pwr_core",
+   "kind": "model_xml",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_model/pwr_core",
+   "pair": "crates/sm-csgio/tests/fixtures/openmc_model/pwr_core",
+   "expect": "refused:csg.too_large",
+   "budget_s": 300,
+   "det": true,
+   "basis": "model.xml equals its geometry.xml + materials.xml pair (sm-csgio tests/model_xml.rs pins the content hashes)"
+  },
+  {
+   "id": "mx-pwr_pin_cell",
+   "kind": "model_xml",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_model/pwr_pin_cell",
+   "pair": "crates/sm-csgio/tests/fixtures/openmc_model/pwr_pin_cell",
+   "expect": "import",
+   "options": {
+    "bounds_z": [
+     -5.0,
+     5.0
+    ]
+   },
+   "volumes": [
+    1.7349975604625858,
+    4.831931368640985,
+    9.309071070896431
+   ],
+   "budget_s": 300,
+   "det": true,
+   "basis": "model.xml equals its geometry.xml + materials.xml pair (sm-csgio tests/model_xml.rs pins the content hashes)"
+  },
+  {
+   "id": "mx-random_ray_lattice",
+   "kind": "model_xml",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_model/random_ray_lattice",
+   "pair": "crates/sm-csgio/tests/fixtures/openmc_model/random_ray_lattice",
+   "expect": "import",
+   "options": {
+    "bounds_z": [
+     -5.0,
+     5.0
+    ]
+   },
+   "budget_s": 300,
+   "det": false,
+   "basis": "model.xml equals its geometry.xml + materials.xml pair (sm-csgio tests/model_xml.rs pins the content hashes)"
+  },
+  {
+   "id": "mx-random_ray_pin_cell",
+   "kind": "model_xml",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_model/random_ray_pin_cell",
+   "pair": "crates/sm-csgio/tests/fixtures/openmc_model/random_ray_pin_cell",
+   "expect": "import",
+   "options": {
+    "bounds_z": [
+     -5.0,
+     5.0
+    ]
+   },
+   "budget_s": 300,
+   "det": false,
+   "basis": "model.xml equals its geometry.xml + materials.xml pair (sm-csgio tests/model_xml.rs pins the content hashes)"
+  },
+  {
+   "id": "mx-random_ray_three_region_cube",
+   "kind": "model_xml",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_model/random_ray_three_region_cube",
+   "pair": "crates/sm-csgio/tests/fixtures/openmc_model/random_ray_three_region_cube",
+   "expect": "import",
+   "budget_s": 300,
+   "det": false,
+   "basis": "model.xml equals its geometry.xml + materials.xml pair (sm-csgio tests/model_xml.rs pins the content hashes)"
+  },
+  {
+   "id": "mx-random_ray_three_region_cube_with_detectors",
+   "kind": "model_xml",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_model/random_ray_three_region_cube_with_detectors",
+   "pair": "crates/sm-csgio/tests/fixtures/openmc_model/random_ray_three_region_cube_with_detectors",
+   "expect": "import",
+   "budget_s": 300,
+   "det": false,
+   "basis": "model.xml equals its geometry.xml + materials.xml pair (sm-csgio tests/model_xml.rs pins the content hashes)"
+  },
+  {
+   "id": "mx-slab_mg",
+   "kind": "model_xml",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_model/slab_mg",
+   "pair": "crates/sm-csgio/tests/fixtures/openmc_model/slab_mg",
+   "expect": "import",
+   "options": {
+    "bounds_y": [
+     0.0,
+     10.0
+    ],
+    "bounds_z": [
+     0.0,
+     10.0
+    ]
+   },
+   "volumes": [
+    92945.0
+   ],
+   "budget_s": 300,
+   "det": false,
+   "basis": "model.xml equals its geometry.xml + materials.xml pair (sm-csgio tests/model_xml.rs pins the content hashes)"
+  },
+  {
+   "id": "mx-sphere_with_shielded_pocket",
+   "kind": "model_xml",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc_model/sphere_with_shielded_pocket",
+   "pair": "crates/sm-csgio/tests/fixtures/openmc_model/sphere_with_shielded_pocket",
+   "expect": "refused:csg.kernel",
+   "task": "W6-BL-1",
+   "budget_s": 300,
+   "det": false,
+   "basis": "model.xml equals its geometry.xml + materials.xml pair (sm-csgio tests/model_xml.rs pins the content hashes)"
+  }
+ ]
+}
