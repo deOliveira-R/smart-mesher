@@ -490,7 +490,7 @@ mod tests {
         let mut m = sm_testkit::meshes::single_tet().expect("tet").mesh;
         let before = cell_volumes(&m);
         assert!((before[0] - 1.0 / 6.0).abs() < 1e-15);
-        // Uniform radial shrink about the centroid keeps the orientation.
+        // Lowering the apex from z=1 to z=0.5 shrinks the tet but keeps its orientation.
         m.set_point(PointIx::new(3), Point3::new(0.0, 0.0, 0.5)).expect("move");
         assert_eq!(first_inverted(&before, &m), None);
         // Push the apex through the base plane: the tet is inverted.

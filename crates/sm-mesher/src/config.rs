@@ -23,6 +23,13 @@ pub type GeoSizeFieldFn =
 /// Resolves `mesh.size {auto}` to a size for the targets at a factor (1..=10).
 pub type AutoSizeFn = Arc<dyn Fn(&dyn TopologyView, &[EntityId], u32) -> Result<f64, String> + Send + Sync>;
 
+/// Tells whether a sizing spec switches grading off (so a tet or tri mesh over it is at risk). The
+/// predicate lives with the sizing functions; the mesher only asks.
+pub type UngradedFn = Arc<dyn Fn(&SizingSpec) -> bool + Send + Sync>;
+
+/// Schemes whose meshes are unstructured simplices, the ones an ungraded size field puts at risk.
+const SIMPLEX_SCHEMES: [&str; 2] = ["tetmesh", "trimesh"];
+
 /// The mesher service: scheme registry, solvers and sizing hooks, injected by the distribution.
 #[derive(Clone)]
 pub struct MesherConfig {
@@ -32,6 +39,7 @@ pub struct MesherConfig {
     size_fields: Option<SizeFieldFn>,
     geo_size_fields: Option<GeoSizeFieldFn>,
     auto_size: Option<AutoSizeFn>,
+    ungraded: Option<UngradedFn>,
     max_cells: u64,
     cascade: RequestCascade,
     strategies: StrategyRegistry,
@@ -50,6 +58,7 @@ impl MesherConfig {
             size_fields: None,
             geo_size_fields: None,
             auto_size: None,
+            ungraded: None,
             max_cells: DEFAULT_MAX_CELLS,
             cascade: RequestCascade::Firmness,
             strategies: StrategyRegistry::default(),
@@ -133,6 +142,30 @@ impl MesherConfig {
     pub fn with_auto_size(mut self, f: AutoSizeFn) -> Self {
         self.auto_size = Some(f);
         self
+    }
+
+    /// Set the ungraded-sizing check. With it, `mesh.auto` and `mesh.run` warn
+    /// (`mesh.ungraded_simplex`) when a tet or tri scheme is used with a default sizing it flags.
+    /// Without it nothing changes.
+    #[must_use]
+    pub fn with_ungraded_check(mut self, f: UngradedFn) -> Self {
+        self.ungraded = Some(f);
+        self
+    }
+
+    /// The warning text when `sizing` is flagged ungraded and `schemes` contains a tet or tri
+    /// scheme; `None` otherwise (including when no check is configured). The text quotes no number.
+    pub fn ungraded_simplex_warning<'a>(&self, sizing: Option<&SizingSpec>, schemes: impl IntoIterator<Item = &'a str>) -> Option<String> {
+        let check = self.ungraded.as_ref()?;
+        if !check(sizing?) || !schemes.into_iter().any(|s| SIMPLEX_SCHEMES.contains(&s)) {
+            return None;
+        }
+        Some(
+            "the default sizing has grading switched off (`grade: \"off\"`) and a tet or tri scheme is in use: \
+             the size can jump between neighbouring regions, which risks poorly shaped or inverted simplices. \
+             Leave `grade` at its default or set a grade factor to keep the size smooth"
+                .into(),
+        )
     }
 
     /// The scheme registry.

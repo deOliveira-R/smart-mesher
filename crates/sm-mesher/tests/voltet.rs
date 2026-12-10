@@ -429,6 +429,8 @@ fn a_b_spline_face_is_refused_by_name_and_kind() {
             .unwrap_or_else(|e| panic!("mesh: {e}"));
         s
     };
+    // This passes only because the face-kind check runs before any mesh node is read: the mesh
+    // above is the brick's, not the prism's.
     // A twisted prism: its four linking faces are bilinear NURBS patches.
     let fx = sm_testkit::topo::twisted_prism(2.0, 3.0, 0.5).expect("prism");
     let face = fx.linking[0];
