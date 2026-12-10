@@ -9,6 +9,7 @@ use crate::options::{DualPoints, DualReport, PolyOptions};
 use crate::polydata;
 use crate::prep::Prep;
 use crate::resolver::EdgeResolver;
+use crate::starface;
 use crate::stats;
 use sm_mesh_api::{
     CellIx, CellShape, Finished, GeomTol, MeshBuild, MeshDim, MeshEntityKind, MeshError, MeshRead, SerialAlloc, TagValues, VertexIx,
@@ -237,6 +238,16 @@ fn run<B: MeshBuild>(
         }
         prep.set_split_vertices(vsplit)?;
     };
+    // Circumcentric failure path (W5 OR-am): a non-convex face (the L-shaped bisector face at a
+    // reflex edge) whose vertex mean is outside its kernel fails its two cells; cut such faces.
+    let mut unrepaired = unrepaired;
+    let mut star_split_faces = 0;
+    if !unrepaired.is_empty() && opts.dual == DualPoints::Circumcentric && !ungated() && !gate_off() {
+        star_split_faces = starface::split_non_star_faces(&mut data);
+        // the output is judged by `validate_geometry` (side tetrahedra); a cell that only fails
+        // the vertex-mean `Starness` quality rule (a reflex cell) is accepted and reported
+        unrepaired = concave::bad_cells_validator(&data);
+    }
     if let Some(&first) = unrepaired.first()
         && !ungated()
         && !gate_off()
@@ -256,6 +267,7 @@ fn run<B: MeshBuild>(
     }
     let mut rep = DualReport::default();
     polydata::fill_report(&mut rep, &counts, &prep);
+    rep.star_split_faces = star_split_faces;
     if let Some(a) = &opts.agglomerate {
         rep.merges = agglom::agglomerate(&mut data, a);
         if rep.merges > 0 {

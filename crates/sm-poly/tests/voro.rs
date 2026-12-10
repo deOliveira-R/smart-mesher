@@ -212,21 +212,18 @@ fn acc6_multi_volume_interfaces_are_shared_like_the_barycentric_dual() {
 }
 
 #[test]
-fn acc6_lshape_passes_the_gate_and_is_refused_at_the_reflex_edge() {
-    // The L-shape is a Kuhn lattice (Delaunay, circumcentres inside), but the Voronoi cells of the
-    // vertices on its reflex edge are not star-shaped about their centroid. Circumcentric mode
-    // has no wedge repair, so these are refused with the existing typed error (draft: Design,
-    // "Wedge repair"); the barycentric dual of the same mesh is built.
+fn acc6_lshape_passes_the_gate_and_the_reflex_faces_are_cut() {
+    // The L-shape is a Kuhn lattice (Delaunay, circumcentres inside). The bisector faces between
+    // vertices of its reflex edge are L-shaped polygons whose vertex mean lies outside them, so
+    // the cells sharing them failed the side-tetrahedron rule and were refused (W4:
+    // `UnrepairedCell`, 3 cells). W5 OR-am: the failure path cuts those faces along internal
+    // diagonals (`star_split_faces`); the result is valid and has the tet volume 3 m^3 h^3.
     let l = meshes::tet_lshape(2, 1.0).unwrap();
-    let e = dual_ref(&l.mesh, &circ(), &VertexClassResolver).expect_err("refused");
-    match e {
-        PolyError::UnrepairedCell { count, at, .. } => {
-            assert_eq!(count, 3);
-            // the failing cells sit on the reflex edge x = y = 2 (the first, near its end)
-            assert!((at[0] - at[1]).abs() < 1e-12, "{at:?}");
-        }
-        other => panic!("{other}"),
-    }
+    let (m, rep) = dual_ref(&l.mesh, &circ(), &VertexClassResolver).expect("built");
+    assert!(rep.star_split_faces > 0, "{rep:?}");
+    assert!(validate_geometry(&m, &sm_mesh_api::GeomTol::default()).is_empty());
+    assert!(sm_mesh_api::validate(&m).is_empty());
+    assert!(rel(rep.total_volume, 24.0) < 1e-14, "{}", rep.total_volume);
     assert!(dual_ref(&l.mesh, &PolyOptions::new(), &VertexClassResolver).is_ok());
 }
 

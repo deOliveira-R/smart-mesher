@@ -166,9 +166,17 @@ fn closure_results_dualize_and_validate() {
 
 #[test]
 fn closure_dual_is_deterministic() {
-    let (src, _) = closure_mesh(1, 2, 2, [1.0; 3]);
+    // `kept_vol = 1`: the kept block and the cut block share one model volume, the lowering path
+    // of `mesh.htet`. Pinned hashes (topology, geometry) per (shift, n).
     let h = |m: &ReferenceMesh| (sm_mesh_api::topology_hash(m), sm_mesh_api::geometry_hash(m));
-    let a = dual_ref(&src, &PolyOptions::new(), &PairResolver).expect("dual").0;
-    let b = dual_ref(&src, &PolyOptions::new(), &PairResolver).expect("dual").0;
-    assert_eq!(h(&a), h(&b));
+    for (shift, n, pin) in [(1, 2, PIN_N2), (1, 3, PIN_N3)] {
+        let (src, _) = closure_mesh(shift, 1, n, [1.0; 3]);
+        let a = dual_ref(&src, &PolyOptions::new(), &PairResolver).expect("dual").0;
+        let b = dual_ref(&src, &PolyOptions::new(), &PairResolver).expect("dual").0;
+        assert_eq!(h(&a), h(&b));
+        assert_eq!(h(&a), pin, "n = {n}");
+    }
 }
+
+const PIN_N2: (u64, u64) = (1_465_621_501_784_963_113, 17_894_963_485_497_756_435);
+const PIN_N3: (u64, u64) = (11_952_301_471_750_809_513, 18_302_140_886_129_990_985);

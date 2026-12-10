@@ -463,25 +463,38 @@ fn cell_ok(d: &PolyData, c: usize) -> bool {
 
 /// [`cell_ok`] for an explicit face list.
 pub(crate) fn cell_ok_faces(d: &PolyData, faces: &[SignedFace]) -> bool {
+    cell_checks(d, faces, true)
+}
+
+/// Output cells that fail the validator's side-tetrahedron rule alone (not the vertex-mean
+/// `Starness` rule of [`bad_cells`]), ascending: what `validate_geometry` refuses.
+pub(crate) fn bad_cells_validator(d: &PolyData) -> Vec<u32> {
+    (0..d.n_cells() as u32).into_par_iter().filter(|&c| !cell_checks(d, d.cell_faces(c as usize), false)).collect()
+}
+
+/// The validator's side-tetrahedron rule, plus the vertex-mean `Starness` rule when `starness`.
+fn cell_checks(d: &PolyData, faces: &[SignedFace], starness: bool) -> bool {
     let (vol, g) = agglom::vol_centroid(d, faces);
     if vol <= 0.0 {
         return false;
     }
     let min = DETECT_MARGIN * vol;
-    // sm-quality `Starness`: star-shaped about the mean of the cell's distinct vertices
-    let mut vs: SmallVec<[u32; 64]> = faces.iter().flat_map(|sf| d.face_loop(sf.face().get()).iter().copied()).collect();
-    vs.sort_unstable();
-    vs.dedup();
-    let mut vm = [0.0; 3];
-    for &x in &vs {
-        let q = d.pts[x as usize];
-        vm = [vm[0] + q[0], vm[1] + q[1], vm[2] + q[2]];
-    }
-    let nv = vs.len().max(1) as f64;
-    let vm = [vm[0] / nv, vm[1] / nv, vm[2] / nv];
-    let loops: SmallVec<[SmallVec<[V3; 8]>; 16]> = faces.iter().map(|sf| oriented(d, sf)).collect();
-    if min_starness(vm, loops.iter().map(|v| &v[..])) <= STAR_DETECT {
-        return false;
+    if starness {
+        // sm-quality `Starness`: star-shaped about the mean of the cell's distinct vertices
+        let mut vs: SmallVec<[u32; 64]> = faces.iter().flat_map(|sf| d.face_loop(sf.face().get()).iter().copied()).collect();
+        vs.sort_unstable();
+        vs.dedup();
+        let mut vm = [0.0; 3];
+        for &x in &vs {
+            let q = d.pts[x as usize];
+            vm = [vm[0] + q[0], vm[1] + q[1], vm[2] + q[2]];
+        }
+        let nv = vs.len().max(1) as f64;
+        let vm = [vm[0] / nv, vm[1] / nv, vm[2] / nv];
+        let loops: SmallVec<[SmallVec<[V3; 8]>; 16]> = faces.iter().map(|sf| oriented(d, sf)).collect();
+        if min_starness(vm, loops.iter().map(|v| &v[..])) <= STAR_DETECT {
+            return false;
+        }
     }
     faces.iter().all(|sf| {
         let l = d.face_loop(sf.face().get());

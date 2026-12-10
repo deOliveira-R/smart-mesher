@@ -31,6 +31,7 @@ mod options;
 mod polydata;
 mod prep;
 mod resolver;
+mod starface;
 mod stats;
 mod sweep;
 mod sweep_op;

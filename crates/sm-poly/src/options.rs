@@ -200,4 +200,8 @@ pub struct DualReport {
     pub outside_circumcentres: usize,
     /// Non-tet cells of a mixed mesh kept as polyhedra (0 for an all-tet mesh).
     pub kept_cells: usize,
+    /// Circumcentric dual: non-convex faces (at a reflex edge) cut into pieces that are
+    /// star-shaped about their vertex mean, so the cells that share them validate. 0 unless
+    /// the mesh has a reflex wall edge; the faces counted are the ones before the cut.
+    pub star_split_faces: usize,
 }
