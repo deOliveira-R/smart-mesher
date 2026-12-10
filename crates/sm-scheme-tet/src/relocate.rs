@@ -18,6 +18,7 @@ use crate::delaunay::Dt;
 use crate::error::TetError;
 use crate::geom::{V3, add, cross, dist, dot, mean_ratio, ori, sanitize, scale, sub};
 use crate::guard::{Guard, S4};
+use crate::protect::{Balls, COUNT_TOL, Hit};
 use crate::quality::tet_quality;
 use crate::spacing::{MIN_DIHEDRAL_DEG, Meter};
 use crate::tds::NONE;
@@ -42,6 +43,15 @@ const GROW_ROUNDS: usize = 5;
 const MAX_TETS: usize = 400;
 /// Cavities grown towards a target stop beyond this many tets (larger ones rarely refill).
 const MAX_VISIBLE_TETS: usize = 100;
+
+/// What a protection pass (`Dt::protect_interior`) adds to a relocation: the balls the new point
+/// must stay out of, and the ball (with its triangle) the point being moved lies in.
+pub(crate) struct Prot<'a> {
+    pub balls: &'a Balls,
+    pub hit: Hit,
+    pub tri: [V3; 3],
+    pub h: f64,
+}
 
 /// A refill: its smallest dihedral angle, the old tets (sorted), the new tets (`NEW` for the
 /// target) and the target.
@@ -116,7 +126,7 @@ impl Dt {
                 if failed.get(&(v as u32)) == Some(&sig) {
                     continue;
                 }
-                if self.relocate_one(v as u32, &star, from as u32, guard, meter)? {
+                if self.relocate_one(v as u32, &star, from as u32, guard, meter, None)? {
                     done += 1;
                     changed = true;
                 } else {
@@ -131,9 +141,18 @@ impl Dt {
     }
 
     /// Remove or move interior point `v` (star `star`); `true` if the mesh changed.
-    fn relocate_one(&mut self, v: u32, star: &[u32], from: u32, guard: &Guard<'_>, meter: &Meter<'_, '_>) -> Result<bool, TetError> {
+    fn relocate_one(
+        &mut self,
+        v: u32,
+        star: &[u32],
+        from: u32,
+        guard: &Guard<'_>,
+        meter: &Meter<'_, '_>,
+        prot: Option<&Prot<'_>>,
+    ) -> Result<bool, TetError> {
         let p = self.pts[v as usize];
-        let targets = self.s4_targets(p, star, guard.nearest(p), guard, meter);
+        let near = prot.map_or_else(|| guard.nearest(p), |q| Some((q.tri, q.h)));
+        let targets = self.s4_targets(p, star, near, guard, meter, prot);
         if let Some(r) = self.best_refill(star, &targets, from, meter) {
             self.apply_refill(r)?;
             return Ok(true);
@@ -161,12 +180,12 @@ impl Dt {
                 self.tds.replace(&cav, &tets, &mut ids)?;
                 return Ok(true);
             }
-            if let Some((m, q, x)) = self.deepest_star_point(&faces, guard, meter) {
+            if let Some((m, q, x)) = self.deepest_star_point(&faces, guard, meter, prot) {
                 if m >= S4 {
                     self.star_from(&cav, &faces, x)?;
                     return Ok(true);
                 }
-                if m > floor && q >= q_old && best.as_ref().is_none_or(|b| m > b.0) {
+                if prot.is_none() && m > floor && q >= q_old && best.as_ref().is_none_or(|b| m > b.0) {
                     best = Some((m, cav.clone(), faces.clone(), x));
                 }
             }
@@ -182,6 +201,60 @@ impl Dt {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// Protection pass (W5-TR-CONFORM-C): remove or move the interior points (index `from..`)
+    /// that lie strictly inside the diametral ball of an input triangle, with the machinery of
+    /// [`Dt::relocate_for_s4`]; a target must also be outside every ball (and comply with S4).
+    /// Up to [`SWEEPS`] sweeps in index order, at most `budget` units of fill work. Returns the
+    /// points removed or moved.
+    pub(crate) fn protect_interior(
+        &mut self,
+        from: usize,
+        tris: &[[u32; 3]],
+        balls: &Balls,
+        guard: &Guard<'_>,
+        meter: &Meter<'_, '_>,
+        budget: &mut u64,
+    ) -> Result<usize, TetError> {
+        let start = self.work.load(std::sync::atomic::Ordering::Relaxed);
+        let limit = start.saturating_add(*budget);
+        let mut done = 0;
+        let mut star = Vec::new();
+        let mut failed: BTreeMap<u32, Vec<[u32; 4]>> = BTreeMap::new();
+        'sweeps: for _sweep in 0..SWEEPS {
+            let to = self.pts.len();
+            let mut changed = false;
+            for v in from..to {
+                self.tds.star(v as u32, &mut star);
+                if star.is_empty() {
+                    continue;
+                }
+                let Some(hit) = balls.hits(self.pts[v], COUNT_TOL, None).first().copied() else { continue };
+                if self.work.load(std::sync::atomic::Ordering::Relaxed) >= limit {
+                    break 'sweeps;
+                }
+                let mut sig: Vec<[u32; 4]> = star.iter().map(|&t| self.tds.verts[t as usize]).collect();
+                sig.sort_unstable();
+                if failed.get(&(v as u32)) == Some(&sig) {
+                    continue;
+                }
+                let tri = tris[hit.tri as usize].map(|i| self.pts[i as usize]);
+                let h = (dist(tri[0], tri[1]) + dist(tri[1], tri[2]) + dist(tri[2], tri[0])) / 3.0;
+                let prot = Prot { balls, hit, tri, h };
+                if self.relocate_one(v as u32, &star, from as u32, guard, meter, Some(&prot))? {
+                    done += 1;
+                    changed = true;
+                } else {
+                    failed.insert(v as u32, sig);
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        *budget = budget.saturating_sub(self.work.load(std::sync::atomic::Ordering::Relaxed).saturating_sub(start));
+        Ok(done)
     }
 
     /// Boundary faces (outward) of the cavity `cav` (sorted) and the distinct tets beyond them.
@@ -225,7 +298,15 @@ impl Dt {
     /// `near` (with its `h`), and centroids of the tets within [`TARGET_LAYERS`] layers of
     /// `seed`; those with margin at least [`S4`], nearest to `p` first, at most
     /// [`MAX_TARGETS`].
-    fn s4_targets(&self, p: V3, seed: &[u32], near: Option<([V3; 3], f64)>, guard: &Guard<'_>, meter: &Meter<'_, '_>) -> Vec<V3> {
+    fn s4_targets(
+        &self,
+        p: V3,
+        seed: &[u32],
+        near: Option<([V3; 3], f64)>,
+        guard: &Guard<'_>,
+        meter: &Meter<'_, '_>,
+        prot: Option<&Prot<'_>>,
+    ) -> Vec<V3> {
         let mut seen: Vec<u32> = seed.to_vec();
         seen.sort_unstable();
         seen.dedup();
@@ -266,6 +347,11 @@ impl Dt {
         if let Some((tri, h)) = near {
             push_offsets(tri, p, h, &mut offs);
         }
+        // Protection: offsets along the normal through the circumcentre, from just inside to
+        // beyond the diametral ball (a point above the centre leaves the ball at height `r`).
+        if let Some(q) = prot {
+            push_offsets(q.tri, q.hit.centre, 1.6 * q.hit.radius, &mut offs);
+        }
         for &t in seed {
             for k in 0..4 {
                 if self.tds.nbr[t as usize][k] == NONE {
@@ -284,7 +370,7 @@ impl Dt {
             .into_iter()
             .enumerate()
             .filter_map(|(i, q)| sanitize(q).map(|q| (i, q)))
-            .filter(|&(_, q)| guard.margin(q) >= S4)
+            .filter(|&(_, q)| guard.margin(q) >= S4 && prot.is_none_or(|x| x.balls.clear(q)))
             .map(|(i, q)| (dist(p, q), i, q))
             .collect();
         ok.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)));
@@ -399,9 +485,18 @@ impl Dt {
 
     /// The visible kernel candidate of the polyhedron `faces` with the largest S4 margin (capped
     /// at [`S4`]), ties broken by the worst mean ratio of its star: `(margin, quality, point)`.
-    fn deepest_star_point(&self, faces: &[[u32; 3]], guard: &Guard<'_>, meter: &Meter<'_, '_>) -> Option<(f64, f64, V3)> {
+    fn deepest_star_point(
+        &self,
+        faces: &[[u32; 3]],
+        guard: &Guard<'_>,
+        meter: &Meter<'_, '_>,
+        prot: Option<&Prot<'_>>,
+    ) -> Option<(f64, f64, V3)> {
         let mut best: Option<(f64, f64, V3)> = None;
         for q in self.kernel_candidates(faces) {
+            if prot.is_some_and(|x| !x.balls.clear(q)) {
+                continue;
+            }
             let mut worst = f64::INFINITY;
             let mut ok = true;
             for f in faces {
