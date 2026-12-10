@@ -139,7 +139,8 @@ pub enum PolyError {
         cell: CellIx,
     },
     /// The circumcentric output failed `validate_geometry` (a folded or zero-area face the
-    /// strict gate cannot see, such as on a BCC boundary), so it is refused instead of returned.
+    /// strict gate cannot see, such as on a BCC boundary), or, after a failure-path repair, `validate`
+    /// found a topology violation; it is refused instead of returned.
     #[error("the circumcentric dual is not a valid mesh: {count} violation(s), first: {first}")]
     InvalidOutput {
         /// Number of validator violations.
