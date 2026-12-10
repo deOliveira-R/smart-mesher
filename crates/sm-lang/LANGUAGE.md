@@ -294,8 +294,8 @@ let h = session.hash()      print session.status().branch         // values, usa
 let s = session.stage("part.step")                                // {sha256, bytes};             SessionCommand::Stage
 ```
 
-* `export(path: string, format?: "smsh" | "vtu" | "exodus" | "openfoam", mesh?: id, provenance?: bool)`. `path` is a non-empty string; `format` is validated here (`invalid-argument` with did-you-mean at the argument; when absent the
-  host infers it from the extension); `mesh` is one id of kind `Mesh` (`wrong-kind` otherwise; when absent the host picks, or fails with its own `no-mesh` / `ambiguous-mesh`); `provenance` defaults to false.
+* `export(path: string, format?: "smsh" | "vtu" | "exodus" | "openfoam", mesh?: id, provenance?: bool, options?: object)`. `path` is a non-empty string; `format` is validated here (`invalid-argument` with did-you-mean at the argument; when absent the
+  host infers it from the extension); `mesh` is one id of kind `Mesh` (`wrong-kind` otherwise; when absent the host picks, or fails with its own `no-mesh` / `ambiguous-mesh`); `provenance` defaults to false; `options` is a plain object forwarded to the host's exporter, which validates it (for example `options: {regions: {split: ["lattice", "ring"]}}` for `.smsh`).
   The language does no I/O and does not resolve paths: the host does. For `"openfoam"` (a multi-file format) the format must be named and `path` is the case directory.
 * `stage(path: string)` is a value command (like `hash()`, a statement or an expression): the host reads the file, stores the bytes in the content-addressed input store and returns `{sha256, bytes}`.
   Pass the `sha256` to ops such as `model.import_step`; the recorded op never carries a path. `path` must be a non-empty string (`missing-argument` / `type-mismatch` otherwise). In a plan the command is

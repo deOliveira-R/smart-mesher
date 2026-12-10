@@ -416,6 +416,16 @@ fn plan(
     Ok((out, report))
 }
 
+/// Signed volume of every cell.
+fn cell_volumes(m: &dyn MeshRead) -> Vec<f64> {
+    (0..m.count(MeshEntityKind::Cell)).map(|c| cell_volume(m, CellIx::new(c))).collect()
+}
+
+/// First cell that had a positive volume in `before` and has none now.
+fn first_inverted(before: &[f64], m: &dyn MeshRead) -> Option<usize> {
+    before.iter().enumerate().find(|&(c, &b)| b > 0.0 && cell_volume(m, CellIx::new(c)) <= 0.0).map(|(c, _)| c)
+}
+
 impl TypedOp for MeshPreserveVolume {
     const NAME: &'static str = "mesh.preserve_volume";
     const NO_OUTPUTS: bool = true;
@@ -448,15 +458,12 @@ impl TypedOp for MeshPreserveVolume {
             return Ok(());
         }
         let mut host = host;
-        let before: Vec<f64> = (0..host.count(MeshEntityKind::Cell)).map(|c| cell_volume(&*host, CellIx::new(c))).collect();
+        let before = cell_volumes(&*host);
         for (v, p) in &moves {
             host.set_point(PointIx::new(*v), *p).map_err(|e| bad(e.to_string()))?;
         }
-        for (c, b) in before.iter().enumerate() {
-            let a = cell_volume(&*host, CellIx::new(c));
-            if *b > 0.0 && a <= 0.0 {
-                return Err(bad(format!("the move would invert cell {c}; use more nodes on the circle or move fewer circles")));
-            }
+        if let Some(c) = first_inverted(&before, &*host) {
+            return Err(bad(format!("the move would invert cell {c}; use more nodes on the circle or move fewer circles")));
         }
         if radial {
             let worst = voltet::readback(&*host, &checks);
@@ -470,5 +477,26 @@ impl TypedOp for MeshPreserveVolume {
         ctx.layer_mut::<MeshLayer>()?.replace_mesh(self.mesh, Arc::from(host), alloc).or_op()?;
         ctx.info("preserve_volume.report", report, &[self.mesh]);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sm_mesh_api::MeshEdit;
+
+    #[test]
+    fn a_move_that_flips_a_tet_is_found_and_a_shrink_is_not() {
+        let mut m = sm_testkit::meshes::single_tet().expect("tet").mesh;
+        let before = cell_volumes(&m);
+        assert!((before[0] - 1.0 / 6.0).abs() < 1e-15);
+        // Uniform radial shrink about the centroid keeps the orientation.
+        m.set_point(PointIx::new(3), Point3::new(0.0, 0.0, 0.5)).expect("move");
+        assert_eq!(first_inverted(&before, &m), None);
+        // Push the apex through the base plane: the tet is inverted.
+        m.set_point(PointIx::new(3), Point3::new(0.0, 0.0, -0.5)).expect("move");
+        assert_eq!(first_inverted(&before, &m), Some(0));
+        // A cell that was already degenerate or inverted is not reported.
+        assert_eq!(first_inverted(&[-1.0], &m), None);
     }
 }

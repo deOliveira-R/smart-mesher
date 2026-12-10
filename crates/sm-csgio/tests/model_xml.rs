@@ -153,4 +153,8 @@ fn smcsg_reads_a_model_xml() {
     assert_eq!(o.status.code(), Some(0), "{err}");
     assert!(err.lines().filter(|l| l.starts_with("warning: import.ignored")).count() == 1 && err.contains("<tallies>"), "{err}");
     assert!(out.contains("materials: 2"), "{out}");
+    assert!(!out.contains("import.ignored") && !out.contains("<tallies>"), "marker leaked to stdout: {out}");
+    let j = std::process::Command::new(env!("CARGO_BIN_EXE_smcsg")).args(["info", "--json"]).arg(&deck).output().unwrap();
+    let text = String::from_utf8_lossy(&j.stdout);
+    assert_eq!(text.matches("import.ignored").count(), 1, "{text}");
 }

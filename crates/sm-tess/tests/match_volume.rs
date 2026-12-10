@@ -348,3 +348,63 @@ fn independent_volumes_in_one_request_report_final_volumes() {
         assert!((m.after - now).abs() < 1e-9 * exact, "reported {} vs final {now}", m.after);
     }
 }
+
+/// Cylinder + brick in one request: the brick is skipped, the cylinder still matched.
+#[test]
+fn unsupported_volume_does_not_block_the_supported_ones() {
+    let (c, (cy, br)) = build(|t| Ok((cylinder(t, 0.4, 1.0)?, brick(t, Point3::new(5.0, 0.0, 0.0), [1.0, 2.0, 3.0])?)));
+    let mut t = tessellate(&c, &all_faces(&c), &opts(0.01)).unwrap();
+    let rep = match_volume(&mut t, &c, &[br.volume, cy.volume]).unwrap();
+    assert_eq!(rep.matched.len(), 1);
+    assert_eq!(rep.matched[0].volume, cy.volume);
+    assert!((volume_of(&t, &c, cy.volume, [0.0; 3]) / (PI * 0.16) - 1.0).abs() < 1e-6);
+    assert_eq!(rep.skipped.len(), 1);
+    assert_eq!(rep.skipped[0].volume, br.volume);
+    assert!(rep.skipped[0].reason.contains("no curved face"), "{}", rep.skipped[0].reason);
+}
+
+fn volume_positions(t: &Tessellation, c: &dyn TopologyView, vol: EntityId) -> Vec<f32> {
+    let mut v = Vec::new();
+    for &f in c.volume_faces(vol) {
+        for &i in t.face_indices(f).unwrap() {
+            v.extend_from_slice(&t.position(i));
+        }
+    }
+    v
+}
+
+/// A curved face flagged `boundary_only` skips its volume and leaves every vertex alone.
+#[test]
+fn boundary_only_curved_face_is_skipped_and_untouched() {
+    let (c, (a, b)) = build(|t| Ok((cylinder(t, 0.4, 1.0)?, cylinder(t, 0.25, 2.0)?)));
+    let mut t = tessellate(&c, &all_faces(&c), &opts(0.01)).unwrap();
+    let curved = |f: EntityId| {
+        matches!(c.carrier(f), sm_topo_api::Carrier::Surface(s)
+            if !matches!(c.shapes().surface_def(s.surface), Some(SurfaceDef::Plane(_))))
+    };
+    for r in t.faces.iter_mut().filter(|r| c.volume_faces(a.volume).contains(&r.face) && curved(r.face)) {
+        r.boundary_only = true;
+    }
+    let before = volume_positions(&t, &c, a.volume);
+    let rep = match_volume(&mut t, &c, &[a.volume, b.volume]).unwrap();
+    assert_eq!(rep.skipped.len(), 1);
+    assert_eq!(rep.skipped[0].volume, a.volume);
+    assert!(rep.skipped[0].reason.contains("boundary_only"), "{}", rep.skipped[0].reason);
+    assert_eq!(rep.matched.len(), 1);
+    assert_eq!(rep.matched[0].volume, b.volume);
+    assert_eq!(before, volume_positions(&t, &c, a.volume), "skipped volume moved");
+}
+
+/// A volume whose faces are missing from the mesh is skipped with its reason, not refused.
+#[test]
+fn volume_missing_from_the_mesh_is_skipped() {
+    let (c, (a, b)) = build(|t| Ok((cylinder(t, 0.4, 1.0)?, cylinder(t, 0.25, 2.0)?)));
+    let faces: Vec<EntityId> = c.volume_faces(a.volume).to_vec();
+    let mut t = tessellate(&c, &faces, &opts(0.01)).unwrap();
+    let rep = match_volume(&mut t, &c, &[b.volume, a.volume]).unwrap();
+    assert_eq!(rep.matched.len(), 1);
+    assert_eq!(rep.matched[0].volume, a.volume);
+    assert_eq!(rep.skipped.len(), 1);
+    assert_eq!(rep.skipped[0].volume, b.volume);
+    assert!(rep.skipped[0].reason.contains("not in the tessellation"), "{}", rep.skipped[0].reason);
+}

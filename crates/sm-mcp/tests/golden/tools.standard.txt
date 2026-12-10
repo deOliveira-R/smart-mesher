@@ -28,6 +28,7 @@ mesh__scheme
 mesh__size
 mesh__smooth
 mesh__smooth_preview
+mesh__sweep_order
 mesh__thex
 mesh__to_poly
 mesh__tquad

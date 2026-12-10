@@ -233,10 +233,10 @@ pub enum RestoreMethod {
 /// faces of the returned mesh, by exact `insphere` (cospherical ties are Delaunay).
 #[derive(Clone, Copy, Debug)]
 pub struct RestoreReport {
-    /// Method that produced the kept mesh (the one attempted last when
-    /// `delaunay_blocked_by_quality`).
+    /// Method that produced the kept mesh; `Flips` with `flips == 0` when
+    /// `delaunay_blocked_by_quality` (the attempt was undone).
     pub method: RestoreMethod,
-    /// Flips performed.
+    /// Flips contained in the kept mesh (zero when the attempt was reverted).
     pub flips: usize,
     /// Non-Delaunay interior faces left: `stuck_unflippable + blocked_by_constraint`.
     pub remaining_non_delaunay: usize,

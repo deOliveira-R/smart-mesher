@@ -31,8 +31,28 @@ fn region(m: &dyn MeshRead, c: CellIx) -> EntityId {
     m.classification(MeshEntityKind::Cell, c.get() as u32).entity
 }
 
+/// Test-only per-thread call counters of the wall measures.
+#[cfg(test)]
+pub(crate) mod probe {
+    use std::cell::Cell;
+    pub(crate) const IS_WALL: usize = 0;
+    pub(crate) const ENCROACHMENT: usize = 1;
+    pub(crate) const REFLEX: usize = 2;
+    pub(crate) const CC_OUTSIDE: usize = 3;
+    thread_local! { static CALLS: [Cell<usize>; 4] = const { [const { Cell::new(0) }; 4] }; }
+    pub(crate) fn bump(i: usize) {
+        CALLS.with(|c| c[i].set(c[i].get() + 1));
+    }
+    /// Calls made on this thread: `[is_wall, encroachment, reflex_wall_edges, circumcentre_outside_region]`.
+    pub(crate) fn snapshot() -> [usize; 4] {
+        CALLS.with(|c| std::array::from_fn(|i| c[i].get()))
+    }
+}
+
 /// Face `f` is a boundary face or separates two regions.
 pub(crate) fn is_wall(m: &dyn MeshRead, f: FaceIx) -> bool {
+    #[cfg(test)]
+    probe::bump(probe::IS_WALL);
     match m.face_right(f) {
         None => true,
         Some(r) => region(m, m.face_left(f)) != region(m, r),
@@ -131,6 +151,8 @@ pub(crate) struct Encroachment {
 type ChunkResult = (Vec<(FaceIx, VertexIx)>, usize, usize);
 
 pub(crate) fn encroachment(m: &dyn MeshRead) -> Encroachment {
+    #[cfg(test)]
+    probe::bump(probe::ENCROACHMENT);
     let nf = m.count(MeshEntityKind::Face);
     let grid = Grid::new(m);
     // per chunk: (pairs, wall triangles, near ties)
@@ -225,6 +247,8 @@ fn dihedral(a: P, b: P, c: P, d: P) -> f64 {
 /// interior angle exceeds `threshold_deg`. Each connected wedge of one region counts once.
 /// Sorted by edge, then region. Non-tet cells are ignored.
 pub fn reflex_wall_edges(m: &dyn MeshRead, threshold_deg: f64) -> Vec<ReflexEdge> {
+    #[cfg(test)]
+    probe::bump(probe::REFLEX);
     let nc = m.count(MeshEntityKind::Cell);
     let mut keyed: Vec<(u32, u32, u32)> = Vec::with_capacity(nc * 6);
     for c in 0..nc {
@@ -310,6 +334,8 @@ fn reflex_of_edge(m: &dyn MeshRead, rows: &[(u32, u32, u32)], threshold_deg: f64
 /// [`dual_eligibility`](crate::dual_eligibility); further steps test the rounded circumcentre with
 /// the exact `orient3d` predicate. A walk that does not end in a step bound counts as outside.
 pub(crate) fn circumcentre_outside_region(m: &dyn MeshRead, c: CellIx) -> bool {
+    #[cfg(test)]
+    probe::bump(probe::CC_OUTSIDE);
     let Some(t) = tet_corners(m, c) else { return false };
     let p = t.map(|v| pt(m, v));
     let Some(q) = tet_circumcentre(p) else { return false };

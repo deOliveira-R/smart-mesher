@@ -32,7 +32,7 @@ pub struct VolumeMatch {
 pub struct VolumeSkipped {
     /// The volume.
     pub volume: EntityId,
-    /// Why (a `boundary_only` curved face, or no curved face).
+    /// Why (a `boundary_only` curved face, no curved face, or an unsupported shape).
     pub reason: String,
 }
 
@@ -118,7 +118,9 @@ enum Kind {
 /// `f32`; a few refinement passes remove the rounding residual. Scaled vertices are shared with
 /// neighbouring faces, so the mesh stays watertight (a neighbouring volume that shares the
 /// circle edges changes its volume too). Volumes with a curved face flagged `boundary_only` and
-/// volumes without a curved face are skipped and reported. An empty `volumes` is
+/// volumes without a curved face are skipped and reported, as are volumes of an unsupported
+/// shape (nested shells, mixed or differing curved faces, a face missing from the mesh); the
+/// rest of the request is still matched. An empty `volumes` is
 /// [`TessError::NoVolumes`].
 ///
 /// Triangle orientation is taken from each volume's face uses, so a face shared by two volumes
@@ -152,9 +154,13 @@ fn match_all(t: &mut Tessellation, view: &dyn TopologyView, volumes: &[EntityId]
         if !(view.is_alive(vol) && view.dim_of(vol) == Some(Dim::Volume)) {
             return Err(TessError::NotAVolume(vol));
         }
-        match analyze(t, view, vol)? {
-            Ok(i) => infos.push(i),
-            Err(s) => rep.skipped.push(s),
+        // A volume this method cannot handle is reported as skipped, so a body with a mix of
+        // supported and unsupported volumes still gets the supported ones matched.
+        match analyze(t, view, vol) {
+            Ok(Ok(i)) => infos.push(i),
+            Ok(Err(s)) => rep.skipped.push(s),
+            Err(TessError::Unsupported { entity, reason }) => rep.skipped.push(VolumeSkipped { volume: entity, reason }),
+            Err(e) => return Err(e),
         }
     }
     // Group volumes that share vertices (connected components; label = smallest member).

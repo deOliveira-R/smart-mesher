@@ -268,11 +268,7 @@ pub fn discover_column_sets(
                     }
                 }
                 _ => {
-                    let hint = if cands.is_empty() {
-                        "; an imprinted line with an interior vertex is not supported (end the line at vertices of the source boundary)"
-                    } else {
-                        ""
-                    };
+                    let hint = interior_vertex_hint(cur == v, cands.len());
                     return Err(no(format!("vertex {cur} needs exactly one linking edge, found {}{hint}", cands.len())));
                 }
             };
@@ -397,4 +393,26 @@ pub fn discover_column_sets(
         columns,
         step_member,
     })
+}
+
+/// The interior-vertex hint: only when the walk is still at its start vertex with no linking edge.
+fn interior_vertex_hint(at_start: bool, n_cands: usize) -> &'static str {
+    if at_start && n_cands == 0 {
+        "; an imprinted line with an interior vertex is not supported (end the line at vertices of the source boundary)"
+    } else {
+        ""
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::interior_vertex_hint;
+
+    #[test]
+    fn hint_only_at_the_start_vertex_without_candidates() {
+        assert!(interior_vertex_hint(true, 0).contains("interior vertex"));
+        assert_eq!(interior_vertex_hint(false, 0), "", "mid-path dead end must not claim an imprint");
+        assert_eq!(interior_vertex_hint(true, 2), "");
+        assert_eq!(interior_vertex_hint(false, 2), "");
+    }
 }

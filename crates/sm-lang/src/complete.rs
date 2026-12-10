@@ -104,6 +104,7 @@ fn command_params(name: &str, formats: &[String]) -> Option<Vec<ParamInfo>> {
             ),
             p("mesh", false, "id", "the mesh to export (default: the only one)", &[], true, vec![EntityKind::Mesh]),
             p("provenance", false, "bool", "embed the timeline hash", &[], false, vec![]),
+            p("options", false, "object", "per-format options, e.g. {regions: {split: [\"lattice\"]}}", &[], false, vec![]),
         ],
         "session.stage" => vec![p("path", true, "string", "file to stage (resolved by the host)", &[], false, vec![])],
         "timeline.branch" => vec![

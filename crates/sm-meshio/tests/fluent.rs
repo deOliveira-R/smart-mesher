@@ -400,6 +400,25 @@ fn names_are_lowercase_scheme_symbols_and_unique() {
     }
 }
 
+/// Names starting with a digit, sign or dot are written `z_<foam name>` (pinned since before H5-MESHIO;
+/// `z_1core` is valid Fluent: `[a-z][a-z0-9_.-]*`), while the report still names the user's original.
+#[test]
+fn leading_digit_sign_dot_names_keep_their_z_underscore_bytes() {
+    let mut alloc = SerialAlloc::new();
+    let mut m = hex_block([4, 1, 1], [1.0; 3], &mut alloc).unwrap();
+    for (i, n) in ["1core", "+hot", "-cold", ".dot"].iter().enumerate() {
+        MeshEdit::add_set(&mut m, n, SetMembers::Cells(vec![CellIx::new(i)]), &mut alloc).unwrap();
+    }
+    let (text, r) = write(&m, &FluentOptions::default());
+    let names: Vec<&str> = r.cell_zones.iter().map(|z| z.name.as_str()).collect();
+    assert_eq!(names, ["z_1core", "z__hot", "z_-cold", "z_.dot"]);
+    for n in names {
+        assert!(text.contains(&format!(" {n})")), "{n}");
+    }
+    let d: Vec<_> = r.loss.items.iter().filter(|i| i.code == "fluent.name_changed").map(|i| i.detail.as_str()).collect();
+    assert!(d.contains(&"'1core' -> 'z_1core'"), "{d:?}");
+}
+
 #[test]
 fn reals_are_shortest_round_trip_floats() {
     let mut alloc = SerialAlloc::new();

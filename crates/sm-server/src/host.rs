@@ -295,13 +295,14 @@ impl<'w> SessionHost<'w> {
 
     fn session_value(&mut self, cmd: &SessionCommand) -> Result<Value, SessionError> {
         match cmd {
-            SessionCommand::Export { path, format, mesh, provenance } => {
+            SessionCommand::Export { path, format, mesh, provenance, options } => {
                 let format = format.as_deref().map(parse_format).transpose()?;
                 let r = self.export(&ExportParams {
                     path: Some(path.clone()),
                     format,
                     mesh: *mesh,
                     provenance: *provenance,
+                    options: options.clone(),
                     inline: false,
                     ..ExportParams::default()
                 })?;
@@ -455,10 +456,20 @@ fn format_of(path: &Path) -> Result<ExportFormat, SessionError> {
 
 fn parse_format(s: &str) -> Result<ExportFormat, SessionError> {
     ExportFormat::from_name(s).ok_or_else(|| {
-        let names: Vec<String> = ExportFormat::ALL.iter().map(|f| format!("`{}`", f.name())).collect();
-        let (last, rest) = names.split_last().expect("ALL is not empty");
-        SessionError::bad_request(format!("unknown export format `{s}` (expected {} or {last})", rest.join(", ")))
+        let names: Vec<&str> = ExportFormat::ALL.iter().map(|f| f.name()).collect();
+        SessionError::bad_request(unknown_format_text(s, &names))
     })
+}
+
+/// The unknown-format message listing `names` (total: an empty list reads "no format").
+fn unknown_format_text(s: &str, names: &[&str]) -> String {
+    let q: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
+    let expected = match q.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        Some((last, _)) => last.clone(),
+        None => "no format".to_string(),
+    };
+    format!("unknown export format `{s}` (expected {expected})")
 }
 
 /// The format a known extension names, case-insensitive (the table is
@@ -658,6 +669,9 @@ mod tests {
         for f in [ExportFormat::Fluent, ExportFormat::Cgns, ExportFormat::Abaqus] {
             assert!(!awaiting_exporter(f), "{f:?}");
         }
+        assert_eq!(unknown_format_text("x", &[]), "unknown export format `x` (expected no format)");
+        assert_eq!(unknown_format_text("x", &["a"]), "unknown export format `x` (expected `a`)");
+        assert_eq!(unknown_format_text("x", &["a", "b"]), "unknown export format `x` (expected `a` or `b`)");
         let e = parse_format("nope").expect_err("unknown");
         assert!(
             e.message.ends_with("(expected `smsh`, `vtu`, `exodus`, `openfoam`, `dagmc`, `gmsh`, `smrt`, `fluent`, `cgns` or `abaqus`)"),

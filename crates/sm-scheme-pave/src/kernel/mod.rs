@@ -15,6 +15,7 @@ mod front;
 mod matching;
 mod metric;
 mod smooth;
+mod steiner;
 mod strip;
 
 use cdt::{Cdt, CdtError};
@@ -85,11 +86,22 @@ pub enum PaveError {
     /// Two boundary segments cross or touch, nodes coincide, or the outer loop has no area.
     #[error("the boundary loops intersect themselves or each other")]
     BoundaryIntersects,
-    /// The triangle dual has no perfect matching even after edge splitting.
+    /// The triangle dual has no perfect matching even after edge splitting. Internal to the
+    /// strict route: [`pave_region`] answers it with the Steiner dissection (or
+    /// [`PaveError::NoConvexQuads`]) and does not return it.
     #[error("no perfect matching: {unmatched} triangles left unmatched")]
     NoPerfectMatching {
         /// Triangles still unmatched.
         unmatched: usize,
+    },
+    /// No all-quad mesh of strictly convex quads with a corner sine of at least 0.1 was found:
+    /// the strict route has no perfect matching of convex pairs, and the Steiner dissection
+    /// of the boundary triangulation reached only `best_sine_milli / 1000` (typical cause: a
+    /// very thin or very long and sparse boundary, which needs more boundary nodes).
+    #[error("no convex all-quad mesh: the best corner sine found is {}", f64::from(*best_sine_milli) / 1000.0)]
+    NoConvexQuads {
+        /// Best smallest corner sine found, times 1000, rounded down.
+        best_sine_milli: i32,
     },
     /// The metric is not finite and positive definite somewhere it was evaluated, or the
     /// size function returned a non-positive value.
@@ -285,6 +297,11 @@ fn candidates() -> Vec<Strategy> {
 /// wanted metric edge length; by default the boundary segment lengths are interpolated over
 /// the boundary-node triangulation and limited by `opts.gradation`.
 ///
+/// Every quad is strictly convex. Where the strict route finds no perfect matching of convex
+/// pairs, a Steiner dissection of the triangulation gives convex quads with corner sine at
+/// least 0.1 or fails with [`PaveError::NoConvexQuads`] (see `DESIGN.md`, "Steiner dissection
+/// fallback"); a mesh meshed by the strict route is unchanged.
+///
 /// Fails with a typed [`PaveError`]; see its variants. Deterministic and sequential.
 pub fn pave_region(
     loops: &[Vec<[f64; 2]>],
@@ -292,20 +309,84 @@ pub fn pave_region(
     size: Option<&dyn Fn([f64; 2]) -> f64>,
     opts: &PaveOptions,
 ) -> Result<QuadMesh2, PaveError> {
+    pave_region_with(loops, metric, size, opts, &Counts::default())
+}
+
+fn pave_region_with(
+    loops: &[Vec<[f64; 2]>],
+    metric: &dyn Fn([f64; 2]) -> [f64; 3],
+    size: Option<&dyn Fn([f64; 2]) -> f64>,
+    opts: &PaveOptions,
+    counts: &Counts,
+) -> Result<QuadMesh2, PaveError> {
     let ladder = ladder();
-    match pave_with(loops, metric, size, opts, &ladder) {
+    let strict = match pave_with(loops, metric, size, opts, &ladder, false, counts) {
         // A size finer than the boundary spacing can leave every placement without a perfect
         // matching: fall back to the size the boundary allows and report how much coarser
         // than asked the result is (`size_scale`).
         Err(PaveError::NoPerfectMatching { .. } | PaveError::Internal(_)) if size.is_some() => {
-            let mut m = pave_with(loops, metric, None, opts, &ladder)?;
-            if let Some(f) = size {
-                m.size_scale = measured_scale(&m, metric, f);
-            }
-            Ok(m)
+            pave_with(loops, metric, None, opts, &ladder, false, counts).map(|mut m| {
+                if let Some(f) = size {
+                    m.size_scale = measured_scale(&m, metric, f);
+                }
+                m
+            })
         }
         r => r,
+    };
+    // Only where the whole strict route found no perfect matching of convex pairs: dissect the
+    // triangulation of the first placements with Steiner points. Everything the strict route
+    // meshes is untouched.
+    match strict {
+        Err(PaveError::NoPerfectMatching { .. }) => pave_with(loops, metric, size, opts, &dissect_ladder(), true, counts),
+        r => r,
     }
+}
+
+/// Work counts of one [`pave_region`] run (triangle-visit units, see [`WORK_FACTOR`]).
+#[derive(Default)]
+struct Counts {
+    /// Work of the failed strict attempts.
+    strict: std::cell::Cell<usize>,
+    /// Work of the dissection searches.
+    dissect: std::cell::Cell<usize>,
+}
+
+/// [`pave_region`] and the work its strict ladder and its dissection did (for tests).
+#[cfg(test)]
+fn pave_region_counted(
+    loops: &[Vec<[f64; 2]>],
+    metric: &dyn Fn([f64; 2]) -> [f64; 3],
+    size: Option<&dyn Fn([f64; 2]) -> f64>,
+    opts: &PaveOptions,
+) -> (Result<QuadMesh2, PaveError>, usize, usize) {
+    let counts = Counts::default();
+    let r = pave_region_with(loops, metric, size, opts, &counts);
+    (r, counts.strict.get(), counts.dissect.get())
+}
+
+/// Smallest corner sine (in the corrected frame) a dissection must reach to be returned.
+const DISSECT_MIN_SINE: f64 = 0.1;
+
+/// Work budget of all dissection searches of a region: this many times the work of the failed
+/// strict ladder (a count of triangles scored) plus [`MIN_DISSECT_WORK`], so a refusal costs a
+/// small multiple of the strict ladder's whatever the size of the region.
+const DISSECT_FACTOR: usize = 1;
+/// The floor of the dissection work budget.
+const MIN_DISSECT_WORK: usize = 2_000_000;
+
+/// The placements the dissection is tried on: the default, a coarser and a finer one, and the
+/// bare boundary triangulation.
+fn dissect_ladder() -> Vec<Strategy> {
+    let c = candidates();
+    let mut v: Vec<Strategy> = [(1.0, 1.0), (1.5, 1.0), (0.8, 1.0), (1.25, 1.0), (2.0, 1.0), (0.65, 1.0), (1.0, 0.9), (1.0, 1.1)]
+        .iter()
+        .filter_map(|(h, r)| {
+            c.iter().copied().find(|s| s.rows && s.fill && s.tuning.hscale == *h && s.tuning.row_factor == *r && s.tuning.drop_run == 2)
+        })
+        .collect();
+    v.extend(c.iter().copied().find(|s| !s.rows && !s.fill));
+    v
 }
 
 /// Geometric mean over the quads of (mean metric edge length) / (wanted size at the centre).
@@ -328,14 +409,20 @@ fn measured_scale(m: &QuadMesh2, metric: &dyn Fn([f64; 2]) -> [f64; 3], size: &d
     if s.is_finite() { s } else { 1.0 }
 }
 
-/// [`pave_region`] over an explicit strategy ladder.
-fn pave_with(
-    loops: &[Vec<[f64; 2]>],
-    metric: &dyn Fn([f64; 2]) -> [f64; 3],
-    size: Option<&dyn Fn([f64; 2]) -> f64>,
-    opts: &PaveOptions,
-    ladder: &[Strategy],
-) -> Result<QuadMesh2, PaveError> {
+/// The checked input of a region: boundary points, loop ranges, frame, corrected points and the
+/// bare constrained triangulation of the boundary nodes.
+struct Prepared {
+    uv: Vec<[f64; 2]>,
+    ranges: Vec<Range<usize>>,
+    nb: usize,
+    reflect: bool,
+    frame: Frame,
+    w: Vec<[f64; 2]>,
+    cdt: Cdt,
+}
+
+/// Validate the loops and metric and triangulate the boundary nodes (shared by every route).
+fn prepare(loops: &[Vec<[f64; 2]>], metric: &dyn Fn([f64; 2]) -> [f64; 3], opts: &PaveOptions) -> Result<Prepared, PaveError> {
     if loops.is_empty() {
         return Err(PaveError::LoopTooSmall { ring: 0, nodes: 0 });
     }
@@ -380,9 +467,24 @@ fn pave_with(
         }
     }
     let frame = Frame::new(g_mean, reflect).ok_or(PaveError::BadMetric)?;
-    let space = Space { frame, metric, size };
+
     let w: Vec<[f64; 2]> = uv.iter().map(|p| frame.to_w(*p)).collect();
     let cdt = Cdt::build(&w, &ranges)?;
+    Ok(Prepared { uv, ranges, nb, reflect, frame, w, cdt })
+}
+
+/// [`pave_region`] over an explicit strategy ladder.
+fn pave_with(
+    loops: &[Vec<[f64; 2]>],
+    metric: &dyn Fn([f64; 2]) -> [f64; 3],
+    size: Option<&dyn Fn([f64; 2]) -> f64>,
+    opts: &PaveOptions,
+    ladder: &[Strategy],
+    dissect: bool,
+    counts: &Counts,
+) -> Result<QuadMesh2, PaveError> {
+    let Prepared { uv, ranges, nb, reflect, frame, w, cdt } = prepare(loops, metric, opts)?;
+    let space = Space { frame, metric, size };
 
     // Boundary-derived size field; an explicit size is limited by it (gradation).
     let size_map = {
@@ -402,7 +504,7 @@ fn pave_with(
     };
     // A structured grid for a single loop whose nodes split into four sides with equal
     // opposite counts (thin strips); the triangle route cannot recombine those.
-    let mut strip: Option<strip::Strip> = if ranges.len() == 1 { strip::strip_fill(&w) } else { None };
+    let mut strip: Option<strip::Strip> = if ranges.len() == 1 && !dissect { strip::strip_fill(&w) } else { None };
     // How much coarser (or finer) than the wanted size a mesh is: the geometric mean of the
     // mean quad edge length over the wanted size.
     let scale_of = |pts: &[[f64; 2]], quads: &[[u32; 4]]| -> Result<f64, PaveError> {
@@ -433,6 +535,8 @@ fn pave_with(
     // triangle dual without a perfect matching. A failing region is cut off by counts
     // (vertices of the failed attempts), never by the clock.
     let mut last_err = PaveError::Internal("no strategy ran");
+    let mut best_sine = f64::NEG_INFINITY;
+    let mut dissect_left = DISSECT_FACTOR * counts.strict.get() + MIN_DISSECT_WORK;
     let mut result: Option<Solution> = None;
     let mut held: Option<Solution> = None;
     let (mut spent, mut first, mut first_work) = (0usize, 0usize, 0usize);
@@ -464,6 +568,43 @@ fn pave_with(
         let mut mesher = Mesher::new(&space, cdt.clone(), nb, size_map.clone(), strat.tuning)?;
         if si >= 1 {
             mesher.limit_vertices((ATTEMPT_GROWTH * first).max(MIN_ATTEMPT_CAP));
+        }
+        if dissect {
+            let placed = (|| {
+                if strat.rows {
+                    mesher.rows(&ranges)?;
+                }
+                if strat.fill {
+                    mesher.fill()?;
+                }
+                Ok::<(), PaveError>(())
+            })();
+            if let Err(e) = placed {
+                last_err = e;
+                continue;
+            }
+            let (found, used) = steiner::dissect(&mesher.cdt, dissect_left);
+            dissect_left = dissect_left.saturating_sub(used);
+            counts.dissect.set(counts.dissect.get() + used);
+            if let Some(mut d) = found {
+                best_sine = best_sine.max(d.min_sine);
+                if d.min_sine >= DISSECT_MIN_SINE {
+                    let met = d.pts.iter().map(|p| space.met(*p)).collect::<Result<Vec<_>, _>>()?;
+                    smooth::smooth(&mut d.pts, &met, &d.quads, nb, opts.smooth_iters);
+                    // Smoothing never lowers the worst corner (it keeps strict convexity), but
+                    // the promise is checked, not assumed.
+                    let sine = steiner::min_sine(&d.pts, &d.quads);
+                    best_sine = best_sine.max(sine);
+                    if sine >= DISSECT_MIN_SINE {
+                        result = Some((d.pts, d.quads, 0, strat.tuning.hscale));
+                        break;
+                    }
+                }
+            }
+            if dissect_left == 0 {
+                break;
+            }
+            continue;
         }
         let run = (|| {
             if strat.rows {
@@ -498,6 +639,9 @@ fn pave_with(
             Err(e) => return Err(e),
         }
     }
+    if !dissect {
+        counts.strict.set(counts.strict.get() + spent);
+    }
     if result.is_none() {
         result = match held {
             Some(sol) => Some(sol),
@@ -509,6 +653,7 @@ fn pave_with(
     let mut corner_rule = false;
     if result.is_none()
         && ranges.len() == 1
+        && !dissect
         && let Some((interior, quads)) = corner::corner_fill(&w)
     {
         let mut pts = w.clone();
@@ -518,9 +663,12 @@ fn pave_with(
         corner_rule = true;
     }
     let Some((mut pts, mut quads, rounds, size_scale)) = result else {
+        if dissect && best_sine.is_finite() {
+            return Err(PaveError::NoConvexQuads { best_sine_milli: (1000.0 * best_sine).floor().clamp(-1000.0, 1000.0) as i32 });
+        }
         return Err(last_err);
     };
-    if corner_rule || opts.cleanup {
+    if !dissect && (corner_rule || opts.cleanup) {
         let changed = clean::cleanup(&mut pts, &mut quads, nb, CLEAN_PASSES);
         if corner_rule || changed {
             let met = pts.iter().map(|p| space.met(*p)).collect::<Result<Vec<_>, _>>()?;

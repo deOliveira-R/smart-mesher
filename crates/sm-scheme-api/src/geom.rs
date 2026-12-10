@@ -116,7 +116,9 @@ fn coedge_dir(t: &dyn TopologyView, k: CoedgeKey, s: f64) -> Result<Vector3> {
 /// rule). Uses the surface carrier (a composite's shared surface, see
 /// [`TopologyView::composite_surface`]) when present, else the Newell normal of the outline.
 /// A composite without a shared surface keeps the Newell normal only when it is planar (all
-/// members on one plane); any other is a typed error, never a guess.
+/// members on one plane); any other is a typed error, never a guess. Planarity is judged at the
+/// face's own tolerance (`tolerance_of(f)`, never tighter than the model linear tolerance),
+/// because imported or defeatured composites carry a looser tolerance than the model default.
 pub fn face_normal(t: &dyn TopologyView, f: EntityId, p: Point3) -> Result<Vector3> {
     if let Some(sc) = t.composite_surface(f)
         && let Some(s) = t.shapes().surface(sc.surface)
@@ -140,7 +142,10 @@ pub fn face_normal(t: &dyn TopologyView, f: EntityId, p: Point3) -> Result<Vecto
     // are (STEP imports put coplanar members on different plane handles); the Newell normal is
     // then exact. Planarity is judged on the member geometry (`face_plane` integrates the
     // members), never on the outline: a curved composite can have coplanar corners.
-    if matches!(t.carrier(f), Carrier::Composite(_)) && !matches!(t.face_plane(f, t.tolerance().linear), Ok(Some(_))) {
+    // The tolerance is the face's own (imported STEP faces carry a looser one than the model
+    // default), never tighter than the model linear tolerance.
+    let plane_tol = t.tolerance_of(f).max(t.tolerance().linear);
+    if matches!(t.carrier(f), Carrier::Composite(_)) && !matches!(t.face_plane(f, plane_tol), Ok(Some(_))) {
         // The periodic wording only when every member shares one periodic surface handle.
         let periodic = t.composite_shared_surface(f).and_then(|sc| t.shapes().surface(sc.surface)).is_some_and(|s| {
             let d = s.domain();

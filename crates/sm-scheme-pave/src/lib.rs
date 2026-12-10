@@ -2,7 +2,9 @@
 //!
 //! The face is meshed in its (metric-corrected) parameter space by [`pave_region`]:
 //! constrained Delaunay triangulation of the given boundary nodes, frontal rows of interior
-//! points, perfect matching of the triangles into quads, smoothing. The boundary nodes come
+//! points, perfect matching of the triangles into convex quads, smoothing. Where no perfect
+//! matching of convex pairs exists, a Steiner dissection of the triangulation gives strictly
+//! convex quads or the typed refusal [`PaveError::NoConvexQuads`]. The boundary nodes come
 //! from the plan (never split); the only constraint on the interval solver is an even
 //! boundary total. See `DESIGN.md`.
 //!
@@ -198,7 +200,7 @@ impl Scheme for Pave {
         }
         let nb = keys.len();
         if nb % 2 == 1 {
-            return Err(fail(FailureKind::Constraint, format!("{nb} boundary nodes: an all-quad mesh needs an even total")));
+            return Err(fail(FailureKind::Constraint, format!("{nb} boundary nodes on {f:?}: an all-quad mesh needs an even total")));
         }
 
         let metric = |uv: [f64; 2]| -> [f64; 3] {
