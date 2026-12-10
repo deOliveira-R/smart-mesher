@@ -15,6 +15,7 @@ use sm_meshio::report::LossReport;
 use sm_meshio::select::{Dimension, Pick, Select};
 use sm_model_api::BoundaryKind;
 use sm_op_api::State;
+use sm_poly::SweepDirectionTable;
 use sm_protocol::{ExportFormat, ExportNote};
 use sm_rt::MeshTrackerBuilder;
 use sm_rt_api::{
@@ -199,6 +200,7 @@ pub(crate) fn write_smsh_split(
     provenance: Option<String>,
     split: &RegionSplit,
     sel: Option<&Select>,
+    sweep: Option<&SweepDirectionTable>,
 ) -> Result<Written, SessionError> {
     let entry = select(state, named).map_err(|e| export_error(&e, state, named))?;
     let model = state
@@ -222,10 +224,41 @@ pub(crate) fn write_smsh_split(
             .push(format!("export.select_levelmap_dropped: level maps of the whole mesh do not apply to the selected one x{}", maps.len()));
         maps.clear();
     }
-    let writer = sm_fem::smsh_writer(&lowered, provenance.as_deref(), &maps);
+    let mut writer = sm_fem::smsh_writer(&lowered, provenance.as_deref(), &maps);
+    if let Some(t) = sweep {
+        writer = writer.sweep_directions(t.directions.clone(), t.quadrature.clone());
+    }
     let mut bytes = Vec::new();
     writer.write_to(&mut bytes).map_err(|e| SessionError::new("io", format!("writing the .smsh: {e}")))?;
     Ok(Written { bytes, notes: notes.iter().map(|l| note_of(l)).collect() })
+}
+
+/// The `.smsh` of a mesh that carries `mesh.sweep_order` tags, with the op's `sweep_directions`
+/// in the header (format 1.2). Meshes without sweep tags never come here: they take the plain
+/// `sm_fem::export` path, byte for byte as before.
+pub(crate) fn write_smsh_sweep(
+    state: &State,
+    named: Option<EntityId>,
+    provenance: Option<String>,
+    sel: Option<&SelectOpt>,
+    sweep: &SweepDirectionTable,
+) -> Result<Written, SessionError> {
+    let (lowered, mut notes) = lowered_selected(state, named, sel)?;
+    let cut = sel.is_some_and(|s| !s.select.keeps_all_cells_and_sets());
+    let entry = select(state, named).map_err(|e| export_error(&e, state, named))?;
+    let mut maps = sm_fem::level_maps_of(state, entry.mesh().mesh_id());
+    if cut && !maps.is_empty() {
+        notes.push(note_of(&format!(
+            "export.select_levelmap_dropped: level maps of the whole mesh do not apply to the selected one x{}",
+            maps.len()
+        )));
+        maps.clear();
+    }
+    let writer =
+        sm_fem::smsh_writer(&lowered, provenance.as_deref(), &maps).sweep_directions(sweep.directions.clone(), sweep.quadrature.clone());
+    let mut bytes = Vec::new();
+    writer.write_to(&mut bytes).map_err(|e| SessionError::new("io", format!("writing the .smsh: {e}")))?;
+    Ok(Written { bytes, notes })
 }
 
 fn gmsh_options(options: Option<&Value>) -> Result<GmshOptions, SessionError> {
@@ -350,7 +383,7 @@ pub(crate) fn dagmc_options(options: Option<&Value>, model: bool) -> Result<(Dag
 }
 
 /// Pick the mesh as `sm_fem::export` does: the named one, else the only one.
-fn select(state: &State, named: Option<EntityId>) -> Result<&MeshEntry, FemError> {
+pub(crate) fn select(state: &State, named: Option<EntityId>) -> Result<&MeshEntry, FemError> {
     let layer = state.layer::<MeshLayer>().ok_or(FemError::NoMeshLayer)?;
     let (id, entry) = match named {
         Some(id) => (id, layer.get(id).ok_or(FemError::UnknownMesh(id))?),

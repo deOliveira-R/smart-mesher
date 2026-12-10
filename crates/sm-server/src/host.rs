@@ -13,7 +13,10 @@ use sm_engine::{ApplyOptions, Workspace};
 use sm_fem::{ExportFormat as FemFormat, ExportRequest, FemError};
 use sm_lang::{Host, HostError, QueryRelations, Relations, SessionCommand, TimelineCommand, TimelineHead};
 use sm_layer_api::MeshLayer;
+use sm_mesh_api::MeshEntityKind;
+use sm_op_api::TypedOp;
 use sm_op_api::{Delta, Engine, Hash256, Head, OpRecord, Registry, Rev, State};
+use sm_poly::{SweepDirectionTable, SweepOrder};
 use sm_protocol::{ExportFormat, ExportNote, ExportResult, ExportSource, ExportedFile, StatusResult};
 
 use crate::b64;
@@ -252,6 +255,8 @@ impl<'w> SessionHost<'w> {
         {
             return Err(SessionError::new("file-exists", format!("{} exists and `select.overwrite` is false", path.display())));
         }
+        // A mesh with `mesh.sweep_order` tags carries the op's directions (`.smsh` 1.2).
+        let sweep = if format == ExportFormat::Smsh && p.source != ExportSource::Model { self.sweep_table(p.mesh) } else { None };
         let state = self.ws.state();
         if p.source == ExportSource::Model {
             let w = model_export::write_dagmc(state, p.options.as_ref())?;
@@ -262,9 +267,14 @@ impl<'w> SessionHost<'w> {
             let split = mesh_export::smsh_split(p.options.as_ref())?;
             if !split.is_empty() {
                 let prov = if p.provenance { provenance_of(self.ws.status().position) } else { None };
-                let w = mesh_export::write_smsh_split(state, p.mesh, prov, &split, select.as_ref().map(|s| &s.select))?;
+                let w = mesh_export::write_smsh_split(state, p.mesh, prov, &split, select.as_ref().map(|s| &s.select), sweep.as_ref())?;
                 return finish_file(path.as_deref(), format, &w.bytes, &w.notes, p.inline);
             }
+        }
+        if let Some(t) = &sweep {
+            let prov = if p.provenance { provenance_of(self.ws.status().position) } else { None };
+            let w = mesh_export::write_smsh_sweep(state, p.mesh, prov, select.as_ref(), t)?;
+            return finish_file(path.as_deref(), format, &w.bytes, &w.notes, p.inline);
         }
         if own {
             let w = mesh_export::write(state, format, p.mesh, p.options.as_ref())?;
@@ -291,6 +301,66 @@ impl<'w> SessionHost<'w> {
         let mut bytes = Vec::new();
         let report = sm_fem::export(state, &req, &mut bytes).map_err(|e| export_error(&e, state, p.mesh))?;
         finish_file(path.as_deref(), format, &bytes, &notes_of(&report.notes), p.inline)
+    }
+
+    /// The sweep directions of the mesh to export, when it carries `sweep.level.<k>` tags: the
+    /// table of the `mesh.sweep_order` node that made it (found through the `derived_from` chain
+    /// of the mesh and the timeline path to the current node). `None` for a mesh without sweep
+    /// tags, or one whose op is not on the path (an imported mesh): it exports as before.
+    fn sweep_table(&mut self, named: Option<EntityId>) -> Option<SweepDirectionTable> {
+        let state = self.ws.state();
+        let entry = mesh_export::select(state, named).ok()?;
+        let mesh = entry.mesh();
+        let ks = mesh.tags().iter().filter(|t| t.target == MeshEntityKind::Cell && t.name.starts_with("sweep.level.")).count();
+        if ks == 0 {
+            return None;
+        }
+        let id = mesh.mesh_id();
+        let layer = state.layer::<MeshLayer>()?;
+        let mut chain = Vec::new();
+        let mut cur = entry.derived_from;
+        while let Some(s) = cur {
+            if chain.contains(&s) {
+                break;
+            }
+            chain.push(s);
+            cur = layer.get(s).and_then(|e| e.derived_from);
+        }
+        let tl = self.ws.timeline();
+        let path = tl.path_to_root(self.ws.status().position?).ok()?;
+        // (chain distance, newest first): the nearest source wins, then the latest call on it.
+        let mut cands: Vec<(usize, usize, Hash256, SweepOrder)> = Vec::new();
+        for (depth, h) in path.iter().enumerate() {
+            let op = &tl.get(*h)?.body.op;
+            if op.name != SweepOrder::NAME {
+                continue;
+            }
+            let Ok(so) = serde_json::from_value::<SweepOrder>(op.params.clone()) else { continue };
+            let Some(dist) = chain.iter().position(|c| *c == so.mesh) else { continue };
+            if so.direction_table().is_ok_and(|t| t.directions.len() == ks) {
+                cands.push((dist, usize::MAX - depth, *h, so));
+            }
+        }
+        cands.sort_by_key(|c| (c.0, c.1));
+        let best = cands.first()?.0;
+        let same: Vec<&(usize, usize, Hash256, SweepOrder)> = cands.iter().filter(|c| c.0 == best).collect();
+        if same.len() == 1 {
+            return same[0].3.direction_table().ok();
+        }
+        // Several calls on one source with as many directions: the one whose own step made the mesh.
+        let parents: Vec<Option<Hash256>> = same.iter().map(|c| tl.get(c.2).and_then(|n| n.body.parent)).collect();
+        let found: Vec<(Hash256, SweepOrder)> = same.iter().map(|c| (c.2, c.3.clone())).collect();
+        for ((h, so), parent) in found.into_iter().zip(parents) {
+            let made = self.ws.state_at(&Rev::Node(h)).ok().is_some_and(|s| has_mesh(&s, id));
+            let before = match parent {
+                Some(p) => self.ws.state_at(&Rev::Node(p)).ok().is_some_and(|s| has_mesh(&s, id)),
+                None => false,
+            };
+            if made && !before {
+                return so.direction_table().ok();
+            }
+        }
+        None
     }
 
     fn session_value(&mut self, cmd: &SessionCommand) -> Result<Value, SessionError> {
@@ -498,6 +568,10 @@ fn not_implemented(f: ExportFormat) -> SessionError {
 }
 
 /// The provenance string of an export: the current node hash, none in the empty state.
+fn has_mesh(state: &State, id: EntityId) -> bool {
+    state.layer::<MeshLayer>().is_some_and(|l| l.get(id).is_some())
+}
+
 fn provenance_of(position: Option<Hash256>) -> Option<String> {
     position.map(Hash256::to_hex)
 }
