@@ -415,9 +415,8 @@ fn the_hex_imports_are_conformal() {
             for (above, below) in [(true, false), (false, true), (true, true)] {
                 let what = format!("slab {orientation} n={n} above={above} below={below}");
                 let mut r = Rig::new();
-                let d = r
-                    .import(&deck_with_slabs(orientation, n, above, below), Some(&materials(3)))
-                    .unwrap_or_else(|e| panic!("{what}: {e}"));
+                let d =
+                    r.import(&deck_with_slabs(orientation, n, above, below), Some(&materials(3))).unwrap_or_else(|e| panic!("{what}: {e}"));
                 assert_conformal(&r, &d, &what);
                 let blocks = block_of(&r, &d.outputs["deck_volumes"]);
                 let sum_of = |mat: &str| -> f64 { blocks.iter().filter(|(_, b)| b.as_str() == mat).map(|(v, _)| r.volume(*v)).sum() };
