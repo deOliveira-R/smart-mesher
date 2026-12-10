@@ -660,22 +660,8 @@ pub fn build_subset(
                     }
                 }
             }
-            let mut cur = bodies[order[0]];
-            for &j in &order[1..] {
-                let r = boolean(topo, BoolRule::Unite, &[cur], &[bodies[j]], &BoolOptions::default())
-                    .map_err(|e| kernel(&format!("uniting the pieces of cell {}", cells[cell].origin), e))?;
-                match r.bodies.as_slice() {
-                    [one] => cur = *one,
-                    other => {
-                        return Err(CsgbrepError::Kernel(format!(
-                            "uniting the pieces of cell {} gave {} bodies",
-                            cells[cell].origin,
-                            other.len()
-                        )));
-                    }
-                }
-                out.stats.unions += 1;
-            }
+            let parts: Vec<EntityId> = order.iter().map(|&k| bodies[k]).collect();
+            let cur = fuse_parts(topo, parts, &cells[cell].origin, &mut out.stats.unions)?;
             finals.push((cur, cell));
         }
     }
@@ -685,6 +671,71 @@ pub fn build_subset(
         out.vols.push(Vol { volume, body, cell: ids[cell] });
     }
     Ok(out)
+}
+
+/// Faces and edges of a body's volume.
+struct Sets {
+    faces: BTreeSet<EntityId>,
+    edges: BTreeSet<EntityId>,
+}
+
+fn sets_of(topo: &dyn TopoHost, body: EntityId) -> Result<Sets, CsgbrepError> {
+    let v = volume_of_body(topo, body).ok_or_else(|| CsgbrepError::Invalid("a piece has no volume".into()))?;
+    let faces: BTreeSet<EntityId> = topo.volume_faces(v).iter().copied().collect();
+    let edges = faces.iter().flat_map(|&f| topo.face_edges(f).iter().copied()).collect();
+    Ok(Sets { faces, edges })
+}
+
+/// Fusing `a` and `b` would pinch: they share an edge that lies on none of their shared faces,
+/// so they meet along that line only. (The kernel refuses such a result after editing, and the
+/// import has no operation to roll back, so the pair is skipped before the call.)
+fn would_pinch(topo: &dyn TopoHost, a: &Sets, b: &Sets) -> bool {
+    let on_shared: BTreeSet<EntityId> = a.faces.intersection(&b.faces).flat_map(|&f| topo.face_edges(f).iter().copied()).collect();
+    a.edges.intersection(&b.edges).any(|e| !on_shared.contains(e))
+}
+
+/// Fuse the pieces of one cell (in breadth-first order over shared faces) into one body. The
+/// first pair, in piece order, that shares a face and would not pinch is fused, so a chain from
+/// the first piece is kept when nothing pinches. When every pair of the first piece would pinch,
+/// other pairs go first: the final solid can be free of a pinch that an intermediate one has.
+fn fuse_parts(
+    topo: &mut dyn TopoHost,
+    mut parts: Vec<EntityId>,
+    origin: &impl core::fmt::Display,
+    unions: &mut usize,
+) -> Result<EntityId, CsgbrepError> {
+    let mut sets: Vec<Sets> = parts.iter().map(|&b| sets_of(&*topo, b)).collect::<Result<_, _>>()?;
+    while parts.len() > 1 {
+        let mut pick: Option<(usize, usize)> = None;
+        let mut first_touching: Option<(usize, usize)> = None;
+        'search: for i in 0..parts.len() {
+            for j in i + 1..parts.len() {
+                if sets[i].faces.is_disjoint(&sets[j].faces) {
+                    continue;
+                }
+                first_touching.get_or_insert((i, j));
+                if !would_pinch(&*topo, &sets[i], &sets[j]) {
+                    pick = Some((i, j));
+                    break 'search;
+                }
+            }
+        }
+        // No pair avoids the pinch: fuse the first touching pair and let the kernel say so.
+        let Some((i, j)) = pick.or(first_touching) else {
+            return Err(CsgbrepError::Kernel(format!("uniting the pieces of cell {origin}: the pieces share no face")));
+        };
+        let r = boolean(topo, BoolRule::Unite, &[parts[i]], &[parts[j]], &BoolOptions::default())
+            .map_err(|e| kernel(&format!("uniting the pieces of cell {origin}"), e))?;
+        let [one] = r.bodies.as_slice() else {
+            return Err(CsgbrepError::Kernel(format!("uniting the pieces of cell {origin} gave {} bodies", r.bodies.len())));
+        };
+        parts[i] = *one;
+        sets[i] = sets_of(&*topo, *one)?;
+        parts.remove(j);
+        sets.remove(j);
+        *unions += 1;
+    }
+    Ok(parts[0])
 }
 
 /// Refuse a piece with a vertex outside the region of the cell it was given to: a cut by a deck

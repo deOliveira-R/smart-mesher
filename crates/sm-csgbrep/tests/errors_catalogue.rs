@@ -116,23 +116,22 @@ fn a_feature_the_builder_lacks_is_csg_unsupported_and_names_the_surface() {
     assert!(e.contains("csg.unsupported") && e.contains("surface "), "{e}");
 }
 
-/// INT-KERNEL-REPRO hand-off: the unite of the pieces of cell 8 pinches. The kernel says so with
-/// `Unsupported(PINCHED_RESULT)`, which is `csg.unsupported` here (no longer `csg.kernel`).
-///
-/// A fold that retries other pieces (the repro of `sm-boolean/tests/kernel_repro.rs`) is not
-/// adopted: a failed unite has already edited the store and the import has no nested rollback.
-/// The deck imports when that is built (the test then flips to the analytic cell volumes).
+/// INT-KERNEL-REPRO hand-off: the unite of the pieces of cell 8 pinches when the pieces are fused
+/// in one chain (`sm-boolean/tests/kernel_repro.rs`). The importer skips a pair that would pinch
+/// (`partition::would_pinch`) and fuses another, so the deck imports with the analytic volumes.
 #[test]
-fn the_detectors_deck_is_a_typed_pinched_unite_refusal_naming_the_cell() {
+fn the_detectors_deck_imports_with_the_analytic_cell_volumes() {
     let name = "ex_random_ray_three_region_cube_with_detectors";
-    let e = refused(&fixture(name, "geometry.xml"), Some(&fixture(name, "materials.xml")), None);
-    assert!(
-        e.contains("csg.unsupported")
-            && !e.contains("csg.kernel")
-            && e.contains("uniting the pieces of cell 8")
-            && e.contains("touches itself along an edge"),
-        "{e}"
-    );
+    let mut r = Rig::new();
+    let d = r.import(&fixture(name, "geometry.xml"), Some(&fixture(name, "materials.xml"))).unwrap();
+    let mut v: Vec<f64> = d.outputs["deck_volumes"].iter().map(|&x| r.volume(x)).collect();
+    v.sort_by(f64::total_cmp);
+    // Cell 8 (35^3 - 30^3 - 2 * 5^3), one volume; the two detectors (5^3) and the domain (30^3).
+    let near = |x: f64, want: f64| (x - want).abs() <= 1e-9 * want;
+    assert_eq!(v.iter().filter(|&&x| near(x, 15625.0)).count(), 1, "{v:?}");
+    assert_eq!(v.iter().filter(|&&x| near(x, 125.0)).count(), 2, "{v:?}");
+    let total: f64 = v.iter().sum();
+    assert!(near(total, 35.0_f64.powi(3)), "{total}");
 }
 
 /// The startr tangency (sm-boolean probe `cyl_patch::startr_tangent_cylinders`): cylinder 2 touches

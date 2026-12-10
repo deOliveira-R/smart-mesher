@@ -71,7 +71,7 @@ const EX_ROWS: [(&str, Option<&str>); 8] = [
     ("ex_random_ray_lattice", Some("csg.unbounded")),
     ("ex_random_ray_pin_cell", Some("csg.unbounded")),
     ("ex_random_ray_three_region_cube", None),
-    ("ex_random_ray_three_region_cube_with_detectors", Some("csg.unsupported")),
+    ("ex_random_ray_three_region_cube_with_detectors", None),
     ("ex_slab_mg", Some("csg.unbounded")),
     ("ex_sphere_with_shielded_pocket", Some("csg.kernel")),
 ];
