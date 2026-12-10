@@ -135,6 +135,28 @@ fn the_detectors_deck_is_a_typed_pinched_unite_refusal_naming_the_cell() {
     );
 }
 
+/// The startr tangency (sm-boolean probe `cyl_patch::startr_tangent_cylinders`): cylinder 2 touches
+/// cylinder 1 along a line. The kernel's `TangentContact` is a typed `csg.unsupported`.
+#[test]
+fn tangent_cylinders_are_a_typed_tangent_contact_refusal_naming_the_surface() {
+    let g = r#"<?xml version="1.0"?>
+<geometry>
+  <cell id="1" material="void" region="-1 3 -4" universe="1"/>
+  <cell id="2" material="void" region="-2 3 -4" universe="1"/>
+  <cell id="3" material="void" region="1 2 3 -4 -5 6 -7 8" universe="1"/>
+  <surface id="1" type="z-cylinder" coeffs="0 0 14.12875"/>
+  <surface id="2" type="z-cylinder" coeffs="0 21.193125 7.064375"/>
+  <surface id="3" type="z-plane" coeffs="0" boundary="vacuum"/>
+  <surface id="4" type="z-plane" coeffs="1" boundary="vacuum"/>
+  <surface id="5" type="x-plane" coeffs="30" boundary="vacuum"/>
+  <surface id="6" type="x-plane" coeffs="-30" boundary="vacuum"/>
+  <surface id="7" type="y-plane" coeffs="30" boundary="vacuum"/>
+  <surface id="8" type="y-plane" coeffs="-30" boundary="vacuum"/>
+</geometry>"#;
+    let e = refused(g, None, None);
+    assert!(e.contains("csg.unsupported") && e.contains("tangent contact") && e.contains("deck surface 2"), "{e}");
+}
+
 /// The shielded pocket: a sphere (radius 66) cuts a thin 8 x 8 box that runs through it. The kernel
 /// refuses the cut result as invalid; that is `csg.kernel` and names the deck surface.
 #[test]

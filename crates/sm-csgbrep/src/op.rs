@@ -142,8 +142,8 @@ pub struct OpenmcOptions {
 /// elliptic cylinders, written as deck surfaces or as quadrics, are cut like planes and
 /// cylinders. Refused with `csg.unsupported`, naming the deck surface: ellipsoids, paraboloids,
 /// hyperboloids, elliptic tori and other non-classifiable quadrics, and a structured lattice
-/// `outer` (the reader refuses that). A cut the kernel reports as a typed limit (tangent contact,
-/// branching cut curves, a unite that would pinch) is `csg.unsupported` too. A cut it cannot do (concentric
+/// `outer` (the reader refuses that). A cut the kernel reports as one of its three typed limits (tangent contact,
+/// branching cut curves, a unite that would pinch) is `csg.unsupported` too; any other kernel message is `csg.kernel`. A cut it cannot do (concentric
 /// spheres, a cone apex at the centre of a piece face) is refused with `csg.kernel`; a flat model over `options.max_cells` is `csg.too_large`. The codes are catalogued in `ERRORS.md`. Gaps inside the bounds are dropped with an
 /// `import.gap` warning; overlaps fail (`csg.overlap`) unless `options.overlap` says otherwise.
 /// Diagnostics: `import.partition` (info: kernel cuts, calls, pieces, unions),

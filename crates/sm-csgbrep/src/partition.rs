@@ -208,11 +208,14 @@ struct Piece {
     signs: Signs,
 }
 
-/// A kernel refusal of `what`. The kernel's own typed limits (`Unsupported`, `TangentContact`;
-/// its ops report both as `Unsupported`) are `csg.unsupported`, the rest is `csg.kernel`.
+/// A kernel refusal of `what`. Only the kernel's user-remediable limits are `csg.unsupported`:
+/// tangent contact, the pinched result and branching cut curves. Every other kernel message
+/// (an internal defect or gap, even when the kernel types it `Unsupported`) is `csg.kernel`.
 pub(crate) fn kernel(what: &str, e: BooleanError) -> CsgbrepError {
     match e {
-        BooleanError::Unsupported(m) => CsgbrepError::Unsupported { line: None, what: format!("{what}: {m}") },
+        BooleanError::Unsupported(m) if m == sm_boolean::PINCHED_RESULT || m.starts_with("the cut curves branch") => {
+            CsgbrepError::Unsupported { line: None, what: format!("{what}: {m}") }
+        }
         BooleanError::TangentContact { .. } => CsgbrepError::Unsupported { line: None, what: format!("{what}: {e}") },
         e => CsgbrepError::Kernel(format!("{what}: {e}")),
     }
@@ -848,6 +851,18 @@ fn vertex_outside(topo: &dyn TopoHost, placed: &Placed, vol: EntityId, e: &Expr)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_allowlisted_kernel_limits_are_unsupported() {
+        let u = |m: &'static str| kernel("w", BooleanError::Unsupported(m));
+        assert!(matches!(u(sm_boolean::PINCHED_RESULT), CsgbrepError::Unsupported { .. }));
+        assert!(matches!(u("the cut curves branch at a vertex"), CsgbrepError::Unsupported { .. }));
+        for m in ["cannot find a point inside a fragment", "a cut edge has no curve", "curve not in store"] {
+            assert!(matches!(u(m), CsgbrepError::Kernel(_)), "{m}");
+        }
+        let t = BooleanError::TangentContact { entity: sm_core::EntityId::new(sm_core::EntityKind::TopoFace, 1).unwrap(), detail: "x" };
+        assert!(matches!(kernel("w", t), CsgbrepError::Unsupported { .. }));
+    }
     use sm_topo_api::{OpId, TopologyEdit, TopologyView};
 
     /// A unit-radius cylinder piece (z axis) and an array box on its -x side that reaches `depth`
