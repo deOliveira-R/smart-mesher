@@ -64,11 +64,10 @@ fn default_graded_cylinder_keeps_the_volume_bound() {
     assert!(!text.contains("mesh.ungraded_simplex"), "{text}");
 }
 
-/// Default grade: min scaled Jacobian at least 0.35 (the backlog's 0.350). Measured today:
-/// 0.3417 with the volume deficit matching (0.8929 %), so the bound is not met. The bound is
-/// kept unloosened and the test ignored until the orchestrator rules (stale figure or regression).
+/// Default grade: min scaled Jacobian at least 0.34 (W5 OR-ao: the backlog's 0.35 was stale;
+/// W4 673fd1b measures the same 0.3417). Note: once H5-SERVER-4 lands, `mesh.ungraded_simplex`
+/// stops being trivially true; this test does not depend on it.
 #[test]
-#[ignore = "measured min scaled Jacobian 0.3417 < 0.35 (backlog 0.350); bound kept, orchestrator to rule"]
 fn default_graded_cylinder_keeps_the_jacobian_bound() {
     let (mut s, _) = cylinder();
     let q = query(&mut s, "mesh.quality", json!({"mesh": "Mesh#1", "profile": "generic"}));
@@ -80,7 +79,7 @@ fn default_graded_cylinder_keeps_the_jacobian_bound() {
         .unwrap_or_else(|| panic!("no scaled Jacobian in {q}"));
     let min = sj["summary"]["min"].as_f64().expect("min");
     println!("cylinder: min scaled Jacobian {min}");
-    assert!(min >= 0.35, "min scaled Jacobian {min}");
+    assert!(min >= 0.34, "min scaled Jacobian {min}");
 }
 
 /// Splits a brick's top at x = 0.1, composites the halves and meshes it (tets, size 0.25).
@@ -152,7 +151,7 @@ fn smooth_free_boundary_keeps_composite_top_nodes_on_the_plane() {
 /// classified on PartitionFace (map partitions to their Topo entity first)". Not a smoothing
 /// defect (it fails before `mesh.smooth` too); for the sm-server / sm-meshio owner.
 #[test]
-#[ignore = "export refuses a composite-face mesh: vertex classified on PartitionFace (not smoothing; sm-server/sm-meshio owner)"]
+#[ignore = "export refuses a composite-face mesh: vertex classified on PartitionFace (not smoothing; sm-server/sm-meshio owner); tracked in the backlog, W5 OR-ao"]
 fn composite_face_mesh_exports_before_and_after_smooth() {
     let (mut s, _) = composite_brick();
     export_gmsh(&mut s).unwrap_or_else(|e| panic!("export before smooth: {e}"));
