@@ -61,3 +61,37 @@ fn every_fixture_imports_or_is_refused_typed() {
     println!("\n{}", report.join("\n"));
     assert!(problems.is_empty(), "{problems:#?}");
 }
+
+/// W5 INT-CODES: the `ex_*` decks (OpenMC examples, `ex_pwr_core` is `refused` in `errors_catalogue.rs`):
+/// `(fixture, code of the refusal)`; `None` imports. The 2-D decks need `options.bounds_z`, so they are
+/// `csg.unbounded` here (their bounded imports are in `bounds_reuse.rs`).
+const EX_ROWS: [(&str, Option<&str>); 8] = [
+    ("ex_pwr_assembly", Some("csg.unbounded")),
+    ("ex_pwr_pin_cell", Some("csg.unbounded")),
+    ("ex_random_ray_lattice", Some("csg.unbounded")),
+    ("ex_random_ray_pin_cell", Some("csg.unbounded")),
+    ("ex_random_ray_three_region_cube", None),
+    ("ex_random_ray_three_region_cube_with_detectors", Some("csg.unsupported")),
+    ("ex_slab_mg", Some("csg.unbounded")),
+    ("ex_sphere_with_shielded_pocket", Some("csg.kernel")),
+];
+
+#[test]
+fn the_ex_decks_import_or_are_refused_with_the_catalogued_code() {
+    let mut problems: Vec<String> = Vec::new();
+    for (name, code) in EX_ROWS {
+        let (g, m) = (fixture(name, "geometry.xml"), fixture(name, "materials.xml"));
+        match (Rig::new().import(&g, Some(&m)), code) {
+            (Ok(_), None) => {}
+            (Err(e), Some(code)) => {
+                let e = e.to_string();
+                if !e.contains(code) || !(e.contains("surface ") || e.contains("cell ")) {
+                    problems.push(format!("{name}: want {code} naming a surface or cell: {e}"));
+                }
+            }
+            (Ok(_), Some(code)) => problems.push(format!("{name}: imports now (was {code}); update EX_ROWS")),
+            (Err(e), None) => problems.push(format!("{name}: {e}")),
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}

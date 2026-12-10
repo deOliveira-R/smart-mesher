@@ -208,8 +208,14 @@ struct Piece {
     signs: Signs,
 }
 
+/// A kernel refusal of `what`. The kernel's own typed limits (`Unsupported`, `TangentContact`;
+/// its ops report both as `Unsupported`) are `csg.unsupported`, the rest is `csg.kernel`.
 pub(crate) fn kernel(what: &str, e: BooleanError) -> CsgbrepError {
-    CsgbrepError::Kernel(format!("{what}: {e}"))
+    match e {
+        BooleanError::Unsupported(m) => CsgbrepError::Unsupported { line: None, what: format!("{what}: {m}") },
+        BooleanError::TangentContact { .. } => CsgbrepError::Unsupported { line: None, what: format!("{what}: {e}") },
+        e => CsgbrepError::Kernel(format!("{what}: {e}")),
+    }
 }
 
 fn topo_err(e: impl core::fmt::Display) -> CsgbrepError {

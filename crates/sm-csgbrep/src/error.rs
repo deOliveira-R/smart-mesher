@@ -33,6 +33,9 @@ pub enum CsgbrepError {
     /// The geometry kernel refused a cut or a union.
     #[error("kernel: {0}")]
     Kernel(String),
+    /// The flat model has more cells than `options.max_cells` allows.
+    #[error("{0}")]
+    TooLarge(String),
 }
 
 impl From<CsgbrepError> for OpError {
@@ -47,6 +50,7 @@ impl From<CsgbrepError> for OpError {
                 OpError::Failed(format!("csg.overlap: cells {a} and {b} overlap in a piece of volume {volume:e}"))
             }
             CsgbrepError::Kernel(m) => OpError::Failed(format!("csg.kernel: {m}")),
+            CsgbrepError::TooLarge(m) => OpError::Invalid(format!("csg.too_large: {m}")),
         }
     }
 }
