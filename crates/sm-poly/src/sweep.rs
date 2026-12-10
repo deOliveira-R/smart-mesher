@@ -120,6 +120,14 @@ fn unit(w: [f64; 3], index: usize) -> Result<[f64; 3], SweepError> {
     Ok([w[0] / len, w[1] / len, w[2] / len])
 }
 
+/// The directions of `directions` normalised to unit length, exactly as the sweep does.
+///
+/// # Errors
+/// [`SweepError::BadDirection`] for a zero or non-finite entry.
+pub fn unit_directions(directions: &[[f64; 3]]) -> Result<Vec<[f64; 3]>, SweepError> {
+    directions.iter().enumerate().map(|(i, w)| unit(*w, i)).collect()
+}
+
 fn check_mesh(mesh: &dyn MeshRead, tol: f64) -> Result<(), SweepError> {
     if mesh.dim() != MeshDim::Three {
         return Err(SweepError::NotThreeD);

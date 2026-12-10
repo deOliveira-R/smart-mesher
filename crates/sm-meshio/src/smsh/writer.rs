@@ -33,6 +33,7 @@ pub struct SmshWriter<'a> {
     level_maps: Vec<&'a LevelMap>,
     extrusions: Vec<&'a ExtrusionMap>,
     element_types: Vec<(String, String)>,
+    sweep: Option<SweepDirectionsInfo>,
     hashes: bool,
 }
 
@@ -46,6 +47,7 @@ impl<'a> SmshWriter<'a> {
             level_maps: Vec::new(),
             extrusions: Vec::new(),
             element_types: Vec::new(),
+            sweep: None,
             hashes: true,
         }
     }
@@ -83,6 +85,17 @@ impl<'a> SmshWriter<'a> {
     /// [`MeshioError::Unsupported`] (unknown spelling, including `NFACED` / `NSIDED`).
     pub fn element_type(mut self, set: impl Into<String>, element_type: impl Into<String>) -> Self {
         self.element_types.push((set.into(), element_type.into()));
+        self
+    }
+
+    /// Record the directions behind the `sweep.*.<k>` cell tags (format 1.2): `directions[k]` is
+    /// direction `k`, `quadrature` the name of the quadrature that supplied them, if any. The
+    /// header field is written, and the file marked 1.2, only when this is called. Checked when
+    /// writing ([`MeshioError::Inconsistent`]): the mesh must carry `sweep.level.<k>` cell tags
+    /// for exactly `k` in `0..directions.len()`, and every direction must be finite with unit
+    /// length to 1e-9.
+    pub fn sweep_directions(mut self, directions: Vec<[f64; 3]>, quadrature: Option<String>) -> Self {
+        self.sweep = Some(SweepDirectionsInfo { directions, quadrature });
         self
     }
 
@@ -435,9 +448,10 @@ impl<'a> SmshWriter<'a> {
             });
         }
 
+        let sweep_directions = self.check_sweep()?;
         let header = Header {
             format: "smsh".into(),
-            version: Version { major: VERSION_MAJOR, minor: VERSION_MINOR },
+            version: Version { major: VERSION_MAJOR, minor: if sweep_directions.is_some() { VERSION_MINOR_SWEEP } else { VERSION_MINOR } },
             endian: "little".into(),
             producer: concat!("sm-meshio ", env!("CARGO_PKG_VERSION")).into(),
             mesh: MeshInfo {
@@ -468,8 +482,39 @@ impl<'a> SmshWriter<'a> {
             decks: self.decks.clone(),
             provenance: self.provenance.clone(),
             element_types,
+            sweep_directions,
         };
         Ok((header, b))
+    }
+
+    /// Validate the declared sweep directions against the mesh's `sweep.level.<k>` cell tags.
+    fn check_sweep(&self) -> Result<Option<SweepDirectionsInfo>> {
+        let Some(sw) = &self.sweep else { return Ok(None) };
+        let bad = |s: String| MeshioError::Inconsistent(s);
+        let mut ks: Vec<usize> = self
+            .mesh
+            .tags()
+            .iter()
+            .filter(|t| t.target == MeshEntityKind::Cell)
+            .filter_map(|t| t.name.strip_prefix("sweep.level.")?.parse::<usize>().ok())
+            .collect();
+        ks.sort_unstable();
+        if ks.is_empty() {
+            return Err(bad("sweep directions given but the mesh has no `sweep.level.<k>` cell tags".into()));
+        }
+        if !ks.iter().copied().eq(0..sw.directions.len()) {
+            return Err(bad(format!(
+                "{} sweep directions given but the mesh has `sweep.level.<k>` tags for k = {ks:?}",
+                sw.directions.len()
+            )));
+        }
+        for (k, d) in sw.directions.iter().enumerate() {
+            let n = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            if !n.is_finite() || (n - 1.0).abs() > 1e-9 {
+                return Err(bad(format!("sweep direction {k} is not a unit vector (length {n:?})")));
+            }
+        }
+        Ok(Some(sw.clone()))
     }
 
     /// Validate the declared element types against the mesh and return the header rows,

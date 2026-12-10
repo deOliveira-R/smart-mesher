@@ -1,4 +1,4 @@
-# `.smsh` container format, version 1.1
+# `.smsh` container format, version 1.2
 
 Native mesh format of smart-mesh. One file holds one mesh in the face-first model of
 `sm-mesh-api` (docs/design/ir.md sections 2 and 6), with classification, sets, tags, optional
@@ -7,7 +7,8 @@ high-order data, hierarchy maps, deck-transformation metadata and provenance.
 Design goals: memory-mappable with zero copies, a reader in about 100 lines of any language
 (`readers/smsh.py` is one), no dependency on HDF5, and bit-exact round trips.
 
-Status: **v1.1** (v1.0 files are still read). Compatibility rule: readers reject a different **major**; a **minor** bump only
+Status: **v1.2** (v1.0 and v1.1 files are still read; a writer emits 1.1 unless the file carries
+`sweep_directions`, 1.2 only then, so every file without them keeps its bytes). Compatibility rule: readers reject a different **major**; a **minor** bump only
 adds optional header fields and arrays, so a v1.0 reader reads any v1.x file and ignores what it
 does not know. Writers write exactly the arrays below; readers must look arrays up by name.
 
@@ -56,7 +57,7 @@ below, so output is byte-reproducible; readers must not depend on order.
 | field | type | meaning |
 |---|---|---|
 | `format` | string | always `"smsh"` |
-| `version` | `{major, minor}` | `{1, 1}` (written); readers accept `{1, 0}` and `{1, 1}` |
+| `version` | `{major, minor}` | `{1, 1}` (written), `{1, 2}` when `sweep_directions` is present; readers accept `{1, 0}`, `{1, 1}` and `{1, 2}` |
 | `endian` | string | always `"little"` |
 | `producer` | string | writer id, informational (`"sm-meshio 0.0.0"`) |
 | `mesh` | object | identity, counts, hashes (below) |
@@ -69,6 +70,7 @@ below, so output is byte-reproducible; readers must not depend on order.
 | `decks` | list | deck transformations from the model |
 | `provenance` | object or null | `{timeline_hash}` |
 | `element_types` | list | 1.1: element type declared per cell set (2.9); absent in 1.0 files, always written (possibly `[]`) in 1.1 |
+| `sweep_directions` | object | 1.2, optional: the directions behind the `sweep.*.<k>` cell tags (2.12); written only with the tags present, absent in 1.0 and 1.1 files |
 
 Entity ids appear in text form `Kind#serial` (for example `Mesh#1`, `MeshSet#4`) in the header and
 as raw `u64` (`kind << 56 | serial`) in arrays. Hashes (64-bit) appear as 16 lowercase hex digits,
@@ -213,6 +215,17 @@ volume without a tag in a requested part has no such part in its name (`region/w
 Block names must not contain `@`, `/`, `[`, `]` or `,`. The same names, with the indices as integer
 tags, are the regions of the `.smrt` image.
 
+### 2.12 `sweep_directions` (1.2, optional)
+
+`{directions, quadrature}`. Present only when the mesh carries the cell tags `sweep.level.<k>`,
+`sweep.scc.<k>` and `sweep.sccid.<k>` of op `mesh.sweep_order` and the writer was given the
+directions. `directions[k]` is the unit vector `[x, y, z]` of direction `k` (JSON numbers, the
+shortest decimal that parses back to the same f64, so a round trip is bit-exact); `k` runs over
+`0..len` and equals the `<k>` of the tags. `quadrature` (optional string, for example
+`"level_symmetric_4"`) names the quadrature that supplied the directions when one was used; its
+table order is the order of `directions`. The writer refuses directions whose count differs from
+the tag set, or that are not unit vectors to 1e-9.
+
 ## 3. Arrays
 
 Notation: `nv, np, nf, nc, ne` as in 2.1. "CSR" = an offsets array of `rows + 1` `u64` starting
@@ -296,6 +309,9 @@ are tested). Coordinates are stored as exact IEEE bit patterns.
 
 * Add an optional array or header field: minor bump (1.1 added `element_types` and `mesh.stats`;
   a 1.0 reader ignores both).
+* 1.2 added the optional `sweep_directions` (a 1.1 reader ignores it, as it ignores any unknown
+  field). It is the only field whose presence changes the version: a writer writes minor 1 for
+  every file without it, so no existing file changes by a byte.
 * Change the meaning of an existing array, an enum code, or the layout: major bump.
 * Unknown `cell_shape` / `face_kind` codes: a reader that needs them must refuse the file;
   new codes only appear with a minor bump when the mesh API grows a shape.

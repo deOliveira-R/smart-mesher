@@ -9,7 +9,7 @@ use sm_mesh_api::{MeshDim, MeshRead, SerialAlloc};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
 use std::fmt::Write as _;
 
-use crate::sweep::{GRAZE_TOL_DEFAULT, SweepError, level_symmetric, sweep_tagged_mesh};
+use crate::sweep::{GRAZE_TOL_DEFAULT, SweepError, level_symmetric, sweep_tagged_mesh, unit_directions};
 
 /// The quadrature family of [`Quadrature`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -29,6 +29,17 @@ pub struct Quadrature {
     pub order: u32,
 }
 
+/// The directions behind the `sweep.*.<k>` tags of one `mesh.sweep_order` call: `directions[k]` is
+/// the unit vector of direction `k`. This is what `SmshWriter::sweep_directions` (format 1.2,
+/// `sweep_directions` header field) takes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SweepDirectionTable {
+    /// Unit vector of direction `k`, bit-equal to `DirectionSweep::direction` of the op's result.
+    pub directions: Vec<[f64; 3]>,
+    /// The quadrature name (`level_symmetric_<order>`) when the directions came from one.
+    pub quadrature: Option<String>,
+}
+
 /// `mesh.sweep_order`: per-direction sweep levels and cycle data as cell tags on a copy of a mesh.
 ///
 /// For each direction `w` (normalised), cell A is upwind of B when the unit normal of their
@@ -42,9 +53,9 @@ pub struct Quadrature {
 ///
 /// **`k` is the position in `directions`**, or in the table order of the quadrature (octants
 /// `(+,+,+)`, `(-,+,+)`, `(+,-,+)`, `(-,-,+)`, `(+,+,-)`, `(-,+,-)`, `(+,-,-)`, `(-,-,-)`; see
-/// `level_symmetric`). The `.smsh` file carries the tags only, not the directions, so keep the
-/// list with the file; the op's info note `sweep.directions` lists every direction and its
-/// statistics.
+/// `level_symmetric`). [`SweepOrder::direction_table`] gives the directions for the `.smsh`
+/// export (`SmshWriter::sweep_directions`, header field `sweep_directions`, format 1.2); the op's
+/// info note `sweep.directions` lists every direction and its statistics.
 ///
 /// Exactly one of `directions` and `quadrature` is given. The result is a NEW mesh entry (a copy
 /// with the tags added; geometry cache not carried; `sweep.*` tags of the source are replaced),
@@ -70,6 +81,30 @@ pub struct SweepOrder {
     /// Grazing tolerance on `w . n` (default 1e-12; in `[0, 1)`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub graze_tol: Option<f64>,
+}
+
+impl SweepOrder {
+    /// The unit directions the op sweeps, in tag order `k`, plus the quadrature name when one was
+    /// given. Pure in the parameters (no mesh needed), so an exporter can call it for the op that
+    /// produced a mesh and pass the result to `SmshWriter::sweep_directions`.
+    ///
+    /// # Errors
+    /// [`OpError::Invalid`] for both or neither of `directions` and `quadrature`, a bad quadrature
+    /// order, or a zero or non-finite direction.
+    pub fn direction_table(&self) -> Result<SweepDirectionTable, OpError> {
+        let (raw, quadrature): (Vec<[f64; 3]>, Option<String>) = match (&self.directions, &self.quadrature) {
+            (Some(_), Some(_)) => return Err(OpError::Invalid("give either `directions` or `quadrature`, not both".into())),
+            (None, None) => return Err(OpError::Invalid("give `directions` or `quadrature`".into())),
+            (Some(d), None) => (d.clone(), None),
+            (None, Some(q)) => {
+                let pts = match q.kind {
+                    QuadKind::LevelSymmetric => level_symmetric(q.order).map_err(invalid)?,
+                };
+                (pts.iter().map(|p| p.direction).collect(), Some(format!("level_symmetric_{}", q.order)))
+            }
+        };
+        Ok(SweepDirectionTable { directions: unit_directions(&raw).map_err(invalid)?, quadrature })
+    }
 }
 
 const OUTPUTS: &[OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::One, "the mesh copy with the sweep tags")];
