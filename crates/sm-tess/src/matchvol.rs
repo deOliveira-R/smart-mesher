@@ -120,7 +120,9 @@ enum Kind {
 /// circle edges changes its volume too). Volumes with a curved face flagged `boundary_only` and
 /// volumes without a curved face are skipped and reported, as are volumes of an unsupported
 /// shape (nested shells, mixed or differing curved faces, a face missing from the mesh); the
-/// rest of the request is still matched. An empty `volumes` is
+/// rest of the request is still matched. A skipped volume is never scaled itself, but it can
+/// still change: vertices it shares with a matched volume (e.g. on a common face or circle
+/// edge) move with that volume, and its enclosed volume is neither checked nor reported. An empty `volumes` is
 /// [`TessError::NoVolumes`].
 ///
 /// Triangle orientation is taken from each volume's face uses, so a face shared by two volumes

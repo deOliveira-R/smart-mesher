@@ -36,6 +36,7 @@
 //! of cylinder and sphere volumes so the enclosed volume of the `f32` mesh equals the analytic
 //! volume. Off by default; existing output is unchanged. The vertices then sit a fraction
 //! `~ sag / r` outside the true surface: this is display grade, not a bound on `chord_tol`.
+//! Skipped volumes are not scaled, but nodes they share with matched volumes still move.
 //!
 //! # Limits
 //!
