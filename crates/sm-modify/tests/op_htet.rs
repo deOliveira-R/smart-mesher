@@ -320,20 +320,14 @@ fn closure_gives_a_polyhedron_and_whole_refuses_with_the_cell() {
     assert!((volume(m) - 2.0).abs() < 1e-14);
     let rep = report(&run, "mesh.htet", "htet.report");
     assert_eq!(rep["polyhedra"], 1);
-    // `mesh.to_poly` takes mixed meshes since W4-POLY-MIXED (the NotTet refusal of the draft is gone). Its
-    // stitch of this closure result currently fails validation of its own output (reported to the
-    // orchestrator, see the task notes), so only the all-tet route is pinned (the brick test above).
+    // `mesh.to_poly` of a closure result is pinned on the brick (`to_poly_of_a_closure_result_...`).
 }
 
-/// KNOWN LIMIT (reported to the orchestrator): a closure result on a meshed brick (the left half cut to
-/// tets, the right half kept as hexes that became polyhedra with the cut faces) is not accepted by
-/// `mesh.to_poly` (mixed meshes since W4-POLY-MIXED): the stitched output fails its own validation with
-/// two `class.dim_order` violations per cut diagonal (2 on the 2x1x1 block, 8 on the brick, which has 4
-/// transition quads), so the cut diagonal inside a planar transition quad is the suspect. The all-tet
-/// result goes through (`htet_of_a_meshed_brick_is_all_tets_conformal_linked_and_dualizes`). This test
-/// pins today's refusal: when sm-poly handles it, it fails here and should assert volume 8 instead.
+/// A closure result on a meshed brick (the left half cut to tets, the right half kept as hexes that became
+/// polyhedra with the cut faces) goes through `mesh.to_poly` (mixed meshes): the stitched output validates,
+/// keeps the volume, and has one cell per input cell. Before W5-TR-HTET this failed with `class.dim_order`.
 #[test]
-fn known_limit_to_poly_of_a_closure_result_fails_its_own_validation() {
+fn to_poly_of_a_closure_result_validates_and_keeps_the_volume() {
     let mut s = server();
     script(&mut s, BRICK);
     let x0 = {
@@ -344,10 +338,16 @@ fn known_limit_to_poly_of_a_closure_result_fails_its_own_validation() {
     apply(&mut s, "mesh.htet", json!({"mesh": "Mesh#1", "cell_set": "half"})).expect("closure");
     let m = mesh(&s, 2);
     assert!(validate(m).is_empty(), "the closure result itself validates");
-    let h = hash(&s);
-    let e = apply(&mut s, "mesh.to_poly", json!({"mesh": "Mesh#2"})).expect_err("known limit");
-    assert!(e.contains("8 violation(s)") && e.contains("class.dim_order"), "{e}");
-    assert_eq!(hash(&s), h, "atomic");
+    let kept = (0..m.cell_count()).filter(|&c| m.cell_shape(CellIx::new(c)) != CellShape::Tet).count();
+    let vol = volume(m);
+    assert!((vol - 8.0).abs() < 1e-12, "closure volume {vol}");
+    apply(&mut s, "mesh.to_poly", json!({"mesh": "Mesh#2"})).expect("to_poly of the closure result");
+    let p = mesh(&s, 3);
+    assert!(validate(p).is_empty(), "{:?}", validate(p));
+    assert!((volume(p) - 8.0).abs() < 1e-12, "poly volume {}", volume(p));
+    // One dual cell per vertex of the tet region (layers x = 0 and 1 of the 3x3x3 vertex grid) plus the kept cells.
+    assert_eq!(kept, 4, "the kept right half: 2x2 hexes");
+    assert_eq!(p.cell_count(), 2 * 9 + kept);
 }
 
 #[test]
