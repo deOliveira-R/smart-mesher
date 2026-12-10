@@ -38,9 +38,10 @@ pub struct OgridParams {
     /// disk (default: the loop's first node). Ignored on annuli, whose corners are the square's.
     pub phase: Option<f64>,
     /// `true` relaxes the interior nodes of a circle-in-square annulus for orthogonality (opt-in,
-    /// default `false`; ignored on disks and rings). It keeps the boundary nodes and the cell
-    /// count of the plain annulus and lowers the largest face non-orthogonality (44.6 to 22
-    /// degrees on the four-region OpenMC pin deck).
+    /// default `false`). It keeps the boundary nodes and the cell count of the plain annulus and
+    /// lowers the largest face non-orthogonality on the four-region OpenMC pin deck from 44.6 to
+    /// 26.07 degrees (the water annulus alone reaches 21 to 24). Silently ignored (no error) on
+    /// disks, rings and polar mode, which have no circle-in-square annulus.
     pub orth: Option<bool>,
 }
 

@@ -67,7 +67,7 @@ def test_align_seams_is_opt_in_and_matches_the_cli() -> None:
     s = sm.Session.memory()
     aligned = s.import_openmc(PIN / "geometry.xml", PIN / "materials.xml", align_seams=True)
     assert aligned.state != default.state
-    # Passing the default explicitly keeps the default hash (the option is omitted when unset).
+    # Passing None (the unset default) keeps the default hash (the option is omitted when unset).
     assert sm.Session.memory().import_openmc(PIN / "geometry.xml", PIN / "materials.xml", align_seams=None).state == default.state
     cli = _cli("import-openmc", str(PIN / "geometry.xml"), "--materials", str(PIN / "materials.xml"), "--align-seams")
     assert cli.returncode == 0, cli.stderr
