@@ -49,7 +49,8 @@ pub struct Quadrature {
 /// Exactly one of `directions` and `quadrature` is given. The result is a NEW mesh entry (a copy
 /// with the tags added; geometry cache not carried; `sweep.*` tags of the source are replaced),
 /// the source stays and is recorded as its predecessor (`source -> [source, new]`). A non-3D
-/// mesh, a high-order mesh and bad parameters fail with `OpError::Invalid`; the state is
+/// mesh, a high-order mesh, a mesh with non-conformal faces or inactive (refined-parent) cells,
+/// and bad parameters fail with `OpError::Invalid`; the state is
 /// unchanged.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -57,10 +58,13 @@ pub struct SweepOrder {
     /// The mesh to tag (any 3D mesh with planar-enough faces; polyhedral or hex).
     #[schemars(extend("x-entity-kind" = ["Mesh"]))]
     pub mesh: EntityId,
-    /// Explicit directions (nonzero, any length; normalised). Not with `quadrature`.
+    /// Explicit directions (nonzero, any length; normalised). Not with `quadrature`. The tag
+    /// index `k` of `sweep.*.<k>` is the position in this list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directions: Option<Vec<[f64; 3]>>,
-    /// A standard quadrature instead of `directions`.
+    /// A standard quadrature instead of `directions`. The tag index `k` is the position in its
+    /// table order (octants `(+,+,+)`, `(-,+,+)`, `(+,-,+)`, `(-,-,+)`, `(+,+,-)`, `(-,+,-)`,
+    /// `(+,-,-)`, `(-,-,-)`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quadrature: Option<Quadrature>,
     /// Grazing tolerance on `w . n` (default 1e-12; in `[0, 1)`).

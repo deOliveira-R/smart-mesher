@@ -42,6 +42,13 @@ pub enum SweepError {
     /// The mesh has high-order cells or curved faces, which the straight-face normals ignore.
     #[error("sweep order does not support high-order cells or curved faces")]
     HighOrder,
+    /// A face is non-conformal (hanging nodes): its far side is not a cell neighbour, so the
+    /// dependency graph would miss that coupling.
+    #[error("face {0} is non-conformal; sweep order needs a conformal mesh")]
+    NonConformal(u32),
+    /// A cell is an inactive refined parent, whose faces would carry dependencies through it.
+    #[error("cell {0} is inactive (a refined parent); sweep the leaf mesh")]
+    Inactive(u32),
     /// A direction is zero or not finite.
     #[error("direction {index} is zero or not finite")]
     BadDirection {
@@ -120,6 +127,12 @@ fn check_mesh(mesh: &dyn MeshRead, tol: f64) -> Result<(), SweepError> {
     if !(0.0..1.0).contains(&tol) {
         return Err(SweepError::BadTolerance(tol));
     }
+    if let Some(c) = (0..mesh.cell_count()).find(|&c| !mesh.cell_active(CellIx::new(c))) {
+        return Err(SweepError::Inactive(c as u32));
+    }
+    if let Some(f) = (0..mesh.face_count()).find(|&f| mesh.face_kind(FaceIx::new(f)) == FaceKind::NonConformal) {
+        return Err(SweepError::NonConformal(f as u32));
+    }
     Ok(())
 }
 
@@ -127,7 +140,8 @@ fn check_mesh(mesh: &dyn MeshRead, tol: f64) -> Result<(), SweepError> {
 /// without duplicates. The edge set for `-w` is exactly the reversed set of `w`.
 ///
 /// # Errors
-/// [`SweepError`] for a bad direction, tolerance or mesh dimension.
+/// [`SweepError`] for a bad direction, tolerance, mesh dimension, a non-conformal face or an
+/// inactive cell.
 pub fn dependencies(mesh: &dyn MeshRead, w: [f64; 3], graze_tol: f64) -> Result<Vec<[u32; 2]>, SweepError> {
     check_mesh(mesh, graze_tol)?;
     let w = unit(w, 0)?;
@@ -274,8 +288,8 @@ fn sweep_one(n: usize, faces: &[FaceRow], w: [f64; 3], tol: f64) -> DirectionSwe
 /// ([`GRAZE_TOL_DEFAULT`] is 1e-12).
 ///
 /// # Errors
-/// [`SweepError`] for a non-3D mesh, no direction, a zero or non-finite direction, or a bad
-/// tolerance.
+/// [`SweepError`] for a non-3D mesh, a non-conformal face, an inactive (refined-parent) cell, no
+/// direction, a zero or non-finite direction, or a bad tolerance.
 pub fn sweep_order(mesh: &dyn MeshRead, directions: &[[f64; 3]], graze_tol: f64) -> Result<Vec<DirectionSweep>, SweepError> {
     check_mesh(mesh, graze_tol)?;
     if directions.is_empty() {
