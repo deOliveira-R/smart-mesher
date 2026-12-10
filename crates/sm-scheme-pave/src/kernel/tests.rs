@@ -856,4 +856,24 @@ fn a_size_finer_than_the_boundary_falls_back_to_what_the_boundary_allows() {
     assert!(m.quads.len() > 48, "{} quads", m.quads.len());
 }
 
+/// The 13 x 13 grid-spacer plate (4 nodes on the outer loop, nine 4-node diamond holes): a
+/// size the dissection placements cannot follow is retried without it and the scale reported,
+/// instead of the refusal of the asked size.
+#[test]
+fn a_dissection_refused_with_a_size_is_retried_without_it() {
+    let mut loops = vec![vec![[0.0, 0.0], [13.0, 0.0], [13.0, 13.0], [0.0, 13.0]]];
+    for i in 0..3 {
+        for j in 0..3 {
+            let (cx, cy) = (3.5 + 3.0 * i as f64, 3.5 + 3.0 * j as f64);
+            loops.push(vec![[cx + 0.6, cy], [cx, cy - 0.6], [cx - 0.6, cy], [cx, cy + 0.6]]);
+        }
+    }
+    let o = PaveOptions::default();
+    let plain = pave_region(&loops, &id_metric, None, &o).expect("no size");
+    let one = |_: [f64; 2]| 1.0;
+    let sized = pave_region(&loops, &id_metric, Some(&one), &o).expect("size 1.0 must retry without the size");
+    assert!(sized.size_scale.is_finite() && sized.size_scale > 0.0, "scale {}", sized.size_scale);
+    assert_eq!(sized.quads, plain.quads, "the retry is the sizeless mesh");
+}
+
 mod w3b;
