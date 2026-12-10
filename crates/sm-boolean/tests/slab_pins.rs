@@ -1,9 +1,11 @@
 //! W5-BOOL-SLAB-TESTS: regression tests for the slab over the hexagon ring (INT-ARRANGE-LOOPS),
 //! with and without a pin cylinder in each hexagon, imprinted in one pass and pairwise.
 //!
-//! The tests that pass pin what works. The `#[ignore]` tests are analytic repros of a kernel
-//! defect found while writing these (an annulus and its pin imprinted together lose the pin
-//! circle); un-ignore them when it is fixed.
+//! The tests that pass pin what works. The `#[ignore]` test is an analytic repro of a kernel
+//! defect: imprinting the slab and all annuli and pins in ONE pass returns Ok but silently wrong
+//! (no slab face is an interface face, the slab shares no face with any ring body, and there are
+//! no pin circles); un-ignore it when fixed. Pairwise with pins works for half = 6 and is
+//! refused (`Unsupported`) for half = 3.
 //!
 //! Contact plane z = 1. Each hexagon (flat-to-flat 2) has area 2 sqrt(3); a pin of radius 0.5
 //! cuts a disc of area pi/4 out of it (the pin is its own body, the hexagon keeps the annulus).
@@ -235,7 +237,7 @@ fn pairwise_slab_with_edges_on_the_hull_is_refused_not_wrong() {
 }
 
 #[test]
-#[ignore = "kernel: an annulus and its pin imprinted on one face lose the pin circle (slab face keeps the full hexagon)"]
+#[ignore = "kernel: one-pass imprint of slab + annuli + pins returns Ok but silently wrong: the slab's contact faces are the 7 hexagons plus the remainder, none is an interface face, no pin circles"]
 fn one_pass_slab_over_hexagons_with_pins() {
     for (half, above) in CASES {
         one_pass(half, above, Ring::Both);
@@ -243,10 +245,18 @@ fn one_pass_slab_over_hexagons_with_pins() {
 }
 
 #[test]
-#[ignore = "kernel: same defect as one_pass_slab_over_hexagons_with_pins, pairwise"]
 fn pairwise_slab_over_hexagons_with_pins() {
-    for (half, above) in CASES {
-        pairwise(half, above, Ring::Both).expect("pairwise");
+    // 14 interface faces: 7 (hexagon - disc) and 7 discs, tiling the contact plane exactly.
+    for above in [true, false] {
+        pairwise(6.0, above, Ring::Both).expect("pairwise annuli and pins");
+    }
+}
+
+#[test]
+fn pairwise_pinned_slab_with_edges_on_the_hull_is_refused_not_wrong() {
+    for above in [true, false] {
+        let e = pairwise(3.0, above, Ring::Both).expect_err("pairwise pinned, hull edges");
+        assert!(matches!(e, BooleanError::Unsupported(_)), "{e}");
     }
 }
 
