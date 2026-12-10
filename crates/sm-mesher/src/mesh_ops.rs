@@ -10,7 +10,7 @@ use sm_mesh_api::{MeshEntityKind, MeshRead, SerialAlloc};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
 use sm_poly::{DualPoints, PolyOptions, TopologyResolver};
 use sm_scheme_api::{
-    Driver, DriverOptions, FailureKind, MeshInput, MeshIntent, Params, Plan, SchemeError, SizeField, SizingSpec, WholeFaces,
+    Attempt, Driver, DriverOptions, FailureKind, MeshInput, MeshIntent, Params, Plan, SchemeError, SizeField, SizingSpec, WholeFaces,
 };
 use sm_topo_api::{Dim, TopologyView};
 
@@ -163,13 +163,25 @@ pub(crate) const NON_MANIFOLD_CODE: &str = "mesh.non_manifold_surface";
 const NON_MANIFOLD_TEXT: &str = "surface is non-manifold";
 
 /// The tet scheme's typed `Geometry` refusal of a non-manifold shell, whether it ended the run
-/// itself or was passed over on the way to `NoApplicableScheme`. Its message names the face.
+/// itself or was passed over on the way to `NoApplicableScheme` / `ReplanLimit`. Its message
+/// names the face. Attempts are matched by scheme and text, not kind: the driver replans after a
+/// fallback-allowing `Geometry` failure and the planner then records the scheme as `Rejected`
+/// with the original message embedded.
 fn non_manifold_reason(e: &SchemeError) -> Option<&str> {
+    fn find(tried: &[Attempt]) -> Option<&str> {
+        tried
+            .iter()
+            .find(|a| {
+                a.scheme.as_str() == "tetmesh"
+                    && matches!(a.kind, FailureKind::Geometry | FailureKind::Rejected)
+                    && a.message.contains(NON_MANIFOLD_TEXT)
+            })
+            .map(|a| a.message.as_str())
+    }
     match e {
         SchemeError::Generate(g) if g.kind == FailureKind::Geometry && g.reason.contains(NON_MANIFOLD_TEXT) => Some(&g.reason),
-        SchemeError::NoApplicableScheme { tried, .. } => {
-            tried.iter().find(|a| a.kind == FailureKind::Geometry && a.message.contains(NON_MANIFOLD_TEXT)).map(|a| a.message.as_str())
-        }
+        SchemeError::NoApplicableScheme { tried, .. } => find(tried),
+        SchemeError::ReplanLimit { attempts } => find(attempts),
         _ => None,
     }
 }
@@ -693,6 +705,9 @@ fn retire_mesh_bulk(ctx: &mut ApplyCtx<'_>, mesh: EntityId) -> Result<(), OpErro
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod non_manifold_tests;
 
 #[cfg(test)]
 mod tests {
