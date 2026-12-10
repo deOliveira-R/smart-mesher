@@ -5,8 +5,8 @@
 // the fuel of every pin cut by `model.subdivide_pin` into 3 equal-area rings x 4 sectors (117
 // regions after the split), meshed with `hex_only` (ogrid where it applies, sweep in z), every
 // circle n = 16, then `mesh.preserve_volume` (VOLFIT) on every cylinder face so each fuel region
-// holds pi r^2 h / 12 exactly. The `regions: {split: [...]}` export option is not a script
-// argument: tests/milestone_w4_regions.rs exports this session with it.
+// holds pi r^2 h / 12 exactly. The region split is requested at export, either by the script
+// (`session.export(..., options: {regions: {split: [...]}})`, H5-LANG) or by the test.
 //
 // The fuel cylinder and its tool are rotated by one radian and the sectors start there: the
 // cutting cylinders' seam follows angle0, but the body's own circle seam stays at azimuth 0

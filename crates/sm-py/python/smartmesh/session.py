@@ -461,6 +461,7 @@ class Session:
         overlap: Literal["error", "first_wins", "report"] | None = None,
         max_cells: int | None = None,
         reuse_lattices: bool | None = None,
+        align_seams: bool | None = None,
         bounds: Sequence[float] | None = None,
         material_names: Mapping[int, str] | None = None,
     ) -> ApplyResult:
@@ -469,6 +470,8 @@ class Session:
         The deck becomes B-rep volumes in one history node. The result's `diagnostics` carry
         `import.gap`, `import.overlap` and `import.partition`; an overlap raises
         `ApplicationError` (`csg.overlap`) unless `overlap` is `"report"` or `"first_wins"`.
+        `align_seams=True` cuts cylinders with the seam unturned, so a pin deck meshes all-hex
+        (changes the imported topology and hash of cylinder decks; off by default).
         """
         params: dict[str, Any] = {"geometry": {"sha256": self.stage_file(geometry).sha256}}
         if materials is not None:
@@ -480,6 +483,8 @@ class Session:
             opts["max_cells"] = max_cells
         if reuse_lattices is not None:
             opts["reuse_lattices"] = reuse_lattices
+        if align_seams is not None:
+            opts["align_seams"] = align_seams
         if bounds is not None:
             opts["bounds"] = [float(b) for b in bounds]
         if material_names is not None:

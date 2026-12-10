@@ -285,6 +285,10 @@ pub enum Command {
         /// Cut every lattice element instead of copying one prototype per universe.
         #[arg(long)]
         no_reuse_lattices: bool,
+        /// Cut cylinders with the seam unturned so a pin deck meshes all-hex (changes the imported
+        /// topology and hash of cylinder decks; off by default).
+        #[arg(long)]
+        align_seams: bool,
     },
     /// Store a file (e.g. a STEP file) in the project's input store and print `{sha256, bytes}`.
     ///
