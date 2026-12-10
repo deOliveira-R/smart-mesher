@@ -134,3 +134,50 @@ fn a_mesh_without_sweep_tags_exports_unchanged() {
     assert!(f.header().sweep_directions.is_none());
     assert_eq!(f.header().version.minor, 1);
 }
+
+fn export_result(s: &mut Server, id: u64) -> ExportResult {
+    let r = Request::Export {
+        path: None,
+        format: Some(ExportFormat::Smsh),
+        mesh: Some(mesh(id)),
+        provenance: false,
+        inline: true,
+        options: None,
+        split_small_determinant: None,
+        empty_patches: vec![],
+        wedge_patches: vec![],
+        split_warped_faces: false,
+        source: ExportSource::Mesh,
+    };
+    serde_json::from_value(s.call(r).expect("export")).expect("ExportResult")
+}
+
+fn decode(r: &ExportResult) -> Vec<u8> {
+    base64::engine::general_purpose::STANDARD.decode(r.base64.as_deref().expect("inline")).expect("b64")
+}
+
+/// Inherited sweep tags (`mesh.htet` copy of the swept mesh) followed by a second sweep on the
+/// swept mesh: the later call did not make the copy, so no table is claimed and a note says so.
+#[test]
+fn inherited_tags_with_a_later_sweep_on_the_parent_export_without_directions() {
+    let mut s = server();
+    sweep(&mut s, json!({"mesh": "Mesh#1", "directions": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]}));
+    s.call(Request::Apply { op: "mesh.htet".into(), params: json!({"mesh": "Mesh#2"}), version: None }).expect("to_poly");
+    sweep(&mut s, json!({"mesh": "Mesh#2", "directions": [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]}));
+    let r = export_result(&mut s, 3);
+    let bytes = decode(&r);
+    let f = SmshFile::parse(&bytes).unwrap();
+    assert!(f.header().sweep_directions.is_none());
+    assert_eq!(f.header().version.minor, 1);
+    assert!(r.notes.iter().any(|n| n.code == "export.sweep_directions_unknown" && n.is_warning()), "{:?}", r.notes);
+}
+
+/// The single candidate that made the mesh still exports its table, with no note.
+#[test]
+fn a_single_candidate_that_made_the_mesh_still_exports_its_table() {
+    let mut s = server();
+    sweep(&mut s, json!({"mesh": "Mesh#1", "directions": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]}));
+    let r = export_result(&mut s, 2);
+    assert!(r.notes.iter().all(|n| n.code != "export.sweep_directions_unknown"));
+    assert_eq!(dirs_of(&decode(&r)).0, vec![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+}
