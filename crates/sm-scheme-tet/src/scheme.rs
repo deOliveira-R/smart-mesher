@@ -580,9 +580,10 @@ fn explain(
                 "refine intervals on the curves of {face} or remesh it; the surface triangles could not be conformed without boundary Steiner points"
             )
         }
-        TetError::NotClosed { .. } | TetError::NonManifold { .. } => {
-            "check that the volume shell is closed and every face is meshed (merge coincident faces)".to_owned()
-        }
+        TetError::NotClosed { .. } => "check that the volume shell is closed and every face is meshed (merge coincident faces)".to_owned(),
+        TetError::NonManifold { .. } => format!(
+            "the face mesh of {face} covers itself or another face (an edge shared by more than two triangles); remesh {face} with a smaller size so that curved or periodic walls get enough nodes around, or merge coincident faces"
+        ),
         TetError::InvertedShell { .. } => "check the orientation of the face meshes of the volume".to_owned(),
         TetError::DegenerateTri { .. } => format!("remesh {face}: it contains a degenerate triangle"),
         TetError::BadIndex { .. } => "the mesh refers to a node that does not exist (internal error in the adapter)".to_owned(),
@@ -593,8 +594,11 @@ fn explain(
     };
     // Spec (W3-TET): a TetError is `fatal` with the offending nodes attached. Kept `Internal` on
     // purpose: `Geometry` would let the driver fall back and drop the nodes (an `Attempt`
-    // carries only a message), and `tetmesh` is the last resort anyway.
-    GenerateFailure::fatal(target, NAME, format!("{e}{at}; suggested action: {action}")).with_nodes(nodes)
+    // carries only a message), and `tetmesh` is the last resort anyway. Exception (W5-MESH-TET,
+    // intake D1): a non-manifold shell is a defect of the face meshes, not of this scheme, so it
+    // is a typed `Geometry` refusal naming the face.
+    let kind = if matches!(e, TetError::NonManifold { .. }) { FailureKind::Geometry } else { FailureKind::Internal };
+    GenerateFailure::new(target, NAME, kind, format!("{e}{at}; suggested action: {action}")).with_nodes(nodes)
 }
 
 /// The node keys locating `e` (the offending triangle's corners, the edge's or points' keys) and
@@ -787,5 +791,11 @@ mod tests {
         let g = explain(&TetError::NotClosed { edge: [1, 2] }, Target::Volume(vol), &input, &tri_keys, &tri_face, &keys);
         assert_eq!(g.nodes, vec![keys[1], keys[2]]);
         assert!(g.reason.contains("TopoFace#12"));
+        assert_eq!(g.kind, sm_scheme_api::FailureKind::Internal, "NotClosed stays fatal");
+        // A non-manifold shell is a typed geometry refusal that names the face and the edge keys.
+        let g = explain(&TetError::NonManifold { edge: [0, 1] }, Target::Volume(vol), &input, &tri_keys, &tri_face, &keys);
+        assert_eq!(g.kind, sm_scheme_api::FailureKind::Geometry);
+        assert!(g.reason.contains("TopoFace#12") && g.reason.contains("non-manifold"), "{}", g.reason);
+        assert_eq!(g.nodes, vec![keys[0], keys[1]]);
     }
 }
