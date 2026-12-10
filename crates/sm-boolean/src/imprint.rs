@@ -135,7 +135,7 @@ pub fn imprint_bodies<E: TopologyEdit + ?Sized>(
 }
 
 /// Refuse (W6-BL-9) a one-pass imprint in which one face `x` is coplanar with a face `y` that has
-/// a hole and with a face `z` of a third operand that fills the hole (the hole's vertex is a
+/// a curved or seam hole and with a face `z` of a third operand that fills the hole (the hole's vertex is a
 /// vertex of `z`), e.g. a slab over an annulus and its pin. The arrangement returns `Ok` but
 /// leaves no interface faces there; imprint the operands pairwise instead.
 fn refuse_nested_coplanar<V: TopologyView + ?Sized>(
@@ -161,7 +161,18 @@ fn refuse_nested_coplanar<V: TopologyView + ?Sized>(
     };
     for ps in partners.values() {
         for &y in ps {
-            let holes = verts(y, true);
+            // Only a curved or single-edge (seam) hole loop is wrong; a polygonal hole works.
+            let curved = view.loops(y).any(|l| {
+                l.ring != 0
+                    && (l.entries.len() == 1
+                        || l.entries.iter().any(|e| match view.carrier(e.cell) {
+                            sm_topo_api::Carrier::Curve(cc) => {
+                                !matches!(view.shapes().curve_def(cc.curve), Some(sm_geom_api::CurveDef::Line(_)))
+                            }
+                            _ => false,
+                        }))
+            });
+            let holes = if curved { verts(y, true) } else { Vec::new() };
             if holes.is_empty() {
                 continue;
             }

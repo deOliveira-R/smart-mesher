@@ -325,3 +325,32 @@ fn the_slab_imprints_are_deterministic_across_runs_and_thread_counts() {
         assert_eq!(run(threads), base, "{threads} threads");
     }
 }
+
+#[test]
+fn one_pass_slab_over_polygonal_hole_and_filler_works() {
+    // Plate [0,4]^2 with a square hole [1,3]^2, a filler brick, and a slab above or below.
+    for above in [true, false] {
+        let mut t = new_cc();
+        let (z0, zs) = if above { (0.0, 1.0) } else { (1.0, 0.0) };
+        let a = brick(&mut t, 1, [0.0, 0.0, z0], [4.0, 4.0, 1.0]).body;
+        let b = brick(&mut t, 2, [1.0, 1.0, z0 - 1.0], [2.0, 2.0, 3.0]).body;
+        let holed = in_op(&mut t, 3, |t| boolean(t, BoolRule::Subtract, &[a], &[b], &BoolOptions::default())).expect("sub").bodies[0];
+        let fill = brick(&mut t, 4, [1.0, 1.0, z0], [2.0, 2.0, 1.0]).body;
+        let slab = brick(&mut t, 5, [-1.0, -1.0, zs], [6.0, 6.0, 1.0]).body;
+        in_op(&mut t, 6, |t| imprint_bodies(t, &[slab, holed, fill], &ImprintOptions { merge: true, tol: None })).expect("imprint");
+        assert_valid(&t);
+        let sv = t.boundary(slab)[0].cell;
+        let mut faces = Vec::new();
+        for &f in t.volume_faces(sv) {
+            if t.face_outline(f).iter().all(|p| (p.z - 1.0).abs() < 1e-12) {
+                faces.push((t.face_moments(f).expect("moments").area, t.is_interface_face(f)));
+            }
+        }
+        faces.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let want = [(4.0, true), (12.0, true), (20.0, false)];
+        assert_eq!(faces.len(), 3, "{faces:?}");
+        for (g, w) in faces.iter().zip(want) {
+            assert!((g.0 - w.0).abs() < 1e-9 && g.1 == w.1, "above={above} {faces:?}");
+        }
+    }
+}
