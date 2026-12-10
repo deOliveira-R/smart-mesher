@@ -149,7 +149,14 @@ mod tests {
     #[test]
     fn unrepaired_and_agglomeration_failures_are_failed_not_invalid() {
         let region = EntityId::new(EntityKind::TopoVolume, 1).unwrap();
-        let a = PolyError::UnrepairedCell { vertex: sm_mesh_api::VertexIx(3), region, at: [1.0; 3], count: 2 };
+        let a = PolyError::UnrepairedCell {
+            vertex: sm_mesh_api::VertexIx(3),
+            class: crate::DualCellClass::WallFace,
+            by_class: crate::ClassCounts { wall_face: 2, ..Default::default() },
+            region,
+            at: [1.0; 3],
+            count: 2,
+        };
         let b = PolyError::InvalidAgglomeration { region, at: [1.0; 3], count: 1 };
         assert!(matches!(poly_error_to_op(a), OpError::Failed(m) if m.contains("not star-shaped")));
         assert!(matches!(poly_error_to_op(b), OpError::Failed(m) if m.contains("agglomerated cell")));

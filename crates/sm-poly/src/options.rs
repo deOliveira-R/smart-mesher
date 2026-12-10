@@ -204,4 +204,12 @@ pub struct DualReport {
     /// star-shaped about their vertex mean, so the cells that share them validate. 0 unless
     /// the mesh has a reflex wall edge; the faces counted are the ones before the cut.
     pub star_split_faces: usize,
+    /// Circumcentric failure path: points merged into a neighbour on a face loop because they
+    /// differ by less than 1e-12 of the bounding box (the exact welding left them apart in the
+    /// last bits). 0 unless the first build had a failing cell.
+    pub near_welded_points: usize,
+    /// Circumcentric failure path: wall-midpoint points dropped because they are a zero-width
+    /// spike in every face that holds them (an obtuse wall triangle opposite the edge). 0 unless
+    /// the first build had a failing cell.
+    pub spike_points: usize,
 }

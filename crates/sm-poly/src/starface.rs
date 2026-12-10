@@ -1,4 +1,13 @@
-//! Splitting of dual faces that are not star-shaped about their vertex mean.
+//! Failure-path repairs of circumcentric dual faces (W5 OR-am), in the order `dual.rs` runs them,
+//! each only when the first build has a failing cell:
+//!
+//! 1. [`weld_near_points`]: merge face-loop neighbours that differ in the last bits (the one
+//!    place the dual uses a tolerance; the default path keeps its exact welding);
+//! 2. [`remove_spike_points`]: drop wall-midpoint points that make a zero-width spike (the wall
+//!    cap and bisector faces at an edge whose boundary triangle is obtuse opposite it);
+//! 3. [`split_non_star_faces`]: cut faces that are not star-shaped about their vertex mean.
+//!
+//! The third pass is described here.
 //!
 //! `validate_geometry` fans every face about the mean of its loop, so a non-convex planar face
 //! whose mean lies outside its kernel fails the side-tetrahedron rule of both cells that share
@@ -201,4 +210,174 @@ pub(crate) fn split_non_star_faces(d: &mut PolyData) -> usize {
     d.c_off = c_off;
     d.c_faces = c_faces;
     split
+}
+
+/// Distance, relative to the bounding box diagonal of the dual points, below which two points
+/// that are neighbours in a face loop count as one.
+const WELD_REL: f64 = 1e-12;
+
+/// Merge the neighbouring loop points of any alive face that lie within `WELD_REL` of each
+/// other (the lower point number wins, the point keeps its coordinates). The exact welding of
+/// `circum.rs` leaves two circumcentres apart that differ in the last bits (a near-cospherical
+/// wall configuration), so a face between them is a sliver of zero area that no fan about its
+/// mean can cover. After the merge, consecutive repeats are dropped and a loop that keeps fewer
+/// than three points is removed from its cells (it had no area). Returns the number of points
+/// merged away.
+pub(crate) fn weld_near_points(d: &mut PolyData) -> usize {
+    let np = d.pts.len();
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for f in (0..d.n_faces()).filter(|&f| d.f_alive[f]) {
+        for &p in d.face_loop(f) {
+            for k in 0..3 {
+                lo[k] = lo[k].min(d.pts[p as usize][k]);
+                hi[k] = hi[k].max(d.pts[p as usize][k]);
+            }
+        }
+    }
+    let tol = WELD_REL * geom::norm(geom::sub(hi, lo));
+    if !tol.is_finite() || tol <= 0.0 {
+        return 0;
+    }
+    let mut root: Vec<u32> = (0..np as u32).collect();
+    fn find(root: &mut [u32], mut x: u32) -> u32 {
+        while root[x as usize] != x {
+            root[x as usize] = root[root[x as usize] as usize];
+            x = root[x as usize];
+        }
+        x
+    }
+    let mut merged = 0;
+    for f in (0..d.n_faces()).filter(|&f| d.f_alive[f]) {
+        let l = d.face_loop(f);
+        for i in 0..l.len() {
+            let (p, q) = (l[i], l[(i + 1) % l.len()]);
+            if geom::norm(geom::sub(d.pts[p as usize], d.pts[q as usize])) <= tol {
+                let (rp, rq) = (find(&mut root, p), find(&mut root, q));
+                if rp != rq {
+                    // the point on the lower-dimensional model entity stays (a wall point
+                    // beats a volume point), then the lower number
+                    let key = |x: u32| (d.pcls[x as usize].dim().unwrap_or(9), x);
+                    let (keep, gone) = if key(rp) <= key(rq) { (rp, rq) } else { (rq, rp) };
+                    root[gone as usize] = keep;
+                    merged += 1;
+                }
+            }
+        }
+    }
+    if merged == 0 {
+        return 0;
+    }
+    let (mut f_off, mut f_pts) = (vec![0u32], Vec::with_capacity(d.f_pts.len()));
+    let mut dropped = Vec::with_capacity(d.n_faces());
+    for f in 0..d.n_faces() {
+        let start = f_pts.len();
+        let mut gone = false;
+        if d.f_alive[f] {
+            for &p in d.face_loop(f) {
+                let r = find(&mut root, p);
+                if f_pts.len() == start || f_pts[f_pts.len() - 1] != r {
+                    f_pts.push(r);
+                }
+            }
+            while f_pts.len() - start > 1 && f_pts[start] == f_pts[f_pts.len() - 1] {
+                f_pts.pop();
+            }
+            if f_pts.len() - start < 3 {
+                f_pts.truncate(start);
+                gone = true;
+            }
+        } else {
+            f_pts.extend_from_slice(d.face_loop(f));
+        }
+        f_off.push(f_pts.len() as u32);
+        dropped.push(gone);
+    }
+    if dropped.iter().any(|&x| x) {
+        let (mut c_off, mut c_faces) = (vec![0u32], Vec::with_capacity(d.c_faces.len()));
+        for c in 0..d.n_cells() {
+            c_faces.extend(d.cell_faces(c).iter().filter(|sf| !dropped[sf.face().get()]).copied());
+            c_off.push(c_faces.len() as u32);
+        }
+        d.c_off = c_off;
+        d.c_faces = c_faces;
+        for (f, &x) in dropped.iter().enumerate() {
+            if x {
+                d.f_alive[f] = false;
+            }
+        }
+    }
+    d.f_off = f_off;
+    d.f_pts = f_pts;
+    merged
+}
+
+/// Sine of the largest angle at which a doubling-back vertex still counts as collinear.
+const SPIKE_SIN: f64 = 1e-9;
+
+/// A loop vertex `p` between `u` and `w` that doubles back along the segment `u p`: `u p w`
+/// is collinear (to `SPIKE_SIN`) and the two segments point opposite ways.
+fn is_spike(u: V3, p: V3, w: V3) -> bool {
+    let (e1, e2) = (geom::sub(p, u), geom::sub(w, p));
+    let (n1, n2) = (geom::dot(e1, e1), geom::dot(e2, e2));
+    let c = geom::cross(e1, e2);
+    geom::dot(e1, e2) < 0.0 && geom::dot(c, c) <= SPIKE_SIN * SPIKE_SIN * n1 * n2
+}
+
+/// Remove the points that are a doubling-back spike in every loop that contains them. At a wall
+/// edge whose two boundary triangles have circumcentres on the same side of the edge midpoint
+/// (an obtuse triangle opposite the edge), the open path `c_in .. c_out, midpoint` of the
+/// circumcentric dual runs out to the midpoint and back over itself, so the bisector face and
+/// both wall caps carry a zero-width spike that breaks their fan about the vertex mean. The
+/// spike encloses no area: dropping the point from all loops that hold it keeps every edge
+/// matched and the volumes unchanged. A point that is not a spike in all its loops, a loop that
+/// would drop below three points, and neighbouring spikes are left alone. Returns the number of
+/// points removed.
+pub(crate) fn remove_spike_points(d: &mut PolyData) -> usize {
+    let np = d.pts.len();
+    let (mut spikes, mut total) = (vec![0u32; np], vec![0u32; np]);
+    let mut short = vec![false; np];
+    for f in (0..d.n_faces()).filter(|&f| d.f_alive[f]) {
+        let l = d.face_loop(f);
+        let n = l.len();
+        for i in 0..n {
+            let p = l[i] as usize;
+            total[p] += 1;
+            short[p] |= n <= 3;
+            spikes[p] += u32::from(n > 3 && is_spike(d.pts[l[(i + n - 1) % n] as usize], d.pts[p], d.pts[l[(i + 1) % n] as usize]));
+        }
+    }
+    // only points on the model boundary (wall midpoints), never a volume point
+    let on_wall = |p: usize| d.pcls[p].dim().is_some_and(|k| k <= 2);
+    let mut kill: Vec<bool> = (0..np).map(|p| total[p] > 0 && spikes[p] == total[p] && !short[p] && on_wall(p)).collect();
+    // two adjacent spikes change each other's neighbours, and a loop must keep three points:
+    // keep every candidate of such a loop (a kept point can only leave more loops to check)
+    loop {
+        let mut changed = false;
+        for f in (0..d.n_faces()).filter(|&f| d.f_alive[f]) {
+            let l = d.face_loop(f);
+            let n = l.len();
+            let adjacent = (0..n).any(|i| kill[l[i] as usize] && kill[l[(i + 1) % n] as usize]);
+            let too_few = n - l.iter().filter(|&&p| kill[p as usize]).count() < 3;
+            if adjacent || too_few {
+                for &p in l {
+                    changed |= kill[p as usize];
+                    kill[p as usize] = false;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let removed = kill.iter().filter(|&&k| k).count();
+    if removed > 0 {
+        let (mut f_off, mut f_pts) = (vec![0u32], Vec::with_capacity(d.f_pts.len()));
+        for f in 0..d.n_faces() {
+            f_pts.extend(d.face_loop(f).iter().copied().filter(|&p| !kill[p as usize]));
+            f_off.push(f_pts.len() as u32);
+        }
+        d.f_off = f_off;
+        d.f_pts = f_pts;
+    }
+    removed
 }
