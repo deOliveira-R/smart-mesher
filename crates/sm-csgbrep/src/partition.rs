@@ -974,7 +974,8 @@ mod tests {
         let b = brick(&mut t, Point3::new(1.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
         let mut unions = 0;
         let origin = Origin { cell: 1, path: Vec::new() };
-        let one = fuse_parts(&mut t, vec![a.body, b.body], &origin, &mut unions).expect("no csg.kernel for a pair without a shared face id");
+        let one =
+            fuse_parts(&mut t, vec![a.body, b.body], &origin, &mut unions).expect("no csg.kernel for a pair without a shared face id");
         assert_eq!(unions, 1);
         let vol = volume_of_body(&t, one).expect("a volume");
         assert_eq!(t.volume_faces(vol).len(), 6, "one box of 2 x 1 x 1");
