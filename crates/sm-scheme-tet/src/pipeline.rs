@@ -394,6 +394,7 @@ fn run(
     let outside = classify(&dt, &con, &input.tris)?;
     dt.tds.remove(&outside);
     flips += dt.remove_flats(true, &guard)?;
+    flips += dt.remove_near_flats(&guard)?;
     // Recovery points the final mesh can do without (a refill of their star without them);
     // bounded work, what is left is counted in `n_removal_deferred`.
     let mut deferred = std::collections::BTreeSet::<u32>::new();
@@ -420,6 +421,8 @@ fn run(
     // now be dropped by the cavities).
     flips += dt.remove_points(n + N_FAR, first_refine, REMOVE_WORK, &mut deferred)?;
     flips += dt.relocate_for_s4(n + N_FAR, &guard, &meter, &mut reloc_budget)?;
+    // Refinement flips back to the Delaunay choice among cospherical points: repair again.
+    flips += dt.remove_near_flats(&guard)?;
     stage_ms[3] = ms(t3);
     // Stage 6: optimization.
     let t4 = Instant::now();
@@ -459,6 +462,16 @@ fn run(
     } else {
         None
     };
+    let nf = dt.remove_near_flats(&guard)?;
+    flips += nf;
+    if nf > 0 && opts.optimize >= 1 {
+        // The repair stars are rough: improve them.
+        flips += dt.flip_optimize(0.7, 4)?;
+        if opts.optimize >= 2 {
+            smooth_passes += dt.smooth(n + N_FAR, 8, &guard);
+            flips += dt.flip_optimize(0.7, 4)?;
+        }
+    }
     // Delaunay restoration: after the last node move; no node moves in the pass.
     let restore = if opts.restore_delaunay {
         Some(crate::restore::restore_delaunay(&mut dt, n, &input.tris, &con, &guard, opts.floor_mean_ratio)?)
