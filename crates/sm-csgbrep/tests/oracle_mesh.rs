@@ -234,13 +234,13 @@ let m = mesh.run(targets: all volumes)
         pts.sort_by(|a, b| a.0.total_cmp(&b.0));
         pts.into_iter().map(|p| p.1).collect()
     };
-    assert_eq!(poly.len(), 19, "3 + 16 intervals on the circle");
+    assert_eq!(poly.len(), 16, "16 intervals on the circle (one seam vertex, W5 OR-j align_seams default)");
     let area =
         0.5 * (0..poly.len()).map(|i| poly[i][0] * poly[(i + 1) % poly.len()][1] - poly[(i + 1) % poly.len()][0] * poly[i][1]).sum::<f64>();
     let h = (0..poly.len())
         .map(|i| (poly[(i + 1) % poly.len()][0] - poly[i][0]).hypot(poly[(i + 1) % poly.len()][1] - poly[i][1]))
         .fold(0.0, f64::max);
-    assert!(h < 0.21 && h > 0.19, "equal intervals: longest chord {h}");
+    assert!(h < 0.24 && h > 0.23, "equal intervals: longest chord {h}");
 
     // The tet mesher puts Steiner nodes on the cylinder between the circle's nodes, so the fuel is
     // not the polygon prism (it is neither inside nor outside it) but lies inside the circle's

@@ -2,7 +2,7 @@
 //
 // The OpenMC `pin` deck (crates/sm-csgio/tests/fixtures/openmc/pin: fuel r 0.4, void gap to 0.42,
 // clad to 0.46, water in a 1.26 square, z in [-2, 2]) becomes four B-rep volumes in one op, is
-// meshed all-tet with 36 intervals on every circle, and is dualized to a polyhedral mesh: circumcentric
+// meshed all-tet with 30 intervals on every circle, and is dualized to a polyhedral mesh: circumcentric
 // when `mesh.poly_info` says the tet mesh qualifies, barycentric otherwise (the script prints
 // which). The `.smsh` (with the geometry cache gc_*) and `.smrt` are exported.
 //
@@ -19,15 +19,16 @@ print "deck_volumes", count(all volumes)
 assert count(all volumes) == 4, "pin deck: fuel, void gap, clad, water"
 print "h_model", session.hash()
 
-// 36 intervals on every circle: an edge longer than its bounding-box diagonal is curved.
+// 30 intervals on every circle: an edge longer than its bounding-box diagonal is curved.
 for e in all edges {
   let me = model.measure(entity: e)
   let dx = me.bbox.hi[0] - me.bbox.lo[0]
   let dy = me.bbox.hi[1] - me.bbox.lo[1]
   let dz = me.bbox.hi[2] - me.bbox.lo[2]
   if me.length > ((dx * dx + dy * dy + dz * dz) ** 0.5) * 1.000001 {
-    // the seam splits each circle into a 1 rad arc and a 2 pi - 1 rad arc (the same seam for
-    // every circle, so the nodes line up radially): 6 + 30 intervals, 0.167 and 0.176 rad.
+    // with align_seams (default) each circle is one edge (length > 1.0): 30 intervals, 0.209 rad,
+    // nodes line up radially. `options {align_seams: false}` keeps the W4 seam split (a 1 rad and a
+    // 2 pi - 1 rad arc) and so 6 + 30 intervals.
     mesh.intervals(targets: e, count: if me.length < 1.0 { 6 } else { 30 })
   } else if me.length < 2.0 {
     // the square's 1.26 edges: 0.18 each
@@ -39,8 +40,8 @@ for e in all edges {
 }
 mesh.size(targets: all volumes, size: 2.0)
 // Curvature sizing (W4 SIZE-CURV, opt-in): without it the cylinder sides are meshed by long
-// triangles and the fuel is 1.3% below the circle (the 36-gon prism is 0.5% below). tol 0.0025
-// is 1.6 times the 36-gon sagitta of the fuel circle (0.0015): sides about 0.09 long, fuel
+// triangles and the fuel is 1.3% below the circle (the 30-gon prism is 0.73% below). tol 0.0025
+// is 1.14 times the 30-gon sagitta of the fuel circle (0.4 (1 - cos 6 deg) = 0.00219): sides about 0.09 long, fuel
 // shortfall 0.7%, about 1.6 times the run time of the plain size.
 mesh.default_size(function: "curvature", params: {tol: 0.0025, h_max: 2.0})
 print "h_sized", session.hash()

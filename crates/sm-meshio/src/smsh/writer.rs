@@ -266,17 +266,16 @@ impl<'a> SmshWriter<'a> {
 
         // Cached geometry.
         let mut gc_info = None;
-        // A mesh with polyhedral cells always carries the cache (the transport code reads cell
-        // volumes and centroids from the file, ruling D2); a mesh built without one gets it
-        // computed here. Meshes without polyhedra are written exactly as before.
+        // Every export carries the cache (ruling E8: the transport code reads cell volumes
+        // and centroids from the file); a mesh built without one gets it computed here
+        // (fan rule, deterministic, independent of thread count).
         let computed;
         let cache = match m.geometry_cache() {
             Some(g) => Some(g),
-            None if (0..nc).any(|c| m.cell_shape(CellIx::new(c)) == CellShape::Polyhedron) => {
+            None => {
                 computed = sm_mesh_api::compute_geometry_cache(m);
                 Some(&computed)
             }
-            None => None,
         };
         if let Some(g) = cache {
             if g.face_area.len() != nf

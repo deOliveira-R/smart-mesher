@@ -245,10 +245,10 @@ fn export_regions_and_source_build_the_request() {
     assert_eq!(*source, ExportSource::Model);
 }
 
-/// `--align-seams` (TR-PINHEX) is opt-in: it reaches the op as `align_seams: true`, moves the
-/// pin deck's hash, and leaves the default hash alone.
+/// `--align-seams` (TR-PINHEX) is the default (W5 OR-j): it reaches the op as `align_seams: true`
+/// and equals the default hash; `--no-align-seams` moves the pin deck's hash.
 #[test]
-fn align_seams_is_opt_in_and_reaches_the_op() {
+fn align_seams_is_the_default_and_reaches_the_op() {
     let pin = fixture("pin");
     let (g, m) = (s(&pin.join("geometry.xml")), s(&pin.join("materials.xml")));
     let state = |extra: &[&str]| -> String {
@@ -256,8 +256,9 @@ fn align_seams_is_opt_in_and_reaches_the_op() {
         a.extend_from_slice(extra);
         ok_json(&a, None, Threads::Inherit).unwrap()["state"].as_str().expect("state").to_owned()
     };
-    let (default, aligned) = (state(&[]), state(&["--align-seams"]));
-    assert_ne!(default, aligned, "align_seams must change the cylinder topology");
+    let (default, aligned, turned) = (state(&[]), state(&["--align-seams"]), state(&["--no-align-seams"]));
+    assert_eq!(default, aligned, "align_seams is the default");
+    assert_ne!(turned, aligned, "align_seams must change the cylinder topology");
     assert_eq!(aligned, state(&["--align-seams"]), "deterministic");
 
     let dir = Scratch::new("csg_cli_align");

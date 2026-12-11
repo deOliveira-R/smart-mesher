@@ -42,10 +42,16 @@ fn polyhedral_export_carries_the_geometry_cache() {
 }
 
 #[test]
-fn non_polyhedral_export_is_unchanged() {
-    // a tet mesh and a hex mesh written without a cache stay without one
+fn non_polyhedral_export_carries_the_cache_too() {
+    // ruling E8: tet and hex meshes written without a cache get the computed one
     let tet = meshes::tet_block([2, 2, 2], [1.0; 3]).unwrap();
-    assert!(SmshFile::parse(&bytes(&tet.mesh)).unwrap().header().geometry_cache.is_none());
+    let tb = bytes(&tet.mesh);
+    let file = SmshFile::parse(&tb).unwrap();
+    assert!(file.header().geometry_cache.is_some());
+    assert_eq!(file.decode().unwrap().geometry_cache.unwrap(), compute_geometry_cache(&tet.mesh));
     let hex = sm_mesh_api::reference::hex_block([2, 2, 2], [1.0; 3], &mut sm_mesh_api::SerialAlloc::new()).unwrap();
-    assert!(SmshFile::parse(&bytes(&hex)).unwrap().header().geometry_cache.is_none());
+    let hb = bytes(&hex);
+    let file = SmshFile::parse(&hb).unwrap();
+    assert!(file.header().geometry_cache.is_some());
+    assert_eq!(file.decode().unwrap().geometry_cache.unwrap(), compute_geometry_cache(&hex));
 }
