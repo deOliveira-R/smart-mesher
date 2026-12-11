@@ -2,7 +2,7 @@
 
 Base: `main` at `673fd1b` (W4-INT). W5 branched from the W5-0 combine (PR #19) and landed in PRs #18 to #25, then the W5-INT tasks. This report is written at `e99f9d47` (all W5-INT task branches merged). Rulings: `rulings.md`. Plan: `plan.md`. Open items: `backlog-w6.md` (W6-BL-1 to W6-BL-25).
 
-All numbers come from macOS arm64 (Darwin 27.2.0), test profile (opt-level 3, assertions on), unless a row says otherwise. No Linux run of the W5-INT tests exists yet. The combine pins Linux.
+All numbers come from macOS arm64 (Darwin 27.2.0), test profile (opt-level 3, assertions on), unless a row says otherwise. The combine ran the W5-INT tests on Linux x86_64 in CI (PR #26, run 48701836241, committed subset only).
 
 ## 1. Verdict
 
@@ -25,7 +25,7 @@ A milestone counts as met only where its corpus legs ran locally and were record
 | Transport leg B, STEP pin | macOS arm64, `SM_REFCORPUS_DIR` set | yes | gate met; dual refused |
 | Intake corpus + repo (80 rows) | macOS arm64, corpus present, `--test-threads=1` | yes | 80 ran, 0 skipped, 0 failed, table digest `25324b6ffcbaaa39`, 311 s |
 | Intake, no corpus (CI-equivalent) | macOS arm64, corpus path missing | yes (reviewer) | 52 ran, 28 skipped (`corpus absent`), 0 failed |
-| Any W5-INT leg | Linux arm64 or x86_64 | **not run** | the combine pins and runs it |
+| W5-INT committed legs (transport, intake without corpus, platform pins) | Linux x86_64 (CI, PR #26 run 48701836241) | no (no corpus on CI) | pass |
 
 ## 3. Transport milestone
 
@@ -111,7 +111,7 @@ The W5 test files grew by 385 lines (and `regions` has one more test), so these 
 - Every sub-wave combine ended at `census compare: 0 differing of 549 keys` (a1 after refresh, a2, a3, b, c).
 - W5-INT tasks changed no hashed output (tests, scripts and docs only). The TR-INT worker, the INT-MILESTONE worker and the MEASURE worker did not run the census, for that reason. The sm-poly micro-fix removes a debug assertion only.
 - W5-0: the only moves were the raw `w4_regions` digests (not census rows), see section 7. No `expected.txt` row moved. E3 (seam) moved 0 keys. TRIG moved 0 keys.
-- **Final census at the W5-INT combine: owed to the combine.** I expect 0 differing keys, because the OR-j proposal (11 keys) is not merged.
+- **Final census at the W5-INT combine:** 13 differing of 572 keys before the refresh, all allowed: 12 ONLY-NOW `platform|w5_transport.*` (the new transport pins) and `platform|expected.txt.sha256`. Linux rows from CI run 48701836241. After the refresh (`# note: W5-INT ...` in `census-base.txt`): 0 differing. The OR-j proposal (11 keys) is not merged.
 - If the user adopts the OR-j proposal, 11 keys move, all `platform|w4_poly.*` (section 11).
 
 ## 7. Platform table
@@ -121,8 +121,8 @@ The W5 test files grew by 385 lines (and `regions` has one more test), so these 
 | `expected.txt` identity rows (108) | 108 of 108 equal | equal (W5-0 TRIG measurement) | 108 of 108 equal, CI `ci_print` runs 1 to 3 of PR #19 |
 | `w4_regions` raw `lattice.smsh` | `d12fee24...41eefef` | `d12fee24...41eefef` | `d12fee24...41eefef` (equal on all) |
 | `w4_regions` raw `lattice.smrt` | `3e32978c...4868b` | `3e32978c...4868b` | `b3150cf8...900c5b28` (differs, so `PINS` keeps one entry per platform) |
-| TR-INT pins (below) | measured | not run | not run; the combine pins |
-| W5 intake table digest | `25324b6ffcbaaa39` (80 rows), `bf31aae13e2fc02a` (11 fast rows) | not run | not run; CI runs the 52 committed rows |
+| TR-INT pins (below), 12 `w5_transport` rows in `expected.txt` (108 -> 120) | equal | not run | equal (`ci_print`: 120 of 120, no difference; `milestone_w5_transport` file pins pass) |
+| W5 intake table digest | `25324b6ffcbaaa39` (80 rows), `bf31aae13e2fc02a` (11 fast rows) | not run | pass on the committed rows (the digest is compared between runs, not pinned) |
 
 TR-INT hashes measured on macOS arm64 and pinned by the test. The combine pins macOS and Linux (`tools/platform/expected.txt` and `census-base.txt` are not edited by W5-INT workers):
 
