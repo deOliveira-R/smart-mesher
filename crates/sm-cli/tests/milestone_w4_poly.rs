@@ -63,6 +63,9 @@ const PITCH: f64 = 1.26;
 /// seam at 1 rad: 6 + 30 intervals, half angle `(2 pi - 1) / 60`). Its apothem is `r cos(HALF)`
 /// and its longest chord `2 r sin(HALF)`.
 const HALF_ANGLE: f64 = PI / 30.0;
+/// Half the widest angular span of a lateral facet of the tet mesh (17 degrees, measured 16.9 for the
+/// fuel circle): the chord of such a facet is the lowest the meshed circle can be.
+const MAX_FACET_HALF_SPAN: f64 = 17.0 * PI / 180.0;
 
 /// Pins (Q8), one set for every platform since C12; the last is the oracle mismatch count.
 const PINS: [&str; 7] = [
@@ -464,12 +467,12 @@ fn milestone_w4_poly() {
                     &cli.prints.get("outside_circumcentres").and_then(|v| v.parse::<u64>().ok()),
                     &Some(oc),
                 );
-                // W5 re-measure (W5-TR-INT, MEASURE): 9056 of 113300 interior faces, 8833 of 57145 tets, pinned as measured.
+                // W5 re-measure (W5-TR-INT, MEASURE), re-pinned for the aligned-seam default (W5d E7; W4 seam 9056 of 113300 interior faces, 8833 of 57145 tets): 9437 of 113711 faces, 8858 of 57341 tets.
                 rows.eq(
                     1,
                     "W5 eligibility (non-Delaunay faces, interior faces, outside circumcentres, tets)",
                     &(nd, el["interior_faces"].as_u64().unwrap_or(0), oc, el["tets"].as_u64().unwrap_or(0)),
-                    &(9056, 113300, 8833, 57145),
+                    &(9437, 113711, 8858, 57341),
                 );
                 println!(
                     "NOTE Q1 eligibility: {nd} non-Delaunay faces of {}, {oc} outside circumcentres of {} tets -> {want}",
@@ -731,12 +734,14 @@ fn oracle_rows(rows: &mut Rows, t: &sm_rt::MeshTracker) {
             Some(g) if g == want => equal += 1,
             Some(g) if g > want => {
                 further_out += 1;
-                // Band: inside the circle of OpenMC's region, outside the apothem of its widest polygon interval.
+                // Band: inside the circle of OpenMC's region, outside the chord of the widest lateral facet.
                 let r = q[0].hypot(q[1]);
-                // The 1e-3 slack: with the aligned seam two oracle points (r = 0.3972, 0.3977) sit 6e-4
-                // inside the ideal 30-gon's apothem (0.39781) yet read void; open item, see
-                // docs/design/w5/int/defaults.md.
-                let (hi, lo) = (RADII[want], RADII[want] * HALF_ANGLE.cos() - 1e-3);
+                // The cylinder side is triangulated with surface nodes of its own, so a lateral facet can
+                // span more than one 12 degree interval: measured on the tet mesh the widest facet spans
+                // 33.8 degrees (r = 0.4), 32.5 (0.42), 28.6 (0.46). Its chord dips to r cos(span / 2). Two
+                // oracle points (r = 0.3972, 0.3977, inside the ideal 30-gon) read void for that reason
+                // (W5d E7; the facets there span 15.4 degrees, chord apothem 0.39639).
+                let (hi, lo) = (RADII[want], RADII[want] * MAX_FACET_HALF_SPAN.cos());
                 min_margin = min_margin.min((r - lo).min(hi - r));
                 rows.check(4, r < hi && r > lo, || {
                     format!(
