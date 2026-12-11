@@ -66,12 +66,12 @@ const HALF_ANGLE: f64 = PI / 36.0;
 /// Pins (Q8), one set for every platform since C12; the last is the oracle mismatch count.
 const PINS: [&str; 7] = [
     "1bab8cdd9043ab85cd5f49b89c182e69400f535fffa36385420063e917a3cfd3",
-    "58651b83235283f3b548f4f4fa7dd1128d3828bb207292ffd4aacec24656acb3",
-    "6da989a70e54e395328cc5dc6c7201dea8ecb87b005664985ff3724f64480ebf",
-    "121f7ec8568d0a2360d7ea02a5b336f7ffb7550e340036592fda6df02fdf6e44",
-    "f31fffd431628de7eac1ed7a7d021c7f6b6e0c08d6ac81474aa8c0cb3051f05f",
+    "92779db21167c3e626ab6570278ea66e001e9685fbbc96b093fc8a74863a9a4a",
+    "7ff69c258d78b9fbce77f92264d0cee3f765f43da8ed61adb983c1681f0f92a1",
+    "8d59ee6f63b025a1dcb1fc8238217f6d07b0d864b667f1763cd5f448001b2715",
+    "d0bc07e9c294d14af1ab1ab446f82f67b1562659567298e259240de49bb6c494",
     "barycentric",
-    "8",
+    "5",
 ];
 
 fn repo() -> PathBuf {
@@ -310,8 +310,8 @@ fn export_in_process(s: &mut Server, path: &Path, format: ExportFormat, mesh: Op
 
 /// sha256 of the exported files (every platform).
 const FILE_PINS: [(&str, &str); 2] = [
-    ("pin.smrt", "6ce974eb406f326c80206b68c27d18af11e2f39972ffd5b6ec624e2718f35500"),
-    ("pin.smsh", "4dfd0a4f4d7d95128ed37f338bcc552869169bf767288da45458587f856366ac"),
+    ("pin.smrt", "9f1bbaeb7ec25d4225deefb69a34151f33b337395bffcdaa338f2048b8e21153"),
+    ("pin.smsh", "d1a1470ffca23828451dc5ee8eb8ba5a98d485362cbc4cdaa76e4cfb9af28d9a"),
 ];
 
 /// The closed forms of the deck: model volume of fuel, void, clad and water.
@@ -463,12 +463,12 @@ fn milestone_w4_poly() {
                     &cli.prints.get("outside_circumcentres").and_then(|v| v.parse::<u64>().ok()),
                     &Some(oc),
                 );
-                // W5 re-measure (W5-TR-INT, MEASURE), re-pinned for the aligned-seam default (W5d E7; W4 seam 9056 of 113300 interior faces, 8833 of 57145 tets): 9437 of 113711 faces, 8858 of 57341 tets.
+                // W5 re-measure (W5-TR-INT, MEASURE), re-pinned for the aligned-seam default (W5d E7; W4 seam 9056 of 113300 interior faces, 8833 of 57145 tets): 9437 of 113711 faces, 8858 of 57341 tets; E9 (seam-band seeding, 36 intervals): 10021 of 123044 faces, 9277 of 62018 tets.
                 rows.eq(
                     1,
                     "W5 eligibility (non-Delaunay faces, interior faces, outside circumcentres, tets)",
                     &(nd, el["interior_faces"].as_u64().unwrap_or(0), oc, el["tets"].as_u64().unwrap_or(0)),
-                    &(9437, 113711, 8858, 57341),
+                    &(10021, 123044, 9277, 62018),
                 );
                 println!(
                     "NOTE Q1 eligibility: {nd} non-Delaunay faces of {}, {oc} outside circumcentres of {} tets -> {want}",

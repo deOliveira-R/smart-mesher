@@ -275,7 +275,7 @@ impl Cdt {
                     continue;
                 }
                 let (dx, dy) = (pb[0] - pa[0], pb[1] - pa[1]);
-                let lq = dx.hypot(dy);
+                let lq = dx.fm_hypot(dy);
                 if lq == 0.0 {
                     continue;
                 }
@@ -286,7 +286,7 @@ impl Cdt {
                 if (pc[0] - pa[0]) * nx + (pc[1] - pa[1]) * ny < 0.0 {
                     (nx, ny) = (-nx, -ny);
                 }
-                let height = (SEED_HEIGHT * h).max(0.5 * len3 * SEED_BASE_DEG.to_radians().tan()) * scale;
+                let height = (SEED_HEIGHT * h).max(0.5 * len3 * SEED_BASE_DEG.to_radians().fm_tan()) * scale;
                 let n = (len3 / h).ceil().max(1.0);
                 for j in 0..n as usize {
                     let s = (j as f64 + 0.5) / n * lq;

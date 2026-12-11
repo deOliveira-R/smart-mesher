@@ -199,8 +199,9 @@ fn a_curved_deck_stays_inside_the_circle_and_within_c_h2_of_openmc() {
     let name = "quadric_cyl";
     let (cx, cy, r, height) = (0.35f64, -0.2f64, 0.6f64, 0.2f64);
     let mut s = server(&common::fixture(name, "geometry.xml"), &common::fixture(name, "materials.xml"));
-    // The circle is two arcs (1 rad and 2 pi - 1: the quadric's canonical seam and the import's seam
-    // turn). Intervals are explicit: 3 on the short arc and 16 on the long one, 0.33 rad each.
+    // With the aligned seam (default) the circle is one edge. The seam-split W4 deck had 3 + 16 = 19
+    // intervals (chord 0.197); an odd count on the single periodic edge is infeasible for the
+    // default strategy, so 20 (chord 0.188, not coarser than W4).
     script(
         &mut s,
         r#"
@@ -211,7 +212,7 @@ for e in edges in all volumes {
   let dy = me.bbox.hi[1] - me.bbox.lo[1]
   let dz = me.bbox.hi[2] - me.bbox.lo[2]
   if me.length > ((dx * dx + dy * dy + dz * dz) ** 0.5) * 1.000001 {
-    mesh.intervals(targets: e, count: 16)
+    mesh.intervals(targets: e, count: 20)
   }
   if me.length < 1.0 and me.length >((dx * dx + dy * dy + dz * dz) ** 0.5) * 1.000001 {
     mesh.intervals(targets: e, count: 3)
@@ -234,13 +235,13 @@ let m = mesh.run(targets: all volumes)
         pts.sort_by(|a, b| a.0.total_cmp(&b.0));
         pts.into_iter().map(|p| p.1).collect()
     };
-    assert_eq!(poly.len(), 16, "16 intervals on the circle (one seam vertex, W5 OR-j align_seams default)");
+    assert_eq!(poly.len(), 20, "20 intervals on the circle (one seam vertex, W5 OR-j align_seams default)");
     let area =
         0.5 * (0..poly.len()).map(|i| poly[i][0] * poly[(i + 1) % poly.len()][1] - poly[(i + 1) % poly.len()][0] * poly[i][1]).sum::<f64>();
     let h = (0..poly.len())
         .map(|i| (poly[(i + 1) % poly.len()][0] - poly[i][0]).hypot(poly[(i + 1) % poly.len()][1] - poly[i][1]))
         .fold(0.0, f64::max);
-    assert!(h < 0.24 && h > 0.23, "equal intervals: longest chord {h}");
+    assert!(h < 0.20 && h > 0.18, "equal intervals: longest chord {h}");
 
     // The tet mesher puts Steiner nodes on the cylinder between the circle's nodes, so the fuel is
     // not the polygon prism (it is neither inside nor outside it) but lies inside the circle's
