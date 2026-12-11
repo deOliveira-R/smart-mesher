@@ -1,0 +1,119 @@
+// W5 transport milestone (docs/design/w5/plan.md section 5 item 1, drafts/transport.md W5-TR-INT).
+//
+// Leg A: the OpenMC `pin` deck (crates/sm-csgio/tests/fixtures/openmc/pin: fuel r 0.4, void gap to
+// 0.42, clad to 0.46, water in a 1.26 square, z in [-2, 2]) imported with `align_seams` (W5 OR-ad),
+// 36 intervals on every circle, the moderator end faces meshed with the `ogrid` scheme and the `orth`
+// option (OR-ae, E6), `hex_only`, then `mesh.preserve_volume` (VOLFIT) on the three cylinder faces
+// so every region holds its closed-form volume. Leg C: `mesh.sweep_order` on that mesh, once with
+// explicit directions (z, and an oblique one) and once with the level-symmetric S4 quadrature; each
+// result is exported to `.smsh` (format 1.2, `sweep_directions`).
+// Leg B (the tet part): a single cylinder r = 1, h = 2 meshed with the tet scheme
+// `delaunay: "protect"` and `mesh.run conform`; the test (not this script) runs the dual on it,
+// because a refused op would end the script.
+//
+// The deck is read from `geometry.xml` and `materials.xml` in the working directory. It prints
+// `key value...` lines that tests/milestone_w5_transport.rs compares between the front ends.
+
+let gs = session.stage("geometry.xml")
+let ms = session.stage("materials.xml")
+print "sha_geometry", gs.sha256
+print "sha_materials", ms.sha256
+let imp = model.import_openmc(geometry: {sha256: gs.sha256}, materials: {sha256: ms.sha256}, options: {align_seams: true})
+assert count(all volumes) == 4, "pin deck: fuel, void gap, clad, water"
+print "h_model", session.hash()
+
+// ---------------------------------------------------------------- leg A: the deck as hex/polar
+// 36 intervals on every circle (an edge longer than its bounding-box diagonal is curved).
+for e in all edges {
+  let me = model.measure(entity: e)
+  let dx = me.bbox.hi[0] - me.bbox.lo[0]
+  let dy = me.bbox.hi[1] - me.bbox.lo[1]
+  let dz = me.bbox.hi[2] - me.bbox.lo[2]
+  if me.length > ((dx * dx + dy * dy + dz * dz) ** 0.5) * 1.000001 {
+    mesh.intervals(targets: e, count: 36)
+  }
+}
+mesh.size(targets: all volumes, size: 0.3)
+// The moderator end face (area 1.26^2 - pi 0.46^2, at z = -2; the top is its copy) gets the
+// orthogonality-relaxed annulus.
+for f in all faces {
+  let mf = model.measure(entity: f)
+  if mf.area > 0.9 and mf.area < 0.95 and mf.bbox.lo[2] < 0.0 {
+    mesh.scheme(targets: f, scheme: "ogrid", params: {orth: true})
+  }
+}
+let au = mesh.auto(strategy: "hex_only")
+print "h_auto", session.hash()
+let m = mesh.run(targets: all volumes)
+let am = m.mesh[0]
+let mi = mesh.info(mesh: am)
+print "a_cells", mi.cells
+print "a_shapes", mi.cell_shapes
+print "a_mesh", am
+let lin = mesh.validate(mesh: am)
+assert lin.valid and lin.total == 0, "hex mesh validates"
+// The cylinder faces (fuel, gap and clad outer radii; the water cut by the 0.46 cylinder is the same face).
+let cyl = all faces - all faces
+for f in all faces {
+  let bb = model.measure(entity: f).bbox
+  let w = bb.hi[0] - bb.lo[0]
+  if bb.hi[2] - bb.lo[2] > 3.0 and w > 0.79 and w < 0.93 {
+    set cyl = cyl | f
+  }
+}
+assert count(cyl) == 3, "three cylinder faces (r 0.4, 0.42, 0.46)"
+mesh.preserve_volume(mesh: am, surfaces: cyl)
+let mj = mesh.info(mesh: am)
+print "a_volume", mj.volume
+print "a_owners", mj.volume_by_owner
+let pj = mesh.poly_info(mesh: am)
+print "a_convex", pj.convex_cells, pj.cells
+print "a_convexity", pj.max_cell_convexity
+print "a_nonplanarity", pj.max_nonplanarity
+print "a_max_faces", pj.faces_per_cell.max, pj.over_cap_cells, pj.fast_path_cells
+let q = mesh.quality(mesh: am, profile: "openfoam")
+for mt in q.metrics {
+  print "a_metric", mt.metric, mt.summary.mean, mt.summary.max
+}
+let av = mesh.validate(mesh: am)
+assert av.valid and av.total == 0, "validate is empty after VOLFIT"
+print "h_a", session.hash()
+
+// ---------------------------------------------------------------- leg C: sweep order on leg A
+let sz = mesh.sweep_order(mesh: am, directions: [[0.0, 0.0, 1.0], [0.6, 0.0, 0.8], [1.0, 2.0, 3.0]])
+let s4 = mesh.sweep_order(mesh: am, quadrature: {kind: "level_symmetric", order: 4})
+print "sweep_dirs_mesh", sz.mesh[0]
+print "sweep_s4_mesh", s4.mesh[0]
+print "h_sweep", session.hash()
+
+// ---------------------------------------------------------------- leg B: the single cylinder (tets)
+let cy = model.create_cylinder(height: 2.0, radius: 1.0)
+mesh.default_size(function: "curvature", params: {tol: 0.02, h_max: 0.6})
+mesh.scheme(targets: cy.volume, scheme: "tetmesh", params: {delaunay: "protect"})
+let bm = mesh.run(targets: cy.volume, conform: {})
+let bi = mesh.info(mesh: bm.mesh[0])
+print "b_cells", bi.cells
+print "b_mesh", bm.mesh[0]
+print "b_volume", bi.volume
+let bp = mesh.poly_info(mesh: bm.mesh[0])
+print "b_non_delaunay_faces", bp.dual_eligibility.non_delaunay_faces
+print "b_outside_circumcentres", bp.dual_eligibility.outside_circumcentres
+print "b_encroached", bp.dual_eligibility.encroached_wall_triangles
+let side = all faces - all faces
+for f in all faces {
+  let sf = model.measure(entity: f)
+  if sf.area > 12.0 and sf.area < 13.0 {
+    set side = side | f
+  }
+}
+for f in side {
+  print "b_side", f
+}
+print "h_b", session.hash()
+
+// ---------------------------------------------------------------- exports
+session.export("a.smsh", mesh: am)
+session.export("a_dirs.smsh", mesh: sz.mesh[0])
+session.export("a_s4.smsh", mesh: s4.mesh[0])
+session.export("a.smrt", mesh: am)
+print "head", timeline.head().branch

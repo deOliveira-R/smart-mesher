@@ -463,6 +463,13 @@ fn milestone_w4_poly() {
                     &cli.prints.get("outside_circumcentres").and_then(|v| v.parse::<u64>().ok()),
                     &Some(oc),
                 );
+                // W5 re-measure (W5-TR-INT, MEASURE): 9056 of 113300 interior faces, 8833 of 57145 tets, pinned as measured.
+                rows.eq(
+                    1,
+                    "W5 eligibility (non-Delaunay faces, interior faces, outside circumcentres, tets)",
+                    &(nd, el["interior_faces"].as_u64().unwrap_or(0), oc, el["tets"].as_u64().unwrap_or(0)),
+                    &(9056, 113300, 8833, 57145),
+                );
                 println!(
                     "NOTE Q1 eligibility: {nd} non-Delaunay faces of {}, {oc} outside circumcentres of {} tets -> {want}",
                     el["interior_faces"], el["tets"]
