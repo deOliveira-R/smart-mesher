@@ -169,7 +169,9 @@
     },
     "note": ""
    },
-   "membership": "sm-csgbrep tests/hex.rs (fixtures hex_x / hex_y, same builder)"
+   "membership": "sm-csgbrep tests/hex.rs (fixtures hex_x / hex_y, same builder)",
+   "total_volume": 4647.168526942831,
+   "basis": "hexagon 2 sqrt(3) a^2 with apothem a = 8.19 (container planes) times H = 20 (z = +-10)"
   },
   {
    "id": "openmc-hex-y-7ring",
@@ -185,7 +187,9 @@
     },
     "note": ""
    },
-   "membership": "sm-csgbrep tests/hex.rs (fixtures hex_x / hex_y, same builder)"
+   "membership": "sm-csgbrep tests/hex.rs (fixtures hex_x / hex_y, same builder)",
+   "total_volume": 4647.168526942831,
+   "basis": "hexagon 2 sqrt(3) a^2 with apothem a = 8.19 (container planes) times H = 20 (z = +-10)"
   },
   {
    "id": "openmc-hex-y-mixed",
@@ -201,7 +205,9 @@
     },
     "note": ""
    },
-   "membership": "sm-csgbrep tests/hex_mixed.rs"
+   "membership": "sm-csgbrep tests/hex_mixed.rs",
+   "total_volume": 4647.168526942831,
+   "basis": "hexagon 2 sqrt(3) a^2 with apothem a = 8.19 (container planes) times H = 20 (z = +-10)"
   },
   {
    "id": "openmc-cone-torus",
@@ -662,11 +668,12 @@
     3.6913559780015994
    ],
    "partition_box": true,
-   "basis": "pi r^2 H, r 0.4 / 0.42 / 0.46, H = 4; water (1.26^2 - pi 0.46^2) H",
+   "basis": "pi r^2 H, r 0.4 / 0.42 / 0.46, H = 4; water (1.26^2 - pi 0.46^2) H; mesh: thickness k 0.25 (W5-SIZE-THIN step 1: 37152 tets -> 11424 poly)",
    "mesh": {
     "assert": true,
     "sizing": {
-     "size": 0.08
+     "fn": "thickness",
+     "k": 0.25
     },
     "deficit_max": 0.05
    },
@@ -724,6 +731,24 @@
    "membership": "sm-csgbrep tests/oracle.rs"
   },
   {
+   "id": "fx-ref_mini3x3_h2",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ref_mini3x3_h2",
+   "expect": "mesh",
+   "partition_box": true,
+   "slow": true,
+   "budget_s": 900,
+   "basis": "9 pins H = 2, gap annulus 0.0084; W5-SIZE-THIN step 1: thickness k 0.25 (243035 tets -> 90039 poly, 227 s), remeasured 242592 -> 89729",
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "thickness",
+     "k": 0.25
+    },
+    "deficit_max": 0.05
+   }
+  },
+  {
    "id": "fx-ref_mini3x3",
    "kind": "openmc",
    "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ref_mini3x3",
@@ -755,7 +780,9 @@
    "src": "repo:crates/sm-csgio/tests/fixtures/openmc_hex/hex_x",
    "expect": "import",
    "det": true,
-   "membership": "sm-csgbrep tests/hex.rs"
+   "membership": "sm-csgbrep tests/hex.rs",
+   "total_volume": 648.0,
+   "basis": "container box from the deck's own planes (the lattice outer universe fills the rest)"
   },
   {
    "id": "fx-hex_y",
@@ -763,7 +790,9 @@
    "src": "repo:crates/sm-csgio/tests/fixtures/openmc_hex/hex_y",
    "expect": "import",
    "det": false,
-   "membership": "sm-csgbrep tests/hex.rs"
+   "membership": "sm-csgbrep tests/hex.rs",
+   "total_volume": 648.0,
+   "basis": "container box from the deck's own planes (the lattice outer universe fills the rest)"
   },
   {
    "id": "fx-hex_x3d",
@@ -771,7 +800,9 @@
    "src": "repo:crates/sm-csgio/tests/fixtures/openmc_hex/hex_x3d",
    "expect": "import",
    "budget_s": 300,
-   "membership": "sm-csgbrep tests/hex.rs"
+   "membership": "sm-csgbrep tests/hex.rs",
+   "total_volume": 518.4,
+   "basis": "container box from the deck's own planes (the lattice outer universe fills the rest)"
   },
   {
    "id": "fx-hex_y3d",
@@ -779,7 +810,9 @@
    "src": "repo:crates/sm-csgio/tests/fixtures/openmc_hex/hex_y3d",
    "expect": "import",
    "budget_s": 300,
-   "membership": "sm-csgbrep tests/hex.rs"
+   "membership": "sm-csgbrep tests/hex.rs",
+   "total_volume": 518.4,
+   "basis": "container box from the deck's own planes (the lattice outer universe fills the rest)"
   },
   {
    "id": "fx-slab_hex7",
@@ -787,14 +820,23 @@
    "src": "repo:crates/sm-csgio/tests/fixtures/openmc_hex/slab_hex7",
    "expect": "import",
    "budget_s": 300,
-   "membership": "sm-csgbrep tests/hex.rs"
+   "membership": "sm-csgbrep tests/hex.rs",
+   "total_volume": 432.0,
+   "basis": "container box from the deck's own planes (the lattice outer universe fills the rest)"
   },
   {
    "id": "fx-quadric_cyl",
    "kind": "openmc",
    "src": "repo:crates/sm-csgio/tests/fixtures/openmc/quadric_cyl",
-   "expect": "import",
-   "det": true
+   "expect": "mesh",
+   "det": true,
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "fn": "curvature"
+    },
+    "deficit_max": 0.05
+   }
   },
   {
    "id": "fx-deck_o",

@@ -1,6 +1,6 @@
 # W5 intake milestone report (W5-INT, INT-MILESTONE)
 
-Runner: `crates/sm-cli/tests/milestone_w5_intake.rs`; manifest: `tools/intake/manifest.json` (78 rows); wrapper `tools/intake/run.sh`.
+Runner: `crates/sm-cli/tests/milestone_w5_intake.rs`; manifest: `tools/intake/manifest.json` (79 rows); wrapper `tools/intake/run.sh`.
 Base `0e14b968`. Rulings applied: OR-ac, OR-l, OR-m, OR-n, OR-o, OR-r, OR-s, OR-an, OR-at, INT-CODES' ERRORS.md files, E1.
 
 ## Verdict
@@ -40,7 +40,7 @@ Times are the import alone under 4 parallel rows; analytic checks are in the man
 | `openmc-assembly-17x17` | import | import, 1131 volumes (5 s) | fill the box | `oracle.rs` (`ref_assembly17`) |
 | `beavrs-assembly` | import | import, 12043 volumes (180 s under load, 97 s alone) | fill the box | `oracle.rs` `the_beavrs_assembly_imports_...` |
 | `beavrs-pin` | import | import with `bounds_z [0, 10]` (OR-m), 4 volumes | fill the box | - |
-| `openmc-hex-x-7ring`, `-y-7ring`, `hex-y-mixed` | import | import, 509 / 509 / 502 volumes (about 54 s each) | 3 decks without `bounds_z` (the hex decks carry their z planes in this build) | `hex.rs`, `hex_mixed.rs` |
+| `openmc-hex-x-7ring`, `-y-7ring`, `hex-y-mixed` | import | import, 509 / 509 / 502 volumes (about 54 s each) | total volume = hexagon 2 sqrt(3) a^2 x H, apothem a = 8.19 (container planes), H = 20 (z = +-10): 4647.168526942831, asserted to 1e-9 on all three; no `bounds_z` needed (the decks carry their z planes) | `hex.rs`, `hex_mixed.rs` |
 | `openmc-cone-torus` | import | import, 4 volumes | frustum pi 5.25, torus 2 pi^2 R r^2, ball 4/3 pi 0.8^3, water 720 - those, 1e-9 | `tools_wire_refcorpus.rs` |
 | `openmc-triso-lattice` | refused | `csg.kernel`, task W6-BL-2 | - | - |
 | `vtb-startr-openmc` | refused | `csg.overlap` (cells 33/29/25 and 33/29/26, 783.759; OR-ac) | - | - |
@@ -66,7 +66,7 @@ All nine are rows `mx-<name>`; the runner imports the `model.xml` and the pair a
 
 ## Repo OpenMC fixtures (committed subset)
 
-Imports: `pin`, `ref_pin`, `ref_pin_h2`, `ref_mini3x3`, `ref_assembly17`, `ref_beavrs_assembly` (slow), `hex_x`, `hex_y`, `hex_x3d`, `hex_y3d`, `slab_hex7`, `quadric_cyl`, `deck_o`, `grammar`, `lattice2d`, `lattice_xf`, `nested`, `placed_z`, `disconnected`, `ex_pwr_pin_cell` with `bounds_z`, the two three-region cubes. Refusals: `lattice3d`, `rotations`, `translated` (`csg.unsupported`, tangent contact: documented kernel limit), `surfaces` (`csg.unsupported`, ellipsoid, OR-l), `outer_structured` (`csg.unsupported`, OR-o), `ex_pwr_pin_cell` without bounds (`csg.unbounded`, OR-m), `ex_sphere_with_shielded_pocket` (`csg.kernel`, W6-BL-1).
+Imports (the five `hex_*`/`slab_hex7` rows assert the total volume from their own container planes: 648, 648, 518.4, 518.4, 432): `pin`, `ref_pin`, `ref_pin_h2`, `ref_mini3x3`, `ref_assembly17`, `ref_beavrs_assembly` (slow), `hex_x`, `hex_y`, `hex_x3d`, `hex_y3d`, `slab_hex7`, `quadric_cyl`, `deck_o`, `grammar`, `lattice2d`, `lattice_xf`, `nested`, `placed_z`, `disconnected`, `ex_pwr_pin_cell` with `bounds_z`, the two three-region cubes. Refusals: `lattice3d`, `rotations`, `translated` (`csg.unsupported`, tangent contact: documented kernel limit), `surfaces` (`csg.unsupported`, ellipsoid, OR-l), `outer_structured` (`csg.unsupported`, OR-o), `ex_pwr_pin_cell` without bounds (`csg.unbounded`, OR-m), `ex_sphere_with_shielded_pocket` (`csg.kernel`, W6-BL-1).
 
 ## M1: STEP (11 corpus, 7 testkit, 4 cadio)
 
@@ -85,15 +85,17 @@ All 11 corpus STEP import to analytic volumes (clean pin pi r^2 h, gap two unit 
 | `step-dirty-gap` | curvature | 596 -> 202 | -1.6e-15 |
 | `step-dirty-open-shell` (tolerant) | curvature | 1271 -> 335 | -1.2e-15 |
 | `step-dirty-tol-edge` (tolerant, sewn, OR-n) | curvature | 1209 -> 323 | -1.3e-15 |
-| `fx-pin` | `mesh.size 0.08` | 118669 -> 30112 | 0 |
+| `fx-pin` | thickness `k 0.25` (defaults) | 37152 -> 11424 | 1.4e-16 |
+| `fx-quadric_cyl` (OR-an: `to_poly` now succeeds) | curvature | 5855 -> 1636 | -2.6e-15 |
+| `fx-ref_mini3x3_h2` (slow: corpus host only, budget 900 s) | thickness `k 0.25` (defaults) | 242592 -> 89729 | 9.9e-16 |
 | `step-dirty-notch` (after `model.defeature`) | default size | 18 -> 20 | 1.7e-5 |
 | `step-dirty-step` (after `model.defeature`) | default size | 30 -> 27 | -4.4e-16 |
 | `fx-ref_pin_h2` | thickness `k 0.25, tol 0.004096, h_max 0.3348` | 28851 -> 10828 | -1.4e-16 |
 | `fx-ref_pin` | thickness `k 0.25, tol 0.004096, h_max 2.5` | 184867 -> 77246 | 2.8e-15 |
 
-The five twins that run in CI: `testkit-torus_R5_r1`, `cadio-step-dirty-tol-edge`, `boolean-step-dirty-notch`, `boolean-step-dirty-step`, `fx-pin` (plus the two thickness rows above). Notch and step run on the committed fixtures in CI and on the corpus twins locally (acceptance 5). The fillet, small-hole and loft rows are printed, with the scout's failure text kept in the manifest note.
+The five twins that run in CI: `testkit-torus_R5_r1`, `cadio-step-dirty-tol-edge`, `boolean-step-dirty-notch`, `boolean-step-dirty-step`, `fx-pin` (thickness; plus the thickness and quadric rows above). Notch and step run on the committed fixtures in CI and on the corpus twins locally (acceptance 5). The fillet, small-hole and loft rows are printed, with the scout's failure text kept in the manifest note.
 
-**W5-SIZE-THIN promotion (plan section 5 item 2).** The step 1 survey result (which inputs the thickness function rescues) is not committed in the repo (`e5e67fa` holds only the survey driver), so I could not read "the inputs step 1 named". I promoted the two inputs that the task's own acceptance names and that I measured: the `ref_pin_h2` gap annulus (0.0084 wide; fails at default and at curvature sizing, passes at thickness `k 0.25`) and its H = 20 twin `ref_pin` (the corpus `openmc-pin` deck is the same deck). Every other M1 deck is printed.
+**W5-SIZE-THIN promotion (plan section 5 item 2).** Source: the step 1 result `w5a1-W5-SIZE-THIN-step1.md` (survey driver at `e5e67fa`), line "M2 rows to assert": `fx-pin`, `fx-ref_pin_h2` and `fx-ref_mini3x3_h2`, all with the thickness function. All three are asserted (`fx-pin` and `fx-ref_mini3x3_h2` at `k 0.25` with the default tol and h_max; `fx-ref_mini3x3_h2` is `slow`, so it runs only on the corpus host: 9 pins, 3.9 s import + 198 s mesh under load). Also asserted: `fx-ref_pin` (the H = 20 twin of the corpus `openmc-pin`). Every other M1 deck is printed.
 
 ## Printed attempts (thickness sizing for OpenMC decks, curvature for STEP; cap 240 s; not asserted)
 
@@ -117,7 +119,7 @@ The five twins that run in CI: `testkit-torus_R5_r1`, `cadio-step-dirty-tol-edge
 1. **Micro-fix sm-poly (`55e34770`).** `mesh.to_poly` of the thickness-sized `openmc-pin` tet mesh (valid by `mesh.validate`; min scaled Jacobian 0.009, 655 of 184867 cells below the 0.05 fail line) panicked in builds with debug assertions at `crates/sm-poly/src/prep.rs:550` ("ring of edge winds clockwise"). The ring orientation is derived topologically; the centroid polygon of a valid sliver star can wind the other way, so the assertion was a false positive and release builds were never affected. The assertion is removed. Test: the `fx-ref_pin` row (same deck, same sizing, `to_poly` + validate, 77246 cells). No output changes in any profile (the assert had no effect when it held).
 2. **New, not fixed: Internal refusals at the cone apex and the sphere pole in `tetmesh`** (`testkit-cone_r2_h3`, `testkit-sphere_r3` at curvature sizing: "coordinate outside the exact predicate range"). They are mesh-stage rows, printed, not an import refusal; an `Internal` error has no user-side remedy. Candidate W6 item W6-BL-15 (sm-scheme-tet / sm-scheme-tri). Not in `backlog-w6.md` (not mine to edit).
 3. The default-size and curvature columns of the scout (every OpenMC deck fails at default size) are unchanged in W5 (OR-j: defaults do not change). The thickness function rescues `openmc-pin`, `beavrs-pin` and `openmc-cone-torus` (3 of 14) within 240 s; the lattices and hex decks time out, so M2 for the lattice decks is open work (full-core scale and instancing are W6, E1).
-4. The CI cost of the committed subset (no corpus): the rows run four at a time in separate processes; the slowest are `fx-ref_pin` (thickness mesh, 85 s alone) and `fx-ref_pin_h2` (50 s). `table_is_deterministic` uses only fast rows.
+4. The CI cost of the committed subset (no corpus): the rows run four at a time in separate processes; the slowest are `fx-ref_pin` (thickness mesh, 85 s alone) and `fx-ref_pin_h2` (50 s). `table_is_deterministic` uses only fast rows. After the review additions the corpus-less run of the whole test took 270 s under load.
 
 ## Deviations from the plan
 
