@@ -235,7 +235,7 @@ let m = mesh.run(targets: all volumes)
         pts.sort_by(|a, b| a.0.total_cmp(&b.0));
         pts.into_iter().map(|p| p.1).collect()
     };
-    assert_eq!(poly.len(), 20, "20 intervals on the circle (one seam vertex, W5 OR-j align_seams default)");
+    assert_eq!(poly.len(), 20, "20 intervals on the circle (one seam vertex, W5d E7 align_seams default)");
     let area =
         0.5 * (0..poly.len()).map(|i| poly[i][0] * poly[(i + 1) % poly.len()][1] - poly[(i + 1) % poly.len()][0] * poly[i][1]).sum::<f64>();
     let h = (0..poly.len())

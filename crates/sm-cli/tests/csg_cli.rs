@@ -245,7 +245,7 @@ fn export_regions_and_source_build_the_request() {
     assert_eq!(*source, ExportSource::Model);
 }
 
-/// `--align-seams` (TR-PINHEX) is the default (W5 OR-j): it reaches the op as `align_seams: true`
+/// `--align-seams` (TR-PINHEX) is the default (W5d E7): it reaches the op as `align_seams: true`
 /// and equals the default hash; `--no-align-seams` moves the pin deck's hash.
 #[test]
 fn align_seams_is_the_default_and_reaches_the_op() {

@@ -79,7 +79,10 @@ so the cost is not established; re-time on a quiet machine before merging.
    OR-au), so either fix it in W5d with a listed hash move, or file it as W6 backlog item
    W6-BL-21 (proposed text: "periodic cylinder face surface triangulation has a node-free band
    around the seam edge, facets up to 33 degrees, sizing field violated; sm-scheme-tri; evidence
-   `int/defaults.md` section 1 risk 3"). Open; not closed.
+   `int/defaults.md` section 1 risk 3").
+   **Resolved (E9, W5d round 2; commits `05ba7ff6`, `75788e3b`):** the fix seeds rows of Steiner
+   points over long fixed segments in `sm-scheme-tri` refinement, `tools/w4_poly.smesh` uses 36
+   intervals, the milestone is strict again (oracle mismatch pin 5). W6-BL-21 is closed.
 
 **Moves.**
 - Census keys (11, all `platform`, all in `tools/platform/expected.txt`): `w4_poly.branch.main`,
@@ -240,4 +243,4 @@ the 26 rows with cylinders: see the table in `docs/design/w5/intake-report.md`.
 
 Review correction (E7): section 1 risk 3 is a mesher defect (seam-band gap in the periodic cylinder
 face triangulation, pre-existing at the W4 seam), not correct geometry; see risk 3. The flip is
-applied as ruled; the defect is an open escalation (fix in W5d with a hash move, or W6-BL-21).
+applied as ruled; the defect was then fixed by E9 (see risk 3).

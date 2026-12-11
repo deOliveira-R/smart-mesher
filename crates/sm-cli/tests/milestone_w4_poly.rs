@@ -59,7 +59,7 @@ const RADII: [f64; 3] = [0.4, 0.42, 0.46];
 const HEIGHT: f64 = 4.0;
 const PITCH: f64 = 1.26;
 /// Half the angle of an interval of the 36-gon circle polygon: with `align_seams` (the default
-/// since W5 OR-j) the circle is one edge and the script gives it 36 intervals (the W4 resolution, E9).
+/// since W5d E7) the circle is one edge and the script gives it 36 intervals (the W4 resolution, E9).
 /// Its apothem is `r cos(HALF)` and its longest chord `2 r sin(HALF)`.
 const HALF_ANGLE: f64 = PI / 36.0;
 
