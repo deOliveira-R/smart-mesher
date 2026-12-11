@@ -23,7 +23,7 @@ A milestone counts as met only where its corpus legs ran locally and were record
 | Transport leg C (sweep tags, `.smsh` 1.2 directions) | macOS arm64 | yes | pass |
 | Transport leg B, cylinder (committed fixtures) | macOS arm64 | yes | gate met; dual refused (known limit, pinned) |
 | Transport leg B, STEP pin | macOS arm64, `SM_REFCORPUS_DIR` set | yes | gate met; dual refused |
-| Intake corpus + repo (80 rows) | macOS arm64, corpus present, `--test-threads=1` | yes | 80 ran, 0 skipped, 0 failed, table digest `25324b6ffcaaa39`, 311 s |
+| Intake corpus + repo (80 rows) | macOS arm64, corpus present, `--test-threads=1` | yes | 80 ran, 0 skipped, 0 failed, table digest `25324b6ffcbaaa39`, 311 s |
 | Intake, no corpus (CI-equivalent) | macOS arm64, corpus path missing | yes (reviewer) | 52 ran, 28 skipped (`corpus absent`), 0 failed |
 | Any W5-INT leg | Linux arm64 or x86_64 | **not run** | the combine pins and runs it |
 
@@ -122,7 +122,7 @@ The W5 test files grew by 385 lines (and `regions` has one more test), so these 
 | `w4_regions` raw `lattice.smsh` | `d12fee24...41eefef` | `d12fee24...41eefef` | `d12fee24...41eefef` (equal on all) |
 | `w4_regions` raw `lattice.smrt` | `3e32978c...4868b` | `3e32978c...4868b` | `b3150cf8...900c5b28` (differs, so `PINS` keeps one entry per platform) |
 | TR-INT pins (below) | measured | not run | not run; the combine pins |
-| W5 intake table digest | `25324b6ffcaaa39` (80 rows), `bf31aae13e2fc02a` (11 fast rows) | not run | not run; CI runs the 52 committed rows |
+| W5 intake table digest | `25324b6ffcbaaa39` (80 rows), `bf31aae13e2fc02a` (11 fast rows) | not run | not run; CI runs the 52 committed rows |
 
 TR-INT hashes measured on macOS arm64 and pinned by the test. The combine pins macOS and Linux (`tools/platform/expected.txt` and `census-base.txt` are not edited by W5-INT workers):
 
