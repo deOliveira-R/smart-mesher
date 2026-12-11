@@ -286,7 +286,7 @@ pub enum Command {
         #[arg(long)]
         no_reuse_lattices: bool,
         /// Cut cylinders with the seam unturned so a pin deck meshes all-hex (the default since
-        /// W5 OR-j; this flag spells it out).
+        /// W5d E7; this flag spells it out).
         #[arg(long)]
         align_seams: bool,
         /// Cut cylinders with the seam turned by 1 rad (the W4 behaviour; changes the imported

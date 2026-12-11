@@ -103,7 +103,7 @@ pub struct OpenmcOptions {
     /// the body's own cylinder seam is at 0; the result cannot be swept or mapped as all-hex.
     /// With `true` every circle has one vertex per level and a seam edge, so a pin deck meshes
     /// all-hex and `mesh.preserve_volume` accepts it. Changes the imported topology (and hash)
-    /// of cylinder decks; on by default (W5 OR-j).
+    /// of cylinder decks; on by default (W5d E7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub align_seams: Option<bool>,
 }

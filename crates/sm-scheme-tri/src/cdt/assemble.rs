@@ -80,7 +80,7 @@ impl Cdt {
             return Err(TriError::DuplicatePoint { a: v, b: v });
         }
         self.build_cavity(p, t0, true);
-        if self.check_cavity(p, false).is_err() {
+        if self.check_cavity(p, None).is_err() {
             return Err(TriError::Degenerate(format!("isolated point {v} lies on a constrained segment")));
         }
         self.apply_cavity(v);

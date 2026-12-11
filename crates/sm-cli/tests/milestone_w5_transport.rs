@@ -375,8 +375,13 @@ fn file_gc_rows(rows: &mut Rows, row: u8, label: &str, d: &SmshMesh) -> Vec<f64>
             mag += dot(a, a).sqrt();
             rule += sf.sign() * dot(sub(ap, cen), a) / 3.0;
         }
-        closure = closure.max(dot(sum, sum).sqrt() / mag);
-        fan = fan.max((gc.cell_volume[c] - rule).abs() / gc.cell_volume[c].abs());
+        let (cl, fa) = (dot(sum, sum).sqrt() / mag, (gc.cell_volume[c] - rule).abs() / gc.cell_volume[c].abs());
+        if mag == 0.0 || !cl.is_finite() || !fa.is_finite() {
+            rows.fail(row, format!("{label}: cell {c}: non-finite or degenerate gc columns (closure {cl}, fan {fa}, face area sum {mag})"));
+            return gc.cell_volume.clone();
+        }
+        closure = closure.max(cl);
+        fan = fan.max(fa);
     }
     rows.check(row, closure <= 1e-12, || format!("{label}: gc_face_area closure {closure:e} > 1e-12"));
     rows.check(row, fan <= 1e-12, || format!("{label}: gc_cell_volume vs fan rule on the gc columns {fan:e} > 1e-12"));
