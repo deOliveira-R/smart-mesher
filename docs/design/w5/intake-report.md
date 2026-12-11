@@ -11,17 +11,17 @@ Base `0e14b968`. Rulings applied: OR-ac, OR-l, OR-m, OR-n, OR-o, OR-r, OR-s, OR-
 | M1 refusals | each named | `openmc-triso-lattice` `csg.kernel` (W6-BL-2), `vtb-startr-openmc` `csg.overlap` (783.759), `beavrs-core-2d` `csg.too_large`, `vtb-htgr-assembly` `csg.unsupported` (material list) |
 | M1, `model.xml` | 9 exports imported, or refused with a documented non-parse code | 7 import and each equals its `geometry.xml` + `materials.xml` pair (counts and volumes); 2 refuse: `pwr_core` `csg.too_large`, `sphere_with_shielded_pocket` `csg.kernel` (W6-BL-1) |
 | M1, STEP | all 11 corpus STEP import | 11 of 11 (3 need `repair: "tolerant"`: `open-shell`, `tol-edge`; strict refuses them `step.no_solids`, naming the repair) |
-| M2 minimum set (10) | mesh.auto + run + to_poly + validate at the recorded sizing | **10 of 10** (corpus), and the committed twins (torus, tol-edge, notch, step, fx-pin) in CI |
+| M2 minimum set (10) | mesh.auto + run + to_poly + validate at the recorded sizing | **10 of 10** (corpus), and the committed twins (torus, tol-edge, notch, step, `fx-pin` at `size 0.08`) in CI. `fx-pin` is asserted at its recorded minimum-set sizing (`mesh.sizing {size: 0.08}`, 118669 tets -> 30112 poly, 12.8 s in the final run); the W5-SIZE-THIN promotion is the separate row `fx-pin-thin` (thickness `k 0.25`) |
 | Refusal codes | every one in an ERRORS.md; `csg.kernel` / `Internal` only with a W6-BL id | 0 untyped; every refusal code is in `crates/sm-csgbrep/ERRORS.md` or `crates/sm-cadio/ERRORS.md`; `csg.kernel` rows link W6-BL-1 / W6-BL-2 |
-| Determinism | runner twice and `RAYON_NUM_THREADS=1` | equal table digests (the 11 fast rows, `6c90b66b2d61256c`) |
+| Determinism | runner twice and `RAYON_NUM_THREADS=1` | equal table digests (the 11 fast rows, `bf31aae13e2fc02a`) |
 
-The milestone counts as met on this host only: the corpus legs ran here (below). CI has no corpus, so it asserts the 51 repo rows without `slow` (53 repo rows in all, 2 `slow`).
+The milestone counts as met on this host only: the corpus legs ran here (below). CI has no corpus, so it asserts the 52 repo rows without `slow` (55 repo rows in all, 3 `slow`).
 
 ## Hosts and legs
 
 | leg | host | what ran | result |
 |---|---|---|---|
-| corpus + repo, asserted | macOS arm64 (Darwin 27.2.0), test profile (opt-level 3, assertions on), `SM_REFCORPUS_DIR=~/.cache/smart-mesh/refcorpus`, 4 rows at a time | all 78 rows, no skip | 78 ran, 0 failed (final run: table digest `b393688985fc7a04`, wall 124 s) |
+| corpus + repo, asserted | macOS arm64 (Darwin 27.2.0), test profile (opt-level 3, assertions on), `SM_REFCORPUS_DIR=~/.cache/smart-mesh/refcorpus`, 4 rows at a time | all 80 rows, no skip | 80 ran, 0 failed (final run, `--test-threads=1`: table digest `25324b6ffcbaaa39`, wall 311 s) |
 | printed mesh attempts | same, `SM_INTAKE_PRINTED=1`, cap 240 s each | the 14 M1 decks and the printed STEP rows | below |
 | CI-equivalent | same host, corpus hidden is not simulated | the corpus rows skip with the logged line `corpus absent` (`SM_REFCORPUS_DIR` unset and no cache) | not run by me; the combine runs it on Linux |
 | Linux | not run | | the combine pins it |
@@ -48,7 +48,7 @@ Times are the import alone under 4 parallel rows; analytic checks are in the man
 | `vtb-htgr-assembly` | refused | `csg.unsupported` (cell 20733, material list) | - | - |
 
 The scout's `csg.unbounded` for `beavrs-pin` and the hex decks: `beavrs-pin` still needs `bounds_z` (the error names the axis and the cell); the three hex decks import without it today.
-Counts (acceptance 6): 5 of 14 imported at W4 (scout); 10 of 14 now (9 with default options, `beavrs-pin` with `bounds_z`); 0 untyped refusals in 78 rows.
+Counts (acceptance 6): 5 of 14 imported at W4 (scout); 10 of 14 now (9 with default options, `beavrs-pin` with `bounds_z`); 0 untyped refusals in 80 rows.
 
 ## M1: `model.xml` exports (9, repo)
 
@@ -85,7 +85,8 @@ All 11 corpus STEP import to analytic volumes (clean pin pi r^2 h, gap two unit 
 | `step-dirty-gap` | curvature | 596 -> 202 | -1.6e-15 |
 | `step-dirty-open-shell` (tolerant) | curvature | 1271 -> 335 | -1.2e-15 |
 | `step-dirty-tol-edge` (tolerant, sewn, OR-n) | curvature | 1209 -> 323 | -1.3e-15 |
-| `fx-pin` | thickness `k 0.25` (defaults) | 37152 -> 11424 | 1.4e-16 |
+| `fx-pin` (minimum set) | size `0.08` | 118669 -> 30112 | 0 |
+| `fx-pin-thin` (W5-SIZE-THIN) | thickness `k 0.25` (defaults) | 37152 -> 11424 | 1.4e-16 |
 | `fx-quadric_cyl` (OR-an: `to_poly` now succeeds) | curvature | 5855 -> 1636 | -2.6e-15 |
 | `fx-ref_mini3x3_h2` (slow: corpus host only, budget 900 s) | thickness `k 0.25` (defaults) | 242592 -> 89729 | 9.9e-16 |
 | `step-dirty-notch` (after `model.defeature`) | default size | 18 -> 20 | 1.7e-5 |
@@ -93,9 +94,9 @@ All 11 corpus STEP import to analytic volumes (clean pin pi r^2 h, gap two unit 
 | `fx-ref_pin_h2` | thickness `k 0.25, tol 0.004096, h_max 0.3348` | 28851 -> 10828 | -1.4e-16 |
 | `fx-ref_pin` | thickness `k 0.25, tol 0.004096, h_max 2.5` | 184867 -> 77246 | 2.8e-15 |
 
-The five twins that run in CI: `testkit-torus_R5_r1`, `cadio-step-dirty-tol-edge`, `boolean-step-dirty-notch`, `boolean-step-dirty-step`, `fx-pin` (thickness; plus the thickness and quadric rows above). Notch and step run on the committed fixtures in CI and on the corpus twins locally (acceptance 5). The fillet, small-hole and loft rows are printed, with the scout's failure text kept in the manifest note.
+The five twins that run in CI: `testkit-torus_R5_r1`, `cadio-step-dirty-tol-edge`, `boolean-step-dirty-notch`, `boolean-step-dirty-step`, `fx-pin`, `fx-pin-thin` (thickness; plus the thickness and quadric rows above). Notch and step run on the committed fixtures in CI and on the corpus twins locally (acceptance 5). The fillet, small-hole and loft rows are printed, with the scout's failure text kept in the manifest note.
 
-**W5-SIZE-THIN promotion (plan section 5 item 2).** Source: the step 1 result `w5a1-W5-SIZE-THIN-step1.md` (survey driver at `e5e67fa`), line "M2 rows to assert": `fx-pin`, `fx-ref_pin_h2` and `fx-ref_mini3x3_h2`, all with the thickness function. All three are asserted (`fx-pin` and `fx-ref_mini3x3_h2` at `k 0.25` with the default tol and h_max; `fx-ref_mini3x3_h2` is `slow`, so it runs only on the corpus host: 9 pins, 3.9 s import + 198 s mesh under load). Also asserted: `fx-ref_pin` (the H = 20 twin of the corpus `openmc-pin`). Every other M1 deck is printed.
+**W5-SIZE-THIN promotion (plan section 5 item 2).** Source: the step 1 result `w5a1-W5-SIZE-THIN-step1.md` (survey driver at `e5e67fa`), line "M2 rows to assert": `fx-pin`, `fx-ref_pin_h2` and `fx-ref_mini3x3_h2`, all with the thickness function. All three are asserted (`fx-pin` as the row `fx-pin-thin`, since `fx-pin` itself stays at the minimum-set `size 0.08`; `fx-pin-thin` and `fx-ref_mini3x3_h2` at `k 0.25` with the default tol and h_max; `fx-ref_mini3x3_h2` is `slow`, so it runs only on the corpus host: 9 pins, meshed in 219 s in the final single-threaded-test run and 230.7 s in the review's run of the same commit, close to the 227 s of the earlier run, so the earlier 198 s under-states it). Also asserted: `fx-ref_pin` (the H = 20 twin of the corpus `openmc-pin`). Every other M1 deck is printed.
 
 ## Printed attempts (thickness sizing for OpenMC decks, curvature for STEP; cap 240 s; not asserted)
 
@@ -131,11 +132,11 @@ The five twins that run in CI: `testkit-torus_R5_r1`, `cadio-step-dirty-tol-edge
 
 ## Hashes, goldens, census
 
-- **Pinned hashes:** none (the table digest is compared between runs, not stored). Determinism digests of the 11 fast rows (final run): `6c90b66b2d61256c` three times (first run, second run, `RAYON_NUM_THREADS=1`) on macOS arm64. Nothing for `tools/platform/expected.txt`.
+- **Pinned hashes:** none (the table digest is compared between runs, not stored). Determinism digests of the 11 fast rows (final run): `bf31aae13e2fc02a` three times (first run, second run, `RAYON_NUM_THREADS=1`) on macOS arm64. Nothing for `tools/platform/expected.txt`.
 - **Catalog goldens:** no op or parameter was added; none of `tools.standard.txt`, the session transcripts, `ops.pyi`, or the protocol catalog changes.
 - **Census:** 0 differing of 549 keys (see "Runs").
 
 ## Runs
 
-- Final run, `cargo test -p sm-cli --test milestone_w5_intake -- --nocapture` (3 tests, corpus present): `78 ran, 0 skipped, 0 failed`, `M1: 10 of 14 corpus OpenMC decks import`, 3 passed, 124 s wall. Checks run: `cargo fmt --all -- --check`, `cargo clippy -p sm-cli -p sm-poly --all-targets -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p sm-cli -p sm-poly`, `cargo clippy --workspace --lib --bins --all-features -- -D clippy::disallowed_methods`: all clean.
+- Final run, `cargo test -p sm-cli --test milestone_w5_intake -- --nocapture` (3 tests, corpus present): `80 ran, 0 skipped, 0 failed`, `M1: 10 of 14 corpus OpenMC decks import`, 3 passed, 311 s wall (`--test-threads=1`; the review's run of the same commit: 79 ran before `fx-pin-thin`, digest `072cca1f89604053`, 303 s). Checks run: `cargo fmt --all -- --check`, `cargo clippy -p sm-cli -p sm-poly --all-targets -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p sm-cli -p sm-poly`, `cargo clippy --workspace --lib --bins --all-features -- -D clippy::disallowed_methods`: all clean.
 - Census: `tools/census/census.sh --no-linux --compare docs/design/w5/census-base.txt` gives `census compare: 0 differing of 549 keys` (log `w5int-INT-MILESTONE-census.log`). `cargo test -p sm-poly` passes.

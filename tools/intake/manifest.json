@@ -668,6 +668,28 @@
     3.6913559780015994
    ],
    "partition_box": true,
+   "basis": "pi r^2 H, r 0.4 / 0.42 / 0.46, H = 4; water (1.26^2 - pi 0.46^2) H; mesh: size 0.08 (M2 minimum set; scout 118669 tets -> 30112 poly in about 5 s)",
+   "mesh": {
+    "assert": true,
+    "sizing": {
+     "size": 0.08
+    },
+    "deficit_max": 0.05
+   },
+   "membership": "sm-csgbrep tests/oracle.rs membership_at_the_600_oracle_points_equals_openmc"
+  },
+  {
+   "id": "fx-pin-thin",
+   "kind": "openmc",
+   "src": "repo:crates/sm-csgio/tests/fixtures/openmc/pin",
+   "expect": "mesh",
+   "volumes": [
+    0.20608847807548972,
+    0.4423362456254433,
+    2.0106192982974678,
+    3.6913559780015994
+   ],
+   "partition_box": true,
    "basis": "pi r^2 H, r 0.4 / 0.42 / 0.46, H = 4; water (1.26^2 - pi 0.46^2) H; mesh: thickness k 0.25 (W5-SIZE-THIN step 1: 37152 tets -> 11424 poly)",
    "mesh": {
     "assert": true,
