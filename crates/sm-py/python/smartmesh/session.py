@@ -471,7 +471,8 @@ class Session:
         `import.gap`, `import.overlap` and `import.partition`; an overlap raises
         `ApplicationError` (`csg.overlap`) unless `overlap` is `"report"` or `"first_wins"`.
         `align_seams=True` cuts cylinders with the seam unturned, so a pin deck meshes all-hex
-        (changes the imported topology and hash of cylinder decks; off by default).
+        (changes the imported topology and hash of cylinder decks; on by default since W5 E7;
+        `align_seams=False` gives the W4 seam turn).
         """
         params: dict[str, Any] = {"geometry": {"sha256": self.stage_file(geometry).sha256}}
         if materials is not None:
