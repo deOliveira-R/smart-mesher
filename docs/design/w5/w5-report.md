@@ -55,7 +55,7 @@ Cylinder r = 1, h = 2, curvature tol 0.02, h_max 0.6, protect + conform:
 - Variants: options off is refused by the strict gate (87 non-Delaunay faces, 20 outside circumcentres). Restore alone: 0 / 23. Restore + conform: 0 / 15. Barycentric volume equals the tet volume to 1e-12.
 - VOLTET brings the volume to 2 pi (2.4e-15), but the dual is then refused at the gate (6 non-Delaunay, 3 outside).
 - STEP pin (corpus, size 0.1): 45408 tets, gate 0 / 0, 0 encroached, 4177 reflex edges at 180. Dual refused with 451 wall cells. This is not an E4 transport mesh (OR-e).
-- Cause: the circumcentric dual at wall cells (the sm-poly reflex-edge end-cell defect, broader than W6-BL-3). It is not CONFORM. Carried as **W6-BL-16**. The test pins the class counts as a known limit. A future fix will fail the pin and force the pin to be updated, which is the intent. The review asked for an assert in the success branch (poly volume = tet volume to 1e-12); that is open.
+- Cause: the circumcentric dual at wall cells (the sm-poly reflex-edge end-cell defect, broader than W6-BL-3). It is not CONFORM. Carried as **W6-BL-16**. The test pins the class counts as a known limit. If the dual starts to build, the test only prints a NOTE and still passes; the review's request to assert in the success branch (poly volume = tet volume to 1e-12, or fail with known limit gone) is open.
 
 ### Gaps against E4 and E6
 - **E4 (c), `gc_*`:** hex and sweep-tagged `.smsh` carry no `gc_*` cache. The writer adds it only for polyhedra. Adding it by default moves every hex `.smsh` hash (C3). The test recomputes closure and fan rule from the decoded loops instead. **W6-BL-17**, needs a user decision.
