@@ -15,7 +15,7 @@
 //! | A5 | decoded `.smsh`: closure (1e-12), fan rule (1e-12), `gc_*` when the file carries them |
 //! | B1 | leg B: gate and encroachment counts of the CONFORM variants, the dual (refused, counted), reflex edges at 180 degrees, VOLTET |
 //! | C1 | leg C: decoded `sweep.*` columns equal the in-memory ones, `k` maps to its direction, graph checks (1) to (4) |
-//! | D1 | the scripted 3x3 lattice (`tools/w4_pin_ogrid.smesh`; `ref_mini3x3_h2` does not mesh): convex, <= 30 degrees, closure |
+//! | D1 | the scripted 3x3 lattice (`tools/w4_pin_ogrid.smesh`; `ref_mini3x3_h2` meshes: 22491 cells, max non-orth 67.4 degrees, so not E6-eligible): convex, <= 30 degrees, closure |
 //! | I1 | CLI (default threads and 1 thread), Python and in-process agree on prints and file digests; pins |
 //!
 //! Corpus legs (`SM_REFCORPUS_DIR`, default `~/.cache/smart-mesh/refcorpus`) skip with a logged line when the directory is absent.
@@ -980,6 +980,21 @@ fn tet_volume(m: &dyn MeshRead) -> f64 {
     (0..m.cell_count()).map(|c| sm_mesh_api::cell_volume(m, sm_mesh_api::CellIx::new(c))).sum()
 }
 
+/// Leg B guard (W6-BL-16): a circumcentric dual that builds must keep the tet volume, or the known limit is gone.
+fn assert_dual_volume(rows: &mut Rows, s: &Server, label: &str, tet_vol: f64) {
+    let st = s.workspace().state();
+    let l = st.layer::<MeshLayer>().expect("meshes");
+    let mut ids: Vec<_> = l.meshes().map(|(i, _)| i).collect();
+    ids.sort();
+    let pv = tet_volume(l.get(*ids.last().expect("poly")).expect("poly").mesh());
+    let ok = ((pv - tet_vol) / tet_vol).abs() < 1e-12;
+    rows.check(5, false, || {
+        format!(
+            "known limit gone: update W6-BL-16 ({label}: circumcentric dual built, poly volume {pv} vs tets {tet_vol}, volume match {ok})"
+        )
+    });
+}
+
 /// Leg B, report and known limit: the circumcentric dual of a faceted cylinder is refused at its wall cells.
 fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
     let p = &cli.prints;
@@ -1008,9 +1023,10 @@ fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
     let h1 = s.call(Request::Hash { at: None }).map(|v| v["state"].clone()).map_err(e);
     rows.eq(5, "a refused to_poly leaves the state", &h1, &h0);
     match r {
-        Ok(_) => println!(
-            "NOTE B1 (i) circumcentric to_poly of the protected cylinder SUCCEEDED (the known limit is gone: assert the dual's volume here)"
-        ),
+        Ok(_) => {
+            println!("NOTE B1 (i) circumcentric to_poly of the protected cylinder SUCCEEDED");
+            assert_dual_volume(rows, s, "protected cylinder", tv);
+        }
         Err(x) => {
             let msg = x.to_string();
             println!("NOTE B1 (i) KNOWN LIMIT, transport milestone leg B (i) not met: {}", msg.chars().take(260).collect::<String>());
@@ -1066,6 +1082,9 @@ fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
             rows.check(5, r.as_ref().err().is_some_and(|x| x.to_string().contains("no valid circumcentric dual")), || {
                 format!("options off: expected the strict gate refusal, got {outcome}")
             });
+        }
+        if r.is_ok() && conform && delaunay == Some("protect") {
+            assert_dual_volume(rows, &v, label, vol);
         }
         if let Some(x) = r.err().filter(|_| conform && delaunay == Some("protect")) {
             let m = x.to_string();
@@ -1151,7 +1170,7 @@ fn lattice_control(rows: &mut Rows) {
     let no = q["metrics"].as_array().and_then(|m| m.iter().find(|x| x["metric"] == "non_orthogonality").cloned()).unwrap_or_default();
     let (mean, max) = (no["summary"]["mean"].as_f64().unwrap_or(f64::NAN), no["summary"]["max"].as_f64().unwrap_or(f64::NAN));
     println!(
-        "NOTE D1 scripted 3x3 lattice (ref_mini3x3_h2 does not mesh, PROBE): {cells} cells, convexity {}, non-orthogonality mean {mean:.3} max {max:.2} (PROBE 5.26 / 28.0)",
+        "NOTE D1 scripted 3x3 lattice (ref_mini3x3_h2 meshes but at 67.4 degrees max non-orth, PROBE): {cells} cells, convexity {}, non-orthogonality mean {mean:.3} max {max:.2} (PROBE 5.26 / 28.0)",
         info["max_cell_convexity"]
     );
     rows.check(9, max <= 30.0, || format!("lattice non-orthogonality {max} > 30"));
@@ -1360,7 +1379,7 @@ fn mini3x3_h2_probe() {
         }
         Err(x) => {
             let m = x.data["rendered"].as_str().unwrap_or("").lines().next().unwrap_or("").chars().take(300).collect::<String>();
-            println!("NOTE D1 ref_mini3x3_h2 does not mesh hex_only (leg A uses the scripted lattice): {m}");
+            println!("NOTE D1 ref_mini3x3_h2 refused here (leg A uses the scripted lattice): {m}");
         }
     }
 }

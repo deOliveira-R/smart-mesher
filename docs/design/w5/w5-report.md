@@ -8,7 +8,7 @@ All numbers come from macOS arm64 (Darwin 27.2.0), test profile (opt-level 3, as
 
 | milestone | result | why |
 |---|---|---|
-| Transport (plan section 5 item 1) | **Partly met.** Legs A and C met. Leg B (i) **not met**. | The circumcentric dual of the protected cylinder and of the STEP pin is refused at wall cells. |
+| Transport (plan section 5 item 1) | **Partly met.** Legs A and C met (A with a caveat, C by two checks). Leg B (i) **not met**. | The circumcentric dual of the protected cylinder and of the STEP pin is refused at wall cells. Leg A caveat: the `gc_*` content was checked on recomputed geometry, not on the exported file; E8 (gc_* in every `.smsh`) fixes this in this PR. Leg C: the brute-force comparison ran on hand graphs only, and Kosaraju (with longest-path levels) ran on the large meshes. |
 | Intake (item 2) | **Met on the corpus host, with the adjusted M1 target.** The unadjusted M1 target (12 of 14) is not met. | 10 of 14 corpus OpenMC decks import. Two probes refuse for stated reasons. |
 | Hardening | Done, with three carried items (section 9). | |
 | Defaults (OR-j) | One proposal, for the user (section 11). | Nothing default-changing is merged. |
@@ -55,7 +55,7 @@ Cylinder r = 1, h = 2, curvature tol 0.02, h_max 0.6, protect + conform:
 - Variants: options off is refused by the strict gate (87 non-Delaunay faces, 20 outside circumcentres). Restore alone: 0 / 23. Restore + conform: 0 / 15. Barycentric volume equals the tet volume to 1e-12.
 - VOLTET brings the volume to 2 pi (2.4e-15), but the dual is then refused at the gate (6 non-Delaunay, 3 outside).
 - STEP pin (corpus, size 0.1): 45408 tets, gate 0 / 0, 0 encroached, 4177 reflex edges at 180. Dual refused with 451 wall cells. This is not an E4 transport mesh (OR-e).
-- Cause: the circumcentric dual at wall cells (the sm-poly reflex-edge end-cell defect, broader than W6-BL-3). It is not CONFORM. Carried as **W6-BL-16**. The test pins the class counts as a known limit. If the dual starts to build, the test only prints a NOTE and still passes; the review's request to assert in the success branch (poly volume = tet volume to 1e-12, or fail with known limit gone) is open.
+- Cause: the circumcentric dual at wall cells (the sm-poly reflex-edge end-cell defect, broader than W6-BL-3). It is not CONFORM. Carried as **W6-BL-16**. The test pins the class counts as a known limit. If the dual starts to build (the `Ok` branch and the protect + conform variant), the test fails with "known limit gone: update W6-BL-16" (it also checks poly volume = tet volume to 1e-12 in the message), so a fix cannot pass silently.
 
 ### Gaps against E4 and E6
 - **E4 (c), `gc_*`:** hex and sweep-tagged `.smsh` carry no `gc_*` cache. The writer adds it only for polyhedra. Adding it by default moves every hex `.smsh` hash (C3). The test recomputes closure and fan rule from the decoded loops instead. **W6-BL-17**, needs a user decision.
@@ -71,7 +71,7 @@ Runner `crates/sm-cli/tests/milestone_w5_intake.rs`, manifest `tools/intake/mani
 | M1 corpus OpenMC decks | 12 of 14 (10 after the two probe refusals) | **10 of 14**. Adjusted target met. Unadjusted 12 not met. |
 | M1 refusals | each named | TRISO `csg.kernel` (W6-BL-2); `vtb-startr-openmc` `csg.overlap` (a real overlap, OR-ac); `beavrs-core-2d` `csg.too_large`; `vtb-htgr-assembly` `csg.unsupported` (OR-o) |
 | M1 `model.xml` | 9 imported or refused with a documented code | 7 import and equal their `geometry.xml` + `materials.xml` pair. `pwr_core` `csg.too_large`. `sphere_with_shielded_pocket` `csg.kernel` (W6-BL-1) |
-| M1 STEP | 11 of 11 | 11 of 11 (3 need `repair: tolerant`; strict refuses with `step.no_solids` and names the repair) |
+| M1 STEP | 11 of 11 | 11 of 11 (2 need `repair: tolerant`: `open-shell`, `tol-edge`; strict refuses those two with `step.no_solids` and names the repair; strict imports the other 9) |
 | M2 minimum set | 10 | **10 of 10** meshed, `to_poly`, validated at the recorded sizing. Mesh volume vs model volume is inside the documented chord bound (5% curved, 0.1% planar); measured values are 1e-15 to 9e-3. |
 | Refusal codes | all in an `ERRORS.md`; `csg.kernel` or `Internal` only with an open W6 id | 0 untyped refusals in 80 rows. `mesh.non_manifold_surface` (OR-at) counts as a documented code. |
 | Determinism | twice and `RAYON_NUM_THREADS=1` | the 11 fast rows give digest `bf31aae13e2fc02a` three times |
@@ -239,6 +239,8 @@ Not proposed:
 - Circumcentric default: ineligible on the pin deck under every variant (8680 to 9437 non-Delaunay faces of about 113k). Supports E2.
 - OR-aq (mixed rectangular and hex lattice reuse) is already applied and changes no pinned row.
 
+**E7 and E8 outcome (user-approved at close-out):** E7 flips the `align_seams` default and E8 writes `gc_*` in every `.smsh`. Measured moves (old -> new hashes, census rows): see PR.
+
 ## 12. Decisions for W6
 
 1. **Circumcentric dual as the default `to_poly`: keep opt-in.** Evidence: ineligible on the multi-region pin deck under every variant (section 11), and the protected single cylinder still fails at wall cells (leg B). E2 holds.
@@ -254,7 +256,8 @@ Not proposed:
 
 ## 13. Left to the combine
 
-- Run `tools/ci.sh` once, the python job, and the census against `census-base.txt` (expect 0 differing of 549 keys). Pin the nine TR-INT hashes for macOS and Linux (do not collide names with the `w4_poly` rows).
+- DONE: `tools/ci.sh`, the python job and the census ran at the combine (0 differing keys; 572 keys after the TR-INT pins). The TR-INT hashes are pinned for macOS and Linux (12 `w5_transport` rows).
 - Re-bless catalog goldens only if a task changed them. W5-INT tasks changed none. TR-INT added no op parameter.
-- Run the intake and transport tests on Linux to complete the platform table. A Linux run has no corpus, so only the committed subset is asserted there.
-- Decide the OR-j proposal with the user, and the `gc_*` option.
+- DONE: the intake and transport tests ran on Linux in CI run 48714540026 (committed subset only; there is no corpus on CI).
+- Decided by the user: E7 and E8 (section 11). Still open: the W6 decisions (section 12).
+- Run references: sections 2 and the `census-base.txt` ci-run header cite run 48701836241 (the green PR run on `b45705e5`); run 48714540026 is the later run with the 572 keys.
