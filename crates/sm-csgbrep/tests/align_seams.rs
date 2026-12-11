@@ -17,7 +17,7 @@ fn b64(s: &str) -> String {
 }
 
 fn import(s: &mut Server, deck: &str, align: bool) {
-    let options = if align { json!({"align_seams": true}) } else { json!({}) };
+    let options = json!({"align_seams": align});
     s.call(Request::Apply {
         op: "model.import_openmc".into(),
         params: json!({

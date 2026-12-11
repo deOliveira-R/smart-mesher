@@ -528,7 +528,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             render::staged(io, json, file, &staged);
             Ok(())
         }
-        Command::ImportOpenmc { geometry, materials, overlap, max_cells, no_reuse_lattices, align_seams } => {
+        Command::ImportOpenmc { geometry, materials, overlap, max_cells, no_reuse_lattices, align_seams, no_align_seams } => {
             let by_hash = |ep: &mut dyn Endpoint, f: &Path| -> Res<Value> {
                 let r = stage_file(ep, f)?;
                 Ok(serde_json::json!({ "sha256": r["sha256"] }))
@@ -550,6 +550,9 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             }
             if *align_seams {
                 opts.insert("align_seams".to_owned(), Value::Bool(true));
+            }
+            if *no_align_seams {
+                opts.insert("align_seams".to_owned(), Value::Bool(false));
             }
             if !opts.is_empty() {
                 params.insert("options".to_owned(), Value::Object(opts));
