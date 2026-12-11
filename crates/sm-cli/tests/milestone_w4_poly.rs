@@ -63,8 +63,10 @@ const PITCH: f64 = 1.26;
 /// seam at 1 rad: 6 + 30 intervals, half angle `(2 pi - 1) / 60`). Its apothem is `r cos(HALF)`
 /// and its longest chord `2 r sin(HALF)`.
 const HALF_ANGLE: f64 = PI / 30.0;
-/// Half the widest angular span of a lateral facet of the tet mesh (17 degrees, measured 16.9 for the
-/// fuel circle): the chord of such a facet is the lowest the meshed circle can be.
+/// Allowance for a KNOWN MESHER DEFECT, not a geometric bound: the periodic cylinder face has a gap
+/// in its surface triangulation around the seam edge (W5d E7 review; backlog item proposed as W6-BL-21),
+/// so lateral facets with a vertex on the seam span up to 33.8 degrees (half 16.9, rounded to 17).
+/// Tighten this back to about `HALF_ANGLE` when the defect is fixed.
 const MAX_FACET_HALF_SPAN: f64 = 17.0 * PI / 180.0;
 
 /// Pins (Q8), one set for every platform since C12; the last is the oracle mismatch count.
@@ -736,11 +738,12 @@ fn oracle_rows(rows: &mut Rows, t: &sm_rt::MeshTracker) {
                 further_out += 1;
                 // Band: inside the circle of OpenMC's region, outside the chord of the widest lateral facet.
                 let r = q[0].hypot(q[1]);
-                // The cylinder side is triangulated with surface nodes of its own, so a lateral facet can
-                // span more than one 12 degree interval: measured on the tet mesh the widest facet spans
-                // 33.8 degrees (r = 0.4), 32.5 (0.42), 28.6 (0.46). Its chord dips to r cos(span / 2). Two
-                // oracle points (r = 0.3972, 0.3977, inside the ideal 30-gon) read void for that reason
-                // (W5d E7; the facets there span 15.4 degrees, chord apothem 0.39639).
+                // Known defect (W6-BL-21 proposed, not a geometric bound): the periodic cylinder face has an
+                // empty band of surface nodes around the seam edge (none in 350-360 degrees, only the seam
+                // nodes in 0-10), so lateral facets with a vertex on the seam span up to 33.8 degrees (r = 0.4),
+                // 32.5 (0.42), 28.6 (0.46); their chord dips to r cos(span / 2), far below the 12 degree
+                // 30-gon apothem. Two oracle points (r = 0.3972, 0.3977, inside the ideal 30-gon, at 349.3 and
+                // 353.9 degrees) read void for that reason. `MAX_FACET_HALF_SPAN` allows for it; remove when fixed.
                 let (hi, lo) = (RADII[want], RADII[want] * MAX_FACET_HALF_SPAN.cos());
                 min_margin = min_margin.min((r - lo).min(hi - r));
                 rows.check(4, r < hi && r > lo, || {
