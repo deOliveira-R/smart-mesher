@@ -6,7 +6,8 @@
 //! arm64 (glibc 2.36 and 2.39) and Linux x86_64, see `docs/design/w3c/platform-hashes.md`.
 //! W4-INT adds the polyhedral (`tools/w4_poly.smesh`, with the OpenMC `pin` deck copied where the
 //! script stages it), regions (`tools/w4_regions.smesh`) and round-pin (`tools/w4_pin_ogrid.smesh`,
-//! `tools/w4_pin_enclosed_hex.smesh`) milestones. Every identity hash is one value on every platform
+//! `tools/w4_pin_enclosed_hex.smesh`) milestones. W5-INT adds the transport milestone
+//! (`tools/w5_transport.smesh`, staging the same `pin` deck). Every identity hash is one value on every platform
 //! (C12, `docs/design/w4/int/c12.md`, ruling OR-k): the file has no per-platform lines. The parser
 //! still accepts `[os-arch] script|key|value` lines, which replace the untagged value of the same
 //! key on that platform only; per C12 they are for raw-bit hashes only, never identity hashes.
@@ -124,10 +125,10 @@ fn all(threads: Option<&str>, scratch: &Path) -> R<BTreeSet<String>> {
     for (f, text) in [("w3a_hybrid.smesh", w3a_support::emit_hybrid()), ("w3a_tet.smesh", w3a_support::emit_tet())] {
         std::fs::write(emit.join(f), text).map_err(|e| e.to_string())?;
     }
-    // the OpenMC `pin` deck that tools/w4_poly.smesh stages from its working directory
+    // the OpenMC `pin` deck that tools/w4_poly.smesh and tools/w5_transport.smesh stage from their working directory
     let deck = root().join("crates/sm-csgio/tests/fixtures/openmc/pin");
     let deck = vec![deck.join("geometry.xml"), deck.join("materials.xml")];
-    let scripts: [(&str, PathBuf, &[PathBuf]); 11] = [
+    let scripts: [(&str, PathBuf, &[PathBuf]); 12] = [
         ("w2_milestone", data.join("milestone.smesh"), &[]),
         ("w2_fork", data.join("fork.smesh"), &[]),
         ("w3a_hybrid", emit.join("w3a_hybrid.smesh"), &[]),
@@ -139,6 +140,7 @@ fn all(threads: Option<&str>, scratch: &Path) -> R<BTreeSet<String>> {
         ("w4_regions", t.join("w4_regions.smesh"), &[]),
         ("w4_pin_ogrid", t.join("w4_pin_ogrid.smesh"), &[]),
         ("w4_pin_enclosed_hex", t.join("w4_pin_enclosed_hex.smesh"), &[]),
+        ("w5_transport", t.join("w5_transport.smesh"), &deck),
     ];
     let mut rows = BTreeSet::new();
     for (name, path, stage) in &scripts {

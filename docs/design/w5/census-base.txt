@@ -4,9 +4,10 @@
 # note: W5a1 combine refresh (plan section 7): added the 16 allowed INT-MODELXML rows csgio|content_hash.ex_* (macos-aarch64) and csgio|oracle.ex_*.sha256; re-blessed golden-reviewed|crates/sm-mcp/tests/golden/tools.standard.txt (new entry model__defeature, W4 OR-e) 4dc226a4... -> a90d7901.... No other row changed. Linux rows unchanged (--no-linux).
 # uname: Darwin arm64
 # rustc: rustc 1.99.1 (58cf8f9c3 2026-10-13)
-# ci-run: 48157503946 (success, main, headSha 97d926d62ce1263e617e72c61f05c194f4b77efc)
+# ci-run: 48701836241 (success, main, headSha b45705e505e6c9f5d77cd84d24865743160cbc00)
 # note: W5a2 combine refreshed 4 golden-reviewed rows: tools.standard.txt (+mesh__sweep_order, W4 OR-e); session.out.jsonl, session.out.respell.jsonl and sm-lang session_unknown_verb.txt (H5-LANG session.export options text, W4 OR-g). No other row moved.
 # note: W5a3 combine refreshed 2 golden-reviewed rows: session.out.jsonl (5bf4e4bd... -> 54de7040...) and session.out.respell.jsonl (7bc58442... -> 3ea8d6a0...), W5-EXPORT-TEXT session.export options text ({select} lists all formats incl. dagmc), W4 OR-g. No other row moved.
+# note: W5-INT combine refresh (plan section 7, C12): added the 12 allowed new milestone-pin rows platform|w5_transport.* (tools/w5_transport.smesh joined tools/platform/hashes.sh and platform_pins.rs; macOS arm64 and Linux x86_64 equal, CI run 48701836241 ci_print "120 of 120 expected ... no difference") and moved platform|expected.txt.sha256 1865c8ce... -> b9433deb... (108 -> 120 rows). Linux rows now from PR #26's green CI run 48701836241 (branch w5/int-combined; ci-run line updated); they equal the previous run's values. No golden re-blessed; the census emits no Linux csgio rows; the intake milestone pins no identity hash. No other row moved.
 conformance|emitted.w3a_hybrid.smesh|any|17763352fdf0fdcc62d9fce231ea0cc4b74799a0d7fa56e6148c5ded88bef1a2
 conformance|emitted.w3a_tet.smesh|any|589e77353e39fee0872c47f327b4b125207bdba3a55837797d9d877b68f16c41
 conformance|hexbox.smesh|any|87a381c8753465b750f16e4c9a7dab120b24b420ca83c78cd8ce84b18345d9eb
@@ -349,7 +350,7 @@ platform_linux|test.each_format_is_byte_identical_in_process_cli_and_mcp|linux-x
 platform_linux|test.flat_inputs_keep_their_w3a_hashes|linux-x86_64|ok
 platform_linux|test.identity_hashes_match_expected_on_every_platform|linux-x86_64|ok
 platform_linux|test.milestone_w3c_pin|linux-x86_64|ok
-platform|expected.txt.sha256|any|1865c8cedbcd59583f37d8685b1139c8bd41a420fa7637e6921b2b7edb3b8071
+platform|expected.txt.sha256|any|b9433debcd6ea6e40bbb8b71833b71ae445ae1133cf0b0ee7467099f5cfa3f1e
 platform|w2_fork.branch.alt|any|1fc1366df0c3c526f2780a247c5c69e1a99b058eadadd693d2076b871a718657
 platform|w2_fork.branch.coarse|any|f5f2866af4e7f14369b8f9367c06d1dc52ce9b20e764bf81c690073452050164
 platform|w2_fork.branch.main|any|1fc1366df0c3c526f2780a247c5c69e1a99b058eadadd693d2076b871a718657
@@ -458,6 +459,18 @@ platform|w4_regions.print.h_linear|any|aefb60fc0820522ebe612dcff0880824ec9cbf733
 platform|w4_regions.print.h_mesh|any|5533edd6c47fe7667b2f5ad4304cf74573b798252b98655858661cfed2bebad7
 platform|w4_regions.print.h_model|any|bc0b2fcc897a9ba67cd68d48e61f001e4f07e615f1e0d2cbb3d275748a2e0e70
 platform|w4_regions.state|any|5533edd6c47fe7667b2f5ad4304cf74573b798252b98655858661cfed2bebad7
+platform|w5_transport.branch.main|any|3ebbc4133b609b40b4623ec7482d72d76ac461dce8c32e944ca76cb43c6b0389
+platform|w5_transport.layer.fem|any|ea60491ad8e4812e40eb42a80626971d2766a4183fb00b27ed5ba588752c1590
+platform|w5_transport.layer.intent|any|cedfe0888c0ee71079d263401d99ad81e3aa1693f7bcba00eb86a1bee486d02a
+platform|w5_transport.layer.meshes|any|3c5aa3359424218b1296eb7cef4deeffcdd19b8a59850055ed0a1b7001bab90c
+platform|w5_transport.layer.model|any|1e1b610f2f92db424ff61c7e79250f977fc2a272231a15e3478e8314d7c726dd
+platform|w5_transport.mem.state|any|3ebbc4133b609b40b4623ec7482d72d76ac461dce8c32e944ca76cb43c6b0389
+platform|w5_transport.print.h_auto|any|99345c94dfdfae5214119137066c82712e8f4c0e5740f81bf14bf696381f2a1b
+platform|w5_transport.print.h_a|any|91106afadcba54018c5db59c75263ecda09f46f46ecdc02b048a14fe34587463
+platform|w5_transport.print.h_b|any|3ebbc4133b609b40b4623ec7482d72d76ac461dce8c32e944ca76cb43c6b0389
+platform|w5_transport.print.h_model|any|1bab8cdd9043ab85cd5f49b89c182e69400f535fffa36385420063e917a3cfd3
+platform|w5_transport.print.h_sweep|any|8048ef8bd1720833c04bbfe45cfd3611743d11904bb1038374fe4032eef2587c
+platform|w5_transport.state|any|3ebbc4133b609b40b4623ec7482d72d76ac461dce8c32e944ca76cb43c6b0389
 poly|acc7.tet_block.keep.geometry_hash|macos-aarch64|dd13302baaae7a87
 poly|acc7.tet_block.keep.topology_hash|any|66fe41de52386ec9
 poly|acc7.tet_block.planar.geometry_hash|macos-aarch64|ad8dcab2f3fe1e87

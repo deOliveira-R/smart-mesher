@@ -118,9 +118,9 @@ Counts re-derived by hand first; all agree with the spec (no spec error).
 11. **Forced edge class.** `finish` creates the edge table only if some edge class is set; with
     `edges = true` and no feature segment (a mesh without features) one segment between a tet
     centroid and its neighbour is classified on its volume so the table exists.
-12. **Orientation assert.** The ring orientation is derived topologically and
-    `debug_assert`ed geometrically (`assert_ring_orientation` in prep.rs); a globally inverted
-    (negative-volume) source trips it in debug builds.
+12. **Orientation.** The ring orientation is derived topologically. A geometric `debug_assert`
+    (`assert_ring_orientation`) was removed in W5-INT: valid sliver tets (scaled Jacobian < 0.01)
+    wind their centroid ring the other way and tripped it in debug builds only.
 
 ## Known gaps
 
