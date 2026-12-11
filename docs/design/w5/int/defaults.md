@@ -82,7 +82,7 @@ so the cost is not established; re-time on a quiet machine before merging.
    `int/defaults.md` section 1 risk 3").
    **Resolved (E9, W5d round 2; commits `05ba7ff6`, `75788e3b`):** the fix seeds rows of Steiner
    points over long fixed segments in `sm-scheme-tri` refinement, `tools/w4_poly.smesh` uses 36
-   intervals, the milestone is strict again (oracle mismatch pin 5). W6-BL-21 is closed.
+   intervals, the milestone is strict again (oracle mismatch pin 5) (E9 asked for 3 or lower; 5 is merged, and all 5 points are further out inside the 10-degree interval band, r between apothem and circle, which the strict band check asserts). W6-BL-21 is closed.
 
 **Moves.**
 - Census keys (11, all `platform`, all in `tools/platform/expected.txt`): `w4_poly.branch.main`,

@@ -8,10 +8,10 @@ All numbers come from macOS arm64 (Darwin 27.2.0), test profile (opt-level 3, as
 
 | milestone | result | why |
 |---|---|---|
-| Transport (plan section 5 item 1) | **Partly met.** Legs A and C met (A with a caveat, C by two checks). Leg B (i) **not met**. | The circumcentric dual of the protected cylinder and of the STEP pin is refused at wall cells. Leg A: E8 closed the earlier caveat (every `.smsh` carries `gc_*`); the transport milestone checks the file's own `gc_*` columns (closure 1.6e-16, fan rule 6.3e-16). Leg C: the brute-force comparison ran on hand graphs only, and Kosaraju (with longest-path levels) ran on the large meshes. |
+| Transport (plan section 5 item 1) | **Partly met.** Legs A and C met (C by two checks). Leg B (i) **not met**. | The circumcentric dual of the protected cylinder and of the STEP pin is refused at wall cells. Leg A: E8 closed the earlier caveat (every `.smsh` carries `gc_*`); the transport milestone checks the file's own `gc_*` columns (closure 1.6e-16, fan rule 6.3e-16). Leg C: the brute-force comparison ran on hand graphs only, and Kosaraju (with longest-path levels) ran on the large meshes. |
 | Intake (item 2) | **Met on the corpus host, with the adjusted M1 target.** The unadjusted M1 target (12 of 14) is not met. | 10 of 14 corpus OpenMC decks import. Two probes refuse for stated reasons. |
 | Hardening | Done, with three carried items (section 9). | |
-| Defaults (OR-j) | One proposal, for the user (section 11). | Two user-approved default changes are merged at close-out: E7 (`align_seams` is the default) and E8 (`gc_*` in every `.smsh`). Moved hashes are listed in section 11. E9 fixed the seam-band defect and restored the strict `w4_poly` milestone. |
+| Defaults (OR-j) | Adopted at close-out (E7, E8); E9 seam fix (section 11). | Two user-approved default changes are merged at close-out: E7 (`align_seams` is the default) and E8 (`gc_*` in every `.smsh`). Moved hashes are listed in section 11. E9 fixed the seam-band defect and restored the strict `w4_poly` milestone. |
 
 A milestone counts as met only where its corpus legs ran locally and were recorded (plan section 5, hosts rule). CI has no corpus. CI asserts the committed subset only.
 
@@ -156,6 +156,7 @@ Note: CI `ci_print` of the Platform hashes step took 8 to 11 minutes (W5 OR-w wa
 10. The `w4_poly` milestone gained one assert (9056 and 8833), as planned. TR-INT did not re-run it; the reviewer did (228 s, pass).
 11. Catalog goldens were re-blessed in sub-wave combines (a1: `tools.standard.txt` +`model__defeature`, `ops.pyi`; a2: +`mesh__sweep_order`, session transcripts; a3: session export text). W5-INT tasks changed none. E7 made `align_seams` the default, so its description in `ops.pyi` and the protocol catalog may change; the combine re-blesses them.
 12. Stale wording in INT reports (not edited here; the INT docs are not in this task's paths): `int/measure.md` should carry the c02 and `remesh_failed` notes of section 5.2 and the +14% to +18% range; `intake-report.md` M2 says "five twins" for six names, and calls the 198 s `fx-ref_mini3x3_h2` time wrong (the range is 199 to 231 s); `milestone_w5_transport.rs` still says in two places that `ref_mini3x3_h2` does not mesh.
+13. E9 asked for the `w4_poly` oracle mismatch pin at 3 or lower. The merged pin is 5 (`milestone_w4_poly.rs` `PINS[6]`). All 5 points lie further out inside the 10-degree interval band (r between apothem and circle), which the strict band check asserts. E9 is met for the seam fix and the strict milestone, not for the pin value.
 
 ## 9. Rulings as applied
 
@@ -164,7 +165,7 @@ Note: CI `ci_print` of the Platform hashes step took 8 to 11 minutes (W5 OR-w wa
 | E1 | Themes were transport meshes and geometry intake, plus hardening. Full-core scale and solver coupling went to W6 (W6-BL-24, W6-BL-25). |
 | E2 | Circumcentric stays opt-in. CONFORM came before VORO-CLIP, and VORO-CLIP was not built. `CONVEX_CHECK_MAX` is unchanged. Abaqus pyramids default `error`. W4 OR-j kept. |
 | E3 | Seam fix merged in W5-0.2 (0 keys moved). Mesh-level proof by W5-SEAM-VOLFIT (`seam_volfit.rs` `default_seam_gives_equal_arcs_closed_form_and_exact_volumes`). |
-| E4 | (a) convexity: hex/polar pin met. (b) non-orthogonality: met on the pin deck. (c) `gc_*`: gap, W6-BL-17. (d) sweep order as `.smsh` cell tags with cycles reported: met. |
+| E4 | (a) convexity: hex/polar pin met. (b) non-orthogonality: met on the pin deck. (c) `gc_*`: met by E8 (`b27a39e3`): every `.smsh` carries `gc_*` and the transport milestone checks the file's own columns (closure 1.6e-16, fan 6.3e-16); W6-BL-17 closed. (d) sweep order as `.smsh` cell tags with cycles reported: met. |
 | E5 | `.smsh` 1.2 optional `sweep_directions` header; written only with sweep tags; old files stay byte-identical (sm-poly `sweep_dirs.rs` `files_without_directions_keep_version_1_1`). Wired into export by W5-SWEEPDIRS-EXPORT (OR-ap). |
 | E6 | 30 degrees on the pin deck: met (26.07). On the OpenMC lattice: not met (W6-BL-18). |
 | OR-a | `rustfmt.toml` and the fmt commit (W5-0.6); `cargo fmt --all -- --check` is the first line of `tools/ci.sh`. |
@@ -176,7 +177,7 @@ Note: CI `ci_print` of the Platform hashes step took 8 to 11 minutes (W5 OR-w wa
 | OR-g | Tags `sweep.level.<k>`, `sweep.scc.<k>` (plus `sccid`). Cycles are reported only. |
 | OR-h | TR-SHAPES did not run (W6-BL-25). |
 | OR-i | The `polar_square` spike became TR-ORTHO, opt-in `orth` on ogrid; the kill criterion was replaced by E6. |
-| OR-j | Everything new is opt-in. Defaults were measured; one proposal (section 11). |
+| OR-j | Everything new is opt-in, except two user-approved close-out changes: E7 (`align_seams` default) and E8 (`gc_*` in every `.smsh`); section 11. Other defaults were measured and kept. |
 | OR-k, OR-l | IGES, STL, `<dagmc_universe>` deferred; ellipsoid, paraboloid and hyperboloid get a typed refusal (`csg.unsupported`). |
 | OR-m | `bounds_z` required for unbounded z; the error names the axis (`bounds.rs` `the_refusal_names_every_unbounded_axis_and_the_cell`). |
 | OR-n | Sewing on in `repair: tolerant`. |
@@ -243,7 +244,7 @@ Not proposed:
 **E7 and E8 outcome (user-approved at close-out):** E7 flips the `align_seams` default and E8 writes `gc_*` in every `.smsh`. Measured moves (old -> new):
 - E7: 11 `platform|w4_poly.*` census rows (`branch.main`, `layer.intent`, `layer.meshes`, `layer.model`, `mem.state`, `print.h_auto`, `print.h_mesh`, `print.h_model`, `print.h_sized`, `print.h_tet`, `state`) and `platform|expected.txt.sha256` (`b9433deb...` -> `9b4b274a...`); the `w4_poly` file pins `pin.smrt` and `pin.smsh`.
 - E8: `.smsh` file pins only: `w5_transport` `a`, `a_dirs`, `a_s4`; `w4_regions` `lattice.smsh`; w3c `regions_split` `pin.smsh`. No census row hashes `.smsh` bytes, so no census row moves. Hex/tet `.smsh` is about 2 to 3 times larger with `gc_*`.
-- E9 (seam-band fix, `05ba7ff6`, `75788e3b`): seeds rows of Steiner points over long fixed segments in sm-scheme-tri refinement (`fm_hypot`/`fm_tan`, OR-ai), and `tools/w4_poly.smesh` uses 36 intervals per circle. It moves the same `w4_poly` family again: the 11 `platform|w4_poly.*` identity rows and `platform|expected.txt.sha256` (re-measured and re-blessed by the combine), the `w4_poly` test pins `h_tet`, `h_mesh`, `h_sized`, `h_auto` and the `pin.smrt` / `pin.smsh` digests, the eligibility pin (9437 of 113711 faces, 8858 of 57341 tets -> 10021 of 123044 faces, 9277 of 62018 tets), the oracle mismatch pin 8 -> 5, and `oracle_mesh` now uses 20 intervals. Meshes of other decks with long fixed segments in the triangle refinement may move too; the census compare at the combine is the check. The strict `w4_poly` milestone is restored.
+- E9 (seam-band fix, `05ba7ff6`, `75788e3b`): seeds rows of Steiner points over long fixed segments in sm-scheme-tri refinement (`fm_hypot`/`fm_tan`, OR-ai), and `tools/w4_poly.smesh` uses 36 intervals per circle. It moves the same `w4_poly` family again: the 11 `platform|w4_poly.*` identity rows and `platform|expected.txt.sha256` (re-measured and re-blessed by the combine), the `w4_poly` test pins `h_tet`, `h_mesh`, `h_sized`, `h_auto` and the `pin.smrt` / `pin.smsh` digests, the eligibility pin (9437 of 113711 faces, 8858 of 57341 tets -> 10021 of 123044 faces, 9277 of 62018 tets), the oracle mismatch pin 8 -> 5 (deviation from E9: E9 asked for 3 or lower; all 5 points lie further out in the 10-degree interval band, r between apothem and circle, which the strict band check asserts), and `oracle_mesh` now uses 20 intervals. Meshes of other decks with long fixed segments in the triangle refinement may move too; the census compare at the combine is the check. The strict `w4_poly` milestone is restored.
 
 ## 12. Decisions for W6
 
