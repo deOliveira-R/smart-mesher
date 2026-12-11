@@ -1,9 +1,11 @@
 //! Ruppert/Chew-style refinement: circumcenters of triangles that are bad in 3-D, inserted by
 //! Bowyer-Watson with constrained edges as walls. No Steiner point is ever placed on a
 //! constrained segment; a circumcenter that would encroach one or leave the domain is rejected
-//! and its triangle reported as unfixable (Triangle's `-Y` behaviour).
+//! and its triangle reported as unfixable (Triangle's `-Y` behaviour). A segment much longer than
+//! the size would leave a band of oversized triangles along it, so refinement starts by seeding
+//! a row of points over every such segment (`seed_long_segments`).
 
-use super::{Cdt, Geometry2, NONE, RefineOptions, RefineReport};
+use super::{C_NONE, Cdt, Geometry2, NONE, RefineOptions, RefineReport};
 use sm_core::Point3;
 use sm_fmath::FMath;
 use std::cmp::Reverse;
@@ -24,6 +26,18 @@ pub(crate) const SIZE_SLACK: f64 = 1.06;
 /// cascade around an input corner that is too sharp for the angle bound (Ruppert's algorithm
 /// terminates there only because it splits the segments).
 pub(crate) const MIN_RADIUS: f64 = 0.02;
+
+/// Encroachment limit `cos(apb)` of the diametral circle (points on it do not encroach).
+const STRICT_COS: f64 = -1e-9;
+
+/// A fixed segment longer than this many sizes `h` cannot be split, and refinement alone leaves
+/// a node-free band along it (every circumcenter near it encroaches): see [`Cdt::seed_long_segments`].
+pub(crate) const LONG_SEGMENT: f64 = 1.5;
+
+/// Height of the seed row over a long segment, in sizes `h` (a triangle on the segment gets an
+/// apex about one size away), and the base angle in degrees the apex must at least give it.
+const SEED_HEIGHT: f64 = 0.7;
+const SEED_BASE_DEG: f64 = 22.0;
 
 fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -175,6 +189,7 @@ impl Cdt {
         let sin_limit = o.min_angle.to_radians().fm_sin();
         let size_limit = RADIUS_FACTOR * o.size_factor;
         let mut report = RefineReport::default();
+        self.seed_long_segments(g, o.size_factor);
         let mut heap: BinaryHeap<(u64, Reverse<u32>, u32)> = BinaryHeap::new();
         let live: Vec<u32> = self.live().collect();
         for t in live {
@@ -203,7 +218,7 @@ impl Cdt {
                 rejected.push((t, id));
                 continue;
             };
-            if !self.try_insert(g, p, t) {
+            if !self.try_insert(g, p, t, STRICT_COS) {
                 rejected.push((t, id));
                 continue;
             }
@@ -231,10 +246,75 @@ impl Cdt {
         report
     }
 
+    /// Put a row of Steiner points along every fixed segment much longer than the size.
+    ///
+    /// A segment cannot be split (decision 12), and every circumcenter close to a segment longer
+    /// than about `h` lies in its diametral circle and is rejected, so refinement leaves a band
+    /// of `h`-too-large triangles along it (on a periodic face with a coarse seam: facets
+    /// spanning several times the curvature tolerance). The seeds stand `SEED_HEIGHT * h` over
+    /// the segment, about `h` apart, and never nearer to it than a base angle of `SEED_BASE_DEG`
+    /// asks for; refinement then continues from them as usual. A seed that would encroach a
+    /// segment more than the lens of that base angle, or sits within `h / 2` of a vertex, is
+    /// skipped.
+    fn seed_long_segments(&mut self, g: &dyn Geometry2, size_factor: f64) {
+        let lens_cos = -(2.0 * (SEED_BASE_DEG - 2.0).to_radians()).fm_cos();
+        let mut seeds: Vec<[f64; 2]> = Vec::new();
+        for t in self.live().collect::<Vec<_>>() {
+            let tv = self.tri[t as usize];
+            for k in 0..3 {
+                if self.code[t as usize][k] == C_NONE {
+                    continue;
+                }
+                let (a, b, c) = (tv[(k + 1) % 3], tv[(k + 2) % 3], tv[k]);
+                let (pa, pb, pc) = (self.p(a), self.p(b), self.p(c));
+                let (a3, b3) = (self.pts3[a as usize], self.pts3[b as usize]);
+                let len3 = (0..3).map(|i| (b3[i] - a3[i]).powi(2)).sum::<f64>().sqrt();
+                let mid3 = Point3::new(0.5 * (a3[0] + b3[0]), 0.5 * (a3[1] + b3[1]), 0.5 * (a3[2] + b3[2]));
+                let h = size_factor * g.size(mid3);
+                if !(h > 0.0 && len3.is_finite() && len3 > LONG_SEGMENT * h) {
+                    continue;
+                }
+                let (dx, dy) = (pb[0] - pa[0], pb[1] - pa[1]);
+                let lq = dx.hypot(dy);
+                if lq == 0.0 {
+                    continue;
+                }
+                // Chart units per unit of 3-D length along the segment.
+                let scale = lq / len3;
+                let (ex, ey) = (dx / lq, dy / lq);
+                let (mut nx, mut ny) = (-ey, ex);
+                if (pc[0] - pa[0]) * nx + (pc[1] - pa[1]) * ny < 0.0 {
+                    (nx, ny) = (-nx, -ny);
+                }
+                let height = (SEED_HEIGHT * h).max(0.5 * len3 * SEED_BASE_DEG.to_radians().tan()) * scale;
+                let n = (len3 / h).ceil().max(1.0);
+                for j in 0..n as usize {
+                    let s = (j as f64 + 0.5) / n * lq;
+                    seeds.push([pa[0] + ex * s + nx * height, pa[1] + ey * s + ny * height]);
+                }
+            }
+        }
+        for p in seeds {
+            let Some(from) = self.live().next() else { break };
+            let near = self.locate(p, from, true);
+            let Some(t0) = near else { continue };
+            // Skip a seed within h / 2 of a vertex of its triangle (a crowded corner).
+            let q = g.lift(p);
+            let h = size_factor * g.size(q);
+            let crowded = self.tri[t0 as usize].iter().any(|&w| {
+                let w3 = self.pts3[w as usize];
+                ((w3[0] - q.x).powi(2) + (w3[1] - q.y).powi(2) + (w3[2] - q.z).powi(2)).sqrt() < 0.5 * h
+            });
+            if !crowded {
+                self.try_insert(g, p, t0, lens_cos);
+            }
+        }
+    }
+
     /// Insert chart point `p` as a new Steiner vertex, locating from triangle `from`. Returns
     /// false (and changes nothing) if it would encroach a constrained segment, lie on one, be
     /// a duplicate, or fall outside the region reachable without crossing a constrained edge.
-    fn try_insert(&mut self, g: &dyn Geometry2, p: [f64; 2], from: u32) -> bool {
+    fn try_insert(&mut self, g: &dyn Geometry2, p: [f64; 2], from: u32, walls: f64) -> bool {
         let Some(t0) = self.locate(p, from, true) else {
             return false;
         };
@@ -243,7 +323,7 @@ impl Cdt {
             return false;
         }
         self.build_cavity(p, t0, true);
-        if self.check_cavity(p, true).is_err() {
+        if self.check_cavity(p, Some(walls)).is_err() {
             return false;
         }
         let v = self.pts.len() as u32;

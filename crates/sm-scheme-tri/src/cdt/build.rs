@@ -354,8 +354,9 @@ impl Cdt {
     }
 
     /// Check the cavity in `scratch` for `p`: star-shaped (strictly positive new triangles)
-    /// and, with `walls`, not encroaching any constrained boundary edge.
-    pub(super) fn check_cavity(&self, p: [f64; 2], walls: bool) -> Result<(), Reject> {
+    /// and, with `walls = Some(c)`, not encroaching any constrained boundary edge: `p` encroaches
+    /// an edge `ab` when `cos(apb) < c` (`c` just below 0 is the diametral circle).
+    pub(super) fn check_cavity(&self, p: [f64; 2], walls: Option<f64>) -> Result<(), Reject> {
         for b in &self.scratch.bnd {
             if b.a == GHOST || b.b == GHOST {
                 continue;
@@ -363,12 +364,14 @@ impl Cdt {
             if self.orient(b.a, b.b, p) != Sign::Positive {
                 return Err(Reject::NotStar);
             }
-            if walls && b.code != C_NONE {
+            if let Some(cos_limit) = walls
+                && b.code != C_NONE
+            {
                 let (pa, pb) = (self.p(b.a), self.p(b.b));
                 let (ax, ay, bx, by) = (pa[0] - p[0], pa[1] - p[1], pb[0] - p[0], pb[1] - p[1]);
                 let dot = ax * bx + ay * by;
                 // Points on the diametral circle (dot = 0 up to rounding) do not encroach.
-                if dot < -1e-9 * ((ax * ax + ay * ay) * (bx * bx + by * by)).sqrt() {
+                if dot < cos_limit * ((ax * ax + ay * ay) * (bx * bx + by * by)).sqrt() {
                     return Err(Reject::Encroach);
                 }
             }
@@ -462,7 +465,7 @@ impl Cdt {
             }
         }
         self.build_cavity(p, t0, false);
-        if self.check_cavity(p, false).is_err() {
+        if self.check_cavity(p, None).is_err() {
             return Err(TriError::Degenerate("insertion produced a non-positive triangle".into()));
         }
         self.apply_cavity(v);

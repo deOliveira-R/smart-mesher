@@ -21,10 +21,10 @@
 //! Not asserted, and why: the per-block volume is *not* the inscribed-polygon closed form (ruling
 //! OR-j). The tet mesher puts Steiner nodes on the cylinders and its lateral triangles are not
 //! the polygon's facets. The script turns on the curvature sizing (tol 0.0025) so the sides are
-//! about one interval long: the fuel is 0.71% below the circle where the 30-gon prism is 0.73%
+//! about one interval long: the fuel is 0.71% below the circle where the 36-gon prism is 0.51%
 //! below it. The test asserts two-sided bounds per disc (mesh <= circle, mesh >= prism - 0.55 h^2 H)
 //! and, for the oracle points the mesh puts further out than OpenMC, the band between the circle
-//! and the apothem of its widest lateral facet (the `MAX_FACET_HALF_SPAN` defect allowance, not the 30-gon interval). The closed form needs a swept mesh (`drafts/csgbrep.md` D7), and
+//! and the apothem of its widest lateral facet (`r cos` of the half angle of one interval). The closed form needs a swept mesh (`drafts/csgbrep.md` D7), and
 //! `mesh.preserve_volume` refuses a tet mesh (not a sweep of the circle).
 //!
 //! The Python leg runs an inline driver through the installed wheel (`W3C_PYTHON` / `W3B_PYTHON`,
@@ -58,16 +58,10 @@ const NAMES: [&str; 4] = ["fuel", "void", "clad", "water"];
 const RADII: [f64; 3] = [0.4, 0.42, 0.46];
 const HEIGHT: f64 = 4.0;
 const PITCH: f64 = 1.26;
-/// Half the angle of an interval of the 30-gon circle polygon: with `align_seams` (the default
-/// since W5 OR-j) the circle is one edge, so the script's `30` applies to all of it (W4 had the
-/// seam at 1 rad: 6 + 30 intervals, half angle `(2 pi - 1) / 60`). Its apothem is `r cos(HALF)`
-/// and its longest chord `2 r sin(HALF)`.
-const HALF_ANGLE: f64 = PI / 30.0;
-/// Allowance for a KNOWN MESHER DEFECT, not a geometric bound: the periodic cylinder face has a gap
-/// in its surface triangulation around the seam edge (W5d E7 review; backlog item proposed as W6-BL-21),
-/// so lateral facets with a vertex on the seam span up to 33.8 degrees (half 16.9, rounded to 17).
-/// Tighten this back to about `HALF_ANGLE` when the defect is fixed.
-const MAX_FACET_HALF_SPAN: f64 = 17.0 * PI / 180.0;
+/// Half the angle of an interval of the 36-gon circle polygon: with `align_seams` (the default
+/// since W5 OR-j) the circle is one edge and the script gives it 36 intervals (the W4 resolution, E9).
+/// Its apothem is `r cos(HALF)` and its longest chord `2 r sin(HALF)`.
+const HALF_ANGLE: f64 = PI / 36.0;
 
 /// Pins (Q8), one set for every platform since C12; the last is the oracle mismatch count.
 const PINS: [&str; 7] = [
@@ -326,10 +320,10 @@ fn model_volumes() -> [f64; 4] {
     [disc(RADII[0]), disc(RADII[1]) - disc(RADII[0]), disc(RADII[2]) - disc(RADII[1]), PITCH * PITCH * HEIGHT - disc(RADII[2])]
 }
 
-/// Inscribed 30-gon prism volume of a circle of radius `r` (the aligned-seam default):
-/// `0.5 r^2 * 30 sin(2 pi / 30) H`.
+/// Inscribed 36-gon prism volume of a circle of radius `r` (the aligned-seam default):
+/// `0.5 r^2 * 36 sin(2 pi / 36) H`.
 fn prism(r: f64) -> f64 {
-    0.5 * r * r * 30.0 * (2.0 * PI / 30.0).sin() * HEIGHT
+    0.5 * r * r * 36.0 * (2.0 * PI / 36.0).sin() * HEIGHT
 }
 
 fn pr(p: &BTreeMap<String, String>, k: &str) -> String {
@@ -644,17 +638,17 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
         cum += get(&set_vol, NAMES[k]);
         let circle = PI * RADII[k] * RADII[k] * HEIGHT;
         rows.check(2, cum <= circle * (1.0 + 1e-12), || format!("the mesh inside radius {} is {cum} > the circle {circle}", RADII[k]));
-        // Two-sided (ruling OR-j): not below the 30-gon prism by more than 0.55 h^2 H, h the
-        // longest chord of the 30-gon (the curvature sizing keeps the lateral triangles to about one interval).
+        // Two-sided (ruling OR-j): not below the 36-gon prism by more than 0.55 h^2 H, h the
+        // longest chord of the 36-gon (the curvature sizing keeps the lateral triangles to about one interval).
         let h = 2.0 * RADII[k] * HALF_ANGLE.sin();
         let floor = prism(RADII[k]) - 0.55 * h * h * HEIGHT;
         rows.check(2, cum >= floor, || {
-            format!("the mesh inside radius {} is {cum} < the 30-gon prism less 0.55 h^2 H = {floor} (circle {circle})", RADII[k])
+            format!("the mesh inside radius {} is {cum} < the 36-gon prism less 0.55 h^2 H = {floor} (circle {circle})", RADII[k])
         });
         println!("NOTE Q2 mesh inside r={}: {cum:.6} circle {circle:.6} (excess {:.3e})", RADII[k], circle - cum);
     }
     println!(
-        "NOTE Q2 30-gon prisms (not asserted): fuel {:.6} void+fuel {:.6} to the r=0.46 {:.6}",
+        "NOTE Q2 36-gon prisms (not asserted): fuel {:.6} void+fuel {:.6} to the r=0.46 {:.6}",
         prism(RADII[0]),
         prism(RADII[1]),
         prism(RADII[2])
@@ -738,13 +732,7 @@ fn oracle_rows(rows: &mut Rows, t: &sm_rt::MeshTracker) {
                 further_out += 1;
                 // Band: inside the circle of OpenMC's region, outside the chord of the widest lateral facet.
                 let r = q[0].hypot(q[1]);
-                // Known defect (W6-BL-21 proposed, not a geometric bound): the periodic cylinder face has an
-                // empty band of surface nodes around the seam edge (none in 350-360 degrees, only the seam
-                // nodes in 0-10), so lateral facets with a vertex on the seam span up to 33.8 degrees (r = 0.4),
-                // 32.5 (0.42), 28.6 (0.46); their chord dips to r cos(span / 2), far below the 12 degree
-                // 30-gon apothem. Two oracle points (r = 0.3972, 0.3977, inside the ideal 30-gon, at 349.3 and
-                // 353.9 degrees) read void for that reason. `MAX_FACET_HALF_SPAN` allows for it; remove when fixed.
-                let (hi, lo) = (RADII[want], RADII[want] * MAX_FACET_HALF_SPAN.cos());
+                let (hi, lo) = (RADII[want], RADII[want] * HALF_ANGLE.cos());
                 min_margin = min_margin.min((r - lo).min(hi - r));
                 rows.check(4, r < hi && r > lo, || {
                     format!(

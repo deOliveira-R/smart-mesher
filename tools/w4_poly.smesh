@@ -2,7 +2,7 @@
 //
 // The OpenMC `pin` deck (crates/sm-csgio/tests/fixtures/openmc/pin: fuel r 0.4, void gap to 0.42,
 // clad to 0.46, water in a 1.26 square, z in [-2, 2]) becomes four B-rep volumes in one op, is
-// meshed all-tet with 30 intervals on every circle, and is dualized to a polyhedral mesh: circumcentric
+// meshed all-tet with 36 intervals on every circle, and is dualized to a polyhedral mesh: circumcentric
 // when `mesh.poly_info` says the tet mesh qualifies, barycentric otherwise (the script prints
 // which). The `.smsh` (with the geometry cache gc_*) and `.smrt` are exported.
 //
@@ -19,17 +19,17 @@ print "deck_volumes", count(all volumes)
 assert count(all volumes) == 4, "pin deck: fuel, void gap, clad, water"
 print "h_model", session.hash()
 
-// 30 intervals on every circle: an edge longer than its bounding-box diagonal is curved.
+// 36 intervals on every circle: an edge longer than its bounding-box diagonal is curved.
 for e in all edges {
   let me = model.measure(entity: e)
   let dx = me.bbox.hi[0] - me.bbox.lo[0]
   let dy = me.bbox.hi[1] - me.bbox.lo[1]
   let dz = me.bbox.hi[2] - me.bbox.lo[2]
   if me.length > ((dx * dx + dy * dy + dz * dz) ** 0.5) * 1.000001 {
-    // with align_seams (default) each circle is one edge (length > 1.0): 30 intervals, 0.209 rad,
-    // nodes line up radially. `options {align_seams: false}` keeps the W4 seam split (a 1 rad and a
-    // 2 pi - 1 rad arc) and so 6 + 30 intervals.
-    mesh.intervals(targets: e, count: if me.length < 1.0 { 6 } else { 30 })
+    // with align_seams (default) each circle is one edge (length > 2.45): 36 intervals, 0.175 rad
+    // (10 degrees), nodes line up radially: the W4 resolution (E9). `options {align_seams: false}`
+    // keeps the W4 seam split (a 1 rad and a 2 pi - 1 rad arc) and so 6 + 30 intervals.
+    mesh.intervals(targets: e, count: if me.length < 1.0 { 6 } else if me.length < 2.45 { 30 } else { 36 })
   } else if me.length < 2.0 {
     // the square's 1.26 edges: 0.18 each
     mesh.intervals(targets: e, count: 7)
