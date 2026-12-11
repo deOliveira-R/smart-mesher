@@ -140,3 +140,37 @@ The five twins that run in CI: `testkit-torus_R5_r1`, `cadio-step-dirty-tol-edge
 
 - Final run, `cargo test -p sm-cli --test milestone_w5_intake -- --nocapture` (3 tests, corpus present): `80 ran, 0 skipped, 0 failed`, `M1: 10 of 14 corpus OpenMC decks import`, 3 passed, 311 s wall (`--test-threads=1`; the review's run of the same commit: 79 ran before `fx-pin-thin`, digest `072cca1f89604053`, 303 s). Checks run: `cargo fmt --all -- --check`, `cargo clippy -p sm-cli -p sm-poly --all-targets -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p sm-cli -p sm-poly`, `cargo clippy --workspace --lib --bins --all-features -- -D clippy::disallowed_methods`: all clean.
 - Census: `tools/census/census.sh --no-linux --compare docs/design/w5/census-base.txt` gives `census compare: 0 differing of 549 keys` (log `w5int-INT-MILESTONE-census.log`). `cargo test -p sm-poly` passes.
+
+## W5d E7: `align_seams` default (moved rows)
+
+Run with `SM_REFCORPUS_DIR` at `b27a39e3` (W4 seam) and at the E7 flip: 71 rows each, **no outcome changes** (every row `ok` before and after, no refusal moved). Rows whose counts moved (import counts are vertices, edges, faces, volumes; meshed counts are tets -> poly cells at the manifest sizing); rows not listed (the refusals, step rows, `openmc-cone-torus`, `fx-deck_o`, `fx-grammar`, `fx-nested`, `fx-disconnected`) did not move. The determinism digest of the 11 fast rows moves `bf31aae13e2fc02a` -> `853ea1a61cf6054f` (not pinned; compared between runs).
+
+| row | import counts W4 seam | aligned seam | meshed (W4 seam) | meshed (aligned) |
+|---|---|---|---|---|
+| `openmc-pin` | 20 27 15 4 | 14 21 15 4 |  |  |
+| `openmc-pin-layered` | 27 37 21 7 | 18 28 21 7 |  |  |
+| `openmc-mini-3x3` | 136 194 120 35 | 84 142 120 35 |  |  |
+| `openmc-assembly-17x17` | 4016 5758 3716 1131 | 2332 4074 3716 1131 |  |  |
+| `beavrs-assembly` | 49975 89049 50282 12043 | 40533 79607 50282 12043 |  |  |
+| `beavrs-pin` | 20 27 15 4 | 14 21 15 4 |  |  |
+| `openmc-hex-x-7ring` | 2124 3057 1825 509 | 1362 2295 1825 509 |  |  |
+| `openmc-hex-y-7ring` | 2124 3057 1825 509 | 1362 2295 1825 509 |  |  |
+| `openmc-hex-y-mixed` | 2096 3022 1804 502 | 1348 2274 1804 502 |  |  |
+| `fx-pin` | 20 27 15 4 | 14 21 15 4 | 118669 -> 30112 | 117739 -> 29948 |
+| `fx-pin-thin` | 20 27 15 4 | 14 21 15 4 | 37152 -> 11424 | 37104 -> 11263 |
+| `fx-ref_pin` | 20 27 15 4 | 14 21 15 4 | 184867 -> 77246 | 184431 -> 76908 |
+| `fx-ref_pin_h2` | 20 27 15 4 | 14 21 15 4 | 28851 -> 10828 | 28473 -> 10614 |
+| `fx-ref_mini3x3_h2` | 136 194 120 35 | 84 142 120 35 | 242592 -> 89729 | 243375 -> 89964 |
+| `fx-ref_mini3x3` | 136 194 120 35 | 84 142 120 35 |  |  |
+| `fx-ref_assembly17` | 4016 5758 3716 1131 | 2332 4074 3716 1131 |  |  |
+| `fx-ref_beavrs_assembly` | 49975 89049 50282 12043 | 40533 79607 50282 12043 |  |  |
+| `fx-hex_x` | 192 305 173 39 | 154 267 173 39 |  |  |
+| `fx-hex_y` | 192 305 173 39 | 154 267 173 39 |  |  |
+| `fx-hex_x3d` | 322 526 321 77 | 246 450 321 77 |  |  |
+| `fx-hex_y3d` | 322 526 321 77 | 246 450 321 77 |  |  |
+| `fx-slab_hex7` | 88 139 76 16 | 74 125 76 16 |  |  |
+| `fx-quadric_cyl` | 12 17 9 2 | 10 15 9 2 | 5855 -> 1636 | 6238 -> 1765 |
+| `fx-lattice2d` | 58 92 53 13 | 46 80 53 13 |  |  |
+| `fx-lattice_xf` | 44 69 38 9 | 36 61 38 9 |  |  |
+| `fx-placed_z` | 22 33 15 3 | 20 31 15 3 |  |  |
+| `fx-ex_pwr_pin_cell` | 16 22 12 3 | 12 18 12 3 |  |  |

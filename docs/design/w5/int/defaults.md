@@ -52,11 +52,20 @@ so the cost is not established; re-time on a quiet machine before merging.
 2. The thin-gap tet chain on `ref_pin_h2` still refuses at the default size, with another text
    ("all 1 boundary nodes coincide" instead of "loop with fewer than 3 nodes"); the thickness
    sizing still rescues it.
-3. Open item: with the aligned seam two oracle points of the W4 polyhedral milestone
-   (r = 0.3972 and 0.3977, apothem of the ideal 30-gon 0.39781) read "void" instead of "fuel".
-   The milestone's band check carries a 1e-3 slack for them (marked in the test); the mismatch
-   count pin goes 3 -> 8. Cause not found (the mesh circle is not the ideal polygon there);
-   it does not affect any volume check.
+3. The two oracle points (r = 0.3972 and 0.3977, apothem of the ideal 30-gon 0.39781) read "void"
+   instead of "fuel": explained in W5d E7, not a defect. The circle edge nodes are exactly the
+   ideal 30-gon (30 nodes at z = -2, angles k * 12 degrees, r = 0.400000000), the interval rule and
+   the import are right, and the locator is right (the tet mesh itself says void). The cylinder
+   side is triangulated with surface nodes of its own (curvature sizing), so a lateral facet is
+   not confined to one 12 degree interval. Point 1 (349.28 degrees, z = 0.8498) lies in a void tet
+   whose fuel-side facet joins surface nodes at 344.60 degrees (z = 0.825) and 0 degrees (z = 0.857):
+   a 15.4 degree chord with apothem 0.4 cos(7.7 degrees) = 0.39639 < 0.39723. Point 2 (353.94
+   degrees, z = -0.907) is in the same situation (nodes at 344.59 and 0 degrees). Over the whole
+   mesh the widest lateral facet spans 33.8 degrees (r = 0.4), 32.5 (0.42), 28.6 (0.46), so the
+   meshed circle can dip to r cos(17 degrees) = 0.3825. The point is inside the chord band, the
+   mesh is still inscribed (no point reads further in), and no volume check is affected. The
+   milestone's band now uses that measured span (`MAX_FACET_HALF_SPAN`) instead of a 1e-3 slack.
+   The mismatch count pin goes 3 -> 8 (the W4 seam had the same mechanism with narrower intervals).
 
 **Moves.**
 - Census keys (11, all `platform`, all in `tools/platform/expected.txt`): `w4_poly.branch.main`,
@@ -198,3 +207,19 @@ above). Census on that tree: 11 differing keys, the ones of section 1 (log
 `w5int-defaults-census-C.log` in the workflow scratchpad). Sections 2 to 4 are not on it. To
 adopt: merge the branch, then the combine re-pins macOS and Linux (`expected.txt`,
 `census-base.txt`) and re-blesses any catalog golden that `gen_stubs` changes.
+
+## W5d E7 close-out (flip applied)
+
+User ruling E7: the flip of section 1 is applied (`align_seams` default true, `--no-align-seams`
+and `options.align_seams: false` give the W4 behaviour). Applied from `3db39f39` onto `b27a39e3`
+(clean cherry-pick). Test pins re-measured at the newer tree: the `milestone_w4_poly` eligibility
+row, W4 seam `(9056, 113300, 8833, 57145)` -> `(9437, 113711, 8858, 57341)`.
+
+Census (`tools/census/census.sh --no-linux --compare docs/design/w5/census-base.txt`, macOS arm64):
+the 11 `platform|w4_poly.*` keys listed above, old -> new, and nothing else; `expected.txt` and
+`census-base.txt` are not edited (the combine re-blesses). `crates/sm-cli/tests/platform_pins.rs`
+fails until then, with exactly those 11 keys.
+
+Intake milestone with the corpus (`SM_REFCORPUS_DIR`), 71 rows before and after: no outcome
+changes (no pass to fail, no refusal changes). Moved counts (vertices, edges, faces, volumes) in
+the 26 rows with cylinders: see the table in `docs/design/w5/intake-report.md`.
