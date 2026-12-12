@@ -68,7 +68,8 @@ Run once before the change and once after, then compare. The names must map `old
 `it`-binary `<file>::<name>`; the counts (tests and benchmarks, ignored included) must be equal.
 
 ```sh
-cat > /tmp/exes.py <<'EOF'
+D="$SCRATCH/testlist"; mkdir -p "$D"      # SCRATCH = your session scratchpad, never /tmp
+cat > "$D/exes.py" <<'EOF'
 import sys,json
 for l in sys.stdin:
     m=json.loads(l)
@@ -76,9 +77,23 @@ for l in sys.stdin:
         for c in sys.argv[1:]:
             if "/crates/%s/"%c in m["target"]["src_path"]: print(c, m["target"]["name"], m["executable"])
 EOF
-cargo test -p sm-rt --all-features --no-run --message-format=json 2>/dev/null | python3 -I /tmp/exes.py sm-rt > exes.txt
-while read c n e; do "$e" --list 2>/dev/null | awk -v c="$c" -v n="$n" '/: (test|benchmark)$/ {k=$NF; sub(/: (test|benchmark)$/,""); print c, n, $0, k}'; done < exes.txt > pairs.txt
-wc -l < pairs.txt          # compare before/after; after names read it <file>::<name>
+cat > "$D/unmap.py" <<'EOF'
+# Rewrites `crate it <file>::<name> kind` back to `crate <file> <name> kind`; other targets pass through.
+import sys
+for l in sys.stdin:
+    c,t,rest=l.rstrip("\n").split(" ",2); name,kind=rest.rsplit(" ",1)
+    if t=="it" and "::" in name: t,name=name.split("::",1)
+    print(c,t,name,kind)
+EOF
+list() {  # list <tag>: one line per test, `crate target name kind`
+  cargo test -p sm-rt --all-features --no-run --message-format=json 2>/dev/null | python3 -I "$D/exes.py" sm-rt > "$D/exes-$1.txt"
+  while read c n e; do "$e" --list 2>/dev/null | awk -v c="$c" -v n="$n" '/: (test|benchmark)$/ {k=$NF; sub(/: (test|benchmark)$/,""); print c, n, $0, k}'; done < "$D/exes-$1.txt" > "$D/pairs-$1.txt"
+}
+list before                 # at the base commit
+list after                  # at your commit
+sort "$D/pairs-before.txt" > "$D/b.sorted"
+python3 -I "$D/unmap.py" < "$D/pairs-after.txt" | sort > "$D/a.sorted"
+diff "$D/b.sorted" "$D/a.sorted"   # must be empty apart from tests you added on purpose
 ```
 
 (Ignored tests are in the same list, flagged only by `--ignored`; counts: sm-boolean 1, sm-rt 10.)
@@ -100,14 +115,16 @@ features; `--all-features` only reaches dependencies). `cargo fmt --all -- --che
 
 | measure | before (71 executables) | after (8 executables) | change |
 |---|---|---|---|
-| `cargo test -p sm-boolean -p sm-rt --all-features --no-run`, wall | 18:33.6 | 4:49.2 | -74% |
-| same, CPU user time | 3458 s | 1596 s | -54% |
+| `cargo test -p sm-boolean -p sm-rt --all-features --no-run`, wall | 18:33.6 | 4:49.2 | -74% (load-inflated; the review's clean re-measure is 6:36.8 to 4:44.5, -28%) |
+| same, CPU user time | 3458 s | 1596 s | -54% (review re-measure: 2265 s to 1579 s, -30%) |
 | test executables under `target/debug/deps` (these two crates), total size | 531.1 MiB | 79.9 MiB | -85% |
 | whole `target` after the build | 2564 MB | 1779 MB | -31% (includes dependencies) |
 | `cargo test ... --all-features` (run only, warm) | 1:32.3 | 0:22.8 | -75% |
 
 Notes. The host load average was above 300 during every build (other agents building), so the wall
-times carry noise; the CPU user time is the steadier figure (-54%). Both builds compiled the same
+times carry noise. The pilot review re-measured from a clean target under lower load: -28% wall,
+-30% CPU and the same -85% in size. Expect about -30% for a build, not 4x; the CI figures are in
+the Workspace result section. Both builds compiled the same
 dependency graph, so the dependency share is constant. Before: 69 integration + 2 unit executables.
 After: 2 unit + `it` x2 + the 4 files kept separate. Verdict: proceed (build at least 25% faster
 and executables at least 40% smaller).
@@ -292,7 +309,7 @@ Executors: `Sequential` against `ScopedThreads`.
 | sm-scheme-ogrid | `acceptance::acc8_output_is_bit_identical_across_runs_and_threads` (+2) | pools | existing |
 | sm-scheme-mapvol | `volmap::determinism_over_threads_and_repeats` (+2) | testkit, pools, executors | existing |
 | sm-lang | `determinism::large_entity_lists_lower_identically_on_every_run_and_thread_count` (+6) | pools | existing |
-| sm-csgbrep | `determinism::renumbering_and_reordering_the_deck_keeps_the_state_hash` (+6) | pools | existing |
+| sm-csgbrep | `determinism::` (7 tests; the 1-vs-4 comparison is the one over 8 decks with `in_pool(1)` and `in_pool(4)`, not `renumbering_and_reordering...`) | pools | existing |
 | sm-geom | `determinism::repeated_runs_one_thread_vs_many_and_concurrent_callers_are_bit_identical` (+2) | pools | existing |
 | sm-testkit | `determinism::*` (13, the harness's own tests) | testkit | existing |
 | sm-topo | `determinism::one_op_refinement_is_identical_for_1_and_n_threads_and_across_runs` (+3) | testkit, pools | existing |
@@ -300,7 +317,7 @@ Executors: `Sequential` against `ScopedThreads`.
 | sm-tess | `geometry::output_is_identical_for_one_and_many_threads_and_repeats` (+3) | testkit, pools | existing |
 | sm-mesher | `auto::a9_mesh_auto_is_deterministic_across_runs_and_threads` (+8) | testkit, pools | existing |
 | sm-meshio | `abaqus::bytes_are_identical_across_runs_and_thread_counts` (+18) | testkit, pools | existing |
-| sm-modify | `op_htet::the_ops_are_deterministic_across_runs_and_thread_counts` (+5) | pools | existing |
+| sm-modify | `op_htet::the_ops_are_deterministic_across_runs_and_thread_counts` (+5) | pool of 1 against the **default** pool, so it compares 1 with N only when the process default is above 1 | existing |
 | sm-rt-bench | `cases::recorded_hashes_match_twice_and_across_thread_counts` (+7) | testkit, pools | existing |
 | sm-scheme-curve | `engine::node_params_are_bit_identical_for_1_and_n_threads` | testkit, pools, executors | existing |
 | sm-protocol | `wire::deterministic_encoding` | run twice (no rayon in `src`) | existing |
