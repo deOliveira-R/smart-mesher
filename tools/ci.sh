@@ -53,4 +53,4 @@ else
     echo "ci.sh: mypy not installed, skipping the tools/refcorpus type check"
 fi
 # The recomputed platform hashes are printed by tools/platform/ci_print.sh, run as its own CI step
-# after this script with `if: !cancelled()` (W5 OR-c), so they reach the log even when a gate above fails.
+# after this script with `if: failure()` (W6-0a): only a failed gate needs the Linux values.

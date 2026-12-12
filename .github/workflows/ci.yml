@@ -19,10 +19,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: pip install pyyaml
       - run: tools/ci.sh
-      # Information only (W5 OR-c): runs even when the gate above failed, so a Linux row that
-      # moved is visible by value. ci_print.sh always exits 0 and cannot change the job result.
-      - name: Platform hashes (information only, W5 OR-c)
-        if: ${{ !cancelled() }}
+      # Information only (W5 OR-c), and only on failure (W6-0a GATE-1): the print costs about 15
+      # minutes and is needed only to read the Linux values of a pin that moved. A later sub-wave
+      # that moves pins reads them from a FAILED gate: the pin tests (crates/sm-cli/tests/it/
+      # platform_pins.rs, flat_golden, the milestone pins) fail on the old expected.txt, this step
+      # then runs and prints the recomputed lines and their diff against expected.txt. On a green
+      # run nothing reads them. ci_print.sh always exits 0 and cannot change the job result.
+      - name: Platform hashes (information only, on failure)
+        if: ${{ failure() }}
         run: tools/platform/ci_print.sh
   python:
     runs-on: ubuntu-latest
