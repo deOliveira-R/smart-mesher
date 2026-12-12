@@ -1,5 +1,5 @@
 /* Reads a one-base, one-zone unstructured CGNS file with the CGNS library and prints what the
- * library saw, for tests/cgns.rs (SM_CONFORMANCE=1). Build: gcc cgns_dump.c -lcgns.
+ * library saw, for tests/it/cgns.rs (SM_CONFORMANCE=1). Build: gcc cgns_dump.c -lcgns.
  *
  *   Z nverts ncells
  *   P x y z                      one per vertex

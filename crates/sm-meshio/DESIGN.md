@@ -163,9 +163,9 @@ output windows, and per-array independent jobs collected in order (`par_iter().c
 order). Tests compare 1-thread and N-thread output by hash (`sm_testkit::determinism::check`)
 for the whole corpus, both formats, and a block larger than every chunk size. The OpenFOAM files,
 the tar stream, the index maps and the report, and `.smsh` 1.1 bytes with element types are
-checked the same way (`tests/determinism.rs`), including a 64,000-cell block. The h5m and msh4
+checked the same way (`tests/it/determinism.rs`), including a 64,000-cell block. The h5m and msh4
 writers (no parallel code, sorted containers only) are checked by hash across runs and pools in
-`tests/dagmc.rs` and `tests/gmsh.rs`; the h5m file holds no timestamp or history, and Tier A
+`tests/it/dagmc.rs` and `tests/it/gmsh.rs`; the h5m file holds no timestamp or history, and Tier A
 (`check_h5m.py --twin`) compares two runs byte for byte and through h5py metadata.
 
 ## Limits (see W1_REPORT.md)
@@ -189,7 +189,7 @@ cyclic / AMI patches, dimension-3 meshes without inactive cells only (see `FOAM_
 
 `select::apply` cuts a mesh to the cells of the selected blocks before any writer runs, so the
 writers are unchanged and a selected export equals the export of a mesh built from only those
-cells (tests/select.rs checks VTU, Gmsh, `.smsh` and DAGMC bytes against a reference-builder
+cells (tests/it/select.rs checks VTU, Gmsh, `.smsh` and DAGMC bytes against a reference-builder
 oracle). Kept cells and nodes keep their order; sets that are not blocks, sidesets or nodesets
 (regions, deck faces) are restricted to the kept entities and keep their names. Ids are minted
 afresh, so a selected mesh is a new mesh (level maps of the whole one do not apply). A cut that

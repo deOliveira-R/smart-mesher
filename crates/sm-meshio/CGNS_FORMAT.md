@@ -121,7 +121,7 @@ cell's signed face area vectors sum to zero. BC `PointList`s are face ids (a con
 
 ## Verification
 
-`tests/cgns.rs` rebuilds an independent model from the HDF5 tree (names, labels, type tags,
+`tests/it/cgns.rs` rebuilds an independent model from the HDF5 tree (names, labels, type tags,
 dtypes and shapes) and checks, on ten fixtures in both layouts: cell volumes from the divergence
 theorem equal the analytic volumes to 1e-12 relative with positive sign; every cell closes
 (signed area vectors sum to zero); every BC face is an outward loop of some cell; the BCs tile the
