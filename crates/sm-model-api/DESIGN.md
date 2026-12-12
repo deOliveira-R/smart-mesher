@@ -172,7 +172,7 @@ Topology *changes* (cuts) come back as data and are applied by `Model::apply_cut
 `BTreeMap`/`BTreeSet`/sorted `Vec` everywhere; outputs in ascending id or documented canonical
 order; no randomness, no threads. Ids minted here (`Color`, `Group`, `Boundary`, `Prototype`,
 `Lattice`, `Instance`, `PartitionCell`) come from one per-kind allocator starting at serial 1 and
-never reused. `tests/determinism.rs` runs the whole pipeline twice and on four `std::thread`s and
+never reused. `tests/it/determinism.rs` runs the whole pipeline twice and on four `std::thread`s and
 compares hashes (API crates do not use rayon).
 
 **Id authority (W0f).** The model is the single minting layer for `Color`, `Group`, `Boundary`,

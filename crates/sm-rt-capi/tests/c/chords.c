@@ -1,5 +1,5 @@
 /* Acceptance 1 and 2 from C: sphere chords, nested shells, mirror deck, white boundary,
- * 2-level lattice with slot changes. Built by tests/c_abi.rs and linked to the cdylib. */
+ * 2-level lattice with slot changes. Built by tests/it/c_abi.rs and linked to the cdylib. */
 #include <math.h>
 #include <string.h>
 #include "check.h"
