@@ -57,7 +57,7 @@ fi
 if [ "$extras" = "--extras" ]; then
   {
     echo "platform $(uname -s | tr A-Z a-z)-$(uname -m) $(getconf GNU_LIBC_VERSION 2>/dev/null || echo 'libc: macOS')"
-    cargo test -p sm-rt --locked --all-features --test flat_golden -- --nocapture 2>&1 \
+    cargo test -p sm-rt --locked --all-features --test it flat_golden:: -- --nocapture 2>&1 \
       | grep -E "\(structure hash, bundle hash\)|no recorded bundle|test result|panicked|moved" || true
     cargo run -q -p sm-rt-bench --locked --bin smrt-bench -- gen --scale tiny --print 2>&1 || true
   } > "$out.extras"

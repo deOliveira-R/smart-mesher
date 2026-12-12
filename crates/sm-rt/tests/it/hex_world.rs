@@ -566,7 +566,7 @@ fn rays_on_the_layer_interface_reach_the_lattice_boundary() {
 
 /// Rays on the z-wall with `dz` just above `tol.angular` stay within `tol.linear` of the wall
 /// over a run of one element: none lost (600 rays per kind, as the reviewed probe). Slow in a
-/// debug build: `cargo test --release -p sm-rt --test hex_world -- --ignored`.
+/// debug build: `cargo test --release -p sm-rt --test it hex_world:: -- --ignored`.
 #[test]
 #[ignore = "slow in debug; run with --release"]
 fn rays_on_the_layer_interface_with_small_dz_reach_the_lattice_boundary() {
@@ -918,7 +918,7 @@ fn grazing_rays_union_fill() {
     grid(true, false, &DZS_SHORT, &[0.0]).check("union short", 0);
 }
 
-/// Full grid: `cargo test --release -p sm-rt --test hex_world -- --ignored`.
+/// Full grid: `cargo test --release -p sm-rt --test it hex_world:: -- --ignored`.
 #[test]
 #[ignore = "slow in debug; run with --release"]
 fn grazing_rays_direct_leaf_full() {

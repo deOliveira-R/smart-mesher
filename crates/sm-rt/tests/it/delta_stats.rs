@@ -94,7 +94,7 @@ fn acc6b_ii_two_region_beam_in_surface_delta_and_mixed() {
 }
 
 #[test]
-#[ignore = "full statistical run: cargo test --release -p sm-rt --test delta_stats -- --ignored"]
+#[ignore = "full statistical run: cargo test --release -p sm-rt --test it delta_stats:: -- --ignored"]
 fn acc5_homogeneous_slab_full() {
     let n = 200_000;
     for tau in [0.1, 1.0, 10.0] {
@@ -129,7 +129,7 @@ fn acc5_homogeneous_slab_full() {
 }
 
 #[test]
-#[ignore = "full statistical run: cargo test --release -p sm-rt --test delta_stats -- --ignored"]
+#[ignore = "full statistical run: cargo test --release -p sm-rt --test it delta_stats:: -- --ignored"]
 fn acc6_two_region_beam_full() {
     let n = 200_000;
     for (s1, s2, a, l) in [(0.5, 2.0, 1, 2), (0.1, 1.5, 3, 8), (1.0, 0.2, 2, 6)] {
@@ -267,7 +267,7 @@ fn acc7_small_heterogeneous_block_estimators_agree() {
 }
 
 #[test]
-#[ignore = "full statistical run: cargo test --release -p sm-rt --test delta_stats -- --ignored"]
+#[ignore = "full statistical run: cargo test --release -p sm-rt --test it delta_stats:: -- --ignored"]
 fn acc7_heterogeneous_block_full() {
     let h = het(8, 2);
     check_het(&h, 10_000, 20, 4.0, 5.0);

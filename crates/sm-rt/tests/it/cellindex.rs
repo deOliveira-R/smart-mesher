@@ -254,7 +254,7 @@ fn complement_steps_on_p2_test_a_fraction_of_the_surfaces() {
 
 /// Full-scale P2 (17 x 17 pins, 10404 surfaces): the ratio is pinned, not only measured.
 #[test]
-#[ignore = "full-scale P2: cargo test --release -p sm-rt --test cellindex -- --ignored"]
+#[ignore = "full-scale P2: cargo test --release -p sm-rt --test it cellindex:: -- --ignored"]
 fn complement_steps_on_p2_full_test_a_hundredth_of_the_surfaces() {
     p2_surface_evals(17, 200, 100.0);
 }
@@ -424,7 +424,7 @@ fn p2_candidates_per_segment_stay_small() {
 
 /// Full-scale P2: was 1176 candidates per segment before W4-RT-HEX (about 977 in the a2 population).
 #[test]
-#[ignore = "full-scale P2: cargo test --release -p sm-rt --test cellindex -- --ignored"]
+#[ignore = "full-scale P2: cargo test --release -p sm-rt --test it cellindex:: -- --ignored"]
 fn p2_full_candidates_per_segment_stay_small() {
     let per = p2_report("P2 full (n=17)", p2_candidates(17, 200));
     assert!(per < 25.0, "{per}");
