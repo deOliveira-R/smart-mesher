@@ -198,6 +198,11 @@ impl<'a> ApplyCtxScope<'a> {
         Ok(())
     }
 
+    /// True if cancellation was requested. Reads the token only: no progress report.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.is_cancelled()
+    }
+
     /// A nested scope covering `[lo, hi]` (fractions of this scope) for a sub-stage.
     pub fn sub(&self, lo: f32, hi: f32) -> ApplyCtxScope<'a> {
         let span = self.hi - self.lo;

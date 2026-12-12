@@ -73,6 +73,47 @@ pub enum OpError {
     /// Any other op-specific failure.
     #[error("{0}")]
     Failed(String),
+    /// A refusal with a stable machine code. `code()` reports the legacy kind of the refusal
+    /// and the text is byte-identical to the legacy variant carrying `"<code>: <message>"`.
+    #[error("{0}")]
+    Refused(Refusal),
+}
+
+/// The legacy [`OpError`] kind a [`Refusal`] is reported under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RefusalKind {
+    /// Reported as [`OpError::Invalid`] (`code()` is `invalid-params`).
+    Invalid,
+    /// Reported as [`OpError::Unsupported`] (`code()` is `unsupported`).
+    Unsupported,
+    /// Reported as [`OpError::Failed`] (`code()` is `failed`).
+    Failed,
+}
+
+/// A refusal with a stable machine code (`<area>.<snake>`, the op-name grammar).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Refusal {
+    /// The legacy kind this refusal is reported under.
+    pub kind: RefusalKind,
+    /// Stable machine code, for example `csg.unsupported`.
+    pub code: std::borrow::Cow<'static, str>,
+    /// Human-readable detail, without the code.
+    pub message: String,
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.kind {
+            RefusalKind::Invalid => {
+                write!(f, "invalid op parameters: {}: {}", self.code, self.message)
+            }
+            RefusalKind::Unsupported | RefusalKind::Failed => {
+                write!(f, "{}: {}", self.code, self.message)
+            }
+        }
+    }
 }
 
 impl CacheError {
@@ -101,6 +142,49 @@ impl OpError {
             OpError::IdMismatch { .. } => "id-mismatch",
             OpError::Unsupported(_) => "unsupported",
             OpError::Failed(_) => "failed",
+            OpError::Refused(r) => match r.kind {
+                RefusalKind::Invalid => "invalid-params",
+                RefusalKind::Unsupported => "unsupported",
+                RefusalKind::Failed => "failed",
+            },
+        }
+    }
+
+    fn refused(kind: RefusalKind, code: std::borrow::Cow<'static, str>, message: String) -> Self {
+        debug_assert!(crate::registry::valid_op_name(&code), "refusal code '{code}' must be '<area>.<snake>'");
+        OpError::Refused(Refusal { kind, code, message })
+    }
+
+    /// A refusal reported under the legacy `Invalid` kind with a machine `code`.
+    pub fn invalid_code(code: impl Into<std::borrow::Cow<'static, str>>, message: impl Into<String>) -> Self {
+        Self::refused(RefusalKind::Invalid, code.into(), message.into())
+    }
+
+    /// A refusal reported under the legacy `Unsupported` kind with a machine `code`.
+    pub fn unsupported_code(code: impl Into<std::borrow::Cow<'static, str>>, message: impl Into<String>) -> Self {
+        Self::refused(RefusalKind::Unsupported, code.into(), message.into())
+    }
+
+    /// A refusal reported under the legacy `Failed` kind with a machine `code`.
+    pub fn failed_code(code: impl Into<std::borrow::Cow<'static, str>>, message: impl Into<String>) -> Self {
+        Self::refused(RefusalKind::Failed, code.into(), message.into())
+    }
+
+    /// The typed refusal, if this error is one.
+    pub fn refusal(&self) -> Option<&Refusal> {
+        match self {
+            OpError::Refused(r) => Some(r),
+            _ => None,
+        }
+    }
+
+    /// Payload text of `Invalid`, `Unsupported`, `Failed` and `Refused` (for a refusal, the
+    /// message without the code); `None` for other variants.
+    pub fn detail(&self) -> Option<&str> {
+        match self {
+            OpError::Invalid(m) | OpError::Unsupported(m) | OpError::Failed(m) => Some(m),
+            OpError::Refused(r) => Some(&r.message),
+            _ => None,
         }
     }
 }
@@ -231,6 +315,14 @@ pub enum RegistryError {
 }
 
 impl RegistryError {
+    /// The typed refusal of a failed query's inner error, if any.
+    pub fn refusal(&self) -> Option<&Refusal> {
+        match self {
+            RegistryError::Query { source, .. } => source.refusal(),
+            _ => None,
+        }
+    }
+
     /// Stable kebab-case code for protocols and front ends.
     pub fn code(&self) -> &'static str {
         match self {
@@ -296,6 +388,15 @@ impl ApplyError {
     /// True if the op stopped because cancellation was requested.
     pub fn is_cancelled(&self) -> bool {
         matches!(self, ApplyError::Op { source: OpError::Cancelled, .. })
+    }
+
+    /// The typed refusal of the inner op error, if any.
+    pub fn refusal(&self) -> Option<&Refusal> {
+        match self {
+            ApplyError::Op { source, .. } => source.refusal(),
+            ApplyError::Registry(e) => e.refusal(),
+            _ => None,
+        }
     }
 }
 
@@ -413,6 +514,14 @@ impl TimelineError {
             TimelineError::NothingToRedo => "nothing-to-redo",
             TimelineError::HeadOnBranch(_) => "head-on-branch",
             TimelineError::Apply(e) => e.code(),
+        }
+    }
+
+    /// The typed refusal of the inner op error, if any.
+    pub fn refusal(&self) -> Option<&Refusal> {
+        match self {
+            TimelineError::Apply(e) => e.refusal(),
+            _ => None,
         }
     }
 }
