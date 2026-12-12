@@ -5,6 +5,7 @@ use crate::problem::{ConstraintId, Need};
 use crate::target::{Job, NodeKey, Target};
 use serde::{Deserialize, Serialize};
 use sm_core::EntityId;
+use std::borrow::Cow;
 
 /// Why a scheme attempt failed or was passed over, and what the driver may do about it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -73,12 +74,22 @@ pub struct Attempt {
     pub kind: FailureKind,
     /// Human-readable detail.
     pub message: String,
+    /// Stable machine code of the failure, when the scheme gave one. Omitted from the
+    /// serialized form when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<Cow<'static, str>>,
 }
 
 impl Attempt {
     /// An attempt of `scheme` on `target` that was rejected or failed in `phase`.
     pub fn new(target: Target, scheme: SchemeName, phase: Phase, kind: FailureKind, message: impl Into<String>) -> Self {
-        Self { target, scheme, phase, kind, message: message.into() }
+        Self { target, scheme, phase, kind, message: message.into(), code: None }
+    }
+    /// Attach a machine code ([`code`](Self::code)).
+    #[must_use]
+    pub fn with_code(mut self, code: impl Into<Cow<'static, str>>) -> Self {
+        self.code = Some(code.into());
+        self
     }
 }
 
@@ -100,12 +111,22 @@ pub struct GenerateFailure {
     /// omitted from the serialized form when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nodes: Vec<NodeKey>,
+    /// Stable machine code of the failure (`mesh.non_manifold_surface`, ...), when the scheme
+    /// gives one. Omitted from the serialized form when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<Cow<'static, str>>,
 }
 
 impl GenerateFailure {
     /// A failure of `kind`.
     pub fn new(target: Target, scheme: &str, kind: FailureKind, reason: impl Into<String>) -> Self {
-        Self { target, scheme: SchemeName::new(scheme), kind, reason: reason.into(), nodes: Vec::new() }
+        Self { target, scheme: SchemeName::new(scheme), kind, reason: reason.into(), nodes: Vec::new(), code: None }
+    }
+    /// Attach a machine code ([`code`](Self::code)).
+    #[must_use]
+    pub fn with_code(mut self, code: impl Into<Cow<'static, str>>) -> Self {
+        self.code = Some(code.into());
+        self
     }
     /// Attach the nodes that locate the failure ([`nodes`](Self::nodes)).
     #[must_use]
@@ -315,6 +336,9 @@ pub enum SchemeError {
     /// The mesh builder rejected the commit.
     #[error(transparent)]
     Mesh(#[from] sm_mesh_api::MeshError),
+    /// Cancellation was requested. No fallback and no re-plan.
+    #[error("operation cancelled")]
+    Cancelled,
 }
 
 impl SchemeError {
