@@ -138,7 +138,7 @@ experimental until a SEACAS reader confirms it.
   non-polyhedral control file and refuses the `NFACED` dual patch:
   `map_find() error: key "NFACED" not found` (`exodusII_io_helper.C:560`, `get_conversion`). So
   MOOSE/Griffin through Exodus cannot read our polyhedra; the mark stays experimental.
-  `tests/libmesh.rs` pins both outcomes and skips when the tool is missing (`SM_LIBMESH_BIN`
+  `tests/it/libmesh.rs` pins both outcomes and skips when the tool is missing (`SM_LIBMESH_BIN`
   overrides the path; the binary needs `DYLD_LIBRARY_PATH` for `libnglib`, which the test sets).
   If a later libMesh accepts `NFACED`, that test fails by design and the check becomes equal
   faces per cell and volumes to 1e-12.

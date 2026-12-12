@@ -238,6 +238,41 @@ fn determinism_state_hash_and_table_bytes_run_twice_and_across_threads() {
     sm_testkit::determinism::check(2, 4, |_| tables_hash(&tables_of(&fixture.mesh))).expect("tables deterministic");
 }
 
+/// Child half of `determinism_threads`: prints the slice hash when asked to by the parent.
+#[test]
+fn determinism_threads_child() {
+    if std::env::var_os("SM_PY_DET_CHILD").is_none() {
+        return;
+    }
+    let (state, tables) = slice_hash(1);
+    println!("SM_PY_SLICE_HASH={state}:{tables:?}");
+}
+
+/// The slice's state hash and table bytes under `RAYON_NUM_THREADS=1` and `=4` (child
+/// processes of this binary: the crate has no rayon dependency of its own) equal the
+/// default-pool value of this process.
+#[test]
+fn determinism_threads() {
+    let (state, tables) = slice_hash(1);
+    let want = format!("SM_PY_SLICE_HASH={state}:{tables:?}");
+    let exe = std::env::current_exe().expect("current_exe");
+    for n in ["1", "4"] {
+        let out = std::process::Command::new(&exe)
+            .args(["--exact", "determinism_threads_child", "--nocapture", "--test-threads=1"])
+            .env("SM_PY_DET_CHILD", "1")
+            .env("RAYON_NUM_THREADS", n)
+            .output()
+            .expect("spawn child");
+        assert!(out.status.success(), "child failed: {}", String::from_utf8_lossy(&out.stderr));
+        let text = String::from_utf8_lossy(&out.stdout);
+        let got = text
+            .lines()
+            .find_map(|l| l.find("SM_PY_SLICE_HASH=").map(|i| &l[i..]))
+            .unwrap_or_else(|| panic!("child printed no hash:\n{text}"));
+        assert_eq!(got, want.as_str(), "RAYON_NUM_THREADS={n}");
+    }
+}
+
 // ---------------------------------------------------------------- source scan
 
 #[test]

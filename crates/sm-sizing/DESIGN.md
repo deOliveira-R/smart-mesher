@@ -125,14 +125,14 @@ returns a feasible but not optimal point. Coupled rows are rare outside user con
 
 ## Tests
 
-* `tests/optimality.rs`: seeded proptests (5 seeds; 400 cases each in debug, 3000 in release)
+* `tests/it/optimality.rs`: seeded proptests (5 seeds; 400 cases each in debug, 3000 in release)
   against exhaustive enumeration, with a generator that makes multi-goal classes (pair merges,
   Goal plus Fixed on one edge) and single-variable rows that let propagation fix variables:
   bounded (up to 5 variables, counts up to 8) and unbounded (up to 4 variables, enumeration
   limit 20, kept only where that box provably holds the optimum); regression tests for three
   optimality bugs; and a larger-system property against the reference solver.
 * `tests/iia.rs`: acceptance rows, stub-scenario agreement with the reference, determinism.
-* `tests/picker.rs`, `tests/fields.rs`: analytic checks.
+* `tests/it/picker.rs`, `tests/it/fields.rs`: analytic checks.
 
 ## Known gaps
 
