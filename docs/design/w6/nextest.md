@@ -39,12 +39,20 @@ variable may see that race.
 - (a) Oversubscription. Each process has a full rayon pool. Tests asserting a wall-clock budget
   are in the serial group `timing` (`.config/nextest.toml`, max-threads 1): binaries `perf`,
   `iia`, `polish0`, `analytic_bench` and sm-cli `milestone_w5_intake` (kept separate by testbin.md
-  rule 5; its intake_table kills and fails a row that runs past `budget_s`, so it must not share
-  the machine; it was the slowest test locally). sm-topo-api `reference_only` checks its time only
+  rule 5; its intake_table kills and fails a row that runs past `budget_s`). The group only
+  serialises these tests among themselves: each still runs beside up to N-1 tests outside the
+  group, as under `cargo test` (N test threads in one binary, each with a full rayon pool), so the
+  load is about the same as before. Giving a test the whole machine would need
+  `threads-required = "num-test-threads"`, which would make the 208 s intake_table run alone and
+  cost most of the gain. sm-topo-api `reference_only` checks its time only
   in release, so it stays out of the group. Budgets in the `it` binaries and in `src` unit tests
   (sm-scheme-pave, sm-tess, sm-server) are 5 s to 60 s or `cfg!(debug_assertions)`-gated and
   passed on 10 cores; they cannot be selected by binary and are not grouped. Allocation-counting
   tests (`#[global_allocator]`) are per process anyway and are better isolated under nextest.
+- Slowest tests (review): sm-cli `platform_pins::identity_hashes_match_expected_on_every_platform`
+  (about 266 s, and nextest starts it second to last, 4661/4662) is slower than `intake_table`
+  (208 s). On the 4-core runner that late test may set the tail of the pass; follow-up: a nextest
+  override `priority` for it, or splitting the test.
 - (b) Fixed scratch paths. Every `temp_dir()` path in tests is keyed by `process::id()` (more
   unique now, one pid per test) or a per-test tag. Nothing shared across tests broke in 4 runs.
 - (c) Parsers of libtest output. `tools/census`, `tools/platform`, `tools/conformance.sh`,

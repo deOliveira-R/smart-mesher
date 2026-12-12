@@ -53,9 +53,9 @@ BLESSABLE (tools/bless.sh KIND)
   census    docs/design/w6/census-base.txt        by: tools/census/census.sh
   golden    crates/sm-csgio, sm-diag, sm-lang, sm-mesh-api, sm-mcp, sm-protocol, sm-testkit golden files
             and crates/sm-view/web/test/fixtures/hexbox.json (12 sha256 state/node hashes, moves with identity hashes)
-            by: SM_BLESS=1 cargo test -p sm-view --test it fixtures:: ; checked by fixtures::hexbox_fixture_is_current
             by: the SMCSG_BLESS / SM_DIAG_BLESS / UPDATE_GOLDEN / SM_MCP_BLESS / SM_PROTOCOL_BLESS
             switches of their own tests (sm-mcp twice: default features and --features respell)
+            by: SM_BLESS=1 cargo test -p sm-view --test it fixtures:: ; checked by fixtures::hexbox_fixture_is_current
   rtbench   crates/sm-rt-bench/expected_sha256.txt, this platform's lines   by: smrt-bench gen --print
   flat      crates/sm-rt/tests/it/flat_golden.rs literals, this platform    by: the test's own output
   viewdist  crates/sm-view/web/dist.sha256                                  by: sha256 of web/dist
@@ -77,12 +77,14 @@ LISTED ONLY (a literal in test source or a file another tool owns; nothing is sk
   crates/sm-mesh-api/tests/it/w0f.rs, crates/sm-mesh/tests/it/contract_w0f.rs   GOLDEN_PLAIN/GOLDEN_TAGGED (v2 geometry-hash encoding freeze); prints got (..)
   crates/sm-modify/tests/it/local_bytes.rs         digest 0xe6fb_1f40_d562_a7e3 (line ~63); prints digest {d:#018x}
   crates/sm-testkit/src/topo_conformance/freeze.rs GOLDEN_POLY/GOLDEN_NURBS (pcurve canonical hash); prints got (..)
+  crates/sm-model/tests/it/vtopo.rs                an_overlay_state_hash_is_pinned "Hash256(83cf0a9aba4e)" (Debug form); assert_eq prints left (got)
   hash literals written as decimal integers (a hex grep does not find them); the message prints the got value in decimal:
   crates/sm-poly/tests/it/mixed.rs                 PIN_BLOCK/PIN_TWO/PIN_L (u64 pairs); the failing assert prints only {name}: rerun with the (topology, geometry) tuple printed by a temporary dbg (R1)
   crates/sm-poly/tests/it/htet_closure.rs          PIN_N2/PIN_N3 (u64 pairs); assert_eq prints left (the got pair) in decimal
   crates/sm-rt/tests/it/keys.rs                    PINNED (4 u128 pairs); message prints got: {got:?}
   crates/sm-rt/tests/it/w4_0_3.rs                  2 u128 decimals (smrt bytes hash, structure hash, line ~68); assert_eq prints left (got)
   crates/sm-rt-api/src/world.rs                    2 u128 decimals (Rect/Hex world hash, line ~444, #[cfg(test)]); assert_eq prints left (got)
+  crates/sm-core/src/geom.rs                       ROT_BITS_A/ROT_BITS_B (f64 bits as u64, #[cfg(test)] rotation_in_range_bits_unchanged); assert_eq prints left (got)
   crates/sm-rt-capi/bench/expected_sha256.txt      by: crates/sm-rt-capi/bench/gen_case.py
   crates/sm-rt-bench/tests/it/cases.rs             W3a legacy hashes (history of the capi file; never moves)
   crates/sm-rt-bench/src/cases.rs                  A17 model hashes (OpenMC deck bytes, never moves)
@@ -204,8 +206,9 @@ bless_golden() {
   if [ "$before" = "$after" ]; then
     echo "  unchanged: no golden file moved"
   else
-    echo "  golden files rewritten (git status of crates/):"
-    git status --porcelain -- crates | sed 's/^/    /'
+    # Lines that appeared or vanished in `git status` (a bless can also restore a dirty file).
+    echo "  golden files rewritten (git status lines of crates/ that changed):"
+    LC_ALL=C comm -3 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | awk 'NF { sub(/^\t/, ""); print "    " $0 }'
     rc=1
   fi
 }

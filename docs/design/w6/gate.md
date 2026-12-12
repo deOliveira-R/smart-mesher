@@ -54,7 +54,7 @@ Runner (`tools/ci/onethread.py`, started by `onethread.sh`):
    sm-py` step stays, and so does its `host.rs` child-process determinism test.
 
 How the entries were chosen (51 packages, every package with runnable tests has a line, 214
-distinct filters (215 after review 3), 770 of 4662 runnable tests; `onethread.sh --check` after the review additions):
+distinct filters (215 after review 3, 217 at the combine), 772 of 4662 runnable tests; `onethread.sh --check` at the combine):
 
 - (a) Determinism: every test named in the audit tables of `testbin.md`, found by listing the tests
   of each package and grepping for `determinis`, `thread`, `bit_identical`, `identical_across`,
@@ -90,7 +90,15 @@ Second review additions: sm-rt `w4_0_3::plain_cell_sets_smrt_bytes_are_unchanged
 
 Third review additions: sm-model `vtopo::an_overlay_state_hash_is_pinned` (hash literal in `crates/sm-model/tests/it/vtopo.rs`; the sm-model line had only `vtopo::virtual_ops_are_deterministic`). `onethread.sh --check` now: 51 packages, 215 filters, 770 of 4662 tests. Run after the fix: rc=0, 874 passed, 0 failed, 3 ignored (the sum of the `test result` lines; log `/private/tmp/claude-501/s/606246766085/scratchpad/w60a2-GATE-rev3-run.keep.log`).
 
-Review additions (Opus review): the audit table's "(+n)" 1-vs-N tests that no earlier filter matched (sm-smooth `set_select::`, sm-poly `robust::split_cells...` and `agglomerate::s2_...`, sm-meshio `foam_split::...`, sm-fem `select_export::...`, sm-testkit `w3_fixtures::surface_fixtures...`, sm-mesher `volfit::`/`voltet::same_input_same_state_hash_and_node_bits`, sm-math `deterministic_across_threads`), and the sm-view golden `fixtures::hexbox_fixture_is_current` (filter widened to `fixtures::`).
+Review additions (Opus review): the audit table's "(+n)" 1-vs-N tests that no earlier filter matched (sm-smooth `set_select::`, sm-poly `robust::split_cells...` and `agglomerate::s2_...`, sm-meshio `foam_split::...`, sm-fem `select_export::...`, sm-testkit `w3_fixtures::surface_fixtures...`, sm-mesher `volfit::`/`voltet::same_input_same_state_hash_and_node_bits`, sm-math `deterministic_across_threads`; at the combine, after the GATE review: sm-testkit `w3_fixtures::lattice_construction_is_deterministic` and sm-quality `stats::histogram_matches_a_naive_count_for_any_thread_count`, neither asserting a pinned value), and the sm-view golden `fixtures::hexbox_fixture_is_current` (filter widened to `fixtures::`).
+
+Not listed on purpose (checked at the combine against the "checked by" column of `pins.md` with
+`onethread.sh --dump`): the OpenMC oracle tests (sm-csgio `openmc_oracle`, most of `openmc_hex`;
+sm-csgbrep `oracle`, `oracle_mesh` except its one-thread test; sm-rt `openmc_hex`) compare with
+external OpenMC values (cell membership, chords within a tolerance), not with a pinned bit pattern
+of our output; sm-view `assets` hashes committed bytes of `web/dist`, which no thread count can
+change; sm-cli `milestone_w5_intake` checks manifest counts and verdicts (no hash) and costs about
+208 s. All of them run in pass 1, and on main in the full one-thread pass.
 
 Rule used: a file with any asserted hash, golden or pin is included whole (cheap, one process);
 a determinism test is included by name. sm-modify (F2): its determinism tests compare a pool of 1
@@ -104,7 +112,7 @@ the other):
 | pass | wall | tests passed | ignored |
 |---|---|---|---|
 | full `RAYON_NUM_THREADS=1 cargo test --workspace --exclude sm-py --all-features` | 13m17s | 4663 | 73 |
-| `tools/ci/onethread.sh` (listing 38 s + run) | 4m30s | 822 at 750 listed (measured before the review additions; 770 listed now, +20 tests, wall time not re-measured) | 3 |
+| `tools/ci/onethread.sh` (listing 38 s + run), **pre-review** (750 listed; not comparable to the current list, see "Combined result") | 4m30s | 822 | 3 |
 
 Expected on GitHub: pass 2 was about 15.1 min; at the same ratio (0.34) the filtered pass is about
 5 min, a saving of about 10 min on pull requests (none on push to main, which keeps the full pass).
@@ -174,9 +182,9 @@ Findings.
   hash) = (...)` lines and `test flat_golden::flat_inputs_keep_their_w3a_hashes ... ok` are
   byte-identical to the old command's output (diffed, logs `w60a2-gate-fg-ws.log` and
   `w60a2-gate-fg-p.log`). The pin test itself already ran in pass 1; this step only prints.
-  `tools/census/census.sh` and `tools/platform/hashes.sh` use the old `-p sm-rt --test it` form;
-  they are outside this task's files (the second runs after the gate only on failure, where an
-  extra build matters little).
+  `tools/platform/hashes.sh` and `tools/bless.sh flat` use the old `-p sm-rt --test it` form;
+  they are outside this task's files (the first runs after the gate only on failure, where an
+  extra build matters little). The trimmed census (BLESS-CENSUS) no longer runs `flat_golden`.
 - Step 4 and 12 (own target dir) are required by the cdylib naming (comment in `ci.sh`) and are
   unchanged.
 - milestone_w3b / `cargo build --workspace`: untouched. `tests/it/milestone_w3b.rs` builds its own

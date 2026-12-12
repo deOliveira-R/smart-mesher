@@ -22,7 +22,7 @@
 # meaningful only in the default-threads pass 1; here the default pool is 1 and they pass
 # trivially. Their pins (local_bytes, op_level pin decks) stay in this list.
 #
-# Totals (onethread.sh --check): 51 packages, 215 filters, 770 of 4662 runnable tests.
+# Totals (onethread.sh --check): 51 packages, 217 filters, 772 of 4662 runnable tests.
 #
 # Adding a crate or a test with a pinned value: add its line or filter, then run
 #   tools/ci/onethread.sh --check
@@ -55,7 +55,7 @@ sm-modify local_bytes:: op_level:: permuted_deck:: local_io::
 sm-op-api api:: freeze:: hash::tests
 sm-poly acceptance::acc7_determinism agg_op::determinism_one_thread_vs_default dual_wall:: htet_closure:: measure::measures_are_bit_identical mixed:: sweep:: voro::acc7 wall::measures_are_bit_identical star_cyl:: robust::split_cells_are_deterministic agglomerate::s2_is_deterministic_and_builders_agree
 sm-protocol wire::
-sm-quality determinism:: fv::every_fv_column_is_bit_identical convexity::column_hash stats::bit_identical_across fv::perturbed_block
+sm-quality determinism:: fv::every_fv_column_is_bit_identical convexity::column_hash stats::bit_identical_across stats::histogram_matches_a_naive_count fv::perturbed_block
 sm-rt flat_golden:: keys:: hex_graze_mesh:: delta::acc10_determinism delta_world::determinism analytic_world::determinism csg_world::p2_determinism hex_world::hex_traces_are_bit_identical cellindex::index_is_bit_identical world::acc7_world_bundle cache:: plugin::rt_partition semantics::scope6 locate::acc08 bridge_op::seed_defaults_to_zero analytic_world::check_overlaps_is_deterministic_across_threads_and_runs w4_0_3::plain_cell_sets_smrt_bytes_are_unchanged
 sm-rt-api determinism:: freeze:: segments::flights_are_deterministic stub::tests::bundle_hash_is_equal cache::tests world::tests::hex_y_rows
 sm-rt-bench cases:: bench::stub_outputs_are_deterministic smrt::smrt_track_and_flight_hashes
@@ -74,7 +74,7 @@ sm-server determinism:: auto_select::b8 auto_select::pin_runs auto_select::b6 ex
 sm-sizing curvature::bit_identical_across_runs exhausted_path_is_identical identical_across_threads_runs picker::picker_is_deterministic thickness::thickness_is_deterministic
 sm-smooth determinism:: set_select::set_selection_is_deterministic_across_threads
 sm-tess geometry::output_is_identical match_volume::deterministic query::query_bytes_are_identical geometry::over_budget_error
-sm-testkit determinism:: validate_golden:: w3_geom:: topo_conformance w3_fixtures::surface_fixtures_are_deterministic
+sm-testkit determinism:: validate_golden:: w3_geom:: topo_conformance w3_fixtures::surface_fixtures_are_deterministic w3_fixtures::lattice_construction
 sm-topo determinism:: differential::building_is_deterministic differential::overlay_over_both_hosts
 sm-topo-api determinism:: fixtures_w3::the_fixtures_are_deterministic overlay_v3::building_twice
 sm-view view::acc8_determinism_bytes fixtures::

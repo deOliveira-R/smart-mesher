@@ -12,7 +12,9 @@ cargo build --workspace --exclude sm-py --all-features
 cargo build -p sm-py
 # Build the wheel once: the sm-cli milestones that need it would each run tools/w3b_python.sh
 # (maturin into one shared target dir) concurrently and race. They read W3B_PYTHON first. Empty
-# output (no maturin) leaves it unset and the milestones skip their Python row as before.
+# output (no maturin) leaves it unset and the milestones skip their Python row as before. A
+# W3B_PYTHON already exported by the caller is used as is (a stale local venv would then serve the
+# milestone Python legs; CI never sets it beforehand).
 if [ -z "${W3B_PYTHON:-}" ]; then
     W3B_PYTHON="$(tools/ci/w3b_wheel.sh)"
     [ -n "$W3B_PYTHON" ] && export W3B_PYTHON
