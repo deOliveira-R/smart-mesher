@@ -96,7 +96,7 @@ bit-identical for one and many threads (tested with a one-thread pool, `Sequenti
 ## Tests
 
 `src/block_tests.rs`: synthetic grids (every dihedral map, face orders, vertex numberings, graded
-affine blocks, mirror maps, folded interiors, bad inputs). `tests/volmap.rs`: through
+affine blocks, mirror maps, folded interiors, bad inputs). `tests/it/volmap.rs`: through
 `Driver::mesh` with the stub `equal` and surface `map` from `sm-scheme-api[stubs]`.
 
 ## Follow-ups

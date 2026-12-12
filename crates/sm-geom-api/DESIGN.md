@@ -129,5 +129,5 @@ change without breaking stored projects or implementers; additive methods, new v
   not prefix-free and is not used for hashing. The topology encoding is documented in
   `sm-topo-api` DESIGN.md.
 
-Tests: `tests/freeze.rs` (constructors, serde round trips of the persisted records, pcurve
+Tests: `tests/it/freeze.rs` (constructors, serde round trips of the persisted records, pcurve
 words).
