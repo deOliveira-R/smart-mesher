@@ -52,8 +52,9 @@ KIND = expected | census | golden | rtbench | flat | viewdist | all
   reachable Docker daemon the Linux rows print `NOT CHECKED: ...`; they are never reported as passing. The
   container is arm64; x86_64 is measured only by the GitHub gate and the script says so.
 - `census`: `tools/census/census.sh`, merged into `docs/design/w6/census-base.txt` by `bless.py census-merge`
-  (the header of the committed file is kept; a `# note:` line is added only when a row changed, so a clean
-  tree stays byte-identical).
+  (the header of the committed file is kept byte for byte, so a clean tree stays byte-identical and a restore
+  gives back the committed bytes; the changed keys go to stderr and the diff is the record. Add a `# note:`
+  line by hand with the ruling that moved a row, as the w5 base did).
 - After `expected` or `census` moved a value, `bless.py follow` replaces that old value by its new one (hex
   of 16, 32 or 64 characters, whole token, with or without `0x`) in `crates/*/tests/**/*.rs`, and prints each
   file. It refuses a value that moved to two different values or is still the value of another row. This is
@@ -62,7 +63,23 @@ KIND = expected | census | golden | rtbench | flat | viewdist | all
   `viewdist`: kinds 9, 8, 15.
 - Scratch: `$TMPDIR/bless.XXXXXX` or `BLESS_TMP`. `BLESS_PROFILE=release|debug` selects the smrt-bench binaries.
 
-(Acceptance results: filled in at the end of this task.)
+Acceptance, measured at the trimmed commit on macOS arm64 (release census, warm builds):
+
+- Clean tree: `tools/bless.sh --no-linux all` twice leaves the working tree clean (every kind prints
+  `unchanged`; 129 s), and `tools/bless.sh --check --no-linux all` exits 0 (194 s, it also runs the golden tests).
+- Corrupted tree: `expected.txt` row `w3a_tet|state` (last digit) and census row
+  `dagmc|hex_two_volumes.default.bytes|macos-aarch64` (8290 to 8291). `--check --no-linux all` prints
+  `DIFFERS` for both files and exits 1; `tools/bless.sh --no-linux all` restores both files byte for byte
+  (the tree shows no change to either) and exits 0.
+- Also corrupted and restored by their own kind: one literal of `flat_golden.rs`, one line of
+  `expected_sha256.txt`, one line of `dist.sha256`, one file of each golden switch (sm-csgio, sm-diag, sm-lang
+  parse, run and w2, sm-mesh-api, sm-mcp default and respell, sm-protocol, sm-testkit), and a moved hash
+  followed into a test literal (`milestone_w3b.rs`, printed as `follow: ...: 1 literal(s) rewritten`).
+- Linux: Docker is available here and the image `smart-mesh-platform:rust-arm64` exists.
+  `tools/bless.sh --check expected` (without `--no-linux`) ran `run_container.sh` (Linux arm64, glibc 2.36):
+  `linux rows: 120 of 120 equal expected.txt`. It still prints `NOT CHECKED: expected: Linux x86_64 (only the
+  GitHub gate measures it; the container ran arm64)`. With `DOCKER_HOST` pointing at a dead socket it prints
+  `NOT CHECKED: expected: Linux rows (docker is not available)` and does not claim a pass.
 
 ## 3. Census in release
 

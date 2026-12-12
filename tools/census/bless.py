@@ -4,7 +4,7 @@
 Pure file transforms; the measuring is done by bless.sh (cargo, smesh, containers).
 
   census-merge OLD NEW OUT   census base OLD with the data rows of NEW (a census.sh output); the
-                             header of OLD is kept, a note line is added only if a row changed
+                             header of OLD is kept byte for byte (the git diff records a change)
   follow FIELDS OLD NEW ROOT [--write]
                              hex values that moved between two row files (FIELDS = 3 for
                              `script|key|value`, 4 for census rows) are replaced by their new value
@@ -54,12 +54,8 @@ def cmd_census_merge(old, new, out):
         if k.split("|")[2].startswith("linux"):
             rows[k] = v
     changed = sorted(k for k in set(rows) | set(old_rows) if rows.get(k) != old_rows.get(k))
-    if changed:
-        sample = ", ".join(k.rsplit("|", 1)[0] for k in changed[:6])
-        more = f" and {len(changed) - 6} more" if len(changed) > 6 else ""
-        head.append(
-            f"# note: tools/bless.sh re-blessed {len(changed)} row(s) on {osarch()}: {sample}{more}."
-        )
+    for k in changed[:20]:
+        print(f"census-merge: changed {k.rsplit('|', 1)[0]}", file=sys.stderr)
     with open(out, "w", encoding="utf-8") as f:
         for ln in head:
             f.write(ln + "\n")
