@@ -22,7 +22,7 @@
 # meaningful only in the default-threads pass 1; here the default pool is 1 and they pass
 # trivially. Their pins (local_bytes, op_level pin decks) stay in this list.
 #
-# Totals (onethread.sh --check): 51 packages, 214 filters, 769 of 4662 runnable tests.
+# Totals (onethread.sh --check): 51 packages, 215 filters, 770 of 4662 runnable tests.
 #
 # Adding a crate or a test with a pinned value: add its line or filter, then run
 #   tools/ci/onethread.sh --check
@@ -49,7 +49,7 @@ sm-mesh determinism:: contract_determinism:: contract_freeze:: contract_w0f:: co
 sm-mesh-api determinism:: freeze:: w0f:: validate_hash:: surface::surface_meshes_are_deterministic
 sm-mesher auto::a9_mesh_auto_is_deterministic composite_e2e::composite_top_meshes_like_plain_brick_and_is_thread_independent ops::state_and_mesh_are_bit_identical_across_threads polyhedron::one_step_is_deterministic seam_volfit::same_input_same_state_hash strategies::volume_by_owner_is_bit_identical surface::surface_runs_and_reports_are_bit_identical conform::protection_is_deterministic volfit::same_input_same_state_hash_and_node_bits voltet::same_input_same_state_hash_and_node_bits
 sm-meshio determinism:: abaqus::bytes_are_identical cgns:: dagmc::bytes_are_identical fluent:: gmsh::bytes_are_identical smsh:: smsh11:: vtu::vtu_is_deterministic foam:: foam_2d::the_2d_export_is_deterministic foam_warp::split_output_is_bit_identical select::selection_is_deterministic h5::tests::round_trip_and_determinism foam_split::tet_blocks_leave_no_small_determinant_and_export_deterministically
-sm-model replay:: w3b_replay:: vtopo::virtual_ops_are_deterministic region::tagging_is_deterministic
+sm-model replay:: w3b_replay:: vtopo::virtual_ops_are_deterministic vtopo::an_overlay_state_hash_is_pinned region::tagging_is_deterministic
 sm-model-api determinism:: freeze::
 sm-modify local_bytes:: op_level:: permuted_deck:: local_io::
 sm-op-api api:: freeze:: hash::tests

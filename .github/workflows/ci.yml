@@ -48,6 +48,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: default-features
+      # Wheel built once: the sm-cli milestones would otherwise run maturin concurrently into one
+      # target dir (race on target/maturin). They read W3B_PYTHON first.
+      - run: |
+          py="$(tools/ci/w3b_wheel.sh)"
+          if [ -n "$py" ]; then echo "W3B_PYTHON=$py" >> "$GITHUB_ENV"; fi
       - run: cargo test --workspace --exclude sm-py --no-fail-fast
   python:
     runs-on: ubuntu-latest

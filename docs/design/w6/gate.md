@@ -54,7 +54,7 @@ Runner (`tools/ci/onethread.py`, started by `onethread.sh`):
    sm-py` step stays, and so does its `host.rs` child-process determinism test.
 
 How the entries were chosen (51 packages, every package with runnable tests has a line, 214
-distinct filters, 769 of 4662 runnable tests; `onethread.sh --check` after the review additions):
+distinct filters (215 after review 3), 770 of 4662 runnable tests; `onethread.sh --check` after the review additions):
 
 - (a) Determinism: every test named in the audit tables of `testbin.md`, found by listing the tests
   of each package and grepping for `determinis`, `thread`, `bit_identical`, `identical_across`,
@@ -77,6 +77,7 @@ distinct filters, 769 of 4662 runnable tests; `onethread.sh --check` after the r
 | sm-meshio | format goldens and byte-identical writers (`include_str!` in cgns, fluent, smsh11) | the format files |
 | sm-csgio, sm-diag, sm-lang, sm-mcp, sm-protocol, sm-testkit | `golden/` directories (`content_hash_golden`, `golden`, `parse_golden`, `run_golden`, `session.out.jsonl`, `wire`, `validate_golden`) | the golden modules |
 | sm-fmath, sm-geom-api `fmath::tests` | pinned function values | whole |
+| sm-model | `vtopo::an_overlay_state_hash_is_pinned` (`Hash256(83cf0a9aba4e)`, added in review 3) | name |
 | sm-core | `geom::tests::rotation_in_range_bits_unchanged` (ROT_BITS_A/B f64 bit pins) | name |
 | sm-rt-api (also in the row above) | `world::tests::hex_y_rows_centres_and_hashes` (Rect and Hex world content_hash pins) | `world::tests::hex_y_rows` |
 | sm-poly | PIN_* tuples (`htet_closure`, `mixed`), `sweep`, `star_cyl`, `dual_wall` | whole files |
@@ -86,6 +87,8 @@ distinct filters, 769 of 4662 runnable tests; `onethread.sh --check` after the r
 | sm-boolean | `defeature` (`include_str!` manifest) | whole file |
 
 Second review additions: sm-rt `w4_0_3::plain_cell_sets_smrt_bytes_are_unchanged`, sm-rt-api `world::tests::hex_y_rows`, sm-core `geom::tests::rotation_in_range_bits_unchanged` (`onethread.sh --check`: 51 packages, 214 filters, 769 of 4662 tests; sm-core 2 of 13, sm-rt 28 of 211, sm-rt-api 13 of 100).
+
+Third review additions: sm-model `vtopo::an_overlay_state_hash_is_pinned` (hash literal in `crates/sm-model/tests/it/vtopo.rs`; the sm-model line had only `vtopo::virtual_ops_are_deterministic`). `onethread.sh --check` now: 51 packages, 215 filters, 770 of 4662 tests. Run after the fix: rc=0, 874 passed, 0 failed, 3 ignored (the sum of the `test result` lines; log `/private/tmp/claude-501/s/606246766085/scratchpad/w60a2-GATE-rev3-run.keep.log`).
 
 Review additions (Opus review): the audit table's "(+n)" 1-vs-N tests that no earlier filter matched (sm-smooth `set_select::`, sm-poly `robust::split_cells...` and `agglomerate::s2_...`, sm-meshio `foam_split::...`, sm-fem `select_export::...`, sm-testkit `w3_fixtures::surface_fixtures...`, sm-mesher `volfit::`/`voltet::same_input_same_state_hash_and_node_bits`, sm-math `deterministic_across_threads`), and the sm-view golden `fixtures::hexbox_fixture_is_current` (filter widened to `fixtures::`).
 
@@ -101,7 +104,7 @@ the other):
 | pass | wall | tests passed | ignored |
 |---|---|---|---|
 | full `RAYON_NUM_THREADS=1 cargo test --workspace --exclude sm-py --all-features` | 13m17s | 4663 | 73 |
-| `tools/ci/onethread.sh` (listing 38 s + run) | 4m30s | 822 at 750 listed (measured before the review additions; 769 listed now, +19 tests, wall time not re-measured) | 3 |
+| `tools/ci/onethread.sh` (listing 38 s + run) | 4m30s | 822 at 750 listed (measured before the review additions; 770 listed now, +20 tests, wall time not re-measured) | 3 |
 
 Expected on GitHub: pass 2 was about 15.1 min; at the same ratio (0.34) the filtered pass is about
 5 min, a saving of about 10 min on pull requests (none on push to main, which keeps the full pass).
@@ -213,15 +216,26 @@ passed, 73 ignored, 1 failed: `sm-cli` `milestone_w5_transport::milestone_w5_tra
 `Python leg: w3b_python.sh failed (exit status: 1)` (stderr empty in the message). **Not a
 default-features finding**: the same test passes alone with default features (4 passed, 26 s), and
 again in a rerun of all `milestone_` tests with default features (21 passed, 0 recompiled), and it
-passed in the full all-features pass 2 and in the filtered pass here. Four sm-cli tests (`milestone_w3b`,
-`w3c_pin`, `w4_poly`, `w5_transport`) each run `tools/w3b_python.sh`, i.e. `pip install` and
-`maturin build` of the same `crates/sm-py` into the same `CARGO_TARGET_DIR` concurrently in one
-process; the failing step is one of those shell steps (the script's `>&2` output is dropped by the
-test's message when the status is 1). This is an existing race (or network flake) of the gate, and
-the new job runs it too. Not fixed here (crate test source). Recommendation for the combine: if
-the job flakes on GitHub, serialise the four calls with a `Mutex` in `tests/it/main.rs` or have
-the first one build the wheel once. No crate failed to compile or to pass because of default
-features.
+passed in the full all-features pass 2. Four sm-cli tests (`milestone_w3b`,
+`w3c_pin`, `w4_poly`, `w5_transport`; `w4_pin` too) each run `tools/w3b_python.sh`, i.e. `pip install`
+and `maturin build` of the same `crates/sm-py` into the same `CARGO_TARGET_DIR`
+concurrently in one process, and the filtered pass starts them almost together.
+
+**Race found and fixed (review 3).** The review's filtered run (warm target, 7m55s) failed once:
+`milestone_w3b::milestone_w3b` row M8 `w3b_python.sh failed (exit status: 1)`, maturin `Failed to
+open file target/maturin/lib_native.dylib`: the concurrent `maturin build` runs share
+`target/maturin`. This contradicts the earlier claim that the filtered pass is reliably green. Fix,
+no crate source touched: new `tools/ci/w3b_wheel.sh` builds the wheel once (`tools/w3b_python.sh
+target/ci-w3b-venv`) and prints the absolute python; `tools/ci.sh` runs it after `cargo build -p
+sm-py` and exports `W3B_PYTHON` (skipped when already set); the `default-features` job runs it as a
+step and appends `W3B_PYTHON` to `$GITHUB_ENV`. Every milestone reads `W3B_PYTHON`/`W3C_PYTHON`
+first, so no test runs maturin. Exit 3 (no maturin) leaves `W3B_PYTHON` unset and the milestones
+skip their Python row as before. The `gate` job is covered through `tools/ci.sh`; the same race
+could also hit pass 1 and the full pass, so this fixes them too. Re-test: wheel build, then
+`tools/ci/onethread.sh` with `W3B_PYTHON` exported, cold target: rc=0, 874 passed, 0 failed, 3
+ignored (includes `milestone_w3b`, `w3c_pin`, `w4_poly`, `w5_transport` and the new vtopo pin). One
+green run does not prove a race gone; the argument is that no test starts maturin any more.
+No crate failed to compile or to pass because of default features.
 
 ## Expected effect on the GitHub gate (to be measured by the combine)
 

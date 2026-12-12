@@ -10,6 +10,13 @@ cd "$(dirname "$0")/.."
 cargo fmt --all -- --check
 cargo build --workspace --exclude sm-py --all-features
 cargo build -p sm-py
+# Build the wheel once: the sm-cli milestones that need it would each run tools/w3b_python.sh
+# (maturin into one shared target dir) concurrently and race. They read W3B_PYTHON first. Empty
+# output (no maturin) leaves it unset and the milestones skip their Python row as before.
+if [ -z "${W3B_PYTHON:-}" ]; then
+    W3B_PYTHON="$(tools/ci/w3b_wheel.sh)"
+    [ -n "$W3B_PYTHON" ] && export W3B_PYTHON
+fi
 # sm-rt-capi without the loader: smrt_open answers SMRT_ERR_UNSUPPORTED (-5), which only this
 # configuration still tests (the workspace runs build the loader in). Own target directory: the
 # cdylib is written to deps/libsm_rt_capi.<ext> whatever the features, so one directory shared by
