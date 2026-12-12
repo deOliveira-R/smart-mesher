@@ -1,4 +1,4 @@
-//! Shared plumbing of the W3a milestone (`tests/milestone_w3a.rs`): the per-row report, process
+//! Shared plumbing of the W3a milestone (`tests/it/milestone_w3a.rs`): the per-row report, process
 //! and MCP helpers, the script assembly, and the mesh-content checks in the sibling modules.
 #![allow(dead_code)]
 

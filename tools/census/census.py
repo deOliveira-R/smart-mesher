@@ -162,7 +162,7 @@ TAIL = "let m = mesh.run(targets: b.volume)\nlet i = mesh.info(mesh: m.mesh[0])\
 
 
 def p0_cases():
-    """The scripts of crates/sm-cli/tests/p0_rows.rs rows 1 to 6 (same ops, run through the CLI)."""
+    """The scripts of crates/sm-cli/tests/it/p0_rows.rs rows 1 to 6 (same ops, run through the CLI)."""
     cases = {
         "row1": "let b = model.create_brick(x: 4.0, y: 2.0, z: 1.0)\n"
         "mesh.intervals(targets: b.volume, count: 3)\n"

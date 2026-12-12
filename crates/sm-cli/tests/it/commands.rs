@@ -1,8 +1,8 @@
 //! Each `smesh` command against a recording endpoint: the exact protocol requests it builds,
 //! its stdout/stderr, and its exit code. The endpoint is a fake because this crate must stay
 //! testable independent of the server crates' progress; the real binary is covered in
-//! `tests/binary.rs` and `tests/cli_full.rs`.
-mod common;
+//! `tests/it/binary.rs` and `tests/it/cli_full.rs`.
+use crate::common;
 
 use common::{Outcome, Scratch, canned, go, go_with, h, status_value};
 use serde_json::{Value, json};
@@ -537,7 +537,7 @@ fn serve_stdio_answers_one_line_per_request_and_reports_parse_errors() {
 fn serve_defaults_to_stdio_and_ws_is_reported_unavailable() {
     let o = go_with(&["serve", "--memory"], "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"timeline.status\"}\n", Box::new(canned));
     assert_eq!((o.code, o.out.lines().count()), (0, 1));
-    // With the `ws` feature `serve --ws` really serves (tests/serve_ws.rs); without it, it is a usage error.
+    // With the `ws` feature `serve --ws` really serves (tests/it/serve_ws.rs); without it, it is a usage error.
     #[cfg(not(feature = "ws"))]
     {
         let o = go(&["serve", "--ws", "127.0.0.1:0", "--memory"]);

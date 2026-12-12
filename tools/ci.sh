@@ -2,7 +2,7 @@
 # Workspace gate: same checks the orchestrator runs before merging.
 # sm-py is excluded from --all-features: its `python` feature (pyo3 extension-module)
 # cannot be linked by cargo test; it is gated by crates/sm-py/ci/py.sh. It still gets
-# build/test/clippy/doc here with default features. tests/milestone_w3b.rs (sm-cli) builds the
+# build/test/clippy/doc here with default features. tests/it/milestone_w3b.rs (sm-cli) builds the
 # wheel into its own venv with maturin and compiles tools/w3b_driver.c against libsm_rt_capi; it
 # skips the Python row with a printed reason only when maturin cannot be installed.
 set -euo pipefail

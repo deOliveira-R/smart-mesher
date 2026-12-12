@@ -28,7 +28,7 @@
 //!   three parallel edges keep 2 (opposite sides of a map face are equal), the other two
 //!   directions get 10/2.5 = 4 -> 2*4*4 = 32 hexes.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 

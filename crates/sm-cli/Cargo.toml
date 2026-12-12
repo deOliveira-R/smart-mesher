@@ -24,7 +24,7 @@ serde = "1"
 serde_json = "1"
 
 [dev-dependencies]
-# tests/serve_ws.rs: a WebSocket client against `smesh serve --ws`.
+# tests/it/serve_ws.rs: a WebSocket client against `smesh serve --ws`.
 tungstenite = "0.30"
 sm-testkit = { path = "../sm-testkit" }
 # Test-only: typed views of mesh/op data in the milestone and fake-server tests.
@@ -36,7 +36,7 @@ sm-mesh-api = { path = "../sm-mesh-api" }
 sm-quality = { path = "../sm-quality" }
 # Milestone: MCP text content may use the script spelling of ids (sm-mcp `respell` feature).
 sm-lang = { path = "../sm-lang" }
-# W3a milestone (tests/milestone_w3a.rs): in-process meshes and models (rows 6-13), the Exodus
+# W3a milestone (tests/it/milestone_w3a.rs): in-process meshes and models (rows 6-13), the Exodus
 # test decoder (row 10), the dual report (row 11), the tracker (row 13).
 sm-layer-api = { path = "../sm-layer-api" }
 sm-mesh = { path = "../sm-mesh" }

@@ -2,7 +2,7 @@
 //! (`sm-server` endpoint methods, `sm-model`, `sm-mesher`, ...). The integration phase's `milestone*.rs` files cover §4 of the plan;
 //! these exercise each command once.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 use std::process::{Command, Output};

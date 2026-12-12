@@ -1,6 +1,6 @@
 //! W3 front-end commands (`stage`, `validate`, `quality`, new export formats) against the
 //! recording fake endpoint.
-mod common;
+use crate::common;
 
 use common::{canned, go, go_with};
 use serde_json::{Value, json};

@@ -19,9 +19,9 @@
 //! | I1 | CLI (default threads and 1 thread), Python and in-process agree on prints and file digests; pins |
 //!
 //! Corpus legs (`SM_REFCORPUS_DIR`, default `~/.cache/smart-mesh/refcorpus`) skip with a logged line when the directory is absent.
-//! Run `cargo test -p sm-cli --test milestone_w5_transport -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
+//! Run `cargo test -p sm-cli --test it milestone_w5_transport:: -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
 
-mod w3a_support;
+use crate::w3a_support;
 
 use std::collections::BTreeMap;
 use std::f64::consts::PI;

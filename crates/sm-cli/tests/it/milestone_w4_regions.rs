@@ -17,7 +17,7 @@
 //! The hashes of the exports are printed (`w4 regions ... sha256`) and asserted per os-arch (`PINS`).
 #![allow(missing_docs)]
 
-mod w3a_support;
+use crate::w3a_support;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;

@@ -4,13 +4,14 @@
 //!
 //! The test collects: each step that fails is recorded against the rows that need it, every row
 //! is evaluated, and the test fails once at the end with the full per-row report. Run it as
-//! `cargo test -p sm-cli --test milestone -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
+//! `cargo test -p sm-cli --test it milestone:: -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
 
+#[path = "../vtu_check/mod.rs"]
 mod vtu_check;
 
+use crate::common;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
-mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};

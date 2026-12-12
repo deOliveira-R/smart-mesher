@@ -130,7 +130,7 @@ LEGACY=0
 if want openfoam || want meshio || want exodus; then LEGACY=1; fi
 if [ $LEGACY = 1 ]; then
 say "emitting the milestone fixtures w3a_hybrid and w3a_tet"
-if ! (cd "$ROOT" && MILESTONE_W3A_EMIT="$WORK/fixtures" cargo test -q -p sm-cli --test milestone_w3a emit_conformance_scripts) >>"$LOG" 2>&1 \
+if ! (cd "$ROOT" && MILESTONE_W3A_EMIT="$WORK/fixtures" cargo test -q -p sm-cli --test it milestone_w3a::emit_conformance_scripts) >>"$LOG" 2>&1 \
     || [ ! -f "$WORK/fixtures/w3a_hybrid.smesh" ] || [ ! -f "$WORK/fixtures/w3a_tet.smesh" ]; then
     say "FAIL: could not emit w3a_hybrid / w3a_tet"; exit 1
 fi
