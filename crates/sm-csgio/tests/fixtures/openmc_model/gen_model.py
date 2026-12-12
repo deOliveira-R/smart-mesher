@@ -8,7 +8,7 @@ Run with the conda env's python (OpenMC 0.16.0):
 For each of the nine decks of `openmc.examples` this writes `<name>/model.xml` (OpenMC's own
 `Model.export_to_model_xml`) and the same model as the two-file pair `<name>/geometry.xml` and
 `<name>/materials.xml` (real nuclides, the way OpenMC exports them). The Rust test
-`tests/model_xml.rs` imports both and compares `ImportedCsg::content_hash()`. There is no
+`tests/it/model_xml.rs` imports both and compares `ImportedCsg::content_hash()`. There is no
 `oracle.json` here: the oracle of the eight small decks lives in `../openmc/ex_<name>/` (`gen.py`,
 dummy multi-group materials). `pwr_core` (a whole core) is a refused row at the scale cap.
 

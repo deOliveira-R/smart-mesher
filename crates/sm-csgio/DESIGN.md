@@ -86,7 +86,7 @@ change bisected to about 1e-12). No nuclear data is configured on this machine, 
 materials with a one-group dummy multi-group library written on the fly (`openmc.MGXSLibrary`,
 `energy_mode = multi-group`); `openmc.lib.init` then accepts the committed XML (the committed
 `materials.xml` lacks only the `<cross_sections>` line the oracle run adds). The answers are
-committed as `oracle.json`; `tests/openmc_oracle.rs` compares the import against them (material at
+committed as `oracle.json`; `tests/it/openmc_oracle.rs` compares the import against them (material at
 every point; chord per material to 2e-9) and needs no OpenMC. Mutating the lattice row order or
 the rotation transpose in the reader fails five of the eleven oracle tests.
 
@@ -187,7 +187,7 @@ frozen core, approved by the orchestrator as ACR-CSG-HEXIR; W4-CSG-HEX (W4c) add
   (`HexLattice::outside_ring`), the space beyond the six hull planes (the wall normals of the other
   orientation at `sqrt(3)/2 n p`, through the centres of those hexagons: `hull_normal`, `hull_offset`) and
   the space beyond the layers. No element of a further ring reaches the hull; tested against a brute-force
-  locator on `n = 1, 2, 7` (`tests/openmc_hex.rs::the_outer_universe_fills_exactly_...`) and against
+  locator on `n = 1, 2, 7` (`tests/it/openmc_hex.rs::the_outer_universe_fills_exactly_...`) and against
   OpenMC at 600 points per fixture (about a third of the `outer` points are in notches).
 * Guards: `HexLattice::ring_len` is 0 and `flat_index` is `None` for a ring, position or layer out of
   range (no underflow); `ring_position` is a closed form (`O(1)`, six sides), `ring_offset` replaces the
@@ -210,13 +210,13 @@ a hex deck appends this section to its `content_hash` only when it is `Some` (`I
 (3 rings, 2 layers), every element its own universe, the lattice off-centre. Before writing, the script
 asserts against OpenMC: the path indices of every element (`determine_paths`) equal the ring/position map
 above, the layer index equals `k`, and `find_cell` at each element centre (formulas above) is that
-element's cell. `tests/openmc_hex.rs` (no OpenMC needed) checks the reader's ring-order reading of the row
+element's cell. `tests/it/openmc_hex.rs` (no OpenMC needed) checks the reader's ring-order reading of the row
 picture, the index map and the centres against the recorded values, and an independent brute-force locator
 over the IR (hexagon test against every element centre) against `find_cell` at 600 points per model
 (uniform and within 5e-3 of flats and corners; points within 1e-9 of a face are skipped). Swapping the
 `Y` centre formula fails two of the ten tests.
 
-W4-CSG-HEX adds, in `tests/openmc_hex.rs`, the same 600 points against the flattened deck and the analytic
+W4-CSG-HEX adds, in `tests/it/openmc_hex.rs`, the same 600 points against the flattened deck and the analytic
 tracker (`the_flattened_hex_deck_agrees_with_openmc_at_every_oracle_point`: the material at every point
 OpenMC answered at, the fuel disc of every element centred on its element, and the `(q, r, k)` of every
 fuel cell). The OpenMC evidence is the fixtures `gen_hex.py` made for ACR-CSG-HEXIR (no new generator).

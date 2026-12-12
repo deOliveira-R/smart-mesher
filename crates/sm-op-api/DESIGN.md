@@ -225,7 +225,7 @@ on-disk format extensible:
   `message` always. A field added to `Meta` after the freeze enters the hashed body **only when
   it differs from its default** (and is written with `serde(default, skip_serializing_if =
   "<is default>")`), so every existing node keeps its hash and file name. The golden node-hash
-  test (`tests/api.rs::golden_node_hash_is_stable`) pins this.
+  test (`tests/it/api.rs::golden_node_hash_is_stable`) pins this.
 - **Rule 2, node-file format key**: any later top-level `format` key of a node file reads as
   `1` when absent. Adding that key, and relaxing `deny_unknown_fields` on `Meta`/`Check`, can
   therefore happen later without rewriting stored nodes. Fields added to `Check` are
@@ -237,7 +237,7 @@ Everything observable is ordered (`BTreeMap`, sorted keys, fixed chunking in the
 suite replays twice, compares 1 vs N worker threads (state hash identical) and checks that an op with
 injected nondeterminism raises `Diverged`.
 
-## Requirement map (tests in `tests/api.rs`)
+## Requirement map (tests in `tests/it/api.rs`)
 
 | Requirement | Test |
 |---|---|
