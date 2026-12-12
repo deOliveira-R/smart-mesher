@@ -155,6 +155,7 @@ impl<M> Meshed<M> {
 
 /// The meshing driver. Holds the registry and the solvers; stateless otherwise, so one driver
 /// can mesh many models (and the same input always gives the same output).
+#[non_exhaustive]
 pub struct Driver<'r> {
     /// Schemes.
     pub registry: &'r SchemeRegistry,
