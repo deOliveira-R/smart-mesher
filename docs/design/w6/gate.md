@@ -53,8 +53,8 @@ Runner (`tools/ci/onethread.py`, started by `onethread.sh`):
 4. `sm-py` is outside the workspace run (as in pass 1); its own `RAYON_NUM_THREADS=1 cargo test -p
    sm-py` step stays, and so does its `host.rs` child-process determinism test.
 
-How the entries were chosen (51 packages, every package with runnable tests has a line, 199
-distinct filters, 750 of 4662 runnable tests):
+How the entries were chosen (51 packages, every package with runnable tests has a line, 211
+distinct filters, 766 of 4662 runnable tests; `onethread.sh --check` after the review additions):
 
 - (a) Determinism: every test named in the audit tables of `testbin.md`, found by listing the tests
   of each package and grepping for `determinis`, `thread`, `bit_identical`, `identical_across`,
@@ -68,8 +68,8 @@ distinct filters, 750 of 4662 runnable tests):
 
 | crate | what pins | entry |
 |---|---|---|
-| sm-cli | `identity_hashes_match_expected_on_every_platform` (`platform_pins`), milestone pins w3a, w3b, w3c, w4_pin, w4_poly, w4_regions, w5_transport, `binary::output_is_identical`, `table_is_deterministic` (intake binary) | whole files |
-| sm-rt | `flat_golden`, `keys` (PINNED), `hex_graze_mesh`, determinism tests | files and names |
+| sm-cli | `identity_hashes_match_expected_on_every_platform` (`platform_pins`), `milestone::milestone` (W2, compares Threads::One with Default), milestone pins w3a, w3b, w3c, w4_pin, w4_poly, w4_regions, w5_transport, `binary::output_is_identical`, `table_is_deterministic` (intake binary) | whole files |
+| sm-rt | `flat_golden`, `keys` (PINNED), `hex_graze_mesh`, determinism tests incl. `bridge_op::seed_defaults_to_zero` (pools 1 and 4) and `analytic_world::check_overlaps_is_deterministic_across_threads_and_runs` | files and names |
 | sm-rt-bench | `cases` (`expected_sha256.txt`), `bench`, `smrt` hashes | `cases::` and names |
 | sm-mesh, sm-mesh-api | `contract_w0f`/`w0f` GOLDEN_*, freeze, validate_hash | whole files |
 | sm-op-api, sm-model-api, sm-geom-api, sm-scheme-api, sm-rt-api | `freeze`, `api` GOLDEN_NODE, `hash::tests` | `freeze::`, `api::` |
@@ -83,6 +83,8 @@ distinct filters, 750 of 4662 runnable tests):
 | sm-scheme-tet | `int7` constants, `near_flat`, `non_manifold_fixture` | whole files |
 | sm-boolean | `defeature` (`include_str!` manifest) | whole file |
 
+Review additions (Opus review): the audit table's "(+n)" 1-vs-N tests that no earlier filter matched (sm-smooth `set_select::`, sm-poly `robust::split_cells...` and `agglomerate::s2_...`, sm-meshio `foam_split::...`, sm-fem `select_export::...`, sm-testkit `w3_fixtures::surface_fixtures...`, sm-mesher `volfit::`/`voltet::same_input_same_state_hash_and_node_bits`, sm-math `deterministic_across_threads`), and the sm-view golden `fixtures::hexbox_fixture_is_current` (filter widened to `fixtures::`).
+
 Rule used: a file with any asserted hash, golden or pin is included whole (cheap, one process);
 a determinism test is included by name. sm-modify (F2): its determinism tests compare a pool of 1
 with the DEFAULT pool, so they are meaningful only in pass 1; they are not listed by name (the
@@ -95,7 +97,7 @@ the other):
 | pass | wall | tests passed | ignored |
 |---|---|---|---|
 | full `RAYON_NUM_THREADS=1 cargo test --workspace --exclude sm-py --all-features` | 13m17s | 4663 | 73 |
-| `tools/ci/onethread.sh` (listing 38 s + run) | 4m30s | 822 (750 listed + doc tests and selected lib tests of matching names) | 3 |
+| `tools/ci/onethread.sh` (listing 38 s + run) | 4m30s | 822 at 750 listed (measured before the review additions; 766 listed now, +16 tests, wall time not re-measured) | 3 |
 
 Expected on GitHub: pass 2 was about 15.1 min; at the same ratio (0.34) the filtered pass is about
 5 min, a saving of about 10 min on pull requests (none on push to main, which keeps the full pass).
