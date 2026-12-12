@@ -2,7 +2,7 @@
 
 Written before any published number exists, so the criteria cannot be tuned afterwards. The code
 is `report::verdicts`, `report::statement` and `report::render_sessions`; this file and the golden
-tests in `tests/verdict.rs` say the same thing. Changing a rule here means changing the code, the
+tests in `tests/it/verdict.rs` say the same thing. Changing a rule here means changing the code, the
 tests and this file in one reviewed commit, and says so in the report.
 
 ## What a cell is
@@ -45,7 +45,7 @@ a large homogeneous region) is a cell like any other and is printed as a loss.
 A row whose `mode` or `workload` starts with `poly` (the L2b rows, W4-RT-ROWS names them
 `poly-*`) is a different mesh. It renders in its own table, "Polyhedral rows (different mesh, same
 geometry; never read by the verdict)", and is dropped before the verdict reads anything, as
-challenger and as baseline. `tests/verdict.rs::a_polyhedral_row_cannot_change_a_verdict` proves it,
+challenger and as baseline. `tests/it/verdict.rs::a_polyhedral_row_cannot_change_a_verdict` proves it,
 also through the three-session aggregate.
 
 ## L3 rows are outside the verdict
@@ -60,8 +60,8 @@ and their own checks stay in the agreement column. The reference walk of the pol
 `poly-ref` mode, so it is polyhedral and outside the verdict. The W-walk row is `shared-tets`: XDG walks
 the same tets, so it stays a k-of-n cell. Competitor rows carry no geometry (empty): they hold the facets
 or the shared mesh by construction.
-`tests/verdict.rs::l3_fire_rows_are_outside_the_verdict` and
-`tests/smrt.rs::no_k_of_n_cell_mixes_geometries` (every row stamped, no tet row outside L3, one geometry
+`tests/it/verdict.rs::l3_fire_rows_are_outside_the_verdict` and
+`tests/it/smrt.rs::no_k_of_n_cell_mixes_geometries` (every row stamped, no tet row outside L3, one geometry
 per k-of-n cell) prove it.
 
 ## Three sessions (`report::render_sessions`)

@@ -27,7 +27,7 @@ the harness.
 ## Cases
 
 `C1..C3` (L1 legacy) are regenerated natively and equal the W3a files byte for byte (the six
-SHA-256 of `sm-rt-capi/bench/expected_sha256.txt` are asserted in `tests/cases.rs`). The other
+SHA-256 of `sm-rt-capi/bench/expected_sha256.txt` are asserted in `tests/it/cases.rs`). The other
 cases:
 
 | Case | Regions | Facet twin | Notes |
@@ -120,7 +120,7 @@ and meshes, region name for CSG cells), so every row speaks the manifest's ids.
   Rule: the W-fire rows of this group (`walk`, `jump`; `report::is_l3`) are outside the k-of-n verdict and
   render in their own "L3 rows" table; no cell compares them with a baseline. Measured `max |delta d|`
   jump against walk on H1 (reduced, 2000 rays, hinted fire): 6.4e-13 cm (diag 346.4 cm), inside R1's
-  `1e-12 (1 + d)` (`tests/smrt.rs::h1_jump_is_within_r1_level_of_the_walk_in_distance`; the CLI writes the
+  `1e-12 (1 + d)` (`tests/it/smrt.rs::h1_jump_is_within_r1_level_of_the_walk_in_distance`; the CLI writes the
   figure into the result's observations). The run's `1e-9 diag` tolerance is only the loose bound:
   the same-input comparison against XDG `ray_fire` on the tet model's region boundaries needs the per-region
   volume sets of `smtets_to_moab`'s second step, which is not done (not needed by any acceptance of this row).
@@ -155,7 +155,7 @@ and meshes, region name for CSG cells), so every row speaks the manifest's ids.
 * **P2 has no moderator** (pins stand in vacuum), so a ray of P2's own twin ends in its first pin
   and `pins_touched` is one per ray. The element counter is therefore checked on
   `smrt::hierarchy_moderated`: the same lattice and cluster filled with P1's moderated pin cell, against
-  an independent grid walk (`tests/smrt.rs`, `dda_cells`): touched elements never exceed the cells the
+  an independent grid walk (`tests/it/smrt.rs`, `dda_cells`): touched elements never exceed the cells the
   ray's projection crosses.
 * **Analytic limits**: a cell is a solid minus the solids one level inside it, so a box inside a
   solid needs a union of half-spaces and is `Unavailable` (H1 has no analytic row); a cylinder inside a

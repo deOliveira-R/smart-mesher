@@ -1,5 +1,5 @@
 """Reads an Abaqus .inp with meshio and prints per-type cell counts and volumes, set sizes and
-point count as JSON. Used by tests/abaqus.rs (the oracle: meshio's Abaqus reader).
+point count as JSON. Used by tests/it/abaqus.rs (the oracle: meshio's Abaqus reader).
 
 usage: python -I abaqus_meshio.py FILE.inp
 Volumes: tets det/6; hexahedra as 6 tets around the 0-6 diagonal and wedges as 3 tets, both exact

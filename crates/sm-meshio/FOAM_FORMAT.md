@@ -164,7 +164,7 @@ than the six the writer emits (`patch`, `wall`, `symmetryPlane`, `symmetry`, `em
 non-finite coordinates, a patch past the faces) are `Malformed`. The parser is iterative and
 declared counts never size an allocation: lists grow as tokens are read and the count is compared
 at the closing bracket. Panic-free on arbitrary bytes (property-tested, and the huge-count cases are re-run under an
-address-space cap in `tests/foam_parse.rs`).
+address-space cap in `tests/it/foam_parse.rs`).
 
 ## 9. Checker (`check_polymesh(mesh, tol)`)
 
@@ -254,7 +254,7 @@ an interior cube cell 1.
   `checkMesh` (opencfd/openfoam-default:2506) on a 4x4x1 empty slab: `Mesh OK`, determinant
   minimum 0.125 average 0.28125; on a 4-cell axisymmetric wedge mesh (2.5 degree half angle,
   prism row on the axis plus a hex row): `Mesh OK`, minimum 0.0511415134648249, average
-  0.178152764506552, 2 geometric directions (pinned in `tests/foam_2d.rs`).
+  0.178152764506552, 2 geometric directions (pinned in `tests/it/foam_2d.rs`).
   Degenerate cases differing from OpenFOAM's `polyMesh::calcDirections`: (a) a zero wedge
   vector sum makes OpenFOAM reset `geometricD` to all 1, whereas we keep the empty knockouts;
   (b) with every direction knocked out OpenFOAM's `cellDeterminant` uses the 3D rule, whereas
@@ -275,7 +275,7 @@ an interior cube cell 1.
 `foam::face_warpage` (largest vertex distance from the plane through the face centre with the
 Newell normal, over `sqrt(|Sf|)`) exceeds `warp_tolerance` (default `1e-9`) by the triangles
 (edge, apex), the apex being OpenFOAM's face centre `fc`. Properties, all tested in
-`tests/foam_warp.rs`:
+`tests/it/foam_warp.rs`:
 
 * Every exported face is planar to 1e-12 (the pieces are triangles).
 * The pieces' area vectors sum to the face's `Sf` and the apex lies on the plane
@@ -299,7 +299,7 @@ Newell normal, over `sqrt(|Sf|)`) exceeds `warp_tolerance` (default `1e-9`) by t
 
 INT-9 measurement (`concave_counts_are_recorded_before_and_after`, in-process) and checkMesh
 (`checkMesh -allGeometry -allTopology`, opencfd/openfoam-default:2506, the conformance image,
-run on `tests/foam_warp.rs::warped_block` exported without and with the split):
+run on `tests/it/foam_warp.rs::warped_block` exported without and with the split):
 
 | case | concave, no split | concave, split | max skewness (off -> on) | max non-orthogonality deg (off -> on) |
 |---|---|---|---|---|

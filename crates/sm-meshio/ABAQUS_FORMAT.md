@@ -147,7 +147,7 @@ writer's, re-exported there as `sm_meshio::gmsh::PolyPolicy`):
 
 ## Verification
 
-* `tests/abaqus.rs`: signed volume and smallest Jacobian per type from the written connectivity
+* `tests/it/abaqus.rs`: signed volume and smallest Jacobian per type from the written connectivity
   against the analytic unit volumes (1e-14); outward normal of every `Sn` for each type; surface
   area equals the analytic skin area (hex block and decomposed honeycomb); sets, names, policies,
   loss codes, typed errors; bytes equal across runs and for 1 and N threads (a mesh of 9,000 cells
@@ -158,7 +158,7 @@ writer's, re-exported there as `sm_meshio::gmsh::PolyPolicy`):
   connectivity meshio returns equals the analytic volume to 1e-12, every element set has its size and
   a node set of the same name exists. The test uses `SM_PYTHON` (else `python3`) and prints a
   skip line when `import meshio` fails, so it runs in the conformance venv
-  (`SM_PYTHON=target/conformance/venv/bin/python cargo test -p sm-meshio --test abaqus`).
+  (`SM_PYTHON=target/conformance/venv/bin/python cargo test -p sm-meshio --test it abaqus::`).
   meshio does not read `*SURFACE` or `C3D5`; surfaces are checked by the parser in the test.
 * `sm-server/tests/export_wire.rs` and `sm-py/tests/test_export.py`: `.inp` inference, byte equality
   in process, through the CLI and through MCP, options checked, polyhedra policy, sideset to surface.

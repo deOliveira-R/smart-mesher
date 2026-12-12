@@ -84,7 +84,7 @@ typed errors (the checks of the OpenFOAM exporter, which this writer builds on: 
 
 ## 5. Conformance
 
-`crates/sm-meshio/tests/fluent.rs`, with `SM_CONFORMANCE=1` and the image
+`crates/sm-meshio/tests/it/fluent.rs`, with `SM_CONFORMANCE=1` and the image
 `opencfd/openfoam-default:2506` (override `SM_CONFORMANCE_IMAGE`): a hex brick, the mixed
 transition, the polyhedral honeycomb flower, a hexagonal prism and a truncated octahedron.
 Checks: `fluent3DMeshToFoam` converts; `checkMesh` prints no finding other than the two

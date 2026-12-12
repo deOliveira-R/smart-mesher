@@ -28,6 +28,7 @@ sm-topo = { path = "../sm-topo" }
 sm-testkit = { path = "../sm-testkit" }
 sm-mesh-api = { path = "../sm-mesh-api" }
 sm-boolean = { path = "../sm-boolean" }
+rayon = "1"
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints]
