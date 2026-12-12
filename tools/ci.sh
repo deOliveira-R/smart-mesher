@@ -64,3 +64,10 @@ else
 fi
 # The recomputed platform hashes are printed by tools/platform/ci_print.sh, run as its own CI step
 # after this script with `if: failure()` (W6-0a): only a failed gate needs the Linux values.
+# Opt-in (ci.yml runs it as the `default-features` job): the gate above tests --all-features only,
+# so a crate whose default features do not compile or pass would not be seen. Same tests, default
+# features, own build (features unify differently, so it recompiles the workspace: about as long as
+# the test-profile build).
+if [ "${SM_CI_DEFAULT_FEATURES:-0}" = 1 ]; then
+    cargo test --workspace --exclude sm-py --no-fail-fast
+fi
