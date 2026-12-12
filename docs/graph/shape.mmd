@@ -29,3 +29,5 @@ graph BT
   overlap_check -->|csg-api: cell membership by half-space signs| csg
   overlap_check(["overlap-check (tracking)"])
   overlap_check -->|ray/surface intersection for ray sampling| geom_intersect
+  csg_ir(["csg-ir (io)"])
+  csg_ir -->|csg-api: quadric surfaces| csg

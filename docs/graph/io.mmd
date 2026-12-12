@@ -1,10 +1,12 @@
 graph BT
-  cad_io["cad-io<br/><small>Geometry import only: STEP (AP203/214/242), IGES, SAT (cq-acis as reference), STL as faceted geometry, CSG (MCNP/OpenMC; importers reject overlapping decks, Q4)</small>"]
+  cad_io["cad-io<br/><small>Geometry import: STEP (AP203/214/242) with sew/repair, content-addressed inputs. IGES, STL and DAGMC universes deferred by ruling (W6-BL-25)</small>"]
+  csg_brep_import["csg-brep-import<br/><small>model.import_openmc (W4/W5, sm-csgbrep): CSG cells become B-rep volumes by space partition; lattice cells reuse a prototype by model.copy; align_seams on by default (E7). 10 of 14 OpenMC decks import</small>"]
+  csg_ir["csg-ir<br/><small>Format-neutral CSG deck (W4, sm-csgio): OpenMC XML reader, DNF regions, universe/lattice instantiation, region naming, sampled overlap rejection</small>"]
   export_dagmc["export-dagmc<br/><small>DAGMC h5m (W3b, Q6): triangle surfaces with forward/backward volume senses, mat:<set name> groups, opt-in mat:Graveyard; from a classified mesh or sm-tess facets</small>"]
   export_gmsh["export-gmsh<br/><small>Gmsh msh 4.1 (W3b, Q6): ASCII by default, binary option; physical groups via discrete entities; polyhedra are an error by default</small>"]
-  exporters["exporters<br/><small>one sub-node per target (CGNS, Exodus, OpenFOAM, DAGMC, VTKHDF, Gmsh, MED, OpenMC/MCNP CSG, ...), each with a loss report</small>"]
+  exporters["exporters<br/><small>VTU, Exodus, OpenFOAM, CGNS, Fluent, Abaqus, each with a loss report (sm-meshio, sm-exodus, sm-fem; dispatch split between sm-fem and sm-server)</small>"]
   hdf5_io["hdf5-io<br/><small>Minimal deterministic pure-Rust HDF5 writer (W3b, private module of sm-meshio, extractable): superblock v2, compact groups, contiguous datasets, no timestamps</small>"]
-  ir_store["ir-store<br/><small>native IR: schema, physical profiles (mmap/Zarr/HDF5), versioning, validation hook</small>"]
+  ir_store["ir-store<br/><small>native .smsh container (format 1.2): mesh tables, sets, level maps, sweep_directions (E5), and the gc_* geometry cache in every file (E8); mmap reader</small>"]
   model_export["model-export<br/><small>model.export (W3b, Q10): Model-stage read-only command writing the B-rep as STEP through sm_cadio::write_step (O5 default: a query returning the bytes; a path is written outside history, like session.export); not a mesh export</small>"]
   rt_benchmark["rt-benchmark<br/><small>Reproducible, fairness-checked tracking benchmark against DAGMC (MOAB, double-down) and XDG (W3b, sm-rt-bench, Q9); record-only; --model <local STEP> is never committed</small>"]
   rt_capi["rt-capi<br/><small>C ABI over sm-rt-api trackers (sm-rt-capi): open the tracking file, DAGMC-shaped shims, two-phase callback-free flight entries, per-node materials, -12 mapping</small>"]
@@ -59,3 +61,15 @@ graph BT
   tess(["tess (topology)"])
   rt_benchmark -->|facet twin| tess
   rt_benchmark -->|h5m cross-check (stretch)| export_dagmc
+  csg(["csg (shape)"])
+  csg_ir -->|csg-api: quadric surfaces| csg
+  csg_brep_import -->|deck IR| csg_ir
+  boolean(["boolean (topology)"])
+  csg_brep_import -->|space partition by webcut/imprint (direct calls, not nested ops)| boolean
+  construct(["construct (topology)"])
+  csg_brep_import -->|primitives and model.copy| construct
+  csg_brep_import -->|shared sew/repair| cad_io
+  coloring(["coloring (model-semantics)"])
+  csg_brep_import -->|coloring-api: materials| coloring
+  regions(["regions (model-semantics)"])
+  csg_brep_import -->|lattice frames and region tags| regions

@@ -1,8 +1,9 @@
 graph BT
-  boundary_kind["boundary-kind<br/><small>Deck (mirror/translation/rotation + pairing + transform) vs response (tag) vs interface, per boundary face</small>"]
+  boundary_kind["boundary-kind<br/><small>Deck (mirror/translation/rotation + pairing + transform) vs response (tag) vs interface, per boundary face. Sidesets are live (sm-fem); no op creates a deck yet, so deck handling in the driver, smoother and tracker runs only in tests</small>"]
   coloring["coloring<br/><small>Material ids per volume (exact partition), blocks/assemblies, names; mixed-material cells TBD</small>"]
   instancing["instancing<br/><small>Prototype / Instance / Lattice (nestable, hex+cartesian), overrides, flatten paths</small>"]
   model_validity["model-validity<br/><small>Model invariants: coloring partition, boundary kinds, deck pairing per deck, coincidence from topology (sm-model-api validate)</small>"]
+  regions["regions<br/><small>Region tags and lattice frames (W4): model.lattice_define, lattice_tag, region_tags; names each cell of an imported lattice. Tags only: copies are still separate B-rep bodies</small>"]
   symmetry["symmetry<br/><small>Deck group, fundamental domain, detect (colored invariants) / declare, cut-and-keep-chamber, unfold</small>"]
   topo_store(["topo-store (topology)"])
   coloring -->|topo-query-api: volume ids| topo_store
@@ -57,3 +58,10 @@ graph BT
   tracking_file -->|coloring-api: region material names| coloring
   state_layers(["state-layers (history)"])
   state_layers -->|model-api| coloring
+  topo_store(["topo-store (topology)"])
+  regions -->|topo-query-api: volume ids| topo_store
+  regions -->|coloring-api: region names next to material colors| coloring
+  csg_brep_import(["csg-brep-import (io)"])
+  csg_brep_import -->|coloring-api: materials| coloring
+  csg_brep_import(["csg-brep-import (io)"])
+  csg_brep_import -->|lattice frames and region tags| regions

@@ -70,3 +70,5 @@ graph BT
   py -->|mesh-api (read-only snapshot tables; .smsh names)| mesh_store
   view_data(["view-data (frontends)"])
   view_data -->|mesh-api: MeshRead| mesh_store
+  volume_preservation(["volume-preservation (meshing)"])
+  volume_preservation -->|classification-api: boundary nodes on their surfaces| classification

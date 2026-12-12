@@ -22,7 +22,7 @@ spans:
     title: Foundation
     position: below
     role: "math and exact predicates under everything"
-    nodes: [math, predicates]
+    nodes: [math, predicates, portable-fmath]
   history:
     title: History
     position: below
@@ -47,11 +47,11 @@ stages:
     title: Model
     makes: "an exact, colored model with known boundaries and symmetry"
     groups:
-      import:   {title: Import,            nodes: [cad-io]}
+      import:   {title: Import,            nodes: [cad-io, csg-ir, csg-brep-import]}
       cad-export: {title: CAD export,      nodes: [model-export], note: "model.export writes STEP; a Model-stage op, not a mesh export (Q10)"}
       shape:    {title: Shape,             nodes: [geom, geom-intersect, csg], note: "curves and surfaces; CSG quadrics sit beside NURBS"}
-      brep:     {title: B-rep,             nodes: [topo-store, construct, boolean, imprint-merge, heal, tess], note: "the cell complex and the operations that edit it"}
-      meaning:  {title: Colors and boundaries, nodes: [coloring, boundary-kind], note: "material colors on volumes; deck / response / interface on faces"}
+      brep:     {title: B-rep,             nodes: [topo-store, construct, boolean, imprint-merge, heal, tess, pin-subdivide], note: "the cell complex and the operations that edit it"}
+      meaning:  {title: Colors and boundaries, nodes: [coloring, boundary-kind, regions], note: "material colors on volumes; deck / response / interface on faces"}
       symmetry: {title: Symmetry and instancing, nodes: [symmetry, instancing], note: "deck group, fundamental domain, lattices"}
       model-validity: {title: Model validity, nodes: [model-validity], note: "the stage that makes the model says what a valid model is"}
 
@@ -59,7 +59,7 @@ stages:
     title: Decompose
     makes: "meshable pieces (virtual, reversible, colors untouched)"
     groups:
-      decomposition: {title: Decomposition, nodes: [virtual-topo, decomposition]}
+      decomposition: {title: Decomposition, nodes: [virtual-topo, decomposition, decomposition-planner]}
 
   - id: intent
     title: Intent
@@ -73,7 +73,7 @@ stages:
     groups:
       mesh-db:  {title: Mesh store, nodes: [mesh-store, classification, mesh-geometry], note: "classification is the bridge back to the model"}
       driver:   {title: Driver,     nodes: [mesh-driver, scheme-auto, plan-explain], note: "auto strategies only choose schemes; their choices are recorded as explicit assignments (Q5)"}
-      schemes2: {title: Curve and surface schemes, nodes: [scheme-curve, scheme-quad-structured, scheme-quad-unstructured, scheme-tri]}
+      schemes2: {title: Curve and surface schemes, nodes: [scheme-curve, scheme-quad-structured, scheme-quad-unstructured, scheme-ogrid, scheme-tri]}
       schemes3: {title: Volume schemes, nodes: [scheme-hex, scheme-tet, boundary-layer]}
       measure:  {title: Validity and quality metrics, nodes: [mesh-validity, quality], note: "what a valid mesh is, and the measuring lens; both usable as soon as a mesh exists"}
       interfaces: {title: Interfaces, nodes: [interface-detect, face-intersect], note: "read-only: unmatched faces and overlap tables; may be built lazily and cached by content"}
@@ -82,8 +82,8 @@ stages:
     title: Reshape
     makes: "the mesh the analysis wants (polyhedral, smoothed, conformal)"
     groups:
-      convert:    {title: Convert,    nodes: [scheme-convert, scheme-poly], note: "tet to polyhedral dual lives here"}
-      improve:    {title: Improve,    nodes: [smooth, modify]}
+      convert:    {title: Convert,    nodes: [scheme-convert, scheme-poly, poly-conform], note: "tet to polyhedral dual lives here"}
+      improve:    {title: Improve,    nodes: [smooth, modify, volume-preservation]}
       conformize: {title: Conformize, nodes: [conformize], note: "the edit: replace coarse faces by fine faces; detection and overlaps are read in Mesh"}
 
   - id: check

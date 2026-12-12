@@ -1,5 +1,6 @@
 graph BT
   decomposition["decomposition<br/><small>Virtual cuts/composites for meshability; sweep groups; reversible; coloring-preserving</small>"]
+  decomposition_planner["decomposition-planner<br/><small>Real-cut planner (W4, sm-decomp, mesh.decompose_plan): proposes webcut steps around round cavities so the pieces sweep or map</small>"]
   virtual_topo(["virtual-topo (topology)"])
   decomposition -->|overlay-api| virtual_topo
   coloring(["coloring (model-semantics)"])
@@ -8,3 +9,7 @@ graph BT
   sizing -->|decomposition-api| decomposition
   classification(["classification (mesh-db)"])
   classification -->|decomposition-api| decomposition
+  topo_store(["topo-store (topology)"])
+  decomposition_planner -->|topo-query-api| topo_store
+  boolean(["boolean (topology)"])
+  decomposition_planner -->|emits webcut steps| boolean
