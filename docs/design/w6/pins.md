@@ -71,7 +71,26 @@ once with debug binaries (the old script), once with release binaries (`CENSUS_P
 new default). The profile only decides how `smesh`, `smrt-bench` and the probe are built; `cargo test` runs
 (the W3a script emit) keep the test profile, which is already `opt-level = 3` (`Cargo.toml`).
 
-(Filled in by the census-in-release commit.)
+Result: **every key agrees.** `census.py compare` of the two outputs: 0 differing of 561 keys (the non-Linux
+rows of the w5 base); the data rows of the two files are byte-identical (`cmp`), and both equal
+`docs/design/w5/census-base.txt` on every key (0 differing of 561). So there is no finding: no output of the
+census depends on the optimisation level, and nothing stays on the debug path. `CENSUS_PROFILE=debug` is kept
+as an escape hatch.
+
+Wall times (macOS arm64, one run each, nothing else of mine building; `--no-linux`; the test-profile build
+of sm-cli for the W3a script emit and the flat_golden test was warm in all four):
+
+| run | profile | wall |
+|-----|---------|------|
+| debug, release artefacts absent (first run) | debug | 789 s |
+| debug, warm | debug | 459 s |
+| release, release artefacts absent (first run) | release | 504 s |
+| release, warm | release | 461 s |
+
+Release saves the cold build (789 s to 504 s) but not the warm run (459 s to 461 s): at this commit the census
+is not bound by the speed of the binaries. The warm time goes to cargo test and link steps, the platform hash
+collection (14 scripts, each many `smesh hash --at <node>` process starts) and the probe. The trim in
+section 4 removes the platform collection and the flat_golden test run, which is where the warm time drops.
 
 ## 4. Census trim
 

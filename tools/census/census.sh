@@ -10,10 +10,11 @@
 # Options: --no-linux      skip the Linux rows (no gh; --compare then ignores linux-* rows)
 # Env:     CENSUS_CI_RUN   GitHub run id for the Linux rows (default: the last green `ci` run on
 #                          main; with --compare, the run id recorded in FILE)
+#          CENSUS_PROFILE  release (default) or debug: the cargo profile of the binaries run
 #          CARGO_TARGET_DIR (honoured), RAYON_NUM_THREADS (passed through; output must not depend on it)
 # Values come from running code: tools/platform/hashes.sh, the CLI on committed scripts, tests with
 # --nocapture, smrt-bench, a small probe crate (tools/census/probe) for values no test prints,
-# and sha256 of committed files. Needs a few cores and ~30 minutes (a debug build runs smrt-bench full).
+# and sha256 of committed files. Needs a few cores; see docs/design/w6/pins.md for the wall times.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root="$PWD"
@@ -39,17 +40,23 @@ trap 'rm -rf "$tmp"' EXIT
 census() { python3 -I "$here/census.py" "$@"; }
 
 tgt="${CARGO_TARGET_DIR:-$root/target}"
-smesh="$tgt/debug/smesh"
+profile="${CENSUS_PROFILE:-release}"
+case "$profile" in
+  release) pflag=(--release) ;;
+  debug) pflag=() ;;
+  *) echo "census.sh: CENSUS_PROFILE must be release or debug" >&2; exit 2 ;;
+esac
+smesh="$tgt/$profile/smesh"
 
 # The number in the comment above must equal the row count of expected.txt (so the comment cannot rot).
 want="$(sed -n 's/^# platform (\([0-9][0-9]*\) recomputed lines.*/\1/p' "$here/census.sh")"
 have="$(grep -vc '^#' tools/platform/expected.txt || true)"
 [ "$want" = "$have" ] || { echo "census.sh: comment says $want expected.txt rows, file has $have" >&2; exit 2; }
 
-cargo build -p sm-cli -p sm-rt-bench --bin smesh --bin smrt-bench --locked >&2
+cargo build ${pflag[@]+"${pflag[@]}"} -p sm-cli -p sm-rt-bench --bin smesh --bin smrt-bench --locked >&2
 
 # platform (120 recomputed lines of tools/platform/expected.txt plus its sha256), submap_graded, w3c_pin hexes
-PLATFORM_SCRATCH="$tmp/platform" SMESH_SKIP_BUILD=1 tools/platform/hashes.sh "$tmp/h.txt" >&2
+PLATFORM_SCRATCH="$tmp/platform" SMESH_SKIP_BUILD=1 SMESH_BIN="$smesh" tools/platform/hashes.sh "$tmp/h.txt" >&2
 : > "$tmp/rows"
 # shellcheck disable=SC2129
 census platform tools/platform/expected.txt "$tmp/h.txt" >> "$tmp/rows"
@@ -71,7 +78,7 @@ census flat "$tmp/flat.log" >> "$tmp/rows"
 # rtbench: every file hash of the three scales
 : > "$tmp/rtb.txt"
 for scale in tiny reduced full; do
-  "$tgt/debug/smrt-bench" gen --scale "$scale" --print >> "$tmp/rtb.txt"
+  "$tgt/$profile/smrt-bench" gen --scale "$scale" --print >> "$tmp/rtb.txt"
 done
 census rtbench "$tmp/rtb.txt" >> "$tmp/rows"
 
@@ -82,8 +89,8 @@ census export "$smesh" "$root" >> "$tmp/rows"
 osarch="$(uname -s | sed 's/Darwin/macos/; s/Linux/linux/')-$(uname -m | sed 's/arm64/aarch64/')"
 # The probe is its own workspace; its lock is the workspace lock (same versions), never committed.
 cp "$root/Cargo.lock" "$here/probe/Cargo.lock"
-CARGO_TARGET_DIR="$tgt/census-probe" cargo build --quiet --manifest-path "$here/probe/Cargo.toml" >&2
-"$tgt/census-probe/debug/census-probe" "$osarch" "$root/crates/sm-csgio/tests/fixtures/openmc" >> "$tmp/rows"
+CARGO_TARGET_DIR="$tgt/census-probe" cargo build ${pflag[@]+"${pflag[@]}"} --quiet --manifest-path "$here/probe/Cargo.toml" >&2
+"$tgt/census-probe/$profile/census-probe" "$osarch" "$root/crates/sm-csgio/tests/fixtures/openmc" >> "$tmp/rows"
 
 # committed files: conformance fixtures, csgio oracles, goldens
 census files "$root" "$tmp/platform/w3a-emit" >> "$tmp/rows"
