@@ -376,7 +376,7 @@ fn the_w3c_pin_exports_are_byte_identical_to_the_build_before_the_split() {
         (export_hashed(&mut s, ExportFormat::Smsh, None).expect("smsh"), export_hashed(&mut s, ExportFormat::Smrt, None).expect("smrt"));
     eprintln!("w3c pin smsh sha256 {hs}\nw3c pin smrt sha256 {hr}");
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        assert_eq!(hs, "6d8de35256f3a754ce25b8ae10c989fde748b417b6a96b0ef128193a14ad7ec5", "pin.smsh");
+        assert_eq!(hs, "ad9dbaf20079bf07bd379dabbd280135fb2c926f54b8cfe1fa9c4da404d59e63", "pin.smsh");
         assert_eq!(hr, "303fbda9d4156b093510167901b76c54dd6a286267bce397c9df9e0102c25189", "pin.smrt");
     }
     // An empty split is the same bytes.

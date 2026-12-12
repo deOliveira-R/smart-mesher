@@ -21,10 +21,10 @@
 //! Not asserted, and why: the per-block volume is *not* the inscribed-polygon closed form (ruling
 //! OR-j). The tet mesher puts Steiner nodes on the cylinders and its lateral triangles are not
 //! the polygon's facets. The script turns on the curvature sizing (tol 0.0025) so the sides are
-//! about one interval long: the fuel is 0.7% below the circle where the 36-gon prism is 0.5%
+//! about one interval long: the fuel is 0.71% below the circle where the 36-gon prism is 0.51%
 //! below it. The test asserts two-sided bounds per disc (mesh <= circle, mesh >= prism - 0.55 h^2 H)
 //! and, for the oracle points the mesh puts further out than OpenMC, the band between the circle
-//! and the apothem of its widest interval. The closed form needs a swept mesh (`drafts/csgbrep.md` D7), and
+//! and the apothem of its widest lateral facet (`r cos` of the half angle of one interval). The closed form needs a swept mesh (`drafts/csgbrep.md` D7), and
 //! `mesh.preserve_volume` refuses a tet mesh (not a sweep of the circle).
 //!
 //! The Python leg runs an inline driver through the installed wheel (`W3C_PYTHON` / `W3B_PYTHON`,
@@ -58,20 +58,20 @@ const NAMES: [&str; 4] = ["fuel", "void", "clad", "water"];
 const RADII: [f64; 3] = [0.4, 0.42, 0.46];
 const HEIGHT: f64 = 4.0;
 const PITCH: f64 = 1.26;
-/// Half the angle of the widest interval of the 6 + 30 interval circle polygon (1 rad split in 6,
-/// the other 2 pi - 1 rad in 30): `(2 pi - 1) / 60`. Its apothem is `r cos(HALF)` and its longest
-/// chord `2 r sin(HALF)`; the equal 36-gon's `pi / 36` is not the bound of this polygon.
-const HALF_ANGLE: f64 = (2.0 * PI - 1.0) / 60.0;
+/// Half the angle of an interval of the 36-gon circle polygon: with `align_seams` (the default
+/// since W5d E7) the circle is one edge and the script gives it 36 intervals (the W4 resolution, E9).
+/// Its apothem is `r cos(HALF)` and its longest chord `2 r sin(HALF)`.
+const HALF_ANGLE: f64 = PI / 36.0;
 
 /// Pins (Q8), one set for every platform since C12; the last is the oracle mismatch count.
 const PINS: [&str; 7] = [
-    "b0cddbd5ad1b0a00e5f255b86de5eadee394f36bb813b4b84be97250249629f8",
-    "359a5bc6500704a93d6fed43a625976e9600483e35f377a03308b694b85d5f37",
-    "e392a96ef45b53327fcf00677ea896bb6fe7bdcf9479b8a92ade8b04ebe3d2af",
-    "7a49f60fb103c992f9f23b5ca9a6e88ea0b1975771b05d5a0850e09084f1ffe4",
-    "2d8517692a2c46c7a0c3fed38420595371983f56ef91f850181b30925de89627",
+    "1bab8cdd9043ab85cd5f49b89c182e69400f535fffa36385420063e917a3cfd3",
+    "92779db21167c3e626ab6570278ea66e001e9685fbbc96b093fc8a74863a9a4a",
+    "7ff69c258d78b9fbce77f92264d0cee3f765f43da8ed61adb983c1681f0f92a1",
+    "8d59ee6f63b025a1dcb1fc8238217f6d07b0d864b667f1763cd5f448001b2715",
+    "d0bc07e9c294d14af1ab1ab446f82f67b1562659567298e259240de49bb6c494",
     "barycentric",
-    "3",
+    "5",
 ];
 
 fn repo() -> PathBuf {
@@ -310,8 +310,8 @@ fn export_in_process(s: &mut Server, path: &Path, format: ExportFormat, mesh: Op
 
 /// sha256 of the exported files (every platform).
 const FILE_PINS: [(&str, &str); 2] = [
-    ("pin.smrt", "ce02bf55850fcd5c07b2f421a7cc05890f81386c55912479a71d0673428b0c4a"),
-    ("pin.smsh", "1b99be6f3aae029698200664f963ef9ab55e0303338b0f9c200dca990ab753b4"),
+    ("pin.smrt", "9f1bbaeb7ec25d4225deefb69a34151f33b337395bffcdaa338f2048b8e21153"),
+    ("pin.smsh", "d1a1470ffca23828451dc5ee8eb8ba5a98d485362cbc4cdaa76e4cfb9af28d9a"),
 ];
 
 /// The closed forms of the deck: model volume of fuel, void, clad and water.
@@ -320,10 +320,10 @@ fn model_volumes() -> [f64; 4] {
     [disc(RADII[0]), disc(RADII[1]) - disc(RADII[0]), disc(RADII[2]) - disc(RADII[1]), PITCH * PITCH * HEIGHT - disc(RADII[2])]
 }
 
-/// Inscribed prism volume of a circle meshed with `k1` equal intervals on the 1 rad arc and `k2`
-/// on the other (the deck's seam): `r^2 / 2 (k1 sin(1 / k1) + k2 sin((2 pi - 1) / k2)) h`.
-fn prism(r: f64, k1: f64, k2: f64) -> f64 {
-    0.5 * r * r * (k1 * (1.0 / k1).sin() + k2 * ((2.0 * PI - 1.0) / k2).sin()) * HEIGHT
+/// Inscribed 36-gon prism volume of a circle of radius `r` (the aligned-seam default):
+/// `0.5 r^2 * 36 sin(2 pi / 36) H`.
+fn prism(r: f64) -> f64 {
+    0.5 * r * r * 36.0 * (2.0 * PI / 36.0).sin() * HEIGHT
 }
 
 fn pr(p: &BTreeMap<String, String>, k: &str) -> String {
@@ -463,12 +463,12 @@ fn milestone_w4_poly() {
                     &cli.prints.get("outside_circumcentres").and_then(|v| v.parse::<u64>().ok()),
                     &Some(oc),
                 );
-                // W5 re-measure (W5-TR-INT, MEASURE): 9056 of 113300 interior faces, 8833 of 57145 tets, pinned as measured.
+                // W5 re-measure (W5-TR-INT, MEASURE), re-pinned for the aligned-seam default (W5d E7; W4 seam 9056 of 113300 interior faces, 8833 of 57145 tets): 9437 of 113711 faces, 8858 of 57341 tets; E9 (seam-band seeding, 36 intervals): 10021 of 123044 faces, 9277 of 62018 tets.
                 rows.eq(
                     1,
                     "W5 eligibility (non-Delaunay faces, interior faces, outside circumcentres, tets)",
                     &(nd, el["interior_faces"].as_u64().unwrap_or(0), oc, el["tets"].as_u64().unwrap_or(0)),
-                    &(9056, 113300, 8833, 57145),
+                    &(10021, 123044, 9277, 62018),
                 );
                 println!(
                     "NOTE Q1 eligibility: {nd} non-Delaunay faces of {}, {oc} outside circumcentres of {} tets -> {want}",
@@ -638,10 +638,10 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
         cum += get(&set_vol, NAMES[k]);
         let circle = PI * RADII[k] * RADII[k] * HEIGHT;
         rows.check(2, cum <= circle * (1.0 + 1e-12), || format!("the mesh inside radius {} is {cum} > the circle {circle}", RADII[k]));
-        // Two-sided (ruling OR-j): not below the 6 + 30 interval prism by more than 0.55 h^2 H, h the
-        // longest chord of that polygon (the curvature sizing keeps the lateral triangles to about one interval).
+        // Two-sided (ruling OR-j): not below the 36-gon prism by more than 0.55 h^2 H, h the
+        // longest chord of the 36-gon (the curvature sizing keeps the lateral triangles to about one interval).
         let h = 2.0 * RADII[k] * HALF_ANGLE.sin();
-        let floor = prism(RADII[k], 6.0, 30.0) - 0.55 * h * h * HEIGHT;
+        let floor = prism(RADII[k]) - 0.55 * h * h * HEIGHT;
         rows.check(2, cum >= floor, || {
             format!("the mesh inside radius {} is {cum} < the 36-gon prism less 0.55 h^2 H = {floor} (circle {circle})", RADII[k])
         });
@@ -649,9 +649,9 @@ fn content_rows(rows: &mut Rows, s: &mut Server, tet: sm_core::EntityId, poly: s
     }
     println!(
         "NOTE Q2 36-gon prisms (not asserted): fuel {:.6} void+fuel {:.6} to the r=0.46 {:.6}",
-        prism(RADII[0], 6.0, 30.0),
-        prism(RADII[1], 6.0, 30.0),
-        prism(RADII[2], 6.0, 30.0)
+        prism(RADII[0]),
+        prism(RADII[1]),
+        prism(RADII[2])
     );
 
     lap("Q2");
@@ -730,7 +730,7 @@ fn oracle_rows(rows: &mut Rows, t: &sm_rt::MeshTracker) {
             Some(g) if g == want => equal += 1,
             Some(g) if g > want => {
                 further_out += 1;
-                // Band: inside the circle of OpenMC's region, outside the apothem of its widest polygon interval.
+                // Band: inside the circle of OpenMC's region, outside the chord of the widest lateral facet.
                 let r = q[0].hypot(q[1]);
                 let (hi, lo) = (RADII[want], RADII[want] * HALF_ANGLE.cos());
                 min_margin = min_margin.min((r - lo).min(hi - r));

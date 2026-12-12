@@ -15,7 +15,7 @@
 //! | A5 | decoded `.smsh`: closure (1e-12), fan rule (1e-12), `gc_*` when the file carries them |
 //! | B1 | leg B: gate and encroachment counts of the CONFORM variants, the dual (refused, counted), reflex edges at 180 degrees, VOLTET |
 //! | C1 | leg C: decoded `sweep.*` columns equal the in-memory ones, `k` maps to its direction, graph checks (1) to (4) |
-//! | D1 | the scripted 3x3 lattice (`tools/w4_pin_ogrid.smesh`; `ref_mini3x3_h2` does not mesh): convex, <= 30 degrees, closure |
+//! | D1 | the scripted 3x3 lattice (`tools/w4_pin_ogrid.smesh`; `ref_mini3x3_h2` meshes: 22491 cells, max non-orth 67.4 degrees, so not E6-eligible): convex, <= 30 degrees, closure |
 //! | I1 | CLI (default threads and 1 thread), Python and in-process agree on prints and file digests; pins |
 //!
 //! Corpus legs (`SM_REFCORPUS_DIR`, default `~/.cache/smart-mesh/refcorpus`) skip with a logged line when the directory is absent.
@@ -61,9 +61,9 @@ const PINS: [&str; 5] = [
     "3ebbc4133b609b40b4623ec7482d72d76ac461dce8c32e944ca76cb43c6b0389",
 ];
 const FILE_PINS: [(&str, &str); 4] = [
-    ("a.smsh", "0578c2f00300aa7b40c53b5621da481132be2d896034670ae4b4239f54b139d4"),
-    ("a_dirs.smsh", "c258f4862bf0018512ce557daf0874550c8290a32d160a24c912eb8e539f37fc"),
-    ("a_s4.smsh", "13d4f0878efca047e80168d9a19bc839607b905fb4e82f2937480abeb6a3d34a"),
+    ("a.smsh", "b1e21d3e3af20b5d26b268ed9c1d9f8cb8c793072339a9422abafc3e272c2953"),
+    ("a_dirs.smsh", "e883d117c69ddbda54078e6e1cc57a1e78233fa219d31a3ac3661e801d5a85c6"),
+    ("a_s4.smsh", "b766c53c38e8b4c9e9d2345d913552882c1a28850f9f4ee86c162c9fb09a8664"),
     ("a.smrt", "090dda8665b6f4f44598010aefbc153994cb4dd9716161354107aa2355ac325d"),
 ];
 const MISMATCH_PIN: &str = "0";
@@ -351,6 +351,49 @@ fn set_volumes(d: &SmshMesh, vol: &[f64]) -> BTreeMap<String, f64> {
     out
 }
 
+/// The file's own `gc_*` columns (E8, E4 c): per cell `|sum_f s_f A_f| <= 1e-12 sum_f |A_f|` and the fan rule
+/// `V = 1/3 sum_f s_f (apex_f - centroid_c) . A_f` to 1e-12, all read from the columns, not recomputed from points.
+/// Returns the file's `gc_cell_volume` (empty when the file has no cache; the row has failed then).
+fn file_gc_rows(rows: &mut Rows, row: u8, label: &str, d: &SmshMesh) -> Vec<f64> {
+    let Some(gc) = &d.geometry_cache else {
+        rows.fail(row, format!("{label}: no gc_* columns"));
+        return Vec::new();
+    };
+    rows.eq(row, &format!("{label}: gc_cell_volume length"), &gc.cell_volume.len(), &d.cell_ids.len());
+    rows.eq(row, &format!("{label}: gc_face_area length"), &gc.face_area.len(), &d.face_ids.len());
+    let (mut closure, mut fan) = (0.0f64, 0.0f64);
+    for c in 0..d.cell_ids.len() {
+        let (mut sum, mut mag, mut rule) = ([0.0; 3], 0.0, 0.0);
+        let cen = [gc.cell_centroid[c].x, gc.cell_centroid[c].y, gc.cell_centroid[c].z];
+        for sf in d.cell_face_list(c) {
+            let f = sf.face().get();
+            let a = [gc.face_area[f].x, gc.face_area[f].y, gc.face_area[f].z];
+            let ap = [gc.face_apex[f].x, gc.face_apex[f].y, gc.face_apex[f].z];
+            for k in 0..3 {
+                sum[k] += sf.sign() * a[k];
+            }
+            mag += dot(a, a).sqrt();
+            rule += sf.sign() * dot(sub(ap, cen), a) / 3.0;
+        }
+        let (cl, fa) = (dot(sum, sum).sqrt() / mag, (gc.cell_volume[c] - rule).abs() / gc.cell_volume[c].abs());
+        if mag == 0.0 || !cl.is_finite() || !fa.is_finite() {
+            rows.fail(row, format!("{label}: cell {c}: non-finite or degenerate gc columns (closure {cl}, fan {fa}, face area sum {mag})"));
+            return gc.cell_volume.clone();
+        }
+        closure = closure.max(cl);
+        fan = fan.max(fa);
+    }
+    rows.check(row, closure <= 1e-12, || format!("{label}: gc_face_area closure {closure:e} > 1e-12"));
+    rows.check(row, fan <= 1e-12, || format!("{label}: gc_cell_volume vs fan rule on the gc columns {fan:e} > 1e-12"));
+    rows.note(row, format!("{label}: gc columns closure {closure:.2e} fan {fan:.2e}"));
+    gc.cell_volume.clone()
+}
+
+/// The file's `gc_cell_volume` column (empty without a cache; `geometry_rows` fails that case).
+fn file_volumes(d: &SmshMesh) -> Vec<f64> {
+    d.geometry_cache.as_ref().map(|g| g.cell_volume.clone()).unwrap_or_default()
+}
+
 /// The E4 (i) checks of one decoded file: `gc_*` hashes and values when present, closure, fan rule.
 fn geometry_rows(rows: &mut Rows, row: u8, label: &str, d: &SmshMesh, g: &Geo) {
     rows.check(row, g.closure <= 1e-12, || format!("{label}: cell closure {:e} > 1e-12", g.closure));
@@ -372,8 +415,9 @@ fn geometry_rows(rows: &mut Rows, row: u8, label: &str, d: &SmshMesh, g: &Geo) {
             rows.check(row, wa <= 1e-12, || format!("{label}: gc_face_area vs fan rule {wa:e}"));
             rows.note(row, format!("{label}: gc_* present, rule {}", gc.rule));
         }
-        None => rows.note(row, format!("{label}: FINDING no geometry_cache in the file (an all-hex export carries no gc_*; the checks ran on the fan rule computed here)")),
+        None => rows.fail(row, format!("{label}: no geometry_cache in the file (E8: every .smsh carries gc_*)")),
     }
+    file_gc_rows(rows, row, label, d);
     let _ = (&g.face_apex, &g.cell_centroid);
 }
 
@@ -748,14 +792,15 @@ fn leg_a(rows: &mut Rows, cli: &Front, s: &Server, proj: &Path) {
     };
     let g = geo(&d);
     geometry_rows(rows, 5, "a.smsh", &d, &g);
-    let sv = set_volumes(&d, &g.cell_volume);
+    let gcv = file_volumes(&d);
+    let sv = set_volumes(&d, &gcv);
     let want = model_volumes();
     for (k, name) in NAMES.iter().enumerate() {
         let v = sv.get(*name).copied().unwrap_or(f64::NAN);
         rows.check(2, ((v - want[k]) / want[k]).abs() < 1e-12, || format!("region {name}: decoded volume {v} vs closed form {}", want[k]));
         println!("NOTE A2 {name}: decoded {v:.15} closed form {:.15} rel {:.2e}", want[k], ((v - want[k]) / want[k]).abs());
     }
-    let total: f64 = g.cell_volume.iter().sum();
+    let total: f64 = gcv.iter().sum();
     rows.check(2, ((total - PITCH * PITCH * HEIGHT) / total).abs() < 1e-12, || format!("mesh total {total}"));
     // The in-memory mesh agrees with the decoded one.
     let mid = mesh_id(p, "a_mesh");
@@ -870,6 +915,16 @@ fn leg_c(rows: &mut Rows, cli: &Front, s: &Server, proj: &Path) {
                 continue;
             }
         };
+        let gcv = file_gc_rows(rows, 6, file, &d);
+        let total: f64 = gcv.iter().sum();
+        rows.check(6, ((total - PITCH * PITCH * HEIGHT) / total).abs() < 1e-12, || format!("{file}: gc_cell_volume total {total}"));
+        let (sv, want) = (set_volumes(&d, &gcv), model_volumes());
+        for (k, name) in NAMES.iter().enumerate() {
+            let v = sv.get(*name).copied().unwrap_or(f64::NAN);
+            rows.check(6, ((v - want[k]) / want[k]).abs() < 1e-12, || {
+                format!("{file}: region {name} gc volume {v} vs closed form {}", want[k])
+            });
+        }
         rows.eq(6, &format!("{file} format minor"), &d.header.version.minor, &2);
         // The in-memory columns equal the decoded ones.
         let mem: BTreeMap<String, Vec<i64>> = with_mesh(s, mesh_id(p, key), |m| {
@@ -980,6 +1035,21 @@ fn tet_volume(m: &dyn MeshRead) -> f64 {
     (0..m.cell_count()).map(|c| sm_mesh_api::cell_volume(m, sm_mesh_api::CellIx::new(c))).sum()
 }
 
+/// Leg B guard (W6-BL-16): a circumcentric dual that builds must keep the tet volume, or the known limit is gone.
+fn assert_dual_volume(rows: &mut Rows, s: &Server, label: &str, tet_vol: f64) {
+    let st = s.workspace().state();
+    let l = st.layer::<MeshLayer>().expect("meshes");
+    let mut ids: Vec<_> = l.meshes().map(|(i, _)| i).collect();
+    ids.sort();
+    let pv = tet_volume(l.get(*ids.last().expect("poly")).expect("poly").mesh());
+    let ok = ((pv - tet_vol) / tet_vol).abs() < 1e-12;
+    rows.check(5, false, || {
+        format!(
+            "known limit gone: update W6-BL-16 ({label}: circumcentric dual built, poly volume {pv} vs tets {tet_vol}, volume match {ok})"
+        )
+    });
+}
+
 /// Leg B, report and known limit: the circumcentric dual of a faceted cylinder is refused at its wall cells.
 fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
     let p = &cli.prints;
@@ -1008,9 +1078,10 @@ fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
     let h1 = s.call(Request::Hash { at: None }).map(|v| v["state"].clone()).map_err(e);
     rows.eq(5, "a refused to_poly leaves the state", &h1, &h0);
     match r {
-        Ok(_) => println!(
-            "NOTE B1 (i) circumcentric to_poly of the protected cylinder SUCCEEDED (the known limit is gone: assert the dual's volume here)"
-        ),
+        Ok(_) => {
+            println!("NOTE B1 (i) circumcentric to_poly of the protected cylinder SUCCEEDED");
+            assert_dual_volume(rows, s, "protected cylinder", tv);
+        }
         Err(x) => {
             let msg = x.to_string();
             println!("NOTE B1 (i) KNOWN LIMIT, transport milestone leg B (i) not met: {}", msg.chars().take(260).collect::<String>());
@@ -1066,6 +1137,9 @@ fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
             rows.check(5, r.as_ref().err().is_some_and(|x| x.to_string().contains("no valid circumcentric dual")), || {
                 format!("options off: expected the strict gate refusal, got {outcome}")
             });
+        }
+        if r.is_ok() && conform && delaunay == Some("protect") {
+            assert_dual_volume(rows, &v, label, vol);
         }
         if let Some(x) = r.err().filter(|_| conform && delaunay == Some("protect")) {
             let m = x.to_string();
@@ -1151,7 +1225,7 @@ fn lattice_control(rows: &mut Rows) {
     let no = q["metrics"].as_array().and_then(|m| m.iter().find(|x| x["metric"] == "non_orthogonality").cloned()).unwrap_or_default();
     let (mean, max) = (no["summary"]["mean"].as_f64().unwrap_or(f64::NAN), no["summary"]["max"].as_f64().unwrap_or(f64::NAN));
     println!(
-        "NOTE D1 scripted 3x3 lattice (ref_mini3x3_h2 does not mesh, PROBE): {cells} cells, convexity {}, non-orthogonality mean {mean:.3} max {max:.2} (PROBE 5.26 / 28.0)",
+        "NOTE D1 scripted 3x3 lattice (ref_mini3x3_h2 meshes but at 67.4 degrees max non-orth, PROBE): {cells} cells, convexity {}, non-orthogonality mean {mean:.3} max {max:.2} (PROBE 5.26 / 28.0)",
         info["max_cell_convexity"]
     );
     rows.check(9, max <= 30.0, || format!("lattice non-orthogonality {max} > 30"));
@@ -1169,9 +1243,10 @@ fn lattice_control(rows: &mut Rows) {
         Ok(d) => {
             let g = geo(&d);
             geometry_rows(rows, 9, "lat.smsh", &d, &g);
-            let total: f64 = g.cell_volume.iter().sum();
+            let gcv = file_volumes(&d);
+            let total: f64 = gcv.iter().sum();
             rows.check(9, ((total - 9.0 * 1.5876) / total).abs() < 1e-12, || format!("lattice total {total}"));
-            let sv = set_volumes(&d, &g.cell_volume);
+            let sv = set_volumes(&d, &gcv);
             let disk = PI * 0.16;
             rows.check(9, ((sv.get("fuel").copied().unwrap_or(0.0) - 9.0 * disk) / (9.0 * disk)).abs() < 1e-12, || {
                 format!("fuel set {:?}", sv.get("fuel"))
@@ -1360,7 +1435,7 @@ fn mini3x3_h2_probe() {
         }
         Err(x) => {
             let m = x.data["rendered"].as_str().unwrap_or("").lines().next().unwrap_or("").chars().take(300).collect::<String>();
-            println!("NOTE D1 ref_mini3x3_h2 does not mesh hex_only (leg A uses the scripted lattice): {m}");
+            println!("NOTE D1 ref_mini3x3_h2 refused here (leg A uses the scripted lattice): {m}");
         }
     }
 }

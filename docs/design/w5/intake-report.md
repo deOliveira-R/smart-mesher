@@ -10,7 +10,7 @@ Base `0e14b968`. Rulings applied: OR-ac, OR-l, OR-m, OR-n, OR-o, OR-r, OR-s, OR-
 | M1 (corpus OpenMC decks import) | at least 12 of 14, one fewer per failed probe | **10 of 14**. The unadjusted 12 is **not** met: TRISO is `csg.kernel` (W6-BL-2) and the startr deck stops at a genuine overlap (OR-ac). The adjusted target (12 minus those two probes) is 10, and it is met |
 | M1 refusals | each named | `openmc-triso-lattice` `csg.kernel` (W6-BL-2), `vtb-startr-openmc` `csg.overlap` (783.759), `beavrs-core-2d` `csg.too_large`, `vtb-htgr-assembly` `csg.unsupported` (material list) |
 | M1, `model.xml` | 9 exports imported, or refused with a documented non-parse code | 7 import and each equals its `geometry.xml` + `materials.xml` pair (counts and volumes); 2 refuse: `pwr_core` `csg.too_large`, `sphere_with_shielded_pocket` `csg.kernel` (W6-BL-1) |
-| M1, STEP | all 11 corpus STEP import | 11 of 11 (3 need `repair: "tolerant"`: `open-shell`, `tol-edge`; strict refuses them `step.no_solids`, naming the repair) |
+| M1, STEP | all 11 corpus STEP import | 11 of 11 (2 need `repair: "tolerant"`: `open-shell`, `tol-edge`; strict refuses them `step.no_solids`, naming the repair; strict imports the other 9) |
 | M2 minimum set (10) | mesh.auto + run + to_poly + validate at the recorded sizing | **10 of 10** (corpus), and the committed twins (torus, tol-edge, notch, step, `fx-pin` at `size 0.08`) in CI. `fx-pin` is asserted at its recorded minimum-set sizing (`mesh.sizing {size: 0.08}`, 118669 tets -> 30112 poly, 12.8 s in the final run); the W5-SIZE-THIN promotion is the separate row `fx-pin-thin` (thickness `k 0.25`) |
 | Refusal codes | every one in an ERRORS.md; `csg.kernel` / `Internal` only with a W6-BL id | 0 untyped; every refusal code is in `crates/sm-csgbrep/ERRORS.md` or `crates/sm-cadio/ERRORS.md`; `csg.kernel` rows link W6-BL-1 / W6-BL-2 |
 | Determinism | runner twice and `RAYON_NUM_THREADS=1` | equal table digests (the 11 fast rows, `bf31aae13e2fc02a`) |
@@ -94,7 +94,7 @@ All 11 corpus STEP import to analytic volumes (clean pin pi r^2 h, gap two unit 
 | `fx-ref_pin_h2` | thickness `k 0.25, tol 0.004096, h_max 0.3348` | 28851 -> 10828 | -1.4e-16 |
 | `fx-ref_pin` | thickness `k 0.25, tol 0.004096, h_max 2.5` | 184867 -> 77246 | 2.8e-15 |
 
-The five twins that run in CI: `testkit-torus_R5_r1`, `cadio-step-dirty-tol-edge`, `boolean-step-dirty-notch`, `boolean-step-dirty-step`, `fx-pin`, `fx-pin-thin` (thickness; plus the thickness and quadric rows above). Notch and step run on the committed fixtures in CI and on the corpus twins locally (acceptance 5). The fillet, small-hole and loft rows are printed, with the scout's failure text kept in the manifest note.
+The six twins that run in CI: `testkit-torus_R5_r1`, `cadio-step-dirty-tol-edge`, `boolean-step-dirty-notch`, `boolean-step-dirty-step`, `fx-pin`, `fx-pin-thin` (thickness; plus the thickness and quadric rows above). Notch and step run on the committed fixtures in CI and on the corpus twins locally (acceptance 5). The fillet, small-hole and loft rows are printed, with the scout's failure text kept in the manifest note.
 
 **W5-SIZE-THIN promotion (plan section 5 item 2).** Source: the step 1 result `w5a1-W5-SIZE-THIN-step1.md` (survey driver at `e5e67fa`), line "M2 rows to assert": `fx-pin`, `fx-ref_pin_h2` and `fx-ref_mini3x3_h2`, all with the thickness function. All three are asserted (`fx-pin` as the row `fx-pin-thin`, since `fx-pin` itself stays at the minimum-set `size 0.08`; `fx-pin-thin` and `fx-ref_mini3x3_h2` at `k 0.25` with the default tol and h_max; `fx-ref_mini3x3_h2` is `slow`, so it runs only on the corpus host: 9 pins, meshed in 219 s in the final single-threaded-test run and 230.7 s in the review's run of the same commit, close to the 227 s of the earlier run, so the earlier 198 s under-states it). Also asserted: `fx-ref_pin` (the H = 20 twin of the corpus `openmc-pin`). Every other M1 deck is printed.
 
@@ -140,3 +140,37 @@ The five twins that run in CI: `testkit-torus_R5_r1`, `cadio-step-dirty-tol-edge
 
 - Final run, `cargo test -p sm-cli --test milestone_w5_intake -- --nocapture` (3 tests, corpus present): `80 ran, 0 skipped, 0 failed`, `M1: 10 of 14 corpus OpenMC decks import`, 3 passed, 311 s wall (`--test-threads=1`; the review's run of the same commit: 79 ran before `fx-pin-thin`, digest `072cca1f89604053`, 303 s). Checks run: `cargo fmt --all -- --check`, `cargo clippy -p sm-cli -p sm-poly --all-targets -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p sm-cli -p sm-poly`, `cargo clippy --workspace --lib --bins --all-features -- -D clippy::disallowed_methods`: all clean.
 - Census: `tools/census/census.sh --no-linux --compare docs/design/w5/census-base.txt` gives `census compare: 0 differing of 549 keys` (log `w5int-INT-MILESTONE-census.log`). `cargo test -p sm-poly` passes.
+
+## W5d E7: `align_seams` default (moved rows)
+
+Run with `SM_REFCORPUS_DIR` at `b27a39e3` (W4 seam) and at the E7 flip: 71 rows each, **no outcome changes** (every row `ok` before and after, no refusal moved). Rows whose counts moved (import counts are vertices, edges, faces, volumes; meshed counts are tets -> poly cells at the manifest sizing); rows not listed (the refusals, step rows, `openmc-cone-torus`, `fx-deck_o`, `fx-grammar`, `fx-nested`, `fx-disconnected`) did not move. The determinism digest of the 11 fast rows moves `bf31aae13e2fc02a` -> `853ea1a61cf6054f` (not pinned; compared between runs).
+
+| row | import counts W4 seam | aligned seam | meshed (W4 seam) | meshed (aligned) |
+|---|---|---|---|---|
+| `openmc-pin` | 20 27 15 4 | 14 21 15 4 |  |  |
+| `openmc-pin-layered` | 27 37 21 7 | 18 28 21 7 |  |  |
+| `openmc-mini-3x3` | 136 194 120 35 | 84 142 120 35 |  |  |
+| `openmc-assembly-17x17` | 4016 5758 3716 1131 | 2332 4074 3716 1131 |  |  |
+| `beavrs-assembly` | 49975 89049 50282 12043 | 40533 79607 50282 12043 |  |  |
+| `beavrs-pin` | 20 27 15 4 | 14 21 15 4 |  |  |
+| `openmc-hex-x-7ring` | 2124 3057 1825 509 | 1362 2295 1825 509 |  |  |
+| `openmc-hex-y-7ring` | 2124 3057 1825 509 | 1362 2295 1825 509 |  |  |
+| `openmc-hex-y-mixed` | 2096 3022 1804 502 | 1348 2274 1804 502 |  |  |
+| `fx-pin` | 20 27 15 4 | 14 21 15 4 | 118669 -> 30112 | 117739 -> 29948 |
+| `fx-pin-thin` | 20 27 15 4 | 14 21 15 4 | 37152 -> 11424 | 37104 -> 11263 |
+| `fx-ref_pin` | 20 27 15 4 | 14 21 15 4 | 184867 -> 77246 | 184431 -> 76908 |
+| `fx-ref_pin_h2` | 20 27 15 4 | 14 21 15 4 | 28851 -> 10828 | 28473 -> 10614 |
+| `fx-ref_mini3x3_h2` | 136 194 120 35 | 84 142 120 35 | 242592 -> 89729 | 243375 -> 89964 |
+| `fx-ref_mini3x3` | 136 194 120 35 | 84 142 120 35 |  |  |
+| `fx-ref_assembly17` | 4016 5758 3716 1131 | 2332 4074 3716 1131 |  |  |
+| `fx-ref_beavrs_assembly` | 49975 89049 50282 12043 | 40533 79607 50282 12043 |  |  |
+| `fx-hex_x` | 192 305 173 39 | 154 267 173 39 |  |  |
+| `fx-hex_y` | 192 305 173 39 | 154 267 173 39 |  |  |
+| `fx-hex_x3d` | 322 526 321 77 | 246 450 321 77 |  |  |
+| `fx-hex_y3d` | 322 526 321 77 | 246 450 321 77 |  |  |
+| `fx-slab_hex7` | 88 139 76 16 | 74 125 76 16 |  |  |
+| `fx-quadric_cyl` | 12 17 9 2 | 10 15 9 2 | 5855 -> 1636 | 6238 -> 1765 |
+| `fx-lattice2d` | 58 92 53 13 | 46 80 53 13 |  |  |
+| `fx-lattice_xf` | 44 69 38 9 | 36 61 38 9 |  |  |
+| `fx-placed_z` | 22 33 15 3 | 20 31 15 3 |  |  |
+| `fx-ex_pwr_pin_cell` | 16 22 12 3 | 12 18 12 3 |  |  |

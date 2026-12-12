@@ -102,7 +102,8 @@ fn ref_pin_h2_thin_gap_meshes_to_a_valid_poly() {
     // The scout's failure: no sizing, tet chain.
     let mut s = imported();
     let err = script(&mut s, CHAIN).expect_err("the default size must still fail (opt-in only)");
-    assert!(err.contains("loop with fewer than 3"), "{err}");
+    // With the default `align_seams` (W5d E7) the circle is one vertex, and the refusal says so.
+    assert!(err.contains("loop with fewer than 3") || err.contains("boundary nodes coincide"), "{err}");
 
     // Negative control: the curvature field at the same tol and h_max does not rescue the deck.
     let mut s = imported();

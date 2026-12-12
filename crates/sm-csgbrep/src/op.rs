@@ -98,12 +98,12 @@ pub struct OpenmcOptions {
     /// every element (the flat partition).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reuse_lattices: Option<bool>,
-    /// Cut cylinders with the seam unturned (default `false`). The default turns the seam of each
-    /// cutting cylinder by 1 rad, which leaves a circle with two vertices and one seam edge when
+    /// Cut cylinders with the seam unturned (default `true`; `false` turns the seam of each
+    /// cutting cylinder by 1 rad, the W4 behaviour, which leaves a circle with two vertices and one seam edge when
     /// the body's own cylinder seam is at 0; the result cannot be swept or mapped as all-hex.
     /// With `true` every circle has one vertex per level and a seam edge, so a pin deck meshes
     /// all-hex and `mesh.preserve_volume` accepts it. Changes the imported topology (and hash)
-    /// of cylinder decks; off by default.
+    /// of cylinder decks; on by default (W5d E7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub align_seams: Option<bool>,
 }
@@ -1013,7 +1013,7 @@ impl TypedOp for ImportOpenmc {
             bounds: bounds.map(|b| ([b[0], b[1], b[2]], [b[3], b[4], b[5]])),
             axes,
             quiet_gaps: false,
-            align_seams: o.align_seams.unwrap_or(false),
+            align_seams: o.align_seams.unwrap_or(true),
         };
         let has_hex = !placed.hex_elements.is_empty();
         let plan = if o.reuse_lattices.unwrap_or(true) && !has_hex {

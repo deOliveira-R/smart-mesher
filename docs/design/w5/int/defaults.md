@@ -52,11 +52,37 @@ so the cost is not established; re-time on a quiet machine before merging.
 2. The thin-gap tet chain on `ref_pin_h2` still refuses at the default size, with another text
    ("all 1 boundary nodes coincide" instead of "loop with fewer than 3 nodes"); the thickness
    sizing still rescues it.
-3. Open item: with the aligned seam two oracle points of the W4 polyhedral milestone
-   (r = 0.3972 and 0.3977, apothem of the ideal 30-gon 0.39781) read "void" instead of "fuel".
-   The milestone's band check carries a 1e-3 slack for them (marked in the test); the mismatch
-   count pin goes 3 -> 8. Cause not found (the mesh circle is not the ideal polygon there);
-   it does not affect any volume check.
+3. **Defect (pre-existing, found by the E7 investigation, not fixed).** The two oracle points
+   (r = 0.3972 and 0.3977, apothem of the ideal 30-gon 0.39781) read "void" instead of "fuel"
+   because of a seam-band gap in the surface triangulation of the periodic cylinder face. What is
+   right: the circle edge nodes are exactly the ideal 30-gon (30 nodes at z = -2, angles
+   k * 12 degrees, r = 0.400000000), the interval rule and the import are right, the locator is
+   right (the tet mesh itself says void). What is wrong: on the tet mesh the cylinder surface has
+   an empty band around the seam edge, no surface nodes in 350-360 degrees and only the 15
+   seam-edge nodes in 0-10 degrees, against about 50 nodes per 10 degrees elsewhere. Every wide
+   lateral facet has one vertex on the seam at 0 degrees: the widest span 33.8 degrees (r = 0.4),
+   32.5 (0.42), 28.6 (0.46); 578 / 466 / 371 lateral facets span more than 13 degrees. A 33.8
+   degree chord has sagitta 0.4 (1 - cos 16.9 degrees) = 0.0173, about 7 times the script's
+   curvature tolerance 0.0025 (which allows about 12.8 degrees), so the sizing field is violated
+   along the seam. The two points (349.3 and 353.9 degrees) lie in that band (e.g. point 1:
+   fuel-side facet from 344.60 to 0 degrees, a 15.4 degree chord, apothem 0.39639 < 0.39723). The
+   same script with `options {align_seams: false}` reproduces the W4 pins exactly (h_model
+   b0cddbd5, h_tet 7a49f60f, h_mesh 2d851769) and shows the same hole at the W4 seam (1 rad =
+   57.3 degrees): bins 40-70 degrees hold 9/15/3 nodes, the widest facet spans 32.9 degrees with
+   a vertex at 57.3, 588 facets span more than 13 degrees. So the defect predates the flip; the
+   flip moves the hole from 57.3 to 0 degrees. Suspected location: the seam handling of the
+   periodic-face chart in `sm-scheme-tri` (related to W6-BL-5, also a periodic face). The mesh
+   stays inscribed (no point reads further in), no volume check is affected.
+   `milestone_w4_poly` carries `MAX_FACET_HALF_SPAN` as an allowance for this defect, not as a
+   geometric bound; the mismatch count pin goes 3 -> 8 because of it. **Escalation to the user**
+   (E7 says fix the cause): a mesher fix moves hashes beyond the 11 E7 census keys (plan section 7,
+   OR-au), so either fix it in W5d with a listed hash move, or file it as W6 backlog item
+   W6-BL-21 (proposed text: "periodic cylinder face surface triangulation has a node-free band
+   around the seam edge, facets up to 33 degrees, sizing field violated; sm-scheme-tri; evidence
+   `int/defaults.md` section 1 risk 3").
+   **Resolved (E9, W5d round 2; commits `05ba7ff6`, `75788e3b`):** the fix seeds rows of Steiner
+   points over long fixed segments in `sm-scheme-tri` refinement, `tools/w4_poly.smesh` uses 36
+   intervals, the milestone is strict again (oracle mismatch pin 5) (E9 asked for 3 or lower; 5 is merged, and all 5 points are further out inside the 10-degree interval band, r between apothem and circle, which the strict band check asserts). W6-BL-21 is closed.
 
 **Moves.**
 - Census keys (11, all `platform`, all in `tools/platform/expected.txt`): `w4_poly.branch.main`,
@@ -198,3 +224,23 @@ above). Census on that tree: 11 differing keys, the ones of section 1 (log
 `w5int-defaults-census-C.log` in the workflow scratchpad). Sections 2 to 4 are not on it. To
 adopt: merge the branch, then the combine re-pins macOS and Linux (`expected.txt`,
 `census-base.txt`) and re-blesses any catalog golden that `gen_stubs` changes.
+
+## W5d E7 close-out (flip applied)
+
+User ruling E7: the flip of section 1 is applied (`align_seams` default true, `--no-align-seams`
+and `options.align_seams: false` give the W4 behaviour). Applied from `3db39f39` onto `b27a39e3`
+(clean cherry-pick). Test pins re-measured at the newer tree: the `milestone_w4_poly` eligibility
+row, W4 seam `(9056, 113300, 8833, 57145)` -> `(9437, 113711, 8858, 57341)`.
+
+Census (`tools/census/census.sh --no-linux --compare docs/design/w5/census-base.txt`, macOS arm64):
+the 11 `platform|w4_poly.*` keys listed above, old -> new, and nothing else; `expected.txt` and
+`census-base.txt` are not edited (the combine re-blesses). `crates/sm-cli/tests/platform_pins.rs`
+fails until then, with exactly those 11 keys.
+
+Intake milestone with the corpus (`SM_REFCORPUS_DIR`), 71 rows before and after: no outcome
+changes (no pass to fail, no refusal changes). Moved counts (vertices, edges, faces, volumes) in
+the 26 rows with cylinders: see the table in `docs/design/w5/intake-report.md`.
+
+Review correction (E7): section 1 risk 3 is a mesher defect (seam-band gap in the periodic cylinder
+face triangulation, pre-existing at the W4 seam), not correct geometry; see risk 3. The flip is
+applied as ruled; the defect was then fixed by E9 (see risk 3).

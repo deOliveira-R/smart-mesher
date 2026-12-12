@@ -8,10 +8,10 @@ All numbers come from macOS arm64 (Darwin 27.2.0), test profile (opt-level 3, as
 
 | milestone | result | why |
 |---|---|---|
-| Transport (plan section 5 item 1) | **Partly met.** Legs A and C met. Leg B (i) **not met**. | The circumcentric dual of the protected cylinder and of the STEP pin is refused at wall cells. |
+| Transport (plan section 5 item 1) | **Partly met.** Legs A and C met (C by two checks). Leg B (i) **not met**. | The circumcentric dual of the protected cylinder and of the STEP pin is refused at wall cells. Leg A: E8 closed the earlier caveat (every `.smsh` carries `gc_*`); the transport milestone checks the file's own `gc_*` columns (closure 1.6e-16, fan rule 6.3e-16). Leg C: the brute-force comparison ran on hand graphs only, and Kosaraju (with longest-path levels) ran on the large meshes. |
 | Intake (item 2) | **Met on the corpus host, with the adjusted M1 target.** The unadjusted M1 target (12 of 14) is not met. | 10 of 14 corpus OpenMC decks import. Two probes refuse for stated reasons. |
 | Hardening | Done, with three carried items (section 9). | |
-| Defaults (OR-j) | One proposal, for the user (section 11). | Nothing default-changing is merged. |
+| Defaults (OR-j) | Adopted at close-out (E7, E8); E9 seam fix (section 11). | Two user-approved default changes are merged at close-out: E7 (`align_seams` is the default) and E8 (`gc_*` in every `.smsh`). Moved hashes are listed in section 11. E9 fixed the seam-band defect and restored the strict `w4_poly` milestone. |
 
 A milestone counts as met only where its corpus legs ran locally and were recorded (plan section 5, hosts rule). CI has no corpus. CI asserts the committed subset only.
 
@@ -55,10 +55,10 @@ Cylinder r = 1, h = 2, curvature tol 0.02, h_max 0.6, protect + conform:
 - Variants: options off is refused by the strict gate (87 non-Delaunay faces, 20 outside circumcentres). Restore alone: 0 / 23. Restore + conform: 0 / 15. Barycentric volume equals the tet volume to 1e-12.
 - VOLTET brings the volume to 2 pi (2.4e-15), but the dual is then refused at the gate (6 non-Delaunay, 3 outside).
 - STEP pin (corpus, size 0.1): 45408 tets, gate 0 / 0, 0 encroached, 4177 reflex edges at 180. Dual refused with 451 wall cells. This is not an E4 transport mesh (OR-e).
-- Cause: the circumcentric dual at wall cells (the sm-poly reflex-edge end-cell defect, broader than W6-BL-3). It is not CONFORM. Carried as **W6-BL-16**. The test pins the class counts as a known limit. If the dual starts to build, the test only prints a NOTE and still passes; the review's request to assert in the success branch (poly volume = tet volume to 1e-12, or fail with known limit gone) is open.
+- Cause: the circumcentric dual at wall cells (the sm-poly reflex-edge end-cell defect, broader than W6-BL-3). It is not CONFORM. Carried as **W6-BL-16**. The test pins the class counts as a known limit. If the dual starts to build (the `Ok` branch and the protect + conform variant), the test fails with "known limit gone: update W6-BL-16" (it also checks poly volume = tet volume to 1e-12 in the message), so a fix cannot pass silently.
 
 ### Gaps against E4 and E6
-- **E4 (c), `gc_*`:** hex and sweep-tagged `.smsh` carry no `gc_*` cache. The writer adds it only for polyhedra. Adding it by default moves every hex `.smsh` hash (C3). The test recomputes closure and fan rule from the decoded loops instead. **W6-BL-17**, needs a user decision.
+- **E4 (c), `gc_*`: closed by E8.** The first W5 cut wrote no `gc_*` for hex and sweep-tagged `.smsh` and the test recomputed closure and fan rule from the decoded loops (W6-BL-17). E8 (user-approved) makes the writer add `gc_*` to every `.smsh`; the transport milestone now checks the file's own columns: closure 1.6e-16, fan rule 6.3e-16. Cost: hex and tet `.smsh` files are about 2 to 3 times larger with `gc_*`. **W6-BL-17 closed** (`b27a39e3`).
 - **E6 on the OpenMC lattice:** `ref_mini3x3_h2` meshes all-hex, 22491 cells, all convex, VOLFIT accepted, but max non-orthogonality is 67.4 degrees. The scripted lattice is used for the check (28.01). **W6-BL-18**.
 - Pin deck, E6: the imported `pin` deck and its scripted control both reach <= 30 degrees (sm-scheme-ogrid `ortho.rs` `imported_openmc_pin_deck_reaches_30_degrees_with_orth`, `control_pin_deck_reaches_30_degrees_with_orth`). `orth` is opt-in (OR-j).
 
@@ -71,7 +71,7 @@ Runner `crates/sm-cli/tests/milestone_w5_intake.rs`, manifest `tools/intake/mani
 | M1 corpus OpenMC decks | 12 of 14 (10 after the two probe refusals) | **10 of 14**. Adjusted target met. Unadjusted 12 not met. |
 | M1 refusals | each named | TRISO `csg.kernel` (W6-BL-2); `vtb-startr-openmc` `csg.overlap` (a real overlap, OR-ac); `beavrs-core-2d` `csg.too_large`; `vtb-htgr-assembly` `csg.unsupported` (OR-o) |
 | M1 `model.xml` | 9 imported or refused with a documented code | 7 import and equal their `geometry.xml` + `materials.xml` pair. `pwr_core` `csg.too_large`. `sphere_with_shielded_pocket` `csg.kernel` (W6-BL-1) |
-| M1 STEP | 11 of 11 | 11 of 11 (3 need `repair: tolerant`; strict refuses with `step.no_solids` and names the repair) |
+| M1 STEP | 11 of 11 | 11 of 11 (2 need `repair: tolerant`: `open-shell`, `tol-edge`; strict refuses those two with `step.no_solids` and names the repair; strict imports the other 9) |
 | M2 minimum set | 10 | **10 of 10** meshed, `to_poly`, validated at the recorded sizing. Mesh volume vs model volume is inside the documented chord bound (5% curved, 0.1% planar); measured values are 1e-15 to 9e-3. |
 | Refusal codes | all in an `ERRORS.md`; `csg.kernel` or `Internal` only with an open W6 id | 0 untyped refusals in 80 rows. `mesh.non_manifold_surface` (OR-at) counts as a documented code. |
 | Determinism | twice and `RAYON_NUM_THREADS=1` | the 11 fast rows give digest `bf31aae13e2fc02a` three times |
@@ -111,8 +111,8 @@ The W5 test files grew by 385 lines (and `regions` has one more test), so these 
 - Every sub-wave combine ended at `census compare: 0 differing of 549 keys` (a1 after refresh, a2, a3, b, c).
 - W5-INT tasks changed no hashed output (tests, scripts and docs only). The TR-INT worker, the INT-MILESTONE worker and the MEASURE worker did not run the census, for that reason. The sm-poly micro-fix removes a debug assertion only.
 - W5-0: the only moves were the raw `w4_regions` digests (not census rows), see section 7. No `expected.txt` row moved. E3 (seam) moved 0 keys. TRIG moved 0 keys.
-- **Final census at the W5-INT combine:** 13 differing of 572 keys before the refresh, all allowed: 12 ONLY-NOW `platform|w5_transport.*` (the new transport pins) and `platform|expected.txt.sha256`. Linux rows from CI run 48701836241. After the refresh (`# note: W5-INT ...` in `census-base.txt`): 0 differing. The OR-j proposal (11 keys) is not merged.
-- If the user adopts the OR-j proposal, 11 keys move, all `platform|w4_poly.*` (section 11).
+- **Final census at the W5-INT combine:** 13 differing of 572 keys before the refresh, all allowed: 12 ONLY-NOW `platform|w5_transport.*` (the new transport pins) and `platform|expected.txt.sha256`. Linux rows from CI run 48701836241. After the refresh (`# note: W5-INT ...` in `census-base.txt`): 0 differing. The OR-j proposal (11 keys) was merged later as E7 (see section 11).
+- E7 moved 11 keys, all `platform|w4_poly.*`; E9 moved the same family again (section 11).
 
 ## 7. Platform table
 
@@ -145,7 +145,7 @@ Note: CI `ci_print` of the Platform hashes step took 8 to 11 minutes (W5 OR-w wa
 ## 8. Deviations from the plan
 
 1. Transport leg B (i) not met (section 3). Plan: circumcentric dual of the protected cylinder and the STEP pin.
-2. TR-PINHEX triggered: the TR-PROBE answer was NO. The default import cannot mesh all-hex (two vertices per circle, one seam edge). Fix: opt-in `align_seams` (OR-ad).
+2. TR-PINHEX triggered: the TR-PROBE answer was NO. The default import cannot mesh all-hex (two vertices per circle, one seam edge). Fix: opt-in `align_seams` (OR-ad); E7 later made it the default.
 3. E4 (b) 30 degrees was not met even by the scripted control (44.6) at a2. OR-ae moved the bound to TR-ORTHO. E6 then set 30 as binding. It is met on the pin deck (26.07) and not on the imported `ref_mini3x3_h2` lattice (67.4).
 4. CONFORM-B shipped with acceptance 1 unmet (interior encroachers remain). CONFORM-C (opt-in `delaunay: protect`) ran in a3. Acceptance 5 went to W5-DUAL-WALL (b). Acceptance 6 was measured: not reached.
 5. Backed out: H5-RT in the a1 combine (test failed on Linux x86_64; re-scheduled and merged in a2, OR-ah); W5-MESH-PAVE failed in a1 and merged in a2; W5C-BOOL-ONEPASS backed out in W5c (it refused the valid concentric pin deck; W6-BL-9, still silently wrong).
@@ -154,8 +154,9 @@ Note: CI `ci_print` of the Platform hashes step took 8 to 11 minutes (W5 OR-w wa
 8. `tools/w5_transport.smesh` is a script-only check. `ref_mini3x3_h2` was expected not to mesh. It meshes (22491 hex cells), so the plan statement was wrong.
 9. TR-INT: the plan's "options off is refused with NotOrthogonalDual" is asserted as a refusal containing "no valid circumcentric dual", because the gate text names the counts.
 10. The `w4_poly` milestone gained one assert (9056 and 8833), as planned. TR-INT did not re-run it; the reviewer did (228 s, pass).
-11. Catalog goldens were re-blessed in sub-wave combines (a1: `tools.standard.txt` +`model__defeature`, `ops.pyi`; a2: +`mesh__sweep_order`, session transcripts; a3: session export text). W5-INT tasks changed none. If the OR-j proposal is adopted, `ops.pyi` and the protocol catalog may change (the `align_seams` description); `gen_stubs` was not run on the proposal.
+11. Catalog goldens were re-blessed in sub-wave combines (a1: `tools.standard.txt` +`model__defeature`, `ops.pyi`; a2: +`mesh__sweep_order`, session transcripts; a3: session export text). W5-INT tasks changed none. E7 made `align_seams` the default, so its description in `ops.pyi` and the protocol catalog may change; the combine re-blesses them.
 12. Stale wording in INT reports (not edited here; the INT docs are not in this task's paths): `int/measure.md` should carry the c02 and `remesh_failed` notes of section 5.2 and the +14% to +18% range; `intake-report.md` M2 says "five twins" for six names, and calls the 198 s `fx-ref_mini3x3_h2` time wrong (the range is 199 to 231 s); `milestone_w5_transport.rs` still says in two places that `ref_mini3x3_h2` does not mesh.
+13. E9 asked for the `w4_poly` oracle mismatch pin at 3 or lower. The merged pin is 5 (`milestone_w4_poly.rs` `PINS[6]`). All 5 points lie further out inside the 10-degree interval band (r between apothem and circle), which the strict band check asserts. E9 is met for the seam fix and the strict milestone, not for the pin value.
 
 ## 9. Rulings as applied
 
@@ -164,7 +165,7 @@ Note: CI `ci_print` of the Platform hashes step took 8 to 11 minutes (W5 OR-w wa
 | E1 | Themes were transport meshes and geometry intake, plus hardening. Full-core scale and solver coupling went to W6 (W6-BL-24, W6-BL-25). |
 | E2 | Circumcentric stays opt-in. CONFORM came before VORO-CLIP, and VORO-CLIP was not built. `CONVEX_CHECK_MAX` is unchanged. Abaqus pyramids default `error`. W4 OR-j kept. |
 | E3 | Seam fix merged in W5-0.2 (0 keys moved). Mesh-level proof by W5-SEAM-VOLFIT (`seam_volfit.rs` `default_seam_gives_equal_arcs_closed_form_and_exact_volumes`). |
-| E4 | (a) convexity: hex/polar pin met. (b) non-orthogonality: met on the pin deck. (c) `gc_*`: gap, W6-BL-17. (d) sweep order as `.smsh` cell tags with cycles reported: met. |
+| E4 | (a) convexity: hex/polar pin met. (b) non-orthogonality: met on the pin deck. (c) `gc_*`: met by E8 (`b27a39e3`): every `.smsh` carries `gc_*` and the transport milestone checks the file's own columns (closure 1.6e-16, fan 6.3e-16); W6-BL-17 closed. (d) sweep order as `.smsh` cell tags with cycles reported: met. |
 | E5 | `.smsh` 1.2 optional `sweep_directions` header; written only with sweep tags; old files stay byte-identical (sm-poly `sweep_dirs.rs` `files_without_directions_keep_version_1_1`). Wired into export by W5-SWEEPDIRS-EXPORT (OR-ap). |
 | E6 | 30 degrees on the pin deck: met (26.07). On the OpenMC lattice: not met (W6-BL-18). |
 | OR-a | `rustfmt.toml` and the fmt commit (W5-0.6); `cargo fmt --all -- --check` is the first line of `tools/ci.sh`. |
@@ -176,7 +177,7 @@ Note: CI `ci_print` of the Platform hashes step took 8 to 11 minutes (W5 OR-w wa
 | OR-g | Tags `sweep.level.<k>`, `sweep.scc.<k>` (plus `sccid`). Cycles are reported only. |
 | OR-h | TR-SHAPES did not run (W6-BL-25). |
 | OR-i | The `polar_square` spike became TR-ORTHO, opt-in `orth` on ogrid; the kill criterion was replaced by E6. |
-| OR-j | Everything new is opt-in. Defaults were measured; one proposal (section 11). |
+| OR-j | Everything new is opt-in, except two user-approved close-out changes: E7 (`align_seams` default) and E8 (`gc_*` in every `.smsh`); section 11. Other defaults were measured and kept. |
 | OR-k, OR-l | IGES, STL, `<dagmc_universe>` deferred; ellipsoid, paraboloid and hyperboloid get a typed refusal (`csg.unsupported`). |
 | OR-m | `bounds_z` required for unbounded z; the error names the axis (`bounds.rs` `the_refusal_names_every_unbounded_axis_and_the_cell`). |
 | OR-n | Sewing on in `repair: tolerant`. |
@@ -192,7 +193,7 @@ Note: CI `ci_print` of the Platform hashes step took 8 to 11 minutes (W5 OR-w wa
 | OR-aa | The `ImportedCsg::instantiate` touch was approved; the duplicated `import.ignored` line was fixed. |
 | OR-ab | VOLTET refuses surface meshes (`voltet.rs` `a_surface_mesh_is_refused`); exact-orient3d, inversion and Nurbs refusal tests added. |
 | OR-ac | `vtb-startr-openmc` stops at `csg.overlap` (wedge 783.759); asserted. |
-| OR-ad | `align_seams` opt-in; `SEAM_TURN` stays the default. |
+| OR-ad | `align_seams` opt-in at W5 time. Superseded by E7: `align_seams` is the default and `SEAM_TURN` is no longer the default. |
 | OR-ae | See deviation 3. |
 | OR-af | Fluent zone names reverted to the old written names (MESHIO-FIX). |
 | OR-ag, OR-ak | `RestoreReport` on `Patch` deferred (W6-BL-7); cancellation of `tetrahedralize` deferred (W6-BL-8). |
@@ -214,23 +215,24 @@ All are in `backlog-w6.md`. The trigger column of that file is the source.
 |---|---|---|
 | W6-BL-9 (priority) | one-pass imprint of pinned rings returns a wrong `Ok` | re-land with a coverage check; the importer does not use this route |
 | W6-BL-16 | circumcentric dual at wall cells | user wants circumcentric transport meshes of curved single volumes (section 12) |
-| W6-BL-17 | `gc_*` in hex and sweep-tagged `.smsh` | user decision on an opt-in option |
+| W6-BL-17 | CLOSED by E8 (`b27a39e3`): `gc_*` in every `.smsh` | none |
 | W6-BL-18 | ortho on the lattice with guide tubes | OpenMC lattice as a transport mesh |
 | W6-BL-19 | `conform_loop` point cap and re-mesh | gap-scale protected tets |
-| W6-BL-20, W6-BL-21 | prerequisites for the `orth` and `align_seams` default flips | OR-j decision |
+| W6-BL-20 | prerequisites for the `orth` default flip | OR-j decision |
+| W6-BL-21 | CLOSED by E9 (`75788e3b`); only the quiet-machine re-time of `ref_beavrs_assembly` remains | re-time |
 | W6-BL-1 to W6-BL-8, W6-BL-10 to W6-BL-15 | kernel, sizing, scheme and test-gap items opened in W5a to W5c and INT | see file |
 | W6-BL-22 | default sizing | user decision (section 12) |
 | W6-BL-23 | +14% to +18% poly CPU | isolate the cause |
 | W6-BL-24, W6-BL-25 | full-core scale, deferred-by-ruling list | E1; OR-h, OR-k, OR-l, OR-o, OR-s triggers |
 
-## 11. OR-j default-change proposal (the user decides)
+## 11. OR-j default-change proposal (adopted at close-out as E7 and E8)
 
-Source: `int/defaults.md`. Proposal branch `w5int/defaults-proposal-1` (commit `3db39f39`). The workflow does not merge it.
+Source: `int/defaults.md`. Proposal branch `w5int/defaults-proposal-1` (commit `3db39f39`). The proposal branch was not merged; E7 applied its recommendation.
 
 **Recommendation: flip only `align_seams`** (`model.import_openmc` defaults to true; CLI gains `--no-align-seams`).
 - Benefit: the OpenMC `pin` deck meshes all-hex with exact region volumes. Imported entity counts drop (`pin` 94 to 76, `ref_assembly17` 19916 to 16538, `ref_beavrs_assembly` 270265 to 250994).
 - Cost: every cylinder deck's hash moves. Census on the proposal tree: **11 differing keys of 549**, all `platform|w4_poly.*` (`branch.main`, `layer.intent`, `layer.meshes`, `layer.model`, `mem.state`, `print.h_auto`, `print.h_mesh`, `print.h_model`, `print.h_sized`, `print.h_tet`, `state`). No other group moves. The macOS values are in the proposal commit and `defaults.md`. The combine would pin macOS and Linux and re-bless `expected.txt`.
-- Risk: two `w4_poly` oracle points (r = 0.3972, 0.3977) read void instead of fuel, mismatch pin 3 to 8, cause not found (W6-BL-21). Import timings were taken under load; re-time before merging.
+- Risk: two `w4_poly` oracle points (r = 0.3972, 0.3977) read void instead of fuel, mismatch pin 3 to 8. Cause found by the E7 investigation: a seam-band defect in the periodic cylinder face triangulation (pre-existing at the W4 seam); fixed by E9 (W6-BL-21 closed). Import timings were taken under load; re-time before merging.
 
 Not proposed:
 - ogrid `orth` default: it breaks the mirror symmetry of the pin lattice (`milestone_w4_pin` H5), costs 3 to 8 times the time, and the selector picks one ring where W4 picked two. Prerequisites in W6-BL-20.
@@ -239,13 +241,18 @@ Not proposed:
 - Circumcentric default: ineligible on the pin deck under every variant (8680 to 9437 non-Delaunay faces of about 113k). Supports E2.
 - OR-aq (mixed rectangular and hex lattice reuse) is already applied and changes no pinned row.
 
+**E7 and E8 outcome (user-approved at close-out):** E7 flips the `align_seams` default and E8 writes `gc_*` in every `.smsh`. Measured moves (old -> new):
+- E7: 11 `platform|w4_poly.*` census rows (`branch.main`, `layer.intent`, `layer.meshes`, `layer.model`, `mem.state`, `print.h_auto`, `print.h_mesh`, `print.h_model`, `print.h_sized`, `print.h_tet`, `state`) and `platform|expected.txt.sha256` (`b9433deb...` -> `9b4b274a...`); the `w4_poly` file pins `pin.smrt` and `pin.smsh`.
+- E8: `.smsh` file pins only: `w5_transport` `a`, `a_dirs`, `a_s4`; `w4_regions` `lattice.smsh`; w3c `regions_split` `pin.smsh`. No census row hashes `.smsh` bytes, so no census row moves. Hex/tet `.smsh` is about 2 to 3 times larger with `gc_*`.
+- E9 (seam-band fix, `05ba7ff6`, `75788e3b`): seeds rows of Steiner points over long fixed segments in sm-scheme-tri refinement (`fm_hypot`/`fm_tan`, OR-ai), and `tools/w4_poly.smesh` uses 36 intervals per circle. It moves the same `w4_poly` family again: 9 `platform|w4_poly.*` identity rows (all of the E7 ones except `layer.model` and `print.h_model`, which the mesh-only change leaves alone) and `platform|expected.txt.sha256` (`9b4b274a...` -> `b2cf4ccc...`; measured and re-blessed by the round 2 combine), the `w4_poly` test pins `h_tet`, `h_mesh`, `h_sized`, `h_auto` and the `pin.smrt` / `pin.smsh` digests, the eligibility pin (9437 of 113711 faces, 8858 of 57341 tets -> 10021 of 123044 faces, 9277 of 62018 tets), the oracle mismatch pin 8 -> 5 (deviation from E9: E9 asked for 3 or lower; all 5 points lie further out in the 10-degree interval band, r between apothem and circle, which the strict band check asserts), and `oracle_mesh` now uses 20 intervals. Meshes of other decks with long fixed segments in the triangle refinement could move too; the round 2 combine's census compare moved no other row (10 differing of 561 keys before the refresh, 0 after). The strict `w4_poly` milestone is restored.
+
 ## 12. Decisions for W6
 
 1. **Circumcentric dual as the default `to_poly`: keep opt-in.** Evidence: ineligible on the multi-region pin deck under every variant (section 11), and the protected single cylinder still fails at wall cells (leg B). E2 holds.
 2. **Delaunay (`protect` / CONFORM) as the default: keep opt-in.** It helps single volumes, hurts multi-region decks, and the loop never beat round 0 in `conform_loop` as shipped (W6-BL-19). Fix the loop before reconsidering.
 3. **Default sizing: decide.** None exists, and `thickness` needs a rule for `tol` and `h_max`. The survey heuristics are `tol` = smallest extent / 200 and `h_max` = diagonal / 8. Adopting them moves every default-sized tet run (W6-BL-22). Thickness meshes `ref_pin_h2` and `ref_pin`, which curvature refuses.
-4. **`gc_*` in hex `.smsh`:** opt-in option or default change (W6-BL-17).
-5. **`align_seams` default:** section 11.
+4. **`gc_*` in every `.smsh`:** decided (E8), done; W6-BL-17 closed.
+5. **`align_seams` default:** decided (E7), done; section 11.
 6. **VORO-CLIP, RVD, POWER under E4 (new evidence, for the user to weigh).**
    - VORO-CLIP: there is new evidence for it, for one case only. The CONFORM route meets the strict gate on a single cylinder, but the dual is still refused at wall cells in about 110 configurations. The blocker is the dual at the wall, not the tet quality. A Voronoi dual clipped at the wall is the standard cure, and the alternative is a dual-wall cell split or a convex wall triangulation in sm-poly (W6-BL-16). Under E4 the pin does not need either: hex/polar meets convexity and 26.07 degrees. So the evidence supports VORO-CLIP only if the user wants circumcentric meshes of curved single volumes.
    - The residual is reflex-bound on the milestone mesh (7674 of 8289 encroached faces touch a reflex vertex) and not reflex-bound at gap scale. That does not call for RVD or POWER.
@@ -254,7 +261,8 @@ Not proposed:
 
 ## 13. Left to the combine
 
-- Run `tools/ci.sh` once, the python job, and the census against `census-base.txt` (expect 0 differing of 549 keys). Pin the nine TR-INT hashes for macOS and Linux (do not collide names with the `w4_poly` rows).
+- DONE: `tools/ci.sh`, the python job and the census ran at the combine (0 differing keys; 572 keys after the TR-INT pins). The TR-INT hashes are pinned for macOS and Linux (12 `w5_transport` rows).
 - Re-bless catalog goldens only if a task changed them. W5-INT tasks changed none. TR-INT added no op parameter.
-- Run the intake and transport tests on Linux to complete the platform table. A Linux run has no corpus, so only the committed subset is asserted there.
-- Decide the OR-j proposal with the user, and the `gc_*` option.
+- DONE: the intake and transport tests ran on Linux in CI run 48714540026 (committed subset only; there is no corpus on CI).
+- Decided by the user: E7 and E8 (section 11). Still open: the W6 decisions (section 12).
+- Run references: sections 2 and the `census-base.txt` ci-run header cite run 48701836241 (the green PR run on `b45705e5`); run 48714540026 is the later run with the 572 keys.
