@@ -5,8 +5,8 @@
 //! which runs the same deck through `smartmesh.Session` and compares with this binary.
 #![allow(missing_docs)]
 
-mod common;
-mod w3a_support;
+use crate::common;
+use crate::w3a_support;
 
 use std::path::{Path, PathBuf};
 

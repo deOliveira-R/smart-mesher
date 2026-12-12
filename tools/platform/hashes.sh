@@ -24,7 +24,7 @@ if [ -z "${SMESH_SKIP_BUILD:-}" ]; then
 fi
 emit="$scratch/w3a-emit"
 rm -rf "$emit"
-MILESTONE_W3A_EMIT="$emit" cargo test -p sm-cli --locked --test milestone_w3a emit_conformance_scripts >/dev/null
+MILESTONE_W3A_EMIT="$emit" cargo test -p sm-cli --locked --test it milestone_w3a::emit_conformance_scripts >/dev/null
 
 : > "$out.tmp"
 run() { # name script [stage files]

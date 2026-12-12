@@ -7,14 +7,14 @@
 //! Collect-all-rows style (like `milestone.rs`): every row is evaluated, failures are recorded
 //! per row and per path, and the test fails once at the end with the full report. Measured
 //! values and wall times are printed as notes. Run it as
-//! `cargo test -p sm-cli --test milestone_w3a -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
+//! `cargo test -p sm-cli --test it milestone_w3a:: -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
 //!
 //! `emit_conformance_scripts` writes the `w3a_hybrid` and `w3a_tet` fixtures of
 //! `tools/conformance.sh` (path B) to `$MILESTONE_W3A_EMIT` (default
 //! `$CARGO_TARGET_TMPDIR/milestone_w3a`).
 
-mod common;
-mod w3a_support;
+use crate::common;
+use crate::w3a_support;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

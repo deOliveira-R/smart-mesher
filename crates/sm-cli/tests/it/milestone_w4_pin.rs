@@ -6,7 +6,7 @@
 //! `mesh.preserve_volume` (VOLFIT). `tools/w4_pin_enclosed_hex.smesh` is the enclosed pin cut by
 //! the three steps `mesh.decompose_plan` returns, then `hex_only`, then VOLFIT. Collect-all style
 //! like `milestone_w3c_pin`. Run it as
-//! `cargo test -p sm-cli --test milestone_w4_pin -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
+//! `cargo test -p sm-cli --test it milestone_w4_pin:: -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
 //!
 //! | row | what |
 //! |---|---|
@@ -23,7 +23,7 @@
 //! export digests are compared with the CLI front. A missing wheel is a skip, or a failure under
 //! `CI=true` (as in `milestone_w3c_pin`).
 
-mod w3a_support;
+use crate::w3a_support;
 
 use std::collections::BTreeMap;
 use std::f64::consts::PI;

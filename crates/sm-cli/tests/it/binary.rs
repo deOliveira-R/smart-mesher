@@ -1,8 +1,8 @@
 //! The real `smesh` binary against the standard in-process server. Only behaviour that does
 //! not depend on the not-yet-merged server crates is asserted here (catalog, hash, usage,
-//! transports, error mapping); the full flows live in `tests/cli_full.rs`.
+//! transports, error mapping); the full flows live in `tests/it/cli_full.rs`.
 
-mod common;
+use crate::common;
 
 use std::io::Write;
 use std::process::{Command, Output, Stdio};

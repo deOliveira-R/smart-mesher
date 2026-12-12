@@ -20,7 +20,7 @@
 //! `PLATFORM_PINS_EMIT=<file>` writes the computed lines instead of checking them (how
 //! `expected.txt` was produced, and how to refresh it after a ruled change).
 
-mod w3a_support;
+use crate::w3a_support;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

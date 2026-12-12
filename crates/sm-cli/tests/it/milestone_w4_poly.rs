@@ -5,7 +5,7 @@
 //! `mesh.auto {strategy: "tet"}`, `mesh.run`, `mesh.to_poly` (circumcentric when `mesh.poly_info`
 //! says the tet mesh qualifies, barycentric otherwise) and exports `.smsh` (with `gc_*`) and
 //! `.smrt`. Collect-all style like `milestone_w4_pin`. Run it as
-//! `cargo test -p sm-cli --test milestone_w4_poly -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
+//! `cargo test -p sm-cli --test it milestone_w4_poly:: -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
 //!
 //! | row | what |
 //! |---|---|
@@ -30,7 +30,7 @@
 //! The Python leg runs an inline driver through the installed wheel (`W3C_PYTHON` / `W3B_PYTHON`,
 //! else `tools/w3b_python.sh`); a missing wheel is a skip, or a failure under `CI=true`.
 
-mod w3a_support;
+use crate::w3a_support;
 
 use std::collections::BTreeMap;
 use std::f64::consts::PI;

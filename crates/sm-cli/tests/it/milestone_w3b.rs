@@ -6,7 +6,7 @@
 //! and writes `.smsh`, `.msh`, `.h5m` and the `.smrt` handover image. This test runs it through
 //! every front end and checks the rows below. Collect-all style like `milestone_w3a`: every row
 //! is evaluated, and the test fails once at the end with the whole report. Run it as
-//! `cargo test -p sm-cli --test milestone_w3b -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
+//! `cargo test -p sm-cli --test it milestone_w3b:: -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
 //!
 //! | row | what |
 //! |---|---|
@@ -21,8 +21,8 @@
 //! | M9 | CLI, MCP, in-process and Python state hashes and files equal |
 //! | M10 | default threads and `RAYON_NUM_THREADS=1` equal |
 
-mod common;
-mod w3a_support;
+use crate::common;
+use crate::w3a_support;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

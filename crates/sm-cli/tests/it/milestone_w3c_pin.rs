@@ -8,7 +8,7 @@
 //! R10 warning) and `tools/w3c_warped.smesh` is the warped-hexahedron fixture for
 //! `split_warped_faces` (R11). Collect-all style like `milestone_w3b`: every row is evaluated and
 //! the test fails once at the end with the whole report. Run it as
-//! `cargo test -p sm-cli --test milestone_w3c_pin -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
+//! `cargo test -p sm-cli --test it milestone_w3c_pin:: -- --nocapture` (and with `RAYON_NUM_THREADS=1`).
 //!
 //! | row | what |
 //! |---|---|
@@ -24,8 +24,8 @@
 //! | P10 | two runs and `RAYON_NUM_THREADS=1` vs default equal |
 //! | P11 | the state hashes pinned below (new hashes, blessed on macOS arm64 on the INT commit) |
 
-mod common;
-mod w3a_support;
+use crate::common;
+use crate::w3a_support;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

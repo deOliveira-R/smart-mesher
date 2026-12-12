@@ -4,7 +4,7 @@
 Runs `tools/w3b_milestone.smesh` through `smartmesh.Session` in the given output directory (the
 script writes its files relative to it), then replays the model and meshing part with typed ops
 (`s.model.copy`, `s.mesh.auto`, ...) and requires the same state hashes. Prints one
-`key value` line per fact; the Rust harness (crates/sm-cli/tests/milestone_w3b.rs) compares them
+`key value` line per fact; the Rust harness (crates/sm-cli/tests/it/milestone_w3b.rs) compares them
 with the CLI, MCP and in-process front ends.
 
 usage: w3b_driver.py <milestone.smesh> <out-dir>
