@@ -1,7 +1,7 @@
 # W4-POLY-MEASURE: measurements and pins
 
 Base `1a76bc2`. Numbers are measured, not asserted (the table test is `#[ignore]`d:
-`cargo test -p sm-poly --release --test measure -- --ignored --nocapture`; the three scripted rows come from
+`cargo test -p sm-poly --release --test it measure:: -- --ignored --nocapture`; the three scripted rows come from
 `mesh.poly_info` on the CLI, scripts are the committed fixtures with `keep_source: true`).
 
 ## Table

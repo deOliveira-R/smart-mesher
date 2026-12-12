@@ -104,7 +104,7 @@ failed, 2 ignored** (timing and 10^5-size reports, run with `--release --ignored
 | `determinism.rs` | 3 | same history twice, 1 vs 4 rayon workers, concurrent builds: canonical hash, every radial ring, both validators; `validate_par` == `validate` |
 
 The random driver's tally (valid/invalid calls per operator) is printed with
-`cargo test -p sm-topo --test random -- --nocapture`; it asserts that 12 key operators succeed at
+`cargo test -p sm-topo --test it random:: -- --nocapture`; it asserts that 12 key operators succeed at
 least once (brick, split_edge, split_face, merge_vertices, unmerge_face, kill_cascade, reverse,
 remove_face_use, make_inner_loop, imprint, sheet, tetra) and that the positional parent rewrite
 ran. A typical run: about 20 % of `end_op`s fail validation and roll back (compared exactly), every
