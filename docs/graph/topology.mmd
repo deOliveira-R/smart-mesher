@@ -1,11 +1,12 @@
 graph BT
   boolean["boolean<br/><small>Unite/subtract/intersect, webcut, general fuse (fragment)</small>"]
   construct["construct<br/><small>Primitives, bottom-up creation, extrude/revolve/sweep/loft, transforms</small>"]
-  heal["heal<br/><small>Healing and defeaturing</small>"]
+  heal["heal<br/><small>Healing and defeaturing (W4/W5: model.heal, model.heal_check, model.defeature in sm-boolean; STEP sew/repair in sm-cadio)</small>"]
   imprint_merge["imprint-merge<br/><small>Imprint (split so overlaps coincide) and merge (make coincident entities shared)</small>"]
+  pin_subdivide["pin-subdivide<br/><small>model.subdivide_pin (W4, sm-boolean): rings and sectors inside a pin so it meshes all-hex</small>"]
   tess["tess<br/><small>Display/facet tessellation of the complex</small>"]
   topo_store["topo-store<br/><small>Cell complex store: entities, uses (Coedge/FaceUse), sides, stable IDs, lineage</small>"]
-  virtual_topo["virtual-topo<br/><small>Composite/partition/collapse as a reversible overlay (cleanup)</small>"]
+  virtual_topo["virtual-topo<br/><small>Composite/partition/collapse as a reversible overlay (W4: Overlay lives in sm-topo-api, ops model.composite_*/partition_*/collapse_edge in sm-model)</small>"]
   geom(["geom (shape)"])
   topo_store -->|geom-api: shape handles referenced by topology| geom
   csg(["csg (shape)"])
@@ -46,3 +47,14 @@ graph BT
   state_layers -->|topo-edit-api| topo_store
   gui(["gui (frontends)"])
   gui -->|protocol query view.tessellate| tess
+  pin_subdivide -->|webcut and imprint| boolean
+  regions(["regions (model-semantics)"])
+  regions -->|topo-query-api: volume ids| topo_store
+  decomposition_planner(["decomposition-planner (decomposition)"])
+  decomposition_planner -->|topo-query-api| topo_store
+  decomposition_planner(["decomposition-planner (decomposition)"])
+  decomposition_planner -->|emits webcut steps| boolean
+  csg_brep_import(["csg-brep-import (io)"])
+  csg_brep_import -->|space partition by webcut/imprint (direct calls, not nested ops)| boolean
+  csg_brep_import(["csg-brep-import (io)"])
+  csg_brep_import -->|primitives and model.copy| construct

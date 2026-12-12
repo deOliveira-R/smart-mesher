@@ -1,4 +1,5 @@
-# smart-mesh concept graph, v2 (source of truth for code boundaries)
+# smart-mesh concept graph, v2 (source of truth for code boundaries). Refreshed after W5 (2026-12-11):
+# W4/W5 nodes added, `crate_map` added, `status: unwired` marks concepts whose code exists but no op reaches.
 #
 # Two zoom levels:
 #   domains: ~16 boxes. Read this first; it fits in a glance.
@@ -79,6 +80,7 @@ domain_edges:   # user -> provider
   - [io, fields]
   - [io, model-semantics]
   - [io, topology]
+  - [io, shape]                # W4: csg-ir reads quadric surfaces
   - [history, "*"]
   - [frontends, history]
   - [frontends, mesh-db]       # W3b: py and view-data read MeshRead tables
@@ -89,6 +91,7 @@ nodes:
   # foundation
   math:              {domain: foundation, summary: "Vectors, transforms (incl. improper), tolerance policy, intervals"}
   predicates:        {domain: foundation, summary: "Exact/adaptive orient/incircle/insphere, robust intersection tests"}
+  portable-fmath:    {domain: foundation, summary: "Pinned libm (W5, C12, sm-fmath): sin/cos/exp and friends give one bit pattern on every platform, so identity hashes are platform-independent; clippy disallows std float math in library code"}
   # shape
   geom:              {domain: shape, summary: "Analytic + NURBS curves/surfaces: eval, derivatives, projection, periodicity"}
   geom-intersect:    {domain: shape, summary: "Curve/curve, curve/surface, surface/surface, ray/surface intersection"}
@@ -98,17 +101,20 @@ nodes:
   construct:         {domain: topology, summary: "Primitives, bottom-up creation, extrude/revolve/sweep/loft, transforms"}
   boolean:           {domain: topology, summary: "Unite/subtract/intersect, webcut, general fuse (fragment)"}
   imprint-merge:     {domain: topology, summary: "Imprint (split so overlaps coincide) and merge (make coincident entities shared)"}
-  virtual-topo:      {domain: topology, summary: "Composite/partition/collapse as a reversible overlay (cleanup)"}
-  heal:              {domain: topology, summary: "Healing and defeaturing"}
+  virtual-topo:      {domain: topology, summary: "Composite/partition/collapse as a reversible overlay (W4: Overlay lives in sm-topo-api, ops model.composite_*/partition_*/collapse_edge in sm-model)"}
+  heal:              {domain: topology, summary: "Healing and defeaturing (W4/W5: model.heal, model.heal_check, model.defeature in sm-boolean; STEP sew/repair in sm-cadio)"}
   tess:              {domain: topology, summary: "Display/facet tessellation of the complex"}
+  pin-subdivide:     {domain: topology, summary: "model.subdivide_pin (W4, sm-boolean): rings and sectors inside a pin so it meshes all-hex"}
   # model semantics
   coloring:          {domain: model-semantics, summary: "Material ids per volume (exact partition), blocks/assemblies, names; mixed-material cells TBD"}
-  boundary-kind:     {domain: model-semantics, summary: "Deck (mirror/translation/rotation + pairing + transform) vs response (tag) vs interface, per boundary face"}
-  symmetry:          {domain: model-semantics, summary: "Deck group, fundamental domain, detect (colored invariants) / declare, cut-and-keep-chamber, unfold"}
-  instancing:        {domain: model-semantics, summary: "Prototype / Instance / Lattice (nestable, hex+cartesian), overrides, flatten paths"}
+  boundary-kind:     {domain: model-semantics, summary: "Deck (mirror/translation/rotation + pairing + transform) vs response (tag) vs interface, per boundary face. Sidesets are live (sm-fem); no op creates a deck yet, so deck handling in the driver, smoother and tracker runs only in tests"}
+  symmetry:          {domain: model-semantics, status: unwired, summary: "Deck group, fundamental domain, detect (colored invariants) / declare, cut-and-keep-chamber, unfold"}
+  instancing:        {domain: model-semantics, status: unwired, summary: "Prototype / Instance / Lattice (nestable, hex+cartesian), overrides, flatten paths"}
   model-validity:    {domain: model-semantics, summary: "Model invariants: coloring partition, boundary kinds, deck pairing per deck, coincidence from topology (sm-model-api validate)"}
+  regions:           {domain: model-semantics, summary: "Region tags and lattice frames (W4): model.lattice_define, lattice_tag, region_tags; names each cell of an imported lattice. Tags only: copies are still separate B-rep bodies"}
   # partition
   decomposition:     {domain: decomposition, summary: "Virtual cuts/composites for meshability; sweep groups; reversible; coloring-preserving"}
+  decomposition-planner: {domain: decomposition, summary: "Real-cut planner (W4, sm-decomp, mesh.decompose_plan): proposes webcut steps around round cavities so the pieces sweep or map"}
   # intent
   sizing:            {domain: intent, summary: "Sizes, size fields, bias; firmness; priority rules"}
   interval-solve:    {domain: intent, summary: "Global integer interval matching (incl. deck-paired curves), corner picking, vertex types"}
@@ -125,17 +131,20 @@ nodes:
   scheme-curve:      {domain: meshing, summary: "equal, bias, dualbias, stretch, curvature, copy"}
   scheme-quad-structured:   {domain: meshing, summary: "map, submap, copy (incl. under deck transform), mirror"}
   scheme-quad-unstructured: {domain: meshing, summary: "paving and related"}
+  scheme-ogrid:      {domain: meshing, summary: "O-grid, ring and polar-disk surface kernels (W4, sm-scheme-ogrid) with orthogonality relaxation (W5): the all-hex pin-cell mesh, max non-orthogonality 26 degrees on the pin deck"}
   scheme-tri:        {domain: meshing, summary: "Delaunay, advancing front, primitives"}
-  scheme-hex:        {domain: meshing, summary: "volume map, submap, sweep, multisweep, copy"}
+  scheme-hex:        {domain: meshing, summary: "volume map, sweep (translate, twist, rotational), multisweep; sweep directions tagged per cell for the transport code (W5, .smsh 1.2)"}
   scheme-tet:        {domain: meshing, summary: "Delaunay + boundary recovery + optimization"}
-  scheme-poly:       {domain: meshing, summary: "polyhedral: dual of a tet mesh plus small-cell agglomeration (sm-poly); a direct polyhedron scheme is planned and will be its own Mesh-stage node"}
-  scheme-convert:    {domain: meshing, summary: "THex, QTri, HTet, TQuad, degree elevation"}
+  scheme-poly:       {domain: meshing, summary: "polyhedral: median or circumcentric dual of a tet mesh, agglomeration and coarsening (sm-poly); the polyhedron scheme lowers to tetmesh + to_poly. The circumcentric dual is refused at wall cells (W6-BL-16)"}
+  poly-conform:      {domain: meshing, summary: "Conform loop (W5, sm-mesher): refine the tet mesh until the circumcentric dual passes the strict gate (Delaunay faces, inside circumcentres)"}
+  volume-preservation: {domain: meshing, summary: "mesh.preserve_volume and VOLFIT (W5, sm-mesher): move boundary nodes so each region's mesh volume equals the exact volume (1e-14 on the pin deck)"}
+  scheme-convert:    {domain: meshing, summary: "THex, QTri, HTet, TQuad (W4, sm-modify); degree elevation still open"}
   boundary-layer:    {domain: meshing, summary: "inflation layers on response boundaries (never on deck boundaries)"}
   # mesh-ops
   quality:           {domain: mesh-ops, summary: "Quality metrics (Verdict + finite-volume face metrics) on any mesh; a measuring lens, usable as soon as a mesh exists (sm-quality)"}
   diagnostics:       {domain: mesh-ops, summary: "The verdict: mesh.quality / mesh.validate / mesh.flag_cells report located, geometry-linked findings and suggest next ops by name (sm-diag)"}
   smooth:            {domain: mesh-ops, summary: "smoothing/optimization/untangling; keeps mirror-plane nodes on plane, paired nodes paired (W3a: deck-pair nodes pinned)"}
-  modify:            {domain: mesh-ops, summary: "refine, coarsen, pillow, collapse, remesh"}
+  modify:            {domain: mesh-ops, summary: "refine (uniform and local with hanging faces), coarsen levels (W4, sm-modify); pillow, collapse, remesh still open"}
   # interfaces
   interface-detect:  {domain: interfaces, summary: "find unmatched/coincident faces -> candidate interface records"}
   face-intersect:    {domain: interfaces, summary: "overlap polygons/areas/weights (symmetric overlap table)"}
@@ -152,10 +161,12 @@ nodes:
   # fields
   discretization:    {domain: fields, summary: "sections, function spaces, field storage"}
   # io
-  ir-store:          {domain: io, summary: "native IR: schema, physical profiles (mmap/Zarr/HDF5), versioning, validation hook"}
-  cad-io:            {domain: io, summary: "Geometry import only: STEP (AP203/214/242), IGES, SAT (cq-acis as reference), STL as faceted geometry, CSG (MCNP/OpenMC; importers reject overlapping decks, Q4)"}
+  ir-store:          {domain: io, summary: "native .smsh container (format 1.2): mesh tables, sets, level maps, sweep_directions (E5), and the gc_* geometry cache in every file (E8); mmap reader"}
+  cad-io:            {domain: io, summary: "Geometry import: STEP (AP203/214/242) with sew/repair, content-addressed inputs. IGES, STL and DAGMC universes deferred by ruling (W6-BL-25)"}
+  csg-ir:            {domain: io, summary: "Format-neutral CSG deck (W4, sm-csgio): OpenMC XML reader, DNF regions, universe/lattice instantiation, region naming, sampled overlap rejection"}
+  csg-brep-import:   {domain: io, summary: "model.import_openmc (W4/W5, sm-csgbrep): CSG cells become B-rep volumes by space partition; lattice cells reuse a prototype by model.copy; align_seams on by default (E7). 10 of 14 OpenMC decks import"}
   model-export:      {domain: io, summary: "model.export (W3b, Q10): Model-stage read-only command writing the B-rep as STEP through sm_cadio::write_step (O5 default: a query returning the bytes; a path is written outside history, like session.export); not a mesh export"}
-  exporters:         {domain: io, summary: "one sub-node per target (CGNS, Exodus, OpenFOAM, DAGMC, VTKHDF, Gmsh, MED, OpenMC/MCNP CSG, ...), each with a loss report"}
+  exporters:         {domain: io, summary: "VTU, Exodus, OpenFOAM, CGNS, Fluent, Abaqus, each with a loss report (sm-meshio, sm-exodus, sm-fem; dispatch split between sm-fem and sm-server)"}
   hdf5-io:           {domain: io, summary: "Minimal deterministic pure-Rust HDF5 writer (W3b, private module of sm-meshio, extractable): superblock v2, compact groups, contiguous datasets, no timestamps"}
   export-dagmc:      {domain: io, summary: "DAGMC h5m (W3b, Q6): triangle surfaces with forward/backward volume senses, mat:<set name> groups, opt-in mat:Graveyard; from a classified mesh or sm-tess facets"}
   export-gmsh:       {domain: io, summary: "Gmsh msh 4.1 (W3b, Q6): ASCII by default, binary option; physical groups via discrete entities; polyhedra are an error by default"}
@@ -325,6 +336,24 @@ edges:   # user -> provider : interface
   - [script-record, lang, "printer/parser round trip"]
   - [script-record, timeline, "timeline-api: Timeline, Head (read only)"]
   - [server, script-record, "script.record method"]
+  - [math, portable-fmath, "fmath: pinned libm"]
+  - [pin-subdivide, boolean, "webcut and imprint"]
+  - [regions, topo-store, "topo-query-api: volume ids"]
+  - [regions, coloring, "coloring-api: region names next to material colors"]
+  - [decomposition-planner, topo-store, "topo-query-api"]
+  - [decomposition-planner, boolean, "emits webcut steps"]
+  - [scheme-ogrid, mesh-driver, "scheme-api: SurfaceScheme"]
+  - [poly-conform, scheme-poly, "to_poly strict gate"]
+  - [poly-conform, scheme-tet, "re-mesh with refinement points"]
+  - [volume-preservation, mesh-driver, "runs after generation"]
+  - [volume-preservation, classification, "classification-api: boundary nodes on their surfaces"]
+  - [csg-ir, csg, "csg-api: quadric surfaces"]
+  - [csg-brep-import, csg-ir, "deck IR"]
+  - [csg-brep-import, boolean, "space partition by webcut/imprint (direct calls, not nested ops)"]
+  - [csg-brep-import, construct, "primitives and model.copy"]
+  - [csg-brep-import, cad-io, "shared sew/repair"]
+  - [csg-brep-import, coloring, "coloring-api: materials"]
+  - [csg-brep-import, regions, "lattice frames and region tags"]
   - [ops, "*", "op-api: each node registers its Ops"]
 
 open:
@@ -332,3 +361,60 @@ open:
   - "Mixed-material cells (volume fractions)"
   - "Units, 2D/RZ/1D meshes, time series"
   - "Exodus writer: decided W3a: own netCDF classic / 64-bit-offset encoder (sm-exodus); netCDF-4/HDF5 later if needed"
+  - "Instancing and symmetry are implemented in the contract crates but no op reaches them: lattices are B-rep copies meshed one by one (W6-BL-24)"
+  - "Interfaces (non-conformal), partitioner, fields, boundary layers: not started"
+
+# Which crates implement which nodes (joined with cargo metadata by tools/graph.py --json).
+crate_map:
+  sm-core: [math]
+  sm-fmath: [portable-fmath]
+  sm-math: [math, predicates]
+  sm-geom-api: [geom, csg]
+  sm-geom: [geom, geom-intersect, csg]
+  sm-topo-api: [topo-store, virtual-topo]
+  sm-topo: [topo-store]
+  sm-boolean: [boolean, imprint-merge, heal, pin-subdivide]
+  sm-model: [construct, virtual-topo, regions, decomposition]
+  sm-tess: [tess]
+  sm-model-api: [coloring, boundary-kind, symmetry, instancing, model-validity, decomposition, regions]
+  sm-decomp: [decomposition-planner]
+  sm-sizing: [sizing, interval-solve]
+  sm-scheme-api: [mesh-driver]
+  sm-mesher: [mesh-driver, sizing, scheme-auto, plan-explain, poly-conform, volume-preservation]
+  sm-scheme-curve: [scheme-curve]
+  sm-scheme-map: [scheme-quad-structured]
+  sm-scheme-submap: [scheme-quad-structured]
+  sm-scheme-ogrid: [scheme-ogrid]
+  sm-scheme-pave: [scheme-quad-unstructured]
+  sm-scheme-tri: [scheme-tri]
+  sm-scheme-mapvol: [scheme-hex]
+  sm-scheme-sweep: [scheme-hex]
+  sm-scheme-tet: [scheme-tet]
+  sm-poly: [scheme-poly]
+  sm-mesh-api: [mesh-store, classification, mesh-geometry, mesh-hierarchy, mesh-validity]
+  sm-mesh: [mesh-store, classification, mesh-geometry]
+  sm-quality: [quality]
+  sm-diag: [diagnostics]
+  sm-smooth: [smooth]
+  sm-modify: [modify, scheme-convert, mesh-hierarchy]
+  sm-rt-api: [tracking-structure]
+  sm-rt: [tracking-structure, tracking-analytic, majorant-hierarchy, delta-tracking, csg-bridge, overlap-check]
+  sm-rt-capi: [rt-capi, tracking-file]
+  sm-rt-bench: [rt-benchmark]
+  sm-meshio: [ir-store, exporters, hdf5-io, export-dagmc, export-gmsh, tracking-file]
+  sm-exodus: [exporters]
+  sm-fem: [coloring, boundary-kind, exporters]
+  sm-cadio: [cad-io, model-export, heal]
+  sm-csgio: [csg-ir]
+  sm-csgbrep: [csg-brep-import]
+  sm-op-api: [ops, timeline]
+  sm-engine: [timeline, ops]
+  sm-layer-api: [state-layers]
+  sm-lang: [lang, script-record]
+  sm-protocol: [server]
+  sm-server: [server, exporters, model-export]
+  sm-mcp: [mcp]
+  sm-cli: [cli]
+  sm-py: [py]
+  sm-view: [view-data, gui]
+  sm-testkit: []

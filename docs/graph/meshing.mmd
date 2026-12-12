@@ -2,15 +2,18 @@ graph BT
   boundary_layer["boundary-layer<br/><small>inflation layers on response boundaries (never on deck boundaries)</small>"]
   mesh_driver["mesh-driver<br/><small>Dimension hierarchy, scheme selection, fallbacks, imposed child schemes, deck copy constraints; surface-only selection into a dimension-2 mesh (W3b, mesh.run on faces)</small>"]
   plan_explain["plan-explain<br/><small>mesh.plan query (W3b): which scheme ran or will run per entity, with intervals, reasons and passed-over candidates</small>"]
+  poly_conform["poly-conform<br/><small>Conform loop (W5, sm-mesher): refine the tet mesh until the circumcentric dual passes the strict gate (Delaunay faces, inside circumcentres)</small>"]
   scheme_auto["scheme-auto<br/><small>Pluggable auto meshing (W3b, mesh.auto {strategy}): registered strategies only choose schemes and record explicit scheme assignments into history; replay never re-runs a strategy. Strategy `default`: surfaces map/submap/pave/trimesh, volumes map/sweep/tetmesh (mesh.auto_tet warning), triangle sources pave</small>"]
-  scheme_convert["scheme-convert<br/><small>THex, QTri, HTet, TQuad, degree elevation</small>"]
+  scheme_convert["scheme-convert<br/><small>THex, QTri, HTet, TQuad (W4, sm-modify); degree elevation still open</small>"]
   scheme_curve["scheme-curve<br/><small>equal, bias, dualbias, stretch, curvature, copy</small>"]
-  scheme_hex["scheme-hex<br/><small>volume map, submap, sweep, multisweep, copy</small>"]
-  scheme_poly["scheme-poly<br/><small>polyhedral: dual of a tet mesh plus small-cell agglomeration (sm-poly); a direct polyhedron scheme is planned and will be its own Mesh-stage node</small>"]
+  scheme_hex["scheme-hex<br/><small>volume map, sweep (translate, twist, rotational), multisweep; sweep directions tagged per cell for the transport code (W5, .smsh 1.2)</small>"]
+  scheme_ogrid["scheme-ogrid<br/><small>O-grid, ring and polar-disk surface kernels (W4, sm-scheme-ogrid) with orthogonality relaxation (W5): the all-hex pin-cell mesh, max non-orthogonality 26 degrees on the pin deck</small>"]
+  scheme_poly["scheme-poly<br/><small>polyhedral: median or circumcentric dual of a tet mesh, agglomeration and coarsening (sm-poly); the polyhedron scheme lowers to tetmesh + to_poly. The circumcentric dual is refused at wall cells (W6-BL-16)</small>"]
   scheme_quad_structured["scheme-quad-structured<br/><small>map, submap, copy (incl. under deck transform), mirror</small>"]
   scheme_quad_unstructured["scheme-quad-unstructured<br/><small>paving and related</small>"]
   scheme_tet["scheme-tet<br/><small>Delaunay + boundary recovery + optimization</small>"]
   scheme_tri["scheme-tri<br/><small>Delaunay, advancing front, primitives</small>"]
+  volume_preservation["volume-preservation<br/><small>mesh.preserve_volume and VOLFIT (W5, sm-mesher): move boundary nodes so each region's mesh volume equals the exact volume (1e-14 on the pin deck)</small>"]
   classification(["classification (mesh-db)"])
   mesh_driver -->|classification-api (write)| classification
   mesh_geometry(["mesh-geometry (mesh-db)"])
@@ -35,3 +38,9 @@ graph BT
   plan_explain -->|plan, attempts and rejections| mesh_driver
   classification(["classification (mesh-db)"])
   plan_explain -->|cells per shape on each entity| classification
+  scheme_ogrid -->|scheme-api: SurfaceScheme| mesh_driver
+  poly_conform -->|to_poly strict gate| scheme_poly
+  poly_conform -->|re-mesh with refinement points| scheme_tet
+  volume_preservation -->|runs after generation| mesh_driver
+  classification(["classification (mesh-db)"])
+  volume_preservation -->|classification-api: boundary nodes on their surfaces| classification
