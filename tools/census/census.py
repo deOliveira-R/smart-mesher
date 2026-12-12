@@ -410,7 +410,7 @@ def cmd_linux(tmp, run_id):
             m = FLAT.search(ln)
             if m:
                 seen.setdefault(m.group(1), (m.group(2), m.group(3)))
-            m = re.search(r"\btest (\w+) \.\.\. (\w+)", ln)
+            m = re.search(r"\btest (?:\w+::)*(\w+) \.\.\. (\w+)", ln)
             if m and m.group(1) in TESTS:
                 status.setdefault(m.group(1), set()).add(m.group(2))
     for n in ("hex_block6", "nonconvex_poly", "mixed_transition", "nested_facets"):

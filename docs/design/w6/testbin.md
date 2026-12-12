@@ -147,3 +147,11 @@ The `RAYON_NUM_THREADS=1` run of the whole suite additionally covers the default
   (now `tests/it/kernel_repro.rs`; that crate is owned by its own sub-task).
 - Tests in one binary share a process: any `static`, fixed temp name or env var that was safe per
   file needs a second look; the pilot found none that clashed.
+- Parsers of libtest output: grep `tools/` for regexes on `test <name> ... ok` lines, not only for
+  `--test <name>`. The libtest line becomes `test <file>::<name> ... ok`, and a `\w+` name pattern
+  stops at `::`. `tools/census/census.py` (`cmd_linux`, TESTS list) used `\btest (\w+) \.\.\. (\w+)`:
+  it would have written `missing: log states no result line` for `flat_inputs_keep_their_w3a_hashes`
+  (a moved census row, breaking C3). Fixed to `\btest (?:\w+::)*(\w+) \.\.\. (\w+)` (keeps the last
+  segment; matches old and new forms). Later conversions in the same TESTS list: `acc7_determinism`
+  (sm-poly), `milestone_w3c_pin` and `identity_hashes_match_expected_on_every_platform` (sm-cli),
+  `each_format_is_byte_identical_in_process_cli_and_mcp` (sm-server).
