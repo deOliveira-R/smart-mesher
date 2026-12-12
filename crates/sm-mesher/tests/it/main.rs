@@ -1,0 +1,25 @@
+//! One integration-test binary for the crate: each former `tests/<name>.rs` is a module here.
+
+#[path = "../common/mod.rs"]
+mod common;
+
+mod auto;
+mod bulk_perf;
+mod cascade;
+mod composite_e2e;
+mod composite_schemes;
+mod conform;
+mod curvature_halves;
+mod decompose_plan;
+mod default_path;
+mod guard;
+mod interval_relation;
+mod ops;
+mod plan_blame;
+mod polyhedron;
+mod seam_volfit;
+mod size_thin;
+mod strategies;
+mod surface;
+mod volfit;
+mod voltet;

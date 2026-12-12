@@ -167,8 +167,8 @@ the list in between, instead of an O(live) `Vec::remove`.
   (`reference`, `shells`, `bridge_chain`, `gaps3`, `gaps4`, `overlay`, `overlay_volume`,
   `freeze` with its hash goldens) is copied to `tests/ref_*.rs` with the name `CellComplex`
   rebound to `TopoStore`, so the original analytic and golden assertions run unchanged.
-- **Differential tests** (`tests/differential.rs`, `tests/random.rs`, `tests/scale.rs`,
-  `tests/props.rs`): the same history on both implementations; every `Result` (errors
+- **Differential tests** (`tests/it/differential.rs`, `tests/it/random.rs`, `tests/it/scale.rs`,
+  `tests/it/props.rs`): the same history on both implementations; every `Result` (errors
   included), every id, the full boundary/coboundary/carrier/flags/override/radial/aux/pair rows
   of every cell ever created, lineage records and indexes, `validate`, `validate_geometry`,
   moments, and the canonical hash must be equal. Covered: the sm-testkit topology fixtures
@@ -179,7 +179,7 @@ the list in between, instead of an O(live) `Vec::remove`.
   incremental paths forced on small models by lowering the row thresholds.
 - **Property tests** (`proptest`, fixed seed): random bricks against the closed forms, random
   refinements and webcuts against the reference.
-- **Determinism** (`tests/determinism.rs`).
+- **Determinism** (`tests/it/determinism.rs`).
 
 ## Complexity (n = faces in the volume, k = entries of the rows touched)
 

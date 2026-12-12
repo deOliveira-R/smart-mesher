@@ -255,7 +255,7 @@ cut the 2.7 s, and the op overhead needs a profile before W3. No ACR is raised n
 
 ### Bulk mesh commit: measurement (w3b-acr)
 
-`cargo test --release -p sm-mesher --test bulk_perf -- --ignored --nocapture` (record only, no
+`cargo test --release -p sm-mesher --test it bulk_perf:: -- --ignored --nocapture` (record only, no
 gate; `SM_BULK_N` sets the brick edge). Loaded shared machine, so timings vary by about 2x
 between runs. Before any change: `mesh.run` 11.9-16.4 s, `mesh.delete` 5.6-12 s at 10^6 cells.
 Instrumenting `retire_mesh` (5.06 M ids): `mesh_ids` 0.10 s, liveness check 0.27-0.41 s, layer

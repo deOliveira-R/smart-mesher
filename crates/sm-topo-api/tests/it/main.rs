@@ -1,0 +1,9 @@
+//! One integration-test binary for the crate: each former `tests/<name>.rs` is a module here.
+
+mod composite_surface;
+mod conformance;
+mod determinism;
+mod fixtures_w3;
+mod overlay_v3;
+mod pole_moments;
+mod sphere_patches;

@@ -7,7 +7,7 @@ Run with the conda env's python (OpenMC 0.16.0):
 
 Models: hex_x, hex_y (3 rings, 2-D lattice) and hex_x3d, hex_y3d (3 rings, 2 axial layers). For each
 this writes `<model>/geometry.xml`, `<model>/materials.xml` and `<model>/oracle.json`; the Rust test
-`tests/openmc_hex.rs` reads only those files (OpenMC is not needed at test time).
+`tests/it/openmc_hex.rs` reads only those files (OpenMC is not needed at test time).
 
 Every element has its own universe (a fuel disc of radius `0.20 + 0.012 u` in water, cells `100 + 10 u`
 and `101 + 10 u`, universe id `10 + u`, `u` counting in OpenMC's own order: layer by layer from the

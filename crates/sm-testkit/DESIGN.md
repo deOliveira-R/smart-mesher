@@ -30,11 +30,11 @@ Principle: **reuse the contracts, add oracles.** Fixtures are the contract crate
 
 ## Negative tests
 
-`MeshBuild::finish` normalizes orientation and rejects bad incidence, so a finished mesh cannot be invalid. `Tampered` copies the columns into public owned vectors and implements `MeshRead` over them; every checker has a test that fails on a tampered or broken input, and the same checker passes on the untouched copy (`tests/negative.rs`). Topology negatives use `brick_with_fin`, `brick_with_baffle` (valid but not manifold), `two_disjoint_bricks` (Euler 4), `brick_with_moved_vertex` (carriers contradict the points) and `model_with_bad_mirror`.
+`MeshBuild::finish` normalizes orientation and rejects bad incidence, so a finished mesh cannot be invalid. `Tampered` copies the columns into public owned vectors and implements `MeshRead` over them; every checker has a test that fails on a tampered or broken input, and the same checker passes on the untouched copy (`tests/it/negative.rs`). Topology negatives use `brick_with_fin`, `brick_with_baffle` (valid but not manifold), `two_disjoint_bricks` (Euler 4), `brick_with_moved_vertex` (carriers contradict the points) and `model_with_bad_mirror`.
 
 ## Tests (`cargo test -p sm-testkit`, about 1 s)
 
-`tests/geom.rs` (normals, curvature, area against quadrature, closest points against `project`, lengths, ellipse perimeter incl. degenerate axes), `tests/loops2d.rs` (incl. the reversal ambiguity and empty loops), `tests/meshes.rs` (volumes, boundary areas, shapes, counts, every mesh checker on every fixture), `tests/topo.rs` (counts, Euler, volumes and areas, flatten counts, deck face, symmetry detection), `tests/negative.rs` (incl. `Tampered` face kinds agreeing with its columns), `tests/determinism.rs` (harness self-test, the fixture pipeline as `determinism_fixture_pipeline`, bit-pattern comparison, published FNV-1a vectors), `tests/strategies.rs` (proptest, 32 cases per property, pinned seed).
+`tests/it/geom.rs` (normals, curvature, area against quadrature, closest points against `project`, lengths, ellipse perimeter incl. degenerate axes), `tests/it/loops2d.rs` (incl. the reversal ambiguity and empty loops), `tests/it/meshes.rs` (volumes, boundary areas, shapes, counts, every mesh checker on every fixture), `tests/it/topo.rs` (counts, Euler, volumes and areas, flatten counts, deck face, symmetry detection), `tests/it/negative.rs` (incl. `Tampered` face kinds agreeing with its columns), `tests/it/determinism.rs` (harness self-test, the fixture pipeline as `determinism_fixture_pipeline`, bit-pattern comparison, published FNV-1a vectors), `tests/it/strategies.rs` (proptest, 32 cases per property, pinned seed).
 
 ## Limits and deviations
 
@@ -48,7 +48,7 @@ Principle: **reuse the contracts, add oracles.** Fixtures are the contract crate
 
 ## W3a geometry fixtures (stage 0)
 
-- `topo`: `planar_face(Region2, z)`, `annulus_face`, `sphere_zone` (single-face `FaceFixture`s); the sweep solids `extruded_l`, `twisted_prism`, `annular_sector`, `hollow_cylinder`, `regular_prism` (`SweepFixture`: closed-form volume/area/counts plus source, target, linking and column ids); `pin_assembly` and `instanced_core` (`ModelFixture`s with three resp. one instancing level). Each is checked against its analytic values in `tests/w3_geom.rs`.
+- `topo`: `planar_face(Region2, z)`, `annulus_face`, `sphere_zone` (single-face `FaceFixture`s); the sweep solids `extruded_l`, `twisted_prism`, `annular_sector`, `hollow_cylinder`, `regular_prism` (`SweepFixture`: closed-form volume/area/counts plus source, target, linking and column ids); `pin_assembly` and `instanced_core` (`ModelFixture`s with three resp. one instancing level). Each is checked against its analytic values in `tests/it/w3_geom.rs`.
 - `boolean`: operand pairs and expected results as data only (`cases()`).
 - `step`: the OCC-written STEP files under `data/step/`, sha256-pinned, with analytic volumes.
 - `w3a`: the milestone part constants (derived by hand in the module docs), `STEP` bytes and `mixed_all_shapes()`.

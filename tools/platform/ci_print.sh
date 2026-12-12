@@ -4,7 +4,7 @@
 # (`script|key|value`, expected.txt format, sorted), the extras (platform line, flat_golden
 # tuples, smrt-bench lines) and a diff against the untagged lines of expected.txt, between
 # ::group::platform-hashes markers. Always exits 0 so a Linux row that differs shows up in the
-# log without failing the run; the asserts in crates/sm-cli/tests/platform_pins.rs gate.
+# log without failing the run; the asserts in crates/sm-cli/tests/it/platform_pins.rs gate.
 #
 # The milestone scripts run through a RELEASE smesh (the debug build needs about 26 of 30 minutes
 # for w4_regions and the two round-pin scripts). Measured on a 10-core macOS arm64: 3m28s warm, 5m30s from an empty target.

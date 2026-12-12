@@ -1,6 +1,6 @@
 # sm-csgbrep error and diagnostic codes (`csg.*`, `import.*`)
 
-Every code below is stable. A test (`tests/errors_catalogue.rs`) greps the sources for each
+Every code below is stable. A test (`tests/it/errors_catalogue.rs`) greps the sources for each
 quoted `"csg.<code>"` and `"import.<code>"` and fails when one is missing here (or when this
 file lists a code the sources no longer raise). An error fails `model.import_openmc` with the
 text `<code>: <message>`; the message names the deck surface, cell or line it is about.
@@ -28,7 +28,7 @@ with the deck line) or `csg.invalid` (a malformed deck).
 | `csg.merge` | `Failed` | merging the copies of a lattice (or a hexagonal array and its surroundings) failed | report with the deck; retry with `options.reuse_lattices: false` |
 | `csg.imprint` | `Failed` | imprinting the remainder on a lattice element failed | report with the deck; retry with `options.reuse_lattices: false` |
 
-Measured outcomes of the committed decks (`tests/refusals.rs`, `tests/fixtures_probe.rs`):
+Measured outcomes of the committed decks (`tests/refusals.rs`, `tests/it/fixtures_probe.rs`):
 `ex_pwr_assembly`, `ex_pwr_pin_cell`, `ex_random_ray_lattice`, `ex_random_ray_pin_cell`,
 `ex_slab_mg` are `csg.unbounded` without bounds; `pwr_core` is `csg.too_large`;
 `ex_random_ray_three_region_cube_with_detectors` imports (cell 8 is 15625, its pieces are fused in a non-chain order to avoid a pinch);

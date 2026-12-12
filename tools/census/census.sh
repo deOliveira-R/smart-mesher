@@ -61,7 +61,7 @@ census w3c "$smesh" "$root" >> "$tmp/rows"
 census p0 "$smesh" >> "$tmp/rows"
 
 # flat_golden on this machine
-cargo test -p sm-rt --locked --all-features --test flat_golden -- --nocapture > "$tmp/flat.log" 2>&1 || {
+cargo test -p sm-rt --locked --all-features --test it flat_golden:: -- --nocapture > "$tmp/flat.log" 2>&1 || {
   tail -30 "$tmp/flat.log" >&2
   echo "census.sh: flat_golden failed" >&2
   exit 1

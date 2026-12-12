@@ -175,7 +175,7 @@ performance-only gap with no correctness impact; not attempted here.
    smaller column moves by `t` times the larger one) counts as not performed. Tests in
    `tests/polish0.rs`: the three reviewer matrices, a 50k default fuzz (full-rank, rank-1, rank-2,
    identical columns, identical rows; scales 2^[-400,400]) and a 1M `#[ignore]` fuzz
-   (`cargo test --release -p sm-math --test polish0 -- --ignored`), all asserting no errors,
+   (`cargo test --release -p sm-math --test it polish0:: -- --ignored`), all asserting no errors,
    reconstruction and orthogonality.
 2. `svd3`: the flush ran before the orthogonality test and zeroed genuine small values of
    already-orthogonal pairs (`diag(1,1,1e-17)` gave `s3 = 0`). Order is now: orthogonal-enough

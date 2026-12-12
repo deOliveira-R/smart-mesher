@@ -112,7 +112,7 @@ patterns. `smrt_version()` returns a constant and cannot fail, but still goes th
 other entry.
 
 ABI version rule: `SMRT_ABI_VERSION` is `major*10000 + minor*100 + patch` (header, `types.rs` and
-`fortran/smrt.f90` carry the same number; `tests/abi.rs`, `tests/header.rs` and `tests/c/chords.c`
+`fortran/smrt.f90` carry the same number; `tests/it/abi.rs`, `tests/it/header.rs` and `tests/c/chords.c`
 compare them with `smrt_version()`). A new enum value or constant bumps the minor version, a layout
 or signature change bumps the major version. 10200 added `SMRT_NODE_UNKNOWN`.
 

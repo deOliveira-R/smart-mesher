@@ -5,7 +5,7 @@ Runs `tools/w3c_pin.smesh`, `w3c_pin_enclosed.smesh`, `w3c_pin_leftout.smesh` an
 `w3c_warped.smesh` through `smartmesh.Session` in the given output directory, then exports through
 the typed `Session.export` (no warning on the fully blocked pin, `ExportWarning` on the left-out
 volume, OpenFOAM with and without `split_warped_faces`). Prints one `key value` line per fact; the
-Rust harness (crates/sm-cli/tests/milestone_w3c_pin.rs) compares them with the CLI, MCP and
+Rust harness (crates/sm-cli/tests/it/milestone_w3c_pin.rs) compares them with the CLI, MCP and
 in-process front ends.
 
 usage: w3c_driver.py <tools-dir> <out-dir>

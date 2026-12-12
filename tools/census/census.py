@@ -162,7 +162,7 @@ TAIL = "let m = mesh.run(targets: b.volume)\nlet i = mesh.info(mesh: m.mesh[0])\
 
 
 def p0_cases():
-    """The scripts of crates/sm-cli/tests/p0_rows.rs rows 1 to 6 (same ops, run through the CLI)."""
+    """The scripts of crates/sm-cli/tests/it/p0_rows.rs rows 1 to 6 (same ops, run through the CLI)."""
     cases = {
         "row1": "let b = model.create_brick(x: 4.0, y: 2.0, z: 1.0)\n"
         "mesh.intervals(targets: b.volume, count: 3)\n"
@@ -410,7 +410,7 @@ def cmd_linux(tmp, run_id):
             m = FLAT.search(ln)
             if m:
                 seen.setdefault(m.group(1), (m.group(2), m.group(3)))
-            m = re.search(r"\btest (\w+) \.\.\. (\w+)", ln)
+            m = re.search(r"\btest (?:\w+::)*(\w+) \.\.\. (\w+)", ln)
             if m and m.group(1) in TESTS:
                 status.setdefault(m.group(1), set()).add(m.group(2))
     for n in ("hex_block6", "nonconvex_poly", "mixed_transition", "nested_facets"):

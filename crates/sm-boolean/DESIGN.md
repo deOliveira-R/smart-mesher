@@ -223,7 +223,7 @@ in a `refused` output role.
 ## W4-BOOL-TIDY: virtual topology and id-keeping edits
 
 `Overlay::rebase` replays the recorded virtual ops on the edited host and does not re-check a
-`partition_face` chord against it. Audit of the edits that keep a cell id (`tests/vtopo_guard.rs`):
+`partition_face` chord against it. Audit of the edits that keep a cell id (`tests/it/vtopo_guard.rs`):
 split edits (webcut, imprint, subdivide) retire the split cell, so an overlay built on it is
 refused by the rebase; weld, merge and orientation keep the lowest id and change only the other
 side (refused when the overlay uses it, valid otherwise); a `regularize` join keeps the survivor

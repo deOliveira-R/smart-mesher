@@ -2,7 +2,7 @@
 # Workspace gate: same checks the orchestrator runs before merging.
 # sm-py is excluded from --all-features: its `python` feature (pyo3 extension-module)
 # cannot be linked by cargo test; it is gated by crates/sm-py/ci/py.sh. It still gets
-# build/test/clippy/doc here with default features. tests/milestone_w3b.rs (sm-cli) builds the
+# build/test/clippy/doc here with default features. tests/it/milestone_w3b.rs (sm-cli) builds the
 # wheel into its own venv with maturin and compiles tools/w3b_driver.c against libsm_rt_capi; it
 # skips the Python row with a printed reason only when maturin cannot be installed.
 set -euo pipefail
@@ -19,7 +19,7 @@ CARGO_TARGET_DIR="$CAPI_STUBS_TARGET" cargo test -p sm-rt-capi --no-default-feat
 cargo test --workspace --no-fail-fast --exclude sm-py --all-features
 # Passing tests have their output captured; rerun with --nocapture so the CI log carries the
 # flat_golden hash tuples (needed to record the bundle hashes of a new platform).
-cargo test -p sm-rt --all-features --test flat_golden -- --nocapture
+cargo test -p sm-rt --all-features --test it flat_golden:: -- --nocapture
 cargo test -p sm-py
 RAYON_NUM_THREADS=1 cargo test --workspace --no-fail-fast --exclude sm-py --all-features
 RAYON_NUM_THREADS=1 cargo test -p sm-py
