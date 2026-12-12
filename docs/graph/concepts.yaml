@@ -110,7 +110,7 @@ nodes:
   boundary-kind:     {domain: model-semantics, summary: "Deck (mirror/translation/rotation + pairing + transform) vs response (tag) vs interface, per boundary face. Sidesets are live (sm-fem); no op creates a deck yet, so deck handling in the driver, smoother and tracker runs only in tests"}
   symmetry:          {domain: model-semantics, status: unwired, summary: "Deck group, fundamental domain, detect (colored invariants) / declare, cut-and-keep-chamber, unfold"}
   instancing:        {domain: model-semantics, status: unwired, summary: "Prototype / Instance / Lattice (nestable, hex+cartesian), overrides, flatten paths"}
-  model-validity:    {domain: model-semantics, summary: "Model invariants: coloring partition, boundary kinds, deck pairing per deck, coincidence from topology (sm-model-api validate)"}
+  model-validity:    {domain: model-semantics, status: built, summary: "Model invariants: coloring partition, boundary kinds, deck pairing per deck, coincidence from topology (sm-model-api validate)"}
   regions:           {domain: model-semantics, summary: "Region tags and lattice frames (W4): model.lattice_define, lattice_tag, region_tags; names each cell of an imported lattice. Tags only: copies are still separate B-rep bodies"}
   # partition
   decomposition:     {domain: decomposition, summary: "Virtual cuts/composites for meshability; sweep groups; reversible; coloring-preserving"}
@@ -123,7 +123,7 @@ nodes:
   classification:    {domain: mesh-db, summary: "Mesh entity -> (model/partition entity, params); closure rules"}
   mesh-geometry:     {domain: mesh-db, summary: "Coordinates, (shape, degree, basis) per cell, polyhedral face geometry rules"}
   mesh-hierarchy:    {domain: mesh-db, summary: "Multiple meshes per model (fine/coarse for CMFD/AMG), inter-mesh maps, instanced view, symmetric unfold; owns its own consistency checks (levels nest, maps total)"}
-  mesh-validity:     {domain: mesh-db, summary: "Mesh invariants: closedness, incidence, orientation, classification closure, coverage; stable violation codes (sm-mesh-api validate, validate_geometry)"}
+  mesh-validity:     {domain: mesh-db, status: built, summary: "Mesh invariants: closedness, incidence, orientation, classification closure, coverage; stable violation codes (sm-mesh-api validate, validate_geometry)"}
   # meshing
   mesh-driver:       {domain: meshing, summary: "Dimension hierarchy, scheme selection, fallbacks, imposed child schemes, deck copy constraints; surface-only selection into a dimension-2 mesh (W3b, mesh.run on faces)"}
   scheme-auto:       {domain: meshing, summary: "Pluggable auto meshing (W3b, mesh.auto {strategy}): registered strategies only choose schemes and record explicit scheme assignments into history; replay never re-runs a strategy. Strategy `default`: surfaces map/submap/pave/trimesh, volumes map/sweep/tetmesh (mesh.auto_tet warning), triangle sources pave"}
@@ -176,7 +176,7 @@ nodes:
   # history
   ops:               {domain: history, summary: "Op registry and apply(): the only way state changes"}
   timeline:          {domain: history, summary: "Op DAG, replay, snapshots, branches, project on disk"}
-  state-layers:      {domain: history, summary: "shared model + meshes layers stored in the timeline State (sm-layer-api): topology/model transactions, mesh entries"}
+  state-layers:      {domain: history, status: built, summary: "shared model + meshes layers stored in the timeline State (sm-layer-api): topology/model transactions, mesh entries"}
   # frontends
   lang:              {domain: frontends, summary: "command language -> ops"}
   server:            {domain: frontends, summary: "session host + protocol"}
