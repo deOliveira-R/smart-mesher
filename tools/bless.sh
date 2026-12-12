@@ -8,7 +8,8 @@
 #
 # KIND: expected   tools/platform/expected.txt (identity hashes; Linux container compare)
 #       census     docs/design/w6/census-base.txt (tools/census/census.sh)
-#       golden     golden files under crates/*/tests/golden and crates/sm-protocol/golden
+#       golden     golden files under crates/*/tests/golden, crates/sm-protocol/golden and
+#                  crates/sm-view/web/test/fixtures/hexbox.json
 #       rtbench    crates/sm-rt-bench/expected_sha256.txt (this platform's lines)
 #       flat       the flat_golden literals of crates/sm-rt/tests/it/flat_golden.rs (this platform)
 #       viewdist   crates/sm-view/web/dist.sha256
@@ -51,12 +52,19 @@ BLESSABLE (tools/bless.sh KIND)
             Linux rows:    tools/platform/run_container.sh (compared, never re-blessed)
   census    docs/design/w6/census-base.txt        by: tools/census/census.sh
   golden    crates/sm-csgio, sm-diag, sm-lang, sm-mesh-api, sm-mcp, sm-protocol, sm-testkit golden files
+            and crates/sm-view/web/test/fixtures/hexbox.json (12 sha256 state/node hashes, moves with identity hashes)
+            by: SM_BLESS=1 cargo test -p sm-view --test it fixtures:: ; checked by fixtures::hexbox_fixture_is_current
             by: the SMCSG_BLESS / SM_DIAG_BLESS / UPDATE_GOLDEN / SM_MCP_BLESS / SM_PROTOCOL_BLESS
             switches of their own tests (sm-mcp twice: default features and --features respell)
   rtbench   crates/sm-rt-bench/expected_sha256.txt, this platform's lines   by: smrt-bench gen --print
   flat      crates/sm-rt/tests/it/flat_golden.rs literals, this platform    by: the test's own output
   viewdist  crates/sm-view/web/dist.sha256                                  by: sha256 of web/dist
 LISTED ONLY (a literal in test source or a file another tool owns; nothing is skipped silently)
+  OpenMC oracle expected files, NEVER blessed (external oracle, one value on every platform; regenerated only on a ruling, C7):
+  crates/sm-csgio/tests/fixtures/openmc/*/oracle.json (29), crates/sm-csgio/tests/fixtures/openmc_hex/*/oracle.json (5),
+  crates/sm-rt/tests/fixtures/openmc_hex/*/oracle.json (2)
+      by: gen.py / gen_hex.py with /Users/rodrigo/opt/miniforge/envs/openmc/bin/python
+      checked by: sm-csgio openmc_oracle, openmc_hex; sm-csgbrep oracle, oracle_mesh; sm-rt openmc_hex
   literals that mirror an expected.txt or census row follow it automatically (see header); the rest:
   crates/sm-csgio/tests/it/content_hash_golden.rs  28 u128 pins (macOS arm64)
       new values: cargo test -p sm-csgio --test it content_hashes_of_the_existing_fixtures_are_pinned (assert output)
@@ -178,7 +186,7 @@ bless_golden() {
   if [ "$mode" = check ]; then
     # The tests compare with the files; a failure names the file that drifted.
     cargo test --locked -p sm-csgio -p sm-diag -p sm-lang -p sm-mesh-api -p sm-protocol -p sm-testkit \
-      -p sm-mcp >"$tmp/golden.log" 2>&1 || { tail -30 "$tmp/golden.log" >&2; return 1; }
+      -p sm-mcp -p sm-view >"$tmp/golden.log" 2>&1 || { tail -30 "$tmp/golden.log" >&2; return 1; }
     cargo test --locked -p sm-mcp --features respell >"$tmp/golden2.log" 2>&1 || { tail -30 "$tmp/golden2.log" >&2; return 1; }
     echo "  every golden test passes"
     return 0
@@ -191,6 +199,7 @@ bless_golden() {
   SM_PROTOCOL_BLESS=1 cargo test --locked -p sm-protocol --test it >> "$tmp/golden.log" 2>&1
   SM_MCP_BLESS=1 cargo test --locked -p sm-mcp --test it >> "$tmp/golden.log" 2>&1
   SM_MCP_BLESS=1 cargo test --locked -p sm-mcp --features respell --test it >> "$tmp/golden.log" 2>&1
+  SM_BLESS=1 cargo test --locked -p sm-view --test it fixtures:: >> "$tmp/golden.log" 2>&1
   after="$(git status --porcelain -- crates | LC_ALL=C sort)"
   if [ "$before" = "$after" ]; then
     echo "  unchanged: no golden file moved"
