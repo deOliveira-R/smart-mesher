@@ -181,7 +181,7 @@ Everything below works on the triangulation including the far box.
    it already was. Measured Steiner margins: Schönhardt 0.154 h (one point), twisted prisms of 5
    and 10 degrees 0.289 h and 0.263 h (one point each; round 0 needed three at 0.14 h),
    `cube_with_cavity(3)` 0.302 h, `cube_with_cavity(4)` 0.347 h, `two_cubes_shared(3)` 0.41 h,
-   `tri_cube(4)` 0.44 h (`tests/a14_s4.rs`, `a13_schonhardt_family`).
+   `tri_cube(4)` 0.44 h (`tests/it/a14_s4.rs`, `a13_schonhardt_family`).
    **One definition of `h`.** The ruling does not define it; the crate uses `h_T`, the mean edge
    length of the input triangle `T`, everywhere: the guard (recovery, smoothing, zero-volume
    repair), refinement (`Guard::margin(p) >= 0.3` against *every* input triangle, not only the
@@ -541,13 +541,13 @@ options, seeds fixed.
 Mean ratio without optimization (min): 0.183 / 0.020 / 0.000 (cube / sphere / torus); with level 1:
 0.537 / 0.471 / 0.400. Frozen gates (task): min dihedral >= 10, max dihedral <= 165, min mean
 ratio >= 0.10, mean mean ratio >= 0.75, fraction R/l <= 2 at optimize 0 >= 0.98, unrefinable
-<= 0.5 %. Regression guards ("guard", in `tests/a08_quality.rs`): min dihedral >= 15, min mean
+<= 0.5 %. Regression guards ("guard", in `tests/it/a08_quality.rs`): min dihedral >= 15, min mean
 ratio >= 0.4, mean mean ratio >= 0.78. The `sm_quality` cross-check agrees to 1e-15 (mean ratio
 and radius-edge) and 6e-14 degrees (dihedrals).
 
 ## Performance record (acceptance 12, record-only, 4 vCPU)
 
-Release build, 4 vCPU, `tests/perf.rs` and `tests/adapter.rs` (`--ignored`), no gates:
+Release build, 4 vCPU, `tests/perf.rs` and `tests/it/adapter.rs` (`--ignored`), no gates:
 
 | case | result |
 |---|---|
@@ -644,7 +644,7 @@ Pyramid volume equals `s^2 h / 3` to 1e-12; total volume 2 to 1e-12. Hex | tet-s
 (size 1000x finer than the quads): unit test `guard_slab_tets_positive_is_per_tet` (one tet of
 edge 1e-3: 6 x volume 1e-9, threshold `1e-9 l^3` with `l = 1.414e-3`, i.e. 2.8e-18, ratio 3.5e8;
 its inverted twin has 6 x volume -1e-9; a flat one 0; a tet of edge 1 beside it changes neither
-verdict). There is no integration test at the 1000x ratio; the nearest is `tests/pyramid.rs`
+verdict). There is no integration test at the 1000x ratio; the nearest is `tests/it/pyramid.rs`
 `sandwich_with_nearly_coincident_apexes...` (hex | tet slab of thickness 0.3 = 2 apex heights |
 hex, 4 x 4 quads per interface), which is valid with 128 hexes, 32 pyramids, 225 tets. A refusal names the tet, its 6 x volume, its longest edge and the `TopoFace` of
 the apex in it (apex nodes only; else of the first input triangle sharing a node with it; unit test
@@ -692,7 +692,7 @@ input triangles encroached by input nodes, quality before and after, whether the
 `sm-scheme-api` has no slot for it (W5 OR-ak): `sm-mesher` cannot read it through the `Patch`.
 Off (default): no code runs, `protect` is `None`, every output is unchanged.
 
-Measured (`tests/a17_protect.rs`, constant size h, `protect` against off, independent brute-force
+Measured (`tests/it/a17_protect.rs`, constant size h, `protect` against off, independent brute-force
 Gabriel count; min mean ratio / min dihedral in degrees):
 
 | fixture | tets | interior points | interior encroachers | min mean ratio | min dihedral |
@@ -710,7 +710,7 @@ surfaces), so protection leaves the 8 corner nodes and a 6-tet decomposition of 
 the smoothing that follows the repair the box fell to a minimum mean ratio of 0.245 and a minimum
 dihedral of 5.9 degrees, the cylinder to 0.233 / 5.8 degrees: the smoothing is part of the pass.
 
-Protection then restoration (`delaunay: "protect"`, `tests/a17_protect.rs`). Empty diametral balls
+Protection then restoration (`delaunay: "protect"`, `tests/it/a17_protect.rs`). Empty diametral balls
 make every input triangle a face of the Delaunay of the nodes, so the rebuild conforms and
 restoration is exact. Measured (min mean ratio of the protect+restore mesh; "left" = non-Delaunay
 faces after restoration):

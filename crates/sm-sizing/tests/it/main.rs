@@ -1,0 +1,11 @@
+//! One integration-test binary for the crate: each former `tests/<name>.rs` is a module here.
+
+#[path = "../common/mod.rs"]
+mod common;
+
+mod curvature;
+mod fields;
+mod optimality;
+mod picker;
+mod preference;
+mod thickness;
