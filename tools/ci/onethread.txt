@@ -22,13 +22,15 @@
 # meaningful only in the default-threads pass 1; here the default pool is 1 and they pass
 # trivially. Their pins (local_bytes, op_level pin decks) stay in this list.
 #
+# Totals (onethread.sh --check): 51 packages, 214 filters, 769 of 4662 runnable tests.
+#
 # Adding a crate or a test with a pinned value: add its line or filter, then run
 #   tools/ci/onethread.sh --check
 
 sm-boolean determinism:: arrange_slab::the_slab_imprint_is_deterministic candidates::counters_and_pairs heal::heal_is_bit_identical heal_check::the_report_is_sorted subdivide::deterministic slab_pins::the_slab_imprints_are_deterministic defeature:: webcut_tools::native_tools_are_deterministic webcut_tools::deterministic cyl_patch::deterministic bvh::tests::build_is_deterministic regularize_op::regularize_is_a_no_op_on_a_regular_body_and_deterministic
 sm-cadio determinism:: attributes::attributes_are_deterministic export::output_is_byte_identical sew::sewing_is_deterministic roundtrip::output_is_reproducible
 sm-cli binary::output_is_identical milestone_w3a:: milestone_w3b:: milestone_w3c_pin:: milestone_w4_pin:: milestone_w4_poly:: milestone_w4_regions:: milestone_w5_transport:: platform_pins:: cli_full::fixed_time_and_author table_is_deterministic milestone::milestone
-sm-core determinism::
+sm-core determinism:: geom::tests::rotation_in_range_bits_unchanged
 sm-csgbrep determinism:: hex::hex_imports_are_bit_identical oracle_mesh::the_exports_are_the_same_with_one_thread tools_wire::the_import_is_deterministic quadric::tests::deterministic align_seams::aligned_pin_is_deterministic pin::
 sm-csgio determinism:: content_hash_golden:: cli:: openmc_cross::fixture_imports_are_identical openmc_hex::import_is_deterministic openmc_reader::overlap_is_rejected_with_the_deck_cells_for_one_and_many_threads
 sm-decomp model::plans_are_bit_identical
@@ -54,8 +56,8 @@ sm-op-api api:: freeze:: hash::tests
 sm-poly acceptance::acc7_determinism agg_op::determinism_one_thread_vs_default dual_wall:: htet_closure:: measure::measures_are_bit_identical mixed:: sweep:: voro::acc7 wall::measures_are_bit_identical star_cyl:: robust::split_cells_are_deterministic agglomerate::s2_is_deterministic_and_builders_agree
 sm-protocol wire::
 sm-quality determinism:: fv::every_fv_column_is_bit_identical convexity::column_hash stats::bit_identical_across fv::perturbed_block
-sm-rt flat_golden:: keys:: hex_graze_mesh:: delta::acc10_determinism delta_world::determinism analytic_world::determinism csg_world::p2_determinism hex_world::hex_traces_are_bit_identical cellindex::index_is_bit_identical world::acc7_world_bundle cache:: plugin::rt_partition semantics::scope6 locate::acc08 bridge_op::seed_defaults_to_zero analytic_world::check_overlaps_is_deterministic_across_threads_and_runs
-sm-rt-api determinism:: freeze:: segments::flights_are_deterministic stub::tests::bundle_hash_is_equal cache::tests
+sm-rt flat_golden:: keys:: hex_graze_mesh:: delta::acc10_determinism delta_world::determinism analytic_world::determinism csg_world::p2_determinism hex_world::hex_traces_are_bit_identical cellindex::index_is_bit_identical world::acc7_world_bundle cache:: plugin::rt_partition semantics::scope6 locate::acc08 bridge_op::seed_defaults_to_zero analytic_world::check_overlaps_is_deterministic_across_threads_and_runs w4_0_3::plain_cell_sets_smrt_bytes_are_unchanged
+sm-rt-api determinism:: freeze:: segments::flights_are_deterministic stub::tests::bundle_hash_is_equal cache::tests world::tests::hex_y_rows
 sm-rt-bench cases:: bench::stub_outputs_are_deterministic smrt::smrt_track_and_flight_hashes
 sm-rt-capi determinism:: bundle::bundle_bytes_equal bundle::bundle_passes handover::determinism
 sm-scheme-api determinism:: freeze:: split_piece::
