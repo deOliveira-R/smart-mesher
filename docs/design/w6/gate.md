@@ -270,3 +270,38 @@ minutes of a PR for the compile. The pull-request cache comes from the base bran
 - `cargo clippy -- <args>` arguments are part of the fingerprint: two clippy runs with different
   `--` arguments recheck the workspace each time.
 - Python for the runner: `python3 -I` only needs the standard library.
+
+## Combined result (W6-0a part 2 combine)
+
+Tree: NEXTEST line `8945a93f` (contains GATE) merged with BLESS-CENSUS `917290f1`, plus one commit
+of cross-task fixes. Local, macOS arm64, 10 cores, `CARGO_PROFILE_{DEV,TEST}_DEBUG=line-tables-only`,
+`CARGO_INCREMENTAL=0`, no cargo-nextest, shellcheck, ruff or mypy installed (ci.sh skips them and says
+so; the default-threads pass ran on `cargo test`). The test-profile build was pre-warmed by
+`onethread.sh --check` (cold, 5m53s) right before `ci.sh`, so the `ci.sh` wall time excludes most of the
+test compile.
+
+| run | rc | wall | tests (passed / failed / ignored) |
+|---|---|---|---|
+| `cargo fmt --all -- --check` | 0 | 3 s | n/a |
+| `tools/ci.sh` as a pull request runs it (filtered one-thread pass) | 0 | 19m42s | 5600 / 0 / 76 (all `test result` lines) |
+| `tools/ci/onethread.sh` alone, warm (217 filters, 772 listed) | 0 | 5m06s | 875 / 0 / 3 |
+| full one-thread pass (`SM_CI_FULL=1` command) alone, warm | 0 | 10m53s | 4663 / 0 / 73 |
+| default features (`SM_CI_DEFAULT_FEATURES=1` command) alone, recompiles | 0 | 14m35s | 4627 / 0 / 73 |
+| `crates/sm-py/ci/py.sh` | 0 | 1m47s | `py.sh: ok` |
+
+Filtered against full one-thread pass, same warm target, run one after the other: 306 s against
+653 s (ratio 0.47; the filtered figure includes its test listing; the pre-review ratio was 0.34 at 750 listed
+tests). The standalone runs exported `W3B_PYTHON` from the wheel `ci.sh` built.
+
+Census (run after the gate, nothing else building in this worktree):
+
+| | before (BLESS-CENSUS worker, pins.md section 3) | combine |
+|---|---|---|
+| tool and base | w5 script, `docs/design/w5/census-base.txt`, 561 keys | trimmed script, `docs/design/w6/census-base.txt` |
+| result | 0 differing of 561 | `census compare: 0 differing of 300 keys`, no row refreshed |
+| wall | 461 s warm release (54 s warm after the trim) | 742 s, release artefacts absent: release build 3m51s, and `cargo test -p sm-cli --test it` rebuilt sm-cli tests in 5m27s (its feature set differs from the workspace all-features build, the item 3 pitfall) |
+
+The old check on the kept keys: the w5 base restricted to the 300 keys of the w6 base is byte-equal to
+the w6 data rows (`cmp`, the snippet in pins.md section 4). `tools/bless.sh all --no-linux`: rc 0,
+every kind `unchanged` (`census-merge: 0 changed row(s)`), `NOT CHECKED: expected: Linux rows
+(--no-linux)`, 926 s, `git status` clean afterwards.
