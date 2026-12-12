@@ -23,7 +23,17 @@ fi
 # two feature sets would leave the other set's tests with the wrong library.
 CAPI_STUBS_TARGET="${CAPI_STUBS_TARGET:-target/capi-stubs}"
 CARGO_TARGET_DIR="$CAPI_STUBS_TARGET" cargo test -p sm-rt-capi --no-default-features --features stubs
-cargo test --workspace --no-fail-fast --exclude sm-py --all-features
+# Default-threads pass. With cargo-nextest (one process per test, binaries in parallel) it is
+# about 37% faster on 10 cores (docs/design/w6/nextest.md); without it, the cargo test line.
+# nextest skips doctests, so those run as their own step. Same test set either way.
+if cargo nextest --version > /dev/null 2>&1; then
+    echo "ci.sh: default-threads pass runs with cargo-nextest ($(cargo nextest --version | head -n 1))"
+    cargo nextest run --workspace --no-fail-fast --exclude sm-py --all-features
+    cargo test --workspace --no-fail-fast --exclude sm-py --all-features --doc
+else
+    echo "ci.sh: default-threads pass runs with cargo test (cargo-nextest not installed)"
+    cargo test --workspace --no-fail-fast --exclude sm-py --all-features
+fi
 # Passing tests have their output captured; rerun with --nocapture so the CI log carries the
 # flat_golden hash tuples (needed to record the bundle hashes of a new platform).
 # Workspace flags, not `-p sm-rt --all-features`: that form unifies features differently and

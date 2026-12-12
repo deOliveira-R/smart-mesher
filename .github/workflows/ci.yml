@@ -18,6 +18,11 @@ jobs:
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
       - run: pip install pyyaml
+      # Prebuilt cargo-nextest (no cargo install on the runner); tools/ci.sh uses it when present.
+      # Version pinned: a new release changes nothing until this line does.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.152
       # SM_CI_FULL=1 on push to main: the full RAYON_NUM_THREADS=1 pass stays as a backstop there
       # (pull requests restore the cache from main and run the filtered one-thread list).
       - run: tools/ci.sh

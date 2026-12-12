@@ -1,0 +1,16 @@
+# cargo-nextest settings (W6-0a NEXTEST). Used by tools/ci.sh for the default-threads test pass
+# only; the one-thread passes, the doctests and the --nocapture hash steps stay on `cargo test`
+# (see docs/design/w6/nextest.md).
+[profile.default]
+# ci.sh also passes --no-fail-fast; this makes a bare `cargo nextest run` the same.
+fail-fast = false
+
+# Tests with a wall-clock budget (Instant + assert on elapsed) run one at a time, so that other
+# test processes (each with a full rayon pool) do not eat their budget. Binaries are matched by
+# the test-target name (tests/perf.rs -> perf).
+[test-groups]
+timing = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'binary(perf) | binary(iia) | binary(polish0) | binary(analytic_bench)'
+test-group = 'timing'
