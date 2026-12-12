@@ -21,7 +21,15 @@ cargo test --workspace --no-fail-fast --exclude sm-py --all-features
 # flat_golden hash tuples (needed to record the bundle hashes of a new platform).
 cargo test -p sm-rt --all-features --test it flat_golden:: -- --nocapture
 cargo test -p sm-py
-RAYON_NUM_THREADS=1 cargo test --workspace --no-fail-fast --exclude sm-py --all-features
+# One-thread pass (CLAUDE.md: 1 thread vs N). Every crate compares 1 thread with N in-process, so
+# the pass runs the filtered list tools/ci/onethread.txt (determinism tests and every test that
+# asserts a pinned hash or golden, in a process whose default pool is 1). SM_CI_FULL=1 repeats the
+# whole suite instead (ci.yml sets it on push to main).
+if [ "${SM_CI_FULL:-0}" = 1 ]; then
+    RAYON_NUM_THREADS=1 cargo test --workspace --no-fail-fast --exclude sm-py --all-features
+else
+    tools/ci/onethread.sh
+fi
 RAYON_NUM_THREADS=1 cargo test -p sm-py
 cargo clippy --workspace --exclude sm-py --all-targets --all-features -- -D warnings
 # C12: library and binary code uses sm_fmath, not platform libm (clippy.toml); tests are exempt.

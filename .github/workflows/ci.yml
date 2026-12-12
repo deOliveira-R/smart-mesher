@@ -18,7 +18,11 @@ jobs:
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
       - run: pip install pyyaml
+      # SM_CI_FULL=1 on push to main: the full RAYON_NUM_THREADS=1 pass stays as a backstop there
+      # (pull requests restore the cache from main and run the filtered one-thread list).
       - run: tools/ci.sh
+        env:
+          SM_CI_FULL: ${{ github.event_name == 'push' && '1' || '0' }}
       # Information only (W5 OR-c), and only on failure (W6-0a GATE-1): the print costs about 15
       # minutes and is needed only to read the Linux values of a pin that moved. A later sub-wave
       # that moves pins reads them from a FAILED gate: the pin tests (crates/sm-cli/tests/it/
