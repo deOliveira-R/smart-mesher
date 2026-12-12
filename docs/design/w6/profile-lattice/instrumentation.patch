@@ -1,0 +1,274 @@
+diff --git a/crates/sm-mesher/src/auto.rs b/crates/sm-mesher/src/auto.rs
+index da9e8016..a650e522 100644
+--- a/crates/sm-mesher/src/auto.rs
++++ b/crates/sm-mesher/src/auto.rs
+@@ -253,13 +253,17 @@ pub(crate) fn scratch_plan(
+     alloc: &SerialAlloc,
+     fixed_budget: Option<usize>,
+ ) -> Result<(Plan, Vec<Attempt>), SchemeError> {
++    let pt0 = std::time::Instant::now();
+     let field = size_field(cfg, intent, model.topo(), targets).map_err(|e| SchemeError::Input(e.to_string()))?;
++    sm_scheme_api::prof::since("AUTO size_field build", pt0);
+     let mut driver = make_driver(cfg, field.as_deref(), faces, targets.len());
+     if let Some(n) = fixed_budget {
+         driver.options.max_replans = n;
+     }
+     let mi = MeshInput::new(model.topo(), model.model(), &WholeFaces, targets);
++    let pt1 = std::time::Instant::now();
+     let (plan, used) = plan_with_blame(&driver, &mi, intent)?;
++    sm_scheme_api::prof::since("AUTO plan (interval solve etc)", pt1);
+     driver.options.max_replans = driver.options.max_replans.saturating_sub(used);
+     if faces {
+         let cells = estimate_face_cells(&plan, model.topo(), targets);
+@@ -269,7 +273,11 @@ pub(crate) fn scratch_plan(
+     }
+     let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
+     let mut alloc = alloc.clone();
+-    let meshed = driver.mesh_from_plan(&mi, intent, plan, &RayonExec, builder, &mut alloc)?;
++    let pt2 = std::time::Instant::now();
++    let meshed = driver.mesh_from_plan(&mi, intent, plan, &RayonExec, builder, &mut alloc);
++    sm_scheme_api::prof::since("AUTO mesh_from_plan wall (generate+commit)", pt2);
++    sm_scheme_api::prof::dump("mesh.auto scratch");
++    let meshed = meshed?;
+     Ok((meshed.plan, meshed.attempts))
+ }
+ 
+diff --git a/crates/sm-mesher/src/mesh_ops.rs b/crates/sm-mesher/src/mesh_ops.rs
+index 6486f390..0329f977 100644
+--- a/crates/sm-mesher/src/mesh_ops.rs
++++ b/crates/sm-mesher/src/mesh_ops.rs
+@@ -418,12 +418,16 @@ impl TypedOp for MeshRun {
+             }
+         }
+ 
++        let pt0 = std::time::Instant::now();
+         let field = size_field(&cfg, &intent, model.topo(), &targets)?;
++        sm_scheme_api::prof::since("RUN size_field build", pt0);
+         let driver = make_driver(&cfg, field.as_deref(), faces, targets.len());
+         let input = MeshInput::new(model.topo(), model.model(), &WholeFaces, &targets);
+         // Plan once; the driver enforces the cell budget on this plan and every re-plan
+         // (volumes), or we do for the first plan (faces).
++        let pt1 = std::time::Instant::now();
+         let plan = driver.plan(&input, &intent).map_err(failed)?;
++        sm_scheme_api::prof::since("RUN plan (interval solve etc)", pt1);
+         if faces {
+             let cells = estimate_face_cells(&plan, model.topo(), &targets);
+             if cells > cfg.max_cells() as f64 {
+@@ -438,7 +442,11 @@ impl TypedOp for MeshRun {
+         let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
+         // Work on a copy of the allocator; the layer only advances on success.
+         let mut alloc = alloc0.clone();
+-        let mut out = driver.mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc).map_err(failed)?;
++        let pt2 = std::time::Instant::now();
++        let out = driver.mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc).map_err(failed);
++        sm_scheme_api::prof::since("RUN mesh_from_plan wall (generate+commit)", pt2);
++        sm_scheme_api::prof::dump("mesh.run");
++        let mut out = out?;
+         if let Some(c) = &self.conform {
+             let (o, a, residual, report) =
+                 conform_loop(&cfg, model.topo(), &input, &intent, &targets, field.as_deref(), c, out, alloc, &alloc0)?;
+diff --git a/crates/sm-scheme-api/src/driver.rs b/crates/sm-scheme-api/src/driver.rs
+index 7977053f..2ac629c7 100644
+--- a/crates/sm-scheme-api/src/driver.rs
++++ b/crates/sm-scheme-api/src/driver.rs
+@@ -197,6 +197,8 @@ impl<'r> Driver<'r> {
+         }
+         let ctx = CheckCtx::new(plan, input);
+         for wave in &plan.waves {
++            let wt0 = std::time::Instant::now();
++            let wdim = wave.iter().find_map(|j| if let Job::Generate(t) = j { Some(format!("{:?}", t.dim())) } else { None }).unwrap_or_default();
+             let slots: Vec<Mutex<Option<Result<JobOut>>>> = wave.iter().map(|_| Mutex::new(None)).collect();
+             {
+                 let ps_ref = &ps;
+@@ -205,6 +207,7 @@ impl<'r> Driver<'r> {
+                     *slots[i].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(r);
+                 });
+             }
++            crate::prof::add(&format!("WAVE wall {wdim} jobs"), wt0.elapsed().as_nanos() as u64, wave.len() as u64);
+             // Merge in job order. The first error in job order is the one reported.
+             let mut replaced: Vec<Patch> = Vec::new();
+             for (job, slot) in wave.iter().zip(slots) {
+@@ -254,8 +257,10 @@ impl<'r> Driver<'r> {
+             Job::Generate(t) => {
+                 let tp = plan.target(t).ok_or_else(|| SchemeError::Input(format!("{t:?} is not in the plan")))?;
+                 if let Selection::Copy { .. } = tp.selection {
++                    let t0 = std::time::Instant::now();
+                     let (class, m) = plan.copy_of(t).ok_or_else(|| SchemeError::Input(format!("{t:?}: copy without a class")))?;
+                     let p = copy::copy_patch(input.topo, ps, class.root, t, &m.from_root, &m.vertex_map, &|e| plan.intervals(e))?;
++                    crate::prof::since(&format!("gen {:?} COPY", t.dim()), t0);
+                     return Ok(JobOut::Patch(Box::new(p)));
+                 }
+                 let s = self
+@@ -263,7 +268,10 @@ impl<'r> Driver<'r> {
+                     .get(t.dim(), tp.scheme.as_str())
+                     .ok_or_else(|| SchemeError::UnknownScheme { name: tp.scheme.clone(), target: t })?;
+                 let cx = GenCtx { input, plan, patches: ps, size };
+-                Ok(JobOut::Patch(Box::new(s.generate(&cx, t, &tp.params)?)))
++                let t0 = std::time::Instant::now();
++                let r = s.generate(&cx, t, &tp.params);
++                crate::prof::since(&format!("gen {:?} {}", t.dim(), tp.scheme.as_str()), t0);
++                Ok(JobOut::Patch(Box::new(r?)))
+             }
+             Job::Transform(id) => {
+                 let tp = plan
+diff --git a/crates/sm-scheme-api/src/geom.rs b/crates/sm-scheme-api/src/geom.rs
+index 4e6406e7..1af8a81d 100644
+--- a/crates/sm-scheme-api/src/geom.rs
++++ b/crates/sm-scheme-api/src/geom.rs
+@@ -71,7 +71,11 @@ pub fn edge_size_goal(t: &dyn TopologyView, e: EntityId, f: &dyn crate::sizing::
+     if !(lo.is_finite() && hi.is_finite() && hi > lo) {
+         return Err(SchemeError::Input(format!("edge {e}: unbounded or empty curve range")));
+     }
++    let gtol = crate::prof::goal_tol();
++    crate::prof::EGC.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+     let estimate = |panels: u32| -> Result<f64> {
++        crate::prof::EGQ.fetch_add(5 * u64::from(panels), std::sync::atomic::Ordering::Relaxed);
++        crate::prof::EGP.fetch_add(u64::from(panels), std::sync::atomic::Ordering::Relaxed);
+         let w = (hi - lo) / f64::from(panels);
+         let mut sum = 0.0;
+         for k in 0..panels {
+@@ -93,7 +97,7 @@ pub fn edge_size_goal(t: &dyn TopologyView, e: EntityId, f: &dyn crate::sizing::
+     while panels < (1 << 14) {
+         panels *= 2;
+         let next = estimate(panels)?;
+-        if (next - prev).abs() <= 1e-10 * next.abs() {
++        if (next - prev).abs() <= gtol * next.abs() {
+             return Ok(next);
+         }
+         prev = next;
+diff --git a/crates/sm-scheme-api/src/lib.rs b/crates/sm-scheme-api/src/lib.rs
+index 8a25f8b5..23fb1916 100644
+--- a/crates/sm-scheme-api/src/lib.rs
++++ b/crates/sm-scheme-api/src/lib.rs
+@@ -35,6 +35,7 @@ pub mod geom;
+ pub mod intent;
+ pub mod patch;
+ pub mod plan;
++pub mod prof;
+ mod planner;
+ pub mod problem;
+ mod schedule;
+diff --git a/crates/sm-sizing/src/curvature.rs b/crates/sm-sizing/src/curvature.rs
+index de045b59..cbe12bcf 100644
+--- a/crates/sm-sizing/src/curvature.rs
++++ b/crates/sm-sizing/src/curvature.rs
+@@ -132,6 +132,17 @@ struct Capped {
+ 
+ impl SizeField for Capped {
+     fn size(&self, p: Point3) -> f64 {
++        if sm_scheme_api::prof::bound_mode() {
++            let g = self.graded.size(p);
++            let l = self.local.size_bounded(p, g).min(g);
++            if sm_scheme_api::prof::verify_mode() {
++                let l2 = self.local.size(p).min(g);
++                if l.to_bits() != l2.to_bits() {
++                    sm_scheme_api::prof::MISMATCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                }
++            }
++            return l;
++        }
+         self.local.size(p).min(self.graded.size(p))
+     }
+ }
+@@ -197,12 +208,14 @@ pub(crate) fn curvature_field(view: &dyn TopologyView, targets: &[EntityId], p:
+             feats.push(ft);
+         }
+     }
++    sm_scheme_api::prof::add(&format!("SIZING curvature features (edges {} faces-> feats)", feats.len()), 0, feats.len() as u64);
+     Ok(match grade {
+         Some(g) => {
+             let mut samples = Vec::new();
+             for f in &feats {
+                 samples.extend_from_slice(&f.samples);
+             }
++            sm_scheme_api::prof::add("SIZING graded samples", 0, samples.len() as u64);
+             Box::new(Capped { local: Local { feats, h_max, o, grade: g }, graded: Graded::new(&samples, g, h_max) })
+         }
+         None => Box::new(Local { feats, h_max, o, grade: 0.0 }),
+@@ -361,6 +374,9 @@ struct Feature {
+     eps: f64,
+     lo: [f64; 3],
+     hi: [f64; 3],
++    clo: [f64; 3],
++    chi: [f64; 3],
++    hmin: f64,
+     samples: Vec<(Point3, f64)>,
+ }
+ 
+@@ -384,12 +400,13 @@ fn finish(kind: Kind, eps: f64, o: Opts, samples: Vec<(Point3, f64)>) -> Option<
+         Some(g) if g > 0.0 => eps.max((o.h_max - hmin) / g),
+         Some(_) => f64::INFINITY,
+     };
++    let (clo, chi) = (lo, hi);
+     let pad = if eps.is_finite() { 0.05 * diag + eps } else { f64::INFINITY };
+     for k in 0..3 {
+         lo[k] -= pad;
+         hi[k] += pad;
+     }
+-    Some(Feature { kind, eps, lo, hi, samples })
++    Some(Feature { kind, eps, lo, hi, clo, chi, hmin, samples })
+ }
+ 
+ fn curve_k(c: &dyn ParametricCurve, t: f64) -> (Point3, f64) {
+@@ -535,14 +552,52 @@ impl Local {
+     }
+ }
+ 
++impl Local {
++    /// TEMPORARY prototype: the same minimum, skipping features whose lower bound cannot beat `best`.
++    fn size_bounded(&self, p: Point3, best: f64) -> f64 {
++        use std::sync::atomic::Ordering::Relaxed;
++        let mut h = best.min(self.h_max);
++        let (mut ev, mut hit) = (0u64, 0u64);
++        for f in &self.feats {
++            let dx = (f.clo[0] - p.x).max(p.x - f.chi[0]).max(0.0);
++            let dy = (f.clo[1] - p.y).max(p.y - f.chi[1]).max(0.0);
++            let dz = (f.clo[2] - p.z).max(p.z - f.chi[2]).max(0.0);
++            let d = (dx * dx + dy * dy + dz * dz).sqrt();
++            if f.hmin + self.grade * d >= h {
++                continue;
++            }
++            ev += 1;
++            if let Some(x) = self.at(f, p) {
++                hit += 1;
++                h = h.min(x);
++            }
++        }
++        sm_scheme_api::prof::tick(sm_scheme_api::prof::PQ.fetch_add(1, Relaxed) + 1);
++        sm_scheme_api::prof::PF.fetch_add(self.feats.len() as u64, Relaxed);
++        sm_scheme_api::prof::PBB.fetch_add(ev, Relaxed);
++        sm_scheme_api::prof::PHIT.fetch_add(hit, Relaxed);
++        h
++    }
++}
++
+ impl SizeField for Local {
+     fn size(&self, p: Point3) -> f64 {
++        use std::sync::atomic::Ordering::Relaxed;
+         let mut h = self.h_max;
++        let (mut bb, mut hit) = (0u64, 0u64);
+         for f in &self.feats {
++            if !(p.x < f.lo[0] || p.x > f.hi[0] || p.y < f.lo[1] || p.y > f.hi[1] || p.z < f.lo[2] || p.z > f.hi[2]) {
++                bb += 1;
++            }
+             if let Some(x) = self.at(f, p) {
++                hit += 1;
+                 h = h.min(x);
+             }
+         }
++        sm_scheme_api::prof::tick(sm_scheme_api::prof::PQ.fetch_add(1, Relaxed) + 1);
++        sm_scheme_api::prof::PF.fetch_add(self.feats.len() as u64, Relaxed);
++        sm_scheme_api::prof::PBB.fetch_add(bb, Relaxed);
++        sm_scheme_api::prof::PHIT.fetch_add(hit, Relaxed);
+         h
+     }
+ }
+diff --git a/crates/sm-sizing/src/lib.rs b/crates/sm-sizing/src/lib.rs
+index 54ef13ba..55a5c0a4 100644
+--- a/crates/sm-sizing/src/lib.rs
++++ b/crates/sm-sizing/src/lib.rs
+@@ -20,3 +20,4 @@ pub use grade::Graded;
+ pub use iia::{IiaSolver, compare_deviation_sums, deviation_key, first_violation};
+ pub use picker::{AnglePicker, classify_angle};
+ pub use thickness::face_width;
++

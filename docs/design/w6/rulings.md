@@ -28,3 +28,18 @@ copy count (instancing) from size-field cost.
 
 Not in W6-0 (decisions for W6 proper): wiring instancing, moving implementations out of the frozen
 contract crates, the tolerance policy.
+
+## F2 (orchestrator, 2026-12-12): W6-0a part 1 merged (PR #30, main `e17a03ed`)
+
+- One `it` test binary per crate is the convention (`docs/design/w6/testbin.md`). CI: gate 1h33m to
+  1h13m, test compile 29m37s to 15m22s, test executables 5110 MiB to 1016 MiB. No pin, golden or
+  census row moved; no `crates/*/src` change.
+- **Accepted:** `rayon` as a dev-dependency of `sm-layer-api` (a frozen contract crate) and of
+  `sm-model`, added by the determinism audit for their `determinism_threads` tests. It is test-only,
+  no public item changed, and the orchestrator owns `*-api`. Neither crate reaches rayon through a
+  normal dependency today, so the tests guard against a future one; they are cheap and stay.
+- **Constraint for the filtered one-thread pass (F1 item 2):** `sm-modify`'s determinism test
+  compares a pool of 1 with the default pool, so it must also run in the default-threads pass; and
+  the filtered pass keeps every test that asserts a pinned hash.
+- **Not folded into W6-0:** the profile's fix (C), loosening the 1e-10 interval-goal tolerance. It
+  changes output, so it goes to the user with `profile-lattice.md` for the W6 theme decision.

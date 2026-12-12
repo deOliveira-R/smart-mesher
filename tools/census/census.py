@@ -4,6 +4,9 @@
 Every command prints `group|key|os-arch-or-any|value` rows on stdout; `finish` sorts and writes
 the file, `compare` diffs two files. Values come from running code (the CLI, tests, the probe) or
 from sha256 of committed files, never from test source.
+
+Rows a gate test already asserts, or that repeat another row, are not emitted (W6-0a part 2, TRIM;
+the list with the test names is docs/design/w6/pins.md section 4).
 """
 
 import glob
@@ -11,13 +14,11 @@ import hashlib
 import json
 import os
 import platform
-import re
 import subprocess
 import sys
 import tempfile
 
 PIN = ["--author", "it", "--fixed-time", "2026-10-24T00:00:00Z"]
-LINUX = "linux-x86_64"
 
 
 def osarch():
@@ -46,44 +47,6 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def read_rows(path):
-    """`script|key|value` lines of a hashes.sh output as a dict."""
-    out = {}
-    with open(path, encoding="utf-8") as f:
-        for ln in f:
-            ln = ln.rstrip("\n")
-            if ln:
-                s, k, v = ln.split("|", 2)
-                out[(s, k)] = v
-    return out
-
-
-def cmd_platform(expected, hashes):
-    """The untagged data lines of expected.txt recomputed, plus the sha256 of expected.txt itself."""
-    got = read_rows(hashes)
-    n = 0
-    with open(expected, encoding="utf-8") as f:
-        for ln in f:
-            ln = ln.rstrip("\n")
-            # `[os-arch] ...` lines are another platform's values for keys already listed untagged
-            if not ln or ln.startswith("#") or ln.startswith("["):
-                continue
-            s, k, _ = ln.split("|", 2)
-            row(
-                "platform",
-                f"{s}.{k}",
-                "any",
-                got.get((s, k), "missing: not produced by hashes.sh"),
-            )
-            n += 1
-    row("platform", "expected.txt.sha256", "any", sha256_file(expected))
-    print(f"platform rows: {n} + 1", file=sys.stderr)
-    # SUBMAP_GRADED: topology, geometry and state hash of the fixture, as the test asserts them.
-    for k in ("print.topology_hash", "print.geometry_hash", "print.cells", "state"):
-        row("submap_graded", k, "any", got.get(("w3b_submap_graded", k), "missing"))
-    row("w3c_pin", "pin.hexes", "any", got.get(("w3c_pin", "print.cells"), "missing"))
-
-
 def run(args, cwd, check=True):
     """Run a command, capture text."""
     r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=False)
@@ -94,8 +57,20 @@ def run(args, cwd, check=True):
     return r
 
 
+# w3c_pin rows kept: the h_* hashes, cell and warning counts are asserted by milestone_w3c_pin.
+W3C_KEEP = {
+    "enclosed.state",
+    "enclosed.print.head",
+    "enclosed.print.mesh_volume",
+    "leftout.state",
+    "leftout.print.mesh",
+    "warped.state",
+    "warped.print.mesh",
+}
+
+
 def cmd_w3c(smesh, root):
-    """Enclosed pin (733 tets, mesh.auto_tet warnings) and the other W3c fixture scripts."""
+    """Enclosed pin (mesh.auto_tet warnings) and the other W3c fixture scripts."""
     collect = os.path.join(root, "tools", "platform", "collect.py")
     with tempfile.TemporaryDirectory(prefix="census-w3c-") as tmp:
         for name, script in (
@@ -120,7 +95,7 @@ def cmd_w3c(smesh, root):
                 _, k, v = ln.split("|", 2)
                 if k.startswith("error."):
                     sys.exit(f"census: {name}: step failed: {k} {v}")
-                if k.startswith("print.") or k == "state":
+                if (k.startswith("print.") or k == "state") and f"{name}.{k}" in W3C_KEEP:
                     row(
                         "w3c_pin",
                         f"{name}.{k}",
@@ -148,7 +123,6 @@ def cmd_w3c(smesh, root):
             for d in e.get("delta", {}).get("diagnostics", [])
             if d.get("code") == "mesh.auto_tet"
         ]
-        row("w3c_pin", "enclosed.mesh.auto_tet_warnings", "any", len(diags))
         row(
             "w3c_pin",
             "enclosed.mesh.auto_tet_entities",
@@ -209,10 +183,22 @@ def p0_cases():
     return cases
 
 
+# p0_rows kept: the row 4 mesh hashes (p0_rows.rs asserts only that the plain run equals them) and
+# the vertex and volume rows of row 6c; every other count is asserted by assert_grid.
+P0_KEEP = {
+    "row4.topology_hash",
+    "row4.geometry_hash",
+    "row6c.vertices",
+    "row6c.volume",
+}
+
+
 def cmd_p0(smesh):
-    """Cell, vertex and volume counts (and the row 4 mesh hashes) of the P0 rows, measured."""
+    """The kept P0 row values, measured."""
     with tempfile.TemporaryDirectory(prefix="census-p0-") as tmp:
         for name, text in p0_cases().items():
+            if not any(k.startswith(name + ".") for k in P0_KEEP):
+                continue
             path = os.path.join(tmp, f"{name}.smesh")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
@@ -225,34 +211,21 @@ def cmd_p0(smesh):
             if len(infos) != 1:
                 sys.exit(f"census: p0 {name}: {len(infos)} mesh.info results")
             i = infos[0]
-            row("p0_rows", f"{name}.cells", "any", i["cells"])
-            row("p0_rows", f"{name}.vertices", "any", i["vertices"])
-            row("p0_rows", f"{name}.hexes", "any", i["cell_shapes"].get("Hex", 0))
-            row("p0_rows", f"{name}.volume", "any", f"{i['volume']:.9g}")
-            if name.startswith("row4"):
-                row("p0_rows", f"{name}.topology_hash", "any", i["topology_hash"])
-                row("p0_rows", f"{name}.geometry_hash", osarch(), i["geometry_hash"])
-
-
-FLAT = re.compile(
-    r"(\w+): \(structure hash, bundle hash\) = \((0x[0-9a-f]+), (0x[0-9a-f]+)\)"
-)
-
-
-def cmd_flat(log):
-    """flat_golden tuples of this machine from a `--nocapture` run."""
-    seen = {}
-    with open(log, encoding="utf-8") as f:
-        for m in FLAT.finditer(f.read()):
-            seen.setdefault(m.group(1), (m.group(2), m.group(3)))
-    if not seen:
-        sys.exit("census: no flat_golden tuples in the test output")
-    for n, (s, b) in seen.items():
-        row("flat_golden", n, osarch(), f"structure={s} bundle={b}")
+            vals = {
+                "vertices": ("any", i["vertices"]),
+                "volume": ("any", f"{i['volume']:.9g}"),
+            }
+            if name == "row4":
+                vals["topology_hash"] = ("any", i["topology_hash"])
+                vals["geometry_hash"] = (osarch(), i["geometry_hash"])
+            for k, (plat, v) in vals.items():
+                if f"{name}.{k}" in P0_KEEP:
+                    row("p0_rows", f"{name}.{k}", plat, v)
 
 
 def cmd_rtbench(*files):
-    """Lines of `smrt-bench gen --print` as `<sha>  <name>[@os-arch]`."""
+    """Lines of `smrt-bench gen --scale full --print` as `<sha>  <name>[@os-arch]` (tiny and reduced
+    are asserted by sm-rt-bench `recorded_hashes_match_twice_and_across_thread_counts`)."""
     for p in files:
         with open(p, encoding="utf-8") as f:
             for ln in f:
@@ -334,119 +307,6 @@ def cmd_files(root, emit):
         row("golden-reviewed", rel, "any", sha256_file(os.path.join(root, rel)))
 
 
-TESTS = [
-    "identity_hashes_match_expected_on_every_platform",
-    "milestone_w3c_pin",
-    "each_format_is_byte_identical_in_process_cli_and_mcp",
-    "acc7_determinism",
-    "flat_inputs_keep_their_w3a_hashes",
-]
-
-
-def gh_json(args):
-    """JSON of a gh call, or None."""
-    r = subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
-    if r.returncode != 0:
-        return None
-    return json.loads(r.stdout)
-
-
-def cmd_linux(tmp, run_id):
-    """Linux rows from the log of the last green CI run on main (header line first on stderr-free stdout as `#`)."""
-    if not run_id:
-        runs = gh_json(
-            [
-                "run",
-                "list",
-                "--branch",
-                "main",
-                "--workflow",
-                "ci",
-                "--status",
-                "success",
-                "--limit",
-                "1",
-                "--json",
-                "databaseId,headSha",
-            ]
-        )
-        if not runs:
-            print("# ci-run: none (gh run list failed or found no green run)")
-            row("flat_golden", "all", LINUX, "missing: no green CI run found with gh")
-            row(
-                "platform_linux",
-                "expected.txt",
-                LINUX,
-                "missing: no green CI run found with gh",
-            )
-            return
-        run_id, head = str(runs[0]["databaseId"]), runs[0]["headSha"]
-    else:
-        info = gh_json(["run", "view", run_id, "--json", "headSha,conclusion"]) or {}
-        head = info.get("headSha", "unknown")
-    print(f"# ci-run: {run_id} (success, main, headSha {head})")
-    log = os.path.join(tmp, "ci.log")
-    with open(log, "w", encoding="utf-8") as f:
-        r = subprocess.run(
-            ["gh", "run", "view", run_id, "--log"],
-            stdout=f,
-            stderr=subprocess.PIPE,
-            text=True,
-            check=False,
-        )
-    if r.returncode != 0:
-        row(
-            "flat_golden",
-            "all",
-            LINUX,
-            f"missing: gh run view --log failed: {r.stderr.strip()[:120]}",
-        )
-        row("platform_linux", "expected.txt", LINUX, "missing: log unavailable")
-        return
-    seen = {}
-    status = {}
-    with open(log, encoding="utf-8", errors="replace") as f:
-        for ln in f:
-            m = FLAT.search(ln)
-            if m:
-                seen.setdefault(m.group(1), (m.group(2), m.group(3)))
-            m = re.search(r"\btest (?:\w+::)*(\w+) \.\.\. (\w+)", ln)
-            if m and m.group(1) in TESTS:
-                status.setdefault(m.group(1), set()).add(m.group(2))
-    for n in ("hex_block6", "nonconvex_poly", "mixed_transition", "nested_facets"):
-        s = seen.get(n)
-        row(
-            "flat_golden",
-            n,
-            LINUX,
-            f"structure={s[0]} bundle={s[1]}"
-            if s
-            else "missing: the log has no tuple for this case",
-        )
-    for t in TESTS:
-        st = status.get(t)
-        row(
-            "platform_linux",
-            f"test.{t}",
-            LINUX,
-            "ok"
-            if st == {"ok"}
-            else f"missing: log states {sorted(st) if st else 'no result line'}",
-        )
-    row(
-        "platform_linux",
-        "expected.txt",
-        LINUX,
-        "missing: the log prints only the pass line of the test, not the 62 values",
-    )
-    row(
-        "rtbench_linux",
-        "expected_sha256.txt",
-        LINUX,
-        "missing: the file has no Linux lines and the log does not print them",
-    )
-
-
 def cmd_finish(out_rows, header):
     """Sort rows and print the header and rows."""
     with open(header, encoding="utf-8") as f:
@@ -501,22 +361,16 @@ def cmd_compare(base, now, skip_linux):
 def main():
     """Dispatch."""
     c, a = sys.argv[1], sys.argv[2:]
-    if c == "platform":
-        cmd_platform(*a)
-    elif c == "w3c":
+    if c == "w3c":
         cmd_w3c(*a)
     elif c == "p0":
         cmd_p0(*a)
-    elif c == "flat":
-        cmd_flat(*a)
     elif c == "rtbench":
         cmd_rtbench(*a)
     elif c == "export":
         cmd_export(*a)
     elif c == "files":
         cmd_files(*a)
-    elif c == "linux":
-        cmd_linux(*a)
     elif c == "finish":
         cmd_finish(*a)
     elif c == "compare":

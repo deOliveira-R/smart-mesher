@@ -1,0 +1,80 @@
+# Filtered RAYON_NUM_THREADS=1 pass (W6-0a GATE item 2; F1 item 2, F2). Run by tools/ci/onethread.sh,
+# which tools/ci.sh calls instead of the full second pass unless SM_CI_FULL=1 (ci.yml sets it on
+# push to main, so main keeps the full backstop; pull requests run this list).
+#
+# Format: `package filter filter ...`, one line per workspace crate with runnable tests. A filter
+# is a libtest substring of `module::test` (the `it` binary prefixes the file name). The runner
+# FAILS when a filter matches no runnable (non-ignored) test of its package, when a package with
+# tests has no line, or when a line names an unknown package. All filters are passed to ONE cargo
+# invocation (same feature set as pass 1), so a filter that also matches in another package runs
+# there too; that only adds tests.
+#
+# What belongs here (docs/design/w6/gate.md has the per-crate reasoning):
+#   (a) every determinism test of the audit tables in docs/design/w6/testbin.md, plus the irregular
+#       names (a11_determinism, iia, cellindex, ...). These compare 1 thread with N in-process;
+#       they run here again in a process whose DEFAULT pool is 1.
+#   (b) every test that asserts a pinned hash, golden file or expected value: sm-cli milestones and
+#       platform_pins, sm-rt flat_golden and keys, sm-rt-bench cases, the *-api freeze tests,
+#       golden directories (sm-protocol, sm-diag, sm-csgio, sm-lang, sm-mcp, sm-testkit), format
+#       writers of sm-meshio and sm-exodus, include_str! of pin or fixture files.
+# sm-modify: its determinism tests (op_htet, op_local, op_level `the_op_is_deterministic_...`,
+# htet `a10_...`, uniform `a7_...`) compare a pool of 1 with the DEFAULT pool, so they are
+# meaningful only in the default-threads pass 1; here the default pool is 1 and they pass
+# trivially. Their pins (local_bytes, op_level pin decks) stay in this list.
+#
+# Totals (onethread.sh --check): 51 packages, 217 filters, 772 of 4662 runnable tests.
+#
+# Adding a crate or a test with a pinned value: add its line or filter, then run
+#   tools/ci/onethread.sh --check
+
+sm-boolean determinism:: arrange_slab::the_slab_imprint_is_deterministic candidates::counters_and_pairs heal::heal_is_bit_identical heal_check::the_report_is_sorted subdivide::deterministic slab_pins::the_slab_imprints_are_deterministic defeature:: webcut_tools::native_tools_are_deterministic webcut_tools::deterministic cyl_patch::deterministic bvh::tests::build_is_deterministic regularize_op::regularize_is_a_no_op_on_a_regular_body_and_deterministic
+sm-cadio determinism:: attributes::attributes_are_deterministic export::output_is_byte_identical sew::sewing_is_deterministic roundtrip::output_is_reproducible
+sm-cli binary::output_is_identical milestone_w3a:: milestone_w3b:: milestone_w3c_pin:: milestone_w4_pin:: milestone_w4_poly:: milestone_w4_regions:: milestone_w5_transport:: platform_pins:: cli_full::fixed_time_and_author table_is_deterministic milestone::milestone
+sm-core determinism:: geom::tests::rotation_in_range_bits_unchanged
+sm-csgbrep determinism:: hex::hex_imports_are_bit_identical oracle_mesh::the_exports_are_the_same_with_one_thread tools_wire::the_import_is_deterministic quadric::tests::deterministic align_seams::aligned_pin_is_deterministic pin::
+sm-csgio determinism:: content_hash_golden:: cli:: openmc_cross::fixture_imports_are_identical openmc_hex::import_is_deterministic openmc_reader::overlap_is_rejected_with_the_deck_cells_for_one_and_many_threads
+sm-decomp model::plans_are_bit_identical
+sm-diag determinism:: golden:: volume:: scheme_notes::findings_are_deterministic
+sm-engine determinism:: timeline::checkout_and_fork_replay_bit_identical_states timeline::cold_derived_cache_reproduces_hashes
+sm-exodus exodus_write::
+sm-fem determinism:: acceptance::export_is_byte_identical acceptance::element_check_reports_the_same_first_cell formats::bundle_and_exodus_bytes_are_identical formats::split_warped_faces_output_is_deterministic levelmap_smsh::export_is_deterministic select_export::openfoam_refuses_select_and_the_selection_is_deterministic
+sm-fmath fmath::
+sm-geom determinism:: ssi_march::deterministic_output
+sm-geom-api determinism:: freeze:: fmath::tests store::tests::deterministic_handles
+sm-lang determinism:: parse_golden:: run_golden:: script_print:: script_record:: w2:: complete::completion_is_total_and_deterministic
+sm-layer-api sketches::determinism_threads sketches::state_hash_is_deterministic levelmap::determinism_two_runs_equal
+sm-math determinism:: sum::parallel_sum_is_bit_identical deterministic_across_threads
+sm-mcp mcp::determinism_same_bytes mcp::golden_session_transcript standard::
+sm-mesh determinism:: contract_determinism:: contract_freeze:: contract_w0f:: contract_validate_hash:: contract_surface::surface_meshes_are_deterministic
+sm-mesh-api determinism:: freeze:: w0f:: validate_hash:: surface::surface_meshes_are_deterministic
+sm-mesher auto::a9_mesh_auto_is_deterministic composite_e2e::composite_top_meshes_like_plain_brick_and_is_thread_independent ops::state_and_mesh_are_bit_identical_across_threads polyhedron::one_step_is_deterministic seam_volfit::same_input_same_state_hash strategies::volume_by_owner_is_bit_identical surface::surface_runs_and_reports_are_bit_identical conform::protection_is_deterministic volfit::same_input_same_state_hash_and_node_bits voltet::same_input_same_state_hash_and_node_bits
+sm-meshio determinism:: abaqus::bytes_are_identical cgns:: dagmc::bytes_are_identical fluent:: gmsh::bytes_are_identical smsh:: smsh11:: vtu::vtu_is_deterministic foam:: foam_2d::the_2d_export_is_deterministic foam_warp::split_output_is_bit_identical select::selection_is_deterministic h5::tests::round_trip_and_determinism foam_split::tet_blocks_leave_no_small_determinant_and_export_deterministically
+sm-model replay:: w3b_replay:: vtopo::virtual_ops_are_deterministic vtopo::an_overlay_state_hash_is_pinned region::tagging_is_deterministic
+sm-model-api determinism:: freeze::
+sm-modify local_bytes:: op_level:: permuted_deck:: local_io::
+sm-op-api api:: freeze:: hash::tests
+sm-poly acceptance::acc7_determinism agg_op::determinism_one_thread_vs_default dual_wall:: htet_closure:: measure::measures_are_bit_identical mixed:: sweep:: voro::acc7 wall::measures_are_bit_identical star_cyl:: robust::split_cells_are_deterministic agglomerate::s2_is_deterministic_and_builders_agree
+sm-protocol wire::
+sm-quality determinism:: fv::every_fv_column_is_bit_identical convexity::column_hash stats::bit_identical_across stats::histogram_matches_a_naive_count fv::perturbed_block
+sm-rt flat_golden:: keys:: hex_graze_mesh:: delta::acc10_determinism delta_world::determinism analytic_world::determinism csg_world::p2_determinism hex_world::hex_traces_are_bit_identical cellindex::index_is_bit_identical world::acc7_world_bundle cache:: plugin::rt_partition semantics::scope6 locate::acc08 bridge_op::seed_defaults_to_zero analytic_world::check_overlaps_is_deterministic_across_threads_and_runs w4_0_3::plain_cell_sets_smrt_bytes_are_unchanged
+sm-rt-api determinism:: freeze:: segments::flights_are_deterministic stub::tests::bundle_hash_is_equal cache::tests world::tests::hex_y_rows
+sm-rt-bench cases:: bench::stub_outputs_are_deterministic smrt::smrt_track_and_flight_hashes
+sm-rt-capi determinism:: bundle::bundle_bytes_equal bundle::bundle_passes handover::determinism
+sm-scheme-api determinism:: freeze:: split_piece::
+sm-scheme-curve driver::driver_output_is_bit_identical engine::node_params_are_bit_identical
+sm-scheme-map map::output_is_bit_identical
+sm-scheme-mapvol volmap::determinism_over_threads volmap::sequential_and_scoped volmap::big_block
+sm-scheme-ogrid acceptance::acc8_ adapter::pin_and_lattice_hashes ortho::orth_is_deterministic
+sm-scheme-pave determinism:: driver::acceptance_10 no_perfect_matching::the_fallback_is_bit_identical
+sm-scheme-submap submap::case11 submap::periodic_cylinder
+sm-scheme-sweep determinism:: mswp::set_sweep_is_deterministic
+sm-scheme-tet a11_determinism:: int7:: near_flat:: non_manifold_fixture:: pyramid::deterministic_across a15_recovery_robust::relief_hard_case_is_deterministic a16_restore::restoration_is_deterministic a17_protect::protection_is_deterministic
+sm-scheme-tri determinism:: pole_apex::pole_and_apex_meshes_are_deterministic seam_band::the_seam_band_mesh_is_identical
+sm-server determinism:: auto_select::b8 auto_select::pin_runs auto_select::b6 export_select::selection_is_deterministic export_wire:: regions_split:: script_record::recording_is_deterministic dagmc_model::model_source model_export::tests::written transport::replies_are_deterministic
+sm-sizing curvature::bit_identical_across_runs exhausted_path_is_identical identical_across_threads_runs picker::picker_is_deterministic thickness::thickness_is_deterministic
+sm-smooth determinism:: set_select::set_selection_is_deterministic_across_threads
+sm-tess geometry::output_is_identical match_volume::deterministic query::query_bytes_are_identical geometry::over_budget_error
+sm-testkit determinism:: validate_golden:: w3_geom:: topo_conformance w3_fixtures::surface_fixtures_are_deterministic w3_fixtures::lattice_construction
+sm-topo determinism:: differential::building_is_deterministic differential::overlay_over_both_hosts
+sm-topo-api determinism:: fixtures_w3::the_fixtures_are_deterministic overlay_v3::building_twice
+sm-view view::acc8_determinism_bytes fixtures::

@@ -18,12 +18,47 @@ jobs:
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
       - run: pip install pyyaml
+      # Prebuilt cargo-nextest (no cargo install on the runner); tools/ci.sh uses it when present.
+      # Version pinned: a new release changes nothing until this line does.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.152
+      # SM_CI_FULL=1 on push to main: the full RAYON_NUM_THREADS=1 pass stays as a backstop there
+      # (pull requests restore the cache from main and run the filtered one-thread list).
       - run: tools/ci.sh
-      # Information only (W5 OR-c): runs even when the gate above failed, so a Linux row that
-      # moved is visible by value. ci_print.sh always exits 0 and cannot change the job result.
-      - name: Platform hashes (information only, W5 OR-c)
-        if: ${{ !cancelled() }}
+        env:
+          SM_CI_FULL: ${{ github.event_name == 'push' && '1' || '0' }}
+      # Information only (W5 OR-c), and only on failure (W6-0a GATE-1): the print costs about 15
+      # minutes and is needed only to read the Linux values of a pin that moved. A later sub-wave
+      # that moves pins reads them from a FAILED gate: the pin tests (crates/sm-cli/tests/it/
+      # platform_pins.rs, flat_golden, the milestone pins) fail on the old expected.txt, this step
+      # then runs and prints the recomputed lines and their diff against expected.txt. On a green
+      # run nothing reads them. ci_print.sh always exits 0 and cannot change the job result.
+      - name: Platform hashes (information only, on failure)
+        if: ${{ failure() }}
         run: tools/platform/ci_print.sh
+  default-features:
+    # Blocking. The gate tests --all-features only; this runs the same tests with default features
+    # (tools/ci.sh with SM_CI_DEFAULT_FEATURES=1 runs the same command locally).
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - name: Free runner disk (unused preinstalled SDKs)
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: default-features
+      # Wheel built once: the sm-cli milestones would otherwise run maturin concurrently into one
+      # target dir (race on target/maturin). They read W3B_PYTHON first.
+      - run: |
+          py="$(tools/ci/w3b_wheel.sh)"
+          if [ -n "$py" ]; then echo "W3B_PYTHON=$py" >> "$GITHUB_ENV"; fi
+      - run: cargo test --workspace --exclude sm-py --no-fail-fast
   python:
     runs-on: ubuntu-latest
     steps:
