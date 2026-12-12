@@ -197,3 +197,121 @@ Passed: `cargo test` of the ten crates with `--all-features` three times, once w
 | sm-core | no (only `sm-fmath`) | NEW `determinism::ids_and_transforms_are_bit_identical_across_runs_and_threads` | run twice and 4 threads |
 
 No `determinism_threads` test was needed: every crate with a rayon path already compares 1 thread with N.
+
+## Workspace result (W6-0a part 1 combine)
+
+Combined on the pilot `4404555e`: TESTBIN-G1 to G6, TESTBIN-CLI, PROFILE-LATTICE (no group left out,
+no merge conflict). Against `d3f5e011`, no file under `crates/*/src`, no pinned hash or golden, no
+`tools/platform/expected.txt` row and no `docs/design/w5/census-base.txt` row changed.
+`tools/census/census.sh --no-linux --compare docs/design/w5/census-base.txt`: 0 differing of 561 keys.
+
+### Test list and executables (`cargo test --workspace --exclude sm-py --all-features`)
+
+| measure | `d3f5e011` | combined | change |
+|---|---|---|---|
+| `-- --list`, `: test` lines | 4732 | 4736 | +4 (the four new determinism tests below) |
+| `: benchmark` lines | 0 | 0 | |
+| test executables (`--no-run --message-format=json`, `profile.test`) | 636 (582 integration + 54 unit/bin) | 127 (73 integration + 54 unit/bin) | -80% |
+| their total size under `target/debug/deps` | 5110.3 MiB | 1016.2 MiB | -80% |
+
+Per-executable lists, old `tests/<f>.rs` name mapped to `it`::`<f>::<name>`: 4731 of 4731 found,
+no test lost. New names: sm-core `determinism::ids_and_transforms_are_bit_identical_across_runs_and_threads`,
+sm-topo-api `determinism::the_canonical_hash_is_identical_across_runs_and_concurrent_builds`,
+sm-model `replay::determinism_threads`, sm-layer-api `sketches::determinism_threads`. sm-py (outside the
+workspace list) adds `host.rs` `determinism_threads` and its child half `determinism_threads_child`.
+
+Local gate (macOS arm64, `CARGO_PROFILE_{DEV,TEST}_DEBUG=line-tables-only`, `CARGO_INCREMENTAL=0`, host
+shared with other agents): `tools/ci.sh` rc 0 in 25:33 wall, on a warm `target` (the `--no-run` builds
+above came first, so its own test-profile compile is near zero). Test pass 1 (all features) 9:55, pass 2
+(`RAYON_NUM_THREADS=1`) 9:52. The test-profile build itself: 12:37 from an empty `target` at `d3f5e011`
+(dependencies included), then 3:03 at the combined tip on top of it (same libraries, only the test
+targets rebuilt), so these two are not a before/after pair; the CI gate timings in the PR are.
+`crates/sm-py/ci/py.sh` rc 0 (1:29).
+
+### Files kept as their own binary
+
+| crate | file | reason (rule) |
+|---|---|---|
+| sm-rt | `alloc.rs`, `analytic_alloc.rs`, `delta_alloc.rs` | counting `#[global_allocator]` (1) |
+| sm-rt | `analytic_bench.rs` | wall-clock record (5) |
+| sm-math | `sos_noalloc.rs` | counting `#[global_allocator]` (1) |
+| sm-mesh | `contract_alloc.rs` | counting `#[global_allocator]` (1) |
+| sm-mesh-api | `alloc.rs` | counting `#[global_allocator]` (1) |
+| sm-meshio | `select_alloc.rs` | counting `#[global_allocator]` (1) |
+| sm-rt-api | `alloc.rs` | counting `#[global_allocator]` (1) |
+| sm-rt-capi | `alloc.rs`, `alloc_flight.rs` | counting `#[global_allocator]` (1) |
+| sm-cadio | `memory.rs` | process peak RSS (`VmHWM`) (5) |
+| sm-cli | `milestone_w5_intake.rs` | wall-clock budgets per model (5) |
+| sm-lang | `polish0.rs` | timing budgets (5) |
+| sm-sizing | `iia.rs` | timing budget (`elapsed() < 5 s`) (5) |
+| sm-topo | `perf.rs` | timing budgets (5) |
+| sm-topo-api | `reference_only.rs` | timing budget in release (5) |
+| sm-poly, sm-scheme-sweep, sm-scheme-tri, sm-scheme-tet | `perf.rs` (and sm-scheme-tet `int7_table.rs`) | `#[ignore]` release timing records (5) |
+| sm-py | `host.rs` | not converted (one file; re-executes `current_exe` with `RAYON_NUM_THREADS`, rules 3 and 4) |
+
+`harness = false` benches (`benches/`) are untouched.
+
+### Determinism audit, whole workspace
+
+Merged from the pilot and TESTBIN-G4 tables above, the group commit messages and the tree (`grep` of
+the converted tests for `determinism::check`, `ThreadPoolBuilder::num_threads`, `Sequential`/`ScopedThreads`);
+the per-crate task reports of G1, G2, G3, G5, G6 and CLI were not available to the combine. Pools: an
+in-process rayon pool of 1 against N. testkit: `sm_testkit::determinism::check(runs, threads, f)`.
+Executors: `Sequential` against `ScopedThreads`.
+
+| crate | test (module::name) | method | added or existing |
+|---|---|---|---|
+| sm-core | `determinism::ids_and_transforms_are_bit_identical_across_runs_and_threads` | run twice and 4 std threads (no rayon) | added (G4) |
+| sm-topo-api | `determinism::the_canonical_hash_is_identical_across_runs_and_concurrent_builds` | run twice and 4 concurrent builds (no rayon) | added (G4) |
+| sm-model | `replay::determinism_threads` | testkit `check(2, 4)` with pools of 1 and 4, both hosts | added (G6) |
+| sm-layer-api | `sketches::determinism_threads` | testkit `check(2, 4)` with pools of 1 and 4, both hosts | added (G6) |
+| sm-py | `host.rs` `determinism_threads` (+ `_child`) | child processes with `RAYON_NUM_THREADS=1` and `4` against the parent | added (G1) |
+| sm-boolean, sm-rt | see the pilot table | pools, testkit | existing |
+| sm-cadio, sm-server, sm-diag, sm-engine, sm-decomp, sm-scheme-submap, sm-scheme-api, sm-fmath | see the G4 table | pools, testkit, executors | existing |
+| sm-scheme-tet | `a11_determinism::schonhardt_family_is_bit_identical_across_runs_and_threads` (+10) | testkit, pools, executors | existing |
+| sm-scheme-sweep | `determinism::l_prism_is_bit_identical_across_executors_and_pools` (+3) | pools, executors | existing |
+| sm-math | `determinism::bit_identical_across_runs_threads_and_concurrent_callers` | pools | existing |
+| sm-quality | `determinism::every_fixture_is_bit_identical_across_thread_counts` (+11) | pools | existing |
+| sm-sizing | `curvature::bit_identical_across_runs_and_thread_counts` (+4) | testkit, pools | existing |
+| sm-exodus | `exodus_write::acc8_determinism_with_and_without_sets` | testkit, pools | existing |
+| sm-mcp | `mcp::determinism_same_bytes_across_runs_and_threads` | runs and threads (no rayon in `src`) | existing |
+| sm-mesh | `contract_determinism::hashes_do_not_depend_on_threads` (+15) | pools | existing |
+| sm-model-api | `determinism::two_runs_and_four_threads_agree` | run twice and 4 threads (no rayon in `src`) | existing |
+| sm-scheme-tri | `determinism::acc9_driver_sequential_vs_scoped_threads_is_bit_identical` (+5) | executors (no rayon in `src`) | existing |
+| sm-rt-capi | `determinism::step_streams_are_bit_identical_across_runs_and_thread_counts` (+4) | testkit, pools | existing |
+| sm-fem | `determinism::state_and_exports_are_identical_across_threads_and_runs` (+7) | pools | existing |
+| sm-scheme-pave | `determinism::the_scheme_is_bit_identical_under_both_executors_and_concurrent_callers` (+6) | testkit, executors | existing |
+| sm-view | `view::acc8_determinism_bytes` (+1) | testkit, pools | existing |
+| sm-scheme-map | `map::output_is_bit_identical_across_executors_runs_and_threads` | testkit, executors | existing |
+| sm-poly | `acceptance::acc7_determinism`, `agg_op::determinism_one_thread_vs_default` (+10) | testkit, pools | existing |
+| sm-mesh-api | `determinism::hashes_do_not_depend_on_threads` (+4) | threads (no rayon in `src`) | existing |
+| sm-csgio | `determinism::imports_are_identical_across_runs_and_thread_counts` (+5) | pools | existing |
+| sm-smooth | `determinism::a8_geometry_hash_and_state_hash_do_not_depend_on_threads` (+6) | testkit, pools | existing |
+| sm-op-api | `api::state_hash_is_identical_for_one_thread_and_many_and_across_runs` (+2) | threads (no rayon in `src`) | existing |
+| sm-geom-api | `determinism::repeated_runs_and_threads_are_bit_identical` | threads (no rayon in `src`) | existing |
+| sm-scheme-ogrid | `acceptance::acc8_output_is_bit_identical_across_runs_and_threads` (+2) | pools | existing |
+| sm-scheme-mapvol | `volmap::determinism_over_threads_and_repeats` (+2) | testkit, pools, executors | existing |
+| sm-lang | `determinism::large_entity_lists_lower_identically_on_every_run_and_thread_count` (+6) | pools | existing |
+| sm-csgbrep | `determinism::renumbering_and_reordering_the_deck_keeps_the_state_hash` (+6) | pools | existing |
+| sm-geom | `determinism::repeated_runs_one_thread_vs_many_and_concurrent_callers_are_bit_identical` (+2) | pools | existing |
+| sm-testkit | `determinism::*` (13, the harness's own tests) | testkit | existing |
+| sm-topo | `determinism::one_op_refinement_is_identical_for_1_and_n_threads_and_across_runs` (+3) | testkit, pools | existing |
+| sm-rt-api | `determinism::builds_and_bundles_are_bit_identical_across_runs_and_thread_counts` (+4) | pools | existing |
+| sm-tess | `geometry::output_is_identical_for_one_and_many_threads_and_repeats` (+3) | testkit, pools | existing |
+| sm-mesher | `auto::a9_mesh_auto_is_deterministic_across_runs_and_threads` (+8) | testkit, pools | existing |
+| sm-meshio | `abaqus::bytes_are_identical_across_runs_and_thread_counts` (+18) | testkit, pools | existing |
+| sm-modify | `op_htet::the_ops_are_deterministic_across_runs_and_thread_counts` (+5) | pools | existing |
+| sm-rt-bench | `cases::recorded_hashes_match_twice_and_across_thread_counts` (+7) | testkit, pools | existing |
+| sm-scheme-curve | `engine::node_params_are_bit_identical_for_1_and_n_threads` | testkit, pools, executors | existing |
+| sm-protocol | `wire::deterministic_encoding` | run twice (no rayon in `src`) | existing |
+| sm-cli | `binary::output_is_identical_across_runs_and_thread_counts`, `milestone_w4_regions::the_exports_are_identical_across_front_ends_runs_and_thread_counts` | `RAYON_NUM_THREADS` on the `smesh` child, pools | existing |
+
+`(+n)`: further tests of that crate whose name says determinism or threads. `tools/ci.sh` also runs the
+whole suite a second time under `RAYON_NUM_THREADS=1`.
+
+### References fixed in the combine
+
+`--test <file>` names the groups left: `crates/sm-poly/W4_POLY_MEASURE.md` (`measure`),
+`crates/sm-math/W1_REPORT.md` (`polish0`), `crates/sm-topo/W1_REPORT.md` (`random`), now
+`--test it <file>::`. Left on purpose (C3): prose `tests/<file>.rs` mentions in `tools/*.smesh`,
+`tools/platform/expected.txt` (pinned by sha256 in the census base) and `tools/intake/manifest.json`.
