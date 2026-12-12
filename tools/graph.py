@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Validate the concept graph and render it as Mermaid.
 
-Usage: tools/graph.py [--domain NAME | --stages]
-  no arg: domain-level view; --domain: zoom into one domain; --stages: workflow view (docs/graph/stages.yaml).
+Usage: tools/graph.py [--domain NAME | --stages | --json]
+  no arg: domain-level view; --domain: zoom into one domain; --stages: workflow view (docs/graph/stages.yaml);
+  --json: the graph joined with `cargo metadata` through `crate_map` (data of the concept-graph page), with the
+  crate dependencies that no domain edge allows listed under `violations` (reported, not yet an error).
 Checks: every edge endpoint exists, every node has a known domain, the graph is acyclic,
 every node sits in exactly one stage group or span, and dependencies respect the workflow order
 (rules at the top of stages.yaml; listed `exceptions` are allowed and printed).
@@ -138,7 +140,76 @@ def mid(s):
 for w in warnings:
     print("WARNING: " + w, file=sys.stderr)
 
-if "--stages" in sys.argv:
+def emit_json():
+    import json, subprocess
+    meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=ROOT))
+    ws = {p["name"]: p for p in meta["packages"]}
+    cmap = g["crate_map"]
+    for c in sorted(set(ws) ^ set(cmap)):
+        errors.append(f"crate_map: {c} is {'not mapped' if c in ws else 'not a workspace crate'}")
+    for c, ns in cmap.items():
+        errors.extend(f"crate_map: {c} names unknown node {n}" for n in ns if n not in nodes)
+    if errors:
+        sys.exit("\n".join("ERROR: " + e for e in errors))
+    contract = lambda c: c.endswith("-api") or c in ("sm-protocol", "sm-testkit", "sm-core")
+    concepts = {}
+    for n, d in nodes.items():
+        crates = sorted(c for c, ns in cmap.items() if n in ns)
+        status = d.get("status") or ("built" if any(not contract(c) for c in crates) else "contract" if crates else "planned")
+        concepts[n] = dict(id=n, domain=d["domain"], summary=d["summary"], crates=crates, status=status)
+    domains = {}
+    for dn, dd in doms.items():
+        cs = [c for c in concepts.values() if c["domain"] == dn]
+        cnt = {k: sum(c["status"] == k for c in cs) for k in ("built", "unwired", "contract", "planned")}
+        status = next(k for k in ("built", "unwired", "contract", "planned") if cnt[k] or k == "planned")
+        domains[dn] = dict(id=dn, summary=dd["summary"], layers=dd.get("layers", []), concepts=[c["id"] for c in cs], counts=cnt, status=status)
+    crates = {}
+    for name, p in ws.items():
+        deps = sorted({x["name"] for x in p["dependencies"] if x["name"] in ws and x.get("kind") is None})
+        src, tests = ROOT / "crates" / name / "src", ROOT / "crates" / name / "tests"
+        loc = sum(sum(1 for _ in f.open(errors="ignore")) for f in src.rglob("*.rs"))
+        tloc = sum(sum(1 for _ in f.open(errors="ignore")) for f in tests.rglob("*.rs")) if tests.exists() else 0
+        crates[name] = dict(id=name, description=" ".join((p.get("description") or "").split()), deps=deps, concepts=cmap[name],
+                            domain=concepts[cmap[name][0]]["domain"] if cmap[name] else "foundation",
+                            kind="contract" if contract(name) else "impl", loc=loc, test_loc=tloc)
+    def reach(c, seen):
+        for d in crates[c]["deps"]:
+            if d not in seen:
+                seen.add(d)
+                reach(d, seen)
+        return seen
+    kedges = [dict(s=c, t=d) for c, cd in crates.items() for d in cd["deps"]
+              if not any(d in reach(o, set()) for o in cd["deps"] if o != d)]
+    # crate dependencies against the domain edges (transitive); history contracts are the plugin interface of every crate
+    ok = {a: {a} for a in doms}
+    changed = True
+    while changed:
+        changed = False
+        for a, b, _ in dom_edges:
+            new = ok[b] - ok[a]
+            if new:
+                ok[a] |= new
+                changed = True
+    violations = []
+    for c, cd in crates.items():
+        if not cmap[c]:
+            continue
+        mine = {concepts[n]["domain"] for n in cmap[c]}
+        for d in cd["deps"]:
+            theirs = {concepts[n]["domain"] for n in cmap[d]} or {"test support"}
+            if d in ("sm-op-api", "sm-layer-api") or "foundation" in theirs or "frontends" in mine or "history" in mine:
+                continue
+            if not any(t in ok[m] for m in mine for t in theirs):
+                violations.append(dict(s=c, t=d, sd=sorted(mine), td=sorted(theirs)))
+    head = subprocess.check_output(["git", "log", "-1", "--format=%h %cs"], cwd=ROOT, text=True).strip()
+    json.dump(dict(layers=g["layers"], domains=domains, domain_edges=[dict(s=a, t=b) for a, b, _ in dom_edges],
+                   concepts=concepts, concept_edges=[dict(s=a, t=b, label=l) for a, b, l in node_edges], crates=crates,
+                   crate_edges=kedges, crate_dep_total=sum(len(c["deps"]) for c in crates.values()),
+                   violations=violations, open=g.get("open", []), commit=head), sys.stdout)
+
+if "--json" in sys.argv:
+    emit_json()
+elif "--stages" in sys.argv:
     print("graph LR")
     for i, stg in enumerate(st["stages"]):
         print(f'  subgraph {mid(stg["id"])}["{i + 1}. {stg["title"]}: {stg["makes"]}"]')

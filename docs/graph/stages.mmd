@@ -1,15 +1,15 @@
 graph LR
   subgraph model["1. Model: an exact, colored model with known boundaries and symmetry"]
-    g_import["Import<br/><small>cad-io</small>"]
+    g_import["Import<br/><small>cad-io, csg-ir, csg-brep-import</small>"]
     g_cad_export["CAD export<br/><small>model-export</small>"]
     g_shape["Shape<br/><small>geom, geom-intersect, csg</small>"]
-    g_brep["B-rep<br/><small>topo-store, construct, boolean, imprint-merge, heal, tess</small>"]
-    g_meaning["Colors and boundaries<br/><small>coloring, boundary-kind</small>"]
+    g_brep["B-rep<br/><small>topo-store, construct, boolean, imprint-merge, heal, tess, pin-subdivide</small>"]
+    g_meaning["Colors and boundaries<br/><small>coloring, boundary-kind, regions</small>"]
     g_symmetry["Symmetry and instancing<br/><small>symmetry, instancing</small>"]
     g_model_validity["Model validity<br/><small>model-validity</small>"]
   end
   subgraph decompose["2. Decompose: meshable pieces (virtual, reversible, colors untouched)"]
-    g_decomposition["Decomposition<br/><small>virtual-topo, decomposition</small>"]
+    g_decomposition["Decomposition<br/><small>virtual-topo, decomposition, decomposition-planner</small>"]
   end
   subgraph intent["3. Intent: how each piece should be meshed"]
     g_sizing["Sizing and intervals<br/><small>sizing, interval-solve</small>"]
@@ -17,14 +17,14 @@ graph LR
   subgraph mesh["4. Mesh: a mesh classified onto the model"]
     g_mesh_db["Mesh store<br/><small>mesh-store, classification, mesh-geometry</small>"]
     g_driver["Driver<br/><small>mesh-driver, scheme-auto, plan-explain</small>"]
-    g_schemes2["Curve and surface schemes<br/><small>scheme-curve, scheme-quad-structured, scheme-quad-unstructured, scheme-tri</small>"]
+    g_schemes2["Curve and surface schemes<br/><small>scheme-curve, scheme-quad-structured, scheme-quad-unstructured, scheme-ogrid, scheme-tri</small>"]
     g_schemes3["Volume schemes<br/><small>scheme-hex, scheme-tet, boundary-layer</small>"]
     g_measure["Validity and quality metrics<br/><small>mesh-validity, quality</small>"]
     g_interfaces["Interfaces<br/><small>interface-detect, face-intersect</small>"]
   end
   subgraph reshape["5. Reshape: the mesh the analysis wants (polyhedral, smoothed, conformal)"]
-    g_convert["Convert<br/><small>scheme-convert, scheme-poly</small>"]
-    g_improve["Improve<br/><small>smooth, modify</small>"]
+    g_convert["Convert<br/><small>scheme-convert, scheme-poly, poly-conform</small>"]
+    g_improve["Improve<br/><small>smooth, modify, volume-preservation</small>"]
     g_conformize["Conformize<br/><small>conformize</small>"]
   end
   subgraph check["6. Check: a verdict: is this mesh acceptable?"]
@@ -43,7 +43,7 @@ graph LR
     g_handover["Transport handover<br/><small>tracking-file, rt-capi</small>"]
     g_verify["Verification<br/><small>rt-benchmark</small>"]
   end
-  s_foundation[/"Foundation (all stages)<br/><small>math, predicates</small>"/]
+  s_foundation[/"Foundation (all stages)<br/><small>math, predicates, portable-fmath</small>"/]
   s_history[/"History (all stages)<br/><small>ops, timeline</small>"/]
   s_state[/"Session state (all stages)<br/><small>state-layers</small>"/]
   s_frontends[/"Frontends (all stages)<br/><small>lang, server, mcp, py, cli, gui, view-data, script-record</small>"/]
@@ -105,3 +105,7 @@ graph LR
   g_verify --> g_tracking
   g_verify --> g_brep
   g_verify --> g_exporters
+  g_convert --> g_schemes3
+  g_improve --> g_driver
+  g_import --> g_shape
+  g_import --> g_meaning
