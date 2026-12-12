@@ -43,3 +43,34 @@ contract crates, the tolerance policy.
   the filtered pass keeps every test that asserts a pinned hash.
 - **Not folded into W6-0:** the profile's fix (C), loosening the 1e-10 interval-goal tolerance. It
   changes output, so it goes to the user with `profile-lattice.md` for the W6 theme decision.
+
+## F3 (orchestrator, 2026-12-13): W6-0a part 2 merged (PR #31, main `4e3c9dfc`); W6-0b design
+
+W6-0a part 2: the pull-request gate went from 1h13m to 37m (hash print only on failure, nextest
+for pass 1, filtered one-thread pass with the full pass kept on main pushes), a blocking
+`default-features` job, `tools/bless.sh`, and the census trimmed to 300 keys
+(`docs/design/w6/census-base.txt`, byte-equal to the w5 base on the kept keys). No pin moved.
+A test that asserts a pinned hash or compares 1 thread with N must be listed in
+`tools/ci/onethread.txt`.
+
+W6-0b follows `docs/design/w6/acr-codes.md` (read-only study at `250e2bfb`), with these rulings on
+its section 5:
+
+1. **Design A.** `OpError::Refused(Refusal { kind, code, message })`; `code()` keeps returning the
+   legacy kind string; `refusal()` returns the machine code. Display stays byte-identical. The
+   combine greps for match sites on `Failed`/`Invalid`/`Unsupported` that a `Refused` would skip.
+2. **Codes** are `<area>.<snake>`. The emitting crate owns its codes and lists them in its own
+   `ERRORS.md` (new: sm-mesher, sm-modify); the intake test reads those files in place of its
+   hard-coded extra list. The tet scheme sets `mesh.non_manifold_surface` itself.
+3. **Wire:** coded errors carry `data.refusal`. Uncoded errors are unchanged, so no golden moves.
+4. **W6-BL-7 is closed without a contract change:** sm-mesher measures encroachment itself, so a
+   report on `Patch` has no reader. It can be reopened with a written request that names one.
+5. **W6-BL-8:** the contract gets the cancel slot (`ApplyCtxScope::is_cancelled`, `Driver`/`GenCtx`
+   slot, `SchemeError::Cancelled`, no `FailureKind::Cancelled`). The tet hook is part of 0b part 2.
+6. **Merge pairs after import:** `Conflict` or `Overlapping` is a `csg.merge` refusal; `Near` is a
+   warning note. Any intake row that flips is listed and goes to the user before the merge.
+7. `csg.too_large` stays under `Invalid` for now (there is no limit kind); noted for W6.
+
+Order: part 1 = the contract change alone (text and behaviour unchanged), then emitters and
+consumers switch to the code; no pin may move. Part 2 = behaviour fixes (F1 items 6-8), where pins
+and intake rows may move, each move listed.
