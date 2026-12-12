@@ -12,5 +12,5 @@ fail-fast = false
 timing = { max-threads = 1 }
 
 [[profile.default.overrides]]
-filter = 'binary(perf) | binary(iia) | binary(polish0) | binary(analytic_bench)'
+filter = 'binary(perf) | binary(iia) | binary(polish0) | binary(analytic_bench) | binary(milestone_w5_intake)'
 test-group = 'timing'

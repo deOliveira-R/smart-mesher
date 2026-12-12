@@ -38,7 +38,10 @@ variable may see that race.
 
 - (a) Oversubscription. Each process has a full rayon pool. Tests asserting a wall-clock budget
   are in the serial group `timing` (`.config/nextest.toml`, max-threads 1): binaries `perf`,
-  `iia`, `polish0`, `analytic_bench`. Budgets in the `it` binaries and in `src` unit tests
+  `iia`, `polish0`, `analytic_bench` and sm-cli `milestone_w5_intake` (kept separate by testbin.md
+  rule 5; its intake_table kills and fails a row that runs past `budget_s`, so it must not share
+  the machine; it was the slowest test locally). sm-topo-api `reference_only` checks its time only
+  in release, so it stays out of the group. Budgets in the `it` binaries and in `src` unit tests
   (sm-scheme-pave, sm-tess, sm-server) are 5 s to 60 s or `cfg!(debug_assertions)`-gated and
   passed on 10 cores; they cannot be selected by binary and are not grouped. Allocation-counting
   tests (`#[global_allocator]`) are per process anyway and are better isolated under nextest.
