@@ -19,7 +19,9 @@ CARGO_TARGET_DIR="$CAPI_STUBS_TARGET" cargo test -p sm-rt-capi --no-default-feat
 cargo test --workspace --no-fail-fast --exclude sm-py --all-features
 # Passing tests have their output captured; rerun with --nocapture so the CI log carries the
 # flat_golden hash tuples (needed to record the bundle hashes of a new platform).
-cargo test -p sm-rt --all-features --test it flat_golden:: -- --nocapture
+# Workspace flags, not `-p sm-rt --all-features`: that form unifies features differently and
+# recompiles 39 units in the test profile (W6-0a GATE item 3); this one reuses the step above.
+cargo test --workspace --exclude sm-py --all-features -- flat_golden:: --nocapture
 cargo test -p sm-py
 # One-thread pass (CLAUDE.md: 1 thread vs N). Every crate compares 1 thread with N in-process, so
 # the pass runs the filtered list tools/ci/onethread.txt (determinism tests and every test that
