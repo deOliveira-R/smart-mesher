@@ -155,3 +155,45 @@ The `RAYON_NUM_THREADS=1` run of the whole suite additionally covers the default
   segment; matches old and new forms). Later conversions in the same TESTS list: `acc7_determinism`
   (sm-poly), `milestone_w3c_pin` and `identity_hashes_match_expected_on_every_platform` (sm-cli),
   `each_format_is_byte_identical_in_process_cli_and_mcp` (sm-server).
+
+## TESTBIN-G4 (sm-scheme-api, sm-cadio, sm-server, sm-diag, sm-engine, sm-topo-api, sm-decomp, sm-fmath, sm-scheme-submap, sm-core)
+
+No file under `crates/*/src` changed; no pin, golden or census row moved. No `tools/`, `.github/` or
+current-doc line named these crates' test targets (`--test <name>`); `docs/PARITY.md` still names
+`tests/<file>.rs` of sm-cadio and sm-server in prose (orchestrator-owned history rows, not edited).
+
+| crate | tests before | tests after | separate files | notes |
+|---|---|---|---|---|
+| sm-scheme-api | 106 | 106 | 0 | 22 files |
+| sm-cadio | 158 | 158 | `memory.rs` (rule 5: reads `VmHWM`/`VmRSS` of the process, other threads would disturb it) | 17 files moved; `harness = false` bench `perf` untouched |
+| sm-server | 156 | 156 | 0 | 16 files; `dagmc_model` shells out to python (no `current_exe`) |
+| sm-diag | 55 | 55 | 0 | 8 files; `golden/` stays |
+| sm-engine | 73 | 73 | 0 | 8 files; temp dirs are pid+counter, `property` has its own mutex |
+| sm-topo-api | 55 | 56 (+1 new) | `reference_only.rs` (rule 5: wall-clock assertion in release builds) | 6 files moved |
+| sm-decomp | 25 | 25 | 0 | 2 files |
+| sm-fmath | 3 | 3 | 0 | 1 file |
+| sm-scheme-submap | 39 | 39 | 0 | 1 file |
+| sm-core | 12 | 13 (+1 new) | n/a | had no `tests/`; new `it` with `determinism` |
+
+Every old name maps to `it`::`<file>::<name>` (682 of 682; script in the scratchpad), plus the two new
+tests. Fixed temp name check: `sm-cadio inputs.rs` uses `temp_dir()/sm-cadio-<name>-<pid>` with four
+distinct names, so no clash in one process.
+Passed: `cargo test` of the ten crates with `--all-features` three times, once with
+`RAYON_NUM_THREADS=1`, once with default features; fmt and `clippy --all-targets --all-features -D warnings` clean.
+
+### Determinism audit (1 thread vs N)
+
+| crate | rayon reachable | 1 vs N test | how |
+|---|---|---|---|
+| sm-cadio | yes | `determinism::read_step_is_bit_identical_across_runs_and_thread_counts`, `the_import_state_hash_...`; also `sew`, `export`, `attributes` | pool of 1 vs N inside the test, testkit `check` |
+| sm-server | yes | `determinism` (request log), `export_wire`, `regions_split`, `auto_select`, `script_record` | testkit `check` and pool of 1 vs default |
+| sm-diag | yes | `determinism::quality_and_validate_json_are_bit_identical_across_threads`, `flagged_cells_...`, `volume` | `with_threads(t)` pool vs pool, testkit `check` |
+| sm-engine | yes (`src/fs.rs`) | `determinism::sessions_are_bit_identical_across_runs_and_thread_counts` | `in_pool(threads)` and testkit |
+| sm-decomp | via `sm-server` (dev-dep, calls the ops) | `model::plans_are_bit_identical_across_runs_and_thread_counts` | pool 1 against pool 4 |
+| sm-scheme-submap | no direct use | `submap::case11_output_is_bit_identical_across_executors_runs_and_threads`, `periodic_cylinder_is_deterministic_...` | testkit `check(3, 4, ..)` with Sequential vs `ScopedThreads` executor |
+| sm-scheme-api | no (`grep rayon` hits only a doc comment in `src/exec.rs`; `cargo tree -p sm-scheme-api -e normal` has no rayon) | `determinism` | run twice, Sequential vs `ScopedThreads` (std threads) vs 4 concurrent threads |
+| sm-fmath | no (no dependencies) | `fmath::determinism` | run twice and 4 threads |
+| sm-topo-api | no (`cargo tree` has no rayon) | NEW `determinism::the_canonical_hash_is_identical_across_runs_and_concurrent_builds` | run twice and 4 concurrent builds, canonical hash |
+| sm-core | no (only `sm-fmath`) | NEW `determinism::ids_and_transforms_are_bit_identical_across_runs_and_threads` | run twice and 4 threads |
+
+No `determinism_threads` test was needed: every crate with a rayon path already compares 1 thread with N.
