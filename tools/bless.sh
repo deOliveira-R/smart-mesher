@@ -64,6 +64,17 @@ LISTED ONLY (a literal in test source or a file another tool owns; nothing is sk
   crates/sm-cli/tests/it/milestone_w5_transport.rs a*.smsh/smrt file hashes (line ~64), GEOMETRY_SHA/MATERIALS_SHA
   crates/sm-cli/tests/it/milestone_w4_regions.rs   raw-bit hashes (line ~52), per platform
       new values: run the test; the assert message prints expected and actual
+  hash literals of other tests and testkit source (hex u64); each assert message prints the new value:
+  crates/sm-exodus/tests/it/exodus_write.rs        REGRESSION_HASH_20_CUBED (Exodus bytes of the 20^3 block); message prints got in {h:#018x}
+  crates/sm-mesh-api/tests/it/w0f.rs, crates/sm-mesh/tests/it/contract_w0f.rs   GOLDEN_PLAIN/GOLDEN_TAGGED (v2 geometry-hash encoding freeze); prints got (..)
+  crates/sm-modify/tests/it/local_bytes.rs         digest 0xe6fb_1f40_d562_a7e3 (line ~63); prints digest {d:#018x}
+  crates/sm-testkit/src/topo_conformance/freeze.rs GOLDEN_POLY/GOLDEN_NURBS (pcurve canonical hash); prints got (..)
+  hash literals written as decimal integers (a hex grep does not find them); the message prints the got value in decimal:
+  crates/sm-poly/tests/it/mixed.rs                 PIN_BLOCK/PIN_TWO/PIN_L (u64 pairs); the failing assert prints only {name}: rerun with the (topology, geometry) tuple printed by a temporary dbg (R1)
+  crates/sm-poly/tests/it/htet_closure.rs          PIN_N2/PIN_N3 (u64 pairs); assert_eq prints left (the got pair) in decimal
+  crates/sm-rt/tests/it/keys.rs                    PINNED (4 u128 pairs); message prints got: {got:?}
+  crates/sm-rt/tests/it/w4_0_3.rs                  2 u128 decimals (smrt bytes hash, structure hash, line ~68); assert_eq prints left (got)
+  crates/sm-rt-api/src/world.rs                    2 u128 decimals (Rect/Hex world hash, line ~444, #[cfg(test)]); assert_eq prints left (got)
   crates/sm-rt-capi/bench/expected_sha256.txt      by: crates/sm-rt-capi/bench/gen_case.py
   crates/sm-rt-bench/tests/it/cases.rs             W3a legacy hashes (history of the capi file; never moves)
   crates/sm-rt-bench/src/cases.rs                  A17 model hashes (OpenMC deck bytes, never moves)

@@ -32,9 +32,11 @@ per platform. "Bless" is the `tools/bless.sh` kind that recomputes and rewrites 
 | 18 | Census base | `docs/design/w6/census-base.txt` (the old `docs/design/w4` and `w5` bases stay as history) | `tools/census/census.sh` | `census.sh --compare docs/design/w6/census-base.txt` (information; run by hand and by the combine) | rows carry an os-arch field (`any` or `macos-aarch64`) | `census` |
 | 19 | Reports and design notes that quote hashes | `docs/design/*/*.md`, `crates/*/*.md` | prose | none | n/a | never edited by bless |
 | 20 | Proptest regression seeds | `crates/*/tests/**/*.proptest-regressions` | recorded by proptest on a failure | proptest | no | not a pin (a failing seed) |
+| 21 | Hash literals in other tests and testkit source, hex u64 | `sm-exodus/tests/it/exodus_write.rs` `REGRESSION_HASH_20_CUBED` (`0x56a9_e4cc_4928_6397`, Exodus bytes of the 20^3 block); `sm-mesh-api/tests/it/w0f.rs` and `sm-mesh/tests/it/contract_w0f.rs` `GOLDEN_PLAIN`/`GOLDEN_TAGGED` (v2 geometry-hash encoding freeze); `sm-modify/tests/it/local_bytes.rs` digest `0xe6fb_1f40_d562_a7e3`; `sm-testkit/src/topo_conformance/freeze.rs` `GOLDEN_POLY`/`GOLDEN_NURBS` (pcurve canonical hash) | run the test: each assert message prints the got value (`{h:#018x}`, `got ({:#018x}, {:#018x})`, `digest {d:#018x}`) | the tests | no (the Exodus and encoding freezes are one value everywhere; a move is a format change) | listed only: R1 |
+| 22 | Hash literals written as decimal integers (a hex grep does not find them) | `sm-poly/tests/it/mixed.rs` `PIN_BLOCK`/`PIN_TWO`/`PIN_L` (u64 pairs, all-tet output unchanged since 212689e); `sm-poly/tests/it/htet_closure.rs` `PIN_N2`/`PIN_N3` (u64 pairs); `sm-rt/tests/it/keys.rs` `PINNED` (4 u128 pairs); `sm-rt/tests/it/w4_0_3.rs` (2 u128: smrt bytes and structure hash); `sm-rt-api/src/world.rs` (2 u128 in a `#[cfg(test)]` module: Rect and Hex world hash) | run the test: `keys.rs` prints `{got:?}`, `htet_closure.rs`, `w4_0_3.rs` and `world.rs` print the got value as the left side of `assert_eq`; `mixed.rs` prints only the case name, so the new pair must be printed by a temporary local edit (a request below) | the tests | no | listed only: R1 |
 
 Kinds 5 and 6 differ by one fact: a literal that equals a row bless recomputes is replaced mechanically
-when that row moves. A literal that is a pure test constant (6, 7, 10, 11, 12) has no recomputing path in
+when that row moves. A literal that is a pure test constant (6, 7, 10, 11, 12, 21, 22) has no recomputing path in
 the test, so `--list` names it and the test prints the new value in its assert message.
 
 ## 2. `tools/bless.sh`
@@ -176,7 +178,7 @@ remains; `--no-linux` is accepted and ignored) and the comment-versus-file check
 
 ## 5. Requests for W6-0b (tests may change there, not here)
 
-- **R1. Literal pins that cannot be blessed without a test change.** Kinds 6, 7 and 12: add to each pin test
+- **R1. Literal pins that cannot be blessed without a test change.** Kinds 6, 7, 12, 21 and 22 (hex and decimal literals; `mixed.rs` should also print the got pair in its assert message): add to each pin test
   the switch the golden tests already have. Proposed change, one helper in `sm-testkit` (frozen contract, so the
   orchestrator adds it): `pins::check(name, got, want)` that, when `SM_BLESS_PINS=<file>` is set, appends a line
   `<test-file>|<name>|<got>` to that file instead of failing, and fails with `expected X got Y` otherwise.
