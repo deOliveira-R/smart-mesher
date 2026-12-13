@@ -99,14 +99,20 @@ impl Aabb {
         if v.iter().all(|x| x.is_finite()) { v } else { [0.0; 3] }
     }
 
-    /// Euclidean distance from `p` to the box (0 inside, 0 for the infinite box).
+    /// Euclidean distance from `p` to the box (0 inside, 0 for the infinite box). The sum of
+    /// squares is scaled by the largest component, so it does not overflow for components up
+    /// to `f64::MAX`; the result is `inf` only when the distance itself exceeds `f64::MAX`
+    /// (or a component does, or `p` is not finite). The few-ulp rounding is absorbed by
+    /// [`SAFETY`] in `live`.
     pub fn dist(&self, p: [f64; 3]) -> f64 {
-        let mut s = 0.0;
-        for (x, (lo, hi)) in p.iter().zip(self.lo.iter().zip(&self.hi)) {
-            let d = (lo - x).max(x - hi).max(0.0);
-            s += d * d;
+        let c = |k: usize| (self.lo[k] - p[k]).max(p[k] - self.hi[k]).max(0.0);
+        let v = [c(0), c(1), c(2)];
+        let m = v[0].max(v[1]).max(v[2]);
+        if m == 0.0 || !m.is_finite() {
+            return m;
         }
-        s.sqrt()
+        let s: f64 = v.iter().map(|x| (x / m) * (x / m)).sum();
+        m * s.sqrt()
     }
 }
 
@@ -167,7 +173,11 @@ fn live(b: &Bounds, q: &Query, best: f64) -> bool {
     if q.p.iter().zip(b.stab.lo.iter().zip(&b.stab.hi)).any(|(x, (lo, hi))| x < lo || x > hi) {
         return false;
     }
-    let d = b.enc.dist(q.p) - SAFETY * (q.pscale + b.enc.scale());
+    let raw = b.enc.dist(q.p);
+    // An overflowed distance of a finite query proves nothing (the projection in the feature
+    // uses `hypot` and may stay finite): do not prune by distance then. Non-finite queries keep
+    // the plain bound (a NaN never prunes, an infinite one is beyond every finite reach).
+    let d = if !raw.is_finite() && q.p.iter().all(|x| x.is_finite()) { 0.0 } else { raw - SAFETY * (q.pscale + b.enc.scale()) };
     if d > b.reach {
         return false;
     }

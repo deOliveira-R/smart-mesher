@@ -268,6 +268,66 @@ fn spheres_and_nonfinite_queries_match_too() {
     }
 }
 
+/// A huge reach (large `h_max` or tiny grade) with far queries: the box distance must not
+/// overflow into a bogus prune. Checks every kind on several models.
+#[test]
+fn huge_reach_and_far_queries_match_the_linear_loop() {
+    let curv = |extra: Value| {
+        let mut p = json!({ "tol": 0.003 });
+        for (k, v) in extra.as_object().expect("obj") {
+            p[k] = v.clone();
+        }
+        func("curvature", p)
+    };
+    let thick = |extra: Value| {
+        let mut p = json!({ "tol": 0.003 });
+        for (k, v) in extra.as_object().expect("obj") {
+            p[k] = v.clone();
+        }
+        func("thickness", p)
+    };
+    let specs = [
+        curv(json!({ "h_max": 1.0, "grade": 1e-160 })),
+        curv(json!({ "h_max": 1e300 })),
+        curv(json!({ "h_max": 1e300, "grade": "off" })),
+        curv(json!({ "h_max": 1.0, "grade": 1e-300 })),
+        thick(json!({ "h_max": 1.0, "grade": 1e-160 })),
+        thick(json!({ "h_max": 1e300 })),
+        thick(json!({ "h_max": 1e300, "grade": 1e-160 })),
+        SizingSpec::Function {
+            name: "grade".into(),
+            params: Params(json!({ "of": { "name": "thickness", "params": { "tol": 0.003, "h_max": 1.0 } }, "grade": 1e-160 })),
+        },
+    ];
+    let pts = [
+        [1e155, 0.5, 0.5],
+        [-1e155, 1.0, 0.2],
+        [0.3, 0.3, 1.58e154],
+        [1e160, 0.0, 0.0],
+        [1e154, 1e154, 1e154],
+        [1.34e154, 0.0, 0.0],
+        [1e200, -1e200, 1e200],
+        [1e300, 1e300, -1e300],
+        [-1e305, 0.4, 0.4],
+        [f64::MAX, 0.0, 0.0],
+        [f64::MAX, -f64::MAX, f64::MAX],
+    ];
+    let mut n = 0;
+    for m in [lattice_model(4), cylinder_model(), torus_model(), sphere_model()] {
+        for spec in &specs {
+            let (Ok(Some(fast)), Ok(Some(slow))) = (size_field_geo(&m.topo, &[], spec), size_field_geo_linear(&m.topo, &[], spec)) else {
+                continue;
+            };
+            for p in pts {
+                let p = Point3::new(p[0], p[1], p[2]);
+                assert_eq!(fast.size(p).to_bits(), slow.size(p).to_bits(), "{} {spec:?} at {p:?}", m.name);
+                n += 1;
+            }
+        }
+    }
+    assert!(n > 100, "only {n} comparisons ran");
+}
+
 /// The field is the same whatever the thread count and the run (the build sorts with total
 /// orders, the queries are pure).
 #[test]
