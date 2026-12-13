@@ -80,15 +80,15 @@ pub(crate) fn load<'a>(source: &Source, service: impl FnOnce() -> Result<&'a Ste
         }
         Source::Sha256(s) => {
             if !is_sha256_hex(&s.sha256) {
-                return Err(OpError::Invalid(format!("step.bad_sha256: `{}` is not 64 lowercase hex digits", s.sha256)));
+                return Err(OpError::invalid_code("step.bad_sha256", format!("`{}` is not 64 lowercase hex digits", s.sha256)));
             }
             let store = service()?;
             let Some(bytes) = store.0.get(&s.sha256) else {
-                return Err(OpError::Invalid(format!("step.input_missing: input blob {} not found; stage it first", s.sha256)));
+                return Err(OpError::invalid_code("step.input_missing", format!("input blob {} not found; stage it first", s.sha256)));
             };
             let got = sha256_hex(&bytes);
             if got != s.sha256 {
-                return Err(OpError::Invalid(format!("step.input_mismatch: the staged blob for {} hashes to {got}", s.sha256)));
+                return Err(OpError::invalid_code("step.input_mismatch", format!("the staged blob for {} hashes to {got}", s.sha256)));
             }
             Ok(bytes)
         }

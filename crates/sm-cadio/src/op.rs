@@ -177,21 +177,23 @@ impl TypedOp for ImportStep {
             // An open shell that could not be closed is `step.open_shell`; a sheet that did not
             // decode is its own code (it is not an open shell).
             if let Some(n) = model.notes.iter().find(|n| n.code == NoteCode::RepairFailed) {
-                return Err(OpError::Invalid(format!("step.open_shell: {}", n.message)));
+                return Err(OpError::invalid_code("step.open_shell", n.message.clone()));
             }
             if let Some(n) = model.notes.iter().find(|n| n.code == NoteCode::SheetUndecoded) {
-                return Err(OpError::Invalid(format!("step.sheet_undecoded: {}", n.message)));
+                return Err(OpError::invalid_code("step.sheet_undecoded", n.message.clone()));
             }
         }
         if model.solids.is_empty() {
             let (shells, sheets) = skipped_sheet_counts(&model);
             if self.repair.is_none() && shells + sheets > 0 {
-                return Err(OpError::Invalid(format!(
-                    "step.no_solids: the file contains no solid but {shells} open shell(s) / {sheets} sheet(s); import with repair: \"tolerant\""
-                )));
+                return Err(OpError::invalid_code(
+                    "step.no_solids",
+                    format!("the file contains no solid but {shells} open shell(s) / {sheets} sheet(s); import with repair: \"tolerant\""),
+                ));
             }
-            return Err(OpError::Invalid(
-                "step.no_solids: the file contains no solid (MANIFOLD_SOLID_BREP, BREP_WITH_VOIDS, FACETED_BREP) to import".to_owned(),
+            return Err(OpError::invalid_code(
+                "step.no_solids",
+                "the file contains no solid (MANIFOLD_SOLID_BREP, BREP_WITH_VOIDS, FACETED_BREP) to import",
             ));
         }
         let label = self.name.clone().unwrap_or_default();
@@ -199,7 +201,7 @@ impl TypedOp for ImportStep {
         // A closed NURBS face the splitter could not handle has wrong area/volume integrals that
         // both validators miss: refuse it under `check`.
         if check && let Some(n) = model.notes.iter().find(|n| n.code == NoteCode::SplitClosedFace && n.severity == NoteSeverity::Warning) {
-            return Err(OpError::Invalid(format!("step.split_closed_face: {} (pass check: false to import it anyway)", n.message)));
+            return Err(split_closed_refusal(&n.message));
         }
         let attrs = self.attributes.unwrap_or(false);
         for n in &model.notes {
@@ -245,12 +247,15 @@ impl TypedOp for ImportStep {
                 if !errors.is_empty() {
                     let listed: Vec<String> =
                         errors.iter().take(MAX_LISTED_ISSUES).map(|i| format!("{} ({:?}): {}", i.cell, i.rule, i.message)).collect();
-                    return Err(OpError::Invalid(format!(
-                        "step.validate: the imported cells have {} validation error(s){}: {}",
-                        errors.len(),
-                        if errors.len() > MAX_LISTED_ISSUES { format!(" (first {MAX_LISTED_ISSUES} listed)") } else { String::new() },
-                        listed.join("; ")
-                    )));
+                    return Err(OpError::invalid_code(
+                        "step.validate",
+                        format!(
+                            "the imported cells have {} validation error(s){}: {}",
+                            errors.len(),
+                            if errors.len() > MAX_LISTED_ISSUES { format!(" (first {MAX_LISTED_ISSUES} listed)") } else { String::new() },
+                            listed.join("; ")
+                        ),
+                    ));
                 }
                 warnings = issues
                     .into_iter()
@@ -291,6 +296,16 @@ impl TypedOp for ImportStep {
 }
 
 /// Names to groups and solid colors to volume colors, in one model-only transaction.
+/// The `step.split_closed_face` refusal under `check`.
+pub(crate) fn split_closed_refusal(message: &str) -> OpError {
+    OpError::invalid_code("step.split_closed_face", format!("{message} (pass check: false to import it anyway)"))
+}
+
+/// The `step.attributes` refusal for a failed attribute transaction.
+pub(crate) fn attributes_refusal<E: std::fmt::Display>(e: E) -> OpError {
+    OpError::invalid_code("step.attributes", e.to_string())
+}
+
 fn import_attributes(ctx: &mut ApplyCtx<'_>, bytes: &[u8], model: &BrepModel, realized: &Realized, label: &str) -> Result<(), OpError> {
     let file = part21::parse(bytes)?;
     let solids: Vec<(u64, String)> = model.solids.iter().map(|s| (s.id, s.name.clone())).collect();
@@ -326,7 +341,7 @@ fn import_attributes(ctx: &mut ApplyCtx<'_>, bytes: &[u8], model: &BrepModel, re
             slot.1.push(*cell);
         }
     }
-    let invalid = |e: sm_model_api::ModelError| OpError::Invalid(format!("step.attributes: {e}"));
+    let invalid = attributes_refusal::<sm_model_api::ModelError>;
     let (made_groups, made_colors) = model_txn(
         ctx,
         |m, _topo| {
@@ -459,5 +474,23 @@ impl TypedQuery for ExportStepQuery {
         let mut buf = Vec::new();
         let report = export_step(state, self.bodies.as_deref(), &opts, &mut buf)?;
         Ok(ExportStepReply { step: base64::engine::general_purpose::STANDARD.encode(&buf), report })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Texts recorded from the base commit (`OpError::Invalid(format!("step.<code>: ..."))`).
+    #[test]
+    fn refusal_helpers_keep_the_legacy_text() {
+        let e = split_closed_refusal("a closed face");
+        assert_eq!(e.to_string(), "invalid op parameters: step.split_closed_face: a closed face (pass check: false to import it anyway)");
+        assert_eq!(e.code(), "invalid-params");
+        assert_eq!(e.refusal().map(|r| &*r.code), Some("step.split_closed_face"));
+        let e = attributes_refusal("group name clash");
+        assert_eq!(e.to_string(), "invalid op parameters: step.attributes: group name clash");
+        assert_eq!(e.code(), "invalid-params");
+        assert_eq!(e.refusal().map(|r| &*r.code), Some("step.attributes"));
     }
 }
