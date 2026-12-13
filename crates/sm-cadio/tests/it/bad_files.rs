@@ -129,7 +129,10 @@ fn every_error_maps_to_an_invalid_op_error_with_a_step_code() {
         let e = err(name);
         assert_eq!(e.code(), code, "{name}");
         let op: sm_op_api::OpError = e.into();
-        let sm_op_api::OpError::Invalid(msg) = op else { panic!("{name}: not Invalid") };
-        assert!(msg.contains(code), "{name}: {msg}");
+        assert_eq!(op.code(), "invalid-params", "{name}");
+        let r = op.refusal().unwrap_or_else(|| panic!("{name}: not a coded refusal"));
+        assert_eq!(r.kind, sm_op_api::RefusalKind::Invalid, "{name}");
+        assert_eq!(r.code, code, "{name}");
+        assert!(op.to_string().contains(code), "{name}: {op}");
     }
 }

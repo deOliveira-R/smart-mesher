@@ -32,6 +32,7 @@ quoted `"step.<code>"` and fails when one is missing here. Errors fail the op as
 | `step.sheet_undecoded` | with `repair`, no solid came through and a sheet could not be decoded (also a note, below) | the sheet uses an unsupported surface or a missing reference |
 | `step.validate` | `check: true` found a validator error in the imported cells (first 20 listed) | fix the file or pass `check: false` |
 | `step.split_closed_face` | with `check`, a closed NURBS face could not be split (also a note) | pass `check: false` to import it anyway |
+| `step.attributes` | with `attributes: true`, writing the imported groups or colors into the model failed | the message carries the model error; import with `attributes: false` |
 | `step.export` | the writer cannot export the selection, or an I/O error | the message says which |
 | `step.unknown_cell` | an export selection names a cell that is not alive | select live cells |
 | `step.empty_selection` | an export selection is empty or has no volume | select a body or volume |

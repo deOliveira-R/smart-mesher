@@ -10,7 +10,7 @@ use serde_json::json;
 use sm_cadio::{CadioPlugin, ImportStep, LengthUnit, MAX_INLINE_BYTES, MemoryInputStore, Source, StepInfo, sha256_hex};
 use sm_core::EntityKind;
 use sm_layer_api::ModelLayer;
-use sm_op_api::{ApplyError, DerivedCache, OpError, OpRecord, Plugin, QuietControl, Registry, Session, TimelineError};
+use sm_op_api::{ApplyError, DerivedCache, OpError, OpRecord, Plugin, QuietControl, RefusalKind, Registry, Session, TimelineError};
 use sm_topo_api::Dim;
 
 fn op(source: Source) -> ImportStep {
@@ -43,6 +43,8 @@ fn op_error(e: TimelineError) -> OpError {
 fn invalid_msg(e: TimelineError) -> String {
     match op_error(e) {
         OpError::Invalid(m) => m,
+        // The coded form reads back as the legacy "<code>: <message>" text, kind Invalid.
+        OpError::Refused(r) if r.kind == RefusalKind::Invalid => format!("{}: {}", r.code, r.message),
         other => panic!("not Invalid: {other:?}"),
     }
 }
@@ -186,10 +188,10 @@ fn failures_are_invalid_and_leave_the_state_untouched() {
     // Bad op parameters.
     let mut o = op(Source::inline(&data("brick_2x3x4.stp")));
     o.weld_tol = Some(1.0);
-    assert!(matches!(op_error(run(&mut s, &o).expect_err("weld_tol above linear_max")), OpError::Invalid(_)));
+    assert_eq!(op_error(run(&mut s, &o).expect_err("weld_tol above linear_max")).code(), "invalid-params");
     let mut o = op(Source::inline(&data("brick_2x3x4.stp")));
     o.solids = Some(vec![5]);
-    assert!(matches!(op_error(run(&mut s, &o).expect_err("ordinal")), OpError::Invalid(_)));
+    assert_eq!(op_error(run(&mut s, &o).expect_err("ordinal")).code(), "invalid-params");
 
     assert_eq!((s.state().hash(), s.state().layer_hash("model"), s.timeline().len()), before, "atomic: nothing changed");
 }

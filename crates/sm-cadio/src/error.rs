@@ -217,6 +217,6 @@ impl From<StepError> for OpError {
         if let StepError::UnknownCell { cell } = e {
             return OpError::UnknownEntity(cell);
         }
-        OpError::Invalid(format!("{}: {e}", e.code()))
+        OpError::invalid_code(e.code(), e.to_string())
     }
 }
