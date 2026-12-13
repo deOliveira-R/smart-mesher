@@ -28,7 +28,9 @@ fn linear_size_integral_on_a_unit_edge_is_ln_101() {
     // h = 0.01 + x: p0 = origin (h 0.01), p1 = (1,0,0) (h 1.01).
     let f = field("linear", serde_json::json!({ "p0": [0.0, 0.0, 0.0], "h0": 0.01, "p1": [1.0, 0.0, 0.0], "h1": 1.01 }));
     let goal = edge_size_goal(&topo, ids.edges[0], &*f).expect("goal");
-    assert!((goal - 101f64.ln()).abs() < 1e-9 * 101f64.ln(), "{goal} vs {}", 101f64.ln());
+    // The contract of edge_size_goal (absolute, in intervals); it used to be 1e-9 relative, the
+    // old 1e-10 stop.
+    assert!((goal - 101f64.ln()).abs() <= sm_scheme_api::geom::GOAL_TOLERANCE, "{goal} vs {}", 101f64.ln());
     // Held at the end values beyond the segment.
     assert_eq!(f.size(Point3::new(-5.0, 7.0, 0.0)), 0.01);
     assert_eq!(f.size(Point3::new(9.0, -3.0, 2.0)), 1.01);

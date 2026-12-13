@@ -57,14 +57,20 @@ pub fn edge_length(t: &dyn TopologyView, e: EntityId) -> Result<f64> {
     Ok(c.length(cc.range, t.tolerance_of(e))?)
 }
 
-/// Default accuracy of [`edge_size_goal`], in intervals (absolute).
+/// Default accuracy of [`edge_size_goal`]: an absolute error of at most this many intervals.
 ///
-/// The interval solver starts from `round(goal)` and then moves counts by steps of one, ranked by
-/// `|n - goal| / goal`. A goal that is wrong by `d` intervals can change a plan only if some
-/// decision it feeds lies within about `d` of a tie: a goal within `d` of a half integer
-/// (the rounding), or two candidate steps whose costs differ by less than `d / goal`. An edge
-/// that close to a tie is arbitrary at that margin, so `GOAL_TOLERANCE` is the width of the band
-/// in which the plan is free to flip (derivation: `docs/design/w6/goal-integration.md`).
+/// Why absolute, and why this size. Both interval solvers read a goal `g` only through the
+/// relative deviation `|n - g| / g` of integer counts `n` (the exact solver minimizes the largest
+/// deviation, then their sum, then the lexicographically smallest vector; the reference solver
+/// rounds `g` and repairs by the same deviation). Moving a count by one interval changes that
+/// deviation by `1 / g`; an error `d` in the goal changes it by at most `d (1 + dev) / g`. So the
+/// plan can differ from the one of the exact goals only where two candidate plans are within
+/// about `d` intervals of a tie (the goal within `d` of a half integer, or two deviations that
+/// close). That measure is independent of the size of `g`, so the bound is absolute and needs no
+/// relative part (a floor of `1e-12` of the goal applies, below which rounding hides the error).
+/// No fixed bound makes the plan identical for every input: an edge whose exact goal sits within
+/// `d` of a tie can flip. `1e-4` makes the flipping band narrow (a fraction `2e-4` of goals) while
+/// the cost stays flat from `1e-3` to `1e-5` (see `docs/design/w6/goal-integration.md`).
 pub const GOAL_TOLERANCE: f64 = 1e-4;
 
 /// Deepest bisection of a panel (a panel of `2^-32` of a piece of the edge range).
@@ -81,8 +87,9 @@ pub struct SizeGoal {
     /// `integral ds / h` along the edge: the number of elements of size `h` that fit.
     pub goal: f64,
     /// Estimated absolute error of `goal`, in intervals: the sum over accepted panels of the
-    /// difference between a panel and its two halves. The halves are the value taken and are
-    /// more accurate than the panel, so this over-estimates.
+    /// difference between a panel and its two halves. An estimate, not a proof: the halves are
+    /// the value taken and are usually far more accurate than that difference, but a feature of
+    /// the size field narrower than the initial sampling can be missed (as it always could).
     pub error: f64,
     /// The absolute tolerance used: the one asked for, raised to `1e-12` of the goal if larger
     /// (below that, rounding hides the error).

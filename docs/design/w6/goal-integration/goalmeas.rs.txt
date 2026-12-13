@@ -1,0 +1,100 @@
+//! TEMPORARY measurement (never committed; copy kept in docs/design/w6/goal-integration/):
+//! evaluations and error of the interval goal on the sm-sizing test fields.
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use sm_core::{EntityId, Point3};
+use sm_scheme_api::geom::{edge_curve, edge_size_goal_within};
+use sm_scheme_api::stubs::brick_setup;
+use sm_scheme_api::{Params, SizeField, SizingSpec};
+use sm_sizing::{size_field, size_field_geo};
+use sm_topo_api::fixtures::{cylinder, with_op};
+use sm_topo_api::{CellComplex, OpId, TopologyView};
+
+struct Counting<'a>(&'a dyn SizeField, AtomicU64);
+impl SizeField for Counting<'_> {
+    fn size(&self, p: Point3) -> f64 {
+        self.1.fetch_add(1, Ordering::Relaxed);
+        self.0.size(p)
+    }
+}
+
+fn old(t: &dyn TopologyView, e: EntityId, f: &dyn SizeField, tol: f64) -> f64 {
+    const X: [f64; 5] = [0.0, -0.538_469_310_105_683_1, 0.538_469_310_105_683_1, -0.906_179_845_938_664, 0.906_179_845_938_664];
+    const W: [f64; 5] = [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
+    let (c, cc) = edge_curve(t, e).unwrap();
+    let (lo, hi) = (cc.range.lo, cc.range.hi);
+    let estimate = |panels: u32| -> f64 {
+        let w = (hi - lo) / f64::from(panels);
+        let mut sum = 0.0;
+        for k in 0..panels {
+            let mid = lo + (f64::from(k) + 0.5) * w;
+            for (x, wt) in X.iter().zip(W) {
+                let j = c.jet(mid + 0.5 * w * x);
+                sum += wt * j.d1.norm() / f.size(j.p);
+            }
+        }
+        sum * 0.5 * w
+    };
+    let mut panels = 4u32;
+    let mut prev = estimate(panels);
+    while panels < (1 << 14) {
+        panels *= 2;
+        let next = estimate(panels);
+        if (next - prev).abs() <= tol * next.abs() {
+            return next;
+        }
+        prev = next;
+    }
+    prev
+}
+
+fn func(name: &str, params: serde_json::Value) -> SizingSpec {
+    SizingSpec::Function { name: name.into(), params: Params(params) }
+}
+
+fn run(label: &str, topo: &dyn TopologyView, edges: &[EntityId], f: &dyn SizeField, exact: Option<&[f64]>) {
+    let reference: Vec<f64> = match exact {
+        Some(x) => x.to_vec(),
+        None => edges.iter().map(|&e| edge_size_goal_within(topo, e, f, 1e-9).unwrap().goal).collect(),
+    };
+    let methods: Vec<(String, Box<dyn Fn(EntityId, &dyn SizeField) -> f64 + '_>)> = {
+        let mut v: Vec<(String, Box<dyn Fn(EntityId, &dyn SizeField) -> f64 + '_>)> = Vec::new();
+        for tol in [1e-10, 1e-8, 1e-6, 1e-4] {
+            v.push((format!("old {tol:e}"), Box::new(move |e, f| old(topo, e, f, tol))));
+        }
+        for tol in [1e-2, 1e-3, 1e-4, 1e-5] {
+            v.push((format!("new {tol:e}"), Box::new(move |e, f| edge_size_goal_within(topo, e, f, tol).unwrap().goal)));
+        }
+        v
+    };
+    for (name, m) in &methods {
+        let (mut sum, mut max, mut err) = (0u64, 0u64, 0f64);
+        for (i, &e) in edges.iter().enumerate() {
+            let c = Counting(f, AtomicU64::new(0));
+            let g = m(e, &c);
+            let q = c.1.load(Ordering::Relaxed);
+            sum += q;
+            max = max.max(q);
+            err = err.max((g - reference[i]).abs());
+        }
+        eprintln!("MEAS {label} | {name} | edges {} | evals mean {:.0} max {} | max err {:.2e}", edges.len(), sum as f64 / edges.len() as f64, max, err);
+    }
+}
+
+#[test]
+fn goal_measurements() {
+    let (topo, ids, _) = brick_setup([1.0, 1.0, 1.0]);
+    let lin = size_field(&func("linear", serde_json::json!({ "p0": [0.0, 0.0, 0.0], "h0": 0.01, "p1": [1.0, 0.0, 0.0], "h1": 1.01 }))).unwrap().unwrap();
+    run("linear (ln 101)", &topo, &ids.edges[..1], &*lin, Some(&[101f64.ln()]));
+    let geo = size_field(&func("geometric", serde_json::json!({ "p0": [0.0, 0.0, 0.0], "h0": 0.1, "p1": [1.0, 0.0, 0.0], "h1": 0.4 }))).unwrap().unwrap();
+    run("geometric (closed form)", &topo, &ids.edges[..1], &*geo, Some(&[(1.0 - 0.25) / (0.1 * 4f64.ln())]));
+    let mut ctopo = CellComplex::new();
+    let cids = with_op(&mut ctopo, OpId(1), |t| cylinder(t, 1.0, 3.0)).unwrap();
+    for (name, spec) in [
+        ("curvature cyl grade off", func("curvature", serde_json::json!({ "tol": 0.001, "h_max": 2.0, "grade": "off" }))),
+        ("curvature cyl grade 0.3", func("curvature", serde_json::json!({ "tol": 0.001, "h_max": 2.0, "grade": 0.3 }))),
+    ] {
+        let f = size_field_geo(&ctopo, &[], &spec).unwrap().unwrap();
+        run(name, &ctopo, &cids.edges, &*f, None);
+    }
+}
