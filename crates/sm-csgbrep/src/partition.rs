@@ -209,16 +209,26 @@ struct Piece {
 }
 
 /// A kernel refusal of `what`. Only the kernel's user-remediable limits are `csg.unsupported`:
-/// tangent contact, the pinched result and branching cut curves. Every other kernel message
-/// (an internal defect or gap, even when the kernel types it `Unsupported`) is `csg.kernel`.
+/// tangent contact, the pinched result, branching cut curves and an incomplete imprint. Every
+/// other kernel error (an internal defect or gap, even when the kernel types it `Unsupported`)
+/// is `csg.kernel`.
 pub(crate) fn kernel(what: &str, e: BooleanError) -> CsgbrepError {
-    match e {
-        BooleanError::Unsupported(m) if m == sm_boolean::PINCHED_RESULT || m.starts_with("the cut curves branch") => {
-            CsgbrepError::Unsupported { line: None, what: format!("{what}: {m}") }
-        }
-        BooleanError::TangentContact { .. } => CsgbrepError::Unsupported { line: None, what: format!("{what}: {e}") },
-        e => CsgbrepError::Kernel(format!("{what}: {e}")),
+    if is_limit(&e) {
+        CsgbrepError::Unsupported { line: None, what: format!("{what}: {e}") }
+    } else {
+        CsgbrepError::Kernel(format!("{what}: {e}"))
     }
+}
+
+/// Whether the kernel error is a user-remediable limit (typed by `sm-boolean`, never by text).
+pub(crate) fn is_limit(e: &BooleanError) -> bool {
+    matches!(
+        e,
+        BooleanError::PinchedResult
+            | BooleanError::BranchingCuts
+            | BooleanError::TangentContact { .. }
+            | BooleanError::ImprintIncomplete { .. }
+    )
 }
 
 fn topo_err(e: impl core::fmt::Display) -> CsgbrepError {
@@ -904,15 +914,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_allowlisted_kernel_limits_are_unsupported() {
+    fn only_the_typed_kernel_limits_are_unsupported() {
+        let id = sm_core::EntityId::new(sm_core::EntityKind::TopoFace, 1).unwrap();
+        for e in [
+            BooleanError::PinchedResult,
+            BooleanError::BranchingCuts,
+            BooleanError::TangentContact { entity: id, detail: "x" },
+            BooleanError::ImprintIncomplete { entity: id, detail: "x" },
+        ] {
+            assert!(matches!(kernel("w", e), CsgbrepError::Unsupported { .. }));
+        }
+        // Text no longer decides: an untyped `Unsupported` that merely reads like a limit is a kernel gap.
         let u = |m: &'static str| kernel("w", BooleanError::Unsupported(m));
-        assert!(matches!(u(sm_boolean::PINCHED_RESULT), CsgbrepError::Unsupported { .. }));
-        assert!(matches!(u("the cut curves branch at a vertex"), CsgbrepError::Unsupported { .. }));
-        for m in ["cannot find a point inside a fragment", "a cut edge has no curve", "curve not in store"] {
+        for m in
+            [sm_boolean::PINCHED_RESULT, "the cut curves branch at a vertex", "cannot find a point inside a fragment", "curve not in store"]
+        {
             assert!(matches!(u(m), CsgbrepError::Kernel(_)), "{m}");
         }
-        let t = BooleanError::TangentContact { entity: sm_core::EntityId::new(sm_core::EntityKind::TopoFace, 1).unwrap(), detail: "x" };
-        assert!(matches!(kernel("w", t), CsgbrepError::Unsupported { .. }));
+        assert!(matches!(kernel("w", BooleanError::Internal("a cut edge has no curve")), CsgbrepError::Kernel(_)));
+        assert!(matches!(kernel("w", BooleanError::EmptyResult), CsgbrepError::Kernel(_)));
     }
     use sm_topo_api::{OpId, TopologyEdit, TopologyView};
 

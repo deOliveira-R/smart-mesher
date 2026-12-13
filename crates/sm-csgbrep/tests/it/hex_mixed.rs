@@ -53,6 +53,24 @@ fn mixed_deck() -> String {
         .to_owned()
 }
 
+/// The mixed deck with a 1-wide water cell (id 3, x in [0, 1]) between the lattices: the plane
+/// where a rectangular element meets the hexagonal array directly is not matched by the hex build
+/// (it imprints in z planes only), so the lattices are kept apart and the cell between them is
+/// imprinted on the rectangular elements.
+fn gapped_deck() -> String {
+    mixed_deck()
+        .replace(
+            r#"<cell id="2" fill="40" region="2 -3 5 -6 7 -8" universe="0"/>"#,
+            r#"<cell id="2" fill="40" region="4 -3 5 -6 7 -8" universe="0"/>
+  <cell id="3" material="3" region="2 -4 5 -6 7 -8" universe="0"/>"#,
+        )
+        .replace(
+            r#"<surface id="5""#,
+            r#"<surface id="4" type="x-plane" coeffs="1.0"/>
+  <surface id="5""#,
+        )
+}
+
 /// The number before `what` in the `import.partition` message.
 fn stat(d: &sm_op_api::Delta, what: &str) -> usize {
     let msg = diag(d, "import.partition")[0];
@@ -99,9 +117,26 @@ fn by_region(r: &Rig, d: &sm_op_api::Delta) -> BTreeMap<String, (usize, f64)> {
     out
 }
 
+/// W6-0b part 2 (merge statuses after import): the lattices meet in the plane x = 0, where the faces
+/// of a rectangular element and of the hexagonal array's surroundings overlap without matching
+/// outlines (the hex build imprints in z planes only). Before, this import returned a model with
+/// open faces; it is now a `csg.merge` refusal that names both cells, with and without reuse.
+#[test]
+fn a_mixed_deck_whose_lattices_meet_in_a_plane_is_refused_with_the_two_cells() {
+    for reuse in [true, false] {
+        let mut r = Rig::new();
+        let e = r
+            .import_with(&mixed_deck(), Some(&materials(3)), Some(OpenmcOptions { reuse_lattices: Some(reuse), ..Default::default() }))
+            .unwrap_err();
+        let msg = format!("{e}");
+        assert!(msg.contains("csg.merge") && msg.contains("overlap without matching boundaries"), "reuse={reuse}: {msg}");
+        assert!(msg.contains("cell 1[") && msg.contains("cell 2"), "reuse={reuse}: the message names both cells: {msg}");
+    }
+}
+
 #[test]
 fn the_rectangular_lattice_of_a_mixed_deck_is_prototyped_and_copied() {
-    let (g, m) = (mixed_deck(), materials(3));
+    let (g, m) = (gapped_deck(), materials(3));
     let mut flat = Rig::new();
     let df = flat.import_with(&g, Some(&m), Some(OpenmcOptions { reuse_lattices: Some(false), ..Default::default() })).unwrap();
     let mut reuse = Rig::new();

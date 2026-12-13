@@ -304,16 +304,16 @@ fn compute_pair<V: TopologyView + ?Sized>(view: &V, spec: &PairSpec, window_pad:
                         let r = Interval::new(0.0, 1.0);
                         (CurveDef::Nurbs(nc), r, closed)
                     }
-                    _ => return Err(BooleanError::Unsupported("unknown intersection curve kind")),
+                    _ => return Err(BooleanError::Internal("unknown intersection curve kind")),
                 };
                 if !(range.lo.is_finite() && range.hi.is_finite()) {
-                    return Err(BooleanError::Unsupported("an intersection curve is unbounded: the window did not clip it"));
+                    return Err(BooleanError::Internal("an intersection curve is unbounded: the window did not clip it"));
                 }
                 clip_curve(view, &cache, a, bface, sa, &sb, &def, range, closed, ci, lin, &mut out)?;
                 out.next_idx = out.next_idx.max(ci + 1);
             }
         }
-        _ => return Err(BooleanError::Unsupported("unknown intersection result")),
+        _ => return Err(BooleanError::Internal("unknown intersection result")),
     }
     Ok(out)
 }
@@ -538,6 +538,10 @@ fn coplanar_pieces<V: TopologyView + ?Sized>(
         ts.extend(cuts.into_iter().filter(|t| *t > cc.range.lo && *t < cc.range.hi));
         ts.sort_by(|x, y| x.total_cmp(y));
         ts.dedup_by(|x, y| geo::dist(def.as_curve().eval(*x), def.as_curve().eval(*y)) <= lin);
+        // A closed edge nothing cuts: both ends are one point, keep the whole range.
+        if ts.len() == 1 && view.edge_ends(e).is_some_and(|(s, t)| s == t) {
+            ts = vec![cc.range.lo, cc.range.hi];
+        }
         for w in ts.windows(2) {
             let (t0, t1) = (w[0], w[1]);
             if t1 - t0 <= 1e-14 * (1.0 + t0.abs()) {

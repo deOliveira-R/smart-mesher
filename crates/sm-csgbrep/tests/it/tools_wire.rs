@@ -177,14 +177,20 @@ fn nested_spheres_have_shell_volumes() {
     close("matrix", by["m6"], 0.001 - ball(r[4]), 1e-9);
 }
 
-/// KNOWN LIMIT (sm-boolean, W5 follow-up; TRISO probe (b) of INT-CODES): concentric spheres. The
-/// ball cut by its inner sphere has its centre as interior point, and the kernel projects that
-/// point onto the tool sphere, whose centre it is. The test flips when the kernel is fixed.
+/// Concentric spheres (TRISO probe (b) of INT-CODES; W6-BL-2). The ball cut by its inner sphere has
+/// its centre as interior point, which the kernel used to project onto the tool sphere (whose
+/// centre it is): `csg.kernel`, "projection from sphere centre". Fixed in sm-boolean (W6-0b part 2),
+/// so the deck now imports with analytic shell volumes, like the same spheres 1e-4 off-centre.
 #[test]
-fn known_limit_concentric_spheres_hit_the_sphere_centre_projection() {
-    let (g, _) = triso_deck(0.0);
-    let e = Rig::new().import(&g, Some(&materials(6))).unwrap_err().to_string();
-    assert!(e.contains("csg.kernel") && e.contains("projection from sphere centre") && e.contains("deck surface"), "{e}");
+fn concentric_spheres_have_shell_volumes() {
+    let (g, r) = triso_deck(0.0);
+    let by = per_material(&g, 6);
+    let ball = |x: f64| 4.0 / 3.0 * PI * x.powi(3);
+    close("kernel", by["m1"], ball(r[0]), 1e-9);
+    for i in 1..5 {
+        close(&format!("shell {i}"), by[&format!("m{}", i + 1)], ball(r[i]) - ball(r[i - 1]), 1e-9);
+    }
+    close("matrix", by["m6"], 0.001 - ball(r[4]), 1e-9);
 }
 
 /// KNOWN LIMIT (sm-boolean, W5 follow-up; the "cone apex on a face" probe of INT-TOOLS-WIRE step 1):

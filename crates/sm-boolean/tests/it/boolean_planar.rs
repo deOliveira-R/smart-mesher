@@ -58,7 +58,7 @@ fn disjoint_bricks() {
     let (mut t, a, b) = two([0.0; 3], [1.0; 3], [5.0, 0.0, 0.0], [1.0; 3]);
     let o = BoolOptions::default();
     let r = in_op(&mut t, 3, |t| boolean(t, BoolRule::Unite, &[a.body], &[b.body], &o));
-    assert!(matches!(r, Err(BooleanError::Invalid(_))), "{r:?}");
+    assert!(matches!(r, Err(BooleanError::NoTouch(_))), "{r:?}");
     let r = in_op(&mut t, 4, |t| boolean(t, BoolRule::Intersect, &[a.body], &[b.body], &o));
     assert!(matches!(r, Err(BooleanError::EmptyResult)), "{r:?}");
 }

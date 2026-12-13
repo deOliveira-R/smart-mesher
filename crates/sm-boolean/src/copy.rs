@@ -20,7 +20,7 @@ pub(crate) fn copy_volume<E: TopologyEdit + ?Sized>(topo: &mut E, volume: Entity
     let (verts, edges, faces) = (of_dim(&*topo, Dim::Vertex), of_dim(&*topo, Dim::Edge), of_dim(&*topo, Dim::Face));
     let mut vmap: BTreeMap<EntityId, EntityId> = BTreeMap::new();
     for v in verts {
-        let p = geo::vertex_point(&*topo, v).ok_or(BooleanError::Unsupported("a vertex has no point"))?;
+        let p = geo::vertex_point(&*topo, v).ok_or(BooleanError::Internal("a vertex has no point"))?;
         let n = topo.make_vertex(p)?;
         let fl = topo.flags(v);
         if fl != sm_topo_api::CellFlags::NONE {
@@ -33,7 +33,7 @@ pub(crate) fn copy_volume<E: TopologyEdit + ?Sized>(topo: &mut E, volume: Entity
     }
     let mut emap: BTreeMap<EntityId, EntityId> = BTreeMap::new();
     for e in edges {
-        let (s, t) = topo.edge_ends(e).ok_or(BooleanError::Unsupported("an edge has no ends"))?;
+        let (s, t) = topo.edge_ends(e).ok_or(BooleanError::Internal("an edge has no ends"))?;
         let carrier = match topo.carrier(e) {
             Carrier::Curve(c) => Some(*c),
             _ => None,

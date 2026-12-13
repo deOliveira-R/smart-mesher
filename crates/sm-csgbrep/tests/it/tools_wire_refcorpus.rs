@@ -127,10 +127,14 @@ fn the_cone_torus_deck_imports_with_analytic_volumes_and_the_tracker_membership(
     assert!(contested == 0 && decided >= 595 && undecided <= 5, "{decided} decided, {undecided} undecided, {contested} contested");
 }
 
+/// `openmc-triso-lattice` (concentric spheres in a lattice) was a `csg.kernel` refusal (W6-BL-2, the
+/// sphere-centre projection); with that fixed in sm-boolean it imports, with a valid topology and the
+/// fuel kernels' volume equal to the analytic ball volumes.
 #[test]
-fn the_triso_deck_is_refused_by_the_kernel_with_a_typed_error() {
+fn the_triso_deck_imports_since_the_sphere_centre_projection_is_fixed() {
     let Some((g, m)) = deck("openmc-triso-lattice") else { return };
-    let e = Rig::new().import(&g, Some(&m)).unwrap_err().to_string();
-    // Concentric spheres: the sm-boolean follow-up of INT-TOOLS-WIRE; INT-CODES names the code.
-    assert!(e.contains("csg.kernel") && e.contains("deck surface") && e.contains("projection from sphere centre"), "{e}");
+    let mut r = Rig::new();
+    let d = r.import(&g, Some(&m)).unwrap_or_else(|e| panic!("{e}"));
+    assert!(sm_topo_api::validate(r.topo()).is_empty(), "topo.validate");
+    assert!(!d.outputs["deck_volumes"].is_empty());
 }

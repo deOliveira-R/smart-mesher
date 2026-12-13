@@ -8,6 +8,7 @@ mod arrange_slab;
 mod bool_tools;
 mod boolean_planar;
 mod candidates;
+mod concentric_spheres;
 mod conformal_mesh;
 mod contact;
 mod cyl_patch;

@@ -77,7 +77,7 @@ pub struct BoolOutcome {
     pub faces: Vec<EntityId>,
 }
 
-/// Prefix of the error of a unite whose operands do not touch.
+/// Prefix of the text of [`BooleanError::NoTouch`].
 const NO_TOUCH: &str = "bodies do not touch";
 
 /// Detail of the `TangentContact` for operands that meet along an edge or at points only. It
@@ -234,8 +234,8 @@ pub(crate) fn boolean_ordered<E: TopologyEdit + ?Sized>(
                             fused = Some((i, s));
                             break;
                         }
-                        Err(BooleanError::Invalid(m)) if rule == BoolRule::Unite && m.starts_with(NO_TOUCH) => {
-                            untouched.get_or_insert(BooleanError::Invalid(m));
+                        Err(e @ BooleanError::NoTouch(_)) if rule == BoolRule::Unite => {
+                            untouched.get_or_insert(e);
                         }
                         Err(e @ BooleanError::TangentContact { detail: CONTACT_ONLY, .. }) if rule == BoolRule::Unite => {
                             untouched.get_or_insert(e);
@@ -250,7 +250,7 @@ pub(crate) fn boolean_ordered<E: TopologyEdit + ?Sized>(
                 }
                 let Some((i, s)) = fused else {
                     let first = rest[0].1;
-                    return Err(untouched.unwrap_or_else(|| BooleanError::Invalid(format!("{NO_TOUCH}: {cur} touches none of the remaining operands ({first} ...); unite needs operands that overlap or share a face"))));
+                    return Err(untouched.unwrap_or_else(|| BooleanError::NoTouch(format!("{NO_TOUCH}: {cur} touches none of the remaining operands ({first} ...); unite needs operands that overlap or share a face"))));
                 };
                 rest.remove(i);
                 new_faces.extend(s.new_faces.iter().copied());
@@ -395,7 +395,7 @@ fn fuse2<E: TopologyEdit + ?Sized>(
                 if boundary_contact(&*topo, &cache, &fa_now, &fb_now, lin)? {
                     return Err(contact_only);
                 }
-                return Err(BooleanError::Invalid(format!(
+                return Err(BooleanError::NoTouch(format!(
                     "{NO_TOUCH}: volumes {va} and {vb} neither overlap nor share a face; unite needs operands that overlap or share a face"
                 )));
             }

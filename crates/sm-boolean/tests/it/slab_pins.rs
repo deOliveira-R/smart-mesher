@@ -1,11 +1,12 @@
 //! W5-BOOL-SLAB-TESTS: regression tests for the slab over the hexagon ring (INT-ARRANGE-LOOPS),
 //! with and without a pin cylinder in each hexagon, imprinted in one pass and pairwise.
 //!
-//! The tests that pass pin what works. The `#[ignore]` test is an analytic repro of a kernel
-//! defect: imprinting the slab and all annuli and pins in ONE pass returns Ok but silently wrong
-//! (no slab face is an interface face, the slab shares no face with any ring body, and there are
-//! no pin circles); un-ignore it when fixed. Pairwise with pins works for half = 6 and is
-//! refused (`Unsupported`) for half = 3.
+//! W6-BL-9: imprinting the slab and all annuli and pins in ONE pass used to return Ok but silently
+//! wrong (no interface faces, no pin circles). Cause: a closed circle edge that nothing cuts was
+//! dropped from the coplanar pieces (its two ends are one point), and the pin's wall face, which
+//! would have supplied the circle, is shared with the annulus and so excluded. Fixed; the imprint
+//! also checks its own outcome (`ImprintIncomplete`). Pairwise with pins works for half = 6 and
+//! is refused (`Unsupported`) for half = 3.
 //!
 //! Contact plane z = 1. Each hexagon (flat-to-flat 2) has area 2 sqrt(3); a pin of radius 0.5
 //! cuts a disc of area pi/4 out of it (the pin is its own body, the hexagon keeps the annulus).
@@ -237,7 +238,6 @@ fn pairwise_slab_with_edges_on_the_hull_is_refused_not_wrong() {
 }
 
 #[test]
-#[ignore = "kernel: one-pass imprint of slab + annuli + pins returns Ok but silently wrong: the slab's contact faces are the 7 hexagons plus the remainder, none is an interface face, no pin circles"]
 fn one_pass_slab_over_hexagons_with_pins() {
     for (half, above) in CASES {
         one_pass(half, above, Ring::Both);
@@ -289,5 +289,38 @@ fn the_slab_imprints_are_deterministic_across_runs_and_thread_counts() {
     let base = run(1);
     for threads in [1, 4] {
         assert_eq!(run(threads), base, "{threads} threads");
+    }
+}
+
+#[test]
+fn one_pass_nested_pin_deck_is_complete() {
+    // Slab over a hexagon annulus, a pin annulus and a core pin, imprinted in one pass: the outcome
+    // check passes and the contact plane is tiled by the four interface faces.
+    let mut t = CellComplex::new();
+    let mut op = 1;
+    let slab = brick(&mut t, op, [-3.0, -3.0, 1.0], [6.0, 6.0, 1.0]).body;
+    op += 1;
+    let h = hex_prism(&mut t, &mut op, [0.0, 0.0], 0.0, 1.0);
+    let (annulus, pin) = add_pin(&mut t, &mut op, h, [0.0, 0.0]);
+    let f = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0)).unwrap();
+    let tool = CutTool::Surface { surface: SurfaceDef::Cylinder(Cylinder::new(f, 0.25).unwrap()), window: None };
+    let r = in_op(&mut t, op, |t| webcut(t, &[pin], &tool, &WebcutOptions::default())).expect("core cut");
+    op += 1;
+    let bodies = [slab, annulus, r.positive[0], r.negative[0]];
+    in_op(&mut t, op, |t| imprint_bodies(t, &bodies, &ImprintOptions { merge: true, tol: None })).expect("one-pass nested");
+    assert_valid(&t);
+    let slab_vol = t.boundary(slab)[0].cell;
+    let mut areas: Vec<f64> = Vec::new();
+    for &f in t.volume_faces(slab_vol) {
+        if t.face_outline(f).iter().all(|p| (p.z - 1.0).abs() < 1e-12) && t.is_interface_face(f) {
+            areas.push(t.face_moments(f).unwrap().area);
+        }
+    }
+    areas.sort_by(f64::total_cmp);
+    let pi = core::f64::consts::PI;
+    let want = [pi * 0.0625, pi * (0.25 - 0.0625), hex_area() - pi * 0.25];
+    assert_eq!(areas.len(), 3, "{areas:?}");
+    for (a, w) in areas.iter().zip(want) {
+        assert!((a - w).abs() < 1e-9, "{areas:?} vs {want:?}");
     }
 }

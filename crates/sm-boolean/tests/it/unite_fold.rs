@@ -51,5 +51,5 @@ fn unite_new_faces_accumulate_over_all_fuses() {
 fn unite_of_an_unconnected_operand_is_invalid() {
     let (mut t, [a, c, _b]) = three_bricks();
     let r = in_op(&mut t, 4, |t| boolean(t, BoolRule::Unite, &[a.body], &[c.body], &BoolOptions::default()));
-    assert!(matches!(r, Err(BooleanError::Invalid(ref m)) if m.contains("do not touch")), "{r:?}");
+    assert!(matches!(r, Err(BooleanError::NoTouch(ref m)) if m.contains("do not touch")), "{r:?}");
 }
