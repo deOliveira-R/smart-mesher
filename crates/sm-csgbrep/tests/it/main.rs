@@ -9,6 +9,7 @@ mod bounds;
 mod bounds_reuse;
 mod check;
 mod determinism;
+mod error_text;
 mod errors_catalogue;
 mod fixtures_probe;
 mod hex;
