@@ -602,6 +602,18 @@ fn sphere_clear_of<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) 
     }
 }
 
+/// The constant distance `|r1 - r2|` between the face `f` and the sphere `s` when `f` lies on a
+/// sphere concentric with `s` (centres within `tol`); `None` otherwise.
+fn concentric_gap<V: TopologyView + ?Sized>(view: &V, f: EntityId, s: &Sphere, tol: f64) -> Option<f64> {
+    let Carrier::Surface(sc) = view.carrier(f) else {
+        return None;
+    };
+    let Some(SurfaceDef::Sphere(fs)) = view.shapes().surface_def(sc.surface) else {
+        return None;
+    };
+    (geo::dist(fs.frame.origin, s.frame.origin) <= tol).then(|| (fs.radius - s.radius).abs())
+}
+
 /// A face of `v` that the sphere `s` reaches or grazes although the surface intersection found
 /// nothing: the sphere centre's nearest point on the face's surface lies within `s.radius` (plus
 /// the model tolerance) and on the face, or within the radius of the cap that the sphere cuts
@@ -613,6 +625,14 @@ fn sphere_reaches_face<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphe
         let Some((surf, _)) = geo::face_surface(view, f) else {
             return Err(BooleanError::Unsupported("a face has no surface"));
         };
+        // Concentric spheres are a constant `|r1 - r2|` apart: projecting the centre onto the face
+        // sphere is singular, and the answer needs no point.
+        if let Some(gap) = concentric_gap(view, f, s, tol) {
+            if gap <= tol {
+                return Ok(Some(f));
+            }
+            continue;
+        }
         let pr = surf.project(s.frame.origin, None)?;
         let p = surf.eval(pr.uv);
         let d = geo::dist(p, s.frame.origin);
@@ -1413,5 +1433,30 @@ mod tests {
         let vf = ov.composite_faces(&halves).unwrap();
         assert!(ov.volume_faces(vol).contains(&vf), "the composite is a face of the volume");
         assert_eq!(sphere_clear_of(&ov, vol, &far), None);
+    }
+
+    /// W6-BL-2: `sphere_reaches_face` on concentric spheres (the TRISO spacing) is the constant
+    /// distance `|r1 - r2|`; a non-concentric sphere keeps the projection answer.
+    #[test]
+    fn sphere_reaches_face_concentric_is_a_constant_distance() {
+        use sm_topo_api::{CellComplex, OpId, fixtures};
+        let mut t = CellComplex::new();
+        let n = fixtures::with_op(&mut t, OpId(1), |t| fixtures::nested_spheres(t, &[0.5, 0.504])).unwrap();
+        let shell = n.volumes[1];
+        let at = |c: [f64; 3], r: f64| {
+            Sphere::new(Frame::from_z(Point3::new(c[0], c[1], c[2]), Vector3::new(0.0, 0.0, 1.0)).unwrap(), r).unwrap()
+        };
+        let reaches = |s: &Sphere| sphere_reaches_face(&t, shell, s).unwrap();
+        // 0.004 from the outer face and 0.1 from the inner one: nothing is reached.
+        assert_eq!(reaches(&at([0.0; 3], 0.508)), None);
+        assert_eq!(reaches(&at([0.0; 3], 0.4)), None);
+        assert_eq!(reaches(&at([0.0; 3], 0.502)), None);
+        // The tool sphere coincides with a face (also with the centre off by less than the tolerance).
+        assert_eq!(reaches(&at([0.0; 3], 0.504)), Some(n.spheres[1].face));
+        assert_eq!(reaches(&at([1e-12, 0.0, 0.0], 0.5)), Some(n.spheres[0].face));
+        // Control, not concentric: a centre 0.2 off is 0.3 from the outer face, so R = 0.1 misses
+        // it and R = 0.4 reaches it.
+        assert_eq!(reaches(&at([0.2, 0.0, 0.0], 0.1)), None);
+        assert!(reaches(&at([0.2, 0.0, 0.0], 0.4)).is_some());
     }
 }
