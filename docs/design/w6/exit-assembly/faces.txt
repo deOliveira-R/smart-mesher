@@ -1,0 +1,4 @@
+for f in all faces {
+  let ms = model.measure(entity: f)
+  print "face", f, "dz", ms.bbox.hi[2] - ms.bbox.lo[2], "dx", ms.bbox.hi[0] - ms.bbox.lo[0], "area", ms.area, "z0", ms.bbox.lo[2]
+}
