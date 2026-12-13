@@ -86,14 +86,14 @@ fn degenerate_triangles_and_bad_indices() {
 
 #[test]
 fn out_of_range_coordinates() {
-    for bad in [1e40, f64::NAN, f64::INFINITY, 1e-40] {
+    for bad in [1e40, f64::NAN, f64::INFINITY] {
         let mut inp = input_of(&surf3::tri_cube(2), 0);
         inp.points[0][0] = bad;
-        assert!(matches!(tetrahedralize(&inp, &opts()), Err(TetError::OutOfRange(_))), "{bad}");
+        assert!(matches!(tetrahedralize(&inp, &opts()), Err(TetError::CoordinateRange { point: 0, axis: 0, .. })), "{bad}");
     }
     // The pure Delaunay entry point reports the same.
     let pts = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1e40]];
-    assert!(matches!(sm_scheme_tet::delaunay(&pts), Err(TetError::OutOfRange(_))));
+    assert!(matches!(sm_scheme_tet::delaunay(&pts), Err(TetError::CoordinateRange { point: 3, axis: 2, .. })));
 }
 
 fn cube_soup(offset: [f64; 3]) -> (Vec<[f64; 3]>, Vec<[u32; 3]>) {

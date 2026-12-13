@@ -58,8 +58,25 @@ pub const DEFAULT_K: f64 = 0.25;
 const WIDTH_SAMPLES: usize = 32;
 /// Segments per edge in the planar in-face test.
 const POLY_SEGMENTS: usize = 256;
-/// Most samples per edge of a non-planar thin face.
-const MAX_EDGE_SAMPLES: usize = 2048;
+/// Most samples per edge of a non-planar thin face. An edge that wants more is sampled at this
+/// many points (coarser than the cap it carries): [`ThicknessReport::capped_edges`] counts them.
+pub const MAX_EDGE_SAMPLES: usize = 2048;
+
+/// What building a `thickness` field did, beyond the field itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ThicknessReport {
+    /// Faces thinner than `h_max` allows for (their width over `k` is below `h_max`).
+    pub thin_faces: usize,
+    /// Of those, the planar ones (handled exactly, no edge sampling).
+    pub planar_faces: usize,
+    /// Edges of the non-planar thin faces that were sampled.
+    pub sampled_edges: usize,
+    /// Edges that wanted more than [`MAX_EDGE_SAMPLES`] samples and got that many: along them
+    /// the field is built from points further apart than the size cap there, so it may be too
+    /// coarse between the samples. Zero when the field is as the spec says.
+    pub capped_edges: usize,
+}
 
 struct EdgeInfo<'a> {
     curve: &'a dyn ParametricCurve,
@@ -244,6 +261,17 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
 
 /// Build the `"thickness"` field (see the [module docs](self)). Errors name the bad key.
 pub(crate) fn thickness_field(view: &dyn TopologyView, targets: &[EntityId], p: &Value) -> Result<Box<dyn SizeField>, String> {
+    thickness_field_report(view, targets, p).map(|(f, _)| f)
+}
+
+/// The `thickness` field and what building it did (see [`ThicknessReport`]): the same
+/// field bit for bit; the report is how a caller learns that the sampling cap was reached.
+pub fn thickness_field_report(
+    view: &dyn TopologyView,
+    targets: &[EntityId],
+    p: &Value,
+) -> Result<(Box<dyn SizeField>, ThicknessReport), String> {
+    let mut report = ThicknessReport::default();
     let k = if p.get("k").is_some() { pos(p, "k")? } else { DEFAULT_K };
     let grade = match p.get("grade") {
         None => DEFAULT_GRADE,
@@ -269,16 +297,21 @@ pub(crate) fn thickness_field(view: &dyn TopologyView, targets: &[EntityId], p: 
         if cap >= h_max {
             continue;
         }
+        report.thin_faces += 1;
         let es = edge_infos(view, f);
         if let Some(pt) = planar_thin(view, f, &es, cap, grade, h_max) {
             planar.push(pt);
+            report.planar_faces += 1;
             continue;
         }
         for e in &es {
             let len = e.curve.length(Interval::new(e.lo, e.hi), view.tolerance_of(f)).unwrap_or(0.0);
-            let n = ((len / cap).ceil() as usize).clamp(16, MAX_EDGE_SAMPLES);
+            let wanted = (len / cap).ceil() as usize;
+            report.sampled_edges += 1;
+            report.capped_edges += usize::from(wanted > MAX_EDGE_SAMPLES);
+            let n = wanted.clamp(16, MAX_EDGE_SAMPLES);
             samples.extend(polyline(e.curve, e.lo, e.hi, n).into_iter().map(|q| (q, cap)));
         }
     }
-    Ok(Box::new(Both { curv, planar, other: Graded::new(&samples, grade, h_max) }))
+    Ok((Box::new(Both { curv, planar, other: Graded::new(&samples, grade, h_max) }), report))
 }

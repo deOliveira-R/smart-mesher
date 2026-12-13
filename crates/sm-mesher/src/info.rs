@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::EntityId;
 use sm_layer_api::MeshLayer;
+use sm_math::sum::NeumaierSum;
 use sm_mesh_api::{CellIx, CellShape, MeshEntityKind, MeshRead, cell_volume, geometry_hash_quantized, topology_hash};
 use sm_op_api::{OpError, QueryCtx, State, TypedQuery};
 
@@ -42,10 +43,11 @@ pub struct MeshInfo {
     pub topology_hash: String,
     /// Quantized geometry hash (the entry's quanta), 16 hex digits.
     pub geometry_hash: String,
-    /// Total volume of the cells (area for a surface mesh), summed in a fixed order.
+    /// Total volume of the active cells (area for a surface mesh), compensated sum in a fixed order.
     pub volume: f64,
-    /// Volume (area for a surface mesh) of the cells by the model entity they are classified on,
-    /// ascending by id; each sum is taken in a fixed order, so it does not depend on thread count.
+    /// Volume (area for a surface mesh) of the active cells by the model entity they are classified on,
+    /// ascending by id; active cells only, each a compensated sum in cell order, so it does not
+    /// depend on thread count.
     pub volume_by_owner: BTreeMap<EntityId, f64>,
     /// Candidates the final plan evaluated and passed over (`plan.attempts`).
     pub attempts: usize,
@@ -53,42 +55,36 @@ pub struct MeshInfo {
     pub rejections: usize,
 }
 
-/// Cells per summation chunk: the chunking is fixed, so the sum does not depend on thread count.
-const CHUNK: usize = 4096;
-
-/// Sum of cell volumes: fixed-size chunks summed in parallel, then added in chunk order.
-fn total_volume(m: &dyn MeshRead) -> f64 {
+/// Active cells' volumes summed per classifying entity, and their total.
+///
+/// Volumes are computed in parallel, then summed sequentially in cell order with a Neumaier
+/// compensated sum per owner; the total adds the owner sums in ascending owner order. This is
+/// the order `sm-diag`'s `volume_report` uses, so both report the same figure, bit for bit, for
+/// any thread count. Inactive cells (refined parents) are skipped.
+fn volumes(m: &dyn MeshRead) -> (f64, BTreeMap<EntityId, f64>) {
     let n = m.count(MeshEntityKind::Cell);
-    let parts: Vec<f64> = (0..n.div_ceil(CHUNK))
+    let vols: Vec<f64> = (0..n)
         .into_par_iter()
-        .map(|c| (c * CHUNK..((c + 1) * CHUNK).min(n)).map(|i| cell_volume(m, CellIx(i as u32))).sum::<f64>())
-        .collect();
-    parts.into_iter().sum()
-}
-
-/// Cell volumes summed per classifying entity: fixed chunks (cells in index order) reduced in
-/// parallel, then merged in chunk order.
-fn volume_by_owner(m: &dyn MeshRead) -> BTreeMap<EntityId, f64> {
-    let n = m.count(MeshEntityKind::Cell);
-    let parts: Vec<BTreeMap<EntityId, f64>> = (0..n.div_ceil(CHUNK))
-        .into_par_iter()
-        .map(|c| {
-            let mut acc: BTreeMap<EntityId, f64> = BTreeMap::new();
-            for i in c * CHUNK..((c + 1) * CHUNK).min(n) {
-                let ix = CellIx(i as u32);
-                *acc.entry(m.cell_class(ix).entity).or_default() += cell_volume(m, ix);
-            }
-            acc
+        .with_min_len(CHUNK)
+        .map(|i| {
+            let ix = CellIx(i as u32);
+            if m.cell_active(ix) { cell_volume(m, ix) } else { 0.0 }
         })
         .collect();
-    let mut out: BTreeMap<EntityId, f64> = BTreeMap::new();
-    for part in parts {
-        for (k, v) in part {
-            *out.entry(k).or_default() += v;
+    let mut acc: BTreeMap<EntityId, NeumaierSum> = BTreeMap::new();
+    for (i, &v) in vols.iter().enumerate() {
+        let ix = CellIx(i as u32);
+        if m.cell_active(ix) {
+            acc.entry(m.cell_class(ix).entity).or_default().add(v);
         }
     }
-    out
+    let by_owner: BTreeMap<EntityId, f64> = acc.into_iter().map(|(k, s)| (k, s.value())).collect();
+    let total = by_owner.values().copied().collect::<NeumaierSum>().value();
+    (total, by_owner)
 }
+
+/// Parallel chunk length of the volume pass (the result does not depend on it).
+const CHUNK: usize = 4096;
 
 impl TypedQuery for MeshInfoQuery {
     const NAME: &'static str = "mesh.info";
@@ -104,6 +100,7 @@ impl TypedQuery for MeshInfoQuery {
             *by_shape.entry(m.cell_shape(CellIx(i as u32))).or_default() += 1;
         }
         let shapes: BTreeMap<String, usize> = by_shape.into_iter().map(|(k, v)| (format!("{k:?}"), v)).collect();
+        let (volume, volume_by_owner) = volumes(m);
         Ok(MeshInfo {
             mesh: self.mesh,
             selection: e.selection.clone(),
@@ -115,10 +112,80 @@ impl TypedQuery for MeshInfoQuery {
             cell_shapes: shapes,
             topology_hash: format!("{:016x}", topology_hash(m)),
             geometry_hash: format!("{:016x}", geometry_hash_quantized(m, &e.quanta)),
-            volume: total_volume(m),
-            volume_by_owner: volume_by_owner(m),
+            volume,
+            volume_by_owner,
             attempts: e.plan.as_ref().map_or(0, |p| p.attempts.len()),
             rejections: e.plan.as_ref().map_or(0, |p| p.rejections.len()),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sm_core::{EntityKind, Point3};
+    use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh, hex_block};
+    use sm_mesh_api::{Classification, MeshBuild, MeshEntityRef, SerialAlloc};
+
+    fn on(kind: EntityKind, serial: u64) -> Classification {
+        Classification::on(EntityId::new(kind, serial).expect("id"))
+    }
+
+    /// A row of three unit hexes along x. Cell 0 (the retained parent of cell 1) is inactive when
+    /// `inactive`; cells 0 and 1 lie on `TopoVolume#1`, cell 2 on `TopoVolume#2`.
+    fn row(inactive: bool) -> ReferenceMesh {
+        let mut b = ReferenceBuilder::new();
+        let mut vs = Vec::new();
+        for k in 0..2 {
+            for j in 0..2 {
+                for i in 0..4 {
+                    let v = b.add_vertex(Point3::new(f64::from(i), f64::from(j), f64::from(k))).expect("vertex");
+                    b.set_class(MeshEntityRef::Vertex(v), on(EntityKind::TopoVertex, 1 + vs.len() as u64)).expect("class");
+                    vs.push(v);
+                }
+            }
+        }
+        let ix = |i: usize, j: usize, k: usize| vs[(k * 2 + j) * 4 + i];
+        let mut cells = Vec::new();
+        for i in 0..3 {
+            let c =
+                [ix(i, 0, 0), ix(i + 1, 0, 0), ix(i + 1, 1, 0), ix(i, 1, 0), ix(i, 0, 1), ix(i + 1, 0, 1), ix(i + 1, 1, 1), ix(i, 1, 1)];
+            let added = b.add_cell_from_vertices(CellShape::Hex, &c).expect("cell");
+            b.set_class(MeshEntityRef::Cell(added.cell), on(EntityKind::TopoVolume, if i == 2 { 2 } else { 1 })).expect("class");
+            for (n, sf) in added.faces.iter().enumerate() {
+                if !added.reused[n] {
+                    b.set_class(MeshEntityRef::Face(sf.face()), on(EntityKind::TopoFace, 1 + n as u64)).expect("class");
+                }
+            }
+            cells.push(added.cell);
+        }
+        if inactive {
+            b.set_cell_parent(cells[1], cells[0]).expect("parent");
+            b.set_cell_active(cells[0], false).expect("inactive");
+        }
+        b.finish(&mut SerialAlloc::new()).expect("finish").mesh
+    }
+
+    /// Fires: the retained inactive parent is not counted. Neighbouring case: the same row with
+    /// every cell active reports all three.
+    #[test]
+    fn volumes_skip_inactive_cells_and_count_active_ones() {
+        let (total, by) = volumes(&row(true));
+        assert_eq!(total, 2.0);
+        assert_eq!(by.values().copied().collect::<Vec<_>>(), vec![1.0, 1.0]);
+        let (total, by) = volumes(&row(false));
+        assert_eq!(total, 3.0);
+        assert_eq!(by.values().copied().collect::<Vec<_>>(), vec![2.0, 1.0]);
+    }
+
+    /// An analytic box: ten cubes of side 0.1 per axis sum to one to round-off, and the single
+    /// owner's figure is the total.
+    #[test]
+    fn box_volume_matches_the_analytic_value() {
+        let m = hex_block([10, 10, 10], [0.1; 3], &mut SerialAlloc::new()).expect("block");
+        let (total, by) = volumes(&m);
+        assert!((total - 1.0).abs() < 1e-14, "{total}");
+        assert_eq!(by.len(), 1);
+        assert_eq!(by.values().copied().next(), Some(total));
     }
 }

@@ -74,3 +74,47 @@ its section 5:
 Order: part 1 = the contract change alone (text and behaviour unchanged), then emitters and
 consumers switch to the code; no pin may move. Part 2 = behaviour fixes (F1 items 6-8), where pins
 and intake rows may move, each move listed.
+
+## F4 (orchestrator, 2026-12-13): W6-0b part 1 merged (PR #32, main `c25ed674`); part 2 rules
+
+Part 1: typed refusal codes (`docs/design/w6/acr-codes-contract.md`). Error text and `code()` are
+unchanged; coded errors carry `data.refusal`. Still uncoded: sm-boolean, sm-poly, sm-model,
+sm-diag, sm-fem and the `mesh.run` / `mesh.preserve_volume` / `mesh.smooth` messages.
+
+- **Accepted:** the `plan_hash` of the `mesh.plan` report includes an attempt's code, so it differs
+  from before only for a plan made after a coded rejection. The plan is not part of the state hash.
+- **Main was red from PR #31 to PR #32** (two runs): allocation-counting tests counted the whole
+  process and saw the test harness's own allocations under nextest. Fixed in PR #32 by counting the
+  measuring thread only. Rule from now on: after every merge the main push run is checked before
+  the next merge.
+- **`Attempt`'s `Debug` is hand-written** and omits `code`, because `NoApplicableScheme` prints it.
+
+Part 2 (F1 items 6-8) changes behaviour, so pins may move. Rules:
+
+1. A pin moves only with a named cause. A worker updates pins asserted inside its own crate's
+   tests and lists each (old, new, cause). Global pins (`tools/platform/expected.txt`,
+   `docs/design/w6/census-base.txt`, `tools/intake/manifest.json`, other crates' tests) are moved
+   only by the combine, with `tools/bless.sh`, each moved row attributed to a task.
+2. A refusal replaces a silently wrong `Ok`, never a correct one: every new refusal comes with a
+   test where it fires and a test on a valid neighbour case where it does not (the W5c lesson).
+3. An intake row that flips is listed with its cause; the pull request then waits for the user.
+4. Kind changes (`Internal` to a user-fixable kind, `Unsupported` to an internal invariant) change
+   `code()` and text for those errors; each is listed in the crate's `ERRORS.md`.
+
+## F5 (user, 2026-12-13): W6-0b part 2 intake flips and the M1 target (PR #33)
+
+Asked under F4 item 3, with the orchestrator's recommendation; the user agreed.
+
+1. **The three flipped intake rows are accepted.** `openmc-triso-lattice` now imports (384
+   volumes). `beavrs-assembly` and `fx-ref_beavrs_assembly` are refused with `csg.merge`: the old
+   import had 4096 overlapping face pairs and reported success, so the refusal replaces a silently
+   wrong `Ok`.
+2. **`reuse_lattices: false` is not made a default.** It timed out at 900 s on the 17x17 without
+   a verdict, and it gives up lattice reuse.
+3. **`m1_target` stays 10, with a new basis.** The honest count went from 9 to 10 of 14 (the old
+   10 included the false BEAVRS pass). The deductions are now the startr deck and BEAVRS; TRISO is
+   closed. The target is not raised to 11 now because the intake test asserts it, and a gate that
+   is red on every pull request stops catching other regressions.
+4. **The BEAVRS deduction is a debt, W6-BL-26:** imprint neighbouring lattice elements on each
+   other so the assembly imports conformally. It is a committed W6 item, whatever theme W6 takes.
+   The change that closes it raises `m1_target` to 11 in the same pull request.

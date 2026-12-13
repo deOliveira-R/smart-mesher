@@ -25,7 +25,7 @@ type GResult<T> = Result<T, GenerateFailure>;
 /// Test-local triangle scheme: the structured grid of a four-sided face, each cell split along
 /// alternating diagonals. With `broken_face` set, the interior node of that face is pushed far
 /// into the volume so that its triangles cut through the solid.
-struct TriTest {
+pub(crate) struct TriTest {
     broken_face: Option<EntityId>,
     /// Non-zero: emit the same triangles in a scrambled element order, with rotated corners and
     /// reversed node creation order (the patch is the same mesh, listed differently).
@@ -564,4 +564,29 @@ fn quality_floor_violations_become_scheme_notes() {
             n.position
         );
     }
+}
+
+/// W6-0b: a coordinate outside the exact range is a coded, fallback-allowing `Geometry` failure.
+/// The planner rejects `tetmesh` for the volume and ends in a bounded typed error (no replan
+/// loop), with the coded attempt in the history; a brick of the same shape in range still meshes.
+#[test]
+fn coordinate_range_failure_falls_back_once_and_ends() {
+    let (topo, ids, _) = brick_setup([2.0e31, 2.0e31, 2.0e31]);
+    let reg = registry(None);
+    let r = mesh_with(&topo, ids.volume, &size_intent(1.0e31), &reg, &Sequential);
+    let err = r.err().expect("a model beyond 2^100 cannot be tetrahedralized");
+    eprintln!("error: {err}");
+    let SchemeError::NoApplicableScheme { tried, .. } = &err else { panic!("expected a bounded planner error, got {err:?}") };
+    assert_eq!(tried.len(), 1, "one attempt, no replan loop: {tried:?}");
+    assert_eq!(tried[0].scheme.as_str(), NAME);
+    assert_eq!(tried[0].kind, FailureKind::Rejected);
+    assert_eq!(tried[0].code.as_deref(), Some("mesh.coordinate_range"));
+    // The valid neighbouring case (same brick at unit scale) meshes.
+    let (topo, ids, _) = brick_setup([2.0, 2.0, 2.0]);
+    mesh_with(&topo, ids.volume, &size_intent(1.0), &reg, &Sequential).expect("in-range brick meshes");
+}
+
+/// The test-local triangle scheme, for other test modules.
+pub(crate) fn tri_test() -> TriTest {
+    TriTest { broken_face: None, shuffle: 0 }
 }

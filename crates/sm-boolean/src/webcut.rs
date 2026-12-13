@@ -602,6 +602,18 @@ fn sphere_clear_of<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphere) 
     }
 }
 
+/// The constant distance `|r1 - r2|` between the face `f` and the sphere `s` when `f` lies on a
+/// sphere concentric with `s` (centres within `tol`); `None` otherwise.
+fn concentric_gap<V: TopologyView + ?Sized>(view: &V, f: EntityId, s: &Sphere, tol: f64) -> Option<f64> {
+    let Carrier::Surface(sc) = view.carrier(f) else {
+        return None;
+    };
+    let Some(SurfaceDef::Sphere(fs)) = view.shapes().surface_def(sc.surface) else {
+        return None;
+    };
+    (geo::dist(fs.frame.origin, s.frame.origin) <= tol).then(|| (fs.radius - s.radius).abs())
+}
+
 /// A face of `v` that the sphere `s` reaches or grazes although the surface intersection found
 /// nothing: the sphere centre's nearest point on the face's surface lies within `s.radius` (plus
 /// the model tolerance) and on the face, or within the radius of the cap that the sphere cuts
@@ -613,6 +625,14 @@ fn sphere_reaches_face<V: TopologyView + ?Sized>(view: &V, v: EntityId, s: &Sphe
         let Some((surf, _)) = geo::face_surface(view, f) else {
             return Err(BooleanError::Unsupported("a face has no surface"));
         };
+        // Concentric spheres are a constant `|r1 - r2|` apart: projecting the centre onto the face
+        // sphere is singular, and the answer needs no point.
+        if let Some(gap) = concentric_gap(view, f, s, tol) {
+            if gap <= tol {
+                return Ok(Some(f));
+            }
+            continue;
+        }
         let pr = surf.project(s.frame.origin, None)?;
         let p = surf.eval(pr.uv);
         let d = geo::dist(p, s.frame.origin);
@@ -836,7 +856,7 @@ struct Loop {
 fn extract_loops<E: TopologyEdit + ?Sized>(topo: &E, edges: &BTreeSet<EntityId>) -> Result<Vec<Loop>, BooleanError> {
     let mut at: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
     for &e in edges {
-        let (s, t) = topo.edge_ends(e).ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
+        let (s, t) = topo.edge_ends(e).ok_or(BooleanError::Internal("a cut edge has no ends"))?;
         at.entry(s).or_default().push(e);
         if t != s {
             at.entry(t).or_default().push(e);
@@ -844,7 +864,7 @@ fn extract_loops<E: TopologyEdit + ?Sized>(topo: &E, edges: &BTreeSet<EntityId>)
     }
     for list in at.values() {
         if list.len() != 2 && !(list.len() == 1) {
-            return Err(BooleanError::Unsupported("the cut curves branch: they do not form simple closed loops"));
+            return Err(BooleanError::BranchingCuts);
         }
     }
     let mut used: BTreeSet<EntityId> = BTreeSet::new();
@@ -853,7 +873,7 @@ fn extract_loops<E: TopologyEdit + ?Sized>(topo: &E, edges: &BTreeSet<EntityId>)
         if used.contains(&e0) {
             continue;
         }
-        let (s0, t0) = topo.edge_ends(e0).ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
+        let (s0, t0) = topo.edge_ends(e0).ok_or(BooleanError::Internal("a cut edge has no ends"))?;
         let mut seq = vec![CoedgeSpec { edge: e0, sense: Sense::Forward }];
         used.insert(e0);
         let mut cur = t0;
@@ -863,7 +883,7 @@ fn extract_loops<E: TopologyEdit + ?Sized>(topo: &E, edges: &BTreeSet<EntityId>)
                 return Err(BooleanError::Unsupported("the cut curves do not close (the tool does not separate the volume)"));
             };
             used.insert(e);
-            let (s, t) = topo.edge_ends(e).ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
+            let (s, t) = topo.edge_ends(e).ok_or(BooleanError::Internal("a cut edge has no ends"))?;
             if s == cur {
                 seq.push(CoedgeSpec { edge: e, sense: Sense::Forward });
                 cur = t;
@@ -1013,12 +1033,12 @@ fn seam_vertex<E: TopologyEdit + ?Sized>(
         for k in 0..=S {
             let f = k as f64 / S as f64;
             let fr = if ce.sense == Sense::Forward { f } else { 1.0 - f };
-            let p = geo::edge_sample(topo, ce.edge, fr).ok_or(BooleanError::Unsupported("a cut edge has no geometry"))?;
+            let p = geo::edge_sample(topo, ce.edge, fr).ok_or(BooleanError::Internal("a cut edge has no geometry"))?;
             let y = ly(p);
             if lx(p) > 0.0 {
                 if y.abs() <= lin {
                     // At (or within tolerance of) the seam: an end vertex of the edge or a split.
-                    let (s, t) = topo.edge_ends(ce.edge).ok_or(BooleanError::Unsupported("a cut edge has no ends"))?;
+                    let (s, t) = topo.edge_ends(ce.edge).ok_or(BooleanError::Internal("a cut edge has no ends"))?;
                     for v in [s, t] {
                         if let Some(q) = geo::vertex_point(topo, v)
                             && geo::dist(q, p) <= lin
@@ -1037,7 +1057,7 @@ fn seam_vertex<E: TopologyEdit + ?Sized>(
                     for _ in 0..100 {
                         let m = 0.5 * (a + b);
                         let fm = if ce.sense == Sense::Forward { m } else { 1.0 - m };
-                        let pm = geo::edge_sample(topo, ce.edge, fm).ok_or(BooleanError::Unsupported("a cut edge has no geometry"))?;
+                        let pm = geo::edge_sample(topo, ce.edge, fm).ok_or(BooleanError::Internal("a cut edge has no geometry"))?;
                         let ym = ly(pm);
                         if ym * ya > 0.0 {
                             a = m;
@@ -1048,7 +1068,7 @@ fn seam_vertex<E: TopologyEdit + ?Sized>(
                     }
                     let m = 0.5 * (a + b);
                     let fm = if ce.sense == Sense::Forward { m } else { 1.0 - m };
-                    let pm = geo::edge_sample(topo, ce.edge, fm).ok_or(BooleanError::Unsupported("a cut edge has no geometry"))?;
+                    let pm = geo::edge_sample(topo, ce.edge, fm).ok_or(BooleanError::Internal("a cut edge has no geometry"))?;
                     return split_edge_at_point(topo, ce.edge, pm, edges);
                 }
             }
@@ -1066,9 +1086,9 @@ fn split_edge_at_point<E: TopologyEdit + ?Sized>(
     edges: &mut BTreeSet<EntityId>,
 ) -> Result<EntityId, BooleanError> {
     let Some((c, cc)) = geo::edge_curve(&*topo, edge) else {
-        return Err(BooleanError::Unsupported("a cut edge has no curve"));
+        return Err(BooleanError::Internal("a cut edge has no curve"));
     };
-    let (_, t) = crate::cc::dist_to_range(c, cc.range, p).ok_or(BooleanError::Unsupported("cannot place a vertex on a cut edge"))?;
+    let (_, t) = crate::cc::dist_to_range(c, cc.range, p).ok_or(BooleanError::Internal("cannot place a vertex on a cut edge"))?;
     let v = topo.make_vertex(p)?;
     let [a, b] = topo.split_edge(edge, v, t)?;
     edges.remove(&edge);
@@ -1079,7 +1099,7 @@ fn split_edge_at_point<E: TopologyEdit + ?Sized>(
 
 fn rotate_to_start<E: TopologyEdit + ?Sized>(topo: &E, lp: &Loop, v: EntityId) -> Result<Loop, BooleanError> {
     let tail = |c: &CoedgeSpec| -> Option<EntityId> { topo.edge_ends(c.edge).map(|(s, t)| if c.sense == Sense::Forward { s } else { t }) };
-    let i = lp.edges.iter().position(|c| tail(c) == Some(v)).ok_or(BooleanError::Unsupported("the seam vertex is not on the loop"))?;
+    let i = lp.edges.iter().position(|c| tail(c) == Some(v)).ok_or(BooleanError::Internal("the seam vertex is not on the loop"))?;
     let mut e = lp.edges.clone();
     e.rotate_left(i);
     Ok(Loop { edges: e })
@@ -1121,8 +1141,7 @@ fn build_cylinder_caps<E: TopologyEdit + ?Sized>(
         if winding(&tr).abs() > 0.5 {
             let verts: BTreeSet<EntityId> =
                 lp.edges.iter().flat_map(|c| topo.edge_ends(c.edge).map(|(s, t)| [s, t]).into_iter().flatten()).collect();
-            let sv =
-                verts.iter().copied().find(|v| seam_vs.contains(v)).ok_or(BooleanError::Unsupported("lost the seam vertex of a loop"))?;
+            let sv = verts.iter().copied().find(|v| seam_vs.contains(v)).ok_or(BooleanError::Internal("lost the seam vertex of a loop"))?;
             let mean_v = tr.iter().map(|x| x.1).sum::<f64>() / tr.len() as f64;
             bands.push((mean_v, i, sv));
         } else {
@@ -1150,8 +1169,8 @@ fn build_cylinder_caps<E: TopologyEdit + ?Sized>(
         }
         // The seam edge between the two seam vertices, along the generator at u = 0.
         let (p_lo, p_hi) = (
-            geo::vertex_point(&*topo, lo.2).ok_or(BooleanError::Unsupported("vertex without point"))?,
-            geo::vertex_point(&*topo, hi.2).ok_or(BooleanError::Unsupported("vertex without point"))?,
+            geo::vertex_point(&*topo, lo.2).ok_or(BooleanError::Internal("vertex without point"))?,
+            geo::vertex_point(&*topo, hi.2).ok_or(BooleanError::Internal("vertex without point"))?,
         );
         let origin = frame.origin + frame.x * cyl.radius;
         let line = Line::new(origin, frame.z)?;
@@ -1413,5 +1432,30 @@ mod tests {
         let vf = ov.composite_faces(&halves).unwrap();
         assert!(ov.volume_faces(vol).contains(&vf), "the composite is a face of the volume");
         assert_eq!(sphere_clear_of(&ov, vol, &far), None);
+    }
+
+    /// W6-BL-2: `sphere_reaches_face` on concentric spheres (the TRISO spacing) is the constant
+    /// distance `|r1 - r2|`; a non-concentric sphere keeps the projection answer.
+    #[test]
+    fn sphere_reaches_face_concentric_is_a_constant_distance() {
+        use sm_topo_api::{CellComplex, OpId, fixtures};
+        let mut t = CellComplex::new();
+        let n = fixtures::with_op(&mut t, OpId(1), |t| fixtures::nested_spheres(t, &[0.5, 0.504])).unwrap();
+        let shell = n.volumes[1];
+        let at = |c: [f64; 3], r: f64| {
+            Sphere::new(Frame::from_z(Point3::new(c[0], c[1], c[2]), Vector3::new(0.0, 0.0, 1.0)).unwrap(), r).unwrap()
+        };
+        let reaches = |s: &Sphere| sphere_reaches_face(&t, shell, s).unwrap();
+        // 0.004 from the outer face and 0.1 from the inner one: nothing is reached.
+        assert_eq!(reaches(&at([0.0; 3], 0.508)), None);
+        assert_eq!(reaches(&at([0.0; 3], 0.4)), None);
+        assert_eq!(reaches(&at([0.0; 3], 0.502)), None);
+        // The tool sphere coincides with a face (also with the centre off by less than the tolerance).
+        assert_eq!(reaches(&at([0.0; 3], 0.504)), Some(n.spheres[1].face));
+        assert_eq!(reaches(&at([1e-12, 0.0, 0.0], 0.5)), Some(n.spheres[0].face));
+        // Control, not concentric: a centre 0.2 off is 0.3 from the outer face, so R = 0.1 misses
+        // it and R = 0.4 reaches it.
+        assert_eq!(reaches(&at([0.2, 0.0, 0.0], 0.1)), None);
+        assert!(reaches(&at([0.2, 0.0, 0.0], 0.4)).is_some());
     }
 }

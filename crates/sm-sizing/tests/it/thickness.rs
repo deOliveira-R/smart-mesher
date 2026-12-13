@@ -321,3 +321,32 @@ fn eccentric_annulus_width_is_exact_at_the_seam() {
         assert!((w - (r_out - r_in - d)).abs() < 1e-9, "dx={dx}: {w}");
     }
 }
+
+/// A thin cylindrical shell (lateral face only): the circles want more samples than the cap
+/// gives when the shell is thin enough, and the report says so; a thicker one does not hit it.
+#[test]
+fn edge_sample_cap_is_reported_only_when_reached() {
+    use sm_sizing::{MAX_EDGE_SAMPLES, thickness_field_report};
+    let k = 0.25;
+    let report = |h: f64| {
+        let mut topo = CellComplex::new();
+        let ids = with_op(&mut topo, OpId(1), |t| cylinder(t, 1.0, h)).expect("cylinder");
+        let lateral = ids.faces[2];
+        let p = json!({ "tol": 0.01, "h_max": 0.5, "k": k });
+        let (field, rep) = thickness_field_report(&topo, &[lateral], &p).expect("report");
+        let direct = geo(&topo, &[lateral], &func("thickness", p));
+        let probe = Point3::new(1.0, 0.0, 0.5 * h);
+        assert_eq!(field.size(probe), direct.size(probe), "the report does not change the field");
+        rep
+    };
+    // Circle length 2 pi over cap h / k: 2 pi k / h samples wanted per circle.
+    let thin = report(4e-4);
+    assert!((TAU * k / 4e-4).ceil() as usize > MAX_EDGE_SAMPLES);
+    assert_eq!(thin.thin_faces, 1);
+    assert_eq!(thin.planar_faces, 0);
+    assert_eq!(thin.capped_edges, 2, "{thin:?}");
+    let thick = report(1e-2);
+    assert!((TAU * k / 1e-2).ceil() as usize <= MAX_EDGE_SAMPLES);
+    assert_eq!(thick.thin_faces, 1);
+    assert_eq!(thick.capped_edges, 0, "{thick:?}");
+}

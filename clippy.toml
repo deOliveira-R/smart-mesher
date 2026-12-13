@@ -1,6 +1,6 @@
 # C12: platform libm differs by 1 ulp between Apple and glibc; hash-reachable code uses
-# `sm_fmath::FMath` (`x.fm_sin()`) instead. Ray-tracer runtime and tessellation opt out with
-# `#![allow(clippy::disallowed_methods)]` at crate level.
+# `sm_fmath::FMath` (`x.fm_sin()`) instead. The ray-tracer runtime opts out with
+# `#![allow(clippy::disallowed_methods)]` at crate level; tessellation (sm-tess) no longer does (W6-0b).
 disallowed-methods = [
     { path = "f64::sin", reason = "use sm_fmath::FMath::fm_sin" },
     { path = "f64::cos", reason = "use sm_fmath::FMath::fm_cos" },

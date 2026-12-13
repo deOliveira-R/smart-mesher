@@ -54,7 +54,7 @@ pub(crate) fn group_shells<V: TopologyView + ?Sized>(
         return Err(invalid());
     }
     if edge_uses.values().any(|us| us.len() > 2) {
-        return Err(BooleanError::Unsupported(crate::error::PINCHED_RESULT));
+        return Err(BooleanError::PinchedResult);
     }
     let mut parent: Vec<usize> = (0..n).collect();
     fn find(p: &mut [usize], x: usize) -> usize {

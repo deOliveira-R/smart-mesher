@@ -41,6 +41,7 @@ pub struct MesherConfig {
     auto_size: Option<AutoSizeFn>,
     ungraded: Option<UngradedFn>,
     max_cells: u64,
+    max_refine_points: usize,
     cascade: RequestCascade,
     strategies: StrategyRegistry,
 }
@@ -60,6 +61,7 @@ impl MesherConfig {
             auto_size: None,
             ungraded: None,
             max_cells: DEFAULT_MAX_CELLS,
+            max_refine_points: crate::mesh_ops::MAX_REFINE_POINTS,
             cascade: RequestCascade::Firmness,
             strategies: StrategyRegistry::default(),
         }
@@ -71,6 +73,19 @@ impl MesherConfig {
     pub fn with_max_cells(mut self, max_cells: u64) -> Self {
         self.max_cells = max_cells;
         self
+    }
+
+    /// Set the most refinement points `mesh.run` `conform` collects (default 20000). Past it
+    /// the loop stops and its report says `point_cap_reached`.
+    #[must_use]
+    pub fn with_max_refine_points(mut self, n: usize) -> Self {
+        self.max_refine_points = n;
+        self
+    }
+
+    /// The most refinement points of the `conform` loop.
+    pub fn max_refine_points(&self) -> usize {
+        self.max_refine_points
     }
 
     /// Choose how interval requests from edges, faces and volumes cascade (default

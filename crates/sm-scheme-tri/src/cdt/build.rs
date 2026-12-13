@@ -118,7 +118,8 @@ impl Cdt {
     /// Triangulate `input`: all points, then the segments, then the inside by parity.
     ///
     /// # Errors
-    /// [`TriError::OutOfRange`] for a coordinate outside `[2^-100, 2^100]` (or non-finite),
+    /// [`TriError::OutOfRange`] for a coordinate above 2^100 or non-finite (one below 2^-100 is
+    /// rounded to zero, unless the chart is smaller than 2^-48),
     /// [`TriError::DuplicatePoint`], [`TriError::SelfIntersection`] for crossing segments,
     /// [`TriError::BadInput`] for malformed segments, [`TriError::Degenerate`] for fewer than
     /// three non-collinear points and [`TriError::Inconsistent`] for an open boundary chain.
@@ -127,6 +128,16 @@ impl Cdt {
         if n >= (u32::MAX / 2) as usize {
             return Err(TriError::BadInput("too many points".into()));
         }
+        // Chart noise below 2^-100 is rounded to zero (W6-BL-15); anything else out of range is
+        // refused naming the point.
+        let snapped;
+        let input = match crate::util::snap_tiny(&input.points)? {
+            Some(points) => {
+                snapped = Pslg { points, segments: input.segments.clone() };
+                &snapped
+            }
+            None => input,
+        };
         for (i, p) in input.points.iter().enumerate() {
             if !(p[0].is_finite() && p[1].is_finite() && in_exact_range(p[0]) && in_exact_range(p[1])) {
                 return Err(TriError::OutOfRange { point: i as u32 });

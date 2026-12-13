@@ -7,7 +7,7 @@ use sm_fmath::FMath;
 use sm_layer_api::{MeshEntry, MeshLayer, ModelLayer, insert_mesh, retire_mesh};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::{MeshEntityKind, MeshRead, SerialAlloc};
-use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
+use sm_op_api::{ApplyCtx, ApplyCtxScope, Cardinality, OpError, OutputRole, TypedOp};
 use sm_poly::{DualPoints, PolyOptions, TopologyResolver};
 use sm_scheme_api::{Attempt, Driver, DriverOptions, MeshInput, MeshIntent, Params, Plan, SchemeError, SizeField, SizingSpec, WholeFaces};
 use sm_topo_api::{Dim, TopologyView};
@@ -95,8 +95,9 @@ impl SizeField for MinField<'_> {
     }
 }
 
-/// Most refinement points; past it the loop stops and reports it.
-const MAX_REFINE_POINTS: usize = 20_000;
+/// Default most refinement points (`MesherConfig::max_refine_points`); past it the loop stops
+/// and the report says so (`stop: "refinement_point_cap"`, `point_cap_reached: true`).
+pub(crate) const MAX_REFINE_POINTS: usize = 20_000;
 /// Size target at an encroached triangle, as a fraction of its mean edge length.
 const REFINE_FRACTION: f64 = 0.5;
 /// Grade of the refinement field.
@@ -156,27 +157,40 @@ const RUN_OUTPUTS: &[OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh]
 /// scheme sets it on its `GenerateFailure`; the driver copies it onto the `Attempt`s.
 pub(crate) const NON_MANIFOLD_CODE: &str = "mesh.non_manifold_surface";
 
-/// The tet scheme's typed refusal of a non-manifold shell, whether it ended the run itself or
-/// was passed over on the way to `NoApplicableScheme` / `ReplanLimit`. Decided by the typed code
-/// alone, never by the message text. Its message names the face.
-fn non_manifold_reason(e: &SchemeError) -> Option<&str> {
-    fn is_code(c: &Option<std::borrow::Cow<'static, str>>) -> bool {
-        c.as_deref() == Some(NON_MANIFOLD_CODE)
+/// The user-fixable codes of the tet scheme that become the op's typed refusal (W6-0b part 2,
+/// F1 item 7), in order of precedence: a non-manifold shell first (as before), then a coordinate
+/// outside the exact range, an exhausted Steiner budget, an unrecoverable boundary.
+/// `mesh.pave_budget` stays on its attempt only: the driver falls back to another face scheme.
+pub(crate) const TET_USER_CODES: [&str; 4] = [NON_MANIFOLD_CODE, "mesh.coordinate_range", "mesh.steiner_budget", "mesh.boundary_recovery"];
+
+/// The tet scheme's typed refusal (one of [`TET_USER_CODES`]), whether it ended the run itself or
+/// was passed over on the way to `NoApplicableScheme` / `ReplanLimit`: its code and message.
+/// Decided by the typed code alone, never by the message text. Its message names the face or node.
+fn coded_reason(e: &SchemeError) -> Option<(&'static str, &str)> {
+    fn is_code(c: &Option<std::borrow::Cow<'static, str>>, code: &str) -> bool {
+        c.as_deref() == Some(code)
     }
-    fn find(tried: &[Attempt]) -> Option<&str> {
-        tried.iter().find(|a| is_code(&a.code)).map(|a| a.message.as_str())
+    fn find<'a>(tried: &'a [Attempt], code: &str) -> Option<&'a str> {
+        tried.iter().find(|a| is_code(&a.code, code)).map(|a| a.message.as_str())
     }
-    match e {
-        SchemeError::Generate(g) if is_code(&g.code) => Some(&g.reason),
-        SchemeError::NoApplicableScheme { tried, .. } => find(tried),
-        SchemeError::ReplanLimit { attempts } => find(attempts),
-        _ => None,
-    }
+    TET_USER_CODES.iter().find_map(|&code| {
+        let m = match e {
+            SchemeError::Generate(g) if is_code(&g.code, code) => Some(g.reason.as_str()),
+            SchemeError::NoApplicableScheme { tried, .. } => find(tried, code),
+            SchemeError::ReplanLimit { attempts } => find(attempts, code),
+            _ => None,
+        };
+        m.map(|m| (code, m))
+    })
 }
 
 pub(crate) fn failed(e: SchemeError) -> OpError {
-    if let Some(reason) = non_manifold_reason(&e) {
-        return OpError::failed_code(NON_MANIFOLD_CODE, reason);
+    // W6-BL-8: a cancelled run is not a failure.
+    if matches!(e, SchemeError::Cancelled) {
+        return OpError::Cancelled;
+    }
+    if let Some((code, reason)) = coded_reason(&e) {
+        return OpError::failed_code(code, reason);
     }
     match e {
         SchemeError::Input(_) | SchemeError::BadParams { .. } | SchemeError::OverBudget { .. } | SchemeError::UnknownScheme { .. } => {
@@ -407,7 +421,7 @@ impl TypedOp for MeshRun {
         }
 
         let field = size_field(&cfg, &intent, model.topo(), &targets)?;
-        let driver = make_driver(&cfg, field.as_deref(), faces, targets.len());
+        let driver = make_driver(&cfg, field.as_deref(), faces, targets.len()).with_cancel(ctx.scope());
         let input = MeshInput::new(model.topo(), model.model(), &WholeFaces, &targets);
         // Plan once; the driver enforces the cell budget on this plan and every re-plan
         // (volumes), or we do for the first plan (faces).
@@ -428,11 +442,18 @@ impl TypedOp for MeshRun {
         let mut alloc = alloc0.clone();
         let mut out = driver.mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc).map_err(failed)?;
         if let Some(c) = &self.conform {
-            let (o, a, residual, report) =
-                conform_loop(&cfg, model.topo(), &input, &intent, &targets, field.as_deref(), c, out, alloc, &alloc0)?;
-            (out, alloc) = (o, a);
-            if residual {
+            let kept = conform_loop(&cfg, model.topo(), &input, &intent, &targets, field.as_deref(), c, out, alloc, &alloc0, ctx.scope())?;
+            (out, alloc) = (kept.mesh, kept.alloc);
+            let report = kept.report;
+            if kept.residual {
                 ctx.warn("mesh.run.conform_residual", report.clone(), &targets);
+            }
+            if let Some((code, message)) = kept.remesh_error {
+                ctx.info(
+                    "mesh.run.conform_remesh_failed",
+                    format!("conform: a refinement re-mesh failed ({code}: {message}); the best earlier round is kept"),
+                    &targets,
+                );
             }
             ctx.info("mesh.run.conform", report, &targets);
         }
@@ -456,6 +477,16 @@ impl TypedOp for MeshRun {
 
 type Meshed = sm_scheme_api::Meshed<sm_mesh::Mesh>;
 
+/// What [`conform_loop`] keeps: the best mesh and its allocator, whether encroached wall
+/// triangles remain, the JSON report and the `(code, message)` of a failed re-mesh, if any.
+struct ConformKept {
+    mesh: Meshed,
+    alloc: SerialAlloc,
+    residual: bool,
+    report: String,
+    remesh_error: Option<(String, String)>,
+}
+
 /// The CONFORM-B loop: measure, refine around the encroached wall triangles, mesh again; keep
 /// the round with the fewest encroached triangles. Returns the kept mesh, its allocator and the
 /// JSON report. A failed re-mesh ends the loop (the kept mesh stands) and is named in the report.
@@ -471,7 +502,8 @@ fn conform_loop(
     first: Meshed,
     first_alloc: SerialAlloc,
     alloc0: &SerialAlloc,
-) -> Result<(Meshed, SerialAlloc, bool, String), OpError> {
+    cancel: ApplyCtxScope<'_>,
+) -> Result<ConformKept, OpError> {
     let measure = |m: &Meshed, round: u32, pts: usize| {
         let mesh: &dyn MeshRead = &m.finished.mesh;
         let (w, i, s) = encroachment(mesh);
@@ -493,6 +525,9 @@ fn conform_loop(
     let (mut best_round, mut count) = (0u32, rep0.encroached);
     let mut rounds = vec![rep0];
     let mut points: Vec<Sample> = Vec::new();
+    let max_points = cfg.max_refine_points();
+    let mut cap_reached = false;
+    let mut remesh_error: Option<(String, String)> = None;
     let mut stop = if count == 0 {
         "clean"
     } else if c.protect {
@@ -504,8 +539,9 @@ fn conform_loop(
         if count == 0 {
             break;
         }
-        if points.len() + samples.len() > MAX_REFINE_POINTS {
+        if points.len() + samples.len() > max_points {
             stop = "refinement_point_cap";
+            cap_reached = true;
             break;
         }
         points.append(&mut samples);
@@ -518,13 +554,24 @@ fn conform_loop(
             return Err(OpError::Invalid("mesh.run conform: the `point` size function is not available in this build".into()));
         };
         let combined = MinField(user, &*pf);
-        let driver = make_driver(cfg, Some(&combined), false, targets.len());
+        let driver = make_driver(cfg, Some(&combined), false, targets.len()).with_cancel(cancel);
         let mut alloc = alloc0.clone();
         let again =
             driver.plan(input, intent).and_then(|p| driver.mesh_from_plan(input, intent, p, &RayonExec, MeshBuilder::new(), &mut alloc));
-        let Ok(m) = again else {
-            stop = "remesh_failed";
-            break;
+        let m = match again {
+            Ok(m) => m,
+            Err(e) => {
+                // The kept mesh stands; the error is named in the report and a diagnostic.
+                let oe = failed(e);
+                if matches!(oe, OpError::Cancelled) {
+                    return Err(oe);
+                }
+                let code = oe.refusal().map_or_else(|| oe.code().to_owned(), |r| r.code.to_string());
+                let message = oe.detail().map_or_else(|| oe.to_string(), str::to_owned);
+                remesh_error = Some((code, message));
+                stop = "remesh_failed";
+                break;
+            }
         };
         let (rep, s) = measure(&m, r, points.len());
         count = rep.encroached;
@@ -546,10 +593,14 @@ fn conform_loop(
         "encroached_before": rounds[0].encroached,
         "encroached_after": best_count,
         "stop": stop,
+        "refinement_points": points.len(),
+        "point_cap": max_points,
+        "point_cap_reached": cap_reached,
+        "remesh_error": remesh_error.as_ref().map(|(c, m)| serde_json::json!({"code": c, "message": m})),
         "residual": best_count > 0 && c.protect,
         "rounds": rounds,
     });
-    Ok((best.0, best.1, best_count > 0 && c.protect, report.to_string()))
+    Ok(ConformKept { mesh: best.0, alloc: best.1, residual: best_count > 0 && c.protect, report: report.to_string(), remesh_error })
 }
 
 /// [`insert_mesh`] without an output role: the tet mesh of a `polyhedron` run is adopted (so
@@ -708,6 +759,14 @@ mod tests {
         EntityId::new(EntityKind::TopoFace, 7).expect("id")
     }
 
+    /// W6-BL-8: a cancelled driver is a cancelled op; the other errors keep their kinds.
+    #[test]
+    fn cancelled_maps_to_cancelled_and_nothing_else_does() {
+        assert!(matches!(failed(SchemeError::Cancelled), OpError::Cancelled));
+        assert!(matches!(failed(SchemeError::Input("x".into())), OpError::Invalid(_)));
+        assert!(matches!(failed(SchemeError::OverBudget { cells: 2.0, max: 1 }), OpError::Invalid(_)));
+    }
+
     fn msg() -> String {
         format!("{} on {}; suggested action: remesh", TetError::NonManifold { edge: [3, 9] }, face())
     }
@@ -774,5 +833,38 @@ mod tests {
         let nas = SchemeError::NoApplicableScheme { target: Target::Volume(face()), tried: vec![a], imposed_by: vec![] };
         let OpError::Failed(m) = failed(nas) else { panic!("expected Failed") };
         assert!(!m.contains("mesh.non_manifold_surface"), "{m}");
+    }
+
+    /// W6-0b part 2: the tet scheme's other user-fixable codes reach `data.refusal` the same way,
+    /// whether they end the run or sit on a passed-over attempt.
+    #[test]
+    fn the_tet_user_codes_reach_the_refusal() {
+        for code in ["mesh.coordinate_range", "mesh.steiner_budget", "mesh.boundary_recovery"] {
+            let g = GenerateFailure::new(Target::Volume(face()), "tetmesh", FailureKind::Geometry, "why").with_code(code);
+            let a = Attempt::new(Target::Volume(face()), SchemeName::new("tetmesh"), Phase::Generate, FailureKind::Geometry, "why")
+                .with_code(code);
+            let nas = SchemeError::NoApplicableScheme { target: Target::Volume(face()), tried: vec![a], imposed_by: vec![] };
+            for e in [SchemeError::Generate(g), nas] {
+                assert_eq!(refused(failed(e)), (code.to_owned(), "why".to_owned()));
+            }
+            assert!(include_str!("../ERRORS.md").contains(&format!("| `{code}` |")), "{code} in ERRORS.md");
+        }
+    }
+
+    /// A non-manifold shell wins over the other codes; a fallback code (`mesh.pave_budget`) and the
+    /// internal `mesh.cancelled` stay on their attempts and the run keeps its uncoded `Failed`.
+    #[test]
+    fn non_manifold_wins_and_fallback_codes_stay_uncoded() {
+        let at = |code: &'static str, m: &str| {
+            Attempt::new(Target::Volume(face()), SchemeName::new("tetmesh"), Phase::Generate, FailureKind::Geometry, m).with_code(code)
+        };
+        let tried = vec![at("mesh.steiner_budget", "budget"), at(NON_MANIFOLD_CODE, "shell")];
+        let nas = SchemeError::NoApplicableScheme { target: Target::Volume(face()), tried, imposed_by: vec![] };
+        assert_eq!(refused(failed(nas)).0, NON_MANIFOLD_CODE);
+        for code in ["mesh.pave_budget", "mesh.cancelled"] {
+            let nas = SchemeError::NoApplicableScheme { target: Target::Volume(face()), tried: vec![at(code, "x")], imposed_by: vec![] };
+            let err = failed(nas);
+            assert!(err.refusal().is_none() && matches!(err, OpError::Failed(_)), "{code}: {err}");
+        }
     }
 }

@@ -76,9 +76,26 @@ pub enum TetError {
     /// An option has an invalid value.
     #[error("bad option: {0}")]
     BadOption(String),
-    /// A coordinate is outside the exactness range of the predicates.
+    /// A coordinate is outside the exactness range of the predicates (a far auxiliary point of
+    /// the pipeline, or the pure Delaunay entry point).
     #[error("coordinate outside the exact predicate range: {0}")]
     OutOfRange(PredicateError),
+    /// An input coordinate is non-finite, larger than 2^100 in magnitude, or smaller than 2^-100
+    /// in a model too small for it to be rounded to zero (see [`crate::tetrahedralize`]).
+    #[error(
+        "coordinate {axis} of point {point} is {value:e}: non-finite, above 2^100, or below 2^-100 in a model too small to round it to zero (the exact predicates need zero or [2^-100, 2^100])"
+    )]
+    CoordinateRange {
+        /// The point index.
+        point: u32,
+        /// The axis (0 = x, 1 = y, 2 = z).
+        axis: u8,
+        /// The offending value.
+        value: f64,
+    },
+    /// The caller's cancel hook fired ([`crate::TetOptions::cancel`]).
+    #[error("cancelled")]
+    Cancelled,
     /// An internal invariant broke (a bug or a pathological input).
     #[error("internal error: {0}")]
     Internal(String),

@@ -174,7 +174,7 @@ pub fn ogrid_disk(p: &DiskParams) -> Result<PlanarMesh> {
     let outer = |e: usize, i: usize| ((off[e] + i) % n) as u32;
     let t = grading(k, p.ratio);
     fill_collar(&mut nodes, &mut quads, m, k, &t, &inner, &outer);
-    let mut mesh = PlanarMesh { nodes, quads, polys: Vec::new() };
+    let mut mesh = PlanarMesh { nodes, quads, polys: Vec::new(), relax_capped: false };
     if p.smooth_iters > 0 {
         let mut fixed = vec![false; mesh.nodes.len()];
         fixed[..n].iter_mut().for_each(|f| *f = true);
@@ -263,9 +263,9 @@ fn annulus(p: &AnnulusQuadParams, orth: bool) -> Result<PlanarMesh> {
     let t = grading(p.k, p.ratio);
     let mut quads = Vec::new();
     fill_collar(&mut nodes, &mut quads, p.m, p.k, &t, &inner, &outer);
-    let mut mesh = PlanarMesh { nodes, quads, polys: Vec::new() };
+    let mut mesh = PlanarMesh { nodes, quads, polys: Vec::new(), relax_capped: false };
     if orth {
-        crate::orth::relax(&mut mesh, 2 * n, n as u32);
+        mesh.relax_capped = crate::orth::relax(&mut mesh, 2 * n, n as u32);
     }
     // Unequal side counts twist the radial lines; never return a tangled mesh.
     guard(mesh, &format!("m={:?}", p.m))
@@ -309,7 +309,7 @@ pub fn ring(p: &RingParams) -> Result<PlanarMesh> {
             quads.push([id(l, j), id(l + 1, j), id(l + 1, j + 1), id(l, j + 1)]);
         }
     }
-    guard(PlanarMesh { nodes, quads, polys: Vec::new() }, &format!("ring n={}", p.n))
+    guard(PlanarMesh { nodes, quads, polys: Vec::new(), relax_capped: false }, &format!("ring n={}", p.n))
 }
 
 /// Parameters of [`polar_disk`].
@@ -363,5 +363,5 @@ pub fn polar_disk(p: &PolarParams) -> Result<PlanarMesh> {
         }
     }
     let poly: Vec<u32> = (0..p.n).map(|j| id(0, j)).collect();
-    guard(PlanarMesh { nodes, quads, polys: vec![poly] }, &format!("polar n={}", p.n))
+    guard(PlanarMesh { nodes, quads, polys: vec![poly], relax_capped: false }, &format!("polar n={}", p.n))
 }

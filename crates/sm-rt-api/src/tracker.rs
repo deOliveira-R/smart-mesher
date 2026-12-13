@@ -33,6 +33,7 @@ use crate::input::Precision;
 use crate::state::{BoundaryHit, Closest, Located, Peek, RegionTable, Scratch, Step, StepEnd, SurfaceTable, TrackState, TrackerCaps};
 use crate::tally::{BinMap, FireResult, Flow, Segment, SegmentSink, TallySpec, TraceEnd, TraceOptions, TrackBundle, advance};
 use sm_core::{Aabb, Point3, Transform, Vector3};
+use sm_fmath::FMath;
 use sm_geom_api::{ModelTolerance, Ray};
 use sm_mesh_api::MeshRead;
 use sm_model_api::InstancePath;
@@ -62,7 +63,8 @@ pub fn hashed_direction(p: Point3) -> Vector3 {
     let z = 2.0 * to_unit(hi) - 1.0;
     let phi = 2.0 * core::f64::consts::PI * to_unit(lo);
     let s = ((1.0 - z) * (1.0 + z)).max(0.0).sqrt();
-    Vector3::new(s * phi.cos(), s * phi.sin(), z)
+    let (sp, cp) = phi.fm_sin_cos();
+    Vector3::new(s * cp, s * sp, z)
 }
 
 /// Where a periodic face continues (a query-only view of a [`crate::FaceAction::Wrap`] face).
@@ -511,5 +513,30 @@ mod tests {
         assert!(check_direction(Vector3::new(1.0 + 1e-6, 0.0, 0.0), 1e-9).is_err());
         assert!(check_direction(Vector3::new(1.0 + 1e-6, 0.0, 0.0), 1e-3).is_ok());
         assert!(check_direction(Vector3::new(f64::NAN, 0.0, 0.0), 1.0).is_err());
+    }
+
+    #[test]
+    fn hashed_direction_unit_length_and_uniform_in_z() {
+        let mut sum = 0.0;
+        for i in 0..2000 {
+            let f = f64::from(i);
+            let d = hashed_direction(Point3::new(f * 0.37, -f * 1.1, 0.5 + f));
+            assert!((d.norm() - 1.0).abs() < 4e-16, "norm {}", d.norm());
+            sum += d.z;
+        }
+        // Archimedes: z is uniform on [-1, 1]; the mean of 2000 draws is within 5 sigma of 0.
+        let mean = sum / 2000.0;
+        assert!(mean.abs() < 5.0 * (1.0 / 3.0f64 / 2000.0).sqrt(), "mean z {mean}");
+    }
+
+    #[test]
+    fn hashed_direction_is_bit_stable_and_matches_portable_trig() {
+        let p = Point3::new(1.0, 2.0, 3.0);
+        let (a, b) = (hashed_direction(p), hashed_direction(p));
+        assert_eq!((a.x.to_bits(), a.y.to_bits(), a.z.to_bits()), (b.x.to_bits(), b.y.to_bits(), b.z.to_bits()));
+        // x = s cos(phi), y = s sin(phi): rebuild from the portable atan2/sin_cos.
+        let s = (a.x * a.x + a.y * a.y).sqrt();
+        let (sp, cp) = a.y.fm_atan2(a.x).fm_sin_cos();
+        assert!((a.x - s * cp).abs() < 1e-15 && (a.y - s * sp).abs() < 1e-15);
     }
 }

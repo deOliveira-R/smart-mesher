@@ -3,6 +3,7 @@
 # uname: Darwin arm64
 # rustc: rustc 1.99.1 (58cf8f9c3 2026-10-13)
 # note: W6-0a part 2 base. The w5 base (docs/design/w5/census-base.txt, history, untouched) restricted to the 300 kept keys is byte-equal to the data rows below, value for value; the dropped rows and the reason for each group are in docs/design/w6/pins.md section 4. No value moved and no Linux row remains (each is asserted by a test of the GitHub gate). Refresh with tools/bless.sh census.
+# note: W6-0b part 2 (F4 item 1): w3c_pin|enclosed.print.mesh_volume|macos-aarch64 1.5875999999999972 -> 1.5876000000000001; task MESHER, mesh.info sums cell volumes with a compensated (Neumaier) sum over active cells. See docs/design/w6/0b-report.md.
 conformance|emitted.w3a_hybrid.smesh|any|17763352fdf0fdcc62d9fce231ea0cc4b74799a0d7fa56e6148c5ded88bef1a2
 conformance|emitted.w3a_tet.smesh|any|589e77353e39fee0872c47f327b4b125207bdba3a55837797d9d877b68f16c41
 conformance|hexbox.smesh|any|87a381c8753465b750f16e4c9a7dab120b24b420ca83c78cd8ce84b18345d9eb
@@ -297,7 +298,7 @@ rtbench|full/P2/rays.bin|macos-aarch64|5825b86171141d6962c56a0391dfd741d95b881ad
 rtbench|full/P2/smcase.json|macos-aarch64|aa58b69306f7d70a53de742f842d302f9961fef55ed29d563b47d47e0694daf6
 w3c_pin|enclosed.mesh.auto_tet_entities|any|TopoVolume#2,TopoVolume#4
 w3c_pin|enclosed.print.head|any|main
-w3c_pin|enclosed.print.mesh_volume|macos-aarch64|1.5875999999999972
+w3c_pin|enclosed.print.mesh_volume|macos-aarch64|1.5876000000000001
 w3c_pin|enclosed.state|any|0804bbbffc493a1a399145c657edbb7554381df129af432830f312a4a72204b2
 w3c_pin|leftout.print.mesh|any|Mesh#1
 w3c_pin|leftout.state|any|7c35281130588d85a02f14b8a29ff3d052f1c7b0c38435b134b8c70c08eb8cb0

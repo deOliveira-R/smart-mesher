@@ -2,7 +2,7 @@
  "doc": "W5 INT-MILESTONE manifest (docs/design/w5/drafts/intake.md). One row per public model. Read by crates/sm-cli/tests/milestone_w5_intake.rs; run with tools/intake/run.sh.",
  "m1_target_unadjusted": 12,
  "m1_target": 10,
- "m1_target_basis": "12 of 14 minus one for each failed probe (draft critique deltas): TRISO concentric spheres (W6-BL-2) and the startr deck, now a genuine overlap (OR-ac)",
+ "m1_target_basis": "12 of 14 minus one for each open deduction: the startr deck, a genuine overlap (OR-ac), and the BEAVRS assembly, refused with csg.merge until neighbouring lattice elements are imprinted on each other (W6-BL-26; rulings F5). TRISO (W6-BL-2) is closed and counts. The target becomes 11 in the change that closes W6-BL-26",
  "corpus_openmc": [
   "openmc-pin",
   "openmc-pin-layered",
@@ -120,7 +120,7 @@
    "id": "beavrs-assembly",
    "kind": "openmc",
    "src": "corpus:beavrs-assembly",
-   "expect": "import",
+   "expect": "refused:csg.merge",
    "partition_box": true,
    "budget_s": 900,
    "mesh": {
@@ -131,7 +131,8 @@
     },
     "note": ""
    },
-   "membership": "sm-csgbrep tests/oracle.rs the_beavrs_assembly_imports_with_the_analytic_fuel_and_agrees_with_openmc (fixture ref_beavrs_assembly)"
+   "membership": "sm-csgbrep tests/it/oracle.rs the_full_beavrs_assembly_is_refused_with_csg_merge (fixture ref_beavrs_assembly)",
+   "basis": "W6-0b part 2: the merge-status check after import refuses the overlapping faces Face#36 (cell 1253[0,0,0]/80/28) and Face#2071 (cell 1253[1,0,0]/80/28); before, the lattice interface was imported with open faces. An importer limit (lattice elements not imprinted on each other), not a deck defect; awaits the user ruling (F4 item 3)"
   },
   {
    "id": "beavrs-pin",
@@ -236,9 +237,8 @@
    "id": "openmc-triso-lattice",
    "kind": "openmc",
    "src": "corpus:openmc-triso-lattice",
-   "expect": "refused:csg.kernel",
-   "task": "W6-BL-2",
-   "basis": "concentric spheres 0.004 apart: sphere-centre projection (INT-CODES probe)"
+   "expect": "import",
+   "basis": "W6-0b part 2: imports (384 volumes) since sm-boolean sphere_reaches_face handles concentric spheres (W6-BL-2 fixed); was refused:csg.kernel (sphere-centre projection)"
   },
   {
    "id": "vtb-startr-openmc",
@@ -470,7 +470,7 @@
     "sizing": {
      "fn": "curvature"
     },
-    "note": "tet mesh refused: Internal predicate range at the apex (new finding, not in backlog-w6)"
+    "note": "meshes now (W6-BL-15 fixed the predicate-range refusal at the apex): tet 1745 -> poly 481, volume deficit 1.18e-2 in the printed attempt"
    }
   },
   {
@@ -487,7 +487,7 @@
     "sizing": {
      "fn": "curvature"
     },
-    "note": "tet mesh refused: Internal predicate range at the pole (new finding)"
+    "note": "meshes now (W6-BL-15 fixed the predicate-range refusal at the pole): tet 1496 -> poly 377, volume deficit 2.75e-2 in the printed attempt"
    }
   },
   {
@@ -790,11 +790,12 @@
    "id": "fx-ref_beavrs_assembly",
    "kind": "openmc",
    "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ref_beavrs_assembly",
-   "expect": "import",
+   "expect": "refused:csg.merge",
    "partition_box": true,
    "slow": true,
    "budget_s": 900,
-   "membership": "sm-csgbrep tests/oracle.rs the_beavrs_assembly_imports_with_the_analytic_fuel_and_agrees_with_openmc"
+   "membership": "sm-csgbrep tests/it/oracle.rs the_full_beavrs_assembly_is_refused_with_csg_merge",
+   "basis": "W6-0b part 2: the merge-status check after import refuses the overlapping faces Face#36 (cell 1253[0,0,0]/80/28) and Face#2071 (cell 1253[1,0,0]/80/28); before, the lattice interface was imported with open faces. An importer limit (lattice elements not imprinted on each other), not a deck defect; awaits the user ruling (F4 item 3)"
   },
   {
    "id": "fx-hex_x",

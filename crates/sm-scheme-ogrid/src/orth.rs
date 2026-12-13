@@ -14,8 +14,12 @@ const POW: i32 = 8;
 const SJ_FLOOR: f64 = 0.3;
 /// Allowed growth of the worst quad edge ratio.
 const ER_GROWTH: f64 = 1.5;
-/// Sweeps at most per step level, step levels at most.
-const MAX_SWEEPS: usize = 1000;
+/// Sweeps at most over the whole search. The step halves at least every 25 sweeps and 22
+/// halvings reach [`STEP_END`], so a search never needs more than about 550 sweeps: the cap
+/// is a guard that normal input does not reach, and reaching it is reported (`relax` returns
+/// `true`).
+pub(crate) const MAX_SWEEPS: usize = 1000;
+const _: () = assert!(MAX_SWEEPS > 25 * 22);
 /// Relative step (of the mean edge length) below which the search stops.
 const STEP_END: f64 = 1e-7;
 
@@ -134,7 +138,14 @@ fn local_cost(nodes: &[[f64; 2]], m: &PlanarMesh, t: &Topo, v: usize, er_cap: f6
 
 /// Relax nodes `free_from..` of `mesh` to lower the worst face non-orthogonality. `ghost_below`: a
 /// one-cell edge whose both nodes are `< ghost_below` is a circle chord with a radial neighbour.
-pub(crate) fn relax(mesh: &mut PlanarMesh, free_from: usize, ghost_below: u32) {
+///
+/// Returns `true` if the search stopped at the sweep cap instead of at the end step.
+pub(crate) fn relax(mesh: &mut PlanarMesh, free_from: usize, ghost_below: u32) -> bool {
+    relax_with(mesh, free_from, ghost_below, MAX_SWEEPS)
+}
+
+/// [`relax`] with the sweep cap given.
+pub(crate) fn relax_with(mesh: &mut PlanarMesh, free_from: usize, ghost_below: u32, max_sweeps: usize) -> bool {
     let t = build(mesh);
     let ghost = |f: &Face| f.a < ghost_below && f.b < ghost_below;
     let mean_edge = {
@@ -157,7 +168,7 @@ pub(crate) fn relax(mesh: &mut PlanarMesh, free_from: usize, ghost_below: u32) {
     let mut sweeps = 0;
     let mut at_step = 0;
     let mut nodes = mesh.nodes.clone();
-    while step > STEP_END * mean_edge && sweeps < MAX_SWEEPS {
+    while step > STEP_END * mean_edge && sweeps < max_sweeps {
         sweeps += 1;
         let mut moved = false;
         for v in free_from..nodes.len() {
@@ -183,4 +194,34 @@ pub(crate) fn relax(mesh: &mut PlanarMesh, free_from: usize, ghost_below: u32) {
         }
     }
     mesh.nodes = nodes;
+    step > STEP_END * mean_edge
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kernels::{AnnulusQuadParams, ogrid_annulus_orth, ogrid_annulus_quad};
+
+    fn params() -> AnnulusQuadParams {
+        AnnulusQuadParams { m: [9; 4], k: 3, ratio: 1.0, phase_deg: 45.0, radius: 0.46, side: 1.26 }
+    }
+
+    /// The cap fires: two sweeps cannot reach the end step, so `relax_with` says so (and has moved
+    /// the nodes only that far). The neighbouring case: the real cap is not reached by the same
+    /// mesh, and `ogrid_annulus_orth` reports a relaxation that ended normally.
+    #[test]
+    fn sweep_cap_is_reported_only_when_reached() {
+        let p = params();
+        let plain = ogrid_annulus_quad(&p).expect("plain");
+        let n: usize = p.m.iter().sum();
+        let mut capped = plain.clone();
+        assert!(relax_with(&mut capped, 2 * n, n as u32, 2));
+        let mut full = plain.clone();
+        assert!(!relax(&mut full, 2 * n, n as u32));
+        assert_ne!(capped.nodes, full.nodes, "the capped search stopped early");
+        let orth = ogrid_annulus_orth(&p).expect("orth");
+        assert!(!orth.relax_capped);
+        assert_eq!(orth.nodes, full.nodes);
+        assert!(!plain.relax_capped);
+    }
 }

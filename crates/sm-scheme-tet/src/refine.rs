@@ -145,6 +145,7 @@ impl<'a, 'o> Refiner<'a, 'o> {
             }
         }
         for _round in 0..40 {
+            crate::poll_now(self.opts.cancel)?;
             self.drain()?;
             let any = self.repair_failed()?;
             if !any {
@@ -165,7 +166,11 @@ impl<'a, 'o> Refiner<'a, 'o> {
     }
 
     fn drain(&mut self) -> Result<(), TetError> {
+        let mut tick = 0u32;
         while let Some((_, Reverse(key), t)) = self.heap.pop() {
+            if let Some(h) = self.opts.cancel {
+                h.tick(&mut tick)?;
+            }
             if !self.dt.tds.alive[t as usize] || sorted4(self.dt.tds.verts[t as usize]) != key {
                 continue;
             }

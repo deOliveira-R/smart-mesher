@@ -1,11 +1,12 @@
 //! W5-BOOL-SLAB-TESTS: regression tests for the slab over the hexagon ring (INT-ARRANGE-LOOPS),
 //! with and without a pin cylinder in each hexagon, imprinted in one pass and pairwise.
 //!
-//! The tests that pass pin what works. The `#[ignore]` test is an analytic repro of a kernel
-//! defect: imprinting the slab and all annuli and pins in ONE pass returns Ok but silently wrong
-//! (no slab face is an interface face, the slab shares no face with any ring body, and there are
-//! no pin circles); un-ignore it when fixed. Pairwise with pins works for half = 6 and is
-//! refused (`Unsupported`) for half = 3.
+//! W6-BL-9: imprinting the slab and all annuli and pins in ONE pass used to return Ok but silently
+//! wrong (no interface faces, no pin circles). Cause: a closed circle edge that nothing cuts was
+//! dropped from the coplanar pieces (its two ends are one point), and the pin's wall face, which
+//! would have supplied the circle, is shared with the annulus and so excluded. Fixed; the imprint
+//! also checks its own outcome (`ImprintIncomplete`). Pairwise with pins works for half = 6 and
+//! is refused (`Unsupported`) for half = 3.
 //!
 //! Contact plane z = 1. Each hexagon (flat-to-flat 2) has area 2 sqrt(3); a pin of radius 0.5
 //! cuts a disc of area pi/4 out of it (the pin is its own body, the hexagon keeps the annulus).
@@ -237,7 +238,6 @@ fn pairwise_slab_with_edges_on_the_hull_is_refused_not_wrong() {
 }
 
 #[test]
-#[ignore = "kernel: one-pass imprint of slab + annuli + pins returns Ok but silently wrong: the slab's contact faces are the 7 hexagons plus the remainder, none is an interface face, no pin circles"]
 fn one_pass_slab_over_hexagons_with_pins() {
     for (half, above) in CASES {
         one_pass(half, above, Ring::Both);
@@ -250,6 +250,48 @@ fn pairwise_slab_over_hexagons_with_pins() {
     for above in [true, false] {
         pairwise(6.0, above, Ring::Both).expect("pairwise annuli and pins");
     }
+}
+
+/// W6-0b part 2 follow-up: a slab whose edge x = 0.5 is tangent to the pin circle (r = 0.5) at
+/// (0.5, 0), over one hexagon annulus and its pin, is valid input that the kernel cannot imprint:
+/// a face of the contact plane has a chain from the vertex where the boundary touches itself to a
+/// plain vertex. It is the typed `TangentContact` (a limit the caller can work around by moving the
+/// slab edge), not `Internal` (a kernel defect). The slab on either side of the contact plane, and
+/// with a slab edge a little off the circle (x = 0.55, a proper overlap), give the other results.
+#[test]
+fn a_slab_edge_tangent_to_a_pin_circle_is_a_typed_tangent_contact() {
+    for above in [false, true] {
+        let e = tangent_slab(0.5, above).expect_err("tangent slab edge");
+        assert!(matches!(e, BooleanError::TangentContact { detail, .. } if detail.contains("touches itself")), "above={above}: {e:?}");
+        let msg = e.to_string();
+        assert!(msg.contains("tangent contact") && !msg.contains("internal error"), "{msg}");
+        let op: sm_op_api::OpError = e.into();
+        assert_eq!(op.code(), "unsupported");
+    }
+}
+
+/// The neighbouring valid cases of the tangent slab: the edge cuts the circle (x = 0.45) and the
+/// edge clears it (x = 0.55) both imprint.
+#[test]
+fn a_slab_edge_off_the_pin_circle_imprints() {
+    for x in [0.45, 0.55] {
+        for above in [false, true] {
+            tangent_slab(x, above).unwrap_or_else(|e| panic!("edge x = {x}, above={above}: {e:?}"));
+        }
+    }
+}
+
+/// A slab `[x0, 3] x [-3, 3]` of height 1 on one side of the contact plane z = 1, imprinted in one
+/// pass with the hexagon annulus and the pin of the centre hexagon (pin circle r = 0.5 at the origin).
+fn tangent_slab(x0: f64, above: bool) -> Result<(), BooleanError> {
+    let mut t = CellComplex::new();
+    let mut op = 1;
+    let (z0, zs0) = if above { (0.0, 1.0) } else { (1.0, 0.0) };
+    let slab = brick(&mut t, op, [x0, -3.0, zs0], [3.0 - x0, 6.0, 1.0]).body;
+    op += 1;
+    let h = hex_prism(&mut t, &mut op, [0.0, 0.0], z0, z0 + 1.0);
+    let (annulus, pin) = add_pin(&mut t, &mut op, h, [0.0, 0.0]);
+    in_op(&mut t, op, |t| imprint_bodies(t, &[slab, annulus, pin], &ImprintOptions { merge: true, tol: None })).map(|_| ())
 }
 
 #[test]
@@ -289,5 +331,38 @@ fn the_slab_imprints_are_deterministic_across_runs_and_thread_counts() {
     let base = run(1);
     for threads in [1, 4] {
         assert_eq!(run(threads), base, "{threads} threads");
+    }
+}
+
+#[test]
+fn one_pass_nested_pin_deck_is_complete() {
+    // Slab over a hexagon annulus, a pin annulus and a core pin, imprinted in one pass: the outcome
+    // check passes and the contact plane is tiled by the four interface faces.
+    let mut t = CellComplex::new();
+    let mut op = 1;
+    let slab = brick(&mut t, op, [-3.0, -3.0, 1.0], [6.0, 6.0, 1.0]).body;
+    op += 1;
+    let h = hex_prism(&mut t, &mut op, [0.0, 0.0], 0.0, 1.0);
+    let (annulus, pin) = add_pin(&mut t, &mut op, h, [0.0, 0.0]);
+    let f = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0)).unwrap();
+    let tool = CutTool::Surface { surface: SurfaceDef::Cylinder(Cylinder::new(f, 0.25).unwrap()), window: None };
+    let r = in_op(&mut t, op, |t| webcut(t, &[pin], &tool, &WebcutOptions::default())).expect("core cut");
+    op += 1;
+    let bodies = [slab, annulus, r.positive[0], r.negative[0]];
+    in_op(&mut t, op, |t| imprint_bodies(t, &bodies, &ImprintOptions { merge: true, tol: None })).expect("one-pass nested");
+    assert_valid(&t);
+    let slab_vol = t.boundary(slab)[0].cell;
+    let mut areas: Vec<f64> = Vec::new();
+    for &f in t.volume_faces(slab_vol) {
+        if t.face_outline(f).iter().all(|p| (p.z - 1.0).abs() < 1e-12) && t.is_interface_face(f) {
+            areas.push(t.face_moments(f).unwrap().area);
+        }
+    }
+    areas.sort_by(f64::total_cmp);
+    let pi = core::f64::consts::PI;
+    let want = [pi * 0.0625, pi * (0.25 - 0.0625), hex_area() - pi * 0.25];
+    assert_eq!(areas.len(), 3, "{areas:?}");
+    for (a, w) in areas.iter().zip(want) {
+        assert!((a - w).abs() < 1e-9, "{areas:?} vs {want:?}");
     }
 }
