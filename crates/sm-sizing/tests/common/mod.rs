@@ -7,6 +7,10 @@ use sm_scheme_api::{ConstraintId, IntervalConstraint, Origin, Record};
 use sm_topo_api::fixtures::{BrickIds, brick, with_op};
 use sm_topo_api::{CellComplex, CoedgeSpec, CurveCarrier, OpId, Sense, SurfaceCarrier, TopologyEdit};
 
+mod lattice;
+#[allow(unused_imports)]
+pub use lattice::lattice;
+
 /// A topological edge id.
 pub fn edge(n: u64) -> EntityId {
     EntityId::new(EntityKind::TopoEdge, n).expect("edge id")

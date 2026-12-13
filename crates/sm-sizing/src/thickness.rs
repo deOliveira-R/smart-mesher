@@ -48,6 +48,7 @@ use sm_topo_api::{CellFlags, Dim, TopologyView};
 use crate::curvature::{DEFAULT_GRADE, curvature_field, gather};
 use crate::field::{num, pos};
 use crate::grade::Graded;
+use crate::index::{Aabb, Bounds, Bvh, Item, Order};
 
 /// The `k` of a spec that gives none: a cap of four widths. Measured on the 0.0084 and 0.02 wide
 /// fuel-clad gaps of the OpenMC pins (W5-SIZE-THIN step 1): a uniform size up to 4 widths passes the
@@ -158,6 +159,8 @@ struct PlanarThin {
     grade: f64,
     /// Distance beyond which the term cannot matter (infinite when `grade == 0`).
     reach: f64,
+    /// Box of the plane rectangle `bx` (every point the distance is measured to lies in it).
+    enc: Aabb,
 }
 
 impl PlanarThin {
@@ -195,17 +198,61 @@ struct Both {
     curv: Box<dyn SizeField>,
     planar: Vec<PlanarThin>,
     other: Graded,
+    grade: f64,
+    /// Tree over `planar` in index order (none for few faces or when disabled).
+    index: Option<Bvh>,
 }
 
-impl SizeField for Both {
-    fn size(&self, p: Point3) -> f64 {
-        let mut h = self.curv.size(p).min(self.other.size(p));
+/// Fewer planar thin faces than this are looped over.
+const INDEX_MIN: usize = 8;
+
+impl Both {
+    fn new(curv: Box<dyn SizeField>, planar: Vec<PlanarThin>, other: Graded, grade: f64, indexed: bool) -> Self {
+        let index = (indexed && planar.len() >= INDEX_MIN && grade.is_finite() && grade >= 0.0 && planar.iter().all(|f| f.cap.is_finite()))
+            .then(|| {
+                let items = planar
+                    .iter()
+                    .enumerate()
+                    .map(|(i, f)| Item {
+                        idx: i as u32,
+                        b: Bounds { stab: Aabb::stab(f.lo, f.hi), enc: f.enc, base: f.cap, reach: f.reach },
+                    })
+                    .collect();
+                // Index order: `PlanarThin::at` depends on the running minimum (its early exit), so the
+                // faces must be visited in the order of the linear loop with the same running value.
+                Bvh::build(items, Order::Index)
+            });
+        Self { curv, planar, other, grade, index }
+    }
+
+    /// The loop over every planar face: the definition the index must reproduce.
+    fn linear(&self, p: Point3, mut h: f64) -> f64 {
         for f in &self.planar {
             if let Some(x) = f.at(p, h) {
                 h = h.min(x);
             }
         }
         h
+    }
+}
+
+impl SizeField for Both {
+    fn size(&self, p: Point3) -> f64 {
+        let h = self.curv.size(p).min(self.other.size(p));
+        match &self.index {
+            // A skipped face has a value above the running minimum `h` (or answers `None`), so
+            // `h` is the same at every face as in the linear loop: depth first in index order.
+            Some(ix) if p.x.is_finite() && p.y.is_finite() && p.z.is_finite() && !h.is_nan() => {
+                let mut h = h;
+                ix.visit([p.x, p.y, p.z], self.grade, &mut h, |i, h| {
+                    if let Some(x) = self.planar[i].at(p, *h) {
+                        *h = h.min(x);
+                    }
+                });
+                h
+            }
+            _ => self.linear(p, h),
+        }
     }
 }
 
@@ -256,12 +303,24 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
         lo[k] -= pad;
         hi[k] += pad;
     }
-    Some(PlanarThin { o, n, a, b, segs, bx, lo, hi, cap, grade, reach })
+    // The rectangle `bx` in the plane: the feet of the distance (inside the polygon or on its
+    // edges) all lie in it.
+    let corner = |x: f64, y: f64| {
+        let q = o + a * x + b * y;
+        [q.x, q.y, q.z]
+    };
+    let enc = Aabb::of_points([corner(bx[0], bx[1]), corner(bx[2], bx[1]), corner(bx[0], bx[3]), corner(bx[2], bx[3])]);
+    Some(PlanarThin { o, n, a, b, segs, bx, lo, hi, cap, grade, reach, enc })
 }
 
 /// Build the `"thickness"` field (see the [module docs](self)). Errors name the bad key.
-pub(crate) fn thickness_field(view: &dyn TopologyView, targets: &[EntityId], p: &Value) -> Result<Box<dyn SizeField>, String> {
-    thickness_field_report(view, targets, p).map(|(f, _)| f)
+pub(crate) fn thickness_field(
+    view: &dyn TopologyView,
+    targets: &[EntityId],
+    p: &Value,
+    indexed: bool,
+) -> Result<Box<dyn SizeField>, String> {
+    thickness_field_impl(view, targets, p, indexed).map(|(f, _)| f)
 }
 
 /// The `thickness` field and what building it did (see [`ThicknessReport`]): the same
@@ -270,6 +329,15 @@ pub fn thickness_field_report(
     view: &dyn TopologyView,
     targets: &[EntityId],
     p: &Value,
+) -> Result<(Box<dyn SizeField>, ThicknessReport), String> {
+    thickness_field_impl(view, targets, p, true)
+}
+
+fn thickness_field_impl(
+    view: &dyn TopologyView,
+    targets: &[EntityId],
+    p: &Value,
+    indexed: bool,
 ) -> Result<(Box<dyn SizeField>, ThicknessReport), String> {
     let mut report = ThicknessReport::default();
     let k = if p.get("k").is_some() { pos(p, "k")? } else { DEFAULT_K };
@@ -287,7 +355,7 @@ pub fn thickness_field_report(
     let h_max = pos(p, "h_max")?;
     let tol = pos(p, "tol")?;
     let h_min = if p.get("h_min").is_some() { pos(p, "h_min")? } else { tol.min(h_max) * 1e-3 };
-    let curv = curvature_field(view, targets, p)?;
+    let curv = curvature_field(view, targets, p, indexed)?;
     let (_, faces) = gather(view, targets);
     let mut planar = Vec::new();
     let mut samples: Vec<(Point3, f64)> = Vec::new();
@@ -313,5 +381,5 @@ pub fn thickness_field_report(
             samples.extend(polyline(e.curve, e.lo, e.hi, n).into_iter().map(|q| (q, cap)));
         }
     }
-    Ok((Box::new(Both { curv, planar, other: Graded::new(&samples, grade, h_max) }), report))
+    Ok((Box::new(Both::new(curv, planar, Graded::new(&samples, grade, h_max), grade, indexed)), report))
 }

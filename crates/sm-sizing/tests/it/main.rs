@@ -5,6 +5,7 @@ mod common;
 
 mod curvature;
 mod fields;
+mod index;
 mod optimality;
 mod picker;
 mod preference;
