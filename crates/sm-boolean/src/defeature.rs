@@ -130,6 +130,11 @@ pub struct DefeatureReport {
     /// One id per virtual operation, in the order made: pass them to `model.remove_virtual` in
     /// reverse order to undo everything.
     pub undo: Vec<EntityId>,
+    /// The edge phase made progress in every one of its passes and stopped at the pass cap
+    /// ([`MAX_PASSES`]): short edges may remain. The op warns `defeature.pass_cap`; run it again
+    /// to continue.
+    #[serde(default)]
+    pub pass_cap_reached: bool,
 }
 
 impl DefeatureReport {
@@ -328,14 +333,26 @@ fn edge_pass(
 /// # Errors
 /// A failed `heal_check` scan or an overlay failure that is not a refusal of one finding.
 pub fn defeature(ov: &mut Overlay, o: &DefeatureOptions) -> Result<DefeatureReport, BooleanError> {
+    defeature_capped(ov, o, MAX_PASSES)
+}
+
+/// [`defeature`] with the edge phase limited to `max_passes` passes (the op uses 16). When every
+/// pass made progress the report has `pass_cap_reached` set.
+///
+/// # Errors
+/// As [`defeature`].
+pub fn defeature_capped(ov: &mut Overlay, o: &DefeatureOptions, max_passes: usize) -> Result<DefeatureReport, BooleanError> {
     let mut rep = DefeatureReport::default();
     let mut seen: BTreeSet<(HealCode, EntityId)> = BTreeSet::new();
     face_phase(ov, o, &mut rep, &mut seen)?;
-    for _ in 0..MAX_PASSES {
+    let mut exhausted = max_passes > 0;
+    for _ in 0..max_passes {
         if !edge_pass(ov, o, &mut rep, &mut seen)? {
+            exhausted = false;
             break;
         }
     }
+    rep.pass_cap_reached = exhausted;
     // A later collapse can retire the copy of an earlier one: report the copies still in the view.
     for c in &mut rep.collapsed {
         c.copies.retain(|&e| ov.is_alive(e));
@@ -438,12 +455,19 @@ impl TypedOp for Defeature {
                 },
             )?
         };
+        if rep.pass_cap_reached {
+            ctx.warn(
+                "defeature.pass_cap",
+                format!("the edge phase stopped at its limit of {MAX_PASSES} passes while it was still collapsing edges: short edges may remain, run model.defeature again"),
+                &[],
+            );
+        }
         for r in &rep.refused {
             ctx.warn("defeature.refused", format!("{} {}: {}", r.code.as_str(), r.entity, r.reason), &[r.entity]);
         }
         let undo: Vec<String> = rep.undo.iter().map(|u| u.to_string()).collect();
         // Visible at the default verbosity when something was left as it is.
-        let say = if rep.refused.is_empty() { ApplyCtx::info } else { ApplyCtx::warn };
+        let say = if rep.refused.is_empty() && !rep.pass_cap_reached { ApplyCtx::info } else { ApplyCtx::warn };
         say(
             ctx,
             "defeature.summary",
@@ -459,5 +483,36 @@ impl TypedOp for Defeature {
             &[],
         );
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sm_topo_api::{CellComplex, OpId, fixtures};
+
+    /// A 1 x 1 x 1e-4 plate: its four thin edges are short.
+    fn plate() -> Overlay {
+        let mut t = CellComplex::new();
+        fixtures::with_op(&mut t, OpId(1), |t| fixtures::brick(t, sm_core::Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1e-4])).unwrap();
+        Overlay::new(Arc::new(t))
+    }
+
+    fn opts() -> DefeatureOptions {
+        DefeatureOptions { small_edge: Some(1e-3), ..DefeatureOptions::default() }
+    }
+
+    /// Reaching the pass cap while still collapsing is reported; finishing within it is not.
+    #[test]
+    fn the_pass_cap_is_reported() {
+        let full = defeature(&mut plate(), &opts()).unwrap();
+        assert!(!full.collapsed.is_empty(), "the plate has short edges to collapse");
+        assert!(!full.pass_cap_reached, "{full:?}");
+        let capped = defeature_capped(&mut plate(), &opts(), 1).unwrap();
+        assert!(capped.pass_cap_reached, "{capped:?}");
+        assert!(capped.collapsed.len() <= full.collapsed.len());
+        // No passes allowed: nothing collapses and nothing is claimed.
+        let none = defeature_capped(&mut plate(), &opts(), 0).unwrap();
+        assert!(none.collapsed.is_empty() && !none.pass_cap_reached);
     }
 }
