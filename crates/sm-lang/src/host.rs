@@ -14,6 +14,23 @@ pub struct HostError {
     pub code: String,
     /// Human message.
     pub message: String,
+    /// The machine code of a coded op refusal (`area.snake_case`), when the failure is one. It
+    /// is not part of the display text.
+    pub refusal: Option<String>,
+}
+
+impl HostError {
+    /// A failure without a refusal code.
+    pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self { code: code.into(), message: message.into(), refusal: None }
+    }
+
+    /// Attach the machine code of a coded refusal.
+    #[must_use]
+    pub fn with_refusal(mut self, refusal: Option<&str>) -> Self {
+        self.refusal = refusal.map(str::to_owned);
+        self
+    }
 }
 
 /// A timeline-control command (`timeline.branch(...)`, `timeline.checkout(...)`, `timeline.undo()`, `timeline.redo()`).
@@ -151,24 +168,18 @@ pub trait Host {
     /// Execute a timeline-control command. Hosts without a timeline keep the default, which reports `timeline-unsupported`.
     /// Never called when [`executes`](Self::executes) is false.
     fn timeline(&mut self, cmd: &TimelineCommand) -> Result<(), HostError> {
-        Err(HostError {
-            code: "timeline-unsupported".into(),
-            message: format!("this host has no timeline: `timeline.{}` is unavailable", cmd.verb()),
-        })
+        Err(HostError::new("timeline-unsupported", format!("this host has no timeline: `timeline.{}` is unavailable", cmd.verb())))
     }
     /// Where the timeline is now (`timeline.head()`). Hosts without a timeline keep the default, which reports
     /// `timeline-unsupported`. Never called when [`executes`](Self::executes) is false.
     fn timeline_head(&mut self) -> Result<TimelineHead, HostError> {
-        Err(HostError { code: "timeline-unsupported".into(), message: "this host has no timeline: `timeline.head` is unavailable".into() })
+        Err(HostError::new("timeline-unsupported", "this host has no timeline: `timeline.head` is unavailable"))
     }
     /// Execute a session command (`session.export`, `session.save`, ...) and return its result.
     /// Hosts without a session keep the default, which reports `session-unsupported`.
     /// Never called when [`executes`](Self::executes) is false.
     fn session(&mut self, cmd: &SessionCommand) -> Result<Json, HostError> {
-        Err(HostError {
-            code: "session-unsupported".into(),
-            message: format!("this host has no session: `session.{}` is unavailable", cmd.verb()),
-        })
+        Err(HostError::new("session-unsupported", format!("this host has no session: `session.{}` is unavailable", cmd.verb())))
     }
     /// The format names `session.export(format: ...)` accepts, in the order help and completion list them.
     /// The default is the four formats the language shipped with, so a host that adds a format (`step`, `msh4`, `h5m`)
@@ -249,7 +260,7 @@ impl Host for EngineHost<'_> {
                 self.applied.push(canonical.unwrap_or_else(|| rec.clone()));
                 Ok(d)
             }
-            Err(e) => Err(HostError { code: e.code().to_owned(), message: e.to_string() }),
+            Err(e) => Err(HostError::new(e.code(), e.to_string()).with_refusal(e.refusal().map(|r| r.code.as_ref()))),
         }
     }
 
@@ -257,7 +268,7 @@ impl Host for EngineHost<'_> {
         let q = QuietControl::new();
         self.engine
             .run_query(&self.state, name, params, &q.control())
-            .map_err(|e| HostError { code: e.code().to_owned(), message: e.to_string() })
+            .map_err(|e| HostError::new(e.code(), e.to_string()).with_refusal(e.refusal().map(|r| r.code.as_ref())))
     }
 
     fn load(&mut self, path: &str) -> Result<String, String> {
@@ -308,11 +319,11 @@ impl Host for PlanHost<'_> {
     }
 
     fn apply(&mut self, _: &OpRecord) -> Result<Delta, HostError> {
-        Err(HostError { code: "plan-host".into(), message: "a plan host does not apply records".into() })
+        Err(HostError::new("plan-host", "a plan host does not apply records"))
     }
 
     fn query(&mut self, _: &str, _: &Json) -> Result<Json, HostError> {
-        Err(HostError { code: "plan-host".into(), message: "a plan host does not run queries".into() })
+        Err(HostError::new("plan-host", "a plan host does not run queries"))
     }
 }
 

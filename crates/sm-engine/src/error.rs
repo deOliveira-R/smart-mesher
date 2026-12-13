@@ -91,6 +91,17 @@ impl EngineError {
         }
     }
 
+    /// The machine code of a coded op refusal (`area.snake_case`, see the emitting crate's
+    /// `ERRORS.md`) when this error wraps one; `None` for every other error, and for legacy
+    /// uncoded op errors. Independent of [`code`](Self::code), which keeps the kind string.
+    pub fn refusal(&self) -> Option<&str> {
+        match self {
+            EngineError::Timeline(e) => e.refusal().map(|r| r.code.as_ref()),
+            EngineError::Registry(e) => e.refusal().map(|r| r.code.as_ref()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
         EngineError::Io { path: path.into(), source }
     }

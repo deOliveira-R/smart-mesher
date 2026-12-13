@@ -18,6 +18,7 @@ mod parse;
 mod parse_golden;
 mod parse_props;
 mod polish2;
+mod refusal;
 mod run;
 mod run_golden;
 mod schema;

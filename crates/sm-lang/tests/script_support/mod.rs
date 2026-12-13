@@ -17,7 +17,7 @@ pub struct SessionHost {
 }
 
 fn he(code: &str, message: String) -> HostError {
-    HostError { code: code.to_owned(), message }
+    HostError::new(code, message)
 }
 
 impl SessionHost {

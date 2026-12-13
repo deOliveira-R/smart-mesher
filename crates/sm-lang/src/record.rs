@@ -565,11 +565,11 @@ struct ReplayHost {
 }
 
 fn host_err(code: &str, message: String) -> HostError {
-    HostError { code: code.to_owned(), message }
+    HostError::new(code, message)
 }
 
 fn tl_err(e: &TimelineError) -> HostError {
-    host_err(e.code(), e.to_string())
+    host_err(e.code(), e.to_string()).with_refusal(e.refusal().map(|r| r.code.as_ref()))
 }
 
 impl Host for ReplayHost {
@@ -588,7 +588,10 @@ impl Host for ReplayHost {
 
     fn query(&mut self, name: &str, params: &Json) -> Result<Json, HostError> {
         let q = QuietControl::new();
-        self.session.engine().run_query(self.session.state(), name, params, &q.control()).map_err(|e| host_err(e.code(), e.to_string()))
+        self.session
+            .engine()
+            .run_query(self.session.state(), name, params, &q.control())
+            .map_err(|e| host_err(e.code(), e.to_string()).with_refusal(e.refusal().map(|r| r.code.as_ref())))
     }
 
     fn timeline(&mut self, cmd: &TimelineCommand) -> Result<(), HostError> {

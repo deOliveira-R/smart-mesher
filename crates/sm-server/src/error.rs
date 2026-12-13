@@ -54,12 +54,15 @@ pub struct SessionError {
     pub message: String,
     /// Structured details (`null` when none).
     pub data: Value,
+    /// Machine code of a coded op refusal (`area.snake_case`); `None` for uncoded errors. On the
+    /// wire it becomes `data.refusal`, only when set.
+    pub refusal: Option<String>,
 }
 
 impl SessionError {
     /// A new error without details.
     pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
-        Self { code: code.into(), message: message.into(), data: Value::Null }
+        Self { code: code.into(), message: message.into(), data: Value::Null, refusal: None }
     }
 
     /// A malformed request (`bad-request`).
@@ -71,6 +74,13 @@ impl SessionError {
     /// `internal` error.
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(INTERNAL_KIND, message)
+    }
+
+    /// Attach the machine code of a coded refusal.
+    #[must_use]
+    pub fn with_refusal(mut self, refusal: Option<&str>) -> Self {
+        self.refusal = refusal.map(str::to_owned);
+        self
     }
 
     /// Attach structured details.
@@ -101,7 +111,7 @@ impl From<&EngineError> for SessionError {
             }
             _ => {}
         }
-        out
+        out.with_refusal(e.refusal())
     }
 }
 
@@ -128,12 +138,22 @@ impl From<SessionError> for RpcError {
         if e.code == INTERNAL_KIND {
             return RpcError::internal(e.message);
         }
-        RpcError::application(e.code, e.message).with_data(e.data)
+        let mut data = e.data;
+        if let Some(code) = e.refusal {
+            match &mut data {
+                Value::Null => data = serde_json::json!({ "refusal": code }),
+                Value::Object(m) => {
+                    m.insert("refusal".to_owned(), Value::String(code));
+                }
+                _ => {}
+            }
+        }
+        RpcError::application(e.code, e.message).with_data(data)
     }
 }
 
 impl From<SessionError> for HostError {
     fn from(e: SessionError) -> Self {
-        HostError { code: e.code, message: e.message }
+        HostError { code: e.code, message: e.message, refusal: e.refusal }
     }
 }
