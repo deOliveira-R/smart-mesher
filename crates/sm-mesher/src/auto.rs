@@ -15,7 +15,7 @@ use sm_core::{EntityId, EntityKind};
 use sm_layer_api::{MeshLayer, ModelLayer};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::SerialAlloc;
-use sm_op_api::{ApplyCtx, OpError, OpRecord, QueryCtx, State, TypedOp, TypedQuery};
+use sm_op_api::{ApplyCtx, OpError, OpRecord, QueryCtx, RefusalKind, State, TypedOp, TypedQuery};
 use sm_scheme_api::{
     Attempt, AutoPolicy, Driver, FailureKind, Firmness, MeshInput, MeshIntent, Params, Phase, Plan, Rejections, SchemeChoice, SchemeDim,
     SchemeError, SchemeName, Selection, Target, WholeFaces,
@@ -467,6 +467,15 @@ pub struct MeshAuto {
     pub assignments: Option<Vec<SchemeAssignment>>,
 }
 
+/// Append `hint` to a `Failed` error (plain or coded), keeping the code and the kind.
+fn with_hint(e: OpError, hint: Option<String>) -> OpError {
+    match (e, hint) {
+        (OpError::Failed(m), Some(h)) => OpError::Failed(format!("{m}. {h}")),
+        (OpError::Refused(r), Some(h)) if r.kind == RefusalKind::Failed => OpError::failed_code(r.code, format!("{}. {h}", r.message)),
+        (e, _) => e,
+    }
+}
+
 /// For a failed `hex_only` run: the cuts `mesh.decompose_plan` suggests for the target volumes, as text.
 fn cut_hint(model: &ModelLayer, targets: &[EntityId]) -> Option<String> {
     let mut parts = Vec::new();
@@ -528,10 +537,7 @@ impl TypedOp for MeshAuto {
                 let input = AutoInput::new(&cfg, &model, &intent, &targets, faces, alloc);
                 strategy.choose(&input).map_err(|e| {
                     let hint = if strategy_name == HEX_ONLY_STRATEGY { cut_hint(&model, &targets) } else { None };
-                    match (failed(e), hint) {
-                        (OpError::Failed(m), Some(h)) => OpError::Failed(format!("{m}. {h}")),
-                        (e, _) => e,
-                    }
+                    with_hint(failed(e), hint)
                 })?
             }
         };
@@ -631,5 +637,26 @@ impl TypedQuery for MeshAutoStrategiesQuery {
                 .map(|(n, d)| StrategyInfo { name: n.to_owned(), description: d.to_owned() })
                 .collect(),
         })
+    }
+}
+
+#[cfg(test)]
+mod hint_tests {
+    use super::*;
+
+    #[test]
+    fn a_hint_keeps_the_code_of_a_coded_failure() {
+        let hint = || Some("cut the volume".to_owned());
+        let coded = with_hint(OpError::failed_code("mesh.non_manifold_surface", "face F"), hint());
+        assert_eq!(coded.code(), "failed");
+        assert_eq!(coded.refusal().map(|r| r.code.as_ref()), Some("mesh.non_manifold_surface"));
+        assert_eq!(coded.to_string(), "mesh.non_manifold_surface: face F. cut the volume");
+        let plain = with_hint(OpError::Failed("boom".into()), hint());
+        assert!(plain.refusal().is_none());
+        assert_eq!(plain.to_string(), "boom. cut the volume");
+        let unhinted = with_hint(OpError::failed_code("mesh.non_manifold_surface", "face F"), None);
+        assert_eq!(unhinted.to_string(), "mesh.non_manifold_surface: face F");
+        let other = with_hint(OpError::unsupported_code("x.y", "no"), hint());
+        assert_eq!(other.to_string(), "x.y: no");
     }
 }
