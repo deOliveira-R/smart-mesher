@@ -44,8 +44,9 @@ fn constant_field_is_exact_and_cheap() {
     let f = Counted::new(|_| 0.125);
     let g = geom::edge_size_goal(&topo, ids.edges[0], &f).unwrap();
     assert!((g - 20.0).abs() < 1e-12, "{g}");
-    // 4 initial panels, then each compared with its halves: 4 * 5 + 8 * 5 evaluations, no more.
-    assert_eq!(f.count(), 60);
+    // 4 initial panels with their 5 end values: 4 * 5 + 5 evaluations; each is then assessed: its
+    // midpoint, its halves, the uneven split and the quarters: 4 * (1 + 10 + 10 + 20) evaluations.
+    assert_eq!(f.count(), 189);
 }
 
 #[test]
@@ -55,7 +56,7 @@ fn ln_101_within_the_contract() {
         let (r, _) = x_edge(|x| 0.01 + x, tol);
         assert!((r.goal - want).abs() <= tol, "tol {tol}: {} vs {want}", r.goal);
         assert!(r.is_converged() && !r.capped);
-        // The report's error is an upper estimate of the true one.
+        // Here (steep but smooth) the report is above the true error; the property test below is the guarantee.
         assert!((r.goal - want).abs() <= r.error + 1e-14, "tol {tol}: true {} reported {}", (r.goal - want).abs(), r.error);
     }
 }
@@ -70,7 +71,7 @@ fn kink_inside_a_panel_matches_the_hand_integral() {
         assert!((r.goal - want).abs() <= tol, "tol {tol}: {} vs {want}", r.goal);
         assert!(r.is_converged() && !r.capped, "tol {tol}");
         // Local refinement: far fewer evaluations than the 5 * 2^14 of the global doubling.
-        assert!(n < 2000, "tol {tol}: {n} evaluations");
+        assert!(n < 5000, "tol {tol}: {n} evaluations");
     }
 }
 
@@ -103,10 +104,10 @@ fn a_jump_costs_depth_not_the_bound() {
     // the jump falls only as its width, so the cost is the depth, and the bound still holds.
     let (r, n) = x_edge(|x| if x < 0.3 { 0.1 } else { 0.2 }, 1e-3);
     assert!((r.goal - 6.5).abs() <= 1e-3, "{}", r.goal);
-    // The cap is reached at the jump, and the error left there (about its width) is far below
-    // the bound: the report says both.
-    assert!(r.is_converged() && r.capped, "{r:?}");
-    assert!(n < 1000, "{n}");
+    // The error left at the jump is about its panel's width, so the panels there are split down
+    // to the bar, and the report says the bound is met without reaching the cap.
+    assert!(r.is_converged() && !r.capped, "{r:?}");
+    assert!(n < 2000, "{n}");
 }
 
 #[test]
@@ -157,4 +158,93 @@ fn goals_are_bit_identical_across_runs_and_threads() {
         hs.into_iter().map(|h| h.join().unwrap()).collect()
     });
     assert_eq!(once, threaded);
+}
+
+/// Seeded generator (LCG): the cases are the same on every run.
+struct Lcg(u64);
+impl Lcg {
+    fn next(&mut self) -> f64 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+#[test]
+fn random_kinks_meet_the_bound_at_every_tolerance() {
+    // h = a + b |x - c| on the unit edge: the closed form is the reference. With one comparison
+    // of a panel against its halves, 3.6% of these cases at 1e-4 reported convergence with an
+    // error up to 91 times the bound (the comparison agreed by coincidence at the kink).
+    let (topo, ids, _) = brick_setup([1.0, 1.0, 1.0]);
+    for (tol, seed) in [(1e-3, 1u64), (GOAL_TOLERANCE, 12345), (1e-6, 7)] {
+        let mut rng = Lcg(seed);
+        let (mut worst, mut bad) = (0.0f64, 0);
+        for _ in 0..10000 {
+            let c = rng.next();
+            let a = 10f64.powf(-4.0 * rng.next() - 0.5);
+            let b = 10f64.powf(2.0 * rng.next() - 1.0);
+            let want = kink_exact(a, b, c);
+            let f = Counted::new(move |p: Point3| a + b * (p.x - c).abs());
+            let r = geom::edge_size_goal_within(&topo, ids.edges[0], &f, tol).unwrap();
+            let e = (r.goal - want).abs();
+            worst = worst.max(e / tol);
+            if e > tol || !r.is_converged() {
+                bad += 1;
+                eprintln!("BAD tol {tol} c {c} a {a} b {b}: err {e} reported {} capped {}", r.error, r.capped);
+            }
+        }
+        eprintln!("tol {tol}: worst error {worst:.3} of the bound");
+        assert_eq!(bad, 0, "tol {tol}: {bad} of 10000 cases outside the bound");
+    }
+}
+
+#[test]
+fn random_capped_kinks_meet_the_bound_at_every_tolerance() {
+    // h = min(H, a + b |x - c|) on an edge of length L in [1, 100]: a kink at c, and two more where
+    // the cap H meets the cone (at distance r from c). The closed form is the reference.
+    let mut rng = Lcg(99);
+    for tol in [1e-3, GOAL_TOLERANCE, 1e-6] {
+        let (mut worst, mut bad) = (0.0f64, 0);
+        for _ in 0..3000 {
+            let l = 10f64.powf(2.0 * rng.next());
+            let c = l * rng.next();
+            let a = 10f64.powf(-4.0 * rng.next() - 0.5);
+            let b = 10f64.powf(2.0 * rng.next() - 1.0);
+            // The cone is at least L/20 wide on each side: narrower than the initial sampling can
+            // be missed by any sampling method (documented, not tested here).
+            let r = l * (0.05 + 0.45 * rng.next());
+            let big_h = a + b * r;
+            let (lo, hi) = ((c - r).max(0.0), (c + r).min(l));
+            let want = (((a + b * (c - lo)) / a).ln() + ((a + b * (hi - c)) / a).ln()) / b + (l - (hi - lo)) / big_h;
+            let (topo, ids, _) = brick_setup([l, 1.0, 1.0]);
+            let f = Counted::new(move |p: Point3| (a + b * (p.x - c).abs()).min(big_h));
+            let g = geom::edge_size_goal_within(&topo, ids.edges[0], &f, tol).unwrap();
+            let e = (g.goal - want).abs();
+            worst = worst.max(e / tol);
+            if e > tol || !g.is_converged() {
+                bad += 1;
+                eprintln!("BAD tol {tol} L {l} c {c} a {a} b {b} H {big_h}: err {e} reported {} {g:?}", g.error);
+            }
+        }
+        eprintln!("capped cones, tol {tol}: worst error {worst:.3} of the bound");
+        assert_eq!(bad, 0, "tol {tol}: {bad} of 3000 cases outside the bound");
+    }
+}
+
+#[test]
+fn short_feature_on_a_long_edge_meets_the_bound() {
+    // Edge of length 100, h = min(1, a + |x - c|): a feature 2 wide on an edge 100 long.
+    let l = 100.0;
+    let (topo, ids, _) = brick_setup([l, 1.0, 1.0]);
+    for &c in &[41.23f64, 12.5, 50.0, 3.7, 87.1] {
+        for &a in &[0.01f64, 0.1] {
+            let r = 1.0 - a;
+            let (lo, hi) = ((c - r).max(0.0), (c + r).min(l));
+            let want = ((a + (c - lo)) / a).ln() + ((a + (hi - c)) / a).ln() + (l - (hi - lo));
+            for tol in [1e-3, GOAL_TOLERANCE, 1e-6] {
+                let f = Counted::new(move |p: Point3| (a + (p.x - c).abs()).min(1.0));
+                let g = geom::edge_size_goal_within(&topo, ids.edges[0], &f, tol).unwrap();
+                assert!((g.goal - want).abs() <= tol && g.is_converged(), "c {c} a {a} tol {tol}: {} vs {want}, {g:?}", g.goal);
+            }
+        }
+    }
 }

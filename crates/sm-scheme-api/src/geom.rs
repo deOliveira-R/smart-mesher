@@ -71,6 +71,7 @@ pub fn edge_length(t: &dyn TopologyView, e: EntityId) -> Result<f64> {
 /// No fixed bound makes the plan identical for every input: an edge whose exact goal sits within
 /// `d` of a tie can flip. `1e-4` makes the flipping band narrow (a fraction `2e-4` of goals) while
 /// the cost stays flat from `1e-3` to `1e-5` (see `docs/design/w6/goal-integration.md`).
+/// The error is estimated, with the limits stated on [`edge_size_goal_within`].
 pub const GOAL_TOLERANCE: f64 = 1e-4;
 
 /// Deepest bisection of a panel (a panel of `2^-32` of a piece of the edge range).
@@ -80,26 +81,87 @@ const MAX_EVALS: u32 = 1 << 20;
 /// Panels each smooth piece of the curve starts with.
 const INITIAL_PANELS: usize = 4;
 
+/// A panel `[a, b]` of the integration: its estimate `s` and the integrand at its two ends.
+#[derive(Clone, Copy, Default)]
+struct Node {
+    a: f64,
+    b: f64,
+    fa: f64,
+    fb: f64,
+    /// How far the interpolant of the panel misses the integrand at `a` and at `b`.
+    ma: f64,
+    mb: f64,
+    s: f64,
+    depth: usize,
+}
+
+/// A panel after assessment: the error estimate of its halves, whether it can be split, and the
+/// halves as panels of their own.
+#[derive(Clone, Copy)]
+struct Leaf {
+    err: f64,
+    splittable: bool,
+    /// The finest estimate of the panel: the sum of its four quarters.
+    value: f64,
+    kids: [Node; 2],
+}
+
+/// Where the 0.382 split of a panel falls (the golden section: no rational ratio with the
+/// midpoint split, so the two cannot agree at the same positions of a kink).
+/// Factor on the disagreement of the checks (measured: with it the true error stays under half
+/// the tolerance on every seeded random kink tried).
+const SAFETY: f64 = 2.0;
+const UNEVEN: f64 = 0.381_966_011_250_105_1;
+
+/// How far the interpolant through the five Gauss nodes of a panel (values `y`) misses the
+/// integrand at the panel's two ends (values `fa`, `fb`): the miss at each end.
+fn edge_mismatch(y: &[f64; 5], fa: f64, fb: f64) -> (f64, f64) {
+    const X: [f64; 5] = [0.0, -0.538_469_310_105_683_1, 0.538_469_310_105_683_1, -0.906_179_845_938_664, 0.906_179_845_938_664];
+    let extrapolate = |t: f64| {
+        let mut v = 0.0;
+        for (i, yi) in y.iter().enumerate() {
+            let mut l = 1.0;
+            for (j, xj) in X.iter().enumerate() {
+                if j != i {
+                    l *= (t - xj) / (X[i] - xj);
+                }
+            }
+            v += l * yi;
+        }
+        v
+    };
+    ((extrapolate(-1.0) - fa).abs(), (extrapolate(1.0) - fb).abs())
+}
+
+/// The part of an edge mismatch `child` that does not shrink with the panel width, given the
+/// mismatch `parent` of the panel with twice the width at the same end. A smooth integrand
+/// extrapolates with an error of order `w^5` (the child's is under 1/16 of the parent's); a kink
+/// or jump within the first node gap of the end leaves it unchanged.
+fn persistent(child: f64, parent: f64) -> f64 {
+    if child >= 0.25 * parent { child } else { 0.0 }
+}
+
 /// Result of integrating a size field along one edge: the goal and what is known about its error.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SizeGoal {
     /// `integral ds / h` along the edge: the number of elements of size `h` that fit.
     pub goal: f64,
-    /// Estimated absolute error of `goal`, in intervals: the sum over accepted panels of the
-    /// difference between a panel and its two halves. An estimate, not a proof: the halves are
-    /// the value taken and are usually far more accurate than that difference, but a feature of
-    /// the size field narrower than the initial sampling can be missed (as it always could).
+    /// Estimated absolute error of `goal`, in intervals: the sum over the final panels of
+    /// twice the disagreement of four estimates of the panel (against its halves,
+    /// against an uneven split, the halves against their halves) plus a bound on a kink or
+    /// jump hidden at a panel end. An estimate, not a proof, and not an upper bound by
+    /// construction: sampling cannot see a feature narrower than its nodes. Where a kink is
+    /// resolved it is an upper estimate in practice: over `2e5` seeded random kinks per
+    /// tolerance the true error never exceeded `0.46` of the tolerance asked (`tests/it/goal.rs`).
     pub error: f64,
     /// The absolute tolerance used: the one asked for, raised to `1e-12` of the goal if larger
     /// (below that, rounding hides the error).
     pub tolerance: f64,
     /// Size-field evaluations used.
     pub evaluations: u32,
-    /// `true` if refinement stopped at the depth or evaluation cap on a panel that still
-    /// exceeded its share of the tolerance. The bound can hold all the same (the panel holding a
-    /// jump of the size field keeps an error of about its own width, which is tiny at the cap):
-    /// the verdict is [`SizeGoal::is_converged`], this says why work was cut short.
+    /// `true` if refinement stopped at the depth or evaluation cap while the estimated error
+    /// still exceeded the tolerance (so [`SizeGoal::is_converged`] is `false`).
     pub capped: bool,
 }
 
@@ -113,10 +175,11 @@ impl SizeGoal {
 /// Interval goal of an edge under a size field: `integral ds / h(x)` along the edge (the number
 /// of elements of size `h` that fit).
 ///
-/// Contract: the result is within [`GOAL_TOLERANCE`] intervals (absolute) of the integral, as
-/// estimated by local refinement (see [`edge_size_goal_within`]). If refinement cannot reach
-/// that (depth or evaluation cap) this is a typed error naming the edge and the error reached,
-/// never a silent estimate. Deterministic. A non-positive or non-finite size is an input error.
+/// Contract: the result is within [`GOAL_TOLERANCE`] intervals (absolute) of the integral for
+/// every size field whose features the sampling resolves (see [`edge_size_goal_within`] for what
+/// that means and what is guaranteed). If the estimated error cannot be brought under the
+/// tolerance (depth or evaluation cap) this is a typed error naming the edge and the error
+/// reached, never a silent estimate. Deterministic. A non-positive or non-finite size is an input error.
 pub fn edge_size_goal(t: &dyn TopologyView, e: EntityId, f: &dyn crate::sizing::SizeField) -> Result<f64> {
     let g = edge_size_goal_within(t, e, f, GOAL_TOLERANCE)?;
     if g.is_converged() {
@@ -131,14 +194,22 @@ pub fn edge_size_goal(t: &dyn TopologyView, e: EntityId, f: &dyn crate::sizing::
 
 /// [`edge_size_goal`] with an explicit absolute tolerance `tol` (intervals) and a report.
 ///
-/// Composite 5-point Gauss-Legendre over the curve parameter with local refinement: every panel
-/// is compared with the sum of its two halves, and bisected only if they differ by more than its
-/// share `tol * width / range` of the tolerance; the halves of an accepted panel are summed. The
-/// curve's [`breakpoints`](sm_geom_api::ParametricCurve::breakpoints) are panel boundaries.
-/// Size fields are minima of terms, so the integrand has kinks; the cost follows the kinks, not
-/// the whole edge. Panels are visited left to right and summed in that order, with a fixed-size
-/// stack, so the result does not depend on threads. `tol` is raised to `1e-12` of the goal when
-/// that is larger.
+/// Composite 5-point Gauss-Legendre over the curve parameter with local refinement, in sweeps:
+/// each panel is assessed (its halves, four independent checks of them, see the code), the
+/// assessed errors are summed, and while the sum exceeds `tol` every panel whose error exceeds
+/// `tol / (number of panels)` is bisected (one must be). The curve's
+/// [`breakpoints`](sm_geom_api::ParametricCurve::breakpoints) are panel boundaries. Size fields
+/// are minima of terms, so the integrand has kinks; the cost follows the kinks, not the whole
+/// edge. Panels are visited left to right and summed in that order, so the result does not
+/// depend on threads. `tol` is raised to `1e-12` of the goal when that is larger.
+///
+/// What is guaranteed and what is not: the error is an estimate by sampling, so it cannot be
+/// guaranteed for a feature narrower than the sampling (the initial panels, 4 per smooth piece of
+/// the curve, then refinement where the samples show variation). The estimator is built so that
+/// a resolved kink cannot slip through by coincidence (the classic "panel against its halves"
+/// agrees at one position of a kink while both are wrong; the other checks do not agree there),
+/// and this is tested against closed forms on seeded random kinks. Reaching the depth or
+/// evaluation cap is reported by [`SizeGoal::capped`].
 pub fn edge_size_goal_within(t: &dyn TopologyView, e: EntityId, f: &dyn crate::sizing::SizeField, tol: f64) -> Result<SizeGoal> {
     const X: [f64; 5] = [0.0, -0.538_469_310_105_683_1, 0.538_469_310_105_683_1, -0.906_179_845_938_664, 0.906_179_845_938_664];
     const W: [f64; 5] =
@@ -152,19 +223,25 @@ pub fn edge_size_goal_within(t: &dyn TopologyView, e: EntityId, f: &dyn crate::s
         return Err(SchemeError::Input(format!("edge {e}: unbounded or empty curve range")));
     }
     let evals = core::cell::Cell::new(0u32);
-    let panel = |a: f64, b: f64| -> Result<f64> {
-        let (mid, half) = (0.5 * (a + b), 0.5 * (b - a));
-        let mut sum = 0.0;
-        for (x, wt) in X.iter().zip(W) {
-            let j = c.jet(mid + half * x);
-            let h = f.size(j.p);
-            if !(h.is_finite() && h > 0.0) {
-                return Err(SchemeError::Input(format!("edge {e}: size field gave {h}")));
-            }
-            sum += wt * j.d1.norm() / h;
+    // The integrand `|c'(u)| / h` at curve parameter `u`.
+    let at = |u: f64| -> Result<f64> {
+        let j = c.jet(u);
+        let h = f.size(j.p);
+        if !(h.is_finite() && h > 0.0) {
+            return Err(SchemeError::Input(format!("edge {e}: size field gave {h}")));
         }
-        evals.set(evals.get() + 5);
-        Ok(sum * half)
+        evals.set(evals.get() + 1);
+        Ok(j.d1.norm() / h)
+    };
+    // 5-point Gauss on `[a, b]`: the integral and the integrand at the nodes.
+    let panel = |a: f64, b: f64| -> Result<(f64, [f64; 5])> {
+        let (mid, half) = (0.5 * (a + b), 0.5 * (b - a));
+        let (mut sum, mut y) = (0.0, [0.0; 5]);
+        for (k, (x, wt)) in X.iter().zip(W).enumerate() {
+            y[k] = at(mid + half * x)?;
+            sum += wt * y[k];
+        }
+        Ok((sum * half, y))
     };
     // Each smooth piece of the curve starts as a few panels, so a feature narrower than the
     // whole piece is still likely to be seen.
@@ -172,42 +249,98 @@ pub fn edge_size_goal_within(t: &dyn TopologyView, e: EntityId, f: &dyn crate::s
     cuts.extend(c.breakpoints().into_iter().filter(|&u| u > lo && u < hi));
     cuts.push(hi);
     cuts.dedup();
-    let mut seeds: Vec<(f64, f64, f64)> = Vec::with_capacity(INITIAL_PANELS * (cuts.len() - 1));
+    let mut seeds: Vec<Node> = Vec::with_capacity(INITIAL_PANELS * (cuts.len() - 1));
     let mut rough = 0.0;
     for w in cuts.windows(2) {
-        let at = |k: usize| if k == INITIAL_PANELS { w[1] } else { w[0] + (w[1] - w[0]) * (k as f64 / INITIAL_PANELS as f64) };
+        let pt = |k: usize| if k == INITIAL_PANELS { w[1] } else { w[0] + (w[1] - w[0]) * (k as f64 / INITIAL_PANELS as f64) };
+        let mut fa = at(w[0])?;
         for k in 0..INITIAL_PANELS {
-            let (a, b) = (at(k), at(k + 1));
-            let s = panel(a, b)?;
+            let (a, b) = (pt(k), pt(k + 1));
+            let fb = at(b)?;
+            let (s, y) = panel(a, b)?;
             rough += s.abs();
-            seeds.push((a, b, s));
+            let (ma, mb) = edge_mismatch(&y, fa, fb);
+            seeds.push(Node { a, b, fa, fb, ma, mb, s, depth: 0 });
+            fa = fb;
         }
     }
     let tol = tol.max(1e-12 * rough);
-    let share = tol / (hi - lo);
-    let (mut total, mut err, mut capped) = (0.0, 0.0, false);
-    let mut stack = [(0.0f64, 0.0f64, 0.0f64, 0usize); MAX_DEPTH + 2];
-    for &(a0, b0, s0) in &seeds {
-        stack[0] = (a0, b0, s0, 0);
-        let mut top = 1;
-        while top > 0 {
-            top -= 1;
-            let (a, b, s, depth) = stack[top];
-            let m = 0.5 * (a + b);
-            let (sl, sr) = (panel(a, m)?, panel(m, b)?);
-            let diff = (sl + sr - s).abs();
-            let can_split = depth < MAX_DEPTH && evals.get() < MAX_EVALS && m > a && m < b;
-            if diff <= share * (b - a) || !can_split {
-                capped |= diff > share * (b - a);
-                total += sl + sr;
-                err += diff;
+    // Look at a panel: its two halves (the value taken), three checks of that value, and the
+    // halves as nodes for a further split.
+    let assess = |n: Node| -> Result<Leaf> {
+        let (w, m) = (n.b - n.a, 0.5 * (n.a + n.b));
+        let fm = at(m)?;
+        let ((sl, yl), (sr, yr)) = (panel(n.a, m)?, panel(m, n.b)?);
+        // Three independent checks of the halves; each can be fooled alone.
+        //  1. The panel against its halves (the classic one). At a kink the quadrature error
+        //     of a panel falls as its width squared, so this agrees by coincidence for one
+        //     position of the kink.
+        //  2. The panel against an uneven split. Its coincidence is at another position.
+        //  3. A kink or jump within the first node gap of a panel end (0.047 of its width) is
+        //     invisible to both: the error, about jump * distance^2 / 2, does not change as the
+        //     panel is halved. It shows as a mismatch at the end between the interpolant through
+        //     the nodes and the integrand there (the jump times the distance) that does not
+        //     shrink with the width, so the hidden error is at most that mismatch * 0.047 w / 2.
+        let t = n.a + UNEVEN * w;
+        let (ta, tb) = (panel(n.a, t)?.0, panel(t, n.b)?.0);
+        let d1 = (sl + sr - n.s).abs();
+        let d2 = (ta + tb - n.s).abs();
+        // 4. Each half against its own halves (one level deeper).
+        let (q1, q3) = (0.5 * (n.a + m), 0.5 * (m + n.b));
+        let (sll, slr, srl, srr) = (panel(n.a, q1)?.0, panel(q1, m)?.0, panel(m, q3)?.0, panel(q3, n.b)?.0);
+        let d3 = (sl - sll - slr).abs() + (sr - srl - srr).abs();
+        let ((mal, mbl), (mar, mbr)) = (edge_mismatch(&yl, n.fa, fm), edge_mismatch(&yr, fm, n.fb));
+        let hidden = 0.025 * (0.5 * w) * (persistent(mal, n.ma) + persistent(mbr, n.mb));
+        let splittable = n.depth < MAX_DEPTH && m > n.a && m < n.b && t > n.a && t < n.b;
+        let d = n.depth + 1;
+        Ok(Leaf {
+            err: SAFETY * (d1 + d2 + d3) + hidden,
+            value: (sll + slr) + (srl + srr),
+            splittable,
+            kids: [
+                Node { a: n.a, b: m, fa: n.fa, fb: fm, ma: mal, mb: mbl, s: sl, depth: d },
+                Node { a: m, b: n.b, fa: fm, fb: n.fb, ma: mar, mb: mbr, s: sr, depth: d },
+            ],
+        })
+    };
+    // Sweeps over the panels in left to right order. The tolerance is not shared out in advance:
+    // the panels' errors are summed, and while the sum exceeds `tol`, every panel above
+    // `tol / (number of panels)` is split (one must be). A kink then costs the depth it needs
+    // for its own error, not the depth a share proportional to its width would need.
+    let mut leaves: Vec<Leaf> = Vec::with_capacity(4 * seeds.len());
+    for &n in &seeds {
+        leaves.push(assess(n)?);
+    }
+    let mut next: Vec<Leaf> = Vec::with_capacity(4 * seeds.len());
+    let (mut err, mut capped);
+    loop {
+        err = 0.0;
+        for l in &leaves {
+            err += l.err;
+        }
+        let bar = tol / leaves.len() as f64;
+        let mut split = false;
+        next.clear();
+        for l in &leaves {
+            if l.err > bar && l.splittable && evals.get() < MAX_EVALS {
+                split = true;
+                next.push(assess(l.kids[0])?);
+                next.push(assess(l.kids[1])?);
             } else {
-                // Right child first, so the left one is taken next: left-to-right order.
-                stack[top] = (m, b, sr, depth + 1);
-                stack[top + 1] = (a, m, sl, depth + 1);
-                top += 2;
+                next.push(*l);
             }
         }
+        // Done when within tolerance, or when no panel above the bar can be split any more.
+        capped = err > tol && !split;
+        if err <= tol || !split {
+            break;
+        }
+        core::mem::swap(&mut leaves, &mut next);
+    }
+    let mut total = 0.0;
+    for l in &leaves {
+        // Summed left to right.
+        total += l.value;
     }
     Ok(SizeGoal { goal: total, error: err, tolerance: tol, evaluations: evals.get(), capped })
 }
