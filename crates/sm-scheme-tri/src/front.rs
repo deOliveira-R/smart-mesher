@@ -367,6 +367,15 @@ fn a3_arr(p: Point3) -> [f64; 3] {
 /// [`TriError::TooManyPoints`] over the budget, and the input errors of [`Cdt::new`]
 /// ([`TriError::OutOfRange`], [`TriError::DuplicatePoint`], [`TriError::BadInput`]).
 pub fn advance(p: &Pslg, g: &dyn Geometry2, o: &AdvanceOptions) -> Result<Cdt, TriError> {
+    // Chart noise below 2^-100 is rounded to zero (W6-BL-15).
+    let snapped;
+    let p = match crate::util::snap_tiny(&p.points)? {
+        Some(points) => {
+            snapped = Pslg { points, segments: p.segments.clone() };
+            &snapped
+        }
+        None => p,
+    };
     let n = p.points.len();
     for (i, q) in p.points.iter().enumerate() {
         if !(q[0].is_finite() && q[1].is_finite() && in_exact_range(q[0]) && in_exact_range(q[1])) {

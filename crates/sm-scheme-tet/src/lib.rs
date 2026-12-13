@@ -76,6 +76,41 @@ impl core::fmt::Debug for SizeSpec<'_> {
     }
 }
 
+/// A cooperative cancel hook: [`tetrahedralize`] polls it at loop boundaries (every 64 point
+/// insertions or recovery steps, and between pipeline stages, never per predicate) and returns
+/// [`TetError::Cancelled`] once it answers `true`. A hook that never fires changes nothing:
+/// the mesh is bit-identical to the run without one.
+#[derive(Clone, Copy)]
+pub struct CancelHook<'a>(pub &'a (dyn Fn() -> bool + Sync));
+
+/// Insertions or recovery steps between two polls of the [`CancelHook`].
+pub const CANCEL_POLL_EVERY: u32 = 64;
+
+impl core::fmt::Debug for CancelHook<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "CancelHook(..)")
+    }
+}
+
+impl CancelHook<'_> {
+    /// Poll the hook now.
+    pub(crate) fn now(&self) -> Result<(), TetError> {
+        if (self.0)() { Err(TetError::Cancelled) } else { Ok(()) }
+    }
+
+    /// Count one step; poll on every [`CANCEL_POLL_EVERY`]th.
+    #[inline]
+    pub(crate) fn tick(&self, n: &mut u32) -> Result<(), TetError> {
+        *n = n.wrapping_add(1);
+        if (*n).is_multiple_of(CANCEL_POLL_EVERY) { self.now() } else { Ok(()) }
+    }
+}
+
+/// Poll an optional hook now.
+pub(crate) fn poll_now(h: Option<CancelHook<'_>>) -> Result<(), TetError> {
+    h.map_or(Ok(()), |h| h.now())
+}
+
 /// Options of [`tetrahedralize`].
 #[derive(Clone, Debug)]
 pub struct TetOptions<'a> {
@@ -110,6 +145,8 @@ pub struct TetOptions<'a> {
     /// relocation machinery: a target is outside every ball. Input points are never moved.
     /// Reported in [`TetStats::protect`]. Default off.
     pub protect_interior: bool,
+    /// Cooperative cancellation (see [`CancelHook`]); `None` (default) never cancels.
+    pub cancel: Option<CancelHook<'a>>,
 }
 
 impl Default for TetOptions<'_> {
@@ -126,6 +163,7 @@ impl Default for TetOptions<'_> {
             floor_mean_ratio: MIN_MEAN_RATIO,
             restore_delaunay: false,
             protect_interior: false,
+            cancel: None,
         }
     }
 }

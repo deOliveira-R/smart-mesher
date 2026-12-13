@@ -325,7 +325,13 @@ impl Scheme for TetVolume {
             }
             h
         };
+        // The cancel hook reads the driver's token (W6-BL-8); without a token it is absent.
+        let cancel_scope = cx.cancel;
+        let cancel_fn = move || cancel_scope.is_some_and(|c| c.is_cancelled());
         let mut opts = TetOptions::default();
+        if cancel_scope.is_some() {
+            opts.cancel = Some(crate::CancelHook(&cancel_fn));
+        }
         if ctx_size.is_some() {
             opts.size = SizeSpec::Field(&field);
         } else if let Some(c) = const_size {
@@ -425,7 +431,7 @@ impl Scheme for TetVolume {
         // With pyramids the failure is usually the apex leaving a thin volume, which a different
         // scheme can fix: type it `Geometry` so the replan loop may fall back (D5).
         match last {
-            Some(mut f) if !quads.is_empty() && f.kind == FailureKind::Internal && retried_out => {
+            Some(mut f) if !quads.is_empty() && retried_out => {
                 f.kind = FailureKind::Geometry;
                 f.reason = format!(
                     "pyramid transition failed: pyramid apex height exceeds the local thickness of the volume; lower pyramid_height or use transition none ({})",
@@ -588,18 +594,28 @@ fn explain(
         TetError::DegenerateTri { .. } => format!("remesh {face}: it contains a degenerate triangle"),
         TetError::BadIndex { .. } => "the mesh refers to a node that does not exist (internal error in the adapter)".to_owned(),
         TetError::DuplicatePoint { .. } => "two mesh nodes coincide: merge or remove the duplicate".to_owned(),
-        TetError::OutOfRange(_) => "scale the model so that coordinates lie within 2^-100 .. 2^100".to_owned(),
+        TetError::OutOfRange(_) | TetError::CoordinateRange { .. } => {
+            "scale or move the model so that every coordinate is zero or within 2^-100 .. 2^100 in magnitude".to_owned()
+        }
         TetError::SteinerBudget { .. } => "increase the element size or simplify the geometry".to_owned(),
         _ => "see the error text".to_owned(),
     };
-    // Spec (W3-TET): a TetError is `fatal` with the offending nodes attached. Kept `Internal` on
-    // purpose: `Geometry` would let the driver fall back and drop the nodes (an `Attempt`
-    // carries only a message), and `tetmesh` is the last resort anyway. Exception (W5-MESH-TET,
-    // intake D1): a non-manifold shell is a defect of the face meshes, not of this scheme, so it
-    // is a typed `Geometry` refusal naming the face.
-    let kind = if matches!(e, TetError::NonManifold { .. }) { FailureKind::Geometry } else { FailureKind::Internal };
+    // Spec (W3-TET): a TetError is `fatal` with the offending nodes attached, kept `Internal`,
+    // except the three the user can fix (W6-0b, F1 item 7), which allow a fallback and carry a
+    // code: a coordinate outside the exact range or an exhausted Steiner budget (`Constraint`
+    // for the budget: the requested size cannot be met within it), and a boundary that cannot
+    // be recovered (`Geometry`). A non-manifold shell (W5-MESH-TET, intake D1) is a defect of
+    // the face meshes: a typed `Geometry` refusal naming the face.
+    let (kind, code) = match e {
+        TetError::NonManifold { .. } => (FailureKind::Geometry, Some("mesh.non_manifold_surface")),
+        TetError::OutOfRange(_) | TetError::CoordinateRange { .. } => (FailureKind::Geometry, Some("mesh.coordinate_range")),
+        TetError::SteinerBudget { .. } => (FailureKind::Constraint, Some("mesh.steiner_budget")),
+        TetError::RecoveryFailed { .. } => (FailureKind::Geometry, Some("mesh.boundary_recovery")),
+        TetError::Cancelled => (FailureKind::Internal, Some("mesh.cancelled")),
+        _ => (FailureKind::Internal, None),
+    };
     let failure = GenerateFailure::new(target, NAME, kind, format!("{e}{at}; suggested action: {action}")).with_nodes(nodes);
-    if matches!(e, TetError::NonManifold { .. }) { failure.with_code("mesh.non_manifold_surface") } else { failure }
+    if let Some(c) = code { failure.with_code(c) } else { failure }
 }
 
 /// The node keys locating `e` (the offending triangle's corners, the edge's or points' keys) and
@@ -622,6 +638,7 @@ fn locate(e: &TetError, input: &SurfaceInput, tri_keys: &[[NodeKey; 3]], key_of:
             (edge.iter().map(|&i| key_of(i)).collect(), tri)
         }
         TetError::DuplicatePoint { a, b } => (vec![key_of(*a), key_of(*b)], None),
+        TetError::CoordinateRange { point, .. } => (vec![key_of(*point)], None),
         _ => (Vec::new(), None),
     }
 }
@@ -787,8 +804,11 @@ mod tests {
         assert!(g.reason.contains("TopoFace#12"), "{}", g.reason);
         assert!(g.reason.contains("refine intervals on the curves of TopoFace#12"), "{}", g.reason);
         assert_eq!(g.nodes, tri_keys[1].to_vec());
-        assert_eq!(g.kind, sm_scheme_api::FailureKind::Internal);
-        assert_eq!(g.code, None, "only a non-manifold shell is coded");
+        // W6-0b: boundary recovery is user-fixable (finer intervals, cleaner surface): a coded
+        // geometry failure the driver may fall back from.
+        assert_eq!(g.kind, sm_scheme_api::FailureKind::Geometry);
+        assert!(g.kind.allows_fallback());
+        assert_eq!(g.code.as_deref(), Some("mesh.boundary_recovery"));
         // Edge-located errors carry the edge's keys.
         let g = explain(&TetError::NotClosed { edge: [1, 2] }, Target::Volume(vol), &input, &tri_keys, &tri_face, &keys);
         assert_eq!(g.nodes, vec![keys[1], keys[2]]);
@@ -801,5 +821,32 @@ mod tests {
         assert!(g.reason.contains("TopoFace#12") && g.reason.contains("non-manifold"), "{}", g.reason);
         assert_eq!(g.nodes, vec![keys[0], keys[1]]);
         assert_eq!(g.code.as_deref(), Some("mesh.non_manifold_surface"));
+    }
+
+    /// The three user-fixable failures allow a fallback and carry their codes; the others stay
+    /// fatal and uncoded.
+    #[test]
+    fn user_fixable_failures_are_coded_and_allow_fallback() {
+        let face = EntityId::new(EntityKind::TopoFace, 12).unwrap();
+        let vol = EntityId::new(EntityKind::TopoVolume, 1).unwrap();
+        let keys: Vec<NodeKey> = (0..4).map(|i| NodeKey::new(face, i)).collect();
+        let input =
+            SurfaceInput { points: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], tris: vec![[0, 1, 2], [0, 3, 1]] };
+        let tri_keys = vec![[keys[0], keys[1], keys[2]], [keys[0], keys[3], keys[1]]];
+        let tri_face = vec![face, face];
+        let ex = |e: TetError| explain(&e, Target::Volume(vol), &input, &tri_keys, &tri_face, &keys);
+        let g = ex(TetError::CoordinateRange { point: 2, axis: 1, value: 1e40 });
+        assert_eq!((g.kind, g.code.as_deref()), (FailureKind::Geometry, Some("mesh.coordinate_range")));
+        assert_eq!(g.nodes, vec![keys[2]], "the offending point is located");
+        assert!(g.reason.contains("point 2") && g.reason.contains("1e40"), "{}", g.reason);
+        let g = ex(TetError::OutOfRange(sm_math::PredicateError::OutOfRange));
+        assert_eq!((g.kind, g.code.as_deref()), (FailureKind::Geometry, Some("mesh.coordinate_range")));
+        let g = ex(TetError::SteinerBudget { limit: 10 });
+        assert_eq!((g.kind, g.code.as_deref()), (FailureKind::Constraint, Some("mesh.steiner_budget")));
+        assert!(g.kind.allows_fallback());
+        for e in [TetError::NotClosed { edge: [0, 1] }, TetError::Internal("x".into()), TetError::SelfIntersection { tri_a: 0, tri_b: 1 }] {
+            let g = ex(e);
+            assert_eq!((g.kind, g.code), (FailureKind::Internal, None));
+        }
     }
 }

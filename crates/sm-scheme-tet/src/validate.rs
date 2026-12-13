@@ -2,7 +2,6 @@
 
 use crate::error::TetError;
 use crate::geom::{V3, coord_ok};
-use sm_math::PredicateError;
 
 fn norm0(x: f64) -> f64 {
     if x == 0.0 { 0.0 } else { x }
@@ -10,9 +9,9 @@ fn norm0(x: f64) -> f64 {
 
 /// Finite, in exact range, and no duplicate coordinates.
 pub(crate) fn check_points(points: &[V3]) -> Result<(), TetError> {
-    for p in points {
-        if !p.iter().all(|&x| x.is_finite() && coord_ok(x)) {
-            return Err(TetError::OutOfRange(PredicateError::OutOfRange));
+    for (i, p) in points.iter().enumerate() {
+        if let Some(axis) = p.iter().position(|&x| !(x.is_finite() && coord_ok(x))) {
+            return Err(TetError::CoordinateRange { point: i as u32, axis: axis as u8, value: p[axis] });
         }
     }
     let idx = lex_order(points);
@@ -23,6 +22,48 @@ pub(crate) fn check_points(points: &[V3]) -> Result<(), TetError> {
         }
     }
     Ok(())
+}
+
+/// The model span (largest bounding-box extent) below which a coordinate under 2^-100 is not
+/// rounded to zero: 2^-48, so a snap moves a point by at most 2^-52 of the span (one ulp).
+const SNAP_MIN_SPAN: f64 = 1.0 / (1u64 << 48) as f64;
+
+/// Round the input coordinates that are non-zero but smaller than 2^-100 in magnitude to zero,
+/// the one case where a finite coordinate is outside the exact predicate range yet harmless:
+/// the shift is below 2^-100 absolute, at most 2^-52 of the model span (rounding noise of the
+/// geometry kernel, e.g. a cone apex or sphere pole built by a rotation). Returns `None` when
+/// nothing needs rounding. Non-finite coordinates, those above 2^100, and tiny ones in a model
+/// whose span is below 2^-48 are [`TetError::CoordinateRange`].
+pub(crate) fn snap_tiny(points: &[V3]) -> Result<Option<Vec<V3>>, TetError> {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    let mut tiny = false;
+    for (i, p) in points.iter().enumerate() {
+        for (k, &x) in p.iter().enumerate() {
+            if !x.is_finite() || (!coord_ok(x) && x.abs() > 1.0) {
+                return Err(TetError::CoordinateRange { point: i as u32, axis: k as u8, value: x });
+            }
+            tiny |= !coord_ok(x);
+            lo[k] = lo[k].min(x);
+            hi[k] = hi[k].max(x);
+        }
+    }
+    if !tiny {
+        return Ok(None);
+    }
+    let span = (0..3).map(|k| hi[k] - lo[k]).fold(0.0f64, f64::max);
+    let mut out = points.to_vec();
+    for (i, p) in out.iter_mut().enumerate() {
+        for (k, x) in p.iter_mut().enumerate() {
+            if !coord_ok(*x) {
+                if span < SNAP_MIN_SPAN {
+                    return Err(TetError::CoordinateRange { point: i as u32, axis: k as u8, value: *x });
+                }
+                *x = 0.0;
+            }
+        }
+    }
+    Ok(Some(out))
 }
 
 /// Point indices in lexicographic coordinate order (ties by index).
@@ -134,4 +175,38 @@ pub(crate) fn check_surface(points: &[V3], tris: &[[u32; 3]]) -> Result<(), TetE
         return Err(TetError::InvertedShell { tri });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LO: f64 = 1.0 / (1u128 << 100) as f64;
+
+    /// The bound of the snap: values at 2^-100 stay, those below go to zero (span 1), and
+    /// the span threshold is 2^-48.
+    #[test]
+    fn snap_tiny_bound() {
+        let at = |x: f64, s: f64| vec![[0.0, 0.0, 0.0], [s, 0.0, 0.0], [0.0, x, 0.0]];
+        assert_eq!(snap_tiny(&at(LO, 1.0)).unwrap(), None, "2^-100 is in range");
+        assert_eq!(snap_tiny(&at(-LO, 1.0)).unwrap(), None);
+        let s = snap_tiny(&at(LO * 0.999, 1.0)).unwrap().expect("rounded");
+        assert_eq!(s[2], [0.0, 0.0, 0.0]);
+        assert_eq!(s[1], [1.0, 0.0, 0.0], "other coordinates untouched");
+        let s = snap_tiny(&at(-1e-300, 1.0)).unwrap().expect("rounded");
+        assert_eq!(s[2][1].to_bits(), 0.0f64.to_bits(), "negative tiny becomes +0");
+        // Span threshold 2^-48: at it rounds, below it refuses and names the coordinate.
+        let t = 2f64.powi(-48);
+        assert!(snap_tiny(&at(1e-35, t)).unwrap().is_some());
+        match snap_tiny(&at(1e-35, t * 0.99)) {
+            Err(TetError::CoordinateRange { point: 2, axis: 1, value }) => assert_eq!(value, 1e-35),
+            other => panic!("{other:?}"),
+        }
+        // Large and non-finite values refuse whatever the span.
+        for bad in [2f64.powi(101), f64::NAN, f64::NEG_INFINITY] {
+            let mut p = at(0.0, 1.0);
+            p[1][2] = bad;
+            assert!(matches!(snap_tiny(&p), Err(TetError::CoordinateRange { point: 1, axis: 2, .. })), "{bad}");
+        }
+    }
 }

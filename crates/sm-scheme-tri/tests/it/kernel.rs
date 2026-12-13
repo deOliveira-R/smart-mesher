@@ -386,3 +386,26 @@ fn needle_corner_terminates_and_reports_unfixable() {
     assert!(!rep.unfixable.is_empty(), "the apex triangle cannot reach 20 degrees");
     assert!(all_positive(&c));
 }
+
+/// W6-BL-15: a chart coordinate below 2^-100 is rounded to zero (the triangulation equals the
+/// clean one); in a chart smaller than 2^-48 it is a real feature and refused, naming the point.
+#[test]
+fn tiny_chart_coordinates_round_to_zero() {
+    let clean = pslg_of(&loops2d::square());
+    let i = clean.points.iter().position(|q| q[0] == 0.0).expect("a point with x == 0");
+    let mut noisy = clean.clone();
+    noisy.points[i][0] = 1e-40;
+    let (a, b) = (Cdt::new(&clean).expect("clean"), Cdt::new(&noisy).expect("noisy"));
+    assert_eq!(a.triangles(), b.triangles());
+    // A neighbouring valid case: a coordinate just above 2^-100 is an ordinary coordinate.
+    let mut ok = clean.clone();
+    ok.points[i][0] = 1e-30;
+    assert!(Cdt::new(&ok).is_ok());
+    // A tiny chart: the same noise is refused.
+    let mut small = clean.clone();
+    for q in &mut small.points {
+        *q = [q[0] * 1e-20, q[1] * 1e-20];
+    }
+    small.points[i][0] = 1e-40;
+    assert!(matches!(Cdt::new(&small), Err(sm_scheme_tri::TriError::OutOfRange { point }) if point as usize == i));
+}
