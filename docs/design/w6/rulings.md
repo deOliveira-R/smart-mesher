@@ -100,3 +100,21 @@ Part 2 (F1 items 6-8) changes behaviour, so pins may move. Rules:
 3. An intake row that flips is listed with its cause; the pull request then waits for the user.
 4. Kind changes (`Internal` to a user-fixable kind, `Unsupported` to an internal invariant) change
    `code()` and text for those errors; each is listed in the crate's `ERRORS.md`.
+
+## F5 (user, 2026-12-13): W6-0b part 2 intake flips and the M1 target (PR #33)
+
+Asked under F4 item 3, with the orchestrator's recommendation; the user agreed.
+
+1. **The three flipped intake rows are accepted.** `openmc-triso-lattice` now imports (384
+   volumes). `beavrs-assembly` and `fx-ref_beavrs_assembly` are refused with `csg.merge`: the old
+   import had 4096 overlapping face pairs and reported success, so the refusal replaces a silently
+   wrong `Ok`.
+2. **`reuse_lattices: false` is not made a default.** It timed out at 900 s on the 17x17 without
+   a verdict, and it gives up lattice reuse.
+3. **`m1_target` stays 10, with a new basis.** The honest count went from 9 to 10 of 14 (the old
+   10 included the false BEAVRS pass). The deductions are now the startr deck and BEAVRS; TRISO is
+   closed. The target is not raised to 11 now because the intake test asserts it, and a gate that
+   is red on every pull request stops catching other regressions.
+4. **The BEAVRS deduction is a debt, W6-BL-26:** imprint neighbouring lattice elements on each
+   other so the assembly imports conformally. It is a committed W6 item, whatever theme W6 takes.
+   The change that closes it raises `m1_target` to 11 in the same pull request.

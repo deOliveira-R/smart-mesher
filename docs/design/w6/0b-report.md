@@ -56,6 +56,11 @@ or its basis (only the three flipped rows): whether the BEAVRS refusal replaces 
 deduction, or the target becomes 11 (M1 then fails until BEAVRS imports again), is the user's
 ruling under F4 item 3.
 
+**Ruled (F5, user, 2026-12-13).** The three flips are accepted. `m1_target` stays 10 with a new
+basis: startr and BEAVRS are the two deductions, TRISO is closed. The BEAVRS deduction is a debt
+(W6-BL-26) that W6 closes; the target becomes 11 in that change. `reuse_lattices: false` is not
+made a default.
+
 | Deck | Old verdict | New verdict | Code | Message | Why |
 |---|---|---|---|---|---|
 | `openmc-triso-lattice` | `refused:csg.kernel` (W6-BL-2) | import, 384 volumes | - | - | sm-boolean handles concentric spheres (BOOL `eee21393`) |
@@ -109,9 +114,9 @@ Other behaviour:
 
 ## 5. New backlog candidates and open items
 
-1. Lattice elements are never imprinted on each other. This causes the BEAVRS interface T-junction, now refused as `csg.merge`. Fix with a pairwise element imprint, or by merging the neighbours' edge subdivisions (CSG).
+1. **W6-BL-26 (committed for W6 by F5).** Lattice elements are never imprinted on each other. This causes the BEAVRS interface T-junction, now refused as `csg.merge`. Fix with a pairwise element imprint, or by merging the neighbours' edge subdivisions (CSG).
 2. sm-boolean's `merge` overlap test reads outer loops only. Until it reads inner loops, `check_merge` skips `Overlapping` pairs with a holed face, so a mismatch there is still imported with open faces (CSG).
-3. `crates/sm-csgbrep/tests/it/oracle.rs::the_beavrs_assembly_imports_with_the_analytic_fuel_and_agrees_with_openmc` is `#[ignore]` (slow) and still asserts the default import, which is now refused. Rewrite it once the user rules on the BEAVRS flip. The `membership` field of the two BEAVRS intake rows still names it.
+3. `crates/sm-csgbrep/tests/it/oracle.rs::the_beavrs_assembly_imports_with_the_analytic_fuel_and_agrees_with_openmc` is `#[ignore]` (slow) and still asserts the default import, which is now refused. Done in the follow-ups: it is replaced by `the_full_beavrs_assembly_is_refused_with_csg_merge` and a mini 3x3 oracle test, and the `membership` fields name the new test.
 4. The thickness size-field cap is not visible in a real run. It needs `with_geo_size_fields(Arc::new(sm_sizing::size_field_geo))` in `crates/sm-server/src/standard.rs` plus a report-carrying hook on `MesherConfig` (sm-mesher owns `config.rs`; the MESHER report wrongly named sm-scheme-api). That changes behaviour, so it was not done in the combine.
 5. A tet failure on a single volume now ends as `NoApplicableScheme` and loses the located `with_nodes` keys (the text is kept).
 6. `defeature.pass_cap` has no op-level test. When the last allowed pass finishes the work exactly, the warning is a false positive.
