@@ -349,6 +349,9 @@ fn a_size_field_steers_the_interior_through_generate() {
         assert!((area(m) - 12.0).abs() < 1e-12);
         let (min, _) = scaled_jacobian(m);
         assert!(min >= 0.40, "size {size}: min {min}");
+        // Neighbour of the budget code: a normal size meshes with pave and records no coded attempt.
+        assert_eq!(out.plan.target(Target::Surface(face)).map(|t| t.scheme.as_str()), Some("pave"));
+        assert!(out.attempts.iter().all(|a| a.code.is_none()), "{:?}", out.attempts);
         counts.push(m.cell_count());
     }
     // The boundary nodes are fixed (spacing 0.5), and the kernel cannot refine 2x against
@@ -415,4 +418,8 @@ fn an_absurdly_small_size_field_is_a_typed_failure() {
     let a = out.attempts.first().expect("history");
     assert_eq!((a.scheme.as_str(), a.kind), ("pave", FailureKind::Geometry), "{a:?}");
     assert!(a.message.contains("vertices"), "{}", a.message);
+    // W6-0b: the budget is coded, and the kind still lets the driver fall back (the run meshed).
+    assert_eq!(a.code.as_deref(), Some(sm_scheme_pave::BUDGET_CODE), "{a:?}");
+    assert!(a.kind.allows_fallback());
+    assert_ne!(out.plan.target(Target::Surface(face)).map(|t| t.scheme.as_str()), Some("pave"));
 }

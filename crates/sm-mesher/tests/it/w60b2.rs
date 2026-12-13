@@ -196,7 +196,11 @@ fn cancelling_session(token: &CancelToken, armed: bool) -> (Session, Arc<AtomicU
 }
 
 fn run_with(s: &mut Session, token: &CancelToken) -> Result<(), sm_op_api::TimelineError> {
-    let rec = sm_op_api::OpRecord::new("mesh.run", 1, json!({"targets": ["TopoVolume#1"]})).expect("record");
+    run_op(s, token, "mesh.run", json!({"targets": ["TopoVolume#1"]}))
+}
+
+fn run_op(s: &mut Session, token: &CancelToken, name: &str, params: Value) -> Result<(), sm_op_api::TimelineError> {
+    let rec = sm_op_api::OpRecord::new(name, 1, params).expect("record");
     let op = s.engine().registry().decode(&rec).expect("decode");
     s.apply(op.as_ref(), meta(), &Control::new(&NoProgress, token)).map(|_| ())
 }
@@ -254,4 +258,51 @@ fn mesh_info_volume_is_the_volume_check_figure() {
     assert!((v - 24.0).abs() < 1e-12 * 24.0, "{v}");
     let by: f64 = info["volume_by_owner"].as_object().expect("owners").values().map(|x| x.as_f64().expect("f64")).sum();
     assert!((by - v).abs() < 1e-12 * v);
+}
+
+/// `mesh.auto` meshes into a scratch mesh to find fallbacks: a cancel during that run ends it as
+/// cancelled too. Neighbour: never cancelled, it assigns.
+#[test]
+fn a_cancel_during_the_auto_scratch_mesh_ends_mesh_auto_as_cancelled() {
+    let token = CancelToken::new();
+    let (mut s, sweeps) = cancelling_session(&token, true);
+    let e = run_op(&mut s, &token, "mesh.auto", json!({})).expect_err("cancelled");
+    assert_eq!(e.code(), "cancelled", "{e}");
+    assert_eq!(sweeps.load(Ordering::SeqCst), 0, "the scratch run went on after the cancel");
+
+    let token = CancelToken::new();
+    let (mut ok, _) = cancelling_session(&token, false);
+    run_op(&mut ok, &token, "mesh.auto", json!({})).expect("an uncancelled mesh.auto assigns");
+}
+
+/// On a tet cylinder (sums that are not exact) the total and the per-owner figures equal
+/// `mesh.volume_check`'s bit for bit.
+#[test]
+fn mesh_info_volumes_equal_volume_check_bitwise_on_a_tet_cylinder() {
+    use sm_protocol::{Endpoint, Request};
+    use sm_server::{Server, standard_with};
+    let mut s = Server::new(standard_with(Some("tester".into()), Some("2026-12-12T00:00:00Z".into()))).expect("server");
+    let text = "let c = model.create_cylinder(height: 2.0, radius: 1.0)\n\
+                mesh.default_size(function: \"curvature\", params: {tol: 0.02, h_max: 0.6})\n\
+                mesh.scheme(targets: all volumes, scheme: \"tetmesh\", params: {delaunay: \"restore\"})\n\
+                mesh.run(targets: all volumes)\n";
+    s.call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() }).expect("script");
+    let q = |s: &mut Server, name: &str| {
+        s.call(Request::Query { name: name.into(), input: json!({"mesh": "Mesh#1"}), at: None }).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let info = q(&mut s, "mesh.info");
+    let check = q(&mut s, "mesh.volume_check");
+    assert_eq!(info["volume"].as_f64(), check["total_mesh_volume"].as_f64());
+    let regions = check["regions"].as_array().expect("regions");
+    assert!(!regions.is_empty());
+    let by = info["volume_by_owner"].as_object().expect("owners");
+    assert_eq!(by.len(), regions.len());
+    for r in regions {
+        let key = r["region"].as_str().expect("region");
+        assert_eq!(by[key].as_f64(), r["mesh_volume"].as_f64(), "{key}");
+    }
+    // The analytic cylinder volume bounds it from above (the chord error only removes volume).
+    let v = info["volume"].as_f64().expect("volume");
+    let exact = std::f64::consts::PI * 2.0;
+    assert!(v < exact && v > 0.9 * exact, "{v}");
 }

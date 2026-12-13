@@ -264,7 +264,7 @@ pub(crate) fn thickness_field(view: &dyn TopologyView, targets: &[EntityId], p: 
     thickness_field_report(view, targets, p).map(|(f, _)| f)
 }
 
-/// [`thickness_field`]'s field and what building it did (see [`ThicknessReport`]): the same
+/// The `thickness` field and what building it did (see [`ThicknessReport`]): the same
 /// field bit for bit; the report is how a caller learns that the sampling cap was reached.
 pub fn thickness_field_report(
     view: &dyn TopologyView,
