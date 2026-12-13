@@ -74,3 +74,29 @@ its section 5:
 Order: part 1 = the contract change alone (text and behaviour unchanged), then emitters and
 consumers switch to the code; no pin may move. Part 2 = behaviour fixes (F1 items 6-8), where pins
 and intake rows may move, each move listed.
+
+## F4 (orchestrator, 2026-12-13): W6-0b part 1 merged (PR #32, main `c25ed674`); part 2 rules
+
+Part 1: typed refusal codes (`docs/design/w6/acr-codes-contract.md`). Error text and `code()` are
+unchanged; coded errors carry `data.refusal`. Still uncoded: sm-boolean, sm-poly, sm-model,
+sm-diag, sm-fem and the `mesh.run` / `mesh.preserve_volume` / `mesh.smooth` messages.
+
+- **Accepted:** the `plan_hash` of the `mesh.plan` report includes an attempt's code, so it differs
+  from before only for a plan made after a coded rejection. The plan is not part of the state hash.
+- **Main was red from PR #31 to PR #32** (two runs): allocation-counting tests counted the whole
+  process and saw the test harness's own allocations under nextest. Fixed in PR #32 by counting the
+  measuring thread only. Rule from now on: after every merge the main push run is checked before
+  the next merge.
+- **`Attempt`'s `Debug` is hand-written** and omits `code`, because `NoApplicableScheme` prints it.
+
+Part 2 (F1 items 6-8) changes behaviour, so pins may move. Rules:
+
+1. A pin moves only with a named cause. A worker updates pins asserted inside its own crate's
+   tests and lists each (old, new, cause). Global pins (`tools/platform/expected.txt`,
+   `docs/design/w6/census-base.txt`, `tools/intake/manifest.json`, other crates' tests) are moved
+   only by the combine, with `tools/bless.sh`, each moved row attributed to a task.
+2. A refusal replaces a silently wrong `Ok`, never a correct one: every new refusal comes with a
+   test where it fires and a test on a valid neighbour case where it does not (the W5c lesson).
+3. An intake row that flips is listed with its cause; the pull request then waits for the user.
+4. Kind changes (`Internal` to a user-fixable kind, `Unsupported` to an internal invariant) change
+   `code()` and text for those errors; each is listed in the crate's `ERRORS.md`.
