@@ -19,4 +19,4 @@ pub use field::size_field;
 pub use grade::Graded;
 pub use iia::{IiaSolver, compare_deviation_sums, deviation_key, first_violation};
 pub use picker::{AnglePicker, classify_angle};
-pub use thickness::face_width;
+pub use thickness::{MAX_EDGE_SAMPLES, ThicknessReport, face_width, thickness_field_report};

@@ -23,3 +23,4 @@ mod strategies;
 mod surface;
 mod volfit;
 mod voltet;
+mod w60b2;

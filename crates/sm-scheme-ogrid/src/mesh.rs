@@ -12,6 +12,9 @@ pub struct PlanarMesh {
     pub quads: Vec<[u32; 4]>,
     /// General polygons (the `polar` centre n-gon), counter-clockwise. Empty for the other kernels.
     pub polys: Vec<Vec<u32>>,
+    /// The orthogonality relaxation of an `orth` annulus stopped at its sweep cap, not at its
+    /// end step, so the nodes are less relaxed than asked. `false` for every other mesh.
+    pub relax_capped: bool,
 }
 
 /// Why a kernel refused its parameters.

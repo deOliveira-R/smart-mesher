@@ -134,7 +134,7 @@ pub fn census(state: &State, cfg: &MesherConfig, strategy: Option<&str>, volumes
         let one = [v];
         let alloc = meshes.alloc().clone();
         let t = Target::Volume(v);
-        let (before, before_plan) = outcome(scratch_plan(cfg, model, intent, &one, false, &alloc, None), t);
+        let (before, before_plan) = outcome(scratch_plan(cfg, model, intent, &one, false, &alloc, None, None), t);
         let input = AutoInput::new(cfg, model, intent, &one, false, alloc.clone());
         let (after, faces_changed) = match strat.choose(&input) {
             Err(e) => (CensusOutcome { scheme: None, selection: None, error: Some(e.to_string()) }, Vec::new()),
@@ -148,7 +148,7 @@ pub fn census(state: &State, cfg: &MesherConfig, strategy: Option<&str>, volumes
                     };
                     i2.entity_mut(a.target).scheme = Some(c);
                 }
-                let (o, p2) = outcome(scratch_plan(cfg, model, &i2, &one, false, &alloc, None), t);
+                let (o, p2) = outcome(scratch_plan(cfg, model, &i2, &one, false, &alloc, None, None), t);
                 let mut diff = Vec::new();
                 if let (Some(b), Some(a)) = (&before_plan, &p2) {
                     for r in &a.problem.targets {

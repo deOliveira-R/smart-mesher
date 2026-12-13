@@ -446,6 +446,10 @@ impl Scheme for Ogrid {
             }
         }
         let mut pb = PatchBuilder::new(target);
+        if mesh.relax_capped {
+            let c = world([0.0, 0.0]);
+            pb.note(relax_cap_note(f, Point3::new(c[0], c[1], c[2])));
+        }
         let mut local = vec![0u32; mesh.nodes.len()];
         let mut fresh = 0u32;
         for (i, q) in mesh.nodes.iter().enumerate() {
@@ -469,6 +473,20 @@ impl Scheme for Ogrid {
         }
         Ok(pb.finish())
     }
+}
+
+/// The note of an orthogonality relaxation that stopped at its sweep cap (the nodes are less
+/// relaxed than asked; the mesh is valid).
+fn relax_cap_note(face: EntityId, at: Point3) -> sm_scheme_api::SchemeNote {
+    sm_scheme_api::SchemeNote::new(
+        at,
+        vec![face],
+        "ogrid.relax_sweep_cap",
+        crate::orth::MAX_SWEEPS as f64,
+        crate::orth::MAX_SWEEPS as f64,
+        "the orthogonality relaxation stopped at its sweep cap; the annulus is valid but less orthogonal than asked. \
+         Drop `orth` or report the case",
+    )
 }
 
 /// The hard side-count range around the per-side preference `per`.

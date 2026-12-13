@@ -126,7 +126,7 @@ impl<'a> Mesher<'a> {
             return Err(PaveError::TooLarge { estimate: n, limit: MAX_VERTICES });
         }
         if n >= self.max_vertices {
-            return Err(PaveError::Internal("vertex budget exhausted"));
+            return Err(PaveError::Budget("vertex budget"));
         }
         Ok(())
     }
@@ -316,7 +316,7 @@ impl<'a> Mesher<'a> {
         while !chains.is_empty() {
             pass += 1;
             if pass > 1_000_000 {
-                return Err(PaveError::Internal("too many rows"));
+                return Err(PaveError::Budget("row count"));
             }
             let before = self.cdt.pts.len();
             let mut next: Vec<Chain> = Vec::new();

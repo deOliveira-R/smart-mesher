@@ -7,7 +7,7 @@ use sm_fmath::FMath;
 use sm_layer_api::{MeshEntry, MeshLayer, ModelLayer, insert_mesh, retire_mesh};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::{MeshEntityKind, MeshRead, SerialAlloc};
-use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
+use sm_op_api::{ApplyCtx, ApplyCtxScope, Cardinality, OpError, OutputRole, TypedOp};
 use sm_poly::{DualPoints, PolyOptions, TopologyResolver};
 use sm_scheme_api::{Attempt, Driver, DriverOptions, MeshInput, MeshIntent, Params, Plan, SchemeError, SizeField, SizingSpec, WholeFaces};
 use sm_topo_api::{Dim, TopologyView};
@@ -95,8 +95,9 @@ impl SizeField for MinField<'_> {
     }
 }
 
-/// Most refinement points; past it the loop stops and reports it.
-const MAX_REFINE_POINTS: usize = 20_000;
+/// Default most refinement points (`MesherConfig::max_refine_points`); past it the loop stops
+/// and the report says so (`stop: "refinement_point_cap"`, `point_cap_reached: true`).
+pub(crate) const MAX_REFINE_POINTS: usize = 20_000;
 /// Size target at an encroached triangle, as a fraction of its mean edge length.
 const REFINE_FRACTION: f64 = 0.5;
 /// Grade of the refinement field.
@@ -175,6 +176,10 @@ fn non_manifold_reason(e: &SchemeError) -> Option<&str> {
 }
 
 pub(crate) fn failed(e: SchemeError) -> OpError {
+    // W6-BL-8: a cancelled run is not a failure.
+    if matches!(e, SchemeError::Cancelled) {
+        return OpError::Cancelled;
+    }
     if let Some(reason) = non_manifold_reason(&e) {
         return OpError::failed_code(NON_MANIFOLD_CODE, reason);
     }
@@ -407,7 +412,7 @@ impl TypedOp for MeshRun {
         }
 
         let field = size_field(&cfg, &intent, model.topo(), &targets)?;
-        let driver = make_driver(&cfg, field.as_deref(), faces, targets.len());
+        let driver = make_driver(&cfg, field.as_deref(), faces, targets.len()).with_cancel(ctx.scope());
         let input = MeshInput::new(model.topo(), model.model(), &WholeFaces, &targets);
         // Plan once; the driver enforces the cell budget on this plan and every re-plan
         // (volumes), or we do for the first plan (faces).
@@ -428,11 +433,18 @@ impl TypedOp for MeshRun {
         let mut alloc = alloc0.clone();
         let mut out = driver.mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc).map_err(failed)?;
         if let Some(c) = &self.conform {
-            let (o, a, residual, report) =
-                conform_loop(&cfg, model.topo(), &input, &intent, &targets, field.as_deref(), c, out, alloc, &alloc0)?;
-            (out, alloc) = (o, a);
-            if residual {
+            let kept = conform_loop(&cfg, model.topo(), &input, &intent, &targets, field.as_deref(), c, out, alloc, &alloc0, ctx.scope())?;
+            (out, alloc) = (kept.mesh, kept.alloc);
+            let report = kept.report;
+            if kept.residual {
                 ctx.warn("mesh.run.conform_residual", report.clone(), &targets);
+            }
+            if let Some((code, message)) = kept.remesh_error {
+                ctx.info(
+                    "mesh.run.conform_remesh_failed",
+                    format!("conform: a refinement re-mesh failed ({code}: {message}); the best earlier round is kept"),
+                    &targets,
+                );
             }
             ctx.info("mesh.run.conform", report, &targets);
         }
@@ -456,6 +468,16 @@ impl TypedOp for MeshRun {
 
 type Meshed = sm_scheme_api::Meshed<sm_mesh::Mesh>;
 
+/// What [`conform_loop`] keeps: the best mesh and its allocator, whether encroached wall
+/// triangles remain, the JSON report and the `(code, message)` of a failed re-mesh, if any.
+struct ConformKept {
+    mesh: Meshed,
+    alloc: SerialAlloc,
+    residual: bool,
+    report: String,
+    remesh_error: Option<(String, String)>,
+}
+
 /// The CONFORM-B loop: measure, refine around the encroached wall triangles, mesh again; keep
 /// the round with the fewest encroached triangles. Returns the kept mesh, its allocator and the
 /// JSON report. A failed re-mesh ends the loop (the kept mesh stands) and is named in the report.
@@ -471,7 +493,8 @@ fn conform_loop(
     first: Meshed,
     first_alloc: SerialAlloc,
     alloc0: &SerialAlloc,
-) -> Result<(Meshed, SerialAlloc, bool, String), OpError> {
+    cancel: ApplyCtxScope<'_>,
+) -> Result<ConformKept, OpError> {
     let measure = |m: &Meshed, round: u32, pts: usize| {
         let mesh: &dyn MeshRead = &m.finished.mesh;
         let (w, i, s) = encroachment(mesh);
@@ -493,6 +516,9 @@ fn conform_loop(
     let (mut best_round, mut count) = (0u32, rep0.encroached);
     let mut rounds = vec![rep0];
     let mut points: Vec<Sample> = Vec::new();
+    let max_points = cfg.max_refine_points();
+    let mut cap_reached = false;
+    let mut remesh_error: Option<(String, String)> = None;
     let mut stop = if count == 0 {
         "clean"
     } else if c.protect {
@@ -504,8 +530,9 @@ fn conform_loop(
         if count == 0 {
             break;
         }
-        if points.len() + samples.len() > MAX_REFINE_POINTS {
+        if points.len() + samples.len() > max_points {
             stop = "refinement_point_cap";
+            cap_reached = true;
             break;
         }
         points.append(&mut samples);
@@ -518,13 +545,24 @@ fn conform_loop(
             return Err(OpError::Invalid("mesh.run conform: the `point` size function is not available in this build".into()));
         };
         let combined = MinField(user, &*pf);
-        let driver = make_driver(cfg, Some(&combined), false, targets.len());
+        let driver = make_driver(cfg, Some(&combined), false, targets.len()).with_cancel(cancel);
         let mut alloc = alloc0.clone();
         let again =
             driver.plan(input, intent).and_then(|p| driver.mesh_from_plan(input, intent, p, &RayonExec, MeshBuilder::new(), &mut alloc));
-        let Ok(m) = again else {
-            stop = "remesh_failed";
-            break;
+        let m = match again {
+            Ok(m) => m,
+            Err(e) => {
+                // The kept mesh stands; the error is named in the report and a diagnostic.
+                let oe = failed(e);
+                if matches!(oe, OpError::Cancelled) {
+                    return Err(oe);
+                }
+                let code = oe.refusal().map_or_else(|| oe.code().to_owned(), |r| r.code.to_string());
+                let message = oe.detail().map_or_else(|| oe.to_string(), str::to_owned);
+                remesh_error = Some((code, message));
+                stop = "remesh_failed";
+                break;
+            }
         };
         let (rep, s) = measure(&m, r, points.len());
         count = rep.encroached;
@@ -546,10 +584,14 @@ fn conform_loop(
         "encroached_before": rounds[0].encroached,
         "encroached_after": best_count,
         "stop": stop,
+        "refinement_points": points.len(),
+        "point_cap": max_points,
+        "point_cap_reached": cap_reached,
+        "remesh_error": remesh_error.as_ref().map(|(c, m)| serde_json::json!({"code": c, "message": m})),
         "residual": best_count > 0 && c.protect,
         "rounds": rounds,
     });
-    Ok((best.0, best.1, best_count > 0 && c.protect, report.to_string()))
+    Ok(ConformKept { mesh: best.0, alloc: best.1, residual: best_count > 0 && c.protect, report: report.to_string(), remesh_error })
 }
 
 /// [`insert_mesh`] without an output role: the tet mesh of a `polyhedron` run is adopted (so
@@ -706,6 +748,14 @@ mod tests {
 
     fn face() -> EntityId {
         EntityId::new(EntityKind::TopoFace, 7).expect("id")
+    }
+
+    /// W6-BL-8: a cancelled driver is a cancelled op; the other errors keep their kinds.
+    #[test]
+    fn cancelled_maps_to_cancelled_and_nothing_else_does() {
+        assert!(matches!(failed(SchemeError::Cancelled), OpError::Cancelled));
+        assert!(matches!(failed(SchemeError::Input("x".into())), OpError::Invalid(_)));
+        assert!(matches!(failed(SchemeError::OverBudget { cells: 2.0, max: 1 }), OpError::Invalid(_)));
     }
 
     fn msg() -> String {

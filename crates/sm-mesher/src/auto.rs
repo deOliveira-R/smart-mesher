@@ -15,7 +15,7 @@ use sm_core::{EntityId, EntityKind};
 use sm_layer_api::{MeshLayer, ModelLayer};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::SerialAlloc;
-use sm_op_api::{ApplyCtx, OpError, OpRecord, QueryCtx, RefusalKind, State, TypedOp, TypedQuery};
+use sm_op_api::{ApplyCtx, ApplyCtxScope, OpError, OpRecord, QueryCtx, RefusalKind, State, TypedOp, TypedQuery};
 use sm_scheme_api::{
     Attempt, AutoPolicy, Driver, FailureKind, Firmness, MeshInput, MeshIntent, Params, Phase, Plan, Rejections, SchemeChoice, SchemeDim,
     SchemeError, SchemeName, Selection, Target, WholeFaces,
@@ -87,6 +87,7 @@ pub struct AutoInput<'a> {
     targets: &'a [EntityId],
     faces: bool,
     alloc: SerialAlloc,
+    cancel: Option<ApplyCtxScope<'a>>,
 }
 
 impl<'a> AutoInput<'a> {
@@ -98,11 +99,23 @@ impl<'a> AutoInput<'a> {
         faces: bool,
         alloc: SerialAlloc,
     ) -> Self {
-        Self { cfg, model, intent, targets, faces, alloc }
+        Self { cfg, model, intent, targets, faces, alloc, cancel: None }
+    }
+
+    /// Give the input the op's cancel handle ([`AutoInput::cancel`]).
+    #[must_use]
+    pub(crate) fn with_cancel(mut self, cancel: ApplyCtxScope<'a>) -> Self {
+        self.cancel = Some(cancel);
+        self
     }
 }
 
 impl AutoInput<'_> {
+    /// The cancel handle of the op running the strategy (none for a query such as the census):
+    /// a strategy that meshes should pass it to its driver (`Driver::with_cancel`).
+    pub fn cancel(&self) -> Option<ApplyCtxScope<'_>> {
+        self.cancel
+    }
     /// The mesher service (scheme registry, solver, picker, hooks).
     pub fn config(&self) -> &MesherConfig {
         self.cfg
@@ -244,6 +257,7 @@ pub(crate) fn plan_with_blame(driver: &Driver<'_>, input: &MeshInput<'_>, intent
 /// Plan and mesh `targets` into a scratch mesh (nothing is stored) and return the final plan and
 /// every attempt passed over or rejected on the way. This is what finds fallbacks that only
 /// show at generation time.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn scratch_plan(
     cfg: &MesherConfig,
     model: &ModelLayer,
@@ -252,9 +266,11 @@ pub(crate) fn scratch_plan(
     faces: bool,
     alloc: &SerialAlloc,
     fixed_budget: Option<usize>,
+    cancel: Option<ApplyCtxScope<'_>>,
 ) -> Result<(Plan, Vec<Attempt>), SchemeError> {
     let field = size_field(cfg, intent, model.topo(), targets).map_err(|e| SchemeError::Input(e.to_string()))?;
     let mut driver = make_driver(cfg, field.as_deref(), faces, targets.len());
+    driver.cancel = cancel;
     if let Some(n) = fixed_budget {
         driver.options.max_replans = n;
     }
@@ -361,7 +377,8 @@ impl AutoStrategy for DefaultStrategy {
         let cfg = input.cfg;
         let mut intent = input.intent.clone();
         intent.defaults.auto = self.policy(cfg);
-        let (plan, attempts) = scratch_plan(cfg, input.model, &intent, input.targets, input.faces, &input.alloc, self.fixed_budget)?;
+        let (plan, attempts) =
+            scratch_plan(cfg, input.model, &intent, input.targets, input.faces, &input.alloc, self.fixed_budget, input.cancel)?;
         let mut out = Vec::new();
         for row in &plan.problem.targets {
             if !matches!(row.selection, Selection::Auto { .. }) {
@@ -534,7 +551,7 @@ impl TypedOp for MeshAuto {
                     return Err(OpError::Invalid("no unmeshed volumes to assign".into()));
                 }
                 let faces = faces_mode(&targets)?;
-                let input = AutoInput::new(&cfg, &model, &intent, &targets, faces, alloc);
+                let input = AutoInput::new(&cfg, &model, &intent, &targets, faces, alloc).with_cancel(ctx.scope());
                 strategy.choose(&input).map_err(|e| {
                     let hint = if strategy_name == HEX_ONLY_STRATEGY { cut_hint(&model, &targets) } else { None };
                     with_hint(failed(e), hint)

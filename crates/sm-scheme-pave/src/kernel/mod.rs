@@ -130,6 +130,12 @@ pub enum PaveError {
         /// The absolute bound.
         limit: usize,
     },
+    /// A work guard of one attempt ended it (the soft vertex bound or the row-count bound): the
+    /// size asks for more than the attempt may place. Retryable like [`PaveError::Internal`]
+    /// inside the kernel; when every attempt ends this way the face needs a coarser size or
+    /// more boundary nodes.
+    #[error("the pave work budget was reached ({0}); use a coarser size or fewer, larger features on the face")]
+    Budget(&'static str),
     /// An internal invariant broke.
     #[error("internal error: {0}")]
     Internal(&'static str),
@@ -324,7 +330,7 @@ fn pave_region_with(
         // A size finer than the boundary spacing can leave every placement without a perfect
         // matching: fall back to the size the boundary allows and report how much coarser
         // than asked the result is (`size_scale`).
-        Err(PaveError::NoPerfectMatching { .. } | PaveError::Internal(_)) if size.is_some() => {
+        Err(PaveError::NoPerfectMatching { .. } | PaveError::Internal(_) | PaveError::Budget(_)) if size.is_some() => {
             pave_with(loops, metric, None, opts, &ladder, false, counts).map(|mut m| {
                 if let Some(f) = size {
                     m.size_scale = measured_scale(&m, metric, f);
@@ -343,7 +349,15 @@ fn pave_region_with(
             match (&first, size) {
                 // The size steers only the placements: when none dissects convexly with it,
                 // the placements of the boundary's own size may (as the strict route's retry).
-                (Err(PaveError::NoConvexQuads { .. } | PaveError::NoPerfectMatching { .. } | PaveError::Internal(_)), Some(f)) => {
+                (
+                    Err(
+                        PaveError::NoConvexQuads { .. }
+                        | PaveError::NoPerfectMatching { .. }
+                        | PaveError::Internal(_)
+                        | PaveError::Budget(_),
+                    ),
+                    Some(f),
+                ) => {
                     match pave_with(loops, metric, None, opts, &dissect_ladder(), true, counts) {
                         Ok(mut m) => {
                             m.size_scale = measured_scale(&m, metric, f);
@@ -640,7 +654,7 @@ fn pave_with(
                 result = Some((pts, quads, rounds, strat.tuning.hscale));
                 break;
             }
-            Err(e @ (PaveError::NoPerfectMatching { .. } | PaveError::Internal(_))) => {
+            Err(e @ (PaveError::NoPerfectMatching { .. } | PaveError::Internal(_) | PaveError::Budget(_))) => {
                 last_err = e;
                 let n = mesher.cdt.pts.len();
                 let w = mesher.work as usize + 8 * n;
