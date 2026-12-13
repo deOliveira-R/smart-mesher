@@ -124,7 +124,7 @@ fn boundary_spec(model: &ModelLayer, bindings: &[ResponseBinding]) -> Result<Bou
             responses.entry(row.id).or_insert(ResponseKind::Vacuum);
         }
         for (face, fb) in m.boundary_faces(row.id) {
-            spec.add_model_face(face, fb, &row.kind, &responses).map_err(|i| OpError::Invalid(format!("{}: {}", i.code, i.message)))?;
+            spec.add_model_face(face, fb, &row.kind, &responses).map_err(|i| OpError::invalid_code(i.code, i.message))?;
         }
     }
     Ok(spec)
@@ -289,16 +289,17 @@ impl TypedQuery for RtCheck {
         let spec = match boundary_spec(model, &self.responses) {
             Ok(s) => s,
             // A bad boundary record is a finding of the check, not a failed query.
-            Err(OpError::Invalid(m)) => {
-                let (code, message) = m.split_once(": ").map_or(("boundary.invalid", m.as_str()), |(c, t)| (c, t));
-                let issue = IssueOut {
-                    code: code.to_owned(),
-                    message: message.to_owned(),
-                    entity: None,
-                    location: None,
-                    gap: None,
-                    suggestion: None,
+            Err(e) if e.code() == "invalid-params" => {
+                // Coded refusals carry the issue code; legacy text splits `code: text`.
+                let (code, message) = match e.refusal() {
+                    Some(r) => (r.code.to_string(), r.message.clone()),
+                    None => {
+                        let m = e.detail().unwrap_or_default();
+                        let (c, t) = m.split_once(": ").unwrap_or(("boundary.invalid", m));
+                        (c.to_owned(), t.to_owned())
+                    }
                 };
+                let issue = IssueOut { code, message, entity: None, location: None, gap: None, suggestion: None };
                 return Ok(RtCheckOut { ok: false, issues: vec![issue], error: Some("boundary conditions are invalid".into()) });
             }
             Err(e) => return Err(e),

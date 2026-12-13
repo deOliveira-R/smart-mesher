@@ -88,7 +88,7 @@ pub struct RtCheckOverlapsOut {
 fn bridge_error(e: BridgeError) -> OpError {
     match e {
         BridgeError::Invalid(m) => OpError::Invalid(m),
-        other => OpError::Failed(format!("csg.unsupported: {other}")),
+        other => OpError::failed_code("csg.unsupported", other.to_string()),
     }
 }
 
@@ -132,5 +132,21 @@ impl TypedQuery for RtCheckOverlaps {
             Ok::<_, OpError>((out, bytes))
         })?;
         Ok((*out).clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// C3: the coded form prints the same text as the legacy `Failed("csg.unsupported: ..")`.
+    #[test]
+    fn bridge_errors_keep_their_exact_text() {
+        let u = bridge_error(BridgeError::Unsupported { entity: None, what: "a hex lattice".into() });
+        assert_eq!(u.to_string(), "csg.unsupported: unsupported: a hex lattice");
+        assert_eq!(u.code(), "failed");
+        let i = bridge_error(BridgeError::Invalid("bad bodies".into()));
+        assert_eq!(i.to_string(), "invalid op parameters: bad bodies");
+        assert_eq!(i.code(), "invalid-params");
     }
 }
