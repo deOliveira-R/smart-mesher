@@ -26,6 +26,21 @@ use sm_scheme_api::{
 use sm_topo_api::{CellFlags, Sense, TopologyView, TopologyViewExt};
 use std::collections::BTreeMap;
 
+/// Machine code of a pave attempt that ended at a work budget (`PaveError::Budget`, `PaveError::TooLarge`).
+pub const BUDGET_CODE: &str = "mesh.pave_budget";
+
+/// Kind and machine code of a failed pave run. `Budget` (a work guard), `TooLarge` (an unbounded
+/// size request) and `Internal` are geometry-level failures: the driver falls back to the next
+/// scheme instead of aborting the run. The two budget cases carry [`BUDGET_CODE`]: the user fixes
+/// them with a coarser size.
+fn classify(e: &PaveError) -> (FailureKind, Option<&'static str>) {
+    match e {
+        PaveError::OddBoundary { .. } | PaveError::LoopTooSmall { .. } => (FailureKind::Constraint, None),
+        PaveError::Budget(_) | PaveError::TooLarge { .. } => (FailureKind::Geometry, Some(BUDGET_CODE)),
+        _ => (FailureKind::Geometry, None),
+    }
+}
+
 /// Registered name of the scheme.
 pub const NAME: &str = "pave";
 
@@ -210,14 +225,12 @@ impl Scheme for Pave {
         let size_fn = cx.size.map(|s| move |uv: [f64; 2]| s.size(surf.eval(Uv::new(uv[0], uv[1]))));
         let size_ref: Option<&dyn Fn([f64; 2]) -> f64> = size_fn.as_ref().map(|f| f as &dyn Fn([f64; 2]) -> f64);
         let mesh = pave_region(&uv_loops, &metric, size_ref, &opts).map_err(|e| {
-            // `Internal` (a guard such as the vertex budget) and `TooLarge` (an unbounded size
-            // request) are geometry-level failures here: the driver falls back to the next
-            // scheme instead of aborting the run.
-            let kind = match e {
-                PaveError::OddBoundary { .. } | PaveError::LoopTooSmall { .. } => FailureKind::Constraint,
-                _ => FailureKind::Geometry,
-            };
-            fail(kind, e.to_string())
+            let (kind, code) = classify(&e);
+            let f = fail(kind, e.to_string());
+            match code {
+                Some(c) => f.with_code(c),
+                None => f,
+            }
         })?;
         // The kernel may coarsen the wanted size to find a perfect matching (or, for a
         // structured fallback grid, ignore it). `Patch` has no diagnostics channel, so a mesh
@@ -303,6 +316,25 @@ mod tests {
         assert!(p(serde_json::json!({"gradation": 2.0})).is_err());
         assert!(p(serde_json::json!({"smooth_iters": 100000})).is_err());
         assert!(p(serde_json::json!({"smooth_iters": -1})).is_err());
+    }
+
+    /// Fires: both budget errors are coded and let the driver fall back. Neighbours: an internal
+    /// invariant and a boundary-geometry error carry no code (a budget code would send the user
+    /// to a coarser size for a defect or a bad boundary).
+    #[test]
+    fn budget_errors_are_coded_and_fall_back_other_errors_are_not_coded() {
+        let budget = [PaveError::Budget("vertex budget"), PaveError::TooLarge { estimate: 3, limit: 2 }];
+        for e in &budget {
+            let (kind, code) = classify(e);
+            assert_eq!((kind, code), (FailureKind::Geometry, Some(BUDGET_CODE)), "{e}");
+            assert!(kind.allows_fallback());
+        }
+        assert!(PaveError::Budget("row count").to_string().contains("coarser size"));
+        assert!(!PaveError::Budget("row count").to_string().contains("internal"));
+        for e in [PaveError::Internal("x"), PaveError::BoundaryIntersects, PaveError::BadMetric] {
+            assert_eq!(classify(&e), (FailureKind::Geometry, None), "{e}");
+        }
+        assert_eq!(classify(&PaveError::OddBoundary { total: 3 }), (FailureKind::Constraint, None));
     }
 
     #[test]
