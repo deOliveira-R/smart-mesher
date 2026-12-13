@@ -118,3 +118,30 @@ Asked under F4 item 3, with the orchestrator's recommendation; the user agreed.
 4. **The BEAVRS deduction is a debt, W6-BL-26:** imprint neighbouring lattice elements on each
    other so the assembly imports conformally. It is a committed W6 item, whatever theme W6 takes.
    The change that closes it raises `m1_target` to 11 in the same pull request.
+
+## F6 (user, 2026-12-13): W6 theme, order, and when a contract may change
+
+W6-0 is complete (PR #33, main `8fbd3195`, main run green).
+
+1. **Theme: lattice decks mesh at assembly scale.** Order: (C) the interval-goal integration,
+   (B) size-field query cost, W6-BL-26 (lattice-element imprinting, F5), then (A) instancing.
+   W6-BL-26 comes before A because imprinting changes which lattice elements are identical.
+2. **Contract changes (the user's words, in substance).** CLAUDE.md's frozen-contract rule is
+   guidance. A contract change is acceptable on principled grounds. It cannot be an escape hatch
+   to evade something hard: the challenge is met directly, and a contract change is proposed when
+   it is not the escape but the sharpened version of the contract.
+3. **How the orchestrator applies item 2.** Workers still return `blocked_on_api` with an
+   `api_change_request`. A request is accepted when the hard problem stays solved under the new
+   contract and the new contract is more precise than the old one; a change that only removes an
+   obligation is refused. Each accepted change is recorded here with its ground. This does not
+   touch the determinism, ownership or worktree rules.
+4. **Fix C falls under item 2.** `geom::edge_size_goal` is in `sm-scheme-api` and its rustdoc
+   states the `1e-10`. Replacing the constant with a looser one is the escape shape. The sharpened
+   contract states the accuracy the planner needs (an error bound in intervals) and reaches it on
+   a kinked integrand by local refinement. Candidates are measured first (queries per edge, error
+   against a converged reference, pins moved).
+5. **Not ruled yet.** The tolerance value and rule, and the pin moves they cause, go to the user
+   with the measurements before C merges (F4 item 3 still applies). The exit test for "assembly
+   scale" (deck, size setting, cell budget, time cap) is also open: the profile shows that C and B
+   turn the 17x17 timeout into a fast typed refusal for the cell budget (7.3e7 cells against 2e7),
+   not into a mesh.
