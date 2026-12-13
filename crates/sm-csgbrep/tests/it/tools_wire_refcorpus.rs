@@ -128,8 +128,8 @@ fn the_cone_torus_deck_imports_with_analytic_volumes_and_the_tracker_membership(
 }
 
 /// `openmc-triso-lattice` (concentric spheres in a lattice) was a `csg.kernel` refusal (W6-BL-2, the
-/// sphere-centre projection); with that fixed in sm-boolean it imports, with a valid topology and the
-/// fuel kernels' volume equal to the analytic ball volumes.
+/// sphere-centre projection); with that fixed in sm-boolean it imports with a valid topology. The
+/// analytic shell volumes are checked in `tools_wire::concentric_spheres_have_shell_volumes`.
 #[test]
 fn the_triso_deck_imports_since_the_sphere_centre_projection_is_fixed() {
     let Some((g, m)) = deck("openmc-triso-lattice") else { return };

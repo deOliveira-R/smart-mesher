@@ -7,7 +7,7 @@ A code rides on the `Attempt` the driver records for a failed `pave` generate (`
 |---|---|---|---|
 | `mesh.pave_budget` | `Geometry` (fallback allowed) | the kernel reached a work budget: the vertex bound (soft, per attempt, or the absolute 2 000 000 of an absurd size request, `PaveError::TooLarge`) or the row-count bound (`PaveError::Budget`) | use a coarser size on the face, or fewer and larger features; the driver falls back to the next scheme |
 
-## Classification of the `Internal` sites of `src` (31 at the base: 5 `FailureKind::Internal` in `lib.rs`, 26 kernel `Internal` values)
+## Classification of the `Internal` sites of `src` (30 at the base: 4 `FailureKind::Internal` in `lib.rs`, 26 kernel `Internal` values; a fifth `Internal` match in `lib.rs` is a comment)
 
 Result: no `FailureKind::Internal` site is a budget; two kernel sites were budgets and are now
 `PaveError::Budget`. `PaveError::Internal` and `CdtError::Internal` surface as

@@ -10,6 +10,9 @@ context, not codes.
 | Code | Kind | Raised when | What to do |
 |---|---|---|---|
 | `mesh.non_manifold_surface` | `failed` | the face meshes of a volume cover themselves or each other (an edge shared by more than two triangles); the tet scheme sets the code, the message names the face and the edge | remesh the named face with a smaller size so curved or periodic walls get enough nodes, or merge coincident faces |
+| `mesh.coordinate_range` | `failed` | the tet scheme found a coordinate it cannot handle exactly: non-finite, above 2^100 in magnitude, or a non-zero one below 2^-100 in a model whose span is below 2^-48 (smaller ones in larger models are rounded to zero, W6-BL-15); the message names the point and axis (W6-0b part 2) | scale or move the model so every coordinate is zero or within 2^-100 .. 2^100 in magnitude |
+| `mesh.steiner_budget` | `failed` | the tet scheme used up its Steiner point budget before the size or quality target was met (W6-0b part 2) | increase the element size or simplify the geometry |
+| `mesh.boundary_recovery` | `failed` | the tet scheme could not recover a face triangle or edge of the boundary in the tetrahedralization (W6-0b part 2) | remesh the faces of the volume (smaller size near the reported nodes), or check for nearly touching faces |
 
 ## Cancellation
 
@@ -29,7 +32,9 @@ The `stop` value of the conform report is one of `clean`, `max_rounds`, `protect
 `refinement_point_cap` (the collected points would pass `MesherConfig::max_refine_points`,
 default 20000: `point_cap_reached` is `true`) and `remesh_failed`.
 
-## Not yet listed
+## Precedence and codes that stay on the attempt
 
-The tet task of this sub-wave (new `mesh.*` codes of the tetrahedralisation) was not in this
-branch's base; its codes still have to be added to the table above by the combine.
+When several attempts carry a code, `mesh.non_manifold_surface` wins, then the order of the table.
+`mesh.pave_budget` (sm-scheme-pave) stays on its `Attempt`: the driver falls back to another face
+scheme, so it is not the op's refusal. `mesh.cancelled` is internal: the tet scheme sets it on a
+cancelled generate, and the op reports `OpError::Cancelled` (code `cancelled`) instead.

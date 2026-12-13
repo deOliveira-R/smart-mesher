@@ -33,7 +33,9 @@ const SNAP_MIN_SPAN: f64 = 1.0 / (1u64 << 48) as f64;
 /// the shift is below 2^-100 absolute, at most 2^-52 of the model span (rounding noise of the
 /// geometry kernel, e.g. a cone apex or sphere pole built by a rotation). Returns `None` when
 /// nothing needs rounding. Non-finite coordinates, those above 2^100, and tiny ones in a model
-/// whose span is below 2^-48 are [`TetError::CoordinateRange`].
+/// whose span is below 2^-48 are [`TetError::CoordinateRange`]. The tets are built and checked
+/// exactly on the rounded points; the returned mesh carries the caller's unrounded points, each
+/// within 2^-100 of the point the checks saw.
 pub(crate) fn snap_tiny(points: &[V3]) -> Result<Option<Vec<V3>>, TetError> {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];

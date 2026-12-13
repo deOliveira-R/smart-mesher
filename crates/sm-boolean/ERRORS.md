@@ -48,7 +48,7 @@ plain surface; left as it is). Counts: internal invariant (moved) 22, unsupporte
 | `arrange.rs:484` | `BooleanError` | a cut from an inner loop back to itself does not separate a crescent from the hole | unsupported input |
 | `arrange.rs:598` | `BooleanError` | a multi-edge cut joins two different loops of a face (bridge_loops takes a single edge) | unsupported input |
 | `arrange.rs:637` | `BooleanError` | interior cut does not close | unsure (stays) |
-| `arrange.rs:668` | `BooleanError` | a single occurrence needs no corner | internal invariant (moved) |
+| `arrange.rs:668` | `BooleanError` | a single occurrence needs no corner | internal (moved), but reachable from valid input: a one-pass imprint of a slab whose edge is tangent to a pin circle (slab edge x=0.5, pin r=0.5, over a hex annulus and pin) returns it, as the base did as `Unsupported("internal: ...")`; a tangent-contact kernel gap, not an invariant (combine review, W6-0b part 2) |
 | `arrange.rs:671` | `BooleanError` | a face has no surface | unsure (stays) |
 | `arrange.rs:692` | `BooleanError` | a pole edge has no Line2 pcurve | unsure (stays) |
 | `arrange.rs:705` | `BooleanError` | a pole pcurve does not run along u | unsure (stays) |

@@ -157,22 +157,31 @@ const RUN_OUTPUTS: &[OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh]
 /// scheme sets it on its `GenerateFailure`; the driver copies it onto the `Attempt`s.
 pub(crate) const NON_MANIFOLD_CODE: &str = "mesh.non_manifold_surface";
 
-/// The tet scheme's typed refusal of a non-manifold shell, whether it ended the run itself or
-/// was passed over on the way to `NoApplicableScheme` / `ReplanLimit`. Decided by the typed code
-/// alone, never by the message text. Its message names the face.
-fn non_manifold_reason(e: &SchemeError) -> Option<&str> {
-    fn is_code(c: &Option<std::borrow::Cow<'static, str>>) -> bool {
-        c.as_deref() == Some(NON_MANIFOLD_CODE)
+/// The user-fixable codes of the tet scheme that become the op's typed refusal (W6-0b part 2,
+/// F1 item 7), in order of precedence: a non-manifold shell first (as before), then a coordinate
+/// outside the exact range, an exhausted Steiner budget, an unrecoverable boundary.
+/// `mesh.pave_budget` stays on its attempt only: the driver falls back to another face scheme.
+pub(crate) const TET_USER_CODES: [&str; 4] = [NON_MANIFOLD_CODE, "mesh.coordinate_range", "mesh.steiner_budget", "mesh.boundary_recovery"];
+
+/// The tet scheme's typed refusal (one of [`TET_USER_CODES`]), whether it ended the run itself or
+/// was passed over on the way to `NoApplicableScheme` / `ReplanLimit`: its code and message.
+/// Decided by the typed code alone, never by the message text. Its message names the face or node.
+fn coded_reason(e: &SchemeError) -> Option<(&'static str, &str)> {
+    fn is_code(c: &Option<std::borrow::Cow<'static, str>>, code: &str) -> bool {
+        c.as_deref() == Some(code)
     }
-    fn find(tried: &[Attempt]) -> Option<&str> {
-        tried.iter().find(|a| is_code(&a.code)).map(|a| a.message.as_str())
+    fn find<'a>(tried: &'a [Attempt], code: &str) -> Option<&'a str> {
+        tried.iter().find(|a| is_code(&a.code, code)).map(|a| a.message.as_str())
     }
-    match e {
-        SchemeError::Generate(g) if is_code(&g.code) => Some(&g.reason),
-        SchemeError::NoApplicableScheme { tried, .. } => find(tried),
-        SchemeError::ReplanLimit { attempts } => find(attempts),
-        _ => None,
-    }
+    TET_USER_CODES.iter().find_map(|&code| {
+        let m = match e {
+            SchemeError::Generate(g) if is_code(&g.code, code) => Some(g.reason.as_str()),
+            SchemeError::NoApplicableScheme { tried, .. } => find(tried, code),
+            SchemeError::ReplanLimit { attempts } => find(attempts, code),
+            _ => None,
+        };
+        m.map(|m| (code, m))
+    })
 }
 
 pub(crate) fn failed(e: SchemeError) -> OpError {
@@ -180,8 +189,8 @@ pub(crate) fn failed(e: SchemeError) -> OpError {
     if matches!(e, SchemeError::Cancelled) {
         return OpError::Cancelled;
     }
-    if let Some(reason) = non_manifold_reason(&e) {
-        return OpError::failed_code(NON_MANIFOLD_CODE, reason);
+    if let Some((code, reason)) = coded_reason(&e) {
+        return OpError::failed_code(code, reason);
     }
     match e {
         SchemeError::Input(_) | SchemeError::BadParams { .. } | SchemeError::OverBudget { .. } | SchemeError::UnknownScheme { .. } => {
@@ -824,5 +833,38 @@ mod tests {
         let nas = SchemeError::NoApplicableScheme { target: Target::Volume(face()), tried: vec![a], imposed_by: vec![] };
         let OpError::Failed(m) = failed(nas) else { panic!("expected Failed") };
         assert!(!m.contains("mesh.non_manifold_surface"), "{m}");
+    }
+
+    /// W6-0b part 2: the tet scheme's other user-fixable codes reach `data.refusal` the same way,
+    /// whether they end the run or sit on a passed-over attempt.
+    #[test]
+    fn the_tet_user_codes_reach_the_refusal() {
+        for code in ["mesh.coordinate_range", "mesh.steiner_budget", "mesh.boundary_recovery"] {
+            let g = GenerateFailure::new(Target::Volume(face()), "tetmesh", FailureKind::Geometry, "why").with_code(code);
+            let a = Attempt::new(Target::Volume(face()), SchemeName::new("tetmesh"), Phase::Generate, FailureKind::Geometry, "why")
+                .with_code(code);
+            let nas = SchemeError::NoApplicableScheme { target: Target::Volume(face()), tried: vec![a], imposed_by: vec![] };
+            for e in [SchemeError::Generate(g), nas] {
+                assert_eq!(refused(failed(e)), (code.to_owned(), "why".to_owned()));
+            }
+            assert!(include_str!("../ERRORS.md").contains(&format!("| `{code}` |")), "{code} in ERRORS.md");
+        }
+    }
+
+    /// A non-manifold shell wins over the other codes; a fallback code (`mesh.pave_budget`) and the
+    /// internal `mesh.cancelled` stay on their attempts and the run keeps its uncoded `Failed`.
+    #[test]
+    fn non_manifold_wins_and_fallback_codes_stay_uncoded() {
+        let at = |code: &'static str, m: &str| {
+            Attempt::new(Target::Volume(face()), SchemeName::new("tetmesh"), Phase::Generate, FailureKind::Geometry, m).with_code(code)
+        };
+        let tried = vec![at("mesh.steiner_budget", "budget"), at(NON_MANIFOLD_CODE, "shell")];
+        let nas = SchemeError::NoApplicableScheme { target: Target::Volume(face()), tried, imposed_by: vec![] };
+        assert_eq!(refused(failed(nas)).0, NON_MANIFOLD_CODE);
+        for code in ["mesh.pave_budget", "mesh.cancelled"] {
+            let nas = SchemeError::NoApplicableScheme { target: Target::Volume(face()), tried: vec![at(code, "x")], imposed_by: vec![] };
+            let err = failed(nas);
+            assert!(err.refusal().is_none() && matches!(err, OpError::Failed(_)), "{code}: {err}");
+        }
     }
 }

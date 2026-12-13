@@ -80,8 +80,8 @@ fn stat(d: &sm_op_api::Delta, what: &str) -> usize {
 }
 
 /// Faces that are neither shared by two volumes nor on the vacuum sideset, and the shared count.
-/// The plane where the two lattice cells meet is one of them in both builds: the hex build imprints
-/// only in z planes (a limit of `build_hex`, not of reuse).
+/// In `gapped_deck()` the two lattices do not meet (a water cell lies between them); the hex build
+/// imprints only in z planes (a limit of `build_hex`, not of reuse).
 fn open_faces(r: &Rig, d: &sm_op_api::Delta) -> (usize, usize) {
     use sm_topo_api::Dim;
     let m = r.model();

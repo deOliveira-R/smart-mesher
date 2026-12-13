@@ -370,20 +370,20 @@ fn check_merge(
         if p.status == MergeStatus::Overlapping && p.kind == MergeKind::Face && (holed(p.a) || holed(p.b)) {
             continue;
         }
-        let (a, b) = (cell_of(p.a), cell_of(p.b));
         match p.status {
             MergeStatus::Conflict | MergeStatus::Overlapping => {
+                let (a, b) = (cell_of(p.a), cell_of(p.b));
                 let what_is = if p.status == MergeStatus::Conflict { "cannot be merged" } else { "overlap without matching boundaries" };
                 return Err(OpError::failed_code(
                     "csg.merge",
                     format!(
-                        "merging {what}: the {} {a} and {b} {what_is} ({}); the deck's cells do not fit along this interface",
+                        "merging {what}: the {} {a} and {b} {what_is} ({}); the importer did not imprint the neighbouring cells of this interface on each other (an import limit, not a defect of the deck); for a rectangular lattice, retry with options.reuse_lattices: false",
                         kind(p.kind),
                         p.hint
                     ),
                 ));
             }
-            MergeStatus::Near => near.push((p.kind, a, b, p.gap)),
+            MergeStatus::Near => near.push((p.kind, cell_of(p.a), cell_of(p.b), p.gap)),
             MergeStatus::Mergeable | MergeStatus::Skipped => {}
         }
     }
