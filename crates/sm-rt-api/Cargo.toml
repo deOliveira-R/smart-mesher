@@ -18,6 +18,7 @@ stubs = ["dep:rayon"]
 
 [dependencies]
 sm-core = { path = "../sm-core" }
+sm-fmath = { path = "../sm-fmath" }
 sm-geom-api = { path = "../sm-geom-api" }
 sm-topo-api = { path = "../sm-topo-api" }
 sm-mesh-api = { path = "../sm-mesh-api" }

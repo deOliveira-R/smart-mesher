@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use sm_core::EntityId;
+use sm_fmath::FMath;
 use sm_geom_api::{CurveDef, SurfaceDef};
 use sm_topo_api::{Carrier, Dim, Side, TopologyView};
 
@@ -269,7 +270,7 @@ fn refine(t: &mut Tessellation, infos: &[Info], members: &[usize]) -> f64 {
         if members.iter().zip(&cur).all(|(&m, &c)| ((c - infos[m].target) / infos[m].target).abs() < 1e-9) {
             break;
         }
-        let f = members.iter().zip(&cur).map(|(&m, &c)| (infos[m].target / c).powf(1.0 / f64::from(infos[m].dim))).sum::<f64>()
+        let f = members.iter().zip(&cur).map(|(&m, &c)| (infos[m].target / c).fm_powf(1.0 / f64::from(infos[m].dim))).sum::<f64>()
             / members.len() as f64;
         for &i in &verts {
             let d = sub(p64(t, i), o);
@@ -406,8 +407,8 @@ fn face_deficit(
         for w in poly.windows(2) {
             let ((a0, ra), (a1, rb)) = (radial(p64(t, w[0])), radial(p64(t, w[1])));
             level = 0.5 * (a0 + a1);
-            let d = dot(cross(ra, rb), z).abs().atan2(dot(ra, rb));
-            s += d - d.sin();
+            let d = dot(cross(ra, rb), z).abs().fm_atan2(dot(ra, rb));
+            s += d - d.fm_sin();
         }
         levels.push((level, s));
     }
