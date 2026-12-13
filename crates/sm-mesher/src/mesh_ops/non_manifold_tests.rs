@@ -11,9 +11,9 @@ use sm_mesh_api::reference::ReferenceBuilder;
 use sm_scheme_api::geom::snap_to_face;
 use sm_scheme_api::stubs::{Equal, brick_setup};
 use sm_scheme_api::{
-    Applicability, Caps, ElemShape, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, NodeKey, Patch, PatchBuilder, Phase, PlanCtx,
-    ReferenceCornerPicker, ReferenceIntervalSolver, Requirements, Scheme, SchemeDim, SchemeName, SchemeRegistry, Sequential, Target,
-    VertexRule,
+    Applicability, Caps, ElemShape, FailureKind, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, NodeKey, Patch, PatchBuilder, Phase,
+    PlanCtx, ReferenceCornerPicker, ReferenceIntervalSolver, Requirements, Scheme, SchemeDim, SchemeName, SchemeRegistry, Sequential,
+    Target, VertexRule,
 };
 use sm_scheme_tet::{SurfaceInput, TetError, TetOptions, tetrahedralize};
 
@@ -124,7 +124,11 @@ fn a_doubled_face_through_the_real_driver_gets_the_geometry_code() {
         .mesh(&input, &MeshIntent::default(), &Sequential, ReferenceBuilder::new(), &mut SerialAlloc::new())
         .err()
         .expect("a doubled face is refused");
-    let OpError::Failed(m) = failed(e) else { panic!("expected Failed") };
+    let err = failed(e);
+    assert_eq!(err.code(), "failed");
+    let r = err.refusal().expect("typed refusal");
+    assert_eq!(r.code, "mesh.non_manifold_surface");
+    let m = err.to_string();
     assert!(m.starts_with("mesh.non_manifold_surface: "), "{m}");
     assert!(m.contains(&doubled.to_string()), "names {doubled}: {m}");
 }
@@ -156,16 +160,20 @@ fn the_committed_fixture_error_gets_the_code_in_every_recorded_shape() {
     let face = EntityId::new(EntityKind::TopoFace, 3).expect("id");
     let text = format!("{tet} on {face}; suggested action: remesh");
     let t = Target::Volume(EntityId::new(EntityKind::TopoVolume, 1).expect("id"));
-    let direct = GenerateFailure::new(t, "tetmesh", FailureKind::Geometry, text.clone());
+    let direct = GenerateFailure::new(t, "tetmesh", FailureKind::Geometry, text.clone()).with_code("mesh.non_manifold_surface");
     let wrapped = format!("rejected after a Geometry failure in Generate: tetmesh failed on {t:?} (Geometry): {text}");
-    let rejected = Attempt::new(t, SchemeName::new("tetmesh"), Phase::Generate, FailureKind::Rejected, wrapped);
+    let rejected =
+        Attempt::new(t, SchemeName::new("tetmesh"), Phase::Generate, FailureKind::Rejected, wrapped).with_code("mesh.non_manifold_surface");
     let errs = [
         SchemeError::Generate(direct),
         SchemeError::NoApplicableScheme { target: t, tried: vec![rejected.clone()], imposed_by: vec![] },
         SchemeError::ReplanLimit { attempts: vec![rejected] },
     ];
     for e in errs {
-        let OpError::Failed(m) = failed(e) else { panic!("expected Failed") };
+        let err = failed(e);
+        assert_eq!(err.code(), "failed");
+        assert_eq!(err.refusal().expect("typed refusal").code, "mesh.non_manifold_surface");
+        let m = err.to_string();
         assert!(m.starts_with("mesh.non_manifold_surface: "), "{m}");
         assert!(m.contains(&face.to_string()) && m.contains("surface is non-manifold"), "{m}");
     }

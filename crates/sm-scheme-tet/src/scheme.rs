@@ -598,7 +598,8 @@ fn explain(
     // intake D1): a non-manifold shell is a defect of the face meshes, not of this scheme, so it
     // is a typed `Geometry` refusal naming the face.
     let kind = if matches!(e, TetError::NonManifold { .. }) { FailureKind::Geometry } else { FailureKind::Internal };
-    GenerateFailure::new(target, NAME, kind, format!("{e}{at}; suggested action: {action}")).with_nodes(nodes)
+    let failure = GenerateFailure::new(target, NAME, kind, format!("{e}{at}; suggested action: {action}")).with_nodes(nodes);
+    if matches!(e, TetError::NonManifold { .. }) { failure.with_code("mesh.non_manifold_surface") } else { failure }
 }
 
 /// The node keys locating `e` (the offending triangle's corners, the edge's or points' keys) and
