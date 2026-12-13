@@ -1,0 +1,39 @@
+diff --git a/crates/sm-mesher/src/config.rs b/crates/sm-mesher/src/config.rs
+index c64fea69..e6aa991a 100644
+--- a/crates/sm-mesher/src/config.rs
++++ b/crates/sm-mesher/src/config.rs
+@@ -60,7 +60,7 @@ impl MesherConfig {
+             geo_size_fields: None,
+             auto_size: None,
+             ungraded: None,
+-            max_cells: DEFAULT_MAX_CELLS,
++            max_cells: std::env::var("SM_PROF_MAX_CELLS").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_MAX_CELLS),
+             max_refine_points: crate::mesh_ops::MAX_REFINE_POINTS,
+             cascade: RequestCascade::Firmness,
+             strategies: StrategyRegistry::default(),
+diff --git a/crates/sm-scheme-api/src/geom.rs b/crates/sm-scheme-api/src/geom.rs
+index 4e6406e7..c57a725e 100644
+--- a/crates/sm-scheme-api/src/geom.rs
++++ b/crates/sm-scheme-api/src/geom.rs
+@@ -93,7 +93,7 @@ pub fn edge_size_goal(t: &dyn TopologyView, e: EntityId, f: &dyn crate::sizing::
+     while panels < (1 << 14) {
+         panels *= 2;
+         let next = estimate(panels)?;
+-        if (next - prev).abs() <= 1e-10 * next.abs() {
++        if (next - prev).abs() <= std::env::var("SM_PROF_GOAL_TOL").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1e-10) * next.abs() {
+             return Ok(next);
+         }
+         prev = next;
+diff --git a/crates/sm-sizing/src/iia.rs b/crates/sm-sizing/src/iia.rs
+index 795e5977..0436dee3 100644
+--- a/crates/sm-sizing/src/iia.rs
++++ b/crates/sm-sizing/src/iia.rs
+@@ -285,7 +285,7 @@ pub struct IiaSolver {
+ 
+ impl Default for IiaSolver {
+     fn default() -> Self {
+-        Self { max_component_classes: 512, max_nodes: 400_000, inner: ReferenceIntervalSolver::default() }
++        Self { max_component_classes: std::env::var("SM_PROF_IIA_CLASSES").ok().and_then(|v| v.parse().ok()).unwrap_or(512), max_nodes: std::env::var("SM_PROF_IIA_NODES").ok().and_then(|v| v.parse().ok()).unwrap_or(400_000), inner: ReferenceIntervalSolver::default() }
+     }
+ }
+ 
