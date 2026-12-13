@@ -131,7 +131,7 @@ pub struct DefeatureReport {
     /// reverse order to undo everything.
     pub undo: Vec<EntityId>,
     /// The edge phase made progress in every one of its passes and stopped at the pass cap
-    /// ([`MAX_PASSES`]): short edges may remain. The op warns `defeature.pass_cap`; run it again
+    /// (16 passes): short edges may remain. The op warns `defeature.pass_cap`; run it again
     /// to continue.
     #[serde(default)]
     pub pass_cap_reached: bool,
