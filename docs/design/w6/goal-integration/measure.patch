@@ -1,0 +1,58 @@
+diff --git a/crates/sm-scheme-api/src/lib.rs b/crates/sm-scheme-api/src/lib.rs
+index 8a25f8b5..eb5ce812 100644
+--- a/crates/sm-scheme-api/src/lib.rs
++++ b/crates/sm-scheme-api/src/lib.rs
+@@ -32,6 +32,7 @@ pub mod error;
+ pub mod exec;
+ pub mod firm;
+ pub mod geom;
++pub mod meas;
+ pub mod intent;
+ pub mod patch;
+ pub mod plan;
+diff --git a/crates/sm-scheme-api/src/planner.rs b/crates/sm-scheme-api/src/planner.rs
+index 35b91b1d..4125dd68 100644
+--- a/crates/sm-scheme-api/src/planner.rs
++++ b/crates/sm-scheme-api/src/planner.rs
+@@ -1320,12 +1320,13 @@ impl<'a, 'r> Planner<'a, 'r> {
+                     }
+                 }
+                 None => match field {
+-                    Some(f) => (Origin::Sizing, IntervalConstraint::Goal { edge: e, goal: geom::edge_size_goal(topo, e, f)? }),
++                    Some(f) => (Origin::Sizing, IntervalConstraint::Goal { edge: e, goal: crate::meas::goal(topo, e, f)? }),
+                     None => (Origin::Sizing, IntervalConstraint::Goal { edge: e, goal: 1.0 }),
+                 },
+             };
+             self.p.push_interval(c.0, c.1);
+         }
++        crate::meas::report();
+         // User relations between edges, in intent order.
+         for r in &intent.intervals {
+             if let Some(e) = r.edges().into_iter().find(|e| self.region.edges.binary_search(e).is_err()) {
+diff --git a/crates/sm-scheme-api/src/solve.rs b/crates/sm-scheme-api/src/solve.rs
+index 9992f8f7..7eb5994e 100644
+--- a/crates/sm-scheme-api/src/solve.rs
++++ b/crates/sm-scheme-api/src/solve.rs
+@@ -375,7 +375,9 @@ impl IntervalSolver for ReferenceIntervalSolver {
+             }
+             break;
+         }
+-        Ok(edges.iter().enumerate().map(|(i, e)| (*e, classes[class_of[i]].value)).collect())
++        let out: Vec<(EntityId, u32)> = edges.iter().enumerate().map(|(i, e)| (*e, classes[class_of[i]].value)).collect();
++        crate::meas::solved(&out);
++        Ok(out)
+     }
+ }
+ 
+diff --git a/crates/sm-sizing/src/iia.rs b/crates/sm-sizing/src/iia.rs
+index 795e5977..eb0e1743 100644
+--- a/crates/sm-sizing/src/iia.rs
++++ b/crates/sm-sizing/src/iia.rs
+@@ -2219,6 +2219,7 @@ impl IntervalSolver for IiaSolver {
+         }
+ 
+         let out: Vec<(EntityId, u32)> = (0..n).map(|i| (edges[i], value[prob.class_of[i] as usize] as u32)).collect();
++        sm_scheme_api::meas::solved(&out);
+         let counts: Vec<u32> = out.iter().map(|x| x.1).collect();
+         if let Some(id) = first_violation(edges, constraints, &counts) {
+             return Err(Infeasible::new("internal: a solution failed verification", vec![id], Vec::new()));
