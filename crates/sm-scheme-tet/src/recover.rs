@@ -107,6 +107,9 @@ pub(crate) struct Recover<'a> {
     sc: FlipScratch,
     buf: Vec<u32>,
     tabu: Vec<[u32; 2]>,
+    /// Cooperative cancel hook and its step counter.
+    pub cancel: Option<crate::CancelHook<'a>>,
+    poll_ctr: u32,
 }
 
 /// Epoch-marked tet sets: O(1) membership without clearing.
@@ -210,6 +213,17 @@ impl<'a> Recover<'a> {
             sc: FlipScratch::default(),
             buf: Vec::new(),
             tabu: Vec::new(),
+            cancel: None,
+            poll_ctr: 0,
+        }
+    }
+
+    /// Count one recovery step and poll the cancel hook every [`crate::CANCEL_POLL_EVERY`]th.
+    #[inline]
+    pub(crate) fn poll(&mut self) -> Result<(), TetError> {
+        match self.cancel {
+            Some(h) => h.tick(&mut self.poll_ctr),
+            None => Ok(()),
         }
     }
 
@@ -242,6 +256,7 @@ impl<'a> Recover<'a> {
             }
         };
         for ei in 0..self.con.edges.len() {
+            self.poll()?;
             let (e, owner) = self.con.edges[ei];
             if let Err(err) = self.ensure_edge(e[0], e[1], owner) {
                 note(&mut first, err)?;
@@ -253,6 +268,7 @@ impl<'a> Recover<'a> {
         for _round in 0..8 {
             let mut changed = false;
             for fi in 0..self.con.faces.len() {
+                self.poll()?;
                 let (k, tri) = self.con.faces[fi];
                 if !self.face_present(k) {
                     if let Err(err) = self.recover_face(tri, k) {
@@ -265,6 +281,7 @@ impl<'a> Recover<'a> {
                 break;
             }
             for ei in 0..self.con.edges.len() {
+                self.poll()?;
                 let (e, owner) = self.con.edges[ei];
                 if self.dt.tds.find_edge(e[0], e[1]).is_none() {
                     if let Err(err) = self.ensure_edge(e[0], e[1], owner) {

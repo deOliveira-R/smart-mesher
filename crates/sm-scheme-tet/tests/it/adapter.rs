@@ -565,3 +565,23 @@ fn quality_floor_violations_become_scheme_notes() {
         );
     }
 }
+
+/// W6-0b: a coordinate outside the exact range is a coded, fallback-allowing `Geometry` failure.
+/// The planner rejects `tetmesh` for the volume and ends in a bounded typed error (no replan
+/// loop), with the coded attempt in the history; a brick of the same shape in range still meshes.
+#[test]
+fn coordinate_range_failure_falls_back_once_and_ends() {
+    let (topo, ids, _) = brick_setup([2.0e31, 2.0e31, 2.0e31]);
+    let reg = registry(None);
+    let r = mesh_with(&topo, ids.volume, &size_intent(1.0e31), &reg, &Sequential);
+    let err = r.err().expect("a model beyond 2^100 cannot be tetrahedralized");
+    eprintln!("error: {err}");
+    let SchemeError::NoApplicableScheme { tried, .. } = &err else { panic!("expected a bounded planner error, got {err:?}") };
+    assert_eq!(tried.len(), 1, "one attempt, no replan loop: {tried:?}");
+    assert_eq!(tried[0].scheme.as_str(), NAME);
+    assert_eq!(tried[0].kind, FailureKind::Rejected);
+    assert_eq!(tried[0].code.as_deref(), Some("mesh.coordinate_range"));
+    // The valid neighbouring case (same brick at unit scale) meshes.
+    let (topo, ids, _) = brick_setup([2.0, 2.0, 2.0]);
+    mesh_with(&topo, ids.volume, &size_intent(1.0), &reg, &Sequential).expect("in-range brick meshes");
+}

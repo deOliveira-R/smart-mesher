@@ -29,3 +29,4 @@ mod near_flat;
 mod non_manifold_fixture;
 mod pyramid;
 mod stress;
+mod w60b2;

@@ -240,6 +240,15 @@ pub(crate) fn tetrahedralize_with(
     let mut stage_ms = [0.0f64; 5];
     let t0 = Instant::now();
     check_options(opts)?;
+    // Coordinates below 2^-100 (rounding noise at an apex or pole) are rounded to zero for the
+    // pipeline; the mesh reports the caller's coordinates (bit-identical) for the input points.
+    let snapped = validate::snap_tiny(&input.points)?;
+    if let Some(points) = snapped {
+        let work = SurfaceInput { points, tris: input.tris.clone() };
+        let mut mesh = tetrahedralize_with(&work, opts, complete_only, respace)?;
+        mesh.points[..input.points.len()].copy_from_slice(&input.points);
+        return Ok(mesh);
+    }
     validate::check_surface(&input.points, &input.tris)?;
     // Canonical triangle order (rotated to the smallest vertex first, sorted), so the result does
     // not depend on the order the triangles are listed in.
@@ -307,6 +316,7 @@ fn run(
         pts.extend_from_slice(&extra);
         let mut ids: Vec<u32> = (0..n as u32).collect();
         ids.extend((n + N_FAR) as u32..pts.len() as u32);
+        crate::poll_now(opts.cancel)?;
         let order = crate::delaunay::insertion_order(&pts, &ids);
         let mut d = Dt::new(pts);
         let f0 = n as u32;
@@ -315,7 +325,11 @@ fn run(
         for k in [1usize, 2, 4, 7] {
             d.insert(f0 + k as u32)?;
         }
+        let mut tick = 0u32;
         for &p in &order {
+            if let Some(h) = opts.cancel {
+                h.tick(&mut tick)?;
+            }
             d.insert(p)?;
         }
         // Zero-volume tets of the perturbed Delaunay would make crossing tests degenerate.
@@ -325,6 +339,7 @@ fn run(
         d.droppable_from = (n + N_FAR) as u32;
         let r = {
             let mut rec = Recover::new(&mut d, &con, &guard, max_steiner, n as u32, attempt);
+            rec.cancel = opts.cancel;
             let mut r =
                 if complete_only { Err(TetError::RecoveryFailed { tri: None, edge: None, reason: String::new() }) } else { rec.run() };
             // A tiny body (a Schönhardt-like pocket) restarts with its centroid; anything else
@@ -391,6 +406,7 @@ fn run(
     let t2 = Instant::now();
     // One fill-work budget for the three S4 relocation passes.
     let mut reloc_budget = crate::relocate::RELOC_WORK;
+    crate::poll_now(opts.cancel)?;
     let outside = classify(&dt, &con, &input.tris)?;
     dt.tds.remove(&outside);
     flips += dt.remove_flats(true, &guard)?;
@@ -404,6 +420,7 @@ fn run(
     flips += dt.relocate_for_s4(n + N_FAR, &guard, &meter, &mut reloc_budget)?;
     flips += dt.delaunay_flips()?;
     flips += dt.flip_optimize(1e-3, 6)?;
+    crate::poll_now(opts.cancel)?;
     stage_ms[2] = ms(t2) + t_recover;
 
     // Stage 5: refinement. Points from here on are refinement points.
@@ -417,6 +434,7 @@ fn run(
         unrefinable = rf.run()?;
         flips += rf.flips;
     }
+    crate::poll_now(opts.cancel)?;
     // Refinement changed the stars of the recovery points: try S4 again (refinement points may
     // now be dropped by the cavities).
     flips += dt.remove_points(n + N_FAR, first_refine, REMOVE_WORK, &mut deferred)?;
@@ -426,15 +444,19 @@ fn run(
     stage_ms[3] = ms(t3);
     // Stage 6: optimization.
     let t4 = Instant::now();
+    crate::poll_now(opts.cancel)?;
     if opts.optimize >= 1 {
         flips += dt.flip_optimize(0.7, 8)?;
     }
     if opts.optimize >= 2 {
         let first_movable = n + N_FAR;
+        crate::poll_now(opts.cancel)?;
         smooth_passes += dt.smooth(first_movable, 12, &guard);
         flips += dt.flip_optimize(0.7, 4)?;
+        crate::poll_now(opts.cancel)?;
         smooth_passes += dt.smooth(first_movable, 8, &guard);
         flips += dt.flip_optimize(0.7, 4)?;
+        crate::poll_now(opts.cancel)?;
         // Ruling INT-7: spacing objective, within the quality it has.
         if respace {
             smooth_passes += dt.respace(first_movable, 3, &guard, &meter);

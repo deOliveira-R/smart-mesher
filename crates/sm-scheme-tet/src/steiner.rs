@@ -437,6 +437,7 @@ impl Recover<'_> {
     fn complete_inner(&mut self) -> Result<(), TetError> {
         // Segments.
         for e in 0..self.orig.edges.len() {
+            self.poll()?;
             let ([a, b], owner) = self.orig.edges[e];
             if self.dt.tds.find_edge(a, b).is_none() {
                 self.recover_seg(a, b, owner)?;
@@ -444,6 +445,7 @@ impl Recover<'_> {
         }
         // Facets.
         for tri in 0..self.orig.tris.len() as u32 {
+            self.poll()?;
             self.recover_facet(tri)?;
         }
         // Everything recovered must still be there.
