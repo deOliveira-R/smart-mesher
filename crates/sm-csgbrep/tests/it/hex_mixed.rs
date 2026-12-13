@@ -131,6 +131,8 @@ fn a_mixed_deck_whose_lattices_meet_in_a_plane_is_refused_with_the_two_cells() {
         let msg = format!("{e}");
         assert!(msg.contains("csg.merge") && msg.contains("overlap without matching boundaries"), "reuse={reuse}: {msg}");
         assert!(msg.contains("cell 1[") && msg.contains("cell 2"), "reuse={reuse}: the message names both cells: {msg}");
+        // `reuse_lattices: false` cannot help a deck with a hexagonal array: the refusal must not suggest it.
+        assert!(!msg.contains("reuse_lattices") && !msg.contains("retry"), "reuse={reuse}: no remedy offered: {msg}");
     }
 }
 

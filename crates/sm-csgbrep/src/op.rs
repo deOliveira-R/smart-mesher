@@ -318,13 +318,16 @@ fn owner_names<'a>(placed: &Placed, vols: impl Iterator<Item = &'a Vol>) -> Vec<
 /// made before it merged, and some of them go stale while it merges (a face pair judged
 /// `Overlapping` before its edges merged is conformal after). So a report with anything but
 /// merged or skipped pairs is checked again against the state the merge left, by a fresh
-/// read-only analysis of `scope`; a clean report costs nothing.
+/// read-only analysis of `scope`; a clean report costs nothing. `flat_helps` is true only on the
+/// rectangular lattice-copy path of a deck without a hexagonal array, where
+/// `options.reuse_lattices: false` can change the outcome; only then does a refusal name it.
 fn judge_merge(
     topo: &dyn TopologyView,
     owners: &[(EntityId, String)],
     scope: &[EntityId],
     report: &sm_boolean::MergeReport,
     what: &str,
+    flat_helps: bool,
     notes: &mut Vec<partition::Note>,
 ) -> Result<(), OpError> {
     use sm_boolean::MergeStatus;
@@ -332,18 +335,19 @@ fn judge_merge(
         return Ok(());
     }
     let fresh = sm_boolean::merge_check(topo, scope, &[], &MergeOptions::default());
-    check_merge(topo, owners, &fresh, what, notes)
+    check_merge(topo, owners, &fresh, what, flat_helps, notes)
 }
 
 /// Judge the report of one merge analysis. After the imprints every candidate pair
 /// should have merged: a pair left `Conflict` or `Overlapping` is two cells whose faces or
-/// edges do not match (a refusal, `csg.merge`); a pair left `Near` is a gap the tolerance did
+/// edges do not match (a refusal, `csg.merge`, with the `reuse_lattices: false` remedy if `flat_helps`); a pair left `Near` is a gap the tolerance did
 /// not close (a note, `import.merge_near`). `owners` maps volumes to the deck cell's name.
 fn check_merge(
     topo: &dyn TopologyView,
     owners: &[(EntityId, String)],
     report: &sm_boolean::MergeReport,
     what: &str,
+    flat_helps: bool,
     notes: &mut Vec<partition::Note>,
 ) -> Result<(), OpError> {
     use sm_boolean::{MergeKind, MergeStatus};
@@ -374,10 +378,11 @@ fn check_merge(
             MergeStatus::Conflict | MergeStatus::Overlapping => {
                 let (a, b) = (cell_of(p.a), cell_of(p.b));
                 let what_is = if p.status == MergeStatus::Conflict { "cannot be merged" } else { "overlap without matching boundaries" };
+                let remedy = if flat_helps { "; for a rectangular lattice, retry with options.reuse_lattices: false" } else { "" };
                 return Err(OpError::failed_code(
                     "csg.merge",
                     format!(
-                        "merging {what}: the {} {a} and {b} {what_is} ({}); the importer did not imprint the neighbouring cells of this interface on each other (an import limit, not a defect of the deck); for a rectangular lattice, retry with options.reuse_lattices: false",
+                        "merging {what}: the {} {a} and {b} {what_is} ({}); the importer did not imprint the neighbouring cells of this interface on each other (an import limit, not a defect of the deck){remedy}",
                         kind(p.kind),
                         p.hint
                     ),
@@ -672,7 +677,7 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
         let owners = owner_names(placed, elems.iter().chain(rest_vols.iter()));
         let mut notes = Vec::new();
         let scope: Vec<EntityId> = elem_vols.iter().chain(rest_ids.iter()).copied().collect();
-        judge_merge(&*topo, &owners, &scope, &last, "the lattice copies and the remainder", &mut notes)?;
+        judge_merge(&*topo, &owners, &scope, &last, "the lattice copies and the remainder", finish, &mut notes)?;
         Ok((imprints, merged, notes))
     })?;
     out.stats.imprints = stats.0;
@@ -1037,7 +1042,7 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions, reus
             .map_err(|e| OpError::failed_code("csg.merge", format!("merging the hexagonal array and its surroundings: {e}")))?;
         out.stats.merged += merged + r.merged.len();
         let owners = owner_names(placed, elems.iter().chain(vols.iter()));
-        judge_merge(&*topo, &owners, &all, &r, "the hexagonal array and its surroundings", &mut merge_notes)?;
+        judge_merge(&*topo, &owners, &all, &r, "the hexagonal array and its surroundings", false, &mut merge_notes)?;
         Ok(vols)
     })?;
     out.notes.extend(merge_notes);
@@ -1303,10 +1308,17 @@ mod tests {
         assert!(r.pairs.iter().any(|p| p.status == sm_boolean::MergeStatus::Overlapping), "{:?}", r.pairs);
         let owners = vec![(a, "cell 1".to_owned()), (b, "cell 2".to_owned())];
         let mut notes = Vec::new();
-        let e = check_merge(&t, &owners, &r, "w", &mut notes).unwrap_err();
+        let e = check_merge(&t, &owners, &r, "w", true, &mut notes).unwrap_err();
         assert_eq!(e.refusal().map(|r| r.code.as_ref()), Some("csg.merge"));
         let m = e.to_string();
         assert!(m.contains("cell 1") && m.contains("cell 2") && m.contains("faces"), "{m}");
+        assert!(m.contains("retry with options.reuse_lattices: false"), "the rectangular-copy path offers the flat partition: {m}");
+        // The hexagonal path (and a deck that mixes both kinds of array) must not offer a remedy that cannot help.
+        let h = check_merge(&t, &owners, &r, "w", false, &mut notes).unwrap_err();
+        assert_eq!(h.refusal().map(|r| r.code.as_ref()), Some("csg.merge"));
+        let m = h.to_string();
+        assert!(m.contains("cell 1") && m.contains("cell 2") && m.contains("import limit"), "{m}");
+        assert!(!m.contains("reuse_lattices") && !m.contains("retry"), "{m}");
     }
 
     /// Two bricks that share a whole face merge cleanly: nothing to refuse, no note.
@@ -1319,11 +1331,11 @@ mod tests {
         let r = merge(&mut t, &[a, b], &[], &MergeOptions::default()).unwrap();
         assert!(!r.merged.is_empty());
         let mut notes = Vec::new();
-        check_merge(&t, &[], &r, "w", &mut notes).unwrap();
+        check_merge(&t, &[], &r, "w", true, &mut notes).unwrap();
         assert!(notes.is_empty());
         // A check made after the merge on a fresh analysis is clean too.
         let again: MergeReport = merge_check(&t, &[a, b], &[], &MergeOptions::default());
-        check_merge(&t, &[], &again, "w", &mut notes).unwrap();
+        check_merge(&t, &[], &again, "w", true, &mut notes).unwrap();
     }
 
     /// A conflict is refused like an overlap; a near pair is a note, once per rank, not a refusal.
@@ -1341,12 +1353,12 @@ mod tests {
         rep.pairs.push(pair(MergeKind::Face, f, g, sm_boolean::MergeStatus::Mergeable, 0.0));
         let owners = vec![(a, "A".to_owned()), (b, "B".to_owned())];
         let mut notes = Vec::new();
-        check_merge(&t, &owners, &rep, "w", &mut notes).unwrap();
+        check_merge(&t, &owners, &rep, "w", true, &mut notes).unwrap();
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].code, "import.merge_near");
         assert!(notes[0].message.contains("2 pair(s) of faces"), "{}", notes[0].message);
         rep.pairs.push(pair(MergeKind::Edge, f, g, sm_boolean::MergeStatus::Conflict, 0.0));
-        let e = check_merge(&t, &owners, &rep, "w", &mut Vec::new()).unwrap_err();
+        let e = check_merge(&t, &owners, &rep, "w", true, &mut Vec::new()).unwrap_err();
         assert_eq!(e.refusal().map(|r| r.code.as_ref()), Some("csg.merge"));
     }
 
