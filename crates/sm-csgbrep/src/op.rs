@@ -1367,6 +1367,9 @@ mod tests {
         let id = EntityId::new(EntityKind::TopoFace, 1).unwrap();
         let u = imprint_error("w", sm_boolean::BooleanError::ImprintIncomplete { entity: id, detail: "x" });
         assert_eq!((u.code(), u.refusal().map(|r| r.code.as_ref())), ("unsupported", Some("csg.unsupported")));
+        // A curve tangent to an edge of a face (a pin circle against a slab edge) is a kernel limit too.
+        let t = imprint_error("w", sm_boolean::BooleanError::TangentContact { entity: id, detail: "x" });
+        assert_eq!((t.code(), t.refusal().map(|r| r.code.as_ref())), ("unsupported", Some("csg.unsupported")));
         let f = imprint_error("w", sm_boolean::BooleanError::Internal("x"));
         assert_eq!((f.code(), f.refusal().map(|r| r.code.as_ref())), ("failed", Some("csg.imprint")));
     }

@@ -10,7 +10,7 @@ use sm_fmath::FMath;
 use std::collections::{BTreeMap, BTreeSet};
 
 use sm_core::{EntityId, Point3};
-use sm_geom_api::{CurveDef, Interval, Uv};
+use sm_geom_api::{CurveDef, Interval, SurfaceDef, Uv};
 use sm_topo_api::{
     Carrier, CoedgeKey, CoedgeSpec, CornerKey, CurveCarrier, Dim, FaceCut, InnerLoopAssign, PointClass, Sense, Side, TopologyEdit,
     TopologyViewExt,
@@ -664,11 +664,22 @@ impl<E: TopologyEdit + ?Sized> Applier<'_, E> {
     /// holds the chain's longitude is split there. Other repeated vertices (a periodic seam) pick
     /// the corner whose interior wedge contains the chain's direction.
     fn resolve_corner(&mut self, f: EntityId, end: End) -> Result<CornerKey, BooleanError> {
-        let End::Multi(v, toward) = end else {
-            return Err(BooleanError::Internal("a single occurrence needs no corner"));
-        };
         let Some((surf, sc)) = geo::face_surface(&*self.topo, f) else {
             return Err(BooleanError::Unsupported("a face has no surface"));
+        };
+        let End::Multi(v, toward) = end else {
+            // One end of the chain is at a repeated vertex and this one at a plain vertex. On a
+            // planar face a repeated vertex is a boundary that touches itself: a curve tangent
+            // to an edge of the face (a pin circle against a slab edge) split the loop there.
+            // Valid input, a kernel limit. Elsewhere (a pole or seam vertex) it is not understood,
+            // so it stays an internal error.
+            if matches!(crate::pieces::surface_def_of(&*self.topo, f), Some(SurfaceDef::Plane(_))) {
+                return Err(BooleanError::TangentContact {
+                    entity: f,
+                    detail: "a cut chain ends at a vertex where the face boundary touches itself (a curve tangent to an edge of this face)",
+                });
+            }
+            return Err(BooleanError::Internal("a single occurrence needs no corner"));
         };
         let dom = surf.domain();
         let entries: Vec<(EntityId, Side)> =
