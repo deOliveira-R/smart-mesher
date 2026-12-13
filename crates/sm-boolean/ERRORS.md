@@ -130,3 +130,9 @@ the kernel, please report it with the model`. `BooleanError::Display` changes th
 (`unsupported: X` to `internal error: X; ...`). `sm-csgbrep` maps every `BooleanError` that is
 not `PinchedResult`, `BranchingCuts` or `TangentContact` to `csg.kernel`, so no `csg.*` code moves
 for these sites; the `model.*` ops report `bool.internal` where they reported `unsupported`.
+
+## Warnings (not errors)
+
+| Code | Raised when |
+|---|---|
+| `defeature.pass_cap` | `model.defeature`'s edge phase stopped at its limit of 16 passes while still collapsing edges (`DefeatureReport::pass_cap_reached`); short edges may remain, run it again. It is also set when the last allowed pass finishes the work exactly (a harmless false warning) |

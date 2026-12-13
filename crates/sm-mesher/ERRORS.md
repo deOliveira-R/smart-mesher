@@ -32,6 +32,14 @@ The `stop` value of the conform report is one of `clean`, `max_rounds`, `protect
 `refinement_point_cap` (the collected points would pass `MesherConfig::max_refine_points`,
 default 20000: `point_cap_reached` is `true`) and `remesh_failed`.
 
+## Kind changes in sm-scheme-tet (W6-0b part 2, F4 item 4)
+
+The tet scheme's `GenerateFailure` kind for these errors was `Internal` (fatal) and now lets
+the driver fall back: `TetError::OutOfRange` / `CoordinateRange` are `Geometry`
+(`mesh.coordinate_range`), `SteinerBudget` is `Constraint` (`mesh.steiner_budget`),
+`RecoveryFailed` is `Geometry` (`mesh.boundary_recovery`). Text unchanged. A single-volume run that
+fails this way now ends as `NoApplicableScheme`; the op's refusal carries the code and message.
+
 ## Precedence and codes that stay on the attempt
 
 When several attempts carry a code, `mesh.non_manifold_surface` wins, then the order of the table.
