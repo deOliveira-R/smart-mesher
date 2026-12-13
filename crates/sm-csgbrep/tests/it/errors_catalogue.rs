@@ -206,15 +206,14 @@ fn coaxial_cylinders_0_005_apart_import_with_analytic_volumes() {
     }
 }
 
-/// W4 OR-h(1) probe (b) on the corpus deck: the TRISO lattice is refused as `csg.kernel`, and the
-/// cause is the sphere-centre projection of concentric spheres, not their clearance (the same five
-/// spheres 1e-4 off-centre import with analytic shells: `tools_wire.rs`). The inline TRISO probe
-/// is `tools_wire.rs::known_limit_concentric_spheres_hit_the_sphere_centre_projection`.
+/// W4 OR-h(1) probe (b) on the corpus deck: the TRISO lattice was refused as `csg.kernel` (the
+/// sphere-centre projection of concentric spheres, not their clearance; W6-BL-2). With the kernel
+/// fixed (W6-0b part 2) it imports. The inline probe is
+/// `tools_wire.rs::concentric_spheres_have_shell_volumes`.
 #[test]
-fn the_triso_deck_refusal_is_the_sphere_centre_projection_not_the_clearance() {
+fn the_triso_deck_imports_since_the_sphere_centre_projection_is_fixed() {
     let Some((g, m)) = corpus_deck("openmc-triso-lattice") else { return };
-    let e = refused(&g, m.as_deref(), None);
-    assert!(e.contains("csg.kernel") && e.contains("projection from sphere centre") && e.contains("deck surface"), "{e}");
+    Rig::new().import_with(&g, m.as_deref(), None).unwrap_or_else(|e| panic!("{e}"));
 }
 
 /// Malformed options and decks are `csg.invalid`.

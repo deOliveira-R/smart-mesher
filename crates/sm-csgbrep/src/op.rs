@@ -18,7 +18,7 @@ use sm_layer_api::{ModelLayer, TopoHost, commit_topology, model_txn, topo_txn};
 use sm_model::{CopyXform, ModelCopy};
 use sm_model_api::{HexOrient, LatticeFrame, Layout, RegionTag, SlotIx};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
-use sm_topo_api::{Carrier, Dim, TopologyView};
+use sm_topo_api::{Carrier, Dim, TopologyView, TopologyViewExt};
 
 use crate::deck::{self, Placed};
 use crate::error::CsgbrepError;
@@ -300,6 +300,109 @@ fn write_frames_and_tags(
 /// The bodies of one copy of a prototype and its slot.
 type Placed3 = ([i32; 3], Vec<EntityId>);
 
+/// An imprint of lattice parts failed: the kernel's user-remediable limits (an incomplete imprint,
+/// tangent contact) are `csg.unsupported`, anything else is `csg.imprint`.
+fn imprint_error(what: &str, e: sm_boolean::BooleanError) -> OpError {
+    if partition::is_limit(&e) {
+        OpError::unsupported_code("csg.unsupported", format!("{what}: {e}"))
+    } else {
+        OpError::failed_code("csg.imprint", format!("{what}: {e}"))
+    }
+}
+
+fn owner_names<'a>(placed: &Placed, vols: impl Iterator<Item = &'a Vol>) -> Vec<(EntityId, String)> {
+    vols.map(|v| (v.volume, placed.cells[v.cell].origin.to_string())).collect()
+}
+
+/// Judge the last merge of an import. The report of `merge` carries the statuses of the analysis
+/// made before it merged, and some of them go stale while it merges (a face pair judged
+/// `Overlapping` before its edges merged is conformal after). So a report with anything but
+/// merged or skipped pairs is checked again against the state the merge left, by a fresh
+/// read-only analysis of `scope`; a clean report costs nothing.
+fn judge_merge(
+    topo: &dyn TopologyView,
+    owners: &[(EntityId, String)],
+    scope: &[EntityId],
+    report: &sm_boolean::MergeReport,
+    what: &str,
+    notes: &mut Vec<partition::Note>,
+) -> Result<(), OpError> {
+    use sm_boolean::MergeStatus;
+    if report.pairs.iter().all(|p| matches!(p.status, MergeStatus::Mergeable | MergeStatus::Skipped)) {
+        return Ok(());
+    }
+    let fresh = sm_boolean::merge_check(topo, scope, &[], &MergeOptions::default());
+    check_merge(topo, owners, &fresh, what, notes)
+}
+
+/// Judge the report of one merge analysis. After the imprints every candidate pair
+/// should have merged: a pair left `Conflict` or `Overlapping` is two cells whose faces or
+/// edges do not match (a refusal, `csg.merge`); a pair left `Near` is a gap the tolerance did
+/// not close (a note, `import.merge_near`). `owners` maps volumes to the deck cell's name.
+fn check_merge(
+    topo: &dyn TopologyView,
+    owners: &[(EntityId, String)],
+    report: &sm_boolean::MergeReport,
+    what: &str,
+    notes: &mut Vec<partition::Note>,
+) -> Result<(), OpError> {
+    use sm_boolean::{MergeKind, MergeStatus};
+    let cell_of = |c: EntityId| -> String {
+        let vol = match topo.dim_of(c) {
+            Some(Dim::Volume) => Some(c),
+            Some(Dim::Face) => topo.coboundary(c).iter().map(|i| i.cell).find(|x| topo.dim_of(*x) == Some(Dim::Volume)),
+            _ => None,
+        };
+        vol.and_then(|v| owners.iter().find(|o| o.0 == v)).map_or_else(|| format!("{c}"), |o| format!("{c} (cell {})", o.1))
+    };
+    let kind = |k: MergeKind| match k {
+        MergeKind::Vertex => "vertices",
+        MergeKind::Edge => "edges",
+        MergeKind::Face => "faces",
+    };
+    // One note per rank, naming the first pair and the count: a near pair is a gap, not a defect.
+    let mut near: Vec<(MergeKind, String, String, f64)> = Vec::new();
+    // `sm-boolean` judges the overlap of two faces on their outer loops only, so a face with an
+    // inner loop (a pin's moderator face around the pin disc) is reported `Overlapping` with the
+    // disc that fills its hole. Such a pair cannot be judged from the report: it is not refused.
+    let holed = |f: EntityId| topo.loops(f).count() > 1;
+    for p in &report.pairs {
+        if p.status == MergeStatus::Overlapping && p.kind == MergeKind::Face && (holed(p.a) || holed(p.b)) {
+            continue;
+        }
+        let (a, b) = (cell_of(p.a), cell_of(p.b));
+        match p.status {
+            MergeStatus::Conflict | MergeStatus::Overlapping => {
+                let what_is = if p.status == MergeStatus::Conflict { "cannot be merged" } else { "overlap without matching boundaries" };
+                return Err(OpError::failed_code(
+                    "csg.merge",
+                    format!(
+                        "merging {what}: the {} {a} and {b} {what_is} ({}); the deck's cells do not fit along this interface",
+                        kind(p.kind),
+                        p.hint
+                    ),
+                ));
+            }
+            MergeStatus::Near => near.push((p.kind, a, b, p.gap)),
+            MergeStatus::Mergeable | MergeStatus::Skipped => {}
+        }
+    }
+    for k in [MergeKind::Vertex, MergeKind::Edge, MergeKind::Face] {
+        let of_kind: Vec<_> = near.iter().filter(|n| n.0 == k).collect();
+        if let Some((_, a, b, gap)) = of_kind.first() {
+            notes.push(partition::Note {
+                code: "import.merge_near",
+                message: format!(
+                    "merging {what}: {} pair(s) of {} are closer than the model's merge limit but farther than its tolerance and were left unmerged, first {a} and {b}, {gap:e} apart",
+                    of_kind.len(),
+                    kind(k)
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
 fn live_bodies(ctx: &ApplyCtx<'_>) -> Result<BTreeSet<EntityId>, OpError> {
     let topo = ctx.layer::<ModelLayer>()?.host();
     Ok(topo.cells(Dim::Body).iter().copied().filter(|b| topo.is_alive(*b)).collect())
@@ -532,6 +635,8 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
         let r =
             merge(topo, &elem_vols, &[], &mo).map_err(|e| OpError::failed_code("csg.merge", format!("merging the lattice copies: {e}")))?;
         merged += r.merged.len();
+        // The report of the last merge is the one that judges the result (this one when there is no remainder).
+        let mut last = r;
         let tol = 10.0 * topo.tolerance().linear;
         let body_of = |t: &dyn TopoHost, v: EntityId| -> Option<EntityId> {
             t.coboundary(v).iter().map(|i| i.cell).find(|c| t.dim_of(*c) == Some(Dim::Body))
@@ -553,7 +658,7 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
         }
         for (rb, eb) in pairs {
             let o = imprint_bodies(topo, &[rb, eb], &ImprintOptions { merge: true, tol: None })
-                .map_err(|e| OpError::failed_code("csg.imprint", format!("imprinting the remainder on a lattice element: {e}")))?;
+                .map_err(|e| imprint_error("imprinting the remainder on a lattice element", e))?;
             imprints += 1;
             merged += o.merge.map_or(0, |m| m.merged.len());
         }
@@ -562,11 +667,17 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
             all.extend(rest_ids.iter().copied());
             let r = merge(topo, &all, &[], &mo).map_err(|e| OpError::failed_code("csg.merge", format!("merging the remainder: {e}")))?;
             merged += r.merged.len();
+            last = r;
         }
-        Ok((imprints, merged))
+        let owners = owner_names(placed, elems.iter().chain(rest_vols.iter()));
+        let mut notes = Vec::new();
+        let scope: Vec<EntityId> = elem_vols.iter().chain(rest_ids.iter()).copied().collect();
+        judge_merge(&*topo, &owners, &scope, &last, "the lattice copies and the remainder", &mut notes)?;
+        Ok((imprints, merged, notes))
     })?;
     out.stats.imprints = stats.0;
     out.stats.merged = stats.1;
+    out.notes.extend(stats.2);
 
     let mut vols = rest_vols;
     vols.extend(elems);
@@ -842,6 +953,7 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions, reus
     }
 
     // Subtract the array from the cells around it, then merge everything.
+    let mut merge_notes: Vec<partition::Note> = Vec::new();
     let (vols, txn) = topo_txn(ctx, |topo, _model| {
         let mut vols: Vec<Vol> = Vec::new();
         let mut kept: Vec<Vol> = Vec::new();
@@ -906,7 +1018,7 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions, reus
         let mut merged = r.merged.len();
         for (x, y) in pairs {
             let o = imprint_bodies(topo, &[x, y], &ImprintOptions { merge: true, tol: None })
-                .map_err(|e| OpError::failed_code("csg.imprint", format!("imprinting a hexagonal element: {e}")))?;
+                .map_err(|e| imprint_error("imprinting a hexagonal element", e))?;
             out.stats.imprints += 1;
             merged += o.merge.map_or(0, |m| m.merged.len());
         }
@@ -916,18 +1028,19 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions, reus
         // one face per hexagon plus the remainder. What the kernel still refuses is a typed `csg.unsupported`,
         // never a non-conformal result.
         for (x, y) in pairs_rest {
-            let o = imprint_bodies(topo, &[x, y], &ImprintOptions { merge: true, tol: None }).map_err(|e| CsgbrepError::Unsupported {
-                line: None,
-                what: format!("hex_lattice: the kernel could not imprint a cell that abuts the lattice in a z plane on the hexagons: {e}"),
-            })?;
+            let o = imprint_bodies(topo, &[x, y], &ImprintOptions { merge: true, tol: None })
+                .map_err(|e| partition::kernel("hex_lattice: imprinting a cell that abuts the lattice in a z plane on the hexagons", e))?;
             out.stats.imprints += 1;
             merged += o.merge.map_or(0, |m| m.merged.len());
         }
         let r = merge(topo, &all, &[], &mo)
             .map_err(|e| OpError::failed_code("csg.merge", format!("merging the hexagonal array and its surroundings: {e}")))?;
         out.stats.merged += merged + r.merged.len();
+        let owners = owner_names(placed, elems.iter().chain(vols.iter()));
+        judge_merge(&*topo, &owners, &all, &r, "the hexagonal array and its surroundings", &mut merge_notes)?;
         Ok(vols)
     })?;
+    out.notes.extend(merge_notes);
     let mut vols = vols;
     vols.extend(elems);
     vols.sort_by_key(|v| (v.body, v.cell));
@@ -1163,5 +1276,86 @@ mod tests {
         let z: OpenmcOptions = serde_json::from_str(r#"{"bounds_z":[-1.0,2.0]}"#).unwrap();
         assert_eq!(z.bounds_z, Some([-1.0, 2.0]));
         assert_eq!(serde_json::to_string(&z).unwrap(), r#"{"bounds_z":[-1.0,2.0]}"#);
+    }
+
+    use sm_boolean::{MergeKind, MergeReport, merge_check};
+    use sm_topo::TopoStore;
+    use sm_topo_api::{OpId, TopologyEdit};
+
+    fn brick_at(t: &mut TopoStore, lo: [f64; 3], d: [f64; 3]) -> EntityId {
+        let b = sm_topo_api::fixtures::brick(t, Point3::new(lo[0], lo[1], lo[2]), d).unwrap();
+        b.volume
+    }
+
+    fn pair(kind: MergeKind, a: EntityId, b: EntityId, status: sm_boolean::MergeStatus, gap: f64) -> sm_boolean::MergePair {
+        sm_boolean::MergePair { kind, a, b, status, gap, overlap_area: None, reason: None, hint: "h".into() }
+    }
+
+    /// Two bricks whose touching faces coincide in a plane but differ in outline are `Overlapping`
+    /// until imprinted: the check refuses, naming both faces and their cells.
+    #[test]
+    fn overlapping_faces_after_the_merge_are_refused() {
+        let mut t = TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = brick_at(&mut t, [0.0; 3], [1.0, 1.0, 1.0]);
+        let b = brick_at(&mut t, [0.5, 0.0, 1.0], [1.0, 1.0, 1.0]);
+        let r = merge(&mut t, &[a, b], &[], &MergeOptions::default()).unwrap();
+        assert!(r.pairs.iter().any(|p| p.status == sm_boolean::MergeStatus::Overlapping), "{:?}", r.pairs);
+        let owners = vec![(a, "cell 1".to_owned()), (b, "cell 2".to_owned())];
+        let mut notes = Vec::new();
+        let e = check_merge(&t, &owners, &r, "w", &mut notes).unwrap_err();
+        assert_eq!(e.refusal().map(|r| r.code.as_ref()), Some("csg.merge"));
+        let m = e.to_string();
+        assert!(m.contains("cell 1") && m.contains("cell 2") && m.contains("faces"), "{m}");
+    }
+
+    /// Two bricks that share a whole face merge cleanly: nothing to refuse, no note.
+    #[test]
+    fn matching_faces_are_not_refused() {
+        let mut t = TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = brick_at(&mut t, [0.0; 3], [1.0, 1.0, 1.0]);
+        let b = brick_at(&mut t, [0.0, 0.0, 1.0], [1.0, 1.0, 1.0]);
+        let r = merge(&mut t, &[a, b], &[], &MergeOptions::default()).unwrap();
+        assert!(!r.merged.is_empty());
+        let mut notes = Vec::new();
+        check_merge(&t, &[], &r, "w", &mut notes).unwrap();
+        assert!(notes.is_empty());
+        // A check made after the merge on a fresh analysis is clean too.
+        let again: MergeReport = merge_check(&t, &[a, b], &[], &MergeOptions::default());
+        check_merge(&t, &[], &again, "w", &mut notes).unwrap();
+    }
+
+    /// A conflict is refused like an overlap; a near pair is a note, once per rank, not a refusal.
+    #[test]
+    fn conflict_refuses_and_near_only_notes() {
+        let mut t = TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = brick_at(&mut t, [0.0; 3], [1.0, 1.0, 1.0]);
+        let b = brick_at(&mut t, [3.0, 0.0, 0.0], [1.0, 1.0, 1.0]);
+        let faces: Vec<EntityId> = t.cells(Dim::Face).to_vec();
+        let (f, g) = (faces[0], faces[1]);
+        let mut rep = MergeReport::default();
+        rep.pairs.push(pair(MergeKind::Face, f, g, sm_boolean::MergeStatus::Near, 1e-4));
+        rep.pairs.push(pair(MergeKind::Face, g, f, sm_boolean::MergeStatus::Near, 2e-4));
+        rep.pairs.push(pair(MergeKind::Face, f, g, sm_boolean::MergeStatus::Mergeable, 0.0));
+        let owners = vec![(a, "A".to_owned()), (b, "B".to_owned())];
+        let mut notes = Vec::new();
+        check_merge(&t, &owners, &rep, "w", &mut notes).unwrap();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].code, "import.merge_near");
+        assert!(notes[0].message.contains("2 pair(s) of faces"), "{}", notes[0].message);
+        rep.pairs.push(pair(MergeKind::Edge, f, g, sm_boolean::MergeStatus::Conflict, 0.0));
+        let e = check_merge(&t, &owners, &rep, "w", &mut Vec::new()).unwrap_err();
+        assert_eq!(e.refusal().map(|r| r.code.as_ref()), Some("csg.merge"));
+    }
+
+    #[test]
+    fn imprint_limits_are_unsupported_and_the_rest_is_csg_imprint() {
+        let id = EntityId::new(EntityKind::TopoFace, 1).unwrap();
+        let u = imprint_error("w", sm_boolean::BooleanError::ImprintIncomplete { entity: id, detail: "x" });
+        assert_eq!((u.code(), u.refusal().map(|r| r.code.as_ref())), ("unsupported", Some("csg.unsupported")));
+        let f = imprint_error("w", sm_boolean::BooleanError::Internal("x"));
+        assert_eq!((f.code(), f.refusal().map(|r| r.code.as_ref())), ("failed", Some("csg.imprint")));
     }
 }
