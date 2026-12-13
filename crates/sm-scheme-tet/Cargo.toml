@@ -29,6 +29,8 @@ sm-mesh = { path = "../sm-mesh" }
 sm-quality = { path = "../sm-quality" }
 sm-model-api = { path = "../sm-model-api" }
 sm-scheme-tri = { path = "../sm-scheme-tri" }
+sm-op-api = { path = "../sm-op-api" }
+schemars = "1"
 sm-scheme-curve = { path = "../sm-scheme-curve" }
 sm-scheme-map = { path = "../sm-scheme-map" }
 sm-scheme-mapvol = { path = "../sm-scheme-mapvol" }

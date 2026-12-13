@@ -20,6 +20,7 @@ mod a15_recovery_robust;
 mod a16_restore;
 mod a17_protect;
 mod adapter;
+mod cancel_driver;
 mod closed_shells;
 mod fuzz_voxel;
 mod int7;

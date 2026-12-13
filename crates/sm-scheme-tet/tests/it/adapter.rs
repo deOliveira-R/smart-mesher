@@ -25,7 +25,7 @@ type GResult<T> = Result<T, GenerateFailure>;
 /// Test-local triangle scheme: the structured grid of a four-sided face, each cell split along
 /// alternating diagonals. With `broken_face` set, the interior node of that face is pushed far
 /// into the volume so that its triangles cut through the solid.
-struct TriTest {
+pub(crate) struct TriTest {
     broken_face: Option<EntityId>,
     /// Non-zero: emit the same triangles in a scrambled element order, with rotated corners and
     /// reversed node creation order (the patch is the same mesh, listed differently).
@@ -584,4 +584,9 @@ fn coordinate_range_failure_falls_back_once_and_ends() {
     // The valid neighbouring case (same brick at unit scale) meshes.
     let (topo, ids, _) = brick_setup([2.0, 2.0, 2.0]);
     mesh_with(&topo, ids.volume, &size_intent(1.0), &reg, &Sequential).expect("in-range brick meshes");
+}
+
+/// The test-local triangle scheme, for other test modules.
+pub(crate) fn tri_test() -> TriTest {
+    TriTest { broken_face: None, shuffle: 0 }
 }
