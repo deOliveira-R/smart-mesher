@@ -1,0 +1,36 @@
+n5 ref user 55.53 wall 103.47 will_run  ['GOALTIME ns 6267624632 calls 378 evals 290200 unconverged 0']
+n5 old:1e-10 user 38.85 wall 66.88 will_run  ['GOALTIME ns 65204730297 calls 378 evals 3557080 unconverged 0']
+n5 old:1e-6 user 4.39 wall 8.58 will_run  ['GOALTIME ns 6231049206 calls 378 evals 334040 unconverged 0']
+n5 old:1e-4 user 1.39 wall 2.53 will_run  ['GOALTIME ns 569907714 calls 378 evals 30040 unconverged 0']
+n5 new:1e-2 user 1.32 wall 1.58 will_run  ['GOALTIME ns 262444579 calls 378 evals 27320 unconverged 0']
+n5 new:1e-3 user 3.74 wall 9.68 will_run  ['GOALTIME ns 6918519556 calls 378 evals 267320 unconverged 0']
+n5 new:1e-4 user 3.32 wall 3.78 will_run  ['GOALTIME ns 2319896874 calls 378 evals 269880 unconverged 0']
+n5 new:1e-5 user 3.20 wall 3.29 will_run  ['GOALTIME ns 2259624961 calls 378 evals 272120 unconverged 0']
+n5 ref user 7.53 wall 17.51 will_run  ['GOALTIME ns 5629411218 calls 378 evals 290200 unconverged 0']
+n5: edges 378 solve-blocks 1
+method     capped unconv evals mean     max    maxerr #err>1e-3 | plan diff vs ref (edges,pairs) | vs old1e-10
+ref             0      0        768    5100  0.00e+00         0 | (0, 0) | (0, 0)
+old:1e-10       0      0       9410  163820  1.07e-09         0 | (0, 0) | (0, 0)
+old:1e-6        0      0        884    5100  2.97e-06         0 | (0, 0) | (0, 0)
+old:1e-4        0      0         79     300  2.98e-03        48 | (0, 0) | (0, 0)
+new:1e-2        0      0         72     140  2.98e-03        48 | (0, 0) | (0, 0)
+new:1e-3        0      0        707    5100  1.62e-04         0 | (0, 0) | (0, 0)
+new:1e-4        0      0        714    5100  1.52e-07         0 | (0, 0) | (0, 0)
+new:1e-5        0      0        720    5100  4.07e-10         0 | (0, 0) | (0, 0)
+min distance of a reference goal to a half-integer: 0.03478443853744295 ; distinct goals (1e-8): 15
+edges within 1e-4 of a half-integer: 0  within 1e-3: 0  within 1e-2: 0
+  new:1e-2: min over edges of (distance to half-integer / actual error) = 120
+  new:1e-3: min over edges of (distance to half-integer / actual error) = 1.24e+03
+  new:1e-4: min over edges of (distance to half-integer / actual error) = 2.16e+06
+  new:1e-5: min over edges of (distance to half-integer / actual error) = 9.85e+08
+goal range 4.090988182281868 91.98983115642912
+DENSE_EDGES TopoEdge#54,TopoEdge#75,TopoEdge#96,TopoEdge#222,TopoEdge#243,TopoEdge#264,TopoEdge#285,TopoEdge#306,TopoEdge#327,TopoEdge#348,TopoEdge#369,TopoEdge#390,TopoEdge#19,TopoEdge#20,TopoEdge#58,TopoEdge#59,TopoEdge#79,TopoEdge#80,TopoEdge#100,TopoEdge#101,TopoEdge#121,TopoEdge#122,TopoEdge#142,TopoEdge#143
+dense:4096 edges 24 max |dense - ref| 1.17e-04
+n5 edges whose count changes when the reference goals are shifted by eps (of 378 edges):
+  0.0001: all+ 0, all- 0, alternating 0
+  0.001: all+ 0, all- 0, alternating 0
+  0.003: all+ 0, all- 0, alternating 0
+  0.01: all+ 0, all- 0, alternating 0
+  0.03: all+ 0, all- 0, alternating 0
+  0.1: all+ 25, all- 72, alternating 49
+  0.3: all+ 146, all- 92, alternating 125
