@@ -262,10 +262,7 @@ fn pairwise_slab_over_hexagons_with_pins() {
 fn a_slab_edge_tangent_to_a_pin_circle_is_a_typed_tangent_contact() {
     for above in [false, true] {
         let e = tangent_slab(0.5, above).expect_err("tangent slab edge");
-        assert!(
-            matches!(e, BooleanError::TangentContact { detail, .. } if detail.contains("touches itself")),
-            "above={above}: {e:?}"
-        );
+        assert!(matches!(e, BooleanError::TangentContact { detail, .. } if detail.contains("touches itself")), "above={above}: {e:?}");
         let msg = e.to_string();
         assert!(msg.contains("tangent contact") && !msg.contains("internal error"), "{msg}");
         let op: sm_op_api::OpError = e.into();
