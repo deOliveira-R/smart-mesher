@@ -1,6 +1,6 @@
 //! No heap allocation in `smrt_flight_next` / `probe` / `check` once the flight exists
 //! (the per-segment calls of a transport loop). One test per file so no other thread perturbs
-//! the counter.
+//! the counter; the count is also scoped to the measuring thread.
 #![cfg(feature = "stubs")]
 
 mod common;
@@ -11,6 +11,35 @@ use sm_rt_capi::*;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use std::cell::Cell;
+
+thread_local! {
+    // Const-init, no destructor: reading it inside the allocator never allocates or recurses.
+    static COUNTING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Counts allocations of the current thread only while alive, so other threads of the test
+/// process (libtest's main thread, the runner) cannot perturb the measured region.
+struct CountingOn;
+
+impl CountingOn {
+    fn start() -> Self {
+        COUNTING.with(|c| c.set(true));
+        CountingOn
+    }
+}
+
+impl Drop for CountingOn {
+    fn drop(&mut self) {
+        COUNTING.with(|c| c.set(false));
+    }
+}
+
+fn counting() -> bool {
+    // `try_with`: a thread being torn down is simply not counted.
+    COUNTING.try_with(Cell::get).unwrap_or(false)
+}
+
 struct Counting;
 static ALLOCS: AtomicUsize = AtomicUsize::new(0);
 
@@ -18,7 +47,9 @@ static ALLOCS: AtomicUsize = AtomicUsize::new(0);
 // counter is added, so the `GlobalAlloc` contract holds exactly as `System` upholds it.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        ALLOCS.fetch_add(1, Ordering::SeqCst);
+        if counting() {
+            ALLOCS.fetch_add(1, Ordering::SeqCst);
+        }
         // SAFETY: `l` forwarded as given.
         unsafe { System.alloc(l) }
     }
@@ -27,12 +58,16 @@ unsafe impl GlobalAlloc for Counting {
         unsafe { System.dealloc(p, l) }
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
-        ALLOCS.fetch_add(1, Ordering::SeqCst);
+        if counting() {
+            ALLOCS.fetch_add(1, Ordering::SeqCst);
+        }
         // SAFETY: `p`/`l` came from `System`; `n` forwarded as given.
         unsafe { System.realloc(p, l, n) }
     }
     unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
-        ALLOCS.fetch_add(1, Ordering::SeqCst);
+        if counting() {
+            ALLOCS.fetch_add(1, Ordering::SeqCst);
+        }
         // SAFETY: `l` forwarded as given.
         unsafe { System.alloc_zeroed(l) }
     }
@@ -72,6 +107,7 @@ fn flight_calls_allocate_nothing_after_the_flight_exists() {
     let maj = vec![2.0f64; nn as usize];
     let block = [1u32, 3, 5];
     let all: Vec<*mut SmrtFlight> = [flights(t, SMRT_POLICY_SURFACE, 100), flights(t, SMRT_POLICY_DELTA, 100)].concat();
+    let on = CountingOn::start();
     let before = ALLOCS.load(Ordering::SeqCst);
     let mut segments = 0usize;
     for (k, &f) in all.iter().enumerate() {
@@ -94,6 +130,7 @@ fn flight_calls_allocate_nothing_after_the_flight_exists() {
         }
     }
     let used = ALLOCS.load(Ordering::SeqCst) - before;
+    drop(on);
     assert!(segments > 500, "{segments} segments");
     assert_eq!(used, 0, "{used} allocations in {segments} segments");
     for f in all {
