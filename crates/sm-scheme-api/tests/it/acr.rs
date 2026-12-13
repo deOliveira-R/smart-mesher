@@ -180,3 +180,17 @@ fn cancelling_during_a_job_returns_cancelled_instead_of_replanning() {
     // Without the cancel the same failure is recovered by a re-plan (first test above).
     assert_eq!(run(false, true), Err("cancelled".into()));
 }
+
+#[test]
+fn no_applicable_scheme_text_ignores_the_code() {
+    let t = Target::Volume(sm_core::EntityId::new(EntityKind::TopoVolume, 1).expect("id"));
+    let plain = Attempt::new(t, sm_scheme_api::SchemeName::new("tetmesh"), Phase::Generate, FailureKind::Rejected, "rejected: boom");
+    let coded = plain.clone().with_code("mesh.boom");
+    let err = |a: Attempt| SchemeError::NoApplicableScheme { target: t, tried: vec![a], imposed_by: Vec::new() };
+    let want = "no applicable scheme for Volume(TopoVolume#1); tried [Attempt { target: Volume(TopoVolume#1), scheme: SchemeName(\"tetmesh\"), phase: Generate, kind: Rejected, message: \"rejected: boom\" }]";
+    assert_eq!(err(plain.clone()).to_string(), want);
+    assert_eq!(err(coded.clone()).to_string(), want);
+    assert_eq!(format!("{coded:?}"), format!("{plain:?}"));
+    assert_eq!(format!("{coded:#?}"), format!("{plain:#?}"));
+    assert!(!format!("{coded:#?}").contains("code"));
+}

@@ -6,6 +6,7 @@ use crate::target::{Job, NodeKey, Target};
 use serde::{Deserialize, Serialize};
 use sm_core::EntityId;
 use std::borrow::Cow;
+use std::fmt;
 
 /// Why a scheme attempt failed or was passed over, and what the driver may do about it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -61,7 +62,7 @@ pub enum Phase {
 }
 
 /// One scheme candidate that was evaluated and did not win, or that failed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Attempt {
     /// The target.
@@ -78,6 +79,19 @@ pub struct Attempt {
     /// serialized form when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<Cow<'static, str>>,
+}
+
+/// Debug leaves out `code`, so the text of `NoApplicableScheme` (which prints `tried`) is unchanged.
+impl fmt::Debug for Attempt {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Attempt")
+            .field("target", &self.target)
+            .field("scheme", &self.scheme)
+            .field("phase", &self.phase)
+            .field("kind", &self.kind)
+            .field("message", &self.message)
+            .finish()
+    }
 }
 
 impl Attempt {
