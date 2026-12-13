@@ -374,6 +374,7 @@ fn is_ear(arena: &Arena, i: usize, by_x: &[(i64, usize)], is_reflex: &[bool], al
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sm_fmath::FMath;
 
     fn ring(pts: &[[f64; 2]], base: u32) -> Vec<RingPt> {
         pts.iter().enumerate().map(|(i, p)| (*p, base + i as u32)).collect()
@@ -441,14 +442,14 @@ mod tests {
             (0..n)
                 .map(|i| {
                     let a = core::f64::consts::TAU * i as f64 / n as f64;
-                    ([rad * a.cos(), rad * a.sin()], base + i as u32)
+                    ([rad * a.fm_cos(), rad * a.fm_sin()], base + i as u32)
                 })
                 .collect()
         };
         let rings = vec![circ(3.0, 0), circ(1.0, 100)];
         let t = triangulate(&rings).unwrap();
         let pos = coords(&rings);
-        let poly = |rad: f64| 0.5 * n as f64 * rad * rad * (core::f64::consts::TAU / n as f64).sin();
+        let poly = |rad: f64| 0.5 * n as f64 * rad * rad * (core::f64::consts::TAU / n as f64).fm_sin();
         assert!((area(&t, &pos) - (poly(3.0) - poly(1.0))).abs() < 1e-9, "{}", area(&t, &pos));
         assert!(all_ccw(&t, &pos));
         let used: std::collections::BTreeSet<u32> = t.iter().flatten().copied().collect();
@@ -479,7 +480,7 @@ mod tests {
         (0..n)
             .map(|i| {
                 let a = core::f64::consts::TAU * (i as f64 + 0.5 * jit[i]) / n as f64;
-                ([rad[i] * a.cos(), rad[i] * a.sin()], base + i as u32)
+                ([rad[i] * a.fm_cos(), rad[i] * a.fm_sin()], base + i as u32)
             })
             .collect()
     }
@@ -510,7 +511,7 @@ mod tests {
             // A regular polygon of radius 0.5 (clockwise) around the origin lies inside the star.
             let hole: Vec<RingPt> = (0..m).map(|i| {
                 let a = -core::f64::consts::TAU * i as f64 / m as f64;
-                ([0.5 * a.cos(), 0.5 * a.sin()], 1000 + i as u32)
+                ([0.5 * a.fm_cos(), 0.5 * a.fm_sin()], 1000 + i as u32)
             }).collect();
             let rings = vec![outer.clone(), hole.clone()];
             let t = triangulate(&rings).unwrap();
@@ -532,7 +533,7 @@ mod tests {
         let hole: Vec<RingPt> = (0..n)
             .map(|i| {
                 let a = -core::f64::consts::TAU * i as f64 / n as f64;
-                ([5.0 + 2.0 * a.cos(), 5.0 + 2.0 * a.sin()], 100 + i as u32)
+                ([5.0 + 2.0 * a.fm_cos(), 5.0 + 2.0 * a.fm_sin()], 100 + i as u32)
             })
             .collect();
         let rings = vec![ring(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], 0), hole.clone()];
