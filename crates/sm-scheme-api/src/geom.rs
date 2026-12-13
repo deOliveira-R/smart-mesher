@@ -93,6 +93,23 @@ struct Node {
     mb: f64,
     s: f64,
     depth: usize,
+    /// Its two halves, when the parent has computed them.
+    h: Option<Halves>,
+}
+
+/// The midpoint value, the estimates and the node values of the two halves of a panel.
+#[derive(Clone, Copy, Default)]
+struct Halves {
+    fm: f64,
+    s: [f64; 2],
+    y: [[f64; 5]; 2],
+}
+
+impl Halves {
+    fn with(mut self, l: (f64, [f64; 5]), r: (f64, [f64; 5])) -> Self {
+        (self.s, self.y) = ([l.0, r.0], [l.1, r.1]);
+        self
+    }
 }
 
 /// A panel after assessment: the error estimate of its halves, whether it can be split, and the
@@ -106,12 +123,9 @@ struct Leaf {
     kids: [Node; 2],
 }
 
-/// Where the 0.382 split of a panel falls (the golden section: no rational ratio with the
-/// midpoint split, so the two cannot agree at the same positions of a kink).
 /// Factor on the disagreement of the checks (measured: with it the true error stays under half
 /// the tolerance on every seeded random kink tried).
 const SAFETY: f64 = 2.0;
-const UNEVEN: f64 = 0.381_966_011_250_105_1;
 
 /// How far the interpolant through the five Gauss nodes of a panel (values `y`) misses the
 /// integrand at the panel's two ends (values `fa`, `fb`): the miss at each end.
@@ -147,13 +161,12 @@ fn persistent(child: f64, parent: f64) -> f64 {
 pub struct SizeGoal {
     /// `integral ds / h` along the edge: the number of elements of size `h` that fit.
     pub goal: f64,
-    /// Estimated absolute error of `goal`, in intervals: the sum over the final panels of
-    /// twice the disagreement of four estimates of the panel (against its halves,
-    /// against an uneven split, the halves against their halves) plus a bound on a kink or
-    /// jump hidden at a panel end. An estimate, not a proof, and not an upper bound by
-    /// construction: sampling cannot see a feature narrower than its nodes. Where a kink is
-    /// resolved it is an upper estimate in practice: over `2e5` seeded random kinks per
-    /// tolerance the true error never exceeded `0.46` of the tolerance asked (`tests/it/goal.rs`).
+    /// Estimated absolute error of `goal`, in intervals: the sum over the final panels of twice
+    /// the disagreement of estimates of the panel (against its halves; the halves against their
+    /// halves) plus a bound on a kink or jump hidden at a panel end. An estimate, not a proof:
+    /// sampling cannot see a feature narrower than its nodes. On kinks the sampling resolves it
+    /// is an upper estimate in practice: on 1e5 seeded random kinks per tolerance (1e-2, 1e-4,
+    /// 1e-6) the true error never exceeded 0.45 of the tolerance asked.
     pub error: f64,
     /// The absolute tolerance used: the one asked for, raised to `1e-12` of the goal if larger
     /// (below that, rounding hides the error).
@@ -195,7 +208,7 @@ pub fn edge_size_goal(t: &dyn TopologyView, e: EntityId, f: &dyn crate::sizing::
 /// [`edge_size_goal`] with an explicit absolute tolerance `tol` (intervals) and a report.
 ///
 /// Composite 5-point Gauss-Legendre over the curve parameter with local refinement, in sweeps:
-/// each panel is assessed (its halves, four independent checks of them, see the code), the
+/// each panel is assessed (its halves and quarters, three independent checks, see the code), the
 /// assessed errors are summed, and while the sum exceeds `tol` every panel whose error exceeds
 /// `tol / (number of panels)` is bisected (one must be). The curve's
 /// [`breakpoints`](sm_geom_api::ParametricCurve::breakpoints) are panel boundaries. Size fields
@@ -203,13 +216,16 @@ pub fn edge_size_goal(t: &dyn TopologyView, e: EntityId, f: &dyn crate::sizing::
 /// edge. Panels are visited left to right and summed in that order, so the result does not
 /// depend on threads. `tol` is raised to `1e-12` of the goal when that is larger.
 ///
-/// What is guaranteed and what is not: the error is an estimate by sampling, so it cannot be
-/// guaranteed for a feature narrower than the sampling (the initial panels, 4 per smooth piece of
-/// the curve, then refinement where the samples show variation). The estimator is built so that
-/// a resolved kink cannot slip through by coincidence (the classic "panel against its halves"
-/// agrees at one position of a kink while both are wrong; the other checks do not agree there),
-/// and this is tested against closed forms on seeded random kinks. Reaching the depth or
-/// evaluation cap is reported by [`SizeGoal::capped`].
+/// What is guaranteed and what is not. A kink the sampling resolves cannot slip through: the
+/// classic "panel against its halves" alone agrees by coincidence at one position of a kink
+/// while both are wrong (3.6% of random kinks at 1e-4, up to 91 times the bound), so the halves
+/// are also checked against their own halves, and a kink hidden within the first node gap of a
+/// panel end is bounded by the mismatch there; this is tested against closed forms on seeded
+/// random kinks at 1e-2, 1e-4 and 1e-6. What is not guaranteed: a feature narrower than the
+/// sampling (4 initial panels of 5 nodes per smooth piece of the curve) can be missed with no
+/// sign in the report. Measured (`docs/design/w6/goal-integration.md`, 7): a cone-shaped
+/// feature of half-width 1/100 of a piece or more is never missed; at 1/200 about 19% of
+/// placements are. Reaching the depth or evaluation cap is reported by [`SizeGoal::capped`].
 pub fn edge_size_goal_within(t: &dyn TopologyView, e: EntityId, f: &dyn crate::sizing::SizeField, tol: f64) -> Result<SizeGoal> {
     const X: [f64; 5] = [0.0, -0.538_469_310_105_683_1, 0.538_469_310_105_683_1, -0.906_179_845_938_664, 0.906_179_845_938_664];
     const W: [f64; 5] =
@@ -260,7 +276,7 @@ pub fn edge_size_goal_within(t: &dyn TopologyView, e: EntityId, f: &dyn crate::s
             let (s, y) = panel(a, b)?;
             rough += s.abs();
             let (ma, mb) = edge_mismatch(&y, fa, fb);
-            seeds.push(Node { a, b, fa, fb, ma, mb, s, depth: 0 });
+            seeds.push(Node { a, b, fa, fb, ma, mb, s, depth: 0, h: None });
             fa = fb;
         }
     }
@@ -269,37 +285,61 @@ pub fn edge_size_goal_within(t: &dyn TopologyView, e: EntityId, f: &dyn crate::s
     // halves as nodes for a further split.
     let assess = |n: Node| -> Result<Leaf> {
         let (w, m) = (n.b - n.a, 0.5 * (n.a + n.b));
-        let fm = at(m)?;
-        let ((sl, yl), (sr, yr)) = (panel(n.a, m)?, panel(m, n.b)?);
-        // Three independent checks of the halves; each can be fooled alone.
+        // The halves are the parent's quarters when it has been assessed, else computed here.
+        let h = match n.h {
+            Some(h) => h,
+            None => Halves { fm: at(m)?, s: [0.0; 2], y: [[0.0; 5]; 2] }.with(panel(n.a, m)?, panel(m, n.b)?),
+        };
+        let (fm, [sl, sr], [yl, yr]) = (h.fm, h.s, h.y);
+        // Checks of the halves (the value that would be taken); each can be fooled alone, the
+        // set is the contract (the test `random_*` fails without any one of 2 and 3).
         //  1. The panel against its halves (the classic one). At a kink the quadrature error
         //     of a panel falls as its width squared, so this agrees by coincidence for one
         //     position of the kink.
-        //  2. The panel against an uneven split. Its coincidence is at another position.
+        //  2. Each half against its own halves (the quarters), which have the kink at another
+        //     relative position, so the coincidence is not repeated.
         //  3. A kink or jump within the first node gap of a panel end (0.047 of its width) is
         //     invisible to both: the error, about jump * distance^2 / 2, does not change as the
         //     panel is halved. It shows as a mismatch at the end between the interpolant through
         //     the nodes and the integrand there (the jump times the distance) that does not
         //     shrink with the width, so the hidden error is at most that mismatch * 0.047 w / 2.
-        let t = n.a + UNEVEN * w;
-        let (ta, tb) = (panel(n.a, t)?.0, panel(t, n.b)?.0);
         let d1 = (sl + sr - n.s).abs();
-        let d2 = (ta + tb - n.s).abs();
-        // 4. Each half against its own halves (one level deeper).
         let (q1, q3) = (0.5 * (n.a + m), 0.5 * (m + n.b));
-        let (sll, slr, srl, srr) = (panel(n.a, q1)?.0, panel(q1, m)?.0, panel(m, q3)?.0, panel(q3, n.b)?.0);
-        let d3 = (sl - sll - slr).abs() + (sr - srl - srr).abs();
+        let (fq1, fq3) = (at(q1)?, at(q3)?);
+        let ((sll, yll), (slr, ylr)) = (panel(n.a, q1)?, panel(q1, m)?);
+        let ((srl, yrl), (srr, yrr)) = (panel(m, q3)?, panel(q3, n.b)?);
+        let d2 = (sl - sll - slr).abs() + (sr - srl - srr).abs();
         let ((mal, mbl), (mar, mbr)) = (edge_mismatch(&yl, n.fa, fm), edge_mismatch(&yr, fm, n.fb));
         let hidden = 0.025 * (0.5 * w) * (persistent(mal, n.ma) + persistent(mbr, n.mb));
-        let splittable = n.depth < MAX_DEPTH && m > n.a && m < n.b && t > n.a && t < n.b;
+        let splittable = n.depth < MAX_DEPTH && q1 > n.a && q1 < m && m < q3 && q3 < n.b;
         let d = n.depth + 1;
         Ok(Leaf {
-            err: SAFETY * (d1 + d2 + d3) + hidden,
+            err: SAFETY * (d1 + d2) + hidden,
             value: (sll + slr) + (srl + srr),
             splittable,
             kids: [
-                Node { a: n.a, b: m, fa: n.fa, fb: fm, ma: mal, mb: mbl, s: sl, depth: d },
-                Node { a: m, b: n.b, fa: fm, fb: n.fb, ma: mar, mb: mbr, s: sr, depth: d },
+                Node {
+                    a: n.a,
+                    b: m,
+                    fa: n.fa,
+                    fb: fm,
+                    ma: mal,
+                    mb: mbl,
+                    s: sl,
+                    depth: d,
+                    h: Some(Halves { fm: fq1, s: [sll, slr], y: [yll, ylr] }),
+                },
+                Node {
+                    a: m,
+                    b: n.b,
+                    fa: fm,
+                    fb: n.fb,
+                    ma: mar,
+                    mb: mbr,
+                    s: sr,
+                    depth: d,
+                    h: Some(Halves { fm: fq3, s: [srl, srr], y: [yrl, yrr] }),
+                },
             ],
         })
     };
@@ -312,11 +352,15 @@ pub fn edge_size_goal_within(t: &dyn TopologyView, e: EntityId, f: &dyn crate::s
         leaves.push(assess(n)?);
     }
     let mut next: Vec<Leaf> = Vec::with_capacity(4 * seeds.len());
-    let (mut err, mut capped);
+    let (mut err, capped);
     loop {
         err = 0.0;
         for l in &leaves {
             err += l.err;
+        }
+        if err <= tol {
+            capped = false;
+            break;
         }
         let bar = tol / leaves.len() as f64;
         let mut split = false;
@@ -330,9 +374,9 @@ pub fn edge_size_goal_within(t: &dyn TopologyView, e: EntityId, f: &dyn crate::s
                 next.push(*l);
             }
         }
-        // Done when within tolerance, or when no panel above the bar can be split any more.
-        capped = err > tol && !split;
-        if err <= tol || !split {
+        // Done when no panel above the bar can be split any more (the caps).
+        if !split {
+            capped = true;
             break;
         }
         core::mem::swap(&mut leaves, &mut next);

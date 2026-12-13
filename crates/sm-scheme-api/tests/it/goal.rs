@@ -44,9 +44,9 @@ fn constant_field_is_exact_and_cheap() {
     let f = Counted::new(|_| 0.125);
     let g = geom::edge_size_goal(&topo, ids.edges[0], &f).unwrap();
     assert!((g - 20.0).abs() < 1e-12, "{g}");
-    // 4 initial panels with their 5 end values: 4 * 5 + 5 evaluations; each is then assessed: its
-    // midpoint, its halves, the uneven split and the quarters: 4 * (1 + 10 + 10 + 20) evaluations.
-    assert_eq!(f.count(), 189);
+    // 4 initial panels with their 5 end values: 4 * 5 + 5 evaluations; each is then assessed once:
+    // its midpoint and halves (1 + 10), the two quarter midpoints and the quarters (2 + 20).
+    assert_eq!(f.count(), 157);
 }
 
 #[test]
@@ -160,6 +160,9 @@ fn goals_are_bit_identical_across_runs_and_threads() {
     assert_eq!(once, threaded);
 }
 
+const N_KINKS: usize = 10000;
+const N_CONES: usize = 3000;
+
 /// Seeded generator (LCG): the cases are the same on every run.
 struct Lcg(u64);
 impl Lcg {
@@ -175,10 +178,11 @@ fn random_kinks_meet_the_bound_at_every_tolerance() {
     // of a panel against its halves, 3.6% of these cases at 1e-4 reported convergence with an
     // error up to 91 times the bound (the comparison agreed by coincidence at the kink).
     let (topo, ids, _) = brick_setup([1.0, 1.0, 1.0]);
-    for (tol, seed) in [(1e-3, 1u64), (GOAL_TOLERANCE, 12345), (1e-6, 7)] {
+    let mut all_bad = 0;
+    for (tol, seed) in [(1e-2, 1u64), (GOAL_TOLERANCE, 12345), (1e-6, 7)] {
         let mut rng = Lcg(seed);
         let (mut worst, mut bad) = (0.0f64, 0);
-        for _ in 0..10000 {
+        for _ in 0..N_KINKS {
             let c = rng.next();
             let a = 10f64.powf(-4.0 * rng.next() - 0.5);
             let b = 10f64.powf(2.0 * rng.next() - 1.0);
@@ -193,8 +197,9 @@ fn random_kinks_meet_the_bound_at_every_tolerance() {
             }
         }
         eprintln!("tol {tol}: worst error {worst:.3} of the bound");
-        assert_eq!(bad, 0, "tol {tol}: {bad} of 10000 cases outside the bound");
+        all_bad += bad;
     }
+    assert_eq!(all_bad, 0, "cases outside the bound");
 }
 
 #[test]
@@ -202,16 +207,17 @@ fn random_capped_kinks_meet_the_bound_at_every_tolerance() {
     // h = min(H, a + b |x - c|) on an edge of length L in [1, 100]: a kink at c, and two more where
     // the cap H meets the cone (at distance r from c). The closed form is the reference.
     let mut rng = Lcg(99);
-    for tol in [1e-3, GOAL_TOLERANCE, 1e-6] {
+    let mut all_bad = 0;
+    for tol in [1e-2, GOAL_TOLERANCE, 1e-6] {
         let (mut worst, mut bad) = (0.0f64, 0);
-        for _ in 0..3000 {
+        for _ in 0..N_CONES {
             let l = 10f64.powf(2.0 * rng.next());
             let c = l * rng.next();
             let a = 10f64.powf(-4.0 * rng.next() - 0.5);
             let b = 10f64.powf(2.0 * rng.next() - 1.0);
-            // The cone is at least L/20 wide on each side: narrower than the initial sampling can
-            // be missed by any sampling method (documented, not tested here).
-            let r = l * (0.05 + 0.45 * rng.next());
+            // The cone is at least L/100 wide on each side. Narrower ones are missed by the sampling
+            // (half-width L/200: 19% of placements, see docs/design/w6/goal-integration.md, 7).
+            let r = l * (0.01 + 0.49 * rng.next());
             let big_h = a + b * r;
             let (lo, hi) = ((c - r).max(0.0), (c + r).min(l));
             let want = (((a + b * (c - lo)) / a).ln() + ((a + b * (hi - c)) / a).ln()) / b + (l - (hi - lo)) / big_h;
@@ -226,8 +232,9 @@ fn random_capped_kinks_meet_the_bound_at_every_tolerance() {
             }
         }
         eprintln!("capped cones, tol {tol}: worst error {worst:.3} of the bound");
-        assert_eq!(bad, 0, "tol {tol}: {bad} of 3000 cases outside the bound");
+        all_bad += bad;
     }
+    assert_eq!(all_bad, 0, "cases outside the bound");
 }
 
 #[test]
@@ -240,7 +247,7 @@ fn short_feature_on_a_long_edge_meets_the_bound() {
             let r = 1.0 - a;
             let (lo, hi) = ((c - r).max(0.0), (c + r).min(l));
             let want = ((a + (c - lo)) / a).ln() + ((a + (hi - c)) / a).ln() + (l - (hi - lo));
-            for tol in [1e-3, GOAL_TOLERANCE, 1e-6] {
+            for tol in [1e-2, GOAL_TOLERANCE, 1e-6] {
                 let f = Counted::new(move |p: Point3| (a + (p.x - c).abs()).min(1.0));
                 let g = geom::edge_size_goal_within(&topo, ids.edges[0], &f, tol).unwrap();
                 assert!((g.goal - want).abs() <= tol && g.is_converged(), "c {c} a {a} tol {tol}: {} vs {want}, {g:?}", g.goal);
