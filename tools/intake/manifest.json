@@ -131,7 +131,7 @@
     },
     "note": ""
    },
-   "membership": "sm-csgbrep tests/oracle.rs the_beavrs_assembly_imports_with_the_analytic_fuel_and_agrees_with_openmc (fixture ref_beavrs_assembly)",
+   "membership": "sm-csgbrep tests/it/oracle.rs the_full_beavrs_assembly_is_refused_with_csg_merge (fixture ref_beavrs_assembly)",
    "basis": "W6-0b part 2: the merge-status check after import refuses the overlapping faces Face#36 (cell 1253[0,0,0]/80/28) and Face#2071 (cell 1253[1,0,0]/80/28); before, the lattice interface was imported with open faces. An importer limit (lattice elements not imprinted on each other), not a deck defect; awaits the user ruling (F4 item 3)"
   },
   {
@@ -794,7 +794,7 @@
    "partition_box": true,
    "slow": true,
    "budget_s": 900,
-   "membership": "sm-csgbrep tests/oracle.rs the_beavrs_assembly_imports_with_the_analytic_fuel_and_agrees_with_openmc",
+   "membership": "sm-csgbrep tests/it/oracle.rs the_full_beavrs_assembly_is_refused_with_csg_merge",
    "basis": "W6-0b part 2: the merge-status check after import refuses the overlapping faces Face#36 (cell 1253[0,0,0]/80/28) and Face#2071 (cell 1253[1,0,0]/80/28); before, the lattice interface was imported with open faces. An importer limit (lattice elements not imprinted on each other), not a deck defect; awaits the user ruling (F4 item 3)"
   },
   {
