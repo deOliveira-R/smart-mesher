@@ -1,8 +1,10 @@
 # sm-cadio error and diagnostic codes (`step.*`)
 
 Every code below is stable. A test (`tests/errors_catalogue.rs`) greps the sources for each
-quoted `"step.<code>"` and fails when one is missing here. Errors fail the op as
-`OpError::Invalid("step.<code>: <message>")`; notes are diagnostics of a successful import.
+quoted `"step.<code>"` and fails when one is missing here. An error fails the op as
+`OpError::Refused` with the legacy kind in `code()` (`invalid-params`) and the machine code in
+`refusal()`; its text reads `invalid op parameters: step.<code>: <message>` as before. Notes are
+diagnostics of a successful import.
 
 ## Errors
 

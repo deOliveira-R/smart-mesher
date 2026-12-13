@@ -145,6 +145,8 @@ impl From<SessionError> for RpcError {
                 Value::Object(m) => {
                     m.insert("refusal".to_owned(), Value::String(code));
                 }
+                // Every `with_data` site passes an object; a scalar or array `data` would drop the
+                // code here, so keep new sites to objects.
                 _ => {}
             }
         }

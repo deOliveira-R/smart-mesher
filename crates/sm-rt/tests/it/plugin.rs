@@ -185,6 +185,7 @@ fn r2_rt_check_reports_an_invalid_boundary_as_a_located_issue() {
     let issues = bad["issues"].as_array().unwrap();
     assert_eq!(issues.len(), 1);
     assert_eq!(issues[0]["code"], "boundary.bad_albedo");
+    assert_eq!(issues[0]["message"], "albedo must be in [0, 1]", "the code is split off the message");
     assert!(bad["error"].is_string());
     // The tracker-building queries refuse the same input with a typed error.
     assert!(s.engine().run_query(s.state(), "rt.info", &args(2.0), &q.control()).is_err());

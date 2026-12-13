@@ -4,7 +4,9 @@
 #
 #   tools/bless.sh --list                     the pin kinds and what each one does
 #   tools/bless.sh [--no-linux] KIND...       recompute KIND and rewrite it in place
-#   tools/bless.sh --check [--no-linux] KIND  recompute and diff, write nothing; exit 1 on a difference
+#   tools/bless.sh --check [--strict] [--no-linux] KIND
+#                                             recompute and diff, write nothing; exit 1 on a difference;
+#                                             --strict also exits 3 when a row was NOT CHECKED
 #
 # KIND: expected   tools/platform/expected.txt (identity hashes; Linux container compare)
 #       census     docs/design/w6/census-base.txt (tools/census/census.sh)
@@ -16,7 +18,8 @@
 #       all        every kind above
 # --no-linux skips the Linux rows: without it `expected` also runs tools/platform/run_container.sh
 # and compares its rows with expected.txt (Linux differences are reported, never re-blessed: C12).
-# Without Docker the Linux rows are reported as "NOT CHECKED", never as passing.
+# Without Docker the Linux rows are reported as "NOT CHECKED", never as passing (with --check --strict
+# they fail the run). A failing recompute step prints the tail of its log in either mode.
 #
 # After `expected` or `census` moved a hash, the same old value is replaced by the new one in the
 # test sources under crates/*/tests that mirror it (exact whole-token matches only; the files are
@@ -29,13 +32,15 @@ root="$PWD"
 py=(python3 -I "$root/tools/census/bless.py")
 mode=write
 linux=1
+strict=0
 kinds=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --list) mode=list ;;
     --check) mode=check ;;
+    --strict) strict=1 ;;
     --no-linux) linux=0 ;;
-    -h | --help) sed -n '2,25p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,28p' "$0"; exit 0 ;;
     expected | census | golden | rtbench | flat | viewdist) kinds+=("$1") ;;
     all) kinds+=(expected census golden rtbench flat viewdist) ;;
     *) echo "bless.sh: unknown argument $1 (try --help)" >&2; exit 2 ;;
@@ -101,6 +106,7 @@ if [ "$mode" = list ]; then
   exit 0
 fi
 [ ${#kinds[@]} -gt 0 ] || { echo "bless.sh: no KIND given (try --list)" >&2; exit 2; }
+[ "$strict" = 0 ] || [ "$mode" = check ] || { echo "bless.sh: --strict needs --check" >&2; exit 2; }
 
 tmp="${BLESS_TMP:-$(mktemp -d "${TMPDIR:-/tmp}/bless.XXXXXX")}"
 mkdir -p "$tmp"
@@ -126,6 +132,14 @@ apply() {
   cp "$new" "$cur"
   echo "  rewritten: ${cur#"$root"/}"
   return 1
+}
+
+# step LOG CMD...: append CMD's output to LOG; on failure print the tail of LOG and fail (the
+# scratch directory, and with it LOG, is removed on exit). Env settings go through `env VAR=1 cmd`.
+step() {
+  local log="$1"
+  shift
+  "$@" >> "$log" 2>&1 || { tail -30 "$log" >&2; echo "bless.sh: failed: $*" >&2; return 1; }
 }
 
 # follow FIELDS OLD NEW: mirrored literals in test sources.
@@ -193,15 +207,17 @@ bless_golden() {
     echo "  every golden test passes"
     return 0
   fi
-  SMCSG_BLESS=1 cargo test --locked -p sm-csgio --test it json_output_of_the_overlap_deck_matches_the_golden > "$tmp/golden.log" 2>&1
-  SM_DIAG_BLESS=1 cargo test --locked -p sm-diag >> "$tmp/golden.log" 2>&1
-  UPDATE_GOLDEN=1 cargo test --locked -p sm-lang --test it golden_files >> "$tmp/golden.log" 2>&1
-  UPDATE_GOLDEN=1 cargo test --locked -p sm-mesh-api --test it >> "$tmp/golden.log" 2>&1
-  UPDATE_GOLDEN=1 cargo test --locked -p sm-testkit --test it validate_is_golden >> "$tmp/golden.log" 2>&1
-  SM_PROTOCOL_BLESS=1 cargo test --locked -p sm-protocol --test it >> "$tmp/golden.log" 2>&1
-  SM_MCP_BLESS=1 cargo test --locked -p sm-mcp --test it >> "$tmp/golden.log" 2>&1
-  SM_MCP_BLESS=1 cargo test --locked -p sm-mcp --features respell --test it >> "$tmp/golden.log" 2>&1
-  SM_BLESS=1 cargo test --locked -p sm-view --test it fixtures:: >> "$tmp/golden.log" 2>&1
+  local log="$tmp/golden.log"
+  : > "$log"
+  step "$log" env SMCSG_BLESS=1 cargo test --locked -p sm-csgio --test it json_output_of_the_overlap_deck_matches_the_golden
+  step "$log" env SM_DIAG_BLESS=1 cargo test --locked -p sm-diag
+  step "$log" env UPDATE_GOLDEN=1 cargo test --locked -p sm-lang --test it golden_files
+  step "$log" env UPDATE_GOLDEN=1 cargo test --locked -p sm-mesh-api --test it
+  step "$log" env UPDATE_GOLDEN=1 cargo test --locked -p sm-testkit --test it validate_is_golden
+  step "$log" env SM_PROTOCOL_BLESS=1 cargo test --locked -p sm-protocol --test it
+  step "$log" env SM_MCP_BLESS=1 cargo test --locked -p sm-mcp --test it
+  step "$log" env SM_MCP_BLESS=1 cargo test --locked -p sm-mcp --features respell --test it
+  step "$log" env SM_BLESS=1 cargo test --locked -p sm-view --test it fixtures::
   after="$(git status --porcelain -- crates | LC_ALL=C sort)"
   if [ "$before" = "$after" ]; then
     echo "  unchanged: no golden file moved"
@@ -264,5 +280,9 @@ if [ "$rc" != 0 ]; then
     echo "bless.sh: pins were rewritten; review git diff (every moved pin needs its ruling)" >&2
   fi
   [ "$mode" = check ] && exit 1
+fi
+if [ "$strict" = 1 ] && [ ${#notchecked[@]} -gt 0 ]; then
+  echo "bless.sh --check --strict: ${#notchecked[@]} row group(s) NOT CHECKED" >&2
+  [ "$hard" = 0 ] && exit 3
 fi
 exit "$hard"

@@ -89,8 +89,21 @@ sm-boolean task. A second, different text `"join_edges: pcurve ranges are not ad
    `RegistryError::refusal()` was added, because `Query` wraps a `Box<OpError>`.
 3. Study counts for the planner literals were right (4 literals + `att`), the `error.rs` literals were
    not literals.
+4. `OpError::refusal()` has no arm for `OpError::Registry(RegistryError::Query { source })`; it
+   answers only for `OpError::Refused`. Left out on purpose (combine review): the front ends read the
+   code through `EngineError`/`ApplyError`/`RegistryError::refusal()`, which already pass `Query`
+   through, and an extra arm here would widen what reaches `data.refusal` for a nested query error,
+   which no task tested. Revisit with part 2 if a coded query error nested in an op shows up.
+5. The two cancel setters differ: `Driver::with_cancel(ApplyCtxScope<'r>)` (the study's form) and
+   `GenCtx::with_cancel(Option<ApplyCtxScope<'a>>)`. The `GenCtx` form takes an `Option` because the
+   driver forwards its own `Option` handle into both `GenCtx` literals unchanged. Kept as is.
 
 ## Match sites that will silently skip a `Refused` (checklist for the combine)
+
+Status at the combine (W6-0b part 1, final grep below): the two library rows are done.
+`sm-rt/src/plugin.rs` now reads `e.refusal()` and falls back to `detail()` (lines 292-300);
+`sm-mesher/src/auto.rs` re-wraps a `Refused` of kind `Failed` in `with_hint` (line 473-474). The
+line numbers in the tables below are those of the ACR base.
 
 Found with grep for `OpError::(Failed|Invalid|Unsupported)` in pattern position (`matches!`,
 let-else, `if let`, match arms, `source:` patterns). A site compiles unchanged and just does not
@@ -131,3 +144,47 @@ exhaustive matches already carry a wildcard; the workspace compiled with no edit
 Other readers of refusal text not tied to an `OpError` pattern: `crates/sm-cli/tests/milestone_w5_intake.rs`
 (`parse_error`, reads text, Display unchanged so it still passes) and `tools/intake/manifest.json`
 (unchanged).
+
+## Final silent-match grep (combine, W6-0b part 1)
+
+Run on the combined tree over the whole workspace:
+`OpError::(Failed|Invalid|Unsupported)` in pattern position (`matches!`, `if let`, let-else, match
+arms, `source:` patterns), variant imports (`use .*OpError::`; none), `.detail()` callers, and
+`contains`/`starts_with`/`split_once(": ")`/`to_string() ==` on error text in `crates/*/src`.
+Rule: Display and `code()` did not move, so a reader of `to_string()` or `code()` is safe by
+construction. A site is at risk only if it destructures a legacy variant, or reads `detail()`, of an
+error whose emitter switched in this sub-wave (sm-csgbrep `csg.*`, sm-rt `bridge_error` and
+`boundary_spec`, sm-cadio `step.*`, sm-modify `htet.inverted_tet`, sm-mesher
+`mesh.non_manifold_surface`).
+
+Library code (`crates/*/src`, outside `#[cfg(test)]`):
+
+| Site | What it reads | Verdict |
+|---|---|---|
+| `crates/sm-rt/src/plugin.rs:292-300` | `e.code() == "invalid-params"`, then `refusal()`, else `detail()` split | switched; coded and legacy both handled |
+| `crates/sm-mesher/src/auto.rs:473-474` (`with_hint`) | `OpError::Failed(m)` and `Refused` of kind `Failed` | switched; code and kind kept, text unchanged |
+| `crates/sm-mesher/src/mesh_ops.rs:162-175` (`non_manifold_reason`) | `GenerateFailure.code` / `Attempt.code` | switched; no text match left |
+| `crates/sm-boolean/src/regularize.rs:266` | `TopoError::NotCoincident(m) if *m == RANGES_NOT_ADJACENT` | switched to the constant (topo error, not `OpError`) |
+| `crates/sm-csgbrep/src/partition.rs:216` | `BooleanError::Unsupported(m)` equals `PINCHED_RESULT` or starts with `the cut curves branch` | not an `OpError`; sm-boolean emits no coded refusal; open (part 2 may type it) |
+| `crates/sm-boolean/src/boolean.rs:237` | `BooleanError::Invalid(m)` starts with `NO_TOUCH` | not an `OpError`, internal constant; open (part 2 may type it) |
+| `crates/sm-rt/src/overlaps_query.rs:90`, `sm-diag/src/error.rs:21-22`, `sm-boolean/src/error.rs:112-115` | `From` conversions building legacy variants from uncoded text | constructors, not matches; unaffected |
+| `crates/sm-cadio/src/op.rs:127`, `crates/sm-cadio/src/repair.rs:208`, `crates/sm-protocol/src/result.rs:152`, `crates/sm-server/src/mesh_export.rs:47`, `crates/sm-lang/src/interp.rs:1615` | note or diagnostic text/codes, not errors | not an error path; unaffected |
+| `crates/sm-testkit/src/check.rs:93` | `x.to_string() == y.to_string()` | Display unchanged; safe |
+| `crates/sm-lang` (`host.rs`, `record.rs`, `interp.rs`), `crates/sm-server` (`error.rs`, `host.rs`, `server.rs`) | `code()`, `to_string()`, new `refusal()` | safe; front ends now carry the code (FRONT) |
+
+Tests that destructure a legacy variant (a switched emitter would make them fail, never skip):
+
+| Site | Error under test | Verdict |
+|---|---|---|
+| `crates/sm-mesher/src/mesh_ops.rs:763,771,775`, `mesh_ops/non_manifold_tests.rs:189` | uncoded failures (no `mesh.non_manifold_surface` code) | correct: they pin that the uncoded path stays `Failed` |
+| `crates/sm-cadio/tests/it/op_level.rs:45` | accepts `Invalid(m)` and `Refused` of kind `Invalid` | switched (EMIT-STEP) |
+| `crates/sm-mesher/tests/it/voltet.rs:439` | `mesh.preserve_volume` (uncoded) | unaffected |
+| `crates/sm-boolean/tests/it/{tangent.rs:70,87; ops.rs:188,194; contact.rs:69,106; vtopo_guard.rs:147}` | sm-boolean errors (uncoded) | unaffected |
+| `crates/sm-poly/src/ops.rs:161-163`, `crates/sm-poly/tests/it/{star_cyl.rs:118; ops.rs:177}` | sm-poly errors (uncoded) | unaffected |
+| `crates/sm-model/tests/it/transforms.rs:46`, `crates/sm-layer-api/tests/it/sketches.rs:181` | model and layer errors (uncoded) | unaffected |
+| `crates/sm-op-api/tests/it/{roles.rs:89; polish.rs:126; api.rs:581}` | legacy variants by design | stay |
+| `crates/sm-modify/src/convert.rs:277` | `detail()` of `htet.inverted_tet` | switched; pins the message without the code |
+
+No library site silently skips a `Refused` after this sub-wave. Open for part 2: the two
+`BooleanError` text matches above, and any emitter that is still uncoded (sm-boolean, sm-poly,
+sm-model, sm-diag, sm-fem, `mesh.run`/`mesh.preserve_volume`/`mesh.smooth`).

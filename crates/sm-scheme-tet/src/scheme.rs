@@ -788,15 +788,18 @@ mod tests {
         assert!(g.reason.contains("refine intervals on the curves of TopoFace#12"), "{}", g.reason);
         assert_eq!(g.nodes, tri_keys[1].to_vec());
         assert_eq!(g.kind, sm_scheme_api::FailureKind::Internal);
+        assert_eq!(g.code, None, "only a non-manifold shell is coded");
         // Edge-located errors carry the edge's keys.
         let g = explain(&TetError::NotClosed { edge: [1, 2] }, Target::Volume(vol), &input, &tri_keys, &tri_face, &keys);
         assert_eq!(g.nodes, vec![keys[1], keys[2]]);
         assert!(g.reason.contains("TopoFace#12"));
         assert_eq!(g.kind, sm_scheme_api::FailureKind::Internal, "NotClosed stays fatal");
+        assert_eq!(g.code, None, "NotClosed is not coded");
         // A non-manifold shell is a typed geometry refusal that names the face and the edge keys.
         let g = explain(&TetError::NonManifold { edge: [0, 1] }, Target::Volume(vol), &input, &tri_keys, &tri_face, &keys);
         assert_eq!(g.kind, sm_scheme_api::FailureKind::Geometry);
         assert!(g.reason.contains("TopoFace#12") && g.reason.contains("non-manifold"), "{}", g.reason);
         assert_eq!(g.nodes, vec![keys[0], keys[1]]);
+        assert_eq!(g.code.as_deref(), Some("mesh.non_manifold_surface"));
     }
 }

@@ -295,7 +295,6 @@ impl TypedOp for ImportStep {
     }
 }
 
-/// Names to groups and solid colors to volume colors, in one model-only transaction.
 /// The `step.split_closed_face` refusal under `check`.
 pub(crate) fn split_closed_refusal(message: &str) -> OpError {
     OpError::invalid_code("step.split_closed_face", format!("{message} (pass check: false to import it anyway)"))
@@ -306,6 +305,7 @@ pub(crate) fn attributes_refusal<E: std::fmt::Display>(e: E) -> OpError {
     OpError::invalid_code("step.attributes", e.to_string())
 }
 
+/// Names to groups and solid colors to volume colors, in one model-only transaction.
 fn import_attributes(ctx: &mut ApplyCtx<'_>, bytes: &[u8], model: &BrepModel, realized: &Realized, label: &str) -> Result<(), OpError> {
     let file = part21::parse(bytes)?;
     let solids: Vec<(u64, String)> = model.solids.iter().map(|s| (s.id, s.name.clone())).collect();

@@ -53,8 +53,8 @@ impl Source {
 }
 
 /// Resolve `source` to its bytes. `service` is asked for the [`StepInputs`] only when the source
-/// is a hash. Every failure is a deterministic [`OpError::Invalid`] (a missing service is
-/// [`OpError::MissingService`]).
+/// is a hash. Every failure is a deterministic `invalid-params` refusal ([`OpError::Refused`] with a
+/// `step.*` code; a missing service is [`OpError::MissingService`]).
 pub(crate) fn load<'a>(source: &Source, service: impl FnOnce() -> Result<&'a StepInputs, OpError>) -> Result<Arc<[u8]>, OpError> {
     match source {
         Source::Inline(i) => {
