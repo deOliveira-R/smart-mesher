@@ -154,3 +154,36 @@ impl From<BooleanError> for OpError {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sm_op_api::RefusalKind;
+
+    #[test]
+    fn typed_variants_keep_the_text_and_kind_of_the_forms_they_replace() {
+        let pinched: OpError = BooleanError::PinchedResult.into();
+        assert_eq!(pinched, OpError::Unsupported(PINCHED_RESULT.to_owned()));
+        assert_eq!(BooleanError::PinchedResult.to_string(), format!("unsupported: {PINCHED_RESULT}"));
+        let branching: OpError = BooleanError::BranchingCuts.into();
+        assert_eq!(branching, OpError::Unsupported(BRANCHING_CUTS.to_owned()));
+        assert_eq!(BooleanError::BranchingCuts.to_string(), format!("unsupported: {BRANCHING_CUTS}"));
+        let no_touch: OpError = BooleanError::NoTouch("bodies do not touch: x".into()).into();
+        assert_eq!(no_touch, OpError::Invalid("bodies do not touch: x".into()));
+    }
+
+    #[test]
+    fn internal_is_a_coded_failure_not_an_unsupported() {
+        let e = BooleanError::Internal("a cut edge has no ends");
+        assert_eq!(
+            e.to_string(),
+            "internal error: a cut edge has no ends; this is a defect in the kernel, please report it with the model"
+        );
+        let op: OpError = e.into();
+        let r = op.refusal().expect("coded");
+        assert_eq!((r.code.as_ref(), r.kind), ("bool.internal", RefusalKind::Failed));
+        // An unsupported input stays an Unsupported without a code.
+        let u: OpError = BooleanError::Unsupported("webcut with imprint is not available yet").into();
+        assert!(matches!(u, OpError::Unsupported(_)));
+    }
+}

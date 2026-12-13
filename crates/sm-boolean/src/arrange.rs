@@ -118,7 +118,7 @@ impl<E: TopologyEdit + ?Sized> Applier<'_, E> {
         let mut ends: Vec<(EntityId, EntityId)> = Vec::with_capacity(pieces.len());
         let mut defs: Vec<CurveDef> = Vec::with_capacity(pieces.len());
         for p in pieces {
-            let def = piece_def(&*self.topo, &p.src).ok_or(BooleanError::Unsupported("a piece's curve is not in the store"))?;
+            let def = piece_def(&*self.topo, &p.src).ok_or(BooleanError::Internal("a piece's curve is not in the store"))?;
             let c = def.as_curve();
             let (a, b) = (c.eval(p.range.lo), c.eval(p.range.hi));
             let va = self.vertex_at(&mut index, a)?;
@@ -458,7 +458,7 @@ impl<E: TopologyEdit + ?Sized> Applier<'_, E> {
         let spec_of =
             |i: usize| CoedgeSpec { edge: entries[i].0, sense: if entries[i].1 == Side::Left { Sense::Forward } else { Sense::Reversed } };
         let (Some(first), Some(last)) = (chain.first(), chain.last()) else {
-            return Err(BooleanError::Unsupported("an empty cut chain"));
+            return Err(BooleanError::Internal("an empty cut chain"));
         };
         let (start, end) = (tail(first), tail(&CoedgeSpec { edge: last.edge, sense: last.sense.flip() }));
         let at = |v: Option<EntityId>| -> Result<usize, BooleanError> {
@@ -665,7 +665,7 @@ impl<E: TopologyEdit + ?Sized> Applier<'_, E> {
     /// the corner whose interior wedge contains the chain's direction.
     fn resolve_corner(&mut self, f: EntityId, end: End) -> Result<CornerKey, BooleanError> {
         let End::Multi(v, toward) = end else {
-            return Err(BooleanError::Unsupported("internal: a single occurrence needs no corner"));
+            return Err(BooleanError::Internal("a single occurrence needs no corner"));
         };
         let Some((surf, sc)) = geo::face_surface(&*self.topo, f) else {
             return Err(BooleanError::Unsupported("a face has no surface"));
@@ -720,7 +720,7 @@ impl<E: TopologyEdit + ?Sized> Applier<'_, E> {
             return Err(BooleanError::Unsupported("the chain meets a pole at a longitude outside the pole edge"));
         }
         // Repeated non-pole vertex: wedge test in the parameter plane.
-        let pv = geo::vertex_point(&*self.topo, v).ok_or(BooleanError::Unsupported("vertex without point"))?;
+        let pv = geo::vertex_point(&*self.topo, v).ok_or(BooleanError::Internal("vertex without point"))?;
         let c = surf.project(pv, None)?.uv;
         let near = |p: Point3| -> Result<(f64, f64), BooleanError> {
             let uv = surf.project(p, Some(c))?.uv;
