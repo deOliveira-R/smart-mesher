@@ -2,7 +2,7 @@
  "doc": "W5 INT-MILESTONE manifest (docs/design/w5/drafts/intake.md). One row per public model. Read by crates/sm-cli/tests/milestone_w5_intake.rs; run with tools/intake/run.sh.",
  "m1_target_unadjusted": 12,
  "m1_target": 10,
- "m1_target_basis": "12 of 14 minus one for each failed probe (draft critique deltas): TRISO concentric spheres (W6-BL-2) and the startr deck, now a genuine overlap (OR-ac). W6-0b part 2: TRISO now imports and beavrs-assembly is refused csg.merge, so the count stays 10",
+ "m1_target_basis": "12 of 14 minus one for each failed probe (draft critique deltas): TRISO concentric spheres (W6-BL-2) and the startr deck, now a genuine overlap (OR-ac)",
  "corpus_openmc": [
   "openmc-pin",
   "openmc-pin-layered",

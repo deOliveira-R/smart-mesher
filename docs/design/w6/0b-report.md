@@ -26,7 +26,7 @@ one row, and only in `docs/design/w6/census-base.txt`. `expected.txt`, golden fi
 
 | Pin | Old | New | Task | Cause |
 |---|---|---|---|---|
-| census `w3c_pin\|enclosed.print.mesh_volume\|macos-aarch64` | `1.5875999999999972` | `1.5876000000000001` | MESHER | `print "mesh_volume", mi.volume` (`tools/w3c_pin_enclosed.smesh`) reads the `mesh.info` volume. MESHER item 3 sums active cells with a compensated (Neumaier) sum, which moves the last digits. MESHER's pin_moves list predicted this. The new value is the closer one to the exact 1.5876 |
+| census `w3c_pin\|enclosed.print.mesh_volume\|macos-aarch64` | `1.5875999999999972` | `1.5876000000000001` | MESHER | `print "mesh_volume", mi.volume` (`tools/w3c_pin_enclosed.smesh`) is the `mesh.info` volume; MESHER item 3 changed it to a compensated (Neumaier) sum over active cells. Evidence the mesh itself did not move: `w3c_pin\|enclosed.state` (the state hash, which covers the mesh) is unchanged in the same census. MESHER's report expected no global row to move, with the caveat that printed mesh.info volumes may differ in the last digits |
 | `tools/intake/manifest.json` `openmc-triso-lattice` | `refused:csg.kernel` | `import` | BOOL | W6-BL-2 (section 3) |
 | `tools/intake/manifest.json` `beavrs-assembly` | `import` | `refused:csg.merge` | CSG | merge-status check after import (section 3) |
 | `tools/intake/manifest.json` `fx-ref_beavrs_assembly` | `import` | `refused:csg.merge` | CSG | same |
@@ -38,13 +38,23 @@ Pins inside crates that the tasks moved themselves (from their reports):
 
 `tools/ci/onethread.txt`: no task added a pinned-hash or 1-vs-N test, and `tools/ci/onethread.sh --check` passes.
 
-Linux: no macOS row of `tools/platform/expected.txt` moved. The census row above is a macOS row; the
-census keeps no Linux rows. NUM expects Linux tessellation counts and `hashed_direction` bits
-to move toward the macOS values. The GitHub gate's platform step measures them (see the pull request).
+Linux: no macOS row of `tools/platform/expected.txt` moved. `tools/bless.sh --check all` with the
+Linux arm64 container (`run_container.sh`, image `smart-mesh-platform:rust-arm64`): `linux rows: 120
+of 120 equal expected.txt`. Linux x86_64 is measured only by the GitHub gate (NUM's portable-math
+change is the likely source if it differs). The census row above is a macOS row; the census keeps no
+Linux rows. Final local checks: `tools/census/census.sh --no-linux --compare
+docs/design/w6/census-base.txt`: 0 differing of 300 keys; `tools/bless.sh --check all`: clean.
 
 ## 3. Intake rows that flipped (F4 item 3: the pull request waits for the user)
 
-Run: `SM_REFCORPUS_DIR=... cargo test -p sm-cli --all-features --test milestone_w5_intake`, 80 rows. Before the manifest edit, 3 rows failed (table digest `23b864d2b920d1d5`, the same digest CSG and its reviewer got). After the edit, the run passes. M1 is still 10 of 14 (target 10): TRISO now counts, and `beavrs-assembly` no longer does.
+Run: `SM_REFCORPUS_DIR=... cargo test -p sm-cli --all-features --test milestone_w5_intake`, 80 rows. Before the manifest edit, 3 rows failed (table digest `23b864d2b920d1d5`, the same digest CSG and its reviewer got). After the edit, the run passes. M1 is 10 of 14 and the test's target is 10: TRISO now counts, and `beavrs-assembly` no longer does.
+
+**M1 target, for the user.** `m1_target` 10 is `m1_target_unadjusted` 12 minus one per refused
+probe: TRISO (W6-BL-2) and the startr deck. TRISO is no longer refused, so by the manifest's own
+rule the target would be 11, and 10 of 14 would miss it. The combine did not change `m1_target`
+or its basis (only the three flipped rows): whether the BEAVRS refusal replaces TRISO as a
+deduction, or the target becomes 11 (M1 then fails until BEAVRS imports again), is the user's
+ruling under F4 item 3.
 
 | Deck | Old verdict | New verdict | Code | Message | Why |
 |---|---|---|---|---|---|
@@ -58,6 +68,11 @@ The user should decide between three options:
 1. accept the refusal;
 2. make the import conformal: imprint neighbouring lattice elements on each other (a backlog candidate below);
 3. default to `reuse_lattices: false` for such decks.
+
+   Option 3 is not verified on BEAVRS. It came from the CSG worker's rectangular probe deck. The combine ran
+   `fx-ref_beavrs_assembly` with `options: {reuse_lattices: false}` (intake runner,
+   `SM_INTAKE_ONLY`, host load about 200), and it timed out at its 900 s budget without a verdict. The
+   `csg.merge` message still names that option "for a rectangular lattice".
 
 ## 4. Kind changes (F4 item 4) and new codes
 
