@@ -4,13 +4,13 @@
 //! Cause, reduced to five bricks: the importer fuses the pieces of a cell one at a time, and an
 //! intermediate union can touch itself along an edge (two parts meet along a line only), which
 //! the topology cannot hold. The final solid is free of the pinch. The kernel now refuses such a
-//! fuse with `Unsupported(PINCHED_RESULT)` (it was `ResultInvalid`), and a fold that retries the
+//! fuse with `BooleanError::PinchedResult` (it was `ResultInvalid`), and a fold that retries the
 //! other pieces on that error unites the whole cell.
 
 use crate::common;
 
 use common::*;
-use sm_boolean::{BoolOptions, BoolRule, BooleanError, CutTool, PINCHED_RESULT, WebcutOptions, boolean, webcut};
+use sm_boolean::{BoolOptions, BoolRule, BooleanError, CutTool, WebcutOptions, boolean, webcut};
 use sm_core::{EntityId, Point3, Vector3};
 use sm_topo_api::{CellComplex, TopologyView};
 
@@ -40,7 +40,7 @@ fn a_staircase_of_five_bricks_is_refused_as_pinched_not_as_invalid() {
             cur = out.bodies[0];
         } else {
             // Step 4 would leave (+,-,-) and (-,-,+) touching along the edge x = z = 1.
-            assert_eq!(r.unwrap_err(), BooleanError::Unsupported(PINCHED_RESULT));
+            assert_eq!(r.unwrap_err(), BooleanError::PinchedResult);
             // The operation was aborted: the four-brick union is intact.
             assert_valid(&t);
             assert!((volume_of(&t, t.boundary(cur)[0].cell) - 4.0).abs() < 1e-12);
@@ -110,10 +110,10 @@ fn fold(t: &mut CellComplex, mut op: u64, pieces: &[EntityId], retry: bool) -> R
                         fused = Some((i, j, r.bodies[0]));
                         break 'pairs;
                     }
-                    Err(BooleanError::Invalid(m)) if m.starts_with("bodies do not touch") => {}
+                    Err(BooleanError::NoTouch(_)) => {}
                     // Meeting along an edge only is refused before any edit: try another pair.
                     Err(BooleanError::TangentContact { detail, .. }) if detail.contains("only along an edge") => {}
-                    Err(BooleanError::Unsupported(m)) if retry && m == PINCHED_RESULT => {}
+                    Err(BooleanError::PinchedResult) if retry => {}
                     Err(e) => return Err(e),
                 }
             }
@@ -135,7 +135,7 @@ fn the_deck_cell_pieces_unite_when_a_pinching_fuse_is_retried_with_another_piece
 
     // The importer's one-way fold meets the pinch and now says what it is.
     let r = fold(&mut t, op, &pieces, false);
-    assert_eq!(r, Err(BooleanError::Unsupported(PINCHED_RESULT)));
+    assert_eq!(r, Err(BooleanError::PinchedResult));
     assert_valid(&t);
 
     // Retrying the other pieces unites the cell into one body of the analytic volume.

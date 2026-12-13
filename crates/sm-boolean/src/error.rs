@@ -13,6 +13,9 @@ use sm_topo_api::{QueryError, TopoError};
 /// pinch that an intermediate one has.
 pub const PINCHED_RESULT: &str = "the result touches itself along an edge (two parts of the solid meet along a line only, a non-manifold edge): fuse the parts in another order, or keep them as separate volumes";
 
+/// Message of the [`BooleanError::BranchingCuts`] error.
+pub const BRANCHING_CUTS: &str = "the cut curves branch: they do not form simple closed loops";
+
 /// Why a boolean, imprint, merge or webcut failed.
 ///
 /// Every variant names the entities involved and, where one exists, the way out (raise `tol`,
@@ -28,6 +31,36 @@ pub enum BooleanError {
     /// The inputs are valid but outside what this kernel handles.
     #[error("unsupported: {0}")]
     Unsupported(&'static str),
+    /// The result touches itself along an edge ([`PINCHED_RESULT`]): a user-remediable limit
+    /// (fuse in another order, or keep separate volumes). Reported as `Unsupported`; the text is
+    /// that of the former `Unsupported(PINCHED_RESULT)`.
+    #[error("unsupported: {}", PINCHED_RESULT)]
+    PinchedResult,
+    /// The cut curves of a webcut branch ([`BRANCHING_CUTS`]): a user-remediable limit (move the
+    /// tool). Reported as `Unsupported`.
+    #[error("unsupported: {}", BRANCHING_CUTS)]
+    BranchingCuts,
+    /// A unite found operands that do not touch (they neither overlap nor share a face); the
+    /// text names them. Reported as `Invalid`. The unite fold uses this variant to defer such an
+    /// operand until a later one connects it.
+    #[error("{0}")]
+    NoTouch(String),
+    /// The imprint's own outcome check failed: the faces it was asked to make coincident are not
+    /// (a fragment was left without its partner, or the fragments of a split face do not add up
+    /// to its area, or a volume changed). The operation must be rolled back. Reported as
+    /// `Unsupported` with the code `bool.imprint_incomplete`.
+    #[error("the imprint is incomplete at {entity}: {detail}; imprint them pairwise or unite the holed body with its filler first")]
+    ImprintIncomplete {
+        /// The face (or volume) where the check failed.
+        entity: EntityId,
+        /// What was found.
+        detail: &'static str,
+    },
+    /// A state the kernel should never reach (an internal invariant failed: a cell without
+    /// geometry, a missing store entry, a result that contradicts its own construction). A defect
+    /// of the kernel, not of the input. Reported as `Failed` with the code `bool.internal`.
+    #[error("internal error: {0}; this is a defect in the kernel, please report it with the model")]
+    Internal(&'static str),
     /// An input volume is not a manifold solid (baffle `Both` uses, fins, free faces).
     #[error(
         "{0} is not a manifold solid (baffle, fin or free face): boolean operations need closed shells; delete or detach the sheet first"
@@ -111,6 +144,11 @@ impl From<BooleanError> for OpError {
         match e {
             BooleanError::Invalid(m) => OpError::Invalid(m),
             BooleanError::Unsupported(m) => OpError::Unsupported(m.to_owned()),
+            BooleanError::PinchedResult => OpError::Unsupported(PINCHED_RESULT.to_owned()),
+            BooleanError::BranchingCuts => OpError::Unsupported(BRANCHING_CUTS.to_owned()),
+            BooleanError::NoTouch(m) => OpError::Invalid(m),
+            e @ BooleanError::ImprintIncomplete { .. } => OpError::unsupported_code("bool.imprint_incomplete", e.to_string()),
+            e @ BooleanError::Internal(_) => OpError::failed_code("bool.internal", e.to_string()),
             e @ (BooleanError::TangentContact { .. } | BooleanError::VirtualTopology { .. }) => OpError::Unsupported(e.to_string()),
             other => OpError::Failed(other.to_string()),
         }

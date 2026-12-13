@@ -844,7 +844,7 @@ fn extract_loops<E: TopologyEdit + ?Sized>(topo: &E, edges: &BTreeSet<EntityId>)
     }
     for list in at.values() {
         if list.len() != 2 && !(list.len() == 1) {
-            return Err(BooleanError::Unsupported("the cut curves branch: they do not form simple closed loops"));
+            return Err(BooleanError::BranchingCuts);
         }
     }
     let mut used: BTreeSet<EntityId> = BTreeSet::new();

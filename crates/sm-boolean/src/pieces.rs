@@ -538,6 +538,10 @@ fn coplanar_pieces<V: TopologyView + ?Sized>(
         ts.extend(cuts.into_iter().filter(|t| *t > cc.range.lo && *t < cc.range.hi));
         ts.sort_by(|x, y| x.total_cmp(y));
         ts.dedup_by(|x, y| geo::dist(def.as_curve().eval(*x), def.as_curve().eval(*y)) <= lin);
+        // A closed edge nothing cuts: both ends are one point, keep the whole range.
+        if ts.len() == 1 && view.edge_ends(e).is_some_and(|(s, t)| s == t) {
+            ts = vec![cc.range.lo, cc.range.hi];
+        }
         for w in ts.windows(2) {
             let (t0, t1) = (w[0], w[1]);
             if t1 - t0 <= 1e-14 * (1.0 + t0.abs()) {
