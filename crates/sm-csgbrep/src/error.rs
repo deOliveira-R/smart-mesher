@@ -41,16 +41,17 @@ pub enum CsgbrepError {
 impl From<CsgbrepError> for OpError {
     fn from(e: CsgbrepError) -> Self {
         match e {
-            CsgbrepError::Unsupported { line, what } => {
-                OpError::Unsupported(format!("csg.unsupported: {what}{}", line.map(|l| format!(" (deck line {l})")).unwrap_or_default()))
-            }
-            CsgbrepError::Invalid(m) => OpError::Invalid(format!("csg.invalid: {m}")),
-            CsgbrepError::Unbounded(m) => OpError::Invalid(format!("csg.unbounded: the deck is not bounded: {m}")),
+            CsgbrepError::Unsupported { line, what } => OpError::unsupported_code(
+                "csg.unsupported",
+                format!("{what}{}", line.map(|l| format!(" (deck line {l})")).unwrap_or_default()),
+            ),
+            CsgbrepError::Invalid(m) => OpError::invalid_code("csg.invalid", m),
+            CsgbrepError::Unbounded(m) => OpError::invalid_code("csg.unbounded", format!("the deck is not bounded: {m}")),
             CsgbrepError::Overlap { a, b, volume } => {
-                OpError::Failed(format!("csg.overlap: cells {a} and {b} overlap in a piece of volume {volume:e}"))
+                OpError::failed_code("csg.overlap", format!("cells {a} and {b} overlap in a piece of volume {volume:e}"))
             }
-            CsgbrepError::Kernel(m) => OpError::Failed(format!("csg.kernel: {m}")),
-            CsgbrepError::TooLarge(m) => OpError::Invalid(format!("csg.too_large: {m}")),
+            CsgbrepError::Kernel(m) => OpError::failed_code("csg.kernel", m),
+            CsgbrepError::TooLarge(m) => OpError::invalid_code("csg.too_large", m),
         }
     }
 }

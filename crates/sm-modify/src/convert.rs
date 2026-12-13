@@ -102,6 +102,11 @@ fn refuse(e: HtetError) -> OpError {
     match e {
         HtetError::HighOrder => OpError::Unsupported(e.to_string()),
         HtetError::Mesh(_) | HtetError::Inconsistent(_) => OpError::Failed(e.to_string()),
+        HtetError::InvertedTet { .. } => {
+            let text = e.to_string();
+            let detail = text.strip_prefix("htet.inverted_tet: ").unwrap_or(&text);
+            OpError::invalid_code("htet.inverted_tet", detail)
+        }
         e => OpError::Invalid(e.to_string()),
     }
 }
@@ -247,5 +252,33 @@ impl TypedOp for Qtri {
                 report: "qtri.report",
             },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Texts recorded from the base commit (`OpError::Invalid(HtetError::to_string())`).
+    #[test]
+    fn every_documented_code_keeps_its_text_and_kind() {
+        let prefix = "invalid op parameters: htet.inverted_tet: ";
+        let table = [(
+            "htet.inverted_tet",
+            HtetError::InvertedTet { cell: 3, volume: -1.25e-3 },
+            "invalid op parameters: htet.inverted_tet: cell 3 is distorted (a folded or concave face): its cut gives a tetrahedron of signed volume -1.250e-3",
+        )];
+        for (code, e, want) in table {
+            let op = refuse(e);
+            assert_eq!(op.to_string(), want);
+            assert_eq!(op.code(), "invalid-params");
+            let r = op.refusal().expect("coded");
+            assert_eq!((&*r.code, r.kind), (code, sm_op_api::RefusalKind::Invalid));
+            assert_eq!(op.detail(), Some(&want[prefix.len()..]));
+        }
+        // ERRORS.md lists exactly the codes pinned above.
+        let md = include_str!("../ERRORS.md");
+        let listed: Vec<&str> = md.lines().filter_map(|l| l.strip_prefix("| `")).filter_map(|l| l.split('`').next()).collect();
+        assert_eq!(listed, ["htet.inverted_tet"]);
     }
 }

@@ -29,12 +29,15 @@ pub struct Diagnostic {
     pub notes: Vec<(Span, String)>,
     /// A suggestion.
     pub help: Option<String>,
+    /// Machine code of the coded op refusal behind this error (`area.snake_case`), when it is one.
+    /// Not part of the rendered text or of [`to_json`](Self::to_json).
+    pub refusal: Option<String>,
 }
 
 impl Diagnostic {
     /// A new error.
     pub fn error(code: &'static str, span: Span, message: impl Into<String>) -> Self {
-        Self { severity: Severity::Error, code, message: message.into(), span, label: None, notes: Vec::new(), help: None }
+        Self { severity: Severity::Error, code, message: message.into(), span, label: None, notes: Vec::new(), help: None, refusal: None }
     }
 
     /// A new warning.
@@ -60,6 +63,13 @@ impl Diagnostic {
     #[must_use]
     pub fn help(mut self, text: impl Into<String>) -> Self {
         self.help = Some(text.into());
+        self
+    }
+
+    /// Set the machine code of the refusal behind this error.
+    #[must_use]
+    pub fn with_refusal(mut self, refusal: Option<&str>) -> Self {
+        self.refusal = refusal.map(str::to_owned);
         self
     }
 

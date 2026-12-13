@@ -76,3 +76,18 @@ fn session_stage_stages_a_file() {
     assert_eq!(r[2]["result"]["isError"], true);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_coded_refusal_shows_data_refusal_and_an_uncoded_error_has_none() {
+    let mut s = Server::new(standard()).expect("server");
+    let call = |id: u64, args: Value| json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":"model__import_step","arguments":args}});
+    let bad = call(1, json!({"source": {"sha256": "0".repeat(64)}}));
+    let plain = call(2, json!({"source": {"inline": "!!not base64!!"}, "bogus": 1}));
+    let r = run(&mut s, &[init(), bad, plain]);
+    assert_eq!(r[1]["result"]["isError"], true, "{}", r[1]);
+    let coded = &r[1]["result"]["structuredContent"]["error"];
+    assert_eq!(coded["data"]["refusal"], "step.input_missing", "{coded}");
+    assert_eq!(r[2]["result"]["isError"], true, "{}", r[2]);
+    let other = &r[2]["result"]["structuredContent"]["error"];
+    assert!(other.get("data").is_none_or(|d| d.get("refusal").is_none()), "{other}");
+}

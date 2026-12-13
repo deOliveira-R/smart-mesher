@@ -106,9 +106,11 @@ def main():
         if tests[pkg]:
             errors.append(f"{pkg} has {len(tests[pkg])} runnable tests and no line in onethread.txt")
     print(f"onethread: {len(rows)} packages, {len(union)} filters, {total} of "
-          f"{sum(len(v) for v in tests.values())} runnable tests selected")
+          f"{sum(len(v) for v in tests.values())} runnable tests selected", flush=True)
     for pkg, k, n_all in rows:
         print(f"  {pkg:20s} {k:5d} of {n_all:5d}")
+    # Flush before cargo writes to the same (possibly redirected, block-buffered) stream.
+    sys.stdout.flush()
     if errors:
         print("onethread: FAILED", *errors, sep="\n  ", file=sys.stderr)
         return 1

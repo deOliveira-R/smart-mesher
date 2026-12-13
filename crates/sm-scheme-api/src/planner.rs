@@ -731,6 +731,7 @@ impl<'a, 'r> Planner<'a, 'r> {
                         phase: Phase::Resolve,
                         kind: FailureKind::Rejected,
                         message: format!("soft imposition from {:?} not met: meshed as a copy of {:?}", imp.item.by, class.root),
+                        code: None,
                     });
                     continue;
                 }
@@ -764,6 +765,7 @@ impl<'a, 'r> Planner<'a, 'r> {
                         phase: Phase::Resolve,
                         kind: FailureKind::Rejected,
                         message: format!("soft imposition from {:?} not met: written by {by:?}", imp.item.by),
+                        code: None,
                     });
                     continue;
                 }
@@ -835,6 +837,7 @@ impl<'a, 'r> Planner<'a, 'r> {
                 phase: Phase::Resolve,
                 kind: FailureKind::Rejected,
                 message: format!("overridden: {t:?} is written by {by:?}"),
+                code: None,
             });
         }
         Ok(TargetPlan {
@@ -873,6 +876,7 @@ impl<'a, 'r> Planner<'a, 'r> {
                 phase: Phase::Resolve,
                 kind: FailureKind::Rejected,
                 message: format!("overridden: {t:?} is a copy of {root:?}"),
+                code: None,
             });
         }
         Ok(TargetPlan {
@@ -919,7 +923,7 @@ impl<'a, 'r> Planner<'a, 'r> {
     }
 
     fn att(&self, t: Target, name: &SchemeName, kind: FailureKind, msg: impl Into<String>) -> Attempt {
-        Attempt { target: t, scheme: name.clone(), phase: Phase::Resolve, kind, message: msg.into() }
+        Attempt { target: t, scheme: name.clone(), phase: Phase::Resolve, kind, message: msg.into(), code: None }
     }
 
     /// Evaluate one candidate. `Some((score, reason))` if it can win; `None` if it was passed
@@ -946,12 +950,14 @@ impl<'a, 'r> Planner<'a, 'r> {
             return Ok(None);
         }
         if let Some(prev) = self.rej.0.get(&(t, name.clone())) {
-            local.push(self.att(
+            let mut a = self.att(
                 t,
                 name,
                 FailureKind::Rejected,
                 format!("rejected after a {:?} failure in {:?}: {}", prev.kind, prev.phase, prev.message),
-            ));
+            );
+            a.code = prev.code.clone();
+            local.push(a);
             return Ok(None);
         }
         let caps = s.caps(&choice.params).without(Caps::INHERIT);

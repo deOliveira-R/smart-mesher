@@ -185,7 +185,30 @@ fn r2_rt_check_reports_an_invalid_boundary_as_a_located_issue() {
     let issues = bad["issues"].as_array().unwrap();
     assert_eq!(issues.len(), 1);
     assert_eq!(issues[0]["code"], "boundary.bad_albedo");
+    assert_eq!(issues[0]["message"], "albedo must be in [0, 1]", "the code is split off the message");
     assert!(bad["error"].is_string());
     // The tracker-building queries refuse the same input with a typed error.
     assert!(s.engine().run_query(s.state(), "rt.info", &args(2.0), &q.control()).is_err());
+}
+
+/// W6-0b EMIT-CSG: coded refusals of the plugin keep their exact text (literals from the base commit).
+#[test]
+fn r3_boundary_refusals_keep_their_exact_text() {
+    let mut s = session();
+    let q = QuietControl::new();
+    s.apply(&HexModel { n: 2, wall: true }, Meta::new("test", "", ""), &q.control()).expect("model + mesh + wall");
+    let mesh = mesh_id(&s);
+    let run = |name: &str, a: f64| {
+        let args = json!({ "mesh": mesh.to_string(), "responses": [{ "boundary": name, "response": { "albedo": a } }] });
+        s.engine().run_query(s.state(), "rt.info", &args, &q.control()).expect_err("refused")
+    };
+    let bad = run("wall", 2.0);
+    assert_eq!(bad.to_string(), "query 'rt.info' failed: invalid op parameters: boundary.bad_albedo: albedo must be in [0, 1]");
+    let unknown = run("nope", 0.5);
+    assert_eq!(unknown.to_string(), "query 'rt.info' failed: invalid op parameters: no boundary record named `nope`");
+    // rt.check turns the legacy (uncoded) refusal into the fallback issue code, keeping its text.
+    let args = json!({ "mesh": mesh.to_string(), "responses": [{ "boundary": "nope", "response": { "albedo": 0.5 } }] });
+    let out = s.engine().run_query(s.state(), "rt.check", &args, &q.control()).unwrap();
+    assert_eq!(out["issues"][0]["code"], "boundary.invalid");
+    assert_eq!(out["issues"][0]["message"], "no boundary record named `nope`");
 }

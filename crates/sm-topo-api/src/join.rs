@@ -16,6 +16,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Row = Vec<Incidence>;
 
+/// The `TopoError::NotCoincident` text of `join_edges` when the curve ranges do not touch.
+/// Consumers compare against this instead of a copy of the text.
+pub const RANGES_NOT_ADJACENT: &str = "curve ranges are not adjacent";
+
 fn live(view: &dyn TopologyView, id: EntityId, dim: Dim) -> Result<(), TopoError> {
     if Dim::of_real_kind(id.kind()) != Some(dim) {
         return Err(TopoError::WrongDim { id, expected: dim });
@@ -137,7 +141,7 @@ fn edge_join_at(view: &dyn TopologyView, s: EntityId, o: EntityId, m: EntityId) 
                 (false, false) => (adjacent(view, co.range.lo, cs.range.hi), (cs.range.lo, co.range.hi)),
             };
             if !lo {
-                return Err(TopoError::NotCoincident("curve ranges are not adjacent"));
+                return Err(TopoError::NotCoincident(RANGES_NOT_ADJACENT));
             }
             Carrier::Curve(CurveCarrier { curve: cs.curve, range: Interval::new(hi.0, hi.1), sense: cs.sense })
         }

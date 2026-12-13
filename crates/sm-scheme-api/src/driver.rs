@@ -18,6 +18,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sm_core::EntityId;
 use sm_fmath::FMath;
 use sm_mesh_api::{CellShape, Classification, Finished, MeshBuild, MeshDim, MeshEntityRef, SerialAlloc, VertexIx};
+use sm_op_api::ApplyCtxScope;
 use sm_topo_api::{TopologyView, TopologyViewExt};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -154,6 +155,7 @@ impl<M> Meshed<M> {
 
 /// The meshing driver. Holds the registry and the solvers; stateless otherwise, so one driver
 /// can mesh many models (and the same input always gives the same output).
+#[non_exhaustive]
 pub struct Driver<'r> {
     /// Schemes.
     pub registry: &'r SchemeRegistry,
@@ -165,6 +167,9 @@ pub struct Driver<'r> {
     pub size: Option<&'r dyn SizeField>,
     /// Options.
     pub options: DriverOptions,
+    /// Cancellation handle. When it fires the driver returns [`SchemeError::Cancelled`]
+    /// between waves and after a job error, before blame and re-plan.
+    pub cancel: Option<ApplyCtxScope<'r>>,
 }
 
 /// What one job produced.
@@ -176,7 +181,18 @@ enum JobOut {
 impl<'r> Driver<'r> {
     /// A driver with default options and no size override.
     pub fn new(registry: &'r SchemeRegistry, solver: &'r dyn IntervalSolver, picker: &'r dyn CornerPicker) -> Self {
-        Self { registry, solver, picker, size: None, options: DriverOptions::default() }
+        Self { registry, solver, picker, size: None, options: DriverOptions::default(), cancel: None }
+    }
+
+    /// Give the driver a cancellation handle ([`Driver::cancel`]).
+    #[must_use]
+    pub fn with_cancel(mut self, cancel: ApplyCtxScope<'r>) -> Self {
+        self.cancel = Some(cancel);
+        self
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancel.as_ref().is_some_and(ApplyCtxScope::is_cancelled)
     }
 
     /// Generate every patch of the plan, wave by wave. Inside a wave the executor may run jobs
@@ -197,6 +213,9 @@ impl<'r> Driver<'r> {
         }
         let ctx = CheckCtx::new(plan, input);
         for wave in &plan.waves {
+            if self.is_cancelled() {
+                return Err(SchemeError::Cancelled);
+            }
             let slots: Vec<Mutex<Option<Result<JobOut>>>> = wave.iter().map(|_| Mutex::new(None)).collect();
             {
                 let ps_ref = &ps;
@@ -262,7 +281,7 @@ impl<'r> Driver<'r> {
                     .registry
                     .get(t.dim(), tp.scheme.as_str())
                     .ok_or_else(|| SchemeError::UnknownScheme { name: tp.scheme.clone(), target: t })?;
-                let cx = GenCtx { input, plan, patches: ps, size };
+                let cx = GenCtx { input, plan, patches: ps, size, cancel: self.cancel };
                 Ok(JobOut::Patch(Box::new(s.generate(&cx, t, &tp.params)?)))
             }
             Job::Transform(id) => {
@@ -280,7 +299,7 @@ impl<'r> Driver<'r> {
                 for t in &tp.targets {
                     patches.push(ps.get(*t).cloned().ok_or_else(|| SchemeError::Input(format!("transform {id:?}: {t:?} has no patch")))?);
                 }
-                let cx = GenCtx { input, plan, patches: ps, size };
+                let cx = GenCtx { input, plan, patches: ps, size, cancel: self.cancel };
                 tr.apply(&cx, &tp.targets, &tp.transform.params, &mut patches)?;
                 if patches.len() != tp.targets.len() || patches.iter().zip(&tp.targets).any(|(p, t)| p.target != *t) {
                     return Err(SchemeError::InvalidPatch {
@@ -599,6 +618,9 @@ impl<'r> Driver<'r> {
         let mut rej = rej.clone();
         let mut history: Vec<Attempt> = Vec::new();
         for _ in 0..=self.options.max_replans {
+            if self.is_cancelled() {
+                return Err(SchemeError::Cancelled);
+            }
             let planned = match first.take() {
                 Some(p) => Ok(p),
                 None => self.plan_with(input, intent, &rej),
@@ -626,8 +648,16 @@ impl<'r> Driver<'r> {
                     return Ok(Meshed { plan, patches, finished, attempts });
                 }
                 Err((e, blame)) => match blame {
+                    _ if self.is_cancelled() => return Err(SchemeError::Cancelled),
                     Some((t, s)) if s.as_str() != SchemeName::COPY && !rej.contains(t, &s) => {
-                        let a = Attempt { target: t, scheme: s, phase: phase_of(&e), kind: kind_of(&e), message: e.to_string() };
+                        let a = Attempt {
+                            target: t,
+                            scheme: s,
+                            phase: phase_of(&e),
+                            kind: kind_of(&e),
+                            message: e.to_string(),
+                            code: code_of(&e),
+                        };
                         history.push(a.clone());
                         rej.insert(a);
                     }
@@ -668,6 +698,13 @@ fn phase_of(e: &SchemeError) -> Phase {
         SchemeError::CopyMismatch { .. } => Phase::Verify,
         SchemeError::Generate(_) => Phase::Generate,
         _ => Phase::Generate,
+    }
+}
+
+fn code_of(e: &SchemeError) -> Option<std::borrow::Cow<'static, str>> {
+    match e {
+        SchemeError::Generate(g) => g.code.clone(),
+        _ => None,
     }
 }
 

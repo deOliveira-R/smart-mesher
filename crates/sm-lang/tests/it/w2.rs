@@ -53,7 +53,7 @@ impl Host for Recording<'_> {
             SessionCommand::Hash => Ok(json!("ab".repeat(32))),
             SessionCommand::Stage { path } => Ok(json!({"sha256": "cd".repeat(32), "bytes": path.len()})),
             SessionCommand::Status => Ok(json!({"branch": "main", "nodes": 3})),
-            SessionCommand::Save if self.fail_save => Err(HostError { code: "io".into(), message: "disk full".into() }),
+            SessionCommand::Save if self.fail_save => Err(HostError::new("io", "disk full")),
             _ => Ok(json!({"ok": true})),
         }
     }

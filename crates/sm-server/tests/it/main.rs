@@ -10,6 +10,7 @@ mod export_select;
 mod export_wire;
 mod live_viewer;
 mod reference_core;
+mod refusal_wire;
 mod regions_split;
 mod registry;
 mod script_record;

@@ -6,4 +6,5 @@ mod determinism;
 mod fixtures_w3;
 mod overlay_v3;
 mod pole_moments;
+mod ranges_const;
 mod sphere_patches;

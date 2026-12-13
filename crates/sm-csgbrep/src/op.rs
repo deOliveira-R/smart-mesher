@@ -171,30 +171,31 @@ fn load_text(ctx: &ApplyCtx<'_>, source: &Source, what: &str) -> Result<String, 
     let bytes: Vec<u8> = match source {
         Source::Inline(i) => {
             if i.inline.len() > MAX_INLINE_BYTES.div_ceil(3) * 4 {
-                return Err(OpError::Invalid(format!(
-                    "csg.inline: the inline {what} is over {MAX_INLINE_BYTES} bytes (stage the file and use sha256)"
-                )));
+                return Err(OpError::invalid_code(
+                    "csg.inline",
+                    format!("the inline {what} is over {MAX_INLINE_BYTES} bytes (stage the file and use sha256)"),
+                ));
             }
             STANDARD
                 .decode(i.inline.as_bytes())
-                .map_err(|e| OpError::Invalid(format!("csg.inline: the inline {what} is not valid base64: {e}")))?
+                .map_err(|e| OpError::invalid_code("csg.inline", format!("the inline {what} is not valid base64: {e}")))?
         }
         Source::Sha256(s) => {
             if !is_sha256_hex(&s.sha256) {
-                return Err(OpError::Invalid(format!("csg.bad_sha256: `{}` is not 64 lowercase hex digits", s.sha256)));
+                return Err(OpError::invalid_code("csg.bad_sha256", format!("`{}` is not 64 lowercase hex digits", s.sha256)));
             }
             let store = ctx.service::<StepInputs>()?;
             let Some(b) = store.0.get(&s.sha256) else {
-                return Err(OpError::Invalid(format!("csg.input_missing: input blob {} not found; stage it first", s.sha256)));
+                return Err(OpError::invalid_code("csg.input_missing", format!("input blob {} not found; stage it first", s.sha256)));
             };
             let got = sha256_hex(&b);
             if got != s.sha256 {
-                return Err(OpError::Invalid(format!("csg.input_mismatch: the staged blob for {} hashes to {got}", s.sha256)));
+                return Err(OpError::invalid_code("csg.input_mismatch", format!("the staged blob for {} hashes to {got}", s.sha256)));
             }
             b.to_vec()
         }
     };
-    String::from_utf8(bytes).map_err(|_| OpError::Invalid(format!("csg.utf8: the {what} is not UTF-8 text")))
+    String::from_utf8(bytes).map_err(|_| OpError::invalid_code("csg.utf8", format!("the {what} is not UTF-8 text")))
 }
 
 /// Frame definitions in parents-first order and the region tags, written in one model-only
@@ -285,10 +286,10 @@ fn write_frames_and_tags(
         |model, _topo| {
             for &i in &order {
                 let (name, f) = &frames[i];
-                model.define_lattice_frame(name, f.clone()).map_err(|e| OpError::Failed(format!("csg.frame: {e}")))?;
+                model.define_lattice_frame(name, f.clone()).map_err(|e| OpError::failed_code("csg.frame", format!("{e}")))?;
             }
             for (v, t) in tags {
-                model.set_region_tag(v, t).map_err(|e| OpError::Failed(format!("csg.tag: {e}")))?;
+                model.set_region_tag(v, t).map_err(|e| OpError::failed_code("csg.tag", format!("{e}")))?;
             }
             Ok(())
         },
@@ -407,17 +408,20 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
             out.stats.proto_cuts += b.stats.cuts;
             out.notes.extend(b.notes.iter().cloned());
             if b.vols.is_empty() {
-                return Err(OpError::Invalid(format!(
-                    "csg.invalid: universe {} of lattice {} has no volume in an element",
-                    p.universe, g.lattice
-                )));
+                return Err(OpError::invalid_code(
+                    "csg.invalid",
+                    format!("universe {} of lattice {} has no volume in an element", p.universe, g.lattice),
+                ));
             }
             elems.extend(b.vols.iter().cloned());
             let src_bodies: Vec<EntityId> = b.vols.iter().map(|v| v.body).collect();
             let at = |slot: [i32; 3], v: &Vol| -> Result<usize, OpError> {
                 let o = reuse::at_slot(&placed.cells[v.cell].origin, slot)
-                    .ok_or_else(|| OpError::Invalid("csg.invalid: a lattice cell has no element hop".into()))?;
-                by_origin.get(&o).copied().ok_or_else(|| OpError::Invalid(format!("csg.invalid: no placed cell {o} for a lattice copy")))
+                    .ok_or_else(|| OpError::invalid_code("csg.invalid", "a lattice cell has no element hop"))?;
+                by_origin
+                    .get(&o)
+                    .copied()
+                    .ok_or_else(|| OpError::invalid_code("csg.invalid", format!("no placed cell {o} for a lattice copy")))
             };
             let delta = |from: [i32; 3], to: [i32; 3]| [0, 1, 2].map(|a| f64::from(to[a] - from[a]) * g.pitch[a]);
             let mut have: BTreeMap<[i32; 3], Vec<EntityId>> = BTreeMap::new();
@@ -441,12 +445,10 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
                 let after = live_bodies(ctx)?;
                 let new: Vec<EntityId> = after.difference(&before).copied().collect();
                 if new.len() != src.len() * count as usize {
-                    return Err(OpError::Failed(format!(
-                        "csg.copy: {} copies of {} bodies gave {} new bodies",
-                        count,
-                        src.len(),
-                        new.len()
-                    )));
+                    return Err(OpError::failed_code(
+                        "csg.copy",
+                        format!("{} copies of {} bodies gave {} new bodies", count, src.len(), new.len()),
+                    ));
                 }
                 out.stats.copies += count as usize;
                 let mut placed_at = Vec::new();
@@ -467,7 +469,7 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
                 for (v, &nb) in b.vols.iter().zip(bodies) {
                     let vs = volumes_of(topo, nb);
                     let [vol] = vs.as_slice() else {
-                        return Err(OpError::Failed(format!("csg.copy: a copied body holds {} volumes", vs.len())));
+                        return Err(OpError::failed_code("csg.copy", format!("a copied body holds {} volumes", vs.len())));
                     };
                     elems.push(Vol { volume: *vol, body: nb, cell: at(slot, v)? });
                 }
@@ -505,7 +507,10 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
                 let after = live_bodies(ctx)?;
                 let new: Vec<EntityId> = after.difference(&before).copied().collect();
                 if new.len() != src_bodies.len() {
-                    return Err(OpError::Failed(format!("csg.copy: a copy of {} bodies gave {} new bodies", src_bodies.len(), new.len())));
+                    return Err(OpError::failed_code(
+                        "csg.copy",
+                        format!("a copy of {} bodies gave {} new bodies", src_bodies.len(), new.len()),
+                    ));
                 }
                 out.stats.copies += 1;
                 record(ctx, slot, &new, &mut elems, &mut have)?;
@@ -524,7 +529,8 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
         let mut imprints = 0usize;
         let mut merged = 0usize;
         let mo = MergeOptions::default();
-        let r = merge(topo, &elem_vols, &[], &mo).map_err(|e| OpError::Failed(format!("csg.merge: merging the lattice copies: {e}")))?;
+        let r =
+            merge(topo, &elem_vols, &[], &mo).map_err(|e| OpError::failed_code("csg.merge", format!("merging the lattice copies: {e}")))?;
         merged += r.merged.len();
         let tol = 10.0 * topo.tolerance().linear;
         let body_of = |t: &dyn TopoHost, v: EntityId| -> Option<EntityId> {
@@ -547,14 +553,14 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
         }
         for (rb, eb) in pairs {
             let o = imprint_bodies(topo, &[rb, eb], &ImprintOptions { merge: true, tol: None })
-                .map_err(|e| OpError::Failed(format!("csg.imprint: imprinting the remainder on a lattice element: {e}")))?;
+                .map_err(|e| OpError::failed_code("csg.imprint", format!("imprinting the remainder on a lattice element: {e}")))?;
             imprints += 1;
             merged += o.merge.map_or(0, |m| m.merged.len());
         }
         if !rest_ids.is_empty() {
             let mut all = elem_vols.clone();
             all.extend(rest_ids.iter().copied());
-            let r = merge(topo, &all, &[], &mo).map_err(|e| OpError::Failed(format!("csg.merge: merging the remainder: {e}")))?;
+            let r = merge(topo, &all, &[], &mo).map_err(|e| OpError::failed_code("csg.merge", format!("merging the remainder: {e}")))?;
             merged += r.merged.len();
         }
         Ok((imprints, merged))
@@ -896,11 +902,11 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions, reus
         }
         let mo = MergeOptions::default();
         let r = merge(topo, &all, &[], &mo)
-            .map_err(|e| OpError::Failed(format!("csg.merge: merging the hexagonal array and its surroundings: {e}")))?;
+            .map_err(|e| OpError::failed_code("csg.merge", format!("merging the hexagonal array and its surroundings: {e}")))?;
         let mut merged = r.merged.len();
         for (x, y) in pairs {
             let o = imprint_bodies(topo, &[x, y], &ImprintOptions { merge: true, tol: None })
-                .map_err(|e| OpError::Failed(format!("csg.imprint: imprinting a hexagonal element: {e}")))?;
+                .map_err(|e| OpError::failed_code("csg.imprint", format!("imprinting a hexagonal element: {e}")))?;
             out.stats.imprints += 1;
             merged += o.merge.map_or(0, |m| m.merged.len());
         }
@@ -918,7 +924,7 @@ fn build_hex(ctx: &mut ApplyCtx<'_>, placed: &Placed, bopts: &BuildOptions, reus
             merged += o.merge.map_or(0, |m| m.merged.len());
         }
         let r = merge(topo, &all, &[], &mo)
-            .map_err(|e| OpError::Failed(format!("csg.merge: merging the hexagonal array and its surroundings: {e}")))?;
+            .map_err(|e| OpError::failed_code("csg.merge", format!("merging the hexagonal array and its surroundings: {e}")))?;
         out.stats.merged += merged + r.merged.len();
         Ok(vols)
     })?;
@@ -952,7 +958,7 @@ impl TypedOp for ImportOpenmc {
             if let Some(g) = g
                 && !(g.iter().all(|v| v.is_finite()) && g[0] < g[1])
             {
-                return Err(OpError::Invalid(format!("csg.invalid: options.{name} {g:?} is not a finite interval [min, max]")));
+                return Err(OpError::invalid_code("csg.invalid", format!("options.{name} {g:?} is not a finite interval [min, max]")));
             }
         }
         // A given axis replaces that axis of `bounds`; without `bounds` the others are derived.
@@ -968,7 +974,7 @@ impl TypedOp for ImportOpenmc {
         if let Some(b) = bounds
             && !(b.iter().all(|v| v.is_finite()) && b[0] < b[3] && b[1] < b[4] && b[2] < b[5])
         {
-            return Err(OpError::Invalid(format!("csg.invalid: options.bounds {b:?} is not a finite box")));
+            return Err(OpError::invalid_code("csg.invalid", format!("options.bounds {b:?} is not a finite box")));
         }
         let placed = deck::place(&ir, &o.material_names.clone().unwrap_or_default(), o.max_cells.unwrap_or(DEFAULT_MAX_CELLS))?;
         for s in &placed.surfaces {

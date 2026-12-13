@@ -175,6 +175,16 @@ fn tables_equal_the_mesh_for_every_fixture_and_with_an_edge_table() {
 // ---------------------------------------------------------------- errors
 
 #[test]
+fn a_coded_refusal_shows_data_refusal_and_an_uncoded_error_has_none() {
+    let h = host();
+    let coded =
+        h.call("apply", &json!({"op": "model.import_step", "params": {"source": {"sha256": "0".repeat(64)}}})).expect_err("missing blob");
+    assert_eq!(coded.data["refusal"], "step.input_missing", "{coded}");
+    let plain = h.call("apply", &json!({"op": "no.such_op", "params": {}})).expect_err("unknown op");
+    assert!(plain.data.get("refusal").is_none(), "{plain}");
+}
+
+#[test]
 fn no_mesh_ambiguous_mesh_and_unknown_mesh() {
     let h = host();
     let e = h.mesh_tables(None).expect_err("no mesh");

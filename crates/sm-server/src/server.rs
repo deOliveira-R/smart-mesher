@@ -138,19 +138,22 @@ impl Server {
                 report.diagnostics_json(map),
                 rendered,
                 output,
-                report.diagnostics.iter().find(|d| d.is_error()).map(|d| (d.code.to_string(), d.message.clone())),
+                report.diagnostics.iter().find(|d| d.is_error()).map(|d| (d.code.to_string(), d.message.clone(), d.refusal.clone())),
             )
         };
         let state = self.ws.state_hash();
         let result = ScriptResult::new(state, output, events, diagnostics);
         match failed {
             None => to_value(&result),
-            Some((code, message)) => {
+            Some((code, message, refusal)) => {
                 // Ops applied before the failing statement stay applied (one timeline node per statement; a
                 // `batch { }` block is one `core.batch` node).
                 let mut data = to_value(&result)?;
                 data["rendered"] = Value::String(rendered);
                 data["error_code"] = Value::String(code);
+                if let Some(r) = refusal {
+                    data["refusal"] = Value::String(r);
+                }
                 Err(RpcError::application("script-error", message).with_data(data))
             }
         }

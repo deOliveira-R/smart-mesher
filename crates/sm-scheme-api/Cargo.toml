@@ -35,3 +35,4 @@ schemars = { version = "1", optional = true }
 
 [dev-dependencies]
 sm-scheme-api = { path = ".", features = ["stubs"] }
+schemars = "1"

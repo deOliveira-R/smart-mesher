@@ -30,7 +30,7 @@ pub use batch::Batch;
 pub use cache::{CacheStats, DerivedCache};
 pub use codec::{CodecError, Value, canonical_bytes, canonicalize, from_value, to_params, to_value};
 pub use engine::Engine;
-pub use error::{ApplyError, CacheError, OpError, RegistryError, TimelineError};
+pub use error::{ApplyError, CacheError, OpError, Refusal, RefusalKind, RegistryError, TimelineError};
 pub use hash::{Hash256, ParseHashError, content_hash};
 pub use layer::{Digest, Layer, LayerRole, LayerType, MapLayer, Successors, names};
 pub use op::{ApplyCtx, ApplyCtxScope, Delta, Diagnostic, Op, OpRecord, Severity, TypedOp};

@@ -825,6 +825,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             }
             Err(e) => {
                 let mut d = Diagnostic::error("op-failed", span, format!("batch failed [{}]: {}", e.code, respell(&e.message)))
+                    .with_refusal(e.refusal.as_deref())
                     .label("this batch was rejected and had no effect");
                 // A bad reference (`'$0.voluem[0]'`) points at the argument that wrote it, not at the whole block.
                 if let Some(r) = quoted_batch_ref(&e.message)
@@ -950,6 +951,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 }
                 Err(e) => self.fail(
                     Diagnostic::error("query-failed", span, format!("query `{name}` failed [{}]: {}", e.code, respell(&e.message)))
+                        .with_refusal(e.refusal.as_deref())
                         .label("this query"),
                 ),
             };
@@ -1005,6 +1007,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             Err(e) => {
                 let msg = e.message.strip_prefix(&format!("op '{name}' failed: ")).unwrap_or(&e.message).to_owned();
                 let mut d = Diagnostic::error("op-failed", span, format!("`{name}` failed [{}]: {}", e.code, respell(&msg)))
+                    .with_refusal(e.refusal.as_deref())
                     .label("this op was rejected and had no effect");
                 // When the error names an entity, point at the argument that supplied it.
                 if let Some((sp, key)) = localize(&msg, &rec.params, &sites) {
@@ -1116,6 +1119,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             }
             Err(e) => self.fail(
                 Diagnostic::error("timeline-failed", span, format!("`timeline.{verb}` failed [{}]: {}", e.code, e.message))
+                    .with_refusal(e.refusal.as_deref())
                     .label("this command had no effect"),
             ),
         }
@@ -1346,6 +1350,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             }
             Err(e) => self.fail(
                 Diagnostic::error("session-failed", span, format!("`session.{verb}` failed [{}]: {}", e.code, e.message))
+                    .with_refusal(e.refusal.as_deref())
                     .label("this command had no effect"),
             ),
         }

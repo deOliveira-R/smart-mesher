@@ -9,5 +9,6 @@ mod git;
 mod persistence;
 mod policy;
 mod property;
+mod refusal;
 mod seed_check;
 mod timeline;

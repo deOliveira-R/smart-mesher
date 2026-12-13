@@ -13,6 +13,7 @@ use crate::vertex::FaceLayout;
 use sm_core::{EntityId, Point3};
 use sm_mesh_api::Param;
 use sm_model_api::{Model, PieceFace, PieceRef};
+use sm_op_api::ApplyCtxScope;
 use sm_topo_api::{CellFlags, CoedgeKey, Dim, Incidence, Side, TopologyView, TopologyViewExt};
 use std::collections::BTreeMap;
 
@@ -316,12 +317,26 @@ pub struct GenCtx<'a> {
     pub patches: &'a PatchSet,
     /// The size field, if any.
     pub size: Option<&'a dyn SizeField>,
+    /// Cancellation handle, if the caller gave one (`None` from [`GenCtx::new`]).
+    pub cancel: Option<ApplyCtxScope<'a>>,
 }
 
 impl<'a> GenCtx<'a> {
     /// The generation-phase context.
     pub fn new(input: &'a MeshInput<'a>, plan: &'a Plan, patches: &'a PatchSet, size: Option<&'a dyn SizeField>) -> Self {
-        Self { input, plan, patches, size }
+        Self { input, plan, patches, size, cancel: None }
+    }
+
+    /// Give the context a cancellation handle.
+    #[must_use]
+    pub fn with_cancel(mut self, cancel: Option<ApplyCtxScope<'a>>) -> Self {
+        self.cancel = cancel;
+        self
+    }
+
+    /// True if cancellation was requested. Reads the token only: no progress side effect.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.as_ref().is_some_and(ApplyCtxScope::is_cancelled)
     }
 
     /// Solved interval count of `edge`.

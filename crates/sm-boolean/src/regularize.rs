@@ -13,7 +13,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, Point3};
 use sm_geom_api::{CurveDef, Interval, SurfaceDef};
-use sm_topo_api::{Carrier, CurveCarrier, Dim, FaceSides, Sense, SurfaceCarrier, TopoError, TopologyEdit, TopologyView, TopologyViewExt};
+use sm_topo_api::{
+    Carrier, CurveCarrier, Dim, FaceSides, RANGES_NOT_ADJACENT, Sense, SurfaceCarrier, TopoError, TopologyEdit, TopologyView,
+    TopologyViewExt,
+};
 
 use crate::error::BooleanError;
 use crate::geo;
@@ -260,7 +263,7 @@ fn join_edges_periodic<E: TopologyEdit + ?Sized>(
     periodic: bool,
 ) -> Result<Result<EntityId, TopoError>, BooleanError> {
     let first = topo.join_edges(e1, e2);
-    if !periodic || !matches!(&first, Err(TopoError::NotCoincident(m)) if m.contains("not adjacent")) {
+    if !periodic || !matches!(&first, Err(TopoError::NotCoincident(m)) if *m == RANGES_NOT_ADJACENT) {
         return Ok(first);
     }
     let Carrier::Curve(cur) = topo.carrier(e2).clone() else {

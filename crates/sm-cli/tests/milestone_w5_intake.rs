@@ -11,7 +11,7 @@
 //!
 //! | check | what |
 //! |---|---|
-//! | `intake_table` | every row's outcome equals its `expect`; a refusal carries a code listed in an `ERRORS.md` (or `mesh.non_manifold_surface`, OR-at); `csg.kernel` and `Internal` only with a linked `W6-BL-n` that `backlog-w6.md` lists; volumes match the analytic values; M2 rows pass `mesh.auto` + `mesh.run` + `mesh.to_poly` + `mesh.validate` with a bounded volume deficit; M1 count |
+//! | `intake_table` | every row's outcome equals its `expect`; a refusal carries a code listed in an `ERRORS.md` and its typed code (`error.data.refusal`) equals the code its text parse finds; `csg.kernel` and `Internal` only with a linked `W6-BL-n` that `backlog-w6.md` lists; volumes match the analytic values; M2 rows pass `mesh.auto` + `mesh.run` + `mesh.to_poly` + `mesh.validate` with a bounded volume deficit; M1 count |
 //! | `manifest_is_consistent` | row ids are unique, every corpus model and `model.xml` export has a row, refusal codes are documented, repo paths exist |
 //! | `table_is_deterministic` | the fast rows give the same table digest twice and with `RAYON_NUM_THREADS=1` |
 //!
@@ -36,9 +36,6 @@ use serde_json::Value;
 
 /// Wall-clock cap of a printed (not asserted) mesh attempt, as in the scout.
 const PRINTED_CAP_S: u64 = 240;
-
-/// Codes outside the two `ERRORS.md` files that count as documented (W5 OR-at).
-const EXTRA_DOCUMENTED: [&str; 1] = ["mesh.non_manifold_surface"];
 
 #[derive(Deserialize, Clone, Default, Debug)]
 struct Sizing {
@@ -156,11 +153,18 @@ fn corpus_dir() -> Option<PathBuf> {
     d.is_dir().then_some(d)
 }
 
-/// The error codes the two `ERRORS.md` files list, plus the OR-at extras.
+/// The error codes every `crates/*/ERRORS.md` lists (the emitting crate owns its codes).
 fn documented_codes() -> BTreeSet<String> {
-    let mut out: BTreeSet<String> = EXTRA_DOCUMENTED.iter().map(|s| (*s).to_owned()).collect();
-    for f in ["crates/sm-csgbrep/ERRORS.md", "crates/sm-cadio/ERRORS.md"] {
-        let t = std::fs::read_to_string(repo().join(f)).unwrap_or_else(|e| panic!("{f}: {e}"));
+    let mut out = BTreeSet::new();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(repo().join("crates"))
+        .expect("crates dir")
+        .filter_map(|e| e.ok().map(|e| e.path().join("ERRORS.md")))
+        .filter(|p| p.is_file())
+        .collect();
+    files.sort();
+    assert!(files.len() >= 5, "found only {} ERRORS.md files", files.len());
+    for f in files {
+        let t = std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
         for l in t.lines() {
             if let Some(rest) = l.strip_prefix("| `")
                 && let Some(code) = rest.split('`').next()
@@ -206,8 +210,10 @@ struct Out {
     timeout: bool,
     /// Error kind in brackets (`failed`, `unsupported`, `invalid-params`, `internal`, ...).
     kind: String,
-    /// Typed code (`csg.unbounded`, ...), or empty when the message carries none.
+    /// Code found by parsing the message text (`csg.unbounded`, ...), or empty when it carries none.
     code: String,
+    /// The typed code the CLI printed in `error.data.refusal` (the machine code of a coded refusal).
+    refusal: Option<String>,
     msg: String,
     prints: Vec<String>,
     secs: f64,
@@ -265,6 +271,7 @@ fn run_script(dir: &Path, script: &str, budget: Duration, threads: Option<&str>)
         let d = e.get("data").cloned().unwrap_or(Value::Null);
         let m = d["diagnostics"][0]["message"].as_str().or_else(|| e["message"].as_str()).unwrap_or("").to_owned();
         (o.kind, o.code) = parse_error(&m);
+        o.refusal = d["refusal"].as_str().map(str::to_owned);
         o.msg = m;
         d
     } else {
@@ -507,6 +514,9 @@ fn run_row(
                 }
                 if !codes.contains(&o.code) {
                     fails.push(format!("code `{}` is in no ERRORS.md", o.code));
+                }
+                if o.refusal.as_deref().unwrap_or("") != o.code {
+                    fails.push(format!("typed code {:?} (data.refusal) != text code `{}`: {}", o.refusal, o.code, short(&o.msg)));
                 }
                 if o.kind.eq_ignore_ascii_case("internal") || o.msg.contains("(Internal)") {
                     fails.push(format!("an Internal error: {}", short(&o.msg)));
