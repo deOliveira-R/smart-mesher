@@ -192,3 +192,21 @@ PR #34 (part B) merged at main `3d1357eb`, PR #35 (part C) at main `b85ec0e3`.
 6. **Still open:** the exit test (hex A, wedge W). Measured since F6: the hex mesh is an o-grid
    on every cross-section face, not paved; the mini passes the quality profile (worst
    non-orthogonality 65.2 against 70); the 17x17's 1,270 failing faces are not located.
+
+## F9 (user, 2026-12-14): the exit test is the wedge route (W); speed comes with it
+
+1. **Exit test for "lattice decks mesh at assembly scale": definition W** of
+   `exit-assembly.md` section 4. The real `openmc-assembly-17x17` at full height, on the stock
+   binary, as wedges (triangle cross-section swept in z): validator clean, volumes against CAD,
+   zero fails on the quality profile, equal hashes for 1 thread and N, inside the cell budget and
+   a time cap. The smaller test that passes first is `openmc-mini-3x3` the same way. The caps
+   are set from a quiet-machine measurement, not from the loaded-laptop figures.
+2. **What W needs** (from the scout): fix C (merged); the interval solver's 512-class cap; a cell
+   estimate that is right for swept volumes (a sharpening of `Driver::estimate_cells` in the
+   frozen `sm-scheme-api`, accepted under F6 item 2: the estimate becomes source-face cells times
+   axial count where a volume is swept); a `mesh.auto` strategy that picks the wedge route; a
+   cell budget a script can set.
+3. **The hex route's seam** (worst faces at the o-grid diagonal in the moderator, 65.2 on the
+   mini, 1,270 fails on the 17x17, not located there) is a separate quality item, W6-BL-28.
+4. **"We should work on speeding up the system"** (user): the speed items of F7 and F8 run in
+   the same wave as item 2, not after it.
