@@ -1,0 +1,48 @@
+workload	threads	wall_s	user_s	sys_s	maxrss_kb	status
+hex-mini-full	8	5.74	6.27	0.17	119096	ok
+hex-mini-full	4	5.67	5.94	0.12	116548	ok
+hex-mini-full	2	5.74	5.83	0.11	114972	ok
+hex-mini-full	1	5.93	5.83	0.09	114348	ok
+wedge-mini-full	8	6.57	11.51	0.20	163932	ok
+wedge-mini-full	1	9.12	8.96	0.14	156908	ok
+hex-N5	8	20.69	21.37	0.27	269072	ok
+hex-N5	4	20.20	20.40	0.25	262864	ok
+hex-N5	2	20.50	20.56	0.21	260412	ok
+hex-N5	1	20.68	20.45	0.22	258768	ok
+hex-N7	8	38.73	39.72	0.69	496880	ok
+hex-N7	4	38.82	39.37	0.43	493736	ok
+hex-N7	2	38.81	38.93	0.42	482860	ok
+hex-N7	1	39.45	38.99	0.42	434416	ok
+hex-N9	8	62.54	64.30	0.94	761976	ok
+hex-N9	1	63.90	63.19	0.67	664512	ok
+N5-prefix-import+size	8	1.06	1.06	0.01	35084	ok
+N5-prefix-+auto	8	13.62	13.87	0.39	198660	ok
+N5-prefix-+run	8	20.34	20.90	0.33	264068	ok
+N5-prefix-+validate+quality	8	21.38	22.91	0.26	265328	ok
+N5-prefix-import+size	1	1.10	1.08	0.01	35248	ok
+N5-prefix-+auto	1	10.73	10.59	0.13	195204	ok
+N5-prefix-+run	1	20.72	20.46	0.24	259176	ok
+N5-prefix-+validate+quality	1	22.14	21.89	0.22	259236	ok
+wedge-N5	8	18.43	32.65	0.50	410604	ok
+wedge-N5	1	27.72	26.75	0.93	395064	ok
+tet-N2	8	29.94	149.94	3.74	646056	ok
+tet-N2	4	31.95	104.79	0.91	533196	ok
+tet-N2	2	54.41	101.79	0.62	493328	ok
+tet-N2	1	100.53	99.87	0.55	477184	ok
+tet-N2+poly	8	51.26	190.07	4.68	1665136	ok
+tet-N2+poly	1	141.41	138.85	2.41	1428100	ok
+import-openmc-assembly-17x17	8	1.02	1.02	0.02	43860	ok
+import-openmc-assembly-17x17	1	1.00	0.97	0.02	43616	ok
+import-beavrs-assembly	8	66.43	67.11	1.08	245748	ERR
+import-beavrs-assembly	1	64.81	64.44	0.26	247700	ERR
+hex-17x17-full	8	527.73	539.47	0.46	274104	ERR
+hex-17x17-full	4	528.78	536.05	1.18	269848	ERR
+hex-17x17-full	2	528.30	533.27	0.32	265892	ERR
+hex-17x17-full	1	534.38	533.48	0.38	258352	ERR
+wedge-17x17-full	8	90.61	90.33	0.24	203472	ERR
+wedge-17x17-full	1	90.28	90.02	0.21	203780	ERR
+
+# machine: Colab, Intel Xeon 2.20GHz, 4 physical cores x 2 threads, main b85ec0e3 (B and C merged), release build.
+# hex-17x17-full and wedge-17x17-full ran an instrumented binary with the interval-solver class cap lifted; both ended in the cell-budget refusal (my budget override did not parse), so their times are the PLAN stage only: 528 s (hex) and 90 s (wedge), single-threaded.
+# import-beavrs-assembly ends in the expected csg.merge refusal after 65 s.
+# intake table (80 decks): 192 s at 8 threads, 199 s at 1 thread.
