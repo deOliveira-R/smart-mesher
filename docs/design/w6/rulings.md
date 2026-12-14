@@ -145,3 +145,22 @@ W6-0 is complete (PR #33, main `8fbd3195`, main run green).
    scale" (deck, size setting, cell budget, time cap) is also open: the profile shows that C and B
    turn the 17x17 timeout into a fast typed refusal for the cell budget (7.3e7 cells against 2e7),
    not into a mesh.
+
+## F7 (user, 2026-12-14): speed work added to W6; Colab for heavy runs
+
+1. **No-output-change waste is added to the W6 plan after C and B** (profile-lattice.md section 5,
+   item 4, and the stage tables): `mesh.auto` meshes everything as a dry run and `mesh.run` meshes
+   it again (up to 2x); faces that passed are meshed again after another face is rejected (3x on
+   the failing mini 3x3); the size field is built twice per `mesh.auto`; the planner computes edge
+   goals on one thread. None may move a pin.
+2. **Build settings are measured before any is adopted:** release profile (link-time
+   optimisation, one codegen unit), allocator, profile-guided optimisation, on the profile decks,
+   with the session state hash compared between variants. A setting that changes a hash is not
+   adopted without a ruling.
+3. **Backlog, with their numbers, not in this plan:** every CLI call replays the stored script
+   (about 80 CPU s per call on a 2x2 deck); the BEAVRS import grows faster than linearly (13.5x
+   the faces cost 49x the time); the tet mesher's own cost (99 % of the volume stage) has not
+   been profiled and is profiled after B lands.
+4. **Heavy runs may go to Colab through the login node** (measurements, the intake test, the
+   gate). Builds and agents stay on the laptop for now; macOS pins and the macOS census can only
+   run there. Worktree jobs read the shared build cache and never write it.
