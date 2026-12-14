@@ -24,3 +24,4 @@ mod p0_rows;
 mod platform_pins;
 mod serve_ws;
 mod w3_commands;
+mod warm;

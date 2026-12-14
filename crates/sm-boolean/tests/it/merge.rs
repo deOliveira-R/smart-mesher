@@ -129,3 +129,27 @@ fn skipped_faces_are_reported_and_never_merged() {
     assert_eq!(t.cells(Dim::Face).len(), 12);
     let _: Option<EntityId> = None;
 }
+
+/// `merge_check_until` returns exactly the prefix of `merge_check`'s pairs up to the first
+/// accepted pair, whatever the predicate, and all of them when none is accepted.
+#[test]
+fn merge_check_until_is_a_prefix_of_the_full_report() {
+    let mut t = CellComplex::new();
+    brick(&mut t, 1, [0.0; 3], [2.0; 3]);
+    brick(&mut t, 2, [2.0, 1.0, 0.0], [2.0; 3]);
+    brick(&mut t, 3, [0.0, 2.0, 0.0], [2.0; 3]);
+    let o = MergeOptions::default();
+    let full = merge_check(&t, &[], &[], &o);
+    assert!(full.pairs.iter().any(|p| p.status == MergeStatus::Overlapping), "{full:#?}");
+    let none = sm_boolean::merge_check_until(&t, &[], &[], &o, &|_| false);
+    assert_eq!(none, full);
+    let rule: [&dyn Fn(&sm_boolean::MergePair) -> bool; 4] =
+        [&|p| p.status == MergeStatus::Overlapping, &|p| p.kind == MergeKind::Edge, &|p| p.kind == MergeKind::Vertex, &|p| {
+            p.status == MergeStatus::Overlapping && p.b > p.a
+        }];
+    for stop in rule {
+        let cut = sm_boolean::merge_check_until(&t, &[], &[], &o, stop);
+        let k = full.pairs.iter().position(stop).expect("some pair is accepted");
+        assert_eq!(cut.pairs, full.pairs[..=k].to_vec());
+    }
+}

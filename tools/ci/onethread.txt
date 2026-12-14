@@ -22,7 +22,7 @@
 # meaningful only in the default-threads pass 1; here the default pool is 1 and they pass
 # trivially. Their pins (local_bytes, op_level pin decks) stay in this list.
 #
-# Totals (onethread.sh --check): 51 packages, 223 filters, 780 of 4800 runnable tests.
+# Totals (onethread.sh --check): 51 packages, 225 filters, 787 of 4822 runnable tests.
 #
 # Adding a crate or a test with a pinned value: add its line or filter, then run
 #   tools/ci/onethread.sh --check
@@ -53,7 +53,7 @@ sm-model replay:: w3b_replay:: vtopo::virtual_ops_are_deterministic vtopo::an_ov
 sm-model-api determinism:: freeze::
 sm-modify local_bytes:: op_level:: permuted_deck:: local_io::
 sm-op-api api:: freeze:: hash::tests
-sm-poly acceptance::acc7_determinism agg_op::determinism_one_thread_vs_default dual_wall:: htet_closure:: measure::measures_are_bit_identical mixed:: sweep:: voro::acc7 wall::measures_are_bit_identical star_cyl:: robust::split_cells_are_deterministic agglomerate::s2_is_deterministic_and_builders_agree
+sm-poly acceptance::acc7_determinism acceptance::acc7b_determinism_across_path_chunks agg_op::determinism_one_thread_vs_default dual_wall:: htet_closure:: measure::measures_are_bit_identical mixed:: sweep:: voro::acc7 wall::measures_are_bit_identical star_cyl:: robust::split_cells_are_deterministic agglomerate::s2_is_deterministic_and_builders_agree
 sm-protocol wire::
 sm-quality determinism:: fv::every_fv_column_is_bit_identical convexity::column_hash stats::bit_identical_across stats::histogram_matches_a_naive_count fv::perturbed_block
 sm-rt flat_golden:: keys:: hex_graze_mesh:: delta::acc10_determinism delta_world::determinism analytic_world::determinism csg_world::p2_determinism hex_world::hex_traces_are_bit_identical cellindex::index_is_bit_identical world::acc7_world_bundle cache:: plugin::rt_partition semantics::scope6 locate::acc08 bridge_op::seed_defaults_to_zero analytic_world::check_overlaps_is_deterministic_across_threads_and_runs w4_0_3::plain_cell_sets_smrt_bytes_are_unchanged

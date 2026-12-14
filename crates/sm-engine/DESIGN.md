@@ -80,6 +80,18 @@ replays to its recorded state hash, and the workspace accepts further ops. The o
 documented: renaming a branch across a file/directory shape (`a` to `a/b`) must delete `a` first,
 so a crash in between loses that name (its nodes stay).
 
+Node files are written parents first, one depth level at a time (a level in parallel when it is
+large), so the files on disk are closed under "parent" after a crash or a failure at any point of
+a save of many nodes: a node whose parent is missing does not load. Within a level the directory
+is synced once, not per file, and before any ref names the nodes. A script that records N ops with
+autosave off and saves once (`smesh` does this for every project command except `serve` and `mcp`)
+therefore pays N file syncs plus one directory sync per level and three small writes for the refs,
+HEAD and reflog, instead of about six syncs per op. A chain (every level one node) still syncs the
+directory per node: the parent has to be durable before the child, and a file `fsync` does not
+promise that for its directory entry. `tests/crash.rs` sweeps one save of a four-op batch
+(`crash_during_the_one_save_of_a_batch_*`); the first version of that sweep found a save of several
+nodes written in hash order leaving a child without its parent.
+
 Incrementality: autosave touches one node file, one ref file, and appends one reflog line,
 independent of timeline length (`autosave_writes_only_what_changed` counts the I/O points).
 The dirty node set is explicit (`apply` and re-baseline add to it); refs are diffed against what

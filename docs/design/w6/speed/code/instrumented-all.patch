@@ -1,0 +1,122 @@
+diff --git a/crates/sm-scheme-tri/src/cdt/optimize.rs b/crates/sm-scheme-tri/src/cdt/optimize.rs
+index 7f87e2e6..9dd11b30 100644
+--- a/crates/sm-scheme-tri/src/cdt/optimize.rs
++++ b/crates/sm-scheme-tri/src/cdt/optimize.rs
+@@ -86,8 +86,9 @@ impl Cdt {
+                     break;
+                 }
+                 // The smallest angle is at most 60 degrees, so its sine orders like the angle.
+-                before = before.min(measure(g, pos3(tv[0], false), pos3(tv[1], false), pos3(tv[2], false)).sin_min);
+-                after = after.min(measure(g, pos3(tv[0], true), pos3(tv[1], true), pos3(tv[2], true)).sin_min);
++                super::refine::MC[1].fetch_add(2, core::sync::atomic::Ordering::Relaxed);
++                before = before.min(super::refine::measure_angles(g, pos3(tv[0], false), pos3(tv[1], false), pos3(tv[2], false)).sin_min);
++                after = after.min(super::refine::measure_angles(g, pos3(tv[0], true), pos3(tv[1], true), pos3(tv[2], true)).sin_min);
+             }
+             if ok && after >= before && target != old {
+                 self.pts[v as usize] = target;
+diff --git a/crates/sm-scheme-tri/src/cdt/refine.rs b/crates/sm-scheme-tri/src/cdt/refine.rs
+index 502b898a..aba5d35a 100644
+--- a/crates/sm-scheme-tri/src/cdt/refine.rs
++++ b/crates/sm-scheme-tri/src/cdt/refine.rs
+@@ -70,7 +70,20 @@ impl Measure {
+ }
+ 
+ /// Measure the triangle `(a, b, c)` of surface points.
++pub(crate) static MC: [core::sync::atomic::AtomicU64; 4] = [const { core::sync::atomic::AtomicU64::new(0) }; 4];
+ pub(crate) fn measure(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Measure {
++    measure_impl(g, a, b, c, true)
++}
++/// As `measure` but without the size lookup: `r_over_h` is meaningless, the angles are the same bits.
++pub(crate) fn measure_angles(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Measure {
++    static STOCK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    measure_impl(g, a, b, c, *STOCK.get_or_init(|| std::env::var_os("SM_STOCKMEASURE").is_some()))
++}
++fn measure_impl(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3], with_size: bool) -> Measure {
++    let n = MC[0].fetch_add(1, core::sync::atomic::Ordering::Relaxed) + 1;
++    if n % (1 << 18) == 0 {
++        let _ = std::fs::write(std::env::var("CNT_FILE_MCNT").unwrap_or("/dev/null".into()), format!("MCNT measure={} smooth={} min_angle={} refine={}", n, MC[1].load(core::sync::atomic::Ordering::Relaxed), MC[2].load(core::sync::atomic::Ordering::Relaxed), MC[3].load(core::sync::atomic::Ordering::Relaxed)));
++    }
+     let centroid = Point3::new((a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0);
+     let (mut e0, mut e1, mut e2) = (sub3(c, b), sub3(a, c), sub3(b, a));
+     let h = match g.metric_map(centroid) {
+@@ -87,7 +100,8 @@ pub(crate) fn measure(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3])
+             e2 = ap(e2);
+             1.0
+         }
+-        None => g.size(centroid),
++        None if with_size => g.size(centroid),
++        None => 1.0,
+     };
+     let (l0, l1, l2) = (dot3(e0, e0).sqrt(), dot3(e1, e1).sqrt(), dot3(e2, e2).sqrt());
+     let k2 = {
+@@ -156,6 +170,7 @@ impl Cdt {
+ 
+     /// Badness of a triangle: above 1 it violates the angle or the size criterion.
+     fn badness(&self, g: &dyn Geometry2, v: [u32; 3], sin_limit: f64, size_limit: f64) -> f64 {
++        super::refine::MC[3].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+         let m = self.measure_tri(g, v);
+         let ang = if m.sin_min > 0.0 { sin_limit / m.sin_min } else { 1e30 };
+         let sz = m.r_over_h / size_limit;
+@@ -170,7 +185,7 @@ impl Cdt {
+         let mut best: Option<(f64, [u32; 3])> = None;
+         for t in self.live().collect::<Vec<_>>() {
+             let v = self.tri[t as usize];
+-            let a = self.measure_tri(g, v).min_angle().to_degrees();
++            let a = measure_angles(g, self.pts3[v[0] as usize], self.pts3[v[1] as usize], self.pts3[v[2] as usize]).min_angle().to_degrees();
+             if best.is_none_or(|(b, _)| a < b) {
+                 best = Some((a, v));
+             }
+diff --git a/crates/sm-scheme-tri/src/front.rs b/crates/sm-scheme-tri/src/front.rs
+index 0652dde2..7998718d 100644
+--- a/crates/sm-scheme-tri/src/front.rs
++++ b/crates/sm-scheme-tri/src/front.rs
+@@ -239,7 +239,7 @@ impl Front<'_> {
+ 
+     /// Quality key of the triangle `(a, b, c)`: bigger is better.
+     fn quality(&self, a: u32, b: u32, c3: Point3) -> u64 {
+-        let m = measure(self.g, a3_arr(self.p3[a as usize]), a3_arr(self.p3[b as usize]), a3_arr(c3));
++        let m = crate::cdt::refine::measure_angles(self.g, a3_arr(self.p3[a as usize]), a3_arr(self.p3[b as usize]), a3_arr(c3));
+         m.sin_min.to_bits()
+     }
+ 
+diff --git a/crates/sm-sizing/src/thickness.rs b/crates/sm-sizing/src/thickness.rs
+index 666722fc..03970203 100644
+--- a/crates/sm-sizing/src/thickness.rs
++++ b/crates/sm-sizing/src/thickness.rs
+@@ -144,6 +144,8 @@ pub fn face_width(view: &dyn TopologyView, f: EntityId) -> Option<f64> {
+ }
+ 
+ /// A planar thin face: the trimmed region in its plane.
++pub static CNT: [core::sync::atomic::AtomicU64; 8] = [const { core::sync::atomic::AtomicU64::new(0) }; 8];
++pub fn bump(i: usize, n: u64) { CNT[i].fetch_add(n, core::sync::atomic::Ordering::Relaxed); }
+ struct PlanarThin {
+     o: Point3,
+     n: Vector3,
+@@ -166,6 +168,7 @@ struct PlanarThin {
+ impl PlanarThin {
+     /// The term at `p`, or `None` when it is out of reach or cannot lower `best`.
+     fn at(&self, p: Point3, best: f64) -> Option<f64> {
++        bump(1, 1);
+         if p.x < self.lo[0] || p.x > self.hi[0] || p.y < self.lo[1] || p.y > self.hi[1] || p.z < self.lo[2] || p.z > self.hi[2] {
+             return None;
+         }
+@@ -176,6 +179,8 @@ impl PlanarThin {
+         if self.cap + self.grade * dn.abs().fm_hypot(ex.fm_hypot(ey)) >= best {
+             return None;
+         }
++        bump(2, 1);
++        bump(3, self.segs.len() as u64);
+         let mut crossings = 0_u32;
+         let mut d2 = f64::INFINITY;
+         for s in &self.segs {
+@@ -238,6 +243,10 @@ impl Both {
+ 
+ impl SizeField for Both {
+     fn size(&self, p: Point3) -> f64 {
++        bump(0, 1);
++        if CNT[0].load(core::sync::atomic::Ordering::Relaxed) % (1 << 18) == 0 {
++            let _ = std::fs::write(std::env::var("CNT_FILE_CNT").unwrap_or("/dev/null".into()), format!("CNT size={} at={} segloop={} segs={} meas={} faces={}", CNT[0].load(core::sync::atomic::Ordering::Relaxed), CNT[1].load(core::sync::atomic::Ordering::Relaxed), CNT[2].load(core::sync::atomic::Ordering::Relaxed), CNT[3].load(core::sync::atomic::Ordering::Relaxed), CNT[4].load(core::sync::atomic::Ordering::Relaxed), self.planar.len()));
++        }
+         let h = self.curv.size(p).min(self.other.size(p));
+         match &self.index {
+             // A skipped face has a value above the running minimum `h` (or answers `None`), so

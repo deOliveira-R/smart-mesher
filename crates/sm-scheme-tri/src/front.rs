@@ -14,7 +14,7 @@
 //! counter-clockwise, holes clockwise), which is what [`crate::chart::FaceChart`] produces.
 //! Isolated points inside the region are inserted into the finished triangulation.
 
-use crate::cdt::refine::measure;
+use crate::cdt::refine::measure_angles;
 use crate::cdt::{Cdt, Geometry2, OptimizeOptions, Pslg, SegmentKind};
 use crate::error::TriError;
 use sm_core::Point3;
@@ -239,7 +239,7 @@ impl Front<'_> {
 
     /// Quality key of the triangle `(a, b, c)`: bigger is better.
     fn quality(&self, a: u32, b: u32, c3: Point3) -> u64 {
-        let m = measure(self.g, a3_arr(self.p3[a as usize]), a3_arr(self.p3[b as usize]), a3_arr(c3));
+        let m = measure_angles(self.g, a3_arr(self.p3[a as usize]), a3_arr(self.p3[b as usize]), a3_arr(c3));
         m.sin_min.to_bits()
     }
 

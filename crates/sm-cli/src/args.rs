@@ -108,6 +108,11 @@ pub struct Global {
     /// Pin the time of new timeline nodes (`YYYY-MM-DDTHH:MM:SSZ`) so node hashes reproduce.
     #[arg(long, global = true, value_name = "TIME")]
     pub fixed_time: Option<String>,
+    /// Keep a warm per-project server: the first call starts a background process that holds the
+    /// replayed project, later calls reuse it (the same as `SMESH_WARM=1`). A live server is used
+    /// with or without this flag; the flag only lets a command start one.
+    #[arg(long, global = true)]
+    pub warm: bool,
     /// Print machine-readable JSON on stdout (the server's result, or `{"error": ...}`).
     #[arg(long, global = true)]
     pub json: bool,
@@ -337,11 +342,29 @@ pub enum Command {
     },
     /// Serve MCP (JSON-RPC over stdio) for agents.
     Mcp,
+    /// Manage the warm per-project server (see `--warm`).
+    Warm {
+        /// What to do.
+        #[command(subcommand)]
+        action: WarmAction,
+    },
     /// List the ops and queries, or describe one.
     Help {
         /// Op or query name (`mesh.size` or the tool form `mesh__size`).
         op: Option<String>,
     },
+}
+
+/// `smesh warm <action>`.
+#[derive(Subcommand, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WarmAction {
+    /// Stop the warm server of the project, if one is running.
+    Stop,
+    /// Say whether a warm server of the project is running.
+    Status,
+    /// Run the server in this process (started by `--warm`; not for direct use).
+    #[command(hide = true)]
+    Serve,
 }
 
 impl Command {

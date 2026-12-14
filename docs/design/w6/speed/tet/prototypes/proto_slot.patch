@@ -1,0 +1,47 @@
+diff --git a/crates/sm-poly/src/polydata.rs b/crates/sm-poly/src/polydata.rs
+index 70301767..1c0f498f 100644
+--- a/crates/sm-poly/src/polydata.rs
++++ b/crates/sm-poly/src/polydata.rs
+@@ -100,6 +100,7 @@ pub(crate) fn build(prep: &Prep<'_>, split: &Split) -> (PolyData, Counts, Vec<u3
+     let mut used = vec![false; prep.n_virtual()];
+     used[..nt].fill(true);
+     let mut hub_reg = vec![NONE; prep.ne];
++    let mut paths: Vec<(SmallVec<[u32; 32]>, bool)> = vec![(SmallVec::new(), false); ns];
+     for s in 0..ns {
+         let m = &prep.meta[s];
+         let e = prep.s_edge[s];
+@@ -119,6 +120,7 @@ pub(crate) fn build(prep: &Prep<'_>, split: &Split) -> (PolyData, Counts, Vec<u3
+             for &p in &path {
+                 used[p as usize] = true;
+             }
++            paths[s] = (path, hub);
+             hub
+         };
+         if hub && !m.open {
+@@ -205,7 +207,7 @@ pub(crate) fn build(prep: &Prep<'_>, split: &Split) -> (PolyData, Counts, Vec<u3
+                 let count = if refined(s) {
+                     emit_kites(prep, s, &nm, &mut d)
+                 } else {
+-                    emit_slot(prep, split, s, &nm, &mut d, &mut lp, &mut counts)
++                    emit_slot(prep, &paths[s], s, &nm, &mut d, &mut lp, &mut counts)
+                 };
+                 slot_face[s] = (first, count);
+             }
+@@ -427,7 +429,7 @@ fn slot_path(p: &Prep<'_>, split: &Split, s: usize) -> (SmallVec<[u32; 32]>, boo
+ 
+ fn emit_slot(
+     p: &Prep<'_>,
+-    split: &Split,
++    cached: &(SmallVec<[u32; 32]>, bool),
+     s: usize,
+     nm: &dyn Fn(u32) -> u32,
+     d: &mut PolyData,
+@@ -436,7 +438,7 @@ fn emit_slot(
+ ) -> u32 {
+     let m = p.meta[s];
+     let e = p.s_edge[s];
+-    let (vpath, hub) = slot_path(p, split, s);
++    let (vpath, hub) = (&cached.0, cached.1);
+     let path: SmallVec<[u32; 32]> = vpath.iter().map(|&x| nm(x)).collect();
+     if !hub {
+         lp.clear();

@@ -46,7 +46,9 @@ pub use heal::{
 pub use heal_check::{HealCode, HealFinding, HealOptions, HealReport, HealThresholds, heal_check};
 pub use imprint::{ImprintOptions, ImprintOutcome, imprint_bodies};
 pub use locate::{PointLocation, face_interior_point, locate_point, volume_interior_point};
-pub use merge::{MergeKind, MergeKinds, MergeOptions, MergePair, MergeReport, MergeStatus, MergedCell, SkipReason, merge, merge_check};
+pub use merge::{
+    MergeKind, MergeKinds, MergeOptions, MergePair, MergeReport, MergeStatus, MergedCell, SkipReason, merge, merge_check, merge_check_until,
+};
 pub use pieces::candidate_pair_stats;
 pub use regularize::{JoinedPair, RefusedJoin, RegularizeReport, regularize_volumes};
 pub use webcut::{CutTool, KeepSide, WebcutOptions, WebcutOutcome, webcut};

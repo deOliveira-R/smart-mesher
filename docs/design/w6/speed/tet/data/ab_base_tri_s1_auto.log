@@ -1,0 +1,7 @@
+ab_1_r1 smesh_base  58.79 real 31.32 user 0.23 sys  184050938294 instructions retired  67075496471 cycles elapsed 
+PROF op mesh.auto wall 58.61 cpu 31.42 []
+0
+ab_2_r1 smesh_tri  55.10 real 27.73 user 0.23 sys  157369652184 instructions retired  59660039173 cycles elapsed 
+PROF op mesh.auto wall 54.20 cpu 27.82 []
+0
+finished

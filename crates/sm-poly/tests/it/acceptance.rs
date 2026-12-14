@@ -425,6 +425,17 @@ fn acc7_determinism() {
     }
 }
 
+/// More slots than one path chunk (1024), so the chunked parallel path build is exercised:
+/// 1 thread and 4 give the same hashes in both face modes.
+#[test]
+fn acc7b_determinism_across_path_chunks() {
+    let f = meshes::tet_block_warped([8, 8, 6], [1.0; 3], 0.1).unwrap();
+    for mode in [FaceMode::Planar, FaceMode::Keep] {
+        sm_testkit::determinism::check(1, 4, |threads| pool_hash(&f.mesh, threads, mode, &VertexClassResolver))
+            .unwrap_or_else(|e| panic!("{mode:?}: {e}"));
+    }
+}
+
 // ---- 10 -----------------------------------------------------------------------------------
 
 #[test]

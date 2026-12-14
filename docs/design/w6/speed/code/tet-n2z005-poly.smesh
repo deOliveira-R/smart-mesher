@@ -1,0 +1,13 @@
+let gs = session.stage("geometry.xml")
+let ms = session.stage("materials.xml")
+let imp = model.import_openmc(geometry: {sha256: gs.sha256}, materials: {sha256: ms.sha256})
+mesh.default_size(function: "thickness", params: {k: 0.25, tol: 0.00035, h_max: 0.65})
+let au = mesh.auto(strategy: "tet")
+let m = mesh.run(targets: all volumes)
+let mi = mesh.info(mesh: m.mesh[0])
+print "cells", mi.cells
+print "hashes", mi.topology_hash, mi.geometry_hash
+let p = mesh.to_poly(mesh: m.mesh[0])
+let pi = mesh.info(mesh: p.mesh[0])
+print "poly", pi.cells
+print "phashes", pi.topology_hash, pi.geometry_hash

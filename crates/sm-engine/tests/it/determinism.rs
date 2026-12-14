@@ -107,3 +107,34 @@ fn read_errors_do_not_depend_on_scheduling() {
         assert_eq!(msg(1), first);
     }
 }
+
+/// S22: one save of N ops (autosave off, `Durability::Full`, the batched directory sync) writes
+/// exactly the files that N per-op saves write, `.cache` included, at 1 and at N threads.
+#[test]
+fn one_save_of_many_ops_writes_the_same_files_as_a_save_per_op() {
+    let run = |threads: usize, autosave: bool, ops: usize| {
+        in_pool(threads, || {
+            let dir = TempDir::new("batch");
+            let p = dir.project("p");
+            let (b, _) = builder();
+            let mut ws = b.durability(Durability::Full).autosave(autosave).create(&p, ProjectConfig::new("d")).unwrap();
+            let id = create(&mut ws, "a", 0);
+            for k in 0..ops {
+                add(&mut ws, id, k as i64);
+            }
+            ws.save().unwrap();
+            let state = ws.state_hash();
+            ws.close().unwrap();
+            let mut files = tree(&p, false);
+            files.remove(".cache/lock");
+            (state, files)
+        })
+    };
+    // 3 ops stay on the calling thread; 70 cross the parallel-write threshold.
+    for ops in [3, 70] {
+        let per_op = run(1, true, ops);
+        for threads in [1, 4] {
+            assert_eq!(per_op, run(threads, false, ops), "{ops} ops, {threads} threads");
+        }
+    }
+}

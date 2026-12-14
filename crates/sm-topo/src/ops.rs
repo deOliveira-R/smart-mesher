@@ -1631,10 +1631,13 @@ impl TopologyEdit for TopoStore {
         self.atomic(|s| {
             let old = s.shapes.replace_curve(id, def)?;
             s.journal.push(Undo::Curve { id, old: Box::new(old) });
-            let edges: Vec<EntityId> =
-                s.cells(Dim::Edge).iter().copied().filter(|e| matches!(s.carrier(*e), Carrier::Curve(c) if c.curve == id)).collect();
-            for e in edges {
-                if let Some(slot) = s.slot_in(e, Dim::Edge) {
+            // Live edges carried by the curve, from the handle index.
+            for k in 0..s.users_of(id).len() {
+                let e = s.users_of(id)[k];
+                if s.live_slot(e, Dim::Edge).is_ok()
+                    && matches!(s.carrier(e), Carrier::Curve(c) if c.curve == id)
+                    && let Some(slot) = s.slot_in(e, Dim::Edge)
+                {
                     s.dirty_edges.insert(slot);
                 }
             }
@@ -1653,10 +1656,15 @@ impl TopologyEdit for TopoStore {
                 Carrier::Csg(cell) => cell.halfspaces.iter().any(|h| h.surface == id),
                 _ => false,
             };
-            let mut hit: Vec<EntityId> = Vec::new();
-            for dim in [Dim::Face, Dim::Volume] {
-                hit.extend(s.cells(dim).iter().copied().filter(|c| uses(s.carrier(*c))));
-            }
+            let hit: Vec<EntityId> = s
+                .users_of(id)
+                .iter()
+                .copied()
+                .filter(|&c| {
+                    let dim = if c.kind() == EntityKind::TopoFace { Dim::Face } else { Dim::Volume };
+                    matches!(c.kind(), EntityKind::TopoFace | EntityKind::TopoVolume) && s.live_slot(c, dim).is_ok() && uses(s.carrier(c))
+                })
+                .collect();
             for c in hit {
                 s.mark_dirty_around(c);
             }
