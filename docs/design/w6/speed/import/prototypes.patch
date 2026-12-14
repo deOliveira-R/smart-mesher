@@ -1,0 +1,156 @@
+diff --git a/crates/sm-boolean/src/pieces.rs b/crates/sm-boolean/src/pieces.rs
+index b48854b6..9e87df9b 100644
+--- a/crates/sm-boolean/src/pieces.rs
++++ b/crates/sm-boolean/src/pieces.rs
+@@ -497,6 +497,29 @@ fn clip_curve<V: TopologyView + ?Sized>(
+     Ok(())
+ }
+ 
++static PAIRS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static SKIPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static WRONG: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static NONLINE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static CC_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++fn proto_mode() -> u32 {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("SM_PROTO").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
++}
++fn proto_report() {
++    use std::sync::atomic::Ordering::Relaxed;
++    let n = CALLS.fetch_add(1, Relaxed);
++    if n % 200 == 0 {
++        if let Ok(p) = std::env::var("SM_PROTO_LOG") {
++            use std::io::Write;
++            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
++                let _ = writeln!(f, "PROTO coplanar calls {} pairs {} skipped {} wrong {} nonline {} cc_s {:.2}", n, PAIRS.load(Relaxed), SKIPPED.load(Relaxed), WRONG.load(Relaxed), NONLINE.load(Relaxed), CC_NS.load(Relaxed) as f64 * 1e-9);
++            }
++        }
++    }
++}
++
+ /// Boundary edges of `src_face` clipped to the interior of `into` (both on one surface):
+ /// cut pieces for `into`.
+ fn coplanar_pieces<V: TopologyView + ?Sized>(
+@@ -509,6 +532,31 @@ fn coplanar_pieces<V: TopologyView + ?Sized>(
+     out: &mut PairOut,
+ ) -> Result<(), BooleanError> {
+     let into_edges = unique_edges(view, into);
++    proto_report();
++    let proto = proto_mode();
++    let box_of = |def: &sm_geom_api::CurveDef, r: sm_geom_api::Interval| {
++        let c = def.as_curve();
++        let mut b = sm_core::Aabb::empty();
++        for k in 0..=64 {
++            b.extend(c.eval(r.lo + (r.hi - r.lo) * (k as f64 / 64.0)));
++        }
++        let d = geo::dist(b.lo, b.hi);
++        let pad = 1e-3 * d + 10.0 * lin;
++        b.lo = Point3::new(b.lo.x - pad, b.lo.y - pad, b.lo.z - pad);
++        b.hi = Point3::new(b.hi.x + pad, b.hi.y + pad, b.hi.z + pad);
++        b
++    };
++    let into_boxes: Vec<Option<sm_core::Aabb>> = if proto >= 1 {
++        into_edges
++            .iter()
++            .map(|ie| match view.carrier(*ie) {
++                Carrier::Curve(icc) => view.shapes().curve_def(icc.curve).map(|d| box_of(d, icc.range)),
++                _ => None,
++            })
++            .collect()
++    } else {
++        Vec::new()
++    };
+     for e in unique_edges(view, src_face) {
+         let curve_idx = out.next_idx;
+         out.next_idx += 1;
+@@ -519,14 +567,30 @@ fn coplanar_pieces<V: TopologyView + ?Sized>(
+             continue;
+         };
+         let mut cuts: Vec<f64> = Vec::new();
+-        for ie in &into_edges {
++        let sbox = if proto >= 1 { Some(box_of(def, cc.range)) } else { None };
++        for (ii, ie) in into_edges.iter().enumerate() {
+             let Carrier::Curve(icc) = view.carrier(*ie) else {
+                 continue;
+             };
+             let Some(idef) = view.shapes().curve_def(icc.curve) else {
+                 continue;
+             };
++            let t0 = std::time::Instant::now();
++            let skip = proto >= 1 && !geo::aabb_overlap(sbox.as_ref().unwrap(), into_boxes[ii].as_ref().unwrap());
++            PAIRS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            if skip && proto == 1 {
++                SKIPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                continue;
++            }
+             let r = cc::curve_curve(def, cc.range, idef, icc.range, lin);
++            if skip {
++                // proto 2: check the filter would have been right
++                if !r.points.is_empty() || !r.overlaps.is_empty() { WRONG.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
++                SKIPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            }
++            let ns = t0.elapsed().as_nanos() as u64;
++            CC_NS.fetch_add(ns, std::sync::atomic::Ordering::Relaxed);
++            if !matches!((def, idef), (sm_geom_api::CurveDef::Line(_), sm_geom_api::CurveDef::Line(_))) { NONLINE.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
+             cuts.extend(r.points.iter().map(|h| h.t1));
+             for o in &r.overlaps {
+                 cuts.push(o.lo);
+diff --git a/crates/sm-topo-api/src/lineage.rs b/crates/sm-topo-api/src/lineage.rs
+index ef68550d..3a950b8b 100644
+--- a/crates/sm-topo-api/src/lineage.rs
++++ b/crates/sm-topo-api/src/lineage.rs
+@@ -206,8 +206,19 @@ impl LineageLog {
+         let records = self.for_op(op);
+         // A composite op kills a cell and then records its split: the Split/Merged record
+         // supersedes the Deleted one, so each entity yields one row.
+-        let replaced =
+-            |e: EntityId| records.iter().any(|r| r.entity == e && matches!(r.kind, LineageKind::Split { .. } | LineageKind::Merged { .. }));
++        let replaced_set: std::collections::BTreeSet<EntityId> = if std::env::var_os("SM_PROTO_LIN").is_some() {
++            records.iter().filter(|r| matches!(r.kind, LineageKind::Split { .. } | LineageKind::Merged { .. })).map(|r| r.entity).collect()
++        } else {
++            Default::default()
++        };
++        let proto = std::env::var_os("SM_PROTO_LIN").is_some();
++        let replaced = |e: EntityId| {
++            if proto {
++                replaced_set.contains(&e)
++            } else {
++                records.iter().any(|r| r.entity == e && matches!(r.kind, LineageKind::Split { .. } | LineageKind::Merged { .. }))
++            }
++        };
+         for r in records {
+             match &r.kind {
+                 LineageKind::Deleted if replaced(r.entity) => {}
+diff --git a/crates/sm-topo/src/ops.rs b/crates/sm-topo/src/ops.rs
+index 3e61a4a9..c50d2649 100644
+--- a/crates/sm-topo/src/ops.rs
++++ b/crates/sm-topo/src/ops.rs
+@@ -1631,8 +1631,12 @@ impl TopologyEdit for TopoStore {
+         self.atomic(|s| {
+             let old = s.shapes.replace_curve(id, def)?;
+             s.journal.push(Undo::Curve { id, old: Box::new(old) });
+-            let edges: Vec<EntityId> =
+-                s.cells(Dim::Edge).iter().copied().filter(|e| matches!(s.carrier(*e), Carrier::Curve(c) if c.curve == id)).collect();
++            let skip = std::env::var_os("SM_PROTO_SCAN").is_some();
++            let edges: Vec<EntityId> = if skip {
++                Vec::new()
++            } else {
++                s.cells(Dim::Edge).iter().copied().filter(|e| matches!(s.carrier(*e), Carrier::Curve(c) if c.curve == id)).collect()
++            };
+             for e in edges {
+                 if let Some(slot) = s.slot_in(e, Dim::Edge) {
+                     s.dirty_edges.insert(slot);
+@@ -1654,8 +1658,10 @@ impl TopologyEdit for TopoStore {
+                 _ => false,
+             };
+             let mut hit: Vec<EntityId> = Vec::new();
+-            for dim in [Dim::Face, Dim::Volume] {
+-                hit.extend(s.cells(dim).iter().copied().filter(|c| uses(s.carrier(*c))));
++            if std::env::var_os("SM_PROTO_SCAN").is_none() {
++                for dim in [Dim::Face, Dim::Volume] {
++                    hit.extend(s.cells(dim).iter().copied().filter(|c| uses(s.carrier(*c))));
++                }
+             }
+             for c in hit {
+                 s.mark_dirty_around(c);
