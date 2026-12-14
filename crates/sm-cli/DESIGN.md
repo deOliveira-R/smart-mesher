@@ -51,6 +51,21 @@ first, and `session.save` follows every command that can change it (`new`, `run`
 `checkout`, `fork`, `undo`, `redo`, `serve`, `mcp`). Read-only commands never save. `--memory` forces
 an in-memory session; `-p` and `--memory` conflict.
 
+### One save per command (S22)
+
+Every project command except `serve` and `mcp` runs with `Settings::batch_saves`: the builder has
+autosave off, so the ops of a script are recorded in memory and written by the single
+`session.save` that ends the command (`Workspace::save`, with `Durability::Full`). The save is also
+sent when the command fails, so the ops that succeeded before the failing one are kept, as they were
+with per-op saves; the command's own error is the one reported. Durability is promised at these
+points only: the end of a command (success or failure), a `session.save()` statement in a script,
+`session.open` switching project, and the end of a `serve` or `mcp` request (those two keep a save
+after every op, since a client of a long-lived session expects each reply to be durable). A process
+killed in the middle of a script leaves the project exactly as it was before the command (nothing is
+written until the save), and a crash inside the save leaves the old or the new tip, never a state in
+between (`tests/crash.rs`, `crash_during_the_one_save_of_a_batch_*`). What is lost compared with
+per-op saves: the progress of a script that is killed before it finishes.
+
 Revisions (`checkout`, `hash --at`, `query --at`): `empty`, a 64-digit lowercase hex node hash, or a
 branch name. A branch literally named `empty` or spelled as 64 hex digits cannot be addressed by name.
 

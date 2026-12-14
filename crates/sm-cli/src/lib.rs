@@ -74,6 +74,11 @@ pub struct Settings {
     pub author: Option<String>,
     /// `--fixed-time`, already validated as `YYYY-MM-DDTHH:MM:SSZ`.
     pub fixed_time: Option<String>,
+    /// Save once at the end of the command instead of after every op: set for a project-backed
+    /// command that is not `serve` or `mcp`. [`connect_standard`] turns autosave off for it; [`run`]
+    /// then sends `session.save` after the command, and also after a failed one, so the ops
+    /// that succeeded before the failure are kept as they were with per-op saves.
+    pub batch_saves: bool,
 }
 
 /// The streams a [`run`] reads and writes.
@@ -96,8 +101,9 @@ pub fn connect_standard(settings: &Settings) -> Result<Box<dyn Endpoint>, String
     let author = settings.author.clone();
     let time = settings.fixed_time.clone();
     // A factory (not `Server::new`) so `session.open` can build the opened project's workspace.
-    let server =
-        sm_server::Server::from_factory(move || sm_server::standard_with(author.clone(), time.clone())).map_err(|e| e.to_string())?;
+    let batch = settings.batch_saves;
+    let server = sm_server::Server::from_factory(move || sm_server::standard_with(author.clone(), time.clone()).autosave(!batch))
+        .map_err(|e| e.to_string())?;
     Ok(Box::new(server))
 }
 
@@ -191,7 +197,8 @@ fn settings_of(cli: &Cli) -> Res<Settings> {
         (None, false) if matches!(cli.command, Command::New { .. } | Command::Help { .. }) => None,
         (None, false) => std::env::current_dir().ok().and_then(|d| discover_project(&d)),
     };
-    Ok(Settings { project, author: cli.global.author.clone(), fixed_time: cli.global.fixed_time.clone() })
+    let batch_saves = project.is_some() && !matches!(cli.command, Command::Serve { .. } | Command::Mcp);
+    Ok(Settings { project, author: cli.global.author.clone(), fixed_time: cli.global.fixed_time.clone(), batch_saves })
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ` with every field in range (day checked against the month and leap years).
@@ -254,9 +261,17 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
         // Save before anything reaches stdout, so a failed save never leaves a result line
         // followed by an error object (`--json` is exactly one line).
         let mut buf = Vec::new();
-        {
+        let done = {
             let mut inner = Io { stdin: &mut *io.stdin, stdout: &mut buf, stderr: &mut *io.stderr };
-            dispatch(cli, ep, &mut inner)?;
+            dispatch(cli, ep, &mut inner)
+        };
+        if let Err(f) = done {
+            // With batched saves the ops that succeeded before the failure are still only in
+            // memory: keep them, as per-op saves did. The command's own error is the one reported.
+            if settings.batch_saves {
+                let _ = call(ep, Request::Save);
+            }
+            return Err(f);
         }
         call(ep, Request::Save)?;
         let _ = io.stdout.write_all(&buf);
