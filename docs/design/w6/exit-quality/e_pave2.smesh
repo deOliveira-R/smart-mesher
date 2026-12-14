@@ -1,0 +1,2 @@
+// E6: pave on every cap except the guide tube water (pave failed there in E5)
+mesh.scheme(targets: caps - gtwat, scheme: "pave")

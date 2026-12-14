@@ -1,0 +1,2 @@
+// E4: polar disk (central n-gon plus rings) on the fuel and guide tube discs, ogrid mode polar
+mesh.scheme(targets: fuel | gtin, scheme: "ogrid", params: {mode: "polar"})

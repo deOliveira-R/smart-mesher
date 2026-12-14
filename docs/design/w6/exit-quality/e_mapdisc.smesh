@@ -1,0 +1,2 @@
+// E9: map forced on the fuel and guide tube discs
+mesh.scheme(targets: fuel | gtin, scheme: "map")
