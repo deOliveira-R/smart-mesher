@@ -6,7 +6,7 @@ import sys
 
 root = sys.argv[1]
 variants = ["base", "a", "b"]
-cases = [("mini", "hex"), ("mini", "wedge"), ("n5", "hex"), ("n5", "wedge")]
+cases = [("mini", "hex"), ("mini", "wedge"), ("n5", "hex"), ("n5", "wedge"), ("n9", "hexspeed1")]
 
 
 def load(v, deck, name):
