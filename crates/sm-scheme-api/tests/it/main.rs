@@ -19,6 +19,7 @@ mod groups;
 mod intent_serde;
 mod many_to_one;
 mod pave;
+mod replan_reuse;
 mod s4_contracts;
 mod sink_goal;
 mod split_piece;
