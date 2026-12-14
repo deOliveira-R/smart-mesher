@@ -1,0 +1,32 @@
+MEAS linear (ln 101) | old 1e-10 | edges 1 | evals mean 5100 max 5100 | max err 1.42e-14
+MEAS linear (ln 101) | old 1e-8 | edges 1 | evals mean 2540 max 2540 | max err 7.32e-12
+MEAS linear (ln 101) | old 1e-6 | edges 1 | evals mean 1260 max 1260 | max err 3.17e-9
+MEAS linear (ln 101) | old 1e-4 | edges 1 | evals mean 620 max 620 | max err 5.97e-7
+MEAS linear (ln 101) | new 1e-2 | edges 1 | evals mean 245 max 245 | max err 5.97e-7
+MEAS linear (ln 101) | new 1e-3 | edges 1 | evals mean 289 max 289 | max err 3.17e-9
+MEAS linear (ln 101) | new 1e-4 | edges 1 | evals mean 289 max 289 | max err 3.17e-9
+MEAS linear (ln 101) | new 1e-5 | edges 1 | evals mean 333 max 333 | max err 7.49e-12
+MEAS geometric (closed form) | old 1e-10 | edges 1 | evals mean 60 max 60 | max err 8.88e-16
+MEAS geometric (closed form) | old 1e-8 | edges 1 | evals mean 60 max 60 | max err 8.88e-16
+MEAS geometric (closed form) | old 1e-6 | edges 1 | evals mean 60 max 60 | max err 8.88e-16
+MEAS geometric (closed form) | old 1e-4 | edges 1 | evals mean 60 max 60 | max err 8.88e-16
+MEAS geometric (closed form) | new 1e-2 | edges 1 | evals mean 157 max 157 | max err 8.88e-16
+MEAS geometric (closed form) | new 1e-3 | edges 1 | evals mean 157 max 157 | max err 8.88e-16
+MEAS geometric (closed form) | new 1e-4 | edges 1 | evals mean 157 max 157 | max err 8.88e-16
+MEAS geometric (closed form) | new 1e-5 | edges 1 | evals mean 157 max 157 | max err 8.88e-16
+MEAS curvature cyl grade off | old 1e-10 | edges 3 | evals mean 60 max 60 | max err 1.42e-14
+MEAS curvature cyl grade off | old 1e-8 | edges 3 | evals mean 60 max 60 | max err 1.42e-14
+MEAS curvature cyl grade off | old 1e-6 | edges 3 | evals mean 60 max 60 | max err 1.42e-14
+MEAS curvature cyl grade off | old 1e-4 | edges 3 | evals mean 60 max 60 | max err 1.42e-14
+MEAS curvature cyl grade off | new 1e-2 | edges 3 | evals mean 157 max 157 | max err 0.00e0
+MEAS curvature cyl grade off | new 1e-3 | edges 3 | evals mean 157 max 157 | max err 0.00e0
+MEAS curvature cyl grade off | new 1e-4 | edges 3 | evals mean 157 max 157 | max err 0.00e0
+MEAS curvature cyl grade off | new 1e-5 | edges 3 | evals mean 157 max 157 | max err 0.00e0
+MEAS curvature cyl grade 0.3 | old 1e-10 | edges 3 | evals mean 60 max 60 | max err 1.42e-14
+MEAS curvature cyl grade 0.3 | old 1e-8 | edges 3 | evals mean 60 max 60 | max err 1.42e-14
+MEAS curvature cyl grade 0.3 | old 1e-6 | edges 3 | evals mean 60 max 60 | max err 1.42e-14
+MEAS curvature cyl grade 0.3 | old 1e-4 | edges 3 | evals mean 60 max 60 | max err 1.42e-14
+MEAS curvature cyl grade 0.3 | new 1e-2 | edges 3 | evals mean 157 max 157 | max err 0.00e0
+MEAS curvature cyl grade 0.3 | new 1e-3 | edges 3 | evals mean 157 max 157 | max err 0.00e0
+MEAS curvature cyl grade 0.3 | new 1e-4 | edges 3 | evals mean 157 max 157 | max err 0.00e0
+MEAS curvature cyl grade 0.3 | new 1e-5 | edges 3 | evals mean 157 max 157 | max err 0.00e0

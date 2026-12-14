@@ -13,6 +13,7 @@ mod freeze;
 mod gaps2;
 mod gaps3;
 mod gaps4;
+mod goal;
 mod groups;
 mod intent_serde;
 mod many_to_one;

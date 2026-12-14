@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use proptest::prelude::*;
 use sm_core::Point3;
-use sm_scheme_api::geom::{edge_point, edge_size_goal};
+use sm_scheme_api::geom::{GOAL_TOLERANCE, edge_point, edge_size_goal, edge_size_goal_within};
 use sm_scheme_api::stubs::brick_setup;
 use sm_scheme_api::{Params, SchemeError, SizeField, SizingSpec};
 use sm_sizing::{Graded, is_ungraded_curvature, size_field, size_field_geo};
@@ -261,8 +261,9 @@ impl SizeField for Counting<'_> {
 }
 
 #[test]
-fn edge_goal_cost_on_a_curved_model_stays_below_the_panel_cap() {
-    // Panels = evaluations / 5 per estimate, doubling from 4; the cap is 2^14.
+fn edge_goal_on_a_curved_model_is_resolved_cheaply_and_not_capped() {
+    // Local refinement: a smooth curvature field needs only the 4 initial panels and their halves
+    // (60 evaluations); the answer is converged to the contract and the cap is not reached.
     let (topo, ids) = cyl(1.0, 3.0);
     for spec in [
         func("curvature", serde_json::json!({ "tol": 0.001, "h_max": 2.0, "grade": "off" })),
@@ -271,11 +272,12 @@ fn edge_goal_cost_on_a_curved_model_stays_below_the_panel_cap() {
         let f = geo(&topo, &spec);
         for (k, &e) in ids.edges.iter().enumerate() {
             let c = Counting(&*f, AtomicU64::new(0));
-            let goal = edge_size_goal(&topo, e, &c).expect("goal");
+            let g = edge_size_goal_within(&topo, e, &c, GOAL_TOLERANCE).expect("goal");
             let evals = c.1.load(Ordering::Relaxed);
-            let last_panels = evals / 5 / 2; // the last two estimates use p and p/2 panels
-            eprintln!("edge {k}: goal {goal:.3}, {evals} evaluations (~{last_panels} panels at the end)");
-            assert!(evals < 5 * 2 * (1 << 14), "edge {k} hit the panel cap");
+            eprintln!("edge {k}: goal {:.3}, {evals} evaluations, error {:e}", g.goal, g.error);
+            assert!(g.is_converged() && !g.capped, "edge {k}: {g:?}");
+            assert!(evals <= 600, "edge {k}: {evals} evaluations");
+            assert_eq!(u64::from(g.evaluations), evals);
         }
     }
 }
