@@ -50,7 +50,6 @@ impl IntentLayer {
     }
 
     /// Set or clear the script's cell budget (`mesh.budget`).
-    #[allow(dead_code)]
     pub(crate) fn set_max_cells(&mut self, n: Option<u64>) {
         self.max_cells = n;
     }

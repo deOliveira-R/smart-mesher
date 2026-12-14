@@ -6,7 +6,7 @@
 //! | [`MesherConfig`] | the service: scheme registry, interval solver, corner picker, size-field and auto-size hooks, injected by the distribution |
 //! | [`IntentLayer`] | the `intent` layer (depends on `model`) |
 //! | [`RayonExec`] | the driver [`Executor`](sm_scheme_api::Executor) on the rayon pool |
-//! | ops | `mesh.size`, `mesh.intervals`, `mesh.scheme`, `mesh.default_size`, `mesh.auto` (intent), `mesh.run` (volumes or faces), `mesh.delete` (meshes), `mesh.preserve_volume` (equal-area circle nodes) |
+//! | ops | `mesh.size`, `mesh.intervals`, `mesh.scheme`, `mesh.default_size`, `mesh.budget` (cell budget, up to the server's ceiling), `mesh.auto` (intent), `mesh.run` (volumes or faces), `mesh.delete` (meshes), `mesh.preserve_volume` (equal-area circle nodes) |
 //! | queries | `mesh.info`, `mesh.plan` (explain what ran or will run, and why), `mesh.auto_strategies` |
 //!
 //! This crate names no scheme crate and no sizing crate: schemes, the solver and the picker all
@@ -38,12 +38,12 @@ pub use auto::{
     SchemeAssignment, StrategiesInfo, StrategyInfo, StrategyRegistry, TET_STRATEGY, replan_budget,
 };
 pub use census::{CensusOutcome, CensusReport, CensusRow, census};
-pub use config::{AutoSizeFn, DEFAULT_MAX_CELLS, GeoSizeFieldFn, MesherConfig, SizeFieldFn};
+pub use config::{AutoSizeFn, DEFAULT_MAX_CELLS, DEFAULT_MAX_CELLS_CEILING, GeoSizeFieldFn, MesherConfig, REUSE_MAX_CELLS, SizeFieldFn};
 pub use decompose_query::{DecomposePlanReport, DecomposeStatus, MeshDecomposePlanQuery, VolumeCuts};
 pub use exec::RayonExec;
 pub use info::{MeshInfo, MeshInfoQuery};
 pub use intent_layer::IntentLayer;
-pub use intent_ops::{FirmnessArg, MeshDefaultSize, MeshIntervalRelation, MeshIntervals, MeshScheme, MeshSize, RelationArg};
+pub use intent_ops::{FirmnessArg, MeshBudget, MeshDefaultSize, MeshIntervalRelation, MeshIntervals, MeshScheme, MeshSize, RelationArg};
 pub use mesh_ops::{Conform, MeshDelete, MeshRun};
 pub use plan_query::{
     Alternative, ElementsInfo, EntityPlan, IntervalRequestRow, IntervalWhy, MeshPlanQuery, PlanDim, PlanFailure, PlanNote, PlanReport,
@@ -71,6 +71,7 @@ impl Plugin for MeshPlugin {
         registry.register::<MeshIntervalRelation>()?;
         registry.register::<MeshScheme>()?;
         registry.register::<MeshDefaultSize>()?;
+        registry.register::<MeshBudget>()?;
         registry.register::<MeshRun>()?;
         registry.register::<MeshDelete>()?;
         registry.register::<MeshAuto>()?;

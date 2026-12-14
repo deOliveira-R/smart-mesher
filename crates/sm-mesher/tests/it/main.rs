@@ -4,6 +4,7 @@
 mod common;
 
 mod auto;
+mod budget;
 mod bulk_perf;
 mod cascade;
 mod composite_e2e;

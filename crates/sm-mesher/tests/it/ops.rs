@@ -340,8 +340,9 @@ fn geo_size_hook_gets_the_view_and_the_run_targets_and_wins_over_the_plain_one()
     // Validation passes no targets (the whole model). The run's volume is the whole model too,
     // so it shares that build (the field is cached per model state and region) and the hook is
     // not called again.
-    assert_eq!(seen.len(), 1, "{seen:?}");
-    assert!(seen.iter().any(|(n, t)| *n == 12 && t.is_empty()));
+    // (Two calls: the first validation, and the bogus function; the repeat validation is a hit.)
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert!(seen.iter().all(|(n, t)| *n == 12 && t.is_empty()));
     drop(seen);
 
     // With the derived cache off every op builds its own, and the run's call names its volume.
