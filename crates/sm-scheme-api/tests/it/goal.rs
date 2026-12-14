@@ -255,3 +255,58 @@ fn short_feature_on_a_long_edge_meets_the_bound() {
         }
     }
 }
+
+#[test]
+fn random_jumps_meet_the_bound_or_report_the_cap() {
+    // h = h1 for x < s, h2 after (a step at a region boundary), on an edge of length L in [1, 100]
+    // with a size ratio up to 1e4; half the steps sit 10^-j of the edge from a seed panel end.
+    // Closed form: s / h1 + (L - s) / h2. A panel holding the jump keeps an error of about its
+    // width times the jump D = |1/h1 - 1/h2|, so the depth cap (2^-32 of the edge) is reached when
+    // L D / tol is of order 2^32 or more: then the report must say capped (a typed error from
+    // `edge_size_goal`), never converged with a wrong value. Measured with these seeds: every
+    // converged case within 0.84 of the bound (kinks and cones: 0.45); the capped cases all have
+    // L D / tol above 4e10, and none occurs at 1e-2 or 1e-3.
+    const N_JUMPS: usize = 3000;
+    let mut rng = Lcg(2024);
+    let (mut silent, mut capped_early) = (0, 0);
+    for tol in [1e-2, 1e-3, GOAL_TOLERANCE, 1e-6] {
+        let (mut worst, mut capped) = (0.0f64, 0);
+        for i in 0..N_JUMPS {
+            let l = 10f64.powf(2.0 * rng.next());
+            let s = if i % 2 == 0 {
+                l * rng.next()
+            } else {
+                let k = (rng.next() * 3.0).floor() + 1.0;
+                let j = (rng.next() * 12.0).floor() + 1.0;
+                let sign = if rng.next() < 0.5 { -1.0 } else { 1.0 };
+                l * (k / 4.0 + sign * 10f64.powf(-j))
+            };
+            let h1 = 10f64.powf(-2.0 * rng.next());
+            let h2 = h1 * 10f64.powf(8.0 * rng.next() - 4.0);
+            let want = s / h1 + (l - s) / h2;
+            let reach = l * (1.0 / h1 - 1.0 / h2).abs() / tol;
+            let (topo, ids, _) = brick_setup([l, 1.0, 1.0]);
+            let f = Counted::new(move |p: Point3| if p.x < s { h1 } else { h2 });
+            let g = geom::edge_size_goal_within(&topo, ids.edges[0], &f, tol).unwrap();
+            let e = (g.goal - want).abs();
+            // The contract's rounding floor (1e-12 of the goal) applies to large goals.
+            let allowed = tol.max(1e-12 * want);
+            if g.is_converged() {
+                worst = worst.max(e / allowed);
+                if e > allowed {
+                    silent += 1;
+                    eprintln!("SILENT tol {tol} L {l} s {s} h1 {h1} h2 {h2}: err {e} {g:?}");
+                }
+            } else {
+                capped += 1;
+                if !g.capped || reach < 1e10 {
+                    capped_early += 1;
+                    eprintln!("CAPPED EARLY tol {tol} L {l} s {s} h1 {h1} h2 {h2} reach {reach:e}: {g:?}");
+                }
+            }
+        }
+        eprintln!("jumps, tol {tol}: worst converged error {worst:.3} of the bound, {capped} capped");
+    }
+    assert_eq!(silent, 0, "converged reports outside the bound");
+    assert_eq!(capped_early, 0, "caps where L D / tol is below 1e10");
+}

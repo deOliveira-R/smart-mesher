@@ -22,7 +22,7 @@
 # meaningful only in the default-threads pass 1; here the default pool is 1 and they pass
 # trivially. Their pins (local_bytes, op_level pin decks) stay in this list.
 #
-# Totals (onethread.sh --check): 51 packages, 217 filters, 772 of 4662 runnable tests.
+# Totals (onethread.sh --check): 51 packages, 219 filters, 776 of 4769 runnable tests.
 #
 # Adding a crate or a test with a pinned value: add its line or filter, then run
 #   tools/ci/onethread.sh --check
@@ -60,7 +60,7 @@ sm-rt flat_golden:: keys:: hex_graze_mesh:: delta::acc10_determinism delta_world
 sm-rt-api determinism:: freeze:: segments::flights_are_deterministic stub::tests::bundle_hash_is_equal cache::tests world::tests::hex_y_rows
 sm-rt-bench cases:: bench::stub_outputs_are_deterministic smrt::smrt_track_and_flight_hashes
 sm-rt-capi determinism:: bundle::bundle_bytes_equal bundle::bundle_passes handover::determinism
-sm-scheme-api determinism:: freeze:: split_piece::
+sm-scheme-api determinism:: freeze:: split_piece:: goal::goals_are_bit_identical_across_runs_and_threads
 sm-scheme-curve driver::driver_output_is_bit_identical engine::node_params_are_bit_identical
 sm-scheme-map map::output_is_bit_identical
 sm-scheme-mapvol volmap::determinism_over_threads volmap::sequential_and_scoped volmap::big_block

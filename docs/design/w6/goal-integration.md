@@ -13,7 +13,15 @@ What is guaranteed: the integration refines until the sum of its panel error est
 (depth cap 2^-32 of a smooth piece, evaluation cap 2^20): then `edge_size_goal` is a **typed `SchemeError::Input` naming the edge,
 the estimated error and the evaluations used**, never a silent estimate. What is tested: on seeded random kinks of the shape size
 fields have (`h = a + b|x - c|`, and the same capped by a plateau, closed forms), the true error never exceeded 0.45 of the tolerance
-asked, over 1e5 kinks and 3e4 capped cones at each of 1e-2, 1e-4 and 1e-6. What is **not** guaranteed: the error is estimated by
+asked, over 1e5 kinks and 3e4 capped cones at each of 1e-2, 1e-4 and 1e-6. **Jumps** (a step of `h` at a region boundary,
+added at the combine after the review): the margin is thinner. On 3,000 seeded random steps per tolerance (1e-2, 1e-3, 1e-4, 1e-6;
+edge length 1 to 100, size ratio up to 1e4, half of them 10^-j from a seed panel end; test
+`goal::random_jumps_meet_the_bound_or_report_the_cap`) the true error of a converged report reached 0.84 of the tolerance (the
+review's probe, 5e4 per tolerance: 0.92), never above it. A jump `D = |1/h1 - 1/h2|` on an edge of length `L` keeps an error of
+about the panel width times `D`, so it reaches the depth cap when `L D / tol` is of order `2^32`: 17 of 3,000 at 1e-4 and 382 at
+1e-6 were capped (all with `L D / tol` above 4e10; none at 1e-2 or 1e-3), each reported as capped and so a typed error from
+`edge_size_goal`, never a silent value. At the default 1e-4 that needs `L D` above about 4e6, i.e. an edge with millions of
+intervals. What is **not** guaranteed: the error is estimated by
 sampling, so a feature of the size field narrower than the sampling can be missed with no sign in the report (the sampling is 4
 panels of 5 nodes per smooth piece of the curve, refined where the samples show variation). Measured in 7: a cone-shaped feature
 of half-width 1/100 of a piece or more was never missed; at 1/200 about 19% of placements were; a plateau of 3% of the edge was
@@ -69,7 +77,9 @@ repeat and with each of 12 edges on its own thread).
 
 **Allocation.** Two `Vec`s of panels per edge (plus the seed list), reused across sweeps; no allocation per panel. They are not a
 fixed stack because the bar depends on the number of panels of the whole edge, which a depth-first traversal does not know. Their
-size is bounded by the evaluation cap (each assessment costs at least 22 evaluations), at most about 50,000 panels of 200 bytes.
+size is bounded by the evaluation cap (each assessment costs at least 22 evaluations): at most about 48,000 panels, held as
+about 24,000 `Leaf` entries of about 376 bytes each (a `Leaf` holds two `Node`s, each with an `Option<Halves>` of 13 values), so
+about 9 MB per `Vec` in the worst case (corrected at the combine; the review measured the layout).
 
 **Why the first version failed.** It accepted a panel when `|S(halves) - S(panel)|` was small. At a kink the quadrature error of a
 panel falls only as its width squared, so for one position of the kink the panel and its halves have the same error and agree while
@@ -250,7 +260,7 @@ code at every constant (6.3e-4 at `1e-10` on the thickness decks, where the new 
 
 ## 6. Pins and tests
 
-Tests (`crates/sm-scheme-api/tests/it/goal.rs`, 12): constant field exact at 157 evaluations; ln 101 at four tolerances; a kink
+Tests (`crates/sm-scheme-api/tests/it/goal.rs`, 13 with the jump test added at the combine): constant field exact at 157 evaluations; ln 101 at four tolerances; a kink
 inside a panel against the hand integral of `1/(a + b|x - c|)`; kinks exactly on a panel boundary (c = 0.5, 0.25, 0.125, 0.75); a
 minimum of two terms (kink at 0.36, closed form); a jump (6.5 exactly, bound met without the cap); the cap (a field oscillating at
 1e9: `capped`, not converged, bounded evaluations, typed error from `edge_size_goal`); bad inputs; bit-identical across runs and
@@ -304,3 +314,21 @@ run (not asked), but the plans of the four decks above are identical edge for ed
 * **Harness difference:** one pass over the goals (explicit schemes and `mesh.plan`), not three as in the profile's `mesh.auto` runs.
 * **A cap on a pathological field becomes a typed planning error.** Before, the plan went on with an unconverged goal. That is the
   intended change (F1 item 7). None of the five decks hit it.
+
+## Pins moved
+
+Combine of W6-1 part C (on part B `65f91c33` + GOAL `f59ecc02`), macOS arm64, rustc 1.99.1. Global pins checked with
+`tools/bless.sh --check all --no-linux` and `SM_REFCORPUS_DIR=... cargo test -p sm-cli --all-features --test milestone_w5_intake`:
+
+| pin | old | new | cause |
+|---|---|---|---|
+| `tools/platform/expected.txt` (120 identity rows) | - | unchanged | the plans of the milestone scripts do not change: no goal sits within 1e-4 of a tie |
+| `docs/design/w6/census-base.txt` | - | unchanged (`census-merge: 0 changed row(s)`) | same |
+| golden files, `crates/sm-rt-bench/expected_sha256.txt`, `flat_golden.rs`, `web/dist.sha256` | - | unchanged | same |
+| `tools/intake/manifest.json` | - | unchanged; 80 rows ran, 0 failed, **no verdict flips** | same |
+| `tools/ci/onethread.txt` | - | `sm-scheme-api` line gains `goal::goals_are_bit_identical_across_runs_and_threads` | new 1-vs-N test (section 6) |
+
+No global pin moved, so nothing was blessed and the Linux rows were not re-blessed. The pins that moved are the in-crate test
+assertions of section 6 (three pre-existing: `w0f::size_field_goal_integrates_ds_over_h`, `sm-sizing`
+`fields::linear_size_integral_on_a_unit_edge_is_ln_101` and `curvature::edge_goal_cost_...`; the cause of each is listed there).
+Added at the combine: `goal::random_jumps_meet_the_bound_or_report_the_cap` (the review's should-fix on jumps, section 1).

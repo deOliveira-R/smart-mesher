@@ -221,7 +221,11 @@ pub fn edge_size_goal(t: &dyn TopologyView, e: EntityId, f: &dyn crate::sizing::
 /// while both are wrong (3.6% of random kinks at 1e-4, up to 91 times the bound), so the halves
 /// are also checked against their own halves, and a kink hidden within the first node gap of a
 /// panel end is bounded by the mismatch there; this is tested against closed forms on seeded
-/// random kinks at 1e-2, 1e-4 and 1e-6. What is not guaranteed: a feature narrower than the
+/// random kinks at 1e-2, 1e-4 and 1e-6 (true error at most 0.45 of `tol`). Jumps of `h` (a step at
+/// a region boundary) have a thinner margin: on seeded random steps the true error of a converged
+/// report reached 0.84 of `tol` (review probe: 0.92). A jump `D = |1/h1 - 1/h2|` on an edge of
+/// length `L` reaches the depth cap when `L D / tol` is of order `2^32` or more (measured: above
+/// 4e10); that is reported as capped, never as converged. What is not guaranteed: a feature narrower than the
 /// sampling (4 initial panels of 5 nodes per smooth piece of the curve) can be missed with no
 /// sign in the report. Measured (`docs/design/w6/goal-integration.md`, 7): a cone-shaped
 /// feature of half-width 1/100 of a piece or more is never missed; at 1/200 about 19% of
