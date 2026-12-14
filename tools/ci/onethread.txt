@@ -29,7 +29,7 @@
 
 sm-boolean determinism:: arrange_slab::the_slab_imprint_is_deterministic candidates::counters_and_pairs heal::heal_is_bit_identical heal_check::the_report_is_sorted subdivide::deterministic slab_pins::the_slab_imprints_are_deterministic defeature:: webcut_tools::native_tools_are_deterministic webcut_tools::deterministic cyl_patch::deterministic bvh::tests::build_is_deterministic regularize_op::regularize_is_a_no_op_on_a_regular_body_and_deterministic
 sm-cadio determinism:: attributes::attributes_are_deterministic export::output_is_byte_identical sew::sewing_is_deterministic roundtrip::output_is_reproducible
-sm-cli binary::output_is_identical milestone_w3a:: milestone_w3b:: milestone_w3c_pin:: milestone_w4_pin:: milestone_w4_poly:: milestone_w4_regions:: milestone_w5_transport:: platform_pins:: cli_full::fixed_time_and_author table_is_deterministic milestone::milestone
+sm-cli binary::output_is_identical milestone_w3a:: milestone_w3b:: milestone_w3c_pin:: milestone_w4_pin:: milestone_w4_poly:: milestone_w4_regions:: milestone_w5_transport:: milestone_w6_exit:: platform_pins:: cli_full::fixed_time_and_author table_is_deterministic milestone::milestone
 sm-core determinism:: geom::tests::rotation_in_range_bits_unchanged
 sm-csgbrep determinism:: hex::hex_imports_are_bit_identical oracle_mesh::the_exports_are_the_same_with_one_thread tools_wire::the_import_is_deterministic quadric::tests::deterministic align_seams::aligned_pin_is_deterministic pin::
 sm-csgio determinism:: content_hash_golden:: cli:: openmc_cross::fixture_imports_are_identical openmc_hex::import_is_deterministic openmc_reader::overlap_is_rejected_with_the_deck_cells_for_one_and_many_threads
@@ -60,7 +60,7 @@ sm-rt flat_golden:: keys:: hex_graze_mesh:: delta::acc10_determinism delta_world
 sm-rt-api determinism:: freeze:: segments::flights_are_deterministic stub::tests::bundle_hash_is_equal cache::tests world::tests::hex_y_rows
 sm-rt-bench cases:: bench::stub_outputs_are_deterministic smrt::smrt_track_and_flight_hashes
 sm-rt-capi determinism:: bundle::bundle_bytes_equal bundle::bundle_passes handover::determinism
-sm-scheme-api determinism:: freeze:: split_piece:: goal::goals_are_bit_identical_across_runs_and_threads
+sm-scheme-api determinism:: freeze:: split_piece:: goal::goals_are_bit_identical_across_runs_and_threads estimate::concurrent_goals_give_the_serial_plan
 sm-scheme-curve driver::driver_output_is_bit_identical engine::node_params_are_bit_identical
 sm-scheme-map map::output_is_bit_identical
 sm-scheme-mapvol volmap::determinism_over_threads volmap::sequential_and_scoped volmap::big_block
@@ -71,7 +71,7 @@ sm-scheme-sweep determinism:: mswp::set_sweep_is_deterministic
 sm-scheme-tet a11_determinism:: int7:: near_flat:: non_manifold_fixture:: pyramid::deterministic_across a15_recovery_robust::relief_hard_case_is_deterministic a16_restore::restoration_is_deterministic a17_protect::protection_is_deterministic
 sm-scheme-tri determinism:: pole_apex::pole_and_apex_meshes_are_deterministic seam_band::the_seam_band_mesh_is_identical
 sm-server determinism:: auto_select::b8 auto_select::pin_runs auto_select::b6 export_select::selection_is_deterministic export_wire:: regions_split:: script_record::recording_is_deterministic dagmc_model::model_source model_export::tests::written transport::replies_are_deterministic
-sm-sizing index::the_indexed_field_is_deterministic curvature::bit_identical_across_runs exhausted_path_is_identical identical_across_threads_runs picker::picker_is_deterministic thickness::thickness_is_deterministic
+sm-sizing index::the_indexed_field_is_deterministic curvature::bit_identical_across_runs exhausted_path_is_identical identical_across_threads_runs picker::picker_is_deterministic thickness::thickness_is_deterministic lattice::n11_plans lattice::n13_is_above
 sm-smooth determinism:: set_select::set_selection_is_deterministic_across_threads
 sm-tess geometry::output_is_identical match_volume::deterministic query::query_bytes_are_identical geometry::over_budget_error
 sm-testkit determinism:: validate_golden:: w3_geom:: topo_conformance w3_fixtures::surface_fixtures_are_deterministic w3_fixtures::lattice_construction
