@@ -1,5 +1,7 @@
 //! The mesh-driver node (`mesh.run`) and `mesh.delete`.
 
+use std::sync::Arc;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind};
@@ -7,7 +9,7 @@ use sm_fmath::FMath;
 use sm_layer_api::{MeshEntry, MeshLayer, ModelLayer, insert_mesh, retire_mesh};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::{MeshEntityKind, MeshRead, SerialAlloc};
-use sm_op_api::{ApplyCtx, ApplyCtxScope, Cardinality, OpError, OutputRole, TypedOp};
+use sm_op_api::{ApplyCtx, ApplyCtxScope, Cardinality, DerivedCache, OpError, OutputRole, State, TypedOp};
 use sm_poly::{DualPoints, PolyOptions, TopologyResolver};
 use sm_scheme_api::{Attempt, Driver, DriverOptions, MeshInput, MeshIntent, Params, Plan, SchemeError, SizeField, SizingSpec, WholeFaces};
 use sm_topo_api::{Dim, TopologyView};
@@ -200,6 +202,33 @@ pub(crate) fn failed(e: SchemeError) -> OpError {
     }
 }
 
+/// The cell budget in force: what a script set with `mesh.budget`, else the server's default,
+/// and never above the server's ceiling.
+pub(crate) fn budget_of(cfg: &MesherConfig, layer: &IntentLayer) -> u64 {
+    layer.max_cells().map_or(cfg.max_cells(), |n| n.min(cfg.max_cells_ceiling()))
+}
+
+/// Machine code of the refusal of a plan above the cell budget.
+pub(crate) const OVER_BUDGET_CODE: &str = "mesh.over_budget";
+
+/// [`failed`] that knows the server config: an over-budget plan is the coded refusal
+/// `mesh.over_budget`, whose message says how to raise the budget (or that it cannot be raised).
+pub(crate) fn failed_in(e: SchemeError, cfg: &MesherConfig) -> OpError {
+    let SchemeError::OverBudget { cells, max } = e else {
+        return failed(e);
+    };
+    let ceiling = cfg.max_cells_ceiling();
+    let how = if max < ceiling {
+        format!("raise the budget with `mesh.budget(max_cells: N)` (N up to {ceiling}, the server's ceiling)")
+    } else {
+        format!("the budget is at the server's ceiling of {ceiling} cells; it is set by the server configuration, not by a script")
+    };
+    OpError::invalid_code(
+        OVER_BUDGET_CODE,
+        format!("the plan needs about {cells:.3e} cells, above the budget of {max}; use a larger size, or {how}"),
+    )
+}
+
 /// Targets of one kind: `true` for faces. The caller has checked that every id is a volume or a
 /// face; a mix is refused.
 pub(crate) fn faces_mode(targets: &[EntityId]) -> Result<bool, OpError> {
@@ -348,28 +377,118 @@ pub(crate) fn ignored_volume_requests(view: &dyn TopologyView, intent: &MeshInte
     out
 }
 
-/// The size field of the intent's default sizing, if any.
+/// A built size field, shared between the ops of one session through the derived cache.
+pub(crate) type SharedField = Arc<Option<Box<dyn SizeField>>>;
+
+/// What [`size_field`] needs to share a built field between ops: the state (its model layer
+/// keys the field) and the session's derived cache.
+#[derive(Clone, Copy)]
+pub(crate) struct FieldCx<'a> {
+    pub state: &'a State,
+    pub derived: &'a DerivedCache,
+}
+
+/// Rough size of a cached field in the derived cache's accounting (fields hold a feature index).
+const FIELD_CACHE_BYTES: usize = 32 << 20;
+
+/// `targets` as the builder should see them: empty (the whole model) when they are every volume
+/// and every face and edge of the model belongs to one of them, which is the region an empty
+/// target list gathers (`sm_sizing`'s `gather`). Two calls that mean the same region then share
+/// one cache key (`mesh.default_size` validates with the whole model, `mesh.auto` and `mesh.run`
+/// name its volumes).
+fn region_of<'t>(view: &dyn TopologyView, targets: &'t [EntityId]) -> &'t [EntityId] {
+    let vols = view.cells(Dim::Volume);
+    if targets.is_empty() || targets.len() != vols.len() || targets.iter().any(|t| t.kind() != EntityKind::TopoVolume) {
+        return targets;
+    }
+    let mut sorted = targets.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    let mut all = vols.to_vec();
+    all.sort_unstable();
+    if sorted != all {
+        return targets;
+    }
+    let mut faces: Vec<EntityId> = targets.iter().flat_map(|&v| view.volume_faces(v).iter().copied()).collect();
+    faces.sort_unstable();
+    faces.dedup();
+    let mut edges: Vec<EntityId> = faces.iter().flat_map(|&f| view.face_edges(f).iter().copied()).collect();
+    edges.sort_unstable();
+    edges.dedup();
+    if faces.len() == view.cells(Dim::Face).len() && edges.len() == view.cells(Dim::Edge).len() { &[] } else { targets }
+}
+
+/// The size field of the intent's default sizing, if any. With `cx` the field is built once per
+/// (model state, sizing spec, region): a pure function of those, kept in the derived cache for
+/// the next op that asks (`mesh.default_size`, `mesh.auto`, `mesh.run`, `mesh.plan`). The builder
+/// gets `targets` as given; `region_of` only decides which calls share an entry.
 pub(crate) fn size_field(
     cfg: &MesherConfig,
     intent: &MeshIntent,
     view: &dyn TopologyView,
     targets: &[EntityId],
-) -> Result<Option<Box<dyn SizeField>>, OpError> {
-    match &intent.defaults.sizing {
-        Some(spec) => cfg.build_size_field(view, targets, spec).map_err(failed),
-        None => Ok(None),
+    cx: Option<FieldCx<'_>>,
+) -> Result<SharedField, OpError> {
+    let Some(spec) = &intent.defaults.sizing else {
+        return Ok(Arc::new(None));
+    };
+    cached_field(cfg, spec, view, targets, cx).map_err(|e| match e {
+        FieldError::Scheme(e) => failed(e),
+        FieldError::Op(e) => e,
+    })
+}
+
+/// Why [`cached_field`] failed.
+pub(crate) enum FieldError {
+    Scheme(SchemeError),
+    Op(OpError),
+}
+
+impl From<sm_op_api::CacheError> for FieldError {
+    fn from(e: sm_op_api::CacheError) -> Self {
+        FieldError::Op(e.into())
     }
 }
 
+/// [`size_field`] for a given spec; the error is not mapped.
+pub(crate) fn cached_field(
+    cfg: &MesherConfig,
+    spec: &SizingSpec,
+    view: &dyn TopologyView,
+    targets: &[EntityId],
+    cx: Option<FieldCx<'_>>,
+) -> Result<SharedField, FieldError> {
+    let region = region_of(view, targets);
+    let _t = crate::timing::timer("size_field", "build");
+    let build = || cfg.build_size_field(view, targets, spec).map_err(FieldError::Scheme);
+    let Some(cx) = cx else {
+        return build().map(Arc::new);
+    };
+    let params = serde_json::json!({"spec": spec, "region": region});
+    let key = cx.state.cache_key("mesher.size_field", &[sm_op_api::names::MODEL], &params).map_err(FieldError::Op)?;
+    if let Some(hit) = cx.derived.get::<Option<Box<dyn SizeField>>>("mesher.size_field", key) {
+        crate::timing::note("size_field", "cache hit");
+        return Ok(hit);
+    }
+    let built = Arc::new(build()?);
+    cx.derived.insert_sized("mesher.size_field", key, Arc::clone(&built), FIELD_CACHE_BYTES)?;
+    Ok(built)
+}
+
 /// The driver `mesh.run` and `mesh.plan` share (replan budget `16 + 2 * n_targets`). A face run checks its own budget (the driver's
-/// estimate counts volumes), so the driver's is off for it.
-pub(crate) fn make_driver<'a>(cfg: &'a MesherConfig, field: Option<&'a dyn SizeField>, faces: bool, n_targets: usize) -> Driver<'a> {
+/// estimate counts volumes), so the driver's is off for it. `max_cells` is the cell budget in
+/// force ([`budget_of`]).
+pub(crate) fn make_driver<'a>(
+    cfg: &'a MesherConfig,
+    field: Option<&'a dyn SizeField>,
+    faces: bool,
+    n_targets: usize,
+    max_cells: u64,
+) -> Driver<'a> {
     let mut driver = Driver::new(cfg.registry(), cfg.solver(), cfg.picker());
     driver.size = field;
-    driver.options = DriverOptions::new()
-        .with_max_cells(cfg.max_cells())
-        .with_max_replans(crate::auto::replan_budget(n_targets))
-        .with_cascade(cfg.cascade());
+    driver.options =
+        DriverOptions::new().with_max_cells(max_cells).with_max_replans(crate::auto::replan_budget(n_targets)).with_cascade(cfg.cascade());
     if faces {
         driver.options.max_cells = None;
     }
@@ -420,43 +539,79 @@ impl TypedOp for MeshRun {
             }
         }
 
-        let field = size_field(&cfg, &intent, model.topo(), &targets)?;
-        let driver = make_driver(&cfg, field.as_deref(), faces, targets.len()).with_cancel(ctx.scope());
-        let input = MeshInput::new(model.topo(), model.model(), &WholeFaces, &targets);
-        // Plan once; the driver enforces the cell budget on this plan and every re-plan
-        // (volumes), or we do for the first plan (faces).
-        let plan = driver.plan(&input, &intent).map_err(failed)?;
-        if faces {
-            let cells = estimate_face_cells(&plan, model.topo(), &targets);
-            if cells > cfg.max_cells() as f64 {
-                return Err(failed(SchemeError::OverBudget { cells, max: cfg.max_cells() }));
+        let budget = budget_of(&cfg, ctx.layer::<IntentLayer>()?);
+        // `mesh.auto` may have left the finished scratch mesh of exactly this state and these
+        // targets (see `reuse`); the slot is always emptied, so a stale mesh never lingers.
+        let hit = crate::reuse::claim(&cfg, ctx.state(), &targets, faces, &alloc0, budget, dual.is_none() && self.conform.is_none())?;
+        let (out, alloc) = if let Some(h) = hit {
+            if let Some(msg) = cfg
+                .ungraded_simplex_warning(intent.defaults.sizing.as_ref(), h.meshed.plan.problem.targets.iter().map(|t| t.scheme.as_str()))
+            {
+                ctx.warn("mesh.ungraded_simplex", msg, &targets);
             }
-        }
-        if let Some(msg) =
-            cfg.ungraded_simplex_warning(intent.defaults.sizing.as_ref(), plan.problem.targets.iter().map(|t| t.scheme.as_str()))
-        {
-            ctx.warn("mesh.ungraded_simplex", msg, &targets);
-        }
-        let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
-        // Work on a copy of the allocator; the layer only advances on success.
-        let mut alloc = alloc0.clone();
-        let mut out = driver.mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc).map_err(failed)?;
-        if let Some(c) = &self.conform {
-            let kept = conform_loop(&cfg, model.topo(), &input, &intent, &targets, field.as_deref(), c, out, alloc, &alloc0, ctx.scope())?;
-            (out, alloc) = (kept.mesh, kept.alloc);
-            let report = kept.report;
-            if kept.residual {
-                ctx.warn("mesh.run.conform_residual", report.clone(), &targets);
+            (h.meshed, h.alloc)
+        } else {
+            let field = {
+                let _t = crate::timing::timer("mesh.run", "size_field");
+                size_field(&cfg, &intent, model.topo(), &targets, Some(FieldCx { state: ctx.state(), derived: ctx.derived() }))?
+            };
+            let driver = make_driver(&cfg, (*field).as_deref(), faces, targets.len(), budget).with_cancel(ctx.scope());
+            let input = MeshInput::new(model.topo(), model.model(), &WholeFaces, &targets);
+            // Plan once; the driver enforces the cell budget on this plan and every re-plan
+            // (volumes), or we do for the first plan (faces).
+            let plan = {
+                let _t = crate::timing::timer("mesh.run", "plan");
+                driver.plan(&input, &intent).map_err(|e| failed_in(e, &cfg))?
+            };
+            if faces {
+                let cells = estimate_face_cells(&plan, model.topo(), &targets);
+                if cells > budget as f64 {
+                    return Err(failed_in(SchemeError::OverBudget { cells, max: budget }, &cfg));
+                }
             }
-            if let Some((code, message)) = kept.remesh_error {
-                ctx.info(
-                    "mesh.run.conform_remesh_failed",
-                    format!("conform: a refinement re-mesh failed ({code}: {message}); the best earlier round is kept"),
+            if let Some(msg) =
+                cfg.ungraded_simplex_warning(intent.defaults.sizing.as_ref(), plan.problem.targets.iter().map(|t| t.scheme.as_str()))
+            {
+                ctx.warn("mesh.ungraded_simplex", msg, &targets);
+            }
+            let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
+            // Work on a copy of the allocator; the layer only advances on success.
+            let mut alloc = alloc0.clone();
+            let mut out = {
+                let _t = crate::timing::timer("mesh.run", "generate");
+                driver.mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc).map_err(|e| failed_in(e, &cfg))?
+            };
+            if let Some(c) = &self.conform {
+                let kept = conform_loop(
+                    &cfg,
+                    model.topo(),
+                    &input,
+                    &intent,
                     &targets,
-                );
+                    (*field).as_deref(),
+                    c,
+                    out,
+                    alloc,
+                    &alloc0,
+                    ctx.scope(),
+                    budget,
+                )?;
+                (out, alloc) = (kept.mesh, kept.alloc);
+                let report = kept.report;
+                if kept.residual {
+                    ctx.warn("mesh.run.conform_residual", report.clone(), &targets);
+                }
+                if let Some((code, message)) = kept.remesh_error {
+                    ctx.info(
+                        "mesh.run.conform_remesh_failed",
+                        format!("conform: a refinement re-mesh failed ({code}: {message}); the best earlier round is kept"),
+                        &targets,
+                    );
+                }
+                ctx.info("mesh.run.conform", report, &targets);
             }
-            ctx.info("mesh.run.conform", report, &targets);
-        }
+            (out, alloc)
+        };
         ctx.step(2, 3, "committing")?;
 
         // INT-7: the schemes' located diagnostics ride on the (unhashed) entry, not the plan:
@@ -503,6 +658,7 @@ fn conform_loop(
     first_alloc: SerialAlloc,
     alloc0: &SerialAlloc,
     cancel: ApplyCtxScope<'_>,
+    budget: u64,
 ) -> Result<ConformKept, OpError> {
     let measure = |m: &Meshed, round: u32, pts: usize| {
         let mesh: &dyn MeshRead = &m.finished.mesh;
@@ -554,7 +710,7 @@ fn conform_loop(
             return Err(OpError::Invalid("mesh.run conform: the `point` size function is not available in this build".into()));
         };
         let combined = MinField(user, &*pf);
-        let driver = make_driver(cfg, Some(&combined), false, targets.len()).with_cancel(cancel);
+        let driver = make_driver(cfg, Some(&combined), false, targets.len(), budget).with_cancel(cancel);
         let mut alloc = alloc0.clone();
         let again =
             driver.plan(input, intent).and_then(|p| driver.mesh_from_plan(input, intent, p, &RayonExec, MeshBuilder::new(), &mut alloc));

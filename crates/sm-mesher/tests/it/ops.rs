@@ -337,9 +337,35 @@ fn geo_size_hook_gets_the_view_and_the_run_targets_and_wins_over_the_plain_one()
     mesh_run(&mut s).expect("run");
     assert_eq!(s.state().count_of(EntityKind::MeshCell), 64);
     let seen = seen.lock().expect("log");
-    // Validation passes no targets (the whole model); the run passes its volume.
+    // Validation passes no targets (the whole model). The run's volume is the whole model too,
+    // so it shares that build (the field is cached per model state and region) and the hook is
+    // not called again.
+    assert_eq!(seen.len(), 1, "{seen:?}");
     assert!(seen.iter().any(|(n, t)| *n == 12 && t.is_empty()));
-    assert!(seen.iter().any(|(n, t)| *n == 12 && t == &[vol(1)]));
+    drop(seen);
+
+    // With the derived cache off every op builds its own, and the run's call names its volume.
+    let seen2: Arc<Mutex<Seen>> = Arc::default();
+    let log2 = seen2.clone();
+    let cfg = sm_mesher::MesherConfig::new(stubs::registry()).with_geo_size_fields(Arc::new(move |view, targets, _spec| {
+        use sm_topo_api::Dim;
+        log2.lock().expect("log").push((view.cells(Dim::Edge).len(), targets.to_vec()));
+        Ok(Some(Box::new(sm_scheme_api::ConstantSize(2.5))))
+    }));
+    let mut s = sm_op_api::Session::new(engine_cfg(cfg, DerivedCache::disabled()));
+    run(&mut s, &brick_op([10.0; 3])).expect("brick");
+    run_json(&mut s, "mesh.default_size", json!({"function": "const"})).expect("validated with the view");
+    run_json(
+        &mut s,
+        "mesh.scheme",
+        json!({"targets": ["TopoVolume#1"], "scheme": "sweep",
+               "params": {"source": ["TopoFace#5"], "target": ["TopoFace#6"]}}),
+    )
+    .expect("scheme");
+    mesh_run(&mut s).expect("run");
+    let seen2 = seen2.lock().expect("log");
+    assert!(seen2.iter().any(|(n, t)| *n == 12 && t.is_empty()));
+    assert!(seen2.iter().any(|(n, t)| *n == 12 && t == &[vol(1)]));
 }
 
 #[test]

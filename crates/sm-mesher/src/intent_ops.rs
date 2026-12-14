@@ -532,8 +532,16 @@ impl TypedOp for MeshDefaultSize {
             if !cfg.has_size_fields() {
                 return Err(OpError::Invalid("no size-field builder is configured".into()));
             }
+            // The field is cached with the model it was built on: the `mesh.auto` and `mesh.run`
+            // that follow on this model share this build instead of making their own.
             let topo = ctx.layer::<ModelLayer>()?.topo();
-            if cfg.build_size_field(topo, &[], &spec).map_err(scheme_err)?.is_none() {
+            let fcx = crate::mesh_ops::FieldCx { state: ctx.state(), derived: ctx.derived() };
+            let _t = crate::timing::timer("mesh.default_size", "validate");
+            let built = crate::mesh_ops::cached_field(cfg, &spec, topo, &[], Some(fcx)).map_err(|e| match e {
+                crate::mesh_ops::FieldError::Scheme(e) => scheme_err(e),
+                crate::mesh_ops::FieldError::Op(e) => e,
+            })?;
+            if built.is_none() {
                 return Err(OpError::Invalid("the sizing function builds no field".into()));
             }
         }
