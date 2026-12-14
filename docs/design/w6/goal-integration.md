@@ -21,7 +21,11 @@ review's probe, 5e4 per tolerance: 0.92), never above it. A jump `D = |1/h1 - 1/
 about the panel width times `D`, so it reaches the depth cap when `L D / tol` is of order `2^32`: 17 of 3,000 at 1e-4 and 382 at
 1e-6 were capped (all with `L D / tol` above 4e10; none at 1e-2 or 1e-3), each reported as capped and so a typed error from
 `edge_size_goal`, never a silent value. At the default 1e-4 that needs `L D` above about 4e6, i.e. an edge with millions of
-intervals. What is **not** guaranteed: the error is estimated by
+intervals (goals of 6e6 and more in these cases). **But the refusal there is of a correct value:** all 17 capped cases at 1e-4
+(and 292 of the 382 at 1e-6) had a true error within the tolerance; the estimate, not the value, failed to converge. By F4 rule 2
+a refusal should not replace a correct `Ok`, so this goes to the user with the bound (extreme regime, no deck near it). The
+threshold `L D / tol > 1e10` the test asserts for a cap is empirical (observed minimum 4.3e10 with these seeds), not derived.
+What is **not** guaranteed: the error is estimated by
 sampling, so a feature of the size field narrower than the sampling can be missed with no sign in the report (the sampling is 4
 panels of 5 nodes per smooth piece of the curve, refined where the samples show variation). Measured in 7: a cone-shaped feature
 of half-width 1/100 of a piece or more was never missed; at 1/200 about 19% of placements were; a plateau of 3% of the edge was
@@ -77,9 +81,9 @@ repeat and with each of 12 edges on its own thread).
 
 **Allocation.** Two `Vec`s of panels per edge (plus the seed list), reused across sweeps; no allocation per panel. They are not a
 fixed stack because the bar depends on the number of panels of the whole edge, which a depth-first traversal does not know. Their
-size is bounded by the evaluation cap (each assessment costs at least 22 evaluations): at most about 48,000 panels, held as
-about 24,000 `Leaf` entries of about 376 bytes each (a `Leaf` holds two `Node`s, each with an `Option<Halves>` of 13 values), so
-about 9 MB per `Vec` in the worst case (corrected at the combine; the review measured the layout).
+size is bounded by the evaluation cap (each assessment costs at least 22 evaluations): at most about 48,000 assessments
+(2^20 / 22), and about half that many live `Leaf` entries at once, of about 376 bytes each (a `Leaf` holds two `Node`s, each
+with an `Option<Halves>` of 13 values), so about 9 MB per `Vec` in the worst case (corrected at the combine; the review measured the layout).
 
 **Why the first version failed.** It accepted a panel when `|S(halves) - S(panel)|` was small. At a kink the quadrature error of a
 panel falls only as its width squared, so for one position of the kink the panel and its halves have the same error and agree while
@@ -322,10 +326,10 @@ Combine of W6-1 part C (on part B `65f91c33` + GOAL `f59ecc02`), macOS arm64, ru
 
 | pin | old | new | cause |
 |---|---|---|---|
-| `tools/platform/expected.txt` (120 identity rows) | - | unchanged | the plans of the milestone scripts do not change: no goal sits within 1e-4 of a tie |
-| `docs/design/w6/census-base.txt` | - | unchanged (`census-merge: 0 changed row(s)`) | same |
-| golden files, `crates/sm-rt-bench/expected_sha256.txt`, `flat_golden.rs`, `web/dist.sha256` | - | unchanged | same |
-| `tools/intake/manifest.json` | - | unchanged; 80 rows ran, 0 failed, **no verdict flips** | same |
+| `tools/platform/expected.txt` (120 identity rows) | - | unchanged | none: checked, unchanged (`bless.sh --check all --no-linux`, rc 0) |
+| `docs/design/w6/census-base.txt` | - | unchanged (`census-merge: 0 changed row(s)`) | none: checked, unchanged (same command) |
+| golden files, `crates/sm-rt-bench/expected_sha256.txt`, `flat_golden.rs`, `web/dist.sha256` | - | unchanged | none: checked, unchanged (same command) |
+| `tools/intake/manifest.json` | - | unchanged; 80 rows ran, 0 failed, **no verdict flips** | none: checked, unchanged (`milestone_w5_intake`, 3 passed, table digest `710088634cdf0acf`) |
 | `tools/ci/onethread.txt` | - | `sm-scheme-api` line gains `goal::goals_are_bit_identical_across_runs_and_threads` | new 1-vs-N test (section 6) |
 
 No global pin moved, so nothing was blessed and the Linux rows were not re-blessed. The pins that moved are the in-crate test
