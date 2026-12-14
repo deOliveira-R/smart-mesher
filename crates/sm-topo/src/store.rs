@@ -237,6 +237,27 @@ pub struct TopoStore {
     /// Volume/body rows at least this long are checked through their inserted entries only.
     pub(crate) long_row: usize,
     pub(crate) counters: Counters,
+    /// Shape handle -> ascending ids of every cell (live or not) whose carrier refers to it:
+    /// `Curve` and `Surface` carriers by their handle, `Csg` carriers by each half-space surface.
+    /// Kept by `alloc`, `set_carrier_raw` and the journal undo; never iterated for output.
+    pub(crate) handle_users: std::collections::BTreeMap<EntityId, Vec<EntityId>>,
+}
+
+/// Visit the shape handles a carrier refers to, each once.
+fn carrier_handles(c: &Carrier, mut f: impl FnMut(EntityId)) {
+    match c {
+        Carrier::Curve(cc) => f(cc.curve),
+        Carrier::Surface(sc) => f(sc.surface),
+        Carrier::Csg(cell) => {
+            let hs = &cell.halfspaces;
+            for (i, h) in hs.iter().enumerate() {
+                if !hs[..i].iter().any(|g| g.surface == h.surface) {
+                    f(h.surface);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 impl Default for TopoStore {
@@ -278,7 +299,42 @@ impl TopoStore {
             sorted_row_min: 24,
             long_row: 128,
             counters: Counters::default(),
+            handle_users: Default::default(),
         }
+    }
+
+    fn users_add(&mut self, id: EntityId, c: &Carrier) {
+        let users = &mut self.handle_users;
+        carrier_handles(c, |h| {
+            let v = users.entry(h).or_default();
+            match v.last() {
+                Some(l) if *l >= id => {
+                    if let Err(i) = v.binary_search(&id) {
+                        v.insert(i, id);
+                    }
+                }
+                _ => v.push(id),
+            }
+        });
+    }
+
+    fn users_remove(&mut self, id: EntityId, c: &Carrier) {
+        let users = &mut self.handle_users;
+        carrier_handles(c, |h| {
+            if let Some(v) = users.get_mut(&h) {
+                if let Ok(i) = v.binary_search(&id) {
+                    v.remove(i);
+                }
+                if v.is_empty() {
+                    users.remove(&h);
+                }
+            }
+        });
+    }
+
+    /// Ids (ascending, live or not) of the cells whose carrier refers to the shape handle.
+    pub(crate) fn users_of(&self, handle: EntityId) -> &[EntityId] {
+        self.handle_users.get(&handle).map_or(&[], Vec::as_slice)
     }
 
     /// The geometry store (read access without going through the trait object).
@@ -371,7 +427,7 @@ impl TopoStore {
                     let t = &mut self.t[d];
                     t.state.pop();
                     t.born.pop();
-                    t.carrier.pop();
+                    let gone = t.carrier.pop();
                     t.flags.pop();
                     t.tol.pop();
                     t.down.pop_slot();
@@ -383,6 +439,9 @@ impl TopoStore {
                         && c.last() == Some(&id)
                     {
                         c.pop();
+                    }
+                    if let Some(c) = gone {
+                        self.users_remove(id, &c);
                     }
                     match dim {
                         Dim::Edge => {
@@ -420,7 +479,10 @@ impl TopoStore {
             }
             Undo::Carrier { id, old } => {
                 if let Some((dim, slot)) = self.locate(id) {
-                    self.t[dim.index()].carrier[slot] = *old;
+                    let cur = core::mem::replace(&mut self.t[dim.index()].carrier[slot], *old);
+                    self.users_remove(id, &cur);
+                    let restored = self.t[dim.index()].carrier[slot].clone();
+                    self.users_add(id, &restored);
                 }
             }
             Undo::Flags { id, old } => {
@@ -653,7 +715,9 @@ impl TopoStore {
         let t = &mut self.t[d];
         t.state.push(EntityState::Live);
         t.born.push(op);
-        t.carrier.push(carrier);
+        t.carrier.push(carrier.clone());
+        self.users_add(id, &carrier);
+        let t = &mut self.t[d];
         t.flags.push(CellFlags::NONE);
         t.tol.push(f64::NAN);
         t.down.push_empty();
@@ -724,7 +788,10 @@ impl TopoStore {
 
     pub(crate) fn set_carrier_raw(&mut self, id: EntityId, c: Carrier) {
         if let Some((dim, slot)) = self.locate(id) {
+            let new = c.clone();
             let old = core::mem::replace(&mut self.t[dim.index()].carrier[slot], c);
+            self.users_remove(id, &old);
+            self.users_add(id, &new);
             self.journal.push(Undo::Carrier { id, old: Box::new(old) });
         }
     }
@@ -1040,3 +1107,83 @@ const _: fn() = || {
     fn is_send_sync<T: Send + Sync>() {}
     is_send_sync::<TopoStore>();
 };
+
+#[cfg(test)]
+mod handle_index_tests {
+    use super::*;
+    use sm_core::{Point3, Vector3};
+    use sm_geom_api::{CsgCell, CurveDef, Frame, GeomAppend, HalfSpace, Interval, Line, Plane, Sign, SurfaceDef};
+    use sm_topo_api::{CurveCarrier, Sense, SurfaceCarrier, TopologyEdit};
+    use std::collections::BTreeMap;
+
+    /// The index rebuilt by scanning every carrier (the old per-handle scan, once).
+    fn scan(s: &TopoStore) -> BTreeMap<EntityId, Vec<EntityId>> {
+        let mut m: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
+        for d in [Dim::Vertex, Dim::Edge, Dim::Face, Dim::Volume, Dim::Body] {
+            for (slot, c) in s.t[d.index()].carrier.iter().enumerate() {
+                let id = EntityId::new(d.kind(), slot as u64 + 1).unwrap();
+                carrier_handles(c, |h| m.entry(h).or_default().push(id));
+            }
+        }
+        for v in m.values_mut() {
+            v.sort();
+        }
+        m
+    }
+
+    fn cc(h: EntityId) -> Carrier {
+        Carrier::Curve(CurveCarrier { curve: h, range: Interval::new(0.0, 1.0), sense: Sense::Forward })
+    }
+    fn sc(h: EntityId) -> Carrier {
+        Carrier::Surface(SurfaceCarrier { surface: h, sense: Sense::Forward })
+    }
+    fn csg(a: EntityId, b: EntityId) -> Carrier {
+        Carrier::Csg(CsgCell::new([
+            HalfSpace { surface: a, sign: Sign::Negative },
+            HalfSpace { surface: b, sign: Sign::Positive },
+            HalfSpace { surface: a, sign: Sign::Positive },
+        ]))
+    }
+
+    #[test]
+    fn index_matches_scan_through_alloc_set_and_rollback() {
+        let mut s = TopoStore::new();
+        s.begin_op(OpId(1)).unwrap();
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let c: Vec<_> =
+            (0..2).map(|_| s.shapes.add_curve(CurveDef::Line(Line::new(o, Vector3::new(1.0, 0.0, 0.0)).unwrap())).unwrap()).collect();
+        let f: Vec<_> = (0..3)
+            .map(|k| {
+                let fr = Frame::from_z(Point3::new(0.0, 0.0, f64::from(k)), Vector3::new(0.0, 0.0, 1.0)).unwrap();
+                s.shapes.add_surface(SurfaceDef::Plane(Plane { frame: fr })).unwrap()
+            })
+            .collect();
+        let e: Vec<_> = (0..4).map(|k| s.alloc(Dim::Edge, cc(c[k % 2])).unwrap()).collect();
+        let fa: Vec<_> = (0..3).map(|k| s.alloc(Dim::Face, sc(f[k])).unwrap()).collect();
+        let v = s.alloc(Dim::Volume, csg(f[0], f[1])).unwrap();
+        assert_eq!(s.handle_users, scan(&s));
+        assert!(s.users_of(f[0]).contains(&fa[0]) && s.users_of(f[0]).contains(&v));
+        // A Csg half-space repeated on one surface lists the cell once.
+        assert_eq!(s.users_of(f[0]).iter().filter(|&&x| x == v).count(), 1);
+        s.set_carrier_raw(e[0], cc(c[1]));
+        s.set_carrier_raw(fa[2], sc(f[0]));
+        s.set_carrier_raw(v, csg(f[2], f[2]));
+        assert_eq!(s.handle_users, scan(&s));
+        // A failed atomic operator undoes allocation and carrier edits alike.
+        let before = s.handle_users.clone();
+        let r: Result<(), TopoError> = s.atomic(|s| {
+            s.alloc(Dim::Edge, cc(c[0]))?;
+            s.alloc(Dim::Face, sc(f[1]))?;
+            s.set_carrier_raw(e[1], cc(c[1]));
+            s.set_carrier_raw(fa[0], sc(f[2]));
+            s.set_carrier_raw(v, csg(f[0], f[1]));
+            assert_eq!(s.handle_users, scan(s));
+            Err(TopoError::InvalidParameter("undo"))
+        });
+        assert!(r.is_err());
+        assert_eq!(s.handle_users, before);
+        assert_eq!(s.handle_users, scan(&s));
+        s.abort_op();
+        assert!(s.handle_users.is_empty());
+    }
+}
