@@ -74,19 +74,22 @@ Not done, or open, from the task and review reports:
 
 ## 3. Gate on the combined tree
 
-Run on the combined tree with the S12 revert, macOS arm64, nothing blessed:
+Run twice, macOS arm64, nothing blessed: on the combine with the S12 revert, and again after
+main (W6-2, PR #36, `e2cab859`) was merged in (the only conflict was the totals comment of
+`tools/ci/onethread.txt`). Both runs gave the same results; the figures below are from the second,
+and its census compares against main's `census-base.txt`:
 
 | Check | Result |
 |---|---|
 | `cargo fmt --all -- --check` | clean |
-| `tools/ci.sh` | rc 0; 5742 tests passed, 0 failed (cargo test; nextest not installed); one-thread pass 51 packages, 220 filters, 778 of 4791 runnable tests |
+| `tools/ci.sh` | rc 0; 5782 tests passed, 0 failed (cargo test; nextest not installed); one-thread pass 51 packages, 225 filters, 787 of 4822 runnable tests |
 | default features (`cargo test --workspace --exclude sm-py --no-fail-fast`) | rc 0 |
 | `crates/sm-py/ci/py.sh` | rc 0 |
 | `tools/census/census.sh --no-linux --compare docs/design/w6/census-base.txt` | **0 differing of 300 keys** |
 | `tools/bless.sh --check all --no-linux` | rc 0; every pin file unchanged (expected.txt, census-base.txt, golden files, rt-bench, flat_golden, view dist); Linux rows not checked here |
 | intake (`milestone_w5_intake`, `SM_REFCORPUS_DIR` set) | 3 passed; table equal to `tools/intake/manifest.json` |
 
-`git diff 0af639dd HEAD` shows no change to `Cargo.lock`, `tools/platform/expected.txt`,
+The W6-3 tips change none of `Cargo.lock`, `tools/platform/expected.txt`,
 `docs/design/w6/census-base.txt` or `tools/intake/manifest.json`.
 
 Pins: **none moved**, inside any crate or global. No test was deleted, weakened or ignored by any
