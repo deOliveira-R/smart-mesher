@@ -726,7 +726,7 @@ mod tests {
         let mut hashes = Vec::new();
         for fresh in [false, true] {
             let mut s = TopoStore::new();
-            let b = with_op(&mut s, OpId(1), |t| Ok(brick(t, Point3::new(0.0, 0.0, 0.0), [1.0, 2.0, 3.0])?)).expect("brick");
+            let b = with_op(&mut s, OpId(1), |t| brick(t, Point3::new(0.0, 0.0, 0.0), [1.0, 2.0, 3.0])).expect("brick");
             let closure = closure_of(&s, b.volume);
             s.begin_op(OpId(2)).expect("op");
             if fresh {
