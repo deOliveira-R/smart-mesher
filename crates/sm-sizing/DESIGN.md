@@ -71,9 +71,20 @@ Exactness:
 Parallelism and determinism: components are solved with rayon and collected in component order.
 Tests compare 1 against N threads, repeated runs and permuted constraint order.
 
-Limits and fallback: a component over `max_component_classes` (512) classes, or one that exhausts
-`max_nodes` (400 000) search nodes, goes to `ReferenceIntervalSolver` restricted to that
-component. The reference answer is verified exactly. No solution gives `Infeasible` with the
+Limits and fallback: a component that exhausts `max_nodes` (400 000) search nodes goes to
+`ReferenceIntervalSolver` restricted to that component, and the better of its answer and the
+search incumbent is polished and returned (not proven optimal). A component over
+`max_component_classes` (512) classes is also given to the reference solver first, and its
+verified answer is kept when it has one: that keeps every plan that existed before large
+components were searched bit-identical (`reference_first`). When the reference solver finds
+nothing for it, the search runs on it under the same node budget, up to `max_search_classes`
+(16 384); a component above that is refused. W6-2 IIA: before, the 512 gate was the end of the
+line, and the lattice decks (one component of `3 n^2 + 2 n` classes: 533 at n = 13, 901 at
+n = 17) were refused with "feasibility unproven" although the search plans them in seconds.
+Cost is linear in classes at a fixed node budget: about 10 CPU ms per class (table in the W6-2
+IIA report; `benches/lattice.rs` reproduces it). When a budget stops the solve with no
+assignment the refusal is coded (`mesh.iia_node_budget`, `mesh.iia_component_size`; see
+`ERRORS.md`) and names the cap and its value. No solution gives `Infeasible` with the
 constraint ids and edges involved. A node-budget overrun in phase 2 keeps the phase-1 values
 (feasible, optimal in the maximum only).
 
@@ -131,6 +142,10 @@ returns a feasible but not optimal point. Coupled rows are rare outside user con
   bounded (up to 5 variables, counts up to 8) and unbounded (up to 4 variables, enumeration
   limit 20, kept only where that box provably holds the optimum); regression tests for three
   optimality bugs; and a larger-system property against the reference solver.
+* `tests/it/lattice.rs`: the pin-lattice problem (`tests/common/pin_lattice.rs`, the structure
+  and goals of the generated decks): plans at n = 11 and 13 equal for 1 and N threads and on a
+  second run, the search path against the reference solver, and both coded refusals each with
+  a neighbour that plans.
 * `tests/iia.rs`: acceptance rows, stub-scenario agreement with the reference, determinism.
 * `tests/it/picker.rs`, `tests/it/fields.rs`: analytic checks.
 
@@ -166,8 +181,9 @@ returns a feasible but not optimal point. Coupled rows are rare outside user con
 * The B&B variable ordering was not changed to reach the polish's 1- and 2-moves itself: only
   the post-search polish does. An equality row whose coefficient gcd does not divide its
   right-hand side (e.g. `sum(2 x_odd) = 81`) is proven infeasible at the root, naming that row.
-* When the search gives up and the reference solver also finds nothing, the error says
-  "feasibility unproven"; it does not claim infeasibility.
+* When the search gives up and the reference solver also finds nothing, the error is coded
+  (`mesh.iia_node_budget`, `mesh.iia_component_size`) and says "feasibility unproven"; it does
+  not claim infeasibility.
 * Hard-fixed classes contribute no goal term, and a class with any Soft count ignores its Goal
   terms (see the module docs); both can change the argmin compared with an "all goals" reading.
 * The picker weights a soft change 2 and other changes 1 (see above).

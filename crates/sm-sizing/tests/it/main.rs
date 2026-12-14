@@ -6,6 +6,7 @@ mod common;
 mod curvature;
 mod fields;
 mod index;
+mod lattice;
 mod optimality;
 mod picker;
 mod preference;

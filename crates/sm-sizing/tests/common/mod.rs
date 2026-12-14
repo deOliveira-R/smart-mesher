@@ -8,8 +8,11 @@ use sm_topo_api::fixtures::{BrickIds, brick, with_op};
 use sm_topo_api::{CellComplex, CoedgeSpec, CurveCarrier, OpId, Sense, SurfaceCarrier, TopologyEdit};
 
 mod lattice;
+mod pin_lattice;
 #[allow(unused_imports)]
 pub use lattice::lattice;
+#[allow(unused_imports)]
+pub use pin_lattice::{pin_lattice, pin_lattice_classes};
 
 /// A topological edge id.
 pub fn edge(n: u64) -> EntityId {
