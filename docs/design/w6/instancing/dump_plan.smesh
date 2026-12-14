@@ -1,0 +1,27 @@
+// Tail of a script: needs `pl = mesh.plan(targets: all volumes)` (a will_run plan, or a ran plan).
+// One line per entity so that classes.py can group volumes by shape and by interval assignment.
+//   vol  <id> <volume> <bbox x lo hi y lo hi z lo hi> <centroid> <scheme> <how>
+//   face <id> <area> <bbox> <centroid> <scheme> <how>
+//   edge <id> <count> <length> <bbox>
+//   vf   <volume> <face>...      (faces of a volume)
+//   fe   <face> <edge>...        (edges of a face)
+for r in pl.entities {
+  if r.kind == "volume" {
+    let mm = model.measure(entity: r.target)
+    print "vol", r.target, mm.volume, mm.bbox.lo[0], mm.bbox.hi[0], mm.bbox.lo[1], mm.bbox.hi[1], mm.bbox.lo[2], mm.bbox.hi[2], mm.centroid[0], mm.centroid[1], mm.centroid[2], r.scheme, r.how
+  }
+  if r.kind == "surface" {
+    let mm = model.measure(entity: r.target)
+    print "face", r.target, mm.area, mm.bbox.lo[0], mm.bbox.hi[0], mm.bbox.lo[1], mm.bbox.hi[1], mm.bbox.lo[2], mm.bbox.hi[2], mm.centroid[0], mm.centroid[1], mm.centroid[2], r.scheme, r.how
+  }
+}
+for r in pl.intervals {
+  let em = model.measure(entity: r.edge)
+  print "edge", r.edge, r.count, em.length, em.bbox.lo[0], em.bbox.hi[0], em.bbox.lo[1], em.bbox.hi[1], em.bbox.lo[2], em.bbox.hi[2]
+}
+for v in all volumes {
+  print "vf", v, faces in v
+}
+for f in all faces {
+  print "fe", f, edges in f
+}

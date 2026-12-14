@@ -1,0 +1,13 @@
+// Tail of a script after a flat (reuse_lattices: false) import of a small BEAVRS deck (gen_beavrs_small.py 3):
+// every vertical edge on one of the four interior lattice corner lines x, y = +-0.62992 (where four elements meet)
+// and every vertical edge on a lattice outer corner line x, y = +-1.88976:
+//   cedge <edge> <x> <y> <z lo> <z hi>
+for e in all edges {
+  let m = model.measure(entity: e)
+  let dx = m.bbox.hi[0] - m.bbox.lo[0]
+  let dy = m.bbox.hi[1] - m.bbox.lo[1]
+  let dz = m.bbox.hi[2] - m.bbox.lo[2]
+  if dx < 0.000001 and dy < 0.000001 and dz > 0.000001 {
+    print "cedge", e, m.bbox.lo[0], m.bbox.lo[1], m.bbox.lo[2], m.bbox.hi[2]
+  }
+}
