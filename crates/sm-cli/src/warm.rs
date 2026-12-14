@@ -401,6 +401,8 @@ mod imp {
 
     /// What a request does to the project state, for the save-or-discard rule.
     enum Effect {
+        /// `session.open`: the baseline fingerprint is taken before it, when there is none.
+        Opens,
         Reads,
         Saves,
         Changes,
@@ -409,9 +411,9 @@ mod imp {
     fn effect(line: &str) -> Effect {
         match Envelope::parse(line).map(|e| e.request) {
             Ok(Request::Save) => Effect::Saves,
+            Ok(Request::Open { .. }) => Effect::Opens,
             Ok(
                 Request::Catalog
-                | Request::Open { .. }
                 | Request::Query { .. }
                 | Request::Log { .. }
                 | Request::Status
@@ -486,6 +488,7 @@ mod imp {
             // Something changed on disk behind our back: reopen like a cold call.
             if self.ep.is_some() && self.fingerprint != Some(fingerprint(&self.root)) {
                 self.ep = None;
+                self.fingerprint = None;
             }
             if let Err(e) = self.open_endpoint() {
                 reply(&mut w, json!({ "ok": false, "error": e }));
@@ -509,12 +512,24 @@ mod imp {
                 if matches!(eff, Effect::Changes) {
                     unsaved = true;
                 }
+                // The baseline of what is on disk is taken where the workspace gets its state from
+                // disk: before the open of a fresh workspace, and right after each save, both before
+                // the client has its reply. Never at the end of the connection: the client may
+                // already have gone, and a change on disk in that window would become the baseline.
+                let before_open = (matches!(eff, Effect::Opens) && self.fingerprint.is_none()).then(|| fingerprint(&self.root));
                 let Some(ep) = self.ep.as_mut() else {
                     break;
                 };
                 let resp = ep.handle_text(text);
-                if matches!(eff, Effect::Saves) && resp.error.is_none() {
-                    unsaved = false;
+                if resp.error.is_none() {
+                    match eff {
+                        Effect::Saves => {
+                            unsaved = false;
+                            self.fingerprint = Some(fingerprint(&self.root));
+                        }
+                        Effect::Opens if before_open.is_some() => self.fingerprint = before_open,
+                        _ => {}
+                    }
                 }
                 let out = serde_json::to_string(&resp).unwrap_or_else(|e| {
                     format!("{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":-32603,\"kind\":\"internal\",\"message\":\"{e}\"}}}}")
@@ -527,8 +542,8 @@ mod imp {
                 // Memory is ahead of disk (the client died, or the save failed): what a killed
                 // cold command would have left is what is on disk, so start from that.
                 self.ep = None;
+                self.fingerprint = None;
             }
-            self.fingerprint = self.ep.as_ref().map(|_| fingerprint(&self.root));
             After::Continue
         }
     }
@@ -637,6 +652,67 @@ mod imp {
             BufReader::new(client).lines().map(Result::unwrap).collect()
         }
 
+        /// One connection where the client sends `lines`, reads every reply, changes the project on
+        /// disk (after its replies, before it hangs up) and only then closes.
+        fn talk_then_touch_disk(srv: &mut Server, lines: &[String], touch: &Path) {
+            use std::io::{BufRead, BufReader, Write};
+            let (client, server_side) = UnixStream::pair().unwrap();
+            std::thread::scope(|sc| {
+                sc.spawn(move || {
+                    let mut w = client.try_clone().unwrap();
+                    let mut r = BufReader::new(client);
+                    let hello = json!({"smesh-warm": 1, "op": "hello", "identity": "id"}).to_string();
+                    writeln!(w, "{hello}").unwrap();
+                    let mut reply = String::new();
+                    r.read_line(&mut reply).unwrap();
+                    for l in lines {
+                        w.write_all(l.as_bytes()).unwrap();
+                        reply.clear();
+                        r.read_line(&mut reply).unwrap();
+                    }
+                    // The client has all its replies: this change is not ours to absorb.
+                    std::fs::create_dir_all(touch.parent().unwrap()).unwrap();
+                    std::fs::write(touch, "moved\n").unwrap();
+                    w.shutdown(std::net::Shutdown::Write).unwrap();
+                });
+                assert!(matches!(srv.connection(server_side), After::Continue));
+            });
+        }
+
+        #[test]
+        fn a_change_on_disk_after_the_last_reply_is_not_absorbed_into_the_baseline() {
+            let made = Rc::new(Cell::new(0));
+            let (m, c) = (made.clone(), Rc::new(Cell::new(0)));
+            let dir = std::env::temp_dir().join(format!("smw-unit-fp-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut srv = test_server(
+                Box::new(move |_| {
+                    m.set(m.get() + 1);
+                    Ok(Box::new(Fake(c.clone())))
+                }),
+                dir.clone(),
+                "id",
+            );
+            let open = Request::Open { path: dir.to_string_lossy().into_owned(), create: false };
+            let apply = Request::Apply { op: "x.y".into(), params: json!({}), version: None };
+            // After an open.
+            talk_then_touch_disk(&mut srv, &[line(1, &open)], &dir.join("timeline/refs/heads/main"));
+            assert_eq!(made.get(), 1);
+            talk(&mut srv, &[line(1, &open)]);
+            assert_eq!(made.get(), 2, "a change after the open reply forces a reopen");
+            // After a save.
+            let touched = dir.join("timeline/refs/heads/other");
+            talk_then_touch_disk(&mut srv, &[line(1, &open), line(2, &apply), line(3, &Request::Save)], &touched);
+            assert_eq!(made.get(), 2);
+            talk(&mut srv, &[line(1, &open)]);
+            assert_eq!(made.get(), 3, "a change after the save reply forces a reopen");
+            // Nothing changed: the workspace is kept.
+            talk(&mut srv, &[line(1, &open), line(2, &Request::Status)]);
+            talk(&mut srv, &[line(1, &open)]);
+            assert_eq!(made.get(), 3);
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
         #[test]
         fn a_connection_that_changed_state_without_a_save_discards_the_workspace() {
             let made = Rc::new(Cell::new(0));
@@ -652,17 +728,18 @@ mod imp {
                 dir.clone(),
                 "id",
             );
+            let open = Request::Open { path: dir.to_string_lossy().into_owned(), create: false };
             let apply = Request::Apply { op: "x.y".into(), params: json!({}), version: None };
             // Read-only traffic keeps the workspace.
-            let out = talk(&mut srv, &[line(1, &Request::Status), line(2, &Request::Hash { at: None })]);
-            assert_eq!((out.len(), made.get()), (3, 1), "{out:?}");
-            talk(&mut srv, &[line(1, &Request::Status)]);
+            let out = talk(&mut srv, &[line(0, &open), line(1, &Request::Status), line(2, &Request::Hash { at: None })]);
+            assert_eq!((out.len(), made.get()), (4, 1), "{out:?}");
+            talk(&mut srv, &[line(0, &open), line(1, &Request::Status)]);
             assert_eq!(made.get(), 1, "second connection reuses it");
             // A change followed by a successful save keeps it; a change alone (the client died) drops it.
-            talk(&mut srv, &[line(1, &apply), line(2, &Request::Save)]);
+            talk(&mut srv, &[line(0, &open), line(1, &apply), line(2, &Request::Save)]);
             assert_eq!(made.get(), 1);
-            talk(&mut srv, &[line(1, &apply)]);
-            talk(&mut srv, &[line(1, &Request::Status)]);
+            talk(&mut srv, &[line(0, &open), line(1, &apply)]);
+            talk(&mut srv, &[line(0, &open), line(1, &Request::Status)]);
             assert_eq!(made.get(), 2, "state ahead of disk is discarded");
             // A wrong identity is refused and the connection ends without serving.
             let (mut client, server_side) = UnixStream::pair().unwrap();

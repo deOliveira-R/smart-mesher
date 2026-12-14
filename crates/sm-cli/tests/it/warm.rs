@@ -286,3 +286,41 @@ fn concurrent_commands_are_serialized_not_interleaved() {
     let after = serde_json::from_str::<serde_json::Value>(&log).unwrap()["nodes"].as_array().unwrap().len();
     assert_eq!(after, before + 6, "every command recorded exactly one node");
 }
+
+/// A project as after a `git clone`: no `.cache`. `open` repairs it (writes HEAD, reports clean);
+/// a read-only command must leave the same project and the same `dirty` cold and warm as the
+/// autosaving `serve --stdio` path does.
+#[test]
+fn a_read_only_command_on_a_project_without_cache_repairs_it_cold_and_warm() {
+    let mut a = Area::new(Some("1"));
+    let cold = a.project("cold");
+    let warm = a.project("warm");
+    let viaserve = a.project("serve");
+    for p in [&cold, &warm, &viaserve] {
+        std::fs::write(p.join("m.smesh"), MILESTONE).unwrap();
+        assert_eq!(a.smesh(p, false, &["run", p.join("m.smesh").to_str().unwrap()]).0, 0);
+        std::fs::remove_dir_all(p.join(".cache")).unwrap();
+    }
+    // The oracle: the autosaving stream path.
+    let o = Command::new(env!("CARGO_BIN_EXE_smesh"))
+        .args(["--fixed-time", "2026-01-01T00:00:00Z", "--author", "t", "-p"])
+        .arg(&viaserve)
+        .args(["serve", "--stdio"])
+        .env("TMPDIR", &a.sock)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(o.status.success());
+    let want = Area::tree(&viaserve);
+    assert!(want.contains_key(".cache/HEAD"));
+    for (is_warm, p) in [(false, &cold), (true, &warm)] {
+        let o = a.smesh(p, is_warm, &["status"]);
+        assert_eq!(o.0, 0, "{}", o.2);
+        assert!(o.1.contains("dirty: false"), "warm={is_warm}: {}", o.1);
+        assert!(p.join(".cache/HEAD").is_file(), "warm={is_warm}: open repaired the project");
+        assert_eq!(Area::tree(p).keys().collect::<Vec<_>>(), want.keys().collect::<Vec<_>>(), "warm={is_warm}");
+    }
+    // A second call, now served from the live server, agrees with the cold one.
+    let mask = |p: &Path, t: String| t.replace(p.parent().unwrap().to_str().unwrap(), "<P>");
+    assert_eq!(mask(&warm, a.smesh(&warm, true, &["status"]).1), mask(&cold, a.smesh(&cold, false, &["status"]).1));
+}

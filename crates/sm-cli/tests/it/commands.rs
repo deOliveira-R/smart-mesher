@@ -641,6 +641,18 @@ fn project_commands_save_once_and_a_failed_script_still_saves_what_ran() {
     assert!(o.err.contains("script-failed"), "the command's own error is the one reported: {}", o.err);
     // A read-only command saves nothing; a stream keeps per-op saves; memory has nothing to save.
     assert_eq!(methods(&go(&["status", "-p", "proj"])), ["session.open", "timeline.status"]);
+    // ... unless `open` reports it left repairs undone (a project cloned without `.cache`): then the
+    // command persists them right after the open, which is what autosave did at open before S22.
+    let dirty_open = |r: &Request| match r {
+        Request::Open { .. } => {
+            let mut v = status_value();
+            v["dirty"] = serde_json::json!(true);
+            Ok(v)
+        }
+        r => canned(r),
+    };
+    let o = go_with(&["status", "-p", "proj"], "", Box::new(dirty_open));
+    assert_eq!(methods(&o), ["session.open", "session.save", "timeline.status"]);
     assert!(!go(&["serve", "-p", "proj"]).settings.unwrap().batch_saves);
     assert!(!go(&["status", "--memory"]).settings.unwrap().batch_saves);
 }

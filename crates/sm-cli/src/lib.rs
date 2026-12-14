@@ -285,8 +285,15 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
         }
         (cmd, Some(dir)) => {
             // `run` builds a project from nothing (plan §4.3), so it may create the directory.
-            call(ep, Request::Open { path: path_str(dir), create: matches!(cmd, Command::Run { .. }) })?;
+            let st = call(ep, Request::Open { path: path_str(dir), create: matches!(cmd, Command::Run { .. }) })?;
             opened = true;
+            // Autosave is off under `batch_saves`, so the repairs `open` makes (rebaselined nodes,
+            // a missing `.cache/HEAD` after a clone, a dropped redo stack, the reflog) are not on
+            // disk yet. Persist them now, as `serve` does, so a read-only command leaves the same
+            // project and reports the same `dirty` as before.
+            if settings.batch_saves && st.get("dirty").and_then(Value::as_bool) == Some(true) {
+                call(ep, Request::Save)?;
+            }
         }
         _ => {}
     }

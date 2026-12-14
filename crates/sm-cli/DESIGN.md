@@ -60,7 +60,10 @@ autosave off, so the ops of a script are recorded in memory and written by the s
 sent when the command fails, so the ops that succeeded before the failing one are kept, as they were
 with per-op saves; the command's own error is the one reported. Durability is promised at these
 points only: the end of a command (success or failure), a `session.save()` statement in a script,
-`session.open` switching project, and the end of a `serve` or `mcp` request (those two keep a save
+`session.open` switching project, the repairs `open` leaves undone under batched saves (when the open
+reply says `dirty`, as for a project cloned without `.cache`, the command sends one `session.save`
+right after the open, so even a read-only command leaves the project as the autosaving `serve`
+path does), and the end of a `serve` or `mcp` request (those two keep a save
 after every op, since a client of a long-lived session expects each reply to be durable). A process
 killed in the middle of a script leaves the project exactly as it was before the command (nothing is
 written until the save), and a crash inside the save leaves the old or the new tip, never a state in
@@ -155,7 +158,10 @@ mutating commands therefore run one after the other, never interleaved.
 **Changes on disk.** Before serving a connection the server fingerprints the files that make up the
 project: `project.toml`, every `timeline/refs/` file (name and bytes), the file names of
 `timeline/ops/`, and `.cache/HEAD` and `.cache/redo.json`. A fingerprint that differs from the one
-taken after the server's own last save (a `git pull`, an edit, another tool) makes the server
+taken when the workspace was opened, or right after the server's own last save, in both cases
+before the client has its reply and never at the end of a connection (the client may already be
+gone, and a change on disk in that window must not become the baseline), as after a `git pull`,
+an edit or another tool, makes the server
 drop its workspace and reopen from disk: the cost of a cold call, never a stale answer. An edited
 node file of an unchanged name is not seen (nodes are content addressed; the reopen of a cold
 call would reject it, a warm one keeps its replayed copy until the next change).
