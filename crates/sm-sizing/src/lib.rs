@@ -10,6 +10,7 @@ pub mod curvature;
 pub mod field;
 pub mod grade;
 pub mod iia;
+mod index;
 pub mod picker;
 pub mod thickness;
 
