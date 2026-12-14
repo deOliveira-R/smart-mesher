@@ -152,7 +152,7 @@ index 00000000..b08237d3
 +    }
 +}
 diff --git a/crates/sm-scheme-api/src/driver.rs b/crates/sm-scheme-api/src/driver.rs
-index f1675519..93ac9f3a 100644
+index f1675519..eeb53828 100644
 --- a/crates/sm-scheme-api/src/driver.rs
 +++ b/crates/sm-scheme-api/src/driver.rs
 @@ -219,11 +219,21 @@ impl<'r> Driver<'r> {
@@ -201,6 +201,14 @@ index f1675519..93ac9f3a 100644
                      let mut attempts = history;
                      for a in &plan.attempts {
                          if !attempts.contains(a) {
+@@ -658,6 +672,7 @@ impl<'r> Driver<'r> {
+                             message: e.to_string(),
+                             code: code_of(&e),
+                         };
++                        eprintln!("PROFR replan: {:?} scheme {} phase {:?} kind {:?}: {}", a.target, a.scheme.as_str(), a.phase, a.kind, a.message);
+                         history.push(a.clone());
+                         rej.insert(a);
+                     }
 diff --git a/crates/sm-scheme-api/src/geom.rs b/crates/sm-scheme-api/src/geom.rs
 index 1c64a1ac..6b3a0c1f 100644
 --- a/crates/sm-scheme-api/src/geom.rs
