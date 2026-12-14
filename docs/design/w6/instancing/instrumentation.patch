@@ -1,0 +1,220 @@
+diff --git a/crates/sm-csgbrep/src/op.rs b/crates/sm-csgbrep/src/op.rs
+index 0ac494f0..43822152 100644
+--- a/crates/sm-csgbrep/src/op.rs
++++ b/crates/sm-csgbrep/src/op.rs
+@@ -370,6 +370,33 @@ fn check_merge(
+     // inner loop (a pin's moderator face around the pin disc) is reported `Overlapping` with the
+     // disc that fills its hole. Such a pair cannot be judged from the report: it is not refused.
+     let holed = |f: EntityId| topo.loops(f).count() > 1;
++    if std::env::var_os("SM_W62_DBG").is_some() {
++        let mut n = std::collections::BTreeMap::new();
++        for p in &report.pairs {
++            *n.entry(format!("{:?} {:?}", p.kind, p.status)).or_insert(0usize) += 1;
++            if p.status == MergeStatus::Overlapping && p.kind == MergeKind::Face && !(holed(p.a) || holed(p.b)) {
++                let ne = |f: EntityId| topo.coedges(f).count();
++                let vs = |f: EntityId| -> String {
++                    let mut v: Vec<String> = Vec::new();
++                    for c in topo.coedges(f) {
++                        if let Some((a, b)) = topo.edge_ends(c.key.edge) {
++                            for w in [a, b] {
++                                if let Carrier::Point(q) = topo.carrier(w) {
++                                    v.push(format!("({:.4},{:.4},{:.4})", q.x, q.y, q.z));
++                                }
++                            }
++                        }
++                    }
++                    v.sort();
++                    v.dedup();
++                    v.join(" ")
++                };
++                eprintln!("W62DBG overlap {} ({} coedges) {} ({} coedges) area {:?} in {} / {}", p.a, ne(p.a), p.b, ne(p.b), p.overlap_area, cell_of(p.a), cell_of(p.b));
++                eprintln!("W62DBG   A verts {}\nW62DBG   B verts {}", vs(p.a), vs(p.b));
++            }
++        }
++        eprintln!("W62DBG pairs {n:?}");
++    }
+     for p in &report.pairs {
+         if p.status == MergeStatus::Overlapping && p.kind == MergeKind::Face && (holed(p.a) || holed(p.b)) {
+             continue;
+@@ -478,7 +505,13 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
+         for g in &plan.groups {
+             let mut v = Vec::new();
+             for p in &g.protos {
+-                v.push(partition::build_subset(topo, placed, &p.cells, &[], &sub)?);
++                let b = partition::build_subset(topo, placed, &p.cells, &[], &sub)?;
++                if std::env::var_os("SM_W62_REG").is_some() {
++                    let ids: Vec<EntityId> = b.vols.iter().map(|v| v.volume).collect();
++                    let rep = sm_boolean::regularize_volumes(topo, &ids).map_err(OpError::from)?;
++                    eprintln!("W62REG proto joined_faces {} joined_edges {} refused {}", rep.joined_faces.len(), rep.joined_edges.len(), rep.refused.len());
++                }
++                v.push(b);
+             }
+             protos.push(v);
+         }
+diff --git a/crates/sm-engine/src/workspace.rs b/crates/sm-engine/src/workspace.rs
+index 213a19a1..678a0967 100644
+--- a/crates/sm-engine/src/workspace.rs
++++ b/crates/sm-engine/src/workspace.rs
+@@ -734,8 +734,14 @@ impl Workspace {
+     /// Apply a decoded op and record it.
+     pub fn apply_dyn(&mut self, op: &dyn Op, o: &ApplyOptions, ctl: &Control<'_>) -> Result<ApplyReport> {
+         self.writable()?;
++        let t0 = std::time::Instant::now();
+         let prepared = self.session.prepare(op, ctl)?;
+-        self.commit(prepared, op.name(), o)
++        let t1 = t0.elapsed().as_secs_f64();
++        let r = self.commit(prepared, op.name(), o);
++        if std::env::var_os("SM_W62").is_some() {
++            eprintln!("W62OP {} prepare {:.3} commit {:.3}", op.name(), t1, t0.elapsed().as_secs_f64() - t1);
++        }
++        r
+     }
+ 
+     /// Apply an op given by name and JSON params (the server/MCP/Python entry point). Params are
+@@ -753,8 +759,14 @@ impl Workspace {
+             None => self.registry().op_version(op)?,
+         };
+         let rec = OpRecord::new(op, version, params).map_err(TimelineError::from)?;
++        let t0 = std::time::Instant::now();
+         let prepared = self.session.prepare_base().prepare_record(rec, ctl)?;
+-        self.commit(prepared, op, o)
++        let t1 = t0.elapsed().as_secs_f64();
++        let r = self.commit(prepared, op, o);
++        if std::env::var_os("SM_W62").is_some() {
++            eprintln!("W62OP {} prepare {:.3} commit {:.3}", op, t1, t0.elapsed().as_secs_f64() - t1);
++        }
++        r
+     }
+ 
+     /// An owned copy of the current state and position, to run an op on a worker thread while
+diff --git a/crates/sm-mesher/src/mesh_ops.rs b/crates/sm-mesher/src/mesh_ops.rs
+index cd230188..b9762e23 100644
+--- a/crates/sm-mesher/src/mesh_ops.rs
++++ b/crates/sm-mesher/src/mesh_ops.rs
+@@ -425,7 +425,11 @@ impl TypedOp for MeshRun {
+         let input = MeshInput::new(model.topo(), model.model(), &WholeFaces, &targets);
+         // Plan once; the driver enforces the cell budget on this plan and every re-plan
+         // (volumes), or we do for the first plan (faces).
++        let w62 = std::time::Instant::now();
+         let plan = driver.plan(&input, &intent).map_err(failed)?;
++        if std::env::var_os("SM_W62").is_some() {
++            eprintln!("W62 run.plan {:.3}", w62.elapsed().as_secs_f64());
++        }
+         if faces {
+             let cells = estimate_face_cells(&plan, model.topo(), &targets);
+             if cells > cfg.max_cells() as f64 {
+@@ -440,7 +444,11 @@ impl TypedOp for MeshRun {
+         let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
+         // Work on a copy of the allocator; the layer only advances on success.
+         let mut alloc = alloc0.clone();
++        let w62g = std::time::Instant::now();
+         let mut out = driver.mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc).map_err(failed)?;
++        if std::env::var_os("SM_W62").is_some() {
++            eprintln!("W62 run.mesh_from_plan {:.3}", w62g.elapsed().as_secs_f64());
++        }
+         if let Some(c) = &self.conform {
+             let kept = conform_loop(&cfg, model.topo(), &input, &intent, &targets, field.as_deref(), c, out, alloc, &alloc0, ctx.scope())?;
+             (out, alloc) = (kept.mesh, kept.alloc);
+@@ -464,14 +472,19 @@ impl TypedOp for MeshRun {
+         let notes = out.patches.notes();
+         let mut entry = MeshEntry::new(Box::new(out.finished.mesh), targets, Some(out.plan), model.hash_quanta());
+         entry.notes = notes;
+-        match dual {
++        let w62i = std::time::Instant::now();
++        let r = match dual {
+             None => insert_mesh(ctx, entry, &alloc0, alloc, "mesh"),
+             Some(dual) => {
+                 let source = entry.mesh().mesh_id();
+                 insert_scratch(ctx, entry, &alloc0, alloc)?;
+                 dualize_in_place(ctx, &model, source, dual)
+             }
++        };
++        if std::env::var_os("SM_W62").is_some() {
++            eprintln!("W62 run.insert_mesh {:.3}", w62i.elapsed().as_secs_f64());
+         }
++        r
+     }
+ }
+ 
+diff --git a/crates/sm-scheme-api/src/driver.rs b/crates/sm-scheme-api/src/driver.rs
+index f1675519..d4b77092 100644
+--- a/crates/sm-scheme-api/src/driver.rs
++++ b/crates/sm-scheme-api/src/driver.rs
+@@ -178,6 +178,35 @@ enum JobOut {
+     Transformed(Vec<Patch>),
+ }
+ 
++static W62_NS: [std::sync::atomic::AtomicU64; 16] = [const { std::sync::atomic::AtomicU64::new(0) }; 16];
++fn w62_job(plan: &Plan, job: Job, d: std::time::Duration) {
++    use std::sync::atomic::Ordering::Relaxed;
++    let Job::Generate(t) = job else {
++        W62_NS[14].fetch_add(d.as_nanos() as u64, Relaxed);
++        W62_NS[15].fetch_add(1, Relaxed);
++        return;
++    };
++    let copy = matches!(plan.target(t).map(|x| &x.selection), Some(Selection::Copy { .. }));
++    let dim = match t.dim() {
++        SchemeDim::Curve => 0,
++        SchemeDim::Surface => 1,
++        SchemeDim::Volume => 2,
++    };
++    let k = dim * 2 + usize::from(copy);
++    W62_NS[k].fetch_add(d.as_nanos() as u64, Relaxed);
++    W62_NS[8 + k].fetch_add(1, Relaxed);
++}
++fn w62_report() {
++    use std::sync::atomic::Ordering::Relaxed;
++    let names = ["curve-gen", "curve-copy", "surf-gen", "surf-copy", "vol-gen", "vol-copy"];
++    for (k, n) in names.iter().enumerate() {
++        eprintln!("W62 jobs {n} count {} thread_s {:.3}", W62_NS[8 + k].load(Relaxed), W62_NS[k].load(Relaxed) as f64 * 1e-9);
++    }
++    for a in W62_NS.iter() {
++        a.store(0, Relaxed);
++    }
++}
++
+ impl<'r> Driver<'r> {
+     /// A driver with default options and no size override.
+     pub fn new(registry: &'r SchemeRegistry, solver: &'r dyn IntervalSolver, picker: &'r dyn CornerPicker) -> Self {
+@@ -217,13 +246,18 @@ impl<'r> Driver<'r> {
+                 return Err(SchemeError::Cancelled);
+             }
+             let slots: Vec<Mutex<Option<Result<JobOut>>>> = wave.iter().map(|_| Mutex::new(None)).collect();
++            let w62_t = std::time::Instant::now();
+             {
+                 let ps_ref = &ps;
+                 exec.run(wave.len(), &|i| {
++                    let t0 = std::time::Instant::now();
+                     let r = self.run_job(input, plan, ps_ref, size, wave[i]);
++                    w62_job(plan, wave[i], t0.elapsed());
+                     *slots[i].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(r);
+                 });
+             }
++            let w62_run = w62_t.elapsed().as_secs_f64();
++            let w62_m = std::time::Instant::now();
+             // Merge in job order. The first error in job order is the one reported.
+             let mut replaced: Vec<Patch> = Vec::new();
+             for (job, slot) in wave.iter().zip(slots) {
+@@ -257,6 +291,9 @@ impl<'r> Driver<'r> {
+                 }
+                 ps = next;
+             }
++            if std::env::var_os("SM_W62").is_some() {
++                eprintln!("W62 wave jobs {} run_wall {:.3} merge_wall {:.3}", wave.len(), w62_run, w62_m.elapsed().as_secs_f64());
++            }
+         }
+         // Members that a parent writes must equal the image of their root.
+         let tol = self.options.copy_tolerance.unwrap_or(input.topo.tolerance().linear);
+@@ -638,7 +675,12 @@ impl<'r> Driver<'r> {
+             };
+             match step {
+                 Ok((plan, patches)) => {
++                    let w62_c = std::time::Instant::now();
+                     let finished = self.commit(input, &patches, builder, alloc)?;
++                    if std::env::var_os("SM_W62").is_some() {
++                        eprintln!("W62 commit {:.3}", w62_c.elapsed().as_secs_f64());
++                        w62_report();
++                    }
+                     let mut attempts = history;
+                     for a in &plan.attempts {
+                         if !attempts.contains(a) {
