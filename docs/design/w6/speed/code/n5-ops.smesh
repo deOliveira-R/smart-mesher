@@ -1,0 +1,35 @@
+let gs = session.stage("geometry.xml")
+let ms = session.stage("materials.xml")
+let imp = model.import_openmc(geometry: {sha256: gs.sha256}, materials: {sha256: ms.sha256})
+print "counts", count(all vertices), count(all edges), count(all faces), count(all volumes)
+mesh.default_size(function: "thickness", params: {k: 0.25, tol: 0.00035, h_max: 0.65})
+let vert = all edges - all edges
+for e in all edges {
+  let me = model.measure(entity: e)
+  if (me.bbox.hi[2] - me.bbox.lo[2]) > 1.0 {
+    set vert = vert | e
+  }
+}
+print "vertical edges", count(vert)
+mesh.intervals(targets: vert, count: 10)
+let au = mesh.auto(strategy: "default")
+print "auto ok"
+let m = mesh.run(targets: all volumes)
+let mi = mesh.info(mesh: m.mesh[0])
+print "cells", mi.cells
+session.export(path: "o.vtu", mesh: m.mesh[0])
+print "vtu done"
+session.export(path: "o.smsh", mesh: m.mesh[0])
+print "smsh done"
+session.export(path: "o.exo", mesh: m.mesh[0])
+print "exo done"
+session.export(path: "o.msh", mesh: m.mesh[0])
+print "msh done"
+session.export(path: "o.inp", mesh: m.mesh[0])
+print "inp done"
+session.export(path: "foamcase", format: "openfoam", mesh: m.mesh[0])
+print "foam done"
+let sm = mesh.smooth(mesh: m.mesh[0], method: {kind: "laplacian", relax: 1.0})
+print "smooth done"
+let p = mesh.to_poly(mesh: m.mesh[0])
+print "poly done"

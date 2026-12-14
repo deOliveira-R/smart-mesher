@@ -1,0 +1,62 @@
+diff --git a/crates/sm-sizing/src/grade.rs b/crates/sm-sizing/src/grade.rs
+index 8c87a686..24f71787 100644
+--- a/crates/sm-sizing/src/grade.rs
++++ b/crates/sm-sizing/src/grade.rs
+@@ -57,22 +57,28 @@ impl Graded {
+         if node == NONE {
+             return;
+         }
++        let d2 = self.nodes[node as usize].box_d2(x);
++        self.query_d(node, x, best, d2);
++    }
++
++    /// `query` with the squared box distance of `node` already known (the parent computed it to order its children).
++    fn query_d(&self, node: u32, x: [f64; 3], best: &mut f64, d2: f64) {
+         let n = &self.nodes[node as usize];
+-        // Lower bound of everything below: the least size there plus the grade times the
+-        // distance to the subtree's box.
+-        let d2 = n.box_d2(x);
+         if n.h_min + self.grade * d2.sqrt() >= *best {
+             return;
+         }
+         let d = ((n.p[0] - x[0]).powi(2) + (n.p[1] - x[1]).powi(2) + (n.p[2] - x[2]).powi(2)).sqrt();
+         *best = best.min(n.h + self.grade * d);
+-        // Nearer child first for faster pruning (the minimum is order-independent).
+         let (a, b) = (n.left, n.right);
+         let da = self.node_d2(a, x);
+         let db = self.node_d2(b, x);
+-        let (first, second) = if da <= db { (a, b) } else { (b, a) };
+-        self.query(first, x, best);
+-        self.query(second, x, best);
++        let (first, fd, second, sd) = if da <= db { (a, da, b, db) } else { (b, db, a, da) };
++        if first != NONE {
++            self.query_d(first, x, best, fd);
++        }
++        if second != NONE {
++            self.query_d(second, x, best, sd);
++        }
+     }
+ 
+     fn node_d2(&self, node: u32, x: [f64; 3]) -> f64 {
+diff --git a/crates/sm-sizing/src/index.rs b/crates/sm-sizing/src/index.rs
+index c52d0c49..42bd21a5 100644
+--- a/crates/sm-sizing/src/index.rs
++++ b/crates/sm-sizing/src/index.rs
+@@ -173,6 +173,17 @@ fn live(b: &Bounds, q: &Query, best: f64) -> bool {
+     if q.p.iter().zip(b.stab.lo.iter().zip(&b.stab.hi)).any(|(x, (lo, hi))| x < lo || x > hi) {
+         return false;
+     }
++    // Prototype fast reject: `raw >= m` (the largest axis gap), so a node rejected with `m` is rejected with `raw`.
++    if q.grade >= 0.0 {
++        let c = |k: usize| (b.enc.lo[k] - q.p[k]).max(q.p[k] - b.enc.hi[k]).max(0.0);
++        let m = c(0).max(c(1)).max(c(2));
++        if m > 0.0 && m < 1e150 {
++            let dl = m - SAFETY * (q.pscale + b.enc.scale());
++            if dl > b.reach || b.base + q.grade * dl.max(0.0) > best {
++                return false;
++            }
++        }
++    }
+     let raw = b.enc.dist(q.p);
+     // An overflowed distance of a finite query proves nothing (the projection in the feature
+     // uses `hypot` and may stay finite): do not prune by distance then. Non-finite queries keep
