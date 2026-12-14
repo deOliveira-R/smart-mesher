@@ -1,0 +1,10 @@
+mesh.size(targets: all volumes, size: 0.3)
+let vert = all edges - all edges
+for e in all edges {
+  let me = model.measure(entity: e)
+  if (me.bbox.hi[2] - me.bbox.lo[2]) > 1.0 {
+    set vert = vert | e
+  }
+}
+print "vertical edges", count(vert)
+mesh.intervals(targets: vert, count: 10)
