@@ -217,7 +217,14 @@ impl Measures {
             faces.extend(p.faces.iter().copied());
             active.insert(p.group);
         }
-        let volumes: Vec<EntityId> = active.into_iter().flat_map(|g| groups[g].iter().copied()).collect();
+        // Only the volumes that own a face a piece goes into can change: every other face of the
+        // imprint is left as it is, and an edge split inside a neighbouring face moves no
+        // boundary integral of a volume that holds none of the faces being cut.
+        let volumes: Vec<EntityId> = active
+            .into_iter()
+            .flat_map(|g| groups[g].iter().copied())
+            .filter(|&v| view.volume_faces(v).iter().any(|f| faces.contains(f)))
+            .collect();
         Self::of(view, &faces.into_iter().collect::<Vec<_>>(), &volumes)
     }
 
@@ -304,6 +311,42 @@ mod tests {
         let stale = Measures { areas: BTreeMap::new(), volumes: vec![(b.volume, 5.0)] };
         let e = stale.check_volumes(&t).unwrap_err();
         assert!(matches!(e, BooleanError::ImprintIncomplete { entity, .. } if entity == b.volume), "{e}");
+    }
+
+    fn piece_into(face: EntityId, group: usize) -> pieces::Piece {
+        use sm_geom_api::{CurveDef, Interval, Line};
+        let line = Line::new(sm_core::Point3::new(0.0, 0.0, 0.0), sm_core::Vector3::new(1.0, 0.0, 0.0)).unwrap();
+        pieces::Piece {
+            src: pieces::CurveSrc::New(CurveDef::Line(line)),
+            key: 0,
+            range: Interval::new(0.0, 1.0),
+            closed: false,
+            faces: smallvec::smallvec![face],
+            on_boundary: smallvec::SmallVec::new(),
+            group,
+            source_edge: None,
+            pair: 0,
+        }
+    }
+
+    #[test]
+    fn only_volumes_owning_a_cut_face_are_measured() {
+        let mut t = CellComplex::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = fixtures::brick(&mut t, sm_core::Point3::new(0.0, 0.0, 0.0), [1.0, 2.0, 3.0]).unwrap();
+        let b = fixtures::brick(&mut t, sm_core::Point3::new(5.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        t.end_op().unwrap();
+        // One group holding both volumes, a piece into a face of the first only.
+        let ps = [piece_into(a.faces[0], 0)];
+        let m = Measures::take(&t, &ps, &[vec![a.volume, b.volume]]).unwrap();
+        assert_eq!(m.volumes.iter().map(|v| v.0).collect::<Vec<_>>(), vec![a.volume]);
+        assert!(m.areas.contains_key(&a.faces[0]));
+        // No piece, no group is active: nothing is measured.
+        let none = Measures::take(&t, &[], &[vec![a.volume, b.volume]]).unwrap();
+        assert!(none.volumes.is_empty());
+        // The check on the touched volume still fires on a changed volume.
+        let stale = Measures { areas: BTreeMap::new(), volumes: vec![(a.volume, m.volumes[0].1 * 2.0)] };
+        assert!(stale.check_volumes(&t).is_err());
     }
 
     #[test]
