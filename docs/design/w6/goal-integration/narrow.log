@@ -1,0 +1,13 @@
+NARROW frac 0.05: silent 0/2000 unconverged 0 worst err 3.57e-5
+NARROW frac 0.03: silent 0/2000 unconverged 0 worst err 3.56e-5
+NARROW frac 0.02: silent 0/2000 unconverged 0 worst err 3.54e-5
+NARROW frac 0.01: silent 0/2000 unconverged 0 worst err 3.54e-5
+NARROW frac 0.005: silent 382/2000 unconverged 0 worst err 6.74e1
+NARROW frac 0.002: silent 1122/2000 unconverged 0 worst err 8.32e1
+NARROW frac 0.001: silent 1529/2000 unconverged 0 worst err 7.07e1
+PLATEAU w 0.03: silent 0/500 worst err 2.09e-5
+PLATEAU w 0.01: silent 93/500 worst err 9.00e-1
+PLATEAU w 0.005: silent 231/500 worst err 4.50e-1
+PLATEAU w 0.002: silent 393/500 worst err 1.80e-1
+PLATEAU w 0.001: silent 458/500 worst err 9.00e-2
+PLATEAU w 0.0003: silent 493/500 worst err 2.70e-2
