@@ -334,8 +334,22 @@ fn judge_merge(
     if report.pairs.iter().all(|p| matches!(p.status, MergeStatus::Mergeable | MergeStatus::Skipped)) {
         return Ok(());
     }
-    let fresh = sm_boolean::merge_check(topo, scope, &[], &MergeOptions::default());
+    // `check_merge` refuses at the first refused pair in report order, so the analysis stops there
+    // (the same prefix of the same report; a report with no refused pair is complete).
+    let fresh = sm_boolean::merge_check_until(topo, scope, &[], &MergeOptions::default(), &|p| refuses(topo, p));
     check_merge(topo, owners, &fresh, what, flat_helps, notes)
+}
+
+/// Does `check_merge` refuse on this pair? `sm-boolean` judges the overlap of two faces on their
+/// outer loops only, so a face with an inner loop (a pin's moderator face around the pin disc) is
+/// reported `Overlapping` with the disc that fills its hole: such a pair is not refused.
+fn refuses(topo: &dyn TopologyView, p: &sm_boolean::MergePair) -> bool {
+    use sm_boolean::{MergeKind, MergeStatus};
+    let holed = |f: EntityId| topo.loops(f).count() > 1;
+    if p.status == MergeStatus::Overlapping && p.kind == MergeKind::Face && (holed(p.a) || holed(p.b)) {
+        return false;
+    }
+    matches!(p.status, MergeStatus::Conflict | MergeStatus::Overlapping)
 }
 
 /// Judge the report of one merge analysis. After the imprints every candidate pair
@@ -366,12 +380,9 @@ fn check_merge(
     };
     // One note per rank, naming the first pair and the count: a near pair is a gap, not a defect.
     let mut near: Vec<(MergeKind, String, String, f64)> = Vec::new();
-    // `sm-boolean` judges the overlap of two faces on their outer loops only, so a face with an
-    // inner loop (a pin's moderator face around the pin disc) is reported `Overlapping` with the
-    // disc that fills its hole. Such a pair cannot be judged from the report: it is not refused.
-    let holed = |f: EntityId| topo.loops(f).count() > 1;
+    // A holed overlapping face pair cannot be judged from the report: it is not refused (`refuses`).
     for p in &report.pairs {
-        if p.status == MergeStatus::Overlapping && p.kind == MergeKind::Face && (holed(p.a) || holed(p.b)) {
+        if p.status == MergeStatus::Overlapping && p.kind == MergeKind::Face && !refuses(topo, p) {
             continue;
         }
         match p.status {

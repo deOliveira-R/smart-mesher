@@ -387,7 +387,7 @@ fn planar_outline<V: TopologyView + ?Sized>(
     ex: sm_core::Vector3,
     ey: sm_core::Vector3,
 ) -> Vec<poly2::P2> {
-    let mut poly = Vec::new();
+    let mut poly = Vec::with_capacity(8 * view.face_edges(f).len());
     for l in view.loops(f).filter(|l| l.ring == 0) {
         for en in l.entries {
             if geo::is_degenerate(view, en.cell) {
@@ -423,12 +423,14 @@ fn face_pairs<V: TopologyView + ?Sized>(
     rep_e: &dyn Fn(EntityId) -> EntityId,
     skip: &BTreeSet<EntityId>,
     o: &MergeOptions,
+    stop: Option<&dyn Fn(&MergePair) -> bool>,
 ) -> Vec<FacePairInfo> {
     let pad = view.tolerance().linear_max;
     let boxes: Vec<(EntityId, sm_core::Aabb)> = faces.iter().map(|&f| (f, geo::face_aabb(view, f, pad))).collect();
     let mut order: Vec<usize> = (0..boxes.len()).collect();
     order.sort_by(|&i, &j| boxes[i].1.lo.x.total_cmp(&boxes[j].1.lo.x).then(boxes[i].0.cmp(&boxes[j].0)));
-    let mut out = Vec::new();
+    // Candidates, each unordered pair once, ascending `(a, b)`: the order of the report.
+    let mut cands: Vec<(EntityId, EntityId)> = Vec::new();
     for (oi, &i) in order.iter().enumerate() {
         for &j in &order[oi + 1..] {
             if boxes[j].1.lo.x > boxes[i].1.hi.x {
@@ -437,13 +439,20 @@ fn face_pairs<V: TopologyView + ?Sized>(
             if !geo::aabb_overlap(&boxes[i].1, &boxes[j].1) {
                 continue;
             }
-            let (a, b) = if boxes[i].0 < boxes[j].0 { (boxes[i].0, boxes[j].0) } else { (boxes[j].0, boxes[i].0) };
-            if let Some(info) = classify_face_pair(view, a, b, rep_e, skip, o) {
-                out.push(info);
+            cands.push(if boxes[i].0 < boxes[j].0 { (boxes[i].0, boxes[j].0) } else { (boxes[j].0, boxes[i].0) });
+        }
+    }
+    cands.sort_unstable();
+    let mut out = Vec::new();
+    for (a, b) in cands {
+        if let Some(info) = classify_face_pair(view, a, b, rep_e, skip, o) {
+            let last = stop.is_some_and(|f| f(&info.pair));
+            out.push(info);
+            if last {
+                break;
             }
         }
     }
-    out.sort_by_key(|p| (p.pair.a, p.pair.b));
     out
 }
 
@@ -495,8 +504,14 @@ fn classify_face_pair<V: TopologyView + ?Sized>(
         return None;
     }
     let rel = if c > 0.0 { Sense::Forward } else { Sense::Reversed };
-    let ea: BTreeSet<EntityId> = view.face_edges(a).iter().map(|&e| rep_e(e)).collect();
-    let eb: BTreeSet<EntityId> = view.face_edges(b).iter().map(|&e| rep_e(e)).collect();
+    // Sorted, distinct representatives: set equality without a node per edge.
+    let rep_set = |f: EntityId| -> Vec<EntityId> {
+        let mut v: Vec<EntityId> = view.face_edges(f).iter().map(|&e| rep_e(e)).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    };
+    let (ea, eb) = (rep_set(a), rep_set(b));
     let nloops = |f: EntityId| view.loops(f).count();
     let same_edges = ea == eb && nloops(a) == nloops(b);
     let mut pair = MergePair {
@@ -579,7 +594,24 @@ fn overlap_of<V: TopologyView + ?Sized>(view: &V, a: EntityId, b: EntityId, o: &
 /// a [`merge`] would follow once `tol` is raised far enough. An invalid `tol` is returned in
 /// [`MergeReport::error`].
 pub fn merge_check(view: &dyn TopologyView, scope: &[EntityId], skip_faces: &[EntityId], o: &MergeOptions) -> MergeReport {
-    match analyze(view, scope, skip_faces, o) {
+    match analyze(view, scope, skip_faces, o, None) {
+        Ok(r) => r,
+        Err(e) => MergeReport { error: Some(e.to_string()), ..MergeReport::default() },
+    }
+}
+
+/// [`merge_check`] that stops at the first pair `stop` accepts: the result is the prefix of
+/// [`merge_check`]'s pairs up to and including that pair (all of them if none is accepted). The
+/// face pairs after it are never classified, which is the cost of the analysis on a model with
+/// many refused pairs. The prefix is identical to the full report's, pair for pair.
+pub fn merge_check_until(
+    view: &dyn TopologyView,
+    scope: &[EntityId],
+    skip_faces: &[EntityId],
+    o: &MergeOptions,
+    stop: &dyn Fn(&MergePair) -> bool,
+) -> MergeReport {
+    match analyze(view, scope, skip_faces, o, Some(stop)) {
         Ok(r) => r,
         Err(e) => MergeReport { error: Some(e.to_string()), ..MergeReport::default() },
     }
@@ -590,6 +622,7 @@ fn analyze<V: TopologyView + ?Sized>(
     scope: &[EntityId],
     skip_faces: &[EntityId],
     o: &MergeOptions,
+    stop: Option<&dyn Fn(&MergePair) -> bool>,
 ) -> Result<MergeReport, BooleanError> {
     check_tol(view, o)?;
     let sc = resolve_scope(view, scope)?;
@@ -599,13 +632,30 @@ fn analyze<V: TopologyView + ?Sized>(
     let vp = if o.kinds.vertex { vertex_pairs(view, &sc.vertices, o) } else { Vec::new() };
     let rep_v = representatives(vp.iter().filter(|p| matches!(p.status, MergeStatus::Mergeable | MergeStatus::Near)));
     let rv = |v: EntityId| *rep_v.get(&v).unwrap_or(&v);
-    report.pairs.extend(vp.iter().cloned());
+    // The report so far, cut after the first pair `stop` accepts.
+    let cut = |pairs: &mut Vec<MergePair>, new: Vec<MergePair>| -> bool {
+        match stop.and_then(|f| new.iter().position(|p| f(p))) {
+            Some(k) => {
+                pairs.extend(new.into_iter().take(k + 1));
+                true
+            }
+            None => {
+                pairs.extend(new);
+                false
+            }
+        }
+    };
+    if cut(&mut report.pairs, vp.clone()) {
+        return Ok(report);
+    }
     let ep = if o.kinds.edge { edge_pairs(view, &sc.edges, &rv, o) } else { Vec::new() };
     let rep_e = representatives(ep.iter().map(|p| &p.pair));
     let re = |e: EntityId| *rep_e.get(&e).unwrap_or(&e);
-    report.pairs.extend(ep.iter().map(|p| p.pair.clone()));
+    if cut(&mut report.pairs, ep.iter().map(|p| p.pair.clone()).collect()) {
+        return Ok(report);
+    }
     if o.kinds.face {
-        report.pairs.extend(face_pairs(view, &sc.faces, &re, &skip, o).into_iter().map(|p| p.pair));
+        report.pairs.extend(face_pairs(view, &sc.faces, &re, &skip, o, stop).into_iter().map(|p| p.pair));
     }
     Ok(report)
 }
@@ -683,7 +733,7 @@ pub fn merge<E: TopologyEdit + ?Sized>(
     if o.kinds.face {
         let faces: Vec<EntityId> = sc.faces.iter().copied().filter(|&f| alive(topo, f)).collect();
         let ident = |c: EntityId| c;
-        let fp = face_pairs(&*topo, &faces, &ident, &skip, o);
+        let fp = face_pairs(&*topo, &faces, &ident, &skip, o, None);
         report.pairs.extend(fp.iter().map(|p| p.pair.clone()));
         for p in fp.iter().filter(|p| p.pair.status == MergeStatus::Mergeable) {
             if !alive(topo, p.pair.a) || !alive(topo, p.pair.b) {
