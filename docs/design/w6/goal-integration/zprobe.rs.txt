@@ -1,0 +1,111 @@
+use sm_core::Point3;
+use sm_scheme_api::SizeField;
+use sm_scheme_api::geom;
+use sm_scheme_api::stubs::brick_setup;
+
+struct F<G: Fn(f64) -> f64 + Send + Sync>(G);
+impl<G: Fn(f64) -> f64 + Send + Sync> SizeField for F<G> {
+    fn size(&self, p: Point3) -> f64 {
+        (self.0)(p.x)
+    }
+}
+
+fn old(h: &dyn Fn(f64) -> f64, l: f64, rel: f64) -> (f64, u32) {
+    const X: [f64; 5] = [0.0, -0.538_469_310_105_683_1, 0.538_469_310_105_683_1, -0.906_179_845_938_664, 0.906_179_845_938_664];
+    const W: [f64; 5] = [0.568_888_888_888_888_9, 0.478_628_670_499_366_5, 0.478_628_670_499_366_5, 0.236_926_885_056_189_1, 0.236_926_885_056_189_1];
+    let est = |p: u32| {
+        let w = l / p as f64;
+        let mut s = 0.0;
+        for k in 0..p {
+            let m = (k as f64 + 0.5) * w;
+            for (x, wt) in X.iter().zip(W) {
+                s += wt / h(m + 0.5 * w * x);
+            }
+        }
+        s * 0.5 * w
+    };
+    let mut p = 4;
+    let mut prev = est(p);
+    while p < (1 << 14) {
+        p *= 2;
+        let n = est(p);
+        if (n - prev).abs() <= rel * n.abs() {
+            return (n, p);
+        }
+        prev = n;
+    }
+    (prev, p)
+}
+
+#[test]
+fn probe_short_feature_on_long_edge() {
+    let l = 100.0;
+    let (topo, ids, _) = brick_setup([l, 1.0, 1.0]);
+    for &c in &[41.23f64, 12.5, 50.0, 3.7, 87.1] {
+        for &a in &[0.01f64, 0.1] {
+            let h = move |x: f64| (a + (x - c).abs()).min(1.0);
+            let rr = 1.0 - a;
+            let lo = (c - rr).max(0.0);
+            let hi = (c + rr).min(l);
+            let exact = ((a + (c - lo)) / a).ln() + ((a + (hi - c)) / a).ln() + (l - (hi - lo));
+            let g = geom::edge_size_goal_within(&topo, ids.edges[0], &F(h), geom::GOAL_TOLERANCE).unwrap();
+            let (o, p) = old(&h, l, 1e-10);
+            eprintln!(
+                "c {c} a {a}: exact {exact:.6} new {:.6} err {:.2e} (rep {:.1e}, ev {}) old {:.6} err {:.2e} panels {p}",
+                g.goal,
+                (g.goal - exact).abs(),
+                g.error,
+                g.evaluations,
+                o,
+                (o - exact).abs()
+            );
+        }
+    }
+}
+
+#[test]
+fn probe_random_kinks() {
+    let (topo, ids, _) = brick_setup([1.0, 1.0, 1.0]);
+    let mut s: u64 = 12345;
+    let mut rnd = || {
+        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let (mut worst, mut maxev, mut bad) = (0.0f64, 0, 0);
+    for _ in 0..2000 {
+        let c = rnd();
+        let a = 10f64.powf(-4.0 * rnd() - 0.5);
+        let b = 10f64.powf(2.0 * rnd() - 1.0);
+        let want = (((a + b * c) / a).ln() + ((a + b * (1.0 - c)) / a).ln()) / b;
+        let g = geom::edge_size_goal_within(&topo, ids.edges[0], &F(move |x| a + b * (x - c).abs()), geom::GOAL_TOLERANCE).unwrap();
+        let e = (g.goal - want).abs();
+        if e > geom::GOAL_TOLERANCE {
+            bad += 1;
+            eprintln!("BAD c {c} a {a} b {b} err {e} rep {}", g.error);
+        }
+        worst = worst.max(e);
+        maxev = maxev.max(g.evaluations);
+        assert!(g.is_converged());
+    }
+    eprintln!("random kinks: bad {bad}, worst abs {worst:e}, maxev {maxev}");
+}
+
+#[test]
+fn probe_narrow_plateaus() {
+    let (topo, ids, _) = brick_setup([1.0, 1.0, 1.0]);
+    for &(c, w) in &[(0.3f64, 1e-3f64), (0.61, 2e-3), (0.123, 5e-3), (0.5, 1e-2), (0.05, 3e-2)] {
+        let h = move |x: f64| if x >= c && x <= c + w { 0.01 } else { 0.1 };
+        let want = 10.0 * (1.0 - w) + 100.0 * w;
+        let g = geom::edge_size_goal_within(&topo, ids.edges[0], &F(h), geom::GOAL_TOLERANCE).unwrap();
+        let (o, p) = old(&h, 1.0, 1e-10);
+        eprintln!(
+            "bump c {c} w {w}: want {want} new {:.6} err {:.2e} conv {} capped {} ev {} | old {o:.6} err {:.2e} p {p}",
+            g.goal,
+            (g.goal - want).abs(),
+            g.is_converged(),
+            g.capped,
+            g.evaluations,
+            (o - want).abs()
+        );
+    }
+}

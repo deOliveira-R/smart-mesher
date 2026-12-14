@@ -103,11 +103,12 @@ impl SizeField for Linear {
 #[test]
 fn size_field_goal_integrates_ds_over_h() {
     let want = 101f64.ln();
-    // Directly on the unit x-edge: integral_0^1 dx / (0.01 + x) = ln 101 (the midpoint rule
+    // Directly on the unit x-edge: integral_0^1 dx / (0.01 + x) = ln 101, to the stated contract
+    // (GOAL_TOLERANCE intervals; it was 1e-9 when the contract was a 1e-10 relative stop; the midpoint rule
     // gave 1 / 0.51 = 1.96).
     let (topo, ids, _) = brick_setup([1.0, 1.0, 1.0]);
     let g = geom::edge_size_goal(&topo, ids.edges[X], &Linear).unwrap();
-    assert!((g - want).abs() < 1e-9, "{g} vs {want}");
+    assert!((g - want).abs() <= geom::GOAL_TOLERANCE, "{g} vs {want}");
     // A constant field gives length / h exactly; a y-edge at x = 0 sees h = 0.01.
     let gy = geom::edge_size_goal(&topo, ids.edges[Y], &Linear).unwrap();
     assert!((gy - 100.0).abs() < 1e-9, "{gy}");
@@ -123,7 +124,8 @@ fn size_field_goal_integrates_ds_over_h() {
     let plan = plan.expect("plan");
     let recs = interval_records(&plan, ids.edges[X]);
     assert!(
-        recs.iter().any(|(o, c)| *o == Origin::Sizing && matches!(c, IntervalConstraint::Goal { goal, .. } if (goal - want).abs() < 1e-9)),
+        recs.iter().any(|(o, c)| *o == Origin::Sizing
+            && matches!(c, IntervalConstraint::Goal { goal, .. } if (goal - want).abs() <= geom::GOAL_TOLERANCE)),
         "{recs:?}"
     );
 }

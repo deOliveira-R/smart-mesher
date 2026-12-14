@@ -1,0 +1,8 @@
+# one check removed at a time from the final estimator; 100000 seeded random kinks h = a + b|x-c| and 30000 capped cones
+# per tolerance (1e-2, 1e-4, 1e-6) (tests/it/goal.rs with N_KINKS = 100000, N_CONES = 30000); "above" = true error above the tolerance
+all checks:           worst error 0.45 of the bound (kinks), 0.42 (cones); 0 cases above
+without uneven split: worst 0.45 / 0.41; 0 above   -> removed (saves 10 evaluations per panel)
+without quarters:     worst 11435 x the bound at 1e-2, 2.4 x at 1e-4; 152 cases above (kinks + cones, 3 tolerances)
+without end mismatch: worst 852 x the bound at 1e-6, 35 x at 1e-4; 7954 cases above
+intermediate designs (2000 kinks at 1e-4, the reviewer's probe): panel against its halves alone: 72 above (3.6%, worst 91 x);
+  + the halves against their halves (two levels): 19 above (worst 8.7 x); + uneven split + end mismatch + global bar, safety 1: 8 of 10000 above at 1e-3 (worst 6.7 x)
