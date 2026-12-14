@@ -113,6 +113,7 @@ golden kind rewrites it). The intake test (`milestone_w5_intake`, corpus present
 |---|---|---|---|---|
 | `crates/sm-mcp/tests/golden/tools.standard.txt` | no `mesh__budget` line | `mesh__budget` between `mesh__auto_strategies` and `mesh__decompose_plan` | MESHER | new op `mesh.budget` (F9 item 2: a cell budget a script can set) |
 | census `golden-reviewed\|crates/sm-mcp/tests/golden/tools.standard.txt\|any` | `a5ec8eae…14b5` | `c1ee3e41…4ebc` | MESHER | sha256 guard of the golden file above |
+| `crates/sm-py/python/smartmesh/ops.pyi` (generated stubs; `py.sh` drift check) | no `budget` | `MeshOps.budget(max_cells)` | MESHER | new op `mesh.budget` (regenerated with `tools/gen_stubs.py`) |
 | `crates/sm-mesher/tests/it/strategies.rs:148` (in-crate, moved by the task) | `[default, hex_only, tet]` | `[default, hex_only, prism, tet]` | MESHER | `prism` is registered when `sweep` and `trimesh` exist |
 
 Nothing else moved:
@@ -121,7 +122,16 @@ Nothing else moved:
 - No global row prints a cell estimate, so the estimate change moved none either.
 - macOS `expected.txt` rows did not move, so no Linux row needs a bless.
 
-## 4. Open items
+## 4. Local gate
+
+- `cargo fmt --all -- --check`: 0.
+- `tools/ci.sh` (PyYAML via a `--system-site-packages` venv): rc 0, no `FAILED` line.
+- `SM_CI_DEFAULT_FEATURES=1` step (`cargo test --workspace --exclude sm-py`): rc 0.
+- `crates/sm-py/ci/py.sh`: rc 1 at first (the stub drift: `ops.pyi` lacked `mesh.budget`); rc 0 after the stubs were regenerated.
+- `tools/census/census.sh --no-linux --compare docs/design/w6/census-base.txt`: 0 differing of 300 keys.
+- `tools/ci/onethread.sh --check`: rc 0, 51 packages, 223 filters, 780 of 4800 runnable tests.
+
+## 5. Open items
 
 1. **Time caps for the exit test** (F9 item 1): set them from a quiet-machine run. Loaded figures: 171 user CPU s and 69 s wall for one 17x17 run, 5.8 GB.
 2. **Budget semantics**, for a ruling. The new estimate is low on the hex routes (0.60 to 0.85 of actual), so `max_cells` can admit about 1.7x the cap. It is high on wedges (1.54 to 1.56) and about 6x low on tets (pre-existing). Options: a safety factor, or the x6 on tets (that would move the `m4_tet_thick` refusal text).
