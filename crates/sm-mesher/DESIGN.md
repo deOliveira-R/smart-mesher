@@ -364,7 +364,7 @@ candidate log and the strategy's replans are not in it), so `mesh.plan` and `mes
 stored mesh are as before; the tests compare state hash and plan with reuse on and off, including a
 generation-time fallback. A hit changes no byte of the state. Off with
 `MesherConfig::with_plan_reuse(false)` or the environment variable `SM_MESHER_REUSE=0`.
-Limits: a custom strategy that does not use `DefaultStrategy` keeps nothing; a plan row that
+Limits: a custom strategy that does not use `DefaultStrategy` keeps nothing, nor does a plan with a tetmesh volume (its faces are claimed `tridelaunay` in the run, differently in the scratch plan); a plan row that
 the run's planner would score differently from the strategy's (a tie broken by list order on an
 imposed face) is the one case the equality tests cannot rule out in general.
 

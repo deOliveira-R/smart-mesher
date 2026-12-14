@@ -493,8 +493,10 @@ impl DefaultStrategy {
         }
         out.sort_by_key(|a| a.target);
         // The scratch mesh was made for exactly the rows `out` stores (a fixed replan budget is a
-        // negative control: its runs are not the ones `mesh.run` makes).
-        if self.fixed_budget.is_none() {
+        // negative control: its runs are not the ones `mesh.run` makes). A tetmesh volume keeps
+        // nothing: its boundary faces are `tridelaunay` in the run's plan and the scratch plan's
+        // rows for them differ (sm-server `b4_tetrahedron_falls_to_tetmesh_with_a_warning`).
+        if self.fixed_budget.is_none() && out.iter().all(|a| a.scheme != "tetmesh") {
             let mut meshed = meshed;
             as_run_plan(&mut meshed.plan, &out);
             input.keep_scratch(Scratch { meshed, alloc: alloc_after });
