@@ -131,7 +131,7 @@ fn ellipse_box(c: &dyn ParametricCurve, f: &Frame, a: f64, b: f64, r: Interval) 
 /// range (with [`ARC_SLACK`]). NURBS: the control-point box (convex hull property, positive
 /// weights). The box is not padded; [`boxes_may_touch`] pads by the tolerance plus a rounding margin.
 pub(crate) fn curve_box(d: &CurveDef, r: Interval) -> Option<CurveBox> {
-    if !(r.is_bounded() && r.hi >= r.lo) {
+    if !r.is_bounded() || r.hi < r.lo {
         return None;
     }
     let c = d.as_curve();
@@ -144,7 +144,7 @@ pub(crate) fn curve_box(d: &CurveDef, r: Interval) -> Option<CurveBox> {
         CurveDef::Circle(ci) => ellipse_box(c, &ci.frame, ci.radius, ci.radius, r),
         CurveDef::Ellipse(e) => ellipse_box(c, &e.frame, e.a, e.b, r),
         CurveDef::Nurbs(n) => {
-            if n.weights.as_ref().is_some_and(|w| w.iter().any(|w| !(*w > 0.0))) {
+            if n.weights.as_ref().is_some_and(|w| w.iter().any(|w| w.is_nan() || *w <= 0.0)) {
                 return None;
             }
             let mut it = n.control.iter();

@@ -634,7 +634,7 @@ fn analyze<V: TopologyView + ?Sized>(
     let rv = |v: EntityId| *rep_v.get(&v).unwrap_or(&v);
     // The report so far, cut after the first pair `stop` accepts.
     let cut = |pairs: &mut Vec<MergePair>, new: Vec<MergePair>| -> bool {
-        match stop.and_then(|f| new.iter().position(|p| f(p))) {
+        match stop.and_then(|f| new.iter().position(f)) {
             Some(k) => {
                 pairs.extend(new.into_iter().take(k + 1));
                 true

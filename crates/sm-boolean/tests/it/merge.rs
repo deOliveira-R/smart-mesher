@@ -149,7 +149,7 @@ fn merge_check_until_is_a_prefix_of_the_full_report() {
         }];
     for stop in rule {
         let cut = sm_boolean::merge_check_until(&t, &[], &[], &o, stop);
-        let k = full.pairs.iter().position(|p| stop(p)).expect("some pair is accepted");
+        let k = full.pairs.iter().position(stop).expect("some pair is accepted");
         assert_eq!(cut.pairs, full.pairs[..=k].to_vec());
     }
 }
