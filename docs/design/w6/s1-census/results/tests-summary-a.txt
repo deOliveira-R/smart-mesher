@@ -1,0 +1,326 @@
+     Running unittests src/lib.rs (target/debug/deps/sm_boolean-bf1fce93c24d290a)
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/it/main.rs (target/debug/deps/it-753853a53793f056)
+test result: ok. 218 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.21s
+     Running unittests src/lib.rs (target/debug/deps/sm_cadio-859d1a42b5fe3b1e)
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+     Running tests/it/main.rs (target/debug/deps/it-9b671e548195ad88)
+test result: ok. 127 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.74s
+     Running tests/memory.rs (target/debug/deps/memory-d0a472e26ceb6fbc)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+     Running unittests src/lib.rs (target/debug/deps/sm_cli-40458e4f31055549)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/main.rs (target/debug/deps/smesh-6fa1715dda2c91ba)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-a2276777cf03dc7b)
+test milestone_w4_pin::decompose_plan_gives_equal_replies_and_hashes_through_cli_and_mcp ... FAILED
+test milestone_w3c_pin::milestone_w3c_pin ... FAILED
+test milestone_w4_pin::milestone_w4_pin ... FAILED
+test milestone_w5_transport::milestone_w5_transport ... FAILED
+test milestone_w3b::milestone_w3b ... FAILED
+test milestone_w4_poly::milestone_w4_poly ... FAILED
+failures:
+failures:
+test result: FAILED. 115 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 199.56s
+     Running tests/milestone_w5_intake.rs (target/debug/deps/milestone_w5_intake-e8c2a1bd1cc44a24)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 124.38s
+     Running unittests src/lib.rs (target/debug/deps/sm_core-6f6c0ac354267ddb)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-978f16ea491e68a1)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/sm_csgbrep-b2d62463eca1ad34)
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/it/main.rs (target/debug/deps/it-6d88c9c2fccb1af9)
+test result: ok. 105 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 78.65s
+     Running unittests src/lib.rs (target/debug/deps/sm_csgio-453a4d4681945d6b)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/smcsg.rs (target/debug/deps/smcsg-c31639b6996d6d05)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-80aedade4f3fd924)
+test result: ok. 94 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 34.87s
+     Running unittests src/lib.rs (target/debug/deps/sm_decomp-05b30d4e3e8fb8d5)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-92bf18551fb5a11f)
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+     Running unittests src/lib.rs (target/debug/deps/sm_diag-f61f4f940cf4b392)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-54b44ec34d96d332)
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.28s
+     Running unittests src/lib.rs (target/debug/deps/sm_engine-155cb948099bc6f1)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+     Running tests/it/main.rs (target/debug/deps/it-b97ec9e36a4c6d88)
+test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+     Running unittests src/lib.rs (target/debug/deps/sm_exodus-05c697756ea96bf9)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-28476d8320cc26a0)
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+     Running unittests src/lib.rs (target/debug/deps/sm_fem-122b19bb5bb24ae2)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-536edf8cd446c68f)
+test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+     Running unittests src/lib.rs (target/debug/deps/sm_fmath-7d810b5a36a3b6bb)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-37f65a9617395d57)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/sm_geom-dc205a337e444521)
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/it/main.rs (target/debug/deps/it-158e040294db6367)
+test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.95s
+     Running unittests src/lib.rs (target/debug/deps/sm_geom_api-e87760dbfa628bea)
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-b7ea2060bf8a5286)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+     Running unittests src/lib.rs (target/debug/deps/sm_lang-1b591dd0c9033327)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-277f973f981258b3)
+test result: ok. 199 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.23s
+     Running tests/polish0.rs (target/debug/deps/polish0-669486295a254f98)
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+     Running unittests src/lib.rs (target/debug/deps/sm_layer_api-4454670962bfec9e)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-d663c10c0a3d506e)
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+     Running unittests src/lib.rs (target/debug/deps/sm_math-da2ebfb329ec236b)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-d65e4de1e0de6801)
+test result: ok. 76 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 2.02s
+     Running tests/sos_noalloc.rs (target/debug/deps/sos_noalloc-dbafe1ebddd39a1a)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.88s
+     Running unittests src/lib.rs (target/debug/deps/sm_mcp-30227fb18589d183)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-9a16d9eb41c003e2)
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+     Running unittests src/lib.rs (target/debug/deps/sm_mesh-db4a49c5325906c7)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/contract_alloc.rs (target/debug/deps/contract_alloc-feaf61f2d36c779f)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-c8f9b60321541eea)
+test result: ok. 135 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+     Running unittests src/lib.rs (target/debug/deps/sm_mesh_api-857c0d261e08b372)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/alloc.rs (target/debug/deps/alloc-b5446b46bb4dab75)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-bbaf1d9d016d8211)
+test result: ok. 99 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/sm_mesher-b66ca39e9dd6e299)
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/it/main.rs (target/debug/deps/it-b9154edb485d3899)
+test result: ok. 135 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 27.14s
+     Running unittests src/lib.rs (target/debug/deps/sm_meshio-462e5faa85cbcd44)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/it/main.rs (target/debug/deps/it-b454fdc39ec33ae7)
+test result: ok. 201 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.85s
+     Running tests/select_alloc.rs (target/debug/deps/select_alloc-cda23329e50cc43e)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/sm_model-6e087569f6ad315d)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-4d4d09612bd9197f)
+test result: ok. 143 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.31s
+     Running unittests src/lib.rs (target/debug/deps/sm_model_api-c92db6fe34540ef0)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/it/main.rs (target/debug/deps/it-2da33a3f6028bf9b)
+test result: ok. 107 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running unittests src/lib.rs (target/debug/deps/sm_modify-f337ff63232db844)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/it/main.rs (target/debug/deps/it-80a6f7d9a9279877)
+test result: ok. 91 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.98s
+     Running unittests src/lib.rs (target/debug/deps/sm_op_api-69b31f73501f7e30)
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-6d62d6850f8cc6d4)
+test result: ok. 106 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/sm_poly-16114be7d5c5fe3d)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/it/main.rs (target/debug/deps/it-798fc2e437b0e49b)
+test result: ok. 147 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 2.23s
+     Running tests/perf.rs (target/debug/deps/perf-15131dd759aee0ff)
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/sm_protocol-94fae5bf7048a9f1)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-c6dd387fb700314a)
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/_native-486378cb5f607333)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/host.rs (target/debug/deps/host-2f505e3786d41e2c)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+     Running unittests src/lib.rs (target/debug/deps/sm_quality-76e17bf502f8a72b)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-e5e539c6cef41143)
+test result: ok. 109 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
+     Running unittests src/lib.rs (target/debug/deps/sm_rt-df06314bd5d689f9)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/alloc.rs (target/debug/deps/alloc-515a9e120fd326d7)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+     Running tests/analytic_alloc.rs (target/debug/deps/analytic_alloc-6e9ee0b8e0c395ac)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/analytic_bench.rs (target/debug/deps/analytic_bench-1ef006ec41bbb33d)
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/delta_alloc.rs (target/debug/deps/delta_alloc-81f1666d270a4f60)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/it/main.rs (target/debug/deps/it-0d2e453053d98cf3)
+test result: ok. 195 passed; 0 failed; 9 ignored; 0 measured; 0 filtered out; finished in 6.61s
+     Running unittests src/lib.rs (target/debug/deps/sm_rt_api-d9c2c7a0918c5113)
+test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/alloc.rs (target/debug/deps/alloc-d16ac3a6328594d4)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-cb015500f10e308c)
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+     Running unittests src/lib.rs (target/debug/deps/sm_rt_bench-892d980957ef6526)
+test result::tests::banner_decision_over_four_fake_environments ... ok
+test result::tests::bench_env_without_a_docker_block_still_loads ... ok
+test result::tests::hash_ignores_timing_and_env ... ok
+test result::tests::image_identity_round_trips_and_stays_out_of_the_result_hash ... ok
+test result::tests::stat_of_odd_and_even ... ok
+test result::tests::utc_formatting_is_exact ... ok
+test result::tests::virt_detection_parses_tool_output_and_cpuinfo ... ok
+test result::tests::json_round_trip ... ok
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running unittests src/bin/smrt-bench.rs (target/debug/deps/smrt_bench-d4a0b2d34ecb2aee)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-c8360ad538aff85f)
+test result: ok. 78 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 29.44s
+     Running unittests src/lib.rs (target/debug/deps/sm_rt_capi-cee0b89632701e27)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/alloc.rs (target/debug/deps/alloc-2885d7a50d4a3f1d)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/alloc_flight.rs (target/debug/deps/alloc_flight-07734e8f6c53a85e)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-f16f96d4a2923d39)
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.84s
+     Running unittests src/lib.rs (target/debug/deps/sm_scheme_api-63dc62ba28e11a3c)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-1848d63a2d683078)
+test result: ok. 124 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s
+     Running unittests src/lib.rs (target/debug/deps/sm_scheme_curve-251f0d21860602cc)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-addd82ce071283a4)
+test result: ok. 70 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.39s
+     Running unittests src/lib.rs (target/debug/deps/sm_scheme_map-8b1b0eabbb465fce)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-ed7225af301656e6)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/sm_scheme_mapvol-add91544326e46f9)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/it/main.rs (target/debug/deps/it-582c6e49745b7e3e)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.15s
+     Running unittests src/lib.rs (target/debug/deps/sm_scheme_ogrid-6ca415687a43b648)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+     Running tests/it/main.rs (target/debug/deps/it-ecaddb9a17a0e2fc)
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.96s
+     Running unittests src/lib.rs (target/debug/deps/sm_scheme_pave-9ee4a6120b844e0d)
+test result: ok. 47 passed; 0 failed; 7 ignored; 0 measured; 0 filtered out; finished in 7.16s
+     Running tests/it/main.rs (target/debug/deps/it-3668bc86b6207702)
+test result: ok. 32 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 13.40s
+     Running unittests src/lib.rs (target/debug/deps/sm_scheme_submap-c08308bdb2160593)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-7340d66299b1f6f3)
+test result: ok. 22 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.10s
+     Running unittests src/lib.rs (target/debug/deps/sm_scheme_sweep-b5f2069646630832)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-26a3bf1f62f95e54)
+test result: ok. 81 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.65s
+     Running tests/perf.rs (target/debug/deps/perf-cccbb96b460729ba)
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/sm_scheme_tet-ad15440117655ab8)
+test result: ok. 22 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.22s
+     Running tests/int7_table.rs (target/debug/deps/int7_table-f47e134d7696707e)
+test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-211c044d2aa10251)
+test result: ok. 111 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 95.59s
+     Running tests/perf.rs (target/debug/deps/perf-0722dfbee79d78f3)
+test result: ok. 0 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/sm_scheme_tri-5872b9bfc2c17ff2)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-55f3d3cf8e3b63be)
+test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+     Running tests/perf.rs (target/debug/deps/perf-5e7fa3ae1cdd4049)
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/sm_server-65a9885c3ba0fd43)
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+     Running tests/it/main.rs (target/debug/deps/it-04919548356d6f5e)
+test result: ok. 143 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.40s
+     Running unittests src/lib.rs (target/debug/deps/sm_sizing-9e28576063a68fa2)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/iia.rs (target/debug/deps/iia-b6ea48e8a1d3dd91)
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.62s
+     Running tests/it/main.rs (target/debug/deps/it-3f801e0037286546)
+test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.82s
+     Running unittests src/lib.rs (target/debug/deps/sm_smooth-f37a49ef629844e6)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-de2545c5956fec7b)
+test result: ok. 47 passed; 0 failed; 9 ignored; 0 measured; 0 filtered out; finished in 1.02s
+     Running unittests src/lib.rs (target/debug/deps/sm_tess-1625ce2cf7f78030)
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests/it/main.rs (target/debug/deps/it-c8b30e2c06359cec)
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.08s
+     Running unittests src/lib.rs (target/debug/deps/sm_testkit-6d16efa30461cd8b)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+     Running tests/it/main.rs (target/debug/deps/it-6d38856aa7c0d29d)
+test result: ok. 109 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+     Running unittests src/lib.rs (target/debug/deps/sm_topo-4322954cdad0cc37)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-698ffaa5e4b7b0ab)
+test result: ok. 30 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 3.01s
+     Running tests/perf.rs (target/debug/deps/perf-65a19c5cf74a4342)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+     Running unittests src/lib.rs (target/debug/deps/sm_topo_api-e57fa70a1023ba1a)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/it/main.rs (target/debug/deps/it-7542276a04937340)
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+     Running tests/reference_only.rs (target/debug/deps/reference_only-0bd5a45949b8cb2f)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running unittests src/lib.rs (target/debug/deps/sm_view-e3a79dfeb623abf8)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/it/main.rs (target/debug/deps/it-5f532d6dc62dc723)
+test result: ok. 18 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

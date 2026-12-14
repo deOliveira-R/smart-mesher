@@ -1,0 +1,35 @@
+points 122880
+
+change of the field, a (snap) against the base (relative)
+set                                    n   moved        max  mean over moved  mean over all
+rim (|off| <= 1e-5)                24576   12300   6.17e-04         1.61e-04       8.05e-05
+band (1e-5 < |off| <= 6.4e-5)      32768   12426   9.35e-04         2.54e-04       9.65e-05
+near (6.4e-5 < |off| <= 4e-4)      49152       0   0.00e+00         0.00e+00       0.00e+00
+far (|off| > 4e-4)                 16384       0   0.00e+00         0.00e+00       0.00e+00
+all                               122880   24726   9.35e-04
+max absolute change 3.15e-05 cm; mean over moved 6.99e-06 cm (cap is 0.0336 cm)
+
+change of the field, b (exact) against the base (relative)
+set                                    n   moved        max  mean over moved  mean over all
+rim (|off| <= 1e-5)                24576   16185   4.68e-04         1.19e-04       7.84e-05
+band (1e-5 < |off| <= 6.4e-5)      32768   17268   4.68e-04         1.49e-04       7.85e-05
+near (6.4e-5 < |off| <= 4e-4)      49152    6466   4.58e-04         1.41e-04       1.85e-05
+far (|off| > 4e-4)                 16384       0   0.00e+00         0.00e+00       0.00e+00
+all                               122880   39919   4.68e-04
+max absolute change 1.57e-05 cm; mean over moved 4.56e-06 cm (cap is 0.0336 cm)
+
+error against the analytic field cap + grade * distance to the true face (relative)
+set                                base max  base mean      a max     a mean      b max     b mean
+rim (|off| <= 1e-5)                4.68e-04   7.84e-05   1.49e-04   2.48e-05   9.09e-15   6.42e-15
+band (1e-5 < |off| <= 6.4e-5)      4.68e-04   7.85e-05   9.51e-04   1.35e-04   9.91e-15   6.46e-15
+near (6.4e-5 < |off| <= 4e-4)      4.68e-04   8.27e-05   4.68e-04   8.27e-05   4.68e-04   6.42e-05
+far (|off| > 4e-4)                 4.62e-04   1.13e-04   4.62e-04   1.13e-04   4.62e-04   1.13e-04
+all                                4.68e-04   8.48e-05   9.51e-04   8.92e-05   4.68e-04   4.08e-05
+
+value spread along the rim (z = 0, offset 0): min, max, max-min relative
+base  out  min 0.0336000000 max 0.0336157373 spread 4.68e-04
+base  in   min 0.0336000000 max 0.0336000000 spread 0.00e+00
+a     out  min 0.0336000000 max 0.0336000000 spread 0.00e+00
+a     in   min 0.0336000000 max 0.0336000000 spread 0.00e+00
+b     out  min 0.0336000000 max 0.0336000000 spread 2.48e-15
+b     in   min 0.0336000000 max 0.0336000000 spread 2.48e-15
