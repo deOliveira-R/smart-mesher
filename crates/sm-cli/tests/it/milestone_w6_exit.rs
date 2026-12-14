@@ -17,9 +17,10 @@
 //! | W6 | topology and geometry hashes and the state hash equal for 1 thread and the default pool |
 //!
 //! Legs: `openmc-mini-3x3` runs in the gate; `openmc-assembly-17x17` is `#[ignore]`d (about
-//! 3.5e6 wedges, minutes of CPU and several GB per run). Both read the deck from the reference
-//! corpus (`SM_REFCORPUS_DIR`, default `~/.cache/smart-mesh/refcorpus`) and skip with a printed
-//! line when it is absent. Time is printed, not asserted: F9 sets the time cap from a
+//! 3.5e6 wedges, minutes of CPU and several GB per run). The mini reads the in-repo fixture
+//! `crates/sm-csgio/tests/fixtures/openmc/ref_mini3x3` (the corpus deck's geometry, byte for
+//! byte), so it never skips. The assembly reads the reference corpus (`SM_REFCORPUS_DIR`,
+//! default `~/.cache/smart-mesh/refcorpus`) and skips with a printed line when it is absent. Time is printed, not asserted: F9 sets the time cap from a
 //! quiet-machine measurement. Run the assembly with
 //! `SM_REFCORPUS_DIR=... cargo test --release -p sm-cli --all-features --test it milestone_w6_exit -- --ignored --nocapture`.
 
@@ -37,15 +38,30 @@ const HEIGHT: f64 = 20.0;
 
 struct Case {
     deck: &'static str,
+    /// A deck directory in the repository, relative to this crate; `None` reads the corpus.
+    fixture: Option<&'static str>,
     volumes: usize,
     wedges: u64,
     fuel_pins: usize,
     kill: Duration,
 }
 
-const MINI: Case = Case { deck: "openmc-mini-3x3", volumes: 35, wedges: 109_240, fuel_pins: 8, kill: Duration::from_secs(900) };
-const ASSEMBLY: Case =
-    Case { deck: "openmc-assembly-17x17", volumes: 1131, wedges: 3_524_680, fuel_pins: 264, kill: Duration::from_secs(7200) };
+const MINI: Case = Case {
+    deck: "openmc-mini-3x3",
+    fixture: Some("../sm-csgio/tests/fixtures/openmc/ref_mini3x3"),
+    volumes: 35,
+    wedges: 109_240,
+    fuel_pins: 8,
+    kill: Duration::from_secs(900),
+};
+const ASSEMBLY: Case = Case {
+    deck: "openmc-assembly-17x17",
+    fixture: None,
+    volumes: 1131,
+    wedges: 3_524_680,
+    fuel_pins: 264,
+    kill: Duration::from_secs(7200),
+};
 
 const SCRIPT_HEAD: &str = r#"let gs = session.stage("geometry.xml")
 let ms = session.stage("materials.xml")
@@ -270,11 +286,19 @@ fn judge(case: &Case, r: &Run) -> Vec<String> {
 }
 
 fn exit_case(case: &Case) {
-    let Some(corpus) = corpus_dir() else {
-        println!("SKIP milestone_w6_exit {}: reference corpus not found (set SM_REFCORPUS_DIR)", case.deck);
-        return;
+    let deck = if let Some(fixture) = case.fixture {
+        // In the repository, so this leg never skips (CI has no reference corpus).
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(fixture)
+    } else {
+        let Some(corpus) = corpus_dir() else {
+            println!("SKIP milestone_w6_exit {}: reference corpus not found (set SM_REFCORPUS_DIR)", case.deck);
+            return;
+        };
+        corpus.join(case.deck)
     };
-    let deck = corpus.join(case.deck);
+    if case.fixture.is_some() {
+        assert!(deck.join("geometry.xml").is_file(), "{}: fixture {} has no geometry.xml", case.deck, deck.display());
+    }
     if !deck.join("geometry.xml").is_file() {
         println!("SKIP milestone_w6_exit {}: {} has no geometry.xml", case.deck, deck.display());
         return;
