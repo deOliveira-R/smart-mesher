@@ -71,9 +71,26 @@ impl Measure {
 
 /// Measure the triangle `(a, b, c)` of surface points.
 pub(crate) fn measure(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Measure {
+    let (mut m, centroid, in_metric) = shape(g, a, b, c);
+    // In the size metric the target size is 1; otherwise ask the size field.
+    let h = if in_metric { 1.0 } else { g.size(centroid) };
+    m.r_over_h /= h;
+    m
+}
+
+/// Like [`measure`] but without the size field: `r_over_h` holds the circumradius in the
+/// units of the lengths used (the metric's if there is one), and `sin_min`/`cos_min` are
+/// bit-identical to [`measure`]'s. For callers that read only the angles.
+pub(crate) fn measure_angles(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Measure {
+    shape(g, a, b, c).0
+}
+
+/// Shared body: the measure with the raw circumradius, the centroid, and whether the edges
+/// were mapped into the size metric.
+fn shape(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> (Measure, Point3, bool) {
     let centroid = Point3::new((a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0);
     let (mut e0, mut e1, mut e2) = (sub3(c, b), sub3(a, c), sub3(b, a));
-    let h = match g.metric_map(centroid) {
+    let in_metric = match g.metric_map(centroid) {
         Some(m) => {
             let ap = |e: [f64; 3]| {
                 [
@@ -85,9 +102,9 @@ pub(crate) fn measure(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3]) 
             e0 = ap(e0);
             e1 = ap(e1);
             e2 = ap(e2);
-            1.0
+            true
         }
-        None => g.size(centroid),
+        None => false,
     };
     let (l0, l1, l2) = (dot3(e0, e0).sqrt(), dot3(e1, e1).sqrt(), dot3(e2, e2).sqrt());
     let k2 = {
@@ -106,11 +123,12 @@ pub(crate) fn measure(g: &dyn Geometry2, a: [f64; 3], b: [f64; 3], c: [f64; 3]) 
     let denom = x * y;
     let sin_min = if denom > 0.0 { 2.0 * k2 / denom } else { 0.0 };
     let r = if k2 > 0.0 { l0 * l1 * l2 / (4.0 * k2) } else { f64::INFINITY };
-    Measure {
+    let m = Measure {
         sin_min: sin_min.min(1.0),
-        r_over_h: r / h,
+        r_over_h: r,
         cos_min: if denom > 0.0 { ((x * x + y * y - short * short) / (2.0 * denom)).clamp(-1.0, 1.0) } else { 1.0 },
-    }
+    };
+    (m, centroid, in_metric)
 }
 
 /// Circumcenter of the chart triangle in the metric `g = [g11, g12, g22]` (identity if `None`).
@@ -154,6 +172,11 @@ impl Cdt {
         measure(g, self.pts3[v[0] as usize], self.pts3[v[1] as usize], self.pts3[v[2] as usize])
     }
 
+    /// Angles only: no size-field query (`r_over_h` is not divided by the size).
+    pub(super) fn measure_tri_angles(&self, g: &dyn Geometry2, v: [u32; 3]) -> Measure {
+        measure_angles(g, self.pts3[v[0] as usize], self.pts3[v[1] as usize], self.pts3[v[2] as usize])
+    }
+
     /// Badness of a triangle: above 1 it violates the angle or the size criterion.
     fn badness(&self, g: &dyn Geometry2, v: [u32; 3], sin_limit: f64, size_limit: f64) -> f64 {
         let m = self.measure_tri(g, v);
@@ -170,7 +193,7 @@ impl Cdt {
         let mut best: Option<(f64, [u32; 3])> = None;
         for t in self.live().collect::<Vec<_>>() {
             let v = self.tri[t as usize];
-            let a = self.measure_tri(g, v).min_angle().to_degrees();
+            let a = self.measure_tri_angles(g, v).min_angle().to_degrees();
             if best.is_none_or(|(b, _)| a < b) {
                 best = Some((a, v));
             }
@@ -333,5 +356,59 @@ impl Cdt {
         self.vtri.push(NONE);
         self.apply_cavity(v);
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    /// Plane with a size field that counts its queries; optionally anisotropic.
+    struct Counting {
+        calls: Cell<usize>,
+        metric: bool,
+    }
+
+    impl Geometry2 for Counting {
+        fn lift(&self, q: [f64; 2]) -> Point3 {
+            Point3::new(q[0], q[1], 0.0)
+        }
+        fn size(&self, _p: Point3) -> f64 {
+            self.calls.set(self.calls.get() + 1);
+            0.37
+        }
+        fn is_isometric(&self) -> bool {
+            true
+        }
+        fn metric_map(&self, _p: Point3) -> Option<[[f64; 3]; 3]> {
+            self.metric.then_some([[2.0, 0.1, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 1.0]])
+        }
+    }
+
+    /// `measure_angles` equals `measure` bit for bit on the angles, and never asks the size.
+    #[test]
+    fn measure_angles_matches_measure_and_skips_size() {
+        let tris = [
+            ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.3, 0.8, 0.1]),
+            ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]),
+            ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+            ([5.0, 1.0, -2.0], [5.5, 1.2, -2.1], [5.1, 1.9, -1.7]),
+        ];
+        for metric in [false, true] {
+            let g = Counting { calls: Cell::new(0), metric };
+            for (a, b, c) in tris {
+                let full = measure(&g, a, b, c);
+                let before = g.calls.get();
+                let ang = measure_angles(&g, a, b, c);
+                assert_eq!(g.calls.get(), before, "measure_angles queried the size");
+                assert_eq!(full.sin_min.to_bits(), ang.sin_min.to_bits());
+                assert_eq!(full.cos_min.to_bits(), ang.cos_min.to_bits());
+                let h = if metric { 1.0 } else { 0.37 };
+                assert_eq!((ang.r_over_h / h).to_bits(), full.r_over_h.to_bits());
+            }
+            // One size query per `measure` call without a metric, none with one.
+            assert_eq!(g.calls.get(), if metric { 0 } else { tris.len() });
+        }
     }
 }
