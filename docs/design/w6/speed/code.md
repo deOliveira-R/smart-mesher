@@ -13,16 +13,21 @@ share on a named workload. Nominations that were only read are listed as `unmeas
   (all threads, idle waits excluded; shares are of busy samples).
 - The sweep went profile-first, not by reading 234 kLOC: three workloads were sampled whole, the hot functions read,
   then the code was grepped for the same pattern. Section 4 lists the twenty nominations with what became of each.
-- Workloads (decks and scripts in `code/`): **N5 wedge** = the 5 x 5 lattice deck of the HEX survey (`gen_deck.py 5 10`,
+- Logs cited below are in the scratchpad as `/private/tmp/claude-501/s/606246766085/scratchpad/w6s-code-sample-{n5hex,n5wedge,p1sample,tetpoly,ops}.log`
+  (sample files; `p1sample` = N5 wedge with F1), `w6s-code-time-{ab-stock1..3,ab-proto1..3,fl-a1..3,fl-b1..3,gr-1,gr-2,tet-a,tet-b,mini-a,mini-b}.log`
+  (`/usr/bin/time -l` output with instructions retired) and `w6s-code-counters-{size,measure}.log`. (In the text `ab-stock1.err` etc. mean these.)
+- Workloads (the scripts are in `code/`; the decks are generated: `python3 docs/design/w6/exit-assembly/gen_deck.py 5 10 <dir>` for the 5 x 5 deck,
+  taken here from the HEX survey's copy, and the TET survey's `n2z0.05` deck, copied; the z half-height 10 is inferred from `hex.md`): **N5 wedge** = the 5 x 5 lattice deck of the HEX survey (`gen_deck.py 5 10`,
   25 pin cells, 307,620 wedges) with `n5-wedge.smesh` (default size thickness, vertical edges at 10 intervals,
   caps `trimesh`, volumes `sweep`, `mesh.auto`, `mesh.run`, `mesh.info`, `mesh.validate`, `mesh.quality`, CAD volumes);
   **N5 hex** = the same without the caps lines (142,050 hexes); **tet n2z0.05** = the TET survey's 2 x 2 deck at
   z half-height 0.05, `tet-n2z005-poly.smesh` (`mesh.auto(strategy: "tet")`, `mesh.run`, `mesh.to_poly`, 49,753 tets);
   **N5 ops** = N5 hex then six `session.export` calls (vtu, smsh, exo, msh, inp, openfoam) and `mesh.smooth`
   (`n5-ops.smesh`).
-- Prototypes and counters are not applied: `m1-smooth-measure.patch` (the clean F1 change, 3 files, compiles) and
-  `instrumented-all.patch` (counters, env toggles, the two prototypes that did not pay). The tree is clean apart from
-  this document and `code/`.
+- Prototypes and counters are not applied: `m1-smooth-measure.patch` (the clean F1 change, 3 files, compiles, `cargo check`),
+  `instrumented-all.patch` (F1 plus the counters and the `SM_STOCKMEASURE` toggle used for the A/B) and `no-gain-prototypes.patch`
+  (the two prototypes that did not pay, section 1; re-created from the edits after the fact, same code as measured, not rebuilt).
+  The tree is clean apart from this document and `code/`.
 
 ## 1. Ranked findings
 
@@ -30,7 +35,7 @@ Factors are for the named workload at one thread; "proto" = a throwaway binary, 
 
 | # | finding | workload | measured share | change | factor | output | owner / contract |
 |---|---|---|---|---|---|---|---|
-| F1 | `Cdt::optimize`'s smoothing calls `measure()` twice per ring triangle, and `measure()` always evaluates the size field at the centroid, but the smoothing reads only `sin_min`, which does not depend on the size. 820k of the 2.2M size-field calls of the run are thrown away | N5 wedge; tet n2z0.05 (its surface `trimesh`) | N5 wedge: 27.4 % of busy samples (5,432 of 19,800) are `SizeField::size` under `optimize`; tet deck: `Cdt::optimize` 14.8 %, `refine::measure` 18.2 %; 819,920 of about 2.2 M size calls (counter) | `measure_angles()` without the size call in `optimize.rs:89-90`, `front.rs:242`, `refine.rs:173` | **N5 wedge 1.34x** (145.9 G to 109.2 G instructions, 33.9 G to 25.1 G cycles); **tet deck 1.27x** (75.6 G to 59.6 G); mini wedge user 5.52 to 4.06 s; hex route 1.0x (it does not use `trimesh`) | **bit-identical**: topology and geometry hash equal on N5 wedge (`efd08d01997dde37 1ab173975f1f071f`), mini wedge (`910a6bbe643a1b18 a8f367ca428398f3`, the pin of the HEX survey), tet deck (`17e5504633aaefb7 0da9126325602d2a`); proved by reading: `h` feeds only `r_over_h` | `sm-scheme-tri`; no frozen contract; about 2 hours with a test that `measure_angles` equals `measure` bit for bit on angles |
+| F1 | `Cdt::optimize`'s smoothing calls `measure()` twice per ring triangle, and `measure()` always evaluates the size field at the centroid, but the smoothing reads only `sin_min`, which does not depend on the size. 820k of the 2.2M size-field calls of the run are thrown away | N5 wedge; tet n2z0.05 (its surface `trimesh`) | N5 wedge: 27.4 % of busy samples (5,432 of 19,800) are `SizeField::size` under `optimize`; tet deck: `Cdt::optimize` 14.8 %, `refine::measure` 18.2 %; 819,920 of about 2.2 M size calls (counter) | `measure_angles()` without the size call in `optimize.rs:89-90`, `front.rs:242`, `refine.rs:173` | **N5 wedge 1.34x** (145.9 G to 109.2 G instructions, 33.9 G to 25.1 G cycles); **tet deck 1.27x** (75.6 G to 59.6 G); mini wedge 49.3 G to 37.7 G instructions (1.31x; the proto side also carried the `live()` prototype, +1 %); hex route 1.0x (it does not use `trimesh`) | **bit-identical**: topology and geometry hash equal on N5 wedge (`efd08d01997dde37 1ab173975f1f071f`), mini wedge (`910a6bbe643a1b18 a8f367ca428398f3`, the pin of the HEX survey), tet deck (`17e5504633aaefb7 0da9126325602d2a`); proved by reading: `h` feeds only `r_over_h` | `sm-scheme-tri`; no frozen contract; about 2 hours with a test that `measure_angles` equals `measure` bit for bit on angles. **Absolute saving depends on W6-2**: the generation (`mesh_from_plan`, hence the smoothing) runs twice today, once in `mesh.auto`'s dry run (21.9 % of busy samples under `scratch_plan`, main thread, inclusive) and once in `mesh.run` (23.1 %); the sample cannot split the pool-thread work by caller, so the two passes are read as equal. If the in-flight plan reuse also keeps the dry run's generated mesh, one pass is left and the saving is about -12 % of today's instructions on N5 wedge (the ratio on the generation part stays); if it reuses only the plan, the full -25 % stands |
 | F2 | every export hashes its whole output with the crate `sha2` 0.10.9 at 250 MB/s; the hardware path is not taken on aarch64 macOS (also not with `-C target-feature=+sha2`: 266 MB/s). System SHA-256 does 1.6 GB/s | N5 ops (six exports of the 142k-hex mesh, 140 MB) | 527 of 8,885 busy samples = **5.9 % of the script, 38 % of `SessionHost::export`** (1,358 samples); elsewhere 0.5 to 0.9 % | hash through an accelerated implementation (newer `sha2`, its `asm` feature, or a platform call), or hash while writing | microbench `shabench` (same bytes, same digest `d9b2...`): 0.31 s for 79 MB vs 0.05 s with `openssl`: 6x on the hash, about 1.05x on this script; on the Colab Xeon the figure is not measured (no SHA-NI before Ice Lake) | bit-identical (same digest, checked) | `Hash256::of` is in `sm-op-api` (frozen `*-api` crate): the dependency line and the helper are the orchestrator's; `sm-server/src/host.rs:655`; an hour |
 | F3 | `mesh.validate` and `mesh.quality` after the run are serial | N5 wedge after F1 | `validate_with` 472 of 6,104 busy samples = **7.7 %**, `quality_report` 3.6 %; N5 hex before F1: 3.8 % and 1.6 % | parallel loops in `sm-diag` `validate_with` and the `sm-mesh-api` validators (the second is frozen) | **unmeasured**, estimate: 4 cores save two thirds of 7.7 %, 1.06x | bit-identical if the reduction order is fixed | `sm-diag`; `sm-mesh-api` frozen; half a day |
 
@@ -39,7 +44,7 @@ Measured and **not worth doing** (so nobody tries them again):
 | nomination | workload | what was measured |
 |---|---|---|
 | `live()` in the size-field BVH computes a scaled hypot (3 divisions, a square root) for every node: add a cheap reject by the largest axis gap first (`index.rs:172`) | N5 wedge | **no gain**: 113.1 G vs 114.3 G instructions (the test costs more than it saves), same hash; samples show `Local::min_with` self 12.5 % unchanged |
-| `Graded::query` computes `box_d2` three times per visited node (`grade.rs:60`): pass the parent's value down | N5 wedge | 109.2 G to 108.5 G (**0.6 %**), same hash; the compiler already shares it |
+| `Graded::query` computes `box_d2` three times per visited node (`grade.rs:56`): pass the parent's value down | N5 wedge | 109.2 G to 108.5 G (**0.6 %**), same hash; the compiler already shares it |
 | the six exports other than the hash | N5 ops | vtu, smsh, exo, msh, inp, openfoam together 1,358 samples = 15 % of the script, 0.2 s each for 9 to 79 MB: no outlier; `SmshWriter` 331, abaqus 135, gmsh 154 |
 | `mesh.smooth` (laplacian) | N5 ops | 528 samples = 5.9 % of the script on 142k hexes, of which `smooth::quality` 326: proportionate |
 | `MeshBuilder::find_face` | N5 wedge | 1.3 to 2.7 % self; already an open-addressed index (`builder.rs:278`) |
@@ -58,8 +63,8 @@ Measured and **not worth doing** (so nobody tries them again):
 - Counters on N5 wedge: every `PlanarThin::at` call that passes the box test reaches the exact loop (1.88 M calls,
   1.88 M exact, 517 segments each, 9.7e8 segments scanned); 0.9 calls per size query. The HEX survey's F3 (a hint and
   block boxes) and F2 (the sawtooth of the 256-gon, 11,245 evaluations per circle) act on this; **neither touches F1**,
-  because F1 is in the generation jobs (`trimesh`), not in the plan. Plan reuse, the single size field, parallel goals
-  and the cap work of W6-2 leave F1 whole: on the wedge route F1 is the largest single item that is not in flight.
+  because F1 is in the generation jobs (`trimesh`), not in the plan. The size field once, parallel goals and the cap work of
+  W6-2 do not touch F1; plan reuse halves its absolute saving only if it also drops the dry run's generation (see the F1 row).
 - On the tet route the same field is the largest cost (36.1 % of the tet deck) and the TET survey's items (the
   refiner's `size_at` at 11.2 %, `mean_ratio`'s `fm_powf` at 8.6 %, `geom.rs:128`) sit on top of it. `fm_powf(2/3)` can be
   replaced by a cube root squared only by moving pins, so it is a ruling, not a free change.
@@ -102,10 +107,10 @@ Measured here: 1 to 10. Read only (`unmeasured`, ranked last): 11 to 20.
 2. `sm-scheme-tri/src/front.rs:242`: the same in the paving front's `quality()`. In the F1 patch; the pave route is not in any workload here.
 3. `sm-scheme-tri/src/cdt/refine.rs:173`: `min_angle()` evaluates the size field per triangle for a diagnostic. In the F1 patch; unmeasured.
 4. `sm-server/src/host.rs:655`: serial SHA-256 of every export. **F2.**
-5. `sm-sizing/src/thickness.rs:212` `PlanarThin::at`: 517 segments per call. Measured 18 to 33 % self; the HEX survey's F3 owns it.
+5. `sm-sizing/src/thickness.rs:168` `PlanarThin::at`: 517 segments per call. Measured 18 to 33 % self; the HEX survey's F3 owns it.
 6. `sm-sizing/src/index.rs:172` `live`: divisions per node. Measured, **no gain**.
-7. `sm-sizing/src/grade.rs:60` `query`: repeated `box_d2`. Measured, **0.6 %**.
-8. `sm-diag` `validate_with` and `sm-mesh-api/src/validate.rs`: serial. **F3**, share measured, gain not.
+7. `sm-sizing/src/grade.rs:56` `query`: repeated `box_d2`. Measured, **0.6 %**.
+8. `sm-diag/src/validate.rs:278` `validate_with` and `sm-mesh-api/src/validate.rs:175` `validate`: serial. **F3**, share measured, gain not.
 9. `sm-sizing/src/iia.rs:118` `key_f`: `f64 as u128`, 6.9 % self on N5 hex (`__fixunsdfti`); the HEX survey's F5.
 10. `sm-topo-api/src/geometry.rs:476` `classify_point_on_face`: 5.4 % of an N5 hex run; the HEX survey's F4.
 11. `sm-scheme-tet/src/geom.rs:128` `mean_ratio`: `fm_powf(2/3)`, 8.6 % of the tet deck self (834 samples). Pins move if replaced. TET survey.
@@ -113,13 +118,14 @@ Measured here: 1 to 10. Read only (`unmeasured`, ranked last): 11 to 20.
 13. `sm-scheme-api/src/planner.rs:573`, `:632` `rebuild_classes` after each `refresh_copies`: the HEX survey's F8.
 14. `sm-boolean/src/webcut.rs:193, 209, 351, 363`: `old_bodies.iter().find(|(_, vs)| vs.contains(&v))` per vertex (a scan inside a loop). The IMPORT survey found the merge pair search not slow; not on any measured path here.
 15. `sm-op-api/src/engine.rs:71`, `session.rs:110, :373, :446, :506`: `state.clone()` per op and per snapshot; whether the clone is shallow (the layers are shared) was not read to the end. SESSION survey.
-16. `sm-op-api` `timeline.rs` `Check::of_with` (a `BTreeMap<String, Hash256>` rebuilt per commit): 0.9 % on N5 hex (134 samples). SESSION survey.
-17. `sm-smooth/src/smooth.rs` `quality`: 3.7 % of the ops script; proportionate.
-18. `sm-scheme-api/src/target.rs` `NodeKey` in a `HashMap<_, _, RandomState>` (SipHash): 0.4 %; the iteration order would have to be checked against the determinism rule before any change.
-19. `sm-mesh/src/builder.rs:534` `find_face`: 1.3 to 2.7 %, already indexed; not a candidate.
-20. `sm-server` `event_json` per script event: 0.8 %; not a candidate.
+16. `sm-op-api/src/timeline.rs:138` `Check::of_with` (a `BTreeMap<String, Hash256>` rebuilt per commit): 0.9 % on N5 hex (134 samples). SESSION survey.
+17. `sm-smooth/src/smooth.rs:84` `quality`: 3.7 % of the ops script; proportionate.
+18. `sm-scheme-api/src/target.rs:142` `NodeKey` in a `HashMap<_, _, RandomState>` (SipHash): 0.4 %; the iteration order would have to be checked against the determinism rule before any change.
+19. `sm-poly/src/dual.rs:183` `run` (`dualize`): 963 samples = 9.9 % of the tet deck at one thread (`polydata::build` 331, of which `slot_path` `polydata.rs:385` 219; `par_extend` 319; `finish` 141). The baseline puts `to_poly` at 41 s on tet-N2 at one thread, so this share will be larger there. Gain unmeasured; owner `sm-poly`.
+20. `sm-topo-api/src/geometry.rs:299, :301, :308` `sample_face`: a `Vec` for the panel order and a `Vec` of Gauss nodes allocated per edge panel, so `classify_point_on_face` (nomination 10) allocates about 17 vectors per edge per call; folded into nomination 10's 5.4 %, not separated.
+(Also read and dismissed with a measured share: `find_face` `sm-mesh/src/builder.rs:534`, already an open-addressed index, 1.3 to 2.7 %; `event_json` `sm-server/src/server.rs:338`, 0.8 %.)
 
-## 5. What I could not measure
+## 5. What I could not measure, and how thin the reading was
 
 - Wall time on a quiet machine: the laptop never fell below load 80, so every figure that matters is instructions retired
   or a share; the Colab job was not used. Instructions are not time: a change that removes calls to a memory-bound routine
@@ -128,6 +134,13 @@ Measured here: 1 to 10. Read only (`unmeasured`, ranked last): 11 to 20.
   cannot change the schedule, but the ratio at 4 or 8 threads was not run), on the paving route, and against the pin suite.
 - F2 on the Colab Xeon, and any Rust replacement of the hash.
 - F3's gain, and the other unmeasured nominations (11 to 20).
+- The reading sweep is thinner than the brief asks. Pattern classes that were **not** searched: debug checks left in release
+  paths, `format!`/string building in hot paths, per-element allocation in loops other than the one in nomination 20, and
+  whole-model `clone()` (one grep was tried and failed on a shell glob, then not repeated). What was done: three profiles
+  read to the bottom, then code read at the hot spots and grepped for the same pattern (`contains(&` inside loops across
+  `sm-boolean` and `sm-cadio`: only the `webcut.rs` ones are plausible; `par_iter` is present in 40 files, so a serial
+  loop over independent work is found by the profile, not by absence of rayon).
+- The commit trailer names Opus 5.5 as the task instructs; the session's attribution reminder names Sonnet 5.5. I followed the task.
 - The real 17x17: only through the HEX survey. This sweep used the generated 5 x 5 deck and the TET survey's small deck.
 - `sample` at 1 ms undercounts when the machine is loaded (busy samples 19,800 against 17.0 s user in one run, 6,104 against
   8.2 s in another); shares are used inside one run only.
