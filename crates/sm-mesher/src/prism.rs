@@ -50,7 +50,8 @@ const DESCRIPTION: &str = "wedge route: a volume a sweep can fill is swept from 
      source, sweep on the volume, both recorded); a volume that is not sweepable gets the default lists' choice and a \
      mesh.auto_prism_fallback diagnostic with the reason";
 
-/// The `prism` strategy. See the [module docs](self).
+/// The `prism` strategy: sweep over a triangle-meshed source cap, with a per-volume fallback
+/// (see the module source for the steps).
 #[derive(Debug, Clone, Default)]
 pub struct PrismStrategy {
     rest: DefaultStrategy,

@@ -43,8 +43,8 @@ impl IntentLayer {
         &self.intent
     }
 
-    /// The cell budget a script set with `mesh.budget`, if any (the budget in force is
-    /// [`budget_of`](crate::mesh_ops::budget_of)).
+    /// The cell budget a script set with `mesh.budget`, if any (the budget in force is this,
+    /// capped by the server's ceiling, else the server's default).
     pub fn max_cells(&self) -> Option<u64> {
         self.max_cells
     }

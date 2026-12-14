@@ -167,8 +167,17 @@ for `targets` has none, because notes exist only after generation.
 ### mesh.run cell budget
 
 Before generating, `mesh.run` plans once (`Driver::plan`) and estimates the cells as
-`volumes * mean(edge intervals)^3`. Above `MesherConfig::max_cells` (default
-`DEFAULT_MAX_CELLS` = 20 million) it fails with `OpError::Invalid` and changes nothing. This
+`volumes * mean(edge intervals)^3`. Above the budget in force it fails with the coded refusal
+`mesh.over_budget` (legacy kind `invalid-params`) and changes nothing. The budget is
+`MesherConfig::max_cells` (default `DEFAULT_MAX_CELLS` = 20 million) unless a script set another
+with `mesh.budget {max_cells}` (W6-2): that value lives in the `intent` layer (`IntentLayer::max_cells`,
+hashed after the intent only when set, so timelines without it keep their hashes), replays with the
+script, and is capped by the server's ceiling `MesherConfig::max_cells_ceiling` (default
+`DEFAULT_MAX_CELLS_CEILING` = 100 million; a larger request is `mesh.budget_above_ceiling`). The
+refusal message names `mesh.budget` and the ceiling, or says the budget is already at the ceiling.
+`mesh.plan` reports the same budget in its blockers. The estimate is `Driver::estimate_cells`
+(called from `mesh_from_plan` through the driver, and directly in `mesh.plan`); this crate does not
+depend on how it counts. This
 guards against e.g. `size 1e-6` on a 10-unit brick (about 10^21 cells). The estimate is crude
 (anisotropic meshes are estimated by their mean count; exact for a structured brick, but only
 edge counts are seen, so a volume with few long edges, e.g. a cylinder with one seam edge on its
@@ -330,7 +339,49 @@ Automatic scheme choice is a **pluggable strategy that is consulted once and sto
   plan and hash as before. `sm_mesher::census` compares today's plan with the strategy's,
   per volume, for the SERVER-HOST census (it reads the state and writes nothing).
 * Cost: the strategy meshes the targets once in scratch, so `mesh.auto` costs about one
-  `mesh.run`.
+  `mesh.run`; since W6-2 the `mesh.run` that follows reuses that scratch mesh (next section).
+* Strategy `prism` (W6-2, registered when the registry has `sweep` and `trimesh`): the wedge
+  route. See `src/prism.rs`. A volume a sweep can fill gets `sweep` with its source and target
+  faces recorded (the sweep scheme's own choice, read from a cheap probe plan with the sizing
+  off) and `trimesh` on its source cap; a volume it cannot fill gets the default lists' choice and
+  the warning `mesh.auto_prism_fallback`. A failure of a wedge volume itself at generation time
+  (for example the 12 degree gate on its source cap) is the run's error: its choice is hard.
+  `default`, `hex_only` and `tet` are untouched.
+
+### Plan once: `mesh.run` after `mesh.auto` (W6-2)
+
+`DefaultStrategy` (and so `hex_only`, `tet`, `prism`) leaves its finished scratch mesh to
+`mesh.auto`, which hands it to `src/reuse.rs` once the assignments are written. The mesh is kept
+in a slot of the `MesherConfig` (shared by its clones; one mesh, at most `REUSE_MAX_CELLS` cells)
+under a key: the exact content hashes of the `model` layer and of the `intent` layer after the
+assignments (sizing, requests, schemes, the budget), the sorted targets, volume or face run, the
+allocator counters the mesh ids come from, and the budget. `mesh.run` empties the slot at its
+start and uses the mesh only on an equal key, never with `conform` or a `polyhedron` scheme. Any
+op in between that touches the model or the intent, mints mesh ids, or asks for other targets
+changes the key and the run plans and meshes as before. The kept plan is rewritten to the plan the
+run would make from the stored assignments (the chosen rows are intent rows of rank 0, their
+candidate log and the strategy's replans are not in it), so `mesh.plan` and `mesh.info` of the
+stored mesh are as before; the tests compare state hash and plan with reuse on and off, including a
+generation-time fallback. A hit changes no byte of the state. Off with
+`MesherConfig::with_plan_reuse(false)` or the environment variable `SM_MESHER_REUSE=0`.
+Limits: a custom strategy that does not use `DefaultStrategy` keeps nothing; a plan row that
+the run's planner would score differently from the strategy's (a tie broken by list order on an
+imposed face) is the one case the equality tests cannot rule out in general.
+
+### Size field built once
+
+`mesh.default_size` builds the field to validate it, `mesh.auto` and `mesh.run` need it. The
+build is a pure function of the model, the spec and the region, so it is kept in the session's
+derived cache (`mesher.size_field`, key: exact `model` layer hash, spec, region) and shared. The
+region is the target list, except that "every volume of a model whose faces and edges all belong to
+them" is the same key as the whole-model call of `mesh.default_size`. The builder still gets the
+targets as called.
+
+### Timers
+
+`SM_MESHER_TIMERS=1` prints `MESHER-TIMER <op> <phase> <seconds>` lines to stderr (size field,
+plan and generate of `mesh.auto` and `mesh.run`, the `mesh.default_size` validation, cache hits
+and reuse decisions). They read the clock and print; nothing depends on them.
 
 ## Known gaps
 

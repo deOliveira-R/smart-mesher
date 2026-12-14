@@ -119,8 +119,8 @@ impl MesherConfig {
     }
 
     /// Set the largest budget a script may ask for with `mesh.budget` (default
-    /// [`DEFAULT_MAX_CELLS_CEILING`]). The budget in force is never above it, and never below
-    /// [`max_cells`](Self::max_cells): the ceiling is raised to the default budget if lower.
+    /// [`DEFAULT_MAX_CELLS_CEILING`]). The budget in force is never above it. A ceiling below the
+    /// default budget ([`max_cells`](Self::max_cells)) is raised to it.
     #[must_use]
     pub fn with_max_cells_ceiling(mut self, ceiling: u64) -> Self {
         self.max_cells_ceiling = ceiling;
