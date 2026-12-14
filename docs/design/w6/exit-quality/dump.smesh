@@ -1,0 +1,18 @@
+// dump: plan rows of surfaces and volumes, and the geometry of every face and volume (needs `m` from mesh.run)
+let pl = mesh.plan(mesh: m.mesh[0])
+for r in pl.entities {
+  if r.kind != "curve" {
+    print "plan", r.kind, r.target, r.scheme, r.how, r.cells, r.elements, r.reason
+    for a in r.alternatives {
+      print "alt", r.target, a.scheme, a.kind, a.message
+    }
+  }
+}
+for f in all faces {
+  let ms = model.measure(entity: f)
+  print "face", f, ms.area, ms.bbox.lo[0], ms.bbox.hi[0], ms.bbox.lo[1], ms.bbox.hi[1], ms.bbox.lo[2], ms.bbox.hi[2], ms.centroid[0], ms.centroid[1], ms.centroid[2]
+}
+for v in all volumes {
+  let ms = model.measure(entity: v)
+  print "vol", v, ms.volume, ms.bbox.lo[0], ms.bbox.hi[0], ms.bbox.lo[1], ms.bbox.hi[1], ms.centroid[0], ms.centroid[1]
+}

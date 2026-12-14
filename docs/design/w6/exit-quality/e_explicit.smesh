@@ -1,0 +1,3 @@
+// the schemes mesh.auto picks, written by hand (no mesh.auto, so no scratch dry run): ogrid on every bottom cap, sweep on every volume
+mesh.scheme(targets: caps, scheme: "ogrid")
+mesh.scheme(targets: all volumes, scheme: "sweep")

@@ -1,0 +1,2 @@
+let m = mesh.run(targets: all volumes)
+print "cells", mesh.info(mesh: m.mesh[0]).cells

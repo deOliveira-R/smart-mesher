@@ -1,0 +1,17 @@
+// E8: cut every moderator volume (water of the pins, water of the guide tube cell) into four pieces with the two
+// diagonal planes through its pin centre, so each piece has one loop and four corners (map-able); then imprint and merge.
+// Must come before the size file (the size file reads the edges).
+let wv = all volumes - all volumes
+for v in all volumes {
+  let vm = model.measure(entity: v)
+  if abs(vm.volume - 17.5756) < 0.01 or abs(vm.volume - 9.1327) < 0.01 { set wv = wv | v }
+}
+print "moderator volumes", count(wv)
+for v in wv {
+  let c = model.measure(entity: v).centroid
+  let c1 = model.webcut_plane(targets: v, plane: {origin: [c[0], c[1], 0.0], normal: [1.0, -1.0, 0.0]})
+  model.webcut_plane(targets: c1.volumes, plane: {origin: [c[0], c[1], 0.0], normal: [1.0, 1.0, 0.0]})
+}
+model.imprint(bodies: all bodies)
+model.merge()
+print "after split", count(all vertices), count(all edges), count(all faces), count(all volumes)

@@ -1,0 +1,1 @@
+mesh.default_size(function: "thickness", params: {k: 0.25, tol: 0.00035, h_max: 0.65})

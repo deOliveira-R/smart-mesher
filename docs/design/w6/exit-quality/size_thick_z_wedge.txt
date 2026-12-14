@@ -1,0 +1,20 @@
+mesh.default_size(function: "thickness", params: {k: 0.25, tol: 0.00035, h_max: 0.65})
+let vert = all edges - all edges
+for e in all edges {
+  let me = model.measure(entity: e)
+  if (me.bbox.hi[2] - me.bbox.lo[2]) > 1.0 {
+    set vert = vert | e
+  }
+}
+print "vertical edges", count(vert)
+mesh.intervals(targets: vert, count: 10)
+let caps = all faces - all faces
+for f in all faces {
+  let fm = model.measure(entity: f)
+  if (fm.bbox.hi[2] - fm.bbox.lo[2]) < 0.000000001 and fm.bbox.lo[2] < 0.0 {
+    set caps = caps | f
+  }
+}
+print "caps", count(caps)
+mesh.scheme(targets: caps, scheme: "trimesh")
+mesh.scheme(targets: all volumes, scheme: "sweep")

@@ -1,0 +1,2 @@
+// E3: submap forced on the annuli
+mesh.scheme(targets: gap | clad | gtann, scheme: "submap")

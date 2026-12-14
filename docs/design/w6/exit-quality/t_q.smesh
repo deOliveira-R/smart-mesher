@@ -1,0 +1,2 @@
+let q = mesh.quality(mesh: m.mesh[0], profile: "openfoam")
+print "q", q.metrics[0].n_fail
