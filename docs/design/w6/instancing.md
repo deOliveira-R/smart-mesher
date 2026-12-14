@@ -172,8 +172,46 @@ Not needed: a model-level copy record (detection replaces it; recording would on
 
 ## 5. Where a run's time goes and what instancing can save
 
-[[SECTION5]]
+**What was measured, and what was not.** The planned Colab job (`colab.sh`, quiet machine, g3 to g9 and the stage ladder) **never got a runtime** (24 refusals "Allocation refused", then I cancelled it). All numbers below come from this laptop while other jobs were running: wall-clock figures are inflated (user CPU 8.6 s against wall 17 to 22 s for one run), so I quote **user CPU seconds** and treat wall and thread-second figures as indicative. Deck g5 = generated 5x5 BEAVRS-like lattice (99 volumes, `gen_beavrs_small.py`), stock-equivalent instrumented binary, `ladder.py` (`SM_W62=1`).
+
+**Stage ladder, user CPU s (g5, one run each, `ladder.py`, stages from `mkcase.py`):**
+
+| route | `size` (import + size set-up) | `plan` (adds `mesh.plan`, plus `mesh.auto` on hex) | `run` (adds `mesh.run`, info) | vtu export adds | foam export adds | cells |
+|---|---|---|---|---|---|---|
+| wedge | 0.7 | 4.3 | 8.3 to 9.9 | +1.3 (11.2) | +2.1 (12.0) | 307,620 |
+| hex | 0.6 | 10.8 | 11.8 to 14.1 | +1.0 (15.1) | +1.1 (15.2) | 142,050 |
+
+(Run-to-run spread on this machine is about 20 %; the exports are the whole `session.export` path including `mesh.validate`.)
+
+Reading it:
+- **Wedge route**: about half of a run is generation (`run` minus `plan`, 4.0 to 5.6 s of user CPU); the plan (size field plus interval solve) is 3.6 s. Inside generation the instrumented jobs say surface scheme jobs (trimesh on 233 faces) are 4.5 to 7.6 thread-s (loaded, inflated), volume jobs (sweeps) 0.06 to 0.13, curves 0.01 to 0.05, copies about 0.002 each, then `commit` 0.6 to 1.5 s wall, `insert_mesh` 0.03 s.
+- **Hex route**: `mesh.auto` itself runs the driver once (its prepare is 18.9 s wall of which the jobs are 0.4 thread-s) and then `mesh.run` runs it again (1.0 to 1.3 s wall). The jobs (ogrid and map faces, sweeps) cost 0.1 thread-s each kind; **the hex route's time is planning, not generation**: instancing barely touches it. Where inside `mesh.plan` the time goes (size field against interval solve) I did **not** measure; `mesh.default_size` prepare is 2 s wall, and the planned run on the real 17x17 hex is 53 to 66 CPU s of which nearly all is the solver (inferred from the solver being the only thing that changed between the 66 s refusal and the 53 s solve).
+- **Determinism** (measured): g5 wedge, default threads against `RAYON_NUM_THREADS=1`: topology hash `efd08d01997dde37`, geometry hash `1ab173975f1f071f` in both. The hex hashes are `21527858318e713d`, `1fbbe8977c4b8c78` (three runs, equal). The Colab one-thread against N comparison on g9 was not obtained.
+
+**Bound for instancing (extrapolated, not measured):**
+- Wedge 5x5: generation 4.0 to 5.6 s user of 8.3 to 9.9. With 15 classes instead of 99 volumes (planned classes, section 2) the jobs fall by at most the share of copies, call it a factor 5 to 6 on the job part (the job-class count 47 of 809), leaving commit, insert and the plan. Upper bound of the saving: about 35 to 45 % of the run, **before** exports; with a vtu or foam export it is 30 to 40 %. Commit (per cell, 0.6 to 1.5 s) and export stay per cell: Amdahl.
+- Real 17x17, wedge: plan 69 CPU s (measured); generation scaled from g5 by the volume ratio 1131/99 = 11.4 gives about 45 to 65 CPU s (**extrapolated, linear in volumes**); 20 planned classes cut the job part by 10 to 20x and leave commit and export (about 10 s and more, unmeasured at this size). So a wedge run of about 115 to 135 CPU s could fall to about 70 to 80 CPU s: a saving of about 40 %, at best; the plan is then the biggest piece.
+- Hex 17x17: no gain from instancing until the plan is solvable at all; U1 (section 2) is what unblocks it.
+- **profile-lattice.md's claim of a large instancing gain is not supported on the hex route**; on the wedge route it is real but bounded as above. The cheapest speed work is in `mesh.plan` (size field, interval solve), then instancing, then commit.
 
 ## 6. Build plan, pin impact, questions
 
-[[SECTION6]]
+Order chosen so that each step stands alone and the pin-moving ones are last. "Pins" are the rows of `tools/platform/expected.txt` and the census base; none of them is edited here.
+
+| step | what | where | pin impact (expected) |
+|---|---|---|---|
+| 1 | BL-26: one shared subdivision of prototype walls (fix (b)), tested on `gen_beavrs_small.py` 2x2 and 3x3, then BEAVRS; (a) pairwise imprint only if (b) fails on a deck with different wall geometry | `sm-csgbrep` (`reuse.rs`, `op.rs`) | BEAVRS import row changes from a refusal to a model: new rows (BEAVRS, `openmc-assembly-17x17` if it also used the refusing path: **unknown**). Corpus decks that import today with copies: their volumes and faces are unchanged unless they had the extra vertices; to be checked with the census, not run here |
+| 2 | Plan-side class detector (`Plan` classes only, no mesher change), reported in `mesh.plan` output | `sm-scheme-api` (planner) | none (additive output). New fields only if a plan JSON is pinned |
+| 3 | Volume copy: C1 to C3, volume `copy_patch`, closure, mode `Detect` default **off** | `sm-scheme-api`, `sm-mesher` | none while default off. With it on: node and cell hashes may move at the last bit (section 4.3); cell counts do not move. The lattice rows in `tools/platform/expected.txt` change only if the default is switched |
+| 4 | Switch `Detect` on by default after a full census | `sm-scheme-api` | rows of every lattice deck: hashes may change at the last bit, counts none; timing rows improve |
+| 5 | U1 (equal wall counts per orbit) as an option `ImposeByShape`, default off; for the exit test W (wedge route) it changes the 17x17 hex plan from unsolvable to solvable | `sm-sizing` / `sm-scheme-api` | with it on: counts of every lattice deck move (section 2 table: -4.1 % to +2.0 % hex, +0.1 % to +0.9 % wedge on the decks measured); the guide-tube circle on hex drops from 60 to 48 (the quality row on the guide tube moves). Wedge rows barely move |
+| 6 | Speed of `mesh.plan` (size field, interval solve), separate task | `sm-sizing`, `sm-field` | none (same answer faster); needs the split of the plan time, which I did not obtain |
+
+Not in this design: rotation or mirror copies (the 8-fold symmetry about a guide tube; U2), copy of a **group**, instanced storage in the mesh store (`MeshLayer::insert_view` is `Unsupported`), and the `Instancing` tables of `sm-model-api`.
+
+**Questions for the user**
+1. U1: accept a coarser guide tube on the hex route (60 to 48 divisions, cell count -4 % to +2 %) in exchange for 7 classes and a plan the solver can finish on 17x17? Or keep 15 everywhere (+55 % cells)? On the wedge route the question does not arise (no circle moves).
+2. Is the wedge route the production route for lattices (F9)? If yes, steps 2 to 4 are the speed work and U1 is optional; if hex stays in play, step 6 and U1 matter more than instancing.
+3. Detection after the plan (this design) or a model-level copy record from the importer? Detection is exact and needs no importer change; a record would help only a lattice that the planner cannot match. I recommend detection.
+4. BL-26: accept fix (b), shared wall subdivision, as the first try, with (a) as the fallback? Both are inferred; neither is built. One failed prototype (plain `regularize_volumes`) is in `instrumentation.patch`.
+5. A Colab runtime for the stage ladder on a quiet machine: should I rerun `colab.sh` when a runtime is free? The stage split and the 1-against-N-thread timing are the missing measurements.
