@@ -41,3 +41,20 @@ fn s1_dualize_384k_tets() {
         );
     }
 }
+
+/// Hashes and wall time of the dualization at 1, 4 and 8 threads (informational; the hashes
+/// are the bit-identity witness for changes to `polydata::build`).
+#[test]
+#[ignore = "informational timing, run with --release -- --ignored --nocapture"]
+fn s2_dualize_threads_and_hashes() {
+    use sm_mesh_api::{geometry_hash, topology_hash};
+    let lf = lattice::tet_kuhn([40, 40, 40], [40.0; 3]).unwrap();
+    for mode in [sm_poly::FaceMode::Planar, sm_poly::FaceMode::Keep] {
+        for threads in [1usize, 4, 8] {
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+            let t = Instant::now();
+            let (m, _) = pool.install(|| dual_prod(&lf.mesh, &PolyOptions::new().with_faces(mode), &VertexClassResolver).unwrap());
+            println!("{mode:?} threads {threads}: {:.2?} hashes {:016x} {:016x}", t.elapsed(), topology_hash(&m), geometry_hash(&m));
+        }
+    }
+}

@@ -9,6 +9,7 @@ use crate::options::FaceMode;
 use crate::prep::{NONE, Prep, canonical_cycle};
 use sm_core::{EntityId, Point3};
 use sm_mesh_api::{Classification, FaceIx, GeomTol, MeshBuild, MeshEntityRef, Side, SignedFace, VertexIx};
+use rayon::prelude::*;
 use smallvec::SmallVec;
 use std::collections::BTreeMap;
 
@@ -80,6 +81,59 @@ pub(crate) struct Counts {
     pub zero_faces: usize,
 }
 
+/// Slots per chunk of [`SlotPaths`]; fixed, so the layout never depends on the thread count.
+const PATH_CHUNK: usize = 1024;
+
+/// One chunk of consecutive slots: CSR paths and hub flags.
+struct PathChunk {
+    off: Vec<u32>,
+    pts: Vec<u32>,
+    hub: Vec<bool>,
+}
+
+/// The path of every unrefined slot (see [`slot_path`]) in CSR chunks, computed once and in
+/// parallel. A refined slot has an empty path and the hub flag set. Points are virtual ids
+/// until [`SlotPaths::renumber`] maps them to point numbers.
+struct SlotPaths {
+    chunks: Vec<PathChunk>,
+}
+
+impl SlotPaths {
+    fn build(prep: &Prep<'_>, split: &Split, ns: usize, refined: &(dyn Fn(usize) -> bool + Sync)) -> Self {
+        let chunks = (0..ns.div_ceil(PATH_CHUNK))
+            .into_par_iter()
+            .map(|ci| {
+                let (lo, hi) = (ci * PATH_CHUNK, ((ci + 1) * PATH_CHUNK).min(ns));
+                let mut c = PathChunk { off: Vec::with_capacity(hi - lo + 1), pts: Vec::new(), hub: Vec::with_capacity(hi - lo) };
+                c.off.push(0);
+                for s in lo..hi {
+                    if refined(s) {
+                        c.hub.push(true);
+                    } else {
+                        let (path, hub) = slot_path(prep, split, s);
+                        c.pts.extend_from_slice(&path);
+                        c.hub.push(hub);
+                    }
+                    c.off.push(c.pts.len() as u32);
+                }
+                c
+            })
+            .collect();
+        Self { chunks }
+    }
+
+    /// Path of slot `s` and its hub flag.
+    fn get(&self, s: usize) -> (&[u32], bool) {
+        let (c, i) = (&self.chunks[s / PATH_CHUNK], s % PATH_CHUNK);
+        (&c.pts[c.off[i] as usize..c.off[i + 1] as usize], c.hub[i])
+    }
+
+    /// Replace every point by `num[point]`.
+    fn renumber(&mut self, num: &[u32]) {
+        self.chunks.par_iter_mut().for_each(|c| c.pts.iter_mut().for_each(|p| *p = num[*p as usize]));
+    }
+}
+
 /// Drop consecutive repeated points of a cyclic loop; true if at least three distinct remain.
 /// A loop that keeps three or more points stays even if they are collinear: dropping it would
 /// leave its neighbours' edges unmatched (a loop of two points cancels itself).
@@ -97,6 +151,7 @@ fn dedupe_loop(lp: &mut SmallVec<[u32; 32]>) -> bool {
 pub(crate) fn build(prep: &Prep<'_>, split: &Split) -> (PolyData, Counts, Vec<u32>) {
     let (nt, nc, ns) = (prep.nt, prep.ckeys.len(), prep.s_edge.len());
     let refined = |s: usize| split.is_split(prep.s_ca[s]) || split.is_split(prep.s_cb[s]);
+    let mut paths = SlotPaths::build(prep, split, ns, &refined);
     let mut used = vec![false; prep.n_virtual()];
     used[..nt].fill(true);
     let mut hub_reg = vec![NONE; prep.ne];
@@ -106,21 +161,19 @@ pub(crate) fn build(prep: &Prep<'_>, split: &Split) -> (PolyData, Counts, Vec<u3
         if m.open {
             used[prep.p_mid(e) as usize] = true;
         }
-        let hub = if refined(s) {
+        let (path, hub) = paths.get(s);
+        if refined(s) {
             for &t in prep.ring_of(s) {
                 if let Some((en, ex)) = prep.entry_exit(t, e) {
                     used[prep.p_tri(en) as usize] = true;
                     used[prep.p_tri(ex) as usize] = true;
                 }
             }
-            true
         } else {
-            let (path, hub) = slot_path(prep, split, s);
-            for &p in &path {
+            for &p in path {
                 used[p as usize] = true;
             }
-            hub
-        };
+        }
         if hub && !m.open {
             used[prep.p_hub(e) as usize] = true;
             hub_reg[e as usize] = prep.s_reg[s];
@@ -184,6 +237,7 @@ pub(crate) fn build(prep: &Prep<'_>, split: &Split) -> (PolyData, Counts, Vec<u3
         d.pcls.push(point_class(prep, vid as u32, &hub_reg));
     }
     let nm = |vid: u32| num[vid as usize];
+    paths.renumber(&num);
 
     let mut slot_face: Vec<(u32, u32)> = vec![(NONE, 0); ns];
     let mut c_key: Vec<u32> = Vec::with_capacity(nc);
@@ -205,7 +259,7 @@ pub(crate) fn build(prep: &Prep<'_>, split: &Split) -> (PolyData, Counts, Vec<u3
                 let count = if refined(s) {
                     emit_kites(prep, s, &nm, &mut d)
                 } else {
-                    emit_slot(prep, split, s, &nm, &mut d, &mut lp, &mut counts)
+                    emit_slot(prep, s, paths.get(s), &nm, &mut d, &mut lp, &mut counts)
                 };
                 slot_face[s] = (first, count);
             }
@@ -376,7 +430,6 @@ fn point_class(p: &Prep<'_>, vid: u32, hub_reg: &[u32]) -> Classification {
     Classification::on(p.regions[hub_reg[e] as usize])
 }
 
-/// Record the faces of slot `s` (an edge face, or its hub triangles); returns how many.
 /// The open or closed path of an unrefined slot as virtual points (without the closing `m_e`)
 /// and whether it is replaced by hub triangles. Next to a split cell the path also passes
 /// through the centroid of every *bent* triangle it crosses (an interior triangle with a vertex
@@ -425,10 +478,11 @@ fn slot_path(p: &Prep<'_>, split: &Split, s: usize) -> (SmallVec<[u32; 32]>, boo
     (path, hub)
 }
 
+/// Record the faces of slot `s` from its numbered `path` (and hub flag); returns how many.
 fn emit_slot(
     p: &Prep<'_>,
-    split: &Split,
     s: usize,
+    (path, hub): (&[u32], bool),
     nm: &dyn Fn(u32) -> u32,
     d: &mut PolyData,
     lp: &mut SmallVec<[u32; 32]>,
@@ -436,8 +490,6 @@ fn emit_slot(
 ) -> u32 {
     let m = p.meta[s];
     let e = p.s_edge[s];
-    let (vpath, hub) = slot_path(p, split, s);
-    let path: SmallVec<[u32; 32]> = vpath.iter().map(|&x| nm(x)).collect();
     if !hub {
         lp.clear();
         lp.extend(path.iter().copied());
