@@ -15,7 +15,7 @@ use sm_topo_api::TopologyView;
 
 use crate::config::MesherConfig;
 use crate::intent_layer::IntentLayer;
-use crate::mesh_ops::{estimate_face_cells, faces_mode, make_driver, run_guards, size_field};
+use crate::mesh_ops::{FieldCx, budget_of, estimate_face_cells, faces_mode, failed_in, make_driver, run_guards, size_field};
 
 /// `mesh.plan`: explain a mesh run. Read-only; no id is minted and nothing is generated.
 ///
@@ -660,12 +660,14 @@ impl TypedQuery for MeshPlanQuery {
                 targets.dedup();
                 let faces = faces_mode(&targets)?;
                 let cfg = cx.service::<MesherConfig>()?;
-                let intent = state.layer::<IntentLayer>().ok_or_else(|| OpError::MissingLayer("intent".into()))?.intent();
+                let layer = state.layer::<IntentLayer>().ok_or_else(|| OpError::MissingLayer("intent".into()))?;
+                let intent = layer.intent();
+                let budget = budget_of(cfg, layer);
                 // `polyhedron` plans as the `tetmesh` it runs.
                 let lowered = if faces { None } else { crate::polyscheme::lower(intent, &targets)?.map(|(i, _)| i) };
                 let intent = lowered.as_ref().unwrap_or(intent);
-                let field = size_field(cfg, intent, model.topo(), &targets)?;
-                let driver = make_driver(cfg, field.as_deref(), faces, targets.len());
+                let field = size_field(cfg, intent, model.topo(), &targets, Some(FieldCx { state, derived: cx.derived() }))?;
+                let driver = make_driver(cfg, (*field).as_deref(), faces, targets.len(), budget);
                 let input = MeshInput::new(model.topo(), model.model(), &WholeFaces, &targets);
                 let mut blockers = run_guards(meshes, model.topo(), &targets, faces);
                 let mut r = match driver.plan(&input, intent) {
@@ -675,8 +677,8 @@ impl TypedQuery for MeshPlanQuery {
                         } else {
                             Driver::estimate_cells(&plan, model.topo(), &targets)
                         };
-                        if cells > cfg.max_cells() as f64 {
-                            blockers.push(SchemeError::OverBudget { cells, max: cfg.max_cells() }.to_string());
+                        if cells > budget as f64 {
+                            blockers.push(failed_in(SchemeError::OverBudget { cells, max: budget }, cfg).to_string());
                         }
                         explain_plan(&plan, model.topo(), None)
                     }

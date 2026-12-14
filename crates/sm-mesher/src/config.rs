@@ -1,6 +1,6 @@
 //! The mesher service injected by the distribution.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use sm_core::EntityId;
 use sm_scheme_api::{
@@ -41,6 +41,8 @@ pub struct MesherConfig {
     auto_size: Option<AutoSizeFn>,
     ungraded: Option<UngradedFn>,
     max_cells: u64,
+    max_cells_ceiling: u64,
+    reuse: Option<Arc<ReuseSlot>>,
     max_refine_points: usize,
     cascade: RequestCascade,
     strategies: StrategyRegistry,
@@ -49,9 +51,48 @@ pub struct MesherConfig {
 /// Default cell budget of [`MesherConfig::max_cells`].
 pub const DEFAULT_MAX_CELLS: u64 = 20_000_000;
 
+/// Default ceiling of the budget a script may set with `mesh.budget`
+/// ([`MesherConfig::max_cells_ceiling`]).
+pub const DEFAULT_MAX_CELLS_CEILING: u64 = 100_000_000;
+
+/// The most cells of a scratch mesh `mesh.auto` keeps for the `mesh.run` that follows (larger
+/// ones are dropped, and `mesh.run` meshes again, as it always did).
+pub const REUSE_MAX_CELLS: usize = 8_000_000;
+
+/// A scratch mesh `mesh.auto` made while choosing schemes, kept for the `mesh.run` that follows
+/// it ([`MesherConfig::with_plan_reuse`]). `key` says which state and targets it was made for.
+pub(crate) struct Reusable {
+    pub key: sm_op_api::Hash256,
+    pub meshed: sm_scheme_api::Meshed<sm_mesh::Mesh>,
+    pub alloc: sm_mesh_api::SerialAlloc,
+}
+
+/// One slot, shared by every clone of a [`MesherConfig`]; `mesh.run` always empties it.
+#[derive(Default)]
+pub(crate) struct ReuseSlot {
+    kept: Mutex<Option<Reusable>>,
+    hits: std::sync::atomic::AtomicU64,
+}
+
+impl ReuseSlot {
+    pub(crate) fn hit(&self) {
+        self.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    pub(crate) fn put(&self, r: Reusable) {
+        *self.kept.lock().unwrap_or_else(|p| p.into_inner()) = Some(r);
+    }
+    pub(crate) fn take(&self) -> Option<Reusable> {
+        self.kept.lock().unwrap_or_else(|p| p.into_inner()).take()
+    }
+}
+
 impl MesherConfig {
     /// A config over `registry` with the reference solver and picker and no sizing hooks.
     pub fn new(registry: SchemeRegistry) -> Self {
+        let mut strategies = StrategyRegistry::default();
+        if crate::prism::supported_by(&registry) {
+            strategies.insert(Arc::new(crate::prism::PrismStrategy::default()));
+        }
         Self {
             registry: Arc::new(registry),
             solver: Arc::new(ReferenceIntervalSolver::default()),
@@ -61,9 +102,11 @@ impl MesherConfig {
             auto_size: None,
             ungraded: None,
             max_cells: DEFAULT_MAX_CELLS,
+            max_cells_ceiling: DEFAULT_MAX_CELLS_CEILING,
+            reuse: std::env::var("SM_MESHER_REUSE").map_or(true, |v| v != "0").then(Arc::default),
             max_refine_points: crate::mesh_ops::MAX_REFINE_POINTS,
             cascade: RequestCascade::Firmness,
-            strategies: StrategyRegistry::default(),
+            strategies,
         }
     }
 
@@ -73,6 +116,41 @@ impl MesherConfig {
     pub fn with_max_cells(mut self, max_cells: u64) -> Self {
         self.max_cells = max_cells;
         self
+    }
+
+    /// Set the largest budget a script may ask for with `mesh.budget` (default
+    /// [`DEFAULT_MAX_CELLS_CEILING`]). The budget in force is never above it. A ceiling below the
+    /// default budget ([`max_cells`](Self::max_cells)) is raised to it.
+    #[must_use]
+    pub fn with_max_cells_ceiling(mut self, ceiling: u64) -> Self {
+        self.max_cells_ceiling = ceiling;
+        self
+    }
+
+    /// The largest budget `mesh.budget` accepts (at least [`max_cells`](Self::max_cells)).
+    pub fn max_cells_ceiling(&self) -> u64 {
+        self.max_cells_ceiling.max(self.max_cells)
+    }
+
+    /// Let `mesh.run` reuse the scratch mesh `mesh.auto` made, when nothing that feeds the plan
+    /// changed in between (default on; the environment variable `SM_MESHER_REUSE=0` turns it off
+    /// for configs built after it is set). The result is the same bytes either way: a hit skips
+    /// work, nothing else. The kept mesh is one scratch mesh of at most [`REUSE_MAX_CELLS`]
+    /// cells, held until the next `mesh.run` or `mesh.auto`.
+    #[must_use]
+    pub fn with_plan_reuse(mut self, on: bool) -> Self {
+        self.reuse = on.then(Arc::default);
+        self
+    }
+
+    /// How many `mesh.run`s took a scratch mesh from `mesh.auto` instead of planning and meshing
+    /// again (counted over every clone of this config; 0 when reuse is off).
+    pub fn plan_reuse_hits(&self) -> u64 {
+        self.reuse.as_ref().map_or(0, |r| r.hits.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    pub(crate) fn reuse_slot(&self) -> Option<&Arc<ReuseSlot>> {
+        self.reuse.as_ref()
     }
 
     /// Set the most refinement points `mesh.run` `conform` collects (default 20000). Past it
