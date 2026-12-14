@@ -1,0 +1,542 @@
+diff --git a/crates/sm-mesher/src/auto.rs b/crates/sm-mesher/src/auto.rs
+index a13cd279..e027215e 100644
+--- a/crates/sm-mesher/src/auto.rs
++++ b/crates/sm-mesher/src/auto.rs
+@@ -268,14 +268,18 @@ pub(crate) fn scratch_plan(
+     fixed_budget: Option<usize>,
+     cancel: Option<ApplyCtxScope<'_>>,
+ ) -> Result<(Plan, Vec<Attempt>), SchemeError> {
++    let _sf = sm_op_api::prof::span("auto.size_field");
+     let field = size_field(cfg, intent, model.topo(), targets).map_err(|e| SchemeError::Input(e.to_string()))?;
++    drop(_sf);
+     let mut driver = make_driver(cfg, field.as_deref(), faces, targets.len());
+     driver.cancel = cancel;
+     if let Some(n) = fixed_budget {
+         driver.options.max_replans = n;
+     }
+     let mi = MeshInput::new(model.topo(), model.model(), &WholeFaces, targets);
++    let _pp = sm_op_api::prof::span("auto.plan");
+     let (plan, used) = plan_with_blame(&driver, &mi, intent)?;
++    drop(_pp);
+     driver.options.max_replans = driver.options.max_replans.saturating_sub(used);
+     if faces {
+         let cells = estimate_face_cells(&plan, model.topo(), targets);
+@@ -285,7 +289,9 @@ pub(crate) fn scratch_plan(
+     }
+     let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
+     let mut alloc = alloc.clone();
++    let _mp = sm_op_api::prof::span("auto.mesh_from_plan");
+     let meshed = driver.mesh_from_plan(&mi, intent, plan, &RayonExec, builder, &mut alloc)?;
++    drop(_mp);
+     Ok((meshed.plan, meshed.attempts))
+ }
+ 
+diff --git a/crates/sm-mesher/src/mesh_ops.rs b/crates/sm-mesher/src/mesh_ops.rs
+index cd230188..259fbc08 100644
+--- a/crates/sm-mesher/src/mesh_ops.rs
++++ b/crates/sm-mesher/src/mesh_ops.rs
+@@ -420,12 +420,16 @@ impl TypedOp for MeshRun {
+             }
+         }
+ 
++        let _sf = sm_op_api::prof::span("run.size_field");
+         let field = size_field(&cfg, &intent, model.topo(), &targets)?;
++        drop(_sf);
+         let driver = make_driver(&cfg, field.as_deref(), faces, targets.len()).with_cancel(ctx.scope());
+         let input = MeshInput::new(model.topo(), model.model(), &WholeFaces, &targets);
+         // Plan once; the driver enforces the cell budget on this plan and every re-plan
+         // (volumes), or we do for the first plan (faces).
++        let _pp = sm_op_api::prof::span("run.plan");
+         let plan = driver.plan(&input, &intent).map_err(failed)?;
++        drop(_pp);
+         if faces {
+             let cells = estimate_face_cells(&plan, model.topo(), &targets);
+             if cells > cfg.max_cells() as f64 {
+@@ -440,7 +444,9 @@ impl TypedOp for MeshRun {
+         let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
+         // Work on a copy of the allocator; the layer only advances on success.
+         let mut alloc = alloc0.clone();
++        let _mp = sm_op_api::prof::span("run.mesh_from_plan");
+         let mut out = driver.mesh_from_plan(&input, &intent, plan, &RayonExec, builder, &mut alloc).map_err(failed)?;
++        drop(_mp);
+         if let Some(c) = &self.conform {
+             let kept = conform_loop(&cfg, model.topo(), &input, &intent, &targets, field.as_deref(), c, out, alloc, &alloc0, ctx.scope())?;
+             (out, alloc) = (kept.mesh, kept.alloc);
+@@ -461,6 +467,7 @@ impl TypedOp for MeshRun {
+ 
+         // INT-7: the schemes' located diagnostics ride on the (unhashed) entry, not the plan:
+         // the plan reproduces its mesh exactly and a derived mesh does not inherit the notes.
++        let _ins = sm_op_api::prof::span("run.insert");
+         let notes = out.patches.notes();
+         let mut entry = MeshEntry::new(Box::new(out.finished.mesh), targets, Some(out.plan), model.hash_quanta());
+         entry.notes = notes;
+diff --git a/crates/sm-op-api/src/engine.rs b/crates/sm-op-api/src/engine.rs
+index 5613af19..613ae3a5 100644
+--- a/crates/sm-op-api/src/engine.rs
++++ b/crates/sm-op-api/src/engine.rs
+@@ -68,11 +68,16 @@ impl Engine {
+         op: &dyn Op,
+         ctl: &Control<'_>,
+     ) -> Result<(Delta, Option<OpRecord>), ApplyError> {
++        let _p0 = crate::prof::span("op.clone");
+         let mut scratch = state.clone();
++        drop(_p0);
+         let name = || op.name().to_owned();
+         let (delta, canonical) = {
+             let mut ctx = ApplyCtx::new(&mut scratch, *ctl, &self.services, &self.cache, &self.registry, &self.order);
++            let _p1 = crate::prof::span(format!("op.apply:{}", op.name()));
+             op.apply(&mut ctx).map_err(|source| ApplyError::Op { name: name(), source })?;
++            drop(_p1);
++            let _p2 = crate::prof::span("op.finish");
+             ctx.check_declared_outputs(self.registry.op_outputs(op.name())).map_err(|source| ApplyError::Op { name: name(), source })?;
+             let delta = ctx.finish().map_err(|source| ApplyError::Op { name: name(), source })?;
+             (delta, ctx.take_canonical())
+diff --git a/crates/sm-op-api/src/lib.rs b/crates/sm-op-api/src/lib.rs
+index 4cf3344b..860c13c4 100644
+--- a/crates/sm-op-api/src/lib.rs
++++ b/crates/sm-op-api/src/lib.rs
+@@ -18,6 +18,7 @@ pub mod hash;
+ pub mod layer;
+ pub mod op;
+ pub mod progress;
++pub mod prof;
+ pub mod query;
+ pub mod registry;
+ pub mod services;
+diff --git a/crates/sm-op-api/src/prof.rs b/crates/sm-op-api/src/prof.rs
+new file mode 100644
+index 00000000..b08237d3
+--- /dev/null
++++ b/crates/sm-op-api/src/prof.rs
+@@ -0,0 +1,42 @@
++//! THROWAWAY instrumentation (uncommitted): thread-CPU spans, dumped at exit.
++use std::collections::BTreeMap;
++use std::sync::Mutex;
++use std::sync::atomic::{AtomicBool, Ordering};
++static T: Mutex<BTreeMap<String, (f64, u64)>> = Mutex::new(BTreeMap::new());
++static INIT: AtomicBool = AtomicBool::new(false);
++unsafe extern "C" {
++    fn clock_gettime(c: i32, ts: *mut [i64; 2]) -> i32;
++    fn atexit(f: extern "C" fn()) -> i32;
++}
++extern "C" fn dump() {
++    let t = T.lock().unwrap_or_else(|e| e.into_inner());
++    for (k, (s, n)) in t.iter() {
++        eprintln!("PROFS {k} {s:.4} {n}");
++    }
++}
++/// CPU seconds of the calling thread.
++pub fn tcpu() -> f64 {
++    let mut ts = [0i64; 2];
++    // SAFETY: valid pointer; clock id 16 = CLOCK_THREAD_CPUTIME_ID on macOS.
++    unsafe { clock_gettime(16, &mut ts) };
++    ts[0] as f64 + ts[1] as f64 * 1e-9
++}
++pub fn add(name: &str, secs: f64, n: u64) {
++    if !INIT.swap(true, Ordering::Relaxed) {
++        // SAFETY: plain C callback.
++        unsafe { atexit(dump) };
++    }
++    let mut t = T.lock().unwrap_or_else(|e| e.into_inner());
++    let e = t.entry(name.to_owned()).or_insert((0.0, 0));
++    e.0 += secs;
++    e.1 += n;
++}
++pub struct Span(String, f64);
++pub fn span(n: impl Into<String>) -> Span {
++    Span(n.into(), tcpu())
++}
++impl Drop for Span {
++    fn drop(&mut self) {
++        add(&self.0, tcpu() - self.1, 1);
++    }
++}
+diff --git a/crates/sm-scheme-api/src/driver.rs b/crates/sm-scheme-api/src/driver.rs
+index f1675519..93ac9f3a 100644
+--- a/crates/sm-scheme-api/src/driver.rs
++++ b/crates/sm-scheme-api/src/driver.rs
+@@ -219,11 +219,21 @@ impl<'r> Driver<'r> {
+             let slots: Vec<Mutex<Option<Result<JobOut>>>> = wave.iter().map(|_| Mutex::new(None)).collect();
+             {
+                 let ps_ref = &ps;
++                let _w0 = std::time::Instant::now();
++                let _sum = std::sync::Mutex::new((0.0f64, 0.0f64));
+                 exec.run(wave.len(), &|i| {
++                    let _t0 = sm_op_api::prof::tcpu();
+                     let r = self.run_job(input, plan, ps_ref, size, wave[i]);
++                    let _dt = sm_op_api::prof::tcpu() - _t0;
++                    let nm = match wave[i] { Job::Generate(t) => format!("gen.job:{:?}:{}", t.dim(), plan.target(t).map(|tp| tp.scheme.as_str().to_owned()).unwrap_or_default()), Job::Transform(_) => "gen.job:transform".to_owned() };
++                    sm_op_api::prof::add(&nm, _dt, 1);
++                    { let mut g = _sum.lock().unwrap(); g.0 += _dt; if _dt > g.1 { g.1 = _dt; } }
+                     *slots[i].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(r);
+                 });
++                let g = _sum.lock().unwrap();
++                eprintln!("PROFW wave jobs {} wall {:.4} sumcpu {:.4} maxjob {:.4}", wave.len(), _w0.elapsed().as_secs_f64(), g.0, g.1);
+             }
++            let _m = sm_op_api::prof::span("gen.merge");
+             // Merge in job order. The first error in job order is the one reported.
+             let mut replaced: Vec<Patch> = Vec::new();
+             for (job, slot) in wave.iter().zip(slots) {
+@@ -621,11 +631,13 @@ impl<'r> Driver<'r> {
+             if self.is_cancelled() {
+                 return Err(SchemeError::Cancelled);
+             }
++            let _pl = sm_op_api::prof::span("plan.mesh_loop_plan_with");
+             let planned = match first.take() {
+                 Some(p) => Ok(p),
+                 None => self.plan_with(input, intent, &rej),
+             }
+             .and_then(|p| self.check_budget(input, &p).map(|()| p));
++            drop(_pl);
+             let step = match planned {
+                 Err(e) => {
+                     let blame = e.blame();
+@@ -638,7 +650,9 @@ impl<'r> Driver<'r> {
+             };
+             match step {
+                 Ok((plan, patches)) => {
++                    let _c = sm_op_api::prof::span("gen.commit");
+                     let finished = self.commit(input, &patches, builder, alloc)?;
++                    drop(_c);
+                     let mut attempts = history;
+                     for a in &plan.attempts {
+                         if !attempts.contains(a) {
+diff --git a/crates/sm-scheme-api/src/geom.rs b/crates/sm-scheme-api/src/geom.rs
+index 1c64a1ac..6b3a0c1f 100644
+--- a/crates/sm-scheme-api/src/geom.rs
++++ b/crates/sm-scheme-api/src/geom.rs
+@@ -194,7 +194,8 @@ impl SizeGoal {
+ /// tolerance (depth or evaluation cap) this is a typed error naming the edge and the error
+ /// reached, never a silent estimate. Deterministic. A non-positive or non-finite size is an input error.
+ pub fn edge_size_goal(t: &dyn TopologyView, e: EntityId, f: &dyn crate::sizing::SizeField) -> Result<f64> {
+-    let g = edge_size_goal_within(t, e, f, GOAL_TOLERANCE)?;
++    let tol = std::env::var("SM_PROF_GOAL_TOL").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(GOAL_TOLERANCE);
++    let g = edge_size_goal_within(t, e, f, tol)?;
+     if g.is_converged() {
+         Ok(g.goal)
+     } else {
+@@ -251,6 +252,7 @@ pub fn edge_size_goal_within(t: &dyn TopologyView, e: EntityId, f: &dyn crate::s
+             return Err(SchemeError::Input(format!("edge {e}: size field gave {h}")));
+         }
+         evals.set(evals.get() + 1);
++        EVALS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+         Ok(j.d1.norm() / h)
+     };
+     // 5-point Gauss on `[a, b]`: the integral and the integrand at the nodes.
+@@ -522,3 +524,12 @@ pub fn snap_to_face(t: &dyn TopologyView, f: EntityId, p: Point3) -> Result<(Poi
+ pub fn volume_face_uses(t: &dyn TopologyView, v: EntityId) -> Vec<(EntityId, Side)> {
+     t.boundary(v).iter().map(|i| (i.cell, i.side)).collect()
+ }
++
++/// throwaway
++pub static EVALS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
++
++/// throwaway counters
++pub static CNT: [core::sync::atomic::AtomicU64; 8] = [const { core::sync::atomic::AtomicU64::new(0) }; 8];
++/// bump
++#[inline]
++pub fn bump(i: usize, n: u64) { CNT[i].fetch_add(n, core::sync::atomic::Ordering::Relaxed); }
+diff --git a/crates/sm-scheme-api/src/planner.rs b/crates/sm-scheme-api/src/planner.rs
+index 35b91b1d..88df5191 100644
+--- a/crates/sm-scheme-api/src/planner.rs
++++ b/crates/sm-scheme-api/src/planner.rs
+@@ -289,16 +289,16 @@ impl<'a, 'r> Planner<'a, 'r> {
+ 
+     fn run(mut self) -> Result<Plan> {
+         self.p.vertices = self.region.vertices.clone();
+-        self.deck()?;
+-        self.boundary_layers()?;
+-        self.plan_volumes()?;
+-        self.user_copies()?;
+-        self.refresh_copies()?;
++        { let _s = sm_op_api::prof::span("plan.deck"); self.deck()?; }
++        { let _s = sm_op_api::prof::span("plan.boundary_layers"); self.boundary_layers()?; }
++        { let _s = sm_op_api::prof::span("plan.plan_volumes"); self.plan_volumes()?; }
++        { let _s = sm_op_api::prof::span("plan.user_copies"); self.user_copies()?; }
++        { let _s = sm_op_api::prof::span("plan.refresh_copies"); self.refresh_copies()?; }
+         let faces: Vec<Target> = self.region.faces.iter().map(|f| Target::Surface(*f)).collect();
+-        self.plan_all(&faces)?;
++        { let _s = sm_op_api::prof::span("plan.plan_faces"); self.plan_all(&faces)?; }
+         let edges: Vec<Target> = self.region.edges.iter().map(|e| Target::Curve(*e)).collect();
+-        self.plan_all(&edges)?;
+-        self.finish_copies()?;
++        { let _s = sm_op_api::prof::span("plan.plan_edges"); self.plan_all(&edges)?; }
++        { let _s = sm_op_api::prof::span("plan.finish_copies"); self.finish_copies()?; }
+ 
+         // Corner requests from intent, then corner picking per face with a rule.
+         for c in &self.intent.corners {
+@@ -306,10 +306,14 @@ impl<'a, 'r> Planner<'a, 'r> {
+                 self.p.push_vertex_type(Origin::Intent, c.corner, c.vertex_type);
+             }
+         }
++        let _s = sm_op_api::prof::span("plan.pick_corners");
+         let layouts = self.pick_corners().map_err(|e| self.blame(e))?;
++        drop(_s);
+ 
+         // Intervals: intent and sizing goals, curve-copy equalities, then scheme equations.
+-        self.sizing_constraints()?;
++        { let _s = sm_op_api::prof::span("plan.sizing_constraints"); self.sizing_constraints()?; }
++        for (i, nm) in ["cnt.both_size", "cnt.planar_at", "cnt.planar_exact", "cnt.planar_segs", "cnt.local_at", "cnt.x", "cnt.y", "cnt.z"].iter().enumerate() { sm_op_api::prof::add(nm, 0.0, geom::CNT[i].swap(0, std::sync::atomic::Ordering::Relaxed)); }
++        sm_op_api::prof::add("cnt.goal_evals", 0.0, geom::EVALS.swap(0, std::sync::atomic::Ordering::Relaxed));
+         let eqs: Vec<(EntityId, EntityId)> = self
+             .p
+             .copies
+@@ -334,13 +338,17 @@ impl<'a, 'r> Planner<'a, 'r> {
+                 .registry
+                 .get(tp.target.dim(), tp.scheme.as_str())
+                 .ok_or_else(|| SchemeError::UnknownScheme { name: tp.scheme.clone(), target: tp.target })?;
++            let _s = sm_op_api::prof::span(format!("plan.scheme_intervals:{}", tp.scheme.as_str()));
+             s.interval_constraints(&icx, tp.target, &tp.params, &mut IntervalSink::new(&mut self.p, &tp.scheme, tp.target))?;
+         }
++        let _s = sm_op_api::prof::span("plan.solve");
+         let intervals = match self.drv.solver.solve(&self.region.edges, &self.p.intervals) {
+             Ok(v) => v,
+             Err(e) => return Err(self.blame(e.into())),
+         };
+ 
++        drop(_s);
++        let _s = sm_op_api::prof::span("plan.transforms_schedule");
+         let transforms = self.plan_transforms()?;
+         self.p.targets = std::mem::take(&mut self.plans).into_values().collect();
+         self.p.invalidate();
+@@ -359,6 +367,7 @@ impl<'a, 'r> Planner<'a, 'r> {
+             Err(SchemeError::Schedule { jobs, constraints, reason }) => return Err(self.blame_cycle(jobs, constraints, reason)),
+             other => other?,
+         };
++        drop(_s);
+         Ok(Plan {
+             problem: self.p,
+             intervals,
+@@ -1302,7 +1311,9 @@ impl<'a, 'r> Planner<'a, 'r> {
+                 put(*e, r, ent.intervals_seq.0);
+             }
+         }
++        let _f = sm_op_api::prof::span("plan.goal_field_build");
+         let owned = if self.drv.size.is_none() { field_for(intent.defaults.sizing.as_ref())? } else { None };
++        drop(_f);
+         let field: Option<&dyn SizeField> = self.drv.size.or(owned.as_deref());
+         for &e in &self.region.edges {
+             let c = match req.get(&e).map(|x| &x.0) {
+@@ -1320,7 +1331,32 @@ impl<'a, 'r> Planner<'a, 'r> {
+                     }
+                 }
+                 None => match field {
+-                    Some(f) => (Origin::Sizing, IntervalConstraint::Goal { edge: e, goal: geom::edge_size_goal(topo, e, f)? }),
++                    Some(f) => {
++                        let _g = sm_op_api::prof::span("plan.edge_goal");
++                        let e0 = geom::EVALS.load(std::sync::atomic::Ordering::Relaxed);
++                        let t0 = sm_op_api::prof::tcpu();
++                        static CACHE: std::sync::Mutex<BTreeMap<EntityId, f64>> = std::sync::Mutex::new(BTreeMap::new());
++                        let use_cache = std::env::var("SM_PROF_GOALCACHE").is_ok();
++                        let hit = if use_cache { CACHE.lock().unwrap().get(&e).copied() } else { None };
++                        let goal = match hit {
++                            Some(g) => g,
++                            None => {
++                                let g = geom::edge_size_goal(topo, e, f)?;
++                                if use_cache {
++                                    CACHE.lock().unwrap().insert(e, g);
++                                }
++                                g
++                            }
++                        };
++                        let de = geom::EVALS.load(std::sync::atomic::Ordering::Relaxed) - e0;
++                        sm_op_api::prof::add(&format!("goalhist.2^{:02}", 64 - de.leading_zeros()), sm_op_api::prof::tcpu() - t0, 1);
++                        if de > 2048 {
++                            let p0 = geom::edge_point(topo, e, 0.0).ok();
++                            let p5 = geom::edge_point(topo, e, 0.5).ok();
++                            eprintln!("PROFX edge {} evals {} goal {:.4} len {:.4} p0 {:?} p5 {:?}", e, de, goal, geom::edge_length(topo, e).unwrap_or(0.0), p0.map(|p| (p.x, p.y, p.z)), p5.map(|p| (p.x, p.y, p.z)));
++                        }
++                        (Origin::Sizing, IntervalConstraint::Goal { edge: e, goal })
++                    }
+                     None => (Origin::Sizing, IntervalConstraint::Goal { edge: e, goal: 1.0 }),
+                 },
+             };
+diff --git a/crates/sm-sizing/src/curvature.rs b/crates/sm-sizing/src/curvature.rs
+index 3834d920..764c78bf 100644
+--- a/crates/sm-sizing/src/curvature.rs
++++ b/crates/sm-sizing/src/curvature.rs
+@@ -498,11 +498,17 @@ fn surface_feature(view: &dyn TopologyView, f: EntityId, n: usize, o: Opts) -> O
+     let (ua, va) = pick_axes(view, f, &dom, &ucs, &vcs)?;
+     let ((u0, u1), (v0, v1)) = (ua.span(), va.span());
+     let mut samples = Vec::new();
++    let mut uvs = Vec::new();
+     for i in 0..=n {
+         for j in 0..=n {
+-            let uv = Uv::new(u0 + (u1 - u0) * (i as f64) / (n as f64), v0 + (v1 - v0) * (j as f64) / (n as f64));
++            uvs.push(Uv::new(u0 + (u1 - u0) * (i as f64) / (n as f64), v0 + (v1 - v0) * (j as f64) / (n as f64)));
++        }
++    }
++    let cls = sm_topo_api::geometry::classify_points_on_face(view, f, &uvs);
++    for (k, uv) in uvs.iter().copied().enumerate() {
++        {
+             // A face whose trim cannot be classified (periodic loops) keeps every sample: finer, safe.
+-            if matches!(view.classify_point_on_face(f, uv), Ok(PointClass::Out)) {
++            if matches!(cls.as_ref().map(|c| c[k]), Ok(PointClass::Out)) {
+                 continue;
+             }
+             if let Some((p, k)) = surface_k(s, uv) {
+@@ -638,6 +644,7 @@ impl Local {
+         if p.x < f.lo[0] || p.x > f.hi[0] || p.y < f.lo[1] || p.y > f.hi[1] || p.z < f.lo[2] || p.z > f.hi[2] {
+             return None;
+         }
++        sm_scheme_api::geom::bump(4, 1);
+         match &f.kind {
+             Kind::Curve { def, lo, hi } => {
+                 let c = def.as_curve();
+diff --git a/crates/sm-sizing/src/iia.rs b/crates/sm-sizing/src/iia.rs
+index 795e5977..6ba53bd6 100644
+--- a/crates/sm-sizing/src/iia.rs
++++ b/crates/sm-sizing/src/iia.rs
+@@ -114,8 +114,15 @@ pub fn deviation_key(count: u32, goal: f64) -> u128 {
+     key_f(f64::from(count), goal.max(MIN_GOAL))
+ }
+ 
++/// proto: round, then convert through u64 when it fits (same value as `as u128`).
++#[inline]
++fn f2u(v: f64) -> u128 {
++    let r = v.round();
++    if r < 1.8e19 { r as u64 as u128 } else { r as u128 }
++}
++
+ fn key_f(x: f64, g: f64) -> u128 {
+-    ((x - g).abs() / g * KEY_SCALE).round() as u128
++    f2u((x - g).abs() / g * KEY_SCALE)
+ }
+ 
+ // Double-double arithmetic (about 2^-104 relative error) for the exact tie checks.
+@@ -285,7 +292,7 @@ pub struct IiaSolver {
+ 
+ impl Default for IiaSolver {
+     fn default() -> Self {
+-        Self { max_component_classes: 512, max_nodes: 400_000, inner: ReferenceIntervalSolver::default() }
++        Self { max_component_classes: std::env::var("SM_PROF_IIA_CLASSES").ok().and_then(|v| v.parse().ok()).unwrap_or(512), max_nodes: std::env::var("SM_PROF_IIA_NODES").ok().and_then(|v| v.parse().ok()).unwrap_or(400_000), inner: ReferenceIntervalSolver::default() }
+     }
+ }
+ 
+@@ -405,7 +412,7 @@ impl Local {
+             } else {
+                 0.0
+             };
+-            let k = (dist / g * KEY_SCALE).round() as u128;
++            let k = f2u(dist / g * KEY_SCALE);
+             mx = mx.max(k);
+             sm += k;
+         }
+@@ -1972,8 +1979,10 @@ impl IntervalSolver for IiaSolver {
+             if c_off[k + 1] - c_off[k] > self.max_component_classes {
+                 return (k, Outcome::Exhausted(None), None);
+             }
++            let t0 = std::time::Instant::now();
+             let p = build(k);
+             let out = solve_local(&p, self.max_nodes, None);
++            eprintln!("PROFI comp {} classes {} nvar {} rows {} secs {:.4} exhausted {}", k, c_off[k + 1] - c_off[k], p.nvar, p.rows.len(), t0.elapsed().as_secs_f64(), matches!(out, Outcome::Exhausted(_)));
+             (k, out, Some(p))
+         };
+         let results: Vec<(usize, Outcome, Option<Local>)> =
+diff --git a/crates/sm-sizing/src/thickness.rs b/crates/sm-sizing/src/thickness.rs
+index 666722fc..f77fa8ae 100644
+--- a/crates/sm-sizing/src/thickness.rs
++++ b/crates/sm-sizing/src/thickness.rs
+@@ -161,11 +161,15 @@ struct PlanarThin {
+     reach: f64,
+     /// Box of the plane rectangle `bx` (every point the distance is measured to lies in it).
+     enc: Aabb,
++    /// proto: block boxes (16 segments each) and the last nearest segment
++    blk: Vec<[f64; 4]>,
++    hint: std::sync::atomic::AtomicUsize,
+ }
+ 
+ impl PlanarThin {
+     /// The term at `p`, or `None` when it is out of reach or cannot lower `best`.
+     fn at(&self, p: Point3, best: f64) -> Option<f64> {
++        sm_scheme_api::geom::bump(1, 1);
+         if p.x < self.lo[0] || p.x > self.hi[0] || p.y < self.lo[1] || p.y > self.hi[1] || p.z < self.lo[2] || p.z > self.hi[2] {
+             return None;
+         }
+@@ -176,18 +180,38 @@ impl PlanarThin {
+         if self.cap + self.grade * dn.abs().fm_hypot(ex.fm_hypot(ey)) >= best {
+             return None;
+         }
++        sm_scheme_api::geom::bump(2, 1);
++        sm_scheme_api::geom::bump(3, self.segs.len() as u64);
+         let mut crossings = 0_u32;
+-        let mut d2 = f64::INFINITY;
+-        for s in &self.segs {
+-            if (s[1] > y) != (s[3] > y) && s[0] + (y - s[1]) * (s[2] - s[0]) / (s[3] - s[1]) > x {
+-                crossings += 1;
+-            }
++        let dist2 = |s: &[f64; 4]| {
+             let (dx, dy) = (s[2] - s[0], s[3] - s[1]);
+             let l2 = dx * dx + dy * dy;
+             let t = if l2 > 0.0 { (((x - s[0]) * dx + (y - s[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+-            d2 = d2.min((s[0] + t * dx - x).powi(2) + (s[1] + t * dy - y).powi(2));
++            (s[0] + t * dx - x).powi(2) + (s[1] + t * dy - y).powi(2)
++        };
++        let mut arg = self.hint.load(std::sync::atomic::Ordering::Relaxed).min(self.segs.len() - 1);
++        let mut d2 = dist2(&self.segs[arg]);
++        for (bi, chunk) in self.segs.chunks(16).enumerate() {
++            let bb = &self.blk[bi];
++            let (ex, ey) = ((bb[0] - x).max(x - bb[2]).max(0.0), (bb[1] - y).max(y - bb[3]).max(0.0));
++            let skip = (ex * ex + ey * ey) * (1.0 - 1e-9) >= d2;
++            for (j, s) in chunk.iter().enumerate() {
++                if (s[1] > y) != (s[3] > y) && s[0] + (y - s[1]) * (s[2] - s[0]) / (s[3] - s[1]) > x {
++                    crossings += 1;
++                }
++                if !skip {
++                    let d = dist2(s);
++                    if d < d2 {
++                        d2 = d;
++                        arg = bi * 16 + j;
++                    }
++                }
++            }
+         }
+-        let din = if crossings % 2 == 1 { 0.0 } else { d2.sqrt() };
++        self.hint.store(arg, std::sync::atomic::Ordering::Relaxed);
++        static SNAP: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
++        let snap = *SNAP.get_or_init(|| std::env::var("SM_PROF_SNAP").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0));
++        let din = if crossings % 2 == 1 || d2 < snap * snap { 0.0 } else { d2.sqrt() };
+         let d = dn.abs().fm_hypot(din);
+         (d <= self.reach).then_some(self.cap + self.grade * d)
+     }
+@@ -238,6 +262,7 @@ impl Both {
+ 
+ impl SizeField for Both {
+     fn size(&self, p: Point3) -> f64 {
++        sm_scheme_api::geom::bump(0, 1);
+         let h = self.curv.size(p).min(self.other.size(p));
+         match &self.index {
+             // A skipped face has a value above the running minimum `h` (or answers `None`), so
+@@ -310,7 +335,8 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
+         [q.x, q.y, q.z]
+     };
+     let enc = Aabb::of_points([corner(bx[0], bx[1]), corner(bx[2], bx[1]), corner(bx[0], bx[3]), corner(bx[2], bx[3])]);
+-    Some(PlanarThin { o, n, a, b, segs, bx, lo, hi, cap, grade, reach, enc })
++    let blk: Vec<[f64; 4]> = segs.chunks(16).map(|c| c.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, g| [b[0].min(g[0]).min(g[2]), b[1].min(g[1]).min(g[3]), b[2].max(g[0]).max(g[2]), b[3].max(g[1]).max(g[3])])).collect();
++    Some(PlanarThin { o, n, a, b, segs, bx, lo, hi, cap, grade, reach, enc, blk, hint: std::sync::atomic::AtomicUsize::new(0) })
+ }
+ 
+ /// Build the `"thickness"` field (see the [module docs](self)). Errors name the bad key.
+diff --git a/crates/sm-topo-api/src/geometry.rs b/crates/sm-topo-api/src/geometry.rs
+index 064894c3..1e0d4f01 100644
+--- a/crates/sm-topo-api/src/geometry.rs
++++ b/crates/sm-topo-api/src/geometry.rs
+@@ -473,8 +473,18 @@ pub fn volume_moments<V: TopologyView + ?Sized>(view: &V, v: EntityId) -> Result
+ 
+ /// Classify a parameter-space point against a face (winding number of the sampled boundary;
+ /// `On` within the model's linear tolerance of the boundary curves).
++pub fn classify_points_on_face<V: TopologyView + ?Sized>(view: &V, f: EntityId, uvs: &[Uv]) -> Result<Vec<PointClass>, QueryError> {
++    let fs = sample_face(view, f, false)?;
++    uvs.iter().map(|&uv| classify_with(view, f, &fs, uv)).collect()
++}
++
++/// proto
+ pub fn classify_point_on_face<V: TopologyView + ?Sized>(view: &V, f: EntityId, uv: Uv) -> Result<PointClass, QueryError> {
+     let fs = sample_face(view, f, false)?;
++    classify_with(view, f, &fs, uv)
++}
++
++fn classify_with<V: TopologyView + ?Sized>(view: &V, f: EntityId, fs: &FaceSamples<'_>, uv: Uv) -> Result<PointClass, QueryError> {
+     let tol = view.tolerance().linear.max(1e-12);
+     let p3 = fs.surf.eval(uv);
+     // On the boundary: exact distance to the edge curves (clamped to the edge ranges).
