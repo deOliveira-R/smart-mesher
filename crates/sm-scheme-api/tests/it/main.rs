@@ -8,6 +8,7 @@ mod contracts;
 mod copies;
 mod corners;
 mod determinism;
+mod estimate;
 mod edge_map;
 mod freeze;
 mod gaps2;

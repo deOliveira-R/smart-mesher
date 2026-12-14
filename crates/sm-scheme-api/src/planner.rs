@@ -35,6 +35,7 @@ use sm_model_api::{Deck, FaceKindView, PieceRef, PieceShape};
 use sm_topo_api::{CornerKey, Dim, TopologyViewExt};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, PoisonError};
 
 pub(crate) struct Region {
     pub volumes: Vec<EntityId>,
@@ -1304,6 +1305,27 @@ impl<'a, 'r> Planner<'a, 'r> {
         }
         let owned = if self.drv.size.is_none() { field_for(intent.defaults.sizing.as_ref())? } else { None };
         let field: Option<&dyn SizeField> = self.drv.size.or(owned.as_deref());
+        // The interval goal of an edge is a pure function of the edge and the field, so the
+        // goals of the edges without a request are computed concurrently into one slot per
+        // edge and read back in edge order below. A failure surfaces at the first edge (in
+        // order) that has one, exactly as in a serial run.
+        let goals: Vec<Mutex<Option<Result<f64>>>> = match field {
+            Some(f) => {
+                let todo: Vec<EntityId> = self.region.edges.iter().copied().filter(|e| !req.contains_key(e)).collect();
+                let slots: Vec<Mutex<Option<Result<f64>>>> = todo.iter().map(|_| Mutex::new(None)).collect();
+                let run = |i: usize| {
+                    let g = geom::edge_size_goal(topo, todo[i], f);
+                    *slots[i].lock().unwrap_or_else(PoisonError::into_inner) = Some(g);
+                };
+                match self.drv.exec {
+                    Some(x) => x.run(todo.len(), &run),
+                    None => (0..todo.len()).for_each(run),
+                }
+                slots
+            }
+            None => Vec::new(),
+        };
+        let mut goals = goals.into_iter();
         for &e in &self.region.edges {
             let c = match req.get(&e).map(|x| &x.0) {
                 Some(Firm { value: IntervalRequest::Count(n), firmness }) => {
@@ -1320,7 +1342,11 @@ impl<'a, 'r> Planner<'a, 'r> {
                     }
                 }
                 None => match field {
-                    Some(f) => (Origin::Sizing, IntervalConstraint::Goal { edge: e, goal: geom::edge_size_goal(topo, e, f)? }),
+                    Some(_) => {
+                        let g = goals.next().and_then(|m| m.into_inner().unwrap_or_else(PoisonError::into_inner));
+                        let goal = g.ok_or_else(|| SchemeError::Input("goal slot unfilled".into()))??;
+                        (Origin::Sizing, IntervalConstraint::Goal { edge: e, goal })
+                    }
                     None => (Origin::Sizing, IntervalConstraint::Goal { edge: e, goal: 1.0 }),
                 },
             };

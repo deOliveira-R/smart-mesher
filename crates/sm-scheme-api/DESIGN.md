@@ -309,3 +309,29 @@ All four requests were accepted (W0e decisions 1 to 4) and applied in W0f: `Clas
   built by scheme implementations and users with literal syntax and have no constructors, so
   marking them would break every implementer for no expected growth; a new field there would be
   a new variant instead.
+
+## W6-2: the cell estimate (F9 item 2)
+
+`Driver::estimate_cells(plan, view, targets)` keeps its signature. Per volume:
+
+- **Swept** (the plan gives a face of the volume the role `SweepSource`): for each source face, its planned cell count times the planned axial count. The axial count is the sum of interval counts along one column of the linking-face edges that are on no source or target face (depth first from the lowest source vertex, so it follows the sweep's layer rows; for a many-to-one sweep the column is the imprinted path). A source face meshed by `map` is exact: `i * j` from its solved layout. Any other source face is the bulk `area / h^2` plus half a cell per boundary interval (`nodes / 2`), with `area` the vector area of the polygon through the planned boundary nodes (at most 64 samples per edge, holes by loop orientation) and `h` the perimeter over the number of planned boundary intervals. A face whose caps are triangles only is `4/sqrt(3) area / h^2` (equilateral, no boundary term).
+- **Every other volume** (mapped, tetrahedral, polyhedral): unchanged, the cube of the geometric mean of the solved interval counts of its edges. Exact for a structured hex brick (`a*b*c`); it counts cube-sized cells, so for tetrahedra it is low by the tet-per-cube factor (6.0 measured on a box).
+- A swept volume whose source face or column cannot be found falls back to the second rule.
+
+The boundary term is there because the bulk term alone under-counts small structured faces: an ogrid disc, an annulus one cell thick and a paved square with holes carry more cells than `area / h^2` (the mini at 0.3, no z hint: bulk term only 0.21 of the cells, bulk plus boundary 0.60). It over-counts a large regular face by `nodes / 2` per layer. Boundary spacing `h` is the planned spacing of the face's own edges, so a face whose size field coarsens inward (thickness) is over-counted in triangles and, less, in quads.
+
+Estimate against the cells the mesh has, `openmc-mini-3x3` full height (`smesh` release, stock tolerance, `mesh.plan` estimate then `mesh.run`; script files `docs/design/w6/exit-assembly/size_*.txt`):
+
+| case | strategy | estimate before | estimate now | cells | before / cells | now / cells |
+|---|---|---|---|---|---|---|
+| `size_thick`, no z hint | default (hex) | 6,200,161 | 491,092 | 602,173 | 10.3 | 0.82 |
+| `size_thick_z` | default (hex) | 625,287 | 46,654 | 55,030 | 11.4 | 0.85 |
+| `mesh.size 0.3`, no z hint | hex_only | 209,343 | 35,623 | 59,429 | 3.5 | 0.60 |
+| `mesh.size 0.3`, z 10 | hex_only | 31,245 | 5,317 | 8,870 | 3.5 | 0.60 |
+| `size_thick_z_wedge` | default, trimesh caps + sweep (wedge) | 1,648,530 | 170,552 | 109,240 | 15.1 | 1.56 |
+| box 2 x 3 x 4, size 0.2 | hex_only and default (mapped or swept brick) | 3,000 | 3,000 | 3,000 | 1.00 | 1.00 |
+| box 2 x 3 x 4, size 0.2 | tet | 3,000 | 3,000 | 18,008 | 0.17 | 0.17 |
+
+(the tet row is the unchanged rule; on the mini and the pin a tet route does not get through the 12 degree gate, so the box is the tet case). The wedge row is high because triangles on the thickness field coarsen inward while `h` is the boundary spacing; hex rows are low for the same reason in the other direction (fine features dominate). The estimate is a budget guard, not a count: it is now within a factor 2 on every route above, was 3.5 to 15 high.
+
+Tests: `tests/it/estimate.rs` (swept `map` source exact, paved source equals the stated formula, bricks swept and mapped equal the mesh's cell count).

@@ -172,6 +172,9 @@ pub struct Driver<'r> {
     /// Cancellation handle. When it fires the driver returns [`SchemeError::Cancelled`]
     /// between waves and after a job error, before blame and re-plan.
     pub cancel: Option<ApplyCtxScope<'r>>,
+    /// Runs the independent per-edge size goals of the planner. `None`: one after the other on
+    /// the calling thread. The plan is bit-identical for every executor.
+    pub exec: Option<&'r dyn Executor>,
 }
 
 /// What one job produced.
@@ -183,13 +186,20 @@ enum JobOut {
 impl<'r> Driver<'r> {
     /// A driver with default options and no size override.
     pub fn new(registry: &'r SchemeRegistry, solver: &'r dyn IntervalSolver, picker: &'r dyn CornerPicker) -> Self {
-        Self { registry, solver, picker, size: None, options: DriverOptions::default(), cancel: None }
+        Self { registry, solver, picker, size: None, options: DriverOptions::default(), cancel: None, exec: None }
     }
 
     /// Give the driver a cancellation handle ([`Driver::cancel`]).
     #[must_use]
     pub fn with_cancel(mut self, cancel: ApplyCtxScope<'r>) -> Self {
         self.cancel = Some(cancel);
+        self
+    }
+
+    /// Run the planner's per-edge size goals on `exec` ([`Driver::exec`]).
+    #[must_use]
+    pub fn with_executor(mut self, exec: &'r dyn Executor) -> Self {
+        self.exec = Some(exec);
         self
     }
 
@@ -573,8 +583,8 @@ impl<'r> Driver<'r> {
     /// - **swept** (the plan gives a face the role [`Role::SweepSource`] for the volume): per
     ///   source face, its planned cell count times the planned axial count (the sum of interval
     ///   counts along one column of the linking faces). A source face meshed by `map` is exact
-    ///   (`i * j` from its solved layout). Any other source face is `area / h^2` (quads) or
-    ///   `4/sqrt(3) area / h^2` (triangle-only caps), with the area of the polygon through the
+    ///   (`i * j` from its solved layout). Any other source face is `area / h^2` plus half a cell per
+    ///   boundary interval (quads) or `4/sqrt(3) area / h^2` (triangle-only caps), with the area of the polygon through the
     ///   planned boundary nodes and `h` the mean planned boundary spacing of the face;
     /// - **every other volume** (mapped, tetrahedral, polyhedral, unresolved): the cube of the
     ///   geometric mean of the solved interval counts of its edges. That is exact for a
@@ -781,7 +791,7 @@ fn column_count(
 }
 
 /// Planned cells of the surface mesh of `face`: `i * j` from the layout of a `map` face, else
-/// `area / h^2` (times `4/sqrt(3)` for a triangle-only mesh).
+/// `area / h^2 + nodes / 2` (quads) or `4/sqrt(3) area / h^2` (triangle-only mesh).
 fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<f64> {
     if let Some(l) = plan.layout(face)
         && l.rule == VertexRule::Map
@@ -818,8 +828,13 @@ fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<f6
     }
     let h = perimeter / nodes;
     let caps = plan.target(Target::Surface(face))?.caps;
-    let per_h2 = if caps.contains(Caps::TRI) && !caps.contains(Caps::QUAD) { 4.0 / 3.0_f64.sqrt() } else { 1.0 };
-    Some(per_h2 * area / (h * h))
+    if caps.contains(Caps::TRI) && !caps.contains(Caps::QUAD) {
+        // Equilateral triangles: 4 / sqrt(3) per h^2 (Euler: no boundary term).
+        return Some(4.0 / 3.0_f64.sqrt() * area / (h * h));
+    }
+    // Quads: the bulk plus half a cell per boundary interval (a strip thinner than `h` still
+    // carries one cell per two boundary intervals; Euler gives `cells >= nodes / 2 - 1`).
+    Some(area / (h * h) + 0.5 * nodes)
 }
 
 fn phase_of(e: &SchemeError) -> Phase {
