@@ -88,6 +88,26 @@ assignment the refusal is coded (`mesh.iia_node_budget`, `mesh.iia_component_siz
 constraint ids and edges involved. A node-budget overrun in phase 2 keeps the phase-1 values
 (feasible, optimal in the maximum only).
 
+Measured on the pin-lattice problem (`benches/lattice.rs`, one component, release build, user
+CPU seconds of one solve, loaded laptop so read them as upper bounds; `max_nodes` 400 000):
+
+| n | classes | CPU s | ms per class | max rel. deviation | mean | circle counts (ordinary pins) |
+|---|---|---|---|---|---|---|
+| 9 | 261 | 3.0 | 11.4 | 0.4429 | 0.386 | 46 on 76 of 81 |
+| 13 | 533 | 5.7 | 10.6 | 0.4429 | 0.392 | 46 on 164 of 169 |
+| 17 | 901 | 9.2 | 10.2 | 0.4429 | 0.395 | 46 on 284 of 289 |
+| 21 | 1365 | 13.3 | 9.7 | | | |
+| 25 | 1925 | 18.4 | 9.6 | 0.4429 | 0.398 | 46 on 620 of 625 |
+| 33 | 3333 | 31.8 | 9.5 | | | |
+| 41 | 5125 | 50.4 | 9.8 | | | |
+| 57 | 9861 | 95.4 | 9.7 | | | |
+
+Cost is linear in classes (about 10 CPU ms per class), quality is flat in n: the maximum
+deviation is the same at every size and ordinary pins agree with each other. Every one of these
+solves ends as a budget-exhausted, polished incumbent (the status the 261-class component
+already had), not a proven optimum. No decomposition is done: the maximum deviation couples all
+pins of a lattice, and the answer of a coupled component cannot be assembled from parts.
+
 Infeasibility reports name the constraints (hard counts, ranges and merge rows of the involved
 classes, plus the violated row) and the edges involved, never relaxing a hard count.
 

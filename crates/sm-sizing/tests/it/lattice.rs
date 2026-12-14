@@ -79,6 +79,7 @@ fn n13_is_above_the_gate_and_plans_equal_for_one_thread_and_many() {
 
 #[test]
 fn the_search_path_is_never_worse_than_the_reference_and_the_reference_answer_is_kept_above_the_gate() {
+    let (mut reference_ok, mut reference_err) = (0, 0);
     for n in 1..=6 {
         let p = pin_lattice(n, n % 2 == 1);
         let reference = ReferenceIntervalSolver::default().solve(&p.0, &p.1);
@@ -89,16 +90,19 @@ fn the_search_path_is_never_worse_than_the_reference_and_the_reference_answer_is
         check_plan(&p, &direct);
         match reference {
             Ok(r) => {
+                reference_ok += 1;
                 assert_eq!(kept.expect("kept"), r, "n = {n}: the reference answer is kept");
                 assert!(objective(&p, &direct) <= objective(&p, &r), "n = {n}: the search path is not worse than the reference");
             }
             Err(_) => {
+                reference_err += 1;
                 // The reference finds nothing: the search takes over and gives the same plan
                 // as when it is asked first.
                 assert_eq!(kept.expect("search after the reference"), direct, "n = {n}");
             }
         }
     }
+    assert!(reference_ok > 0 && reference_err > 0, "the comparison must run in both arms");
 }
 
 #[test]
