@@ -2,7 +2,7 @@
 //! fixed point (exact in-circle where the chart is isometric, the 3-D opposite-angle sum
 //! otherwise).
 
-use super::refine::measure;
+use super::refine::measure_angles;
 use super::{Cdt, Geometry2, NONE, OptimizeOptions};
 use sm_core::Point3;
 use sm_fmath::FMath;
@@ -86,8 +86,8 @@ impl Cdt {
                     break;
                 }
                 // The smallest angle is at most 60 degrees, so its sine orders like the angle.
-                before = before.min(measure(g, pos3(tv[0], false), pos3(tv[1], false), pos3(tv[2], false)).sin_min);
-                after = after.min(measure(g, pos3(tv[0], true), pos3(tv[1], true), pos3(tv[2], true)).sin_min);
+                before = before.min(measure_angles(g, pos3(tv[0], false), pos3(tv[1], false), pos3(tv[2], false)).sin_min);
+                after = after.min(measure_angles(g, pos3(tv[0], true), pos3(tv[1], true), pos3(tv[2], true)).sin_min);
             }
             if ok && after >= before && target != old {
                 self.pts[v as usize] = target;
