@@ -164,3 +164,31 @@ W6-0 is complete (PR #33, main `8fbd3195`, main run green).
 4. **Heavy runs may go to Colab through the login node** (measurements, the intake test, the
    gate). Builds and agents stay on the laptop for now; macOS pins and the macOS census can only
    run there. Worktree jobs read the shared build cache and never write it.
+
+## F8 (user, 2026-12-14): PR #35 accepted (interval-goal contract); where the speed work goes
+
+PR #34 (part B) merged at main `3d1357eb`, PR #35 (part C) at main `b85ec0e3`.
+
+1. **The bound is accepted:** `GOAL_TOLERANCE` = 1e-4 intervals, absolute. The nearest goal to a
+   rounding tie on any measured deck is 0.0038 away. This is the contract change of F6 item 4:
+   a stated error bound reached by local refinement, with a typed error when a cap stops it.
+2. **Exception to F4 rule 2, accepted:** a jump in the size field with `L * |1/h1 - 1/h2| / tol`
+   of about 4e10 or more reaches the depth cap, and the goal is then a typed error although the
+   value was within tolerance in every such case measured at 1e-4. The regime (goals of 6e6
+   intervals and more) is far from any deck. It stays a reported cap.
+3. **Blind spot, accepted as is and put on the backlog as W6-BL-27:** a size-field feature
+   narrower than about 1/100 of an edge can be missed with nothing reported (no misses at
+   half-widths of 1/50 to 1/100 of the edge; 1 of 400 at 1/120; 22 % at 1/200, wrong by tens of
+   intervals). The old code had the same defect. The fix is to seed the integration from the size
+   field's feature positions along the edge.
+4. **Speed focus (with F7):** instancing, the repeated dry run, and idle cores; and a survey of
+   the rest of the code for significant gains. The survey is a measurement: a candidate enters
+   the plan only with a measured share of run time, and is marked bit-identical or pin-moving.
+   Build settings are not adopted (best gain 6 %, profile-guided optimisation; all variants give
+   identical results; allocators cut peak memory 20 to 25 % with no time gain).
+5. **Order unchanged:** W6-BL-26 (lattice-element imprinting) stays before instancing (F6).
+   Instancing needs equal interval counts on equal pins first (the solver gives 46 and 48
+   divisions on identical pins today), which moves pins: it gets a design step and a ruling.
+6. **Still open:** the exit test (hex A, wedge W). Measured since F6: the hex mesh is an o-grid
+   on every cross-section face, not paved; the mini passes the quality profile (worst
+   non-orthogonality 65.2 against 70); the 17x17's 1,270 failing faces are not located.
