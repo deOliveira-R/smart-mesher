@@ -1,0 +1,7 @@
+ab_1_r1 smesh_tricbrt  46.28 real 26.70 user 0.39 sys  191303321590 instructions retired  57061640412 cycles elapsed 
+PROF op mesh.auto wall 15.88 cpu 8.76 PROF op mesh.run wall 15.46 cpu 8.90 PROF op mesh.validate wall 0.75 cpu 0.44 PROF op mesh.quality wall 0.34 cpu 0.22 PROF op mesh.to_poly wall 11.05 cpu 7.57 ['hashes 89f7a77e05ae1ece add8b856c23683ca', 'poly 55170']
+0
+ab_2_r1 smesh_tricbrtslot  49.08 real 25.49 user 0.45 sys  185593085383 instructions retired  55036995499 cycles elapsed 
+PROF op mesh.auto wall 16.83 cpu 8.73 PROF op mesh.run wall 17.74 cpu 8.91 PROF op mesh.validate wall 0.94 cpu 0.43 PROF op mesh.quality wall 0.41 cpu 0.21 PROF op mesh.to_poly wall 10.11 cpu 6.47 ['hashes 89f7a77e05ae1ece add8b856c23683ca', 'poly 55170']
+0
+finished

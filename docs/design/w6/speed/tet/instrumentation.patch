@@ -58,17 +58,23 @@ index df790772..a856b8a1 100644
 +    eprintln!("PROF op {name} wall {:.2} cpu {:.2}", t.0.elapsed().as_secs_f64(), prof_cpu() - t.1);
 +}
 diff --git a/crates/sm-scheme-tet/src/scheme.rs b/crates/sm-scheme-tet/src/scheme.rs
-index 53db55f1..9278a682 100644
+index 53db55f1..77c76f7a 100644
 --- a/crates/sm-scheme-tet/src/scheme.rs
 +++ b/crates/sm-scheme-tet/src/scheme.rs
-@@ -399,7 +399,10 @@ impl Scheme for TetVolume {
+@@ -399,7 +399,16 @@ impl Scheme for TetVolume {
                      opts.max_steiner = 8 * input.points.len() + 100_000 + wanted.min(1.0e8) as usize;
                  }
              }
 -            match tetrahedralize(&input, &opts) {
 +            let __t0 = std::time::Instant::now();
 +            let __r = tetrahedralize(&input, &opts);
-+            if let Ok(m) = &__r { eprintln!("PROF tet {owner} tris {} tets {} total_ms {:.0} stage_ms {:?} stats {:?}", input.tris.len(), m.tets.len(), __t0.elapsed().as_secs_f64()*1e3, m.stats.stage_ms, (m.stats.n_steiner_recovery, m.stats.n_steiner_refine, m.stats.n_recovery_restarts)); }
++            if let Ok(m) = &__r {
++                use std::io::Write;
++                let line = format!("PROF tet {owner} tris {} tets {} total_ms {:.0} stage_ms {:?} stats {:?} thread {:?}\n", input.tris.len(), m.tets.len(), __t0.elapsed().as_secs_f64() * 1e3, m.stats.stage_ms, (m.stats.n_steiner_recovery, m.stats.n_steiner_refine, m.stats.n_recovery_restarts), std::thread::current().id());
++                if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(std::env::var("SM_PROF_FILE").unwrap_or_else(|_| "/dev/null".into())) {
++                    let _ = f.write_all(line.as_bytes());
++                }
++            }
 +            match __r {
                  Ok(mesh) => {
                      let bad = if quads.is_empty() { None } else { first_nonpositive(&mesh) };

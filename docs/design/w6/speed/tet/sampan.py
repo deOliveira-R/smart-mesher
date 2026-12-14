@@ -40,7 +40,7 @@ for i, (d, c, n) in enumerate(nodes):
     total += s
     selfc[names[-1]] += s
     for p in pats:
-        if any(p in x for x in names):
+        if all(any(q in x for x in names) for q in p.split("&")):
             inc[p] += s
 print("busy samples", total)
 for p in pats:
