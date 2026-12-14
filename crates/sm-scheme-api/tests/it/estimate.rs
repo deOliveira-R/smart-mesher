@@ -5,8 +5,8 @@ use sm_core::Point3;
 use sm_mesh_api::MeshRead;
 use sm_scheme_api::stubs::{brick_setup, registry};
 use sm_scheme_api::{
-    Driver, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, ScopedThreads,
-    SchemeChoice, Sequential, SizeField, WholeFaces,
+    Driver, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice,
+    ScopedThreads, Sequential, SizeField, WholeFaces,
 };
 
 fn counts(ids: &sm_topo_api::fixtures::BrickIds, n: [u32; 3]) -> MeshIntent {
@@ -78,9 +78,7 @@ fn structured_bricks_estimate_their_cell_count() {
         let mut intent = counts(&ids, n);
         intent.set_scheme(ids.volume, sweep_z(&ids));
         let mut alloc = sm_mesh_api::SerialAlloc::new();
-        let out = driver
-            .mesh(&input, &intent, &Sequential, sm_mesh_api::reference::ReferenceBuilder::new(), &mut alloc)
-            .expect("mesh");
+        let out = driver.mesh(&input, &intent, &Sequential, sm_mesh_api::reference::ReferenceBuilder::new(), &mut alloc).expect("mesh");
         assert_eq!(out.finished.mesh.count(sm_mesh_api::MeshEntityKind::Cell) as f64, want);
         assert_eq!(Driver::estimate_cells(&out.plan, &topo, &sel), want, "swept {n:?}");
         // Mapped (plan only: the stub does not generate): the geometric-mean cube is exact.

@@ -2,6 +2,7 @@
 //! wave), verify copies, and commit in a fixed order into a [`MeshBuild`]; `mesh` re-plans
 //! around failures.
 
+use crate::caps::Caps;
 use crate::copy;
 use crate::error::{Attempt, FailureKind, Phase, Result, SchemeError};
 use crate::exec::Executor;
@@ -9,13 +10,12 @@ use crate::geom;
 use crate::intent::{MeshIntent, RequestCascade, SchemeName};
 use crate::patch::{ElemShape, Patch, PatchBuilder, PatchSet, SchemeNote};
 use crate::plan::{CopyMode, Plan};
-use crate::caps::Caps;
 use crate::problem::{MeshConstraint, Role, Selection};
-use crate::vertex::VertexRule;
 use crate::scheme::{GenCtx, MeshInput, SchemeRegistry};
 use crate::sizing::{SizeField, field_for};
 use crate::solve::{CornerPicker, IntervalSolver};
 use crate::target::{Job, NodeKey, SchemeDim, Target};
+use crate::vertex::VertexRule;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sm_core::{EntityId, Point3, Vector3};
 use sm_fmath::FMath;
