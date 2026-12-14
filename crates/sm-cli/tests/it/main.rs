@@ -19,6 +19,7 @@ mod milestone_w4_pin;
 mod milestone_w4_poly;
 mod milestone_w4_regions;
 mod milestone_w5_transport;
+mod milestone_w6_exit;
 mod p0_rows;
 mod platform_pins;
 mod serve_ws;

@@ -145,7 +145,7 @@ fn auto_strategies_lists_default_hex_only_tet_ascending() {
     let r = query(&s, "mesh.auto_strategies", json!({}));
     let rows = r["strategies"].as_array().expect("rows");
     let names: Vec<&str> = rows.iter().map(|x| x["name"].as_str().expect("n")).collect();
-    assert_eq!(names, ["default", "hex_only", "tet"]);
+    assert_eq!(names, ["default", "hex_only", "prism", "tet"]);
     for x in rows {
         assert!(!x["description"].as_str().expect("d").is_empty());
     }

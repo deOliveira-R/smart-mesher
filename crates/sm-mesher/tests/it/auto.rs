@@ -91,7 +91,7 @@ impl Scheme for SweepAs {
 }
 
 /// A volume scheme that always scores highest and always fails to generate (fallback).
-struct Flaky;
+pub(crate) struct Flaky;
 
 impl Scheme for Flaky {
     fn name(&self) -> &str {
@@ -111,16 +111,16 @@ impl Scheme for Flaky {
     }
 }
 
-fn lists(surface: &[&str], volume: &[&str]) -> AutoLists {
+pub(crate) fn lists(surface: &[&str], volume: &[&str]) -> AutoLists {
     let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect();
     AutoLists { curve: v(&["equal"]), surface: v(surface), volume: v(volume) }
 }
 
-fn session_with(reg: sm_scheme_api::SchemeRegistry, cfg: impl FnOnce(MesherConfig) -> MesherConfig) -> Session {
+pub(crate) fn session_with(reg: sm_scheme_api::SchemeRegistry, cfg: impl FnOnce(MesherConfig) -> MesherConfig) -> Session {
     Session::new(engine_cfg(cfg(MesherConfig::new(reg)), DerivedCache::default()))
 }
 
-fn brick_n(s: &mut Session, n: usize) {
+pub(crate) fn brick_n(s: &mut Session, n: usize) {
     for i in 0..n {
         let op = CreateBrick { origin: [3.0 * i as f64, 0.0, 0.0], size: [1.0; 3] };
         run(s, &op).expect("brick");
@@ -258,7 +258,7 @@ fn a5_replan_budget_values() {
     assert_eq!(replan_budget(40), 96);
 }
 
-fn flaky_session(strategy: DefaultStrategy, n: usize) -> Session {
+pub(crate) fn flaky_session(strategy: DefaultStrategy, n: usize) -> Session {
     let mut reg = stubs::registry();
     reg.register(Box::new(Flaky)).expect("flaky");
     let mut s = session_with(reg, |c| c.with_strategy(Arc::new(strategy)));

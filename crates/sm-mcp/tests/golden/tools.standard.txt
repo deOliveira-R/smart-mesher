@@ -8,6 +8,7 @@ help
 mesh__agglomerate
 mesh__auto
 mesh__auto_strategies
+mesh__budget
 mesh__decompose_plan
 mesh__default_size
 mesh__delete

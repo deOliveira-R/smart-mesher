@@ -7,7 +7,7 @@
 //! cannot move the hash of a recorded timeline.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ use crate::decompose_query::{DecomposeStatus, volume_cuts};
 use crate::exec::RayonExec;
 use crate::intent_layer::IntentLayer;
 use crate::intent_ops::{finish, live_targets, store_scheme, warn_kept};
-use crate::mesh_ops::{estimate_face_cells, faces_mode, failed, make_driver, size_field};
+use crate::mesh_ops::{FieldCx, SharedField, budget_of, estimate_face_cells, faces_mode, failed_in, make_driver, size_field};
 
 /// Name of the strategy `mesh.auto` uses when none is given.
 pub const DEFAULT_STRATEGY: &str = "default";
@@ -70,24 +70,38 @@ pub struct SchemeAssignment {
     #[serde(skip)]
     #[schemars(skip)]
     pub tet_reasons: Option<Vec<String>>,
+    /// Set by a strategy that wants a diagnostic about this target: `(code, message)`, reported
+    /// by `mesh.auto` as a warning on the target. Never stored.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub note: Option<(&'static str, String)>,
 }
 
 impl SchemeAssignment {
     /// An assignment with no parameters.
     pub fn new(target: EntityId, scheme: &str) -> Self {
-        Self { target, scheme: scheme.to_owned(), params: None, tet_reasons: None }
+        Self { target, scheme: scheme.to_owned(), params: None, tet_reasons: None, note: None }
     }
 }
 
 /// What a strategy sees: the model, the recorded intent, the targets and the mesher service.
 pub struct AutoInput<'a> {
-    cfg: &'a MesherConfig,
-    model: &'a ModelLayer,
-    intent: &'a MeshIntent,
-    targets: &'a [EntityId],
-    faces: bool,
+    pub(crate) cfg: &'a MesherConfig,
+    pub(crate) model: &'a ModelLayer,
+    pub(crate) intent: &'a MeshIntent,
+    pub(crate) targets: &'a [EntityId],
+    pub(crate) faces: bool,
     alloc: SerialAlloc,
     cancel: Option<ApplyCtxScope<'a>>,
+    pub(crate) budget: u64,
+    fcx: Option<FieldCx<'a>>,
+    scratch: Mutex<Option<Scratch>>,
+}
+
+/// The finished scratch mesh of a strategy's plan, offered to `crate::reuse`.
+pub(crate) struct Scratch {
+    pub meshed: sm_scheme_api::Meshed<sm_mesh::Mesh>,
+    pub alloc: SerialAlloc,
 }
 
 impl<'a> AutoInput<'a> {
@@ -99,7 +113,27 @@ impl<'a> AutoInput<'a> {
         faces: bool,
         alloc: SerialAlloc,
     ) -> Self {
-        Self { cfg, model, intent, targets, faces, alloc, cancel: None }
+        Self { cfg, model, intent, targets, faces, alloc, cancel: None, budget: cfg.max_cells(), fcx: None, scratch: Mutex::new(None) }
+    }
+
+    /// The cell budget in force and the state and cache that share the size field between ops.
+    #[must_use]
+    pub(crate) fn with_run_env(mut self, budget: u64, fcx: FieldCx<'a>) -> Self {
+        self.budget = budget;
+        self.fcx = Some(fcx);
+        self
+    }
+
+    /// The finished scratch mesh a strategy left (see [`AutoInput::keep_scratch`]).
+    pub(crate) fn take_scratch(&self) -> Option<Scratch> {
+        self.scratch.lock().unwrap_or_else(|p| p.into_inner()).take()
+    }
+
+    /// A strategy that planned and meshed all of `targets` into a scratch mesh under exactly
+    /// the intent it will answer for may leave that mesh here; `mesh.auto` hands it to the
+    /// `mesh.run` that follows if nothing changes in between (see `reuse`).
+    pub(crate) fn keep_scratch(&self, s: Scratch) {
+        *self.scratch.lock().unwrap_or_else(|p| p.into_inner()) = Some(s);
     }
 
     /// Give the input the op's cancel handle ([`AutoInput::cancel`]).
@@ -268,25 +302,51 @@ pub(crate) fn scratch_plan(
     fixed_budget: Option<usize>,
     cancel: Option<ApplyCtxScope<'_>>,
 ) -> Result<(Plan, Vec<Attempt>), SchemeError> {
-    let field = size_field(cfg, intent, model.topo(), targets).map_err(|e| SchemeError::Input(e.to_string()))?;
-    let mut driver = make_driver(cfg, field.as_deref(), faces, targets.len());
+    let (m, _) = scratch_mesh(cfg, model, intent, targets, faces, alloc, fixed_budget, cancel, cfg.max_cells(), None)?;
+    Ok((m.plan, m.attempts))
+}
+
+/// [`scratch_plan`] that returns the whole scratch result and its allocator, under the cell
+/// budget `budget`, building the size field through `fcx` when given.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn scratch_mesh(
+    cfg: &MesherConfig,
+    model: &ModelLayer,
+    intent: &MeshIntent,
+    targets: &[EntityId],
+    faces: bool,
+    alloc: &SerialAlloc,
+    fixed_budget: Option<usize>,
+    cancel: Option<ApplyCtxScope<'_>>,
+    budget: u64,
+    fcx: Option<FieldCx<'_>>,
+) -> Result<(sm_scheme_api::Meshed<sm_mesh::Mesh>, SerialAlloc), SchemeError> {
+    let field: SharedField = {
+        let _t = crate::timing::timer("mesh.auto", "size_field");
+        size_field(cfg, intent, model.topo(), targets, fcx).map_err(|e| SchemeError::Input(e.to_string()))?
+    };
+    let mut driver = make_driver(cfg, (*field).as_deref(), faces, targets.len(), budget);
     driver.cancel = cancel;
     if let Some(n) = fixed_budget {
         driver.options.max_replans = n;
     }
     let mi = MeshInput::new(model.topo(), model.model(), &WholeFaces, targets);
-    let (plan, used) = plan_with_blame(&driver, &mi, intent)?;
+    let (plan, used) = {
+        let _t = crate::timing::timer("mesh.auto", "plan");
+        plan_with_blame(&driver, &mi, intent)?
+    };
     driver.options.max_replans = driver.options.max_replans.saturating_sub(used);
     if faces {
         let cells = estimate_face_cells(&plan, model.topo(), targets);
-        if cells > cfg.max_cells() as f64 {
-            return Err(SchemeError::OverBudget { cells, max: cfg.max_cells() });
+        if cells > budget as f64 {
+            return Err(SchemeError::OverBudget { cells, max: budget });
         }
     }
     let builder = if faces { MeshBuilder::surface() } else { MeshBuilder::new() };
     let mut alloc = alloc.clone();
+    let _t = crate::timing::timer("mesh.auto", "generate");
     let meshed = driver.mesh_from_plan(&mi, intent, plan, &RayonExec, builder, &mut alloc)?;
-    Ok((meshed.plan, meshed.attempts))
+    Ok((meshed, alloc))
 }
 
 /// The `"default"` strategy: scores the candidate lists with the planner and falls back through
@@ -374,11 +434,32 @@ impl AutoStrategy for DefaultStrategy {
     }
 
     fn choose(&self, input: &AutoInput<'_>) -> Result<Vec<SchemeAssignment>, SchemeError> {
+        self.choose_in(input, input.intent)
+    }
+}
+
+impl DefaultStrategy {
+    /// [`AutoStrategy::choose`] over `base` instead of the recorded intent: `base` is the
+    /// intent plus choices the caller makes hard before the scratch plan (the `prism` strategy's
+    /// wedge volumes). Rows chosen by the lists are the answer; the scratch mesh is kept for
+    /// `mesh.run` only if `base` adds nothing the answer would not store.
+    pub(crate) fn choose_in(&self, input: &AutoInput<'_>, base: &MeshIntent) -> Result<Vec<SchemeAssignment>, SchemeError> {
         let cfg = input.cfg;
-        let mut intent = input.intent.clone();
+        let mut intent = base.clone();
         intent.defaults.auto = self.policy(cfg);
-        let (plan, attempts) =
-            scratch_plan(cfg, input.model, &intent, input.targets, input.faces, &input.alloc, self.fixed_budget, input.cancel)?;
+        let (meshed, alloc_after) = scratch_mesh(
+            cfg,
+            input.model,
+            &intent,
+            input.targets,
+            input.faces,
+            &input.alloc,
+            self.fixed_budget,
+            input.cancel,
+            input.budget,
+            input.fcx,
+        )?;
+        let (plan, attempts) = (&meshed.plan, &meshed.attempts);
         let mut out = Vec::new();
         for row in &plan.problem.targets {
             if !matches!(row.selection, Selection::Auto { .. }) {
@@ -398,7 +479,7 @@ impl AutoStrategy for DefaultStrategy {
             }
             if self.warn_tet && want == EntityKind::TopoVolume && row.scheme.as_str() == self.tet {
                 let mut why: Vec<String> = Vec::new();
-                for at in &attempts {
+                for at in attempts {
                     if at.target == row.target && at.scheme != row.scheme {
                         let s = format!("{}: {}", at.scheme, at.message);
                         if !why.contains(&s) {
@@ -411,8 +492,34 @@ impl AutoStrategy for DefaultStrategy {
             out.push(a);
         }
         out.sort_by_key(|a| a.target);
+        // The scratch mesh was made for exactly the rows `out` stores (a fixed replan budget is a
+        // negative control: its runs are not the ones `mesh.run` makes). A tetmesh volume keeps
+        // nothing: its boundary faces are `tridelaunay` in the run's plan and the scratch plan's
+        // rows for them differ (sm-server `b4_tetrahedron_falls_to_tetmesh_with_a_warning`).
+        if self.fixed_budget.is_none() && out.iter().all(|a| a.scheme != "tetmesh") {
+            let mut meshed = meshed;
+            as_run_plan(&mut meshed.plan, &out);
+            input.keep_scratch(Scratch { meshed, alloc: alloc_after });
+        }
         Ok(out)
     }
+}
+
+/// Rewrite a scratch plan into the plan `mesh.run` makes from the stored assignments: the rows
+/// the strategy chose are intent rows there (rank 0), their candidate log and the failures that
+/// led the strategy to them are not in that plan (a hard choice evaluates nothing else), and its
+/// replans are the strategy's, not the run's. The mesh does not depend on any of this; it is
+/// what `mesh.plan` and `mesh.info` show of the stored mesh, so reuse leaves them as they were.
+fn as_run_plan(plan: &mut Plan, assigned: &[SchemeAssignment]) {
+    let ids: std::collections::BTreeSet<EntityId> = assigned.iter().map(|a| a.target).collect();
+    let is_assigned = |t: &Target| t.entity().is_some_and(|e| ids.contains(&e));
+    for row in &mut plan.problem.targets {
+        if is_assigned(&row.target) && matches!(row.selection, Selection::Auto { .. }) {
+            row.selection = Selection::Intent { rank: 0 };
+        }
+    }
+    plan.attempts.retain(|a| !is_assigned(&a.target));
+    plan.rejections = Rejections::default();
 }
 
 /// The strategies a [`MesherConfig`] offers, by name.
@@ -484,6 +591,15 @@ pub struct MeshAuto {
     pub assignments: Option<Vec<SchemeAssignment>>,
 }
 
+/// What `mesh.auto` offers `mesh.run` ([`crate::reuse`]): the scratch mesh and what it was made for.
+struct Offer {
+    scratch: Scratch,
+    targets: Vec<EntityId>,
+    faces: bool,
+    alloc: SerialAlloc,
+    budget: u64,
+}
+
 /// Append `hint` to a `Failed` error (plain or coded), keeping the code and the kind.
 fn with_hint(e: OpError, hint: Option<String>) -> OpError {
     match (e, hint) {
@@ -522,6 +638,8 @@ impl TypedOp for MeshAuto {
         let cfg = ctx.service::<MesherConfig>()?.clone();
         let strategy_name = self.strategy.as_deref().unwrap_or(DEFAULT_STRATEGY);
         let replay = self.assignments.is_some();
+        let _total = crate::timing::timer("mesh.auto", "total");
+        let mut offer: Option<Offer> = None;
         let mut assignments = match &self.assignments {
             Some(a) => {
                 if self.targets.is_some() {
@@ -535,7 +653,10 @@ impl TypedOp for MeshAuto {
                     OpError::Invalid(format!("unknown strategy `{strategy_name}`; known: {}", names.join(", ")))
                 })?;
                 let model = ctx.layer::<ModelLayer>()?.clone();
-                let intent = ctx.layer::<IntentLayer>()?.intent().clone();
+                let (intent, budget) = {
+                    let layer = ctx.layer::<IntentLayer>()?;
+                    (layer.intent().clone(), budget_of(&cfg, layer))
+                };
                 let alloc = ctx.layer::<MeshLayer>()?.alloc().clone();
                 let targets = match &self.targets {
                     Some(t) => live_targets(ctx, t, &[EntityKind::TopoVolume, EntityKind::TopoFace])?,
@@ -551,11 +672,17 @@ impl TypedOp for MeshAuto {
                     return Err(OpError::Invalid("no unmeshed volumes to assign".into()));
                 }
                 let faces = faces_mode(&targets)?;
-                let input = AutoInput::new(&cfg, &model, &intent, &targets, faces, alloc).with_cancel(ctx.scope());
-                strategy.choose(&input).map_err(|e| {
+                let input = AutoInput::new(&cfg, &model, &intent, &targets, faces, alloc.clone())
+                    .with_cancel(ctx.scope())
+                    .with_run_env(budget, FieldCx { state: ctx.state(), derived: ctx.derived() });
+                let chosen = strategy.choose(&input).map_err(|e| {
                     let hint = if strategy_name == HEX_ONLY_STRATEGY { cut_hint(&model, &targets) } else { None };
-                    with_hint(failed(e), hint)
-                })?
+                    with_hint(failed_in(e, &cfg), hint)
+                })?;
+                if let Some(scratch) = input.take_scratch() {
+                    offer = Some(Offer { scratch, targets: targets.clone(), faces, alloc, budget });
+                }
+                chosen
             }
         };
         assignments.sort_by_key(|a| a.target);
@@ -599,6 +726,9 @@ impl TypedOp for MeshAuto {
             ctx.warn("mesh.ungraded_simplex", msg, &ids);
         }
         for a in &assignments {
+            if let Some((code, message)) = &a.note {
+                ctx.warn(code, message.clone(), &[a.target]);
+            }
             if let Some(why) = &a.tet_reasons {
                 let mut msg = format!("{} was given a tet mesh by strategy `{strategy_name}`", a.target);
                 if why.is_empty() {
@@ -609,6 +739,12 @@ impl TypedOp for MeshAuto {
                 msg.push_str(&format!(". To keep hexes: `mesh.scheme {} sweep` or use strategy `hex_only`", a.target));
                 ctx.warn("mesh.auto_tet", msg, &[a.target]);
             }
+        }
+        if let Some(o) = offer
+            && kept.is_empty()
+        {
+            // The assignments are in; the scratch mesh is the one `mesh.run` would make now.
+            crate::reuse::offer(&cfg, ctx.state(), &o.targets, o.faces, &o.alloc, o.budget, o.scratch.meshed, o.scratch.alloc)?;
         }
         if !replay {
             let stored = MeshAuto { strategy: Some(strategy_name.to_owned()), targets: None, assignments: Some(assignments) };

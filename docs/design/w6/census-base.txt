@@ -240,7 +240,7 @@ golden-reviewed|crates/sm-lang/tests/golden/w2/wrong_kind_in_array.txt|any|416af
 golden-reviewed|crates/sm-mcp/tests/golden/session.in.jsonl|any|6e78c1f184ddd2601deb019714f0def4730d7cc4fd730fde2e7d93bc3a326419
 golden-reviewed|crates/sm-mcp/tests/golden/session.out.jsonl|any|54de7040a5f5593d3e9aa7f4223f6fa0662311b6b7dc67feb498b99e960f4a33
 golden-reviewed|crates/sm-mcp/tests/golden/session.out.respell.jsonl|any|3ea8d6a037f3a3d69a53895084f395249777db11c8ac7cc4ea5951e9fefb75d5
-golden-reviewed|crates/sm-mcp/tests/golden/tools.standard.txt|any|a5ec8eae3aab4890d242e8a7b712af23b65ede52d33b563e5a63151c433614b5
+golden-reviewed|crates/sm-mcp/tests/golden/tools.standard.txt|any|c1ee3e41acd9ec713db62038df5ee69572bf26f60abca5646fed12b1ae1a4ebc
 golden-reviewed|crates/sm-mesh-api/tests/golden/validate_broken.txt|any|1bae7b5412546e55a0011438cdea9f8d016e9f90845ec64eb96f8bd23fc6dfad
 golden-reviewed|crates/sm-protocol/golden/catalog.json|any|01d3b85aefa31cbb182bf06cafdae2c2ec604ed2a172706354f1817212ffc60a
 golden-reviewed|crates/sm-protocol/golden/lenient.json|any|104ca833bb34bfd34ae1123f86615f45267a272a7c72dcb8a8adb2470a272be0
