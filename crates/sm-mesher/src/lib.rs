@@ -28,6 +28,7 @@ mod intent_ops;
 mod mesh_ops;
 mod plan_query;
 mod polyscheme;
+mod prism;
 mod reuse;
 mod timing;
 mod volfit;
@@ -50,6 +51,7 @@ pub use plan_query::{
     PlanStatus, WhyKind, explain_plan,
 };
 pub use polyscheme::POLYHEDRON;
+pub use prism::{PRISM_FALLBACK_CODE, PRISM_STRATEGY, PrismStrategy};
 pub use volfit::{MeshPreserveVolume, PreserveMethod};
 pub use voltet::{RadialReport, RadialShellReport, radial_report};
 

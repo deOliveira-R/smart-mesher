@@ -70,25 +70,30 @@ pub struct SchemeAssignment {
     #[serde(skip)]
     #[schemars(skip)]
     pub tet_reasons: Option<Vec<String>>,
+    /// Set by a strategy that wants a diagnostic about this target: `(code, message)`, reported
+    /// by `mesh.auto` as a warning on the target. Never stored.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub note: Option<(&'static str, String)>,
 }
 
 impl SchemeAssignment {
     /// An assignment with no parameters.
     pub fn new(target: EntityId, scheme: &str) -> Self {
-        Self { target, scheme: scheme.to_owned(), params: None, tet_reasons: None }
+        Self { target, scheme: scheme.to_owned(), params: None, tet_reasons: None, note: None }
     }
 }
 
 /// What a strategy sees: the model, the recorded intent, the targets and the mesher service.
 pub struct AutoInput<'a> {
-    cfg: &'a MesherConfig,
-    model: &'a ModelLayer,
-    intent: &'a MeshIntent,
-    targets: &'a [EntityId],
-    faces: bool,
+    pub(crate) cfg: &'a MesherConfig,
+    pub(crate) model: &'a ModelLayer,
+    pub(crate) intent: &'a MeshIntent,
+    pub(crate) targets: &'a [EntityId],
+    pub(crate) faces: bool,
     alloc: SerialAlloc,
     cancel: Option<ApplyCtxScope<'a>>,
-    budget: u64,
+    pub(crate) budget: u64,
     fcx: Option<FieldCx<'a>>,
     scratch: Mutex<Option<Scratch>>,
 }
@@ -429,8 +434,18 @@ impl AutoStrategy for DefaultStrategy {
     }
 
     fn choose(&self, input: &AutoInput<'_>) -> Result<Vec<SchemeAssignment>, SchemeError> {
+        self.choose_in(input, input.intent)
+    }
+}
+
+impl DefaultStrategy {
+    /// [`AutoStrategy::choose`] over `base` instead of the recorded intent: `base` is the
+    /// intent plus choices the caller makes hard before the scratch plan (the `prism` strategy's
+    /// wedge volumes). Rows chosen by the lists are the answer; the scratch mesh is kept for
+    /// `mesh.run` only if `base` adds nothing the answer would not store.
+    pub(crate) fn choose_in(&self, input: &AutoInput<'_>, base: &MeshIntent) -> Result<Vec<SchemeAssignment>, SchemeError> {
         let cfg = input.cfg;
-        let mut intent = input.intent.clone();
+        let mut intent = base.clone();
         intent.defaults.auto = self.policy(cfg);
         let (meshed, alloc_after) = scratch_mesh(
             cfg,
@@ -709,6 +724,9 @@ impl TypedOp for MeshAuto {
             ctx.warn("mesh.ungraded_simplex", msg, &ids);
         }
         for a in &assignments {
+            if let Some((code, message)) = &a.note {
+                ctx.warn(code, message.clone(), &[a.target]);
+            }
             if let Some(why) = &a.tet_reasons {
                 let mut msg = format!("{} was given a tet mesh by strategy `{strategy_name}`", a.target);
                 if why.is_empty() {

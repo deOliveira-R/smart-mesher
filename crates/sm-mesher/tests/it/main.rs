@@ -18,6 +18,7 @@ mod interval_relation;
 mod ops;
 mod plan_blame;
 mod polyhedron;
+mod prism;
 mod reuse;
 mod seam_volfit;
 mod size_thin;

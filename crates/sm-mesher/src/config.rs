@@ -89,6 +89,10 @@ impl ReuseSlot {
 impl MesherConfig {
     /// A config over `registry` with the reference solver and picker and no sizing hooks.
     pub fn new(registry: SchemeRegistry) -> Self {
+        let mut strategies = StrategyRegistry::default();
+        if crate::prism::supported_by(&registry) {
+            strategies.insert(Arc::new(crate::prism::PrismStrategy::default()));
+        }
         Self {
             registry: Arc::new(registry),
             solver: Arc::new(ReferenceIntervalSolver::default()),
@@ -102,7 +106,7 @@ impl MesherConfig {
             reuse: std::env::var("SM_MESHER_REUSE").map_or(true, |v| v != "0").then(Arc::default),
             max_refine_points: crate::mesh_ops::MAX_REFINE_POINTS,
             cascade: RequestCascade::Firmness,
-            strategies: StrategyRegistry::default(),
+            strategies,
         }
     }
 
