@@ -23,7 +23,7 @@ use sm_topo_api::{
 };
 
 use crate::region::{Outside, tag_volumes};
-use crate::xform::{Xf, XformError, move_xf, reflect_xf, scale_xf, transform_cells};
+use crate::xform::{Xf, XformError, move_xf, reflect_xf, scale_xf, transform_fresh_cells};
 use crate::xform2::{AxisSpec, RotationForm, resolve_rotation};
 
 const MAX_COPIES: u32 = 4096;
@@ -361,7 +361,7 @@ impl TypedOp for ModelCopy {
                     moved.check_similarity()?;
                     let mut new_closure: Vec<EntityId> = map.values().copied().collect();
                     new_closure.sort_unstable();
-                    transform_cells(topo, &new_closure, &moved)?;
+                    transform_fresh_cells(topo, &new_closure, &moved)?;
                 }
                 for g in &groups {
                     let members: Vec<EntityId> = g.iter().map(|v| map[v]).collect();
