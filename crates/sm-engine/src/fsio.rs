@@ -81,7 +81,7 @@ fn tmp_path(path: &Path) -> PathBuf {
     path.with_file_name(format!("{name}.{}-{n}{TMP_SUFFIX}", std::process::id()))
 }
 
-fn sync_dir(dir: &Path) {
+pub(crate) fn sync_dir(dir: &Path) {
     // Directory sync is best-effort: unsupported on some platforms.
     if let Ok(d) = File::open(dir) {
         let _ = d.sync_all();
@@ -91,6 +91,19 @@ fn sync_dir(dir: &Path) {
 /// Write `data` to `path` so that readers (and a crash at any moment) see either the old file or
 /// the complete new one: temp file in the same directory, optional `fsync`, rename, directory sync.
 pub(crate) fn atomic_write(path: &Path, data: &[u8], dur: Durability, fault: Option<&FaultInjector>) -> io::Result<()> {
+    atomic_write_with(path, data, dur, fault, true)
+}
+
+/// As [`atomic_write`], and with `sync_parent` false the directory sync is left to the caller,
+/// who must call [`sync_dir`] once after a batch of writes into that directory and before
+/// anything that depends on those entries being durable.
+pub(crate) fn atomic_write_with(
+    path: &Path,
+    data: &[u8],
+    dur: Durability,
+    fault: Option<&FaultInjector>,
+    sync_parent: bool,
+) -> io::Result<()> {
     let parent = path.parent().ok_or_else(|| io::Error::other("path has no parent directory"))?;
     fs::create_dir_all(parent)?;
     let tmp = tmp_path(path);
@@ -109,7 +122,7 @@ pub(crate) fn atomic_write(path: &Path, data: &[u8], dur: Durability, fault: Opt
         return Err(e);
     }
     hit(fault, "renamed")?;
-    if dur == Durability::Full {
+    if dur == Durability::Full && sync_parent {
         sync_dir(parent);
     }
     Ok(())

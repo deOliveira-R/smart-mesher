@@ -310,3 +310,41 @@ fn failed_save_as_into_an_existing_empty_directory_empties_it_again() {
     assert_eq!(std::fs::read_dir(&p).unwrap().count(), 0);
     ws.save_as(&p, ProjectConfig::new("c")).unwrap();
 }
+
+#[test]
+fn crash_during_the_one_save_of_a_batch_leaves_the_tip_before_or_after_never_between() {
+    // S22: the ops of a script are recorded with autosave off and saved once. `step` runs only
+    // after the save, so the only tips a crash may leave are the old and the final one.
+    sweep("batch", &|ws, step| {
+        ws.set_autosave(false);
+        let id = first_counter(ws);
+        for k in 0..4 {
+            ws.apply(&Add { id, delta: 10 + k }, &opts())?;
+        }
+        ws.save()?;
+        step(ws);
+        Ok(())
+    });
+}
+
+#[test]
+fn a_batch_killed_before_its_save_leaves_the_project_as_it_was() {
+    let dir = TempDir::new("killed");
+    let base = dir.project("base");
+    let tips = base_project(&base);
+    let mut before = tree(&base, false);
+    let (b, _) = builder();
+    let mut ws = b.autosave(false).open(&base).unwrap();
+    let id = first_counter(&ws);
+    for k in 0..4 {
+        ws.apply(&Add { id, delta: k }, &opts()).unwrap();
+    }
+    assert!(ws.dirty());
+    drop(ws); // the process is gone before the save
+    let mut after = tree(&base, false);
+    before.remove(".cache/lock");
+    after.remove(".cache/lock");
+    assert_eq!(before, after, "an unsaved batch must not touch the project");
+    let (b, _) = builder();
+    assert_eq!(b.open(&base).unwrap().timeline().refs(), &tips);
+}

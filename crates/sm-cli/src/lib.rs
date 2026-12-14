@@ -16,6 +16,7 @@
 mod args;
 mod help;
 mod render;
+mod warm;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -29,7 +30,8 @@ use sm_protocol::{
     RecordCheck, RecordForks, Request, Rev, RpcError, ScriptRecordResult, ScriptResult, StatusResult,
 };
 
-pub use args::{Cli, Command, Format, Global, OverlapArg, QualityProfile, SourceArg};
+pub use args::{Cli, Command, Format, Global, OverlapArg, QualityProfile, SourceArg, WarmAction};
+pub use warm::Warm;
 
 /// The `smesh --version` line.
 pub fn version_line() -> String {
@@ -60,6 +62,7 @@ pub fn usage() -> &'static str {
      \x20                               grade a mesh and suggest fixes\n\
      \x20 serve [--stdio | --ws addr]   serve JSON-RPC lines\n\
      \x20 mcp                           serve MCP over stdio\n\
+     \x20 warm stop | status            stop or inspect the warm project server (--warm starts one)\n\
      \x20 help [op]                     list ops, or describe one\n\
      \n\
      try `smesh --help`"
@@ -74,6 +77,13 @@ pub struct Settings {
     pub author: Option<String>,
     /// `--fixed-time`, already validated as `YYYY-MM-DDTHH:MM:SSZ`.
     pub fixed_time: Option<String>,
+    /// Save once at the end of the command instead of after every op: set for a project-backed
+    /// command that is not `serve` or `mcp`. [`connect_standard`] turns autosave off for it; [`run`]
+    /// then sends `session.save` after the command, and also after a failed one, so the ops
+    /// that succeeded before the failure are kept as they were with per-op saves.
+    pub batch_saves: bool,
+    /// Whether this command may use, or start, the warm per-project server (`warm`).
+    pub warm: Warm,
 }
 
 /// The streams a [`run`] reads and writes.
@@ -96,9 +106,24 @@ pub fn connect_standard(settings: &Settings) -> Result<Box<dyn Endpoint>, String
     let author = settings.author.clone();
     let time = settings.fixed_time.clone();
     // A factory (not `Server::new`) so `session.open` can build the opened project's workspace.
-    let server =
-        sm_server::Server::from_factory(move || sm_server::standard_with(author.clone(), time.clone())).map_err(|e| e.to_string())?;
+    let batch = settings.batch_saves;
+    let server = sm_server::Server::from_factory(move || sm_server::standard_with(author.clone(), time.clone()).autosave(!batch))
+        .map_err(|e| e.to_string())?;
     Ok(Box::new(server))
+}
+
+/// [`connect_standard`], or the warm server of the project when `settings.warm` allows it and one
+/// is (or can be) running. A cold connect first retires a live server of the project, which
+/// holds its lock: the caller gets the cold behaviour, never a `Locked` error from a server it
+/// did not know about.
+pub fn connect_default(settings: &Settings) -> Result<Box<dyn Endpoint>, String> {
+    if let Some(ep) = warm::attach(settings) {
+        return Ok(ep);
+    }
+    if let Some(p) = &settings.project {
+        warm::retire(p);
+    }
+    connect_standard(settings)
 }
 
 /// The nearest directory at or above `start` that holds a `project.toml`.
@@ -191,7 +216,20 @@ fn settings_of(cli: &Cli) -> Res<Settings> {
         (None, false) if matches!(cli.command, Command::New { .. } | Command::Help { .. }) => None,
         (None, false) => std::env::current_dir().ok().and_then(|d| discover_project(&d)),
     };
-    Ok(Settings { project, author: cli.global.author.clone(), fixed_time: cli.global.fixed_time.clone() })
+    let batch_saves = project.is_some() && !matches!(cli.command, Command::Serve { .. } | Command::Mcp);
+    // Commands that open an existing project and then act through the protocol may go warm. `new`,
+    // the streams, `help`, the warm commands themselves and `run` on a project that does not
+    // exist yet (it creates it) stay cold.
+    let eligible =
+        !matches!(cli.command, Command::New { .. } | Command::Serve { .. } | Command::Mcp | Command::Help { .. } | Command::Warm { .. })
+            && project.as_ref().is_some_and(|p| p.join("project.toml").is_file());
+    let want = cli.global.warm || std::env::var_os("SMESH_WARM").is_some_and(|v| v == "1");
+    let warm = match (eligible, want) {
+        (false, _) => Warm::Never,
+        (true, true) => Warm::Start,
+        (true, false) => Warm::Attach,
+    };
+    Ok(Settings { project, author: cli.global.author.clone(), fixed_time: cli.global.fixed_time.clone(), batch_saves, warm })
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ` with every field in range (day checked against the month and leap years).
@@ -230,6 +268,9 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
         return Err(Failure::usage(format!("--ws {addr}: this build has no WebSocket transport (sm-server's `ws` feature); use --stdio")));
     }
     let settings = settings_of(cli)?;
+    if let Command::Warm { action } = &cli.command {
+        return warm_command(*action, &settings, io);
+    }
     let mut ep = connect(&settings).map_err(Failure::local)?;
     let ep: &mut dyn Endpoint = &mut *ep;
     let mut opened = false;
@@ -244,8 +285,15 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
         }
         (cmd, Some(dir)) => {
             // `run` builds a project from nothing (plan §4.3), so it may create the directory.
-            call(ep, Request::Open { path: path_str(dir), create: matches!(cmd, Command::Run { .. }) })?;
+            let st = call(ep, Request::Open { path: path_str(dir), create: matches!(cmd, Command::Run { .. }) })?;
             opened = true;
+            // Autosave is off under `batch_saves`, so the repairs `open` makes (rebaselined nodes,
+            // a missing `.cache/HEAD` after a clone, a dropped redo stack, the reflog) are not on
+            // disk yet. Persist them now, as `serve` does, so a read-only command leaves the same
+            // project and reports the same `dirty` as before.
+            if settings.batch_saves && st.get("dirty").and_then(Value::as_bool) == Some(true) {
+                call(ep, Request::Save)?;
+            }
         }
         _ => {}
     }
@@ -254,9 +302,17 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
         // Save before anything reaches stdout, so a failed save never leaves a result line
         // followed by an error object (`--json` is exactly one line).
         let mut buf = Vec::new();
-        {
+        let done = {
             let mut inner = Io { stdin: &mut *io.stdin, stdout: &mut buf, stderr: &mut *io.stderr };
-            dispatch(cli, ep, &mut inner)?;
+            dispatch(cli, ep, &mut inner)
+        };
+        if let Err(f) = done {
+            // With batched saves the ops that succeeded before the failure are still only in
+            // memory: keep them, as per-op saves did. The command's own error is the one reported.
+            if settings.batch_saves {
+                let _ = call(ep, Request::Save);
+            }
+            return Err(f);
         }
         call(ep, Request::Save)?;
         let _ = io.stdout.write_all(&buf);
@@ -267,6 +323,25 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
         call(ep, Request::Save)?;
     }
     Ok(())
+}
+
+/// `smesh warm stop|status|serve`.
+fn warm_command(action: WarmAction, settings: &Settings, io: &mut Io<'_>) -> Res<()> {
+    let Some(project) = &settings.project else {
+        return Err(Failure::usage("`warm` needs a project: pass -p DIR or run inside one"));
+    };
+    match action {
+        WarmAction::Stop => {
+            warm::retire(project);
+            let _ = writeln!(io.stdout, "{}", warm::status(project));
+            Ok(())
+        }
+        WarmAction::Status => {
+            let _ = writeln!(io.stdout, "{}", warm::status(project));
+            Ok(())
+        }
+        WarmAction::Serve => warm::serve(settings).map_err(Failure::local),
+    }
 }
 
 impl Command {
@@ -591,6 +666,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             Some(_) => unreachable!("rejected in execute"),
         },
         Command::Mcp => sm_mcp::run_stdio(ep, &mut *io.stdin, &mut *io.stdout).map_err(|e| Failure::local(format!("mcp: {e}"))),
+        Command::Warm { .. } => unreachable!("handled in execute"),
         Command::Help { op } => {
             let v = call(ep, Request::Catalog)?;
             let cat = typed(v.clone(), "catalog")?;

@@ -169,8 +169,16 @@ impl WriteCtx<'_> {
     }
 }
 
-/// Write the node files `hashes` (always replacing an existing file). Parallel when there are
-/// many and no fault injector is installed; the first failing hash in input order is reported.
+/// Write the node files `hashes` (always replacing an existing file). The first failing hash in
+/// depth, then hash order is reported.
+///
+/// Nodes go out parents first, one depth level at a time (the nodes of a level are independent,
+/// so a level is written in parallel when it is large and no fault injector is installed). A
+/// crash, or a failure, then leaves a set of node files that is closed under "parent", which the
+/// next `open` needs: a node whose parent is missing does not load. Within a level of more than
+/// one node and without an injector the directory is synced once after the level, not per
+/// file, and always before any ref names the nodes. With an injector every write is sequential
+/// and complete, as the crash sweeps count points.
 pub(crate) fn write_nodes(
     layout: &Layout,
     tl: &Timeline,
@@ -178,29 +186,49 @@ pub(crate) fn write_nodes(
     ctx: WriteCtx<'_>,
     mut done: impl FnMut(Hash256),
 ) -> Result<()> {
-    let one = |h: &Hash256| -> Result<()> {
-        let (rel, text) = tl.node_file(*h)?;
-        ctx.write(&layout.timeline_file(&rel), text.as_bytes())
-    };
-    if hashes.len() >= PAR_MIN && ctx.fault.is_none() {
-        let results: Vec<Result<()>> = hashes.par_iter().map(one).collect();
-        let mut first_err = None;
-        for (h, r) in hashes.iter().zip(results) {
-            match r {
-                Ok(()) => done(*h),
-                Err(e) => {
-                    first_err.get_or_insert(e);
+    let mut levels: BTreeMap<usize, Vec<Hash256>> = BTreeMap::new();
+    for h in hashes {
+        levels.entry(tl.depth(*h).unwrap_or(0)).or_default().push(*h);
+    }
+    for level in levels.values_mut() {
+        level.sort();
+    }
+    for level in levels.values() {
+        let batch = level.len() > 1 && ctx.fault.is_none();
+        let one = |h: &Hash256| -> Result<()> {
+            let (rel, text) = tl.node_file(*h)?;
+            let path = layout.timeline_file(&rel);
+            fsio::atomic_write_with(&path, text.as_bytes(), ctx.durability, ctx.fault, !batch).map_err(|e| EngineError::io(&path, e))
+        };
+        let result = if level.len() >= PAR_MIN && ctx.fault.is_none() {
+            let results: Vec<Result<()>> = level.par_iter().map(one).collect();
+            let mut first_err = None;
+            for (h, r) in level.iter().zip(results) {
+                match r {
+                    Ok(()) => done(*h),
+                    Err(e) => {
+                        first_err.get_or_insert(e);
+                    }
                 }
             }
+            first_err.map_or(Ok(()), Err)
+        } else {
+            let mut r = Ok(());
+            for h in level {
+                if let Err(e) = one(h) {
+                    r = Err(e);
+                    break;
+                }
+                done(*h);
+            }
+            r
+        };
+        if batch && ctx.durability == Durability::Full {
+            fsio::sync_dir(&layout.ops_dir());
         }
-        first_err.map_or(Ok(()), Err)
-    } else {
-        for h in hashes {
-            one(h)?;
-            done(*h);
-        }
-        Ok(())
+        result?;
     }
+    Ok(())
 }
 
 fn conflicts(a: &str, b: &str) -> bool {
