@@ -32,5 +32,9 @@ criterion = { version = "0.5", default-features = false, features = ["cargo_benc
 name = "solver"
 harness = false
 
+[[bench]]
+name = "size_field"
+harness = false
+
 [lints]
 workspace = true

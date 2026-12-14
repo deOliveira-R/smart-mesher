@@ -51,16 +51,37 @@ use sm_topo_api::{Carrier, Dim, PointClass, TopologyView};
 
 use crate::field::{num, pos, size_field};
 use crate::grade::Graded;
+use crate::index::{Aabb, Bounds, Bvh, Item, Order};
 
 /// Build the size field of a sizing spec with the model geometry in reach: `curvature`, `point`
 /// and `grade` here (see the [module docs](self)), every other spec through
 /// [`size_field`]. `targets` are the region's volumes, faces or edges (empty:
 /// the whole model). Bad parameters are [`SchemeError::BadParams`] naming the key.
 pub fn size_field_geo(view: &dyn TopologyView, targets: &[EntityId], spec: &SizingSpec) -> Result<Option<Box<dyn SizeField>>, SchemeError> {
+    size_field_geo_with(view, targets, spec, true)
+}
+
+/// [`size_field_geo`] without the feature index: every query loops over every feature. The
+/// reference the indexed field is tested against bit for bit; not for production use.
+#[doc(hidden)]
+pub fn size_field_geo_linear(
+    view: &dyn TopologyView,
+    targets: &[EntityId],
+    spec: &SizingSpec,
+) -> Result<Option<Box<dyn SizeField>>, SchemeError> {
+    size_field_geo_with(view, targets, spec, false)
+}
+
+fn size_field_geo_with(
+    view: &dyn TopologyView,
+    targets: &[EntityId],
+    spec: &SizingSpec,
+    indexed: bool,
+) -> Result<Option<Box<dyn SizeField>>, SchemeError> {
     match spec {
         SizingSpec::Function { name, params } if matches!(name.as_str(), "curvature" | "point" | "thickness" | "grade") => {
             let bad = |reason: String| SchemeError::BadParams { scheme: SchemeName(format!("size_field:{name}")), reason };
-            build(view, targets, name, &params.0).map(Some).map_err(bad)
+            build(view, targets, name, &params.0, indexed).map(Some).map_err(bad)
         }
         _ => size_field(spec),
     }
@@ -75,11 +96,11 @@ pub fn is_ungraded_curvature(spec: &SizingSpec) -> bool {
         if name == "curvature" && matches!(params.0.get("grade"), Some(Value::String(s)) if s == "off"))
 }
 
-fn build(view: &dyn TopologyView, targets: &[EntityId], name: &str, p: &Value) -> Result<Box<dyn SizeField>, String> {
+fn build(view: &dyn TopologyView, targets: &[EntityId], name: &str, p: &Value, indexed: bool) -> Result<Box<dyn SizeField>, String> {
     match name {
-        "curvature" => Ok(curvature_field(view, targets, p)?),
+        "curvature" => Ok(curvature_field(view, targets, p, indexed)?),
         "point" => Ok(point_field(p)?),
-        "thickness" => crate::thickness::thickness_field(view, targets, p),
+        "thickness" => crate::thickness::thickness_field(view, targets, p, indexed),
         _ => {
             let g = nonneg(p, "grade")?;
             let of = p.get("of").and_then(Value::as_object).ok_or("`of` must be {\"name\": ..., \"params\": {...}}")?;
@@ -93,7 +114,7 @@ fn build(view: &dyn TopologyView, targets: &[EntityId], name: &str, p: &Value) -
                 return Err("`of.params.grade` is set twice (the wrapper's `grade` is the one used)".into());
             }
             obj.insert("grade".into(), json!(g));
-            build(view, targets, inner, &ip)
+            build(view, targets, inner, &ip, indexed)
         }
     }
 }
@@ -132,7 +153,8 @@ struct Capped {
 
 impl SizeField for Capped {
     fn size(&self, p: Point3) -> f64 {
-        self.local.size(p).min(self.graded.size(p))
+        // `min(local, cap)` with the graded value as the cap: bit-identical, and the cap prunes.
+        self.local.min_with(p, self.graded.size(p))
     }
 }
 
@@ -164,7 +186,12 @@ impl Opts {
     }
 }
 
-pub(crate) fn curvature_field(view: &dyn TopologyView, targets: &[EntityId], p: &Value) -> Result<Box<dyn SizeField>, String> {
+pub(crate) fn curvature_field(
+    view: &dyn TopologyView,
+    targets: &[EntityId],
+    p: &Value,
+    indexed: bool,
+) -> Result<Box<dyn SizeField>, String> {
     let tol = pos(p, "tol")?;
     let h_max = pos(p, "h_max")?;
     let h_min = if p.get("h_min").is_some() { pos(p, "h_min")? } else { tol.min(h_max) * 1e-3 };
@@ -203,9 +230,9 @@ pub(crate) fn curvature_field(view: &dyn TopologyView, targets: &[EntityId], p: 
             for f in &feats {
                 samples.extend_from_slice(&f.samples);
             }
-            Box::new(Capped { local: Local { feats, h_max, o, grade: g }, graded: Graded::new(&samples, g, h_max) })
+            Box::new(Capped { local: Local::new(feats, h_max, o, g, indexed), graded: Graded::new(&samples, g, h_max) })
         }
-        None => Box::new(Local { feats, h_max, o, grade: 0.0 }),
+        None => Box::new(Local::new(feats, h_max, o, 0.0, indexed)),
     })
 }
 
@@ -362,6 +389,9 @@ struct Feature {
     lo: [f64; 3],
     hi: [f64; 3],
     samples: Vec<(Point3, f64)>,
+    /// Box containing every carrier point the feature can measure a distance to (see
+    /// [`enclosure`]); the infinite box when the carrier is not enclosed rigorously.
+    enc: Aabb,
 }
 
 fn finish(kind: Kind, eps: f64, o: Opts, samples: Vec<(Point3, f64)>) -> Option<Feature> {
@@ -389,7 +419,8 @@ fn finish(kind: Kind, eps: f64, o: Opts, samples: Vec<(Point3, f64)>) -> Option<
         lo[k] -= pad;
         hi[k] += pad;
     }
-    Some(Feature { kind, eps, lo, hi, samples })
+    let enc = enclosure(&kind);
+    Some(Feature { kind, eps, lo, hi, samples, enc })
 }
 
 fn curve_k(c: &dyn ParametricCurve, t: f64) -> (Point3, f64) {
@@ -492,9 +523,117 @@ struct Local {
     o: Opts,
     /// Added per unit distance from the carrier (0 for the exact, ungraded field).
     grade: f64,
+    /// Box tree over `feats` (none for a handful of features or when disabled).
+    index: Option<Bvh>,
+}
+
+/// Fewer features than this are looped over (a tree costs more than it saves).
+const INDEX_MIN: usize = 8;
+
+/// A box containing the carrier points a feature measures distances to: the whole range of the
+/// parameters the feature can reach (the foot is clamped into the face's parameter box, a curve
+/// foot lies on the arc or is an end point), by the closed form of each carrier kind. Kinds not
+/// handled here get the infinite box, which is never pruned by distance.
+fn enclosure(kind: &Kind) -> Aabb {
+    use sm_core::Vector3;
+    let fbox = |f: &sm_geom_api::Frame, lo: [f64; 3], hi: [f64; 3]| {
+        Aabb::of_points((0..8_u32).map(|m| {
+            let c = |k: usize| if m >> k & 1 == 0 { lo[k] } else { hi[k] };
+            let q = f.from_local(Vector3::new(c(0), c(1), c(2)));
+            [q.x, q.y, q.z]
+        }))
+    };
+    let positive = |w: &Option<Vec<f64>>| w.as_ref().is_none_or(|w| w.iter().all(|x| *x > 0.0));
+    match kind {
+        Kind::Curve { def, .. } => match def {
+            CurveDef::Circle(c) => fbox(&c.frame, [-c.radius, -c.radius, 0.0], [c.radius, c.radius, 0.0]),
+            CurveDef::Ellipse(e) => fbox(&e.frame, [-e.a, -e.b, 0.0], [e.a, e.b, 0.0]),
+            // The convex hull property of a NURBS (positive weights) holds for any parameter.
+            CurveDef::Nurbs(n) if positive(&n.weights) => Aabb::of_points(n.control.iter().map(|p| [p.x, p.y, p.z])),
+            _ => Aabb::ALL,
+        },
+        Kind::Surface { def, v, .. } => {
+            // The `v` range of the face (the axis of height or generator distance).
+            let vr = match v {
+                Axis::Range(a, b) if a.is_finite() && b.is_finite() => Some((a.min(*b), a.max(*b))),
+                _ => None,
+            };
+            match (def, vr) {
+                (SurfaceDef::Cylinder(c), Some((v0, v1))) => fbox(&c.frame, [-c.radius, -c.radius, v0], [c.radius, c.radius, v1]),
+                (SurfaceDef::EllipticCylinder(c), Some((v0, v1))) => fbox(&c.frame, [-c.a, -c.b, v0], [c.a, c.b, v1]),
+                // `rho = radius + v sin(a)` and `z = v cos(a)`: bounded by `|v|`.
+                (SurfaceDef::Cone(c), Some((v0, v1))) => {
+                    let m = v0.abs().max(v1.abs());
+                    let r = c.radius + m;
+                    fbox(&c.frame, [-r, -r, -m], [r, r, m])
+                }
+                // Semi-axes `a + v sin(a)` and `b (1 + v sin(a) / a)`, `z = v cos(a)`.
+                (SurfaceDef::EllipticCone(c), Some((v0, v1))) => {
+                    let m = v0.abs().max(v1.abs());
+                    let (x, y) = (c.a + m, c.b + m * c.b / c.a);
+                    fbox(&c.frame, [-x, -y, -m], [x, y, m])
+                }
+                (SurfaceDef::Sphere(s), _) => fbox(&s.frame, [-s.radius; 3], [s.radius; 3]),
+                (SurfaceDef::Torus(t), _) => {
+                    let r = t.major + t.minor;
+                    fbox(&t.frame, [-r, -r, -t.minor], [r, r, t.minor])
+                }
+                (SurfaceDef::Nurbs(n), _) if positive(&n.weights) => Aabb::of_points(n.control.iter().map(|p| [p.x, p.y, p.z])),
+                _ => Aabb::ALL,
+            }
+        }
+    }
 }
 
 impl Local {
+    fn new(feats: Vec<Feature>, h_max: f64, o: Opts, grade: f64, indexed: bool) -> Self {
+        // Lower bound of `Opts::size`: it returns `h_max` or a value clamped to at least `h_min`.
+        let base = o.h_min.min(o.h_max);
+        let index = (indexed && feats.len() >= INDEX_MIN && base.is_finite() && grade.is_finite() && grade >= 0.0).then(|| {
+            let items = feats
+                .iter()
+                .enumerate()
+                .map(|(i, f)| Item { idx: i as u32, b: Bounds { stab: Aabb::stab(f.lo, f.hi), enc: f.enc, base, reach: f.eps } })
+                .collect();
+            Bvh::build(items, Order::Spatial)
+        });
+        Self { feats, h_max, o, grade, index }
+    }
+
+    /// `min(self.size(p), cap)`, bit for bit, visiting only the features that can lower it.
+    ///
+    /// A skipped feature has `at() >= base + grade * dist(p, enclosure)` above the running
+    /// minimum, or answers `None` (see [`crate::index`]); the minimum of the values (NaN
+    /// ignored, as `f64::min` does; all values are positive so there is no signed-zero tie) does
+    /// not depend on the visiting order and there is no early exit, so the result equals the
+    /// linear loop. A query that is not finite takes the linear loop.
+    fn min_with(&self, p: Point3, cap: f64) -> f64 {
+        let mut best = self.h_max;
+        match &self.index {
+            Some(ix) if p.x.is_finite() && p.y.is_finite() && p.z.is_finite() && !cap.is_nan() => {
+                best = best.min(cap);
+                ix.visit([p.x, p.y, p.z], self.grade, &mut best, |i, best| {
+                    if let Some(x) = self.at(&self.feats[i], p) {
+                        *best = best.min(x);
+                    }
+                });
+                best
+            }
+            _ => self.linear(p).min(cap),
+        }
+    }
+
+    /// The loop over every feature: the definition the index must reproduce.
+    fn linear(&self, p: Point3) -> f64 {
+        let mut h = self.h_max;
+        for f in &self.feats {
+            if let Some(x) = self.at(f, p) {
+                h = h.min(x);
+            }
+        }
+        h
+    }
+
     fn at(&self, f: &Feature, p: Point3) -> Option<f64> {
         if p.x < f.lo[0] || p.x > f.hi[0] || p.y < f.lo[1] || p.y > f.hi[1] || p.z < f.lo[2] || p.z > f.hi[2] {
             return None;
@@ -537,13 +676,7 @@ impl Local {
 
 impl SizeField for Local {
     fn size(&self, p: Point3) -> f64 {
-        let mut h = self.h_max;
-        for f in &self.feats {
-            if let Some(x) = self.at(f, p) {
-                h = h.min(x);
-            }
-        }
-        h
+        self.min_with(p, f64::INFINITY)
     }
 }
 
@@ -572,7 +705,7 @@ mod tests {
     fn local(kind: Kind, g: f64) -> Local {
         let o = opts(g);
         let samples = vec![(Point3::new(1.0, 0.0, 0.0), rule()), (Point3::new(0.0, 1.0, 2.0), rule())];
-        Local { feats: vec![finish(kind, 1e-6, o, samples).expect("feature")], h_max: H_MAX, o, grade: g }
+        Local::new(vec![finish(kind, 1e-6, o, samples).expect("feature")], H_MAX, o, g, true)
     }
 
     fn cylinder_face(u: Axis) -> Kind {
