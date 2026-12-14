@@ -44,6 +44,7 @@ drive it with a recording fake endpoint, and the binary passes `connect_standard
 | `serve [--stdio]` | loop of `Endpoint::handle_text`, one reply line per request line |
 | `serve --ws addr` | HTTP (viewer assets) plus WebSocket JSON-RPC on `addr` (default `ws` feature). A browser `Origin` must match the served address, else 403; at most 64 live connections (`MAX_LIVE_CONNECTIONS`), else 503 |
 | `mcp` | `sm_mcp::run_stdio` |
+| `warm stop`, `warm status` | no request: stop (retire) or report the warm per-project server; `warm serve` is the server itself (hidden) |
 | `help [op]` | `catalog` |
 
 Under a project (`-p`, or one discovered by walking up to a `project.toml`) the session is opened
@@ -96,6 +97,100 @@ is `{head, position, branches, nodes}` because `timeline.log` returns nodes only
 (catalog, or one entry plus `"kind": "op"|"query"`) and `query` (pretty JSON in human mode).
 
 `--print-hash` prints the script's output, then the 64-hex state hash as the last stdout line.
+
+## Warm per-project server (S21)
+
+Every cold call replays the stored script, and a replay re-runs `mesh.run`: 1.2 to 1.7 s on the
+mini hex project, 21 to 30 CPU s on the tet 2x2 project, for any command that needs state. A warm
+server keeps the replayed `Workspace` in a process and turns later calls into one round trip. The
+whole mechanism lives in `sm-cli` (`src/warm.rs`); no contract crate changes, and the server is
+the same `Endpoint` that a cold call builds in process (`connect_standard`), so a warm result is
+the cold result by construction. The cold path stays: it is the default, the fallback, and the
+oracle of `tests/it/warm.rs`.
+
+**Opt in.** `--warm` (or `SMESH_WARM=1`) lets a command start a server for its project. Without it
+a command still *uses* a live server of its project (the project lock is held by that server, so
+a cold call could not open the project anyway) but never starts one. Unix only (a Unix domain
+socket); elsewhere every call is cold. The default is off because a background process that
+outlives the command and holds the project lock is a user-visible behaviour change; the user
+decides when it becomes the default.
+
+**Which commands.** `status`, `log`, `hash`, `query`, `export`, `validate`, `quality`, `checkout`,
+`fork`, `undo`, `redo`, `apply`, `import-openmc`, `stage`, `record` and `run` on a project that already
+exists (`project.toml` present). `new`, `run` that would create the project, `serve`, `mcp`,
+`help` and `--memory` are cold. Metadata commands still replay (survey item S24 needs a ruling and
+is not done here).
+
+**Where.** One directory per user, `<temp dir>/smesh-warm-<n>/` (mode 0700; refused unless the
+directory is owned by the caller), and per project `<key>.sock` and `<key>.lock` with `key` the
+first 16 hex digits of the SHA-256 of the canonical project path. The socket is not under the project
+because `sun_path` holds about 104 bytes and project paths are longer; when even this path is too
+long, or the bind fails, the call is cold.
+
+**Who is the server.** `smesh -p <dir> warm serve` (hidden from `--help`; `warm stop` and `warm status` are the user's), started by the
+client with `Stdio::null()` on all three streams, its own process group (it survives Ctrl-C of the
+client) and the project root as working directory. It first takes an exclusive lock on `<key>.lock`
+and keeps it for its life: that lock is the election (two racing clients start two servers, the
+loser fails the lock and exits without touching the socket) and the liveness test (a lock that can
+be taken means no live server, whatever files are left; a kill -9 leaves a stale socket and a free
+lock, and the next client removes the socket and starts again). It then binds the socket and only
+then opens the project, so a client that connects while the replay runs simply waits for its reply.
+
+**Protocol.** Newline-delimited JSON, one connection per CLI command. The first line is a private
+`{"smesh-warm":1,"op":"hello","identity":"<sha256>"}`; the reply is `{"ok":true}` or
+`{"ok":false}`. After that the lines are the JSON-RPC envelopes of `sm-protocol`, answered by the
+server's `Endpoint::handle_text`; the client side is an `Endpoint` that wraps `Request` in an
+`Envelope`, so `run()` is unchanged. The identity is the hash of: the canonical project root, `--author`,
+`--fixed-time`, the version line, and the path, size and mtime of the binary (a rebuilt binary is a
+different identity). Mismatch: the client sends `{"op":"retire"}`, the server answers, drops its
+workspace and exits, the client waits for the lock to be free (up to 30 s) and starts afresh or goes
+cold. A retire is also what `smesh warm stop` sends, and what every cold command that opens the
+project (including `serve` and `mcp`) sends first when a socket exists, so the project is never
+locked by a server that the caller did not know about.
+
+**Concurrency.** The server serves one connection (a whole CLI command: `session.open`, the
+request, `session.save`) at a time; other clients wait in the accept backlog. Two concurrent
+mutating commands therefore run one after the other, never interleaved.
+
+**Changes on disk.** Before serving a connection the server fingerprints the files that make up the
+project: `project.toml`, every `timeline/refs/` file (name and bytes), the file names of
+`timeline/ops/`, and `.cache/HEAD` and `.cache/redo.json`. A fingerprint that differs from the one
+taken after the server's own last save (a `git pull`, an edit, another tool) makes the server
+drop its workspace and reopen from disk: the cost of a cold call, never a stale answer. An edited
+node file of an unchanged name is not seen (nodes are content addressed; the reopen of a cold
+call would reject it, a warm one keeps its replayed copy until the next change).
+
+**What a crash or a kill leaves.** The server runs with autosave off like every project command
+(S22), so memory is ahead of disk only between the start of a mutating request and the `session.save` that the
+client sends after it (also after a failed command). A connection that ends while a state-changing
+request has not been followed by a successful save (the client was killed, the save failed) makes
+the server drop its workspace: the next command reopens the project as it is on disk, which is the
+state a killed cold command would have left. A server that is killed leaves a project that opens
+(the crash sweeps of S22 apply) and a stale socket that the next client removes.
+
+**When it exits.** After 600 s without a connection (`SMESH_WARM_IDLE_SECS`), when `project.toml`
+disappears, when its socket file is removed, on `retire`, and It holds the replayed state (the tet 2x2 project is about 640 MB) for that
+time; `smesh warm stop` ends it at once.
+
+**Retry rule.** A client falls back to cold only before it has written a request that can change the
+project; once such a request is written a dead connection is an error, never a re-run.
+
+**Not done.** Metadata commands without replay (S24, needs a ruling). A persisted mesh store so a
+restart avoids the replay (S27, needs `sm-layer-api`). Windows.
+
+**Relative `-p`.** The server's working directory is the project root, not the caller's, so the client
+sends `session.open` with the path made absolute (`std::path::absolute`, not resolved), and output
+that prints the project path prints that absolute form where a cold call would print the relative one.
+The server keeps the spelling of the first `session.open` it served (a later call through another
+symlink to the same directory prints the first spelling). The oracle tests use absolute paths.
+
+**Tests.** `tests/it/warm.rs` runs one command list on a cold and a warm copy of a project (run,
+status, hash, log, validate, quality, two exports, apply, run of a second script, undo, redo, a
+script that fails after one op, record) at `RAYON_NUM_THREADS=1` and at the default and compares
+exit code, stdout and every project file after each step; and kill -9 of the server, a ref moved on
+disk behind a live server, another `--author`, a cold `serve` stepping a server aside, and six
+concurrent `apply` calls (six nodes, none lost). `warm::imp::tests` drives `Server::connection` over
+a socket pair with a fake endpoint for the discard rule.
 
 ## Determinism
 

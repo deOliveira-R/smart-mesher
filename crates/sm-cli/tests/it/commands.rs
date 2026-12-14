@@ -622,3 +622,25 @@ fn clap_errors_are_json_on_stdout_when_json_is_requested() {
     // Help and version stay plain text.
     assert!(!go(&["--json", "--version"]).out.starts_with('{'));
 }
+
+#[test]
+fn project_commands_save_once_and_a_failed_script_still_saves_what_ran() {
+    // S22: autosave is off for a project command (batch_saves), so the one save after the command
+    // is what persists the ops; a failure must send it too.
+    let dir = tmp("failsave");
+    let s = dir.join("a.smesh");
+    std::fs::write(&s, "assert false\n").unwrap();
+    let reply = |r: &Request| match r {
+        Request::ScriptRun { .. } => Err(RpcError::application("script-failed", "assert failed")),
+        r => canned(r),
+    };
+    let o = go_with(&["run", s.to_str().unwrap(), "-p", "proj"], "", Box::new(reply));
+    assert_eq!(o.code, 1);
+    assert_eq!(methods(&o), ["session.open", "script.run", "session.save"]);
+    assert!(o.settings.as_ref().unwrap().batch_saves);
+    assert!(o.err.contains("script-failed"), "the command's own error is the one reported: {}", o.err);
+    // A read-only command saves nothing; a stream keeps per-op saves; memory has nothing to save.
+    assert_eq!(methods(&go(&["status", "-p", "proj"])), ["session.open", "timeline.status"]);
+    assert!(!go(&["serve", "-p", "proj"]).settings.unwrap().batch_saves);
+    assert!(!go(&["status", "--memory"]).settings.unwrap().batch_saves);
+}
