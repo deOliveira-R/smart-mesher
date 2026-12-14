@@ -1,0 +1,110 @@
+PROF trisize calls 50000 distinct 27224
+PROF trisize calls 100000 distinct 57332
+PROF trisize calls 150000 distinct 82094
+PROF trisize calls 200000 distinct 105677
+PROF trisize calls 250000 distinct 130649
+PROF trisize calls 300000 distinct 158934
+PROF trisize calls 350000 distinct 183607
+PROF trisize calls 400000 distinct 207187
+PROF trisize calls 450000 distinct 233492
+PROF trisize calls 500000 distinct 258461
+PROF trisize calls 550000 distinct 283078
+PROF trisize calls 600000 distinct 306278
+PROF trisize calls 650000 distinct 328938
+PROF trisize calls 700000 distinct 360547
+PROF trisize calls 750000 distinct 385460
+PROF trisize calls 800000 distinct 409508
+PROF trisize calls 850000 distinct 430125
+PROF trisize calls 900000 distinct 462073
+PROF trisize calls 950000 distinct 486908
+PROF trisize calls 1000000 distinct 510800
+PROF trisize calls 1050000 distinct 530898
+PROF trisize calls 1100000 distinct 563168
+PROF trisize calls 1150000 distinct 588099
+PROF trisize calls 1200000 distinct 612353
+PROF trisize calls 1250000 distinct 632803
+PROF trisize calls 1300000 distinct 664335
+PROF trisize calls 1350000 distinct 689245
+PROF trisize calls 1400000 distinct 713511
+PROF trisize calls 1450000 distinct 732644
+PROF trisize calls 1500000 distinct 763664
+PROF trisize calls 1550000 distinct 788560
+PROF trisize calls 1600000 distinct 812534
+PROF trisize calls 1650000 distinct 833979
+PROF trisize calls 1700000 distinct 865579
+PROF trisize calls 1750000 distinct 890358
+PROF trisize calls 1800000 distinct 914187
+PROF trisize calls 1850000 distinct 934809
+PROF trisize calls 1900000 distinct 966681
+PROF trisize calls 1950000 distinct 991500
+PROF trisize calls 2000000 distinct 1015292
+PROF trisize calls 2050000 distinct 1037741
+PROF trisize calls 2100000 distinct 1066030
+PROF trisize calls 2150000 distinct 1090586
+PROF trisize calls 2200000 distinct 1113484
+PROF smooth movable 5137 passes 6 attempts 30822 skipped 1108
+PROF smooth movable 5137 passes 3 attempts 15411 skipped 1240
+PROF smooth movable 5137 passes 3 attempts 15411 skipped 1690
+PROF tetfield TopoVolume#3 calls 208227 distinct 194453
+PROF tet TopoVolume#3 tris 7150 tets 40660 total_ms 2426 stage_ms [1.9220409999999999, 46.522625, 25.921791000000002, 519.4367920000001, 1673.481708] stats (0, 5137, 0) thread ThreadId(2)
+PROF smooth movable 6427 passes 6 attempts 38562 skipped 1200
+PROF smooth movable 6427 passes 4 attempts 25708 skipped 2393
+PROF smooth movable 6427 passes 3 attempts 19281 skipped 621
+PROF tetfield TopoVolume#4 calls 230807 distinct 211414
+PROF tet TopoVolume#4 tris 8542 tets 50383 total_ms 5240 stage_ms [2.2500419999999997, 181.808584, 66.153208, 1390.978791, 3383.404208] stats (0, 6427, 0) thread ThreadId(2)
+PROF tetfield TopoVolume#6 calls 24185 distinct 24153
+PROF tet TopoVolume#6 tris 13214 tets 19362 total_ms 3010 stage_ms [3.195791, 308.717459, 72.47270800000001, 769.342166, 1753.869583] stats (0, 0, 0) thread ThreadId(2)
+PROF smooth movable 3110 passes 4 attempts 12440 skipped 955
+PROF smooth movable 3110 passes 3 attempts 9330 skipped 2302
+PROF smooth movable 3110 passes 3 attempts 9330 skipped 46
+PROF tetfield TopoVolume#7 calls 141906 distinct 129395
+PROF tet TopoVolume#7 tris 13682 tets 38559 total_ms 2772 stage_ms [4.050458, 184.318958, 61.547374000000005, 525.215375, 1901.8321660000001] stats (0, 3110, 0) thread ThreadId(2)
+PROF smooth movable 3562 passes 5 attempts 17810 skipped 1185
+PROF smooth movable 3562 passes 3 attempts 10686 skipped 1431
+PROF smooth movable 3562 passes 3 attempts 10686 skipped 375
+PROF tetfield TopoVolume#9 calls 131731 distinct 120159
+PROF tet TopoVolume#9 tris 9402 tets 34428 total_ms 3149 stage_ms [2.488375, 214.845583, 94.1605, 679.987209, 1950.2736249999998] stats (0, 3562, 0) thread ThreadId(2)
+PROF smooth movable 1043 passes 3 attempts 3129 skipped 624
+PROF smooth movable 1043 passes 2 attempts 2086 skipped 672
+PROF smooth movable 1043 passes 3 attempts 3129 skipped 639
+PROF tetfield TopoVolume#11 calls 51927 distinct 47882
+PROF tet TopoVolume#11 tris 13546 tets 25976 total_ms 1230 stage_ms [3.6055829999999998, 275.090417, 157.460458, 191.704917, 563.751042] stats (0, 1043, 0) thread ThreadId(2)
+PROF smooth movable 5382 passes 6 attempts 32292 skipped 1169
+PROF smooth movable 5382 passes 4 attempts 21528 skipped 1977
+PROF smooth movable 5382 passes 3 attempts 16146 skipped 1748
+PROF tetfield TopoVolume#12 calls 212761 distinct 198158
+PROF tet TopoVolume#12 tris 7456 tets 42520 total_ms 3353 stage_ms [2.037292, 48.842833, 20.678083, 683.343625, 2477.167875] stats (0, 5382, 0) thread ThreadId(2)
+PROF smooth movable 5148 passes 6 attempts 30888 skipped 905
+PROF smooth movable 5148 passes 3 attempts 15444 skipped 1137
+PROF smooth movable 5148 passes 3 attempts 15444 skipped 1660
+PROF tetfield TopoVolume#13 calls 209153 distinct 195245
+PROF tet TopoVolume#13 tris 7170 tets 40686 total_ms 3218 stage_ms [1.855625, 106.148042, 31.627415999999997, 1060.869708, 1881.5030419999998] stats (0, 5148, 0) thread ThreadId(2)
+PROF smooth movable 6372 passes 7 attempts 44604 skipped 1511
+PROF smooth movable 6372 passes 4 attempts 25488 skipped 1952
+PROF smooth movable 6372 passes 3 attempts 19116 skipped 750
+PROF tetfield TopoVolume#14 calls 226206 distinct 207166
+PROF tet TopoVolume#14 tris 8104 tets 49405 total_ms 4640 stage_ms [2.3441669999999997, 170.54549999999998, 83.134875, 1020.037375, 3255.75125] stats (0, 6372, 0) thread ThreadId(2)
+PROF tetfield TopoVolume#15 calls 24455 distinct 24417
+PROF tet TopoVolume#15 tris 13222 tets 19378 total_ms 1829 stage_ms [3.5345, 280.73966700000005, 135.096541, 348.183875, 1035.349916] stats (0, 0, 0) thread ThreadId(2)
+PROF smooth movable 3107 passes 4 attempts 12428 skipped 857
+PROF smooth movable 3107 passes 2 attempts 6214 skipped 898
+PROF smooth movable 3107 passes 3 attempts 9321 skipped 52
+PROF tetfield TopoVolume#16 calls 141937 distinct 129409
+PROF tet TopoVolume#16 tris 13666 tets 38537 total_ms 2164 stage_ms [3.6899580000000003, 146.012083, 60.489791999999994, 319.352208, 1555.08125] stats (0, 3107, 0) thread ThreadId(2)
+PROF smooth movable 5180 passes 6 attempts 31080 skipped 906
+PROF smooth movable 5180 passes 4 attempts 20720 skipped 1687
+PROF smooth movable 5180 passes 3 attempts 15540 skipped 1682
+PROF tetfield TopoVolume#17 calls 210433 distinct 196442
+PROF tet TopoVolume#17 tris 7192 tets 40982 total_ms 3785 stage_ms [1.9144590000000001, 98.565084, 50.192708, 1105.7492499999998, 2433.839292] stats (0, 5180, 0) thread ThreadId(2)
+PROF smooth movable 6398 passes 6 attempts 38388 skipped 974
+PROF smooth movable 6398 passes 4 attempts 25592 skipped 2595
+PROF smooth movable 6398 passes 3 attempts 19194 skipped 701
+PROF tetfield TopoVolume#18 calls 229956 distinct 210782
+PROF tet TopoVolume#18 tris 8496 tets 50172 total_ms 4457 stage_ms [2.229583, 183.356458, 64.128833, 1189.283416, 2849.675416] stats (0, 6398, 0) thread ThreadId(2)
+PROF tetfield TopoVolume#19 calls 24553 distinct 24532
+PROF tet TopoVolume#19 tris 13276 tets 19463 total_ms 2526 stage_ms [3.556583, 110.925167, 130.81775, 296.327334, 1893.091208] stats (0, 0, 0) thread ThreadId(2)
+PROF smooth movable 3107 passes 4 attempts 12428 skipped 900
+PROF smooth movable 3107 passes 2 attempts 6214 skipped 1052
+PROF smooth movable 3107 passes 3 attempts 9321 skipped 45
+PROF tetfield TopoVolume#20 calls 141501 distinct 129126
+PROF tet TopoVolume#20 tris 13704 tets 38567 total_ms 2684 stage_ms [4.0756250000000005, 255.691875, 108.469916, 613.431084, 1554.990708] stats (0, 3107, 0) thread ThreadId(2)

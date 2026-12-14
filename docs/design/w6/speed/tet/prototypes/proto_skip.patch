@@ -1,0 +1,59 @@
+diff --git a/crates/sm-scheme-tet/src/optimize.rs b/crates/sm-scheme-tet/src/optimize.rs
+index d7f5b0f8..2218d7b1 100644
+--- a/crates/sm-scheme-tet/src/optimize.rs
++++ b/crates/sm-scheme-tet/src/optimize.rs
+@@ -189,16 +189,29 @@ impl Dt {
+             classes[c as usize].push(v);
+         }
+         let mut passes = 0;
++        let mut attempt = vec![0u64; np];
++        let mut moved_at = vec![0u64; np];
++        let mut clock = 0u64;
++        let (n_att, n_skip) = (std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0));
+         for _ in 0..max_passes {
+             let mut gain = 0.0;
+             let mut moved_total = 0usize;
+             for class in &classes {
++                clock += 1;
+                 let updates: Vec<Option<(V3, f64)>> = {
+                     let this = &*self;
++                    let (attempt, moved_at) = (&attempt, &moved_at);
++                    let (n_att, n_skip) = (&n_att, &n_skip);
+                     class
+                         .par_iter()
+                         .map(|&v| {
+                             let inc = &inc[count[v as usize] as usize..count[v as usize + 1] as usize];
++                            n_att.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                            let a = attempt[v as usize];
++                            if a > 0 && moved_at[v as usize] < a && inc.iter().all(|&t| this.tds.verts[t as usize].iter().all(|&x| moved_at[x as usize] < a)) {
++                                n_skip.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                                return None;
++                            }
+                             match meter {
+                                 None => this.smooth_vertex(v, guard, inc, balls),
+                                 Some((m, floors)) => this.respace_vertex(v, guard, m, floors, inc),
+@@ -207,8 +220,10 @@ impl Dt {
+                         .collect()
+                 };
+                 for (&v, u) in class.iter().zip(updates) {
++                    attempt[v as usize] = clock;
+                     if let Some((p, g)) = u {
+                         self.pts[v as usize] = p;
++                        moved_at[v as usize] = clock;
+                         gain += g;
+                         moved_total += 1;
+                     }
+@@ -219,6 +234,13 @@ impl Dt {
+                 break;
+             }
+         }
++        {
++            use std::io::Write;
++            let line = format!("PROF smooth movable {} passes {} attempts {} skipped {}\n", movable.len(), passes, n_att.load(std::sync::atomic::Ordering::Relaxed), n_skip.load(std::sync::atomic::Ordering::Relaxed));
++            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(std::env::var("SM_PROF_FILE").unwrap_or_else(|_| "/dev/null".into())) {
++                let _ = f.write_all(line.as_bytes());
++            }
++        }
+         passes
+     }
+ 

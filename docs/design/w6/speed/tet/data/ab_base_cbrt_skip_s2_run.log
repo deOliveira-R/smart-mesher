@@ -1,0 +1,7 @@
+ab_1_r1 smesh_base  150.83 real 62.82 user 0.50 sys  374757826630 instructions retired  136837733966 cycles elapsed 
+PROF op mesh.auto wall 94.51 cpu 31.38 PROF op mesh.run wall 55.26 cpu 31.13 ['hashes 82297f21f1412469 ecd13e849e28d90a']
+ab_2_r1 smesh_cbrt  102.73 real 49.32 user 0.46 sys  334141005223 instructions retired  105673885523 cycles elapsed 
+PROF op mesh.auto wall 55.46 cpu 24.09 PROF op mesh.run wall 45.60 cpu 24.83 ['hashes 82297f21f1412469 ecd13e849e28d90a']
+ab_3_r1 smesh_skip  118.32 real 62.61 user 0.57 sys  368732838556 instructions retired  134783874561 cycles elapsed 
+PROF op mesh.auto wall 61.02 cpu 31.13 PROF op mesh.run wall 55.24 cpu 31.19 ['hashes 82297f21f1412469 ecd13e849e28d90a']
+(copied from the terminal output of the paired run; the log file itself was overwritten by the next run)
