@@ -1,0 +1,36 @@
+census rows: base 300, candidate 300; differing or one-sided keys: 0
+  conformance    0 of    6
+  csgio         0 of   31
+  dagmc         0 of   18
+  export        0 of   13
+  golden-reviewed    0 of  176
+  p0_rows       0 of    4
+  poly          0 of   22
+  rtbench       0 of   22
+  w3c_pin       0 of    8
+
+intake: rows base 80, candidate 80; table digest 710088634cdf0acf -> 710088634cdf0acf; rows that differ (verdict, outcome or text): 0
+
+bless --check: 155 lines at base, 155 at candidate
+  - base only:     --- /content/job/work/src/docs/design/w6/census-base.txt	2026-12-14 16:44:11.089493113 +0000
+  - base only:     +++ /tmp/bless.2zKxh5/census.merged	2026-12-14 16:56:08.991889365 +0000
+  - base only:     Finished `release` profile [optimized] target(s) in 1m 10s
+  + candidate only:     --- /content/job/work/src/docs/design/w6/census-base.txt	2026-12-14 16:57:35.443288074 +0000
+  + candidate only:     +++ /tmp/bless.rahpFM/census.merged	2026-12-14 17:07:22.645182807 +0000
+  + candidate only:     Finished `release` profile [optimized] target(s) in 1m 01s
+
+failing tests: base 6, candidate 6
+
+speed (user s):
+   ('mini', 'hex', 'base') [5.1]
+   ('mini', 'hex', 'cand') [2.4]
+   ('mini', 'wedge', 'base') [7.1]
+   ('mini', 'wedge', 'cand') [4.3]
+   ('n5', 'hex', 'base') [19.0]
+   ('n5', 'hex', 'cand') [10.1]
+   ('n5', 'hexspeed', 'base') [13.8, 13.6]
+   ('n5', 'hexspeed', 'cand') [7.6, 7.6]
+   ('n5', 'wedge', 'base') [22.0]
+   ('n5', 'wedge', 'cand') [12.8]
+   ('n9', 'hexspeed', 'base') [42.7, 42.8]
+   ('n9', 'hexspeed', 'cand') [21.6, 21.6]

@@ -1,0 +1,63 @@
+diff --git a/crates/sm-sizing/src/thickness.rs b/crates/sm-sizing/src/thickness.rs
+index 666722fc..92b741e6 100644
+--- a/crates/sm-sizing/src/thickness.rs
++++ b/crates/sm-sizing/src/thickness.rs
+@@ -161,6 +161,10 @@ struct PlanarThin {
+     reach: f64,
+     /// Box of the plane rectangle `bx` (every point the distance is measured to lies in it).
+     enc: Aabb,
++    /// In-plane distances below this to the polygon count as zero: twice the largest sagitta of
++    /// the polyline against its curve (zero for straight edges). Removes the sawtooth that the
++    /// chords of a circle put into the distance.
++    snap: f64,
+ }
+ 
+ impl PlanarThin {
+@@ -188,6 +192,7 @@ impl PlanarThin {
+             d2 = d2.min((s[0] + t * dx - x).powi(2) + (s[1] + t * dy - y).powi(2));
+         }
+         let din = if crossings % 2 == 1 { 0.0 } else { d2.sqrt() };
++        let din = if din < self.snap { 0.0 } else { din };
+         let d = dn.abs().fm_hypot(din);
+         (d <= self.reach).then_some(self.cap + self.grade * d)
+     }
+@@ -269,6 +274,18 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
+     let (n, _) = view.face_plane(f, view.tolerance_of(f)).ok()??;
+     let n = unit(n)?;
+     let lines: Vec<Vec<Point3>> = es.iter().map(|e| polyline(e.curve, e.lo, e.hi, POLY_SEGMENTS)).collect();
++    // Largest distance of a chord midpoint from the curve point at the middle of its parameter span.
++    let mut sag = 0.0_f64;
++    for (e, l) in es.iter().zip(&lines) {
++        for (i, w) in l.windows(2).enumerate() {
++            let t = e.lo + (e.hi - e.lo) * (i as f64 + 0.5) / (POLY_SEGMENTS as f64);
++            let d = (e.curve.eval(t) - (w[0] + (w[1] - w[0]) * 0.5)).norm();
++            if d.is_finite() {
++                sag = sag.max(d);
++            }
++        }
++    }
++    let snap = 2.0 * sag;
+     let o = *lines.first()?.first()?;
+     let axis = if n.x.abs() <= n.y.abs() && n.x.abs() <= n.z.abs() {
+         Vector3::new(1.0, 0.0, 0.0)
+@@ -297,8 +314,10 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
+     for g in &segs {
+         bx = [bx[0].min(g[0]).min(g[2]), bx[1].min(g[1]).min(g[3]), bx[2].max(g[0]).max(g[2]), bx[3].max(g[1]).max(g[3])];
+     }
++    // The snap lowers the distance by up to `snap`: widen the boxes so the early exits stay valid.
++    bx = [bx[0] - snap, bx[1] - snap, bx[2] + snap, bx[3] + snap];
+     let reach = if grade > 0.0 { ((h_max - cap) / grade).max(0.0) } else { f64::INFINITY };
+-    let pad = if reach.is_finite() { reach + view.tolerance_of(f) } else { f64::INFINITY };
++    let pad = if reach.is_finite() { reach + view.tolerance_of(f) + snap } else { f64::INFINITY };
+     for k in 0..3 {
+         lo[k] -= pad;
+         hi[k] += pad;
+@@ -310,7 +329,7 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
+         [q.x, q.y, q.z]
+     };
+     let enc = Aabb::of_points([corner(bx[0], bx[1]), corner(bx[2], bx[1]), corner(bx[0], bx[3]), corner(bx[2], bx[3])]);
+-    Some(PlanarThin { o, n, a, b, segs, bx, lo, hi, cap, grade, reach, enc })
++    Some(PlanarThin { o, n, a, b, segs, bx, lo, hi, cap, grade, reach, enc, snap })
+ }
+ 
+ /// Build the `"thickness"` field (see the [module docs](self)). Errors name the bad key.

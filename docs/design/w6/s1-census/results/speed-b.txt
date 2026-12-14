@@ -1,0 +1,8 @@
+mini hex == ./hex.smesh exit0 wall 2.5s user 2.4s sys 0.1s maxrss 0MB
+mini wedge == ./wedge.smesh exit0 wall 4.4s user 4.3s sys 0.1s maxrss 0MB
+n5 hex == ./hex.smesh exit0 wall 10.2s user 10.1s sys 0.1s maxrss 0MB
+n5 wedge == ./wedge.smesh exit0 wall 13.1s user 12.8s sys 0.2s maxrss 0MB
+n5 hexspeed1 == ./hexspeed1.smesh exit0 wall 7.7s user 7.6s sys 0.1s maxrss 0MB
+n9 hexspeed1 == ./hexspeed1.smesh exit0 wall 22.1s user 21.6s sys 0.4s maxrss 1MB
+n5 hexspeed2 == ./hexspeed2.smesh exit0 wall 7.7s user 7.6s sys 0.1s maxrss 0MB
+n9 hexspeed2 == ./hexspeed2.smesh exit0 wall 22.1s user 21.6s sys 0.4s maxrss 1MB
