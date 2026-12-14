@@ -130,26 +130,27 @@ impl AutoStrategy for PrismStrategy {
                     Err(e) => return Err(SchemeError::Input(format!("strategy `prism`: the probe plan failed: {e}"))),
                 }
             };
-            for &v in sweepable.iter().filter(|_| plan.is_some()) {
-                let plan = plan.as_ref().expect("a probe plan");
-                let (mut src, mut tgt) = (Vec::new(), Vec::new());
-                for &f in topo.volume_faces(v) {
-                    for role in plan.roles_of(Target::Surface(f)) {
-                        match role {
-                            Role::SweepSource { volume } if volume == Target::Volume(v) => src.push(f),
-                            Role::SweepTarget { volume } if volume == Target::Volume(v) => tgt.push(f),
-                            _ => {}
+            if let Some(plan) = plan.as_ref() {
+                for &v in &sweepable {
+                    let (mut src, mut tgt) = (Vec::new(), Vec::new());
+                    for &f in topo.volume_faces(v) {
+                        for role in plan.roles_of(Target::Surface(f)) {
+                            match role {
+                                Role::SweepSource { volume } if volume == Target::Volume(v) => src.push(f),
+                                Role::SweepTarget { volume } if volume == Target::Volume(v) => tgt.push(f),
+                                _ => {}
+                            }
                         }
                     }
-                }
-                src.sort_unstable();
-                src.dedup();
-                tgt.sort_unstable();
-                tgt.dedup();
-                if src.is_empty() || src.len() != tgt.len() {
-                    fallback.push((v, "the sweep plan names no source and target faces".to_owned()));
-                } else {
-                    wedge.push((v, src, tgt));
+                    src.sort_unstable();
+                    src.dedup();
+                    tgt.sort_unstable();
+                    tgt.dedup();
+                    if src.is_empty() || src.len() != tgt.len() {
+                        fallback.push((v, "the sweep plan names no source and target faces".to_owned()));
+                    } else {
+                        wedge.push((v, src, tgt));
+                    }
                 }
             }
         }
