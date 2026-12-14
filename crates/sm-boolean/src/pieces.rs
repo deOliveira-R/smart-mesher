@@ -509,6 +509,14 @@ fn coplanar_pieces<V: TopologyView + ?Sized>(
     out: &mut PairOut,
 ) -> Result<(), BooleanError> {
     let into_edges = unique_edges(view, into);
+    // Boxes of the `into` edges, once (None: no box known, always test).
+    let into_boxes: Vec<Option<cc::CurveBox>> = into_edges
+        .iter()
+        .map(|ie| match view.carrier(*ie) {
+            Carrier::Curve(icc) => view.shapes().curve_def(icc.curve).and_then(|d| cc::curve_box(d, icc.range)),
+            _ => None,
+        })
+        .collect();
     for e in unique_edges(view, src_face) {
         let curve_idx = out.next_idx;
         out.next_idx += 1;
@@ -519,13 +527,21 @@ fn coplanar_pieces<V: TopologyView + ?Sized>(
             continue;
         };
         let mut cuts: Vec<f64> = Vec::new();
-        for ie in &into_edges {
+        let src_box = cc::curve_box(def, cc.range);
+        for (ie, ibox) in into_edges.iter().zip(&into_boxes) {
             let Carrier::Curve(icc) = view.carrier(*ie) else {
                 continue;
             };
             let Some(idef) = view.shapes().curve_def(icc.curve) else {
                 continue;
             };
+            // Far apart: the numeric solver would find nothing (see `cc::boxes_may_touch`).
+            if let (Some(sb), Some(ib)) = (&src_box, ibox)
+                && !cc::both_lines(def, idef)
+                && !cc::boxes_may_touch(sb, ib, lin)
+            {
+                continue;
+            }
             let r = cc::curve_curve(def, cc.range, idef, icc.range, lin);
             cuts.extend(r.points.iter().map(|h| h.t1));
             for o in &r.overlaps {
