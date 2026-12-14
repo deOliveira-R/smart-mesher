@@ -76,11 +76,26 @@ The time cap is still open (F9: set from a quiet machine). The mini (a) took 5.6
 **API item 2: concurrent edge goals (F7 item 1).**
 - `Driver::exec` and `with_executor`. The goals are computed one slot per edge on the executor and read in edge order. The first error is the lowest failing edge, as before.
 - Wired at the combine.
-- Measured at the combine on the 17x17 prism script, `mesh.auto` plan stage (this stage includes the solver, not only the goals):
-  - 30.6 s wall with 1 thread;
-  - 21.5 s with 4 threads;
-  - **5.2 s with the default pool (10)**.
-- The state hash was equal in all three runs (`72bbd6fe…`). These are loaded-laptop figures (load 30 to 90).
+- Measured at the combine on the 17x17 prism script (`mesh.auto` then `mesh.run`, release `smesh`, `SM_MESHER_TIMERS=1`). The `mesh.auto` plan stage includes the interval solver as well as the goals. All are loaded-laptop figures.
+- **The wiring, isolated.** The same binary with and without the `driver.exec` line, default pool, runs alternated (on, off, on, off) at load 190 to 310:
+
+  | run | wiring | plan stage | `mesh.auto` generate | wall | user CPU |
+  |---|---|---|---|---|---|
+  | a | on | **17.0 s** | 28.7 s | 88.7 s | 94.2 s |
+  | a | off (serial goals) | 125.5 s | 43.9 s | 229.3 s | 93.5 s |
+  | b | on | **15.0 s** | 23.9 s | 71.4 s | 90.9 s |
+  | b | off (serial goals) | 83.2 s | 22.3 s | 144.4 s | 96.1 s |
+
+  The serial goals were most of the plan stage. With the pool, the plan stage is 5 to 7 times shorter at equal CPU.
+- **Thread series** (`RAYON_NUM_THREADS`, wiring on), run back to back at load 230 to 400. The wall times are dominated by the load. Read the trend only:
+
+  | threads | 1 | 2 | 4 | 8 | 10 |
+  |---|---|---|---|---|---|
+  | plan stage, s | 213.4 | 124.5 | 42.1 | 6.6 | 8.0 |
+  | user CPU, s | 105.8 | 104.6 | 93.9 | 85.1 | 86.6 |
+
+  Earlier runs at load 30 to 90: 1 thread 30.6 s and 10 threads 5.2 s. That 4-thread run (21.5 s) was disturbed: its size-field build took 11.3 s against 4.3 s, so it is not used.
+- The state hash was equal in every run, wiring on or off and at every thread count (`72bbd6fe…`). The quiet-machine series is open (section 5).
 
 **API item 3: reuse across a re-plan.**
 - The patches of jobs merged before a generation failure are kept under a 128-bit job key, and are merged again when the key is unchanged.
@@ -114,6 +129,9 @@ golden kind rewrites it). The intake test (`milestone_w5_intake`, corpus present
 | `crates/sm-mcp/tests/golden/tools.standard.txt` | no `mesh__budget` line | `mesh__budget` between `mesh__auto_strategies` and `mesh__decompose_plan` | MESHER | new op `mesh.budget` (F9 item 2: a cell budget a script can set) |
 | census `golden-reviewed\|crates/sm-mcp/tests/golden/tools.standard.txt\|any` | `a5ec8eae…14b5` | `c1ee3e41…4ebc` | MESHER | sha256 guard of the golden file above |
 | `crates/sm-py/python/smartmesh/ops.pyi` (generated stubs; `py.sh` drift check) | no `budget` | `MeshOps.budget(max_cells)` | MESHER | new op `mesh.budget` (regenerated with `tools/gen_stubs.py`) |
+| `crates/sm-sizing/tests/iia.rs` `exhausted_search_without_proof_says_so_and_does_not_echo_the_reference` (in-crate) | reason starts with `search budget exhausted, feasibility unproven` | starts with `mesh.iia_node_budget: `, and names `max_nodes = 2`, `30 classes` and `feasibility unproven` | IIA | the node-budget refusal is coded and names its cap (`crates/sm-sizing/ERRORS.md`). This changes the user-visible refusal text; no global row prints it |
+| `crates/sm-mesher/tests/it/ops.rs` `geo_size_hook_gets_the_view_and_the_run_targets_and_wins_over_the_plain_one` (in-crate) | the hook is called by the validation (no targets) and by the run (its volume) | with the derived cache: 2 calls, both whole-model (the run shares the validation's cached build); with `DerivedCache::disabled()`: the old two assertions, unchanged | MESHER | size field built once (cache key: model hash, spec, region) |
+| `crates/sm-mesher/tests/it/auto.rs` (in-crate) | private helpers | `pub(crate)` helpers (`Flaky`, `lists`, `session_with`, `brick_n`, `flaky_session`) | MESHER | visibility only, for `reuse.rs`; no expectation changed |
 | `crates/sm-mesher/tests/it/strategies.rs:148` (in-crate, moved by the task) | `[default, hex_only, tet]` | `[default, hex_only, prism, tet]` | MESHER | `prism` is registered when `sweep` and `trimesh` exist |
 
 Nothing else moved:
@@ -149,3 +167,6 @@ Nothing else moved:
    - "at least 16 move" is the number of classes after the split, not the number that move.
 7. `crates/sm-sizing/benches/lattice.rs` is a plain `main` (`harness = false`). It is not in the bench list documentation.
 8. `column_count` (API): a depth-first walk that a horizontal imprint edge on a linking face could inflate. Not seen on any measured deck.
+9. **Quiet-machine speed series**: the plan time against threads (1, 2, 4, 8) and the wiring on/off comparison need a quiet machine. The figures above were taken at load 30 to 400.
+10. **IIA refusal code** (IIA limit): `Infeasible` has no code field, so `mesh.iia_node_budget` is a prefix of the reason text. A typed code needs a change in sm-scheme-api (`Infeasible`) and sm-mesher.
+11. **Exit row W1 was never seen firing through the CLI.** The probes saw only an empty `delta.diagnostics` on `mesh.auto`. It is backed up by W2: a fallback volume would give non-wedge cells.
