@@ -1,0 +1,75 @@
+diff --git a/crates/sm-lang/src/interp.rs b/crates/sm-lang/src/interp.rs
+index df790772..a856b8a1 100644
+--- a/crates/sm-lang/src/interp.rs
++++ b/crates/sm-lang/src/interp.rs
+@@ -930,7 +930,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
+                 self.plan_n += 1;
+                 return Ok(Val::Outcome(Outcome::Plan { n: self.plan_n }));
+             }
+-            return match self.host.query(&name, &pj) {
++            let __t = prof_t();
++            let __q = self.host.query(&name, &pj);
++            prof_p(&name, __t);
++            return match __q {
+                 Ok(res) => {
+                     let out_view = info.out.as_ref().map(|d| d.view());
+                     let val = match json_to_val(&res, out_view, self.opts.max_value_len) {
+@@ -994,7 +997,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
+             self.plan_ops.insert(self.plan_n, name.clone());
+             return Ok(Val::Outcome(Outcome::Plan { n: self.plan_n }));
+         }
+-        match self.host.apply(&rec) {
++        let __t = prof_t();
++        let __r = self.host.apply(&rec);
++        prof_p(&name, __t);
++        match __r {
+             Ok(delta) => {
+                 let out = Val::Outcome(Outcome::Concrete {
+                     created: EntitySet::from_ordered(delta.created.clone()),
+@@ -1326,7 +1332,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
+                 Val::obj(BTreeMap::new())
+             });
+         }
+-        match self.host.session(&cmd) {
++        let __t = prof_t();
++        let __s = self.host.session(&cmd);
++        prof_p(&format!("session.{verb}"), __t);
++        match __s {
+             Ok(res) => {
+                 let val = if has_value {
+                     match json_to_val(&res, None, self.opts.max_value_len) {
+@@ -2776,3 +2785,18 @@ fn locate_in_spread(e: &Expr, key: &str, rest: &[PathSeg]) -> Span {
+     }
+     e.span
+ }
++
++fn prof_t() -> (std::time::Instant, f64) {
++    (std::time::Instant::now(), prof_cpu())
++}
++fn prof_cpu() -> f64 {
++    unsafe extern "C" {
++        fn getrusage(who: i32, u: *mut [i64; 18]) -> i32;
++    }
++    let mut u = [0i64; 18];
++    unsafe { getrusage(0, &mut u) };
++    u[0] as f64 + (u[1] & 0xffff_ffff) as f64 * 1e-6 + u[2] as f64 + (u[3] & 0xffff_ffff) as f64 * 1e-6
++}
++fn prof_p(name: &str, t: (std::time::Instant, f64)) {
++    eprintln!("PROF op {name} wall {:.2} cpu {:.2}", t.0.elapsed().as_secs_f64(), prof_cpu() - t.1);
++}
+diff --git a/crates/sm-scheme-tet/src/scheme.rs b/crates/sm-scheme-tet/src/scheme.rs
+index 53db55f1..9278a682 100644
+--- a/crates/sm-scheme-tet/src/scheme.rs
++++ b/crates/sm-scheme-tet/src/scheme.rs
+@@ -399,7 +399,10 @@ impl Scheme for TetVolume {
+                     opts.max_steiner = 8 * input.points.len() + 100_000 + wanted.min(1.0e8) as usize;
+                 }
+             }
+-            match tetrahedralize(&input, &opts) {
++            let __t0 = std::time::Instant::now();
++            let __r = tetrahedralize(&input, &opts);
++            if let Ok(m) = &__r { eprintln!("PROF tet {owner} tris {} tets {} total_ms {:.0} stage_ms {:?} stats {:?}", input.tris.len(), m.tets.len(), __t0.elapsed().as_secs_f64()*1e3, m.stats.stage_ms, (m.stats.n_steiner_recovery, m.stats.n_steiner_refine, m.stats.n_recovery_restarts)); }
++            match __r {
+                 Ok(mesh) => {
+                     let bad = if quads.is_empty() { None } else { first_nonpositive(&mesh) };
+                     let Some((ti, vol6, l)) = bad else {
