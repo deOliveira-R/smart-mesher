@@ -8,7 +8,8 @@
 //! evaluators (about 1e-12 for the analytic kinds). Promotion into `sm-geom` is a W3b item.
 
 use sm_core::{Point3, Vector3};
-use sm_geom_api::{CurveDef, Interval, ParametricCurve};
+use sm_fmath::FMath;
+use sm_geom_api::{CurveDef, Frame, Interval, ParametricCurve};
 
 use crate::geo;
 
@@ -57,6 +58,120 @@ pub(crate) fn dist_to_range(c: &dyn ParametricCurve, range: Interval, p: Point3)
         }
     }
     best
+}
+
+/// A conservative axis box of one curve segment, for rejecting pairs before [`curve_curve`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct CurveBox {
+    lo: [f64; 3],
+    hi: [f64; 3],
+}
+
+impl CurveBox {
+    fn point(p: Point3) -> Self {
+        Self { lo: [p.x, p.y, p.z], hi: [p.x, p.y, p.z] }
+    }
+
+    fn grow(&mut self, p: Point3) {
+        for (k, v) in [p.x, p.y, p.z].into_iter().enumerate() {
+            self.lo[k] = self.lo[k].min(v);
+            self.hi[k] = self.hi[k].max(v);
+        }
+    }
+
+    /// Largest absolute coordinate.
+    fn scale(&self) -> f64 {
+        (0..3).fold(0.0f64, |m, k| m.max(self.lo[k].abs()).max(self.hi[k].abs()))
+    }
+}
+
+/// Angular slack when deciding whether an extreme of an arc lies in its range (radians). Far
+/// above the rounding of the evaluators (1e-16), so an extreme within rounding of a range end is
+/// always counted.
+const ARC_SLACK: f64 = 1e-6;
+
+/// Relative padding of the boxes. A computed point of a curve differs from its exact position by a
+/// few units of 1e-16 times the largest coordinate involved; 1e-9 is seven orders above that.
+const BOX_REL_PAD: f64 = 1e-9;
+
+fn arc_has_angle(range: Interval, angle: f64) -> bool {
+    let len = range.hi - range.lo;
+    if len >= std::f64::consts::TAU - 2.0 * ARC_SLACK {
+        return true;
+    }
+    (angle - range.lo + ARC_SLACK).rem_euclid(std::f64::consts::TAU) <= len + 2.0 * ARC_SLACK
+}
+
+fn ellipse_box(c: &dyn ParametricCurve, f: &Frame, a: f64, b: f64, r: Interval) -> CurveBox {
+    let mut bx = CurveBox::point(c.eval(r.lo));
+    bx.grow(c.eval(r.hi));
+    let (x, y) = ([f.x.x, f.x.y, f.x.z], [f.y.x, f.y.y, f.y.z]);
+    let o = [f.origin.x, f.origin.y, f.origin.z];
+    for k in 0..3 {
+        // Along axis k the point is o + (a x cos t + b y sin t): amplitude `amp`, maximum at
+        // t = atan2(b y, a x), minimum half a turn later.
+        let (p, q) = (a * x[k], b * y[k]);
+        let amp = p.fm_hypot(q);
+        let t_max = q.fm_atan2(p);
+        if arc_has_angle(r, t_max) {
+            bx.hi[k] = bx.hi[k].max(o[k] + amp);
+        }
+        if arc_has_angle(r, t_max + std::f64::consts::PI) {
+            bx.lo[k] = bx.lo[k].min(o[k] - amp);
+        }
+    }
+    bx
+}
+
+/// A box holding every point the evaluator can return for `d` over `r`, or `None` when none is
+/// known (unbounded range, a NURBS with a non-positive weight or a non-finite coordinate).
+///
+/// Lines: the two end points (the evaluator is affine in the parameter). Circles and ellipses:
+/// the end points and, per axis, the analytic extreme of the arc when its parameter lies in the
+/// range (with [`ARC_SLACK`]). NURBS: the control-point box (convex hull property, positive
+/// weights). The box is not padded; [`boxes_may_touch`] pads by the tolerance plus a rounding margin.
+pub(crate) fn curve_box(d: &CurveDef, r: Interval) -> Option<CurveBox> {
+    if !r.is_bounded() || r.hi < r.lo {
+        return None;
+    }
+    let c = d.as_curve();
+    let bx = match d {
+        CurveDef::Line(_) => {
+            let mut b = CurveBox::point(c.eval(r.lo));
+            b.grow(c.eval(r.hi));
+            b
+        }
+        CurveDef::Circle(ci) => ellipse_box(c, &ci.frame, ci.radius, ci.radius, r),
+        CurveDef::Ellipse(e) => ellipse_box(c, &e.frame, e.a, e.b, r),
+        CurveDef::Nurbs(n) => {
+            if n.weights.as_ref().is_some_and(|w| w.iter().any(|w| w.is_nan() || *w <= 0.0)) {
+                return None;
+            }
+            let mut it = n.control.iter();
+            let mut b = CurveBox::point(*it.next()?);
+            for p in it {
+                b.grow(*p);
+            }
+            b
+        }
+        #[allow(unreachable_patterns)]
+        _ => return None,
+    };
+    let finite = bx.lo.iter().chain(bx.hi.iter()).all(|v| v.is_finite());
+    finite.then_some(bx)
+}
+
+/// False only when no point of the first curve can be within `tol` of a point of the second, so
+/// [`curve_curve`] would find nothing. The boxes grow by `tol` plus a margin of 1e-9 of the
+/// largest coordinate (and of 1), far above the rounding of the evaluators.
+pub(crate) fn boxes_may_touch(a: &CurveBox, b: &CurveBox, tol: f64) -> bool {
+    let pad = tol + BOX_REL_PAD * (1.0 + a.scale().max(b.scale()));
+    (0..3).all(|k| a.lo[k] <= b.hi[k] + pad && b.lo[k] <= a.hi[k] + pad)
+}
+
+/// Both curves are lines: [`curve_curve`] takes its closed form (cheap), so no box test pays.
+pub(crate) fn both_lines(d1: &CurveDef, d2: &CurveDef) -> bool {
+    matches!((d1, d2), (CurveDef::Line(_), CurveDef::Line(_)))
 }
 
 fn line_parts(d: &CurveDef) -> Option<(Point3, Vector3)> {
@@ -312,5 +427,92 @@ mod tests {
         let r = curve_curve(&a, Interval::new(0.0, 1.0), &a, Interval::new(0.5, 2.0), 1e-9);
         assert_eq!(r.overlaps.len(), 1, "{r:?}");
         assert!((r.overlaps[0].lo - 0.5).abs() < 1e-6 && (r.overlaps[0].hi - 1.0).abs() < 1e-6);
+    }
+
+    // ---- the box reject (S11) ----
+
+    use proptest::prelude::*;
+    use proptest::test_runner::TestRunner;
+    use sm_geom_api::{Ellipse, NurbsCurve};
+    use std::f64::consts::TAU;
+
+    fn frame(o: [f64; 3], z: [f64; 3]) -> Frame {
+        let z = Vector3::new(z[0], z[1], z[2]);
+        let z = if z.norm() < 1e-3 { Vector3::new(0.0, 0.0, 1.0) } else { z };
+        Frame::from_z(Point3::new(o[0], o[1], o[2]), z).unwrap()
+    }
+
+    /// A curve and a range from the numbers of one test case. `kind` picks line, circle, ellipse
+    /// or a rational quadratic NURBS arc.
+    fn make(kind: u8, o: [f64; 3], z: [f64; 3], size: f64, lo: f64, len: f64) -> (CurveDef, Interval) {
+        match kind % 4 {
+            0 => (line(o, z), Interval::new(lo, lo + len)),
+            1 => (CurveDef::Circle(Circle::new(frame(o, z), size).unwrap()), Interval::new(lo, lo + len)),
+            2 => (CurveDef::Ellipse(Ellipse::new(frame(o, z), size, 0.4 * size).unwrap()), Interval::new(lo, lo + len)),
+            _ => {
+                let p = |k: f64| Point3::new(o[0] + k * z[0], o[1] + k * z[1], o[2] + k * z[2] * 0.5 + size * (k - 1.0));
+                let n = NurbsCurve::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![p(0.0), p(1.0), p(2.0)], Some(vec![1.0, 0.7, 1.0]))
+                    .unwrap();
+                let a = (lo.abs() % 1.0).min(0.9);
+                (CurveDef::Nurbs(n), Interval::new(a, (a + len / 8.0).min(1.0)))
+            }
+        }
+    }
+
+    fn curve_strategy() -> impl Strategy<Value = (u8, [f64; 3], [f64; 3], f64, f64, f64)> {
+        // Mostly one plane (the coplanar case the reject serves), some tilted ones.
+        let z = prop_oneof![3 => Just([0.0, 0.0, 1.0]), 1 => [-1.0f64..1.0, -1.0f64..1.0, -1.0f64..1.0]];
+        (0u8..4, [-1.0f64..1.0, -1.0f64..1.0, 0.0f64..1e-12], z, 0.5f64..2.0, -7.0f64..7.0, 1.0f64..8.0)
+    }
+
+    /// The reject never drops a pair the full test would have intersected, including contacts
+    /// within the tolerance and arcs whose extremes sit at the range ends.
+    #[test]
+    fn box_reject_never_drops_a_contact() {
+        let mut runner = TestRunner::new(sm_testkit::strategies::config(900));
+        let touching = std::cell::Cell::new(0usize);
+        let rejected = std::cell::Cell::new(0usize);
+        runner
+            .run(&(curve_strategy(), curve_strategy(), prop_oneof![Just(1e-9), Just(1e-6), Just(1e-3)]), |(a, b, tol)| {
+                let (d1, r1) = make(a.0, a.1, a.2, a.3, a.4, a.5);
+                let (d2, r2) = make(b.0, b.1, b.2, b.3, b.4, b.5);
+                let full = curve_curve(&d1, r1, &d2, r2, tol);
+                let hit = !full.points.is_empty() || !full.overlaps.is_empty();
+                let (b1, b2) = (curve_box(&d1, r1), curve_box(&d2, r2));
+                let keep = match (&b1, &b2) {
+                    (Some(x), Some(y)) => both_lines(&d1, &d2) || boxes_may_touch(x, y, tol),
+                    _ => true,
+                };
+                touching.set(touching.get() + usize::from(hit));
+                rejected.set(rejected.get() + usize::from(!keep));
+                prop_assert!(keep || !hit, "dropped a contact: {d1:?} {r1:?} / {d2:?} {r2:?} tol {tol}: {full:?}");
+                Ok(())
+            })
+            .unwrap();
+        assert!(touching.get() > 40, "too few contacts to mean anything: {}", touching.get());
+        assert!(rejected.get() > 100, "the box rejected too little: {}", rejected.get());
+    }
+
+    #[test]
+    fn arc_box_holds_the_extremes_in_range_only() {
+        let c = CurveDef::Circle(Circle::new(Frame::at(Point3::new(1.0, 2.0, 0.0)), 1.0).unwrap());
+        // Quarter arc 0..pi/2: x from 1 to 2, y from 2 to 3 (extremes are the end points and the arc interior holds none else).
+        let b = curve_box(&c, Interval::new(0.0, TAU / 4.0)).unwrap();
+        let far = curve_box(&line([-5.0, -5.0, 0.0], [1.0, 0.0, 0.0]), Interval::new(0.0, 1.0)).unwrap();
+        assert!(!boxes_may_touch(&b, &far, 1e-6));
+        // The same arc seen from its missing half: x = 0 side is not inside the box.
+        let left = curve_box(&line([-0.5, 2.0, 0.0], [0.0, 1.0, 0.0]), Interval::new(0.0, 1.0)).unwrap();
+        assert!(!boxes_may_touch(&b, &left, 1e-6));
+        // A range crossing the maximum of x (t = 0) and wrapping the period still holds it.
+        let w = curve_box(&c, Interval::new(-0.5, 0.5)).unwrap();
+        let probe = curve_box(&line([2.0, 2.0, 0.0], [0.0, 1.0, 0.0]), Interval::new(0.0, 0.1)).unwrap();
+        assert!(boxes_may_touch(&w, &probe, 0.0));
+    }
+
+    #[test]
+    fn unbounded_or_bad_weights_get_no_box() {
+        let l = line([0.0; 3], [1.0, 0.0, 0.0]);
+        assert!(curve_box(&l, Interval::new(0.0, f64::INFINITY)).is_none());
+        assert!(curve_box(&l, Interval::new(0.0, 1.0)).is_some());
     }
 }
