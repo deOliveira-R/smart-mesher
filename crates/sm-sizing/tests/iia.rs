@@ -551,7 +551,13 @@ fn exhausted_search_without_proof_says_so_and_does_not_echo_the_reference() {
     let cs = records(items);
     // Two nodes cannot even finish the feasibility pass.
     let err = IiaSolver::with_limits(512, 2).solve(&e, &cs).expect_err("budget");
-    assert!(err.reason.starts_with("search budget exhausted, feasibility unproven"), "{}", err.reason);
+    // W6-2 IIA: the refusal is coded and names the cap that was hit and its value.
+    assert!(err.reason.starts_with("mesh.iia_node_budget: "), "{}", err.reason);
+    assert!(
+        err.reason.contains("max_nodes = 2") && err.reason.contains("30 classes") && err.reason.contains("feasibility unproven"),
+        "{}",
+        err.reason
+    );
     assert!(err.constraints.contains(&ConstraintId(30)) && err.constraints.contains(&ConstraintId(31)));
 }
 

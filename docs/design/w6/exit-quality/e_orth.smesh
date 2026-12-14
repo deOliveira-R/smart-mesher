@@ -1,0 +1,2 @@
+// E1: ogrid with the orthogonality relaxation on the circle-in-square faces (moderator)
+mesh.scheme(targets: water | gtwat, scheme: "ogrid", params: {orth: true})

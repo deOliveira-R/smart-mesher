@@ -1,0 +1,19 @@
+// mesh.run, info, validate, quality (needs the model set up and `mesh.auto` done)
+let m = mesh.run(targets: all volumes)
+let mi = mesh.info(mesh: m.mesh[0])
+print "cells", mi.cells
+print "shapes", mi.cell_shapes
+print "mesh_volume", mi.volume
+print "hashes", mi.topology_hash, mi.geometry_hash
+let val = mesh.validate(mesh: m.mesh[0])
+print "valid", val.valid, "violations", val.total
+let q = mesh.quality(mesh: m.mesh[0], profile: "openfoam", worst_n: 100)
+for mt in q.metrics {
+  print "metric", mt.metric, "count", mt.count, "mean", mt.summary.mean, "min", mt.summary.min, "max", mt.summary.max, "warn", mt.n_warn, "fail", mt.n_fail
+  for w in mt.worst {
+    print "worst", mt.metric, w.value, w.grade, w.location, w.owner, w.near
+  }
+  for c in mt.clusters {
+    print "cluster", mt.metric, c.model, c.n_bad, c.n_total, c.enrichment
+  }
+}

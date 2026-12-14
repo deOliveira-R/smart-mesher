@@ -1,0 +1,24 @@
+// face classes of the mini deck, by area, on the bottom caps (z < 0, flat). Top caps are copies.
+let caps = all faces - all faces
+for f in all faces {
+  let fm = model.measure(entity: f)
+  if (fm.bbox.hi[2] - fm.bbox.lo[2]) < 0.000000001 and fm.bbox.lo[2] < 0.0 { set caps = caps | f }
+}
+let fuel = caps - caps
+let gap = caps - caps
+let clad = caps - caps
+let gtin = caps - caps
+let gtann = caps - caps
+let water = caps - caps
+let gtwat = caps - caps
+for f in caps {
+  let a = model.measure(entity: f).area
+  if abs(a - 0.52710) < 0.001 { set fuel = fuel | f }
+  if abs(a - 0.02184) < 0.0001 { set gap = gap | f }
+  if abs(a - 0.1599) < 0.001 { set clad = clad | f }
+  if abs(a - 0.9852) < 0.001 { set gtin = gtin | f }
+  if abs(a - 0.1458) < 0.001 { set gtann = gtann | f }
+  if abs(a - 0.8789) < 0.001 { set water = water | f }
+  if abs(a - 0.4565) < 0.001 { set gtwat = gtwat | f }
+}
+print "classes caps", count(caps), "fuel", count(fuel), "gap", count(gap), "clad", count(clad), "gtin", count(gtin), "gtann", count(gtann), "water", count(water), "gtwat", count(gtwat)

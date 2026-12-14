@@ -1,0 +1,2 @@
+let val = mesh.validate(mesh: m.mesh[0])
+print "valid", val.valid, "violations", val.total

@@ -532,13 +532,69 @@ impl TypedOp for MeshDefaultSize {
             if !cfg.has_size_fields() {
                 return Err(OpError::Invalid("no size-field builder is configured".into()));
             }
+            // The field is cached with the model it was built on: the `mesh.auto` and `mesh.run`
+            // that follow on this model share this build instead of making their own.
             let topo = ctx.layer::<ModelLayer>()?.topo();
-            if cfg.build_size_field(topo, &[], &spec).map_err(scheme_err)?.is_none() {
+            let fcx = crate::mesh_ops::FieldCx { state: ctx.state(), derived: ctx.derived() };
+            let _t = crate::timing::timer("mesh.default_size", "validate");
+            let built = crate::mesh_ops::cached_field(cfg, &spec, topo, &[], Some(fcx)).map_err(|e| match e {
+                crate::mesh_ops::FieldError::Scheme(e) => scheme_err(e),
+                crate::mesh_ops::FieldError::Op(e) => e,
+            })?;
+            if built.is_none() {
                 return Err(OpError::Invalid("the sizing function builds no field".into()));
             }
         }
         let layer = ctx.layer_mut::<IntentLayer>()?;
         layer.intent_mut().defaults.sizing = Some(spec);
         finish(layer)
+    }
+}
+
+/// `mesh.budget`: set the most cells a plan may need, for `mesh.auto`, `mesh.run` and `mesh.plan`.
+///
+/// Without it the budget is the server's default ([`MesherConfig::max_cells`], 20 million). The
+/// value is part of the session state (it is hashed with the intent, and replays), so a script
+/// that raises it gives the same mesh on every replay. The server fixes a **ceiling**
+/// ([`MesherConfig::max_cells_ceiling`]) that no script can pass: a larger `max_cells` is the
+/// refusal `mesh.budget_above_ceiling` and changes nothing. A plan above the budget is refused by
+/// `mesh.run` and `mesh.auto` with `mesh.over_budget`, whose message names this op.
+///
+/// `max_cells` absent resets the budget to the server's default. The estimate it is compared with
+/// is the planner's (`Driver::estimate_cells`: it only guards against runaway requests and can
+/// be several times off in either direction, see `mesh.plan`).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MeshBudget {
+    /// The most cells (at least 1, at most the server's ceiling); absent resets to the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_cells: Option<u64>,
+}
+
+/// Machine code of the refusal of a budget above the server's ceiling.
+pub(crate) const ABOVE_CEILING_CODE: &str = "mesh.budget_above_ceiling";
+
+impl TypedOp for MeshBudget {
+    const NAME: &'static str = "mesh.budget";
+    const NO_OUTPUTS: bool = true;
+
+    fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
+        let ceiling = ctx.service::<MesherConfig>()?.max_cells_ceiling();
+        if let Some(n) = self.max_cells {
+            if n == 0 {
+                return Err(OpError::Invalid("max_cells must be at least 1".into()));
+            }
+            if n > ceiling {
+                return Err(OpError::invalid_code(
+                    ABOVE_CEILING_CODE,
+                    format!(
+                        "max_cells {n} is above the server's ceiling of {ceiling} cells; the ceiling is set by the \
+                         server configuration (`MesherConfig::with_max_cells_ceiling`), not by a script"
+                    ),
+                ));
+            }
+        }
+        ctx.layer_mut::<IntentLayer>()?.set_max_cells(self.max_cells);
+        Ok(())
     }
 }

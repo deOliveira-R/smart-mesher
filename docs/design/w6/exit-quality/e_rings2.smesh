@@ -1,0 +1,3 @@
+// E7: orth on the moderator faces and polar nowhere; ogrid rings:2 on the gap and clad annuli
+mesh.scheme(targets: water | gtwat, scheme: "ogrid", params: {orth: true})
+mesh.scheme(targets: gap | clad | gtann, scheme: "ogrid", params: {rings: 2})

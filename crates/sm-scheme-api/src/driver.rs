@@ -2,6 +2,7 @@
 //! wave), verify copies, and commit in a fixed order into a [`MeshBuild`]; `mesh` re-plans
 //! around failures.
 
+use crate::caps::Caps;
 use crate::copy;
 use crate::error::{Attempt, FailureKind, Phase, Result, SchemeError};
 use crate::exec::Executor;
@@ -9,17 +10,18 @@ use crate::geom;
 use crate::intent::{MeshIntent, RequestCascade, SchemeName};
 use crate::patch::{ElemShape, Patch, PatchBuilder, PatchSet, SchemeNote};
 use crate::plan::{CopyMode, Plan};
-use crate::problem::{MeshConstraint, Selection};
+use crate::problem::{MeshConstraint, Role, Selection};
 use crate::scheme::{GenCtx, MeshInput, SchemeRegistry};
 use crate::sizing::{SizeField, field_for};
 use crate::solve::{CornerPicker, IntervalSolver};
 use crate::target::{Job, NodeKey, SchemeDim, Target};
+use crate::vertex::VertexRule;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use sm_core::EntityId;
+use sm_core::{EntityId, Point3, Vector3};
 use sm_fmath::FMath;
 use sm_mesh_api::{CellShape, Classification, Finished, MeshBuild, MeshDim, MeshEntityRef, SerialAlloc, VertexIx};
 use sm_op_api::ApplyCtxScope;
-use sm_topo_api::{TopologyView, TopologyViewExt};
+use sm_topo_api::{Side, TopologyView, TopologyViewExt};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
@@ -170,6 +172,9 @@ pub struct Driver<'r> {
     /// Cancellation handle. When it fires the driver returns [`SchemeError::Cancelled`]
     /// between waves and after a job error, before blame and re-plan.
     pub cancel: Option<ApplyCtxScope<'r>>,
+    /// Runs the independent per-edge size goals of the planner. `None`: one after the other on
+    /// the calling thread. The plan is bit-identical for every executor.
+    pub exec: Option<&'r dyn Executor>,
 }
 
 /// What one job produced.
@@ -181,13 +186,20 @@ enum JobOut {
 impl<'r> Driver<'r> {
     /// A driver with default options and no size override.
     pub fn new(registry: &'r SchemeRegistry, solver: &'r dyn IntervalSolver, picker: &'r dyn CornerPicker) -> Self {
-        Self { registry, solver, picker, size: None, options: DriverOptions::default(), cancel: None }
+        Self { registry, solver, picker, size: None, options: DriverOptions::default(), cancel: None, exec: None }
     }
 
     /// Give the driver a cancellation handle ([`Driver::cancel`]).
     #[must_use]
     pub fn with_cancel(mut self, cancel: ApplyCtxScope<'r>) -> Self {
         self.cancel = Some(cancel);
+        self
+    }
+
+    /// Run the planner's per-edge size goals on `exec` ([`Driver::exec`]).
+    #[must_use]
+    pub fn with_executor(mut self, exec: &'r dyn Executor) -> Self {
+        self.exec = Some(exec);
         self
     }
 
@@ -206,6 +218,23 @@ impl<'r> Driver<'r> {
 
     fn generate_with(&self, input: &MeshInput<'_>, plan: &Plan, size: Option<&dyn SizeField>, exec: &dyn Executor) -> Result<PatchSet> {
         let mut ps = PatchSet::new();
+        self.generate_into(input, plan, size, exec, &mut ps, &Reuse::default())?;
+        Ok(ps)
+    }
+
+    /// [`Driver::generate_with`] into a caller-owned set, so a failed attempt leaves the patches
+    /// of the jobs that did merge. A job whose key is in `reuse` is not run: its stored patches
+    /// are merged in its place, at the same point of the same wave.
+    fn generate_into(
+        &self,
+        input: &MeshInput<'_>,
+        plan: &Plan,
+        size: Option<&dyn SizeField>,
+        exec: &dyn Executor,
+        ps: &mut PatchSet,
+        reuse: &Reuse<'_>,
+    ) -> Result<()> {
+        *ps = PatchSet::new();
         for &v in &plan.problem.vertices {
             if !ps.add_vertex_node(NodeKey::vertex(v), geom::vertex_point(input.topo, v)?) {
                 return Err(SchemeError::Input(format!("vertex {v} listed twice")));
@@ -217,23 +246,34 @@ impl<'r> Driver<'r> {
                 return Err(SchemeError::Cancelled);
             }
             let slots: Vec<Mutex<Option<Result<JobOut>>>> = wave.iter().map(|_| Mutex::new(None)).collect();
+            let kept: Vec<Option<&Vec<Patch>>> = wave.iter().map(|j| reuse.get(*j)).collect();
             {
-                let ps_ref = &ps;
+                let ps_ref = &*ps;
                 exec.run(wave.len(), &|i| {
+                    if kept[i].is_some() {
+                        return;
+                    }
                     let r = self.run_job(input, plan, ps_ref, size, wave[i]);
                     *slots[i].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(r);
                 });
             }
             // Merge in job order. The first error in job order is the one reported.
             let mut replaced: Vec<Patch> = Vec::new();
-            for (job, slot) in wave.iter().zip(slots) {
+            for ((job, slot), kept) in wave.iter().zip(slots).zip(kept) {
+                if let Some(patches) = kept {
+                    for p in patches {
+                        let target = p.target;
+                        ps.insert(p.clone()).map_err(|k| SchemeError::InvalidPatch { target, reason: format!("duplicate node {k:?}") })?;
+                    }
+                    continue;
+                }
                 let out = slot
                     .into_inner()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .ok_or_else(|| SchemeError::Input(format!("{job:?} did not run")))??;
                 match (job, out) {
                     (Job::Generate(t), JobOut::Patch(patch)) => {
-                        ctx.check_patch(&ps, *t, &patch)?;
+                        ctx.check_patch(ps, *t, &patch)?;
                         let (main, children) = ctx.split_claims(*t, *patch)?;
                         for c in children {
                             let target = c.target;
@@ -249,23 +289,23 @@ impl<'r> Driver<'r> {
             }
             if !replaced.is_empty() {
                 let targets: Vec<Target> = replaced.iter().map(|p| p.target).collect();
-                let mut next = ps.without(&targets);
+                let mut next = std::mem::take(ps).without(&targets);
                 for patch in replaced {
                     ctx.check_patch(&next, patch.target, &patch)?;
                     let target = patch.target;
                     next.insert(patch).map_err(|k| SchemeError::InvalidPatch { target, reason: format!("duplicate node {k:?}") })?;
                 }
-                ps = next;
+                *ps = next;
             }
         }
         // Members that a parent writes must equal the image of their root.
         let tol = self.options.copy_tolerance.unwrap_or(input.topo.tolerance().linear);
         for class in &plan.copies {
             for m in class.members.iter().filter(|m| m.mode == CopyMode::Verify) {
-                copy::verify_copy(input.topo, &ps, class, m, tol)?;
+                copy::verify_copy(input.topo, ps, class, m, tol)?;
             }
         }
-        Ok(ps)
+        Ok(())
     }
 
     fn run_job(&self, input: &MeshInput<'_>, plan: &Plan, ps: &PatchSet, size: Option<&dyn SizeField>, job: Job) -> Result<JobOut> {
@@ -566,11 +606,23 @@ impl<'r> Driver<'r> {
         self.mesh_loop(input, intent, &rej, Some(plan), exec, builder, alloc)
     }
 
-    /// Rough cell count of `plan` for the volumes in `targets`: per volume, the cube of the
-    /// geometric mean of the solved interval counts of its edges (exact for a structured hex
-    /// brick: `a*b*c`). Edges not in the plan are skipped; a volume with none falls back to the
-    /// mean over the whole plan. It only catches absurd requests: for few long edges and
-    /// non-structured faces it can be off by a large factor in either direction.
+    /// Cell count estimate of `plan` for the volumes in `targets`, summed per volume:
+    ///
+    /// - **swept** (the plan gives a face the role [`Role::SweepSource`] for the volume): per
+    ///   source face, its planned cell count times the planned axial count (the sum of interval
+    ///   counts along one column of the linking faces). A source face meshed by `map` is exact
+    ///   (`i * j` from its solved layout). Any other source face is `area / h^2` plus half a cell per
+    ///   boundary interval (quads) or `4/sqrt(3) area / h^2` (triangle-only caps), with the area of the polygon through the
+    ///   planned boundary nodes and `h` the mean planned boundary spacing of the face;
+    /// - **every other volume** (mapped, tetrahedral, polyhedral, unresolved): the cube of the
+    ///   geometric mean of the solved interval counts of its edges. That is exact for a
+    ///   structured hex brick (`a*b*c`) and counts cube-sized cells, so for tetrahedra it is
+    ///   low by the cells-per-cube factor of the tet mesh. Edges not in the plan are skipped; a
+    ///   volume with none falls back to the mean over the whole plan.
+    ///
+    /// A swept volume whose source face or axial count cannot be found (no geometry, no
+    /// column) takes the second rule. Boundary spacing `h` overestimates the cell count of a
+    /// source face whose size field coarsens inward.
     pub fn estimate_cells(plan: &Plan, view: &dyn TopologyView, targets: &[EntityId]) -> f64 {
         let geo = |counts: &mut dyn Iterator<Item = u32>| -> Option<f64> {
             let (mut sum, mut n) = (0.0_f64, 0usize);
@@ -582,6 +634,10 @@ impl<'r> Driver<'r> {
         };
         let mut total = 0.0;
         for &t in targets {
+            if let Some(n) = swept_cells(plan, view, t) {
+                total += n;
+                continue;
+            }
             let mut edges: Vec<EntityId> = view.volume_faces(t).iter().flat_map(|&f| view.coedges(f).map(|c| c.key.edge)).collect();
             edges.sort_unstable();
             edges.dedup();
@@ -617,6 +673,9 @@ impl<'r> Driver<'r> {
         let field: Option<&dyn SizeField> = self.size.or(owned.as_deref());
         let mut rej = rej.clone();
         let mut history: Vec<Attempt> = Vec::new();
+        // Patches of the jobs that merged in a failed attempt, by job, with the key of their plan
+        // inputs: a re-plan reuses a job whose key did not change (see `job_keys`).
+        let mut cache: JobCache = BTreeMap::new();
         for _ in 0..=self.options.max_replans {
             if self.is_cancelled() {
                 return Err(SchemeError::Cancelled);
@@ -631,10 +690,18 @@ impl<'r> Driver<'r> {
                     let blame = e.blame();
                     Err((e, blame))
                 }
-                Ok(plan) => match self.generate_with(input, &plan, field, exec) {
-                    Ok(ps) => Ok((plan, ps)),
-                    Err(e) => Err(self.annotate(&plan, e)),
-                },
+                Ok(plan) => {
+                    let keys = job_keys(&plan, input);
+                    let mut ps = PatchSet::new();
+                    let r = self.generate_into(input, &plan, field, exec, &mut ps, &Reuse::new(&keys, &cache));
+                    match r {
+                        Ok(()) => Ok((plan, ps)),
+                        Err(e) => {
+                            keep_merged(&mut cache, &plan, &keys, &ps);
+                            Err(self.annotate(&plan, e))
+                        }
+                    }
+                }
             };
             match step {
                 Ok((plan, patches)) => {
@@ -687,6 +754,254 @@ impl<'r> Driver<'r> {
         };
         (e, blame)
     }
+}
+
+/// Patches a failed attempt left, per job, with the key of the job's plan inputs.
+type JobCache = BTreeMap<Job, (u128, Vec<Patch>)>;
+
+/// The stored results a generation may reuse.
+#[derive(Default)]
+struct Reuse<'a> {
+    keys: Option<&'a BTreeMap<Job, u128>>,
+    old: Option<&'a JobCache>,
+}
+
+impl<'a> Reuse<'a> {
+    fn new(keys: &'a BTreeMap<Job, u128>, old: &'a JobCache) -> Self {
+        Self { keys: Some(keys), old: Some(old) }
+    }
+
+    /// The stored patches of `job` if its key is unchanged.
+    fn get(&self, job: Job) -> Option<&'a Vec<Patch>> {
+        let key = self.keys?.get(&job)?;
+        let (k, patches) = self.old?.get(&job)?;
+        (k == key).then_some(patches)
+    }
+}
+
+/// Store the patches of every keyed job whose writes are all in `ps`, in merge order.
+fn keep_merged(cache: &mut JobCache, plan: &Plan, keys: &BTreeMap<Job, u128>, ps: &PatchSet) {
+    let pos: BTreeMap<Target, usize> = ps.merge_order().iter().enumerate().map(|(i, t)| (*t, i)).collect();
+    for fp in &plan.footprints {
+        let Some(&key) = keys.get(&fp.job) else { continue };
+        if cache.get(&fp.job).is_some_and(|(k, _)| *k == key) {
+            continue;
+        }
+        let mut writes: Vec<(usize, Target)> = Vec::with_capacity(fp.writes.len());
+        for w in &fp.writes {
+            match pos.get(w) {
+                Some(&i) => writes.push((i, *w)),
+                None => {
+                    writes.clear();
+                    break;
+                }
+            }
+        }
+        if writes.is_empty() {
+            continue;
+        }
+        writes.sort_unstable();
+        let patches: Vec<Patch> = writes.iter().filter_map(|(_, t)| ps.get(*t).cloned()).collect();
+        cache.insert(fp.job, (key, patches));
+    }
+}
+
+/// 128-bit FNV-1a over `bytes` (two lanes with different offsets; deterministic, no seed).
+fn fnv128(bytes: &[u8]) -> u128 {
+    let (mut a, mut b) = (0xcbf2_9ce4_8422_2325_u64, 0x6c62_272e_07bb_0142_u64);
+    for &x in bytes {
+        a = (a ^ u64::from(x)).wrapping_mul(0x0000_0100_0000_01b3);
+        b = (b ^ u64::from(x)).wrapping_mul(0x0000_0100_0000_01b3).rotate_left(5);
+    }
+    (u128::from(a) << 64) | u128::from(b)
+}
+
+/// A key per generation job that determines the job's patches: the job's plan row, layout, copy
+/// row and footprint, the rows of every target it reads or writes, the interval counts of its
+/// own edges, and the keys of the jobs that write what it reads. Generation is a pure function
+/// of the plan and the inputs, so two plans that give a job the same key give it the same
+/// patches, and a re-plan after a rejection can keep every job the rejection did not touch.
+/// No key (the job always runs) for a transform, a group, a piece the resolver cannot give, and
+/// anything that reads or writes a target a transform rewrites.
+fn job_keys(plan: &Plan, input: &MeshInput<'_>) -> BTreeMap<Job, u128> {
+    let foot: BTreeMap<Job, &crate::plan::Footprint> = plan.footprints.iter().map(|f| (f.job, f)).collect();
+    let mut writers: BTreeMap<Target, Vec<Job>> = BTreeMap::new();
+    for f in &plan.footprints {
+        for w in &f.writes {
+            writers.entry(*w).or_default().push(f.job);
+        }
+    }
+    let rewritten: BTreeSet<Target> = plan.transforms.iter().flat_map(|t| t.targets.iter().copied()).collect();
+    let mut keys: BTreeMap<Job, u128> = BTreeMap::new();
+    for job in plan.waves.iter().flatten().copied() {
+        let Job::Generate(t) = job else { continue };
+        let Some(fp) = foot.get(&job) else { continue };
+        if matches!(t, Target::Group(_)) || fp.reads.iter().chain(&fp.writes).any(|x| rewritten.contains(x)) {
+            continue;
+        }
+        let edges: Option<Vec<EntityId>> = match t {
+            Target::Curve(e) => Some(vec![e]),
+            Target::Surface(f) => Some(input.face_edges(f)),
+            Target::Volume(_) => input.piece_faces(t).ok().map(|fs| {
+                let mut v: Vec<EntityId> = fs.iter().flat_map(|&f| input.face_edges(f)).collect();
+                v.sort_unstable();
+                v.dedup();
+                v
+            }),
+            Target::Group(_) => None,
+        };
+        let Some(edges) = edges else { continue };
+        let mut rows: BTreeSet<Target> = fp.reads.iter().chain(&fp.writes).copied().collect();
+        rows.insert(t);
+        let mut dep_keys: Vec<u128> = Vec::new();
+        let mut ok = true;
+        for r in &fp.reads {
+            for w in writers.get(r).map(Vec::as_slice).unwrap_or(&[]) {
+                match keys.get(w) {
+                    Some(k) => dep_keys.push(*k),
+                    None if *w == job => {}
+                    None => ok = false,
+                }
+            }
+        }
+        if !ok {
+            continue;
+        }
+        dep_keys.sort_unstable();
+        let what = (
+            t,
+            rows.iter().map(|x| plan.target(*x)).collect::<Vec<_>>(),
+            t.entity().and_then(|e| plan.layout(e)),
+            plan.copy_of(t).map(|(c, m)| (c.root, m)),
+            *fp,
+            edges.iter().map(|&e| (e, plan.intervals(e))).collect::<Vec<_>>(),
+            dep_keys,
+        );
+        if let Ok(bytes) = serde_json::to_vec(&what) {
+            keys.insert(job, fnv128(&bytes));
+        }
+    }
+    keys
+}
+
+/// Samples per edge when the area of a face is taken from its planned boundary.
+const AREA_SAMPLES_MAX: u32 = 64;
+
+/// Estimated cells of the volume `vol` when the plan sweeps it (see [`Driver::estimate_cells`]).
+fn swept_cells(plan: &Plan, view: &dyn TopologyView, vol: EntityId) -> Option<f64> {
+    let me = Target::Volume(vol);
+    let (mut sources, mut targets_f, mut linking) = (Vec::new(), Vec::new(), Vec::new());
+    for &f in view.volume_faces(vol) {
+        for r in plan.roles_of(Target::Surface(f)) {
+            match r {
+                Role::SweepSource { volume } if volume == me => sources.push(f),
+                Role::SweepTarget { volume } if volume == me => targets_f.push(f),
+                Role::SweepLinking { volume } if volume == me => linking.push(f),
+                _ => {}
+            }
+        }
+    }
+    if sources.is_empty() || targets_f.is_empty() {
+        return None;
+    }
+    let face_edges = |fs: &[EntityId]| -> BTreeSet<EntityId> { fs.iter().flat_map(|&f| view.coedges(f).map(|c| c.key.edge)).collect() };
+    let face_verts = |fs: &[EntityId]| -> BTreeSet<EntityId> {
+        fs.iter().flat_map(|&f| view.coedges(f).filter_map(|c| view.edge_ends(c.key.edge)).flat_map(|(a, b)| [a, b])).collect()
+    };
+    let cap_edges: BTreeSet<EntityId> = face_edges(&sources).union(&face_edges(&targets_f)).copied().collect();
+    let mut adj: BTreeMap<EntityId, Vec<(EntityId, EntityId)>> = BTreeMap::new();
+    for e in face_edges(&linking).difference(&cap_edges) {
+        let (a, b) = view.edge_ends(*e)?;
+        adj.entry(a).or_default().push((*e, b));
+        adj.entry(b).or_default().push((*e, a));
+    }
+    let target_verts = face_verts(&targets_f);
+    let mut total = 0.0;
+    let mut axial_last: Option<f64> = None;
+    for &s in &sources {
+        let axial = face_verts(&[s])
+            .into_iter()
+            .filter(|v| adj.contains_key(v))
+            .find_map(|v| column_count(plan, &adj, &target_verts, v, &mut BTreeSet::new()))
+            .map(f64::from)
+            .or(axial_last)?;
+        axial_last = Some(axial);
+        total += face_cells(plan, view, s)? * axial;
+    }
+    Some(total)
+}
+
+/// Sum of planned counts along the first path of unclaimed linking edges from `v` to a vertex of
+/// `goal` (depth first, edges in ascending order).
+fn column_count(
+    plan: &Plan,
+    adj: &BTreeMap<EntityId, Vec<(EntityId, EntityId)>>,
+    goal: &BTreeSet<EntityId>,
+    v: EntityId,
+    seen: &mut BTreeSet<EntityId>,
+) -> Option<u32> {
+    if !seen.insert(v) {
+        return None;
+    }
+    let mut next = adj.get(&v)?.clone();
+    next.sort_unstable();
+    for (e, w) in next {
+        let Some(n) = plan.intervals(e) else { continue };
+        if goal.contains(&w) {
+            return Some(n);
+        }
+        if let Some(rest) = column_count(plan, adj, goal, w, seen) {
+            return Some(n + rest);
+        }
+    }
+    None
+}
+
+/// Planned cells of the surface mesh of `face`: `i * j` from the layout of a `map` face, else
+/// `area / h^2 + nodes / 2` (quads) or `4/sqrt(3) area / h^2` (triangle-only mesh).
+fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<f64> {
+    if let Some(l) = plan.layout(face)
+        && l.rule == VertexRule::Map
+        && l.sides.len() == 4
+    {
+        let side_count = |along_i: bool| -> Option<u32> {
+            let s = l.sides.iter().find(|s| s.dir.along_i() == along_i)?;
+            s.coedges.iter().map(|k| plan.intervals(k.edge)).sum::<Option<u32>>()
+        };
+        return Some(f64::from(side_count(true)?) * f64::from(side_count(false)?));
+    }
+    let (mut vec_area, mut perimeter, mut nodes) = (Vector3::default(), 0.0_f64, 0.0_f64);
+    for lp in geom::face_loops(view, face) {
+        let mut pts: Vec<Point3> = Vec::new();
+        for k in &lp {
+            let n = plan.intervals(k.edge)?.max(1);
+            nodes += f64::from(n);
+            let m = n.clamp(2, AREA_SAMPLES_MAX);
+            for i in 0..m {
+                let s = f64::from(i) / f64::from(m);
+                pts.push(geom::edge_point(view, k.edge, if k.side == Side::Right { 1.0 - s } else { s }).ok()?);
+            }
+        }
+        let o = *pts.first()?;
+        for i in 0..pts.len() {
+            let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+            perimeter += (b - a).norm();
+            vec_area = vec_area + (a - o).cross(b - o);
+        }
+    }
+    let area = 0.5 * vec_area.norm();
+    if nodes <= 0.0 || perimeter <= 0.0 {
+        return None;
+    }
+    let h = perimeter / nodes;
+    let caps = plan.target(Target::Surface(face))?.caps;
+    if caps.contains(Caps::TRI) && !caps.contains(Caps::QUAD) {
+        // Equilateral triangles: 4 / sqrt(3) per h^2 (Euler: no boundary term).
+        return Some(4.0 / 3.0_f64.sqrt() * area / (h * h));
+    }
+    // Quads: the bulk plus half a cell per boundary interval (a strip thinner than `h` still
+    // carries one cell per two boundary intervals; Euler gives `cells >= nodes / 2 - 1`).
+    Some(area / (h * h) + 0.5 * nodes)
 }
 
 fn phase_of(e: &SchemeError) -> Phase {

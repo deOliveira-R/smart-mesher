@@ -1,0 +1,11 @@
+// the planned interval of every edge: count, why, the winning request, the edge length and bbox
+let pi2 = mesh.plan(mesh: m.mesh[0])
+for r in pi2.intervals {
+  let em = model.measure(entity: r.edge)
+  print "int", r.edge, r.count, r.why, em.length, em.bbox.lo[0], em.bbox.hi[0], em.bbox.lo[1], em.bbox.hi[1], em.bbox.lo[2], em.bbox.hi[2]
+  for q in r.requests {
+    if q.winner {
+      print "intwin", r.edge, q.kind, q.origin, q.detail
+    }
+  }
+}

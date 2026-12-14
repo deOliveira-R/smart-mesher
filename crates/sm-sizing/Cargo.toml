@@ -33,6 +33,10 @@ name = "solver"
 harness = false
 
 [[bench]]
+name = "lattice"
+harness = false
+
+[[bench]]
 name = "size_field"
 harness = false
 

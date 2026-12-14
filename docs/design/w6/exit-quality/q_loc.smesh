@@ -1,0 +1,13 @@
+// where the bad faces are: non-orthogonality counted at three limits (50, 60 and 70 degrees), clusters on model entities
+for lim in [50.0, 60.0, 70.0] {
+  let ql = mesh.quality(mesh: m.mesh[0], profile: "openfoam", metrics: ["non_orthogonality"], thresholds: {non_orthogonality: {fail: lim}}, worst_n: 100)
+  for mt in ql.metrics {
+    print "qloc limit", lim, "count", mt.count, "fail", mt.n_fail, "histogram", mt.histogram.counts, mt.histogram.lo, mt.histogram.hi
+    for c in mt.clusters {
+      print "qcluster", lim, c.model, c.n_bad, c.n_total, c.enrichment
+    }
+    for w in mt.worst {
+      print "qworst", lim, w.value, w.location, w.owner, w.near
+    }
+  }
+}

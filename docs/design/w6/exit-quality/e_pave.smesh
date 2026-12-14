@@ -1,0 +1,2 @@
+// E5: pave forced on every cap (the all-paved baseline the exit-assembly document describes)
+mesh.scheme(targets: caps, scheme: "pave")

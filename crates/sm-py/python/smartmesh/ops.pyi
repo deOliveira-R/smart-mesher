@@ -30,6 +30,9 @@ class MeshOps:
     def auto(self, *, assignments: Sequence[Mapping[str, Any]] | None = ..., strategy: str | None = ..., targets: Sequence[EntityId | str] | None = ...) -> ApplyResult:
         """`mesh.auto`: let a strategy choose schemes for targets that have none, and store its choices."""
 
+    def budget(self, *, max_cells: int | None = ...) -> ApplyResult:
+        """`mesh.budget`: set the most cells a plan may need, for `mesh.auto`, `mesh.run` and `mesh.plan`."""
+
     def default_size(self, *, function: str | None = ..., params: Mapping[str, Any] | None = ..., size: float | None = ...) -> ApplyResult:
         """`mesh.default_size`: the model-wide default sizing, used where no request reaches an edge."""
 

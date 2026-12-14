@@ -17,6 +17,9 @@ use sm_scheme_api::MeshIntent;
 /// `mesh.size {auto}` therefore stores a computed float: it is bit-identical across runs of one
 /// build, and can differ across platforms only if the configured auto-size hook does.
 ///
+/// A cell budget set by `mesh.budget` is appended after the intent (`"max_cells"`, then the
+/// number); with none set the digest is the one above, so recorded timelines keep their hashes.
+///
 /// # Retirement
 /// [`on_retired`](LayerType::on_retired) drops every request on a retired entity: entity rows,
 /// corner overrides on a retired face, retired group members and transform targets (a group or
@@ -30,12 +33,25 @@ use sm_scheme_api::MeshIntent;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct IntentLayer {
     intent: MeshIntent,
+    /// The cell budget a script set with `mesh.budget` (none: the server's default).
+    max_cells: Option<u64>,
 }
 
 impl IntentLayer {
     /// The recorded intent.
     pub fn intent(&self) -> &MeshIntent {
         &self.intent
+    }
+
+    /// The cell budget a script set with `mesh.budget`, if any (the budget in force is this,
+    /// capped by the server's ceiling, else the server's default).
+    pub fn max_cells(&self) -> Option<u64> {
+        self.max_cells
+    }
+
+    /// Set or clear the script's cell budget (`mesh.budget`).
+    pub(crate) fn set_max_cells(&mut self, n: Option<u64>) {
+        self.max_cells = n;
     }
 
     /// Mutable intent for the ops of this crate (they re-canonicalize and check afterwards).
@@ -95,10 +111,14 @@ impl LayerType for IntentLayer {
 
     fn digest(&self, d: &mut Digest) {
         d.value(&self.intent);
+        if let Some(n) = self.max_cells {
+            d.str("max_cells");
+            d.u64(n);
+        }
     }
 
     fn is_empty(&self) -> bool {
-        self.intent == MeshIntent::default()
+        self.intent == MeshIntent::default() && self.max_cells.is_none()
     }
 
     fn on_retired(&mut self, ids: &[EntityId]) {

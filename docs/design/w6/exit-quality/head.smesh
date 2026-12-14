@@ -1,0 +1,4 @@
+let gs = session.stage("geometry.xml")
+let ms = session.stage("materials.xml")
+let imp = model.import_openmc(geometry: {sha256: gs.sha256}, materials: {sha256: ms.sha256})
+print "counts", count(all vertices), count(all edges), count(all faces), count(all volumes)

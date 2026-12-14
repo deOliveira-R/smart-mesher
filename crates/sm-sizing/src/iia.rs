@@ -62,9 +62,13 @@
 //! component maximum; (2) every component whose own maximum is below `D*` is re-solved for its
 //! minimal sum and smallest vector under the cap `D*`. Components are solved in parallel with
 //! rayon and collected in component order (lowest edge first), so 1 and N threads agree bit for
-//! bit. A component with more than [`IiaSolver::max_component_classes`] classes,
-//! or one that exhausts [`IiaSolver::max_nodes`] search nodes, is handed to
-//! [`ReferenceIntervalSolver`] (restricted to that component), and the reference answer is
+//! bit. A component that exhausts [`IiaSolver::max_nodes`] search nodes, and a component with
+//! more than [`IiaSolver::max_component_classes`] classes, is handed to
+//! [`ReferenceIntervalSolver`] (restricted to that component). For an oversize component the
+//! reference answer is kept when there is one (so plans that existed before the search took
+//! over large components are bit-identical); when the reference finds nothing, the search runs
+//! on it under the node budget, unless it has more than [`IiaSolver::max_search_classes`]
+//! classes. The reference answer is
 //! verified exactly against every constraint of the component. A search that runs out of nodes
 //! first looks for any feasible point; the best of that, the search incumbent and the reference
 //! answer is then improved by a deterministic local polish (single `+-1` moves and `+-1` pair
@@ -85,8 +89,10 @@
 //! the domain bounds in exact integers, so `sum_all <= 50` against `sum_odd >= 40` over counts
 //! of at least 1 is refused at once, naming both rows). A conflict that comes from interacting rows names every row of the
 //! component. When the search gives up (budget or size) and the reference solver finds nothing
-//! either, the reason says "search budget exhausted, feasibility unproven": that is not a proof
-//! that no assignment exists.
+//! either, the reason starts with the code [`CODE_NODE_BUDGET`] (`mesh.iia_node_budget`) or, for
+//! a component above the ceiling, [`CODE_COMPONENT_SIZE`] (`mesh.iia_component_size`), names the
+//! cap and its value, and says "feasibility unproven": that is not a proof that no assignment
+//! exists.
 //!
 //! Every returned assignment is re-verified in integer arithmetic against all constraints
 //! ([`first_violation`]).
@@ -276,25 +282,61 @@ pub fn first_violation(edges: &[EntityId], constraints: &[Record<IntervalConstra
 /// [module docs](self).
 #[derive(Clone, Copy, Debug)]
 pub struct IiaSolver {
-    /// Components with more classes than this are solved by the reference solver.
+    /// Components with more classes than this go to the reference solver first; its answer is
+    /// kept when it has one (so every plan that existed before the search took over large
+    /// components is unchanged), and the search runs on the component only when the reference
+    /// solver finds nothing.
     pub max_component_classes: usize,
     /// Search-node budget per component; exhausting it falls back to the reference solver.
     pub max_nodes: u64,
+    /// Components with more classes than this are never searched: when the reference solver
+    /// finds nothing for one, the solve is refused with the code `mesh.iia_component_size`.
+    pub max_search_classes: usize,
+    /// Whether a component above [`max_component_classes`](Self::max_component_classes) is first
+    /// given to the reference solver (default `true`: its answer is kept when it has one, so
+    /// the plans of the time before the search took over large components do not change). With
+    /// `false` every component up to `max_search_classes` is searched, and the reference answer
+    /// only competes with the search incumbent when the search runs out of nodes.
+    pub reference_first: bool,
     inner: ReferenceIntervalSolver,
 }
 
 impl Default for IiaSolver {
     fn default() -> Self {
-        Self { max_component_classes: 512, max_nodes: 400_000, inner: ReferenceIntervalSolver::default() }
+        Self {
+            max_component_classes: 512,
+            max_nodes: 400_000,
+            max_search_classes: DEFAULT_MAX_SEARCH_CLASSES,
+            reference_first: true,
+            inner: ReferenceIntervalSolver::default(),
+        }
     }
 }
 
 impl IiaSolver {
-    /// A solver with explicit limits (see the field docs).
+    /// A solver with explicit limits (see the field docs); `max_search_classes` keeps its default.
     pub fn with_limits(max_component_classes: usize, max_nodes: u64) -> Self {
         Self { max_component_classes, max_nodes, ..Self::default() }
     }
+
+    /// The same solver with [`reference_first`](Self::reference_first) set.
+    pub fn with_reference_first(self, reference_first: bool) -> Self {
+        Self { reference_first, ..self }
+    }
+
+    /// The same solver with another ceiling on the classes of a searched component.
+    pub fn with_max_search_classes(self, max_search_classes: usize) -> Self {
+        Self { max_search_classes, ..self }
+    }
 }
+
+/// Default of [`IiaSolver::max_search_classes`].
+pub const DEFAULT_MAX_SEARCH_CLASSES: usize = 16_384;
+
+/// Code of the refusal when the node budget ran out before any assignment was found.
+pub const CODE_NODE_BUDGET: &str = "mesh.iia_node_budget";
+/// Code of the refusal when a component is above [`IiaSolver::max_search_classes`].
+pub const CODE_COMPONENT_SIZE: &str = "mesh.iia_component_size";
 
 // ---------------------------------------------------------------------------------------------
 // problem building
@@ -1006,6 +1048,10 @@ fn even_row(vars: &[u32], dom: &mut [(i64, i64)], changed: &mut Vec<usize>) -> b
         }
     }
 }
+
+/// A component's outcome waiting for its second look: the search ran after the reference solver
+/// had failed, whose answer rides along.
+type Carried = (usize, Outcome, Option<Local>, Option<Result<Vec<i64>, Infeasible>>);
 
 enum Outcome {
     Solved(Vec<i64>),
@@ -1969,7 +2015,8 @@ impl IntervalSolver for IiaSolver {
             }
         };
         let work = |&k: &usize| -> (usize, Outcome, Option<Local>) {
-            if c_off[k + 1] - c_off[k] > self.max_component_classes {
+            let gate = if self.reference_first { self.max_component_classes.min(self.max_search_classes) } else { self.max_search_classes };
+            if c_off[k + 1] - c_off[k] > gate {
                 return (k, Outcome::Exhausted(None), None);
             }
             let p = build(k);
@@ -2069,7 +2116,11 @@ impl IntervalSolver for IiaSolver {
         let mut exact: Vec<(usize, Local)> = Vec::new();
         // Components whose search ran out of budget (or was too large): not proven optimal.
         let mut unproven: Vec<(usize, Option<Local>, Option<Vec<i64>>)> = Vec::new();
-        for (k, out, local) in results {
+        let mut queue = results.into_iter();
+        // A component above `max_component_classes` whose reference answer is `Err` is searched
+        // here and then handled again with the reference answer already known.
+        let mut carry: Option<Carried> = None;
+        while let Some((k, out, local, known_ref)) = carry.take().or_else(|| queue.next().map(|(k, o, l)| (k, o, l, None))) {
             let classes = comp_classes(k);
             let assign = |value: &mut Vec<i64>, vals: &[i64]| {
                 for (i, &c) in classes.iter().enumerate() {
@@ -2125,15 +2176,43 @@ impl IntervalSolver for IiaSolver {
                 }
                 Outcome::Exhausted(incumbent) => {
                     // Reference fallback; keep the better of it and the search incumbent.
-                    let refv = reference_values(k);
+                    let searched = known_ref.is_some();
+                    let refv = match known_ref {
+                        Some(r) => r,
+                        None => reference_values(k),
+                    };
+                    if local.is_none() && !searched && refv.is_err() {
+                        // Above the gate and nothing from the reference solver: search it under
+                        // the node budget, unless it is above the ceiling.
+                        let nc = classes.len();
+                        if nc > self.max_search_classes {
+                            let rows_named: Vec<ConstraintId> =
+                                r_list[r_off[k]..r_off[k + 1]].iter().map(|&r| rows[r as usize].cid).collect();
+                            let cap = self.max_search_classes;
+                            return Err(prob.report(
+                                &format!(
+                                    "{CODE_COMPONENT_SIZE}: a component of {nc} classes is above max_search_classes = {cap} and the reference solver found no assignment for it; feasibility unproven"
+                                ),
+                                classes,
+                                &rows_named,
+                            ));
+                        }
+                        let p = build(k);
+                        let out = solve_local(&p, self.max_nodes, None);
+                        carry = Some((k, out, Some(p), Some(refv)));
+                        continue;
+                    }
                     let chosen = match (incumbent, &refv) {
                         (None, Err(e)) => {
                             // Neither the search nor the reference found an assignment; that is
                             // not a proof, so say so instead of echoing the reference's reason.
                             let rows_named: Vec<ConstraintId> =
                                 r_list[r_off[k]..r_off[k + 1]].iter().map(|&r| rows[r as usize].cid).collect();
+                            let (nc, cap) = (classes.len(), self.max_nodes);
                             let mut inf = prob.report(
-                                "search budget exhausted, feasibility unproven (the reference solver found no assignment either)",
+                                &format!(
+                                    "{CODE_NODE_BUDGET}: the search budget of max_nodes = {cap} nodes ran out on a component of {nc} classes before any feasible assignment was found, and the reference solver found none either; feasibility unproven"
+                                ),
                                 classes,
                                 &rows_named,
                             );

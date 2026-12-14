@@ -1,0 +1,2 @@
+// E2: map forced on the annuli (gap, clad, guide tube ring)
+mesh.scheme(targets: gap | clad | gtann, scheme: "map")

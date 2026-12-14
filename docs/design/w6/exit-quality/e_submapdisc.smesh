@@ -1,0 +1,2 @@
+// E10: submap forced on the fuel and guide tube discs
+mesh.scheme(targets: fuel | gtin, scheme: "submap")
