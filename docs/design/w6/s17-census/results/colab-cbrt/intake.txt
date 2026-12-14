@@ -1,0 +1,106 @@
+   Compiling sm-rt-api v0.0.0 (/content/job/work/src/crates/sm-rt-api)
+   Compiling sm-rt v0.0.0 (/content/job/work/src/crates/sm-rt)
+   Compiling sm-meshio v0.0.0 (/content/job/work/src/crates/sm-meshio)
+   Compiling sm-csgio v0.0.0 (/content/job/work/src/crates/sm-csgio)
+   Compiling sm-fem v0.0.0 (/content/job/work/src/crates/sm-fem)
+   Compiling sm-csgbrep v0.0.0 (/content/job/work/src/crates/sm-csgbrep)
+   Compiling sm-server v0.0.0 (/content/job/work/src/crates/sm-server)
+   Compiling sm-cli v0.0.0 (/content/job/work/src/crates/sm-cli)
+    Finished `release` profile [optimized] target(s) in 35.32s
+     Running tests/milestone_w5_intake.rs (target/release/deps/milestone_w5_intake-cea715b5c743fc70)
+
+running 3 tests
+host: linux x86_64; corpus: /content/job/work/refcorpus
+test manifest_is_consistent ... ok
+determinism digests: 853ea1a61cf6054f 853ea1a61cf6054f 853ea1a61cf6054f (11 rows)
+test table_is_deterministic ... ok
+test intake_table has been running for over 60 seconds
+
+row                                kind      expect                          outcome
+openmc-pin                         openmc    import                     ok   import counts 14 21 15 4; mesh attempt not run (SM_INTAKE_PRINTED=1) [membership: sm-csgbrep tests/oracle.rs membership_at_the_600_oracle_points_equals_openmc (fixture ref_pin, same deck)]   [0.1s]
+openmc-pin-layered                 openmc    import                     ok   import counts 18 28 21 7; mesh attempt not run (SM_INTAKE_PRINTED=1) [membership: sm-csgbrep tests/oracle.rs (layered pin twin: fixture placed_z / ref_pin)]   [0.1s]
+openmc-mini-3x3                    openmc    import                     ok   import counts 84 142 120 35; mesh attempt not run (SM_INTAKE_PRINTED=1) [membership: sm-csgbrep tests/oracle.rs membership_at_the_600_oracle_points_equals_openmc (fixture ref_mini3x3)]   [0.1s]
+openmc-assembly-17x17              openmc    import                     ok   import counts 2332 4074 3716 1131; mesh attempt not run (SM_INTAKE_PRINTED=1) [membership: sm-csgbrep tests/oracle.rs (fixture ref_assembly17)]   [2.7s]
+beavrs-assembly                    openmc    refused:csg.merge          ok   refused csg.merge [membership: sm-csgbrep tests/it/oracle.rs the_full_beavrs_assembly_is_refused_with_csg_merge (fixture ref_beavrs_assembly)]   [54.5s]
+beavrs-pin                         openmc    import                     ok   import counts 14 21 15 4; mesh attempt not run (SM_INTAKE_PRINTED=1)   [0.1s]
+openmc-hex-x-7ring                 openmc    import                     ok   import counts 1362 2295 1825 509; mesh attempt not run (SM_INTAKE_PRINTED=1) [membership: sm-csgbrep tests/hex.rs (fixtures hex_x / hex_y, same builder)]   [22.3s]
+openmc-hex-y-7ring                 openmc    import                     ok   import counts 1362 2295 1825 509; mesh attempt not run (SM_INTAKE_PRINTED=1) [membership: sm-csgbrep tests/hex.rs (fixtures hex_x / hex_y, same builder)]   [22.2s]
+openmc-hex-y-mixed                 openmc    import                     ok   import counts 1348 2274 1804 502; mesh attempt not run (SM_INTAKE_PRINTED=1) [membership: sm-csgbrep tests/hex_mixed.rs]   [21.0s]
+openmc-cone-torus                  openmc    import                     ok   import counts 13 20 11 4; mesh attempt not run (SM_INTAKE_PRINTED=1) [membership: sm-csgbrep tests/tools_wire_refcorpus.rs the_cone_torus_deck_imports_with_analytic_volumes_and_the_tracker_membership]   [0.1s]
+openmc-triso-lattice               openmc    import                     ok   import counts 765 1260 560 384   [0.5s]
+vtb-startr-openmc                  openmc    refused:csg.overlap        ok   refused csg.overlap   [1.6s]
+beavrs-core-2d                     openmc    refused:csg.too_large      ok   refused csg.too_large   [0.2s]
+vtb-htgr-assembly                  openmc    refused:csg.unsupported    ok   refused csg.unsupported   [1.7s]
+step-clean-pin                     step      mesh                       ok   import counts 2 3 3 1; meshed tet 20348 -> poly 4722, deficit 9.174e-3   [0.0s +2.2s]
+step-clean-cladded-pin             step      mesh                       ok   import counts 6 9 9 2; meshed tet 40527 -> poly 11204, deficit 8.035e-3   [0.0s +3.7s]
+step-clean-grid-spacer             step      mesh                       ok   import counts 26 39 15 1; meshed tet 37301 -> poly 8540, deficit -5.013e-4   [0.1s +5.0s]
+step-clean-assembly-can            step      import                     ok   import counts 16 24 10 1; mesh attempt not run (SM_INTAKE_PRINTED=1)   [0.0s]
+step-dirty-fillet                  step      import                     ok   import counts 10 15 7 1; mesh attempt not run (SM_INTAKE_PRINTED=1)   [0.0s]
+step-dirty-gap                     step      mesh                       ok   import counts 16 24 12 2; meshed tet 596 -> poly 202, deficit -1.554e-15   [0.0s +0.2s]
+step-dirty-notch                   step      mesh                       ok   import counts 14 21 9 1; meshed tet 18 -> poly 20, deficit 1.667e-5   [0.0s +0.1s]
+step-dirty-step                    step      mesh                       ok   import counts 16 24 10 1; meshed tet 30 -> poly 27, deficit -4.441e-16   [0.0s +0.1s]
+step-dirty-open-shell              step      mesh                       ok   import counts 8 12 6 1; meshed tet 1271 -> poly 335, deficit -1.221e-15   [0.0s +0.2s]
+step-dirty-tol-edge                step      mesh                       ok   import counts 8 12 6 1; meshed tet 1209 -> poly 323, deficit -1.332e-15   [0.0s +0.2s]
+step-dirty-small-hole              step      import                     ok   import counts 10 15 7 1; mesh attempt not run (SM_INTAKE_PRINTED=1)   [0.0s]
+testkit-cylinder_r2_h5             step      import                     ok   import counts 2 3 3 1; mesh attempt not run (SM_INTAKE_PRINTED=1)   [0.0s]
+testkit-cone_r2_h3                 step      import                     ok   import counts 2 3 2 1; mesh attempt not run (SM_INTAKE_PRINTED=1)   [0.0s]
+testkit-sphere_r3                  step      import                     ok   import counts 2 3 1 1; mesh attempt not run (SM_INTAKE_PRINTED=1)   [0.0s]
+testkit-torus_R5_r1                step      mesh                       ok   import counts 1 2 1 1; meshed tet 29962 -> poly 6898, deficit 9.149e-3   [0.0s +3.1s]
+testkit-box_fillet1                step      import                     ok   import counts 10 15 7 1; mesh attempt not run (SM_INTAKE_PRINTED=1)   [0.0s]
+testkit-w3a_part                   step      import                     ok   import counts 26 39 19 3; mesh attempt not run (SM_INTAKE_PRINTED=1)   [0.0s]
+testkit-loft_bspline               step      import                     ok   import counts 8 12 6 1; mesh attempt not run (SM_INTAKE_PRINTED=1)   [6.7s]
+cadio-brick_2x3x4                  step      import                     ok   import counts 8 12 6 1   [0.0s]
+cadio-frustum_r2_r1_h3             step      import                     ok   import counts 2 3 3 1   [0.0s]
+cadio-sphere_seam_r3               step      import                     ok   import counts 2 3 1 1   [0.0s]
+cadio-sheet_open_box               step      refused:step.no_solids     ok   refused step.no_solids   [0.0s]
+cadio-step-dirty-tol-edge          step      mesh                       ok   import counts 8 12 6 1; meshed tet 1209 -> poly 323, deficit -1.332e-15   [0.0s +0.2s]
+cadio-step-dirty-tol-edge-strict   step      refused:step.no_solids     ok   refused step.no_solids   [0.0s]
+boolean-step-dirty-notch           step      mesh                       ok   import counts 14 21 9 1; meshed tet 18 -> poly 20, deficit 1.667e-5   [0.0s +0.1s]
+boolean-step-dirty-step            step      mesh                       ok   import counts 16 24 10 1; meshed tet 30 -> poly 27, deficit -4.441e-16   [0.0s +0.1s]
+fx-pin                             openmc    mesh                       ok   import counts 14 21 15 4; meshed tet 117739 -> poly 29948, deficit -1.399e-16 [membership: sm-csgbrep tests/oracle.rs membership_at_the_600_oracle_points_equals_openmc]   [0.1s +8.3s]
+fx-pin-thin                        openmc    mesh                       ok   import counts 14 21 15 4; meshed tet 37104 -> poly 11263, deficit -1.399e-16 [membership: sm-csgbrep tests/oracle.rs membership_at_the_600_oracle_points_equals_openmc]   [0.1s +4.5s]
+fx-ref_pin                         openmc    mesh                       ok   import counts 14 21 15 4; meshed tet 184937 -> poly 77097, deficit 2.573e-15   [0.1s +26.3s]
+fx-ref_pin_h2                      openmc    mesh                       ok   import counts 14 21 15 4; meshed tet 28648 -> poly 10600, deficit 0.000e0 [membership: sm-csgbrep tests/oracle.rs]   [0.1s +5.1s]
+fx-ref_mini3x3_h2                  openmc    mesh                       ok   import counts 84 142 120 35; meshed tet 244148 -> poly 90143, deficit 9.946e-16   [0.1s +32.6s]
+fx-ref_mini3x3                     openmc    import                     ok   import counts 84 142 120 35 [membership: sm-csgbrep tests/oracle.rs membership_at_the_600_oracle_points_equals_openmc]   [0.1s]
+fx-ref_assembly17                  openmc    import                     ok   import counts 2332 4074 3716 1131   [2.1s]
+fx-ref_beavrs_assembly             openmc    refused:csg.merge          ok   refused csg.merge [membership: sm-csgbrep tests/it/oracle.rs the_full_beavrs_assembly_is_refused_with_csg_merge]   [52.3s]
+fx-hex_x                           openmc    import                     ok   import counts 154 267 173 39 [membership: sm-csgbrep tests/hex.rs]   [3.0s]
+fx-hex_y                           openmc    import                     ok   import counts 154 267 173 39 [membership: sm-csgbrep tests/hex.rs]   [1.1s]
+fx-hex_x3d                         openmc    import                     ok   import counts 246 450 321 77 [membership: sm-csgbrep tests/hex.rs]   [2.5s]
+fx-hex_y3d                         openmc    import                     ok   import counts 246 450 321 77 [membership: sm-csgbrep tests/hex.rs]   [2.4s]
+fx-slab_hex7                       openmc    import                     ok   import counts 74 125 76 16 [membership: sm-csgbrep tests/hex.rs]   [0.4s]
+fx-quadric_cyl                     openmc    mesh                       ok   import counts 10 15 9 2; meshed tet 6238 -> poly 1765, deficit -2.591e-15   [0.0s +0.8s]
+fx-deck_o                          openmc    import                     ok   import counts 10 15 7 2   [0.1s]
+fx-grammar                         openmc    import                     ok   import counts 18 29 16 4   [0.1s]
+fx-lattice2d                       openmc    import                     ok   import counts 46 80 53 13   [0.1s]
+fx-lattice_xf                      openmc    import                     ok   import counts 36 61 38 9   [0.1s]
+fx-nested                          openmc    import                     ok   import counts 26 39 19 4   [0.3s]
+fx-placed_z                        openmc    import                     ok   import counts 20 31 15 3   [0.1s]
+fx-disconnected                    openmc    import                     ok   import counts 16 28 16 3   [0.0s]
+fx-lattice3d                       openmc    refused:csg.unsupported    ok   refused csg.unsupported   [0.1s]
+fx-rotations                       openmc    refused:csg.unsupported    ok   refused csg.unsupported   [0.8s]
+fx-translated                      openmc    refused:csg.unsupported    ok   refused csg.unsupported   [0.1s]
+fx-surfaces                        openmc    refused:csg.unsupported    ok   refused csg.unsupported   [0.0s]
+fx-outer_structured                openmc    refused:csg.unsupported    ok   refused csg.unsupported   [0.0s]
+fx-ex_pwr_pin_cell-unbounded       openmc    refused:csg.unbounded      ok   refused csg.unbounded   [0.0s]
+fx-ex_pwr_pin_cell                 openmc    import                     ok   import counts 12 18 12 3 [membership: sm-csgbrep tests/oracle.rs]   [0.1s]
+fx-ex_sphere_with_shielded_pocket  openmc    refused:csg.kernel         ok   refused csg.kernel [W6-BL-1]   [0.2s]
+fx-ex_random_ray_three_region_cube openmc    import                     ok   import counts 2197 6084 5616 1728   [6.6s]
+fx-ex_random_ray_three_region_cube_with_detectors openmc    import                     ok   import counts 2213 6115 5633 1731   [20.0s]
+mx-pwr_assembly                    model_xml import                     ok   import counts 1804 3282 2924 867 = pair   [4.7s]
+mx-pwr_core                        model_xml refused:csg.too_large      ok   refused csg.too_large   [0.6s]
+mx-pwr_pin_cell                    model_xml import                     ok   import counts 12 18 12 3 = pair   [0.1s]
+mx-random_ray_lattice              model_xml import                     ok   import counts 614 1365 996 244 = pair   [1.3s]
+mx-random_ray_pin_cell             model_xml import                     ok   import counts 142 289 196 48 = pair   [0.3s]
+mx-random_ray_three_region_cube    model_xml import                     ok   import counts 2197 6084 5616 1728 = pair   [6.3s]
+mx-random_ray_three_region_cube_with_detectors model_xml import                     ok   import counts 2213 6115 5633 1731 = pair   [19.9s]
+mx-slab_mg                         model_xml import                     ok   import counts 8 12 6 1 = pair   [0.0s]
+mx-sphere_with_shielded_pocket     model_xml refused:csg.kernel         ok   refused csg.kernel [W6-BL-1]   [0.2s]
+
+rows: 80 ran, 0 skipped, 0 failed; table digest 4ee73973a29ccd75; wall 126s
+M1: 10 of 14 corpus OpenMC decks import (target 10, adjusted from 12 for the refused probes)
+test intake_table ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 125.83s
+

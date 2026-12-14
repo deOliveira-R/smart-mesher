@@ -1,0 +1,56 @@
+== expected: tools/platform/expected.txt
+  unchanged: tools/platform/expected.txt
+== census: docs/design/w6/census-base.txt
+census-merge: 0 changed row(s)
+  unchanged: docs/design/w6/census-base.txt
+== golden: files under crates/*/tests/golden
+  every golden test passes
+== rtbench: crates/sm-rt-bench/expected_sha256.txt (this platform, release binaries)
+   Compiling syn v3.0.9
+   Compiling typenum v1.20.1
+   Compiling rand v0.10.3
+   Compiling proptest v1.12.0
+   Compiling generic-array v0.14.7
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling digest v0.10.7
+   Compiling serde_derive_internals v0.30.0
+   Compiling sha2 v0.10.9
+   Compiling serde_derive v1.0.229
+   Compiling ref-cast-impl v1.0.27
+   Compiling thiserror-impl v2.0.21
+   Compiling bytemuck_derive v1.12.1
+   Compiling ref-cast v1.0.27
+   Compiling schemars_derive v1.2.3
+   Compiling thiserror v2.0.21
+   Compiling bytemuck v1.25.2
+   Compiling serde v1.0.229
+   Compiling schemars v1.2.3
+   Compiling smallvec v1.16.4
+   Compiling sm-core v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-core)
+   Compiling sm-geom-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-geom-api)
+   Compiling sm-mesh-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-mesh-api)
+   Compiling sm-op-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-op-api)
+   Compiling sm-math v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-math)
+   Compiling sm-topo-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-topo-api)
+   Compiling sm-quality v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-quality)
+   Compiling sm-mesh v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-mesh)
+   Compiling sm-model-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-model-api)
+   Compiling sm-scheme-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-scheme-api)
+   Compiling sm-rt-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-rt-api)
+   Compiling sm-testkit v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-testkit)
+   Compiling sm-layer-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-layer-api)
+   Compiling sm-rt v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-rt)
+   Compiling sm-cadio v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-cadio)
+   Compiling sm-tess v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-tess)
+   Compiling sm-poly v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-poly)
+   Compiling sm-csgio v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-csgio)
+   Compiling sm-rt-bench v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/agent-a70113f724b430af7/crates/sm-rt-bench)
+    Finished `release` profile [optimized] target(s) in 1m 45s
+  unchanged: crates/sm-rt-bench/expected_sha256.txt
+== flat: crates/sm-rt/tests/it/flat_golden.rs (this platform)
+  unchanged: crates/sm-rt/tests/it/flat_golden.rs
+== viewdist: crates/sm-view/web/dist.sha256
+  unchanged: crates/sm-view/web/dist.sha256
+NOT CHECKED: expected: Linux rows (--no-linux)
+rc=0

@@ -1,0 +1,6 @@
+census exit 0
+intake exit 0
+test -p sm-scheme-tet --all-features exit 0
+test -p sm-mesher --all-features exit 0
+test -p sm-poly --all-features exit 0
+test -p sm-cli --all-features --test it exit 101
