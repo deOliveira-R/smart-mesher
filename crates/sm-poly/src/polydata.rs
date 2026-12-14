@@ -7,9 +7,9 @@ use crate::geom::{self, V3};
 use crate::options::DualReport;
 use crate::options::FaceMode;
 use crate::prep::{NONE, Prep, canonical_cycle};
+use rayon::prelude::*;
 use sm_core::{EntityId, Point3};
 use sm_mesh_api::{Classification, FaceIx, GeomTol, MeshBuild, MeshEntityRef, Side, SignedFace, VertexIx};
-use rayon::prelude::*;
 use smallvec::SmallVec;
 use std::collections::BTreeMap;
 
