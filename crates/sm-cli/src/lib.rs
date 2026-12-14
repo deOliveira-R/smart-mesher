@@ -117,11 +117,11 @@ pub fn connect_standard(settings: &Settings) -> Result<Box<dyn Endpoint>, String
 /// holds its lock: the caller gets the cold behaviour, never a `Locked` error from a server it
 /// did not know about.
 pub fn connect_default(settings: &Settings) -> Result<Box<dyn Endpoint>, String> {
-    if let Some(ep) = warm::attach(settings) {
+    if let Some(ep) = warm::attach(settings)? {
         return Ok(ep);
     }
     if let Some(p) = &settings.project {
-        warm::retire(p);
+        warm::retire(p)?;
     }
     connect_standard(settings)
 }
@@ -332,7 +332,7 @@ fn warm_command(action: WarmAction, settings: &Settings, io: &mut Io<'_>) -> Res
     };
     match action {
         WarmAction::Stop => {
-            warm::retire(project);
+            warm::retire(project).map_err(Failure::local)?;
             let _ = writeln!(io.stdout, "{}", warm::status(project));
             Ok(())
         }

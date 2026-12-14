@@ -324,3 +324,104 @@ fn a_read_only_command_on_a_project_without_cache_repairs_it_cold_and_warm() {
     let mask = |p: &Path, t: String| t.replace(p.parent().unwrap().to_str().unwrap(), "<P>");
     assert_eq!(mask(&warm, a.smesh(&warm, true, &["status"]).1), mask(&cold, a.smesh(&cold, false, &["status"]).1));
 }
+
+/// A script whose output (about 300 KB) cannot fit in a pipe that nobody reads.
+fn loud_script() -> String {
+    let mut s = String::from("let b = model.create_brick(x: 2.0, y: 2.0, z: 2.0)\n");
+    let line = "x".repeat(1000);
+    for _ in 0..300 {
+        s.push_str(&format!("print \"{line}\"\n"));
+    }
+    s
+}
+
+/// Start a warm `run` whose stdout is a pipe that is never read: after its save the client blocks
+/// writing its result, with the connection to the server still open.
+fn stalled_client(a: &Area, p: &Path, env: &[(&str, &str)]) -> std::process::Child {
+    std::fs::write(p.join("loud.smesh"), loud_script()).unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_smesh"));
+    cmd.args(["--fixed-time", "2026-01-01T00:00:00Z", "--author", "t", "--warm", "-p"])
+        .arg(p)
+        .args(["run", p.join("loud.smesh").to_str().unwrap()])
+        .current_dir(&a.root)
+        .env("TMPDIR", &a.sock)
+        .env("SMESH_WARM_IDLE_SECS", "120")
+        .env("RAYON_NUM_THREADS", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let child = cmd.spawn().unwrap();
+    // Wait until the run has saved (a node file exists), then a little for the write to block.
+    for _ in 0..1200 {
+        if std::fs::read_dir(p.join("timeline/ops")).map_or(0, Iterator::count) > 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let mut child = child;
+    assert!(child.try_wait().unwrap().is_none(), "the client is blocked on its full stdout, still connected");
+    child
+}
+
+fn smesh_env(a: &Area, p: &Path, warm: bool, args: &[&str], env: &[(&str, &str)]) -> (i32, String, String) {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_smesh"));
+    cmd.args(["--fixed-time", "2026-01-01T00:00:00Z", "--author", "t"]);
+    if warm {
+        cmd.arg("--warm");
+    }
+    cmd.arg("-p").arg(p).args(args).current_dir(&a.root).env("TMPDIR", &a.sock).env("RAYON_NUM_THREADS", "1").stdin(Stdio::null());
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let o = cmd.output().unwrap();
+    (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
+}
+
+#[test]
+fn a_stalled_client_does_not_block_the_next_call_beyond_the_bound() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("stall");
+    let cold = a.project("stallcold");
+    std::fs::write(cold.join("loud.smesh"), loud_script()).unwrap();
+    // The cold oracle runs the same script, reading all of it.
+    assert_eq!(a.smesh(&cold, false, &["run", cold.join("loud.smesh").to_str().unwrap()]).0, 0);
+    let want = a.smesh(&cold, false, &["hash"]).1;
+    // The server drops a silent connection after 2 s.
+    let mut child = stalled_client(&a, &p, &[("SMESH_WARM_READ_SECS", "2")]);
+    let t = std::time::Instant::now();
+    let r = a.smesh(&p, true, &["hash"]);
+    let waited = t.elapsed();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_eq!(r.0, 0, "{}", r.2);
+    assert!(waited < std::time::Duration::from_secs(40), "second call waited {waited:?}");
+    assert_eq!(r.1, want, "same state hash as the cold call");
+    assert_eq!(a.smesh(&p, true, &["hash"]).1, want);
+}
+
+#[test]
+fn a_server_that_stays_busy_gives_a_typed_error_not_a_hang() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("busy");
+    // The server waits 600 s for the stalled client; the callers give up after 2 s.
+    let mut child = stalled_client(&a, &p, &[("SMESH_WARM_READ_SECS", "600")]);
+    let env = [("SMESH_WARM_WAIT_SECS", "2")];
+    let t = std::time::Instant::now();
+    let warm = smesh_env(&a, &p, true, &["hash"], &env);
+    let cold = smesh_env(&a, &p, false, &["hash"], &env);
+    let stopped = smesh_env(&a, &p, false, &["warm", "stop"], &env);
+    let waited = t.elapsed();
+    let _ = child.kill();
+    let _ = child.wait();
+    for (what, r) in [("warm", &warm), ("cold", &cold), ("stop", &stopped)] {
+        assert_ne!(r.0, 0, "{what}: {r:?}");
+        assert!(r.2.contains("project busy: warm server pid "), "{what}: {}", r.2);
+    }
+    assert!(waited < std::time::Duration::from_secs(60), "{waited:?}");
+    // The client is gone: the server frees the project and the next call works.
+    assert_eq!(a.smesh(&p, true, &["status"]).0, 0);
+}
