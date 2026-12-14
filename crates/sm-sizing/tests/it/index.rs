@@ -313,11 +313,22 @@ fn huge_reach_and_far_queries_match_the_linear_loop() {
         [f64::MAX, -f64::MAX, f64::MAX],
     ];
     let mut n = 0;
-    for m in [lattice_model(4), cylinder_model(), torus_model(), sphere_model()] {
-        for spec in &specs {
-            let (Ok(Some(fast)), Ok(Some(slow))) = (size_field_geo(&m.topo, &[], spec), size_field_geo_linear(&m.topo, &[], spec)) else {
-                continue;
+    let mut built = [0usize; 8];
+    for (mi, m) in [lattice_model(4), cylinder_model(), torus_model(), sphere_model()].into_iter().enumerate() {
+        for (si, spec) in specs.iter().enumerate() {
+            // A spec may build no field on a model (Ok(None)), but never an error, and the
+            // indexed and linear builds must agree on that.
+            let fast = size_field_geo(&m.topo, &[], spec).unwrap_or_else(|e| panic!("{} {spec:?}: {e:?}", m.name));
+            let slow = size_field_geo_linear(&m.topo, &[], spec).unwrap_or_else(|e| panic!("{} {spec:?}: {e:?}", m.name));
+            let (fast, slow) = match (fast, slow) {
+                (Some(f), Some(s)) => (f, s),
+                (None, None) => {
+                    assert!(mi != 0, "{spec:?} builds no field on the lattice");
+                    continue;
+                }
+                _ => panic!("{} {spec:?}: indexed and linear builds disagree on whether a field exists", m.name),
             };
+            built[si] += 1;
             for p in pts {
                 let p = Point3::new(p[0], p[1], p[2]);
                 assert_eq!(fast.size(p).to_bits(), slow.size(p).to_bits(), "{} {spec:?} at {p:?}", m.name);
@@ -325,6 +336,8 @@ fn huge_reach_and_far_queries_match_the_linear_loop() {
             }
         }
     }
+    assert_eq!(built.len(), specs.len());
+    assert!(built.iter().all(|&b| b >= 1), "every spec must build a field: {built:?}");
     assert!(n > 100, "only {n} comparisons ran");
 }
 
