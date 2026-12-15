@@ -15,8 +15,10 @@ use crate::cache;
 use crate::error::{EngineError, Result};
 use crate::fs::{self, Layout, WriteCtx};
 use crate::fsio::{self, Durability, FaultInjector, ProjectLock};
+use crate::journal::{self, JournalEntry};
 use crate::policy::{Clock, DiagnosticPolicy, SystemClock};
-use crate::project::ProjectConfig;
+use crate::project::{History, ProjectConfig};
+use crate::script::{self, ProcessSource, ScriptExport, ScriptOptions, ScriptView};
 
 /// Per-call options of the `apply` family. Deserializable, so a server can take them straight
 /// from a request.
@@ -130,6 +132,11 @@ struct Project {
     head_on_disk: Option<Head>,
     redo_on_disk: Vec<Hash256>,
     reflog_persisted: usize,
+    /// Sequence number of the next durable journal entry (`history = "process"`).
+    journal_next: u64,
+    /// Reflog entries (counted from the start of the in-memory log) already in the journal or
+    /// deliberately not kept there.
+    journal_done: usize,
 }
 
 /// Builds a [`Workspace`]: register plugins and services, choose policies, then
@@ -349,6 +356,7 @@ impl WorkspaceBuilder {
             cache::rewrite_reflog(&layout, &reflog, ctx_owned)?;
         }
         let reflog_persisted = reflog.len();
+        let journal_next = journal::next_seq(&layout);
 
         let target = match &head {
             Head::Ref(n) => timeline.refs().get(n).copied(),
@@ -405,6 +413,8 @@ impl WorkspaceBuilder {
             head_on_disk,
             redo_on_disk,
             reflog_persisted,
+            journal_next,
+            journal_done: reflog_persisted,
         };
         let mut ws = self.finish(session, Some(project), report);
         if ws.s.autosave && !ro {
@@ -555,6 +565,16 @@ impl Workspace {
             p.redo_on_disk = self.session.redo_stack().to_vec();
         }
         let log = self.session.reflog();
+        // The durable journal first (it is the authority under `history = "process"`), then the
+        // cache log. A failure of the second leaves the first written and counted, so a retry
+        // does not write a step twice.
+        if p.journal_done < log.len() {
+            if p.config.history == History::Process {
+                let steps: Vec<JournalEntry> = log[p.journal_done..].iter().map(JournalEntry::of_reflog).collect();
+                journal::append(&p.layout, &mut p.journal_next, &steps, ctx)?;
+            }
+            p.journal_done = log.len();
+        }
         if p.reflog_persisted < log.len() {
             cache::append_reflog(&p.layout, &log[p.reflog_persisted..])?;
             p.reflog_persisted = log.len();
@@ -563,6 +583,7 @@ impl Workspace {
         if p.reflog_persisted > limit {
             self.session.trim_reflog(limit);
             p.reflog_persisted = self.session.reflog().len();
+            p.journal_done = p.reflog_persisted;
         }
         Ok(())
     }
@@ -613,6 +634,8 @@ impl Workspace {
             head_on_disk: None,
             redo_on_disk: Vec::new(),
             reflog_persisted: 0,
+            journal_next: 1,
+            journal_done: 0,
         });
         let r = self
             .s
@@ -636,14 +659,97 @@ impl Workspace {
         r
     }
 
-    /// Replace the project config (name, units, tolerances, metadata) and save it.
+    /// Replace the project config (name, units, tolerances, metadata, history) and save it. A
+    /// changed `history` goes through [`set_history`](Self::set_history), so the switch is
+    /// recorded.
     pub fn set_config(&mut self, config: ProjectConfig) -> Result<()> {
         self.writable()?;
+        let to = config.history;
+        let mut config = config;
+        {
+            let p = self.project.as_ref().ok_or(EngineError::NoProject)?;
+            config.history = p.config.history;
+        }
         let ctx = self.s.ctx();
         let p = self.project.as_mut().ok_or(EngineError::NoProject)?;
         ctx.write(&p.layout.project_toml(), config.to_toml()?.as_bytes())?;
         p.config = config;
+        self.set_history(to)
+    }
+
+    /// The project's history setting ([`History::Path`] without a project).
+    pub fn history(&self) -> History {
+        self.project.as_ref().map_or(History::Path, |p| p.config.history)
+    }
+
+    /// Change the history setting of the project and record the switch.
+    ///
+    /// Switching to [`History::Process`] first writes the steps the journal lacks, taken from
+    /// this checkout's cache log when it is complete (see [`journal::switch_steps`]), then a
+    /// `history` entry. Switching to [`History::Path`] writes the `history` entry as the last
+    /// durable step. The journal files stay either way: the setting only decides whether new
+    /// steps are added.
+    pub fn set_history(&mut self, to: History) -> Result<()> {
+        self.writable()?;
+        if self.project.as_ref().ok_or(EngineError::NoProject)?.config.history == to {
+            return Ok(());
+        }
+        self.persist()?; // pending steps first, in the mode they happened in
+        let ctx = self.s.ctx();
+        let p = self.project.as_mut().ok_or(EngineError::NoProject)?;
+        let (durable, _) = journal::read_journal(&p.layout);
+        let steps = journal::switch_steps(&durable, self.session.reflog(), to);
+        journal::append(&p.layout, &mut p.journal_next, &steps, ctx)?;
+        let mut config = p.config.clone();
+        config.history = to;
+        ctx.write(&p.layout.project_toml(), config.to_toml()?.as_bytes())?;
+        p.config = config;
+        p.journal_done = self.session.reflog().len();
         Ok(())
+    }
+
+    /// The process steps behind the journal view, and where they came from: the durable journal
+    /// (plus the steps not saved yet) under `history = "process"`, else this session's log
+    /// (seeded from `.cache/reflog.jsonl`).
+    fn process_steps(&self) -> Result<(Vec<JournalEntry>, ProcessSource)> {
+        let log = self.session.reflog();
+        let from_log = |from: usize| log[from.min(log.len())..].iter().map(JournalEntry::of_reflog);
+        match &self.project {
+            Some(p) if p.config.history == History::Process => {
+                let (mut steps, notes) = journal::read_journal(&p.layout);
+                if !notes.is_empty() {
+                    return Err(EngineError::JournalIncomplete(notes.join("; ")));
+                }
+                steps.extend(from_log(p.journal_done));
+                Ok((steps, ProcessSource::Durable))
+            }
+            Some(_) => Ok((from_log(0).collect(), ProcessSource::Cache)),
+            None => Ok((from_log(0).collect(), ProcessSource::Memory)),
+        }
+    }
+
+    /// The script that produces this session's result from cold (ruling F13). See
+    /// [`script`](crate::script) for the two views and how staged inputs are named.
+    ///
+    /// Errors: `unknown-ref` for a `branch` that does not exist; `process-not-recorded` for the
+    /// journal view of a `history = path` project whose checkout log does not cover the process;
+    /// `journal-incomplete` when the recorded process does not lead to the current state.
+    pub fn export_script(&self, o: &ScriptOptions) -> Result<ScriptExport> {
+        let cx = script::Source {
+            engine: self.session.engine(),
+            tl: self.session.timeline(),
+            head: self.session.head(),
+            position: self.session.position(),
+            root: self.root(),
+            history: self.history(),
+        };
+        match o.view {
+            ScriptView::Path => script::export_path(&cx, o),
+            ScriptView::Journal => {
+                let (steps, source) = self.process_steps()?;
+                script::export_journal(&cx, o, &steps, source)
+            }
+        }
     }
 
     /// Write a persisted snapshot of the current state to `.cache/snapshots` so the next `open`
@@ -1014,4 +1120,42 @@ fn versions_current(registry: &sm_op_api::Registry, services: &Services, recorde
         };
         now == Some(*ver)
     })
+}
+
+/// Change the history setting of the project at `path` without opening it (no plugins, no
+/// replay) and record the switch: what [`Workspace::set_history`] does, for a project nobody has
+/// open. Takes the project lock, so a running writer makes it fail with `locked`. Returns the
+/// previous setting.
+pub fn set_project_history(path: impl AsRef<Path>, to: History) -> Result<History> {
+    let layout = Layout::new(path.as_ref());
+    let text = match std::fs::read_to_string(layout.project_toml()) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(EngineError::NotAProject(layout.root().to_owned())),
+        Err(e) => return Err(EngineError::io(layout.project_toml(), e)),
+    };
+    let mut config = ProjectConfig::from_toml(&text)?;
+    let prev = config.history;
+    if prev == to {
+        return Ok(prev);
+    }
+    let _lock = ProjectLock::acquire(layout.root(), &layout.cache_dir())?;
+    let ctx = WriteCtx { durability: Durability::Full, fault: None };
+    let (durable, _) = journal::read_journal(&layout);
+    let (cache_log, _) = cache::read_reflog(&layout, usize::MAX);
+    let steps = journal::switch_steps(&durable, &cache_log, to);
+    let mut next = journal::next_seq(&layout);
+    journal::append(&layout, &mut next, &steps, ctx)?;
+    config.history = to;
+    ctx.write(&layout.project_toml(), config.to_toml()?.as_bytes())?;
+    Ok(prev)
+}
+
+/// Read the history setting of the project at `path`.
+pub fn project_history(path: impl AsRef<Path>) -> Result<History> {
+    let layout = Layout::new(path.as_ref());
+    match std::fs::read_to_string(layout.project_toml()) {
+        Ok(t) => Ok(ProjectConfig::from_toml(&t)?.history),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(EngineError::NotAProject(layout.root().to_owned())),
+        Err(e) => Err(EngineError::io(layout.project_toml(), e)),
+    }
 }

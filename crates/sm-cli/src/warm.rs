@@ -475,7 +475,8 @@ mod imp {
                 | Request::Status
                 | Request::Hash { .. }
                 | Request::Export { .. }
-                | Request::ScriptRecord { .. },
+                | Request::ScriptRecord { .. }
+                | Request::Script { .. },
             ) => Effect::Reads,
             // Anything that can record a node or move HEAD, and anything unparsable.
             _ => Effect::Changes,

@@ -179,6 +179,14 @@ fn cases() -> Vec<(Request, Value)> {
             Request::ScriptRecord { forks: RecordForks::Refs, check: RecordCheck::Every, verify: true, raw: true },
             json!({"method": "script.record", "params": {"forks": "refs", "check": "every", "verify": true, "raw": true}}),
         ),
+        (
+            Request::Script { view: ScriptView::Path, branch: None, check: RecordCheck::Tips, verify: false },
+            json!({"method": "session.script", "params": {}}),
+        ),
+        (
+            Request::Script { view: ScriptView::Journal, branch: Some("alt".into()), check: RecordCheck::Every, verify: true },
+            json!({"method": "session.script", "params": {"view": "journal", "branch": "alt", "check": "every", "verify": true}}),
+        ),
         (Request::Save, json!({"method": "session.save"})),
         (
             Request::Open { path: "proj".into(), create: true },
@@ -212,6 +220,8 @@ const NAMES: &[&str] = &[
     "session.export.dagmc_source_model",
     "script.record.default",
     "script.record.full",
+    "session.script.default",
+    "session.script.journal",
     "session.save",
     "session.open",
 ];
@@ -262,7 +272,7 @@ fn lenient_covers_every_unit_method_and_all_optional_method() {
             assert!(table.iter().any(|c| c["input"]["method"] == *m && c["shape"] == shape), "{m} {shape}");
         }
     }
-    for m in ["session.hash", "session.export", "script.record"] {
+    for m in ["session.hash", "session.export", "script.record", "session.script"] {
         assert!(table.iter().any(|c| c["input"]["method"] == m && c["shape"] == "absent"));
     }
 }
@@ -623,6 +633,25 @@ fn script_record_result_round_trips_and_omits_unverified() {
     let js = serde_json::to_value(&v).unwrap();
     assert_eq!(js["verified"], json!(true));
     assert_eq!(serde_json::from_value::<sm_protocol::ScriptRecordResult>(js).unwrap(), v);
+}
+
+#[test]
+fn session_script_result_round_trips_and_omits_unset() {
+    let r = sm_protocol::SessionScriptResult::new(
+        "x\n".into(),
+        "path".into(),
+        2,
+        3,
+        [("main".to_string(), h(4))].into_iter().collect(),
+        vec![sm_protocol::ScriptInput::new("ab".repeat(32), Some("inputs/x.stp".into()))],
+        vec![],
+        true,
+        None,
+        None,
+    );
+    let js = serde_json::to_value(&r).unwrap();
+    assert!(js.get("source").is_none() && js.get("verified").is_none(), "{js}");
+    assert_eq!(serde_json::from_value::<sm_protocol::SessionScriptResult>(js).unwrap(), r);
 }
 
 #[test]

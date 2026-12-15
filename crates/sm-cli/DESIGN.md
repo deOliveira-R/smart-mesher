@@ -22,14 +22,18 @@ help.rs            `smesh help [op]` over the catalog
 `run(args, connect, io)` takes the endpoint *factory* and the three streams as parameters, so tests
 drive it with a recording fake endpoint, and the binary passes `connect_standard`
 (`sm_server::standard()` + `--author` + `--fixed-time`, wrapped in `Server::new`, i.e. in memory).
-`-p dir` is `session.open`, not a different constructor, so the CLI never names a `Workspace`.
+`-p dir` is `session.open`, not a different constructor, so the CLI does not build a `Workspace`. Two
+F13 exceptions, both through `sm-engine`'s public API: `ScriptingServer` reads the server's workspace to
+answer `session.script`, and `history` / `new --history` edit the closed project's setting.
 
 ## Commands
 
 | Command | Request(s) |
 |---|---|
-| `new <dir>` | `session.open{create}`, `timeline.status`, `session.save` |
+| `new <dir> [--history path\|process]` | `session.open{create}`, `timeline.status`, `session.save`; with `--history process` the setting is then written to the closed project (`sm_engine::set_project_history`), recorded as the journal's first entry |
 | `run <script> [--print-hash]` | `script.run{text, path, includes}` |
+| `script [--view path\|journal] [--branch b] [--check none\|tips\|every] [--verify] [-o file]` | `session.script{view, branch, check, verify}` (answered by `ScriptingServer` in this crate until `sm-server` dispatches it; see below) |
+| `history [path\|process]` | no request: reads or sets `history` in `project.toml` of the closed project (a warm server is retired first), `sm_engine::{project_history, set_project_history}` |
 | `apply <op> <json\|->` | `apply{op, params, version?}` |
 | `query <name> [json\|-] [--at rev]` | `query{name, input, at?}` |
 | `log [-n N] [--from hash]` | `timeline.status` + `timeline.log` (one combined JSON object) |
@@ -86,6 +90,44 @@ error before any request is sent.
 nested up to the language's depth of 16) in `script.run.includes`, so in-memory runs resolve includes;
 a project run also finds them in the project directory. Unreadable includes are left for the server to
 report with the language's own diagnostic.
+
+## Two modes of use, and getting from one to the other (F13)
+
+`smesh` is used two ways. **Scripted (cold):** `smesh run build.smesh -p proj` takes a script in and
+gives the result out, every time. **Interactive (warm):** `smesh --warm -p proj ...` (or `serve`,
+or `mcp` on the warm server) keeps one live session; you look, ask, undo, fork, try. A good
+interactive session bootstraps a scripted one, so the session returns its script:
+
+```
+smesh -p proj script                       # the lean script: the ops from the root to the tip
+smesh -p proj script --branch alt          # ... to the tip of another branch
+smesh -p proj script --view journal -o process.smesh   # everything that happened, in order
+smesh -p other run process.smesh --author it --fixed-time 2026-12-01T00:00:00Z
+```
+
+* `--view path` (default) is the clean way from the start to the result: undone and abandoned
+  work is left out. `--view journal` is the full process: every op as applied, and undo, redo,
+  checkout and branch as statements, so a replay reproduces the same timeline nodes, refs and tip
+  (pass the source's `--author` and `--fixed-time`: node hashes cover them; the header says
+  which). The path view of a project rebuilt from a journal is the path view of the source, so a
+  journal can always be reduced to the lean script.
+* Staged inputs (a STEP file, an OpenMC deck) are named in the script by relative path and
+  content hash: it opens with `session.stage("inputs/<sha256>.stp")` and an assert on the hash.
+  Copy the project's `inputs/` into the new project; a missing or changed input is an error
+  before the first op, never a different result.
+* `--verify` replays the script in a scratch session first and exits 1 unless the states agree.
+* **What the project keeps of the process** is a setting, `history` in `project.toml`: `path`
+  (default; usually only the outcome matters) or `process` (recording the process is a deliberate
+  choice: every undo, redo, checkout and branch is kept in `timeline/journal/`, committed with the
+  project). Set it with `smesh new --history process` or later with `smesh history process`
+  (`smesh history` prints it); the switch is itself recorded. On a `path` project the journal view
+  works from this checkout's log while it covers the whole process, else it says that the process
+  was not recorded (error `process-not-recorded`).
+
+`session.script` is a protocol method (`sm-protocol`); this crate answers it from the in-process
+server (`ScriptingServer`, which also covers the warm server: it is built with `connect_standard`).
+The method is read-only and needs only `Workspace::export_script`; once `sm-server` dispatches it
+the wrapper can be deleted. MCP exposure is a separate task.
 
 ## Output and exit codes
 

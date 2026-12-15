@@ -66,6 +66,19 @@ pub enum EngineError {
         #[source]
         source: Box<EngineError>,
     },
+    /// A script could not be written: a record has no source form, or the text is too long.
+    #[error("script export: {0}")]
+    Script(String),
+    /// The journal view was asked of a project whose process was not recorded (`history =
+    /// "path"`) and whose checkout log does not cover it.
+    #[error(
+        "the process of this project was not recorded (history = path) and this checkout's log does not cover it: {0}. Use the path view, or set `history = process` to record the process from now on"
+    )]
+    ProcessNotRecorded(String),
+    /// The recorded process does not lead to the project's state (a trimmed or foreign log, or
+    /// journals of clones that diverged).
+    #[error("the journal is incomplete: {0}")]
+    JournalIncomplete(String),
     /// A request (JSON from a front end) is malformed.
     #[error("bad request: {0}")]
     BadRequest(String),
@@ -87,6 +100,9 @@ impl EngineError {
             EngineError::NoProject => "no-project",
             EngineError::StoppedOnWarning { .. } => "stopped-on-warning",
             EngineError::NotPersisted { .. } => "not-persisted",
+            EngineError::Script(_) => "script-failed",
+            EngineError::ProcessNotRecorded(_) => "process-not-recorded",
+            EngineError::JournalIncomplete(_) => "journal-incomplete",
             EngineError::BadRequest(_) => "bad-request",
         }
     }

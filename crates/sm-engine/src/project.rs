@@ -18,6 +18,44 @@ pub struct Tolerances {
     pub angular: f64,
 }
 
+/// What the project keeps of how it was worked on (`history` in `project.toml`, ruling F13).
+///
+/// Usually only the outcome matters, so recording the process is a deliberate choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum History {
+    /// The default: the timeline (ops and branches) is the project; nothing else is written.
+    /// Undo, redo and checkouts live only in the gitignored `.cache/` reflog.
+    #[default]
+    Path,
+    /// Also keep the process: every apply, undo, redo, checkout, branch and reset is appended to
+    /// the durable journal under `timeline/journal/`, committed with the project.
+    Process,
+}
+
+impl History {
+    /// The `project.toml` spelling: `path` or `process`.
+    pub fn name(self) -> &'static str {
+        match self {
+            History::Path => "path",
+            History::Process => "process",
+        }
+    }
+
+    /// Parse `path` or `process`.
+    pub fn from_name(s: &str) -> Option<Self> {
+        match s {
+            "path" => Some(History::Path),
+            "process" => Some(History::Process),
+            _ => None,
+        }
+    }
+
+    fn is_path(&self) -> bool {
+        *self == History::Path
+    }
+}
+
 /// Contents of `project.toml`.
 ///
 /// Unknown keys written by a newer minor version are kept in [`extra`](Self::extra) and written
@@ -34,6 +72,10 @@ pub struct ProjectConfig {
     /// Length unit of the model, e.g. `"cm"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub units: Option<String>,
+    /// What is kept of the process (default [`History::Path`]; omitted from the file then, so a
+    /// project made before the setting existed is written back byte for byte).
+    #[serde(default, skip_serializing_if = "History::is_path")]
+    pub history: History,
     /// Default tolerances.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tolerances: Option<Tolerances>,
@@ -53,6 +95,7 @@ impl ProjectConfig {
             name: name.into(),
             description: None,
             units: None,
+            history: History::Path,
             tolerances: None,
             metadata: BTreeMap::new(),
             extra: BTreeMap::new(),
@@ -116,6 +159,19 @@ mod tests {
         assert_eq!(ProjectConfig::from_toml(&t).unwrap(), c);
         assert_eq!(ProjectConfig::from_toml(&t).unwrap().to_toml().unwrap(), t);
         assert!(t.find("a = ").unwrap() < t.find("b = ").unwrap(), "metadata is key-sorted");
+    }
+
+    #[test]
+    fn history_defaults_to_path_and_is_omitted() {
+        let c = ProjectConfig::from_toml("format = 1\nname = \"n\"\n").unwrap();
+        assert_eq!(c.history, History::Path);
+        assert_eq!(c.to_toml().unwrap(), "format = 1\nname = \"n\"\n");
+        let mut p = ProjectConfig::new("n");
+        p.history = History::Process;
+        let t = p.to_toml().unwrap();
+        assert!(t.contains("history = \"process\""), "{t}");
+        assert_eq!(ProjectConfig::from_toml(&t).unwrap(), p);
+        assert!(ProjectConfig::from_toml("format = 1\nname = \"n\"\nhistory = \"both\"\n").is_err());
     }
 
     #[test]

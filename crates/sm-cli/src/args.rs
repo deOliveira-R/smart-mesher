@@ -67,6 +67,24 @@ impl OverlapArg {
     }
 }
 
+/// Which script `smesh script` returns (`--view`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum ViewArg {
+    /// The lean script: the ops from the root to the branch tip (the default).
+    Path,
+    /// The full process in order: ops, undo, redo, checkout and branch.
+    Journal,
+}
+
+/// What a project keeps of the process (`--history`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum HistoryArg {
+    /// Only the outcome (the default): the timeline of ops and branches.
+    Path,
+    /// Also the process: every apply, undo, redo, checkout and branch is kept in the project.
+    Process,
+}
+
 /// Quality profiles accepted by `smesh quality --profile`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum QualityProfile {
@@ -141,6 +159,11 @@ pub enum Command {
     New {
         /// Directory to create.
         dir: PathBuf,
+        /// What the project keeps of the process: `path` (default, only the outcome) or `process`
+        /// (every undo, redo, checkout and branch as well, committed with the project). Can be
+        /// changed later with `smesh history`.
+        #[arg(long, value_enum)]
+        history: Option<HistoryArg>,
     },
     /// Run a command-language script.
     Run {
@@ -170,6 +193,41 @@ pub enum Command {
         /// Write the script to this file instead of stdout.
         #[arg(short, long, value_name = "FILE")]
         output: Option<PathBuf>,
+    },
+    /// Print the session as a script that produces the same result from cold.
+    ///
+    /// `--view path` (default) is the lean script: the ops from the root to the tip, as `smesh run`
+    /// accepts it. `--view journal` is the full process: every op as applied, and undo, redo,
+    /// checkout and branch as statements; it needs the process to be recorded (`history =
+    /// process`) or still in this checkout's log. Staged inputs are checked by relative path and
+    /// content hash before the first op. Run the result with the same `--author` and
+    /// `--fixed-time` as the source so node hashes reproduce. Notes go to stderr.
+    Script {
+        /// Which script (default `path`).
+        #[arg(long, value_enum, default_value = "path")]
+        view: ViewArg,
+        /// Branch whose tip ends the `path` view (default: where HEAD is).
+        #[arg(long, value_name = "NAME")]
+        branch: Option<String>,
+        /// Where to embed state-hash checks.
+        #[arg(long, value_parser = ["none", "tips", "every"], default_value = "tips")]
+        check: String,
+        /// Replay the script in a scratch session and fail (exit 1) unless the states agree.
+        #[arg(long)]
+        verify: bool,
+        /// Write the script to this file instead of stdout.
+        #[arg(short, long, value_name = "FILE")]
+        output: Option<PathBuf>,
+    },
+    /// Show or change what the project keeps of the process (`path` or `process`).
+    ///
+    /// Without a value the setting is printed. Changing it is itself recorded in the project and
+    /// needs the project to be closed (a running warm server is stopped first). Switching to
+    /// `process` fills the journal in from this checkout's log when that is complete.
+    History {
+        /// The new setting; omit to print the current one.
+        #[arg(value_enum)]
+        value: Option<HistoryArg>,
     },
     /// Apply one op to the current state.
     Apply {
