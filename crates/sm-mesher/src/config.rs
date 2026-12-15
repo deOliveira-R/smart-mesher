@@ -121,7 +121,11 @@ impl MesherConfig {
                 Ok("impose_by_shape") => sm_scheme_api::InstanceMode::ImposeByShape,
                 _ => sm_scheme_api::InstanceMode::Off,
             },
-            instance_field_tol: sm_scheme_api::instances::DEFAULT_FIELD_TOL,
+            instance_field_tol: std::env::var("SM_MESHER_INSTANCE_FIELD_TOL")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .filter(|t: &f64| t.is_finite() && *t >= 0.0)
+                .unwrap_or(sm_scheme_api::instances::DEFAULT_FIELD_TOL),
             max_refine_points: crate::mesh_ops::MAX_REFINE_POINTS,
             cascade: RequestCascade::Firmness,
             strategies,
@@ -173,7 +177,10 @@ impl MesherConfig {
         self
     }
 
-    /// Relative tolerance of the size-field equality of a strong volume class (default 1e-12).
+    /// Relative tolerance of the size-field equality of a strong volume class. Default 0: the sampled
+    /// field values must be bit-equal (a larger tolerance copies members whose fresh mesh is not the
+    /// translated root's on the wedge route, see `sm_scheme_api::instances::DEFAULT_FIELD_TOL`). The
+    /// environment variable `SM_MESHER_INSTANCE_FIELD_TOL` sets it for a measurement.
     #[must_use]
     pub fn with_instance_field_tol(mut self, tol: f64) -> Self {
         self.instance_field_tol = tol;

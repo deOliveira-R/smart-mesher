@@ -402,3 +402,40 @@ Tests: `tests/it/estimate.rs` (`tets_are_volume_over_h_cubed_plus_boundary_trian
 ## W6-2: reuse across a re-plan (profile-lattice section 5 item 4)
 
 When generation fails and the driver re-plans, the patches of the jobs that merged before the failure are kept, with a 128-bit key per job (`job_keys`): the job's plan row, layout, copy row and footprint, the plan rows of every target it reads or writes, the interval counts of its own edges, and the keys of the jobs that write what it reads. The next attempt does not run a job whose key is unchanged; it merges the stored patches at the same place of the same wave, so the merged set, the node order and the mesh are those of a run that planned the rejection from the start (`tests/it/replan_reuse.rs` compares plan, topology hash and geometry hash, and counts the curve jobs). Transforms, groups, pieces the resolver cannot give, and anything that reads or writes a target a transform rewrites have no key and always run. The cache lives in one `mesh_loop` call and is dropped when the mesh succeeds; it holds clones only of what a failed attempt merged. Reuse is sound if a scheme's `generate` reads only what the key covers: the plan row and layout of its own target, the rows of its footprint, the patches of what it reads, and the intervals of its own edges. The schemes of this workspace do (`cx.plan.layout`, `cx.data`, patches); a scheme that read other plan data would have to say so in its footprint.
+
+## W6-7: the volume copy (F11 item 3, variant A\')
+
+`instances.rs` and `copy.rs` (C1 to C3 of `docs/design/w6/instancing.md` section 4).
+Switched by `DriverOptions::instances` (`InstanceMode`, default `Off`; `ImposeByShape` is a typed
+planning error until ruling F11 item 5 is built, never `Off`).
+
+- **C1, the relation.** `VolumeMaps` / `volume_maps_for`: a proper rigid motion maps the root's
+  vertices onto the member's (found by position, one-to-one within the topology tolerance), and
+  from it the faces (same image vertex set, same geometry) and the edges (`edge_map_for` per face
+  pair). A volume that fails any step is not a member.
+- **C2, the plan side.** `detect` after the interval solve, before `plan_transforms`/`schedule`
+  (`Planner::apply_instances`). Buckets by integer invariants (scheme, counts, planned counts, who
+  writes each face), then a pairwise test against the roots found so far: congruent by
+  translation, plan rows equal under the maps (scheme, params, corner layout, roles; a role that
+  names a neighbour volume is compared by kind only), and, for the strong class, the size field
+  equal over every own-job face whose scheme does not have `STRUCTURED` (those read the field).
+  Planar only: a curved such face excludes the volume (`excluded_curved`; zero on every deck
+  measured). The field tolerance default is **zero**; see the note below. Adding the equalities
+  of a class that already holds changes no count, so detection after the solve is exact.
+- **C3, the generation.** Each member is a `copy` row (`Selection::Copy`, `CopyReason::Instance`);
+  its free faces and edges are copies of the root's through the existing face and edge classes
+  (`refresh_copies` closes edges); `JobOut::Many` carries the claimed children first and the
+  volume patch last; `copy_volume_patches` checks the vertex correspondence and that each
+  claimed face's image exists, else `CopyMismatch`, which blames `(member, copy)`. `mesh_loop`
+  re-plans without that member: a failing class is split, never forced. Copies keep the
+  classification parameters of the source (`keep_params`), so the geometry hash agrees.
+- **Equality.** A member's cells (corner positions, classified entity) equal a fresh generation;
+  coordinates differ by at most 4e-15 (translated, not computed: not bit-equal); the vertex and
+  cell numbering differs (commit numbers by patch insertion order, and copies sit in later
+  waves), so `topology_hash` and `geometry_hash` differ with the mode on. With it off nothing
+  moves (`Plan.instances` and every new report field are skipped when none).
+- **The tolerance (measured).** On a generated 5x5 lattice (wedge route, thickness field) the field
+  of two congruent faces differs by about 2e-15 relative, and with tolerance 1e-12 15 of 22 members
+  have a fresh mesh that is not the translated root (the triangle mesher decides on that noise;
+  with a constant field all are equal). With tolerance 0 the classes that remain (8 volumes) are
+  equal. Making the larger tolerance safe needs `sm-scheme-tri` to be insensitive to size noise.

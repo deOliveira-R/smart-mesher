@@ -16,6 +16,7 @@ mod default_path;
 mod estimate_table;
 mod guard;
 mod instances;
+mod instances_deck;
 mod interval_relation;
 mod ops;
 mod plan_blame;

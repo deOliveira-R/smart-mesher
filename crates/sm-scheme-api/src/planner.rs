@@ -385,6 +385,7 @@ impl<'a, 'r> Planner<'a, 'r> {
         };
         Ok((
             Plan {
+                instances: stats.clone(),
                 problem: self.p,
                 intervals,
                 layouts,

@@ -7,7 +7,7 @@
 //! entity ids of the parameters mapped through the correspondence), and the same planned interval
 //! count on every boundary edge. It is a *strong class* when, in addition, the size field sampled
 //! over every face whose scheme reads it is equal to a relative tolerance (default
-//! [`DEFAULT_FIELD_TOL`]): the generators of those faces read the field, so equal faces under an
+//! [`DEFAULT_FIELD_TOL`], zero: bit-equal): the generators of those faces read the field, so equal faces under an
 //! equal field are the same mesh up to translation, which is what makes a copy equal a fresh
 //! generation.
 //!
@@ -35,8 +35,13 @@ use sm_core::{EntityId, Point3, Transform, Vector3};
 use sm_topo_api::TopologyView;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Default relative tolerance of the size-field equality of a strong class.
-pub const DEFAULT_FIELD_TOL: f64 = 1e-12;
+/// Default relative tolerance of the size-field equality of a strong class: **zero**, the sampled
+/// values must be bit-equal. Measured (5x5 lattice, wedge route, thickness field): the field of
+/// two congruent faces differs by about 2e-15 relative (the sample point is translated, so it
+/// rounds differently), and with a tolerance of 1e-12 the fresh meshes of 15 of 22 members are not
+/// the translated root (the triangle mesher decides on that noise); with zero tolerance the classes
+/// that remain are copied equal. A tolerance above zero is an option for measurements.
+pub const DEFAULT_FIELD_TOL: f64 = 0.0;
 
 /// Relative tolerance of the numeric comparison of plan rows (layouts, parameters).
 const ROW_TOL: f64 = 1e-9;
@@ -75,6 +80,7 @@ pub(crate) struct Detected {
 
 /// What the detector saw (all counts are volumes unless stated).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct InstanceStats {
     /// Volumes the plan has.
     pub volumes: usize,
@@ -148,6 +154,16 @@ fn mapped(v: &Value, map: &BTreeMap<String, String>) -> Value {
         Value::Object(o) => {
             Value::Object(o.iter().map(|(k, x)| (map.get(k).cloned().unwrap_or_else(|| k.clone()), mapped(x, map))).collect())
         }
+        other => other.clone(),
+    }
+}
+
+/// `v` with every `TopoVolume#..` string that is not in `own` replaced by `*`.
+fn other_volumes(v: &Value, own: &[String]) -> Value {
+    match v {
+        Value::String(s) if s.starts_with("TopoVolume#") && !own.contains(s) => Value::String("*".into()),
+        Value::Array(a) => Value::Array(a.iter().map(|x| other_volumes(x, own)).collect()),
+        Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), other_volumes(x, own))).collect()),
         other => other.clone(),
     }
 }
@@ -416,13 +432,17 @@ fn congruent(
     if !row_alike(rp, vp, Writer::Own, Writer::Own) {
         return Ok(None);
     }
+    // A role names volumes. The volume itself is compared through the map; a neighbour's role
+    // is the neighbour's class's business, so only its kind is compared.
     let role_of = |t: Target, names: &BTreeMap<String, String>| -> Vec<Value> {
-        let mut x: Vec<Value> = roles.get(&t).into_iter().flatten().map(|r| mapped(&js(r), names)).collect();
+        let own = [r.id.to_string(), v.id.to_string()];
+        let mut x: Vec<Value> = roles.get(&t).into_iter().flatten().map(|r| other_volumes(&mapped(&js(r), names), &own)).collect();
         x.sort_by_key(Value::to_string);
         x
     };
     let role_of_img = |t: Target| -> Vec<Value> {
-        let mut x: Vec<Value> = roles.get(&t).into_iter().flatten().map(js).collect();
+        let own = [r.id.to_string(), v.id.to_string()];
+        let mut x: Vec<Value> = roles.get(&t).into_iter().flatten().map(|r| other_volumes(&js(r), &own)).collect();
         x.sort_by_key(Value::to_string);
         x
     };
@@ -471,7 +491,7 @@ fn field_equal(f: &Facts<'_>, r: &Vol, v: &Vol, tr: &Transform) -> Result<bool> 
         }
         for p in face_samples(topo, g)? {
             let (a, b) = (field.size(p), field.size(tr.apply_point(p)));
-            if !((a - b).abs() <= f.field_tol * a.abs().max(b.abs())) {
+            if (a - b).abs() > f.field_tol * a.abs().max(b.abs()) || a.is_nan() || b.is_nan() {
                 return Ok(false);
             }
         }

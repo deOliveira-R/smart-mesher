@@ -396,6 +396,17 @@ region is the target list, except that "every volume of a model whose faces and 
 them" is the same key as the whole-model call of `mesh.default_size`. The builder still gets the
 targets as called.
 
+### Volume copy (W6-7, F11 item 3)
+
+Off by default. `MesherConfig::with_instances(InstanceMode::Detect)` or `SM_MESHER_INSTANCES=detect`
+(read when the config is made) makes the planner find the strong volume classes
+(`sm_scheme_api::instances`) and copy each member from its root. `mesh.plan` then has an
+`instances` section (classes, copied and generated volumes, what the detector saw); it is absent
+with the mode off, so the default output is byte-identical. The mode and the field tolerance
+(`with_instance_field_tol`, `SM_MESHER_INSTANCE_FIELD_TOL`, default 0) are part of the reuse key and
+the plan key. There is no op for it: an op would change the generated `ops.pyi` stubs (a report
+item). Measured equality and class counts: `tests/it/instances_deck.rs` and the MESH report.
+
 ### Timers
 
 `SM_MESHER_TIMERS=1` prints `MESHER-TIMER <op> <phase> <seconds>` lines to stderr (size field,

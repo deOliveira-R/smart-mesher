@@ -304,6 +304,8 @@ pub struct InstanceReport {
     pub copied_volumes: usize,
     /// Volumes meshed by their own scheme (roots and volumes in no class): the volume jobs left.
     pub generated_volumes: usize,
+    /// What the detector saw: candidates, exclusions, weak and strong classes.
+    pub detector: sm_scheme_api::InstanceStats,
     /// Free faces that copy a face of a class root (by the volume copy).
     pub copied_faces: usize,
     /// Edges that copy an edge of a class root (by the volume copy).
@@ -337,6 +339,7 @@ pub fn instance_report(plan: &Plan, mode: sm_scheme_api::InstanceMode) -> Instan
         classes,
         copied_volumes: copied,
         generated_volumes: volumes - copied,
+        detector: plan.instances.clone().unwrap_or_default(),
         copied_faces: faces,
         copied_edges: edges,
     }
