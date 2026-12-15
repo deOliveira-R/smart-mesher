@@ -49,7 +49,11 @@ drive it with a recording fake endpoint, and the binary passes `connect_standard
 
 Under a project (`-p`, or one discovered by walking up to a `project.toml`) the session is opened
 first, and `session.save` follows every command that can change it (`new`, `run`, `apply`,
-`checkout`, `fork`, `undo`, `redo`, `serve`, `mcp`). Read-only commands never save. `--memory` forces
+`checkout`, `fork`, `undo`, `redo`, `serve`, `mcp`). A read-only command sends no `session.save` of
+its own, with one exception: under `batch_saves` (every project command but `serve` and `mcp`) it
+saves right after `session.open` when the open reports `dirty: true`, because the repairs an open
+makes (a missing `.cache/HEAD`, rebaselined nodes, a dropped redo stack) are not on disk until a
+save; a clean project is never written by a read-only command. `--memory` forces
 an in-memory session; `-p` and `--memory` conflict.
 
 ### One save per command (S22)
@@ -175,8 +179,31 @@ state a killed cold command would have left. A server that is killed leaves a pr
 (the crash sweeps of S22 apply) and a stale socket that the next client removes.
 
 **When it exits.** After 600 s without a connection (`SMESH_WARM_IDLE_SECS`), when `project.toml`
-disappears, when its socket file is removed, on `retire`, and It holds the replayed state (the tet 2x2 project is about 640 MB) for that
-time; `smesh warm stop` ends it at once.
+disappears, when its socket file is removed, and on `retire`. It holds the replayed state for that
+time (the tet 2x2 project measured 343 to 347 MB RSS); `smesh warm stop` ends it at once.
+
+**Liveness (every wait outside a request is bounded).** The server serves one connection at a time, so a client that
+stalls (suspended, or blocked writing its own full stdout) would hold every later call. After the
+hello the server therefore reads and writes with a timeout (`SMESH_WARM_READ_SECS`, default 30 s;
+time spent inside a request does not count). A timeout ends the connection like a hang-up, so the
+unsaved rule above covers the workspace: work not followed by a save is discarded and the next call
+reopens from disk. Clients wait for the server's answer (hello, retire reply, ping) at most
+`SMESH_WARM_WAIT_SECS` (default 60 s), which is also how long a call may queue behind another
+client's long command. When a server that holds the project lock does not answer in time, or does not
+release the lock after `retire`, the call fails with `project busy: warm server pid N` (the pid is
+read from the lock file) and exit 1. It does not fall back to cold: the live server holds the project
+lock, so a cold open could only fail with `Locked`, and breaking the lock would let two writers
+touch one project. A server that died closes its socket: the client reports "the server closed the
+connection" (a request that may have changed the project is never re-run, see the retry rule), and a
+dead server's stale socket and free lock make the next call start a new one. Input that the client
+itself waits for (`apply <op> -`, `query <name> -`: stdin) is read before the client connects, so a
+slow producer never counts against the server's read bound.
+Inside a request the client waits without a bound for the reply, since a request may take minutes;
+only a dead server, which closes its socket, ends that wait (a server stopped with SIGSTOP in the
+middle of a request still hangs its client). A read-only command that prints between requests with
+its stdout in a slow pager for more than `SMESH_WARM_READ_SECS` has its connection dropped and ends
+with "the server closed the connection" after partial output; this is safe, since it is read-only
+and nothing is re-run.
 
 **Retry rule.** A client falls back to cold only before it has written a request that can change the
 project; once such a request is written a dead connection is an error, never a re-run.

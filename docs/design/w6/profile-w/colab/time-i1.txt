@@ -1,0 +1,82 @@
+MESHER-TIMER size_field cache hit
+PROFW jobs 2620 sumcpu 0.1219 maxjob 0.0002
+PROFW jobs 2585 sumcpu 8.8548 maxjob 0.0143
+PROFW jobs 2585 sumcpu 0.4849 maxjob 0.0010
+PROFW jobs 1131 sumcpu 1.8153 maxjob 0.0030
+MESHER-TIMER size_field cache hit
+MESHER-TIMER mesh.run reusing the scratch mesh of mesh.auto
+PROFS auto.reuse_offer wall 0.013 cpu 0.013 n 1
+PROFS gen.job:Curve:copy wall 0.000 cpu 0.027 n 1454
+PROFS gen.job:Curve:equal wall 0.000 cpu 0.122 n 2620
+PROFS gen.job:Surface:copy wall 0.000 cpu 0.021 n 1131
+PROFS gen.job:Surface:map wall 0.000 cpu 0.464 n 1454
+PROFS gen.job:Surface:trimesh wall 0.000 cpu 8.828 n 1131
+PROFS gen.job:Volume:sweep wall 0.000 cpu 1.815 n 1131
+PROFS gen.merge wall 2.380 cpu 2.379 n 4
+PROFS gen.verify_copies wall 0.000 cpu 0.000 n 1
+PROFS gen.wave_wall wall 11.319 cpu 11.311 n 4
+PROFS loop.commit wall 12.175 cpu 12.168 n 1
+PROFS loop.generate_into wall 13.702 cpu 13.693 n 1
+PROFS loop.job_keys wall 0.070 cpu 0.070 n 1
+PROFS loop.plan_or_first wall 0.012 cpu 0.012 n 1
+PROFS op.apply:mesh.auto wall 77.545 cpu 77.500 n 1
+PROFS op.apply:mesh.default_size wall 6.778 cpu 6.776 n 1
+PROFS op.apply:mesh.intervals wall 0.000 cpu 0.000 n 1
+PROFS op.apply:mesh.preserve_volume wall 1.958 cpu 1.957 n 1
+PROFS op.apply:mesh.run wall 0.473 cpu 0.473 n 1
+PROFS op.apply:model.import_openmc wall 0.362 cpu 0.360 n 1
+PROFS op.clone wall 0.000 cpu 0.000 n 6
+PROFS op.finish wall 0.001 cpu 0.001 n 6
+PROFS plan.boundary_layers wall 0.000 cpu 0.000 n 3
+PROFS plan.deck wall 0.001 cpu 0.001 n 3
+PROFS plan.edge_goal_job wall 0.000 cpu 88.124 n 5816
+PROFS plan.edge_goals_wall wall 88.194 cpu 88.147 n 3
+PROFS plan.finish_copies wall 0.010 cpu 0.010 n 3
+PROFS plan.goal_field_build wall 0.000 cpu 0.000 n 3
+PROFS plan.pick_corners wall 0.030 cpu 0.030 n 3
+PROFS plan.plan_edges wall 2.296 cpu 2.296 n 3
+PROFS plan.plan_faces wall 2.441 cpu 2.440 n 3
+PROFS plan.plan_volumes wall 0.081 cpu 0.081 n 3
+PROFS plan.refresh_copies0 wall 2.125 cpu 2.124 n 3
+PROFS plan.run_total wall 95.329 cpu 95.279 n 3
+PROFS plan.scheme_intervals wall 0.047 cpu 0.047 n 3
+PROFS plan.sizing_constraints wall 88.198 cpu 88.150 n 3
+PROFS plan.solve wall 0.008 cpu 0.008 n 3
+PROFS plan.transforms_schedule wall 0.083 cpu 0.083 n 3
+PROFS plan.user_copies wall 0.000 cpu 0.000 n 3
+PROFS query:mesh.info wall 4.491 cpu 4.490 n 2
+PROFS query:mesh.plan wall 44.891 cpu 44.868 n 1
+PROFS query:mesh.quality wall 10.991 cpu 10.980 n 2
+PROFS query:mesh.validate wall 21.478 cpu 21.471 n 2
+PROFS query:model.measure wall 1.472 cpu 1.471 n 8921
+PROFS run.insert wall 0.438 cpu 0.438 n 1
+PROFS t:mesh.auto.generate wall 26.014 cpu 25.997 n 1
+PROFS t:mesh.auto.plan wall 48.800 cpu 48.773 n 1
+PROFS t:mesh.auto.size_field wall 0.001 cpu 0.001 n 1
+PROFS t:mesh.auto.total wall 77.544 cpu 77.500 n 1
+PROFS t:mesh.default_size.validate wall 6.778 cpu 6.776 n 1
+PROFS t:size_field.build wall 6.779 cpu 6.776 n 3
+	Command being timed: "/content/job/out/smesh-instr --json run wx.smesh"
+	User time (seconds): 179.42
+	System time (seconds): 11.31
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 3:10.83
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 4817532
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 3206197
+	Voluntary context switches: 504
+	Involuntary context switches: 2195
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 1883264
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

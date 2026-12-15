@@ -1,0 +1,9 @@
+let pl = mesh.plan(targets: all volumes)
+for r in pl.intervals {
+  for q in r.requests {
+    if q.kind == "goal" {
+      let ed = model.measure(entity: r.edge)
+      print "iv", r.edge, r.count, q.value, ed.bbox.lo[0], ed.bbox.hi[0], ed.bbox.lo[1], ed.bbox.hi[1], ed.bbox.lo[2], ed.bbox.hi[2]
+    }
+  }
+}

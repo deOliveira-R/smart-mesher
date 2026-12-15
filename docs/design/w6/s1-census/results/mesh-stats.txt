@@ -1,0 +1,105 @@
+
+### mini hex
+                                base                         a                         b
+cells                          55030                     55030                     55030
+hashes     5d85000f4ebca9ec 0faa4e38 5d85000f4ebca9ec 0faa4e38 5d85000f4ebca9ec 0faa4e38
+mesh_volume        285.76800000000003        285.76800000000003        285.76800000000003
+valid              true violations 0         true violations 0         true violations 0
+vol worst                  4.524e-03                 4.524e-03                 4.524e-03   (max |mesh-CAD|/CAD over volumes)
+vol sum               285.7680000000            285.7680000000            285.7680000000   CAD 285.7680000000
+non_orthogonality  min 0.0 max 65.201311 f0  min 0.0 max 65.201311 f0  min 0.0 max 65.201311 f0
+skewness    min 0.0 max 1.7581603 f0  min 0.0 max 1.7581603 f0  min 0.0 max 1.7581603 f0
+interpolation_weight  min 0.1257289 max 0.5 f0  min 0.1257289 max 0.5 f0  min 0.1257289 max 0.5 f0
+face_flatness  min 0.9999999 max 1.0 f0  min 0.9999999 max 1.0 f0  min 0.9999999 max 1.0 f0
+face_concavity        min 0.0 max 0.0 f0        min 0.0 max 0.0 f0        min 0.0 max 0.0 f0
+cell_determinantmin 0.0092023 max 0.1608049 f0min 0.0092023 max 0.1608049 f0min 0.0092023 max 0.1608049 f0
+goal edges 100, rim circles r=0.418: 16
+  base  goal-edge intervals 3056, on rim circles 752 (counts [46, 48]), edges with a changed count vs base 0, goals moved 0, max rel goal change 0.00e+00, mean over moved 0.00e+00, on rims max 0.00e+00
+  a     goal-edge intervals 3056, on rim circles 752 (counts [46, 48]), edges with a changed count vs base 0, goals moved 16, max rel goal change 3.12e-04, mean over moved 3.12e-04, on rims max 3.12e-04
+        largest absolute goal changes (intervals): Edge#80:2.44e-02, Edge#59:2.44e-02, Edge#58:2.44e-02
+  b     goal-edge intervals 3056, on rim circles 752 (counts [46, 48]), edges with a changed count vs base 0, goals moved 32, max rel goal change 3.12e-04, mean over moved 1.56e-04, on rims max 3.12e-04
+        largest absolute goal changes (intervals): Edge#80:2.44e-02, Edge#20:2.44e-02, Edge#163:2.44e-02
+
+### mini wedge
+                                base                         a                         b
+cells                         109240                    109240                    109240
+hashes     910a6bbe643a1b18 a8f367ca 910a6bbe643a1b18 a8f367ca 910a6bbe643a1b18 a8f367ca
+mesh_volume        285.76800000000003        285.76800000000003        285.76800000000003
+valid              true violations 0         true violations 0         true violations 0
+vol worst                  1.925e-03                 1.925e-03                 1.925e-03   (max |mesh-CAD|/CAD over volumes)
+vol sum               285.7680000000            285.7680000000            285.7680000000   CAD 285.7680000000
+non_orthogonality  min 0.0 max 61.870737 f0  min 0.0 max 61.870737 f0  min 0.0 max 61.870737 f0
+skewness    min 0.0 max 0.5357074 f0  min 0.0 max 0.5357074 f0  min 0.0 max 0.5357074 f0
+interpolation_weight  min 0.1483904 max 0.5 f0  min 0.1483904 max 0.5 f0  min 0.1483904 max 0.5 f0
+face_flatness  min 0.9999999 max 1.0 f0  min 0.9999999 max 1.0 f0  min 0.9999999 max 1.0 f0
+face_concavity        min 0.0 max 0.0 f0        min 0.0 max 0.0 f0        min 0.0 max 0.0 f0
+cell_determinantmin 0.0045402 max 0.2122240 f0min 0.0045402 max 0.2122240 f0min 0.0045402 max 0.2122240 f0
+goal edges 100, rim circles r=0.418: 16
+  base  goal-edge intervals 4610, on rim circles 1248 (counts [78]), edges with a changed count vs base 0, goals moved 0, max rel goal change 0.00e+00, mean over moved 0.00e+00, on rims max 0.00e+00
+  a     goal-edge intervals 4610, on rim circles 1248 (counts [78]), edges with a changed count vs base 0, goals moved 16, max rel goal change 3.12e-04, mean over moved 3.12e-04, on rims max 3.12e-04
+        largest absolute goal changes (intervals): Edge#80:2.44e-02, Edge#59:2.44e-02, Edge#58:2.44e-02
+  b     goal-edge intervals 4610, on rim circles 1248 (counts [78]), edges with a changed count vs base 0, goals moved 32, max rel goal change 3.12e-04, mean over moved 1.56e-04, on rims max 3.12e-04
+        largest absolute goal changes (intervals): Edge#80:2.44e-02, Edge#20:2.44e-02, Edge#163:2.44e-02
+
+### n5 hex
+                                base                         a                         b
+cells                         142050                    142050                    142050
+hashes     21527858318e713d 1fbbe897 21527858318e713d 1fbbe897 21527858318e713d 1fbbe897
+mesh_volume         793.8000000000001         793.8000000000001         793.8000000000001
+valid              true violations 0         true violations 0         true violations 0
+vol worst                  4.524e-03                 4.524e-03                 4.524e-03   (max |mesh-CAD|/CAD over volumes)
+vol sum               793.8000000000            793.8000000000            793.8000000000   CAD 793.8000000000
+non_orthogonality  min 0.0 max 64.844774 f0  min 0.0 max 64.844774 f0  min 0.0 max 64.844774 f0
+skewness    min 0.0 max 1.6072022 f0  min 0.0 max 1.6072022 f0  min 0.0 max 1.6072022 f0
+interpolation_weight  min 0.1257289 max 0.5 f0  min 0.1257289 max 0.5 f0  min 0.1257289 max 0.5 f0
+face_flatness  min 0.9999999 max 1.0 f0  min 0.9999999 max 1.0 f0  min 0.9999999 max 1.0 f0
+face_concavity        min 0.0 max 0.0 f0        min 0.0 max 0.0 f0        min 0.0 max 0.0 f0
+cell_determinantmin 0.0092023 max 0.1594753 f0min 0.0092023 max 0.1594753 f0min 0.0092023 max 0.1594753 f0
+goal edges 268, rim circles r=0.418: 48
+  base  goal-edge intervals 8326, on rim circles 2232 (counts [46, 48, 50]), edges with a changed count vs base 0, goals moved 0, max rel goal change 0.00e+00, mean over moved 0.00e+00, on rims max 0.00e+00
+  a     goal-edge intervals 8326, on rim circles 2232 (counts [46, 48, 50]), edges with a changed count vs base 0, goals moved 48, max rel goal change 3.12e-04, mean over moved 3.12e-04, on rims max 3.12e-04
+        largest absolute goal changes (intervals): Edge#353:2.44e-02, Edge#352:2.44e-02, Edge#415:2.44e-02
+  b     goal-edge intervals 8326, on rim circles 2232 (counts [46, 48, 50]), edges with a changed count vs base 0, goals moved 92, max rel goal change 3.12e-04, mean over moved 1.63e-04, on rims max 3.12e-04
+        largest absolute goal changes (intervals): Edge#353:2.44e-02, Edge#352:2.44e-02, Edge#248:2.44e-02
+
+### n5 wedge
+                                base                         a                         b
+cells                         307620                    307620                    307620
+hashes     efd08d01997dde37 1ab17397 efd08d01997dde37 1ab17397 efd08d01997dde37 1ab17397
+mesh_volume         793.8000000000001         793.8000000000001         793.8000000000001
+valid              true violations 0         true violations 0         true violations 0
+vol worst                  1.925e-03                 1.925e-03                 1.925e-03   (max |mesh-CAD|/CAD over volumes)
+vol sum               793.8000000000            793.8000000000            793.8000000000   CAD 793.8000000000
+non_orthogonality  min 0.0 max 61.870737 f0  min 0.0 max 61.870737 f0  min 0.0 max 61.870737 f0
+skewness    min 0.0 max 0.5357074 f0  min 0.0 max 0.5357074 f0  min 0.0 max 0.5357074 f0
+interpolation_weight  min 0.1481332 max 0.5 f0  min 0.1481332 max 0.5 f0  min 0.1481332 max 0.5 f0
+face_flatness  min 0.9999999 max 1.0 f0  min 0.9999999 max 1.0 f0  min 0.9999999 max 1.0 f0
+face_concavity        min 0.0 max 0.0 f0        min 0.0 max 0.0 f0        min 0.0 max 0.0 f0
+cell_determinantmin 0.0045402 max 0.2012776 f0min 0.0045402 max 0.2012776 f0min 0.0045402 max 0.2012776 f0
+goal edges 268, rim circles r=0.418: 48
+  base  goal-edge intervals 12770, on rim circles 3744 (counts [78]), edges with a changed count vs base 0, goals moved 0, max rel goal change 0.00e+00, mean over moved 0.00e+00, on rims max 0.00e+00
+  a     goal-edge intervals 12770, on rim circles 3744 (counts [78]), edges with a changed count vs base 0, goals moved 48, max rel goal change 3.12e-04, mean over moved 3.12e-04, on rims max 3.12e-04
+        largest absolute goal changes (intervals): Edge#353:2.44e-02, Edge#352:2.44e-02, Edge#415:2.44e-02
+  b     goal-edge intervals 12770, on rim circles 3744 (counts [78]), edges with a changed count vs base 0, goals moved 92, max rel goal change 3.12e-04, mean over moved 1.63e-04, on rims max 3.12e-04
+        largest absolute goal changes (intervals): Edge#353:2.44e-02, Edge#352:2.44e-02, Edge#248:2.44e-02
+
+### n9 hexspeed1
+                                base                         a                         b
+cells                         447490                    447490                    447490
+hashes     1e966efd1b2fff12 c078c10a 1e966efd1b2fff12 c078c10a 1e966efd1b2fff12 c078c10a
+mesh_volume                  2571.912                  2571.912                  2571.912
+valid              true violations 0         true violations 0         true violations 0
+vol worst                  4.524e-03                 4.524e-03                 4.524e-03   (max |mesh-CAD|/CAD over volumes)
+vol sum              2571.9120000000           2571.9120000000           2571.9120000000   CAD 2571.9120000000
+non_orthogonality  min 0.0 max 66.731593 f0  min 0.0 max 66.731593 f0  min 0.0 max 66.731593 f0
+skewness    min 0.0 max 1.6072022 f0  min 0.0 max 1.6072022 f0  min 0.0 max 1.6072022 f0
+interpolation_weight  min 0.1257289 max 0.5 f0  min 0.1257289 max 0.5 f0  min 0.1257289 max 0.5 f0
+face_flatness  min 0.9999999 max 1.0 f0  min 0.9999999 max 1.0 f0  min 0.9999999 max 1.0 f0
+face_concavity        min 0.0 max 0.0 f0        min 0.0 max 0.0 f0        min 0.0 max 0.0 f0
+cell_determinantmin 0.0092023 max 0.1594753 f0min 0.0092023 max 0.1594753 f0min 0.0092023 max 0.1594753 f0
+goal edges 0, rim circles r=0.418: 0
+  base  goal-edge intervals 0, on rim circles 0 (counts []), edges with a changed count vs base 0, goals moved 0, max rel goal change 0.00e+00, mean over moved 0.00e+00, on rims max 0.00e+00
+  a     goal-edge intervals 0, on rim circles 0 (counts []), edges with a changed count vs base 0, goals moved 0, max rel goal change 0.00e+00, mean over moved 0.00e+00, on rims max 0.00e+00
+        largest absolute goal changes (intervals): 
+  b     goal-edge intervals 0, on rim circles 0 (counts []), edges with a changed count vs base 0, goals moved 0, max rel goal change 0.00e+00, mean over moved 0.00e+00, on rims max 0.00e+00
+        largest absolute goal changes (intervals): 

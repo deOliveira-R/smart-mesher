@@ -1,0 +1,80 @@
+{
+ "id": "20261214-230747-w64-profile-quiet",
+ "machine": {
+  "cpu_model": "AMD EPYC 7B12",
+  "cores": 8,
+  "physical_cores": 4,
+  "threads_per_core": 2,
+  "memory_mb": 52214,
+  "os": "Ubuntu 24.04.5 LTS",
+  "kernel": "6.6.159+",
+  "arch": "x86_64",
+  "python": "3.13.18"
+ },
+ "load_start": [
+  0.33544921875,
+  0.35009765625,
+  0.1591796875
+ ],
+ "stages": {
+  "clone": {
+   "exit_code": 0,
+   "seconds": 3.1,
+   "cpu_seconds": 0.5
+  },
+  "patch": {
+   "exit_code": 0,
+   "seconds": 0.0,
+   "cpu_seconds": 0.0
+  },
+  "command": {
+   "exit_code": 0,
+   "seconds": 1080.5,
+   "cpu_seconds": 3396.0,
+   "cores_used": 3.14
+  },
+  "cache_fetch": {
+   "seconds": 29.1,
+   "bytes": 4548560514
+  },
+  "cache_restore": {
+   "exit_code": 0,
+   "seconds": 62.5,
+   "bytes": 4548560514
+  }
+ },
+ "records": {},
+ "caches": {
+  "smart-mesh": {
+   "restore": {
+    "fetch_seconds": 29.1,
+    "exit_code": 0,
+    "seconds": 62.5,
+    "bytes": 4548560514
+   }
+  }
+ },
+ "data": {},
+ "environment_removed": [
+  "JPY_PARENT_PID",
+  "MPLBACKEND",
+  "PYDEVD_USE_FRAME_EVAL",
+  "PYTHONPATH",
+  "PYTHONWARNINGS"
+ ],
+ "patch_sha256": "fd934ff335f7e866bd8aaa1ab2204d574f0b6c4b44f9b5f35abd8a8ae5075e23",
+ "rev": "0af639dd0da36af725433e840a281d8cfe1929b5",
+ "peak": {
+  "memory_used_mb": 24827,
+  "load": 8.22
+ },
+ "exit_code": 0,
+ "timed_out": false,
+ "failed_stage": null,
+ "seconds": 1175.3,
+ "load_end": [
+  1.236328125,
+  2.6005859375,
+  2.33837890625
+ ]
+}

@@ -210,3 +210,24 @@ PR #34 (part B) merged at main `3d1357eb`, PR #35 (part C) at main `b85ec0e3`.
    mini, 1,270 fails on the 17x17, not located there) is a separate quality item, W6-BL-28.
 4. **"We should work on speeding up the system"** (user): the speed items of F7 and F8 run in
    the same wave as item 2, not after it.
+
+## F10 (user, 2026-12-14): rulings on the speed survey items that change results
+
+The survey is `speed-survey.md` (items S1 to S27). Bit-identical items run without a ruling
+(wave W6-3). For the others the user agreed with the orchestrator's recommendations:
+
+1. **S1 (sawtooth in the thin-face polygon; 1.85x on the 9x9 hex run by prototype; the size field
+   changes by up to 9.5e-4 relative in a thin band):** a census of what moves first, then the
+   user decides between the snap, an exact curve distance in the band, or breakpoints.
+2. **S17 (cube root in the tet quality measure; 1.3x on tet meshing; tet pins may move):**
+   accepted provided a census shows the changes are in the last digits only; the census result
+   goes to the user before it merges (F4 item 3 applies to any intake flip).
+3. **S8 (a smaller node budget in the interval solver; pins move):** wait for the W6-2 solver
+   work, which may make it moot.
+4. **S7 (blame every failing job of a wave at once; the plan sequence can change):** wait;
+   probably no gain on the wedge route.
+5. **S24 (metadata commands skip the replay):** no. They would stop detecting a diverged
+   project, and the warm per-project server (S21) gives most of the gain.
+6. **S26 (incremental model digest; the digest format changes):** later, as its own item.
+7. **First task of the wave after W6-2:** a span profile of the real 17x17 on the wedge route
+   (the exit test), which has never been profiled.
