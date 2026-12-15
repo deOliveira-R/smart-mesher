@@ -22,9 +22,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde_json::Value as Json;
-use sm_lang::host::{Host, HostError, SessionCommand, TimelineCommand, TimelineHead};
-use sm_lang::{Interpreter, Options, Style};
-use sm_op_api::{Engine, Hash256, Head, Meta, OpRecord, QuietControl, Registry, Rev, Session, State, Timeline, TimelineError};
+use sm_lang::{Interpreter, Options, ReplayHost, Style};
+use sm_op_api::{Engine, Hash256, Head, OpRecord, Registry, Timeline, TimelineError};
 
 use crate::error::{EngineError, Result};
 use crate::journal::JournalEntry;
@@ -704,79 +703,6 @@ pub(crate) fn export_journal(cx: &Source<'_>, o: &ScriptOptions, steps: &[Journa
 
 // ------------------------------------------------------------------ verification
 
-/// A fresh [`Session`] as a [`Host`]: where a journal is replayed to check it.
-struct ReplayHost {
-    session: Session,
-    /// Author and time every replayed node gets, as `smesh run` gives them (the message is the
-    /// op name).
-    author: String,
-    time: String,
-    /// The state hash after each op the replay applied.
-    states: Vec<Hash256>,
-}
-
-fn tl_err(e: &TimelineError) -> HostError {
-    HostError::new(e.code(), e.to_string()).with_refusal(e.refusal().map(|r| r.code.as_ref()))
-}
-
-impl Host for ReplayHost {
-    fn registry(&self) -> &Registry {
-        self.session.engine().registry()
-    }
-
-    fn state(&self) -> &State {
-        self.session.state()
-    }
-
-    fn apply(&mut self, rec: &OpRecord) -> std::result::Result<sm_op_api::Delta, HostError> {
-        let q = QuietControl::new();
-        let meta = Meta::new(self.author.clone(), self.time.clone(), rec.name.clone());
-        let r = self.session.apply_record(rec.clone(), meta, &q.control()).map(|(_, d)| d).map_err(|e| tl_err(&e));
-        if r.is_ok() {
-            self.states.push(self.session.state().hash());
-        }
-        r
-    }
-
-    fn query(&mut self, name: &str, params: &Json) -> std::result::Result<Json, HostError> {
-        let q = QuietControl::new();
-        self.session
-            .engine()
-            .run_query(self.session.state(), name, params, &q.control())
-            .map_err(|e| HostError::new(e.code(), e.to_string()))
-    }
-
-    fn timeline(&mut self, cmd: &TimelineCommand) -> std::result::Result<(), HostError> {
-        let q = QuietControl::new();
-        let r = match cmd {
-            TimelineCommand::Branch { name, at: None } => self.session.branch(name),
-            TimelineCommand::Branch { name, at: Some(h) } => {
-                self.session.create_branch_at(name, *h).and_then(|()| self.session.checkout(Rev::Ref(name.clone()), &q.control()))
-            }
-            TimelineCommand::Checkout(rev) => self.session.checkout(rev.clone(), &q.control()),
-            TimelineCommand::Undo => self.session.undo(),
-            TimelineCommand::Redo => self.session.redo(),
-            other => return Err(HostError::new("timeline-unsupported", format!("`timeline.{}` is not supported here", other.verb()))),
-        };
-        r.map_err(|e| tl_err(&e))
-    }
-
-    fn timeline_head(&mut self) -> std::result::Result<TimelineHead, HostError> {
-        let branch = match self.session.head() {
-            Head::Ref(r) => Some(r.clone()),
-            Head::Detached(_) => None,
-        };
-        Ok(TimelineHead::new(branch, self.session.position().map(|h| h.to_hex())))
-    }
-
-    fn session(&mut self, cmd: &SessionCommand) -> std::result::Result<Json, HostError> {
-        match cmd {
-            SessionCommand::Hash => Ok(Json::String(self.session.state().hash().to_hex())),
-            _ => Err(HostError::new("session-unsupported", format!("`session.{}` is not supported by the replay host", cmd.verb()))),
-        }
-    }
-}
-
 /// Replay a journal body in a scratch session the way `smesh run` would (one author and time for
 /// every node) and compare what a replay promises: the state after every op, every ref's tip
 /// state, the node count, and, for a log of this checkout, HEAD and the position's state. Node
@@ -784,7 +710,7 @@ impl Host for ReplayHost {
 fn verify_journal(cx: &Source<'_>, body: &str, applied: &[Hash256], strict: bool) -> Result<bool> {
     let first = applied.first().and_then(|h| cx.tl.get(*h)).map(|n| (n.body.meta.author.clone(), n.body.meta.time.clone()));
     let (author, time) = first.unwrap_or_default();
-    let mut host = ReplayHost { session: Session::new(cx.engine.clone()), author, time, states: Vec::new() };
+    let mut host = ReplayHost::new(cx.engine.clone()).with_meta(author, time).tracking_states();
     let report = {
         let mut it = Interpreter::new(&mut host, Options::default());
         it.run_source("journal.smesh", body)
@@ -792,19 +718,19 @@ fn verify_journal(cx: &Source<'_>, body: &str, applied: &[Hash256], strict: bool
     if let Some(d) = report.diagnostics.iter().find(|d| d.is_error()) {
         return Err(script_err(format!("replaying the journal failed: [{}] {}", d.code, d.message)));
     }
-    let replay = host.session.timeline();
+    let replay = host.replayed().timeline();
     let state_of = |t: &Timeline, h: Hash256| t.get(h).map(|n| n.check.state);
-    let ops_equal = host.states.len() == applied.len() && host.states.iter().zip(applied).all(|(s, h)| state_of(cx.tl, *h) == Some(*s));
+    let ops_equal = host.states().len() == applied.len() && host.states().iter().zip(applied).all(|(s, h)| state_of(cx.tl, *h) == Some(*s));
     let refs_equal = replay.refs().len() == cx.tl.refs().len()
         && cx.tl.refs().iter().all(|(name, tip)| {
             let want = state_of(cx.tl, *tip);
             want.is_some() && want == replay.refs().get(name).and_then(|h| state_of(replay, *h))
         });
     let here_equal = !strict
-        || (match (host.session.head(), cx.head) {
+        || (match (host.replayed().head(), cx.head) {
             (Head::Ref(a), Head::Ref(b)) => a == b,
             (Head::Detached(a), Head::Detached(b)) => a.is_some() == b.is_some(),
             _ => false,
-        } && cx.position.and_then(|p| state_of(cx.tl, p)) == host.session.position().and_then(|p| state_of(replay, p)));
+        } && cx.position.and_then(|p| state_of(cx.tl, p)) == host.replayed().position().and_then(|p| state_of(replay, p)));
     Ok(ops_equal && refs_equal && here_equal)
 }
