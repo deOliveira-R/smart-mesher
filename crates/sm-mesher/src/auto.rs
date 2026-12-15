@@ -100,6 +100,9 @@ pub struct AutoInput<'a> {
 
 /// The finished scratch mesh of a strategy's plan, offered to `crate::reuse`.
 pub(crate) struct Scratch {
+    /// Whether the plan equals what a fresh `Driver::plan` of the stored assignments gives (so a
+    /// `mesh.plan` query may be served from it): no rejection named a target that is not assigned.
+    pub plan_servable: bool,
     pub meshed: sm_scheme_api::Meshed<sm_mesh::Mesh>,
     pub alloc: SerialAlloc,
 }
@@ -498,8 +501,8 @@ impl DefaultStrategy {
         // rows for them differ (sm-server `b4_tetrahedron_falls_to_tetmesh_with_a_warning`).
         if self.fixed_budget.is_none() && out.iter().all(|a| a.scheme != "tetmesh") {
             let mut meshed = meshed;
-            as_run_plan(&mut meshed.plan, &out);
-            input.keep_scratch(Scratch { meshed, alloc: alloc_after });
+            let plan_servable = as_run_plan(&mut meshed.plan, &out);
+            input.keep_scratch(Scratch { plan_servable, meshed, alloc: alloc_after });
         }
         Ok(out)
     }
@@ -510,7 +513,11 @@ impl DefaultStrategy {
 /// led the strategy to them are not in that plan (a hard choice evaluates nothing else), and its
 /// replans are the strategy's, not the run's. The mesh does not depend on any of this; it is
 /// what `mesh.plan` and `mesh.info` show of the stored mesh, so reuse leaves them as they were.
-fn as_run_plan(plan: &mut Plan, assigned: &[SchemeAssignment]) {
+///
+/// Returns false when a rejection named a target that is not assigned (a fallback on an imposed,
+/// claimed or registry row, or a curve): a fresh plan of the assignments would show the first choice
+/// there, so this plan is not what a `mesh.plan` query makes and must not answer one.
+fn as_run_plan(plan: &mut Plan, assigned: &[SchemeAssignment]) -> bool {
     let ids: std::collections::BTreeSet<EntityId> = assigned.iter().map(|a| a.target).collect();
     let is_assigned = |t: &Target| t.entity().is_some_and(|e| ids.contains(&e));
     for row in &mut plan.problem.targets {
@@ -518,8 +525,10 @@ fn as_run_plan(plan: &mut Plan, assigned: &[SchemeAssignment]) {
             row.selection = Selection::Intent { rank: 0 };
         }
     }
+    let servable = plan.rejections.attempts().all(|a| is_assigned(&a.target));
     plan.attempts.retain(|a| !is_assigned(&a.target));
     plan.rejections = Rejections::default();
+    servable
 }
 
 /// The strategies a [`MesherConfig`] offers, by name.
@@ -744,7 +753,7 @@ impl TypedOp for MeshAuto {
             && kept.is_empty()
         {
             // The assignments are in; the scratch mesh is the one `mesh.run` would make now.
-            crate::reuse::offer(&cfg, ctx.state(), &o.targets, o.faces, &o.alloc, o.budget, o.scratch.meshed, o.scratch.alloc)?;
+            crate::reuse::offer(&cfg, ctx.state(), &o.targets, o.faces, &o.alloc, o.budget, o.scratch)?;
         }
         if !replay {
             let stored = MeshAuto { strategy: Some(strategy_name.to_owned()), targets: None, assignments: Some(assignments) };

@@ -83,7 +83,6 @@ pub(crate) fn peek_plan(
 
 /// `mesh.auto`: leave the finished scratch mesh for the `mesh.run` that follows. `state` is the
 /// state after the assignments are written. Meshes above [`REUSE_MAX_CELLS`] cells are dropped.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn offer(
     cfg: &MesherConfig,
     state: &State,
@@ -91,9 +90,9 @@ pub(crate) fn offer(
     faces: bool,
     alloc_before: &SerialAlloc,
     budget: u64,
-    meshed: sm_scheme_api::Meshed<sm_mesh::Mesh>,
-    alloc_after: SerialAlloc,
+    scratch: crate::auto::Scratch,
 ) -> Result<(), OpError> {
+    let crate::auto::Scratch { plan_servable, meshed, alloc: alloc_after } = scratch;
     let Some(slot) = cfg.reuse_slot() else {
         return Ok(());
     };
@@ -105,7 +104,7 @@ pub(crate) fn offer(
         return Ok(());
     }
     let key = key(state, targets, faces, alloc_before, budget)?;
-    let plan_key = plan_key(state, targets, faces, budget)?;
+    let plan_key = if plan_servable { Some(plan_key(state, targets, faces, budget)?) } else { None };
     slot.put(Reusable { key, plan_key, meshed, alloc: alloc_after });
     Ok(())
 }

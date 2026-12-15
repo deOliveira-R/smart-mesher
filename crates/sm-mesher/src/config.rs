@@ -64,7 +64,7 @@ pub const REUSE_MAX_CELLS: usize = 8_000_000;
 pub(crate) struct Reusable {
     pub key: sm_op_api::Hash256,
     /// The key of the `mesh.plan` query this scratch plan answers ([`crate::reuse::plan_key`]).
-    pub plan_key: sm_op_api::Hash256,
+    pub plan_key: Option<sm_op_api::Hash256>,
     pub meshed: sm_scheme_api::Meshed<sm_mesh::Mesh>,
     pub alloc: sm_mesh_api::SerialAlloc,
 }
@@ -81,7 +81,7 @@ impl ReuseSlot {
     /// A copy of the kept plan if it was made for the query with `plan_key`; the slot is left as it is.
     pub(crate) fn peek_plan(&self, plan_key: sm_op_api::Hash256) -> Option<sm_scheme_api::Plan> {
         let g = self.kept.lock().unwrap_or_else(|p| p.into_inner());
-        let r = g.as_ref().filter(|r| r.plan_key == plan_key)?;
+        let r = g.as_ref().filter(|r| r.plan_key == Some(plan_key))?;
         self.plan_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Some(r.meshed.plan.clone())
     }
