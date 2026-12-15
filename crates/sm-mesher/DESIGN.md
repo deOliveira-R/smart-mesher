@@ -383,9 +383,15 @@ budget; no mesh ids, the query mints none). The query reads the plan without emp
 mesh, and answers from it with the same `explain_plan` and estimate; the answer is byte-equal to a fresh plan (tests
 `the_plan_query_after_auto_...`, the fallback case, face runs, and five invalidations: size, intervals, a face size, a model
 change, a `mesh.run` between). A `polyhedron` query (lowered intent) never uses it. `MesherConfig::plan_query_hits` counts hits.
-Limits: a custom strategy that does not use `DefaultStrategy` keeps nothing, nor does a plan with a tetmesh volume (its faces are claimed `tridelaunay` in the run, differently in the scratch plan); a plan row that
-the run's planner would score differently from the strategy's (a tie broken by list order on an
-imposed face) is the one case the equality tests cannot rule out in general.
+Limits: a custom strategy that does not use `DefaultStrategy` keeps nothing, nor does a plan with a tetmesh volume (its faces are claimed `tridelaunay` in the run, differently in the scratch plan).
+**Candidate order (found on the real mini 3x3).** A face imposed by a volume is resolved from the auto policy: the
+rejected alternatives it lists, and the winner among equal scores, follow the policy's order, and the scratch plan used the
+strategy's lists where the run's plan uses the registry's. On the mini the lists differ and the two answers differ in the order of
+equal rejections (and in `plan_hash`). `auto::same_candidates` therefore serves the query from the kept plan only when the log
+of every such target is in the order the run's planner would give (within its failure group and its outscored group, a winner
+before the schemes it tied); otherwise the query plans again. Measured on the mini and the pin deck: the answer text and the
+state hash are equal with and without the kept plan for `default` and `prism` (`tests/it/plan_p1_deck.rs`); on the mini the
+kept plan is declined, so the gain is zero there (the stub bricks and decks whose lists agree are served).
 
 ### Size field built once
 
