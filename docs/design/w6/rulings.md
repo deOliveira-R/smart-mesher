@@ -231,3 +231,28 @@ The survey is `speed-survey.md` (items S1 to S27). Bit-identical items run witho
 6. **S26 (incremental model digest; the digest format changes):** later, as its own item.
 7. **First task of the wave after W6-2:** a span profile of the real 17x17 on the wedge route
    (the exit test), which has never been profiled.
+
+## F11 (user, 2026-12-14): S1, S17, instancing, lattice imprint, wall counts, cell budget
+
+The user accepted the orchestrator's recommendations on the questions left by the S1 and S17
+censuses (`s1-census.md`, `s17-census.md`), the instancing study (`instancing.md` section 6) and
+the W6-2 final review.
+
+1. **S1: the exact curve distance** (candidate b of `s1-census.md`), not the snap and not
+   breakpoints. Before it merges: the platform `hypot` calls replaced by the portable one, a unit
+   test against the analytic distance (circles, and the second-order fit on an ellipse and a
+   spline with its stated error), and the macOS census.
+2. **S17: accepted** although the condition of F10 item 2 was not met: one intake row
+   (`fx-ref_mini3x3_h2`) and one of 53 tet cases become a different mesh of equivalent quality
+   (worst values and fail counts identical), no verdict flips and no census row moves. The intake
+   digest is blessed with that cause.
+3. **Instancing on the wedge route: A'**, measured first. The triangle mesher is made
+   translation-invariant (the same face gives the same mesh wherever it sits); the wedge and
+   triangle pins this moves are accepted as moving once, with the pin table and any intake flip
+   going to the user before the merge (F4 item 3). Then the class count is measured before the
+   volume copy is built. Variant B (the copy defines the member) is not taken.
+4. **W6-BL-26: the shared subdivision of prototype walls first**, the pairwise imprint as the
+   fallback.
+5. **Equal wall counts per shape (U1): deferred.**
+6. **The cell budget is a guard on the estimate, and the estimate must not fall below the actual
+   cell count.** The hex and tet estimates are fixed to err high, with a stated upper factor.
