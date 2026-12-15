@@ -230,6 +230,30 @@ fn a_clone_that_stands_elsewhere_than_the_process_ended_still_exports() {
 }
 
 #[test]
+fn a_clone_deleting_the_branch_the_original_stood_on_still_exports_complete() {
+    let dir = TempDir::new("clone3");
+    let p = dir.project("p");
+    let (b, _) = builder();
+    let mut ws = b.create(&p, process_cfg("proc")).unwrap();
+    ws.apply(&AddAll { delta: 1 }, &opts()).unwrap();
+    ws.fork("feature", None).unwrap();
+    ws.apply(&AddAll { delta: 2 }, &opts()).unwrap();
+    ws.close().unwrap();
+    let q = dir.project("clone");
+    fs::create_dir_all(&q).unwrap();
+    fs::copy(p.join("project.toml"), q.join("project.toml")).unwrap();
+    copy_dir(&p.join("timeline"), &q.join("timeline"));
+    let (b, _) = builder();
+    let mut ws = b.open(&q).unwrap();
+    ws.delete_branch("feature").unwrap();
+    let j = ws.export_script(&ScriptOptions { view: ScriptView::Journal, verify: true, ..ScriptOptions::default() }).unwrap();
+    assert_eq!(j.source, Some(ProcessSource::Durable));
+    assert!(j.complete, "{}", j.text);
+    assert_eq!(j.verified, Some(true), "{}", j.text);
+    assert!(j.text.contains("timeline.delete_branch(\"feature\")"), "{}", j.text);
+}
+
+#[test]
 fn switching_the_setting_is_recorded_and_backfills_from_the_cache_log() {
     let dir = TempDir::new("switch");
     let p = dir.project("p");

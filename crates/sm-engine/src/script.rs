@@ -575,7 +575,11 @@ impl<'a> Walk<'a> {
                     return Err(self.bad(*i, e, "the branch is not where the delete says it was"));
                 }
                 if self.head == Head::Ref(name.clone()) {
-                    return Err(self.bad(*i, e, "a delete of the branch HEAD is attached to"));
+                    if self.strict {
+                        return Err(self.bad(*i, e, "a delete of the branch HEAD is attached to"));
+                    }
+                    // A durable log written by several checkouts: the one that deleted it stood elsewhere.
+                    self.sync_to(*i, e, Head::Detached(e.from), e.from)?;
                 }
                 self.line(&format!("timeline.delete_branch({})", lit(&name)));
                 self.refs.remove(&name);
