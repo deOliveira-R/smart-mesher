@@ -156,10 +156,7 @@ pub trait Endpoint {
     fn call_as(&mut self, req: Request, writer: Option<&WriterContext>) -> (Result<Value, RpcError>, Option<WriterReply>) {
         match writer {
             None => (self.call(req), None),
-            Some(_) => (
-                Err(RpcError::application(crate::kinds::WRITER_UNSUPPORTED, "this endpoint cannot act for a named writer")),
-                None,
-            ),
+            Some(_) => (Err(RpcError::application(crate::kinds::WRITER_UNSUPPORTED, "this endpoint cannot act for a named writer")), None),
         }
     }
 

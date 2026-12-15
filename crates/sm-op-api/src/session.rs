@@ -691,7 +691,13 @@ impl Session {
         }
         let was = self.timeline.delete_ref(name)?;
         let writer = self.writer.clone();
-        self.reflog.push(ReflogEntry { ref_name: Some(name.to_owned()), from: Some(was), to: None, action: "delete-branch".to_owned(), writer });
+        self.reflog.push(ReflogEntry {
+            ref_name: Some(name.to_owned()),
+            from: Some(was),
+            to: None,
+            action: "delete-branch".to_owned(),
+            writer,
+        });
         Ok(())
     }
 
@@ -745,8 +751,13 @@ impl Session {
             self.at = Some(to);
         }
         self.redo.clear();
-        let entry =
-            ReflogEntry { ref_name: Some(name.to_owned()), from: prev_tip, to: Some(to), action: "reset".to_owned(), writer: self.writer.clone() };
+        let entry = ReflogEntry {
+            ref_name: Some(name.to_owned()),
+            from: prev_tip,
+            to: Some(to),
+            action: "reset".to_owned(),
+            writer: self.writer.clone(),
+        };
         self.reflog.push(entry);
         self.sync_parked();
         Ok(())

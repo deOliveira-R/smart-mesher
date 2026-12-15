@@ -572,13 +572,11 @@ impl Workspace {
             let above = self.steps_between(Some(t), tip).into_iter().map(|h| self.step(h, &owners)).collect();
             return Err(WriterError::UndoBuiltOn { step, above }.into());
         }
-        let by = self
-            .session
-            .reflog()
-            .iter()
-            .rev()
-            .find(|e| e.action == "undo" && e.from == Some(t))
-            .map(|e| MovedStep { node: t, op: step.op.clone(), writer: e.writer.clone() });
+        let by = self.session.reflog().iter().rev().find(|e| e.action == "undo" && e.from == Some(t)).map(|e| MovedStep {
+            node: t,
+            op: step.op.clone(),
+            writer: e.writer.clone(),
+        });
         Err(WriterError::TakenBack { step, by }.into())
     }
 

@@ -855,8 +855,8 @@ impl Workspace {
         if let Some(p) = self.project.as_mut() {
             p.dirty.insert(node);
         }
-        self.autosave(Some(node))?;
         self.touch_default_writer();
+        self.autosave(Some(node))?;
         if let Some(n) = self.s.snapshot_every
             && self.project.is_some()
             && self.w.hold == 0

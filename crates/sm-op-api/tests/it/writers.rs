@@ -432,10 +432,7 @@ fn mark_and_rollback_restore_everything_and_keep_older_nodes() {
     assert_eq!(again, n2, "same body, same node");
     let removed = s.rollback(m).unwrap();
     assert!(removed.contains(&n3) && !removed.contains(&n2));
-    assert_eq!(
-        (s.timeline().len(), s.timeline().refs().clone(), s.reflog().len(), s.state().hash(), s.redo_stack().to_vec()),
-        before
-    );
+    assert_eq!((s.timeline().len(), s.timeline().refs().clone(), s.reflog().len(), s.state().hash(), s.redo_stack().to_vec()), before);
     assert!(s.timeline().get(n3).is_none() && s.timeline().get(n2).is_some());
     assert_eq!(s.head(), &Head::Ref("main".into()));
     // replay from cold still works for what is left
