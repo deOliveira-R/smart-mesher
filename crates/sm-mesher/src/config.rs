@@ -43,6 +43,8 @@ pub struct MesherConfig {
     max_cells: u64,
     max_cells_ceiling: u64,
     reuse: Option<Arc<ReuseSlot>>,
+    instances: sm_scheme_api::InstanceMode,
+    instance_field_tol: f64,
     max_refine_points: usize,
     cascade: RequestCascade,
     strategies: StrategyRegistry,
@@ -114,6 +116,12 @@ impl MesherConfig {
             max_cells: DEFAULT_MAX_CELLS,
             max_cells_ceiling: DEFAULT_MAX_CELLS_CEILING,
             reuse: std::env::var("SM_MESHER_REUSE").map_or(true, |v| v != "0").then(Arc::default),
+            instances: match std::env::var("SM_MESHER_INSTANCES").as_deref() {
+                Ok("detect") => sm_scheme_api::InstanceMode::Detect,
+                Ok("impose_by_shape") => sm_scheme_api::InstanceMode::ImposeByShape,
+                _ => sm_scheme_api::InstanceMode::Off,
+            },
+            instance_field_tol: sm_scheme_api::instances::DEFAULT_FIELD_TOL,
             max_refine_points: crate::mesh_ops::MAX_REFINE_POINTS,
             cascade: RequestCascade::Firmness,
             strategies,
@@ -151,6 +159,35 @@ impl MesherConfig {
     pub fn with_plan_reuse(mut self, on: bool) -> Self {
         self.reuse = on.then(Arc::default);
         self
+    }
+
+    /// Volume copy classes ([`sm_scheme_api::InstanceMode`]; default `Off`, or from the environment
+    /// variable `SM_MESHER_INSTANCES` = `detect` for configs built after it is set). With `Detect`
+    /// the planner finds the volumes that are translations of one another with equal plan rows and
+    /// an equal size field, and the driver meshes each class from its root. The mesh a member gets
+    /// equals a fresh generation (tests of `instances.rs`); `ImposeByShape` is deferred and a plan
+    /// with it is a typed error.
+    #[must_use]
+    pub fn with_instances(mut self, mode: sm_scheme_api::InstanceMode) -> Self {
+        self.instances = mode;
+        self
+    }
+
+    /// Relative tolerance of the size-field equality of a strong volume class (default 1e-12).
+    #[must_use]
+    pub fn with_instance_field_tol(mut self, tol: f64) -> Self {
+        self.instance_field_tol = tol;
+        self
+    }
+
+    /// The volume copy mode in force.
+    pub fn instances(&self) -> sm_scheme_api::InstanceMode {
+        self.instances
+    }
+
+    /// The size-field tolerance of strong volume classes.
+    pub fn instance_field_tol(&self) -> f64 {
+        self.instance_field_tol
     }
 
     /// How many `mesh.run`s took a scratch mesh from `mesh.auto` instead of planning and meshing

@@ -19,6 +19,7 @@ use crate::driver::{Driver, Rejections};
 use crate::error::{Attempt, FailureKind, Infeasible, Phase, Result, SchemeError};
 use crate::firm::{Firm, Firmness};
 use crate::geom;
+use crate::instances::{self, InstanceMode, InstanceStats};
 use crate::intent::{IntervalRequest, MeshIntent, Params, RequestCascade, SchemeChoice, SchemeName};
 use crate::plan::{CopyClass, CopyMode, Plan, TransformPlan};
 use crate::problem::{
@@ -128,6 +129,19 @@ fn violates(n: &Need, name: &SchemeName, caps: Caps) -> bool {
 }
 
 /// Caps a claimed child shows to impositions: what its claimer produces on surfaces.
+/// The placeholder row of a copy member (the class index and caps are set by `fix_copy_rows`).
+fn copy_row(t: Target, root: Target) -> TargetPlan {
+    TargetPlan {
+        target: t,
+        scheme: SchemeName::new(SchemeName::COPY),
+        params: Params::empty(),
+        data: Params::empty(),
+        caps: Caps::INHERIT,
+        selection: Selection::Copy { class: 0 },
+        reason: format!("copy of {root:?}"),
+    }
+}
+
 fn child_caps(claimer: Caps) -> Caps {
     claimer & (Caps::TRI | Caps::QUAD | Caps::STRUCTURED | Caps::BLOCK_STRUCTURED | Caps::POLY)
 }
@@ -209,6 +223,14 @@ impl<'r> Driver<'r> {
     pub fn plan_with(&self, input: &MeshInput<'_>, intent: &MeshIntent, rej: &Rejections) -> Result<Plan> {
         intent.check()?;
         let region = self.region(input, intent)?;
+        Planner::new(self, input, intent, rej, region).run().map(|(plan, _)| plan)
+    }
+
+    /// [`Driver::plan_with`] that also returns what the volume copy detector saw
+    /// ([`InstanceStats`]; `None` with [`InstanceMode::Off`]). The plan is the same.
+    pub fn plan_with_stats(&self, input: &MeshInput<'_>, intent: &MeshIntent, rej: &Rejections) -> Result<(Plan, Option<InstanceStats>)> {
+        intent.check()?;
+        let region = self.region(input, intent)?;
         Planner::new(self, input, intent, rej, region).run()
     }
 }
@@ -288,7 +310,7 @@ impl<'a, 'r> Planner<'a, 'r> {
         }
     }
 
-    fn run(mut self) -> Result<Plan> {
+    fn run(mut self) -> Result<(Plan, Option<InstanceStats>)> {
         self.p.vertices = self.region.vertices.clone();
         self.deck()?;
         self.boundary_layers()?;
@@ -342,6 +364,7 @@ impl<'a, 'r> Planner<'a, 'r> {
             Err(e) => return Err(self.blame(e.into())),
         };
 
+        let stats = self.apply_instances(&intervals, &layouts)?;
         let transforms = self.plan_transforms()?;
         self.p.targets = std::mem::take(&mut self.plans).into_values().collect();
         self.p.invalidate();
@@ -360,19 +383,22 @@ impl<'a, 'r> Planner<'a, 'r> {
             Err(SchemeError::Schedule { jobs, constraints, reason }) => return Err(self.blame_cycle(jobs, constraints, reason)),
             other => other?,
         };
-        Ok(Plan {
-            problem: self.p,
-            intervals,
-            layouts,
-            copies: self.classes,
-            transforms,
-            footprints,
-            waves,
-            rejections: self.rej.clone(),
-            attempts: self.attempts,
-            sizing: self.intent.defaults.sizing.clone(),
-            index: Default::default(),
-        })
+        Ok((
+            Plan {
+                problem: self.p,
+                intervals,
+                layouts,
+                copies: self.classes,
+                transforms,
+                footprints,
+                waves,
+                rejections: self.rej.clone(),
+                attempts: self.attempts,
+                sizing: self.intent.defaults.sizing.clone(),
+                index: Default::default(),
+            },
+            stats,
+        ))
     }
 
     // ------------------------------------------------------------------ blame
@@ -580,6 +606,7 @@ impl<'a, 'r> Planner<'a, 'r> {
                 let inside = |t: Target| match t {
                     Target::Surface(f) => self.region.faces.binary_search(&f).is_ok(),
                     Target::Curve(e) => self.region.edges.binary_search(&e).is_ok(),
+                    Target::Volume(v) => self.region.volumes.binary_search(&v).is_ok(),
                     _ => false,
                 };
                 if !inside(c.source) || !inside(c.target) || c.source == c.target || c.source.dim() != c.target.dim() {
@@ -628,6 +655,154 @@ impl<'a, 'r> Planner<'a, 'r> {
         }
         self.p.invalidate();
         self.rebuild_classes()
+    }
+
+    // ------------------------------------------------------------------ volume copy classes
+
+    /// `InstanceMode::Detect`: find the strong volume classes (see [`crate::instances`]) and make
+    /// each member a copy of its root. A class whose application fails is dropped whole and its
+    /// volumes are meshed as before.
+    fn apply_instances(&mut self, intervals: &[(EntityId, u32)], layouts: &[crate::vertex::FaceLayout]) -> Result<Option<InstanceStats>> {
+        match self.drv.options.instances {
+            InstanceMode::Off => return Ok(None),
+            InstanceMode::ImposeByShape => {
+                return Err(SchemeError::Input(
+                    "instances: `impose_by_shape` (equal counts by shape, ruling F11 item 5) is deferred; use `detect` or `off`".into(),
+                ));
+            }
+            InstanceMode::Detect => {}
+        }
+        let owned = if self.drv.size.is_none() { field_for(self.intent.defaults.sizing.as_ref())? } else { None };
+        let field: Option<&dyn SizeField> = self.drv.size.or(owned.as_deref());
+        let rejected: BTreeSet<EntityId> = self
+            .rej
+            .0
+            .keys()
+            .filter(|(_, s)| s.as_str() == SchemeName::COPY)
+            .filter_map(|(t, _)| match t {
+                Target::Volume(v) => Some(*v),
+                _ => None,
+            })
+            .collect();
+        let det = instances::detect(&instances::Facts {
+            input: self.input,
+            plans: &self.plans,
+            problem: &self.p,
+            intervals,
+            layouts,
+            field,
+            tol: self.tol,
+            field_tol: self.drv.options.instance_field_tol,
+            rejected: &rejected,
+        })?;
+        for (ci, class) in det.classes.iter().enumerate() {
+            let saved =
+                (self.plans.clone(), self.classes.clone(), self.class_ix.clone(), self.closed.clone(), self.checked, self.p.copies_mark());
+            if self.apply_class(ci as u32, class).and_then(|()| self.refresh_copies()).is_err() {
+                (self.plans, self.classes, self.class_ix, self.closed, self.checked, _) =
+                    (saved.0, saved.1, saved.2, saved.3, saved.4, saved.5);
+                self.p.rewind_copies(saved.5);
+                self.p.invalidate();
+            }
+        }
+        self.fix_copy_rows()?;
+        let mut stats = det.stats;
+        stats.copied_classes = self.classes.iter().filter(|c| matches!(c.root, Target::Volume(_))).count();
+        stats.copied_volumes = self.classes.iter().filter(|c| matches!(c.root, Target::Volume(_))).map(|c| c.members.len()).sum();
+        Ok(Some(stats))
+    }
+
+    /// The copy constraints of one class: root volume to each member, and for every free face
+    /// and edge of the member the copy of its image in the root (already a member: left alone;
+    /// a source that is itself a member is replaced by its class root).
+    fn apply_class(&mut self, ci: u32, class: &instances::Detected) -> Result<()> {
+        let topo = self.input.topo;
+        let root = Target::Volume(class.root);
+        for m in &class.members {
+            let vt = Target::Volume(m.volume);
+            self.p.push_copy(
+                Origin::Driver,
+                CopyConstraint::new(root, vt, m.from_root, CopyReason::Instance { class: ci }).with_vertex_map(m.maps.vertices.clone()),
+            );
+            self.plans.insert(vt, copy_row(vt, root));
+            let vm: BTreeMap<EntityId, EntityId> = m.maps.vertices.iter().copied().collect();
+            let mut pairs: Vec<(Target, Target)> = Vec::new();
+            for &(f, g) in &m.maps.faces {
+                pairs.push((Target::Surface(f), Target::Surface(g)));
+            }
+            for pair in pairs {
+                self.instance_pair(ci, pair.0, pair.1, &m.from_root, &vm)?;
+                // The edges of the face pair.
+                let c = CopyConstraint::new(pair.0, pair.1, m.from_root, CopyReason::Instance { class: ci });
+                let sub: Vec<(EntityId, EntityId)> =
+                    copy::target_vertices(topo, pair.0).into_iter().filter_map(|v| vm.get(&v).map(|w| (v, *w))).collect();
+                let c = c.with_vertex_map(sub);
+                for (e, h, _) in copy::edge_map(topo, &c)? {
+                    if e != h {
+                        self.instance_pair(ci, Target::Curve(e), Target::Curve(h), &m.from_root, &vm)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// One face or edge pair of a member: `src` is the root's, `dst` the member's.
+    fn instance_pair(&mut self, ci: u32, src: Target, dst: Target, t: &Transform, vm: &BTreeMap<EntityId, EntityId>) -> Result<()> {
+        let (Some(sp), Some(dp)) = (self.plans.get(&src), self.plans.get(&dst)) else {
+            return Err(SchemeError::Input(format!("{src:?} or {dst:?} is not planned")));
+        };
+        // Written by someone else, or already a member: nothing to add.
+        if matches!(dp.selection, Selection::Claimed { .. } | Selection::Copy { .. }) || matches!(sp.selection, Selection::Claimed { .. }) {
+            return Ok(());
+        }
+        if dp.caps.contains(Caps::MESHES_CHILDREN) || sp.caps.contains(Caps::MESHES_CHILDREN) || src == dst {
+            return Ok(());
+        }
+        let topo = self.input.topo;
+        let sub: Vec<(EntityId, EntityId)> =
+            copy::target_vertices(topo, src).into_iter().filter_map(|v| vm.get(&v).map(|w| (v, *w))).collect();
+        // A source that is a member goes through its root.
+        let (src, tr, sub) = match self.class_ix.get(&src).map(|&(c, m)| (c, m)) {
+            Some((c, Some(mi))) => {
+                let cls = &self.classes[c];
+                let mem = &cls.members[mi];
+                (cls.root, t.compose(&mem.from_root), copy::compose_maps(&mem.vertex_map, &sub))
+            }
+            _ => (src, *t, sub),
+        };
+        let _ = sp;
+        self.plans.insert(dst, copy_row(dst, src));
+        let id =
+            self.p.push_copy(Origin::Driver, CopyConstraint::new(src, dst, tr, CopyReason::Instance { class: ci }).with_vertex_map(sub));
+        // The edges of a face pair are added by the caller; mark the closure done.
+        self.closed.insert(id);
+        Ok(())
+    }
+
+    /// Set the class index and caps of every copy row after the classes were rebuilt.
+    fn fix_copy_rows(&mut self) -> Result<()> {
+        for (ci, class) in self.classes.iter().enumerate() {
+            let root_plan =
+                self.plans.get(&class.root).ok_or_else(|| SchemeError::Input(format!("copy root {:?} was not planned", class.root)))?;
+            if matches!(root_plan.selection, Selection::Copy { .. }) {
+                return Err(SchemeError::Input(format!("copy root {:?} was planned as a copy", class.root)));
+            }
+            let rcaps = if matches!(root_plan.selection, Selection::Claimed { .. }) {
+                root_plan.caps
+            } else {
+                root_plan.caps.without(Caps::INHERIT)
+            };
+            for m in &class.members {
+                if let Some(tp) = self.plans.get_mut(&m.target)
+                    && let Selection::Copy { .. } = tp.selection
+                {
+                    tp.selection = Selection::Copy { class: ci as u32 };
+                    tp.caps = rcaps;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn rebuild_classes(&mut self) -> Result<()> {

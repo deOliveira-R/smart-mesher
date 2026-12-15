@@ -277,6 +277,69 @@ pub struct PlanReport {
     pub intervals: Vec<IntervalWhy>,
     /// Located scheme diagnostics of the mesh (`ran` only).
     pub notes: Vec<PlanNote>,
+    /// The volume copy classes of the plan; present only when the mesher's volume copy mode is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instances: Option<InstanceReport>,
+}
+
+/// One volume copy class: the root is meshed, the members are its translated copies.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct InstanceClassRow {
+    /// The meshed volume (the lowest id of the class).
+    pub root: EntityId,
+    /// The volumes that copy it, ascending.
+    pub members: Vec<EntityId>,
+}
+
+/// What the volume copy did to a plan (`mesh.plan`, only with the mode on).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct InstanceReport {
+    /// The mode (`Detect`).
+    pub mode: String,
+    /// Volumes in the plan.
+    pub volumes: usize,
+    /// Strong classes with at least two volumes, ascending by root.
+    pub classes: Vec<InstanceClassRow>,
+    /// Volumes meshed by copy.
+    pub copied_volumes: usize,
+    /// Volumes meshed by their own scheme (roots and volumes in no class): the volume jobs left.
+    pub generated_volumes: usize,
+    /// Free faces that copy a face of a class root (by the volume copy).
+    pub copied_faces: usize,
+    /// Edges that copy an edge of a class root (by the volume copy).
+    pub copied_edges: usize,
+}
+
+/// The classes of `plan` that copy volumes.
+pub fn instance_report(plan: &Plan, mode: sm_scheme_api::InstanceMode) -> InstanceReport {
+    let volumes = plan.problem.targets.iter().filter(|t| matches!(t.target, Target::Volume(_))).count();
+    let mut classes = Vec::new();
+    let mut copied = 0usize;
+    for c in plan.copies.iter().filter(|c| matches!(c.root, Target::Volume(_))) {
+        let Some(root) = c.root.entity() else { continue };
+        let members: Vec<EntityId> = c.members.iter().filter_map(|m| m.target.entity()).collect();
+        copied += members.len();
+        classes.push(InstanceClassRow { root, members });
+    }
+    let (mut faces, mut edges) = (0usize, 0usize);
+    for r in &plan.problem.copies {
+        if matches!(r.item.reason, sm_scheme_api::CopyReason::Instance { .. }) {
+            match r.item.target {
+                Target::Surface(_) => faces += 1,
+                Target::Curve(_) => edges += 1,
+                _ => {}
+            }
+        }
+    }
+    InstanceReport {
+        mode: format!("{mode:?}"),
+        volumes,
+        classes,
+        copied_volumes: copied,
+        generated_volumes: volumes - copied,
+        copied_faces: faces,
+        copied_edges: edges,
+    }
 }
 
 fn target_str(t: Target) -> String {
@@ -573,6 +636,7 @@ pub fn explain_plan(plan: &Plan, view: &dyn TopologyView, mesh: Option<&dyn Mesh
         entities: targets.iter().map(|tp| entity_row(plan, tp, mesh)).collect(),
         intervals: plan.intervals.iter().map(|&(e, n)| interval_why(plan, e, n)).collect(),
         notes: Vec::new(),
+        instances: None,
     }
 }
 
@@ -601,6 +665,7 @@ fn infeasible(e: &SchemeError, faces: bool, selection: Vec<EntityId>) -> PlanRep
         entities: Vec::new(),
         intervals: Vec::new(),
         notes: Vec::new(),
+        instances: None,
     }
 }
 
@@ -688,7 +753,11 @@ impl TypedQuery for MeshPlanQuery {
                         if cells > budget as f64 {
                             blockers.push(failed_in(SchemeError::OverBudget { cells, max: budget }, cfg).to_string());
                         }
-                        explain_plan(&plan, model.topo(), None)
+                        let mut r = explain_plan(&plan, model.topo(), None);
+                        if cfg.instances() != sm_scheme_api::InstanceMode::Off {
+                            r.instances = Some(instance_report(&plan, cfg.instances()));
+                        }
+                        r
                     }
                     Err(e) => infeasible(&e, faces, targets.clone()),
                 };
