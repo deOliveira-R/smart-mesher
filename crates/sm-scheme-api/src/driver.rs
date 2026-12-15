@@ -609,7 +609,8 @@ impl<'r> Driver<'r> {
     /// Upper-leaning cell count estimate of `plan` for the volumes in `targets`, summed per
     /// volume. The budget refuses on this figure, so it errs high: on the table of
     /// `sm-mesher` `estimate_table` it is at least the cells the mesh has, and at most 2.5 times
-    /// them on structured routes (2.0 on tets) with a uniform size. It has no upper bound when the
+    /// them on the structured in-repo shapes with a uniform size (2.0 on tets); the largest ratio of the
+    /// table is 2.91, the corpus `openmc-pin` on hex at size 0.05. It has no upper bound when the
     /// size field coarsens inward: only the planned boundary spacing is seen.
     ///
     /// - **swept** (the plan gives a face the role [`Role::SweepSource`] for the volume): per
