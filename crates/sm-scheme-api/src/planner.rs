@@ -696,14 +696,48 @@ impl<'a, 'r> Planner<'a, 'r> {
             field_tol: self.drv.options.instance_field_tol,
             rejected: &rejected,
         })?;
+        // All classes, then one refresh (a refresh per class is quadratic in the classes). A class
+        // that fails to apply is undone alone; if the refresh then fails, start over class by class.
+        let saved =
+            (self.plans.clone(), self.classes.clone(), self.class_ix.clone(), self.closed.clone(), self.checked, self.p.copies_mark());
         for (ci, class) in det.classes.iter().enumerate() {
-            let saved =
-                (self.plans.clone(), self.classes.clone(), self.class_ix.clone(), self.closed.clone(), self.checked, self.p.copies_mark());
-            if self.apply_class(ci as u32, class).and_then(|()| self.refresh_copies()).is_err() {
-                (self.plans, self.classes, self.class_ix, self.closed, self.checked, _) =
-                    (saved.0, saved.1, saved.2, saved.3, saved.4, saved.5);
-                self.p.rewind_copies(saved.5);
-                self.p.invalidate();
+            let mark = self.p.copies_mark();
+            let mut undo: Vec<(Target, Option<TargetPlan>)> = Vec::new();
+            if self.apply_class(ci as u32, class, &mut undo).is_err() {
+                for (t, old) in undo.into_iter().rev() {
+                    match old {
+                        Some(o) => {
+                            self.plans.insert(t, o);
+                        }
+                        None => {
+                            self.plans.remove(&t);
+                        }
+                    }
+                }
+                self.p.rewind_copies(mark);
+                self.closed.retain(|id| id.0 < mark.1);
+            }
+        }
+        if self.refresh_copies().is_err() {
+            (self.plans, self.classes, self.class_ix, self.closed, self.checked, _) =
+                (saved.0, saved.1, saved.2, saved.3, saved.4, saved.5);
+            self.p.rewind_copies(saved.5);
+            self.p.invalidate();
+            for (ci, class) in det.classes.iter().enumerate() {
+                let one = (
+                    self.plans.clone(),
+                    self.classes.clone(),
+                    self.class_ix.clone(),
+                    self.closed.clone(),
+                    self.checked,
+                    self.p.copies_mark(),
+                );
+                let mut undo = Vec::new();
+                if self.apply_class(ci as u32, class, &mut undo).and_then(|()| self.refresh_copies()).is_err() {
+                    (self.plans, self.classes, self.class_ix, self.closed, self.checked, _) = (one.0, one.1, one.2, one.3, one.4, one.5);
+                    self.p.rewind_copies(one.5);
+                    self.p.invalidate();
+                }
             }
         }
         self.fix_copy_rows()?;
@@ -716,7 +750,7 @@ impl<'a, 'r> Planner<'a, 'r> {
     /// The copy constraints of one class: root volume to each member, and for every free face
     /// and edge of the member the copy of its image in the root (already a member: left alone;
     /// a source that is itself a member is replaced by its class root).
-    fn apply_class(&mut self, ci: u32, class: &instances::Detected) -> Result<()> {
+    fn apply_class(&mut self, ci: u32, class: &instances::Detected, undo: &mut Vec<(Target, Option<TargetPlan>)>) -> Result<()> {
         let topo = self.input.topo;
         let root = Target::Volume(class.root);
         for m in &class.members {
@@ -725,14 +759,14 @@ impl<'a, 'r> Planner<'a, 'r> {
                 Origin::Driver,
                 CopyConstraint::new(root, vt, m.from_root, CopyReason::Instance { class: ci }).with_vertex_map(m.maps.vertices.clone()),
             );
-            self.plans.insert(vt, copy_row(vt, root));
+            undo.push((vt, self.plans.insert(vt, copy_row(vt, root))));
             let vm: BTreeMap<EntityId, EntityId> = m.maps.vertices.iter().copied().collect();
             let mut pairs: Vec<(Target, Target)> = Vec::new();
             for &(f, g) in &m.maps.faces {
                 pairs.push((Target::Surface(f), Target::Surface(g)));
             }
             for pair in pairs {
-                self.instance_pair(ci, pair.0, pair.1, &m.from_root, &vm)?;
+                self.instance_pair(ci, pair.0, pair.1, &m.from_root, &vm, undo)?;
                 // The edges of the face pair.
                 let c = CopyConstraint::new(pair.0, pair.1, m.from_root, CopyReason::Instance { class: ci });
                 let sub: Vec<(EntityId, EntityId)> =
@@ -740,7 +774,7 @@ impl<'a, 'r> Planner<'a, 'r> {
                 let c = c.with_vertex_map(sub);
                 for (e, h, _) in copy::edge_map(topo, &c)? {
                     if e != h {
-                        self.instance_pair(ci, Target::Curve(e), Target::Curve(h), &m.from_root, &vm)?;
+                        self.instance_pair(ci, Target::Curve(e), Target::Curve(h), &m.from_root, &vm, undo)?;
                     }
                 }
             }
@@ -749,7 +783,15 @@ impl<'a, 'r> Planner<'a, 'r> {
     }
 
     /// One face or edge pair of a member: `src` is the root's, `dst` the member's.
-    fn instance_pair(&mut self, ci: u32, src: Target, dst: Target, t: &Transform, vm: &BTreeMap<EntityId, EntityId>) -> Result<()> {
+    fn instance_pair(
+        &mut self,
+        ci: u32,
+        src: Target,
+        dst: Target,
+        t: &Transform,
+        vm: &BTreeMap<EntityId, EntityId>,
+        undo: &mut Vec<(Target, Option<TargetPlan>)>,
+    ) -> Result<()> {
         let (Some(sp), Some(dp)) = (self.plans.get(&src), self.plans.get(&dst)) else {
             return Err(SchemeError::Input(format!("{src:?} or {dst:?} is not planned")));
         };
@@ -773,7 +815,7 @@ impl<'a, 'r> Planner<'a, 'r> {
             _ => (src, *t, sub),
         };
         let _ = sp;
-        self.plans.insert(dst, copy_row(dst, src));
+        undo.push((dst, self.plans.insert(dst, copy_row(dst, src))));
         let id =
             self.p.push_copy(Origin::Driver, CopyConstraint::new(src, dst, tr, CopyReason::Instance { class: ci }).with_vertex_map(sub));
         // The edges of a face pair are added by the caller; mark the closure done.
