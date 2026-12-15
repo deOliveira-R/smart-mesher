@@ -195,7 +195,9 @@ read from the lock file) and exit 1. It does not fall back to cold: the live ser
 lock, so a cold open could only fail with `Locked`, and breaking the lock would let two writers
 touch one project. A server that died closes its socket: the client reports "the server closed the
 connection" (a request that may have changed the project is never re-run, see the retry rule), and a
-dead server's stale socket and free lock make the next call start a new one.
+dead server's stale socket and free lock make the next call start a new one. Input that the client
+itself waits for (`apply <op> -`, `query <name> -`: stdin) is read before the client connects, so a
+slow producer never counts against the server's read bound.
 
 **Retry rule.** A client falls back to cold only before it has written a request that can change the
 project; once such a request is written a dead connection is an error, never a re-run.

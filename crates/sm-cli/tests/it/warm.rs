@@ -425,3 +425,39 @@ fn a_server_that_stays_busy_gives_a_typed_error_not_a_hang() {
     // The client is gone: the server frees the project and the next call works.
     assert_eq!(a.smesh(&p, true, &["status"]).0, 0);
 }
+
+/// `apply <op> -` with a stdin producer slower than the server's read bound: the input is read
+/// before the connection exists, so the call succeeds and leaves the cold call's state.
+#[test]
+fn slow_stdin_params_do_not_hit_the_server_read_bound() {
+    use std::io::Write;
+    let mut a = Area::new(Some("1"));
+    let p = a.project("slowin");
+    let cold = a.project("slowincold");
+    let params = r#"{"x":3.0,"y":1.0,"z":1.0}"#;
+    let c = a.smesh(&cold, false, &["apply", "model.create_brick", params]);
+    assert_eq!(c.0, 0, "{}", c.2);
+    let want = a.smesh(&cold, false, &["hash"]).1;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_smesh"))
+        .args(["--fixed-time", "2026-01-01T00:00:00Z", "--author", "t", "--warm", "-p"])
+        .arg(&p)
+        .args(["apply", "model.create_brick", "-"])
+        .current_dir(&a.root)
+        .env("TMPDIR", &a.sock)
+        .env("SMESH_WARM_IDLE_SECS", "120")
+        .env("SMESH_WARM_READ_SECS", "2")
+        .env("RAYON_NUM_THREADS", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    writeln!(stdin, "{params}").unwrap();
+    drop(stdin);
+    let o = child.wait_with_output().unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(0), "{err}");
+    assert_eq!(a.smesh(&p, true, &["hash"]).1, want, "same state hash as the cold call");
+}
