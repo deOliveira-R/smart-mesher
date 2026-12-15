@@ -201,3 +201,60 @@ fn translated_cylinder_faces_stay_valid_meshes() {
         }
     }
 }
+
+// ------------------------------------------------------- a face without a surface carrier (Newell frame)
+
+/// A planar polygon (3-D vertices, straight edges, a face without a surface carrier): the chart
+/// builds its frame from the Newell normal of the nodes.
+fn carrierless_mesh(pts: &[[f64; 3]], h: f64, scheme: &str) -> ReferenceMesh {
+    let mut t = CellComplex::new();
+    let (face, counts) = with_op(&mut t, OpId(1), |t| {
+        let vs: Vec<_> = pts.iter().map(|p| t.make_vertex(Point3::new(p[0], p[1], p[2]))).collect::<Result<_, _>>()?;
+        let mut es = Vec::new();
+        let mut counts = Vec::new();
+        for i in 0..pts.len() {
+            let j = (i + 1) % pts.len();
+            let d = Point3::new(pts[j][0], pts[j][1], pts[j][2]) - Point3::new(pts[i][0], pts[i][1], pts[i][2]);
+            let len = d.norm();
+            let curve = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(Point3::new(pts[i][0], pts[i][1], pts[i][2]), d)?))?;
+            let e = t.make_edge(vs[i], vs[j], Some(CurveCarrier { curve, range: Interval::new(0.0, len), sense: Sense::Forward }))?;
+            counts.push((e, ((len / h).round() as u32).max(1)));
+            es.push(CoedgeSpec { edge: e, sense: Sense::Forward });
+        }
+        Ok((t.make_face(&[&es], None)?, counts))
+    })
+    .expect("carrierless face");
+    mesh_faces(&t, &[face], &counts, scheme, &Sequential).expect("mesh").finished.mesh
+}
+
+/// An L-shaped polygon in a tilted plane (normal (1, 2, 3) / sqrt 14), vertices computed from
+/// plane coordinates `(a, b)` so that they lie in the plane to rounding.
+fn tilted_l(origin: [f64; 3]) -> Vec<[f64; 3]> {
+    let n = [1.0 / 14f64.sqrt(), 2.0 / 14f64.sqrt(), 3.0 / 14f64.sqrt()];
+    let e1 = [2.0 / 5f64.sqrt(), -1.0 / 5f64.sqrt(), 0.0];
+    let e2 = [n[1] * e1[2] - n[2] * e1[1], n[2] * e1[0] - n[0] * e1[2], n[0] * e1[1] - n[1] * e1[0]];
+    [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)]
+        .iter()
+        .map(|&(a, b)| [0, 1, 2].map(|k| origin[k] + a * e1[k] + b * e2[k]))
+        .collect()
+}
+
+/// A face without a surface carrier is outside the translation guarantee: its frame comes from the
+/// Newell normal of the absolute node coordinates, and the plane is tilted, so the rounding of a
+/// translate's inputs reaches the kernel differently (measured: 126 against 131 vertices). What
+/// must hold, and is tested: every translate is a valid mesh of the same polygon, with its exact
+/// area (the L has area 3) and, for `trimesh`, the 20 degree minimum angle.
+#[test]
+fn translated_carrierless_faces_stay_valid_meshes() {
+    for scheme in ["trimesh", "triadvance"] {
+        for t in [[0.0; 3], [0.5, 0.25, 0.1], [-1.26, 3.0, 2.0], [1000.1, -999.7, 0.3], [100000.3, 12345.7, -50000.1]] {
+            let m = carrierless_mesh(&tilted_l(t), 0.2, scheme);
+            assert!(m.vertex_count() > 30, "{scheme} t={t:?}: {} vertices", m.vertex_count());
+            assert!(sm_mesh_api::validate(&m).is_empty(), "{scheme} t={t:?}");
+            assert!((mesh_area(&m) - 3.0).abs() <= 1e-9 * 3.0, "{scheme} t={t:?}: area {}", mesh_area(&m));
+            if scheme == "trimesh" {
+                assert!(min_angle_deg(&m) >= 20.0, "{scheme} t={t:?}: min angle {}", min_angle_deg(&m));
+            }
+        }
+    }
+}
