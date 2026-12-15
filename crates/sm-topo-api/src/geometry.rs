@@ -475,6 +475,22 @@ pub fn volume_moments<V: TopologyView + ?Sized>(view: &V, v: EntityId) -> Result
 /// `On` within the model's linear tolerance of the boundary curves).
 pub fn classify_point_on_face<V: TopologyView + ?Sized>(view: &V, f: EntityId, uv: Uv) -> Result<PointClass, QueryError> {
     let fs = sample_face(view, f, false)?;
+    Ok(classify_sampled(view, f, &fs, uv))
+}
+
+/// [`classify_point_on_face`] for many points of one face: the boundary is sampled once and
+/// every point is classified against it. The `i`-th answer equals
+/// `classify_point_on_face(view, f, uvs[i])` exactly (the same code runs on the same samples; the
+/// sampling is a pure function of the face). An error in sampling the face (which the single-point
+/// function would return for every point) is returned as the whole result, also for an empty `uvs`.
+pub fn classify_points_on_face<V: TopologyView + ?Sized>(view: &V, f: EntityId, uvs: &[Uv]) -> Result<Vec<PointClass>, QueryError> {
+    let fs = sample_face(view, f, false)?;
+    Ok(uvs.iter().map(|&uv| classify_sampled(view, f, &fs, uv)).collect())
+}
+
+/// The classification of `uv` against a face whose boundary is already sampled (`fs` from
+/// `sample_face(view, f, false)`).
+fn classify_sampled<V: TopologyView + ?Sized>(view: &V, f: EntityId, fs: &FaceSamples<'_>, uv: Uv) -> PointClass {
     let tol = view.tolerance().linear.max(1e-12);
     let p3 = fs.surf.eval(uv);
     // On the boundary: exact distance to the edge curves (clamped to the edge ranges).
@@ -499,7 +515,7 @@ pub fn classify_point_on_face<V: TopologyView + ?Sized>(view: &V, f: EntityId, u
                 best = best.min((curve.eval(t) - p3).norm());
             }
             if best <= tol {
-                return Ok(PointClass::On);
+                return PointClass::On;
             }
         }
     }
@@ -527,9 +543,9 @@ pub fn classify_point_on_face<V: TopologyView + ?Sized>(view: &V, f: EntityId, u
                 }
             }
             if winding != 0 {
-                return Ok(PointClass::In);
+                return PointClass::In;
             }
         }
     }
-    Ok(PointClass::Out)
+    PointClass::Out
 }
