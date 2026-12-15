@@ -240,7 +240,7 @@ impl Workspace {
         match &head {
             Head::Ref(n) if !self.timeline().refs().contains_key(n) && self.session.head() != &head => {
                 let (now, why) = self.head_lost(n);
-                return Err(WriterError::HeadLost { was: n.clone(), now, why }.into());
+                return Err(WriterError::HeadLost { was: n.clone(), now: Box::new(now), why }.into());
             }
             Head::Detached(Some(h)) if self.timeline().get(*h).is_none() => return Err(WriterError::SeenUnknown(*h).into()),
             _ => {}
@@ -570,14 +570,14 @@ impl Workspace {
         let on_path = tip.is_some_and(|tp| self.timeline().path_to_root(tp).is_ok_and(|p| p.contains(&t)));
         if on_path {
             let above = self.steps_between(Some(t), tip).into_iter().map(|h| self.step(h, &owners)).collect();
-            return Err(WriterError::UndoBuiltOn { step, above }.into());
+            return Err(WriterError::UndoBuiltOn { step: Box::new(step), above }.into());
         }
         let by = self.session.reflog().iter().rev().find(|e| e.action == "undo" && e.from == Some(t)).map(|e| MovedStep {
             node: t,
             op: step.op.clone(),
             writer: e.writer.clone(),
         });
-        Err(WriterError::TakenBack { step, by }.into())
+        Err(WriterError::TakenBack { step: Box::new(step), by: by.map(Box::new) }.into())
     }
 
     /// A named writer's redo: today's redo when the top of the writer's stack hangs on the
@@ -594,7 +594,7 @@ impl Workspace {
         if parent != tip {
             let owners = self.owners();
             let above = self.steps_between(parent, tip).into_iter().map(|h| self.step(h, &owners)).collect();
-            return Err(WriterError::RedoBuiltOn { step: self.step(top, &owners), above }.into());
+            return Err(WriterError::RedoBuiltOn { step: Box::new(self.step(top, &owners)), above }.into());
         }
         let r = self.session.redo();
         self.note_replay();
@@ -709,7 +709,7 @@ impl Workspace {
     fn refuse<T>(&mut self, ctx: &WriterContext, e: EngineError) -> (Result<T>, Option<WriterReply>) {
         let mut again = ctx.clone();
         match &e {
-            EngineError::Writer(WriterError::HeadLost { now, .. }) => again.head = Some(now.clone()),
+            EngineError::Writer(WriterError::HeadLost { now, .. }) => again.head = Some((**now).clone()),
             EngineError::Writer(WriterError::SeenUnknown(_)) => again.seen = None,
             _ => return (Err(e), None),
         }

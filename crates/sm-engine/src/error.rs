@@ -98,7 +98,7 @@ pub enum WriterError {
     #[error("{} built on top of your last step ({}): {}", by_whom(.above), .step.op, steps_text(.above))]
     UndoBuiltOn {
         /// The writer's step.
-        step: MovedStep,
+        step: Box<MovedStep>,
         /// The steps above it, oldest first.
         above: Vec<MovedStep>,
     },
@@ -106,7 +106,7 @@ pub enum WriterError {
     #[error("{} built on top of the branch since your undo: {}", by_whom(.above), steps_text(.above))]
     RedoBuiltOn {
         /// The step the redo would restore.
-        step: MovedStep,
+        step: Box<MovedStep>,
         /// The steps now on top, oldest first.
         above: Vec<MovedStep>,
     },
@@ -114,9 +114,9 @@ pub enum WriterError {
     #[error("your last step ({}) was already taken back{}", .step.op, .by.as_ref().map_or_else(String::new, |b| format!(" by {}", b.writer.as_deref().unwrap_or("user"))))]
     TakenBack {
         /// The writer's step.
-        step: MovedStep,
+        step: Box<MovedStep>,
         /// Who took it back, when the log says.
-        by: Option<MovedStep>,
+        by: Option<Box<MovedStep>>,
     },
     /// The writer has made no step on this line.
     #[error("you have no step of your own on this line to undo")]
@@ -127,7 +127,7 @@ pub enum WriterError {
         /// The branch the writer stood on.
         was: String,
         /// Where it stands now.
-        now: Rev,
+        now: Box<Rev>,
         /// What happened to the branch.
         why: String,
     },

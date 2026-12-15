@@ -99,7 +99,7 @@ impl TypedOp for Batch {
 
 impl Batch {
     /// What the batch reads or overwrites at `state`: the union of its members' uses at `state`
-    /// when every member declares some, else [`Uses::Everything`]. A member that carries a
+    /// when every member declares some, else [`Uses::Everything`](crate::op::Uses::Everything). A member that carries a
     /// `$<i>.<role>` reference (it names an id an earlier member allocates), a nested batch or a
     /// record that does not decode makes it `Everything`: a member can change the neighbourhood
     /// a later one reads, so only members whose ids all pre-exist are combined.

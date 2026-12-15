@@ -510,7 +510,7 @@ fn adopting_a_side_branch_moves_the_writer_and_the_old_head_is_lost_not_acted_fo
     match r.unwrap_err() {
         EngineError::Writer(WriterError::HeadLost { was, now, .. }) => {
             assert_eq!(was, "main.agent.1");
-            assert_eq!(now, main_rev());
+            assert_eq!(*now, main_rev());
         }
         e => panic!("{e}"),
     }
@@ -852,4 +852,265 @@ fn a_new_op_by_the_user_clears_the_kept_stale_stack() {
     let redo = fs::read_to_string(p.join(".cache/redo.json")).unwrap_or_default();
     assert!(redo.trim().is_empty() || redo.trim() == "[]", "{redo}");
     assert_eq!(ws.redo().unwrap_err().code(), "nothing-to-redo");
+}
+
+// ------------------------------------------------------------------ the property: two writers
+
+/// One random step: who acts (0, 1: named writers; 2: the user on the shared HEAD), what, and
+/// a pick.
+type Step = (u8, u8, u16);
+
+#[derive(Default, Debug, Clone, PartialEq, Eq)]
+struct Stats {
+    commands: u32,
+    clean_on_moved_tip: u32,
+    diverted: u32,
+    reborn_diverted: u32,
+    refused: u32,
+    undone: u32,
+    redone: u32,
+    checked: u32,
+}
+
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
+    fs::create_dir_all(to).unwrap();
+    for e in fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let dest = to.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_tree(&e.path(), &dest);
+        } else {
+            fs::copy(e.path(), dest).unwrap();
+        }
+    }
+}
+
+/// The node on the path from `at` to the root whose delta created `id` (it is live there and
+/// not in the parent). Computed from states only: independent of `changes_since`.
+fn creator(ws: &mut Workspace, at: Option<Hash256>, id: EntityId) -> Option<Hash256> {
+    let mut cur = at;
+    let live = |ws: &mut Workspace, n: Option<Hash256>| {
+        let rev = n.map_or(Rev::Empty, Rev::Node);
+        ws.state_at(&rev).unwrap().layer::<CounterLayer>().unwrap().counters.get(id).is_some()
+    };
+    if !live(ws, cur) {
+        return None;
+    }
+    while let Some(h) = cur {
+        let parent = ws.timeline().get(h).unwrap().body.parent;
+        if !live(ws, parent) {
+            return Some(h);
+        }
+        cur = parent;
+    }
+    None
+}
+
+fn seen_node(a: &Agent) -> Option<Option<Hash256>> {
+    match &a.ctx.seen {
+        Some(Rev::Node(h)) => Some(Some(*h)),
+        Some(Rev::Empty) => Some(None),
+        _ => None,
+    }
+}
+
+fn counters_at(ws: &mut Workspace, at: Option<Hash256>) -> Vec<(EntityId, (String, i64, u64))> {
+    let rev = at.map_or(Rev::Empty, Rev::Node);
+    let s = ws.state_at(&rev).unwrap();
+    s.layer::<CounterLayer>().unwrap().counters.iter().map(|(i, c)| (i, (c.name.clone(), c.value, c.gain.to_bits()))).collect()
+}
+
+/// Run the steps; after every step check disk = memory = cold replay, and that no command acted
+/// on an entity other than the one its writer saw. Returns the trace of state hashes.
+fn two_writers_run(steps: &[Step]) -> (Vec<Hash256>, Stats) {
+    let dir = TempDir::new("tw-prop");
+    let (mut ws, p) = project(&dir, "prop");
+    let mut agents = [Agent::new("alpha"), Agent::new("beta")];
+    create(&mut ws, "seed", 0);
+    for a in &mut agents {
+        a.look(&mut ws);
+    }
+    let (mut trace, mut st) = (Vec::new(), Stats::default());
+    for (n, &(who, kind, pick)) in steps.iter().enumerate() {
+        let refs_before = ws.timeline().refs().clone();
+        let shared_before = ws.state_hash();
+        let mut err = false;
+        if who == 2 {
+            // The user, on the shared HEAD.
+            let at = ws.session().position();
+            let ids: Vec<_> = counters_at(&mut ws, at).into_iter().map(|(i, _)| i).collect();
+            let r = match kind % 8 {
+                0 => ws.apply_json("counter.create", json!({"name": format!("u{n}"), "initial": 0}), &opts()).map(|_| ()),
+                1..=3 if !ids.is_empty() => ws.apply(&Add { id: ids[pick as usize % ids.len()], delta: 1 }, &opts()).map(|_| ()),
+                4 => ws.undo(),
+                5 => ws.redo(),
+                6 => ws.fork(&format!("u{n}"), None),
+                7 => {
+                    let names: Vec<_> = ws.timeline().refs().keys().cloned().collect();
+                    ws.checkout(Rev::Ref(names[pick as usize % names.len()].clone()))
+                }
+                _ => Ok(()),
+            };
+            err = r.is_err();
+        } else {
+            let a = &mut agents[who as usize];
+            let base = seen_node(a);
+            let name = a.ctx.name.clone();
+            let names: Vec<_> = ws.timeline().refs().keys().cloned().collect();
+            let ids: Vec<_> = match base {
+                Some(b) => counters_at(&mut ws, b).into_iter().map(|(i, _)| i).collect(),
+                None => vec![],
+            };
+            let tip_before = ws.session().position();
+            match kind % 8 {
+                k @ (1..=3) if !ids.is_empty() => {
+                    let x = ids[pick as usize % ids.len()];
+                    let base = base.unwrap();
+                    // Identity at the writer's base, and content there.
+                    let want = creator(&mut ws, base, x);
+                    let row_at_base = counters_at(&mut ws, base).into_iter().find(|(i, _)| *i == x).map(|(_, c)| c);
+                    let on_moved_tip = Some(base) != Some(tip_before) && a.ctx.head.is_some();
+                    let (r, rep) = a.add(&mut ws, x, i64::from(k));
+                    st.commands += 1;
+                    match r {
+                        Ok(rep_ok) => {
+                            // Where the command ran: the parent of the node it made.
+                            let parent = ws.timeline().get(rep_ok.node).unwrap().body.parent;
+                            let got = creator(&mut ws, parent, x);
+                            assert_eq!(got, want, "step {n}: {name} acted on a different entity than the one it saw ({x})");
+                            let row_there = counters_at(&mut ws, parent).into_iter().find(|(i, _)| *i == x).map(|(_, c)| c);
+                            assert_eq!(row_there, row_at_base, "step {n}: content differs where the command ran");
+                            st.checked += 1;
+                            if rep.conflict.is_some() {
+                                st.diverted += 1;
+                                if want.is_some() && ids.iter().any(|_| true) && rep.moved.as_ref().is_some_and(|m| !m.reborn.is_empty()) {
+                                    st.reborn_diverted += 1;
+                                }
+                            } else if on_moved_tip && rep.moved.is_some() {
+                                st.clean_on_moved_tip += 1;
+                            }
+                        }
+                        Err(_) => {
+                            err = true;
+                            st.refused += 1;
+                        }
+                    }
+                }
+                0 => {
+                    let (r, _) = a.apply(&mut ws, "counter.create", json!({"name": format!("{name}{n}"), "initial": 0}));
+                    err = r.is_err();
+                }
+                4 => {
+                    let (r, _) = a.undo(&mut ws);
+                    err = r.is_err();
+                    st.undone += u32::from(!err);
+                }
+                5 => {
+                    let (r, _) = a.redo(&mut ws);
+                    err = r.is_err();
+                    st.redone += u32::from(!err);
+                }
+                6 => {
+                    let (r, _) = a.fork(&mut ws, &format!("{name}-f{n}"));
+                    err = r.is_err();
+                }
+                7 => {
+                    let (r, _) = a.checkout(&mut ws, Rev::Ref(names[pick as usize % names.len()].clone()));
+                    err = r.is_err();
+                }
+                _ => {
+                    a.look(&mut ws);
+                }
+            }
+        }
+        // A refused request moved nothing (the shared HEAD's refs and state are as they were).
+        if err && who == 2 {
+            assert_eq!(ws.timeline().refs(), &refs_before, "step {n}");
+            assert_eq!(ws.state_hash(), shared_before, "step {n}");
+        }
+        // disk = memory = cold replay.
+        assert!(!ws.status().dirty, "step {n}: saved");
+        let cold_dir = dir.project(&format!("cold{n}"));
+        copy_tree(&p, &cold_dir);
+        let (b, _) = builder();
+        let mut cold = b.open(&cold_dir).unwrap_or_else(|e| panic!("step {n}: cold open: {e}"));
+        assert_eq!(cold.timeline().refs(), ws.timeline().refs(), "step {n}: refs");
+        assert_eq!(cold.session().head(), ws.session().head(), "step {n}: HEAD");
+        assert_eq!(cold.state_hash(), ws.state_hash(), "step {n}: state");
+        for (name, tip) in ws.timeline().refs().clone() {
+            let replayed = ws.state_from_root(tip).unwrap().hash();
+            assert_eq!(cold.state_at(&Rev::Ref(name.clone())).unwrap().hash(), replayed, "step {n}: {name}");
+            assert_eq!(ws.state_at(&Rev::Ref(name)).unwrap().hash(), replayed, "step {n}");
+        }
+        drop(cold);
+        fs::remove_dir_all(&cold_dir).unwrap();
+        trace.push(ws.state_hash());
+        let mut refs: Vec<_> = ws.timeline().refs().iter().map(|(k, v)| format!("{k}={v}")).collect();
+        refs.sort();
+        trace.push(Hash256::of(refs.join(",").as_bytes()));
+    }
+    (trace, st)
+}
+
+fn lcg(seed: u64, n: usize) -> Vec<Step> {
+    let mut x = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    let mut out: Vec<Step> = Vec::new();
+    while out.len() < n {
+        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let r = x >> 33;
+        let s = ((r % 3) as u8, ((r >> 4) % 8) as u8, ((r >> 8) % 1000) as u16);
+        out.push(s);
+        // An undo is often followed by the same writer's redo.
+        if s.1 == 4 && r.is_multiple_of(2) {
+            out.push((s.0, 5, 0));
+        }
+    }
+    out.truncate(n);
+    out
+}
+
+proptest::proptest! {
+    #![proptest_config(sm_testkit::strategies::config(
+        std::env::var("PROPTEST_CASES").ok().and_then(|v| v.parse().ok()).unwrap_or(12),
+    ))]
+
+    #[test]
+    fn two_writers_random_steps_keep_disk_memory_and_cold_replay_equal_and_identities(
+        steps in proptest::collection::vec((0u8..3, 0u8..8, 0u16..1000), 1..24),
+    ) {
+        let (trace, _) = two_writers_run(&steps);
+        proptest::prop_assert!(!trace.is_empty());
+    }
+}
+
+#[test]
+fn the_random_two_writer_runs_are_not_vacuous_and_equal_for_one_and_many_threads() {
+    let run = |threads: usize| {
+        rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap().install(|| {
+            let mut all = Vec::new();
+            let mut st = Stats::default();
+            for seed in 0..16 {
+                let (t, s) = two_writers_run(&lcg(seed, 40));
+                all.push(t);
+                st.commands += s.commands;
+                st.clean_on_moved_tip += s.clean_on_moved_tip;
+                st.diverted += s.diverted;
+                st.reborn_diverted += s.reborn_diverted;
+                st.refused += s.refused;
+                st.undone += s.undone;
+                st.redone += s.redone;
+                st.checked += s.checked;
+            }
+            (all, st)
+        })
+    };
+    let (one, s1) = run(1);
+    let (many, sn) = run(4);
+    assert_eq!(one, many, "bit-identical for 1 and N threads");
+    assert_eq!(s1, sn);
+    eprintln!("{s1:?}");
+    assert!(s1.checked > 20, "{s1:?}");
+    assert!(s1.clean_on_moved_tip > 0, "a clean command on a moved tip: {s1:?}");
+    assert!(s1.diverted > 0, "a diverted command: {s1:?}");
+    assert!(s1.undone > 0 && s1.redone > 0, "{s1:?}");
 }

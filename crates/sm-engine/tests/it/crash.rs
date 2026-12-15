@@ -348,3 +348,83 @@ fn a_batch_killed_before_its_save_leaves_the_project_as_it_was() {
     let (b, _) = builder();
     assert_eq!(b.open(&base).unwrap().timeline().refs(), &tips);
 }
+
+// ---- the writer turn (two-writers design): the new write paths die at every point ----
+
+fn ctx_of(ws: &Workspace, name: &str, seen: Option<Hash256>) -> sm_protocol::WriterContext {
+    let _ = ws;
+    let mut c = sm_protocol::WriterContext::new(name);
+    c.seen = seen.map(Rev::Node);
+    c
+}
+
+#[test]
+fn crash_while_a_conflicting_command_lands_on_a_side_branch() {
+    sweep("divert", &|ws, step| {
+        let id = first_counter(ws);
+        let n3 = ws.log(None, 10)?[2].node;
+        // The writer last saw node 3; the tip has moved and the command uses what changed.
+        let ctx = ctx_of(ws, "agent", Some(n3));
+        let (r, rep) = ws.apply_json_as(
+            &ctx,
+            "counter.add",
+            serde_json::json!({"id": id, "delta": 9}),
+            &opts(),
+            &sm_op_api::QuietControl::new().control(),
+        );
+        r?;
+        assert!(rep.is_some_and(|r| r.conflict.is_some_and(|c| c.branch.is_some())));
+        step(ws);
+        Ok(())
+    });
+}
+
+#[test]
+fn crash_while_a_writer_steps_undoes_and_adopts() {
+    sweep("writer", &|ws, step| {
+        let id = first_counter(ws);
+        let mut ctx = sm_protocol::WriterContext::new("agent");
+        ctx.head = Some(sm_protocol::Rev::Ref("side".into()));
+        let (r, rep) = ws.apply_json_as(
+            &ctx,
+            "counter.add",
+            serde_json::json!({"id": id, "delta": 3}),
+            &opts(),
+            &sm_op_api::QuietControl::new().control(),
+        );
+        r?;
+        step(ws);
+        let rep = rep.expect("reply");
+        ctx.head = Some(rep.head.clone());
+        ctx.seen = Some(rep.seen.clone());
+        ctx.redo = rep.redo.clone();
+        let (r, rep) = ws.undo_as(&ctx);
+        r?;
+        step(ws);
+        let rep = rep.expect("reply");
+        ctx.seen = Some(rep.seen.clone());
+        ctx.redo = rep.redo.clone();
+        let (r, _) = ws.redo_as(&ctx);
+        r?;
+        step(ws);
+        let (r, _) = ws.adopt_as(&sm_protocol::WriterContext::new("user"), "old", "side");
+        r?;
+        step(ws);
+        Ok(())
+    });
+}
+
+#[test]
+fn crash_while_a_mark_is_kept_or_rolled_back() {
+    sweep("mark", &|ws, step| {
+        let id = first_counter(ws);
+        let m = ws.mark();
+        ws.apply(&Add { id, delta: 1 }, &opts())?;
+        ws.fork("scratch", None)?;
+        ws.apply(&Add { id, delta: 2 }, &opts())?;
+        ws.release(m);
+        ws.save()?;
+        step(ws);
+        Ok(())
+    });
+}
