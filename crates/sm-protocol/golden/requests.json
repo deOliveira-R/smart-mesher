@@ -161,6 +161,13 @@
       "view": "journal"
     }
   },
+  "timeline.adopt": {
+    "method": "timeline.adopt",
+    "params": {
+      "branch": "main.agent.1",
+      "into": "main"
+    }
+  },
   "timeline.branch": {
     "method": "timeline.branch",
     "params": {
@@ -174,6 +181,12 @@
       "rev": {
         "node": "0202020202020202020202020202020202020202020202020202020202020202"
       }
+    }
+  },
+  "timeline.delete": {
+    "method": "timeline.delete",
+    "params": {
+      "name": "main.agent.1"
     }
   },
   "timeline.log": {

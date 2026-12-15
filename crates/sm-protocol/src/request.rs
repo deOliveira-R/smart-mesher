@@ -183,8 +183,10 @@ pub const METHODS: &[&str] = &[
     "session.open",
     "session.save",
     "session.script",
+    "timeline.adopt",
     "timeline.branch",
     "timeline.checkout",
+    "timeline.delete",
     "timeline.log",
     "timeline.redo",
     "timeline.status",
@@ -322,6 +324,24 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<Hash256>,
     },
+    /// Make branch `into` point at the tip of `branch` and delete `branch`: result is a
+    /// [`StatusResult`](crate::StatusResult). A fast-forward when `into`'s tip is an ancestor of
+    /// `branch`'s; otherwise `into`'s old tip is first kept as branch `<into>.kept.<n>`. The
+    /// requester ends attached to `into` (two-writers design, section 4).
+    #[serde(rename = "timeline.adopt")]
+    Adopt {
+        /// The branch whose tip is adopted (deleted afterwards).
+        branch: String,
+        /// The branch that takes the tip.
+        into: String,
+    },
+    /// Delete a branch (not the requester's own, nor the one the shared HEAD stands on): result
+    /// is a [`StatusResult`](crate::StatusResult). Its nodes stay in the timeline.
+    #[serde(rename = "timeline.delete")]
+    Delete {
+        /// The branch to delete.
+        name: String,
+    },
     /// Step back one node: result is a [`StatusResult`](crate::StatusResult).
     #[serde(rename = "timeline.undo")]
     Undo,
@@ -401,6 +421,8 @@ impl Request {
             Request::Log { .. } => "timeline.log",
             Request::Checkout { .. } => "timeline.checkout",
             Request::Branch { .. } => "timeline.branch",
+            Request::Adopt { .. } => "timeline.adopt",
+            Request::Delete { .. } => "timeline.delete",
             Request::Undo => "timeline.undo",
             Request::Redo => "timeline.redo",
             Request::Hash { .. } => "session.hash",
