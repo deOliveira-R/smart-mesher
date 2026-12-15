@@ -13,6 +13,7 @@ mod conform;
 mod curvature_halves;
 mod decompose_plan;
 mod default_path;
+mod estimate_table;
 mod guard;
 mod interval_relation;
 mod ops;

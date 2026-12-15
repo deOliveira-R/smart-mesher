@@ -5,7 +5,6 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind};
-use sm_fmath::FMath;
 use sm_layer_api::{MeshEntry, MeshLayer, ModelLayer, insert_mesh, retire_mesh};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::{MeshEntityKind, MeshRead, SerialAlloc};
@@ -225,7 +224,10 @@ pub(crate) fn failed_in(e: SchemeError, cfg: &MesherConfig) -> OpError {
     };
     OpError::invalid_code(
         OVER_BUDGET_CODE,
-        format!("the plan needs about {cells:.3e} cells, above the budget of {max}; use a larger size, or {how}"),
+        format!(
+            "the plan's cell estimate is about {cells:.3e} (an upper-leaning estimate: the mesh will have fewer cells), above the budget of {max}; \
+             use a larger size, or {how}"
+        ),
     )
 }
 
@@ -331,28 +333,10 @@ fn face_guards(meshes: &MeshLayer, view: &dyn TopologyView, targets: &[EntityId]
     }
 }
 
-/// Rough cell count of a face run: per face, the square of the geometric mean of the solved
-/// counts of its edges (exact for a structured quad face). Edges not in the plan are skipped; a
-/// face with none falls back to the mean over the whole plan. Like the volume estimate, it only
-/// guards against runaway requests.
+/// Upper-leaning cell estimate of a face run: [`Driver::estimate_face_cells`] (the planned
+/// boundary spacing and the density of each face's scheme; exact for a `map` face).
 pub(crate) fn estimate_face_cells(plan: &Plan, view: &dyn TopologyView, faces: &[EntityId]) -> f64 {
-    let geo = |counts: &mut dyn Iterator<Item = u32>| -> Option<f64> {
-        let (mut sum, mut n) = (0.0_f64, 0usize);
-        for c in counts {
-            sum += f64::from(c.max(1)).fm_ln();
-            n += 1;
-        }
-        (n > 0).then(|| (sum / n as f64).fm_exp().powi(2))
-    };
-    let mut total = 0.0;
-    for &f in faces {
-        let mut edges: Vec<EntityId> = view.face_edges(f).to_vec();
-        edges.sort_unstable();
-        edges.dedup();
-        let est = geo(&mut edges.iter().filter_map(|&e| plan.intervals(e))).or_else(|| geo(&mut plan.intervals.iter().map(|p| p.1)));
-        total += est.unwrap_or(0.0);
-    }
-    total
+    Driver::estimate_face_cells(plan, view, faces)
 }
 
 /// Volumes whose interval request cannot reach a face run: the planner puts a volume's request
