@@ -316,6 +316,16 @@ struct Walk<'a> {
     complete: bool,
     every: bool,
     renaming_head: bool,
+    /// The log was written by this checkout (cache or memory): every step must start where the
+    /// steps before it ended. A durable log may come from other checkouts (a clone's HEAD is its
+    /// own), so there a step that starts elsewhere gets the checkout it implies.
+    strict: bool,
+    /// Nodes the script addresses by hash: bound to a variable when the replay is on them, so
+    /// the script does not carry hashes of nodes (which cover author and time).
+    wanted: BTreeSet<Hash256>,
+    vars: BTreeMap<Hash256, String>,
+    /// Hashes a first pass had to write as literals.
+    literal: BTreeSet<Hash256>,
 }
 
 impl<'a> Walk<'a> {
@@ -347,6 +357,60 @@ impl<'a> Walk<'a> {
             self.body.push_str(&assert_line(h));
             self.statements += 1;
         }
+        if let Some(p) = self.pos
+            && self.wanted.contains(&p)
+            && !self.vars.contains_key(&p)
+        {
+            let name = format!("jn{}", self.vars.len());
+            self.line(&format!("let {name} = timeline.head().node"));
+            self.vars.insert(p, name);
+        }
+    }
+
+    /// How the script names node `h`: its variable when the replay was on it, else the literal
+    /// hash (noted, so a second pass can bind it).
+    fn node_ref(&mut self, h: Hash256) -> String {
+        match self.vars.get(&h) {
+            Some(v) => v.clone(),
+            None => {
+                self.literal.insert(h);
+                format!("\"{}\"", h.to_hex())
+            }
+        }
+    }
+
+    /// Make the model stand at `head`, `pos`, writing the checkout that gets there when it does
+    /// not already (a durable log recorded by another checkout).
+    fn sync_to(&mut self, i: usize, e: &JournalEntry, head: Head, pos: Option<Hash256>) -> Result<()> {
+        if self.head == head && self.pos == pos {
+            return Ok(());
+        }
+        self.comment("implied checkout: this step was recorded by a checkout that stood here");
+        match &head {
+            Head::Ref(r) if self.refs.get(r).copied() == pos && pos.is_some() => self.line(&format!("timeline.checkout({})", lit(r))),
+            Head::Ref(r) if !self.refs.contains_key(r) && pos.is_none() => {}
+            Head::Ref(_) => return Err(self.bad(i, e, "the branch it names is not where it started")),
+            Head::Detached(Some(h)) => {
+                let n = self.node_ref(*h);
+                self.line(&format!("timeline.checkout(node: {n})"));
+            }
+            Head::Detached(None) => self.line("timeline.checkout(empty: true)"),
+        }
+        self.head = head;
+        self.pos = pos;
+        Ok(())
+    }
+
+    /// Before a step that continues from `e.from` on `e.ref_name` (or detached).
+    fn arrive(&mut self, i: usize, e: &JournalEntry) -> Result<()> {
+        if self.strict {
+            return Ok(());
+        }
+        let head = match &e.ref_name {
+            Some(r) => Head::Ref(r.clone()),
+            None => Head::Detached(e.from),
+        };
+        self.sync_to(i, e, head, e.from)
     }
 
     fn unsupported(&mut self, e: &JournalEntry) {
@@ -372,6 +436,7 @@ impl<'a> Walk<'a> {
         match e.action.as_str() {
             "apply" => {
                 let to = e.to.ok_or_else(|| self.bad(*i, e, "an apply names no node"))?;
+                self.arrive(*i, e)?;
                 if e.from != self.pos {
                     return Err(self.bad(*i, e, "it starts from a different position than the steps before it ended at"));
                 }
@@ -381,13 +446,16 @@ impl<'a> Walk<'a> {
                 self.line(text.trim_end());
                 self.nodes.push(to);
                 self.pos = Some(to);
-                if let Head::Ref(r) = &self.head {
-                    self.refs.insert(r.clone(), to);
+                match &self.head {
+                    Head::Ref(r) => {
+                        self.refs.insert(r.clone(), to);
+                    }
+                    Head::Detached(_) => self.head = Head::Detached(Some(to)),
                 }
                 self.landed();
             }
             "checkout" => {
-                if e.from != self.pos {
+                if self.strict && e.from != self.pos {
                     return Err(self.bad(*i, e, "it starts from a different position than the steps before it ended at"));
                 }
                 match (&e.ref_name, e.to) {
@@ -400,7 +468,8 @@ impl<'a> Walk<'a> {
                         self.pos = Some(to);
                     }
                     (None, Some(to)) => {
-                        self.line(&format!("timeline.checkout(node: \"{}\")", to.to_hex()));
+                        let n = self.node_ref(to);
+                        self.line(&format!("timeline.checkout(node: {n})"));
                         self.head = Head::Detached(Some(to));
                         self.pos = Some(to);
                     }
@@ -420,6 +489,10 @@ impl<'a> Walk<'a> {
                 let q = lit(&name);
                 if e.from.is_some() {
                     // `Session::branch`: a branch at the current position, HEAD attached to it.
+                    if !self.strict && self.pos != Some(at) {
+                        let head = Head::Detached(Some(at));
+                        self.sync_to(*i, e, head, Some(at))?;
+                    }
                     if e.from != self.pos || self.pos != Some(at) {
                         return Err(self.bad(*i, e, "it starts from a different position than the steps before it ended at"));
                     }
@@ -433,13 +506,14 @@ impl<'a> Walk<'a> {
                 let next = steps.get(*i + 1);
                 match next {
                     Some(n) if n.action == "checkout" && n.ref_name.as_deref() == Some(name.as_str()) && n.to == Some(at) => {
-                        if n.from != self.pos {
+                        if self.strict && n.from != self.pos {
                             return Err(self.bad(*i + 1, n, "it starts from a different position than the steps before it ended at"));
                         }
-                        if self.pos == Some(at) {
+                        if self.pos == Some(at) && self.strict {
                             self.line(&format!("timeline.branch({q})"));
                         } else {
-                            self.line(&format!("timeline.branch({q}, at: \"{}\")", at.to_hex()));
+                            let r = self.node_ref(at);
+                            self.line(&format!("timeline.branch({q}, at: {r})"));
                         }
                         self.refs.insert(name.clone(), at);
                         self.head = Head::Ref(name);
@@ -458,6 +532,7 @@ impl<'a> Walk<'a> {
                 }
             }
             "undo" => {
+                self.arrive(*i, e)?;
                 let Head::Ref(r) = self.head.clone() else {
                     return Err(self.bad(*i, e, "an undo needs HEAD attached to a branch"));
                 };
@@ -482,6 +557,7 @@ impl<'a> Walk<'a> {
                 self.landed();
             }
             "redo" => {
+                self.arrive(*i, e)?;
                 let Head::Ref(r) = self.head.clone() else {
                     return Err(self.bad(*i, e, "a redo needs HEAD attached to a branch"));
                 };
@@ -536,7 +612,13 @@ impl<'a> Walk<'a> {
     }
 }
 
-pub(crate) fn export_journal(cx: &Source<'_>, o: &ScriptOptions, steps: &[JournalEntry], source: ProcessSource) -> Result<ScriptExport> {
+fn walk<'a>(
+    cx: &'a Source<'a>,
+    o: &ScriptOptions,
+    steps: &[JournalEntry],
+    strict: bool,
+    wanted: BTreeSet<Hash256>,
+) -> (Walk<'a>, Option<EngineError>) {
     let mut w = Walk {
         cx,
         refs: BTreeMap::new(),
@@ -549,19 +631,32 @@ pub(crate) fn export_journal(cx: &Source<'_>, o: &ScriptOptions, steps: &[Journa
         complete: true,
         every: o.check == ScriptCheck::Every,
         renaming_head: false,
+        strict,
+        wanted,
+        vars: BTreeMap::new(),
+        literal: BTreeSet::new(),
     };
     let mut i = 0;
-    let outcome = loop {
-        if i >= steps.len() {
-            break Ok(());
-        }
+    while i < steps.len() {
         if let Err(e) = w.step(steps, &mut i) {
-            break Err(e);
+            return (w, Some(e));
         }
         i += 1;
-    };
-    let mismatch = outcome.err().or_else(|| {
-        let same = w.refs == *cx.tl.refs() && w.head == *cx.head && w.pos == cx.position;
+    }
+    (w, None)
+}
+
+pub(crate) fn export_journal(cx: &Source<'_>, o: &ScriptOptions, steps: &[JournalEntry], source: ProcessSource) -> Result<ScriptExport> {
+    let strict = source != ProcessSource::Durable;
+    let (mut w, mut outcome) = walk(cx, o, steps, strict, BTreeSet::new());
+    if outcome.is_none() && !w.literal.is_empty() {
+        // Nodes addressed by hash get a variable bound where the replay stands on them.
+        (w, outcome) = walk(cx, o, steps, strict, w.literal.clone());
+    }
+    let mismatch = outcome.or_else(|| {
+        // A durable log describes the project, not one checkout: HEAD is per checkout, so only
+        // the refs must agree.
+        let same = w.refs == *cx.tl.refs() && (!strict || (w.head == *cx.head && w.pos == cx.position));
         (!same).then(|| {
             EngineError::JournalIncomplete(format!(
                 "the {} steps end at {} with {} branch(es), not at this project's position {} with {}",
@@ -592,7 +687,7 @@ pub(crate) fn export_journal(cx: &Source<'_>, o: &ScriptOptions, steps: &[Journa
     if text.len() > limit {
         return Err(script_err(format!("the script is {} bytes, the parser accepts {limit}", text.len())));
     }
-    let verified = if o.verify { Some(verify_journal(cx, &w.body, &w.nodes)?) } else { None };
+    let verified = if o.verify { Some(verify_journal(cx, &w.body, &w.nodes, strict)?) } else { None };
     Ok(ScriptExport {
         text,
         view: ScriptView::Journal,
@@ -612,9 +707,12 @@ pub(crate) fn export_journal(cx: &Source<'_>, o: &ScriptOptions, steps: &[Journa
 /// A fresh [`Session`] as a [`Host`]: where a journal is replayed to check it.
 struct ReplayHost {
     session: Session,
-    /// The metadata of the source nodes, in the order the journal applies them, so a replayed
-    /// node is the source node itself (same parent, op and metadata give the same hash).
-    metas: std::collections::VecDeque<Meta>,
+    /// Author and time every replayed node gets, as `smesh run` gives them (the message is the
+    /// op name).
+    author: String,
+    time: String,
+    /// The state hash after each op the replay applied.
+    states: Vec<Hash256>,
 }
 
 fn tl_err(e: &TimelineError) -> HostError {
@@ -632,8 +730,12 @@ impl Host for ReplayHost {
 
     fn apply(&mut self, rec: &OpRecord) -> std::result::Result<sm_op_api::Delta, HostError> {
         let q = QuietControl::new();
-        let meta = self.metas.pop_front().unwrap_or_default();
-        self.session.apply_record(rec.clone(), meta, &q.control()).map(|(_, d)| d).map_err(|e| tl_err(&e))
+        let meta = Meta::new(self.author.clone(), self.time.clone(), rec.name.clone());
+        let r = self.session.apply_record(rec.clone(), meta, &q.control()).map(|(_, d)| d).map_err(|e| tl_err(&e));
+        if r.is_ok() {
+            self.states.push(self.session.state().hash());
+        }
+        r
     }
 
     fn query(&mut self, name: &str, params: &Json) -> std::result::Result<Json, HostError> {
@@ -675,12 +777,14 @@ impl Host for ReplayHost {
     }
 }
 
-/// Replay a journal body in a scratch session with the source nodes' metadata and compare what
-/// the journal promises: every node the journal applies exists in the replay under the same
-/// hash, every ref points at the same node, and HEAD and the position are the same.
-fn verify_journal(cx: &Source<'_>, body: &str, applied: &[Hash256]) -> Result<bool> {
-    let metas = applied.iter().filter_map(|h| cx.tl.get(*h)).map(|n| n.body.meta.clone()).collect();
-    let mut host = ReplayHost { session: Session::new(cx.engine.clone()), metas };
+/// Replay a journal body in a scratch session the way `smesh run` would (one author and time for
+/// every node) and compare what a replay promises: the state after every op, every ref's tip
+/// state, the node count, and, for a log of this checkout, HEAD and the position's state. Node
+/// hashes are not compared: they cover author and time, which a replay chooses.
+fn verify_journal(cx: &Source<'_>, body: &str, applied: &[Hash256], strict: bool) -> Result<bool> {
+    let first = applied.first().and_then(|h| cx.tl.get(*h)).map(|n| (n.body.meta.author.clone(), n.body.meta.time.clone()));
+    let (author, time) = first.unwrap_or_default();
+    let mut host = ReplayHost { session: Session::new(cx.engine.clone()), author, time, states: Vec::new() };
     let report = {
         let mut it = Interpreter::new(&mut host, Options::default());
         it.run_source("journal.smesh", body)
@@ -689,9 +793,18 @@ fn verify_journal(cx: &Source<'_>, body: &str, applied: &[Hash256]) -> Result<bo
         return Err(script_err(format!("replaying the journal failed: [{}] {}", d.code, d.message)));
     }
     let replay = host.session.timeline();
-    let nodes_equal = applied.iter().all(|h| replay.get(*h).is_some_and(|n| Some(n.check.state) == cx.tl.get(*h).map(|m| m.check.state)));
-    let refs_equal = replay.refs() == cx.tl.refs();
-    let head_equal = host.session.head() == cx.head;
-    let state_equal = host.session.position() == cx.position;
-    Ok(nodes_equal && refs_equal && head_equal && state_equal)
+    let state_of = |t: &Timeline, h: Hash256| t.get(h).map(|n| n.check.state);
+    let ops_equal = host.states.len() == applied.len() && host.states.iter().zip(applied).all(|(s, h)| state_of(cx.tl, *h) == Some(*s));
+    let refs_equal = replay.refs().len() == cx.tl.refs().len()
+        && cx.tl.refs().iter().all(|(name, tip)| {
+            let want = state_of(cx.tl, *tip);
+            want.is_some() && want == replay.refs().get(name).and_then(|h| state_of(replay, *h))
+        });
+    let here_equal = !strict
+        || (match (host.session.head(), cx.head) {
+            (Head::Ref(a), Head::Ref(b)) => a == b,
+            (Head::Detached(a), Head::Detached(b)) => a.is_some() == b.is_some(),
+            _ => false,
+        } && cx.position.and_then(|p| state_of(cx.tl, p)) == host.session.position().and_then(|p| state_of(replay, p)));
+    Ok(ops_equal && refs_equal && here_equal)
 }

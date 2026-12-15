@@ -16,12 +16,17 @@ const TIME: &str = "2026-12-01T00:00:00Z";
 
 /// `smesh <args>` in-process on the standard server: (exit code, stdout, stderr).
 fn smesh(args: &[&str]) -> (i32, String, String) {
+    smesh_as(AUTHOR, TIME, args)
+}
+
+/// As [`smesh`] with another author and node time.
+fn smesh_as(author: &str, time: &str, args: &[&str]) -> (i32, String, String) {
     let mut input = Cursor::new(Vec::new());
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = {
         let mut io = Io { stdin: &mut input, stdout: &mut out, stderr: &mut err };
         let argv: Vec<&str> =
-            std::iter::once("smesh").chain(["--author", AUTHOR, "--fixed-time", TIME]).chain(args.iter().copied()).collect();
+            std::iter::once("smesh").chain(["--author", author, "--fixed-time", time]).chain(args.iter().copied()).collect();
         run(argv, &mut |s| connect_standard(s), &mut io)
     };
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
@@ -107,9 +112,33 @@ fn build(scratch: &Scratch, name: &str, script: &str, extra: &[&str]) -> std::pa
     p
 }
 
+/// The node files and the ref files of a project, by name: the timeline as git would see it.
+fn timeline_files(p: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    fn walk(dir: &Path, rel: &str, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let name = format!("{rel}/{}", e.file_name().to_string_lossy());
+            if e.path().is_dir() {
+                walk(&e.path(), &name, out);
+            } else {
+                out.insert(name, std::fs::read(e.path()).unwrap());
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    for sub in ["ops", "refs/heads"] {
+        walk(&p.join("timeline").join(sub), sub, &mut out);
+    }
+    out
+}
+
 /// Both views replay to the session's state; the journal also to its nodes, refs and tip.
 fn property(scratch: &Scratch, name: &str, script: &str) {
     let p = build(scratch, name, script, &[]);
+    property_of(scratch, name, &p);
+}
+
+fn property_of(scratch: &Scratch, name: &str, p: &Path) {
+    let p = p.to_path_buf();
     let want = shape(&p);
 
     let lean = export(&p, "path");
@@ -132,8 +161,11 @@ fn property(scratch: &Scratch, name: &str, script: &str) {
     // Journal to path: the lean script of a project rebuilt from a journal is the lean script
     // of the source.
     assert_eq!(export(&r, "path"), lean, "{name}: path view of the rebuilt project");
-    // The journal of the rebuilt project is the journal it was built from (its process is the
-    // script's steps), and exporting is deterministic.
+    // Every node file (abandoned ones included) and every ref file is the same, byte for byte.
+    assert_eq!(timeline_files(&r), timeline_files(&p), "{name}: the rebuilt timeline");
+    // The rebuilt project's own process is the journal it was built from, and exporting twice
+    // gives the same text.
+    assert_eq!(export(&r, "journal"), full, "{name}: journal of the rebuilt project");
     assert_eq!(export(&p, "journal"), full);
 }
 
@@ -165,6 +197,73 @@ fn a_tip_reached_after_undos_and_an_abandoned_branch() {
         assert!(journal.contains(st), "{st}\n{journal}");
     }
     assert_eq!(journal.matches("model.create_brick").count(), 2, "{journal}");
+}
+
+#[test]
+fn an_openmc_deck_project() {
+    let sc = Scratch::new(&format!("f13-openmc-{}", std::process::id()));
+    let geo = sc.join("geometry.xml");
+    std::fs::write(
+        &geo,
+        "<?xml version=\"1.0\"?><geometry>\
+         <cell id=\"1\" material=\"1\" region=\"1 -2 3 -4 5 -6\" universe=\"1\"/>\
+         <cell id=\"2\" material=\"2\" region=\"7 -8 3 -4 5 -6\" universe=\"1\"/>\
+         <surface id=\"1\" type=\"x-plane\" boundary=\"vacuum\" coeffs=\"0\"/><surface id=\"2\" type=\"x-plane\" coeffs=\"5\"/>\
+         <surface id=\"7\" type=\"x-plane\" coeffs=\"5\"/><surface id=\"8\" type=\"x-plane\" boundary=\"vacuum\" coeffs=\"10\"/>\
+         <surface id=\"3\" type=\"y-plane\" boundary=\"vacuum\" coeffs=\"0\"/><surface id=\"4\" type=\"y-plane\" boundary=\"vacuum\" coeffs=\"10\"/>\
+         <surface id=\"5\" type=\"z-plane\" boundary=\"vacuum\" coeffs=\"0\"/><surface id=\"6\" type=\"z-plane\" boundary=\"vacuum\" coeffs=\"10\"/></geometry>",
+    )
+    .unwrap();
+    let p = sc.join("openmc");
+    ok(&["new", &s(&p)]);
+    ok(&["-p", &s(&p), "import-openmc", &s(&geo)]);
+    property_of(&sc, "openmc", &p);
+    let v = json(&["-p", &s(&p), "script"]);
+    assert_eq!(v["inputs"].as_array().unwrap().len(), 1, "the deck is a staged input: {v}");
+}
+
+#[test]
+fn a_journal_does_not_depend_on_who_ran_it_or_when() {
+    let sc = Scratch::new(&format!("f13-meta-{}", std::process::id()));
+    let p = sc.join("mixed");
+    ok(&["new", &s(&p)]);
+    let run1 = sc.join("run1.smesh");
+    std::fs::write(
+        &run1,
+        "let a = model.create_brick(x: 2.0, y: 2.0, z: 2.0)\nlet h0 = timeline.head().node\nmesh.size(targets: a.volume, size: 1.0)\n\
+         timeline.branch(\"alt\", at: h0)\nmesh.size(targets: a.volume, size: 0.5)\n",
+    )
+    .unwrap();
+    let run2 = sc.join("run2.smesh");
+    std::fs::write(
+        &run2,
+        "timeline.checkout(\"main\")\nlet m = timeline.head().node\nmesh.scheme(targets: all volumes, scheme: \"map\")\n\
+         timeline.checkout(node: m)\nmesh.size(targets: all volumes, size: 0.25)\n",
+    )
+    .unwrap();
+    // Two runs by different people at different times; the second ends detached after an op.
+    assert_eq!(smesh_as("ann", "2026-11-01T00:00:00Z", &["-p", &s(&p), "run", &s(&run1)]).0, 0);
+    assert_eq!(smesh_as("bob", "2026-12-24T12:00:00Z", &["-p", &s(&p), "run", &s(&run2)]).0, 0);
+    let st = json(&["-p", &s(&p), "status"]);
+    assert!(st["head"].get("node").is_some(), "the session ends detached: {st}");
+
+    let full = ok(&["-p", &s(&p), "script", "--view", "journal", "--verify"]);
+    assert!(full.contains("distinct author/time pairs"), "{full}");
+    assert!(!full.contains(&st["position"].as_str().unwrap().to_owned()), "no node hash in the script");
+    let q = sc.join("mixed-replay");
+    replay(&full, &p, &q);
+    // Another author and time: node hashes differ, nothing else does.
+    let (a, b) = (shape(&p), shape(&q));
+    assert_eq!(a["state"], b["state"]);
+    assert_eq!(a["nodes"], b["nodes"]);
+    assert_eq!(
+        a["branches"].as_object().unwrap().keys().collect::<Vec<_>>(),
+        b["branches"].as_object().unwrap().keys().collect::<Vec<_>>()
+    );
+    assert_eq!(a["head"].get("node").is_some(), b["head"].get("node").is_some());
+    for rev in ["main", "alt"] {
+        assert_eq!(ok(&["-p", &s(&p), "hash", "--at", rev]), ok(&["-p", &s(&q), "hash", "--at", rev]), "{rev}");
+    }
 }
 
 #[test]

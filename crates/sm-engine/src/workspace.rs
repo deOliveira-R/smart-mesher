@@ -685,7 +685,7 @@ impl Workspace {
     /// Change the history setting of the project and record the switch.
     ///
     /// Switching to [`History::Process`] first writes the steps the journal lacks, taken from
-    /// this checkout's cache log when it is complete (see [`journal::switch_steps`]), then a
+    /// this checkout's cache log when it is complete and agrees with what the journal already holds, then a
     /// `history` entry. Switching to [`History::Path`] writes the `history` entry as the last
     /// durable step. The journal files stay either way: the setting only decides whether new
     /// steps are added.
@@ -729,7 +729,7 @@ impl Workspace {
     }
 
     /// The script that produces this session's result from cold (ruling F13). See
-    /// [`script`](crate::script) for the two views and how staged inputs are named.
+    /// [`script`] for the two views and how staged inputs are named.
     ///
     /// Errors: `unknown-ref` for a `branch` that does not exist; `process-not-recorded` for the
     /// journal view of a `history = path` project whose checkout log does not cover the process;

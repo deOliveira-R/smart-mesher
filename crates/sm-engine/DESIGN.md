@@ -72,9 +72,13 @@ the same state: `Workspace::export_script` (protocol `session.script`, `smesh sc
 to a branch tip, written by `sm_lang::record_script`; undone and abandoned work is not in it.
 `journal` is the full process in order: every op as applied, and `timeline.undo()`,
 `timeline.redo()`, `timeline.checkout(..)`, `timeline.branch(..)` as statements. Running a journal
-on a fresh project reproduces the timeline nodes (same hashes), the refs and the tip, provided the
-replay uses the source's `--author` and `--fixed-time` (node hashes cover author, time and message;
-the header of the script says which values the source used). A journal replays to the same lean
+on a fresh project reproduces the timeline nodes, the refs and the tip. The states, the node graph,
+the refs and where HEAD stands always reproduce; the node *hashes* also do when the replay uses the
+source's `--author` and `--fixed-time` (a node hash covers author, time and message; the script's
+header says which values the source used, or that they varied). The script never carries a node
+hash: a node it must address (`timeline.checkout(node: ..)`, `timeline.branch(.., at: ..)`) is bound
+to a variable (`let jn0 = timeline.head().node`) when the replay stands on it, so a replay under
+other metadata still runs. A journal replays to the same lean
 script: the `path` view of a project rebuilt from a journal equals the `path` view of the source.
 
 Export is a pure function of the timeline and the steps. The journal export follows the steps
@@ -82,8 +86,15 @@ through a model of HEAD and the refs and checks each against where the process s
 the end the model must equal the session's refs, HEAD and position. If it does not (a trimmed or
 foreign log, journals of clones that diverged) the export fails with `journal-incomplete` (or
 `process-not-recorded` on a `path` project, see below): a partial process is never returned as if
-it were whole. `ScriptOptions::verify` also replays the text in a scratch session (with the source
-nodes' metadata) and compares nodes, refs, HEAD and position.
+it were whole. `ScriptOptions::verify` also replays the text in a scratch session, the way `smesh
+run` would (one author and time for every node), and compares the state after every op, every ref's
+tip state, and HEAD and the position's state.
+
+A *durable* journal describes the project, not one checkout: HEAD is per checkout (a fresh clone
+stands on `main` wherever the origin ended), so for it only the refs must end equal, and a step that
+starts elsewhere than the model stands gets the checkout it implies (written as `// implied
+checkout`). A log of this checkout (cache or memory) is strict: every step must start where the
+one before ended.
 
 Statements the language lacks (`reset`, deleting or renaming a branch, creating a branch without
 switching to it) are written as `// NOT REPRODUCED ...` comments; the export is then `complete =
@@ -118,8 +129,18 @@ file, so a project made before the setting is written back byte for byte):
   `Workspace::set_history`, `smesh history <value>` (closed project), or `smesh new --history`.
 
 Where it lives in `persist`: after nodes and refs, the journal entries first, then the cache log,
-each counted separately so a failure between them never writes a step twice. A journal that
-disagrees with itself after a merge of clones that diverged is reported, not repaired.
+each counted separately so a failure between them never writes a step twice. Known limits, all of
+which fail closed (`journal-incomplete`, never a script that differs silently):
+
+* A crash between the ref write and the journal append leaves a step in the project that the
+  journal lacks (the writes cannot be atomic across files). The project opens and works; its journal
+  view is refused from then on. (`tests/it/history.rs` sweeps every write point.)
+* Switching to `process` on a project whose cache log is absent or incomplete (a fresh clone, a log
+  trimmed at 10 000 steps) cannot recover the earlier process: the journal starts mid-way and is
+  refused. A baseline entry (refs and HEAD at the switch, exported as a refs-style record first)
+  would fix this and is not built. Use `smesh new --history process` to record from the start.
+* Journals of clones that diverged are interleaved by `(seq, file name)`; if the interleaving does
+  not lead to the refs, the export is refused, not repaired.
 
 ## Atomic writes and the crash argument
 

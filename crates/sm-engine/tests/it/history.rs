@@ -84,19 +84,24 @@ fn a_project_from_before_the_setting_opens_unchanged() {
     {
         let (b, _) = builder();
         let mut ws = b.open(&p).unwrap();
-        assert!(ws.query("counter.total", &serde_json::json!({})).unwrap()["total"].as_i64().is_some());
-        ws.undo().unwrap();
+        let t0 = total(&ws);
+        ws.apply(&AddAll { delta: 7 }, &opts()).unwrap();
+        assert_eq!(total(&ws), t0 + 7);
         ws.close().unwrap();
     }
     let after = tree(&p, true);
     assert_eq!(after["project.toml"], toml);
     assert!(!p.join("timeline/journal").exists());
     assert!(after.keys().all(|k| !k.contains("journal")));
+    let added: Vec<&String> = after.keys().filter(|k| !before.contains_key(*k)).collect();
+    assert_eq!(added.len(), 1, "exactly the new node file: {added:?}");
+    assert!(added[0].starts_with("timeline/ops/"));
     for (rel, bytes) in &before {
         if rel != "timeline/refs/heads/main" {
             assert_eq!(&after[rel], bytes, "{rel}");
         }
     }
+    assert_ne!(after["timeline/refs/heads/main"], before["timeline/refs/heads/main"]);
 }
 
 #[test]
@@ -140,7 +145,8 @@ fn path_projects_write_no_journal_but_the_cache_log_serves_the_journal_view() {
     for stmt in ["timeline.undo()", "timeline.redo()", "timeline.checkout(\"main\")", "timeline.branch(\"alt\")"] {
         assert!(j.text.contains(stmt), "{stmt} in\n{}", j.text);
     }
-    assert!(j.text.contains("timeline.checkout(node: \""));
+    assert!(j.text.contains("timeline.checkout(node: jn"), "{}", j.text);
+    assert!(!j.text.contains("checkout(node: \""), "no node hash in the script:\n{}", j.text);
     ws.close().unwrap();
     // After a restart the cache log still covers the process.
     let (b, _) = builder();
@@ -204,7 +210,7 @@ fn a_process_project_serves_the_journal_from_the_durable_log_in_a_fresh_clone() 
 }
 
 #[test]
-fn a_clone_that_stands_elsewhere_than_the_process_ended_is_reported() {
+fn a_clone_that_stands_elsewhere_than_the_process_ended_still_exports() {
     let dir = TempDir::new("clone2");
     let p = dir.project("p");
     let (b, _) = builder();
@@ -216,9 +222,11 @@ fn a_clone_that_stands_elsewhere_than_the_process_ended_is_reported() {
     fs::copy(p.join("project.toml"), q.join("project.toml")).unwrap();
     copy_dir(&p.join("timeline"), &q.join("timeline"));
     let (b, _) = builder();
-    let ws = b.open(&q).unwrap();
-    let e = ws.export_script(&view(ScriptView::Journal)).unwrap_err();
-    assert_eq!(e.code(), "journal-incomplete", "{e}");
+    let mut ws = b.open(&q).unwrap();
+    ws.apply(&AddAll { delta: 3 }, &opts()).unwrap();
+    let j = ws.export_script(&view(ScriptView::Journal)).unwrap();
+    assert_eq!(j.source, Some(ProcessSource::Durable));
+    assert_eq!(j.verified, Some(true), "{}", j.text);
 }
 
 #[test]
@@ -320,4 +328,123 @@ fn an_empty_session_exports_an_empty_script() {
         assert_eq!((s.nodes, s.statements), (0, 0));
         assert_eq!(s.verified, Some(true));
     }
+}
+
+#[test]
+fn journal_is_bit_identical_across_thread_counts() {
+    let scenario = |threads: usize| {
+        rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool").install(|| {
+            let dir = TempDir::new(&format!("jthreads{threads}"));
+            let p = dir.project("p");
+            let (b, _) = builder();
+            let mut ws = b.create(&p, process_cfg("proc")).unwrap();
+            eventful(&mut ws);
+            let text = ws.export_script(&view(ScriptView::Journal)).unwrap().text;
+            ws.close().unwrap();
+            (tree_hash(&p), text)
+        })
+    };
+    let one = scenario(1);
+    assert_eq!(one, scenario(4));
+    assert_eq!(one, scenario(1));
+}
+
+#[test]
+fn an_op_applied_while_detached_is_followed_by_the_journal() {
+    let dir = TempDir::new("detached");
+    let p = dir.project("p");
+    let (b, _) = builder();
+    let mut ws = b.create(&p, ProjectConfig::new("lean")).unwrap();
+    let id = create(&mut ws, "a", 1);
+    let first = add(&mut ws, id, 2);
+    add(&mut ws, id, 3);
+    ws.checkout(Rev::Node(first)).unwrap();
+    ws.apply(&AddAll { delta: 4 }, &opts()).unwrap();
+    ws.apply(&AddAll { delta: 5 }, &opts()).unwrap();
+    let j = ws.export_script(&view(ScriptView::Journal)).unwrap();
+    assert_eq!(j.verified, Some(true), "{}", j.text);
+    assert!(j.text.contains("timeline.checkout(node: "), "{}", j.text);
+}
+
+#[test]
+fn a_clone_continues_a_process_it_did_not_start() {
+    let dir = TempDir::new("clone3");
+    let p = dir.project("p");
+    let (b, _) = builder();
+    let mut ws = b.create(&p, process_cfg("proc")).unwrap();
+    eventful(&mut ws); // ends detached
+    ws.close().unwrap();
+    let q = dir.project("clone");
+    fs::create_dir_all(&q).unwrap();
+    fs::copy(p.join("project.toml"), q.join("project.toml")).unwrap();
+    copy_dir(&p.join("timeline"), &q.join("timeline"));
+    let (b, _) = builder();
+    let mut ws = b.open(&q).unwrap();
+    // The clone stands on `main`, not where the origin ended: the process still exports.
+    let j = ws.export_script(&view(ScriptView::Journal)).unwrap();
+    assert_eq!(j.verified, Some(true), "{}", j.text);
+    // It works on, with a fork, an undo and an op of its own; one more clone-side checkout too.
+    ws.apply(&AddAll { delta: 9 }, &opts()).unwrap();
+    ws.undo().unwrap();
+    ws.fork("mine", None).unwrap();
+    ws.apply(&AddAll { delta: 11 }, &opts()).unwrap();
+    ws.checkout(Rev::Ref("alt".into())).unwrap();
+    let j = ws.export_script(&view(ScriptView::Journal)).unwrap();
+    assert_eq!(j.verified, Some(true), "{}", j.text);
+    assert!(j.text.contains("implied checkout"), "{}", j.text);
+    assert!(j.text.contains("timeline.branch(\"mine\""), "{}", j.text);
+    // Sequence numbers continue the origin's.
+    let files = journal_files(&q);
+    assert!(files.last().unwrap().starts_with(&format!("{:010}-", files.len())), "{files:?}");
+}
+
+#[test]
+fn a_crash_at_any_write_leaves_a_project_that_opens_and_a_journal_that_is_whole_or_refused() {
+    let dir = TempDir::new("jcrash");
+    let base = dir.project("base");
+    let (b, _) = builder();
+    let mut ws = b.create(&base, process_cfg("proc")).unwrap();
+    let id = create(&mut ws, "a", 0);
+    add(&mut ws, id, 1);
+    ws.close().unwrap();
+    let act = |ws: &mut Workspace| -> Result<(), EngineError> {
+        ws.apply(&AddAll { delta: 5 }, &opts())?;
+        ws.undo()?;
+        ws.fork("try", None)?;
+        ws.apply(&AddAll { delta: 6 }, &opts())?;
+        Ok(())
+    };
+    let counted = dir.project("count");
+    copy_dir(&base, &counted);
+    let inj = sm_engine::FaultInjector::counting();
+    let (b, _) = builder();
+    let mut ws = b.fault(inj.clone()).open(&counted).unwrap();
+    act(&mut ws).unwrap();
+    ws.close().unwrap();
+    let points = inj.points();
+    assert!(points > 8, "{points}");
+    let mut refused = 0;
+    for k in 0..points {
+        let work = dir.project(&format!("w{k}"));
+        copy_dir(&base, &work);
+        let inj = sm_engine::FaultInjector::fail_at(k);
+        let (b, _) = builder();
+        let mut ws = b.fault(inj.clone()).open(&work).unwrap();
+        assert!(act(&mut ws).is_err() && inj.tripped(), "point {k}");
+        drop(ws);
+        let (b, _) = builder();
+        let mut ws = b.open(&work).unwrap_or_else(|e| panic!("point {k}: does not open: {e}"));
+        match ws.export_script(&view(ScriptView::Journal)) {
+            // Whole and verified, or it says itself that it is not (a fork that crashed after the
+            // branch was made leaves a bare branch step the language cannot write).
+            Ok(j) => assert!(j.verified == Some(true) || !j.complete, "point {k}: {}", j.text),
+            Err(e) => {
+                // Refused, never wrong: the step that reached the refs but not the journal.
+                assert_eq!(e.code(), "journal-incomplete", "point {k}: {e}");
+                refused += 1;
+            }
+        }
+        ws.apply(&AddAll { delta: 1 }, &opts()).unwrap_or_else(|e| panic!("point {k}: {e}"));
+    }
+    assert!(refused < points, "some crash points leave a whole journal");
 }

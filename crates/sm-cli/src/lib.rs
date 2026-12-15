@@ -2,7 +2,8 @@
 //!
 //! Every subcommand is one [`sm_protocol::Request`] (preceded by `session.open` under `-p`, and
 //! followed by `session.save` after a command that changes a project). The crate holds no
-//! modeling or meshing logic and never touches a workspace: [`run`] codes against
+//! modeling or meshing logic and builds no workspace (two F13 exceptions use `sm-engine`'s public API: the
+//! read-only `session.script` answer and the closed-project `history` setting): [`run`] codes against
 //! `dyn Endpoint`, so tests drive it with a recording fake and the binary hands it an in-process
 //! [`sm_server::Server`] built from [`sm_server::standard`] ([`connect_standard`]).
 //!
