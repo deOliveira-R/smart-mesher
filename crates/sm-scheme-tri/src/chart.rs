@@ -6,13 +6,28 @@
 //! ```text
 //! w = (s (u - u0), v - v0)        s = -1 if the carrier sense is Reversed (loops stay CCW)
 //! z = L^T w                       G = L L^T = J^T M J at the loop centroid (Cholesky)
-//! q = scale * z + c               scale a power of two, c puts the loops into [1, 2]
+//! q = c + snap(scale * z)         scale a power of two, c puts the loops into [1, 2]
 //! ```
 //!
 //! `M` is the size metric at the loop centroid (`I / h^2` without a size field), so one chart
 //! unit is about one target edge length. Because `scale` is a power of two and `c` a single
 //! translation, all loop coordinates are plain doubles of similar magnitude; the kernel works on
 //! exactly those doubles.
+//!
+//! **Translation invariance (W6-5).** The chart is anchored at the face itself: `z` is measured
+//! from the loop centroid `uv0` (the *anchor*, a function of the face's own nodes), `c` is the
+//! chart position of the anchor, and `snap` rounds `scale * z` to the grid `2^-24` of the unit
+//! extent. A translate of the face, whose absolute coordinates differ by rounding noise
+//! (`ulp(|p|)`, far below the grid), therefore gets the same chart coordinates (bit for bit,
+//! unless a value sits within the noise of a grid boundary). The kernel also never sees absolute
+//! 3-D positions: [`Geometry2::lift`] returns the position *relative to the anchor point*
+//! ([`FaceChart::anchor`]), exactly affine in `q` for planar faces, and `size` and `metric_map`
+//! add the anchor back, so the size field is still sampled at absolute positions.
+//!
+//! The guarantee is for **planar** faces (plane carrier or Newell plane). For a curved carrier
+//! the chart is still snapped (the boundary uv come from pcurves and do not depend on the
+//! position), but the relative lift is `S(uv) - S(uv0)` and carries the rounding of the absolute
+//! evaluation, which can break a tie of the kernel differently in a translate.
 //!
 //! Poles: a degenerate coedge (a collapsed iso-line) is replaced in the chart by a ring of
 //! face-owned nodes around the pole, and the pole fan (`m` explicit triangles
@@ -207,7 +222,14 @@ pub struct FaceChart<'a> {
     psi0: f64,
     kind: ChartKind,
     scale: f64,
-    shift: [f64; 2],
+    /// Chart position of the anchor (`uv0`): on the snap grid.
+    qc: [f64; 2],
+    /// True if `q` was rounded to the grid (off only if that would merge two nodes).
+    snapped: bool,
+    /// The anchor point `S(uv0)`; kernel positions are relative to it.
+    anchor: Point3,
+    /// `(S_u, S_v)` of a planar carrier: the relative lift is then exactly affine in `q`.
+    affine: Option<(Vector3, Vector3)>,
     isometric: bool,
     aniso: bool,
     size: Option<&'a dyn SizeField>,
@@ -259,7 +281,7 @@ impl<'a> FaceChart<'a> {
             if n == 0 || !is_pos(sum) {
                 return Err(TriError::BoundaryTooCoarse { face, nodes: pos.iter().map(Vec::len).sum() });
             }
-            sum / n as f64
+            quantize_size(sum / n as f64)
         };
         // Surface parameters of the loop nodes.
         let plane = if surface.is_none() { Some(newell_frame(cx, face, &pos)?) } else { None };
@@ -478,16 +500,71 @@ impl<'a> FaceChart<'a> {
         if !(ext > 0.0 && ext.is_finite()) {
             return Err(TriError::Degenerate("face has zero extent in the chart".into()));
         }
-        let scale = 1.0 / pow2_ceil(ext);
-        let shift = [1.0 - zmin[0] * scale, 1.0 - zmin[1] * scale];
-        for cl in &mut chart_loops {
-            for nd in &mut cl.nodes {
-                let z = zmap(nd.uv);
-                nd.q = [z[0] * scale + shift[0], z[1] * scale + shift[1]];
+        // The guard keeps an extent that is an exact power of two (a unit square) from flipping
+        // the scale when a translate's extent differs by an ulp.
+        let scale = 1.0 / pow2_ceil(ext * (1.0 + SCALE_GUARD));
+        let place = |snap: bool| -> ([f64; 2], Vec<Vec<[f64; 2]>>) {
+            let qc = [1.0 - zmin[0] * scale, 1.0 - zmin[1] * scale];
+            let qc = if snap { [snap_grid(qc[0]), snap_grid(qc[1])] } else { qc };
+            let qs = chart_loops
+                .iter()
+                .map(|cl| {
+                    cl.nodes
+                        .iter()
+                        .map(|nd| {
+                            let z = zmap(nd.uv);
+                            let d = [z[0] * scale, z[1] * scale];
+                            if snap { [qc[0] + snap_grid(d[0]), qc[1] + snap_grid(d[1])] } else { [qc[0] + d[0], qc[1] + d[1]] }
+                        })
+                        .collect()
+                })
+                .collect();
+            (qc, qs)
+        };
+        let (mut qc, mut qs) = place(true);
+        let mut snapped = true;
+        {
+            // Rounding must not merge two distinct nodes; if it does, keep the exact doubles.
+            let mut seen: std::collections::BTreeSet<[u64; 2]> = std::collections::BTreeSet::new();
+            let dup = qs.iter().flatten().any(|q| !seen.insert([q[0].to_bits(), q[1].to_bits()]));
+            if dup {
+                (qc, qs) = place(false);
+                snapped = false;
             }
         }
-        let chart =
-            FaceChart { face, surface, plane, flip, uv0: uv_c, psi0, kind, scale, shift, isometric, aniso, size: cx.size, h0, next_index };
+        for (cl, ql) in chart_loops.iter_mut().zip(&qs) {
+            for (nd, q) in cl.nodes.iter_mut().zip(ql) {
+                nd.q = *q;
+            }
+        }
+        // The anchor and, for a planar carrier, the exact affine relative lift.
+        let anchor = p_c;
+        let affine = match &kind {
+            ChartKind::Linear { .. } if planar_at(surface, flip, &lo, &hi, uv_c) => {
+                let (du, dv) = jet(uv_c);
+                Some((du, dv))
+            }
+            _ => None,
+        };
+        let chart = FaceChart {
+            face,
+            surface,
+            plane,
+            flip,
+            uv0: uv_c,
+            psi0,
+            kind,
+            scale,
+            qc,
+            snapped,
+            anchor,
+            affine,
+            isometric,
+            aniso,
+            size: cx.size,
+            h0,
+            next_index,
+        };
         Ok((chart, chart_loops))
     }
 
@@ -520,12 +597,13 @@ impl<'a> FaceChart<'a> {
     /// Chart coordinates of surface parameters.
     pub fn to_q(&self, uv: [f64; 2]) -> [f64; 2] {
         let z = z_of(&self.kind, self.flip, self.uv0, self.psi0, uv);
-        [z[0] * self.scale + self.shift[0], z[1] * self.scale + self.shift[1]]
+        let d = [z[0] * self.scale, z[1] * self.scale];
+        if self.snapped { [self.qc[0] + snap_grid(d[0]), self.qc[1] + snap_grid(d[1])] } else { [self.qc[0] + d[0], self.qc[1] + d[1]] }
     }
 
     /// Surface parameters (on the loop branch, not wrapped) of chart point `q`.
     pub fn to_uv(&self, q: [f64; 2]) -> [f64; 2] {
-        let z = [(q[0] - self.shift[0]) / self.scale, (q[1] - self.shift[1]) / self.scale];
+        let z = [(q[0] - self.qc[0]) / self.scale, (q[1] - self.qc[1]) / self.scale];
         match &self.kind {
             ChartKind::Linear { inv, .. } => {
                 let w = [inv[0] * z[0] + inv[1] * z[1], inv[2] * z[1]];
@@ -565,6 +643,35 @@ impl<'a> FaceChart<'a> {
     /// The surface point of chart point `q`.
     pub fn lift3(&self, q: [f64; 2]) -> Point3 {
         self.point_at(self.to_uv(q))
+    }
+
+    /// The anchor point `S(uv0)` of the chart (the loop centroid in the surface parameters):
+    /// the origin of the frame the kernel works in, a function of the face's own nodes.
+    pub fn anchor(&self) -> Point3 {
+        self.anchor
+    }
+
+    /// The surface point of chart point `q` relative to [`FaceChart::anchor`]. For a planar
+    /// carrier it is `S_u du + S_v dv` of the parameter offsets from the anchor, computed from
+    /// `q - qc` alone, so it does not depend on the face's absolute position at all.
+    pub fn lift_rel(&self, q: [f64; 2]) -> Point3 {
+        if let (Some((su, sv)), ChartKind::Linear { inv, .. }) = (&self.affine, &self.kind) {
+            let z = [(q[0] - self.qc[0]) / self.scale, (q[1] - self.qc[1]) / self.scale];
+            let w = [inv[0] * z[0] + inv[1] * z[1], inv[2] * z[1]];
+            let v = *su * (self.flip * w[0]) + *sv * w[1];
+            return Point3::new(v.x, v.y, v.z);
+        }
+        // Curved carrier: `S(uv) - S(uv0)` carries the rounding of the absolute evaluation
+        // (`ulp(|S|)`), so a translated curved face is NOT guaranteed the same mesh (see the
+        // module doc). Rounding this difference to a grid fixes that in tests but moves the
+        // default tet cylinder's worst scaled Jacobian below its 0.34 bound (0.3417 to 0.3220),
+        // so it is not taken; ruling needed (W6-5 report).
+        let p = self.lift3(q);
+        Point3::new(p.x - self.anchor.x, p.y - self.anchor.y, p.z - self.anchor.z)
+    }
+
+    fn absolute(&self, p: Point3) -> Point3 {
+        Point3::new(p.x + self.anchor.x, p.y + self.anchor.y, p.z + self.anchor.z)
     }
 
     /// `d(point)/d(q)` as three rows `[dq1, dq2]` (x, y, z).
@@ -607,14 +714,16 @@ impl<'a> FaceChart<'a> {
     }
 }
 
+/// The kernel's frame is the anchor's: `lift` is [`FaceChart::lift_rel`], and `size` and
+/// `metric_map` take positions in that frame and sample the field at the absolute point.
 impl Geometry2 for FaceChart<'_> {
     fn lift(&self, q: [f64; 2]) -> Point3 {
-        self.lift3(q)
+        self.lift_rel(q)
     }
 
     fn size(&self, p: Point3) -> f64 {
         match self.size {
-            Some(f) => f.size(p),
+            Some(f) => f.size(self.absolute(p)),
             None => self.h0,
         }
     }
@@ -642,7 +751,7 @@ impl Geometry2 for FaceChart<'_> {
         if !self.aniso {
             return None;
         }
-        let m = self.size?.metric(p).0;
+        let m = self.size?.metric(self.absolute(p)).0;
         // M = C C^T (lower Cholesky); |C^T e|^2 = e^T M e.
         let c00 = m[0].sqrt();
         if !is_pos(c00) {
@@ -663,6 +772,44 @@ impl Geometry2 for FaceChart<'_> {
         let c22 = d22.sqrt();
         Some([[c00, c10, c20], [0.0, c11, c21], [0.0, 0.0, c22]])
     }
+}
+
+/// Relative size of the chart snap grid: `2^-24` of the unit extent (see the module doc).
+const SNAP_GRID: f64 = 16_777_216.0;
+
+/// Guard on the power-of-two scale (see `lift`): `2^-20`.
+const SCALE_GUARD: f64 = 1.0 / 1_048_576.0;
+
+/// Round to the chart snap grid.
+fn snap_grid(x: f64) -> f64 {
+    (x * SNAP_GRID).round() / SNAP_GRID
+}
+
+/// The default size rounded to 24 significant bits, so that translates of a face (whose mean
+/// boundary segment length differs in the last bits) get the same size.
+fn quantize_size(h: f64) -> f64 {
+    if h.is_finite() && h > 0.0 { f64::from_bits(h.to_bits() & !((1u64 << 29) - 1)) } else { h }
+}
+
+/// True if the carrier is flat on the parameter box: zero second partials at the centroid and
+/// the box corners (a plane carrier, or the Newell plane of a face without a carrier).
+fn planar_at(surface: Option<&dyn ParametricSurface>, flip: f64, lo: &[f64; 2], hi: &[f64; 2], uv_c: [f64; 2]) -> bool {
+    let _ = flip;
+    let Some(s) = surface else {
+        return true;
+    };
+    let d = s.domain();
+    let mut at = vec![uv_c];
+    for &x in &[lo[0], hi[0]] {
+        for &y in &[lo[1], hi[1]] {
+            at.push([x, y]);
+        }
+    }
+    at.iter().all(|uv| {
+        let j = s.jet(Uv::new(d.u.wrap(uv[0]), d.v.wrap(uv[1])));
+        let z = |v: Vector3| v.x == 0.0 && v.y == 0.0 && v.z == 0.0;
+        z(j.duu) && z(j.duv) && z(j.dvv)
+    })
 }
 
 /// `z` of surface parameters `uv` for the chart kind.

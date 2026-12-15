@@ -49,7 +49,7 @@ const PIN_HASHES: [&str; 3] = [
 const ENCLOSED_HASHES: [&str; 3] = [
     "8cdcb65bfef688ff4804606968a1be43f8261b7b5bd9a683bbd22ffcef958bfe",
     "5dd202e512ebe0b55bed8c6f88a1e1449e625da091ba4c6d94a0841d0a6ffc47",
-    "0804bbbffc493a1a399145c657edbb7554381df129af432830f312a4a72204b2",
+    "608a1e6e33624cb8483edb495fe81ab55ff752da0f8c59695f6aec1aa9176dc7",
 ];
 const LEFTOUT_H_MESH: &str = "7c35281130588d85a02f14b8a29ff3d052f1c7b0c38435b134b8c70c08eb8cb0";
 const WARPED_H_MESH: &str = "45de87c0fddd5b56bdc26eddf66e416fd69db68987a4e26b9cc2c9aa9d3880b8";
@@ -811,8 +811,8 @@ fn milestone_w3c_pin() {
     // P8: the enclosed pin.
     match (&enc, &inproc_enc) {
         (Ok(f), Ok((_, run))) => {
-            rows.eq(8, "enclosed cells", &h(f, "cells").unwrap_or_default(), &"733".to_owned());
-            rows.eq(8, "enclosed shapes (all-tet)", &h(f, "shapes").unwrap_or_default(), &"{Tet: 733}".to_owned());
+            rows.eq(8, "enclosed cells", &h(f, "cells").unwrap_or_default(), &"741".to_owned()); // 733 before W6-5 (TRI, translation-invariant triangle mesher)
+            rows.eq(8, "enclosed shapes (all-tet)", &h(f, "shapes").unwrap_or_default(), &"{Tet: 741}".to_owned());
             rows.eq(8, "enclosed violations", &h(f, "violations").unwrap_or_default(), &"0".to_owned());
             rows.near(8, "enclosed volume", floats(&f.prints, "mesh_volume").unwrap_or(0.0), 1.26 * 1.26, 1e-9);
             rows.eq(8, "mesh.auto_tet warnings (one per volume)", &auto_tet_warnings(run), &2);

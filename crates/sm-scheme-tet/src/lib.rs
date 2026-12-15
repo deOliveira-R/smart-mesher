@@ -3,6 +3,11 @@
 //! See `DESIGN.md`. The pure core is [`tetrahedralize`] (closed oriented triangle surface in,
 //! tets out; boundary points and triangles frozen) and [`delaunay`] (convex hull
 //! tetrahedralization). The scheme adapter is [`TetVolume`] and [`register`].
+//!
+//! Numerical note: the optimizer compares qualities, and those comparisons are sensitive to
+//! last-bit changes of `mean_ratio` (S17 census, `docs/design/w6/s17-census.md`: switching it to
+//! `cbrt(x)^2` changed some flip/smoothing decisions). Do not promise bit-identical output for any
+//! change to that function; re-run the census and re-bless the pinned rows instead.
 
 mod canon;
 mod delaunay;

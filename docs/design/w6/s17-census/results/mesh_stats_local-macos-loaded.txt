@@ -1,0 +1,32 @@
+10:47  up 26 days,  1:11, 9 users, load averages: 215.81 223.90 222.01
+== base
+counts 40 66 53 15
+cells 549078
+hashes 82297f21f1412469 ecd13e849e28d90a
+volume 6.3504000000000005
+valid true violations 0
+metric non_orthogonality count 1103911 mean 19.34568437655681 min 0.0 max 72.4946226688802 warn 0 fail 7
+metric skewness count 1103911 mean 0.12562659417025088 min 0.0001781502104605748 max 0.6921460976495568 warn 0 fail 0
+metric interpolation_weight count 1103911 mean 0.43192587022897433 min 0.12137427477621954 max 0.5 warn 0 fail 0
+metric face_flatness count 1103911 mean 1.0 min 1.0 max 1.0 warn 0 fail 0
+metric face_concavity count 1103911 mean 0.0 min 0.0 max 0.0 warn 0 fail 0
+metric cell_determinant count 549078 mean 0.6446614631547819 min 0.0029869024838530384 max 0.9981615819127517 warn 0 fail 0
+real 145.37
+user 63.50
+sys 0.49
+== cbrt
+counts 40 66 53 15
+cells 549078
+hashes 82297f21f1412469 ecd13e849e28d90a
+volume 6.3504000000000005
+valid true violations 0
+metric non_orthogonality count 1103911 mean 19.34568437655681 min 0.0 max 72.4946226688802 warn 0 fail 7
+metric skewness count 1103911 mean 0.12562659417025088 min 0.0001781502104605748 max 0.6921460976495568 warn 0 fail 0
+metric interpolation_weight count 1103911 mean 0.43192587022897433 min 0.12137427477621954 max 0.5 warn 0 fail 0
+metric face_flatness count 1103911 mean 1.0 min 1.0 max 1.0 warn 0 fail 0
+metric face_concavity count 1103911 mean 0.0 min 0.0 max 0.0 warn 0 fail 0
+metric cell_determinant count 549078 mean 0.6446614631547819 min 0.0029869024838530384 max 0.9981615819127517 warn 0 fail 0
+real 50.71
+user 44.79
+sys 0.29
+10:50  up 26 days,  1:15, 9 users, load averages: 119.09 186.02 207.25

@@ -2145,6 +2145,7 @@ dependencies = [
 name = "sm-scheme-tri"
 version = "0.0.0"
 dependencies = [
+ "proptest",
  "serde",
  "serde_json",
  "sm-cadio",

@@ -225,7 +225,10 @@ pub(crate) fn failed_in(e: SchemeError, cfg: &MesherConfig) -> OpError {
     };
     OpError::invalid_code(
         OVER_BUDGET_CODE,
-        format!("the plan needs about {cells:.3e} cells, above the budget of {max}; use a larger size, or {how}"),
+        format!(
+            "the plan's cell estimate is about {cells:.3e} (an estimate, not a count of the cells the run would make), above the budget of {max}; \
+             use a larger size, or {how}"
+        ),
     )
 }
 
@@ -331,7 +334,8 @@ fn face_guards(meshes: &MeshLayer, view: &dyn TopologyView, targets: &[EntityId]
     }
 }
 
-/// Rough cell count of a face run: per face, the square of the geometric mean of the solved
+/// Rough cell count of a face run (not upper-leaning: W6-5 EST proposes `Driver::estimate_face_cells`,
+/// see `sm-scheme-api` DESIGN.md): per face, the square of the geometric mean of the solved
 /// counts of its edges (exact for a structured quad face). Edges not in the plan are skipped; a
 /// face with none falls back to the mean over the whole plan. Like the volume estimate, it only
 /// guards against runaway requests.

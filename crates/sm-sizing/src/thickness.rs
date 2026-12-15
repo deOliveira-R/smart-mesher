@@ -35,6 +35,31 @@
 //! and the `curvature` field, never above either. A non-planar thin face imposes `cap` on samples
 //! of its edges (spacing at most `cap`, at most 2048 per edge) with the same grade.
 //!
+//! **Exact distance near the rim.** The polygon is inscribed in the true boundary, so a point on
+//! the rim would measure up to one sagitta away and the field would have a 256-tooth sawtooth
+//! there. Within four sagittas of the polygon (the largest sagitta over the chords of the face)
+//! the in-plane distance is therefore measured to the arcs of the nearest chord and its two
+//! neighbours, and a point between a chord and its arc counts as on the other side of the true
+//! boundary than the polygon says. Each arc is the circle through the chord's end points and the
+//! curve's point at the middle of the chord's parameter span:
+//!
+//! - a **circle** edge: the arc is the edge itself, so the distance is exact to rounding (a few
+//!   1e-16 relative; the tests assert 1e-12 of the field);
+//! - an **ellipse** or **spline** (or any smooth curve): a second-order fit. The error of the arc
+//!   against the curve is the error of a circle interpolating three points, at most
+//!   `chord^3 * max|dk/ds| / 20` plus fourth-order terms (`chord` the chord length, `dk/ds` the
+//!   derivative of the curvature along the arc length). For an ellipse of semi-axes 1 and 0.6 the
+//!   bound is 4.4e-6 and the measured error 1.6e-7 (the chord sagitta is 1.5e-4); the tests assert
+//!   the bound for an ellipse and for a closed cubic B-spline (the field carries it times `grade`);
+//! - a **line**, or a chord whose three points are collinear to rounding: a straight chord, which
+//!   is exact;
+//! - a chord on which the curve inflects or is not a minor arc (the fitted centre is not on the
+//!   other side of the chord from the middle point), or where the fit is not finite: **the chord
+//!   itself**, as before this change (error up to the sagitta of that chord, no worse than the
+//!   polygon);
+//! - beyond four sagittas from the polygon the chords are used, so the chord sawtooth remains
+//!   there (it is not corrected where the field is not needed to resolve the rim).
+//!
 //! Everything is a pure, order-independent function of the inputs.
 
 use serde_json::Value;
@@ -143,6 +168,48 @@ pub fn face_width(view: &dyn TopologyView, f: EntityId) -> Option<f64> {
     w.is_finite().then_some(w)
 }
 
+/// The circle through the ends and the middle point of one chord of an edge polyline, in plane
+/// coordinates: the curve itself where the edge is a circle, a second-order fit elsewhere.
+/// `r == 0` marks a straight chord (no arc).
+#[derive(Clone, Copy)]
+struct Arc {
+    c: [f64; 2],
+    r: f64,
+    /// The point of the curve in the middle of the chord's parameter span.
+    m: [f64; 2],
+}
+
+impl Arc {
+    const STRAIGHT: Self = Self { c: [0.0; 2], r: 0.0, m: [0.0; 2] };
+
+    /// Fit through `p0`, `m`, `p1`; straight when the three points are collinear to rounding or the
+    /// arc is not the minor one (its centre must lie on the other side of the chord from `m`).
+    fn fit(p0: [f64; 2], m: [f64; 2], p1: [f64; 2]) -> Self {
+        let (ax, ay, cx, cy) = (p0[0] - m[0], p0[1] - m[1], p1[0] - m[0], p1[1] - m[1]);
+        let d = 2.0 * (cx * ay - ax * cy);
+        let chord2 = (p1[0] - p0[0]).powi(2) + (p1[1] - p0[1]).powi(2);
+        // `!(a > b)` on purpose: also straight when a value is NaN.
+        let fits = d.abs() > 1e-12 * chord2;
+        if !fits {
+            return Self::STRAIGHT;
+        }
+        let (a2, c2) = (ax * ax + ay * ay, cx * cx + cy * cy);
+        let (ux, uy) = ((-a2 * cy + c2 * ay) / d, (a2 * cx - c2 * ax) / d);
+        let c = [m[0] + ux, m[1] + uy];
+        let r = ux.fm_hypot(uy);
+        let side = |q: [f64; 2]| (p1[0] - p0[0]) * (q[1] - p0[1]) - (p1[1] - p0[1]) * (q[0] - p0[0]);
+        if r.is_finite() && side(c) * side(m) < 0.0 { Self { c, r, m } } else { Self::STRAIGHT }
+    }
+}
+
+/// Squared distance from `(x, y)` to the segment `s` (`[x0, y0, x1, y1]`).
+fn chord_d2(s: &[f64; 4], x: f64, y: f64) -> f64 {
+    let (dx, dy) = (s[2] - s[0], s[3] - s[1]);
+    let l2 = dx * dx + dy * dy;
+    let t = if l2 > 0.0 { (((x - s[0]) * dx + (y - s[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    (s[0] + t * dx - x).powi(2) + (s[1] + t * dy - y).powi(2)
+}
+
 /// A planar thin face: the trimmed region in its plane.
 struct PlanarThin {
     o: Point3,
@@ -161,11 +228,112 @@ struct PlanarThin {
     reach: f64,
     /// Box of the plane rectangle `bx` (every point the distance is measured to lies in it).
     enc: Aabb,
+    /// One fitted arc per segment of `segs`.
+    arcs: Vec<Arc>,
+    /// Previous and next segment of the same edge (itself at an open end; wraps on a closed edge).
+    nbr: Vec<[u32; 2]>,
+    /// Chord distances below this use the arcs: four times the largest sagitta (0: all chords straight).
+    band: f64,
+    /// Box `[x_lo, y_lo, x_hi, y_hi]` of each run of [`BLOCK`] segments of `segs`.
+    blocks: Vec<[f64; 4]>,
 }
 
+/// Segments per block box of [`PlanarThin`].
+const BLOCK: usize = 16;
+
 impl PlanarThin {
+    /// Distance from `(x, y)` to the arc of segment `i` and whether the point lies between the
+    /// chord and the arc (the sliver that the polygon test gets wrong). A point outside the angular
+    /// span of the arc measures to the nearer end point.
+    fn arc_term(&self, i: usize, x: f64, y: f64) -> (f64, bool) {
+        let s = &self.segs[i];
+        let ar = &self.arcs[i];
+        if ar.r == 0.0 {
+            let (dx, dy) = (s[2] - s[0], s[3] - s[1]);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 > 0.0 { (((x - s[0]) * dx + (y - s[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            return ((s[0] + t * dx - x).fm_hypot(s[1] + t * dy - y), false);
+        }
+        let cr = |ux: f64, uy: f64, vx: f64, vy: f64| ux * vy - uy * vx;
+        let (u, a, b) = ([x - ar.c[0], y - ar.c[1]], [s[0] - ar.c[0], s[1] - ar.c[1]], [s[2] - ar.c[0], s[3] - ar.c[1]]);
+        let o = cr(a[0], a[1], b[0], b[1]).signum();
+        let in_span = cr(a[0], a[1], u[0], u[1]) * o >= 0.0 && cr(u[0], u[1], b[0], b[1]) * o >= 0.0;
+        if !in_span {
+            return ((x - s[0]).fm_hypot(y - s[1]).min((x - s[2]).fm_hypot(y - s[3])), false);
+        }
+        let ru = u[0].fm_hypot(u[1]);
+        let side = |q: [f64; 2]| (s[2] - s[0]) * (q[1] - s[1]) - (s[3] - s[1]) * (q[0] - s[0]);
+        ((ru - ar.r).abs(), ru <= ar.r && side([x, y]) * side(ar.m) > 0.0)
+    }
+
+    /// The in-plane facts at `(x, y)` that the term needs, from the segments: the crossing count of
+    /// the even-odd test, the least squared chord distance and the first segment that attains it.
+    /// Blocks of [`BLOCK`] segments whose box cannot cross the scan line, or cannot hold a nearer
+    /// segment, are skipped, the block of the nearest box first; the result is bit for bit that of
+    /// [`Self::scan_linear`] (ties go to the lowest segment index; a block is skipped only when its
+    /// box is farther than the best distance by far more than the rounding of the distance formula).
+    fn scan_blocks(&self, x: f64, y: f64) -> (u32, f64, usize) {
+        let gap = |b: &[f64; 4]| {
+            let (ex, ey) = ((b[0] - x).max(x - b[2]).max(0.0), (b[1] - y).max(y - b[3]).max(0.0));
+            ex * ex + ey * ey
+        };
+        // Rounding of the distance formula is a few ulps of the coordinates: a margin of 1e-12 of them.
+        let scale = self.bx.iter().fold(x.abs().max(y.abs()), |m, v| m.max(v.abs()));
+        let slack = 1e-12 * scale;
+        let mut crossings = 0_u32;
+        for (bi, b) in self.blocks.iter().enumerate() {
+            if y < b[1] || y >= b[3] {
+                continue; // no segment of the block has one end above `y` and the other not
+            }
+            for s in &self.segs[bi * BLOCK..self.segs.len().min((bi + 1) * BLOCK)] {
+                if (s[1] > y) != (s[3] > y) && s[0] + (y - s[1]) * (s[2] - s[0]) / (s[3] - s[1]) > x {
+                    crossings += 1;
+                }
+            }
+        }
+        let first = self.blocks.iter().enumerate().fold((0, f64::INFINITY), |m, (i, b)| if gap(b) < m.1 { (i, gap(b)) } else { m }).0;
+        let (mut d2, mut kmin, mut limit) = (f64::INFINITY, 0, f64::INFINITY);
+        let order = std::iter::once(first).chain((0..self.blocks.len()).filter(|&i| i != first));
+        for bi in order {
+            if gap(&self.blocks[bi]) > limit {
+                continue;
+            }
+            for (k, s) in self.segs.iter().enumerate().skip(bi * BLOCK).take(BLOCK) {
+                let dk = chord_d2(s, x, y);
+                if dk < d2 || (dk == d2 && k < kmin) {
+                    (d2, kmin) = (dk, k);
+                    limit = (d2.sqrt() * (1.0 + 1e-9) + slack).powi(2);
+                }
+            }
+        }
+        (crossings, d2, kmin)
+    }
+
+    /// The definition of [`Self::scan_blocks`]: every segment in order.
+    #[cfg(test)]
+    fn scan_linear(&self, x: f64, y: f64) -> (u32, f64, usize) {
+        let mut crossings = 0_u32;
+        let mut d2 = f64::INFINITY;
+        let mut kmin = 0;
+        for (k, s) in self.segs.iter().enumerate() {
+            if (s[1] > y) != (s[3] > y) && s[0] + (y - s[1]) * (s[2] - s[0]) / (s[3] - s[1]) > x {
+                crossings += 1;
+            }
+            let dk = chord_d2(s, x, y);
+            if dk < d2 {
+                d2 = dk;
+                kmin = k;
+            }
+        }
+        (crossings, d2, kmin)
+    }
+
     /// The term at `p`, or `None` when it is out of reach or cannot lower `best`.
     fn at(&self, p: Point3, best: f64) -> Option<f64> {
+        self.at_with(p, best, Self::scan_blocks)
+    }
+
+    fn at_with(&self, p: Point3, best: f64, scan: fn(&Self, f64, f64) -> (u32, f64, usize)) -> Option<f64> {
         if p.x < self.lo[0] || p.x > self.hi[0] || p.y < self.lo[1] || p.y > self.hi[1] || p.z < self.lo[2] || p.z > self.hi[2] {
             return None;
         }
@@ -176,18 +344,22 @@ impl PlanarThin {
         if self.cap + self.grade * dn.abs().fm_hypot(ex.fm_hypot(ey)) >= best {
             return None;
         }
-        let mut crossings = 0_u32;
-        let mut d2 = f64::INFINITY;
-        for s in &self.segs {
-            if (s[1] > y) != (s[3] > y) && s[0] + (y - s[1]) * (s[2] - s[0]) / (s[3] - s[1]) > x {
-                crossings += 1;
+        let (crossings, d2, kmin) = scan(self, x, y);
+        let mut din = if crossings % 2 == 1 { 0.0 } else { d2.sqrt() };
+        if d2 < self.band * self.band {
+            // Near the boundary: the true curve instead of its chords, over the nearest chord and its neighbours.
+            let ks = [kmin, self.nbr[kmin][0] as usize, self.nbr[kmin][1] as usize];
+            let (mut best, mut lens) = (f64::INFINITY, false);
+            for (j, &i) in ks.iter().enumerate() {
+                if ks[..j].contains(&i) {
+                    continue;
+                }
+                let (d, l) = self.arc_term(i, x, y);
+                best = best.min(d);
+                lens ^= l;
             }
-            let (dx, dy) = (s[2] - s[0], s[3] - s[1]);
-            let l2 = dx * dx + dy * dy;
-            let t = if l2 > 0.0 { (((x - s[0]) * dx + (y - s[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
-            d2 = d2.min((s[0] + t * dx - x).powi(2) + (s[1] + t * dy - y).powi(2));
+            din = if (crossings % 2 == 1) != lens { 0.0 } else { best };
         }
-        let din = if crossings % 2 == 1 { 0.0 } else { d2.sqrt() };
         let d = dn.abs().fm_hypot(din);
         (d <= self.reach).then_some(self.cap + self.grade * d)
     }
@@ -280,11 +452,42 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
     let a = unit(n.cross(axis))?;
     let b = n.cross(a);
     let mut segs = Vec::new();
+    let (mut arcs, mut nbr) = (Vec::new(), Vec::new());
+    let mut sag = 0.0_f64;
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for l in &lines {
-        for w in l.windows(2) {
+    for (e, l) in es.iter().zip(&lines) {
+        let base = segs.len();
+        let n = l.len() - 1;
+        let closed = (l[0] - l[n]).norm() < 1e-9;
+        for (i, w) in l.windows(2).enumerate() {
             let (p, q) = (w[0] - o, w[1] - o);
-            segs.push([p.dot(a), p.dot(b), q.dot(a), q.dot(b)]);
+            let seg = [p.dot(a), p.dot(b), q.dot(a), q.dot(b)];
+            let t = e.lo + (e.hi - e.lo) * (i as f64 + 0.5) / (n as f64);
+            let mid = e.curve.eval(t) - o;
+            let m = [mid.dot(a), mid.dot(b)];
+            let arc = Arc::fit([seg[0], seg[1]], m, [seg[2], seg[3]]);
+            if arc.r > 0.0 {
+                sag = sag.max((m[0] - 0.5 * (seg[0] + seg[2])).fm_hypot(m[1] - 0.5 * (seg[1] + seg[3])));
+            }
+            segs.push(seg);
+            arcs.push(arc);
+            let (pv, nx) = (
+                if i > 0 {
+                    i - 1
+                } else if closed {
+                    n - 1
+                } else {
+                    i
+                },
+                if i + 1 < n {
+                    i + 1
+                } else if closed {
+                    0
+                } else {
+                    i
+                },
+            );
+            nbr.push([(base + pv) as u32, (base + nx) as u32]);
         }
         for p in l {
             for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
@@ -297,8 +500,10 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
     for g in &segs {
         bx = [bx[0].min(g[0]).min(g[2]), bx[1].min(g[1]).min(g[3]), bx[2].max(g[0]).max(g[2]), bx[3].max(g[1]).max(g[3])];
     }
+    // The arcs bulge up to `sag` outside the polygon's box.
+    bx = [bx[0] - sag, bx[1] - sag, bx[2] + sag, bx[3] + sag];
     let reach = if grade > 0.0 { ((h_max - cap) / grade).max(0.0) } else { f64::INFINITY };
-    let pad = if reach.is_finite() { reach + view.tolerance_of(f) } else { f64::INFINITY };
+    let pad = if reach.is_finite() { reach + view.tolerance_of(f) + sag } else { f64::INFINITY };
     for k in 0..3 {
         lo[k] -= pad;
         hi[k] += pad;
@@ -310,7 +515,15 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
         [q.x, q.y, q.z]
     };
     let enc = Aabb::of_points([corner(bx[0], bx[1]), corner(bx[2], bx[1]), corner(bx[0], bx[3]), corner(bx[2], bx[3])]);
-    Some(PlanarThin { o, n, a, b, segs, bx, lo, hi, cap, grade, reach, enc })
+    let blocks = segs
+        .chunks(BLOCK)
+        .map(|c| {
+            c.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, g| {
+                [b[0].min(g[0]).min(g[2]), b[1].min(g[1]).min(g[3]), b[2].max(g[0]).max(g[2]), b[3].max(g[1]).max(g[3])]
+            })
+        })
+        .collect();
+    Some(PlanarThin { o, n, a, b, segs, bx, lo, hi, cap, grade, reach, enc, arcs, nbr, band: 4.0 * sag, blocks })
 }
 
 /// Build the `"thickness"` field (see the [module docs](self)). Errors name the bad key.
@@ -382,4 +595,105 @@ fn thickness_field_impl(
         }
     }
     Ok((Box::new(Both::new(curv, planar, Graded::new(&samples, grade, h_max), grade, indexed)), report))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::f64::consts::TAU;
+    use std::sync::LazyLock;
+
+    use proptest::prelude::*;
+    use sm_core::EntityId;
+    use sm_geom_api::{Circle, CurveDef, Frame, Interval, Line, Plane, SurfaceDef};
+    use sm_testkit::strategies::config;
+    use sm_topo_api::fixtures::{FixtureError, with_op};
+    use sm_topo_api::{CellComplex, CoedgeSpec, CurveCarrier, OpId, Sense, SurfaceCarrier, TopologyEdit};
+
+    use super::*;
+
+    /// A sheet in z = 0: a circle of radius 1 with a hole of radius 0.9 centred at `(dx, 0)`, or a
+    /// square (`r_in == 0`) of side 2 (straight edges: 256 collinear segments each, many ties).
+    fn sheet(r_in: f64, dx: f64) -> PlanarThin {
+        let mut topo = CellComplex::new();
+        let f = with_op(&mut topo, OpId(1), |t| -> Result<EntityId, FixtureError> {
+            let frame = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0))?;
+            let s = t.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame }))?;
+            let carrier = Some(SurfaceCarrier { surface: s, sense: Sense::Forward });
+            if r_in == 0.0 {
+                let at = |i: usize| {
+                    [Point3::new(-1.0, -1.0, 0.0), Point3::new(1.0, -1.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(-1.0, 1.0, 0.0)]
+                        [i % 4]
+                };
+                let vs: Vec<EntityId> = (0..4).map(|i| t.make_vertex(at(i))).collect::<Result<_, _>>()?;
+                let mut cs = Vec::new();
+                for i in 0..4 {
+                    let d = at(i + 1) - at(i);
+                    let curve = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(at(i), d)?))?;
+                    let range = Interval::new(0.0, d.norm());
+                    let e = t.make_edge(vs[i], vs[(i + 1) % 4], Some(CurveCarrier { curve, range, sense: Sense::Forward }))?;
+                    cs.push(CoedgeSpec { edge: e, sense: Sense::Forward });
+                }
+                return Ok(t.make_face(&[&cs], carrier)?);
+            }
+            let mut ring = |r: f64, cx: f64| -> Result<EntityId, FixtureError> {
+                let fr = Frame::from_zx(Point3::new(cx, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0))?;
+                let v = t.make_vertex(Point3::new(cx + r, 0.0, 0.0))?;
+                let curve = t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(fr, r)?))?;
+                Ok(t.make_edge(v, v, Some(CurveCarrier { curve, range: Interval::new(0.0, TAU), sense: Sense::Forward }))?)
+            };
+            let (eo, ei) = (ring(1.0, 0.0)?, ring(r_in, dx)?);
+            Ok(t.make_face(
+                &[&[CoedgeSpec { edge: eo, sense: Sense::Forward }], &[CoedgeSpec { edge: ei, sense: Sense::Reversed }]],
+                carrier,
+            )?)
+        })
+        .expect("sheet");
+        let es = edge_infos(&topo, f);
+        planar_thin(&topo, f, &es, 0.05, 0.5, 0.5).expect("planar thin face")
+    }
+
+    static SHEETS: LazyLock<[PlanarThin; 3]> = LazyLock::new(|| [sheet(0.9, 0.0), sheet(0.9, 0.05), sheet(0.0, 0.0)]);
+
+    proptest! {
+        #![proptest_config(config(1500))]
+
+        /// The block scan equals the linear scan bit for bit: crossings, least squared distance,
+        /// first nearest segment, and the term itself (with and without a running minimum).
+        #[test]
+        fn the_block_scan_is_the_linear_scan(
+            face in 0_usize..3, kind in 0_u8..5, i in 0_usize..100_000,
+            u in -1.0_f64..1.0, v in -1.0_f64..1.0, z in -0.3_f64..0.3, best in prop_oneof![Just(f64::INFINITY), 0.1_f64..0.6],
+        ) {
+            let th = &SHEETS[face];
+            let n = th.segs.len();
+            let s = th.segs[i % n];
+            let (x, y) = match kind {
+                0 => (th.bx[0] + (th.bx[2] - th.bx[0]) * 0.6 * (u + 1.0) - 0.1, th.bx[1] + (th.bx[3] - th.bx[1]) * 0.6 * (v + 1.0) - 0.1),
+                1 => (s[0], s[1]),
+                2 => (s[0] + 1e-9 * u, s[1] + 1e-9 * v),
+                3 => (0.5 * (s[0] + s[2]) + 1e-4 * u, 0.5 * (s[1] + s[3]) + 1e-4 * v),
+                _ => ((u * 8.0).round() / 4.0, (v * 8.0).round() / 4.0),
+            };
+            let (a, b) = (th.scan_blocks(x, y), th.scan_linear(x, y));
+            prop_assert_eq!((a.0, a.1.to_bits(), a.2), (b.0, b.1.to_bits(), b.2), "scan at ({}, {})", x, y);
+            let p = th.o + th.a * x + th.b * y + th.n * z;
+            let (ta, tb) = (th.at_with(p, best, PlanarThin::scan_blocks), th.at_with(p, best, PlanarThin::scan_linear));
+            prop_assert_eq!(ta.map(f64::to_bits), tb.map(f64::to_bits));
+        }
+    }
+
+    #[test]
+    fn the_fit_is_the_circle_of_three_points_and_falls_back_to_the_chord_otherwise() {
+        // Minor arc of the unit circle through (cos 80, sin 80), (0, 1), (cos 100, sin 100).
+        let (a, b) = (80.0_f64.to_radians(), 100.0_f64.to_radians());
+        let arc = Arc::fit([a.cos(), a.sin()], [0.0, 1.0], [b.cos(), b.sin()]);
+        assert!((arc.r - 1.0).abs() < 1e-12 && arc.c[0].abs() < 1e-12 && arc.c[1].abs() < 1e-12, "{:?} {}", arc.c, arc.r);
+        // Collinear points (a line): the chord is exact, so no arc.
+        assert_eq!(Arc::fit([0.0, 0.0], [0.5, 0.5], [1.0, 1.0]).r, 0.0);
+        // A middle point so far out that the circle's centre lies on its side of the chord (not a
+        // minor arc: the curve is not a small bend of the chord): the chord, never a wild arc.
+        assert_eq!(Arc::fit([-1.0, 0.0], [0.0, 5.0], [1.0, 0.0]).r, 0.0);
+        // Non-finite input: the chord.
+        assert_eq!(Arc::fit([0.0, 0.0], [f64::NAN, 0.5], [1.0, 0.0]).r, 0.0);
+    }
 }

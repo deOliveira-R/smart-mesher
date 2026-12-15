@@ -68,10 +68,11 @@ const PINS: [&str; 7] = [
     "1bab8cdd9043ab85cd5f49b89c182e69400f535fffa36385420063e917a3cfd3",
     "92779db21167c3e626ab6570278ea66e001e9685fbbc96b093fc8a74863a9a4a",
     "7ff69c258d78b9fbce77f92264d0cee3f765f43da8ed61adb983c1681f0f92a1",
-    "8d59ee6f63b025a1dcb1fc8238217f6d07b0d864b667f1763cd5f448001b2715",
-    "d0bc07e9c294d14af1ab1ab446f82f67b1562659567298e259240de49bb6c494",
+    "8b69d01883985ee1857347f6b35a387b9bac30af370f76deb4d7f6bed3c67418",
+    "133110b15cf5e145bd3aa3df2050bf90394bde159396c5c0ab811cc0a81954d3",
     "barycentric",
-    "5",
+    // 5 before W6-5; 4 after the translation-invariant triangle mesher (TRI, F11 item 3).
+    "4",
 ];
 
 fn repo() -> PathBuf {
@@ -310,8 +311,9 @@ fn export_in_process(s: &mut Server, path: &Path, format: ExportFormat, mesh: Op
 
 /// sha256 of the exported files (every platform).
 const FILE_PINS: [(&str, &str); 2] = [
-    ("pin.smrt", "9f1bbaeb7ec25d4225deefb69a34151f33b337395bffcdaa338f2048b8e21153"),
-    ("pin.smsh", "d1a1470ffca23828451dc5ee8eb8ba5a98d485362cbc4cdaa76e4cfb9af28d9a"),
+    // Moved at W6-5 by the translation-invariant triangle mesher (TRI, F11 item 3).
+    ("pin.smrt", "bd848ce2a0f8c9833b16d66db11890b1182a089a41a88ab28161b9183609d162"),
+    ("pin.smsh", "5b4cce7a395f8b9cb779b87dc8d67bd347218ef51814bb388d4e275d96ceeef9"),
 ];
 
 /// The closed forms of the deck: model volume of fuel, void, clad and water.
@@ -463,12 +465,12 @@ fn milestone_w4_poly() {
                     &cli.prints.get("outside_circumcentres").and_then(|v| v.parse::<u64>().ok()),
                     &Some(oc),
                 );
-                // W5 re-measure (W5-TR-INT, MEASURE), re-pinned for the aligned-seam default (W5d E7; W4 seam 9056 of 113300 interior faces, 8833 of 57145 tets): 9437 of 113711 faces, 8858 of 57341 tets; E9 (seam-band seeding, 36 intervals): 10021 of 123044 faces, 9277 of 62018 tets.
+                // W5 re-measure (W5-TR-INT, MEASURE), re-pinned for the aligned-seam default (W5d E7; W4 seam 9056 of 113300 interior faces, 8833 of 57145 tets): 9437 of 113711 faces, 8858 of 57341 tets; E9 (seam-band seeding, 36 intervals): 10021 of 123044 faces, 9277 of 62018 tets; W6-5 TRI (translation-invariant triangle mesher): 10056 of 121956 faces, 9291 of 61475 tets.
                 rows.eq(
                     1,
                     "W5 eligibility (non-Delaunay faces, interior faces, outside circumcentres, tets)",
                     &(nd, el["interior_faces"].as_u64().unwrap_or(0), oc, el["tets"].as_u64().unwrap_or(0)),
-                    &(10021, 123044, 9277, 62018),
+                    &(10056, 121956, 9291, 61475),
                 );
                 println!(
                     "NOTE Q1 eligibility: {nd} non-Delaunay faces of {}, {oc} outside circumcentres of {} tets -> {want}",

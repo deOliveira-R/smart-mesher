@@ -56,12 +56,15 @@ fn swept_paved_source_is_bulk_plus_boundary_term() {
     // 20 boundary intervals, over 5 layers. (The mesh has 24 per layer: a large regular face
     // is over-counted by `nodes / 2`, which is what keeps thin and tiny faces from being
     // under-counted.)
+    // W6-5: the term is times `QUAD_FILL` = 1.4 (the upper end of what `pave` made on the table
+    // of `sm-mesher` `estimate_table`); the assertion was the bare term before.
+    const QUAD_FILL: f64 = 1.4;
     let est = swept_estimate([2.0, 3.0, 1.0], [4, 6, 5], Some("pave"));
-    assert!((est - (24.0 + 10.0) * 5.0).abs() < 1e-9, "{est}");
+    assert!((est - QUAD_FILL * (24.0 + 10.0) * 5.0).abs() < 1e-9, "{est}");
     // Unequal spacing: 14 boundary intervals on a perimeter of 10, area 6, one layer.
     let h = 10.0 / 14.0;
     let est = swept_estimate([2.0, 3.0, 1.0], [4, 3, 1], Some("pave"));
-    assert!((est - (6.0 / (h * h) + 7.0)).abs() < 1e-9, "{est}");
+    assert!((est - QUAD_FILL * (6.0 / (h * h) + 7.0)).abs() < 1e-9, "{est}");
 }
 
 #[test]
@@ -89,6 +92,33 @@ fn structured_bricks_estimate_their_cell_count() {
         let est = Driver::estimate_cells(&plan, &topo, &sel);
         assert!((est - want).abs() < 1e-9 * want, "mapped {n:?}: {est}");
     }
+}
+
+/// W6-5: a tetrahedral brick of spacing 0.5 is `12 V / h^3` tets (a regular tetrahedron gives
+/// `6 sqrt(2) = 8.49`, and the tet mesher makes up to 1.2 times that) plus the boundary triangles
+/// `4/sqrt(3) A / h^2` (the term that keeps a tiny mesh from being under-counted).
+#[test]
+fn tets_are_volume_over_h_cubed_plus_boundary_triangles() {
+    let (topo, ids, model) = brick_setup([2.0, 3.0, 4.0]);
+    let reg = registry();
+    let (solver, picker) = (ReferenceIntervalSolver::default(), ReferenceCornerPicker);
+    let driver = Driver::new(&reg, &solver, &picker);
+    let sel = [ids.volume];
+    let input = MeshInput::new(&topo, &model, &WholeFaces, &sel);
+    let plan_for = |n: [u32; 3]| {
+        let mut intent = counts(&ids, n);
+        intent.set_scheme(ids.volume, SchemeChoice::new("tetvol", Firmness::Hard));
+        driver.plan(&input, &intent).expect("plan")
+    };
+    let est = Driver::estimate_cells(&plan_for([4, 6, 8]), &topo, &sel);
+    let want = 12.0 * 24.0 * 8.0 + 4.0 / 3.0_f64.sqrt() * 52.0 / 0.25;
+    assert!((est - want).abs() < 1e-6 * want, "{est} against {want}");
+    // The regular-tetrahedron count is below it: the estimate leans high.
+    assert!(est > 6.0 * 2.0_f64.sqrt() * 24.0 * 8.0);
+    // Halving the spacing multiplies the volume term by 8 and the boundary term by 4.
+    let est = Driver::estimate_cells(&plan_for([8, 12, 16]), &topo, &sel);
+    let want = 12.0 * 24.0 * 64.0 + 4.0 / 3.0_f64.sqrt() * 52.0 / 0.0625;
+    assert!((est - want).abs() < 1e-6 * want, "{est} against {want}");
 }
 
 /// A size field that varies along x, optionally invalid beyond `bad_x`.

@@ -315,7 +315,7 @@ All four requests were accepted (W0e decisions 1 to 4) and applied in W0f: `Clas
 `Driver::estimate_cells(plan, view, targets)` keeps its signature. Per volume:
 
 - **Swept** (the plan gives a face of the volume the role `SweepSource`): for each source face, its planned cell count times the planned axial count. The axial count is the sum of interval counts along one column of the linking-face edges that are on no source or target face (depth first from the lowest source vertex, so it follows the sweep's layer rows; for a many-to-one sweep the column is the imprinted path). A source face meshed by `map` is exact: `i * j` from its solved layout. Any other source face is the bulk `area / h^2` plus half a cell per boundary interval (`nodes / 2`), with `area` the vector area of the polygon through the planned boundary nodes (at most 64 samples per edge, holes by loop orientation) and `h` the perimeter over the number of planned boundary intervals. A face whose caps are triangles only is `4/sqrt(3) area / h^2` (equilateral, no boundary term).
-- **Every other volume** (mapped, tetrahedral, polyhedral): unchanged, the cube of the geometric mean of the solved interval counts of its edges. Exact for a structured hex brick (`a*b*c`); it counts cube-sized cells, so for tetrahedra it is low by the tet-per-cube factor (6.0 measured on a box).
+- **Every other volume** (mapped, tetrahedral, polyhedral; the tetrahedral case and the density factors of the swept case are superseded by W6-5 below): unchanged, the cube of the geometric mean of the solved interval counts of its edges. Exact for a structured hex brick (`a*b*c`); it counts cube-sized cells, so for tetrahedra it is low by the tet-per-cube factor (6.0 measured on a box).
 - A swept volume whose source face or column cannot be found falls back to the second rule.
 
 The boundary term is there because the bulk term alone under-counts small structured faces: an ogrid disc, an annulus one cell thick and a paved square with holes carry more cells than `area / h^2` (the mini at 0.3, no z hint: bulk term only 0.21 of the cells, bulk plus boundary 0.60). It over-counts a large regular face by `nodes / 2` per layer. Boundary spacing `h` is the planned spacing of the face's own edges, so a face whose size field coarsens inward (thickness) is over-counted in triangles and, less, in quads.
@@ -335,6 +335,65 @@ Estimate against the cells the mesh has, `openmc-mini-3x3` full height (`smesh` 
 (the tet row is the unchanged rule; on the mini and the pin a tet route does not get through the 12 degree gate, so the box is the tet case). The wedge row is high because triangles on the thickness field coarsen inward while `h` is the boundary spacing; hex rows are low for the same reason in the other direction (fine features dominate). The estimate is a budget guard, not a count: it is now within a factor 2 on every route above, was 3.5 to 15 high.
 
 Tests: `tests/it/estimate.rs` (swept `map` source exact, paved source equals the stated formula, bricks swept and mapped equal the mesh's cell count).
+
+## W6-5: an upper-leaning estimate (F11 item 6, a sharpening)
+
+**Contract.** `Driver::estimate_cells` is an *upper-leaning* estimate: on the table below it is at least the number of cells the mesh has. The budget (`DriverOptions::max_cells`, and `mesh.budget` in `sm-mesher`) refuses on the estimate, so a plan it admits has at most the cap, and a plan it refuses may have fewer cells than the estimate says. Before W6-5 it was low on hex routes (0.6 to 0.85 of the cells, so `max_cells` admitted about 1.7 times the cap) and low on tets by 1/40 to 1/6 (and high by up to 15 on others). The signature is unchanged and no public item is added.
+
+**Stated factors** (estimate over cells; the property is `>= 1` on every row, and an upper factor on the rows with a uniform size field and at least 50 cells):
+
+| route | upper factor | measured range |
+|---|---|---|
+| structured: map, submap, ogrid, pave plus sweep; wedges by trimesh plus sweep | 2.5 | 1.00 to 2.33 |
+| tets, uniform size | 2.0 | 1.19 to 1.51 |
+| tets on the intake rows (curvature, small sizes), measured at 11 tets per `h^3` (now 12: at most 9 % more) | 2.5 | 1.35 to 2.3 |
+| a size field that coarsens inward (the `thickness` field on the pin and mini decks) | none | wedge 2.1 to 2.2, hex 1.6 to 1.9, tets 7 to 8 |
+
+The last row has no upper factor and cannot have one: the estimate sees the planned boundary spacing, and a field that is coarse inside and fine at the boundary makes the real mesh smaller by any ratio. It errs on the safe side. A paved face that has holes can be 3.7 high (the thin gap ring of the pin at 0.2: 48.6 estimated against 13 per layer); that is inside the totals above because such a face is a small part of its deck.
+
+**The rule**, per volume (`swept_cells`, `tet_cells`, `face_cells` in `driver.rs`):
+
+- **Swept**: per source face, `face_cells` times the planned axial count, as in W6-2. A `map` face is exact. Any other face is its bulk `area / h^2` plus `nodes / 2`, times a density factor by what meshes it: `QUAD_FILL` 1.4 (paved and submap quads), `HOLE_FILL` 3.6 (a quad face with more than one loop that the o-grid does not take), `OGRID_FILL` 2.0, and for triangle-only faces `TRI_FILL` 1.4 times `4/sqrt(3) area / h^2`. A copy face takes the scheme of its class root. The driver reads the scheme name `ogrid` (a string).
+- **Tet** (the plan gives the volume a scheme with `Caps::TET` and not hex or wedge): `12 V w + T`, with `V` the exact volume (`TopologyView::volume_moments`), `w` the area-weighted mean over the boundary faces of `h^-3` (`h` the face's planned boundary spacing, area from `face_moments`), and `T = 4/sqrt(3) sum area / h^2` the boundary triangles. A regular tetrahedron is `6 sqrt(2) = 8.49` per `h^3`; the tet mesher made 10.2 to 12.5 on uniform sizes (12 leaves 15 % over the densest row at fine sizes), and `T` keeps a mesh of a few tets (a notch of 18 tets) from being under-counted.
+- **Every other volume** (mapped, polyhedral without tets): the cube of the geometric mean of the interval counts, exact for a brick.
+- A tet volume whose volume or faces cannot be measured falls back to that cube rule, which is low on tets (open: a typed refusal or a bounding-box bound would close it; no measured case reaches it).
+
+**Why hex was low** (measured). (1) The o-grid disk is `(n/4)^2 + k n` quads: the central block is finer than the circle spacing `h` (`n` circle nodes, `k` collar layers, core radius 0.4 to 0.7), so it makes 1.4 to 2.0 times `area / h^2`; ratio 0.58 to 0.82 on the table, theoretical floor 0.5. That sets `OGRID_FILL` 2.0. (2) `pave` makes 0.87 to 1.23 of the bare term on a disk (quads about 0.93 `h`; 0.85 at 940,000 cells, still drifting down, hence 1.4 and a 279,000 cell row in the table). Around a hole it can fall to its dissection fallback (`sm-scheme-pave` DESIGN, "Steiner dissection": three quads per triangle of the rows-and-Delaunay fill, about `6.9 area / h^2`): a pin cell's water at 0.2 made 132 quads per layer against 39 bare. The fallback is taken when the strict route has no perfect matching, which a plan cannot see, so `HOLE_FILL` is keyed on the loop count; a single-loop face that dissects (a thin wedge) is not covered, and the table has none. (3) Not factors: the sweep's layers (the axial count is the planned one and exact) and boundary layers (none in these routes). Why tets were low: the cube of the mean edge count counts cubes, and a tet mesh has 6 to 12 tets per cube of the same spacing; and for curved volumes (a sphere has one seam edge) the count is not a volume at all.
+
+Table (`smesh` release, `mesh.plan` estimate then `mesh.run`; the in-repo and corpus rows are the test `sm-mesher` `tests/it/estimate_table.rs`; estimate over cells, after the change):
+
+| row | est / cells | | row | est / cells |
+|---|---|---|---|---|
+| brick map (0.5, 0.2) | 1.00 | | brick tet (0.5, 0.2) | 1.24, 1.30 |
+| brick, hexagon, cylinder, L-shape wedge | 1.06 to 1.40 | | cylinder tet (0.5, 0.2, 0.1) | 1.46, 1.24, 1.24 |
+| L-shape submap plus sweep (0.5, 0.2, 0.1) | 2.33 (24 cells), 1.77, 1.59 | | sphere tet (0.5, 0.2, 0.1) | 1.51, 1.38, 1.20 |
+| cylinder ogrid plus sweep (0.5 to 0.1) | 1.22 to 1.64 | | brick-with-hole, L-shape tet | 1.19 to 1.44 |
+| cylinder pave plus sweep (0.5 to 0.03, 279,323 cells) | 1.21 to 1.71 | | cylinder plus sphere, prism strategy | 1.17 to 1.50 |
+| brick with a hole (ogrid 0.5: 2.94 on 16 cells; pave 0.3, 0.1) | 1.29, 2.31 | | pin deck thickness: hex, wedge | 1.90, 2.09 |
+| pin deck 1.0, 0.3, 0.2 | 2.24, 1.52, 1.26 | | mini 3x3 thickness: hex, wedge | 1.63, 2.19 |
+| mini 3x3 size 0.3 hex_only (was 0.60) | 1.53 | | mini 3x3 thickness z 10 hex (was 0.85) | 1.70 |
+| 17x17 wedge (estimate 7,619,869, cells 3,524,680; plan only, forced route) | 2.16 | | | |
+
+Tets on the intake table (`milestone_w5_intake`, with the estimate printed, K = 11): step-clean-pin 20,348 cells (est 1.80); cladded-pin 40,527 (1.53); grid-spacer 37,301 (2.08; was 0.025); dirty-gap 596 (1.41); dirty-notch 18 (1.39); dirty-step 30 (1.50); open-shell 1,271 (1.35); torus 29,962 (1.81); fx-pin 117,739 (1.43); fx-ref_pin 184,937 (2.23); fx-ref_pin_h2 28,648 (7.4, graded); fx-ref_mini3x3_h2 244,147 (7.0, graded); quadric cylinder 6,238 (2.24). Before: 0.025 to 15 (grid-spacer 0.025, notch 0.06, `fx-ref_pin` 14.7).
+
+**Budget flips at the stock 20 million** (plan only, old binary against new, every corpus deck with the tet route: `mesh.default_size(function: "thickness", k 0.25, tol small/200, h_max diag/8)` as the intake's printed attempts, volumes set to `tetmesh`):
+
+| deck | old estimate | new | verdict |
+|---|---|---|---|
+| `openmc-cone-torus` | 138,505 | 400,992 | admitted both |
+| `openmc-pin` | 2,717,130 | 442,124 | admitted both |
+| `openmc-mini-3x3` | 21,975,483 | 3,720,404 | **refused, now admitted** |
+| `openmc-pin-layered` | 42,813,889 | 4,574,918 | **refused, now admitted** |
+| `openmc-assembly-17x17` | 723 M | 121 M | refused both |
+| `openmc-hex-x-7ring`, `openmc-hex-y-mixed` | 345 M, 327 M | 56 M, 54 M | refused both |
+
+No deck that the tet route admitted is refused. With the scout's sizing (`h_max 0.65`, `tol 0.00035`) the same plans give: pin 10.7 M to 6.5 M, cone-torus 5.4 M to 14.9 M (admitted both, 26 % margin), mini 94 M to 58 M, pin-layered 202 M to 134 M (refused both). The old estimate of the graded decks was high by up to 15 and the new is lower, because the old rule counted cubes of the mean edge count. On the hex route the new estimate is about twice the old on the mini (0.98 M against 0.49 M): the real 17x17 on the default hex route with the thickness field and no z hint would be about 31 M new against 16 M old (extrapolated by the 289/9 pin count, not run) and would flip from admitted to refused; no known leg meshes it at the stock budget (the W6-2 hex legs of the 17x17 did not complete), and a script raises the budget with `mesh.budget`. Exit test: the 17x17 wedge script (7.6 M) stays inside.
+
+The 17x17 prism script of the exit test (estimate 5,442,764, now 7,619,869 for 3,524,680 wedges) stays inside the stock budget.
+
+Tests: `tests/it/estimate.rs` (`tets_are_volume_over_h_cubed_plus_boundary_triangles`, new; the paved-source test rewritten to assert the formula times `QUAD_FILL`, it asserted the bare term); `sm-mesher` `tests/it/estimate_table.rs` holds the property on the table (estimate at least the cells, at most the stated factor) and `tests/it/budget.rs` the refusal text (it says estimate and names `mesh.budget`).
+
+**Proposed, not made** (frozen contracts): (a) `Driver::estimate_face_cells(plan, view, faces) -> f64`, the same surface rule for a face-only run. `sm-mesher` still uses the square of the geometric mean of the face's edge counts, which is not upper-leaning (measured: a paved cap at 0.2, estimate 23 against 64 cells in a face-only run of the pin water). (b) `Scheme::estimate_cells` (default `None`) so the density lives in `ogrid` and `pave`, which know it, instead of in a table by scheme name. (c) `SchemeError::OverBudget`'s text (`error.rs`) still says "the plan needs about N cells"; it should say "estimate" (the mesher's refusal already does).
 
 ## W6-2: concurrent size goals in the planner (F7 item 1)
 

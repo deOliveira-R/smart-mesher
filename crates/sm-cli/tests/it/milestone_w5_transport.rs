@@ -58,7 +58,7 @@ const PINS: [&str; 5] = [
     "99345c94dfdfae5214119137066c82712e8f4c0e5740f81bf14bf696381f2a1b",
     "91106afadcba54018c5db59c75263ecda09f46f46ecdc02b048a14fe34587463",
     "8048ef8bd1720833c04bbfe45cfd3611743d11904bb1038374fe4032eef2587c",
-    "3ebbc4133b609b40b4623ec7482d72d76ac461dce8c32e944ca76cb43c6b0389",
+    "18a31f972ded93f6562552373c469b024676c68de3de771c85d44806629d4334",
 ];
 const FILE_PINS: [(&str, &str); 4] = [
     ("a.smsh", "b1e21d3e3af20b5d26b268ed9c1d9f8cb8c793072339a9422abafc3e272c2953"),
@@ -1143,8 +1143,9 @@ fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
         }
         if let Some(x) = r.err().filter(|_| conform && delaunay == Some("protect")) {
             let m = x.to_string();
-            // Pin the class counts of the known limit (18 cells: 3 wall-edge, 6 wall-corner, 9 reflex-edge).
-            rows.check(5, m.contains("18 such cell(s): 3 wall-edge, 6 wall-corner, 9 reflex-edge"), || {
+            // Pin the class counts of the known limit (20 cells: 2 wall-edge, 11 wall-corner, 7 reflex-edge;
+            // 18 cells: 3, 6, 9 before W6-5, moved by the translation-invariant triangle mesher, TRI).
+            rows.check(5, m.contains("20 such cell(s): 2 wall-edge, 11 wall-corner, 7 reflex-edge"), || {
                 format!("class counts moved: {}", m.chars().take(300).collect::<String>())
             });
         }
