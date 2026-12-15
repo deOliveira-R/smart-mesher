@@ -210,7 +210,7 @@ fn face_congruent(t: &dyn TopologyView, f: EntityId, g: EntityId, transform: &Tr
 /// [`volume_maps`] for an explicit pair of volumes, vertex correspondence and transform.
 ///
 /// Faces are matched by the image of their vertex set and checked against the image geometry
-/// ([`face_congruent`]); edges follow from the matched faces (`edge_map_for`). Errors if a face
+/// (`face_congruent`); edges follow from the matched faces (`edge_map_for`). Errors if a face
 /// has no image or two, or the transform is improper (a mirror is not a volume copy here).
 pub fn volume_maps_for(
     t: &dyn TopologyView,
