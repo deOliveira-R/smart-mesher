@@ -24,10 +24,13 @@
 //! ([`FaceChart::anchor`]), exactly affine in `q` for planar faces, and `size` and `metric_map`
 //! add the anchor back, so the size field is still sampled at absolute positions.
 //!
-//! The guarantee is for **planar** faces (plane carrier or Newell plane). For a curved carrier
-//! the chart is still snapped (the boundary uv come from pcurves and do not depend on the
-//! position), but the relative lift is `S(uv) - S(uv0)` and carries the rounding of the absolute
-//! evaluation, which can break a tie of the kernel differently in a translate.
+//! The guarantee is for faces with a **plane carrier**. It is not claimed for a face without a
+//! surface carrier (the Newell plane): its frame is built from the absolute node coordinates, and
+//! the translate of a tilted polygon meshes differently (measured in `tests/it/translation.rs`,
+//! which only asserts a valid mesh of the right area there). For a curved carrier the chart is
+//! still snapped (the boundary uv come from pcurves and do not depend on the position), but the
+//! relative lift is `S(uv) - S(uv0)` and carries the rounding of the absolute evaluation, which
+//! can break a tie of the kernel differently in a translate.
 //!
 //! Poles: a degenerate coedge (a collapsed iso-line) is replaced in the chart by a ring of
 //! face-owned nodes around the pole, and the pole fan (`m` explicit triangles
@@ -540,7 +543,7 @@ impl<'a> FaceChart<'a> {
         // The anchor and, for a planar carrier, the exact affine relative lift.
         let anchor = p_c;
         let affine = match &kind {
-            ChartKind::Linear { .. } if planar_at(surface, flip, &lo, &hi, uv_c) => {
+            ChartKind::Linear { .. } if planar_at(surface, &lo, &hi, uv_c) => {
                 let (du, dv) = jet(uv_c);
                 Some((du, dv))
             }
@@ -793,8 +796,7 @@ fn quantize_size(h: f64) -> f64 {
 
 /// True if the carrier is flat on the parameter box: zero second partials at the centroid and
 /// the box corners (a plane carrier, or the Newell plane of a face without a carrier).
-fn planar_at(surface: Option<&dyn ParametricSurface>, flip: f64, lo: &[f64; 2], hi: &[f64; 2], uv_c: [f64; 2]) -> bool {
-    let _ = flip;
+fn planar_at(surface: Option<&dyn ParametricSurface>, lo: &[f64; 2], hi: &[f64; 2], uv_c: [f64; 2]) -> bool {
     let Some(s) = surface else {
         return true;
     };

@@ -100,6 +100,10 @@ fn inside(s: &Seg, p: [f64; 3], tol: f64) -> bool {
 /// edges are visited in the order given and in ascending id order.
 pub fn share_walls(topo: &mut dyn TopoHost, pitch: [f64; 3], dims: [u32; 3], protos: &[WallProto<'_>]) -> Result<usize, CsgbrepError> {
     let tol = 10.0 * topo.tolerance().linear;
+    let finite = |v: &[f64; 3]| v.iter().all(|x| x.is_finite());
+    if !finite(&pitch) || protos.iter().any(|p| !finite(&p.lo) || !finite(&p.hi)) {
+        return Err(CsgbrepError::Invalid("lattice wall sharing: a prototype box or the pitch has a non-finite bound".into()));
+    }
     let mut walls: Vec<Vec<(EntityId, usize, bool)>> = Vec::new();
     // Element-local points of every wall vertex and of its image on the opposite wall.
     let mut points: Vec<[f64; 3]> = Vec::new();
@@ -132,8 +136,10 @@ pub fn share_walls(topo: &mut dyn TopoHost, pitch: [f64; 3], dims: [u32; 3], pro
     }
     points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])).then(a[2].total_cmp(&b[2])));
     let mut keep: Vec<[f64; 3]> = Vec::new();
+    // `points` is sorted by x, so only the kept points within `tol` in x can match: scan back from the end.
     for q in points {
-        if !keep.iter().any(|k| (0..3).all(|i| (k[i] - q[i]).abs() <= tol)) {
+        let dup = keep.iter().rev().take_while(|k| q[0] - k[0] <= tol).any(|k| (0..3).all(|i| (k[i] - q[i]).abs() <= tol));
+        if !dup {
             keep.push(q);
         }
     }
@@ -166,7 +172,22 @@ pub fn share_walls(topo: &mut dyn TopoHost, pitch: [f64; 3], dims: [u32; 3], pro
                     let Ok(pr) = c.project(Point3::new(at[0], at[1], at[2]), None) else { continue };
                     (pr.point, pr.t)
                 }
-                _ => (Point3::new(at[0], at[1], at[2]), 0.5),
+                // No carrier: a straight edge between its vertices; the parameter is ignored by the split.
+                Carrier::None => {
+                    let d = [0, 1, 2].map(|i| s.b[i] - s.a[i]);
+                    let t = [0, 1, 2].map(|i| (at[i] - s.a[i]) * d[i]).iter().sum::<f64>() / d.iter().map(|x| x * x).sum::<f64>();
+                    (Point3::new(at[0], at[1], at[2]), t)
+                }
+                other => {
+                    return Err(CsgbrepError::Invalid(format!(
+                        "lattice wall edge {} has a {} carrier and cannot be subdivided",
+                        s.edge,
+                        match other {
+                            Carrier::Composite(_) => "composite",
+                            _ => "non-curve",
+                        }
+                    )));
+                }
             };
             let split = |e: sm_topo_api::TopoError| CsgbrepError::Invalid(format!("splitting a lattice wall edge: {e}"));
             let v = topo.make_vertex(pt).map_err(split)?;
