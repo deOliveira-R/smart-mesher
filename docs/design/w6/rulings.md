@@ -295,3 +295,23 @@ the W6-2 final review.
    outcome; caring about the process is a deliberate decision itself". With `process` the process
    log is durable and part of the project; with `path` nothing new is written.
 6. **Script export (`session.script`)** has the views `path` (default) and `journal`.
+
+## F14 (user, 2026-12-15): answers after W6-7
+
+1. **The volume copy stays off by default.** It was not faster on any deck measured, and turning it
+   on would move 22 of the 120 `expected.txt` rows.
+2. **Exit-test caps tightened** (quiet machine only): 85 s wall at the default pool, 115 s wall and
+   115 s CPU at one thread, 7 GB peak per leg. Confirmed on merged main `ade9ead5` (job
+   `20261215-210016-exitcap-main`): 54.0 to 54.8 s, 75.8 to 76.1 s, 4.7 GB.
+3. **Two writers on one live mesh must be made safe, not simply refused.** The technique is open.
+   Reproduced on `d942079e`: each call is already atomic, but (a) an entity id is reused after an
+   undo, so a remembered id can name the other writer's entity with no error; (b) one writer's
+   fork or checkout moves where the other's next op lands; (c) undo takes back the other's op, and
+   any new op clears the shared redo; (d) a script that fails part-way leaves its first ops applied.
+4. **`session.script` moves into sm-server**, so Python and every other client get it; the
+   `ScriptingServer` wrapper in sm-cli goes.
+5. **Contract record (F6 item 3), W6-7 additions to sm-scheme-api:** accepted as additive:
+   `Plan.instances: Option<InstanceStats>` (a deviation from instancing.md C4, "the Plan gains no
+   field"; skipped when `None`, so serialization does not change with the mode off),
+   `InstanceStats`, `DEFAULT_FIELD_TOL`, `copy_patch_with`, `copy_volume_patches`,
+   `Planner::plan_with_stats`, `DriverOptions.instance_field_tol`, and the `OverBudget` message text.
