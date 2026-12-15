@@ -174,7 +174,7 @@ upper-leaning and the budget refuses on the estimate** (W6-5, ruling F11 item 6)
 cells the mesh has on the table of `tests/it/estimate_table.rs`, at most 2.5 times them on structured
 routes and 2.0 on tets with a uniform size, and unbounded above when the size field coarsens inward
 (only the planned boundary spacing is seen). A plan it admits therefore has at most `max_cells` cells;
-a plan it refuses may have fewer than the estimate says (the refusal says "estimate"). Above the
+a plan it refuses may have fewer than the estimate says. The refusal text is the same for volume and face runs and promises no direction: "an estimate, not a count of the cells the run would make", naming `mesh.budget`. Open (the bound is measured on the table only, not proven): size fields that refine inward, single-loop pave dissection, the tet cube fallback, and the face-run estimate (not upper-leaning). Above the
 budget in force it fails with the coded refusal `mesh.over_budget` (legacy kind `invalid-params`) and
 changes nothing. The budget is `MesherConfig::max_cells` (default `DEFAULT_MAX_CELLS` = 20 million)
 unless a script set another with `mesh.budget {max_cells}` (W6-2): that value lives in the `intent`

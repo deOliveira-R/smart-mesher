@@ -226,7 +226,7 @@ pub(crate) fn failed_in(e: SchemeError, cfg: &MesherConfig) -> OpError {
     OpError::invalid_code(
         OVER_BUDGET_CODE,
         format!(
-            "the plan's cell estimate is about {cells:.3e} (an upper-leaning estimate: the mesh will have fewer cells), above the budget of {max}; \
+            "the plan's cell estimate is about {cells:.3e} (an estimate, not a count of the cells the run would make), above the budget of {max}; \
              use a larger size, or {how}"
         ),
     )
