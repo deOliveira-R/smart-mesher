@@ -22,6 +22,7 @@ mod milestone_w5_transport;
 mod milestone_w6_exit;
 mod p0_rows;
 mod platform_pins;
+mod script_export;
 mod serve_ws;
 mod w3_commands;
 mod warm;

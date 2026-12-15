@@ -28,6 +28,8 @@ The contract crate `sm-op-api` owns ops, layers, state, hashing, the timeline DA
 | Project directory format, `project.toml` | `project`, `fs` |
 | Atomic writes, write lock, crash injection | `fsio` |
 | `.cache/`: HEAD, reflog, redo stack, snapshots | `cache` (private) |
+| Durable process journal (`history = "process"`) | `journal` |
+| Script export: the `path` and `journal` views | `script` |
 | Diagnostics policy, clocks | `policy` |
 | Facade: plugins, apply/query/checkout/fork/undo, autosave, open | `workspace` |
 
@@ -35,10 +37,11 @@ The contract crate `sm-op-api` owns ops, layers, state, hashing, the timeline DA
 
 ```
 <project>/
-  project.toml                 format, name, [units], [tolerances], [metadata], unknown keys kept
+  project.toml                 format, name, [units], [history], [tolerances], [metadata], unknown keys kept
   .gitignore                   "/.cache/" (written at create)
   timeline/ops/<hash>.toml     node files, text exactly as Timeline::node_file
   timeline/refs/heads/<name>   "<hash>\n"; nested names are directories
+  timeline/journal/<seq>-<h>.toml   the process, one file per step; only with history = "process"
   .cache/                      gitignored, per checkout; never required
     HEAD                       one line of JSON: {"ref":"main"} | {"node":"<hash>"} | "empty"
     reflog.jsonl               append-only, one ReflogEntry per line (newest 10 000 kept at open)
@@ -56,6 +59,88 @@ file name on load.
 
 HEAD is per checkout (W0a decision 1), so it lives in `.cache/`. ARCHITECTURE §4 still shows
 `timeline/HEAD` and needs the orchestrator's amendment (see the report).
+
+## Two modes of use, the history setting and script export (ruling F13)
+
+A project is used in two ways, and neither is "the default". **Scripted (cold):** a script goes in,
+an answer comes out, and a replay does it all again. **Interactive (warm):** a live session
+(`smesh --warm`, the MCP server on the warm server) on a project. A good interactive session
+bootstraps a scripted one, so a session can return its script, and that script runs from cold to
+the same state: `Workspace::export_script` (protocol `session.script`, `smesh script`).
+
+**Two views, selectable.** `path` (default) is the lean script, the ops on the chain from the root
+to a branch tip, written by `sm_lang::record_script`; undone and abandoned work is not in it.
+`journal` is the full process in order: every op as applied, and `timeline.undo()`,
+`timeline.redo()`, `timeline.checkout(..)`, `timeline.branch(..)` as statements. Running a journal
+on a fresh project reproduces the timeline nodes, the refs and the tip. The states, the node graph,
+the refs and where HEAD stands always reproduce; the node *hashes* also do when the replay uses the
+source's `--author` and `--fixed-time` (a node hash covers author, time and message; the script's
+header says which values the source used, or that they varied). The script never carries a node
+hash: a node it must address (`timeline.checkout(node: ..)`, `timeline.branch(.., at: ..)`) is bound
+to a variable (`let jn0 = timeline.head().node`) when the replay stands on it, so a replay under
+other metadata still runs. A journal replays to the same lean
+script: the `path` view of a project rebuilt from a journal equals the `path` view of the source.
+
+Export is a pure function of the timeline and the steps. The journal export follows the steps
+through a model of HEAD and the refs and checks each against where the process says it stood; at
+the end the model must equal the session's refs, HEAD and position. If it does not (a trimmed or
+foreign log, journals of clones that diverged) the export fails with `journal-incomplete` (or
+`process-not-recorded` on a `path` project, see below): a partial process is never returned as if
+it were whole. `ScriptOptions::verify` also replays the text in a scratch session, the way `smesh
+run` would (one author and time for every node), and compares the state after every op, every ref's
+tip state, and HEAD and the position's state.
+
+A *durable* journal describes the project, not one checkout: HEAD is per checkout (a fresh clone
+stands on `main` wherever the origin ended), so for it only the refs must end equal, and a step that
+starts elsewhere than the model stands gets the checkout it implies (written as `// implied
+checkout`). A log of this checkout (cache or memory) is strict: every step must start where the
+one before ended.
+
+Statements the language lacks (`reset`, deleting or renaming a branch, creating a branch without
+switching to it) are written as `// NOT REPRODUCED ...` comments; the export is then `complete =
+false` and says so in `notes`. (`timeline.reset` would be a sm-lang addition: reported, not made.)
+
+**Staged inputs** are named in the ops by content hash only. The export lists them (`inputs`,
+and `// requires input sha256:..` in the header) and, when the source project holds the blob,
+starts the script with `let inputN = session.stage("inputs/<sha256>.stp")` and `assert
+inputN.sha256 == "<sha256>"`: copy `inputs/` next to the script's project and it runs anywhere. A
+missing file is an `io` error and a changed one fails the assert, both before the first op, so an
+input can never silently produce a different result. (The scan finds every `{"sha256": ..}` in an
+op's params, so OpenMC decks are covered as well as STEP files.)
+
+**`history = "path" | "process"`** in `project.toml` (default `path`, and then omitted from the
+file, so a project made before the setting is written back byte for byte):
+
+* `path`: the outcome is the project. Nothing is written beyond the timeline. Undo, redo and
+  checkouts live in the gitignored `.cache/reflog.jsonl` (newest 10 000 steps, never
+  authoritative). The journal view of such a project works from that log while it covers the
+  whole process; otherwise (a fresh checkout, a trimmed log) it fails with
+  `process-not-recorded`, saying plainly that the process was not recorded.
+* `process`: recording the process is a deliberate choice. Every apply, undo, redo, checkout,
+  branch and reset is appended to `timeline/journal/` and committed with the project. One small
+  TOML file per step (`seq`, `action`, `ref`, `from`, `to`; `value` for a `history` entry), named
+  `<seq, 10 digits>-<12 hex of the entry hash>.toml`, written once, never edited: concurrent
+  clones only ever add files, so a git merge cannot conflict. No time and no author are stored
+  (the file is a pure function of the step; the nodes keep their own metadata), so the same session
+  writes the same bytes. The log order is `(seq, file name)`.
+* Switching is itself recorded: a `history` entry with `value = "path"` or `"process"`. Switching
+  to `process` first writes the steps the journal lacks, taken from this checkout's cache log when
+  it is complete and agrees with the journal (`journal::switch_steps`). Switch with
+  `Workspace::set_history`, `smesh history <value>` (closed project), or `smesh new --history`.
+
+Where it lives in `persist`: after nodes and refs, the journal entries first, then the cache log,
+each counted separately so a failure between them never writes a step twice. Known limits, all of
+which fail closed (`journal-incomplete`, never a script that differs silently):
+
+* A crash between the ref write and the journal append leaves a step in the project that the
+  journal lacks (the writes cannot be atomic across files). The project opens and works; its journal
+  view is refused from then on. (`tests/it/history.rs` sweeps every write point.)
+* Switching to `process` on a project whose cache log is absent or incomplete (a fresh clone, a log
+  trimmed at 10 000 steps) cannot recover the earlier process: the journal starts mid-way and is
+  refused. A baseline entry (refs and HEAD at the switch, exported as a refs-style record first)
+  would fix this and is not built. Use `smesh new --history process` to record from the start.
+* Journals of clones that diverged are interleaved by `(seq, file name)`; if the interleaving does
+  not lead to the refs, the export is refused, not repaired.
 
 ## Atomic writes and the crash argument
 
@@ -208,6 +293,13 @@ hash single-threaded); snapshots remove the replay but not that. One file per no
 scaling limit (see the report).
 
 ## Tests (`cargo test -p sm-engine`)
+
+`history`: a project from before the setting (`tests/data/pre_f13_project`, written by the code
+before the setting existed) is byte-identical after open, status and an op, and gets no journal;
+one file per step and the same bytes for the same session; the switch is recorded and backfills;
+the journal view from the durable log in a fresh clone, from the cache log, and the typed
+`process-not-recorded` / `journal-incomplete` refusals; `verify` of both views.
+
 
 | File | What it pins |
 |---|---|

@@ -22,14 +22,18 @@ help.rs            `smesh help [op]` over the catalog
 `run(args, connect, io)` takes the endpoint *factory* and the three streams as parameters, so tests
 drive it with a recording fake endpoint, and the binary passes `connect_standard`
 (`sm_server::standard()` + `--author` + `--fixed-time`, wrapped in `Server::new`, i.e. in memory).
-`-p dir` is `session.open`, not a different constructor, so the CLI never names a `Workspace`.
+`-p dir` is `session.open`, not a different constructor, so the CLI does not build a `Workspace`. Two
+F13 exceptions, both through `sm-engine`'s public API: `ScriptingServer` reads the server's workspace to
+answer `session.script`, and `history` / `new --history` edit the closed project's setting.
 
 ## Commands
 
 | Command | Request(s) |
 |---|---|
-| `new <dir>` | `session.open{create}`, `timeline.status`, `session.save` |
+| `new <dir> [--history path\|process]` | `session.open{create}`, `timeline.status`, `session.save`; with `--history process` the setting is then written to the closed project (`sm_engine::set_project_history`), recorded as the journal's first entry |
 | `run <script> [--print-hash]` | `script.run{text, path, includes}` |
+| `script [--view path\|journal] [--branch b] [--check none\|tips\|every] [--verify] [-o file]` | `session.script{view, branch, check, verify}` (answered by `ScriptingServer` in this crate until `sm-server` dispatches it; see below) |
+| `history [path\|process]` | no request: reads or sets `history` in `project.toml` of the closed project (a warm server is retired first), `sm_engine::{project_history, set_project_history}` |
 | `apply <op> <json\|->` | `apply{op, params, version?}` |
 | `query <name> [json\|-] [--at rev]` | `query{name, input, at?}` |
 | `log [-n N] [--from hash]` | `timeline.status` + `timeline.log` (one combined JSON object) |
@@ -87,6 +91,44 @@ nested up to the language's depth of 16) in `script.run.includes`, so in-memory 
 a project run also finds them in the project directory. Unreadable includes are left for the server to
 report with the language's own diagnostic.
 
+## Two modes of use, and getting from one to the other (F13)
+
+`smesh` is used two ways. **Scripted (cold):** `smesh run build.smesh -p proj` takes a script in and
+gives the result out, every time. **Interactive (warm):** `smesh --warm -p proj ...` (or `serve`,
+or `mcp` on the warm server) keeps one live session; you look, ask, undo, fork, try. A good
+interactive session bootstraps a scripted one, so the session returns its script:
+
+```
+smesh -p proj script                       # the lean script: the ops from the root to the tip
+smesh -p proj script --branch alt          # ... to the tip of another branch
+smesh -p proj script --view journal -o process.smesh   # everything that happened, in order
+smesh -p other run process.smesh --author it --fixed-time 2026-12-01T00:00:00Z
+```
+
+* `--view path` (default) is the clean way from the start to the result: undone and abandoned
+  work is left out. `--view journal` is the full process: every op as applied, and undo, redo,
+  checkout and branch as statements, so a replay reproduces the same timeline nodes, refs and tip
+  (pass the source's `--author` and `--fixed-time`: node hashes cover them; the header says
+  which). The path view of a project rebuilt from a journal is the path view of the source, so a
+  journal can always be reduced to the lean script.
+* Staged inputs (a STEP file, an OpenMC deck) are named in the script by relative path and
+  content hash: it opens with `session.stage("inputs/<sha256>.stp")` and an assert on the hash.
+  Copy the project's `inputs/` into the new project; a missing or changed input is an error
+  before the first op, never a different result.
+* `--verify` replays the script in a scratch session first and exits 1 unless the states agree.
+* **What the project keeps of the process** is a setting, `history` in `project.toml`: `path`
+  (default; usually only the outcome matters) or `process` (recording the process is a deliberate
+  choice: every undo, redo, checkout and branch is kept in `timeline/journal/`, committed with the
+  project). Set it with `smesh new --history process` or later with `smesh history process`
+  (`smesh history` prints it); the switch is itself recorded. On a `path` project the journal view
+  works from this checkout's log while it covers the whole process, else it says that the process
+  was not recorded (error `process-not-recorded`).
+
+`session.script` is a protocol method (`sm-protocol`); this crate answers it from the in-process
+server (`ScriptingServer`, which also covers the warm server: it is built with `connect_standard`).
+The method is read-only and needs only `Workspace::export_script`; once `sm-server` dispatches it
+the wrapper can be deleted. MCP exposure is a separate task.
+
 ## Output and exit codes
 
 | Code | Meaning |
@@ -122,10 +164,17 @@ socket); elsewhere every call is cold. The default is off because a background p
 outlives the command and holds the project lock is a user-visible behaviour change; the user
 decides when it becomes the default.
 
+**Which mode (F13).** Interactive entry points are warm by nature: `mcp` and `serve` (stdio,
+WebSocket, the viewer) on an existing project attach to its warm server, starting it on demand,
+whether or not `--warm` is given (`SMESH_WARM=0` keeps a private in-process session; so does a call
+without a project, `--memory`, or a platform without Unix sockets). One-shot commands (`run <script>`,
+`apply`, `status`, ...) stay cold unless `--warm` or `SMESH_WARM=1`; they still use a live server
+of the project, since it holds the project lock. See "MCP and the viewer on the warm server" below.
+
 **Which commands.** `status`, `log`, `hash`, `query`, `export`, `validate`, `quality`, `checkout`,
-`fork`, `undo`, `redo`, `apply`, `import-openmc`, `stage`, `record` and `run` on a project that already
-exists (`project.toml` present). `new`, `run` that would create the project, `serve`, `mcp`,
-`help` and `--memory` are cold. Metadata commands still replay (survey item S24 needs a ruling and
+`fork`, `undo`, `redo`, `apply`, `import-openmc`, `stage`, `record`, `script` and `run` on a project that already
+exists (`project.toml` present). `new`, `run` that would create the project, `help` and `--memory`
+are cold; `serve` and `mcp` are the per-call sessions described below. Metadata commands still replay (survey item S24 needs a ruling and
 is not done here).
 
 **Where.** One directory per user, `<temp dir>/smesh-warm-<n>/` (mode 0700; refused unless the
@@ -155,9 +204,11 @@ cold. A retire is also what `smesh warm stop` sends, and what every cold command
 project (including `serve` and `mcp`) sends first when a socket exists, so the project is never
 locked by a server that the caller did not know about.
 
-**Concurrency.** The server serves one connection (a whole CLI command: `session.open`, the
-request, `session.save`) at a time; other clients wait in the accept backlog. Two concurrent
-mutating commands therefore run one after the other, never interleaved.
+**Concurrency.** The serving thread serves one connection (a whole CLI command: `session.open`,
+the request, `session.save`) at a time; other clients queue. Two concurrent mutating commands
+therefore run one after the other, never interleaved. Every connection is accepted and first
+answered on a thread of its own (F12 item 5): `ping` (`smesh warm status`) is answered at once, from
+the server's activity record, and a `hello` that has to queue is answered with beats (below).
 
 **Changes on disk.** Before serving a connection the server fingerprints the files that make up the
 project: `project.toml`, every `timeline/refs/` file (name and bytes), the file names of
@@ -187,20 +238,27 @@ stalls (suspended, or blocked writing its own full stdout) would hold every late
 hello the server therefore reads and writes with a timeout (`SMESH_WARM_READ_SECS`, default 30 s;
 time spent inside a request does not count). A timeout ends the connection like a hang-up, so the
 unsaved rule above covers the workspace: work not followed by a save is discarded and the next call
-reopens from disk. Clients wait for the server's answer (hello, retire reply, ping) at most
-`SMESH_WARM_WAIT_SECS` (default 60 s), which is also how long a call may queue behind another
-client's long command. When a server that holds the project lock does not answer in time, or does not
-release the lock after `retire`, the call fails with `project busy: warm server pid N` (the pid is
+reopens from disk. A server that is **busy with a command is waited for** (F12 item 5): a queued
+`hello` or `retire` gets a beat every 250 ms, `{"wait":{"state","op","client","elapsed_ms","pid"}}`, and
+the client waits without bound for as long as the beats say `state: running` (a request, or the replay of
+the project, in progress; encoding and sending a big reply count as running). The waiting user sees on
+stderr, at the first beat and then every 10 s, `smesh: the warm server pid N is busy (cli: running
+script.run for 12 s); waiting for it`. The bound `SMESH_WARM_WAIT_SECS` (default 60 s) applies to a
+server that does **not** answer (no beat and no reply within it: stopped, or wedged) and to one that is
+`held` by a client between its requests (a client that stalls; the server drops it after
+`SMESH_WARM_READ_SECS`): the call then fails with `project busy: warm server pid N` (the pid is
 read from the lock file) and exit 1. It does not fall back to cold: the live server holds the project
 lock, so a cold open could only fail with `Locked`, and breaking the lock would let two writers
-touch one project. A server that died closes its socket: the client reports "the server closed the
+touch one project. A waiting call is cancelled with Ctrl-C: it only closes its socket, the
+server notices at the next beat (or when it takes the connection up) and goes on, and nothing of the
+cancelled call has been applied (it had not sent its request). A server that died closes its socket: the client reports "the server closed the
 connection" (a request that may have changed the project is never re-run, see the retry rule), and a
 dead server's stale socket and free lock make the next call start a new one. Input that the client
 itself waits for (`apply <op> -`, `query <name> -`: stdin) is read before the client connects, so a
 slow producer never counts against the server's read bound.
 Inside a request the client waits without a bound for the reply, since a request may take minutes;
 only a dead server, which closes its socket, ends that wait (a server stopped with SIGSTOP in the
-middle of a request still hangs its client). A read-only command that prints between requests with
+middle of a request still hangs its client; the call that is only queued does not, see above). A read-only command that prints between requests with
 its stdout in a slow pager for more than `SMESH_WARM_READ_SECS` has its connection dropped and ends
 with "the server closed the connection" after partial output; this is safe, since it is read-only
 and nothing is re-run.
@@ -222,8 +280,50 @@ status, hash, log, validate, quality, two exports, apply, run of a second script
 script that fails after one op, record) at `RAYON_NUM_THREADS=1` and at the default and compares
 exit code, stdout and every project file after each step; and kill -9 of the server, a ref moved on
 disk behind a live server, another `--author`, a cold `serve` stepping a server aside, and six
-concurrent `apply` calls (six nodes, none lost). `warm::imp::tests` drives `Server::connection` over
+concurrent `apply` calls (six nodes, none lost), a call queued behind a command longer than its bound
+(it waits and succeeds), a SIGSTOPped server (the typed busy error within the bound), a waiting call
+cancelled with SIGINT, MCP and warm CLI calls on one session (both directions, the stamp, a conflicting
+write) and the attached list of `warm status`. `warm::imp::tests` drives `Server::connection` over
 a socket pair with a fake endpoint for the discard rule.
+
+## MCP and the viewer on the warm server (F13)
+
+`smesh -p proj mcp` and `smesh -p proj serve` (stdio, `--ws`, the viewer) do not hold a private
+session: they attach to the project's warm server (`Warm::Mcp`, `Warm::Serve` in `warm.rs`), so an
+MCP client, shell commands with `--warm` (or any command, which uses a live server) and the viewer
+act on **one** live session. An op applied through one is seen by the others at once, and the state
+hash equals a cold replay of the same ops (test `mcp_and_warm_calls_act_on_one_live_session`).
+
+* **One connection per call.** The server serves one connection at a time, so a long-lived MCP
+  session must not hold one. Every tool call is one connection: `session.open`, the request,
+  `session.save` when the request can change the project, a `stamp`. That makes each call atomic against every
+  other client; the MCP process keeps only a *presence* connection (control op `attach`), which the
+  server answers on its own thread and which lists the client in `smesh warm status`
+  (`attached: mcp (pid N, 40 s)`) until it hangs up.
+* **What an MCP client sees when another client changed the state.** Every tool reply (and the `data`
+  of every application error) carries an additive field `session`:
+  `{"server": <pid>, "rev": <n>, "state": "<state hash>", "position": "<node>"|null, "nodes": <n>}`, taken on
+  the same connection right after the call. `rev` counts the state changes this server has seen (a
+  change by any client, a reopen after an edit on disk, a discarded unsaved state); with `server` it
+  names a revision, and `state` is the quantized state hash. A client that compares the stamp of its
+  reply with the last one it saw detects that another client moved the state; `session_status` is the
+  cheap way to ask. Nothing is pushed: there is no silent staleness in what a reply says, because each
+  call reads the live state, but an entity id an agent remembers may have gone.
+* **Two writers.** Each op is atomic on the server (one connection at a time) and runs against the
+  state as it is at that moment. There is no compare-and-set: the losing side of a conflicting expectation (for
+  example it sets a size on a volume the other client has just undone) gets the op's own error
+  (`unknown entity`, ...) as an ordinary tool error, with the stamp in `error.data.session`, never a silent merge. Offering
+  an `expect` argument on mutating tools would change every tool schema; it is left open.
+* **Fallback.** Without a project (`--memory`, no `-p`, a project that does not exist yet), with
+  `SMESH_WARM=0`, or where the server cannot be reached for lack of Unix sockets, `mcp` and `serve`
+  run today's private in-process session, unchanged: no stamp, and the golden transcripts of the MCP
+  crate are those of that path.
+* **If the server goes.** A call whose server was retired (a rebuilt binary, `smesh warm stop`) or
+  idled out (600 s without a connection; the presence line is not a connection) starts a new one at the next
+  call; the project on disk is the state, since every changing call saved, so only the replay is paid.
+* **Tool `session_script`.** The MCP crate exposes `session.script` (views `path` and `journal`) as
+  the tool `session_script`, so an agent hands back the script of an interactive session; it runs
+  from cold to the same state (test `warm_status_lists_attached_clients_and_session_script_returns_to_cold`).
 
 ## Determinism
 

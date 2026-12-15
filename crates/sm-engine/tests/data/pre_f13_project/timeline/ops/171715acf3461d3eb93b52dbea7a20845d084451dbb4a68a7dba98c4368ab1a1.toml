@@ -1,0 +1,24 @@
+parent = "35ae6b7e814c03357c0b7fac6646d5966c61aeb6746aa4dc2045e0bf818a1ce6"
+
+[op]
+name = "counter.add"
+version = 1
+
+[op.params]
+delta = 2
+id = "TopoBody#1"
+
+[meta]
+author = "tester"
+time = "2026-01-01T00:00:00Z"
+message = "counter.add"
+
+[check]
+state = "c9571c45f4494cd8a60fd2a1d5f090ce59cd3d2379398c38dd47755caee50832"
+
+[check.layers]
+counter = "ebdbc521b45f66aeeb98f49c70200b016a0ad164128f6b0e50a4eebeb1eaa817"
+
+[check.versions]
+"layer:counter" = 1
+"op:counter.add" = 1

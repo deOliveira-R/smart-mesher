@@ -24,6 +24,7 @@ pub(crate) enum Fixed {
     RecordScript,
     SessionHash,
     SessionExport,
+    SessionScript,
     SessionStage,
     SessionStatus,
     TimelineBranch,
@@ -34,11 +35,12 @@ pub(crate) enum Fixed {
     Help,
 }
 
-const FIXED: [Fixed; 12] = [
+const FIXED: [Fixed; 13] = [
     Fixed::RunScript,
     Fixed::RecordScript,
     Fixed::SessionHash,
     Fixed::SessionExport,
+    Fixed::SessionScript,
     Fixed::SessionStage,
     Fixed::SessionStatus,
     Fixed::TimelineBranch,
@@ -65,6 +67,7 @@ impl Fixed {
             Fixed::RecordScript => "record_script",
             Fixed::SessionHash => "session_hash",
             Fixed::SessionExport => "session_export",
+            Fixed::SessionScript => "session_script",
             Fixed::SessionStage => "session_stage",
             Fixed::SessionStatus => "session_status",
             Fixed::TimelineBranch => "timeline_branch",
@@ -83,6 +86,7 @@ impl Fixed {
             Fixed::RecordScript => "script.record",
             Fixed::SessionHash => "session.hash",
             Fixed::SessionExport => "session.export",
+            Fixed::SessionScript => "session.script",
             // No protocol method: answered by `script.run` of `session.stage(path)`.
             Fixed::SessionStage => "script.run",
             Fixed::SessionStatus => "timeline.status",
@@ -101,6 +105,7 @@ impl Fixed {
             Fixed::RecordScript => "Record script",
             Fixed::SessionHash => "State hash",
             Fixed::SessionExport => "Export mesh",
+            Fixed::SessionScript => "Session script",
             Fixed::SessionStage => "Stage input file",
             Fixed::SessionStatus => "Session status",
             Fixed::TimelineBranch => "Create branch",
@@ -113,7 +118,10 @@ impl Fixed {
     }
 
     fn read_only(self) -> bool {
-        matches!(self, Fixed::RecordScript | Fixed::SessionHash | Fixed::SessionStatus | Fixed::TimelineLog | Fixed::Help)
+        matches!(
+            self,
+            Fixed::RecordScript | Fixed::SessionScript | Fixed::SessionHash | Fixed::SessionStatus | Fixed::TimelineLog | Fixed::Help
+        )
     }
 
     fn description(self) -> &'static str {
@@ -142,6 +150,14 @@ impl Fixed {
                  faceted from the B-rep. Export notes come back in `notes`; those with severity `warning` (for \
                  example the `.smrt` fallback to volume-id region names) also lead the text \
                  content as `warning:` lines, before the JSON."
+            }
+            Fixed::SessionScript => {
+                "Return the script of this session, so the work can be replayed from cold to the \
+                 same state. `view` `path` (default) is the lean chain of ops from the root to the \
+                 tip of `branch` (the current head when absent); `journal` is the full process \
+                 including undo, redo, checkout and branch. Staged inputs are listed with their \
+                 content hashes. `verify` replays the text in a scratch session and reports whether \
+                 the states agree. `text` holds the script."
             }
             Fixed::SessionStage => {
                 "Read a file (for example a STEP part) into the project's content-addressed input \
@@ -218,6 +234,15 @@ impl Fixed {
                     "split_warped_faces": {"type": "boolean", "description": "OpenFOAM only: split warped faces into planar triangles (default false; makes checkMesh's concave-cell check fail on warped hex meshes)."},
                     "empty_patches": {"type": "array", "items": {"type": "string"}, "description": "OpenFOAM only: face set names written as `empty` patches (2D cases)."},
                     "wedge_patches": {"type": "array", "items": {"type": "string"}, "description": "OpenFOAM only: face set names written as `wedge` patches (axisymmetric cases)."},
+                }),
+                json!([]),
+            ),
+            Fixed::SessionScript => (
+                json!({
+                    "view": {"type": "string", "enum": ["path", "journal"], "description": "Which script (default path)."},
+                    "branch": {"type": "string", "description": "Branch whose tip ends the path view; the current head when absent."},
+                    "check": {"type": "string", "enum": ["none", "tips", "every"], "description": "Hash checks to embed (default tips)."},
+                    "verify": {"type": "boolean", "description": "Replay the text in a scratch session and report `verified`."},
                 }),
                 json!([]),
             ),

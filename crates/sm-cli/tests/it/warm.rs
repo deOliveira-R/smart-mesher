@@ -94,7 +94,8 @@ impl Area {
 
     fn server_pid(&self, project: &Path) -> Option<u32> {
         let (_, out, _) = self.smesh(project, false, &["warm", "status"]);
-        out.trim().strip_prefix("warm server running, pid ").and_then(|p| p.parse().ok())
+        // The first line names the pid; the lines after it say what the server does and who is attached.
+        out.lines().next()?.trim().strip_prefix("warm server running, pid ").and_then(|p| p.parse().ok())
     }
 }
 
@@ -252,11 +253,16 @@ fn another_identity_retires_the_server_and_a_cold_command_never_hits_the_lock() 
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert_ne!(a.server_pid(&p), Some(pid));
-    // `serve`-like commands open the project themselves: the live server steps aside.
+    // A cold command that opens the project itself (`serve` with `SMESH_WARM=0`, a private
+    // session) steps the server aside.
     let _ = a.smesh(&p, true, &["status"]);
-    let o = a.smesh(&p, false, &["serve", "--stdio"]);
+    let o = smesh_env(&a, &p, false, &["serve", "--stdio"], &[("SMESH_WARM", "0")]);
     assert_eq!(o.0, 0, "{}", o.2);
     assert!(a.server_pid(&p).is_none(), "a cold open retired the server");
+    // `serve` by default is interactive, hence warm (F13): it uses the server and leaves it up.
+    let o = a.smesh(&p, false, &["serve", "--stdio"]);
+    assert_eq!(o.0, 0, "{}", o.2);
+    assert!(a.server_pid(&p).is_some(), "serve attached to a warm server of the project");
 }
 
 #[test]
@@ -460,4 +466,281 @@ fn slow_stdin_params_do_not_hit_the_server_read_bound() {
     let err = String::from_utf8_lossy(&o.stderr);
     assert_eq!(o.status.code(), Some(0), "{err}");
     assert_eq!(a.smesh(&p, true, &["hash"]).1, want, "same state hash as the cold call");
+}
+
+// ---- F12 item 5: a call waits for a busy server; F13: MCP on the warm server -------------------
+
+use std::time::{Duration, Instant};
+
+/// A script that keeps the server busy for a few seconds: a hex mesh of about 2e6 cells.
+fn long_script() -> String {
+    "let b = model.create_brick(x: 10.0, y: 10.0, z: 10.0)\n\
+     mesh.size(targets: b.volume, size: 0.08)\n\
+     mesh.scheme(targets: b.volume, scheme: \"map\")\n\
+     let m = mesh.run(targets: b.volume)\n\
+     print session.hash()\n"
+        .to_owned()
+}
+
+fn spawn_long(a: &Area, p: &Path) -> std::process::Child {
+    std::fs::write(p.join("long.smesh"), long_script()).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_smesh"))
+        .args(["--fixed-time", "2026-01-01T00:00:00Z", "--author", "t", "--warm", "-p"])
+        .arg(p)
+        .args(["run", p.join("long.smesh").to_str().unwrap()])
+        .current_dir(&a.root)
+        .env("TMPDIR", &a.sock)
+        .env("SMESH_WARM_IDLE_SECS", "120")
+        .env("RAYON_NUM_THREADS", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap()
+}
+
+/// Wait until the server reports that it runs a command.
+fn wait_running(a: &Area, p: &Path) {
+    for _ in 0..400 {
+        if a.smesh(p, false, &["warm", "status"]).1.contains("busy: ") {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("the server never reported a running command");
+}
+
+/// The server's long command here is the replay of a project with a big mesh (a few seconds, and a
+/// small reply), which is what a first warm call after a restart pays.
+#[test]
+fn a_call_queued_behind_a_long_command_waits_for_it_and_succeeds() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("wait");
+    std::fs::write(p.join("long.smesh"), long_script()).unwrap();
+    assert_eq!(a.smesh(&p, false, &["run", p.join("long.smesh").to_str().unwrap()]).0, 0);
+    let want = a.smesh(&p, false, &["hash"]).1;
+    let t = Instant::now();
+    // The first warm call starts the server, which replays the project.
+    let first = Command::new(env!("CARGO_BIN_EXE_smesh"))
+        .args(["--fixed-time", "2026-01-01T00:00:00Z", "--author", "t", "--warm", "-p"])
+        .arg(&p)
+        .arg("hash")
+        .current_dir(&a.root)
+        .env("TMPDIR", &a.sock)
+        .env("SMESH_WARM_IDLE_SECS", "120")
+        .env("RAYON_NUM_THREADS", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait_running(&a, &p);
+    // The bound is 2 s; the replay runs longer, and the server answers with beats meanwhile.
+    let r = smesh_env(&a, &p, true, &["hash"], &[("SMESH_WARM_WAIT_SECS", "2")]);
+    let waited = t.elapsed();
+    let o = first.wait_with_output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(r.0, 0, "{}", r.2);
+    assert!(r.2.contains("is busy") && r.2.contains("running session.open"), "the user is told what the server does: {}", r.2);
+    assert_eq!(r.1, want, "same state as the cold call");
+    assert_eq!(String::from_utf8_lossy(&o.stdout), want);
+    assert!(waited > Duration::from_secs(2), "the replay did outlast the bound: {waited:?}");
+}
+
+#[test]
+fn a_stopped_server_gives_the_busy_error_within_the_bound() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("stopped");
+    assert_eq!(a.smesh(&p, true, &["status"]).0, 0);
+    let pid = a.server_pid(&p).unwrap();
+    let sig = |s: &str| assert!(Command::new("kill").args([s, &pid.to_string()]).status().unwrap().success());
+    sig("-STOP");
+    let t = Instant::now();
+    let r = smesh_env(&a, &p, true, &["hash"], &[("SMESH_WARM_WAIT_SECS", "2")]);
+    let st = smesh_env(&a, &p, false, &["warm", "status"], &[("SMESH_WARM_WAIT_SECS", "2")]);
+    let waited = t.elapsed();
+    sig("-CONT");
+    assert_ne!(r.0, 0);
+    assert!(r.2.contains(&format!("project busy: warm server pid {pid}")), "{}", r.2);
+    assert!(st.1.contains("not answering"), "{}", st.1);
+    assert!(waited < Duration::from_secs(30), "{waited:?}");
+    assert_eq!(a.smesh(&p, true, &["status"]).0, 0, "the server is fine after SIGCONT");
+}
+
+#[test]
+fn cancelling_a_waiting_call_leaves_the_server_and_the_project_consistent() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("cancel");
+    let cold = a.project("cancelcold");
+    std::fs::write(cold.join("long.smesh"), long_script()).unwrap();
+    assert_eq!(a.smesh(&cold, false, &["run", cold.join("long.smesh").to_str().unwrap()]).0, 0);
+    let want = a.smesh(&cold, false, &["hash"]).1;
+    assert_eq!(a.smesh(&p, true, &["status"]).0, 0);
+    let pid = a.server_pid(&p).unwrap();
+    let child = spawn_long(&a, &p);
+    wait_running(&a, &p);
+    // A call that waits, and is interrupted (Ctrl-C is SIGINT) while it waits.
+    // (Through perl so that SIGINT has its default action even when a shell started the test run in
+    // the background, which makes children ignore it.)
+    let mut waiting = Command::new("perl")
+        .args(["-e", "$SIG{INT} = 'DEFAULT'; exec @ARGV", env!("CARGO_BIN_EXE_smesh")])
+        .args(["--fixed-time", "2026-01-01T00:00:00Z", "--author", "t", "--warm", "-p"])
+        .arg(&p)
+        .args(["apply", "model.create_brick", r#"{"x":9.0,"y":1.0,"z":1.0}"#])
+        .env("TMPDIR", &a.sock)
+        .env("RAYON_NUM_THREADS", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    // It is queued: the server says one is waiting.
+    for _ in 0..400 {
+        if a.smesh(&p, false, &["warm", "status"]).1.contains(", 1 waiting") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(a.smesh(&p, false, &["warm", "status"]).1.contains(", 1 waiting"));
+    assert!(Command::new("kill").args(["-INT", &waiting.id().to_string()]).status().unwrap().success());
+    let _ = waiting.wait();
+    let o = child.wait_with_output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(a.server_pid(&p), Some(pid), "the same server, undisturbed");
+    assert_eq!(a.smesh(&p, true, &["hash"]).1, want, "the cancelled call applied nothing; the long one is whole");
+    assert_eq!(a.smesh(&p, true, &["--json", "log", "--limit", "100"]).0, 0);
+}
+
+/// An MCP client of a project, on the real binary.
+struct McpClient {
+    child: std::process::Child,
+    out: std::io::BufReader<std::process::ChildStdout>,
+    id: u64,
+}
+
+impl McpClient {
+    fn start(a: &Area, p: &Path) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_smesh"))
+            .args(["--fixed-time", "2026-01-01T00:00:00Z", "--author", "t", "-p"])
+            .arg(p)
+            .arg("mcp")
+            .current_dir(&a.root)
+            .env("TMPDIR", &a.sock)
+            .env("SMESH_WARM_IDLE_SECS", "120")
+            .env("RAYON_NUM_THREADS", "1")
+            .env_remove("SMESH_WARM")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let out = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut c = Self { child, out, id: 0 };
+        let r = c.rpc("initialize", serde_json::json!({"protocolVersion": "2025-06-18"}));
+        assert!(r["result"]["serverInfo"].is_object(), "{r}");
+        c
+    }
+
+    fn rpc(&mut self, method: &str, params: serde_json::Value) -> serde_json::Value {
+        use std::io::{BufRead, Write};
+        self.id += 1;
+        let line = serde_json::json!({"jsonrpc": "2.0", "id": self.id, "method": method, "params": params});
+        writeln!(self.child.stdin.as_mut().unwrap(), "{line}").unwrap();
+        let mut reply = String::new();
+        self.out.read_line(&mut reply).unwrap();
+        serde_json::from_str(&reply).unwrap_or_else(|e| panic!("{e}: {reply}"))
+    }
+
+    /// `structuredContent` of a tool call (or the error object of a failed tool).
+    fn tool(&mut self, name: &str, args: serde_json::Value) -> serde_json::Value {
+        let r = self.rpc("tools/call", serde_json::json!({"name": name, "arguments": args}));
+        assert!(r["result"].is_object(), "{r}");
+        r["result"]["structuredContent"].clone()
+    }
+}
+
+impl Drop for McpClient {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn mcp_and_warm_calls_act_on_one_live_session() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("mcp");
+    let cold = a.project("mcpcold");
+    let brick = |x: f64| format!("{{\"x\":{x},\"y\":2.0,\"z\":2.0}}");
+    let mut m = McpClient::start(&a, &p);
+    // Apply through MCP; the warm CLI sees it at once.
+    let r = m.tool("model__create_brick", serde_json::json!({"x": 1.0, "y": 2.0, "z": 2.0}));
+    let s1 = r["session"].clone();
+    assert!(s1["state"].is_string() && s1["rev"].is_u64() && s1["server"].is_u64(), "every reply carries the stamp: {r}");
+    let h = a.smesh(&p, true, &["hash"]).1;
+    assert!(h.contains(s1["state"].as_str().unwrap()), "{h} vs {s1}");
+    let n1 = a.smesh(&p, true, &["--json", "log", "--limit", "100"]).1;
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&n1).unwrap()["nodes"].as_array().unwrap().len(), 1);
+    // Apply through the CLI; MCP sees it, and the stamp says the state moved.
+    assert_eq!(a.smesh(&p, true, &["apply", "model.create_brick", &brick(3.0)]).0, 0);
+    let st = m.tool("session_status", serde_json::json!({}));
+    assert_eq!(st["nodes"], 2, "{st}");
+    assert_ne!(st["session"]["state"], s1["state"]);
+    assert!(st["session"]["rev"].as_u64() > s1["rev"].as_u64(), "the revision moved: {st} vs {s1}");
+    // Undo through the CLI, apply through MCP: the node chain is the cold replay of the same ops.
+    assert_eq!(a.smesh(&p, true, &["undo"]).0, 0);
+    let r = m.tool("model__create_brick", serde_json::json!({"x": 5.0, "y": 2.0, "z": 2.0}));
+    assert!(r["session"]["state"].is_string());
+    let warm_hash = a.smesh(&p, true, &["hash"]).1;
+    for x in [1.0, 5.0] {
+        assert_eq!(a.smesh(&cold, false, &["apply", "model.create_brick", &brick(x)]).0, 0);
+    }
+    let st = m.tool("session_status", serde_json::json!({}));
+    assert_eq!(st["state"].as_str().map(|s| warm_hash.contains(s)), Some(true), "MCP and the CLI hash the same state");
+    drop(m);
+    assert_eq!(a.smesh(&p, false, &["warm", "stop"]).0, 0);
+    let cold_hash = a.smesh(&cold, false, &["hash"]).1;
+    assert_eq!(warm_hash, cold_hash, "the shared session is the cold replay of its ops");
+    assert_eq!(a.smesh(&p, false, &["hash"]).1, cold_hash, "and so is the project on disk");
+}
+
+#[test]
+fn a_conflicting_write_gets_the_ops_own_error_and_the_stamp() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("conflict");
+    let mut m = McpClient::start(&a, &p);
+    let r = m.tool("model__create_brick", serde_json::json!({"x": 1.0, "y": 1.0, "z": 1.0}));
+    let vol = r["delta"]["outputs"]["volume"].clone();
+    assert!(!vol.is_null(), "{r}");
+    // Another client undoes the brick: the entity the MCP client holds is gone.
+    assert_eq!(a.smesh(&p, true, &["undo"]).0, 0);
+    let e = m.tool("mesh__size", serde_json::json!({"targets": vol, "size": 0.5}));
+    assert!(e["error"].is_object(), "the loser gets the op's error against the current state: {e}");
+    assert!(e["error"]["data"]["session"]["state"].is_string(), "and the stamp, so it can tell the state moved: {e}");
+}
+
+#[test]
+fn warm_status_lists_attached_clients_and_session_script_returns_to_cold() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("attached");
+    let mut m = McpClient::start(&a, &p);
+    m.tool("model__create_brick", serde_json::json!({"x": 2.0, "y": 2.0, "z": 2.0}));
+    let st = a.smesh(&p, false, &["warm", "status"]).1;
+    assert!(st.contains("attached:") && st.contains("mcp (pid "), "{st}");
+    // The agent hands back the script of the interactive session; it runs from cold to the same state.
+    let r = m.tool("session_script", serde_json::json!({"verify": true}));
+    let text = r["text"].as_str().expect("script text").to_owned();
+    assert_eq!(r["view"], "path");
+    let hash = a.smesh(&p, true, &["hash"]).1;
+    drop(m);
+    let _ = a.smesh(&p, false, &["warm", "stop"]);
+    let fresh = a.project("attachedcold");
+    std::fs::write(fresh.join("s.smesh"), &text).unwrap();
+    let run = a.smesh(&fresh, false, &["run", fresh.join("s.smesh").to_str().unwrap()]);
+    assert_eq!(run.0, 0, "{}", run.2);
+    assert_eq!(a.smesh(&fresh, false, &["hash"]).1, hash, "the script reproduces the session state");
+    // After the MCP client left nobody is attached.
+    assert_eq!(a.smesh(&p, true, &["status"]).0, 0);
+    let st = a.smesh(&p, false, &["warm", "status"]).1;
+    assert!(st.contains("attached: none"), "{st}");
 }

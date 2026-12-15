@@ -1,7 +1,7 @@
 //! Output: `--json` prints the server's value verbatim; the human forms are short and stable.
 
 use serde_json::Value;
-use sm_protocol::{ApplyResult, ExportResult, HashResult, ScriptRecordResult, ScriptResult, StatusResult};
+use sm_protocol::{ApplyResult, ExportResult, HashResult, ScriptRecordResult, ScriptResult, SessionScriptResult, StatusResult};
 
 use crate::{Failure, Io, Res};
 
@@ -127,6 +127,28 @@ pub(crate) fn record(io: &mut Io<'_>, json: bool, r: &ScriptRecordResult, raw: &
     }
     if let Some(ok) = r.verified {
         let _ = writeln!(io.stderr, "verify: {}", if ok { "replay reproduces the hashes" } else { "REPLAY DIFFERS" });
+    }
+}
+
+pub(crate) fn script_export(io: &mut Io<'_>, json: bool, r: &SessionScriptResult, raw: &Value, output: Option<&std::path::Path>) {
+    if json {
+        line(io, &compact(raw));
+        return;
+    }
+    for n in &r.notes {
+        let _ = writeln!(io.stderr, "note: {n}");
+    }
+    if !r.complete {
+        let _ = writeln!(io.stderr, "warning: the script leaves out steps it cannot express; a replay differs there");
+    }
+    match output {
+        Some(p) => line(io, &format!("wrote {} ({} view, {} nodes, {} statements)", p.display(), r.view, r.nodes, r.statements)),
+        None => {
+            let _ = write!(io.stdout, "{}", r.text);
+        }
+    }
+    if let Some(ok) = r.verified {
+        let _ = writeln!(io.stderr, "verify: {}", if ok { "replay reproduces the states" } else { "REPLAY DIFFERS" });
     }
 }
 
