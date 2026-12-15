@@ -1128,17 +1128,27 @@ fn versions_current(registry: &sm_op_api::Registry, services: &Services, recorde
 /// previous setting.
 pub fn set_project_history(path: impl AsRef<Path>, to: History) -> Result<History> {
     let layout = Layout::new(path.as_ref());
-    let text = match std::fs::read_to_string(layout.project_toml()) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(EngineError::NotAProject(layout.root().to_owned())),
-        Err(e) => return Err(EngineError::io(layout.project_toml(), e)),
+    let read = |layout: &Layout| -> Result<ProjectConfig> {
+        match std::fs::read_to_string(layout.project_toml()) {
+            Ok(t) => ProjectConfig::from_toml(&t),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(EngineError::NotAProject(layout.root().to_owned())),
+            Err(e) => Err(EngineError::io(layout.project_toml(), e)),
+        }
     };
-    let mut config = ProjectConfig::from_toml(&text)?;
+    // Nothing to change, nothing to lock: answer from the file as it is (also for a project a
+    // running engine holds). A path that is no project fails here, before any lock file exists.
+    let prev = read(&layout)?.history;
+    if prev == to {
+        return Ok(prev);
+    }
+    // The lock comes first and the config is read again under it: a writer that held the lock
+    // may have changed `project.toml` (and the journal) since the read above.
+    let _lock = ProjectLock::acquire(layout.root(), &layout.cache_dir())?;
+    let mut config = read(&layout)?;
     let prev = config.history;
     if prev == to {
         return Ok(prev);
     }
-    let _lock = ProjectLock::acquire(layout.root(), &layout.cache_dir())?;
     let ctx = WriteCtx { durability: Durability::Full, fault: None };
     let (durable, _) = journal::read_journal(&layout);
     let (cache_log, _) = cache::read_reflog(&layout, usize::MAX);

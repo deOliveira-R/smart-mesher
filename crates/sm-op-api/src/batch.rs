@@ -44,6 +44,15 @@ fn ser_ops<S: serde::Serializer>(ops: &[OpRecord], ser: S) -> Result<S::Ok, S::E
     canon.serialize(ser)
 }
 
+fn has_reference(v: &Value) -> bool {
+    match v {
+        Value::String(s) => s.starts_with('$'),
+        Value::Array(a) => a.iter().any(has_reference),
+        Value::Object(m) => m.values().any(has_reference),
+        _ => false,
+    }
+}
+
 type Outputs = Vec<BTreeMap<String, Vec<EntityId>>>;
 
 /// JSON-schema pattern of a batch reference string: `$<i>.<role>`, `$<i>.<role>[<k>]` or
@@ -89,6 +98,26 @@ impl TypedOp for Batch {
 }
 
 impl Batch {
+    /// What the batch reads or overwrites at `state`: the union of its members' uses at `state`
+    /// when every member declares some, else [`Uses::Everything`]. A member that carries a
+    /// `$<i>.<role>` reference (it names an id an earlier member allocates), a nested batch or a
+    /// record that does not decode makes it `Everything`: a member can change the neighbourhood
+    /// a later one reads, so only members whose ids all pre-exist are combined.
+    pub fn uses(&self, registry: &crate::registry::Registry, state: &crate::state::State) -> crate::op::Uses {
+        use crate::op::{UseSet, Uses};
+        let mut all = UseSet::new();
+        for rec in &self.ops {
+            if rec.name == Self::NAME || has_reference(&rec.params) {
+                return Uses::Everything;
+            }
+            match registry.uses_of(rec, state) {
+                Uses::Some(u) => all.union(u),
+                _ => return Uses::Everything,
+            }
+        }
+        Uses::Some(all)
+    }
+
     /// Flatten `records` into one batch whose application gives the same state as applying
     /// `records` one after another (a front end squashing an undo group into one node).
     ///

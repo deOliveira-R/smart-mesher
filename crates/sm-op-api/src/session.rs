@@ -59,6 +59,49 @@ pub struct ReflogEntry {
     /// What happened: `apply`, `checkout`, `branch`, `reset`, `undo`, `redo`,
     /// `delete-branch`, `rename-branch`.
     pub action: String,
+    /// The named writer that made the step (see [`Session::set_writer`]); absent for the
+    /// default writer and for entries written before writers existed. Never part of a node or
+    /// of the journal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writer: Option<String>,
+}
+
+/// The shared HEAD while a writer is entered (see [`Session::enter`]).
+struct Parked {
+    head: Head,
+    at: Option<Hash256>,
+    state: State,
+    redo: Vec<Hash256>,
+}
+
+/// A point to roll back to, taken with [`Session::mark`]. Pass it to
+/// [`Session::rollback`] or [`Session::release`]; a mark that is dropped leaves the session
+/// recording new nodes until then.
+pub struct Mark {
+    head: Head,
+    at: Option<Hash256>,
+    state: State,
+    redo: Vec<Hash256>,
+    refs: BTreeMap<String, Hash256>,
+    reflog_len: usize,
+    new_from: usize,
+    entered: bool,
+    parked: Option<(Head, Option<Hash256>, State, Vec<Hash256>)>,
+    writer: Option<String>,
+}
+
+/// What a writer leaves behind in [`Session::leave`].
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct WriterEnd {
+    /// The writer's HEAD.
+    pub head: Head,
+    /// The writer's position.
+    pub at: Option<Hash256>,
+    /// The state at the writer's position.
+    pub state: State,
+    /// The writer's redo stack.
+    pub redo: Vec<Hash256>,
 }
 
 /// An op applied to a cloned state but not yet recorded; produced off-thread by
@@ -140,6 +183,10 @@ pub struct Session {
     policy: ReplayPolicy,
     warnings: Vec<TimelineError>,
     rebaselined: Vec<Hash256>,
+    writer: Option<String>,
+    parked: Option<Parked>,
+    marks: usize,
+    new_nodes: Vec<Hash256>,
 }
 
 struct Replayed {
@@ -169,6 +216,10 @@ impl Session {
             policy: ReplayPolicy::Strict,
             warnings: Vec::new(),
             rebaselined: Vec::new(),
+            writer: None,
+            parked: None,
+            marks: 0,
+            new_nodes: Vec::new(),
         }
     }
 
@@ -365,7 +416,7 @@ impl Session {
             Head::Ref(n) => Some(n.clone()),
             Head::Detached(_) => None,
         };
-        self.reflog.push(ReflogEntry { ref_name, from, to: self.at, action: action.to_owned() });
+        self.reflog.push(ReflogEntry { ref_name, from, to: self.at, action: action.to_owned(), writer: self.writer.clone() });
     }
 
     /// Copy what is needed to prepare an op on another thread.
@@ -392,7 +443,11 @@ impl Session {
             self.timeline.check_ref_name(name)?;
         }
         let check = Check::of_with(self.engine.registry(), self.engine.services(), &p.state, &p.record);
+        let known = self.timeline.len();
         let h = self.timeline.insert(Node { body: NodeBody { parent: self.at, op: p.record, meta }, check })?;
+        if self.marks > 0 && self.timeline.len() > known {
+            self.new_nodes.push(h);
+        }
         let from = self.at;
         match self.head.clone() {
             Head::Ref(name) => self.timeline.set_ref(&name, h)?,
@@ -405,6 +460,7 @@ impl Session {
         self.at = Some(h);
         self.redo.clear();
         self.log("apply", from);
+        self.sync_parked();
         self.maybe_snapshot(h);
         Ok((h, p.delta))
     }
@@ -590,26 +646,52 @@ impl Session {
     pub fn create_branch_at(&mut self, name: &str, h: Hash256) -> Result<(), TimelineError> {
         self.check_unborn_head(name)?;
         self.timeline.create_ref(name, h)?;
-        self.reflog.push(ReflogEntry { ref_name: Some(name.to_owned()), from: None, to: Some(h), action: "branch".to_owned() });
+        let writer = self.writer.clone();
+        self.reflog.push(ReflogEntry { ref_name: Some(name.to_owned()), from: None, to: Some(h), action: "branch".to_owned(), writer });
         Ok(())
     }
 
     /// Reject `name` when HEAD is attached to it but the branch does not exist (unborn).
     fn check_unborn_head(&self, name: &str) -> Result<(), TimelineError> {
-        match &self.head {
-            Head::Ref(n) if n == name && !self.timeline.refs().contains_key(n) => Err(TimelineError::HeadOnBranch(n.clone())),
+        for h in std::iter::once(&self.head).chain(self.parked.as_ref().map(|p| &p.head)) {
+            match h {
+                Head::Ref(n) if n == name && !self.timeline.refs().contains_key(n) => return Err(TimelineError::HeadOnBranch(n.clone())),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// While a writer is entered, the branch of the shared HEAD may not be deleted, renamed or
+    /// reset from elsewhere: the parked HEAD would name a branch that is gone or moved.
+    fn check_parked(&self, name: &str) -> Result<(), TimelineError> {
+        match self.parked.as_ref().map(|p| &p.head) {
+            Some(Head::Ref(n)) if n == name && self.head != Head::Ref(name.to_owned()) => Err(TimelineError::HeadOnBranch(n.clone())),
             _ => Ok(()),
+        }
+    }
+
+    /// The parked HEAD stands on the branch the writer just moved: it follows (the shared HEAD
+    /// is attached, so it always stands at the tip).
+    fn sync_parked(&mut self) {
+        if let Some(p) = self.parked.as_mut()
+            && matches!(p.head, Head::Ref(_))
+            && p.head == self.head
+        {
+            p.at = self.at;
+            p.state = self.state.clone();
         }
     }
 
     /// Delete a branch. Fails with [`TimelineError::HeadOnBranch`] if HEAD is attached to it.
     /// Its nodes stay in the timeline (checkout-able by hash).
     pub fn delete_branch(&mut self, name: &str) -> Result<(), TimelineError> {
-        if self.head == Head::Ref(name.to_owned()) {
+        if self.head == Head::Ref(name.to_owned()) || matches!(self.parked.as_ref().map(|p| &p.head), Some(Head::Ref(n)) if n == name) {
             return Err(TimelineError::HeadOnBranch(name.to_owned()));
         }
         let was = self.timeline.delete_ref(name)?;
-        self.reflog.push(ReflogEntry { ref_name: Some(name.to_owned()), from: Some(was), to: None, action: "delete-branch".to_owned() });
+        let writer = self.writer.clone();
+        self.reflog.push(ReflogEntry { ref_name: Some(name.to_owned()), from: Some(was), to: None, action: "delete-branch".to_owned(), writer });
         Ok(())
     }
 
@@ -621,6 +703,9 @@ impl Session {
         let h = *self.timeline.refs().get(from).ok_or_else(|| TimelineError::UnknownRef(from.to_owned()))?;
         if from == to {
             return Ok(());
+        }
+        if matches!(self.parked.as_ref().map(|p| &p.head), Some(Head::Ref(n)) if n == from || n == to) {
+            return Err(TimelineError::HeadOnBranch(from.to_owned()));
         }
         if self.timeline.refs().contains_key(to) {
             return Err(TimelineError::RefExists(to.to_owned()));
@@ -635,7 +720,8 @@ impl Session {
             self.head = Head::Ref(to.to_owned());
         }
         for (name, f, t) in [(from, Some(h), None), (to, None, Some(h))] {
-            self.reflog.push(ReflogEntry { ref_name: Some(name.to_owned()), from: f, to: t, action: "rename-branch".to_owned() });
+            let writer = self.writer.clone();
+            self.reflog.push(ReflogEntry { ref_name: Some(name.to_owned()), from: f, to: t, action: "rename-branch".to_owned(), writer });
         }
         Ok(())
     }
@@ -648,6 +734,7 @@ impl Session {
             return Err(TimelineError::UnknownRef(name.to_owned()));
         }
         self.timeline.get(to).ok_or(TimelineError::UnknownNode(to))?;
+        self.check_parked(name)?;
         let attached = self.head == Head::Ref(name.to_owned());
         let state = if attached { Some(self.state_at(Some(to), ctl)?) } else { None };
         let prev_tip = self.timeline.refs().get(name).copied();
@@ -658,8 +745,10 @@ impl Session {
             self.at = Some(to);
         }
         self.redo.clear();
-        let entry = ReflogEntry { ref_name: Some(name.to_owned()), from: prev_tip, to: Some(to), action: "reset".to_owned() };
+        let entry =
+            ReflogEntry { ref_name: Some(name.to_owned()), from: prev_tip, to: Some(to), action: "reset".to_owned(), writer: self.writer.clone() };
         self.reflog.push(entry);
+        self.sync_parked();
         Ok(())
     }
 
@@ -689,6 +778,7 @@ impl Session {
         self.at = parent;
         self.redo.push(tip);
         self.log("undo", Some(tip));
+        self.sync_parked();
         Ok(())
     }
 
@@ -711,6 +801,157 @@ impl Session {
         self.at = Some(target);
         self.redo.pop();
         self.log("redo", from);
+        self.sync_parked();
         Ok(())
+    }
+
+    // ------------------------------------------------------------------ writers
+
+    /// Label new reflog entries with the named writer (`None` for the default writer). Set by
+    /// `sm-engine` for the length of a writer's request.
+    pub fn set_writer(&mut self, w: Option<String>) {
+        self.writer = w;
+    }
+
+    /// Whether a writer is entered (see [`enter`](Self::enter)).
+    pub fn is_entered(&self) -> bool {
+        self.parked.is_some()
+    }
+
+    /// The parked shared HEAD while a writer is entered.
+    pub fn parked_head(&self) -> Option<&Head> {
+        self.parked.as_ref().map(|p| &p.head)
+    }
+
+    /// The parked shared position while a writer is entered.
+    pub fn parked_position(&self) -> Option<Option<Hash256>> {
+        self.parked.as_ref().map(|p| p.at)
+    }
+
+    /// Park the shared HEAD (head, position, state, redo stack) inside the session and swap a
+    /// writer in: its `head`, its `redo` stack, and the state at its position. No reflog entry
+    /// is written and `redo` is not validated ([`redo`](Self::redo) checks its own
+    /// preconditions). `known` is a state the caller holds for a node; it is used when that
+    /// node is the writer's position, else the state comes from the current one, the caches or
+    /// replay ([`state_at`](Self::state_at)).
+    ///
+    /// A `Head::Ref` that does not exist is accepted only when it is the shared HEAD's own
+    /// unborn branch ([`TimelineError::UnknownRef`] otherwise). Fails with
+    /// [`TimelineError::WriterSpan`] when a writer is already entered. On any error nothing
+    /// changed.
+    ///
+    /// Until [`leave`](Self::leave), the calls of this session act for the writer. Whenever the
+    /// writer moves the branch the parked HEAD stands on (apply, undo, redo, a reset while
+    /// attached to it) the parked position and state follow, so `leave` can only put them back.
+    /// While entered, deleting, renaming or resetting the parked branch from another HEAD fails
+    /// with [`TimelineError::HeadOnBranch`].
+    pub fn enter(
+        &mut self,
+        head: Head,
+        redo: Vec<Hash256>,
+        known: Option<(Hash256, State)>,
+        ctl: &Control<'_>,
+    ) -> Result<(), TimelineError> {
+        if self.parked.is_some() {
+            return Err(TimelineError::WriterSpan("a writer is already entered"));
+        }
+        let target = match &head {
+            Head::Ref(n) if !self.timeline.refs().contains_key(n) && self.head == head => {
+                self.timeline.check_ref_name(n)?;
+                self.at
+            }
+            _ => Self::resolve_head(&self.timeline, &head)?,
+        };
+        let state = if target == self.at {
+            self.state.clone()
+        } else {
+            match known {
+                Some((h, s)) if Some(h) == target => s,
+                _ => self.state_at(target, ctl)?,
+            }
+        };
+        self.parked = Some(Parked {
+            head: std::mem::replace(&mut self.head, head),
+            at: std::mem::replace(&mut self.at, target),
+            state: std::mem::replace(&mut self.state, state),
+            redo: std::mem::replace(&mut self.redo, redo),
+        });
+        Ok(())
+    }
+
+    /// Put the parked HEAD back and return where the writer stands. Infallible: the parked
+    /// position is kept current at every move of its branch (see [`enter`](Self::enter)).
+    /// `None` and no change when no writer is entered. Clears the writer label.
+    pub fn leave(&mut self) -> Option<WriterEnd> {
+        let p = self.parked.take()?;
+        self.writer = None;
+        Some(WriterEnd {
+            head: std::mem::replace(&mut self.head, p.head),
+            at: std::mem::replace(&mut self.at, p.at),
+            state: std::mem::replace(&mut self.state, p.state),
+            redo: std::mem::replace(&mut self.redo, p.redo),
+        })
+    }
+
+    /// Record where the session stands (HEAD, position, state, redo, every ref, the reflog
+    /// length, the parked HEAD) and start recording which nodes are new, so
+    /// [`rollback`](Self::rollback) can put everything back, or [`release`](Self::release)
+    /// can keep it. Marks nest last-in first-out.
+    pub fn mark(&mut self) -> Mark {
+        self.marks += 1;
+        Mark {
+            head: self.head.clone(),
+            at: self.at,
+            state: self.state.clone(),
+            redo: self.redo.clone(),
+            refs: self.timeline.refs().clone(),
+            reflog_len: self.reflog.len(),
+            new_from: self.new_nodes.len(),
+            entered: self.parked.is_some(),
+            parked: self.parked.as_ref().map(|p| (p.head.clone(), p.at, p.state.clone(), p.redo.clone())),
+            writer: self.writer.clone(),
+        }
+    }
+
+    /// Keep what happened since `m`.
+    pub fn release(&mut self, m: Mark) {
+        let _ = m;
+        self.marks = self.marks.saturating_sub(1);
+        if self.marks == 0 {
+            self.new_nodes.clear();
+        }
+    }
+
+    /// Put the session back where it was at `m`: HEAD, position, state, redo, refs, the parked
+    /// HEAD and the reflog; nodes recorded since are removed from the timeline (they are leaves
+    /// once the refs are back) and from the caches. Returns the removed nodes, newest first.
+    /// Fails, changing nothing, with [`TimelineError::WriterSpan`] when a writer was entered or
+    /// left since the mark.
+    pub fn rollback(&mut self, m: Mark) -> Result<Vec<Hash256>, TimelineError> {
+        if m.entered != self.parked.is_some() {
+            return Err(TimelineError::WriterSpan("a writer was entered or left since the mark"));
+        }
+        self.timeline.restore_refs(m.refs)?;
+        let removed: Vec<Hash256> = self.new_nodes.drain(m.new_from.min(self.new_nodes.len())..).rev().collect();
+        for h in &removed {
+            self.timeline.remove_leaf(*h)?;
+        }
+        self.recent.retain(|(k, _)| !removed.contains(k));
+        self.snapshot_order.retain(|k| !removed.contains(k));
+        self.snapshots.retain(|k, _| !removed.contains(k));
+        self.head = m.head;
+        self.at = m.at;
+        self.state = m.state;
+        self.redo = m.redo;
+        self.reflog.truncate(m.reflog_len);
+        self.writer = m.writer;
+        if let (Some(p), Some((head, at, state, redo))) = (self.parked.as_mut(), m.parked) {
+            *p = Parked { head, at, state, redo };
+        }
+        self.marks = self.marks.saturating_sub(1);
+        if self.marks == 0 {
+            self.new_nodes.clear();
+        }
+        Ok(removed)
     }
 }
