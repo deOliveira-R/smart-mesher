@@ -276,3 +276,22 @@ the W6-2 final review.
    there.
 5. **Warm server:** a call waits while the server reports it is busy with a command; the bounded
    wait and the `project busy` error apply only to a server that does not answer.
+
+## F13 (user, 2026-12-15): two modes of use, script export, and what the timeline shows
+
+1. **Two distinct modes of use, neither "the default".** Scripted (cold): a script goes in, an
+   answer comes out, and a replay does it all again. Interactive (warm): a live session on a
+   project. A good interactive session bootstraps a scripted one, so a session must be able to
+   return its script and that script must run from cold to the same state.
+2. **The timeline serves both, and forking:** the same state can be continued in different ways
+   (one decomposition meshed by tets on one fork and by hexes on another).
+3. **The MCP server attaches to the project's warm server**, so the user and an agent can
+   cooperate on one live mesh: either can look, ask, or run a command.
+4. **Undo has two valid views, and the view is selectable.** `path`: undo removes the step, and
+   the timeline shows the clean way from A to B. `process`: undo is itself a step, and the
+   timeline shows the full history including the decisions that were abandoned. A script
+   generated from the process view can be reduced to the lean path script.
+5. **Project setting `history = "path" | "process"`, default `path`:** "usually we care about the
+   outcome; caring about the process is a deliberate decision itself". With `process` the process
+   log is durable and part of the project; with `path` nothing new is written.
+6. **Script export (`session.script`)** has the views `path` (default) and `journal`.
