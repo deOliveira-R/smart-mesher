@@ -125,7 +125,8 @@ pub(crate) fn mean_ratio(a: V3, b: V3, c: V3, d: V3) -> f64 {
         return 0.0;
     }
     let sgn = if v < 0.0 { -1.0 } else { 1.0 };
-    sgn * 12.0 * (3.0 * v.abs()).fm_powf(2.0 / 3.0) / s
+    let c = (3.0 * v.abs()).fm_cbrt();
+    sgn * 12.0 * (c * c) / s
 }
 
 /// Squared distance from `p` to triangle `a,b,c`.

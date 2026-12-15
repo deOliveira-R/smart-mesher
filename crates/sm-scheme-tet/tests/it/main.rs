@@ -29,5 +29,6 @@ mod lone_closed_solid;
 mod near_flat;
 mod non_manifold_fixture;
 mod pyramid;
+mod s17_probe;
 mod stress;
 mod w60b2;

@@ -1,0 +1,3 @@
+/content/job/out/cbrt/deck run_thick_0.25_0.00035_0.65 exit0 wall 56.0s user 55.6s sys 0.4s maxrss 0MB
+counts 40 66 53 15
+cells 549078

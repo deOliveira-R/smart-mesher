@@ -1,0 +1,7 @@
+test milestone_w4_pin::decompose_plan_gives_equal_replies_and_hashes_through_cli_and_mcp ... FAILED
+test milestone_w3c_pin::milestone_w3c_pin ... FAILED
+test milestone_w4_pin::milestone_w4_pin ... FAILED
+test milestone_w5_transport::milestone_w5_transport ... FAILED
+test milestone_w4_poly::milestone_w4_poly ... FAILED
+test milestone_w3b::milestone_w3b ... FAILED
+test result: FAILED. 115 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 196.66s

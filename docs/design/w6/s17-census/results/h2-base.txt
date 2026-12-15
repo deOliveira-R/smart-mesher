@@ -1,0 +1,18 @@
+tol 0.0040960000000000015 h_max 0.7134511195590068 user 55.8s
+counts 84 142 120 35
+cells 244147
+hashes 47d35d14a94e8017 894089ea437f7c92
+valid true 0
+metric non_orthogonality count 496785 mean 25.17057999978592 min 2.7031693945625226e-13 max 86.72875018907116 warn 0 fail 26145
+metric skewness count 496785 mean 0.13073935235099668 min 0.00010031716617842964 max 0.7484977402028714 warn 0 fail 0
+metric interpolation_weight count 496785 mean 0.40959552926220794 min 0.0202052487478688 max 0.5 warn 0 fail 106
+metric face_flatness count 496785 mean 1.0 min 1.0 max 1.0 warn 0 fail 0
+metric face_concavity count 496785 mean 0.0 min 0.0 max 0.0 warn 0 fail 0
+metric cell_determinant count 244147 mean 0.5481981539383176 min 8.930379414169968e-7 max 0.9994683962983962 warn 0 fail 1580
+poly 90146
+polymetric non_orthogonality count 1645932 mean 30.584623927799747 min 0.007002989355865407 max 89.47116321744384 warn 0 fail 163155
+polymetric skewness count 1645932 mean 0.901608397805631 min 0.0006100926361608765 max 10.546777524514827 warn 0 fail 16
+polymetric interpolation_weight count 1645932 mean 0.4077498115564343 min 2.796434651311567e-6 max 0.49999999999999994 warn 0 fail 10585
+polymetric face_flatness count 1645932 mean 1.0 min 0.9999999999999992 max 1.0 warn 0 fail 0
+polymetric face_concavity count 1645932 mean 0.13225934383361998 min 0.0 max 83.18641858625458 warn 0 fail 6626
+polymetric cell_determinant count 90146 mean 0.4816175464296806 min 1.3577994960983217e-6 max 0.9996031670563018 warn 0 fail 1234
