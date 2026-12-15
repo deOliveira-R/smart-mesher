@@ -315,3 +315,24 @@ the W6-2 final review.
    field"; skipped when `None`, so serialization does not change with the mode off),
    `InstanceStats`, `DEFAULT_FIELD_TOL`, `copy_patch_with`, `copy_volume_patches`,
    `Planner::plan_with_stats`, `DriverOptions.instance_field_tol`, and the `OverBudget` message text.
+
+## F15 (user, 2026-12-15): two writers on one live mesh, and BEAVRS meshing (W6-8)
+
+1. **What a writer last saw travels with each command.** The MCP process sends it by itself (no tool
+   schema changes); on the command line it is optional, because a typed command means "act on the
+   mesh as it is now".
+2. **If the mesh moved on, check whether it matters.** When the changes in between do not touch what
+   the command uses, it is applied and the reply says what changed in between. When the check
+   cannot tell, it is a conflict.
+3. **A conflict is saved, not refused:** the command runs on the mesh its writer saw and lands on a
+   side branch; the shared branch is untouched; the reply names the conflict and the branch, and the
+   user chooses.
+4. **Undo and redo follow the writer:** a writer undoes its own last step; if someone built on top of
+   it, it is told so.
+5. **One writer's fork or checkout does not move another writer.**
+6. **A script on a shared mesh is all or nothing.**
+7. **No automatic merge of conflicting edits:** replaying on another base renumbers entities (the
+   naming problem of ARCHITECTURE.md), so a merge could silently pick the wrong entity.
+8. **The BEAVRS assembly is the next meshing target** (12,043 volumes, imports, times out at 240 s).
+   It starts with a measurement of where the time goes (F8), then the largest measured cause.
+9. **Heavy tests and timings run on cloud machines** (`tools/cloud`), not on the laptop.
