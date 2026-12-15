@@ -58,9 +58,24 @@ Wall caps belong to a quiet machine (CI or Colab), not the shared laptop.
 
 ## 3. Combine gate
 
-Local (macOS arm64, shared laptop under load 300 to 500), on the combine tip:
-see the PR body for the return codes, the census and bless results and the intake table; the
-GitHub jobs are listed on the PR.
+Local, macOS arm64, shared laptop under load 270 to 380, on the combine tree (merges plus the doc
+commits; no crate code beyond the three tips):
+- `cargo fmt --all -- --check`: rc 0.
+- `tools/ci.sh` (PyYAML through a `--system-site-packages` venv): **rc 0**, no FAILED line;
+  5,791 passed, 0 failed, 77 ignored over all `test result` lines (cargo test, nextest not
+  installed). shellcheck, ruff and mypy not installed locally (skipped with the script's message).
+- One-thread list: 51 packages, 225 filters, 788 of 4,830 runnable tests (was 787 of 4,822: the
+  new sm-engine siblings test is picked up by the existing `determinism::` filter). No new filter
+  is needed: the new tests are a slow-stdin warm test and two `xform` unit tests, none pinned or
+  1-vs-N. The totals comment in `tools/ci/onethread.txt` is updated.
+- `SM_CI_DEFAULT_FEATURES=1` step (`cargo test --workspace --exclude sm-py --no-fail-fast`): rc 0.
+- `crates/sm-py/ci/py.sh`: rc 0 (`py.sh: ok`).
+- `tools/census/census.sh --no-linux --compare docs/design/w6/census-base.txt`:
+  **0 differing of 300 keys**.
+- `tools/bless.sh --check all --no-linux`: rc 0; `expected.txt`, `census-base.txt`,
+  `expected_sha256.txt`, `flat_golden.rs`, `dist.sha256` unchanged, census-merge 0 changed rows.
+- Intake (`milestone_w5_intake`, `SM_REFCORPUS_DIR` set): 3 passed, table unchanged, no bless.
+- `viewer_live_smoke`, which timed out in the SESSION worker's run under load 575, passed here.
 
 ## 4. Left out, and open
 
