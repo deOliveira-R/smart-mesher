@@ -101,7 +101,7 @@ each moved by the task that caused it, the test rewritten to assert the new beha
 |---|---|---|---|
 | sm-scheme-tri `accept_curved::acc4_acc6_cylinder_lateral_face`, uv-area sum against `2 pi h` | relative 1e-13 | relative `perimeter_q sqrt(2) 2^-25 / area_q` = 4.4e-7 (the review rounded it to "about 2.5e-7"; the test computes 4.445e-7 from the formula) | TRI: chart coordinates are snapped to 2^-24 of the unit extent, each boundary node moves by at most sqrt(2) 2^-25 chart units |
 | sm-sizing `thickness::field_on_the_annulus_is_the_cap_and_grades_away`, field on the rims | `cap - 1e-12 <= h <= cap + g 3.2e-5` (the sagitta of the 256-gon) | `abs(h - cap) < 1e-12` | SIZING S1: the distance near a curved rim is measured to the arc, not to the inscribed polygon; a tightening |
-| sm-scheme-api `estimate::swept_estimate` of a paved source, two assertions | bare term `(24 + 10) 5` and `6/h^2 + 7` | each times `QUAD_FILL` = 1.4 | EST: the paved-face estimate leans high by the measured fill factor so that it never falls below the actual (F11 item 6) |
+| sm-scheme-api test `swept_paved_source_is_bulk_plus_boundary_term` (of `estimate::swept_estimate`), two assertions | bare term `(24 + 10) 5` and `6/h^2 + 7` | each times `QUAD_FILL` = 1.4 | EST: the paved-face estimate leans high by the measured fill factor so that it never falls below the actual (F11 item 6) |
 
 Intake table (printed, not pinned; the manifest holds verdicts only). **No verdict flips.** Table digest
 `710088634cdf0acf` -> `148cc695062683a8` (combine). Moved rows, cells and fail counts in section 3.
@@ -281,7 +281,7 @@ rows on Linux arm64 without a per-platform edit.
     moved tet meshes gain determinant fails after TRI (worst `fx-ref_mini3x3_h2`, 1,580 to 1,820), and the fails
     were already many before it. Locate where the determinant fails sit (graded band, thin face, pole) and fix at the
     source. Not in `docs/design/w5/backlog-w6.md` (outside the W6-7 FIX ownership, which also lacks W6-BL-26 to
-    28): the combine may add the row there.
+    28); it is recorded in `docs/design/w6/rulings.md` F12.
 
 ## Files
 

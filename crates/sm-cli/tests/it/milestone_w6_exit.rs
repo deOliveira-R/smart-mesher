@@ -22,11 +22,13 @@
 //! byte), so it never skips. The assembly reads the reference corpus (`SM_REFCORPUS_DIR`,
 //! default `~/.cache/smart-mesh/refcorpus`) and skips with a printed line when it is absent.
 //!
-//! Caps (ruling F12 item 4), asserted only when `SM_QUIET_MACHINE=1` is set (the laptop is shared,
-//! so wall time there is noise; set it on the pinned-CPU cloud machine): wall <= 600 s for the
-//! one-thread leg and <= 300 s for the default-pool leg, user+sys CPU <= 400 s for the one-thread
-//! leg, peak resident memory <= 8 GB for each leg. The measured wall, CPU and peak memory are
-//! always printed. CPU and peak memory are sampled from `/proc/<pid>` every 20 ms while the child
+//! Caps (ruling F14 item 2, tightened from F12 item 4), asserted only when `SM_QUIET_MACHINE=1` is
+//! set (the laptop is shared, so wall time there is noise; set it on the pinned-CPU cloud machine,
+//! `tools/cloud/run.sh exitcaps`): wall <= 85 s for the default-pool leg, wall <= 115 s and user+sys
+//! CPU <= 115 s for the one-thread leg, peak resident memory <= 7 GB for each leg. They come from
+//! the confirming run on merged main `ade9ead5`, job `20261215-210016-exitcap-main` (c3-standard-8):
+//! 54.0 to 54.8 s at the default pool, 75.8 to 76.1 s at one thread, 4.7 GB. The measured wall, CPU
+//! and peak memory are always printed. CPU and peak memory are sampled from `/proc/<pid>` every 20 ms while the child
 //! runs (Linux; clock tick taken as 100 Hz), so they are read to within one sample of the end; on
 //! other systems they are `n/a`, and with `SM_QUIET_MACHINE=1` that is a failure. Run the assembly with
 //! `SM_REFCORPUS_DIR=... cargo test --release -p sm-cli --all-features --test it milestone_w6_exit -- --ignored --nocapture`.
@@ -352,9 +354,9 @@ fn exit_case(case: &Case) {
         }
         bad.extend(judge(case, r).into_iter().map(|b| format!("{leg}: {b}")));
     }
-    // Caps (F12 item 4), quiet machine only; only the 17x17 test (the corpus deck) is capped.
+    // Caps (F14 item 2), quiet machine only; only the 17x17 test (the corpus deck) is capped.
     if case.fixture.is_none() && std::env::var_os("SM_QUIET_MACHINE").is_some_and(|v| v == "1") {
-        for (leg, r, wall_cap, cpu_cap) in [("default threads", &many, 300.0, None), ("1 thread", &one, 600.0, Some(400.0))] {
+        for (leg, r, wall_cap, cpu_cap) in [("default threads", &many, 85.0, None), ("1 thread", &one, 115.0, Some(115.0))] {
             if r.secs > wall_cap {
                 bad.push(format!("cap: {leg}: {:.1} s wall exceeds {wall_cap} s", r.secs));
             }
@@ -364,7 +366,7 @@ fn exit_case(case: &Case) {
                 _ => {}
             }
             match r.peak_kb {
-                Some(k) if k > 8_000_000 => bad.push(format!("cap: {leg}: peak {} MB exceeds 8 GB", k / 1024)),
+                Some(k) if k > 7_000_000 => bad.push(format!("cap: {leg}: peak {} MB exceeds 7 GB", k / 1024)),
                 None => bad.push(format!("cap: {leg}: peak memory not measurable here")),
                 _ => {}
             }
