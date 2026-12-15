@@ -4,10 +4,9 @@
 //! and the full-precision quality statistics; with `S17_DUMP=<dir>` it also writes every case's
 //! points (hex bits) and tets to `<dir>/<label>.txt`.
 //!
-//! `cargo test -p sm-scheme-tet --release --test s17_probe -- --ignored --nocapture`
+//! `cargo test -p sm-scheme-tet --release --test it s17_probe -- --ignored --nocapture`
 
-mod common;
-use common::*;
+use crate::common::*;
 use sm_scheme_tet::{SizeSpec, SurfaceInput, TetOptions, tetrahedralize};
 use sm_testkit::surf3::{self, SplitMix64};
 use std::fmt::Write as _;

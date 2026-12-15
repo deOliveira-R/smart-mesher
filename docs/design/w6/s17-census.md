@@ -99,7 +99,7 @@ Two checks beyond the census, because the census is blind here:
 maxes, warn and fail counts). **Class (i), actually bit-identical** (this is stronger than "last digits"). Colab: 549078 cells in all six runs.
 
 **(b) The `sm-scheme-tet` INT-7 cases** (4 good meshes, 49 relief-cube sweep cases; new `#[ignore]` probe
-`crates/sm-scheme-tet/tests/s17_probe.rs`, full output in `results/probe-*.txt`, table in `results/probe-compare.md`). Release build, 53 cases,
+`crates/sm-scheme-tet/tests/it/s17_probe.rs` (an ignored diagnostic in the crate test binary), full output in `results/probe-*.txt`, table in `results/probe-compare.md`). Release build, 53 cases,
 1 thread; the candidate gives the same output for 1 and 4 threads, and the base the same for 1 and 4:
 
 | class | cases |
@@ -147,4 +147,4 @@ time, so only an indication) the same script with the extra info/validate/qualit
 
 `docs/design/w6/s17-census/`: `run.sh` (the Colab job body), `geom_base.rs` (base `geom.rs`, copied over for the base job),
 `mesh_stats.sh`, `h2.py`, `cmp_probe.py` (the comparisons above), `results/` (raw outputs). The probe test is
-`crates/sm-scheme-tet/tests/s17_probe.rs`.
+`crates/sm-scheme-tet/tests/it/s17_probe.rs` (an ignored diagnostic in the crate test binary).
