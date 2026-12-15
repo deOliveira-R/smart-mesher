@@ -96,7 +96,10 @@ fn child_dump() {
 
 fn child(route: &str, tol: &str) -> (usize, u64, BTreeMap<Key, [f64; 3]>, u64) {
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
-    let file = dir.join(format!("instances-{route}-{}.txt", std::process::id()));
+    // Unique per call: tests run in parallel and share the process id.
+    static CALL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = CALL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let file = dir.join(format!("instances-{route}-{}-{n}.txt", std::process::id()));
     let st = std::process::Command::new(std::env::current_exe().expect("exe"))
         .args(["--exact", "instances_deck::child_dump", "--test-threads=1"])
         .env("SM_MESHER_INSTANCES", "detect")
