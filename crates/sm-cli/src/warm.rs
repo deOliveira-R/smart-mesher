@@ -29,15 +29,19 @@ pub const DEFAULT_IDLE_SECS: u64 = 600;
 /// A client endpoint of the live warm server of the project in `settings`, started on demand when
 /// `settings.warm` is [`Warm::Start`]. `None` means "go cold": no usable server, the
 /// platform has none, or the identity of the running server differed (it has been retired).
-pub fn attach(settings: &Settings) -> Option<Box<dyn Endpoint>> {
+/// `Err` means a server is alive but does not answer within the bound (`project busy: warm
+/// server pid N`): going cold would only hit its project lock, so the caller stops there.
+pub fn attach(settings: &Settings) -> Result<Option<Box<dyn Endpoint>>, String> {
     imp::attach(settings)
 }
 
 /// Ask the warm server of `project`, if one is running, to exit, and wait until it has released
 /// the project. Called before any cold command opens the project, so a server is never a surprise
-/// `Locked` error.
-pub fn retire(project: &Path) {
-    imp::retire(project);
+/// `Locked` error. Every wait is bounded; a server that does not answer or release in time is a
+/// `project busy: warm server pid N` error (it keeps the project lock, so a cold open could not
+/// succeed anyway, and nothing is touched).
+pub fn retire(project: &Path) -> Result<(), String> {
+    imp::retire(project)
 }
 
 /// What `smesh warm status` reports for `project`.
@@ -55,10 +59,12 @@ pub fn serve(settings: &Settings) -> Result<(), String> {
 mod imp {
     use super::*;
 
-    pub(super) fn attach(_: &Settings) -> Option<Box<dyn Endpoint>> {
-        None
+    pub(super) fn attach(_: &Settings) -> Result<Option<Box<dyn Endpoint>>, String> {
+        Ok(None)
     }
-    pub(super) fn retire(_: &Path) {}
+    pub(super) fn retire(_: &Path) -> Result<(), String> {
+        Ok(())
+    }
     pub(super) fn status(_: &Path) -> String {
         "no warm server on this platform".to_owned()
     }
@@ -86,6 +92,22 @@ mod imp {
     /// How long a client waits for a server to bind its socket, or to release the project.
     const STARTUP_WAIT: Duration = Duration::from_secs(60);
     const RETIRE_WAIT: Duration = Duration::from_secs(30);
+    /// How long a client waits for an answer of the server (hello, retire, ping): the server
+    /// serves one connection at a time, so this is also how long a call may queue behind another
+    /// client's command (`SMESH_WARM_WAIT_SECS` overrides).
+    const DEFAULT_WAIT_SECS: u64 = 60;
+    /// How long the server waits for the next line of a connection, or for a write to be taken,
+    /// before it drops the connection (`SMESH_WARM_READ_SECS` overrides). Time spent inside a
+    /// request does not count.
+    const DEFAULT_READ_SECS: u64 = 30;
+
+    fn env_secs(var: &str, default: u64) -> Duration {
+        Duration::from_secs(std::env::var(var).ok().and_then(|s| s.parse().ok()).filter(|&n| n > 0).unwrap_or(default))
+    }
+
+    fn client_wait() -> Duration {
+        env_secs("SMESH_WARM_WAIT_SECS", DEFAULT_WAIT_SECS)
+    }
     const POLL: Duration = Duration::from_millis(20);
     /// Longest path `sun_path` can hold on the platforms we know (macOS 104, Linux 108).
     const MAX_SOCK_PATH: usize = 100;
@@ -173,6 +195,15 @@ mod imp {
         f.try_lock().is_ok()
     }
 
+    /// The typed error of a live server that does not answer: its pid is in the lock file.
+    fn busy(lock: &Path) -> String {
+        let pid = fs::read_to_string(lock).ok().and_then(|t| t.trim().parse::<u32>().ok());
+        match pid {
+            Some(pid) => format!("project busy: warm server pid {pid}"),
+            None => "project busy: warm server pid unknown".to_owned(),
+        }
+    }
+
     fn wait_lock_free(lock: &Path) -> bool {
         let end = Instant::now() + RETIRE_WAIT;
         while Instant::now() < end {
@@ -221,26 +252,35 @@ mod imp {
         Ok(Remote),
         /// The running server has another identity; it was told to retire.
         Retired,
+        /// A server is alive and did not answer in time, or did not release the project.
+        Busy,
         Failed,
     }
 
-    fn hello(stream: UnixStream, ident: &str, root: String, lock: &Path) -> Hello {
+    fn hello(stream: UnixStream, ident: &str, root: String, lock: &Path, wait: Duration) -> Hello {
         let Ok(mut w) = stream.try_clone() else {
             return Hello::Failed;
         };
+        let _ = stream.set_read_timeout(Some(wait));
+        let _ = stream.set_write_timeout(Some(wait));
         let mut r = BufReader::new(stream);
         let line = json!({ "smesh-warm": 1, "op": "hello", "identity": ident }).to_string();
         if send_line(&mut w, &line).is_err() {
             return Hello::Failed;
         }
         match read_value(&mut r).and_then(|v| v["ok"].as_bool()) {
-            Some(true) => Hello::Ok(Remote { r, w, next: 1, root }),
+            Some(true) => {
+                // Requests may take long; only a dead server matters now, and it closes the socket.
+                let _ = r.get_ref().set_read_timeout(None);
+                Hello::Ok(Remote { r, w, next: 1, root })
+            }
             Some(false) => {
                 let _ = send_line(&mut w, &control("retire"));
                 let _ = read_value(&mut r);
-                wait_lock_free(lock);
-                Hello::Retired
+                if wait_lock_free(lock) { Hello::Retired } else { Hello::Busy }
             }
+            // No reply in time while the lock is held: the server is busy with someone else.
+            None if !lock_free(lock) => Hello::Busy,
             None => Hello::Failed,
         }
     }
@@ -261,15 +301,20 @@ mod imp {
         cmd.spawn().is_ok()
     }
 
-    pub(super) fn attach(settings: &Settings) -> Option<Box<dyn Endpoint>> {
+    pub(super) fn attach(settings: &Settings) -> Result<Option<Box<dyn Endpoint>>, String> {
+        let none = Ok(None);
         if settings.warm == Warm::Never {
-            return None;
+            return none;
         }
-        let root = canonical_project(settings)?;
+        let Some(root) = canonical_project(settings) else {
+            return none;
+        };
         let start = settings.warm == Warm::Start;
-        let p = paths(&root, start)?;
+        let Some(p) = paths(&root, start) else {
+            return none;
+        };
         if !start && !p.sock.exists() {
-            return None;
+            return none;
         }
         let ident = identity(&root, settings);
         // The path the caller named, made absolute but not resolved: cold output shows it.
@@ -284,23 +329,24 @@ mod imp {
         let mut spawned = 0;
         loop {
             match UnixStream::connect(&p.sock) {
-                Ok(s) => match hello(s, &ident, open_path.clone(), &p.lock) {
-                    Hello::Ok(r) => return Some(Box::new(r)),
+                Ok(s) => match hello(s, &ident, open_path.clone(), &p.lock, client_wait()) {
+                    Hello::Ok(r) => return Ok(Some(Box::new(r))),
                     Hello::Retired => {
                         if !start {
-                            return None;
+                            return none;
                         }
                     }
-                    Hello::Failed => return None,
+                    Hello::Busy => return Err(busy(&p.lock)),
+                    Hello::Failed => return none,
                 },
                 Err(_) if lock_free(&p.lock) => {
                     // No live server: whatever is left of an earlier one is stale.
                     if !start || spawned >= 2 {
-                        return None;
+                        return none;
                     }
                     let _ = fs::remove_file(&p.sock);
                     if !spawn_server(&root, settings) {
-                        return None;
+                        return none;
                     }
                     spawned += 1;
                 }
@@ -308,31 +354,37 @@ mod imp {
                 Err(_) => {}
             }
             if Instant::now() > end {
-                return None;
+                return none;
             }
             std::thread::sleep(POLL);
         }
     }
 
-    pub(super) fn retire(project: &Path) {
+    pub(super) fn retire(project: &Path) -> Result<(), String> {
         let Ok(root) = fs::canonicalize(project) else {
-            return;
+            return Ok(());
         };
         let Some(p) = paths(&root, false) else {
-            return;
+            return Ok(());
         };
         if !p.sock.exists() {
-            return;
+            return Ok(());
         }
         if let Ok(s) = UnixStream::connect(&p.sock)
             && let Ok(mut w) = s.try_clone()
         {
+            let wait = client_wait();
+            let _ = s.set_read_timeout(Some(wait));
+            let _ = s.set_write_timeout(Some(wait));
             let mut r = BufReader::new(s);
             if send_line(&mut w, &control("retire")).is_ok() {
                 let _ = read_value(&mut r);
             }
-            wait_lock_free(&p.lock);
+            if !wait_lock_free(&p.lock) {
+                return Err(busy(&p.lock));
+            }
         }
+        Ok(())
     }
 
     pub(super) fn status(project: &Path) -> String {
@@ -350,9 +402,13 @@ mod imp {
                 let Ok(mut w) = s.try_clone() else {
                     return "warm server not answering".to_owned();
                 };
+                let wait = client_wait();
+                let _ = s.set_read_timeout(Some(wait));
+                let _ = s.set_write_timeout(Some(wait));
                 let mut r = BufReader::new(s);
                 match send_line(&mut w, &control("ping")).ok().and_then(|()| read_value(&mut r)) {
                     Some(v) => format!("warm server running, pid {}", v["pid"]),
+                    None if !lock_free(&p.lock) => format!("warm server not answering ({})", busy(&p.lock)),
                     None => "warm server not answering".to_owned(),
                 }
             }
@@ -435,6 +491,8 @@ mod imp {
         ident: String,
         ep: Option<Box<dyn Endpoint>>,
         fingerprint: Option<Hash256>,
+        /// Longest silence (or unread output) of a client before its connection is dropped.
+        read_wait: Duration,
     }
 
     enum After {
@@ -456,6 +514,7 @@ mod imp {
             };
             let mut r = BufReader::new(stream);
             let _ = r.get_ref().set_read_timeout(Some(Duration::from_secs(10)));
+            let _ = r.get_ref().set_write_timeout(Some(self.read_wait));
             let Some(first) = read_value(&mut r) else {
                 return After::Continue;
             };
@@ -495,7 +554,10 @@ mod imp {
                 return After::Continue;
             }
             reply(&mut w, json!({ "ok": true }));
-            let _ = r.get_ref().set_read_timeout(None);
+            // A client that stalls (suspended, or blocked on its own full stdout) must not hold the
+            // project for ever: a timeout ends the connection like a hang-up, and the unsaved rule
+            // below keeps disk and memory consistent.
+            let _ = r.get_ref().set_read_timeout(Some(self.read_wait));
             let mut unsaved = false;
             let mut line = String::new();
             loop {
@@ -550,7 +612,15 @@ mod imp {
 
     #[cfg(test)]
     fn test_server(make: Make, root: PathBuf, ident: &str) -> Server {
-        Server { make, settings: Settings::default(), root, ident: ident.to_owned(), ep: None, fingerprint: None }
+        Server {
+            make,
+            settings: Settings::default(),
+            root,
+            ident: ident.to_owned(),
+            ep: None,
+            fingerprint: None,
+            read_wait: Duration::from_secs(10),
+        }
     }
 
     pub(super) fn serve(settings: &Settings) -> Result<(), String> {
@@ -561,6 +631,9 @@ mod imp {
         if lock.try_lock().is_err() {
             return Ok(()); // another server won
         }
+        // The pid, for the `project busy` error of a client that waits in vain.
+        let _ = lock.set_len(0);
+        let _ = (&lock).write_all(std::process::id().to_string().as_bytes());
         let _ = fs::remove_file(&p.sock);
         let listener = UnixListener::bind(&p.sock).map_err(|e| format!("bind {}: {e}", p.sock.display()))?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -575,6 +648,7 @@ mod imp {
             root: root.clone(),
             ep: None,
             fingerprint: None,
+            read_wait: env_secs("SMESH_WARM_READ_SECS", DEFAULT_READ_SECS),
         };
         let mut last = Instant::now();
         let mut checked = Instant::now();
@@ -710,6 +784,76 @@ mod imp {
             talk(&mut srv, &[line(1, &open), line(2, &Request::Status)]);
             talk(&mut srv, &[line(1, &open)]);
             assert_eq!(made.get(), 3);
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
+        fn fake_server(dir: &Path, made: &Rc<Cell<usize>>, wait: Duration) -> Server {
+            let m = made.clone();
+            let calls = Rc::new(Cell::new(0));
+            let mut srv = test_server(
+                Box::new(move |_| {
+                    m.set(m.get() + 1);
+                    Ok(Box::new(Fake(calls.clone())))
+                }),
+                dir.to_path_buf(),
+                "id",
+            );
+            srv.read_wait = wait;
+            srv
+        }
+
+        #[test]
+        fn a_client_that_stops_talking_is_dropped_and_its_unsaved_work_discarded() {
+            use std::io::{BufRead, BufReader, Write};
+            let made = Rc::new(Cell::new(0));
+            let dir = std::env::temp_dir().join(format!("smw-unit-stall-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut srv = fake_server(&dir, &made, Duration::from_millis(300));
+            let open = Request::Open { path: dir.to_string_lossy().into_owned(), create: false };
+            let apply = Request::Apply { op: "x.y".into(), params: json!({}), version: None };
+            // The client says hello, applies, and then neither saves nor hangs up.
+            let (mut client, server_side) = UnixStream::pair().unwrap();
+            let hello = json!({"smesh-warm": 1, "op": "hello", "identity": "id"}).to_string();
+            writeln!(client, "{hello}").unwrap();
+            client.write_all(line(1, &open).as_bytes()).unwrap();
+            client.write_all(line(2, &apply).as_bytes()).unwrap();
+            let t = Instant::now();
+            assert!(matches!(srv.connection(server_side), After::Continue));
+            assert!(t.elapsed() < Duration::from_secs(5), "the connection ended by timeout");
+            // The socket is still open on the client side: nothing but the timeout ended it.
+            assert_eq!(BufReader::new(&client).lines().take(3).count(), 3);
+            // A second client is served at once, from a workspace rebuilt from disk.
+            talk(&mut srv, &[line(1, &open)]);
+            assert_eq!(made.get(), 2, "state ahead of disk was discarded");
+            drop(client);
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
+        #[test]
+        fn a_hello_that_is_not_answered_while_the_lock_is_held_is_busy_and_a_dead_server_is_seen() {
+            let dir = std::env::temp_dir().join(format!("smw-unit-busy-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let lock_path = dir.join("l.lock");
+            std::fs::write(&lock_path, "4242").unwrap();
+            let held = OpenOptions::new().write(true).open(&lock_path).unwrap();
+            held.try_lock().unwrap();
+            // A server that never answers.
+            let (client, _silent) = UnixStream::pair().unwrap();
+            let t = Instant::now();
+            let h = hello(client, "id", "p".into(), &lock_path, Duration::from_millis(300));
+            assert!(matches!(h, Hello::Busy));
+            assert!(t.elapsed() < Duration::from_secs(5));
+            assert_eq!(busy(&lock_path), "project busy: warm server pid 4242");
+            // Without a live lock holder the same silence is a failure, not "busy".
+            drop(held);
+            let (client, _silent) = UnixStream::pair().unwrap();
+            assert!(matches!(hello(client, "id", "p".into(), &lock_path, Duration::from_millis(300)), Hello::Failed));
+            // A server that dies mid-call: the client gets a typed error, never a hang.
+            let (c, s) = UnixStream::pair().unwrap();
+            let mut remote = Remote { r: BufReader::new(c.try_clone().unwrap()), w: c, next: 1, root: "p".into() };
+            drop(s);
+            let err = remote.call(Request::Status).unwrap_err();
+            assert!(err.message.contains("warm server"), "{}", err.message);
             std::fs::remove_dir_all(dir).unwrap();
         }
 

@@ -161,7 +161,8 @@ unchanged); `[x, y, z]` and an entity id are accepted too.
 `model.copy` (`copy.rs`) snapshots the downward closure once, then per copy `k` creates fresh
 vertices, edges, faces and volumes (ascending old ids, so the new ids are deterministic), clones the
 curve and surface handles, copies flags, tolerance overrides, pcurves, shell kinds and face-use
-sides, calls `record_created`, and runs the existing `transform_cells` with the transform applied `k`
-times (`power`: composed matrix, `scale^k`, improper iff reflect and `k` odd). A face shared with an
+sides, calls `record_created`, and runs `transform_fresh_cells` with the transform applied `k`
+times (`power`: composed matrix, `scale^k`, improper iff reflect and `k` odd; the curve and surface handles are fresh, so the
+whole-model shared-shape scan of `transform_cells` is skipped, S10). A face shared with an
 unselected volume becomes a lone use in the copy (the orientation rule may reverse it at `end_op`).
 Not copied: meshes, colors, groups, boundary kinds, decks, decomposition records, embedded members.

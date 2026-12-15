@@ -108,8 +108,9 @@ fn read_errors_do_not_depend_on_scheduling() {
     }
 }
 
-/// S22: one save of N ops (autosave off, `Durability::Full`, the batched directory sync) writes
-/// exactly the files that N per-op saves write, `.cache` included, at 1 and at N threads.
+/// S22: one save of N ops (autosave off, `Durability::Full`) writes exactly the files that N
+/// per-op saves write, `.cache` included, at 1 and at N threads. The batched directory sync is
+/// covered by the siblings test below.
 #[test]
 fn one_save_of_many_ops_writes_the_same_files_as_a_save_per_op() {
     let run = |threads: usize, autosave: bool, ops: usize| {
@@ -130,11 +131,50 @@ fn one_save_of_many_ops_writes_the_same_files_as_a_save_per_op() {
             (state, files)
         })
     };
-    // 3 ops stay on the calling thread; 70 cross the parallel-write threshold.
+    // The ops form a chain: every depth level holds one node, so no level reaches `PAR_MIN`
+    // (the parallel per-level write) or has two nodes (the batched directory sync). This case
+    // covers the sequential path and the ref and `.cache` writes; the siblings test below covers
+    // the parallel one.
     for ops in [3, 70] {
         let per_op = run(1, true, ops);
         for threads in [1, 4] {
             assert_eq!(per_op, run(threads, false, ops), "{ops} ops, {threads} threads");
         }
+    }
+}
+
+/// S22: a level of at least `PAR_MIN` (64) sibling nodes goes through the parallel per-level write
+/// and the batched directory sync. One save writes the same files and state as a save per op, and
+/// 1 thread equals 4.
+#[test]
+fn one_save_of_many_sibling_nodes_writes_the_same_files_as_a_save_per_op() {
+    const SIBLINGS: usize = 70;
+    let run = |threads: usize, autosave: bool| {
+        in_pool(threads, || {
+            let dir = TempDir::new("sib");
+            let p = dir.project("p");
+            let (b, _) = builder();
+            let mut ws = b.durability(Durability::Full).autosave(autosave).create(&p, ProjectConfig::new("d")).unwrap();
+            let id = create(&mut ws, "a", 0);
+            add(&mut ws, id, 1);
+            let base = ws.log(None, 1).unwrap()[0].node;
+            // Each branch forks at `base` and adds one distinct node: SIBLINGS nodes at one depth.
+            for k in 0..SIBLINGS {
+                ws.fork(&format!("b{k:03}"), Some(base)).unwrap();
+                add(&mut ws, id, 100 + k as i64);
+            }
+            ws.save().unwrap();
+            let state = ws.state_hash();
+            ws.close().unwrap();
+            let mut files = tree(&p, false);
+            files.remove(".cache/lock");
+            // The siblings are all there as node files, and every branch ref too.
+            assert!(files.keys().filter(|k| k.starts_with("timeline/refs/heads/b")).count() == SIBLINGS);
+            (state, files)
+        })
+    };
+    let per_op = run(1, true);
+    for threads in [1, 4] {
+        assert_eq!(per_op, run(threads, false), "{threads} threads");
     }
 }

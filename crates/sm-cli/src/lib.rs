@@ -117,11 +117,11 @@ pub fn connect_standard(settings: &Settings) -> Result<Box<dyn Endpoint>, String
 /// holds its lock: the caller gets the cold behaviour, never a `Locked` error from a server it
 /// did not know about.
 pub fn connect_default(settings: &Settings) -> Result<Box<dyn Endpoint>, String> {
-    if let Some(ep) = warm::attach(settings) {
+    if let Some(ep) = warm::attach(settings)? {
         return Ok(ep);
     }
     if let Some(p) = &settings.project {
-        warm::retire(p);
+        warm::retire(p)?;
     }
     connect_standard(settings)
 }
@@ -271,6 +271,9 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
     if let Command::Warm { action } = &cli.command {
         return warm_command(*action, &settings, io);
     }
+    // Read `-` input before connecting: waiting on a slow stdin must never happen inside a warm
+    // connection, whose server drops a silent client after `SMESH_WARM_READ_SECS`.
+    let pre = preread(cli, io)?;
     let mut ep = connect(&settings).map_err(Failure::local)?;
     let ep: &mut dyn Endpoint = &mut *ep;
     let mut opened = false;
@@ -304,7 +307,7 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
         let mut buf = Vec::new();
         let done = {
             let mut inner = Io { stdin: &mut *io.stdin, stdout: &mut buf, stderr: &mut *io.stderr };
-            dispatch(cli, ep, &mut inner)
+            dispatch(cli, ep, &mut inner, pre)
         };
         if let Err(f) = done {
             // With batched saves the ops that succeeded before the failure are still only in
@@ -318,7 +321,7 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
         let _ = io.stdout.write_all(&buf);
         return Ok(());
     }
-    dispatch(cli, ep, io)?;
+    dispatch(cli, ep, io, pre)?;
     if opened && cli.command.mutates_or_creates() {
         call(ep, Request::Save)?;
     }
@@ -332,7 +335,7 @@ fn warm_command(action: WarmAction, settings: &Settings, io: &mut Io<'_>) -> Res
     };
     match action {
         WarmAction::Stop => {
-            warm::retire(project);
+            warm::retire(project).map_err(Failure::local)?;
             let _ = writeln!(io.stdout, "{}", warm::status(project));
             Ok(())
         }
@@ -425,7 +428,16 @@ fn json_arg(s: &str, io: &mut Io<'_>) -> Res<Value> {
     serde_json::from_str(&text).map_err(|e| Failure::usage(format!("params are not valid JSON: {e}")))
 }
 
-fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
+/// The command's JSON argument, parsed before any connection exists (`None`: it has none).
+fn preread(cli: &Cli, io: &mut Io<'_>) -> Res<Option<Value>> {
+    match &cli.command {
+        Command::Apply { params, .. } => json_arg(params, io).map(Some),
+        Command::Query { input: Some(s), .. } => json_arg(s, io).map(Some),
+        _ => Ok(None),
+    }
+}
+
+fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>, pre: Option<Value>) -> Res<()> {
     let json = cli.global.json;
     match &cli.command {
         Command::New { dir } => {
@@ -474,8 +486,8 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             }
             Ok(())
         }
-        Command::Apply { op, params, payload_version } => {
-            let params = json_arg(params, io)?;
+        Command::Apply { op, payload_version, .. } => {
+            let params = pre.unwrap_or(Value::Null);
             if !params.is_object() {
                 return Err(Failure::usage("params must be a JSON object"));
             }
@@ -484,11 +496,8 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>) -> Res<()> {
             render::apply(io, json, op, &r, &v);
             Ok(())
         }
-        Command::Query { name, input, at } => {
-            let input = match input {
-                Some(s) => json_arg(s, io)?,
-                None => Value::Null,
-            };
+        Command::Query { name, at, .. } => {
+            let input = pre.unwrap_or(Value::Null);
             let at = at.as_deref().map(parse_rev).transpose()?;
             let v = call(ep, Request::Query { name: name.clone(), input, at })?;
             render::value(io, json, &v);

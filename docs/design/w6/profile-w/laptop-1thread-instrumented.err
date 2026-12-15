@@ -1,0 +1,73 @@
+PROFW jobs 2620 sumcpu 0.0799 maxjob 0.0002
+PROFW jobs 2585 sumcpu 8.0734 maxjob 0.0185
+PROFW jobs 2585 sumcpu 0.2255 maxjob 0.0005
+PROFW jobs 1131 sumcpu 0.8560 maxjob 0.0019
+PROFS auto.reuse_offer wall 0.010 cpu 0.010 n 1
+PROFS gen.job:Curve:copy wall 0.000 cpu 0.005 n 1454
+PROFS gen.job:Curve:equal wall 0.000 cpu 0.080 n 2620
+PROFS gen.job:Surface:copy wall 0.000 cpu 0.016 n 1131
+PROFS gen.job:Surface:map wall 0.000 cpu 0.210 n 1454
+PROFS gen.job:Surface:trimesh wall 0.000 cpu 8.069 n 1131
+PROFS gen.job:Volume:sweep wall 0.000 cpu 0.856 n 1131
+PROFS gen.merge wall 1.220 cpu 1.047 n 4
+PROFS gen.verify_copies wall 0.000 cpu 0.000 n 1
+PROFS gen.wave_wall wall 14.961 cpu 9.251 n 4
+PROFS loop.commit wall 10.528 cpu 6.888 n 1
+PROFS loop.generate_into wall 16.183 cpu 10.299 n 1
+PROFS loop.job_keys wall 0.065 cpu 0.065 n 1
+PROFS loop.plan_or_first wall 0.010 cpu 0.010 n 1
+PROFS op.apply:mesh.auto wall 110.109 cpu 61.106 n 1
+PROFS op.apply:mesh.default_size wall 4.612 cpu 4.305 n 1
+PROFS op.apply:mesh.intervals wall 0.000 cpu 0.000 n 1
+PROFS op.apply:mesh.preserve_volume wall 1.296 cpu 1.185 n 1
+PROFS op.apply:mesh.run wall 0.603 cpu 0.349 n 1
+PROFS op.apply:model.import_openmc wall 0.227 cpu 0.223 n 1
+PROFS op.clone wall 0.000 cpu 0.000 n 6
+PROFS op.finish wall 0.000 cpu 0.000 n 6
+PROFS plan.boundary_layers wall 0.000 cpu 0.000 n 3
+PROFS plan.deck wall 0.001 cpu 0.001 n 3
+PROFS plan.edge_goal_job wall 0.000 cpu 76.947 n 5816
+PROFS plan.edge_goals_wall wall 134.741 cpu 76.963 n 3
+PROFS plan.finish_copies wall 0.004 cpu 0.004 n 3
+PROFS plan.goal_field_build wall 0.000 cpu 0.000 n 3
+PROFS plan.pick_corners wall 0.009 cpu 0.009 n 3
+PROFS plan.plan_edges wall 3.341 cpu 1.990 n 3
+PROFS plan.plan_faces wall 3.358 cpu 2.009 n 3
+PROFS plan.plan_volumes wall 0.062 cpu 0.045 n 3
+PROFS plan.refresh_copies0 wall 3.332 cpu 1.903 n 3
+PROFS plan.run_total wall 144.937 cpu 83.004 n 3
+PROFS plan.scheme_intervals wall 0.026 cpu 0.022 n 3
+PROFS plan.sizing_constraints wall 134.743 cpu 76.965 n 3
+PROFS plan.solve wall 0.009 cpu 0.006 n 3
+PROFS plan.transforms_schedule wall 0.048 cpu 0.045 n 3
+PROFS plan.user_copies wall 0.000 cpu 0.000 n 3
+PROFS query:mesh.info wall 8.966 cpu 5.427 n 2
+PROFS query:mesh.plan wall 63.573 cpu 40.504 n 1
+PROFS query:mesh.quality wall 10.514 cpu 7.427 n 2
+PROFS query:mesh.validate wall 29.618 cpu 19.048 n 2
+PROFS query:model.measure wall 0.902 cpu 0.895 n 8921
+PROFS run.insert wall 0.559 cpu 0.318 n 1
+PROFS t:mesh.auto.generate wall 26.886 cpu 17.362 n 1
+PROFS t:mesh.auto.plan wall 80.325 cpu 42.025 n 1
+PROFS t:mesh.auto.size_field wall 0.000 cpu 0.000 n 1
+PROFS t:mesh.auto.total wall 110.109 cpu 61.106 n 1
+PROFS t:mesh.default_size.validate wall 4.612 cpu 4.305 n 1
+PROFS t:size_field.build wall 4.612 cpu 4.305 n 3
+      246.88 real       147.31 user         2.75 sys
+          5762547712  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              635361  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 287  voluntary context switches
+              108080  involuntary context switches
+       1372239947246  instructions retired
+        331465714989  cycles elapsed
+          4715991624  peak memory footprint

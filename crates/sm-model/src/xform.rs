@@ -442,7 +442,18 @@ fn map_pcurve(pc: &PCurve, m: &UvMap, c: f64) -> Result<PCurve, XformError> {
     })
 }
 
+/// Transforms the closure in place; refuses a shape handle that a cell outside the closure uses.
 pub(crate) fn transform_cells(topo: &mut dyn TopoHost, closure: &[EntityId], xf: &Xf) -> Result<(), OpError> {
+    transform_cells_impl(topo, closure, xf, true)
+}
+
+/// As [`transform_cells`] for a closure that `build_copy` just made: its curve and surface handles
+/// are fresh, so no outside cell can use one, and the whole-model scan of the check is skipped.
+pub(crate) fn transform_fresh_cells(topo: &mut dyn TopoHost, closure: &[EntityId], xf: &Xf) -> Result<(), OpError> {
+    transform_cells_impl(topo, closure, xf, false)
+}
+
+fn transform_cells_impl(topo: &mut dyn TopoHost, closure: &[EntityId], xf: &Xf, check_shared: bool) -> Result<(), OpError> {
     let inside: BTreeSet<EntityId> = closure.iter().copied().collect();
     let of_kind = |k: EntityKind| closure.iter().copied().filter(move |c| c.kind() == k);
     let vertices: Vec<EntityId> = of_kind(EntityKind::TopoVertex).collect();
@@ -451,17 +462,19 @@ pub(crate) fn transform_cells(topo: &mut dyn TopoHost, closure: &[EntityId], xf:
 
     // Shape handles: every user must be inside the selection.
     let mut curve_handles: BTreeMap<EntityId, bool> = BTreeMap::new();
-    for &e in topo.cells(Dim::Edge) {
-        if let Carrier::Curve(cc) = topo.carrier(e) {
-            let ok = inside.contains(&e);
-            curve_handles.entry(cc.curve).and_modify(|a| *a &= ok).or_insert(ok);
-        }
-    }
     let mut surface_handles: BTreeMap<EntityId, bool> = BTreeMap::new();
-    for &f in topo.cells(Dim::Face) {
-        if let Carrier::Surface(sc) = topo.carrier(f) {
-            let ok = inside.contains(&f);
-            surface_handles.entry(sc.surface).and_modify(|a| *a &= ok).or_insert(ok);
+    if check_shared {
+        for &e in topo.cells(Dim::Edge) {
+            if let Carrier::Curve(cc) = topo.carrier(e) {
+                let ok = inside.contains(&e);
+                curve_handles.entry(cc.curve).and_modify(|a| *a &= ok).or_insert(ok);
+            }
+        }
+        for &f in topo.cells(Dim::Face) {
+            if let Carrier::Surface(sc) = topo.carrier(f) {
+                let ok = inside.contains(&f);
+                surface_handles.entry(sc.surface).and_modify(|a| *a &= ok).or_insert(ok);
+            }
         }
     }
     let mut curves: BTreeSet<EntityId> = BTreeSet::new();
@@ -645,4 +658,85 @@ fn verify_pcurves(topo: &dyn TopoHost, face: EntityId) -> Result<(), OpError> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sm_core::Point3;
+    use sm_topo::TopoStore;
+    use sm_topo_api::fixtures::{brick, with_op};
+    use sm_topo_api::{OpId, TopologyEdit, TopologyView};
+
+    fn closure_of(topo: &dyn TopoHost, root: EntityId) -> Vec<EntityId> {
+        let mut seen = BTreeSet::new();
+        let mut stack = vec![root];
+        while let Some(c) = stack.pop() {
+            if seen.insert(c) && c.kind() != EntityKind::TopoVertex {
+                stack.extend(topo.boundary(c).iter().map(|i| i.cell));
+            }
+        }
+        seen.into_iter().collect()
+    }
+
+    /// Two separate bricks; `share_surface` points a face of the second at a handle of the first,
+    /// otherwise an edge shares a curve handle.
+    fn two_bricks(share_surface: bool) -> (TopoStore, Vec<EntityId>) {
+        let mut s = TopoStore::new();
+        let (a, b) = with_op(&mut s, OpId(1), |t| {
+            let a = brick(t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0])?;
+            let b = brick(t, Point3::new(5.0, 0.0, 0.0), [1.0, 1.0, 1.0])?;
+            Ok((a, b))
+        })
+        .expect("bricks");
+        s.begin_op(OpId(2)).expect("op");
+        if share_surface {
+            let Carrier::Surface(sa) = s.carrier(a.faces[0]).clone() else { panic!("surface") };
+            let Carrier::Surface(sb) = s.carrier(b.faces[0]).clone() else { panic!("surface") };
+            s.set_carrier(b.faces[0], Carrier::Surface(SurfaceCarrier { surface: sa.surface, ..sb })).expect("share");
+        } else {
+            let Carrier::Curve(ca) = s.carrier(a.edges[0]).clone() else { panic!("curve") };
+            let Carrier::Curve(cb) = s.carrier(b.edges[0]).clone() else { panic!("curve") };
+            s.set_carrier(b.edges[0], Carrier::Curve(CurveCarrier { curve: ca.curve, ..cb })).expect("share");
+        }
+        s.end_op().expect("end");
+        let closure = closure_of(&s, b.volume);
+        (s, closure)
+    }
+
+    #[test]
+    fn the_public_check_refuses_a_shared_shape_and_the_fresh_path_skips_it() {
+        let xf = move_xf([0.0, 0.0, 1.0]).expect("xf");
+        for share_surface in [true, false] {
+            let (mut s, closure) = two_bricks(share_surface);
+            s.begin_op(OpId(3)).expect("op");
+            let before = s.canonical_hash();
+            let r = transform_cells(&mut s, &closure, &xf);
+            assert!(matches!(r, Err(OpError::Invalid(ref m)) if m.contains("shared with cells outside")), "{r:?}");
+            assert_eq!(s.canonical_hash(), before, "a refusal changes nothing");
+            // The fresh path never meets this state; it does not look.
+            transform_fresh_cells(&mut s, &closure, &xf).expect("fresh");
+            s.end_op().expect("end");
+        }
+    }
+
+    #[test]
+    fn the_fresh_path_equals_the_checked_path_on_unshared_shapes() {
+        let xf = move_xf([0.5, -1.0, 2.0]).expect("xf");
+        let mut hashes = Vec::new();
+        for fresh in [false, true] {
+            let mut s = TopoStore::new();
+            let b = with_op(&mut s, OpId(1), |t| brick(t, Point3::new(0.0, 0.0, 0.0), [1.0, 2.0, 3.0])).expect("brick");
+            let closure = closure_of(&s, b.volume);
+            s.begin_op(OpId(2)).expect("op");
+            if fresh {
+                transform_fresh_cells(&mut s, &closure, &xf).expect("fresh");
+            } else {
+                transform_cells(&mut s, &closure, &xf).expect("checked");
+            }
+            s.end_op().expect("end");
+            hashes.push(s.canonical_hash());
+        }
+        assert_eq!(hashes[0], hashes[1]);
+    }
 }

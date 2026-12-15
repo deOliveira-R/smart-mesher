@@ -226,7 +226,7 @@ See the PR for the GitHub jobs. Local (macOS arm64, at the bless commit `00c0397
 | `crates/sm-py/ci/py.sh` | rc 0 |
 | `tools/census/census.sh --no-linux --compare docs/design/w6/census-base.txt` | 0 differing of 300 keys |
 | `tools/bless.sh --check all` (with the Linux arm64 container) | every kind unchanged; Linux arm64 container: every `expected.txt` row equal (x86_64 only on the GitHub gate) |
-| `tools/ci/onethread.sh --check` | rc 0; no new test pins a value or compares 1 thread with N (the totals line moved 4822 -> 4842 runnable tests) |
+| `tools/ci/onethread.sh --check` | rc 0; no new test pins a value or compares 1 thread with N (the totals line, after the merge of main (W6-4), reads 788 of 4850 runnable tests) |
 
 The Linux rows of `expected.txt` are one value on every platform (C12); the container run confirms the 19 moved
 rows on Linux arm64 without a per-platform edit.
