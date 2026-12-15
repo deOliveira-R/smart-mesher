@@ -85,9 +85,9 @@ case "$mode" in
         step build cargo test --release -p sm-cli --all-features --test it --no-run
         for round in 1 2 3; do
             step "round$round" exitcap_round
-            grep -E '^milestone_w6_exit .*\((default threads|1 thread)\)' "$out/round$round.log" | sed "s/^/round$round /" >> "$out/summary.txt"
+            grep -oE 'milestone_w6_exit [^ ]+ \((default threads|1 thread)\).*' "$out/round$round.log" | sed "s/^/round$round /" >> "$out/summary.txt"
             # A skipped test (no corpus) passes without measuring: that is a failure here.
-            if ! grep -qE '^milestone_w6_exit .*\(1 thread\)' "$out/round$round.log"; then
+            if ! grep -qE 'milestone_w6_exit [^ ]+ \(1 thread\)' "$out/round$round.log"; then
                 echo "round$round: no leg was measured (corpus missing?)" | tee -a "$out/summary.txt"
                 failed=1
             fi
