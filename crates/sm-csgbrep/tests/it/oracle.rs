@@ -307,25 +307,61 @@ fn no_point_around_the_mini3x3_h2_pins_is_in_two_volumes() {
     assert!(contested.is_empty(), "{} points in two volumes, first {:?}", contested.len(), contested.iter().take(3).collect::<Vec<_>>());
 }
 
-/// The full 17x17 BEAVRS assembly (460 cm) is refused today with the typed code `csg.merge`: its
-/// lattice copies of different universes (fuel rod, guide tube, instrument tube) are not imprinted
-/// on each other, so the import would not be conformal (W6-0b part 2). The old import of this deck
-/// returned a non-conformal model. The code is read through `refusal()`, not the text; the message
-/// offers `reuse_lattices: false` here (a rectangular lattice), and the oracle comparison of that
-/// flat import is on the 3x3 deck below.
+/// The full 17x17 BEAVRS assembly (460 cm) imports with prototype reuse (W6-BL-26). It was refused
+/// with `csg.merge` (W6-0b part 2): the walls of a prototype carried extra vertices on one side and
+/// not on the opposite one, so two copies of the same universe did not match (see
+/// `lattice_walls.rs`, which compares small decks with the flat partition). The flat partition of
+/// this deck does not finish in a test run, so the model is checked against the analytic values:
+/// the Fuel 1.6% volume is 264 rods, all materials sum to the box 17 x 1.25984 squared x 460, the
+/// deck has 12043 volumes, every face is shared by two volumes or lies on the outer box, and
+/// `model.validate` reports only the missing boundary kinds the import does not assign.
 #[test]
-fn the_full_beavrs_assembly_is_refused_with_csg_merge() {
+fn the_full_beavrs_assembly_imports_conformal_with_the_analytic_volumes() {
     let name = "ref_beavrs_assembly";
     let mut r = Rig::new();
-    let e = r.import(&fixture(name, "geometry.xml"), Some(&fixture(name, "materials.xml"))).expect_err("the full deck must be refused");
-    assert_eq!(e.refusal().map(|r| r.code.as_ref()), Some("csg.merge"), "{e}");
-    let m = e.to_string();
-    assert!(m.contains("retry with options.reuse_lattices: false"), "the rectangular path offers the flat partition: {m}");
+    let d = r.import(&fixture(name, "geometry.xml"), Some(&fixture(name, "materials.xml"))).unwrap_or_else(|e| panic!("{e}"));
+    let vols = &d.outputs["deck_volumes"];
+    assert_eq!(vols.len(), 12043);
+    let topo = r.topo();
+    let mut faces = std::collections::BTreeSet::new();
+    for &v in vols {
+        faces.extend(topo.volume_faces(v).iter().copied());
+    }
+    let (mut shared, mut boundary) = (0, 0);
+    for &f in &faces {
+        match topo.coboundary(f).iter().filter(|i| topo.dim_of(i.cell) == Some(sm_topo_api::Dim::Volume)).count() {
+            2 => shared += 1,
+            1 => boundary += 1,
+            n => panic!("face {f:?} is used by {n} volumes"),
+        }
+    }
+    assert!(shared > 0 && boundary > 0);
+    let mut by = std::collections::BTreeMap::<String, f64>::new();
+    for c in r.model().colors().filter(|c| c.domain == Domain::Volume) {
+        for v in r.model().volumes_of_color(c.id) {
+            if vols.contains(&v) {
+                *by.entry(c.name.clone()).or_default() += r.volume(v);
+            }
+        }
+    }
+    let fuel = 264.0 * core::f64::consts::PI * 0.39218_f64.powi(2) * (402.508 - 36.748);
+    let got = by["Fuel 1.6%"];
+    assert!((got - fuel).abs() < 1e-6 * fuel, "Fuel 1.6%: {got} vs analytic {fuel}");
+    let (total, box_v) = (by.values().sum::<f64>(), (17.0 * 1.25984_f64).powi(2) * 460.0);
+    assert!((total - box_v).abs() < 1e-9 * box_v, "total {total} vs box {box_v}");
+    let rep = sm_model_api::validate(r.model(), r.topo(), sm_model_api::Tolerance::default());
+    let errors: Vec<_> = rep.issues.iter().filter(|i| i.severity == sm_model_api::Severity::Error).collect();
+    assert!(
+        errors.iter().all(|i| i.code == sm_model_api::IssueCode::BoundaryFaceNoKind),
+        "{:?}",
+        errors.iter().take(3).collect::<Vec<_>>()
+    );
+    assert_eq!(errors.len(), boundary);
 }
 
 /// The 3x3 mini BEAVRS (fuel rod, guide tube and instrument tube universes of the BEAVRS assembly,
 /// the full 460 cm axial stack with all grids and nozzles) imported with `reuse_lattices: false`,
-/// which is conformal (the default import of the full assembly is refused, see above). The checks
+/// which is conformal (the default import of the full assembly reuses prototypes, see above). The checks
 /// of the old test on the 17x17 assembly, scaled to the six fuel rods of this deck: the Fuel 1.6%
 /// volume is the analytic 6 pi 0.39218^2 (402.508 - 36.748); the Inconel 718 total is the end-grid
 /// strips at all 9 lattice positions (every universe wraps universe 6) plus the six plenum springs,

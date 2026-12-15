@@ -1,0 +1,251 @@
+//! One shared subdivision of the element walls of a reusable lattice (W6-BL-26).
+//!
+//! The prototype of a universe is cut by itself, so the order in which its pieces are cut decides
+//! where its wall faces carry extra vertices (a strap plane meeting the box wall splits the edge on
+//! one wall and not on the opposite one). A prototype and its translate then hold faces with the
+//! same footprint but different edge subdivisions, and `merge` refuses them as overlapping
+//! without matching boundaries. The flat partition has no such split because the neighbour's
+//! pieces are cut by the same planes.
+//!
+//! The fix is made before the copies. The vertices of all the walls of all the prototypes, and
+//! of the opposite walls (mapped by the lattice translation), are collected in element-local
+//! coordinates; every wall edge that has one of them in its interior is split there. Walls that
+//! already agree are not touched. Two walls whose footprints differ (another face layout, not
+//! another subdivision) stay different and are still refused by `merge`.
+
+use sm_core::{EntityId, Point3};
+use sm_geom_api::{CurveDef, SurfaceDef};
+use sm_layer_api::TopoHost;
+use sm_topo_api::{Carrier, TopologyViewExt};
+
+use crate::error::CsgbrepError;
+
+/// One prototype of a lattice: its element box and its volumes.
+#[derive(Clone, Copy, Debug)]
+pub struct WallProto<'a> {
+    /// Lower corner of the element box.
+    pub lo: [f64; 3],
+    /// Upper corner of the element box.
+    pub hi: [f64; 3],
+    /// The volumes of the element.
+    pub volumes: &'a [EntityId],
+}
+
+/// A straight wall edge with its end points in the edge's own direction.
+#[derive(Clone, Copy, Debug)]
+struct Seg {
+    edge: EntityId,
+    a: [f64; 3],
+    b: [f64; 3],
+}
+
+fn point_of(topo: &dyn TopoHost, v: EntityId) -> Option<[f64; 3]> {
+    match topo.carrier(v) {
+        Carrier::Point(q) => Some([q.x, q.y, q.z]),
+        _ => None,
+    }
+}
+
+/// The axis (0, 1, 2) a plane of unit axis-aligned normal `n` is perpendicular to.
+fn plane_axis(n: [f64; 3]) -> Option<usize> {
+    (0..3).find(|&i| (n[i].abs() - 1.0).abs() < 1e-9 && n[(i + 1) % 3].abs() < 1e-9 && n[(i + 2) % 3].abs() < 1e-9)
+}
+
+/// The walls of one prototype: its faces lying on a side plane of the element box, with the
+/// `(axis, upper)` of the plane, for the axes in `active`.
+fn wall_faces(topo: &dyn TopoHost, p: &WallProto<'_>, active: [bool; 3], tol: f64) -> Vec<(EntityId, usize, bool)> {
+    let mut out = Vec::new();
+    for &v in p.volumes {
+        for &f in topo.volume_faces(v) {
+            let Carrier::Surface(sc) = topo.carrier(f) else { continue };
+            let Some(SurfaceDef::Plane(pl)) = topo.shapes().surface_def(sc.surface) else { continue };
+            let Some(a) = plane_axis([pl.frame.z.x, pl.frame.z.y, pl.frame.z.z]) else { continue };
+            if !active[a] {
+                continue;
+            }
+            let c = [pl.frame.origin.x, pl.frame.origin.y, pl.frame.origin.z][a];
+            if (c - p.lo[a]).abs() <= tol {
+                out.push((f, a, false));
+            } else if (c - p.hi[a]).abs() <= tol {
+                out.push((f, a, true));
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// True when `p` lies in the interior of the segment (farther than `tol` from both ends).
+fn inside(s: &Seg, p: [f64; 3], tol: f64) -> bool {
+    let d = [0, 1, 2].map(|i| s.b[i] - s.a[i]);
+    let len2: f64 = d.iter().map(|x| x * x).sum();
+    if len2 <= tol * tol {
+        return false;
+    }
+    let t = [0, 1, 2].map(|i| (p[i] - s.a[i]) * d[i]).iter().sum::<f64>() / len2;
+    let len = len2.sqrt();
+    if t * len <= tol || (1.0 - t) * len <= tol {
+        return false;
+    }
+    (0..3).all(|i| (s.a[i] + t * d[i] - p[i]).abs() <= tol)
+}
+
+/// Give the walls of the prototypes one shared subdivision. `pitch` is the element size per axis
+/// (0 where the lattice is unbounded) and `dims` the slot counts: only an axis with more than one
+/// slot and a pitch equal to the prototype's box extent has walls that meet a neighbour. Returns
+/// the number of edge splits (0 when the walls already agree).
+///
+/// Deterministic: the points are sorted and merged with the model tolerance, prototypes and
+/// edges are visited in the order given and in ascending id order.
+pub fn share_walls(topo: &mut dyn TopoHost, pitch: [f64; 3], dims: [u32; 3], protos: &[WallProto<'_>]) -> Result<usize, CsgbrepError> {
+    let tol = 10.0 * topo.tolerance().linear;
+    let mut walls: Vec<Vec<(EntityId, usize, bool)>> = Vec::new();
+    // Element-local points of every wall vertex and of its image on the opposite wall.
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    for p in protos {
+        let active = [0, 1, 2].map(|a| dims[a] > 1 && pitch[a] > 0.0 && ((p.hi[a] - p.lo[a]) - pitch[a]).abs() <= tol);
+        let faces = if active.iter().any(|&x| x) { wall_faces(&*topo, p, active, tol) } else { Vec::new() };
+        for &(f, _, _) in &faces {
+            for c in topo.coedges(f) {
+                let Some((s, e)) = topo.edge_ends(c.key.edge) else { continue };
+                for v in [s, e] {
+                    let Some(q) = point_of(&*topo, v) else { continue };
+                    let r = [0, 1, 2].map(|i| q[i] - p.lo[i]);
+                    points.push(r);
+                    for a in 0..3 {
+                        if !active[a] {
+                            continue;
+                        }
+                        let mut m = r;
+                        if r[a].abs() <= tol {
+                            m[a] = pitch[a];
+                        } else if (r[a] - pitch[a]).abs() <= tol {
+                            m[a] = 0.0;
+                        } else {
+                            continue;
+                        }
+                        points.push(m);
+                    }
+                }
+            }
+        }
+        walls.push(faces);
+    }
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])).then(a[2].total_cmp(&b[2])));
+    let mut keep: Vec<[f64; 3]> = Vec::new();
+    for q in points {
+        if !keep.iter().any(|k| (0..3).all(|i| (k[i] - q[i]).abs() <= tol)) {
+            keep.push(q);
+        }
+    }
+
+    let mut splits = 0;
+    for (p, faces) in protos.iter().zip(&walls) {
+        // The straight wall edges, ascending by id.
+        let mut ids: Vec<EntityId> = faces.iter().flat_map(|&(f, _, _)| topo.coedges(f).map(|c| c.key.edge).collect::<Vec<_>>()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let mut segs: Vec<Seg> = Vec::new();
+        for e in ids {
+            let line = match topo.carrier(e) {
+                Carrier::Curve(cc) => matches!(topo.shapes().curve_def(cc.curve), Some(CurveDef::Line(_))),
+                _ => true,
+            };
+            let Some((s, t)) = topo.edge_ends(e) else { continue };
+            if let (true, Some(a), Some(b)) = (line, point_of(&*topo, s), point_of(&*topo, t)) {
+                segs.push(Seg { edge: e, a, b });
+            }
+        }
+        for q in &keep {
+            let at = [0, 1, 2].map(|i| p.lo[i] + q[i]);
+            let Some(i) = segs.iter().position(|s| inside(s, at, tol)) else { continue };
+            let s = segs[i];
+            // The point of the edge nearest to `at`, and its curve parameter.
+            let (pt, param) = match topo.carrier(s.edge) {
+                Carrier::Curve(cc) => {
+                    let Some(c) = topo.shapes().curve(cc.curve) else { continue };
+                    let Ok(pr) = c.project(Point3::new(at[0], at[1], at[2]), None) else { continue };
+                    (pr.point, pr.t)
+                }
+                _ => (Point3::new(at[0], at[1], at[2]), 0.5),
+            };
+            let split = |e: sm_topo_api::TopoError| CsgbrepError::Invalid(format!("splitting a lattice wall edge: {e}"));
+            let v = topo.make_vertex(pt).map_err(split)?;
+            let [e1, e2] = topo.split_edge(s.edge, v, param).map_err(split)?;
+            let m = [pt.x, pt.y, pt.z];
+            segs[i] = Seg { edge: e1, a: s.a, b: m };
+            segs.insert(i + 1, Seg { edge: e2, a: m, b: s.b });
+            splits += 1;
+        }
+    }
+    Ok(splits)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sm_topo::TopoStore;
+    use sm_topo_api::{Dim, OpId, TopologyEdit, TopologyView, fixtures::brick};
+
+    /// The edge of `t` whose end points are `a` and `b` (either order).
+    fn edge_between(t: &TopoStore, a: [f64; 3], b: [f64; 3]) -> EntityId {
+        let near = |p: [f64; 3], q: [f64; 3]| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-12);
+        t.cells(Dim::Edge)
+            .iter()
+            .copied()
+            .find(|&e| {
+                let (s, f) = t.edge_ends(e).unwrap();
+                let (s, f) = (point_of(t, s).unwrap(), point_of(t, f).unwrap());
+                (near(s, a) && near(f, b)) || (near(s, b) && near(f, a))
+            })
+            .expect("edge")
+    }
+
+    fn split_at(t: &mut TopoStore, e: EntityId, at: [f64; 3]) {
+        let Carrier::Curve(cc) = t.carrier(e).clone() else { panic!("no curve") };
+        let c = t.shapes().curve(cc.curve).unwrap();
+        let pr = c.project(Point3::new(at[0], at[1], at[2]), None).unwrap();
+        let v = t.make_vertex(pr.point).unwrap();
+        t.split_edge(e, v, pr.t).unwrap();
+    }
+
+    fn vertex_count(t: &TopoStore, vol: EntityId) -> usize {
+        let mut vs = std::collections::BTreeSet::new();
+        for &f in t.volume_faces(vol) {
+            for c in t.coedges(f) {
+                let (s, e) = t.edge_ends(c.key.edge).unwrap();
+                vs.insert(s);
+                vs.insert(e);
+            }
+        }
+        vs.len()
+    }
+
+    /// Two unit elements, one with a vertex on its x = 1 wall at y = 0.3 and the other with one on its
+    /// x = 0 wall at y = 0.7: afterwards every wall edge of both has both vertices, and a second call
+    /// finds nothing to split.
+    #[test]
+    fn the_walls_of_two_elements_get_one_subdivision() {
+        let mut t = TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = brick(&mut t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let b = brick(&mut t, Point3::new(5.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let ea = edge_between(&t, [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]);
+        split_at(&mut t, ea, [1.0, 0.3, 0.0]);
+        let eb = edge_between(&t, [5.0, 0.0, 1.0], [5.0, 1.0, 1.0]);
+        split_at(&mut t, eb, [5.0, 0.7, 1.0]);
+        assert_eq!((vertex_count(&t, a.volume), vertex_count(&t, b.volume)), (9, 9));
+        let protos = [
+            WallProto { lo: [0.0; 3], hi: [1.0; 3], volumes: &[a.volume] },
+            WallProto { lo: [5.0, 0.0, 0.0], hi: [6.0, 1.0, 1.0], volumes: &[b.volume] },
+        ];
+        // An axis with one slot has no neighbour: nothing is split.
+        assert_eq!(share_walls(&mut t, [1.0; 3], [1, 1, 1], &protos).unwrap(), 0);
+        // The four points (1, .3, 0), (0, .3, 0), (0, .7, 1), (1, .7, 1): each element lacks three.
+        let n = share_walls(&mut t, [1.0; 3], [2, 1, 1], &protos).unwrap();
+        assert_eq!(n, 6);
+        assert_eq!((vertex_count(&t, a.volume), vertex_count(&t, b.volume)), (12, 12));
+        assert_eq!(share_walls(&mut t, [1.0; 3], [2, 1, 1], &protos).unwrap(), 0);
+    }
+}

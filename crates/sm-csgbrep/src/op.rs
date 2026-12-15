@@ -24,6 +24,7 @@ use crate::deck::{self, Placed};
 use crate::error::CsgbrepError;
 use crate::partition::{self, BuildOptions, Built, OverlapPolicy, Vol};
 use crate::reuse::{self, ReusePlan};
+use crate::walls::{WallProto, share_walls};
 
 /// Default cap on placed cells.
 const DEFAULT_MAX_CELLS: usize = 20_000;
@@ -491,6 +492,18 @@ fn build_reusing(ctx: &mut ApplyCtx<'_>, placed: &Placed, plan: &ReusePlan, bopt
             for p in &g.protos {
                 v.push(partition::build_subset(topo, placed, &p.cells, &[], &sub)?);
             }
+            // One subdivision of the element walls, so that every copy meets its neighbour (BL-26).
+            let vols: Vec<Vec<EntityId>> = v.iter().map(|b: &Built| b.vols.iter().map(|x| x.volume).collect()).collect();
+            let wp: Vec<WallProto<'_>> = g
+                .protos
+                .iter()
+                .zip(&vols)
+                .map(|(p, volumes)| {
+                    let b = placed.bounds_of_cells(&p.cells);
+                    WallProto { lo: b.lo, hi: b.hi, volumes }
+                })
+                .collect();
+            share_walls(topo, g.pitch, g.dims, &wp)?;
             protos.push(v);
         }
         let rest = if plan.rest.is_empty() { None } else { Some(partition::build_subset(topo, placed, &plan.rest, &reserved, bopts)?) };

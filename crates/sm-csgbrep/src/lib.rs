@@ -13,6 +13,7 @@ mod op;
 pub mod partition;
 pub mod quadric;
 pub mod reuse;
+pub mod walls;
 
 pub use error::CsgbrepError;
 pub use op::{ImportOpenmc, OpenmcOptions, OverlapMode};
