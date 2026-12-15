@@ -42,8 +42,16 @@ refusal text); its effect is on budget decisions, section 5.
 
 Reading: S17 changes `mean_ratio` in the last bit, and the optimizer takes the other branch at a near-tie in about
 1 of 80 corpus meshes (`s17-census.md` section 4). TRI gives different surface meshes, so the tie that flipped on
-the mini 3x3 is gone and another one, on the grid spacer, flips instead. EST alone changes no mesh row and SIZING
-alone none, so neither can be the cause. Same class (ii) as in the S17 census: a different mesh of equal quality.
+the mini 3x3 is gone and another one, on the grid spacer, flips instead. Measured: a throwaway merge of TET and TRI
+only (base + `24e6fe3f` + `91a422a4`, no SIZING, no EST; release `smesh`) gives grid spacer 37457 tets with the
+combine's hashes (`dbd6784cdbd752fb 97df74d09261cab2`; TRI alone `08d085667425b42d df750445027e3881`) and the mini
+3x3 245667 tets with the combine's hashes (`ed9fe7275bf9e9f2 e8278fe92ac9ed07`). So both rows are TET x TRI; SIZING
+and EST play no part. Same class (ii) as in the S17 census: a different mesh of equal fail counts.
+
+The 17x17 exit deck was also run with each binary (the exit test's script, release `smesh`): SIZING alone 3,524,680
+wedges, hashes `ef05c4498fc51634 0e74ba9b81aef51c` (the W6-2 pin); TRI alone 3,531,240, `5f5845765a12fe83
+c756d7e30cfdff37`; the combine and the combine after merging main (W6-4) the same 3,531,240 and hashes. So the 17x17
+pin moves by TRI alone; S1 does not interact with it.
 
 ## 2. Pin table (pin, old, new, task, cause)
 
@@ -81,9 +89,10 @@ Hand pins (commit `ed70e231`), each value measured on the combine and equal to T
 | `milestone_w4_poly` Q8 file digests | pin.smrt `9f1bbaeb7ec25d42`, pin.smsh `d1a1470ffca23828` | pin.smrt `bd848ce2a0f8c983`, pin.smsh `5b4cce7a395f8b9c` |
 | `milestone_w5_transport` row 5, class counts of the known limit (leg B circumcentric dual refused) | 18 cells: 3 wall-edge, 6 wall-corner, 9 reflex-edge | 20 cells: 2 wall-edge, 11 wall-corner, 7 reflex-edge |
 
-The TRI worker's pin list said 733 -> 747 for the w3c scripts and `cli_full`; that was the alternative TRI-2
-(`b2d917f3`, rounded lift on curved faces). TRI-3, which is merged, gives 741 everywhere (release, debug and test
-binaries, the CLI and the server).
+The TRI worker's pin list said 733 -> 747 for the w3c scripts and `cli_full`. The merged TRI-3 gives 741 everywhere
+(release, debug and test binaries, the CLI and the server); 747 was probably measured on the alternative TRI-2
+(`b2d917f3`, rounded lift on curved faces), which was not checked. The other values of the worker's list were
+reproduced.
 
 Intake table (printed, not pinned; the manifest holds verdicts only). **No verdict flips.** Table digest
 `710088634cdf0acf` -> `148cc695062683a8` (combine). Moved rows, cells and fail counts in section 3.
@@ -125,6 +134,7 @@ the quality calls (`introw_q.py`); the milestone scripts with their mesh plus th
 | `w3a_hybrid` | 6025 cells | 5979 cells | none either side |
 | enclosed pin (`w3c_pin_enclosed`) | 733 tets | 741 tets | none either side |
 | `w5_transport` leg B tets | 896 | 777 | t:interp_weight 8 -> 0, t:cell_det 7 -> 2 |
+| sm-server `auto_select` enclosed 3x3 lattice | 6647 tets | 6632 tets | quality not measured |
 | exit test, mini 3x3 wedges | 109,240 | 109,480 | 0 fails in all six, before and after `mesh.preserve_volume` |
 | exit test, 17x17 wedges | 3,524,680 | 3,531,240 | 0 fails in all six; non-orth max 61.89 (61.89 before), skewness max 0.536 (0.536), determinant min 0.206 (0.218) |
 
@@ -174,7 +184,9 @@ Load average 80 before the 17x17, 168 after. One extra 17x17 run outside the tes
 | `openmc-assembly-17x17`, intake printed attempt (tet) | 7.234e8: refused | 1.213e8: refused |
 | `openmc-hex-x-7ring`, `hex-y-7ring`, `hex-y-mixed` (printed, tet) | 3.446e8, 3.446e8, 3.272e8: refused | 5.585e7, 5.585e7, 5.407e7: refused |
 
-No intake row that meshed before is refused now (asserted rows and printed attempts). The refusal text now says
+No intake row that meshed before is refused now (asserted rows and printed attempts). One printed attempt changed
+by TRI and the 240 s cap, not by the budget: `testkit-loft_bspline` timed out in the TRI-alone and EST-alone
+printed runs and meshed in the combine's (2083 tets -> 523 poly); on this loaded machine the cap decides it. The refusal text now says
 "the plan's cell estimate is about N (an estimate, not a count of the cells the run would make)".
 
 ## 6. The triangle mesher's class counts (A'), before and after
