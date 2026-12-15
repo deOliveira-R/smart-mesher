@@ -27,6 +27,13 @@
 //! `conform`, or of a `polyhedron` scheme, never uses a kept mesh (they change the plan after
 //! the first mesh).
 //!
+//! # The `mesh.plan` query
+//! The kept plan also answers the script's `mesh.plan(targets: ...)` that follows `mesh.auto`
+//! (profile-w.md, P1: a second plan with the same field repeated every edge goal, 16 % of the run
+//! at 8 threads). The query's key has no mesh ids (it plans, it mints nothing); the same layers
+//! hash and the same targets, mode and budget make the same plan. A `polyhedron` query, which
+//! plans a lowered intent, never uses it.
+//!
 //! # Why the mesh is the same
 //! The scratch plan was made with the strategy's candidate lists as the auto policy; the plan
 //! `mesh.run` would make has the stored assignments as hard intent instead. The assignments are
@@ -41,15 +48,58 @@ use sm_op_api::{Hash256, OpError, State, names};
 use crate::config::{MesherConfig, REUSE_MAX_CELLS, Reusable};
 
 /// The key of a run of `targets` (sorted) in `state`, minting ids from `alloc`, under `budget`.
-pub(crate) fn key(state: &State, targets: &[EntityId], faces: bool, alloc: &SerialAlloc, budget: u64) -> Result<Hash256, OpError> {
+pub(crate) fn key(
+    cfg: &MesherConfig,
+    state: &State,
+    targets: &[EntityId],
+    faces: bool,
+    alloc: &SerialAlloc,
+    budget: u64,
+) -> Result<Hash256, OpError> {
     let counters: Vec<(String, u64)> = alloc.state().map(|(k, n)| (format!("{k:?}"), n)).collect();
-    let params = serde_json::json!({"targets": targets, "faces": faces, "alloc": counters, "budget": budget});
+    let mut params = serde_json::json!({"targets": targets, "faces": faces, "alloc": counters, "budget": budget});
+    add_instances(cfg, &mut params);
     state.cache_key("mesher.reuse", &[names::MODEL, names::INTENT], &params)
+}
+
+/// The volume copy mode changes the plan: it is part of every key but only when on, so the keys of
+/// a run without it are what they were.
+fn add_instances(cfg: &MesherConfig, params: &mut serde_json::Value) {
+    if cfg.instances() != sm_scheme_api::InstanceMode::Off {
+        params["instances"] = serde_json::json!([format!("{:?}", cfg.instances()), cfg.instance_field_tol()]);
+    }
+}
+
+/// The key of the `mesh.plan` query of `targets` (sorted): the plan is a function of the two layers,
+/// the targets, the mode and the budget only (no mesh id enters it).
+pub(crate) fn plan_key(cfg: &MesherConfig, state: &State, targets: &[EntityId], faces: bool, budget: u64) -> Result<Hash256, OpError> {
+    let mut params = serde_json::json!({"targets": targets, "faces": faces, "budget": budget});
+    add_instances(cfg, &mut params);
+    state.cache_key("mesher.reuse.plan", &[names::MODEL, names::INTENT], &params)
+}
+
+/// `mesh.plan` (targets): the plan `mesh.auto` kept for exactly this state, if any. The kept plan is
+/// the plan `mesh.run` makes from the stored assignments ([`crate::auto`] rewrites it so), which is
+/// the plan the query would make; the slot is not emptied, `mesh.run` still wants the mesh.
+pub(crate) fn peek_plan(
+    cfg: &MesherConfig,
+    state: &State,
+    targets: &[EntityId],
+    faces: bool,
+    budget: u64,
+) -> Result<Option<sm_scheme_api::Plan>, OpError> {
+    let Some(slot) = cfg.reuse_slot() else {
+        return Ok(None);
+    };
+    let found = slot.peek_plan(plan_key(cfg, state, targets, faces, budget)?);
+    if found.is_some() {
+        crate::timing::note("mesh.plan", "serving the plan mesh.auto kept");
+    }
+    Ok(found)
 }
 
 /// `mesh.auto`: leave the finished scratch mesh for the `mesh.run` that follows. `state` is the
 /// state after the assignments are written. Meshes above [`REUSE_MAX_CELLS`] cells are dropped.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn offer(
     cfg: &MesherConfig,
     state: &State,
@@ -57,9 +107,9 @@ pub(crate) fn offer(
     faces: bool,
     alloc_before: &SerialAlloc,
     budget: u64,
-    meshed: sm_scheme_api::Meshed<sm_mesh::Mesh>,
-    alloc_after: SerialAlloc,
+    scratch: crate::auto::Scratch,
 ) -> Result<(), OpError> {
+    let crate::auto::Scratch { plan_servable, meshed, alloc: alloc_after } = scratch;
     let Some(slot) = cfg.reuse_slot() else {
         return Ok(());
     };
@@ -70,8 +120,9 @@ pub(crate) fn offer(
         crate::timing::note("mesh.auto", &format!("scratch mesh of {cells} cells not kept (above {REUSE_MAX_CELLS})"));
         return Ok(());
     }
-    let key = key(state, targets, faces, alloc_before, budget)?;
-    slot.put(Reusable { key, meshed, alloc: alloc_after });
+    let key = key(cfg, state, targets, faces, alloc_before, budget)?;
+    let plan_key = if plan_servable { Some(plan_key(cfg, state, targets, faces, budget)?) } else { None };
+    slot.put(Reusable { key, plan_key, meshed, alloc: alloc_after });
     Ok(())
 }
 
@@ -92,7 +143,7 @@ pub(crate) fn claim(
     let Some(kept) = slot.take() else {
         return Ok(None);
     };
-    if !allowed || kept.key != key(state, targets, faces, alloc0, budget)? {
+    if !allowed || kept.key != key(cfg, state, targets, faces, alloc0, budget)? {
         crate::timing::note("mesh.run", "kept scratch mesh does not match; planning again");
         return Ok(None);
     }

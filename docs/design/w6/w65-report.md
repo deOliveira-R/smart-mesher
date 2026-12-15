@@ -94,6 +94,15 @@ The TRI worker's pin list said 733 -> 747 for the w3c scripts and `cli_full`. Th
 (`b2d917f3`, rounded lift on curved faces), which was not checked. The other values of the worker's list were
 reproduced.
 
+In-test assertion rows (tolerances asserted inside a crate's own tests, outside `expected.txt` and the hand pins above;
+each moved by the task that caused it, the test rewritten to assert the new behaviour, none weakened without a cause):
+
+| test | old | new | cause |
+|---|---|---|---|
+| sm-scheme-tri `accept_curved::acc4_acc6_cylinder_lateral_face`, uv-area sum against `2 pi h` | relative 1e-13 | relative `perimeter_q sqrt(2) 2^-25 / area_q` = 4.4e-7 (the review rounded it to "about 2.5e-7"; the test computes 4.445e-7 from the formula) | TRI: chart coordinates are snapped to 2^-24 of the unit extent, each boundary node moves by at most sqrt(2) 2^-25 chart units |
+| sm-sizing `thickness::field_on_the_annulus_is_the_cap_and_grades_away`, field on the rims | `cap - 1e-12 <= h <= cap + g 3.2e-5` (the sagitta of the 256-gon) | `abs(h - cap) < 1e-12` | SIZING S1: the distance near a curved rim is measured to the arc, not to the inscribed polygon; a tightening |
+| sm-scheme-api `estimate::swept_estimate` of a paved source, two assertions | bare term `(24 + 10) 5` and `6/h^2 + 7` | each times `QUAD_FILL` = 1.4 | EST: the paved-face estimate leans high by the measured fill factor so that it never falls below the actual (F11 item 6) |
+
 Intake table (printed, not pinned; the manifest holds verdicts only). **No verdict flips.** Table digest
 `710088634cdf0acf` -> `148cc695062683a8` (combine). Moved rows, cells and fail counts in section 3.
 
@@ -252,11 +261,12 @@ rows on Linux arm64 without a per-platform edit.
    0.97 of the cap).
 3. **Curved faces are not translation-invariant** (TRI-3). TRI-2 (`b2d917f3`) has the fix but moves the default graded
    cylinder tet's worst scaled Jacobian from 0.3417 to 0.3220, below the 0.34 bound in sm-mesher `default_path`.
-4. **Newell-plane faces**: TRI's module doc claims the guarantee for a "plane carrier or Newell plane"; the Newell
-   frame is built from absolute coordinates and no test covers a carrier-less face (review should-fix). The wedge
-   caps have plane carriers.
+4. **Newell-plane faces**: TRI's module doc claimed the guarantee for a "plane carrier or Newell plane"; the Newell
+   frame is built from absolute coordinates. **Closed in W6-7 FIX:** measured on a tilted carrier-less polygon (126
+   against 131 vertices in a translate), so the claim is narrowed to plane carriers and a test asserts a valid mesh of
+   the exact area there. The wedge caps have plane carriers.
 5. **S4** (`2a11efc5`, `iia.rs`): bit-identical, but 6 % slower on the Colab Linux 9x9 hex and about neutral elsewhere.
-   Keep or drop is the orchestrator's ruling; nothing depends on it.
+   **Reverted in W6-7 FIX** (its tests went with it).
 6. **S5 guard**: the batch classification is checked against the view's own answer at the first and last point only;
    a `TopologyView::classify_points_on_face` default with an `Overlay` override (frozen-contract edit) would make it
    exact for overlays. CellComplex, the only other implementation, uses the default.
@@ -265,8 +275,13 @@ rows on Linux arm64 without a per-platform edit.
    `SchemeError::OverBudget`'s text in `sm-scheme-api` still says "needs about"; sm-mesher DESIGN.md's "a plan it
    admits therefore has at most `max_cells` cells" should say "on the measured routes".
 8. **S20** (flip-sweep worklist) left open for a later wave with its own census.
-9. `s17-census.md` still ends with its pre-ruling text; F11 item 2 accepted S17 and this report records the blessed
+9. `s17-census.md` ended with its pre-ruling text (closed in W6-7 FIX: it now ends with the ruling line); F11 item 2 accepted S17 and this report records the blessed
    cause (intake digest `710088634cdf0acf` -> `4ee73973a29ccd75` for S17 alone, `148cc695062683a8` for the combine).
+10. **W6-BL-29: tet determinant quality on thickness-graded decks** (F12 item 2; sm-scheme-tet, sm-sizing). 12 of the 23
+    moved tet meshes gain determinant fails after TRI (worst `fx-ref_mini3x3_h2`, 1,580 to 1,820), and the fails
+    were already many before it. Locate where the determinant fails sit (graded band, thin face, pole) and fix at the
+    source. Not in `docs/design/w5/backlog-w6.md` (outside the W6-7 FIX ownership, which also lacks W6-BL-26 to
+    28): the combine may add the row there.
 
 ## Files
 

@@ -151,3 +151,5 @@ time, so only an indication) the same script with the extra info/validate/qualit
 `docs/design/w6/s17-census/`: `run.sh` (the Colab job body), `geom_base.rs` (base `geom.rs`, copied over for the base job),
 `mesh_stats.sh`, `h2.py`, `cmp_probe.py` (the comparisons above), `results/` (raw outputs). The probe test is
 `crates/sm-scheme-tet/tests/it/s17_probe.rs` (an ignored diagnostic in the crate test binary).
+
+**Ruling.** F11 item 2 accepted S17; the intake table digest was blessed with that cause (`710088634cdf0acf` -> `4ee73973a29ccd75` for S17 alone; see `w65-report.md`, open item 9).

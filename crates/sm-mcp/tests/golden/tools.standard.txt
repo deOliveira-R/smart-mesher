@@ -93,6 +93,7 @@ rt__partition
 run_script
 session_export
 session_hash
+session_script
 session_stage
 session_status
 timeline_branch

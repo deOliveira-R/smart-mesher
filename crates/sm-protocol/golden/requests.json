@@ -148,6 +148,19 @@
   "session.save": {
     "method": "session.save"
   },
+  "session.script.default": {
+    "method": "session.script",
+    "params": {}
+  },
+  "session.script.journal": {
+    "method": "session.script",
+    "params": {
+      "branch": "alt",
+      "check": "every",
+      "verify": true,
+      "view": "journal"
+    }
+  },
   "timeline.branch": {
     "method": "timeline.branch",
     "params": {

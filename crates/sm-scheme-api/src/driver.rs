@@ -7,6 +7,7 @@ use crate::copy;
 use crate::error::{Attempt, FailureKind, Phase, Result, SchemeError};
 use crate::exec::Executor;
 use crate::geom;
+use crate::instances::InstanceMode;
 use crate::intent::{MeshIntent, RequestCascade, SchemeName};
 use crate::patch::{ElemShape, Patch, PatchBuilder, PatchSet, SchemeNote};
 use crate::plan::{CopyMode, Plan};
@@ -41,6 +42,11 @@ pub struct DriverOptions {
     pub max_cells: Option<u64>,
     /// How interval requests from edges, faces and volumes are resolved on one edge.
     pub cascade: RequestCascade,
+    /// Volume copy classes (instancing, default [`InstanceMode::Off`]).
+    pub instances: InstanceMode,
+    /// Relative tolerance of the size-field equality that makes a volume class strong
+    /// (default [`crate::instances::DEFAULT_FIELD_TOL`]).
+    pub instance_field_tol: f64,
 }
 
 impl DriverOptions {
@@ -73,11 +79,29 @@ impl DriverOptions {
         self.copy_tolerance = Some(tol);
         self
     }
+    /// Choose the volume copy mode (default off).
+    pub fn with_instances(mut self, mode: InstanceMode) -> Self {
+        self.instances = mode;
+        self
+    }
+    /// Set the relative size-field tolerance of strong volume classes.
+    pub fn with_instance_field_tol(mut self, tol: f64) -> Self {
+        self.instance_field_tol = tol;
+        self
+    }
 }
 
 impl Default for DriverOptions {
     fn default() -> Self {
-        Self { max_replans: 16, classify_edges: false, copy_tolerance: None, max_cells: None, cascade: RequestCascade::default() }
+        Self {
+            max_replans: 16,
+            classify_edges: false,
+            copy_tolerance: None,
+            max_cells: None,
+            cascade: RequestCascade::default(),
+            instances: InstanceMode::Off,
+            instance_field_tol: crate::instances::DEFAULT_FIELD_TOL,
+        }
     }
 }
 
@@ -180,6 +204,8 @@ pub struct Driver<'r> {
 /// What one job produced.
 enum JobOut {
     Patch(Box<Patch>),
+    /// A volume copy: the children it writes first, the volume patch last.
+    Many(Vec<Patch>),
     Transformed(Vec<Patch>),
 }
 
@@ -281,6 +307,15 @@ impl<'r> Driver<'r> {
                         }
                         ps.insert(main).map_err(|k| SchemeError::InvalidPatch { target: *t, reason: format!("duplicate node {k:?}") })?;
                     }
+                    (Job::Generate(t), JobOut::Many(mut all)) => {
+                        let main = all.pop().ok_or_else(|| SchemeError::Input(format!("{t:?}: a volume copy made no patch")))?;
+                        for c in all {
+                            let target = c.target;
+                            ps.insert(c).map_err(|k| SchemeError::InvalidPatch { target, reason: format!("duplicate node {k:?}") })?;
+                        }
+                        ctx.check_patch(ps, *t, &main)?;
+                        ps.insert(main).map_err(|k| SchemeError::InvalidPatch { target: *t, reason: format!("duplicate node {k:?}") })?;
+                    }
                     (Job::Transform(_), JobOut::Transformed(ps2)) => replaced.extend(ps2),
                     _ => {
                         return Err(SchemeError::Input(format!("{job:?} returned the wrong kind of result")));
@@ -314,7 +349,27 @@ impl<'r> Driver<'r> {
                 let tp = plan.target(t).ok_or_else(|| SchemeError::Input(format!("{t:?} is not in the plan")))?;
                 if let Selection::Copy { .. } = tp.selection {
                     let (class, m) = plan.copy_of(t).ok_or_else(|| SchemeError::Input(format!("{t:?}: copy without a class")))?;
-                    let p = copy::copy_patch(input.topo, ps, class.root, t, &m.from_root, &m.vertex_map, &|e| plan.intervals(e))?;
+                    if let Target::Volume(_) = t {
+                        let claims = |by: Target| -> Vec<Target> {
+                            plan.problem.claims.iter().filter(|c| c.item.by == by).map(|c| c.item.child).collect()
+                        };
+                        let tol = self.options.copy_tolerance.unwrap_or(input.topo.tolerance().linear);
+                        let all = copy::copy_volume_patches(
+                            input.topo,
+                            ps,
+                            class,
+                            m,
+                            &claims(class.root),
+                            &claims(t),
+                            &|e| plan.intervals(e),
+                            tol,
+                        )?;
+                        return Ok(JobOut::Many(all));
+                    }
+                    let keep =
+                        plan.problem.copy_into(t).is_some_and(|r| matches!(r.item.reason, crate::problem::CopyReason::Instance { .. }));
+                    let p =
+                        copy::copy_patch_with(input.topo, ps, class.root, t, &m.from_root, &m.vertex_map, &|e| plan.intervals(e), keep)?;
                     return Ok(JobOut::Patch(Box::new(p)));
                 }
                 let s = self
@@ -609,7 +664,8 @@ impl<'r> Driver<'r> {
     /// Upper-leaning cell count estimate of `plan` for the volumes in `targets`, summed per
     /// volume. The budget refuses on this figure, so it errs high: on the table of
     /// `sm-mesher` `estimate_table` it is at least the cells the mesh has, and at most 2.5 times
-    /// them on structured routes (2.0 on tets) with a uniform size. It has no upper bound when the
+    /// them on the structured in-repo shapes with a uniform size (2.0 on tets); the largest ratio of the
+    /// table is 2.91, the corpus `openmc-pin` on hex at size 0.05. It has no upper bound when the
     /// size field coarsens inward: only the planned boundary spacing is seen.
     ///
     /// - **swept** (the plan gives a face the role [`Role::SweepSource`] for the volume): per
@@ -723,7 +779,7 @@ impl<'r> Driver<'r> {
                 }
                 Err((e, blame)) => match blame {
                     _ if self.is_cancelled() => return Err(SchemeError::Cancelled),
-                    Some((t, s)) if s.as_str() != SchemeName::COPY && !rej.contains(t, &s) => {
+                    Some((t, s)) if (s.as_str() != SchemeName::COPY || matches!(t, Target::Volume(_))) && !rej.contains(t, &s) => {
                         let a = Attempt {
                             target: t,
                             scheme: s,
@@ -749,13 +805,16 @@ impl<'r> Driver<'r> {
                 // The scheme that wrote the member (its claimer), else the one that asked for the copy.
                 let member =
                     plan.copies.iter().flat_map(|c| c.members.iter()).find(|m| m.constraints.last() == Some(constraint)).map(|m| m.target);
+                // A volume copy that fails its closure check is split: reject the copy of that member.
+                let instance = member.filter(|m| matches!(m, Target::Volume(_)));
                 let writer = member.and_then(|m| plan.claimed_by(m));
-                writer.and_then(|w| plan.target(w).map(|tp| (w, tp.scheme.clone()))).or_else(|| {
-                    match plan.problem.record_origin(*constraint) {
+                instance
+                    .map(|m| (m, SchemeName::new(SchemeName::COPY)))
+                    .or_else(|| writer.and_then(|w| plan.target(w).map(|tp| (w, tp.scheme.clone()))))
+                    .or_else(|| match plan.problem.record_origin(*constraint) {
                         Some(crate::problem::Origin::Scheme { scheme, target }) => Some((*target, scheme.clone())),
                         _ => None,
-                    }
-                })
+                    })
             }
             other => other.blame(),
         };

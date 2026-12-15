@@ -39,7 +39,7 @@ public surface (plus `McpVersion`). The `respell` feature adds `sm-lang`.
 | catalog op | catalog `tool_name` (`mesh__run`) | `Request::Apply { op, params: arguments }` |
 | `core.batch` | `core__batch`, schema = `batch_schema` | `Apply { op: "core.batch" }` |
 | catalog query | catalog `tool_name` | `Request::Query { name, input: arguments }` |
-| fixed | `run_script` `session_hash` `session_export` `session_status` `timeline_branch` `timeline_checkout` `timeline_undo` `timeline_redo` `timeline_log` | `ScriptRun`, `Hash`, `Export`, `Status`, `Branch`, `Checkout`, `Undo`, `Redo`, `Log` |
+| fixed | `run_script` `session_hash` `session_export` `session_script` `session_status` `timeline_branch` `timeline_checkout` `timeline_undo` `timeline_redo` `timeline_log` | `ScriptRun`, `Hash`, `Export`, `Script`, `Status`, `Branch`, `Checkout`, `Undo`, `Redo`, `Log` |
 | fixed | `help` | answered locally from the tool list |
 
 Fixed names have no `__`, op/query names always do (registry rule), so they cannot collide; if a

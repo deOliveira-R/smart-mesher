@@ -279,6 +279,12 @@ pub enum CopyReason {
         /// The copied parent constraint.
         parent: ConstraintId,
     },
+    /// A member of a volume class (instancing, `InstanceMode::Detect`): the volume itself, and the
+    /// free faces and edges of its boundary that the class carries with it.
+    Instance {
+        /// The class, numbered in the order of its roots.
+        class: u32,
+    },
 }
 
 /// The mesh of `target` is the image of the mesh of `source` under `transform`, with nodes
@@ -563,6 +569,18 @@ impl MeshingProblem {
         let id = self.next_id();
         self.copies.push(Record { id, origin, item: c });
         id
+    }
+
+    /// The copy table length and the id counter, to undo copy constraints pushed since.
+    pub(crate) fn copies_mark(&self) -> (usize, u32) {
+        (self.copies.len(), self.next)
+    }
+
+    /// Drop the copy constraints pushed since `mark` (only copies may have been pushed).
+    pub(crate) fn rewind_copies(&mut self, mark: (usize, u32)) {
+        self.copies.truncate(mark.0);
+        self.next = mark.1;
+        self.index = Lazy::default();
     }
 
     pub(crate) fn push_constraint(&mut self, origin: Origin, c: MeshConstraint) -> ConstraintId {

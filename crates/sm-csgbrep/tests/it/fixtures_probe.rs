@@ -4,8 +4,9 @@
 //! sphere that touches a cell plane at one point (a sphere of radius 0.4 against the plane
 //! `z = -0.3`, or in a 0.8 high element): the kernel refuses that cut as a tangent contact
 //! (`csg.kernel`). `surfaces` holds an ellipsoid (`csg.unsupported`), `outer_structured` is refused
-//! by the reader. `ref_beavrs_assembly` (460 cm) is checked by the ignored slow test of
-//! `oracle.rs`. Anything else, an untyped kernel error or a panic, fails the test.
+//! by the reader. `ref_beavrs_assembly` (460 cm) is checked by two tests of `oracle.rs`
+//! (`the_full_beavrs_assembly_imports_conformal_with_the_analytic_volumes` and
+//! `the_full_beavrs_assembly_agrees_with_openmc_at_the_600_oracle_points`). Anything else, an untyped kernel error or a panic, fails the test.
 use crate::common;
 use common::*;
 

@@ -13,7 +13,7 @@
 //!   arguments are the op params or query input, passed through unchanged;
 //! - `core__batch`, whose schema is the registry's batch schema;
 //! - fixed tools without `__` in the name (they cannot collide with op tools): `run_script`,
-//!   `session_hash`, `session_export`, `session_status`, `timeline_branch`,
+//!   `session_hash`, `session_export`, `session_script`, `session_status`, `timeline_branch`,
 //!   `timeline_checkout`, `timeline_undo`, `timeline_redo`, `timeline_log` and `help`.
 //!
 //! Results: the endpoint's result is `structuredContent` (a non-object result `v` is wrapped as

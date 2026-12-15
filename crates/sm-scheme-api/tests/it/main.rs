@@ -16,6 +16,7 @@ mod gaps3;
 mod gaps4;
 mod goal;
 mod groups;
+mod instances;
 mod intent_serde;
 mod many_to_one;
 mod pave;

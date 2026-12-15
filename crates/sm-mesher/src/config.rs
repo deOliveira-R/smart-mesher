@@ -43,6 +43,8 @@ pub struct MesherConfig {
     max_cells: u64,
     max_cells_ceiling: u64,
     reuse: Option<Arc<ReuseSlot>>,
+    instances: sm_scheme_api::InstanceMode,
+    instance_field_tol: f64,
     max_refine_points: usize,
     cascade: RequestCascade,
     strategies: StrategyRegistry,
@@ -63,6 +65,8 @@ pub const REUSE_MAX_CELLS: usize = 8_000_000;
 /// it ([`MesherConfig::with_plan_reuse`]). `key` says which state and targets it was made for.
 pub(crate) struct Reusable {
     pub key: sm_op_api::Hash256,
+    /// The key of the `mesh.plan` query this scratch plan answers ([`crate::reuse::plan_key`]).
+    pub plan_key: Option<sm_op_api::Hash256>,
     pub meshed: sm_scheme_api::Meshed<sm_mesh::Mesh>,
     pub alloc: sm_mesh_api::SerialAlloc,
 }
@@ -72,9 +76,17 @@ pub(crate) struct Reusable {
 pub(crate) struct ReuseSlot {
     kept: Mutex<Option<Reusable>>,
     hits: std::sync::atomic::AtomicU64,
+    plan_hits: std::sync::atomic::AtomicU64,
 }
 
 impl ReuseSlot {
+    /// A copy of the kept plan if it was made for the query with `plan_key`; the slot is left as it is.
+    pub(crate) fn peek_plan(&self, plan_key: sm_op_api::Hash256) -> Option<sm_scheme_api::Plan> {
+        let g = self.kept.lock().unwrap_or_else(|p| p.into_inner());
+        let r = g.as_ref().filter(|r| r.plan_key == Some(plan_key))?;
+        self.plan_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Some(r.meshed.plan.clone())
+    }
     pub(crate) fn hit(&self) {
         self.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
@@ -104,6 +116,16 @@ impl MesherConfig {
             max_cells: DEFAULT_MAX_CELLS,
             max_cells_ceiling: DEFAULT_MAX_CELLS_CEILING,
             reuse: std::env::var("SM_MESHER_REUSE").map_or(true, |v| v != "0").then(Arc::default),
+            instances: match std::env::var("SM_MESHER_INSTANCES").as_deref() {
+                Ok("detect") => sm_scheme_api::InstanceMode::Detect,
+                Ok("impose_by_shape") => sm_scheme_api::InstanceMode::ImposeByShape,
+                _ => sm_scheme_api::InstanceMode::Off,
+            },
+            instance_field_tol: std::env::var("SM_MESHER_INSTANCE_FIELD_TOL")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .filter(|t: &f64| t.is_finite() && *t >= 0.0)
+                .unwrap_or(sm_scheme_api::instances::DEFAULT_FIELD_TOL),
             max_refine_points: crate::mesh_ops::MAX_REFINE_POINTS,
             cascade: RequestCascade::Firmness,
             strategies,
@@ -143,10 +165,48 @@ impl MesherConfig {
         self
     }
 
+    /// Volume copy classes ([`sm_scheme_api::InstanceMode`]; default `Off`, or from the environment
+    /// variable `SM_MESHER_INSTANCES` = `detect` for configs built after it is set). With `Detect`
+    /// the planner finds the volumes that are translations of one another with equal plan rows and
+    /// an equal size field, and the driver meshes each class from its root. The mesh a member gets
+    /// equals a fresh generation (tests of `instances.rs`); `ImposeByShape` is deferred and a plan
+    /// with it is a typed error.
+    #[must_use]
+    pub fn with_instances(mut self, mode: sm_scheme_api::InstanceMode) -> Self {
+        self.instances = mode;
+        self
+    }
+
+    /// Relative tolerance of the size-field equality of a strong volume class. Default 0: the sampled
+    /// field values must be bit-equal (a larger tolerance copies members whose fresh mesh is not the
+    /// translated root's on the wedge route, see `sm_scheme_api::instances::DEFAULT_FIELD_TOL`). The
+    /// environment variable `SM_MESHER_INSTANCE_FIELD_TOL` sets it for a measurement.
+    #[must_use]
+    pub fn with_instance_field_tol(mut self, tol: f64) -> Self {
+        self.instance_field_tol = tol;
+        self
+    }
+
+    /// The volume copy mode in force.
+    pub fn instances(&self) -> sm_scheme_api::InstanceMode {
+        self.instances
+    }
+
+    /// The size-field tolerance of strong volume classes.
+    pub fn instance_field_tol(&self) -> f64 {
+        self.instance_field_tol
+    }
+
     /// How many `mesh.run`s took a scratch mesh from `mesh.auto` instead of planning and meshing
     /// again (counted over every clone of this config; 0 when reuse is off).
     pub fn plan_reuse_hits(&self) -> u64 {
         self.reuse.as_ref().map_or(0, |r| r.hits.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// How many `mesh.plan` queries were answered from the plan `mesh.auto` kept instead of planning
+    /// again (counted over every clone of this config; 0 when reuse is off).
+    pub fn plan_query_hits(&self) -> u64 {
+        self.reuse.as_ref().map_or(0, |r| r.plan_hits.load(std::sync::atomic::Ordering::Relaxed))
     }
 
     pub(crate) fn reuse_slot(&self) -> Option<&Arc<ReuseSlot>> {

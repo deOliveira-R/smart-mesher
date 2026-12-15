@@ -22,20 +22,20 @@
 # meaningful only in the default-threads pass 1; here the default pool is 1 and they pass
 # trivially. Their pins (local_bytes, op_level pin decks) stay in this list.
 #
-# Totals (onethread.sh --check): 51 packages, 225 filters, 788 of 4857 runnable tests.
+# Totals (onethread.sh --check): 51 packages, 234 filters, 813 of 4910 runnable tests.
 #
 # Adding a crate or a test with a pinned value: add its line or filter, then run
 #   tools/ci/onethread.sh --check
 
 sm-boolean determinism:: arrange_slab::the_slab_imprint_is_deterministic candidates::counters_and_pairs heal::heal_is_bit_identical heal_check::the_report_is_sorted subdivide::deterministic slab_pins::the_slab_imprints_are_deterministic defeature:: webcut_tools::native_tools_are_deterministic webcut_tools::deterministic cyl_patch::deterministic bvh::tests::build_is_deterministic regularize_op::regularize_is_a_no_op_on_a_regular_body_and_deterministic
 sm-cadio determinism:: attributes::attributes_are_deterministic export::output_is_byte_identical sew::sewing_is_deterministic roundtrip::output_is_reproducible
-sm-cli binary::output_is_identical milestone_w3a:: milestone_w3b:: milestone_w3c_pin:: milestone_w4_pin:: milestone_w4_poly:: milestone_w4_regions:: milestone_w5_transport:: milestone_w6_exit:: platform_pins:: cli_full::fixed_time_and_author table_is_deterministic milestone::milestone
+sm-cli binary::output_is_identical milestone_w3a:: milestone_w3b:: milestone_w3c_pin:: milestone_w4_pin:: milestone_w4_poly:: milestone_w4_regions:: milestone_w5_transport:: milestone_w6_exit:: platform_pins:: cli_full::fixed_time_and_author table_is_deterministic milestone::milestone script_export:: warm::mcp_and_warm_calls_act_on_one_live_session
 sm-core determinism:: geom::tests::rotation_in_range_bits_unchanged
 sm-csgbrep determinism:: hex::hex_imports_are_bit_identical oracle_mesh::the_exports_are_the_same_with_one_thread tools_wire::the_import_is_deterministic quadric::tests::deterministic align_seams::aligned_pin_is_deterministic pin::
 sm-csgio determinism:: content_hash_golden:: cli:: openmc_cross::fixture_imports_are_identical openmc_hex::import_is_deterministic openmc_reader::overlap_is_rejected_with_the_deck_cells_for_one_and_many_threads
 sm-decomp model::plans_are_bit_identical
 sm-diag determinism:: golden:: volume:: scheme_notes::findings_are_deterministic
-sm-engine determinism:: timeline::checkout_and_fork_replay_bit_identical_states timeline::cold_derived_cache_reproduces_hashes
+sm-engine determinism:: timeline::checkout_and_fork_replay_bit_identical_states timeline::cold_derived_cache_reproduces_hashes history::journal_is_bit_identical_across_thread_counts history::a_project_from_before_the_setting_opens_unchanged history::process_projects_write_one_small_file_per_step_and_it_is_deterministic
 sm-exodus exodus_write::
 sm-fem determinism:: acceptance::export_is_byte_identical acceptance::element_check_reports_the_same_first_cell formats::bundle_and_exodus_bytes_are_identical formats::split_warped_faces_output_is_deterministic levelmap_smsh::export_is_deterministic select_export::openfoam_refuses_select_and_the_selection_is_deterministic
 sm-fmath fmath::
@@ -47,7 +47,7 @@ sm-math determinism:: sum::parallel_sum_is_bit_identical deterministic_across_th
 sm-mcp mcp::determinism_same_bytes mcp::golden_session_transcript standard::
 sm-mesh determinism:: contract_determinism:: contract_freeze:: contract_w0f:: contract_validate_hash:: contract_surface::surface_meshes_are_deterministic
 sm-mesh-api determinism:: freeze:: w0f:: validate_hash:: surface::surface_meshes_are_deterministic
-sm-mesher auto::a9_mesh_auto_is_deterministic composite_e2e::composite_top_meshes_like_plain_brick_and_is_thread_independent ops::state_and_mesh_are_bit_identical_across_threads prism:: polyhedron::one_step_is_deterministic seam_volfit::same_input_same_state_hash strategies::volume_by_owner_is_bit_identical surface::surface_runs_and_reports_are_bit_identical conform::protection_is_deterministic volfit::same_input_same_state_hash_and_node_bits voltet::same_input_same_state_hash_and_node_bits
+sm-mesher auto::a9_mesh_auto_is_deterministic composite_e2e::composite_top_meshes_like_plain_brick_and_is_thread_independent ops::state_and_mesh_are_bit_identical_across_threads prism:: polyhedron::one_step_is_deterministic seam_volfit::same_input_same_state_hash strategies::volume_by_owner_is_bit_identical surface::surface_runs_and_reports_are_bit_identical conform::protection_is_deterministic volfit::same_input_same_state_hash_and_node_bits voltet::same_input_same_state_hash_and_node_bits instances::the_copy_is_deterministic instances_deck:: plan_p1_deck::
 sm-meshio determinism:: abaqus::bytes_are_identical cgns:: dagmc::bytes_are_identical fluent:: gmsh::bytes_are_identical smsh:: smsh11:: vtu::vtu_is_deterministic foam:: foam_2d::the_2d_export_is_deterministic foam_warp::split_output_is_bit_identical select::selection_is_deterministic h5::tests::round_trip_and_determinism foam_split::tet_blocks_leave_no_small_determinant_and_export_deterministically
 sm-model replay:: w3b_replay:: vtopo::virtual_ops_are_deterministic vtopo::an_overlay_state_hash_is_pinned region::tagging_is_deterministic
 sm-model-api determinism:: freeze::
@@ -60,7 +60,7 @@ sm-rt flat_golden:: keys:: hex_graze_mesh:: delta::acc10_determinism delta_world
 sm-rt-api determinism:: freeze:: segments::flights_are_deterministic stub::tests::bundle_hash_is_equal cache::tests world::tests::hex_y_rows
 sm-rt-bench cases:: bench::stub_outputs_are_deterministic smrt::smrt_track_and_flight_hashes
 sm-rt-capi determinism:: bundle::bundle_bytes_equal bundle::bundle_passes handover::determinism
-sm-scheme-api determinism:: freeze:: split_piece:: goal::goals_are_bit_identical_across_runs_and_threads estimate::concurrent_goals_give_the_serial_plan
+sm-scheme-api determinism:: freeze:: split_piece:: goal::goals_are_bit_identical_across_runs_and_threads estimate::concurrent_goals_give_the_serial_plan instances::
 sm-scheme-curve driver::driver_output_is_bit_identical engine::node_params_are_bit_identical
 sm-scheme-map map::output_is_bit_identical
 sm-scheme-mapvol volmap::determinism_over_threads volmap::sequential_and_scoped volmap::big_block

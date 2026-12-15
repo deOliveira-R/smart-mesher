@@ -32,6 +32,7 @@ pub mod error;
 pub mod exec;
 pub mod firm;
 pub mod geom;
+pub mod instances;
 pub mod intent;
 pub mod patch;
 pub mod plan;
@@ -53,6 +54,7 @@ pub use driver::{Driver, DriverOptions, Meshed, Rejections};
 pub use error::{Attempt, FailureKind, GenerateFailure, Infeasible, Phase, Result, SchemeError};
 pub use exec::{Executor, ScopedThreads, Sequential};
 pub use firm::{Firm, Firmness};
+pub use instances::{InstanceMode, InstanceStats};
 pub use intent::{
     AutoPolicy, BoundaryLayerIntent, CommandSeq, CornerIntent, Defaults, EntityIntent, IntervalRequest, MeshGroup, MeshIntent, Params,
     RequestCascade, SchemeChoice, SchemeName, SizingSpec, TransformIntent,

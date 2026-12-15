@@ -21,6 +21,12 @@ pub enum Warm {
     Attach,
     /// Use a live server, or start one (`--warm`, `SMESH_WARM=1`).
     Start,
+    /// `smesh mcp` on a project: every tool call is one atomic connection to the project's warm
+    /// server (started on demand), so the MCP client shares one live state with every other
+    /// client, and every reply carries a `session` stamp that tells a client the state moved.
+    Mcp,
+    /// `smesh serve` (stdio, WebSocket and the viewer) on a project: the same, without stamps.
+    Serve,
 }
 
 /// Seconds without a connection after which a server exits (`SMESH_WARM_IDLE_SECS` overrides).
@@ -75,6 +81,7 @@ mod imp {
 
 #[cfg(unix)]
 mod imp {
+    use std::collections::BTreeMap;
     use std::fs::{self, OpenOptions};
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
@@ -82,6 +89,8 @@ mod imp {
     use std::os::unix::process::CommandExt;
     use std::path::PathBuf;
     use std::process::Stdio;
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
     use std::time::{Duration, Instant, UNIX_EPOCH};
 
     use serde_json::{Value, json};
@@ -109,6 +118,10 @@ mod imp {
         env_secs("SMESH_WARM_WAIT_SECS", DEFAULT_WAIT_SECS)
     }
     const POLL: Duration = Duration::from_millis(20);
+    /// How often a server tells a client that waits for it that it is alive and what it does.
+    const BEAT: Duration = Duration::from_millis(250);
+    /// How often a waiting client tells its user (stderr) what the server is doing.
+    const NOTE_EVERY: Duration = Duration::from_secs(10);
     /// Longest path `sun_path` can hold on the platforms we know (macOS 104, Linux 108).
     const MAX_SOCK_PATH: usize = 100;
 
@@ -226,6 +239,15 @@ mod imp {
         root: String,
     }
 
+    impl Remote {
+        /// The server's revision counter and pid (control line `stamp`), taken on this connection.
+        fn stamp(&mut self) -> Option<(u64, u64)> {
+            send_line(&mut self.w, &control("stamp")).ok()?;
+            let v = read_value(&mut self.r)?;
+            Some((v["pid"].as_u64()?, v["rev"].as_u64()?))
+        }
+    }
+
     impl Endpoint for Remote {
         fn call(&mut self, mut req: Request) -> Result<Value, RpcError> {
             if let Request::Open { path, .. } = &mut req {
@@ -257,18 +279,60 @@ mod imp {
         Failed,
     }
 
-    fn hello(stream: UnixStream, ident: &str, root: String, lock: &Path, wait: Duration) -> Hello {
+    /// Tells the waiting user, on stderr, what the server is busy with: at the first beat and then
+    /// every [`NOTE_EVERY`].
+    #[derive(Default)]
+    struct Noter {
+        last: Option<Instant>,
+    }
+
+    impl Noter {
+        fn beat(&mut self, b: &Value) {
+            if self.last.is_some_and(|t| t.elapsed() < NOTE_EVERY) {
+                return;
+            }
+            self.last = Some(Instant::now());
+            let secs = b["elapsed_ms"].as_u64().unwrap_or(0) / 1000;
+            let who = b["client"].as_str().unwrap_or("another client");
+            let pid = b["pid"].as_u64().map_or_else(String::new, |p| format!(" pid {p}"));
+            let what = match b["state"].as_str() {
+                Some("running") => format!("running {} for {secs} s", b["op"].as_str().unwrap_or("a command")),
+                _ => "waiting for another client".to_owned(),
+            };
+            eprintln!("smesh: the warm server{pid} is busy ({who}: {what}); waiting for it");
+        }
+    }
+
+    /// The next reply line, skipping the server's beats (`{"wait": ..}`). A server that reports it
+    /// is `running` a command is waited for without bound, as long as its beats keep coming (each
+    /// must arrive within `wait`); anything else (silence, or a server held by a client that does
+    /// not talk) is given `wait` in all. `None`: hang-up, garbage or the bound.
+    fn read_reply(r: &mut BufReader<UnixStream>, wait: Duration) -> Option<Value> {
+        let mut deadline: Option<Instant> = Some(Instant::now() + wait);
+        let mut noter = Noter::default();
+        loop {
+            let t = deadline.map_or(wait, |d| d.saturating_duration_since(Instant::now()).max(Duration::from_millis(1)));
+            let _ = r.get_ref().set_read_timeout(Some(t));
+            let v = read_value(r)?;
+            let Some(b) = v.get("wait") else {
+                return Some(v);
+            };
+            deadline = if b["state"] == "running" { None } else { deadline.or(Some(Instant::now() + wait)) };
+            noter.beat(b);
+        }
+    }
+
+    fn hello(stream: UnixStream, ident: &str, root: String, lock: &Path, wait: Duration, client: &str) -> Hello {
         let Ok(mut w) = stream.try_clone() else {
             return Hello::Failed;
         };
-        let _ = stream.set_read_timeout(Some(wait));
         let _ = stream.set_write_timeout(Some(wait));
         let mut r = BufReader::new(stream);
-        let line = json!({ "smesh-warm": 1, "op": "hello", "identity": ident }).to_string();
+        let line = json!({ "smesh-warm": 1, "op": "hello", "identity": ident, "client": client, "pid": std::process::id() }).to_string();
         if send_line(&mut w, &line).is_err() {
             return Hello::Failed;
         }
-        match read_value(&mut r).and_then(|v| v["ok"].as_bool()) {
+        match read_reply(&mut r, wait).and_then(|v| v["ok"].as_bool()) {
             Some(true) => {
                 // Requests may take long; only a dead server matters now, and it closes the socket.
                 let _ = r.get_ref().set_read_timeout(None);
@@ -276,10 +340,10 @@ mod imp {
             }
             Some(false) => {
                 let _ = send_line(&mut w, &control("retire"));
-                let _ = read_value(&mut r);
+                let _ = read_reply(&mut r, wait);
                 if wait_lock_free(lock) { Hello::Retired } else { Hello::Busy }
             }
-            // No reply in time while the lock is held: the server is busy with someone else.
+            // No beat or reply in time while the lock is held: the server does not answer.
             None if !lock_free(lock) => Hello::Busy,
             None => Hello::Failed,
         }
@@ -302,6 +366,15 @@ mod imp {
     }
 
     pub(super) fn attach(settings: &Settings) -> Result<Option<Box<dyn Endpoint>>, String> {
+        if matches!(settings.warm, Warm::Mcp | Warm::Serve) {
+            return Ok(Session::open(settings)?.map(|s| Box::new(s) as Box<dyn Endpoint>));
+        }
+        Ok(attach_remote(settings, "cli")?.map(|r| Box::new(r) as Box<dyn Endpoint>))
+    }
+
+    /// One hello-ed connection to the live server of the project (started on demand for `Start`
+    /// and `Session`). `client` names the caller in the server's status.
+    fn attach_remote(settings: &Settings, client: &str) -> Result<Option<Remote>, String> {
         let none = Ok(None);
         if settings.warm == Warm::Never {
             return none;
@@ -309,7 +382,7 @@ mod imp {
         let Some(root) = canonical_project(settings) else {
             return none;
         };
-        let start = settings.warm == Warm::Start;
+        let start = matches!(settings.warm, Warm::Start | Warm::Mcp | Warm::Serve);
         let Some(p) = paths(&root, start) else {
             return none;
         };
@@ -329,8 +402,8 @@ mod imp {
         let mut spawned = 0;
         loop {
             match UnixStream::connect(&p.sock) {
-                Ok(s) => match hello(s, &ident, open_path.clone(), &p.lock, client_wait()) {
-                    Hello::Ok(r) => return Ok(Some(Box::new(r))),
+                Ok(s) => match hello(s, &ident, open_path.clone(), &p.lock, client_wait(), client) {
+                    Hello::Ok(r) => return Ok(Some(r)),
                     Hello::Retired => {
                         if !start {
                             return none;
@@ -374,11 +447,10 @@ mod imp {
             && let Ok(mut w) = s.try_clone()
         {
             let wait = client_wait();
-            let _ = s.set_read_timeout(Some(wait));
             let _ = s.set_write_timeout(Some(wait));
             let mut r = BufReader::new(s);
             if send_line(&mut w, &control("retire")).is_ok() {
-                let _ = read_value(&mut r);
+                let _ = read_reply(&mut r, wait);
             }
             if !wait_lock_free(&p.lock) {
                 return Err(busy(&p.lock));
@@ -403,17 +475,161 @@ mod imp {
                     return "warm server not answering".to_owned();
                 };
                 let wait = client_wait();
-                let _ = s.set_read_timeout(Some(wait));
                 let _ = s.set_write_timeout(Some(wait));
                 let mut r = BufReader::new(s);
-                match send_line(&mut w, &control("ping")).ok().and_then(|()| read_value(&mut r)) {
-                    Some(v) => format!("warm server running, pid {}", v["pid"]),
+                match send_line(&mut w, &control("ping")).ok().and_then(|()| read_reply(&mut r, wait)) {
+                    Some(v) => {
+                        let mut out = format!("warm server running, pid {}", v["pid"]);
+                        let a = &v["activity"];
+                        let secs = a["elapsed_ms"].as_u64().unwrap_or(0) as f64 / 1000.0;
+                        let who = a["client"].as_str().unwrap_or("?");
+                        match a["state"].as_str() {
+                            Some("running") => out.push_str(&format!(
+                                "\n  busy: {} for {secs:.1} s ({who}), {} waiting",
+                                a["op"].as_str().unwrap_or("?"),
+                                a["queued"].as_u64().unwrap_or(0)
+                            )),
+                            Some("held") => out.push_str(&format!("\n  held by {who} between requests for {secs:.1} s")),
+                            _ => out.push_str("\n  idle"),
+                        }
+                        match v["attached"].as_array() {
+                            Some(list) if !list.is_empty() => {
+                                out.push_str("\n  attached:");
+                                for c in list {
+                                    let secs = c["since_ms"].as_u64().unwrap_or(0) / 1000;
+                                    out.push_str(&format!("\n    {} (pid {}, {secs} s)", c["client"].as_str().unwrap_or("?"), c["pid"]));
+                                }
+                            }
+                            _ => out.push_str("\n  attached: none"),
+                        }
+                        out
+                    }
                     None if !lock_free(&p.lock) => format!("warm server not answering ({})", busy(&p.lock)),
                     None => "warm server not answering".to_owned(),
                 }
             }
             Err(_) if lock_free(&p.lock) => "no warm server (stale socket)".to_owned(),
             Err(_) => "warm server starting".to_owned(),
+        }
+    }
+
+    // ------------------------------------------------------------------ session client
+
+    /// An interactive client (`mcp`, `serve`): holds no connection between calls (the server serves
+    /// one connection at a time), only a presence line that `smesh warm status` lists. Every call
+    /// is one connection: `session.open`, the request, `session.save` when the request can change
+    /// the project, and a stamp. Each call is therefore atomic against every other client, and a
+    /// state changed by another client is seen at the next call.
+    struct Session {
+        settings: Settings,
+        label: &'static str,
+        sock: PathBuf,
+        /// Stamp every reply (`mcp`).
+        annotate: bool,
+        /// The presence connection and the pid of the server it is with.
+        presence: Option<(UnixStream, u64)>,
+    }
+
+    impl Session {
+        fn open(settings: &Settings) -> Result<Option<Session>, String> {
+            let label = if settings.warm == Warm::Mcp { "mcp" } else { "serve" };
+            // Start the server now (or find it), then let go: it serves one connection at a time.
+            let Some(first) = attach_remote(settings, label)? else {
+                return Ok(None);
+            };
+            drop(first);
+            let Some(root) = canonical_project(settings) else {
+                return Ok(None);
+            };
+            let Some(p) = paths(&root, false) else {
+                return Ok(None);
+            };
+            Ok(Some(Session { settings: settings.clone(), label, sock: p.sock, annotate: settings.warm == Warm::Mcp, presence: None }))
+        }
+
+        /// Make sure the server of `pid` lists this session as attached.
+        fn attach_presence(&mut self, pid: u64) {
+            if self.presence.as_ref().is_some_and(|(_, sp)| *sp == pid) {
+                return;
+            }
+            self.presence = None;
+            let Ok(s) = UnixStream::connect(&self.sock) else {
+                return;
+            };
+            let Ok(mut w) = s.try_clone() else {
+                return;
+            };
+            let line = json!({ "smesh-warm": 1, "op": "attach", "client": self.label, "pid": std::process::id() }).to_string();
+            let _ = s.set_read_timeout(Some(client_wait()));
+            let mut r = BufReader::new(s);
+            if send_line(&mut w, &line).is_ok()
+                && let Some(v) = read_value(&mut r)
+                && v["ok"] == true
+            {
+                let _ = r.get_ref().set_read_timeout(None);
+                self.presence = Some((w, v["pid"].as_u64().unwrap_or(pid)));
+            }
+        }
+    }
+
+    impl Endpoint for Session {
+        fn call(&mut self, req: Request) -> Result<Value, RpcError> {
+            let unavailable = |m: String| RpcError::internal(m);
+            let mut rem = attach_remote(&self.settings, self.label)
+                .map_err(unavailable)?
+                .ok_or_else(|| RpcError::internal("the warm server of the project is gone and could not be restarted"))?;
+            match req {
+                // The tool list does not depend on the state.
+                Request::Catalog => return rem.call(req),
+                Request::Open { .. } => {
+                    let r = rem.call(req)?;
+                    if r.get("dirty").and_then(Value::as_bool) == Some(true) {
+                        rem.call(Request::Save)?;
+                    }
+                    return Ok(r);
+                }
+                _ => {}
+            }
+            let changes = matches!(effect_of(&req), Effect::Changes);
+            let open = Request::Open { path: String::new(), create: false };
+            let mut res = match rem.call(open) {
+                Ok(_) => rem.call(req),
+                Err(e) => Err(e),
+            };
+            if changes && let Err(e) = rem.call(Request::Save) {
+                // The op is in memory but not on disk: report it unless the op itself failed.
+                if res.is_ok() {
+                    res = Err(e);
+                }
+            }
+            if let Some((pid, rev)) = rem.stamp() {
+                if self.annotate {
+                    let st = rem.call(Request::Status).unwrap_or(Value::Null);
+                    let stamp = json!({
+                        "server": pid, "rev": rev, "state": st["state"], "position": st["position"], "nodes": st["nodes"],
+                    });
+                    res = match res {
+                        Ok(Value::Object(mut m)) => {
+                            m.insert("session".into(), stamp);
+                            Ok(Value::Object(m))
+                        }
+                        Ok(v) => Ok(json!({ "result": v, "session": stamp })),
+                        Err(mut e) => {
+                            match &mut e.data {
+                                Value::Null => e.data = json!({ "session": stamp }),
+                                Value::Object(m) => {
+                                    m.insert("session".into(), stamp);
+                                }
+                                _ => {}
+                            }
+                            Err(e)
+                        }
+                    };
+                }
+                drop(rem);
+                self.attach_presence(pid);
+            }
+            res
         }
     }
 
@@ -464,25 +680,206 @@ mod imp {
         Changes,
     }
 
-    fn effect(line: &str) -> Effect {
-        match Envelope::parse(line).map(|e| e.request) {
-            Ok(Request::Save) => Effect::Saves,
-            Ok(Request::Open { .. }) => Effect::Opens,
-            Ok(
-                Request::Catalog
-                | Request::Query { .. }
-                | Request::Log { .. }
-                | Request::Status
-                | Request::Hash { .. }
-                | Request::Export { .. }
-                | Request::ScriptRecord { .. },
-            ) => Effect::Reads,
-            // Anything that can record a node or move HEAD, and anything unparsable.
+    fn effect_of(req: &Request) -> Effect {
+        match req {
+            Request::Save => Effect::Saves,
+            Request::Open { .. } => Effect::Opens,
+            Request::Catalog
+            | Request::Query { .. }
+            | Request::Log { .. }
+            | Request::Status
+            | Request::Hash { .. }
+            | Request::Export { .. }
+            | Request::ScriptRecord { .. }
+            | Request::Script { .. } => Effect::Reads,
+            // Anything that can record a node or move HEAD.
             _ => Effect::Changes,
         }
     }
 
+    /// The effect and the wire method of a request line; anything unparsable counts as a change.
+    fn classify(line: &str) -> (Effect, &'static str) {
+        match Envelope::parse(line).map(|e| e.request) {
+            Ok(r) => (effect_of(&r), r.method()),
+            Err(_) => (Effect::Changes, "?"),
+        }
+    }
+
     type Make = Box<dyn FnMut(&Settings) -> Result<Box<dyn Endpoint>, String>>;
+
+    fn lk<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+        m.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum State {
+        /// No connection is being served.
+        Free,
+        /// A client holds the server between two of its requests.
+        Held,
+        /// A request (or the replay of the project) is running.
+        Running,
+    }
+
+    /// What the server is doing, for beats, `ping` and `smesh warm status`.
+    struct Activity {
+        state: State,
+        op: &'static str,
+        client: String,
+        since: Instant,
+    }
+
+    struct Attached {
+        client: String,
+        pid: u64,
+        since: Instant,
+    }
+
+    /// State shared between the serving thread and the threads that answer for it.
+    struct Shared {
+        act: Mutex<Activity>,
+        attached: Mutex<BTreeMap<u64, Attached>>,
+        next: AtomicU64,
+        stop: AtomicBool,
+        /// Clients that wait in the queue (until the server answers them, or they hang up).
+        queued: AtomicUsize,
+    }
+
+    impl Shared {
+        fn new() -> Arc<Shared> {
+            Arc::new(Shared {
+                act: Mutex::new(Activity { state: State::Free, op: "", client: String::new(), since: Instant::now() }),
+                attached: Mutex::new(BTreeMap::new()),
+                next: AtomicU64::new(0),
+                stop: AtomicBool::new(false),
+                queued: AtomicUsize::new(0),
+            })
+        }
+
+        fn set(&self, state: State, op: &'static str, client: Option<&str>) {
+            let mut a = lk(&self.act);
+            a.state = state;
+            a.op = op;
+            a.since = Instant::now();
+            if let Some(c) = client {
+                c.clone_into(&mut a.client);
+            }
+        }
+
+        fn activity(&self) -> Value {
+            let a = lk(&self.act);
+            let state = match a.state {
+                State::Free => "free",
+                State::Held => "held",
+                State::Running => "running",
+            };
+            json!({ "state": state, "op": a.op, "client": a.client, "elapsed_ms": a.since.elapsed().as_millis() as u64, "pid": std::process::id(), "queued": self.queued.load(Ordering::Relaxed) })
+        }
+
+        fn attached(&self) -> Value {
+            Value::Array(
+                lk(&self.attached)
+                    .values()
+                    .map(|c| json!({ "client": c.client, "pid": c.pid, "since_ms": c.since.elapsed().as_millis() as u64 }))
+                    .collect(),
+            )
+        }
+    }
+
+    /// The write side of a connection that waits in the queue: the thread that holds it sends
+    /// beats until the serving thread answers (`finish`), which closes the gate.
+    struct Gate(Mutex<Option<UnixStream>>);
+
+    impl Gate {
+        fn new(w: UnixStream) -> Arc<Gate> {
+            Arc::new(Gate(Mutex::new(Some(w))))
+        }
+
+        fn is_open(&self) -> bool {
+            lk(&self.0).is_some()
+        }
+
+        /// Send `v` as the first answer and close the gate; false when the client is gone.
+        fn finish(&self, v: &Value) -> bool {
+            match lk(&self.0).take() {
+                Some(mut w) => send_line(&mut w, &v.to_string()).is_ok(),
+                None => false,
+            }
+        }
+
+        fn beat(&self, v: &Value) {
+            let mut g = lk(&self.0);
+            if let Some(w) = g.as_mut()
+                && send_line(w, &json!({ "wait": v }).to_string()).is_err()
+            {
+                *g = None;
+            }
+        }
+    }
+
+    /// A client that has said hello (or retire) and waits for its turn.
+    struct Job {
+        r: BufReader<UnixStream>,
+        w: UnixStream,
+        gate: Arc<Gate>,
+        first: Value,
+    }
+
+    /// Answers a new connection on its own thread: `ping` and `attach` at once, `hello` and
+    /// `retire` by queueing them for the serving thread and beating until it takes them up.
+    fn front(s: UnixStream, shared: &Arc<Shared>, tx: &mpsc::Sender<Job>) {
+        let _ = s.set_nonblocking(false);
+        let Ok(mut w) = s.try_clone() else {
+            return;
+        };
+        let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
+        let mut r = BufReader::new(s);
+        let Some(first) = read_value(&mut r) else {
+            return;
+        };
+        match first["op"].as_str() {
+            Some("ping") => {
+                let v = json!({ "ok": true, "pid": std::process::id(), "activity": shared.activity(), "attached": shared.attached() });
+                let _ = send_line(&mut w, &v.to_string());
+            }
+            Some("attach") => {
+                let id = shared.next.fetch_add(1, Ordering::Relaxed);
+                let client = first["client"].as_str().unwrap_or("?").to_owned();
+                lk(&shared.attached).insert(id, Attached { client, pid: first["pid"].as_u64().unwrap_or(0), since: Instant::now() });
+                if send_line(&mut w, &json!({ "ok": true, "pid": std::process::id() }).to_string()).is_ok() {
+                    // Attached until the client hangs up.
+                    let _ = r.get_ref().set_read_timeout(None);
+                    let mut sink = String::new();
+                    while r.read_line(&mut sink).is_ok_and(|n| n > 0) {
+                        sink.clear();
+                    }
+                }
+                lk(&shared.attached).remove(&id);
+            }
+            Some("hello" | "retire") => {
+                let Ok(wm) = w.try_clone() else {
+                    return;
+                };
+                let gate = Gate::new(w);
+                shared.queued.fetch_add(1, Ordering::Relaxed);
+                if tx.send(Job { r, w: wm, gate: gate.clone(), first }).is_err() {
+                    shared.queued.fetch_sub(1, Ordering::Relaxed);
+                    return;
+                }
+                let mut waited = Duration::ZERO;
+                while gate.is_open() && !shared.stop.load(Ordering::Relaxed) {
+                    std::thread::sleep(POLL);
+                    waited += POLL;
+                    if waited >= BEAT {
+                        waited = Duration::ZERO;
+                        gate.beat(&shared.activity());
+                    }
+                }
+                shared.queued.fetch_sub(1, Ordering::Relaxed);
+            }
+            _ => {}
+        }
+    }
 
     struct Server {
         make: Make,
@@ -493,6 +890,9 @@ mod imp {
         fingerprint: Option<Hash256>,
         /// Longest silence (or unread output) of a client before its connection is dropped.
         read_wait: Duration,
+        shared: Arc<Shared>,
+        /// Counts the changes of the state this server has seen (a stamp for MCP clients).
+        rev: u64,
     }
 
     enum After {
@@ -503,43 +903,54 @@ mod imp {
     impl Server {
         fn open_endpoint(&mut self) -> Result<(), String> {
             if self.ep.is_none() {
+                self.shared.set(State::Running, "replay of the project", None);
+                self.rev += 1;
                 self.ep = Some((self.make)(&self.settings)?);
             }
             Ok(())
         }
 
+        /// Serve one connection read from `stream` (the first line is read here).
+        #[cfg(test)]
         fn connection(&mut self, stream: UnixStream) -> After {
-            let Ok(mut w) = stream.try_clone() else {
+            let Ok(w) = stream.try_clone() else {
                 return After::Continue;
             };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
             let mut r = BufReader::new(stream);
-            let _ = r.get_ref().set_read_timeout(Some(Duration::from_secs(10)));
-            let _ = r.get_ref().set_write_timeout(Some(self.read_wait));
             let Some(first) = read_value(&mut r) else {
                 return After::Continue;
             };
-            let reply = |w: &mut UnixStream, v: Value| {
-                let _ = send_line(w, &v.to_string());
+            let Ok(gw) = w.try_clone() else {
+                return After::Continue;
             };
-            match first["op"].as_str() {
-                Some("ping") => {
-                    reply(&mut w, json!({ "ok": true, "pid": std::process::id() }));
-                    return After::Continue;
-                }
-                Some("retire") => {
-                    reply(&mut w, json!({ "ok": true }));
-                    return After::Retire;
-                }
-                Some("hello") => {}
-                _ => return After::Continue,
+            self.job(Job { r, w, gate: Gate::new(gw), first })
+        }
+
+        /// Serve one queued client: its whole connection.
+        fn job(&mut self, job: Job) -> After {
+            let Job { mut r, mut w, gate, first } = job;
+            if !gate.is_open() {
+                return After::Continue; // the client gave up while it waited
+            }
+            self.shared.set(State::Held, "", Some(first["client"].as_str().unwrap_or("cli")));
+            let after = self.serve_first(&mut r, &mut w, &gate, &first);
+            self.shared.set(State::Free, "", Some(""));
+            after
+        }
+
+        fn serve_first(&mut self, r: &mut BufReader<UnixStream>, w: &mut UnixStream, gate: &Gate, first: &Value) -> After {
+            if first["op"] == "retire" {
+                // A requester that has gone (its call timed out, or was cancelled) is not obeyed.
+                return if gate.finish(&json!({ "ok": true })) { After::Retire } else { After::Continue };
             }
             if first["identity"].as_str() != Some(self.ident.as_str()) {
-                reply(&mut w, json!({ "ok": false }));
+                gate.finish(&json!({ "ok": false }));
                 // The client may now ask us to retire.
-                if let Some(v) = read_value(&mut r)
+                if let Some(v) = read_value(r)
                     && v["op"] == "retire"
                 {
-                    reply(&mut w, json!({ "ok": true }));
+                    let _ = send_line(w, &json!({ "ok": true }).to_string());
                     return After::Retire;
                 }
                 return After::Continue;
@@ -550,14 +961,18 @@ mod imp {
                 self.fingerprint = None;
             }
             if let Err(e) = self.open_endpoint() {
-                reply(&mut w, json!({ "ok": false, "error": e }));
+                gate.finish(&json!({ "ok": false, "error": e }));
                 return After::Continue;
             }
-            reply(&mut w, json!({ "ok": true }));
+            self.shared.set(State::Held, "", None);
+            if !gate.finish(&json!({ "ok": true })) {
+                return After::Continue;
+            }
             // A client that stalls (suspended, or blocked on its own full stdout) must not hold the
             // project for ever: a timeout ends the connection like a hang-up, and the unsaved rule
             // below keeps disk and memory consistent.
             let _ = r.get_ref().set_read_timeout(Some(self.read_wait));
+            let _ = w.set_write_timeout(Some(self.read_wait));
             let mut unsaved = false;
             let mut line = String::new();
             loop {
@@ -570,7 +985,21 @@ mod imp {
                 if text.is_empty() {
                     continue;
                 }
-                let eff = effect(text);
+                if text.contains("\"smesh-warm\"")
+                    && let Ok(v) = serde_json::from_str::<Value>(text)
+                    && v["smesh-warm"] == 1
+                {
+                    let out = if v["op"] == "stamp" {
+                        json!({ "ok": true, "pid": std::process::id(), "rev": self.rev })
+                    } else {
+                        json!({ "ok": false })
+                    };
+                    if send_line(w, &out.to_string()).is_err() {
+                        break;
+                    }
+                    continue;
+                }
+                let (eff, method) = classify(text);
                 if matches!(eff, Effect::Changes) {
                     unsaved = true;
                 }
@@ -582,7 +1011,11 @@ mod imp {
                 let Some(ep) = self.ep.as_mut() else {
                     break;
                 };
+                self.shared.set(State::Running, method, None);
                 let resp = ep.handle_text(text);
+                if matches!(eff, Effect::Changes) {
+                    self.rev += 1;
+                }
                 if resp.error.is_none() {
                     match eff {
                         Effect::Saves => {
@@ -596,7 +1029,10 @@ mod imp {
                 let out = serde_json::to_string(&resp).unwrap_or_else(|e| {
                     format!("{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":-32603,\"kind\":\"internal\",\"message\":\"{e}\"}}}}")
                 });
-                if send_line(&mut w, &out).is_err() {
+                // Still `running`: encoding and sending a big reply is part of the request.
+                let sent = send_line(w, &out).is_ok();
+                self.shared.set(State::Held, "", None);
+                if !sent {
                     break;
                 }
             }
@@ -605,6 +1041,7 @@ mod imp {
                 // cold command would have left is what is on disk, so start from that.
                 self.ep = None;
                 self.fingerprint = None;
+                self.rev += 1;
             }
             After::Continue
         }
@@ -620,6 +1057,8 @@ mod imp {
             ep: None,
             fingerprint: None,
             read_wait: Duration::from_secs(10),
+            shared: Shared::new(),
+            rev: 0,
         }
     }
 
@@ -641,6 +1080,7 @@ mod imp {
         let idle = std::env::var("SMESH_WARM_IDLE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(DEFAULT_IDLE_SECS);
         let mut cold = Settings { project: Some(root.clone()), batch_saves: true, warm: Warm::Never, ..settings.clone() };
         cold.project = Some(root.clone());
+        let shared = Shared::new();
         let mut srv = Server {
             make: Box::new(crate::connect_standard),
             ident: identity(&root, settings),
@@ -649,21 +1089,39 @@ mod imp {
             ep: None,
             fingerprint: None,
             read_wait: env_secs("SMESH_WARM_READ_SECS", DEFAULT_READ_SECS),
+            shared: shared.clone(),
+            rev: 0,
+        };
+        // Connections are answered on threads of their own, so a client that waits for the serving
+        // thread (busy with another client's command) hears beats and `ping` gets an answer.
+        let (tx, rx) = mpsc::channel::<Job>();
+        let acceptor = {
+            let shared = shared.clone();
+            std::thread::spawn(move || {
+                while !shared.stop.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((s, _)) => {
+                            let (shared, tx) = (shared.clone(), tx.clone());
+                            std::thread::spawn(move || front(s, &shared, &tx));
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(POLL),
+                        Err(_) => std::thread::sleep(POLL),
+                    }
+                }
+            })
         };
         let mut last = Instant::now();
         let mut checked = Instant::now();
         let result = loop {
-            match listener.accept() {
-                Ok((s, _)) => {
-                    let _ = s.set_nonblocking(false);
-                    let after = srv.connection(s);
+            match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(job) => {
+                    let after = srv.job(job);
                     last = Instant::now();
                     if matches!(after, After::Retire) {
                         break Ok(());
                     }
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(POLL);
+                Err(mpsc::RecvTimeoutError::Timeout) => {
                     if last.elapsed() > Duration::from_secs(idle) {
                         break Ok(());
                     }
@@ -676,9 +1134,11 @@ mod imp {
                         }
                     }
                 }
-                Err(e) => break Err(format!("accept: {e}")),
+                Err(mpsc::RecvTimeoutError::Disconnected) => break Err("accept: the acceptor thread ended".to_owned()),
             }
         };
+        shared.stop.store(true, Ordering::Relaxed);
+        let _ = acceptor.join();
         drop(srv); // releases the project lock before ours
         if fs::metadata(&p.sock).map(|m| m.ino()).ok() == ino {
             let _ = fs::remove_file(&p.sock);
@@ -840,14 +1300,14 @@ mod imp {
             // A server that never answers.
             let (client, _silent) = UnixStream::pair().unwrap();
             let t = Instant::now();
-            let h = hello(client, "id", "p".into(), &lock_path, Duration::from_millis(300));
+            let h = hello(client, "id", "p".into(), &lock_path, Duration::from_millis(300), "t");
             assert!(matches!(h, Hello::Busy));
             assert!(t.elapsed() < Duration::from_secs(5));
             assert_eq!(busy(&lock_path), "project busy: warm server pid 4242");
             // Without a live lock holder the same silence is a failure, not "busy".
             drop(held);
             let (client, _silent) = UnixStream::pair().unwrap();
-            assert!(matches!(hello(client, "id", "p".into(), &lock_path, Duration::from_millis(300)), Hello::Failed));
+            assert!(matches!(hello(client, "id", "p".into(), &lock_path, Duration::from_millis(300), "t"), Hello::Failed));
             // A server that dies mid-call: the client gets a typed error, never a hang.
             let (c, s) = UnixStream::pair().unwrap();
             let mut remote = Remote { r: BufReader::new(c.try_clone().unwrap()), w: c, next: 1, root: "p".into() };

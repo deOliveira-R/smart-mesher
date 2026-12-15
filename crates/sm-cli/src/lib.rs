@@ -2,7 +2,8 @@
 //!
 //! Every subcommand is one [`sm_protocol::Request`] (preceded by `session.open` under `-p`, and
 //! followed by `session.save` after a command that changes a project). The crate holds no
-//! modeling or meshing logic and never touches a workspace: [`run`] codes against
+//! modeling or meshing logic and builds no workspace (two F13 exceptions use `sm-engine`'s public API: the
+//! read-only `session.script` answer and the closed-project `history` setting): [`run`] codes against
 //! `dyn Endpoint`, so tests drive it with a recording fake and the binary hands it an in-process
 //! [`sm_server::Server`] built from [`sm_server::standard`] ([`connect_standard`]).
 //!
@@ -27,10 +28,11 @@ use clap::Parser;
 use serde_json::Value;
 use sm_protocol::{
     ApplyResult, Endpoint, EntityId, ExportFormat, ExportResult, ExportSource, Hash256, HashResult, INTERNAL_ERROR, INVALID_PARAMS,
-    RecordCheck, RecordForks, Request, Rev, RpcError, ScriptRecordResult, ScriptResult, StatusResult,
+    RecordCheck, RecordForks, Request, Rev, RpcError, ScriptInput, ScriptRecordResult, ScriptResult, ScriptView, SessionScriptResult,
+    StatusResult,
 };
 
-pub use args::{Cli, Command, Format, Global, OverlapArg, QualityProfile, SourceArg, WarmAction};
+pub use args::{Cli, Command, Format, Global, HistoryArg, OverlapArg, QualityProfile, SourceArg, ViewArg, WarmAction};
 pub use warm::Warm;
 
 /// The `smesh --version` line.
@@ -46,6 +48,8 @@ pub fn usage() -> &'static str {
      \x20 new <dir>                     create a project\n\
      \x20 run <script>                  run a command-language script\n\
      \x20 record [--forks refs]         print the timeline as a script\n\
+     \x20 script [--view journal]       print the session as a script that reproduces it from cold\n\
+     \x20 history [path|process]        show or change what the project keeps of the process\n\
      \x20 apply <op> <json>             apply one op\n\
      \x20 query <name> [json]           run a read-only query\n\
      \x20 log | status                  inspect the timeline\n\
@@ -109,7 +113,64 @@ pub fn connect_standard(settings: &Settings) -> Result<Box<dyn Endpoint>, String
     let batch = settings.batch_saves;
     let server = sm_server::Server::from_factory(move || sm_server::standard_with(author.clone(), time.clone()).autosave(!batch))
         .map_err(|e| e.to_string())?;
-    Ok(Box::new(server))
+    Ok(Box::new(ScriptingServer(server)))
+}
+
+/// The in-process server, answering `session.script` from the engine (`Workspace::export_script`).
+///
+/// The method is read-only, so it needs the workspace only to look at. `sm-server` does not
+/// dispatch it yet; when it does, this wrapper can go and `connect_standard` returns the server.
+struct ScriptingServer(sm_server::Server);
+
+impl Endpoint for ScriptingServer {
+    fn call(&mut self, req: Request) -> Result<Value, RpcError> {
+        match req {
+            Request::Script { view, branch, check, verify } => script_export(self.0.workspace(), view, branch, check, verify),
+            other => self.0.call(other),
+        }
+    }
+}
+
+fn script_export(
+    ws: &sm_engine::Workspace,
+    view: ScriptView,
+    branch: Option<String>,
+    check: RecordCheck,
+    verify: bool,
+) -> Result<Value, RpcError> {
+    use sm_engine::{ScriptCheck, ScriptOptions};
+    let o = ScriptOptions {
+        view: match view {
+            ScriptView::Journal => sm_engine::ScriptView::Journal,
+            _ => sm_engine::ScriptView::Path,
+        },
+        branch,
+        check: match check {
+            RecordCheck::None => ScriptCheck::None,
+            RecordCheck::Every => ScriptCheck::Every,
+            _ => ScriptCheck::Tips,
+        },
+        verify,
+    };
+    let x = ws.export_script(&o).map_err(engine_error)?;
+    let inputs = x.inputs.into_iter().map(|i| ScriptInput::new(i.sha256, i.path)).collect();
+    let r = SessionScriptResult::new(
+        x.text,
+        view.name().to_owned(),
+        x.nodes as u64,
+        x.statements as u64,
+        x.refs,
+        inputs,
+        x.notes,
+        x.complete,
+        x.source.map(|s| s.name().to_owned()),
+        x.verified,
+    );
+    serde_json::to_value(r).map_err(|e| RpcError::internal(e.to_string()))
+}
+
+fn engine_error(e: sm_engine::EngineError) -> RpcError {
+    RpcError::application(e.code(), e.to_string())
 }
 
 /// [`connect_standard`], or the warm server of the project when `settings.warm` allows it and one
@@ -193,7 +254,19 @@ where
         }
     };
     let json = cli.global.json;
-    match execute(&cli, connect, io) {
+    let done = execute(&cli, connect, io).and_then(|()| match &cli.command {
+        // The project is created and closed by now (the server that made it is gone), so the
+        // setting can be written, and recorded, like any later change.
+        Command::New { dir, history: Some(h) } if *h == HistoryArg::Process => {
+            sm_engine::set_project_history(dir, sm_engine::History::Process).map_err(|e| Failure::rpc(engine_error(e)))?;
+            if !json {
+                let _ = writeln!(io.stdout, "history: process");
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    });
+    match done {
         Ok(()) => 0,
         Err(f) => {
             if !f.quiet {
@@ -220,14 +293,21 @@ fn settings_of(cli: &Cli) -> Res<Settings> {
     // Commands that open an existing project and then act through the protocol may go warm. `new`,
     // the streams, `help`, the warm commands themselves and `run` on a project that does not
     // exist yet (it creates it) stay cold.
-    let eligible =
-        !matches!(cli.command, Command::New { .. } | Command::Serve { .. } | Command::Mcp | Command::Help { .. } | Command::Warm { .. })
-            && project.as_ref().is_some_and(|p| p.join("project.toml").is_file());
+    let eligible = !matches!(
+        cli.command,
+        Command::New { .. } | Command::Serve { .. } | Command::Mcp | Command::Help { .. } | Command::Warm { .. } | Command::History { .. }
+    ) && project.as_ref().is_some_and(|p| p.join("project.toml").is_file());
     let want = cli.global.warm || std::env::var_os("SMESH_WARM").is_some_and(|v| v == "1");
-    let warm = match (eligible, want) {
-        (false, _) => Warm::Never,
-        (true, true) => Warm::Start,
-        (true, false) => Warm::Attach,
+    // Interactive entry points are warm by nature (F13): `mcp` and `serve` on an existing project
+    // attach to its server, starting it on demand; `SMESH_WARM=0` keeps a private session.
+    let has_project = project.as_ref().is_some_and(|p| p.join("project.toml").is_file());
+    let interactive = has_project && !std::env::var_os("SMESH_WARM").is_some_and(|v| v == "0");
+    let warm = match (&cli.command, eligible, want) {
+        (Command::Mcp, ..) if interactive => Warm::Mcp,
+        (Command::Serve { .. }, ..) if interactive => Warm::Serve,
+        (_, false, _) => Warm::Never,
+        (_, true, true) => Warm::Start,
+        (_, true, false) => Warm::Attach,
     };
     Ok(Settings { project, author: cli.global.author.clone(), fixed_time: cli.global.fixed_time.clone(), batch_saves, warm })
 }
@@ -271,6 +351,9 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
     if let Command::Warm { action } = &cli.command {
         return warm_command(*action, &settings, io);
     }
+    if let Command::History { value } = &cli.command {
+        return history_command(*value, &settings, cli.global.json, io);
+    }
     // Read `-` input before connecting: waiting on a slow stdin must never happen inside a warm
     // connection, whose server drops a silent client after `SMESH_WARM_READ_SECS`.
     let pre = preread(cli, io)?;
@@ -278,7 +361,7 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
     let ep: &mut dyn Endpoint = &mut *ep;
     let mut opened = false;
     match (&cli.command, &settings.project) {
-        (Command::New { dir }, _) => {
+        (Command::New { dir, .. }, _) => {
             // `session.open{create:true}` would open an existing project and report it as created.
             if dir.join("project.toml").is_file() {
                 return Err(Failure::local(format!("{} already holds a project; `new` does not reuse it", dir.display())));
@@ -324,6 +407,44 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
     dispatch(cli, ep, io, pre)?;
     if opened && cli.command.mutates_or_creates() {
         call(ep, Request::Save)?;
+    }
+    Ok(())
+}
+
+/// `smesh history [path|process]`: the setting is in `project.toml`, and changing it writes to the
+/// project, so it works on a closed project (a warm server is told to retire first).
+fn history_command(value: Option<HistoryArg>, settings: &Settings, json: bool, io: &mut Io<'_>) -> Res<()> {
+    let Some(project) = &settings.project else {
+        return Err(Failure::usage("`history` needs a project: pass -p DIR or run inside one"));
+    };
+    let name = |h: sm_engine::History| h.name();
+    let (now, was) = match value {
+        None => (sm_engine::project_history(project).map_err(|e| Failure::rpc(engine_error(e)))?, None),
+        Some(v) => {
+            let to = match v {
+                HistoryArg::Path => sm_engine::History::Path,
+                HistoryArg::Process => sm_engine::History::Process,
+            };
+            warm::retire(project).map_err(Failure::local)?;
+            let prev = sm_engine::set_project_history(project, to).map_err(|e| Failure::rpc(engine_error(e)))?;
+            (to, Some(prev))
+        }
+    };
+    if json {
+        let mut v = serde_json::json!({ "history": name(now) });
+        if let Some(p) = was {
+            v["previous"] = serde_json::json!(name(p));
+        }
+        let _ = writeln!(io.stdout, "{v}");
+    } else {
+        match was {
+            Some(p) if p != now => {
+                let _ = writeln!(io.stdout, "history: {} (was {})", name(now), name(p));
+            }
+            _ => {
+                let _ = writeln!(io.stdout, "history: {}", name(now));
+            }
+        }
     }
     Ok(())
 }
@@ -440,7 +561,7 @@ fn preread(cli: &Cli, io: &mut Io<'_>) -> Res<Option<Value>> {
 fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>, pre: Option<Value>) -> Res<()> {
     let json = cli.global.json;
     match &cli.command {
-        Command::New { dir } => {
+        Command::New { dir, .. } => {
             let v = call(ep, Request::Status)?;
             render::status(
                 io,
@@ -481,6 +602,35 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>, pre: Option<Value
                 return Err(Failure {
                     exit: 1,
                     err: RpcError::new(INTERNAL_ERROR, "record-unverified", "replaying the recorded script did not reproduce the hashes"),
+                    quiet: json,
+                });
+            }
+            Ok(())
+        }
+        Command::Script { view, branch, check, verify, output } => {
+            let req = Request::Script {
+                view: match view {
+                    ViewArg::Path => ScriptView::Path,
+                    ViewArg::Journal => ScriptView::Journal,
+                },
+                branch: branch.clone(),
+                check: match check.as_str() {
+                    "none" => RecordCheck::None,
+                    "every" => RecordCheck::Every,
+                    _ => RecordCheck::Tips,
+                },
+                verify: *verify,
+            };
+            let v = call(ep, req)?;
+            let r: SessionScriptResult = typed(v.clone(), "session.script")?;
+            if let Some(path) = output {
+                std::fs::write(path, &r.text).map_err(|e| Failure::local(format!("cannot write {}: {e}", path.display())))?;
+            }
+            render::script_export(io, json, &r, &v, output.as_deref());
+            if r.verified == Some(false) {
+                return Err(Failure {
+                    exit: 1,
+                    err: RpcError::new(INTERNAL_ERROR, "script-unverified", "replaying the script did not reproduce the states"),
                     quiet: json,
                 });
             }
@@ -675,7 +825,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>, pre: Option<Value
             Some(_) => unreachable!("rejected in execute"),
         },
         Command::Mcp => sm_mcp::run_stdio(ep, &mut *io.stdin, &mut *io.stdout).map_err(|e| Failure::local(format!("mcp: {e}"))),
-        Command::Warm { .. } => unreachable!("handled in execute"),
+        Command::Warm { .. } | Command::History { .. } => unreachable!("handled in execute"),
         Command::Help { op } => {
             let v = call(ep, Request::Catalog)?;
             let cat = typed(v.clone(), "catalog")?;

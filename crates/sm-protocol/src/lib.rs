@@ -28,10 +28,10 @@ pub use sm_op_api::{Hash256, Head, Rev};
 
 pub use envelope::{Endpoint, Envelope, Response};
 pub use error::{APPLICATION_ERROR, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError};
-pub use request::{ExportFormat, ExportSource, METHODS, RecordCheck, RecordForks, Request};
+pub use request::{ExportFormat, ExportSource, METHODS, RecordCheck, RecordForks, Request, ScriptView};
 pub use result::{
-    ApplyResult, CatalogResult, ExportNote, ExportResult, ExportedFile, HashResult, NoteSeverity, ScriptRecordResult, ScriptResult,
-    StatusResult,
+    ApplyResult, CatalogResult, ExportNote, ExportResult, ExportedFile, HashResult, NoteSeverity, ScriptInput, ScriptRecordResult,
+    ScriptResult, SessionScriptResult, StatusResult,
 };
 
 /// Protocol version carried in [`CatalogResult::protocol`]. 0 means unstable until W3: any
