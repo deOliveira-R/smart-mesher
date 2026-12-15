@@ -40,8 +40,8 @@ wheel() {
 intake() { cargo test -p sm-cli --all-features --test milestone_w5_intake; }
 # One round of the 17x17 exit test with the caps on; its per-leg lines go to summary.txt.
 exitcap_round() {
-    SM_QUIET_MACHINE=1 cargo test --release -p sm-cli --all-features --test it milestone_w6_exit \
-        assembly_17x17 -- --ignored --nocapture --test-threads=1
+    SM_QUIET_MACHINE=1 cargo test --release -p sm-cli --all-features --test it \
+        milestone_w6_exit::assembly_17x17 -- --ignored --nocapture --test-threads=1
 }
 mode="${1:?usage: run.sh crates <crate>...|downstream|gate|default-features|exitcaps|save}"
 shift
