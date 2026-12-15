@@ -36,6 +36,8 @@ pub struct GroupPlan {
     pub hull: Reserved,
     /// Element size per axis (0 on an unbounded axis).
     pub pitch: [f64; 3],
+    /// Slot count per axis.
+    pub dims: [u32; 3],
     /// One prototype per distinct universe, ascending by universe id.
     pub protos: Vec<ProtoPlan>,
 }
@@ -186,7 +188,7 @@ pub fn plan(placed: &Placed) -> ReusePlan {
         }
         let pitch = g.pitch.map(|x| if x.is_finite() { x } else { 0.0 });
         taken.extend(ids);
-        out.groups.push(GroupPlan { lattice: lp.id, hull, pitch, protos });
+        out.groups.push(GroupPlan { lattice: lp.id, hull, pitch, dims: g.dims, protos });
     }
     out.rest = (0..placed.cells.len()).filter(|c| !taken.contains(c)).collect();
     out

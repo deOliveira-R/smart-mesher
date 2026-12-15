@@ -15,6 +15,7 @@ mod fixtures_probe;
 mod hex;
 mod hex_mixed;
 mod import;
+mod lattice_walls;
 mod mesh_roundtrip;
 mod oracle;
 mod oracle_mesh;
