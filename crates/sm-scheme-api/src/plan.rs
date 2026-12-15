@@ -108,6 +108,10 @@ pub struct Plan {
     /// The sizing of the intent this plan came from, so `generate` can rebuild the size field.
     #[serde(default)]
     pub sizing: Option<SizingSpec>,
+    /// What the volume copy detector saw; `None` unless `InstanceMode` is on (and then absent
+    /// from the serialized plan, so a plan without the mode is byte-identical to before).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instances: Option<crate::instances::InstanceStats>,
     #[serde(skip)]
     pub(crate) index: Lazy<PlanIndex>,
 }

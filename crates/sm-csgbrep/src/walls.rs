@@ -100,6 +100,10 @@ fn inside(s: &Seg, p: [f64; 3], tol: f64) -> bool {
 /// edges are visited in the order given and in ascending id order.
 pub fn share_walls(topo: &mut dyn TopoHost, pitch: [f64; 3], dims: [u32; 3], protos: &[WallProto<'_>]) -> Result<usize, CsgbrepError> {
     let tol = 10.0 * topo.tolerance().linear;
+    let finite = |v: &[f64; 3]| v.iter().all(|x| x.is_finite());
+    if !finite(&pitch) || protos.iter().any(|p| !finite(&p.lo) || !finite(&p.hi)) {
+        return Err(CsgbrepError::Invalid("lattice wall sharing: a prototype box or the pitch has a non-finite bound".into()));
+    }
     let mut walls: Vec<Vec<(EntityId, usize, bool)>> = Vec::new();
     // Element-local points of every wall vertex and of its image on the opposite wall.
     let mut points: Vec<[f64; 3]> = Vec::new();
@@ -132,8 +136,10 @@ pub fn share_walls(topo: &mut dyn TopoHost, pitch: [f64; 3], dims: [u32; 3], pro
     }
     points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])).then(a[2].total_cmp(&b[2])));
     let mut keep: Vec<[f64; 3]> = Vec::new();
+    // `points` is sorted by x, so only the kept points within `tol` in x can match: scan back from the end.
     for q in points {
-        if !keep.iter().any(|k| (0..3).all(|i| (k[i] - q[i]).abs() <= tol)) {
+        let dup = keep.iter().rev().take_while(|k| q[0] - k[0] <= tol).any(|k| (0..3).all(|i| (k[i] - q[i]).abs() <= tol));
+        if !dup {
             keep.push(q);
         }
     }
@@ -166,7 +172,22 @@ pub fn share_walls(topo: &mut dyn TopoHost, pitch: [f64; 3], dims: [u32; 3], pro
                     let Ok(pr) = c.project(Point3::new(at[0], at[1], at[2]), None) else { continue };
                     (pr.point, pr.t)
                 }
-                _ => (Point3::new(at[0], at[1], at[2]), 0.5),
+                // No carrier: a straight edge between its vertices; the parameter is ignored by the split.
+                Carrier::None => {
+                    let d = [0, 1, 2].map(|i| s.b[i] - s.a[i]);
+                    let t = [0, 1, 2].map(|i| (at[i] - s.a[i]) * d[i]).iter().sum::<f64>() / d.iter().map(|x| x * x).sum::<f64>();
+                    (Point3::new(at[0], at[1], at[2]), t)
+                }
+                other => {
+                    return Err(CsgbrepError::Invalid(format!(
+                        "lattice wall edge {} has a {} carrier and cannot be subdivided",
+                        s.edge,
+                        match other {
+                            Carrier::Composite(_) => "composite",
+                            _ => "non-curve",
+                        }
+                    )));
+                }
             };
             let split = |e: sm_topo_api::TopoError| CsgbrepError::Invalid(format!("splitting a lattice wall edge: {e}"));
             let v = topo.make_vertex(pt).map_err(split)?;
@@ -265,5 +286,45 @@ mod tests {
         let e11 = edge_between(&t, [1.0, 1.0, 0.0], [1.0, 1.0, 0.5]);
         assert!(t.edge_ends(e11).is_some());
         assert_eq!(share_walls(&mut t, [1.0; 3], [2, 2, 1], &protos).unwrap(), 0);
+    }
+
+    /// A wall edge without a carrier is split where the point is, not at its middle (the old code
+    /// used the parameter 0.5 whatever the point).
+    #[test]
+    fn a_carrierless_wall_edge_is_split_at_the_point() {
+        let mut t = TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = brick(&mut t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let b = brick(&mut t, Point3::new(5.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let eb = edge_between(&t, [5.0, 0.0, 0.0], [5.0, 1.0, 0.0]);
+        split_at(&mut t, eb, [5.0, 0.3, 0.0]);
+        let ea = edge_between(&t, [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]);
+        t.set_carrier(ea, Carrier::None).unwrap();
+        let protos = [
+            WallProto { lo: [0.0; 3], hi: [1.0; 3], volumes: &[a.volume] },
+            WallProto { lo: [5.0, 0.0, 0.0], hi: [6.0, 1.0, 1.0], volumes: &[b.volume] },
+        ];
+        // The point (0.3 on y) reaches the x = 1 wall of A (image of B's x = 0 vertex) and A's x = 0 wall.
+        assert!(share_walls(&mut t, [1.0; 3], [2, 1, 1], &protos).unwrap() >= 2);
+        // The old parameter 0.5 would have put no vertex at y = 0.3: the halves meet at (1, 0.3, 0).
+        let lo = edge_between(&t, [1.0, 0.0, 0.0], [1.0, 0.3, 0.0]);
+        let hi = edge_between(&t, [1.0, 0.3, 0.0], [1.0, 1.0, 0.0]);
+        assert_ne!(lo, hi);
+        assert_eq!(share_walls(&mut t, [1.0; 3], [2, 1, 1], &protos).unwrap(), 0);
+    }
+
+    /// A non-finite bound or pitch is an error, not a silent no-op.
+    #[test]
+    fn a_non_finite_bound_is_an_error() {
+        let mut t = TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = brick(&mut t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let ok = WallProto { lo: [0.0; 3], hi: [1.0; 3], volumes: &[a.volume] };
+        let bad_hi = WallProto { hi: [1.0, f64::NAN, 1.0], ..ok };
+        let bad_lo = WallProto { lo: [f64::NEG_INFINITY, 0.0, 0.0], ..ok };
+        for p in [bad_hi, bad_lo] {
+            assert!(matches!(share_walls(&mut t, [1.0; 3], [2, 1, 1], &[p]), Err(CsgbrepError::Invalid(_))));
+        }
+        assert!(matches!(share_walls(&mut t, [f64::NAN, 1.0, 1.0], [2, 1, 1], &[ok]), Err(CsgbrepError::Invalid(_))));
     }
 }

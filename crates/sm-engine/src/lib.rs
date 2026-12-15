@@ -17,13 +17,19 @@ mod cache;
 pub mod error;
 pub mod fs;
 pub mod fsio;
+pub mod journal;
 pub mod policy;
 pub mod project;
+pub mod script;
 pub mod workspace;
 
 pub use error::{EngineError, Result};
 pub use fs::{Layout, LoadReport, load_timeline, read_timeline_files, save_timeline};
 pub use fsio::{Durability, FaultInjector};
+pub use journal::JournalEntry;
 pub use policy::{Clock, DiagnosticPolicy, FixedClock, SystemClock, Verbosity, rfc3339_utc};
-pub use project::{FORMAT_VERSION, ProjectConfig, Tolerances};
-pub use workspace::{ApplyOptions, ApplyReport, LogEntry, OpenReport, Status, Workspace, WorkspaceBuilder};
+pub use project::{FORMAT_VERSION, History, ProjectConfig, Tolerances};
+pub use script::{ProcessSource, ScriptCheck, ScriptExport, ScriptInput, ScriptOptions, ScriptView};
+pub use workspace::{
+    ApplyOptions, ApplyReport, LogEntry, OpenReport, Status, Workspace, WorkspaceBuilder, project_history, set_project_history,
+};

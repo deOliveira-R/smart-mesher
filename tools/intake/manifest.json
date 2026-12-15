@@ -2,7 +2,7 @@
  "doc": "W5 INT-MILESTONE manifest (docs/design/w5/drafts/intake.md). One row per public model. Read by crates/sm-cli/tests/milestone_w5_intake.rs; run with tools/intake/run.sh.",
  "m1_target_unadjusted": 12,
  "m1_target": 11,
- "m1_target_basis": "12 of 14 minus one for each open deduction: the startr deck, a genuine overlap (OR-ac). TRISO (W6-BL-2) is closed and counts. The BEAVRS assembly (W6-BL-26) is closed and counts: the walls of the lattice prototypes share one subdivision, so the default import is conformal (12043 volumes) and agrees with OpenMC at 600 of 600 points (rulings F5 item 4, F11 item 4; docs/design/w6/w66-report.md)",
+ "m1_target_basis": "12 of 14 minus one open deduction: the startr deck (a genuine overlap, OR-ac). TRISO (W6-BL-2) is closed and counts. The BEAVRS assembly (W6-BL-26) is closed and counts: the walls of the lattice prototypes share one subdivision, so the default import is conformal (12043 volumes) and agrees with OpenMC at 600 of 600 points (rulings F5 item 4, F11 item 4; docs/design/w6/w66-report.md)",
  "corpus_openmc": [
   "openmc-pin",
   "openmc-pin-layered",

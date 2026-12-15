@@ -1,0 +1,22 @@
+[op]
+name = "counter.create"
+version = 1
+
+[op.params]
+initial = 1
+name = "a"
+
+[meta]
+author = "tester"
+time = "2026-01-01T00:00:00Z"
+message = "counter.create"
+
+[check]
+state = "381e16ff7b29dba5e2e63023315834604873e20354021225e345c634cec6a2eb"
+
+[check.layers]
+counter = "31afffa0ef1fd07a40ca9eb6a79ced0fbcc35e7e40779521756917d4f153f8ef"
+
+[check.versions]
+"layer:counter" = 1
+"op:counter.create" = 1

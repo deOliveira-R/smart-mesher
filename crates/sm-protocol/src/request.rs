@@ -143,6 +143,34 @@ impl RecordCheck {
     }
 }
 
+/// Which script `session.script` returns (ruling F13: the view is selectable).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum ScriptView {
+    /// The lean script: the ops on the chain from the root to the branch tip. Undone and
+    /// abandoned work is not in it.
+    #[default]
+    Path,
+    /// The full process in order: every op as applied, and undo, redo, checkout and branch as
+    /// statements, so a replay reproduces the timeline nodes, the refs and the tip.
+    Journal,
+}
+
+impl ScriptView {
+    fn is_default(&self) -> bool {
+        *self == Self::Path
+    }
+
+    /// The wire name: `path` or `journal`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Path => "path",
+            Self::Journal => "journal",
+        }
+    }
+}
+
 /// Every method name of the protocol, sorted. [`Request`]'s serde tags are exactly these.
 pub const METHODS: &[&str] = &[
     "apply",
@@ -154,6 +182,7 @@ pub const METHODS: &[&str] = &[
     "session.hash",
     "session.open",
     "session.save",
+    "session.script",
     "timeline.branch",
     "timeline.checkout",
     "timeline.log",
@@ -245,6 +274,26 @@ pub enum Request {
         /// Record ops as raw `apply` records instead of command sugar.
         #[serde(default, skip_serializing_if = "is_false")]
         raw: bool,
+    },
+    /// Return the session's script, so the same result can be produced from cold: result is a
+    /// [`SessionScriptResult`](crate::SessionScriptResult). The `path` view is the lean chain of
+    /// ops to the tip; the `journal` view is the full process (apply, undo, redo, checkout,
+    /// branch). Staged inputs are named by relative path and content hash; the script checks
+    /// both before its first op.
+    #[serde(rename = "session.script")]
+    Script {
+        /// Which script (default `path`).
+        #[serde(default, skip_serializing_if = "ScriptView::is_default")]
+        view: ScriptView,
+        /// Branch whose tip ends the `path` view; the current head when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
+        /// Hash checks to embed (default `tips`).
+        #[serde(default, skip_serializing_if = "RecordCheck::is_default")]
+        check: RecordCheck,
+        /// Replay the text in a scratch session and report whether the states agree.
+        #[serde(default, skip_serializing_if = "is_false")]
+        verify: bool,
     },
     /// Where the workspace stands: result is a [`StatusResult`](crate::StatusResult).
     #[serde(rename = "timeline.status")]
@@ -357,6 +406,7 @@ impl Request {
             Request::Hash { .. } => "session.hash",
             Request::Export { .. } => "session.export",
             Request::Save => "session.save",
+            Request::Script { .. } => "session.script",
             Request::Open { .. } => "session.open",
         }
     }

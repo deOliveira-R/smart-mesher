@@ -6,6 +6,7 @@ mod common;
 mod crash;
 mod determinism;
 mod git;
+mod history;
 mod persistence;
 mod policy;
 mod property;

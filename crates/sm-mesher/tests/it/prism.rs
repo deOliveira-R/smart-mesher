@@ -31,7 +31,7 @@ fn b64(bytes: &[u8]) -> String {
     out
 }
 
-fn imported(dir: &Path) -> Server {
+pub(crate) fn imported(dir: &Path) -> Server {
     let geometry = std::fs::read(dir.join("geometry.xml")).expect("geometry.xml");
     let materials = std::fs::read(dir.join("materials.xml")).expect("materials.xml");
     let mut s = server();
@@ -48,7 +48,7 @@ fn pin_deck() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../sm-csgio/tests/fixtures/openmc/ref_pin_h2")
 }
 
-fn mini_deck() -> Option<PathBuf> {
+pub(crate) fn mini_deck() -> Option<PathBuf> {
     let root = std::env::var_os("SM_REFCORPUS_DIR")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".cache/smart-mesh/refcorpus")))?;
@@ -56,19 +56,19 @@ fn mini_deck() -> Option<PathBuf> {
     d.join("geometry.xml").exists().then_some(d)
 }
 
-fn script(s: &mut Server, text: &str) -> Value {
+pub(crate) fn script(s: &mut Server, text: &str) -> Value {
     s.call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() })
         .unwrap_or_else(|e| panic!("script: {e} {}", e.data["rendered"].as_str().unwrap_or("")))
 }
 
 /// The scout's sizing: thickness field, 10 intervals on the vertical edges.
-const SIZING: &str = "mesh.default_size(function: \"thickness\", params: {k: 0.25, tol: 0.00035, h_max: 0.65})\n\
+pub(crate) const SIZING: &str = "mesh.default_size(function: \"thickness\", params: {k: 0.25, tol: 0.00035, h_max: 0.65})\n\
     let vert = all edges - all edges\n\
     for e in all edges {\n  let me = model.measure(entity: e)\n  if (me.bbox.hi[2] - me.bbox.lo[2]) > 1.0 {\n    set vert = vert | e\n  }\n}\n\
     mesh.intervals(targets: vert, count: 10)\n";
 
 /// The scout's hand-forced route: `trimesh` on the bottom caps, `sweep` on every volume.
-const FORCED: &str = "let caps = all faces - all faces\n\
+pub(crate) const FORCED: &str = "let caps = all faces - all faces\n\
     for f in all faces {\n  let fm = model.measure(entity: f)\n  if (fm.bbox.hi[2] - fm.bbox.lo[2]) < 0.000000001 and fm.bbox.lo[2] < 0.0 {\n    set caps = caps | f\n  }\n}\n\
     mesh.scheme(targets: caps, scheme: \"trimesh\")\n\
     mesh.scheme(targets: all volumes, scheme: \"sweep\")\n\
@@ -76,7 +76,7 @@ const FORCED: &str = "let caps = all faces - all faces\n\
 
 const PRISM: &str = "let au = mesh.auto(strategy: \"prism\")\n";
 
-const POST: &str = "let m = mesh.run(targets: all volumes)\nlet mi = mesh.info(mesh: m.mesh[0])\n\
+pub(crate) const POST: &str = "let m = mesh.run(targets: all volumes)\nlet mi = mesh.info(mesh: m.mesh[0])\n\
     print \"cells\", mi.cells\nprint \"shapes\", mi.cell_shapes\nprint \"hashes\", mi.topology_hash, mi.geometry_hash\n\
     let val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.total\n\
     let q = mesh.quality(mesh: m.mesh[0], profile: \"openfoam\")\n\

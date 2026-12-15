@@ -186,6 +186,114 @@ fn explicit_assignments_keep_nothing_for_the_run() {
     assert_eq!(c.plan_reuse_hits(), 0);
 }
 
+// ------------------------------------------------------------------ the mesh.plan query (P1)
+
+fn plan_query(s: &Session, targets: &[&str]) -> serde_json::Value {
+    let q = sm_op_api::QuietControl::new();
+    s.engine().run_query(s.state(), "mesh.plan", &json!({"targets": targets}), &q.control()).expect("mesh.plan")
+}
+
+const ALL3: [&str; 3] = ["TopoVolume#1", "TopoVolume#2", "TopoVolume#3"];
+
+#[test]
+fn the_plan_query_after_auto_is_served_from_the_kept_plan_and_is_the_same_answer() {
+    for strategy in ["default", "hex_only"] {
+        let go = |reuse: bool| {
+            let c = cfg(reuse);
+            let mut s = sized_bricks(&c, 3, 0.5);
+            run_json(&mut s, "mesh.auto", json!({"strategy": strategy})).expect("auto");
+            let a = plan_query(&s, &ALL3);
+            // A second query is a hit too: the slot is not emptied by it.
+            let b = plan_query(&s, &ALL3);
+            assert_eq!(a, b);
+            run_all(&mut s, 3);
+            (a, c.plan_query_hits(), c.plan_reuse_hits(), s.state().hash())
+        };
+        let (on, off) = (go(true), go(false));
+        assert_eq!((on.1, off.1), (2, 0), "{strategy}: both queries served from the kept plan");
+        assert_eq!(on.2, 1, "{strategy}: and the run still takes the scratch mesh");
+        assert_eq!(on.0, off.0, "{strategy}: bit-identical answer");
+        assert_eq!(on.3, off.3);
+    }
+}
+
+#[test]
+fn a_fallback_found_while_generating_gives_the_same_plan_answer() {
+    let go = |reuse: bool| {
+        let mut reg = stubs::registry();
+        reg.register(Box::new(Flaky)).expect("flaky");
+        let c = std::cell::RefCell::new(None);
+        let mut s = session_with(reg, |m| {
+            let m = m.with_plan_reuse(reuse).with_strategy(Arc::new(DefaultStrategy::with_lists(lists(&["map"], &["flaky", "sweep"]))));
+            *c.borrow_mut() = Some(m.clone());
+            m
+        });
+        brick_n(&mut s, 4);
+        run_json(&mut s, "mesh.auto", json!({})).expect("auto");
+        let a = plan_query(&s, &["TopoVolume#1", "TopoVolume#2", "TopoVolume#3", "TopoVolume#4"]);
+        let hits = c.borrow().as_ref().expect("cfg").plan_query_hits();
+        (a, hits)
+    };
+    let (on, off) = (go(true), go(false));
+    assert_eq!((on.1, off.1), (1, 0));
+    assert_eq!(on.0, off.0);
+}
+
+#[test]
+fn face_plan_queries_are_served_too() {
+    let go = |reuse: bool| {
+        let c = cfg(reuse);
+        let mut s = sized_bricks(&c, 1, 0.5);
+        run_json(&mut s, "mesh.auto", json!({"targets": ["TopoFace#1", "TopoFace#2"]})).expect("auto faces");
+        (plan_query(&s, &["TopoFace#1", "TopoFace#2"]), c.plan_query_hits())
+    };
+    let (on, off) = (go(true), go(false));
+    assert_eq!((on.1, off.1), (1, 0));
+    assert_eq!(on.0, off.0);
+}
+
+#[test]
+fn what_the_plan_depends_on_invalidates_the_kept_plan_for_the_query() {
+    // Each variant changes something the plan depends on after the auto; the query must plan
+    // again and agree with a config without reuse.
+    type Edit = fn(&mut Session);
+    let edits: [(&str, Edit); 5] = [
+        ("intent: a finer size", |s| {
+            run_json(s, "mesh.size", json!({"targets": ["TopoVolume#1", "TopoVolume#2"], "size": 0.25})).expect("size");
+        }),
+        ("intent: an interval count", |s| {
+            run_json(s, "mesh.intervals", json!({"targets": ["TopoEdge#1"], "count": 3})).expect("intervals");
+        }),
+        ("intent: a size on a face", |s| {
+            run_json(s, "mesh.size", json!({"targets": ["TopoFace#1"], "size": 0.25})).expect("face size");
+        }),
+        ("model: a brick added", |s| {
+            run(s, &CreateBrick { origin: [30.0, 0.0, 0.0], size: [1.0; 3] }).expect("brick");
+        }),
+        ("a mesh.run between (empties the slot)", |s| {
+            run_json(s, "mesh.run", json!({"targets": ["TopoVolume#1"]})).expect("run one");
+        }),
+    ];
+    for (what, edit) in edits {
+        let go = |reuse: bool| {
+            let c = cfg(reuse);
+            let mut s = sized_bricks(&c, 2, 0.5);
+            run_json(&mut s, "mesh.auto", json!({})).expect("auto");
+            edit(&mut s);
+            (plan_query(&s, &["TopoVolume#1", "TopoVolume#2"]), c.plan_query_hits())
+        };
+        let (on, off) = (go(true), go(false));
+        assert_eq!(on.1, 0, "{what}: no hit");
+        assert_eq!(on.0, off.0, "{what}: the answer is the one a fresh plan gives");
+    }
+    // A different target list is a different plan.
+    let c = cfg(true);
+    let mut s = sized_bricks(&c, 2, 0.5);
+    run_json(&mut s, "mesh.auto", json!({})).expect("auto");
+    let _ = plan_query(&s, &["TopoVolume#1"]);
+    assert_eq!(c.plan_query_hits(), 0);
+}
+
 // ------------------------------------------------------------------ size field built once
 
 /// A config whose size-field builder counts its calls (and the targets it sees).

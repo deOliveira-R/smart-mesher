@@ -1,0 +1,24 @@
+# Options of the cloud job tool (`job submit --profile NAME ...`), so no agent pastes them.
+#
+#   smart-mesh   toolchain, uv-managed Python (its venv works, the system one's does not), decks
+#   perf         adds `perf` (Compute Engine only: kernel tools from apt). `perf record` samples on
+#                the software clock; hardware counters (cycles, instructions) are not available there
+#
+# Example: job submit --profile smart-mesh --backend gce --machine c3-standard-8 --retry \
+#   --time-cap 60 --worktree . --name my-run --fetch /some/dir -- 'cargo test -p sm-sizing'
+
+[smart-mesh]
+--owner smart-mesh
+--setup 'curl -sSf --retry 5 https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal'
+--setup 'ln -sf "$HOME"/.cargo/bin/* /usr/local/bin/ && rustup show active-toolchain || rustup toolchain install'
+--setup 'uv python install 3.12 && mkdir -p /opt/sm && ln -sfn "$(dirname "$(dirname "$(uv python find --managed-python 3.12)")")" /opt/sm/python'
+--env PYTHON=/opt/sm/python/bin/python3.12
+--data smart-mesh-refcorpus:/content/refcorpus
+--env SM_REFCORPUS_DIR=/content/refcorpus
+--env CARGO_INCREMENTAL=0
+--env CARGO_PROFILE_DEV_DEBUG=line-tables-only
+--env CARGO_PROFILE_TEST_DEBUG=line-tables-only
+
+[perf]
+--setup 'apt-get update -qq && apt-get install -y -qq linux-tools-common "linux-tools-$(uname -r)"'
+--setup 'sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0'

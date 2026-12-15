@@ -362,5 +362,17 @@
       "method": "script.record",
       "params": {}
     }
+  },
+  {
+    "shape": "absent",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "r",
+      "method": "session.script"
+    },
+    "request": {
+      "method": "session.script",
+      "params": {}
+    }
   }
 ]

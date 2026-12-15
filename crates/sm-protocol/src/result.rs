@@ -59,6 +59,74 @@ impl ScriptRecordResult {
     }
 }
 
+/// A staged input a script needs: its content hash and, when the source project holds the file,
+/// its path relative to the project root.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ScriptInput {
+    /// Lowercase hex SHA-256 of the file.
+    pub sha256: String,
+    /// Path relative to the project root (`inputs/<sha256>.stp`), absent when the source project
+    /// does not hold the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+impl ScriptInput {
+    /// Build an input reference.
+    pub fn new(sha256: String, path: Option<String>) -> Self {
+        Self { sha256, path }
+    }
+}
+
+/// Result of `session.script`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SessionScriptResult {
+    /// The script, as `smesh run` accepts it.
+    pub text: String,
+    /// The view the text is: `path` or `journal`.
+    pub view: String,
+    /// Timeline nodes the script creates.
+    pub nodes: u64,
+    /// Top-level statements in `text`.
+    pub statements: u64,
+    /// Named refs and the node each points at in the source.
+    pub refs: BTreeMap<String, Hash256>,
+    /// Staged inputs the script needs.
+    pub inputs: Vec<ScriptInput>,
+    /// Things the text could not carry or had to approximate.
+    pub notes: Vec<String>,
+    /// False when the text leaves out a step it cannot express (a journal with a `reset`).
+    pub complete: bool,
+    /// Where the process came from (`journal` view only): `durable` (the project's journal),
+    /// `cache` (this checkout's log) or `memory`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// Whether replaying `text` reproduced the states; present only when `verify` was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified: Option<bool>,
+}
+
+impl SessionScriptResult {
+    /// Build a result.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        text: String,
+        view: String,
+        nodes: u64,
+        statements: u64,
+        refs: BTreeMap<String, Hash256>,
+        inputs: Vec<ScriptInput>,
+        notes: Vec<String>,
+        complete: bool,
+        source: Option<String>,
+        verified: Option<bool>,
+    ) -> Self {
+        Self { text, view, nodes, statements, refs, inputs, notes, complete, source, verified }
+    }
+}
+
 /// Result of `session.hash`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
