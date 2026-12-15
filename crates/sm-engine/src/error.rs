@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use sm_op_api::{Diagnostic, Hash256, RegistryError, TimelineError};
+use sm_protocol::{MovedStep, Rev};
 
 /// Everything the engine can fail with.
 #[derive(Debug, thiserror::Error)]
@@ -82,6 +83,118 @@ pub enum EngineError {
     /// A request (JSON from a front end) is malformed.
     #[error("bad request: {0}")]
     BadRequest(String),
+    /// A rule of the two-writers design refused the request; nothing changed.
+    #[error(transparent)]
+    Writer(#[from] WriterError),
+}
+
+/// The refusals of the writer rules (two-writers design, sections 1.4, 5 and 7.2). Each has the
+/// wire kind of the same name ([`code`](Self::code)) and structured details
+/// ([`data`](Self::data)).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum WriterError {
+    /// Someone built on top of the writer's newest step, so it cannot be undone from under them.
+    #[error("{} built on top of your last step ({}): {}", by_whom(.above), .step.op, steps_text(.above))]
+    UndoBuiltOn {
+        /// The writer's step.
+        step: MovedStep,
+        /// The steps above it, oldest first.
+        above: Vec<MovedStep>,
+    },
+    /// The writer's redo would land on a tip that moved.
+    #[error("{} built on top of the branch since your undo: {}", by_whom(.above), steps_text(.above))]
+    RedoBuiltOn {
+        /// The step the redo would restore.
+        step: MovedStep,
+        /// The steps now on top, oldest first.
+        above: Vec<MovedStep>,
+    },
+    /// The writer's newest step on the line it saw is no longer on the branch.
+    #[error("your last step ({}) was already taken back{}", .step.op, .by.as_ref().map_or_else(String::new, |b| format!(" by {}", b.writer.as_deref().unwrap_or("user"))))]
+    TakenBack {
+        /// The writer's step.
+        step: MovedStep,
+        /// Who took it back, when the log says.
+        by: Option<MovedStep>,
+    },
+    /// The writer has made no step on this line.
+    #[error("you have no step of your own on this line to undo")]
+    NothingOfYours,
+    /// The writer's branch is gone; nothing ran.
+    #[error("branch {was}, where you stood, is gone ({why}); you are now on {}", rev_text(.now))]
+    HeadLost {
+        /// The branch the writer stood on.
+        was: String,
+        /// Where it stands now.
+        now: Rev,
+        /// What happened to the branch.
+        why: String,
+    },
+    /// The node the writer last saw is not in the timeline; nothing ran.
+    #[error("the position you last saw ({0}) is not in the timeline: anything may have changed")]
+    SeenUnknown(Hash256),
+    /// A writer name or head that cannot be used.
+    #[error("bad writer: {0}")]
+    BadWriter(String),
+    /// A named writer asked to delete, rename or reset the branch the shared HEAD stands on.
+    #[error("branch {0} is where the shared HEAD stands")]
+    BranchInUse(String),
+    /// The default writer's redo stack is stale: someone moved the branch since its undo. The
+    /// stack is kept. Its wire kind is `nothing-to-redo`, as for an empty stack.
+    #[error("nothing to redo: the branch moved since the undo ({})", steps_text(.above))]
+    RedoStale {
+        /// The steps now on top, oldest first.
+        above: Vec<MovedStep>,
+    },
+}
+
+fn by_whom(above: &[MovedStep]) -> String {
+    let mut who: Vec<&str> = above.iter().map(|s| s.writer.as_deref().unwrap_or("user")).collect();
+    who.dedup();
+    if who.is_empty() { "someone".to_owned() } else { who.join(" and ") }
+}
+
+fn steps_text(above: &[MovedStep]) -> String {
+    above.iter().map(|s| s.op.as_str()).collect::<Vec<_>>().join(", ")
+}
+
+fn rev_text(r: &Rev) -> String {
+    match r {
+        Rev::Ref(n) => n.clone(),
+        Rev::Node(h) => format!("node {h}"),
+        _ => "the empty state".to_owned(),
+    }
+}
+
+impl WriterError {
+    /// The wire kind (see `sm_protocol::kinds`).
+    pub fn code(&self) -> &'static str {
+        use sm_protocol::kinds;
+        match self {
+            WriterError::UndoBuiltOn { .. } => kinds::UNDO_BUILT_ON,
+            WriterError::RedoBuiltOn { .. } => kinds::REDO_BUILT_ON,
+            WriterError::TakenBack { .. } => kinds::TAKEN_BACK,
+            WriterError::NothingOfYours => kinds::NOTHING_OF_YOURS,
+            WriterError::HeadLost { .. } => kinds::HEAD_LOST,
+            WriterError::SeenUnknown(_) => kinds::SEEN_UNKNOWN,
+            WriterError::BadWriter(_) => kinds::BAD_WRITER,
+            WriterError::BranchInUse(_) => kinds::BRANCH_IN_USE,
+            WriterError::RedoStale { .. } => "nothing-to-redo",
+        }
+    }
+
+    /// Structured details for `RpcError::data`.
+    pub fn data(&self) -> serde_json::Value {
+        use serde_json::json;
+        match self {
+            WriterError::UndoBuiltOn { step, above } | WriterError::RedoBuiltOn { step, above } => json!({"step": step, "above": above}),
+            WriterError::TakenBack { step, by } => json!({"step": step, "by": by}),
+            WriterError::HeadLost { was, now, why } => json!({"was": was, "now": now, "why": why}),
+            WriterError::RedoStale { above } => json!({"above": above}),
+            _ => serde_json::Value::Null,
+        }
+    }
 }
 
 impl EngineError {
@@ -104,6 +217,7 @@ impl EngineError {
             EngineError::ProcessNotRecorded(_) => "process-not-recorded",
             EngineError::JournalIncomplete(_) => "journal-incomplete",
             EngineError::BadRequest(_) => "bad-request",
+            EngineError::Writer(w) => w.code(),
         }
     }
 

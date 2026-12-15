@@ -823,6 +823,17 @@ impl Session {
         self.parked.as_ref().map(|p| &p.head)
     }
 
+    /// The parked redo stack (the shared one) while a writer is entered.
+    pub fn parked_redo(&self) -> Option<&[Hash256]> {
+        self.parked.as_ref().map(|p| p.redo.as_slice())
+    }
+
+    /// A state this session already holds for node `h` (the current position, the recent
+    /// positions or a depth snapshot), without replaying anything.
+    pub fn known_state(&self, h: Hash256) -> Option<&State> {
+        self.cached_state(h)
+    }
+
     /// The parked shared position while a writer is entered.
     pub fn parked_position(&self) -> Option<Option<Hash256>> {
         self.parked.as_ref().map(|p| p.at)

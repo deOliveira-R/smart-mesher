@@ -1501,6 +1501,7 @@ dependencies = [
  "sm-core",
  "sm-lang",
  "sm-op-api",
+ "sm-protocol",
  "sm-testkit",
  "thiserror",
  "toml",

@@ -12,13 +12,16 @@ use sm_op_api::{
 };
 
 use crate::cache;
-use crate::error::{EngineError, Result};
+use crate::error::{EngineError, Result, WriterError};
 use crate::fs::{self, Layout, WriteCtx};
 use crate::fsio::{self, Durability, FaultInjector, ProjectLock};
 use crate::journal::{self, JournalEntry};
 use crate::policy::{Clock, DiagnosticPolicy, SystemClock};
 use crate::project::{History, ProjectConfig};
 use crate::script::{self, ProcessSource, ScriptExport, ScriptOptions, ScriptView};
+
+mod writer;
+pub use writer::{Admit, Turn, WsMark, valid_writer_name};
 
 /// Per-call options of the `apply` family. Deserializable, so a server can take them straight
 /// from a request.
@@ -278,7 +281,7 @@ impl WorkspaceBuilder {
     }
 
     fn finish(self, session: Session, project: Option<Project>, report: OpenReport) -> Workspace {
-        Workspace { session, s: self.s, project, warnings: report.warnings.clone(), report }
+        Workspace { session, s: self.s, project, warnings: report.warnings.clone(), report, w: writer::WriterState::default() }
     }
 
     /// A workspace with no project directory (nothing is saved until
@@ -401,8 +404,19 @@ impl WorkspaceBuilder {
         }
         report.rebaselined = rebaselined.clone();
         let redo_on_disk = redo.clone();
-        if !redo.is_empty() && session.set_redo_stack(redo).is_err() {
+        let mut stale_redo = None;
+        if !redo.is_empty() && session.set_redo_stack(redo.clone()).is_err() {
             report.warnings.push("redo stack does not match HEAD; dropped".into());
+            // With two writers a stale stack is normal (the other writer moved the branch since
+            // the undo): a valid chain of known nodes is kept, outside the session, and handed
+            // back when it fits the tip again.
+            let tl = session.timeline();
+            let chain = redo.iter().all(|h| tl.get(*h).is_some())
+                && matches!(session.head(), Head::Ref(_))
+                && redo.windows(2).all(|w| tl.get(w[1]).is_some_and(|n| n.body.parent == Some(w[0])));
+            if chain {
+                stale_redo = Some(redo);
+            }
         }
         let project = Project {
             layout,
@@ -417,6 +431,7 @@ impl WorkspaceBuilder {
             journal_done: reflog_persisted,
         };
         let mut ws = self.finish(session, Some(project), report);
+        ws.w.stale_redo = stale_redo;
         if ws.s.autosave && !ro {
             ws.persist().map_err(|e| EngineError::NotPersisted { node: None, source: Box::new(e) })?;
         }
@@ -434,6 +449,7 @@ pub struct Workspace {
     project: Option<Project>,
     warnings: Vec<String>,
     report: OpenReport,
+    w: writer::WriterState,
 }
 
 impl Workspace {
@@ -514,11 +530,21 @@ impl Workspace {
         let Some(p) = self.project.as_ref().filter(|_| !self.s.read_only) else {
             return false;
         };
+        // While a writer is entered, HEAD and the redo stack on disk are the shared ones.
+        let head = self.session.parked_head().unwrap_or_else(|| self.session.head());
+        let redo = self.session.parked_redo().unwrap_or_else(|| self.shared_redo());
         !p.dirty.is_empty()
             || p.refs_on_disk != *self.session.timeline().refs()
-            || p.head_on_disk.as_ref() != Some(self.session.head())
-            || p.redo_on_disk != self.session.redo_stack()
+            || p.head_on_disk.as_ref() != Some(head)
+            || p.redo_on_disk != redo
             || p.reflog_persisted < self.session.reflog().len()
+    }
+
+    /// The default writer's redo stack as it goes to `.cache/redo.json`: the session's, or the
+    /// stale chain kept from `open` while the session's is empty.
+    fn shared_redo(&self) -> &[Hash256] {
+        let r = self.session.redo_stack();
+        if r.is_empty() { self.w.stale_redo.as_deref().unwrap_or(&[]) } else { r }
     }
 
     /// Write whatever is not on disk yet, in crash-safe order: node files, then ref files
@@ -526,10 +552,16 @@ impl Workspace {
     /// atomically, so a crash at any point leaves a project that opens (see
     /// [`FaultInjector`]). On failure what already succeeded stays recorded as saved, so a retry
     /// continues where it stopped.
+    ///
+    /// While a writer turn or a mark is open ([`held`](Self::held)) nothing is written: the
+    /// call is deferred to the save after the request.
     pub fn save(&mut self) -> Result<()> {
         self.writable()?;
         if self.project.is_none() {
             return Err(EngineError::NoProject);
+        }
+        if self.w.hold > 0 {
+            return Ok(());
         }
         self.persist()
     }
@@ -560,9 +592,13 @@ impl Workspace {
             }
             Ok(())
         })?;
-        if p.redo_on_disk != self.session.redo_stack() {
-            cache::write_redo(&p.layout, self.session.redo_stack(), ctx)?;
-            p.redo_on_disk = self.session.redo_stack().to_vec();
+        let redo: &[Hash256] = {
+            let r = self.session.redo_stack();
+            if r.is_empty() { self.w.stale_redo.as_deref().unwrap_or(&[]) } else { r }
+        };
+        if p.redo_on_disk != redo {
+            cache::write_redo(&p.layout, redo, ctx)?;
+            p.redo_on_disk = redo.to_vec();
         }
         let log = self.session.reflog();
         // The durable journal first (it is the authority under `history = "process"`), then the
@@ -589,7 +625,7 @@ impl Workspace {
     }
 
     fn autosave(&mut self, node: Option<Hash256>) -> Result<()> {
-        if self.s.autosave && self.project.is_some() {
+        if self.s.autosave && self.project.is_some() && self.w.hold == 0 {
             self.persist().map_err(|e| EngineError::NotPersisted { node, source: Box::new(e) })?;
         }
         Ok(())
@@ -820,8 +856,10 @@ impl Workspace {
             p.dirty.insert(node);
         }
         self.autosave(Some(node))?;
+        self.touch_default_writer();
         if let Some(n) = self.s.snapshot_every
             && self.project.is_some()
+            && self.w.hold == 0
             && self.session.timeline().depth(node).is_some_and(|d| d % n == 0)
         {
             // The op is recorded and saved; a snapshot is only an accelerator.
@@ -927,6 +965,7 @@ impl Workspace {
         let r = self.session.checkout(rev, ctl);
         self.note_replay();
         r?;
+        self.touch_default_writer();
         self.autosave(None)
     }
 
@@ -956,20 +995,32 @@ impl Workspace {
             let _ = self.session.delete_branch(name);
             return Err(e.into());
         }
+        self.touch_default_writer();
         self.autosave(None)
     }
 
     /// Delete a branch (not the one HEAD is on). Its nodes stay in the timeline and on disk.
     pub fn delete_branch(&mut self, name: &str) -> Result<()> {
         self.writable()?;
-        self.session.delete_branch(name)?;
+        self.session.delete_branch(name).map_err(|e| self.branch_in_use(e))?;
         self.autosave(None)
+    }
+
+    /// While a writer is entered, a refusal because the shared HEAD stands on the branch is
+    /// `branch-in-use`; the writer's own branch stays `head-on-branch`.
+    fn branch_in_use(&self, e: TimelineError) -> EngineError {
+        match (&e, self.session.parked_head()) {
+            (TimelineError::HeadOnBranch(n), Some(Head::Ref(p))) if n == p && self.session.head() != &Head::Ref(n.clone()) => {
+                WriterError::BranchInUse(n.clone()).into()
+            }
+            _ => e.into(),
+        }
     }
 
     /// Rename a branch; HEAD follows.
     pub fn rename_branch(&mut self, from: &str, to: &str) -> Result<()> {
         self.writable()?;
-        self.session.rename_branch(from, to)?;
+        self.session.rename_branch(from, to).map_err(|e| self.branch_in_use(e))?;
         self.autosave(None)
     }
 
@@ -979,7 +1030,8 @@ impl Workspace {
         let q = QuietControl::new();
         let r = self.session.reset_branch(name, to, &q.control());
         self.note_replay();
-        r?;
+        r.map_err(|e| self.branch_in_use(e))?;
+        self.touch_default_writer();
         self.autosave(None)
     }
 
@@ -989,16 +1041,59 @@ impl Workspace {
         let r = self.session.undo();
         self.note_replay();
         r?;
+        self.touch_default_writer();
         self.autosave(None)
     }
 
     /// Redo the most recently undone node. The redo stack survives a restart.
+    ///
+    /// The shared redo stack is the default writer's. If another writer moved the branch since
+    /// the undo, the redo is refused (kind `nothing-to-redo`, the message names the steps now on
+    /// top) and the stack is **kept**: it works again once those steps are undone.
     pub fn redo(&mut self) -> Result<()> {
         self.writable()?;
+        if !self.session.is_entered() && self.session.redo_stack().is_empty() {
+            self.restore_stale_redo();
+        }
+        if let Some(top) = self.session.redo_stack().last().copied() {
+            let tip = self.session.position();
+            let parent = self.timeline().get(top).and_then(|n| n.body.parent);
+            if parent != tip {
+                return Err(self.stale_redo_error(parent, tip));
+            }
+        } else if let Some(top) = self.w.stale_redo.as_ref().and_then(|v| v.last().copied()) {
+            let parent = self.timeline().get(top).and_then(|n| n.body.parent);
+            return Err(self.stale_redo_error(parent, self.session.position()));
+        }
         let r = self.session.redo();
         self.note_replay();
         r?;
         self.autosave(None)
+    }
+
+    /// Hand the kept stale stack back to the session when its top fits the tip again.
+    fn restore_stale_redo(&mut self) {
+        if let Some(v) = self.w.stale_redo.take_if(|v| {
+            let top_parent = v.last().and_then(|h| self.session.timeline().get(*h)).and_then(|n| n.body.parent);
+            top_parent == self.session.position()
+        }) && self.session.set_redo_stack(v.clone()).is_err()
+        {
+            self.w.stale_redo = Some(v);
+        }
+    }
+
+    fn stale_redo_error(&self, parent: Option<Hash256>, tip: Option<Hash256>) -> EngineError {
+        let owners = self.owners_pub();
+        let above = self
+            .steps_above(parent, tip)
+            .into_iter()
+            .map(|h| sm_protocol::MovedStep {
+                node: h,
+                op: self.timeline().get(h).map(|n| n.body.op.name.clone()).unwrap_or_default(),
+                writer: owners.get(&h).cloned().flatten(),
+            })
+            .collect();
+        WriterError::RedoStale { above }.into()
     }
 
     // ------------------------------------------------------------------ introspection

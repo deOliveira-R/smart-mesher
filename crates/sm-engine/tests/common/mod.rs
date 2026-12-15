@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind};
 use sm_engine::{ApplyOptions, Durability, FixedClock, Workspace, WorkspaceBuilder};
 use sm_op_api::{
-    ApplyCtx, CodecError, Digest, Hash256, LayerType, MapLayer, OpError, Plugin, QueryCtx, Registry, RegistryError, Services, State,
-    TypedOp, TypedQuery,
+    ApplyCtx, CodecError, Digest, Hash256, LayerType, MapLayer, OpError, Plugin, QueryCtx, Registry, RegistryError, RowChanges, Services,
+    State, TypedOp, TypedQuery, UseSet, Uses,
 };
 
 // ------------------------------------------------------------------ layer
@@ -45,6 +45,21 @@ impl LayerType for CounterLayer {
     }
     fn references_any(&self, ids: &[EntityId]) -> bool {
         ids.iter().any(|i| self.counters.get(*i).is_some())
+    }
+    /// Per-row differences (the two-writers check): ids whose counter differs, appeared or went.
+    fn changes(&self, before: &Self) -> Option<RowChanges> {
+        let mut ids = std::collections::BTreeSet::new();
+        for (id, c) in self.counters.iter() {
+            if before.counters.get(id) != Some(c) {
+                ids.insert(id);
+            }
+        }
+        for (id, _) in before.counters.iter() {
+            if self.counters.get(id).is_none() {
+                ids.insert(id);
+            }
+        }
+        Some(RowChanges::Rows { ids, global: false })
     }
     fn supports_snapshot(&self) -> bool {
         true
@@ -96,6 +111,9 @@ impl TypedOp for Create {
         ctx.layer_mut::<CounterLayer>()?.counters.insert(id, c);
         Ok(())
     }
+    fn reads(&self, _: &State) -> Uses {
+        UseSet::new().into()
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -112,6 +130,9 @@ impl TypedOp for Add {
         let c = ctx.layer_mut::<CounterLayer>()?.counters.get_mut(id).ok_or(OpError::UnknownEntity(id))?;
         c.value += self.delta;
         Ok(())
+    }
+    fn reads(&self, _: &State) -> Uses {
+        UseSet::new().live([self.id]).rows("counter", [self.id]).into()
     }
 }
 
@@ -153,6 +174,9 @@ impl TypedOp for ScaleGain {
         c.gain *= self.factor;
         Ok(())
     }
+    fn reads(&self, _: &State) -> Uses {
+        UseSet::new().live([self.id]).rows("counter", [self.id]).into()
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -165,6 +189,9 @@ impl TypedOp for Delete {
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         tick(ctx)?;
         ctx.retire(self.id)
+    }
+    fn reads(&self, _: &State) -> Uses {
+        UseSet::new().live([self.id]).rows("counter", [self.id]).into()
     }
 }
 
@@ -184,6 +211,9 @@ impl TypedOp for Warn {
         ctx.warn("demo.note", "value is odd", &[id]);
         ctx.info("demo.fyi", "for your information", &[id]);
         Ok(())
+    }
+    fn reads(&self, _: &State) -> Uses {
+        UseSet::new().live([self.id]).rows("counter", [self.id]).into()
     }
 }
 
