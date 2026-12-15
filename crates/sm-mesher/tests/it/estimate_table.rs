@@ -152,6 +152,9 @@ const HEX6: &str = "let c = model.create_prism(sides: 6, height: 1.0, radius: 1.
 /// about 2.7 times the cells `area / h^2` suggests.
 const HOLE: &str = "let b = model.create_brick(x: 1.26, y: 1.26, z: 1.0)\nlet c = model.create_cylinder(height: 3.0, radius: 0.475)\n\
                     let r = model.subtract(targets: [b.body], tools: [c.body])\n";
+/// An L-shaped prism: the swept face is meshed by `submap`.
+const LSHAPE: &str = "let a = model.create_brick(x: 2.0, y: 1.0, z: 1.0)\nlet b = model.create_brick(x: 1.0, y: 2.0, z: 1.0)\n\
+                      model.move(entities: [b.body], delta: [-0.5, 0.5, 0.0])\nlet u = model.unite(bodies: [a.body, b.body])\n";
 const MIXED: &str = "let c = model.create_cylinder(height: 2.0, radius: 1.0)\nlet sp = model.create_sphere(radius: 1.0)\n\
                      model.move(entities: [sp.body], delta: [4.0, 0.0, 0.0])\n";
 
@@ -187,7 +190,14 @@ fn structured_routes_err_high_within_the_factor() {
         rows.push(row(&format!("hexagon wedge {h}"), server(), &format!("{HEX6}{}{}", size(h), auto("prism")), f));
         rows.push(row(&format!("cylinder wedge {h}"), server(), &format!("{CYL}{}{}", size(h), auto("prism")), f));
     }
+    // Submap: an L-shaped face.
+    for h in [0.5, 0.2, 0.1] {
+        rows.push(row(&format!("L-shape default {h}"), server(), &format!("{LSHAPE}{}{}", size(h), auto("default")), f));
+        rows.push(row(&format!("L-shape wedge {h}"), server(), &format!("{LSHAPE}{}{}", size(h), auto("prism")), f));
+    }
     // O-grid plus sweep (the default picks ogrid at 0.5 to 0.2) and pave plus sweep (at 0.1).
+    // The largest row (about 270,000 cells): the margin must not drift down with the count.
+    rows.push(row("cylinder default 0.03", server(), &format!("{CYL}{}{}", size(0.03), auto("default")), f));
     for h in [0.5, 0.3, 0.2, 0.1] {
         rows.push(row(&format!("cylinder default {h}"), server(), &format!("{CYL}{}{}", size(h), auto("default")), f));
     }
@@ -204,6 +214,7 @@ fn structured_routes_err_high_within_the_factor() {
     rows.push(row("brick-hole wedge 0.2", server(), &format!("{HOLE}{}{}", size(0.2), auto("prism")), f));
     // The committed pin deck: a uniform size, and the thickness field (graded: its own factor).
     let thick = "mesh.default_size(function: \"thickness\", params: {k: 0.25, tol: 0.00035, h_max: 0.65})\n";
+    rows.push(row("pin deck default 0.2", imported(&pin_deck()), &format!("{}{}", size(0.2), auto("default")), f));
     rows.push(row("pin deck default 0.3", imported(&pin_deck()), &format!("{}{}", size(0.3), auto("default")), f));
     rows.push(row("pin deck default 1.0", imported(&pin_deck()), &format!("{}{}", size(1.0), auto("default")), f));
     rows.push(row("pin deck thickness hex", imported(&pin_deck()), &format!("{thick}{}", auto("default")), 2.5));
@@ -220,7 +231,11 @@ fn tets_err_high_within_the_factor() {
         rows.push(row(&format!("cylinder tet {h}"), server(), &format!("{CYL}{}{}", size(h), auto("tet")), f));
         rows.push(row(&format!("sphere tet {h}"), server(), &format!("{SPHERE}{}{}", size(h), auto("tet")), f));
         rows.push(row(&format!("brick-hole tet {h}"), server(), &format!("{HOLE}{}{}", size(h), auto("tet")), f));
+        rows.push(row(&format!("L-shape tet {h}"), server(), &format!("{LSHAPE}{}{}", size(h), auto("tet")), f));
     }
+    // The largest tet rows (about 40,000 and 65,000 tets).
+    rows.push(row("sphere tet 0.1", server(), &format!("{SPHERE}{}{}", size(0.1), auto("tet")), f));
+    rows.push(row("cylinder tet 0.1", server(), &format!("{CYL}{}{}", size(0.1), auto("tet")), f));
     report(&rows);
 }
 
@@ -241,42 +256,15 @@ fn the_mini_3x3_deck_errs_high_on_the_hex_and_wedge_routes() {
     };
     let thick = "mesh.default_size(function: \"thickness\", params: {k: 0.25, tol: 0.00035, h_max: 0.65})\n";
     // The thickness field coarsens inward, so the estimate (boundary spacing) is above the cells.
+    let z = "let vert = all edges - all edges\nfor e in all edges {\n  let me = model.measure(entity: e)\n  if (me.bbox.hi[2] - me.bbox.lo[2]) > 1.0 {\n    set vert = vert | e\n  }\n}\nmesh.intervals(targets: vert, count: 10)\n";
+    let c03 = "mesh.size(targets: all volumes, size: 0.3)\n";
+    // The rows the task opened with: 0.60 and 0.85 before (estimate over cells).
     let rows = [
+        row("mini 3x3 size 0.3 hex_only", imported(&d), &format!("{c03}{}", auto("hex_only")), STRUCTURED_FACTOR),
+        row("mini 3x3 size 0.3, z 10 hex_only", imported(&d), &format!("{c03}{z}{}", auto("hex_only")), STRUCTURED_FACTOR),
+        row("mini 3x3 thickness, z 10 hex", imported(&d), &format!("{thick}{z}{}", auto("default")), STRUCTURED_FACTOR),
         row("mini 3x3 thickness hex", imported(&d), &format!("{thick}{}", auto("default")), 2.5),
         row("mini 3x3 thickness wedge", imported(&d), &format!("{thick}{}", auto("prism")), 2.5),
     ];
-    report(&rows);
-}
-
-/// A face-only run counts the cells of the faces: the face estimate errs high too.
-#[test]
-fn face_runs_err_high() {
-    let face_row = |name: &str, model: &str, h: f64, scheme: &str| {
-        let mut s = server();
-        let body = format!(
-            "{model}{}let sel = all faces - all faces\n\
-             for f in all faces {{\n  let fm = model.measure(entity: f)\n  \
-             if (fm.bbox.hi[2] - fm.bbox.lo[2]) < 0.000000001 and fm.bbox.lo[2] < 0.0 {{\n    set sel = sel | f\n  }}\n}}\n\
-             mesh.scheme(targets: sel, scheme: \"{scheme}\")\n\
-             let pl = mesh.plan(targets: sel)\nprint \"estimated\", pl.estimated_cells\n\
-             let m = mesh.run(targets: sel)\nlet mi = mesh.info(mesh: m.mesh[0])\nprint \"cells\", mi.cells\n",
-            size(h)
-        );
-        let v = script(&mut s, &body);
-        let out = v["output"].as_str().unwrap_or_default();
-        Row {
-            name: name.to_owned(),
-            est: number(out, "estimated"),
-            act: number(out, "cells"),
-            factor: STRUCTURED_FACTOR,
-            schemes: scheme.to_owned(),
-        }
-    };
-    let mut rows = Vec::new();
-    for h in [0.2, 0.1] {
-        rows.push(face_row(&format!("cap pave {h}"), CYL, h, "pave"));
-        rows.push(face_row(&format!("cap trimesh {h}"), CYL, h, "trimesh"));
-        rows.push(face_row(&format!("hole face pave {h}"), HOLE, h, "pave"));
-    }
     report(&rows);
 }

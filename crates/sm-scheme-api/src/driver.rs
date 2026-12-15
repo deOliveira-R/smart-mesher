@@ -620,7 +620,7 @@ impl<'r> Driver<'r> {
     ///   density factor for the scheme (o-grid, paved quads, paved quads around holes, triangles),
     ///   with the area of the polygon through the planned boundary nodes and `h` the mean planned
     ///   boundary spacing of the face;
-    /// - **tetrahedral** (a scheme with [`Caps::TET`], not hex or wedge): `11 V w + T`, with `V`
+    /// - **tetrahedral** (a scheme with [`Caps::TET`], not hex or wedge): `12 V w + T`, with `V`
     ///   the volume, `w` the area-weighted mean of `h^-3` over its boundary faces, and `T` the
     ///   equilateral boundary triangles `4/sqrt(3) area / h^2`;
     /// - **every other volume** (mapped, polyhedral, unresolved): the cube of the geometric mean
@@ -646,35 +646,6 @@ impl<'r> Driver<'r> {
                 continue;
             }
             let mut edges: Vec<EntityId> = view.volume_faces(t).iter().flat_map(|&f| view.coedges(f).map(|c| c.key.edge)).collect();
-            edges.sort_unstable();
-            edges.dedup();
-            let est = geo(&mut edges.iter().filter_map(|&e| plan.intervals(e))).or_else(|| geo(&mut plan.intervals.iter().map(|p| p.1)));
-            total += est.unwrap_or(0.0);
-        }
-        total
-    }
-
-    /// Cell count estimate of `plan` for a run on the faces in `targets` (surface meshes), summed
-    /// per face with the surface rule of [`Driver::estimate_cells`] (the planned boundary spacing
-    /// and the density factor of the face's scheme; a `map` face is exact). A face the plan has
-    /// no boundary for takes the square of the geometric mean of its planned edge counts (the
-    /// mean over the whole plan when it has none), which is exact for a structured quad.
-    pub fn estimate_face_cells(plan: &Plan, view: &dyn TopologyView, targets: &[EntityId]) -> f64 {
-        let geo = |counts: &mut dyn Iterator<Item = u32>| -> Option<f64> {
-            let (mut sum, mut n) = (0.0_f64, 0usize);
-            for c in counts {
-                sum += f64::from(c.max(1)).fm_ln();
-                n += 1;
-            }
-            (n > 0).then(|| (sum / n as f64).fm_exp().powi(2))
-        };
-        let mut total = 0.0;
-        for &f in targets {
-            if let Some(n) = face_cells(plan, view, f) {
-                total += n;
-                continue;
-            }
-            let mut edges: Vec<EntityId> = view.face_edges(f).to_vec();
             edges.sort_unstable();
             edges.dedup();
             let est = geo(&mut edges.iter().filter_map(|&e| plan.intervals(e))).or_else(|| geo(&mut plan.intervals.iter().map(|p| p.1)));
@@ -926,11 +897,11 @@ const AREA_SAMPLES_MAX: u32 = 64;
 /// puts on a face over what the planned boundary spacing `h` alone gives. Measured on the table
 /// of `tests/it/estimate_table.rs`; each is the upper end of what that table measured, so the
 /// estimate errs high.
-const QUAD_FILL: f64 = 1.25;
+const QUAD_FILL: f64 = 1.4;
 /// O-grid faces: the central block and the collar are finer than the circle spacing.
 const OGRID_FILL: f64 = 2.0;
 /// Tetrahedra per `volume / h^3`: 6 sqrt(2) = 8.49 for a regular tetrahedron of edge `h`.
-const TET_PER_VOLUME: f64 = 11.0;
+const TET_PER_VOLUME: f64 = 12.0;
 /// Equilateral triangles per `area / h^2`: 4 / sqrt(3).
 const TRI_PER_AREA: f64 = 2.309_401_076_758_503;
 /// Quad faces with holes that the o-grid does not take (paved): `pave` puts several times the

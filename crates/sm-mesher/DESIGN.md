@@ -133,9 +133,11 @@ when a target face has no request of its own but a bounding volume has one, and 
 shows `why: default` for such edges.
 
 Cell budget for faces: the driver's estimate counts volumes, so for a face run the driver budget
-is off and `mesh.run` checks `Driver::estimate_face_cells` (the same upper-leaning rule, per face)
-against `max_cells` after the first plan (same `OverBudget` text). Re-plans after a failure are
-not budget-checked for faces (the driver's budget is the only hook).
+is off and `mesh.run` checks `sum over faces of (geometric mean of the face's edge counts)^2`
+against `max_cells` after the first plan (same `OverBudget` text). This face estimate is not
+upper-leaning (W6-5 did not change it; a `Driver::estimate_face_cells` is proposed in the
+`sm-scheme-api` DESIGN.md). Re-plans after a failure are not budget-checked for faces (the driver's
+budget is the only hook).
 
 Atomicity: the driver builds into a fresh builder and `finish` leaves the allocator unchanged on
 error, so a failed run adopts nothing; the engine discards the scratch state.
@@ -189,9 +191,10 @@ faces see "Surface-only runs".
 The estimate and its factors are specified in `sm-scheme-api` DESIGN.md (W6-5), with the table of
 estimate over cells for every route. `mesh.default_size` builds the size field once to validate it and
 the build goes into the derived cache: the `mesh.auto`, `mesh.run` and `mesh.plan` that follow on the
-same model take a cache hit (W6-2), so the validation is the only build, not an extra one
-(`SM_MESHER_TIMERS=1`: `mesh.default_size validate 0.021`, then `size_field cache hit`); it is
-wasted only when the model changes before the next mesh op.
+same model and the same region (every volume) take a cache hit (W6-2), so the validation is the only
+build, not an extra one (`SM_MESHER_TIMERS=1` on the pin deck: `mesh.default_size validate 0.021`,
+then `size_field cache hit`). It is wasted when the model changes before the next mesh op, or when
+the next run names a subset of the volumes (another region key).
 
 ### mesh.delete
 
