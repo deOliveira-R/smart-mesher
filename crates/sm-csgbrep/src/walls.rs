@@ -287,4 +287,44 @@ mod tests {
         assert!(t.edge_ends(e11).is_some());
         assert_eq!(share_walls(&mut t, [1.0; 3], [2, 2, 1], &protos).unwrap(), 0);
     }
+
+    /// A wall edge without a carrier is split where the point is, not at its middle (the old code
+    /// used the parameter 0.5 whatever the point).
+    #[test]
+    fn a_carrierless_wall_edge_is_split_at_the_point() {
+        let mut t = TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = brick(&mut t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let b = brick(&mut t, Point3::new(5.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let eb = edge_between(&t, [5.0, 0.0, 0.0], [5.0, 1.0, 0.0]);
+        split_at(&mut t, eb, [5.0, 0.3, 0.0]);
+        let ea = edge_between(&t, [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]);
+        t.set_carrier(ea, Carrier::None).unwrap();
+        let protos = [
+            WallProto { lo: [0.0; 3], hi: [1.0; 3], volumes: &[a.volume] },
+            WallProto { lo: [5.0, 0.0, 0.0], hi: [6.0, 1.0, 1.0], volumes: &[b.volume] },
+        ];
+        // The point (0.3 on y) reaches the x = 1 wall of A (image of B's x = 0 vertex) and A's x = 0 wall.
+        assert!(share_walls(&mut t, [1.0; 3], [2, 1, 1], &protos).unwrap() >= 2);
+        // The old parameter 0.5 would have put no vertex at y = 0.3: the halves meet at (1, 0.3, 0).
+        let lo = edge_between(&t, [1.0, 0.0, 0.0], [1.0, 0.3, 0.0]);
+        let hi = edge_between(&t, [1.0, 0.3, 0.0], [1.0, 1.0, 0.0]);
+        assert_ne!(lo, hi);
+        assert_eq!(share_walls(&mut t, [1.0; 3], [2, 1, 1], &protos).unwrap(), 0);
+    }
+
+    /// A non-finite bound or pitch is an error, not a silent no-op.
+    #[test]
+    fn a_non_finite_bound_is_an_error() {
+        let mut t = TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = brick(&mut t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let ok = WallProto { lo: [0.0; 3], hi: [1.0; 3], volumes: &[a.volume] };
+        let bad_hi = WallProto { hi: [1.0, f64::NAN, 1.0], ..ok };
+        let bad_lo = WallProto { lo: [f64::NEG_INFINITY, 0.0, 0.0], ..ok };
+        for p in [bad_hi, bad_lo] {
+            assert!(matches!(share_walls(&mut t, [1.0; 3], [2, 1, 1], &[p]), Err(CsgbrepError::Invalid(_))));
+        }
+        assert!(matches!(share_walls(&mut t, [f64::NAN, 1.0, 1.0], [2, 1, 1], &[ok]), Err(CsgbrepError::Invalid(_))));
+    }
 }
