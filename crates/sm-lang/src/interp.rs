@@ -1022,9 +1022,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
         }
     }
 
-    /// `timeline.branch(name)`, `timeline.checkout(ref | node | empty)`, `timeline.undo()`, `timeline.redo()`.
+    /// `timeline.branch(name)`, `timeline.checkout(ref | node | empty)`, `timeline.undo()`, `timeline.redo()`,
+    /// `timeline.reset(name, to: node)`, `timeline.delete_branch(name)`, `timeline.rename_branch(name, to: new)`.
     fn exec_timeline(&mut self, call: &Call, span: Span) -> IR<Val> {
-        const VERBS: [&str; 5] = ["branch", "checkout", "undo", "redo", "head"];
+        const VERBS: [&str; 8] = ["branch", "checkout", "undo", "redo", "reset", "delete_branch", "rename_branch", "head"];
         let verb = call.path.segs[1].name.clone();
         if self.batch.is_some() {
             let d = Diagnostic::error("timeline-in-batch", span, "timeline commands cannot be part of a batch")
@@ -1037,7 +1038,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 .label("not a timeline command");
             d = match suggest(&verb, VERBS) {
                 Some(s) => d.help(format!("did you mean `timeline.{s}`?")),
-                None => d.help("timeline commands: branch(name), checkout(ref | node | empty), undo(), redo(), head()"),
+                None => d.help("timeline commands: branch(name), checkout(ref | node | empty), undo(), redo(), reset(name, to), delete_branch(name), rename_branch(name, to), head()"),
             };
             return self.fail(d);
         }
@@ -1045,8 +1046,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             return self.timeline_head_value(call, span);
         }
         let allowed: &[&str] = match verb.as_str() {
-            "branch" => &["name", "at"],
+            "branch" => &["name", "at", "switch"],
             "checkout" => &["ref", "node", "empty"],
+            "reset" | "rename_branch" => &["name", "to"],
+            "delete_branch" => &["name"],
             _ => &[],
         };
         let args = self.command_args("timeline", &verb, call, allowed)?;
@@ -1068,7 +1071,20 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                         Some(h) => Some(self.parse_hash("at", &h, &args)?),
                         None => None,
                     };
-                    TimelineCommand::Branch { name, at }
+                    match args.iter().find(|(k, ..)| k == "switch") {
+                        None | Some((_, Val::Bool(true), _)) => TimelineCommand::Branch { name, at },
+                        Some((_, Val::Bool(false), _)) => TimelineCommand::Create { name, at },
+                        Some((_, other, sp)) => {
+                            let d = Diagnostic::error(
+                                "type-mismatch",
+                                *sp,
+                                format!("`switch` must be true or false, found {}", other.a_type()),
+                            )
+                            .label("not a bool")
+                            .help("`switch: false` creates the branch and stays where you are");
+                            return self.fail(d);
+                        }
+                    }
                 }
                 None => {
                     return self.fail(
@@ -1098,6 +1114,34 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                             .label("which revision?")
                             .help("`timeline.checkout(\"main\")` (a branch), `timeline.checkout(node: \"<hash>\")`, `timeline.checkout(empty: true)`");
                         return self.fail(d);
+                    }
+                }
+            }
+            "reset" | "delete_branch" | "rename_branch" => {
+                let Some(name) = want_str(self, "name", &args)? else {
+                    let d = Diagnostic::error("missing-argument", call.args_span, format!("`timeline.{verb}` needs the branch name"))
+                        .label(format!("write `timeline.{verb}(\"name\"{})`", if verb == "delete_branch" { "" } else { ", to: ..." }));
+                    return self.fail(d);
+                };
+                match verb.as_str() {
+                    "delete_branch" => TimelineCommand::DeleteBranch(name),
+                    _ => {
+                        let Some(to) = want_str(self, "to", &args)? else {
+                            let what = if verb == "reset" { "the node hash" } else { "the new branch name" };
+                            let d = Diagnostic::error("missing-argument", call.args_span, format!("`timeline.{verb}` needs `to`: {what}"))
+                                .label("what to?")
+                                .help(if verb == "reset" {
+                                    "`timeline.reset(\"main\", to: \"<hash>\")` moves the branch to that node"
+                                } else {
+                                    "`timeline.rename_branch(\"old\", to: \"new\")`"
+                                });
+                            return self.fail(d);
+                        };
+                        if verb == "reset" {
+                            TimelineCommand::Reset { name, to: self.parse_hash("to", &to, &args)? }
+                        } else {
+                            TimelineCommand::RenameBranch { from: name, to }
+                        }
                     }
                 }
             }

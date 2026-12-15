@@ -129,6 +129,10 @@ impl<'w> SessionHost<'w> {
             TimelineCommand::Checkout(rev) => self.ws.checkout(rev.clone())?,
             TimelineCommand::Undo => self.ws.undo()?,
             TimelineCommand::Redo => self.ws.redo()?,
+            TimelineCommand::Create { name, at } => self.ws.create_branch(name, *at)?,
+            TimelineCommand::Reset { name, to } => self.ws.reset_branch(name, *to)?,
+            TimelineCommand::DeleteBranch(name) => self.ws.delete_branch(name)?,
+            TimelineCommand::RenameBranch { from, to } => self.ws.rename_branch(from, to)?,
             other => {
                 return Err(SessionError::new(
                     "timeline-unsupported",

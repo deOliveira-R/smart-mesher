@@ -95,6 +95,13 @@ impl Host for ReplayHost {
             TimelineCommand::Checkout(rev) => self.session.checkout(rev.clone(), &q.control()),
             TimelineCommand::Undo => self.session.undo(),
             TimelineCommand::Redo => self.session.redo(),
+            TimelineCommand::Create { name, at } => match at.or(self.session.position()) {
+                Some(h) => self.session.create_branch_at(name, h),
+                None => Err(TimelineError::EmptyPosition),
+            },
+            TimelineCommand::Reset { name, to } => self.session.reset_branch(name, *to, &q.control()),
+            TimelineCommand::DeleteBranch(name) => self.session.delete_branch(name),
+            TimelineCommand::RenameBranch { from, to } => self.session.rename_branch(from, to),
         };
         r.map_err(|e| tl_err(&e))
     }

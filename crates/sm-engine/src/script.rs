@@ -5,11 +5,12 @@
 //! * `path` (default): the lean script, the ops on the chain from the root to a branch tip, as
 //!   [`sm_lang::record_script`] writes them. Undone and abandoned work is not in it.
 //! * `journal`: the full process in order. Every op as applied, and `timeline.undo()`,
-//!   `timeline.redo()`, `timeline.checkout(..)` and `timeline.branch(..)` as statements, so
-//!   running it on a fresh project reproduces the timeline nodes, the refs and the tip. The
-//!   steps come from the durable journal (`history = "process"`), else from the checkout's
-//!   cache log. A step the language cannot say (`reset`, deleting or renaming a branch) is
-//!   written as a comment and the export is marked incomplete.
+//!   `timeline.redo()`, `timeline.checkout(..)`, `timeline.branch(..)`, `timeline.reset(..)`,
+//!   `timeline.delete_branch(..)` and `timeline.rename_branch(..)` as statements, so running it
+//!   on a fresh project reproduces the timeline nodes, the refs and the tip. The steps come
+//!   from the durable journal (`history = "process"`), else from the checkout's cache log. A
+//!   step the language cannot say would be written as a comment and the export marked
+//!   incomplete; every step of today's journals has a statement.
 //!
 //! Staged inputs are named by relative path and content hash: before the first op the script
 //! stages `inputs/<sha256>.stp` and asserts the hash, so a missing file is an `io` error and a
@@ -314,7 +315,6 @@ struct Walk<'a> {
     notes: Vec<String>,
     complete: bool,
     every: bool,
-    renaming_head: bool,
     /// The log was written by this checkout (cache or memory): every step must start where the
     /// steps before it ended. A durable log may come from other checkouts (a clone's HEAD is its
     /// own), so there a step that starts elsewhere gets the checkout it implies.
@@ -412,23 +412,6 @@ impl<'a> Walk<'a> {
         self.sync_to(i, e, head, e.from)
     }
 
-    fn unsupported(&mut self, e: &JournalEntry) {
-        let what = format!(
-            "{}{}{}",
-            e.action,
-            e.ref_name.as_ref().map_or(String::new(), |r| format!(" {r}")),
-            match (e.from, e.to) {
-                (Some(f), Some(t)) => format!(" {f} -> {t}"),
-                (Some(f), None) => format!(" {f} -> -"),
-                (None, Some(t)) => format!(" - -> {t}"),
-                (None, None) => String::new(),
-            }
-        );
-        self.comment(&format!("NOT REPRODUCED (the language has no statement for it): {what}"));
-        self.notes.push(format!("step `{what}` has no script statement; the replay will differ here"));
-        self.complete = false;
-    }
-
     fn step(&mut self, steps: &[JournalEntry], i: &mut usize) -> Result<()> {
         let e = &steps[*i];
         let reg = self.cx.engine.registry();
@@ -500,8 +483,8 @@ impl<'a> Walk<'a> {
                     self.head = Head::Ref(name);
                     return Ok(());
                 }
-                // `Workspace::fork`: the branch is created, then checked out; a failed fork
-                // deletes it again.
+                // `Workspace::fork`: the branch is created, then checked out (a failed fork deletes it
+                // again, which reads as a create and a delete).
                 let next = steps.get(*i + 1);
                 match next {
                     Some(n) if n.action == "checkout" && n.ref_name.as_deref() == Some(name.as_str()) && n.to == Some(at) => {
@@ -520,12 +503,10 @@ impl<'a> Walk<'a> {
                         self.landed();
                         *i += 1;
                     }
-                    Some(n) if n.action == "delete-branch" && n.ref_name.as_deref() == Some(name.as_str()) => {
-                        self.notes.push(format!("a fork `{name}` that failed was created and deleted again; left out"));
-                        *i += 1;
-                    }
                     _ => {
-                        self.unsupported(e);
+                        // A branch created where it was, with HEAD left alone (`create_branch_at`).
+                        let r = self.node_ref(at);
+                        self.line(&format!("timeline.branch({q}, at: {r}, switch: false)"));
                         self.refs.insert(name, at);
                     }
                 }
@@ -573,33 +554,52 @@ impl<'a> Walk<'a> {
                 let (Some(name), Some(to)) = (e.ref_name.clone(), e.to) else {
                     return Err(self.bad(*i, e, "a reset names no branch or node"));
                 };
-                self.unsupported(e);
-                if self.head == Head::Ref(name.clone()) {
-                    self.pos = Some(to);
+                if self.refs.get(&name).copied() != e.from || e.from.is_none() {
+                    return Err(self.bad(*i, e, "the branch is not where the reset says it was"));
                 }
+                if self.cx.tl.get(to).is_none() {
+                    return Err(self.bad(*i, e, "the node is not in the timeline"));
+                }
+                let target = self.node_ref(to);
+                self.line(&format!("timeline.reset({}, to: {target})", lit(&name)));
+                let attached = self.head == Head::Ref(name.clone());
                 self.refs.insert(name, to);
+                if attached {
+                    self.pos = Some(to);
+                    self.landed();
+                }
             }
             "delete-branch" => {
                 let name = e.ref_name.clone().ok_or_else(|| self.bad(*i, e, "it names no branch"))?;
-                self.unsupported(e);
+                if self.refs.get(&name).copied() != e.from || e.from.is_none() {
+                    return Err(self.bad(*i, e, "the branch is not where the delete says it was"));
+                }
+                if self.head == Head::Ref(name.clone()) {
+                    return Err(self.bad(*i, e, "a delete of the branch HEAD is attached to"));
+                }
+                self.line(&format!("timeline.delete_branch({})", lit(&name)));
                 self.refs.remove(&name);
             }
             "rename-branch" => {
-                let name = e.ref_name.clone().ok_or_else(|| self.bad(*i, e, "it names no branch"))?;
-                self.unsupported(e);
-                match (e.from, e.to) {
-                    (Some(_), None) => {
-                        self.renaming_head = self.head == Head::Ref(name.clone());
-                        self.refs.remove(&name);
-                    }
-                    (None, Some(h)) => {
-                        self.refs.insert(name.clone(), h);
-                        if std::mem::take(&mut self.renaming_head) {
-                            self.head = Head::Ref(name);
-                        }
-                    }
-                    _ => return Err(self.bad(*i, e, "a rename step has an unexpected shape")),
+                // A rename is two entries: the old name goes (`from`), the new one appears (`to`).
+                let old = e.ref_name.clone().ok_or_else(|| self.bad(*i, e, "it names no branch"))?;
+                let (Some(h), None) = (e.from, e.to) else {
+                    return Err(self.bad(*i, e, "a rename starts with the old name going away"));
+                };
+                let Some(next) = steps.get(*i + 1).filter(|n| n.action == "rename-branch" && n.from.is_none() && n.to == Some(h)) else {
+                    return Err(self.bad(*i, e, "a rename is not followed by the new name appearing"));
+                };
+                let new = next.ref_name.clone().ok_or_else(|| self.bad(*i + 1, next, "it names no branch"))?;
+                if self.refs.get(&old).copied() != Some(h) || self.refs.contains_key(&new) {
+                    return Err(self.bad(*i, e, "the branch is not where the rename says it was, or the new name is taken"));
                 }
+                self.line(&format!("timeline.rename_branch({}, to: {})", lit(&old), lit(&new)));
+                self.refs.remove(&old);
+                self.refs.insert(new.clone(), h);
+                if self.head == Head::Ref(old) {
+                    self.head = Head::Ref(new);
+                }
+                *i += 1;
             }
             "history" => {
                 let v = e.value.clone().unwrap_or_default();
@@ -629,7 +629,6 @@ fn walk<'a>(
         notes: Vec::new(),
         complete: true,
         every: o.check == ScriptCheck::Every,
-        renaming_head: false,
         strict,
         wanted,
         vars: BTreeMap::new(),
