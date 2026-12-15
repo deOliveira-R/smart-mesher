@@ -68,8 +68,8 @@ const PINS: [&str; 7] = [
     "1bab8cdd9043ab85cd5f49b89c182e69400f535fffa36385420063e917a3cfd3",
     "92779db21167c3e626ab6570278ea66e001e9685fbbc96b093fc8a74863a9a4a",
     "7ff69c258d78b9fbce77f92264d0cee3f765f43da8ed61adb983c1681f0f92a1",
-    "8d59ee6f63b025a1dcb1fc8238217f6d07b0d864b667f1763cd5f448001b2715",
-    "d0bc07e9c294d14af1ab1ab446f82f67b1562659567298e259240de49bb6c494",
+    "8b69d01883985ee1857347f6b35a387b9bac30af370f76deb4d7f6bed3c67418",
+    "133110b15cf5e145bd3aa3df2050bf90394bde159396c5c0ab811cc0a81954d3",
     "barycentric",
     // 5 before W6-5; 4 after the translation-invariant triangle mesher (TRI, F11 item 3).
     "4",

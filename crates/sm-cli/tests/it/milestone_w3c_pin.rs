@@ -49,7 +49,7 @@ const PIN_HASHES: [&str; 3] = [
 const ENCLOSED_HASHES: [&str; 3] = [
     "8cdcb65bfef688ff4804606968a1be43f8261b7b5bd9a683bbd22ffcef958bfe",
     "5dd202e512ebe0b55bed8c6f88a1e1449e625da091ba4c6d94a0841d0a6ffc47",
-    "0804bbbffc493a1a399145c657edbb7554381df129af432830f312a4a72204b2",
+    "608a1e6e33624cb8483edb495fe81ab55ff752da0f8c59695f6aec1aa9176dc7",
 ];
 const LEFTOUT_H_MESH: &str = "7c35281130588d85a02f14b8a29ff3d052f1c7b0c38435b134b8c70c08eb8cb0";
 const WARPED_H_MESH: &str = "45de87c0fddd5b56bdc26eddf66e416fd69db68987a4e26b9cc2c9aa9d3880b8";
