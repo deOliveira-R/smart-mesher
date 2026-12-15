@@ -561,8 +561,8 @@ impl TypedOp for MeshDefaultSize {
 /// `mesh.run` and `mesh.auto` with `mesh.over_budget`, whose message names this op.
 ///
 /// `max_cells` absent resets the budget to the server's default. The estimate it is compared with
-/// is the planner's (`Driver::estimate_cells`: it only guards against runaway requests and can
-/// be several times off in either direction, see `mesh.plan`).
+/// is the planner's (`Driver::estimate_cells`): an upper-leaning estimate that is at least the
+/// cells the mesh has (see `mesh.plan`), so the budget refuses on the estimate.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MeshBudget {

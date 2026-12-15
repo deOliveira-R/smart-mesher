@@ -30,6 +30,10 @@ fn over_budget_is_a_coded_refusal_that_names_the_op_and_the_ceiling() {
     let text = e.to_string();
     assert!(text.contains("mesh.over_budget"), "{text}");
     assert!(text.contains("above the budget of 10"), "{text}");
+    // It says the figure is an estimate (no promise about its direction) and names the op that raises the budget.
+    assert!(text.contains("estimate"), "says it is an estimate: {text}");
+    assert!(text.contains("mesh.budget"), "names mesh.budget: {text}");
+    assert!(!text.contains("will have fewer") && !text.contains("upper-leaning"), "no promise about the direction: {text}");
     assert!(text.contains("mesh.budget(max_cells: N)") && text.contains("100000000"), "names how to raise it: {text}");
     assert_eq!(s.state().hash(), h, "a refused run changes nothing");
     // `mesh.auto` refuses the same way.

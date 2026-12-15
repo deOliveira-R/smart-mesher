@@ -606,23 +606,30 @@ impl<'r> Driver<'r> {
         self.mesh_loop(input, intent, &rej, Some(plan), exec, builder, alloc)
     }
 
-    /// Cell count estimate of `plan` for the volumes in `targets`, summed per volume:
+    /// Upper-leaning cell count estimate of `plan` for the volumes in `targets`, summed per
+    /// volume. The budget refuses on this figure, so it errs high: on the table of
+    /// `sm-mesher` `estimate_table` it is at least the cells the mesh has, and at most 2.5 times
+    /// them on structured routes (2.0 on tets) with a uniform size. It has no upper bound when the
+    /// size field coarsens inward: only the planned boundary spacing is seen.
     ///
     /// - **swept** (the plan gives a face the role [`Role::SweepSource`] for the volume): per
     ///   source face, its planned cell count times the planned axial count (the sum of interval
     ///   counts along one column of the linking faces). A source face meshed by `map` is exact
-    ///   (`i * j` from its solved layout). Any other source face is `area / h^2` plus half a cell per
-    ///   boundary interval (quads) or `4/sqrt(3) area / h^2` (triangle-only caps), with the area of the polygon through the
-    ///   planned boundary nodes and `h` the mean planned boundary spacing of the face;
-    /// - **every other volume** (mapped, tetrahedral, polyhedral, unresolved): the cube of the
-    ///   geometric mean of the solved interval counts of its edges. That is exact for a
-    ///   structured hex brick (`a*b*c`) and counts cube-sized cells, so for tetrahedra it is
-    ///   low by the cells-per-cube factor of the tet mesh. Edges not in the plan are skipped; a
-    ///   volume with none falls back to the mean over the whole plan.
+    ///   (`i * j` from its solved layout). Any other source face is `area / h^2` plus half a cell
+    ///   per boundary interval (quads) or `4/sqrt(3) area / h^2` (triangle-only caps), times a
+    ///   density factor for the scheme (o-grid, paved quads, paved quads around holes, triangles),
+    ///   with the area of the polygon through the planned boundary nodes and `h` the mean planned
+    ///   boundary spacing of the face;
+    /// - **tetrahedral** (a scheme with [`Caps::TET`], not hex or wedge): `12 V w + T`, with `V`
+    ///   the volume, `w` the area-weighted mean of `h^-3` over its boundary faces, and `T` the
+    ///   equilateral boundary triangles `4/sqrt(3) area / h^2`;
+    /// - **every other volume** (mapped, polyhedral, unresolved): the cube of the geometric mean
+    ///   of the solved interval counts of its edges, exact for a structured hex brick
+    ///   (`a*b*c`). Edges not in the plan are skipped; a volume with none falls back to the mean
+    ///   over the whole plan.
     ///
-    /// A swept volume whose source face or axial count cannot be found (no geometry, no
-    /// column) takes the second rule. Boundary spacing `h` overestimates the cell count of a
-    /// source face whose size field coarsens inward.
+    /// A swept or tetrahedral volume whose faces or axial count cannot be measured takes the last
+    /// rule. See DESIGN.md, W6-5, for the factors and the table they come from.
     pub fn estimate_cells(plan: &Plan, view: &dyn TopologyView, targets: &[EntityId]) -> f64 {
         let geo = |counts: &mut dyn Iterator<Item = u32>| -> Option<f64> {
             let (mut sum, mut n) = (0.0_f64, 0usize);
@@ -634,7 +641,7 @@ impl<'r> Driver<'r> {
         };
         let mut total = 0.0;
         for &t in targets {
-            if let Some(n) = swept_cells(plan, view, t) {
+            if let Some(n) = swept_cells(plan, view, t).or_else(|| tet_cells(plan, view, t)) {
                 total += n;
                 continue;
             }
@@ -886,6 +893,22 @@ fn job_keys(plan: &Plan, input: &MeshInput<'_>) -> BTreeMap<Job, u128> {
 
 /// Samples per edge when the area of a face is taken from its planned boundary.
 const AREA_SAMPLES_MAX: u32 = 64;
+/// Density factors of the surface estimate (see [`Driver::estimate_cells`]): the cells a scheme
+/// puts on a face over what the planned boundary spacing `h` alone gives. Measured on the table
+/// of `tests/it/estimate_table.rs`; each is the upper end of what that table measured, so the
+/// estimate errs high.
+const QUAD_FILL: f64 = 1.4;
+/// O-grid faces: the central block and the collar are finer than the circle spacing.
+const OGRID_FILL: f64 = 2.0;
+/// Tetrahedra per `volume / h^3`: 6 sqrt(2) = 8.49 for a regular tetrahedron of edge `h`.
+const TET_PER_VOLUME: f64 = 12.0;
+/// Equilateral triangles per `area / h^2`: 4 / sqrt(3).
+const TRI_PER_AREA: f64 = 2.309_401_076_758_503;
+/// Quad faces with holes that the o-grid does not take (paved): `pave` puts several times the
+/// cells of `area / h^2` around a hole when the gap to the outer loop is under `h`.
+const HOLE_FILL: f64 = 3.6;
+/// Triangle faces: the advancing front gives edges shorter than `h`.
+const TRI_FILL: f64 = 1.4;
 
 /// Estimated cells of the volume `vol` when the plan sweeps it (see [`Driver::estimate_cells`]).
 fn swept_cells(plan: &Plan, view: &dyn TopologyView, vol: EntityId) -> Option<f64> {
@@ -957,21 +980,50 @@ fn column_count(
     None
 }
 
-/// Planned cells of the surface mesh of `face`: `i * j` from the layout of a `map` face, else
-/// `area / h^2 + nodes / 2` (quads) or `4/sqrt(3) area / h^2` (triangle-only mesh).
-fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<f64> {
-    if let Some(l) = plan.layout(face)
-        && l.rule == VertexRule::Map
-        && l.sides.len() == 4
-    {
-        let side_count = |along_i: bool| -> Option<u32> {
-            let s = l.sides.iter().find(|s| s.dir.along_i() == along_i)?;
-            s.coedges.iter().map(|k| plan.intervals(k.edge)).sum::<Option<u32>>()
-        };
-        return Some(f64::from(side_count(true)?) * f64::from(side_count(false)?));
+/// Estimated tetrahedra of `vol`: [`TET_PER_VOLUME`] per unit of `volume / h^3`, with `h^-3` the
+/// area-weighted mean over the boundary faces of the planned spacing to the minus three. `None`
+/// when the plan gives the volume no tetrahedral scheme, or a boundary or volume cannot be measured.
+fn tet_cells(plan: &Plan, view: &dyn TopologyView, vol: EntityId) -> Option<f64> {
+    let caps = plan.target(Target::Volume(vol))?.caps;
+    if !caps.contains(Caps::TET) || caps.contains(Caps::HEX) || caps.contains(Caps::WEDGE) {
+        return None;
     }
+    let volume = view.volume_moments(vol).ok()?.volume.abs();
+    let (mut weight, mut density, mut tris) = (0.0_f64, 0.0_f64, 0.0_f64);
+    for &f in view.volume_faces(vol) {
+        let Some(st) = face_stat(plan, view, f) else { continue };
+        let area = view.face_moments(f).map_or(st.area, |m| m.area.abs());
+        let h = st.h();
+        weight += area;
+        density += area / (h * h * h);
+        tris += TRI_PER_AREA * area / (h * h);
+    }
+    (volume > 0.0 && weight > 0.0).then(|| TET_PER_VOLUME * volume * density / weight + tris)
+}
+
+/// Planned boundary of a face: the area of the polygon through its planned boundary nodes, the
+/// perimeter of that polygon, and the node count.
+struct FaceStat {
+    /// Boundary loops (more than one: the face has holes).
+    loops: usize,
+    area: f64,
+    perimeter: f64,
+    nodes: f64,
+}
+
+impl FaceStat {
+    /// Mean planned boundary spacing.
+    fn h(&self) -> f64 {
+        self.perimeter / self.nodes
+    }
+}
+
+/// [`FaceStat`] of `face`, or `None` when an edge has no planned count or no geometry.
+fn face_stat(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<FaceStat> {
     let (mut vec_area, mut perimeter, mut nodes) = (Vector3::default(), 0.0_f64, 0.0_f64);
+    let mut loops = 0;
     for lp in geom::face_loops(view, face) {
+        loops += 1;
         let mut pts: Vec<Point3> = Vec::new();
         for k in &lp {
             let n = plan.intervals(k.edge)?.max(1);
@@ -989,19 +1041,43 @@ fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<f6
             vec_area = vec_area + (a - o).cross(b - o);
         }
     }
-    let area = 0.5 * vec_area.norm();
     if nodes <= 0.0 || perimeter <= 0.0 {
         return None;
     }
-    let h = perimeter / nodes;
-    let caps = plan.target(Target::Surface(face))?.caps;
-    if caps.contains(Caps::TRI) && !caps.contains(Caps::QUAD) {
+    Some(FaceStat { loops, area: 0.5 * vec_area.norm(), perimeter, nodes })
+}
+
+/// Planned cells of the surface mesh of `face`: `i * j` from the layout of a `map` face, else
+/// the bulk and boundary terms of [`FaceStat`] times the density factor of its scheme
+/// ([`QUAD_FILL`], [`OGRID_FILL`], [`TRI_FILL`]).
+fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<f64> {
+    if let Some(l) = plan.layout(face)
+        && l.rule == VertexRule::Map
+        && l.sides.len() == 4
+    {
+        let side_count = |along_i: bool| -> Option<u32> {
+            let s = l.sides.iter().find(|s| s.dir.along_i() == along_i)?;
+            s.coedges.iter().map(|k| plan.intervals(k.edge)).sum::<Option<u32>>()
+        };
+        return Some(f64::from(side_count(true)?) * f64::from(side_count(false)?));
+    }
+    let st = face_stat(plan, view, face)?;
+    let h = st.h();
+    // A copy has the cell count of its class root.
+    let me = Target::Surface(face);
+    let target = plan.target(plan.copy_of(me).map_or(me, |(c, _)| c.root))?;
+    if target.caps.contains(Caps::TRI) && !target.caps.contains(Caps::QUAD) {
         // Equilateral triangles: 4 / sqrt(3) per h^2 (Euler: no boundary term).
-        return Some(4.0 / 3.0_f64.sqrt() * area / (h * h));
+        return Some(TRI_FILL * TRI_PER_AREA * st.area / (h * h));
     }
     // Quads: the bulk plus half a cell per boundary interval (a strip thinner than `h` still
     // carries one cell per two boundary intervals; Euler gives `cells >= nodes / 2 - 1`).
-    Some(area / (h * h) + 0.5 * nodes)
+    let fill = match (target.scheme.as_str() == "ogrid", st.loops > 1) {
+        (true, _) => OGRID_FILL,
+        (false, true) => HOLE_FILL,
+        (false, false) => QUAD_FILL,
+    };
+    Some(fill * (st.area / (h * h) + 0.5 * st.nodes))
 }
 
 fn phase_of(e: &SchemeError) -> Phase {
