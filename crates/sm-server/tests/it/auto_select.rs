@@ -671,7 +671,8 @@ fn pin_enclosed_is_all_tet_in_both_creation_orders() {
     for brick_first in [true, false] {
         let text = format!("{}{RUN_ALL}", pin_fixture(0.8, brick_first));
         let (mut s, run, i) = run_info(&text);
-        assert_eq!(i["cell_shapes"], json!({"Tet": 733}), "brick_first={brick_first}: {i}");
+        // 733 before W6-5; moved by the translation-invariant triangle mesher (TRI, F11 item 3).
+        assert_eq!(i["cell_shapes"], json!({"Tet": 741}), "brick_first={brick_first}: {i}");
         assert!((i["volume"].as_f64().expect("volume") - PIN_VOLUME).abs() < 1e-12, "{i}");
         assert!(valid(&mut s));
         assert_eq!(i["rejections"], 0, "the replan runs in a scratch plan inside mesh.auto: {i}");
@@ -748,7 +749,7 @@ fn pin_lattices_through_and_enclosed() {
     assert_pin(&format!("{}{RUN_ALL}", lattice_fixture(1.0)), 9.0 * PIN_VOLUME, json!({"Hex": 648}), 0);
     let (mut s, _, i) = run_info(&format!("{}{RUN_ALL}", lattice_fixture(0.8)));
     assert_eq!(i["selection"].as_array().map(Vec::len), Some(18));
-    assert_eq!(i["cell_shapes"], json!({"Tet": 6647}), "{i}");
+    assert_eq!(i["cell_shapes"], json!({"Tet": 6632}), "{i}"); // 6647 before W6-5 (TRI)
     assert!((i["volume"].as_f64().expect("volume") - 9.0 * PIN_VOLUME).abs() < 1e-12, "{i}");
     assert!(valid(&mut s));
 }

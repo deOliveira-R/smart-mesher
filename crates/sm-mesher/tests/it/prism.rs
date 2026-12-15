@@ -146,12 +146,13 @@ fn the_pin_deck_gets_the_forced_wedge_mesh_from_the_strategy() {
 }
 
 #[test]
-fn the_mini_3x3_deck_gets_the_109240_wedges_of_the_forced_route() {
+fn the_mini_3x3_deck_gets_the_109480_wedges_of_the_forced_route() {
     let Some(d) = mini_deck() else {
         println!("SKIP mini 3x3: openmc-mini-3x3 not found (set SM_REFCORPUS_DIR)");
         return;
     };
-    check_wedge_route(&d, Some("109240"));
+    // 109,240 before W6-5: the translation-invariant triangle mesher (TRI, F11 item 3) moved it.
+    check_wedge_route(&d, Some("109480"));
 }
 
 #[test]

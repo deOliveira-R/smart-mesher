@@ -811,8 +811,8 @@ fn milestone_w3c_pin() {
     // P8: the enclosed pin.
     match (&enc, &inproc_enc) {
         (Ok(f), Ok((_, run))) => {
-            rows.eq(8, "enclosed cells", &h(f, "cells").unwrap_or_default(), &"733".to_owned());
-            rows.eq(8, "enclosed shapes (all-tet)", &h(f, "shapes").unwrap_or_default(), &"{Tet: 733}".to_owned());
+            rows.eq(8, "enclosed cells", &h(f, "cells").unwrap_or_default(), &"741".to_owned()); // 733 before W6-5 (TRI, translation-invariant triangle mesher)
+            rows.eq(8, "enclosed shapes (all-tet)", &h(f, "shapes").unwrap_or_default(), &"{Tet: 741}".to_owned());
             rows.eq(8, "enclosed violations", &h(f, "violations").unwrap_or_default(), &"0".to_owned());
             rows.near(8, "enclosed volume", floats(&f.prints, "mesh_volume").unwrap_or(0.0), 1.26 * 1.26, 1e-9);
             rows.eq(8, "mesh.auto_tet warnings (one per volume)", &auto_tet_warnings(run), &2);

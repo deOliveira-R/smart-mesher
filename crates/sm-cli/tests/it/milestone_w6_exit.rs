@@ -50,7 +50,8 @@ const MINI: Case = Case {
     deck: "openmc-mini-3x3",
     fixture: Some("../sm-csgio/tests/fixtures/openmc/ref_mini3x3"),
     volumes: 35,
-    wedges: 109_240,
+    // 109,240 before W6-5; the translation-invariant triangle mesher (TRI, ruling F11 item 3) moved it.
+    wedges: 109_480,
     fuel_pins: 8,
     kill: Duration::from_secs(900),
 };
@@ -58,7 +59,8 @@ const ASSEMBLY: Case = Case {
     deck: "openmc-assembly-17x17",
     fixture: None,
     volumes: 1131,
-    wedges: 3_524_680,
+    // 3,524,680 before W6-5; moved by the translation-invariant triangle mesher (TRI, F11 item 3).
+    wedges: 3_531_240,
     fuel_pins: 264,
     kill: Duration::from_secs(7200),
 };

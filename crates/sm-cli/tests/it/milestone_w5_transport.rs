@@ -1143,8 +1143,9 @@ fn leg_b(rows: &mut Rows, cli: &Front, s: &mut Server, proj: &Path) {
         }
         if let Some(x) = r.err().filter(|_| conform && delaunay == Some("protect")) {
             let m = x.to_string();
-            // Pin the class counts of the known limit (18 cells: 3 wall-edge, 6 wall-corner, 9 reflex-edge).
-            rows.check(5, m.contains("18 such cell(s): 3 wall-edge, 6 wall-corner, 9 reflex-edge"), || {
+            // Pin the class counts of the known limit (20 cells: 2 wall-edge, 11 wall-corner, 7 reflex-edge;
+            // 18 cells: 3, 6, 9 before W6-5, moved by the translation-invariant triangle mesher, TRI).
+            rows.check(5, m.contains("20 such cell(s): 2 wall-edge, 11 wall-corner, 7 reflex-edge"), || {
                 format!("class counts moved: {}", m.chars().take(300).collect::<String>())
             });
         }
