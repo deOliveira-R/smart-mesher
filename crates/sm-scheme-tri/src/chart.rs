@@ -24,6 +24,11 @@
 //! ([`FaceChart::anchor`]), exactly affine in `q` for planar faces, and `size` and `metric_map`
 //! add the anchor back, so the size field is still sampled at absolute positions.
 //!
+//! The guarantee is for **planar** faces (plane carrier or Newell plane). For a curved carrier
+//! the chart is still snapped (the boundary uv come from pcurves and do not depend on the
+//! position), but the relative lift is `S(uv) - S(uv0)` and carries the rounding of the absolute
+//! evaluation, which can break a tie of the kernel differently in a translate.
+//!
 //! Poles: a degenerate coedge (a collapsed iso-line) is replaced in the chart by a ring of
 //! face-owned nodes around the pole, and the pole fan (`m` explicit triangles
 //! `(pole, ring_i, ring_{i+1})`) is emitted outside the kernel, so no triangle holds the pole
@@ -225,9 +230,6 @@ pub struct FaceChart<'a> {
     anchor: Point3,
     /// `(S_u, S_v)` of a planar carrier: the relative lift is then exactly affine in `q`.
     affine: Option<(Vector3, Vector3)>,
-    /// Grid (a power of two, `2^-20` of the default size) the relative lift of a curved face is
-    /// rounded to, so that the rounding of the absolute evaluation does not reach the kernel.
-    lift_grid: f64,
     isometric: bool,
     aniso: bool,
     size: Option<&'a dyn SizeField>,
@@ -557,7 +559,6 @@ impl<'a> FaceChart<'a> {
             snapped,
             anchor,
             affine,
-            lift_grid: pow2_ceil(h0) * LIFT_GRID,
             isometric,
             aniso,
             size: cx.size,
@@ -661,13 +662,12 @@ impl<'a> FaceChart<'a> {
             return Point3::new(v.x, v.y, v.z);
         }
         // Curved carrier: `S(uv) - S(uv0)` carries the rounding of the absolute evaluation
-        // (`ulp(|S|)`); rounding the difference to a grid far below the mesh size makes equal
-        // chart points give bit-equal kernel positions unless one sits within that noise of a
-        // grid boundary.
+        // (`ulp(|S|)`), so a translated curved face is NOT guaranteed the same mesh (see the
+        // module doc). Rounding this difference to a grid fixes that in tests but moves the
+        // default tet cylinder's worst scaled Jacobian below its 0.34 bound (0.3417 to 0.3220),
+        // so it is not taken; ruling needed (W6-5 report).
         let p = self.lift3(q);
-        let g = self.lift_grid;
-        let r = |x: f64| (x / g).round() * g;
-        Point3::new(r(p.x - self.anchor.x), r(p.y - self.anchor.y), r(p.z - self.anchor.z))
+        Point3::new(p.x - self.anchor.x, p.y - self.anchor.y, p.z - self.anchor.z)
     }
 
     fn absolute(&self, p: Point3) -> Point3 {
@@ -776,10 +776,6 @@ impl Geometry2 for FaceChart<'_> {
 
 /// Relative size of the chart snap grid: `2^-24` of the unit extent (see the module doc).
 const SNAP_GRID: f64 = 16_777_216.0;
-
-/// Relative size of the grid of the relative lift of a curved face: `2^-21` of the (power of
-/// two above the) default size.
-const LIFT_GRID: f64 = 1.0 / 2_097_152.0;
 
 /// Guard on the power-of-two scale (see `lift`): `2^-20`.
 const SCALE_GUARD: f64 = 1.0 / 1_048_576.0;
