@@ -93,11 +93,11 @@ fn field_on_the_annulus_is_the_cap_and_grades_away() {
                 assert!(h <= cap + 1e-12 && h >= cap - 1e-12, "k={k} r={r}: {h} vs cap {cap}");
                 assert!(h <= curv.size(p) + 1e-15);
             }
-            // On the rims themselves: the 256-segment polyline is inscribed, so the circle lies
-            // outside it by at most the sagitta r (1 - cos(pi / 256)) < 3.2e-5.
+            // On the rims themselves: the distance is measured to the arcs (exact for a circle), not
+            // to the inscribed 256-segment polygon (whose sagitta r (1 - cos(pi / 256)) is 3.2e-5).
             for r in [R_IN, R_OUT] {
                 let h = fld.size(at_r(r, a, 0.0));
-                assert!(h >= cap - 1e-12 && h <= cap + g * 3.2e-5, "k={k} r={r}: {h} vs cap {cap}");
+                assert!((h - cap).abs() < 1e-12, "k={k} r={r}: {h} vs cap {cap}");
             }
             // Above the face: cap + g d.
             for d in [0.01, 0.1] {
@@ -349,4 +349,173 @@ fn edge_sample_cap_is_reported_only_when_reached() {
     assert!((TAU * k / 1e-2).ceil() as usize <= MAX_EDGE_SAMPLES);
     assert_eq!(thick.thin_faces, 1);
     assert_eq!(thick.capped_edges, 0, "{thick:?}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Exact curve distance near the rim (S1): the field against the analytic distance to the curve.
+
+/// A planar sheet in z = 0 bounded by `outer` (counter-clockwise) and the hole `inner`.
+fn ring_face(outer: CurveDef, inner: CurveDef) -> (CellComplex, EntityId) {
+    let mut topo = CellComplex::new();
+    let f = with_op(&mut topo, OpId(1), |t| -> Result<EntityId, FixtureError> {
+        let frame = flat_frame();
+        let mut ring = |def: CurveDef| -> Result<EntityId, FixtureError> {
+            let (range, p0) = {
+                let c = def.as_curve();
+                let d = c.domain();
+                (Interval::new(d.range.lo, d.range.hi), c.eval(d.range.lo))
+            };
+            let v = t.make_vertex(p0)?;
+            let curve = t.shapes_mut()?.add_curve(def)?;
+            Ok(t.make_edge(v, v, Some(CurveCarrier { curve, range, sense: Sense::Forward }))?)
+        };
+        let (eo, ei) = (ring(outer)?, ring(inner)?);
+        let s = t.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame }))?;
+        Ok(t.make_face(
+            &[&[CoedgeSpec { edge: eo, sense: Sense::Forward }], &[CoedgeSpec { edge: ei, sense: Sense::Reversed }]],
+            Some(SurfaceCarrier { surface: s, sense: Sense::Forward }),
+        )?)
+    })
+    .expect("ring face");
+    (topo, f)
+}
+
+fn flat_frame() -> Frame {
+    Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0)).expect("frame")
+}
+
+/// A closed uniform cubic B-spline through a deformed ring: pole radius `1 + 0.12 cos(2 theta)`,
+/// 16 poles; convex (no inflection) with a curvature that varies along it.
+fn spline_ring() -> CurveDef {
+    use sm_geom_api::NurbsCurve;
+    let (m, p) = (16_usize, 3_usize);
+    let pole = |i: usize| {
+        let th = TAU * (i % m) as f64 / m as f64;
+        let r = 1.0 + 0.12 * (2.0 * th).cos();
+        Point3::new(r * th.cos(), r * th.sin(), 0.0)
+    };
+    let control: Vec<Point3> = (0..m + p).map(pole).collect();
+    let knots: Vec<f64> = (0..m + 2 * p + 1).map(|i| i as f64).collect();
+    CurveDef::Nurbs(NurbsCurve::new_periodic(p, knots, control, None).expect("spline"))
+}
+
+/// The exact distance from `q` to the curve over `[lo, hi]`: dense sampling, then golden section.
+fn dist_to_curve(c: &dyn sm_geom_api::ParametricCurve, lo: f64, hi: f64, q: Point3) -> f64 {
+    let n = 4_000;
+    let d = |t: f64| (c.eval(t) - q).norm();
+    let (mut bi, mut bd) = (0, f64::INFINITY);
+    for i in 0..n {
+        let v = d(lo + (hi - lo) * f64::from(i) / f64::from(n));
+        if v < bd {
+            (bi, bd) = (i, v);
+        }
+    }
+    let step = (hi - lo) / f64::from(n);
+    let (mut a, mut b) = (lo + step * (f64::from(bi) - 1.0), lo + step * (f64::from(bi) + 1.0));
+    let g = 0.5 * (5.0_f64.sqrt() - 1.0);
+    for _ in 0..80 {
+        let (c1, c2) = (b - g * (b - a), a + g * (b - a));
+        if d(c1) < d(c2) {
+            b = c2;
+        } else {
+            a = c1;
+        }
+    }
+    d(0.5 * (a + b))
+}
+
+/// `max |d kappa / d s|` of a planar curve over its range (central differences of the curvature).
+fn max_dkappa(c: &dyn sm_geom_api::ParametricCurve, lo: f64, hi: f64) -> f64 {
+    let kappa = |t: f64| {
+        let j = c.jet(t);
+        j.d1.cross(j.d2).norm() / j.d1.norm().powi(3)
+    };
+    let n = 4000;
+    let h = (hi - lo) / f64::from(n) * 0.5;
+    (0..n)
+        .map(|i| {
+            let t = lo + (hi - lo) * (f64::from(i) + 0.5) / f64::from(n);
+            (kappa(t + h) - kappa(t - h)).abs() / (2.0 * h) / c.jet(t).d1.norm()
+        })
+        .fold(0.0, f64::max)
+}
+
+/// Probe the thickness field of the sheet between `outer` (ccw) and the hole `inner` at normal
+/// offsets `off` from both rims (`n` positions each, off the chord grid). Returns the largest
+/// `|h - (cap + grade * d)|`, where `d` is the exact distance to the face (zero on it: a point in the
+/// sliver between a chord and its arc must read as on the face), and the longest chord of the rims.
+fn rim_error(outer: &CurveDef, inner: &CurveDef, off: &[f64], n: usize) -> (f64, f64) {
+    let (topo, f) = ring_face(outer.clone(), inner.clone());
+    let (g, k) = (0.5, 1.0);
+    let cap = face_width(&topo, f).expect("width") / k;
+    let fld = geo(&topo, &[f], &func("thickness", json!({ "tol": 1.0, "h_max": 0.5, "k": k, "grade": g })));
+    let (mut worst, mut longest) = (0.0_f64, 0.0_f64);
+    for (def, outer_rim) in [(outer, true), (inner, false)] {
+        let c = def.as_curve();
+        let (lo, hi) = (c.domain().range.lo, c.domain().range.hi);
+        let mut prev = c.eval(lo);
+        for i in 1..=256 {
+            let q = c.eval(lo + (hi - lo) * f64::from(i) / 256.0);
+            longest = longest.max((q - prev).norm());
+            prev = q;
+        }
+        for i in 0..n {
+            // Phases off the chord grid, so every position along a chord is probed.
+            let t = lo + (hi - lo) * (i as f64 + 0.337) / n as f64;
+            let j = c.jet(t);
+            let tan = j.d1 * (1.0 / j.d1.norm());
+            // The outward normal of a counter-clockwise curve.
+            let nrm = Vector3::new(tan.y, -tan.x, 0.0);
+            for &o in off {
+                let p = j.p + nrm * o;
+                // The face is inside the outer curve and outside the hole.
+                let in_face = if outer_rim { o < 0.0 } else { o > 0.0 };
+                let want = if in_face { cap } else { cap + g * dist_to_curve(c, lo, hi, p) };
+                worst = worst.max((fld.size(p) - want).abs());
+            }
+        }
+    }
+    (worst, longest)
+}
+
+/// Offsets from the rim, all inside the exact zone (four sagittas of the polygon) of the curves below.
+const OFFS: [f64; 8] = [-1.0e-4, -5e-5, -1e-5, -1e-7, 1e-7, 1e-5, 5e-5, 1.0e-4];
+
+#[test]
+fn circle_rims_equal_the_analytic_field_to_rounding() {
+    let f = flat_frame();
+    let circ = |r: f64| CurveDef::Circle(Circle::new(f, r).expect("circle"));
+    // Sagitta of the 256-chord polygon: r (1 - cos(pi / 256)) = 3.2e-5 at r = 0.418; the exact zone is 4 of them.
+    let (e, _) = rim_error(&circ(R_OUT), &circ(R_IN), &[-6e-5, -3e-5, -1e-5, -1e-7, 1e-7, 1e-5, 3e-5, 6e-5], 400);
+    assert!(e < 1e-12, "circle: field error {e}");
+}
+
+#[test]
+fn ellipse_rims_follow_the_second_order_fit_within_its_stated_bound() {
+    let f = flat_frame();
+    let ell = |a: f64, b: f64| CurveDef::Ellipse(sm_geom_api::Ellipse::new(f, a, b).expect("ellipse"));
+    let (outer, inner) = (ell(1.0, 0.6), ell(0.95, 0.55));
+    let (e, len) = rim_error(&outer, &inner, &OFFS, 240);
+    let dk = [&outer, &inner].iter().map(|d| max_dkappa(d.as_curve(), 0.0, TAU)).fold(0.0, f64::max);
+    // Distance error <= chord^3 |dk/ds| / 20 (plus 4th order); the field carries it times the grade 0.5.
+    let bound = 0.5 * len.powi(3) * dk / 20.0;
+    println!("ellipse: field error {e}, bound {bound}");
+    assert!(e <= bound + 1e-9, "ellipse: field error {e} above the stated bound {bound} (chord {len}, dk/ds {dk})");
+    // The chord polygon's own error is its sagitta (1.5e-4 times the grade here): the fit is far below it.
+    assert!(e < 1e-5, "ellipse: field error {e}");
+}
+
+#[test]
+fn spline_rim_follows_the_second_order_fit_within_its_stated_bound() {
+    let f = flat_frame();
+    let outer = spline_ring();
+    let inner = CurveDef::Circle(Circle::new(f, 0.8).expect("circle"));
+    let c = outer.as_curve();
+    let (lo, hi) = (c.domain().range.lo, c.domain().range.hi);
+    let (e, len) = rim_error(&outer, &inner, &OFFS, 240);
+    let dk = max_dkappa(c, lo, hi);
+    let bound = 0.5 * len.powi(3) * dk / 20.0;
+    println!("spline: field error {e}, bound {bound}");
+    assert!(e <= bound + 1e-9, "spline: field error {e} above the stated bound {bound} (chord {len}, dk/ds {dk})");
+    assert!(e < 1e-5, "spline: field error {e}");
 }

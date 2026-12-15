@@ -35,6 +35,31 @@
 //! and the `curvature` field, never above either. A non-planar thin face imposes `cap` on samples
 //! of its edges (spacing at most `cap`, at most 2048 per edge) with the same grade.
 //!
+//! **Exact distance near the rim.** The polygon is inscribed in the true boundary, so a point on
+//! the rim would measure up to one sagitta away and the field would have a 256-tooth sawtooth
+//! there. Within four sagittas of the polygon (the largest sagitta over the chords of the face)
+//! the in-plane distance is therefore measured to the arcs of the nearest chord and its two
+//! neighbours, and a point between a chord and its arc counts as on the other side of the true
+//! boundary than the polygon says. Each arc is the circle through the chord's end points and the
+//! curve's point at the middle of the chord's parameter span:
+//!
+//! - a **circle** edge: the arc is the edge itself, so the distance is exact to rounding (a few
+//!   1e-16 relative; the tests assert 1e-12 of the field);
+//! - an **ellipse** or **spline** (or any smooth curve): a second-order fit. The error of the arc
+//!   against the curve is the error of a circle interpolating three points, at most
+//!   `chord^3 * max|dk/ds| / 20` plus fourth-order terms (`chord` the chord length, `dk/ds` the
+//!   derivative of the curvature along the arc length). For an ellipse of semi-axes 1 and 0.6 the
+//!   bound is 4.4e-6 and the measured error 1.6e-7 (the chord sagitta is 1.5e-4); the tests assert
+//!   the bound for an ellipse and for a closed cubic B-spline (the field carries it times `grade`);
+//! - a **line**, or a chord whose three points are collinear to rounding: a straight chord, which
+//!   is exact;
+//! - a chord on which the curve inflects or is not a minor arc (the fitted centre is not on the
+//!   other side of the chord from the middle point), or where the fit is not finite: **the chord
+//!   itself**, as before this change (error up to the sagitta of that chord, no worse than the
+//!   polygon);
+//! - beyond four sagittas from the polygon the chords are used, so the chord sawtooth remains
+//!   there (it is not corrected where the field is not needed to resolve the rim).
+//!
 //! Everything is a pure, order-independent function of the inputs.
 
 use serde_json::Value;
@@ -163,13 +188,15 @@ impl Arc {
         let (ax, ay, cx, cy) = (p0[0] - m[0], p0[1] - m[1], p1[0] - m[0], p1[1] - m[1]);
         let d = 2.0 * (cx * ay - ax * cy);
         let chord2 = (p1[0] - p0[0]).powi(2) + (p1[1] - p0[1]).powi(2);
-        if !(d.abs() > 1e-12 * chord2) {
+        // `!(a > b)` on purpose: also straight when a value is NaN.
+        let fits = d.abs() > 1e-12 * chord2;
+        if !fits {
             return Self::STRAIGHT;
         }
         let (a2, c2) = (ax * ax + ay * ay, cx * cx + cy * cy);
         let (ux, uy) = ((-a2 * cy + c2 * ay) / d, (a2 * cx - c2 * ax) / d);
         let c = [m[0] + ux, m[1] + uy];
-        let r = ux.hypot(uy);
+        let r = ux.fm_hypot(uy);
         let side = |q: [f64; 2]| (p1[0] - p0[0]) * (q[1] - p0[1]) - (p1[1] - p0[1]) * (q[0] - p0[0]);
         if r.is_finite() && side(c) * side(m) < 0.0 { Self { c, r, m } } else { Self::STRAIGHT }
     }
@@ -212,16 +239,16 @@ impl PlanarThin {
             let (dx, dy) = (s[2] - s[0], s[3] - s[1]);
             let l2 = dx * dx + dy * dy;
             let t = if l2 > 0.0 { (((x - s[0]) * dx + (y - s[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
-            return ((s[0] + t * dx - x).hypot(s[1] + t * dy - y), false);
+            return ((s[0] + t * dx - x).fm_hypot(s[1] + t * dy - y), false);
         }
         let cr = |ux: f64, uy: f64, vx: f64, vy: f64| ux * vy - uy * vx;
         let (u, a, b) = ([x - ar.c[0], y - ar.c[1]], [s[0] - ar.c[0], s[1] - ar.c[1]], [s[2] - ar.c[0], s[3] - ar.c[1]]);
         let o = cr(a[0], a[1], b[0], b[1]).signum();
         let in_span = cr(a[0], a[1], u[0], u[1]) * o >= 0.0 && cr(u[0], u[1], b[0], b[1]) * o >= 0.0;
         if !in_span {
-            return ((x - s[0]).hypot(y - s[1]).min((x - s[2]).hypot(y - s[3])), false);
+            return ((x - s[0]).fm_hypot(y - s[1]).min((x - s[2]).fm_hypot(y - s[3])), false);
         }
-        let ru = u[0].hypot(u[1]);
+        let ru = u[0].fm_hypot(u[1]);
         let side = |q: [f64; 2]| (s[2] - s[0]) * (q[1] - s[1]) - (s[3] - s[1]) * (q[0] - s[0]);
         ((ru - ar.r).abs(), ru <= ar.r && side([x, y]) * side(ar.m) > 0.0)
     }
@@ -376,11 +403,26 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
             let m = [mid.dot(a), mid.dot(b)];
             let arc = Arc::fit([seg[0], seg[1]], m, [seg[2], seg[3]]);
             if arc.r > 0.0 {
-                sag = sag.max((m[0] - 0.5 * (seg[0] + seg[2])).hypot(m[1] - 0.5 * (seg[1] + seg[3])));
+                sag = sag.max((m[0] - 0.5 * (seg[0] + seg[2])).fm_hypot(m[1] - 0.5 * (seg[1] + seg[3])));
             }
             segs.push(seg);
             arcs.push(arc);
-            let (pv, nx) = (if i > 0 { i - 1 } else if closed { n - 1 } else { i }, if i + 1 < n { i + 1 } else if closed { 0 } else { i });
+            let (pv, nx) = (
+                if i > 0 {
+                    i - 1
+                } else if closed {
+                    n - 1
+                } else {
+                    i
+                },
+                if i + 1 < n {
+                    i + 1
+                } else if closed {
+                    0
+                } else {
+                    i
+                },
+            );
             nbr.push([(base + pv) as u32, (base + nx) as u32]);
         }
         for p in l {
@@ -481,4 +523,24 @@ fn thickness_field_impl(
         }
     }
     Ok((Box::new(Both::new(curv, planar, Graded::new(&samples, grade, h_max), grade, indexed)), report))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Arc;
+
+    #[test]
+    fn the_fit_is_the_circle_of_three_points_and_falls_back_to_the_chord_otherwise() {
+        // Minor arc of the unit circle through (cos 80, sin 80), (0, 1), (cos 100, sin 100).
+        let (a, b) = (80.0_f64.to_radians(), 100.0_f64.to_radians());
+        let arc = Arc::fit([a.cos(), a.sin()], [0.0, 1.0], [b.cos(), b.sin()]);
+        assert!((arc.r - 1.0).abs() < 1e-12 && arc.c[0].abs() < 1e-12 && arc.c[1].abs() < 1e-12, "{:?} {}", arc.c, arc.r);
+        // Collinear points (a line): the chord is exact, so no arc.
+        assert_eq!(Arc::fit([0.0, 0.0], [0.5, 0.5], [1.0, 1.0]).r, 0.0);
+        // A middle point so far out that the circle's centre lies on its side of the chord (not a
+        // minor arc: the curve is not a small bend of the chord): the chord, never a wild arc.
+        assert_eq!(Arc::fit([-1.0, 0.0], [0.0, 5.0], [1.0, 0.0]).r, 0.0);
+        // Non-finite input: the chord.
+        assert_eq!(Arc::fit([0.0, 0.0], [f64::NAN, 0.5], [1.0, 0.0]).r, 0.0);
+    }
 }
