@@ -329,6 +329,8 @@ pub(crate) fn scratch_mesh(
         size_field(cfg, intent, model.topo(), targets, fcx).map_err(|e| SchemeError::Input(e.to_string()))?
     };
     let mut driver = make_driver(cfg, (*field).as_deref(), faces, targets.len(), budget);
+    // The strategy stores one scheme per volume: a copied member has none of its own to store.
+    driver.options.instances = sm_scheme_api::InstanceMode::Off;
     driver.cancel = cancel;
     if let Some(n) = fixed_budget {
         driver.options.max_replans = n;
@@ -499,7 +501,8 @@ impl DefaultStrategy {
         // negative control: its runs are not the ones `mesh.run` makes). A tetmesh volume keeps
         // nothing: its boundary faces are `tridelaunay` in the run's plan and the scratch plan's
         // rows for them differ (sm-server `b4_tetrahedron_falls_to_tetmesh_with_a_warning`).
-        if self.fixed_budget.is_none() && out.iter().all(|a| a.scheme != "tetmesh") {
+        // With the volume copy on, `mesh.run` plans again (its plan has the copies, the scratch one does not).
+        if self.fixed_budget.is_none() && out.iter().all(|a| a.scheme != "tetmesh") && cfg.instances() == sm_scheme_api::InstanceMode::Off {
             let mut meshed = meshed;
             let plan_servable =
                 as_run_plan(&mut meshed.plan, &out) && same_candidates(cfg, &base.defaults.auto, &intent.defaults.auto, &meshed.plan, &out);

@@ -196,6 +196,10 @@ struct Shape {
     edges: usize,
     counts: Vec<u32>,
     face_rows: Vec<(String, u8)>,
+    /// The extents of the vertices' bounding box in 1e-4 units: translation-invariant, and it
+    /// keeps volumes of different shape out of one bucket (a split at a rounding edge only makes
+    /// two classes of one, never merges).
+    extent: [i64; 3],
 }
 
 struct Vol {
@@ -284,14 +288,18 @@ pub(crate) fn detect(f: &Facts<'_>) -> Result<Detection> {
         }
         counts.sort_unstable();
         let mut anchor = Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
+        let mut top = Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
         for e in &edges {
             if let Some((a, b)) = sm_topo_api::TopologyViewExt::edge_ends(topo, *e) {
                 for p in [geom::vertex_point(topo, a)?, geom::vertex_point(topo, b)?] {
                     anchor = Point3::new(anchor.x.min(p.x), anchor.y.min(p.y), anchor.z.min(p.z));
+                    top = Point3::new(top.x.max(p.x), top.y.max(p.y), top.z.max(p.z));
                 }
             }
         }
-        let shape = Shape { scheme: tp.scheme.as_str().to_owned(), faces: faces.len(), edges: edges.len(), counts, face_rows };
+        let ext = |a: f64, b: f64| ((b - a) * 1e4).round() as i64;
+        let extent = [ext(anchor.x, top.x), ext(anchor.y, top.y), ext(anchor.z, top.z)];
+        let shape = Shape { scheme: tp.scheme.as_str().to_owned(), faces: faces.len(), edges: edges.len(), counts, face_rows, extent };
         vols.push(Vol { id: v, faces, edges, anchor, shape });
     }
     stats.candidates = vols.len();
@@ -303,41 +311,58 @@ pub(crate) fn detect(f: &Facts<'_>) -> Result<Detection> {
     }
     let mut classes: Vec<Detected> = Vec::new();
     let mut weak_roots = 0usize;
+    // A weak class: its root and the strong classes inside it (root, members, root's field samples).
+    type Strong = (usize, Vec<Member>, Vec<(Point3, f64)>);
     for ixs in buckets.values() {
-        let mut weak: Vec<usize> = Vec::new();
-        let mut strong: Vec<(usize, Vec<Member>)> = Vec::new();
+        let mut weak: Vec<(usize, Vec<Strong>)> = Vec::new();
         for &i in ixs {
-            let mut is_weak = false;
-            for &r in &weak {
-                if congruent(f, &vols[r], &vols[i], &layouts, &roles)?.is_some() {
-                    is_weak = true;
+            // The first weak class this volume is congruent to (one congruence test per weak root).
+            let mut found: Option<(usize, crate::copy::VolumeMaps)> = None;
+            for (w, (r, _)) in weak.iter().enumerate() {
+                if let Some((_, maps)) = congruent(f, &vols[*r], &vols[i], &layouts, &roles)? {
+                    found = Some((w, maps));
                     break;
                 }
             }
-            if !is_weak {
-                weak.push(i);
-            }
+            let Some((w, maps_w)) = found else {
+                let samples = field_samples(f, &vols[i])?;
+                weak.push((i, vec![(i, Vec::new(), samples)]));
+                continue;
+            };
+            // Within the class: the first strong root whose field over the free faces is equal.
             let mut placed = false;
-            for (r, members) in &mut strong {
-                if let Some((from_root, maps)) = congruent(f, &vols[*r], &vols[i], &layouts, &roles)?
-                    && field_equal(f, &vols[*r], &vols[i], &from_root)?
-                {
-                    members.push(Member { volume: vols[i].id, from_root, maps });
-                    placed = true;
-                    break;
+            for k in 0..weak[w].1.len() {
+                let s = weak[w].1[k].0;
+                let tr = translation(&vols[s], &vols[i]);
+                if !field_equal(f, &weak[w].1[k].2, &tr) {
+                    continue;
                 }
+                let maps = if s == weak[w].0 {
+                    maps_w.clone()
+                } else {
+                    match congruent(f, &vols[s], &vols[i], &layouts, &roles)? {
+                        Some((_, m)) => m,
+                        None => continue,
+                    }
+                };
+                weak[w].1[k].1.push(Member { volume: vols[i].id, from_root: tr, maps });
+                placed = true;
+                break;
             }
             if !placed {
-                strong.push((i, Vec::new()));
+                let samples = field_samples(f, &vols[i])?;
+                weak[w].1.push((i, Vec::new(), samples));
             }
         }
         weak_roots += weak.len();
-        stats.strong_classes += strong.len();
-        for (r, members) in strong {
-            if !members.is_empty() {
-                stats.copied_classes += 1;
-                stats.copied_volumes += members.len();
-                classes.push(Detected { root: vols[r].id, members });
+        for (_, strongs) in weak {
+            stats.strong_classes += strongs.len();
+            for (r, members, _) in strongs {
+                if !members.is_empty() {
+                    stats.copied_classes += 1;
+                    stats.copied_volumes += members.len();
+                    classes.push(Detected { root: vols[r].id, members });
+                }
             }
         }
     }
@@ -477,27 +502,41 @@ fn congruent(
     Ok(Some((tr, maps)))
 }
 
-/// Whether the size field is equal over every face of `r` whose generator reads it and over its
-/// image in `v` (relative tolerance [`Facts::field_tol`]). No field: trivially equal.
-fn field_equal(f: &Facts<'_>, r: &Vol, v: &Vol, tr: &Transform) -> Result<bool> {
+/// The translation that takes `r` onto `v` (their anchors translate with the volume).
+fn translation(r: &Vol, v: &Vol) -> Transform {
+    Transform::translation(Vector3::new(v.anchor.x - r.anchor.x, v.anchor.y - r.anchor.y, v.anchor.z - r.anchor.z))
+}
+
+/// The size field at the sample points of every free face of `r` whose generator reads it. No field,
+/// or none of its faces reads it: no samples.
+fn field_samples(f: &Facts<'_>, r: &Vol) -> Result<Vec<(Point3, f64)>> {
     let Some(field) = f.field else {
-        return Ok(true);
+        return Ok(Vec::new());
     };
     let topo = f.input.topo;
+    let mut out = Vec::new();
     for &g in &r.faces {
         let Some(tp) = f.plans.get(&Target::Surface(g)) else { continue };
         if writer_of(tp, Target::Volume(r.id)) != Writer::Own || !reads_field(tp) {
             continue;
         }
         for p in face_samples(topo, g)? {
-            let (a, b) = (field.size(p), field.size(tr.apply_point(p)));
-            if (a - b).abs() > f.field_tol * a.abs().max(b.abs()) || a.is_nan() || b.is_nan() {
-                return Ok(false);
-            }
+            out.push((p, field.size(p)));
         }
     }
-    let _ = v;
-    Ok(true)
+    Ok(out)
+}
+
+/// Whether the size field at the root's sample points (`samples`) equals the field at their images
+/// under `tr`, to the relative tolerance [`Facts::field_tol`].
+fn field_equal(f: &Facts<'_>, samples: &[(Point3, f64)], tr: &Transform) -> bool {
+    let Some(field) = f.field else {
+        return true;
+    };
+    samples.iter().all(|(p, a)| {
+        let b = field.size(tr.apply_point(*p));
+        !(a.is_nan() || b.is_nan() || (a - b).abs() > f.field_tol * a.abs().max(b.abs()))
+    })
 }
 
 /// Sample points of a (planar) face: its vertices, points along its edges and a grid over the

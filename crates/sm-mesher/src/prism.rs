@@ -110,6 +110,7 @@ impl AutoStrategy for PrismStrategy {
                 let pmi = MeshInput::new(topo, input.model.model(), &WholeFaces, &sweepable);
                 let mut driver = make_driver(cfg, None, false, sweepable.len(), input.budget);
                 driver.options.max_cells = None;
+                driver.options.instances = sm_scheme_api::InstanceMode::Off;
                 match driver.plan_with(&pmi, &probe, &Rejections::default()) {
                     Ok(p) => break Some(p),
                     Err(SchemeError::NoApplicableScheme { target, tried, .. }) => {
