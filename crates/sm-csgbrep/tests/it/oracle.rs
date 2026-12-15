@@ -396,6 +396,26 @@ fn the_mini_beavrs_imports_flat_with_the_analytic_volumes_and_agrees_with_openmc
     let fuel = 6.0 * pi * 0.39218_f64.powi(2) * 365.76;
     assert!((fuel_got - fuel).abs() < 1e-6 * fuel, "Fuel 1.6%: {fuel_got} vs analytic {fuel} ({:.1}%)", 100.0 * (fuel_got - fuel) / fuel);
     let t = compare_with(name, &fx(name, "geometry.xml"), true, flat()).unwrap_or_else(|e| panic!("{name}: {e}"));
+    assert_agrees(&format!("{name} (flat)"), &t);
+    // The default import (lattice reuse, walls shared by W6-BL-26) is the shipped path: it must
+    // agree with OpenMC as well.
+    let t = compare_with(name, &fx(name, "geometry.xml"), true, None).unwrap_or_else(|e| panic!("{name}: {e}"));
+    assert_agrees(&format!("{name} (reuse)"), &t);
+}
+
+/// The full BEAVRS assembly, default import (lattice reuse with the shared wall subdivision of
+/// W6-BL-26), against the 600 points OpenMC recorded in its `oracle.json`: membership, material and
+/// the lattice element of OpenMC's cell path. About a minute at the test profile (opt-level 3).
+#[test]
+fn the_full_beavrs_assembly_agrees_with_openmc_at_the_600_oracle_points() {
+    let name = "ref_beavrs_assembly";
+    let t = compare(name, &fixture(name, "geometry.xml")).unwrap_or_else(|e| panic!("{name}: {e}"));
+    assert_agrees(name, &t);
+}
+
+/// At least 595 of the 600 points decided, none contested, no disagreement with OpenMC, and at
+/// least 590 lattice-tag checks.
+fn assert_agrees(name: &str, t: &Tally) {
     assert!(
         t.points >= 595 && t.undecided <= 5 && t.contested == 0,
         "{name}: {} decided, {} undecided, {} contested",
