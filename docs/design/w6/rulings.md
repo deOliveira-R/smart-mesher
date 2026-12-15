@@ -256,3 +256,23 @@ the W6-2 final review.
 5. **Equal wall counts per shape (U1): deferred.**
 6. **The cell budget is a guard on the estimate, and the estimate must not fall below the actual
    cell count.** The hex and tet estimates are fixed to err high, with a stated upper factor.
+
+## F12 (user, 2026-12-15): W6-5 and W6-6 pin moves, exit-test caps, warm-server waits
+
+1. **PR #40 (W6-BL-26) merges.** The intake rows `beavrs-assembly` and `fx-ref_beavrs_assembly`
+   change from `refused:csg.merge` to an import and `m1_target` rises from 10 to 11 (F5 item 4).
+   The assembly does not mesh yet; that is the next target.
+2. **The translation-invariant triangle mesher is accepted with its pin moves** (`w65-report.md`
+   section 2): no intake verdict flips and the wedge route has zero quality fails, but 12 of the
+   23 moved tet meshes gain quality fails (worst `fx-ref_mini3x3_h2`, determinant fails 1,580 to
+   1,820). Follow-up item W6-BL-29: tet determinant quality on thickness-graded decks, which was
+   poor before this change.
+3. **The 17x17 on the hex route is refused at the stock budget** (estimate 2.94e7 against a
+   budget of 2e7; actual about 1.93e7). Accepted as the consequence of F11 item 6; a script
+   raises the budget with `mesh.budget`.
+4. **Exit test W caps** (from the quiet-machine run of `profile-w.md`): wall 600 s for the
+   one-thread leg and 300 s for the default-pool leg, CPU 400 s for the one-thread leg, peak
+   memory 8 GB. Asserted only on a quiet machine (opt-in), and tightened after W6-5 is measured
+   there.
+5. **Warm server:** a call waits while the server reports it is busy with a command; the bounded
+   wait and the `project busy` error apply only to a server that does not answer.

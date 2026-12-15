@@ -1,8 +1,8 @@
 {
  "doc": "W5 INT-MILESTONE manifest (docs/design/w5/drafts/intake.md). One row per public model. Read by crates/sm-cli/tests/milestone_w5_intake.rs; run with tools/intake/run.sh.",
  "m1_target_unadjusted": 12,
- "m1_target": 10,
- "m1_target_basis": "12 of 14 minus one for each open deduction: the startr deck, a genuine overlap (OR-ac), and the BEAVRS assembly, refused with csg.merge until neighbouring lattice elements are imprinted on each other (W6-BL-26; rulings F5). TRISO (W6-BL-2) is closed and counts. The target becomes 11 in the change that closes W6-BL-26",
+ "m1_target": 11,
+ "m1_target_basis": "12 of 14 minus one for each open deduction: the startr deck, a genuine overlap (OR-ac). TRISO (W6-BL-2) is closed and counts. The BEAVRS assembly (W6-BL-26) is closed and counts: the walls of the lattice prototypes share one subdivision, so the default import is conformal (12043 volumes) and agrees with OpenMC at 600 of 600 points (rulings F5 item 4, F11 item 4; docs/design/w6/w66-report.md)",
  "corpus_openmc": [
   "openmc-pin",
   "openmc-pin-layered",
@@ -120,7 +120,7 @@
    "id": "beavrs-assembly",
    "kind": "openmc",
    "src": "corpus:beavrs-assembly",
-   "expect": "refused:csg.merge",
+   "expect": "import",
    "partition_box": true,
    "budget_s": 900,
    "mesh": {
@@ -129,10 +129,10 @@
      "fn": "thickness",
      "k": 0.25
     },
-    "note": ""
+    "note": "W6-6: the printed attempt (mesh.auto tet) hit the 240 s printed cap (mesh timeout)"
    },
-   "membership": "sm-csgbrep tests/it/oracle.rs the_full_beavrs_assembly_is_refused_with_csg_merge (fixture ref_beavrs_assembly)",
-   "basis": "W6-0b part 2: the merge-status check after import refuses the overlapping faces Face#36 (cell 1253[0,0,0]/80/28) and Face#2071 (cell 1253[1,0,0]/80/28); before, the lattice interface was imported with open faces. An importer limit (lattice elements not imprinted on each other), not a deck defect; awaits the user ruling (F4 item 3)"
+   "membership": "sm-csgbrep tests/it/oracle.rs the_full_beavrs_assembly_agrees_with_openmc_at_the_600_oracle_points (fixture ref_beavrs_assembly)",
+   "basis": "W6-BL-26 (W6-6): the walls of the lattice prototypes share one subdivision, so the default import is conformal: 12043 volumes. Was refused with csg.merge from W6-0b part 2 (F5 item 1) because a prototype and its translate held wall faces with different edge subdivisions"
   },
   {
    "id": "beavrs-pin",
@@ -790,12 +790,12 @@
    "id": "fx-ref_beavrs_assembly",
    "kind": "openmc",
    "src": "repo:crates/sm-csgio/tests/fixtures/openmc/ref_beavrs_assembly",
-   "expect": "refused:csg.merge",
+   "expect": "import",
    "partition_box": true,
    "slow": true,
    "budget_s": 900,
-   "membership": "sm-csgbrep tests/it/oracle.rs the_full_beavrs_assembly_is_refused_with_csg_merge",
-   "basis": "W6-0b part 2: the merge-status check after import refuses the overlapping faces Face#36 (cell 1253[0,0,0]/80/28) and Face#2071 (cell 1253[1,0,0]/80/28); before, the lattice interface was imported with open faces. An importer limit (lattice elements not imprinted on each other), not a deck defect; awaits the user ruling (F4 item 3)"
+   "membership": "sm-csgbrep tests/it/oracle.rs the_full_beavrs_assembly_agrees_with_openmc_at_the_600_oracle_points",
+   "basis": "W6-BL-26 (W6-6): the walls of the lattice prototypes share one subdivision, so the default import is conformal: 12043 volumes. Was refused with csg.merge from W6-0b part 2 (F5 item 1) because a prototype and its translate held wall faces with different edge subdivisions"
   },
   {
    "id": "fx-hex_x",
