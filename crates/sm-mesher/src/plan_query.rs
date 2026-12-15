@@ -666,11 +666,19 @@ impl TypedQuery for MeshPlanQuery {
                 // `polyhedron` plans as the `tetmesh` it runs.
                 let lowered = if faces { None } else { crate::polyscheme::lower(intent, &targets)?.map(|(i, _)| i) };
                 let intent = lowered.as_ref().unwrap_or(intent);
-                let field = size_field(cfg, intent, model.topo(), &targets, Some(FieldCx { state, derived: cx.derived() }))?;
-                let driver = make_driver(cfg, (*field).as_deref(), faces, targets.len(), budget);
-                let input = MeshInput::new(model.topo(), model.model(), &WholeFaces, &targets);
                 let mut blockers = run_guards(meshes, model.topo(), &targets, faces);
-                let mut r = match driver.plan(&input, intent) {
+                // `mesh.auto` just planned this state: serve its plan, no field, no goals.
+                let kept = if lowered.is_none() { crate::reuse::peek_plan(cfg, state, &targets, faces, budget)? } else { None };
+                let planned = match kept {
+                    Some(plan) => Ok(plan),
+                    None => {
+                        let field = size_field(cfg, intent, model.topo(), &targets, Some(FieldCx { state, derived: cx.derived() }))?;
+                        let driver = make_driver(cfg, (*field).as_deref(), faces, targets.len(), budget);
+                        let input = MeshInput::new(model.topo(), model.model(), &WholeFaces, &targets);
+                        driver.plan(&input, intent)
+                    }
+                };
+                let mut r = match planned {
                     Ok(plan) => {
                         let cells = if faces {
                             estimate_face_cells(&plan, model.topo(), &targets)

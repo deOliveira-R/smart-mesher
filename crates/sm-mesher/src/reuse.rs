@@ -27,6 +27,13 @@
 //! `conform`, or of a `polyhedron` scheme, never uses a kept mesh (they change the plan after
 //! the first mesh).
 //!
+//! # The `mesh.plan` query
+//! The kept plan also answers the script's `mesh.plan(targets: ...)` that follows `mesh.auto`
+//! (profile-w.md, P1: a second plan with the same field repeated every edge goal, 16 % of the run
+//! at 8 threads). The query's key has no mesh ids (it plans, it mints nothing); the same layers
+//! hash and the same targets, mode and budget make the same plan. A `polyhedron` query, which
+//! plans a lowered intent, never uses it.
+//!
 //! # Why the mesh is the same
 //! The scratch plan was made with the strategy's candidate lists as the auto policy; the plan
 //! `mesh.run` would make has the stored assignments as hard intent instead. The assignments are
@@ -45,6 +52,33 @@ pub(crate) fn key(state: &State, targets: &[EntityId], faces: bool, alloc: &Seri
     let counters: Vec<(String, u64)> = alloc.state().map(|(k, n)| (format!("{k:?}"), n)).collect();
     let params = serde_json::json!({"targets": targets, "faces": faces, "alloc": counters, "budget": budget});
     state.cache_key("mesher.reuse", &[names::MODEL, names::INTENT], &params)
+}
+
+/// The key of the `mesh.plan` query of `targets` (sorted): the plan is a function of the two layers,
+/// the targets, the mode and the budget only (no mesh id enters it).
+pub(crate) fn plan_key(state: &State, targets: &[EntityId], faces: bool, budget: u64) -> Result<Hash256, OpError> {
+    let params = serde_json::json!({"targets": targets, "faces": faces, "budget": budget});
+    state.cache_key("mesher.reuse.plan", &[names::MODEL, names::INTENT], &params)
+}
+
+/// `mesh.plan` (targets): the plan `mesh.auto` kept for exactly this state, if any. The kept plan is
+/// the plan `mesh.run` makes from the stored assignments ([`crate::auto`] rewrites it so), which is
+/// the plan the query would make; the slot is not emptied, `mesh.run` still wants the mesh.
+pub(crate) fn peek_plan(
+    cfg: &MesherConfig,
+    state: &State,
+    targets: &[EntityId],
+    faces: bool,
+    budget: u64,
+) -> Result<Option<sm_scheme_api::Plan>, OpError> {
+    let Some(slot) = cfg.reuse_slot() else {
+        return Ok(None);
+    };
+    let found = slot.peek_plan(plan_key(state, targets, faces, budget)?);
+    if found.is_some() {
+        crate::timing::note("mesh.plan", "serving the plan mesh.auto kept");
+    }
+    Ok(found)
 }
 
 /// `mesh.auto`: leave the finished scratch mesh for the `mesh.run` that follows. `state` is the
@@ -71,7 +105,8 @@ pub(crate) fn offer(
         return Ok(());
     }
     let key = key(state, targets, faces, alloc_before, budget)?;
-    slot.put(Reusable { key, meshed, alloc: alloc_after });
+    let plan_key = plan_key(state, targets, faces, budget)?;
+    slot.put(Reusable { key, plan_key, meshed, alloc: alloc_after });
     Ok(())
 }
 

@@ -63,6 +63,8 @@ pub const REUSE_MAX_CELLS: usize = 8_000_000;
 /// it ([`MesherConfig::with_plan_reuse`]). `key` says which state and targets it was made for.
 pub(crate) struct Reusable {
     pub key: sm_op_api::Hash256,
+    /// The key of the `mesh.plan` query this scratch plan answers ([`crate::reuse::plan_key`]).
+    pub plan_key: sm_op_api::Hash256,
     pub meshed: sm_scheme_api::Meshed<sm_mesh::Mesh>,
     pub alloc: sm_mesh_api::SerialAlloc,
 }
@@ -72,9 +74,17 @@ pub(crate) struct Reusable {
 pub(crate) struct ReuseSlot {
     kept: Mutex<Option<Reusable>>,
     hits: std::sync::atomic::AtomicU64,
+    plan_hits: std::sync::atomic::AtomicU64,
 }
 
 impl ReuseSlot {
+    /// A copy of the kept plan if it was made for the query with `plan_key`; the slot is left as it is.
+    pub(crate) fn peek_plan(&self, plan_key: sm_op_api::Hash256) -> Option<sm_scheme_api::Plan> {
+        let g = self.kept.lock().unwrap_or_else(|p| p.into_inner());
+        let r = g.as_ref().filter(|r| r.plan_key == plan_key)?;
+        self.plan_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Some(r.meshed.plan.clone())
+    }
     pub(crate) fn hit(&self) {
         self.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
@@ -147,6 +157,12 @@ impl MesherConfig {
     /// again (counted over every clone of this config; 0 when reuse is off).
     pub fn plan_reuse_hits(&self) -> u64 {
         self.reuse.as_ref().map_or(0, |r| r.hits.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// How many `mesh.plan` queries were answered from the plan `mesh.auto` kept instead of planning
+    /// again (counted over every clone of this config; 0 when reuse is off).
+    pub fn plan_query_hits(&self) -> u64 {
+        self.reuse.as_ref().map_or(0, |r| r.plan_hits.load(std::sync::atomic::Ordering::Relaxed))
     }
 
     pub(crate) fn reuse_slot(&self) -> Option<&Arc<ReuseSlot>> {
