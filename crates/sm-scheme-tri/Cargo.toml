@@ -31,6 +31,7 @@ sm-mesh = { path = "../sm-mesh" }
 sm-quality = { path = "../sm-quality" }
 sm-scheme-curve = { path = "../sm-scheme-curve" }
 sm-cadio = { path = "../sm-cadio" }
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

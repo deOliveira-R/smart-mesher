@@ -57,9 +57,12 @@ fn acc4_acc6_cylinder_lateral_face() {
     // All nodes lie on the surface.
     let off = off_surface(m, &c, face);
     assert!(off <= 1e-12, "off surface by {off}");
-    // The uv-area sum is exactly the rectangle 2 pi h.
+    // The uv-area sum is the rectangle 2 pi h up to the chart snap grid (W6-5: chart coordinates
+    // are rounded to 2^-24 of the face extent so that translates of a face mesh alike; the
+    // boundary polygon moves by at most half a grid step, which changes the area by about the
+    // perimeter times that step, relative 1.6e-7 here; was 1e-13 when the chart was not snapped).
     let want = TAU * 2.0;
-    assert!((s.uv_area - want).abs() <= 1e-13 * want, "uv area {} vs {want}", s.uv_area);
+    assert!((s.uv_area - want).abs() <= 1e-6 * want, "uv area {} vs {want}", s.uv_area);
     // 3-D area: inscribed triangles. Upper bound: the true area; lower bound: every triangle
     // with angular span <= phi keeps at least cos(phi/2) of its uv area (checked per triangle).
     let a3 = mesh_area(m);

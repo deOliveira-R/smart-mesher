@@ -44,15 +44,18 @@ impl Default for AdvanceOptions {
 
 type Cell = (i64, i64);
 
-/// Uniform grid of ids (`BTreeMap` cells, so iteration order is deterministic).
+/// Uniform grid of ids (`BTreeMap` cells, so iteration order is deterministic). The cells are
+/// anchored at `origin` (the lower corner of the input points), so the buckets of a point set
+/// do not depend on where the set sits.
 struct Grid {
     cell: f64,
+    origin: [f64; 2],
     cells: BTreeMap<Cell, Vec<u32>>,
 }
 
 impl Grid {
     fn at(&self, p: [f64; 2]) -> Cell {
-        ((p[0] / self.cell).floor() as i64, (p[1] / self.cell).floor() as i64)
+        (((p[0] - self.origin[0]) / self.cell).floor() as i64, ((p[1] - self.origin[1]) / self.cell).floor() as i64)
     }
 
     fn range(&self, lo: [f64; 2], hi: [f64; 2]) -> impl Iterator<Item = Cell> {
@@ -408,15 +411,16 @@ pub fn advance(p: &Pslg, g: &dyn Geometry2, o: &AdvanceOptions) -> Result<Cdt, T
         .collect();
     lens.sort_by(f64::total_cmp);
     let cell = lens[lens.len() / 2].max(f64::MIN_POSITIVE);
+    let origin = p.points.iter().fold([f64::INFINITY; 2], |o, q| [o[0].min(q[0]), o[1].min(q[1])]);
     let p3: Vec<Point3> = p.points.iter().map(|q| g.lift(*q)).collect();
     let mut f = Front {
         g,
         pts: p.points.clone(),
         p3,
-        nodes: Grid { cell, cells: BTreeMap::new() },
+        nodes: Grid { cell, origin, cells: BTreeMap::new() },
         edges: BTreeMap::new(),
         by_id: Vec::new(),
-        edge_grid: Grid { cell, cells: BTreeMap::new() },
+        edge_grid: Grid { cell, origin, cells: BTreeMap::new() },
         queue: BTreeSet::new(),
         tris: Vec::new(),
     };
@@ -447,7 +451,7 @@ pub fn advance(p: &Pslg, g: &dyn Geometry2, o: &AdvanceOptions) -> Result<Cdt, T
             let mut l3 = 0.0;
             let mut lq = 0.0;
             for sg in p.segments.iter().filter(|s| s.kind == SegmentKind::Boundary) {
-                let (a, b) = (p.points[sg.a as usize], p.points[sg.b as usize]);
+                let (a, b) = (sub(p.points[sg.a as usize], origin), sub(p.points[sg.b as usize], origin));
                 s += a[0] * b[1] - b[0] * a[1];
                 l3 += dist3(f.p3[sg.a as usize], f.p3[sg.b as usize]);
                 lq += ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
