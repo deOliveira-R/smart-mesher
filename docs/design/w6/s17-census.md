@@ -9,6 +9,9 @@ already in `sm-fmath`; nothing hand-rolled, no platform libm). Raw outputs: `doc
 
 ## Verdict
 
+**Ruling (added at the W6-5 combine):** F11 item 2 accepted S17 on this evidence; it merged in W6-5 and the intake digest
+was recorded with this cause (`docs/design/w6/w65-report.md`). The text below is the census as written before the ruling.
+
 **The user's condition is NOT met as stated.** Most of what moves is last-digit, but two meshes in two different places become a
 different mesh, and one of them is on the intake table (a corpus deck). The new meshes are equivalent in quality (nothing got worse,
 worst values identical, failure counts identical), but they are not the same meshes. Details below. This is a ruling for the user, not
