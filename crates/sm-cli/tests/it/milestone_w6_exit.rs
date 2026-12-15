@@ -20,8 +20,15 @@
 //! 3.5e6 wedges, minutes of CPU and several GB per run). The mini reads the in-repo fixture
 //! `crates/sm-csgio/tests/fixtures/openmc/ref_mini3x3` (the corpus deck's geometry, byte for
 //! byte), so it never skips. The assembly reads the reference corpus (`SM_REFCORPUS_DIR`,
-//! default `~/.cache/smart-mesh/refcorpus`) and skips with a printed line when it is absent. Time is printed, not asserted: F9 sets the time cap from a
-//! quiet-machine measurement. Run the assembly with
+//! default `~/.cache/smart-mesh/refcorpus`) and skips with a printed line when it is absent.
+//!
+//! Caps (ruling F12 item 4), asserted only when `SM_QUIET_MACHINE=1` is set (the laptop is shared,
+//! so wall time there is noise; set it on the pinned-CPU cloud machine): wall <= 600 s for the
+//! one-thread leg and <= 300 s for the default-pool leg, user+sys CPU <= 400 s for the one-thread
+//! leg, peak resident memory <= 8 GB for each leg. The measured wall, CPU and peak memory are
+//! always printed. CPU and peak memory are sampled from `/proc/<pid>` every 20 ms while the child
+//! runs (Linux; clock tick taken as 100 Hz), so they are read to within one sample of the end; on
+//! other systems they are `n/a`, and with `SM_QUIET_MACHINE=1` that is a failure. Run the assembly with
 //! `SM_REFCORPUS_DIR=... cargo test --release -p sm-cli --all-features --test it milestone_w6_exit -- --ignored --nocapture`.
 
 use std::collections::BTreeMap;
@@ -130,6 +137,23 @@ struct Run {
     auto_codes: Vec<String>,
     state: String,
     secs: f64,
+    /// User+sys CPU seconds of the `smesh` process (last `/proc` sample); `None` off Linux.
+    cpu: Option<f64>,
+    /// Peak resident set in kB (`VmHWM`, last `/proc` sample); `None` off Linux.
+    peak_kb: Option<u64>,
+}
+
+/// `(user+sys CPU seconds, VmHWM kB)` of a live process, from `/proc`.
+fn proc_sample(pid: u32) -> (Option<f64>, Option<u64>) {
+    let cpu = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| {
+        let f: Vec<&str> = s.rsplit_once(") ")?.1.split(' ').collect();
+        let (u, k): (f64, f64) = (f.get(11)?.parse().ok()?, f.get(12)?.parse().ok()?);
+        Some((u + k) / 100.0)
+    });
+    let hwm = std::fs::read_to_string(format!("/proc/{pid}/status")).ok().and_then(|s| {
+        s.lines().find_map(|l| l.strip_prefix("VmHWM:")).and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok())
+    });
+    (cpu, hwm)
 }
 
 fn run(deck: &Path, name: &str, threads: Option<&str>, kill: Duration) -> Result<Run, String> {
@@ -152,16 +176,20 @@ fn run(deck: &Path, name: &str, threads: Option<&str>, kill: Duration) -> Result
     };
     let t0 = Instant::now();
     let mut child = c.spawn().map_err(|e| format!("spawn smesh: {e}"))?;
+    let (mut cpu, mut peak_kb) = (None, None);
     let status = loop {
         if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
             break s;
         }
+        let (c1, h1) = proc_sample(child.id());
+        cpu = c1.or(cpu);
+        peak_kb = h1.or(peak_kb);
         if t0.elapsed() > kill {
             let _ = child.kill();
             let _ = child.wait();
             return Err(format!("{name}: killed after {} s", kill.as_secs()));
         }
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(20));
     };
     let secs = t0.elapsed().as_secs_f64();
     let text = std::fs::read_to_string(&outp).map_err(|e| e.to_string())?;
@@ -186,7 +214,7 @@ fn run(deck: &Path, name: &str, threads: Option<&str>, kill: Duration) -> Result
         }
     }
     let state = j["state"].as_str().ok_or_else(|| format!("{name}: no state hash"))?.to_owned();
-    Ok(Run { prints, auto_codes, state, secs })
+    Ok(Run { prints, auto_codes, state, secs, cpu, peak_kb })
 }
 
 fn line<'a>(r: &'a Run, key: &str) -> Option<&'a str> {
@@ -310,9 +338,11 @@ fn exit_case(case: &Case) {
     let mut bad = Vec::new();
     for (leg, r) in [("default threads", &many), ("1 thread", &one)] {
         println!(
-            "milestone_w6_exit {} ({leg}): {:.1} s wall; estimated {:?}; cells {:?}; final hashes {:?}",
+            "milestone_w6_exit {} ({leg}): {:.1} s wall; {} s cpu; {} MB peak; estimated {:?}; cells {:?}; final hashes {:?}",
             case.deck,
             r.secs,
+            r.cpu.map_or("n/a".to_owned(), |c| format!("{c:.1}")),
+            r.peak_kb.map_or("n/a".to_owned(), |k| (k / 1024).to_string()),
             line(r, "estimated"),
             line(r, "cells"),
             line(r, "final_hashes")
@@ -321,6 +351,24 @@ fn exit_case(case: &Case) {
             println!("  final_metric {m}");
         }
         bad.extend(judge(case, r).into_iter().map(|b| format!("{leg}: {b}")));
+    }
+    // Caps (F12 item 4), quiet machine only; only the 17x17 test (the corpus deck) is capped.
+    if case.fixture.is_none() && std::env::var_os("SM_QUIET_MACHINE").is_some_and(|v| v == "1") {
+        for (leg, r, wall_cap, cpu_cap) in [("default threads", &many, 300.0, None), ("1 thread", &one, 600.0, Some(400.0))] {
+            if r.secs > wall_cap {
+                bad.push(format!("cap: {leg}: {:.1} s wall exceeds {wall_cap} s", r.secs));
+            }
+            match (r.cpu, cpu_cap) {
+                (Some(c), Some(cap)) if c > cap => bad.push(format!("cap: {leg}: {c:.1} s cpu exceeds {cap} s")),
+                (None, Some(_)) => bad.push(format!("cap: {leg}: cpu not measurable here")),
+                _ => {}
+            }
+            match r.peak_kb {
+                Some(k) if k > 8_000_000 => bad.push(format!("cap: {leg}: peak {} MB exceeds 8 GB", k / 1024)),
+                None => bad.push(format!("cap: {leg}: peak memory not measurable here")),
+                _ => {}
+            }
+        }
     }
     // W6
     if line(&many, "final_hashes").is_none() || line(&many, "final_hashes") != line(&one, "final_hashes") {
