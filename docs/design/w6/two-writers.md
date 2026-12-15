@@ -21,7 +21,7 @@ viewer.
 ## 0. The design in one page
 
 1. **The writer keeps its own position and sends it with each request.** The server holds no
-   writer state. Each request from a writer carries an envelope field `writer`:
+   writer position, only a cache of the states writers last saw (section 2.3). Each request from a writer carries an envelope field `writer`:
    `{name, head, seen, redo}`. The MCP process fills it in by itself. On the command line it
    is optional, and a typed command without it acts on the mesh as it is now (F15 item 1).
 2. **Requests run inside the writer's own head.** For the length of one request, the server
@@ -157,7 +157,17 @@ warm `Session` client writes `{name, head, seen, redo}` to `.cache/writers/<name
 it is granted that name. A new conversation that is granted the name of a gone one inherits
 its context. The worst case is a conflict on its first changing command, if the mesh moved
 since. This file is written and read only by the client, never by the server or a cold
-command.
+command. The server's fingerprint of the project reads only `.cache/HEAD` and
+`.cache/redo.json` in `.cache/` (`warm.rs:663-670`), so these writes never force a reopen.
+
+**The limit: names are not stable across restarts.** Two MCP clients that both default to
+`agent` are granted `agent` and `agent-2` in the order they first call. After a restart of
+both, the order can flip. Then each reads the other's file and gets a `seen` that is not its
+own. If that `seen` is newer than its real view, its next command is checked against the
+wrong view and can be applied unchecked. The rule that covers this: each agent sets
+`SMESH_WRITER` to a name of its own. The client warns at start when it is granted a suffixed
+name (`agent-2`) without `SMESH_WRITER` set, and then reads no file, so its first command
+carries no `seen`. Question 6 asks about this.
 
 ### 1.3 How a request runs inside the writer's head (the swap)
 
@@ -172,17 +182,21 @@ enter(head_w, redo_w)     park (head, at, state, redo) of the shared HEAD (the s
                           entries.  No reflog entry, no validation of redo_w (Session::redo checks
                           parent == at itself, session.rs:702).  Fails only here: then nothing changed.
   ... the request runs with today's code: apply / commit / undo / fork / checkout / script ...
-leave()                   cannot fail: read the writer's (head, at, state, redo); restore the parked
-                          head.  If its branch tip still equals the parked position, the parked state
-                          is restored; otherwise the writer moved that tip and stands at it (the only
-                          ways: an apply, undo or redo on that branch, or an adopt into it, after
-                          which the adopter is attached to it, section 4), so the writer's state is
-                          the shared state.  Restore the parked redo; clear the label.
+  ... whenever the parked branch's ref moves (commit, undo, redo, an attached reset), the Session
+      refreshes the parked (at, state) from its own, at that moment: the writer stands at the new
+      tip then, because those calls move only the attached branch ...
+leave()                   cannot fail: read the writer's (head, at, state, redo); put back the parked
+                          (head, at, state, redo), which is current by the rule above; clear the label.
 ```
 
-A named writer is refused (`branch-in-use`) any request that would move the shared HEAD's
-branch to a node it does not then stand on: deleting or renaming that branch, or a reset of it.
-This is what makes `leave` infallible.
+`Parked` lives inside the `Session` between `enter` and `leave`, which is how the refresh can
+happen. A request may hold several steps: a script that applies on `main`, then checks out
+another branch and goes on. A check at `leave` only would find `main` moved while the writer
+stands elsewhere. The refresh at the moment of each move does not have that problem.
+
+A named writer is refused (`branch-in-use`) any step that would move the parked branch's ref
+while it is not attached to it: deleting or renaming that branch, or a reset of it from
+elsewhere. Adopt into it first checks it out (section 4).
 
 The swap covers only the request line, never the `session.open` and `session.save` around it
 (`warm.rs:576-636`). So `.cache/HEAD` and `.cache/redo.json` always belong to the default writer
@@ -206,7 +220,7 @@ head, and `leave` restores everyone else's.
 live one) is the default writer. It sees the shared HEAD and every side branch as an ordinary
 branch, and nothing of the other writers' positions.
 
-**A writer that goes away** leaves nothing to clean up:
+**A writer that goes away** leaves nothing the server must clean up:
 
 * Its position stays in its `.cache/writers/` file, for a client granted the same name.
 * Its side branches stay, as saved work, until someone adopts or deletes them (section 4).
@@ -346,7 +360,7 @@ default, because params alone miss neighbours, globals and discovery.
 | `model.create_*` | nothing: no existing row is read, only ids allocated |
 | `mesh.size`, `mesh.intervals`, `mesh.scheme`, `mesh.interval_relation` | `live`: targets; `intent`: targets (firmness check and overwrite); with `auto`, also `model`: closure of the targets (the size is computed from the geometry) |
 | `mesh.default_size`, `mesh.budget` | `intent`: global |
-| `mesh.run {targets}` | `live`: targets. `model`: the closure K of the targets, with the coboundary of every cell of K (which volumes and faces it bounds), which is what decides the neighbours (self-certifying). `intent`: the rows of every entity of the **star** (K and every volume or face whose closure meets K, since a size set on a neighbour can reach a shared edge), every group, transform or interval-relation row that names an id of the star, and the rows of the ids those name; global (default size, `max_cells`). `mesh`: the entries whose anchors meet K. Those are what the guards read: a meshed face neighbour, a surface mesh on a face of a target (`mesh_ops.rs:33-37`, `run_guards`). The run plans and generates only the targets (`MeshInput::new(.., &targets)`, `mesh_ops.rs:575`), so a mesh that only touches a neighbour's far side is not read. |
+| `mesh.run {targets}` | `live`: targets. `model`: the closure K of the targets, with the coboundary of every cell of K (which volumes and faces it bounds), which is what decides the neighbours (self-certifying). `intent`: the rows of every entity of the **star** (K and every volume or face whose closure meets K, since a size set on a neighbour can reach a shared edge), every group, transform or interval-relation row that names an id of the star, and the rows of the ids those name; global (default size, `max_cells`). `mesh`: the entries whose anchors meet K. Those are what the guards read: a meshed face neighbour, a surface mesh on a face of a target (`mesh_ops.rs:33-37`, `run_guards`). The run plans and generates only the targets (`MeshInput::new(.., &targets)`, `mesh_ops.rs:569`). With a default sizing spec set, the size field is built by `MesherConfig::build_size_field` from the targets (`mesh_ops.rs:429-480`). Whether that builder reads geometry beyond the targets is not established here, so `model` is `all` while a sizing spec is set, until OPS shows locality with the conformance test. That changes no row of section 3, where B's steps do not touch `model`., so a mesh that only touches a neighbour's far side is not read. |
 | `mesh.auto {targets}` | as `mesh.run`, plus what its strategy reads (the default strategy reads the geometry of the star) |
 | `mesh.auto` without targets, `model.merge` and `model.imprint` on everything, `model.import_*` | `Everything` (whole-model commands read everything) |
 | `mesh.delete` | `mesh`: the named meshes, or the entries about the targets |
@@ -372,8 +386,8 @@ order:
 4. replay from the nearest cached ancestor (`Session::state_at`, `session.rs:516-542`).
 
 `reborn` also needs the counters at the common ancestor, only when S and N have diverged (an
-undo followed by new work). That ancestor is the node the undo went back to, which the undo
-put in the recent cache (`session.rs:688`).
+undo followed by new work). That ancestor is the node the undo went back to. The next commit
+on it remembers its state in the recent cache (`session.rs:401-404`).
 
 **Cost.** A check needs S on both outcomes: the clean path to list `changes`, the conflict path
 to run the command. With the pins, S is in memory unless the server restarted since the
@@ -436,9 +450,19 @@ state.
   `gone`.
   * For a single command, the reply lists that id both in `moved.gone` and as C's in
     `delta.created`, so the writer is told before it can use the number again.
-  * Inside a script, a later statement cannot have been told. So a script statement that
-    allocates a serial below S's `next` for its kind is a conflict at that statement (section
-    6.2). Such a number named, or could have named, something in the writer's view.
+  * Inside a script, a later statement cannot have been told. The script was written against
+    S's numbering, so a **literal** id is ambiguous whenever S's and N's counters differ for
+    its kind. Take K with `next_K(S) != next_K(N)`. A literal id of kind K with a serial at or
+    above `min(next_K(S), next_K(N))` can mean S's entity or one numbered differently at N:
+    * backwards: B took back A's V10, and the script's new brick is V10 at N;
+    * forwards: B created a brick, so the script's first brick is V11 at N, while `mesh.size(11)`
+      meant its second.
+
+    Such a script conflicts at statement 0, before anything runs (rows 25 and 27). Ids bound
+    from replies (`b = model.create_brick(..)`, then `b`) follow φ and are fine. The
+    interpreter marks every entity value as bound (taken from an op's delta or outputs) or
+    literal (anything else, including arithmetic). Section 7.4 puts this in CLIENT, in
+    sm-server's host, with the flag in sm-lang.
 
 ### 2.5 The guarantee, in one sentence a property test can check
 
@@ -565,7 +589,8 @@ step. A is an agent. B is the user at the CLI or another agent. The layer hooks 
 | 22 | B's script failed at statement 3, with another writer attached | — | nothing (rolled back) | — | B's first two ops are not on main (hazard d gone) |
 | 23 | A made T1 then T2; B (CLI) typed `smesh undo`, taking back T2 | A: `timeline.undo` | gone: T2's ids | — | **refused** `taken-back`: "your last step T2 was taken back by user". A's newest step on the line it saw is T2, which is no longer on the branch. Walking down from the tip would have undone T1, which A did not ask for. |
 | 24 | `model.delete V8` (V8 shares a face with V9) | `mesh.run V9` | gone {V8, ...}; model: the coboundary of F89 changed | model: coboundary of closure(V9), which holds F89 | **conflict**. At S the guard looks at V8; at N it has nothing there. This is the self-certifying obligation at work. |
-| 25 | B undid A's brick V10 | A's script: `b = model.create_brick(..)`, then `mesh.size(10)` | gone {V10} | statement 1 allocates serial 10 < next(S) | **conflict** at statement 1 (renumber collision): the script is run again on S, where `mesh.size(10)` names A's own old brick, as A meant |
+| 25 | B undid A's brick V10 (next: S 11, N 10) | A's script: `b = model.create_brick(..)`, then `mesh.size(10)` | gone {V10} | literal 10 >= min(11, 10) | **conflict** at statement 0 (literal-id rule): the script runs on S, where `mesh.size(10)` names A's own old brick, as A meant |
+| 27 | B created a brick (next: S 10, N 11) | A's script: three `model.create_brick`, then `mesh.size(11)`, meaning its second brick | born {V10} | literal 11 >= min(10, 11) | **conflict** at statement 0. At N, 11 is the script's first brick. Written as `mesh.size(b2)`, with the bound value, it is applied at N. |
 | 26 | A's conflict left `main.agent.1`; the user types `smesh adopt main.agent.1 --into main` | A: `mesh.size V3` | (A is on `main.agent.1`, which is gone) | — | **refused** `head-lost`; A is moved to `main`, whose tip is A's side tip, so `moved` is empty and `seen` advances. A's retry is clean. |
 
 **Count.** Of the 16 everyday editing pairs (rows 1 to 16), 9 are applied and 7 conflict.
@@ -678,10 +703,12 @@ runs.
 * If `into`'s tip is an ancestor of `branch`'s tip, it is a fast-forward.
 * Otherwise, `into`'s old tip is first kept as `<into>.kept.<n>` (`create_branch_at`). Nothing
   anyone did leaves the refs.
-* Then `reset_branch(into, tip)` (`session.rs:646-664`), then `checkout(Ref(into))`: the
-  adopter usually stands on `branch` (the CONFLICT reply suggests exactly that), and
-  `delete_branch` refuses the branch HEAD is on (`session.rs:607-610`). Then
-  `delete_branch(branch)`.
+* Then `checkout(Ref(into))`, then `reset_branch(into, tip)` (`session.rs:646-664`), then
+  `delete_branch(branch)`. The checkout comes first for two reasons:
+  * the adopter usually stands on `branch` (the CONFLICT reply suggests exactly that), and
+    `delete_branch` refuses the branch HEAD is on (`session.rs:607-610`);
+  * a reset of an attached branch moves the session with it, so the parked state is
+    refreshed (section 1.3).
 * The adopting writer ends attached to `into`, at the adopted tip. That is what keeps
   `leave` infallible (section 1.3).
 * Other writers on `into` see a moved tip at their next command and are checked as usual. The
@@ -755,7 +782,7 @@ covers this choice.
   The shared redo stack, parked during the swap, is untouched: hazard (c) is gone.
 * The default writer's persisted stack is checked lazily, at its redo, the same way.
 * **At `open`, a stale stack is kept, not dropped.** Today an open drops a stack whose top's
-  parent is not the HEAD position, with a warning (`workspace.rs:403-405`). With two writers,
+  parent is not the HEAD position, with a warning (`workspace.rs:404-406`). With two writers,
   a stale stack is normal: the agent appended after the user's undo. Dropping it at the next
   server restart (600 s idle) would bring hazard (c) back. So `Workspace` keeps a stack that is
   a valid chain of known nodes but stale, outside the `Session`, and writes it back unchanged.
@@ -831,10 +858,9 @@ user wants all-or-nothing always.
 **The per-statement check.** With `seen != tip`, `changes(S, N)` is computed once at the start.
 Before each op of the script, `uses(op, current state)` is checked against it. That suffices
 because `reads` is self-certifying (section 2.5, point 5). Nothing is excluded: the script's
-own new ids are not live in S or N, so they never meet `changes`. The one exception is a
-**renumber collision**. If a statement allocates a serial below S's `next` for its kind, the
-script's later literal ids could mean S's entity or the new one. That statement conflicts
-(row 25).
+own new ids are not live in S or N, so they never meet `changes`. Before the first statement,
+the **literal-id rule** of section 2.4 runs: a literal id in the counters' ambiguous range
+conflicts at statement 0 (rows 25 and 27).
 
 * At the first statement that conflicts, the server rolls back and runs the **whole script**
   again on S, as for a single command (section 4: detached at S, and `branch` at the end only
@@ -925,13 +951,17 @@ impl StateChanges { pub fn is_empty(&self) -> bool;
 pub struct ReflogEntry { ..., #[serde(default, skip_serializing_if = "Option::is_none")] pub writer: Option<String> }
 impl Session {
     pub fn set_writer(&mut self, w: Option<String>);                 // label for new reflog entries
-    /// `known`: a state for the writer's position (a seen pin), used when it matches.
-    pub fn enter(&mut self, head: Head, redo: Vec<Hash256>, known: Option<(Hash256, State)>, ctl: &Control<'_>) -> Result<Parked, TimelineError>;
-    pub fn leave(&mut self, p: Parked) -> (Head, Option<Hash256>, State, Vec<Hash256>);   // infallible (1.3)
+    /// Park the shared HEAD inside the session and swap the writer in. `known`: a state for
+    /// the writer's position (a seen pin), used when it matches. Refuses a second enter.
+    pub fn enter(&mut self, head: Head, redo: Vec<Hash256>, known: Option<(Hash256, State)>, ctl: &Control<'_>) -> Result<(), TimelineError>;
+    /// Put the parked HEAD back (kept current at every move of its branch); infallible (1.3).
+    /// Returns the writer's head, position, state and redo stack. No-op when not entered.
+    pub fn leave(&mut self) -> Option<(Head, Option<Hash256>, State, Vec<Hash256>)>;
+    // While entered: a delete, rename or unattached reset of the parked branch -> HeadOnBranch.
     pub fn mark(&mut self) -> Mark;                                  // starts recording new nodes
     pub fn rollback(&mut self, m: Mark) -> Result<Vec<Hash256>, TimelineError>; // returns the removed nodes
 }
-pub struct Parked; pub struct Mark;                                    // opaque
+pub struct Mark;                                                       // opaque
 // timeline.rs
 impl Timeline { pub fn common_ancestor(&self, a: Option<Hash256>, b: Option<Hash256>) -> Option<Hash256>;
                 pub(crate) fn remove_leaf(&mut self, h: Hash256) -> Result<(), TimelineError>; }
@@ -968,7 +998,6 @@ pub struct Moved {
     pub born: Vec<IdRange>, pub gone: Vec<IdRange>, pub reborn: Vec<IdRange>, // complete, as runs
     pub unknown: Vec<String>,         // layers that cannot tell which rows
     pub listed: bool,                 // false: S not in memory on a read; then `seen` did not advance
-    #[serde(skip_serializing_if = "Option::is_none")] pub head_lost: Option<String>,
 }
 pub struct IdRange { pub kind: EntityKind, pub first: u64, pub end: u64 } // serials first..end
 pub struct MovedStep { pub node: Hash256, pub op: String, pub writer: Option<String> }
@@ -1110,8 +1139,9 @@ error[undo-built-on]: agent built on top of your last step (mesh.size on Volume 
     * `changes_since`: born, gone and reborn as ranges, a million-cell `next` jump as one
       range, and reborn after undo-then-create;
     * `meets`;
-    * `enter`/`leave`: no reflog entry, and the shared HEAD restored after the writer advanced
-      the shared branch;
+    * `enter`/`leave`: no reflog entry; the shared HEAD restored after the writer advanced
+      the shared branch; and after an apply on the shared branch followed by a checkout
+      elsewhere, in one entered span;
     * `mark`/`rollback`: refs, head, redo and reflog restored, new nodes removed, nodes that
       existed before kept;
     * `common_ancestor`;
@@ -1180,6 +1210,9 @@ it merges before CLIENT:
   * `Remote::call_as` forwards `writer` both ways.
   * `--seen`, exit code 3, `smesh adopt <branch> --into <b>`, `smesh branch --delete <name>`,
     and the human texts of 7.3.
+* **`sm-lang` and the `sm-server` host:** the bound-or-literal flag on entity values and the
+  literal-id rule at statement 0 (section 2.4). `sm-lang` is a crate outside the three named
+  tasks, so the orchestrator assigns it to CLIENT.
   * `tests/it/warm.rs` gains the four hazards (a) to (d) as tests, each with the outcome of
     this design, plus rows 23, 25 and 26 of section 3 and an MCP restart between two calls.
     The existing single-writer oracle rows (`warm_and_cold_calls_agree_on_every_command_*`)
@@ -1222,8 +1255,12 @@ means that this document changed because of the attack.
    `b = model.create_brick(..)` and then `mesh.size(10)`, meaning the old V10.
    * First draft: the new brick is V10 at N. The id was excluded from the check as
      "script-created", so the size landed on the new brick.
-   * Fixed: a statement that allocates a serial below S's `next` conflicts (row 25). There
-     is no exclusion any more.
+   * Fixed: a literal id in the counters' ambiguous range conflicts at statement 0 (row 25).
+     There is no exclusion any more.
+   * The critic's first fix, "a statement that allocates below S's `next` conflicts", missed
+     the mirror case. B created a brick, so the script's bricks number one higher at N, and
+     `mesh.size(11)`, meant for its second brick, lands on its first. The literal-id rule
+     covers both directions (row 27).
 5. **A neighbour removed, a script checking only at N.** B deletes V8, a face neighbour of V9.
    A's script runs `mesh.run V9` as statement 2.
    * First draft: `uses` at N no longer contains V8, and a script statement is checked at N
@@ -1258,7 +1295,7 @@ means that this document changed because of the attack.
      `taken-back` (row 23).
 10. **The default writer's redo across a restart.** B undoes U. A appends. The server idles
     out and reopens. B types `smesh redo` after A undoes its append.
-    * First draft: the open dropped B's stack as stale (`workspace.rs:403-405`), so the
+    * First draft: the open dropped B's stack as stale (`workspace.rs:404-406`), so the
       redo was lost: hazard (c) by way of the restart.
     * Fixed: a stale but valid stack is kept outside the `Session` and used once it fits
       again (section 5.4).
@@ -1267,7 +1304,10 @@ means that this document changed because of the attack.
     * First draft: the context lived only in memory. The new process sent no `seen`, so the
       next command was not checked, and A's redo stack was lost, which today's
       `.cache/redo.json` keeps.
-    * Fixed: the client persists its context in `.cache/writers/<name>.json` (section 1.2).
+    * Narrowed: the client persists its context in `.cache/writers/<name>.json` (section
+      1.2). That holds when the name is stable, which `SMESH_WRITER` guarantees. Two clients
+      sharing the default name can swap files after a restart, so a suffixed default name
+      reads no file and warns (question 6).
 12. **A failed save.** A applies an op. The connection's `session.save` fails, and the server
     drops its workspace (`warm.rs:1039-1045`).
     * First draft: the client kept the reply's `seen`, a node that is now gone.
@@ -1311,11 +1351,15 @@ means that this document changed because of the attack.
     * Survived, with explicit rules: the snapshot is held back while a mark is open, and
       exports and query files are listed in the reply as written by a rolled-back run
       (section 6.2). Nothing in the timeline, refs or `.cache/HEAD` differs.
-20. **`leave` failing after a commit.** The first draft re-resolved the shared HEAD in
-    `leave` with a possible replay, so an error there would have left the parked head
-    unrestored.
-    * Fixed: `leave` is infallible. The state is parked, and the only way the shared tip
-      can move is one after which the writer stands at it (section 1.3).
+20. **`leave` failing, or restoring a wrong state.** The first draft re-resolved the shared
+    HEAD in `leave` with a possible replay, so an error there would have left the parked
+    head unrestored.
+    * The critic's first fix assumed one step per request: "if the tip moved, the writer
+      stands at it". A script that applies on `main` and then checks out another branch
+      breaks that assumption. `leave` would have given the shared HEAD the other branch's
+      state, and the user's next commit would have recorded a wrong check.
+    * Fixed: `Parked` lives in the `Session` and is refreshed at each move of the parked
+      branch, when the writer stands at the new tip. `leave` only puts it back (section 1.3).
 21. **A stamp from the wrong head.** The MCP stamp came from a separate `Status` call
     without the writer (`warm.rs:605-610`), so a writer on a side branch was shown `main`'s
     position.
@@ -1361,7 +1405,9 @@ means that this document changed because of the attack.
 **Code claims checked**
 
 26. **Every file:line in this document was opened.** Corrected:
-    * the redo drop is `workspace.rs:403-405`, not `404-406`;
+    * `MeshInput::new` is at `mesh_ops.rs:569`;
+    * the undo keeps the undone tip in the recent cache, not the parent, so `reborn`'s
+      ancestor comes from the next commit (`session.rs:401-404`);
     * `delete_branch` is at `workspace.rs:963-967`;
     * the hello identity is `sm-cli/DESIGN.md:195-205`;
     * the failed-script save rule is `sm-cli/DESIGN.md:67-69`;
