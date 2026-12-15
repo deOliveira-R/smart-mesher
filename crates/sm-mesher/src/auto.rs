@@ -501,7 +501,8 @@ impl DefaultStrategy {
         // rows for them differ (sm-server `b4_tetrahedron_falls_to_tetmesh_with_a_warning`).
         if self.fixed_budget.is_none() && out.iter().all(|a| a.scheme != "tetmesh") {
             let mut meshed = meshed;
-            let plan_servable = as_run_plan(&mut meshed.plan, &out);
+            let plan_servable =
+                as_run_plan(&mut meshed.plan, &out) && same_candidates(cfg, &base.defaults.auto, &intent.defaults.auto, &meshed.plan, &out);
             input.keep_scratch(Scratch { plan_servable, meshed, alloc: alloc_after });
         }
         Ok(out)
@@ -529,6 +530,76 @@ fn as_run_plan(plan: &mut Plan, assigned: &[SchemeAssignment]) -> bool {
     plan.attempts.retain(|a| !is_assigned(&a.target));
     plan.rejections = Rejections::default();
     servable
+}
+
+/// The candidate names a planner tries, in order, for a target of `dim` that no intent row names: the
+/// auto policy, else the registry's auto list, else every registered scheme; with impositions the
+/// rest of the registered schemes follow. (The planner's own rule, `Planner::resolve_pass`.)
+fn candidate_order(cfg: &MesherConfig, policy: &AutoPolicy, dim: SchemeDim, imposed: bool) -> Vec<SchemeName> {
+    let reg = cfg.registry();
+    let mut v: Vec<SchemeName> = match dim {
+        SchemeDim::Curve => policy.curve.clone(),
+        SchemeDim::Surface => policy.surface.clone(),
+        SchemeDim::Volume => policy.volume.clone(),
+    };
+    if v.is_empty() {
+        v = reg.auto(dim).to_vec();
+    }
+    if v.is_empty() {
+        v = reg.of_dim(dim).map(|s| SchemeName::new(s.name())).collect();
+    }
+    if imposed {
+        let rest: Vec<SchemeName> = reg.of_dim(dim).map(|s| SchemeName::new(s.name())).filter(|n| !v.contains(n)).collect();
+        v.extend(rest);
+    }
+    v
+}
+
+/// Whether a fresh plan of the stored assignments lists the same alternatives in the same order as
+/// the scratch plan did. A target the plan chose from a list and the strategy did not assign (an
+/// imposed face) tries the same schemes in both plans (the impositions are the same, so are the
+/// registered schemes after the list) but in the order of the auto policy, and the scratch plan used
+/// the strategy's lists. The planner logs the failures in that order, then the outscored ones in
+/// that order, and the first of equal scores wins. So the log of each such target must be in the
+/// fresh order within each of its two groups, and a winner must precede the schemes it tied; if
+/// not, a `mesh.plan` query is not served from the scratch plan.
+fn same_candidates(cfg: &MesherConfig, fresh: &AutoPolicy, scratch: &AutoPolicy, plan: &Plan, assigned: &[SchemeAssignment]) -> bool {
+    let ids: std::collections::BTreeSet<EntityId> = assigned.iter().map(|a| a.target).collect();
+    plan.problem.targets.iter().all(|r| {
+        let chosen_from_list = matches!(r.selection, Selection::Auto { .. } | Selection::Imposed { .. });
+        if !chosen_from_list || r.target.entity().is_some_and(|e| ids.contains(&e)) {
+            return true;
+        }
+        // An imposed target tries every registered scheme under both policies; a list-only one
+        // tries the list, which must then hold the same schemes.
+        let imposed = matches!(r.selection, Selection::Imposed { .. });
+        let order = candidate_order(cfg, fresh, r.target.dim(), imposed);
+        if !imposed {
+            let mut a = order.clone();
+            let mut b = candidate_order(cfg, scratch, r.target.dim(), false);
+            a.sort();
+            b.sort();
+            if a != b {
+                return false;
+            }
+        }
+        let pos = |n: &SchemeName| order.iter().position(|x| x == n);
+        let log: Vec<&sm_scheme_api::Attempt> = plan.attempts.iter().filter(|a| a.target == r.target).collect();
+        let outscored = |a: &sm_scheme_api::Attempt| a.message.starts_with("outscored by");
+        let increasing = |group: Vec<&sm_scheme_api::Attempt>| {
+            let ps: Option<Vec<usize>> = group.iter().map(|a| pos(&a.scheme)).collect();
+            ps.is_some_and(|p| p.windows(2).all(|w| w[0] < w[1]))
+        };
+        // "(sc < score)" is logged for every scored loser; a tie reads "(n < n)" or "(n <= n)".
+        let tie_ok = log.iter().filter(|a| outscored(a)).all(|a| {
+            let nums: Vec<u32> = a.message.split(|c: char| !c.is_ascii_digit()).filter_map(|t| t.parse().ok()).collect();
+            let tied = nums.len() >= 2 && nums[nums.len() - 2] == nums[nums.len() - 1];
+            !tied || matches!((pos(&r.scheme), pos(&a.scheme)), (Some(w), Some(l)) if w < l)
+        });
+        tie_ok
+            && increasing(log.iter().copied().filter(|a| !outscored(a)).collect())
+            && increasing(log.iter().copied().filter(|a| outscored(a)).collect())
+    })
 }
 
 /// The strategies a [`MesherConfig`] offers, by name.
