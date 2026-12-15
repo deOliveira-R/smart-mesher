@@ -386,7 +386,8 @@ pub enum Command {
         #[arg(long, value_name = "N")]
         worst: Option<usize>,
     },
-    /// Serve the protocol as JSON-RPC lines.
+    /// Serve the protocol as JSON-RPC lines. On a project it attaches to the project's warm server
+    /// (started on demand; `SMESH_WARM=0` keeps a private session).
     Serve {
         /// Read requests from stdin and answer on stdout (the default).
         #[arg(long, conflicts_with = "ws")]
@@ -398,7 +399,9 @@ pub enum Command {
         #[arg(long, value_name = "ADDR")]
         ws: Option<String>,
     },
-    /// Serve MCP (JSON-RPC over stdio) for agents.
+    /// Serve MCP (JSON-RPC over stdio) for agents. On a project it attaches to the project's warm
+    /// server (started on demand), so the agent, the shell and the viewer share one live session;
+    /// replies carry a `session` stamp. `SMESH_WARM=0` keeps a private session.
     Mcp,
     /// Manage the warm per-project server (see `--warm`).
     Warm {
@@ -418,7 +421,7 @@ pub enum Command {
 pub enum WarmAction {
     /// Stop the warm server of the project, if one is running.
     Stop,
-    /// Say whether a warm server of the project is running.
+    /// Say whether a warm server of the project is running, what it is doing and who is attached.
     Status,
     /// Run the server in this process (started by `--warm`; not for direct use).
     #[command(hide = true)]

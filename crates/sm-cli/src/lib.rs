@@ -298,10 +298,16 @@ fn settings_of(cli: &Cli) -> Res<Settings> {
         Command::New { .. } | Command::Serve { .. } | Command::Mcp | Command::Help { .. } | Command::Warm { .. } | Command::History { .. }
     ) && project.as_ref().is_some_and(|p| p.join("project.toml").is_file());
     let want = cli.global.warm || std::env::var_os("SMESH_WARM").is_some_and(|v| v == "1");
-    let warm = match (eligible, want) {
-        (false, _) => Warm::Never,
-        (true, true) => Warm::Start,
-        (true, false) => Warm::Attach,
+    // Interactive entry points are warm by nature (F13): `mcp` and `serve` on an existing project
+    // attach to its server, starting it on demand; `SMESH_WARM=0` keeps a private session.
+    let has_project = project.as_ref().is_some_and(|p| p.join("project.toml").is_file());
+    let interactive = has_project && !std::env::var_os("SMESH_WARM").is_some_and(|v| v == "0");
+    let warm = match (&cli.command, eligible, want) {
+        (Command::Mcp, ..) if interactive => Warm::Mcp,
+        (Command::Serve { .. }, ..) if interactive => Warm::Serve,
+        (_, false, _) => Warm::Never,
+        (_, true, true) => Warm::Start,
+        (_, true, false) => Warm::Attach,
     };
     Ok(Settings { project, author: cli.global.author.clone(), fixed_time: cli.global.fixed_time.clone(), batch_saves, warm })
 }

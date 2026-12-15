@@ -105,6 +105,7 @@ fn tools_cover_catalog_batch_and_fixed() {
         "record_script",
         "session_hash",
         "session_export",
+        "session_script",
         "session_stage",
         "session_status",
         "timeline_branch",
@@ -124,6 +125,7 @@ fn tools_cover_catalog_batch_and_fixed() {
             "record_script",
             "session_hash",
             "session_export",
+            "session_script",
             "session_stage",
             "session_status",
             "timeline_branch",
@@ -136,7 +138,7 @@ fn tools_cover_catalog_batch_and_fixed() {
         .contains(&x.as_str());
         assert_eq!(fixed, is_fixed, "{x}");
     }
-    assert_eq!(n.len(), 20);
+    assert_eq!(n.len(), 21);
 }
 
 #[test]
@@ -658,7 +660,7 @@ fn help_lists_and_describes() {
         ],
     );
     let list = r[0]["result"]["structuredContent"]["tools"].as_array().unwrap();
-    assert_eq!(list.len(), 20);
+    assert_eq!(list.len(), 21);
     assert_eq!(r[1]["result"]["structuredContent"]["name"], "mesh__run");
     assert_eq!(r[1]["result"]["structuredContent"], r[2]["result"]["structuredContent"]);
     assert!(r[1]["result"]["structuredContent"]["inputSchema"].is_object());
@@ -868,4 +870,24 @@ fn session_stage_returns_sha256_and_bytes() {
     assert_eq!(one(json!({"path": "missing.step"}))[1]["result"]["isError"], true);
     assert!(one(json!({}))[1]["error"].is_object(), "path is required");
     assert!(one(json!({"path": "x", "extra": 1}))[1]["error"].is_object(), "unknown argument");
+}
+
+#[test]
+fn session_script_maps_to_the_protocol_method_and_rejects_unknown_arguments() {
+    use sm_protocol::{RecordCheck, ScriptView};
+    let mut m = Mock::new();
+    run(
+        &mut m,
+        &[
+            call(1, "session_script", json!({})),
+            call(2, "session_script", json!({"view": "journal", "branch": "main", "check": "every", "verify": true})),
+            call(3, "session_script", json!({"nope": 1})),
+        ],
+    );
+    assert_eq!(m.log[0], Request::Script { view: ScriptView::Path, branch: None, check: RecordCheck::Tips, verify: false });
+    assert_eq!(
+        m.log[1],
+        Request::Script { view: ScriptView::Journal, branch: Some("main".into()), check: RecordCheck::Every, verify: true }
+    );
+    assert_eq!(m.log.len(), 2, "an unknown argument is invalid params and reaches no endpoint");
 }
