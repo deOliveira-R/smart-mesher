@@ -474,6 +474,25 @@ fn curve_feature(view: &dyn TopologyView, e: EntityId, n: usize, o: Opts) -> Opt
     finish(Kind::Curve { def, lo, hi }, view.tolerance_of(e), o, samples)
 }
 
+/// Which of `uvs` the view classifies as outside face `f`. A point whose trim cannot be classified
+/// (an error, as for periodic loops) is not outside: it keeps its sample (finer, safe).
+///
+/// The face boundary is sampled once for all points (`classify_points_on_face`, the same answers
+/// bit for bit as the view's own single-point query). A view may answer differently from the
+/// default (an overlay refuses a virtual face), so the first and last answers are checked against
+/// the view's own; any difference, or an error, goes back to one view query per point.
+fn outside_of_face(view: &dyn TopologyView, f: EntityId, uvs: &[Uv]) -> Vec<bool> {
+    let own = |uv: Uv| view.classify_point_on_face(f, uv);
+    let per_point = || uvs.iter().map(|&uv| matches!(own(uv), Ok(PointClass::Out))).collect();
+    let (Some(&first), Some(&last)) = (uvs.first(), uvs.last()) else { return Vec::new() };
+    match sm_topo_api::geometry::classify_points_on_face(view, f, uvs) {
+        Ok(all) if own(first).ok() == all.first().copied() && own(last).ok() == all.last().copied() => {
+            all.into_iter().map(|c| c == PointClass::Out).collect()
+        }
+        _ => per_point(),
+    }
+}
+
 fn surface_feature(view: &dyn TopologyView, f: EntityId, n: usize, o: Opts) -> Option<Feature> {
     let sc = match view.carrier(f) {
         Carrier::Surface(sc) => Some(*sc),
@@ -498,18 +517,15 @@ fn surface_feature(view: &dyn TopologyView, f: EntityId, n: usize, o: Opts) -> O
     let (ua, va) = pick_axes(view, f, &dom, &ucs, &vcs)?;
     let ((u0, u1), (v0, v1)) = (ua.span(), va.span());
     let mut samples = Vec::new();
-    for i in 0..=n {
-        for j in 0..=n {
-            let uv = Uv::new(u0 + (u1 - u0) * (i as f64) / (n as f64), v0 + (v1 - v0) * (j as f64) / (n as f64));
-            // A face whose trim cannot be classified (periodic loops) keeps every sample: finer, safe.
-            if matches!(view.classify_point_on_face(f, uv), Ok(PointClass::Out)) {
-                continue;
-            }
-            if let Some((p, k)) = surface_k(s, uv) {
-                let h = o.size(k);
-                if h < o.h_max {
-                    samples.push((p, h));
-                }
+    let uvs: Vec<Uv> = (0..=n)
+        .flat_map(|i| (0..=n).map(move |j| Uv::new(u0 + (u1 - u0) * (i as f64) / (n as f64), v0 + (v1 - v0) * (j as f64) / (n as f64))))
+        .collect();
+    let outside = outside_of_face(view, f, &uvs);
+    for (&uv, _) in uvs.iter().zip(&outside).filter(|(_, out)| !**out) {
+        if let Some((p, k)) = surface_k(s, uv) {
+            let h = o.size(k);
+            if h < o.h_max {
+                samples.push((p, h));
             }
         }
     }
@@ -689,6 +705,27 @@ mod tests {
 
     const TOL: f64 = 0.01;
     const H_MAX: f64 = 2.0;
+
+    /// The batched outside test is the view's own single-point query, point for point, on planar
+    /// faces and on a periodic cylinder face (trimmed by circles).
+    #[test]
+    fn outside_of_face_equals_the_view_query_per_point() {
+        use sm_topo_api::fixtures::{brick, cylinder, with_op};
+        use sm_topo_api::{CellComplex, OpId};
+        let mut topo = CellComplex::new();
+        let b = with_op(&mut topo, OpId(1), |t| brick(t, Point3::new(1.0, -2.0, 0.5), [2.0, 3.0, 4.0])).expect("brick");
+        let c = with_op(&mut topo, OpId(2), |t| cylinder(t, 1.5, 2.0)).expect("cylinder");
+        let uvs: Vec<Uv> = (-12..=12).flat_map(|i| (-12..=12).map(move |j| Uv::new(f64::from(i) * 0.4, f64::from(j) * 0.4))).collect();
+        let mut outs = 0;
+        for &f in b.faces.iter().chain(&c.faces) {
+            let got = outside_of_face(&topo, f, &uvs);
+            let want: Vec<bool> = uvs.iter().map(|&uv| matches!(topo.classify_point_on_face(f, uv), Ok(PointClass::Out))).collect();
+            assert_eq!(got, want, "face {f:?}");
+            outs += got.iter().filter(|&&o| o).count();
+        }
+        assert!(outs > 0, "some points must be outside");
+        assert!(outside_of_face(&topo, b.faces[0], &[]).is_empty());
+    }
 
     fn frame() -> Frame {
         Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0)).expect("frame")

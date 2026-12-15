@@ -121,7 +121,15 @@ pub fn deviation_key(count: u32, goal: f64) -> u128 {
 }
 
 fn key_f(x: f64, g: f64) -> u128 {
-    ((x - g).abs() / g * KEY_SCALE).round() as u128
+    key_of(((x - g).abs() / g * KEY_SCALE).round())
+}
+
+/// `r as u128` for a rounded, non-negative `r`, bit for bit, but through `u64` while `r` fits it:
+/// the direct `f64 -> u128` conversion is a soft-float library call. NaN gives 0 and values of
+/// 2^64 and more saturate, on both paths (the guard `r < 1.8e19` is false for NaN).
+#[inline(always)]
+fn key_of(r: f64) -> u128 {
+    if r < 1.8e19 { u128::from(r as u64) } else { r as u128 }
 }
 
 // Double-double arithmetic (about 2^-104 relative error) for the exact tie checks.
@@ -447,7 +455,7 @@ impl Local {
             } else {
                 0.0
             };
-            let k = (dist / g * KEY_SCALE).round() as u128;
+            let k = key_of((dist / g * KEY_SCALE).round());
             mx = mx.max(k);
             sm += k;
         }
@@ -2310,6 +2318,49 @@ impl IntervalSolver for IiaSolver {
 mod tests {
     use super::*;
     use std::cmp::Ordering::{Greater, Less};
+
+    use proptest::prelude::*;
+    use sm_testkit::strategies::config;
+
+    /// `key_of` is the direct conversion on the edges of the `u64` range and on every kind of value.
+    #[test]
+    fn key_of_equals_the_direct_conversion_at_the_edges() {
+        let edges = [
+            0.0,
+            -0.0,
+            1.0,
+            4_503_599_627_370_496.0,
+            9_223_372_036_854_775_808.0,
+            1.8e19,
+            1.8e19 + 4096.0,
+            18_446_744_073_709_549_568.0,
+            18_446_744_073_709_551_616.0,
+            3.5e19,
+            1e30,
+            f64::MAX,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NAN,
+            -1.0,
+            f64::MIN_POSITIVE,
+        ];
+        for r in edges {
+            assert_eq!(key_of(r), r as u128, "{r}");
+        }
+    }
+
+    proptest! {
+        #![proptest_config(config(20000))]
+
+        /// Any bit pattern, and the keys the solver forms from counts and goals.
+        #[test]
+        fn key_of_equals_the_direct_conversion(bits in any::<u64>(), count in 0_u32..1_000_000, goal in 1e-9_f64..1e6) {
+            let r = f64::from_bits(bits);
+            prop_assert_eq!(key_of(r), r as u128);
+            let k = (f64::from(count) - goal).abs() / goal * KEY_SCALE;
+            prop_assert_eq!(key_f(f64::from(count), goal), k.round() as u128);
+        }
+    }
 
     /// Tie-zone comparison sums only the moved variables: with 1000 unmoved variables the term
     /// buffers hold just the moved one's terms. Goals 10, 20, 20 make the sum flat on [10, 20]
