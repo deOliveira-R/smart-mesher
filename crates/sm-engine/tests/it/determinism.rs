@@ -108,8 +108,9 @@ fn read_errors_do_not_depend_on_scheduling() {
     }
 }
 
-/// S22: one save of N ops (autosave off, `Durability::Full`, the batched directory sync) writes
-/// exactly the files that N per-op saves write, `.cache` included, at 1 and at N threads.
+/// S22: one save of N ops (autosave off, `Durability::Full`) writes exactly the files that N
+/// per-op saves write, `.cache` included, at 1 and at N threads. The batched directory sync is
+/// covered by the siblings test below.
 #[test]
 fn one_save_of_many_ops_writes_the_same_files_as_a_save_per_op() {
     let run = |threads: usize, autosave: bool, ops: usize| {

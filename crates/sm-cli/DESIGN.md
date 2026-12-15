@@ -182,7 +182,7 @@ state a killed cold command would have left. A server that is killed leaves a pr
 disappears, when its socket file is removed, and on `retire`. It holds the replayed state for that
 time (the tet 2x2 project measured 343 to 347 MB RSS); `smesh warm stop` ends it at once.
 
-**Liveness (every wait is bounded).** The server serves one connection at a time, so a client that
+**Liveness (every wait outside a request is bounded).** The server serves one connection at a time, so a client that
 stalls (suspended, or blocked writing its own full stdout) would hold every later call. After the
 hello the server therefore reads and writes with a timeout (`SMESH_WARM_READ_SECS`, default 30 s;
 time spent inside a request does not count). A timeout ends the connection like a hang-up, so the
@@ -198,6 +198,12 @@ connection" (a request that may have changed the project is never re-run, see th
 dead server's stale socket and free lock make the next call start a new one. Input that the client
 itself waits for (`apply <op> -`, `query <name> -`: stdin) is read before the client connects, so a
 slow producer never counts against the server's read bound.
+Inside a request the client waits without a bound for the reply, since a request may take minutes;
+only a dead server, which closes its socket, ends that wait (a server stopped with SIGSTOP in the
+middle of a request still hangs its client). A read-only command that prints between requests with
+its stdout in a slow pager for more than `SMESH_WARM_READ_SECS` has its connection dropped and ends
+with "the server closed the connection" after partial output; this is safe, since it is read-only
+and nothing is re-run.
 
 **Retry rule.** A client falls back to cold only before it has written a request that can change the
 project; once such a request is written a dead connection is an error, never a re-run.

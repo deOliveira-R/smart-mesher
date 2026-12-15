@@ -1,3 +1,9 @@
+WARNING (W6-4 review): as written this patch DEADLOCKS. crates/sm-cli/src/main.rs holds
+`stderr().lock()` on the main thread for the whole run; the `eprintln!("PROFX ...")` below runs inside
+the rayon goal job on a pool thread (also at RAYON_NUM_THREADS=1), blocks on that lock, and the main
+thread waits for the job forever. Replace that eprintln with a `prof::add` row before applying.
+`git apply` ignores this preamble.
+
 diff --git a/crates/sm-mesher/src/auto.rs b/crates/sm-mesher/src/auto.rs
 index f0139b9f..a283cd0f 100644
 --- a/crates/sm-mesher/src/auto.rs

@@ -91,6 +91,8 @@ read the top-level rows (the ones with a bold name) as the sum.
 - **Export** (two exports, `.exo` and OpenFOAM case, only in the instrumented legs): the instrumented leg minus the span sum is 20.4 s at 1 thread and
   17.8 s at 8; subtracting the not-in-a-span time of the stock legs gives about **17 s at 1 thread and 8 s at 8 threads**. That is a difference of two
   runs, not a timer (the `export` span is in the unrun patch): +-3 s. The exit script itself has no export.
+  **Superseded by the review (section 9):** measured with the export span, `.exo` 0.67 s and OpenFOAM case 10.59 s at 1 thread (11.3 s), `.exo` 0.59 s
+  and case 7.15 s at 8 threads (7.7 s). The 1-thread estimate above was 5.7 s high.
 - Peak memory per stage was not recorded; the whole-run peak is 4.73 to 4.85 GB at any thread count (spread 2.4 %, so the store, not the pool, dominates).
 
 ## 3. Which spans are serial, in one line
@@ -146,7 +148,7 @@ after the other in separate processes.
 ## 6. What was not measured, and why
 
 - **Per-edge goal histogram (whether S1 hits this workload)** and **the export span**: built (`instrumentation-full-unrun.patch`), but the laptop was at load 430 to 490 and
-  the runs stalled (state `S`, CPU time frozen at 22.5 s for a 17x17 run; 0.7 CPU s in 15 minutes for the 3 s mini run), so both were killed. **Whether that was starvation or a hang of the added code was not established** (the known-good `smesh-instr` binary was not re-run beside it). No second Colab job was allowed. The export figures above are therefore a
+  the runs stalled (state `S`, CPU time frozen at 22.5 s for a 17x17 run; 0.7 CPU s in 15 minutes for the 3 s mini run), so both were killed. **Whether that was starvation or a hang of the added code was not established** (**the review established it: a deadlock in the patch, section 9**) (the known-good `smesh-instr` binary was not re-run beside it). No second Colab job was allowed. The export figures above are therefore a
   difference of runs, and the S1 share is an inference from the hex route, not a measurement here. A reviewer with a quiet machine: apply the patch, build, run the
   script with `SM_MESHER_TIMERS=1` and read `PROFS goalhist.*`, `PROFX` lines and `PROFS export:*`.
 - The sampler (`sample`) was not run: it needs a laptop that gets CPU. So the split of the 10 s outside the spans at 8 threads (JSON output, hashing, teardown) is open.
@@ -164,3 +166,18 @@ after the other in separate processes.
 - No code, no pin, no test changed; `tools/ci/onethread.txt` and the global rows need nothing from this task. No downstream test was run (nothing changed in any crate).
 - The exit test's caps (section 5) are for F9; the test file is not edited here.
 - Proposed new items for the survey: P1 (plan query reuse) is not S3 (S3 is replans); a grep of `speed-survey.md` and `speed/*.md` for `mesh.plan` and `plan_query` finds nothing, and the W6-2 plan reuse is `mesh.auto` to `mesh.run` only. It is a small change with a large share on this script.
+
+## 9. Review corrections (W6-4 combine, from the PROFILE reviewer)
+
+- **The unrun patch hangs; it is a deadlock, not starvation.** `crates/sm-cli/src/main.rs` holds `stderr().lock()` on the main thread for the whole
+  run. The `eprintln!("PROFX ...")` that `instrumentation-full-unrun.patch` adds inside the rayon goal job runs on a pool thread (also at
+  `RAYON_NUM_THREADS=1`, where the job still runs on a pool thread), blocks on that lock, and the main thread waits for the job. Reproduced on Colab:
+  the 8-thread leg froze after its first stderr line for 8 minutes (the run normally takes 90 s). Replacing that `eprintln` with a `prof::add` row
+  fixes it. The patch now carries this warning in a preamble; the reproduce line of section 6 needs the same edit before it is applied.
+- **Export, measured** (export span, reviewer run): `.exo` 0.67 s and OpenFOAM case 10.59 s at 1 thread (11.3 s in all); `.exo` 0.59 s and case
+  7.15 s at 8 threads (7.7 s).
+- **S1 goal histogram** (reviewer run, 1 thread): of the 5,816 goal jobs (2 passes x 2,908 edges), 1,056 take 50 ms or more and account for 74.4 of the
+  84.1 CPU s (88 %). They are 528 edges, all of length 2.6264 (2 pi x 0.418): the top and bottom circles of the 264 thin gap annuli. At 8 threads the
+  same bucket is 124.8 of 141.0 CPU s. This is consistent with S1 (cost concentrated on thin-face edges) but does not prove the sawtooth is the mechanism.
+- **Stock binary re-measured** (reviewer, Colab job `20261215-004207`, same CPU model): 8 threads 78.7 s wall, 234.1 s user, 4,730,980 KiB; 1 thread
+  174.8 s wall, 165.6 s user, 4,623,160 KiB; hashes `ef05c4498fc51634 0e74ba9b81aef51c` in every leg.
