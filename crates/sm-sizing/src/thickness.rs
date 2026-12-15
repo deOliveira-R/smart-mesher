@@ -202,6 +202,14 @@ impl Arc {
     }
 }
 
+/// Squared distance from `(x, y)` to the segment `s` (`[x0, y0, x1, y1]`).
+fn chord_d2(s: &[f64; 4], x: f64, y: f64) -> f64 {
+    let (dx, dy) = (s[2] - s[0], s[3] - s[1]);
+    let l2 = dx * dx + dy * dy;
+    let t = if l2 > 0.0 { (((x - s[0]) * dx + (y - s[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    (s[0] + t * dx - x).powi(2) + (s[1] + t * dy - y).powi(2)
+}
+
 /// A planar thin face: the trimmed region in its plane.
 struct PlanarThin {
     o: Point3,
@@ -226,7 +234,12 @@ struct PlanarThin {
     nbr: Vec<[u32; 2]>,
     /// Chord distances below this use the arcs: four times the largest sagitta (0: all chords straight).
     band: f64,
+    /// Box `[x_lo, y_lo, x_hi, y_hi]` of each run of [`BLOCK`] segments of `segs`.
+    blocks: Vec<[f64; 4]>,
 }
+
+/// Segments per block box of [`PlanarThin`].
+const BLOCK: usize = 16;
 
 impl PlanarThin {
     /// Distance from `(x, y)` to the arc of segment `i` and whether the point lies between the
@@ -253,8 +266,74 @@ impl PlanarThin {
         ((ru - ar.r).abs(), ru <= ar.r && side([x, y]) * side(ar.m) > 0.0)
     }
 
+    /// The in-plane facts at `(x, y)` that the term needs, from the segments: the crossing count of
+    /// the even-odd test, the least squared chord distance and the first segment that attains it.
+    /// Blocks of [`BLOCK`] segments whose box cannot cross the scan line, or cannot hold a nearer
+    /// segment, are skipped, the block of the nearest box first; the result is bit for bit that of
+    /// [`Self::scan_linear`] (ties go to the lowest segment index; a block is skipped only when its
+    /// box is farther than the best distance by far more than the rounding of the distance formula).
+    fn scan_blocks(&self, x: f64, y: f64) -> (u32, f64, usize) {
+        let gap = |b: &[f64; 4]| {
+            let (ex, ey) = ((b[0] - x).max(x - b[2]).max(0.0), (b[1] - y).max(y - b[3]).max(0.0));
+            ex * ex + ey * ey
+        };
+        // Rounding of the distance formula is a few ulps of the coordinates: a margin of 1e-12 of them.
+        let scale = self.bx.iter().fold(x.abs().max(y.abs()), |m, v| m.max(v.abs()));
+        let slack = 1e-12 * scale;
+        let mut crossings = 0_u32;
+        for (bi, b) in self.blocks.iter().enumerate() {
+            if y < b[1] || y >= b[3] {
+                continue; // no segment of the block has one end above `y` and the other not
+            }
+            for s in &self.segs[bi * BLOCK..self.segs.len().min((bi + 1) * BLOCK)] {
+                if (s[1] > y) != (s[3] > y) && s[0] + (y - s[1]) * (s[2] - s[0]) / (s[3] - s[1]) > x {
+                    crossings += 1;
+                }
+            }
+        }
+        let first = self.blocks.iter().enumerate().fold((0, f64::INFINITY), |m, (i, b)| if gap(b) < m.1 { (i, gap(b)) } else { m }).0;
+        let (mut d2, mut kmin, mut limit) = (f64::INFINITY, 0, f64::INFINITY);
+        let order = std::iter::once(first).chain((0..self.blocks.len()).filter(|&i| i != first));
+        for bi in order {
+            if gap(&self.blocks[bi]) > limit {
+                continue;
+            }
+            for (k, s) in self.segs.iter().enumerate().skip(bi * BLOCK).take(BLOCK) {
+                let dk = chord_d2(s, x, y);
+                if dk < d2 || (dk == d2 && k < kmin) {
+                    (d2, kmin) = (dk, k);
+                    limit = (d2.sqrt() * (1.0 + 1e-9) + slack).powi(2);
+                }
+            }
+        }
+        (crossings, d2, kmin)
+    }
+
+    /// The definition of [`Self::scan_blocks`]: every segment in order.
+    #[cfg(test)]
+    fn scan_linear(&self, x: f64, y: f64) -> (u32, f64, usize) {
+        let mut crossings = 0_u32;
+        let mut d2 = f64::INFINITY;
+        let mut kmin = 0;
+        for (k, s) in self.segs.iter().enumerate() {
+            if (s[1] > y) != (s[3] > y) && s[0] + (y - s[1]) * (s[2] - s[0]) / (s[3] - s[1]) > x {
+                crossings += 1;
+            }
+            let dk = chord_d2(s, x, y);
+            if dk < d2 {
+                d2 = dk;
+                kmin = k;
+            }
+        }
+        (crossings, d2, kmin)
+    }
+
     /// The term at `p`, or `None` when it is out of reach or cannot lower `best`.
     fn at(&self, p: Point3, best: f64) -> Option<f64> {
+        self.at_with(p, best, Self::scan_blocks)
+    }
+
+    fn at_with(&self, p: Point3, best: f64, scan: fn(&Self, f64, f64) -> (u32, f64, usize)) -> Option<f64> {
         if p.x < self.lo[0] || p.x > self.hi[0] || p.y < self.lo[1] || p.y > self.hi[1] || p.z < self.lo[2] || p.z > self.hi[2] {
             return None;
         }
@@ -265,22 +344,7 @@ impl PlanarThin {
         if self.cap + self.grade * dn.abs().fm_hypot(ex.fm_hypot(ey)) >= best {
             return None;
         }
-        let mut crossings = 0_u32;
-        let mut d2 = f64::INFINITY;
-        let mut kmin = 0;
-        for (k, s) in self.segs.iter().enumerate() {
-            if (s[1] > y) != (s[3] > y) && s[0] + (y - s[1]) * (s[2] - s[0]) / (s[3] - s[1]) > x {
-                crossings += 1;
-            }
-            let (dx, dy) = (s[2] - s[0], s[3] - s[1]);
-            let l2 = dx * dx + dy * dy;
-            let t = if l2 > 0.0 { (((x - s[0]) * dx + (y - s[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
-            let dk = (s[0] + t * dx - x).powi(2) + (s[1] + t * dy - y).powi(2);
-            if dk < d2 {
-                d2 = dk;
-                kmin = k;
-            }
-        }
+        let (crossings, d2, kmin) = scan(self, x, y);
         let mut din = if crossings % 2 == 1 { 0.0 } else { d2.sqrt() };
         if d2 < self.band * self.band {
             // Near the boundary: the true curve instead of its chords, over the nearest chord and its neighbours.
@@ -451,7 +515,15 @@ fn planar_thin(view: &dyn TopologyView, f: EntityId, es: &[EdgeInfo<'_>], cap: f
         [q.x, q.y, q.z]
     };
     let enc = Aabb::of_points([corner(bx[0], bx[1]), corner(bx[2], bx[1]), corner(bx[0], bx[3]), corner(bx[2], bx[3])]);
-    Some(PlanarThin { o, n, a, b, segs, bx, lo, hi, cap, grade, reach, enc, arcs, nbr, band: 4.0 * sag })
+    let blocks = segs
+        .chunks(BLOCK)
+        .map(|c| {
+            c.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, g| {
+                [b[0].min(g[0]).min(g[2]), b[1].min(g[1]).min(g[3]), b[2].max(g[0]).max(g[2]), b[3].max(g[1]).max(g[3])]
+            })
+        })
+        .collect();
+    Some(PlanarThin { o, n, a, b, segs, bx, lo, hi, cap, grade, reach, enc, arcs, nbr, band: 4.0 * sag, blocks })
 }
 
 /// Build the `"thickness"` field (see the [module docs](self)). Errors name the bad key.
@@ -527,7 +599,88 @@ fn thickness_field_impl(
 
 #[cfg(test)]
 mod tests {
-    use super::Arc;
+    use std::f64::consts::TAU;
+    use std::sync::LazyLock;
+
+    use proptest::prelude::*;
+    use sm_core::EntityId;
+    use sm_geom_api::{Circle, CurveDef, Frame, Interval, Line, Plane, SurfaceDef};
+    use sm_testkit::strategies::config;
+    use sm_topo_api::fixtures::{FixtureError, with_op};
+    use sm_topo_api::{CellComplex, CoedgeSpec, CurveCarrier, OpId, Sense, SurfaceCarrier, TopologyEdit};
+
+    use super::*;
+
+    /// A sheet in z = 0: a circle of radius 1 with a hole of radius 0.9 centred at `(dx, 0)`, or a
+    /// square (`r_in == 0`) of side 2 (straight edges: 256 collinear segments each, many ties).
+    fn sheet(r_in: f64, dx: f64) -> PlanarThin {
+        let mut topo = CellComplex::new();
+        let f = with_op(&mut topo, OpId(1), |t| -> Result<EntityId, FixtureError> {
+            let frame = Frame::from_zx(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0))?;
+            let s = t.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame }))?;
+            let carrier = Some(SurfaceCarrier { surface: s, sense: Sense::Forward });
+            if r_in == 0.0 {
+                let at = |i: usize| {
+                    [Point3::new(-1.0, -1.0, 0.0), Point3::new(1.0, -1.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(-1.0, 1.0, 0.0)]
+                        [i % 4]
+                };
+                let vs: Vec<EntityId> = (0..4).map(|i| t.make_vertex(at(i))).collect::<Result<_, _>>()?;
+                let mut cs = Vec::new();
+                for i in 0..4 {
+                    let d = at(i + 1) - at(i);
+                    let curve = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(at(i), d)?))?;
+                    let range = Interval::new(0.0, d.norm());
+                    let e = t.make_edge(vs[i], vs[(i + 1) % 4], Some(CurveCarrier { curve, range, sense: Sense::Forward }))?;
+                    cs.push(CoedgeSpec { edge: e, sense: Sense::Forward });
+                }
+                return Ok(t.make_face(&[&cs], carrier)?);
+            }
+            let mut ring = |r: f64, cx: f64| -> Result<EntityId, FixtureError> {
+                let fr = Frame::from_zx(Point3::new(cx, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0))?;
+                let v = t.make_vertex(Point3::new(cx + r, 0.0, 0.0))?;
+                let curve = t.shapes_mut()?.add_curve(CurveDef::Circle(Circle::new(fr, r)?))?;
+                Ok(t.make_edge(v, v, Some(CurveCarrier { curve, range: Interval::new(0.0, TAU), sense: Sense::Forward }))?)
+            };
+            let (eo, ei) = (ring(1.0, 0.0)?, ring(r_in, dx)?);
+            Ok(t.make_face(
+                &[&[CoedgeSpec { edge: eo, sense: Sense::Forward }], &[CoedgeSpec { edge: ei, sense: Sense::Reversed }]],
+                carrier,
+            )?)
+        })
+        .expect("sheet");
+        let es = edge_infos(&topo, f);
+        planar_thin(&topo, f, &es, 0.05, 0.5, 0.5).expect("planar thin face")
+    }
+
+    static SHEETS: LazyLock<[PlanarThin; 3]> = LazyLock::new(|| [sheet(0.9, 0.0), sheet(0.9, 0.05), sheet(0.0, 0.0)]);
+
+    proptest! {
+        #![proptest_config(config(1500))]
+
+        /// The block scan equals the linear scan bit for bit: crossings, least squared distance,
+        /// first nearest segment, and the term itself (with and without a running minimum).
+        #[test]
+        fn the_block_scan_is_the_linear_scan(
+            face in 0_usize..3, kind in 0_u8..5, i in 0_usize..100_000,
+            u in -1.0_f64..1.0, v in -1.0_f64..1.0, z in -0.3_f64..0.3, best in prop_oneof![Just(f64::INFINITY), 0.1_f64..0.6],
+        ) {
+            let th = &SHEETS[face];
+            let n = th.segs.len();
+            let s = th.segs[i % n];
+            let (x, y) = match kind {
+                0 => (th.bx[0] + (th.bx[2] - th.bx[0]) * 0.6 * (u + 1.0) - 0.1, th.bx[1] + (th.bx[3] - th.bx[1]) * 0.6 * (v + 1.0) - 0.1),
+                1 => (s[0], s[1]),
+                2 => (s[0] + 1e-9 * u, s[1] + 1e-9 * v),
+                3 => (0.5 * (s[0] + s[2]) + 1e-4 * u, 0.5 * (s[1] + s[3]) + 1e-4 * v),
+                _ => ((u * 8.0).round() / 4.0, (v * 8.0).round() / 4.0),
+            };
+            let (a, b) = (th.scan_blocks(x, y), th.scan_linear(x, y));
+            prop_assert_eq!((a.0, a.1.to_bits(), a.2), (b.0, b.1.to_bits(), b.2), "scan at ({}, {})", x, y);
+            let p = th.o + th.a * x + th.b * y + th.n * z;
+            let (ta, tb) = (th.at_with(p, best, PlanarThin::scan_blocks), th.at_with(p, best, PlanarThin::scan_linear));
+            prop_assert_eq!(ta.map(f64::to_bits), tb.map(f64::to_bits));
+        }
+    }
 
     #[test]
     fn the_fit_is_the_circle_of_three_points_and_falls_back_to_the_chord_otherwise() {
