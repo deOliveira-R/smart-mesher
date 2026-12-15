@@ -225,6 +225,9 @@ pub struct FaceChart<'a> {
     anchor: Point3,
     /// `(S_u, S_v)` of a planar carrier: the relative lift is then exactly affine in `q`.
     affine: Option<(Vector3, Vector3)>,
+    /// Grid (a power of two, `2^-20` of the default size) the relative lift of a curved face is
+    /// rounded to, so that the rounding of the absolute evaluation does not reach the kernel.
+    lift_grid: f64,
     isometric: bool,
     aniso: bool,
     size: Option<&'a dyn SizeField>,
@@ -554,6 +557,7 @@ impl<'a> FaceChart<'a> {
             snapped,
             anchor,
             affine,
+            lift_grid: pow2_ceil(h0) * LIFT_GRID,
             isometric,
             aniso,
             size: cx.size,
@@ -656,8 +660,14 @@ impl<'a> FaceChart<'a> {
             let v = *su * (self.flip * w[0]) + *sv * w[1];
             return Point3::new(v.x, v.y, v.z);
         }
+        // Curved carrier: `S(uv) - S(uv0)` carries the rounding of the absolute evaluation
+        // (`ulp(|S|)`); rounding the difference to a grid far below the mesh size makes equal
+        // chart points give bit-equal kernel positions unless one sits within that noise of a
+        // grid boundary.
         let p = self.lift3(q);
-        Point3::new(p.x - self.anchor.x, p.y - self.anchor.y, p.z - self.anchor.z)
+        let g = self.lift_grid;
+        let r = |x: f64| (x / g).round() * g;
+        Point3::new(r(p.x - self.anchor.x), r(p.y - self.anchor.y), r(p.z - self.anchor.z))
     }
 
     fn absolute(&self, p: Point3) -> Point3 {
@@ -766,6 +776,10 @@ impl Geometry2 for FaceChart<'_> {
 
 /// Relative size of the chart snap grid: `2^-24` of the unit extent (see the module doc).
 const SNAP_GRID: f64 = 16_777_216.0;
+
+/// Relative size of the grid of the relative lift of a curved face: `2^-21` of the (power of
+/// two above the) default size.
+const LIFT_GRID: f64 = 1.0 / 2_097_152.0;
 
 /// Guard on the power-of-two scale (see `lift`): `2^-20`.
 const SCALE_GUARD: f64 = 1.0 / 1_048_576.0;
