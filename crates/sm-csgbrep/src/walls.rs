@@ -113,17 +113,15 @@ pub fn share_walls(topo: &mut dyn TopoHost, pitch: [f64; 3], dims: [u32; 3], pro
                     let Some(q) = point_of(&*topo, v) else { continue };
                     let r = [0, 1, 2].map(|i| q[i] - p.lo[i]);
                     points.push(r);
-                    for a in 0..3 {
-                        if !active[a] {
-                            continue;
-                        }
+                    // Axes on whose wall the point lies; its images are the flips of every non-empty
+                    // subset of them (a corner edge is shared by up to four elements, a corner by eight).
+                    let on: Vec<usize> = (0..3).filter(|&a| active[a] && (r[a].abs() <= tol || (r[a] - pitch[a]).abs() <= tol)).collect();
+                    for mask in 1..(1usize << on.len()) {
                         let mut m = r;
-                        if r[a].abs() <= tol {
-                            m[a] = pitch[a];
-                        } else if (r[a] - pitch[a]).abs() <= tol {
-                            m[a] = 0.0;
-                        } else {
-                            continue;
+                        for (k, &a) in on.iter().enumerate() {
+                            if mask >> k & 1 == 1 {
+                                m[a] = if r[a].abs() <= tol { pitch[a] } else { 0.0 };
+                            }
                         }
                         points.push(m);
                     }
@@ -247,5 +245,25 @@ mod tests {
         assert_eq!(n, 6);
         assert_eq!((vertex_count(&t, a.volume), vertex_count(&t, b.volume)), (12, 12));
         assert_eq!(share_walls(&mut t, [1.0; 3], [2, 1, 1], &protos).unwrap(), 0);
+    }
+
+    /// A split on a corner edge of one element must reach the corner edge of the diagonal neighbour
+    /// of a 2x2 lattice: (0,0,z) has the images (1,0,z), (0,1,z) and (1,1,z).
+    #[test]
+    fn a_corner_edge_split_reaches_the_diagonal_corner() {
+        let mut t = TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = brick(&mut t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let e = edge_between(&t, [0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        split_at(&mut t, e, [0.0, 0.0, 0.5]);
+        assert_eq!(vertex_count(&t, a.volume), 9);
+        let protos = [WallProto { lo: [0.0; 3], hi: [1.0; 3], volumes: &[a.volume] }];
+        let n = share_walls(&mut t, [1.0; 3], [2, 2, 1], &protos).unwrap();
+        // The other three z-edges of the brick are split at z = 0.5, including the (1,1) one.
+        assert_eq!(n, 3);
+        assert_eq!(vertex_count(&t, a.volume), 12);
+        let e11 = edge_between(&t, [1.0, 1.0, 0.0], [1.0, 1.0, 0.5]);
+        assert!(t.edge_ends(e11).is_some());
+        assert_eq!(share_walls(&mut t, [1.0; 3], [2, 2, 1], &protos).unwrap(), 0);
     }
 }
