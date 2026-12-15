@@ -493,8 +493,12 @@ pub(crate) fn make_driver<'a>(
     driver.size = field;
     // The planner's per-edge goals run on the pool (W6-2 API item 2); the plan is bit-identical.
     driver.exec = Some(&RayonExec);
-    driver.options =
-        DriverOptions::new().with_max_cells(max_cells).with_max_replans(crate::auto::replan_budget(n_targets)).with_cascade(cfg.cascade());
+    driver.options = DriverOptions::new()
+        .with_max_cells(max_cells)
+        .with_max_replans(crate::auto::replan_budget(n_targets))
+        .with_cascade(cfg.cascade())
+        .with_instances(cfg.instances())
+        .with_instance_field_tol(cfg.instance_field_tol());
     if faces {
         driver.options.max_cells = None;
     }

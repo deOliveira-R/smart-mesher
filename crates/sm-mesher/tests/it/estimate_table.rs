@@ -7,7 +7,9 @@
 //! `~/.cache/smart-mesh/refcorpus`) has it. The table is printed (`--nocapture`).
 //!
 //! Factors: structured routes (hex by map, ogrid or pave plus sweep; wedges by trimesh plus sweep)
-//! `STRUCTURED_FACTOR`; tets `TET_FACTOR`. Both hold for a uniform size. A graded size field that
+//! `STRUCTURED_FACTOR`; tets `TET_FACTOR`. Both hold for a uniform size on the in-repo shapes.
+//! They do not hold on the corpus pin at a fine size (`openmc-pin`, hex, `mesh.size` 0.05: 2.91; with `mesh.default_size` 2.88): that row
+//! states `CORPUS_PIN_FACTOR`, the real maximum on the table. A graded size field that
 //! coarsens inward (the thickness field on the pin and mini decks) can make the estimate higher
 //! than the factor: the estimate sees the boundary spacing only. Those rows state their own
 //! factor.
@@ -21,6 +23,10 @@ use sm_server::{Server, standard_with};
 /// Upper factor on structured routes with a uniform size (the measured worst is 2.3: `pave` around
 /// a hole at 0.1).
 const STRUCTURED_FACTOR: f64 = 2.5;
+/// Upper factor on the corpus `openmc-pin` hex row at size 0.05, where the estimate is 2.91 times the
+/// cells (`mesh.size 0.05` on all volumes; 2.88 with `mesh.default_size`; the largest ratio of the whole table; the thin gaps of the pin make `pave` and `ogrid` denser
+/// than the density factors say). The statement "at most 2.5" holds on the in-repo shapes only.
+const CORPUS_PIN_FACTOR: f64 = 3.0;
 /// Upper factor on tets with a uniform size (the measured worst is 1.4 here, 2.3 on the intake rows).
 const TET_FACTOR: f64 = 2.0;
 /// The upper factor is only checked from this many cells: a mesh of a handful of cells has no
@@ -65,12 +71,16 @@ fn pin_deck() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../sm-csgio/tests/fixtures/openmc/ref_pin_h2")
 }
 
-fn mini_deck() -> Option<PathBuf> {
+fn corpus_deck(name: &str) -> Option<PathBuf> {
     let root = std::env::var_os("SM_REFCORPUS_DIR")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".cache/smart-mesh/refcorpus")))?;
-    let d = root.join("openmc-mini-3x3");
+    let d = root.join(name);
     d.join("geometry.xml").exists().then_some(d)
+}
+
+fn mini_deck() -> Option<PathBuf> {
+    corpus_deck("openmc-mini-3x3")
 }
 
 fn number(out: &str, key: &str) -> u64 {
@@ -267,4 +277,25 @@ fn the_mini_3x3_deck_errs_high_on_the_hex_and_wedge_routes() {
         row("mini 3x3 thickness wedge", imported(&d), &format!("{thick}{}", auto("prism")), 2.5),
     ];
     report(&rows);
+}
+
+#[test]
+fn the_corpus_pin_at_a_fine_size_is_the_largest_ratio_of_the_table() {
+    let Some(d) = corpus_deck("openmc-pin") else {
+        println!("SKIP openmc-pin: not found (set SM_REFCORPUS_DIR)");
+        return;
+    };
+    let rows = [
+        row("openmc-pin hex default_size 0.05", imported(&d), &format!("{}{}", size(0.05), auto("default")), CORPUS_PIN_FACTOR),
+        row(
+            "openmc-pin hex mesh.size 0.05",
+            imported(&d),
+            &format!("mesh.size(targets: all volumes, size: 0.05)\n{}", auto("hex_only")),
+            CORPUS_PIN_FACTOR,
+        ),
+    ];
+    report(&rows);
+    // The row is the reason the stated factor is not 2.5: keep it above, not at, the structured limit.
+    let worst = rows.iter().map(Row::ratio).fold(0.0, f64::max);
+    assert!(worst > STRUCTURED_FACTOR, "the corpus pin is {worst:.2} at most: the 2.5 statement would hold, update the docs");
 }

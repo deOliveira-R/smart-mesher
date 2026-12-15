@@ -327,8 +327,11 @@ pub enum SchemeError {
     /// The input topology, model or intent is unusable.
     #[error("input: {0}")]
     Input(String),
-    /// The plan needs more cells than `DriverOptions::max_cells` allows (a rough estimate).
-    #[error("the plan needs about {cells:.3e} cells, above the budget of {max}; use a larger size")]
+    /// The plan's cell estimate is above `DriverOptions::max_cells`. The estimate leans high (it can
+    /// be a few times the cells the run would make), so the plan may fit; `mesh.budget` raises the budget.
+    #[error(
+        "the plan's cell estimate is about {cells:.3e}, above the budget of {max}; the estimate leans high (an upper-leaning estimate, not a count of the cells the run would make): use a larger size or raise the budget with `mesh.budget`"
+    )]
     OverBudget {
         /// Estimated cell count.
         cells: f64,

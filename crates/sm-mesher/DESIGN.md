@@ -171,10 +171,12 @@ Before generating, `mesh.run` plans once (`Driver::plan`) and estimates the cell
 `Driver::estimate_cells` (swept volumes: source-face cells times the axial count; tets: volume over
 `h^3` plus the boundary triangles; others: the cube of the mean edge count). **The estimate is
 upper-leaning and the budget refuses on the estimate** (W6-5, ruling F11 item 6): it is at least the
-cells the mesh has on the table of `tests/it/estimate_table.rs`, at most 2.5 times them on structured
-routes and 2.0 on tets with a uniform size, and unbounded above when the size field coarsens inward
-(only the planned boundary spacing is seen). A plan it admits therefore has at most `max_cells` cells;
-a plan it refuses may have fewer than the estimate says. The refusal text is the same for volume and face runs and promises no direction: "an estimate, not a count of the cells the run would make", naming `mesh.budget`. Open (the bound is measured on the table only, not proven): size fields that refine inward, single-loop pave dissection, the tet cube fallback, and the face-run estimate (not upper-leaning). Above the
+cells the mesh has on the table of `tests/it/estimate_table.rs`, at most 2.5 times them on the structured
+in-repo shapes and 2.0 on tets with a uniform size (the real maximum of the table is 2.91, the corpus
+`openmc-pin` on hex at size 0.05; the 2.5 is not a bound off the table), and unbounded above when the size field coarsens inward
+(only the planned boundary spacing is seen). A plan it admits therefore has at most `max_cells` cells
+on the table's shapes (the estimate was at least the cells there; not proven for every size field,
+and the open cases below can be above it); a plan it refuses may have fewer than the estimate says. The refusal text is the same for volume and face runs and promises no direction: "an estimate, not a count of the cells the run would make", naming `mesh.budget`. Open (the bound is measured on the table only, not proven): size fields that refine inward, single-loop pave dissection, the tet cube fallback, and the face-run estimate (not upper-leaning). Above the
 budget in force it fails with the coded refusal `mesh.over_budget` (legacy kind `invalid-params`) and
 changes nothing. The budget is `MesherConfig::max_cells` (default `DEFAULT_MAX_CELLS` = 20 million)
 unless a script set another with `mesh.budget {max_cells}` (W6-2): that value lives in the `intent`
@@ -374,9 +376,22 @@ candidate log and the strategy's replans are not in it), so `mesh.plan` and `mes
 stored mesh are as before; the tests compare state hash and plan with reuse on and off, including a
 generation-time fallback. A hit changes no byte of the state. Off with
 `MesherConfig::with_plan_reuse(false)` or the environment variable `SM_MESHER_REUSE=0`.
-Limits: a custom strategy that does not use `DefaultStrategy` keeps nothing, nor does a plan with a tetmesh volume (its faces are claimed `tridelaunay` in the run, differently in the scratch plan); a plan row that
-the run's planner would score differently from the strategy's (a tie broken by list order on an
-imposed face) is the one case the equality tests cannot rule out in general.
+**The `mesh.plan` query (W6-7, P1).** The script's `mesh.plan(targets: ...)` after `mesh.auto` used to plan again with the same
+field and repeat every edge goal (11.6 s of 72 at 8 threads on the real 17x17, `profile-w.md`). The kept plan now
+also carries the key of that query (`reuse::plan_key`: the model and intent hashes, the sorted targets, the mode and the
+budget; no mesh ids, the query mints none). The query reads the plan without emptying the slot, so `mesh.run` still takes the
+mesh, and answers from it with the same `explain_plan` and estimate; the answer is byte-equal to a fresh plan (tests
+`the_plan_query_after_auto_...`, the fallback case, face runs, and five invalidations: size, intervals, a face size, a model
+change, a `mesh.run` between). A `polyhedron` query (lowered intent) never uses it. `MesherConfig::plan_query_hits` counts hits.
+Limits: a custom strategy that does not use `DefaultStrategy` keeps nothing, nor does a plan with a tetmesh volume (its faces are claimed `tridelaunay` in the run, differently in the scratch plan).
+**Candidate order (found on the real mini 3x3).** A face imposed by a volume is resolved from the auto policy: the
+rejected alternatives it lists, and the winner among equal scores, follow the policy's order, and the scratch plan used the
+strategy's lists where the run's plan uses the registry's. On the mini the lists differ and the two answers differ in the order of
+equal rejections (and in `plan_hash`). `auto::same_candidates` therefore serves the query from the kept plan only when the log
+of every such target is in the order the run's planner would give (within its failure group and its outscored group, a winner
+before the schemes it tied); otherwise the query plans again. Measured on the mini and the pin deck: the answer text and the
+state hash are equal with and without the kept plan for `default` and `prism` (`tests/it/plan_p1_deck.rs`); on the mini the
+kept plan is declined, so the gain is zero there (the stub bricks and decks whose lists agree are served).
 
 ### Size field built once
 
@@ -386,6 +401,17 @@ derived cache (`mesher.size_field`, key: exact `model` layer hash, spec, region)
 region is the target list, except that "every volume of a model whose faces and edges all belong to
 them" is the same key as the whole-model call of `mesh.default_size`. The builder still gets the
 targets as called.
+
+### Volume copy (W6-7, F11 item 3)
+
+Off by default. `MesherConfig::with_instances(InstanceMode::Detect)` or `SM_MESHER_INSTANCES=detect`
+(read when the config is made) makes the planner find the strong volume classes
+(`sm_scheme_api::instances`) and copy each member from its root. `mesh.plan` then has an
+`instances` section (classes, copied and generated volumes, what the detector saw); it is absent
+with the mode off, so the default output is byte-identical. The mode and the field tolerance
+(`with_instance_field_tol`, `SM_MESHER_INSTANCE_FIELD_TOL`, default 0) are part of the reuse key and
+the plan key. There is no op for it: an op would change the generated `ops.pyi` stubs (a report
+item). Measured equality and class counts: `tests/it/instances_deck.rs` and the MESH report.
 
 ### Timers
 
