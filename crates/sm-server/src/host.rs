@@ -507,7 +507,8 @@ impl Host for SessionHost<'_> {
     fn query(&mut self, name: &str, params: &Value) -> Result<Value, HostError> {
         // A query's result can steer the rest of the script: it uses everything.
         if self.gate.is_some() {
-            let probe = OpRecord::new("script.query", 0, serde_json::json!({ "name": name })).map_err(|e| SessionError::internal(e.to_string()))?;
+            let probe =
+                OpRecord::new("script.query", 0, serde_json::json!({ "name": name })).map_err(|e| SessionError::internal(e.to_string()))?;
             self.admit(&probe)?;
         }
         let out = self.ws.query(name, params).map_err(SessionError::from)?;

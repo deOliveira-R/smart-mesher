@@ -415,7 +415,13 @@ fn short(r: &sm_protocol::Rev) -> String {
 
 fn kind_runs(rs: &[sm_protocol::IdRange]) -> String {
     rs.iter()
-        .map(|r| if r.end == r.first + 1 { format!("{}#{}", r.kind.name(), r.first) } else { format!("{}#{}..{}", r.kind.name(), r.first, r.end - 1) })
+        .map(|r| {
+            if r.end == r.first + 1 {
+                format!("{}#{}", r.kind.name(), r.first)
+            } else {
+                format!("{}#{}..{}", r.kind.name(), r.first, r.end - 1)
+            }
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -480,7 +486,11 @@ pub(crate) fn together(io: &mut Io<'_>, told: &crate::together::Told) {
                 "note: the mesh changed since node {} ({}). Your command does not use what changed; applied.{}",
                 short(&m.from),
                 steps(m),
-                if m.reborn.is_empty() { String::new() } else { format!("\n      Reborn (the same number names another entity now): {}", kind_runs(&m.reborn)) }
+                if m.reborn.is_empty() {
+                    String::new()
+                } else {
+                    format!("\n      Reborn (the same number names another entity now): {}", kind_runs(&m.reborn))
+                }
             );
         }
         (None, None) => {}

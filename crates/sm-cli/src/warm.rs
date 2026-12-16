@@ -376,8 +376,11 @@ mod imp {
             // Another identity, but clients are attached: the server stays (a retire would take
             // the mesh from under them) and the call does not run.
             Some(false) if reply.as_ref().is_some_and(|v| v["attached"].is_array()) => {
-                let names: Vec<String> =
-                    reply.iter().flat_map(|v| v["attached"].as_array().cloned().unwrap_or_default()).filter_map(|n| n.as_str().map(str::to_owned)).collect();
+                let names: Vec<String> = reply
+                    .iter()
+                    .flat_map(|v| v["attached"].as_array().cloned().unwrap_or_default())
+                    .filter_map(|n| n.as_str().map(str::to_owned))
+                    .collect();
                 Hello::Shared(names)
             }
             Some(false) => {
@@ -638,7 +641,8 @@ mod imp {
                 return;
             };
             let asked = self.name.clone().unwrap_or_else(|| self.want.clone());
-            let line = json!({ "smesh-warm": 1, "op": "attach", "client": self.label, "pid": std::process::id(), "want": asked }).to_string();
+            let line =
+                json!({ "smesh-warm": 1, "op": "attach", "client": self.label, "pid": std::process::id(), "want": asked }).to_string();
             let _ = s.set_read_timeout(Some(client_wait()));
             let mut r = BufReader::new(s);
             if send_line(&mut w, &line).is_ok()

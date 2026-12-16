@@ -112,7 +112,9 @@ impl Server {
             }
             Request::Adopt { branch, into } => {
                 if default {
-                    self.turn(ctx, |srv, _| srv.ws.adopt(&branch, &into).map_err(Into::into).and_then(|()| to_json(&status_result(&srv.ws))))
+                    self.turn(ctx, |srv, _| {
+                        srv.ws.adopt(&branch, &into).map_err(Into::into).and_then(|()| to_json(&status_result(&srv.ws)))
+                    })
                 } else {
                     let (r, reply) = self.ws.adopt_as(ctx, &branch, &into);
                     self.then_status(ctx, r, reply)

@@ -96,7 +96,8 @@ fn a_coded_refusal_shows_data_refusal_and_an_uncoded_error_has_none() {
 #[test]
 fn session_script_on_a_private_session_returns_the_script() {
     let mut s = Server::new(standard()).expect("server");
-    let call = |id: u64, name: &str, args: Value| json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":args}});
+    let call =
+        |id: u64, name: &str, args: Value| json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":args}});
     let r = run(
         &mut s,
         &[

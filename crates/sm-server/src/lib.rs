@@ -19,13 +19,12 @@ mod mesh_export;
 mod model_export;
 mod server;
 mod standard;
-mod writer;
 pub mod transport;
+mod writer;
 
 pub use error::{ServerError, SessionError, StandardError};
 pub use host::{ExportParams, RELATIONS_QUERY, SessionHost};
 pub use server::Server;
-pub use writer::DEFAULT_WRITER;
 /// A staged input: its sha256 and size (what `session.stage` returns).
 pub use sm_cadio::InputRef;
 /// Re-exported so consumers need not depend on `sm-engine` directly.
@@ -37,3 +36,4 @@ pub use standard::{
 pub use transport::{InProcess, MAX_LINE_BYTES, serve_lines, serve_lines_with_limit, serve_stdio};
 #[cfg(feature = "ws")]
 pub use transport::{MAX_LIVE_CONNECTIONS, serve_http_ws, serve_http_ws_listener, serve_ws, serve_ws_listener};
+pub use writer::DEFAULT_WRITER;

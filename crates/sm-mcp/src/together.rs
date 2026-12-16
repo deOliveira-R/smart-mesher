@@ -102,7 +102,9 @@ pub(crate) fn moved_text(m: &Moved, changes: bool) -> String {
         s.push_str(&format!(" Reborn (the same number names another entity now): {}.", runs_text(&m.reborn)));
     }
     if !m.listed {
-        s.push_str(" The earlier mesh was not in memory, so what changed is not listed; the next command that changes the mesh is checked.");
+        s.push_str(
+            " The earlier mesh was not in memory, so what changed is not listed; the next command that changes the mesh is checked.",
+        );
     }
     s.push_str(" Ids you remember from before may now name other entities: see session.moved.");
     s
@@ -173,7 +175,16 @@ mod tests {
         let m = json!({"from": "empty", "to": "empty", "steps": [], "taken_back": [],
             "reborn": [{"kind": "TopoVolume", "first": 2, "end": 3}], "listed": true});
         let t = lead(&json!({"session": {"conflict": c, "moved": m}}), true).expect("line");
-        for want in ["CONFLICT", "main.agent.1", "main is untouched", "different entity", "timeline_adopt", "timeline_delete", "timeline_checkout rev=main", "ask first"] {
+        for want in [
+            "CONFLICT",
+            "main.agent.1",
+            "main is untouched",
+            "different entity",
+            "timeline_adopt",
+            "timeline_delete",
+            "timeline_checkout rev=main",
+            "ask first",
+        ] {
             assert!(t.contains(want), "{want}: {t}");
         }
     }

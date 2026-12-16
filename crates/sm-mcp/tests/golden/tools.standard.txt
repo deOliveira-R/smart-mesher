@@ -96,8 +96,10 @@ session_hash
 session_script
 session_stage
 session_status
+timeline_adopt
 timeline_branch
 timeline_checkout
+timeline_delete
 timeline_log
 timeline_redo
 timeline_undo

@@ -30,8 +30,7 @@ use clap::Parser;
 use serde_json::Value;
 use sm_protocol::{
     ApplyResult, Endpoint, EntityId, ExportFormat, ExportResult, ExportSource, Hash256, HashResult, INTERNAL_ERROR, INVALID_PARAMS,
-    RecordCheck, RecordForks, Request, Rev, RpcError, ScriptRecordResult, ScriptResult, ScriptView, SessionScriptResult,
-    StatusResult,
+    RecordCheck, RecordForks, Request, Rev, RpcError, ScriptRecordResult, ScriptResult, ScriptView, SessionScriptResult, StatusResult,
 };
 
 pub use args::{Cli, Command, Format, Global, HistoryArg, OverlapArg, QualityProfile, SourceArg, ViewArg, WarmAction};
