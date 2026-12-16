@@ -1,6 +1,6 @@
 //! The `"sweep"` volume scheme.
 
-use crate::discover::{Columns, discover_column_sets, discover_columns, prefilter, vertex_lists};
+use crate::discover::{Columns, Reach, discover_column_sets, discover_columns, discover_sets_with, prefilter, vertex_lists};
 use crate::emit::generate_prism;
 use crate::fit::{best_effort_transform, fit_target_transform};
 use crate::params::{SweepParams, TargetMode};
@@ -84,7 +84,7 @@ fn cap_set_columns(t: &dyn TopologyView, volume: EntityId, one: &[(EntityId, Vec
             // stacked pieces share one direction and one source layer.
             let a_first = [a.normal.z, a.normal.y, a.normal.x].into_iter().find(|c| c.abs() > 1e-9).is_some_and(|c| c < 0.0);
             let (s, g) = if a_first { (a, b) } else { (b, a) };
-            if let Ok(c) = discover_column_sets(t, one, &s.faces, &g.faces) {
+            if let Ok(c) = discover_sets_with(t, one, &s.faces, &g.faces, Reach::Relaxed) {
                 return Some(c);
             }
         }
@@ -112,35 +112,45 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
         (None, None) => {
             let mut last = String::from("the piece has fewer than two faces");
             let verts = vertex_lists(t, &faces);
-            let mut first: Option<Columns> = None;
-            let mut valid = 0usize;
-            for (i, &s) in faces.iter().enumerate() {
-                for (j, &g) in faces.iter().enumerate().skip(i + 1) {
-                    if let Err(e) = prefilter(&verts[i], &verts[j]) {
-                        last = e.to_string();
-                        continue;
-                    }
-                    match discover_columns(t, &one, s, g) {
-                        Ok(st) => {
-                            valid += 1;
-                            if !count_all {
-                                return Ok((st, 1));
+            // Every pair of faces, lowest first. The strict pass is what the sweep always did and
+            // names the refusal; a piece it gives nothing for gets the relaxed pass (imprinted
+            // caps), then equal sets of cap faces.
+            let pass = |reach: Reach, last: Option<&mut String>| -> Option<(Columns, usize)> {
+                let mut first: Option<Columns> = None;
+                let mut valid = 0usize;
+                let mut last = last;
+                for (i, &s) in faces.iter().enumerate() {
+                    for (j, &g) in faces.iter().enumerate().skip(i + 1) {
+                        if let Err(e) = prefilter(&verts[i], &verts[j]) {
+                            if let Some(l) = last.as_deref_mut() {
+                                *l = e.to_string();
                             }
-                            if first.is_none() {
-                                first = Some(st);
+                            continue;
+                        }
+                        match discover_sets_with(t, &one, &[s], &[g], reach) {
+                            Ok(st) => {
+                                valid += 1;
+                                if !count_all {
+                                    return Some((st, 1));
+                                }
+                                if first.is_none() {
+                                    first = Some(st);
+                                }
+                            }
+                            Err(e) => {
+                                if let Some(l) = last.as_deref_mut() {
+                                    *l = e.to_string();
+                                }
                             }
                         }
-                        Err(e) => last = e.to_string(),
                     }
                 }
-            }
-            match first {
-                Some(c) => Ok((c, valid)),
-                None => match cap_set_columns(t, v, &one, &faces) {
-                    Some(c) => Ok((c, 1)),
-                    None => Err(format!("no pair of faces gives columns (last: {last})")),
-                },
-            }
+                first.map(|c| (c, valid))
+            };
+            pass(Reach::Strict, Some(&mut last))
+                .or_else(|| pass(Reach::Relaxed, None))
+                .or_else(|| cap_set_columns(t, v, &one, &faces).map(|c| (c, 1)))
+                .ok_or_else(|| format!("no pair of faces gives columns (last: {last})"))
         }
         _ => Err("give both source and target, or neither".into()),
     }

@@ -174,6 +174,20 @@ pub fn discover_columns(
     discover_column_sets(t, members, &[source], &[target])
 }
 
+/// How much of the imprinted-cap support a discovery may use.
+///
+/// The automatic search tries [`Strict`](Reach::Strict) first on every candidate, so a piece that
+/// had a valid pair keeps the pair it always had; only a piece with none goes on to
+/// [`Relaxed`](Reach::Relaxed).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// Every cap vertex has a vertical edge, and the columns of a single piece have equal length.
+    Strict,
+    /// A cap vertex without a vertical edge is paired with its image one translation away, and
+    /// the columns of a single piece may differ in length (their interval counts add up).
+    Relaxed,
+}
+
 /// [`discover_columns`] for sets of faces: many-to-many over imprinted faces (a volume whose
 /// bottom and top are each split into several faces by imprinted lines, with no internal
 /// face). Every source face must have a target face whose vertices are exactly the ends of
@@ -189,6 +203,17 @@ pub fn discover_column_sets(
     members: &[(EntityId, Vec<EntityId>)],
     sources: &[EntityId],
     targets: &[EntityId],
+) -> Result<Columns, SweepError> {
+    discover_sets_with(t, members, sources, targets, Reach::Relaxed)
+}
+
+/// [`discover_column_sets`] with the given [`Reach`].
+pub(crate) fn discover_sets_with(
+    t: &dyn TopologyView,
+    members: &[(EntityId, Vec<EntityId>)],
+    sources: &[EntityId],
+    targets: &[EntityId],
+    reach: Reach,
 ) -> Result<Columns, SweepError> {
     #[cfg(feature = "test-hooks")]
     counters::bump();
@@ -265,7 +290,7 @@ pub fn discover_column_sets(
                     }
                 })
                 .collect();
-            if cands.is_empty() && path.is_empty() {
+            if cands.is_empty() && path.is_empty() && reach == Reach::Relaxed {
                 // No vertical edge: maybe a vertex of an imprinted line (matched below).
                 bare.push(v);
                 continue 'vertices;
@@ -326,7 +351,7 @@ pub fn discover_column_sets(
     // neighbours of another extent on one side only); their interval counts then add up to the
     // same layer count. A composite stack needs the same steps in every column.
     let uneven = columns.iter().any(|c| c.path.len() != steps);
-    if steps == 0 || columns.iter().any(|c| c.path.is_empty()) || (uneven && members.len() != 1) {
+    if steps == 0 || columns.iter().any(|c| c.path.is_empty()) || (uneven && (members.len() != 1 || reach == Reach::Strict)) {
         return Err(no("columns have different lengths"));
     }
     let linking_of = |m: &(EntityId, Vec<EntityId>)| -> Vec<EntityId> {
