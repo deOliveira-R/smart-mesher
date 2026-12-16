@@ -27,3 +27,4 @@ mod split_piece;
 mod surface_only;
 mod w0f;
 mod w3b_planner;
+mod set_copy;

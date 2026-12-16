@@ -715,7 +715,7 @@ impl<'a, 'r> Planner<'a, 'r> {
                     }
                 }
                 self.p.rewind_copies(mark);
-                self.closed.retain(|id| id.0 < mark.1);
+                self.closed.retain(|id| id.0 < mark.2);
             }
         }
         if self.refresh_copies().is_err() {
