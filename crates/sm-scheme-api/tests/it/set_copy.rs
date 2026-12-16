@@ -16,8 +16,14 @@ fn edge(n: u64) -> EntityId {
 
 fn good() -> SetCopy {
     SetCopy::new(vec![face(9), face(3)], face(1), Transform::IDENTITY, CopyReason::User)
-        .with_vertex_map(vec![(id(EntityKind::TopoVertex, 5), id(EntityKind::TopoVertex, 2)), (id(EntityKind::TopoVertex, 4), id(EntityKind::TopoVertex, 1))])
-        .with_chains(vec![EdgeChain::new(edge(8), vec![(edge(20), true), (edge(21), false)]), EdgeChain::new(edge(7), vec![(edge(22), true)])])
+        .with_vertex_map(vec![
+            (id(EntityKind::TopoVertex, 5), id(EntityKind::TopoVertex, 2)),
+            (id(EntityKind::TopoVertex, 4), id(EntityKind::TopoVertex, 1)),
+        ])
+        .with_chains(vec![
+            EdgeChain::new(edge(8), vec![(edge(20), true), (edge(21), false)]),
+            EdgeChain::new(edge(7), vec![(edge(22), true)]),
+        ])
         .with_inner(vec![edge(31), id(EntityKind::TopoVertex, 30)])
 }
 
@@ -52,7 +58,10 @@ fn bad_shapes_name_the_rule() {
 fn serde_round_trip_and_golden_keys() {
     let s = good();
     let v = serde_json::to_value(&s).unwrap();
-    assert_eq!(v.as_object().unwrap().keys().collect::<Vec<_>>(), ["chains", "inner", "reason", "sources", "target", "transform", "vertex_map"]);
+    assert_eq!(
+        v.as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["chains", "inner", "reason", "sources", "target", "transform", "vertex_map"]
+    );
     assert_eq!(v["chains"][1]["sources"].as_array().unwrap().len(), 2);
     assert_eq!(serde_json::from_value::<SetCopy>(v).unwrap(), s);
     let sel = serde_json::to_value(Selection::Assembled { set: ConstraintId(4) }).unwrap();
