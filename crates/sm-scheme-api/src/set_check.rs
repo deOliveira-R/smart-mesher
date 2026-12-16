@@ -58,7 +58,7 @@ fn face_area_perimeter(t: &dyn TopologyView, f: EntityId) -> Result<(f64, f64)> 
 /// chain's vertices under `s.transform`).
 pub fn check_set_copy(t: &dyn TopologyView, id: ConstraintId, s: &SetCopy, tol: f64) -> Result<()> {
     let bad = |reason: String| SchemeError::CopyMismatch { constraint: id, reason: format!("set copy to {}: {reason}", s.target) };
-    s.check_shape().map_err(&bad)?;
+    s.check_shape().map_err(bad)?;
     // 1. Area.
     let (at, per) = face_area_perimeter(t, s.target)?;
     let mut sum = 0.0;
