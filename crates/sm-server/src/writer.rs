@@ -66,7 +66,8 @@ impl Gate for TurnGate<'_> {
     }
 
     fn undo(&mut self, ws: &mut Workspace) -> Result<(), SessionError> {
-        Ok(ws.undo_in(self.turn)?)
+        // The default writer without `--seen` takes back the tip, as a lone command line does.
+        if self.turn.name() == DEFAULT_WRITER && self.turn.seen().is_none() { Ok(ws.undo()?) } else { Ok(ws.undo_in(self.turn)?) }
     }
 
     fn redo(&mut self, ws: &mut Workspace) -> Result<(), SessionError> {

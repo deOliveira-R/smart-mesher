@@ -718,6 +718,28 @@ fn mcp_and_warm_calls_act_on_one_live_session() {
 }
 
 #[test]
+fn a_conflicting_write_is_saved_on_a_side_branch_with_the_stamp() {
+    // Rewritten for F14/F15: it used to assert the op's own error (`unknown entity`) for the loser.
+    // Now the writer's command runs on the mesh it saw and is saved on a side branch.
+    let mut a = Area::new(Some("1"));
+    let p = a.project("conflict");
+    let mut m = McpClient::start(&a, &p);
+    let r = m.tool("model__create_brick", serde_json::json!({"x": 1.0, "y": 1.0, "z": 1.0}));
+    let vol = r["delta"]["outputs"]["volume"].clone();
+    assert!(!vol.is_null(), "{r}");
+    // Another client undoes the brick: the entity the MCP client holds is gone.
+    assert_eq!(a.smesh(&p, true, &["undo"]).0, 0);
+    let main = serde_json::from_str::<serde_json::Value>(a.smesh(&p, true, &["--json", "status"]).1.trim()).unwrap();
+    let e = m.call("mesh__size", serde_json::json!({"targets": vol, "size": 0.5}));
+    assert_eq!(e["isError"], false, "the command ran on the mesh the writer saw: {e}");
+    let s = &e["structuredContent"]["session"];
+    assert_eq!(s["conflict"]["branch"], "main.agent.1", "{e}");
+    assert!(s["state"].is_string(), "and the stamp: {e}");
+    let after = serde_json::from_str::<serde_json::Value>(a.smesh(&p, true, &["--json", "status"]).1.trim()).unwrap();
+    assert_eq!(after["position"], main["position"], "the shared mesh is unchanged");
+}
+
+#[test]
 fn warm_status_lists_attached_clients_and_session_script_returns_to_cold() {
     let mut a = Area::new(Some("1"));
     let p = a.project("attached");
@@ -792,6 +814,8 @@ fn hazard_a_a_reused_id_is_a_conflict_saved_on_a_side_branch() {
     let conflict = &r["structuredContent"]["session"]["conflict"];
     assert_eq!(conflict["branch"], "main.agent.1", "{r}");
     assert_eq!(conflict["shared"], "main");
+    let reborn = &r["structuredContent"]["session"]["moved"]["reborn"];
+    assert!(reborn.as_array().is_some_and(|a| a.iter().any(|g| g["kind"] == "volume")), "the reused id is reported as reborn: {reborn}");
     let text = text_of(&r);
     assert!(text.starts_with("CONFLICT: "), "{text}");
     for want in ["main.agent.1", "main is untouched", "timeline_adopt", "timeline_delete", "timeline_checkout rev=main"] {
