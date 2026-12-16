@@ -13,7 +13,16 @@ design is not implemented here.
 - Apply it on the base with `git apply`, then run:
   `cargo test -p sm-mesher --all-features --test it w69_probe -- --ignored --nocapture`.
 - Optional environment: `W69_DECK=<dir>` picks another deck; `W69_FULL=1` skips the sweep cross-check and the triangle count.
-- Unless a job id is given, a number is from the **local debug run on the mini fixture** (probe v4).
+- Unless a job id is given, a number is from the **local debug run on the mini fixture** (probe v5, which adds the edge spacing `h`).
+
+**Finding that changes the premise.** The task expects the 18 "neither side finer" 2-2 volumes to need a
+common refinement. Measured, they do not:
+- Their two caps have the **same topology**.
+- Their cuts are offset by δ = 3.40e-4 cm, which is 0.018 of the local edge spacing.
+- A common refinement there would make slivers about 3,500:1.
+
+This design therefore merges them by a **morph** (§5) and keeps the common refinement (carried cuts, §2) as a
+described but deferred step. That is question 1 of the return.
 
 ## 0. What the 71 refused volumes are (measured)
 
@@ -101,18 +110,18 @@ generation time. The sweep computes these lists once, at discovery (§1.4), and 
 (§4.2).
 
 **Serde.**
-- `MeshingProblem` (`problem.rs:470`) gets `#[serde(default, skip_serializing_if = "Vec::is_empty")] pub set_copies: Vec<Record<SetCopy>>`.
-- `Plan` gets `set_copies` in the same way, after the `instances` pattern (`plan.rs:113`).
+- `MeshingProblem` (`sm-scheme-api/src/problem.rs:470`) gets `#[serde(default, skip_serializing_if = "Vec::is_empty")] pub set_copies: Vec<Record<SetCopy>>`.
+- `Plan` carries it through `Plan.problem` (`sm-scheme-api/src/plan.rs:90`); no second field. The pattern is that of `Plan.instances` (`plan.rs:113`).
 - A plan without set copies serialises to the same bytes as before. Test: the freeze golden and the 17x17 / w3b hashes do not change (§7).
 - `Selection` (`problem.rs:387`, `#[non_exhaustive]`) gets a last variant, `Assembled { set: u32 }`.
 
-**Ids.** Set copies take their `ConstraintId` from `next_id` (`problem.rs:496`), like every other record.
+**Ids.** Set copies take their `ConstraintId` from `next_id` (`problem.rs:498`), like every other record.
 
 **Requirements.** `Requirements::copy_set(SetCopy) -> ConstraintId` (next to `copy`, `problem.rs:750`)
 checks `child_ok` (`problem.rs:675`) for every target face.
 
 **Closure.** The planner then derives three kinds of constraint from a set copy:
-- **Chains of length 1.** An ordinary curve copy, with `CopyReason::Closure { parent }` and the same interval equality as today (`planner.rs:334`).
+- **Chains of length 1.** An ordinary curve copy, with `CopyReason::Closure { parent }` and the same interval equality as today (`sm-scheme-api/src/planner.rs:334`, the closure itself at `:648`).
 - **Longer chains.** One `IntervalConstraint::Linear` row, `n(target) − Σ n(source_i) = 0`.
 - **1-to-1 parts.** A target face with exactly one part is emitted as a plain 1-to-1 `CopyConstraint` with reason `SweepTarget`, not as a set copy. So every assembled face has **at least two parts**.
 
@@ -138,7 +147,7 @@ once per set copy.
 
 ### 1.4 What the sweep emits
 
-`discover_sets_with` (`discover.rs:242`) stops refusing sets of different sizes **when one side refines
+`discover_sets_with` (`sm-scheme-sweep/src/discover.rs:242`) stops refusing sets of different sizes **when one side refines
 the other**:
 - Every face of the finer side lies in exactly one face of the coarser side. The test uses one interior point per face, mapped by the transform (the probe's test).
 - Every edge of the coarser side is a chain of edges of the finer side.
@@ -149,13 +158,13 @@ kinds:
 - **Inner vertices**, whose column ends at an assembled node of a target face.
 - **Chain joints**, whose column ends at a node of a target edge.
 
-Both columns end at the key of §1.3. The emitter changes only where `tops` is computed (`emit.rs:306`,
+Both columns end at the key of §1.3. The emitter changes only where `tops` is computed (`sm-scheme-sweep/src/emit.rs:306`,
 `NodeKey::new(*g, k.index)`). It looks the key up in the set copy's table instead.
 
-`requirements` (`scheme.rs:330`) emits either the 1-to-1 copies (`scheme.rs:348`) or, for an unequal
+`requirements` (`sm-scheme-sweep/src/scheme.rs:330`) emits either the 1-to-1 copies (`sm-scheme-sweep/src/scheme.rs:348`) or, for an unequal
 pair, one `copy_set`.
 
-`prism.rs:159` accepts `src.len() != tgt.len()` when the plan holds a set copy for the volume.
+`sm-mesher/src/prism.rs:159` accepts `src.len() != tgt.len()` when the plan holds a set copy for the volume.
 
 ## 2. Which side is meshed first
 
@@ -171,7 +180,10 @@ allows this ("sweeps that run in opposite directions through one stack"). Measur
 smaller area. So a face can never be assembled, directly or through others, from itself. The
 schedule (`schedule.rs`) orders a set copy after the classes of all its parts, and the classes of
 its targets after the set copy.
-- Measured assembly depth: depth 1 for 37 classes, depth 2 for 16 (local).
+- A morph edge (§5) changes areas by up to `max_shift · perimeter` (0.0981 against 0.0964 on Volume#1017). So the plan does not rely on the area argument alone:
+  - the schedule orders the set copies with a topological sort (Kahn) over the DAG `set copy → classes of its parts`;
+  - a cycle is refused with `CopyConflict` "set copies form a cycle", naming the first set copy on it.
+- Measured: 0 cycles; assembly depth 1 for 37 classes, depth 2 for 16 (local).
 - Example of depth 2: Volume#1010's target is assembled from Volume#1034's assembled target and two rings.
 
 **When neither side is finer.** There are 0 such volumes on the mini fixture (§0), and none of the 71 needs this. The
@@ -181,7 +193,7 @@ design below is complete, but it is step 6 of §7, gated on the full-deck count.
   - **Owner:** `S` owns them, in a reserved index range `CARRIED_BASE = 1 << 31`, so they never meet trimesh's own numbering.
   - **Positions:** the inverse transform of the nodes of the real target edge. Its patch already exists: it is meshed first, as a dependency of the face job.
   - **Counts:** the carried chain has exactly the real edge's interval count. It is the same nodes seen from the other side, so no new interval row is needed.
-  - **Meshing:** trimesh already conforms to embedded chains (`sm-scheme-tri/src/scheme.rs:239`, `SegmentKind::Embedded`). A new `GenCtx::carried(face) -> Vec<Vec<(NodeKey, Point3)>>` (next to `embedded`, `scheme.rs:508`) supplies the chains as new PSLG points.
+  - **Meshing:** trimesh already conforms to embedded chains (`sm-scheme-tri/src/scheme.rs:239`, `SegmentKind::Embedded`). A new `GenCtx::carried(face) -> Vec<Vec<(NodeKey, Point3)>>` (next to `embedded`, `sm-scheme-api/src/scheme.rs:508`) supplies the chains as new PSLG points.
   - **Assembly:** a carried key maps to `(e, j)` of the real edge. A source face split by carried chains sends each connected component of its elements to the target face that contains it.
 - **Rejected:** imprinting the other cap's cuts into the model, using the decomposition overlay or
   virtual embedded edges. That is a model edit: classification would move from the CAD faces to
@@ -256,7 +268,7 @@ A failure is `SchemeError::CopyMismatch` naming the set copy and the first offen
 (as source, target or a member of a receiving class) is **excluded** from `InstanceMode::Detect`. It is
 counted under a new `InstanceStats` reason, "face-set copy".
 - **Rejected:** instancing with assembled faces. The class root would then have to be an assembled face, which needs its own generator, and the instance map would have to carry the parts.
-- Cost of the exclusion on the mini fixture: the 71 differing volumes and the 73 pulled ones. Instancing of the full deck is the planner's stall (`profile-beavrs.md` §7), so this does not make it worse. See question 2.
+- Cost of the exclusion on the mini fixture: the 71 differing volumes and the 73 pulled ones. Instancing of the full deck is the planner's stall (`profile-beavrs.md` §7), so this does not make it worse. This is question 2 of the return.
 
 ### 4.4 Deck (periodic) pairs
 
@@ -272,16 +284,29 @@ that produces a patch: trimesh, map or pave. The hex route works with no further
 - Only the **carried cuts** (§2, step 6) need a source scheme that accepts new interior points with embedded segments. That means trimesh, or pave once it accepts embedded chains.
 - Any other source scheme is refused at plan time: "face F needs carried cuts; scheme S cannot take them".
 
-A **target** of a set copy can never have a scheme of its own. A hard intent on it is a `CopyConflict`, as today.
+**The coarse (target) face never gets a scheme of its own: no map, pave or trimesh.**
+- A hard intent on it is a `CopyConflict`, as today (`classes.rs:196`).
+- A soft or auto choice yields to `Selection::Assembled`, as a copy member's does today.
+
+**Impositions on the target.** Example: a neighbouring hex sweep requires `Caps::QUAD | Caps::BLOCK_STRUCTURED`
+on a face that is assembled.
+- The assembled face's caps are the intersection of the caps its parts actually produce, minus `STRUCTURED` and `BLOCK_STRUCTURED`. A node grid (`Patch.grid`) cannot survive assembly: two grids side by side are not one grid.
+- An imposition outside those caps is refused at plan time, with the message "face F is assembled from parts P…; it cannot be block-structured".
+- `QUAD` alone is accepted when every part's scheme gives quads (map or pave parts).
+- On BEAVRS no cap carries such an imposition. Linking faces carry it (`sm-scheme-sweep/src/scheme.rs:345`), and linking faces are never assembled.
 
 ## 5. Geometry tolerances: near-coincident cuts and slivers
 
 Let `δ` be the one-sided Hausdorff distance from a cut on one cap to the nearest edge of the other cap.
-Let `h` be the planned spacing of the nearer edge (length / intervals, after the interval solve). The rule
-has three cases:
+Let `h` be the smallest planned spacing (length / intervals, after the interval solve) of the cuts of the two
+caps.
+
+**Order of the tests.** The exact nesting test of §1.4 comes **first**. A thin ring that the finer side really has
+is never treated as "near": for example the 0.0079 cm fuel-clad gap, with δ/h = 0.498. The rule below applies only
+to caps that do not nest. It has three cases:
 
 1. **Same cut:** `δ ≤ tol_linear` (1e-6 here). A copy, as today.
-2. **Near:** `tol_linear < δ ≤ κ·h` with `κ = 0.25`. The two cuts are **merged by morphing**:
+2. **Near:** `tol_linear < δ ≤ κ·h` with `κ = 0.1`. The two cuts are **merged by morphing**:
    - Condition: the two caps' partitions must match one to one under the nearest-edge matching.
    - Then the copy is an ordinary 1-to-1 `CopyConstraint` with a new field `fit: CopyFit`, where `CopyFit` is `Exact` (the default) or `Morph { max_shift }`. The field has `#[serde(default, skip_serializing_if = "CopyFit::is_exact")]`, so the golden is unchanged.
    - Morph rule for edge nodes: they keep their normalised arc-length parameter on their own curve.
@@ -295,11 +320,26 @@ has three cases:
 **No snapping.** The carried or copied nodes are never moved onto the other curve: that would take nodes off their own CAD
 curves and change the volumes.
 
-**Measured:** all 18 near volumes have δ = 3.40e-4 cm (local), and their partitions match one to one (2-2, same
-topology). δ is 1.7 % of the 0.0198 cm strap width.
-- I did not measure `h` on those strap edges. W6 meshes the thin rings one cell across (`exit-quality.md:17`), which suggests `h` is of the order of the width. That would put δ/h well under 0.25; this is inferred.
-- Step 5's test prints δ/h for each of the 18.
-- **Rejected:** a common refinement of those caps. It would make slivers 3.4e-4 wide and 1.2 long (aspect about 3,500).
+**Measured (local, mini).** `h` was taken from trimesh meshes of every cap face with the profile size field:
+- **The 18 near volumes:** δ = 3.40e-4 cm, h on their cuts from 0.0188 to 0.0788, so **δ/h = 0.018** in all 18. Their partitions match one to one (2-2, same topology).
+- **The 53 nested volumes:** the smallest distance from a fine cut to the nearest coarse edge is 0.00787 cm (the fuel-clad gap ring), with h = 0.0158 there, so **δ/h = 0.498**.
+  - Grid-edge water with chains: 0.0181 / 0.0192 = 0.95.
+  - Largest: 49.
+
+So `κ = 0.1` sits 5.5× above the near cases and 5× below the smallest real cut, even though the nesting test
+already keeps the real cuts out of this rule. Question 3 asks the user to confirm κ.
+
+**Rejected:** a common refinement of the near caps. It would make slivers 3.4e-4 wide and 1.2 long (aspect about 3,500).
+
+**Morph inside the copy classes.** A `Morph` constraint is an edge of the 1-to-1 relation like any other.
+- **Members.** A class that contains one or more morph edges generates **every** member as follows:
+  1. the root patch under the composed rigid `from_root` (as today);
+  2. plus a correction. Each boundary node goes to the node of the same key on the member's **own** edges, which are meshed first in their own classes. The interior gets the harmonic extension of these boundary residuals.
+- A member whose boundary residuals are all exactly zero (every member reached only through `Exact` edges) skips the correction. Its bytes are those of today's copy.
+- **Example.** A pin-cell water column holds two near volumes: Volume#1017 (40.52–98.025) and Volume#1031 (364.725–411.806). Its class can therefore hold two morph edges. Every member past the first is morphed against its own boundary, never through a composed morph. (The undirected probe class of that column, root TopoFace#223, spans 22 planes.)
+- **Checks.**
+  - `verify_copy` (`copy.rs:584`) applies the same rule, with tolerance `tol + Σ max_shift` along the member's path.
+  - The redundancy check (`classes.rs:146`) uses the same tolerance.
 
 ## 6. Cost on 12,043 volumes
 
@@ -327,8 +367,8 @@ Each step ends in a named test. Together, steps 1–5 do all 71 volumes. Step 6 
 | 1 | `SetCopy`, `EdgeChain`, `MeshingProblem.set_copies`, `Plan.set_copies`, `Selection::Assembled`, `Requirements::copy_set`, plan-time checks (§4.2) | sm-scheme-api (F16 item 4) | serde round trip; a plan without set copies keeps its bytes (freeze golden, 17x17 hashes `5f5845765a12fe83 c756d7e30cfdff37`, w3b hashes unchanged); check errors on synthetic bad sets | 71 → 71 |
 | 2 | Key table (§1.3); assembled generation in the driver; schedule after parts; `assembled` in `ClassInput`; conflicts; instancing exclusion | sm-scheme-api | analytic: a unit disc split into disc + ring meshed by trimesh, assembled onto the whole disc. the assembled patch has exactly the elements of both parts, with keys mapped; area = π within the polygon deficit; `check_patch` clean; bit-identical with 1 and N threads | 71 → 71 |
 | 3 | Sweep: discovery of nested sets with no chains; columns for inner vertices; `tops` from the key table; `prism.rs:159` accepts unequal sets | sm-scheme-sweep, sm-mesher | `beavrs_sweep`: REFUSED 71 → 36; `nonconformal_faces` empty; wedges only | **+35** (pin and guide-tube pieces) |
-| 4 | Chains: chain joints, `Linear` rows, joint columns across the linking face | sm-scheme-api, sm-scheme-sweep | REFUSED 36 → 18; a synthetic box whose top edge is split on one cap only | **+18** (grid-edge water) |
-| 5 | `CopyFit::Morph` and the near rule of §5 (discovery matches near-coincident cut vertices by nearest edge; δ/h printed) | sm-scheme-api, sm-scheme-sweep | REFUSED 18 → 0; all 371 volumes wedges; `nonconformal_faces` empty; CAD volume check of `beavrs_sweep` as today | **+18** (between-grid water) |
+| 4 | Chains: chain joints, `Linear` rows, joint columns across the linking face | sm-scheme-api, sm-scheme-sweep | REFUSED 36 → 18; a synthetic box whose top edge is split on one cap only. These volumes nest, so the §5 rule never sees them (δ/h 0.95). | **+18** (grid-edge water) |
+| 5 | `CopyFit::Morph` and the near rule of §5 (discovery matches near-coincident cut vertices by nearest edge, with κ = 0.1; δ/h printed) | sm-scheme-api, sm-scheme-sweep | REFUSED 18 → 0; all 371 volumes wedges; `nonconformal_faces` empty; CAD volume check of `beavrs_sweep` as today | **+18** (between-grid water) |
 | 6 | Carried cuts (§2), only if the full deck has "different" volumes | sm-scheme-api, sm-scheme-tri | synthetic: a box with a diagonal cut on the top cap and a perpendicular cut on the bottom | 0 on the mini fixture |
 
 - **Ordering.** Steps 1–4 are the smallest addition that does the 53 different-count volumes. Step 5 is smaller in code but solves a different problem (no face-set copy), so it can run in parallel with steps 3–4 if a second worker is free.
@@ -339,4 +379,3 @@ Each step ends in a named test. Together, steps 1–5 do all 71 volumes. Step 6 
 - **Full deck.** The full-deck classification is job `20261216-150339-w69-design-probe4`. It was still queued
   (Compute Engine full) when this note was committed. Its `full.txt` gives the REL histogram and the NEARD offsets
   for all differing volumes. If it shows "different" volumes, step 6 is needed and is sized by that count.
-- `h` on the strap edges (§5) is not measured yet.
