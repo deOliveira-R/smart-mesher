@@ -250,10 +250,9 @@ fn run_script(c: &mut Client, s: &mut Server, text: &str) -> (Result<Value, sm_p
 
 /// Rows 25 and 27 of two-writers.md section 3: a literal id in the range where the two meshes
 /// number differently conflicts, in every spelling; the same entity named by the value an
-/// earlier statement bound does not conflict because of the numbering (it follows the mesh it
-/// runs on). Until the OPS hooks land every statement "uses everything", so these tests cannot tell
-/// the reason of a conflict apart; the unit test `literal_ids_reach_the_gate_and_bound_ones_do_not`
-/// (sm-server `writer.rs`) pins which ids the host hands to the check.
+/// earlier statement bound is applied (it follows the mesh it runs on). The unit test
+/// `literal_ids_reach_the_gate_and_bound_ones_do_not` (sm-server `writer.rs`) pins which ids the
+/// host hands to the check.
 fn literal_rows(row: u32) {
     let mut s = server();
     let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
@@ -294,11 +293,13 @@ fn literal_rows(row: u32) {
         let c = w.and_then(|w| w.conflict).unwrap_or_else(|| panic!("{sp}: a literal id in the ambiguous range conflicts"));
         assert_eq!(c.branch.as_deref(), Some("main.agent.1"), "{sp}: {c:?}");
     }
+    // With the OPS declarations in place the bound spelling is applied at N (design rows 25 and
+    // 27). In row 25 the script's new brick is V2 at N, the number of the brick taken back: it is
+    // the turn's own new entity, not the one that changed in between.
     let (r, w) = run_script(&mut agent, &mut s, &bound);
     r.unwrap_or_else(|e| panic!("bound: {e} {}", e.data));
-    if let Some(c) = w.and_then(|w| w.conflict) {
-        assert!(c.uses.is_empty(), "a bound id is never the reason for a conflict: {c:?}");
-    }
+    let c = w.and_then(|w| w.conflict);
+    assert!(c.is_none(), "row {row}: the bound spelling is applied: {c:?}");
 }
 
 #[test]
@@ -327,6 +328,51 @@ fn row_25_a_literal_id_that_is_not_live_conflicts_at_statement_0() {
         let c = w.and_then(|w| w.conflict).unwrap_or_else(|| panic!("{sp}: an ambiguous literal conflicts"));
         assert_eq!(c.branch.as_deref(), Some("main.agent.1"), "{sp}: {c:?}");
     }
+}
+
+/// Row 25 with a literal range (combine seam of TALK and OPS): `Volume#1..2` after the user took
+/// back the agent's V2 (S next 3, N next 2). Its top member is not live here and is in the
+/// ambiguous range, so the statement conflicts; it is never applied on V1 alone. The same range
+/// on a mesh that did not move is applied on what is live, as before.
+#[test]
+fn row_25_a_literal_range_whose_top_member_is_not_live_conflicts() {
+    for sp in ["Volume#1..2", "Volume#1..3 by 2"] {
+        let mut s = server();
+        let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+        user.make(&mut s, "model.create_brick", brick(), "volume");
+        agent.make(&mut s, "model.create_brick", brick(), "volume");
+        user.send(&mut s, Request::Undo).0.expect("the user takes the brick back");
+        let (r, w) = run_script(&mut agent, &mut s, &format!("mesh.size(targets: {sp}, size: 0.5)\n"));
+        r.unwrap_or_else(|e| panic!("{sp}: {e} {}", e.data));
+        let c = w.and_then(|w| w.conflict).unwrap_or_else(|| panic!("{sp}: a range whose top member is ambiguous conflicts"));
+        assert_eq!(c.branch.as_deref(), Some("main.agent.1"), "{sp}: {c:?}");
+    }
+    // A lone writer, or a writer whose mesh did not move: the range takes what is live.
+    let mut s = server();
+    let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+    user.make(&mut s, "model.create_brick", brick(), "volume");
+    agent.status(&mut s);
+    let (r, w) = run_script(&mut agent, &mut s, "mesh.size(targets: Volume#1..5, size: 0.5)\n");
+    r.unwrap_or_else(|e| panic!("{e} {}", e.data));
+    assert!(w.and_then(|w| w.conflict).is_none(), "nothing moved: no conflict");
+}
+
+/// The other side of the bound-id rule of rows 25 and 27 (combine): a later statement of a script
+/// that uses an entity changed in between still conflicts. Only the turn's own new entities are
+/// passed over.
+#[test]
+fn a_later_statement_that_uses_what_changed_still_conflicts() {
+    let mut s = server();
+    let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+    let (v1, _) = user.make(&mut s, "model.create_brick", brick(), "volume");
+    agent.status(&mut s);
+    user.apply(&mut s, "mesh.size", json!({"targets": [v1], "size": 0.5})).0.expect("the user sizes V1");
+    let text = "let b = model.create_brick(x: 1.0, y: 1.0, z: 1.0)\nmesh.size(targets: b.volume, size: 0.3)\nmesh.size(targets: Volume#1, size: 0.3)\n";
+    let (r, w) = run_script(&mut agent, &mut s, text);
+    r.unwrap_or_else(|e| panic!("{e} {}", e.data));
+    let c = w.and_then(|w| w.conflict).expect("the third statement sizes V1, which the user sized in between");
+    assert_eq!(c.branch.as_deref(), Some("main.agent.1"), "{c:?}");
+    assert!(c.uses.iter().any(|u| u.to_string() == v1), "the conflict names V1: {c:?}");
 }
 
 /// A script that conflicts, is rolled back, and fails again on the mesh its writer saw does not
