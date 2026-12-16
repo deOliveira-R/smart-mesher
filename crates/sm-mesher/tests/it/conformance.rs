@@ -12,9 +12,9 @@
 //! 3. `changes(C(X), C(P(X)))` holds nothing but what P changed and what C created,
 //! 4. C overwrote nothing P changed.
 //!
-//! The model layer answers "cannot tell" until OPS2, so the model footprint of a perturbation is
-//! built here from the two topologies (`footprint`), as the OPS2 hook will: a cell whose boundary
-//! changed, and with `Cobound` a cell whose coboundary changed.
+//! The model layer's own `changes` hook (OPS2) answers for the model rows. `Footprint::Own`
+//! replaces it, for the narrowing tests, by a hook that sees a cell whose boundary changed and
+//! not one whose coboundary changed (`footprint`).
 //!
 //! A declaration that is too narrow is a silent lost update, so the test is shown to fail for
 //! five deliberately narrowed declarations (`narrowed_*`), each with a directed perturbation that
@@ -144,16 +144,17 @@ fn edges_of_volume(s: &State, vol: EntityId) -> Vec<EntityId> {
 
 // ------------------------------------------------------------------ the model footprint
 
-/// Which model rows a perturbation counts as having changed (the OPS2 hook, built from the two
-/// topologies): `Own`: a cell whose boundary row differs; `Cobound` also a cell whose coboundary
-/// differs (so the cells a new neighbour is attached to).
+/// Which model rows a perturbation counts as having changed: `Cobound` is the model layer's own
+/// hook (a cell whose coboundary differs counts, so the cells a new neighbour is attached to);
+/// `Own` is a deliberately weaker hook built from the two topologies: a cell whose boundary row
+/// differs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Footprint {
     Own,
     Cobound,
 }
 
-fn footprint(x: &State, px: &State, mode: Footprint) -> BTreeSet<EntityId> {
+fn footprint(x: &State, px: &State) -> BTreeSet<EntityId> {
     let (a, b) = (view(x), view(px));
     let mut out = BTreeSet::new();
     for d in [Dim::Vertex, Dim::Edge, Dim::Face, Dim::Volume, Dim::Body] {
@@ -162,8 +163,7 @@ fn footprint(x: &State, px: &State, mode: Footprint) -> BTreeSet<EntityId> {
                 continue; // born: the entity table says so
             }
             let own = a.boundary(c) != b.boundary(c);
-            let co = mode == Footprint::Cobound && a.coboundary(c) != b.coboundary(c);
-            if own || co {
+            if own {
                 out.insert(c);
             }
         }
@@ -171,11 +171,11 @@ fn footprint(x: &State, px: &State, mode: Footprint) -> BTreeSet<EntityId> {
     out
 }
 
-/// The changes from `x` to `px` with the model layer answered as OPS2 will.
+/// The changes from `x` to `px`, with the model layer's hook (or the weaker one of `Own`).
 fn changes(x: &State, px: &State, anc: Ancestry<'_>, mode: Footprint) -> StateChanges {
     let mut ch = px.changes_since(x, anc);
-    if ch.layers.contains_key(names::MODEL) {
-        ch.layers.insert(names::MODEL.to_owned(), Some(RowChanges::rows(footprint(x, px, mode))));
+    if mode == Footprint::Own && ch.layers.contains_key(names::MODEL) {
+        ch.layers.insert(names::MODEL.to_owned(), Some(RowChanges::rows(footprint(x, px))));
     }
     ch
 }
@@ -254,6 +254,52 @@ fn born_ids(ch: &StateChanges) -> BTreeSet<EntityId> {
     out
 }
 
+/// The renaming from the ids C created at X to those it created at PX: in allocation order per
+/// kind, shape handles included (they are numbered by count).
+fn renaming(sx: &State, spx: &State, x: &State, px: &State, dx: &Delta, dpx: &Delta) -> BTreeMap<EntityId, EntityId> {
+    let mut phi = BTreeMap::new();
+    for kind in [EntityKind::TopoVertex, EntityKind::TopoEdge, EntityKind::TopoFace, EntityKind::TopoVolume, EntityKind::TopoBody] {
+        let a = dx.created.iter().filter(|i| i.kind() == kind);
+        let b = dpx.created.iter().filter(|i| i.kind() == kind);
+        phi.extend(a.zip(b).map(|(a, b)| (*a, *b)));
+    }
+    for kind in [EntityKind::Curve, EntityKind::Surface] {
+        let n = |st: &State| {
+            let sh = view(st).shapes();
+            if kind == EntityKind::Curve { sh.curve_count() } else { sh.surface_count() }
+        };
+        for (a, b) in (n(x)..n(sx)).zip(n(px)..n(spx)) {
+            if let (Some(a), Some(b)) = (EntityId::new(kind, a as u64), EntityId::new(kind, b as u64)) {
+                phi.insert(a, b);
+            }
+        }
+    }
+    phi
+}
+
+/// Whether the row of `id` at `a` is the row at `b` once the ids C created at `a` are renamed.
+fn same_row_renamed(a: &dyn TopologyView, b: &dyn TopologyView, id: EntityId, phi: &BTreeMap<EntityId, EntityId>) -> bool {
+    use sm_topo_api::Carrier;
+    let m = |i: EntityId| phi.get(&i).copied().unwrap_or(i);
+    let inc = |v: &dyn TopologyView, co: bool, rename: bool| -> Vec<(EntityId, String, u16)> {
+        let row = if co { v.coboundary(id) } else { v.boundary(id) };
+        row.iter().map(|i| (if rename { m(i.cell) } else { i.cell }, format!("{:?}", i.side), i.ring)).collect()
+    };
+    let carrier = match (a.carrier(id), b.carrier(id)) {
+        (Carrier::Curve(x), Carrier::Curve(y)) => m(x.curve) == y.curve && x.range == y.range && x.sense == y.sense,
+        (Carrier::Surface(x), Carrier::Surface(y)) => m(x.surface) == y.surface && x.sense == y.sense,
+        (Carrier::Csg(x), Carrier::Csg(y)) => {
+            x.halfspaces.len() == y.halfspaces.len() && x.halfspaces.iter().zip(&y.halfspaces).all(|(p, q)| m(p.surface) == q.surface && p.sign == q.sign)
+        }
+        (x, y) => x == y,
+    };
+    carrier
+        && a.flags(id) == b.flags(id)
+        && a.tolerance_override(id) == b.tolerance_override(id)
+        && inc(a, false, true) == inc(b, false, false)
+        && inc(a, true, true) == inc(b, true, false)
+}
+
 /// Whether C at `px` means what it meant at `x`, with `reads` the declaration under test.
 fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, px: &Probe, mode: Footprint) -> Verdict {
     let ch = changes(&x.state, &px.state, Ancestry::Linear, mode);
@@ -279,6 +325,19 @@ fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, px: &Probe, 
         return Verdict::Violation("delta", format!("X {dx:?}\nPX {dpx:?}"));
     }
     let mut created: BTreeSet<EntityId> = dx.created.iter().chain(&dpx.created).copied().collect();
+    // Shape handles are numbered by count and are not entities: those above X's count are C's
+    // (renamed, like any allocated serial), as are the rows they make for the cells that name them.
+    // The cells C retired have lineage rows naming their (renamed) successors: C's own rows.
+    for d in [&dx, &dpx] {
+        created.extend(d.removed.iter().copied());
+        created.extend(d.successors.keys().copied());
+    }
+    let shapes = view(&x.state).shapes();
+    let (nc, ns) = (shapes.curve_count(), shapes.surface_count());
+    for (st, kind, n) in [(&sx, EntityKind::Curve, nc), (&sx, EntityKind::Surface, ns), (&spx, EntityKind::Curve, nc), (&spx, EntityKind::Surface, ns)] {
+        let all = if kind == EntityKind::Curve { view(st).shapes().curve_count() } else { view(st).shapes().surface_count() };
+        created.extend((n..all).filter_map(|k| EntityId::new(kind, k as u64)));
+    }
     // A created mesh entry is a row about its selection too: renamed, not a difference.
     for (st, d) in [(&sx, &dx), (&spx, &dpx)] {
         let layer = st.layer::<MeshLayer>().expect("meshes");
@@ -298,11 +357,41 @@ fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, px: &Probe, 
             return Verdict::Violation("added-difference", format!("{id} differs between C(X) and C(PX) and nobody made it"));
         }
     }
+    let phi = renaming(&sx, &spx, &x.state, &px.state, &dx, &dpx);
     for layer in d.layers.keys() {
         let (rows, global) = rows_of(&d, layer);
         let (pr, pg) = rows_of(&ch, layer);
-        if let Some(bad) = rows.iter().find(|i| !created.contains(i) && !pr.contains(i)) {
-            return Verdict::Violation("added-difference", format!("{layer}: the row of {bad} differs between C(X) and C(PX)"));
+        let renamed_alike = |i: &EntityId| {
+            // A shape handle is named by the cells that use it: it differs only if its definition does.
+            let (ha, hb) = (view(&sx).shapes(), view(&spx).shapes());
+            match i.kind() {
+                EntityKind::Curve if layer.as_str() == names::MODEL => return ha.curve_def(*i) == hb.curve_def(*i),
+                EntityKind::Surface if layer.as_str() == names::MODEL => return ha.surface_def(*i) == hb.surface_def(*i),
+                _ => {}
+            }
+            layer.as_str() == names::MODEL
+                && view(&sx).dim_of(*i).is_some()
+                && view(&spx).dim_of(*i).is_some()
+                && same_row_renamed(view(&sx), view(&spx), *i, &phi)
+        };
+        if let Some(bad) = rows.iter().find(|i| !created.contains(i) && !pr.contains(i) && !renamed_alike(i)) {
+            let what = if layer.as_str() == names::MODEL {
+                let (a, b) = (view(&sx), view(&spx));
+                format!(
+                    " [boundary {:?} / {:?}; coboundary {:?} / {:?}; carrier {:?} / {:?}; lineage {:?} / {:?}]",
+                    a.boundary(*bad),
+                    b.boundary(*bad),
+                    a.coboundary(*bad),
+                    b.coboundary(*bad),
+                    a.carrier(*bad),
+                    b.carrier(*bad),
+                    a.lineage().of(*bad).collect::<Vec<_>>(),
+                    b.lineage().of(*bad).collect::<Vec<_>>()
+                )
+            } else {
+                String::new()
+            };
+            return Verdict::Violation("added-difference", format!("{layer}: the row of {bad} differs between C(X) and C(PX){what}"));
         }
         if global && !pg {
             return Verdict::Violation("added-difference", format!("{layer}: a global row differs between C(X) and C(PX)"));
@@ -594,6 +683,112 @@ fn narrowed_drop_the_global_row_of_mesh_default_size() {
     );
 }
 
+// ------------------------------------------------------------------ the model ops (OPS2)
+
+/// The body of `TopoVolume#n` in the lattice.
+fn body_n(n: u64) -> EntityId {
+    body_of(&state(&lattice()), v(n)).expect("body")
+}
+
+fn webcut(n: u64) -> Step {
+    step(
+        "model.webcut_plane",
+        json!({"targets": ids(&[body_n(n)]), "plane": {"origin": [2.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]}}),
+    )
+}
+
+fn delete_body(n: u64) -> Step {
+    step("model.delete", json!({"bodies": ids(&[body_n(n)])}))
+}
+
+/// Narrowing 7: no coboundary. A brick merged onto a face of the target gives the faces a new
+/// user. With the model layer's hook (a cell whose coboundary changed is changed) the merge
+/// meets the declared rows of the target's faces. A hook that sees only boundary rows does not,
+/// and the uses of the op differ at PX while P meets none of them at X: self-certifying.
+#[test]
+fn narrowed_drop_the_coboundary_of_the_model_rewrites() {
+    let setup = [step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [3.5, 2.5, 0.5]}))];
+    for c in [webcut(9), delete_body(9)] {
+        let (s, x, px) = pair(&setup, &[step("model.merge", json!({}))]);
+        let (reg, rec) = (registry(&s), record(&registry(&s), &c));
+        assert!(matches!(judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound), Verdict::Inside(_)), "{}", c.op);
+        match judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Own) {
+            Verdict::Violation(which, _) => assert_eq!(which, "self-certifying", "{}", c.op),
+            other => panic!("{}: {other:?}", c.op),
+        }
+    }
+}
+
+/// Narrowing 8: no intent rows. The retirement of the cut volume rewrites its intent row (the
+/// size is carried to the pieces or dropped): a size that B set on the target is overwritten.
+#[test]
+fn narrowed_drop_the_intent_rows_the_reactions_rewrite() {
+    // A cut carries the size to its pieces (the intent layer is touched at PX only: "delta");
+    // a deletion drops the row, which is a touch of the layer at PX only as well.
+    for (c, expect) in [(webcut(9), "delta"), (delete_body(9), "delta")] {
+        directed(
+            &[],
+            &[size(&[v(9)], 0.3)],
+            &c,
+            Footprint::Cobound,
+            |_, u| {
+                u.layers.remove(names::INTENT);
+            },
+            expect,
+        );
+    }
+}
+
+/// Narrowing 9: no mesh rows. A volume that B meshed makes `guard_volumes` refuse the cut.
+#[test]
+fn narrowed_drop_the_mesh_rows_the_guards_read() {
+    directed(
+        &[size(&[v(9)], 0.5)],
+        &[run(&[v(9)])],
+        &webcut(9),
+        Footprint::Cobound,
+        |_, u| {
+            u.layers.remove(names::MESHES);
+        },
+        "outcome",
+    );
+}
+
+/// Narrowing 10: no model rows at all (the global row stays). A brick merged onto the target
+/// gives it a neighbour the declaration no longer names: C rewrites rows that P changed.
+#[test]
+fn narrowed_drop_the_model_rows_of_a_cut() {
+    let setup = [step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [3.5, 2.5, 0.5]}))];
+    for (c, expect) in [(webcut(9), "overwrote"), (delete_body(9), "delta")] {
+        directed(
+            &setup,
+            &[step("model.merge", json!({}))],
+            &c,
+            Footprint::Cobound,
+            |_, u| {
+                if let Some(l) = u.layers.get_mut(names::MODEL) {
+                    l.ids.clear();
+                }
+            },
+            expect,
+        );
+    }
+}
+
+/// A creation reads no row: whatever B did, `model.create_brick` means the same.
+#[test]
+fn a_creation_agrees_after_any_perturbation() {
+    let c = step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [9.5, 9.5, 0.5]}));
+    for p in [vec![webcut(5)], vec![delete_body(1)], vec![size(&[v(1)], 0.3), run(&[v(1)])]] {
+        let (s, x, px) = pair(&[size(&[v(1)], 0.5)], &p);
+        let (reg, rec) = (registry(&s), record(&registry(&s), &c));
+        match judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound) {
+            Verdict::Agrees { ok: true } => {}
+            other => panic!("{p:?}: {other:?}"),
+        }
+    }
+}
+
 // ------------------------------------------------------------------ random states and perturbations
 
 struct Rng(u64);
@@ -711,11 +906,34 @@ fn random_c(rng: &mut Rng, s: &State, which: usize) -> Step {
             let a: Vec<Value> = t.iter().map(|x| json!({"target": x.to_string(), "scheme": "map"})).collect();
             step("mesh.auto", json!({"assignments": a}))
         }
-        _ => step("mesh.delete", json!({"targets": ids(&some_volumes(rng, s, 1))})),
+        9 => step("mesh.delete", json!({"targets": ids(&some_volumes(rng, s, 1))})),
+        10 => {
+            let k = 30 + rng.below(4) as i64;
+            step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [k as f64 + 0.5, 0.5, 0.5]}))
+        }
+        11 => {
+            let body = random_body(rng, s);
+            let at = [0.5, 1.5, 2.5][rng.below(3)];
+            let (origin, normal) = if rng.below(2) == 0 { ([at, 0.0, 0.0], [1.0, 0.0, 0.0]) } else { ([0.0, at, 0.0], [0.0, 1.0, 0.0]) };
+            let mut p = json!({"targets": ids(&[body]), "plane": {"origin": origin, "normal": normal}});
+            if rng.below(3) == 0 {
+                p["keep"] = json!(rng.pick(&["positive", "negative"]));
+            }
+            step("model.webcut_plane", p)
+        }
+        12 => step("model.move", json!({"entities": ids(&[random_body(rng, s)]), "delta": [0.25, 0.0, 0.0]})),
+        _ => step("model.delete", json!({"bodies": ids(&[random_body(rng, s)])})),
     }
 }
 
-const OPS: [&str; 10] = [
+/// A body of the state (the first brick when there is none: the op then fails the same way at
+/// both states).
+fn random_body(rng: &mut Rng, s: &State) -> EntityId {
+    let bodies = view(s).cells(Dim::Body).to_vec();
+    if bodies.is_empty() { EntityId::new(EntityKind::TopoBody, 1).expect("id") } else { rng.pick(&bodies) }
+}
+
+const OPS: [&str; 14] = [
     "mesh.size",
     "mesh.intervals",
     "mesh.scheme",
@@ -726,6 +944,10 @@ const OPS: [&str; 10] = [
     "mesh.auto (targets)",
     "mesh.auto (assignments)",
     "mesh.delete",
+    "model.create_brick",
+    "model.webcut_plane",
+    "model.move",
+    "model.delete",
 ];
 
 /// Random states, random perturbations, counters bumped: no op of the table violates the
@@ -747,12 +969,20 @@ fn every_declared_op_means_the_same_after_a_perturbation_outside_its_uses() {
             }
             // A delete needs a mesh: mesh a volume first, and delete that one.
             let doomed = some_volumes(&mut rng, &state(&s), 1);
-            if name.ends_with("delete") {
+            if *name == "mesh.delete" {
                 let _ = apply(&mut s, &run(&doomed));
             }
+            // A move needs a body no neighbour shares a face with: a far brick.
+            if *name == "model.move" {
+                let k = 40 + rng.below(4);
+                let _ = apply(&mut s, &step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [k as f64 + 0.5, 0.5, 0.5]})));
+            }
             let x = probe(&s);
-            let c = if name.ends_with("delete") {
+            let c = if *name == "mesh.delete" {
                 step("mesh.delete", json!({"targets": ids(&doomed)}))
+            } else if *name == "model.move" {
+                let last = view(&x.state).cells(Dim::Body).last().copied().expect("a body");
+                step("model.move", json!({"entities": ids(&[last]), "delta": [0.25, 0.0, 0.0]}))
             } else {
                 random_c(&mut rng, &x.state, which)
             };
@@ -767,6 +997,16 @@ fn every_declared_op_means_the_same_after_a_perturbation_outside_its_uses() {
                         .and_then(Value::as_str)
                         .map(|e| step("mesh.intervals", json!({"targets": [e], "count": 5, "firmness": "hard"}))),
                     (9, _) => Some(run(&[v(1 + doomed[0].serial() % 9)])),
+                    // A size on a volume of the body: the intent row the reactions rewrite.
+                    (11..=13, _) => c.params["targets"]
+                        .as_array()
+                        .or_else(|| c.params["entities"].as_array())
+                        .or_else(|| c.params["bodies"].as_array())
+                        .and_then(|b| b.first())
+                        .and_then(Value::as_str)
+                        .and_then(|b| b.parse::<EntityId>().ok())
+                        .and_then(|b| view(&x.state).boundary(b).iter().map(|i| i.cell).find(|c| c.kind() == EntityKind::TopoVolume))
+                        .map(|vol| size(&[vol], 0.3)),
                     _ => None,
                 };
                 if let Some(t) = aimed.filter(|t| apply(&mut s, t).is_ok()) {
@@ -802,7 +1042,10 @@ fn every_declared_op_means_the_same_after_a_perturbation_outside_its_uses() {
     }
     for (name, (inside, ok, _)) in OPS.iter().zip(&stats) {
         assert!(*ok >= 3, "{name}: the test saw C succeed at both states only {ok} times");
-        assert!(*inside >= 1, "{name}: no perturbation ever landed inside the declared uses");
+        // A creation reads no row, only the model's global rows: nothing lands inside it.
+        if *name != "model.create_brick" {
+            assert!(*inside >= 1, "{name}: no perturbation ever landed inside the declared uses");
+        }
     }
 }
 
