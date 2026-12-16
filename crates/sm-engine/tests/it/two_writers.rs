@@ -1368,4 +1368,3 @@ fn default_writer_failed_divert_keeps_the_stale_redo_stack() {
     ws.save().unwrap();
     assert_eq!(fs::read(p.join(".cache/redo.json")).unwrap_or_default(), kept, "kept stale redo stack lost by a rolled-back divert");
 }
-
