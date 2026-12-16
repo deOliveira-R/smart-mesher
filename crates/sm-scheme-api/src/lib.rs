@@ -40,6 +40,7 @@ mod planner;
 pub mod problem;
 mod schedule;
 pub mod scheme;
+mod set_check;
 pub mod sizing;
 pub mod solve;
 /// Stub scheme implementors and fixtures for tests (feature `stubs`).
@@ -69,6 +70,7 @@ pub use scheme::{
     Applicability, BoundaryLoop, BoundaryUse, DecompositionFaces, GenCtx, IntervalCtx, MeshInput, MeshTransform, PieceResolver, PlanCtx,
     Scheme, SchemeRegistry, WholeFaces,
 };
+pub use set_check::check_set_copy;
 pub use sizing::{ConstantSize, SizeField, SymMat3};
 /// Re-export of [`sm_mesh_api::Param`], so scheme crates need no direct `sm-mesh-api` edge for it.
 pub use sm_mesh_api::Param;

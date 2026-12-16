@@ -49,6 +49,15 @@ pub struct Columns {
     /// the serialised form) when every cap vertex has a column.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub interior: Vec<[EntityId; 2]>,
+    /// Set copies this sweep requires (face-sets design 1.2): the coarse cap faces assembled from
+    /// the finer side. Empty (and absent from the serialised form) for every sweep that needs none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<sm_scheme_api::ConstraintId>,
+    /// `[inner source vertex, target face]`: source vertices strictly inside a coarse target face
+    /// (the cuts of the finer side). Ascending by vertex; empty (and absent from the serialised
+    /// form) when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inner: Vec<[EntityId; 2]>,
     /// The member owning each step of a column.
     pub step_member: Vec<usize>,
 }
@@ -447,6 +456,8 @@ pub(crate) fn discover_sets_with(
         linking,
         columns,
         interior,
+        sets: Vec::new(),
+        inner: Vec::new(),
         step_member,
     })
 }

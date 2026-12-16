@@ -316,6 +316,7 @@ impl<'a, 'r> Planner<'a, 'r> {
         self.boundary_layers()?;
         self.plan_volumes()?;
         self.user_copies()?;
+        self.check_set_copies()?;
         self.refresh_copies()?;
         let faces: Vec<Target> = self.region.faces.iter().map(|f| Target::Surface(*f)).collect();
         self.plan_all(&faces)?;
@@ -568,6 +569,14 @@ impl<'a, 'r> Planner<'a, 'r> {
     }
 
     /// `copy` schemes in the intent become copy constraints.
+    /// Check every set copy once against the topology (face-sets design 4.2).
+    fn check_set_copies(&self) -> Result<()> {
+        for r in &self.p.set_copies {
+            crate::set_check::check_set_copy(self.input.topo, r.id, &r.item, self.tol)?;
+        }
+        Ok(())
+    }
+
     fn user_copies(&mut self) -> Result<()> {
         let topo = self.input.topo;
         for (id, ei) in &self.intent.entities {
