@@ -31,12 +31,12 @@ type GResult<T> = Result<T, GenerateFailure>;
 
 // ------------------------------------------------------------------ fixture
 
-struct Fixture {
-    volume: EntityId,
-    sources: [EntityId; 2],
-    target: EntityId,
+pub(crate) struct Fixture {
+    pub(crate) volume: EntityId,
+    pub(crate) sources: [EntityId; 2],
+    pub(crate) target: EntityId,
     /// One edge per direction: x (left half), y, z.
-    edges: [EntityId; 3],
+    pub(crate) edges: [EntityId; 3],
 }
 
 /// Build a polyhedron from points and outward vertex cycles (plane faces, line edges).
@@ -85,7 +85,7 @@ fn polyhedron(t: &mut CellComplex, pts: &[Point3], cycles: &[&[usize]]) -> (Enti
     (v, faces, edges)
 }
 
-fn fixture() -> (CellComplex, Fixture) {
+pub(crate) fn fixture() -> (CellComplex, Fixture) {
     let mut t = CellComplex::new();
     let fx = with_op(&mut t, OpId(1), |t| {
         // Bottom 0..6 (z = 0), top 6..12 (z = 1): (0,0) (1,0) (2,0) (0,1) (1,1) (2,1).

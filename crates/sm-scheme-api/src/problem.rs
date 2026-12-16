@@ -328,6 +328,139 @@ impl CopyConstraint {
     }
 }
 
+/// A target edge and its source chain: the edge of the coarse face as the sequence of edges of
+/// the finer partition that make it up.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct EdgeChain {
+    /// The target edge.
+    pub target: EntityId,
+    /// `(source edge, same sense as the target edge)`, from the target edge's start to its end.
+    pub sources: Vec<(EntityId, bool)>,
+}
+
+impl EdgeChain {
+    /// The chain `sources` of the target edge `target`.
+    pub fn new(target: EntityId, sources: Vec<(EntityId, bool)>) -> Self {
+        Self { target, sources }
+    }
+}
+
+/// The face `target` is assembled from the images, under `transform`, of the faces `sources`,
+/// which partition it: a copy from a finer partition of one region onto the coarser one (a
+/// swept volume whose caps are partitioned differently). A coarse cap of several faces is one
+/// `SetCopy` per coarse face. It is **not** an edge of the 1-to-1 copy relation: it is a directed
+/// producer (the target is the root of its class). Persisted in [`MeshingProblem::set_copies`];
+/// build it with [`SetCopy::new`] and the `with_*` methods, check it with [`SetCopy::check_shape`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SetCopy {
+    /// Source faces (the finer partition of `target`), ascending, at least two.
+    pub sources: Vec<EntityId>,
+    /// The target face.
+    pub target: EntityId,
+    /// Placement (the sweep transform of the pair; may be improper).
+    pub transform: Transform,
+    /// `(source vertex, target vertex)` for the source vertices that land on a target vertex, ascending.
+    pub vertex_map: Vec<(EntityId, EntityId)>,
+    /// Each edge of `target` as the chain of source edges it is made of, ascending by target edge,
+    /// every target edge once (a 1-to-1 edge is a chain of length 1).
+    pub chains: Vec<EdgeChain>,
+    /// Source edges and vertices strictly inside `target` (the cuts of the finer side), ascending.
+    pub inner: Vec<EntityId>,
+    /// Why.
+    pub reason: CopyReason,
+}
+
+impl SetCopy {
+    /// A set copy of `sources` onto `target` under `transform`; `sources` is sorted here.
+    pub fn new(mut sources: Vec<EntityId>, target: EntityId, transform: Transform, reason: CopyReason) -> Self {
+        sources.sort_unstable();
+        Self { sources, target, transform, vertex_map: Vec::new(), chains: Vec::new(), inner: Vec::new(), reason }
+    }
+
+    /// With the vertex correspondence (sorted here).
+    #[must_use]
+    pub fn with_vertex_map(mut self, mut vertex_map: Vec<(EntityId, EntityId)>) -> Self {
+        vertex_map.sort_unstable();
+        self.vertex_map = vertex_map;
+        self
+    }
+
+    /// With the edge chains (sorted by target edge here).
+    #[must_use]
+    pub fn with_chains(mut self, mut chains: Vec<EdgeChain>) -> Self {
+        chains.sort_unstable_by_key(|c| c.target);
+        self.chains = chains;
+        self
+    }
+
+    /// With the entities strictly inside the target (sorted here).
+    #[must_use]
+    pub fn with_inner(mut self, mut inner: Vec<EntityId>) -> Self {
+        inner.sort_unstable();
+        self.inner = inner;
+        self
+    }
+
+    /// Check the shape contract that needs no geometry: at least two distinct ascending sources
+    /// that are faces, a face target that is not a source, ascending lists, every chain
+    /// non-empty with edge entities, no chain edge twice, inner entities that are edges or
+    /// vertices and not otherwise listed. The first violation, as text.
+    ///
+    /// # Errors
+    /// The first violated rule.
+    pub fn check_shape(&self) -> std::result::Result<(), String> {
+        use sm_core::EntityKind as K;
+        let strictly_ascending = |v: &[EntityId]| v.windows(2).all(|w| w[0] < w[1]);
+        if self.sources.len() < 2 {
+            return Err(format!("a set copy needs at least two sources, got {}", self.sources.len()));
+        }
+        if !strictly_ascending(&self.sources) {
+            return Err("sources are not strictly ascending".into());
+        }
+        if self.target.kind() != K::TopoFace || self.sources.iter().any(|s| s.kind() != K::TopoFace) {
+            return Err("sources and target must be topology faces".into());
+        }
+        if self.sources.contains(&self.target) {
+            return Err("the target is one of the sources".into());
+        }
+        if !self.vertex_map.windows(2).all(|w| w[0] < w[1]) {
+            return Err("vertex_map is not strictly ascending".into());
+        }
+        if self.vertex_map.iter().any(|(a, b)| a.kind() != K::TopoVertex || b.kind() != K::TopoVertex) {
+            return Err("vertex_map must pair topology vertices".into());
+        }
+        if !self.chains.windows(2).all(|w| w[0].target < w[1].target) {
+            return Err("chains are not strictly ascending by target edge".into());
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for c in &self.chains {
+            if c.target.kind() != K::TopoEdge {
+                return Err(format!("chain target {:?} is not an edge", c.target));
+            }
+            if c.sources.is_empty() {
+                return Err(format!("the chain of {:?} is empty", c.target));
+            }
+            for (e, _) in &c.sources {
+                if e.kind() != K::TopoEdge {
+                    return Err(format!("chain source {e:?} is not an edge"));
+                }
+                if !seen.insert(*e) {
+                    return Err(format!("source edge {e:?} is in two chains or twice in one"));
+                }
+            }
+        }
+        if !strictly_ascending(&self.inner) {
+            return Err("inner is not strictly ascending".into());
+        }
+        if let Some(i) = self.inner.iter().find(|i| !matches!(i.kind(), K::TopoEdge | K::TopoVertex) || seen.contains(i)) {
+            return Err(format!("inner entity {i:?} is not an edge or vertex, or is also in a chain"));
+        }
+        Ok(())
+    }
+}
+
 /// Other (non-interval) constraints on the generated mesh. `#[non_exhaustive]` (W0f) so later
 /// constraints (curve boundary layers, ...) are not breaking.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -412,6 +545,12 @@ pub enum Selection {
         /// Index into [`crate::Plan::copies`].
         class: u32,
     },
+    /// The target is assembled by a set copy ([`SetCopy`]): the face from its sources, or an edge
+    /// from the chain of its source edges. It never gets a scheme of its own.
+    Assembled {
+        /// The set copy.
+        set: ConstraintId,
+    },
     /// The target is written by a parent scheme.
     Claimed {
         /// The claiming parent.
@@ -480,6 +619,9 @@ pub struct MeshingProblem {
     pub roles: Vec<Record<(Target, Role)>>,
     /// Copy constraints.
     pub copies: Vec<Record<CopyConstraint>>,
+    /// Set copies (assembled faces); absent from the serialized problem when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub set_copies: Vec<Record<SetCopy>>,
     /// Corner rules per face.
     pub vertex_rules: Vec<Record<(EntityId, VertexRule)>>,
     /// Vertex-type requests per corner.
@@ -548,6 +690,7 @@ impl MeshingProblem {
             .or_else(|| find(&self.claims, id))
             .or_else(|| find(&self.roles, id))
             .or_else(|| find(&self.copies, id))
+            .or_else(|| find(&self.set_copies, id))
             .or_else(|| find(&self.vertex_rules, id))
             .or_else(|| find(&self.vertex_types, id))
             .or_else(|| find(&self.intervals, id))
@@ -571,15 +714,22 @@ impl MeshingProblem {
         id
     }
 
-    /// The copy table length and the id counter, to undo copy constraints pushed since.
-    pub(crate) fn copies_mark(&self) -> (usize, u32) {
-        (self.copies.len(), self.next)
+    pub(crate) fn push_set_copy(&mut self, origin: Origin, c: SetCopy) -> ConstraintId {
+        let id = self.next_id();
+        self.set_copies.push(Record { id, origin, item: c });
+        id
     }
 
-    /// Drop the copy constraints pushed since `mark` (only copies may have been pushed).
-    pub(crate) fn rewind_copies(&mut self, mark: (usize, u32)) {
+    /// The copy table lengths and the id counter, to undo copy constraints pushed since.
+    pub(crate) fn copies_mark(&self) -> (usize, usize, u32) {
+        (self.copies.len(), self.set_copies.len(), self.next)
+    }
+
+    /// Drop the copy constraints pushed since `mark` (only copies and set copies may have been pushed).
+    pub(crate) fn rewind_copies(&mut self, mark: (usize, usize, u32)) {
         self.copies.truncate(mark.0);
-        self.next = mark.1;
+        self.set_copies.truncate(mark.1);
+        self.next = mark.2;
         self.index = Lazy::default();
     }
 
@@ -752,6 +902,21 @@ impl<'a> Requirements<'a> {
             return REFUSED;
         }
         self.problem.push_copy(self.origin.clone(), c)
+    }
+
+    /// Assemble the face `c.target` from the faces `c.sources` (a finer partition of it). Every
+    /// source must be a sub-entity of the requesting target, `c.target` one that is not resolved
+    /// yet, and `c` must pass [`SetCopy::check_shape`].
+    pub fn copy_set(&mut self, c: SetCopy) -> ConstraintId {
+        let (t, ts) = (Target::Surface(c.target), c.sources.iter().map(|s| Target::Surface(*s)).collect::<Vec<_>>());
+        if !(ts.iter().all(|s| self.child_ok(*s, false)) && self.child_ok(t, true)) {
+            return REFUSED;
+        }
+        if let Err(why) = c.check_shape() {
+            self.fail(t, &format!("set copy: {why}"));
+            return REFUSED;
+        }
+        self.problem.push_set_copy(self.origin.clone(), c)
     }
 
     /// Require a corner rule on `face` (map: 4 ends; submap: sum 4; ...). `face` is the
