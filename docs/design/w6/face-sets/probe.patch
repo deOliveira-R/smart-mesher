@@ -1,0 +1,1018 @@
+diff --git a/crates/sm-mesher/tests/it/main.rs b/crates/sm-mesher/tests/it/main.rs
+index 629a427f..193294a2 100644
+--- a/crates/sm-mesher/tests/it/main.rs
++++ b/crates/sm-mesher/tests/it/main.rs
+@@ -32,3 +32,4 @@ mod surface;
+ mod volfit;
+ mod voltet;
+ mod w60b2;
++mod w69_probe;
+diff --git a/crates/sm-mesher/tests/it/w69_probe.rs b/crates/sm-mesher/tests/it/w69_probe.rs
+new file mode 100644
+index 00000000..a075b225
+--- /dev/null
++++ b/crates/sm-mesher/tests/it/w69_probe.rs
+@@ -0,0 +1,1003 @@
++//! W6-9 DESIGN-1 throwaway probe: cap partitions of BEAVRS volumes, the stacks they join, cut
++//! curves, near-coincident cuts, crossings, and (mini only) cap triangle counts. Not for merge.
++//!
++//! `W69_DECK=<dir>` selects a deck (default: the mini fixture); `W69_FULL=1` skips the sweep
++//! cross-check and the triangle counts.
++#![allow(clippy::all)]
++
++use std::collections::{BTreeMap, BTreeSet};
++use std::path::{Path, PathBuf};
++use std::time::Instant;
++
++use crate::prism::{imported, script};
++use sm_core::{EntityId, Point3, Vector3};
++use sm_geom_api::Uv;
++use sm_layer_api::{MeshLayer, ModelLayer};
++use sm_mesh_api::{CellIx, MeshEntityKind, Param};
++use sm_protocol::Endpoint;
++use sm_scheme_api::geom;
++use sm_topo_api::{Dim, PointClass, Side, TopologyView, TopologyViewExt};
++
++fn deck() -> PathBuf {
++    std::env::var_os("W69_DECK")
++        .map(PathBuf::from)
++        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../sm-csgbrep/tests/fixtures/ref_beavrs_mini3x3"))
++}
++
++const Q: f64 = 1e-7;
++fn q(x: f64) -> i64 {
++    (x / Q).round() as i64
++}
++
++/// An edge in plan view (z dropped), quantized.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
++enum Sig {
++    Circle(i64, i64, i64),
++    Open((i64, i64), (i64, i64), (i64, i64)),
++}
++
++#[derive(Clone, Copy, Debug)]
++struct Geo {
++    circ: Option<(f64, f64, f64)>,
++    a: (f64, f64),
++    b: (f64, f64),
++    lo: (f64, f64),
++    hi: (f64, f64),
++    closed: bool,
++}
++
++fn circ3(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> Option<(f64, f64, f64)> {
++    let d = 2.0 * (a.0 * (b.1 - c.1) + b.0 * (c.1 - a.1) + c.0 * (a.1 - b.1));
++    let scale = ((a.0 - b.0).abs() + (a.1 - b.1).abs()).max(1e-9);
++    if d.abs() < 1e-9 * scale * scale {
++        return None;
++    }
++    let (a2, b2, c2) = (a.0 * a.0 + a.1 * a.1, b.0 * b.0 + b.1 * b.1, c.0 * c.0 + c.1 * c.1);
++    let ux = (a2 * (b.1 - c.1) + b2 * (c.1 - a.1) + c2 * (a.1 - b.1)) / d;
++    let uy = (a2 * (c.0 - b.0) + b2 * (a.0 - c.0) + c2 * (b.0 - a.0)) / d;
++    let r = ((a.0 - ux).powi(2) + (a.1 - uy).powi(2)).sqrt();
++    if r > 1e3 {
++        return None;
++    }
++    Some((ux, uy, r))
++}
++
++fn edge_sig(t: &dyn TopologyView, e: EntityId) -> Option<(Sig, Geo)> {
++    let (va, vb) = t.edge_ends(e)?;
++    let p = |s: f64| geom::edge_point(t, e, s).ok().map(|p| (p.x, p.y));
++    let mut lo = (f64::INFINITY, f64::INFINITY);
++    let mut hi = (f64::NEG_INFINITY, f64::NEG_INFINITY);
++    for i in 0..=16 {
++        let x = p(i as f64 / 16.0)?;
++        lo = (lo.0.min(x.0), lo.1.min(x.1));
++        hi = (hi.0.max(x.0), hi.1.max(x.1));
++    }
++    if va == vb {
++        let s: Vec<(f64, f64)> = [0.0, 0.25, 0.5, 0.75].iter().filter_map(|s| p(*s)).collect();
++        let cx = s.iter().map(|x| x.0).sum::<f64>() / 4.0;
++        let cy = s.iter().map(|x| x.1).sum::<f64>() / 4.0;
++        let r = ((s[0].0 - cx).powi(2) + (s[0].1 - cy).powi(2)).sqrt();
++        let g = Geo { circ: Some((cx, cy, r)), a: s[0], b: s[0], lo, hi, closed: true };
++        return Some((Sig::Circle(q(cx), q(cy), q(r)), g));
++    }
++    let (a, b, m) = (p(0.0)?, p(1.0)?, p(0.5)?);
++    let (a, b) = if (q(a.0), q(a.1)) <= (q(b.0), q(b.1)) { (a, b) } else { (b, a) };
++    let circ = circ3(a, m, b);
++    Some((Sig::Open((q(a.0), q(a.1)), (q(b.0), q(b.1)), (q(m.0), q(m.1))), Geo { circ, a, b, lo, hi, closed: false }))
++}
++
++struct Uf(Vec<usize>);
++impl Uf {
++    fn find(&mut self, mut i: usize) -> usize {
++        while self.0[i] != i {
++            self.0[i] = self.0[self.0[i]];
++            i = self.0[i];
++        }
++        i
++    }
++    fn union(&mut self, a: usize, b: usize) {
++        let (ra, rb) = (self.find(a), self.find(b));
++        if ra != rb {
++            self.0[ra.max(rb)] = ra.min(rb);
++        }
++    }
++}
++
++#[derive(Debug, Clone)]
++struct Vol {
++    id: EntityId,
++    zb: f64,
++    zt: f64,
++    bottom: Vec<EntityId>,
++    top: Vec<EntityId>,
++}
++
++fn inside(t: &dyn TopologyView, f: EntityId, z: f64, x: f64, y: f64) -> bool {
++    let Ok((_, par)) = geom::snap_to_face(t, f, Point3::new(x, y, z)) else { return false };
++    let Param::Surface([u, v]) = par else { return false };
++    matches!(t.classify_point_on_face(f, Uv::new(u, v)), Ok(PointClass::In))
++}
++
++/// A point strictly inside face f: edge points stepped sideways.
++fn interior_point(t: &dyn TopologyView, f: EntityId, z: f64) -> Option<(f64, f64)> {
++    for e in t.face_edges(f) {
++        for s in [0.5, 0.3, 0.7] {
++            let Ok(p) = geom::edge_point(t, *e, s) else { continue };
++            let Ok(tg) = geom::edge_tangent(t, *e, s) else { continue };
++            let n = Vector3::new(-tg.y, tg.x, 0.0);
++            let l = n.norm();
++            if l < 1e-12 {
++                continue;
++            }
++            for eps in [1e-3, 3e-4, 1e-4, 3e-5, 1e-5] {
++                for sg in [1.0, -1.0] {
++                    let (x, y) = (p.x + sg * eps * n.x / l, p.y + sg * eps * n.y / l);
++                    if inside(t, f, z, x, y) {
++                        return Some((x, y));
++                    }
++                }
++            }
++        }
++    }
++    None
++}
++
++/// `(z, +1 top / -1 bottom)` of a horizontal face of volume v.
++fn horiz(t: &dyn TopologyView, v: EntityId, f: EntityId) -> Option<(f64, f64)> {
++    let tol = t.tolerance_of(f).max(t.tolerance().linear);
++    let (n, d) = t.face_plane(f, tol).ok()??;
++    if n.z.abs() < 1.0 - 1e-9 {
++        return None;
++    }
++    let z = d / n.z;
++    let p = *t.face_outline(f).first()?;
++    let nn = geom::face_normal(t, f, p).ok()?;
++    let side = geom::volume_face_uses(t, v).into_iter().find(|(g, _)| *g == f).map(|(_, s)| s);
++    let out = match side {
++        Some(Side::Right) => -nn.z,
++        Some(Side::Both) => return None,
++        _ => nn.z,
++    };
++    Some((z, if out < 0.0 { -1.0 } else { 1.0 }))
++}
++
++/// Points along an edge in plan view, excluding the ends.
++fn samples(t: &dyn TopologyView, e: EntityId, n: usize) -> Vec<(f64, f64)> {
++    (1..n).filter_map(|i| geom::edge_point(t, e, i as f64 / n as f64).ok().map(|p| (p.x, p.y))).collect()
++}
++
++/// Signed side of point p w.r.t. edge geometry g (circle: dist - r; line: cross), and whether p
++/// projects inside the segment (lines).
++fn side_of(g: &Geo, p: (f64, f64)) -> Option<f64> {
++    match g.circ {
++        Some((cx, cy, r)) => {
++            if !g.closed {
++                // arc: only count points within the arc's bbox (rough)
++                let m = 1e-6;
++                if p.0 < g.lo.0 - m || p.0 > g.hi.0 + m || p.1 < g.lo.1 - m || p.1 > g.hi.1 + m {
++                    return None;
++                }
++            }
++            Some(((p.0 - cx).powi(2) + (p.1 - cy).powi(2)).sqrt() - r)
++        }
++        None => {
++            let (dx, dy) = (g.b.0 - g.a.0, g.b.1 - g.a.1);
++            let l2 = dx * dx + dy * dy;
++            let s = ((p.0 - g.a.0) * dx + (p.1 - g.a.1) * dy) / l2;
++            if !(0.0..=1.0).contains(&s) {
++                return None;
++            }
++            Some(((p.0 - g.a.0) * dy - (p.1 - g.a.1) * dx) / l2.sqrt())
++        }
++    }
++}
++
++fn pct(a: usize, b: usize) -> String {
++    format!("{:.1}%", 100.0 * a as f64 / b.max(1) as f64)
++}
++
++#[test]
++#[ignore = "W6-9 probe, run by hand"]
++fn w69_faceset_probe() {
++    let full = std::env::var_os("W69_FULL").is_some();
++    let dir = deck();
++    let t0 = Instant::now();
++    let mut s = imported(&dir);
++    println!("IMPORT {:.2}s {}", t0.elapsed().as_secs_f64(), dir.display());
++
++    // Sweep refusals (mini only): the same probe as beavrs_sweep.rs.
++    let mut refused_probe: BTreeSet<String> = BTreeSet::new();
++    if !full {
++        let v = script(
++            &mut s,
++            "mesh.size(targets: all volumes, size: 5.0)\n\
++             for v in all volumes {\n  let one = (all volumes - all volumes) | v\n  mesh.scheme(targets: one, scheme: \"sweep\")\n  let p = mesh.plan(targets: one)\n  if p.status == \"infeasible\" {\n    print \"why\", v, p.failure.message\n  }\n}\n",
++        );
++        for l in v["output"].as_str().unwrap_or_default().lines() {
++            let mut it = l.splitn(3, ' ');
++            if let (Some("why"), Some(v), Some(m)) = (it.next(), it.next(), it.next()) {
++                if m.contains("`sweep` is not applicable") {
++                    refused_probe.insert(v.to_owned());
++                }
++            }
++        }
++        println!("PROBE refused {}", refused_probe.len());
++    }
++
++    let st = s.workspace().state();
++    let t: &dyn TopologyView = st.layer::<ModelLayer>().expect("model").topo();
++    println!("TOL linear {:e}", t.tolerance().linear);
++    let t1 = Instant::now();
++    let vols_all: Vec<EntityId> = t.cells(Dim::Volume).to_vec();
++    let mut face_vols: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
++    let mut vols: Vec<Vol> = Vec::new();
++    let mut other: Vec<(EntityId, String)> = Vec::new();
++    for &v in &vols_all {
++        for &f in t.volume_faces(v) {
++            face_vols.entry(f).or_default().push(v);
++        }
++        let mut planes: BTreeMap<(i64, i8), Vec<EntityId>> = BTreeMap::new();
++        for &f in t.volume_faces(v) {
++            if let Some((z, sg)) = horiz(t, v, f) {
++                planes.entry((q(z), sg as i8)).or_default().push(f);
++            }
++        }
++        let bots: Vec<_> = planes.iter().filter(|(k, _)| k.1 < 0).collect();
++        let tops: Vec<_> = planes.iter().filter(|(k, _)| k.1 > 0).collect();
++        if bots.len() == 1 && tops.len() == 1 {
++            let (zb, zt) = (bots[0].0.0 as f64 * Q, tops[0].0.0 as f64 * Q);
++            vols.push(Vol { id: v, zb, zt, bottom: bots[0].1.clone(), top: tops[0].1.clone() });
++        } else {
++            other.push((v, format!("{} bottom planes, {} top planes", bots.len(), tops.len())));
++        }
++    }
++    println!("VOLUMES {} prism-like {} other {}", vols_all.len(), vols.len(), other.len());
++    for (v, why) in other.iter().take(10) {
++        println!("OTHER {v} {why}");
++    }
++
++    // Edge signatures of every edge of every cap face.
++    let mut sig_of: BTreeMap<EntityId, (Sig, Geo)> = BTreeMap::new();
++    for v in &vols {
++        for f in v.bottom.iter().chain(&v.top) {
++            for e in t.face_edges(*f) {
++                if !sig_of.contains_key(e) {
++                    if let Some(x) = edge_sig(t, *e) {
++                        sig_of.insert(*e, x);
++                    }
++                }
++            }
++        }
++    }
++    let sig_of_edge = |e: EntityId| -> Option<(Sig, Geo)> { sig_of.get(&e).copied() };
++    let face_sigs = |f: EntityId| -> BTreeSet<Sig> { t.face_edges(f).iter().filter_map(|e| sig_of_edge(*e).map(|x| x.0)).collect() };
++
++    // Per volume: relation of the cap partitions, geometric. A cut is an edge shared by two faces of
++    // one cap; boundary edges may be split differently on the two caps (chains).
++    let dist_to = |p: (f64, f64), g: &Geo| -> f64 {
++        match g.circ {
++            Some((cx, cy, r)) => (((p.0 - cx).powi(2) + (p.1 - cy).powi(2)).sqrt() - r).abs(),
++            None => {
++                let (dx, dy) = (g.b.0 - g.a.0, g.b.1 - g.a.1);
++                let l2 = (dx * dx + dy * dy).max(1e-300);
++                let s = (((p.0 - g.a.0) * dx + (p.1 - g.a.1) * dy) / l2).clamp(0.0, 1.0);
++                ((p.0 - g.a.0 - s * dx).powi(2) + (p.1 - g.a.1 - s * dy).powi(2)).sqrt()
++            }
++        }
++    };
++    let cuts_of = |fs: &[EntityId]| -> (Vec<EntityId>, Vec<EntityId>) {
++        let mut cnt: BTreeMap<EntityId, usize> = BTreeMap::new();
++        for f in fs {
++            for c in t.coedges(*f) {
++                *cnt.entry(c.key.edge).or_default() += 1;
++            }
++        }
++        let cuts = cnt.iter().filter(|(_, n)| **n >= 2).map(|(e, _)| *e).collect();
++        let bnd = cnt.iter().filter(|(_, n)| **n == 1).map(|(e, _)| *e).collect();
++        (cuts, bnd)
++    };
++    // One-sided distance from edge e's samples to the nearest of `others`.
++    let hd = |e: EntityId, others: &[EntityId]| -> f64 {
++        let pts = samples(t, e, 12);
++        let gs: Vec<Geo> = others.iter().filter_map(|o| sig_of.get(o).map(|x| x.1)).collect();
++        pts.iter().map(|p| gs.iter().map(|g| dist_to(*p, g)).fold(f64::INFINITY, f64::min)).fold(0.0, f64::max)
++    };
++    let mut rel_count: BTreeMap<String, usize> = BTreeMap::new();
++    let mut vol_rel: BTreeMap<EntityId, String> = BTreeMap::new();
++    let mut near_d: Vec<(EntityId, f64)> = Vec::new();
++    let tolg = 1e-6;
++    for v in &vols {
++        let b: BTreeSet<Sig> = v.bottom.iter().flat_map(|f| face_sigs(*f)).collect();
++        let tp: BTreeSet<Sig> = v.top.iter().flat_map(|f| face_sigs(*f)).collect();
++        if b == tp {
++            vol_rel.insert(v.id, "equal".to_owned());
++            *rel_count.entry(format!("equal {}-{}", v.bottom.len().min(9), v.top.len().min(9))).or_default() += 1;
++            continue;
++        }
++        let (bc, bb) = cuts_of(&v.bottom);
++        let (tc, tb) = cuts_of(&v.top);
++        let ball: Vec<EntityId> = bc.iter().chain(&bb).copied().collect();
++        let tall: Vec<EntityId> = tc.iter().chain(&tb).copied().collect();
++        // cuts of one side not on any edge of the other, with their distance
++        let miss = |cs: &[EntityId], other: &[EntityId]| -> Vec<(EntityId, f64)> {
++            cs.iter().map(|e| (*e, hd(*e, other))).filter(|(_, d)| *d > tolg).collect()
++        };
++        let mb = miss(&bc, &tall); // bottom cuts missing on top
++        let mt = miss(&tc, &ball); // top cuts missing on bottom
++        let bsplit = bb.iter().any(|e| hd(*e, &tb) > tolg) || tb.iter().any(|e| hd(*e, &bb) > tolg);
++        let chains = bb.len() != tb.len();
++        let rel = if bsplit {
++            "footprint-differs".to_owned()
++        } else if mb.is_empty() && mt.is_empty() {
++            format!("same-cuts{}", if chains { "+chains" } else { "" })
++        } else if mb.is_empty() {
++            format!("top-finer{}", if chains { "+chains" } else { "" })
++        } else if mt.is_empty() {
++            format!("bottom-finer{}", if chains { "+chains" } else { "" })
++        } else {
++            let d = mb.iter().chain(&mt).map(|x| x.1).fold(0.0, f64::max);
++            near_d.push((v.id, d));
++            if d < 1e-2 { format!("near d={d:.2e}") } else { format!("different d={d:.2e}") }
++        };
++        let key = rel.split(' ').next().unwrap_or("").to_owned();
++        *rel_count.entry(format!("{key} {}-{}", v.bottom.len().min(9), v.top.len().min(9))).or_default() += 1;
++        vol_rel.insert(v.id, rel);
++    }
++    for (k, n) in &rel_count {
++        println!("REL {k} {n}");
++    }
++    let mut dh: BTreeMap<String, usize> = BTreeMap::new();
++    for (_, d) in &near_d {
++        *dh.entry(format!("{:.1e}", d)).or_default() += 1;
++    }
++    println!("NEARD {dh:?}");
++    let differing: BTreeSet<EntityId> = vol_rel.iter().filter(|(_, r)| r.as_str() != "equal").map(|(v, _)| *v).collect();
++    println!("DIFFERING {}", differing.len());
++    if !full {
++        let probe_ids: BTreeSet<String> = refused_probe.clone();
++        let mine: BTreeSet<String> = differing.iter().map(|v| format!("{v}").replace("Topo", "")).collect();
++        println!("CROSSCHECK refused-probe {} differing {} both {}", probe_ids.len(), mine.len(), probe_ids.intersection(&mine).count());
++        for x in probe_ids.difference(&mine).take(20) {
++            println!("CROSS only-probe {x} rel={:?}", vols.iter().find(|v| format!("{}", v.id) == *x).map(|v| vol_rel[&v.id].clone()));
++        }
++        for x in mine.difference(&probe_ids).take(20) {
++            println!("CROSS only-partition {x}");
++        }
++    }
++
++    // Classes: union of the cap faces of every prism-like volume.
++    let faces: Vec<EntityId> = vols.iter().flat_map(|v| v.bottom.iter().chain(&v.top).copied()).collect::<BTreeSet<_>>().into_iter().collect();
++    let fix = |f: &EntityId| faces.binary_search(f).ok();
++    let mut uf = Uf((0..faces.len()).collect());
++    for v in &vols {
++        let all: Vec<usize> = v.bottom.iter().chain(&v.top).filter_map(fix).collect();
++        for w in all.windows(2) {
++            uf.union(w[0], w[1]);
++        }
++    }
++    let mut face_z: BTreeMap<EntityId, f64> = BTreeMap::new();
++    for v in &vols {
++        for f in &v.bottom {
++            face_z.insert(*f, v.zb);
++        }
++        for f in &v.top {
++            face_z.insert(*f, v.zt);
++        }
++    }
++    let mut classes: BTreeMap<usize, Vec<EntityId>> = BTreeMap::new();
++    for (i, f) in faces.iter().enumerate() {
++        let r = uf.find(i);
++        classes.entry(r).or_default().push(*f);
++    }
++    let mut vol_class: BTreeMap<EntityId, usize> = BTreeMap::new();
++    for v in &vols {
++        if let Some(i) = v.bottom.first().and_then(fix) {
++            vol_class.insert(v.id, uf.find(i));
++        }
++    }
++    println!("CLASSES {} over {} cap faces ({:.2}s)", classes.len(), faces.len(), t1.elapsed().as_secs_f64());
++
++    // Per class analysis (only classes with a differing volume).
++    let t2 = Instant::now();
++    let mut class_vols: BTreeMap<usize, Vec<&Vol>> = BTreeMap::new();
++    for v in &vols {
++        if let Some(c) = vol_class.get(&v.id) {
++            class_vols.entry(*c).or_default().push(v);
++        }
++    }
++    let mut n_hit = 0usize;
++    let mut stats: BTreeMap<&str, usize> = BTreeMap::new();
++    let mut dr_hist: BTreeMap<&str, usize> = BTreeMap::new();
++    let mut near_examples: Vec<String> = Vec::new();
++    let mut crossed_faces_all: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new(); // face -> atomic faces inside
++    let mut uncovered_faces: BTreeMap<EntityId, f64> = BTreeMap::new();
++    let mut class_rows: Vec<String> = Vec::new();
++    let mut pulled_total = 0usize;
++    for (c, cf) in &classes {
++        let cv = class_vols.get(c).cloned().unwrap_or_default();
++        let nd = cv.iter().filter(|v| differing.contains(&v.id)).count();
++        if nd == 0 || full {
++            continue;
++        }
++        n_hit += 1;
++        // R edges: every edge sig of every class face.
++        let mut redges: BTreeMap<Sig, (Geo, EntityId)> = BTreeMap::new();
++        for f in cf {
++            for e in t.face_edges(*f) {
++                if let Some((sg, g)) = sig_of_edge(*e) {
++                    redges.entry(sg).or_insert((g, *e));
++                }
++            }
++        }
++        // crossed faces: some R edge passes strictly inside.
++        let mut crossed: Vec<(EntityId, Vec<Sig>)> = Vec::new();
++        let mut atomic: Vec<EntityId> = Vec::new();
++        let fsig: BTreeMap<EntityId, BTreeSet<Sig>> = cf.iter().map(|f| (*f, face_sigs(*f))).collect();
++        for f in cf {
++            let z = face_z[f];
++            let own = &fsig[f];
++            let (mut lo, mut hi) = ((f64::INFINITY, f64::INFINITY), (f64::NEG_INFINITY, f64::NEG_INFINITY));
++            for sg in own {
++                if let Some((_, (g, _))) = redges.get_key_value(sg) {
++                    lo = (lo.0.min(g.lo.0), lo.1.min(g.lo.1));
++                    hi = (hi.0.max(g.hi.0), hi.1.max(g.hi.1));
++                }
++            }
++            let mut through = Vec::new();
++            for (sg, (g, e)) in &redges {
++                if own.contains(sg) || g.hi.0 < lo.0 || g.lo.0 > hi.0 || g.hi.1 < lo.1 || g.lo.1 > hi.1 {
++                    continue;
++                }
++                let pts = samples(t, *e, 8);
++                if pts.iter().any(|p| inside(t, *f, z, p.0, p.1)) {
++                    through.push(*sg);
++                }
++            }
++            if through.is_empty() {
++                atomic.push(*f);
++            } else {
++                crossed.push((*f, through));
++            }
++        }
++        // Coverage of crossed faces by distinct atomic projections.
++        let mut distinct: BTreeMap<BTreeSet<Sig>, EntityId> = BTreeMap::new();
++        for a in &atomic {
++            distinct.entry(fsig[a].clone()).or_insert(*a);
++        }
++        let mut all_covered = true;
++        let mut pulled: BTreeSet<EntityId> = BTreeSet::new();
++        for (f, _) in &crossed {
++            let z = face_z[f];
++            let area_f = t.face_moments(*f).map(|m| m.area.abs()).unwrap_or(0.0);
++            let mut covered = 0.0;
++            let mut inner = Vec::new();
++            for a in distinct.values() {
++                let za = face_z[a];
++                if let Some((x, y)) = interior_point(t, *a, za) {
++                    if inside(t, *f, z, x, y) {
++                        covered += t.face_moments(*a).map(|m| m.area.abs()).unwrap_or(0.0);
++                        inner.push(*a);
++                    }
++                }
++            }
++            let frac = covered / area_f.max(1e-300);
++            if (frac - 1.0).abs() > 1e-6 {
++                all_covered = false;
++                uncovered_faces.insert(*f, frac);
++            }
++            crossed_faces_all.insert(*f, inner);
++            for v in face_vols.get(f).into_iter().flatten() {
++                if !differing.contains(v) && cv.iter().any(|x| x.id == *v) {
++                    pulled.insert(*v);
++                }
++            }
++        }
++        pulled_total += pulled.len();
++        // Near-coincident circles / arcs with one centre.
++        let mut by_centre: BTreeMap<(i64, i64), Vec<f64>> = BTreeMap::new();
++        for (g, _) in redges.values() {
++            if let Some((cx, cy, r)) = g.circ {
++                by_centre.entry(((cx / 1e-5).round() as i64, (cy / 1e-5).round() as i64)).or_default().push(r);
++            }
++        }
++        let mut min_dr = f64::INFINITY;
++        for (cc, rs) in &mut by_centre {
++            rs.sort_by(f64::total_cmp);
++            rs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
++            for w in rs.windows(2) {
++                let dr = w[1] - w[0];
++                min_dr = min_dr.min(dr);
++                let k = if dr < 1e-6 {
++                    "<1e-6"
++                } else if dr < 1e-4 {
++                    "1e-6..1e-4"
++                } else if dr < 1e-3 {
++                    "1e-4..1e-3"
++                } else if dr < 1e-2 {
++                    "1e-3..1e-2"
++                } else {
++                    ">=1e-2"
++                };
++                *dr_hist.entry(k).or_default() += 1;
++                if dr < 1e-3 && near_examples.len() < 20 {
++                    near_examples.push(format!("centre ({:.5},{:.5}) r {:.7} and {:.7} dr {:.2e}", cc.0 as f64 * 1e-5, cc.1 as f64 * 1e-5, w[0], w[1], dr));
++                }
++            }
++        }
++        // Crossings between R edges (sign change of one along the other), bbox filtered.
++        let mut crossings = 0usize;
++        let list: Vec<(&Sig, &(Geo, EntityId))> = redges.iter().collect();
++        for i in 0..list.len() {
++            for j in 0..list.len() {
++                if i == j {
++                    continue;
++                }
++                let (ga, ea) = list[i].1;
++                let (gb, _) = list[j].1;
++                if ga.hi.0 < gb.lo.0 || ga.lo.0 > gb.hi.0 || ga.hi.1 < gb.lo.1 || ga.lo.1 > gb.hi.1 {
++                    continue;
++                }
++                let pts = samples(t, *ea, 64);
++                let sides: Vec<f64> = pts.iter().filter_map(|p| side_of(gb, *p)).filter(|d| d.abs() > 1e-7).collect();
++                if sides.windows(2).any(|w| w[0].signum() != w[1].signum()) {
++                    crossings += 1;
++                }
++            }
++        }
++        if crossings > 0 {
++            *stats.entry("classes with crossing cuts").or_default() += 1;
++        }
++        if all_covered {
++            *stats.entry("classes covered by atomic faces (no carried cut)").or_default() += 1;
++        } else {
++            *stats.entry("classes needing carried cuts").or_default() += 1;
++        }
++        let zs: BTreeSet<i64> = cf.iter().map(|f| q(face_z[f])).collect();
++        let (zlo, zhi) = (*zs.first().unwrap_or(&0) as f64 * Q, *zs.last().unwrap_or(&0) as f64 * Q);
++        let circles = redges.values().filter(|(g, _)| g.circ.is_some()).count();
++        // Where the class ends: faces at its lowest and highest plane, and their other volumes.
++        let mut ends = BTreeMap::<String, usize>::new();
++        for f in cf.iter().filter(|f| q(face_z[f]) == q(zlo) || q(face_z[f]) == q(zhi)) {
++            let vs = face_vols.get(f).cloned().unwrap_or_default();
++            let k = match vs.len() {
++                1 => "model boundary".to_owned(),
++                _ => {
++                    let o: Vec<&EntityId> = vs.iter().filter(|v| !cv.iter().any(|x| x.id == **v)).collect();
++                    if o.is_empty() { "inside".to_owned() } else { format!("non-prism neighbour {}", o[0]) }
++                }
++            };
++            *ends.entry(k).or_default() += 1;
++        }
++        class_rows.push(format!(
++            "CLASS root={} vols={} differing={} pulled={} faces={} planes={} z=[{:.3},{:.3}] redges={} circles={} crossed={} uncovered={} crossings={} min_dr={:.3e} ends={:?}",
++            cf[0],
++            cv.len(),
++            nd,
++            pulled.len(),
++            cf.len(),
++            zs.len(),
++            zlo,
++            zhi,
++            redges.len(),
++            circles,
++            crossed.len(),
++            crossed.iter().filter(|(f, _)| uncovered_faces.contains_key(f)).count(),
++            crossings,
++            min_dr,
++            ends
++        ));
++    }
++    println!("CLASSES-HIT {n_hit} ({:.2}s)", t2.elapsed().as_secs_f64());
++    for (k, n) in &stats {
++        println!("STAT {k}: {n}");
++    }
++    println!("STAT pulled (equal-partition volumes whose caps gain cuts): {pulled_total}");
++    println!("STAT crossed faces {} uncovered {}", crossed_faces_all.len(), uncovered_faces.len());
++    for (k, n) in &dr_hist {
++        println!("DR {k} {n}");
++    }
++    for x in &near_examples {
++        println!("NEAR {x}");
++    }
++    let cap = if full { 60 } else { 400 };
++    for r in class_rows.iter().take(cap) {
++        println!("{r}");
++    }
++
++    // ---------------- v2: the directed model (fine side meshed first, coarse side assembled).
++    let t4 = Instant::now();
++    let fsig_all: BTreeMap<EntityId, BTreeSet<Sig>> = faces.iter().map(|f| (*f, face_sigs(*f))).collect();
++    let mut uf11 = Uf((0..faces.len()).collect());
++    let mut producers: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new(); // assembled face -> volumes
++    let mut sources_of: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new(); // assembled face -> fine faces inside
++    let mut neither: Vec<EntityId> = Vec::new();
++    let mut parts_bad = 0usize;
++    let mut n_setcopies = 0usize;
++    let mut carried_rows: Vec<String> = Vec::new();
++    let mut carried_ok = 0usize;
++    let mut carried_cross = 0usize;
++    for v in &vols {
++        let rel = vol_rel[&v.id].as_str();
++        if rel == "equal" {
++            for fb in &v.bottom {
++                if let Some(ft) = v.top.iter().find(|ft| fsig_all[*ft] == fsig_all[fb]) {
++                    if let (Some(a), Some(b)) = (fix(fb), fix(ft)) {
++                        uf11.union(a, b);
++                    }
++                }
++            }
++            continue;
++        }
++        if rel.starts_with("same-cuts") || rel.starts_with("near") {
++            // 1-1 pairs (rigid with chains, or projected): pair by an interior point.
++            for fb in &v.bottom {
++                let Some((x, y)) = interior_point(t, *fb, v.zb) else { continue };
++                if let Some(ft) = v.top.iter().find(|ft| inside(t, **ft, v.zt, x, y)) {
++                    if let (Some(a), Some(b)) = (fix(fb), fix(ft)) {
++                        uf11.union(a, b);
++                    }
++                }
++            }
++            continue;
++        }
++        let (fine, coarse, zf, zc) = if rel.starts_with("top-finer") {
++            (&v.top, &v.bottom, v.zt, v.zb)
++        } else if rel.starts_with("bottom-finer") {
++            (&v.bottom, &v.top, v.zb, v.zt)
++        } else {
++            neither.push(v.id);
++            // carried: cuts of the top missing on the bottom, and the bottom face each lies in.
++            let b: BTreeSet<Sig> = v.bottom.iter().flat_map(|f| fsig_all[f].iter().copied()).collect();
++            let tp: BTreeSet<Sig> = v.top.iter().flat_map(|f| fsig_all[f].iter().copied()).collect();
++            for (side, other, zo, name) in [(&tp, &v.bottom, v.zb, "top-cut-in-bottom"), (&b, &v.top, v.zt, "bottom-cut-in-top")] {
++                let missing: Vec<&Sig> = side.iter().filter(|s| !(if name == "top-cut-in-bottom" { &b } else { &tp }).contains(*s)).collect();
++                for sg in missing {
++                    let e = sig_of.iter().find(|(_, x)| x.0 == *sg).map(|(e, _)| *e);
++                    let Some(e) = e else { continue };
++                    let pts = samples(t, e, 16);
++                    let homes: BTreeSet<EntityId> =
++                        pts.iter().filter_map(|p| other.iter().find(|f| inside(t, **f, zo, p.0, p.1)).copied()).collect();
++                    let g = sig_of[&e].1;
++                    if homes.len() == 1 {
++                        carried_ok += 1;
++                    } else {
++                        carried_cross += 1;
++                    }
++                    carried_rows.push(format!(
++                        "CARRIED {} {name} edge {e} {} in {:?} (of {} sample points inside some face: {})",
++                        v.id,
++                        match g.circ {
++                            Some((cx, cy, r)) => format!("{}({:.5},{:.5}) r={:.6}", if g.closed { "circle" } else { "arc" }, cx, cy, r),
++                            None => format!("line ({:.5},{:.5})-({:.5},{:.5})", g.a.0, g.a.1, g.b.0, g.b.1),
++                        },
++                        homes,
++                        pts.len(),
++                        pts.iter().filter(|p| other.iter().any(|f| inside(t, *f, zo, p.0, p.1))).count()
++                    ));
++                }
++            }
++            continue;
++        };
++        n_setcopies += 1;
++        // parts: each fine face inside exactly one coarse face.
++        for s in fine {
++            let homes: Vec<EntityId> = match interior_point(t, *s, zf) {
++                Some((x, y)) => coarse.iter().copied().filter(|g| inside(t, *g, zc, x, y)).collect(),
++                None => Vec::new(),
++            };
++            match homes.as_slice() {
++                [g] => {
++                    producers.entry(*g).or_default().push(v.id);
++                    sources_of.entry(*g).or_default().push(*s);
++                }
++                _ => parts_bad += 1,
++            }
++        }
++    }
++    for p in producers.values_mut() {
++        p.sort_unstable();
++        p.dedup();
++    }
++    let mut cls11: BTreeMap<usize, Vec<EntityId>> = BTreeMap::new();
++    for (i, f) in faces.iter().enumerate() {
++        let r = uf11.find(i);
++        cls11.entry(r).or_default().push(*f);
++    }
++    let class11_of = |f: &EntityId, uf: &mut Uf| fix(f).map(|i| uf.find(i));
++    // Producers per 1-1 class.
++    let mut prod_per_class: BTreeMap<usize, BTreeSet<EntityId>> = BTreeMap::new();
++    for (f, vs) in &producers {
++        if let Some(c) = class11_of(f, &mut uf11) {
++            prod_per_class.entry(c).or_default().extend(vs.iter().copied());
++        }
++    }
++    let conflicts: Vec<(&usize, &BTreeSet<EntityId>)> = prod_per_class.iter().filter(|(_, p)| p.len() > 1).collect();
++    println!(
++        "V2 set copies (nested volumes) {n_setcopies}, neither {}, parts not in exactly one coarse face {parts_bad}, assembled faces {}, 1-1 classes with an assembled face {}, with two or more producers {}",
++        neither.len(),
++        producers.len(),
++        prod_per_class.len(),
++        conflicts.len()
++    );
++    for (c, p) in conflicts.iter().take(30) {
++        let members: Vec<String> = cls11[c].iter().map(|f| format!("{f}@{:.3}", face_z[f])).collect();
++        println!("CONFLICT class {:?} producers {:?} members {}", cls11[c].first(), p, members.join(" "));
++    }
++    println!("V2 carried cuts: inside one face {carried_ok}, crossing or outside {carried_cross}");
++    for r in carried_rows.iter().take(if full { 40 } else { 200 }) {
++        println!("{r}");
++    }
++    // Receiving faces: members of 1-1 classes with an assembled face; pulled = equal volumes with such a cap.
++    let receiving_classes: BTreeSet<usize> = prod_per_class.keys().copied().collect();
++    let receiving: BTreeSet<EntityId> =
++        receiving_classes.iter().flat_map(|c| cls11[c].iter().copied()).collect();
++    let pulled: Vec<&Vol> = vols
++        .iter()
++        .filter(|v| vol_rel[&v.id] == "equal" && v.bottom.iter().chain(&v.top).any(|f| receiving.contains(f)))
++        .collect();
++    println!("V2 receiving faces {} (assembled {}), equal volumes whose caps receive content {}", receiving.len(), producers.len(), pulled.len());
++    // Depth of assembly chains: depth(X) = 1 + max depth over the 1-1 classes of X's sources.
++    let mut class_depth: BTreeMap<usize, usize> = BTreeMap::new();
++    fn depth(
++        c: usize,
++        cls11: &BTreeMap<usize, Vec<EntityId>>,
++        sources_of: &BTreeMap<EntityId, Vec<EntityId>>,
++        cof: &BTreeMap<EntityId, usize>,
++        memo: &mut BTreeMap<usize, usize>,
++        stack: &mut BTreeSet<usize>,
++    ) -> usize {
++        if let Some(d) = memo.get(&c) {
++            return *d;
++        }
++        if !stack.insert(c) {
++            return usize::MAX / 2; // cycle
++        }
++        let mut d = 0usize;
++        for f in &cls11[&c] {
++            for s in sources_of.get(f).into_iter().flatten() {
++                if let Some(sc) = cof.get(s) {
++                    d = d.max(1 + depth(*sc, cls11, sources_of, cof, memo, stack));
++                }
++            }
++        }
++        stack.remove(&c);
++        memo.insert(c, d);
++        d
++    }
++    let cof: BTreeMap<EntityId, usize> = cls11.iter().flat_map(|(c, fs)| fs.iter().map(move |f| (*f, *c))).collect();
++    let mut hist: BTreeMap<usize, usize> = BTreeMap::new();
++    for c in &receiving_classes {
++        let d = depth(*c, &cls11, &sources_of, &cof, &mut class_depth, &mut BTreeSet::new());
++        *hist.entry(d).or_default() += 1;
++    }
++    println!("V2 assembly depth histogram (1-1 classes with an assembled face): {hist:?}");
++    // z extent of each receiving 1-1 class (how far the content travels through equal sweeps).
++    let mut span_hist: BTreeMap<usize, usize> = BTreeMap::new();
++    let mut zspan_max = 0.0f64;
++    for c in &receiving_classes {
++        let zs: BTreeSet<i64> = cls11[c].iter().map(|f| q(face_z[f])).collect();
++        *span_hist.entry(zs.len()).or_default() += 1;
++        let (lo, hi) = (*zs.first().unwrap_or(&0) as f64 * Q, *zs.last().unwrap_or(&0) as f64 * Q);
++        zspan_max = zspan_max.max(hi - lo);
++    }
++    println!("V2 planes per receiving 1-1 class: {span_hist:?}; largest z span {zspan_max:.3}");
++    // Planes and z of every receiving face, by distinct z (the axial layers the imprints reach).
++    let mut zrecv: BTreeMap<i64, usize> = BTreeMap::new();
++    for f in &receiving {
++        *zrecv.entry(q(face_z[f])).or_default() += 1;
++    }
++    let zl: Vec<String> = zrecv.iter().map(|(z, n)| format!("{:.3}:{n}", *z as f64 * Q)).collect();
++    println!("V2 receiving faces per z: {}", zl.join(" "));
++    let mut zall: BTreeMap<i64, usize> = BTreeMap::new();
++    for f in &faces {
++        *zall.entry(q(face_z[f])).or_default() += 1;
++    }
++    let za: Vec<String> = zall.iter().map(|(z, n)| format!("{:.3}:{n}", *z as f64 * Q)).collect();
++    println!("V2 cap faces per z: {}", za.join(" "));
++    println!("V2 time {:.2}s", t4.elapsed().as_secs_f64());
++
++    // Per differing volume: caps, cut circles, neighbours.
++    if !full {
++        for v in vols.iter().filter(|v| differing.contains(&v.id)) {
++            let desc = |fs: &[EntityId]| -> String {
++                fs.iter()
++                    .map(|f| {
++                        let a = t.face_moments(*f).map(|m| m.area.abs()).unwrap_or(0.0);
++                        let rs: Vec<String> = t
++                            .face_edges(*f)
++                            .iter()
++                            .filter_map(|e| sig_of.get(e).map(|x| x.1))
++                            .map(|g| match g.circ {
++                                Some((_, _, r)) => format!("{}{:.5}", if g.closed { "C" } else { "A" }, r),
++                                None => format!("L({:.4},{:.4})-({:.4},{:.4})", g.a.0, g.a.1, g.b.0, g.b.1),
++                            })
++                            .collect();
++                        format!("{f}[a={a:.4} {}]", rs.join(" "))
++                    })
++                    .collect::<Vec<_>>()
++                    .join(" ")
++            };
++            let nb = |fs: &[EntityId]| -> String {
++                let mut o: BTreeSet<String> = BTreeSet::new();
++                for f in fs {
++                    for w in face_vols.get(f).into_iter().flatten() {
++                        if *w != v.id {
++                            o.insert(format!("{w}:{}", vol_rel.get(w).map(String::as_str).unwrap_or("other")));
++                        }
++                    }
++                }
++                o.into_iter().collect::<Vec<_>>().join(",")
++            };
++            println!(
++                "VOL {} z=[{:.4},{:.4}] {} | B: {} | T: {} | below: {} | above: {}",
++                v.id,
++                v.zb,
++                v.zt,
++                vol_rel[&v.id],
++                desc(&v.bottom),
++                desc(&v.top),
++                nb(&v.bottom),
++                nb(&v.top)
++            );
++        }
++    }
++
++    // Triangle counts (mini): every cap face meshed by trimesh, in two surface meshes (by the sign of
++    // the face normal, so each mesh is consistently oriented).
++    if !full {
++        let mut plus: Vec<String> = Vec::new();
++        let mut minus: Vec<String> = Vec::new();
++        for f in &faces {
++            let Some(p) = t.face_outline(*f).first().copied() else { continue };
++            let Ok(n) = geom::face_normal(t, *f, p) else { continue };
++            (if n.z > 0.0 { &mut plus } else { &mut minus }).push(format!("{f}"));
++        }
++        // Components of cap faces joined by shared edges: one run each, per face if that fails.
++        let mut ufc = Uf((0..faces.len()).collect());
++        let mut by_edge: BTreeMap<EntityId, usize> = BTreeMap::new();
++        for (i, f) in faces.iter().enumerate() {
++            for e in t.face_edges(*f) {
++                match by_edge.get(e) {
++                    Some(j) => ufc.union(i, *j),
++                    None => {
++                        by_edge.insert(*e, i);
++                    }
++                }
++            }
++        }
++        let mut comps: BTreeMap<usize, Vec<String>> = BTreeMap::new();
++        for (i, f) in faces.iter().enumerate() {
++            let r = ufc.find(i);
++            comps.entry(r).or_default().push(format!("{f}"));
++        }
++        let t3 = Instant::now();
++        let apply = |s: &mut sm_server::Server, op: &str, params: serde_json::Value| {
++            s.call(sm_protocol::Request::Apply { op: op.into(), params, version: None }).map_err(|e| format!("{e} {}", e.data))
++        };
++        if let Err(e) = apply(&mut s, "mesh.default_size", serde_json::json!({"function": "thickness", "params": {"k": 0.25, "tol": 0.00035, "h_max": 0.65}})) {
++            println!("TRI size failed: {e}");
++            return;
++        }
++        let mut tri: BTreeMap<EntityId, usize> = BTreeMap::new();
++        let mut failed = 0usize;
++        let mut runs = 0usize;
++        let one = |s: &mut sm_server::Server, list: &[String], tri: &mut BTreeMap<EntityId, usize>| -> Result<(), String> {
++            apply(s, "mesh.scheme", serde_json::json!({"targets": list, "scheme": "trimesh"}))?;
++            let r = apply(s, "mesh.run", serde_json::json!({"targets": list}));
++            let ids: Vec<EntityId> = {
++                let st = s.workspace().state();
++                let layer = st.layer::<MeshLayer>().expect("meshes");
++                if r.is_ok() {
++                    for (_, entry) in layer.meshes() {
++                        let m = entry.mesh();
++                        for c in 0..m.count(MeshEntityKind::Cell) {
++                            *tri.entry(m.cell_class(CellIx::new(c)).entity).or_default() += 1;
++                        }
++                    }
++                }
++                layer.meshes().map(|(id, _)| id).collect()
++            };
++            if !ids.is_empty() {
++                apply(s, "mesh.delete", serde_json::json!({"meshes": ids}))?;
++            }
++            r.map(|_| ())
++        };
++        for list in comps.values() {
++            runs += 1;
++            if one(&mut s, list, &mut tri).is_err() {
++                for f in list {
++                    runs += 1;
++                    if let Err(e) = one(&mut s, std::slice::from_ref(f), &mut tri) {
++                        println!("TRI face failed {f}: {}", &e[..e.len().min(300)]);
++                        failed += 1;
++                    }
++                }
++            }
++        }
++        let all = faces.clone();
++        println!("TRI components {} runs {runs} faces {} failed {failed} ({:.2}s)", comps.len(), all.len(), t3.elapsed().as_secs_f64());
++        // Directed model: content(face) = sum of the content of the sources of the assembled face of
++        // its 1-1 class, else its own count.
++        fn content(
++            f: EntityId,
++            tri: &BTreeMap<EntityId, usize>,
++            cof: &BTreeMap<EntityId, usize>,
++            cls11: &BTreeMap<usize, Vec<EntityId>>,
++            sources_of: &BTreeMap<EntityId, Vec<EntityId>>,
++            depth: usize,
++        ) -> usize {
++            if depth > 64 {
++                return 0;
++            }
++            if let Some(c) = cof.get(&f) {
++                if let Some(a) = cls11[c].iter().find(|x| sources_of.contains_key(*x)) {
++                    return sources_of[a].iter().map(|s| content(*s, tri, cof, cls11, sources_of, depth + 1)).sum();
++                }
++            }
++            tri.get(&f).copied().unwrap_or(0)
++        }
++        let (mut before, mut after) = (0usize, 0usize);
++        let mut biggest: Vec<(i64, EntityId, usize, usize)> = Vec::new();
++        for f in &receiving {
++            let b = tri.get(f).copied().unwrap_or(0);
++            let a = content(*f, &tri, &cof, &cls11, &sources_of, 0);
++            before += b;
++            after += a;
++            biggest.push((a as i64 - b as i64, *f, b, a));
++        }
++        biggest.sort();
++        let tot: usize = faces.iter().map(|f| tri.get(f).copied().unwrap_or(0)).sum();
++        println!(
++            "TRI2 receiving faces {}: alone {before}, assembled {after} (delta {:+}); all {} cap faces alone {tot}",
++            receiving.len(),
++            after as i64 - before as i64,
++            faces.len()
++        );
++        for x in biggest.iter().rev().take(12) {
++            println!("TRI2 face {} z={:.3} alone {} assembled {}", x.1, face_z[&x.1], x.2, x.3);
++        }
++        for x in biggest.iter().take(5) {
++            println!("TRI2 face {} z={:.3} alone {} assembled {}", x.1, face_z[&x.1], x.2, x.3);
++        }
++        // Wedges (arithmetic): per volume, its bottom cap's content times max(1, ceil(dz / 10)).
++        let (mut wb, mut wa) = (0usize, 0usize);
++        for v in &vols {
++            let layers = ((v.zt - v.zb) / 10.0).ceil().max(1.0) as usize;
++            let b: usize = v.bottom.iter().map(|f| tri.get(f).copied().unwrap_or(0)).sum();
++            let a: usize = v.bottom.iter().map(|f| content(*f, &tri, &cof, &cls11, &sources_of, 0)).sum();
++            wb += b * layers;
++            wa += a * layers;
++        }
++        println!("TRI2 wedges (bottom cap x ceil(dz/10)), all 371 volumes: caps alone {wb}, assembled {wa}");
++        println!("TRI meshed {} faces {} cells ({:.2}s)", tri.len(), tri.values().sum::<usize>(), t3.elapsed().as_secs_f64());
++        // before/after over the crossed faces.
++        let (mut before, mut after, mut unc) = (0usize, 0usize, 0usize);
++        for (f, inner) in &crossed_faces_all {
++            let b = tri.get(f).copied().unwrap_or(0);
++            let a: usize = inner.iter().map(|x| tri.get(x).copied().unwrap_or(0)).sum();
++            before += b;
++            if let Some(fr) = uncovered_faces.get(f) {
++                unc += 1;
++                after += a + ((1.0 - fr).max(0.0) * b as f64) as usize;
++            } else {
++                after += a;
++            }
++        }
++        let tot: usize = tri.values().sum();
++        println!(
++            "TRI crossed faces {}: alone {} as the union of their atomic faces {} (delta {:+}, {} over all {} cap cells); uncovered {}",
++            crossed_faces_all.len(),
++            before,
++            after,
++            after as i64 - before as i64,
++            pct(after.saturating_sub(before), tot),
++            tot,
++            unc
++        );
++        for (f, inner) in crossed_faces_all.iter().take(40) {
++            let b = tri.get(f).copied().unwrap_or(0);
++            let a: Vec<String> = inner.iter().map(|x| format!("{x}:{}", tri.get(x).copied().unwrap_or(0))).collect();
++            println!("TRIF {f} z={:.3} alone {b} inner {}", face_z.get(f).copied().unwrap_or(f64::NAN), a.join(" "));
++        }
++    }
++}
