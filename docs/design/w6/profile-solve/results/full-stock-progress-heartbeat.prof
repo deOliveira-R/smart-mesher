@@ -1,0 +1,34 @@
+     0.004 ThreadId(1) SOLVE edges=74542 constraints=213613 fixed=0 goal=74542 range=0 linear=139071 (pair-eq=134444 eq=4627 eq>2terms=4627 le=0 ge=0) even=0
+     0.033 ThreadId(1) COMPS classes=13430 components=10868 heavy=1 heavy_classes=2563 rowless=10867 hist[<=2,<=4,<=8,<=16,<=64,<=512,<=4096,>4096]=[0, 0, 0, 0, 0, 0, 1, 0] largest: 2563c/649r
+     0.037 ThreadId(1) HEAVY start: 1 components
+     0.037 ThreadId(1) HEAVY done, total secs=0.037
+     0.068 ThreadId(1) REF comp=16 sub_edges=20275 sub_cons=69776
+     0.090 ThreadId(1) REF comp=16 secs=0.053 ok=false
+     0.090 ThreadId(1) SL start comp=18446744073709551615 free nvar=2563 rows=649
+     0.091 ThreadId(1) PH root-propagated secs=0.000 fixed=0/2563 maxwidth=4.295e9 dfs=0 feas=0 prop=1 rowvis=697 win=0 fp=0 domcopy=0 propcap=0 cand=0 rowextra_calls=0 rowextra_moves=0 rowextra_secs=0.00
+     0.152 ThreadId(1) PH coarse-start
+     0.154 ThreadId(1) PH coarse-done hi_d=Some(32.0) dfs=0 feas=0 prop=2 rowvis=1347 win=7 fp=0 domcopy=0 propcap=0 cand=0 rowextra_calls=0 rowextra_moves=0 rowextra_secs=0.00
+     0.165 ThreadId(1) PH bisect-done d=23.148757 dfs=0 feas=0 prop=15 rowvis=9797 win=31 fp=0 domcopy=0 propcap=0 cand=0 rowextra_calls=0 rowextra_moves=0 rowextra_secs=0.00
+     0.165 ThreadId(1) PH levels=50
+     0.165 ThreadId(1) PH level 0/49 d=Some(23.148756980895996) dfs=0 feas=0 prop=15 rowvis=9797 win=31 fp=0 domcopy=0 propcap=0 cand=0 rowextra_calls=0 rowextra_moves=0 rowextra_secs=0.00
+     0.166 ThreadId(1) PH feasible_point budget=25000 windowed fixed=288/2563 maxwidth=9.170e2
+     0.203 ThreadId(1) PH feasible_point -> found secs=0.037 dfs=0 feas=1699 prop=1715 rowvis=19914 win=32 fp=1 domcopy=4351974 propcap=0 cand=0 rowextra_calls=0 rowextra_moves=0 rowextra_secs=0.00
+    20.519 ThreadId(1) HB comp=18446744073709551615 dfs dfs=21 feas=1699 prop=1735 rowvis=26722 win=32 fp=1 domcopy=4403234 propcap=0 cand=20 rowextra_calls=20 rowextra_moves=2363 rowextra_secs=20.31
+    40.578 ThreadId(1) HB comp=18446744073709551615 dfs dfs=48 feas=1699 prop=1762 rowvis=26776 win=32 fp=1 domcopy=4472435 propcap=0 cand=47 rowextra_calls=47 rowextra_moves=3673 rowextra_secs=40.36
+    60.641 ThreadId(1) HB comp=18446744073709551615 dfs dfs=75 feas=1699 prop=1789 rowvis=26830 win=32 fp=1 domcopy=4541636 propcap=0 cand=74 rowextra_calls=74 rowextra_moves=4807 rowextra_secs=60.42
+    80.708 ThreadId(1) HB comp=18446744073709551615 dfs dfs=102 feas=1699 prop=1816 rowvis=26884 win=32 fp=1 domcopy=4610837 propcap=0 cand=101 rowextra_calls=101 rowextra_moves=5941 rowextra_secs=80.49
+   100.771 ThreadId(1) HB comp=18446744073709551615 dfs dfs=129 feas=1699 prop=1843 rowvis=26938 win=32 fp=1 domcopy=4680038 propcap=0 cand=128 rowextra_calls=128 rowextra_moves=7075 rowextra_secs=100.54
+   120.834 ThreadId(1) HB comp=18446744073709551615 dfs dfs=156 feas=1699 prop=1870 rowvis=26992 win=32 fp=1 domcopy=4749239 propcap=0 cand=155 rowextra_calls=155 rowextra_moves=8209 rowextra_secs=120.60
+   140.901 ThreadId(1) HB comp=18446744073709551615 dfs dfs=183 feas=1699 prop=1897 rowvis=27046 win=32 fp=1 domcopy=4818440 propcap=0 cand=182 rowextra_calls=182 rowextra_moves=9343 rowextra_secs=140.66
+   160.966 ThreadId(1) HB comp=18446744073709551615 dfs dfs=210 feas=1699 prop=1924 rowvis=27100 win=32 fp=1 domcopy=4887641 propcap=0 cand=209 rowextra_calls=209 rowextra_moves=10477 rowextra_secs=160.72
+   181.032 ThreadId(1) HB comp=18446744073709551615 dfs dfs=237 feas=1699 prop=1951 rowvis=27154 win=32 fp=1 domcopy=4956842 propcap=0 cand=236 rowextra_calls=236 rowextra_moves=11611 rowextra_secs=180.79
+   201.099 ThreadId(1) HB comp=18446744073709551615 dfs dfs=264 feas=1699 prop=1978 rowvis=27208 win=32 fp=1 domcopy=5026043 propcap=0 cand=263 rowextra_calls=263 rowextra_moves=12745 rowextra_secs=200.85
+   221.165 ThreadId(1) HB comp=18446744073709551615 dfs dfs=291 feas=1699 prop=2005 rowvis=27262 win=32 fp=1 domcopy=5095244 propcap=0 cand=290 rowextra_calls=290 rowextra_moves=13879 rowextra_secs=220.91
+   241.232 ThreadId(1) HB comp=18446744073709551615 dfs dfs=318 feas=1699 prop=2032 rowvis=27316 win=32 fp=1 domcopy=5164445 propcap=0 cand=317 rowextra_calls=317 rowextra_moves=15013 rowextra_secs=240.97
+   261.298 ThreadId(1) HB comp=18446744073709551615 dfs dfs=347 feas=1699 prop=2061 rowvis=27374 win=32 fp=1 domcopy=5238772 propcap=0 cand=346 rowextra_calls=344 rowextra_moves=16147 rowextra_secs=261.03
+   281.364 ThreadId(1) HB comp=18446744073709551615 dfs dfs=394 feas=1699 prop=2108 rowvis=27468 win=32 fp=1 domcopy=5359233 propcap=0 cand=1349 rowextra_calls=371 rowextra_moves=17281 rowextra_secs=281.09
+   301.437 ThreadId(1) HB comp=18446744073709551615 dfs dfs=443 feas=1699 prop=2157 rowvis=27566 win=32 fp=1 domcopy=5484820 propcap=0 cand=2458 rowextra_calls=398 rowextra_moves=18415 rowextra_secs=301.16
+   321.508 ThreadId(1) HB comp=18446744073709551615 dfs dfs=489 feas=1699 prop=2203 rowvis=27658 win=32 fp=1 domcopy=5602718 propcap=0 cand=3334 rowextra_calls=425 rowextra_moves=19549 rowextra_secs=321.22
+   341.574 ThreadId(1) HB comp=18446744073709551615 dfs dfs=534 feas=1699 prop=2248 rowvis=27748 win=32 fp=1 domcopy=5718053 propcap=0 cand=4265 rowextra_calls=452 rowextra_moves=20683 rowextra_secs=341.28
+   361.637 ThreadId(1) HB comp=18446744073709551615 dfs dfs=581 feas=1699 prop=2295 rowvis=27842 win=32 fp=1 domcopy=5838514 propcap=0 cand=5457 rowextra_calls=479 rowextra_moves=21817 rowextra_secs=361.33
+   381.727 ThreadId(1) HB comp=18446744073709551615 dfs dfs=641 feas=1699 prop=2355 rowvis=27962 win=32 fp=1 domcopy=5992294 propcap=0 cand=6950 rowextra_calls=506 rowextra_moves=22951 rowextra_secs=381.41

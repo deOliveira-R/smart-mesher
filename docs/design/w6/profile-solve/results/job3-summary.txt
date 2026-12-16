@@ -1,0 +1,56 @@
+build ok
+mini     	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:03.03 exit 0
+     0.000 ThreadId(1) SOLVE edges=2562 constraints=7177 fixed=0 goal=2562 range=0 linear=4615 (pair-eq=4436 eq=179 eq>2terms=179 le=0 ge=0) even=0
+n2       	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:00.01 exit 1
+n3       	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:00.01 exit 1
+n4       	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:04.16 exit 0
+     0.000 ThreadId(1) SOLVE edges=4731 constraints=13864 fixed=0 goal=4731 range=0 linear=9133 (pair-eq=8842 eq=291 eq>2terms=291 le=0 ge=0) even=0
+n5       	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:05.61 exit 0
+     0.000 ThreadId(1) SOLVE edges=7262 constraints=21383 fixed=0 goal=7262 range=0 linear=14121 (pair-eq=13682 eq=439 eq>2terms=439 le=0 ge=0) even=0
+n7       	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:08.77 exit 0
+     0.001 ThreadId(1) SOLVE edges=13010 constraints=37043 fixed=0 goal=13010 range=0 linear=24033 (pair-eq=23184 eq=849 eq>2terms=849 le=0 ge=0) even=0
+n9       	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:13.44 exit 0
+     0.001 ThreadId(1) SOLVE edges=21294 constraints=60757 fixed=0 goal=21294 range=0 linear=39463 (pair-eq=38132 eq=1331 eq>2terms=1331 le=0 ge=0) even=0
+n13      	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:29.11 exit 0
+     0.003 ThreadId(1) SOLVE edges=46718 constraints=139483 fixed=0 goal=46718 range=0 linear=92765 (pair-eq=89990 eq=2775 eq>2terms=2775 le=0 ge=0) even=0
+beavrs   	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:45.59 exit 0
+     0.004 ThreadId(1) SOLVE edges=74542 constraints=213613 fixed=0 goal=74542 range=0 linear=139071 (pair-eq=134444 eq=4627 eq>2terms=4627 le=0 ge=0) even=0
+mini: rows (plus,minus) histogram: {(2, 1): 8, (3, 2): 6, (15, 2): 6, (16, 2): 2, (17, 2): 1}
+n2: 
+n3: 
+n4: rows (plus,minus) histogram: {(1, 2): 4, (3, 2): 11, (15, 2): 11, (16, 2): 4, (17, 2): 1}
+n5: rows (plus,minus) histogram: {(1, 2): 4, (3, 2): 20, (15, 2): 20, (16, 2): 4, (17, 2): 1}
+n7: rows (plus,minus) histogram: {(2, 1): 32, (3, 2): 40, (15, 2): 40, (16, 2): 8, (17, 2): 1}
+n9: rows (plus,minus) histogram: {(1, 2): 8, (3, 2): 72, (15, 2): 72, (16, 2): 8, (17, 2): 1}
+n13: rows (plus,minus) histogram: {(2, 1): 96, (3, 2): 144, (15, 2): 144, (16, 2): 24, (17, 2): 1}
+beavrs: rows (plus,minus) histogram: {(2, 1): 96, (3, 2): 264, (15, 2): 264, (16, 2): 24, (17, 2): 1}
+mini       base                   solve 18.901s ok edges=2562 hash=3a22805a88799804  | dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] 
+mini       drop-goals             solve 1.187s ok edges=2562 hash=bd591b577fa61c07  | dropped ["goals"]: 7177 -> 4615 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] 
+mini       drop-sums              solve 0.003s ok edges=2562 hash=693048b1d93af247  | dropped ["sums"]: 7177 -> 6998 constraints heavy components 0 (0 classes); largest [] 
+mini       drop-sweep-sums        solve 0.003s ok edges=2562 hash=693048b1d93af247  | dropped ["sweep-sums"]: 7177 -> 7154 constraints heavy components 36 (72 classes); largest [2, 2, 2, 2, 2, 2, 2, 2] 
+mini       drop-pref              solve 18.901s ok edges=2562 hash=3a22805a88799804  | dropped ["pref"]: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] 
+mini       nodes-1000             solve 0.204s ok edges=2562 hash=3a22805a88799804  | dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] 
+mini       nodes-5000             solve 0.419s ok edges=2562 hash=3a22805a88799804  | dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] 
+mini       nodes-25000            solve 1.473s ok edges=2562 hash=3a22805a88799804  | dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] 
+mini       nodes-100000           solve 4.988s ok edges=2562 hash=3a22805a88799804  | dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] 
+mini       nodes-400000           solve 18.898s ok edges=2562 hash=3a22805a88799804  | dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] 
+n2       n2.*:  | 	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.90 exit 101
+n3       n3.*:  | 	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.25 exit 101
+n4       n4.0: solve 59.888s ok edges=4731 hash=b1ef6dbe99c1b5f6  | 	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:03.58 exit 0
+     0.002 ThreadId(1) COMPS classes=843 components=698 heavy=1 heavy_classes=146 rowless=697 hist[<=2,<=4,<=8,<=16,<=64,<=512,<=4096,>4096]=[0, 0, 0, 0, 0, 1, 0, 0] largest: 146c/31r
+     0.002 ThreadId(1) CSTART comp=16 build_secs=0.000 vars=146 rows[eq=31,le=0,ge=0,even=0] nnz=345 maxrowlen=19 maxcoef=1 fixed=0 lo>1=0 hi<max=0 goalterms=1200 goal[4.141e-2,3.802e1] vardeg[med=1,max=16]
+n5       n5.0: solve 129.219s ok edges=7262 hash=bc4fb1875dd00419  | 	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:12.64 exit 0
+     0.003 ThreadId(1) COMPS classes=1300 components=1074 heavy=1 heavy_classes=227 rowless=1073 hist[<=2,<=4,<=8,<=16,<=64,<=512,<=4096,>4096]=[0, 0, 0, 0, 0, 1, 0, 0] largest: 227c/49r
+     0.003 ThreadId(1) CSTART comp=16 build_secs=0.000 vars=227 rows[eq=49,le=0,ge=0,even=0] nnz=543 maxrowlen=19 maxcoef=1 fixed=0 lo>1=0 hi<max=0 goalterms=1847 goal[4.141e-2,3.802e1] vardeg[med=1,max=25]
+n7       n7.0:  | 	Elapsed (wall clock) time (h:mm:ss or m:ss): 6:40.00 exit 124
+     0.005 ThreadId(1) COMPS classes=2324 components=1890 heavy=1 heavy_classes=435 rowless=1889 hist[<=2,<=4,<=8,<=16,<=64,<=512,<=4096,>4096]=[0, 0, 0, 0, 0, 1, 0, 0] largest: 435c/121r
+     0.006 ThreadId(1) CSTART comp=16 build_secs=0.000 vars=435 rows[eq=121,le=0,ge=0,even=0] nnz=1139 maxrowlen=19 maxcoef=1 fixed=0 lo>1=0 hi<max=0 goalterms=3535 goal[4.141e-2,3.802e1] vardeg[med=1,max=73]
+mini     mini.0: solve 18.905s ok edges=2562 hash=3a22805a88799804  | 	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:21.85 exit 0
+     0.001 ThreadId(1) COMPS classes=456 components=370 heavy=1 heavy_classes=87 rowless=369 hist[<=2,<=4,<=8,<=16,<=64,<=512,<=4096,>4096]=[0, 0, 0, 0, 0, 1, 0, 0] largest: 87c/23r
+     0.001 ThreadId(1) CSTART comp=16 build_secs=0.000 vars=87 rows[eq=23,le=0,ge=0,even=0] nnz=211 maxrowlen=19 maxcoef=1 fixed=0 lo>1=0 hi<max=0 goalterms=701 goal[4.141e-2,3.802e1] vardeg[med=1,max=15]
+n9       n9.0:  | 	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:30.00 exit 124
+     0.008 ThreadId(1) COMPS classes=3822 components=3100 heavy=1 heavy_classes=723 rowless=3099 hist[<=2,<=4,<=8,<=16,<=64,<=512,<=4096,>4096]=[0, 0, 0, 0, 0, 0, 1, 0] largest: 723c/161r
+n13      n13.0:  | 	Elapsed (wall clock) time (h:mm:ss or m:ss): 3:20.00 exit 124
+     0.021 ThreadId(1) COMPS classes=8404 components=6922 heavy=1 heavy_classes=1483 rowless=6921 hist[<=2,<=4,<=8,<=16,<=64,<=512,<=4096,>4096]=[0, 0, 0, 0, 0, 0, 1, 0] largest: 1483c/409r
+beavrs   beavrs.0:  | 	Elapsed (wall clock) time (h:mm:ss or m:ss): 6:40.00 exit 124
+     0.033 ThreadId(1) COMPS classes=13430 components=10868 heavy=1 heavy_classes=2563 rowless=10867 hist[<=2,<=4,<=8,<=16,<=64,<=512,<=4096,>4096]=[0, 0, 0, 0, 0, 0, 1, 0] largest: 2563c/649r
