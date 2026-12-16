@@ -1,0 +1,26 @@
+     0.001 ThreadId(1) SOLVE edges=21294 constraints=60757 fixed=0 goal=21294 range=0 linear=39463 (pair-eq=38132 eq=1331 eq>2terms=1331 le=0 ge=0) even=0
+     0.008 ThreadId(1) COMPS classes=3822 components=3100 heavy=1 heavy_classes=723 rowless=3099 hist[<=2,<=4,<=8,<=16,<=64,<=512,<=4096,>4096]=[0, 0, 0, 0, 0, 0, 1, 0] largest: 723c/161r
+     0.009 ThreadId(1) HEAVY start: 1 components
+     0.009 ThreadId(1) HEAVY done, total secs=0.009
+     0.017 ThreadId(1) REF comp=16 sub_edges=5795 sub_cons=19776
+     0.027 ThreadId(1) REF comp=16 secs=0.018 ok=false
+     0.028 ThreadId(1) SL start comp=18446744073709551615 free nvar=723 rows=161
+     0.028 ThreadId(1) PH root-propagated secs=0.000 fixed=0/723 maxwidth=4.295e9 dfs=0 feas=0 prop=1 rowvis=177 win=0 fp=0 domcopy=0 propcap=0
+     0.086 ThreadId(1) PH coarse-start
+     0.087 ThreadId(1) PH coarse-done hi_d=Some(32.0) dfs=0 feas=0 prop=2 rowvis=339 win=7 fp=0 domcopy=0 propcap=0
+     0.090 ThreadId(1) PH bisect-done d=23.148757 dfs=0 feas=0 prop=15 rowvis=2445 win=31 fp=0 domcopy=0 propcap=0
+     0.090 ThreadId(1) PH levels=50
+     0.090 ThreadId(1) PH level 0/49 d=Some(23.148756980895996) dfs=0 feas=0 prop=15 rowvis=2445 win=31 fp=0 domcopy=0 propcap=0
+     0.090 ThreadId(1) PH feasible_point budget=25000 windowed fixed=80/723 maxwidth=9.170e2
+     0.092 ThreadId(1) PH feasible_point -> found secs=0.002 dfs=0 feas=483 prop=499 rowvis=5226 win=32 fp=1 domcopy=348486 propcap=0
+   633.195 ThreadId(1) PH dfs-done secs=633.102 exhausted=true dfs=19225 feas=483 prop=19723 rowvis=45538 win=32 fp=1 domcopy=14247438 propcap=0
+   633.617 ThreadId(1) SL end comp=18446744073709551615 free exhausted-with-incumbent secs=633.589 dfs=19225 feas=483 prop=19723 rowvis=45538 win=32 fp=1 domcopy=14247438 propcap=0
+   633.723 ThreadId(1) PHASE1 done secs=633.723 (exact=0 unproven=1)
+   633.735 ThreadId(1) PHASE2 redo=0 dstar=25452326763337
+   633.735 ThreadId(1) UNPROVEN comp=16 phase2 start
+   633.735 ThreadId(1) SL start comp=18446744073709551615 cap nvar=723 rows=161
+   633.735 ThreadId(1) PH root-propagated secs=0.000 fixed=0/723 maxwidth=4.295e9 dfs=19225 feas=483 prop=19724 rowvis=45715 win=32 fp=1 domcopy=14247438 propcap=0
+   633.735 ThreadId(1) PH levels=1
+   633.735 ThreadId(1) PH level 0/0 d=Some(23.148756339048305) dfs=19225 feas=483 prop=19724 rowvis=45715 win=32 fp=1 domcopy=14247438 propcap=0
+   633.735 ThreadId(1) PH feasible_point budget=100000 windowed fixed=80/723 maxwidth=9.170e2
+   633.737 ThreadId(1) PH feasible_point -> found secs=0.002 dfs=19225 feas=966 prop=20208 rowvis=48496 win=33 fp=2 domcopy=14595924 propcap=0

@@ -1,0 +1,51 @@
+loaded 74542 edges 213613 constraints in 0.18s
+dropped []: 213613 -> 213613 constraints
+heavy components 919 (4399 classes); largest [2563, 2, 2, 2, 2, 2, 2, 2]
+component rank 0: 2563 classes, 20275 edges, 69776 constraints
+row id=368576 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=368577 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=368662 Eq rhs=0 plus=2 minus=1 goalsum+=0.34 goalsum-=0.34 origin="sweep"
+row id=368663 Eq rhs=0 plus=2 minus=1 goalsum+=0.34 goalsum-=0.34 origin="sweep"
+row id=368664 Eq rhs=0 plus=2 minus=1 goalsum+=0.34 goalsum-=0.34 origin="sweep"
+row id=368665 Eq rhs=0 plus=2 minus=1 goalsum+=0.34 goalsum-=0.34 origin="sweep"
+row id=368723 Eq rhs=0 plus=16 minus=2 goalsum+=38.31 goalsum-=38.31 origin="sweep"
+row id=368906 Eq rhs=0 plus=17 minus=2 goalsum+=38.80 goalsum-=38.80 origin="sweep"
+row id=369120 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=369121 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=369300 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=369301 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=369480 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=369481 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=369660 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=369661 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=369840 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=369841 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=370020 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=370021 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=370200 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=370201 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=370380 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=370381 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=370560 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=370561 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=370740 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=370741 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=370920 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=370921 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=371100 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=371101 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=371280 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=371281 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=371460 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=371461 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=371640 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=371641 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+row id=371820 Eq rhs=0 plus=3 minus=2 goalsum+=1.47 goalsum-=1.47 origin="sweep"
+row id=371821 Eq rhs=0 plus=15 minus=2 goalsum+=36.58 goalsum-=36.58 origin="sweep"
+rows (plus,minus) histogram: {(2, 1): 96, (3, 2): 264, (15, 2): 264, (16, 2): 24, (17, 2): 1}
+edge goals: n=20275 min=0.041 p10=0.336 median=0.572 p90=4.648 max=38.016
+loaded 74542 edges 213613 constraints in 0.18s
+dropped []: 213613 -> 213613 constraints
+heavy components 919 (4399 classes); largest [2563, 2, 2, 2, 2, 2, 2, 2]
+component rank 0: 2563 classes, 20275 edges, 69776 constraints
+extracted to /content/job/out/comp-beavrs.json

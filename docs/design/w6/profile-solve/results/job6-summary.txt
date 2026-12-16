@@ -1,0 +1,42 @@
+build ok
+mini     	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:03.15 exit 0
+     0.000 ThreadId(1) SOLVE edges=2562 constraints=7177 fixed=0 goal=2562 range=0 linear=4615 (pair-eq=4436 eq=179 eq>2terms=179 le=0 ge=0) even=0
+n4       	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:04.31 exit 0
+     0.000 ThreadId(1) SOLVE edges=4731 constraints=13864 fixed=0 goal=4731 range=0 linear=9133 (pair-eq=8842 eq=291 eq>2terms=291 le=0 ge=0) even=0
+n5       	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:05.75 exit 0
+     0.001 ThreadId(1) SOLVE edges=7262 constraints=21383 fixed=0 goal=7262 range=0 linear=14121 (pair-eq=13682 eq=439 eq>2terms=439 le=0 ge=0) even=0
+n7       	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:08.94 exit 0
+     0.001 ThreadId(1) SOLVE edges=13010 constraints=37043 fixed=0 goal=13010 range=0 linear=24033 (pair-eq=23184 eq=849 eq>2terms=849 le=0 ge=0) even=0
+n9       	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:13.72 exit 0
+     0.001 ThreadId(1) SOLVE edges=21294 constraints=60757 fixed=0 goal=21294 range=0 linear=39463 (pair-eq=38132 eq=1331 eq>2terms=1331 le=0 ge=0) even=0
+n13      	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:29.43 exit 0
+     0.003 ThreadId(1) SOLVE edges=46718 constraints=139483 fixed=0 goal=46718 range=0 linear=92765 (pair-eq=89990 eq=2775 eq>2terms=2775 le=0 ge=0) even=0
+beavrs   	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:45.97 exit 0
+     0.005 ThreadId(1) SOLVE edges=74542 constraints=213613 fixed=0 goal=74542 range=0 linear=139071 (pair-eq=134444 eq=4627 eq>2terms=4627 le=0 ge=0) even=0
+round 1 mini     stock  loaded 2562 edges 7177 constraints in 0.01s dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] solve 18.613s ok edges=2562 hash=3a22805a88799804 
+round 1 mini     dedup  loaded 2562 edges 7177 constraints in 0.01s dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] solve 0.264s ok edges=2562 hash=3a22805a88799804 
+round 1 n4       stock  loaded 4731 edges 13864 constraints in 0.01s dropped []: 13864 -> 13864 constraints heavy components 61 (326 classes); largest [146, 3, 3, 3, 3, 3, 3, 3] solve 58.764s ok edges=4731 hash=b1ef6dbe99c1b5f6 
+round 1 n4       dedup  loaded 4731 edges 13864 constraints in 0.01s dropped []: 13864 -> 13864 constraints heavy components 61 (326 classes); largest [146, 3, 3, 3, 3, 3, 3, 3] solve 0.360s ok edges=4731 hash=b1ef6dbe99c1b5f6 
+round 1 n5       stock  loaded 7262 edges 21383 constraints in 0.02s dropped []: 21383 -> 21383 constraints heavy components 91 (497 classes); largest [227, 3, 3, 3, 3, 3, 3, 3] solve 126.602s ok edges=7262 hash=bc4fb1875dd00419 
+round 1 n5       dedup  loaded 7262 edges 21383 constraints in 0.02s dropped []: 21383 -> 21383 constraints heavy components 91 (497 classes); largest [227, 3, 3, 3, 3, 3, 3, 3] solve 0.401s ok edges=7262 hash=bc4fb1875dd00419 
+round 1 n7       stock  loaded 13010 edges 37043 constraints in 0.03s dropped []: 37043 -> 37043 constraints heavy components 169 (771 classes); largest [435, 2, 2, 2, 2, 2, 2, 2] solve 438.714s ok edges=13010 hash=879c031506b15cba 
+round 1 n7       dedup  loaded 13010 edges 37043 constraints in 0.03s dropped []: 37043 -> 37043 constraints heavy components 169 (771 classes); largest [435, 2, 2, 2, 2, 2, 2, 2] solve 0.574s ok edges=13010 hash=879c031506b15cba 
+round 2 mini     stock  loaded 2562 edges 7177 constraints in 0.01s dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] solve 18.622s ok edges=2562 hash=3a22805a88799804 
+round 2 mini     dedup  loaded 2562 edges 7177 constraints in 0.01s dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] solve 0.263s ok edges=2562 hash=3a22805a88799804 
+round 2 n4       stock  loaded 4731 edges 13864 constraints in 0.01s dropped []: 13864 -> 13864 constraints heavy components 61 (326 classes); largest [146, 3, 3, 3, 3, 3, 3, 3] solve 58.747s ok edges=4731 hash=b1ef6dbe99c1b5f6 
+round 2 n4       dedup  loaded 4731 edges 13864 constraints in 0.01s dropped []: 13864 -> 13864 constraints heavy components 61 (326 classes); largest [146, 3, 3, 3, 3, 3, 3, 3] solve 0.359s ok edges=4731 hash=b1ef6dbe99c1b5f6 
+round 2 n5       stock  loaded 7262 edges 21383 constraints in 0.02s dropped []: 21383 -> 21383 constraints heavy components 91 (497 classes); largest [227, 3, 3, 3, 3, 3, 3, 3] solve 126.551s ok edges=7262 hash=bc4fb1875dd00419 
+round 2 n5       dedup  loaded 7262 edges 21383 constraints in 0.02s dropped []: 21383 -> 21383 constraints heavy components 91 (497 classes); largest [227, 3, 3, 3, 3, 3, 3, 3] solve 0.400s ok edges=7262 hash=bc4fb1875dd00419 
+round 2 n7       stock  loaded 13010 edges 37043 constraints in 0.03s dropped []: 37043 -> 37043 constraints heavy components 169 (771 classes); largest [435, 2, 2, 2, 2, 2, 2, 2] solve 438.011s ok edges=13010 hash=879c031506b15cba 
+round 2 n7       dedup  loaded 13010 edges 37043 constraints in 0.03s dropped []: 37043 -> 37043 constraints heavy components 169 (771 classes); largest [435, 2, 2, 2, 2, 2, 2, 2] solve 0.574s ok edges=13010 hash=879c031506b15cba 
+round 3 mini     stock  loaded 2562 edges 7177 constraints in 0.01s dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] solve 18.608s ok edges=2562 hash=3a22805a88799804 
+round 3 mini     dedup  loaded 2562 edges 7177 constraints in 0.01s dropped []: 7177 -> 7177 constraints heavy components 37 (159 classes); largest [87, 2, 2, 2, 2, 2, 2, 2] solve 0.263s ok edges=2562 hash=3a22805a88799804 
+round 3 n4       stock  loaded 4731 edges 13864 constraints in 0.01s dropped []: 13864 -> 13864 constraints heavy components 61 (326 classes); largest [146, 3, 3, 3, 3, 3, 3, 3] solve 58.717s ok edges=4731 hash=b1ef6dbe99c1b5f6 
+round 3 n4       dedup  loaded 4731 edges 13864 constraints in 0.01s dropped []: 13864 -> 13864 constraints heavy components 61 (326 classes); largest [146, 3, 3, 3, 3, 3, 3, 3] solve 0.360s ok edges=4731 hash=b1ef6dbe99c1b5f6 
+round 3 n5       stock  loaded 7262 edges 21383 constraints in 0.02s dropped []: 21383 -> 21383 constraints heavy components 91 (497 classes); largest [227, 3, 3, 3, 3, 3, 3, 3] solve 126.519s ok edges=7262 hash=bc4fb1875dd00419 
+round 3 n5       dedup  loaded 7262 edges 21383 constraints in 0.02s dropped []: 21383 -> 21383 constraints heavy components 91 (497 classes); largest [227, 3, 3, 3, 3, 3, 3, 3] solve 0.413s ok edges=7262 hash=bc4fb1875dd00419 
+round 3 n7       stock  loaded 13010 edges 37043 constraints in 0.03s dropped []: 37043 -> 37043 constraints heavy components 169 (771 classes); largest [435, 2, 2, 2, 2, 2, 2, 2] solve 438.336s ok edges=13010 hash=879c031506b15cba 
+round 3 n7       dedup  loaded 13010 edges 37043 constraints in 0.03s dropped []: 37043 -> 37043 constraints heavy components 169 (771 classes); largest [435, 2, 2, 2, 2, 2, 2, 2] solve 0.575s ok edges=13010 hash=879c031506b15cba 
+big n9       dedup loaded 21294 edges 60757 constraints in 0.05s dropped []: 60757 -> 60757 constraints heavy components 271 (1263 classes); largest [723, 2, 2, 2, 2, 2, 2, 2] solve 0.877s ok edges=21294 hash=bc4191f478255a62 exit 0 
+big n13      dedup loaded 46718 edges 139483 constraints in 0.12s dropped []: 139483 -> 139483 constraints heavy components 547 (3121 classes); largest [1483, 3, 3, 3, 3, 3, 3, 3] solve 1.606s ok edges=46718 hash=4d049a8384c66ab0 exit 0 
+big beavrs   dedup loaded 74542 edges 213613 constraints in 0.19s dropped []: 213613 -> 213613 constraints heavy components 919 (4399 classes); largest [2563, 2, 2, 2, 2, 2, 2, 2] solve 2.613s ok edges=74542 hash=80bb97c96ea5c479 exit 0 
