@@ -6,6 +6,7 @@
 # note: W6-0b part 2 (F4 item 1): w3c_pin|enclosed.print.mesh_volume|macos-aarch64 1.5875999999999972 -> 1.5876000000000001; task MESHER, mesh.info sums cell volumes with a compensated (Neumaier) sum over active cells. See docs/design/w6/0b-report.md.
 # note: W6-5 (F11 item 3, F4 item 1): w3c_pin|enclosed.state 0804bbbf... -> 608a1e6e...; task TRI, the translation-invariant triangle mesher (enclosed pin 733 -> 741 tets; mesh volume unchanged). See docs/design/w6/w65-report.md.
 # note: W6-7 (F13, F4 item 1): five golden-reviewed rows follow their goldens, nothing else moved. sm-protocol requests.json and lenient.json gain the session.script method (task SCRIPT); sm-mcp tools.standard.txt, session.out.jsonl and session.out.respell.jsonl gain the session_script tool in tools/list (task WARM). See docs/design/w6/w67-report.md.
+# note: W6-8 (F15, F4 item 1): four golden-reviewed rows follow their goldens, nothing else moved. sm-protocol requests.json gains the timeline.adopt and timeline.delete methods (task ENGINE, bdfe8fa9); sm-mcp tools.standard.txt, session.out.jsonl and session.out.respell.jsonl gain the timeline_adopt and timeline_delete tools in tools/list (task CLIENT, c713d814, 861d941c). See docs/design/w6/w68-report.md.
 conformance|emitted.w3a_hybrid.smesh|any|17763352fdf0fdcc62d9fce231ea0cc4b74799a0d7fa56e6148c5ded88bef1a2
 conformance|emitted.w3a_tet.smesh|any|589e77353e39fee0872c47f327b4b125207bdba3a55837797d9d877b68f16c41
 conformance|hexbox.smesh|any|87a381c8753465b750f16e4c9a7dab120b24b420ca83c78cd8ce84b18345d9eb
@@ -240,14 +241,14 @@ golden-reviewed|crates/sm-lang/tests/golden/w2/wrong_kind_face_for_volume.txt|an
 golden-reviewed|crates/sm-lang/tests/golden/w2/wrong_kind_in_array.smesh|any|ff5c2c833613a65111947c69765906d8fea69fbbd1033c550ac13795a2e81df2
 golden-reviewed|crates/sm-lang/tests/golden/w2/wrong_kind_in_array.txt|any|416af7b42af489dbeead694b08208ca315d09e1a69015ad844ea264995a159a8
 golden-reviewed|crates/sm-mcp/tests/golden/session.in.jsonl|any|6e78c1f184ddd2601deb019714f0def4730d7cc4fd730fde2e7d93bc3a326419
-golden-reviewed|crates/sm-mcp/tests/golden/session.out.jsonl|any|fa1e91608c67198cc9a12f273ec596f6051aef8904130a6457ebd554ed6b7de9
-golden-reviewed|crates/sm-mcp/tests/golden/session.out.respell.jsonl|any|230e3faf4ad78027169cfc9d2c837750a923df23523a8aaf9b71ad84623ce17c
-golden-reviewed|crates/sm-mcp/tests/golden/tools.standard.txt|any|279bd362f7af32e0f232d831cccb0c44acd1b3ad75b3ed2db72b96de84a6ae65
+golden-reviewed|crates/sm-mcp/tests/golden/session.out.jsonl|any|fcd8e77b38617405649a8745d732c34aca096c4a2d46a813e54a8dfd3e2ab610
+golden-reviewed|crates/sm-mcp/tests/golden/session.out.respell.jsonl|any|17a856866abdac7dc836236beacc2a4d78e86b95e3bde6d7b79a6c4d609b861c
+golden-reviewed|crates/sm-mcp/tests/golden/tools.standard.txt|any|07be3803cac42aa22cf1cf5d6be14f70ede1b11a27654234de0c1b93f587bdbb
 golden-reviewed|crates/sm-mesh-api/tests/golden/validate_broken.txt|any|1bae7b5412546e55a0011438cdea9f8d016e9f90845ec64eb96f8bd23fc6dfad
 golden-reviewed|crates/sm-protocol/golden/catalog.json|any|01d3b85aefa31cbb182bf06cafdae2c2ec604ed2a172706354f1817212ffc60a
 golden-reviewed|crates/sm-protocol/golden/lenient.json|any|5fb0008a8340ce315fed3344173c1d0f2c6b52b4880aa363fc6c573c97e0e8d6
 golden-reviewed|crates/sm-protocol/golden/rejected.json|any|d09a19ac29d59c85439d760e0748cdb1cdcebe7473b08f03731cee8e6356f9d1
-golden-reviewed|crates/sm-protocol/golden/requests.json|any|1f605c8fb5bceba374c67c51604e98d4bb8a032c383629196360856d4a51b03e
+golden-reviewed|crates/sm-protocol/golden/requests.json|any|b5ca129a76b72c4c0809afe1d5ffc717fd34f7a1e9232f52aa264c8563b3d667
 golden-reviewed|crates/sm-protocol/golden/results.json|any|6766d33cf417f6304178f6228a42181916b4c29090b9ece9473faab0487386bf
 golden-reviewed|crates/sm-testkit/tests/golden/validate_meshes.txt|any|85c70104f8ba4dbda80556fc83a7e83c3d20f02511c28bfa9ebc0fae988fc683
 p0_rows|row4.geometry_hash|macos-aarch64|828463d745eebb80
