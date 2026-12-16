@@ -26,7 +26,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use sm_core::{EntityId, EntityKind};
 use sm_layer_api::{MeshLayer, ModelLayer};
-use sm_mesh_api::{MeshEntityKind, MeshRead, topology_hash};
+use sm_mesh_api::{MeshEntityKind, MeshRead};
 use sm_mesher::IntentLayer;
 use sm_op_api::{Ancestry, Delta, OpRecord, PrepareBase, QuietControl, Registry, RowChanges, State, StateChanges, UseSet, Uses, names};
 use sm_protocol::{Endpoint, Request};
@@ -222,14 +222,21 @@ fn mesh_summary(s: &State, d: &Delta) -> Vec<String> {
                 bits = bits.rotate_left(7) ^ x.to_bits();
             }
         }
+        // The model entity every vertex, face and cell is classified on (never a mesh id).
+        let mut class = 0u64;
+        for k in [MeshEntityKind::Vertex, MeshEntityKind::Face, MeshEntityKind::Cell] {
+            for i in 0..m.count(k) {
+                class = class.rotate_left(5) ^ m.classification(k, i as u32).entity.to_raw();
+            }
+        }
         out.push(format!(
-            "sel={:?} stale={} cells={} faces={} verts={} topo={:#x} coords={:#x}",
+            "sel={:?} stale={} cells={} faces={} verts={} shape={:#x} class={class:#x} coords={:#x}",
             e.selection,
             e.stale,
             m.count(MeshEntityKind::Cell),
             m.count(MeshEntityKind::Face),
             m.count(MeshEntityKind::Vertex),
-            topology_hash(m),
+            shape_hash(m),
             bits
         ));
     }
@@ -272,7 +279,14 @@ fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, px: &Probe, 
     {
         return Verdict::Violation("delta", format!("X {dx:?}\nPX {dpx:?}"));
     }
-    let created: BTreeSet<EntityId> = dx.created.iter().chain(&dpx.created).copied().collect();
+    let mut created: BTreeSet<EntityId> = dx.created.iter().chain(&dpx.created).copied().collect();
+    // A created mesh entry is a row about its selection too: renamed, not a difference.
+    for (st, d) in [(&sx, &dx), (&spx, &dpx)] {
+        let layer = st.layer::<MeshLayer>().expect("meshes");
+        for id in d.created.iter().filter(|i| i.kind() == EntityKind::Mesh) {
+            created.extend(layer.get(*id).into_iter().flat_map(|e| e.selection.iter().copied()));
+        }
+    }
     // 3. what differs between C(X) and C(PX) is what P changed and what C created.
     let d = changes(&sx, &spx, Ancestry::Common(&x.state), mode);
     let allowed = {
@@ -399,12 +413,16 @@ fn a_far_perturbation_is_outside_the_uses_and_c_agrees() {
     }
 }
 
-/// Narrowing 1: no star. A size on a neighbour that shares an edge reaches the run.
+/// Narrowing 1: no star, and no rows beyond the closure of the target. The planner refuses a run
+/// when an interval relation anywhere names an edge outside the region, so a relation that B adds
+/// on V1's curves decides whether V9 can be meshed (the table of 2.2 names only the rows that
+/// touch the star).
 #[test]
 fn narrowed_drop_the_star_of_mesh_run() {
+    let edges = edges_of_volume(&state(&lattice()), v(1));
     directed(
         &[size(&[v(9)], 0.5)],
-        &[step("mesh.intervals", json!({"targets": ids(&[v(5)]), "count": 6, "firmness": "hard"}))],
+        &[step("mesh.interval_relation", json!({"a": ids(&edges[..1]), "b": ids(&edges[1..2])}))],
         &run(&[v(9)]),
         Footprint::Cobound,
         |s, u| {
@@ -413,8 +431,29 @@ fn narrowed_drop_the_star_of_mesh_run() {
                 l.ids.retain(|i| own.contains(i));
             }
         },
-        "delta",
+        // The relation names edges, so the declared rows differ at PX: caught as self-certifying.
+        "self-certifying",
     );
+}
+
+/// What the star is not needed for, and the test says so: the planner reads the intent rows of
+/// the entities of its region only, so a hard count on the neighbour V5 does not change the run
+/// of V9. The declaration keeps the star for entity rows (wide, per the table; row 4).
+#[test]
+fn a_neighbours_entity_row_cannot_change_a_run_the_star_is_conservative() {
+    let (s, x, px) =
+        pair(&[size(&[v(9)], 0.5)], &[step("mesh.intervals", json!({"targets": ids(&[v(5)]), "count": 6, "firmness": "hard"}))]);
+    let (reg, c) = (registry(&s), run(&[v(9)]));
+    let rec = record(&reg, &c);
+    let own = |st: &State| closure(st, &[v(9)]);
+    let narrow = narrowed(&reg, &rec, move |st, u| {
+        let k = own(st);
+        if let Some(l) = u.layers.get_mut(names::INTENT) {
+            l.ids.retain(|i| k.contains(i));
+        }
+    });
+    assert!(matches!(judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound), Verdict::Inside(_)));
+    assert!(matches!(judge(&*narrow, &rec, &x, &px, Footprint::Cobound), Verdict::Agrees { ok: true }));
 }
 
 /// Narrowing 2: no coboundary and no star in the model rows. A neighbour merged onto a face
@@ -436,7 +475,8 @@ fn narrowed_drop_the_model_neighbourhood_of_mesh_run() {
                 l.ids.retain(|i| own.contains(i));
             }
         },
-        "outcome",
+        // The neighbour appears in the other layers' stars only at PX, so the uses differ.
+        "self-certifying",
     );
 }
 
@@ -526,6 +566,12 @@ impl Rng {
     }
 }
 
+fn distinct_pair(rng: &mut Rng, xs: &[EntityId]) -> (EntityId, EntityId) {
+    let a = rng.pick(xs);
+    let rest: Vec<EntityId> = xs.iter().copied().filter(|x| *x != a).collect();
+    (a, if rest.is_empty() { a } else { rng.pick(&rest) })
+}
+
 fn some_volumes(rng: &mut Rng, s: &State, max: usize) -> Vec<EntityId> {
     let all = volumes(s);
     if all.is_empty() {
@@ -564,7 +610,7 @@ fn random_steps(rng: &mut Rng, s: &State, model: bool) -> Vec<Step> {
         10 => {
             let vols = some_volumes(rng, s, 1);
             let e = edges_of_volume(s, vols[0]);
-            let (a, b) = (rng.pick(&e), rng.pick(&e));
+            let (a, b) = distinct_pair(rng, &e);
             vec![step("mesh.interval_relation", json!({"a": ids(&[a]), "b": ids(&[b])}))]
         }
         11 => vec![step("mesh.auto", json!({"targets": ids(&some_volumes(rng, s, 2))}))],
@@ -605,7 +651,8 @@ fn random_c(rng: &mut Rng, s: &State, which: usize) -> Step {
         3 => {
             let vols = some_volumes(rng, s, 1);
             let e = edges_of_volume(s, vols[0]);
-            step("mesh.interval_relation", json!({"a": ids(&[rng.pick(&e)]), "b": ids(&[rng.pick(&e)])}))
+            let (a, b) = distinct_pair(rng, &e);
+            step("mesh.interval_relation", json!({"a": ids(&[a]), "b": ids(&[b])}))
         }
         4 => step("mesh.default_size", json!({"size": rng.pick(&h)})),
         5 => step("mesh.budget", json!({"max_cells": 1_000_000u64})),
@@ -650,9 +697,34 @@ fn every_declared_op_means_the_same_after_a_perturbation_outside_its_uses() {
                     let _ = apply(&mut s, &t);
                 }
             }
+            // A delete needs a mesh: mesh a volume first, and delete that one.
+            let doomed = some_volumes(&mut rng, &state(&s), 1);
+            if name.ends_with("delete") {
+                let _ = apply(&mut s, &run(&doomed));
+            }
             let x = probe(&s);
-            let c = random_c(&mut rng, &x.state, which);
+            let c = if name.ends_with("delete") {
+                step("mesh.delete", json!({"targets": ids(&doomed)}))
+            } else {
+                random_c(&mut rng, &x.state, which)
+            };
             let mut applied = Vec::new();
+            // Half the time the perturbation aims at what C uses: a hard count on an edge of C's
+            // volume (a relation reads those rows), a run of a face neighbour (a delete reads the
+            // link partners).
+            if rng.below(2) == 0 {
+                let aimed = match (which, c.params["a"].as_array()) {
+                    (3, Some(a)) => a
+                        .first()
+                        .and_then(Value::as_str)
+                        .map(|e| step("mesh.intervals", json!({"targets": [e], "count": 5, "firmness": "hard"}))),
+                    (9, _) => Some(run(&[v(1 + (doomed[0].serial() % 9) as u64)])),
+                    _ => None,
+                };
+                if let Some(t) = aimed.filter(|t| apply(&mut s, t).is_ok()) {
+                    applied.push(t.op.clone());
+                }
+            }
             for _ in 0..1 + rng.below(2) {
                 let st = state(&s);
                 for t in random_steps(&mut rng, &st, true) {
@@ -684,4 +756,35 @@ fn every_declared_op_means_the_same_after_a_perturbation_outside_its_uses() {
         assert!(*ok >= 3, "{name}: the test saw C succeed at both states only {ok} times");
         assert!(*inside >= 1, "{name}: no perturbation ever landed inside the declared uses");
     }
+}
+
+/// Hash of a mesh's connectivity without any allocated id (mesh id, entity ids): two meshes that
+/// differ only by the serials they were given hash alike.
+fn shape_hash(m: &dyn MeshRead) -> u64 {
+    use sm_mesh_api::{CellIx, FaceIx};
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mut put = |x: u64| h = (h ^ x).wrapping_mul(0x0100_0000_01b3).rotate_left(7);
+    let nv = m.count(MeshEntityKind::Vertex);
+    let (nf, nc) = (m.count(MeshEntityKind::Face), m.count(MeshEntityKind::Cell));
+    for n in [nv, nf, nc] {
+        put(n as u64);
+    }
+    for f in 0..nf {
+        let fi = FaceIx::new(f);
+        put(u64::from(m.face_left(fi).0));
+        put(m.face_right(fi).map_or(u64::MAX, |c| u64::from(c.0)));
+        put(u64::from(m.face_kind(fi).code()));
+        for v in m.face_vertices(fi) {
+            put(u64::from(v.0));
+        }
+    }
+    for c in 0..nc {
+        let ci = CellIx::new(c);
+        put(u64::from(m.cell_shape(ci).code()));
+        put(u64::from(m.cell_active(ci)));
+        for v in m.cell_corners(ci).unwrap_or(&[]) {
+            put(u64::from(v.0));
+        }
+    }
+    h
 }

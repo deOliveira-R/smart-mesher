@@ -171,44 +171,47 @@ pub(crate) fn budget_uses(state: &State) -> Uses {
     UseSet::new().global(names::INTENT).into()
 }
 
-/// The intent ids a run of `seed` plans over: `seed`, and while a group, transform, interval
-/// relation or entity row names an id of the set, every id that row names. Returns `None` when a
-/// row of the set picks the `polyhedron` scheme (the dual is built by `sm-poly`, whose mixed-mesh
-/// path takes a model id from the highest serial present; such a run keeps `Everything`).
+/// The intent ids a run over `seed` reads.
+///
+/// * The rows of the entities of `seed` (the planner reads the rows of the volumes, faces and
+///   edges of its region, `planner.rs` `sizing_constraints`; `seed` is the wide star, so this is
+///   conservative), and while an entity row names an id of the set, the ids that row names
+///   (scheme parameters that name faces).
+/// * **Every group, transform and interval relation of the intent**, whatever they name: the
+///   planner refuses the whole run when a group has a member that is not selected, a transform
+///   a target outside the region, or a relation an edge outside the region (`planner.rs`
+///   `Region::new`, `plan_transforms`, `sizing_constraints`), so a row anywhere decides whether
+///   the run succeeds. The table of two-writers.md 2.2 names only the rows that touch the star;
+///   the conformance test finds the difference.
+///
+/// Returns `None` when a row of the set picks the `polyhedron` scheme (the dual is built by
+/// `sm-poly`, whose mixed-mesh path takes a model id from the highest serial present, see the
+/// audit in the OPS1 report; such a run keeps `Everything`).
 fn planned_ids(intent: &IntentLayer, seed: BTreeSet<EntityId>) -> Option<BTreeSet<EntityId>> {
     let i = intent.intent();
+    let poly = |c: &sm_scheme_api::SchemeChoice| c.name.as_str() == POLYHEDRON;
     let mut set = seed;
+    for g in &i.groups {
+        if g.scheme.iter().chain(g.fallbacks.iter()).chain(g.conversion.iter()).any(poly) {
+            return None;
+        }
+        named_ids(g, &mut set);
+    }
+    for t in &i.transforms {
+        named_ids(t, &mut set);
+    }
+    for r in &i.intervals {
+        set.extend(r.edges());
+    }
     loop {
         let before = set.len();
         for (k, row) in &i.entities {
             if set.contains(k) {
-                let poly = |c: &sm_scheme_api::SchemeChoice| c.name.as_str() == POLYHEDRON;
                 if row.scheme.iter().chain(row.fallbacks.iter()).any(poly) {
                     return None;
                 }
                 named_ids(row, &mut set);
             }
-        }
-        let mut pull = |named: BTreeSet<EntityId>| {
-            if named.iter().any(|n| set.contains(n)) {
-                set.extend(named);
-            }
-        };
-        for g in &i.groups {
-            let mut n = BTreeSet::new();
-            named_ids(g, &mut n);
-            if g.scheme.iter().chain(g.fallbacks.iter()).chain(g.conversion.iter()).any(|c| c.name.as_str() == POLYHEDRON) {
-                return None;
-            }
-            pull(n);
-        }
-        for t in &i.transforms {
-            let mut n = BTreeSet::new();
-            named_ids(t, &mut n);
-            pull(n);
-        }
-        for r in &i.intervals {
-            pull(r.edges().into_iter().collect());
         }
         if set.len() == before {
             return Some(set);
