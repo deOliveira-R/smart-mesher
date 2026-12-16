@@ -412,7 +412,10 @@ its own `SMESH_WRITER` (a suffixed name reads no stored position, and says so on
 a script that falls in the range where the two meshes number differently conflicts, and the interpreter cannot
 yet tell a literal from an id bound to an earlier statement, so a script that creates and then names entities
 while the mesh moved conflicts (safe, and coarse). `smesh undo` of a named writer's step does not say whose it
-was.
+was. The warm server learns that the user is a writer at the user's first change request of the endpoint's
+life: after a restart, or a reopen caused by a change on disk, a named writer's script that fails part-way is
+not all or nothing until the user types another change, and then it is the user who sees the half-applied
+state.
 
 ## Determinism
 
