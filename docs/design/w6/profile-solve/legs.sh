@@ -31,7 +31,7 @@ perfwrap() { # perfwrap OUTDIR NAME cmd...
 }
 for stage in "$@"; do case $stage in
 build)
-  git apply "$S/iia-prof.patch" || { echo "patch failed" | tee -a "$OUT/summary.txt"; exit 1; }
+  git apply "$S/iia-prof.patch" && git apply "$S/iia-dedup.patch" || { echo "patch failed" | tee -a "$OUT/summary.txt"; exit 1; }
   export RUSTFLAGS="-C force-frame-pointers=yes" CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
   cargo build --release -p sm-cli > "$OUT/build.log" 2>&1 || { tail -30 "$OUT/build.log"; exit 1; }
   cargo build --release -p sm-sizing --example iia_replay >> "$OUT/build.log" 2>&1 || { tail -30 "$OUT/build.log"; exit 1; }
@@ -90,6 +90,21 @@ solutions)
   done
   wait
   for f in $W/res-*.txt; do echo "$(basename $f): $(tr '\n' ' ' < $f)" | tee -a "$OUT/summary.txt"; done
+  gzip -f $W/sol-*.json ;;
+dedup)
+  # identical goal terms merged (SM_IIA_DEDUP=1) against the stock arithmetic, interleaved, ROUNDS rounds, 1 thread
+  W=$OUT/dedup; mkdir -p $W
+  for r in $(seq 1 ${ROUNDS:-3}); do for dk in ${DECKS:-mini n4 n5 n7 n9}; do for mode in stock dedup; do
+    if [ $mode = dedup ]; then export SM_IIA_DEDUP=1; else unset SM_IIA_DEDUP; fi
+    ( SM_IIA_PROF=$W/iia-$dk-$mode-$r.prof RAYON_NUM_THREADS=1 timeout -s TERM ${CAP:-2400} $BIN/iia_replay $DUMPS/$dk.0.json --solution $W/sol-$dk-$mode-$r.json > $W/res-$dk-$mode-$r.txt 2>&1 )
+    printf 'round %s %-8s %-6s %s\n' $r $dk $mode "$(tr '\n' ' ' < $W/res-$dk-$mode-$r.txt)" | tee -a "$OUT/summary.txt"
+  done; done; done; unset SM_IIA_DEDUP
+  for dk in ${BIG:-n13 beavrs}; do
+    export SM_IIA_DEDUP=1
+    ( SM_IIA_PROF=$W/iia-$dk-dedup-big.prof RAYON_NUM_THREADS=1 timeout -s TERM ${BIGCAP:-1500} $BIN/iia_replay $DUMPS/$dk.0.json --solution $W/sol-$dk-dedup-big.json > $W/res-$dk-dedup-big.txt 2>&1; echo "exit $?" >> $W/res-$dk-dedup-big.txt )
+    printf 'big %-8s dedup %s\n' $dk "$(tr '\n' ' ' < $W/res-$dk-dedup-big.txt)" | tee -a "$OUT/summary.txt"
+    unset SM_IIA_DEDUP
+  done
   gzip -f $W/sol-*.json ;;
 *) echo "unknown stage $stage" ;;
 esac; done
