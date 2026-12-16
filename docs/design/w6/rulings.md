@@ -346,3 +346,29 @@ methods enter, leave, mark, rollback, release and set_writer, `ReflogEntry.write
 `TimelineError::{WriterSpan, NotALeaf}`, `Timeline::common_ancestor`. In sm-protocol: the envelope field
 `writer`, `WriterContext`, `WriterReply`, `timeline.adopt` and `timeline.delete`. Outside code that builds
 `ReflogEntry` literally or matches `TimelineError` exhaustively must be adapted.
+
+## F16 (user, 2026-12-16): answers after W6-8, and the scope of W6-9
+
+The user agreed to items 1 to 3.
+
+1. **The BEAVRS planner fix merges** (`crates/sm-scheme-api/src/classes.rs`, `build_classes`): the redundancy
+   check of one copy class reads only that class's constraints. F8: 185 of 237 s of the wedge run,
+   bit-identical.
+2. **A copy constraint may go from a set of faces to a set of faces** (sm-scheme-api), so that a
+   volume whose caps are partitioned differently can be swept. It is a sharpening (F6 item 2): the
+   partition is explicit and the caps stay conformal. Plans without such a constraint keep their
+   bytes and hashes.
+3. **A typed `smesh undo` takes back the latest step of the shared branch, also when an agent made
+   it,** and says whose step it was.
+
+Orchestrator decisions for W6-9, not put to the user:
+
+4. The OPS task (two-writers.md 7.4) may edit the frozen `sm-layer-api` for `LayerType::changes` only.
+   The face-set task may edit `sm-scheme-api` as its reviewed design names.
+5. A declaration that is too narrow is a silent lost update, so the conformance test of two-writers.md
+   2.5 must be shown to fail on deliberately narrowed declarations.
+6. `smallvec` is allowed as a dev-dependency of sm-csgbrep for the composite-carrier test. It is
+   already a dependency of 20 crates of the workspace.
+7. The comparison run proposed in `w68-report.md` open item 4 (base `e2ed8358` with the fix) is dropped:
+   that tree stops at Volume#277 and never reaches the interval solve. The solver is measured per
+   component on the current tree instead.
