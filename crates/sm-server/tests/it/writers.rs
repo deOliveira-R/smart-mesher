@@ -156,6 +156,11 @@ fn a_script_that_fails_part_way_on_a_shared_mesh_leaves_nothing() {
     assert_eq!(e.kind, "script-error");
     assert_eq!(e.data["rolled_back"], true, "{}", e.data);
     assert_eq!((s.workspace().timeline().len(), s.workspace().state_hash()), before);
+    // The reply says in words that nothing was kept, and does not list the undone statements as events.
+    assert_eq!(e.data["rolled_back_note"], sm_server::ROLLED_BACK_NOTE);
+    assert_eq!(e.data["events"], json!([]), "undone events are not shown as having happened");
+    assert_eq!(e.data["undone_events"].as_array().map(Vec::len), Some(1), "{}", e.data);
+    assert_eq!(e.data["state"], json!(before.1), "the state is the one the mesh has now");
     // The same script from a lone writer keeps its first statement (today's behaviour).
     let mut lone = server();
     let mut only = Client::named("only");
@@ -237,4 +242,157 @@ fn ref_edit_statements_in_a_writers_script_act_for_that_writer_only() {
     run(&mut agent, &mut s, "timeline.rename_branch(\"side\", to: \"side2\")\n").0.unwrap_or_else(|e| panic!("{e} {}", e.data));
     assert_eq!(agent.status(&mut s)["head"]["ref"], "side2");
     assert_eq!(shared(&mut s, &mut user), here);
+}
+
+fn run_script(c: &mut Client, s: &mut Server, text: &str) -> (Result<Value, sm_protocol::RpcError>, Option<WriterReply>) {
+    c.send(s, Request::ScriptRun { text: text.into(), path: None, includes: Default::default() })
+}
+
+/// Rows 25 and 27 of two-writers.md section 3: a literal id in the range where the two meshes
+/// number differently conflicts, in every spelling; the same entity named by the value an
+/// earlier statement bound does not conflict because of the numbering (it follows the mesh it
+/// runs on). Until the OPS hooks land every statement "uses everything", so these tests cannot tell
+/// the reason of a conflict apart; the unit test `literal_ids_reach_the_gate_and_bound_ones_do_not`
+/// (sm-server `writer.rs`) pins which ids the host hands to the check.
+fn literal_rows(row: u32) {
+    let mut s = server();
+    let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+    user.make(&mut s, "model.create_brick", brick(), "volume");
+    // Row 25: the agent's brick (V2) is taken back by the user (S next 3, N next 2).
+    // Row 27: the user adds a brick (S next 2, N next 3).
+    let make = "model.create_brick(x: 1.0, y: 1.0, z: 1.0)";
+    let (spellings, bound): (Vec<&str>, String) = if row == 25 {
+        agent.make(&mut s, "model.create_brick", brick(), "volume");
+        user.send(&mut s, Request::Undo).0.expect("the user takes the brick back");
+        (vec!["Volume#2", "\"Volume#2\"", "Volume#(1 + 1)"], format!("let b = {make}\nmesh.size(targets: b.volume, size: 0.5)\n"))
+    } else {
+        agent.status(&mut s);
+        user.make(&mut s, "model.create_brick", brick(), "volume");
+        (
+            vec!["Volume#3", "\"Volume#3\"", "Volume#(1 + 2)"],
+            format!("let a = {make}\nlet b = {make}\nlet c = {make}\nmesh.size(targets: b.volume, size: 0.5)\n"),
+        )
+    };
+    for sp in spellings {
+        let mut t = server();
+        let (mut u, mut ag) = (Client::plain(), Client::named("agent"));
+        u.make(&mut t, "model.create_brick", brick(), "volume");
+        if row == 25 {
+            ag.make(&mut t, "model.create_brick", brick(), "volume");
+            u.send(&mut t, Request::Undo).0.expect("undo");
+        } else {
+            ag.status(&mut t);
+            u.make(&mut t, "model.create_brick", brick(), "volume");
+        }
+        let text = if row == 25 {
+            format!("let b = {make}\nmesh.size(targets: {sp}, size: 0.5)\n")
+        } else {
+            format!("let a = {make}\nlet b = {make}\nlet c = {make}\nmesh.size(targets: {sp}, size: 0.5)\n")
+        };
+        let (r, w) = run_script(&mut ag, &mut t, &text);
+        r.unwrap_or_else(|e| panic!("{sp}: {e} {}", e.data));
+        let c = w.and_then(|w| w.conflict).unwrap_or_else(|| panic!("{sp}: a literal id in the ambiguous range conflicts"));
+        assert_eq!(c.branch.as_deref(), Some("main.agent.1"), "{sp}: {c:?}");
+    }
+    let (r, w) = run_script(&mut agent, &mut s, &bound);
+    r.unwrap_or_else(|e| panic!("bound: {e} {}", e.data));
+    if let Some(c) = w.and_then(|w| w.conflict) {
+        assert!(c.uses.is_empty(), "a bound id is never the reason for a conflict: {c:?}");
+    }
+}
+
+#[test]
+fn row_25_a_literal_id_after_a_take_back_conflicts_and_a_bound_one_does_not() {
+    literal_rows(25);
+}
+
+#[test]
+fn row_27_a_literal_id_after_a_new_brick_conflicts_and_a_bound_one_does_not() {
+    literal_rows(27);
+}
+
+/// Row 25, literal first: the script's first statement names an id that is not live here
+/// (S next 3, N next 2). It conflicts at statement 0 and lands on the side branch; it never
+/// fails with `entity-not-found`.
+#[test]
+fn row_25_a_literal_id_that_is_not_live_conflicts_at_statement_0() {
+    for sp in ["Volume#2", "\"Volume#2\""] {
+        let mut s = server();
+        let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+        user.make(&mut s, "model.create_brick", brick(), "volume");
+        agent.make(&mut s, "model.create_brick", brick(), "volume");
+        user.send(&mut s, Request::Undo).0.expect("the user takes the brick back");
+        let (r, w) = run_script(&mut agent, &mut s, &format!("mesh.size(targets: {sp}, size: 0.5)\n"));
+        r.unwrap_or_else(|e| panic!("{sp}: {e} {}", e.data));
+        let c = w.and_then(|w| w.conflict).unwrap_or_else(|| panic!("{sp}: an ambiguous literal conflicts"));
+        assert_eq!(c.branch.as_deref(), Some("main.agent.1"), "{sp}: {c:?}");
+    }
+}
+
+/// A script that conflicts, is rolled back, and fails again on the mesh its writer saw does not
+/// list the discarded statements as events.
+#[test]
+fn a_conflicting_script_that_then_fails_shows_no_events_and_the_current_state() {
+    let mut s = server();
+    let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+    user.make(&mut s, "model.create_brick", brick(), "volume");
+    agent.status(&mut s);
+    user.make(&mut s, "model.create_brick", brick(), "volume");
+    let before = (s.workspace().timeline().len(), s.workspace().state_hash());
+    let text = "let b = model.create_brick(x: 1.0, y: 1.0, z: 1.0)\nmodel.nothing_like_this()\n";
+    let (r, _) = run_script(&mut agent, &mut s, text);
+    let e = r.expect_err("the script fails");
+    assert_eq!(e.kind, "script-error");
+    assert_eq!((s.workspace().timeline().len(), s.workspace().state_hash()), before, "nothing was kept");
+    assert_eq!(e.data["rolled_back"], true, "{}", e.data);
+    assert_eq!(e.data["events"], json!([]), "{}", e.data);
+    assert_eq!(e.data["undone_events"].as_array().map(Vec::len), Some(1), "{}", e.data);
+    assert_eq!(e.data["state"], json!(before.1), "{}", e.data);
+}
+
+/// Ruling F16 item 3: a typed `smesh undo` takes back the tip of the shared branch, also when
+/// another writer made it, says whose step it was (`undid`), and the redo it names puts it back.
+#[test]
+fn a_typed_undo_takes_back_another_writers_step_says_so_and_redo_puts_it_back() {
+    for plain in [true, false] {
+        let mut s = server();
+        let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+        let (v1, _) = user.make(&mut s, "model.create_brick", brick(), "volume");
+        agent.status(&mut s);
+        let mut cli =
+            if plain { Client::plain() } else { Client { ctx: Some(WriterContext::new(DEFAULT_WRITER)), name: "cli".into(), n: 0 } };
+        let before = user.status(&mut s)["position"].clone();
+        agent.apply(&mut s, "mesh.size", json!({"targets": [v1], "size": 0.5})).0.expect("the agent sizes the brick");
+        let after_agent = user.status(&mut s)["position"].clone();
+        assert_ne!(before, after_agent);
+        // The typed command line without `--seen` carries no position.
+        let unseen = |c: &mut Client| c.ctx.iter_mut().for_each(|x| x.seen = None);
+        unseen(&mut cli);
+        let (r, _) = cli.send(&mut s, Request::Undo);
+        let r = r.expect("the typed undo");
+        assert_eq!(r["position"], before, "it took back the agent's step (plain={plain})");
+        let u = &r["undid"];
+        assert_eq!((u["writer"].as_str(), u["op"].as_str()), (Some("agent"), Some("mesh.size")), "{r}");
+        assert_eq!(u["targets"], json!([v1]), "{r}");
+        // The redo the note names puts it back.
+        unseen(&mut cli);
+        let (r, _) = cli.send(&mut s, Request::Redo);
+        assert_eq!(r.expect("redo")["position"], after_agent, "redo puts the agent's step back (plain={plain})");
+        // A step of one's own gives no note, and neither does the step after it.
+        user.make(&mut s, "model.create_brick", brick(), "volume");
+        unseen(&mut cli);
+        let (r, _) = cli.send(&mut s, Request::Undo);
+        let r = r.expect("undo of one's own step");
+        assert!(r.get("undid").is_none(), "no note for one's own step: {r}");
+    }
+}
+
+/// A lone writer's undo reply has no `undid` field.
+#[test]
+fn a_lone_writers_undo_reply_is_unchanged() {
+    let mut s = server();
+    let mut user = Client::plain();
+    user.make(&mut s, "model.create_brick", brick(), "volume");
+    let (r, _) = user.send(&mut s, Request::Undo);
+    assert!(r.expect("undo").get("undid").is_none());
 }

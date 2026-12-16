@@ -144,6 +144,10 @@ pub(crate) fn lead(structured: &Value, changes: bool) -> Option<String> {
     let conflict: Option<Conflict> = stamp.and_then(|s| s.get("conflict")).and_then(|m| serde_json::from_value(m.clone()).ok());
     let message = err.and_then(|e| e.get("message")).and_then(Value::as_str);
     let mut lines = Vec::new();
+    // A script that failed on a shared mesh was rolled back whole: say so before anything else.
+    if let Some(note) = err.and_then(|e| e.get("data")).and_then(|d| d.get("rolled_back_note")).and_then(Value::as_str) {
+        lines.push(note.to_owned());
+    }
     if let Some(c) = &conflict {
         lines.push(conflict_text(c, moved.as_ref(), if c.branch.is_none() { message } else { None }));
     } else if let Some(kind) = err.and_then(|e| e.get("kind")).and_then(Value::as_str)
@@ -195,6 +199,17 @@ mod tests {
             "steps": [{"node": "00".repeat(32), "op": "mesh.size", "writer": null}]});
         let t = lead(&json!({"session": {"moved": m}}), true).expect("line");
         assert!(t.starts_with("applied; the mesh changed since you last looked: 1 step by user (mesh.size)."), "{t}");
+    }
+
+    #[test]
+    fn a_rolled_back_script_leads_with_that_it_kept_nothing() {
+        let note = "rolled back: another writer works on this mesh, so nothing of this script was kept.";
+        let e = json!({"error": {"kind": "script-error", "message": "boom", "data": {"rolled_back": true, "rolled_back_note": note}}});
+        let t = lead(&e, true).expect("line");
+        assert_eq!(t, note);
+        // A lone writer's failing script has no note and no line.
+        let e = json!({"error": {"kind": "script-error", "message": "boom", "data": {"events": []}}});
+        assert_eq!(lead(&e, true), None);
     }
 
     #[test]

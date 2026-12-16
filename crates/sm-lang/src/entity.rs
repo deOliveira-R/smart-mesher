@@ -25,6 +25,8 @@ pub const PAR_CHUNK: usize = 1 << 14;
 pub struct EntitySet {
     ids: Arc<Vec<EntityId>>,
     sorted: bool,
+    /// True only when every id came from an op's delta or outputs of this run (see [`is_bound`](Self::is_bound)).
+    bound: bool,
 }
 
 impl PartialEq for EntitySet {
@@ -41,13 +43,13 @@ impl Eq for EntitySet {}
 impl EntitySet {
     /// The empty set.
     pub fn new() -> Self {
-        Self { ids: Arc::new(Vec::new()), sorted: true }
+        Self { ids: Arc::new(Vec::new()), sorted: true, bound: false }
     }
 
     /// Adopt a vector that is already sorted and duplicate-free (debug-asserted).
     pub fn from_sorted_unique(v: Vec<EntityId>) -> Self {
         debug_assert!(v.windows(2).all(|w| w[0] < w[1]));
-        Self { ids: Arc::new(v), sorted: true }
+        Self { ids: Arc::new(v), sorted: true, bound: false }
     }
 
     /// Sort and de-duplicate any vector.
@@ -58,23 +60,44 @@ impl EntitySet {
             v.sort_unstable();
         }
         v.dedup();
-        Self { ids: Arc::new(v), sorted: true }
+        Self { ids: Arc::new(v), sorted: true, bound: false }
     }
 
     /// An ordered list: keeps the given order (a repeated id keeps its first position). A strictly increasing input is a sorted set.
     pub fn from_ordered(v: Vec<EntityId>) -> Self {
         if v.windows(2).all(|w| w[0] < w[1]) {
-            return Self { ids: Arc::new(v), sorted: true };
+            return Self { ids: Arc::new(v), sorted: true, bound: false };
         }
         let mut seen = BTreeSet::new();
         let out: Vec<EntityId> = v.into_iter().filter(|i| seen.insert(*i)).collect();
         let sorted = out.windows(2).all(|w| w[0] < w[1]);
-        Self { ids: Arc::new(out), sorted }
+        Self { ids: Arc::new(out), sorted, bound: false }
+    }
+
+    /// Mark the set as made of ids bound from an op's result (`created`, `removed` or an output role).
+    #[must_use]
+    pub fn into_bound(mut self) -> Self {
+        self.bound = true;
+        self
+    }
+
+    /// Copy the bound mark of `from` (for a set derived from it by picking elements).
+    #[must_use]
+    pub fn bound_like(mut self, from: &Self) -> Self {
+        self.bound = from.bound;
+        self
+    }
+
+    /// True when every id of the set was taken from an op's delta or outputs during this run, so it
+    /// follows the numbering of the mesh the script ran on. Every other set is literal: a written id,
+    /// a string, a range, a query, arithmetic. The mark is not part of equality.
+    pub fn is_bound(&self) -> bool {
+        self.bound
     }
 
     /// A one-element set.
     pub fn single(id: EntityId) -> Self {
-        Self { ids: Arc::new(vec![id]), sorted: true }
+        Self { ids: Arc::new(vec![id]), sorted: true, bound: false }
     }
 
     /// Number of ids.
@@ -111,7 +134,7 @@ impl EntitySet {
     /// This collection as a sorted set (cheap when it already is one).
     #[must_use]
     pub fn to_sorted(&self) -> Self {
-        if self.sorted { self.clone() } else { Self { ids: Arc::new(self.sorted_slice().into_owned()), sorted: true } }
+        if self.sorted { self.clone() } else { Self { ids: Arc::new(self.sorted_slice().into_owned()), sorted: true, bound: self.bound } }
     }
 
     /// Iterate in stored order.
@@ -151,17 +174,23 @@ impl EntitySet {
     /// Union with an explicit chunk size (`usize::MAX` forces the sequential path). Chunks split `self` and cut `other`
     /// at the same *values*, so the result is the same for every chunk size and thread count.
     pub fn union_chunked(&self, other: &Self, chunk: usize) -> Self {
-        Self::from_sorted_unique(chunked(&self.sorted_slice(), &other.sorted_slice(), chunk, merge_union))
+        let mut r = Self::from_sorted_unique(chunked(&self.sorted_slice(), &other.sorted_slice(), chunk, merge_union));
+        r.bound = (self.bound || self.is_empty()) && (other.bound || other.is_empty());
+        r
     }
 
     /// Intersection with an explicit chunk size (see [`union_chunked`](Self::union_chunked)).
     pub fn intersection_chunked(&self, other: &Self, chunk: usize) -> Self {
-        Self::from_sorted_unique(chunked(&self.sorted_slice(), &other.sorted_slice(), chunk, merge_inter))
+        let mut r = Self::from_sorted_unique(chunked(&self.sorted_slice(), &other.sorted_slice(), chunk, merge_inter));
+        r.bound = (self.bound || self.is_empty()) && (other.bound || other.is_empty());
+        r
     }
 
     /// Difference with an explicit chunk size (see [`union_chunked`](Self::union_chunked)).
     pub fn difference_chunked(&self, other: &Self, chunk: usize) -> Self {
-        Self::from_sorted_unique(chunked(&self.sorted_slice(), &other.sorted_slice(), chunk, merge_diff))
+        let mut r = Self::from_sorted_unique(chunked(&self.sorted_slice(), &other.sorted_slice(), chunk, merge_diff));
+        r.bound = self.bound || self.is_empty();
+        r
     }
 }
 

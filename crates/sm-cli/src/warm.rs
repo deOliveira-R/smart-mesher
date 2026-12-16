@@ -139,26 +139,60 @@ mod imp {
         Some(uid)
     }
 
+    /// Where the socket directories are looked for, in order: the caller's temporary directory,
+    /// then `/tmp`. A Unix socket path holds about 100 bytes, and a temporary directory deep in
+    /// a sandbox or a CI runner can use most of them, so the first base whose socket path fits
+    /// is used. The choice depends only on the environment (`TMPDIR`) and the uid, never on the
+    /// project, so every client and the server of one environment agree on it.
+    fn socket_bases() -> Vec<PathBuf> {
+        let mut v = vec![std::env::temp_dir()];
+        let fallback = PathBuf::from("/tmp");
+        if !v.contains(&fallback) {
+            v.push(fallback);
+        }
+        v
+    }
+
     /// Socket and lock of the project at the canonical path `root`. The directory is private to
-    /// the caller (0700, owned by them) or there are no paths. `create` makes it.
-    fn paths(root: &Path, create: bool) -> Option<Paths> {
-        let tmp = std::env::temp_dir();
-        let uid = my_uid(&tmp)?;
-        let dir = tmp.join(format!("smesh-warm-{uid}"));
-        if create {
-            match fs::DirBuilder::new().mode(0o700).create(&dir) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(_) => return None,
-            }
-        }
-        let meta = fs::symlink_metadata(&dir).ok()?;
-        if !meta.is_dir() || meta.uid() != uid || meta.permissions().mode() & 0o077 != 0 {
-            return None;
-        }
+    /// the caller (0700, owned by them) or there are no paths. `create` makes it. The error
+    /// says why there are none.
+    fn paths_checked(root: &Path, create: bool) -> Result<Paths, String> {
         let key = Hash256::of(root.as_os_str().as_encoded_bytes()).to_hex();
-        let sock = dir.join(format!("{}.sock", &key[..16]));
-        (sock.as_os_str().len() < MAX_SOCK_PATH).then(|| Paths { lock: dir.join(format!("{}.lock", &key[..16])), sock })
+        let mut why = Vec::new();
+        for tmp in socket_bases() {
+            let Some(uid) = my_uid(&tmp) else {
+                why.push(format!("{} is not writable", tmp.display()));
+                continue;
+            };
+            let dir = tmp.join(format!("smesh-warm-{uid}"));
+            let sock = dir.join(format!("{}.sock", &key[..16]));
+            if sock.as_os_str().len() >= MAX_SOCK_PATH {
+                why.push(format!(
+                    "a socket under {} would need {} characters (limit {})",
+                    tmp.display(),
+                    sock.as_os_str().len(),
+                    MAX_SOCK_PATH - 1
+                ));
+                continue;
+            }
+            if create {
+                match fs::DirBuilder::new().mode(0o700).create(&dir) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(e) => return Err(format!("cannot create {}: {e}", dir.display())),
+                }
+            }
+            let meta = fs::symlink_metadata(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            if !meta.is_dir() || meta.uid() != uid || meta.permissions().mode() & 0o077 != 0 {
+                return Err(format!("{} is not a private directory of yours (it must be a directory with mode 0700)", dir.display()));
+            }
+            return Ok(Paths { lock: dir.join(format!("{}.lock", &key[..16])), sock });
+        }
+        Err(why.join("; "))
+    }
+
+    fn paths(root: &Path, create: bool) -> Option<Paths> {
+        paths_checked(root, create).ok()
     }
 
     fn canonical_project(settings: &Settings) -> Option<PathBuf> {
@@ -428,8 +462,19 @@ mod imp {
             return none;
         };
         let start = matches!(settings.warm, Warm::Start | Warm::Mcp | Warm::Serve);
-        let Some(p) = paths(&root, start) else {
-            return none;
+        let p = match paths_checked(&root, start) {
+            Ok(p) => p,
+            Err(why) => {
+                // The caller asked for a warm server and cannot have one: say so, because the
+                // private session this command falls back to locks the project while it runs.
+                if start && !why.is_empty() {
+                    eprintln!(
+                        "smesh: no warm server for this project: {why}. The command runs in a private session that locks the project while it runs; \
+                         point TMPDIR at a short path (for example /tmp) to share a warm server."
+                    );
+                }
+                return none;
+            }
         };
         if !start && !p.sock.exists() {
             return none;
@@ -1332,7 +1377,7 @@ mod imp {
 
     pub(super) fn serve(settings: &Settings) -> Result<(), String> {
         let root = canonical_project(settings).ok_or("warm serve: -p must name an existing project")?;
-        let p = paths(&root, true).ok_or("warm serve: no private socket directory or the socket path is too long")?;
+        let p = paths_checked(&root, true).map_err(|why| format!("warm serve: no usable socket directory: {why}"))?;
         // The election: the lock is held for the life of the process.
         let lock = OpenOptions::new().create(true).truncate(false).write(true).open(&p.lock).map_err(|e| e.to_string())?;
         if lock.try_lock().is_err() {
