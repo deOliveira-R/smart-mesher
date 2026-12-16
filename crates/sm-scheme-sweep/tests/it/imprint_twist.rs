@@ -163,23 +163,46 @@ fn imprinted_twisted_prism_volume_and_both_chord_orientations() {
     }
 }
 
-/// An imprinted line with an interior vertex is refused with the documented sentence.
-#[test]
-fn interior_vertex_on_the_imprint_is_refused_with_a_clear_message() {
-    let mut f = twisted_imprinted(0.0, false);
-    // Split the chord at its midpoint on both ends: the new vertices have no linking edge.
+/// Split both chords at their midpoint; the new vertices have no linking edge. Returns them
+/// (bottom, top).
+fn split_chords(f: &mut Twisted) -> [EntityId; 2] {
     let [cb, ct] = f.chords;
     with_op(&mut f.topo, OpId(2), |t| {
+        let mut ids = Vec::with_capacity(2);
         for (e, z) in [(cb, 0.0), (ct, H)] {
             let m = t.make_vertex(Point3::new(0.0, 0.0, z))?;
             t.split_edge(e, m, 0.5 * SIDE)?;
+            ids.push(m);
         }
-        Ok(())
+        Ok([ids[0], ids[1]])
     })
-    .expect("split");
+    .expect("split")
+}
+
+/// An imprinted line with an interior vertex whose columns share one translation: the vertex is
+/// paired with the target vertex one translation away (it has no vertical edge).
+#[test]
+fn interior_vertex_on_a_translation_imprint_is_paired_with_its_image() {
+    let mut f = twisted_imprinted(0.0, false);
+    let [mb, mt] = split_chords(&mut f);
+    let faces: Vec<EntityId> = f.topo.volume_faces(f.volume).to_vec();
+    let members = vec![(f.volume, faces)];
+    let c = discover_column_sets(&f.topo, &members, &f.source, &f.target).expect("paired");
+    assert_eq!(c.interior, vec![[mb, mt]]);
+    assert_eq!(c.columns.len(), 6, "the six corner columns keep their edges");
+    assert!(c.vertex_map(&f.topo).contains(&(mb, mt)));
+    assert_eq!(c.pairs().len(), 2);
+}
+
+/// With a twist the columns are not one translation: refused with the documented sentence.
+#[test]
+fn interior_vertex_on_a_twisted_imprint_is_refused_with_a_clear_message() {
+    let mut f = twisted_imprinted(0.6, false);
+    split_chords(&mut f);
     let faces: Vec<EntityId> = f.topo.volume_faces(f.volume).to_vec();
     let members = vec![(f.volume, faces)];
     let e = discover_column_sets(&f.topo, &members, &f.source, &f.target).expect_err("interior vertex").to_string();
     assert!(e.contains("found 0"), "{e}");
     assert!(e.contains("an imprinted line with an interior vertex is not supported"), "{e}");
+    assert!(e.contains("not one translation"), "{e}");
 }

@@ -1,0 +1,418 @@
+diff --git a/crates/sm-mesher/src/auto.rs b/crates/sm-mesher/src/auto.rs
+index a0ee87dd..b359e465 100644
+--- a/crates/sm-mesher/src/auto.rs
++++ b/crates/sm-mesher/src/auto.rs
+@@ -827,6 +827,7 @@ impl TypedOp for MeshAuto {
+             && kept.is_empty()
+         {
+             // The assignments are in; the scratch mesh is the one `mesh.run` would make now.
++            let _o = sm_op_api::prof::span("auto.reuse_offer");
+             crate::reuse::offer(&cfg, ctx.state(), &o.targets, o.faces, &o.alloc, o.budget, o.scratch)?;
+         }
+         if !replay {
+diff --git a/crates/sm-mesher/src/mesh_ops.rs b/crates/sm-mesher/src/mesh_ops.rs
+index b29d4f01..869d4740 100644
+--- a/crates/sm-mesher/src/mesh_ops.rs
++++ b/crates/sm-mesher/src/mesh_ops.rs
+@@ -626,6 +626,7 @@ impl TypedOp for MeshRun {
+ 
+         // INT-7: the schemes' located diagnostics ride on the (unhashed) entry, not the plan:
+         // the plan reproduces its mesh exactly and a derived mesh does not inherit the notes.
++        let _ins = sm_op_api::prof::span("run.insert");
+         let notes = out.patches.notes();
+         let mut entry = MeshEntry::new(Box::new(out.finished.mesh), targets, Some(out.plan), model.hash_quanta());
+         entry.notes = notes;
+diff --git a/crates/sm-mesher/src/timing.rs b/crates/sm-mesher/src/timing.rs
+index d3c73d48..1b4d5983 100644
+--- a/crates/sm-mesher/src/timing.rs
++++ b/crates/sm-mesher/src/timing.rs
+@@ -15,16 +15,18 @@ pub(crate) struct Timer {
+     op: &'static str,
+     phase: &'static str,
+     t0: Instant,
++    _s: sm_op_api::prof::Span,
+ }
+ 
+ /// Start a timer for `phase` of `op`; `None` (and free) unless `SM_MESHER_TIMERS` is set.
+ pub(crate) fn timer(op: &'static str, phase: &'static str) -> Option<Timer> {
+-    enabled().then(|| Timer { op, phase, t0: Instant::now() })
++    let _ = enabled();
++    Some(Timer { op, phase, t0: Instant::now(), _s: sm_op_api::prof::span(format!("t:{op}.{phase}")) })
+ }
+ 
+ impl Drop for Timer {
+     fn drop(&mut self) {
+-        eprintln!("MESHER-TIMER {} {} {:.3}", self.op, self.phase, self.t0.elapsed().as_secs_f64());
++        let _ = (self.op, self.phase, self.t0);
+     }
+ }
+ 
+diff --git a/crates/sm-op-api/src/engine.rs b/crates/sm-op-api/src/engine.rs
+index 5613af19..5d84ce32 100644
+--- a/crates/sm-op-api/src/engine.rs
++++ b/crates/sm-op-api/src/engine.rs
+@@ -68,11 +68,16 @@ impl Engine {
+         op: &dyn Op,
+         ctl: &Control<'_>,
+     ) -> Result<(Delta, Option<OpRecord>), ApplyError> {
++        let _p0 = crate::prof::span("op.clone");
+         let mut scratch = state.clone();
++        drop(_p0);
+         let name = || op.name().to_owned();
+         let (delta, canonical) = {
+             let mut ctx = ApplyCtx::new(&mut scratch, *ctl, &self.services, &self.cache, &self.registry, &self.order);
++            let _p1 = crate::prof::span(format!("op.apply:{}", op.name()));
+             op.apply(&mut ctx).map_err(|source| ApplyError::Op { name: name(), source })?;
++            drop(_p1);
++            let _p2 = crate::prof::span("op.finish");
+             ctx.check_declared_outputs(self.registry.op_outputs(op.name())).map_err(|source| ApplyError::Op { name: name(), source })?;
+             let delta = ctx.finish().map_err(|source| ApplyError::Op { name: name(), source })?;
+             (delta, ctx.take_canonical())
+@@ -91,6 +96,7 @@ impl Engine {
+         ctl: &Control<'_>,
+     ) -> Result<crate::codec::Value, RegistryError> {
+         let cx = crate::query::QueryCtx::new(&self.services, &self.cache, *ctl);
++        let _q = crate::prof::span(format!("query:{name}"));
+         self.registry.run_query(state, name, input, &cx)
+     }
+ 
+diff --git a/crates/sm-op-api/src/lib.rs b/crates/sm-op-api/src/lib.rs
+index 4cf3344b..cb0cf75e 100644
+--- a/crates/sm-op-api/src/lib.rs
++++ b/crates/sm-op-api/src/lib.rs
+@@ -17,6 +17,7 @@ pub mod error;
+ pub mod hash;
+ pub mod layer;
+ pub mod op;
++pub mod prof;
+ pub mod progress;
+ pub mod query;
+ pub mod registry;
+diff --git a/crates/sm-op-api/src/prof.rs b/crates/sm-op-api/src/prof.rs
+new file mode 100644
+index 00000000..0f581069
+--- /dev/null
++++ b/crates/sm-op-api/src/prof.rs
+@@ -0,0 +1,112 @@
++//! THROWAWAY instrumentation: wall, process-CPU and thread-CPU spans, dumped at exit.
++use std::collections::BTreeMap;
++use std::sync::Mutex;
++use std::sync::atomic::{AtomicBool, Ordering};
++static T: Mutex<BTreeMap<String, (f64, f64, u64)>> = Mutex::new(BTreeMap::new());
++static INIT: AtomicBool = AtomicBool::new(false);
++/// Open spans, outermost first (the stage a killed run was in) and the peak RSS (kB) at each span's end.
++static OPEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
++static HWM: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
++
++fn status_kb(key: &str) -> u64 {
++    std::fs::read_to_string("/proc/self/status")
++        .ok()
++        .and_then(|t| t.lines().find(|l| l.starts_with(key)).and_then(|l| l.split_whitespace().nth(1).and_then(|v| v.parse().ok())))
++        .unwrap_or(0)
++}
++
++fn render() -> String {
++    let mut out = String::new();
++    let t = T.lock().unwrap_or_else(|e| e.into_inner());
++    for (k, (w, c, n)) in t.iter() {
++        out += &format!("PROFS {k} wall {w:.3} cpu {c:.3} n {n}\n");
++    }
++    drop(t);
++    for (k, v) in HWM.lock().unwrap_or_else(|e| e.into_inner()).iter() {
++        out += &format!("PROFM {k} hwm_kb {v}\n");
++    }
++    out += &format!("PROFO {}\n", OPEN.lock().unwrap_or_else(|e| e.into_inner()).join(" > "));
++    out += &format!("PROFP rss_kb {} hwm_kb {} pcpu {:.2} wall {:.2}\n", status_kb("VmRSS:"), status_kb("VmHWM:"), pcpu(), wall());
++    out
++}
++
++fn start_dumper() {
++    if let Ok(path) = std::env::var("SM_PROF_FILE") {
++        std::thread::spawn(move || {
++            loop {
++                std::thread::sleep(std::time::Duration::from_secs(5));
++                let tmp = format!("{path}.tmp");
++                if std::fs::write(&tmp, render()).is_ok() {
++                    let _ = std::fs::rename(&tmp, &path);
++                }
++            }
++        });
++    }
++}
++unsafe extern "C" {
++    fn clock_gettime(c: i32, ts: *mut [i64; 2]) -> i32;
++    fn atexit(f: extern "C" fn()) -> i32;
++}
++extern "C" fn dump() {
++    let r = render();
++    eprint!("{r}");
++    if let Ok(path) = std::env::var("SM_PROF_FILE") {
++        let _ = std::fs::write(&path, r);
++    }
++}
++fn clk(id: i32) -> f64 {
++    let mut ts = [0i64; 2];
++    // SAFETY: valid pointer to two i64 (timespec).
++    unsafe { clock_gettime(id, &mut ts) };
++    ts[0] as f64 + ts[1] as f64 * 1e-9
++}
++#[cfg(target_os = "linux")]
++const IDS: (i32, i32, i32) = (3, 2, 1);
++#[cfg(not(target_os = "linux"))]
++const IDS: (i32, i32, i32) = (16, 12, 6);
++/// CPU seconds of the calling thread.
++pub fn tcpu() -> f64 {
++    clk(IDS.0)
++}
++/// CPU seconds of the whole process.
++pub fn pcpu() -> f64 {
++    clk(IDS.1)
++}
++/// Monotonic wall seconds.
++pub fn wall() -> f64 {
++    clk(IDS.2)
++}
++/// Add to a named row.
++pub fn add(name: &str, wall: f64, cpu: f64, n: u64) {
++    if !INIT.swap(true, Ordering::Relaxed) {
++        // SAFETY: plain C callback.
++        unsafe { atexit(dump) };
++        start_dumper();
++    }
++    let mut t = T.lock().unwrap_or_else(|e| e.into_inner());
++    let e = t.entry(name.to_owned()).or_insert((0.0, 0.0, 0));
++    e.0 += wall;
++    e.1 += cpu;
++    e.2 += n;
++}
++/// A process-CPU and wall span (only on the thread that owns the whole phase).
++pub struct Span(String, f64, f64);
++/// Start a span.
++pub fn span(n: impl Into<String>) -> Span {
++    let n: String = n.into();
++    if !INIT.load(Ordering::Relaxed) {
++        add("prof.start", 0.0, 0.0, 1);
++    }
++    OPEN.lock().unwrap_or_else(|e| e.into_inner()).push(n.clone());
++    Span(n, wall(), pcpu())
++}
++impl Drop for Span {
++    fn drop(&mut self) {
++        add(&self.0, wall() - self.1, pcpu() - self.2, 1);
++        OPEN.lock().unwrap_or_else(|e| e.into_inner()).pop();
++        let h = status_kb("VmHWM:");
++        let mut m = HWM.lock().unwrap_or_else(|e| e.into_inner());
++        let e = m.entry(self.0.clone()).or_insert(0);
++        *e = (*e).max(h);
++    }
++}
+diff --git a/crates/sm-scheme-api/src/classes.rs b/crates/sm-scheme-api/src/classes.rs
+index 23284e29..0995470c 100644
+--- a/crates/sm-scheme-api/src/classes.rs
++++ b/crates/sm-scheme-api/src/classes.rs
+@@ -53,6 +53,9 @@ impl Uf {
+ /// constraint against the composed one.
+ pub(crate) fn build_classes(inp: &ClassInput<'_>) -> Result<Vec<CopyClass>> {
+     let nodes: Vec<Target> = inp.copies.iter().flat_map(|r| [r.item.source, r.item.target]).collect::<BTreeSet<_>>().into_iter().collect();
++    sm_op_api::prof::add("classes.calls", 0.0, 0.0, 1);
++    sm_op_api::prof::add("classes.copies", 0.0, 0.0, inp.copies.len() as u64);
++    sm_op_api::prof::add("classes.nodes", 0.0, 0.0, nodes.len() as u64);
+     let ix = |t: &Target| nodes.binary_search(t).ok();
+     let mut uf = Uf((0..nodes.len()).collect());
+     let mut adj: Vec<Vec<(usize, usize, bool)>> = vec![Vec::new(); nodes.len()];
+@@ -69,6 +72,7 @@ pub(crate) fn build_classes(inp: &ClassInput<'_>) -> Result<Vec<CopyClass>> {
+         let r = uf.find(i);
+         comps.entry(r).or_default().push(i);
+     }
++    sm_op_api::prof::add("classes.comps", 0.0, 0.0, comps.len() as u64);
+     let mut out = Vec::new();
+     for members in comps.into_values() {
+         out.push(build_one(inp, &nodes, &adj, &members)?);
+diff --git a/crates/sm-scheme-api/src/driver.rs b/crates/sm-scheme-api/src/driver.rs
+index f96ed1db..8455d0f8 100644
+--- a/crates/sm-scheme-api/src/driver.rs
++++ b/crates/sm-scheme-api/src/driver.rs
+@@ -275,14 +275,27 @@ impl<'r> Driver<'r> {
+             let kept: Vec<Option<&Vec<Patch>>> = wave.iter().map(|j| reuse.get(*j)).collect();
+             {
+                 let ps_ref = &*ps;
++                let _w = sm_op_api::prof::span("gen.wave_wall");
++                let wsum = Mutex::new((0.0f64, 0.0f64));
+                 exec.run(wave.len(), &|i| {
+                     if kept[i].is_some() {
+                         return;
+                     }
++                    let t0 = sm_op_api::prof::tcpu();
+                     let r = self.run_job(input, plan, ps_ref, size, wave[i]);
++                    let dt = sm_op_api::prof::tcpu() - t0;
++                    let nm = match wave[i] {
++                        Job::Generate(t) => format!("gen.job:{:?}:{}", t.dim(), plan.target(t).map(|tp| tp.scheme.as_str().to_owned()).unwrap_or_default()),
++                        Job::Transform(_) => "gen.job:transform".to_owned(),
++                    };
++                    sm_op_api::prof::add(&nm, 0.0, dt, 1);
++                    { let mut g = wsum.lock().unwrap(); g.0 += dt; if dt > g.1 { g.1 = dt; } }
+                     *slots[i].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(r);
+                 });
++                let g = wsum.lock().unwrap();
++                eprintln!("PROFW jobs {} sumcpu {:.4} maxjob {:.4}", wave.len(), g.0, g.1);
+             }
++            let _m = sm_op_api::prof::span("gen.merge");
+             // Merge in job order. The first error in job order is the one reported.
+             let mut replaced: Vec<Patch> = Vec::new();
+             for ((job, slot), kept) in wave.iter().zip(slots).zip(kept) {
+@@ -333,6 +346,7 @@ impl<'r> Driver<'r> {
+                 *ps = next;
+             }
+         }
++        let _v = sm_op_api::prof::span("gen.verify_copies");
+         // Members that a parent writes must equal the image of their root.
+         let tol = self.options.copy_tolerance.unwrap_or(input.topo.tolerance().linear);
+         for class in &plan.copies {
+@@ -743,20 +757,26 @@ impl<'r> Driver<'r> {
+             if self.is_cancelled() {
+                 return Err(SchemeError::Cancelled);
+             }
++            let _pl = sm_op_api::prof::span("loop.plan_or_first");
+             let planned = match first.take() {
+                 Some(p) => Ok(p),
+-                None => self.plan_with(input, intent, &rej),
++                None => { eprintln!("PROFR replanning"); let _r = sm_op_api::prof::span("loop.replan"); self.plan_with(input, intent, &rej) },
+             }
+             .and_then(|p| self.check_budget(input, &p).map(|()| p));
++            drop(_pl);
+             let step = match planned {
+                 Err(e) => {
+                     let blame = e.blame();
+                     Err((e, blame))
+                 }
+                 Ok(plan) => {
++                    let _k = sm_op_api::prof::span("loop.job_keys");
+                     let keys = job_keys(&plan, input);
++                    drop(_k);
+                     let mut ps = PatchSet::new();
++                    let _g = sm_op_api::prof::span("loop.generate_into");
+                     let r = self.generate_into(input, &plan, field, exec, &mut ps, &Reuse::new(&keys, &cache));
++                    drop(_g);
+                     match r {
+                         Ok(()) => Ok((plan, ps)),
+                         Err(e) => {
+@@ -768,7 +788,9 @@ impl<'r> Driver<'r> {
+             };
+             match step {
+                 Ok((plan, patches)) => {
++                    let _c = sm_op_api::prof::span("loop.commit");
+                     let finished = self.commit(input, &patches, builder, alloc)?;
++                    drop(_c);
+                     let mut attempts = history;
+                     for a in &plan.attempts {
+                         if !attempts.contains(a) {
+diff --git a/crates/sm-scheme-api/src/planner.rs b/crates/sm-scheme-api/src/planner.rs
+index a40b4816..05632a60 100644
+--- a/crates/sm-scheme-api/src/planner.rs
++++ b/crates/sm-scheme-api/src/planner.rs
+@@ -312,16 +312,17 @@ impl<'a, 'r> Planner<'a, 'r> {
+ 
+     fn run(mut self) -> Result<(Plan, Option<InstanceStats>)> {
+         self.p.vertices = self.region.vertices.clone();
+-        self.deck()?;
+-        self.boundary_layers()?;
+-        self.plan_volumes()?;
+-        self.user_copies()?;
+-        self.refresh_copies()?;
++        let _run = sm_op_api::prof::span("plan.run_total");
++        { let _s = sm_op_api::prof::span("plan.deck"); self.deck()?; }
++        { let _s = sm_op_api::prof::span("plan.boundary_layers"); self.boundary_layers()?; }
++        { let _s = sm_op_api::prof::span("plan.plan_volumes"); self.plan_volumes()?; }
++        { let _s = sm_op_api::prof::span("plan.user_copies"); self.user_copies()?; }
++        { let _s = sm_op_api::prof::span("plan.refresh_copies0"); self.refresh_copies()?; }
+         let faces: Vec<Target> = self.region.faces.iter().map(|f| Target::Surface(*f)).collect();
+-        self.plan_all(&faces)?;
++        { let _s = sm_op_api::prof::span("plan.plan_faces"); self.plan_all(&faces)?; }
+         let edges: Vec<Target> = self.region.edges.iter().map(|e| Target::Curve(*e)).collect();
+-        self.plan_all(&edges)?;
+-        self.finish_copies()?;
++        { let _s = sm_op_api::prof::span("plan.plan_edges"); self.plan_all(&edges)?; }
++        { let _s = sm_op_api::prof::span("plan.finish_copies"); self.finish_copies()?; }
+ 
+         // Corner requests from intent, then corner picking per face with a rule.
+         for c in &self.intent.corners {
+@@ -329,10 +330,13 @@ impl<'a, 'r> Planner<'a, 'r> {
+                 self.p.push_vertex_type(Origin::Intent, c.corner, c.vertex_type);
+             }
+         }
++        let _pc = sm_op_api::prof::span("plan.pick_corners");
+         let layouts = self.pick_corners().map_err(|e| self.blame(e))?;
++        drop(_pc);
+ 
+         // Intervals: intent and sizing goals, curve-copy equalities, then scheme equations.
+-        self.sizing_constraints()?;
++        { let _s = sm_op_api::prof::span("plan.sizing_constraints"); self.sizing_constraints()?; }
++        let _sc = sm_op_api::prof::span("plan.scheme_intervals");
+         let eqs: Vec<(EntityId, EntityId)> = self
+             .p
+             .copies
+@@ -359,10 +363,14 @@ impl<'a, 'r> Planner<'a, 'r> {
+                 .ok_or_else(|| SchemeError::UnknownScheme { name: tp.scheme.clone(), target: tp.target })?;
+             s.interval_constraints(&icx, tp.target, &tp.params, &mut IntervalSink::new(&mut self.p, &tp.scheme, tp.target))?;
+         }
++        drop(_sc);
++        let _so = sm_op_api::prof::span("plan.solve");
+         let intervals = match self.drv.solver.solve(&self.region.edges, &self.p.intervals) {
+             Ok(v) => v,
+             Err(e) => return Err(self.blame(e.into())),
+         };
++        drop(_so);
++        let _ts = sm_op_api::prof::span("plan.transforms_schedule");
+ 
+         let stats = self.apply_instances(&intervals, &layouts)?;
+         let transforms = self.plan_transforms()?;
+@@ -1521,8 +1529,11 @@ impl<'a, 'r> Planner<'a, 'r> {
+                 put(*e, r, ent.intervals_seq.0);
+             }
+         }
++        let _gf = sm_op_api::prof::span("plan.goal_field_build");
+         let owned = if self.drv.size.is_none() { field_for(intent.defaults.sizing.as_ref())? } else { None };
+         let field: Option<&dyn SizeField> = self.drv.size.or(owned.as_deref());
++        drop(_gf);
++        let _gl = sm_op_api::prof::span("plan.edge_goals_wall");
+         // The interval goal of an edge is a pure function of the edge and the field, so the
+         // goals of the edges without a request are computed concurrently into one slot per
+         // edge and read back in edge order below. A failure surfaces at the first edge (in
+@@ -1532,7 +1543,28 @@ impl<'a, 'r> Planner<'a, 'r> {
+                 let todo: Vec<EntityId> = self.region.edges.iter().copied().filter(|e| !req.contains_key(e)).collect();
+                 let slots: Vec<Mutex<Option<Result<f64>>>> = todo.iter().map(|_| Mutex::new(None)).collect();
+                 let run = |i: usize| {
+-                    let g = geom::edge_size_goal(topo, todo[i], f);
++                    let t0 = sm_op_api::prof::tcpu();
++                    let gr = geom::edge_size_goal_within(topo, todo[i], f, geom::GOAL_TOLERANCE);
++                    let dt = sm_op_api::prof::tcpu() - t0;
++                    let evals = gr.as_ref().map_or(0, |x| u64::from(x.evaluations));
++                    sm_op_api::prof::add("goal.evals", 0.0, 0.0, evals);
++                    if gr.as_ref().is_ok_and(|x| x.capped) {
++                        sm_op_api::prof::add("goal.capped", 0.0, 0.0, 1);
++                    }
++                    // Same result as `geom::edge_size_goal` (which this replaces for the timing only).
++                    let g = gr.and_then(|x| {
++                        if x.is_converged() {
++                            Ok(x.goal)
++                        } else {
++                            Err(SchemeError::Input(format!("edge {}: size goal {} not resolved (error {})", todo[i], x.goal, x.error)))
++                        }
++                    });
++                    sm_op_api::prof::add("plan.edge_goal_job", 0.0, dt, 1);
++                    if let Ok(l) = geom::edge_length(topo, todo[i]) {
++                        sm_op_api::prof::add(&format!("goal.len.{l:.4}"), 0.0, dt, 1);
++                    }
++                    let bucket = if dt >= 0.1 { "ge100ms" } else if dt >= 0.01 { "ge10ms" } else if dt >= 0.001 { "ge1ms" } else { "lt1ms" };
++                    sm_op_api::prof::add(&format!("goal.cost.{bucket}"), 0.0, dt, 1);
+                     *slots[i].lock().unwrap_or_else(PoisonError::into_inner) = Some(g);
+                 };
+                 match self.drv.exec {
+@@ -1543,6 +1575,7 @@ impl<'a, 'r> Planner<'a, 'r> {
+             }
+             None => Vec::new(),
+         };
++        drop(_gl);
+         let mut goals = goals.into_iter();
+         for &e in &self.region.edges {
+             let c = match req.get(&e).map(|x| &x.0) {

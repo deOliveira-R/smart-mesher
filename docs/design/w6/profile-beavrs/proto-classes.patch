@@ -1,0 +1,47 @@
+--- a/crates/sm-scheme-api/src/classes.rs	2026-12-15 16:10:09
++++ b/crates/sm-scheme-api/src/classes.rs	2026-12-15 16:10:09
+@@ -73,9 +73,17 @@
+         comps.entry(r).or_default().push(i);
+     }
+     sm_op_api::prof::add("classes.comps", 0.0, 0.0, comps.len() as u64);
++    // The copy constraints of each component, ascending (the redundancy check reads only these).
++    let mut by_comp: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
++    for (ri, r) in inp.copies.iter().enumerate() {
++        if let (Some(a), Some(_)) = (ix(&r.item.source), ix(&r.item.target)) {
++            by_comp.entry(uf.find(a)).or_default().push(ri);
++        }
++    }
+     let mut out = Vec::new();
+-    for members in comps.into_values() {
+-        out.push(build_one(inp, &nodes, &adj, &members)?);
++    for (root, members) in comps {
++        let own = by_comp.get(&root).map_or(&[][..], Vec::as_slice);
++        out.push(build_one(inp, &nodes, &adj, &members, own)?);
+     }
+     out.sort_by_key(|c| c.root);
+     Ok(out)
+@@ -98,7 +106,13 @@
+     path: Vec<ConstraintId>,
+ }
+ 
+-fn build_one(inp: &ClassInput<'_>, nodes: &[Target], adj: &[Vec<(usize, usize, bool)>], members: &[usize]) -> Result<CopyClass> {
++fn build_one(
++    inp: &ClassInput<'_>,
++    nodes: &[Target],
++    adj: &[Vec<(usize, usize, bool)>],
++    members: &[usize],
++    own: &[usize],
++) -> Result<CopyClass> {
+     let root_ix =
+         members.iter().copied().min_by_key(|&i| root_key(inp, nodes[i])).ok_or_else(|| SchemeError::Input("empty copy class".into()))?;
+     let root = nodes[root_ix];
+@@ -132,7 +146,8 @@
+         }
+     }
+     // Redundant constraints must agree with the composed placement.
+-    for (ri, r) in inp.copies.iter().enumerate() {
++    for &ri in own {
++        let r = &inp.copies[ri];
+         if tree.contains(&ri) {
+             continue;
+         }

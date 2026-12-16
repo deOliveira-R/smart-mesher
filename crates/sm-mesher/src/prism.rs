@@ -57,6 +57,15 @@ pub struct PrismStrategy {
     rest: DefaultStrategy,
 }
 
+/// A volume the sweep fills, with its source and target faces and the faces that must be meshed
+/// (the roots of the copy classes of the sources).
+struct WedgeVolume {
+    volume: EntityId,
+    source: Vec<EntityId>,
+    target: Vec<EntityId>,
+    roots: Vec<EntityId>,
+}
+
 /// Whether `registry` has the two schemes the strategy needs (`sweep`, `trimesh`); the strategy
 /// is registered by [`MesherConfig::new`] only then.
 pub(crate) fn supported_by(registry: &SchemeRegistry) -> bool {
@@ -97,7 +106,7 @@ impl AutoStrategy for PrismStrategy {
         }
 
         // 2. Plan the sweepable volumes alone to read their source and target faces.
-        let mut wedge: Vec<(EntityId, Vec<EntityId>, Vec<EntityId>)> = Vec::new();
+        let mut wedge: Vec<WedgeVolume> = Vec::new();
         if !sweepable.is_empty() {
             let mut probe = input.intent.clone();
             probe.defaults.sizing = None;
@@ -150,7 +159,19 @@ impl AutoStrategy for PrismStrategy {
                     if src.is_empty() || src.len() != tgt.len() {
                         fallback.push((v, "the sweep plan names no source and target faces".to_owned()));
                     } else {
-                        wedge.push((v, src, tgt));
+                        // The faces that must be meshed: the roots of the copy classes of the sources. A
+                        // source can be a copy of another volume's source (sweeps that run in opposite
+                        // directions through one stack); then only the root is meshed.
+                        let mut roots: Vec<EntityId> = src
+                            .iter()
+                            .filter_map(|&s| match plan.copy_of(Target::Surface(s)) {
+                                Some((class, _)) => class.root.entity(),
+                                None => Some(s),
+                            })
+                            .collect();
+                        roots.sort_unstable();
+                        roots.dedup();
+                        wedge.push(WedgeVolume { volume: v, source: src, target: tgt, roots });
                     }
                 }
             }
@@ -160,16 +181,16 @@ impl AutoStrategy for PrismStrategy {
         // 3. The scratch plan with the wedge choices hard and the rest on the standard lists.
         let mut intent = input.intent.clone();
         let mut forced: Vec<SchemeAssignment> = Vec::new();
-        let all_targets: Vec<EntityId> = wedge.iter().flat_map(|(_, _, t)| t.iter().copied()).collect();
-        for (v, src, tgt) in &wedge {
+        let all_targets: Vec<EntityId> = wedge.iter().flat_map(|w| w.target.iter().copied()).collect();
+        for WedgeVolume { volume: v, source: src, target: tgt, roots } in &wedge {
             let params = serde_json::json!({"source": src, "target": tgt});
             intent.set_scheme(*v, SchemeChoice::with_params("sweep", params.clone(), Firmness::Hard));
             let mut a = SchemeAssignment::new(*v, "sweep");
             a.params = Some(Params(params));
             forced.push(a);
-            for &s in src {
+            for &s in roots {
                 // A face another wedge volume sweeps to is its target: a copy, not a source.
-                if has_scheme(&s) || all_targets.contains(&s) {
+                if has_scheme(&s) || all_targets.contains(&s) || forced.iter().any(|a| a.target == s) {
                     continue;
                 }
                 intent.set_scheme(s, SchemeChoice::new("trimesh", Firmness::Hard));

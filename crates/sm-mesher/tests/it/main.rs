@@ -4,6 +4,7 @@
 mod common;
 
 mod auto;
+mod beavrs_sweep;
 mod budget;
 mod bulk_perf;
 mod cascade;

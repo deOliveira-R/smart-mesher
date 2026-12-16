@@ -268,3 +268,23 @@ fn set_sweep_is_deterministic() {
     let b = run(&sm_scheme_api::ScopedThreads(4));
     assert_eq!(a, b);
 }
+
+/// Automatic mode (no source and target given) finds the two face sets of an imprinted slab, and
+/// the mesh is the one the explicit sets give.
+#[test]
+fn automatic_mode_finds_the_equal_face_sets_of_an_imprinted_volume() {
+    let one = slab(true);
+    let v = one.cut.volumes[0];
+    let (src, dst) = (one.cut.split_faces[0], one.cut.split_faces[1]);
+    let mut explicit = intent(&one);
+    explicit.set_scheme(v, sweep(&src, &dst));
+    let mut auto = intent(&one);
+    auto.set_scheme(v, SchemeChoice::new("sweep", Firmness::Hard));
+    let a = mesh_with(&registry(), &one.topo, &Model::new(), &[v], &explicit, &Sequential).expect("explicit sets");
+    let b = mesh_with(&registry(), &one.topo, &Model::new(), &[v], &auto, &Sequential).expect("automatic sets");
+    let (ma, mb) = (&a.finished.mesh, &b.finished.mesh);
+    assert!(validate(mb).is_empty(), "{:?}", validate(mb));
+    assert_eq!(ma.count(MeshEntityKind::Cell), mb.count(MeshEntityKind::Cell));
+    assert_same(&coords(ma), &coords(mb), "node set");
+    assert_same(&centroids(ma), &centroids(mb), "cell centroids");
+}
