@@ -1266,8 +1266,8 @@ fn lcg(seed: u64, n: usize) -> Vec<Step> {
         // `w` makes a change, `o` (another named writer) holds the id it changes.
         let w = (r % 3) as u8;
         let o = if w == 0 { 1 } else { 0 };
-        if r % 7 == 0 {
-            if (r >> 20) % 2 == 0 {
+        if r.is_multiple_of(7) {
+            if (r >> 20).is_multiple_of(2) {
                 // id reuse: w creates, o looks, w undoes and creates again (the same id, another
                 // entity), o changes the id it saw.
                 out.extend([(w, 0, 0), (o, 9, 0), (w, 4, 0), (w, 0, 0), (o, 1, 999)]);
