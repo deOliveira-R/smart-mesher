@@ -109,6 +109,39 @@ impl TypedOp for Set {
     }
 }
 
+/// Declares a star: the row of the id it names and of its right neighbour, which its params do not name.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+struct Star {
+    #[schemars(extend("x-entity-kind" = ["TopoVolume"]))]
+    id: EntityId,
+}
+impl TypedOp for Star {
+    const NAME: &'static str = "t.star";
+    fn apply(&self, _ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
+        Ok(())
+    }
+    fn reads(&self, _: &State) -> Uses {
+        let next = EntityId::new(EntityKind::TopoVolume, self.id.serial() + 1).unwrap();
+        UseSet::new().live([self.id]).rows("rows", [self.id, next]).into()
+    }
+}
+
+/// Declares every row of a layer.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+struct Whole {
+    #[schemars(extend("x-entity-kind" = ["TopoVolume"]))]
+    id: EntityId,
+}
+impl TypedOp for Whole {
+    const NAME: &'static str = "t.whole";
+    fn apply(&self, _ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
+        Ok(())
+    }
+    fn reads(&self, _: &State) -> Uses {
+        UseSet::new().live([self.id]).all("rows").into()
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 struct SetDefault {
     value: i64,
@@ -145,6 +178,8 @@ fn engine() -> Engine {
     r.register::<Set>().unwrap();
     r.register::<SetDefault>().unwrap();
     r.register::<Poke>().unwrap();
+    r.register::<Star>().unwrap();
+    r.register::<Whole>().unwrap();
     Engine::new(Arc::new(r), Services::new(), Arc::new(DerivedCache::default())).unwrap()
 }
 
@@ -484,6 +519,14 @@ fn uses_named_params_and_batch_uses() {
     let refd = OpRecord::new("t.set", 1, serde_json::json!({"id": "$0.volume", "value": 1})).unwrap();
     assert_eq!(Batch { ops: vec![set(1), refd] }.uses(reg, &state), Uses::Everything);
     assert_eq!(reg.uses_of(&OpRecord::of(&Batch { ops: vec![set(3)] }).unwrap(), &state), b_uses_of(&[set(3)], reg, &state));
+    // a star-shaped member (uses rows its params do not name) or a whole-layer member: the union
+    // at the initial state would be unsound, so the batch is Everything
+    let star = OpRecord::new("t.star", 1, serde_json::json!({"id": serde_json::to_value(vol(2)).unwrap()})).unwrap();
+    let whole = OpRecord::new("t.whole", 1, serde_json::json!({"id": serde_json::to_value(vol(2)).unwrap()})).unwrap();
+    assert!(matches!(reg.uses_of(&star, &state), Uses::Some(_)), "alone it is declared");
+    assert_eq!(Batch { ops: vec![set(1), star.clone()] }.uses(reg, &state), Uses::Everything);
+    assert_eq!(Batch { ops: vec![star, set(1)] }.uses(reg, &state), Uses::Everything);
+    assert_eq!(Batch { ops: vec![set(1), whole] }.uses(reg, &state), Uses::Everything);
 }
 
 fn b_uses_of(ops: &[OpRecord], reg: &Registry, st: &State) -> Uses {

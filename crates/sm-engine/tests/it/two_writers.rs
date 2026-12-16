@@ -83,6 +83,16 @@ fn project(dir: &TempDir, name: &str) -> (Workspace, std::path::PathBuf) {
     (b.create(&p, ProjectConfig::new(name)).unwrap(), p)
 }
 
+fn project_snap(dir: &TempDir, name: &str, every: usize) -> (Workspace, std::path::PathBuf) {
+    let p = dir.project(name);
+    let (b, _) = builder();
+    (b.snapshot_every(Some(every)).create(&p, ProjectConfig::new(name)).unwrap(), p)
+}
+
+fn snapshot_files(p: &std::path::Path) -> BTreeMap<String, Vec<u8>> {
+    tree(p, false).into_iter().filter(|(k, _)| k.contains(".cache/snapshots")).collect()
+}
+
 fn row(ws: &mut Workspace, rev: &Rev, id: EntityId) -> Option<Counter> {
     let s = ws.state_at(rev).unwrap();
     s.layer::<CounterLayer>().unwrap().counters.get(id).cloned()
@@ -729,8 +739,10 @@ fn nothing_is_saved_while_a_turn_is_open_and_the_shared_head_files_stay_the_defa
 #[test]
 fn a_lone_named_writer_gets_the_same_nodes_refs_files_and_replies_as_before() {
     let dir = TempDir::new("tw-lone");
-    let (mut plain, pp) = project(&dir, "plain");
-    let (mut lone, lp) = project(&dir, "lone");
+    // `snapshot_every` is set: the writer's skipped snapshots are taken after its save, so the
+    // `.cache/snapshots` of both projects are the same files.
+    let (mut plain, pp) = project_snap(&dir, "plain", 2);
+    let (mut lone, lp) = project_snap(&dir, "lone", 2);
     let mut a = Agent::new("agent");
     a.look(&mut lone);
     let no_news = |rep: &WriterReply| assert!(rep.moved.is_none() && rep.conflict.is_none(), "{rep:?}");
@@ -769,7 +781,9 @@ fn a_lone_named_writer_gets_the_same_nodes_refs_files_and_replies_as_before() {
         assert_eq!(plain.timeline().refs(), lone.timeline().refs());
         assert_eq!(plain.state_hash(), lone.state_hash());
         assert_eq!(tree(&pp, true).keys().collect::<Vec<_>>(), tree(&lp, true).keys().collect::<Vec<_>>());
+        assert_eq!(snapshot_files(&pp), snapshot_files(&lp), "step {step}");
     }
+    assert!(!snapshot_files(&lp).is_empty(), "the run took persisted snapshots");
     // Same committed files, byte for byte; the same shared HEAD.
     let strip = |m: BTreeMap<String, Vec<u8>>| -> BTreeMap<String, Vec<u8>> {
         m.into_iter().filter(|(k, _)| !k.contains("project.toml")).collect()
@@ -781,6 +795,57 @@ fn a_lone_named_writer_gets_the_same_nodes_refs_files_and_replies_as_before() {
     let log = fs::read_to_string(lp.join(".cache/reflog.jsonl")).unwrap();
     assert!(log.contains("\"writer\":\"agent\""));
     assert!(!fs::read_to_string(pp.join(".cache/reflog.jsonl")).unwrap().contains("writer"));
+}
+
+#[test]
+fn a_snapshot_skipped_inside_a_mark_is_taken_after_the_save_and_one_of_a_rolled_back_node_never() {
+    let dir = TempDir::new("tw-snapmark");
+    let (mut ws, p) = project_snap(&dir, "snapmark", 2);
+    let id = create(&mut ws, "c", 0);
+    // Rolled back: the node at depth 2 is gone, no snapshot is taken, none is owed.
+    let m = ws.mark();
+    ws.apply(&Add { id, delta: 1 }, &opts()).unwrap();
+    ws.rollback(m).unwrap();
+    ws.flush().unwrap();
+    assert!(snapshot_files(&p).is_empty());
+    // Kept: nothing is written inside the mark; the snapshot comes with the flush.
+    let m = ws.mark();
+    let n = ws.apply(&Add { id, delta: 2 }, &opts()).unwrap().node;
+    assert!(snapshot_files(&p).is_empty());
+    ws.release(m);
+    ws.flush().unwrap();
+    let files = snapshot_files(&p);
+    assert_eq!(files.len(), 1, "{:?}", files.keys());
+    assert!(files.keys().next().unwrap().contains(&n.to_string()), "keyed by the node");
+}
+
+#[test]
+fn a_rolled_back_mark_puts_the_kept_stale_redo_stack_back() {
+    let dir = TempDir::new("tw-stale3");
+    let (mut ws, p) = project(&dir, "stale3");
+    let id = create(&mut ws, "c", 0);
+    add(&mut ws, id, 1);
+    ws.undo().unwrap();
+    let mut a = Agent::new("agent");
+    a.look(&mut ws);
+    a.add(&mut ws, id, 5).0.unwrap();
+    ws.close().unwrap();
+    let (b, _) = builder();
+    let mut ws = b.open(&p).unwrap();
+    let kept = fs::read(p.join(".cache/redo.json")).unwrap();
+    assert!(String::from_utf8_lossy(&kept).contains('"') || kept.len() > 2, "a stack is kept");
+    // A script by the user: an op clears the kept stack, then it fails and is rolled back.
+    let m = ws.mark();
+    ws.apply(&Add { id, delta: 2 }, &opts()).unwrap();
+    ws.rollback(m).unwrap();
+    ws.save().unwrap();
+    assert_eq!(fs::read(p.join(".cache/redo.json")).unwrap(), kept, "the kept stack is still on disk");
+    // A kept mark does clear it (the user did act).
+    let m = ws.mark();
+    ws.apply(&Add { id, delta: 2 }, &opts()).unwrap();
+    ws.release(m);
+    ws.save().unwrap();
+    assert_ne!(fs::read(p.join(".cache/redo.json")).unwrap_or_default(), kept);
 }
 
 // ------------------------------------------------------------------ project history lock order

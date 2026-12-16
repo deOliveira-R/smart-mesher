@@ -793,15 +793,23 @@ impl Workspace {
     /// snapshot support or the position is the empty state; prunes old snapshots.
     pub fn snapshot_now(&mut self) -> Result<bool> {
         self.writable()?;
+        let Some(node) = self.session.position() else {
+            if self.project.is_none() {
+                return Err(EngineError::NoProject);
+            }
+            return Ok(false);
+        };
+        let state = self.session.state().clone();
+        self.snapshot_of(node, &state)
+    }
+
+    /// [`snapshot_now`](Self::snapshot_now) for `node` whose state is `state`.
+    pub(crate) fn snapshot_of(&mut self, node: Hash256, state: &State) -> Result<bool> {
         let ctx = self.s.ctx();
         let keep = self.s.snapshot_keep;
         let Some(p) = self.project.as_ref() else {
             return Err(EngineError::NoProject);
         };
-        let Some(node) = self.session.position() else {
-            return Ok(false);
-        };
-        let state = self.session.state();
         if !state.can_snapshot() {
             self.warnings.push(format!("no snapshot at {node}: a non-empty layer has no persisted snapshot support"));
             return Ok(false);
@@ -859,12 +867,16 @@ impl Workspace {
         self.autosave(Some(node))?;
         if let Some(n) = self.s.snapshot_every
             && self.project.is_some()
-            && self.w.hold == 0
             && self.session.timeline().depth(node).is_some_and(|d| d % n == 0)
         {
-            // The op is recorded and saved; a snapshot is only an accelerator.
-            if let Err(e) = self.snapshot_now() {
-                self.warnings.push(format!("snapshot at {node} failed: {e}"));
+            if self.w.hold == 0 {
+                // The op is recorded and saved; a snapshot is only an accelerator.
+                if let Err(e) = self.snapshot_now() {
+                    self.warnings.push(format!("snapshot at {node} failed: {e}"));
+                }
+            } else {
+                // A turn or a mark is open: nothing is saved yet. Taken after the save.
+                self.w.owed_snapshots.push((node, self.session.state().clone()));
             }
         }
         Ok(ApplyReport { node, state: self.session.state().hash(), delta, hidden_diagnostics: hidden })

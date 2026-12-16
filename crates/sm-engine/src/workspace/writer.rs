@@ -33,6 +33,9 @@ pub(super) struct WriterState {
     /// Open turns and marks: while non-zero nothing is saved, so `.cache/HEAD` and
     /// `.cache/redo.json` always belong to the default writer and a rollback is in memory only.
     pub(super) hold: usize,
+    /// Persisted snapshots `commit` skipped while a turn or a mark was open, with the state at
+    /// the node: taken by [`Workspace::flush`] once nothing is open and the save is done.
+    pub(super) owed_snapshots: Vec<(Hash256, State)>,
 }
 
 impl WriterState {
@@ -530,7 +533,37 @@ impl Workspace {
 
     /// Save what a turn or a mark held back, if autosave is on and nothing else is open.
     pub fn flush(&mut self) -> Result<()> {
-        if self.w.hold == 0 { self.autosave(None) } else { Ok(()) }
+        if self.w.hold != 0 {
+            return Ok(());
+        }
+        self.autosave(None)?;
+        self.take_owed_snapshots(false);
+        Ok(())
+    }
+
+    /// Take the persisted snapshots `commit` skipped under a hold, for the nodes a rollback did
+    /// not remove and that are still on the path of a ref (a snapshot is read only on HEAD's
+    /// path). With `saved_only`, a node not yet on disk stays owed for the next [`flush`](Self::flush).
+    /// A snapshot is only an accelerator: a failure is a warning.
+    fn take_owed_snapshots(&mut self, saved_only: bool) {
+        if self.w.hold != 0 || self.w.owed_snapshots.is_empty() || self.s.read_only || self.project.is_none() {
+            return;
+        }
+        let owed = std::mem::take(&mut self.w.owed_snapshots);
+        for (node, state) in owed {
+            let tl = self.session.timeline();
+            let on_path = tl.refs().values().any(|t| tl.common_ancestor(Some(node), Some(*t)) == Some(node));
+            if tl.get(node).is_none() || !on_path {
+                continue;
+            }
+            if saved_only && self.project.as_ref().is_some_and(|p| p.dirty.contains(&node)) {
+                self.w.owed_snapshots.push((node, state));
+                continue;
+            }
+            if let Err(e) = self.snapshot_of(node, &state) {
+                self.warnings.push(format!("snapshot at {node} failed: {e}"));
+            }
+        }
     }
 
     // ------------------------------------------------------------------ undo and redo
@@ -658,13 +691,14 @@ impl Workspace {
     /// nest last-in first-out.
     pub fn mark(&mut self) -> WsMark {
         self.w.hold += 1;
-        WsMark(self.session.mark())
+        WsMark(self.session.mark(), self.w.stale_redo.clone(), self.w.owed_snapshots.len())
     }
 
     /// Keep what happened since the mark.
     pub fn release(&mut self, m: WsMark) {
         self.session.release(m.0);
         self.w.hold = self.w.hold.saturating_sub(1);
+        self.take_owed_snapshots(true);
     }
 
     /// Put HEAD, position, redo stack, refs, reflog and the timeline back as they were at the
@@ -672,6 +706,9 @@ impl Workspace {
     pub fn rollback(&mut self, m: WsMark) -> Result<Vec<Hash256>> {
         self.w.hold = self.w.hold.saturating_sub(1);
         let removed = self.session.rollback(m.0)?;
+        // The default writer's kept stale redo stack is put back: a commit inside the mark cleared it.
+        self.w.stale_redo = m.1;
+        self.w.owed_snapshots.truncate(m.2);
         self.forget_removed();
         Ok(removed)
     }
@@ -812,4 +849,4 @@ fn fill(m: &mut Moved, ch: &StateChanges) {
 }
 
 /// A mark taken with [`Workspace::mark`].
-pub struct WsMark(Mark);
+pub struct WsMark(Mark, Option<Vec<Hash256>>, usize);
