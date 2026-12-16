@@ -7,9 +7,16 @@ and one prototype fix are uncommitted patches in `docs/design/w6/profile-beavrs/
 ## 0. Short answer
 
 1. **Nothing meshes today, on any route, and the first blocker is not speed.** About half of the
-   volumes cannot be swept, because pieces of different axial extent leave imprinted, multi-face
-   end caps (sweep supports only a 1-to-1 face correspondence). This also fails in the lowest
-   zone (z < 35) and the highest (z >= 419), so no axial zone meshes by itself.
+   volumes cannot be swept (205 of 371 on the mini fixture). The cause is not one thing: pieces of
+   different axial extent imprint each other's caps, and automatic sweep discovery handles only
+   the simplest cap layouts. The 205 split into four groups (2.1b): (a) 72 with one bottom and
+   one top face, where a vertex put on a cap edge by a neighbour has no vertical edge to follow;
+   (b) 17 single-cap volumes whose columns have different lengths; (c) 63 with the same number
+   of faces (more than 1) on both caps, which automatic mode never tries as sets; (d) 53 true
+   many-to-one volumes with different cap face counts. The first failing volume on the full deck,
+   Volume#277, is group (a), not a many-to-one case. Many-to-one cases are in the lowest zone
+   (z < 35, Volume#394, 1 against 3 cap faces) and the highest (z >= 419, Volume#414, 2 against 1),
+   so no axial zone meshes by itself.
 2. **The tet route is refused over budget on every size setting tried (4.2e8 to 4.4e10 cells
    against a ceiling of 1e8)**, and it takes 35 to 268 s of wall (up to 1744 CPU s) to find that out.
 3. **The wedge and hex routes would fit the budget** (about 1.6e7 to 8e7 cells, arithmetic from the
@@ -41,6 +48,8 @@ of edge-goal jobs, and counters in `build_classes`. `perf record -F 97 -g` on se
 | 20261216-002758-w68-beavrs-c6b | zone_lt35_p, zone_ge419_p, zone_lt35_1_p, tet_E3, tet_E6 | zones, more tet settings |
 | 20261216-004838-w68-beavrs-c8a | rr1_s rr1_p rr2_p rr2_s rr3_s rr3_p | 3 interleaved rounds, stock vs fix 1, wedge, 8 threads |
 | 20261216-004957-w68-beavrs-c9b | table_a17, table_mini, p_mini_sweep | per-class join, 17x17 volume count |
+| 20261216-014957-w68-beavrs-review-caps | (reviewer's) planar cap faces of every mini volume | groups of 2.1b |
+| 20261216-020045-w68-beavrs-review-ex | (reviewer's) single-cap volumes re-planned with explicit bottom and top faces | groups of 2.1b |
 
 Limits, stated plainly. The binding rule asks for at least 3 interleaved rounds per comparison in one
 job. The headline comparison (wedge route, stock against fix 1, 8 threads) has them: job c8a, order
@@ -70,42 +79,57 @@ The fuel-clad gap is 0.0079 cm thick and 366 cm tall, 264 gaps.
 | Route | Result | Refusal (code) | Count | Example |
 |---|---|---|---|---|
 | tet (`strategy: "tet"`) | refused before generating | `mesh.over_budget` | whole run | estimate 1.815e10 against 2e7 (intake script), see 2.3 |
-| wedge (`prism`), full | fails in plan, no cells | `no applicable scheme` (map: "N faces; map needs exactly 6"; sweep: "no pair of faces gives columns (last: source and target share a vertex)"; tetmesh: Rejected, "overridden by imposition ... Caps") | first failing volume is Volume#277 (10 faces); about 55% of volumes by the mini fixture | Volume#277, z 37.16 to 40.52, 1.26 x 1.26 |
-| wedge, zone z < 35 only | same failure | same | first at Volume#394 (5 faces, z 20 to 35) | Volume#394 |
-| wedge, zone z >= 419 only | same failure | same | first at Volume#414 (4 faces) | Volume#414 |
+| wedge (`prism`), full | fails in plan, no cells | `no applicable scheme` (map: "N faces; map needs exactly 6"; sweep: one of the messages of 2.1b, the "share a vertex" text is only the error of the last face pair tried; tetmesh: Rejected, "overridden by imposition ... Caps") | first failing volume is Volume#277 (10 faces), in every prism run; 205 of 371 (55%) on the mini fixture, four groups in 2.1b | Volume#277, z 37.16 to 40.52, 1.26 x 1.26: one bottom face and one top face (also on the full deck), group (a): "found 0" at `discover.rs:272` |
+| wedge, zone z < 35 only | same refusal | same | first at Volume#394 (5 faces, z 20 to 35) | Volume#394: caps 1 against 3, true many-to-one, group (d) |
+| wedge, zone z >= 419 only | same refusal | same | first at Volume#414 (4 faces) | Volume#414: caps 2 against 1, true many-to-one, group (d) |
 | hex (`default` strategy) | replans once per failed volume | same as wedge, then a replan | stock: 50 plans in 1755 s, killed at the 1800 s cap (job a2, `hex10`); with fix 1: 373 plans in 246 s (job c4a, `hex10_p`, cancelled) and 245 plans in 164 s inside a 300 s cap (job c5a, `hex10s_p`); no run ended. The mini fixture fails at Volume#238 after 257 s (job c2a, `m_hex`) | Volume#238 (10 faces) |
 
 Mini fixture (`ref_beavrs_mini3x3`, 371 volumes) probe with strategy forced to `sweep`
 (leg `p_mini_sweep`, job c2a, one `mesh.plan` per volume):
 
-- 182 volumes: "no pair of faces gives columns (last: source and target share a vertex)".
-  The "share a vertex" text (`discover.rs:120`) is only the last pair tried; the real reason is below.
-- 23 volumes: "vertex needs exactly one linking edge ... an imprinted line with an interior
-  vertex is not supported" (`discover.rs:272`).
-- 166 volumes pass the sweep test at the volume level.
+- 205 volumes fail, 166 pass the sweep test at the volume level. The original run reported the
+  failures as 182 "no pair of faces gives columns (last: source and target share a vertex)" plus 23
+  "vertex needs exactly one linking edge" (`discover.rs:272`). **That split is not a cause
+  breakdown.** The "share a vertex" text (`discover.rs:120`) is only the error of the LAST face pair
+  `find_columns` tried (`scheme.rs:59-87`); in automatic mode it tries 1-to-1 pairs only. The review
+  below (2.1b) replaces it.
 - All failures lie in the active region z 35 to 423 on the mini fixture. On the full deck I measured
-  only that the first failing volume in each end zone (z < 35, z >= 419) fails the same way; I did
-  not count refusals per class on the full deck with the sweep strategy (see 2.1b).
+  only that the first failing volume in each zone (z < 35, z >= 419, and the first overall,
+  Volume#277) fails; I did not count refusals per class on the full deck with the sweep strategy.
 
-### 2.1b Per volume class
+### 2.1b The 205 mini failures, four groups (review measurement)
 
-The mini fixture holds 371 volumes in 13 cross-section classes (by bbox x, y). Verdicts of the forced
-`sweep` probe (leg `p_mini_sweep`, job c9b, re-run of c2a's; same counts), joined to the
-volume table of the same import (leg `table_mini`). "OK" is the volume-level verdict only; those
-volumes still need their face schemes.
+The reviewer counted the planar cap faces of every mini volume (job `20261216-014957-w68-beavrs-review-caps`)
+and re-planned every single-cap volume with its bottom and top faces given explicitly (job
+`20261216-020045-w68-beavrs-review-ex`). I did not rerun these; the numbers are the reviewer's and
+replace my earlier inferred split (182 "mismatch" and 23 "interior vertex"), which was wrong
+because the "share a vertex" text was read as the cause.
 
-| Cross section (cm) | Mini volumes | Sweep OK | Mismatch (`discover.rs:202`/`:365`) | Interior vertex (`discover.rs:272`) |
+| Group | Volumes | Cap faces (bottom, top) | Refusal | Example |
 |---|---|---|---|---|
-| 1.260 x 1.260 | 189 | 36 | 139 | 14 |
-| 0.914 x 0.914 | 54 | 30 | 18 | 6 |
-| 1.221 x 1.221 | 54 | 54 | 0 | 0 |
-| 1.220 x 1.220 | 18 | 16 | 2 | 0 |
-| 1.204 x 1.204 | 17 | 6 | 8 | 3 |
-| 0.800 x 0.800 (gap) | 12 | 6 | 6 | 0 |
-| 0.784 x 0.784 (pellet) | 6 | 0 | 6 | 0 |
-| 0.129 x 0.129 | 6 | 6 | 0 | 0 |
-| 0.968, 1.123, 0.874, 1.008, 1.092 (5 classes) | 15 | 12 | 3 | 0 |
-| total | 371 | 166 | 182 | 23 |
+| (a) one cap face each, vertex on a cap edge without a vertical edge | 72 | 1 and 1 | `discover.rs:272`, "found 0" | Volume#277: Face#227 is split at y=-1.86999 on both its bottom and top edges (the split vertex comes from a neighbour); no vertical edge joins the two vertices |
+| (b) single cap each, columns have different lengths | 17 | 1 and 1 | `discover.rs:301`, "columns have different lengths" | Volume#297, Volume#311 |
+| (c) same number of faces (more than 1) on both caps | 63 | n and n, n > 1 | none tried: automatic mode (`scheme.rs:59-87`) tries 1-to-1 pairs only; the same volumes work as sets when given explicitly through `discover_column_sets` | Volume#170 (2 against 2) |
+| (d) true many-to-one, different cap face counts | 53 | m and n, m != n | `discover.rs:202`, `:365` ("the sets differ in size ... many-to-one sweeps are not supported") | Volume#87 (1 against 3), Volume#253 |
+| total | 205 | | | |
+| sweep OK (volume level) | 166 | | | |
+
+Per class, failures (a to d together; the group is not split per class, which I did not measure):
+
+| Cross section (cm) | Mini volumes | Sweep OK | Fail |
+|---|---|---|---|
+| 1.260 x 1.260 | 189 | 36 | 153 |
+| 0.914 x 0.914 | 54 | 30 | 24 |
+| 1.221 x 1.221 | 54 | 54 | 0 |
+| 1.220 x 1.220 | 18 | 16 | 2 |
+| 1.204 x 1.204 | 17 | 6 | 11 |
+| 0.800 x 0.800 (gap) | 12 | 6 | 6 |
+| 0.784 x 0.784 (pellet) | 6 | 0 | 6 |
+| 0.129 x 0.129 | 6 | 6 | 0 |
+| 0.968, 1.123, 0.874, 1.008, 1.092 (5 classes) | 15 | 12 | 3 |
+| total | 371 | 166 | 205 |
+
+(Probe: forced `sweep` strategy, leg `p_mini_sweep`, jobs c2a and c9b; classes joined from leg `table_mini`.)
 
 These counts are **from the mini fixture, not the full deck**, which has 25 classes (up to 12 have no mini
 counterpart; mapping by bbox is only by class, not by axial layer, so layer-by-layer counts are not
@@ -133,12 +157,14 @@ the fix 1 binary (about 2.3 h); I did not run it.
 ### 2.2 Why they fail (inspect leg, job c5a)
 
 Concentric pieces (pellet, end plug, gap, clad) of the same pin have **different axial
-extents**, so the top face of one piece is imprinted by the edges of its neighbours.
-Example: Volume#87 (bottom end plug, z 35 to 36.75) has one bottom disc and a top that
+extents**, so the cap of one piece is imprinted by the edges of its neighbours. That produces
+all four groups of 2.1b: neighbours put vertices on cap edges (a, b), or split caps into
+several faces (c, d). Only (d) is a true many-to-one sweep. Examples of (d): Volume#87 (bottom end plug, z 35 to 36.75) has one bottom disc and a top that
 is split by imprints into the pellet disc (Face#381 sits below the pellet; the plug top carries Face#514 among them), a gap ring and a clad
 ring. The face sets are 1 against 3 (`discover.rs:202`, "the sets differ in size ... many-to-one
 sweeps are not supported"). Volume#253 (pellet, z 36.75 to 402.5): bottom Face#381, top split into
-Face#483 (area 0.470) and Face#484 (0.0131). The 17x17 exit deck has aligned pins, which is why it meshes.
+Face#483 (area 0.470) and Face#484 (0.0131). The 17x17 exit deck has aligned pins, which is why it meshes. Volume#277 (group a) is a different
+mechanism: one cap face on each end, with an extra vertex from a neighbour.
 
 **A tet fallback does not rescue these volumes.** Neighbouring swept volumes impose quad caps on the
 shared faces (`overridden by imposition from Volume#...: Caps`), so a tet volume next to a swept one is
@@ -263,7 +289,7 @@ linear, and the one quadratic stage is the copy-class build.
 | # | Cause | Measured share | Where | Bit-identical? | End state if fixed |
 |---|---|---|---|---|---|
 | 1 | Redundancy loop over all copy constraints, once per connected component: quadratic | wedge: 185 of 237 s (78%); hex: 1722 of 1755 s (98%); perf: `build_classes` self 77%, `binary_search` 74.8% | `crates/sm-scheme-api/src/classes.rs:131` (`build_classes` line 54, called from `Planner::refresh_copies`, `planner.rs:601`) | Yes by construction; verified on 17x17 exit deck: stock, fix, fix at 1 thread all give `5f5845765a12fe83 c756d7e30cfdff37` and 3,531,240 wedges | Wedge: fails at the first non-sweepable volume after 40 s total (was 237 s). Hex: 0.66 s per replan, still no end (needs cause 2). Does not mesh |
-| 2 | Imprinted multi-face caps: sweep needs a 1-to-1 face correspondence; tet fallback is not conformal with swept neighbours | blocks every route; first failure in every zone; about 55% of volumes by the mini fixture | `crates/sm-scheme-sweep/src/discover.rs:118-123`, `:202`, `:272`, `:365`; `params.rs:134` | No: new capability, but only where a run errors today, so every meshing deck keeps its output (to be proven with the 17x17 hashes and `downstream`) | With causes 1 and 2 fixed the deck can reach generate. Time and memory then unknown (not measured); the wedge count would be 1.6e7 to 8e7 |
+| 2 | Sweep discovery fails on imprinted caps; tet fallback is not conformal with swept neighbours. Four groups (mini, 205 of 371 = 55%; review jobs `20261216-014957-w68-beavrs-review-caps`, `20261216-020045-w68-beavrs-review-ex`): (a) 72 single-cap volumes with a cap-edge vertex that has no vertical edge (`discover.rs:272`); (b) 17 single-cap volumes with columns of different lengths (`discover.rs:301`); (c) 63 volumes with equal face counts above 1 that automatic mode never tries as sets (`scheme.rs:59-87`); (d) 53 true many-to-one (`discover.rs:202`, `:365`). Not measured: the run time of these (they are failures, not time), whether `emit.rs:219` (closed imprinted edges, the BEAVRS imprints are circles) blocks (c) and (d) once discovery passes | blocks every route; first failure on the full deck is Volume#277, group (a) | `crates/sm-scheme-sweep/src/discover.rs:202`, `:272`, `:301`, `:365`; `scheme.rs:59-87`; `emit.rs:219`; `params.rs:134` | No: new capability, but only where a run errors today, so every meshing deck keeps its output (to be proven with the 17x17 hashes and `downstream`) | With causes 1 and 2 fixed (all four groups, and `emit.rs:219` if it blocks) the deck can reach generate. Time and memory then unknown (not measured); the wedge count would be 1.6e7 to 8e7 |
 | 3 | Edge goals before the budget check: 76,391 jobs of 22 ms, `Graded::query` is 70.7% self, the refusal comes after | tet: 211.7 of 268 s wall; 1691 of 1744 CPU s; 97% of perf in `edge_size_goal_within`; hot jobs: 10,614 edges of 5.715 cm cost 560 CPU s | `crates/sm-scheme-api/src/geom.rs:233` (`edge_size_goal_within`), `planner.rs:1482` (`sizing_constraints`), `crates/sm-sizing/src/grade.rs:56` (`Graded::query`); budget check at `driver.rs:713` | A cheap early refusal changes the refusal text (the number), so not bit-identical for refused runs; speeding `query` is bit-identical | Tet refusal in seconds instead of 268 s; the deck still does not mesh with tet (4e8 or more cells) |
 | 4 | Size-field build is serial and allocates: 18.5 s, 2.6 GB | 18.5 of 40 s in the fixed wedge run (46%); 24.4 s at the intake setting | `crates/sm-sizing/src/thickness.rs:549` (`thickness_field_impl`, 47.6% of perf), `curvature.rs:189` (`curvature_field`, 39.4%), `grade.rs:39` (`Graded::new`, 10.3%) | Yes if reductions keep a fixed order | Saves up to about 15 s and 1 to 2 GB; the build stays linear |
 | 5 | Import is serial | 12.8 s (32% of perf in `build_reusing`) | `crates/sm-csgbrep/src/op.rs:484` (`build_reusing`) | Yes if order kept | Saves under 10 s |
@@ -276,6 +302,10 @@ generation, commit and validate on this deck, so none is claimed. The 17x17 deck
 
 ## 5. What the combine must know
 
+- Correction after review: an earlier version of this report presented the cause-2 split (182 mismatch,
+  23 interior vertex, "about 55%") as measured and attributed Volume#277 to multi-face caps. The
+  per-volume cap counts were not measured by me; they are the reviewer's (2.1b). Section 6 is
+  restated from them.
 - Fix 1 prototype: `proto-classes.patch` (applies on top of `instrumentation.patch`). It groups the
   copy constraints by component once and passes only a component's own constraints to `build_one`.
   It is identical in output to the loop it replaces by construction and confirmed on the 17x17 exit
@@ -293,34 +323,51 @@ generation, commit and validate on this deck, so none is claimed. The 17x17 deck
   `tools/cloud/run.sh crates` and `downstream` were not run (nothing to check). Global rows
   expected to move from this task: none. From fix 1: none (bit-identical). From fix 2: possibly the
   intake census rows for BEAVRS (from refused to meshing); the owner of fix 2 must list them.
-- Open items: the generation, commit and validate stages on BEAVRS were never reached;
+- Open items: whether `emit.rs:219` rejects the circle imprints in (c) and (d) is untested (reading
+  suggests so, not measured); the per-class split of groups (a) to (d); the full-deck count by group;
+  the generation, commit and validate stages on BEAVRS were never reached;
   the wedge cell estimate is arithmetic; the 1-round limit in section 1; the `n5` deck was not rerun;
   `mesh.plan` per volume with the default strategy only offers `map`, so a per-volume census of
   sweep refusals on the full deck needs the sweep or prism strategy (a per-volume run with the sweep strategy was
   started and cancelled after 8 min with no output; the default-strategy run, `probe_beavrs_p`, finished in 93 s but every volume
   reports only the `map` refusal).
 
-## 6. Proposal: ONE follow-up task, BEAVRS-SWEEP
+## 6. Proposal: ONE follow-up task, BEAVRS-SWEEP (restated from the corrected causes)
 
-Owner crate: `sm-scheme-sweep` (`discover.rs`, `params.rs`, `scheme.rs`) and its tests. Fix 1 is an
-orchestrator edit of `sm-scheme-api` and goes in first (section 5); the task starts from it.
+Owner crate: `sm-scheme-sweep` (`discover.rs`, `scheme.rs`, `emit.rs`, `params.rs`) and its tests.
+Fix 1 is an orchestrator edit of `sm-scheme-api` and goes in first (section 5). Work in this order,
+cheapest and largest first, each step measured on the mini fixture by the number of volumes that
+leave the 205:
 
-**Required behaviour** (a mechanism is not prototyped, and Volume#253 shows why it is not obvious:
-its bottom face has one vertex and its top has an extra circle with no bottom counterpart, so
-"match columns by shared vertices" alone does not apply). A prismatic volume whose end caps are
-different face sets, because neighbours imprinted one end, must sweep when the faces of the more
-finely split cap partition the other cap's region and the lateral faces are ruled. The
-sweep must keep its caps conformal with the volume's neighbours, so the swept result remains
-conformal with the swept neighbours (a tet fallback is not, section 2.2). Both failure modes must
-be handled: the face-set mismatch (`discover.rs:202`, `:365`, 182 of 371 mini volumes) and the
-imprinted line with an interior vertex (`discover.rs:272`, 23 of 371).
+1. **Automatic cap face sets (group c, 63 volumes)**: let `find_columns` (`scheme.rs:59-87`) try
+   equal-size face sets through `discover_column_sets`, not only 1-to-1 pairs, when the 1-to-1 pairs
+   fail. Already shown to work when the sets are given explicitly (Volume#170).
+2. **`emit.rs:219`**: it rejects closed imprinted edges, and the BEAVRS imprints are circles. It is
+   likely to block even equal-count set sweeps, so check it with step 1, before step 3.
+3. **Cap-edge vertex without a vertical edge (group a, 72 volumes, first full-deck failure
+   Volume#277)**: `discover.rs:272` must follow a column through a vertex that a neighbour put on a
+   cap edge (an extra vertex on bottom and top edges at the same position, no vertical edge).
+4. **Columns of different lengths (group b, 17 volumes)**: `discover.rs:301`, examples Volume#297,
+   Volume#311. The cause is not yet diagnosed.
+5. **True many-to-one (group d, 53 volumes, e.g. Volume#87 1 against 3, Volume#253, and the zone
+   volumes Volume#394, Volume#414)**: this may need a copy constraint from several source faces to
+   one target face. `requirements()` emits one Surface-to-Surface `CopyConstraint` per pair, and
+   `sm-scheme-api` is frozen, so the change may be an API change request to the orchestrator
+   (`status: blocked_on_api`), not containable in `sm-scheme-sweep`. Containment has not been shown.
+   Do steps 1 to 4 first; if step 5 needs the API, stop and send the request with the proposed
+   signature.
+
+The sweep keeps its caps conformal with swept neighbours (a tet fallback is not, section 2.2).
 
 **Acceptance**, in order:
 1. The 17x17 exit script head still gives `5f5845765a12fe83 c756d7e30cfdff37` (and the full exit
    pin `ef05c4498fc51634 0e74ba9b81aef51c`), at 1 and 8 threads.
-2. `prism` on the mini fixture: all 371 volumes plan, mesh and validate.
-3. Zone z < 35 on the full deck, then the full deck at the in-plane setting of 2.3 with 10 cm axial
-   intervals, under the 1e8 budget, with a stage table (import, size field, plan, each scheme,
-   commit, validate) at 1 and 8 threads on c3-standard-8, 3 interleaved rounds.
+2. `prism` on the mini fixture: after steps 1 to 4, the count of failing volumes drops from 205 by
+   at most 152 (63 + 72 + 17); the 53 many-to-one remain with their reason. **All 371 volumes mesh
+   only if step 5 is done.**
+3. After step 5 (or its API request): zone z < 35 on the full deck, then the full deck at the in-plane
+   setting of 2.3 with 10 cm axial intervals, under the 1e8 budget, with a stage table (import,
+   size field, plan, each scheme, commit, validate) at 1 and 8 threads on c3-standard-8, 3
+   interleaved rounds.
 
 Size-field and import work (causes 4 and 5) comes after: about 30 s of a run that will take minutes.
