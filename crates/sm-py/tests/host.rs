@@ -35,6 +35,7 @@ fn params_for(method: &str) -> Vec<Value> {
         ],
         "query" => vec![json!({"name": "model.list", "input": {}}), json!({"name": "no.such_query"})],
         "script.run" => vec![json!({"text": "let b = model.create_brick(x: 2.0)\n"}), json!({"text": "model.nothing()\n"})],
+        "session.script" => vec![json!({}), json!({"view": "journal"}), json!({"view": "path", "branch": "nope"})],
         "script.record" => vec![json!({}), json!({"verify": true})],
         "timeline.log" => vec![json!({"limit": 5}), json!({})],
         "timeline.checkout" => vec![json!({"rev": "empty"}), json!({"rev": {"ref": "nope"}})],
@@ -86,6 +87,21 @@ fn strip(p: &(Option<Value>, Option<Value>)) -> Value {
     let mut v = json!({"result": p.0, "error": p.1});
     walk(&mut v);
     v
+}
+
+/// F14 item 4: `session.script` is answered by the server itself, so the Python host gets it.
+#[test]
+fn host_answers_session_script_with_a_script_that_reproduces_the_session() {
+    let h = host();
+    run(&h, BRICK);
+    let r = h.call("session.script", &json!({})).expect("session.script");
+    let text = r["text"].as_str().expect("text");
+    assert!(text.contains("model.create_brick"), "{text}");
+    assert_eq!(r["view"], "path");
+    let fresh = host();
+    run(&fresh, text);
+    let hash = |h: &Host| h.call("session.hash", &json!({})).expect("hash")["state"].clone();
+    assert_eq!(hash(&h), hash(&fresh));
 }
 
 #[test]

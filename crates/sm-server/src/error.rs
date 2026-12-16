@@ -109,6 +109,7 @@ impl From<&EngineError> for SessionError {
             EngineError::NotPersisted { node: Some(node), .. } => {
                 out.data = serde_json::json!({ "node": node });
             }
+            EngineError::Writer(w) => out.data = w.data(),
             _ => {}
         }
         out.with_refusal(e.refusal())

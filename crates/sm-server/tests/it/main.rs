@@ -16,6 +16,7 @@ mod registry;
 mod script_record;
 mod session;
 mod session_inputs;
+mod session_script;
 mod sweep_dirs_export;
 mod transport;
 mod ungraded_wiring;

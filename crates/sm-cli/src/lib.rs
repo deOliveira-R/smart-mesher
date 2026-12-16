@@ -2,8 +2,8 @@
 //!
 //! Every subcommand is one [`sm_protocol::Request`] (preceded by `session.open` under `-p`, and
 //! followed by `session.save` after a command that changes a project). The crate holds no
-//! modeling or meshing logic and builds no workspace (two F13 exceptions use `sm-engine`'s public API: the
-//! read-only `session.script` answer and the closed-project `history` setting): [`run`] codes against
+//! modeling or meshing logic and builds no workspace (one F13 exception uses `sm-engine`'s public API: the
+//! closed-project `history` setting): [`run`] codes against
 //! `dyn Endpoint`, so tests drive it with a recording fake and the binary hands it an in-process
 //! [`sm_server::Server`] built from [`sm_server::standard`] ([`connect_standard`]).
 //!
@@ -28,7 +28,7 @@ use clap::Parser;
 use serde_json::Value;
 use sm_protocol::{
     ApplyResult, Endpoint, EntityId, ExportFormat, ExportResult, ExportSource, Hash256, HashResult, INTERNAL_ERROR, INVALID_PARAMS,
-    RecordCheck, RecordForks, Request, Rev, RpcError, ScriptInput, ScriptRecordResult, ScriptResult, ScriptView, SessionScriptResult,
+    RecordCheck, RecordForks, Request, Rev, RpcError, ScriptRecordResult, ScriptResult, ScriptView, SessionScriptResult,
     StatusResult,
 };
 
@@ -113,60 +113,7 @@ pub fn connect_standard(settings: &Settings) -> Result<Box<dyn Endpoint>, String
     let batch = settings.batch_saves;
     let server = sm_server::Server::from_factory(move || sm_server::standard_with(author.clone(), time.clone()).autosave(!batch))
         .map_err(|e| e.to_string())?;
-    Ok(Box::new(ScriptingServer(server)))
-}
-
-/// The in-process server, answering `session.script` from the engine (`Workspace::export_script`).
-///
-/// The method is read-only, so it needs the workspace only to look at. `sm-server` does not
-/// dispatch it yet; when it does, this wrapper can go and `connect_standard` returns the server.
-struct ScriptingServer(sm_server::Server);
-
-impl Endpoint for ScriptingServer {
-    fn call(&mut self, req: Request) -> Result<Value, RpcError> {
-        match req {
-            Request::Script { view, branch, check, verify } => script_export(self.0.workspace(), view, branch, check, verify),
-            other => self.0.call(other),
-        }
-    }
-}
-
-fn script_export(
-    ws: &sm_engine::Workspace,
-    view: ScriptView,
-    branch: Option<String>,
-    check: RecordCheck,
-    verify: bool,
-) -> Result<Value, RpcError> {
-    use sm_engine::{ScriptCheck, ScriptOptions};
-    let o = ScriptOptions {
-        view: match view {
-            ScriptView::Journal => sm_engine::ScriptView::Journal,
-            _ => sm_engine::ScriptView::Path,
-        },
-        branch,
-        check: match check {
-            RecordCheck::None => ScriptCheck::None,
-            RecordCheck::Every => ScriptCheck::Every,
-            _ => ScriptCheck::Tips,
-        },
-        verify,
-    };
-    let x = ws.export_script(&o).map_err(engine_error)?;
-    let inputs = x.inputs.into_iter().map(|i| ScriptInput::new(i.sha256, i.path)).collect();
-    let r = SessionScriptResult::new(
-        x.text,
-        view.name().to_owned(),
-        x.nodes as u64,
-        x.statements as u64,
-        x.refs,
-        inputs,
-        x.notes,
-        x.complete,
-        x.source.map(|s| s.name().to_owned()),
-        x.verified,
-    );
-    serde_json::to_value(r).map_err(|e| RpcError::internal(e.to_string()))
+    Ok(Box::new(server))
 }
 
 fn engine_error(e: sm_engine::EngineError) -> RpcError {

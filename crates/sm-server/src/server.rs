@@ -10,8 +10,8 @@ use sm_lang::diag::render_all;
 use sm_lang::{Event, Interpreter, Options, SourceMap};
 use sm_op_api::{OpInfoOwned, QueryInfoOwned, Rev};
 use sm_protocol::{
-    ApplyResult, CatalogResult, Endpoint, HashResult, PROTOCOL_VERSION, RecordCheck, RecordForks, Request, RpcError, ScriptRecordResult,
-    ScriptResult,
+    ApplyResult, CatalogResult, Endpoint, HashResult, PROTOCOL_VERSION, RecordCheck, RecordForks, Request, RpcError, ScriptInput,
+    ScriptRecordResult, ScriptResult, ScriptView, SessionScriptResult,
 };
 
 use crate::error::{ServerError, SessionError};
@@ -300,6 +300,7 @@ impl Server {
                 to_json(&r)
             }
             Request::ScriptRecord { forks, check, verify, raw } => self.record_script(forks, check, verify, raw),
+            Request::Script { view, branch, check, verify } => script_export(&self.ws, view, branch, check, verify),
             Request::Save => {
                 self.host().save()?;
                 to_json(&status_result(&self.ws))
@@ -318,6 +319,45 @@ impl Endpoint for Server {
             other => self.dispatch(other).map_err(RpcError::from),
         }
     }
+}
+
+/// `session.script`: the session as a script that reproduces it from cold (`Workspace::export_script`).
+/// Read-only: it only looks at the workspace.
+fn script_export(
+    ws: &sm_engine::Workspace,
+    view: ScriptView,
+    branch: Option<String>,
+    check: RecordCheck,
+    verify: bool,
+) -> Result<Value, SessionError> {
+    use sm_engine::{ScriptCheck, ScriptOptions};
+    let o = ScriptOptions {
+        view: match view {
+            ScriptView::Journal => sm_engine::ScriptView::Journal,
+            _ => sm_engine::ScriptView::Path,
+        },
+        branch,
+        check: match check {
+            RecordCheck::None => ScriptCheck::None,
+            RecordCheck::Every => ScriptCheck::Every,
+            _ => ScriptCheck::Tips,
+        },
+        verify,
+    };
+    let x = ws.export_script(&o)?;
+    let inputs = x.inputs.into_iter().map(|i| ScriptInput::new(i.sha256, i.path)).collect();
+    to_json(&SessionScriptResult::new(
+        x.text,
+        view.name().to_owned(),
+        x.nodes as u64,
+        x.statements as u64,
+        x.refs,
+        inputs,
+        x.notes,
+        x.complete,
+        x.source.map(|s| s.name().to_owned()),
+        x.verified,
+    ))
 }
 
 fn internal(e: impl std::fmt::Display) -> RpcError {
