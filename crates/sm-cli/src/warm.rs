@@ -1118,6 +1118,10 @@ mod imp {
         /// server process. It tells a client "something may have moved since you last looked"
         /// within one server's life; the position of a writer is the node hash it last saw.
         rev: u64,
+        /// The default writer (`user`) is known to this endpoint: set by the first request without a
+        /// writer that can change the project, so a named writer's script is all or nothing from then on
+        /// (design 6.1). Reset whenever the endpoint is opened anew.
+        user_known: bool,
     }
 
     enum After {
@@ -1131,6 +1135,7 @@ mod imp {
                 self.shared.set(State::Running, "replay of the project", None);
                 self.rev += 1;
                 self.ep = Some((self.make)(&self.settings)?);
+                self.user_known = false;
             }
             Ok(())
         }
@@ -1248,6 +1253,13 @@ mod imp {
                         // attached. The typed command line sends no writer, so it is made the default
                         // writer for this request; a named writer's server learns the names of the
                         // others (any request of a name registers it; the catalog is the cheapest).
+                        // A request without a writer that can change the project is the user's: tell the
+                        // server once, so the script of a named writer sees that someone else works here
+                        // even when the user never ran a script.
+                        if env.writer.is_none() && !self.user_known && matches!(eff, Effect::Changes) {
+                            let _ = ep.call_as(Request::Catalog, Some(&WriterContext::new(sm_server::DEFAULT_WRITER)));
+                            self.user_known = true;
+                        }
                         let others: Vec<String> = lk(&self.shared.attached).values().map(|a| a.name.clone()).collect();
                         let own = env.writer.as_ref().map(|w| w.name.clone());
                         let script = matches!(env.request, Request::ScriptRun { .. });
@@ -1314,6 +1326,7 @@ mod imp {
             read_wait: Duration::from_secs(10),
             shared: Shared::new(),
             rev: 0,
+            user_known: false,
         }
     }
 
@@ -1346,6 +1359,7 @@ mod imp {
             read_wait: env_secs("SMESH_WARM_READ_SECS", DEFAULT_READ_SECS),
             shared: shared.clone(),
             rev: 0,
+            user_known: false,
         };
         // Connections are answered on threads of their own, so a client that waits for the serving
         // thread (busy with another client's command) hears beats and `ping` gets an answer.

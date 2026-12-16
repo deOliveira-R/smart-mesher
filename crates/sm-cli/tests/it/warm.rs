@@ -905,20 +905,35 @@ fn hazard_d_a_script_on_a_shared_mesh_is_all_or_nothing() {
     let o = a.smesh(&p, true, &["run", bad.to_str().unwrap()]);
     assert_eq!(o.0, 1, "{}", o.2);
     assert_eq!(nodes(&a, &p), 1, "a lone writer keeps the statements before the failure");
-    // The agent alone (nothing else has spoken as a writer): today's behaviour for it too.
-    let mut m = McpClient::start(&a, &p);
-    let r = m.call("run_script", json!({"text": "let b = model.create_brick(x: 1.0, y: 1.0, z: 1.0)\nmodel.nothing_like_this()\n"}));
+    // The agent alone, on a project the user has not touched in this server's life: today's
+    // behaviour for it too. (Rewritten: it used to run after the user's own warm `run`, which now
+    // registers the user as a writer, so the agent's script is atomic there.)
+    let p2 = a.project("hz-d-agent");
+    let mut m2 = McpClient::start(&a, &p2);
+    let r = m2.call("run_script", json!({"text": "let b = model.create_brick(x: 1.0, y: 1.0, z: 1.0)\nmodel.nothing_like_this()\n"}));
     assert_eq!(r["isError"], true, "{r}");
-    assert_eq!(nodes(&a, &p), 2, "a lone agent keeps the statements before the failure");
+    assert_eq!(nodes(&a, &p2), 2, "a lone agent keeps the statements before the failure");
+    drop(m2);
+    // Roles reversed: the user typed an op, then the agent's failing script leaves nothing.
+    let p3 = a.project("hz-d-reverse");
+    cli_brick(&a, &p3);
+    let before = nodes(&a, &p3);
+    let mut m3 = McpClient::start(&a, &p3);
+    let _ = m3.call("session_status", json!({}));
+    let r = m3.call("run_script", json!({"text": "let b = model.create_brick(x: 2.0, y: 1.0, z: 1.0)\nmodel.nothing_like_this()\n"}));
+    assert_eq!(r["isError"], true, "{r}");
+    assert_eq!(nodes(&a, &p3), before, "the agent's failed script left nothing where the user works");
+    drop(m3);
+    let m = McpClient::start(&a, &p);
     // With the agent attached, the user's script is all or nothing.
     let o = a.smesh(&p, true, &["run", bad.to_str().unwrap()]);
     assert_eq!(o.0, 1, "{}", o.2);
-    assert_eq!(nodes(&a, &p), 2, "the failed script left nothing");
+    assert_eq!(nodes(&a, &p), 1, "the failed script left nothing");
     // And a script that works still lands.
     let good = a.root.join("good.smesh");
     std::fs::write(&good, "let b = model.create_brick(x: 1.0, y: 1.0, z: 1.0)\n").unwrap();
     assert_eq!(a.smesh(&p, true, &["run", good.to_str().unwrap()]).0, 0);
-    assert_eq!(nodes(&a, &p), 3);
+    assert_eq!(nodes(&a, &p), 2);
     drop(m);
 }
 
