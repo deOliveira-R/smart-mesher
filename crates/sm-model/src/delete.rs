@@ -24,6 +24,10 @@ impl TypedOp for Delete {
     const NAME: &'static str = "model.delete";
     const NO_OUTPUTS: bool = true;
 
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::rewrite_uses(state, &self.bodies, &[])
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         if self.bodies.is_empty() {
             return Err(OpError::Invalid("`bodies` is empty".into()));
