@@ -178,7 +178,8 @@ goal terms, 26 KB) with `repro.sh`: stock 18.6 s, `--max-nodes 25000` 1.5 s with
 2. Tests: (a) a unit test with a class of 1,000 identical goals in a 3-row problem: same counts as the expanded
    problem solved by the old arithmetic (keep the old `exact` as a test-only reference) and a wall bound of
    seconds; (b) the extracted component `reproducer-mini-component.json.gz` as a test fixture (26 KB, public deck) with the
-   hash `3a22805a88799804` of the answer; (c) the existing optimality and preference tests unchanged. A test
+   hash of the answer (correction at the W6-9 combine: the fixture's replay hash is `1ef156146a6d32d0`;
+   `3a22805a88799804` is that of the whole mini dump; the test of SOLVE-FIX pins its own FNV-1a `1d8871bc2aa9c4c9`, section 7); (c) the existing optimality and preference tests unchanged. A test
    that asserts that hash goes in `tools/ci/onethread.txt` (1 thread against N).
 3. Expected pins: none moves (the answers are equal). `tools/platform/expected.txt`, `census-base.txt` and the intake
    manifest: no row should move; the BEAVRS intake rows may change verdict only because they get past `plan.solve`.

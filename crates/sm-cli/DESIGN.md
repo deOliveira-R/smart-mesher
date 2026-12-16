@@ -178,8 +178,8 @@ exists (`project.toml` present). `new`, `run` that would create the project, `he
 are cold; `serve` and `mcp` are the per-call sessions described below. Metadata commands still replay (survey item S24 needs a ruling and
 is not done here).
 
-**Where.** One directory per user, `<temp dir>/smesh-warm-<n>/` (mode 0700; refused unless the
-directory is owned by the caller), and per project `<key>.sock` and `<key>.lock` with `key` the
+**Where.** One directory per user, `<temp dir>/smesh-warm-<n>/`, or the same under `/tmp` when the socket
+path would not fit in `sun_path` (see below) (mode 0700; refused unless the directory is owned by the caller), and per project `<key>.sock` and `<key>.lock` with `key` the
 first 16 hex digits of the SHA-256 of the canonical project path. The socket is not under the project
 because `sun_path` holds about 104 bytes and project paths are longer; when even this path is too
 long, or the bind fails, the call is cold.
