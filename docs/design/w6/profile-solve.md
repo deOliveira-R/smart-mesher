@@ -197,3 +197,37 @@ goal terms, 26 KB) with `repro.sh`: stock 18.6 s, `--max-nodes 25000` 1.5 s with
   Python without a good incumbent and was not used for any claim.
 - The reproducer file was written by `--comp 0 --extract` of job 3 and used by `repro.sh`, but `repro.sh` itself was NOT run: its job (`20261216-180114-w69-solve-repro`) waited more than 20 minutes in the quota and was cancelled. The numbers quoted for it (18.6 s, 1.5 s, 0.26 s) are those of the same component inside the full mini dump (job 3 toggles, job 6 dedup).
 - Jobs: 1 failed (script), 2 cancelled during the 9x9, 5 cancelled (queue); 3, 4, 6 are the data.
+
+## 7. Update: SOLVE-FIX (W6-9)
+
+Commit chain on `w69/SOLVE-FIX-1` (base `ef4579b5`). Owner `crates/sm-sizing` only; nothing outside it except this section and the
+files in `docs/design/w6/profile-solve/` (`fixlegs.sh`, `fix-iia.patch`).
+
+**Change.**
+1. `Local` keeps, per class, its distinct goals with multiplicities (`d_off`, `d_goals`, `d_wt`; equal bit patterns merged). `exact`
+   and `lower` sum `k * w` over them, `argmin_sum` tries the candidate counts of the distinct goals. This is the same integer
+   arithmetic: `k` repeated `w` times add to `k * w`, the maximum is unchanged, and `argmin_sum` picks by the total order
+   `(sum, count)`, so repeated or reordered candidates cannot change its result. `eps()` still counts the original terms, the leaf
+   comparison and the polish still expand terms (they run per leaf). The node accounting is untouched (heap moves, one node per 64), so the
+   search tree is the same: the counters of the reproducer (nodes, `row_extra` calls, moves) equal the stock ones.
+2. Effort guard `IiaSolver::max_steps` (default `DEFAULT_MAX_STEPS = 2e10`, `with_max_steps`). Steps are goal-term evaluations
+   (`argmin_sum`: candidates x distinct terms; row moves: two evaluations per heap push, plus one per move). It counts work, never
+   time, and it is per search, so a component's refusal does not depend on the thread count. Past it the solve returns
+   `Infeasible` whose reason starts with `mesh.iia_effort` ([`CODE_EFFORT`]), gives the size of the component (classes, rows),
+   names its rows as constraints and the entities of its first class. It is the node budget's twin for work the node budget does not
+   bound (rank 2 of section 5 changed the node accounting and moved pins; this does not). `peak_steps()` / `reset_peak_steps()` (calling
+   thread) and `SM_IIA_STEPS=1` (stderr line per search) are diagnostics for setting the guard; they change no answer.
+
+**Tests** (`tests/it/reproducer.rs`, `tests/it/dedup.rs`; the 366 KB dump of the reproducer is `tests/data/mini-giant-component.json`).
+- The real mini component gives the stock answer: FNV-1a of the answer `1d8871bc2aa9c4c9`, pinned from a run of the stock `iia.rs`
+  (7.67 s release) and equal for the new code (0.13 s release). (The hash of the SOLVE-PROFILE text, `3a22805a88799804`, is of the
+  whole mini dump with another function; the replay hash `1ef156146a6d32d0` is that of the replay harness.)
+- 1,000 identical goals on a hub class of a 13-class problem: the analytic optimum (hub 12, the others 1); the largest deviation is minimized before
+  the sum (hub 36, others 3); goals one ulp apart on half the terms give the same answer as identical ones.
+- An infeasible hub (Hard 5 against a row that needs 12) names the sum row and the fixed count.
+- The guard: half the measured effort refuses with `mesh.iia_effort`, the measured effort passes (the count is exact), the refusal is equal at 1 and 4 threads,
+  the default guard is at least 1,000 times the effort of the reproducer.
+- Optimality against brute force, preference and lattice tests unchanged and green.
+
+Pins moved inside sm-sizing: none. Pins outside: none expected (answers equal by construction); the BEAVRS intake rows may change verdict only
+because they get past `plan.solve`.
