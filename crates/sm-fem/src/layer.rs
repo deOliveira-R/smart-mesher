@@ -1,9 +1,9 @@
 //! The `fem` layer: element types per block, sideset memberships and side preferences per face.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sm_core::EntityId;
-use sm_op_api::{Digest, LayerType, Successors, names};
+use sm_op_api::{Digest, LayerType, RowChanges, Successors, names};
 
 use crate::element::ElementType;
 
@@ -154,6 +154,39 @@ impl LayerType for FemLayer {
         let hit = |id: &EntityId| sorted.binary_search(id).is_ok();
         self.element_types.keys().any(hit) || self.members.iter().any(|((f, c), vs)| hit(f) || hit(c) || vs.iter().any(hit))
     }
+
+    /// Rows: the element type of a block color (about the color), and a sideset membership
+    /// (about its face, its sideset color and every volume it prefers, before and after).
+    /// No global row; everything is integer data, so equal means equal.
+    fn changes(&self, before: &Self) -> Option<RowChanges> {
+        let mut ids = BTreeSet::new();
+        for (c, t) in &self.element_types {
+            if before.element_types.get(c) != Some(t) {
+                ids.insert(*c);
+            }
+        }
+        ids.extend(before.element_types.keys().filter(|c| !self.element_types.contains_key(c)));
+        let mut member = |(f, c): &(EntityId, EntityId), vs: &Vec<EntityId>| {
+            ids.extend([*f, *c]);
+            ids.extend(vs.iter().copied());
+        };
+        for (k, vs) in &self.members {
+            match before.members.get(k) {
+                Some(o) if o == vs => {}
+                Some(o) => {
+                    member(k, vs);
+                    member(k, o);
+                }
+                None => member(k, vs),
+            }
+        }
+        for (k, o) in &before.members {
+            if !self.members.contains_key(k) {
+                member(k, o);
+            }
+        }
+        Some(RowChanges::rows(ids))
+    }
 }
 
 #[cfg(test)]
@@ -219,5 +252,41 @@ mod tests {
         l.set_side_wrt(f, c1, None);
         assert!(l.side_wrt(f, c1).is_empty());
         assert_eq!(l.memberships().count(), 2);
+    }
+
+    fn rows(a: &FemLayer, b: &FemLayer) -> BTreeSet<EntityId> {
+        match a.changes(b) {
+            Some(RowChanges::Rows { ids, global }) => {
+                assert!(!global);
+                ids
+            }
+            other => panic!("expected rows, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn changes_names_every_single_row_mutation() {
+        let (f, g) = (id(EntityKind::TopoFace, 1), id(EntityKind::TopoFace, 2));
+        let (v1, v2) = (id(EntityKind::TopoVolume, 1), id(EntityKind::TopoVolume, 2));
+        let (c1, c2) = (id(EntityKind::Color, 1), id(EntityKind::Color, 2));
+        let mut base = FemLayer::default();
+        base.set_side_wrt(f, c1, Some(v1));
+        base.set_element_type(c2, ElementType::Hex8);
+        assert!(rows(&base, &base.clone()).is_empty());
+        // A new membership, a changed preference (both volumes), a removed one.
+        let mut a = base.clone();
+        a.set_side_wrt(g, c1, None);
+        assert_eq!(rows(&a, &base), [g, c1].into());
+        let mut b = base.clone();
+        b.set_side_wrt(f, c1, Some(v2));
+        assert_eq!(rows(&b, &base), [f, c1, v1, v2].into());
+        assert_eq!(rows(&base, &a), [g, c1].into(), "removed");
+        // An element type: changed and removed.
+        let mut t = base.clone();
+        t.set_element_type(c2, ElementType::Tet4);
+        assert_eq!(rows(&t, &base), [c2].into());
+        let mut gone = base.clone();
+        gone.on_retired(&[c2]);
+        assert_eq!(rows(&gone, &base), [c2].into());
     }
 }

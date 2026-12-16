@@ -1,6 +1,6 @@
 //! The `meshes` layer: every mesh of the state, keyed by its `Mesh` id.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use sm_core::{EntityId, EntityKind};
@@ -8,7 +8,7 @@ use sm_mesh_api::{
     CatalogEdit, CellIx, HashQuanta, InstancedView, LevelMap, MeshCatalog, MeshEntityKind, MeshError, MeshRead, SerialAlloc, SetMembers,
     TagValues, connectivity_hash, topology_hash,
 };
-use sm_op_api::{ApplyCtx, Digest, LayerType, OpError, names};
+use sm_op_api::{ApplyCtx, Digest, Layer, LayerType, OpError, RowChanges, names};
 use sm_scheme_api::{Plan, SchemeNote};
 
 use crate::error::LayerError;
@@ -400,6 +400,76 @@ impl LayerType for MeshLayer {
         let set = SortedIds::new(ids);
         self.entries.iter().any(|(k, e)| set.contains(*k) || (!e.stale && e.selection.iter().any(|s| set.contains(*s))))
     }
+
+    /// The rows of the layer are its mesh entries and its level-map links. An entry is about
+    /// its own `Mesh` id, every id of its `selection` (the volumes or faces it was generated
+    /// for) and its `derived_from` mesh; a link is about its fine and its coarse mesh.
+    ///
+    /// **The closure of a selection is not named here.** The layer has no topology: an op that
+    /// reads a mesh because it borders a model cell (a guard of `mesh.run`) declares the
+    /// `Mesh` ids of the entries whose selection meets those cells, together with the cells
+    /// themselves. A born, removed or changed entry then meets that declaration through its
+    /// `Mesh` id or through its selection.
+    ///
+    /// An entry differs when its selection, `stale` flag, quanta or `derived_from` differ, or
+    /// its mesh host differs: the same `Arc` is equal at once; two hosts are compared by the
+    /// content digest of the entry (the state hash's own notion of equal). The plan and the
+    /// notes are not hashed and are not compared. The allocator counters are not rows.
+    /// There is no global row.
+    fn changes(&self, before: &Self) -> Option<RowChanges> {
+        let mut ids = BTreeSet::new();
+        for (id, e) in &self.entries {
+            match before.entries.get(id) {
+                Some(p) if same_entry(*id, e, p) => {}
+                Some(p) => {
+                    anchors(*id, e, &mut ids);
+                    anchors(*id, p, &mut ids);
+                }
+                None => anchors(*id, e, &mut ids),
+            }
+        }
+        for (id, p) in &before.entries {
+            if !self.entries.contains_key(id) {
+                anchors(*id, p, &mut ids);
+            }
+        }
+        for (key, m) in &self.links {
+            if !before.links.get(key).is_some_and(|p| Arc::ptr_eq(m, p) || **m == **p) {
+                ids.extend([key.0, key.1]);
+            }
+        }
+        for key in before.links.keys() {
+            if !self.links.contains_key(key) {
+                ids.extend([key.0, key.1]);
+            }
+        }
+        Some(RowChanges::rows(ids))
+    }
+}
+
+/// The ids an entry is about: its `Mesh` id, its selection and the mesh it was derived from.
+fn anchors(id: EntityId, e: &MeshEntry, out: &mut BTreeSet<EntityId>) {
+    out.insert(id);
+    out.extend(e.selection.iter().copied());
+    out.extend(e.derived_from);
+}
+
+/// Whether two entries under one id are equal at the state hash's notion of equal.
+fn same_entry(id: EntityId, a: &MeshEntry, b: &MeshEntry) -> bool {
+    if a.selection != b.selection || a.stale != b.stale || a.quanta != b.quanta || a.derived_from != b.derived_from {
+        return false;
+    }
+    if std::ptr::eq(Arc::as_ptr(&a.mesh).cast::<()>(), Arc::as_ptr(&b.mesh).cast::<()>()) {
+        return true;
+    }
+    // Two hosts: compare the digest of the entry alone (cheap clones of the shared hosts).
+    let alone = |e: &MeshEntry| {
+        let mut l = MeshLayer::default();
+        l.ids.push(id);
+        l.entries.insert(id, e.clone());
+        Layer::content_hash(&l)
+    };
+    alone(a) == alone(b)
 }
 
 /// A sorted view of an id slice for repeated membership tests. Borrows the slice when it is
@@ -593,4 +663,121 @@ pub fn retire_mesh(ctx: &mut ApplyCtx<'_>, mesh: EntityId) -> Result<(), OpError
         ctx.retire(id)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ModelLayer;
+    use sm_core::Point3;
+    use sm_mesh_api::{MeshEdit, PointIx};
+
+    fn id(kind: EntityKind, n: u64) -> EntityId {
+        EntityId::new(kind, n).expect("id")
+    }
+
+    /// A layer of `n` one-cell meshes; mesh `i` is selected for volume `i + 1`.
+    fn layer(n: u64) -> MeshLayer {
+        let q = ModelLayer::default().hash_quanta();
+        let mut l = MeshLayer::default();
+        let mut alloc = SerialAlloc::new();
+        for i in 0..n {
+            let m = sm_mesh::generate::hex_block_bulk([1, 1, 1], [1.0; 3], &mut alloc).expect("hex").mesh;
+            let mid = m.mesh_id();
+            let e = MeshEntry::new(Box::new(m), vec![id(EntityKind::TopoVolume, i + 1)], None, q);
+            l.insert(mid, e, alloc.clone()).expect("insert");
+        }
+        l
+    }
+
+    fn rows(a: &MeshLayer, b: &MeshLayer) -> BTreeSet<EntityId> {
+        match a.changes(b) {
+            Some(RowChanges::Rows { ids, global }) => {
+                assert!(!global, "the mesh layer has no global row");
+                ids
+            }
+            other => panic!("expected rows, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn equal_and_shared_layers_report_nothing() {
+        let a = layer(2);
+        assert!(rows(&a, &a.clone()).is_empty());
+        assert!(rows(&layer(2), &layer(2)).is_empty(), "equal content, separate hosts");
+    }
+
+    #[test]
+    fn a_counters_only_difference_is_no_row() {
+        let a = layer(1);
+        let mut b = a.clone();
+        let mut alloc = a.alloc().clone();
+        // Advance the allocator without adding an entry (as a later mesh.run then mesh.delete does).
+        let _extra = sm_mesh::generate::hex_block_bulk([1, 1, 1], [1.0; 3], &mut alloc).expect("hex");
+        b.alloc = alloc;
+        assert_ne!(Layer::content_hash(&a), Layer::content_hash(&b), "the digest sees the counters");
+        assert!(rows(&b, &a).is_empty());
+    }
+
+    #[test]
+    fn a_born_and_a_removed_entry_are_about_the_mesh_and_its_selection() {
+        let (a, b) = (layer(1), layer(2));
+        let m2 = id(EntityKind::Mesh, 2);
+        let want: BTreeSet<EntityId> = [m2, id(EntityKind::TopoVolume, 2)].into();
+        assert_eq!(rows(&b, &a), want, "born");
+        assert_eq!(rows(&a, &b), want, "removed");
+    }
+
+    #[test]
+    fn a_stale_flag_a_selection_and_a_derivation_are_rows_about_both_sides() {
+        let a = layer(2);
+        let m1 = id(EntityKind::Mesh, 1);
+        let mut b = a.clone();
+        b.get_mut(m1).expect("entry").stale = true;
+        assert_eq!(rows(&b, &a), [m1, id(EntityKind::TopoVolume, 1)].into());
+        let mut c = a.clone();
+        c.get_mut(m1).expect("entry").selection = vec![id(EntityKind::TopoVolume, 7), id(EntityKind::TopoFace, 3)];
+        assert_eq!(
+            rows(&c, &a),
+            [m1, id(EntityKind::TopoVolume, 1), id(EntityKind::TopoVolume, 7), id(EntityKind::TopoFace, 3)].into(),
+            "before and after"
+        );
+        let mut d = a.clone();
+        d.get_mut(m1).expect("entry").derived_from = Some(id(EntityKind::Mesh, 2));
+        assert_eq!(rows(&d, &a), [m1, id(EntityKind::TopoVolume, 1), id(EntityKind::Mesh, 2)].into());
+    }
+
+    #[test]
+    fn a_moved_vertex_is_a_row_but_only_above_the_quantum() {
+        let a = layer(2);
+        let m1 = id(EntityKind::Mesh, 1);
+        let moved = |dx: f64| {
+            let mut b = a.clone();
+            let e = b.get_mut(m1).expect("entry");
+            let mut host = e.mesh.clone_host();
+            host.set_point(PointIx(0), Point3::new(dx, 0.0, 0.0)).expect("set_point");
+            e.mesh = Arc::from(host);
+            b
+        };
+        assert!(rows(&moved(1e-15), &a).is_empty(), "below the quantum of the digest: the same state");
+        assert_eq!(rows(&moved(1e-3), &a), [m1, id(EntityKind::TopoVolume, 1)].into());
+    }
+
+    #[test]
+    fn a_level_map_link_is_a_row_about_both_meshes() {
+        let a = layer(2);
+        // `link` needs a real map; removing one is the same row. Build the linked layer by hand.
+        let (fine, coarse) = (id(EntityKind::Mesh, 1), id(EntityKind::Mesh, 2));
+        let map = sm_mesh_api::LevelMap::new(
+            a.get(fine).expect("fine").mesh(),
+            a.get(coarse).expect("coarse").mesh(),
+            vec![sm_mesh_api::CellIx::new(0)],
+            None,
+        )
+        .expect("a one-cell map");
+        let mut b = a.clone();
+        b.link(map).expect("link");
+        assert_eq!(rows(&b, &a), [fine, coarse].into());
+        assert_eq!(rows(&a, &b), [fine, coarse].into());
+    }
 }
