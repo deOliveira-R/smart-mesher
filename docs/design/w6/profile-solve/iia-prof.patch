@@ -1,0 +1,668 @@
+diff --git a/crates/sm-sizing/examples/iia_replay.rs b/crates/sm-sizing/examples/iia_replay.rs
+new file mode 100644
+index 00000000..95016cbb
+--- /dev/null
++++ b/crates/sm-sizing/examples/iia_replay.rs
+@@ -0,0 +1,223 @@
++//! W6-9 SOLVE-PROFILE replay harness (uncommitted patch). Reads a solver input dump written by
++//! `SM_IIA_DUMP` and solves it again, with toggles.
++//!
++//! usage: iia_replay DUMP [--drop a,b,..] [--comp RANK] [--each [MIN_CLASSES]] [--extract OUT] [--threads N]
++//!   --drop: pair (single-edge equalities), sums (other Eq rows with rhs 0), sweep-sums (the same, origin sweep),
++//!           layers (Eq rows with rhs != 0), le, ge, even, range, goals, pref, fixed-soft
++//!   --comp RANK: keep only the RANK-th largest heavy component (0 = largest)
++//!   --each: solve every heavy component alone, one line each, in rank order (stdout, flushed)
++//!   --extract OUT: write the chosen component as a dump
++use sm_core::EntityId;
++use sm_scheme_api::{Firmness, IntervalConstraint, IntervalSolver, Origin, Record, Rel};
++use sm_sizing::IiaSolver;
++use std::io::Write;
++use std::time::Instant;
++
++type Dump = (Vec<EntityId>, Vec<Record<IntervalConstraint>>);
++
++fn pair_diff(terms: &[(EntityId, i32)]) -> Option<(EntityId, EntityId)> {
++    let mut acc: Vec<(EntityId, i32)> = Vec::new();
++    for (e, k) in terms {
++        match acc.iter_mut().find(|x| x.0 == *e) {
++            Some(x) => x.1 += k,
++            None => acc.push((*e, *k)),
++        }
++    }
++    acc.retain(|x| x.1 != 0);
++    match acc.as_slice() {
++        [(a, 1), (b, -1)] | [(b, -1), (a, 1)] => Some((*a, *b)),
++        _ => None,
++    }
++}
++
++fn find(p: &mut [usize], mut i: usize) -> usize {
++    while p[i] != i {
++        p[i] = p[p[i]];
++        i = p[i];
++    }
++    i
++}
++
++fn is_sweep(o: &Origin) -> bool {
++    matches!(o, Origin::Scheme { scheme, .. } | Origin::Preference { scheme, .. } if scheme.as_str().contains("sweep"))
++}
++
++/// Components over edges (pair equalities and every other row), as the solver sees them: the edge
++/// lists, heavy ones (with at least one non-pair row) only, largest class count first.
++fn components(edges: &[EntityId], cons: &[Record<IntervalConstraint>]) -> Vec<(usize, Vec<usize>, Vec<usize>)> {
++    let ix = |e: &EntityId| edges.binary_search(e).unwrap();
++    let mut cls: Vec<usize> = (0..edges.len()).collect();
++    for r in cons {
++        if let IntervalConstraint::Linear { terms, rel: Rel::Eq, rhs: 0 } = &r.item
++            && let Some((a, b)) = pair_diff(terms)
++        {
++            let (ra, rb) = (find(&mut cls, ix(&a)), find(&mut cls, ix(&b)));
++            if ra != rb {
++                cls[ra.max(rb)] = ra.min(rb);
++            }
++        }
++    }
++    let mut comp: Vec<usize> = cls.clone();
++    let mut heavy_row = vec![false; edges.len()];
++    for r in cons {
++        let es: Vec<usize> = match &r.item {
++            IntervalConstraint::Linear { terms, rel, rhs } => {
++                if *rel == Rel::Eq && *rhs == 0 && pair_diff(terms).is_some() {
++                    continue;
++                }
++                terms.iter().map(|t| ix(&t.0)).collect()
++            }
++            IntervalConstraint::EvenSum { edges: e } => e.iter().map(ix).collect(),
++            _ => continue,
++        };
++        if es.is_empty() {
++            continue;
++        }
++        let f = find(&mut comp, find(&mut cls, es[0]));
++        for &e in &es[1..] {
++            let c = find(&mut cls, e);
++            let (ra, rb) = (find(&mut comp, f), find(&mut comp, c));
++            if ra != rb {
++                comp[ra.max(rb)] = ra.min(rb);
++            }
++        }
++        heavy_row[es[0]] = true;
++    }
++    // components: group edges (through class root) by comp root
++    let mut roots: Vec<usize> = (0..edges.len()).map(|i| { let c = find(&mut cls, i); find(&mut comp, c) }).collect();
++    let mut by: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
++    for (i, r) in roots.drain(..).enumerate() {
++        by.entry(r).or_default().push(i);
++    }
++    let mut out = Vec::new();
++    for (_, es) in by {
++        let mut classes = std::collections::BTreeSet::new();
++        for &e in &es {
++            classes.insert(find(&mut cls, e));
++        }
++        let has_row = es.iter().any(|&e| heavy_row[e]) || {
++            // a row whose first edge is elsewhere in the same class
++            es.iter().any(|&e| heavy_row[find(&mut cls, e)])
++        };
++        if !has_row {
++            continue;
++        }
++        out.push((classes.len(), es, Vec::new()));
++    }
++    out.sort_by(|a, b| b.0.cmp(&a.0).then(a.1[0].cmp(&b.1[0])));
++    out
++}
++
++fn restrict(edges: &[EntityId], cons: &[Record<IntervalConstraint>], keep: &[usize]) -> Dump {
++    let set: std::collections::BTreeSet<EntityId> = keep.iter().map(|&i| edges[i]).collect();
++    let sub_edges: Vec<EntityId> = set.iter().copied().collect();
++    let sub: Vec<Record<IntervalConstraint>> = cons
++        .iter()
++        .filter(|r| match &r.item {
++            IntervalConstraint::Fixed { edge, .. } | IntervalConstraint::Goal { edge, .. } | IntervalConstraint::Range { edge, .. } => set.contains(edge),
++            IntervalConstraint::Linear { terms, .. } => terms.iter().any(|t| set.contains(&t.0)),
++            IntervalConstraint::EvenSum { edges } => edges.iter().any(|e| set.contains(e)),
++            _ => false,
++        })
++        .cloned()
++        .collect();
++    (sub_edges, sub)
++}
++
++fn main() {
++    let args: Vec<String> = std::env::args().collect();
++    let path = &args[1];
++    let (mut drop, mut comp, mut each, mut extract, mut threads) = (Vec::<String>::new(), None::<usize>, None::<usize>, None::<String>, 0usize);
++    let mut i = 2;
++    while i < args.len() {
++        match args[i].as_str() {
++            "--drop" => {
++                drop = args[i + 1].split(',').map(String::from).collect();
++                i += 1;
++            }
++            "--comp" => {
++                comp = Some(args[i + 1].parse().unwrap());
++                i += 1;
++            }
++            "--each" => {
++                each = Some(args.get(i + 1).and_then(|s| s.parse().ok()).inspect(|_| i += 1).unwrap_or(0));
++            }
++            "--extract" => {
++                extract = Some(args[i + 1].clone());
++                i += 1;
++            }
++            "--threads" => {
++                threads = args[i + 1].parse().unwrap();
++                i += 1;
++            }
++            o => panic!("unknown option {o}"),
++        }
++        i += 1;
++    }
++    if threads > 0 {
++        rayon::ThreadPoolBuilder::new().num_threads(threads).build_global().unwrap();
++    }
++    let t = Instant::now();
++    let (mut edges, mut cons): Dump = serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(path).unwrap())).unwrap();
++    eprintln!("loaded {} edges {} constraints in {:.2}s", edges.len(), cons.len(), t.elapsed().as_secs_f64());
++    let has = |k: &str| drop.iter().any(|d| d == k);
++    let before = cons.len();
++    cons.retain(|r| {
++        let dropit = match &r.item {
++            IntervalConstraint::Linear { terms, rel, rhs } => {
++                let pd = *rel == Rel::Eq && *rhs == 0 && pair_diff(terms).is_some();
++                (has("pair") && pd)
++                    || (has("sums") && *rel == Rel::Eq && *rhs == 0 && !pd)
++                    || (has("sweep-sums") && is_sweep(&r.origin) && *rel == Rel::Eq && *rhs == 0 && !pd)
++                    || (has("layers") && *rel == Rel::Eq && *rhs != 0)
++                    || (has("le") && *rel == Rel::Le)
++                    || (has("ge") && *rel == Rel::Ge)
++            }
++            IntervalConstraint::EvenSum { .. } => has("even"),
++            IntervalConstraint::Range { .. } => has("range"),
++            IntervalConstraint::Goal { .. } => has("goals") || (has("pref") && matches!(r.origin, Origin::Preference { .. })),
++            IntervalConstraint::Fixed { firmness, .. } => (has("goals") && *firmness != Firmness::Hard) || (has("fixed-soft") && *firmness == Firmness::Soft),
++            _ => false,
++        };
++        !dropit
++    });
++    eprintln!("dropped {:?}: {} -> {} constraints", drop, before, cons.len());
++    let comps = components(&edges, &cons);
++    let tot: usize = comps.iter().map(|c| c.0).sum();
++    eprintln!("heavy components {} ({} classes); largest {:?}", comps.len(), tot, comps.iter().take(8).map(|c| c.0).collect::<Vec<_>>());
++    if let Some(r) = comp {
++        let (e, c) = restrict(&edges, &cons, &comps[r].1);
++        eprintln!("component rank {r}: {} classes, {} edges, {} constraints", comps[r].0, e.len(), c.len());
++        edges = e;
++        cons = c;
++    }
++    if let Some(out) = extract {
++        serde_json::to_writer(std::io::BufWriter::new(std::fs::File::create(&out).unwrap()), &(&edges, &cons)).unwrap();
++        eprintln!("extracted to {out}");
++        return;
++    }
++    let solver = IiaSolver::default();
++    if let Some(minc) = each {
++        let mut total = 0.0;
++        for (rank, c) in comps.iter().enumerate() {
++            if c.0 < minc {
++                break;
++            }
++            let (e, cs) = restrict(&edges, &cons, &c.1);
++            let t = Instant::now();
++            let r = solver.solve(&e, &cs);
++            let dt = t.elapsed().as_secs_f64();
++            total += dt;
++            println!("rank {rank} classes {} edges {} cons {} secs {dt:.3} {}", c.0, e.len(), cs.len(), if r.is_ok() { "ok".to_string() } else { format!("ERR {}", r.unwrap_err().reason.chars().take(60).collect::<String>()) });
++            std::io::stdout().flush().unwrap();
++        }
++        println!("sum of per-component solves {total:.3}s over {} heavy components", comps.len());
++        return;
++    }
++    let t = Instant::now();
++    let r = solver.solve(&edges, &cons);
++    println!("solve {:.3}s {}", t.elapsed().as_secs_f64(), match &r {
++        Ok(v) => format!("ok edges={} hash={:016x}", v.len(), v.iter().fold(0xcbf29ce484222325u64, |h, x| (h ^ u64::from(x.1) ^ format!("{}", x.0).bytes().fold(0u64, |a, b| a.wrapping_mul(31).wrapping_add(u64::from(b)))).wrapping_mul(0x100000001b3))),
++        Err(e) => format!("ERR {}", e.reason.chars().take(200).collect::<String>()),
++    });
++}
+diff --git a/crates/sm-sizing/src/iia.rs b/crates/sm-sizing/src/iia.rs
+index 840eaaf0..848e108d 100644
+--- a/crates/sm-sizing/src/iia.rs
++++ b/crates/sm-sizing/src/iia.rs
+@@ -101,6 +101,60 @@ use rayon::prelude::*;
+ use sm_core::EntityId;
+ use sm_scheme_api::{ConstraintId, Firmness, Infeasible, IntervalConstraint, IntervalSolver, Origin, Record, ReferenceIntervalSolver, Rel};
+ 
++
++/// W6-9 instrumentation (uncommitted patch): progress lines to `$SM_IIA_PROF`, counters per thread.
++mod prof {
++    use std::cell::Cell;
++    use std::io::Write;
++    use std::sync::OnceLock;
++    use std::time::Instant;
++    static T0: OnceLock<Instant> = OnceLock::new();
++    pub fn path() -> Option<String> {
++        std::env::var("SM_IIA_PROF").ok()
++    }
++    pub fn now() -> f64 {
++        T0.get_or_init(Instant::now).elapsed().as_secs_f64()
++    }
++    pub fn emit(msg: &str) {
++        let Some(p) = path() else { return };
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
++            let _ = writeln!(f, "{:10.3} {:?} {msg}", now(), std::thread::current().id());
++        }
++    }
++    // 0 dfs nodes, 1 feas nodes, 2 propagate calls, 3 row visits, 4 windowed calls, 5 feasible_point calls,
++    // 6 domain elements copied by child clones, 7 budget-exhausted propagations
++    thread_local! {
++        pub static ST: Cell<[u64; 8]> = const { Cell::new([0; 8]) };
++        pub static CK: Cell<usize> = const { Cell::new(usize::MAX) };
++        pub static T: Cell<f64> = const { Cell::new(0.0) };
++    }
++    pub fn bump(i: usize, by: u64) {
++        ST.with(|c| {
++            let mut a = c.get();
++            a[i] += by;
++            c.set(a);
++        });
++    }
++    pub fn reset() {
++        ST.with(|c| c.set([0; 8]));
++    }
++    pub fn get() -> [u64; 8] {
++        ST.with(|c| c.get())
++    }
++    pub fn fmt() -> String {
++        let a = get();
++        format!("dfs={} feas={} prop={} rowvis={} win={} fp={} domcopy={} propcap={}", a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7])
++    }
++    /// A heartbeat line every `every` nodes.
++    pub fn hb(phase: &str) {
++        let a = get();
++        let n = a[0] + a[1];
++        if n % 100_000 == 0 && n > 0 {
++            emit(&format!("HB comp={} {phase} {}", CK.with(|c| c.get()), fmt()));
++        }
++    }
++}
++
+ /// Scale of the integer deviation keys: `2^40`.
+ const KEY_SCALE: f64 = 1_099_511_627_776.0;
+ /// Goals are clamped below at this value so deviations stay finite.
+@@ -407,6 +461,35 @@ struct Local {
+ }
+ 
+ impl Local {
++    fn prof_stats(&self) -> String {
++        let mut k = [0usize; 4];
++        let (mut nnz, mut maxlen, mut maxcoef) = (0usize, 0usize, 0i64);
++        for r in &self.rows {
++            k[match r.kind {
++                Kind::Eq => 0,
++                Kind::Le => 1,
++                Kind::Ge => 2,
++                Kind::Even => 3,
++            }] += 1;
++            nnz += r.len;
++            maxlen = maxlen.max(r.len);
++            for c in &self.r_coef[r.off..r.off + r.len] {
++                maxcoef = maxcoef.max(c.abs());
++            }
++        }
++        let fixed = (0..self.nvar).filter(|&i| self.lo0[i] == self.hi0[i]).count();
++        let lob = (0..self.nvar).filter(|&i| self.lo0[i] > 1).count();
++        let hib = (0..self.nvar).filter(|&i| self.hi0[i] < COUNT_MAX).count();
++        let (gmin, gmax) = self.goals.iter().fold((f64::INFINITY, 0.0f64), |a, &x| (a.0.min(x), a.1.max(x)));
++        let mut deg: Vec<usize> = (0..self.nvar).map(|v| self.v_off[v + 1] - self.v_off[v]).collect();
++        deg.sort_unstable();
++        let dmax = deg.last().copied().unwrap_or(0);
++        let dmed = deg.get(deg.len() / 2).copied().unwrap_or(0);
++        format!(
++            "vars={} rows[eq={},le={},ge={},even={}] nnz={nnz} maxrowlen={maxlen} maxcoef={maxcoef} fixed={fixed} lo>1={lob} hi<max={hib} goalterms={} goal[{gmin:.3e},{gmax:.3e}] vardeg[med={dmed},max={dmax}]",
++            self.nvar, k[0], k[1], k[2], k[3], self.goals.len()
++        )
++    }
+     fn terms(&self, v: usize) -> &[f64] {
+         &self.goals[self.t_off[v]..self.t_off[v + 1]]
+     }
+@@ -580,9 +663,12 @@ impl<'a> Search<'a> {
+         // Cyclic rows over huge domains converge one unit per visit; stopping early is sound
+         // because every leaf is verified against the rows (`rows_hold`).
+         let mut budget = 1024 + 64 * p.rows.len();
++        prof::bump(2, 1);
+         while let Some(ri) = self.queue.pop() {
+             self.inq[ri as usize] = false;
++            prof::bump(3, 1);
+             if budget == 0 {
++                prof::bump(7, 1);
+                 for &r in &self.queue {
+                     self.inq[r as usize] = false;
+                 }
+@@ -754,6 +840,8 @@ impl<'a> Search<'a> {
+             return;
+         }
+         self.nodes += 1;
++        prof::bump(0, 1);
++        prof::hb("dfs");
+         if self.nodes > self.max_nodes {
+             self.exhausted = true;
+             return;
+@@ -842,6 +930,7 @@ impl<'a> Search<'a> {
+             }
+             let mut child = self.free.pop().unwrap_or_default();
+             child.clear();
++            prof::bump(6, dom.len() as u64);
+             child.extend_from_slice(dom);
+             child[v] = (n, n);
+             self.push_var_rows(v);
+@@ -862,6 +951,8 @@ impl<'a> Search<'a> {
+             return;
+         }
+         self.nodes += 1;
++        prof::bump(1, 1);
++        prof::hb("feas");
+         if self.nodes > self.max_nodes {
+             self.exhausted = true;
+             return;
+@@ -903,6 +994,7 @@ impl<'a> Search<'a> {
+             }
+             let mut child = self.free.pop().unwrap_or_default();
+             child.clear();
++            prof::bump(6, dom.len() as u64);
+             child.extend_from_slice(dom);
+             child[v] = (n, n);
+             self.push_var_rows(v);
+@@ -1088,6 +1180,7 @@ fn window_of(goals: &[f64], mut lo: i64, mut hi: i64, d: f64, capq: u128) -> (i6
+ /// Narrow every goal-bearing domain of `root` to the counts within deviation `d` (keys up to
+ /// `capq`) and propagate. `None` when a window is empty or propagation fails.
+ fn windowed(p: &Local, s: &mut Search, root: &[(i64, i64)], d: f64, capq: u128) -> Option<Vec<(i64, i64)>> {
++    prof::bump(4, 1);
+     let mut dom = root.to_vec();
+     for (v, slot) in dom.iter_mut().enumerate() {
+         if p.terms(v).is_empty() {
+@@ -1113,6 +1206,23 @@ fn windowed(p: &Local, s: &mut Search, root: &[(i64, i64)], d: f64, capq: u128)
+ /// grow geometrically in small steps. A search that exhausts its budget without an incumbent
+ /// gets a feasibility-only pass before giving up.
+ fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
++    let ck = prof::CK.with(|c| c.get());
++    let capn = if cap.is_some() { "cap" } else { "free" };
++    prof::emit(&format!("SL start comp={ck} {capn} nvar={} rows={}", p.nvar, p.rows.len()));
++    let t_sl = prof::now();
++    let out = solve_local_inner(p, max_nodes, cap);
++    let kind = match &out {
++        Outcome::Solved(_) => "solved",
++        Outcome::Infeasible(_) => "infeasible",
++        Outcome::InfeasiblePair(..) => "infeasible-pair",
++        Outcome::Exhausted(Some(_)) => "exhausted-with-incumbent",
++        Outcome::Exhausted(None) => "exhausted-none",
++    };
++    prof::emit(&format!("SL end comp={ck} {capn} {kind} secs={:.3} {}", prof::now() - t_sl, prof::fmt()));
++    out
++}
++
++fn solve_local_inner(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
+     let base: Vec<(i64, i64)> = (0..p.nvar).map(|i| (p.lo0[i], p.hi0[i])).collect();
+     let mut s = Search::new(p, max_nodes);
+     s.use_max = cap.is_none();
+@@ -1126,9 +1236,15 @@ fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
+     // Root feasibility on the full domains.
+     let mut root = base.clone();
+     (0..p.rows.len() as u32).for_each(|r| s.push_row(r));
++    let t_root = prof::now();
+     if let Err(r) = s.propagate(&mut root) {
+         return Outcome::Infeasible(Some(r));
+     }
++    {
++        let fixed = root.iter().filter(|d| d.0 == d.1).count();
++        let width: f64 = root.iter().map(|d| (d.1 - d.0) as f64).fold(0.0, f64::max);
++        prof::emit(&format!("PH root-propagated secs={:.3} fixed={fixed}/{} maxwidth={width:.3e} {}", prof::now() - t_root, root.len(), prof::fmt()));
++    }
+     if cap.is_none()
+         && let Some((a, b)) = pair_conflict(p, &root)
+     {
+@@ -1149,6 +1265,7 @@ fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
+                 }
+             } else {
+                 // Coarse: first power-of-two deviation whose windows survive propagation.
++                prof::emit("PH coarse-start");
+                 let mut hi_d = None;
+                 for l in 0..LEVELS {
+                     let d = 0.5 * 2f64.powi(l as i32);
+@@ -1157,6 +1274,7 @@ fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
+                         break;
+                     }
+                 }
++                prof::emit(&format!("PH coarse-done hi_d={hi_d:?} {}", prof::fmt()));
+                 if let Some(hi_d) = hi_d {
+                     // Fine: bisect (hi_d / 2, hi_d] for the smallest passing deviation, then
+                     // grow in small geometric steps.
+@@ -1170,6 +1288,7 @@ fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
+                         }
+                     }
+                     let base_d = b.max(1.0 / 64.0);
++                    prof::emit(&format!("PH bisect-done d={b:.6} {}", prof::fmt()));
+                     levels.push(Some((b, dkey(b))));
+                     for l in 1..=(LEVELS + 6) {
+                         let d = base_d * (1.0 + 2f64.powi(l as i32 - 6));
+@@ -1181,7 +1300,9 @@ fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
+         }
+     }
+     let last = levels.len() - 1;
++    prof::emit(&format!("PH levels={}", levels.len()));
+     for (li, level) in levels.into_iter().enumerate() {
++        prof::emit(&format!("PH level {li}/{last} d={:?} {}", level.map(|x| x.0), prof::fmt()));
+         let dom = match level {
+             Some((d, capq)) => match windowed(p, &mut s, &root, d, capq) {
+                 Some(dom) => dom,
+@@ -1206,7 +1327,25 @@ fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
+         // A window with a feasible point has the global optimum inside it, so the search only
+         // runs where one is known. Undecided or empty windows are skipped for a larger one.
+         let budget = if li == last || small { max_nodes / 4 } else { max_nodes / 16 };
+-        let seed = match feasible_point(p, &dom, budget) {
++        prof::bump(5, 1);
++        {
++            let fixed = dom.iter().filter(|d| d.0 == d.1).count();
++            let width: f64 = dom.iter().map(|d| (d.1 - d.0) as f64).fold(0.0, f64::max);
++            prof::emit(&format!("PH feasible_point budget={budget} windowed fixed={fixed}/{} maxwidth={width:.3e}", dom.len()));
++        }
++        let t_fp = prof::now();
++        let fp = feasible_point(p, &dom, budget);
++        prof::emit(&format!(
++            "PH feasible_point -> {} secs={:.3} {}",
++            match &fp {
++                Seed::Found(_) => "found",
++                Seed::Empty => "empty",
++                Seed::Unknown => "unknown",
++            },
++            prof::now() - t_fp,
++            prof::fmt()
++        ));
++        let seed = match fp {
+             Seed::Found(vals) => vals,
+             Seed::Empty if li == last => return Outcome::Infeasible(None),
+             Seed::Unknown if li == last => return Outcome::Exhausted(None),
+@@ -1226,7 +1365,9 @@ fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
+         s.best = Some(Best { max: mx, sum: sm, vals: seed });
+         s.exhausted = false;
+         s.nodes = 0;
++        let t_df = prof::now();
+         s.dfs(&dom);
++        prof::emit(&format!("PH dfs-done secs={:.3} exhausted={} {}", prof::now() - t_df, s.exhausted, prof::fmt()));
+         let found = s.best.take().map(|b| b.vals);
+         return match found {
+             Some(v) if !s.exhausted => Outcome::Solved(v),
+@@ -1665,6 +1806,52 @@ impl IntervalSolver for IiaSolver {
+         if edges.is_empty() && constraints.is_empty() {
+             return Ok(Vec::new());
+         }
++        let t_solve = prof::now();
++        {
++            let (mut fx, mut gl, mut rg, mut lin, mut ev, mut pd) = (0, 0, 0, 0, 0, 0);
++            let (mut le, mut ge, mut eq_n, mut eq_big) = (0, 0, 0, 0);
++            for r in constraints {
++                match &r.item {
++                    IntervalConstraint::Fixed { .. } => fx += 1,
++                    IntervalConstraint::Goal { .. } => gl += 1,
++                    IntervalConstraint::Range { .. } => rg += 1,
++                    IntervalConstraint::EvenSum { .. } => ev += 1,
++                    IntervalConstraint::Linear { terms, rel, rhs } => {
++                        lin += 1;
++                        if *rel == Rel::Eq && *rhs == 0 && pair_difference(terms).is_some() {
++                            pd += 1;
++                        } else {
++                            match rel {
++                                Rel::Le => le += 1,
++                                Rel::Ge => ge += 1,
++                                Rel::Eq => {
++                                    eq_n += 1;
++                                    if terms.len() > 2 {
++                                        eq_big += 1;
++                                    }
++                                }
++                            }
++                        }
++                    }
++                    _ => {}
++                }
++            }
++            prof::emit(&format!(
++                "SOLVE edges={} constraints={} fixed={fx} goal={gl} range={rg} linear={lin} (pair-eq={pd} eq={eq_n} eq>2terms={eq_big} le={le} ge={ge}) even={ev}",
++                edges.len(),
++                constraints.len()
++            ));
++            if let Ok(dp) = std::env::var("SM_IIA_DUMP") {
++                static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++                let i = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
++                let f = std::fs::File::create(format!("{dp}.{i}.json")).expect("dump");
++                serde_json::to_writer(std::io::BufWriter::new(f), &(edges, constraints)).expect("dump write");
++                prof::emit(&format!("DUMP written {dp}.{i}.json"));
++                if std::env::var("SM_IIA_STOP").is_ok() {
++                    std::process::exit(0);
++                }
++            }
++        }
+         // Canonical row order (by id), so node budgets and the fallback path do not depend on
+         // the order the caller listed the constraints in.
+         let sorted: Vec<Record<IntervalConstraint>>;
+@@ -1935,6 +2122,32 @@ impl IntervalSolver for IiaSolver {
+             fill[k as usize] += 1;
+         }
+ 
++        {
++            let mut sizes: Vec<(usize, usize)> = (0..ncomp).filter(|&k| r_off[k] != r_off[k + 1]).map(|k| (c_off[k + 1] - c_off[k], r_off[k + 1] - r_off[k])).collect();
++            sizes.sort_unstable_by(|a, b| b.cmp(a));
++            let heavy_n = sizes.len();
++            let top: Vec<String> = sizes.iter().take(12).map(|x| format!("{}c/{}r", x.0, x.1)).collect();
++            let tot_c: usize = sizes.iter().map(|x| x.0).sum();
++            let mut hist = [0usize; 8]; // classes: 2, 3-4, 5-8, 9-16, 17-64, 65-512, 513-4096, >4096
++            for x in &sizes {
++                let b = match x.0 {
++                    0..=2 => 0,
++                    3..=4 => 1,
++                    5..=8 => 2,
++                    9..=16 => 3,
++                    17..=64 => 4,
++                    65..=512 => 5,
++                    513..=4096 => 6,
++                    _ => 7,
++                };
++                hist[b] += 1;
++            }
++            prof::emit(&format!(
++                "COMPS classes={nc} components={ncomp} heavy={heavy_n} heavy_classes={tot_c} rowless={} hist[<=2,<=4,<=8,<=16,<=64,<=512,<=4096,>4096]={hist:?} largest: {}",
++                ncomp - heavy_n,
++                top.join(" ")
++            ));
++        }
+         // 5. Solve.
+         let mut value = vec![0i64; nc];
+         let mut heavy: Vec<usize> = Vec::new();
+@@ -2019,12 +2232,20 @@ impl IntervalSolver for IiaSolver {
+             if c_off[k + 1] - c_off[k] > gate {
+                 return (k, Outcome::Exhausted(None), None);
+             }
++            let t_b = prof::now();
+             let p = build(k);
++            prof::reset();
++            prof::CK.with(|c| c.set(k));
++            if p.nvar >= 8 {
++                prof::emit(&format!("CSTART comp={k} build_secs={:.3} {}", prof::now() - t_b, p.prof_stats()));
++            }
+             let out = solve_local(&p, self.max_nodes, None);
+             (k, out, Some(p))
+         };
++        prof::emit(&format!("HEAVY start: {} components", heavy.len()));
+         let results: Vec<(usize, Outcome, Option<Local>)> =
+             if heavy.len() > 1 { heavy.par_iter().map(work).collect() } else { heavy.iter().map(work).collect() };
++        prof::emit(&format!("HEAVY done, total secs={:.3}", prof::now() - t_solve));
+         let comp_classes = |k: usize| &c_list[c_off[k]..c_off[k + 1]];
+         // (max, sum) of a component assignment given in the order of its classes.
+         let cost_of = |k: usize, vals: &[i64]| -> (u128, u128) {
+@@ -2060,6 +2281,8 @@ impl IntervalSolver for IiaSolver {
+         // edges of another class still constrains this component, and those classes then come
+         // along (the row does not depend on their values, so ignoring their answers is exact).
+         let reference_values = |k: usize| -> Result<Vec<i64>, Infeasible> {
++            let t_ref = prof::now();
++            let r = (|| -> Result<Vec<i64>, Infeasible> {
+             let mut in_set = vec![false; n];
+             for i in 0..n {
+                 in_set[i] = comp_of[prob.class_of[i] as usize] as usize == k;
+@@ -2102,6 +2325,7 @@ impl IntervalSolver for IiaSolver {
+             let sub_edges: Vec<EntityId> = in_comp.iter().map(|&i| edges[i]).collect();
+             let sub_cons: Vec<Record<IntervalConstraint>> =
+                 constraints.iter().zip(&touched).filter(|(_, es)| es.iter().any(|&i| in_set[i])).map(|(r, _)| r.clone()).collect();
++            prof::emit(&format!("REF comp={k} sub_edges={} sub_cons={}", sub_edges.len(), sub_cons.len()));
+             let sol = self.inner.solve(&sub_edges, &sub_cons)?;
+             let counts: Vec<u32> = sol.iter().map(|x| x.1).collect();
+             if let Some(id) = first_violation(&sub_edges, &sub_cons, &counts) {
+@@ -2112,6 +2336,9 @@ impl IntervalSolver for IiaSolver {
+             by_class.sort_unstable();
+             by_class.dedup_by_key(|x| x.0);
+             Ok(comp_classes(k).iter().map(|&c| by_class[by_class.partition_point(|x| x.0 < c)].1).collect())
++            })();
++            prof::emit(&format!("REF comp={k} secs={:.3} ok={}", prof::now() - t_ref, r.is_ok()));
++            r
+         };
+         let mut exact: Vec<(usize, Local)> = Vec::new();
+         // Components whose search ran out of budget (or was too large): not proven optimal.
+@@ -2238,6 +2465,7 @@ impl IntervalSolver for IiaSolver {
+             }
+         }
+ 
++        prof::emit(&format!("PHASE1 done secs={:.3} (exact={} unproven={})", prof::now() - t_solve, exact.len(), unproven.len()));
+         // Phase 2. The maximum deviation is global: a component whose own optimum is below the
+         // global maximum D* now minimizes its sum (then its vector) under the cap D*.
+         let class_max = |c: usize, v: i64| -> u128 { goals[t_off[c]..t_off[c + 1]].iter().map(|&g| key_f(v as f64, g)).max().unwrap_or(0) };
+@@ -2253,7 +2481,12 @@ impl IntervalSolver for IiaSolver {
+         }
+         let comp_vals = |k: usize, value: &[i64]| -> Vec<i64> { comp_classes(k).iter().map(|&c| value[c as usize]).collect() };
+         let redo: Vec<usize> = (0..exact.len()).filter(|&i| cost_of(exact[i].0, &comp_vals(exact[i].0, &value)).0 < dstar).collect();
+-        let redo_one = |&i: &usize| solve_local(&exact[i].1, self.max_nodes, Some(dstar));
++        prof::emit(&format!("PHASE2 redo={} dstar={dstar}", redo.len()));
++        let redo_one = |&i: &usize| {
++            prof::reset();
++            prof::CK.with(|c| c.set(exact[i].0));
++            solve_local(&exact[i].1, self.max_nodes, Some(dstar))
++        };
+         let redone: Vec<Outcome> =
+             if redo.len() > 1 { redo.par_iter().map(redo_one).collect() } else { redo.iter().map(redo_one).collect() };
+         // Candidates for a component under the cap: eligible when their maximum is within D*;
+@@ -2281,6 +2514,7 @@ impl IntervalSolver for IiaSolver {
+             }
+         }
+         for (k, local, refv) in unproven {
++            prof::emit(&format!("UNPROVEN comp={k} phase2 start"));
+             let current = comp_vals(k, &value);
+             let mut others: Vec<Vec<i64>> = refv.into_iter().collect();
+             if let Some(p) = &local
+@@ -2297,6 +2531,7 @@ impl IntervalSolver for IiaSolver {
+             }
+         }
+ 
++        prof::emit(&format!("PHASE2 done secs={:.3}", prof::now() - t_solve));
+         let out: Vec<(EntityId, u32)> = (0..n).map(|i| (edges[i], value[prob.class_of[i] as usize] as u32)).collect();
+         let counts: Vec<u32> = out.iter().map(|x| x.1).collect();
+         if let Some(id) = first_violation(edges, constraints, &counts) {
