@@ -1,0 +1,38 @@
+--- a/crates/sm-mesher/tests/it/w69_probe.rs
++++ b/crates/sm-mesher/tests/it/w69_probe.rs
+@@ -803,8 +803,10 @@
+     println!("V2 time {:.2}s", t4.elapsed().as_secs_f64());
+ 
+     // Per differing volume: caps, cut circles, neighbours.
+-    if !full {
+-        for v in vols.iter().filter(|v| differing.contains(&v.id)) {
++    let bigs: BTreeSet<EntityId> = near_d.iter().filter(|x| x.1 > 1e-3).map(|x| x.0).collect();
++    println!("BIGNEAR {}", bigs.len());
++    {
++        for v in vols.iter().filter(|v| if full { bigs.contains(&v.id) } else { differing.contains(&v.id) }) {
+             let desc = |fs: &[EntityId]| -> String {
+                 fs.iter()
+                     .map(|f| {
+@@ -850,7 +852,11 @@
+ 
+     // Triangle counts (mini): every cap face meshed by trimesh, in two surface meshes (by the sign of
+     // the face normal, so each mesh is consistently oriented).
+-    if !full {
++    let faces: Vec<EntityId> = if full {
++        vols.iter().filter(|v| bigs.contains(&v.id)).flat_map(|v| v.bottom.iter().chain(&v.top).copied()).collect::<BTreeSet<_>>().into_iter().collect()
++    } else { faces };
++    let gaps: Vec<_> = gaps.into_iter().filter(|g| !full || bigs.contains(&g.0)).collect();
++    {
+         let mut plus: Vec<String> = Vec::new();
+         let mut minus: Vec<String> = Vec::new();
+         for f in &faces {
+@@ -952,6 +958,9 @@
+             println!("HSUM {k} n={} min_gap={:.3e} h_cuts=[{:.3e},{:.3e}]", r.3, r.0, r.1, r.2);
+         }
+         println!("TRI components {} runs {runs} faces {} failed {failed} ({:.2}s)", comps.len(), all.len(), t3.elapsed().as_secs_f64());
++        if full {
++            return;
++        }
+         // Directed model: content(face) = sum of the content of the sources of the assembled face of
+         // its 1-1 class, else its own count.
+         fn content(
