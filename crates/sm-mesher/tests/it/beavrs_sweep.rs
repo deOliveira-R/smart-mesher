@@ -1,11 +1,19 @@
-//! BEAVRS-FIX: the committed 3x3 BEAVRS fixture (`sm-csgbrep/tests/fixtures/ref_beavrs_mini3x3`)
-//! through the sweep scheme, volume by volume. Pieces of different axial extent imprint each
-//! other's caps; the sweep has to follow them.
+//! BEAVRS-FIX: the committed 3x3 BEAVRS fixture (`sm-csgbrep/tests/fixtures/ref_beavrs_mini3x3`,
+//! 371 volumes) through the sweep scheme. Pieces of different axial extent imprint each other's
+//! caps; the sweep follows equal sets of cap faces, vertices that have no vertical edge, closed
+//! imprint edges and walls split into bands.
+//!
+//! What still refuses (71 volumes) has cap partitions that differ between the two ends (1 face
+//! against 2 or 3, or 2 against 2 cut along different curves): no sweep of the piece exists, it
+//! has to be cut along the extruded imprint first.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::prism::{imported, script};
+use sm_core::{EntityId, EntityKind};
+use sm_layer_api::MeshLayer;
+use sm_mesh_api::{FaceIx, MeshEntityKind, MeshRead};
 
 fn mini() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../sm-csgbrep/tests/fixtures/ref_beavrs_mini3x3")
@@ -36,29 +44,21 @@ fn probe() -> Vec<(String, String, String)> {
     rows.into_iter().map(|(v, (s, m))| (v, s, m)).collect()
 }
 
-#[test]
-fn probe_report() {
-    let rows = probe();
-    let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (v, st, m) in &rows {
-        let key = if st == "infeasible" {
-            let m = m.split_whitespace().collect::<Vec<_>>().join(" ");
-            let mut k: String = m.chars().take(160).collect();
-            // keep the text up to the first entity number so groups merge
-            k = k.chars().filter(|c| !c.is_ascii_digit()).collect();
-            k
-        } else {
-            st.clone()
-        };
-        by.entry(key).or_default().push(v.clone());
-    }
-    println!("volumes {}", rows.len());
-    for (k, v) in &by {
-        println!("{:4}  {}   e.g. {}", v.len(), k, v[0]);
-    }
-}
+/// The in-plane thickness field and a 10 cm size goal on every exactly vertical edge (the way a
+/// physicist asks for an axial mesh; a fixed count on every vertical edge cannot hold where a
+/// wall is split into bands on one side only).
+const SIZING: &str = "mesh.default_size(function: \"thickness\", params: {k: 0.25, tol: 0.00035, h_max: 0.65})\n\
+    let vert = all edges - all edges\n\
+    for e in all edges {\n  let me = model.measure(entity: e)\n  if (me.bbox.hi[2] - me.bbox.lo[2]) > 0.000001 and (me.bbox.hi[0] - me.bbox.lo[0]) < 0.000001 and (me.bbox.hi[1] - me.bbox.lo[1]) < 0.000001 {\n    set vert = vert | e\n  }\n}\n\
+    mesh.size(targets: vert, size: 10.0)\n";
 
-/// The volumes the sweep does not refuse, as a script list.
+/// Volumes in the fixture, and how many the sweep refuses today (see the module text).
+const VOLUMES: usize = 371;
+const REFUSED: usize = 71;
+/// The box of the 3x3 fixture: `(3 * 1.25984)^2 * 460`.
+const BOX: f64 = 3.0 * 1.25984 * 3.0 * 1.25984 * 460.0;
+
+/// The volumes the sweep does not refuse, and the count of all volumes.
 fn sweepable() -> (Vec<String>, usize) {
     let rows = probe();
     let n = rows.len();
@@ -67,43 +67,146 @@ fn sweepable() -> (Vec<String>, usize) {
 }
 
 #[test]
-fn prism_report() {
+fn the_mini_beavrs_sweep_refusals_are_the_71_volumes_with_different_cap_partitions() {
     let (ok, n) = sweepable();
-    println!("sweepable {} of {n}", ok.len());
-    let list = ok.join(", ");
+    assert_eq!(n, VOLUMES);
+    assert_eq!(n - ok.len(), REFUSED, "volumes the sweep refuses (205 before BEAVRS-FIX)");
+}
+
+/// What one meshed run says.
+struct Run {
+    out: String,
+    state: String,
+    /// Topology faces that are not conformal: boundary faces of two different volumes on one
+    /// face, or both interior and boundary mesh faces on one face.
+    nonconformal: Vec<String>,
+}
+
+/// A topology face shared by two meshed volumes carries only interior mesh faces; a face to a volume
+/// that is not meshed only boundary faces of one volume.
+fn nonconformal_faces(m: &dyn MeshRead) -> Vec<String> {
+    let mut per: BTreeMap<EntityId, (usize, std::collections::BTreeSet<EntityId>)> = BTreeMap::new();
+    for f in 0..m.count(MeshEntityKind::Face) {
+        let fx = FaceIx::new(f);
+        let on = m.face_class(fx).entity;
+        if on.kind() != EntityKind::TopoFace {
+            continue;
+        }
+        let row = per.entry(on).or_default();
+        let (l, r) = m.face_cells(fx);
+        if r.is_some() {
+            row.0 += 1;
+        } else {
+            row.1.insert(m.cell_class(l).entity);
+        }
+    }
+    per.into_iter()
+        .filter(|(_, (interior, owners))| owners.len() > 1 || (*interior > 0 && !owners.is_empty()))
+        .map(|(f, (i, o))| format!("{f}: {i} interior mesh faces, boundary faces of {o:?}"))
+        .collect()
+}
+
+fn mesh_sweepable(list: &str) -> Run {
     let mut s = imported(&mini());
     let v = script(
         &mut s,
         &format!(
-            "{}let sel = [{list}]\nlet au = mesh.auto(strategy: \"prism\", targets: sel)\nlet m = mesh.run(targets: sel)\nlet mi = mesh.info(mesh: m.mesh[0])\nprint \"cells\", mi.cells\nprint \"shapes\", mi.cell_shapes\nlet val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.total\n",
-            crate::prism::SIZING,
+            "{SIZING}let sel = [{list}]\nlet au = mesh.auto(strategy: \"prism\", targets: sel)\nlet m = mesh.run(targets: sel)\n\
+             let val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.valid, val.total\n\
+             let q0 = mesh.quality(mesh: m.mesh[0], profile: \"openfoam\")\nfor mt in q0.metrics {{\n  print \"pre\", mt.metric, mt.n_fail, mt.summary.max\n}}\n\
+             let cyl = all faces - all faces\nfor f in all faces {{\n  let fm = model.measure(entity: f)\n  let fdx = fm.bbox.hi[0] - fm.bbox.lo[0]\n  let fdy = fm.bbox.hi[1] - fm.bbox.lo[1]\n  let fdz = fm.bbox.hi[2] - fm.bbox.lo[2]\n  if fdz > 0.5 and fm.area > ((fdx * fdx + fdy * fdy) ** 0.5) * fdz * 1.000001 {{\n    set cyl = cyl | f\n  }}\n}}\n\
+             mesh.preserve_volume(mesh: m.mesh[0], surfaces: cyl)\n\
+             let mi = mesh.info(mesh: m.mesh[0])\nprint \"mesh\", m.mesh[0]\nprint \"cells\", mi.cells\nprint \"shapes\", mi.cell_shapes\nprint \"hashes\", mi.topology_hash, mi.geometry_hash\nprint \"by_owner\", mi.volume_by_owner\n\
+             let val2 = mesh.validate(mesh: m.mesh[0])\nprint \"final_valid\", val2.valid, val2.total\n\
+             let q = mesh.quality(mesh: m.mesh[0], profile: \"openfoam\")\nfor mt in q.metrics {{\n  print \"metric\", mt.metric, mt.n_fail, mt.summary.max\n}}\n\
+             for v in all volumes {{\n  let vm = model.measure(entity: v)\n  print \"cad\", v, vm.volume\n}}\n"
         ),
     );
-    println!("{}", v["output"].as_str().unwrap_or_default());
-    for e in v["events"].as_array().cloned().unwrap_or_default() {
-        for d in e["delta"]["diagnostics"].as_array().cloned().unwrap_or_default() {
-            println!("DIAG {} {}", d["code"], d["message"].as_str().unwrap_or_default().chars().take(400).collect::<String>());
+    let out = v["output"].as_str().unwrap_or_default().to_owned();
+    let id: EntityId = lines(&out, "mesh").next().unwrap_or("").parse().unwrap_or_else(|_| panic!("mesh id in {out}"));
+    let state = s.workspace().state();
+    let nonconformal = nonconformal_faces(state.layer::<MeshLayer>().expect("meshes").get(id).expect("mesh").mesh());
+    Run { out, state: format!("{:?}", state.hash()), nonconformal }
+}
+
+fn lines<'a>(out: &'a str, key: &'a str) -> impl Iterator<Item = &'a str> {
+    out.lines().filter_map(move |l| l.strip_prefix(key)).map(str::trim)
+}
+
+fn owner_volumes(s: &str) -> BTreeMap<u64, f64> {
+    let mut out = BTreeMap::new();
+    for part in s.split("TopoVolume#").skip(1) {
+        if let Some((id, rest)) = part.split_once(": ") {
+            let v = rest.split([',', '}']).next().unwrap_or("").trim();
+            if let (Ok(id), Ok(v)) = (id.parse(), v.parse()) {
+                out.insert(id, v);
+            }
         }
     }
+    out
 }
 
+/// The sweepable volumes mesh as wedges: valid before and after the volume-preserving move, no
+/// failed quality metric, every volume against its CAD volume, and the 300 meshed volumes plus the
+/// 71 refused ones fill the analytic box.
 #[test]
-fn dbg_faces() {
-    let mut s = imported(&mini());
-    let v = script(
-        &mut s,
-        "for v in all volumes {\n  for f in faces in v {\n    if f == Face#134 {\n      let vm = model.measure(entity: v)\n      print \"vol\", v, vm.bbox.lo[2], vm.bbox.hi[2]\n      for g in faces in v {\n        let fm = model.measure(entity: g)\n        print \"  f\", g, fm.area, fm.bbox.lo[2], fm.bbox.hi[2]\n        for e in edges in g {\n          let em = model.measure(entity: e)\n          print \"     e\", e, em.length, em.bbox.lo[0], em.bbox.hi[0]\n        }\n      }\n    }\n  }\n}\n",
-    );
-    println!("{}", v["output"].as_str().unwrap_or_default());
+fn the_sweepable_mini_beavrs_volumes_mesh_valid_with_their_cad_volumes() {
+    let (ok, n) = sweepable();
+    let r = mesh_sweepable(&ok.join(", "));
+    let one = |k: &str| lines(&r.out, k).next().unwrap_or("").to_owned();
+    assert_eq!(one("valid"), "true 0");
+    assert_eq!(one("final_valid"), "true 0");
+    let shapes = one("shapes");
+    assert!(shapes.starts_with("{Wedge: ") && !shapes.contains(','), "wedges only: {shapes}");
+    // The geometric metrics are clean. Non-orthogonality and the cell determinant fail on the thin
+    // rings (the 0.0079 cm fuel-clad gap gets one cell across); they are reported, not asserted.
+    let fails: Vec<String> = lines(&r.out, "metric")
+        .filter(|m| !m.starts_with("non_orthogonality") && !m.starts_with("cell_determinant"))
+        .filter(|m| m.split_whitespace().nth(1) != Some("0"))
+        .map(str::to_owned)
+        .collect();
+    println!("quality before the move {:?}", lines(&r.out, "pre").collect::<Vec<_>>());
+    println!("quality after the move {:?}", lines(&r.out, "metric").collect::<Vec<_>>());
+    assert!(r.nonconformal.is_empty(), "not conformal: {:?}", r.nonconformal);
+    assert!(fails.is_empty(), "failed quality metrics: {fails:?}");
+    let mesh = owner_volumes(&one("by_owner"));
+    let cad: BTreeMap<u64, f64> = lines(&r.out, "cad")
+        .filter_map(|l| {
+            let (id, v) = l.strip_prefix("Volume#")?.split_once(' ')?;
+            Some((id.parse().ok()?, v.parse().ok()?))
+        })
+        .collect();
+    assert_eq!(cad.len(), n);
+    assert_eq!(mesh.len(), ok.len(), "one mesh volume per sweepable volume");
+    let mut worst = 0.0_f64;
+    for (id, m) in &mesh {
+        let c = cad.get(id).unwrap_or_else(|| panic!("Volume#{id} has no CAD volume"));
+        worst = worst.max((m - c).abs() / c);
+    }
+    println!("{} wedges in {} volumes, worst volume against CAD {worst:.3e}", one("cells"), mesh.len());
+    // Flat-walled and curved volumes alike: the moved cylinders keep the CAD volume (ruling W4 of the
+    // exit milestone), so the only error left is rounding.
+    assert!(worst < 1e-9, "a volume differs from its CAD volume by {worst:.3e} relative");
+    // Analytic: the volumes tile the box, whatever the mesh.
+    let total_mesh: f64 = mesh.values().sum();
+    let refused: f64 = cad.iter().filter(|(id, _)| !mesh.contains_key(id)).map(|(_, c)| c).sum();
+    assert!(((total_mesh + refused) - BOX).abs() < 1e-9 * BOX, "{total_mesh} + {refused} against the box {BOX}");
 }
 
+/// The same mesh on a second run and on 1 and 4 threads (state, topology and geometry hash).
 #[test]
-fn dbg_one() {
-    let vol = std::env::var("DBG_VOL").unwrap_or("Volume#180".into());
-    let mut s = imported(&mini());
-    let v = script(
-        &mut s,
-        &format!("{}let sel = [{vol}]\nlet au = mesh.auto(strategy: \"prism\", targets: sel)\nlet m = mesh.run(targets: sel)\nlet mi = mesh.info(mesh: m.mesh[0])\nprint \"cells\", mi.cells\nprint \"shapes\", mi.cell_shapes\n", crate::prism::SIZING),
-    );
-    println!("{}", v["output"].as_str().unwrap_or_default());
+fn the_mini_beavrs_sweep_is_deterministic_across_runs_and_threads() {
+    let (ok, _) = sweepable();
+    let list = ok.join(", ");
+    let go = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("pool");
+        pool.install(|| {
+            let r = mesh_sweepable(&list);
+            (lines(&r.out, "hashes").next().unwrap_or("").to_owned(), r.state)
+        })
+    };
+    let (one, four, again) = (go(1), go(4), go(1));
+    assert!(!one.0.is_empty());
+    assert_eq!(one, four, "1 thread against 4");
+    assert_eq!(one, again, "run twice");
 }

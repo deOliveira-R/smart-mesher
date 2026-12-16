@@ -322,7 +322,11 @@ pub fn discover_column_sets(
         return Err(no("two columns end at one target vertex"));
     }
     let steps = columns.first().map_or(0, |c| c.path.len());
-    if steps == 0 || columns.iter().any(|c| c.path.len() != steps) {
+    // A single piece may have columns of different numbers of edges (a wall split into bands by
+    // neighbours of another extent on one side only); their interval counts then add up to the
+    // same layer count. A composite stack needs the same steps in every column.
+    let uneven = columns.iter().any(|c| c.path.len() != steps);
+    if steps == 0 || columns.iter().any(|c| c.path.is_empty()) || (uneven && members.len() != 1) {
         return Err(no("columns have different lengths"));
     }
     let linking_of = |m: &(EntityId, Vec<EntityId>)| -> Vec<EntityId> {
@@ -433,7 +437,8 @@ fn match_bare_vertices(
     vg: &[EntityId],
 ) -> Result<Vec<[EntityId; 2]>, SweepError> {
     let Some(&first_bare) = bare.first() else { return Ok(Vec::new()) };
-    let refuse = |why: &str| no(format!("vertex {first_bare} needs exactly one linking edge, found 0{}{why}", interior_vertex_hint(true, 0)));
+    let refuse =
+        |why: &str| no(format!("vertex {first_bare} needs exactly one linking edge, found 0{}{why}", interior_vertex_hint(true, 0)));
     let pos = |v: EntityId| geom::vertex_point(t, v).map_err(|e| no(e.to_string()));
     let tol = t.tolerance().linear;
     let mut shift: Option<Vector3> = None;

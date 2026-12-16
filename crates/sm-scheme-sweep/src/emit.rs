@@ -342,12 +342,15 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
                 Some(Dim::Vertex) if st.interior.binary_search_by_key(&k.owner, |p| p[0]).is_ok() => {
                     // On a linking face with no vertical edge: follow the grid line of the face.
                     let l = st.link_of_bare(t, k.owner).ok_or_else(|| fatal(format!("vertex {} has no column", k.owner)))?;
-                    let line = cx
-                        .strip_from(l, *k)
-                        .ok_or_else(|| fatal(format!("vertex {} starts no grid line of linking face {l} (is it a corner of the face's grid?)", k.owner)))?;
+                    let line = cx.strip_from(l, *k).ok_or_else(|| {
+                        fatal(format!("vertex {} starts no grid line of linking face {l} (is it a corner of the face's grid?)", k.owner))
+                    })?;
                     let w = st.interior[st.interior.binary_search_by_key(&k.owner, |p| p[0]).unwrap_or(0)][1];
                     if line.last() != Some(&NodeKey::vertex(w)) {
-                        return Err(fatal(format!("the grid line of linking face {l} from vertex {} does not end at its image {w}", k.owner)));
+                        return Err(fatal(format!(
+                            "the grid line of linking face {l} from vertex {} does not end at its image {w}",
+                            k.owner
+                        )));
                     }
                     line
                 }

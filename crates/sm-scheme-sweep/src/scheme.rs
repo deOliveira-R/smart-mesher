@@ -280,8 +280,13 @@ fn column_equalities(st: &Columns, out: &mut IntervalSink<'_>) {
         return;
     };
     for c in st.columns.iter().skip(1) {
-        for (a, b) in first.path.iter().zip(&c.path) {
-            out.equal(&[a.0], &[b.0]);
+        if c.path.len() == first.path.len() {
+            for (a, b) in first.path.iter().zip(&c.path) {
+                out.equal(&[a.0], &[b.0]);
+            }
+        } else {
+            let (a, b): (Vec<EntityId>, Vec<EntityId>) = (first.path.iter().map(|p| p.0).collect(), c.path.iter().map(|p| p.0).collect());
+            out.equal(&a, &b);
         }
     }
 }

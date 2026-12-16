@@ -181,6 +181,35 @@ fn fail_of(target: Target, name: &str, e: &TriError) -> GenerateFailure {
     GenerateFailure::new(target, name, e.kind(), e.to_string())
 }
 
+/// The PSLG segments of loops given as point ids. A segment walked in both directions (a bridge
+/// that cuts a ring open) is not a boundary: it stays as an interior constraint. Odd counts are
+/// boundary, even counts embedded; order follows the first walk.
+fn segments_of_loops(loops: &[Vec<u32>]) -> Vec<Segment> {
+    let mut raw: Vec<(u32, u32)> = Vec::new();
+    for ids in loops {
+        for i in 0..ids.len() {
+            raw.push((ids[i], ids[(i + 1) % ids.len()]));
+        }
+    }
+    let mut count: BTreeMap<(u32, u32), u32> = BTreeMap::new();
+    for &(a, b) in &raw {
+        *count.entry((a.min(b), a.max(b))).or_insert(0) += 1;
+    }
+    let mut done: std::collections::BTreeSet<(u32, u32)> = std::collections::BTreeSet::new();
+    let mut out = Vec::with_capacity(raw.len());
+    for &(a, b) in &raw {
+        let k = (a.min(b), a.max(b));
+        if a == b {
+            // A degenerate segment is left for the kernel to refuse.
+            out.push(Segment { a, b, kind: SegmentKind::Boundary });
+        } else if done.insert(k) {
+            let kind = if count[&k] % 2 == 1 { SegmentKind::Boundary } else { SegmentKind::Embedded };
+            out.push(Segment { a, b, kind });
+        }
+    }
+    out
+}
+
 /// Boundary loops, then embedded chains, as a PSLG with keys.
 fn assemble(cx: &GenCtx<'_>, face: EntityId, chart: &FaceChart<'_>, loops: &[ChartLoop]) -> Result<Assembly, TriError> {
     let mut asm = Assembly { pslg: Pslg::default(), keys: Vec::new(), new: Vec::new(), uv: Vec::new() };
@@ -188,7 +217,7 @@ fn assemble(cx: &GenCtx<'_>, face: EntityId, chart: &FaceChart<'_>, loops: &[Cha
     // A node met twice at the same chart point (a bridge edge walked both ways, two loops that
     // touch at a vertex) is one PSLG point; a seam node keeps its two chart points.
     let mut at: BTreeMap<(NodeKey, [u64; 2]), u32> = BTreeMap::new();
-    let mut raw: Vec<(u32, u32)> = Vec::new();
+    let mut loop_ids: Vec<Vec<u32>> = Vec::with_capacity(loops.len());
     for lp in loops {
         let mut ids: Vec<u32> = Vec::with_capacity(lp.nodes.len());
         for nd in &lp.nodes {
@@ -203,28 +232,9 @@ fn assemble(cx: &GenCtx<'_>, face: EntityId, chart: &FaceChart<'_>, loops: &[Cha
             });
             ids.push(id);
         }
-        for i in 0..ids.len() {
-            raw.push((ids[i], ids[(i + 1) % ids.len()]));
-        }
+        loop_ids.push(ids);
     }
-    // A segment walked in both directions is not a boundary (it cuts a ring open): it stays as an
-    // interior constraint. Odd counts are boundary, even counts embedded.
-    let mut count: BTreeMap<(u32, u32), u32> = BTreeMap::new();
-    for &(a, b) in &raw {
-        *count.entry((a.min(b), a.max(b))).or_insert(0) += 1;
-    }
-    let mut done: std::collections::BTreeSet<(u32, u32)> = std::collections::BTreeSet::new();
-    for &(a, b) in &raw {
-        let k = (a.min(b), a.max(b));
-        if a == b || !done.insert(k) {
-            if a == b {
-                asm.pslg.segments.push(Segment { a, b, kind: SegmentKind::Boundary });
-            }
-            continue;
-        }
-        let kind = if count[&k] % 2 == 1 { SegmentKind::Boundary } else { SegmentKind::Embedded };
-        asm.pslg.segments.push(Segment { a, b, kind });
-    }
+    asm.pslg.segments = segments_of_loops(&loop_ids);
     // Embedded chains: every chain node a vertex, every chain segment an edge.
     let chains = cx.embedded(face).map_err(|e| TriError::Degenerate(e.to_string()))?;
     if !chains.is_empty() {
@@ -527,4 +537,29 @@ fn tri_min_angle_deg(a: Point3, b: Point3, c: Point3) -> f64 {
         u.cross(v).norm().fm_atan2(u.dot(v)).to_degrees()
     };
     ang(a, b, c).min(ang(b, c, a)).min(ang(c, a, b))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bridge_walked_both_ways_is_an_interior_constraint() {
+        // Square 0 1 2 3 and a hole 4 5 6 7 joined by the bridge 0-4, walked out and back.
+        let ring = vec![1, 2, 3, 0, 4, 5, 6, 7, 4, 0];
+        let segs = segments_of_loops(&[ring]);
+        let kinds = |k: SegmentKind| segs.iter().filter(|s| s.kind == k).count();
+        assert_eq!(kinds(SegmentKind::Boundary), 8);
+        assert_eq!(kinds(SegmentKind::Embedded), 1);
+        let bridge = segs.iter().find(|s| s.kind == SegmentKind::Embedded).expect("bridge");
+        assert_eq!((bridge.a.min(bridge.b), bridge.a.max(bridge.b)), (0, 4));
+    }
+
+    #[test]
+    fn plain_loops_are_unchanged() {
+        let segs = segments_of_loops(&[vec![0, 1, 2], vec![3, 4, 5]]);
+        assert_eq!(segs.len(), 6);
+        assert!(segs.iter().all(|s| s.kind == SegmentKind::Boundary));
+        assert_eq!((segs[0].a, segs[0].b, segs[2].a, segs[2].b), (0, 1, 2, 0));
+    }
 }
