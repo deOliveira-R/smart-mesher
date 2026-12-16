@@ -204,8 +204,11 @@ pub fn share_walls(topo: &mut dyn TopoHost, pitch: [f64; 3], dims: [u32; 3], pro
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sm_geom_api::{GeomAppend, GeomStore, ModelTolerance, PCurve};
     use sm_topo::TopoStore;
+    use sm_topo_api::*;
     use sm_topo_api::{Dim, OpId, TopologyEdit, TopologyView, fixtures::brick};
+    use smallvec::SmallVec;
 
     /// The edge of `t` whose end points are `a` and `b` (either order).
     fn edge_between(t: &TopoStore, a: [f64; 3], b: [f64; 3]) -> EntityId {
@@ -327,5 +330,208 @@ mod tests {
             assert!(matches!(share_walls(&mut t, [1.0; 3], [2, 1, 1], &[p]), Err(CsgbrepError::Invalid(_))));
         }
         assert!(matches!(share_walls(&mut t, [f64::NAN, 1.0, 1.0], [2, 1, 1], &[ok]), Err(CsgbrepError::Invalid(_))));
+    }
+
+    /// A wall edge with a composite carrier cannot be subdivided: an error, not a wrong split.
+    #[test]
+    fn a_composite_wall_edge_is_refused() {
+        let mut t = TopoStore::new();
+        t.begin_op(OpId(1)).unwrap();
+        let a = brick(&mut t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let b = brick(&mut t, Point3::new(5.0, 0.0, 0.0), [1.0, 1.0, 1.0]).unwrap();
+        let eb = edge_between(&t, [5.0, 0.0, 0.0], [5.0, 1.0, 0.0]);
+        split_at(&mut t, eb, [5.0, 0.3, 0.0]);
+        let ea = edge_between(&t, [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]);
+        let mut host = CompositeHost(t, ea, Carrier::Composite([ea].into_iter().collect()));
+        let protos = [
+            WallProto { lo: [0.0; 3], hi: [1.0; 3], volumes: &[a.volume] },
+            WallProto { lo: [5.0, 0.0, 0.0], hi: [6.0, 1.0, 1.0], volumes: &[b.volume] },
+        ];
+        let err = share_walls(&mut host, [1.0; 3], [2, 1, 1], &protos).unwrap_err();
+        assert!(matches!(&err, CsgbrepError::Invalid(m) if m.contains("composite carrier")), "{err}");
+    }
+
+    /// A host whose edge `.1` reports the carrier `.2` (a `TopoStore` refuses to set a composite one).
+    #[derive(Clone)]
+    struct CompositeHost(TopoStore, EntityId, Carrier);
+
+    impl TopologyView for CompositeHost {
+        fn carrier(&self, id: EntityId) -> &Carrier {
+            if id == self.1 { &self.2 } else { self.0.carrier(id) }
+        }
+        fn tolerance(&self) -> &ModelTolerance {
+            self.0.tolerance()
+        }
+        fn shapes(&self) -> &dyn GeomStore {
+            self.0.shapes()
+        }
+        fn dim_of(&self, id: EntityId) -> Option<Dim> {
+            self.0.dim_of(id)
+        }
+        fn state(&self, id: EntityId) -> Option<EntityState> {
+            self.0.state(id)
+        }
+        fn cells(&self, dim: Dim) -> &[EntityId] {
+            self.0.cells(dim)
+        }
+        fn boundary(&self, id: EntityId) -> &[Incidence] {
+            self.0.boundary(id)
+        }
+        fn coboundary(&self, id: EntityId) -> &[Incidence] {
+            self.0.coboundary(id)
+        }
+        fn flags(&self, id: EntityId) -> CellFlags {
+            self.0.flags(id)
+        }
+        fn pcurve(&self, k: CoedgeKey) -> Option<&PCurve> {
+            self.0.pcurve(k)
+        }
+        fn shell_kind(&self, volume: EntityId, ring: u16) -> Option<ShellKind> {
+            self.0.shell_kind(volume, ring)
+        }
+        fn radial_uses(&self, edge: EntityId) -> &[EdgeUse] {
+            self.0.radial_uses(edge)
+        }
+        fn tolerance_override(&self, id: EntityId) -> Option<f64> {
+            self.0.tolerance_override(id)
+        }
+        fn coincidences(&self) -> &[FacePair] {
+            self.0.coincidences()
+        }
+        fn coincident_faces(&self, f: EntityId) -> &[FacePair] {
+            self.0.coincident_faces(f)
+        }
+        fn lineage(&self) -> &LineageLog {
+            self.0.lineage()
+        }
+        fn born(&self, id: EntityId) -> Option<OpId> {
+            self.0.born(id)
+        }
+        fn revision(&self) -> OpId {
+            self.0.revision()
+        }
+        fn volume_faces(&self, v: EntityId) -> &[EntityId] {
+            self.0.volume_faces(v)
+        }
+        fn face_edges(&self, f: EntityId) -> &[EntityId] {
+            self.0.face_edges(f)
+        }
+    }
+
+    impl TopologyEdit for CompositeHost {
+        fn begin_op(&mut self, op: OpId) -> Result<(), TopoError> {
+            self.0.begin_op(op)
+        }
+        fn end_op(&mut self) -> Result<OpSummary, TopoError> {
+            self.0.end_op()
+        }
+        fn abort_op(&mut self) {
+            self.0.abort_op()
+        }
+        fn shapes_mut(&mut self) -> Result<&mut dyn GeomAppend, TopoError> {
+            self.0.shapes_mut()
+        }
+        fn set_model_tolerance(&mut self, tol: ModelTolerance) -> Result<(), TopoError> {
+            self.0.set_model_tolerance(tol)
+        }
+        fn make_vertex(&mut self, p: Point3) -> Result<EntityId, TopoError> {
+            self.0.make_vertex(p)
+        }
+        fn make_edge(&mut self, start: EntityId, end: EntityId, curve: Option<CurveCarrier>) -> Result<EntityId, TopoError> {
+            self.0.make_edge(start, end, curve)
+        }
+        fn make_face(&mut self, loops: &[&[CoedgeSpec]], surface: Option<SurfaceCarrier>) -> Result<EntityId, TopoError> {
+            self.0.make_face(loops, surface)
+        }
+        fn make_volume(&mut self, shells: &[ShellSpec<'_>]) -> Result<EntityId, TopoError> {
+            self.0.make_volume(shells)
+        }
+        fn make_body(&mut self, members: &[EntityId]) -> Result<EntityId, TopoError> {
+            self.0.make_body(members)
+        }
+        fn add_shell(&mut self, volume: EntityId, shell: ShellSpec<'_>) -> Result<u16, TopoError> {
+            self.0.add_shell(volume, shell)
+        }
+        fn add_face_use(&mut self, volume: EntityId, ring: u16, use_: FaceUseSpec) -> Result<(), TopoError> {
+            self.0.add_face_use(volume, ring, use_)
+        }
+        fn remove_face_use(&mut self, volume: EntityId, face: EntityId, side: Side) -> Result<(), TopoError> {
+            self.0.remove_face_use(volume, face, side)
+        }
+        fn embed(&mut self, parent: EntityId, child: EntityId) -> Result<(), TopoError> {
+            self.0.embed(parent, child)
+        }
+        fn unembed(&mut self, parent: EntityId, child: EntityId) -> Result<(), TopoError> {
+            self.0.unembed(parent, child)
+        }
+        fn split_edge(&mut self, edge: EntityId, at: EntityId, param: f64) -> Result<[EntityId; 2], TopoError> {
+            self.0.split_edge(edge, at, param)
+        }
+        fn split_face(&mut self, face: EntityId, cut: FaceCut<'_>, inner: InnerLoopAssign<'_>) -> Result<[EntityId; 2], TopoError> {
+            self.0.split_face(face, cut, inner)
+        }
+        fn split_volume(&mut self, volume: EntityId, cut: &[EntityId], assign: ShellAssign<'_>) -> Result<[EntityId; 2], TopoError> {
+            self.0.split_volume(volume, cut, assign)
+        }
+        fn bridge_loops(&mut self, face: EntityId, edge: EntityId) -> Result<(), TopoError> {
+            self.0.bridge_loops(face, edge)
+        }
+        fn make_inner_loop(&mut self, face: EntityId, lp: &[CoedgeSpec]) -> Result<u16, TopoError> {
+            self.0.make_inner_loop(face, lp)
+        }
+        fn kill_inner_loop(&mut self, face: EntityId, ring: u16) -> Result<(), TopoError> {
+            self.0.kill_inner_loop(face, ring)
+        }
+        fn merge_vertices(&mut self, keep: EntityId, drop: EntityId, max_gap: Option<f64>) -> Result<(), TopoError> {
+            self.0.merge_vertices(keep, drop, max_gap)
+        }
+        fn merge_edges(&mut self, keep: EntityId, drop: EntityId, relative: Sense) -> Result<(), TopoError> {
+            self.0.merge_edges(keep, drop, relative)
+        }
+        fn merge_faces(&mut self, keep: EntityId, drop: EntityId, relative: Sense) -> Result<(), TopoError> {
+            self.0.merge_faces(keep, drop, relative)
+        }
+        fn reverse_face(&mut self, face: EntityId) -> Result<(), TopoError> {
+            self.0.reverse_face(face)
+        }
+        fn kill(&mut self, cell: EntityId) -> Result<(), TopoError> {
+            self.0.kill(cell)
+        }
+        fn kill_cascade(&mut self, cell: EntityId) -> Result<SmallVec<[EntityId; 16]>, TopoError> {
+            self.0.kill_cascade(cell)
+        }
+        fn set_vertex_point(&mut self, v: EntityId, p: Point3) -> Result<(), TopoError> {
+            self.0.set_vertex_point(v, p)
+        }
+        fn set_carrier(&mut self, cell: EntityId, carrier: Carrier) -> Result<(), TopoError> {
+            self.0.set_carrier(cell, carrier)
+        }
+        fn set_pcurve(&mut self, key: CoedgeKey, pcurve: Option<PCurve>) -> Result<(), TopoError> {
+            self.0.set_pcurve(key, pcurve)
+        }
+        fn replace_curve(&mut self, id: EntityId, def: CurveDef) -> Result<(), TopoError> {
+            self.0.replace_curve(id, def)
+        }
+        fn replace_surface(&mut self, id: EntityId, def: SurfaceDef) -> Result<(), TopoError> {
+            self.0.replace_surface(id, def)
+        }
+        fn raise_tolerance(&mut self, cell: EntityId, tol: f64) -> Result<(), TopoError> {
+            self.0.raise_tolerance(cell, tol)
+        }
+        fn set_flags(&mut self, cell: EntityId, flags: CellFlags) -> Result<(), TopoError> {
+            self.0.set_flags(cell, flags)
+        }
+        fn record_coincidence(&mut self, a: EntityId, b: EntityId, status: Coincidence) -> Result<(), TopoError> {
+            self.0.record_coincidence(a, b, status)
+        }
+        fn record_split(&mut self, parent: EntityId, children: &[EntityId]) -> Result<(), TopoError> {
+            self.0.record_split(parent, children)
+        }
+        fn record_generated(&mut self, cell: EntityId, from_surface: EntityId) -> Result<(), TopoError> {
+            self.0.record_generated(cell, from_surface)
+        }
+        fn record_created(&mut self, cell: EntityId) -> Result<(), TopoError> {
+            self.0.record_created(cell)
+        }
     }
 }
