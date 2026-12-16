@@ -185,20 +185,45 @@ fn fail_of(target: Target, name: &str, e: &TriError) -> GenerateFailure {
 fn assemble(cx: &GenCtx<'_>, face: EntityId, chart: &FaceChart<'_>, loops: &[ChartLoop]) -> Result<Assembly, TriError> {
     let mut asm = Assembly { pslg: Pslg::default(), keys: Vec::new(), new: Vec::new(), uv: Vec::new() };
     let mut by_key: BTreeMap<NodeKey, Vec<u32>> = BTreeMap::new();
+    // A node met twice at the same chart point (a bridge edge walked both ways, two loops that
+    // touch at a vertex) is one PSLG point; a seam node keeps its two chart points.
+    let mut at: BTreeMap<(NodeKey, [u64; 2]), u32> = BTreeMap::new();
+    let mut raw: Vec<(u32, u32)> = Vec::new();
     for lp in loops {
-        let base = asm.pslg.points.len() as u32;
-        let n = lp.nodes.len() as u32;
+        let mut ids: Vec<u32> = Vec::with_capacity(lp.nodes.len());
         for nd in &lp.nodes {
-            let id = asm.pslg.points.len() as u32;
-            asm.pslg.points.push(nd.q);
-            asm.keys.push(nd.key);
-            asm.new.push(nd.new);
-            asm.uv.push(nd.uv);
-            by_key.entry(nd.key).or_default().push(id);
+            let id = *at.entry((nd.key, [nd.q[0].to_bits(), nd.q[1].to_bits()])).or_insert_with(|| {
+                let id = asm.pslg.points.len() as u32;
+                asm.pslg.points.push(nd.q);
+                asm.keys.push(nd.key);
+                asm.new.push(nd.new);
+                asm.uv.push(nd.uv);
+                by_key.entry(nd.key).or_default().push(id);
+                id
+            });
+            ids.push(id);
         }
-        for i in 0..n {
-            asm.pslg.segments.push(Segment { a: base + i, b: base + (i + 1) % n, kind: SegmentKind::Boundary });
+        for i in 0..ids.len() {
+            raw.push((ids[i], ids[(i + 1) % ids.len()]));
         }
+    }
+    // A segment walked in both directions is not a boundary (it cuts a ring open): it stays as an
+    // interior constraint. Odd counts are boundary, even counts embedded.
+    let mut count: BTreeMap<(u32, u32), u32> = BTreeMap::new();
+    for &(a, b) in &raw {
+        *count.entry((a.min(b), a.max(b))).or_insert(0) += 1;
+    }
+    let mut done: std::collections::BTreeSet<(u32, u32)> = std::collections::BTreeSet::new();
+    for &(a, b) in &raw {
+        let k = (a.min(b), a.max(b));
+        if a == b || !done.insert(k) {
+            if a == b {
+                asm.pslg.segments.push(Segment { a, b, kind: SegmentKind::Boundary });
+            }
+            continue;
+        }
+        let kind = if count[&k] % 2 == 1 { SegmentKind::Boundary } else { SegmentKind::Embedded };
+        asm.pslg.segments.push(Segment { a, b, kind });
     }
     // Embedded chains: every chain node a vertex, every chain segment an edge.
     let chains = cx.embedded(face).map_err(|e| TriError::Degenerate(e.to_string()))?;
