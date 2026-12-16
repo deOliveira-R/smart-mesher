@@ -467,6 +467,8 @@ impl Workspace {
         let seen = turn.seen.ok_or_else(|| EngineError::BadRequest("no seen: nothing to divert from".into()))?;
         let s_state = self.s_state(turn, true)?.ok_or_else(|| EngineError::BadRequest("state at seen unavailable".into()))?;
         let mark = self.session.mark();
+        // A commit inside the run clears the default writer's kept stale redo stack: a failed run puts it back.
+        let (kept_stale, owed) = (self.w.stale_redo.clone(), self.w.owed_snapshots.len());
         self.w.hold += 1;
         let result = (|| {
             let rev = match seen {
@@ -492,6 +494,8 @@ impl Workspace {
             }
             Err(e) => {
                 let _ = self.session.rollback(mark);
+                self.w.stale_redo = kept_stale;
+                self.w.owed_snapshots.truncate(owed);
                 self.forget_removed();
                 turn.conflict = Some(self.conflict_of(turn, &why, None));
                 Err(e)

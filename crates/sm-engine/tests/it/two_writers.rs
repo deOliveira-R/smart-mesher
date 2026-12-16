@@ -1336,3 +1336,36 @@ fn the_random_two_writer_runs_are_not_vacuous_and_equal_for_one_and_many_threads
     assert!(s1.reborn_diverted > 0, "a command whose id was reused is diverted: {s1:?}");
     assert!(s1.gone_diverted > 0, "a command whose id was retired is diverted: {s1:?}");
 }
+
+#[test]
+fn default_writer_failed_divert_keeps_the_stale_redo_stack() {
+    let dir = TempDir::new("def-stale");
+    let p = dir.project("p");
+    let (b, _) = builder();
+    let mut ws = b.create(&p, sm_engine::ProjectConfig::new("p")).unwrap();
+    let id = create(&mut ws, "c", 0);
+    add(&mut ws, id, 1);
+    ws.undo().unwrap();
+    let seen = Rev::Node(ws.session().position().unwrap());
+    let ctx = WriterContext::new("agent");
+    let (r, _) = ws.apply_json_as(&ctx, "counter.add", json!({"id": id, "delta": 5}), &opts(), &sm_op_api::QuietControl::new().control());
+    r.unwrap();
+    ws.close().unwrap();
+    let (b, _) = builder();
+    let mut ws = b.open(&p).unwrap();
+    let kept = fs::read(p.join(".cache/redo.json")).unwrap();
+    // The user, with --seen, runs a two-statement script that conflicts and then fails on S.
+    let mut turn = ws.enter_default(Some(&seen)).unwrap();
+    let rec = OpRecord::new("counter.add", 1, json!({"id": id, "delta": 2})).unwrap();
+    let Admit::Conflict(m) = ws.admit(&mut turn, &rec).unwrap() else { panic!("conflict expected") };
+    let r: Result<(), EngineError> = ws.divert(&mut turn, m, |ws| {
+        ws.apply(&Add { id, delta: 2 }, &opts())?;
+        Err(EngineError::BadRequest("statement 2 failed".into()))
+    });
+    assert!(r.is_err());
+    let _ = ws.leave_default(turn);
+    ws.flush().unwrap();
+    ws.save().unwrap();
+    assert_eq!(fs::read(p.join(".cache/redo.json")).unwrap_or_default(), kept, "kept stale redo stack lost by a rolled-back divert");
+}
+
