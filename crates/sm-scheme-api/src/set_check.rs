@@ -53,7 +53,8 @@ fn face_area_perimeter(t: &dyn TopologyView, f: EntityId) -> Result<(f64, f64)> 
 /// # Errors
 /// [`SchemeError::CopyMismatch`] naming the set copy and the first offending entity: the sources
 /// do not cover the target by area within `tol` times its perimeter; a source edge is in no chain,
-/// not inner and not a cut; a chain edge is no boundary edge of a source; a chain is not connected
+/// not inner and not a cut; an inner edge walked once by the sources; the chain targets differ from
+/// the target's edges; a chain edge is no boundary edge of a source; a chain is not connected
 /// or does not run from the start to the end of its target edge (judged by the image of the
 /// chain's vertices under `s.transform`).
 pub fn check_set_copy(t: &dyn TopologyView, id: ConstraintId, s: &SetCopy, tol: f64) -> Result<()> {
@@ -77,7 +78,17 @@ pub fn check_set_copy(t: &dyn TopologyView, id: ConstraintId, s: &SetCopy, tol: 
     if let Some(e) = in_chain.iter().find(|e| !edges.contains(e)) {
         return Err(bad(format!("chain edge {e} is no boundary edge of a source")));
     }
+    // Coedges per edge over the sources: 1 means a boundary edge of the union, 2 a cut or a slit.
+    let mut walks: std::collections::BTreeMap<EntityId, usize> = std::collections::BTreeMap::new();
+    for f in &s.sources {
+        for c in t.coedges(*f).filter(|c| c.kind == CoedgeKind::Edge) {
+            *walks.entry(c.key.edge).or_default() += 1;
+        }
+    }
     for e in &edges {
+        if s.inner.binary_search(e).is_ok() && walks.get(e).copied().unwrap_or(0) < 2 {
+            return Err(bad(format!("inner edge {e} is a boundary edge of the sources (walked once)")));
+        }
         let uses = t.coboundary(*e).iter().filter(|i| s.sources.binary_search(&i.cell).is_ok()).count();
         let chained = in_chain.contains(e);
         let ok = if chained { uses == 1 && s.inner.binary_search(e).is_err() } else { s.inner.binary_search(e).is_ok() || uses >= 2 };
@@ -117,6 +128,15 @@ pub fn check_set_copy(t: &dyn TopologyView, id: ConstraintId, s: &SetCopy, tol: 
         if !close(at.expect("chains are non-empty (check_shape)"), te)? {
             return Err(bad(format!("the chain of {} does not end at its end vertex", c.target)));
         }
+    }
+    // 4. The chain targets are exactly the edges of the target.
+    let target_edges: BTreeSet<EntityId> = t.coedges(s.target).filter(|c| c.kind == CoedgeKind::Edge).map(|c| c.key.edge).collect();
+    let chain_targets: BTreeSet<EntityId> = s.chains.iter().map(|c| c.target).collect();
+    if let Some(e) = target_edges.difference(&chain_targets).next() {
+        return Err(bad(format!("target edge {e} has no chain")));
+    }
+    if let Some(e) = chain_targets.difference(&target_edges).next() {
+        return Err(bad(format!("chain target {e} is no edge of the target face")));
     }
     Ok(())
 }

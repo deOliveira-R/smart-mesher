@@ -114,3 +114,27 @@ fn a_broken_chain_is_refused() {
     let e = err(&t, &s);
     assert!(e.contains("broken") || e.contains("does not"), "{e}");
 }
+
+#[test]
+fn an_inner_boundary_edge_with_no_chain_is_refused() {
+    let (t, fx) = fixture();
+    let mut s = good(&t, &fx);
+    // Drop a chain and declare its (boundary) source edge inner: no target edge would be built from it.
+    let c = s.chains.remove(0);
+    s = s.with_inner(vec![c.sources[0].0]);
+    let e = err(&t, &s);
+    assert!(e.contains("boundary edge of the sources"), "{e}");
+}
+
+#[test]
+fn chain_targets_that_are_not_the_target_edges_are_refused() {
+    let (t, fx) = fixture();
+    let mut s = good(&t, &fx);
+    // Retarget one chain at an edge of a side face: a target edge has no chain.
+    let te = edges_of(&t, fx.target);
+    let other = t.faces().iter().copied().filter(|f| *f != fx.target).flat_map(|f| edges_of(&t, f)).find(|e| !te.contains(e)).unwrap();
+    s.chains[0].target = other;
+    let s = s.clone().with_chains(s.chains);
+    let e = err(&t, &s);
+    assert!(e.contains("has no chain") || e.contains("no edge of the target") || e.contains("does not"), "{e}");
+}
