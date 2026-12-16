@@ -2492,15 +2492,37 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                                         .help("ranges are inclusive and ascending: `Volume#1..5`"),
                                 );
                             }
-                            // A member that is not live may be one the writer meant (another writer took it back): ask the
-                            // host about the top member, the most ambiguous one (ambiguity rises with the serial).
-                            if exec
-                                && let Some(top) = EntityId::new(*kind, l + (h - l) / st * st)
-                                && !self.host.state().contains(top)
-                                && let Err(e) = self.host.literal_not_live(top)
-                            {
-                                return self
-                                    .fail(Diagnostic::error("op-failed", *rs, e.message).label("this range may mean other entities now"));
+                            // A member that is not live may be one the writer meant (another writer deleted it or took it
+                            // back): ask the host about each one below the counter, and about the top member, the most
+                            // ambiguous one (ambiguity rises with the serial). The walk stops at the counter.
+                            if exec {
+                                let next = self.host.state().next_serial(*kind);
+                                let mut ask: Vec<EntityId> = Vec::new();
+                                let mut s = l;
+                                while s <= h && s < next {
+                                    if let Some(id) = EntityId::new(*kind, s)
+                                        && !self.host.state().contains(id)
+                                    {
+                                        ask.push(id);
+                                    }
+                                    s = match s.checked_add(st) {
+                                        Some(n) => n,
+                                        None => break,
+                                    };
+                                }
+                                let top = l + (h - l) / st * st;
+                                if top >= next
+                                    && let Some(id) = EntityId::new(*kind, top)
+                                {
+                                    ask.push(id);
+                                }
+                                for id in ask {
+                                    if let Err(e) = self.host.literal_not_live(id) {
+                                        return self.fail(
+                                            Diagnostic::error("op-failed", *rs, e.message).label("this range may mean other entities now"),
+                                        );
+                                    }
+                                }
                             }
                             let set = live_range(self.host.state(), *kind, l, h, st);
                             if set.is_empty() {

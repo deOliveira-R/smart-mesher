@@ -199,7 +199,7 @@ pub trait Host {
         self.apply(rec)
     }
     /// A literal id the script wrote is not live. A host that tells literal ids from bound ones may refuse it
-    /// here (its error code and message are shown) when the id is ambiguous, so the script conflicts instead of
+    /// here (its error code and message are shown) when the id is ambiguous or was deleted by another writer, so the script conflicts instead of
     /// failing with `entity-not-found`. The default accepts: the interpreter then reports the missing entity.
     fn literal_not_live(&mut self, id: EntityId) -> Result<(), HostError> {
         let _ = id;

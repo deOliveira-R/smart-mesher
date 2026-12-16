@@ -94,7 +94,7 @@ pub(crate) trait Gate {
     /// Whether `rec` still means what the writer saw; `Some` is the conflict.
     /// `literals` are the ids of `rec` the interpreter did not take from an earlier result.
     fn admit(&mut self, ws: &mut Workspace, rec: &OpRecord, literals: &[EntityId]) -> Result<Option<Meeting>, SessionError>;
-    /// A literal id of the script is not live: `Some` when it is ambiguous, which is a conflict.
+    /// A literal id of the script is not live: `Some` when it is ambiguous or was deleted since the writer looked, which is a conflict.
     fn literal_not_live(&mut self, _ws: &mut Workspace, _id: EntityId) -> Result<Option<Meeting>, SessionError> {
         Ok(None)
     }

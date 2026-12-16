@@ -86,7 +86,7 @@ impl Gate for TurnGate<'_> {
     }
 
     fn literal_not_live(&mut self, ws: &mut Workspace, id: EntityId) -> Result<Option<Meeting>, SessionError> {
-        if self.turn.needs_check() && ws.literal_id_ambiguous(self.turn, id)? {
+        if self.turn.needs_check() && (ws.literal_id_ambiguous(self.turn, id)? || ws.literal_id_gone(self.turn, id)?) {
             let mut m = Meeting::default();
             m.ids.push(id);
             return Ok(Some(m));

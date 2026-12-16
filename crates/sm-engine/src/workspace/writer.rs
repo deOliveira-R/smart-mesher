@@ -446,6 +446,17 @@ impl Workspace {
         Ok(a != b && id.serial() >= a.min(b))
     }
 
+    /// Whether a literal id of a script that is not live now was live where its writer last looked
+    /// and is gone since (another writer deleted it). The script meant that entity, so it conflicts
+    /// and runs on S, like a command that names a `gone` id.
+    pub fn literal_id_gone(&mut self, turn: &mut Turn, id: sm_core::EntityId) -> Result<bool> {
+        if !turn.needs_check() {
+            return Ok(false);
+        }
+        self.ensure_changes(turn)?;
+        Ok(turn.changes.as_ref().is_some_and(|ch| ch.gone.contains(id)))
+    }
+
     /// The smallest free name `<shared>.<writer>.<n>`.
     fn side_name(&self, shared: &str, writer: &str) -> String {
         (1u32..)

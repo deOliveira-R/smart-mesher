@@ -357,6 +357,31 @@ fn row_25_a_literal_range_whose_top_member_is_not_live_conflicts() {
     assert!(w.and_then(|w| w.conflict).is_none(), "nothing moved: no conflict");
 }
 
+/// A literal range with a member the other writer deleted (combine): the counters are equal, so no
+/// id is ambiguous, but the deleted member is `gone` between S and N. The statement conflicts and
+/// runs on S, where the range names all three volumes; it is never applied on the live ones alone.
+/// A single literal id that was deleted conflicts the same way (it used to fail with
+/// `entity-not-found`).
+#[test]
+fn a_literal_range_with_a_member_deleted_in_between_conflicts() {
+    for (gone, text) in [
+        (2, "mesh.size(targets: Volume#1..3, size: 0.5)\n"),
+        (3, "mesh.size(targets: Volume#1..3, size: 0.5)\n"),
+        (1, "mesh.size(targets: Volume#1..3 by 2, size: 0.5)\n"),
+        (2, "mesh.size(targets: Volume#2, size: 0.5)\n"),
+    ] {
+        let mut s = server();
+        let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+        let bodies: Vec<String> = (0..3).map(|_| user.make(&mut s, "model.create_brick", brick(), "body").0).collect();
+        agent.status(&mut s);
+        user.apply(&mut s, "model.delete", json!({"bodies": [bodies[gone - 1]]})).0.expect("the user deletes a brick");
+        let (r, w) = run_script(&mut agent, &mut s, text);
+        r.unwrap_or_else(|e| panic!("{text} (V{gone} deleted): {e} {}", e.data));
+        let c = w.and_then(|w| w.conflict).unwrap_or_else(|| panic!("{text} (V{gone} deleted): a deleted member conflicts"));
+        assert_eq!(c.branch.as_deref(), Some("main.agent.1"), "{text}: {c:?}");
+    }
+}
+
 /// The other side of the bound-id rule of rows 25 and 27 (combine): a later statement of a script
 /// that uses an entity changed in between still conflicts. Only the turn's own new entities are
 /// passed over.
