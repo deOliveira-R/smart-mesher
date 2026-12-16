@@ -7,7 +7,8 @@
 //! `dyn Endpoint`, so tests drive it with a recording fake and the binary hands it an in-process
 //! [`sm_server::Server`] built from [`sm_server::standard`] ([`connect_standard`]).
 //!
-//! Exit codes: 0 success, 1 an op, script or server error, 2 a usage error. With `--json` the
+//! Exit codes: 0 success, 1 an op, script or server error, 2 a usage error, 3 (with `--seen`) a
+//! command that ran on the mesh it saw and is saved on a side branch. With `--json` the
 //! server's result is printed verbatim on stdout; a failure prints `{"error": {code, kind,
 //! message, data?}}` instead, usage errors included (without `--json` they go to stderr as text).
 //!
@@ -202,7 +203,8 @@ where
         }
     };
     let json = cli.global.json;
-    let done = execute(&cli, connect, io).and_then(|()| match &cli.command {
+    let mut told = together::Told::default();
+    let done = execute(&cli, connect, io, &mut told).and_then(|()| match &cli.command {
         // The project is created and closed by now (the server that made it is gone), so the
         // setting can be written, and recorded, like any later change.
         Command::New { dir, history: Some(h) } if *h == HistoryArg::Process => {
@@ -214,7 +216,12 @@ where
         }
         _ => Ok(()),
     });
+    if !json {
+        render::together(io, &told);
+    }
     match done {
+        // A command that ran on the mesh its writer saw and was saved on a side branch.
+        Ok(()) if told.conflict.as_ref().is_some_and(|c| c.branch.is_some()) => 3,
         Ok(()) => 0,
         Err(f) => {
             if !f.quiet {
@@ -287,7 +294,7 @@ fn is_rfc3339_utc(s: &str) -> bool {
     (1..=dim).contains(&d) && n(11..13) < 24 && n(14..16) < 60 && n(17..19) < 60
 }
 
-fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
+fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>, told: &mut together::Told) -> Res<()> {
     if let (Command::New { .. }, Some(p)) = (&cli.command, &cli.global.project) {
         return Err(Failure::usage(format!("`new` takes the directory as its argument; -p {} would be ignored", p.display())));
     }
@@ -307,6 +314,17 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>) -> Res<()> {
     let pre = preread(cli, io)?;
     let mut ep = connect(&settings).map_err(Failure::local)?;
     let ep: &mut dyn Endpoint = &mut *ep;
+    // `--seen`: what the command last saw travels with it (two-writers design 1.5).
+    let mut checked;
+    let seen = cli.global.seen.clone().or_else(|| std::env::var("SMESH_SEEN").ok().filter(|s| !s.is_empty()));
+    let ep: &mut dyn Endpoint = match &seen {
+        Some(s) => {
+            let seen = if s == "empty" { Rev::Empty } else { Rev::Node(parse_hash(s)?) };
+            checked = together::SeenEp::new(ep, seen, told);
+            &mut checked
+        }
+        None => ep,
+    };
     let mut opened = false;
     match (&cli.command, &settings.project) {
         (Command::New { dir, .. }, _) => {
@@ -628,6 +646,14 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>, pre: Option<Value
             let at = at.as_deref().map(parse_hash).transpose()?;
             let v = call(ep, Request::Branch { name: name.clone(), at })?;
             render::status(io, json, &typed::<StatusResult>(v.clone(), "timeline.branch")?, &v, None)
+        }
+        Command::Adopt { branch, into } => {
+            let v = call(ep, Request::Adopt { branch: branch.clone(), into: into.clone() })?;
+            render::status(io, json, &typed::<StatusResult>(v.clone(), "timeline.adopt")?, &v, None)
+        }
+        Command::Branch { delete } => {
+            let v = call(ep, Request::Delete { name: delete.clone() })?;
+            render::status(io, json, &typed::<StatusResult>(v.clone(), "timeline.delete")?, &v, None)
         }
         Command::Undo => {
             let v = call(ep, Request::Undo)?;

@@ -217,6 +217,20 @@ mod imp {
         }
     }
 
+    /// The refusal of a call whose author or clock differs from the live server that others are
+    /// attached to. The author and the clock are part of what the server's nodes are made of, so
+    /// the call cannot be served beside the others; running it cold would hit the project lock, and
+    /// retiring the server would take the live mesh from the writers attached to it.
+    fn shared_identity(names: &[String]) -> String {
+        format!(
+            "the warm server of this project was started with another --author or --fixed-time and {} attached to it ({}); \
+             nothing ran and the server was left up. Use the same options, or stop the server first with `smesh warm stop` \
+             once they are done",
+            if names.len() == 1 { "a client is" } else { "clients are" },
+            names.join(", ")
+        )
+    }
+
     fn wait_lock_free(lock: &Path) -> bool {
         let end = Instant::now() + RETIRE_WAIT;
         while Instant::now() < end {
@@ -293,6 +307,9 @@ mod imp {
         Retired,
         /// A server is alive and did not answer in time, or did not release the project.
         Busy,
+        /// The running server has another identity (author or clock) and these clients are
+        /// attached to it: it was left running and the call did not run.
+        Shared(Vec<String>),
         Failed,
     }
 
@@ -349,11 +366,19 @@ mod imp {
         if send_line(&mut w, &line).is_err() {
             return Hello::Failed;
         }
-        match read_reply(&mut r, wait).and_then(|v| v["ok"].as_bool()) {
+        let reply = read_reply(&mut r, wait);
+        match reply.as_ref().and_then(|v| v["ok"].as_bool()) {
             Some(true) => {
                 // Requests may take long; only a dead server matters now, and it closes the socket.
                 let _ = r.get_ref().set_read_timeout(None);
                 Hello::Ok(Remote { r, w, next: 1, root })
+            }
+            // Another identity, but clients are attached: the server stays (a retire would take
+            // the mesh from under them) and the call does not run.
+            Some(false) if reply.as_ref().is_some_and(|v| v["attached"].is_array()) => {
+                let names: Vec<String> =
+                    reply.iter().flat_map(|v| v["attached"].as_array().cloned().unwrap_or_default()).filter_map(|n| n.as_str().map(str::to_owned)).collect();
+                Hello::Shared(names)
             }
             Some(false) => {
                 let _ = send_line(&mut w, &control("retire"));
@@ -427,6 +452,7 @@ mod imp {
                         }
                     }
                     Hello::Busy => return Err(busy(&p.lock)),
+                    Hello::Shared(names) => return Err(shared_identity(&names)),
                     Hello::Failed => return none,
                 },
                 Err(_) if lock_free(&p.lock) => {
@@ -515,10 +541,10 @@ mod imp {
                                 for c in list {
                                     let secs = c["since_ms"].as_u64().unwrap_or(0) / 1000;
                                     out.push_str(&format!(
-                                        "\n    {} as {} (pid {}, {secs} s)",
+                                        "\n    {} (pid {}, {secs} s) as {}",
                                         c["client"].as_str().unwrap_or("?"),
-                                        c["name"].as_str().unwrap_or("?"),
-                                        c["pid"]
+                                        c["pid"],
+                                        c["name"].as_str().unwrap_or("?")
                                     ));
                                 }
                             }
@@ -673,6 +699,14 @@ mod imp {
                 }
                 _ => {}
             }
+            // `session_stage` of a relative path means the caller's working directory, as `smesh
+            // stage` does; the server's own is the project root.
+            let req = match req {
+                Request::ScriptRun { text, path, includes } => {
+                    Request::ScriptRun { text: stage_from_caller_dir(&text).unwrap_or(text), path, includes }
+                }
+                other => other,
+            };
             if self.presence.is_none()
                 && let Some((pid, _)) = rem.stamp()
             {
@@ -752,6 +786,46 @@ mod imp {
     }
 
     // ------------------------------------------------------------------ server
+
+    /// `session.stage("<relative path>")` (the one-line script of the MCP tool `session_stage`)
+    /// with the path made absolute against this process's working directory; `None` for any other
+    /// text and for a path that is already absolute.
+    pub(super) fn stage_from_caller_dir(text: &str) -> Option<String> {
+        let inner = text.strip_prefix("session.stage(\"")?.strip_suffix("\")\n")?;
+        let mut path = String::new();
+        let mut chars = inner.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => path.push(match chars.next()? {
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
+                    other => other,
+                }),
+                '"' => return None,
+                c => path.push(c),
+            }
+        }
+        let rel = Path::new(&path);
+        if rel.is_absolute() || path.is_empty() {
+            return None;
+        }
+        let abs = std::path::absolute(rel).ok()?.to_string_lossy().into_owned();
+        let mut out = String::from("session.stage(\"");
+        for c in abs.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '$' => out.push_str("\\$"),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                c => out.push(c),
+            }
+        }
+        out.push_str("\")\n");
+        Some(out)
+    }
 
     /// A cheap hash of everything on disk that a cold open would read: `project.toml`, every ref
     /// file (name and bytes), the node file names, HEAD and the redo stack.
@@ -1034,7 +1108,11 @@ mod imp {
         /// Longest silence (or unread output) of a client before its connection is dropped.
         read_wait: Duration,
         shared: Arc<Shared>,
-        /// Counts the changes of the state this server has seen (a stamp for MCP clients).
+        /// A per-process counter, not a position: +1 for every request that can change the project
+        /// (whatever its outcome), for every opening of the workspace (start, a reopen after the
+        /// project changed on disk) and for a discard of unsaved work. It restarts from 0 with the
+        /// server process. It tells a client "something may have moved since you last looked"
+        /// within one server's life; the position of a writer is the node hash it last saw.
         rev: u64,
     }
 
@@ -1088,6 +1166,11 @@ mod imp {
                 return if gate.finish(&json!({ "ok": true })) { After::Retire } else { After::Continue };
             }
             if first["identity"].as_str() != Some(self.ident.as_str()) {
+                let attached: Vec<String> = lk(&self.shared.attached).values().map(|a| a.name.clone()).collect();
+                if !attached.is_empty() {
+                    gate.finish(&json!({ "ok": false, "attached": attached }));
+                    return After::Continue;
+                }
                 gate.finish(&json!({ "ok": false }));
                 // The client may now ask us to retire.
                 if let Some(v) = read_value(r)
@@ -1155,7 +1238,32 @@ mod imp {
                     break;
                 };
                 self.shared.set(State::Running, method, None);
-                let resp = ep.handle_text(text);
+                let resp = match Envelope::parse(text) {
+                    Ok(mut env) => {
+                        // Two writers (design 6.1): a script is all or nothing while another client is
+                        // attached. The typed command line sends no writer, so it is made the default
+                        // writer for this request; a named writer's server learns the names of the
+                        // others (any request of a name registers it; the catalog is the cheapest).
+                        let others: Vec<String> = lk(&self.shared.attached).values().map(|a| a.name.clone()).collect();
+                        let own = env.writer.as_ref().map(|w| w.name.clone());
+                        let script = matches!(env.request, Request::ScriptRun { .. });
+                        let default = script && own.is_none() && !others.is_empty();
+                        if default {
+                            env.writer = Some(WriterContext::new(sm_server::DEFAULT_WRITER));
+                        }
+                        if script && let Some(me) = &own {
+                            for n in others.iter().filter(|n| *n != me) {
+                                let _ = ep.call_as(Request::Catalog, Some(&WriterContext::new(n.clone())));
+                            }
+                        }
+                        let mut r = ep.handle(env);
+                        if default {
+                            r.writer = None;
+                        }
+                        r
+                    }
+                    Err(_) => ep.handle_text(text),
+                };
                 if matches!(eff, Effect::Changes) {
                     self.rev += 1;
                 }
@@ -1265,6 +1373,12 @@ mod imp {
                     }
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
+                    // A client that is attached keeps the server up: the idle clock runs from the
+                    // moment the last one leaves, not from its last call (an agent may think for
+                    // longer than the bound, and its position lives with the server's pins).
+                    if !lk(&shared.attached).is_empty() {
+                        last = Instant::now();
+                    }
                     if last.elapsed() > Duration::from_secs(idle) {
                         break Ok(());
                     }
@@ -1300,6 +1414,15 @@ mod imp {
         use sm_protocol::{Request, RpcError};
 
         use super::*;
+
+        #[test]
+        fn session_stage_of_a_relative_path_means_the_callers_directory() {
+            let cwd = std::env::current_dir().unwrap();
+            let want = format!("session.stage(\"{}\")\n", cwd.join("part $1.step").to_string_lossy().replace('$', "\\$"));
+            assert_eq!(stage_from_caller_dir("session.stage(\"part \\$1.step\")\n"), Some(want));
+            assert_eq!(stage_from_caller_dir("session.stage(\"/abs/x.step\")\n"), None, "absolute stays");
+            assert_eq!(stage_from_caller_dir("let b = model.create_brick(x: 1.0)\n"), None, "other scripts stay");
+        }
 
         struct Fake(Rc<Cell<usize>>);
 

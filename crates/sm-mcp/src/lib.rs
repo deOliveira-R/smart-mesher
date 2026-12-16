@@ -28,6 +28,7 @@
 //! so the text is the exact JSON of `structuredContent`.
 
 mod server;
+mod together;
 mod tools;
 mod version;
 
