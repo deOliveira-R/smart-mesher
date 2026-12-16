@@ -1,8 +1,11 @@
 #!/bin/bash
 # W6-9 SOLVE-PROFILE. usage (cloud, checkout root): docs/design/w6/profile-solve/legs.sh STAGE...
 #   build    apply iia-prof.patch, build smesh and the replay example (release)
-#   dump     per deck (mini n9 n13 beavrs): run the plan script until plan.solve and write the solver input
-#   replay   per deck: the solver alone on the dump, 1 thread, with a cap; progress in $OUT/<leg>/iia.prof
+#   dump     per deck in $DECKS: run the plan script until plan.solve and write the solver input to /tmp/w69-dumps
+#   replay   per deck in $DECKS: the solver alone on the dump (1 thread, cap $CAP s, PERF=1: under perf record);
+#            progress in $OUT/replay-<deck>/iia-*.prof (heartbeat every 20 s of a search)
+#   toggles  on the dump of $TDECK (default mini): drops of constraint kinds, one at a time, and node budgets
+#   describe the rows of the largest component of every dump, and the extraction of it (reproducer)
 # Output under $JOB_OUT. Decks of the corpus come from SM_REFCORPUS_DIR.
 set -u
 OUT=${JOB_OUT:-/tmp/w69-out}; mkdir -p "$OUT"
@@ -15,6 +18,17 @@ deck() { case $1 in
   mini) echo "$ROOT/crates/sm-csgbrep/tests/fixtures/ref_beavrs_mini3x3" ;;
   n*) d=$OUT/deck-$1; [ -d "$d" ] || python3 "$P/gen_deck.py" "$CORPUS/beavrs-assembly" "$d" "${1#n}" > /dev/null; echo "$d" ;;
 esac; }
+perfwrap() { # perfwrap OUTDIR NAME cmd...
+  local d=$1 n=$2; shift 2
+  if [ "${PERF:-0}" = 1 ] && command -v perf > /dev/null; then
+    perf record -F 97 -g -o $d/perf-$n.data -- "$@"; local rc=$?
+    ( cd $d && perf report -i perf-$n.data --no-children --sort symbol --stdio -g none 2> /dev/null | grep -v '^#' | grep -v '^$' | head -40 > perf-self-$n.txt
+      perf report -i perf-$n.data --no-children --sort symbol --stdio -g caller,0.5,callee --max-stack 12 2> /dev/null | grep -v '^$' | head -150 > perf-callers-$n.txt
+      rm -f perf-$n.data )
+    return $rc
+  fi
+  "$@"
+}
 for stage in "$@"; do case $stage in
 build)
   git apply "$S/iia-prof.patch" || { echo "patch failed" | tee -a "$OUT/summary.txt"; exit 1; }
@@ -32,7 +46,7 @@ dump)
     ( cd $W && SM_IIA_PROF=$W/iia.prof SM_IIA_DUMP=$DUMPS/$dk SM_IIA_STOP=1 RAYON_NUM_THREADS=8 \
         /usr/bin/time -v timeout -s TERM 1500 $BIN/smesh --json run w.smesh > out.json 2> err.txt; echo "exit $?" >> err.txt )
     printf '%-8s %s %s\n' $dk "$(grep -E 'Elapsed' $W/err.txt | tr -s ' ')" "$(tail -n1 $W/err.txt)" | tee -a "$OUT/summary.txt"
-    grep -E 'SOLVE|DUMP' $W/iia.prof | tee -a "$OUT/summary.txt"; ls -la $DUMPS/$dk.*.json | tee -a "$OUT/summary.txt"
+    grep -E 'SOLVE' $W/iia.prof | cut -c1-250 | tee -a "$OUT/summary.txt"
     rm -f $W/geometry.xml $W/materials.xml $W/out.json
   done ;;
 replay)
@@ -40,9 +54,30 @@ replay)
     W=$OUT/replay-$dk; mkdir -p $W
     for f in $DUMPS/$dk.*.json; do
       b=$(basename $f .json)
-      ( SM_IIA_PROF=$W/iia-$b.prof RAYON_NUM_THREADS=${TH1:-1} /usr/bin/time -v timeout -s TERM ${CAP:-1500} $BIN/iia_replay $f > $W/res-$b.txt 2> $W/err-$b.txt; echo "exit $?" >> $W/err-$b.txt )
+      ( SM_IIA_PROF=$W/iia-$b.prof RAYON_NUM_THREADS=${TH1:-1} /usr/bin/time -v timeout -s TERM ${CAP:-1500} bash -c "$(declare -f perfwrap); perfwrap $W $b $BIN/iia_replay $f" > $W/res-$b.txt 2> $W/err-$b.txt; echo "exit $?" >> $W/err-$b.txt )
       printf '%-8s %s: %s | %s %s\n' $dk $b "$(cat $W/res-$b.txt | tr '\n' ' ')" "$(grep -E 'Elapsed' $W/err-$b.txt | tr -s ' ')" "$(tail -n1 $W/err-$b.txt)" | tee -a "$OUT/summary.txt"
+      grep -E 'COMPS|CSTART' $W/iia-$b.prof | cut -c1-420 | tee -a "$OUT/summary.txt"
     done
+  done ;;
+toggles)
+  dk=${TDECK:-mini}; f=$DUMPS/$dk.0.json; W=$OUT/toggles-$dk; mkdir -p $W
+  run() { # run NAME ARGS...
+    local n=$1; shift
+    ( SM_IIA_PROF=$W/iia-$n.prof RAYON_NUM_THREADS=1 timeout -s TERM ${CAP:-300} $BIN/iia_replay $f "$@" > $W/res-$n.txt 2> $W/err-$n.txt; echo "exit $?" >> $W/err-$n.txt )
+    printf '%-10s %-22s %s | %s\n' $dk "$n" "$(cat $W/res-$n.txt | tr '\n' ' ')" "$(grep -E 'dropped|heavy comp' $W/err-$n.txt | tr '\n' ' ' | cut -c1-200)" | tee -a "$OUT/summary.txt"
+  }
+  run base
+  run drop-goals --drop goals
+  run drop-sums --drop sums
+  run drop-sweep-sums --drop sweep-sums
+  run drop-pref --drop pref
+  for n in 1000 5000 25000 100000 400000; do run nodes-$n --max-nodes $n; done ;;
+describe)
+  for dk in ${DECKS:-mini n9 n13 beavrs}; do
+    f=$DUMPS/$dk.0.json
+    $BIN/iia_replay $f --comp 0 --describe > $OUT/describe-$dk.txt 2>&1
+    $BIN/iia_replay $f --comp 0 --extract $OUT/comp-$dk.json >> $OUT/describe-$dk.txt 2>&1
+    gzip -f $OUT/comp-$dk.json; echo "$dk: $(grep -E 'histogram' $OUT/describe-$dk.txt | cut -c1-300)" | tee -a "$OUT/summary.txt"
   done ;;
 *) echo "unknown stage $stage" ;;
 esac; done
