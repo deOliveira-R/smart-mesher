@@ -371,3 +371,124 @@ The sweep keeps its caps conformal with swept neighbours (a tet fallback is not,
    interleaved rounds.
 
 Size-field and import work (causes 4 and 5) comes after: about 30 s of a run that will take minutes.
+
+## 7. Update: BEAVRS-FIX (steps 1 to 4 of section 6, done on the mini fixture)
+
+Worker `BEAVRS-FIX`, base `e2ed8358`. Scope as ruled (A): steps 1 to 4; step 5 (true many-to-one) is
+not done. Crates touched: `sm-scheme-sweep`, `sm-scheme-tri`, `sm-mesher` (strategy `prism`, tests).
+Fix 1 (`classes.rs`) is not in this change; where a number below needs it, it is marked.
+
+### 7.1 What changed
+
+1. **Equal sets of cap faces, found automatically** (`scheme.rs`, `cap_set_columns`). When no pair
+   of faces gives columns, planar faces are grouped by plane and outward normal; two opposite
+   groups of the same size above one are tried through `discover_column_sets`, source = the cap
+   that faces down along the first axis that matters (z, then y, x), so stacked pieces share a
+   direction.
+2. **Vertices without a vertical edge** (`discover.rs`, `match_bare_vertices`; step 3). A cap
+   vertex that a neighbour put on a cap edge, or the vertex of a circle imprinted inside a cap, has
+   no vertical edge. It is paired with the free target vertex one common translation away (all
+   columns must share one translation, else the old refusal text, now with "(the columns are not
+   one translation)"). Stored as `Columns::interior` (absent from the serialised form when empty).
+   Generation: a vertex on a linking face follows the grid line of that face (`strip_from`), with
+   interval rows that make the line reach its image (`bare_equalities`); a vertex inside a cap gets
+   created column nodes.
+3. **Closed imprinted edges** (`emit.rs`, `closed_edge_top`; step 2). The refusal at `emit.rs:219`
+   did block the circle imprints: a closed edge shared by two source faces now maps to the closed
+   target edge at the image vertex, orientation from the tangents at the start.
+4. **Columns of different lengths on one piece** (step 4, `discover.rs`). Cause found: the
+   cladding tube (Volume#1004, #1005 of the fixture) has its outer wall split into bands by
+   neighbours of other extents, the bore is one face, so the seam columns have 17 and 1 edges.
+   A single piece may now have columns of different edge counts; the rows are the sums.
+5. **A bridge in a trimesh face** (`sm-scheme-tri/src/scheme.rs`). A ring cut open by an edge that
+   the loop walks both ways (Face#1005 of the fixture, frame with a slit) gave "points coincide".
+   Points met twice at the same chart point are merged, and a segment walked both ways becomes an
+   interior constraint. Faces that met no duplicates are unchanged.
+6. **`prism` strategy** (`sm-mesher/src/prism.rs`). With sweeps running in opposite directions
+   through one stack, two source faces end up in one copy class and the forced `trimesh` on both
+   failed ("requires copy, but the intent requires trimesh"). `trimesh` is now forced only on the
+   root of each copy class of the sources; for consistent decks the root is the source it was.
+7. **All of 1 to 4 are a fallback.** `find_columns` runs the strict search first (what the sweep
+   always did, with its refusal text), then the relaxed pair search, then the cap sets. A piece that
+   had a valid pair keeps it. (A first version tried the relaxed rules for every pair and moved the
+   `w3b_milestone` hashes: the lowest-id pair of the moderator bricks changed. Found by the
+   `downstream` job `20261216-041520-w68-beavrsfix-down`, fixed, see 7.4.)
+
+### 7.2 Result on the mini fixture (`ref_beavrs_mini3x3`, 371 volumes)
+
+| | before | after |
+|---|---|---|
+| volumes the sweep refuses | 205 | 71 |
+| group (a), one cap face each, vertex without vertical edge | 72 | 0 |
+| group (b), columns of different lengths | 17 | 0 |
+| group (c), equal face counts above 1 | 63 | 18 |
+| group (d), true many-to-one (1-2: 18, 1-3: 8, 2-1: 19, 3-1: 8) | 53 | 53 |
+
+The 18 left in (c) have 2 faces on both caps (14 with Volume#1017 as example, 4 with Volume#1137)
+cut along **different** curves at the two ends: the target vertex one translation away does not
+exist. That is the same situation as (d): the partitions differ, so no sweep of the piece exists
+without cutting it along the extruded imprint, or a copy constraint from a face set to a face set.
+
+The 300 sweepable volumes mesh through `mesh.auto(strategy: "prism")` (in-plane thickness field k 0.25,
+tol 3.5e-4, h_max 0.65, size goal 10 cm on exactly vertical edges): 511,624 wedges, `mesh.validate`
+clean before and after `mesh.preserve_volume`; every volume against its CAD volume to 3.8e-12 relative
+(cap 1e-9); the 300 volumes plus the 71 refused ones fill the box `(3 x 1.25984)^2 x 460` to 1e-9; no
+interface between two meshed volumes is non-conformal (test `nonconformal_faces`, boundary faces of two
+volumes on one topology face). Quality (`openfoam` profile, after the move): skewness, interpolation
+weight, face flatness and face concavity have 0 failures; **non-orthogonality fails on 277,343 cells
+(max 89.87 degrees) and the cell determinant on 97,171**. Before the move 277,335 and 97,150, so the move did not
+cause it. I read it as the thin rings (the 0.0079 cm fuel-clad gap gets about one cell across with
+this field), not measured per volume. The test prints the numbers and does not assert them.
+
+### 7.3 Full deck and the 17x17 check (jobs)
+
+- 17x17 exit script head, c3-standard-8, 8 threads, 3 interleaved rounds (base HEAD against the
+  fix, one job, `20261216-044117-w68-beavrsfix-measure`, run on commit `b467cd89`): wall 54.49,
+  54.60, 54.54 s base against 54.78, 54.82, 55.00 s fix (+0.4%, noise); peak 4.82 GB on both; hashes
+  `5f5845765a12fe83 c756d7e30cfdff37`, 3,531,240 wedges, valid, on every run. 1 thread: 75.95 s
+  against 76.58 s, same hashes. The later commit only makes the relaxed rules a fallback, which
+  the exit deck never reaches (it had valid pairs), so it cannot be slower.
+- Full BEAVRS deck, fix without fix 1 (same job, 8 threads, cap 100 min): **not finished in 100 min**
+  (exit 124), 3.2 GB, user CPU 5999 s over 6000 s of wall (serial). With the instrumentation and the
+  prototype of fix 1 (job `20261216-065605-w68-beavrsfix-full`, commit `a2e056ca`):
+  the plan stages are fast (`plan_volumes` 5.5 s, `refresh_copies` 0.16 s, `plan_faces` 0.37 s,
+  import 13.1 s, size field 18.6 s), then the run sits in `plan.solve` (the interval solver,
+  `IiaSolver`) until the 3000 s cap of the leg: exit 124 at 50 min wall, user CPU 2999 s (one
+  thread busy the whole time, so one component, not a parallel solve), 3.2 GB. **So after fix 1 the next stage that stops the
+  deck is the interval solve, not the sweep.** What is not known: which component it is, and whether
+  the sum rows I added for columns of different lengths (item 4) or the band structure itself make it
+  hard; the stock binary never reached the solve (it stopped at the first refusal), so there is no
+  earlier measurement to compare. The fixed-count scout script cannot be used here (fixed 10 on
+  every vertical edge is infeasible against the band sums, section 7.2); the 17x17 deck's plan is 2.6 s.
+  The mesh of the 71 refused volumes would also still have to fall back, which `prism` does by
+  tets that are not conformal with swept neighbours (section 2.2).
+
+### 7.4 Pins, tests, rows
+
+- No pin moved in the end. During development the `downstream` job moved the seven `w3b_milestone`
+  identity hashes of `tools/platform/expected.txt`; cause: the relaxed rules changed which pair the
+  lowest-id search takes on the moderator bricks (`valid 2` against `valid 1`, pair 61-62 against
+  63-64). Fixed by the fallback order of 7.1 item 7; the final `downstream` job
+  (`20261216-054934-w68-beavrsfix-down2`) is green: sm-mesher 177 passed, sm-cli 148 passed.
+- `crates` job `20261216-053248-w68-beavrsfix-crates3` (sm-scheme-sweep, sm-scheme-tri, sm-mesher): fmt, build,
+  tests at N and 1 thread, both clippys, all rc 0.
+- Tests added: `sm-mesher` `beavrs_sweep::{the_mini_beavrs_sweep_refusals_are_the_71_volumes_with_different_cap_partitions,
+  the_sweepable_mini_beavrs_volumes_mesh_valid_with_their_cad_volumes,
+  the_mini_beavrs_sweep_is_deterministic_across_runs_and_threads}` (the last compares 1 and 4 threads and two
+  runs by state and mesh hashes: add to `tools/ci/onethread.txt`, row `sm-mesher`, as `beavrs_sweep::the_mini_beavrs_sweep_is_deterministic_across_runs_and_threads`);
+  `sm-scheme-sweep` `mswp::automatic_mode_finds_the_equal_face_sets_of_an_imprinted_volume`,
+  `imprint_twist::interior_vertex_on_a_translation_imprint_is_paired_with_its_image`;
+  `sm-scheme-tri` `scheme::tests::{a_bridge_walked_both_ways_is_an_interior_constraint, plain_loops_are_unchanged}`.
+- Rewritten, not weakened: `imprint_twist::interior_vertex_on_the_imprint_is_refused_with_a_clear_message`
+  asserted the old refusal for a translation imprint; it is now the pairing test above, and a twisted
+  imprint (twist 0.6) keeps the refusal, now naming "not one translation".
+- Global rows expected to move: none from the checks that ran. The BEAVRS intake rows stay refused on the full deck (see 7.3).
+
+### 7.5 Open
+
+- True many-to-one (group d, 53) and the 18 two-against-two with different partitions: needs the
+  face-set copy constraint of section 6 step 5 (`blocked_on_api`), or cutting the piece along the extruded imprint.
+- Fix 1 (`classes.rs:131`) is still an orchestrator edit; without it the full deck spends 185 s per
+  plan in `refresh_copies`.
+- The full deck: see 7.3 for the stage that stops it.
+- Non-orthogonality on thin rings (7.2) against the exit definition W5; the exit deck has no gap.
