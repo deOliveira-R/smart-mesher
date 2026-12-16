@@ -1191,6 +1191,16 @@ fn solve_local(p: &Local, max_nodes: u64, max_steps: u64, cap: Option<u128>) -> 
     let (mut effort, mut steps) = (false, 0u64);
     let out = solve_local_in(p, max_nodes, max_steps, cap, &mut effort, &mut steps);
     PEAK_STEPS.with(|c| c.set(c.get().max(steps)));
+    // Diagnostic only (never changes an answer): `SM_IIA_STEPS=1` prints the effort of each search.
+    static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if steps > 0 && *TRACE.get_or_init(|| std::env::var_os("SM_IIA_STEPS").is_some()) {
+        eprintln!(
+            "iia: search of {} variables, {} rows: {steps} steps (guard {max_steps}), capped: {}",
+            p.nvar,
+            p.rows.len(),
+            cap.is_some()
+        );
+    }
     if effort { Outcome::Effort } else { out }
 }
 

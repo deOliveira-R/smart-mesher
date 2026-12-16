@@ -7,7 +7,6 @@ use sm_scheme_api::{Firmness, IntervalConstraint, IntervalSolver, Rel};
 use sm_sizing::iia::{CODE_EFFORT, peak_steps, reset_peak_steps};
 use sm_sizing::{IiaSolver, first_violation};
 
-
 fn goal(e: EntityId, g: f64) -> IntervalConstraint {
     IntervalConstraint::Goal { edge: e, goal: g }
 }
