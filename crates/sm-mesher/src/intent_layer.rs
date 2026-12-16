@@ -172,8 +172,9 @@ impl LayerType for IntentLayer {
 
     /// Rows: an entity row (keyed and named ids), a corner override, a group, a transform and
     /// an interval relation, each about every id it names (members, targets, curves, the faces
-    /// in scheme parameters), before and after. Global rows: the defaults (sizing, auto lists)
-    /// and the cell budget. The command sequence numbers rows carry are not compared (rows
+    /// in scheme parameters), before and after. Global rows: the defaults (sizing, auto lists),
+    /// the cell budget, and any difference in the groups, transforms or interval relations
+    /// (a run reads every one of them, see `uses.rs`; the rows are listed too). The command sequence numbers rows carry are not compared (rows
     /// compare equal whatever their sequence number).
     ///
     /// If the layers differ in a way this walk does not see (a field added to the intent), the
@@ -200,7 +201,14 @@ impl LayerType for IntentLayer {
         row_diff(&a.groups, &b.groups, &mut ids);
         row_diff(&a.transforms, &b.transforms, &mut ids);
         row_diff(&a.intervals, &b.intervals, &mut ids);
-        let global = a.defaults != b.defaults || self.max_cells != before.max_cells;
+        // The planner refuses a whole run on any group, transform or interval relation that
+        // names something outside its region, so a difference in these is read by every run,
+        // wherever it points: reported as a global row (over-reporting is allowed).
+        let global = a.defaults != b.defaults
+            || self.max_cells != before.max_cells
+            || a.groups != b.groups
+            || a.transforms != b.transforms
+            || a.intervals != b.intervals;
         if ids.is_empty() && !global && self != before {
             return None;
         }
@@ -331,14 +339,14 @@ mod tests {
         // A group, before and after membership.
         let mut g = base.clone();
         g.intent_mut().groups[1].members.push(v(4));
-        assert_eq!(rows(&g, &base), ([v(3), v(4)].into(), false));
+        assert_eq!(rows(&g, &base), ([v(3), v(4)].into(), true), "a group is read by every run: global too");
         // A transform, an interval relation.
         let mut t = base.clone();
         t.intent_mut().transforms[0].targets.push(id(EntityKind::TopoFace, 2));
-        assert_eq!(rows(&t, &base), ([id(EntityKind::TopoFace, 1), id(EntityKind::TopoFace, 2)].into(), false));
+        assert_eq!(rows(&t, &base), ([id(EntityKind::TopoFace, 1), id(EntityKind::TopoFace, 2)].into(), true));
         let mut r = base.clone();
         r.intent_mut().intervals.push(IntervalConstraint::EvenSum { edges: vec![e(3), e(4)] });
-        assert_eq!(rows(&r, &base), ([e(3), e(4)].into(), false));
+        assert_eq!(rows(&r, &base), ([e(3), e(4)].into(), true));
         // A corner override is about its face.
         // (the sample has none; removing nothing leaves the answer empty)
         // Global rows.

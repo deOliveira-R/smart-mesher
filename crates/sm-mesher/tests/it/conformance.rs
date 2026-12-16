@@ -258,10 +258,9 @@ fn born_ids(ch: &StateChanges) -> BTreeSet<EntityId> {
 fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, px: &Probe, mode: Footprint) -> Verdict {
     let ch = changes(&x.state, &px.state, Ancestry::Linear, mode);
     let (ux, upx) = (reads(&x.state), reads(&px.state));
-    for u in [&ux, &upx] {
-        if let Some(m) = ch.meets(u) {
-            return Verdict::Inside(format!("{m:?}"));
-        }
+    // 2.5: P meets what C reads at X: out of scope. Otherwise the uses must not move at PX.
+    if let Some(m) = ch.meets(&ux) {
+        return Verdict::Inside(format!("{m:?}"));
     }
     if ux != upx {
         return Verdict::Violation("self-certifying", format!("uses differ:\n  at X : {ux:?}\n  at PX: {upx:?}"));
@@ -429,11 +428,64 @@ fn narrowed_drop_the_star_of_mesh_run() {
             let own = closure(s, &[v(9)]);
             if let Some(l) = u.layers.get_mut(names::INTENT) {
                 l.ids.retain(|i| own.contains(i));
+                l.global = false;
             }
         },
         // The relation names edges, so the declared rows differ at PX: caught as self-certifying.
         "self-certifying",
     );
+}
+
+/// The relation case of the review: a relation added on far edges makes the planner refuse a
+/// run that was fine (`interval row names TopoEdge#.., which is not an edge of the region`), and
+/// the relation names edges that the run does not. `IntentLayer::changes` reports a global row
+/// for it, and the run reads the global rows of the intent: P is inside the uses of C. (This
+/// deviates from the table of 2.2, which names only the rows that touch the star.) The narrowed
+/// declaration, without that global row and without the ids, is caught.
+#[test]
+fn a_relation_on_far_edges_changes_a_run_and_is_inside_its_uses() {
+    let edges = edges_of_volume(&state(&lattice()), v(1));
+    let p = [step("mesh.interval_relation", json!({"a": ids(&edges[..1]), "b": ids(&edges[1..2])}))];
+    let (s, x, px) = pair(&[size(&[v(9)], 0.5)], &p);
+    let (reg, c) = (registry(&s), run(&[v(9)]));
+    let rec = record(&reg, &c);
+    assert!(run_at(&x, &rec).is_ok(), "at X the run is fine");
+    assert!(run_at(&px, &rec).is_err(), "at PX the planner refuses it");
+    assert!(matches!(judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound), Verdict::Inside(_)));
+    // Only the global row: the declaration that names the ids alone is not enough either.
+    let no_global = narrowed(&reg, &rec, |_, u| {
+        if let Some(l) = u.layers.get_mut(names::INTENT) {
+            l.global = false;
+        }
+    });
+    assert!(matches!(judge(&*no_global, &rec, &x, &px, Footprint::Cobound), Verdict::Violation(..)));
+}
+
+/// The size case of the review: `mesh.size V2` resolves ties on the shared edges against the
+/// request on V1 (`resolve_latest_wins`), so a request on V1 that appears or goes changes what
+/// C writes. The declaration names the intent row of every cell whose reach meets the edges of
+/// C, with or without a request now; without those rows the check fires.
+#[test]
+fn a_size_on_a_neighbour_is_inside_the_uses_of_mesh_size() {
+    let c = size(&[v(2)], 0.5);
+    for setup in [vec![], vec![size(&[v(1)], 0.2)]] {
+        let (s, x, px) = pair(&setup, &[size(&[v(1)], 0.3)]);
+        let (reg, rec) = (registry(&s), record(&registry(&s), &c));
+        match judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound) {
+            Verdict::Inside(_) => {}
+            other => panic!("the full declaration must see the neighbour, got {other:?}"),
+        }
+        let own = narrowed(&reg, &rec, |st, u| {
+            let k = closure(st, &[v(2)]);
+            if let Some(l) = u.layers.get_mut(names::INTENT) {
+                l.ids.retain(|i| k.contains(i));
+            }
+        });
+        // With a request on V1 already there, C resolves the same ties whatever its size: only
+        // the empty setup (the request appears) is a difference the narrow set cannot see.
+        let seen = matches!(judge(&*own, &rec, &x, &px, Footprint::Cobound), Verdict::Violation(..));
+        assert_eq!(seen, setup.is_empty(), "setup {setup:?}");
+    }
 }
 
 /// What the star is not needed for, and the test says so: the planner reads the intent rows of
@@ -456,28 +508,24 @@ fn a_neighbours_entity_row_cannot_change_a_run_the_star_is_conservative() {
     assert!(matches!(judge(&*narrow, &rec, &x, &px, Footprint::Cobound), Verdict::Agrees { ok: true }));
 }
 
-/// Narrowing 2: no coboundary and no star in the model rows. A neighbour merged onto a face
-/// of the target turns the guard on; the footprint is the own rows only (a hook without the
-/// coboundary rule), so only the star names the neighbour.
+/// Narrowing 2: no coboundary in the model rows. A neighbour merged onto a face of the target
+/// turns the guard on. With the coboundary rule of the model layer the merge meets the model rows
+/// of the target's faces (inside the uses); a hook without it (own rows only) does not, and the
+/// uses differ at PX without P meeting them at X: caught as self-certifying.
 #[test]
 fn narrowed_drop_the_model_neighbourhood_of_mesh_run() {
-    directed(
-        &[
-            step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [3.5, 2.5, 0.5]})),
-            run(&[EntityId::new(EntityKind::TopoVolume, 10).expect("id")]),
-        ],
-        &[step("model.merge", json!({}))],
-        &run(&[v(9)]),
-        Footprint::Own,
-        |s, u| {
-            let own = closure(s, &[v(9)]);
-            if let Some(l) = u.layers.get_mut(names::MODEL) {
-                l.ids.retain(|i| own.contains(i));
-            }
-        },
-        // The neighbour appears in the other layers' stars only at PX, so the uses differ.
-        "self-certifying",
-    );
+    let setup = [
+        step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [3.5, 2.5, 0.5]})),
+        run(&[EntityId::new(EntityKind::TopoVolume, 10).expect("id")]),
+    ];
+    let (s, x, px) = pair(&setup, &[step("model.merge", json!({}))]);
+    let (reg, c) = (registry(&s), run(&[v(9)]));
+    let rec = record(&reg, &c);
+    assert!(matches!(judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound), Verdict::Inside(_)));
+    match judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Own) {
+        Verdict::Violation(which, _) => assert_eq!(which, "self-certifying"),
+        other => panic!("{other:?}"),
+    }
 }
 
 /// Narrowing 3: no global rows. The budget is read by every run.

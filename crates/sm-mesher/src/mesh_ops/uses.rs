@@ -98,8 +98,9 @@ fn dead_targets(targets: &[EntityId]) -> Uses {
 /// firm request would beat it, and decides that by the reach of **every** entity that has an
 /// interval request. So the op reads and may write:
 /// * the rows of the targets and of the edges they reach (`mine`: written, possibly new rows),
-/// * the rows of every entity with an interval request whose reach meets `mine`, and the model
-///   rows that decide their reach (their closure). A far entity whose reach starts to meet
+/// * the rows of every edge, face and volume whose reach meets `mine` (the coboundary closure
+///   of `mine`), with or without a request now, and the model rows that decide the reach of
+///   those with an interval request (their closure). A far entity whose reach starts to meet
 ///   `mine` must change the coboundary of a cell of `mine`, which the model rows of `mine` carry
 ///   (self-certifying),
 /// * with `auto`, the closure of the targets (the size is computed from it) and the model's
@@ -114,21 +115,20 @@ pub(crate) fn size_uses(state: &State, targets: &[EntityId], auto: bool) -> Uses
     for &t in targets {
         mine.extend(reach(view, t));
     }
-    let mut near: BTreeSet<EntityId> = BTreeSet::new();
-    for (&e, row) in &intent.intent().entities {
-        if row.intervals.is_none() || targets.contains(&e) {
-            continue;
-        }
-        let r = reach(view, e);
-        if mine.iter().any(|x| r.contains(x)) {
-            near.insert(e);
-        }
-    }
+    // Every edge, face and volume whose reach meets `mine` is a coboundary-closure cell of
+    // `mine` (model rows of `mine`, declared): its intent row is declared whether or not it
+    // has a request now, so a request that appears or goes there is seen (self-certifying).
+    let around = star(view, &mine);
+    let near: BTreeSet<EntityId> = around
+        .iter()
+        .copied()
+        .filter(|e| !targets.contains(e) && intent.intent().entities.get(e).is_some_and(|r| r.intervals.is_some()))
+        .collect();
     let mut model = k;
     model.extend(closure(view, near.iter().copied()));
     let mut u = UseSet::new()
         .live(targets.iter().copied())
-        .rows(names::INTENT, targets.iter().copied().chain(mine).chain(near))
+        .rows(names::INTENT, targets.iter().copied().chain(around))
         .rows(names::MODEL, model);
     if auto {
         u = u.global(names::MODEL);
@@ -145,12 +145,13 @@ pub(crate) fn scheme_uses(state: &State, targets: &[EntityId]) -> Uses {
 }
 
 /// `mesh.interval_relation`: the curves are alive, and the rows about them (the row is added only
-/// if no equal row is there).
+/// if no equal row is there). A relation is read by every run, so the intent layer reports its
+/// change as a global row (`IntentLayer::changes`): the op writes it and so declares it.
 pub(crate) fn relation_uses(state: &State, edges: &[EntityId]) -> Uses {
     if state.layer::<IntentLayer>().is_none() {
         return Uses::Everything;
     }
-    UseSet::new().live(edges.iter().copied()).rows(names::INTENT, edges.iter().copied()).into()
+    UseSet::new().live(edges.iter().copied()).rows(names::INTENT, edges.iter().copied()).global(names::INTENT).into()
 }
 
 /// `mesh.default_size`: the global rows of the intent; a named function is built on the whole
