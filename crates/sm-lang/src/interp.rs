@@ -1988,6 +1988,9 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
     /// An id named by a string: it must be live, like a bare id (`entity-not-found` otherwise), when the host executes.
     fn string_id(&mut self, id: EntityId, path: &[PathSeg]) -> Result<Json, Issue> {
         if self.host.executes() && !self.host.state().contains(id) {
+            if let Err(e) = self.host.literal_not_live(id) {
+                return Err(Issue { path: path.to_vec(), code: "conflict", message: e.message });
+            }
             return Err(Issue {
                 path: path.to_vec(),
                 code: "entity-not-found",
@@ -2454,6 +2457,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                                 );
                             };
                             if exec && !self.host.state().contains(id) {
+                                if let Err(e) = self.host.literal_not_live(id) {
+                                    return self
+                                        .fail(Diagnostic::error("op-failed", at, e.message).label("this id may mean another entity now"));
+                                }
                                 let mut d =
                                     Diagnostic::error("entity-not-found", at, format!("there is no live {}", crate::value::fmt_id(id)))
                                         .label("not in the current state");

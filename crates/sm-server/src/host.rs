@@ -94,6 +94,10 @@ pub(crate) trait Gate {
     /// Whether `rec` still means what the writer saw; `Some` is the conflict.
     /// `literals` are the ids of `rec` the interpreter did not take from an earlier result.
     fn admit(&mut self, ws: &mut Workspace, rec: &OpRecord, literals: &[EntityId]) -> Result<Option<Meeting>, SessionError>;
+    /// A literal id of the script is not live: `Some` when it is ambiguous, which is a conflict.
+    fn literal_not_live(&mut self, _ws: &mut Workspace, _id: EntityId) -> Result<Option<Meeting>, SessionError> {
+        Ok(None)
+    }
     /// The writer's own undo.
     fn undo(&mut self, ws: &mut Workspace) -> Result<(), SessionError>;
     /// The writer's own redo.
@@ -510,6 +514,17 @@ impl Host for SessionHost<'_> {
         match self.ws.apply_json(&rec.name, rec.params.clone(), &opts) {
             Ok(report) => Ok(report.delta),
             Err(e) => Err(SessionError::from(e).into()),
+        }
+    }
+
+    fn literal_not_live(&mut self, id: EntityId) -> Result<(), HostError> {
+        let Some(g) = self.gate.as_deref_mut() else { return Ok(()) };
+        match g.literal_not_live(self.ws, id)? {
+            None => Ok(()),
+            Some(m) => {
+                self.stopped = Some(m);
+                Err(HostError::new(CONFLICT_CODE, "the mesh changed since you last saw it and this statement uses what changed"))
+            }
         }
     }
 

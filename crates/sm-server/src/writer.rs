@@ -44,6 +44,21 @@ fn to_session(e: RpcError) -> SessionError {
     s
 }
 
+/// An error of a script whose statements were rolled back: they are not shown as having happened
+/// (`events` moves to `undone_events`) and `state` is the hash the mesh has now.
+fn mark_undone(e: &mut RpcError, state: impl serde::Serialize) {
+    if let Value::Object(m) = &mut e.data {
+        m.insert("rolled_back".into(), Value::Bool(true));
+        m.insert("rolled_back_note".into(), Value::String(ROLLED_BACK_NOTE.into()));
+        if let Some(done) = m.insert("events".into(), Value::Array(Vec::new())) {
+            m.insert("undone_events".into(), done);
+        }
+        if let Ok(h) = serde_json::to_value(state) {
+            m.insert("state".into(), h);
+        }
+    }
+}
+
 /// The check of a script on a shared mesh, statement by statement.
 struct TurnGate<'t> {
     turn: &'t mut Turn,
@@ -68,6 +83,15 @@ impl Gate for TurnGate<'_> {
             Admit::Conflict(m) => Some(m),
             _ => None,
         })
+    }
+
+    fn literal_not_live(&mut self, ws: &mut Workspace, id: EntityId) -> Result<Option<Meeting>, SessionError> {
+        if self.turn.needs_check() && ws.literal_id_ambiguous(self.turn, id)? {
+            let mut m = Meeting::default();
+            m.ids.push(id);
+            return Ok(Some(m));
+        }
+        Ok(None)
     }
 
     fn undo(&mut self, ws: &mut Workspace) -> Result<(), SessionError> {
@@ -256,18 +280,7 @@ impl Server {
                 }
                 Err(mut e) => {
                     self.ws.rollback(mark)?;
-                    let state = self.ws.state_hash();
-                    if let Value::Object(m) = &mut e.data {
-                        m.insert("rolled_back".into(), Value::Bool(true));
-                        m.insert("rolled_back_note".into(), Value::String(ROLLED_BACK_NOTE.into()));
-                        // What the statements did was undone: it is not shown as having happened.
-                        if let Some(done) = m.insert("events".into(), Value::Array(Vec::new())) {
-                            m.insert("undone_events".into(), done);
-                        }
-                        if let Ok(h) = serde_json::to_value(state) {
-                            m.insert("state".into(), h);
-                        }
-                    }
+                    mark_undone(&mut e, self.ws.state_hash());
                     Err(to_session(e))
                 }
             };
@@ -281,7 +294,12 @@ impl Server {
             if ok { Ok(()) } else { Err(EngineError::BadRequest("the script fails on the mesh as the writer saw it".into())) }
         });
         match out {
-            Some(r) => r.map_err(to_session),
+            // The retry failed too and was thrown away with the divert: what it did is not shown as done.
+            Some(Err(mut e)) => {
+                mark_undone(&mut e, self.ws.state_hash());
+                Err(to_session(e))
+            }
+            Some(Ok(v)) => Ok(v),
             None => Err(diverted.err().map_or_else(|| SessionError::internal("divert ran nothing"), SessionError::from)),
         }
     }

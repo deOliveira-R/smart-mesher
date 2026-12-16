@@ -198,6 +198,13 @@ pub trait Host {
         let _ = literals;
         self.apply(rec)
     }
+    /// A literal id the script wrote is not live. A host that tells literal ids from bound ones may refuse it
+    /// here (its error code and message are shown) when the id is ambiguous, so the script conflicts instead of
+    /// failing with `entity-not-found`. The default accepts: the interpreter then reports the missing entity.
+    fn literal_not_live(&mut self, id: EntityId) -> Result<(), HostError> {
+        let _ = id;
+        Ok(())
+    }
     /// Run a registered query.
     fn query(&mut self, name: &str, params: &Json) -> Result<Json, HostError>;
     /// Execute a timeline-control command. Hosts without a timeline keep the default, which reports `timeline-unsupported`.

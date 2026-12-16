@@ -311,6 +311,45 @@ fn row_27_a_literal_id_after_a_new_brick_conflicts_and_a_bound_one_does_not() {
     literal_rows(27);
 }
 
+/// Row 25, literal first: the script's first statement names an id that is not live here
+/// (S next 3, N next 2). It conflicts at statement 0 and lands on the side branch; it never
+/// fails with `entity-not-found`.
+#[test]
+fn row_25_a_literal_id_that_is_not_live_conflicts_at_statement_0() {
+    for sp in ["Volume#2", "\"Volume#2\""] {
+        let mut s = server();
+        let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+        user.make(&mut s, "model.create_brick", brick(), "volume");
+        agent.make(&mut s, "model.create_brick", brick(), "volume");
+        user.send(&mut s, Request::Undo).0.expect("the user takes the brick back");
+        let (r, w) = run_script(&mut agent, &mut s, &format!("mesh.size(targets: {sp}, size: 0.5)\n"));
+        r.unwrap_or_else(|e| panic!("{sp}: {e} {}", e.data));
+        let c = w.and_then(|w| w.conflict).unwrap_or_else(|| panic!("{sp}: an ambiguous literal conflicts"));
+        assert_eq!(c.branch.as_deref(), Some("main.agent.1"), "{sp}: {c:?}");
+    }
+}
+
+/// A script that conflicts, is rolled back, and fails again on the mesh its writer saw does not
+/// list the discarded statements as events.
+#[test]
+fn a_conflicting_script_that_then_fails_shows_no_events_and_the_current_state() {
+    let mut s = server();
+    let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+    user.make(&mut s, "model.create_brick", brick(), "volume");
+    agent.status(&mut s);
+    user.make(&mut s, "model.create_brick", brick(), "volume");
+    let before = (s.workspace().timeline().len(), s.workspace().state_hash());
+    let text = "let b = model.create_brick(x: 1.0, y: 1.0, z: 1.0)\nmodel.nothing_like_this()\n";
+    let (r, _) = run_script(&mut agent, &mut s, text);
+    let e = r.expect_err("the script fails");
+    assert_eq!(e.kind, "script-error");
+    assert_eq!((s.workspace().timeline().len(), s.workspace().state_hash()), before, "nothing was kept");
+    assert_eq!(e.data["rolled_back"], true, "{}", e.data);
+    assert_eq!(e.data["events"], json!([]), "{}", e.data);
+    assert_eq!(e.data["undone_events"].as_array().map(Vec::len), Some(1), "{}", e.data);
+    assert_eq!(e.data["state"], json!(before.1), "{}", e.data);
+}
+
 /// Ruling F16 item 3: a typed `smesh undo` takes back the tip of the shared branch, also when
 /// another writer made it, says whose step it was (`undid`), and the redo it names puts it back.
 #[test]
