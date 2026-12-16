@@ -81,6 +81,10 @@ impl TypedOp for CreateSpherePart {
     const OUTPUTS: &'static [OutputRole] = SOLID_OUTPUTS;
     const POSITIONAL: Option<&'static str> = Some("radius");
 
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::create_uses(state)
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let r = positive("radius", self.radius)?;
         let inner = match self.inner {

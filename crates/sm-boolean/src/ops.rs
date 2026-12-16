@@ -13,7 +13,7 @@ use sm_core::{EntityId, EntityKind, Point3, Vector3};
 use sm_geom_api::{Frame, SurfaceDef};
 use sm_layer_api::{MeshLayer, ModelLayer, commit_topology, topo_txn};
 use sm_model_api::FaceRole;
-use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, QueryCtx, State, TypedOp, TypedQuery};
+use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, QueryCtx, State, TypedOp, TypedQuery, Uses};
 use sm_topo_api::{Carrier, Dim, TopologyView};
 
 use crate::boolean::{BoolOptions, BoolRule, Fold, boolean_ordered};
@@ -794,6 +794,14 @@ impl TypedOp for WebcutPlane {
     const NAME: &'static str = "model.webcut_plane";
     const OUTPUTS: &'static [OutputRole] = WEBCUT_OUTPUTS;
 
+    fn reads(&self, state: &State) -> Uses {
+        let extra: Vec<EntityId> = match &self.plane {
+            PlaneSpec::Vertices(v) => v.vertices.to_vec(),
+            _ => Vec::new(),
+        };
+        crate::uses::rewrite_uses(state, &self.targets, &extra)
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let topo = ctx.layer::<ModelLayer>()?.host();
         let (origin, normal) = match &self.plane {
@@ -851,6 +859,10 @@ pub struct WebcutSurface {
 impl TypedOp for WebcutSurface {
     const NAME: &'static str = "model.webcut_surface";
     const OUTPUTS: &'static [OutputRole] = WEBCUT_OUTPUTS;
+
+    fn reads(&self, state: &State) -> Uses {
+        crate::uses::rewrite_uses(state, &self.targets, &[self.face])
+    }
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         ctx.resolve_kind(self.face, EntityKind::TopoFace)?;
@@ -920,6 +932,10 @@ pub struct WebcutCylinder {
 impl TypedOp for WebcutCylinder {
     const NAME: &'static str = "model.webcut_cylinder";
     const OUTPUTS: &'static [OutputRole] = WEBCUT_OUTPUTS;
+
+    fn reads(&self, state: &State) -> Uses {
+        crate::uses::rewrite_uses(state, &self.targets, &[])
+    }
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         if !(self.radius.is_finite() && self.radius > 0.0) {

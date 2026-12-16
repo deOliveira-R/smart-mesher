@@ -104,6 +104,10 @@ impl TypedOp for CreateBrick {
     const OUTPUTS: &'static [OutputRole] = SOLID_OUTPUTS;
     const POSITIONAL: Option<&'static str> = Some("x");
 
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::create_uses(state)
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let x = positive("x", self.x)?;
         let y = positive("y", self.y.unwrap_or(x))?;
@@ -142,6 +146,10 @@ impl TypedOp for CreateCylinder {
     const NAME: &'static str = "model.create_cylinder";
     const OUTPUTS: &'static [OutputRole] = SOLID_OUTPUTS;
 
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::create_uses(state)
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let h = positive("height", self.height)?;
         let r = positive("radius", self.radius)?;
@@ -172,6 +180,10 @@ impl TypedOp for CreateSphere {
     const NAME: &'static str = "model.create_sphere";
     const OUTPUTS: &'static [OutputRole] = SOLID_OUTPUTS;
     const POSITIONAL: Option<&'static str> = Some("radius");
+
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::create_uses(state)
+    }
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let r = positive("radius", self.radius)?;

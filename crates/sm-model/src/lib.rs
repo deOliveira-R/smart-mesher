@@ -10,6 +10,7 @@ mod prim2;
 mod queries;
 mod region;
 mod sphere_part;
+mod uses;
 mod vtopo;
 mod vtopo_query;
 mod xform;

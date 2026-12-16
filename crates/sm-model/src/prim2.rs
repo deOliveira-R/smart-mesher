@@ -84,6 +84,10 @@ impl TypedOp for CreateFrustum {
     const OUTPUTS: &'static [OutputRole] = SOLID_OUTPUTS;
     const POSITIONAL: Option<&'static str> = Some("height");
 
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::create_uses(state)
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let h = positive("height", self.height)?;
         let r = positive("radius", self.radius)?;
@@ -428,6 +432,10 @@ impl TypedOp for CreatePrism {
     const OUTPUTS: &'static [OutputRole] = SOLID_OUTPUTS;
     const POSITIONAL: Option<&'static str> = Some("sides");
 
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::create_uses(state)
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         polygonal(ctx, self.height, self.sides, self.radius, self.radius, self.minor, self.center)
     }
@@ -462,6 +470,10 @@ impl TypedOp for CreatePyramid {
     const NAME: &'static str = "model.create_pyramid";
     const OUTPUTS: &'static [OutputRole] = SOLID_OUTPUTS;
     const POSITIONAL: Option<&'static str> = Some("sides");
+
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::create_uses(state)
+    }
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let top = nonneg("top", self.top.unwrap_or(0.0))?;
@@ -524,6 +536,10 @@ pub struct CreateTorus {
 impl TypedOp for CreateTorus {
     const NAME: &'static str = "model.create_torus";
     const OUTPUTS: &'static [OutputRole] = SOLID_OUTPUTS;
+
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::create_uses(state)
+    }
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let r = positive("minor", self.minor)?;

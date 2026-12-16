@@ -213,6 +213,10 @@ pub struct Move {
 impl TypedOp for Move {
     const NAME: &'static str = "model.move";
     const OUTPUTS: &'static [OutputRole] = OUTPUTS;
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::rewrite_uses(state, &self.entities, &[])
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         apply_similarity(ctx, &self.entities, move_xf(self.delta)?)
     }
@@ -238,6 +242,10 @@ pub struct Rotate {
 impl TypedOp for Rotate {
     const NAME: &'static str = "model.rotate";
     const OUTPUTS: &'static [OutputRole] = OUTPUTS;
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::rewrite_uses(state, &self.entities, &[])
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         apply_similarity(ctx, &self.entities, rotation_xf(self.axis, self.angle_deg, self.origin)?)
     }
@@ -260,6 +268,10 @@ pub struct Scale {
 impl TypedOp for Scale {
     const NAME: &'static str = "model.scale";
     const OUTPUTS: &'static [OutputRole] = OUTPUTS;
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::rewrite_uses(state, &self.entities, &[])
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         apply_similarity(ctx, &self.entities, scale_xf(self.factor, self.origin)?)
     }
@@ -284,6 +296,10 @@ pub struct Reflect {
 impl TypedOp for Reflect {
     const NAME: &'static str = "model.reflect";
     const OUTPUTS: &'static [OutputRole] = OUTPUTS;
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        crate::uses::rewrite_uses(state, &self.entities, &[])
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         apply_similarity(ctx, &self.entities, reflect_xf(self.normal, self.origin)?)
     }
