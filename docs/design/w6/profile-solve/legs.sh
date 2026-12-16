@@ -18,9 +18,10 @@ esac; }
 for stage in "$@"; do case $stage in
 build)
   git apply "$S/iia-prof.patch" || { echo "patch failed" | tee -a "$OUT/summary.txt"; exit 1; }
-  RUSTFLAGS="-C force-frame-pointers=yes" CARGO_PROFILE_RELEASE_DEBUG=line-tables-only \
-    cargo build --release -p sm-cli -p sm-sizing --example iia_replay > "$OUT/build.log" 2>&1 || { tail -30 "$OUT/build.log"; exit 1; }
-  cp target/release/smesh $BIN/smesh; cp target/release/examples/iia_replay $BIN/iia_replay
+  export RUSTFLAGS="-C force-frame-pointers=yes" CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+  cargo build --release -p sm-cli > "$OUT/build.log" 2>&1 || { tail -30 "$OUT/build.log"; exit 1; }
+  cargo build --release -p sm-sizing --example iia_replay >> "$OUT/build.log" 2>&1 || { tail -30 "$OUT/build.log"; exit 1; }
+  cp target/release/smesh $BIN/smesh && cp target/release/examples/iia_replay $BIN/iia_replay || { echo "binaries missing" | tee -a "$OUT/summary.txt"; exit 1; }
   git rev-parse HEAD > "$OUT/commit.txt"; echo "build ok" | tee -a "$OUT/summary.txt" ;;
 dump)
   { date; nproc; lscpu | grep -E 'Model name|Thread|Core|Socket'; free -g; } > "$OUT/machine.txt" 2>&1
