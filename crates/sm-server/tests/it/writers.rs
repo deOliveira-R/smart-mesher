@@ -264,10 +264,7 @@ fn literal_rows(row: u32) {
     let (spellings, bound): (Vec<&str>, String) = if row == 25 {
         agent.make(&mut s, "model.create_brick", brick(), "volume");
         user.send(&mut s, Request::Undo).0.expect("the user takes the brick back");
-        (
-            vec!["Volume#2", "\"Volume#2\"", "Volume#(1 + 1)"],
-            format!("let b = {make}\nmesh.size(targets: b.volume, size: 0.5)\n"),
-        )
+        (vec!["Volume#2", "\"Volume#2\"", "Volume#(1 + 1)"], format!("let b = {make}\nmesh.size(targets: b.volume, size: 0.5)\n"))
     } else {
         agent.status(&mut s);
         user.make(&mut s, "model.create_brick", brick(), "volume");

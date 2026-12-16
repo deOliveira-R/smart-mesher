@@ -167,7 +167,12 @@ mod imp {
             let dir = tmp.join(format!("smesh-warm-{uid}"));
             let sock = dir.join(format!("{}.sock", &key[..16]));
             if sock.as_os_str().len() >= MAX_SOCK_PATH {
-                why.push(format!("a socket under {} would need {} characters (limit {})", tmp.display(), sock.as_os_str().len(), MAX_SOCK_PATH - 1));
+                why.push(format!(
+                    "a socket under {} would need {} characters (limit {})",
+                    tmp.display(),
+                    sock.as_os_str().len(),
+                    MAX_SOCK_PATH - 1
+                ));
                 continue;
             }
             if create {
