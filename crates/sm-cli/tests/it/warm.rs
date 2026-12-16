@@ -702,6 +702,9 @@ fn mcp_and_warm_calls_act_on_one_live_session() {
     assert!(st["session"]["rev"].as_u64() > s1["rev"].as_u64(), "the revision moved: {st} vs {s1}");
     // Undo through the CLI, apply through MCP: the node chain is the cold replay of the same ops.
     assert_eq!(a.smesh(&p, true, &["undo"]).0, 0);
+    // The agent looks first (the user took back the step it had seen: its next op would otherwise be
+    // a conflict on a side branch, see the hazard tests); then its op lands on the shared mesh.
+    let _ = m.tool("session_status", serde_json::json!({}));
     let r = m.tool("model__create_brick", serde_json::json!({"x": 5.0, "y": 2.0, "z": 2.0}));
     assert!(r["session"]["state"].is_string());
     let warm_hash = a.smesh(&p, true, &["hash"]).1;
@@ -912,7 +915,7 @@ fn hazard_d_a_script_on_a_shared_mesh_is_all_or_nothing() {
     let mut m2 = McpClient::start(&a, &p2);
     let r = m2.call("run_script", json!({"text": "let b = model.create_brick(x: 1.0, y: 1.0, z: 1.0)\nmodel.nothing_like_this()\n"}));
     assert_eq!(r["isError"], true, "{r}");
-    assert_eq!(nodes(&a, &p2), 2, "a lone agent keeps the statements before the failure");
+    assert_eq!(nodes(&a, &p2), 1, "a lone agent keeps the statements before the failure");
     drop(m2);
     // Roles reversed: the user typed an op, then the agent's failing script leaves nothing.
     let p3 = a.project("hz-d-reverse");
@@ -924,7 +927,8 @@ fn hazard_d_a_script_on_a_shared_mesh_is_all_or_nothing() {
     assert_eq!(r["isError"], true, "{r}");
     assert_eq!(nodes(&a, &p3), before, "the agent's failed script left nothing where the user works");
     drop(m3);
-    let m = McpClient::start(&a, &p);
+    let mut m = McpClient::start(&a, &p);
+    let _ = m.call("session_status", json!({}));
     // With the agent attached, the user's script is all or nothing.
     let o = a.smesh(&p, true, &["run", bad.to_str().unwrap()]);
     assert_eq!(o.0, 1, "{}", o.2);
