@@ -9,7 +9,9 @@
 //!
 //! * `C(S)`, the CAD volume of `S` (exact: the B-rep integral over planes and cylinders). The CAD
 //!   volumes of all volumes, swept or not, sum to the analytic totals of the deck (fuel, Inconel
-//!   718 and the box, the closed forms of `sm-csgbrep/tests/it/oracle.rs`).
+//!   718 and the box, the closed forms of `sm-csgbrep/tests/it/oracle.rs`). The join is
+//!   tested: `M(S) + C(unswept)` equals each analytic total, within the bound below before the move
+//!   and to rounding after it.
 //! * `M_before(S)`, the mesh volume as `mesh.run` leaves it: the cylinders are replaced by
 //!   inscribed chords.
 //! * `M_after(S)`, the mesh volume after `mesh.preserve_volume` on the cylindrical faces.
@@ -378,6 +380,32 @@ fn the_mini_beavrs_volume_per_material_against_the_analytic_values_before_and_af
     assert!(tightest > 0.05, "the faceting bound is never approached ({tightest}): is the move a no-op, or the bound too loose?");
     let moved: f64 = mats.values().map(|m| (m.before - m.cad).abs()).sum();
     assert!(moved > 1e-6 * mats.values().map(|m| m.cad).sum::<f64>(), "the mesh before the move equals the CAD: no cylinder was faceted");
+
+    // 2b. Mesh against the analytic numbers of oracle.rs: the swept volumes as meshed plus the exact CAD volume of the
+    // volumes that do not sweep (yet) must give the analytic total of the material, within the faceting bound before
+    // the move and to rounding after it.
+    let join = |names: &[&str], analytic: f64, rel: f64, what: &str| {
+        let (mut before, mut after, mut bound) = (0.0, 0.0, 0.0);
+        for name in names {
+            let unswept = all[name] - mats.get(name).map_or(0.0, |m| m.cad);
+            before += mats.get(name).map_or(0.0, |m| m.before) + unswept;
+            after += mats.get(name).map_or(0.0, |m| m.after) + unswept;
+            bound += mats.get(name).map_or(0.0, |m| m.bound);
+        }
+        assert!(
+            (before - analytic).abs() <= bound + rel * analytic,
+            "{what}: before the move {before} against {analytic}, bound {bound:e}"
+        );
+        assert!(
+            (after - analytic).abs() <= rel * analytic,
+            "{what}: after the move {after} against {analytic} (relative {:e})",
+            (after - analytic).abs() / analytic
+        );
+    };
+    let names: Vec<&str> = all.keys().copied().collect();
+    join(&names, box_v, 1e-9, "the box");
+    join(&["Inconel 718"], inconel, 1e-9, "Inconel 718");
+    join(&["Fuel 1.6%"], fuel, 1e-6, "Fuel 1.6%");
 
     // 3. The closed forms of single volumes: CAD against the form, and the mesh after the move.
     let (mut seen, mut meshed) = (0, 0);

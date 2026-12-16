@@ -10,7 +10,8 @@ changed and no criterion is changed. Harness, scripts and raw rows are in
 1. **The 277,343 are faces, not cells.** The `openfoam` profile counts failing *faces* for
    non-orthogonality: 277,343 of 1,209,294 internal faces (22.9%). The cells that touch one are 159,665
    of 511,624 (31.2%). The "54%" of the W6-8 report divided faces by cells. The 97,171 for the cell
-   determinant are cells (19.0%) and are right.
+   determinant are cells (19.0%) and are right. Proof: `FvMetric::NonOrthogonality.entity()` is `Face` (`sm-quality/src/fv.rs`), and
+   `n_fail` in `sm-diag/src/quality.rs` counts entities of the metric's own column; the failing faces below sum to 277,343 exactly.
 2. **One cause explains almost all of it: staggered layers in 17 of the 300 swept volumes.** In these
    volumes the vertical lines (columns) of the piece carry the same number of layers but at
    different heights, so a layer is a slanted slab, not a horizontal one. 111,356 cells (21.8%) are
@@ -20,17 +21,18 @@ changed and no criterion is changed. Harness, scripts and raw rows are in
    both horizontal layers, **0** fail; of the 362,428 faces between layers, **0** fail. It is a defect
    of the mesh, from the relaxed "columns of different lengths" pass of W6-8 (the 17 volumes are the
    old group (b)), not a consequence of the sizes (the same at 10, 5 and 2.5 cm axial and at four in-plane
-   settings) and not a criterion that misjudges swept layers (section 5).
+   settings) and not a criterion that misjudges swept layers (section 5; the mechanism sentence in section 3 is read from the z lists and from `profile-beavrs.md` 7.1 item 4, not from a planner record).
 3. **Two smaller causes remain behind it:** the in-plane triangles of the thin cladding and guide
    tube rings (14,784 faces would still fail with horizontal layers, 5.3% of today's) and 865 tall
    cells over the 0.0079 cm helium gap (determinant only; a perfect extruded prism of the same triangle
    fails identically, and 5 cm axial removes them).
-4. **Volume per material** (item 2, test `beavrs_materials.rs`): before `mesh.preserve_volume`
+4. **Volume per material** (item 2, test `beavrs_materials.rs`; section 7): before `mesh.preserve_volume`
    the mesh volumes are off by up to 1.2e-3 of the CAD volume per material, and the derived
    faceting bound is reached to 1.00 on the materials with one kind of cylinder; after it every
-   material is within 6e-13 of the CAD volume (rounding). Section 6.
+   material is within 6e-13 of the CAD volume (rounding). The mesh volume of the swept volumes plus the exact CAD volume of the rest equals the analytic box, Inconel 718 and Fuel 1.6% of `oracle.rs`.
 5. **Composite-carrier refusal** of `share_walls` has its test, and the test fails when the refusal
-   is removed (section 7).
+   is removed (section 8).
+6. Ranked causes and what each remedy gives: section 6.
 
 ## 1. Method
 
@@ -63,8 +65,9 @@ W6-8 groups, 72, 17, 63, 53, which is the check of the classifier):
 The classes are a topology reading, not a flag the planner records (it records none). They agree with
 the W6-8 report on the counts.
 
-Runs were local, one named test at a time, 25 to 100 s each (opt-level 3), because they are quick checks
-and I needed the in-memory mesh. No timing is claimed from them. Crate tests ran in the cloud (section 8).
+The probe runs were local (25 to 100 s each, opt-level 3), because I needed the in-memory mesh; a background runner of the
+other settings overlapped my foreground runs, so these are not one-test-at-a-time runs, and no timing is claimed from them. The crate tests ran in the cloud (section 8).
+`logs/base.rows` is from the final `probe.rs`; the other `logs/*.rows` come from earlier builds of it (same face and cell counts; they lack the column dump and the aspect table).
 
 Settings tried (the fixed `k, tol, h_max` of the thickness field; `axial` is the goal on every vertical edge):
 
@@ -120,7 +123,23 @@ they share a face with a slanted neighbour (section 3).
 By in-plane aspect (longest edge over shortest altitude of the triangle): 1 to 1.5, 224,662 cells; 1.5 to 2,
 166,450; 2 to 3, 55,649; 3 to 5, 64,863; **none above 5**. By smallest in-plane angle: none below 10 deg;
 by largest: none above 150 deg. So the in-plane triangles are decent everywhere; there is no sliver
-population that could explain the failures. By layer height: the cells are 7.5 to 10 cm tall (392,724),
+population that could explain the failures. By `h / sqrt(A)` (cell height over the root of the triangle area), horizontal and slanted cells apart (cells, cells with a failing face, determinant fails):
+
+| `h / sqrt(A)` | horizontal | slanted |
+|---|---|---|
+| 0 to 64 | 8,192 / 580 / 0 | 878 / 814 / 0 |
+| 64 to 125 | 21,430 / 1,073 / 0 | 3,102 / 2,218 / 0 |
+| 125 to 250 | 73,067 / 3,683 / 0 | 5,622 / 5,510 / 2,566 |
+| 250 to 500 | 219,534 / 22,224 / 0 | 101,754 / 101,754 / 93,740 |
+| 500 to 870 | 77,511 / 21,809 / 865 | none |
+| 870 to 1,500 | 396 / 0 / 0 | none |
+| 1,500 to 3,000 | 138 / 0 / 0 | none |
+
+Aspect decides nothing for non-orthogonality (a horizontal cell at 250 to 500 fails only through a slanted neighbour; every slanted
+cell at 250 to 500 fails). The 865 horizontal determinant failures (864 Helium, 1 Water SPN) sit at the top of the 500 to 870 bin, at the
+analytic threshold of their thin triangle (section 5); the 534 horizontal cells above 870 pass because their triangles are better shaped.
+
+By layer height: the cells are 7.5 to 10 cm tall (392,724),
 5 to 7.5 (61,198), 2.5 to 5 (15,686), 1 to 2.5 (18,418), 0 to 1 (698), over 10 (22,900); failure is not
 a function of height (33% of the 7.5 to 10 cm cells, 35% of the 5 to 7.5 cm cells).
 
@@ -171,7 +190,7 @@ lists, Volume#311 and five more), the plugs (5 lists) and the water plates (198 
 
 ## 4. Repeats: sizes and axial interval
 
-`reduce.py logs/*.rows` (non-orthogonality failing faces; "of which slanted" is the failing faces with a slanted cell on a side):
+`python3 reduce.py logs/*.rows` (non-orthogonality failing faces; "of which slanted" is the failing faces with a slanted cell on a side):
 
 | setting | cells | failing faces | of which with a slanted cell | cells with a failing face | determinant fails | slanted cells | failing faces if layers were horizontal |
 |---|---|---|---|---|---|---|---|
@@ -207,7 +226,7 @@ non-orthogonality of a face between two prisms (pyramid-rule centres of `fv.rs`)
   line joining the two cell centres; this is a bad mesh and the criterion is right.
 * **The determinant is an anisotropy measure and a perfect prism fails it above a ratio.** Equilateral prism, `h / sqrt(A)` against
   `cell_determinant`: 100: 2.9e-2; 450: 6.6e-3; 1000: 3.0e-3; 2000: 1.5e-3; 3000: 9.9e-4; 5000: 5.9e-4 (fails below 1e-3
-  from about 3,000). The mesh's 865 horizontal cells that fail are the helium-gap triangles (0.011 cm = `sqrt(A)`) under 9.4 to 10 cm layers:
+  from about 3,000). The mesh's 865 horizontal cells that fail (864 in the helium gap, 1 Water SPN): the gap triangles (0.011 cm = `sqrt(A)`) sit under 9.4 to 10 cm layers:
   `h / sqrt(A)` = 867, and the formula for that exact triangle gives 9.10e-4 at 9.446 cm, 1.7e-3 at 5 cm, 3.4e-3 at 2.5 cm. So the 865 are a consequence of the
   sizes (a 5 cm axial interval clears them: 0 horizontal cells fail at 5 cm and at 2.5 cm), and they fail a perfect extruded prism too: for these
   cells the criterion is an aspect-ratio limit, not a mesh defect. It does not fail a perfect prism of the in-plane shapes of the other rings.
@@ -234,13 +253,14 @@ count and leave the ranking alone.
 
 ## 7. Item 2: volume per material against the analytic values
 
-`crates/sm-mesher/tests/it/beavrs_materials.rs`, one test, 27 s when two other probes ran beside it (cloud time in section 8).
+`crates/sm-mesher/tests/it/beavrs_materials.rs`, one test, 27.3 s locally on an idle machine (cloud time in section 8).
 It is written on "the volumes the sweep accepts today" (found by planning each volume alone), and the rest of the deck is held
 to its exact CAD volume, so it keeps holding when more volumes sweep (the pellets, when they do, are covered by the closed form
 of a cylinder). It checks:
 
 1. The CAD volumes of all 371 volumes sum, per material, to the closed forms of `sm-csgbrep/tests/it/oracle.rs`: the Fuel 1.6% total, the
-   Inconel 718 total and the box (3 x 1.25984)^2 x 460.
+   Inconel 718 total and the box (3 x 1.25984)^2 x 460; and the join: mesh volume of the swept volumes plus the CAD volume of the volumes that do not
+   sweep equals each of these analytic numbers, within the faceting bound before the move and to 1e-9 after (1e-6 for fuel, as in `oracle.rs`).
 2. Per material, over the swept volumes `S`: `|M_before - C(S)| <= B` with the **derived** faceting bound, and `|M_after - C(S)| <= 1e-9 C(S)`.
    Derivation: mesh vertices lie on the circle and a lateral quad over a chord is a vertical plane (its two vertical edges share `(x, y)`, also for slanted layers), so
    the quad cuts a segment `r^2 (t - sin t) / 2` off the cylinder, `t = 2 asin(c / 2r)`; `(t - sin t) / t` grows with `t`, so with `t_max` the largest chord angle

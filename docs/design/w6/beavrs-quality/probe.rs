@@ -509,16 +509,18 @@ fn run(tag: &str) {
     for (k, g) in &face_kinds {
         println!("Q|face kind|{k}|{}|{}", g.faces, g.nonorth_faces);
     }
-    // Determinant against the cell aspect (height over the root of the triangle area).
-    let mut hb: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    // Determinant and non-orthogonality against the cell aspect h / sqrt(A), horizontal and slanted cells apart.
+    let mut hb: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
     for c in 0..nc {
         let a = cells[c].h / cells[c].area.sqrt();
-        let e = hb.entry(bin(a, &[0.0, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0])).or_default();
+        let k = format!("{} {}", if cells[c].flat { "horizontal" } else { "slanted   " }, bin(a, &[0.0, 64.0, 125.0, 250.0, 500.0, 870.0, 1500.0, 3000.0]));
+        let e = hb.entry(k).or_default();
         e.0 += 1;
         e.1 += (det[c] < 1e-3) as usize;
+        e.2 += cell_no[c] as usize;
     }
-    for (k, (n, f)) in &hb {
-        println!("Q|det by h/sqrt(area)|{k}|{n}|{f}");
+    for (k, (n, f, g)) in &hb {
+        println!("Q|aspect h/sqrt(A)|{k}|{n}|{g}|{f}");
     }
     // Volume per material (mesh against CAD).
     let mut mv: BTreeMap<String, f64> = BTreeMap::new();

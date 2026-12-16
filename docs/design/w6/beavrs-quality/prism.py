@@ -75,7 +75,6 @@ if __name__ == "__main__":
     ]:
         print(f"engine {name}: det {want:.6e}  formula {det(t, h):.6e}")
     print()
-    import itertools
     # 1. Perfect horizontal layers. Equilateral triangle of side s, height h: det against h / sqrt(A).
     def equilateral(s):
         return [[0, 0], [s, 0], [s / 2, s * math.sqrt(3) / 2]]
@@ -101,7 +100,7 @@ if __name__ == "__main__":
             vals = [nonorth(tri, reflect(tri, i), 0, h, 0, h, i) for i in range(3)]
             print(f"  {name:28} h={h:5}  " + "  ".join(f"{v:7.3f}" for v in vals) + f"   det {det(tri, h):.3e}")
     # z faces: owner above neighbour in one column.
-    print("z face of a column: ", nonorth(t, t, 0, 10, 10, 20, 0) if False else "d is along z, Sf along z: 0 deg by construction")
+    print("z face of a column: d is along z, Sf along z, 0 deg by construction")
     # 2. Slanted layers: the neighbour across a lateral face has its apex vertex lifted by delta (its bottom
     # corners at z = 0, 0, delta, top at h, h, h + delta); the shared face stays a vertical rectangle.
     def slanted_nonorth(tri, i, h, delta):
@@ -110,7 +109,6 @@ if __name__ == "__main__":
         # build the neighbour with per-vertex lift: its three vertices are the two shared (z=0) and the apex.
         # centre of a prism with lifted apex: use the pyramid rule on the exact faces.
         a, b = tri[i], tri[(i + 1) % 3]
-        apex = [p for p in nb if all(abs(p[k] - q[k]) > 1e-12 for q in (a, b) for k in (0,))] or nb
         # Simplest exact route: polyhedron centroid by splitting into three tets per layer is overkill;
         # use the vertex mean of the six corners (the pyramid-rule centre differs by a few percent of delta).
         co = centre(fo)

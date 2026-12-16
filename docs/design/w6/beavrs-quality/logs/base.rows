@@ -407,8 +407,15 @@ Q|face kind|lateral, a cell has slanted layers, inside a volume|237822|227752
 Q|face kind|lateral, a cell has slanted layers, on a CAD face|51306|49591
 Q|face kind|lateral, both cells horizontal layers, inside a volume|523860|0
 Q|face kind|lateral, both cells horizontal layers, on a CAD face|33878|0
-Q|det by h/sqrt(area)|       8..16      |6|0
-Q|det by h/sqrt(area)|      16..32      |1302|0
-Q|det by h/sqrt(area)|      32..64      |7762|0
-Q|det by h/sqrt(area)|      64..inf|502554|97171
+Q|aspect h/sqrt(A)|horizontal        0..64      |8192|580|0
+Q|aspect h/sqrt(A)|horizontal       64..125     |21430|1073|0
+Q|aspect h/sqrt(A)|horizontal      125..250     |73067|3683|0
+Q|aspect h/sqrt(A)|horizontal      250..500     |219534|22224|0
+Q|aspect h/sqrt(A)|horizontal      500..870     |77511|21809|865
+Q|aspect h/sqrt(A)|horizontal      870..1500    |396|0|0
+Q|aspect h/sqrt(A)|horizontal     1500..3000    |138|0|0
+Q|aspect h/sqrt(A)|slanted           0..64      |878|814|0
+Q|aspect h/sqrt(A)|slanted          64..125     |3102|2218|0
+Q|aspect h/sqrt(A)|slanted         125..250     |5622|5510|2566
+Q|aspect h/sqrt(A)|slanted         250..500     |101754|101754|93740
 Q|done|base|8
