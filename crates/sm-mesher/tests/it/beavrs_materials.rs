@@ -41,7 +41,7 @@ use sm_core::{EntityId, EntityKind};
 use sm_geom_api::SurfaceDef;
 use sm_layer_api::{MeshLayer, ModelLayer};
 use sm_mesh_api::{FaceIx, MeshRead};
-use sm_protocol::Request;
+use sm_protocol::{Endpoint, Request};
 use sm_topo_api::{Carrier, TopologyView};
 
 use crate::prism::{imported, script};
