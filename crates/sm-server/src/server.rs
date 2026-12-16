@@ -222,6 +222,14 @@ impl Server {
                 self.ws.fork(&name, at)?;
                 to_json(&status_result(&self.ws))
             }
+            Request::Adopt { branch, into } => {
+                self.ws.adopt(&branch, &into)?;
+                to_json(&status_result(&self.ws))
+            }
+            Request::Delete { name } => {
+                self.ws.delete_branch(&name)?;
+                to_json(&status_result(&self.ws))
+            }
             Request::Undo => {
                 self.ws.undo()?;
                 to_json(&status_result(&self.ws))

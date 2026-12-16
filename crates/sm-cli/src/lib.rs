@@ -44,7 +44,7 @@ pub fn version_line() -> String {
 
 /// The usage text printed without arguments.
 pub fn usage() -> &'static str {
-    "usage: smesh [--json] [-p DIR | --memory] [--author NAME] [--fixed-time TIME] <command>\n\
+    "usage: smesh [--json] [-p DIR | --memory] [--author NAME] [--fixed-time TIME] [--seen NODE] <command>\n\
      \n\
      commands:\n\
      \x20 new <dir>                     create a project\n\
@@ -58,6 +58,8 @@ pub fn usage() -> &'static str {
      \x20 hash [--at rev]               print the state hash\n\
      \x20 checkout <rev>                move HEAD\n\
      \x20 fork <name> [--at hash]       branch and switch\n\
+     \x20 adopt <branch> --into <b>     make <b> take the tip of <branch> (a saved conflict result)\n\
+     \x20 branch --delete <name>        delete a branch you are not on\n\
      \x20 undo | redo                   step through the timeline\n\
      \x20 export <file> [--mesh id]     write .smsh, .vtu, .exo, .e, .g, .exodus, .h5m, .msh, .smrt, .cgns, .inp or (--format openfoam) a case dir\n\
      \x20 import-openmc <geometry.xml> [--materials f] [--overlap p]\n\
