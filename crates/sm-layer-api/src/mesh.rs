@@ -670,7 +670,7 @@ mod tests {
     use super::*;
     use crate::ModelLayer;
     use sm_core::Point3;
-    use sm_mesh_api::{MeshEdit, PointIx};
+    use sm_mesh_api::PointIx;
 
     fn id(kind: EntityKind, n: u64) -> EntityId {
         EntityId::new(kind, n).expect("id")

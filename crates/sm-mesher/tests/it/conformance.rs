@@ -718,7 +718,7 @@ fn every_declared_op_means_the_same_after_a_perturbation_outside_its_uses() {
                         .first()
                         .and_then(Value::as_str)
                         .map(|e| step("mesh.intervals", json!({"targets": [e], "count": 5, "firmness": "hard"}))),
-                    (9, _) => Some(run(&[v(1 + (doomed[0].serial() % 9) as u64)])),
+                    (9, _) => Some(run(&[v(1 + doomed[0].serial() % 9)])),
                     _ => None,
                 };
                 if let Some(t) = aimed.filter(|t| apply(&mut s, t).is_ok()) {
