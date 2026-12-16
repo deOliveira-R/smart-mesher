@@ -809,7 +809,7 @@ fn hazard_a_a_reused_id_is_a_conflict_saved_on_a_side_branch() {
     assert_eq!(sphere["delta"]["outputs"]["volume"][0], v2, "the id is reused");
     let main_before = cli_json(&a, &p, &["status"])["position"].clone();
     // The agent sizes volume 2 as it remembers it.
-    let r = m.call("mesh__size", json!({"targets": v2, "size": 0.5}));
+    let r = m.call("mesh__size", json!({"targets": [v2], "size": 0.5}));
     assert_eq!(r["isError"], false, "{r}");
     let conflict = &r["structuredContent"]["session"]["conflict"];
     assert_eq!(conflict["branch"], "main.agent.1", "{r}");
@@ -867,7 +867,8 @@ fn hazard_c_undo_and_redo_are_the_writers_own() {
     let p = a.project("hz-c");
     let mut m = McpClient::start(&a, &p);
     cli_brick(&a, &p);
-    m.call("model__create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0}));
+    // Different parameters: a node is its content, so a twin made by the user would share the owner.
+    m.call("model__create_brick", json!({"x": 2.0, "y": 1.0, "z": 1.0}));
     // The agent takes back its own step; the user's new op does not clear the agent's redo.
     assert_eq!(m.call("timeline_undo", json!({}))["isError"], false);
     cli_brick(&a, &p);
