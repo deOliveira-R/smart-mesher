@@ -682,9 +682,9 @@ runs.
     when that writer was detached.
   * The swaps log nothing, so the journal holds the writers' real steps, interleaved in the
     order they happened.
-  * `adopt` writes `reset` and `delete-branch` entries, which the walk already marks
-    unsupported (sm-engine `script.rs:573-587`). After an adopt the journal view is marked incomplete,
-    and the path view stays complete.
+  * `adopt` writes `reset` and `delete-branch` entries. Since W6-8 LANG they are statements, so
+    after an adopt the journal view stays complete (combine: the strict walk follows each writer's
+    HEAD, `script.rs` `Walk::turn`; test sm-engine `two_writers::journals_with_a_default_divert_an_adopt_and_a_writers_export_are_complete`).
 * **History = process:** the journal is the process, so a two-writer session records both
   writers' steps. The journal has no writer names, by design. The reflog cache has them.
 

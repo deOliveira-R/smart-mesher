@@ -217,7 +217,8 @@ fn ref_edit_statements_in_a_writers_script_act_for_that_writer_only() {
         "timeline.rename_branch(\"main\", to: \"trunk\")\n".to_owned(),
     ] {
         let (r, _) = run(&mut agent, &mut s, &text);
-        assert!(r.is_err(), "{text} is refused");
+        let e = r.expect_err("refused");
+        assert!(e.message.contains("[branch-in-use]") && e.message.contains("shared HEAD"), "{text}: {e}");
         let st = user.status(&mut s);
         assert_eq!(st["branches"]["main"], main.as_str(), "{text}: {st}");
         assert_eq!(shared(&mut s, &mut user), here, "{text}");

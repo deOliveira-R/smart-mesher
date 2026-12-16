@@ -390,7 +390,7 @@ impl<'a> Walk<'a> {
     /// Make the model stand at `head`, `pos`, writing the checkout that gets there when it does
     /// not already (a durable log recorded by another checkout).
     fn sync_to(&mut self, i: usize, e: &JournalEntry, head: Head, pos: Option<Hash256>) -> Result<()> {
-        let why = if e.writer.is_some() { WRITER_STEP } else { IMPLIED };
+        let why = if self.strict && e.writer.is_some() { WRITER_STEP } else { IMPLIED };
         if self.go_to(head, pos, why) { Ok(()) } else { Err(self.bad(i, e, "the branch it names is not where it started")) }
     }
 

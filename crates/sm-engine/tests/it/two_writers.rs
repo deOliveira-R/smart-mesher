@@ -1431,3 +1431,59 @@ fn a_project_with_writers_side_branches_exports_a_complete_journal_that_replays(
         }
     }
 }
+
+/// The other paths into a two-writer journal: the default writer's own conflict (`--seen`, an
+/// unlabelled divert that moves the shared HEAD), an adopt, an export asked inside a named
+/// writer's turn, and a reopen; each under both history settings.
+#[test]
+fn journals_with_a_default_divert_an_adopt_and_a_writers_export_are_complete() {
+    use sm_engine::{ScriptCheck, ScriptOptions, ScriptView};
+    let sopts = ScriptOptions { view: ScriptView::Journal, verify: true, check: ScriptCheck::Every, ..ScriptOptions::default() };
+    let complete = |ws: &Workspace, what: &str| {
+        let j = ws.export_script(&sopts).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(j.complete && j.notes.is_empty(), "{what}\n{}", j.text);
+        assert_eq!(j.verified, Some(true), "{what}\n{}", j.text);
+        assert_eq!(j.refs, ws.status().branches, "{what}");
+        j.text
+    };
+    for history in [History::Path, History::Process] {
+        let dir = TempDir::new("tw-journal2");
+        let p = dir.project("j");
+        let (b, _) = builder();
+        let mut cfg = ProjectConfig::new("j");
+        cfg.history = history;
+        let mut ws = b.create(&p, cfg).unwrap();
+        let seed = create(&mut ws, "seed", 0);
+        let mut a = Agent::new("agent");
+        a.look(&mut ws);
+        // The default writer's conflict: it saw the mesh before the agent's step on `seed`.
+        let seen = Rev::Node(ws.status().position.unwrap());
+        a.add(&mut ws, seed, 1).0.unwrap();
+        let ctl = QuietControl::new();
+        let (r, rep) = ws.apply_json_seen(Some(&seen), "counter.add", json!({"id": seed, "delta": 5}), &opts(), &ctl.control());
+        r.unwrap();
+        let side = rep.and_then(|r| r.conflict).and_then(|c| c.branch).expect("a side branch for the user");
+        add(&mut ws, seed, 2);
+        complete(&ws, &format!("{history:?} default divert to {side}"));
+        // The user adopts its side branch into main, then works on.
+        ws.adopt(&side, "main").unwrap();
+        add(&mut ws, seed, 3);
+        complete(&ws, &format!("{history:?} after adopt"));
+        // Hazard (a) for the agent, then its export from inside its own turn.
+        let (brick, _) = a.create(&mut ws, "brick");
+        ws.undo().unwrap();
+        let _ = create(&mut ws, "sphere", 5);
+        let (r, rep) = a.add(&mut ws, brick, 7);
+        r.unwrap();
+        assert!(rep.conflict.is_some_and(|c| c.branch.is_some()));
+        let (j, _) = ws.read_as(&a.ctx.clone(), |w| w.export_script(&sopts));
+        let j = j.unwrap_or_else(|e| panic!("{history:?} agent's export: {e}"));
+        assert!(j.complete && j.verified == Some(true), "{history:?} agent's export\n{}", j.text);
+        let shared_text = complete(&ws, &format!("{history:?} after the agent's conflict"));
+        // A reopen exports the same text.
+        ws.close().unwrap();
+        let (b, _) = builder();
+        let ws = b.open(&p).unwrap();
+        assert_eq!(complete(&ws, &format!("{history:?} reopened")), shared_text, "{history:?}: a reopen exports the same journal");
+    }
+}
