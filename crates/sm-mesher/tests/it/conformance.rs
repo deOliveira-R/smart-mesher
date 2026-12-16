@@ -1,0 +1,691 @@
+//! The per-op conformance test of docs/design/w6/two-writers.md 2.5, with the real ops of the
+//! standard distribution on a merged 3x3 lattice of bricks.
+//!
+//! For an op C with a declared `reads`: take a state X, a perturbation P that changes nothing C
+//! declares it uses, and check that C means the same thing at P(X) as at X (the three
+//! obligations of 2.1: self-certifying, covering, renaming-invariant):
+//!
+//! 1. the uses are unchanged (`uses(C, P(X)) == uses(C, X)`),
+//! 2. C succeeds at one iff at the other (and says the same), and makes the same change
+//!    (created per kind, removed, touched layers, outputs; mesh content by index; the rows it
+//!    writes),
+//! 3. `changes(C(X), C(P(X)))` holds nothing but what P changed and what C created,
+//! 4. C overwrote nothing P changed.
+//!
+//! The model layer answers "cannot tell" until OPS2, so the model footprint of a perturbation is
+//! built here from the two topologies (`footprint`), as the OPS2 hook will: a cell whose boundary
+//! changed, and with `Cobound` a cell whose coboundary changed.
+//!
+//! A declaration that is too narrow is a silent lost update, so the test is shown to fail for
+//! five deliberately narrowed declarations (`narrowed_*`), each with a directed perturbation that
+//! the full declaration reports as inside the uses.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use sm_core::{EntityId, EntityKind};
+use sm_layer_api::{MeshLayer, ModelLayer};
+use sm_mesh_api::{MeshEntityKind, MeshRead, topology_hash};
+use sm_mesher::IntentLayer;
+use sm_op_api::{Ancestry, Delta, OpRecord, PrepareBase, QuietControl, Registry, RowChanges, State, StateChanges, UseSet, Uses, names};
+use sm_protocol::{Endpoint, Request};
+use sm_server::{Server, standard_with};
+use sm_topo_api::{Dim, TopologyView};
+
+// ------------------------------------------------------------------ the lab
+
+fn server() -> Server {
+    Server::new(standard_with(Some("tester".into()), Some("2026-12-16T00:00:00Z".into()))).expect("server")
+}
+
+/// Nine bricks, merged: `TopoVolume#1..9` row by row (V5 in the centre; V1 and V9 are opposite
+/// corners and share nothing).
+fn lattice() -> Server {
+    let mut text = String::new();
+    for j in 0..3 {
+        for i in 0..3 {
+            text.push_str(&format!("model.create_brick(x: 1.0, y: 1.0, z: 1.0, center: [{}.5, {}.5, 0.5])\n", i, j));
+        }
+    }
+    text.push_str("model.imprint(bodies: all bodies)\nmodel.merge()\n");
+    let mut s = server();
+    s.call(Request::ScriptRun { text, path: None, includes: Default::default() }).unwrap_or_else(|e| panic!("lattice: {e} {}", e.data));
+    s
+}
+
+fn state(s: &Server) -> State {
+    s.workspace().state().clone()
+}
+
+fn v(n: u64) -> EntityId {
+    EntityId::new(EntityKind::TopoVolume, n).expect("id")
+}
+
+fn ids(e: &[EntityId]) -> Value {
+    json!(e.iter().map(|i| i.to_string()).collect::<Vec<_>>())
+}
+
+/// One op by name and params.
+#[derive(Clone, Debug)]
+struct Step {
+    op: String,
+    params: Value,
+}
+
+fn step(op: &str, params: Value) -> Step {
+    Step { op: op.into(), params }
+}
+
+fn size(t: &[EntityId], h: f64) -> Step {
+    step("mesh.size", json!({"targets": ids(t), "size": h}))
+}
+
+fn run(t: &[EntityId]) -> Step {
+    step("mesh.run", json!({"targets": ids(t)}))
+}
+
+fn record(reg: &Registry, s: &Step) -> OpRecord {
+    let version = reg.op_version(&s.op).expect("op version");
+    OpRecord::new(s.op.clone(), version, s.params.clone()).expect("record")
+}
+
+/// Apply through the server (a committed step). `Err` is the refusal text.
+fn apply(s: &mut Server, st: &Step) -> Result<Value, String> {
+    s.call(Request::Apply { op: st.op.clone(), params: st.params.clone(), version: None }).map_err(|e| format!("{e} {}", e.data))
+}
+
+/// What a probe sees of a state: an owned base to run ops on, and the state itself.
+struct Probe {
+    base: PrepareBase,
+    state: State,
+}
+
+fn probe(s: &Server) -> Probe {
+    Probe { base: s.workspace().prepare_base(), state: state(s) }
+}
+
+fn run_at(p: &Probe, rec: &OpRecord) -> Result<(State, Delta), String> {
+    let q = QuietControl::new();
+    p.base.prepare_record(rec.clone(), &q.control()).map(|r| (r.state().clone(), r.delta().clone())).map_err(|e| e.to_string())
+}
+
+fn view(s: &State) -> &dyn TopologyView {
+    s.layer::<ModelLayer>().expect("model").topo()
+}
+
+fn volumes(s: &State) -> Vec<EntityId> {
+    view(s).cells(Dim::Volume).to_vec()
+}
+
+fn body_of(s: &State, vol: EntityId) -> Option<EntityId> {
+    view(s).coboundary(vol).iter().map(|i| i.cell).find(|c| c.kind() == EntityKind::TopoBody)
+}
+
+fn closure(s: &State, roots: &[EntityId]) -> BTreeSet<EntityId> {
+    let t = view(s);
+    let mut out = BTreeSet::new();
+    let mut work = roots.to_vec();
+    while let Some(c) = work.pop() {
+        if t.dim_of(c).is_some() && out.insert(c) {
+            work.extend(t.boundary(c).iter().map(|i| i.cell));
+        }
+    }
+    out
+}
+
+fn edges_of_volume(s: &State, vol: EntityId) -> Vec<EntityId> {
+    let t = view(s);
+    let mut e: Vec<EntityId> = t.volume_faces(vol).iter().flat_map(|&f| t.face_edges(f).iter().copied()).collect();
+    e.sort_unstable();
+    e.dedup();
+    e
+}
+
+// ------------------------------------------------------------------ the model footprint
+
+/// Which model rows a perturbation counts as having changed (the OPS2 hook, built from the two
+/// topologies): `Own`: a cell whose boundary row differs; `Cobound` also a cell whose coboundary
+/// differs (so the cells a new neighbour is attached to).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Footprint {
+    Own,
+    Cobound,
+}
+
+fn footprint(x: &State, px: &State, mode: Footprint) -> BTreeSet<EntityId> {
+    let (a, b) = (view(x), view(px));
+    let mut out = BTreeSet::new();
+    for d in [Dim::Vertex, Dim::Edge, Dim::Face, Dim::Volume, Dim::Body] {
+        for &c in b.cells(d) {
+            if a.dim_of(c).is_none() || !a.is_alive(c) {
+                continue; // born: the entity table says so
+            }
+            let own = a.boundary(c) != b.boundary(c);
+            let co = mode == Footprint::Cobound && a.coboundary(c) != b.coboundary(c);
+            if own || co {
+                out.insert(c);
+            }
+        }
+    }
+    out
+}
+
+/// The changes from `x` to `px` with the model layer answered as OPS2 will.
+fn changes(x: &State, px: &State, anc: Ancestry<'_>, mode: Footprint) -> StateChanges {
+    let mut ch = px.changes_since(x, anc);
+    if ch.layers.contains_key(names::MODEL) {
+        ch.layers.insert(names::MODEL.to_owned(), Some(RowChanges::rows(footprint(x, px, mode))));
+    }
+    ch
+}
+
+fn rows_of(ch: &StateChanges, layer: &str) -> (BTreeSet<EntityId>, bool) {
+    match ch.layers.get(layer) {
+        Some(Some(RowChanges::Rows { ids, global })) => (ids.clone(), *global),
+        Some(_) => panic!("layer {layer} cannot tell"),
+        None => (BTreeSet::new(), false),
+    }
+}
+
+// ------------------------------------------------------------------ the check
+
+#[derive(Debug)]
+enum Verdict {
+    /// P touches what C declares it uses: not a case of the guarantee.
+    Inside(String),
+    /// P is outside the uses and C means the same at both states. `ok` says C succeeded.
+    Agrees { ok: bool },
+    /// A check failed: which one, and what.
+    Violation(&'static str, String),
+}
+
+fn kinds(d: &Delta) -> BTreeMap<EntityKind, usize> {
+    let mut m = BTreeMap::new();
+    for i in &d.created {
+        *m.entry(i.kind()).or_insert(0) += 1;
+    }
+    m
+}
+
+/// Mesh entries by creation order: what the entry is, with ids left out.
+fn mesh_summary(s: &State, d: &Delta) -> Vec<String> {
+    let layer = s.layer::<MeshLayer>().expect("meshes");
+    let mut out = Vec::new();
+    for id in d.created.iter().filter(|i| i.kind() == EntityKind::Mesh) {
+        let Some(e) = layer.get(*id) else { continue };
+        let m: &dyn MeshRead = e.mesh();
+        let co = m.coords();
+        let mut bits = 0u64;
+        for i in 0..co.len() {
+            for x in [co.x[i], co.y[i], co.z[i]] {
+                bits = bits.rotate_left(7) ^ x.to_bits();
+            }
+        }
+        out.push(format!(
+            "sel={:?} stale={} cells={} faces={} verts={} topo={:#x} coords={:#x}",
+            e.selection,
+            e.stale,
+            m.count(MeshEntityKind::Cell),
+            m.count(MeshEntityKind::Face),
+            m.count(MeshEntityKind::Vertex),
+            topology_hash(m),
+            bits
+        ));
+    }
+    out
+}
+
+fn born_ids(ch: &StateChanges) -> BTreeSet<EntityId> {
+    let mut out = BTreeSet::new();
+    for set in [&ch.born, &ch.gone, &ch.reborn] {
+        for (k, a, b) in set.ranges() {
+            assert!(b - a < 1_000_000, "a perturbation of this test makes few entities");
+            out.extend((a..b).filter_map(|n| EntityId::new(k, n)));
+        }
+    }
+    out
+}
+
+/// Whether C at `px` means what it meant at `x`, with `reads` the declaration under test.
+fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, px: &Probe, mode: Footprint) -> Verdict {
+    let ch = changes(&x.state, &px.state, Ancestry::Linear, mode);
+    let (ux, upx) = (reads(&x.state), reads(&px.state));
+    for u in [&ux, &upx] {
+        if let Some(m) = ch.meets(u) {
+            return Verdict::Inside(format!("{m:?}"));
+        }
+    }
+    if ux != upx {
+        return Verdict::Violation("self-certifying", format!("uses differ:\n  at X : {ux:?}\n  at PX: {upx:?}"));
+    }
+    let (rx, rpx) = (run_at(x, rec), run_at(px, rec));
+    let ((sx, dx), (spx, dpx)) = match (rx, rpx) {
+        (Ok(a), Ok(b)) => (a, b),
+        (Err(a), Err(b)) if a == b => return Verdict::Agrees { ok: false },
+        (Err(a), Err(b)) => return Verdict::Violation("outcome", format!("both fail, differently:\n  X : {a}\n  PX: {b}")),
+        (Ok(_), Err(b)) => return Verdict::Violation("outcome", format!("succeeds at X, fails at PX: {b}")),
+        (Err(a), Ok(_)) => return Verdict::Violation("outcome", format!("fails at X ({a}), succeeds at PX")),
+    };
+    if (kinds(&dx), &dx.removed, &dx.touched_layers, dx.outputs.keys().collect::<Vec<_>>(), dx.successors.len())
+        != (kinds(&dpx), &dpx.removed, &dpx.touched_layers, dpx.outputs.keys().collect::<Vec<_>>(), dpx.successors.len())
+    {
+        return Verdict::Violation("delta", format!("X {dx:?}\nPX {dpx:?}"));
+    }
+    let created: BTreeSet<EntityId> = dx.created.iter().chain(&dpx.created).copied().collect();
+    // 3. what differs between C(X) and C(PX) is what P changed and what C created.
+    let d = changes(&sx, &spx, Ancestry::Common(&x.state), mode);
+    let allowed = {
+        let mut a = born_ids(&ch);
+        a.extend(created.iter().copied());
+        a
+    };
+    for id in born_ids(&d) {
+        if !allowed.contains(&id) {
+            return Verdict::Violation("added-difference", format!("{id} differs between C(X) and C(PX) and nobody made it"));
+        }
+    }
+    for layer in d.layers.keys() {
+        let (rows, global) = rows_of(&d, layer);
+        let (pr, pg) = rows_of(&ch, layer);
+        if let Some(bad) = rows.iter().find(|i| !created.contains(i) && !pr.contains(i)) {
+            return Verdict::Violation("added-difference", format!("{layer}: the row of {bad} differs between C(X) and C(PX)"));
+        }
+        if global && !pg {
+            return Verdict::Violation("added-difference", format!("{layer}: a global row differs between C(X) and C(PX)"));
+        }
+    }
+    // 4. C overwrote nothing P changed.
+    let c = changes(&px.state, &spx, Ancestry::Linear, mode);
+    for layer in c.layers.keys() {
+        let (rows, global) = rows_of(&c, layer);
+        let (pr, pg) = rows_of(&ch, layer);
+        if let Some(bad) = rows.iter().find(|i| !created.contains(i) && pr.contains(i)) {
+            return Verdict::Violation("overwrote", format!("{layer}: C rewrote the row of {bad}, which P changed"));
+        }
+        if global && pg {
+            return Verdict::Violation("overwrote", format!("{layer}: C wrote a global row that P changed"));
+        }
+    }
+    // The rows C wrote read the same at both states.
+    let cx = changes(&x.state, &sx, Ancestry::Linear, mode);
+    let (wrote, wglobal) = rows_of(&cx, names::INTENT);
+    let (ix, ipx) = (sx.layer::<IntentLayer>().expect("intent"), spx.layer::<IntentLayer>().expect("intent"));
+    for id in wrote {
+        if ix.intent().entities.get(&id) != ipx.intent().entities.get(&id) {
+            return Verdict::Violation("content", format!("the intent row of {id} differs: X {:?} PX {:?}", ix.intent().entities.get(&id), ipx.intent().entities.get(&id)));
+        }
+    }
+    if wglobal && (ix.intent().defaults != ipx.intent().defaults || ix.max_cells() != ipx.max_cells()) {
+        return Verdict::Violation("content", "a global intent row differs".into());
+    }
+    let (mx, mpx) = (mesh_summary(&sx, &dx), mesh_summary(&spx, &dpx));
+    if mx != mpx {
+        return Verdict::Violation("content", format!("the meshes differ:\n  X : {mx:?}\n  PX: {mpx:?}"));
+    }
+    Verdict::Agrees { ok: true }
+}
+
+// ------------------------------------------------------------------ the directed cases
+
+fn pert(s: &mut Server, steps: &[Step]) {
+    for st in steps {
+        apply(s, st).unwrap_or_else(|e| panic!("{}: {e}", st.op));
+    }
+}
+
+/// X, then P on top of it; returns the probes at both.
+fn pair(setup: &[Step], p: &[Step]) -> (Server, Probe, Probe) {
+    let mut s = lattice();
+    pert(&mut s, setup);
+    let x = probe(&s);
+    pert(&mut s, p);
+    let px = probe(&s);
+    (s, x, px)
+}
+
+fn registry(s: &Server) -> Arc<Registry> {
+    s.workspace().registry().clone()
+}
+
+/// The declaration of the registered op: what the real `reads` says.
+fn full(reg: &Arc<Registry>, rec: &OpRecord) -> Box<dyn Fn(&State) -> Uses> {
+    let (reg, rec) = (Arc::clone(reg), rec.clone());
+    Box::new(move |s: &State| reg.uses_of(&rec, s))
+}
+
+/// A declaration narrowed on purpose: the real one, then `cut` removes a part of it.
+fn narrowed(reg: &Arc<Registry>, rec: &OpRecord, cut: impl Fn(&State, &mut UseSet) + 'static) -> Box<dyn Fn(&State) -> Uses> {
+    let (reg, rec) = (Arc::clone(reg), rec.clone());
+    Box::new(move |s: &State| match reg.uses_of(&rec, s) {
+        Uses::Some(mut u) => {
+            cut(s, &mut u);
+            Uses::Some(u)
+        }
+        other => other,
+    })
+}
+
+/// The directed case: the full declaration puts P inside the uses of C, the narrowed one does
+/// not and the check named `expect` fires.
+fn directed(
+    setup: &[Step],
+    p: &[Step],
+    c: &Step,
+    mode: Footprint,
+    cut: impl Fn(&State, &mut UseSet) + 'static,
+    expect: &str,
+) {
+    let (s, x, px) = pair(setup, p);
+    let (reg, rec) = (registry(&s), record(&registry(&s), c));
+    match judge(&*full(&reg, &rec), &rec, &x, &px, mode) {
+        Verdict::Inside(why) => eprintln!("[{}] full declaration: inside ({why})", c.op),
+        other => panic!("[{}] the full declaration must put the perturbation inside the uses of C, got {other:?}", c.op),
+    }
+    match judge(&*narrowed(&reg, &rec, cut), &rec, &x, &px, mode) {
+        Verdict::Violation(which, why) => {
+            eprintln!("[{}] narrowed declaration: {which}: {why}", c.op);
+            assert_eq!(which, expect, "the check that fires: {why}");
+        }
+        other => panic!("[{}] the narrowed declaration was not caught: {other:?}", c.op),
+    }
+}
+
+/// The unchanged control: a perturbation far from C is outside the uses and C agrees.
+#[test]
+fn a_far_perturbation_is_outside_the_uses_and_c_agrees() {
+    let (s, x, px) = pair(&[size(&[v(9)], 0.5)], &[size(&[v(1)], 0.3)]);
+    let (reg, c) = (registry(&s), run(&[v(9)]));
+    let rec = record(&reg, &c);
+    match judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound) {
+        Verdict::Agrees { ok: true } => {}
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Narrowing 1: no star. A size on a neighbour that shares an edge reaches the run.
+#[test]
+fn narrowed_drop_the_star_of_mesh_run() {
+    directed(
+        &[size(&[v(9)], 0.5)],
+        &[step("mesh.intervals", json!({"targets": ids(&[v(5)]), "count": 6, "firmness": "hard"}))],
+        &run(&[v(9)]),
+        Footprint::Cobound,
+        |s, u| {
+            let own = closure(s, &[v(9)]);
+            if let Some(l) = u.layers.get_mut(names::INTENT) {
+                l.ids.retain(|i| own.contains(i));
+            }
+        },
+        "delta",
+    );
+}
+
+/// Narrowing 2: no coboundary and no star in the model rows. A neighbour merged onto a face
+/// of the target turns the guard on; the footprint is the own rows only (a hook without the
+/// coboundary rule), so only the star names the neighbour.
+#[test]
+fn narrowed_drop_the_model_neighbourhood_of_mesh_run() {
+    directed(
+        &[
+            step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [3.5, 2.5, 0.5]})),
+            run(&[EntityId::new(EntityKind::TopoVolume, 10).expect("id")]),
+        ],
+        &[step("model.merge", json!({}))],
+        &run(&[v(9)]),
+        Footprint::Own,
+        |s, u| {
+            let own = closure(s, &[v(9)]);
+            if let Some(l) = u.layers.get_mut(names::MODEL) {
+                l.ids.retain(|i| own.contains(i));
+            }
+        },
+        "outcome",
+    );
+}
+
+/// Narrowing 3: no global rows. The budget is read by every run.
+#[test]
+fn narrowed_drop_the_global_rows_of_mesh_run() {
+    directed(
+        &[size(&[v(9)], 0.5)],
+        &[step("mesh.budget", json!({"max_cells": 1}))],
+        &run(&[v(9)]),
+        Footprint::Cobound,
+        |_, u| {
+            for l in u.layers.values_mut() {
+                l.global = false;
+            }
+        },
+        "outcome",
+    );
+}
+
+/// Narrowing 4: no mesh entries of a face neighbour. A neighbour meshed in between makes the
+/// guard refuse.
+#[test]
+fn narrowed_drop_the_mesh_entries_of_a_face_neighbour() {
+    directed(
+        &[size(&[v(8), v(9)], 0.5)],
+        &[run(&[v(8)])],
+        &run(&[v(9)]),
+        Footprint::Cobound,
+        |_, u| {
+            u.layers.remove(names::MESHES);
+        },
+        "outcome",
+    );
+}
+
+/// Narrowing 5: no overwritten row. `mesh.size` replaces the row of its target, unless a firmer
+/// request is there.
+#[test]
+fn narrowed_drop_the_overwritten_row_of_mesh_size() {
+    directed(
+        &[],
+        &[step("mesh.size", json!({"targets": ids(&[v(1)]), "size": 0.3, "firmness": "hard"}))],
+        &size(&[v(1)], 0.5),
+        Footprint::Cobound,
+        |_, u| {
+            if let Some(l) = u.layers.get_mut(names::INTENT) {
+                l.ids.remove(&v(1));
+            }
+        },
+        "content",
+    );
+}
+
+/// Narrowing 6 (a blind write): `mesh.default_size` without its global row loses B's update.
+#[test]
+fn narrowed_drop_the_global_row_of_mesh_default_size() {
+    directed(
+        &[],
+        &[step("mesh.default_size", json!({"size": 0.2}))],
+        &step("mesh.default_size", json!({"size": 0.3})),
+        Footprint::Cobound,
+        |_, u| {
+            u.layers.clear();
+        },
+        "overwrote",
+    );
+}
+
+// ------------------------------------------------------------------ random states and perturbations
+
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+    fn pick<T: Copy>(&mut self, xs: &[T]) -> T {
+        xs[self.below(xs.len())]
+    }
+}
+
+fn some_volumes(rng: &mut Rng, s: &State, max: usize) -> Vec<EntityId> {
+    let all = volumes(s);
+    if all.is_empty() {
+        return vec![v(1)];
+    }
+    let n = 1 + rng.below(max);
+    let mut out: Vec<EntityId> = (0..n).map(|_| all[rng.below(all.len())]).collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// A random op of the everyday set (the mesh and intent ops, and with `model` the model
+/// perturbations: a far brick, a brick next to the lattice merged onto it, a deleted body, and
+/// counters bumped by a brick made and deleted).
+fn random_steps(rng: &mut Rng, s: &State, model: bool) -> Vec<Step> {
+    let h = [0.5, 0.25, 0.4, 0.34];
+    match rng.below(if model { 16 } else { 12 }) {
+        0..=2 => {
+            let mut p = json!({"targets": ids(&some_volumes(rng, s, 2)), "size": rng.pick(&h)});
+            if rng.below(3) == 0 {
+                p["firmness"] = json!(rng.pick(&["soft", "hard"]));
+            }
+            vec![step("mesh.size", p)]
+        }
+        3 => {
+            let vols = some_volumes(rng, s, 1);
+            let t = if rng.below(2) == 0 { vols[0] } else { rng.pick(&edges_of_volume(s, vols[0])) };
+            vec![step("mesh.intervals", json!({"targets": ids(&[t]), "count": 2 + rng.below(3), "firmness": rng.pick(&["soft", "hard"])}))]
+        }
+        4 => vec![step("mesh.scheme", json!({"targets": ids(&some_volumes(rng, s, 2)), "scheme": "map"}))],
+        5 => vec![step("mesh.default_size", json!({"size": rng.pick(&h)}))],
+        6 => vec![step("mesh.budget", json!({"max_cells": rng.pick(&[100_000u64, 5_000_000, 1])}))],
+        7..=8 => vec![run(&some_volumes(rng, s, 2))],
+        9 => vec![step("mesh.delete", json!({"targets": ids(&some_volumes(rng, s, 1))}))],
+        10 => {
+            let vols = some_volumes(rng, s, 1);
+            let e = edges_of_volume(s, vols[0]);
+            let (a, b) = (rng.pick(&e), rng.pick(&e));
+            vec![step("mesh.interval_relation", json!({"a": ids(&[a]), "b": ids(&[b])}))]
+        }
+        11 => vec![step("mesh.auto", json!({"targets": ids(&some_volumes(rng, s, 2))}))],
+        12 => {
+            let k = 10 + rng.below(5) as i64;
+            vec![step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [k as f64 + 0.5, 0.5, 0.5]}))]
+        }
+        13 => {
+            // A brick on the +x side of a lattice volume, merged onto it.
+            vec![
+                step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [3.5, rng.below(3) as f64 + 0.5, 0.5]})),
+                step("model.merge", json!({})),
+            ]
+        }
+        14 => {
+            let all = volumes(s);
+            let body = body_of(s, all[rng.below(all.len().max(1)).min(all.len().saturating_sub(1))]);
+            body.map(|b| vec![step("model.delete", json!({"bodies": ids(&[b])}))]).unwrap_or_default()
+        }
+        _ => vec![
+            step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [20.5, 0.5, 0.5]})),
+            step("mesh.size", json!({"targets": ids(&[v(1)]), "size": 0.5})),
+        ],
+    }
+}
+
+/// The ops under test, with random params at `s`.
+fn random_c(rng: &mut Rng, s: &State, which: usize) -> Step {
+    let h = [0.5, 0.25, 0.4];
+    match which {
+        0 => size(&some_volumes(rng, s, 2), rng.pick(&h)),
+        1 => {
+            let vols = some_volumes(rng, s, 1);
+            let t = if rng.below(2) == 0 { vols[0] } else { rng.pick(&edges_of_volume(s, vols[0])) };
+            step("mesh.intervals", json!({"targets": ids(&[t]), "count": 2 + rng.below(3)}))
+        }
+        2 => step("mesh.scheme", json!({"targets": ids(&some_volumes(rng, s, 2)), "scheme": "map"})),
+        3 => {
+            let vols = some_volumes(rng, s, 1);
+            let e = edges_of_volume(s, vols[0]);
+            step("mesh.interval_relation", json!({"a": ids(&[rng.pick(&e)]), "b": ids(&[rng.pick(&e)])}))
+        }
+        4 => step("mesh.default_size", json!({"size": rng.pick(&h)})),
+        5 => step("mesh.budget", json!({"max_cells": 1_000_000u64})),
+        6 => run(&some_volumes(rng, s, 2)),
+        7 => step("mesh.auto", json!({"targets": ids(&some_volumes(rng, s, 2))})),
+        8 => {
+            let t = some_volumes(rng, s, 2);
+            let a: Vec<Value> = t.iter().map(|x| json!({"target": x.to_string(), "scheme": "map"})).collect();
+            step("mesh.auto", json!({"assignments": a}))
+        }
+        _ => step("mesh.delete", json!({"targets": ids(&some_volumes(rng, s, 1))})),
+    }
+}
+
+const OPS: [&str; 10] = [
+    "mesh.size",
+    "mesh.intervals",
+    "mesh.scheme",
+    "mesh.interval_relation",
+    "mesh.default_size",
+    "mesh.budget",
+    "mesh.run",
+    "mesh.auto (targets)",
+    "mesh.auto (assignments)",
+    "mesh.delete",
+];
+
+/// Random states, random perturbations, counters bumped: no op of the table violates the
+/// guarantee, and the test is not vacuous (it reaches both the inside and the outside of every
+/// declaration, and C succeeds at both states in some cases).
+#[test]
+fn every_declared_op_means_the_same_after_a_perturbation_outside_its_uses() {
+    const CASES: usize = 60;
+    let mut stats = vec![(0usize, 0usize, 0usize); OPS.len()]; // (inside, agrees and ok, agrees and refused)
+    for (which, name) in OPS.iter().enumerate() {
+        for case in 0..CASES {
+            let mut rng = Rng(0x5eed_0000 + (which * 1000 + case) as u64);
+            let mut s = lattice();
+            for _ in 0..rng.below(5) {
+                let st = state(&s);
+                for t in random_steps(&mut rng, &st, false) {
+                    let _ = apply(&mut s, &t);
+                }
+            }
+            let x = probe(&s);
+            let c = random_c(&mut rng, &x.state, which);
+            let mut applied = Vec::new();
+            for _ in 0..1 + rng.below(2) {
+                let st = state(&s);
+                for t in random_steps(&mut rng, &st, true) {
+                    if apply(&mut s, &t).is_ok() {
+                        applied.push(t.op.clone());
+                    }
+                }
+            }
+            let px = probe(&s);
+            let reg = registry(&s);
+            let rec = record(&reg, &c);
+            if matches!(reg.uses_of(&rec, &x.state), Uses::Everything) {
+                panic!("{name}: the declaration is Everything, the test would pass trivially");
+            }
+            match judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound) {
+                Verdict::Inside(_) => stats[which].0 += 1,
+                Verdict::Agrees { ok: true } => stats[which].1 += 1,
+                Verdict::Agrees { ok: false } => stats[which].2 += 1,
+                Verdict::Violation(which_check, why) => {
+                    panic!("{name} case {case}: {which_check}\n  C = {} {}\n  P = {applied:?}\n  {why}", c.op, c.params)
+                }
+            }
+        }
+    }
+    for (name, (inside, ok, refused)) in OPS.iter().zip(&stats) {
+        eprintln!("{name:26} inside {inside:3}  agrees (ok) {ok:3}  agrees (refused) {refused:3}");
+    }
+    for (name, (inside, ok, _)) in OPS.iter().zip(&stats) {
+        assert!(*ok >= 3, "{name}: the test saw C succeed at both states only {ok} times");
+        assert!(*inside >= 1, "{name}: no perturbation ever landed inside the declared uses");
+    }
+}

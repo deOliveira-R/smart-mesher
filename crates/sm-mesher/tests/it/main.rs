@@ -11,6 +11,7 @@ mod cascade;
 mod composite_e2e;
 mod composite_schemes;
 mod conform;
+mod conformance;
 mod curvature_halves;
 mod decompose_plan;
 mod default_path;

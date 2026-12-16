@@ -15,7 +15,7 @@ use sm_core::{EntityId, EntityKind};
 use sm_layer_api::{MeshLayer, ModelLayer};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::SerialAlloc;
-use sm_op_api::{ApplyCtx, ApplyCtxScope, OpError, OpRecord, QueryCtx, RefusalKind, State, TypedOp, TypedQuery};
+use sm_op_api::{ApplyCtx, ApplyCtxScope, OpError, OpRecord, QueryCtx, RefusalKind, State, TypedOp, TypedQuery, Uses};
 use sm_scheme_api::{
     Attempt, AutoPolicy, Driver, FailureKind, Firmness, MeshInput, MeshIntent, Params, Phase, Plan, Rejections, SchemeChoice, SchemeDim,
     SchemeError, SchemeName, Selection, Target, WholeFaces,
@@ -716,6 +716,24 @@ fn dim_of(id: EntityId) -> SchemeDim {
 impl TypedOp for MeshAuto {
     const NAME: &'static str = "mesh.auto";
     const NO_OUTPUTS: bool = true;
+
+    /// Three shapes. Stored `assignments` are one `mesh.scheme` per target. `targets` with the
+    /// `default` strategy plan and mesh the targets in a scratch mesh, which is what `mesh.run`
+    /// reads (without its guards: a strategy sees no mesh) and then store schemes on the targets.
+    /// No targets (every unmeshed volume) and any other strategy (not audited, it may read
+    /// anything) are `Everything`.
+    fn reads(&self, state: &State) -> Uses {
+        match (&self.assignments, &self.targets) {
+            (Some(a), None) => {
+                let targets: Vec<EntityId> = a.iter().map(|x| x.target).collect();
+                crate::mesh_ops::uses::scheme_uses(state, &targets)
+            }
+            (None, Some(t)) if self.strategy.as_deref().unwrap_or(DEFAULT_STRATEGY) == DEFAULT_STRATEGY => {
+                crate::mesh_ops::uses::run_uses(state, t, false)
+            }
+            _ => Uses::Everything,
+        }
+    }
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let cfg = ctx.service::<MesherConfig>()?.clone();
