@@ -4,11 +4,8 @@
 //!
 //! B acts first, as the typed command line (a plain client, no writer field) or as a named writer;
 //! A is an agent whose `seen` was taken before B's step. The table gives the designed outcome
-//! (`applied` or `conflict`). A row whose designed outcome needs the `model` layer's `changes`
-//! hook, or `model.create_*` declaring that it uses nothing, is marked **OPS2**: it asserts the
-//! outcome of today (the model layer still answers "cannot tell", `model.create_*` still reads
-//! everything), which is the safe one, a conflict. When OPS2 lands, that row's `today` becomes its
-//! designed outcome and the test says so.
+//! (`applied` or `conflict`); with the hooks of OPS2 every row gives its designed outcome except
+//! where a row's own doc comment says otherwise.
 
 use serde_json::{Value, json};
 use sm_protocol::{Endpoint, Envelope, Request, Response, WriterContext, WriterReply};
@@ -204,8 +201,7 @@ fn row_08_a_whole_model_command_conflicts_with_a_new_body() {
 
 /// Row 9: A's `mesh.auto` ran, B (a named writer that had not seen it) makes a body.
 ///
-/// OPS2: designed **applied** (`model.create_*` use nothing that exists). Today `model.create_brick`
-/// reads everything, so B's command meets A's mesh and conflicts: the safe answer.
+/// Designed **applied**: `model.create_*` use nothing that exists.
 #[test]
 fn row_09_a_new_body_after_the_other_writers_auto_meshing() {
     let mut s = server();
@@ -220,22 +216,27 @@ fn row_09_a_new_body_after_the_other_writers_auto_meshing() {
     let (r, w) = b.apply(&mut s, "model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [8.5, 0.5, 0.5]}));
     r.expect("B's command ran, on the shared branch or beside it");
     let w = w.expect("reply");
-    let today = if w.conflict.is_some() { Out::Conflict } else { Out::Applied };
+    let out = if w.conflict.is_some() { Out::Conflict } else { Out::Applied };
     // The report names what A did either way: the steps and the changed rows.
     let moved = w.moved.as_ref().expect("B is told what moved");
     assert!(moved.steps.iter().any(|st| st.op == "mesh.auto"), "{moved:?}");
-    assert_eq!(today, Out::Conflict, "OPS2: model.create_brick still reads everything; designed Out::Applied");
+    assert_eq!(out, Out::Applied);
 }
 
 /// Row 10: B cuts V5 with a plane that misses V1's edge, A sizes V1.
 ///
-/// OPS2: designed **applied** (V1 is alive and its rows are unchanged). Today the model layer
-/// cannot tell which rows changed, and `mesh.size` declares model rows, so it conflicts.
+/// **Deviation from the design (conflict, not applied).** The plane misses the edge V1 shares with
+/// V5, but the cut replaces the face `V2 | V5`, which is attached to that edge: the edge's
+/// coboundary changed. `mesh.size` reads the intent rows of every cell whose reach meets the edges
+/// of V1 (`resolve_latest_wins` ties a new request against theirs, `uses.rs::size_uses`), and V5 is
+/// one of them and is gone at N (its size row was carried to the pieces). The result at N could
+/// differ from the result at S, and the check cannot tell: it conflicts. The design table named
+/// only `intent {V1}`; OPS1's review widened the declaration to what the op reads.
 #[test]
 fn row_10_a_cut_elsewhere_and_a_size() {
     let mut l = lab(true);
     l.b("model.webcut_plane", json!({"targets": [body(5)], "plane": {"origin": [1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]}}));
-    assert_eq!(l.a("mesh.size", json!({"targets": [vol(1)], "size": 0.3})), Out::Conflict, "OPS2: designed Out::Applied");
+    assert_eq!(l.a("mesh.size", json!({"targets": [vol(1)], "size": 0.3})), Out::Conflict, "deviation: designed Out::Applied");
 }
 
 /// Row 11: B cuts V1, A sizes V1.
@@ -287,11 +288,36 @@ fn row_15_a_budget_conflicts_with_a_run() {
 
 /// Row 16: B merges everything (the lattice was built unmerged), A sizes V1.
 ///
-/// OPS2: designed **applied** (V1 is alive, its intent row is unchanged). Today the model layer
-/// cannot tell which rows the merge rewrote, and `mesh.size` declares model rows, so it conflicts.
+/// **Deviation from the design (conflict, not applied).** The merge replaces the faces of V1 with
+/// the faces it shares with its neighbours (and the volumes around them gain a face user), so the
+/// cells `mesh.size V1` reads through its reach (the faces and edges of V1 and the cells attached
+/// to them, see row 10) changed. The design table said "V1 is alive and its intent row is
+/// unchanged", which is true and is not all `mesh.size` reads.
 #[test]
 fn row_16_a_merge_and_a_size() {
     let mut l = lab(false);
     l.b("model.merge", json!({}));
-    assert_eq!(l.a("mesh.size", json!({"targets": [vol(1)], "size": 0.3})), Out::Conflict, "OPS2: designed Out::Applied");
+    assert_eq!(l.a("mesh.size", json!({"targets": [vol(1)], "size": 0.3})), Out::Conflict, "deviation: designed Out::Applied");
+}
+
+/// Row 18: A made a brick (V1), B undid it and made a sphere, which got the same id: A sizes V1.
+/// The id was allocated on both sides after the common ancestor (`reborn`), so the command
+/// conflicts although no model row of V1 is read by `mesh.size`.
+#[test]
+fn row_18_a_reused_id_conflicts() {
+    let mut l = Lab { s: server(), user: Client::plain(), a: Client::named("agent") };
+    l.a.status(&mut l.s);
+    assert_eq!(l.a("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0})), Out::Applied);
+    l.user.send(&mut l.s, Request::Undo).0.expect("B's undo");
+    l.b("model.create_sphere", json!({"radius": 1.0}));
+    assert_eq!(l.a("mesh.size", json!({"targets": [vol(1)], "size": 0.3})), Out::Conflict);
+}
+
+/// Row 24: B deletes V8 (it shares a face with V9), A runs V9. At S the guard looks at V8, at N
+/// there is nothing there: the coboundary of the shared face changed, which `mesh.run` declares.
+#[test]
+fn row_24_a_deleted_face_neighbour_conflicts_with_a_run() {
+    let mut l = lab(true);
+    l.b("model.delete", json!({"bodies": [body(8)]}));
+    assert_eq!(l.a("mesh.run", json!({"targets": [vol(9)]})), Out::Conflict);
 }
