@@ -313,7 +313,10 @@ fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, px: &Probe, 
     let (ix, ipx) = (sx.layer::<IntentLayer>().expect("intent"), spx.layer::<IntentLayer>().expect("intent"));
     for id in wrote {
         if ix.intent().entities.get(&id) != ipx.intent().entities.get(&id) {
-            return Verdict::Violation("content", format!("the intent row of {id} differs: X {:?} PX {:?}", ix.intent().entities.get(&id), ipx.intent().entities.get(&id)));
+            return Verdict::Violation(
+                "content",
+                format!("the intent row of {id} differs: X {:?} PX {:?}", ix.intent().entities.get(&id), ipx.intent().entities.get(&id)),
+            );
         }
     }
     if wglobal && (ix.intent().defaults != ipx.intent().defaults || ix.max_cells() != ipx.max_cells()) {
@@ -368,14 +371,7 @@ fn narrowed(reg: &Arc<Registry>, rec: &OpRecord, cut: impl Fn(&State, &mut UseSe
 
 /// The directed case: the full declaration puts P inside the uses of C, the narrowed one does
 /// not and the check named `expect` fires.
-fn directed(
-    setup: &[Step],
-    p: &[Step],
-    c: &Step,
-    mode: Footprint,
-    cut: impl Fn(&State, &mut UseSet) + 'static,
-    expect: &str,
-) {
+fn directed(setup: &[Step], p: &[Step], c: &Step, mode: Footprint, cut: impl Fn(&State, &mut UseSet) + 'static, expect: &str) {
     let (s, x, px) = pair(setup, p);
     let (reg, rec) = (registry(&s), record(&registry(&s), c));
     match judge(&*full(&reg, &rec), &rec, &x, &px, mode) {
