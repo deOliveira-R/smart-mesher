@@ -158,8 +158,9 @@ fn the_sweepable_mini_beavrs_volumes_mesh_valid_with_their_cad_volumes() {
     assert_eq!(one("final_valid"), "true 0");
     let shapes = one("shapes");
     assert!(shapes.starts_with("{Wedge: ") && !shapes.contains(','), "wedges only: {shapes}");
-    // The geometric metrics are clean. Non-orthogonality and the cell determinant fail on the thin
-    // rings (the 0.0079 cm fuel-clad gap gets one cell across); they are reported, not asserted.
+    // The geometric metrics are clean. Non-orthogonality and the cell determinant fail; the
+    // suspected cause is the thin rings (one cell across the 0.0079 cm fuel-clad gap), not measured.
+    // They are reported, not asserted.
     let fails: Vec<String> = lines(&r.out, "metric")
         .filter(|m| !m.starts_with("non_orthogonality") && !m.starts_with("cell_determinant"))
         .filter(|m| m.split_whitespace().nth(1) != Some("0"))

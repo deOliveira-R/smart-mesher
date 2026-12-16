@@ -336,3 +336,13 @@ the W6-2 final review.
 8. **The BEAVRS assembly is the next meshing target** (12,043 volumes, imports, times out at 240 s).
    It starts with a measurement of where the time goes (F8), then the largest measured cause.
 9. **Heavy tests and timings run on cloud machines** (`tools/cloud`), not on the laptop.
+
+### W6-8 contract additions (F6 item 3)
+
+Accepted as the sharpening F15 needs, all additive, as named in two-writers.md 7.1 and 7.2. In
+sm-op-api: `Uses`, `UseSet`, `LayerUse`, `TypedOp::reads`, `Registry::uses_of`, `Batch::uses`,
+`RowChanges`, `LayerType::changes`, `IdRanges`, `StateChanges`, `State::changes_since`, the `Session`
+methods enter, leave, mark, rollback, release and set_writer, `ReflogEntry.writer`,
+`TimelineError::{WriterSpan, NotALeaf}`, `Timeline::common_ancestor`. In sm-protocol: the envelope field
+`writer`, `WriterContext`, `WriterReply`, `timeline.adopt` and `timeline.delete`. Outside code that builds
+`ReflogEntry` literally or matches `TimelineError` exhaustively must be adapted.

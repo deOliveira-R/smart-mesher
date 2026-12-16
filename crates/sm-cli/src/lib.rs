@@ -218,7 +218,7 @@ where
         _ => Ok(()),
     });
     if !json {
-        render::together(io, &told);
+        render::together(io, &told, done.is_ok());
     }
     match done {
         // A command that ran on the mesh its writer saw and was saved on a side branch.

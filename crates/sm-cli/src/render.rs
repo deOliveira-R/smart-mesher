@@ -427,7 +427,8 @@ fn kind_runs(rs: &[sm_protocol::IdRange]) -> String {
 }
 
 /// What the others did in between, and what became of the command (`--seen`), on stderr.
-pub(crate) fn together(io: &mut Io<'_>, told: &crate::together::Told) {
+/// `ok`: the command succeeded; a refused or failed one is never called applied.
+pub(crate) fn together(io: &mut Io<'_>, told: &crate::together::Told, ok: bool) {
     let who = |s: &sm_protocol::MovedStep| s.writer.clone().unwrap_or_else(|| "user".to_owned());
     let steps = |m: &sm_protocol::Moved| {
         let mut by: Vec<String> = m.steps.iter().map(who).collect();
@@ -483,9 +484,10 @@ pub(crate) fn together(io: &mut Io<'_>, told: &crate::together::Told) {
         (None, Some(m)) => {
             let _ = writeln!(
                 io.stderr,
-                "note: the mesh changed since node {} ({}). Your command does not use what changed; applied.{}",
+                "note: the mesh changed since node {} ({}). {}{}",
                 short(&m.from),
                 steps(m),
+                if ok { "Your command does not use what changed; applied." } else { "Your command was not applied; the error follows." },
                 if m.reborn.is_empty() {
                     String::new()
                 } else {

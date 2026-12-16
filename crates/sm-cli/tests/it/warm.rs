@@ -992,6 +992,24 @@ fn the_command_line_with_seen_gets_exit_3_and_a_side_branch() {
     assert!(branches(&a, &p).1["main.user.1"].is_null());
 }
 
+/// A refused command is never reported as applied: undo and redo with `--seen` after the agent
+/// built on top of the user's step.
+#[test]
+fn a_refused_command_with_seen_is_not_called_applied() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("seen-refused");
+    let mut m = McpClient::start(&a, &p);
+    cli_brick(&a, &p);
+    let seen = cli_json(&a, &p, &["status"])["position"].as_str().unwrap().to_owned();
+    m.call("model__create_sphere", json!({"radius": 1.0}));
+    for (cmd, code) in [("undo", "undo-built-on"), ("redo", "nothing-to-redo")] {
+        let o = a.smesh(&p, true, &["--seen", &seen, cmd]);
+        assert_eq!(o.0, 1, "{cmd}: {} {}", o.1, o.2);
+        assert!(o.2.contains(code) && o.2.contains("the mesh changed since"), "{cmd}: {}", o.2);
+        assert!(o.2.contains("was not applied") && !o.2.contains("changed; applied"), "{cmd}: {}", o.2);
+    }
+}
+
 /// F15 item 5 leftovers: attached clients keep the server up, another identity does not retire a
 /// shared server, and `session_stage` means the caller's directory.
 #[test]
