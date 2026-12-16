@@ -5,7 +5,14 @@
 #   tools/cloud/run.sh downstream                   the sm-mesher, sm-cli and intake tests
 #   tools/cloud/run.sh gate                         tools/ci.sh, py.sh, intake
 #   tools/cloud/run.sh default-features             the tests with default features (GitHub runs it too)
+#   tools/cloud/run.sh exitcaps                     the 17x17 exit test, three rounds, with its caps (F14)
 #   tools/cloud/run.sh save                         builds everything and records it for the cache
+#
+# exitcaps: the caps in crates/sm-cli/tests/it/milestone_w6_exit.rs only mean something on the
+# Xeon 8481C of a c3-standard-8, so the mode refuses to run elsewhere (SM_EXITCAPS_FORCE=1 overrides).
+# Submit it as one job, never on the laptop, and read the per-leg lines in summary.txt:
+#   job submit --profile smart-mesh --profile gate --backend gce --machine c3-standard-8 --retry \
+#     --time-cap 60 --worktree . --name exitcaps -- 'tools/cloud/run.sh exitcaps'
 #
 # Every step runs even after a failure; $JOB_OUT/summary.txt has one line per step, and a log each.
 # The exit code is 1 if any step failed. macOS pins and the macOS census stay on the laptop.
@@ -31,7 +38,12 @@ wheel() {
     if [ -z "$W3B_PYTHON" ]; then unset W3B_PYTHON; echo "wheel not built, see wheel.log" | tee -a "$out/summary.txt"; failed=1; else export W3B_PYTHON; fi
 }
 intake() { cargo test -p sm-cli --all-features --test milestone_w5_intake; }
-mode="${1:?usage: run.sh crates <crate>...|downstream|gate|default-features|save}"
+# One round of the 17x17 exit test with the caps on; its per-leg lines go to summary.txt.
+exitcap_round() {
+    SM_QUIET_MACHINE=1 cargo test --release -p sm-cli --all-features --test it \
+        milestone_w6_exit::assembly_17x17 -- --ignored --nocapture --test-threads=1
+}
+mode="${1:?usage: run.sh crates <crate>...|downstream|gate|default-features|exitcaps|save}"
 shift
 case "$mode" in
     crates)
@@ -59,6 +71,27 @@ case "$mode" in
     default-features)
         wheel
         step default-features cargo test --workspace --exclude sm-py --no-fail-fast
+        ;;
+    exitcaps)
+        cpu="$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null || true)"
+        case "$cpu" in
+            *"Xeon(R) Platinum 8481C"*) ;;
+            *) if [ "${SM_EXITCAPS_FORCE:-}" != 1 ]; then
+                echo "run.sh exitcaps: CPU is '${cpu:-unknown}', not the Xeon 8481C of c3-standard-8; the caps mean nothing here (SM_EXITCAPS_FORCE=1 to run anyway)" | tee -a "$out/summary.txt" >&2
+                exit 2
+            fi ;;
+        esac
+        echo "cpu: $cpu" >> "$out/summary.txt"
+        step build cargo test --release -p sm-cli --all-features --test it --no-run
+        for round in 1 2 3; do
+            step "round$round" exitcap_round
+            grep -oE 'milestone_w6_exit [^ ]+ \((default threads|1 thread)\).*' "$out/round$round.log" | sed "s/^/round$round /" >> "$out/summary.txt"
+            # A skipped test (no corpus) passes without measuring: that is a failure here.
+            if ! grep -qE 'milestone_w6_exit [^ ]+ \(1 thread\)' "$out/round$round.log"; then
+                echo "round$round: no leg was measured (corpus missing?)" | tee -a "$out/summary.txt"
+                failed=1
+            fi
+        done
         ;;
     save)
         step ci-build cargo build --workspace --exclude sm-py --all-features

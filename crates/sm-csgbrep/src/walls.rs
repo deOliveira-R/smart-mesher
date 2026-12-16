@@ -288,8 +288,9 @@ mod tests {
         assert_eq!(share_walls(&mut t, [1.0; 3], [2, 2, 1], &protos).unwrap(), 0);
     }
 
-    /// A wall edge without a carrier is split where the point is, not at its middle (the old code
-    /// used the parameter 0.5 whatever the point).
+    /// A wall edge without a carrier is split where the point is: the halves meet at y = 0.3.
+    /// The split ignores the parameter for such an edge, so this checks the point; it does not
+    /// tell the old code (parameter 0.5) from the new, which pass alike.
     #[test]
     fn a_carrierless_wall_edge_is_split_at_the_point() {
         let mut t = TopoStore::new();
@@ -306,7 +307,7 @@ mod tests {
         ];
         // The point (0.3 on y) reaches the x = 1 wall of A (image of B's x = 0 vertex) and A's x = 0 wall.
         assert!(share_walls(&mut t, [1.0; 3], [2, 1, 1], &protos).unwrap() >= 2);
-        // The old parameter 0.5 would have put no vertex at y = 0.3: the halves meet at (1, 0.3, 0).
+        // The halves meet at (1, 0.3, 0).
         let lo = edge_between(&t, [1.0, 0.0, 0.0], [1.0, 0.3, 0.0]);
         let hi = edge_between(&t, [1.0, 0.3, 0.0], [1.0, 1.0, 0.0]);
         assert_ne!(lo, hi);

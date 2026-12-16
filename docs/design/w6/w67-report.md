@@ -390,3 +390,22 @@ Open items, from the reviews and not fixed in this wave:
   - `w65-report.md` names `estimate::swept_estimate` where the test is
     `swept_paved_source_is_bulk_plus_boundary_term`, and its open item 10 should point to
     rulings.md F12, not to `backlog-w6.md`.
+
+## 9. Closing: confirming run on merged main, and the F14 answers
+
+The exit-test caps were confirmed on merged main `ade9ead5` (job `20261215-210016-exitcap-main`,
+c3-standard-8): the default-pool leg took 54.0 to 54.8 s, the one-thread leg 75.8 to 76.1 s, and the
+peak was 4.7 GB. Ruling F14 answered the questions of section 8:
+
+1. The volume copy stays off by default (it was not faster on any deck; on would move 22 of the 120
+   `expected.txt` rows).
+2. The caps are now 85 s wall at the default pool, 115 s wall and 115 s CPU at one thread, 7 GB peak
+   per leg, on a quiet machine only. They are in `crates/sm-cli/tests/it/milestone_w6_exit.rs`, and
+   `tools/cloud/run.sh exitcaps` runs them three times.
+3. Two writers on one live mesh are made safe, not refused (W6-8, F15). The compare-and-set
+   `expect` argument was not added; what a writer last saw travels with each command instead.
+4. `session.script` moves into sm-server and the `ScriptingServer` wrapper in sm-cli goes.
+5. The W6-7 additions to sm-scheme-api are accepted as additive (F14 item 5).
+
+The two FIX open items about `walls.rs` comments and the reports are closed in W6-8 SMALL, except
+the composite-carrier test, which needs a dev-dependency (see the W6-8 SMALL report).
