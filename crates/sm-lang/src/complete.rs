@@ -73,8 +73,11 @@ const COMMANDS: &[(&str, &str)] = &[
     ("session.status", "the session status (a value)"),
     ("timeline.branch", "fork a branch at the current position"),
     ("timeline.checkout", "move to a branch, node or the empty state"),
+    ("timeline.delete_branch", "delete a branch (not the attached one)"),
     ("timeline.head", "the attached branch and current node (a value)"),
     ("timeline.redo", "step forward after an undo"),
+    ("timeline.rename_branch", "rename a branch"),
+    ("timeline.reset", "move a branch to a node"),
     ("timeline.undo", "step back one node"),
 ];
 
@@ -110,6 +113,16 @@ fn command_params(name: &str, formats: &[String]) -> Option<Vec<ParamInfo>> {
         "timeline.branch" => vec![
             p("name", true, "string", "new branch name", &[], false, vec![]),
             p("at", false, "string", "fork at this node hash", &[], false, vec![]),
+            p("switch", false, "bool", "false: create the branch and stay where you are", &[], false, vec![]),
+        ],
+        "timeline.reset" => vec![
+            p("name", true, "string", "the branch to move", &[], false, vec![]),
+            p("to", true, "string", "node hash it moves to", &[], false, vec![]),
+        ],
+        "timeline.delete_branch" => vec![p("name", true, "string", "the branch to delete", &[], false, vec![])],
+        "timeline.rename_branch" => vec![
+            p("name", true, "string", "the current branch name", &[], false, vec![]),
+            p("to", true, "string", "the new name", &[], false, vec![]),
         ],
         "timeline.checkout" => vec![
             p("ref", false, "string", "branch name", &[], false, vec![]),

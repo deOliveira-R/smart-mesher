@@ -15,6 +15,7 @@ pub mod lexer;
 pub mod parser;
 pub mod print;
 pub mod record;
+pub mod replay;
 pub mod schema;
 pub mod span;
 pub mod value;
@@ -29,5 +30,6 @@ pub use print::{PrintError, Style, print_op};
 pub use record::{
     Check, Forks, RecordError, RecordNote, RecordOptions, Recording, RefCheck, Requirement, VerifyReport, record_script, verify_recording,
 };
+pub use replay::ReplayHost;
 pub use span::{Source, SourceMap, Span};
 pub use value::Val;

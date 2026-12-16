@@ -230,6 +230,30 @@ fn a_clone_that_stands_elsewhere_than_the_process_ended_still_exports() {
 }
 
 #[test]
+fn a_clone_deleting_the_branch_the_original_stood_on_still_exports_complete() {
+    let dir = TempDir::new("clone3");
+    let p = dir.project("p");
+    let (b, _) = builder();
+    let mut ws = b.create(&p, process_cfg("proc")).unwrap();
+    ws.apply(&AddAll { delta: 1 }, &opts()).unwrap();
+    ws.fork("feature", None).unwrap();
+    ws.apply(&AddAll { delta: 2 }, &opts()).unwrap();
+    ws.close().unwrap();
+    let q = dir.project("clone");
+    fs::create_dir_all(&q).unwrap();
+    fs::copy(p.join("project.toml"), q.join("project.toml")).unwrap();
+    copy_dir(&p.join("timeline"), &q.join("timeline"));
+    let (b, _) = builder();
+    let mut ws = b.open(&q).unwrap();
+    ws.delete_branch("feature").unwrap();
+    let j = ws.export_script(&ScriptOptions { view: ScriptView::Journal, verify: true, ..ScriptOptions::default() }).unwrap();
+    assert_eq!(j.source, Some(ProcessSource::Durable));
+    assert!(j.complete, "{}", j.text);
+    assert_eq!(j.verified, Some(true), "{}", j.text);
+    assert!(j.text.contains("timeline.delete_branch(\"feature\")"), "{}", j.text);
+}
+
+#[test]
 fn switching_the_setting_is_recorded_and_backfills_from_the_cache_log() {
     let dir = TempDir::new("switch");
     let p = dir.project("p");
@@ -303,8 +327,19 @@ fn the_path_view_is_the_lean_chain_and_checks_its_branch() {
     assert_eq!(lean.text, ws.export_script(&view(ScriptView::Path)).unwrap().text);
 }
 
+/// Export the journal view of `ws`, check it replays to the same nodes, refs and tip, and return it.
+fn complete_journal(ws: &Workspace) -> sm_engine::ScriptExport {
+    let j = ws
+        .export_script(&ScriptOptions { view: ScriptView::Journal, verify: true, check: ScriptCheck::Every, ..ScriptOptions::default() })
+        .unwrap();
+    assert!(j.complete, "{}", j.text);
+    assert!(!j.text.contains("NOT REPRODUCED") && j.notes.is_empty(), "{}", j.text);
+    assert_eq!(j.verified, Some(true), "{}", j.text);
+    j
+}
+
 #[test]
-fn a_reset_is_written_as_a_comment_and_the_export_says_it_is_incomplete() {
+fn a_reset_is_a_statement_and_the_journal_replays_to_the_same_refs() {
     let dir = TempDir::new("reset");
     let p = dir.project("p");
     let (b, _) = builder();
@@ -313,10 +348,101 @@ fn a_reset_is_written_as_a_comment_and_the_export_says_it_is_incomplete() {
     let first = ws.status().position.unwrap();
     add(&mut ws, id, 2);
     ws.reset_branch("main", first).unwrap();
-    let j = ws.export_script(&ScriptOptions { view: ScriptView::Journal, ..ScriptOptions::default() }).unwrap();
-    assert!(!j.complete);
-    assert!(j.text.contains("// NOT REPRODUCED") && j.text.contains("reset main"), "{}", j.text);
-    assert_eq!(j.notes.len(), 1);
+    let j = complete_journal(&ws);
+    assert!(j.text.contains("timeline.reset(\"main\", to: jn0)"), "{}", j.text);
+    // A reset of a branch HEAD is not on leaves the position alone.
+    ws.fork("side", None).unwrap();
+    add(&mut ws, id, 3);
+    ws.checkout(Rev::Ref("main".into())).unwrap();
+    let tip = ws.status().branches["side"];
+    ws.reset_branch("side", first).unwrap();
+    ws.reset_branch("side", tip).unwrap();
+    let j = complete_journal(&ws);
+    assert_eq!(j.text.matches("timeline.reset(").count(), 3, "{}", j.text);
+}
+
+#[test]
+fn a_branch_delete_and_a_rename_are_statements() {
+    let dir = TempDir::new("delren");
+    let p = dir.project("p");
+    let (b, _) = builder();
+    let mut ws = b.create(&p, process_cfg("proc")).unwrap();
+    let id = create(&mut ws, "a", 1);
+    ws.fork("b1", None).unwrap();
+    add(&mut ws, id, 2);
+    ws.checkout(Rev::Ref("main".into())).unwrap();
+    ws.delete_branch("b1").unwrap();
+    ws.fork("b2", None).unwrap();
+    ws.rename_branch("b2", "b3").unwrap(); // HEAD follows
+    add(&mut ws, id, 4);
+    ws.rename_branch("main", "trunk").unwrap(); // not the attached branch
+    let j = complete_journal(&ws);
+    assert_eq!(j.source, Some(ProcessSource::Durable));
+    for stmt in
+        ["timeline.delete_branch(\"b1\")", "timeline.rename_branch(\"b2\", to: \"b3\")", "timeline.rename_branch(\"main\", to: \"trunk\")"]
+    {
+        assert!(j.text.contains(stmt), "{stmt} in\n{}", j.text);
+    }
+    // The same project in a fresh process still exports it.
+    ws.close().unwrap();
+    let (b, _) = builder();
+    let ws = b.open(&p).unwrap();
+    assert_eq!(complete_journal(&ws).text, j.text);
+}
+
+#[test]
+fn a_branch_created_without_switching_is_a_statement() {
+    let dir = TempDir::new("create");
+    let p = dir.project("p");
+    let (b, _) = builder();
+    let mut ws = b.create(&p, ProjectConfig::new("lean")).unwrap();
+    let id = create(&mut ws, "a", 1);
+    add(&mut ws, id, 2);
+    ws.create_branch("keep", None).unwrap();
+    let first = ws.log(None, 10).unwrap()[1].node;
+    ws.create_branch("old", Some(first)).unwrap();
+    add(&mut ws, id, 3);
+    let j = complete_journal(&ws);
+    assert!(j.text.contains("switch: false"), "{}", j.text);
+    assert_eq!(j.text.matches("switch: false").count(), 2, "{}", j.text);
+    // A fork is still the plain `timeline.branch` form.
+    ws.fork("forked", None).unwrap();
+    assert_eq!(complete_journal(&ws).text.matches("switch: false").count(), 2);
+}
+
+#[test]
+fn a_project_mixing_every_ref_edit_exports_complete_and_replays_to_the_same_state() {
+    for process in [false, true] {
+        let dir = TempDir::new("mixed");
+        let p = dir.project("p");
+        let (b, _) = builder();
+        let mut ws = b.create(&p, if process { process_cfg("mix") } else { ProjectConfig::new("mix") }).unwrap();
+        let id = create(&mut ws, "a", 1);
+        let first = ws.status().position.unwrap();
+        add(&mut ws, id, 2);
+        add(&mut ws, id, 3);
+        ws.create_branch("mark", None).unwrap();
+        ws.fork("work", None).unwrap();
+        add(&mut ws, id, 10);
+        ws.undo().unwrap();
+        ws.redo().unwrap();
+        ws.reset_branch("work", first).unwrap();
+        ws.checkout(Rev::Ref("main".into())).unwrap();
+        ws.rename_branch("mark", "tag1").unwrap();
+        ws.create_branch("tmp", Some(first)).unwrap();
+        ws.delete_branch("tmp").unwrap();
+        ws.rename_branch("work", "w2").unwrap();
+        ws.reset_branch("main", first).unwrap();
+        add(&mut ws, id, 7);
+        ws.checkout(Rev::Ref("w2".into())).unwrap();
+        let j = complete_journal(&ws);
+        for stmt in
+            ["timeline.reset(", "timeline.delete_branch(", "timeline.rename_branch(", "switch: false", "timeline.undo()", "timeline.redo()"]
+        {
+            assert!(j.text.contains(stmt), "{stmt} in\n{}", j.text);
+        }
+        assert_eq!(j.refs, ws.status().branches);
+    }
 }
 
 #[test]
