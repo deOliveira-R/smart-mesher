@@ -173,3 +173,59 @@ fn two_writers_with_random_interleavings_keep_the_guarantee() {
 fn the_interleavings_are_seeded() {
     assert_eq!(run_cases(12), run_cases(12));
 }
+
+/// The cost of `ModelLayer::changes` on the BEAVRS assembly (12,043 volumes), when one volume
+/// changed and when nothing did (two separate imports: equal content, no shared `Arc`). Run it in
+/// the cloud on its own: `cargo test --release -p sm-mesher --test it model_changes_cost --
+/// --ignored --nocapture`.
+#[test]
+#[ignore = "timing on the BEAVRS assembly: cloud only"]
+fn model_changes_cost_on_beavrs() {
+    use sm_layer_api::ModelLayer;
+    use sm_op_api::{LayerType, RowChanges};
+    use sm_topo_api::Dim;
+    use std::time::Instant;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sm-csgio/tests/fixtures/openmc/ref_beavrs_assembly");
+    let model_of = |s: &Server| state(s).layer::<ModelLayer>().expect("model").clone();
+    let mut s = crate::prism::imported(&dir);
+    let base = model_of(&s);
+    let (volumes, faces) = (base.host().cells(Dim::Volume).len(), base.host().cells(Dim::Face).len());
+    let twin = model_of(&crate::prism::imported(&dir));
+    // One volume changed: delete the body of the one in the middle of the cell list.
+    let bodies = base.host().cells(Dim::Body).to_vec();
+    let doomed = bodies[bodies.len() / 2];
+    let r = s.call(Request::Apply { op: "model.delete".into(), params: json!({"bodies": [doomed.to_string()]}), version: None });
+    r.unwrap_or_else(|e| panic!("delete {doomed}: {e} {}", e.data));
+    let one = model_of(&s);
+    let rows = |a: &ModelLayer, b: &ModelLayer| match LayerType::changes(a, b) {
+        Some(RowChanges::Rows { ids, global }) => (ids.len(), global),
+        _ => (usize::MAX, false),
+    };
+    let ms = |t: Instant| t.elapsed().as_secs_f64() * 1e3;
+    let (mut t_same, mut t_none, mut t_one) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut n_none, mut n_one) = ((0, false), (0, false));
+    for _ in 0..5 {
+        let t = Instant::now();
+        let r = rows(&base, &base.clone());
+        t_same.push(ms(t));
+        assert_eq!(r, (0, false));
+        let t = Instant::now();
+        n_none = rows(&twin, &base);
+        t_none.push(ms(t));
+        let t = Instant::now();
+        n_one = rows(&one, &base);
+        t_one.push(ms(t));
+    }
+    let med = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    eprintln!(
+        "BEAVRS model.changes: {volumes} volumes, {faces} faces; shared Arc {:.3} ms; equal content, distinct Arcs {:.1} ms (rows {n_none:?}); one body deleted {:.1} ms (rows {n_one:?})",
+        med(t_same),
+        med(t_none),
+        med(t_one)
+    );
+    assert_eq!(n_none, (0, false), "two imports of one deck are equal");
+    assert!(n_one.0 > 0 && n_one.0 < 1000, "one deleted volume is a small set of rows: {n_one:?}");
+}
