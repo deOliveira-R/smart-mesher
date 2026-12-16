@@ -23,7 +23,7 @@ pub mod project;
 pub mod script;
 pub mod workspace;
 
-pub use error::{EngineError, Result};
+pub use error::{EngineError, Result, WriterError};
 pub use fs::{Layout, LoadReport, load_timeline, read_timeline_files, save_timeline};
 pub use fsio::{Durability, FaultInjector};
 pub use journal::JournalEntry;
@@ -31,5 +31,6 @@ pub use policy::{Clock, DiagnosticPolicy, FixedClock, SystemClock, Verbosity, rf
 pub use project::{FORMAT_VERSION, History, ProjectConfig, Tolerances};
 pub use script::{ProcessSource, ScriptCheck, ScriptExport, ScriptInput, ScriptOptions, ScriptView};
 pub use workspace::{
-    ApplyOptions, ApplyReport, LogEntry, OpenReport, Status, Workspace, WorkspaceBuilder, project_history, set_project_history,
+    Admit, ApplyOptions, ApplyReport, LogEntry, OpenReport, Status, Turn, Workspace, WorkspaceBuilder, WsMark, project_history,
+    set_project_history, valid_writer_name,
 };

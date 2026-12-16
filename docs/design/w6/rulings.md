@@ -295,3 +295,54 @@ the W6-2 final review.
    outcome; caring about the process is a deliberate decision itself". With `process` the process
    log is durable and part of the project; with `path` nothing new is written.
 6. **Script export (`session.script`)** has the views `path` (default) and `journal`.
+
+## F14 (user, 2026-12-15): answers after W6-7
+
+1. **The volume copy stays off by default.** It was not faster on any deck measured, and turning it
+   on would move 22 of the 120 `expected.txt` rows.
+2. **Exit-test caps tightened** (quiet machine only): 85 s wall at the default pool, 115 s wall and
+   115 s CPU at one thread, 7 GB peak per leg. Confirmed on merged main `ade9ead5` (job
+   `20261215-210016-exitcap-main`): 54.0 to 54.8 s, 75.8 to 76.1 s, 4.7 GB.
+3. **Two writers on one live mesh must be made safe, not simply refused.** The technique is open.
+   Reproduced on `d942079e`: each call is already atomic, but (a) an entity id is reused after an
+   undo, so a remembered id can name the other writer's entity with no error; (b) one writer's
+   fork or checkout moves where the other's next op lands; (c) undo takes back the other's op, and
+   any new op clears the shared redo; (d) a script that fails part-way leaves its first ops applied.
+4. **`session.script` moves into sm-server**, so Python and every other client get it; the
+   `ScriptingServer` wrapper in sm-cli goes.
+5. **Contract record (F6 item 3), W6-7 additions to sm-scheme-api:** accepted as additive:
+   `Plan.instances: Option<InstanceStats>` (a deviation from instancing.md C4, "the Plan gains no
+   field"; skipped when `None`, so serialization does not change with the mode off),
+   `InstanceStats`, `DEFAULT_FIELD_TOL`, `copy_patch_with`, `copy_volume_patches`,
+   `Planner::plan_with_stats`, `DriverOptions.instance_field_tol`, and the `OverBudget` message text.
+
+## F15 (user, 2026-12-15): two writers on one live mesh, and BEAVRS meshing (W6-8)
+
+1. **What a writer last saw travels with each command.** The MCP process sends it by itself (no tool
+   schema changes); on the command line it is optional, because a typed command means "act on the
+   mesh as it is now".
+2. **If the mesh moved on, check whether it matters.** When the changes in between do not touch what
+   the command uses, it is applied and the reply says what changed in between. When the check
+   cannot tell, it is a conflict.
+3. **A conflict is saved, not refused:** the command runs on the mesh its writer saw and lands on a
+   side branch; the shared branch is untouched; the reply names the conflict and the branch, and the
+   user chooses.
+4. **Undo and redo follow the writer:** a writer undoes its own last step; if someone built on top of
+   it, it is told so.
+5. **One writer's fork or checkout does not move another writer.**
+6. **A script on a shared mesh is all or nothing.**
+7. **No automatic merge of conflicting edits:** replaying on another base renumbers entities (the
+   naming problem of ARCHITECTURE.md), so a merge could silently pick the wrong entity.
+8. **The BEAVRS assembly is the next meshing target** (12,043 volumes, imports, times out at 240 s).
+   It starts with a measurement of where the time goes (F8), then the largest measured cause.
+9. **Heavy tests and timings run on cloud machines** (`tools/cloud`), not on the laptop.
+
+### W6-8 contract additions (F6 item 3)
+
+Accepted as the sharpening F15 needs, all additive, as named in two-writers.md 7.1 and 7.2. In
+sm-op-api: `Uses`, `UseSet`, `LayerUse`, `TypedOp::reads`, `Registry::uses_of`, `Batch::uses`,
+`RowChanges`, `LayerType::changes`, `IdRanges`, `StateChanges`, `State::changes_since`, the `Session`
+methods enter, leave, mark, rollback, release and set_writer, `ReflogEntry.writer`,
+`TimelineError::{WriterSpan, NotALeaf}`, `Timeline::common_ancestor`. In sm-protocol: the envelope field
+`writer`, `WriterContext`, `WriterReply`, `timeline.adopt` and `timeline.delete`. Outside code that builds
+`ReflogEntry` literally or matches `TimelineError` exhaustively must be adapted.

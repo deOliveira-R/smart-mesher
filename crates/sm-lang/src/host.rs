@@ -39,7 +39,7 @@ impl HostError {
 /// so it cannot be recorded as one. A host handles them outside [`Host::apply`] (a session maps them to
 /// `Session::branch`, `checkout`, `undo`, `redo`). See `LANGUAGE.md` section 4.6.
 ///
-/// The enum is `#[non_exhaustive]`: new verbs (`tag`, `log`, `reset`, ...) will be added, so hosts need a wildcard arm.
+/// The enum is `#[non_exhaustive]`: new verbs (`tag`, `log`, ...) may be added, so hosts need a wildcard arm.
 /// The revision type is the contract's [`Rev`]; the interpreter parses a node hash before the host sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -57,13 +57,40 @@ pub enum TimelineCommand {
     Undo,
     /// Step forward again after an undo.
     Redo,
+    /// Create a branch at a node (default: the current position) and stay where you are
+    /// (`timeline.branch(name, switch: false)`).
+    Create {
+        /// The new branch name.
+        name: String,
+        /// The node it points at instead of the current position.
+        at: Option<Hash256>,
+    },
+    /// Move an existing branch to a node (`timeline.reset(name, to: node)`); the session follows when HEAD is on it.
+    Reset {
+        /// The branch to move.
+        name: String,
+        /// The node it moves to.
+        to: Hash256,
+    },
+    /// Delete a branch other than the one HEAD is on (`timeline.delete_branch(name)`); its nodes stay.
+    DeleteBranch(String),
+    /// Rename a branch; HEAD follows (`timeline.rename_branch(name, to: new)`).
+    RenameBranch {
+        /// The current name.
+        from: String,
+        /// The new name.
+        to: String,
+    },
 }
 
 impl TimelineCommand {
-    /// The statement verb: `branch`, `checkout`, `undo` or `redo`.
+    /// The statement verb: `branch`, `checkout`, `undo`, `redo`, `reset`, `delete_branch` or `rename_branch`.
     pub fn verb(&self) -> &'static str {
         match self {
-            Self::Branch { .. } => "branch",
+            Self::Branch { .. } | Self::Create { .. } => "branch",
+            Self::Reset { .. } => "reset",
+            Self::DeleteBranch(_) => "delete_branch",
+            Self::RenameBranch { .. } => "rename_branch",
             Self::Checkout(_) => "checkout",
             Self::Undo => "undo",
             Self::Redo => "redo",

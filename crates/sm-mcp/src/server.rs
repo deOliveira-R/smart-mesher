@@ -7,6 +7,7 @@ use sm_protocol::{
     APPLICATION_ERROR, CatalogResult, Endpoint, Envelope, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, Request, RpcError,
 };
 
+use crate::together;
 use crate::tools::{self, DEFAULT_LOG_LIMIT, Fixed, Target, Tool};
 use crate::version::McpVersion;
 
@@ -240,14 +241,29 @@ impl<'e> Mcp<'e> {
     /// Run `req`: success and application errors are tool results, everything else a protocol
     /// error.
     fn dispatch(&mut self, req: Request) -> Result<Value, Rpc> {
+        let changes = matches!(
+            req,
+            Request::Apply { .. }
+                | Request::ScriptRun { .. }
+                | Request::Undo
+                | Request::Redo
+                | Request::Branch { .. }
+                | Request::Checkout { .. }
+                | Request::Adopt { .. }
+                | Request::Delete { .. }
+        );
         match self.endpoint.call(req) {
-            Ok(v) => Ok(self.tool_result(structured(v), false)),
-            Err(e) => self.app_error(e),
+            Ok(v) => Ok(self.tool_result_for(structured(v), false, changes)),
+            Err(e) => self.app_error_for(e, changes),
         }
     }
 
     /// An application error is a tool failure, anything else a protocol error.
     fn app_error(&self, e: RpcError) -> Result<Value, Rpc> {
+        self.app_error_for(e, true)
+    }
+
+    fn app_error_for(&self, e: RpcError, changes: bool) -> Result<Value, Rpc> {
         if e.code != APPLICATION_ERROR {
             return Err(lift(e));
         }
@@ -258,11 +274,16 @@ impl<'e> Mcp<'e> {
         if !e.data.is_null() {
             err.insert("data".into(), e.data);
         }
-        Ok(self.tool_result(json!({"error": err}), true))
+        Ok(self.tool_result_for(json!({"error": err}), true, changes))
+    }
+
+    fn tool_result(&self, structured: Value, is_error: bool) -> Value {
+        self.tool_result_for(structured, is_error, false)
     }
 
     /// A `tools/call` result: compact JSON text always, `structuredContent` from 2025-06-18.
-    fn tool_result(&self, structured: Value, is_error: bool) -> Value {
+    /// `changes`: the request itself changes the mesh (it decides the wording of a move report).
+    fn tool_result_for(&self, structured: Value, is_error: bool, changes: bool) -> Value {
         let shown: Cow<'_, Value> = display_form(&structured);
         let mut text = serde_json::to_string(shown.as_ref()).unwrap_or_default();
         // A result with a `summary` string (`mesh.validate`, `mesh.quality`) leads with it.
@@ -283,6 +304,10 @@ impl<'e> Mcp<'e> {
             .collect();
         if !warnings.is_empty() {
             text = format!("{warnings}{text}");
+        }
+        // Two writers on one mesh: what the others did, or the conflict, leads the text.
+        if let Some(lead) = together::lead(&structured, changes) {
+            text = format!("{lead}\n{text}");
         }
         let mut m = Map::new();
         m.insert("content".into(), json!([{"type": "text", "text": text}]));

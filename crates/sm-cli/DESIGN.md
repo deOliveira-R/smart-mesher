@@ -22,9 +22,9 @@ help.rs            `smesh help [op]` over the catalog
 `run(args, connect, io)` takes the endpoint *factory* and the three streams as parameters, so tests
 drive it with a recording fake endpoint, and the binary passes `connect_standard`
 (`sm_server::standard()` + `--author` + `--fixed-time`, wrapped in `Server::new`, i.e. in memory).
-`-p dir` is `session.open`, not a different constructor, so the CLI does not build a `Workspace`. Two
-F13 exceptions, both through `sm-engine`'s public API: `ScriptingServer` reads the server's workspace to
-answer `session.script`, and `history` / `new --history` edit the closed project's setting.
+`-p dir` is `session.open`, not a different constructor, so the CLI does not build a `Workspace`. One
+F13 exception, through `sm-engine`'s public API: `history` / `new --history` edit the closed project's
+setting. (`session.script` is answered by `sm-server` itself, F14 item 4, so every client gets it.)
 
 ## Commands
 
@@ -32,7 +32,7 @@ answer `session.script`, and `history` / `new --history` edit the closed project
 |---|---|
 | `new <dir> [--history path\|process]` | `session.open{create}`, `timeline.status`, `session.save`; with `--history process` the setting is then written to the closed project (`sm_engine::set_project_history`), recorded as the journal's first entry |
 | `run <script> [--print-hash]` | `script.run{text, path, includes}` |
-| `script [--view path\|journal] [--branch b] [--check none\|tips\|every] [--verify] [-o file]` | `session.script{view, branch, check, verify}` (answered by `ScriptingServer` in this crate until `sm-server` dispatches it; see below) |
+| `script [--view path\|journal] [--branch b] [--check none\|tips\|every] [--verify] [-o file]` | `session.script{view, branch, check, verify}` (answered by `sm-server`) |
 | `history [path\|process]` | no request: reads or sets `history` in `project.toml` of the closed project (a warm server is retired first), `sm_engine::{project_history, set_project_history}` |
 | `apply <op> <json\|->` | `apply{op, params, version?}` |
 | `query <name> [json\|-] [--at rev]` | `query{name, input, at?}` |
@@ -40,6 +40,7 @@ answer `session.script`, and `history` / `new --history` edit the closed project
 | `status` | `timeline.status` |
 | `hash [--at rev] [--layers]` | `session.hash{at?}` |
 | `checkout <rev>` / `fork <name> [--at hash]` / `undo` / `redo` | `timeline.checkout` / `.branch` / `.undo` / `.redo` |
+| `adopt <branch> --into <b>` / `branch --delete <name>` | `timeline.adopt` / `timeline.delete` (see "Working together on one mesh") |
 | `export <file> [--mesh id] [--format f] [--provenance] [--source mesh\|model] [--regions lattice,ring,sector]` | `session.export` (`--regions` is sugar for `options.regions.split`) |
 | `import-openmc <geometry.xml> [--materials f] [--overlap error\|first-wins\|report] [--max-cells n] [--no-reuse-lattices] [--align-seams]` | stages the files, then `apply{model.import_openmc}`; `--align-seams` sets `options.align_seams` (opt-in, omitted when unset); diagnostics print on stderr, exit 1 on `csg.overlap` |
 | `stage <file>` | `script.run{"session.stage(<abs path>)"}` (the protocol has no stage method); prints the event's `{sha256, bytes}` |
@@ -124,10 +125,9 @@ smesh -p other run process.smesh --author it --fixed-time 2026-12-01T00:00:00Z
   works from this checkout's log while it covers the whole process, else it says that the process
   was not recorded (error `process-not-recorded`).
 
-`session.script` is a protocol method (`sm-protocol`); this crate answers it from the in-process
-server (`ScriptingServer`, which also covers the warm server: it is built with `connect_standard`).
-The method is read-only and needs only `Workspace::export_script`; once `sm-server` dispatches it
-the wrapper can be deleted. MCP exposure is a separate task.
+`session.script` is a protocol method (`sm-protocol`) that `sm-server` answers from
+`Workspace::export_script` (read-only), so the in-process server, the warm server, the MCP private
+session and the Python `Host` all have it. This crate holds no wrapper for it.
 
 ## Output and exit codes
 
@@ -136,6 +136,7 @@ the wrapper can be deleted. MCP exposure is a separate task.
 | 0 | success (including `--help`/`--version`) |
 | 1 | an op, script or server error (`RpcError`), a malformed reply, or I/O on a project |
 | 2 | usage: bad flags (clap), unreadable script, malformed JSON argument, bad hash/rev/format, bad `--fixed-time`, unknown name for `help` |
+| 3 | only with `--seen`: the command succeeded, on the mesh it had seen, and is saved on a side branch (a conflict) |
 
 Human mode prints results on stdout and errors as `error[kind]: message` (plus the error's `data`
 pretty-printed) on stderr. `--json` prints the server's result value verbatim as one compact line;
@@ -200,7 +201,12 @@ server's `Endpoint::handle_text`; the client side is an `Endpoint` that wraps `R
 `--fixed-time`, the version line, and the path, size and mtime of the binary (a rebuilt binary is a
 different identity). Mismatch: the client sends `{"op":"retire"}`, the server answers, drops its
 workspace and exits, the client waits for the lock to be free (up to 30 s) and starts afresh or goes
-cold. A retire is also what `smesh warm stop` sends, and what every cold command that opens the
+cold. **Exception: clients are attached.** A call with another `--author` or `--fixed-time` does not
+retire a server that others are attached to: the author and the clock are part of what the shared
+mesh's nodes are made of, so the call cannot be served beside them, and retiring would take the live mesh
+from under the writers. The server answers `{"ok":false,"attached":[names]}`, stays up, and the call
+fails (exit 1, nothing ran) naming who is attached; the way forward is the same options, or `smesh warm
+stop` once they are done. A retire is also what `smesh warm stop` sends, and what every cold command that opens the
 project (including `serve` and `mcp`) sends first when a socket exists, so the project is never
 locked by a server that the caller did not know about.
 
@@ -229,8 +235,9 @@ the server drop its workspace: the next command reopens the project as it is on 
 state a killed cold command would have left. A server that is killed leaves a project that opens
 (the crash sweeps of S22 apply) and a stale socket that the next client removes.
 
-**When it exits.** After 600 s without a connection (`SMESH_WARM_IDLE_SECS`), when `project.toml`
-disappears, when its socket file is removed, and on `retire`. It holds the replayed state for that
+**When it exits.** After 600 s without a connection (`SMESH_WARM_IDLE_SECS`) **and with no client
+attached** (an attached MCP or viewer keeps it up; the clock starts when the last one leaves), when
+`project.toml` disappears, when its socket file is removed, and on `retire`. It holds the replayed state for that
 time (the tet 2x2 project measured 343 to 347 MB RSS); `smesh warm stop` ends it at once.
 
 **Liveness (every wait outside a request is bounded).** The server serves one connection at a time, so a client that
@@ -299,21 +306,25 @@ hash equals a cold replay of the same ops (test `mcp_and_warm_calls_act_on_one_l
   `session.save` when the request can change the project, a `stamp`. That makes each call atomic against every
   other client; the MCP process keeps only a *presence* connection (control op `attach`), which the
   server answers on its own thread and which lists the client in `smesh warm status`
-  (`attached: mcp (pid N, 40 s)`) until it hangs up.
+  (`attached: mcp (pid N, 40 s) as agent`) until it hangs up; the server grants it a writer name there.
 * **What an MCP client sees when another client changed the state.** Every tool reply (and the `data`
   of every application error) carries an additive field `session`:
   `{"server": <pid>, "rev": <n>, "state": "<state hash>", "position": "<node>"|null, "nodes": <n>}`, taken on
-  the same connection right after the call. `rev` counts the state changes this server has seen (a
-  change by any client, a reopen after an edit on disk, a discarded unsaved state); with `server` it
-  names a revision, and `state` is the quantized state hash. A client that compares the stamp of its
+  the same connection right after the call. `rev` is a counter of this server **process**: it goes up by one for
+  every request that can change the project (whatever its outcome, so a refused op counts), for every opening of the
+  workspace (the start, a reopen after the project changed on disk) and for a discard of unsaved work, and it
+  restarts from 0 when the server does. It means "something may have moved since you last looked, within this
+  server's life"; with `server` it names a point in that life, and it is not a position in the project: after a
+  restart it says nothing. What a writer last saw is a node hash (below). `state` is the quantized state hash.
+  `position` is the position of **this writer** (two writers, below). A client that compares the stamp of its
   reply with the last one it saw detects that another client moved the state; `session_status` is the
   cheap way to ask. Nothing is pushed: there is no silent staleness in what a reply says, because each
   call reads the live state, but an entity id an agent remembers may have gone.
-* **Two writers.** Each op is atomic on the server (one connection at a time) and runs against the
-  state as it is at that moment. There is no compare-and-set: the losing side of a conflicting expectation (for
-  example it sets a size on a volume the other client has just undone) gets the op's own error
-  (`unknown entity`, ...) as an ordinary tool error, with the stamp in `error.data.session`, never a silent merge. Offering
-  an `expect` argument on mutating tools would change every tool schema; it is left open.
+* **Two writers.** Each call is atomic on the server (one connection at a time), and several clients may
+  work on the mesh. The rules are in "Working together on one mesh" below: each client is a *writer* that
+  carries where it stands and what it last saw, the server checks a command against what changed in between,
+  and a command that uses what changed runs on the mesh its writer saw and is saved on a side branch. There is
+  no silent merge: the engine never replays an edit on another base, because entities would be renumbered.
 * **Fallback.** Without a project (`--memory`, no `-p`, a project that does not exist yet), with
   `SMESH_WARM=0`, or where the server cannot be reached for lack of Unix sockets, `mcp` and `serve`
   run today's private in-process session, unchanged: no stamp, and the golden transcripts of the MCP
@@ -324,6 +335,87 @@ hash equals a cold replay of the same ops (test `mcp_and_warm_calls_act_on_one_l
 * **Tool `session_script`.** The MCP crate exposes `session.script` (views `path` and `journal`) as
   the tool `session_script`, so an agent hands back the script of an interactive session; it runs
   from cold to the same state (test `warm_status_lists_attached_clients_and_session_script_returns_to_cold`).
+
+## Working together on one mesh (F14 item 3, F15; `docs/design/w6/two-writers.md`)
+
+An agent (MCP), the shell and the viewer can work on one live mesh. The server serves one call at a time,
+and each call is atomic, so what could go wrong is not two calls overlapping but one writer acting on an
+entity or a place that the other writer changed since it last looked. Four things used to happen with no
+warning: an id was reused after an undo (the agent's `mesh.size` on volume 2 landed on the other's sphere);
+one writer's fork moved where the other's next op landed; undo took back the other's op and any new op cleared
+the one redo stack; a script that failed part-way left its first ops applied.
+
+**The rules.**
+
+* **A writer carries its position.** The MCP process, `serve` and the viewer are *writers* with a name
+  (`SMESH_WRITER`, else `agent` / `viewer`; the server grants a unique one when they attach, `agent-2` if a
+  live client holds `agent`; `user` is the command line's). Each sends, with every command, where it stands
+  (its branch), the node it last saw and its own redo stack. That position is a node hash, so it survives a
+  restart of the client (it is kept in `.cache/writers/<name>.json`, gitignored) or of the server. No tool
+  schema changes: the context is invisible to the agent.
+* **The command line acts on the mesh as it is now**, unless you say what you last saw: `--seen <node>`
+  (or `SMESH_SEEN`; `smesh status` prints the node).
+* **If the mesh moved, the server asks whether it matters.** It compares the node you saw with where the
+  mesh stands now: which ids were born, which are gone, which are *reborn* (the same number, a different
+  entity), and which rows differ. If nothing your command uses has changed, it is applied where the mesh is,
+  and the reply says what changed in between. If something it uses changed, or the check cannot tell, it is a
+  conflict. A command whose ops have not been taught what they use counts as using everything, so it conflicts
+  whenever the mesh moved: coarse, never wrong.
+* **A conflict is saved, not refused.** The command runs on the mesh you saw and the result is saved on a side
+  branch `<branch>.<you>.<n>` (`main.agent.1`); the shared branch is untouched and you are put on the side
+  branch. If the command fails on the mesh you saw, nothing is kept. The reply names what conflicted and how
+  to go on: look at both (`timeline_log`, `timeline_checkout`), run it again on the shared branch, **adopt**
+  the result (`timeline_adopt` / `smesh adopt <branch> --into <b>`; if the target moved on, its work is kept as
+  `<b>.kept.<n>`; ask the others first), drop it (`timeline_delete` / `smesh branch --delete`), or keep working
+  there. There is no automatic merge.
+* **Fork, checkout, undo and redo are yours.** A fork or checkout moves only the writer that made it. Undo
+  takes back the writer's own newest step; if someone built on top of it, it is refused (`undo-built-on`) and
+  says who and how to branch instead. Redo brings the step back exactly where it was or is refused
+  (`redo-built-on`), and keeps your redo stack. Another writer's new op does not clear it.
+* **A script on a shared mesh is all or nothing.** While another writer is attached (or the mesh moved since the
+  writer saw it), a script that fails rolls back every statement, and one that uses what changed is run again
+  as a whole on the mesh you saw. A lone writer keeps today's behaviour (the statements before a failure stay
+  applied), cold or warm; that keeps the cold-versus-warm oracle.
+* **A call with another `--author` or `--fixed-time` is not served beside attached clients** and does not retire
+  their server: it fails naming who is attached (see "Warm per-project server").
+
+**Where it shows.** An MCP reply carries `session.moved` (what changed in between: steps by whom, taken back,
+born, gone, reborn ids as complete ranges, rows that changed) and, for a conflict, `session.conflict`
+(what it used, the branch, the shared branch). They are absent when nothing moved, so a lone writer sees no
+difference. The text of the reply leads with one line: `CONFLICT: ...` with the way forward, or `applied; the
+mesh changed since you last looked: 2 steps by user (mesh.size, ...)`. On the command line with `--seen` the same
+goes to stderr (`note:` / `conflict:`), `--json` carries `session`, and a conflict exits 3.
+
+**Worked example 1: it lands.** The agent sized volume 9 while the user sized volume 1 in another terminal.
+The agent's command does not use volume 1's size, so it is applied on `main`:
+
+```text
+applied; the mesh changed since you last looked: 1 step by user (mesh.size). This command does not use what
+changed. Ids you remember from before may now name other entities: see session.moved.
+```
+
+**Worked example 2: it conflicts.** The agent made volume 2 (a brick). The user typed `smesh undo` and then
+`smesh apply model.create_sphere '{"radius":1}'`: the sphere is volume 2 again. The agent now sizes volume 2:
+
+```text
+CONFLICT: the mesh changed since you last saw it, and this command uses what changed (TopoVolume#2 is a
+different entity now: taken back and created again). It ran on the mesh as you saw it and is saved on branch
+main.agent.1; main is untouched. You are now on main.agent.1. Choose with the user: ...
+```
+
+The user's `main` still holds the sphere. The agent asks; the user either drops the brick's size
+(`timeline_checkout rev=main`, `timeline_delete name=main.agent.1`) or takes it (`smesh adopt main.agent.1
+--into main`; the sphere's work is kept as `main.kept.1`).
+
+**Limits, stated.** Names are not stable across restarts when two clients share a default name: give each agent
+its own `SMESH_WRITER` (a suffixed name reads no stored position, and says so on stderr). A literal entity id in
+a script that falls in the range where the two meshes number differently conflicts, and the interpreter cannot
+yet tell a literal from an id bound to an earlier statement, so a script that creates and then names entities
+while the mesh moved conflicts (safe, and coarse). `smesh undo` of a named writer's step does not say whose it
+was. The warm server learns that the user is a writer at the user's first change request of the endpoint's
+life: after a restart, or a reopen caused by a change on disk, a named writer's script that fails part-way is
+not all or nothing until the user types another change, and then it is the user who sees the half-applied
+state.
 
 ## Determinism
 

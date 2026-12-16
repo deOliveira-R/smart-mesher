@@ -9,7 +9,8 @@ use sm_core::{EntityId, EntityKind};
 use crate::codec::{CodecError, Value, canonical_bytes};
 use crate::error::OpError;
 use crate::hash::{Hash256, Hasher, MultisetHash};
-use crate::layer::{Layer, LayerRole, LayerType, Successors};
+use crate::layer::{Layer, LayerRole, LayerType, RowChanges, Successors};
+use crate::op::Uses;
 
 /// One layer plus its memoized content hash (cleared whenever the layer is borrowed mutably).
 #[derive(Clone)]
@@ -80,6 +81,200 @@ pub struct StateSnapshot {
     pub kinds: Vec<KindSnapshot>,
     /// Layer name to snapshot bytes.
     pub layers: BTreeMap<String, Vec<u8>>,
+}
+
+/// Entity ids as per-kind runs of serials, `first..end` (half open), sorted and disjoint. A
+/// million new cells are one run, and no id is materialized.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct IdRanges(BTreeMap<EntityKind, Vec<(u64, u64)>>);
+
+impl IdRanges {
+    /// Whether `id` is in the set.
+    pub fn contains(&self, id: EntityId) -> bool {
+        self.0.get(&id.kind()).is_some_and(|v| {
+            let s = id.serial();
+            let i = v.partition_point(|&(_, end)| end <= s);
+            v.get(i).is_some_and(|&(first, _)| first <= s)
+        })
+    }
+    /// True when no id is in the set.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    /// The runs as `(kind, first, end)` in kind then serial order.
+    pub fn ranges(&self) -> impl Iterator<Item = (EntityKind, u64, u64)> + '_ {
+        self.0.iter().flat_map(|(k, v)| v.iter().map(move |&(a, b)| (*k, a, b)))
+    }
+    /// Number of ids in the set.
+    pub fn len(&self) -> u64 {
+        self.0.values().flatten().map(|&(a, b)| b - a).sum()
+    }
+    /// A set of one run of `kind`: serials `first..end`.
+    pub fn from_run(kind: EntityKind, first: u64, end: u64) -> Self {
+        let mut r = Self::default();
+        r.push(kind, first, end);
+        r
+    }
+    fn push(&mut self, kind: EntityKind, first: u64, end: u64) {
+        if first >= end {
+            return;
+        }
+        let v = self.0.entry(kind).or_default();
+        match v.last_mut() {
+            Some(l) if l.1 == first => l.1 = end,
+            _ => v.push((first, end)),
+        }
+    }
+    /// Whether any id of `ids` is in the set.
+    pub fn meets_any<'a>(&self, ids: impl IntoIterator<Item = &'a EntityId>) -> Vec<EntityId> {
+        ids.into_iter().copied().filter(|i| self.contains(*i)).collect()
+    }
+}
+
+/// How two states relate in the timeline, for [`State::changes_since`].
+#[derive(Clone, Copy)]
+#[non_exhaustive]
+pub enum Ancestry<'a> {
+    /// One state is an ancestor of the other (or they are equal): no id can have been allocated
+    /// separately on both sides, so `reborn` is empty.
+    Linear,
+    /// The states diverged; this is the state at their common ancestor (the empty state when
+    /// they share none). Only its allocation counters are read.
+    Common(&'a State),
+    /// The relation is unknown: every id live in both states counts as reborn (safe, coarse).
+    Unknown,
+}
+
+/// What differs between two states, from [`State::changes_since`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct StateChanges {
+    /// Ids live in the newer state and not in the older.
+    pub born: IdRanges,
+    /// Ids live in the older state and not in the newer.
+    pub gone: IdRanges,
+    /// Ids live in both that were allocated separately on the two sides: the same number names
+    /// two different entities.
+    pub reborn: IdRanges,
+    /// Per authoritative layer that differs: which rows (`None` = the layer cannot tell).
+    pub layers: BTreeMap<String, Option<RowChanges>>,
+}
+
+/// Why a command's [`Uses`] meet [`StateChanges`] (see [`StateChanges::meets`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Meeting {
+    /// Used ids that were born, gone or reborn, or whose rows differ.
+    pub ids: Vec<EntityId>,
+    /// Layers whose global rows both differ and are used.
+    pub settings: Vec<String>,
+    /// Used layers that differ and cannot tell which rows.
+    pub unknown: Vec<String>,
+    /// The command uses everything and something changed.
+    pub everything: bool,
+}
+
+impl StateChanges {
+    /// True when the states are identical as far as the check can see.
+    pub fn is_empty(&self) -> bool {
+        self.born.is_empty() && self.gone.is_empty() && self.reborn.is_empty() && self.layers.is_empty()
+    }
+
+    /// Whether a command with these `uses` is affected: `Some` names why, `None` means none of
+    /// what it uses changed. `Everything` meets any change. A declared set meets the changes
+    /// when one of its ids (in `live` or any layer) is born, gone or reborn; or a used layer
+    /// differs and cannot tell, is used `all`, has a differing row about a used id, or differs
+    /// in a global row the command uses.
+    pub fn meets(&self, uses: &Uses) -> Option<Meeting> {
+        let u = match uses {
+            Uses::Everything => return (!self.is_empty()).then(|| Meeting { everything: true, ..Meeting::default() }),
+            Uses::Some(u) => u,
+        };
+        let mut m = Meeting::default();
+        let mut ids = BTreeSet::new();
+        let named = u.named_ids();
+        for set in [&self.born, &self.gone, &self.reborn] {
+            ids.extend(set.meets_any(named.iter()));
+        }
+        for (name, change) in &self.layers {
+            let Some(used) = u.layers.get(name.as_str()) else { continue };
+            match change {
+                None => m.unknown.push(name.clone()),
+                Some(RowChanges::Rows { ids: rows, global }) => {
+                    if used.all {
+                        m.unknown.push(name.clone());
+                    }
+                    let hit: Vec<EntityId> = used.ids.intersection(rows).copied().collect();
+                    ids.extend(hit);
+                    if *global && used.global {
+                        m.settings.push(name.clone());
+                    }
+                }
+            }
+        }
+        m.ids = ids.into_iter().collect();
+        (!(m.ids.is_empty() && m.settings.is_empty() && m.unknown.is_empty())).then_some(m)
+    }
+}
+
+/// Serials `lo..hi` that are not in `excl`, as runs.
+fn runs_not_in(lo: u64, hi: u64, excl: &BTreeSet<u64>) -> Vec<(u64, u64)> {
+    let mut out = Vec::new();
+    let mut at = lo;
+    for &r in excl.range(lo..hi) {
+        if r > at {
+            out.push((at, r));
+        }
+        at = r + 1;
+    }
+    if at < hi {
+        out.push((at, hi));
+    }
+    out
+}
+
+/// Intersection of two sorted disjoint run lists.
+fn intersect_runs(a: &[(u64, u64)], b: &[(u64, u64)]) -> Vec<(u64, u64)> {
+    let (mut i, mut j, mut out) = (0, 0, Vec::new());
+    while i < a.len() && j < b.len() {
+        let (lo, hi) = (a[i].0.max(b[j].0), a[i].1.min(b[j].1));
+        if lo < hi {
+            out.push((lo, hi));
+        }
+        if a[i].1 < b[j].1 { i += 1 } else { j += 1 }
+    }
+    out
+}
+
+/// Serials live in `a` and not in `b` (live = `1..next` minus `retired`), as runs.
+fn live_not_in(a: &KindTable, b: &KindTable) -> Vec<(u64, u64)> {
+    let mut out = runs_not_in(1, a.next.max(1), &a.retired);
+    // Cut away what is live in `b`: the runs of `1..b.next` minus its retired set.
+    let in_b = runs_not_in(1, b.next.max(1), &b.retired);
+    let mut cut = Vec::new();
+    for &(lo, hi) in &out {
+        let mut at = lo;
+        for &(bl, bh) in &in_b {
+            if bh <= at {
+                continue;
+            }
+            if bl >= hi {
+                break;
+            }
+            if bl > at {
+                cut.push((at, bl));
+            }
+            at = bh.max(at);
+            if at >= hi {
+                break;
+            }
+        }
+        if at < hi {
+            cut.push((at, hi));
+        }
+    }
+    out = cut;
+    out
 }
 
 /// The whole project state at one timeline node.
@@ -212,6 +407,66 @@ impl State {
     pub fn peek_next(&self, kind: EntityKind) -> Option<EntityId> {
         let n = self.entities.kinds.get(&kind).map_or(1, |t| t.next.max(1));
         EntityId::new(kind, n)
+    }
+
+    /// The `next` allocation counter of `kind`: the serial the next allocation would get (1 when
+    /// nothing of the kind was ever allocated).
+    pub fn next_serial(&self, kind: EntityKind) -> u64 {
+        self.entities.kinds.get(&kind).map_or(1, |t| t.next.max(1))
+    }
+
+    /// What differs between `before` and `self` (the newer, by convention): the entity
+    /// identities from the allocation tables, exactly, as per-kind runs (cost: the two
+    /// counters and the retired-set difference per kind, never the number of cells), and per
+    /// authoritative layer whether it differs and which rows ([`LayerType::changes`]). A layer
+    /// shared by both states, or with an equal memoized hash, costs nothing.
+    ///
+    /// `ancestry` decides `reborn`, see [`Ancestry`].
+    pub fn changes_since(&self, before: &State, ancestry: Ancestry<'_>) -> StateChanges {
+        let mut out = StateChanges::default();
+        let empty = KindTable::default();
+        let kinds: BTreeSet<EntityKind> = self.entities.kinds.keys().chain(before.entities.kinds.keys()).copied().collect();
+        for kind in kinds {
+            let new = self.entities.kinds.get(&kind).map_or(&empty, |t| t.as_ref());
+            let old = before.entities.kinds.get(&kind).map_or(&empty, |t| t.as_ref());
+            if std::ptr::eq(new, old) {
+                continue;
+            }
+            for (a, b) in live_not_in(new, old) {
+                out.born.push(kind, a, b);
+            }
+            for (a, b) in live_not_in(old, new) {
+                out.gone.push(kind, a, b);
+            }
+            let from = match ancestry {
+                Ancestry::Linear => continue,
+                Ancestry::Common(a) => a.next_serial(kind),
+                Ancestry::Unknown => 1,
+            };
+            let both = intersect_runs(&runs_not_in(1, new.next.max(1), &new.retired), &runs_not_in(1, old.next.max(1), &old.retired));
+            for (a, b) in both {
+                out.reborn.push(kind, a.max(from), b);
+            }
+        }
+        for (name, slot) in &self.layers {
+            if slot.layer.role() != LayerRole::Authoritative {
+                continue;
+            }
+            let Some(prev) = before.layers.get(name) else {
+                out.layers.insert((*name).to_owned(), None);
+                continue;
+            };
+            if Arc::ptr_eq(&slot.layer, &prev.layer) || slot.hash() == prev.hash() {
+                continue;
+            }
+            out.layers.insert((*name).to_owned(), slot.layer.changes_dyn(prev.layer.as_ref()));
+        }
+        for (name, prev) in &before.layers {
+            if prev.layer.role() == LayerRole::Authoritative && !self.layers.contains_key(name) {
+                out.layers.insert((*name).to_owned(), None);
+            }
+        }
+        out
     }
 
     /// Reserve `n` consecutive serials; returns the first.

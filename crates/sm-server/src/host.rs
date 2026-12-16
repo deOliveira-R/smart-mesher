@@ -15,7 +15,7 @@ use sm_lang::{Host, HostError, QueryRelations, Relations, SessionCommand, Timeli
 use sm_layer_api::MeshLayer;
 use sm_mesh_api::MeshEntityKind;
 use sm_op_api::TypedOp;
-use sm_op_api::{Delta, Engine, Hash256, Head, OpRecord, Registry, Rev, State};
+use sm_op_api::{Delta, Engine, Hash256, Head, Meeting, OpRecord, Registry, Rev, State};
 use sm_poly::{SweepDirectionTable, SweepOrder};
 use sm_protocol::{ExportFormat, ExportNote, ExportResult, ExportSource, ExportedFile, StatusResult};
 
@@ -83,20 +83,37 @@ pub struct SessionHost<'w> {
     ws: &'w mut Workspace,
     relations: Option<EngineRelations>,
     includes: BTreeMap<String, String>,
+    gate: Option<&'w mut dyn Gate>,
+    stopped: Option<Meeting>,
 }
+
+/// What a script that runs for a writer on a shared mesh asks before each statement: the
+/// two-writers check ([`Workspace::admit`]) and the writer's own undo and redo. The host stops
+/// the script at the first statement the gate turns down and keeps the [`Meeting`].
+pub(crate) trait Gate {
+    /// Whether `rec` still means what the writer saw; `Some` is the conflict.
+    fn admit(&mut self, ws: &mut Workspace, rec: &OpRecord) -> Result<Option<Meeting>, SessionError>;
+    /// The writer's own undo.
+    fn undo(&mut self, ws: &mut Workspace) -> Result<(), SessionError>;
+    /// The writer's own redo.
+    fn redo(&mut self, ws: &mut Workspace) -> Result<(), SessionError>;
+}
+
+/// Code of the host error that stops a script at a statement that conflicts.
+pub(crate) const CONFLICT_CODE: &str = "conflict";
 
 impl<'w> SessionHost<'w> {
     /// A host over `ws`. Adjacency is available when the registry has the `topo.related` query.
     pub fn new(ws: &'w mut Workspace) -> Self {
         let relations =
             ws.registry().query_names().contains(&RELATIONS_QUERY).then(|| EngineRelations { engine: ws.session().engine().clone() });
-        Self { ws, relations, includes: BTreeMap::new() }
+        Self { ws, relations, includes: BTreeMap::new(), gate: None, stopped: None }
     }
 
     /// A host for the session operations only (hash, export, save): no adjacency lookup, so no
     /// registry scan per request.
     pub(crate) fn plain(ws: &'w mut Workspace) -> Self {
-        Self { ws, relations: None, includes: BTreeMap::new() }
+        Self { ws, relations: None, includes: BTreeMap::new(), gate: None, stopped: None }
     }
 
     /// In-memory include files, by the name a script gives to `include`.
@@ -104,6 +121,18 @@ impl<'w> SessionHost<'w> {
     pub fn with_includes(mut self, includes: BTreeMap<String, String>) -> Self {
         self.includes = includes;
         self
+    }
+
+    /// Check every statement with `gate` before it runs (a writer on a shared mesh).
+    #[must_use]
+    pub(crate) fn with_gate(mut self, gate: &'w mut dyn Gate) -> Self {
+        self.gate = Some(gate);
+        self
+    }
+
+    /// The conflict that stopped the script, if one did.
+    pub(crate) fn take_stopped(&mut self) -> Option<Meeting> {
+        self.stopped.take()
     }
 
     /// The workspace.
@@ -124,11 +153,22 @@ impl<'w> SessionHost<'w> {
 
     /// Execute a timeline command on the workspace.
     pub fn timeline_command(&mut self, cmd: &TimelineCommand) -> Result<(), SessionError> {
+        if let Some(g) = self.gate.as_deref_mut() {
+            match cmd {
+                TimelineCommand::Undo => return g.undo(self.ws),
+                TimelineCommand::Redo => return g.redo(self.ws),
+                _ => {}
+            }
+        }
         match cmd {
             TimelineCommand::Branch { name, at } => self.ws.fork(name, *at)?,
             TimelineCommand::Checkout(rev) => self.ws.checkout(rev.clone())?,
             TimelineCommand::Undo => self.ws.undo()?,
             TimelineCommand::Redo => self.ws.redo()?,
+            TimelineCommand::Create { name, at } => self.ws.create_branch(name, *at)?,
+            TimelineCommand::Reset { name, to } => self.ws.reset_branch(name, *to)?,
+            TimelineCommand::DeleteBranch(name) => self.ws.delete_branch(name)?,
+            TimelineCommand::RenameBranch { from, to } => self.ws.rename_branch(from, to)?,
             other => {
                 return Err(SessionError::new(
                     "timeline-unsupported",
@@ -389,7 +429,11 @@ impl<'w> SessionHost<'w> {
                 to_json(&r)
             }
             SessionCommand::Save => {
-                self.save()?;
+                // Inside a script run for a writer on a shared mesh the save waits for the end of
+                // the request: a rollback must find nothing on disk.
+                if self.gate.is_none() {
+                    self.save()?;
+                }
                 Ok(strip_nulls(to_json(&self.status_result())?))
             }
             SessionCommand::Hash => Ok(Value::String(self.ws.state_hash().to_hex())),
@@ -428,6 +472,20 @@ impl<'w> SessionHost<'w> {
     }
 }
 
+impl SessionHost<'_> {
+    /// Ask the gate (if any) about `rec`; a conflict stops the script.
+    fn admit(&mut self, rec: &OpRecord) -> Result<(), HostError> {
+        let Some(g) = self.gate.as_deref_mut() else { return Ok(()) };
+        match g.admit(self.ws, rec)? {
+            None => Ok(()),
+            Some(m) => {
+                self.stopped = Some(m);
+                Err(HostError::new(CONFLICT_CODE, "the mesh changed since you last saw it and this statement uses what changed"))
+            }
+        }
+    }
+}
+
 impl Host for SessionHost<'_> {
     fn registry(&self) -> &Registry {
         self.ws.registry()
@@ -442,6 +500,7 @@ impl Host for SessionHost<'_> {
     }
 
     fn apply(&mut self, rec: &OpRecord) -> Result<Delta, HostError> {
+        self.admit(rec)?;
         let opts = ApplyOptions { version: Some(rec.version), ..ApplyOptions::default() };
         match self.ws.apply_json(&rec.name, rec.params.clone(), &opts) {
             Ok(report) => Ok(report.delta),
@@ -450,6 +509,12 @@ impl Host for SessionHost<'_> {
     }
 
     fn query(&mut self, name: &str, params: &Value) -> Result<Value, HostError> {
+        // A query's result can steer the rest of the script: it uses everything.
+        if self.gate.is_some() {
+            let probe =
+                OpRecord::new("script.query", 0, serde_json::json!({ "name": name })).map_err(|e| SessionError::internal(e.to_string()))?;
+            self.admit(&probe)?;
+        }
         let out = self.ws.query(name, params).map_err(SessionError::from)?;
         write_query_file(self.ws.root(), name, params, &out)?;
         Ok(out)

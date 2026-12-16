@@ -120,6 +120,7 @@ pub fn language_summary() -> &'static str {
   control     if c { } else { }   for i in range(0, 3) { }   for i in 1..n { }   include \"file.smesh\"
               (`if c { a } else { b }` is also an expression; `1..n` is the inclusive list 1, 2, ..., n)
   timeline    timeline.branch(\"name\")  timeline.checkout(\"name\")  timeline.undo()  timeline.redo()   (statements, not ops)
+              timeline.reset(\"name\", to: \"<hash>\")  timeline.delete_branch(\"name\")  timeline.rename_branch(\"old\", to: \"new\")
               (`timeline.head()` returns {branch, node} and may be used in expressions)
   session     session.export(\"out.vtu\", format: \"vtu\", mesh: Mesh#1)  session.save()   (statements, not ops)
               (`session.hash()`, `session.status()` and `session.stage()` return values and may be used in expressions)
@@ -141,12 +142,15 @@ pub fn op_help_with_formats(registry: &Registry, name: &str, formats: &[String])
     }
     if let Some(verb) = name.strip_prefix("timeline.") {
         return match verb {
-            "branch" => Ok("timeline.branch(name: string)  (timeline command, not an op)\nFork: create a branch at the current position and switch to it.\n".to_owned()),
+            "branch" => Ok("timeline.branch(name: string, at?: node, switch?: bool)  (timeline command, not an op)\nFork: create a branch at the current position (or at the node `at`) and switch to it. With `switch: false` the branch is only created and you stay where you are.\n".to_owned()),
             "checkout" => Ok("timeline.checkout(ref | node | empty)  (timeline command, not an op)\nMove to a branch (`ref`, or the single positional string), a node by hash (`node`), or the empty state (`empty: true`).\n".to_owned()),
             "undo" => Ok("timeline.undo()  (timeline command, not an op)\nStep back one node; the undone node stays reachable by `checkout`.\n".to_owned()),
             "redo" => Ok("timeline.redo()  (timeline command, not an op)\nStep forward again after an undo.\n".to_owned()),
+            "reset" => Ok("timeline.reset(name: string, to: node)  (timeline command, not an op)\nMove the branch `name` to the node `to` (a hash). When HEAD is on that branch the session moves with it. The nodes it no longer reaches stay checkout-able by hash.\n".to_owned()),
+            "delete_branch" => Ok("timeline.delete_branch(name: string)  (timeline command, not an op)\nDelete a branch other than the one HEAD is on. Its nodes stay in the timeline.\n".to_owned()),
+            "rename_branch" => Ok("timeline.rename_branch(name: string, to: string)  (timeline command, not an op)\nRename a branch; HEAD follows when it is attached to it. `to` must be an unused name.\n".to_owned()),
             "head" => Ok("timeline.head()  (timeline command, not an op)\nReturns the object {branch, node}: the attached branch (absent when detached) and the current node hash (absent in the empty state). May be used in expressions.\n".to_owned()),
-            _ => Err(format!("no timeline command `{name}`; timeline commands: branch, checkout, undo, redo, head")),
+            _ => Err(format!("no timeline command `{name}`; timeline commands: branch, checkout, undo, redo, reset, delete_branch, rename_branch, head")),
         };
     }
     if let Some(verb) = name.strip_prefix("session.") {

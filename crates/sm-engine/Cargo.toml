@@ -9,6 +9,8 @@ license.workspace = true
 
 [dependencies]
 sm-op-api = { path = "../sm-op-api" }
+sm-protocol = { path = "../sm-protocol" }
+sm-core = { path = "../sm-core", features = ["serde"] }
 sm-lang = { path = "../sm-lang" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -17,7 +19,6 @@ thiserror = "2"
 rayon = "1.12"
 
 [dev-dependencies]
-sm-core = { path = "../sm-core", features = ["serde"] }
 sm-testkit = { path = "../sm-testkit" }
 schemars = "1"
 proptest = { version = "1", default-features = false, features = ["std"] }

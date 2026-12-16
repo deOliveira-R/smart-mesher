@@ -404,3 +404,97 @@ pub(crate) fn log(io: &mut Io<'_>, json: bool, s: &StatusResult, status_raw: &Va
     }
     Ok(())
 }
+
+fn short(r: &sm_protocol::Rev) -> String {
+    match r {
+        sm_protocol::Rev::Node(h) => h.to_string().chars().take(8).collect(),
+        sm_protocol::Rev::Ref(n) => n.clone(),
+        _ => "the empty state".to_owned(),
+    }
+}
+
+fn kind_runs(rs: &[sm_protocol::IdRange]) -> String {
+    rs.iter()
+        .map(|r| {
+            if r.end == r.first + 1 {
+                format!("{}#{}", r.kind.name(), r.first)
+            } else {
+                format!("{}#{}..{}", r.kind.name(), r.first, r.end - 1)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// What the others did in between, and what became of the command (`--seen`), on stderr.
+/// `ok`: the command succeeded; a refused or failed one is never called applied.
+pub(crate) fn together(io: &mut Io<'_>, told: &crate::together::Told, ok: bool) {
+    let who = |s: &sm_protocol::MovedStep| s.writer.clone().unwrap_or_else(|| "user".to_owned());
+    let steps = |m: &sm_protocol::Moved| {
+        let mut by: Vec<String> = m.steps.iter().map(who).collect();
+        by.dedup();
+        let ops = m.steps.iter().map(|s| s.op.as_str()).collect::<Vec<_>>().join(", ");
+        let mut t = format!("{} step{} by {} ({ops})", m.steps.len(), if m.steps.len() == 1 { "" } else { "s" }, by.join(" and "));
+        if !m.taken_back.is_empty() {
+            let back = m.taken_back.iter().map(|s| s.op.as_str()).collect::<Vec<_>>().join(", ");
+            t.push_str(&format!(", {} taken back ({back})", m.taken_back.len()));
+        }
+        t
+    };
+    match (&told.conflict, &told.moved) {
+        (Some(c), m) => {
+            let since = m.as_ref().map_or_else(String::new, |m| format!(" node {}", short(&m.from)));
+            let what: Vec<String> = c
+                .uses
+                .iter()
+                .map(|id| match m {
+                    Some(m) if m.reborn.iter().any(|r| r.kind == id.kind() && (r.first..r.end).contains(&id.serial())) => {
+                        format!("{id} was taken back and created again: it is a different entity now")
+                    }
+                    _ => format!("{id} changed"),
+                })
+                .chain(c.settings.iter().map(|l| format!("the {l} settings changed")))
+                .chain(c.everything.then(|| "it uses the whole mesh".to_owned()))
+                .collect();
+            let what = if what.is_empty() { "the check cannot tell what it uses".to_owned() } else { what.join("; ") };
+            let steps = m.as_ref().map_or_else(String::new, |m| format!(" ({})", steps(m)));
+            match &c.branch {
+                Some(b) => {
+                    let sh = &c.shared;
+                    let _ = writeln!(
+                        io.stderr,
+                        "conflict: the mesh changed since{since}{steps} and your command uses what changed ({what}).\n          \
+                         It ran on the mesh as you saw it and is saved on branch {b}; {sh} is untouched.\n          \
+                         You are now on {b}.\n          \
+                         keep {sh}:      smesh checkout {sh} && smesh branch --delete {b}\n          \
+                         take this one:  smesh adopt {b} --into {sh}   ({sh}'s work is kept as {sh}.kept.<n> if it moved)\n          \
+                         look at both:   smesh log (this branch), smesh checkout {sh} (the other)"
+                    );
+                }
+                None => {
+                    let _ = writeln!(
+                        io.stderr,
+                        "conflict: the mesh changed since{since}{steps} and your command uses what changed ({what}).\n          \
+                         On the mesh as you saw it, it fails. Nothing was changed; you are still on {}. Look again before you retry.",
+                        c.shared
+                    );
+                }
+            }
+        }
+        (None, Some(m)) => {
+            let _ = writeln!(
+                io.stderr,
+                "note: the mesh changed since node {} ({}). {}{}",
+                short(&m.from),
+                steps(m),
+                if ok { "Your command does not use what changed; applied." } else { "Your command was not applied; the error follows." },
+                if m.reborn.is_empty() {
+                    String::new()
+                } else {
+                    format!("\n      Reborn (the same number names another entity now): {}", kind_runs(&m.reborn))
+                }
+            );
+        }
+        (None, None) => {}
+    }
+}

@@ -25,4 +25,5 @@ mod schema;
 mod script_formats;
 mod script_print;
 mod script_record;
+mod timeline_edit;
 mod w2;

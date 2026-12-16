@@ -266,7 +266,15 @@ timeline.checkout("main")            // a branch by name                        
 timeline.checkout(node: "<hash>")    // a node, detached                                                   (Rev::Node)
 timeline.checkout(empty: true)       // the empty state                                                    (Rev::Empty)
 timeline.undo()    timeline.redo()                                                                          (Session::undo / redo)
+timeline.branch("keep", switch: false)  // create a branch (at `at:` or here) and stay where you are      (create_branch_at)
+timeline.reset("main", to: "<hash>")    // move a branch to a node; the session follows when attached      (Session::reset_branch)
+timeline.delete_branch("old")           // not the attached branch; its nodes stay                          (Session::delete_branch)
+timeline.rename_branch("a", to: "b")    // HEAD follows when attached                                       (Session::rename_branch)
 ```
+
+These last four exist so that the journal export of a process (`sm-engine` script export) can say every ref edit: `reset` takes a node hash (`to:`, checked like `at:`), and the
+host's refusals (unknown branch, deleting the attached one, an existing target name) come back as `timeline-failed` with the host's code. `ReplayHost` is the fresh-session
+host that runs such a script (`verify_recording`, the engine's journal check).
 
 `timeline.branch("x", at: "<hash>")` forks at an earlier node instead of the current position (`Workspace::fork(.., at)`).
 Revisions are the contract's `sm_op_api::Rev`: the interpreter parses the hash text, so a malformed `node:` or `at:` is `invalid-argument` at that argument and never

@@ -9,7 +9,7 @@ use sm_core::{EntityId, Point3, Vector3};
 #[cfg(feature = "test-hooks")]
 use sm_fmath::FMath;
 use sm_mesh_api::{CellShape, Param};
-use sm_scheme_api::{ElemShape, FailureKind, GenCtx, GenerateFailure, NodeKey, Patch, PatchNode, Target};
+use sm_scheme_api::{ElemShape, FailureKind, GenCtx, GenerateFailure, NodeKey, Patch, PatchNode, Target, geom};
 use sm_topo_api::{Dim, TopologyView, TopologyViewExt};
 use std::collections::BTreeSet;
 
@@ -216,7 +216,7 @@ fn shared_edge_top(
         return Err(format!("edge {e}: ends have no column"));
     };
     if ma == mb {
-        return Err(format!("imprinted edge {e} is closed; a many-to-many sweep over it is not supported"));
+        return closed_edge_top(cx, target_edges, e, ma, k);
     }
     let hits: Vec<(EntityId, bool)> = target_edges
         .iter()
@@ -236,6 +236,24 @@ fn shared_edge_top(
     };
     let n = cx.intervals(*f).ok_or_else(|| format!("edge {f} has no interval count"))?;
     Ok(NodeKey::new(*f, if *same { k.index } else { n - k.index }))
+}
+
+/// [`shared_edge_top`] for a closed imprinted edge (a circle with one vertex): the target is the
+/// closed target edge at the image vertex `m`; it runs the same way round as `e` when the
+/// tangents at the start vertex agree, else the other way.
+fn closed_edge_top(cx: &GenCtx<'_>, target_edges: &[EntityId], e: EntityId, m: EntityId, k: NodeKey) -> Result<NodeKey, String> {
+    let t: &dyn TopologyView = cx.input.topo;
+    let hits: Vec<EntityId> = target_edges.iter().copied().filter(|f| t.edge_ends(*f) == Some((m, m))).collect();
+    let [f] = hits.as_slice() else {
+        return Err(format!("imprinted closed edge {e}: {} closed target edges at the image of its vertex (need exactly one)", hits.len()));
+    };
+    let n = cx.intervals(*f).ok_or_else(|| format!("edge {f} has no interval count"))?;
+    let (ts, tg) = (geom::edge_tangent(t, e, 0.0).map_err(|x| x.to_string())?, geom::edge_tangent(t, *f, 0.0).map_err(|x| x.to_string())?);
+    let dot = ts.dot(tg);
+    if dot.abs() < 0.5 {
+        return Err(format!("imprinted closed edge {e}: its image {f} does not run along it (tangent cosine {dot:.3})"));
+    }
+    Ok(NodeKey::new(*f, if dot > 0.0 { k.index } else { n - k.index }))
 }
 
 /// Generate the cells of a sweep (the target face is a copy meshed by the driver).
@@ -286,6 +304,12 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
     for k in &keys {
         let top = if let Some([_, g]) = pairs.iter().find(|p| p[0] == k.owner) {
             Some(NodeKey::new(*g, k.index))
+        } else if let Ok(i) = st.interior.binary_search_by_key(&k.owner, |p| p[0])
+            && st.link_of_bare(t, k.owner).is_none()
+        {
+            // A vertex without a vertical edge, inside a cap: a created column ending at the
+            // target vertex.
+            Some(NodeKey::vertex(st.interior[i][1]))
         } else if t.dim_of(k.owner) == Some(Dim::Edge)
             && !linking_edges.contains(&k.owner)
             && source_edges.iter().filter(|e| e.contains(&k.owner)).count() >= 2
@@ -315,6 +339,21 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
             c
         } else {
             match t.dim_of(k.owner) {
+                Some(Dim::Vertex) if st.interior.binary_search_by_key(&k.owner, |p| p[0]).is_ok() => {
+                    // On a linking face with no vertical edge: follow the grid line of the face.
+                    let l = st.link_of_bare(t, k.owner).ok_or_else(|| fatal(format!("vertex {} has no column", k.owner)))?;
+                    let line = cx.strip_from(l, *k).ok_or_else(|| {
+                        fatal(format!("vertex {} starts no grid line of linking face {l} (is it a corner of the face's grid?)", k.owner))
+                    })?;
+                    let w = st.interior[st.interior.binary_search_by_key(&k.owner, |p| p[0]).unwrap_or(0)][1];
+                    if line.last() != Some(&NodeKey::vertex(w)) {
+                        return Err(fatal(format!(
+                            "the grid line of linking face {l} from vertex {} does not end at its image {w}",
+                            k.owner
+                        )));
+                    }
+                    line
+                }
                 Some(Dim::Vertex) => {
                     let ci = st
                         .columns

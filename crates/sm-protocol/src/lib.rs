@@ -21,6 +21,7 @@ mod error;
 pub mod fixtures;
 mod request;
 mod result;
+mod writer;
 
 // Re-exported so front ends need not depend on three contract crates for the wire's id types.
 pub use sm_core::EntityId;
@@ -33,6 +34,7 @@ pub use result::{
     ApplyResult, CatalogResult, ExportNote, ExportResult, ExportedFile, HashResult, NoteSeverity, ScriptInput, ScriptRecordResult,
     ScriptResult, SessionScriptResult, StatusResult,
 };
+pub use writer::{Conflict, IdRange, Moved, MovedStep, WriterContext, WriterReply, kinds};
 
 /// Protocol version carried in [`CatalogResult::protocol`]. 0 means unstable until W3: any
 /// change may land without a bump.

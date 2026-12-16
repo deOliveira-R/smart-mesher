@@ -41,8 +41,14 @@ pub struct Columns {
     pub interfaces: Vec<EntityId>,
     /// Linking faces, ascending.
     pub linking: Vec<EntityId>,
-    /// One column per source vertex, ascending by vertex.
+    /// One column per source vertex that has a vertical edge, ascending by vertex.
     pub columns: Vec<Column>,
+    /// `[source vertex, target vertex]` of the vertices that have no vertical edge (an
+    /// imprinted line's own vertex inside a cap, put there by a neighbour): their target is the
+    /// vertex one common sweep translation away. Ascending by source; empty (and absent from
+    /// the serialised form) when every cap vertex has a column.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub interior: Vec<[EntityId; 2]>,
     /// The member owning each step of a column.
     pub step_member: Vec<usize>,
 }
@@ -62,6 +68,12 @@ impl Columns {
         self.vertex_map(t).into_iter().filter(|(a, _)| vs.binary_search(a).is_ok()).collect()
     }
 
+    /// The linking face a vertex without a vertical edge lies on, if any (a vertex of an
+    /// imprinted line inside a cap has none).
+    pub fn link_of_bare(&self, t: &dyn TopologyView, v: EntityId) -> Option<EntityId> {
+        self.linking.iter().copied().find(|l| t.face_edges(*l).iter().any(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == v || b == v)))
+    }
+
     /// The end (target) vertex of a column.
     pub fn end_vertex(&self, t: &dyn TopologyView, c: &Column) -> Option<EntityId> {
         let (e, fwd) = c.path.last()?;
@@ -69,9 +81,14 @@ impl Columns {
         Some(if *fwd { b } else { a })
     }
 
-    /// `(source vertex, target vertex)` for every column, ascending by source.
+    /// `(source vertex, target vertex)` for every column and every vertex without a vertical edge, ascending by source.
     pub fn vertex_map(&self, t: &dyn TopologyView) -> Vec<(EntityId, EntityId)> {
-        self.columns.iter().filter_map(|c| Some((c.vertex, self.end_vertex(t, c)?))).collect()
+        let mut v: Vec<(EntityId, EntityId)> = self.columns.iter().filter_map(|c| Some((c.vertex, self.end_vertex(t, c)?))).collect();
+        if !self.interior.is_empty() {
+            v.extend(self.interior.iter().map(|p| (p[0], p[1])));
+            v.sort_unstable();
+        }
+        v
     }
 }
 
@@ -157,6 +174,20 @@ pub fn discover_columns(
     discover_column_sets(t, members, &[source], &[target])
 }
 
+/// How much of the imprinted-cap support a discovery may use.
+///
+/// The automatic search tries [`Strict`](Reach::Strict) first on every candidate, so a piece that
+/// had a valid pair keeps the pair it always had; only a piece with none goes on to
+/// [`Relaxed`](Reach::Relaxed).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// Every cap vertex has a vertical edge, and the columns of a single piece have equal length.
+    Strict,
+    /// A cap vertex without a vertical edge is paired with its image one translation away, and
+    /// the columns of a single piece may differ in length (their interval counts add up).
+    Relaxed,
+}
+
 /// [`discover_columns`] for sets of faces: many-to-many over imprinted faces (a volume whose
 /// bottom and top are each split into several faces by imprinted lines, with no internal
 /// face). Every source face must have a target face whose vertices are exactly the ends of
@@ -172,6 +203,17 @@ pub fn discover_column_sets(
     members: &[(EntityId, Vec<EntityId>)],
     sources: &[EntityId],
     targets: &[EntityId],
+) -> Result<Columns, SweepError> {
+    discover_sets_with(t, members, sources, targets, Reach::Relaxed)
+}
+
+/// [`discover_column_sets`] with the given [`Reach`].
+pub(crate) fn discover_sets_with(
+    t: &dyn TopologyView,
+    members: &[(EntityId, Vec<EntityId>)],
+    sources: &[EntityId],
+    targets: &[EntityId],
+    reach: Reach,
 ) -> Result<Columns, SweepError> {
     #[cfg(feature = "test-hooks")]
     counters::bump();
@@ -226,7 +268,8 @@ pub fn discover_column_sets(
     let piece_edges: BTreeSet<EntityId> = all.iter().flat_map(|f| t.face_edges(*f).iter().copied()).collect();
     let pos = |v: EntityId| geom::vertex_point(t, v).map_err(|e| no(e.to_string()));
     let mut columns = Vec::with_capacity(vs.len());
-    for &v in &vs {
+    let mut bare: Vec<EntityId> = Vec::new();
+    'vertices: for &v in &vs {
         let mut path: Vec<(EntityId, bool)> = Vec::new();
         let (mut cur, mut last, mut dir): (EntityId, Option<EntityId>, Option<Vector3>) = (v, None, None);
         for _ in 0..MAX_STEPS {
@@ -247,6 +290,11 @@ pub fn discover_column_sets(
                     }
                 })
                 .collect();
+            if cands.is_empty() && path.is_empty() && reach == Reach::Relaxed {
+                // No vertical edge: maybe a vertex of an imprinted line (matched below).
+                bare.push(v);
+                continue 'vertices;
+            }
             let pick = match (cands.as_slice(), dir) {
                 ([one], _) => *one,
                 (many, Some(d)) if !many.is_empty() => {
@@ -285,6 +333,7 @@ pub fn discover_column_sets(
         }
         columns.push(Column { vertex: v, path });
     }
+    let interior = match_bare_vertices(t, &columns, &bare, &vg)?;
     let ends: BTreeSet<EntityId> = columns
         .iter()
         .filter_map(|c| {
@@ -292,12 +341,17 @@ pub fn discover_column_sets(
             let (a, b) = t.edge_ends(*e)?;
             Some(if *fwd { b } else { a })
         })
+        .chain(interior.iter().map(|p| p[1]))
         .collect();
-    if ends.len() != columns.len() {
+    if ends.len() != columns.len() + interior.len() {
         return Err(no("two columns end at one target vertex"));
     }
     let steps = columns.first().map_or(0, |c| c.path.len());
-    if steps == 0 || columns.iter().any(|c| c.path.len() != steps) {
+    // A single piece may have columns of different numbers of edges (a wall split into bands by
+    // neighbours of another extent on one side only); their interval counts then add up to the
+    // same layer count. A composite stack needs the same steps in every column.
+    let uneven = columns.iter().any(|c| c.path.len() != steps);
+    if steps == 0 || columns.iter().any(|c| c.path.is_empty()) || (uneven && (members.len() != 1 || reach == Reach::Strict)) {
         return Err(no("columns have different lengths"));
     }
     let linking_of = |m: &(EntityId, Vec<EntityId>)| -> Vec<EntityId> {
@@ -351,6 +405,7 @@ pub fn discover_column_sets(
                     let (a, b) = t.edge_ends(*e)?;
                     Some(if *fwd { b } else { a })
                 })
+                .chain(interior.iter().filter(|p| sv.binary_search(&p[0]).is_ok()).map(|p| p[1]))
                 .collect();
             ends.sort_unstable();
             ends.dedup();
@@ -391,8 +446,58 @@ pub fn discover_column_sets(
         interfaces,
         linking,
         columns,
+        interior,
         step_member,
     })
+}
+
+/// Match the vertices that have no vertical edge to target vertices: the target is the free
+/// target vertex one common translation away, the translation being that of every column.
+/// Refuses (with the interior-vertex sentence) when the columns do not share one translation
+/// (a twist) or a vertex finds no unique image.
+fn match_bare_vertices(
+    t: &dyn TopologyView,
+    columns: &[Column],
+    bare: &[EntityId],
+    vg: &[EntityId],
+) -> Result<Vec<[EntityId; 2]>, SweepError> {
+    let Some(&first_bare) = bare.first() else { return Ok(Vec::new()) };
+    let refuse =
+        |why: &str| no(format!("vertex {first_bare} needs exactly one linking edge, found 0{}{why}", interior_vertex_hint(true, 0)));
+    let pos = |v: EntityId| geom::vertex_point(t, v).map_err(|e| no(e.to_string()));
+    let tol = t.tolerance().linear;
+    let mut shift: Option<Vector3> = None;
+    let mut used: BTreeSet<EntityId> = BTreeSet::new();
+    for c in columns {
+        let Some((e, fwd)) = c.path.last() else { continue };
+        let (a, b) = t.edge_ends(*e).ok_or_else(|| no("edge without ends"))?;
+        let end = if *fwd { b } else { a };
+        let d = pos(end)? - pos(c.vertex)?;
+        match shift {
+            None => shift = Some(d),
+            Some(s) if (d - s).norm() > tol => return Err(refuse(" (the columns are not one translation)")),
+            Some(_) => {}
+        }
+        used.insert(end);
+    }
+    let shift = shift.ok_or_else(|| refuse(""))?;
+    let mut out = Vec::with_capacity(bare.len());
+    for &v in bare {
+        let want = pos(v)? + shift;
+        let mut hit: Option<EntityId> = None;
+        for &g in vg.iter().filter(|g| !used.contains(*g)) {
+            if (pos(g)? - want).norm() <= tol {
+                if hit.is_some() {
+                    return Err(refuse(" (two target vertices match)"));
+                }
+                hit = Some(g);
+            }
+        }
+        let g = hit.ok_or_else(|| refuse(" (no target vertex one translation away)"))?;
+        used.insert(g);
+        out.push([v, g]);
+    }
+    Ok(out)
 }
 
 /// The interior-vertex hint: only when the walk is still at its start vertex with no linking edge.

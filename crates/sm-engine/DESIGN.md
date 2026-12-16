@@ -93,12 +93,17 @@ tip state, and HEAD and the position's state.
 A *durable* journal describes the project, not one checkout: HEAD is per checkout (a fresh clone
 stands on `main` wherever the origin ended), so for it only the refs must end equal, and a step that
 starts elsewhere than the model stands gets the checkout it implies (written as `// implied
-checkout`). A log of this checkout (cache or memory) is strict: every step must start where the
-one before ended.
+checkout`). A log of this checkout (cache or memory) is strict: every step of one writer must
+start where that writer's step before it ended. With two writers on one live mesh each writer has
+its own HEAD: the cache log keeps the reflog's `writer` label (journal files never carry it), a
+named writer's steps are followed from where each starts, and before the default writer's next
+step, and at the end, the script checks out the shared HEAD again (or, inside a named writer's
+turn, that writer's HEAD).
 
-Statements the language lacks (`reset`, deleting or renaming a branch, creating a branch without
-switching to it) are written as `// NOT REPRODUCED ...` comments; the export is then `complete =
-false` and says so in `notes`. (`timeline.reset` would be a sm-lang addition: reported, not made.)
+Every ref edit has a statement: `timeline.reset`, `timeline.delete_branch`,
+`timeline.rename_branch` and `timeline.branch(.., switch: false)`, so today's journals export with
+`complete = true`. A step the language could not say would be written as a `// NOT REPRODUCED ...`
+comment, with `complete = false` and a note.
 
 **Staged inputs** are named in the ops by content hash only. The export lists them (`inputs`,
 and `// requires input sha256:..` in the header) and, when the source project holds the blob,

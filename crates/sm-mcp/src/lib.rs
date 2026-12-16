@@ -14,7 +14,8 @@
 //! - `core__batch`, whose schema is the registry's batch schema;
 //! - fixed tools without `__` in the name (they cannot collide with op tools): `run_script`,
 //!   `session_hash`, `session_export`, `session_script`, `session_status`, `timeline_branch`,
-//!   `timeline_checkout`, `timeline_undo`, `timeline_redo`, `timeline_log` and `help`.
+//!   `timeline_checkout`, `timeline_adopt`, `timeline_delete`, `timeline_undo`, `timeline_redo`, `timeline_log` and
+//!   `help`.
 //!
 //! Results: the endpoint's result is `structuredContent` (a non-object result `v` is wrapped as
 //! `{"result": v}`) and the same JSON, compact, is the text content. Application errors of the
@@ -28,6 +29,7 @@
 //! so the text is the exact JSON of `structuredContent`.
 
 mod server;
+mod together;
 mod tools;
 mod version;
 

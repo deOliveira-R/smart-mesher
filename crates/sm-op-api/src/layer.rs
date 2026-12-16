@@ -165,6 +165,27 @@ impl Digest {
     }
 }
 
+/// Which rows of a layer differ between two states, as reported by [`LayerType::changes`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RowChanges {
+    /// Every differing row is about one of `ids` (before or after the change); `global` says
+    /// whether a global row (a row about no entity: a default, a budget) differs.
+    Rows {
+        /// Ids that every differing row is about.
+        ids: std::collections::BTreeSet<EntityId>,
+        /// Whether a global row differs.
+        global: bool,
+    },
+}
+
+impl RowChanges {
+    /// Differing rows about `ids` only, with no global row.
+    pub fn rows(ids: impl IntoIterator<Item = EntityId>) -> Self {
+        RowChanges::Rows { ids: ids.into_iter().collect(), global: false }
+    }
+}
+
 /// Implemented by a concept node for each store it contributes to the state.
 pub trait LayerType: Clone + Send + Sync + 'static {
     /// Unique layer name (see [`names`]).
@@ -204,6 +225,16 @@ pub trait LayerType: Clone + Send + Sync + 'static {
     /// not return `false` when `on_retired` would change anything. Default: `true`.
     fn references_any(&self, _ids: &[EntityId]) -> bool {
         true
+    }
+    /// Which rows differ between `before` and `self` (two-writers design, section 2.1): the ids
+    /// every differing row is about and whether a global row differs. `None` (the default)
+    /// means "cannot tell", which makes every command that uses this layer conflict when the
+    /// layer differs. Must never under-report: a row that differs, or whose coboundary or
+    /// neighbourhood the layer's readers consult, must be named. Counters that only name or
+    /// order what an op creates (allocation counters, command sequence numbers) are not rows
+    /// and must be ignored. Equality is the quantization of the state hash.
+    fn changes(&self, _before: &Self) -> Option<RowChanges> {
+        None
     }
     /// Persisted-snapshot hook for very large layers (mesh arrays). `Ok(None)` (the default)
     /// means "replay to rebuild"; `Some(bytes)` lets a storage backend persist the layer and
@@ -249,6 +280,8 @@ pub trait Layer: Any + Send + Sync {
     fn on_retired(&mut self, ids: &[EntityId]);
     /// See [`LayerType::references_any`].
     fn references_any(&self, ids: &[EntityId]) -> bool;
+    /// See [`LayerType::changes`]; `None` also when `before` is a layer of another type.
+    fn changes_dyn(&self, before: &dyn Layer) -> Option<RowChanges>;
     /// See [`LayerType::snapshot`].
     fn snapshot(&self) -> Result<Option<Vec<u8>>, CodecError>;
     /// See [`LayerType::supports_snapshot`]. Default: `false`.
@@ -296,6 +329,9 @@ impl<T: LayerType> Layer for T {
     }
     fn references_any(&self, ids: &[EntityId]) -> bool {
         LayerType::references_any(self, ids)
+    }
+    fn changes_dyn(&self, before: &dyn Layer) -> Option<RowChanges> {
+        before.as_any().downcast_ref::<T>().and_then(|b| LayerType::changes(self, b))
     }
     fn snapshot(&self) -> Result<Option<Vec<u8>>, CodecError> {
         LayerType::snapshot(self)

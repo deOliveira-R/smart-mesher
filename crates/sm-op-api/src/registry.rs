@@ -9,7 +9,7 @@ use crate::batch::Batch;
 use crate::codec::{CodecError, Value, from_value};
 use crate::error::RegistryError;
 use crate::layer::{Layer, LayerRole, LayerType};
-use crate::op::{Delta, Op, OpRecord, TypedOp};
+use crate::op::{Delta, Op, OpRecord, TypedOp, Uses};
 use crate::query::{QueryCtx, QueryInfo, QueryType, TypedQ, TypedQuery};
 use crate::state::{State, StateSnapshot};
 use sm_core::EntityKind;
@@ -704,6 +704,20 @@ impl Registry {
     /// the `Err`), so one broken op does not hide the batch.
     pub fn batch_schema(&self) -> Result<Schema, RegistryError> {
         batch_schema::build(self.ops.values().map(|t| t.as_ref()), Self::info)
+    }
+
+    /// What the op stored in `rec` reads or overwrites in `state` (see [`Op::reads`]). A record
+    /// that does not decode, or an op that declares nothing, is [`Uses::Everything`]. A
+    /// `core.batch` is the union of its members' uses at `state` when every member declares
+    /// some ([`Batch::uses`]).
+    pub fn uses_of(&self, rec: &OpRecord, state: &State) -> Uses {
+        let Ok(op) = self.decode(rec) else {
+            return Uses::Everything;
+        };
+        match op.as_any().downcast_ref::<Batch>() {
+            Some(b) => b.uses(self, state),
+            None => op.reads(state),
+        }
     }
 
     /// Decode a stored record, running migrations from its version up to the current one.

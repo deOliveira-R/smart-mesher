@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{METHODS, Request, RpcError};
+use crate::{METHODS, Request, RpcError, WriterContext, WriterReply};
 
 /// A JSON-RPC 2.0 request: `{"jsonrpc":"2.0","id":..,"method":..,"params":..}`.
 ///
@@ -18,12 +18,23 @@ pub struct Envelope {
     /// Method and params.
     #[serde(flatten)]
     pub request: Request,
+    /// Who sends it and where that writer stands (two-writers design); absent for a client that
+    /// acts on the mesh as it is now. An envelope without it serializes and dispatches as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writer: Option<WriterContext>,
 }
 
 impl Envelope {
-    /// Wrap a request with `jsonrpc: "2.0"`.
+    /// Wrap a request with `jsonrpc: "2.0"` and no writer.
     pub fn new(id: Value, request: Request) -> Self {
-        Self { jsonrpc: "2.0".into(), id, request }
+        Self { jsonrpc: "2.0".into(), id, request, writer: None }
+    }
+
+    /// The same envelope sent by a writer.
+    #[must_use]
+    pub fn with_writer(mut self, writer: WriterContext) -> Self {
+        self.writer = Some(writer);
+        self
     }
 
     /// Parse one JSON text, mapping failures to the JSON-RPC errors: invalid JSON is
@@ -108,16 +119,25 @@ pub struct Response {
     /// Failure.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<RpcError>,
+    /// The writer's new context, present when the request carried one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writer: Option<WriterReply>,
 }
 
 impl Response {
     /// A success reply.
     pub fn ok(id: Value, result: Value) -> Self {
-        Self { jsonrpc: "2.0".into(), id, result: Some(result), error: None }
+        Self { jsonrpc: "2.0".into(), id, result: Some(result), error: None, writer: None }
     }
     /// A failure reply.
     pub fn err(id: Value, error: RpcError) -> Self {
-        Self { jsonrpc: "2.0".into(), id, result: None, error: Some(error) }
+        Self { jsonrpc: "2.0".into(), id, result: None, error: Some(error), writer: None }
+    }
+    /// The same reply carrying the writer's new context.
+    #[must_use]
+    pub fn with_writer(mut self, writer: Option<WriterReply>) -> Self {
+        self.writer = writer;
+        self
     }
 }
 
@@ -128,8 +148,29 @@ pub trait Endpoint {
     /// of [`Request`]); errors carry the contract `code()` string in [`RpcError::kind`].
     fn call(&mut self, req: Request) -> Result<Value, RpcError>;
 
-    /// Execute a whole envelope and build the reply.
+    /// Execute one request for a named writer: where it stands and what it last saw travel in
+    /// `writer`. The default has no writer support: a request that carries a writer fails with
+    /// kind `writer-unsupported` (a writer must never believe it is protected when it is not),
+    /// and one that does not is [`call`](Self::call). Returns the writer's new context with the
+    /// result.
+    fn call_as(&mut self, req: Request, writer: Option<&WriterContext>) -> (Result<Value, RpcError>, Option<WriterReply>) {
+        match writer {
+            None => (self.call(req), None),
+            Some(_) => (Err(RpcError::application(crate::kinds::WRITER_UNSUPPORTED, "this endpoint cannot act for a named writer")), None),
+        }
+    }
+
+    /// Execute a whole envelope and build the reply. An envelope without `writer` goes through
+    /// [`call`](Self::call) exactly as before; one with it through [`call_as`](Self::call_as).
     fn handle(&mut self, env: Envelope) -> Response {
+        if let Some(w) = env.writer.as_ref() {
+            let (r, reply) = self.call_as(env.request, Some(w));
+            let out = match r {
+                Ok(v) => Response::ok(env.id, v),
+                Err(e) => Response::err(env.id, e),
+            };
+            return out.with_writer(reply);
+        }
         match self.call(env.request) {
             Ok(v) => Response::ok(env.id, v),
             Err(e) => Response::err(env.id, e),

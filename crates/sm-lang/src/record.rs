@@ -10,12 +10,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value as Json;
-use sm_op_api::{Engine, Hash256, Head, Meta, OpRecord, QuietControl, Registry, Session, State, Timeline, TimelineError};
+use sm_op_api::{Engine, Hash256, Head, OpRecord, Registry, Timeline};
 
-use crate::host::{Host, HostError, SessionCommand, TimelineCommand, TimelineHead};
 use crate::interp::{Interpreter, Options};
 use crate::parser::{ParseLimits, parse_with};
 use crate::print::{PrintError, PrintNote, Printer, Style, string_lit};
+use crate::replay::ReplayHost;
 
 /// Which part of the timeline is recorded.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -559,72 +559,6 @@ fn walk_refs(em: &mut Em<'_>, head: &Head) -> Result<(), RecordError> {
 
 // ---- verification --------------------------------------------------------------------------------
 
-/// A fresh [`Session`] as a [`Host`]: the replay target of [`verify_recording`].
-struct ReplayHost {
-    session: Session,
-}
-
-fn host_err(code: &str, message: String) -> HostError {
-    HostError::new(code, message)
-}
-
-fn tl_err(e: &TimelineError) -> HostError {
-    host_err(e.code(), e.to_string()).with_refusal(e.refusal().map(|r| r.code.as_ref()))
-}
-
-impl Host for ReplayHost {
-    fn registry(&self) -> &Registry {
-        self.session.engine().registry()
-    }
-
-    fn state(&self) -> &State {
-        self.session.state()
-    }
-
-    fn apply(&mut self, rec: &OpRecord) -> Result<sm_op_api::Delta, HostError> {
-        let q = QuietControl::new();
-        self.session.apply_record(rec.clone(), Meta::default(), &q.control()).map(|(_, d)| d).map_err(|e| tl_err(&e))
-    }
-
-    fn query(&mut self, name: &str, params: &Json) -> Result<Json, HostError> {
-        let q = QuietControl::new();
-        self.session
-            .engine()
-            .run_query(self.session.state(), name, params, &q.control())
-            .map_err(|e| host_err(e.code(), e.to_string()).with_refusal(e.refusal().map(|r| r.code.as_ref())))
-    }
-
-    fn timeline(&mut self, cmd: &TimelineCommand) -> Result<(), HostError> {
-        let q = QuietControl::new();
-        let r = match cmd {
-            TimelineCommand::Branch { name, at: None } => self.session.branch(name),
-            TimelineCommand::Branch { name, at: Some(h) } => self
-                .session
-                .create_branch_at(name, *h)
-                .and_then(|()| self.session.checkout(sm_op_api::Rev::Ref(name.clone()), &q.control())),
-            TimelineCommand::Checkout(rev) => self.session.checkout(rev.clone(), &q.control()),
-            TimelineCommand::Undo => self.session.undo(),
-            TimelineCommand::Redo => self.session.redo(),
-        };
-        r.map_err(|e| tl_err(&e))
-    }
-
-    fn timeline_head(&mut self) -> Result<TimelineHead, HostError> {
-        let branch = match self.session.head() {
-            Head::Ref(r) => Some(r.clone()),
-            Head::Detached(_) => None,
-        };
-        Ok(TimelineHead::new(branch, self.session.position().map(|h| h.to_hex())))
-    }
-
-    fn session(&mut self, cmd: &SessionCommand) -> Result<Json, HostError> {
-        match cmd {
-            SessionCommand::Hash => Ok(Json::String(self.session.state().hash().to_hex())),
-            _ => Err(host_err("session-unsupported", format!("`session.{}` is not supported by the replay host", cmd.verb()))),
-        }
-    }
-}
-
 /// How one recorded ref came out in the replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -668,7 +602,7 @@ pub fn verify_recording(engine: &Engine, tl: &Timeline, head: &Head, rec: &Recor
     let limits = ParseLimits { max_source_bytes: usize::MAX / 2, ..ParseLimits::default() };
     let parsed = parse_with(0, &rec.text, limits);
     let stmts: Vec<(u32, u32)> = parsed.script.stmts.iter().map(|s| (s.span.lo, s.span.hi)).collect();
-    let mut host = ReplayHost { session: Session::new(engine.clone()) };
+    let mut host = ReplayHost::new(engine.clone());
     let report = {
         let mut it = Interpreter::new(&mut host, Options { parse: limits, ..Options::default() });
         it.run_source("record.smesh", &rec.text)
@@ -686,11 +620,11 @@ pub fn verify_recording(engine: &Engine, tl: &Timeline, head: &Head, rec: &Recor
             code: d.code.to_owned(),
             message: d.message.clone(),
             hint,
-            nodes_applied: host.session.timeline().len(),
+            nodes_applied: host.replayed().timeline().len(),
         });
     }
     let reg = engine.registry();
-    let replay = host.session.timeline();
+    let replay = host.replayed().timeline();
     let chain = |t: &Timeline, tip: Hash256, migrate: bool| -> Option<Vec<OpRecord>> {
         let path = t.path_to_root(tip).ok()?;
         path.iter()
@@ -713,7 +647,7 @@ pub fn verify_recording(engine: &Engine, tl: &Timeline, head: &Head, rec: &Recor
         };
         refs.insert(name.clone(), RefCheck { tip_state_equal, records_equal });
     }
-    let replay_head = match host.session.head() {
+    let replay_head = match host.replayed().head() {
         Head::Ref(r) => Some(r.clone()),
         Head::Detached(_) => None,
     };

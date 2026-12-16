@@ -44,6 +44,15 @@ fn ser_ops<S: serde::Serializer>(ops: &[OpRecord], ser: S) -> Result<S::Ok, S::E
     canon.serialize(ser)
 }
 
+fn has_reference(v: &Value) -> bool {
+    match v {
+        Value::String(s) => s.starts_with('$'),
+        Value::Array(a) => a.iter().any(has_reference),
+        Value::Object(m) => m.values().any(has_reference),
+        _ => false,
+    }
+}
+
 type Outputs = Vec<BTreeMap<String, Vec<EntityId>>>;
 
 /// JSON-schema pattern of a batch reference string: `$<i>.<role>`, `$<i>.<role>[<k>]` or
@@ -89,6 +98,41 @@ impl TypedOp for Batch {
 }
 
 impl Batch {
+    /// What the batch reads or overwrites at `state`: the union of its members' uses at `state`
+    /// when every member declares some **and none uses a star**, else
+    /// [`Uses::Everything`](crate::op::Uses::Everything). A member that carries a `$<i>.<role>`
+    /// reference (it names an id an earlier member allocates), a nested batch or a record that
+    /// does not decode makes it `Everything`: a member can change the neighbourhood a later one
+    /// reads, so only members whose ids all pre-exist are combined.
+    ///
+    /// "Uses a star" is decided without asking the op: a member's uses are *not* a star when every
+    /// id they name (`live` and the rows of every layer) is one the member's own params name
+    /// (the registry's schema says which params are entities) and no layer is used as a whole
+    /// (`all`). Any other member (a neighbourhood read, such as the closure `mesh.run` consults)
+    /// makes the batch `Everything`, because an earlier member can move that neighbourhood and a
+    /// union taken at the initial state would miss rows the later member reads.
+    pub fn uses(&self, registry: &crate::registry::Registry, state: &crate::state::State) -> crate::op::Uses {
+        use crate::op::{UseSet, Uses};
+        let mut all = UseSet::new();
+        for rec in &self.ops {
+            if rec.name == Self::NAME || has_reference(&rec.params) {
+                return Uses::Everything;
+            }
+            let Uses::Some(u) = registry.uses_of(rec, state) else {
+                return Uses::Everything;
+            };
+            let Ok(schema) = registry.schema(&rec.name) else {
+                return Uses::Everything;
+            };
+            let named = Uses::named_params(&rec.params, &schema);
+            if u.layers.values().any(|l| l.all) || !u.named_ids().is_subset(&named) {
+                return Uses::Everything;
+            }
+            all.union(u);
+        }
+        Uses::Some(all)
+    }
+
     /// Flatten `records` into one batch whose application gives the same state as applying
     /// `records` one after another (a front end squashing an undo group into one node).
     ///

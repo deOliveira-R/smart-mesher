@@ -134,6 +134,13 @@ pub struct Global {
     /// Print machine-readable JSON on stdout (the server's result, or `{"error": ...}`).
     #[arg(long, global = true)]
     pub json: bool,
+    /// The node you last looked at (`smesh status` prints it; also `SMESH_SEEN`). Without it a
+    /// command acts on the mesh as it is now. With it, when the mesh has moved since, the command
+    /// is applied if it does not use what changed, and otherwise it runs on the mesh you saw and is
+    /// saved on a side branch (exit code 3); `undo` and `redo` then take back only your own steps.
+    /// Needs a warm server (`--warm`).
+    #[arg(long, global = true, value_name = "NODE")]
+    pub seen: Option<String>,
 }
 
 /// The `smesh` command line.
@@ -283,6 +290,23 @@ pub enum Command {
         /// Fork at this node hash instead of the current position.
         #[arg(long, value_name = "HASH")]
         at: Option<String>,
+    },
+    /// Make one branch take the tip of another and delete the first (the result of a conflict).
+    ///
+    /// A fast-forward when `--into` has not moved; otherwise the old tip of `--into` is first kept
+    /// as `<into>.kept.<n>`. You end on `--into`. Ask the others who work on `--into` first.
+    Adopt {
+        /// The branch whose tip is adopted; it is deleted afterwards.
+        branch: String,
+        /// The branch that takes the tip.
+        #[arg(long, value_name = "BRANCH")]
+        into: String,
+    },
+    /// Delete a branch you are not standing on (its nodes stay in the timeline).
+    Branch {
+        /// The branch to delete.
+        #[arg(long, value_name = "NAME")]
+        delete: String,
     },
     /// Step back one node.
     Undo,
@@ -439,6 +463,8 @@ impl Command {
                 | Command::ImportOpenmc { .. }
                 | Command::Checkout { .. }
                 | Command::Fork { .. }
+                | Command::Adopt { .. }
+                | Command::Branch { .. }
                 | Command::Undo
                 | Command::Redo
                 | Command::Serve { .. }

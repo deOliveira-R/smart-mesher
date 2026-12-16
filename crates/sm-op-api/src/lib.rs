@@ -32,8 +32,8 @@ pub use codec::{CodecError, Value, canonical_bytes, canonicalize, from_value, to
 pub use engine::Engine;
 pub use error::{ApplyError, CacheError, OpError, Refusal, RefusalKind, RegistryError, TimelineError};
 pub use hash::{Hash256, ParseHashError, content_hash};
-pub use layer::{Digest, Layer, LayerRole, LayerType, MapLayer, Successors, names};
-pub use op::{ApplyCtx, ApplyCtxScope, Delta, Diagnostic, Op, OpRecord, Severity, TypedOp};
+pub use layer::{Digest, Layer, LayerRole, LayerType, MapLayer, RowChanges, Successors, names};
+pub use op::{ApplyCtx, ApplyCtxScope, Delta, Diagnostic, LayerUse, Op, OpRecord, Severity, TypedOp, UseSet, Uses};
 pub use progress::{CancelToken, Control, NoProgress, Progress, QuietControl, RecordingProgress};
 pub use query::{QueryCtx, QueryInfo, QueryInfoOwned, QueryType, TypedQuery};
 pub use registry::{
@@ -41,6 +41,6 @@ pub use registry::{
     X_POSITIONAL, valid_op_name, valid_role_name,
 };
 pub use services::Services;
-pub use session::{PrepareBase, Prepared, ReflogEntry, ReplayPolicy, Rev, Session};
-pub use state::{KindSnapshot, State, StateSnapshot};
+pub use session::{Mark, PrepareBase, Prepared, ReflogEntry, ReplayPolicy, Rev, Session, WriterEnd};
+pub use state::{Ancestry, IdRanges, KindSnapshot, Meeting, State, StateChanges, StateSnapshot};
 pub use timeline::{Check, Head, Meta, NODE_DOMAIN, Node, NodeBody, Timeline, valid_ref_name};
