@@ -253,7 +253,10 @@ count and leave the ranking alone.
 
 ## 7. Item 2: volume per material against the analytic values
 
-`crates/sm-mesher/tests/it/beavrs_materials.rs`, one test, 27.3 s locally on an idle machine (cloud time in section 8).
+`crates/sm-mesher/tests/it/beavrs_materials.rs`, one test. **Time, cloud, alone:** job `20261216-170404-w69-quality-time` (c3-standard-8, spot, 3 interleaved rounds of
+8 and 1 rayon threads, the test run alone): 45.69, 45.65, 45.61 s at 8 threads and 48.37, 48.34, 48.35 s at 1 thread, under the 60 s asked. In the full-binary runs of the `crates` job it shares the
+machine with the two other BEAVRS tests of `beavrs_sweep.rs` and the log says "has been running for over 60 seconds" for all three, so it is under 60 s alone and not under contention (same as its sibling tests; the combine should know). Local runs on
+this laptop varied from 27 s to 80 s with the load of other projects (load average over 200 at the second); they are not evidence. The test prints its phase times (probe, mesh, chords, move).
 It is written on "the volumes the sweep accepts today" (found by planning each volume alone), and the rest of the deck is held
 to its exact CAD volume, so it keeps holding when more volumes sweep (the pellets, when they do, are covered by the closed form
 of a cylinder). It checks:
@@ -293,7 +296,12 @@ surfaces cancel (the gap, the cladding) the net is far below the sum bound. Fuel
   refusal arm replaced by a split at parameter 0.5, the test fails (`unwrap_err() on an Ok value: 3`). `smallvec = "1"` is a dev-dependency of `sm-csgbrep` (ruling F16 item 6); `Cargo.lock` gains the
   `smallvec` line in `sm-csgbrep`'s dependency list (the combine takes it).
 * Pins: none moved; no test deleted, weakened or ignored.
-* Cloud checks: see the report of the worker (job ids).
+* Cloud checks, `tools/cloud/run.sh crates sm-csgbrep sm-mesher`, all rc 0 (job `20261216-163143-w69-quality-crates4`, c3d-standard-8, 1862 s, at commit `947402933b85`):
+  fmt 4 s, build 18 s, test 363 s, test-1thread 256 s, clippy 14 s, clippy-libm 10 s. Earlier attempts: `20261216-155732-w69-quality-crates` and
+  `20261216-160438-w69-quality-crates2` cancelled by me (the first held a commit that did not compile: a removed `use`, fixed; the second was superseded by the join test);
+  `20261216-161325-w69-quality-crates3` failed in the job's own setup (`uv: command not found` in stage setup3, exit 127; infrastructure, not the code). The retry passed.
+* `downstream` was not run: the change adds test code only (two test files and a dev-dependency); no library code of sm-mesher, sm-cli or any crate they use changed.
+* `onethread.txt`: nothing to add (the new tests assert no pinned hash and compare no thread counts).
 
 ## 9. Open items
 

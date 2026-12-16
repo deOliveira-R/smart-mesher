@@ -215,7 +215,9 @@ struct Run {
 }
 
 fn run() -> Run {
+    let t0 = std::time::Instant::now();
     let (ok, n) = sweepable();
+    println!("probe of {n} volumes: {:.1} s", t0.elapsed().as_secs_f64());
     let list = ok.join(", ");
     let mut s = imported(&mini());
     let v = script(
@@ -226,6 +228,7 @@ fn run() -> Run {
              for f in all faces {{\n  let fm = model.measure(entity: f)\n  print \"area\", f, fm.area\n}}\n"
         ),
     );
+    println!("deck, mesh.auto, mesh.run: {:.1} s (since start)", t0.elapsed().as_secs_f64());
     let out = v["output"].as_str().unwrap_or_default().to_owned();
     let mesh: EntityId = lines(&out, "mesh").next().unwrap_or("").parse().unwrap_or_else(|_| panic!("mesh id in {out}"));
     let pairs = |key: &str| -> BTreeMap<u64, f64> {
@@ -300,10 +303,12 @@ fn run() -> Run {
         }
         (material, shape, bound, t_max, cyl_faces)
     };
+    println!("chords and bound: {:.1} s (since start)", t0.elapsed().as_secs_f64());
     let ids: Vec<String> = cyl_faces.keys().map(|f| EntityId::new(EntityKind::TopoFace, *f).expect("face id").to_string()).collect();
     s.call(Request::Apply { op: "mesh.preserve_volume".into(), params: json!({"mesh": mesh.to_string(), "surfaces": ids}), version: None })
         .unwrap_or_else(|e| panic!("preserve_volume: {e} {}", e.data));
     let after = by_owner(&info(&mut s, mesh));
+    println!("preserve_volume and info: {:.1} s (since start)", t0.elapsed().as_secs_f64());
     Run { swept, material, cad, before, after, shape, bound, t_max }
 }
 
