@@ -231,3 +231,10 @@ files in `docs/design/w6/profile-solve/` (`fixlegs.sh`, `fix-iia.patch`).
 
 Pins moved inside sm-sizing: none. Pins outside: none expected (answers equal by construction); the BEAVRS intake rows may change verdict only
 because they get past `plan.solve`.
+
+**Measurements: not in this section yet.** The gce queue was full (8 of 8 slots, 19 to 21 jobs ahead, slots held by jobs capped at 240 to
+480 min) for the whole session. Submitted and still queued when the worker returned: `20261216-183601-w69-solvefix-legs`
+(c3-standard-8, `--time-cap 120`: `fixlegs.sh build full exit`, the full deck solve with the effort trace and the 17x17 exit test old
+against new, 3 interleaved rounds) and `20261216-192247-w69-solvefix-crates4` (c3d-standard-4, `run.sh crates sm-sizing`; the first,
+c3d-standard-8, was cancelled to fit the free CPUs and did not run). Until they run, the evidence is local: the reproducer (stock 7.67 s,
+new 0.13 s, same answer hash), the new tests, and clippy with `-D warnings` on `sm-sizing` all targets.
