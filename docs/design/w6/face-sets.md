@@ -176,7 +176,7 @@ Today's refusal sites, each of which the nested and chained volumes hit (traced 
 |---|---|---|
 | `find_columns` (`scheme.rs:100`) | strict pairs, relaxed pairs, then `cap_set_columns` | a fourth pass, **after** the three: unequal cap sets. Existing choices do not move, so no hash moves. |
 | `cap_set_columns` (`scheme.rs:73`) | needs two opposite planar groups of the **same size, at least two**; source = the cap facing down | the fourth pass takes groups of different sizes (one may have one face); source = the finer group |
-| `discover_sets_with` (`discover.rs:241`) | "the sets differ in size" | allowed in the fourth pass when the finer side refines the coarser |
+| `discover_sets_with` (`discover.rs:242`) | "the sets differ in size" | allowed in the fourth pass when the finer side refines the coarser |
 | `prefilter` (`discover.rs:135`) | refuses different vertex counts | skipped in the fourth pass |
 | `match_bare_vertices` (`discover.rs:458`) | a bare vertex needs a target vertex one translation away, within `tol.linear` | a bare vertex whose image lies strictly inside the target face is an **inner** vertex; one whose image lies inside a target edge is a **chain joint** |
 | face pairing (`discover.rs:393-424`) | "not the vertices of exactly one unused face" | replaced by the set copy |
@@ -220,9 +220,10 @@ The 48 full-deck volumes of §5.2 have one **slit** each that the other cap lack
   - **Ends:** a carried cut must end at vertices of `S` (directly, or through the morph's vertex match of §5). A carried cut that needs a new vertex inside `S` or crosses a real edge is refused: "face S: the cut A of the other cap would need a new vertex; not supported". All 48 slits end at matched vertices (§5.2).
   - **Owner and keys:** the interior nodes of a carried chain are owned by `S`. `GenCtx::carried(face) -> Vec<Vec<(NodeKey, Point3)>>` (new, next to `embedded`, `sm-scheme-api/src/scheme.rs:508`) gives them the keys `(S, 0..c−1)`, and the face scheme numbers its own nodes from `c` on. A face without carried cuts has `c = 0` and keeps its bytes. The `1 << 31` reserved range of the first draft is withdrawn (it overflowed in §1.3).
   - **Positions:** the inverse transform of the nodes of the real edge on the other cap, which is meshed first (a dependency of the face job).
-  - **Counts:** the carried chain has exactly the real edge's interval count; no new interval row.
+  - **Counts:** the carried chain has exactly the real edge's interval count. In a copy class, every slit at one position (the same corner, up to the transforms and the morph) is one chain of the root, so the planner adds `sum_equal` rows between the slits of one position. Closure does not tie them: on the guide-tube column of Volume#397 the right-corner slits below 40.52 and above 411.806 are joined only through members whose slit is at the left corner.
+  - **Contract:** which edges are carried is explicit: `CopyFit::Morph` gets `carried: Vec<(EntityId, EntityId)>`, `(slit edge, face it is carried into)`, both directions, ascending; empty for the 530 + 18 plain near volumes.
   - **Meshing:** trimesh already conforms to embedded chains (`sm-scheme-tri/src/scheme.rs:239`). Map and pave do not; a carried cut on a face they mesh is refused at plan time: "face F needs carried cuts; scheme S cannot take them".
-  - **Copying:** a carried key maps to the key of the real edge's node on the other side.
+  - **Copying, both ways:** a carried key maps to the key of the real slit's node on the other side, and a real slit's node maps to the carried key of the other face. Today `edge_map_for` refuses a source edge with no image edge ("edge e has no image", `copy.rs:133`), and `KeyMapper` and the closure in `refresh_copies` go through it; both skip the edges listed in `carried` and use the carried table instead.
 - **Rejected:** imprinting the other cap's cuts into the model, using the decomposition overlay or
   virtual embedded edges. That is a model edit: classification would move from the CAD faces to
   partition entities, and every neighbour would see new topology.
@@ -340,7 +341,7 @@ on a face that is assembled.
 Every refusal of this design names the volume that contributed the set copy or the morph (`Origin::Scheme { target }`), and
 that volume alone falls back.
 - **Plan time** (two producers, a cycle, an imposition, a mismatch, a near pair out of rule): `prism`'s probe loop (`prism.rs:115-147`) today drops a volume only on `NoApplicableScheme` and turns every other error into `SchemeError::Input` for the **whole** strategy (`prism.rs:140`). The planner therefore reports these refusals as `NoApplicableScheme` on the contributing volume, with the conflict as the attempt's message. Of two conflicting producers, the one with the higher constraint id is dropped. Each drop is one more probe plan; both decks have 0.
-- **Generation time** (an assembly that fails `check_patch`, a morph that fails its quality check): the failure is charged to `(contributing volume, sweep)` in the rejections, so the replan drops that sweep.
+- **Generation time** (an assembly that fails `check_patch`, a morph that fails its quality check): under the `default` strategy the failure is charged to `(contributing volume, sweep)` in the rejections and the replan drops that sweep. Under `prism` the sweep is a hard choice, and a failure in a wedge volume is the run's error (`prism.rs:26-27`); the probe plan never generates, so it cannot catch it. The error names the volume, so the user can exclude it. Demoting such a volume inside `prism` (catch, mark as fallback, rerun the scratch plan) is possible but is a change to `prism`'s contract with its caller, left to the user (question 5).
 - The fallback is the default lists' choice (tets), which is **not conformal** with swept neighbours (`profile-beavrs.md` §2.2). A refusal is a failure to report, not a way out.
 
 ## 5. Geometry tolerances: near-coincident cuts and slivers
@@ -382,7 +383,7 @@ A `Morph` constraint is an edge of the 1-to-1 relation like any other.
 
 ### 5.1 Measured on the mini fixture
 
-- **The 18 near volumes:** δ = 3.40e-4 cm. ℓ = 0.0194 cm (the frame's corner segment), so **δ/ℓ = 0.018**. Measured against the trimesh spacing on their cuts (h 0.0188 to 0.0788), δ/h = 0.018 too.
+- **The 18 near volumes:** every matched edge is offset by 3.40e-4 cm (measured). A frame corner moves in x and in y, so its vertex δ is √2 · 3.40e-4 = 4.8e-4 cm; a split vertex on the outer edge moves along the edge by 3.4e-4. ℓ = 0.0194 cm (the frame's corner segment). So **δ/ℓ ≤ 0.025** (arithmetic from the printed coordinates, not a probe measurement). Against the trimesh spacing on their cuts (h 0.0188 to 0.0788), the measured offset is 0.018 of h.
 - **The 53 nested volumes** never reach this rule (they pass the refinement test). For the record: the smallest distance from a fine cut to the nearest coarse edge is 0.00787 cm (the fuel-clad gap ring), 0.498 of the spacing there.
 
 ### 5.2 The 48 full-deck volumes with slits at different corners
@@ -393,7 +394,7 @@ Job `20261216-163248-w69-critic-bignear` printed the 48 and meshed their 192 cap
 - On Volume#397 the bottom's slit is `(-3.1694,-8.1692)–(-3.1496,-8.1692)` (right-hand corner) and the top's is `(-4.4094,-8.1695)–(-4.3900,-8.1695)` (left-hand corner). The Hausdorff distance of 9.7e-3 cm is the slit's distance to the other cap's edges. Every other edge is offset by exactly 3.40e-4 (min gap 3.40e-4, δ/h = 0.018 on all 48).
 - Each slit ends at vertices the other cap also has, within 3.4e-4: the outer edge is split at the slit's height on both caps (a neighbour put the vertex there), and the inner corner exists on both.
 
-So these volumes are case 2 (the morph, δ/ℓ = 0.018) **plus** one slit each way that is case 3. They need
+So these volumes are case 2 (the morph, δ/ℓ ≤ 0.025 as in §5.1) **plus** one slit each way that is case 3. They need
 the morph and two carried slits, each between two matched vertices: no new vertex, `n(slit) − 1` carried
 nodes (0 when the slit has one interval, which the measured spacing of 0.0188 to 0.0329 cm against a
 slit of 0.0198 cm suggests). The class of the frame strip spans the grids from 37.16 to 415.16, so its root carries the slits
@@ -427,7 +428,7 @@ Each step ends in a named test. Steps 1–5 do the 71 mini volumes and 2,263 of 
 | 3 | Sweep: the fourth pass, refinement test, inner vertices, the key table in `tops`, `pair_transform` from columns, `prism.rs:159` | sm-scheme-sweep, sm-mesher | `beavrs_sweep`: REFUSED 71 → 36; `nonconformal_faces` empty; wedges only; one and N threads | 36 | +1,155 (nested) |
 | 4 | Chains: joints, `Linear` rows, **assembled curves**, merged identical chains, joint columns across the linking face | sm-scheme-api, sm-scheme-sweep | REFUSED 36 → 18; a synthetic box whose top edge is split on one cap only: the joint node of the coarse edge sits at the joint's image within `tol`; two boxes sharing that wall give one producer | 18 | +578 (grid-edge water) |
 | 5 | `CopyFit::Morph`, the near rule of §5 (geometric κ·ℓ), explicit near vertex maps, morph closure on curves | sm-scheme-api, sm-scheme-sweep | REFUSED 18 → 0; all 371 volumes wedges; `nonconformal_faces` empty; CAD volume check of `beavrs_sweep` as today | 0 | +530 (between-grid water) |
-| 6 | Carried slits (§2, §5.2): `GenCtx::carried`, trimesh numbering from `c`, class roots carrying their members' slits | sm-scheme-api, sm-scheme-tri | synthetic: a frame strip with a slit at one corner on one cap and at another on the other; then the full-deck classification with 0 refusals | 0 | +48 (guide-tube cells) |
+| 6 | Carried slits (§2, §5.2): `CopyFit::Morph.carried`, `GenCtx::carried`, trimesh numbering from `c`, key maps both ways around `edge_map_for`, `sum_equal` rows per slit position, class roots carrying their members' slits | sm-scheme-api, sm-scheme-tri, sm-scheme-sweep | synthetic: a frame strip with a slit at one corner on one cap and at another on the other; then the full-deck classification with 0 refusals | 0 | +48 (guide-tube cells) |
 
 - **Ordering.** Steps 1–4 are the smallest addition that does the 53 different-count mini volumes (1,733 on the full deck). Step 5 solves a different problem (no set copy) and can run in parallel with steps 3–4 if a second worker is free; step 6 needs step 5.
 - **Full deck.** The steps are tested on the mini fixture. The full deck stalls in `plan.solve` before generation (`w68-report.md` §3), so its "won" column is the classification, not a mesh.
@@ -460,6 +461,8 @@ Each attack, the volumes it was checked on, and the outcome. "Broke" means the f
 | 13 | 1 thread against N | the key table, the merge of chains, the morph | **holds**: every list is sorted, chains merge through a `BTreeMap`, Jacobi sweeps run in node order, the bases come from plan counts. Steps 2 and 3 test it. |
 | 14 | Is it minimal and byte-neutral? | the REL lines of both decks | **changed**: one target per record (§1.2). Byte neutrality holds: `set_copies`, the `Columns` fields and `fit` all skip when empty or exact; `MeshingProblem` cannot be built by literal outside its crate. `CopyFit::Morph` is a second change to the frozen copy contract, outside F16 item 2: question 1. |
 | 15 | Cost | §6 | **holds**, with two notes: `prism`'s existing `Vec` scans are quadratic in the wedges, and the solve is unmeasured. |
+| 16 | A slit that one member has and the class root does not | full-deck Volume#397's frame class | **broke** (found after the first fix). `edge_map_for` refuses an edge with no image (`copy.rs:133`), so neither the closure nor the copy of the root works across a morph edge whose two caps have their slits at different corners, and nothing ties the counts of slits at one corner. Fixed in step 6: explicit `carried` pairs, key maps both ways, `sum_equal` rows per position (§2). |
+| 17 | A generation-time refusal under `prism` | `prism.rs:26-27` | **broke**: the first revision said a replan drops the sweep, but under `prism` the sweep is hard and a wedge failure ends the run. Now stated, with the demotion left to the user (question 5). |
 
 **The design against real volumes, one per kind** (mini fixture ids; the full deck repeats the same 9 kinds):
 
@@ -471,12 +474,14 @@ Each attack, the volumes it was checked on, and the outcome. "Broke" means the f
 | #1146, 423.049–431.876 | nested 2-1 | ring 0.56134–0.60198 + disc 0.56134 / disc 0.60198 | bottom is the source; depth 2 (the disc is #1158's target, which carries the dashpot rings 383 cm) |
 | #1033, 35–37.1621 | chains 1-2 | square − disc 0.45720 / frame strip + inner face | top is the source; two chained outer edges (x = −0.6299 and x = −1.8898, joints at y = −0.6101); the x = −0.6299 chain is shared with #674 and merged |
 | #1032, 415.164–423.049 | chains 2-1 | frame strip + inner face / square − disc | bottom is the source; chained outer edges as #1033, upwards; the source strip's class runs down to 411.806 and, after step 5, through the morph edges of #1031 and #1017 to 37.16 |
-| #1017, 40.52–98.025 | near 2-2 | frame 0.6101 / frame 0.6105 | morph, δ/ℓ = 0.018; explicit vertex map; transform from the columns |
+| #1017, 40.52–98.025 | near 2-2 | frame 0.6101 / frame 0.6105 | morph, δ/ℓ ≤ 0.025; explicit vertex map; transform from the columns |
 | full #397, 40.52–98.025 | near 2-2, slits apart | frame with slit right / frame with slit left | morph plus one carried slit each way (step 6) |
 
 ## 10. Questions for the user
 
 1. **The near volumes (530 + 18 mini).** Their caps have the same topology with cuts 3.4e-4 cm apart. (a) Merge by a morph: each side's nodes stay on their own curves; this adds `CopyFit::Morph` to the frozen `CopyConstraint` and loosens `verify_copy` by `max_shift` along a morphed path, a second contract change beyond F16 item 2. (b) A common refinement: slivers about 3,500:1. (c) Refuse them: tets, not conformal. Recommended: (a).
-2. **The 48 guide-tube volumes with slits at different corners** (full deck only). (a) Step 6, carried slits between matched vertices, on top of the morph. (b) Leave them refused (tets, not conformal). Recommended: (a); it is small, since each slit is one segment between two existing vertices.
-3. **κ.** `δ ≤ 0.1 · ℓ`, ℓ the shortest model edge at the two vertices. Measured δ/ℓ = 0.018 on every near volume of both decks. Confirm 0.1, or give another value. Recommended: 0.1, no absolute floor.
+2. **The 48 guide-tube volumes with slits at different corners** (full deck only). (a) Step 6, carried slits between matched vertices, on top of the morph: no new vertex, but a `carried` list in `CopyFit::Morph`, key maps both ways around `edge_map_for`, and `sum_equal` rows tying the slits of one position across the frame class (§2). (b) Leave them refused (tets, not conformal with their swept neighbours). Recommended: (a), after steps 1–5 have merged; it is a medium step, not a small one.
+3. **κ.** `δ ≤ 0.1 · ℓ`, δ the distance between matched vertices, ℓ the shortest model edge at them. On every near volume of both decks δ/ℓ ≤ 0.025 (arithmetic: edges offset by a measured 3.4e-4 cm, corner segment 0.0194 cm). Confirm 0.1, or give another value. Recommended: 0.1, no absolute floor.
 4. **Instancing.** Volumes touched by a set copy are left out of `InstanceMode::Detect` (2,311 + 2,527 on the full deck). `mesh.auto` does not use instancing, so the wedge route loses nothing. Recommended: accept.
+5. **Generation failures under `prism`.** A morph or assembly that fails at generation is the run's error under `prism` (a wedge choice is hard). (a) Keep that, with the volume named. (b) Let `prism` demote the volume and rerun its scratch plan. Recommended: (a) for now; no volume of either deck is known to fail, and (b) changes `prism`'s behaviour for every wedge failure.
+6. **One target per record.** F16 item 2 says "from a set of faces to a set of faces". The record here is a set of faces to one face; a set-to-set copy over nested partitions is several records, one per coarse face, and no volume of either deck has more than one coarse face. Confirm this reading. Recommended: yes.
