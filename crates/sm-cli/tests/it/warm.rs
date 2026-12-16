@@ -815,7 +815,7 @@ fn hazard_a_a_reused_id_is_a_conflict_saved_on_a_side_branch() {
     assert_eq!(conflict["branch"], "main.agent.1", "{r}");
     assert_eq!(conflict["shared"], "main");
     let reborn = &r["structuredContent"]["session"]["moved"]["reborn"];
-    assert!(reborn.as_array().is_some_and(|a| a.iter().any(|g| g["kind"] == "volume")), "the reused id is reported as reborn: {reborn}");
+    assert!(reborn.as_array().is_some_and(|a| a.iter().any(|g| g["kind"] == "TopoVolume")), "the reused id is reported as reborn: {reborn}");
     let text = text_of(&r);
     assert!(text.starts_with("CONFLICT: "), "{text}");
     for want in ["main.agent.1", "main is untouched", "timeline_adopt", "timeline_delete", "timeline_checkout rev=main"] {
