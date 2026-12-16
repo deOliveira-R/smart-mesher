@@ -31,11 +31,11 @@ pub mod ops;
 mod pcurves;
 mod pieces;
 mod poly2;
-mod uses;
 mod registry;
 pub mod regularize;
 pub mod subdivide;
 mod toolbody;
+mod uses;
 pub mod webcut;
 
 pub use boolean::{BoolOptions, BoolOutcome, BoolRule, boolean};

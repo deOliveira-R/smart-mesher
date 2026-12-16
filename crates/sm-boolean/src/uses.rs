@@ -82,7 +82,6 @@ fn handles(view: &dyn TopologyView, cells: &BTreeSet<EntityId>) -> BTreeSet<Enti
     out
 }
 
-
 /// The uses of an op that rewrites the cells of `targets` (volumes or bodies), and reads the
 /// closure of `extra` besides (the entities a transform measures against).
 pub(crate) fn rewrite_uses(state: &State, targets: &[EntityId], extra: &[EntityId]) -> Uses {

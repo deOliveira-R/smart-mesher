@@ -41,7 +41,7 @@ fn server() -> Server {
 
 /// Nine bricks, merged: `TopoVolume#1..9` row by row (V5 in the centre; V1 and V9 are opposite
 /// corners and share nothing).
-fn lattice() -> Server {
+pub(crate) fn lattice() -> Server {
     let mut text = String::new();
     for j in 0..3 {
         for i in 0..3 {
@@ -54,7 +54,7 @@ fn lattice() -> Server {
     s
 }
 
-fn state(s: &Server) -> State {
+pub(crate) fn state(s: &Server) -> State {
     s.workspace().state().clone()
 }
 
@@ -68,9 +68,9 @@ fn ids(e: &[EntityId]) -> Value {
 
 /// One op by name and params.
 #[derive(Clone, Debug)]
-struct Step {
-    op: String,
-    params: Value,
+pub(crate) struct Step {
+    pub(crate) op: String,
+    pub(crate) params: Value,
 }
 
 fn step(op: &str, params: Value) -> Step {
@@ -85,7 +85,7 @@ fn run(t: &[EntityId]) -> Step {
     step("mesh.run", json!({"targets": ids(t)}))
 }
 
-fn record(reg: &Registry, s: &Step) -> OpRecord {
+pub(crate) fn record(reg: &Registry, s: &Step) -> OpRecord {
     let version = reg.op_version(&s.op).expect("op version");
     OpRecord::new(s.op.clone(), version, s.params.clone()).expect("record")
 }
@@ -96,12 +96,12 @@ fn apply(s: &mut Server, st: &Step) -> Result<Value, String> {
 }
 
 /// What a probe sees of a state: an owned base to run ops on, and the state itself.
-struct Probe {
-    base: PrepareBase,
-    state: State,
+pub(crate) struct Probe {
+    pub(crate) base: PrepareBase,
+    pub(crate) state: State,
 }
 
-fn probe(s: &Server) -> Probe {
+pub(crate) fn probe(s: &Server) -> Probe {
     Probe { base: s.workspace().prepare_base(), state: state(s) }
 }
 
@@ -110,7 +110,7 @@ fn run_at(p: &Probe, rec: &OpRecord) -> Result<(State, Delta), String> {
     p.base.prepare_record(rec.clone(), &q.control()).map(|r| (r.state().clone(), r.delta().clone())).map_err(|e| e.to_string())
 }
 
-fn view(s: &State) -> &dyn TopologyView {
+pub(crate) fn view(s: &State) -> &dyn TopologyView {
     s.layer::<ModelLayer>().expect("model").topo()
 }
 
@@ -149,7 +149,7 @@ fn edges_of_volume(s: &State, vol: EntityId) -> Vec<EntityId> {
 /// `Own` is a deliberately weaker hook built from the two topologies: a cell whose boundary row
 /// differs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Footprint {
+pub(crate) enum Footprint {
     Own,
     Cobound,
 }
@@ -191,7 +191,7 @@ fn rows_of(ch: &StateChanges, layer: &str) -> (BTreeSet<EntityId>, bool) {
 // ------------------------------------------------------------------ the check
 
 #[derive(Debug)]
-enum Verdict {
+pub(crate) enum Verdict {
     /// P touches what C declares it uses: not a case of the guarantee.
     Inside(String),
     /// P is outside the uses and C means the same at both states. `ok` says C succeeded.
@@ -289,7 +289,8 @@ fn same_row_renamed(a: &dyn TopologyView, b: &dyn TopologyView, id: EntityId, ph
         (Carrier::Curve(x), Carrier::Curve(y)) => m(x.curve) == y.curve && x.range == y.range && x.sense == y.sense,
         (Carrier::Surface(x), Carrier::Surface(y)) => m(x.surface) == y.surface && x.sense == y.sense,
         (Carrier::Csg(x), Carrier::Csg(y)) => {
-            x.halfspaces.len() == y.halfspaces.len() && x.halfspaces.iter().zip(&y.halfspaces).all(|(p, q)| m(p.surface) == q.surface && p.sign == q.sign)
+            x.halfspaces.len() == y.halfspaces.len()
+                && x.halfspaces.iter().zip(&y.halfspaces).all(|(p, q)| m(p.surface) == q.surface && p.sign == q.sign)
         }
         (x, y) => x == y,
     };
@@ -301,7 +302,7 @@ fn same_row_renamed(a: &dyn TopologyView, b: &dyn TopologyView, id: EntityId, ph
 }
 
 /// Whether C at `px` means what it meant at `x`, with `reads` the declaration under test.
-fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, px: &Probe, mode: Footprint) -> Verdict {
+pub(crate) fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, px: &Probe, mode: Footprint) -> Verdict {
     let ch = changes(&x.state, &px.state, Ancestry::Linear, mode);
     let (ux, upx) = (reads(&x.state), reads(&px.state));
     // 2.5: P meets what C reads at X: out of scope. Otherwise the uses must not move at PX.
@@ -325,18 +326,22 @@ fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, px: &Probe, 
         return Verdict::Violation("delta", format!("X {dx:?}\nPX {dpx:?}"));
     }
     let mut created: BTreeSet<EntityId> = dx.created.iter().chain(&dpx.created).copied().collect();
-    // Shape handles are numbered by count and are not entities: those above X's count are C's
-    // (renamed, like any allocated serial), as are the rows they make for the cells that name them.
     // The cells C retired have lineage rows naming their (renamed) successors: C's own rows.
     for d in [&dx, &dpx] {
         created.extend(d.removed.iter().copied());
         created.extend(d.successors.keys().copied());
     }
-    let shapes = view(&x.state).shapes();
-    let (nc, ns) = (shapes.curve_count(), shapes.surface_count());
-    for (st, kind, n) in [(&sx, EntityKind::Curve, nc), (&sx, EntityKind::Surface, ns), (&spx, EntityKind::Curve, nc), (&spx, EntityKind::Surface, ns)] {
-        let all = if kind == EntityKind::Curve { view(st).shapes().curve_count() } else { view(st).shapes().surface_count() };
-        created.extend((n..all).filter_map(|k| EntityId::new(kind, k as u64)));
+    // Shape handles are numbered by count and are not entities: those above the count of C's input
+    // state are C's (renamed, like any allocated serial), as are the rows they make for the cells
+    // that name them.
+    let count = |st: &State, kind: EntityKind| {
+        let sh = view(st).shapes();
+        if kind == EntityKind::Curve { sh.curve_count() } else { sh.surface_count() }
+    };
+    for (before, after) in [(&x.state, &sx), (&px.state, &spx)] {
+        for kind in [EntityKind::Curve, EntityKind::Surface] {
+            created.extend((count(before, kind)..count(after, kind)).filter_map(|k| EntityId::new(kind, k as u64)));
+        }
     }
     // A created mesh entry is a row about its selection too: renamed, not a difference.
     for (st, d) in [(&sx, &dx), (&spx, &dpx)] {
@@ -403,7 +408,20 @@ fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, px: &Probe, 
         let (rows, global) = rows_of(&c, layer);
         let (pr, pg) = rows_of(&ch, layer);
         if let Some(bad) = rows.iter().find(|i| !created.contains(i) && pr.contains(i)) {
-            return Verdict::Violation("overwrote", format!("{layer}: C rewrote the row of {bad}, which P changed"));
+            let what = if layer.as_str() == names::MODEL && matches!(bad.kind(), EntityKind::Curve | EntityKind::Surface) {
+                let (a, b) = (view(&px.state).shapes(), view(&spx).shapes());
+                format!(
+                    " [PX {:?} / C(PX) {:?}; counts at X {}, PX {}, C(PX) {}]",
+                    a.curve_def(*bad),
+                    b.curve_def(*bad),
+                    view(&x.state).shapes().curve_count(),
+                    a.curve_count(),
+                    b.curve_count()
+                )
+            } else {
+                String::new()
+            };
+            return Verdict::Violation("overwrote", format!("{layer}: C rewrote the row of {bad}, which P changed{what}"));
         }
         if global && pg {
             return Verdict::Violation("overwrote", format!("{layer}: C wrote a global row that P changed"));
@@ -449,12 +467,12 @@ fn pair(setup: &[Step], p: &[Step]) -> (Server, Probe, Probe) {
     (s, x, px)
 }
 
-fn registry(s: &Server) -> Arc<Registry> {
+pub(crate) fn registry(s: &Server) -> Arc<Registry> {
     s.workspace().registry().clone()
 }
 
 /// The declaration of the registered op: what the real `reads` says.
-fn full(reg: &Arc<Registry>, rec: &OpRecord) -> Box<dyn Fn(&State) -> Uses> {
+pub(crate) fn full(reg: &Arc<Registry>, rec: &OpRecord) -> Box<dyn Fn(&State) -> Uses> {
     let (reg, rec) = (Arc::clone(reg), rec.clone());
     Box::new(move |s: &State| reg.uses_of(&rec, s))
 }
@@ -691,10 +709,7 @@ fn body_n(n: u64) -> EntityId {
 }
 
 fn webcut(n: u64) -> Step {
-    step(
-        "model.webcut_plane",
-        json!({"targets": ids(&[body_n(n)]), "plane": {"origin": [2.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]}}),
-    )
+    step("model.webcut_plane", json!({"targets": ids(&[body_n(n)]), "plane": {"origin": [2.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]}}))
 }
 
 fn delete_body(n: u64) -> Step {
@@ -791,17 +806,17 @@ fn a_creation_agrees_after_any_perturbation() {
 
 // ------------------------------------------------------------------ random states and perturbations
 
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     }
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         (self.next() % n.max(1) as u64) as usize
     }
     fn pick<T: Copy>(&mut self, xs: &[T]) -> T {
@@ -830,7 +845,7 @@ fn some_volumes(rng: &mut Rng, s: &State, max: usize) -> Vec<EntityId> {
 /// A random op of the everyday set (the mesh and intent ops, and with `model` the model
 /// perturbations: a far brick, a brick next to the lattice merged onto it, a deleted body, and
 /// counters bumped by a brick made and deleted).
-fn random_steps(rng: &mut Rng, s: &State, model: bool) -> Vec<Step> {
+pub(crate) fn random_steps(rng: &mut Rng, s: &State, model: bool) -> Vec<Step> {
     let h = [0.5, 0.25, 0.4, 0.34];
     match rng.below(if model { 16 } else { 12 }) {
         0..=2 => {
@@ -975,7 +990,8 @@ fn every_declared_op_means_the_same_after_a_perturbation_outside_its_uses() {
             // A move needs a body no neighbour shares a face with: a far brick.
             if *name == "model.move" {
                 let k = 40 + rng.below(4);
-                let _ = apply(&mut s, &step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [k as f64 + 0.5, 0.5, 0.5]})));
+                let _ =
+                    apply(&mut s, &step("model.create_brick", json!({"x": 1.0, "y": 1.0, "z": 1.0, "center": [k as f64 + 0.5, 0.5, 0.5]})));
             }
             let x = probe(&s);
             let c = if *name == "mesh.delete" {

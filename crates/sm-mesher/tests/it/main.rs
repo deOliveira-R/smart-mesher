@@ -30,6 +30,7 @@ mod seam_volfit;
 mod size_thin;
 mod strategies;
 mod surface;
+mod two_writers;
 mod volfit;
 mod voltet;
 mod w60b2;

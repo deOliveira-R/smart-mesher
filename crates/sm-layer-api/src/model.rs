@@ -319,10 +319,13 @@ fn topo_rows(a: &dyn TopologyView, b: &dyn TopologyView, out: &mut BTreeSet<Enti
     // Shape definitions, per handle. A changed handle makes every cell that names it changed.
     let mut changed_handles: BTreeSet<EntityId> = BTreeSet::new();
     let (sa, sb) = (a.shapes(), b.shapes());
-    for (kind, n) in [(EntityKind::Curve, sa.curve_count().max(sb.curve_count())), (EntityKind::Surface, sa.surface_count().max(sb.surface_count()))] {
+    for (kind, n) in
+        [(EntityKind::Curve, sa.curve_count().max(sb.curve_count())), (EntityKind::Surface, sa.surface_count().max(sb.surface_count()))]
+    {
         for k in 0..n {
             let Some(h) = EntityId::new(kind, k as u64) else { continue };
-            let differ = if kind == EntityKind::Curve { sa.curve_def(h) != sb.curve_def(h) } else { sa.surface_def(h) != sb.surface_def(h) };
+            let differ =
+                if kind == EntityKind::Curve { sa.curve_def(h) != sb.curve_def(h) } else { sa.surface_def(h) != sb.surface_def(h) };
             if differ {
                 changed_handles.insert(h);
             }
@@ -342,7 +345,8 @@ fn topo_rows(a: &dyn TopologyView, b: &dyn TopologyView, out: &mut BTreeSet<Enti
                         out.insert(x);
                         out.extend(handles_of(a, x));
                         out.extend(handles_of(b, x));
-                    } else if !changed_handles.is_empty() && handles_of(a, x).chain(handles_of(b, x)).any(|h| changed_handles.contains(&h)) {
+                    } else if !changed_handles.is_empty() && handles_of(a, x).chain(handles_of(b, x)).any(|h| changed_handles.contains(&h))
+                    {
                         out.insert(x);
                     }
                 }
@@ -482,9 +486,15 @@ fn model_rows(a: &Model, b: &Model, out: &mut BTreeSet<EntityId>) -> Option<()> 
     let (va, vb) = (map(a.volume_coloring().collect()), map(b.volume_coloring().collect()));
     let (fa, fb) = (map(a.face_coloring().collect()), map(b.face_coloring().collect()));
     for (x, y) in [(&va, &vb), (&fa, &fb)] {
-        diff(x, y, out, |k| k, |c, o| {
-            o.insert(*c);
-        });
+        diff(
+            x,
+            y,
+            out,
+            |k| k,
+            |c, o| {
+                o.insert(*c);
+            },
+        );
     }
     let colors = |m: &Model| m.colors().map(|r| (r.id, r.clone())).collect::<BTreeMap<_, _>>();
     diff(&colors(a), &colors(b), out, |k| k, |_, _| {});
@@ -495,12 +505,18 @@ fn model_rows(a: &Model, b: &Model, out: &mut BTreeSet<EntityId>) -> Option<()> 
     let fbs = |m: &Model| {
         m.boundaries().flat_map(|r| m.boundary_faces(r.id).map(|(f, fb)| (f, *fb)).collect::<Vec<_>>()).collect::<BTreeMap<_, _>>()
     };
-    diff(&fbs(a), &fbs(b), out, |k| k, |fb, o| {
-        o.insert(fb.boundary);
-        if let sm_model_api::FaceRole::Deck { mate: Some(m), .. } = fb.role {
-            o.insert(m);
-        }
-    });
+    diff(
+        &fbs(a),
+        &fbs(b),
+        out,
+        |k| k,
+        |fb, o| {
+            o.insert(fb.boundary);
+            if let sm_model_api::FaceRole::Deck { mate: Some(m), .. } = fb.role {
+                o.insert(m);
+            }
+        },
+    );
     let (ta, tb) = (a.region_tags(), b.region_tags());
     diff(ta, tb, out, |k| k, |_, _| {});
     Some(())
