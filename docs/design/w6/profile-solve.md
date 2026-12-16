@@ -127,7 +127,7 @@ class, which are the pins of the lattice. Measured phase-1 or total solve times 
 |---|---|---|---|---|
 | solve, 2 phases (c3-standard-4, job 6, 3 rounds) | 58.7 s | 126.5 s | 438.1 s | 1,322 s (job 4, other processes alongside) |
 
-5x5 to 7x7: exponent 3.6; 5x5 to 9x9 with 2 x 633.6 s: 3.9. **Time ~ N^4 in the pins per side (terms^2, terms ~ N^2), and
+5x5 to 7x7: exponent 3.7; 5x5 to 9x9 with 2 x 633.6 s: 3.9. **Time ~ N^4 in the pins per side (terms^2, terms ~ N^2), and
 ~ classes^2 of the giant component** (87 to 723 classes: 2.0). For the full deck the same law gives the 4.5 h of section 0.
 Not done: a `perf` profile (the `perf record` of job 3 captured samples, but its report step was cut by the leg's time cap; the
 counters are inside the function and agree with wall to 0.1 to 1.5%).
@@ -195,4 +195,5 @@ goal terms, 26 KB) with `repro.sh`: stock 18.6 s, `--max-nodes 25000` 1.5 s with
   differently from the solver (`heavy=1`); the table above uses the solver's `COMPS` line.
 - `decomp_proto.py` is an unfinished prototype of rank 3: its root bound works (`ROOT_ONLY=1`); its hub search is too slow in
   Python without a good incumbent and was not used for any claim.
-- Jobs: 1 failed (script), 2 cancelled, 5 cancelled (queue); 3, 4, 6 are the data; the reproducer job is in the commit message of the last commit.
+- The reproducer file was written by `--comp 0 --extract` of job 3 and used by `repro.sh`, but `repro.sh` itself was NOT run: its job (`20261216-180114-w69-solve-repro`) waited more than 20 minutes in the quota and was cancelled. The numbers quoted for it (18.6 s, 1.5 s, 0.26 s) are those of the same component inside the full mini dump (job 3 toggles, job 6 dedup).
+- Jobs: 1 failed (script), 2 cancelled during the 9x9, 5 cancelled (queue); 3, 4, 6 are the data.
