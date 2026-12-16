@@ -8,14 +8,14 @@ use sm_cadio::InputRef;
 use sm_engine::{ApplyOptions, EngineError, ProjectConfig, Workspace, WorkspaceBuilder};
 use sm_lang::diag::render_all;
 use sm_lang::{Event, Interpreter, Options, SourceMap};
-use sm_op_api::{OpInfoOwned, QueryInfoOwned, Rev};
+use sm_op_api::{Meeting, OpInfoOwned, QueryInfoOwned, Rev};
 use sm_protocol::{
     ApplyResult, CatalogResult, Endpoint, HashResult, PROTOCOL_VERSION, RecordCheck, RecordForks, Request, RpcError, ScriptInput,
-    ScriptRecordResult, ScriptResult, ScriptView, SessionScriptResult,
+    ScriptRecordResult, ScriptResult, ScriptView, SessionScriptResult, WriterContext, WriterReply,
 };
 
 use crate::error::{ServerError, SessionError};
-use crate::host::{ExportParams, SessionHost, project_inputs, resolve_path, stage_bytes, status_result, to_json, write_query_file};
+use crate::host::{ExportParams, Gate, SessionHost, project_inputs, resolve_path, stage_bytes, status_result, to_json, write_query_file};
 use crate::standard::with_opening;
 
 /// Rebuilds the distribution (plugins and services) for `session.open`.
@@ -27,8 +27,10 @@ type Opener = Arc<dyn Fn() -> WorkspaceBuilder + Send + Sync>;
 /// exactly one writer because it has exactly one [`Workspace`]. Transports (see
 /// [`transport`](crate::transport)) only move text; every method is dispatched here.
 pub struct Server {
-    ws: Workspace,
+    pub(crate) ws: Workspace,
     opener: Option<Opener>,
+    /// Names of the writers that sent a request since this server started (two-writers design 6.1).
+    pub(crate) writers: std::collections::BTreeSet<String>,
 }
 
 impl Server {
@@ -36,19 +38,19 @@ impl Server {
     /// available (the builder is consumed); use [`from_factory`](Self::from_factory) for that.
     pub fn new(builder: WorkspaceBuilder) -> Result<Self, ServerError> {
         let ws = builder.memory()?;
-        Ok(Self { ws, opener: None })
+        Ok(Self { ws, opener: None, writers: Default::default() })
     }
 
     /// A server over an in-memory workspace from `factory`, which `session.open` calls again to
     /// build the workspace of the opened project (same plugins, services, clock and author).
     pub fn from_factory(factory: impl Fn() -> WorkspaceBuilder + Send + Sync + 'static) -> Result<Self, ServerError> {
         let ws = factory().memory()?;
-        Ok(Self { ws, opener: Some(Arc::new(factory)) })
+        Ok(Self { ws, opener: Some(Arc::new(factory)), writers: Default::default() })
     }
 
     /// A server over an existing workspace (for example one opened with `smesh -p dir`).
     pub fn from_workspace(ws: Workspace) -> Self {
-        Self { ws, opener: None }
+        Self { ws, opener: None, writers: Default::default() }
     }
 
     /// A server over the project at `dir`, opened (and replayed strictly) with `builder`.
@@ -117,46 +119,7 @@ impl Server {
         path: Option<&str>,
         includes: std::collections::BTreeMap<String, String>,
     ) -> Result<Value, RpcError> {
-        let name = path.unwrap_or("<script>");
-        let mut host = SessionHost::new(&mut self.ws).with_includes(includes);
-        let (events, diagnostics, rendered, output, failed) = {
-            let mut interp = Interpreter::new(&mut host, Options::default());
-            let report = interp.run_source(name, text);
-            let map = interp.sources();
-            let events: Vec<Value> = report.events.iter().map(|e| event_json(e, map)).collect();
-            let output = report
-                .events
-                .iter()
-                .filter_map(|e| match e {
-                    Event::Print { text, .. } | Event::Help { text, .. } => Some(format!("{text}\n")),
-                    _ => None,
-                })
-                .collect::<String>();
-            let rendered = render_all(&report.diagnostics, map);
-            (
-                events,
-                report.diagnostics_json(map),
-                rendered,
-                output,
-                report.diagnostics.iter().find(|d| d.is_error()).map(|d| (d.code.to_string(), d.message.clone(), d.refusal.clone())),
-            )
-        };
-        let state = self.ws.state_hash();
-        let result = ScriptResult::new(state, output, events, diagnostics);
-        match failed {
-            None => to_value(&result),
-            Some((code, message, refusal)) => {
-                // Ops applied before the failing statement stay applied (one timeline node per statement; a
-                // `batch { }` block is one `core.batch` node).
-                let mut data = to_value(&result)?;
-                data["rendered"] = Value::String(rendered);
-                data["error_code"] = Value::String(code);
-                if let Some(r) = refusal {
-                    data["refusal"] = Value::String(r);
-                }
-                Err(RpcError::application("script-error", message).with_data(data))
-            }
-        }
+        run_script_on(&mut self.ws, text, path, includes, None).0
     }
 
     /// `script.record`: the timeline as command-language text ([`sm_lang::record_script`]), optionally replayed in a
@@ -232,7 +195,7 @@ impl Server {
         to_json(&status_result(&self.ws))
     }
 
-    fn dispatch(&mut self, req: Request) -> Result<Value, SessionError> {
+    pub(crate) fn dispatch(&mut self, req: Request) -> Result<Value, SessionError> {
         match req {
             Request::Apply { op, params, version } => {
                 let opts = ApplyOptions { version, ..ApplyOptions::default() };
@@ -312,6 +275,13 @@ impl Server {
 }
 
 impl Endpoint for Server {
+    fn call_as(&mut self, req: Request, writer: Option<&WriterContext>) -> (Result<Value, RpcError>, Option<WriterReply>) {
+        match writer {
+            None => (self.call(req), None),
+            Some(ctx) => self.writer_call(req, ctx),
+        }
+    }
+
     fn call(&mut self, req: Request) -> Result<Value, RpcError> {
         match req {
             Request::Catalog => self.catalog(),
@@ -419,4 +389,64 @@ fn timeline_detail(c: &sm_lang::TimelineCommand) -> Value {
         T::Checkout(rev) => json!({ "rev": rev as &Rev }),
         _ => Value::Null,
     }
+}
+
+/// Run `text` on `ws`. With a `gate` (a writer on a shared mesh) every statement is checked first,
+/// and the first one the gate turns down stops the script: the [`Meeting`] comes back with the
+/// (failed) result. Ops applied before a failing statement stay applied (one timeline node per
+/// statement; a `batch { }` block is one `core.batch` node): rolling them back is the caller's.
+pub(crate) fn run_script_on(
+    ws: &mut sm_engine::Workspace,
+    text: &str,
+    path: Option<&str>,
+    includes: std::collections::BTreeMap<String, String>,
+    gate: Option<&mut dyn Gate>,
+) -> (Result<Value, RpcError>, Option<Meeting>) {
+    let name = path.unwrap_or("<script>");
+    let mut host = SessionHost::new(ws).with_includes(includes);
+    if let Some(g) = gate {
+        host = host.with_gate(g);
+    }
+    let (events, diagnostics, rendered, output, failed) = {
+        let mut interp = Interpreter::new(&mut host, Options::default());
+        let report = interp.run_source(name, text);
+        let map = interp.sources();
+        let events: Vec<Value> = report.events.iter().map(|e| event_json(e, map)).collect();
+        let output = report
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Print { text, .. } | Event::Help { text, .. } => Some(format!("{text}\n")),
+                _ => None,
+            })
+            .collect::<String>();
+        let rendered = render_all(&report.diagnostics, map);
+        (
+            events,
+            report.diagnostics_json(map),
+            rendered,
+            output,
+            report.diagnostics.iter().find(|d| d.is_error()).map(|d| (d.code.to_string(), d.message.clone(), d.refusal.clone())),
+        )
+    };
+    let stopped = host.take_stopped();
+    drop(host);
+    let state = ws.state_hash();
+    let result = ScriptResult::new(state, output, events, diagnostics);
+    let out = match failed {
+        None => to_value(&result),
+        Some((code, message, refusal)) => {
+            let mut data = match to_value(&result) {
+                Ok(d) => d,
+                Err(e) => return (Err(e), stopped),
+            };
+            data["rendered"] = Value::String(rendered);
+            data["error_code"] = Value::String(code);
+            if let Some(r) = refusal {
+                data["refusal"] = Value::String(r);
+            }
+            Err(RpcError::application("script-error", message).with_data(data))
+        }
+    };
+    (out, stopped)
 }

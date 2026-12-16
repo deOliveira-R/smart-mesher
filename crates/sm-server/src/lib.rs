@@ -19,11 +19,13 @@ mod mesh_export;
 mod model_export;
 mod server;
 mod standard;
+mod writer;
 pub mod transport;
 
 pub use error::{ServerError, SessionError, StandardError};
 pub use host::{ExportParams, RELATIONS_QUERY, SessionHost};
 pub use server::Server;
+pub use writer::DEFAULT_WRITER;
 /// A staged input: its sha256 and size (what `session.stage` returns).
 pub use sm_cadio::InputRef;
 /// Re-exported so consumers need not depend on `sm-engine` directly.

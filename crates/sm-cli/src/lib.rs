@@ -17,6 +17,7 @@
 mod args;
 mod help;
 mod render;
+mod together;
 mod warm;
 
 use std::collections::BTreeMap;

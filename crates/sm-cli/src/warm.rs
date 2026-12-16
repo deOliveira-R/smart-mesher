@@ -9,7 +9,7 @@ use std::path::Path;
 
 use sm_protocol::Endpoint;
 
-use crate::Settings;
+use crate::{Settings, together};
 
 /// Whether a command may use or start a warm server.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -94,7 +94,7 @@ mod imp {
     use std::time::{Duration, Instant, UNIX_EPOCH};
 
     use serde_json::{Value, json};
-    use sm_protocol::{Envelope, Hash256, Request, Response, RpcError};
+    use sm_protocol::{Envelope, Hash256, Request, Response, RpcError, WriterContext, WriterReply};
 
     use super::*;
 
@@ -249,24 +249,41 @@ mod imp {
     }
 
     impl Endpoint for Remote {
-        fn call(&mut self, mut req: Request) -> Result<Value, RpcError> {
+        fn call(&mut self, req: Request) -> Result<Value, RpcError> {
+            self.call_as(req, None).0
+        }
+
+        fn call_as(&mut self, mut req: Request, writer: Option<&WriterContext>) -> (Result<Value, RpcError>, Option<WriterReply>) {
             if let Request::Open { path, .. } = &mut req {
                 path.clone_from(&self.root);
             }
             let io = |what: &str, e: &dyn std::fmt::Display| RpcError::internal(format!("warm server: {what}: {e}"));
-            let text = serde_json::to_string(&Envelope::new(json!(self.next), req)).map_err(|e| io("encode", &e))?;
+            let mut env = Envelope::new(json!(self.next), req);
+            env.writer = writer.cloned();
+            let text = match serde_json::to_string(&env) {
+                Ok(t) => t,
+                Err(e) => return (Err(io("encode", &e)), None),
+            };
             self.next += 1;
-            send_line(&mut self.w, &text).map_err(|e| io("write", &e))?;
-            let mut line = String::new();
-            if self.r.read_line(&mut line).map_err(|e| io("read", &e))? == 0 {
-                return Err(RpcError::internal("warm server: the server closed the connection"));
+            if let Err(e) = send_line(&mut self.w, &text) {
+                return (Err(io("write", &e)), None);
             }
-            let resp: Response = serde_json::from_str(&line).map_err(|e| io("decode", &e))?;
-            match (resp.result, resp.error) {
+            let mut line = String::new();
+            match self.r.read_line(&mut line) {
+                Err(e) => return (Err(io("read", &e)), None),
+                Ok(0) => return (Err(RpcError::internal("warm server: the server closed the connection")), None),
+                Ok(_) => {}
+            }
+            let resp: Response = match serde_json::from_str(&line) {
+                Ok(r) => r,
+                Err(e) => return (Err(io("decode", &e)), None),
+            };
+            let out = match (resp.result, resp.error) {
                 (_, Some(e)) => Err(e),
                 (Some(v), None) => Ok(v),
                 (None, None) => Err(RpcError::internal("warm server: empty reply")),
-            }
+            };
+            (out, resp.writer)
         }
     }
 
@@ -497,7 +514,12 @@ mod imp {
                                 out.push_str("\n  attached:");
                                 for c in list {
                                     let secs = c["since_ms"].as_u64().unwrap_or(0) / 1000;
-                                    out.push_str(&format!("\n    {} (pid {}, {secs} s)", c["client"].as_str().unwrap_or("?"), c["pid"]));
+                                    out.push_str(&format!(
+                                        "\n    {} as {} (pid {}, {secs} s)",
+                                        c["client"].as_str().unwrap_or("?"),
+                                        c["name"].as_str().unwrap_or("?"),
+                                        c["pid"]
+                                    ));
                                 }
                             }
                             _ => out.push_str("\n  attached: none"),
@@ -520,14 +542,28 @@ mod imp {
     /// is one connection: `session.open`, the request, `session.save` when the request can change
     /// the project, and a stamp. Each call is therefore atomic against every other client, and a
     /// state changed by another client is seen at the next call.
+    ///
+    /// The session is one **writer** (two-writers design): it keeps the position of its last reply
+    /// (head, the node it saw, its redo stack), sends it with every command, and tells its client
+    /// what the others did in between. The position is a node hash, stored in
+    /// `.cache/writers/<name>.json`, so a restart of the client or of the server keeps it.
     struct Session {
         settings: Settings,
         label: &'static str,
         sock: PathBuf,
+        root: PathBuf,
         /// Stamp every reply (`mcp`).
         annotate: bool,
         /// The presence connection and the pid of the server it is with.
         presence: Option<(UnixStream, u64)>,
+        /// The writer name asked for: `SMESH_WRITER`, else `agent` (`mcp`) or `viewer` (`serve`).
+        want: String,
+        /// The name the server granted (`<want>`, or `<want>-2`... when a live client holds it).
+        name: Option<String>,
+        /// The position of the last reply.
+        ctx: together::Ctx,
+        /// A suffixed name was reported once.
+        warned: bool,
     }
 
     impl Session {
@@ -544,10 +580,26 @@ mod imp {
             let Some(p) = paths(&root, false) else {
                 return Ok(None);
             };
-            Ok(Some(Session { settings: settings.clone(), label, sock: p.sock, annotate: settings.warm == Warm::Mcp, presence: None }))
+            let default = if label == "mcp" { "agent" } else { "viewer" };
+            let want = std::env::var("SMESH_WRITER")
+                .ok()
+                .filter(|n| sm_engine::valid_writer_name(n) && n != "user")
+                .unwrap_or_else(|| default.to_owned());
+            Ok(Some(Session {
+                settings: settings.clone(),
+                label,
+                sock: p.sock,
+                root,
+                annotate: settings.warm == Warm::Mcp,
+                presence: None,
+                want,
+                name: None,
+                ctx: together::Ctx::default(),
+                warned: false,
+            }))
         }
 
-        /// Make sure the server of `pid` lists this session as attached.
+        /// Make sure the server of `pid` lists this session as attached, and learn the name it grants.
         fn attach_presence(&mut self, pid: u64) {
             if self.presence.as_ref().is_some_and(|(_, sp)| *sp == pid) {
                 return;
@@ -559,7 +611,8 @@ mod imp {
             let Ok(mut w) = s.try_clone() else {
                 return;
             };
-            let line = json!({ "smesh-warm": 1, "op": "attach", "client": self.label, "pid": std::process::id() }).to_string();
+            let asked = self.name.clone().unwrap_or_else(|| self.want.clone());
+            let line = json!({ "smesh-warm": 1, "op": "attach", "client": self.label, "pid": std::process::id(), "want": asked }).to_string();
             let _ = s.set_read_timeout(Some(client_wait()));
             let mut r = BufReader::new(s);
             if send_line(&mut w, &line).is_ok()
@@ -568,7 +621,37 @@ mod imp {
             {
                 let _ = r.get_ref().set_read_timeout(None);
                 self.presence = Some((w, v["pid"].as_u64().unwrap_or(pid)));
+                if let Some(granted) = v["name"].as_str() {
+                    self.grant(granted);
+                }
             }
+        }
+
+        /// A name was granted: a stable one gets the context its last life stored; a suffixed
+        /// one (another live client holds the name) reads no file, so its first command carries
+        /// no `seen` (design 1.2, "the limit").
+        fn grant(&mut self, granted: &str) {
+            if self.name.as_deref() == Some(granted) {
+                return;
+            }
+            self.name = Some(granted.to_owned());
+            if granted == self.want {
+                self.ctx = together::load(&self.root, granted).unwrap_or_default();
+            } else {
+                self.ctx = together::Ctx::default();
+                if !self.warned {
+                    self.warned = true;
+                    eprintln!(
+                        "smesh: another client holds the writer name `{}`; this one is `{granted}` and starts without a stored position. \
+                         Give each agent a name of its own with SMESH_WRITER.",
+                        self.want
+                    );
+                }
+            }
+        }
+
+        fn writer_name(&self) -> String {
+            self.name.clone().unwrap_or_else(|| self.want.clone())
         }
     }
 
@@ -590,24 +673,59 @@ mod imp {
                 }
                 _ => {}
             }
+            if self.presence.is_none()
+                && let Some((pid, _)) = rem.stamp()
+            {
+                // The first call, or the server restarted: (re)attach and learn the name granted.
+                self.attach_presence(pid);
+            }
+            let name = self.writer_name();
             let changes = matches!(effect_of(&req), Effect::Changes);
+            // `session.save` is the session around the request, not a request of the writer.
+            let carries = !matches!(req, Request::Save);
+            let wc = self.ctx.wire(&name);
             let open = Request::Open { path: String::new(), create: false };
-            let mut res = match rem.call(open) {
-                Ok(_) => rem.call(req),
-                Err(e) => Err(e),
+            let (mut res, reply) = match rem.call(open) {
+                Ok(_) => rem.call_as(req, carries.then_some(&wc)),
+                Err(e) => (Err(e), None),
             };
+            let mut saved = true;
             if changes && let Err(e) = rem.call(Request::Save) {
                 // The op is in memory but not on disk: report it unless the op itself failed.
+                saved = false;
                 if res.is_ok() {
                     res = Err(e);
                 }
             }
+            if carries && res.is_ok() && reply.is_none() {
+                // A writer must never believe it is protected when it is not.
+                res = Err(RpcError::application(sm_protocol::kinds::WRITER_UNSUPPORTED, "the warm server did not act for this writer"));
+            }
+            // A reply whose save failed is discarded: the server drops the unsaved node, so the
+            // position stays what it was (design 1.2).
+            let (mut moved, mut conflict) = (None, None);
+            if saved && let Some(w) = reply {
+                moved = w.moved.clone();
+                conflict = w.conflict.clone();
+                self.ctx = together::Ctx::of(&w);
+                together::store(&self.root, &name, &self.ctx);
+            }
             if let Some((pid, rev)) = rem.stamp() {
-                if self.annotate {
-                    let st = rem.call(Request::Status).unwrap_or(Value::Null);
-                    let stamp = json!({
+                let told = moved.is_some() || conflict.is_some();
+                if self.annotate || told {
+                    let wc = self.ctx.wire(&name);
+                    let st = rem.call_as(Request::Status, Some(&wc)).0.unwrap_or(Value::Null);
+                    let mut stamp = json!({
                         "server": pid, "rev": rev, "state": st["state"], "position": st["position"], "nodes": st["nodes"],
                     });
+                    if told {
+                        stamp["writer"] = json!(name);
+                        stamp["moved"] = serde_json::to_value(&moved).unwrap_or(Value::Null);
+                        stamp["conflict"] = serde_json::to_value(&conflict).unwrap_or(Value::Null);
+                        if let Value::Object(m) = &mut stamp {
+                            m.retain(|_, v| !v.is_null());
+                        }
+                    }
                     res = match res {
                         Ok(Value::Object(mut m)) => {
                             m.insert("session".into(), stamp);
@@ -731,6 +849,8 @@ mod imp {
 
     struct Attached {
         client: String,
+        /// The writer name granted to this client.
+        name: String,
         pid: u64,
         since: Instant,
     }
@@ -780,7 +900,7 @@ mod imp {
             Value::Array(
                 lk(&self.attached)
                     .values()
-                    .map(|c| json!({ "client": c.client, "pid": c.pid, "since_ms": c.since.elapsed().as_millis() as u64 }))
+                    .map(|c| json!({ "client": c.client, "name": c.name, "pid": c.pid, "since_ms": c.since.elapsed().as_millis() as u64 }))
                     .collect(),
             )
         }
@@ -825,6 +945,23 @@ mod imp {
         first: Value,
     }
 
+    /// The writer name for a client that attaches: what it asked for, or the same with `-2`, `-3`...
+    /// when a live client holds it. `user` is the command line's; `viewer` is the viewer's.
+    fn grant_name(att: &BTreeMap<u64, Attached>, client: &str, want: Option<&str>) -> String {
+        let default = if client == "mcp" { "agent" } else { "viewer" };
+        let want = want.filter(|n| sm_engine::valid_writer_name(n)).unwrap_or(default);
+        let reserved = |n: &str| n == "user" || (n == "viewer" && client != "serve");
+        let base = if reserved(want) { format!("{want}-2") } else { want.to_owned() };
+        let taken = |n: &str| att.values().any(|a| a.name == n);
+        let mut cand = base.clone();
+        let mut k = 2;
+        while taken(&cand) {
+            cand = format!("{base}-{k}");
+            k += 1;
+        }
+        cand
+    }
+
     /// Answers a new connection on its own thread: `ping` and `attach` at once, `hello` and
     /// `retire` by queueing them for the serving thread and beating until it takes them up.
     fn front(s: UnixStream, shared: &Arc<Shared>, tx: &mpsc::Sender<Job>) {
@@ -845,8 +982,14 @@ mod imp {
             Some("attach") => {
                 let id = shared.next.fetch_add(1, Ordering::Relaxed);
                 let client = first["client"].as_str().unwrap_or("?").to_owned();
-                lk(&shared.attached).insert(id, Attached { client, pid: first["pid"].as_u64().unwrap_or(0), since: Instant::now() });
-                if send_line(&mut w, &json!({ "ok": true, "pid": std::process::id() }).to_string()).is_ok() {
+                // The grant and the insert are one step, so two clients that ask together get two names.
+                let name = {
+                    let mut att = lk(&shared.attached);
+                    let name = grant_name(&att, &client, first["want"].as_str());
+                    att.insert(id, Attached { client, name: name.clone(), pid: first["pid"].as_u64().unwrap_or(0), since: Instant::now() });
+                    name
+                };
+                if send_line(&mut w, &json!({ "ok": true, "pid": std::process::id(), "name": name }).to_string()).is_ok() {
                     // Attached until the client hangs up.
                     let _ = r.get_ref().set_read_timeout(None);
                     let mut sink = String::new();
