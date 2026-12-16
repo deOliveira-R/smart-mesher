@@ -11,7 +11,7 @@ Structure it relies on (checked, and the script says so when it does not hold): 
 distinct goal value (with a multiplicity m = its number of goal terms), every row is an equality with
 right-hand side 0 and coefficients +-1, counts are >= 1 with no upper bound.
 """
-import gzip, json, sys, collections, heapq, math, time
+import os, gzip, json, sys, collections, heapq, math, time
 
 def load(fn):
     return json.load(gzip.open(fn)) if fn.endswith('.gz') else json.load(open(fn))
@@ -149,6 +149,9 @@ def main():
         r = row_eval(ri)
         if r is None: print('root relaxation infeasible'); return
         rowcost[ri] = r[0]
+    root_lb = suffix[0] + sum(rowcost)
+    print(f'root lower bound (hubs at their own optimum, every row relaxed with the hubs free): {root_lb:.6f}' + (f'; production sum {prod[1]:.6f}; gap {(prod[1]-root_lb)/prod[1]:.3e}' if prod else ''))
+    if os.environ.get('ROOT_ONLY'): return
     nodes = [0]
     def dfs(i, hc):
         nodes[0] += 1
