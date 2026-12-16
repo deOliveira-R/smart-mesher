@@ -79,5 +79,17 @@ describe)
     $BIN/iia_replay $f --comp 0 --extract $OUT/comp-$dk.json >> $OUT/describe-$dk.txt 2>&1
     gzip -f $OUT/comp-$dk.json; echo "$dk: $(grep -E 'histogram' $OUT/describe-$dk.txt | cut -c1-300)" | tee -a "$OUT/summary.txt"
   done ;;
+solutions)
+  # the answer of the production solver (default budget) and of a budget of 1000 nodes, per deck, in parallel
+  W=$OUT/solutions; mkdir -p $W
+  for dk in ${DECKS:-mini n4 n5 n7 n9}; do
+    ( SM_IIA_PROF=$W/iia-$dk.prof RAYON_NUM_THREADS=1 timeout -s TERM ${CAP:-2400} $BIN/iia_replay $DUMPS/$dk.0.json --solution $W/sol-$dk.json > $W/res-$dk.txt 2>&1 ) &
+  done
+  for dk in ${DECKS1K:-mini n4 n5 n7 n9 n13 beavrs}; do
+    ( SM_IIA_PROF=$W/iia-$dk-1k.prof RAYON_NUM_THREADS=1 timeout -s TERM ${CAP:-2400} $BIN/iia_replay $DUMPS/$dk.0.json --max-nodes 1000 --solution $W/sol-$dk-1k.json > $W/res-$dk-1k.txt 2>&1 ) &
+  done
+  wait
+  for f in $W/res-*.txt; do echo "$(basename $f): $(tr '\n' ' ' < $f)" | tee -a "$OUT/summary.txt"; done
+  gzip -f $W/sol-*.json ;;
 *) echo "unknown stage $stage" ;;
 esac; done

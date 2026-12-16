@@ -1,9 +1,9 @@
 diff --git a/crates/sm-sizing/examples/iia_replay.rs b/crates/sm-sizing/examples/iia_replay.rs
 new file mode 100644
-index 00000000..94b7a235
+index 00000000..5720c7f9
 --- /dev/null
 +++ b/crates/sm-sizing/examples/iia_replay.rs
-@@ -0,0 +1,260 @@
+@@ -0,0 +1,269 @@
 +//! W6-9 SOLVE-PROFILE replay harness (uncommitted patch). Reads a solver input dump written by
 +//! `SM_IIA_DUMP` and solves it again, with toggles.
 +//!
@@ -13,6 +13,7 @@ index 00000000..94b7a235
 +//!   --comp RANK: keep only the RANK-th largest heavy component (0 = largest)
 +//!   --each: solve every heavy component alone, one line each, in rank order (stdout, flushed)
 +//!   --max-nodes N: node budget of the solver (default 400000)
++//!   --solution FILE: write the answer as JSON [[edge, count], ..]
 +//!   --describe: print the rows of the chosen component (term counts and goal sums of both sides)
 +//!   --extract OUT: write the chosen component as a dump
 +use sm_core::EntityId;
@@ -136,7 +137,7 @@ index 00000000..94b7a235
 +    let args: Vec<String> = std::env::args().collect();
 +    let path = &args[1];
 +    let (mut drop, mut comp, mut each, mut extract, mut threads) = (Vec::<String>::new(), None::<usize>, None::<usize>, None::<String>, 0usize);
-+    let (mut max_nodes, mut describe) = (400_000u64, false);
++    let (mut max_nodes, mut describe, mut solution) = (400_000u64, false, None::<String>);
 +    let mut i = 2;
 +    while i < args.len() {
 +        match args[i].as_str() {
@@ -160,6 +161,10 @@ index 00000000..94b7a235
 +                i += 1;
 +            }
 +            "--describe" => describe = true,
++            "--solution" => {
++                solution = Some(args[i + 1].clone());
++                i += 1;
++            }
 +            "--threads" => {
 +                threads = args[i + 1].parse().unwrap();
 +                i += 1;
@@ -259,6 +264,10 @@ index 00000000..94b7a235
 +    }
 +    let t = Instant::now();
 +    let r = solver.solve(&edges, &cons);
++    if let (Some(f), Ok(v)) = (&solution, &r) {
++        let rows: Vec<(String, u32)> = v.iter().map(|x| (format!("{}", x.0), x.1)).collect();
++        serde_json::to_writer(std::fs::File::create(f).unwrap(), &rows).unwrap();
++    }
 +    println!("solve {:.3}s {}", t.elapsed().as_secs_f64(), match &r {
 +        Ok(v) => format!("ok edges={} hash={:016x}", v.len(), v.iter().fold(0xcbf29ce484222325u64, |h, x| (h ^ u64::from(x.1) ^ format!("{}", x.0).bytes().fold(0u64, |a, b| a.wrapping_mul(31).wrapping_add(u64::from(b)))).wrapping_mul(0x100000001b3))),
 +        Err(e) => format!("ERR {}", e.reason.chars().take(200).collect::<String>()),
