@@ -9,3 +9,4 @@ mod provenance;
 mod refusal;
 mod roles;
 mod w3b_ops;
+mod writers;

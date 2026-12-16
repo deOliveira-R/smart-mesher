@@ -91,3 +91,22 @@ fn a_coded_refusal_shows_data_refusal_and_an_uncoded_error_has_none() {
     let other = &r[2]["result"]["structuredContent"]["error"];
     assert!(other.get("data").is_none_or(|d| d.get("refusal").is_none()), "{other}");
 }
+
+/// F14 item 4: the private session (no warm server) answers `session_script` through the server itself.
+#[test]
+fn session_script_on_a_private_session_returns_the_script() {
+    let mut s = Server::new(standard()).expect("server");
+    let call =
+        |id: u64, name: &str, args: Value| json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":args}});
+    let r = run(
+        &mut s,
+        &[
+            init(),
+            call(1, "run_script", json!({"text": "let b = model.create_brick(x: 2.0, y: 2.0, z: 2.0)\n"})),
+            call(2, "session_script", json!({})),
+        ],
+    );
+    assert_eq!(r[2]["result"]["isError"], false, "{}", r[2]);
+    let text = r[2]["result"]["structuredContent"]["text"].as_str().expect("text");
+    assert!(text.contains("model.create_brick"), "{text}");
+}

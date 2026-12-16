@@ -487,6 +487,12 @@ pub enum TimelineError {
     /// create a ref of that name, which would silently move HEAD's position.
     #[error("HEAD is attached to branch '{0}'")]
     HeadOnBranch(String),
+    /// A writer was entered twice, or a mark or leave does not match the entered span.
+    #[error("writer span: {0}")]
+    WriterSpan(&'static str),
+    /// The node has children, so it cannot be removed.
+    #[error("node {0} has children")]
+    NotALeaf(Hash256),
     /// Applying an op during replay or append failed.
     #[error(transparent)]
     Apply(#[from] ApplyError),
@@ -513,6 +519,8 @@ impl TimelineError {
             TimelineError::NothingToUndo => "nothing-to-undo",
             TimelineError::NothingToRedo => "nothing-to-redo",
             TimelineError::HeadOnBranch(_) => "head-on-branch",
+            TimelineError::WriterSpan(_) => "writer-span",
+            TimelineError::NotALeaf(_) => "not-a-leaf",
             TimelineError::Apply(e) => e.code(),
         }
     }

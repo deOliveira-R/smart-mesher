@@ -33,6 +33,11 @@ pub trait Op: Debug + Send + Sync + 'static {
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError>;
     /// Upcast, so callers holding a `Box<dyn Op>` can recover the concrete type.
     fn as_any(&self) -> &dyn Any;
+    /// What the op reads or writes in `state`: see [`TypedOp::reads`]. Forwarded by the blanket
+    /// impl; default [`Uses::Everything`].
+    fn reads(&self, _state: &State) -> Uses {
+        Uses::Everything
+    }
 }
 
 /// A typed op payload: plain data plus its `apply`. Registering one via
@@ -62,6 +67,25 @@ pub trait TypedOp: Serialize + DeserializeOwned + JsonSchema + Debug + Send + Sy
     const POSITIONAL: Option<&'static str> = None;
     /// Apply this op.
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError>;
+    /// What the op reads **or overwrites** in `state` (two-writers design, section 2). Used only
+    /// to decide whether a command still means the same thing when the mesh moved since its
+    /// writer last looked: it never changes what the op does, and it is not hashed.
+    ///
+    /// Return anything but [`Uses::Everything`] only when all three hold:
+    /// 1. *Covering*: it names every row, global row and entity existence the op consults or
+    ///    writes, blind writes included.
+    /// 2. *Self-certifying*: the rows that decide which ids are used are themselves used. If no
+    ///    used row differs between two states and none of its ids is born, gone or reborn, the
+    ///    op's uses in the other state are the same.
+    /// 3. *Renaming-invariant*: apart from the names it draws from counters, the result does not
+    ///    depend on counter values or on serials it allocates (no seed, hash or tie-break taken
+    ///    from them).
+    ///
+    /// Default [`Uses::Everything`]: an op that says nothing promises nothing and conflicts
+    /// whenever the mesh moved.
+    fn reads(&self, _state: &State) -> Uses {
+        Uses::Everything
+    }
 }
 
 impl<T: TypedOp> Op for T {
@@ -79,6 +103,163 @@ impl<T: TypedOp> Op for T {
     }
     fn as_any(&self) -> &dyn Any {
         self
+    }
+    fn reads(&self, state: &State) -> Uses {
+        TypedOp::reads(self, state)
+    }
+}
+
+/// What an op reads or overwrites, as declared by [`TypedOp::reads`]. See the contract there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Uses {
+    /// Everything: the op may consult any row. Conflicts whenever anything changed.
+    Everything,
+    /// A declared set.
+    Some(UseSet),
+}
+
+/// A declared set of uses. Build it with [`UseSet::default`] and the field setters.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct UseSet {
+    /// Ids that must exist, with the same identity and kind (the op checks them).
+    pub live: BTreeSet<EntityId>,
+    /// Rows used, by layer name.
+    pub layers: BTreeMap<&'static str, LayerUse>,
+}
+
+/// The rows of one layer an op uses.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LayerUse {
+    /// Ids whose rows are used.
+    pub ids: BTreeSet<EntityId>,
+    /// The layer's global rows (rows about no entity) are used.
+    pub global: bool,
+    /// Every row of the layer is used.
+    pub all: bool,
+}
+
+impl UseSet {
+    /// An empty set: the op uses nothing that exists already (a creation op).
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Add ids that must exist.
+    #[must_use]
+    pub fn live(mut self, ids: impl IntoIterator<Item = EntityId>) -> Self {
+        self.live.extend(ids);
+        self
+    }
+    /// Add the rows of `ids` in `layer`.
+    #[must_use]
+    pub fn rows(mut self, layer: &'static str, ids: impl IntoIterator<Item = EntityId>) -> Self {
+        self.layers.entry(layer).or_default().ids.extend(ids);
+        self
+    }
+    /// Use the global rows of `layer`.
+    #[must_use]
+    pub fn global(mut self, layer: &'static str) -> Self {
+        self.layers.entry(layer).or_default().global = true;
+        self
+    }
+    /// Use every row of `layer`.
+    #[must_use]
+    pub fn all(mut self, layer: &'static str) -> Self {
+        self.layers.entry(layer).or_default().all = true;
+        self
+    }
+    /// Every id the set names, across `live` and all layers.
+    pub fn named_ids(&self) -> BTreeSet<EntityId> {
+        self.live.iter().copied().chain(self.layers.values().flat_map(|l| l.ids.iter().copied())).collect()
+    }
+    /// Merge `other` into `self`.
+    pub fn union(&mut self, other: UseSet) {
+        self.live.extend(other.live);
+        for (n, l) in other.layers {
+            let e = self.layers.entry(n).or_default();
+            e.ids.extend(l.ids);
+            e.global |= l.global;
+            e.all |= l.all;
+        }
+    }
+}
+
+impl From<UseSet> for Uses {
+    fn from(u: UseSet) -> Self {
+        Uses::Some(u)
+    }
+}
+
+impl Uses {
+    /// The ids named in `params` at properties the `schema` marks with `x-entity-kind` (an
+    /// array's items included), in id order. A building block for an op whose uses are exactly
+    /// its named ids; not the default, because params alone miss neighbours, globals and
+    /// discovery.
+    pub fn named_params(params: &Value, schema: &schemars::Schema) -> BTreeSet<EntityId> {
+        let mut out = BTreeSet::new();
+        walk_named(schema.as_value(), schema.as_value(), params, 0, &mut out);
+        out
+    }
+}
+
+fn walk_named(root: &Value, sch: &Value, v: &Value, depth: usize, out: &mut BTreeSet<EntityId>) {
+    if depth > 24 {
+        return;
+    }
+    let Some(o) = sch.as_object() else { return };
+    if let Some(r) = o.get("$ref").and_then(Value::as_str)
+        && let Some(path) = r.strip_prefix('#')
+        && let Some(target) = root.pointer(path)
+    {
+        walk_named(root, target, v, depth + 1, out);
+    }
+    for k in ["anyOf", "oneOf", "allOf"] {
+        if let Some(a) = o.get(k).and_then(Value::as_array) {
+            for s in a {
+                walk_named(root, s, v, depth + 1, out);
+            }
+        }
+    }
+    if o.contains_key(crate::registry::X_ENTITY_KIND) {
+        collect_ids(v, out);
+    }
+    match v {
+        Value::Array(items) => {
+            if let Some(it) = o.get("items") {
+                for x in items {
+                    walk_named(root, it, x, depth + 1, out);
+                }
+            }
+        }
+        Value::Object(m) => {
+            if let Some(props) = o.get("properties").and_then(Value::as_object) {
+                for (k, sub) in props {
+                    if let Some(x) = m.get(k) {
+                        walk_named(root, sub, x, depth + 1, out);
+                    }
+                }
+            }
+            if let Some(ap) = o.get("additionalProperties").filter(|a| a.is_object()) {
+                for (k, x) in m {
+                    if !o.get("properties").and_then(Value::as_object).is_some_and(|p| p.contains_key(k)) {
+                        walk_named(root, ap, x, depth + 1, out);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_ids(v: &Value, out: &mut BTreeSet<EntityId>) {
+    match v {
+        Value::Array(a) => a.iter().for_each(|x| collect_ids(x, out)),
+        other => {
+            if let Ok(id) = serde_json::from_value::<EntityId>(other.clone()) {
+                out.insert(id);
+            }
+        }
     }
 }
 

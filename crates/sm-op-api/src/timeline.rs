@@ -380,6 +380,66 @@ impl Timeline {
         Ok(out)
     }
 
+    /// The nearest common ancestor of two positions (`None` = the empty state). Equal to `a`
+    /// when `a` is an ancestor of `b` (or equal), and vice versa; `None` when either is the
+    /// empty state or the two share no root. Unknown nodes count as the empty state.
+    pub fn common_ancestor(&self, a: Option<Hash256>, b: Option<Hash256>) -> Option<Hash256> {
+        let (mut x, mut y) = (a?, b?);
+        let mut dx = self.depth(x)?;
+        let mut dy = self.depth(y)?;
+        while dx > dy {
+            x = self.nodes.get(&x)?.node.body.parent?;
+            dx -= 1;
+        }
+        while dy > dx {
+            y = self.nodes.get(&y)?.node.body.parent?;
+            dy -= 1;
+        }
+        while x != y {
+            x = self.nodes.get(&x)?.node.body.parent?;
+            y = self.nodes.get(&y)?.node.body.parent?;
+        }
+        Some(x)
+    }
+
+    /// Remove a node that has no children and is not the target of any ref (used by
+    /// [`Session::rollback`](crate::Session::rollback) to take back nodes recorded since a
+    /// mark). Fails with [`TimelineError::NotALeaf`] when it has children or a ref points to it.
+    pub(crate) fn remove_leaf(&mut self, h: Hash256) -> Result<(), TimelineError> {
+        let e = self.nodes.get(&h).ok_or(TimelineError::UnknownNode(h))?;
+        if self.children.get(&h).is_some_and(|c| !c.is_empty()) || self.refs.values().any(|t| *t == h) {
+            return Err(TimelineError::NotALeaf(h));
+        }
+        let parent = e.node.body.parent;
+        let list = match parent {
+            Some(p) => self.children.get_mut(&p),
+            None => Some(&mut self.roots),
+        };
+        if let Some(list) = list
+            && let Ok(i) = list.binary_search(&h)
+        {
+            list.remove(i);
+        }
+        if let Some(p) = parent
+            && self.children.get(&p).is_some_and(Vec::is_empty)
+        {
+            self.children.remove(&p);
+        }
+        self.children.remove(&h);
+        self.nodes.remove(&h);
+        Ok(())
+    }
+
+    /// Replace every ref (the refs of a [`Session::mark`](crate::Session::mark) put back).
+    /// Every target must be a known node.
+    pub(crate) fn restore_refs(&mut self, refs: BTreeMap<String, Hash256>) -> Result<(), TimelineError> {
+        if let Some(t) = refs.values().find(|t| !self.nodes.contains_key(*t)) {
+            return Err(TimelineError::UnknownNode(*t));
+        }
+        self.refs = refs;
+        Ok(())
+    }
+
     /// Children of a node, in hash order.
     pub fn children(&self, h: Hash256) -> &[Hash256] {
         self.children.get(&h).map_or(&[], Vec::as_slice)

@@ -9,7 +9,7 @@ use std::path::Path;
 
 use sm_protocol::Endpoint;
 
-use crate::Settings;
+use crate::{Settings, together};
 
 /// Whether a command may use or start a warm server.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -94,7 +94,7 @@ mod imp {
     use std::time::{Duration, Instant, UNIX_EPOCH};
 
     use serde_json::{Value, json};
-    use sm_protocol::{Envelope, Hash256, Request, Response, RpcError};
+    use sm_protocol::{Envelope, Hash256, Request, Response, RpcError, WriterContext, WriterReply};
 
     use super::*;
 
@@ -217,6 +217,20 @@ mod imp {
         }
     }
 
+    /// The refusal of a call whose author or clock differs from the live server that others are
+    /// attached to. The author and the clock are part of what the server's nodes are made of, so
+    /// the call cannot be served beside the others; running it cold would hit the project lock, and
+    /// retiring the server would take the live mesh from the writers attached to it.
+    fn shared_identity(names: &[String]) -> String {
+        format!(
+            "the warm server of this project was started with another --author or --fixed-time and {} attached to it ({}); \
+             nothing ran and the server was left up. Use the same options, or stop the server first with `smesh warm stop` \
+             once they are done",
+            if names.len() == 1 { "a client is" } else { "clients are" },
+            names.join(", ")
+        )
+    }
+
     fn wait_lock_free(lock: &Path) -> bool {
         let end = Instant::now() + RETIRE_WAIT;
         while Instant::now() < end {
@@ -249,24 +263,41 @@ mod imp {
     }
 
     impl Endpoint for Remote {
-        fn call(&mut self, mut req: Request) -> Result<Value, RpcError> {
+        fn call(&mut self, req: Request) -> Result<Value, RpcError> {
+            self.call_as(req, None).0
+        }
+
+        fn call_as(&mut self, mut req: Request, writer: Option<&WriterContext>) -> (Result<Value, RpcError>, Option<WriterReply>) {
             if let Request::Open { path, .. } = &mut req {
                 path.clone_from(&self.root);
             }
             let io = |what: &str, e: &dyn std::fmt::Display| RpcError::internal(format!("warm server: {what}: {e}"));
-            let text = serde_json::to_string(&Envelope::new(json!(self.next), req)).map_err(|e| io("encode", &e))?;
+            let mut env = Envelope::new(json!(self.next), req);
+            env.writer = writer.cloned();
+            let text = match serde_json::to_string(&env) {
+                Ok(t) => t,
+                Err(e) => return (Err(io("encode", &e)), None),
+            };
             self.next += 1;
-            send_line(&mut self.w, &text).map_err(|e| io("write", &e))?;
-            let mut line = String::new();
-            if self.r.read_line(&mut line).map_err(|e| io("read", &e))? == 0 {
-                return Err(RpcError::internal("warm server: the server closed the connection"));
+            if let Err(e) = send_line(&mut self.w, &text) {
+                return (Err(io("write", &e)), None);
             }
-            let resp: Response = serde_json::from_str(&line).map_err(|e| io("decode", &e))?;
-            match (resp.result, resp.error) {
+            let mut line = String::new();
+            match self.r.read_line(&mut line) {
+                Err(e) => return (Err(io("read", &e)), None),
+                Ok(0) => return (Err(RpcError::internal("warm server: the server closed the connection")), None),
+                Ok(_) => {}
+            }
+            let resp: Response = match serde_json::from_str(&line) {
+                Ok(r) => r,
+                Err(e) => return (Err(io("decode", &e)), None),
+            };
+            let out = match (resp.result, resp.error) {
                 (_, Some(e)) => Err(e),
                 (Some(v), None) => Ok(v),
                 (None, None) => Err(RpcError::internal("warm server: empty reply")),
-            }
+            };
+            (out, resp.writer)
         }
     }
 
@@ -276,6 +307,9 @@ mod imp {
         Retired,
         /// A server is alive and did not answer in time, or did not release the project.
         Busy,
+        /// The running server has another identity (author or clock) and these clients are
+        /// attached to it: it was left running and the call did not run.
+        Shared(Vec<String>),
         Failed,
     }
 
@@ -332,11 +366,22 @@ mod imp {
         if send_line(&mut w, &line).is_err() {
             return Hello::Failed;
         }
-        match read_reply(&mut r, wait).and_then(|v| v["ok"].as_bool()) {
+        let reply = read_reply(&mut r, wait);
+        match reply.as_ref().and_then(|v| v["ok"].as_bool()) {
             Some(true) => {
                 // Requests may take long; only a dead server matters now, and it closes the socket.
                 let _ = r.get_ref().set_read_timeout(None);
                 Hello::Ok(Remote { r, w, next: 1, root })
+            }
+            // Another identity, but clients are attached: the server stays (a retire would take
+            // the mesh from under them) and the call does not run.
+            Some(false) if reply.as_ref().is_some_and(|v| v["attached"].is_array()) => {
+                let names: Vec<String> = reply
+                    .iter()
+                    .flat_map(|v| v["attached"].as_array().cloned().unwrap_or_default())
+                    .filter_map(|n| n.as_str().map(str::to_owned))
+                    .collect();
+                Hello::Shared(names)
             }
             Some(false) => {
                 let _ = send_line(&mut w, &control("retire"));
@@ -410,6 +455,7 @@ mod imp {
                         }
                     }
                     Hello::Busy => return Err(busy(&p.lock)),
+                    Hello::Shared(names) => return Err(shared_identity(&names)),
                     Hello::Failed => return none,
                 },
                 Err(_) if lock_free(&p.lock) => {
@@ -497,7 +543,12 @@ mod imp {
                                 out.push_str("\n  attached:");
                                 for c in list {
                                     let secs = c["since_ms"].as_u64().unwrap_or(0) / 1000;
-                                    out.push_str(&format!("\n    {} (pid {}, {secs} s)", c["client"].as_str().unwrap_or("?"), c["pid"]));
+                                    out.push_str(&format!(
+                                        "\n    {} (pid {}, {secs} s) as {}",
+                                        c["client"].as_str().unwrap_or("?"),
+                                        c["pid"],
+                                        c["name"].as_str().unwrap_or("?")
+                                    ));
                                 }
                             }
                             _ => out.push_str("\n  attached: none"),
@@ -520,14 +571,28 @@ mod imp {
     /// is one connection: `session.open`, the request, `session.save` when the request can change
     /// the project, and a stamp. Each call is therefore atomic against every other client, and a
     /// state changed by another client is seen at the next call.
+    ///
+    /// The session is one **writer** (two-writers design): it keeps the position of its last reply
+    /// (head, the node it saw, its redo stack), sends it with every command, and tells its client
+    /// what the others did in between. The position is a node hash, stored in
+    /// `.cache/writers/<name>.json`, so a restart of the client or of the server keeps it.
     struct Session {
         settings: Settings,
         label: &'static str,
         sock: PathBuf,
+        root: PathBuf,
         /// Stamp every reply (`mcp`).
         annotate: bool,
         /// The presence connection and the pid of the server it is with.
         presence: Option<(UnixStream, u64)>,
+        /// The writer name asked for: `SMESH_WRITER`, else `agent` (`mcp`) or `viewer` (`serve`).
+        want: String,
+        /// The name the server granted (`<want>`, or `<want>-2`... when a live client holds it).
+        name: Option<String>,
+        /// The position of the last reply.
+        ctx: together::Ctx,
+        /// A suffixed name was reported once.
+        warned: bool,
     }
 
     impl Session {
@@ -544,10 +609,26 @@ mod imp {
             let Some(p) = paths(&root, false) else {
                 return Ok(None);
             };
-            Ok(Some(Session { settings: settings.clone(), label, sock: p.sock, annotate: settings.warm == Warm::Mcp, presence: None }))
+            let default = if label == "mcp" { "agent" } else { "viewer" };
+            let want = std::env::var("SMESH_WRITER")
+                .ok()
+                .filter(|n| sm_engine::valid_writer_name(n) && n != "user")
+                .unwrap_or_else(|| default.to_owned());
+            Ok(Some(Session {
+                settings: settings.clone(),
+                label,
+                sock: p.sock,
+                root,
+                annotate: settings.warm == Warm::Mcp,
+                presence: None,
+                want,
+                name: None,
+                ctx: together::Ctx::default(),
+                warned: false,
+            }))
         }
 
-        /// Make sure the server of `pid` lists this session as attached.
+        /// Make sure the server of `pid` lists this session as attached, and learn the name it grants.
         fn attach_presence(&mut self, pid: u64) {
             if self.presence.as_ref().is_some_and(|(_, sp)| *sp == pid) {
                 return;
@@ -559,7 +640,9 @@ mod imp {
             let Ok(mut w) = s.try_clone() else {
                 return;
             };
-            let line = json!({ "smesh-warm": 1, "op": "attach", "client": self.label, "pid": std::process::id() }).to_string();
+            let asked = self.name.clone().unwrap_or_else(|| self.want.clone());
+            let line =
+                json!({ "smesh-warm": 1, "op": "attach", "client": self.label, "pid": std::process::id(), "want": asked }).to_string();
             let _ = s.set_read_timeout(Some(client_wait()));
             let mut r = BufReader::new(s);
             if send_line(&mut w, &line).is_ok()
@@ -568,7 +651,37 @@ mod imp {
             {
                 let _ = r.get_ref().set_read_timeout(None);
                 self.presence = Some((w, v["pid"].as_u64().unwrap_or(pid)));
+                if let Some(granted) = v["name"].as_str() {
+                    self.grant(granted);
+                }
             }
+        }
+
+        /// A name was granted: a stable one gets the context its last life stored; a suffixed
+        /// one (another live client holds the name) reads no file, so its first command carries
+        /// no `seen` (design 1.2, "the limit").
+        fn grant(&mut self, granted: &str) {
+            if self.name.as_deref() == Some(granted) {
+                return;
+            }
+            self.name = Some(granted.to_owned());
+            if granted == self.want {
+                self.ctx = together::load(&self.root, granted).unwrap_or_default();
+            } else {
+                self.ctx = together::Ctx::default();
+                if !self.warned {
+                    self.warned = true;
+                    eprintln!(
+                        "smesh: another client holds the writer name `{}`; this one is `{granted}` and starts without a stored position. \
+                         Give each agent a name of its own with SMESH_WRITER.",
+                        self.want
+                    );
+                }
+            }
+        }
+
+        fn writer_name(&self) -> String {
+            self.name.clone().unwrap_or_else(|| self.want.clone())
         }
     }
 
@@ -590,24 +703,67 @@ mod imp {
                 }
                 _ => {}
             }
-            let changes = matches!(effect_of(&req), Effect::Changes);
-            let open = Request::Open { path: String::new(), create: false };
-            let mut res = match rem.call(open) {
-                Ok(_) => rem.call(req),
-                Err(e) => Err(e),
+            // `session_stage` of a relative path means the caller's working directory, as `smesh
+            // stage` does; the server's own is the project root.
+            let req = match req {
+                Request::ScriptRun { text, path, includes } => {
+                    Request::ScriptRun { text: stage_from_caller_dir(&text).unwrap_or(text), path, includes }
+                }
+                other => other,
             };
+            if self.presence.is_none()
+                && let Some((pid, _)) = rem.stamp()
+            {
+                // The first call, or the server restarted: (re)attach and learn the name granted.
+                self.attach_presence(pid);
+            }
+            let name = self.writer_name();
+            let changes = matches!(effect_of(&req), Effect::Changes);
+            // `session.save` is the session around the request, not a request of the writer.
+            let carries = !matches!(req, Request::Save);
+            let wc = self.ctx.wire(&name);
+            let open = Request::Open { path: String::new(), create: false };
+            let (mut res, reply) = match rem.call(open) {
+                Ok(_) => rem.call_as(req, carries.then_some(&wc)),
+                Err(e) => (Err(e), None),
+            };
+            let mut saved = true;
             if changes && let Err(e) = rem.call(Request::Save) {
                 // The op is in memory but not on disk: report it unless the op itself failed.
+                saved = false;
                 if res.is_ok() {
                     res = Err(e);
                 }
             }
+            if carries && res.is_ok() && reply.is_none() {
+                // A writer must never believe it is protected when it is not.
+                res = Err(RpcError::application(sm_protocol::kinds::WRITER_UNSUPPORTED, "the warm server did not act for this writer"));
+            }
+            // A reply whose save failed is discarded: the server drops the unsaved node, so the
+            // position stays what it was (design 1.2).
+            let (mut moved, mut conflict) = (None, None);
+            if saved && let Some(w) = reply {
+                moved = w.moved.clone();
+                conflict = w.conflict.clone();
+                self.ctx = together::Ctx::of(&w);
+                together::store(&self.root, &name, &self.ctx);
+            }
             if let Some((pid, rev)) = rem.stamp() {
-                if self.annotate {
-                    let st = rem.call(Request::Status).unwrap_or(Value::Null);
-                    let stamp = json!({
+                let told = moved.is_some() || conflict.is_some();
+                if self.annotate || told {
+                    let wc = self.ctx.wire(&name);
+                    let st = rem.call_as(Request::Status, Some(&wc)).0.unwrap_or(Value::Null);
+                    let mut stamp = json!({
                         "server": pid, "rev": rev, "state": st["state"], "position": st["position"], "nodes": st["nodes"],
                     });
+                    if told {
+                        stamp["writer"] = json!(name);
+                        stamp["moved"] = serde_json::to_value(&moved).unwrap_or(Value::Null);
+                        stamp["conflict"] = serde_json::to_value(&conflict).unwrap_or(Value::Null);
+                        if let Value::Object(m) = &mut stamp {
+                            m.retain(|_, v| !v.is_null());
+                        }
+                    }
                     res = match res {
                         Ok(Value::Object(mut m)) => {
                             m.insert("session".into(), stamp);
@@ -634,6 +790,46 @@ mod imp {
     }
 
     // ------------------------------------------------------------------ server
+
+    /// `session.stage("<relative path>")` (the one-line script of the MCP tool `session_stage`)
+    /// with the path made absolute against this process's working directory; `None` for any other
+    /// text and for a path that is already absolute.
+    pub(super) fn stage_from_caller_dir(text: &str) -> Option<String> {
+        let inner = text.strip_prefix("session.stage(\"")?.strip_suffix("\")\n")?;
+        let mut path = String::new();
+        let mut chars = inner.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => path.push(match chars.next()? {
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
+                    other => other,
+                }),
+                '"' => return None,
+                c => path.push(c),
+            }
+        }
+        let rel = Path::new(&path);
+        if rel.is_absolute() || path.is_empty() {
+            return None;
+        }
+        let abs = std::path::absolute(rel).ok()?.to_string_lossy().into_owned();
+        let mut out = String::from("session.stage(\"");
+        for c in abs.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '$' => out.push_str("\\$"),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                c => out.push(c),
+            }
+        }
+        out.push_str("\")\n");
+        Some(out)
+    }
 
     /// A cheap hash of everything on disk that a cold open would read: `project.toml`, every ref
     /// file (name and bytes), the node file names, HEAD and the redo stack.
@@ -731,6 +927,8 @@ mod imp {
 
     struct Attached {
         client: String,
+        /// The writer name granted to this client.
+        name: String,
         pid: u64,
         since: Instant,
     }
@@ -780,7 +978,7 @@ mod imp {
             Value::Array(
                 lk(&self.attached)
                     .values()
-                    .map(|c| json!({ "client": c.client, "pid": c.pid, "since_ms": c.since.elapsed().as_millis() as u64 }))
+                    .map(|c| json!({ "client": c.client, "name": c.name, "pid": c.pid, "since_ms": c.since.elapsed().as_millis() as u64 }))
                     .collect(),
             )
         }
@@ -825,6 +1023,23 @@ mod imp {
         first: Value,
     }
 
+    /// The writer name for a client that attaches: what it asked for, or the same with `-2`, `-3`...
+    /// when a live client holds it. `user` is the command line's; `viewer` is the viewer's.
+    fn grant_name(att: &BTreeMap<u64, Attached>, client: &str, want: Option<&str>) -> String {
+        let default = if client == "mcp" { "agent" } else { "viewer" };
+        let want = want.filter(|n| sm_engine::valid_writer_name(n)).unwrap_or(default);
+        let reserved = |n: &str| n == "user" || (n == "viewer" && client != "serve");
+        let base = if reserved(want) { format!("{want}-2") } else { want.to_owned() };
+        let taken = |n: &str| att.values().any(|a| a.name == n);
+        let mut cand = base.clone();
+        let mut k = 2;
+        while taken(&cand) {
+            cand = format!("{base}-{k}");
+            k += 1;
+        }
+        cand
+    }
+
     /// Answers a new connection on its own thread: `ping` and `attach` at once, `hello` and
     /// `retire` by queueing them for the serving thread and beating until it takes them up.
     fn front(s: UnixStream, shared: &Arc<Shared>, tx: &mpsc::Sender<Job>) {
@@ -845,8 +1060,14 @@ mod imp {
             Some("attach") => {
                 let id = shared.next.fetch_add(1, Ordering::Relaxed);
                 let client = first["client"].as_str().unwrap_or("?").to_owned();
-                lk(&shared.attached).insert(id, Attached { client, pid: first["pid"].as_u64().unwrap_or(0), since: Instant::now() });
-                if send_line(&mut w, &json!({ "ok": true, "pid": std::process::id() }).to_string()).is_ok() {
+                // The grant and the insert are one step, so two clients that ask together get two names.
+                let name = {
+                    let mut att = lk(&shared.attached);
+                    let name = grant_name(&att, &client, first["want"].as_str());
+                    att.insert(id, Attached { client, name: name.clone(), pid: first["pid"].as_u64().unwrap_or(0), since: Instant::now() });
+                    name
+                };
+                if send_line(&mut w, &json!({ "ok": true, "pid": std::process::id(), "name": name }).to_string()).is_ok() {
                     // Attached until the client hangs up.
                     let _ = r.get_ref().set_read_timeout(None);
                     let mut sink = String::new();
@@ -891,8 +1112,16 @@ mod imp {
         /// Longest silence (or unread output) of a client before its connection is dropped.
         read_wait: Duration,
         shared: Arc<Shared>,
-        /// Counts the changes of the state this server has seen (a stamp for MCP clients).
+        /// A per-process counter, not a position: +1 for every request that can change the project
+        /// (whatever its outcome), for every opening of the workspace (start, a reopen after the
+        /// project changed on disk) and for a discard of unsaved work. It restarts from 0 with the
+        /// server process. It tells a client "something may have moved since you last looked"
+        /// within one server's life; the position of a writer is the node hash it last saw.
         rev: u64,
+        /// The default writer (`user`) is known to this endpoint: set by the first request without a
+        /// writer that can change the project, so a named writer's script is all or nothing from then on
+        /// (design 6.1). Reset whenever the endpoint is opened anew.
+        user_known: bool,
     }
 
     enum After {
@@ -906,6 +1135,7 @@ mod imp {
                 self.shared.set(State::Running, "replay of the project", None);
                 self.rev += 1;
                 self.ep = Some((self.make)(&self.settings)?);
+                self.user_known = false;
             }
             Ok(())
         }
@@ -945,6 +1175,11 @@ mod imp {
                 return if gate.finish(&json!({ "ok": true })) { After::Retire } else { After::Continue };
             }
             if first["identity"].as_str() != Some(self.ident.as_str()) {
+                let attached: Vec<String> = lk(&self.shared.attached).values().map(|a| a.name.clone()).collect();
+                if !attached.is_empty() {
+                    gate.finish(&json!({ "ok": false, "attached": attached }));
+                    return After::Continue;
+                }
                 gate.finish(&json!({ "ok": false }));
                 // The client may now ask us to retire.
                 if let Some(v) = read_value(r)
@@ -1012,7 +1247,39 @@ mod imp {
                     break;
                 };
                 self.shared.set(State::Running, method, None);
-                let resp = ep.handle_text(text);
+                let resp = match Envelope::parse(text) {
+                    Ok(mut env) => {
+                        // Two writers (design 6.1): a script is all or nothing while another client is
+                        // attached. The typed command line sends no writer, so it is made the default
+                        // writer for this request; a named writer's server learns the names of the
+                        // others (any request of a name registers it; the catalog is the cheapest).
+                        // A request without a writer that can change the project is the user's: tell the
+                        // server once, so the script of a named writer sees that someone else works here
+                        // even when the user never ran a script.
+                        if env.writer.is_none() && !self.user_known && matches!(eff, Effect::Changes) {
+                            let _ = ep.call_as(Request::Catalog, Some(&WriterContext::new(sm_server::DEFAULT_WRITER)));
+                            self.user_known = true;
+                        }
+                        let others: Vec<String> = lk(&self.shared.attached).values().map(|a| a.name.clone()).collect();
+                        let own = env.writer.as_ref().map(|w| w.name.clone());
+                        let script = matches!(env.request, Request::ScriptRun { .. });
+                        let default = script && own.is_none() && !others.is_empty();
+                        if default {
+                            env.writer = Some(WriterContext::new(sm_server::DEFAULT_WRITER));
+                        }
+                        if script && let Some(me) = &own {
+                            for n in others.iter().filter(|n| *n != me) {
+                                let _ = ep.call_as(Request::Catalog, Some(&WriterContext::new(n.clone())));
+                            }
+                        }
+                        let mut r = ep.handle(env);
+                        if default {
+                            r.writer = None;
+                        }
+                        r
+                    }
+                    Err(_) => ep.handle_text(text),
+                };
                 if matches!(eff, Effect::Changes) {
                     self.rev += 1;
                 }
@@ -1059,6 +1326,7 @@ mod imp {
             read_wait: Duration::from_secs(10),
             shared: Shared::new(),
             rev: 0,
+            user_known: false,
         }
     }
 
@@ -1091,6 +1359,7 @@ mod imp {
             read_wait: env_secs("SMESH_WARM_READ_SECS", DEFAULT_READ_SECS),
             shared: shared.clone(),
             rev: 0,
+            user_known: false,
         };
         // Connections are answered on threads of their own, so a client that waits for the serving
         // thread (busy with another client's command) hears beats and `ping` gets an answer.
@@ -1122,6 +1391,12 @@ mod imp {
                     }
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
+                    // A client that is attached keeps the server up: the idle clock runs from the
+                    // moment the last one leaves, not from its last call (an agent may think for
+                    // longer than the bound, and its position lives with the server's pins).
+                    if !lk(&shared.attached).is_empty() {
+                        last = Instant::now();
+                    }
                     if last.elapsed() > Duration::from_secs(idle) {
                         break Ok(());
                     }
@@ -1157,6 +1432,15 @@ mod imp {
         use sm_protocol::{Request, RpcError};
 
         use super::*;
+
+        #[test]
+        fn session_stage_of_a_relative_path_means_the_callers_directory() {
+            let cwd = std::env::current_dir().unwrap();
+            let want = format!("session.stage(\"{}\")\n", cwd.join("part $1.step").to_string_lossy().replace('$', "\\$"));
+            assert_eq!(stage_from_caller_dir("session.stage(\"part \\$1.step\")\n"), Some(want));
+            assert_eq!(stage_from_caller_dir("session.stage(\"/abs/x.step\")\n"), None, "absolute stays");
+            assert_eq!(stage_from_caller_dir("let b = model.create_brick(x: 1.0)\n"), None, "other scripts stay");
+        }
 
         struct Fake(Rc<Cell<usize>>);
 

@@ -29,13 +29,15 @@ pub(crate) enum Fixed {
     SessionStatus,
     TimelineBranch,
     TimelineCheckout,
+    TimelineAdopt,
+    TimelineDelete,
     TimelineUndo,
     TimelineRedo,
     TimelineLog,
     Help,
 }
 
-const FIXED: [Fixed; 13] = [
+const FIXED: [Fixed; 15] = [
     Fixed::RunScript,
     Fixed::RecordScript,
     Fixed::SessionHash,
@@ -45,6 +47,8 @@ const FIXED: [Fixed; 13] = [
     Fixed::SessionStatus,
     Fixed::TimelineBranch,
     Fixed::TimelineCheckout,
+    Fixed::TimelineAdopt,
+    Fixed::TimelineDelete,
     Fixed::TimelineUndo,
     Fixed::TimelineRedo,
     Fixed::TimelineLog,
@@ -72,6 +76,8 @@ impl Fixed {
             Fixed::SessionStatus => "session_status",
             Fixed::TimelineBranch => "timeline_branch",
             Fixed::TimelineCheckout => "timeline_checkout",
+            Fixed::TimelineAdopt => "timeline_adopt",
+            Fixed::TimelineDelete => "timeline_delete",
             Fixed::TimelineUndo => "timeline_undo",
             Fixed::TimelineRedo => "timeline_redo",
             Fixed::TimelineLog => "timeline_log",
@@ -92,6 +98,8 @@ impl Fixed {
             Fixed::SessionStatus => "timeline.status",
             Fixed::TimelineBranch => "timeline.branch",
             Fixed::TimelineCheckout => "timeline.checkout",
+            Fixed::TimelineAdopt => "timeline.adopt",
+            Fixed::TimelineDelete => "timeline.delete",
             Fixed::TimelineUndo => "timeline.undo",
             Fixed::TimelineRedo => "timeline.redo",
             Fixed::TimelineLog => "timeline.log",
@@ -110,6 +118,8 @@ impl Fixed {
             Fixed::SessionStatus => "Session status",
             Fixed::TimelineBranch => "Create branch",
             Fixed::TimelineCheckout => "Check out revision",
+            Fixed::TimelineAdopt => "Adopt a branch",
+            Fixed::TimelineDelete => "Delete a branch",
             Fixed::TimelineUndo => "Undo",
             Fixed::TimelineRedo => "Redo",
             Fixed::TimelineLog => "Timeline log",
@@ -170,6 +180,16 @@ impl Fixed {
             }
             Fixed::TimelineBranch => "Create a branch (at `at`, else the current node) and attach HEAD to it.",
             Fixed::TimelineCheckout => "Move HEAD to a revision: a branch name, a node hash, or `empty`.",
+            Fixed::TimelineAdopt => {
+                "Make branch `into` point at the tip of `branch`, then delete `branch` (the result \
+                 of a conflict is saved on a branch `<shared>.<you>.<n>`). A fast-forward when \
+                 `into` has not moved; otherwise its work is first kept as `<into>.kept.<n>`. You end on \
+                 `into`. Ask the user first before adopting into a branch they work on."
+            }
+            Fixed::TimelineDelete => {
+                "Delete a branch you are not standing on (a saved conflict result you do not want). \
+                 Its nodes stay in the timeline, reachable by hash."
+            }
             Fixed::TimelineUndo => "Step back one node on the timeline.",
             Fixed::TimelineRedo => "Step forward one node after an undo.",
             Fixed::TimelineLog => "Timeline nodes, newest first, starting at `from` (else HEAD).",
@@ -258,6 +278,14 @@ impl Fixed {
                 json!(["name"]),
             ),
             Fixed::TimelineCheckout => (json!({"rev": rev("Target revision.")}), json!(["rev"])),
+            Fixed::TimelineAdopt => (
+                json!({
+                    "branch": {"type": "string", "description": "Branch whose tip is adopted; it is deleted afterwards."},
+                    "into": {"type": "string", "description": "Branch that takes the tip."},
+                }),
+                json!(["branch", "into"]),
+            ),
+            Fixed::TimelineDelete => (json!({"name": {"type": "string", "description": "Branch to delete."}}), json!(["name"])),
             Fixed::TimelineLog => (
                 json!({
                     "from": hash("Start node; HEAD when absent."),
