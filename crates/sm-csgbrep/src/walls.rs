@@ -204,11 +204,11 @@ pub fn share_walls(topo: &mut dyn TopoHost, pitch: [f64; 3], dims: [u32; 3], pro
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sm_geom_api::{GeomAppend, GeomStore, ModelTolerance, PCurve};
     use sm_topo::TopoStore;
     use sm_topo_api::*;
-    use sm_geom_api::{GeomAppend, GeomStore, ModelTolerance, PCurve};
-    use smallvec::SmallVec;
     use sm_topo_api::{Dim, OpId, TopologyEdit, TopologyView, fixtures::brick};
+    use smallvec::SmallVec;
 
     /// The edge of `t` whose end points are `a` and `b` (either order).
     fn edge_between(t: &TopoStore, a: [f64; 3], b: [f64; 3]) -> EntityId {
