@@ -1420,6 +1420,7 @@ dependencies = [
  "sm-testkit",
  "sm-topo",
  "sm-topo-api",
+ "smallvec",
  "thiserror",
 ]
 
