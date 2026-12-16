@@ -1368,3 +1368,66 @@ fn default_writer_failed_divert_keeps_the_stale_redo_stack() {
     ws.save().unwrap();
     assert_eq!(fs::read(p.join(".cache/redo.json")).unwrap_or_default(), kept, "kept stale redo stack lost by a rolled-back divert");
 }
+
+// ------------------------------------------------------------------ the seam with the journal (W6-8 combine)
+
+/// A project where writers made side branches (a conflict), forked, undid their own steps and
+/// were refused a ref edit of the shared branch exports a complete journal that replays to the
+/// same refs, under both history settings and after a reopen.
+#[test]
+fn a_project_with_writers_side_branches_exports_a_complete_journal_that_replays() {
+    use sm_engine::{ProcessSource, ScriptCheck, ScriptOptions, ScriptView};
+    for history in [History::Path, History::Process] {
+        let dir = TempDir::new("tw-journal");
+        let p = dir.project("j");
+        let (b, _) = builder();
+        let mut cfg = ProjectConfig::new("j");
+        cfg.history = history;
+        let mut ws = b.create(&p, cfg).unwrap();
+        let seed = create(&mut ws, "seed", 0);
+        let (mut a, mut bob) = (Agent::new("agent"), Agent::new("bob"));
+        a.look(&mut ws);
+        bob.look(&mut ws);
+        // Hazard (a): the agent's command conflicts and lands on main.agent.1.
+        let (brick, _) = a.create(&mut ws, "brick");
+        ws.undo().unwrap();
+        let _ = create(&mut ws, "sphere", 5);
+        let (r, rep) = a.add(&mut ws, brick, 7);
+        r.unwrap();
+        assert_eq!(rep.conflict.and_then(|c| c.branch).as_deref(), Some("main.agent.1"));
+        a.add(&mut ws, brick, 1).0.unwrap();
+        // Bob forks, works and undoes his own step; the user works on main; the agent undoes.
+        bob.fork(&mut ws, "alt").0.unwrap();
+        bob.add(&mut ws, seed, 3).0.unwrap();
+        bob.add(&mut ws, seed, 4).0.unwrap();
+        bob.undo(&mut ws).0.unwrap();
+        add(&mut ws, seed, 2);
+        a.undo(&mut ws).0.unwrap();
+        // A named writer may not delete the branch the shared HEAD stands on.
+        let (r, _) = ws.delete_branch_as(&bob.ctx, "main");
+        assert!(r.is_err(), "deleting the shared branch is refused");
+        let before = shared(&ws);
+        let opts = ScriptOptions { view: ScriptView::Journal, verify: true, check: ScriptCheck::Every, ..ScriptOptions::default() };
+        let j = ws.export_script(&opts).unwrap();
+        assert!(j.complete, "{history:?}\n{}", j.text);
+        assert!(!j.text.contains("NOT REPRODUCED") && j.notes.is_empty(), "{history:?}\n{}", j.text);
+        assert_eq!(j.verified, Some(true), "{history:?}\n{}", j.text);
+        assert_eq!(j.refs, ws.status().branches, "{history:?}\n{}", j.text);
+        assert!(j.refs.contains_key("main.agent.1") && j.refs.contains_key("alt"), "{:?}", j.refs);
+        assert_eq!(shared(&ws), before, "exporting moves nothing");
+        if history == History::Path {
+            // The checkout's own log: each writer's steps from its own HEAD, then back to the shared one.
+            assert!(j.text.contains("timeline.checkout(\"main.agent.1\")\ntimeline.undo()"), "{}", j.text);
+            assert!(j.text.ends_with("timeline.checkout(\"main\")\n"), "{}", j.text);
+        }
+        if history == History::Process {
+            assert_eq!(j.source, Some(ProcessSource::Durable));
+            ws.close().unwrap();
+            let (b, _) = builder();
+            let ws = b.open(&p).unwrap();
+            let again = ws.export_script(&opts).unwrap();
+            assert!(again.complete && again.verified == Some(true), "{}", again.text);
+            assert_eq!(again.text, j.text, "a reopen exports the same journal");
+        }
+    }
+}

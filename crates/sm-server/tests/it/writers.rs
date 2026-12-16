@@ -181,3 +181,59 @@ fn a_script_that_conflicts_lands_whole_on_a_side_branch() {
     assert_eq!(c.branch.as_deref(), Some("main.agent.1"), "{c:?}");
     assert_eq!(user.status(&mut s)["position"], tip, "main is untouched");
 }
+
+/// The ref-editing statements in a named writer's script on a shared mesh (W6-8 combine seam):
+/// they act for that writer, never move the shared HEAD, are refused on the shared branch, and a
+/// script that fails after them leaves the ref table as it was.
+#[test]
+fn ref_edit_statements_in_a_writers_script_act_for_that_writer_only() {
+    let mut s = server();
+    let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+    user.make(&mut s, "model.create_brick", brick(), "volume");
+    agent.status(&mut s);
+    let mut cli = Client { ctx: Some(WriterContext::new(DEFAULT_WRITER)), name: "cli".into(), n: 0 };
+    cli.status(&mut s);
+    let run = |c: &mut Client, s: &mut Server, text: &str| {
+        c.send(s, Request::ScriptRun { text: text.into(), path: None, includes: Default::default() })
+    };
+    let shared = |s: &mut Server, u: &mut Client| {
+        let st = u.status(s);
+        (st["head"].clone(), st["position"].clone())
+    };
+    let here = shared(&mut s, &mut user);
+    // A branch made without switching, a fork, and an op on the fork: only the agent moves.
+    let text = "timeline.branch(\"keep\", switch: false)\ntimeline.branch(\"side\")\nmodel.create_brick(x: 1.0, y: 1.0, z: 1.0)\n";
+    run(&mut agent, &mut s, text).0.unwrap_or_else(|e| panic!("{e} {}", e.data));
+    assert_eq!(shared(&mut s, &mut user), here, "the shared HEAD did not move");
+    assert_eq!(agent.status(&mut s)["head"]["ref"], "side");
+    let st = user.status(&mut s);
+    assert!(branches(&st).contains(&"keep".to_owned()) && branches(&st).contains(&"side".to_owned()), "{st}");
+    // The shared branch cannot be reset, deleted or renamed from under the user.
+    let main = st["branches"]["main"].as_str().expect("main").to_owned();
+    let side = st["branches"]["side"].as_str().expect("side").to_owned();
+    for text in [
+        format!("timeline.reset(\"main\", to: \"{side}\")\n"),
+        "timeline.delete_branch(\"main\")\n".to_owned(),
+        "timeline.rename_branch(\"main\", to: \"trunk\")\n".to_owned(),
+    ] {
+        let (r, _) = run(&mut agent, &mut s, &text);
+        assert!(r.is_err(), "{text} is refused");
+        let st = user.status(&mut s);
+        assert_eq!(st["branches"]["main"], main.as_str(), "{text}: {st}");
+        assert_eq!(shared(&mut s, &mut user), here, "{text}");
+    }
+    // A script that fails after ref edits leaves the ref table as it was.
+    let refs = user.status(&mut s)["branches"].clone();
+    let text = "timeline.branch(\"k2\", switch: false)\ntimeline.rename_branch(\"keep\", to: \"keep2\")\ntimeline.delete_branch(\"k2\")\n\
+                timeline.reset(\"side\", to: \"{main}\")\nmodel.nothing_like_this()\n"
+        .replace("{main}", &main);
+    let (r, _) = run(&mut agent, &mut s, &text);
+    let e = r.expect_err("the script fails");
+    assert_eq!(e.data["rolled_back"], true, "{}", e.data);
+    assert_eq!(user.status(&mut s)["branches"], refs, "the ref table is as it was");
+    assert_eq!(agent.status(&mut s)["head"]["ref"], "side");
+    // The agent may rename its own branch: its HEAD follows, the user's does not move.
+    run(&mut agent, &mut s, "timeline.rename_branch(\"side\", to: \"side2\")\n").0.unwrap_or_else(|e| panic!("{e} {}", e.data));
+    assert_eq!(agent.status(&mut s)["head"]["ref"], "side2");
+    assert_eq!(shared(&mut s, &mut user), here);
+}

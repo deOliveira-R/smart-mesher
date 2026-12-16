@@ -46,21 +46,33 @@ pub struct JournalEntry {
     /// For a `history` entry, the setting switched to (`path` or `process`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
+    /// The named writer that made the step (from the cache log; `None` for the default writer).
+    /// Never written to `timeline/journal/`: journal files carry no writer names by design.
+    #[serde(skip)]
+    pub writer: Option<String>,
 }
 
 impl JournalEntry {
     /// A step from a reflog entry (sequence number not assigned yet).
     pub fn of_reflog(e: &ReflogEntry) -> Self {
-        Self { seq: 0, action: e.action.clone(), ref_name: e.ref_name.clone(), from: e.from, to: e.to, value: None }
+        Self {
+            seq: 0,
+            action: e.action.clone(),
+            ref_name: e.ref_name.clone(),
+            from: e.from,
+            to: e.to,
+            value: None,
+            writer: e.writer.clone(),
+        }
     }
 
     fn history_switch(to: History) -> Self {
-        Self { seq: 0, action: "history".to_owned(), ref_name: None, from: None, to: None, value: Some(to.name().to_owned()) }
+        Self { seq: 0, action: "history".to_owned(), ref_name: None, from: None, to: None, value: Some(to.name().to_owned()), writer: None }
     }
 
-    /// The same step with `seq` zeroed, for comparing steps across logs.
+    /// The same step with `seq` and `writer` cleared, for comparing steps across logs.
     fn bare(&self) -> Self {
-        Self { seq: 0, ..self.clone() }
+        Self { seq: 0, writer: None, ..self.clone() }
     }
 
     fn file_name(&self) -> Result<String> {
@@ -139,7 +151,7 @@ pub(crate) fn switch_steps(durable: &[JournalEntry], cache: &[ReflogEntry], to: 
     if to == History::Process {
         let real: Vec<JournalEntry> = durable.iter().filter(|e| e.action != "history").map(JournalEntry::bare).collect();
         let cache: Vec<JournalEntry> = cache.iter().map(JournalEntry::of_reflog).collect();
-        if cache.len() >= real.len() && cache[..real.len()] == real[..] {
+        if cache.len() >= real.len() && cache[..real.len()].iter().map(JournalEntry::bare).eq(real.iter().cloned()) {
             out.extend(cache[real.len()..].iter().cloned());
         }
     }

@@ -325,7 +325,16 @@ struct Walk<'a> {
     vars: BTreeMap<Hash256, String>,
     /// Hashes a first pass had to write as literals.
     literal: BTreeSet<Hash256>,
+    /// Strict mode with several writers (two-writers design section 4): the shared HEAD as the
+    /// default writer last left it, while the model follows a named writer's steps.
+    away: Option<Head>,
+    /// A named writer made a step of this log.
+    saw_writer: bool,
 }
+
+const IMPLIED: &str = "implied checkout: this step was recorded by a checkout that stood here";
+const WRITER_STEP: &str = "implied checkout: another writer stood here and made this step";
+const SHARED_BACK: &str = "back to the shared HEAD after another writer's steps";
 
 impl<'a> Walk<'a> {
     fn bad(&self, i: usize, e: &JournalEntry, why: &str) -> EngineError {
@@ -381,28 +390,49 @@ impl<'a> Walk<'a> {
     /// Make the model stand at `head`, `pos`, writing the checkout that gets there when it does
     /// not already (a durable log recorded by another checkout).
     fn sync_to(&mut self, i: usize, e: &JournalEntry, head: Head, pos: Option<Hash256>) -> Result<()> {
+        let why = if e.writer.is_some() { WRITER_STEP } else { IMPLIED };
+        if self.go_to(head, pos, why) { Ok(()) } else { Err(self.bad(i, e, "the branch it names is not where it started")) }
+    }
+
+    /// Write the checkout that makes the model stand at `head`, `pos`, after the comment `why`.
+    /// `false` when a branch is not at `pos` (nothing is written then).
+    fn go_to(&mut self, head: Head, pos: Option<Hash256>, why: &str) -> bool {
         if self.head == head && self.pos == pos {
-            return Ok(());
+            return true;
         }
-        self.comment("implied checkout: this step was recorded by a checkout that stood here");
         match &head {
-            Head::Ref(r) if self.refs.get(r).copied() == pos && pos.is_some() => self.line(&format!("timeline.checkout({})", lit(r))),
-            Head::Ref(r) if !self.refs.contains_key(r) && pos.is_none() => {}
-            Head::Ref(_) => return Err(self.bad(i, e, "the branch it names is not where it started")),
+            Head::Ref(r) if self.refs.get(r).copied() == pos && pos.is_some() => {
+                self.comment(why);
+                self.line(&format!("timeline.checkout({})", lit(r)));
+            }
+            Head::Ref(r) if !self.refs.contains_key(r) && pos.is_none() => self.comment(why),
+            Head::Ref(_) => return false,
             Head::Detached(Some(h)) => {
+                self.comment(why);
                 let n = self.node_ref(*h);
                 self.line(&format!("timeline.checkout(node: {n})"));
             }
-            Head::Detached(None) => self.line("timeline.checkout(empty: true)"),
+            Head::Detached(None) => {
+                self.comment(why);
+                self.line("timeline.checkout(empty: true)");
+            }
         }
         self.head = head;
         self.pos = pos;
-        Ok(())
+        true
+    }
+
+    /// Where `head` stands now: a branch at its tip, a detached HEAD where it is.
+    fn pos_of(&self, head: &Head) -> Option<Hash256> {
+        match head {
+            Head::Ref(r) => self.refs.get(r).copied(),
+            Head::Detached(p) => *p,
+        }
     }
 
     /// Before a step that continues from `e.from` on `e.ref_name` (or detached).
-    fn arrive(&mut self, i: usize, e: &JournalEntry) -> Result<()> {
-        if self.strict {
+    fn arrive(&mut self, strict: bool, i: usize, e: &JournalEntry) -> Result<()> {
+        if strict {
             return Ok(());
         }
         let head = match &e.ref_name {
@@ -412,13 +442,38 @@ impl<'a> Walk<'a> {
         self.sync_to(i, e, head, e.from)
     }
 
+    /// Strict mode with several writers: a named writer's steps are followed from where each
+    /// starts (each writer has its own HEAD); before the default writer's next step the model
+    /// goes back to the shared HEAD, which moves with its branch. Returns whether this step is
+    /// checked strictly.
+    fn turn(&mut self, i: usize, e: &JournalEntry) -> Result<bool> {
+        if !self.strict {
+            return Ok(false);
+        }
+        if e.writer.is_some() {
+            self.saw_writer = true;
+            if self.away.is_none() {
+                self.away = Some(self.head.clone());
+            }
+            return Ok(false);
+        }
+        if let Some(head) = self.away.take() {
+            let pos = self.pos_of(&head);
+            if !self.go_to(head, pos, SHARED_BACK) {
+                return Err(self.bad(i, e, "the shared HEAD's branch is not where it was"));
+            }
+        }
+        Ok(true)
+    }
+
     fn step(&mut self, steps: &[JournalEntry], i: &mut usize) -> Result<()> {
         let e = &steps[*i];
+        let strict = self.turn(*i, e)?;
         let reg = self.cx.engine.registry();
         match e.action.as_str() {
             "apply" => {
                 let to = e.to.ok_or_else(|| self.bad(*i, e, "an apply names no node"))?;
-                self.arrive(*i, e)?;
+                self.arrive(strict, *i, e)?;
                 if e.from != self.pos {
                     return Err(self.bad(*i, e, "it starts from a different position than the steps before it ended at"));
                 }
@@ -437,7 +492,7 @@ impl<'a> Walk<'a> {
                 self.landed();
             }
             "checkout" => {
-                if self.strict && e.from != self.pos {
+                if strict && e.from != self.pos {
                     return Err(self.bad(*i, e, "it starts from a different position than the steps before it ended at"));
                 }
                 match (&e.ref_name, e.to) {
@@ -471,7 +526,7 @@ impl<'a> Walk<'a> {
                 let q = lit(&name);
                 if e.from.is_some() {
                     // `Session::branch`: a branch at the current position, HEAD attached to it.
-                    if !self.strict && self.pos != Some(at) {
+                    if !strict && self.pos != Some(at) {
                         let head = Head::Detached(Some(at));
                         self.sync_to(*i, e, head, Some(at))?;
                     }
@@ -488,10 +543,10 @@ impl<'a> Walk<'a> {
                 let next = steps.get(*i + 1);
                 match next {
                     Some(n) if n.action == "checkout" && n.ref_name.as_deref() == Some(name.as_str()) && n.to == Some(at) => {
-                        if self.strict && n.from != self.pos {
+                        if strict && n.from != self.pos {
                             return Err(self.bad(*i + 1, n, "it starts from a different position than the steps before it ended at"));
                         }
-                        if self.pos == Some(at) && self.strict {
+                        if self.pos == Some(at) && strict {
                             self.line(&format!("timeline.branch({q})"));
                         } else {
                             let r = self.node_ref(at);
@@ -512,7 +567,7 @@ impl<'a> Walk<'a> {
                 }
             }
             "undo" => {
-                self.arrive(*i, e)?;
+                self.arrive(strict, *i, e)?;
                 let Head::Ref(r) = self.head.clone() else {
                     return Err(self.bad(*i, e, "an undo needs HEAD attached to a branch"));
                 };
@@ -537,7 +592,7 @@ impl<'a> Walk<'a> {
                 self.landed();
             }
             "redo" => {
-                self.arrive(*i, e)?;
+                self.arrive(strict, *i, e)?;
                 let Head::Ref(r) = self.head.clone() else {
                     return Err(self.bad(*i, e, "a redo needs HEAD attached to a branch"));
                 };
@@ -575,7 +630,7 @@ impl<'a> Walk<'a> {
                     return Err(self.bad(*i, e, "the branch is not where the delete says it was"));
                 }
                 if self.head == Head::Ref(name.clone()) {
-                    if self.strict {
+                    if strict {
                         return Err(self.bad(*i, e, "a delete of the branch HEAD is attached to"));
                     }
                     // A durable log written by several checkouts: the one that deleted it stood elsewhere.
@@ -600,6 +655,9 @@ impl<'a> Walk<'a> {
                 self.line(&format!("timeline.rename_branch({}, to: {})", lit(&old), lit(&new)));
                 self.refs.remove(&old);
                 self.refs.insert(new.clone(), h);
+                if self.away.as_ref() == Some(&Head::Ref(old.clone())) {
+                    self.away = Some(Head::Ref(new.clone()));
+                }
                 if self.head == Head::Ref(old) {
                     self.head = Head::Ref(new);
                 }
@@ -637,6 +695,8 @@ fn walk<'a>(
         wanted,
         vars: BTreeMap::new(),
         literal: BTreeSet::new(),
+        away: None,
+        saw_writer: false,
     };
     let mut i = 0;
     while i < steps.len() {
@@ -644,6 +704,12 @@ fn walk<'a>(
             return (w, Some(e));
         }
         i += 1;
+    }
+    if w.saw_writer {
+        // Several writers, each with its own HEAD: the script ends where the asker stands (the
+        // shared HEAD, or a named writer's own inside its turn). A branch not at the asker's
+        // position writes nothing and fails the end check.
+        let _ = w.go_to(cx.head.clone(), cx.position, "where the session that exports stands");
     }
     (w, None)
 }
