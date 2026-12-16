@@ -848,6 +848,121 @@ fn a_rolled_back_mark_puts_the_kept_stale_redo_stack_back() {
     assert_ne!(fs::read(p.join(".cache/redo.json")).unwrap_or_default(), kept);
 }
 
+// ------------------------------------------------------------------ the default writer with --seen
+
+#[test]
+fn the_default_writer_with_seen_conflicts_to_a_side_branch_and_the_shared_head_moves_to_it() {
+    let dir = TempDir::new("tw-def");
+    let (mut ws, p) = project(&dir, "def");
+    let v1 = create(&mut ws, "one", 0);
+    let v2 = create(&mut ws, "two", 0);
+    let seen = Rev::Node(ws.session().position().unwrap());
+    let mut bob = Agent::new("bob");
+    bob.look(&mut ws);
+    let nb = bob.add(&mut ws, v1, 1).0.unwrap().node;
+    let ctl = QuietControl::new();
+    // An independent change lands in place, unlabelled, and the reply lists what bob did.
+    let (r, rep) = ws.apply_json_seen(Some(&seen), "counter.add", json!({"id": v2, "delta": 2}), &opts(), &ctl.control());
+    let n2 = r.unwrap().node;
+    let rep = rep.unwrap();
+    assert!(rep.conflict.is_none());
+    assert_eq!(ws.timeline().get(n2).unwrap().body.parent, Some(nb));
+    assert_eq!(rep.head, main_rev());
+    let m = rep.moved.expect("bob's step is listed");
+    assert_eq!(m.steps.len(), 1);
+    assert_eq!(m.steps[0].writer.as_deref(), Some("bob"));
+    assert_eq!(ws.step_owner(n2), None);
+    // A command on what bob changed conflicts: a side branch the shared HEAD moves to.
+    let seen = Rev::Node(n2);
+    bob.look(&mut ws);
+    let nb2 = bob.add(&mut ws, v1, 10).0.unwrap().node;
+    let main_tip = tip(&ws, "main");
+    assert_eq!(main_tip, nb2);
+    let (r, rep) = ws.apply_json_seen(Some(&seen), "counter.add", json!({"id": v1, "delta": 5}), &opts(), &ctl.control());
+    let hit = r.unwrap();
+    let rep = rep.unwrap();
+    let c = rep.conflict.expect("a conflict");
+    assert_eq!(c.branch.as_deref(), Some("main.user.1"));
+    assert_eq!(ws.session().head(), &Head::Ref("main.user.1".into()));
+    assert_eq!(rep.head, Rev::Ref("main.user.1".into()));
+    assert_eq!(tip(&ws, "main"), main_tip, "the shared branch is untouched");
+    assert_eq!(row(&mut ws, &main_rev(), v1).unwrap().value, 11);
+    assert_eq!(row(&mut ws, &Rev::Ref("main.user.1".into()), v1).unwrap().value, 6, "v1 is 1 at the mesh the user saw, plus 5");
+    assert_eq!(ws.step_owner(hit.node), None, "unlabelled");
+    assert!(!ws.status().dirty);
+    // On disk: HEAD is the side branch; a cold open agrees.
+    ws.close().unwrap();
+    assert!(!fs::read_to_string(p.join(".cache/reflog.jsonl")).unwrap().contains("\"writer\":\"user\""));
+    let (b, _) = builder();
+    let cold = b.open(&p).unwrap();
+    assert_eq!(cold.session().head(), &Head::Ref("main.user.1".into()));
+    assert_eq!(cold.timeline().refs()["main.user.1"], hit.node);
+}
+
+#[test]
+fn the_default_writer_without_seen_is_the_plain_call() {
+    let dir = TempDir::new("tw-def0");
+    let (mut plain, pp) = project(&dir, "plain");
+    let (mut seen, sp) = project(&dir, "seen");
+    let id = create(&mut plain, "c", 0);
+    assert_eq!(create(&mut seen, "c", 0), id);
+    let ctl = QuietControl::new();
+    for d in 1..4 {
+        let a = plain.apply(&Add { id, delta: d }, &opts()).unwrap();
+        let (r, rep) = seen.apply_json_seen(None, "counter.add", json!({"id": id, "delta": d}), &opts(), &ctl.control());
+        assert_eq!((a.node, a.state), {
+            let r = r.unwrap();
+            (r.node, r.state)
+        });
+        let rep = rep.unwrap();
+        assert!(rep.moved.is_none() && rep.conflict.is_none());
+    }
+    plain.undo().unwrap();
+    let (r, rep) = seen.undo_seen(None);
+    r.unwrap();
+    assert!(rep.unwrap().moved.is_none());
+    assert_eq!(plain.timeline().refs(), seen.timeline().refs());
+    let strip = |m: BTreeMap<String, Vec<u8>>| -> BTreeMap<String, Vec<u8>> {
+        m.into_iter().filter(|(k, _)| !k.contains("project.toml")).collect()
+    };
+    assert_eq!(strip(tree(&pp, false)), strip(tree(&sp, false)));
+}
+
+#[test]
+fn the_default_writers_undo_with_seen_owns_the_unlabelled_steps() {
+    let dir = TempDir::new("tw-def2");
+    let (mut ws, _) = project(&dir, "def2");
+    let id = create(&mut ws, "c", 0);
+    let mine = add(&mut ws, id, 1);
+    let seen = Rev::Node(mine);
+    let mut bob = Agent::new("bob");
+    bob.look(&mut ws);
+    // Bob builds on top of the user's step: undo with seen is refused, nothing changes.
+    let bn = bob.add(&mut ws, id, 2).0.unwrap().node;
+    let before = shared(&ws);
+    let (r, rep) = ws.undo_seen(Some(&seen));
+    assert_eq!(r.unwrap_err().code(), "undo-built-on");
+    assert_eq!(shared(&ws), before);
+    assert!(rep.is_some());
+    // Bob takes his step back; now the user's undo (seen at the tip) takes the user's own step,
+    // and redo brings it back.
+    bob.undo(&mut ws).0.unwrap();
+    let tipn = Rev::Node(ws.session().position().unwrap());
+    assert_eq!(ws.session().position(), Some(mine));
+    let (r, _) = ws.undo_seen(Some(&tipn));
+    r.unwrap();
+    assert_eq!(total(&ws), 0);
+    let (r, rep) = ws.redo_seen(Some(&Rev::Node(ws.session().position().unwrap())));
+    r.unwrap();
+    assert_eq!(total(&ws), 1);
+    assert_eq!(rep.unwrap().head, main_rev());
+    let _ = bn;
+    // A seen the timeline does not know is refused and the reply carries the tip.
+    let (r, rep) = ws.undo_seen(Some(&Rev::Node(Hash256::of(b"nope"))));
+    assert_eq!(r.unwrap_err().code(), "seen-unknown");
+    assert_eq!(rep.unwrap().seen, Rev::Node(mine));
+}
+
 // ------------------------------------------------------------------ project history lock order
 
 #[test]
@@ -931,6 +1046,7 @@ struct Stats {
     clean_on_moved_tip: u32,
     diverted: u32,
     reborn_diverted: u32,
+    gone_diverted: u32,
     refused: u32,
     undone: u32,
     redone: u32,
@@ -971,6 +1087,11 @@ fn creator(ws: &mut Workspace, at: Option<Hash256>, id: EntityId) -> Option<Hash
     None
 }
 
+/// The id a pick names: `999` is the newest id (the one made last), any other is an index.
+fn choose(ids: &[EntityId], pick: u16) -> EntityId {
+    if pick == 999 { *ids.last().unwrap() } else { ids[pick as usize % ids.len()] }
+}
+
 fn seen_node(a: &Agent) -> Option<Option<Hash256>> {
     match &a.ctx.seen {
         Some(Rev::Node(h)) => Some(Some(*h)),
@@ -1004,9 +1125,10 @@ fn two_writers_run(steps: &[Step]) -> (Vec<Hash256>, Stats) {
             // The user, on the shared HEAD.
             let at = ws.session().position();
             let ids: Vec<_> = counters_at(&mut ws, at).into_iter().map(|(i, _)| i).collect();
-            let r = match kind % 8 {
+            let r = match kind % 10 {
                 0 => ws.apply_json("counter.create", json!({"name": format!("u{n}"), "initial": 0}), &opts()).map(|_| ()),
-                1..=3 if !ids.is_empty() => ws.apply(&Add { id: ids[pick as usize % ids.len()], delta: 1 }, &opts()).map(|_| ()),
+                1..=3 if !ids.is_empty() => ws.apply(&Add { id: choose(&ids, pick), delta: 1 }, &opts()).map(|_| ()),
+                8 if !ids.is_empty() => ws.apply(&Delete { id: choose(&ids, pick) }, &opts()).map(|_| ()),
                 4 => ws.undo(),
                 5 => ws.redo(),
                 6 => ws.fork(&format!("u{n}"), None),
@@ -1027,15 +1149,31 @@ fn two_writers_run(steps: &[Step]) -> (Vec<Hash256>, Stats) {
                 None => vec![],
             };
             let tip_before = ws.session().position();
-            match kind % 8 {
-                k @ (1..=3) if !ids.is_empty() => {
-                    let x = ids[pick as usize % ids.len()];
+            // Where the writer's head stands now (N): `None` for a detached head.
+            let writer_tip = match &a.ctx.head {
+                Some(Rev::Ref(r)) => ws.timeline().refs().get(r).copied().map(Some),
+                _ => None,
+            };
+            match kind % 10 {
+                k @ (1..=3 | 8) if !ids.is_empty() => {
+                    let x = choose(&ids, pick);
                     let base = base.unwrap();
                     // Identity at the writer's base, and content there.
                     let want = creator(&mut ws, base, x);
                     let row_at_base = counters_at(&mut ws, base).into_iter().find(|(i, _)| *i == x).map(|(_, c)| c);
                     let on_moved_tip = Some(base) != Some(tip_before) && a.ctx.head.is_some();
-                    let (r, rep) = a.add(&mut ws, x, i64::from(k));
+                    // The oracle's class of this command, from states alone (not `changes_since`):
+                    // N is where the writer's head stands. `reborn`: x is live at N but made by
+                    // another step than at S (the id was reused). `gone`: x is not live at N.
+                    let (reborn, gone) = match writer_tip {
+                        Some(n_tip) if n_tip != base => {
+                            let at_n = creator(&mut ws, n_tip, x);
+                            (at_n.is_some() && at_n != want, at_n.is_none())
+                        }
+                        _ => (false, false),
+                    };
+                    let (r, rep) =
+                        if k == 8 { a.apply(&mut ws, "counter.delete", json!({"id": x})) } else { a.add(&mut ws, x, i64::from(k)) };
                     st.commands += 1;
                     match r {
                         Ok(rep_ok) => {
@@ -1046,11 +1184,13 @@ fn two_writers_run(steps: &[Step]) -> (Vec<Hash256>, Stats) {
                             let row_there = counters_at(&mut ws, parent).into_iter().find(|(i, _)| *i == x).map(|(_, c)| c);
                             assert_eq!(row_there, row_at_base, "step {n}: content differs where the command ran");
                             st.checked += 1;
+                            if reborn || gone {
+                                assert!(rep.conflict.is_some(), "step {n}: {name}'s command on a reused or gone id ran in place");
+                            }
                             if rep.conflict.is_some() {
                                 st.diverted += 1;
-                                if want.is_some() && ids.iter().any(|_| true) && rep.moved.as_ref().is_some_and(|m| !m.reborn.is_empty()) {
-                                    st.reborn_diverted += 1;
-                                }
+                                st.reborn_diverted += u32::from(reborn);
+                                st.gone_diverted += u32::from(gone);
                             } else if on_moved_tip && rep.moved.is_some() {
                                 st.clean_on_moved_tip += 1;
                             }
@@ -1123,7 +1263,21 @@ fn lcg(seed: u64, n: usize) -> Vec<Step> {
     while out.len() < n {
         x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         let r = x >> 33;
-        let s = ((r % 3) as u8, ((r >> 4) % 8) as u8, ((r >> 8) % 1000) as u16);
+        // `w` makes a change, `o` (another named writer) holds the id it changes.
+        let w = (r % 3) as u8;
+        let o = if w == 0 { 1 } else { 0 };
+        if r % 7 == 0 {
+            if (r >> 20) % 2 == 0 {
+                // id reuse: w creates, o looks, w undoes and creates again (the same id, another
+                // entity), o changes the id it saw.
+                out.extend([(w, 0, 0), (o, 9, 0), (w, 4, 0), (w, 0, 0), (o, 1, 999)]);
+            } else {
+                // retirement: w creates, o looks, w deletes it, o changes it.
+                out.extend([(w, 0, 0), (o, 9, 0), (w, 8, 999), (o, 2, 999)]);
+            }
+            continue;
+        }
+        let s = (w, ((r >> 4) % 10) as u8, ((r >> 8) % 1000) as u16);
         out.push(s);
         // An undo is often followed by the same writer's redo.
         if s.1 == 4 && r.is_multiple_of(2) {
@@ -1141,7 +1295,7 @@ proptest::proptest! {
 
     #[test]
     fn two_writers_random_steps_keep_disk_memory_and_cold_replay_equal_and_identities(
-        steps in proptest::collection::vec((0u8..3, 0u8..8, 0u16..1000), 1..24),
+        steps in proptest::collection::vec((0u8..3, 0u8..10, 0u16..1000), 1..24),
     ) {
         let (trace, _) = two_writers_run(&steps);
         proptest::prop_assert!(!trace.is_empty());
@@ -1161,6 +1315,7 @@ fn the_random_two_writer_runs_are_not_vacuous_and_equal_for_one_and_many_threads
                 st.clean_on_moved_tip += s.clean_on_moved_tip;
                 st.diverted += s.diverted;
                 st.reborn_diverted += s.reborn_diverted;
+                st.gone_diverted += s.gone_diverted;
                 st.refused += s.refused;
                 st.undone += s.undone;
                 st.redone += s.redone;
@@ -1178,4 +1333,6 @@ fn the_random_two_writer_runs_are_not_vacuous_and_equal_for_one_and_many_threads
     assert!(s1.clean_on_moved_tip > 0, "a clean command on a moved tip: {s1:?}");
     assert!(s1.diverted > 0, "a diverted command: {s1:?}");
     assert!(s1.undone > 0 && s1.redone > 0, "{s1:?}");
+    assert!(s1.reborn_diverted > 0, "a command whose id was reused is diverted: {s1:?}");
+    assert!(s1.gone_diverted > 0, "a command whose id was retired is diverted: {s1:?}");
 }

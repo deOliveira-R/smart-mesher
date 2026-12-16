@@ -68,6 +68,8 @@ pub struct Turn {
     conflict: Option<Conflict>,
     force_list: bool,
     diverted: bool,
+    /// The default writer's turn ([`Workspace::enter_default`]): no swap, no label.
+    default: bool,
 }
 
 impl Turn {
@@ -228,17 +230,7 @@ impl Workspace {
         if self.session.is_entered() {
             return Err(WriterError::BadWriter("a writer turn is already open".into()).into());
         }
-        let seen = match &ctx.seen {
-            None => None,
-            Some(Rev::Empty) => Some(None),
-            Some(Rev::Node(h)) => {
-                if self.timeline().get(*h).is_none() {
-                    return Err(WriterError::SeenUnknown(*h).into());
-                }
-                Some(Some(*h))
-            }
-            Some(_) => return Err(WriterError::BadWriter("`seen` must be a node or \"empty\"".into()).into()),
-        };
+        let seen = self.parse_seen(ctx.seen.as_ref())?;
         let head = ctx.head.as_ref().map_or_else(|| self.session.head().clone(), head_of);
         match &head {
             Head::Ref(n) if !self.timeline().refs().contains_key(n) && self.session.head() != &head => {
@@ -272,6 +264,53 @@ impl Workspace {
             conflict: None,
             force_list: false,
             diverted: false,
+            default: false,
+        })
+    }
+
+    /// `seen` of a request as a position: `None` = no check; `Some(None)` = the empty state.
+    fn parse_seen(&self, seen: Option<&Rev>) -> Result<Option<Option<Hash256>>> {
+        Ok(match seen {
+            None => None,
+            Some(Rev::Empty) => Some(None),
+            Some(Rev::Node(h)) => {
+                if self.timeline().get(*h).is_none() {
+                    return Err(WriterError::SeenUnknown(*h).into());
+                }
+                Some(Some(*h))
+            }
+            Some(_) => return Err(WriterError::BadWriter("`seen` must be a node or \"empty\"".into()).into()),
+        })
+    }
+
+    /// Begin a request of the **default writer** (the CLI, "the user") that opts in to the
+    /// check with `--seen` (two-writers design 1.5). No swap: the request runs on the shared
+    /// HEAD and the shared redo stack, as a plain call does; its steps carry no label; a
+    /// conflict goes to a side branch `<shared>.user.<n>` and **moves the shared HEAD to it**.
+    /// Autosave stays as it is outside a divert: after a divert call [`flush`](Self::flush).
+    /// Refused with `seen-unknown` if the node is not in the timeline.
+    pub fn enter_default(&mut self, seen: Option<&Rev>) -> Result<Turn> {
+        if self.session.is_entered() {
+            return Err(WriterError::BadWriter("a writer turn is already open".into()).into());
+        }
+        let seen = self.parse_seen(seen)?;
+        let head = self.session.head().clone();
+        Ok(Turn {
+            name: "user".to_owned(),
+            seen,
+            tip: self.session.position(),
+            n_state: self.session.state().clone(),
+            shared: match &head {
+                Head::Ref(n) => Some(n.clone()),
+                Head::Detached(_) => None,
+            },
+            s_state: None,
+            changes: None,
+            admitted: 0,
+            conflict: None,
+            force_list: false,
+            diverted: false,
+            default: true,
         })
     }
 
@@ -479,15 +518,28 @@ impl Workspace {
     /// (a read), the reply lists the steps only (`listed: false`) and `seen` stays.
     ///
     /// Nothing is saved: call [`flush`](Self::flush) afterwards.
-    pub fn leave_writer(&mut self, mut turn: Turn) -> WriterReply {
+    pub fn leave_writer(&mut self, turn: Turn) -> WriterReply {
         let Some(end) = self.session.leave() else {
             return WriterReply::new(turn.name, Rev::Empty, Rev::Empty, vec![]);
         };
         self.w.hold = self.w.hold.saturating_sub(1);
-        let head: Rev = end.head.clone().into();
-        let p = end.at;
+        self.reply_of(turn, end.head, end.at, end.redo, end.state)
+    }
+
+    /// The reply of an **default writer's** request begun with [`enter_default`](Self::enter_default):
+    /// as [`leave_writer`](Self::leave_writer), with the shared HEAD (it may have moved to a
+    /// side branch) and the shared redo stack as the writer's own. Nothing is saved: call
+    /// [`flush`](Self::flush).
+    pub fn leave_default(&mut self, turn: Turn) -> WriterReply {
+        let head = self.session.head().clone();
+        let redo = self.shared_redo().to_vec();
+        self.reply_of(turn, head, self.session.position(), redo, self.session.state().clone())
+    }
+
+    fn reply_of(&mut self, mut turn: Turn, end_head: Head, p: Option<Hash256>, end_redo: Vec<Hash256>, end_state: State) -> WriterReply {
+        let head: Rev = end_head.into();
         let to = turn.tip;
-        let mut reply = WriterReply::new(turn.name.clone(), head, node_rev(p), end.redo.clone());
+        let mut reply = WriterReply::new(turn.name.clone(), head, node_rev(p), end_redo);
         reply.conflict = turn.conflict.take();
         let mut advanced = true;
         if let Some(seen) = turn.seen
@@ -526,7 +578,7 @@ impl Workspace {
                 reply.seen = node_rev(seen);
             }
         } else {
-            self.w.put(&turn.name, p, end.state);
+            self.w.put(&turn.name, p, end_state);
         }
         reply
     }
@@ -581,7 +633,13 @@ impl Workspace {
         let mut cur = turn.seen.unwrap_or(tip);
         let mut mine = None;
         while let Some(h) = cur {
-            if owners.get(&h).is_some_and(|w| w.as_deref() == Some(turn.name.as_str())) {
+            // The default writer owns the unlabelled steps and the unowned ones (a trimmed log).
+            let owned = match owners.get(&h) {
+                Some(w) if turn.default => w.is_none(),
+                Some(w) => w.as_deref() == Some(turn.name.as_str()),
+                None => turn.default,
+            };
+            if owned {
                 mine = Some(h);
                 break;
             }
@@ -597,7 +655,9 @@ impl Workspace {
         if Some(t) == tip {
             let r = self.session.undo();
             self.note_replay();
-            return r.map_err(Into::into);
+            r?;
+            self.touch_default_writer();
+            return Ok(());
         }
         let step = self.step(t, &owners);
         let on_path = tip.is_some_and(|tp| self.timeline().path_to_root(tp).is_ok_and(|p| p.contains(&t)));
@@ -777,6 +837,69 @@ impl Workspace {
                 Admit::Clean => ws.apply_json_with(op, params, o, ctl),
                 Admit::Conflict(m) => ws.divert(turn, m, |ws| ws.apply_json_with(op, params, o, ctl)),
             }
+        })
+    }
+
+    fn run_default<T>(
+        &mut self,
+        seen: Option<&Rev>,
+        f: impl FnOnce(&mut Workspace, &mut Turn) -> Result<T>,
+    ) -> (Result<T>, Option<WriterReply>) {
+        let mut turn = match self.enter_default(seen) {
+            Ok(t) => t,
+            Err(e) => {
+                // `seen-unknown`: the reply gets the tip as `seen`, as for a named writer.
+                let reply = matches!(e, EngineError::Writer(WriterError::SeenUnknown(_)))
+                    .then(|| self.enter_default(None).ok().map(|t| self.leave_default(t)))
+                    .flatten();
+                return (Err(e), reply);
+            }
+        };
+        let mut r = f(self, &mut turn);
+        let reply = self.leave_default(turn);
+        if let Err(e) = self.flush() {
+            r = r.and(Err(e));
+        }
+        (r, Some(reply))
+    }
+
+    /// Apply an op for the default writer that gave `seen` (`smesh --seen`): checked like a
+    /// named writer's, unlabelled, and on a conflict run on the mesh it saw on a side branch
+    /// `<shared>.user.<n>` that the shared HEAD moves to (see [`enter_default`](Self::enter_default)).
+    pub fn apply_json_seen(
+        &mut self,
+        seen: Option<&Rev>,
+        op: &str,
+        params: serde_json::Value,
+        o: &ApplyOptions,
+        ctl: &Control<'_>,
+    ) -> (Result<ApplyReport>, Option<WriterReply>) {
+        self.run_default(seen, |ws, turn| {
+            ws.writable()?;
+            let version = match o.version {
+                Some(v) => v,
+                None => ws.registry().op_version(op)?,
+            };
+            let rec = OpRecord::new(op, version, params.clone()).map_err(TimelineError::from)?;
+            match ws.admit(turn, &rec)? {
+                Admit::Clean => ws.apply_json_with(op, params, o, ctl),
+                Admit::Conflict(m) => ws.divert(turn, m, |ws| ws.apply_json_with(op, params, o, ctl)),
+            }
+        })
+    }
+
+    /// The default writer's undo with `--seen`: its own newest step (labelled by nobody) on the
+    /// line it saw, refused like a named writer's (`undo-built-on`, `taken-back`,
+    /// `nothing-of-yours`). Without `--seen` call [`undo`](Self::undo): it undoes the tip.
+    pub fn undo_seen(&mut self, seen: Option<&Rev>) -> (Result<()>, Option<WriterReply>) {
+        self.run_default(seen, |ws, turn| ws.undo_in(turn))
+    }
+
+    /// The default writer's redo with `--seen`: [`redo`](Self::redo) and a reply.
+    pub fn redo_seen(&mut self, seen: Option<&Rev>) -> (Result<()>, Option<WriterReply>) {
+        self.run_default(seen, |ws, turn| {
+            turn.force_list = true;
+            ws.redo()
         })
     }
 

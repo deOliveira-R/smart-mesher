@@ -115,6 +115,11 @@ type Act = dyn Fn(&mut Workspace, &mut dyn FnMut(&Workspace)) -> Result<(), Engi
 /// Run `act` on a copy of the base project once under a counting injector (collecting what is
 /// acceptable at each step boundary), then once per point under a failing injector.
 fn sweep(tag: &str, act: &Act) {
+    sweep_with(tag, None, act);
+}
+
+/// [`sweep`] with `snapshot_every` set, so the persisted snapshots are write points too.
+fn sweep_with(tag: &str, snapshot_every: Option<usize>, act: &Act) {
     let dir = TempDir::new(tag);
     let base_path = dir.project("base");
     let base = base_project(&base_path);
@@ -123,7 +128,7 @@ fn sweep(tag: &str, act: &Act) {
     copy_dir(&base_path, &counted);
     let inj = FaultInjector::counting();
     let (b, _) = builder();
-    let mut ws = b.fault(inj.clone()).open(&counted).unwrap();
+    let mut ws = b.snapshot_every(snapshot_every).fault(inj.clone()).open(&counted).unwrap();
     let mut expect = Expect::new(&base);
     act(&mut ws, &mut |w| {
         expect.record(w.timeline().refs(), true);
@@ -141,7 +146,7 @@ fn sweep(tag: &str, act: &Act) {
         copy_dir(&base_path, &work);
         let inj = FaultInjector::fail_at(k);
         let (b, _) = builder();
-        let mut ws = b.fault(inj.clone()).open(&work).unwrap();
+        let mut ws = b.snapshot_every(snapshot_every).fault(inj.clone()).open(&work).unwrap();
         let r = act(&mut ws, &mut |_| {});
         assert!(inj.tripped(), "point {k} of {points} never reached");
         assert!(r.is_err(), "point {k}: injected crash must surface as an error");
@@ -424,6 +429,65 @@ fn crash_while_a_mark_is_kept_or_rolled_back() {
         ws.apply(&Add { id, delta: 2 }, &opts())?;
         ws.release(m);
         ws.save()?;
+        step(ws);
+        Ok(())
+    });
+}
+
+/// A failed snapshot is only a warning (it is an accelerator), so the process would live on: the
+/// sweep treats it as the crash it simulates.
+fn dead_if_snapshot_failed(ws: &mut Workspace) -> Result<(), EngineError> {
+    match ws.take_warnings().into_iter().find(|w| w.contains("snapshot") && w.contains("failed")) {
+        Some(w) => Err(EngineError::BadRequest(w)),
+        None => Ok(()),
+    }
+}
+
+#[test]
+fn crash_while_a_writers_owed_snapshot_is_taken_after_its_save() {
+    sweep_with("owed-snapshot", Some(1), &|ws, step| {
+        let id = first_counter(ws);
+        let mut ctx = sm_protocol::WriterContext::new("agent");
+        ctx.head = Some(sm_protocol::Rev::Ref("side".into()));
+        for d in 1..3 {
+            let (r, rep) = ws.apply_json_as(
+                &ctx,
+                "counter.add",
+                serde_json::json!({"id": id, "delta": d}),
+                &opts(),
+                &sm_op_api::QuietControl::new().control(),
+            );
+            r?;
+            let rep = rep.expect("reply");
+            ctx.head = Some(rep.head.clone());
+            ctx.seen = Some(rep.seen.clone());
+            dead_if_snapshot_failed(ws)?;
+            step(ws);
+        }
+        let m = ws.mark();
+        ws.apply(&Add { id, delta: 5 }, &opts())?;
+        ws.release(m);
+        ws.flush()?;
+        dead_if_snapshot_failed(ws)?;
+        step(ws);
+        Ok(())
+    });
+}
+
+#[test]
+fn crash_while_the_default_writer_with_seen_lands_on_a_side_branch() {
+    sweep("default-seen", &|ws, step| {
+        let id = first_counter(ws);
+        let n3 = ws.log(None, 10)?[2].node;
+        let (r, rep) = ws.apply_json_seen(
+            Some(&Rev::Node(n3)),
+            "counter.add",
+            serde_json::json!({"id": id, "delta": 9}),
+            &opts(),
+            &sm_op_api::QuietControl::new().control(),
+        );
+        r?;
+        assert!(rep.is_some_and(|r| r.conflict.is_some_and(|c| c.branch.is_some())));
         step(ws);
         Ok(())
     });
