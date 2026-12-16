@@ -1059,3 +1059,117 @@ fn session_stage_of_a_relative_path_is_the_callers_directory_on_the_warm_path() 
     assert_eq!(r["isError"], false, "{r}");
     assert_eq!(r["structuredContent"]["bytes"], 5);
 }
+
+/// Ruling F16 item 3: a typed `smesh undo` takes back the tip, also when the agent made it, says
+/// whose step it was, and `smesh redo` puts it back.
+#[test]
+fn a_typed_undo_of_the_agents_step_says_so_and_redo_puts_it_back() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("undo-note");
+    let mut m = McpClient::start(&a, &p);
+    let v1 = cli_brick(&a, &p);
+    let _ = m.call("session_status", json!({}));
+    let before = cli_json(&a, &p, &["status"])["position"].clone();
+    let r = m.call("mesh__size", json!({"targets": [v1], "size": 0.5}));
+    assert_eq!(r["isError"], false, "{r}");
+    let after = cli_json(&a, &p, &["status"])["position"].clone();
+    let o = a.smesh(&p, true, &["undo"]);
+    assert_eq!(o.0, 0, "{}", o.2);
+    assert!(o.2.contains("note: this undid agent's mesh.size on Volume 1 (smesh redo puts it back)."), "{}", o.2);
+    assert_eq!(cli_json(&a, &p, &["status"])["position"], before);
+    let o = a.smesh(&p, true, &["redo"]);
+    assert_eq!(o.0, 0, "{}", o.2);
+    assert_eq!(cli_json(&a, &p, &["status"])["position"], after, "the redo the note names puts the step back");
+    // The typed field is in the JSON result.
+    let o = a.smesh(&p, true, &["--json", "undo"]);
+    let v: Value = serde_json::from_str(o.1.trim()).unwrap();
+    assert_eq!((v["undid"]["writer"].as_str(), v["undid"]["op"].as_str()), (Some("agent"), Some("mesh.size")), "{v}");
+    // A step of one's own gives no note.
+    cli_brick(&a, &p);
+    let o = a.smesh(&p, true, &["undo"]);
+    assert_eq!(o.0, 0, "{}", o.2);
+    assert!(!o.2.contains("this undid"), "{}", o.2);
+}
+
+/// Ruling F16 item 3, other side: the agent is told, at its next call, that the user took its step back.
+#[test]
+fn the_agent_is_told_that_the_users_typed_undo_took_its_step_back() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("undo-told");
+    let mut m = McpClient::start(&a, &p);
+    cli_brick(&a, &p);
+    let _ = m.call("session_status", json!({}));
+    m.call("model__create_brick", json!({"x": 2.0, "y": 1.0, "z": 1.0}));
+    assert_eq!(a.smesh(&p, true, &["undo"]).0, 0);
+    let r = m.call("session_status", json!({}));
+    let moved = &r["structuredContent"]["session"]["moved"];
+    assert_eq!(moved["taken_back"][0]["op"], "model.create_brick", "{r}");
+}
+
+/// Ruling F16 item 3 of W6-8 (open item 3): a script rolled back because another writer works on
+/// the mesh leads with one plain line, and the undone statements are not listed as events.
+#[test]
+fn a_rolled_back_script_says_so_first_in_the_cli_and_the_mcp_text() {
+    let mut a = Area::new(Some("1"));
+    let p = a.project("rolled-back");
+    cli_brick(&a, &p);
+    let note = "rolled back: another writer works on this mesh, so nothing of this script was kept.";
+    let mut m = McpClient::start(&a, &p);
+    let _ = m.call("session_status", json!({}));
+    // The agent's failing script, with the user as the other writer.
+    let r = m.call("run_script", json!({"text": "let b = model.create_brick(x: 2.0, y: 1.0, z: 1.0)\nmodel.nothing_like_this()\n"}));
+    assert_eq!(r["isError"], true, "{r}");
+    let text = text_of(&r);
+    assert!(text.starts_with(note), "{text}");
+    let data = &r["structuredContent"]["error"]["data"];
+    assert_eq!(data["events"], json!([]), "{data}");
+    assert_eq!(data["undone_events"].as_array().map(Vec::len), Some(1), "{data}");
+    // The user's failing script, with the agent attached.
+    let bad = a.root.join("bad2.smesh");
+    std::fs::write(&bad, "let b = model.create_brick(x: 1.0, y: 1.0, z: 1.0)\nmodel.nothing_like_this()\n").unwrap();
+    let o = a.smesh(&p, true, &["run", bad.to_str().unwrap()]);
+    assert_eq!(o.0, 1, "{}", o.2);
+    assert!(o.2.starts_with(note), "{}", o.2);
+    // A lone writer's failing script has no such line.
+    let p2 = a.project("rolled-back-lone");
+    let o = a.smesh(&p2, true, &["run", bad.to_str().unwrap()]);
+    assert_eq!(o.0, 1, "{}", o.2);
+    assert!(!o.2.contains("rolled back"), "{}", o.2);
+}
+
+/// W6-8 open item 3 sibling: a socket path that does not fit in `sun_path` falls back to a short
+/// one derived from the project (same rule for every client), instead of a private session.
+#[test]
+fn a_deep_temp_directory_and_a_deep_project_still_get_a_shared_warm_server() {
+    let mut a = Area::new(Some("1"));
+    // A temp directory and a project folder of more than 200 characters.
+    let deep = |base: &Path| {
+        let mut d = base.to_path_buf();
+        for i in 0..5 {
+            d = d.join(format!("a-rather-long-directory-name-number-{i}-{}", "x".repeat(10)));
+        }
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    };
+    a.sock = deep(&a.root.join("tmpdeep"));
+    let base = deep(&a.root.join("projdeep"));
+    assert!(a.sock.as_os_str().len() > 200 && base.as_os_str().len() > 200);
+    let p = base.join("p");
+    let o = a.smesh(&p, false, &["new", p.to_str().unwrap()]);
+    assert_eq!(o.0, 0, "{}", o.2);
+    a.projects.push(p.clone());
+    // A warm command starts a server whose socket is not under the deep temp directory.
+    let o = a.smesh(&p, true, &["apply", "model.create_brick", r#"{"x":1.0,"y":1.0,"z":1.0}"#]);
+    assert_eq!(o.0, 0, "{}", o.2);
+    assert!(!o.2.contains("no warm server"), "{}", o.2);
+    let pid = a.server_pid(&p).expect("a warm server is running for the deep project");
+    // A second client finds it (same rule), and sees the state: a cold open would not.
+    let o = a.smesh(&p, true, &["--json", "status"]);
+    let st: Value = serde_json::from_str(o.1.trim()).unwrap();
+    assert_eq!(st["nodes"], 1, "{st}");
+    assert_eq!(a.server_pid(&p), Some(pid), "the same server served both");
+    // An MCP client attaches to the same server.
+    let mut m = McpClient::start(&a, &p);
+    assert_eq!(m.tool("session_status", json!({}))["nodes"], 1);
+    drop(m);
+}

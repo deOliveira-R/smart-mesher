@@ -92,7 +92,8 @@ pub struct SessionHost<'w> {
 /// the script at the first statement the gate turns down and keeps the [`Meeting`].
 pub(crate) trait Gate {
     /// Whether `rec` still means what the writer saw; `Some` is the conflict.
-    fn admit(&mut self, ws: &mut Workspace, rec: &OpRecord) -> Result<Option<Meeting>, SessionError>;
+    /// `literals` are the ids of `rec` the interpreter did not take from an earlier result.
+    fn admit(&mut self, ws: &mut Workspace, rec: &OpRecord, literals: &[EntityId]) -> Result<Option<Meeting>, SessionError>;
     /// The writer's own undo.
     fn undo(&mut self, ws: &mut Workspace) -> Result<(), SessionError>;
     /// The writer's own redo.
@@ -474,9 +475,9 @@ impl<'w> SessionHost<'w> {
 
 impl SessionHost<'_> {
     /// Ask the gate (if any) about `rec`; a conflict stops the script.
-    fn admit(&mut self, rec: &OpRecord) -> Result<(), HostError> {
+    fn admit(&mut self, rec: &OpRecord, literals: &[EntityId]) -> Result<(), HostError> {
         let Some(g) = self.gate.as_deref_mut() else { return Ok(()) };
-        match g.admit(self.ws, rec)? {
+        match g.admit(self.ws, rec, literals)? {
             None => Ok(()),
             Some(m) => {
                 self.stopped = Some(m);
@@ -500,7 +501,11 @@ impl Host for SessionHost<'_> {
     }
 
     fn apply(&mut self, rec: &OpRecord) -> Result<Delta, HostError> {
-        self.admit(rec)?;
+        self.apply_checked(rec, &[])
+    }
+
+    fn apply_checked(&mut self, rec: &OpRecord, literals: &[EntityId]) -> Result<Delta, HostError> {
+        self.admit(rec, literals)?;
         let opts = ApplyOptions { version: Some(rec.version), ..ApplyOptions::default() };
         match self.ws.apply_json(&rec.name, rec.params.clone(), &opts) {
             Ok(report) => Ok(report.delta),
@@ -513,7 +518,7 @@ impl Host for SessionHost<'_> {
         if self.gate.is_some() {
             let probe =
                 OpRecord::new("script.query", 0, serde_json::json!({ "name": name })).map_err(|e| SessionError::internal(e.to_string()))?;
-            self.admit(&probe)?;
+            self.admit(&probe, &[])?;
         }
         let out = self.ws.query(name, params).map_err(SessionError::from)?;
         write_query_file(self.ws.root(), name, params, &out)?;
