@@ -126,10 +126,8 @@ pub(crate) fn size_uses(state: &State, targets: &[EntityId], auto: bool) -> Uses
         .collect();
     let mut model = k;
     model.extend(closure(view, near.iter().copied()));
-    let mut u = UseSet::new()
-        .live(targets.iter().copied())
-        .rows(names::INTENT, targets.iter().copied().chain(around))
-        .rows(names::MODEL, model);
+    let mut u =
+        UseSet::new().live(targets.iter().copied()).rows(names::INTENT, targets.iter().copied().chain(around)).rows(names::MODEL, model);
     if auto {
         u = u.global(names::MODEL);
     }
