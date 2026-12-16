@@ -14,14 +14,21 @@ Base: `3ce757aa` (main `ade9ead5` plus ruling F15). Main did not move. Merged ti
 below CLIENT's gate block, and both compile together (`cargo check --workspace --all-targets`). No task was left out.
 
 Combine commits on top:
-1. `ece75db0`: the seam fix (section 5) and its two tests.
+1. `ece75db0`, `64c6a7f6`: the seam fix (section 5) and its tests.
 2. `0071828b`, `86cd7ca3`: the `tools/ci/onethread.txt` rows and totals, and two DESIGN.md corrections the reviewers asked for.
 3. `cf88d072`: the census bless (section 7).
-4. This report.
+4. `d0c78c16` and later: this report.
 
 **For the user before the merge (F4 item 3): no intake row flips, and no mesh, model or state hash moves.**
 The only global pins that move are the census guard rows of the four goldens that list protocol
 methods and MCP tools (section 7).
+
+**For the user: the "does it matter" check is built but still coarse (F15 item 2).** No op declares
+what it reads yet, and no layer reports which rows changed. That work is the OPS task of the design
+(section 7.4), which was not in this wave. So today every command a writer sends after the other
+writer moved the mesh is a conflict. It lands whole on a side branch and nothing is overwritten, so
+it is safe. But "applied, with a note of what changed in between" does not happen yet. See section 1
+and question 4.
 
 ## 1. Two writers on one live mesh (F14 item 3, F15 items 1 to 7): ENGINE and CLIENT
 
@@ -177,13 +184,28 @@ The fix, in `crates/sm-engine/src/journal.rs` and `script.rs` (`ece75db0`):
   shared HEAD, or a named writer's own HEAD inside its turn.
 - A log with no writer label takes exactly the old code path, so single-writer exports are byte for
   byte unchanged. No golden, census row or test expectation moved.
-- New test: sm-engine `two_writers::a_project_with_writers_side_branches_exports_a_complete_journal_that_replays`.
-  It covers a conflict to `main.agent.1`, a second writer's fork with an undo, the user's step on `main`,
-  the agent's undo on its side branch, and a refused delete of `main`. It runs under both history settings
-  and asserts `complete`, `verified == Some(true)`, refs equal to the project's, and the same text after a reopen.
-  It failed before the fix.
-- Cloud check: job `20261216-081020-w68-combine-seam` (`crates sm-engine sm-server`, c3d-standard-8).
-  fmt, build, test, test-1thread, clippy and clippy-libm all rc=0.
+- Tests:
+  - sm-engine `two_writers::a_project_with_writers_side_branches_exports_a_complete_journal_that_replays`.
+    It covers a conflict to `main.agent.1`, a second writer's fork with an undo, the user's step on `main`,
+    the agent's undo on its side branch, and a refused delete of `main`. It runs under both history settings
+    and asserts `complete`, `verified == Some(true)`, refs equal to the project's, and the same text after a reopen.
+    It failed before the fix.
+  - sm-engine `two_writers::journals_with_a_default_divert_an_adopt_and_a_writers_export_are_complete`
+    (`64c6a7f6`). It covers:
+    - the default writer's own `--seen` conflict (an unlabelled divert that moves the shared HEAD to `main.user.1`);
+    - an `adopt` of that branch into `main`, then more work;
+    - the agent's conflict;
+    - an export asked inside the agent's turn (it ends on the agent's HEAD);
+    - a reopen, under both history settings, with the same text.
+
+    The journal stays complete and verified at every step. After an adopt it is complete, not incomplete
+    as two-writers.md section 4 had said; that bullet is corrected.
+- The writer comment of an implied checkout is written in the strict walk only, so the text of a
+  `process` project does not depend on whether its tail was flushed.
+- Cloud checks:
+  - job `20261216-081020-w68-combine-seam` (`crates sm-engine sm-server`, on `ece75db0`): fmt, build, test,
+    test-1thread, clippy and clippy-libm all rc=0;
+  - job `20261216-091341-w68-combine-seam2` (`crates sm-engine sm-server sm-cli`, on `64c6a7f6`): fmt, build, test (357 s), test-1thread, clippy and clippy-libm all rc=0.
 
 ## 6. Determinism rows added to `tools/ci/onethread.txt`
 
@@ -217,7 +239,16 @@ BEAVRS-FIX's interim move of the seven `w3b_milestone` rows (development only) i
 
 ## 8. Combine gate
 
-The cloud jobs ran on `86cd7ca3`, which equals this report's commit except for the report itself. Logs are copied to
+Commits the jobs ran on:
+- gate and default-features: `0071828b`;
+- exitcaps: `86cd7ca3`;
+- the second seam job: `64c6a7f6`.
+
+What came after `0071828b`, and why no rerun:
+- the census bless (`census-base.txt`) and the onethread header comment: neither is read by a test;
+- the report;
+- `64c6a7f6`: one more test, one comment condition in `script.rs`, and a test assertion. This is the
+  sm-engine, sm-server and sm-cli code, checked by the second seam job. Logs are copied to
 `/private/tmp/claude-501/s/606246766085/scratchpad/w68-combine/`.
 
 | Check | Job | Machine | Result |
@@ -228,7 +259,7 @@ The cloud jobs ran on `86cd7ca3`, which equals this report's commit except for t
 | `tools/cloud/run.sh exitcaps` (F14 item 2 caps) | `20261216-085415-w68-combine-exitcaps` | c3-standard-8, Xeon Platinum 8481C | **rc=0**, 3 rounds under every cap |
 | `cargo fmt --all -- --check` | local | macOS arm64 | rc=0 |
 | `tools/ci/onethread.sh --check` | local | macOS arm64 | rc=0 (51 packages, 236 filters, 816 of 5001 tests) |
-| `tools/bless.sh --check --no-linux all`, census compare | local | macOS arm64 | section 7 |
+| `tools/bless.sh --check --no-linux all`, census compare | local | macOS arm64 | section 7: before the bless 4 differing of 300 keys, after it 0 differing of 300 |
 
 Exit test on the combined tree (17x17 assembly, wedge route), against the caps of F14 item 2:
 
