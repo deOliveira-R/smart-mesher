@@ -72,7 +72,10 @@ fn off(k: usize, eps: f64) -> f64 {
 /// The ring points of plane `k` (outer, counter-clockwise: corner, joint A, corner, joint B, corner, corner;
 /// inner, counter-clockwise: corner, Q_A, corner, Q_B, corner, corner). The joints and Q move by `o` along
 /// their sides; the corners stay.
-fn rings(k: usize, eps: f64) -> ([(f64, f64); 6], [(f64, f64); 6]) {
+/// Six corner-order points of a ring.
+type Ring = [(f64, f64); 6];
+
+fn rings(k: usize, eps: f64) -> (Ring, Ring) {
     let o = off(k, eps);
     (
         [(0.0, 0.0), (1.0 + o, 0.0), (2.0, 0.0), (2.0, 1.0 + o), (2.0, 2.0), (0.0, 2.0)],
@@ -199,9 +202,9 @@ fn build(slits: &[Slit], eps: f64, na: u32, nb: u32) -> Strips {
                 w
             };
             let fb = face(t, &frame_cycle(k), down)?;
-            let ib = face(t, &ring_keys[k].1.to_vec(), down)?;
+            let ib = face(t, &ring_keys[k].1, down)?;
             let ft = face(t, &frame_cycle(k + 1), up)?;
-            let it = face(t, &ring_keys[k + 1].1.to_vec(), up)?;
+            let it = face(t, &ring_keys[k + 1].1, up)?;
             let uses = [
                 fb,
                 ib,
