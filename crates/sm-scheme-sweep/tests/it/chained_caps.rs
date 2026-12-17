@@ -18,6 +18,7 @@ use sm_scheme_api::{
     Selection, Sequential, Target, WholeFaces,
 };
 use sm_topo_api::fixtures::with_op;
+use sm_topo_api::TopologyViewExt;
 use sm_topo_api::{
     CellComplex, CoedgeSpec, CurveCarrier, FaceUseSpec, OpId, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopologyEdit,
 };
@@ -292,4 +293,38 @@ fn the_counts_of_a_chain_add_up_to_the_coarse_edge() {
     let mut it = intent_of(&b);
     it.set_intervals(b.top_edge, Firm::hard(IntervalRequest::Count(5)));
     assert!(plan_only(&registry(), &b.topo, &Model::new(), &b.volumes, &it).is_err(), "5 against 2 + 2");
+}
+
+/// A bottom piece of the wall `y = 0`.
+fn is_wall_piece(b: &Boxes, e: EntityId) -> bool {
+    let (p, q) = b.topo.edge_ends(e).expect("ends");
+    [p, q].iter().all(|v| vertex_point(&b.topo, *v).expect("point").y.abs() < 1e-12)
+}
+
+/// A hard count on the coarse edge and sizing goals on the fine pieces (goal 5 each) plan: the
+/// floors that keep the fine edges fine are a preference and give way to the hard count (4 = 2 + 2).
+#[test]
+fn a_hard_count_on_the_coarse_edge_beats_the_fine_edge_floors() {
+    let b = build(false);
+    let mut it = MeshIntent::default();
+    for (e, n) in &b.counts {
+        match *n {
+            // The two pieces under the coarse edge: goals of 5 intervals each.
+            2 if is_wall_piece(&b, *e) => it.set_intervals(*e, Firm::auto(IntervalRequest::Size(0.2))),
+            4 => {}
+            n => it.set_intervals(*e, Firm::hard(IntervalRequest::Count(n))),
+        }
+    }
+    it.set_intervals(b.top_edge, Firm::hard(IntervalRequest::Count(4)));
+    for (v, (src, tgt)) in b.volumes.iter().zip(&b.caps) {
+        it.set_scheme(*v, SchemeChoice::with_params("sweep", serde_json::json!({ "source": src, "target": [tgt] }), Firmness::Hard));
+        for f in src {
+            it.set_scheme(*f, SchemeChoice::new("map", Firmness::Hard));
+        }
+    }
+    let plan = plan_only(&registry(), &b.topo, &Model::new(), &b.volumes, &it).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(plan.intervals(b.top_edge), Some(4));
+    let chain = plan.problem.set_copies[0].item.chains.iter().find(|c| c.target == b.top_edge).expect("chain");
+    let sum: u32 = chain.sources.iter().map(|(e, _)| plan.intervals(*e).expect("count")).sum();
+    assert_eq!(sum, 4);
 }

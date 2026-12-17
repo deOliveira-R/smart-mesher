@@ -365,7 +365,7 @@ impl<'a, 'r> Planner<'a, 'r> {
             let origin = self.p.record_origin(set).cloned().unwrap_or(Origin::Driver);
             self.p.push_interval(origin, IntervalConstraint::sum_equal(&[e], &chain));
         }
-        self.keep_fine_edges();
+        let floors = self.keep_fine_edges();
         let roles: Vec<(Target, Role)> = self.p.roles.iter().map(|r| r.item).collect();
         let tps: Vec<TargetPlan> = self.plans.values().cloned().collect();
         let icx = IntervalCtx { input: self.input, layouts: &layouts, roles: &roles, targets: &tps };
@@ -380,7 +380,14 @@ impl<'a, 'r> Planner<'a, 'r> {
                 .ok_or_else(|| SchemeError::UnknownScheme { name: tp.scheme.clone(), target: tp.target })?;
             s.interval_constraints(&icx, tp.target, &tp.params, &mut IntervalSink::new(&mut self.p, &tp.scheme, tp.target))?;
         }
-        let intervals = match self.drv.solver.solve(&self.region.edges, &self.p.intervals) {
+        let mut solved = self.drv.solver.solve(&self.region.edges, &self.p.intervals);
+        if solved.is_err() && !floors.is_empty() {
+            // The floors are a preference: a hard count or bound that reaches a source edge through
+            // the copy equalities and chain rows makes them unsatisfiable. Drop them and solve again.
+            self.p.intervals.retain(|r| !floors.contains(&r.id));
+            solved = self.drv.solver.solve(&self.region.edges, &self.p.intervals);
+        }
+        let intervals = match solved {
             Ok(v) => v,
             Err(e) => return Err(self.blame(e.into())),
         };
@@ -650,7 +657,9 @@ impl<'a, 'r> Planner<'a, 'r> {
     /// coarse edge's goal allows, and a thin fine face (a strap strip 0.02 cm wide) would fail its
     /// quality gate. A source edge of a chain therefore keeps at least the count of its own goal
     /// (rounded), unless a count was asked for it. One row per edge, charged to its set copy.
-    fn keep_fine_edges(&mut self) {
+    /// Returns the ids of the rows: they are a preference, and the caller drops them when the
+    /// intervals are infeasible with them (a hard count on the coarse edge).
+    fn keep_fine_edges(&mut self) -> Vec<ConstraintId> {
         let mut seen: BTreeSet<EntityId> = BTreeSet::new();
         let mut rows: Vec<(Origin, EntityId, u32)> = Vec::new();
         for rec in &self.p.set_copies {
@@ -673,9 +682,7 @@ impl<'a, 'r> Planner<'a, 'r> {
                 }
             }
         }
-        for (origin, edge, min) in rows {
-            self.p.push_interval(origin, IntervalConstraint::Range { edge, min, max: None });
-        }
+        rows.into_iter().map(|(origin, edge, min)| self.p.push_interval(origin, IntervalConstraint::Range { edge, min, max: None })).collect()
     }
 
     /// Vet the set copies added since the last call (face-sets design 4.2 and 4.1) and close
