@@ -1,5 +1,5 @@
 diff --git a/crates/sm-scheme-api/src/assemble.rs b/crates/sm-scheme-api/src/assemble.rs
-index f776f088..5a9fd217 100644
+index f776f088..6b156a65 100644
 --- a/crates/sm-scheme-api/src/assemble.rs
 +++ b/crates/sm-scheme-api/src/assemble.rs
 @@ -10,8 +10,13 @@
@@ -110,7 +110,7 @@ index f776f088..5a9fd217 100644
  pub(crate) fn key_table(
      t: &dyn TopologyView,
      ps: &PatchSet,
-@@ -100,24 +161,65 @@ pub(crate) fn key_table(
+@@ -100,24 +161,71 @@ pub(crate) fn key_table(
      for v in s.inner.iter().filter(|e| e.kind() == EntityKind::TopoVertex) {
          advance(*v, 1)?;
      }
@@ -150,7 +150,8 @@ index f776f088..5a9fd217 100644
 +    edge: EntityId,
 +    intervals: &dyn Fn(EntityId) -> Option<u32>,
 +) -> Result<Patch> {
-+    let mismatch = |reason: String| SchemeError::CopyMismatch { constraint: id, reason: format!("set copy to {}: edge {edge}: {reason}", s.target) };
++    let mismatch =
++        |reason: String| SchemeError::CopyMismatch { constraint: id, reason: format!("set copy to {}: edge {edge}: {reason}", s.target) };
 +    let chain = s.chains.iter().find(|c| c.target == edge).ok_or_else(|| mismatch("it is no chain target of the set copy".into()))?;
 +    let n = intervals(edge).ok_or_else(|| mismatch("it has no intervals".into()))?;
 +    // Only the chain keys: the source faces may still be in the same wave.
@@ -176,7 +177,12 @@ index f776f088..5a9fd217 100644
 +    at.sort_by_key(|x| x.0);
 +    let want = n.saturating_sub(1) as usize;
 +    if at.len() != want || at.iter().enumerate().any(|(i, x)| x.0 as usize != i + 1) {
-+        return Err(mismatch(format!("the chain gives {} nodes with indices {:?}, the edge needs 1..={}", at.len(), at.iter().map(|x| x.0).collect::<Vec<_>>(), want)));
++        return Err(mismatch(format!(
++            "the chain gives {} nodes with indices {:?}, the edge needs 1..={}",
++            at.len(),
++            at.iter().map(|x| x.0).collect::<Vec<_>>(),
++            want
++        )));
 +    }
 +    let mut b_ = PatchBuilder::new(Target::Curve(edge));
 +    let mut line: Vec<u32> = Vec::with_capacity(n as usize + 1);
@@ -193,7 +199,7 @@ index f776f088..5a9fd217 100644
  }
  
  /// The patch of the face `s.target`, assembled from the patches of its sources, inner edges and
-@@ -126,8 +228,7 @@ pub(crate) fn key_table(
+@@ -126,8 +234,7 @@ pub(crate) fn key_table(
  ///
  /// # Errors
  /// [`SchemeError::CopyMismatch`] naming the set copy: a patch it reads is missing, a node cannot be
@@ -382,10 +388,10 @@ index 6aaedc55..e9c6769c 100644
                      let c = self.assembled_caps(Target::Surface(*s), depth + 1);
                      caps = Some(caps.map_or(c, |x| x & c));
 diff --git a/crates/sm-scheme-api/src/schedule.rs b/crates/sm-scheme-api/src/schedule.rs
-index fa77be1e..14bbe5d3 100644
+index fa77be1e..12865d60 100644
 --- a/crates/sm-scheme-api/src/schedule.rs
 +++ b/crates/sm-scheme-api/src/schedule.rs
-@@ -112,11 +112,19 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
+@@ -112,11 +112,21 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
                      && let Some(r) = inp.problem.set_copy(set)
                  {
                      // An assembled face reads the patches of its sources, of the cuts inside it and of
@@ -398,7 +404,9 @@ index fa77be1e..14bbe5d3 100644
 -                    reads.extend(s.chains.iter().flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))));
 +                    match t {
 +                        Target::Curve(e) => {
-+                            reads.extend(s.chains.iter().filter(|c| c.target == e).flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))));
++                            reads.extend(
++                                s.chains.iter().filter(|c| c.target == e).flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))),
++                            );
 +                        }
 +                        _ => {
 +                            reads.extend(s.sources.iter().map(|f| Target::Surface(*f)));
@@ -410,7 +418,7 @@ index fa77be1e..14bbe5d3 100644
                  if let Some(&(ci, mi)) = class_of.get(&t)
                      && inp.classes[ci].members[mi].mode == CopyMode::Generate
 diff --git a/crates/sm-scheme-sweep/src/discover.rs b/crates/sm-scheme-sweep/src/discover.rs
-index 0c3b13ff..d38efe13 100644
+index 0c3b13ff..54c65fa6 100644
 --- a/crates/sm-scheme-sweep/src/discover.rs
 +++ b/crates/sm-scheme-sweep/src/discover.rs
 @@ -59,6 +59,12 @@ pub struct Columns {
@@ -451,7 +459,7 @@ index 0c3b13ff..d38efe13 100644
      let column_edges: BTreeSet<EntityId> = columns.iter().flat_map(|c| c.path.iter().map(|(e, _)| *e)).collect();
      for l in &linking {
          if coedge_count(t, *l) < 4 {
-@@ -508,25 +516,61 @@ fn discover_sets_inner(
+@@ -508,25 +516,75 @@ fn discover_sets_inner(
          interior,
          sets: Vec::new(),
          inner,
@@ -482,7 +490,9 @@ index 0c3b13ff..d38efe13 100644
      for &v in bare {
 -        let on_boundary = walks.iter().any(|(e, (n, _))| *n == 1 && t.edge_ends(*e).is_some_and(|(a, b)| a == v || b == v));
 -        if on_boundary {
-+        let ends = |pred: &dyn Fn(usize) -> bool| walks.iter().filter(|(e, (n, _))| pred(*n) && t.edge_ends(**e).is_some_and(|(a, b)| a == v || b == v)).count();
++        let ends = |pred: &dyn Fn(usize) -> bool| {
++            walks.iter().filter(|(e, (n, _))| pred(*n) && t.edge_ends(**e).is_some_and(|(a, b)| a == v || b == v)).count()
++        };
 +        if ends(&|n| n == 1) > 0 {
 +            boundary.push(v);
 +        } else {
@@ -501,42 +511,55 @@ index 0c3b13ff..d38efe13 100644
 +/// # Errors
 +/// [`SweepError::NoColumns`] naming the vertex: it is on no linking face or on several, or the
 +/// linking face has no edge or several edges on the coarse face.
-+fn chain_joints(t: &dyn TopologyView, linking: &[EntityId], coarse: EntityId, boundary: &[EntityId]) -> Result<Vec<[EntityId; 2]>, SweepError> {
++fn chain_joints(
++    t: &dyn TopologyView,
++    linking: &[EntityId],
++    coarse: EntityId,
++    boundary: &[EntityId],
++) -> Result<Vec<[EntityId; 2]>, SweepError> {
 +    let coarse_edges: BTreeSet<EntityId> = t.face_edges(coarse).iter().copied().collect();
 +    let mut out = Vec::with_capacity(boundary.len());
 +    for &v in boundary {
-+        let on: Vec<EntityId> =
-+            linking.iter().copied().filter(|l| t.face_edges(*l).iter().any(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == v || b == v))).collect();
++        let on: Vec<EntityId> = linking
++            .iter()
++            .copied()
++            .filter(|l| t.face_edges(*l).iter().any(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == v || b == v)))
++            .collect();
 +        let [l] = on.as_slice() else {
-+            return Err(no(format!("vertex {v} of the finer caps has no vertical edge and lies on {} linking faces (a joint is on exactly one)", on.len())));
-+        };
-+        let es: Vec<EntityId> = t.face_edges(*l).iter().copied().filter(|e| coarse_edges.contains(e)).collect::<BTreeSet<_>>().into_iter().collect();
-+        let [e] = es.as_slice() else {
              return Err(no(format!(
 -                "vertex {v} of the finer caps has no vertical edge and lies on the boundary of the coarse face {coarse}: a coarse edge made of several fine edges is not supported yet"
-+                "vertex {v} of the finer caps lies on the boundary of the coarse face {coarse}, but the linking face {l} has {} edges on it (a joint needs exactly one)",
-+                es.len()
++                "vertex {v} of the finer caps has no vertical edge and lies on {} linking faces (a joint is on exactly one)",
++                on.len()
              )));
 -        }
 -        out.push([v, coarse]);
++        };
++        let es: Vec<EntityId> =
++            t.face_edges(*l).iter().copied().filter(|e| coarse_edges.contains(e)).collect::<BTreeSet<_>>().into_iter().collect();
++        let [e] = es.as_slice() else {
++            return Err(no(format!(
++                "vertex {v} of the finer caps lies on the boundary of the coarse face {coarse}, but the linking face {l} has {} edges on it (a joint needs exactly one)",
++                es.len()
++            )));
 +        };
 +        out.push([v, *e]);
      }
      out.sort_unstable();
      Ok(out)
 diff --git a/crates/sm-scheme-sweep/src/emit.rs b/crates/sm-scheme-sweep/src/emit.rs
-index 00ec1fed..71c9b4a1 100644
+index 00ec1fed..a5bb5d30 100644
 --- a/crates/sm-scheme-sweep/src/emit.rs
 +++ b/crates/sm-scheme-sweep/src/emit.rs
-@@ -302,6 +302,7 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
+@@ -302,6 +302,8 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
          pairs.iter().flat_map(|[_, g]| t.face_edges(*g).iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
      // Nested caps: the coarse target is assembled by a set copy, and every column end of the finer
      // side comes from its key table (face-sets design 1.4).
-+    let walked = if st.is_set() { crate::discover::walks_of(t, &pairs.iter().map(|p| p[0]).collect::<Vec<_>>()) } else { Default::default() };
++    let walked =
++        if st.is_set() { crate::discover::walks_of(t, &pairs.iter().map(|p| p[0]).collect::<Vec<_>>()) } else { Default::default() };
      let set_keys = if st.is_set() {
          let [id] = st.sets.as_slice() else {
              return Err(fatal(format!("a sweep of nested caps names one set copy, found {}", st.sets.len())));
-@@ -314,9 +315,10 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
+@@ -314,9 +316,10 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
      for k in &keys {
          let top = if let Some(table) = &set_keys {
              let inner_vertex = st.inner.binary_search_by_key(&k.owner, |p| p[0]).is_ok();
@@ -548,7 +571,7 @@ index 00ec1fed..71c9b4a1 100644
              if pairs.iter().any(|p| p[0] == k.owner) || inner_vertex || inner_edge {
                  Some(table.key(*k).map_err(|e| fatal(e.to_string()))?)
              } else {
-@@ -374,6 +376,26 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
+@@ -374,6 +377,29 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
                      }
                      line
                  }
@@ -557,7 +580,10 @@ index 00ec1fed..71c9b4a1 100644
 +                    // the coarse edge that the key table gives its image (face-sets design 1.3).
 +                    let l = st.link_of_bare(t, k.owner).ok_or_else(|| fatal(format!("joint {} lies on no linking face", k.owner)))?;
 +                    let line = cx.strip_from(l, *k).ok_or_else(|| {
-+                        fatal(format!("joint {} starts no grid line of linking face {l} (is it a flat vertex of the face's grid?)", k.owner))
++                        fatal(format!(
++                            "joint {} starts no grid line of linking face {l} (is it a flat vertex of the face's grid?)",
++                            k.owner
++                        ))
 +                    })?;
 +                    let want = match &set_keys {
 +                        Some(table) => table.key(*k).map_err(|e| fatal(e.to_string()))?,
@@ -575,7 +601,7 @@ index 00ec1fed..71c9b4a1 100644
                  Some(Dim::Vertex) => {
                      let ci = st
                          .columns
-@@ -403,6 +425,13 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
+@@ -403,6 +429,16 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
                              break;
                          }
                      }
@@ -584,13 +610,16 @@ index 00ec1fed..71c9b4a1 100644
 +                        && let Ok(want) = table.key(*k)
 +                        && col.last() != Some(&want)
 +                    {
-+                        return Err(fatal(format!("the column of {k:?} ends at {:?}, not at its image {want:?} on the coarse edge", col.last())));
++                        return Err(fatal(format!(
++                            "the column of {k:?} ends at {:?}, not at its image {want:?} on the coarse edge",
++                            col.last()
++                        )));
 +                    }
                      col
                  }
                  _ => {
 diff --git a/crates/sm-scheme-sweep/src/scheme.rs b/crates/sm-scheme-sweep/src/scheme.rs
-index 4d5f75db..6c15e547 100644
+index 4d5f75db..c7494efa 100644
 --- a/crates/sm-scheme-sweep/src/scheme.rs
 +++ b/crates/sm-scheme-sweep/src/scheme.rs
 @@ -263,16 +263,19 @@ fn pair_transform(
@@ -645,7 +674,7 @@ index 4d5f75db..6c15e547 100644
          let (Some(&ma), Some(&mb)) = (vmap.get(&a), vmap.get(&b)) else {
              return Err(format!("fine boundary edge {e}: its ends have no column"));
          };
-@@ -335,10 +343,62 @@ fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Tra
+@@ -335,10 +343,63 @@ fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Tra
              }
          }
          if !used.insert(c) {
@@ -673,8 +702,7 @@ index 4d5f75db..6c15e547 100644
 +        let mut cur = u;
 +        let mut sources: Vec<(EntityId, bool)> = Vec::with_capacity(es.len());
 +        while cur != w || !left.is_empty() {
-+            let next: Vec<EntityId> =
-+                left.iter().copied().filter(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == cur || b == cur)).collect();
++            let next: Vec<EntityId> = left.iter().copied().filter(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == cur || b == cur)).collect();
 +            let [e] = next.as_slice() else {
 +                return Err(format!(
 +                    "the chain of the coarse edge {c} is broken at the vertex {cur}: {} fine edges meet there, one is needed",
@@ -693,7 +721,9 @@ index 4d5f75db..6c15e547 100644
 +                let hint = geom::edge_param(&ccar, 0.5);
 +                let d = cc.project(p, Some(hint)).map_err(|x| x.to_string())?.distance;
 +                if d > tol {
-+                    return Err(format!("fine edge {e} is not on the coarse edge {c} (distance {d:.3e}, tolerance {tol:.1e}): the caps do not nest"));
++                    return Err(format!(
++                        "fine edge {e} is not on the coarse edge {c} (distance {d:.3e}, tolerance {tol:.1e}): the caps do not nest"
++                    ));
 +                }
 +            }
 +            left.remove(e);
