@@ -6,6 +6,7 @@ mod common;
 mod auto_select;
 mod dagmc_model;
 mod determinism;
+mod everyday_pairs;
 mod export_select;
 mod export_wire;
 mod live_viewer;

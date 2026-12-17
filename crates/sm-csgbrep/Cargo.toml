@@ -40,6 +40,7 @@ sm-mesh-api = { path = "../sm-mesh-api" }
 sm-rt = { path = "../sm-rt" }
 sm-rt-api = { path = "../sm-rt-api" }
 sm-meshio = { path = "../sm-meshio" }
+smallvec = "1"
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints]

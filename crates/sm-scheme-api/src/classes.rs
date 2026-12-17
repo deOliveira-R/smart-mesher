@@ -69,9 +69,18 @@ pub(crate) fn build_classes(inp: &ClassInput<'_>) -> Result<Vec<CopyClass>> {
         let r = uf.find(i);
         comps.entry(r).or_default().push(i);
     }
+    // The constraints of each class, ascending, so that the redundancy check of one class does
+    // not walk the constraints of all of them.
+    let mut own: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (ri, r) in inp.copies.iter().enumerate() {
+        if let Some(a) = ix(&r.item.source) {
+            own.entry(uf.find(a)).or_default().push(ri);
+        }
+    }
     let mut out = Vec::new();
-    for members in comps.into_values() {
-        out.push(build_one(inp, &nodes, &adj, &members)?);
+    for (root, members) in comps {
+        let own = own.get(&root).map_or(&[][..], Vec::as_slice);
+        out.push(build_one(inp, &nodes, &adj, &members, own)?);
     }
     out.sort_by_key(|c| c.root);
     Ok(out)
@@ -94,7 +103,14 @@ struct Placed {
     path: Vec<ConstraintId>,
 }
 
-fn build_one(inp: &ClassInput<'_>, nodes: &[Target], adj: &[Vec<(usize, usize, bool)>], members: &[usize]) -> Result<CopyClass> {
+/// `own`: the indices into `inp.copies` of the constraints between `members`, ascending.
+fn build_one(
+    inp: &ClassInput<'_>,
+    nodes: &[Target],
+    adj: &[Vec<(usize, usize, bool)>],
+    members: &[usize],
+    own: &[usize],
+) -> Result<CopyClass> {
     let root_ix =
         members.iter().copied().min_by_key(|&i| root_key(inp, nodes[i])).ok_or_else(|| SchemeError::Input("empty copy class".into()))?;
     let root = nodes[root_ix];
@@ -128,10 +144,11 @@ fn build_one(inp: &ClassInput<'_>, nodes: &[Target], adj: &[Vec<(usize, usize, b
         }
     }
     // Redundant constraints must agree with the composed placement.
-    for (ri, r) in inp.copies.iter().enumerate() {
+    for &ri in own {
         if tree.contains(&ri) {
             continue;
         }
+        let r = &inp.copies[ri];
         let (Ok(a), Ok(b)) = (nodes.binary_search(&r.item.source), nodes.binary_search(&r.item.target)) else {
             continue;
         };
@@ -197,4 +214,73 @@ pub(crate) fn fill_vertex_maps(topo: &dyn TopologyView, copies: &mut [Record<Cop
         }
     }
     Ok(n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::problem::{CopyReason, Origin};
+    use sm_core::{Point3, Vector3};
+    use sm_topo_api::CellComplex;
+    use sm_topo_api::OpId;
+    use sm_topo_api::fixtures::{BrickIds, brick, with_op};
+
+    fn setup() -> (CellComplex, BrickIds) {
+        let mut c = CellComplex::new();
+        let ids = with_op(&mut c, OpId(1), |t| brick(t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0])).expect("brick");
+        (c, ids)
+    }
+
+    /// The translation copies between opposite faces, `x` and `z` interleaved, each given
+    /// twice. With `bad`, the second copy of the `z` pair is a half turn instead.
+    fn copies(topo: &CellComplex, ids: &BrickIds, bad: bool) -> Vec<Record<CopyConstraint>> {
+        let pair = |a: usize, g: Transform| {
+            CopyConstraint::new(Target::Surface(ids.faces[a]), Target::Surface(ids.faces[a + 1]), g, CopyReason::User)
+        };
+        let x = || pair(0, Transform::translation(Vector3::new(1.0, 0.0, 0.0)));
+        let z = || pair(4, Transform::translation(Vector3::new(0.0, 0.0, 1.0)));
+        let turn = Transform::rotation(Point3::new(0.0, 0.5, 0.5), Vector3::new(1.0, 0.0, 0.0), core::f64::consts::PI).expect("axis");
+        let last = if bad { pair(4, turn) } else { z() };
+        let mut out: Vec<Record<CopyConstraint>> = [x(), z(), x(), last]
+            .into_iter()
+            .enumerate()
+            .map(|(i, item)| Record { id: ConstraintId(i as u32), origin: Origin::Driver, item })
+            .collect();
+        fill_vertex_maps(topo, &mut out).expect("vertex maps");
+        out
+    }
+
+    fn classes(topo: &CellComplex, copies: &[Record<CopyConstraint>]) -> Result<Vec<CopyClass>> {
+        let none = BTreeSet::new();
+        build_classes(&ClassInput {
+            topo,
+            copies,
+            claimed: &none,
+            resolved: &none,
+            sweep_sources: &none,
+            hard: &none,
+            copy_intent: &none,
+            tol: 1e-9,
+        })
+    }
+
+    #[test]
+    fn interleaved_classes_keep_their_own_constraints() {
+        let (topo, ids) = setup();
+        let got = classes(&topo, &copies(&topo, &ids, false)).expect("classes");
+        let roots: Vec<Target> = got.iter().map(|c| c.root).collect();
+        assert_eq!(roots, [Target::Surface(ids.faces[0]), Target::Surface(ids.faces[4])]);
+        assert!(got.iter().all(|c| c.members.len() == 1));
+    }
+
+    #[test]
+    fn a_disagreeing_constraint_of_a_later_class_is_a_conflict() {
+        let (topo, ids) = setup();
+        match classes(&topo, &copies(&topo, &ids, true)) {
+            Err(SchemeError::CopyConflict { target, first, second, .. }) => {
+                assert_eq!((target, first, second), (Target::Surface(ids.faces[5]), ConstraintId(1), ConstraintId(3)));
+            }
+            other => panic!("expected CopyConflict, got {:?}", other.map(|_| ())),
+        }
+    }
 }

@@ -22,7 +22,7 @@
 # meaningful only in the default-threads pass 1; here the default pool is 1 and they pass
 # trivially. Their pins (local_bytes, op_level pin decks) stay in this list.
 #
-# Totals (onethread.sh --check): 51 packages, 236 filters, 816 of 5001 runnable tests.
+# Totals (onethread.sh --check): 51 packages, 238 filters, 819 of 5095 runnable tests.
 #
 # Adding a crate or a test with a pinned value: add its line or filter, then run
 #   tools/ci/onethread.sh --check
@@ -71,7 +71,7 @@ sm-scheme-sweep determinism:: mswp::set_sweep_is_deterministic
 sm-scheme-tet a11_determinism:: int7:: near_flat:: non_manifold_fixture:: pyramid::deterministic_across a15_recovery_robust::relief_hard_case_is_deterministic a16_restore::restoration_is_deterministic a17_protect::protection_is_deterministic
 sm-scheme-tri determinism:: pole_apex::pole_and_apex_meshes_are_deterministic seam_band::the_seam_band_mesh_is_identical
 sm-server determinism:: auto_select::b8 auto_select::pin_runs auto_select::b6 export_select::selection_is_deterministic export_wire:: regions_split:: script_record::recording_is_deterministic dagmc_model::model_source model_export::tests::written transport::replies_are_deterministic
-sm-sizing index::the_indexed_field_is_deterministic curvature::bit_identical_across_runs exhausted_path_is_identical identical_across_threads_runs picker::picker_is_deterministic thickness::thickness_is_deterministic lattice::n11_plans lattice::n13_is_above
+sm-sizing index::the_indexed_field_is_deterministic curvature::bit_identical_across_runs exhausted_path_is_identical identical_across_threads_runs picker::picker_is_deterministic thickness::thickness_is_deterministic lattice::n11_plans lattice::n13_is_above reproducer:: dedup::the_effort_refusal_is_the_same_on_one_and_many_threads
 sm-smooth determinism:: set_select::set_selection_is_deterministic_across_threads
 sm-tess geometry::output_is_identical match_volume::deterministic query::query_bytes_are_identical geometry::over_budget_error
 sm-testkit determinism:: validate_golden:: w3_geom:: topo_conformance w3_fixtures::surface_fixtures_are_deterministic w3_fixtures::lattice_construction

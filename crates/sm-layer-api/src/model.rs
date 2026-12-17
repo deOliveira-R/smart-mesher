@@ -1,14 +1,15 @@
 //! The `model` layer: topology, shape and model-semantics tables, plus the transaction helpers
 //! every op that edits them goes through.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use sm_core::{EntityId, EntityKind};
 use sm_geom_api::ModelTolerance;
 use sm_mesh_api::HashQuanta;
 use sm_model_api::{IdAlloc, Model};
-use sm_op_api::{ApplyCtx, Digest, LayerType, OpError, State, names};
-use sm_topo_api::{CellComplex, Dim, HashWord, OpId, OpSummary, Overlay, TopologyView};
+use sm_op_api::{ApplyCtx, Digest, LayerType, OpError, RowChanges, State, names};
+use sm_topo_api::{CellComplex, Dim, HashWord, OpId, OpSummary, Overlay, TopologyView, TopologyViewExt};
 
 use crate::error::{LayerError, LayerResultExt};
 use crate::host::TopoHost;
@@ -266,6 +267,259 @@ impl LayerType for ModelLayer {
     fn references_any(&self, _ids: &[EntityId]) -> bool {
         false
     }
+
+    /// The rows of the layer are the cells of the topology (one row per cell: its flags, its
+    /// tolerance override, its carrier, its boundary, **its coboundary**, the pcurves of a face
+    /// and the shell kinds of a volume), the shape definitions behind the carriers, the
+    /// coincident face pairs, the lineage records, and the model tables keyed on ids (colors,
+    /// groups, boundaries, face boundaries, coloring, region tags).
+    ///
+    /// * A cell whose coboundary differs counts as changed: a reader that consults a cell also
+    ///   consults who is attached to it (`mesh.run`'s guards), so a new neighbour must show.
+    /// * A row is about its own id and the shape handles its carrier names (a handle shared by
+    ///   two cells is read by both), before and after. A cell present on one side only is a row.
+    /// * Global rows: the tolerance policy. Lineage records are about their entity and the ids
+    ///   they name.
+    /// * **Counters are not rows**: `next_op`, the topology revision, the operation that
+    ///   created a cell (`born`), the operation of a lineage record and the model's id
+    ///   allocator are all ignored.
+    /// * Equality of a carrier is exact (finer than the quantized hash words, so it never
+    ///   under-reports; two states that differ below the quantum report a change).
+    /// * `None` ("cannot tell") when the virtual-topology overlay differs, or a model table
+    ///   this walk does not attribute to ids (symmetry, provenance, recorded cuts, instancing,
+    ///   decomposition, lattice frames) differs.
+    ///
+    /// Cost: pointer equality of the two `Arc`s short-circuits an untouched layer; otherwise one
+    /// pass over the cells of both topologies.
+    fn changes(&self, before: &Self) -> Option<RowChanges> {
+        let mut ids = BTreeSet::new();
+        let mut global = false;
+        let same_topo = std::ptr::eq(Arc::as_ptr(&self.topo).cast::<()>(), Arc::as_ptr(&before.topo).cast::<()>());
+        if !same_topo {
+            global |= topo_rows((*self.topo).as_view(), (*before.topo).as_view(), &mut ids);
+        }
+        let same_overlay = match (&self.overlay, &before.overlay) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        };
+        if !same_overlay {
+            return None;
+        }
+        if !Arc::ptr_eq(&self.model, &before.model) && *self.model != *before.model {
+            model_rows(&self.model, &before.model, &mut ids)?;
+        }
+        Some(RowChanges::Rows { ids, global })
+    }
+}
+
+/// Add the ids of the rows of two topologies that differ to `out`; whether a global row differs.
+fn topo_rows(a: &dyn TopologyView, b: &dyn TopologyView, out: &mut BTreeSet<EntityId>) -> bool {
+    let global = a.tolerance() != b.tolerance();
+    // Shape definitions, per handle. A changed handle makes every cell that names it changed.
+    let mut changed_handles: BTreeSet<EntityId> = BTreeSet::new();
+    let (sa, sb) = (a.shapes(), b.shapes());
+    for (kind, n) in
+        [(EntityKind::Curve, sa.curve_count().max(sb.curve_count())), (EntityKind::Surface, sa.surface_count().max(sb.surface_count()))]
+    {
+        for k in 0..n {
+            let Some(h) = EntityId::new(kind, k as u64) else { continue };
+            let differ =
+                if kind == EntityKind::Curve { sa.curve_def(h) != sb.curve_def(h) } else { sa.surface_def(h) != sb.surface_def(h) };
+            if differ {
+                changed_handles.insert(h);
+            }
+        }
+    }
+    out.extend(changed_handles.iter().copied());
+    for dim in Dim::ALL {
+        let (ca, cb) = (a.cells(dim), b.cells(dim));
+        let (mut i, mut j) = (0, 0);
+        while i < ca.len() || j < cb.len() {
+            let (x, y) = (ca.get(i).copied(), cb.get(j).copied());
+            match (x, y) {
+                (Some(x), Some(y)) if x == y => {
+                    i += 1;
+                    j += 1;
+                    if row_differs(a, b, x) {
+                        out.insert(x);
+                        out.extend(handles_of(a, x));
+                        out.extend(handles_of(b, x));
+                    } else if !changed_handles.is_empty() && handles_of(a, x).chain(handles_of(b, x)).any(|h| changed_handles.contains(&h))
+                    {
+                        out.insert(x);
+                    }
+                }
+                (Some(x), Some(y)) if x < y => {
+                    i += 1;
+                    out.insert(x);
+                    out.extend(handles_of(a, x));
+                }
+                (Some(_), Some(y)) => {
+                    j += 1;
+                    out.insert(y);
+                    out.extend(handles_of(b, y));
+                }
+                (Some(x), None) => {
+                    i += 1;
+                    out.insert(x);
+                    out.extend(handles_of(a, x));
+                }
+                (None, Some(y)) => {
+                    j += 1;
+                    out.insert(y);
+                    out.extend(handles_of(b, y));
+                }
+                (None, None) => break,
+            }
+        }
+    }
+    // Coincident face pairs are rows about their two faces.
+    let (pa, pb) = (a.coincidences(), b.coincidences());
+    if pa != pb {
+        for p in pa.iter().chain(pb) {
+            if !(pa.contains(p) && pb.contains(p)) {
+                out.extend([p.a, p.b]);
+            }
+        }
+    }
+    // Lineage is append-only along a path: what differs is the tail after the common prefix.
+    let (la, lb) = (a.lineage().records(), b.lineage().records());
+    let common = la.iter().zip(lb).take_while(|(x, y)| x == y).count();
+    for r in la[common..].iter().chain(&lb[common..]) {
+        out.insert(r.entity);
+        use sm_topo_api::LineageKind as K;
+        match &r.kind {
+            K::Split { children } => out.extend(children.iter().copied()),
+            K::Merged { into, .. } => {
+                out.insert(*into);
+            }
+            K::Generated { from_surface } => {
+                out.insert(*from_surface);
+            }
+            _ => {}
+        }
+    }
+    global
+}
+
+/// The shape handles the carrier of `id` names.
+fn handles_of(v: &dyn TopologyView, id: EntityId) -> impl Iterator<Item = EntityId> {
+    use sm_topo_api::Carrier;
+    let hs: Vec<EntityId> = match v.carrier(id) {
+        Carrier::Curve(c) => vec![c.curve],
+        Carrier::Surface(s) => vec![s.surface],
+        Carrier::Csg(cell) => cell.halfspaces.iter().map(|h| h.surface).collect(),
+        _ => Vec::new(),
+    };
+    hs.into_iter()
+}
+
+/// Whether the row of the live cell `id` differs between two topologies (the revision and the
+/// operation that created the cell are counters, not row content).
+fn row_differs(a: &dyn TopologyView, b: &dyn TopologyView, id: EntityId) -> bool {
+    if a.flags(id) != b.flags(id)
+        || a.tolerance_override(id) != b.tolerance_override(id)
+        || a.carrier(id) != b.carrier(id)
+        || a.boundary(id) != b.boundary(id)
+        || a.coboundary(id) != b.coboundary(id)
+    {
+        return true;
+    }
+    match id.kind() {
+        EntityKind::TopoFace => {
+            let (ea, eb) = (a.coedges(id), b.coedges(id));
+            ea.zip(eb).any(|(x, y)| a.pcurve(x.key) != b.pcurve(y.key))
+        }
+        EntityKind::TopoVolume => {
+            let mut last = u16::MAX;
+            for e in a.boundary(id) {
+                if e.ring != last {
+                    last = e.ring;
+                    if a.shell_kind(id, e.ring) != b.shell_kind(id, e.ring) {
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+/// Add the ids of the model-table rows that differ; `None` when a table this walk does not
+/// attribute to ids differs.
+fn model_rows(a: &Model, b: &Model, out: &mut BTreeSet<EntityId>) -> Option<()> {
+    if a.symmetry() != b.symmetry()
+        || a.provenance() != b.provenance()
+        || a.cut_lineage() != b.cut_lineage()
+        || a.instancing() != b.instancing()
+        || a.decomposition() != b.decomposition()
+        || a.lattice_frames() != b.lattice_frames()
+    {
+        return None;
+    }
+    fn diff<K: Ord + Copy, V: PartialEq>(
+        x: &BTreeMap<K, V>,
+        y: &BTreeMap<K, V>,
+        out: &mut BTreeSet<EntityId>,
+        key: impl Fn(K) -> EntityId,
+        named: impl Fn(&V, &mut BTreeSet<EntityId>),
+    ) {
+        for (k, v) in x {
+            if y.get(k) != Some(v) {
+                out.insert(key(*k));
+                named(v, out);
+                if let Some(o) = y.get(k) {
+                    named(o, out);
+                }
+            }
+        }
+        for (k, v) in y {
+            if !x.contains_key(k) {
+                out.insert(key(*k));
+                named(v, out);
+            }
+        }
+    }
+    let map = |it: Vec<(EntityId, EntityId)>| it.into_iter().collect::<BTreeMap<_, _>>();
+    let (va, vb) = (map(a.volume_coloring().collect()), map(b.volume_coloring().collect()));
+    let (fa, fb) = (map(a.face_coloring().collect()), map(b.face_coloring().collect()));
+    for (x, y) in [(&va, &vb), (&fa, &fb)] {
+        diff(
+            x,
+            y,
+            out,
+            |k| k,
+            |c, o| {
+                o.insert(*c);
+            },
+        );
+    }
+    let colors = |m: &Model| m.colors().map(|r| (r.id, r.clone())).collect::<BTreeMap<_, _>>();
+    diff(&colors(a), &colors(b), out, |k| k, |_, _| {});
+    let groups = |m: &Model| m.groups().map(|r| (r.id, r.clone())).collect::<BTreeMap<_, _>>();
+    diff(&groups(a), &groups(b), out, |k| k, |g, o| o.extend(g.members.iter().copied()));
+    let bounds = |m: &Model| m.boundaries().map(|r| (r.id, r.clone())).collect::<BTreeMap<_, _>>();
+    diff(&bounds(a), &bounds(b), out, |k| k, |_, _| {});
+    let fbs = |m: &Model| {
+        m.boundaries().flat_map(|r| m.boundary_faces(r.id).map(|(f, fb)| (f, *fb)).collect::<Vec<_>>()).collect::<BTreeMap<_, _>>()
+    };
+    diff(
+        &fbs(a),
+        &fbs(b),
+        out,
+        |k| k,
+        |fb, o| {
+            o.insert(fb.boundary);
+            if let sm_model_api::FaceRole::Deck { mate: Some(m), .. } = fb.role {
+                o.insert(m);
+            }
+        },
+    );
+    let (ta, tb) = (a.region_tags(), b.region_tags());
+    diff(ta, tb, out, |k| k, |_, _| {});
+    Some(())
 }
 
 /// The result of a successful [`topo_txn`], consumed by [`commit_topology`].

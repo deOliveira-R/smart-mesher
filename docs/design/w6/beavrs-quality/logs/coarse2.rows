@@ -1,0 +1,398 @@
+Q|setting|coarse2|k=0.35 tol=0.0005 hmax=0.9 axial=10 move=true|volumes 371 sweepable 300
+Q|groups|all volumes|{'A': 72, 'B': 17, 'C': 63, 'D': 53, 'S': 166}
+Q|groups|swept volumes|{'A': 72, 'B': 17, 'C': 45, 'S': 166}
+Q|columns|Volume#896|229 columns; vertex count per column -> columns {48: 229}
+Q|columns|distinct z lists 2
+Q|columns|two lists (155 and 74 columns) differ at ["#1: 37.1621 vs 43.2644", "#2: 38.8410 vs 51.5289", "#3: 40.5200 vs 59.7933", "#4: 50.1042 vs 68.0577", "#5: 59.6883 vs 76.3222", "#6: 69.2725 vs 84.5866"]
+Q|column|xy -0.6019,-0.0122|n 48|z [35.0, 37.162, 38.841, 40.52, 50.104, 59.688, 69.273, 78.857, 88.441, 98.025, 103.74, 113.036, 122.333, 131.629, 140.926, 150.222, 155.937, 165.233, 174.53, 183.826, 193.123, 202.419, 208.134, 217.43, 226.727, 236.023, 245.32, 254.616, 260.331, 269.627, 278.924, 288.22, 297.517, 306.813, 312.528, 321.824, 331.121, 340.417, 349.714, 359.01, 364.725, 374.141, 383.557, 392.974, 402.39, 411.806, 415.164, 423.049]
+Q|sample|pass|det 9.564147e-3|h 10.000000000|tri [[-0.9739234940834437, -0.8307608378297346], [-1.0219808252434675, -0.8166082817195732], [-1.0249074355386727, -0.8672266628518303]]
+Q|sample|pass|det 3.464334e-3|h 9.296400000|tri [[0.7276197022557438, 0.5106605018851461], [0.7314384191947805, 0.4861696198877904], [0.7428556886480496, 0.5007246306345148]]
+Q|sample|fail|det 9.971673e-4|h 15.000000000|tri [[-0.05483652447895377, 0.5995599554214195], [-0.03705411764705879, 0.62992], [-0.07908899039505647, 0.5968451358268375]]
+Q|sample|fail|det 7.882716e-4|h 15.000000000|tri [[-0.62992, 0.03705411764705879], [-0.6019387813347423, -0.012201970624071922], [-0.6019387813347423, 0.01220197062407151]]
+Q|sample|fail|det 9.971673e-4|h 15.000000000|tri [[-0.05483652447895376, -0.5995599554214195], [-0.07908899039505633, -0.5968451358268376], [-0.03705411764705879, -0.62992]]
+Q|sample|pass|det 3.981777e-3|h 9.296400000|tri [[0.37090189439693616, -0.5497536556241512], [0.39208753936236784, -0.5414290796252588], [0.37292443665458447, -0.5322089992469136]]
+Q|projected on the plane|a cell slanted|lateral faces 357531|angle > 70 17323
+Q|projected on the plane|both horizontal|lateral faces 715658|angle > 70 0
+Q|if layers were horizontal|class A flat|cells 20295|determinant fails 0|cells with a projected angle > 70: 0
+Q|if layers were horizontal|class B flat|cells 13743|determinant fails 0|cells with a projected angle > 70: 0
+Q|if layers were horizontal|class B slanted|cells 137874|determinant fails 0|cells with a projected angle > 70: 27734
+Q|if layers were horizontal|class C flat|cells 267425|determinant fails 0|cells with a projected angle > 70: 0
+Q|if layers were horizontal|class S flat|cells 210640|determinant fails 3|cells with a projected angle > 70: 0
+Q|summary|coarse2|cells 649977 faces 1708509 nonorth_cells 193749 det_cells 117387 worst 89.874
+Q|material|Air|292|0|0|0|0|0
+Q|material|Air TH|14308|0|0|0|0|0
+Q|material|Borated Water|393977|35939|0|35939|0|0
+Q|material|Helium|58344|26016|0|26016|0|0
+Q|material|Inconel 718|7875|308|0|308|0|0
+Q|material|SS SPN|3684|0|0|0|0|0
+Q|material|Water SPN|6534|0|3|3|0|0
+Q|material|Zircaloy 4|164963|131486|117384|131486|0|0
+Q|ring|Air TH | dx 0.874|14308|0|0|0|0|0
+Q|ring|Air | dx 0.874|292|0|0|0|0|0
+Q|ring|Borated Water | dx 0.914|11052|0|0|0|0|0
+Q|ring|Borated Water | dx 0.968|951|0|0|0|0|0
+Q|ring|Borated Water | dx 1.008|1292|0|0|0|0|0
+Q|ring|Borated Water | dx 1.123|13207|3330|0|3330|0|0
+Q|ring|Borated Water | dx 1.204|6288|0|0|0|0|0
+Q|ring|Borated Water | dx 1.220|26627|7167|0|7167|0|0
+Q|ring|Borated Water | dx 1.221|50718|4892|0|4892|0|0
+Q|ring|Borated Water | dx 1.260|283842|20550|0|20550|0|0
+Q|ring|Helium | dx 0.800|58344|26016|0|26016|0|0
+Q|ring|Inconel 718 | dx 0.129|1044|0|0|0|0|0
+Q|ring|Inconel 718 | dx 1.260|6831|308|0|308|0|0
+Q|ring|SS SPN | dx 0.914|3684|0|0|0|0|0
+Q|ring|Water SPN | dx 1.260|6534|0|3|3|0|0
+Q|ring|Zircaloy 4 | dx 0.914|112800|100800|89580|100800|0|0
+Q|ring|Zircaloy 4 | dx 0.968|6750|0|0|0|0|0
+Q|ring|Zircaloy 4 | dx 1.092|576|0|0|0|0|0
+Q|ring|Zircaloy 4 | dx 1.204|31373|30686|27804|30686|0|0
+Q|ring|Zircaloy 4 | dx 1.260|13464|0|0|0|0|0
+Q|all|all|649977|193749|117387|193752|0|0
+Q|in-plane aspect (longest edge / shortest altitude)|       1..1.5     |243971|69035|42938|69035|0|0
+Q|in-plane aspect (longest edge / shortest altitude)|       2..3       |142701|47352|19152|47352|0|0
+Q|in-plane aspect (longest edge / shortest altitude)|       3..5       |7538|2066|3|2069|0|0
+Q|in-plane aspect (longest edge / shortest altitude)|     1.5..2       |255767|75296|55294|75296|0|0
+Q|layer height cm|       0..1       |1368|1166|0|1166|0|0
+Q|layer height cm|       1..2.5     |24190|5156|0|5156|0|0
+Q|layer height cm|       5..7.5     |80318|21028|10582|21028|0|0
+Q|layer height cm|      10..inf|18999|0|3|3|0|0
+Q|layer height cm|     2.5..5       |19734|6355|2446|6355|0|0
+Q|layer height cm|     7.5..10      |505368|160044|104356|160044|0|0
+Q|largest in-plane angle|      60..75      |318083|99780|65524|99780|0|0
+Q|largest in-plane angle|      75..90      |222960|62089|41524|62089|0|0
+Q|largest in-plane angle|      90..105     |70116|20492|9840|20492|0|0
+Q|largest in-plane angle|     105..120     |38635|11388|496|11388|0|0
+Q|largest in-plane angle|     120..150     |183|0|3|3|0|0
+Q|smallest in-plane angle|      10..20      |6951|2360|1|2361|0|0
+Q|smallest in-plane angle|      20..30      |73855|27896|7194|27898|0|0
+Q|smallest in-plane angle|      30..45      |223875|71738|50932|71738|0|0
+Q|smallest in-plane angle|      45..60      |345296|91755|59260|91755|0|0
+Q|cell, first failing face kind|(passes non-orthogonality)|456228|0|3|3|0|0
+Q|cell, first failing face kind|lateral, a cell has slanted layers, inside a volume|79489|79489|64248|79489|0|0
+Q|cell, first failing face kind|lateral, a cell has slanted layers, on a CAD face|114260|114260|53136|114260|0|0
+Q|pair-search class of the volume|A|20295|308|0|308|0|0
+Q|pair-search class of the volume|B|151617|136672|117384|136672|0|0
+Q|pair-search class of the volume|C|267425|20550|0|20550|0|0
+Q|pair-search class of the volume|S|210640|36219|3|36222|0|0
+Q|cell layers|horizontal layers|512103|57077|3|57080|0|0
+Q|cell layers|slanted        0..0.01    |476|24|0|24|0|0
+Q|cell layers|slanted        1..inf|21902|21902|19809|21902|0|0
+Q|cell layers|slanted      0.2..0.5     |45134|45134|38906|45134|0|0
+Q|cell layers|slanted      0.5..1       |35435|35435|34226|35435|0|0
+Q|cell layers|slanted     0.01..0.05    |3682|3012|1108|3012|0|0
+Q|cell layers|slanted     0.05..0.2     |31245|31165|23335|31165|0|0
+Q|class and layers|class A | flat|20295|308|0|308|0|0
+Q|class and layers|class B | flat|13743|0|0|0|0|0
+Q|class and layers|class B | slanted|137874|136672|117384|136672|0|0
+Q|class and layers|class C | flat|267425|20550|0|20550|0|0
+Q|class and layers|class S | flat|210640|36219|3|36222|0|0
+Q|volume|Volume#82|Borated Water|dx 1.260|z 0.00..20.00|cad 18.6101|class S|714|0|0|0|0|0
+Q|volume|Volume#83|Borated Water|dx 0.914|z 0.00..20.00|cad 13.1339|class S|614|0|0|0|0|0
+Q|volume|Volume#84|Water SPN|dx 1.260|z 20.00..35.00|cad 13.9576|class S|357|0|0|0|0|0
+Q|volume|Volume#85|SS SPN|dx 0.914|z 20.00..35.00|cad 9.8504|class S|307|0|0|0|0|0
+Q|volume|Volume#127|Borated Water|dx 0.914|z 419.70..423.05|cad 2.1966|class S|307|0|0|0|0|0
+Q|volume|Volume#128|Water SPN|dx 1.260|z 423.05..431.88|cad 8.2136|class S|357|0|0|0|0|0
+Q|volume|Volume#129|SS SPN|dx 0.914|z 423.05..431.88|cad 5.7966|class S|307|0|0|0|0|0
+Q|volume|Volume#130|Borated Water|dx 1.260|z 431.88..460.00|cad 26.1695|class S|1071|0|0|0|0|0
+Q|volume|Volume#131|Borated Water|dx 0.914|z 431.88..460.00|cad 18.4688|class S|921|0|0|0|0|0
+Q|volume|Volume#172|Borated Water|dx 1.260|z 103.74..150.22|cad 43.2517|class C|3475|335|0|335|0|0
+Q|volume|Volume#174|Borated Water|dx 1.260|z 155.94..202.42|cad 43.2517|class C|3475|335|0|335|0|0
+Q|volume|Volume#176|Borated Water|dx 1.260|z 208.13..254.62|cad 43.2517|class C|3475|335|0|335|0|0
+Q|volume|Volume#178|Borated Water|dx 1.260|z 260.33..306.81|cad 43.2517|class C|3475|335|0|335|0|0
+Q|volume|Volume#180|Borated Water|dx 1.260|z 312.53..359.01|cad 43.2517|class C|3475|271|0|271|0|0
+Q|volume|Volume#220|Borated Water|dx 1.220|z 37.16..40.52|cad 2.7952|class S|1022|134|0|134|0|0
+Q|volume|Volume#222|Borated Water|dx 1.221|z 98.03..103.74|cad 4.7669|class S|515|67|0|67|0|0
+Q|volume|Volume#224|Borated Water|dx 1.221|z 150.22..155.94|cad 4.7669|class S|515|67|0|67|0|0
+Q|volume|Volume#226|Borated Water|dx 1.221|z 202.42..208.13|cad 4.7669|class S|515|67|0|67|0|0
+Q|volume|Volume#228|Borated Water|dx 1.221|z 254.62..260.33|cad 4.7669|class S|515|67|0|67|0|0
+Q|volume|Volume#230|Borated Water|dx 1.221|z 306.81..312.53|cad 4.7669|class S|515|67|0|67|0|0
+Q|volume|Volume#232|Borated Water|dx 1.221|z 359.01..364.73|cad 4.7669|class S|515|67|0|67|0|0
+Q|volume|Volume#234|Borated Water|dx 1.220|z 411.81..415.16|cad 2.7953|class S|511|67|0|67|0|0
+Q|volume|Volume#269|Helium|dx 0.800|z 36.75..402.51|cad 7.1643|class S|9724|4336|0|4336|0|0
+Q|volume|Volume#271|Inconel 718|dx 0.129|z 402.51..417.16|cad 0.1921|class S|174|0|0|0|0|0
+Q|volume|Volume#274|Inconel 718|dx 1.260|z 411.81..415.16|cad 0.3293|class A|178|0|0|0|0|0
+Q|volume|Volume#277|Inconel 718|dx 1.260|z 37.16..40.52|cad 0.3293|class A|356|0|0|0|0|0
+Q|volume|Volume#280|Zircaloy 4|dx 1.260|z 359.01..364.73|cad 0.5510|class A|180|0|0|0|0|0
+Q|volume|Volume#283|Zircaloy 4|dx 1.260|z 306.81..312.53|cad 0.5510|class A|180|0|0|0|0|0
+Q|volume|Volume#286|Zircaloy 4|dx 1.260|z 98.03..103.74|cad 0.5510|class A|180|0|0|0|0|0
+Q|volume|Volume#289|Zircaloy 4|dx 1.260|z 254.62..260.33|cad 0.5510|class A|180|0|0|0|0|0
+Q|volume|Volume#292|Zircaloy 4|dx 1.260|z 202.42..208.13|cad 0.5510|class A|180|0|0|0|0|0
+Q|volume|Volume#295|Zircaloy 4|dx 1.260|z 150.22..155.94|cad 0.5510|class A|180|0|0|0|0|0
+Q|volume|Volume#297|Zircaloy 4|dx 0.914|z 402.51..417.16|cad 2.2557|class B|1200|800|0|800|0|0
+Q|volume|Volume#311|Zircaloy 4|dx 0.914|z 36.75..402.51|cad 56.2950|class B|17600|16000|14930|16000|0|0
+Q|volume|Volume#391|Borated Water|dx 1.260|z 0.00..20.00|cad 8.9749|class S|554|0|0|0|0|0
+Q|volume|Volume#392|Borated Water|dx 1.204|z 0.00..20.00|cad 22.7690|class S|734|0|0|0|0|0
+Q|volume|Volume#393|Water SPN|dx 1.260|z 20.00..35.00|cad 6.7312|class S|277|0|0|0|0|0
+Q|volume|Volume#405|Borated Water|dx 1.260|z 103.74..150.22|cad 20.8586|class C|10335|775|0|775|0|0
+Q|volume|Volume#409|Borated Water|dx 1.260|z 155.94..202.42|cad 20.8586|class C|10335|620|0|620|0|0
+Q|volume|Volume#413|Borated Water|dx 1.260|z 208.13..254.62|cad 20.8586|class C|10335|775|0|775|0|0
+Q|volume|Volume#417|Borated Water|dx 1.260|z 260.33..306.81|cad 20.8586|class C|10335|775|0|775|0|0
+Q|volume|Volume#421|Borated Water|dx 1.260|z 312.53..359.01|cad 20.8586|class C|10335|620|0|620|0|0
+Q|volume|Volume#431|Water SPN|dx 1.260|z 423.05..431.88|cad 3.9611|class S|359|0|0|0|0|0
+Q|volume|Volume#433|Borated Water|dx 1.260|z 431.88..460.00|cad 12.6206|class S|1077|0|0|0|0|0
+Q|volume|Volume#434|Borated Water|dx 1.204|z 431.88..460.00|cad 32.0178|class S|1335|0|0|0|0|0
+Q|volume|Volume#477|Borated Water|dx 1.221|z 98.03..103.74|cad 2.0136|class S|1719|155|0|155|0|0
+Q|volume|Volume#479|Borated Water|dx 1.221|z 150.22..155.94|cad 2.0136|class S|1719|155|0|155|0|0
+Q|volume|Volume#481|Borated Water|dx 1.221|z 202.42..208.13|cad 2.0136|class S|1719|155|0|155|0|0
+Q|volume|Volume#483|Borated Water|dx 1.221|z 254.62..260.33|cad 2.0136|class S|1719|0|0|0|0|0
+Q|volume|Volume#485|Borated Water|dx 1.221|z 306.81..312.53|cad 2.0136|class S|1719|155|0|155|0|0
+Q|volume|Volume#487|Borated Water|dx 1.221|z 359.01..364.73|cad 2.0136|class S|1719|155|0|155|0|0
+Q|volume|Volume#489|Borated Water|dx 1.220|z 411.81..415.16|cad 1.1776|class S|1865|155|0|155|0|0
+Q|volume|Volume#512|Borated Water|dx 1.008|z 35.00..39.96|cad 3.9595|class S|646|0|0|0|0|0
+Q|volume|Volume#528|Borated Water|dx 1.220|z 37.16..40.52|cad 1.1776|class B|3722|2593|0|2593|0|0
+Q|volume|Volume#531|Inconel 718|dx 1.260|z 411.81..415.16|cad 0.3293|class A|360|0|0|0|0|0
+Q|volume|Volume#538|Inconel 718|dx 1.260|z 37.16..40.52|cad 0.3293|class A|720|154|0|154|0|0
+Q|volume|Volume#541|Zircaloy 4|dx 1.260|z 359.01..364.73|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#544|Zircaloy 4|dx 1.260|z 306.81..312.53|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#547|Zircaloy 4|dx 1.260|z 98.03..103.74|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#548|Zircaloy 4|dx 1.092|z 35.00..39.96|cad 0.6856|class S|288|0|0|0|0|0
+Q|volume|Volume#563|Zircaloy 4|dx 1.204|z 39.96..423.05|cad 56.8990|class B|10305|10076|8864|10076|0|0
+Q|volume|Volume#566|Zircaloy 4|dx 1.260|z 254.62..260.33|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#569|Zircaloy 4|dx 1.260|z 202.42..208.13|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#572|Zircaloy 4|dx 1.260|z 150.22..155.94|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#670|Borated Water|dx 1.260|z 0.00..20.00|cad 8.9749|class S|718|0|0|0|0|0
+Q|volume|Volume#672|Water SPN|dx 1.260|z 20.00..35.00|cad 6.7312|class S|359|0|3|3|0|0
+Q|volume|Volume#678|Borated Water|dx 1.260|z 103.74..150.22|cad 20.8586|class C|10345|775|0|775|0|0
+Q|volume|Volume#680|Borated Water|dx 1.260|z 155.94..202.42|cad 20.8586|class C|10345|775|0|775|0|0
+Q|volume|Volume#682|Borated Water|dx 1.260|z 208.13..254.62|cad 20.8586|class C|10345|775|0|775|0|0
+Q|volume|Volume#684|Borated Water|dx 1.260|z 260.33..306.81|cad 20.8586|class C|10345|775|0|775|0|0
+Q|volume|Volume#686|Borated Water|dx 1.260|z 312.53..359.01|cad 20.8586|class C|10345|655|0|655|0|0
+Q|volume|Volume#692|Water SPN|dx 1.260|z 423.05..431.88|cad 3.9611|class S|359|0|0|0|0|0
+Q|volume|Volume#694|Borated Water|dx 1.260|z 431.88..460.00|cad 12.6206|class S|1077|0|0|0|0|0
+Q|volume|Volume#696|Borated Water|dx 1.204|z 0.00..20.00|cad 8.0582|class S|860|0|0|0|0|0
+Q|volume|Volume#720|Borated Water|dx 1.204|z 431.88..460.00|cad 11.3314|class S|1290|0|0|0|0|0
+Q|volume|Volume#721|Borated Water|dx 0.968|z 431.88..460.00|cad 20.6864|class S|951|0|0|0|0|0
+Q|volume|Volume#722|Zircaloy 4|dx 0.968|z 0.00..20.00|cad 2.7185|class S|270|0|0|0|0|0
+Q|volume|Volume#723|Air TH|dx 0.874|z 0.00..20.00|cad 11.9923|class S|584|0|0|0|0|0
+Q|volume|Volume#724|Zircaloy 4|dx 0.968|z 20.00..35.00|cad 2.0389|class S|135|0|0|0|0|0
+Q|volume|Volume#725|Air|dx 0.874|z 20.00..35.00|cad 8.9943|class S|292|0|0|0|0|0
+Q|volume|Volume#771|Borated Water|dx 1.220|z 37.16..40.52|cad 1.1776|class S|3726|310|0|310|0|0
+Q|volume|Volume#772|Borated Water|dx 1.221|z 98.03..103.74|cad 2.0136|class S|1721|155|0|155|0|0
+Q|volume|Volume#774|Borated Water|dx 1.221|z 150.22..155.94|cad 2.0136|class S|1721|155|0|155|0|0
+Q|volume|Volume#776|Borated Water|dx 1.221|z 202.42..208.13|cad 2.0136|class S|1721|155|0|155|0|0
+Q|volume|Volume#778|Borated Water|dx 1.221|z 254.62..260.33|cad 2.0136|class S|1721|155|0|155|0|0
+Q|volume|Volume#780|Borated Water|dx 1.221|z 306.81..312.53|cad 2.0136|class S|1721|155|0|155|0|0
+Q|volume|Volume#782|Borated Water|dx 1.221|z 359.01..364.73|cad 2.0136|class S|1721|155|0|155|0|0
+Q|volume|Volume#785|Borated Water|dx 1.220|z 411.81..415.16|cad 1.1776|class S|1863|155|0|155|0|0
+Q|volume|Volume#849|Air TH|dx 0.874|z 35.00..423.05|cad 232.6809|class S|13724|0|0|0|0|0
+Q|volume|Volume#865|Borated Water|dx 1.123|z 35.00..423.05|cad 98.7128|class S|13207|3330|0|3330|0|0
+Q|volume|Volume#868|Inconel 718|dx 1.260|z 411.81..415.16|cad 0.3293|class A|360|0|0|0|0|0
+Q|volume|Volume#871|Inconel 718|dx 1.260|z 37.16..40.52|cad 0.3293|class A|720|0|0|0|0|0
+Q|volume|Volume#874|Zircaloy 4|dx 1.260|z 359.01..364.73|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#877|Zircaloy 4|dx 1.260|z 306.81..312.53|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#880|Zircaloy 4|dx 1.260|z 98.03..103.74|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#896|Zircaloy 4|dx 1.204|z 35.00..423.05|cad 57.6354|class B|10763|10534|10076|10534|0|0
+Q|volume|Volume#912|Zircaloy 4|dx 0.968|z 35.00..423.05|cad 52.7453|class S|6345|0|0|0|0|0
+Q|volume|Volume#915|Zircaloy 4|dx 1.260|z 254.62..260.33|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#918|Zircaloy 4|dx 1.260|z 202.42..208.13|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#921|Zircaloy 4|dx 1.260|z 150.22..155.94|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#922|Borated Water|dx 1.260|z 0.00..20.00|cad 18.6101|class S|748|0|0|0|0|0
+Q|volume|Volume#923|Borated Water|dx 0.914|z 0.00..20.00|cad 13.1339|class S|614|0|0|0|0|0
+Q|volume|Volume#924|Water SPN|dx 1.260|z 20.00..35.00|cad 13.9576|class S|374|0|0|0|0|0
+Q|volume|Volume#925|SS SPN|dx 0.914|z 20.00..35.00|cad 9.8504|class S|307|0|0|0|0|0
+Q|volume|Volume#928|Borated Water|dx 0.914|z 419.70..423.05|cad 2.1966|class S|307|0|0|0|0|0
+Q|volume|Volume#929|Water SPN|dx 1.260|z 423.05..431.88|cad 8.2136|class S|374|0|0|0|0|0
+Q|volume|Volume#930|SS SPN|dx 0.914|z 423.05..431.88|cad 5.7966|class S|307|0|0|0|0|0
+Q|volume|Volume#931|Borated Water|dx 1.260|z 431.88..460.00|cad 26.1695|class S|1122|0|0|0|0|0
+Q|volume|Volume#932|Borated Water|dx 0.914|z 431.88..460.00|cad 18.4688|class S|921|0|0|0|0|0
+Q|volume|Volume#934|Borated Water|dx 1.260|z 103.74..150.22|cad 43.2517|class C|3765|335|0|335|0|0
+Q|volume|Volume#935|Borated Water|dx 1.260|z 155.94..202.42|cad 43.2517|class C|3765|335|0|335|0|0
+Q|volume|Volume#936|Borated Water|dx 1.260|z 208.13..254.62|cad 43.2517|class C|3765|335|0|335|0|0
+Q|volume|Volume#937|Borated Water|dx 1.260|z 260.33..306.81|cad 43.2517|class C|3765|335|0|335|0|0
+Q|volume|Volume#938|Borated Water|dx 1.260|z 312.53..359.01|cad 43.2517|class C|3765|272|0|272|0|0
+Q|volume|Volume#939|Borated Water|dx 1.220|z 37.16..40.52|cad 2.7952|class S|1102|134|0|134|0|0
+Q|volume|Volume#940|Borated Water|dx 1.221|z 98.03..103.74|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#941|Borated Water|dx 1.221|z 150.22..155.94|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#942|Borated Water|dx 1.221|z 202.42..208.13|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#943|Borated Water|dx 1.221|z 254.62..260.33|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#944|Borated Water|dx 1.221|z 306.81..312.53|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#945|Borated Water|dx 1.221|z 359.01..364.73|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#946|Borated Water|dx 1.220|z 411.81..415.16|cad 2.7953|class S|551|67|0|67|0|0
+Q|volume|Volume#952|Helium|dx 0.800|z 36.75..402.51|cad 7.1643|class S|9724|4336|0|4336|0|0
+Q|volume|Volume#953|Inconel 718|dx 0.129|z 402.51..417.16|cad 0.1921|class S|174|0|0|0|0|0
+Q|volume|Volume#954|Inconel 718|dx 1.260|z 411.81..415.16|cad 0.3293|class A|200|0|0|0|0|0
+Q|volume|Volume#955|Inconel 718|dx 1.260|z 37.16..40.52|cad 0.3293|class A|400|0|0|0|0|0
+Q|volume|Volume#956|Zircaloy 4|dx 1.260|z 359.01..364.73|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#957|Zircaloy 4|dx 1.260|z 306.81..312.53|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#958|Zircaloy 4|dx 1.260|z 98.03..103.74|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#959|Zircaloy 4|dx 1.260|z 254.62..260.33|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#960|Zircaloy 4|dx 1.260|z 202.42..208.13|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#961|Zircaloy 4|dx 1.260|z 150.22..155.94|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#962|Zircaloy 4|dx 0.914|z 402.51..417.16|cad 2.2557|class B|1200|800|0|800|0|0
+Q|volume|Volume#963|Zircaloy 4|dx 0.914|z 36.75..402.51|cad 56.2950|class B|17600|16000|14930|16000|0|0
+Q|volume|Volume#964|Borated Water|dx 1.260|z 0.00..20.00|cad 18.6101|class S|748|0|0|0|0|0
+Q|volume|Volume#965|Borated Water|dx 0.914|z 0.00..20.00|cad 13.1339|class S|614|0|0|0|0|0
+Q|volume|Volume#966|Water SPN|dx 1.260|z 20.00..35.00|cad 13.9576|class S|374|0|0|0|0|0
+Q|volume|Volume#967|SS SPN|dx 0.914|z 20.00..35.00|cad 9.8504|class S|307|0|0|0|0|0
+Q|volume|Volume#970|Borated Water|dx 0.914|z 419.70..423.05|cad 2.1966|class S|307|0|0|0|0|0
+Q|volume|Volume#971|Water SPN|dx 1.260|z 423.05..431.88|cad 8.2136|class S|374|0|0|0|0|0
+Q|volume|Volume#972|SS SPN|dx 0.914|z 423.05..431.88|cad 5.7966|class S|307|0|0|0|0|0
+Q|volume|Volume#973|Borated Water|dx 1.260|z 431.88..460.00|cad 26.1695|class S|1122|0|0|0|0|0
+Q|volume|Volume#974|Borated Water|dx 0.914|z 431.88..460.00|cad 18.4688|class S|921|0|0|0|0|0
+Q|volume|Volume#976|Borated Water|dx 1.260|z 103.74..150.22|cad 43.2517|class C|3765|335|0|335|0|0
+Q|volume|Volume#977|Borated Water|dx 1.260|z 155.94..202.42|cad 43.2517|class C|3765|335|0|335|0|0
+Q|volume|Volume#978|Borated Water|dx 1.260|z 208.13..254.62|cad 43.2517|class C|3765|335|0|335|0|0
+Q|volume|Volume#979|Borated Water|dx 1.260|z 260.33..306.81|cad 43.2517|class C|3765|335|0|335|0|0
+Q|volume|Volume#980|Borated Water|dx 1.260|z 312.53..359.01|cad 43.2517|class C|3765|272|0|272|0|0
+Q|volume|Volume#981|Borated Water|dx 1.220|z 37.16..40.52|cad 2.7952|class S|1102|134|0|134|0|0
+Q|volume|Volume#982|Borated Water|dx 1.221|z 98.03..103.74|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#983|Borated Water|dx 1.221|z 150.22..155.94|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#984|Borated Water|dx 1.221|z 202.42..208.13|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#985|Borated Water|dx 1.221|z 254.62..260.33|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#986|Borated Water|dx 1.221|z 306.81..312.53|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#987|Borated Water|dx 1.221|z 359.01..364.73|cad 4.7669|class S|553|67|0|67|0|0
+Q|volume|Volume#988|Borated Water|dx 1.220|z 411.81..415.16|cad 2.7953|class S|551|67|0|67|0|0
+Q|volume|Volume#994|Helium|dx 0.800|z 36.75..402.51|cad 7.1643|class S|9724|4336|0|4336|0|0
+Q|volume|Volume#995|Inconel 718|dx 0.129|z 402.51..417.16|cad 0.1921|class S|174|0|0|0|0|0
+Q|volume|Volume#996|Inconel 718|dx 1.260|z 411.81..415.16|cad 0.3293|class A|200|0|0|0|0|0
+Q|volume|Volume#997|Inconel 718|dx 1.260|z 37.16..40.52|cad 0.3293|class A|400|0|0|0|0|0
+Q|volume|Volume#998|Zircaloy 4|dx 1.260|z 359.01..364.73|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#999|Zircaloy 4|dx 1.260|z 306.81..312.53|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1000|Zircaloy 4|dx 1.260|z 98.03..103.74|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1001|Zircaloy 4|dx 1.260|z 254.62..260.33|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1002|Zircaloy 4|dx 1.260|z 202.42..208.13|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1003|Zircaloy 4|dx 1.260|z 150.22..155.94|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1004|Zircaloy 4|dx 0.914|z 402.51..417.16|cad 2.2557|class B|1200|800|0|800|0|0
+Q|volume|Volume#1005|Zircaloy 4|dx 0.914|z 36.75..402.51|cad 56.2950|class B|17600|16000|14930|16000|0|0
+Q|volume|Volume#1006|Borated Water|dx 1.260|z 0.00..20.00|cad 18.6101|class S|776|0|0|0|0|0
+Q|volume|Volume#1007|Borated Water|dx 0.914|z 0.00..20.00|cad 13.1339|class S|614|0|0|0|0|0
+Q|volume|Volume#1008|Water SPN|dx 1.260|z 20.00..35.00|cad 13.9576|class S|388|0|0|0|0|0
+Q|volume|Volume#1009|SS SPN|dx 0.914|z 20.00..35.00|cad 9.8504|class S|307|0|0|0|0|0
+Q|volume|Volume#1012|Borated Water|dx 0.914|z 419.70..423.05|cad 2.1966|class S|307|0|0|0|0|0
+Q|volume|Volume#1013|Water SPN|dx 1.260|z 423.05..431.88|cad 8.2136|class S|388|0|0|0|0|0
+Q|volume|Volume#1014|SS SPN|dx 0.914|z 423.05..431.88|cad 5.7966|class S|307|0|0|0|0|0
+Q|volume|Volume#1015|Borated Water|dx 1.260|z 431.88..460.00|cad 26.1695|class S|1164|0|0|0|0|0
+Q|volume|Volume#1016|Borated Water|dx 0.914|z 431.88..460.00|cad 18.4688|class S|921|0|0|0|0|0
+Q|volume|Volume#1018|Borated Water|dx 1.260|z 103.74..150.22|cad 43.2517|class C|3725|335|0|335|0|0
+Q|volume|Volume#1019|Borated Water|dx 1.260|z 155.94..202.42|cad 43.2517|class C|3725|335|0|335|0|0
+Q|volume|Volume#1020|Borated Water|dx 1.260|z 208.13..254.62|cad 43.2517|class C|3725|335|0|335|0|0
+Q|volume|Volume#1021|Borated Water|dx 1.260|z 260.33..306.81|cad 43.2517|class C|3725|335|0|335|0|0
+Q|volume|Volume#1022|Borated Water|dx 1.260|z 312.53..359.01|cad 43.2517|class C|3725|270|0|270|0|0
+Q|volume|Volume#1023|Borated Water|dx 1.220|z 37.16..40.52|cad 2.7952|class S|1090|134|0|134|0|0
+Q|volume|Volume#1024|Borated Water|dx 1.221|z 98.03..103.74|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1025|Borated Water|dx 1.221|z 150.22..155.94|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1026|Borated Water|dx 1.221|z 202.42..208.13|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1027|Borated Water|dx 1.221|z 254.62..260.33|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1028|Borated Water|dx 1.221|z 306.81..312.53|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1029|Borated Water|dx 1.221|z 359.01..364.73|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1030|Borated Water|dx 1.220|z 411.81..415.16|cad 2.7953|class S|545|67|0|67|0|0
+Q|volume|Volume#1036|Helium|dx 0.800|z 36.75..402.51|cad 7.1643|class S|9724|4336|0|4336|0|0
+Q|volume|Volume#1037|Inconel 718|dx 0.129|z 402.51..417.16|cad 0.1921|class S|174|0|0|0|0|0
+Q|volume|Volume#1038|Inconel 718|dx 1.260|z 411.81..415.16|cad 0.3293|class A|199|0|0|0|0|0
+Q|volume|Volume#1039|Inconel 718|dx 1.260|z 37.16..40.52|cad 0.3293|class A|398|0|0|0|0|0
+Q|volume|Volume#1040|Zircaloy 4|dx 1.260|z 359.01..364.73|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1041|Zircaloy 4|dx 1.260|z 306.81..312.53|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1042|Zircaloy 4|dx 1.260|z 98.03..103.74|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1043|Zircaloy 4|dx 1.260|z 254.62..260.33|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1044|Zircaloy 4|dx 1.260|z 202.42..208.13|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1045|Zircaloy 4|dx 1.260|z 150.22..155.94|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1046|Zircaloy 4|dx 0.914|z 402.51..417.16|cad 2.2557|class B|1200|800|0|800|0|0
+Q|volume|Volume#1047|Zircaloy 4|dx 0.914|z 36.75..402.51|cad 56.2950|class B|17600|16000|14930|16000|0|0
+Q|volume|Volume#1048|Borated Water|dx 1.260|z 0.00..20.00|cad 18.6101|class S|776|0|0|0|0|0
+Q|volume|Volume#1049|Borated Water|dx 0.914|z 0.00..20.00|cad 13.1339|class S|614|0|0|0|0|0
+Q|volume|Volume#1050|Water SPN|dx 1.260|z 20.00..35.00|cad 13.9576|class S|388|0|0|0|0|0
+Q|volume|Volume#1051|SS SPN|dx 0.914|z 20.00..35.00|cad 9.8504|class S|307|0|0|0|0|0
+Q|volume|Volume#1054|Borated Water|dx 0.914|z 419.70..423.05|cad 2.1966|class S|307|0|0|0|0|0
+Q|volume|Volume#1055|Water SPN|dx 1.260|z 423.05..431.88|cad 8.2136|class S|388|0|0|0|0|0
+Q|volume|Volume#1056|SS SPN|dx 0.914|z 423.05..431.88|cad 5.7966|class S|307|0|0|0|0|0
+Q|volume|Volume#1057|Borated Water|dx 1.260|z 431.88..460.00|cad 26.1695|class S|1164|0|0|0|0|0
+Q|volume|Volume#1058|Borated Water|dx 0.914|z 431.88..460.00|cad 18.4688|class S|921|0|0|0|0|0
+Q|volume|Volume#1060|Borated Water|dx 1.260|z 103.74..150.22|cad 43.2517|class C|3725|335|0|335|0|0
+Q|volume|Volume#1061|Borated Water|dx 1.260|z 155.94..202.42|cad 43.2517|class C|3725|335|0|335|0|0
+Q|volume|Volume#1062|Borated Water|dx 1.260|z 208.13..254.62|cad 43.2517|class C|3725|335|0|335|0|0
+Q|volume|Volume#1063|Borated Water|dx 1.260|z 260.33..306.81|cad 43.2517|class C|3725|335|0|335|0|0
+Q|volume|Volume#1064|Borated Water|dx 1.260|z 312.53..359.01|cad 43.2517|class C|3725|270|0|270|0|0
+Q|volume|Volume#1065|Borated Water|dx 1.220|z 37.16..40.52|cad 2.7952|class S|1090|134|0|134|0|0
+Q|volume|Volume#1066|Borated Water|dx 1.221|z 98.03..103.74|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1067|Borated Water|dx 1.221|z 150.22..155.94|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1068|Borated Water|dx 1.221|z 202.42..208.13|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1069|Borated Water|dx 1.221|z 254.62..260.33|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1070|Borated Water|dx 1.221|z 306.81..312.53|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1071|Borated Water|dx 1.221|z 359.01..364.73|cad 4.7669|class S|545|67|0|67|0|0
+Q|volume|Volume#1072|Borated Water|dx 1.220|z 411.81..415.16|cad 2.7953|class S|545|67|0|67|0|0
+Q|volume|Volume#1078|Helium|dx 0.800|z 36.75..402.51|cad 7.1643|class S|9724|4336|0|4336|0|0
+Q|volume|Volume#1079|Inconel 718|dx 0.129|z 402.51..417.16|cad 0.1921|class S|174|0|0|0|0|0
+Q|volume|Volume#1080|Inconel 718|dx 1.260|z 411.81..415.16|cad 0.3293|class A|199|0|0|0|0|0
+Q|volume|Volume#1081|Inconel 718|dx 1.260|z 37.16..40.52|cad 0.3293|class A|398|0|0|0|0|0
+Q|volume|Volume#1082|Zircaloy 4|dx 1.260|z 359.01..364.73|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1083|Zircaloy 4|dx 1.260|z 306.81..312.53|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1084|Zircaloy 4|dx 1.260|z 98.03..103.74|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1085|Zircaloy 4|dx 1.260|z 254.62..260.33|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1086|Zircaloy 4|dx 1.260|z 202.42..208.13|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1087|Zircaloy 4|dx 1.260|z 150.22..155.94|cad 0.5510|class A|200|0|0|0|0|0
+Q|volume|Volume#1088|Zircaloy 4|dx 0.914|z 402.51..417.16|cad 2.2557|class B|1200|800|0|800|0|0
+Q|volume|Volume#1089|Zircaloy 4|dx 0.914|z 36.75..402.51|cad 56.2950|class B|17600|16000|14930|16000|0|0
+Q|volume|Volume#1090|Borated Water|dx 1.260|z 0.00..20.00|cad 18.6101|class S|782|0|0|0|0|0
+Q|volume|Volume#1091|Borated Water|dx 0.914|z 0.00..20.00|cad 13.1339|class S|614|0|0|0|0|0
+Q|volume|Volume#1092|Water SPN|dx 1.260|z 20.00..35.00|cad 13.9576|class S|391|0|0|0|0|0
+Q|volume|Volume#1093|SS SPN|dx 0.914|z 20.00..35.00|cad 9.8504|class S|307|0|0|0|0|0
+Q|volume|Volume#1096|Borated Water|dx 0.914|z 419.70..423.05|cad 2.1966|class S|307|0|0|0|0|0
+Q|volume|Volume#1097|Water SPN|dx 1.260|z 423.05..431.88|cad 8.2136|class S|391|0|0|0|0|0
+Q|volume|Volume#1098|SS SPN|dx 0.914|z 423.05..431.88|cad 5.7966|class S|307|0|0|0|0|0
+Q|volume|Volume#1099|Borated Water|dx 1.260|z 431.88..460.00|cad 26.1695|class S|1173|0|0|0|0|0
+Q|volume|Volume#1100|Borated Water|dx 0.914|z 431.88..460.00|cad 18.4688|class S|921|0|0|0|0|0
+Q|volume|Volume#1102|Borated Water|dx 1.260|z 103.74..150.22|cad 43.2517|class C|4005|335|0|335|0|0
+Q|volume|Volume#1103|Borated Water|dx 1.260|z 155.94..202.42|cad 43.2517|class C|4005|335|0|335|0|0
+Q|volume|Volume#1104|Borated Water|dx 1.260|z 208.13..254.62|cad 43.2517|class C|4005|335|0|335|0|0
+Q|volume|Volume#1105|Borated Water|dx 1.260|z 260.33..306.81|cad 43.2517|class C|4005|335|0|335|0|0
+Q|volume|Volume#1106|Borated Water|dx 1.260|z 312.53..359.01|cad 43.2517|class C|4005|270|0|270|0|0
+Q|volume|Volume#1107|Borated Water|dx 1.220|z 37.16..40.52|cad 2.7952|class S|1170|134|0|134|0|0
+Q|volume|Volume#1108|Borated Water|dx 1.221|z 98.03..103.74|cad 4.7669|class S|581|67|0|67|0|0
+Q|volume|Volume#1109|Borated Water|dx 1.221|z 150.22..155.94|cad 4.7669|class S|581|67|0|67|0|0
+Q|volume|Volume#1110|Borated Water|dx 1.221|z 202.42..208.13|cad 4.7669|class S|581|67|0|67|0|0
+Q|volume|Volume#1111|Borated Water|dx 1.221|z 254.62..260.33|cad 4.7669|class S|581|67|0|67|0|0
+Q|volume|Volume#1112|Borated Water|dx 1.221|z 306.81..312.53|cad 4.7669|class S|581|67|0|67|0|0
+Q|volume|Volume#1113|Borated Water|dx 1.221|z 359.01..364.73|cad 4.7669|class S|581|67|0|67|0|0
+Q|volume|Volume#1114|Borated Water|dx 1.220|z 411.81..415.16|cad 2.7953|class S|585|67|0|67|0|0
+Q|volume|Volume#1120|Helium|dx 0.800|z 36.75..402.51|cad 7.1643|class S|9724|4336|0|4336|0|0
+Q|volume|Volume#1121|Inconel 718|dx 0.129|z 402.51..417.16|cad 0.1921|class S|174|0|0|0|0|0
+Q|volume|Volume#1122|Inconel 718|dx 1.260|z 411.81..415.16|cad 0.3293|class A|221|0|0|0|0|0
+Q|volume|Volume#1123|Inconel 718|dx 1.260|z 37.16..40.52|cad 0.3293|class A|442|0|0|0|0|0
+Q|volume|Volume#1124|Zircaloy 4|dx 1.260|z 359.01..364.73|cad 0.5510|class A|220|0|0|0|0|0
+Q|volume|Volume#1125|Zircaloy 4|dx 1.260|z 306.81..312.53|cad 0.5510|class A|220|0|0|0|0|0
+Q|volume|Volume#1126|Zircaloy 4|dx 1.260|z 98.03..103.74|cad 0.5510|class A|220|0|0|0|0|0
+Q|volume|Volume#1127|Zircaloy 4|dx 1.260|z 254.62..260.33|cad 0.5510|class A|220|0|0|0|0|0
+Q|volume|Volume#1128|Zircaloy 4|dx 1.260|z 202.42..208.13|cad 0.5510|class A|220|0|0|0|0|0
+Q|volume|Volume#1129|Zircaloy 4|dx 1.260|z 150.22..155.94|cad 0.5510|class A|220|0|0|0|0|0
+Q|volume|Volume#1130|Zircaloy 4|dx 0.914|z 402.51..417.16|cad 2.2557|class B|1200|800|0|800|0|0
+Q|volume|Volume#1131|Zircaloy 4|dx 0.914|z 36.75..402.51|cad 56.2950|class B|17600|16000|14930|16000|0|0
+Q|volume|Volume#1132|Borated Water|dx 1.260|z 0.00..20.00|cad 8.9749|class S|554|0|0|0|0|0
+Q|volume|Volume#1133|Borated Water|dx 1.204|z 0.00..20.00|cad 22.7690|class S|734|0|0|0|0|0
+Q|volume|Volume#1134|Water SPN|dx 1.260|z 20.00..35.00|cad 6.7312|class S|277|0|0|0|0|0
+Q|volume|Volume#1138|Borated Water|dx 1.260|z 103.74..150.22|cad 20.8586|class C|10345|775|0|775|0|0
+Q|volume|Volume#1139|Borated Water|dx 1.260|z 155.94..202.42|cad 20.8586|class C|10345|620|0|620|0|0
+Q|volume|Volume#1140|Borated Water|dx 1.260|z 208.13..254.62|cad 20.8586|class C|10345|775|0|775|0|0
+Q|volume|Volume#1141|Borated Water|dx 1.260|z 260.33..306.81|cad 20.8586|class C|10345|775|0|775|0|0
+Q|volume|Volume#1142|Borated Water|dx 1.260|z 312.53..359.01|cad 20.8586|class C|10345|620|0|620|0|0
+Q|volume|Volume#1145|Water SPN|dx 1.260|z 423.05..431.88|cad 3.9611|class S|359|0|0|0|0|0
+Q|volume|Volume#1147|Borated Water|dx 1.260|z 431.88..460.00|cad 12.6206|class S|1077|0|0|0|0|0
+Q|volume|Volume#1148|Borated Water|dx 1.204|z 431.88..460.00|cad 32.0178|class S|1335|0|0|0|0|0
+Q|volume|Volume#1149|Borated Water|dx 1.221|z 98.03..103.74|cad 2.0136|class S|1721|155|0|155|0|0
+Q|volume|Volume#1150|Borated Water|dx 1.221|z 150.22..155.94|cad 2.0136|class S|1721|155|0|155|0|0
+Q|volume|Volume#1151|Borated Water|dx 1.221|z 202.42..208.13|cad 2.0136|class S|1721|155|0|155|0|0
+Q|volume|Volume#1152|Borated Water|dx 1.221|z 254.62..260.33|cad 2.0136|class S|1721|0|0|0|0|0
+Q|volume|Volume#1153|Borated Water|dx 1.221|z 306.81..312.53|cad 2.0136|class S|1721|155|0|155|0|0
+Q|volume|Volume#1154|Borated Water|dx 1.221|z 359.01..364.73|cad 2.0136|class S|1721|155|0|155|0|0
+Q|volume|Volume#1155|Borated Water|dx 1.220|z 411.81..415.16|cad 1.1776|class S|1865|155|0|155|0|0
+Q|volume|Volume#1157|Borated Water|dx 1.008|z 35.00..39.96|cad 3.9595|class S|646|0|0|0|0|0
+Q|volume|Volume#1159|Borated Water|dx 1.220|z 37.16..40.52|cad 1.1776|class B|3722|2593|0|2593|0|0
+Q|volume|Volume#1160|Inconel 718|dx 1.260|z 411.81..415.16|cad 0.3293|class A|360|0|0|0|0|0
+Q|volume|Volume#1161|Inconel 718|dx 1.260|z 37.16..40.52|cad 0.3293|class A|720|154|0|154|0|0
+Q|volume|Volume#1162|Zircaloy 4|dx 1.260|z 359.01..364.73|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#1163|Zircaloy 4|dx 1.260|z 306.81..312.53|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#1164|Zircaloy 4|dx 1.260|z 98.03..103.74|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#1165|Zircaloy 4|dx 1.092|z 35.00..39.96|cad 0.6856|class S|288|0|0|0|0|0
+Q|volume|Volume#1166|Zircaloy 4|dx 1.204|z 39.96..423.05|cad 56.8990|class B|10305|10076|8864|10076|0|0
+Q|volume|Volume#1167|Zircaloy 4|dx 1.260|z 254.62..260.33|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#1168|Zircaloy 4|dx 1.260|z 202.42..208.13|cad 0.5510|class A|348|0|0|0|0|0
+Q|volume|Volume#1169|Zircaloy 4|dx 1.260|z 150.22..155.94|cad 0.5510|class A|348|0|0|0|0|0
+Q|face kind|between layers (z face)|468199|0
+Q|face kind|lateral, a cell has slanted layers, inside a volume|297667|275119
+Q|face kind|lateral, a cell has slanted layers, on a CAD face|59852|57387
+Q|face kind|lateral, both cells horizontal layers, inside a volume|676627|0
+Q|face kind|lateral, both cells horizontal layers, on a CAD face|39031|0
+Q|det by h/sqrt(area)|       8..16      |4|0
+Q|det by h/sqrt(area)|      16..32      |572|0
+Q|det by h/sqrt(area)|      32..64      |8123|0
+Q|det by h/sqrt(area)|      64..inf|641278|117387
+Q|done|coarse2|8

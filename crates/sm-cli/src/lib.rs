@@ -658,6 +658,9 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>, pre: Option<Value
         }
         Command::Undo => {
             let v = call(ep, Request::Undo)?;
+            if !json {
+                render::undid(io, &v);
+            }
             render::status(io, json, &typed::<StatusResult>(v.clone(), "timeline.undo")?, &v, None)
         }
         Command::Redo => {

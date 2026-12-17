@@ -14,6 +14,7 @@ mod fix1;
 mod help;
 mod interp_fuzz;
 mod kinds;
+mod literals;
 mod parse;
 mod parse_golden;
 mod parse_props;

@@ -190,6 +190,21 @@ pub trait Host {
     }
     /// Apply one record (an op or a `core.batch`) and return its delta.
     fn apply(&mut self, rec: &OpRecord) -> Result<Delta, HostError>;
+    /// Like [`apply`](Self::apply), and says which ids of the record are *literal*: written in the script,
+    /// built from a string, arithmetic or a query, not taken from an earlier op's delta or outputs. A host
+    /// that must tell the two apart (the two-writer check of the server) overrides this; the default ignores it.
+    /// Ids in a batch member that come from `$i.role` are bound and are not listed.
+    fn apply_checked(&mut self, rec: &OpRecord, literals: &[EntityId]) -> Result<Delta, HostError> {
+        let _ = literals;
+        self.apply(rec)
+    }
+    /// A literal id the script wrote is not live. A host that tells literal ids from bound ones may refuse it
+    /// here (its error code and message are shown) when the id is ambiguous or was deleted by another writer, so the script conflicts instead of
+    /// failing with `entity-not-found`. The default accepts: the interpreter then reports the missing entity.
+    fn literal_not_live(&mut self, id: EntityId) -> Result<(), HostError> {
+        let _ = id;
+        Ok(())
+    }
     /// Run a registered query.
     fn query(&mut self, name: &str, params: &Json) -> Result<Json, HostError>;
     /// Execute a timeline-control command. Hosts without a timeline keep the default, which reports `timeline-unsupported`.

@@ -40,6 +40,7 @@ mod planner;
 pub mod problem;
 mod schedule;
 pub mod scheme;
+mod set_check;
 pub mod sizing;
 pub mod solve;
 /// Stub scheme implementors and fixtures for tests (feature `stubs`).
@@ -62,13 +63,14 @@ pub use intent::{
 pub use patch::{ElemShape, Elements, NodeGrid, Patch, PatchBuilder, PatchNode, PatchSet, SchemeNote};
 pub use plan::{CopyClass, CopyMember, CopyMode, Footprint, Plan, TransformPlan};
 pub use problem::{
-    Claim, ConstraintId, CopyConstraint, CopyReason, Imposition, IntervalConstraint, IntervalSink, MeshConstraint, MeshingProblem, Need,
-    Origin, Record, Rel, Requirements, Role, Selection, TargetPlan,
+    Claim, ConstraintId, CopyConstraint, CopyReason, EdgeChain, Imposition, IntervalConstraint, IntervalSink, MeshConstraint,
+    MeshingProblem, Need, Origin, Record, Rel, Requirements, Role, Selection, SetCopy, TargetPlan,
 };
 pub use scheme::{
     Applicability, BoundaryLoop, BoundaryUse, DecompositionFaces, GenCtx, IntervalCtx, MeshInput, MeshTransform, PieceResolver, PlanCtx,
     Scheme, SchemeRegistry, WholeFaces,
 };
+pub use set_check::check_set_copy;
 pub use sizing::{ConstantSize, SizeField, SymMat3};
 /// Re-export of [`sm_mesh_api::Param`], so scheme crates need no direct `sm-mesh-api` edge for it.
 pub use sm_mesh_api::Param;

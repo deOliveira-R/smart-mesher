@@ -35,6 +35,7 @@ mod registry;
 pub mod regularize;
 pub mod subdivide;
 mod toolbody;
+mod uses;
 pub mod webcut;
 
 pub use boolean::{BoolOptions, BoolOutcome, BoolRule, boolean};

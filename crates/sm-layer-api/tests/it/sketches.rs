@@ -1068,3 +1068,141 @@ fn model_layer_from_parts_shares_the_stores() {
     assert!(Arc::ptr_eq(l.topo_host(), m.topo_host()));
     assert_eq!(l.hash_quanta(), m.hash_quanta());
 }
+
+// ------------------------------------------------------------------ ModelLayer::changes
+
+mod model_changes {
+    use super::*;
+    use sm_op_api::{LayerType, RowChanges};
+    use std::collections::BTreeSet;
+
+    fn model_of(s: &Session) -> ModelLayer {
+        s.state().layer::<ModelLayer>().expect("model").clone()
+    }
+
+    fn rows(after: &ModelLayer, before: &ModelLayer) -> (BTreeSet<EntityId>, bool) {
+        match LayerType::changes(after, before) {
+            Some(RowChanges::Rows { ids, global }) => (ids, global),
+            other => panic!("expected rows, got {other:?}"),
+        }
+    }
+
+    fn brick_at(x: f64) -> CreateBrick {
+        CreateBrick { origin: [x, 0.0, 0.0], size: [1.0, 2.0, 3.0] }
+    }
+
+    fn both(factory: Factory) -> Session {
+        let mut s = Session::new(engine(factory, DerivedCache::default()));
+        run(&mut s, &brick_at(0.0)).expect("brick 1");
+        s
+    }
+
+    #[test]
+    fn an_unchanged_layer_has_no_rows_whether_shared_or_equal() {
+        for factory in [cell_complex as Factory, topo_store] {
+            let s = both(factory);
+            let m = model_of(&s);
+            assert_eq!(rows(&m, &m.clone()), (BTreeSet::new(), false), "shared Arcs");
+            // The same history replayed: equal content, different allocations.
+            let t = both(factory);
+            assert_eq!(rows(&model_of(&t), &m), (BTreeSet::new(), false), "equal content");
+        }
+    }
+
+    #[test]
+    fn a_new_brick_is_the_rows_of_its_cells_and_nothing_else() {
+        for factory in [cell_complex as Factory, topo_store] {
+            let mut s = both(factory);
+            let before = model_of(&s);
+            let (_, d) = run(&mut s, &brick_at(5.0)).expect("brick 2");
+            let (ids, global) = rows(&model_of(&s), &before);
+            assert!(!global);
+            // The 28 cells it made, and the shape handles their carriers name (a handle is a row
+            // about every cell that uses it).
+            let handles = |i: &EntityId| matches!(i.kind(), EntityKind::Curve | EntityKind::Surface);
+            let cells: BTreeSet<EntityId> = ids.iter().copied().filter(|i| !handles(i)).collect();
+            assert_eq!(cells, d.created.iter().copied().collect::<BTreeSet<_>>(), "exactly the 28 cells it made");
+            assert!(ids.iter().filter(|i| handles(i)).all(|h| h.serial() >= 6 || h.kind() == EntityKind::Curve), "{ids:?}");
+            // And backwards (an undo): the same rows.
+            assert_eq!(rows(&before, &model_of(&s)).0, ids);
+        }
+    }
+
+    #[test]
+    fn a_cut_names_the_cut_cells_and_leaves_the_other_brick_alone() {
+        for factory in [cell_complex as Factory, topo_store] {
+            let mut s = both(factory);
+            // Brick 2 sits at x = 5: ids above the 28 cells of brick 1.
+            run(&mut s, &brick_at(5.0)).expect("brick 2");
+            let before = model_of(&s);
+            let (_, d) = run(&mut s, &Webcut { frac: 0.5 }).expect("webcut");
+            let (ids, _) = rows(&model_of(&s), &before);
+            assert!(ids.contains(&id(EntityKind::TopoVolume, 1)), "the cut volume");
+            for c in &d.removed {
+                assert!(ids.contains(c), "a retired cell {c} is a row");
+            }
+            for c in &d.created {
+                assert!(ids.contains(c), "a new cell {c} is a row");
+            }
+            // Brick 2 (volume 2, its faces 7..12) is not named: its rows are unchanged.
+            for n in 7..=12 {
+                assert!(!ids.contains(&id(EntityKind::TopoFace, n)), "face {n} of the other brick");
+            }
+            assert!(!ids.contains(&id(EntityKind::TopoVolume, 2)));
+        }
+    }
+
+    #[test]
+    fn a_model_table_row_is_about_the_ids_it_names() {
+        let mut s = both(topo_store);
+        run(&mut s, &brick_at(5.0)).expect("brick 2");
+        let before = model_of(&s);
+        let op = AddVolumeColor {
+            volume: id(EntityKind::TopoVolume, 2),
+            label: 3,
+            name: "red".into(),
+            fail_after_mint: false,
+            swallow: false,
+            bad_role: false,
+        };
+        run(&mut s, &op).expect("color");
+        let (ids, global) = rows(&model_of(&s), &before);
+        assert!(!global);
+        assert!(ids.contains(&id(EntityKind::TopoVolume, 2)), "the colored volume: {ids:?}");
+        assert!(!ids.contains(&id(EntityKind::TopoVolume, 1)), "the other volume is not named: {ids:?}");
+    }
+
+    #[test]
+    fn a_move_changes_the_moved_cells_only_when_the_shapes_are_not_shared() {
+        // `MoveVolume` translates every vertex of the model: both bricks change, the topology
+        // (boundary rows) does not.
+        let mut s = both(topo_store);
+        run(&mut s, &brick_at(5.0)).expect("brick 2");
+        let before = model_of(&s);
+        run(&mut s, &MoveVolume { volume: id(EntityKind::TopoVolume, 1), dx: 0.25, bad_role: false }).expect("move");
+        let (ids, _) = rows(&model_of(&s), &before);
+        assert!(ids.contains(&id(EntityKind::TopoVertex, 1)));
+        assert!(!ids.contains(&id(EntityKind::TopoVolume, 2)), "volumes keep their rows");
+    }
+
+    /// A change the walk reports is a change the state hash sees, and the other way round (the
+    /// operation counter apart, which the hash covers and the hook ignores).
+    #[test]
+    fn rows_exist_exactly_when_the_topology_and_tables_differ() {
+        let mut s = both(topo_store);
+        let mut prev = model_of(&s);
+        let ops: Vec<Box<dyn Op>> = vec![
+            Box::new(brick_at(5.0)),
+            Box::new(Webcut { frac: 0.25 }),
+            Box::new(MoveVolume { volume: id(EntityKind::TopoVolume, 2), dx: 1.0, bad_role: false }),
+            Box::new(DeleteVolume { volume: id(EntityKind::TopoVolume, 2) }),
+        ];
+        for op in ops {
+            run(&mut s, &*op).expect("op");
+            let now = model_of(&s);
+            let (ids, global) = rows(&now, &prev);
+            assert!(!ids.is_empty() || global, "{}: the hash moved, so a row must", op.name());
+            prev = now;
+        }
+    }
+}

@@ -9,7 +9,7 @@ use sm_fmath::FMath;
 use sm_layer_api::{MeshEntry, MeshLayer, ModelLayer, insert_mesh, retire_mesh};
 use sm_mesh::MeshBuilder;
 use sm_mesh_api::{MeshEntityKind, MeshRead, SerialAlloc};
-use sm_op_api::{ApplyCtx, ApplyCtxScope, Cardinality, DerivedCache, OpError, OutputRole, State, TypedOp};
+use sm_op_api::{ApplyCtx, ApplyCtxScope, Cardinality, DerivedCache, OpError, OutputRole, State, TypedOp, Uses};
 use sm_poly::{DualPoints, PolyOptions, TopologyResolver};
 use sm_scheme_api::{Attempt, Driver, DriverOptions, MeshInput, MeshIntent, Params, Plan, SchemeError, SizeField, SizingSpec, WholeFaces};
 use sm_topo_api::{Dim, TopologyView};
@@ -18,6 +18,8 @@ use crate::config::MesherConfig;
 use crate::exec::RayonExec;
 use crate::intent_layer::IntentLayer;
 use crate::intent_ops::live_targets;
+
+pub(crate) mod uses;
 
 /// `mesh.run`: mesh whole volumes, or faces only, with the driver and store the result as one
 /// mesh.
@@ -510,6 +512,10 @@ impl TypedOp for MeshRun {
     const IMPL_VERSION: u32 = 2;
     const OUTPUTS: &'static [OutputRole] = RUN_OUTPUTS;
 
+    fn reads(&self, state: &State) -> Uses {
+        uses::run_uses(state, &self.targets, true)
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let targets = live_targets(ctx, &self.targets, &[EntityKind::TopoVolume, EntityKind::TopoFace])?;
         let faces = faces_mode(&targets)?;
@@ -842,6 +848,10 @@ pub struct MeshDelete {
 impl TypedOp for MeshDelete {
     const NAME: &'static str = "mesh.delete";
     const NO_OUTPUTS: bool = true;
+
+    fn reads(&self, state: &State) -> Uses {
+        uses::delete_uses(state, self.meshes.as_deref(), self.targets.as_deref())
+    }
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let mut meshes: Vec<EntityId> = match (&self.meshes, &self.targets) {

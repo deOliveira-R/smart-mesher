@@ -574,13 +574,13 @@ step. A is an agent. B is the user at the CLI or another agent. The layer hooks 
 | 7 | `mesh.run V1` | `mesh.run V9` | mesh {Mesh#1 about closure(V1)} | mesh: entries meeting closure(V9); closure(V1) and closure(V9) are disjoint | **applied**. With the mesh layer also used over the star, as first drafted, this conflicted: V5 is in star(V9) and shares an edge with V1. The run reads no mesh beyond its guards, so the narrower use is exact. |
 | 8 | `model.create_brick` (new body V10) | `mesh.auto` (all) | born {V10, ...}, model {V10..} | Everything | **conflict**: at N it would also mesh V10; A's run lands on `main.agent.1` at S |
 | 9 | (A's `mesh.auto` is running; B waits, section 6.3) then B: `model.create_brick` with `seen` from before | — | (B's view) mesh: everything A meshed | nothing | **applied** for B; reply: "agent meshed V1..V9" |
-| 10 | `model.webcut_plane V5` (the plane misses V1's edge) | `mesh.size V1` | model {V5, new V10, new faces in V5, imprinted faces of V2, V4, V6, V8} | live {V1}, intent {V1} | **applied** |
+| 10 | `model.webcut_plane V5` (the plane misses V1's edge) | `mesh.size V1` | model {V5, new V10, new faces in V5, imprinted faces of V2, V4, V6, V8, and the edge V1 shares with V5: its coboundary changed} | live {V1}, intent {V1, and the rows of every cell whose reach meets V1's edges, V5 among them (implementation, OPS2)} | **conflict** (implementation, OPS2): V5 is gone at N and its size row steers how `mesh.size V1` resolves ties on the shared edge. The first draft said applied. |
 | 11 | `model.webcut_plane V1` | `mesh.size V1` | model {V1, V10, ...}, intent {V1} (carried over) | intent {V1} | **conflict** |
 | 12 | `mesh.size V1`, then B's undo | `mesh.size V9` (A had seen B's size) | intent {V1} (taken back) | intent {V9} | **applied**; reply: "taken back: mesh.size V1 by user" |
 | 13 | `mesh.default_size 2` | `mesh.size V9` | intent global | intent {V9} | **applied** |
 | 14 | `mesh.default_size 2` | `mesh.run V9` | intent global | intent global | **conflict** |
 | 15 | `mesh.budget 5e7` | `mesh.run V9` | intent global | intent global | **conflict** (the check cannot tell whether the estimate is near the budget) |
-| 16 | `model.merge` (all) | `mesh.size V1` | model {many, incl. V1's faces} | live {V1}, intent {V1} | **applied** (V1 is alive and its intent row is unchanged) |
+| 16 | `model.merge` (all) | `mesh.size V1` | model {many, incl. V1's faces} | live {V1}, intent {V1, and the rows of every cell whose reach meets V1's edges (implementation, OPS2)} | **conflict** (implementation, OPS2): the merge replaced faces V1 reaches its edges through. The first draft said applied. |
 | 17 | `timeline.branch alt` (fork) | `mesh.size V9` | nothing: A's head is still `main` | — | **applied on main**, with no check (hazard b gone) |
 | 18 | A created V2 (brick); B (CLI) undid it and created a sphere, which is V2 | `mesh.size V2` | reborn {V2} (allocated after the common ancestor on both sides), model {V2} | live {V2}, intent {V2} (no model row) | **conflict** (hazard a), through `reborn`, not through the model row, which `mesh.size` does not use. The brick is sized on `main.agent.1`. |
 | 19 | `mesh.size V1` (B's step on top of A's last step T) | A: `timeline.undo` | — | — | **refused** `undo-built-on`: "user built on top of your step T: mesh.size V1". It offers a fork at T's parent, or the inverse command (for a mesh, `mesh.delete`). |
@@ -593,7 +593,7 @@ step. A is an agent. B is the user at the CLI or another agent. The layer hooks 
 | 27 | B created a brick (next: S 10, N 11) | A's script: three `model.create_brick`, then `mesh.size(11)`, meaning its second brick | born {V10} | literal 11 >= min(10, 11) | **conflict** at statement 0. At N, 11 is the script's first brick. Written as `mesh.size(b2)`, with the bound value, it is applied at N. |
 | 26 | A's conflict left `main.agent.1`; the user types `smesh adopt main.agent.1 --into main` | A: `mesh.size V3` | (A is on `main.agent.1`, which is gone) | — | **refused** `head-lost`; A is moved to `main`, whose tip is A's side tip, so `moved` is empty and `seen` advances. A's retry is clean. |
 
-**Count.** Of the 16 everyday editing pairs (rows 1 to 16), 9 are applied and 7 conflict.
+**Count.** Of the 16 everyday editing pairs (rows 1 to 16), the first draft had 9 applied and 7 conflicts. The implementation (OPS2) has 7 applied and 9 conflicts: rows 10 and 16 conflict, because `mesh.size` reads the rows of the cells whose reach meets the edges of its target (`resolve_latest_wins`), not only the row of the target.
 Every conflict is a case where the command's result at N would differ from its result at S,
 or would overwrite B's setting (rows 2, 4, 6, 8, 11 and 14), or where the check cannot tell
 (row 15). The pairs that act on different parts of the model land. Whole-model commands

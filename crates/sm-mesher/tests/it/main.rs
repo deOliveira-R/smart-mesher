@@ -4,6 +4,7 @@
 mod common;
 
 mod auto;
+mod beavrs_materials;
 mod beavrs_sweep;
 mod budget;
 mod bulk_perf;
@@ -11,6 +12,7 @@ mod cascade;
 mod composite_e2e;
 mod composite_schemes;
 mod conform;
+mod conformance;
 mod curvature_halves;
 mod decompose_plan;
 mod default_path;
@@ -29,6 +31,7 @@ mod seam_volfit;
 mod size_thin;
 mod strategies;
 mod surface;
+mod two_writers;
 mod volfit;
 mod voltet;
 mod w60b2;

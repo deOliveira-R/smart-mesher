@@ -231,8 +231,14 @@ impl Server {
                 to_json(&status_result(&self.ws))
             }
             Request::Undo => {
+                // The step taken back may be another writer's: say whose it was.
+                let taken = self.tip_step_of_another_writer();
                 self.ws.undo()?;
-                to_json(&status_result(&self.ws))
+                let mut v = to_json(&status_result(&self.ws))?;
+                if let (Some(u), Some(m)) = (taken, v.as_object_mut()) {
+                    m.insert("undid".into(), u);
+                }
+                Ok(v)
             }
             Request::Redo => {
                 self.ws.redo()?;

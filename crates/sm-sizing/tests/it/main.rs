@@ -4,10 +4,12 @@
 mod common;
 
 mod curvature;
+mod dedup;
 mod fields;
 mod index;
 mod lattice;
 mod optimality;
 mod picker;
 mod preference;
+mod reproducer;
 mod thickness;

@@ -178,8 +178,8 @@ exists (`project.toml` present). `new`, `run` that would create the project, `he
 are cold; `serve` and `mcp` are the per-call sessions described below. Metadata commands still replay (survey item S24 needs a ruling and
 is not done here).
 
-**Where.** One directory per user, `<temp dir>/smesh-warm-<n>/` (mode 0700; refused unless the
-directory is owned by the caller), and per project `<key>.sock` and `<key>.lock` with `key` the
+**Where.** One directory per user, `<temp dir>/smesh-warm-<n>/`, or the same under `/tmp` when the socket
+path would not fit in `sun_path` (see below) (mode 0700; refused unless the directory is owned by the caller), and per project `<key>.sock` and `<key>.lock` with `key` the
 first 16 hex digits of the SHA-256 of the canonical project path. The socket is not under the project
 because `sun_path` holds about 104 bytes and project paths are longer; when even this path is too
 long, or the bind fails, the call is cold.
@@ -409,10 +409,17 @@ The user's `main` still holds the sphere. The agent asks; the user either drops 
 
 **Limits, stated.** Names are not stable across restarts when two clients share a default name: give each agent
 its own `SMESH_WRITER` (a suffixed name reads no stored position, and says so on stderr). A literal entity id in
-a script that falls in the range where the two meshes number differently conflicts, and the interpreter cannot
-yet tell a literal from an id bound to an earlier statement, so a script that creates and then names entities
-while the mesh moved conflicts (safe, and coarse). `smesh undo` of a named writer's step does not say whose it
-was. The warm server learns that the user is a writer at the user's first change request of the endpoint's
+a script that falls in the range where the two meshes number differently conflicts (the interpreter marks each
+entity value as bound, from an op's delta or outputs, or literal: written, a string, arithmetic, a query), so a
+script that only names ids it bound itself does not conflict because of the numbering. A typed `smesh undo`
+takes back the tip of the shared branch, also an agent's step, and says so on stderr (`note: this undid agent's
+mesh.size on Volume 7 (smesh redo puts it back).`; the JSON result has the typed field `undid`). A script that was
+rolled back because another writer works on the mesh leads with one line saying that nothing of it was kept, and
+lists its statements under `undone_events`, not `events`. The warm socket lives under the temporary directory, or
+under `/tmp` when that path would not fit in `sun_path`, so a deep `TMPDIR` still gets a shared server; when no
+socket path is usable a `--warm` command says why on stderr before it falls back to a private session.
+
+The warm server learns that the user is a writer at the user's first change request of the endpoint's
 life: after a restart, or a reopen caused by a change on disk, a named writer's script that fails part-way is
 not all or nothing until the user types another change, and then it is the user who sees the half-applied
 state.

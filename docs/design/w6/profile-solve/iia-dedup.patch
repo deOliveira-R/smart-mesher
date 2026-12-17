@@ -1,0 +1,93 @@
+--- a/crates/sm-sizing/src/iia.rs	2026-12-16 09:11:25
++++ b/crates/sm-sizing/src/iia.rs	2026-12-16 09:11:25
+@@ -450,6 +450,11 @@
+ 
+ /// The search problem of one component, in local variable numbering (ascending global class).
+ struct Local {
++    /// Identical goal terms of a class merged: distinct goals and their multiplicities (`SM_IIA_DEDUP`).
++    dedup: bool,
++    d_off: Vec<usize>,
++    d_goals: Vec<f64>,
++    d_wt: Vec<u128>,
+     nvar: usize,
+     lo0: Vec<i64>,
+     hi0: Vec<i64>,
+@@ -516,6 +521,14 @@
+     }
+     fn exact(&self, v: usize, n: i64) -> (u128, u128) {
+         let (mut mx, mut sm) = (0u128, 0u128);
++        if self.dedup {
++            for j in self.d_off[v]..self.d_off[v + 1] {
++                let k = key_f(n as f64, self.d_goals[j]);
++                mx = mx.max(k);
++                sm += k * self.d_wt[j];
++            }
++            return (mx, sm);
++        }
+         for &g in self.terms(v) {
+             let k = key_f(n as f64, g);
+             mx = mx.max(k);
+@@ -526,6 +539,23 @@
+     /// Lower bound of `(max, sum)` over the integers of `[lo, hi]`.
+     fn lower(&self, v: usize, lo: i64, hi: i64) -> (u128, u128) {
+         let (mut mx, mut sm) = (0u128, 0u128);
++        if self.dedup {
++            for j in self.d_off[v]..self.d_off[v + 1] {
++                let g = self.d_goals[j];
++                let (l, h) = (lo as f64, hi as f64);
++                let dist = if g < l {
++                    l - g
++                } else if g > h {
++                    g - h
++                } else {
++                    0.0
++                };
++                let k = (dist / g * KEY_SCALE).round() as u128;
++                mx = mx.max(k);
++                sm += k * self.d_wt[j];
++            }
++            return (mx, sm);
++        }
+         for &g in self.terms(v) {
+             let (l, h) = (lo as f64, hi as f64);
+             let dist = if g < l {
+@@ -726,7 +756,8 @@
+             }
+         };
+         try_n(h);
+-        for &g in self.p.terms(v) {
++        let dts = if self.p.dedup { &self.p.d_goals[self.p.d_off[v]..self.p.d_off[v + 1]] } else { self.p.terms(v) };
++        for &g in dts {
+             let f = g.floor() as i64;
+             for n in (f - 1)..=(f + 2) {
+                 try_n(n);
+@@ -2225,9 +2256,29 @@
+                     v_rows[fill[v]] = ri as u32;
+                     v_coef[fill[v]] = r_coef[j];
+                     fill[v] += 1;
++                }
++            }
++            let (mut d_off, mut d_goals, mut d_wt) = (vec![0usize], Vec::new(), Vec::<u128>::new());
++            for v in 0..nvar {
++                let mut gs: Vec<f64> = lgoals[lt_off[v]..lt_off[v + 1]].to_vec();
++                gs.sort_by(|a, b| a.total_cmp(b));
++                let mut i = 0;
++                while i < gs.len() {
++                    let mut j = i;
++                    while j < gs.len() && gs[j].to_bits() == gs[i].to_bits() {
++                        j += 1;
++                    }
++                    d_goals.push(gs[i]);
++                    d_wt.push((j - i) as u128);
++                    i = j;
+                 }
++                d_off.push(d_goals.len());
+             }
+             Local {
++                dedup: std::env::var("SM_IIA_DEDUP").is_ok(),
++                d_off,
++                d_goals,
++                d_wt,
+                 nvar,
+                 lo0: classes.iter().map(|&c| lo[c as usize]).collect(),
+                 hi0: classes.iter().map(|&c| hi[c as usize]).collect(),

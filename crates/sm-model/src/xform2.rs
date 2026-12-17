@@ -158,6 +158,14 @@ impl TypedOp for MoveTo {
     const NAME: &'static str = "model.move_to";
     const OUTPUTS: &'static [sm_op_api::OutputRole] = OUTPUTS;
 
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        let extra: Vec<EntityId> = match self.to {
+            MoveTarget::Entity(e) => vec![e],
+            _ => Vec::new(),
+        };
+        crate::uses::rewrite_uses(state, &self.entities, &extra)
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let sel = select(ctx, &self.entities)?;
         let delta = {
@@ -345,6 +353,11 @@ fn face_axis(topo: &dyn TopologyView, face: EntityId) -> Result<([f64; 3], Point
 impl TypedOp for RotateAbout {
     const NAME: &'static str = "model.rotate_about";
     const OUTPUTS: &'static [sm_op_api::OutputRole] = OUTPUTS;
+
+    fn reads(&self, state: &sm_op_api::State) -> sm_op_api::Uses {
+        let extra: Vec<EntityId> = self.vertices.iter().flatten().copied().chain(self.face).collect();
+        crate::uses::rewrite_uses(state, &self.entities, &extra)
+    }
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let xf = resolve_rotation(

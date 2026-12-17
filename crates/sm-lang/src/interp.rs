@@ -173,6 +173,8 @@ struct BatchState {
     records: Vec<OpRecord>,
     /// Per member, where each argument came from (for pointing a batch failure at the offending argument).
     sites: Vec<Vec<OwnedSite>>,
+    /// Literal ids of every member so far.
+    literals: Vec<EntityId>,
 }
 
 /// An argument's source, owned so it can outlive the call that built it. Only list and object literals keep their
@@ -237,6 +239,8 @@ pub struct Interpreter<'h, H: Host + ?Sized> {
     shadow_warned: BTreeSet<(u32, u32, u32)>,
     /// Set when the call being built contains a plan placeholder (so it cannot be decoded).
     tainted: bool,
+    /// Literal ids of the call being built (written, from a string, from arithmetic or a query), see [`Host::apply_checked`].
+    literals: Vec<EntityId>,
 }
 
 impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
@@ -264,6 +268,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             snap_warned: BTreeSet::new(),
             shadow_warned: BTreeSet::new(),
             tainted: false,
+            literals: Vec::new(),
         }
     }
 
@@ -693,7 +698,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
         let v = self.eval(iter)?;
         let items: Vec<Val> = match v {
             Val::List(l) => Arc::try_unwrap(l).unwrap_or_else(|a| (*a).clone()),
-            Val::Ents(s) => s.iter().map(|i| Val::Ents(EntitySet::single(*i))).collect(),
+            Val::Ents(s) => s.iter().map(|i| Val::Ents(EntitySet::single(*i).bound_like(&s))).collect(),
             Val::Placeholder { n, role } => return self.exec_for_unknown(var, n, &role, iter.span, body),
             Val::Ref { role, .. } => {
                 let d = Diagnostic::error("type-mismatch", iter.span, format!("cannot loop over the batch output `{role}`"))
@@ -799,7 +804,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
         }
         self.batch_counter += 1;
         let id = self.batch_counter;
-        self.batch = Some(BatchState { id, records: Vec::new(), sites: Vec::new() });
+        self.batch = Some(BatchState { id, records: Vec::new(), sites: Vec::new(), literals: Vec::new() });
         let r = self.exec_stmts(&b.stmts);
         let Some(state) = self.batch.take() else { return self.internal(span, "batch state missing") };
         r?;
@@ -817,7 +822,8 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             self.events.push(Event::Batch { span, record: rec, members, delta: None });
             return Ok(());
         }
-        match self.host.apply(&rec) {
+        let literals = state.literals;
+        match self.host.apply_checked(&rec, &literals) {
             Ok(delta) => {
                 self.export_batch(id, &delta);
                 self.events.push(Event::Batch { span, record: rec, members, delta: Some(delta) });
@@ -910,6 +916,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             return self.fail(d);
         };
         self.tainted = false;
+        self.literals.clear();
         let (params, sites) = self.build_params(call, &info)?;
         let in_batch = self.batch.is_some();
         if info.is_query {
@@ -968,6 +975,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             let batch = b.id;
             b.records.push(rec);
             b.sites.push(sites.iter().map(OwnedSite::of).collect());
+            b.literals.append(&mut self.literals);
             return Ok(Val::Outcome(Outcome::Batch { batch, index }));
         }
         // Decode gate: the record is known to decode, and the stored form is the canonical re-encoding.
@@ -994,12 +1002,13 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             self.plan_ops.insert(self.plan_n, name.clone());
             return Ok(Val::Outcome(Outcome::Plan { n: self.plan_n }));
         }
-        match self.host.apply(&rec) {
+        let literals = std::mem::take(&mut self.literals);
+        match self.host.apply_checked(&rec, &literals) {
             Ok(delta) => {
                 let out = Val::Outcome(Outcome::Concrete {
-                    created: EntitySet::from_ordered(delta.created.clone()),
-                    removed: EntitySet::from_ordered(delta.removed.clone()),
-                    outputs: delta.outputs.iter().map(|(k, v)| (k.clone(), EntitySet::from_ordered(v.clone()))).collect(),
+                    created: EntitySet::from_ordered(delta.created.clone()).into_bound(),
+                    removed: EntitySet::from_ordered(delta.removed.clone()).into_bound(),
+                    outputs: delta.outputs.iter().map(|(k, v)| (k.clone(), EntitySet::from_ordered(v.clone()).into_bound())).collect(),
                 });
                 self.events.push(Event::Op { span, record: rec, delta: Some(delta) });
                 Ok(out)
@@ -1850,7 +1859,11 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                     for id in s.iter() {
                         kind_ok(*id, path)?;
                     }
-                    one_id(s, path)
+                    let r = one_id(s, path);
+                    if r.is_ok() && !s.is_bound() {
+                        self.literals.extend(s.iter().copied());
+                    }
+                    r
                 }
                 Val::Str(s) => match kinds::parse_user_entity_text(s) {
                     Ok(id) => {
@@ -1876,6 +1889,9 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                     Val::Ents(s) => {
                         for id in s.iter() {
                             kind_ok(*id, path)?;
+                        }
+                        if !s.is_bound() {
+                            this.literals.extend(s.iter().copied());
                         }
                         out.extend(s.iter().map(|i| Json::String(i.to_string())));
                     }
@@ -1954,7 +1970,12 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                 }
                 Ok(Json::Object(out))
             }
-            Val::Ents(s) => Ok(Json::Array(s.iter().map(|i| Json::String(i.to_string())).collect())),
+            Val::Ents(s) => {
+                if !s.is_bound() {
+                    self.literals.extend(s.iter().copied());
+                }
+                Ok(Json::Array(s.iter().map(|i| Json::String(i.to_string())).collect()))
+            }
             other => match ref_str(self, other, true, path) {
                 Some(Ok(_)) | None => {
                     Err(issue(path, "type-mismatch", format!("{} can only be used where an entity id is expected", other.a_type())))
@@ -1965,14 +1986,18 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
     }
 
     /// An id named by a string: it must be live, like a bare id (`entity-not-found` otherwise), when the host executes.
-    fn string_id(&self, id: EntityId, path: &[PathSeg]) -> Result<Json, Issue> {
+    fn string_id(&mut self, id: EntityId, path: &[PathSeg]) -> Result<Json, Issue> {
         if self.host.executes() && !self.host.state().contains(id) {
+            if let Err(e) = self.host.literal_not_live(id) {
+                return Err(Issue { path: path.to_vec(), code: "conflict", message: e.message });
+            }
             return Err(Issue {
                 path: path.to_vec(),
                 code: "entity-not-found",
                 message: format!("there is no live {} ({})", crate::value::fmt_id(id), self.describe_live(id.kind())),
             });
         }
+        self.literals.push(id);
         Ok(Json::String(id.to_string()))
     }
 
@@ -2346,7 +2371,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             (Val::List(l), None) => Ok(Val::List(l)),
             (Val::Ents(s), None) => Ok(Val::Ents(s)),
             (Val::Ents(s), Some(Val::Int(k))) => match norm_index(k, s.len()) {
-                Some(ix) => Ok(Val::Ents(EntitySet::single(s.as_slice()[ix]))),
+                Some(ix) => Ok(Val::Ents(EntitySet::single(s.as_slice()[ix]).bound_like(&s))),
                 None => self.eval_fail(("index-out-of-range", format!("index {k} is out of range for {} entities", s.len())), span),
             },
             (Val::Obj(m), Some(Val::Str(k))) => match m.get(&k) {
@@ -2432,6 +2457,10 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                                 );
                             };
                             if exec && !self.host.state().contains(id) {
+                                if let Err(e) = self.host.literal_not_live(id) {
+                                    return self
+                                        .fail(Diagnostic::error("op-failed", at, e.message).label("this id may mean another entity now"));
+                                }
                                 let mut d =
                                     Diagnostic::error("entity-not-found", at, format!("there is no live {}", crate::value::fmt_id(id)))
                                         .label("not in the current state");
@@ -2462,6 +2491,38 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                                         .label("invalid range")
                                         .help("ranges are inclusive and ascending: `Volume#1..5`"),
                                 );
+                            }
+                            // A member that is not live may be one the writer meant (another writer deleted it or took it
+                            // back): ask the host about each one below the counter, and about the top member, the most
+                            // ambiguous one (ambiguity rises with the serial). The walk stops at the counter.
+                            if exec {
+                                let next = self.host.state().next_serial(*kind);
+                                let mut ask: Vec<EntityId> = Vec::new();
+                                let mut s = l;
+                                while s <= h && s < next {
+                                    if let Some(id) = EntityId::new(*kind, s)
+                                        && !self.host.state().contains(id)
+                                    {
+                                        ask.push(id);
+                                    }
+                                    s = match s.checked_add(st) {
+                                        Some(n) => n,
+                                        None => break,
+                                    };
+                                }
+                                let top = l + (h - l) / st * st;
+                                if top >= next
+                                    && let Some(id) = EntityId::new(*kind, top)
+                                {
+                                    ask.push(id);
+                                }
+                                for id in ask {
+                                    if let Err(e) = self.host.literal_not_live(id) {
+                                        return self.fail(
+                                            Diagnostic::error("op-failed", *rs, e.message).label("this range may mean other entities now"),
+                                        );
+                                    }
+                                }
                             }
                             let set = live_range(self.host.state(), *kind, l, h, st);
                             if set.is_empty() {
@@ -2561,15 +2622,15 @@ fn rebind_val(v: &mut Val, id: u64, delta: &Delta) {
             let outputs = delta
                 .outputs
                 .iter()
-                .filter_map(|(k, o)| k.strip_prefix(&prefix).map(|r| (r.to_owned(), EntitySet::from_ordered(o.clone()))))
+                .filter_map(|(k, o)| k.strip_prefix(&prefix).map(|r| (r.to_owned(), EntitySet::from_ordered(o.clone()).into_bound())))
                 .collect();
             *v = Val::Outcome(Outcome::Applied { outputs });
         }
         Val::Ref { batch, index, role, sel, .. } if *batch == id => {
             if let Some(ids) = delta.outputs.get(&format!("{index}.{role}")) {
                 let picked = match sel {
-                    Sel::All | Sel::Star => Some(EntitySet::from_ordered(ids.clone())),
-                    Sel::At(k) => ids.get(*k).map(|i| EntitySet::single(*i)),
+                    Sel::All | Sel::Star => Some(EntitySet::from_ordered(ids.clone()).into_bound()),
+                    Sel::At(k) => ids.get(*k).map(|i| EntitySet::single(*i).into_bound()),
                 };
                 if let Some(p) = picked {
                     *v = Val::Ents(p);

@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind};
 use sm_layer_api::ModelLayer;
-use sm_op_api::{ApplyCtx, OpError, TypedOp};
+use sm_op_api::{ApplyCtx, OpError, State, TypedOp, Uses};
 use sm_scheme_api::{
     Firm, Firmness, IntervalConstraint, IntervalRequest, Params, Rel, RequestCascade, SchemeChoice, SchemeDim, SizingSpec,
 };
@@ -13,6 +13,7 @@ use sm_topo_api::{CellFlags, TopologyView};
 
 use crate::config::MesherConfig;
 use crate::intent_layer::IntentLayer;
+use crate::mesh_ops::uses;
 
 /// Firmness as spelled in op parameters (`"default" | "soft" | "hard"`).
 ///
@@ -202,6 +203,10 @@ impl TypedOp for MeshSize {
     const IMPL_VERSION: u32 = 2;
     const NO_OUTPUTS: bool = true;
 
+    fn reads(&self, state: &State) -> Uses {
+        uses::size_uses(state, &self.targets, self.auto.is_some())
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let targets = live_targets(ctx, &self.targets, &SIZE_KINDS)?;
         let size = match (self.size, self.auto) {
@@ -266,6 +271,10 @@ impl TypedOp for MeshIntervals {
     const NAME: &'static str = "mesh.intervals";
     const IMPL_VERSION: u32 = 2;
     const NO_OUTPUTS: bool = true;
+
+    fn reads(&self, state: &State) -> Uses {
+        uses::size_uses(state, &self.targets, false)
+    }
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let targets = live_targets(ctx, &self.targets, &SIZE_KINDS)?;
@@ -344,6 +353,11 @@ pub struct MeshIntervalRelation {
 impl TypedOp for MeshIntervalRelation {
     const NAME: &'static str = "mesh.interval_relation";
     const NO_OUTPUTS: bool = true;
+
+    fn reads(&self, state: &State) -> Uses {
+        let edges: Vec<EntityId> = self.a.iter().chain(&self.b).copied().collect();
+        uses::relation_uses(state, &edges)
+    }
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let kinds = [EntityKind::TopoEdge];
@@ -442,6 +456,10 @@ impl TypedOp for MeshScheme {
     const NAME: &'static str = "mesh.scheme";
     const NO_OUTPUTS: bool = true;
 
+    fn reads(&self, state: &State) -> Uses {
+        uses::scheme_uses(state, &self.targets)
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let targets = live_targets(ctx, &self.targets, &SIZE_KINDS)?;
         let cfg = ctx.service::<MesherConfig>()?.clone();
@@ -513,6 +531,10 @@ impl TypedOp for MeshDefaultSize {
     const NAME: &'static str = "mesh.default_size";
     const NO_OUTPUTS: bool = true;
 
+    fn reads(&self, state: &State) -> Uses {
+        uses::default_size_uses(state, self.function.is_some())
+    }
+
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let spec = match (self.size, &self.function) {
             (Some(size), None) => {
@@ -577,6 +599,10 @@ pub(crate) const ABOVE_CEILING_CODE: &str = "mesh.budget_above_ceiling";
 impl TypedOp for MeshBudget {
     const NAME: &'static str = "mesh.budget";
     const NO_OUTPUTS: bool = true;
+
+    fn reads(&self, state: &State) -> Uses {
+        uses::budget_uses(state)
+    }
 
     fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
         let ceiling = ctx.service::<MesherConfig>()?.max_cells_ceiling();

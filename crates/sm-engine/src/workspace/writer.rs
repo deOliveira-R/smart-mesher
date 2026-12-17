@@ -416,7 +416,17 @@ impl Workspace {
         }
         let ch = turn.changes.as_ref().ok_or_else(|| EngineError::BadRequest("no changes".into()))?;
         for u in &all {
-            if let Some(m) = ch.meets(u) {
+            if let Some(mut m) = ch.meets(u) {
+                // A later statement may use what an earlier one of this turn created. Those ids are at or
+                // above N's counters: the turn's own new entities, which a reply bound (a literal one in that
+                // range already conflicted at statement 0). Their number can equal a `gone` id of S (a take
+                // back lowered N's counter), but they are not that entity, so they are not what changed.
+                if !first {
+                    m.ids.retain(|id| id.serial() < turn.n_state.next_serial(id.kind()));
+                    if m.ids.is_empty() && m.settings.is_empty() && m.unknown.is_empty() && !m.everything {
+                        continue;
+                    }
+                }
                 return Ok(Admit::Conflict(m));
             }
         }
@@ -434,6 +444,17 @@ impl Workspace {
         let Some(s) = self.s_state(turn, true)? else { return Ok(false) };
         let (a, b) = (s.next_serial(id.kind()), turn.n_state.next_serial(id.kind()));
         Ok(a != b && id.serial() >= a.min(b))
+    }
+
+    /// Whether a literal id of a script that is not live now was live where its writer last looked
+    /// and is gone since (another writer deleted it). The script meant that entity, so it conflicts
+    /// and runs on S, like a command that names a `gone` id.
+    pub fn literal_id_gone(&mut self, turn: &mut Turn, id: sm_core::EntityId) -> Result<bool> {
+        if !turn.needs_check() {
+            return Ok(false);
+        }
+        self.ensure_changes(turn)?;
+        Ok(turn.changes.as_ref().is_some_and(|ch| ch.gone.contains(id)))
     }
 
     /// The smallest free name `<shared>.<writer>.<n>`.

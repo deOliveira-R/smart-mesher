@@ -1,0 +1,30 @@
+     0.000 ThreadId(1) SOLVE edges=2562 constraints=7177 fixed=0 goal=2562 range=0 linear=4615 (pair-eq=4436 eq=179 eq>2terms=179 le=0 ge=0) even=0
+     0.001 ThreadId(1) COMPS classes=456 components=370 heavy=1 heavy_classes=87 rowless=369 hist[<=2,<=4,<=8,<=16,<=64,<=512,<=4096,>4096]=[0, 0, 0, 0, 0, 1, 0, 0] largest: 87c/23r
+     0.001 ThreadId(1) HEAVY start: 1 components
+     0.001 ThreadId(1) CSTART comp=16 build_secs=0.000 vars=87 rows[eq=23,le=0,ge=0,even=0] nnz=211 maxrowlen=19 maxcoef=1 fixed=0 lo>1=0 hi<max=0 goalterms=701 goal[4.141e-2,3.802e1] vardeg[med=1,max=15]
+     0.001 ThreadId(1) SL start comp=16 free nvar=87 rows=23
+     0.001 ThreadId(1) PH root-propagated secs=0.000 fixed=0/87 maxwidth=4.295e9 dfs=0 feas=0 prop=1 rowvis=27 win=0 fp=0 domcopy=0 propcap=0 cand=0 rowextra_calls=0 rowextra_moves=0 rowextra_secs=0.00
+     0.003 ThreadId(1) PH coarse-start
+     0.003 ThreadId(1) PH coarse-done hi_d=Some(32.0) dfs=0 feas=0 prop=2 rowvis=51 win=7 fp=0 domcopy=0 propcap=0 cand=0 rowextra_calls=0 rowextra_moves=0 rowextra_secs=0.00
+     0.003 ThreadId(1) PH bisect-done d=23.148757 dfs=0 feas=0 prop=15 rowvis=363 win=31 fp=0 domcopy=0 propcap=0 cand=0 rowextra_calls=0 rowextra_moves=0 rowextra_secs=0.00
+     0.003 ThreadId(1) PH levels=50
+     0.003 ThreadId(1) PH level 0/49 d=Some(23.148756980895996) dfs=0 feas=0 prop=15 rowvis=363 win=31 fp=0 domcopy=0 propcap=0 cand=0 rowextra_calls=0 rowextra_moves=0 rowextra_secs=0.00
+     0.003 ThreadId(1) PH feasible_point budget=25000 windowed fixed=8/87 maxwidth=9.170e2
+     0.003 ThreadId(1) PH feasible_point -> found secs=0.000 dfs=0 feas=63 prop=79 rowvis=696 win=32 fp=1 domcopy=5394 propcap=0 cand=0 rowextra_calls=0 rowextra_moves=0 rowextra_secs=0.00
+     9.442 ThreadId(1) PH dfs-done secs=9.438 exhausted=true dfs=19008 feas=63 prop=19086 rowvis=38906 win=32 fp=1 domcopy=1659003 propcap=0 cand=371261 rowextra_calls=9359 rowextra_moves=203962 rowextra_secs=9.30
+     9.448 ThreadId(1) SL end comp=16 free exhausted-with-incumbent secs=9.447 dfs=19008 feas=63 prop=19086 rowvis=38906 win=32 fp=1 domcopy=1659003 propcap=0 cand=371261 rowextra_calls=9359 rowextra_moves=203962 rowextra_secs=9.30
+     9.448 ThreadId(1) HEAVY done, total secs=9.448
+     9.449 ThreadId(1) REF comp=16 sub_edges=701 sub_cons=2304
+     9.457 ThreadId(1) REF comp=16 secs=0.009 ok=false
+     9.459 ThreadId(1) PHASE1 done secs=9.459 (exact=0 unproven=1)
+     9.459 ThreadId(1) PHASE2 redo=0 dstar=25452326763337
+     9.460 ThreadId(1) UNPROVEN comp=16 phase2 start
+     9.460 ThreadId(1) SL start comp=16 cap nvar=87 rows=23
+     9.460 ThreadId(1) PH root-propagated secs=0.000 fixed=0/87 maxwidth=4.295e9 dfs=19008 feas=63 prop=19087 rowvis=38933 win=32 fp=1 domcopy=1659003 propcap=0 cand=371261 rowextra_calls=9359 rowextra_moves=203962 rowextra_secs=9.30
+     9.460 ThreadId(1) PH levels=1
+     9.460 ThreadId(1) PH level 0/0 d=Some(23.148756339048305) dfs=19008 feas=63 prop=19087 rowvis=38933 win=32 fp=1 domcopy=1659003 propcap=0 cand=371261 rowextra_calls=9359 rowextra_moves=203962 rowextra_secs=9.30
+     9.460 ThreadId(1) PH feasible_point budget=100000 windowed fixed=8/87 maxwidth=9.170e2
+     9.460 ThreadId(1) PH feasible_point -> found secs=0.000 dfs=19008 feas=126 prop=19151 rowvis=39266 win=33 fp=2 domcopy=1664397 propcap=0 cand=371261 rowextra_calls=9359 rowextra_moves=203962 rowextra_secs=9.30
+    18.896 ThreadId(1) PH dfs-done secs=9.436 exhausted=true dfs=38016 feas=126 prop=38158 rowvis=77476 win=33 fp=2 domcopy=3318006 propcap=0 cand=742522 rowextra_calls=18718 rowextra_moves=407924 rowextra_secs=18.60
+    18.903 ThreadId(1) SL end comp=16 cap exhausted-with-incumbent secs=9.443 dfs=38016 feas=126 prop=38158 rowvis=77476 win=33 fp=2 domcopy=3318006 propcap=0 cand=742522 rowextra_calls=18718 rowextra_moves=407924 rowextra_secs=18.60
+    18.905 ThreadId(1) PHASE2 done secs=18.905

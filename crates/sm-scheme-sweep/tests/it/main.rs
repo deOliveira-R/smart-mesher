@@ -5,6 +5,7 @@ mod common;
 
 mod auto_support;
 mod bricks;
+mod columns_sets;
 mod curved;
 mod determinism;
 mod failures;

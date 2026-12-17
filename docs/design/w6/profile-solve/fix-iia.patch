@@ -1,0 +1,386 @@
+diff --git a/crates/sm-sizing/src/iia.rs b/crates/sm-sizing/src/iia.rs
+index 840eaaf0..ae3622bc 100644
+--- a/crates/sm-sizing/src/iia.rs
++++ b/crates/sm-sizing/src/iia.rs
+@@ -298,6 +298,11 @@ pub struct IiaSolver {
+     /// `false` every component up to `max_search_classes` is searched, and the reference answer
+     /// only competes with the search incumbent when the search runs out of nodes.
+     pub reference_first: bool,
++    /// Effort guard of one search, in steps (goal-term evaluations and heap moves of the
++    /// row-aware bound, the work the node budget does not bound). Past it the solve is refused
++    /// with the code `mesh.iia_effort`, naming the component. Steps count work, never time, so
++    /// the answer does not depend on the machine or the thread count.
++    pub max_steps: u64,
+     inner: ReferenceIntervalSolver,
+ }
+ 
+@@ -308,6 +313,7 @@ impl Default for IiaSolver {
+             max_nodes: 400_000,
+             max_search_classes: DEFAULT_MAX_SEARCH_CLASSES,
+             reference_first: true,
++            max_steps: DEFAULT_MAX_STEPS,
+             inner: ReferenceIntervalSolver::default(),
+         }
+     }
+@@ -324,6 +330,11 @@ impl IiaSolver {
+         Self { reference_first, ..self }
+     }
+ 
++    /// The same solver with another effort guard.
++    pub fn with_max_steps(self, max_steps: u64) -> Self {
++        Self { max_steps, ..self }
++    }
++
+     /// The same solver with another ceiling on the classes of a searched component.
+     pub fn with_max_search_classes(self, max_search_classes: usize) -> Self {
+         Self { max_search_classes, ..self }
+@@ -335,6 +346,28 @@ pub const DEFAULT_MAX_SEARCH_CLASSES: usize = 16_384;
+ 
+ /// Code of the refusal when the node budget ran out before any assignment was found.
+ pub const CODE_NODE_BUDGET: &str = "mesh.iia_node_budget";
++/// Default of [`IiaSolver::max_steps`].
++pub const DEFAULT_MAX_STEPS: u64 = 20_000_000_000;
++
++thread_local! {
++    static PEAK_STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
++}
++
++/// The largest effort (in the steps of [`IiaSolver::max_steps`]) any one search run on the calling
++/// thread has used since the last [`reset_peak_steps`]. A diagnostic for setting the guard (a
++/// solve that runs its components on rayon workers is not seen from the calling thread); it does
++/// not influence any answer.
++pub fn peak_steps() -> u64 {
++    PEAK_STEPS.with(|c| c.get())
++}
++
++/// Reset the reading of [`peak_steps`] on the calling thread.
++pub fn reset_peak_steps() {
++    PEAK_STEPS.with(|c| c.set(0));
++}
++
++/// Code of the refusal when the effort guard [`IiaSolver::max_steps`] tripped.
++pub const CODE_EFFORT: &str = "mesh.iia_effort";
+ /// Code of the refusal when a component is above [`IiaSolver::max_search_classes`].
+ pub const CODE_COMPONENT_SIZE: &str = "mesh.iia_component_size";
+ 
+@@ -396,6 +429,12 @@ struct Local {
+     hi0: Vec<i64>,
+     t_off: Vec<usize>,
+     goals: Vec<f64>,
++    /// The goals of each variable with bit-identical terms merged: offsets, distinct goals
++    /// (ascending) and multiplicities. `exact` and `lower` sum over these (`k * w` equals the
++    /// sum of `k` repeated `w` times, so every key is the same integer as over `goals`).
++    d_off: Vec<usize>,
++    d_goals: Vec<f64>,
++    d_wt: Vec<u128>,
+     center: Vec<f64>,
+     rows: Vec<Row>,
+     r_var: Vec<u32>,
+@@ -410,6 +449,11 @@ impl Local {
+     fn terms(&self, v: usize) -> &[f64] {
+         &self.goals[self.t_off[v]..self.t_off[v + 1]]
+     }
++    /// The distinct goals of variable `v` with their multiplicities.
++    fn distinct(&self, v: usize) -> (&[f64], &[u128]) {
++        let r = self.d_off[v]..self.d_off[v + 1];
++        (&self.d_goals[r.clone()], &self.d_wt[r])
++    }
+     fn row_terms(&self, r: &Row) -> (&[u32], &[i64]) {
+         (&self.r_var[r.off..r.off + r.len], &self.r_coef[r.off..r.off + r.len])
+     }
+@@ -428,17 +472,19 @@ impl Local {
+     }
+     fn exact(&self, v: usize, n: i64) -> (u128, u128) {
+         let (mut mx, mut sm) = (0u128, 0u128);
+-        for &g in self.terms(v) {
++        let (gs, ws) = self.distinct(v);
++        for (&g, &w) in gs.iter().zip(ws) {
+             let k = key_f(n as f64, g);
+             mx = mx.max(k);
+-            sm += k;
++            sm += k * w;
+         }
+         (mx, sm)
+     }
+     /// Lower bound of `(max, sum)` over the integers of `[lo, hi]`.
+     fn lower(&self, v: usize, lo: i64, hi: i64) -> (u128, u128) {
+         let (mut mx, mut sm) = (0u128, 0u128);
+-        for &g in self.terms(v) {
++        let (gs, ws) = self.distinct(v);
++        for (&g, &w) in gs.iter().zip(ws) {
+             let (l, h) = (lo as f64, hi as f64);
+             let dist = if g < l {
+                 l - g
+@@ -449,7 +495,7 @@ impl Local {
+             };
+             let k = (dist / g * KEY_SCALE).round() as u128;
+             mx = mx.max(k);
+-            sm += k;
++            sm += k * w;
+         }
+         (mx, sm)
+     }
+@@ -500,6 +546,11 @@ struct Search<'a> {
+     order: u8,
+     nodes: u64,
+     max_nodes: u64,
++    /// Effort guard: goal-term evaluations and heap moves so far, and their ceiling.
++    steps: u64,
++    max_steps: u64,
++    /// Set when `steps` passed `max_steps` (`exhausted` is set with it).
++    effort: bool,
+     exhausted: bool,
+     best: Option<Best>,
+     /// Pooled buffers of `row_extra` (no allocation per node).
+@@ -539,6 +590,9 @@ impl<'a> Search<'a> {
+             },
+             nodes: 0,
+             max_nodes,
++            steps: 0,
++            max_steps: u64::MAX,
++            effort: false,
+             exhausted: false,
+             best: None,
+             pool_base: Vec::new(),
+@@ -624,26 +678,42 @@ impl<'a> Search<'a> {
+     }
+ 
+     /// The exact-sum minimizer of variable `v` over `[l, h]` and its sum key.
+-    fn argmin_sum(&self, v: usize, l: i64, h: i64) -> (i64, u128) {
+-        let mut best = (l, self.p.exact(v, l).1);
++    fn argmin_sum(&mut self, v: usize, l: i64, h: i64) -> (i64, u128) {
++        let p = self.p;
++        let d = (p.d_off[v + 1] - p.d_off[v]) as u64;
++        let mut best = (l, p.exact(v, l).1);
++        let mut evals = 1u64;
+         let mut try_n = |n: i64| {
+             if (l..=h).contains(&n) {
+-                let k = self.p.exact(v, n).1;
++                evals += 1;
++                let k = p.exact(v, n).1;
+                 if (k, n) < (best.1, best.0) {
+                     best = (n, k);
+                 }
+             }
+         };
+         try_n(h);
+-        for &g in self.p.terms(v) {
++        // The minimum is taken by the total order (sum, count), so repeated or reordered
++        // candidates cannot change it: the distinct goals give the same answer.
++        for &g in p.distinct(v).0 {
+             let f = g.floor() as i64;
+             for n in (f - 1)..=(f + 2) {
+                 try_n(n);
+             }
+         }
++        self.charge(evals * d.max(1));
+         best
+     }
+ 
++    /// Count `n` steps (goal-term evaluations and heap moves) against the effort guard.
++    fn charge(&mut self, n: u64) {
++        self.steps += n;
++        if self.steps > self.max_steps && !self.effort {
++            self.effort = true;
++            self.exhausted = true;
++        }
++    }
++
+     /// Row-aware extra for the sum lower bound: for a dense row `sum a x <= R` whose
+     /// goal-nearest assignment violates it, the cheapest set of unit moves that restores it
+     /// (a relaxation that ignores the order of moves within one variable, so it is a valid
+@@ -658,6 +728,7 @@ impl<'a> Search<'a> {
+         let p = self.p;
+         let mut out = 0u128;
+         let mut work = 0u64;
++        let mut steps = 0u64;
+         let dense = std::mem::take(&mut self.dense);
+         for &ri in &dense {
+             let row = &p.rows[ri as usize];
+@@ -704,6 +775,7 @@ impl<'a> Search<'a> {
+                     if total_moves > MAX_POPS as i128 {
+                         break;
+                     }
++                    steps += (take as u64) * (2 * (p.d_off[v as usize + 1] - p.d_off[v as usize]) as u64 + 1);
+                     for s in 1..=(take as i64) {
+                         heap.push(std::cmp::Reverse(Move { cost: step_cost(j, s), w, j, s }));
+                     }
+@@ -736,6 +808,7 @@ impl<'a> Search<'a> {
+         }
+         self.dense = dense;
+         self.nodes += work;
++        self.charge(steps);
+         out
+     }
+ 
+@@ -1060,6 +1133,8 @@ enum Outcome {
+     InfeasiblePair(u32, u32),
+     /// The node budget ran out; the best assignment found so far, if any.
+     Exhausted(Option<Vec<i64>>),
++    /// The effort guard (`IiaSolver::max_steps`) tripped.
++    Effort,
+ }
+ 
+ /// The counts of `[lo, hi]` whose every goal term has deviation key `<= capq`, as an interval
+@@ -1112,9 +1187,27 @@ fn windowed(p: &Local, s: &mut Search, root: &[(i64, i64)], d: f64, capq: u128)
+ /// non-empty window (found by bisection, so a dense row immediately gives tight domains), then
+ /// grow geometrically in small steps. A search that exhausts its budget without an incumbent
+ /// gets a feasibility-only pass before giving up.
+-fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
++fn solve_local(p: &Local, max_nodes: u64, max_steps: u64, cap: Option<u128>) -> Outcome {
++    let (mut effort, mut steps) = (false, 0u64);
++    let out = solve_local_in(p, max_nodes, max_steps, cap, &mut effort, &mut steps);
++    PEAK_STEPS.with(|c| c.set(c.get().max(steps)));
++    // Diagnostic only (never changes an answer): `SM_IIA_STEPS=1` prints the effort of each search.
++    static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if steps > 0 && *TRACE.get_or_init(|| std::env::var_os("SM_IIA_STEPS").is_some()) {
++        eprintln!(
++            "iia: search of {} variables, {} rows: {steps} steps (guard {max_steps}), capped: {}",
++            p.nvar,
++            p.rows.len(),
++            cap.is_some()
++        );
++    }
++    if effort { Outcome::Effort } else { out }
++}
++
++fn solve_local_in(p: &Local, max_nodes: u64, max_steps: u64, cap: Option<u128>, effort: &mut bool, steps: &mut u64) -> Outcome {
+     let base: Vec<(i64, i64)> = (0..p.nvar).map(|i| (p.lo0[i], p.hi0[i])).collect();
+     let mut s = Search::new(p, max_nodes);
++    s.max_steps = max_steps;
+     s.use_max = cap.is_none();
+     // A row whose coefficients share a factor that its right-hand side lacks has no integer
+     // solution, however the bounds fall (propagation cannot see this).
+@@ -1193,6 +1286,11 @@ fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
+             // The node budget is shared by all windows.
+             s.best = None;
+             s.dfs(&dom);
++            *steps = s.steps;
++            if s.effort {
++                *effort = true;
++                return Outcome::Exhausted(None);
++            }
+             if let Some(b) = s.best.take() {
+                 return if s.exhausted { Outcome::Exhausted(Some(polish(p, b.vals, cap))) } else { Outcome::Solved(b.vals) };
+             }
+@@ -1227,6 +1325,11 @@ fn solve_local(p: &Local, max_nodes: u64, cap: Option<u128>) -> Outcome {
+         s.exhausted = false;
+         s.nodes = 0;
+         s.dfs(&dom);
++        *steps = s.steps;
++        if s.effort {
++            *effort = true;
++            return Outcome::Exhausted(None);
++        }
+         let found = s.best.take().map(|b| b.vals);
+         return match found {
+             Some(v) if !s.exhausted => Outcome::Solved(v),
+@@ -1999,7 +2102,26 @@ impl IntervalSolver for IiaSolver {
+                     fill[v] += 1;
+                 }
+             }
++            let (mut d_off, mut d_goals, mut d_wt) = (vec![0usize], Vec::new(), Vec::<u128>::new());
++            for v in 0..nvar {
++                let mut gs: Vec<f64> = lgoals[lt_off[v]..lt_off[v + 1]].to_vec();
++                gs.sort_by(f64::total_cmp);
++                let mut i = 0;
++                while i < gs.len() {
++                    let mut j = i;
++                    while j < gs.len() && gs[j].to_bits() == gs[i].to_bits() {
++                        j += 1;
++                    }
++                    d_goals.push(gs[i]);
++                    d_wt.push((j - i) as u128);
++                    i = j;
++                }
++                d_off.push(d_goals.len());
++            }
+             Local {
++                d_off,
++                d_goals,
++                d_wt,
+                 nvar,
+                 lo0: classes.iter().map(|&c| lo[c as usize]).collect(),
+                 hi0: classes.iter().map(|&c| hi[c as usize]).collect(),
+@@ -2020,7 +2142,7 @@ impl IntervalSolver for IiaSolver {
+                 return (k, Outcome::Exhausted(None), None);
+             }
+             let p = build(k);
+-            let out = solve_local(&p, self.max_nodes, None);
++            let out = solve_local(&p, self.max_nodes, self.max_steps, None);
+             (k, out, Some(p))
+         };
+         let results: Vec<(usize, Outcome, Option<Local>)> =
+@@ -2116,6 +2238,19 @@ impl IntervalSolver for IiaSolver {
+         let mut exact: Vec<(usize, Local)> = Vec::new();
+         // Components whose search ran out of budget (or was too large): not proven optimal.
+         let mut unproven: Vec<(usize, Option<Local>, Option<Vec<i64>>)> = Vec::new();
++        let effort_refusal = |k: usize| -> Infeasible {
++            let classes = comp_classes(k);
++            let rows_named: Vec<ConstraintId> = r_list[r_off[k]..r_off[k + 1]].iter().map(|&r| rows[r as usize].cid).collect();
++            let (nc, cap) = (classes.len(), self.max_steps);
++            prob.report(
++                &format!(
++                    "{CODE_EFFORT}: the search on a component of {nc} classes and {} rows passed the effort guard of max_steps = {cap} steps; the solve is refused instead of running on",
++                    rows_named.len()
++                ),
++                &classes[..classes.len().min(1)],
++                &rows_named,
++            )
++        };
+         let mut queue = results.into_iter();
+         // A component above `max_component_classes` whose reference answer is `Err` is searched
+         // here and then handled again with the reference answer already known.
+@@ -2128,6 +2263,7 @@ impl IntervalSolver for IiaSolver {
+                 }
+             };
+             match out {
++                Outcome::Effort => return Err(effort_refusal(k)),
+                 Outcome::Solved(vals) => {
+                     assign(&mut value, &vals);
+                     exact.extend(local.map(|p| (k, p)));
+@@ -2198,7 +2334,7 @@ impl IntervalSolver for IiaSolver {
+                             ));
+                         }
+                         let p = build(k);
+-                        let out = solve_local(&p, self.max_nodes, None);
++                        let out = solve_local(&p, self.max_nodes, self.max_steps, None);
+                         carry = Some((k, out, Some(p), Some(refv)));
+                         continue;
+                     }
+@@ -2253,7 +2389,7 @@ impl IntervalSolver for IiaSolver {
+         }
+         let comp_vals = |k: usize, value: &[i64]| -> Vec<i64> { comp_classes(k).iter().map(|&c| value[c as usize]).collect() };
+         let redo: Vec<usize> = (0..exact.len()).filter(|&i| cost_of(exact[i].0, &comp_vals(exact[i].0, &value)).0 < dstar).collect();
+-        let redo_one = |&i: &usize| solve_local(&exact[i].1, self.max_nodes, Some(dstar));
++        let redo_one = |&i: &usize| solve_local(&exact[i].1, self.max_nodes, self.max_steps, Some(dstar));
+         let redone: Vec<Outcome> =
+             if redo.len() > 1 { redo.par_iter().map(redo_one).collect() } else { redo.iter().map(redo_one).collect() };
+         // Candidates for a component under the cap: eligible when their maximum is within D*;
+@@ -2270,6 +2406,9 @@ impl IntervalSolver for IiaSolver {
+         };
+         for (&i, out) in redo.iter().zip(redone) {
+             let k = exact[i].0;
++            if matches!(out, Outcome::Effort) {
++                return Err(effort_refusal(k));
++            }
+             let current = comp_vals(k, &value);
+             let others = match out {
+                 Outcome::Solved(v) | Outcome::Exhausted(Some(v)) => vec![v],
+@@ -2283,10 +2422,12 @@ impl IntervalSolver for IiaSolver {
+         for (k, local, refv) in unproven {
+             let current = comp_vals(k, &value);
+             let mut others: Vec<Vec<i64>> = refv.into_iter().collect();
+-            if let Some(p) = &local
+-                && let Outcome::Solved(v) | Outcome::Exhausted(Some(v)) = solve_local(p, self.max_nodes, Some(dstar))
+-            {
+-                others.push(v);
++            if let Some(p) = &local {
++                match solve_local(p, self.max_nodes, self.max_steps, Some(dstar)) {
++                    Outcome::Solved(v) | Outcome::Exhausted(Some(v)) => others.push(v),
++                    Outcome::Effort => return Err(effort_refusal(k)),
++                    _ => {}
++                }
+             }
+             let mut chosen = pick(k, current, others);
+             if let Some(p) = &local {

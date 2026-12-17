@@ -20,6 +20,10 @@ pub(crate) fn failure(io: &mut Io<'_>, json: bool, f: &Failure) {
         line(io, &compact(&v));
         return;
     }
+    // A script rolled back on a shared mesh: say first that nothing of it was kept.
+    if let Some(note) = f.err.data.get("rolled_back_note").and_then(Value::as_str) {
+        let _ = writeln!(io.stderr, "{note}");
+    }
     let _ = writeln!(io.stderr, "error[{}]: {}", f.err.kind, f.err.message);
     if !f.err.data.is_null() {
         let pretty = serde_json::to_string_pretty(&f.err.data).unwrap_or_default();
@@ -403,6 +407,25 @@ pub(crate) fn log(io: &mut Io<'_>, json: bool, s: &StatusResult, status_raw: &Va
         line(io, text.trim_end());
     }
     Ok(())
+}
+
+/// `Volume 7` for the id string `TopoVolume#7`.
+fn human_id(id: &str) -> String {
+    let (kind, n) = id.split_once('#').unwrap_or((id, ""));
+    format!("{} {n}", kind.strip_prefix("Topo").unwrap_or(kind)).trim_end().to_owned()
+}
+
+/// After `undo`: when the step taken back was another writer's (the result's `undid` field), say
+/// whose it was and how to put it back, on stderr.
+pub(crate) fn undid(io: &mut Io<'_>, raw: &Value) {
+    let Some(u) = raw.get("undid") else { return };
+    let (Some(op), Some(who)) = (u["op"].as_str(), u["writer"].as_str()) else { return };
+    let on = u["targets"]
+        .as_array()
+        .map(|t| t.iter().filter_map(Value::as_str).map(human_id).collect::<Vec<_>>().join(", "))
+        .filter(|t| !t.is_empty())
+        .map_or_else(String::new, |t| format!(" on {t}"));
+    let _ = writeln!(io.stderr, "note: this undid {who}'s {op}{on} (smesh redo puts it back).");
 }
 
 fn short(r: &sm_protocol::Rev) -> String {
