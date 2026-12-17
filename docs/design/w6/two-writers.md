@@ -601,6 +601,31 @@ or would overwrite B's setting (rows 2, 4, 6, 8, 11 and 14), or where the check 
 depends on everything. For those, the reply's first suggested resolution is to run the
 command again on the shared branch (section 7.3).
 
+**W6-10 SET-SWEEP: far cuts, vertex rows and set copies (declaration of `mesh.run` and `mesh.size`).**
+The conformance lab (`crates/sm-mesher/tests/it/conformance.rs`) now states the outcome of a webcut far from Volume 1:
+
+| B did | A's command | before | now |
+|---|---|---|---|
+| `model.webcut_plane` of V3, V6 or V9 (a plane through its middle) | `mesh.size V1` | applied (V3, V6, V9) | **applied** |
+| the same | `mesh.run V1` | **conflict** through the vertex and edge rows of the closure of V5 (V5 is in the star of V1 and shares a vertex or an edge with V3, V6 and V9) | **applied** |
+| `model.webcut_plane` of V7 or V8 | `mesh.run V1` | conflict | conflict, as before: V4 and V5 are in the star of V1 and the cut imprints their faces |
+| `model.webcut_plane` of V2, V4 or V5 | `mesh.size V1`, `mesh.run V1` | conflict | conflict (they share a face or an edge with V1) |
+
+What changed: `size_uses` declares no vertex row unless the op is `auto` (an interval request reads the
+faces and edges that bound a cell, never a vertex position), and `run_uses` declares the closure of the
+targets only, with the rows (not the closures) of the star and of the ids the rows it reads name. The
+random conformance test passes with the default seeds and with others (`SM_CONF_SEED`, `SM_CONF_CASES`).
+
+*Set copies.* A volume that two opposite planar groups of different face counts make a candidate for a
+set copy (face-sets.md) declares its **stack**: the volumes reached through the planar faces parallel to
+that axis, their cap faces and the closure of those faces, in the model, intent and mesh rows. The plan
+of `mesh.run` reads the faces of its targets only (a set copy's sources, target, inner entities and chains
+are children of one volume), so this is a conservative widening, not a measured dependence: no
+perturbation outside the star was found that changes what a run does. The conformance case `stack()`
+(bricks B, S, C along z, B and C each with one cap cut in two faces) shows it: a cut of C, two volumes from B,
+is inside the uses of the run of B, and a declaration that drops the rows of C is caught as
+self-certifying (the cut changes who is in the stack, and the uses move without meeting P).
+
 **The first refinement that made this true:** split `uses` into `live` (exists, of this kind)
 and per-layer rows. With `mesh.size` declared as "reads the model row of its targets", rows 10
 and 16 conflicted, because a webcut or merge elsewhere rewrites V1's faces in the `model`
