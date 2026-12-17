@@ -11,7 +11,6 @@ use crate::beavrs_sweep::{lines, nonconformal_faces, owner_volumes};
 use crate::prism::script;
 use sm_core::EntityId;
 use sm_layer_api::MeshLayer;
-use sm_protocol::Endpoint;
 use sm_server::{Server, standard_with};
 
 const MODEL: &str = "model.create_brick(x: 3.0, y: 3.0, z: 1.0, center: [0.0, 0.0, -1.0])\n\
