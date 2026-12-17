@@ -1117,15 +1117,18 @@ fn shape_hash(m: &dyn MeshRead) -> u64 {
 
 // ------------------------------------------------------------------ a state with a set copy (W6-10)
 
-/// A stack along z: a wide brick `B` (z 0 to 1), a small brick `S` on it (z 1 to 2) and a wide
-/// brick `C` on that (z 2 to 3), imprinted and merged. The top of `B` and the bottom of `C` are cut
-/// in two faces by the footprint of `S`, so `B` and `C` are the volumes a sweep gives a set copy
-/// (one cap a finer partition of the other). Returns the server and the volumes `(B, S, C)`.
+/// The cylinder stack of nested_caps.rs along z: a wide brick `B`, a cylinder `S` on it and a wide
+/// brick `C` on that, imprinted and merged, sized, with `mesh.auto(strategy: "prism")` run in the
+/// setup. The top of `B` and the bottom of `C` are cut in two faces by the footprint of `S`, so `B`
+/// and `C` get a sweep with a set copy (one cap a finer partition of the other). Returns the server
+/// and the volumes `(B, S, C)` by height.
 fn stack() -> (Server, [EntityId; 3]) {
-    let text = "model.create_brick(x: 3.0, y: 3.0, z: 1.0, center: [1.5, 1.5, 0.5])\n\
-                model.create_brick(x: 1.0, y: 1.0, z: 1.0, center: [1.5, 1.5, 1.5])\n\
-                model.create_brick(x: 3.0, y: 3.0, z: 1.0, center: [1.5, 1.5, 2.5])\n\
-                model.imprint(bodies: all bodies)\nmodel.merge()\n";
+    let text = "model.create_brick(x: 3.0, y: 3.0, z: 1.0, center: [0.0, 0.0, -1.0])\n\
+                model.create_cylinder(height: 1.0, radius: 0.5)\n\
+                model.create_brick(x: 3.0, y: 3.0, z: 1.0, center: [0.0, 0.0, 1.0])\n\
+                model.imprint(bodies: all bodies)\nmodel.merge()\n\
+                mesh.size(targets: all volumes, size: 0.5)\n\
+                mesh.auto(strategy: \"prism\")\n";
     let mut s = server();
     s.call(Request::ScriptRun { text: text.into(), path: None, includes: Default::default() }).unwrap_or_else(|e| panic!("stack: {e}"));
     let st = state(&s);
@@ -1149,55 +1152,104 @@ fn stack() -> (Server, [EntityId; 3]) {
 
 fn cut_body_of(s: &Server, vol: EntityId) -> Step {
     let body = body_of(&state(s), vol).expect("body");
-    step("model.webcut_plane", json!({"targets": ids(&[body]), "plane": {"origin": [0.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]}}))
+    step("model.webcut_plane", json!({"targets": ids(&[body]), "plane": {"origin": [0.7, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]}}))
 }
 
-/// A run of the nested volume `B` reads the whole stack it is swept in. `C` touches nothing of `B`
-/// (no face, edge or vertex), so only the stack declares it: a cut of `C` is inside the uses of the
-/// run, and a declaration that has the stack's intent rows but not its model rows is caught
-/// (self-certifying: the cut changes who is in the stack, and the uses move without the cut meeting
-/// them). The plan of `B` reads `B`'s faces only: the stack is a conservative widening (see
-/// two-writers.md section 2.2), and the narrowed declaration is caught through the uses, not through a
-/// different result of the run.
-#[test]
-fn a_run_of_a_nested_volume_declares_its_stack_and_the_model_rows_are_needed() {
-    let (s0, [b, mid, c]) = stack();
-    let cut = cut_body_of(&s0, c);
-    let c_run = run(&[b]);
-    // The stack is declared: C is not a neighbour of B.
-    let st = state(&s0);
-    assert!(!view(&st).coboundary(b).is_empty());
-    let b_closure = closure(&st, &[b]);
-    let c_closure = closure(&st, &[c]);
-    assert!(b_closure.is_disjoint(&c_closure), "C shares no cell with B");
-    let _ = mid;
-    let (s, x, px) = pair_from(stack().0, &[], std::slice::from_ref(&cut));
-    let (reg, rec) = (registry(&s), record(&registry(&s), &c_run));
-    match judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound) {
-        Verdict::Inside(_) => {}
-        other => panic!("the cut of C must be inside the uses of the run of B: {other:?}"),
-    }
-    // Narrowed: the rows of C and of its faces and edges are dropped (the stack the declaration
-    // grew by is cut off again); the run itself does not read them.
-    let drop_c = c_closure.clone();
-    let narrow = narrowed(&reg, &rec, move |_, u| {
-        for l in u.layers.values_mut() {
-            l.ids.retain(|i| !drop_c.contains(i));
+/// What the run of `c` gives at a probe: the meshes it makes, or the refusal.
+fn run_result(p: &Probe, c: &Step, reg: &Registry) -> Result<Vec<String>, String> {
+    run_at(p, &record(reg, c)).map(|(st, d)| mesh_summary(&st, &d))
+}
+
+/// The declaration of a run of `b` cut back to what the plan of `b` reads: the star of its closure,
+/// the declaration before W6-10 widened it by the stack.
+fn star_only(reg: &Arc<Registry>, rec: &OpRecord, b: EntityId) -> Box<dyn Fn(&State) -> Uses> {
+    narrowed(reg, rec, move |st, u| {
+        let t = view(st);
+        let mut keep = closure(st, &[b]);
+        let mut work: Vec<EntityId> = keep.iter().copied().collect();
+        while let Some(c) = work.pop() {
+            for inc in t.coboundary(c) {
+                if t.dim_of(inc.cell).is_some_and(|d| d <= Dim::Volume) && keep.insert(inc.cell) {
+                    work.push(inc.cell);
+                }
+            }
         }
+        for l in u.layers.values_mut() {
+            l.ids.retain(|i| keep.contains(i));
+        }
+    })
+}
+
+/// The run of the nested volume `B` of the cylinder stack (prism assigned in the setup) succeeds and
+/// holds a set copy: its sweep has two source faces and one target face.
+#[test]
+fn the_run_of_a_nested_volume_succeeds_and_its_plan_holds_a_set_copy() {
+    let (s, [b, ..]) = stack();
+    let st = state(&s);
+    let sweep = st.layer::<IntentLayer>().expect("intent").intent().entities.get(&b).and_then(|e| e.scheme.clone()).expect("a scheme on B");
+    assert_eq!(sweep.name.as_str(), "sweep");
+    let n = |k: &str| sweep.params.0[k].as_array().map_or(0, Vec::len);
+    assert_eq!((n("source"), n("target")), (2, 1), "nested caps: {:?}", sweep.params);
+    let r = run_result(&probe(&s), &run(&[b]), &registry(&s)).expect("the run of B");
+    assert_eq!(r.len(), 1, "{r:?}");
+}
+
+/// Far perturbations of the stack against `mesh.run` of the nested volume `B` (a set copy in its
+/// plan): a size on `C`, a cut of `C`, the deletion of `C` and an interval count on an edge only `C`
+/// has. The stack declaration puts every one inside the uses of the run; the declaration cut back to
+/// the star of `B` (no stack) puts them outside and the run of `B` is then judged by running it at
+/// both states: it gives the same mesh every time. The widening is conservative (the plan of a run
+/// reads the faces of its targets; the stored sweep names its source and target faces), and the
+/// premise of F18 item 6 (a set copy makes the run read farther) does not hold for a run of one
+/// volume; see two-writers.md section 3.
+#[test]
+fn far_perturbations_of_a_stack_never_change_the_run_of_a_nested_volume() {
+    let (s0, [b, mid, c]) = stack();
+    let (reg, st0) = (registry(&s0), state(&s0));
+    let rec = record(&reg, &run(&[b]));
+    let near = closure(&st0, &[b, mid]);
+    let far_edge =
+        closure(&st0, &[c]).into_iter().find(|i| i.kind() == EntityKind::TopoEdge && !near.contains(i)).expect("an edge only C has");
+    let body_c = body_of(&st0, c).expect("body");
+    let perturbations = [
+        ("a size on C", size(&[c], 0.3)),
+        ("a cut of C", cut_body_of(&s0, c)),
+        ("the deletion of C", step("model.delete", json!({"bodies": ids(&[body_c])}))),
+        ("intervals on an edge of C", step("mesh.intervals", json!({"targets": ids(&[far_edge]), "count": 7}))),
+    ];
+    for (name, p) in perturbations {
+        let (_, x, px) = pair_from(stack().0, &[], std::slice::from_ref(&p));
+        assert!(
+            matches!(judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound), Verdict::Inside(_)),
+            "{name}: inside the stack's uses"
+        );
+        match judge(&*star_only(&reg, &rec, b), &rec, &x, &px, Footprint::Cobound) {
+            Verdict::Agrees { ok: true } => {}
+            other => panic!("{name}: the run of B at X and PX: {other:?}"),
+        }
+        let (rx, rpx) = (run_result(&x, &run(&[b]), &reg), run_result(&px, &run(&[b]), &reg));
+        assert!(rx.is_ok() && rx == rpx, "{name}: {rx:?} / {rpx:?}");
+    }
+}
+
+/// A perturbation that does change the run of a nested volume is a neighbour's mesh: `mesh.run` of
+/// the middle volume `S` first makes the run of `B` refuse (they share a meshed face). A declaration
+/// without the mesh entries does not meet it, and the test sees the lost update through the
+/// result of the run (succeeds at X, refused at PX), in a state whose plan holds a set copy.
+#[test]
+fn a_declaration_without_the_neighbour_of_a_set_copy_volume_is_caught_by_the_run() {
+    let (s0, [b, mid, _]) = stack();
+    let reg = registry(&s0);
+    let rec = record(&reg, &run(&[b]));
+    let (_, x, px) = pair_from(stack().0, &[], &[run(&[mid])]);
+    assert!(matches!(judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound), Verdict::Inside(_)));
+    let narrow = narrowed(&reg, &rec, |_, u| {
+        u.layers.remove(names::MESHES);
     });
     match judge(&*narrow, &rec, &x, &px, Footprint::Cobound) {
-        Verdict::Violation(which, why) => assert_eq!(which, "self-certifying", "{why}"),
+        Verdict::Violation(which, why) => assert_eq!(which, "outcome", "{why}"),
         other => panic!("the narrowed declaration was not caught: {other:?}"),
     }
-}
-
-/// The run of the nested volume `B` and a size on `C`: inside the uses (the intent row of the stack).
-#[test]
-fn a_size_on_the_far_end_of_a_stack_is_inside_the_uses_of_a_run() {
-    let (s0, [b, _, c]) = stack();
-    let (s, x, px) = pair_from(s0, &[], &[size(&[c], 0.3)]);
-    let (reg, rec) = (registry(&s), record(&registry(&s), &run(&[b])));
-    assert!(matches!(judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound), Verdict::Inside(_)));
 }
 
 /// A lattice volume has no nested pair, so the run keeps its narrow uses: a webcut far away is
