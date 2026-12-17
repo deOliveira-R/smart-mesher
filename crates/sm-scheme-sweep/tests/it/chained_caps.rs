@@ -18,7 +18,9 @@ use sm_scheme_api::{
     Selection, Sequential, Target, WholeFaces,
 };
 use sm_topo_api::fixtures::with_op;
-use sm_topo_api::{CellComplex, CoedgeSpec, CurveCarrier, FaceUseSpec, OpId, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopologyEdit};
+use sm_topo_api::{
+    CellComplex, CoedgeSpec, CurveCarrier, FaceUseSpec, OpId, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopologyEdit,
+};
 use std::collections::BTreeMap;
 
 const LAYERS: u32 = 3;
@@ -36,6 +38,9 @@ struct Boxes {
     /// Every edge with its wanted interval count.
     counts: Vec<(EntityId, u32)>,
 }
+
+/// A grid point.
+type Key = (i32, i32, i32);
 
 /// Newell normal of a vertex cycle.
 fn newell(p: &[Point3]) -> Vector3 {
@@ -67,10 +72,13 @@ fn build(two: bool) -> Boxes {
                 pts.insert(key(x, y, 1.0), p);
             }
         }
-        let mut edges: BTreeMap<((i32, i32, i32), (i32, i32, i32)), EntityId> = BTreeMap::new();
+        let mut edges: BTreeMap<(Key, Key), EntityId> = BTreeMap::new();
         // A face from a cycle of vertex keys, oriented so that its Newell normal is `outward`.
-        let mut faces: BTreeMap<Vec<(i32, i32, i32)>, (EntityId, Vector3)> = BTreeMap::new();
-        let mut face = |t: &mut CellComplex, cyc: &[(i32, i32, i32)], outward: Vector3| -> Result<(EntityId, Side), sm_topo_api::fixtures::FixtureError> {
+        let mut faces: BTreeMap<Vec<Key>, (EntityId, Vector3)> = BTreeMap::new();
+        let mut face = |t: &mut CellComplex,
+                        cyc: &[(i32, i32, i32)],
+                        outward: Vector3|
+         -> Result<(EntityId, Side), sm_topo_api::fixtures::FixtureError> {
             let mut c = cyc.to_vec();
             let ps: Vec<Point3> = c.iter().map(|k| pts[k]).collect();
             if newell(&ps).dot(outward) < 0.0 {

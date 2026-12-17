@@ -117,7 +117,9 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
                     let s = &r.item;
                     match t {
                         Target::Curve(e) => {
-                            reads.extend(s.chains.iter().filter(|c| c.target == e).flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))));
+                            reads.extend(
+                                s.chains.iter().filter(|c| c.target == e).flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))),
+                            );
                         }
                         _ => {
                             reads.extend(s.sources.iter().map(|f| Target::Surface(*f)));

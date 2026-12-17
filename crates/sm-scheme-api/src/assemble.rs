@@ -181,7 +181,8 @@ pub(crate) fn assemble_curve(
     edge: EntityId,
     intervals: &dyn Fn(EntityId) -> Option<u32>,
 ) -> Result<Patch> {
-    let mismatch = |reason: String| SchemeError::CopyMismatch { constraint: id, reason: format!("set copy to {}: edge {edge}: {reason}", s.target) };
+    let mismatch =
+        |reason: String| SchemeError::CopyMismatch { constraint: id, reason: format!("set copy to {}: edge {edge}: {reason}", s.target) };
     let chain = s.chains.iter().find(|c| c.target == edge).ok_or_else(|| mismatch("it is no chain target of the set copy".into()))?;
     let n = intervals(edge).ok_or_else(|| mismatch("it has no intervals".into()))?;
     // Only the chain keys: the source faces may still be in the same wave.
@@ -207,7 +208,12 @@ pub(crate) fn assemble_curve(
     at.sort_by_key(|x| x.0);
     let want = n.saturating_sub(1) as usize;
     if at.len() != want || at.iter().enumerate().any(|(i, x)| x.0 as usize != i + 1) {
-        return Err(mismatch(format!("the chain gives {} nodes with indices {:?}, the edge needs 1..={}", at.len(), at.iter().map(|x| x.0).collect::<Vec<_>>(), want)));
+        return Err(mismatch(format!(
+            "the chain gives {} nodes with indices {:?}, the edge needs 1..={}",
+            at.len(),
+            at.iter().map(|x| x.0).collect::<Vec<_>>(),
+            want
+        )));
     }
     let mut b_ = PatchBuilder::new(Target::Curve(edge));
     let mut line: Vec<u32> = Vec::with_capacity(n as usize + 1);

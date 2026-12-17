@@ -366,8 +366,7 @@ fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Tra
         let mut cur = u;
         let mut sources: Vec<(EntityId, bool)> = Vec::with_capacity(es.len());
         while cur != w || !left.is_empty() {
-            let next: Vec<EntityId> =
-                left.iter().copied().filter(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == cur || b == cur)).collect();
+            let next: Vec<EntityId> = left.iter().copied().filter(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == cur || b == cur)).collect();
             let [e] = next.as_slice() else {
                 return Err(format!(
                     "the chain of the coarse edge {c} is broken at the vertex {cur}: {} fine edges meet there, one is needed",
@@ -386,7 +385,9 @@ fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Tra
                 let hint = geom::edge_param(&ccar, 0.5);
                 let d = cc.project(p, Some(hint)).map_err(|x| x.to_string())?.distance;
                 if d > tol {
-                    return Err(format!("fine edge {e} is not on the coarse edge {c} (distance {d:.3e}, tolerance {tol:.1e}): the caps do not nest"));
+                    return Err(format!(
+                        "fine edge {e} is not on the coarse edge {c} (distance {d:.3e}, tolerance {tol:.1e}): the caps do not nest"
+                    ));
                 }
             }
             left.remove(e);

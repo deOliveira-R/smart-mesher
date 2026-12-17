@@ -302,7 +302,8 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
         pairs.iter().flat_map(|[_, g]| t.face_edges(*g).iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
     // Nested caps: the coarse target is assembled by a set copy, and every column end of the finer
     // side comes from its key table (face-sets design 1.4).
-    let walked = if st.is_set() { crate::discover::walks_of(t, &pairs.iter().map(|p| p[0]).collect::<Vec<_>>()) } else { Default::default() };
+    let walked =
+        if st.is_set() { crate::discover::walks_of(t, &pairs.iter().map(|p| p[0]).collect::<Vec<_>>()) } else { Default::default() };
     let set_keys = if st.is_set() {
         let [id] = st.sets.as_slice() else {
             return Err(fatal(format!("a sweep of nested caps names one set copy, found {}", st.sets.len())));
@@ -381,7 +382,10 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
                     // the coarse edge that the key table gives its image (face-sets design 1.3).
                     let l = st.link_of_bare(t, k.owner).ok_or_else(|| fatal(format!("joint {} lies on no linking face", k.owner)))?;
                     let line = cx.strip_from(l, *k).ok_or_else(|| {
-                        fatal(format!("joint {} starts no grid line of linking face {l} (is it a flat vertex of the face's grid?)", k.owner))
+                        fatal(format!(
+                            "joint {} starts no grid line of linking face {l} (is it a flat vertex of the face's grid?)",
+                            k.owner
+                        ))
                     })?;
                     let want = match &set_keys {
                         Some(table) => table.key(*k).map_err(|e| fatal(e.to_string()))?,
@@ -430,7 +434,10 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
                         && let Ok(want) = table.key(*k)
                         && col.last() != Some(&want)
                     {
-                        return Err(fatal(format!("the column of {k:?} ends at {:?}, not at its image {want:?} on the coarse edge", col.last())));
+                        return Err(fatal(format!(
+                            "the column of {k:?} ends at {:?}, not at its image {want:?} on the coarse edge",
+                            col.last()
+                        )));
                     }
                     col
                 }

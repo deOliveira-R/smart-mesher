@@ -535,7 +535,9 @@ fn nested_inner(
     let mut inner = Vec::with_capacity(bare.len());
     let mut boundary = Vec::new();
     for &v in bare {
-        let ends = |pred: &dyn Fn(usize) -> bool| walks.iter().filter(|(e, (n, _))| pred(*n) && t.edge_ends(**e).is_some_and(|(a, b)| a == v || b == v)).count();
+        let ends = |pred: &dyn Fn(usize) -> bool| {
+            walks.iter().filter(|(e, (n, _))| pred(*n) && t.edge_ends(**e).is_some_and(|(a, b)| a == v || b == v)).count()
+        };
         if ends(&|n| n == 1) > 0 {
             boundary.push(v);
         } else {
@@ -554,16 +556,28 @@ fn nested_inner(
 /// # Errors
 /// [`SweepError::NoColumns`] naming the vertex: it is on no linking face or on several, or the
 /// linking face has no edge or several edges on the coarse face.
-fn chain_joints(t: &dyn TopologyView, linking: &[EntityId], coarse: EntityId, boundary: &[EntityId]) -> Result<Vec<[EntityId; 2]>, SweepError> {
+fn chain_joints(
+    t: &dyn TopologyView,
+    linking: &[EntityId],
+    coarse: EntityId,
+    boundary: &[EntityId],
+) -> Result<Vec<[EntityId; 2]>, SweepError> {
     let coarse_edges: BTreeSet<EntityId> = t.face_edges(coarse).iter().copied().collect();
     let mut out = Vec::with_capacity(boundary.len());
     for &v in boundary {
-        let on: Vec<EntityId> =
-            linking.iter().copied().filter(|l| t.face_edges(*l).iter().any(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == v || b == v))).collect();
+        let on: Vec<EntityId> = linking
+            .iter()
+            .copied()
+            .filter(|l| t.face_edges(*l).iter().any(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == v || b == v)))
+            .collect();
         let [l] = on.as_slice() else {
-            return Err(no(format!("vertex {v} of the finer caps has no vertical edge and lies on {} linking faces (a joint is on exactly one)", on.len())));
+            return Err(no(format!(
+                "vertex {v} of the finer caps has no vertical edge and lies on {} linking faces (a joint is on exactly one)",
+                on.len()
+            )));
         };
-        let es: Vec<EntityId> = t.face_edges(*l).iter().copied().filter(|e| coarse_edges.contains(e)).collect::<BTreeSet<_>>().into_iter().collect();
+        let es: Vec<EntityId> =
+            t.face_edges(*l).iter().copied().filter(|e| coarse_edges.contains(e)).collect::<BTreeSet<_>>().into_iter().collect();
         let [e] = es.as_slice() else {
             return Err(no(format!(
                 "vertex {v} of the finer caps lies on the boundary of the coarse face {coarse}, but the linking face {l} has {} edges on it (a joint needs exactly one)",
