@@ -311,3 +311,120 @@ surfaces cancel (the gap, the cladding) the net is far below the sum bound. Fuel
 3. The remedy figures of section 6 are computed on today's mesh with horizontal layers of each cell's own mean height; no remesh was made (no library code).
 4. The comment of `beavrs_sweep.rs` ("suspected cause is the thin rings ... not measured") is now answered: the cause is the staggered layers; the owner of that file updates the text.
 5. The class labels S, A, B, C are a topology reading, not a planner flag.
+
+## 10. W6-10 LAYERS: one set of layer heights per swept piece (design; implementation blocked, see 10.6)
+
+Task `LAYERS`, base `e2f8d45d`. The design below is written first as asked. The implementation is **not
+done**: it needs a change to the frozen API crates and to `sm-scheme-curve`, which this task may not edit (10.6 is
+the exact need). No library code is changed by this task; the only code edit is the comment of
+`beavrs_sweep.rs` (open item 4 of section 9: the cause is now measured).
+
+### 10.1 What is wanted, and where it can be expressed
+
+Take a piece with columns `i = 1..m`. Column `i` is a path of vertical edges with vertices at the heights
+`A_i` (measured along the sweep direction from the source cap, so `0` and `L` are in every `A_i`). Let
+`U = union of A_i`, ascending: `h_0 = 0 < h_1 < ... < h_K = L`. The wanted mesh has layers
+`[h_k, h_{k+1}]` subdivided into `n_k >= 1` equal cells, the same `n_k` on every column. Then every cell of the piece is
+horizontal; the layer count is `sum n_k`.
+
+Two things must be decided: how many intervals every vertical edge gets (the interval problem, which sees edges and
+integer counts only), and where the nodes of an edge sit (generation). The interval problem cannot name a layer
+`[h_k, h_{k+1}]` that no edge of a column spans, so the split is:
+
+* **Rows (interval phase).** Define the cumulative index `C(h)`: the number of intervals from the source cap to height
+  `h`. Column `i` knows `C` at its own vertices: it is the sum of the counts of its edges below `h`. The row set is
+  *for every `h in U`, the columns that have a vertex at `h` agree on the sum of their edges below `h`*
+  (one representative per height, `equal(prefix_i(h), prefix_rep(h))`), and *`C` strictly increases over `U`*:
+  for consecutive `h_k < h_{k+1}`, `prefix_j(h_{k+1}) - prefix_i(h_k) >= 1` for a column `i` with a vertex at
+  `h_k` and `j` with one at `h_{k+1}` (`Rel::Ge`). Both are `IntervalSink::equal` and `linear` over edge counts; no new
+  unknown is needed. Today's row ties only the total (`column_equalities`: the first column against each other one);
+  the new rows contain it (`h = L`). The row count is `m` times `|U|`, each a prefix of at most `|A_i|` edges: for
+  Volume#896 (200 columns, 48 heights) about 10^4 rows of 24 terms on average; the step count of the solve must
+  be measured against the 3,901,223 steps of today (limit: 10 times).
+* **Heights (generation).** `C` is now defined at every height of `U` (each height is a vertex of some column), so every
+  edge count follows from `C`: the edge from `h_a` to `h_b` has `C(h_b) - C(h_a)` intervals, and the layer counts are
+  `n_k = C(h_{k+1}) - C(h_k)`. At generation the nodes of a column are the nodes of its edges, so the column
+  has the same `C` at every vertex height it owns. The nodes *between* its vertices are the issue (10.2).
+
+### 10.2 An edge with no vertex at an imprint height of another column
+
+The edge `f` of column `B` runs from `h_a` to `h_b` and `U` has heights `g_1 < ... < g_r` strictly inside (column
+`A` has vertices there). Its node number `C(g_j) - C(h_a)` must sit at height `g_j`: nodes
+`C(g_j) - C(h_a) + (0..n_j)` are spread equally inside each slab. Today the nodes of `f` come from the edge
+mesher (`equal`, `bias`, ...: the driver's curve schemes) and a swept volume only reads them (`GenCtx::point`); the
+sweep may not move them: a node is keyed by its edge, **the edge belongs to its other neighbours too** (the linking
+faces next to `f`, the neighbouring pieces), and they all read the position the edge mesher put there. So the
+nodes must be put at the heights *in the edge's own mesh*, before any face or volume uses them. Then every
+neighbour sees the same nodes and conformity is automatic (a face next to `f` meshes its boundary from the
+same nodes; the quad strips of the linking faces end at them).
+
+The marks of an edge are `(fraction of the edge, set of edges)`: "the node whose index from the start of `f` is the sum of the
+interval counts of these edges (a path of another column from `h_a` to `g_j`) sits at this fraction". They are
+computed at planning time from vertex positions (geometry only), and the count of the node is read from the
+solved plan at generation. Piecewise equal spacing between the marks is the edge distribution (an edge is straight
+in the sweep direction in the BEAVRS decks; for a curved edge the fraction is in arc length).
+
+**The edge is shared by several swept pieces** (the cladding seam is an edge of the cladding and of the gap or
+water piece next to it). Each piece asks for its own `U` on that edge, and a piece that sees extra nodes on one
+column must give every other column the same layer (else the layers are slanted again, or there is a hanging node).
+So the marks are a closure: `U_P` is replaced by `U_P` plus the marks that neighbours put on the edges of `P`,
+repeated until nothing changes. The closure is over the swept pieces connected by vertical edges (in BEAVRS the
+pieces of one pin cell and the water around it); it is finite, bounded by the number of distinct imprint heights
+of the model, but it can raise the layer count of pieces that had few. It must be computed once for the whole
+plan, not per piece, because a piece plans without seeing the others: this is the point that needs the planner.
+
+### 10.3 Two heights very close
+
+If `g' - g < s` (`s = max(tolerance, 0.05 * the axial goal)`; to be tuned on the fixture), the two heights are
+**one** layer boundary: columns with a vertex at either are tied to the same `C`, and a column with a vertex at
+neither gets one mark (the mean). The columns that own the vertices stay at their true heights, so those layers are
+slanted by `g' - g < s`, a small fraction of the cell height; section 5 shows that a lift of 0.01 cm already gives 55 deg on the thin gap triangle, so `s` must be tuned on the fixture (not measured here).
+Heights closer than the tolerance of the model are one vertex already.
+
+### 10.4 Why the result is conformal with every neighbour
+
+* Nodes of an edge are decided once, in the edge's own mesh (10.2); every face and volume reads them.
+* A linking face is a quad strip between two columns. With the same `C` on both columns at every height, the strip
+  is a stack of quads with equal heights on both sides, so it is a regular block (`BLOCK_STRUCTURED`) as today.
+* A face shared with a neighbouring piece (the cladding wall seen from the water) is meshed by that face's own
+  scheme from the same boundary nodes; the sweep's cell faces on it are the quads of the strip. The neighbour sees
+  more nodes along its edge (its closure of 10.2), never fewer: the layer boundaries of the two pieces coincide on the wall
+  because both are the union of the same marks.
+* The caps are unchanged: only interior layers move.
+
+### 10.5 Test plan (to write with the implementation)
+
+(a) A box whose four vertical edges carry different imprint heights (an analytic case: edge 1 split at `z = 3`,
+edge 2 at `z = 7`, edges 3 and 4 not split; goal 2.5): every cell of the piece has its four lower nodes at one `z`
+and its four upper nodes at one `z`, the layer boundaries are exactly `{0, 3, 7, 10}` plus the equal subdivisions,
+and the node counts follow from `C`. (b) The mini fixture: 0 slanted cells in the 17 class B volumes;
+failing faces `277,343` to about `15,000` or fewer, determinant `97,171` to about `900`, valid, conformal, volumes
+as before (the figures of sections 0 and 6, restated on the new base before and after). (c) The 17x17 pins do not
+move (its columns are aligned, `U` is each column's own set).
+
+### 10.6 What blocks the implementation: the exact need
+
+No existing record can say "this edge has a node at this height". The curve schemes of `sm-scheme-curve` return
+fractions from the interval count and their own parameters; `GenCtx::curve_patch` takes them; a volume scheme can
+`claim` a sub-entity but a vertical edge must be meshed *before* the linking faces that use it, and the volume is
+generated after them (a cycle); `Requirements::impose` names a scheme without parameters. The need is therefore
+one new record and its two readers, all outside this task's ownership:
+
+1. `sm-scheme-api` (frozen, orchestrator): `Requirements::edge_marks(edge, Vec<EdgeMark>)` with
+   `EdgeMark { fraction: f64, below: Vec<EntityId> }` (node index = sum of the solved counts of `below`, same
+   shape as `EdgeChain`, serialised with `#[serde(default)]`), stored in `MeshingProblem`; several records on one
+   edge merge by union (marks are physical positions: two records at the same fraction must give the same
+   index, else the plan is refused with both origins). `GenCtx::edge_marks(edge)` returns them resolved to
+   `(node index, fraction)`.
+2. `sm-scheme-api` planner: the closure of 10.2. A first version can be the sweep's own fixed point over the pieces it
+   sees (a `Requirements` pass sees one piece), so the planner must provide a second pass or the marks must be gathered
+   by a model-level pre-pass (`sm-mesher`, which knows all pieces).
+3. `sm-scheme-curve`: `generate` of `equal` (the one the vertical edges of the BEAVRS decks get) honours the marks
+   (piecewise equal spacing between consecutive marks); `bias`, `dualbias`, `stretch`, `curvature` refuse an edge with
+   marks, naming the pieces that asked.
+4. Then this crate (`sm-scheme-sweep`, `scheme.rs` rows of 10.1 and `emit.rs`, which needs no change in how it reads
+   the nodes: the columns are already the nodes of the edges) and `columns_sets.rs`/a new test.
+
+Not done here: the full-deck probe, the extra-cell and time measurements, the restated before figures (they need the
+implementation to compare with, and the pre-existing figures of sections 0 and 6 are from base `f258746a`; the base `e2f8d45d`
+sweeps more volumes and its figures must be restated by `probe.rs` in the cloud when the implementation exists).
