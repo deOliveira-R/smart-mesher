@@ -184,10 +184,11 @@ fn the_sweepable_mini_beavrs_volumes_mesh_valid_with_their_cad_volumes() {
     let shapes = one("shapes");
     assert!(shapes.starts_with("{Wedge: ") && !shapes.contains(','), "wedges only: {shapes}");
     // The geometric metrics are clean. Non-orthogonality and the cell determinant fail. The
-    // measured cause (beavrs-quality.md sections 0 and 3) is slanted layers in 17 swept volumes whose
-    // columns carry the same layer count at different heights: all 277,343 failing faces (of 1,209,294;
-    // faces, not cells) touch a slanted cell. The thin rings are a smaller second cause (14,784 faces).
-    // They are reported, not asserted.
+    // measured cause (beavrs-quality.md sections 0, 3 and 11) is slanted layers in swept volumes whose
+    // columns carry the same layer count at different heights. With all 371 volumes swept (W6-10
+    // combine, probe.rs): all 308,329 failing faces (faces, not cells) touch a slanted cell; 103,422
+    // cells fail the determinant. The thin rings are a smaller second cause (19,523 faces would
+    // still fail with horizontal layers). They are reported, not asserted.
     let fails: Vec<String> = lines(&r.out, "metric")
         .filter(|m| !m.starts_with("non_orthogonality") && !m.starts_with("cell_determinant"))
         .filter(|m| m.split_whitespace().nth(1) != Some("0"))

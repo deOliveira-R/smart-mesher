@@ -428,3 +428,21 @@ one new record and its two readers, all outside this task's ownership:
 Not done here: the full-deck probe, the extra-cell and time measurements, the restated before figures (they need the
 implementation to compare with, and the pre-existing figures of sections 0 and 6 are from base `f258746a`; the base `e2f8d45d`
 sweeps more volumes and its figures must be restated by `probe.rs` in the cloud when the implementation exists).
+
+## 11. W6-10 combine: the figures restated on the combined tree (LAYERS not implemented)
+
+`probe.rs` (base setting) on the W6-10 combined tree, cloud job `20261217-173828-w610-combine-seams`
+(c3d-standard-8), with every face-set step in (set copies, chains, the gradual shift, carried slits) and without
+LAYERS. All 371 volumes are swept now (W6-9: 300).
+
+| tree | volumes swept | cells | failing faces | of which with a slanted cell | cells with a failing face | determinant fails | slanted cells | failing faces if layers were horizontal |
+|---|---|---|---|---|---|---|---|---|
+| W6-9 base `f258746a` (section 0) | 300 | 511,624 | 277,343 | 277,343 | 159,665 (31.2%) | 97,171 (19.0%) | 111,356 | 14,784 |
+| W6-10 combined | 371 | 1,008,957 | 308,329 | 308,329 | 188,942 (18.7%) | 103,422 (10.3%) | 228,880 | 19,523 |
+
+The "slanted" of this table is the probe's (corners paired by `(x, y)`). A plain count of the wedges whose
+three bottom or three top corners do not share one z (spread above 1e-9 cm) gives 153,566 cells in 35 volumes; the
+near volumes' columns lean by the gradual shift (3.4e-4 cm), so the pairing by `(x, y)` counts more. The share of
+failing cells fell because most added cells are in horizontal layers (cells +497,333, slanted +117,524 by the
+probe's count); the failing faces still all
+touch a slanted cell, so section 10 (one set of layer heights per piece) remains the remedy and is not built yet.
