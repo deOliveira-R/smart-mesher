@@ -20,6 +20,9 @@ fn in_runs(rs: &[IdRange], id: EntityId) -> bool {
     rs.iter().any(|r| r.kind == id.kind() && (r.first..r.end).contains(&id.serial()))
 }
 
+/// The writer name the agent's channel uses by default.
+const AGENT: &str = "agent";
+
 fn who(s: &MovedStep) -> &str {
     s.writer.as_deref().unwrap_or("user")
 }
@@ -35,9 +38,24 @@ fn steps_text(m: &Moved) -> String {
         parts.push(format!("{n} step{} by {} ({})", if n == 1 { "" } else { "s" }, by.join(" and "), list(&m.steps)));
     }
     if !m.taken_back.is_empty() {
-        let mut tb: Vec<&str> = m.taken_back.iter().map(who).collect();
-        tb.dedup();
-        parts.push(format!("{} taken back from {} ({})", m.taken_back.len(), tb.join(" and "), list(&m.taken_back)));
+        // The channel of this server is the agent's own (warm default writer name "agent"): a step
+        // of that writer is the reader's own, and only another writer can have taken it back.
+        let (own, other): (Vec<&MovedStep>, Vec<&MovedStep>) =
+            m.taken_back.iter().partition(|s| s.writer.as_deref() == Some(AGENT));
+        let ops = |v: &[&MovedStep]| v.iter().map(|s| s.op.as_str()).collect::<Vec<_>>().join(", ");
+        if !own.is_empty() {
+            let n = own.len();
+            parts.push(format!(
+                "the user took back {n} of your own step{} ({})",
+                if n == 1 { "" } else { "s" },
+                ops(&own)
+            ));
+        }
+        if !other.is_empty() {
+            let mut tb: Vec<&str> = other.iter().map(|s| who(s)).collect();
+            tb.dedup();
+            parts.push(format!("{} step{} by {} taken back ({})", other.len(), if other.len() == 1 { "" } else { "s" }, tb.join(" and "), ops(&other)));
+        }
     }
     if parts.is_empty() { "nothing a step explains".to_owned() } else { parts.join(", ") }
 }
@@ -106,7 +124,9 @@ pub(crate) fn moved_text(m: &Moved, changes: bool) -> String {
             " The earlier mesh was not in memory, so what changed is not listed; the next command that changes the mesh is checked.",
         );
     }
-    s.push_str(" Ids you remember from before may now name other entities: see session.moved.");
+    if !m.born.is_empty() || !m.gone.is_empty() || !m.reborn.is_empty() {
+        s.push_str(" Ids you remember from before may now name other entities: see session.moved.");
+    }
     s
 }
 
@@ -199,6 +219,27 @@ mod tests {
             "steps": [{"node": "00".repeat(32), "op": "mesh.size", "writer": null}]});
         let t = lead(&json!({"session": {"moved": m}}), true).expect("line");
         assert!(t.starts_with("applied; the mesh changed since you last looked: 1 step by user (mesh.size)."), "{t}");
+    }
+
+    #[test]
+    fn the_ids_warning_only_when_something_was_born_gone_or_reborn() {
+        let plain = json!({"from": "empty", "to": "empty", "listed": true, "taken_back": [],
+            "steps": [{"node": "00".repeat(32), "op": "mesh.size", "writer": null}]});
+        let t = lead(&json!({"session": {"moved": plain}}), true).expect("line");
+        assert!(!t.contains("Ids you remember"), "{t}");
+        let born = json!({"from": "empty", "to": "empty", "listed": true, "taken_back": [], "steps": [],
+            "born": [{"kind": "TopoVolume", "first": 2, "end": 3}]});
+        let t = lead(&json!({"session": {"moved": born}}), true).expect("line");
+        assert!(t.contains("Ids you remember"), "{t}");
+    }
+
+    #[test]
+    fn a_step_of_the_reader_taken_back_says_so_in_plain_words() {
+        let m = json!({"from": "empty", "to": "empty", "listed": true, "steps": [],
+            "taken_back": [{"node": "00".repeat(32), "op": "mesh.size", "writer": "agent"}]});
+        let t = lead(&json!({"session": {"moved": m}}), true).expect("line");
+        assert!(t.contains("the user took back 1 of your own step (mesh.size)"), "{t}");
+        assert!(!t.contains("from agent"), "{t}");
     }
 
     #[test]
