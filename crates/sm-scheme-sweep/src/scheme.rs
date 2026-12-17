@@ -246,27 +246,55 @@ pub(crate) fn analyse(input: &MeshInput<'_>, target: Target, sp: &SweepParams, c
                 let (pa, pb) = (geom::vertex_point(t, a).map_err(|e| e.to_string())?, geom::vertex_point(t, b).map_err(|e| e.to_string())?);
                 shift = shift.max((tr.apply_point(pa) - pb).norm());
             }
+            // Slits (edges that a cap's face walks both ways) that the other cap has no image of are carried
+            // into it (face-sets design 2 and 5.2): between matched vertices, as chains of mesh edges.
+            let vm = columns.face_vertex_map(t, fs);
+            let carried = carried_slits(t, fs, fg, &vm);
             if shift > 0.0 {
-                // A morph joins two caps of one topology: every edge of the source has an image edge between
-                // the images of its ends. A cut that only one cap has (a slit at another corner) has none.
-                let why = |e: String| {
-                    format!("faces {fs} and {fg} are near but not one topology ({e}); a cut that only one cap has is not carried")
-                };
-                let em =
-                    sm_scheme_api::copy::edge_map_for(t, Target::Surface(fs), Target::Surface(fg), &columns.face_vertex_map(t, fs), &tr)
-                        .map_err(|e| why(e.to_string()))?;
+                // A morph joins two caps of one topology up to its slits: every other edge of the source has an
+                // image edge between the images of its ends.
+                let why = |e: String| format!("faces {fs} and {fg} are near but not one topology ({e})");
+                let mut skip: Vec<EntityId> = carried.iter().filter(|(_, into)| *into == fg).map(|x| x.0).collect();
+                skip.sort_unstable();
+                let em = sm_scheme_api::copy::edge_map_skipping(t, Target::Surface(fs), Target::Surface(fg), &vm, &tr, &skip)
+                    .map_err(|e| why(e.to_string()))?;
                 let mut target_edges: Vec<EntityId> = t.face_edges(fg).to_vec();
                 target_edges.sort_unstable();
                 target_edges.dedup();
-                if let Some(e) = target_edges.iter().find(|e| !em.iter().any(|m| m.1 == **e)) {
+                if let Some(e) = target_edges.iter().find(|e| !em.iter().any(|m| m.1 == **e) && !carried.iter().any(|c| c.0 == **e)) {
                     return Err(why(format!("edge {e} of the target is the image of no edge of the source")));
                 }
+            } else if let Some((e, _)) = carried.first() {
+                return Err(format!(
+                    "faces {fs} and {fg} are exact images of each other, but the slit {e} of one has no image in the other; a slit is carried across a near pair only"
+                ));
             }
-            fits.push(if shift > 0.0 { CopyFit::morph(shift) } else { CopyFit::Exact });
+            fits.push(if shift > 0.0 { CopyFit::morph(shift).with_carried(carried) } else { CopyFit::Exact });
             transforms.push(tr);
         }
     }
     Ok((Analysis { columns, transforms, set, fits }, pairs))
+}
+
+/// The slits of two caps that the other has no image of: `(slit edge, the face it is carried into)`, both
+/// directions, ascending. A slit is carried when both its ends are matched by the vertex map `vm` (source
+/// vertex to target vertex) and the other face has no edge between the images.
+fn carried_slits(t: &dyn TopologyView, fs: EntityId, fg: EntityId, vm: &[(EntityId, EntityId)]) -> Vec<(EntityId, EntityId)> {
+    let fwd: BTreeMap<EntityId, EntityId> = vm.iter().copied().collect();
+    let back: BTreeMap<EntityId, EntityId> = vm.iter().map(|(a, b)| (*b, *a)).collect();
+    let mut out: Vec<(EntityId, EntityId)> = Vec::new();
+    for (from, into, map) in [(fs, fg, &fwd), (fg, fs, &back)] {
+        for e in sm_scheme_api::face_slits(t, from) {
+            let Some((a, b)) = t.edge_ends(e) else { continue };
+            let (Some(&ma), Some(&mb)) = (map.get(&a), map.get(&b)) else { continue };
+            let joined = t.face_edges(into).iter().any(|g| t.edge_ends(*g).is_some_and(|(x, y)| (x, y) == (ma, mb) || (x, y) == (mb, ma)));
+            if !joined {
+                out.push((e, into));
+            }
+        }
+    }
+    out.sort_unstable();
+    out
 }
 
 /// The copy transform of one source/target face pair, fitted from the vertex pairs `vm` (only the

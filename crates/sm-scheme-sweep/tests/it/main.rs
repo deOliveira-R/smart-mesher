@@ -20,4 +20,5 @@ mod port_brick;
 mod port_claims;
 mod port_copies;
 mod prop;
+mod slit_caps;
 mod strip;

@@ -311,9 +311,22 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
     } else {
         None
     };
+    // Carried slits (face-sets design 2): the key table of each pair's copy tells where a column of a slit
+    // node, a carried node or any node the face owns ends.
+    let mut slit_maps: Vec<sm_scheme_api::SlitMap> = Vec::new();
+    if set_keys.is_none() {
+        for [s, g] in &pairs {
+            if let Some(m) = cx.slit_map(*s, *g).map_err(|e| fatal(e.to_string()))? {
+                slit_maps.push(m);
+            }
+        }
+    }
     let mut tops: Vec<Option<NodeKey>> = Vec::with_capacity(n_src);
     for k in &keys {
-        let top = if let Some(table) = &set_keys {
+        let slit_top = slit_maps.iter().find_map(|m| m.map(*k));
+        let top = if let Some(mapped) = slit_top {
+            Some(mapped)
+        } else if let Some(table) = &set_keys {
             let inner_vertex = st.inner.binary_search_by_key(&k.owner, |p| p[0]).is_ok();
             // A cut between two fine faces, or a slit walked both ways by one.
             let inner_edge = t.dim_of(k.owner) == Some(Dim::Edge)

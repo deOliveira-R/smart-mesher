@@ -44,6 +44,7 @@ mod schedule;
 pub mod scheme;
 mod set_check;
 pub mod sizing;
+pub mod slits;
 pub mod solve;
 /// Stub scheme implementors and fixtures for tests (feature `stubs`).
 #[cfg(feature = "stubs")]
@@ -74,6 +75,7 @@ pub use scheme::{
 };
 pub use set_check::check_set_copy;
 pub use sizing::{ConstantSize, SizeField, SymMat3};
+pub use slits::{SlitHold, SlitMap, SlitPos, face_slits};
 /// Re-export of [`sm_mesh_api::Param`], so scheme crates need no direct `sm-mesh-api` edge for it.
 pub use sm_mesh_api::Param;
 pub use solve::{CornerPicker, IntervalSolver, ReferenceCornerPicker, ReferenceIntervalSolver};

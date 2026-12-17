@@ -351,6 +351,17 @@ impl<'a, 'r> Planner<'a, 'r> {
         for (a, b) in eqs {
             self.p.push_interval(Origin::Driver, IntervalConstraint::sum_equal(&[a], &[b]));
         }
+        // The real slits at one position of a class have as many intervals as each other: the faces that carry
+        // the position take that many nodes (face-sets design 2).
+        let slit_rows: Vec<(EntityId, EntityId)> = self
+            .classes
+            .iter()
+            .flat_map(|c| c.slits.iter())
+            .flat_map(|p| p.edges().windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>())
+            .collect();
+        for (a, b) in slit_rows {
+            self.p.push_interval(Origin::Driver, IntervalConstraint::sum_equal(&[a], &[b]));
+        }
         // An assembled edge has as many intervals as its chain's edges together (face-sets design 1.2).
         let rows: Vec<(ConstraintId, EntityId, Vec<EntityId>)> = self
             .assembled
@@ -625,6 +636,12 @@ impl<'a, 'r> Planner<'a, 'r> {
             {
                 self.refuse_set(second.max(first), reason)
             }
+            // A class whose carried slits do not fit is the refusal of the volume that carried them.
+            SchemeError::CopyConflict { second, reason, .. }
+                if self.p.copies.iter().any(|c| c.id == second && !c.item.fit.carried().is_empty()) =>
+            {
+                self.refuse_set(second, reason)
+            }
             other => other,
         }
     }
@@ -828,6 +845,52 @@ impl<'a, 'r> Planner<'a, 'r> {
         let worst = self.vertex_shift(&c.transform, &c.vertex_map)?;
         if worst > max_shift + self.tol {
             return Err(bad(format!("a vertex moves {worst:.3e} under the morph, more than its max_shift {max_shift:.3e}")));
+        }
+        self.check_carried(i)
+    }
+
+    /// The slits a morph carries (face-sets design 2): each is a slit of one of the two faces, carried into the
+    /// other, and no edge of the other face joins the images of its ends (else it would be an ordinary edge
+    /// pair). A failure is the refusal of the volume that made the copy.
+    fn check_carried(&self, i: usize) -> Result<()> {
+        let rec = &self.p.copies[i];
+        let c = &rec.item;
+        if c.fit.carried().is_empty() {
+            return Ok(());
+        }
+        let topo = self.input.topo;
+        let refuse = |why: String| self.refuse_set(rec.id, format!("carried slits of {:?} -> {:?}: {why}", c.source, c.target));
+        let (Target::Surface(sf), Target::Surface(tf)) = (c.source, c.target) else {
+            return Err(refuse("a slit is carried between two faces".into()));
+        };
+        let fwd: BTreeMap<EntityId, EntityId> = c.vertex_map.iter().copied().collect();
+        let back: BTreeMap<EntityId, EntityId> = c.vertex_map.iter().map(|(a, b)| (*b, *a)).collect();
+        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
+        for &(e, into) in c.fit.carried() {
+            let (from, map) = if into == tf {
+                (sf, &fwd)
+            } else if into == sf {
+                (tf, &back)
+            } else {
+                return Err(refuse(format!("the face {into} that carries slit {e} is not one of the two faces")));
+            };
+            if !seen.insert(e) {
+                return Err(refuse(format!("the slit {e} is listed twice")));
+            }
+            if !crate::slits::face_slits(topo, from).contains(&e) {
+                return Err(refuse(format!("edge {e} is not a slit (an edge walked both ways) of face {from}")));
+            }
+            let Some((a, b)) = topo.edge_ends(e) else { return Err(refuse(format!("slit {e} has no ends"))) };
+            let (Some(&ma), Some(&mb)) = (map.get(&a), map.get(&b)) else {
+                return Err(refuse(format!("an end of slit {e} is not matched to a vertex of face {into}")));
+            };
+            if let Some(g) =
+                topo.face_edges(into).iter().find(|g| topo.edge_ends(**g).is_some_and(|(x, y)| (x, y) == (ma, mb) || (x, y) == (mb, ma)))
+            {
+                return Err(refuse(format!(
+                    "face {into} has the edge {g} between the images of the ends of slit {e}: it is no carried slit"
+                )));
+            }
         }
         Ok(())
     }
@@ -1526,6 +1589,13 @@ impl<'a, 'r> Planner<'a, 'r> {
         self.imp_seen = self.p.impositions.len();
     }
 
+    /// True if `t` is the root of a copy class and carries a slit position (a chain of mesh edges that the
+    /// scheme meshing it must conform to).
+    fn carries_slits(&self, t: Target) -> bool {
+        let (Target::Surface(f), Some(&(ci, None))) = (t, self.class_ix.get(&t)) else { return false };
+        self.classes[ci].slits.iter().any(|p| p.hold(f).is_some_and(|h| h.edge.is_none()))
+    }
+
     fn att(&self, t: Target, name: &SchemeName, kind: FailureKind, msg: impl Into<String>) -> Attempt {
         Attempt { target: t, scheme: name.clone(), phase: Phase::Resolve, kind, message: msg.into(), code: None }
     }
@@ -1549,6 +1619,15 @@ impl<'a, 'r> Planner<'a, 'r> {
             local.push(self.att(t, name, FailureKind::NotApplicable, "not registered"));
             return Ok(None);
         };
+        if self.carries_slits(t) && !CARRY_SCHEMES.contains(&name.as_str()) {
+            local.push(self.att(
+                t,
+                name,
+                FailureKind::NotApplicable,
+                format!("{t:?} carries the slits of its copy class (face-sets design 2); `{name}` cannot take carried cuts"),
+            ));
+            return Ok(None);
+        }
         if matches!(t, Target::Group(_)) && !s.supports_groups() {
             local.push(self.att(t, name, FailureKind::NotApplicable, "does not mesh groups"));
             return Ok(None);
@@ -2015,6 +2094,11 @@ impl<'a, 'r> Planner<'a, 'r> {
 }
 
 /// Interval count of a firm size request: `round(length / size)`, at least 1.
+/// The surface schemes that conform to the carried slit chains of a face ([`crate::GenCtx::carried`]): the
+/// triangle schemes, which take them as embedded constraints. Any other scheme is passed over for a face
+/// that carries.
+const CARRY_SCHEMES: [&str; 3] = ["trimesh", "tridelaunay", "triadvance"];
+
 fn size_count(goal: f64) -> u32 {
     if goal.is_finite() { goal.round().clamp(1.0, f64::from(u32::MAX)) as u32 } else { 1 }
 }

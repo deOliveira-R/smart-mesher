@@ -56,6 +56,11 @@ pub struct CopyClass {
     pub root: Target,
     /// All other members, ascending by target.
     pub members: Vec<CopyMember>,
+    /// The slit positions of the class when a morph of it carries slits (face-sets design 2 and
+    /// 5.2): every face of the class meshes every position, its own slit as a real edge and the
+    /// others as carried chains. Empty (and absent from the serialised form) for every other class.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slits: Vec<crate::slits::SlitPos>,
 }
 
 /// What a job reads and writes. Derived by the driver, never written by a scheme:

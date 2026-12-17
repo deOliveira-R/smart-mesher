@@ -232,7 +232,27 @@ fn build_one(
         });
     }
     ms.sort_by_key(|m| m.target);
-    Ok(CopyClass { root, members: ms })
+    // A morph that carries slits: the class holds the table of slit positions.
+    let carrying = own.iter().copied().find(|&ri| !inp.copies[ri].item.fit.carried().is_empty());
+    let mut slits = Vec::new();
+    if let Some(ri) = carrying {
+        let faces: Vec<(EntityId, &[(EntityId, EntityId)])> = std::iter::once((root, root_ix))
+            .chain(placed.keys().filter(|&&i| i != root_ix).map(|&i| (nodes[i], i)))
+            .filter_map(|(t, i)| match t {
+                Target::Surface(f) => Some((f, placed[&i].vm.as_slice())),
+                _ => None,
+            })
+            .collect();
+        let cfs: Vec<crate::slits::ClassFace<'_>> = faces.iter().map(|(f, vm)| crate::slits::ClassFace { face: *f, vm }).collect();
+        let r = &inp.copies[ri];
+        slits = crate::slits::class_slits(inp.topo, &cfs).map_err(|reason| SchemeError::CopyConflict {
+            target: r.item.target,
+            first: r.id,
+            second: r.id,
+            reason: format!("carried slits: {reason}"),
+        })?;
+    }
+    Ok(CopyClass { root, members: ms, slits })
 }
 
 /// Fill the vertex correspondence of every copy that has none (geometrically, from its

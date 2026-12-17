@@ -360,6 +360,75 @@ impl<'a> GenCtx<'a> {
         crate::assemble::key_table(self.input.topo, self.patches, set, &rec.item, &|e| self.plan.intervals(e))
     }
 
+    /// The slit chains that `face` carries (face-sets design 2, step 6): one per slit position of its
+    /// copy class that the face has no slit edge at, ascending by position. Each chain is
+    /// `[(start vertex, point), (face, base + 0), .., (face, base + c - 1), (end vertex, point)]`: the
+    /// two vertices of the face that match the slit's ends, and `c = n - 1` interior nodes owned by
+    /// `face` at the fractions of the real slit's nodes along the segment between them. Empty for a face
+    /// that carries nothing. **Contract:** a scheme meshing a face that carries chains must conform to
+    /// them like to [`GenCtx::embedded`] (every node of a chain is a node of its mesh and every segment
+    /// an element edge), and number its own nodes from [`GenCtx::carried_count`] on; the driver
+    /// rejects a patch that has no node at a carried key.
+    ///
+    /// # Errors
+    /// [`SchemeError::Input`] if a real slit of the class has no interval count or a node position is
+    /// unavailable.
+    pub fn carried(&self, face: EntityId) -> Result<Vec<Vec<(NodeKey, Point3)>>> {
+        let Some(class) = self.plan.class_of(Target::Surface(face)).filter(|c| !c.slits.is_empty()) else { return Ok(Vec::new()) };
+        let topo = self.input.topo;
+        let mut out = Vec::new();
+        let mut base = 0u32;
+        for pos in &class.slits {
+            let Some(h) = pos.hold(face).filter(|h| h.edge.is_none()) else { continue };
+            // The real slit whose nodes give the fractions: the lowest edge of the position.
+            let (e, fwd) = crate::slits::rep_edge(pos).ok_or_else(|| SchemeError::Input("a slit position without a real slit".into()))?;
+            let (a, b) = (geom::vertex_point(topo, h.ends[0])?, geom::vertex_point(topo, h.ends[1])?);
+            let mut nodes = self.edge_nodes(e).ok_or_else(|| SchemeError::Input(format!("slit edge {e} has no interval count")))?;
+            if !fwd {
+                nodes.reverse();
+            }
+            let pts: Vec<Point3> = nodes
+                .iter()
+                .map(|k| self.point(*k).ok_or_else(|| SchemeError::Input(format!("slit node {k:?} has no position"))))
+                .collect::<Result<_>>()?;
+            let (ra, rb) = (pts[0], pts[pts.len() - 1]);
+            let mut chain = Vec::with_capacity(nodes.len());
+            chain.push((NodeKey::vertex(h.ends[0]), a));
+            for (j, p) in pts.iter().enumerate().take(pts.len() - 1).skip(1) {
+                let f = crate::slits::fraction_along(ra, rb, *p);
+                chain.push((NodeKey::new(face, base + (j as u32 - 1)), crate::slits::chain_point(a, b, f)));
+            }
+            chain.push((NodeKey::vertex(h.ends[1]), b));
+            base += (pts.len() as u32).saturating_sub(2);
+            out.push(chain);
+        }
+        Ok(out)
+    }
+
+    /// Face-owned node indices that `face` spends on its carried chains ([`GenCtx::carried`]): a
+    /// scheme numbers the nodes it makes itself from here on. 0 for a face that carries nothing.
+    ///
+    /// # Errors
+    /// As [`GenCtx::carried`].
+    pub fn carried_count(&self, face: EntityId) -> Result<u32> {
+        match self.plan.class_of(Target::Surface(face)).filter(|c| !c.slits.is_empty()) {
+            Some(c) => crate::slits::carried_total(&c.slits, face, &|e| self.plan.intervals(e)),
+            None => Ok(0),
+        }
+    }
+
+    /// The map of the slit nodes of face `from` to face `to` of one copy class, or `None` when the class
+    /// has no slits. What a sweep of `from` onto `to` reads to find where the column of a slit node ends.
+    ///
+    /// # Errors
+    /// [`SchemeError::Input`] as [`GenCtx::carried`].
+    pub fn slit_map(&self, from: EntityId, to: EntityId) -> Result<Option<crate::slits::SlitMap>> {
+        match self.plan.class_of(Target::Surface(from)).filter(|c| !c.slits.is_empty()) {
+            Some(c) => crate::slits::SlitMap::new(&c.slits, from, to, &|e| self.plan.intervals(e)),
+            None => Ok(None),
+        }
+    }
+
     /// Nodes of an edge from its start vertex to its end vertex: `[start, (e,1)..(e,n-1), end]`.
     pub fn edge_nodes(&self, edge: EntityId) -> Option<Vec<NodeKey>> {
         let (a, b) = self.input.topo.edge_ends(edge)?;

@@ -389,6 +389,7 @@ impl<'r> Driver<'r> {
                         &|e| plan.intervals(e),
                         keep,
                         m.max_shift,
+                        &class.slits,
                     )?;
                     return Ok(JobOut::Patch(Box::new(p)));
                 }

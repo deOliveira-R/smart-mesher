@@ -99,6 +99,8 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
     let class_of: BTreeMap<Target, (usize, usize)> =
         inp.classes.iter().enumerate().flat_map(|(ci, c)| c.members.iter().enumerate().map(move |(mi, m)| (m.target, (ci, mi)))).collect();
 
+    let slit_root: BTreeMap<Target, usize> =
+        inp.classes.iter().enumerate().filter(|(_, c)| !c.slits.is_empty()).map(|(ci, c)| (c.root, ci)).collect();
     let mut footprints: Vec<Footprint> = Vec::with_capacity(jobs.len());
     let mut deps: BTreeMap<Job, BTreeSet<Job>> = BTreeMap::new();
     let mut written_by: BTreeMap<Target, Job> = BTreeMap::new();
@@ -132,6 +134,14 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
                     && inp.classes[ci].members[mi].mode == CopyMode::Generate
                 {
                     reads.push(inp.classes[ci].root);
+                }
+                // The root of a class with carried slits reads the real slit edges that give the positions
+                // of its carried chains (face-sets design 2).
+                if let Some(&ci) = slit_root.get(&t) {
+                    let class = &inp.classes[ci];
+                    if let Some(f) = t.entity() {
+                        reads.extend(crate::slits::root_reads(&class.slits, f).into_iter().map(Target::Curve));
+                    }
                 }
                 reads.extend(precedes.iter().filter(|p| p.1 == t).map(|p| p.0));
                 let mut writes = vec![t];
