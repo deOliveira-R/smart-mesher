@@ -682,7 +682,9 @@ impl<'a, 'r> Planner<'a, 'r> {
                 }
             }
         }
-        rows.into_iter().map(|(origin, edge, min)| self.p.push_interval(origin, IntervalConstraint::Range { edge, min, max: None })).collect()
+        rows.into_iter()
+            .map(|(origin, edge, min)| self.p.push_interval(origin, IntervalConstraint::Range { edge, min, max: None }))
+            .collect()
     }
 
     /// Vet the set copies added since the last call (face-sets design 4.2 and 4.1) and close

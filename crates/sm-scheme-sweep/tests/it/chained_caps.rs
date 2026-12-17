@@ -17,8 +17,8 @@ use sm_scheme_api::{
     Driver, Firm, Firmness, IntervalRequest, MeshInput, MeshIntent, NodeKey, ReferenceCornerPicker, ReferenceIntervalSolver, SchemeChoice,
     Selection, Sequential, Target, WholeFaces,
 };
-use sm_topo_api::fixtures::with_op;
 use sm_topo_api::TopologyViewExt;
+use sm_topo_api::fixtures::with_op;
 use sm_topo_api::{
     CellComplex, CoedgeSpec, CurveCarrier, FaceUseSpec, OpId, Sense, ShellKind, ShellSpec, Side, SurfaceCarrier, TopologyEdit,
 };
