@@ -300,7 +300,9 @@ impl LayerType for ModelLayer {
         }
         let same_overlay = match (&self.overlay, &before.overlay) {
             (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            // Equal content counts as the same: the same host and the same recorded ops and counters
+            // give the same view. The hash is stored, so unequal overlays rule out cheaply.
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || (a.host_hash() == b.host_hash() && a.data() == b.data()),
             _ => false,
         };
         if !same_overlay {
@@ -403,16 +405,16 @@ fn topo_rows(a: &dyn TopologyView, b: &dyn TopologyView, out: &mut BTreeSet<Enti
     global
 }
 
-/// The shape handles the carrier of `id` names.
+/// The shape handles the carrier of `id` names (no allocation).
 fn handles_of(v: &dyn TopologyView, id: EntityId) -> impl Iterator<Item = EntityId> {
     use sm_topo_api::Carrier;
-    let hs: Vec<EntityId> = match v.carrier(id) {
-        Carrier::Curve(c) => vec![c.curve],
-        Carrier::Surface(s) => vec![s.surface],
-        Carrier::Csg(cell) => cell.halfspaces.iter().map(|h| h.surface).collect(),
-        _ => Vec::new(),
+    let (one, many) = match v.carrier(id) {
+        Carrier::Curve(c) => (Some(c.curve), &[][..]),
+        Carrier::Surface(s) => (Some(s.surface), &[][..]),
+        Carrier::Csg(cell) => (None, &cell.halfspaces[..]),
+        _ => (None, &[][..]),
     };
-    hs.into_iter()
+    one.into_iter().chain(many.iter().map(|h| h.surface))
 }
 
 /// Whether the row of the live cell `id` differs between two topologies (the revision and the
@@ -925,5 +927,84 @@ fn model_txn_with<R>(
             layer.overlay = saved_overlay;
             Err(e)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sm_core::{Point3, Vector3};
+    use sm_geom_api::{CurveDef, Frame, Interval, Line, Plane as GPlane, SurfaceDef};
+    use sm_topo_api::fixtures::with_op;
+    use sm_topo_api::{CoedgeSpec, CurveCarrier, Sense, SurfaceCarrier, TopologyEdit};
+
+    /// Two coplanar unit squares sharing the edge `e12`; with `second` false only the first face
+    /// is made (all edges and the surface exist either way, so handles and ids are the same).
+    /// Returns the complex and the edges `[e01, e12]`.
+    fn strip(second: bool) -> (CellComplex, [EntityId; 2]) {
+        let mut t = CellComplex::new();
+        let edges = with_op(&mut t, OpId(1), |t| {
+            let pt = |x: f64, y: f64| Point3::new(x, y, 0.0);
+            let p = [pt(0.0, 0.0), pt(1.0, 0.0), pt(1.0, 1.0), pt(0.0, 1.0), pt(2.0, 0.0), pt(2.0, 1.0)];
+            let v: Vec<EntityId> = p.iter().map(|q| t.make_vertex(*q).unwrap()).collect();
+            let edge = |t: &mut dyn TopologyEdit, a: usize, b: usize| {
+                let d = p[b] - p[a];
+                let curve = t.shapes_mut().unwrap().add_curve(CurveDef::Line(Line::new(p[a], d).unwrap())).unwrap();
+                t.make_edge(v[a], v[b], Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward })).unwrap()
+            };
+            let (e01, e12, e23, e30) = (edge(t, 0, 1), edge(t, 1, 2), edge(t, 2, 3), edge(t, 3, 0));
+            let (e14, e45, e52) = (edge(t, 1, 4), edge(t, 4, 5), edge(t, 5, 2));
+            let c = |e: EntityId, fwd: bool| CoedgeSpec { edge: e, sense: if fwd { Sense::Forward } else { Sense::Reversed } };
+            let plane = SurfaceDef::Plane(GPlane { frame: Frame::from_z(pt(0.0, 0.0), Vector3::new(0.0, 0.0, 1.0)).unwrap() });
+            let surf = t.shapes_mut().unwrap().add_surface(plane).unwrap();
+            let sc = Some(SurfaceCarrier { surface: surf, sense: Sense::Forward });
+            t.make_face(&[&[c(e01, true), c(e12, true), c(e23, true), c(e30, true)]], sc).unwrap();
+            if second {
+                t.make_face(&[&[c(e14, true), c(e45, true), c(e52, true), c(e12, false)]], sc).unwrap();
+            }
+            Ok([e01, e12])
+        })
+        .unwrap();
+        (t, edges)
+    }
+
+    fn layer(t: CellComplex) -> ModelLayer {
+        ModelLayer::from_parts(Arc::new(t) as Arc<dyn TopoHost>, Arc::new(Model::new()))
+    }
+
+    /// The coboundary clause: an edge whose own row (flags, carrier, boundary) is the same on both
+    /// sides, but which gained a face, is a changed row; an edge whose coboundary is the same is not.
+    #[test]
+    fn a_cell_whose_coboundary_differs_is_a_changed_row() {
+        let (before, [e01, e12]) = strip(false);
+        let (after, _) = strip(true);
+        let (before, after) = (layer(before), layer(after));
+        let Some(RowChanges::Rows { ids, global }) = LayerType::changes(&after, &before) else { panic!("rows expected") };
+        assert!(ids.contains(&e12), "the shared edge gained a neighbour: {ids:?}");
+        assert!(!ids.contains(&e01), "an edge with the same coboundary is no row: {ids:?}");
+        assert!(!global);
+        // The other direction reports the same cells.
+        let Some(RowChanges::Rows { ids: back, .. }) = LayerType::changes(&before, &after) else { panic!("rows expected") };
+        assert_eq!(ids, back);
+    }
+
+    /// Overlays that differ by pointer but not by content are the same; a different content is "cannot tell".
+    #[test]
+    fn overlays_equal_in_content_are_no_change() {
+        let (t, _) = strip(true);
+        let mut a = layer(t);
+        let faces: Vec<EntityId> = a.topo().cells(Dim::Face).to_vec();
+        a.overlay_mut(|ov| ov.composite_faces(&faces)).unwrap();
+        let mut b = a.clone();
+        // Rebuild b's overlay from its data: equal content, another allocation.
+        let ov = Overlay::from_data(a.topo_host().clone() as Arc<dyn TopologyView>, a.overlay().unwrap().data()).unwrap();
+        b.clear_overlay();
+        b.set_overlay(ov).unwrap();
+        assert!(!Arc::ptr_eq(a.overlay().unwrap(), b.overlay().unwrap()));
+        assert!(matches!(LayerType::changes(&b, &a), Some(RowChanges::Rows { ids, global: false }) if ids.is_empty()));
+        // One side without an overlay cannot tell.
+        let mut c = a.clone();
+        c.clear_overlay();
+        assert!(LayerType::changes(&c, &a).is_none());
     }
 }
