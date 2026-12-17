@@ -126,7 +126,10 @@ pub(crate) fn moved_text(m: &Moved, changes: bool, me: &str) -> String {
             " The earlier mesh was not in memory, so what changed is not listed; the next command that changes the mesh is checked.",
         );
     }
-    if !m.born.is_empty() || !m.gone.is_empty() || !m.reborn.is_empty() {
+    if !m.listed {
+        // Nothing is listed, so ids may have moved: warn without pointing to session.moved.
+        s.push_str(" Ids you remember from before may now name other entities; look them up again.");
+    } else if !m.born.is_empty() || !m.gone.is_empty() || !m.reborn.is_empty() {
         s.push_str(" Ids you remember from before may now name other entities: see session.moved.");
     }
     s
@@ -234,6 +237,12 @@ mod tests {
             "born": [{"kind": "TopoVolume", "first": 2, "end": 3}]});
         let t = lead(&json!({"session": {"moved": born}}), true).expect("line");
         assert!(t.contains("Ids you remember"), "{t}");
+        // Unlisted: we cannot tell, so the warning stays, without pointing to session.moved.
+        let unlisted = json!({"from": "empty", "to": "empty", "listed": false, "taken_back": [],
+            "steps": [{"node": "00".repeat(32), "op": "mesh.size", "writer": null}]});
+        let t = lead(&json!({"session": {"moved": unlisted}}), true).expect("line");
+        assert!(t.contains("Ids you remember"), "{t}");
+        assert!(!t.contains("see session.moved"), "{t}");
     }
 
     #[test]
