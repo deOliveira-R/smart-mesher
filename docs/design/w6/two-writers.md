@@ -615,8 +615,8 @@ What changed: `size_uses` declares no vertex row unless the op is `auto` (an int
 faces and edges that bound a cell, never a vertex position), and `run_uses` declares the closure of the
 targets only, with the rows (not the closures) of the star and of the ids the rows it reads name. The
 random conformance test passes with its default seeds. **It does not pass with every seed:** seeds 424242, 31337
-and 777777 (`SM_CONF_SEED`) fail on `model.webcut_plane` with a `delta` violation (cases 41, 19 and 32), at the
-W6-10 base `91fbbca0` as well (job `20261217-101208-w610-sweeprev3-baseseed`). The likely cause is the judge, which
+and 777777 (`SM_CONF_SEED`) fail on `model.webcut_plane` with a `delta` violation (cases 41, 19 and 32), also at
+`91fbbca0`, before SET-SWEEP (job `20261217-101208-w610-sweeprev3-baseseed`); not run at main. The likely cause is the judge, which
 compares `Delta.removed` literally, including ids that the perturbation itself creates and removes (they differ only
 by renaming). The test stops at that panic, so with those seeds `model.move` and `model.delete` are never checked.
 Open item.

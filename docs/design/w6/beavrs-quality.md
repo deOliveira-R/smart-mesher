@@ -442,7 +442,8 @@ LAYERS. All 371 volumes are swept now (W6-9: 300).
 
 The "slanted" of this table is the probe's (corners paired by `(x, y)`). A plain count of the wedges whose
 three bottom or three top corners do not share one z (spread above 1e-9 cm) gives 153,566 cells in 35 volumes; the
-near volumes' columns lean by the gradual shift (3.4e-4 cm), so the pairing by `(x, y)` counts more. The share of
+difference is likely the near volumes, whose columns lean by the gradual shift (3.4e-4 cm) so that the pairing by
+`(x, y)` counts more; not measured. Slanted volumes by the z-spread count: 35 (17 at W6-9). The share of
 failing cells fell because most added cells are in horizontal layers (cells +497,333, slanted +117,524 by the
 probe's count); the failing faces still all
 touch a slanted cell, so section 10 (one set of layer heights per piece) remains the remedy and is not built yet.

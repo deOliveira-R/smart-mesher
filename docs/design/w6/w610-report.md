@@ -97,7 +97,7 @@ against the W6-9 figures of beavrs-quality.md section 0 (base `f258746a`). Also 
 | W6-9 | 300 | 511,624 | 277,343 | 277,343 | 159,665 (31.2%) | 97,171 (19.0%) | 111,356 | 14,784 |
 | W6-10 combined | 371 | 1,008,957 | 308,329 | 308,329 | 188,942 (18.7%) | 103,422 (10.3%) | 228,880 | 19,523 |
 
-Every failing face still touches a slanted cell. LAYERS is the remedy and is not built, so the quality did not
+Every failing face still touches a slanted cell, and the slanted cells now sit in 35 volumes (17 at W6-9; z-spread count). LAYERS is the remedy and is not built, so the quality did not
 improve per slanted volume; the share fell only because the added cells are mostly in horizontal layers.
 
 ## 5. Seams checked after the merge
@@ -114,7 +114,9 @@ volumes whose columns have different imprint heights included):
   `nonconformal_faces` empty; the boundary area equals the box within 3.2e-14 relative.
 - Nodes on their own faces and curves within 2.8e-14.
 - **Slanted cells: not 0.** 153,566 wedges in 35 volumes have bottom or top corners at different heights (228,880 by the
-  probe's pairing). This part of the seam fails because LAYERS is not implemented: it cannot pass until section 10 of
+  probe's pairing). At W6-9 the slanted cells were in 17 volumes; **now 35 volumes have staggered layers**, among them
+  volumes the face-set steps made sweepable (Volume#236, #947, #989, #1031, #1073, #1115 of the 18 near volumes; the
+  per-volume list is in the seam log, `/private/tmp/claude-501/s/606246766085/scratchpad/w610-combine-seams.log`). This part of the seam fails because LAYERS is not implemented: it cannot pass until section 10 of
   beavrs-quality.md is built. No test was written or weakened to hide it.
 - Smallest in-plane triangle angle: 13.97 deg in the near volumes, 0.073 deg elsewhere (the thin rings; not
   attributed further).
@@ -176,14 +178,14 @@ From `git diff 676b3d30 HEAD` on `crates/*-api`, all under F16 item 2, F18 items
 - `sm-scheme-api`, public:
   - `SetKeys` (`pub use assemble::SetKeys`, with `key`), `GenCtx::set_keys` (step 3).
   - `MeshingProblem::set_copy(id)` (step 2; not named in face-sets.md 1.2).
-  - `InstanceStats::excluded_face_sets` (serde-skipped when 0), `InstanceInput::face_sets`.
+  - `InstanceStats::excluded_face_sets` (serde-skipped when 0).
   - `CopyFit` (`#[non_exhaustive]`: `Exact`, `Morph { max_shift, carried }`) with `is_exact`, `max_shift`, `morph`,
     `with_carried`, `carried`; `CopyConstraint::fit` and `with_fit`; `CopyMember::max_shift` (skipped when 0).
   - Module `slits`: `SlitPos`, `SlitHold`, `SlitMap` (`new`, `carried_from`, `carried_to`, `changes_ownership`,
     `skip_edges`, `map`, `is_slit_key`), `face_slits`; `CopyClass::slits`; `GenCtx::{carried, carried_count, slit_map}`;
     `copy::edge_map_skipping`.
-  - Crate-private: `ClassInput::assembled`, `same_direction` and `orientation_flip` made `pub(crate)`.
-- **Not purely additive:** `CopyMember`, `CopyClass` and `InstanceInput` have public fields and no
+  - Crate-private: `ClassInput::assembled`, `Facts::face_sets` (instancing), `same_direction` and `orientation_flip` made `pub(crate)`.
+- **Not purely additive:** `CopyMember`, `CopyClass` and `InstanceStats` have public fields and no
   `#[non_exhaustive]`, so a new field breaks a struct literal outside the crate (none exists in the workspace).
   `SlitPos` and `SlitHold` are new public types with public fields and no `#[non_exhaustive]`, unlike the other
   contract types.
@@ -204,7 +206,7 @@ From `git diff 676b3d30 HEAD` on `crates/*-api`, all under F16 item 2, F18 items
    - The merge threshold for close heights (10.3) is untuned.
 2. **Planarity at 1e-6.** The full deck and the mini fixture are valid only at 1e-3 (`geom.planar`). On the mini
    fixture all findings are in the near volumes (MORPH); on the full deck they were not classified by owner type.
-3. **Random conformance seeds** 424242, 31337, 777777 fail on `model.webcut_plane` (`delta`), also at the W6-10 base;
+3. **Random conformance seeds** 424242, 31337, 777777 fail on `model.webcut_plane` (`delta`), also at `91fbbca0` (before SET-SWEEP; not run at main);
    suspected cause the judge comparing `Delta.removed` literally. `model.move` and `model.delete` are unchecked with them.
 4. **SET-CHAINS floors:** the retry without floors runs on any solver error, including the effort and node-budget
    codes (then a second full budget, and floors lost silently), and it drops every floor of the region. A tighter
