@@ -34,7 +34,7 @@ Command: `job submit --profile smart-mesh --profile gate --backend gce --machine
 | CAD volumes (12,043 `model.measure`) | 14.1 | | |
 | `mesh.info` | 13.6 | | |
 
-Total 1301 s wall, 1946 s user + 60 s system CPU (158% of one core on average), peak RSS 31.7 GB. Cost per cell at the peak: 1,036 bytes of RSS per wedge (31.7 GB / 30.6M); the stored mesh alone is 26.9 - 9.6 = 17.3 GB, 565 bytes per wedge. The 25.8 GB peak of the setup stage is the scratch `mesh.auto` (generation, then dropped). The 700 s of the first stage are mostly the script's own loop (`model.measure` of 46,186 edges to find the vertical ones, about 450 s, an interpreter cost, not the mesher).
+Total 1301 s wall, 1946 s user + 60 s system CPU (158% of one core on average), peak RSS 31.7 GB. Cost per cell at the peak: 1,036 bytes of RSS per wedge (31.7 GB / 30.6M); the stored mesh alone is 26.9 - 9.6 = 17.3 GB, 565 bytes per wedge. The 25.8 GB peak of the setup stage is the scratch `mesh.auto` (generation, then dropped). The 700 s of the first stage are mostly the script's own loop (the rest after the scratch run is the script's loop over all edges and `mesh.plan`; not timed separately).
 
 **Validity.** At the default planarity 1e-6 the mesh has 910,824 violations, all `geom.planar` (quads whose four nodes are not coplanar to 1e-6 sqrt(area)); at planarity 1e-3, 0 violations (`valid true 0`). After `mesh.preserve_volume` 1,306,402 at 1e-6 and 0 at 1e-3. This is exactly the state of the mini fixture's test (`beavrs_sweep.rs`: only `geom.planar` at 1e-6, valid at 1e-3), which attributes the slanted quads to the gradual shift of the near volumes (F18 item 1; 3.4e-4 cm over a layer) and, after `preserve_volume`, to the nested caps next to a cut circle. The ten owners with most findings (3,526 to 3,528 each) include Volume#397, the carried-slit volume of face-sets.md. I did not classify all 910,824 findings by owner on the full deck (the report lists ten): that every one belongs to a near or nested volume is the mini result extended, not measured here. The default tolerance 1e-6 is not loosened anywhere; it is not met.
 
@@ -73,6 +73,6 @@ No file of the repository other than this folder changed. No pin inside my crate
 ## Open items for the combine
 
 1. The default planarity 1e-6 reports 910,824 `geom.planar` findings on the full deck. If the exit criterion for BEAVRS is `valid true` at the default, the near-volume shift needs a remedy (one set of layer heights per swept piece, F18 item 4, is the planned one for the slanted cells); this is a design question, not a defect found here.
-2. Non-orthogonality and determinant fail on 34% of faces / 11.5% of cells as on the mini fixture (beavrs-quality.md causes 1 to 3).
+2. Non-orthogonality and determinant fail (10.4M faces, 3.5M cells = 11.5%) as on the mini fixture (beavrs-quality.md causes 1 to 3).
 3. The estimate (75.5M) is 2.5x above the 30.6M generated; the 1e8 budget is checked against the estimate, so a deck 1.3x larger would be refused though it would fit.
-4. The harness's first stage is 700 s of interpreter work; with `mk.py --post none` the vertical-edge loop dominates.
+4. The first stage (708 s) was not split into script loop, `mesh.auto` (198 s) and `mesh.plan`; a split would need timers around the plan.
