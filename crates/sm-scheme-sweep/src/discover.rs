@@ -71,7 +71,7 @@ pub struct Columns {
     pub joints: Vec<[EntityId; 2]>,
     /// `[source vertex, target vertex]` of the pairs of `interior` that are not one translation
     /// apart but near it (face-sets design section 5, case 2): the target vertex lies within
-    /// [`NEAR_KAPPA`] of the shortest model edge at the two vertices from the image of the source
+    /// `NEAR_KAPPA` of the shortest model edge at the two vertices from the image of the source
     /// vertex. The caps are merged by a gradual shift (`CopyFit::Morph`); the transform of the sweep
     /// is fitted without these pairs. A subset of `interior`, ascending by source; empty (and absent
     /// from the serialised form) when every pair is exact.
@@ -637,6 +637,9 @@ pub(crate) fn walks_of(t: &dyn TopologyView, faces: &[EntityId]) -> BTreeMap<Ent
     walks
 }
 
+/// Every `[source, target]` bare-vertex pair, and the near ones among them (both ascending).
+type Matched = (Vec<[EntityId; 2]>, Vec<[EntityId; 2]>);
+
 /// Match the vertices that have no vertical edge to target vertices: the target is the free
 /// target vertex one common translation away, the translation being that of every column.
 /// Refuses (with the interior-vertex sentence) when the columns do not share one translation
@@ -652,7 +655,7 @@ fn match_bare_vertices(
     bare: &[EntityId],
     vg: &[EntityId],
     near: bool,
-) -> Result<(Vec<[EntityId; 2]>, Vec<[EntityId; 2]>), SweepError> {
+) -> Result<Matched, SweepError> {
     let Some(&first_bare) = bare.first() else { return Ok((Vec::new(), Vec::new())) };
     let refuse =
         |why: &str| no(format!("vertex {first_bare} needs exactly one linking edge, found 0{}{why}", interior_vertex_hint(true, 0)));

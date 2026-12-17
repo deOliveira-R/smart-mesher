@@ -17,7 +17,7 @@ use sm_core::{EntityId, EntityKind};
 use sm_layer_api::MeshLayer;
 use sm_mesh_api::{FaceIx, MeshEntityKind, MeshRead};
 
-fn mini() -> PathBuf {
+pub(crate) fn mini() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../sm-csgbrep/tests/fixtures/ref_beavrs_mini3x3")
 }
 
@@ -49,7 +49,7 @@ fn probe() -> Vec<(String, String, String)> {
 /// The in-plane thickness field and a 10 cm size goal on every exactly vertical edge (the way a
 /// physicist asks for an axial mesh; a fixed count on every vertical edge cannot hold where a
 /// wall is split into bands on one side only).
-const SIZING: &str = "mesh.default_size(function: \"thickness\", params: {k: 0.25, tol: 0.00035, h_max: 0.65})\n\
+pub(crate) const SIZING: &str = "mesh.default_size(function: \"thickness\", params: {k: 0.25, tol: 0.00035, h_max: 0.65})\n\
     let vert = all edges - all edges\n\
     for e in all edges {\n  let me = model.measure(entity: e)\n  if (me.bbox.hi[2] - me.bbox.lo[2]) > 0.000001 and (me.bbox.hi[0] - me.bbox.lo[0]) < 0.000001 and (me.bbox.hi[1] - me.bbox.lo[1]) < 0.000001 {\n    set vert = vert | e\n  }\n}\n\
     mesh.size(targets: vert, size: 10.0)\n";
@@ -61,7 +61,7 @@ const REFUSED: usize = 0;
 const BOX: f64 = 3.0 * 1.25984 * 3.0 * 1.25984 * 460.0;
 
 /// The volumes the sweep does not refuse, and the count of all volumes.
-fn sweepable() -> (Vec<String>, usize) {
+pub(crate) fn sweepable() -> (Vec<String>, usize) {
     let rows = probe();
     let n = rows.len();
     let ok = rows.into_iter().filter(|(_, _, m)| !m.contains("`sweep` is not applicable")).map(|(v, _, _)| v).collect();
@@ -118,7 +118,7 @@ fn mesh_sweepable(list: &str) -> Run {
         &mut s,
         &format!(
             "{SIZING}let sel = [{list}]\nlet au = mesh.auto(strategy: \"prism\", targets: sel)\nlet m = mesh.run(targets: sel)\n\
-             let val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.valid, val.total\nprint \"valid_codes\", val.by_code\n\
+             let val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.valid, val.total\nprint \"valid_codes\", val.by_code\nlet val0 = mesh.validate(mesh: m.mesh[0], planarity: 0.001)\nprint \"early_loose\", val0.valid, val0.total\n\
              let q0 = mesh.quality(mesh: m.mesh[0], profile: \"openfoam\")\nfor mt in q0.metrics {{\n  print \"pre\", mt.metric, mt.n_fail, mt.summary.max\n}}\n\
              let cyl = all faces - all faces\nfor f in all faces {{\n  let fm = model.measure(entity: f)\n  let fdx = fm.bbox.hi[0] - fm.bbox.lo[0]\n  let fdy = fm.bbox.hi[1] - fm.bbox.lo[1]\n  let fdz = fm.bbox.hi[2] - fm.bbox.lo[2]\n  if fdz > 0.5 and fm.area > ((fdx * fdx + fdy * fdy) ** 0.5) * fdz * 1.000001 {{\n    set cyl = cyl | f\n  }}\n}}\n\
              mesh.preserve_volume(mesh: m.mesh[0], surfaces: cyl)\n\
@@ -161,8 +161,10 @@ fn the_sweepable_mini_beavrs_volumes_mesh_valid_with_their_cad_volumes() {
     let r = mesh_sweepable(&ok.join(", "));
     let one = |k: &str| lines(&r.out, k).next().unwrap_or("").to_owned();
     // Before the move: valid, but for the planarity of the quads between two columns that the near
-    // volumes slant (the gradual shift of 3.4e-4 cm over a layer; at 1e-3 the mesh is valid, below).
+    // volumes slant (the gradual shift of 3.4e-4 cm over a layer; at 1e-3 the mesh is valid, below; `morph_caps.rs`
+    // shows that every such quad belongs to one of the 18 near volumes).
     let codes0 = one("valid_codes");
+    assert_eq!(one("early_loose"), "true 0", "no invalid cell before the move, planarity 1e-3");
     assert!(
         one("valid") == "true 0" || codes0.trim_matches(['{', '}']).split(',').all(|c| c.trim().starts_with("geom.planar")),
         "before the move: {codes0}"

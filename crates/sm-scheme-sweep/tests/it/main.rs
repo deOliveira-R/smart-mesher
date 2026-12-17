@@ -14,6 +14,7 @@ mod fit;
 mod fixtures;
 mod imprint_twist;
 mod mswp;
+mod near_caps;
 mod place;
 mod port_brick;
 mod port_claims;

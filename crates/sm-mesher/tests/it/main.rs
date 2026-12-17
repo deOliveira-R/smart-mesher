@@ -22,6 +22,7 @@ mod guard;
 mod instances;
 mod instances_deck;
 mod interval_relation;
+mod morph_caps;
 mod nested_caps;
 mod ops;
 mod plan_blame;
