@@ -392,5 +392,29 @@ Not put to the user, except that item 1 records additions made under F16 items 2
 5. **The effort guard of the interval solve is to be lowered.** At 2e10 steps it would trip only after an
    estimated 1.5 to 2 hours. The full BEAVRS deck uses 3.9e6 steps per search.
 
-Open, waiting for the user: the near volumes, the limit kappa and the carried slits (`face-sets.md` section 10,
-questions 1 to 3).
+The near volumes, the limit kappa and the carried slits were put to the user: see F18.
+
+## F18 (user, 2026-12-16): the two further interface changes for BEAVRS, and the scope of W6-10
+
+The user agreed to items 1 and 2 (`face-sets.md` section 10, questions 1 to 3).
+
+1. **Near volumes are merged by a gradual shift** (`CopyFit::Morph` in `sm-scheme-api`): each cap's nodes stay on
+   their own curves, and `verify_copy` is loosened by a bounded `max_shift` along a morphed path only. The limit
+   is kappa = 0.1: the distance between matched vertices is at most 0.1 of the shortest model edge at them, with
+   no absolute floor.
+2. **Carried slits** (`CopyFit::Morph.carried`): a slit that only one cap has is carried to the other, between
+   matched vertices, for the 48 guide-tube volumes of the full deck. Which edges are carried is explicit.
+
+Orchestrator decisions for W6-10, not put to the user or not answered by them:
+
+3. Questions 4 to 6 of `face-sets.md` section 10 go as recommended there: volumes touched by a set copy stay out of
+   instancing; a generation failure under `prism` stays an error that names the volume; one record is a set
+   of faces to one face.
+4. Order: face-set steps 2 to 6, one task per step, each ending in its named test of `face-sets.md` section 7; one
+   set of layer heights per swept piece from the tip of step 4; small review items beside them. The order
+   was proposed to the user, whose answer named only the interface changes.
+5. The face-set tasks may edit `sm-scheme-api`, and step 6 also `sm-scheme-tri`, exactly as the design names. A
+   plan that uses no set copy and no morph keeps its bytes and hashes.
+6. The step that makes the sweep emit a `SetCopy` also widens what `mesh.run` declares it reads, with a
+   conformance case and a narrowed declaration that must fail (F16 item 5).
+7. A step whose end test does not pass is not passed by its reviewer, however good the part that landed is.
