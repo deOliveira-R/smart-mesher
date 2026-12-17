@@ -354,7 +354,8 @@ impl<'a> GenCtx<'a> {
     /// (face-sets design 1.3). The volume's job reads the assembled face, so the patches exist.
     ///
     /// # Errors
-    /// [`SchemeError::CopyMismatch`] if the set copy is not in the plan or a patch it reads is missing.
+    /// [`SchemeError::Input`] if the set copy is not in the plan; [`SchemeError::CopyMismatch`] if a patch it
+    /// reads is missing.
     pub fn set_keys(&self, set: crate::problem::ConstraintId) -> Result<crate::assemble::SetKeys> {
         let rec = self.plan.problem.set_copy(set).ok_or_else(|| SchemeError::Input(format!("set copy {set:?} is not in the plan")))?;
         crate::assemble::key_table(self.input.topo, self.patches, set, &rec.item, &|e| self.plan.intervals(e))
