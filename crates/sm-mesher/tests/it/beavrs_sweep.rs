@@ -5,9 +5,9 @@
 //!
 //! A volume whose one cap is a finer partition of the other (a pin or guide-tube piece whose rings
 //! start or stop at the plane, 35 volumes) is swept from the finer cap, and the coarse cap is
-//! assembled by a set copy (face-sets design 1.4). What still refuses (36 volumes) has cap
-//! partitions that differ otherwise: a coarse edge that is a chain of fine edges (18), or two caps
-//! cut along near-coincident curves (18).
+//! assembled by a set copy (face-sets design 1.4). A coarse edge that is a chain of fine edges (18
+//! volumes) is assembled too: the joints are nodes of the assembled curve (design 1.2). What still
+//! refuses (18 volumes) has two caps cut along near-coincident curves.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -56,7 +56,7 @@ const SIZING: &str = "mesh.default_size(function: \"thickness\", params: {k: 0.2
 
 /// Volumes in the fixture, and how many the sweep refuses today (see the module text).
 const VOLUMES: usize = 371;
-const REFUSED: usize = 36;
+const REFUSED: usize = 18;
 /// The box of the 3x3 fixture: `(3 * 1.25984)^2 * 460`.
 const BOX: f64 = 3.0 * 1.25984 * 3.0 * 1.25984 * 460.0;
 
@@ -69,10 +69,10 @@ fn sweepable() -> (Vec<String>, usize) {
 }
 
 #[test]
-fn the_mini_beavrs_sweep_refusals_are_the_36_volumes_with_chained_or_near_cap_partitions() {
+fn the_mini_beavrs_sweep_refusals_are_the_18_volumes_with_near_coincident_cap_partitions() {
     let (ok, n) = sweepable();
     assert_eq!(n, VOLUMES);
-    assert_eq!(n - ok.len(), REFUSED, "volumes the sweep refuses (205 before BEAVRS-FIX, 71 before the nested caps)");
+    assert_eq!(n - ok.len(), REFUSED, "volumes the sweep refuses (205 before BEAVRS-FIX, 71 before the nested caps, 36 before the chains)");
 }
 
 /// What one meshed run says.

@@ -112,11 +112,19 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
                     && let Some(r) = inp.problem.set_copy(set)
                 {
                     // An assembled face reads the patches of its sources, of the cuts inside it and of
-                    // the source edges that make up its edges.
+                    // the source edges that make up its edges; an assembled edge only the source
+                    // edges of its own chain.
                     let s = &r.item;
-                    reads.extend(s.sources.iter().map(|f| Target::Surface(*f)));
-                    reads.extend(s.inner.iter().filter(|e| e.kind() == sm_core::EntityKind::TopoEdge).map(|e| Target::Curve(*e)));
-                    reads.extend(s.chains.iter().flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))));
+                    match t {
+                        Target::Curve(e) => {
+                            reads.extend(s.chains.iter().filter(|c| c.target == e).flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))));
+                        }
+                        _ => {
+                            reads.extend(s.sources.iter().map(|f| Target::Surface(*f)));
+                            reads.extend(s.inner.iter().filter(|e| e.kind() == sm_core::EntityKind::TopoEdge).map(|e| Target::Curve(*e)));
+                            reads.extend(s.chains.iter().flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))));
+                        }
+                    }
                 }
                 if let Some(&(ci, mi)) = class_of.get(&t)
                     && inp.classes[ci].members[mi].mode == CopyMode::Generate

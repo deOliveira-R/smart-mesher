@@ -352,7 +352,10 @@ impl<'r> Driver<'r> {
                         .problem
                         .set_copy(set)
                         .ok_or_else(|| SchemeError::Input(format!("{t:?}: set copy {set:?} is not in the plan")))?;
-                    let p = crate::assemble::assemble_face(input.topo, ps, set, &rec.item, &|e| plan.intervals(e))?;
+                    let p = match t {
+                        Target::Curve(e) => crate::assemble::assemble_curve(input.topo, ps, set, &rec.item, e, &|x| plan.intervals(x))?,
+                        _ => crate::assemble::assemble_face(input.topo, ps, set, &rec.item, &|e| plan.intervals(e))?,
+                    };
                     return Ok(JobOut::Patch(Box::new(p)));
                 }
                 if let Selection::Copy { .. } = tp.selection {

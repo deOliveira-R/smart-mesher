@@ -351,6 +351,21 @@ impl<'a, 'r> Planner<'a, 'r> {
         for (a, b) in eqs {
             self.p.push_interval(Origin::Driver, IntervalConstraint::sum_equal(&[a], &[b]));
         }
+        // An assembled edge has as many intervals as its chain's edges together (face-sets design 1.2).
+        let rows: Vec<(ConstraintId, EntityId, Vec<EntityId>)> = self
+            .assembled
+            .iter()
+            .filter_map(|(t, set)| {
+                let Target::Curve(e) = t else { return None };
+                let chain = self.p.set_copy(*set)?.item.chains.iter().find(|c| c.target == *e)?;
+                Some((*set, *e, chain.sources.iter().map(|x| x.0).collect()))
+            })
+            .collect();
+        for (set, e, chain) in rows {
+            let origin = self.p.record_origin(set).cloned().unwrap_or(Origin::Driver);
+            self.p.push_interval(origin, IntervalConstraint::sum_equal(&[e], &chain));
+        }
+        self.keep_fine_edges();
         let roles: Vec<(Target, Role)> = self.p.roles.iter().map(|r| r.item).collect();
         let tps: Vec<TargetPlan> = self.plans.values().cloned().collect();
         let icx = IntervalCtx { input: self.input, layouts: &layouts, roles: &roles, targets: &tps };
@@ -607,6 +622,62 @@ impl<'a, 'r> Planner<'a, 'r> {
         }
     }
 
+    /// True if set copy `b`'s chain `c` onto an edge is the chain that set copy `a` already has onto
+    /// it: the same source edges with the same senses, placed within the copy tolerance by both
+    /// transforms (the source vertices of the chain land on the same points).
+    fn same_chain(&self, a: ConstraintId, b: ConstraintId, c: &crate::problem::EdgeChain) -> Result<bool> {
+        let (Some(ra), Some(rb)) = (self.p.set_copy(a), self.p.set_copy(b)) else { return Ok(false) };
+        let Some(ca) = ra.item.chains.iter().find(|x| x.target == c.target) else { return Ok(false) };
+        if ca.sources != c.sources {
+            return Ok(false);
+        }
+        let topo = self.input.topo;
+        for (e, _) in &c.sources {
+            let Some((p, q)) = topo.edge_ends(*e) else { return Ok(false) };
+            for v in [p, q] {
+                let pt = geom::vertex_point(topo, v)?;
+                if (ra.item.transform.apply_point(pt) - rb.item.transform.apply_point(pt)).norm() > self.tol {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// The coarse edge of a set copy follows the fine side. The solve keeps the largest relative
+    /// deviation from the goals as small as it can, so a fine edge that must have as many intervals
+    /// as its coarse edge (a copy, or the sum of a chain) would be coarsened to the count that the
+    /// coarse edge's goal allows, and a thin fine face (a strap strip 0.02 cm wide) would fail its
+    /// quality gate. A source edge of a chain therefore keeps at least the count of its own goal
+    /// (rounded), unless a count was asked for it. One row per edge, charged to its set copy.
+    fn keep_fine_edges(&mut self) {
+        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
+        let mut rows: Vec<(Origin, EntityId, u32)> = Vec::new();
+        for rec in &self.p.set_copies {
+            let origin = self.p.record_origin(rec.id).cloned().unwrap_or(Origin::Driver);
+            for (x, _) in rec.item.chains.iter().flat_map(|c| c.sources.iter()) {
+                if !seen.insert(*x) {
+                    continue;
+                }
+                let (mut goal, mut fixed) = (0.0f64, false);
+                for r in &self.p.intervals {
+                    match r.item {
+                        IntervalConstraint::Goal { edge, goal: g } if edge == *x && g.is_finite() => goal = goal.max(g),
+                        IntervalConstraint::Fixed { edge, .. } if edge == *x => fixed = true,
+                        _ => {}
+                    }
+                }
+                let min = goal.round();
+                if !fixed && min >= 2.0 && min < f64::from(u32::MAX) {
+                    rows.push((origin.clone(), *x, min as u32));
+                }
+            }
+        }
+        for (origin, edge, min) in rows {
+            self.p.push_interval(origin, IntervalConstraint::Range { edge, min, max: None });
+        }
+    }
+
     /// Vet the set copies added since the last call (face-sets design 4.2 and 4.1) and close
     /// them: each chain of length 1 is a curve copy of its source edge onto the target edge,
     /// which the classes then carry. A set copy that cannot be kept is the refusal of its volume.
@@ -626,12 +697,6 @@ impl<'a, 'r> Planner<'a, 'r> {
                 Err(SchemeError::CopyMismatch { reason, .. }) => return Err(self.refuse_set(id, reason)),
                 Err(e) => return Err(e),
             }
-            if let Some(c) = s.chains.iter().find(|c| c.sources.len() > 1) {
-                return Err(refuse(
-                    self,
-                    format!("the edge {} is a chain of {} source edges; assembled curves are not supported yet", c.target, c.sources.len()),
-                ));
-            }
             let target = Target::Surface(s.target);
             if let Some(&other) = self.assembled.get(&target) {
                 return Err(self.producer_refusal(SchemeError::CopyConflict {
@@ -641,9 +706,31 @@ impl<'a, 'r> Planner<'a, 'r> {
                     reason: format!("two set copies write the face {}", s.target),
                 }));
             }
+            // A chain of two or more edges makes its target edge an assembled curve. Two set copies
+            // that chain the same edge from the same edges are one producer; any other pair conflicts.
+            let mut curves: Vec<Target> = Vec::new();
+            for c in s.chains.iter().filter(|c| c.sources.len() > 1) {
+                let ct = Target::Curve(c.target);
+                if self.region.edges.binary_search(&c.target).is_err() {
+                    return Err(refuse(self, format!("the chained edge {} is not an edge of the meshed region", c.target)));
+                }
+                match self.assembled.get(&ct) {
+                    Some(&other) => {
+                        if !self.same_chain(other, id, c)? {
+                            return Err(self.producer_refusal(SchemeError::CopyConflict {
+                                target: ct,
+                                first: other,
+                                second: id,
+                                reason: format!("two set copies chain the edge {} differently", c.target),
+                            }));
+                        }
+                    }
+                    None => curves.push(ct),
+                }
+            }
             let vm: BTreeMap<EntityId, EntityId> = s.vertex_map.iter().copied().collect();
             let mut pairs: Vec<CopyConstraint> = Vec::with_capacity(s.chains.len());
-            for c in &s.chains {
+            for c in s.chains.iter().filter(|c| c.sources.len() == 1) {
                 let (e, _) = c.sources[0];
                 let Some((a, b)) = topo.edge_ends(e) else {
                     return Err(refuse(self, format!("source edge {e} has no ends")));
@@ -663,6 +750,9 @@ impl<'a, 'r> Planner<'a, 'r> {
                 );
             }
             self.assembled.insert(target, id);
+            for ct in curves {
+                self.assembled.insert(ct, id);
+            }
             for c in pairs {
                 self.p.push_copy(Origin::Driver, c);
             }
@@ -1283,6 +1373,16 @@ impl<'a, 'r> Planner<'a, 'r> {
             Selection::Assembled { set } if depth < 64 => {
                 let Some(r) = self.p.set_copy(*set) else { return Caps::NONE };
                 let mut caps: Option<Caps> = None;
+                if let Target::Curve(e) = t {
+                    // An assembled edge shows what the edges of its chain give.
+                    for c in r.item.chains.iter().filter(|c| c.target == e) {
+                        for (x, _) in &c.sources {
+                            let c = self.assembled_caps(Target::Curve(*x), depth + 1);
+                            caps = Some(caps.map_or(c, |y| y & c));
+                        }
+                    }
+                    return caps.unwrap_or(Caps::NONE);
+                }
                 for s in &r.item.sources {
                     let c = self.assembled_caps(Target::Surface(*s), depth + 1);
                     caps = Some(caps.map_or(c, |x| x & c));

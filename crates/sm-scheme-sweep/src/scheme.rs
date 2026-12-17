@@ -263,16 +263,19 @@ fn pair_transform(
 
 /// The set copy of a sweep of nested caps: the finer faces assembled onto the coarse face under
 /// `tr`. The refinement test of the design (1.4) is made here with geometry: every edge of the
-/// coarse face is the image of exactly one boundary edge of the finer partition (a chain of
-/// length one), and every other fine edge and vertex lies inside.
+/// coarse face is either the image of exactly one boundary edge of the finer partition (a chain of
+/// length one) or the chain of the fine edges that meet at joints along it, and every other fine
+/// edge and vertex lies inside.
 ///
 /// # Errors
 /// Text naming the first edge that breaks the rule: the finer side does not refine the coarse
-/// face (an edge without image, a fine edge that is not on a coarse edge, a slit).
+/// face (an edge without image, a fine edge that is not on a coarse edge, a slit, a chain that does
+/// not run from the start to the end of its edge or that lies on a closed edge).
 fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Transform) -> Result<SetCopy, String> {
     let fine: Vec<EntityId> = st.pairs().iter().map(|p| p[0]).collect();
     let coarse = st.target;
     let vmap: BTreeMap<EntityId, EntityId> = st.vertex_map(t).into_iter().collect();
+    let joint_of: BTreeMap<EntityId, EntityId> = st.joints.iter().map(|j| (j[0], j[1])).collect();
     let tol = t.tolerance().linear;
     let walks = discover::walks_of(t, &fine);
     let coarse_edges: Vec<EntityId> = {
@@ -284,19 +287,24 @@ fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Tra
     let mut chains: Vec<EdgeChain> = Vec::new();
     let mut inner: Vec<EntityId> = Vec::new();
     let mut used: BTreeSet<EntityId> = BTreeSet::new();
+    // Fine boundary edges with a joint at one end, by the coarse edge they lie on.
+    let mut partial: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
     let err = |e: sm_scheme_api::SchemeError| e.to_string();
-    for (&e, (n, faces)) in &walks {
+    for (&e, (n, _)) in &walks {
         if t.flags(e).contains(sm_topo_api::CellFlags::DEGENERATE) {
             continue;
         }
         if *n >= 2 {
-            if faces.len() < 2 {
-                return Err(format!("fine edge {e} is a slit of face {}: carried slits are not supported yet", faces[0]));
-            }
+            // A cut between two fine faces, or a slit (a bridge walked both ways in one fine face,
+            // which the coarse face does not have): either way it lies inside the coarse face.
             inner.push(e);
             continue;
         }
         let (a, b) = t.edge_ends(e).ok_or_else(|| format!("edge {e} has no ends"))?;
+        if let Some(c) = joint_of.get(&a).or_else(|| joint_of.get(&b)) {
+            partial.entry(*c).or_default().push(e);
+            continue;
+        }
         let (Some(&ma), Some(&mb)) = (vmap.get(&a), vmap.get(&b)) else {
             return Err(format!("fine boundary edge {e}: its ends have no column"));
         };
@@ -335,9 +343,61 @@ fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Tra
             }
         }
         if !used.insert(c) {
-            return Err(format!("two fine boundary edges lie on the coarse edge {c}: a chain of several edges is not supported yet"));
+            return Err(format!("two fine boundary edges lie on the coarse edge {c} (and no joint between them)"));
         }
         chains.push(EdgeChain::new(c, vec![(e, same)]));
+    }
+    // The chains of several fine edges: from the pre-image of the coarse edge's start, edge by edge,
+    // through the joints, to the pre-image of its end.
+    let pre: BTreeMap<EntityId, EntityId> = vmap.iter().map(|(a, b)| (*b, *a)).collect();
+    for (c, es) in partial {
+        if used.contains(&c) {
+            return Err(format!("the coarse edge {c} is the image of one fine edge and also carries joints"));
+        }
+        let (x, y) = t.edge_ends(c).ok_or_else(|| format!("edge {c} has no ends"))?;
+        if x == y {
+            return Err(format!("the coarse edge {c} is closed and made of several fine edges: not supported"));
+        }
+        let (Some(&u), Some(&w)) = (pre.get(&x), pre.get(&y)) else {
+            return Err(format!("the ends of the coarse edge {c} have no vertex of the finer side above them"));
+        };
+        let (cc, ccar) = geom::edge_curve(t, c).map_err(err)?;
+        let mut left: BTreeSet<EntityId> = es.iter().copied().collect();
+        let mut cur = u;
+        let mut sources: Vec<(EntityId, bool)> = Vec::with_capacity(es.len());
+        while cur != w || !left.is_empty() {
+            let next: Vec<EntityId> =
+                left.iter().copied().filter(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == cur || b == cur)).collect();
+            let [e] = next.as_slice() else {
+                return Err(format!(
+                    "the chain of the coarse edge {c} is broken at the vertex {cur}: {} fine edges meet there, one is needed",
+                    next.len()
+                ));
+            };
+            let (a, b) = t.edge_ends(*e).ok_or_else(|| format!("edge {e} has no ends"))?;
+            if a == b {
+                return Err(format!("fine edge {e} of the chain of {c} is closed: not supported"));
+            }
+            let same = a == cur;
+            let head = if same { b } else { a };
+            // Every sample of the fine edge lies on the coarse curve.
+            for f in [0.125, 0.25, 0.5, 0.75, 0.875] {
+                let p = tr.apply_point(geom::edge_point(t, *e, f).map_err(err)?);
+                let hint = geom::edge_param(&ccar, 0.5);
+                let d = cc.project(p, Some(hint)).map_err(|x| x.to_string())?.distance;
+                if d > tol {
+                    return Err(format!("fine edge {e} is not on the coarse edge {c} (distance {d:.3e}, tolerance {tol:.1e}): the caps do not nest"));
+                }
+            }
+            left.remove(e);
+            sources.push((*e, same));
+            cur = head;
+            if cur == w && !left.is_empty() {
+                return Err(format!("the chain of the coarse edge {c} reaches its end with {} fine edges left over", left.len()));
+            }
+        }
+        used.insert(c);
+        chains.push(EdgeChain::new(c, sources));
     }
     if let Some(c) = coarse_edges.iter().find(|c| !used.contains(c) && !t.flags(**c).contains(sm_topo_api::CellFlags::DEGENERATE)) {
         return Err(format!("coarse edge {c} of face {coarse} is no image of a fine boundary edge"));

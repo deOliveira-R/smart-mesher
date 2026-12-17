@@ -59,6 +59,12 @@ pub struct Columns {
     /// form) when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inner: Vec<[EntityId; 2]>,
+    /// `[joint vertex, coarse edge]`: vertices of the finer caps that have no vertical edge and lie
+    /// on the boundary of the coarse face, where two fine edges meet along one coarse edge (a chain
+    /// joint, face-sets design 1.3). Ascending by vertex; empty (and absent from the serialised
+    /// form) when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joints: Vec<[EntityId; 2]>,
     /// The member owning each step of a column.
     pub step_member: Vec<usize>,
 }
@@ -379,11 +385,12 @@ fn discover_sets_inner(
         columns.push(Column { vertex: v, path });
     }
     // Nested caps: a vertex with no vertical edge is strictly inside the coarse face (an inner
-    // vertex of the finer partition) or on its boundary (a chain joint, not supported yet).
-    let (interior, inner) = if nested {
-        (Vec::new(), nested_inner(t, &sources, targets[0], &bare)?)
+    // vertex of the finer partition) or on its boundary (a chain joint, resolved below).
+    let (interior, inner, boundary) = if nested {
+        let (inner, boundary) = nested_inner(t, &sources, targets[0], &bare)?;
+        (Vec::new(), inner, boundary)
     } else {
-        (match_bare_vertices(t, &columns, &bare, &vg)?, Vec::new())
+        (match_bare_vertices(t, &columns, &bare, &vg)?, Vec::new(), Vec::new())
     };
     let ends: BTreeSet<EntityId> = columns
         .iter()
@@ -482,6 +489,7 @@ fn discover_sets_inner(
             }
         }
     }
+    let joints = chain_joints(t, &linking, targets[0], &boundary)?;
     let column_edges: BTreeSet<EntityId> = columns.iter().flat_map(|c| c.path.iter().map(|(e, _)| *e)).collect();
     for l in &linking {
         if coedge_count(t, *l) < 4 {
@@ -508,25 +516,61 @@ fn discover_sets_inner(
         interior,
         sets: Vec::new(),
         inner,
+        joints,
         step_member,
     })
 }
 
-/// The vertices of the finer partition `fine` that have no vertical edge, as `[vertex, coarse]`
-/// inner vertices of the face `coarse` (ascending). A vertex that ends an edge walked once by the
-/// finer faces lies on the boundary of the union (a joint of a chain of fine edges, or an end of
-/// a boundary edge) and refuses: assembled curves are the next step of the face-set design.
-fn nested_inner(t: &dyn TopologyView, fine: &[EntityId], coarse: EntityId, bare: &[EntityId]) -> Result<Vec<[EntityId; 2]>, SweepError> {
+/// The vertices of the finer partition `fine` that have no vertical edge: `[vertex, coarse]` for the
+/// inner vertices of the face `coarse` (ascending), and the vertices that end an edge walked once by
+/// the finer faces. Those lie on the boundary of the union: a joint of a chain of fine edges (see
+/// [`chain_joints`]).
+fn nested_inner(
+    t: &dyn TopologyView,
+    fine: &[EntityId],
+    coarse: EntityId,
+    bare: &[EntityId],
+) -> Result<(Vec<[EntityId; 2]>, Vec<EntityId>), SweepError> {
     let walks = walks_of(t, fine);
-    let mut out = Vec::with_capacity(bare.len());
+    let mut inner = Vec::with_capacity(bare.len());
+    let mut boundary = Vec::new();
     for &v in bare {
-        let on_boundary = walks.iter().any(|(e, (n, _))| *n == 1 && t.edge_ends(*e).is_some_and(|(a, b)| a == v || b == v));
-        if on_boundary {
-            return Err(no(format!(
-                "vertex {v} of the finer caps has no vertical edge and lies on the boundary of the coarse face {coarse}: a coarse edge made of several fine edges is not supported yet"
-            )));
+        let ends = |pred: &dyn Fn(usize) -> bool| walks.iter().filter(|(e, (n, _))| pred(*n) && t.edge_ends(**e).is_some_and(|(a, b)| a == v || b == v)).count();
+        if ends(&|n| n == 1) > 0 {
+            boundary.push(v);
+        } else {
+            inner.push([v, coarse]);
         }
-        out.push([v, coarse]);
+    }
+    inner.sort_unstable();
+    boundary.sort_unstable();
+    Ok((inner, boundary))
+}
+
+/// `[joint, coarse edge]` of the boundary vertices `boundary` of the finer caps that have no vertical
+/// edge: the vertex lies on one linking face, and on one edge of that face that is an edge of the
+/// coarse face `coarse`, which the fine edges meeting there chain onto (face-sets design 1.3).
+///
+/// # Errors
+/// [`SweepError::NoColumns`] naming the vertex: it is on no linking face or on several, or the
+/// linking face has no edge or several edges on the coarse face.
+fn chain_joints(t: &dyn TopologyView, linking: &[EntityId], coarse: EntityId, boundary: &[EntityId]) -> Result<Vec<[EntityId; 2]>, SweepError> {
+    let coarse_edges: BTreeSet<EntityId> = t.face_edges(coarse).iter().copied().collect();
+    let mut out = Vec::with_capacity(boundary.len());
+    for &v in boundary {
+        let on: Vec<EntityId> =
+            linking.iter().copied().filter(|l| t.face_edges(*l).iter().any(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == v || b == v))).collect();
+        let [l] = on.as_slice() else {
+            return Err(no(format!("vertex {v} of the finer caps has no vertical edge and lies on {} linking faces (a joint is on exactly one)", on.len())));
+        };
+        let es: Vec<EntityId> = t.face_edges(*l).iter().copied().filter(|e| coarse_edges.contains(e)).collect::<BTreeSet<_>>().into_iter().collect();
+        let [e] = es.as_slice() else {
+            return Err(no(format!(
+                "vertex {v} of the finer caps lies on the boundary of the coarse face {coarse}, but the linking face {l} has {} edges on it (a joint needs exactly one)",
+                es.len()
+            )));
+        };
+        out.push([v, *e]);
     }
     out.sort_unstable();
     Ok(out)
