@@ -20,7 +20,8 @@ fn in_runs(rs: &[IdRange], id: EntityId) -> bool {
     rs.iter().any(|r| r.kind == id.kind() && (r.first..r.end).contains(&id.serial()))
 }
 
-/// The writer name the agent's channel uses by default.
+/// The reader's writer name when the stamp carries none (the in-process path): the default of the
+/// warm server's agent channel.
 const AGENT: &str = "agent";
 
 fn who(s: &MovedStep) -> &str {
@@ -28,7 +29,7 @@ fn who(s: &MovedStep) -> &str {
 }
 
 /// "2 steps by user (mesh.size, model.webcut_plane), 1 taken back (mesh.size)".
-fn steps_text(m: &Moved) -> String {
+fn steps_text(m: &Moved, me: &str) -> String {
     let list = |steps: &[MovedStep]| steps.iter().map(|s| s.op.as_str()).collect::<Vec<_>>().join(", ");
     let mut by: Vec<&str> = m.steps.iter().map(who).collect();
     by.dedup();
@@ -38,9 +39,9 @@ fn steps_text(m: &Moved) -> String {
         parts.push(format!("{n} step{} by {} ({})", if n == 1 { "" } else { "s" }, by.join(" and "), list(&m.steps)));
     }
     if !m.taken_back.is_empty() {
-        // The channel of this server is the agent's own (warm default writer name "agent"): a step
-        // of that writer is the reader's own, and only another writer can have taken it back.
-        let (own, other): (Vec<&MovedStep>, Vec<&MovedStep>) = m.taken_back.iter().partition(|s| s.writer.as_deref() == Some(AGENT));
+        // A step of the reader's own writer name `me` is the reader's own; only another writer can
+        // have taken it back.
+        let (own, other): (Vec<&MovedStep>, Vec<&MovedStep>) = m.taken_back.iter().partition(|s| s.writer.as_deref() == Some(me));
         let ops = |v: &[&MovedStep]| v.iter().map(|s| s.op.as_str()).collect::<Vec<_>>().join(", ");
         if !own.is_empty() {
             let n = own.len();
@@ -103,11 +104,11 @@ pub(crate) fn conflict_text(c: &Conflict, m: Option<&Moved>, failure: Option<&st
 }
 
 /// The text a clean reply leads with when the mesh moved: `changes` is whether the command
-/// itself changed the mesh.
-pub(crate) fn moved_text(m: &Moved, changes: bool) -> String {
+/// itself changed the mesh and `me` is the reader's writer name.
+pub(crate) fn moved_text(m: &Moved, changes: bool, me: &str) -> String {
     let mut s = String::new();
     s.push_str(if changes { "applied; " } else { "NOTE: " });
-    s.push_str(&format!("the mesh changed since you last looked: {}.", steps_text(m)));
+    s.push_str(&format!("the mesh changed since you last looked: {}.", steps_text(m, me)));
     if changes {
         s.push_str(" This command does not use what changed.");
     }
@@ -163,6 +164,7 @@ pub(crate) fn lead(structured: &Value, changes: bool) -> Option<String> {
     let stamp = structured.get("session").or_else(|| err.and_then(|e| e.get("data")).and_then(|d| d.get("session")));
     let moved: Option<Moved> = stamp.and_then(|s| s.get("moved")).and_then(|m| serde_json::from_value(m.clone()).ok());
     let conflict: Option<Conflict> = stamp.and_then(|s| s.get("conflict")).and_then(|m| serde_json::from_value(m.clone()).ok());
+    let me = stamp.and_then(|s| s.get("writer")).and_then(Value::as_str).unwrap_or(AGENT);
     let message = err.and_then(|e| e.get("message")).and_then(Value::as_str);
     let mut lines = Vec::new();
     // A script that failed on a shared mesh was rolled back whole: say so before anything else.
@@ -179,7 +181,7 @@ pub(crate) fn lead(structured: &Value, changes: bool) -> Option<String> {
     if conflict.is_none()
         && let Some(m) = &moved
     {
-        lines.push(moved_text(m, changes && err.is_none()));
+        lines.push(moved_text(m, changes && err.is_none(), me));
     }
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
@@ -241,6 +243,19 @@ mod tests {
         let t = lead(&json!({"session": {"moved": m}}), true).expect("line");
         assert!(t.contains("the user took back 1 of your own step (mesh.size)"), "{t}");
         assert!(!t.contains("from agent"), "{t}");
+    }
+
+    #[test]
+    fn a_step_of_another_agent_is_not_called_the_readers_own() {
+        let m = json!({"from": "empty", "to": "empty", "listed": true, "steps": [],
+            "taken_back": [{"node": "00".repeat(32), "op": "mesh.size", "writer": "agent"}]});
+        let t = lead(&json!({"session": {"writer": "agent-2", "moved": m}}), true).expect("line");
+        assert!(!t.contains("your own"), "{t}");
+        assert!(t.contains("1 step by agent taken back (mesh.size)"), "{t}");
+        let mine = json!({"from": "empty", "to": "empty", "listed": true, "steps": [],
+            "taken_back": [{"node": "00".repeat(32), "op": "mesh.size", "writer": "agent-2"}]});
+        let t = lead(&json!({"session": {"writer": "agent-2", "moved": mine}}), true).expect("line");
+        assert!(t.contains("the user took back 1 of your own step (mesh.size)"), "{t}");
     }
 
     #[test]
