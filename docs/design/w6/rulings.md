@@ -372,3 +372,25 @@ Orchestrator decisions for W6-9, not put to the user:
 7. The comparison run proposed in `w68-report.md` open item 4 (base `e2ed8358` with the fix) is dropped:
    that tree stops at Volume#277 and never reaches the interval solve. The solver is measured per
    component on the current tree instead.
+
+## F17 (orchestrator, 2026-12-16): record of W6-9
+
+Not put to the user, except that item 1 records additions made under F16 items 2 and 4.
+
+1. **Additions to the frozen crates** (F6 item 3), all additive; no pin moved:
+   - `sm-layer-api`: implementations of `LayerType::changes` for the model and the mesh layer. No new
+     public type.
+   - `sm-scheme-api`: `SetCopy`, `EdgeChain`, `MeshingProblem::set_copies`, `Selection::Assembled`,
+     `Requirements::copy_set`, `check_set_copy` (step 1 of `face-sets.md`). Nothing produces a `SetCopy` yet.
+2. **Everyday pairs: 7 applied and 9 conflicts is accepted** (two-writers.md section 3 said 9 and 7). Row 16
+   is a real conflict. Row 10 is a conservative "cannot tell"; a finer `size_uses` is built only if such
+   conflicts get in the way. The vertex rows leave `size_uses`, if the conformance test agrees.
+3. **The two rules of the combine stand:** a literal id that the other writer deleted conflicts, and the ids a
+   turn creates itself are not counted as changed for its later statements. The final review checked both live.
+4. **`all volumes` as a target set stays as it is.** The final review ran its three cases live: each either
+   conflicts or gives the same state in both orders, so no update is lost.
+5. **The effort guard of the interval solve is to be lowered.** At 2e10 steps it would trip only after an
+   estimated 1.5 to 2 hours. The full BEAVRS deck uses 3.9e6 steps per search.
+
+Open, waiting for the user: the near volumes, the limit kappa and the carried slits (`face-sets.md` section 10,
+questions 1 to 3).
