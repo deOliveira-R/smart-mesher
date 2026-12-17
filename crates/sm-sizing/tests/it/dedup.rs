@@ -111,8 +111,8 @@ fn the_effort_guard_refuses_with_its_code_and_the_default_plans() {
 /// steps on the full BEAVRS deck), and low enough to refuse in minutes: under 1e9 steps.
 #[test]
 fn the_default_effort_guard_is_a_hundred_times_the_largest_deck_and_no_more_than_a_billion() {
-    assert!(DEFAULT_MAX_STEPS >= 100 * 3_901_223, "{DEFAULT_MAX_STEPS}");
-    assert!(DEFAULT_MAX_STEPS < 1_000_000_000, "{DEFAULT_MAX_STEPS}");
+    const { assert!(DEFAULT_MAX_STEPS >= 100 * 3_901_223) };
+    const { assert!(DEFAULT_MAX_STEPS < 1_000_000_000) };
     assert_eq!(IiaSolver::default().max_steps, DEFAULT_MAX_STEPS);
 }
 
