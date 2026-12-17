@@ -4,7 +4,7 @@ use crate::common;
 use common::{edge, records};
 use sm_core::EntityId;
 use sm_scheme_api::{Firmness, IntervalConstraint, IntervalSolver, Rel};
-use sm_sizing::iia::{CODE_EFFORT, peak_steps, reset_peak_steps};
+use sm_sizing::iia::{CODE_EFFORT, DEFAULT_MAX_STEPS, peak_steps, reset_peak_steps};
 use sm_sizing::{IiaSolver, first_violation};
 
 fn goal(e: EntityId, g: f64) -> IntervalConstraint {
@@ -90,7 +90,7 @@ fn infeasible_hub_names_the_row_and_the_fixed_count() {
 }
 
 /// The effort guard refuses with its code and names the component; the default guard has a
-/// margin of at least 1000 over the effort the real component needs.
+/// margin of at least 100 over the effort the real component needs.
 #[test]
 fn the_effort_guard_refuses_with_its_code_and_the_default_plans() {
     let (edges, cons) = crate::reproducer::load();
@@ -98,13 +98,22 @@ fn the_effort_guard_refuses_with_its_code_and_the_default_plans() {
     assert!(IiaSolver::default().solve(&edges, &cons).is_ok(), "default guard");
     let used = peak_steps();
     assert!(used > 1_000, "the component does exercise the row bound: {used}");
-    assert!(used < IiaSolver::default().max_steps / 1000, "margin over {used}");
+    assert!(used < IiaSolver::default().max_steps / 100, "margin over {used}");
     let Err(err) = IiaSolver::default().with_max_steps(used / 2).solve(&edges, &cons) else { panic!("half the effort must refuse") };
     assert!(err.reason.starts_with(CODE_EFFORT), "{}", err.reason);
     assert!(err.reason.contains(&format!("max_steps = {}", used / 2)) && err.reason.contains("classes"), "{}", err.reason);
     assert!(!err.constraints.is_empty() && !err.entities.is_empty());
     // The guard is exact: the measured effort itself passes.
     assert!(IiaSolver::default().with_max_steps(used).solve(&edges, &cons).is_ok());
+}
+
+/// The default guard is at least 100 times the largest search of any deck measured (3,901,223
+/// steps on the full BEAVRS deck), and low enough to refuse in minutes: under 1e9 steps.
+#[test]
+fn the_default_effort_guard_is_a_hundred_times_the_largest_deck_and_no_more_than_a_billion() {
+    assert!(DEFAULT_MAX_STEPS >= 100 * 3_901_223, "{DEFAULT_MAX_STEPS}");
+    assert!(DEFAULT_MAX_STEPS < 1_000_000_000, "{DEFAULT_MAX_STEPS}");
+    assert_eq!(IiaSolver::default().max_steps, DEFAULT_MAX_STEPS);
 }
 
 /// The guard counts steps, not time: the refusal is the same at one and several threads.
