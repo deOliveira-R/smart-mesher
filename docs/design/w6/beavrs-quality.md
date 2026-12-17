@@ -378,9 +378,8 @@ plan, not per piece, because a piece plans without seeing the others: this is th
 If `g' - g < s` (`s = max(tolerance, 0.05 * the axial goal)`; to be tuned on the fixture), the two heights are
 **one** layer boundary: columns with a vertex at either are tied to the same `C`, and a column with a vertex at
 neither gets one mark (the mean). The columns that own the vertices stay at their true heights, so those layers are
-slanted by `g' - g < s`, which for `s` of 5% of the cell height is below the non-orthogonality of 3 deg in
-section 5 (a perfect slanted layer at 0.5% of the height gives 55.6 to 33.6 deg only at 0.01 cm on a 0.011 cm thin
-triangle; the figure is a guard, not a proof). Heights closer than the tolerance of the model are one vertex already.
+slanted by `g' - g < s`, a small fraction of the cell height; section 5 shows that a lift of 0.01 cm already gives 55 deg on the thin gap triangle, so `s` must be tuned on the fixture (not measured here).
+Heights closer than the tolerance of the model are one vertex already.
 
 ### 10.4 Why the result is conformal with every neighbour
 
