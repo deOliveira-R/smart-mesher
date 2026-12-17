@@ -323,7 +323,7 @@ pub struct CopyConstraint {
 /// frames of two grids of 1.220 and 1.221 cm): every node stays on the curves and faces of its
 /// own entity, the boundary of the target is where its own edges put it, and the interior is
 /// shifted gradually by the difference.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum CopyFit {
     /// The target is the rigid image of the source.
@@ -337,6 +337,15 @@ pub enum CopyFit {
         /// The largest distance between the image of a source vertex and its matched target
         /// vertex. Positive.
         max_shift: f64,
+        /// Carried slits (face-sets design 2 and 5.2): `(slit edge, face it is carried into)`. A
+        /// slit is an edge that one cap's face walks both ways (a bridge that cuts a frame strip
+        /// open). The other cap has no such edge; its face carries the slit as a chain of mesh
+        /// edges between the vertices that match the slit's ends, so that both caps mesh the same.
+        /// Both directions are listed (the source's slits into the target face, the target's into
+        /// the source face), ascending; empty (and absent from the serialised form) for a morph
+        /// whose caps have the same topology.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        carried: Vec<(EntityId, EntityId)>,
     },
 }
 
@@ -349,8 +358,33 @@ impl CopyFit {
     /// The `max_shift` of a morph, 0 for an exact copy.
     pub fn max_shift(&self) -> f64 {
         match self {
-            CopyFit::Morph { max_shift } => *max_shift,
+            CopyFit::Morph { max_shift, .. } => *max_shift,
             _ => 0.0,
+        }
+    }
+
+    /// A morph of at most `max_shift` that carries no slit.
+    pub fn morph(max_shift: f64) -> Self {
+        CopyFit::Morph { max_shift, carried: Vec::new() }
+    }
+
+    /// This fit with the carried slits `carried` (sorted; see [`CopyFit::Morph`]). An exact fit
+    /// stays exact: a slit is carried across a morph only.
+    #[must_use]
+    pub fn with_carried(self, mut carried: Vec<(EntityId, EntityId)>) -> Self {
+        carried.sort_unstable();
+        carried.dedup();
+        match self {
+            CopyFit::Morph { max_shift, .. } => CopyFit::Morph { max_shift, carried },
+            other => other,
+        }
+    }
+
+    /// The carried slits `(edge, face it is carried into)` of a morph, empty otherwise.
+    pub fn carried(&self) -> &[(EntityId, EntityId)] {
+        match self {
+            CopyFit::Morph { carried, .. } => carried,
+            _ => &[],
         }
     }
 }

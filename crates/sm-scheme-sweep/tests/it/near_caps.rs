@@ -181,15 +181,15 @@ fn a_near_pair_is_a_morph_and_its_curve_copies_are_morphs_where_their_ends_move(
     let faces: Vec<_> = p.problem.copies.iter().filter(|c| matches!(c.item.target, Target::Surface(_))).collect();
     assert_eq!(faces.len(), 2);
     for c in &faces {
-        let CopyFit::Morph { max_shift } = c.item.fit else { panic!("{:?}", c.item.fit) };
+        let CopyFit::Morph { max_shift, .. } = c.item.fit.clone() else { panic!("{:?}", c.item.fit) };
         assert!((max_shift - eps).abs() < 1e-12, "{max_shift}");
     }
     // A curve copy whose ends do not move is exact; the pieces under the cut and the cut itself move by eps.
     let edge = |e: EntityId| p.problem.copies.iter().find(|c| c.item.target == Target::Curve(e));
     let piece = edge(b.left_pieces[1]).expect("piece copy");
-    assert!(matches!(piece.item.fit, CopyFit::Morph { max_shift } if (max_shift - eps).abs() < 1e-12), "{:?}", piece.item.fit);
+    assert!(matches!(&piece.item.fit, CopyFit::Morph { max_shift, .. } if (max_shift - eps).abs() < 1e-12), "{:?}", piece.item.fit);
     let cut = edge(b.top_cut).expect("cut copy");
-    assert!(matches!(cut.item.fit, CopyFit::Morph { max_shift } if (max_shift - eps).abs() < 1e-12), "{:?}", cut.item.fit);
+    assert!(matches!(&cut.item.fit, CopyFit::Morph { max_shift, .. } if (max_shift - eps).abs() < 1e-12), "{:?}", cut.item.fit);
     let exact = p.problem.copies.iter().filter(|c| matches!(c.item.target, Target::Curve(_)) && c.item.fit.is_exact()).count();
     assert!(exact >= 2, "the edges on x = 0 and x = 2 copy exactly ({exact})");
     // Members whose path holds a morph carry its shift.

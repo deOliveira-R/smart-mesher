@@ -812,15 +812,16 @@ impl<'a, 'r> Planner<'a, 'r> {
     /// ends) when an end moves more than the tolerance, exact otherwise.
     fn edge_fit(&self, transform: &Transform, vm: &[(EntityId, EntityId)]) -> Result<CopyFit> {
         let shift = self.vertex_shift(transform, vm)?;
-        Ok(if shift > self.tol { CopyFit::Morph { max_shift: shift } } else { CopyFit::Exact })
+        Ok(if shift > self.tol { CopyFit::morph(shift) } else { CopyFit::Exact })
     }
 
     /// A morphed copy must say how far it moves its vertices, and no vertex may move farther (a
     /// copy that is exact up to a small error is not a morph: it fails its verification).
     fn check_fit(&self, i: usize) -> Result<()> {
         let c = &self.p.copies[i].item;
-        let CopyFit::Morph { max_shift } = c.fit else { return Ok(()) };
+        let CopyFit::Morph { max_shift, .. } = &c.fit else { return Ok(()) };
         let bad = |reason: String| SchemeError::Correspondence { source_target: c.source, target: c.target, reason };
+        let max_shift = *max_shift;
         if !(max_shift.is_finite() && max_shift > 0.0) {
             return Err(bad(format!("a morph needs a positive max_shift, got {max_shift}")));
         }

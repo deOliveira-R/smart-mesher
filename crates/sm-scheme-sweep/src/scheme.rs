@@ -262,7 +262,7 @@ pub(crate) fn analyse(input: &MeshInput<'_>, target: Target, sp: &SweepParams, c
                     return Err(why(format!("edge {e} of the target is the image of no edge of the source")));
                 }
             }
-            fits.push(if shift > 0.0 { CopyFit::Morph { max_shift: shift } } else { CopyFit::Exact });
+            fits.push(if shift > 0.0 { CopyFit::morph(shift) } else { CopyFit::Exact });
             transforms.push(tr);
         }
     }
@@ -607,7 +607,7 @@ impl Scheme for Sweep {
                 out.copy(
                     CopyConstraint::new(Target::Surface(*s), Target::Surface(*g), *tr, CopyReason::SweepTarget { volume: target })
                         .with_vertex_map(st.face_vertex_map(cx.input.topo, *s))
-                        .with_fit(*fit),
+                        .with_fit(fit.clone()),
                 );
             }
         }
