@@ -82,8 +82,13 @@ recorded in `two-writers.md` section 3 (question 1).
 - Rows 18 and 24 also behave as designed.
 
 Cloud checks of the tasks: OPS1 `20261216-154301-w69-ops1-crates2` rc=0 and `20261216-170631-w69-ops1-down3` rc=0.
-The later `20261216-170640-w69-ops1-crates9` failed on `fmt` only (fixed in `420aaf2f`). OPS2's own jobs
-(`20261216-183312-w69-ops2-crates`, `20261216-183321-w69-ops2-beavrs`) never started (gce queue full, section 9).
+The later `20261216-170640-w69-ops1-crates9` failed on `fmt` only (fixed in `420aaf2f`). OPS2's `crates` job
+(`20261216-183312-w69-ops2-crates`) was cancelled in the queue. Its BEAVRS timing job `20261216-183321-w69-ops2-beavrs`
+(c3-standard-8) ran late, and the combine collected it (log `w69-combine/ops2-beavrs.txt`). `ModelLayer::changes` on the full deck
+(12,043 volumes, 46,186 faces) costs:
+- 0.000 ms with a shared `Arc`;
+- 30.8 ms for equal content in distinct `Arc`s (no rows);
+- 33.0 ms after one body is deleted (47 rows).
 The combine gate covers every crate (section 9).
 
 ## 2. SOLVE: the interval solve of the full BEAVRS deck
@@ -117,14 +122,14 @@ c3-standard-8 quota was full, stock and dedup interleaved, 3 rounds, one thread;
 | 13x13 | not finished | 1.6 s |
 | full deck | not finished (estimate 16,000 s) | 2.6 s |
 
-**On the combined tree** (section 7, c3-standard-8): the full deck's interval solve finishes inside the 3.7 s
-plan of `mesh.auto` (both phases, 3.9e6 steps each). In W6-8 it was stopped after 3000 s.
+**On the combined tree** (section 7, c3-standard-8): the full deck's two searches (free and capped, 3.9e6 steps each)
+run inside `mesh.auto`, which takes 18.8 s in all. The solve is not timed on its own. In W6-8 it was stopped after 3000 s.
 
 The 16,000 s and 2.6 s of the table come from the profile's prototype patch on c3-standard-4,
 with no stock hash to compare; they are not a run of the merged code on the combined tree. The merged code's
 own legs (job `20261216-183601-w69-solvefix-legs`: the full-deck plan with `SM_IIA_STEPS=1`, and the 17x17
-exit test old against new, 3 rounds) and its `crates` job (`20261216-192247-w69-solvefix-crates4`) have not
-started (gce queue full). The margin of `DEFAULT_MAX_STEPS` (2e10) on the full deck is measured by the combine's own
+exit test old against new, 3 rounds) and its `crates` job (`20261216-192247-w69-solvefix-crates4`) were
+cancelled in the full gce queue. The margin of `DEFAULT_MAX_STEPS` (2e10) on the full deck is measured by the combine's own
 run: 3,901,223 steps per search, 5,100x below the guard (section 7), and the 17x17 hashes after the merge are unchanged in the
 exit-cap run (section 9). Local: the reproducer gives the stock answer in 0.13 s (stock 7.67 s), and the
 reviewer ran the brute-force optimality, preference and lattice modules (18 tests) at `be6f2779`.
@@ -139,12 +144,12 @@ reviewer ran the brute-force optimality, preference and lattice modules (18 test
 - Plans without a set copy keep their bytes: the identity pins do not move (section 8). The 17x17 hashes are unchanged in the exit-cap run (section 9).
 - **Nothing produces a `SetCopy` yet.** The sweep does not emit one (steps 2 to 4). So the 53 many-to-one
   volumes of the mini fixture and the 1,733 of the full deck are still refused by the sweep and fall back
-  to tets that are not conformal with their neighbours.
+  to tets that are not conformal with their neighbours on the mini fixture. On the full deck one such volume stops `mesh.auto` (section 7).
 - The design's questions 1 to 6 (morph for the near volumes, carried slits, κ, instancing, generation
   failures, one target per record) are open for the user (question 3).
 
 Checks: local `cargo test -p sm-scheme-api` (145 + 3 tests), clippy and rustdoc. The FACESET cloud jobs
-(`20261216-183435-w69-faceset-both`, `20261216-203705-w69-faceset-fix2`) never started (gce queue full). The combine gate covers both crates.
+(`20261216-183435-w69-faceset-both`, `20261216-203705-w69-faceset-fix2`) were cancelled in the full gce queue. The combine gate covers both crates.
 
 ## 4. TALK: plain words in the two-writer replies
 
@@ -159,7 +164,7 @@ Checks: local `cargo test -p sm-scheme-api` (145 + 3 tests), clippy and rustdoc.
    `undone_events`, not `events`. This also holds when a conflicting script then fails on the retry.
 4. **Warm socket:** a `/tmp` fallback when the temp-dir path would not fit in `sun_path`.
 
-A lone writer sees no change in any reply. The TALK cloud jobs `20261216-175214-w69-talk-fix-crates` and `-down` never started (gce queue full);
+A lone writer sees no change in any reply. The TALK cloud jobs `20261216-175214-w69-talk-fix-crates` and `-down` were cancelled in the full gce queue;
 the reviewer's job `20261216-170815-w69-talk-review-crates` (on the pre-fix tip) was rc=0.
 
 ## 5. QUALITY: BEAVRS mesh quality and volume per material
@@ -256,15 +261,17 @@ CAD volume and the mesh volume of the meshed volumes.
 | | W6-8 (job `20261216-065605-w68-beavrsfix-full`) | W6-9 combined tree |
 |---|---|---|
 | Stops in | `plan.solve`, past the 3000 s leg cap | `mesh.auto` (`prism`), resolve phase, at 52 s |
-| Interval solve | not finished | two searches (free, then capped), each over 2,563 variables and 649 rows, 3,901,223 goal-term steps each (guard 2e10: margin 5,100x) |
+| Interval solve | not finished | finished inside `mesh.auto` (not timed on its own): two searches (free, then capped), each over 2,563 variables and 649 rows, 3,901,223 goal-term steps each (guard 2e10: margin 5,100x) |
 | Wall / CPU / peak memory | over 3000 s | 52.5 s / 53.4 s / 3.29 GB |
 | Cells, validity, quality, volume per material | none | none (no mesh) |
 
 Stage times (`SM_MESHER_TIMERS`, probe rows):
 - import: 12.6 s;
 - `mesh.default_size` (thickness field build): 18.6 s;
-- `mesh.auto`: 18.8 s, of which plan 3.7 s (including the interval solve);
-- the vertical-edge loop of the script: the rest.
+- `mesh.auto`: 18.8 s (36% of the 52.5 s wall), the stage that stops the run.
+  - The timer's `plan` step is 3.7 s. The two interval searches are printed before it.
+  - The other 15.1 s, which hold the searches, are not attributed by the timers.
+- the vertical-edge loop of the script and the server: the remaining 2.1 s of the 39.5 s script.
 
 The stage that stops it:
 - **Volume#253 has no applicable scheme.**
@@ -273,8 +280,7 @@ The stage that stops it:
   - `tetmesh` is rejected because its face Face#454 cannot be meshed. The triangle schemes are overridden by
     the cap imposition of the swept neighbour Volume#269 (`Caps(1026)`). The quad schemes are overridden by
     Volume#253's own imposition (`Caps(1)`).
-- So the per-volume fallback of `prism` (W6-8) cannot place a tet volume whose face is a sweep cap of a
-  neighbour. A failure of one volume fails the whole `mesh.auto`.
+- A failure of one volume fails the whole `mesh.auto`.
 - No cell budget was reached: the plan never gets to the estimate.
 - **What Volume#253 is** (job `20261217-020420-w69-combine-inspect253b`, `mk.py --inspect 253,269`, log
   `w69-combine/inspect253.txt`):
@@ -284,9 +290,10 @@ The stage that stops it:
     around it (Face#501, 0.470 cm^2). **So it is a many-to-one cap pair: the case FACESET steps 2 to 4 are for.**
   - Its lateral face Face#454 is also the inner wall of Volume#269, the thin ring around the column (caps of
     0.0196 cm^2, the gap), which is swept.
-  - The sweep of Volume#269 asks for a structured lateral face, and tets need a triangulated one. So the tet
-    fallback of the pellet column cannot be conformal there, and the planner refuses it instead of producing
-    a mesh that is not conformal.
+  - My reading of the attempt messages, not measured further: the sweep of Volume#269 asks for a structured
+    lateral face, and tets need a triangulated one, so the tet fallback of the column cannot be placed there.
+  - This differs from the mini fixture, where the 71 refused volumes fall back to tets that are not
+    conformal with their swept neighbours (W6-8). Why the full deck refuses here instead is not understood.
 
 Whether more volumes stop the same way is not known: `mesh.auto` stops at the first. This is the next
 measured cause (open item 6, question 7).
@@ -320,7 +327,7 @@ One-thread rows (`tools/ci/onethread.txt`):
 |---|---|---|---|---|
 | `tools/cloud/run.sh gate` (ci, py, intake) | `20261217-010121-w69-combine-gate3` | c3d-standard-4 (no c3d-standard-8 fit beside the full c3 quota; `gate2` on c3d-standard-8 was cancelled after 3 h in line) | `c41b1250` | **rc=0**: ci rc=0 (2439 s, `onethread.sh` included), py rc=0 (111 s), intake rc=0 (323 s, every verdict as in the manifest) |
 | `tools/cloud/run.sh default-features` | `20261217-015708-w69-combine-defeat` | c3d-standard-4 | `c41b1250` | **rc=0**, 1604 s |
-| `tools/cloud/run.sh exitcaps` | `20261217-000305-w69-combine-exitcaps` (submitted by the orchestrator side) | c3-standard-8, Xeon Platinum 8481C | `370f2f7c` | **rc=0**, 3 rounds under every cap (table below) |
+| `tools/cloud/run.sh exitcaps` | `20261217-000305-w69-combine-exitcaps` (not submitted by this agent) | c3-standard-8, Xeon Platinum 8481C | `370f2f7c` | **rc=0**, 3 rounds under every cap (table below) |
 | GitHub `gate` (`tools/ci.sh`, Linux x86_64, identity rows) | PR #43 | GitHub runner | `776a4b80` | pass, 51m45s |
 | GitHub `default-features` | PR #43 | GitHub runner | `776a4b80` | pass, 33m58s |
 | GitHub `python`, `web` | PR #43 | GitHub runner | `776a4b80` | pass |
@@ -340,9 +347,10 @@ Exit test on the combined tree (17x17 assembly, wedge route), against the caps o
 | 3 | 48.2 s / 87.8 s / 4717 MB | 70.0 s / 70.0 s / 4653 MB |
 
 Every round: 3,531,240 cells (estimate 7,619,869), final hashes `5f5845765a12fe83 c756d7e30cfdff37`, the same as
-W6-8. Wall times are 10% lower than W6-8's combine run (54.0 to 54.4 s and 75.9 to 76.3 s, job
-`20261216-085415-w68-combine-exitcaps`). That is a comparison across two jobs on the same CPU model, not an
-interleaved one; the likely cause is the merged goal terms of the interval solve.
+W6-8 and the base. The base tree `f258746a` ran at 48.2 s (default pool) and 69.6 s (one thread)
+(job `20261216-140535-w69-base-exitcaps`). The combined tree is within 1% of that: these are two jobs on the same CPU
+model, not interleaved, so the difference is noise. The drop from W6-8 (54 s, 76 s) came with the base, which
+holds the planner fix of F16 item 1. SOLVE-FIX's interleaved old-against-new timing never ran.
 
 The cloud gate ran on `c41b1250`, which holds every code commit of the combine; later commits change only this report.
 
@@ -364,6 +372,8 @@ The cloud gate ran on `c41b1250`, which holds every code commit of the combine; 
 1. **Face-set copies stop at step 1.** Steps 2 to 6 remain. The design's six questions need answers first (question 3).
 2. **The layer-height remedy of QUALITY** (one set of heights per piece) is computed, not implemented (question 4).
 3. When the sweep emits set copies, widen `mesh.run`'s declaration to the set and add a conformance case (seam a).
+   Also missing: a valid-neighbour test for seam fix 3. A range member retired before the writer looked, while the
+   other writer acts elsewhere, should still be applied.
 4. Reviewer items not done in this wave:
    - OPS1:
      - drop the vertex rows from `size_uses`;
@@ -387,10 +397,11 @@ The cloud gate ran on `c41b1250`, which holds every code commit of the combine; 
 5. **Cloud capacity.** The gce queue was full most of the day: 8 of 8 slots, 20 to 39 jobs in line.
    - Three runs of another project held slots while only waiting for CPU quota, past their own 240-minute cap.
    - The queue was reworked during the combine. After that, jobs wait for CPUs and no longer hold slots.
-   - Most task jobs never started: OPS2's `crates` and BEAVRS timing, SOLVE-FIX's legs, the FACESET and
-     TALK fix jobs. The combine gate covers their crates.
-   - Not measured: the cost of `ModelLayer::changes` on BEAVRS (OPS2), and the old-against-new 17x17
-     interleaved timing of SOLVE-FIX (the exit caps above give the new side).
+   - These task jobs were cancelled in the queue: OPS2's `crates`, SOLVE-FIX's legs and `crates`, and the
+     FACESET and TALK fix jobs. The combine gate covers their crates.
+   - OPS2's BEAVRS timing ran late and is in section 1.
+   - Not measured: SOLVE-FIX's interleaved old-against-new 17x17 timing. The exit caps and the base run give
+     both sides, from two jobs.
 6. **The full deck stops in `mesh.auto` at Volume#253** (section 7): a volume that is neither sweepable nor
    tet-meshable under the cap imposition of a swept neighbour. Next measured cause; the count of such volumes is unknown.
 
@@ -400,7 +411,8 @@ The cloud gate ran on `c41b1250`, which holds every code commit of the combine; 
    - Accept as is?
    - Or ask for a finer `size_uses` that declares only the cells able to beat the request (firmer ones,
      or equal firmness with a winning level or id)? That would admit row 10. Row 16 stays a conflict.
-2. **The combine's engine change (section 6 b 2):** a turn's own new ids are not counted as changed for
+2. **The combine's two rule changes (section 6 b):** (i) a single literal id that the other writer deleted now
+   lands the script on a side branch instead of failing with `entity-not-found` (beyond design 2.4); (ii) a turn's own new ids are not counted as changed for
    its later statements, so the bound spelling of row 25 is applied. Accept?
 3. **Face sets:** answer questions 1 to 6 of `face-sets.md` section 10 before steps 2 to 6. The
    recommended answers there are (a), (a), κ = 0.1, accept, (a), yes.
