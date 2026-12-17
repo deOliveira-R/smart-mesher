@@ -24,6 +24,7 @@
 //! Volumes are pieces of the decomposition layer (`sm_model_api::PieceRef`), named by
 //! `TopoVolume` / `PartitionCell` ids; see [`Target`]. See `DESIGN.md`.
 
+mod assemble;
 pub mod caps;
 mod classes;
 pub mod copy;

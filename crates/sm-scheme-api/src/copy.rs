@@ -93,7 +93,7 @@ pub fn edge_map(t: &dyn TopologyView, c: &CopyConstraint) -> Result<Vec<(EntityI
 
 /// True if `transform` maps the direction of edge `e` onto that of edge `f` (tangents at the
 /// midpoints). Decides the direction of closed curves, whose ends cannot.
-fn same_direction(t: &dyn TopologyView, e: EntityId, f: EntityId, g: &Transform) -> Result<bool> {
+pub(crate) fn same_direction(t: &dyn TopologyView, e: EntityId, f: EntityId, g: &Transform) -> Result<bool> {
     Ok(g.apply_vector(geom::edge_tangent(t, e, 0.5)?).dot(geom::edge_tangent(t, f, 0.5)?) >= 0.0)
 }
 
@@ -527,7 +527,7 @@ pub fn copy_volume_patches(
 
 /// True if elements oriented with the source normal, once mapped, point against the target
 /// normal (`det(M) M n_s . n_t < 0`).
-fn orientation_flip(t: &dyn TopologyView, s: EntityId, d: EntityId, g: &Transform) -> Result<bool> {
+pub(crate) fn orientation_flip(t: &dyn TopologyView, s: EntityId, d: EntityId, g: &Transform) -> Result<bool> {
     let ps = t.face_outline(s).first().copied().ok_or_else(|| SchemeError::Input(format!("face {s} has no outline")))?;
     let ns = geom::face_normal(t, s, ps)?;
     // Target normal at the image of the same point (matters for curved faces).

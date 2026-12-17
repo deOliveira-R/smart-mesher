@@ -107,6 +107,17 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
             Job::Generate(t) => {
                 let mine: BTreeSet<Target> = claims_by.get(&t).into_iter().flatten().copied().collect();
                 let mut reads: Vec<Target> = children(inp, t)?.into_iter().filter(|c| !mine.contains(c)).collect();
+                if let Some(p) = inp.plans.get(&t)
+                    && let Selection::Assembled { set } = p.selection
+                    && let Some(r) = inp.problem.set_copy(set)
+                {
+                    // An assembled face reads the patches of its sources, of the cuts inside it and of
+                    // the source edges that make up its edges.
+                    let s = &r.item;
+                    reads.extend(s.sources.iter().map(|f| Target::Surface(*f)));
+                    reads.extend(s.inner.iter().filter(|e| e.kind() == sm_core::EntityKind::TopoEdge).map(|e| Target::Curve(*e)));
+                    reads.extend(s.chains.iter().flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))));
+                }
                 if let Some(&(ci, mi)) = class_of.get(&t)
                     && inp.classes[ci].members[mi].mode == CopyMode::Generate
                 {
@@ -199,6 +210,14 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
             let mut cids: Vec<ConstraintId> = Vec::new();
             cids.extend(inp.problem.copies.iter().filter(|c| involved(c.item.source) && involved(c.item.target)).map(|c| c.id));
             cids.extend(inp.problem.claims.iter().filter(|c| involved(c.item.child) && involved(c.item.by)).map(|c| c.id));
+            // A set copy is in the cycle when its target and one of its sources both are.
+            cids.extend(
+                inp.problem
+                    .set_copies
+                    .iter()
+                    .filter(|c| involved(Target::Surface(c.item.target)) && c.item.sources.iter().any(|f| involved(Target::Surface(*f))))
+                    .map(|c| c.id),
+            );
             cids.extend(precedes.iter().filter(|p| involved(p.0) && involved(p.1)).map(|p| p.2));
             cids.sort_unstable();
             return Err(SchemeError::Schedule { jobs: remaining, constraints: cids, reason: "dependency cycle".into() });

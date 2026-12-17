@@ -666,6 +666,11 @@ impl MeshingProblem {
         self.targets.binary_search_by(|p| p.target.cmp(&t)).ok().map(|i| &self.targets[i])
     }
 
+    /// The set copy with constraint id `id` (the list is in id order).
+    pub fn set_copy(&self, id: ConstraintId) -> Option<&Record<SetCopy>> {
+        self.set_copies.binary_search_by(|r| r.id.cmp(&id)).ok().map(|i| &self.set_copies[i])
+    }
+
     /// The first copy constraint whose target is `t`.
     pub fn copy_into(&self, t: Target) -> Option<&Record<CopyConstraint>> {
         self.idx().copy_into.get(&t).map(|&i| &self.copies[i])

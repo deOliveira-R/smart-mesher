@@ -24,6 +24,7 @@ mod replan_reuse;
 mod s4_contracts;
 mod set_check;
 mod set_copy;
+mod set_driver;
 mod sink_goal;
 mod split_piece;
 mod surface_only;

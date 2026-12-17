@@ -9,7 +9,7 @@ use sm_topo_api::{CoedgeKind, TopologyView, TopologyViewExt};
 
 const TOL: f64 = 1e-9;
 
-fn lift() -> Transform {
+pub(crate) fn lift() -> Transform {
     Transform::translation(Vector3::new(0.0, 0.0, 1.0))
 }
 
@@ -18,7 +18,7 @@ fn edges_of(t: &dyn TopologyView, f: EntityId) -> Vec<EntityId> {
 }
 
 /// The set copy of the two bottom faces onto the top: each top edge is the chain of its image.
-fn good(t: &dyn TopologyView, fx: &Fixture) -> SetCopy {
+pub(crate) fn good(t: &dyn TopologyView, fx: &Fixture) -> SetCopy {
     let mut chains = Vec::new();
     let mut vmap = Vec::new();
     for te in edges_of(t, fx.target) {
@@ -43,7 +43,10 @@ fn good(t: &dyn TopologyView, fx: &Fixture) -> SetCopy {
     }
     vmap.sort_unstable();
     vmap.dedup();
-    SetCopy::new(fx.sources.to_vec(), fx.target, lift(), CopyReason::User).with_chains(chains).with_vertex_map(vmap)
+    // The cut between the two sources is inner: the driver keys the nodes of inner entities only.
+    let cut: Vec<EntityId> = edges_of(t, fx.sources[0]).into_iter().filter(|e| edges_of(t, fx.sources[1]).contains(e)).collect();
+    assert_eq!(cut.len(), 1);
+    SetCopy::new(fx.sources.to_vec(), fx.target, lift(), CopyReason::User).with_chains(chains).with_vertex_map(vmap).with_inner(cut)
 }
 
 fn err(t: &dyn TopologyView, s: &SetCopy) -> String {
@@ -121,7 +124,9 @@ fn an_inner_boundary_edge_with_no_chain_is_refused() {
     let mut s = good(&t, &fx);
     // Drop a chain and declare its (boundary) source edge inner: no target edge would be built from it.
     let c = s.chains.remove(0);
-    s = s.with_inner(vec![c.sources[0].0]);
+    let mut inner = s.inner.clone();
+    inner.push(c.sources[0].0);
+    s = s.with_inner(inner);
     let e = err(&t, &s);
     assert!(e.contains("boundary edge of the sources"), "{e}");
 }

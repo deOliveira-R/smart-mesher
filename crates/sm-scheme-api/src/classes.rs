@@ -23,6 +23,10 @@ pub(crate) struct ClassInput<'a> {
     pub resolved: &'a BTreeSet<Target>,
     /// Targets with `Role::SweepSource`.
     pub sweep_sources: &'a BTreeSet<Target>,
+    /// Targets written by a set copy ([`crate::SetCopy`]), with its constraint id: faces assembled
+    /// from a finer partition. Such a target is a directed producer, so it is always the root of
+    /// its class and a class holds at most one.
+    pub assembled: &'a BTreeMap<Target, ConstraintId>,
     /// Targets with a hard (non-copy) scheme intent.
     pub hard: &'a BTreeSet<Target>,
     /// Targets whose intent is the `copy` scheme (never roots).
@@ -86,8 +90,9 @@ pub(crate) fn build_classes(inp: &ClassInput<'_>) -> Result<Vec<CopyClass>> {
     Ok(out)
 }
 
-fn root_key(inp: &ClassInput<'_>, t: Target) -> (u8, u8, u8, u8, u8, Target) {
+fn root_key(inp: &ClassInput<'_>, t: Target) -> (u8, u8, u8, u8, u8, u8, Target) {
     (
+        u8::from(!inp.assembled.contains_key(&t)),
         u8::from(inp.copy_intent.contains(&t)),
         u8::from(!inp.resolved.contains(&t)),
         u8::from(!inp.sweep_sources.contains(&t)),
@@ -111,6 +116,18 @@ fn build_one(
     members: &[usize],
     own: &[usize],
 ) -> Result<CopyClass> {
+    // Two producers in one class: the later set copy is the one to drop.
+    let mut producers: Vec<(ConstraintId, Target)> =
+        members.iter().filter_map(|&i| inp.assembled.get(&nodes[i]).map(|id| (*id, nodes[i]))).collect();
+    producers.sort_unstable();
+    if let [first, second, ..] = producers.as_slice() {
+        return Err(SchemeError::CopyConflict {
+            target: second.1,
+            first: first.0,
+            second: second.0,
+            reason: format!("two set copies write one class: {:?} and {:?}", first.1, second.1),
+        });
+    }
     let root_ix =
         members.iter().copied().min_by_key(|&i| root_key(inp, nodes[i])).ok_or_else(|| SchemeError::Input("empty copy class".into()))?;
     let root = nodes[root_ix];
@@ -256,6 +273,7 @@ mod tests {
             topo,
             copies,
             claimed: &none,
+            assembled: &BTreeMap::new(),
             resolved: &none,
             sweep_sources: &none,
             hard: &none,

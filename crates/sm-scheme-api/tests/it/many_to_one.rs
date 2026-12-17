@@ -87,10 +87,17 @@ fn polyhedron(t: &mut CellComplex, pts: &[Point3], cycles: &[&[usize]]) -> (Enti
 
 pub(crate) fn fixture() -> (CellComplex, Fixture) {
     let mut t = CellComplex::new();
-    let fx = with_op(&mut t, OpId(1), |t| {
+    let fx = fixture_at(&mut t, 1, 0.0);
+    (t, fx)
+}
+
+/// The fixture shifted by `dx` along x, added to `t` by operation `op` (the face-set driver tests
+/// put two of them in one complex).
+pub(crate) fn fixture_at(t: &mut CellComplex, op: u64, dx: f64) -> Fixture {
+    with_op(t, OpId(op), |t| {
         // Bottom 0..6 (z = 0), top 6..12 (z = 1): (0,0) (1,0) (2,0) (0,1) (1,1) (2,1).
         let xy = [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (0.0, 1.0), (1.0, 1.0), (2.0, 1.0)];
-        let pts: Vec<Point3> = [0.0, 1.0].iter().flat_map(|z| xy.iter().map(move |(x, y)| Point3::new(*x, *y, *z))).collect();
+        let pts: Vec<Point3> = [0.0, 1.0].iter().flat_map(|z| xy.iter().map(move |(x, y)| Point3::new(*x + dx, *y, *z))).collect();
         let cycles: [&[usize]; 9] = [
             &[0, 3, 4, 1],         // source: bottom left (-z)
             &[1, 4, 5, 2],         // source: bottom right (-z)
@@ -105,8 +112,7 @@ pub(crate) fn fixture() -> (CellComplex, Fixture) {
         let (volume, faces, edges) = polyhedron(t, &pts, &cycles);
         Ok(Fixture { volume, sources: [faces[0], faces[1]], target: faces[2], edges: [edges[&(0, 1)], edges[&(0, 3)], edges[&(0, 6)]] })
     })
-    .unwrap();
-    (t, fx)
+    .unwrap()
 }
 
 // ------------------------------------------------------------------ the m2one scheme
