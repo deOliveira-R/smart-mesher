@@ -24,7 +24,7 @@ Combine commits on top:
 4. `370f2f7c`: the second seam fix, for a member the other writer deleted (section 6 b 3).
 5. Later: this report.
 
-**For the user before the merge (F4 item 3):** no global pin moves on macOS (bless check rc=0, census 0 differing of 300 keys), and GitHub's gate asserts the 120 identity rows on Linux x86_64. **The intake rows are not measured yet**: only the cloud gate runs `milestone_w5_intake` (GitHub's gate does not), and that job has not started (section 9). A BEAVRS intake row may flip now that `plan.solve` is fast, so **do not merge before the intake step and the full deck run are read.**
+**For the user before the merge (F4 item 3):** no global pin moves on macOS (bless check rc=0, census 0 differing of 300 keys), and GitHub's gate asserts the 120 identity rows on Linux x86_64. **No intake verdict flips**: the cloud gate's intake step (`milestone_w5_intake`) passed, so every verdict is as in `tools/intake/manifest.json`. The BEAVRS rows stay refused: the deck gets past `plan.solve` now, but `mesh.auto` refuses it at Volume#253 (section 7).
 
 ## 1. OPS: ops declare what they read (two-writers.md 7.4, F16 items 4 and 5)
 
@@ -117,13 +117,16 @@ c3-standard-8 quota was full, stock and dedup interleaved, 3 rounds, one thread;
 | 13x13 | not finished | 1.6 s |
 | full deck | not finished (estimate 16,000 s) | 2.6 s |
 
-The 16,000 s and 2.6 s of the full deck come from the profile's prototype patch on c3-standard-4,
+**On the combined tree** (section 7, c3-standard-8): the full deck's interval solve finishes inside the 3.7 s
+plan of `mesh.auto` (both phases, 3.9e6 steps each). In W6-8 it was stopped after 3000 s.
+
+The 16,000 s and 2.6 s of the table come from the profile's prototype patch on c3-standard-4,
 with no stock hash to compare; they are not a run of the merged code on the combined tree. The merged code's
 own legs (job `20261216-183601-w69-solvefix-legs`: the full-deck plan with `SM_IIA_STEPS=1`, and the 17x17
 exit test old against new, 3 rounds) and its `crates` job (`20261216-192247-w69-solvefix-crates4`) have not
-started (gce queue full). So the margin of `DEFAULT_MAX_STEPS` (2e10) on the full deck is still an estimate
-(about 1e8 steps or fewer, from 0.16 s of `row_extra`), and the 17x17 hashes after the merge are measured only
-by the exit-cap run (section 9). Local: the reproducer gives the stock answer in 0.13 s (stock 7.67 s), and the
+started (gce queue full). The margin of `DEFAULT_MAX_STEPS` (2e10) on the full deck is measured by the combine's own
+run: 3,901,223 steps per search, 5,100x below the guard (section 7), and the 17x17 hashes after the merge are unchanged in the
+exit-cap run (section 9). Local: the reproducer gives the stock answer in 0.13 s (stock 7.67 s), and the
 reviewer ran the brute-force optimality, preference and lattice modules (18 tests) at `be6f2779`.
 
 ## 3. FACESET: copies from a set of faces to one face (F16 item 2)
@@ -133,7 +136,7 @@ reviewer ran the brute-force optimality, preference and lattice modules (18 test
   `Selection::Assembled`, `Requirements::copy_set`, and the plan-time check `check_set_copy` (section 4.2).
 - New in `sm-scheme-sweep`: the `Columns` fields `sets` and `inner` (empty and absent from the
   serialised form today).
-- Plans without a set copy keep their bytes: the identity pins do not move (section 8). The 17x17 hashes are checked by the exit-cap run, which has not run (section 9).
+- Plans without a set copy keep their bytes: the identity pins do not move (section 8). The 17x17 hashes are unchanged in the exit-cap run (section 9).
 - **Nothing produces a `SetCopy` yet.** The sweep does not emit one (steps 2 to 4). So the 53 many-to-one
   volumes of the mini fixture and the 1,733 of the full deck are still refused by the sweep and fall back
   to tets that are not conformal with their neighbours.
@@ -247,7 +250,46 @@ and estimate, the stage seconds, cells by shape, `mesh.validate`, the `openfoam`
 and peak memory (`/usr/bin/time -v`), the `iia:` step counts of the interval solve, and per material the
 CAD volume and the mesh volume of the meshed volumes.
 
-**Status: not run.** The job waits in the gce queue (section 9).
+**Result: the deck still does not mesh, but the interval solve is no longer what stops it.** Job
+`20261216-212011-w69-combine-beavrs`, Xeon Platinum 8481C, 8 threads (log copied to `w69-combine/beavrs-out/`):
+
+| | W6-8 (job `20261216-065605-w68-beavrsfix-full`) | W6-9 combined tree |
+|---|---|---|
+| Stops in | `plan.solve`, past the 3000 s leg cap | `mesh.auto` (`prism`), resolve phase, at 52 s |
+| Interval solve | not finished | two searches (free, then capped), each over 2,563 variables and 649 rows, 3,901,223 goal-term steps each (guard 2e10: margin 5,100x) |
+| Wall / CPU / peak memory | over 3000 s | 52.5 s / 53.4 s / 3.29 GB |
+| Cells, validity, quality, volume per material | none | none (no mesh) |
+
+Stage times (`SM_MESHER_TIMERS`, probe rows):
+- import: 12.6 s;
+- `mesh.default_size` (thickness field build): 18.6 s;
+- `mesh.auto`: 18.8 s, of which plan 3.7 s (including the interval solve);
+- the vertical-edge loop of the script: the rest.
+
+The stage that stops it:
+- **Volume#253 has no applicable scheme.**
+  - `map`: "4 faces; map needs exactly 6".
+  - `sweep`: "no pair of faces gives columns (last: source and target share a vertex)".
+  - `tetmesh` is rejected because its face Face#454 cannot be meshed. The triangle schemes are overridden by
+    the cap imposition of the swept neighbour Volume#269 (`Caps(1026)`). The quad schemes are overridden by
+    Volume#253's own imposition (`Caps(1)`).
+- So the per-volume fallback of `prism` (W6-8) cannot place a tet volume whose face is a sweep cap of a
+  neighbour. A failure of one volume fails the whole `mesh.auto`.
+- No cell budget was reached: the plan never gets to the estimate.
+- **What Volume#253 is** (job `20261217-020420-w69-combine-inspect253b`, `mk.py --inspect 253,269`, log
+  `w69-combine/inspect253.txt`):
+  - A fuel pellet column: a cylinder of radius 0.392 cm at x, y about -10.08 cm, from z 36.748 to 402.508 cm.
+  - Its bottom cap is one disc (Face#453, 0.483 cm^2).
+  - Its top cap is split into a small disc of radius about 0.065 cm (Face#502, 0.0131 cm^2) and the ring
+    around it (Face#501, 0.470 cm^2). **So it is a many-to-one cap pair: the case FACESET steps 2 to 4 are for.**
+  - Its lateral face Face#454 is also the inner wall of Volume#269, the thin ring around the column (caps of
+    0.0196 cm^2, the gap), which is swept.
+  - The sweep of Volume#269 asks for a structured lateral face, and tets need a triangulated one. So the tet
+    fallback of the pellet column cannot be conformal there, and the planner refuses it instead of producing
+    a mesh that is not conformal.
+
+Whether more volumes stop the same way is not known: `mesh.auto` stops at the first. This is the next
+measured cause (open item 6, question 7).
 
 Before this wave (W6-8, job `20261216-065605-w68-beavrsfix-full`): the plan stages take seconds, then
 `plan.solve` runs past the 3000 s leg cap.
@@ -264,7 +306,7 @@ Before this wave (W6-8, job `20261216-065605-w68-beavrsfix-full`): the plan stag
 | `rtbench`, `flat`, `viewdist` | unchanged | 0 | none |
 | Linux rows | not checked locally (`--no-linux`); the GitHub gate asserts the 120 rows on Linux x86_64 | | |
 
-Nothing was blessed. No hash literal in a test moved. `tools/intake/manifest.json` is unchanged. **Intake verdicts: not measured** (the cloud gate's intake step has not run).
+Nothing was blessed. No hash literal in a test moved. `tools/intake/manifest.json` is unchanged. **Intake: no verdict flips** (cloud gate, intake step rc=0, section 9).
 
 One-thread rows (`tools/ci/onethread.txt`):
 - sm-sizing `reproducer::` (a pinned hash, and 1 against 4 threads) and
@@ -276,21 +318,33 @@ One-thread rows (`tools/ci/onethread.txt`):
 
 | Check | Job | Machine | Commit | Result |
 |---|---|---|---|---|
-| `tools/cloud/run.sh gate` (ci, py, intake) | `20261216-214828-w69-combine-gate2` | c3d-standard-8 | `4c2f399a` | **not run**: queued since 21:48 UTC, gce full |
-| `tools/cloud/run.sh default-features` | not submitted (two jobs per agent) | | | |
-| `tools/cloud/run.sh exitcaps` | `20261217-000305-w69-combine-exitcaps` (submitted by the orchestrator side) | c3-standard-8 | `370f2f7c` | **not run**: queued |
+| `tools/cloud/run.sh gate` (ci, py, intake) | `20261217-010121-w69-combine-gate3` | c3d-standard-4 (no c3d-standard-8 fit beside the full c3 quota; `gate2` on c3d-standard-8 was cancelled after 3 h in line) | `c41b1250` | **rc=0**: ci rc=0 (2439 s, `onethread.sh` included), py rc=0 (111 s), intake rc=0 (323 s, every verdict as in the manifest) |
+| `tools/cloud/run.sh default-features` | `20261217-015708-w69-combine-defeat` | c3d-standard-4 | `c41b1250` | **rc=0**, 1604 s |
+| `tools/cloud/run.sh exitcaps` | `20261217-000305-w69-combine-exitcaps` (submitted by the orchestrator side) | c3-standard-8, Xeon Platinum 8481C | `370f2f7c` | **rc=0**, 3 rounds under every cap (table below) |
 | GitHub `gate` (`tools/ci.sh`, Linux x86_64, identity rows) | PR #43 | GitHub runner | `776a4b80` | pass, 51m45s |
 | GitHub `default-features` | PR #43 | GitHub runner | `776a4b80` | pass, 33m58s |
 | GitHub `python`, `web` | PR #43 | GitHub runner | `776a4b80` | pass |
 | GitHub, all four | PR #43 | GitHub runner | `370f2f7c` | pass (gate 49m52s, default-features 32m37s, python, web) |
+| GitHub, all four | PR #43 | GitHub runner | `c41b1250` | pass (gate 41m39s, default-features 26m26s, python, web) |
 | `cargo fmt --all -- --check` | local | macOS arm64 | `370f2f7c` | rc=0 |
 | `tools/ci/onethread.sh --check` | local | macOS arm64 | `4c2f399a` | rc=0 |
 | `tools/bless.sh --check --no-linux all`, census compare | local | macOS arm64 | `4c2f399a` | rc=0, nothing moved |
 | Local named tests | local | macOS arm64 | `370f2f7c` | sm-server `writers::` 15/15, `everyday_pairs` 18/18; sm-mesher `conformance::` 16/16; sm-lang all; sm-engine `two_writers` 32/32; clippy of sm-lang, sm-engine, sm-server clean |
 
-The cloud gate carries `4c2f399a`. The later commits are `776a4b80` (docs, the onethread header) and
-`370f2f7c` (the deleted-member seam fix, section 6). GitHub's gate runs `tools/ci.sh` on them, but not the
-intake step and not the exit caps.
+Exit test on the combined tree (17x17 assembly, wedge route), against the caps of F14 item 2:
+
+| Round | Default pool, wall / CPU / peak (cap 85 s, 7 GB) | One thread, wall / CPU / peak (caps 115 s, 115 s, 7 GB) |
+|---|---|---|
+| 1 | 49.0 s / 88.8 s / 4715 MB | 70.6 s / 70.6 s / 4654 MB |
+| 2 | 48.8 s / 88.5 s / 4708 MB | 70.3 s / 70.3 s / 4653 MB |
+| 3 | 48.2 s / 87.8 s / 4717 MB | 70.0 s / 70.0 s / 4653 MB |
+
+Every round: 3,531,240 cells (estimate 7,619,869), final hashes `5f5845765a12fe83 c756d7e30cfdff37`, the same as
+W6-8. Wall times are 10% lower than W6-8's combine run (54.0 to 54.4 s and 75.9 to 76.3 s, job
+`20261216-085415-w68-combine-exitcaps`). That is a comparison across two jobs on the same CPU model, not an
+interleaved one; the likely cause is the merged goal terms of the interval solve.
+
+The cloud gate ran on `c41b1250`, which holds every code commit of the combine; later commits change only this report.
 
 ## 10. Additions to the frozen crates (for rulings.md)
 
@@ -322,7 +376,7 @@ intake step and not the exit caps.
      - compare overlays by content, not by `Arc` pointer;
      - `handles_of` allocates in a per-cell loop;
      - the property test lives in sm-mesher, not in sm-server (orchestrator to confirm).
-   - SOLVE-FIX: `max_steps` rustdoc "approximately". The full-deck margin of `DEFAULT_MAX_STEPS` is an estimate until the legs job runs.
+   - SOLVE-FIX: `max_steps` rustdoc "approximately". The full-deck margin of `DEFAULT_MAX_STEPS` is measured on the combined tree: 3.9e6 steps against 2e10 (section 7).
    - FACESET: check every `inner` entry, and add a test that only rule 4 catches.
    - TALK: a set derived by `in` from a bound set loses the bound mark (a needless conflict, never a lost update); `Volume#*` and gone ids.
    - QUALITY:
@@ -330,8 +384,15 @@ intake step and not the exit caps.
      - say in the doc comments that `t_max` is read from the mesh;
      - describe `sweepable()` as it filters;
      - the three BEAVRS tests run over 60 s inside the full binary.
-5. **Cloud capacity.** The gce queue was full all day: 8 of 8 slots, about 20 jobs in line. Runs of
-   another project went past their own 240-minute cap. Most task jobs never started. See section 9 for what ran here.
+5. **Cloud capacity.** The gce queue was full most of the day: 8 of 8 slots, 20 to 39 jobs in line.
+   - Three runs of another project held slots while only waiting for CPU quota, past their own 240-minute cap.
+   - The queue was reworked during the combine. After that, jobs wait for CPUs and no longer hold slots.
+   - Most task jobs never started: OPS2's `crates` and BEAVRS timing, SOLVE-FIX's legs, the FACESET and
+     TALK fix jobs. The combine gate covers their crates.
+   - Not measured: the cost of `ModelLayer::changes` on BEAVRS (OPS2), and the old-against-new 17x17
+     interleaved timing of SOLVE-FIX (the exit caps above give the new side).
+6. **The full deck stops in `mesh.auto` at Volume#253** (section 7): a volume that is neither sweepable nor
+   tet-meshable under the cap imposition of a swept neighbour. Next measured cause; the count of such volumes is unknown.
 
 ## 12. Questions for the user
 
@@ -345,5 +406,12 @@ intake step and not the exit caps.
    recommended answers there are (a), (a), κ = 0.1, accept, (a), yes.
 4. **QUALITY remedy:** implement one set of layer heights per swept piece? It removes 94.7% of the
    failing faces at an extra-layer cost not yet measured.
-5. **Merging without the cloud results?** The intake step, the full BEAVRS deck and the exit caps are not measured because the gce queue was full. Wait for them (recommended), or merge on GitHub's green?
+5. **Machine of the cloud gate.** It ran on c3d-standard-4 instead of c3d-standard-8: no 8-CPU c3d fit beside the full c3 quota. Every step passed. Accept?
 6. **`all volumes` as a target set** drops a volume the other writer deleted, while a literal range now conflicts (section 6 b 3). Should a whole-kind target set conflict whenever that kind's ids are `born` or `gone`?
+7. **The next BEAVRS step.** The deck now stops at a many-to-one pellet column (Volume#253) whose tet fallback
+   would face a swept neighbour.
+   - (a) FACESET steps 2 to 4 next. They make such columns sweepable, and they are the designed fix.
+   - (b) Let `prism` demote a refused volume's swept neighbours to tets as well. This is quicker, but gives
+     more tets and is not conformal with the rest.
+   - (c) First count how many volumes stop this way (a probe of the whole deck).
+   - Recommended: (a), with (c) as its first measurement.
