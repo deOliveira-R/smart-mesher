@@ -653,6 +653,15 @@ and per-layer rows. With `mesh.size` declared as "reads the model row of its tar
 and 16 conflicted, because a webcut or merge elsewhere rewrites V1's faces in the `model`
 layer. `mesh.size` without `auto` never looks at geometry.
 
+**A webcut conflicts with any change of the intent settings, and with sizes on what it rewrites.**
+`rewrite_uses` (the `uses` of the webcut and the other rewriting ops in sm-model and sm-boolean)
+declares the intent layer's global rows (defaults, budgets), besides the intent rows of the
+closure `k`, of `named` (the color and boundary records of the cells of the closure and of their
+deck mates) and of the owning bodies, because the reactions `on_succession` and `on_retired` may
+rewrite those. So a webcut by one writer conflicts with every change of the intent global rows by
+the other (a default size, a budget), and with a size on a cell it rewrites; a size on an
+unrelated cell does not conflict with it.
+
 **Coarse until the hooks exist.** Before section 7.4 lands, every layer says `Unknown` and every
 op says `Everything`, so rows 1, 3, 5, 7, 10, 12, 13 and 16 conflict too. It is safe, but in
 that state nearly every command of an agent working beside the user would land on a side

@@ -382,6 +382,22 @@ fn a_literal_range_with_a_member_deleted_in_between_conflicts() {
     }
 }
 
+/// The valid-neighbour case of the deleted-member rule: a member deleted BEFORE the writer looked
+/// is not "in between", so while the other writer acts elsewhere the range is still applied.
+#[test]
+fn a_range_with_a_member_deleted_before_the_writer_looked_is_applied() {
+    let mut s = server();
+    let (mut user, mut agent) = (Client::plain(), Client::named("agent"));
+    let bodies: Vec<String> = (0..3).map(|_| user.make(&mut s, "model.create_brick", brick(), "body").0).collect();
+    user.apply(&mut s, "model.delete", json!({"bodies": [bodies[1]]})).0.expect("the user deletes a brick");
+    agent.status(&mut s);
+    user.make(&mut s, "model.create_brick", brick(), "body");
+    let (r, w) = run_script(&mut agent, &mut s, "mesh.size(targets: Volume#1..3, size: 0.5)\n");
+    r.unwrap_or_else(|e| panic!("{e} {}", e.data));
+    let w = w.expect("reply");
+    assert!(w.conflict.is_none(), "a member gone before the writer looked is no conflict: {:?}", w.conflict);
+}
+
 /// The other side of the bound-id rule of rows 25 and 27 (combine): a later statement of a script
 /// that uses an entity changed in between still conflicts. Only the turn's own new entities are
 /// passed over.
