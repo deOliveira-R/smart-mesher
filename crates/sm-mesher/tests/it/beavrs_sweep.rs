@@ -54,9 +54,9 @@ const SIZING: &str = "mesh.default_size(function: \"thickness\", params: {k: 0.2
     for e in all edges {\n  let me = model.measure(entity: e)\n  if (me.bbox.hi[2] - me.bbox.lo[2]) > 0.000001 and (me.bbox.hi[0] - me.bbox.lo[0]) < 0.000001 and (me.bbox.hi[1] - me.bbox.lo[1]) < 0.000001 {\n    set vert = vert | e\n  }\n}\n\
     mesh.size(targets: vert, size: 10.0)\n";
 
-/// Volumes in the fixture, and how many the sweep refuses today (see the module text).
+/// Volumes in the fixture, and how many the sweep refuses today (none: see the module text).
 const VOLUMES: usize = 371;
-const REFUSED: usize = 18;
+const REFUSED: usize = 0;
 /// The box of the 3x3 fixture: `(3 * 1.25984)^2 * 460`.
 const BOX: f64 = 3.0 * 1.25984 * 3.0 * 1.25984 * 460.0;
 
@@ -69,10 +69,14 @@ fn sweepable() -> (Vec<String>, usize) {
 }
 
 #[test]
-fn the_mini_beavrs_sweep_refusals_are_the_18_volumes_with_near_coincident_cap_partitions() {
+fn the_mini_beavrs_sweep_refuses_no_volume() {
     let (ok, n) = sweepable();
     assert_eq!(n, VOLUMES);
-    assert_eq!(n - ok.len(), REFUSED, "volumes the sweep refuses (205 before BEAVRS-FIX, 71 before the nested caps, 36 before the chains)");
+    assert_eq!(
+        n - ok.len(),
+        REFUSED,
+        "volumes the sweep refuses (205 before BEAVRS-FIX, 71 before the nested caps, 36 before the chains, 18 before the morph)"
+    );
 }
 
 /// What one meshed run says.
@@ -114,7 +118,7 @@ fn mesh_sweepable(list: &str) -> Run {
         &mut s,
         &format!(
             "{SIZING}let sel = [{list}]\nlet au = mesh.auto(strategy: \"prism\", targets: sel)\nlet m = mesh.run(targets: sel)\n\
-             let val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.valid, val.total\n\
+             let val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.valid, val.total\nprint \"valid_codes\", val.by_code\n\
              let q0 = mesh.quality(mesh: m.mesh[0], profile: \"openfoam\")\nfor mt in q0.metrics {{\n  print \"pre\", mt.metric, mt.n_fail, mt.summary.max\n}}\n\
              let cyl = all faces - all faces\nfor f in all faces {{\n  let fm = model.measure(entity: f)\n  let fdx = fm.bbox.hi[0] - fm.bbox.lo[0]\n  let fdy = fm.bbox.hi[1] - fm.bbox.lo[1]\n  let fdz = fm.bbox.hi[2] - fm.bbox.lo[2]\n  if fdz > 0.5 and fm.area > ((fdx * fdx + fdy * fdy) ** 0.5) * fdz * 1.000001 {{\n    set cyl = cyl | f\n  }}\n}}\n\
              mesh.preserve_volume(mesh: m.mesh[0], surfaces: cyl)\n\
@@ -156,7 +160,13 @@ fn the_sweepable_mini_beavrs_volumes_mesh_valid_with_their_cad_volumes() {
     let (ok, n) = sweepable();
     let r = mesh_sweepable(&ok.join(", "));
     let one = |k: &str| lines(&r.out, k).next().unwrap_or("").to_owned();
-    assert_eq!(one("valid"), "true 0");
+    // Before the move: valid, but for the planarity of the quads between two columns that the near
+    // volumes slant (the gradual shift of 3.4e-4 cm over a layer; at 1e-3 the mesh is valid, below).
+    let codes0 = one("valid_codes");
+    assert!(
+        one("valid") == "true 0" || codes0.trim_matches(['{', '}']).split(',').all(|c| c.trim().starts_with("geom.planar")),
+        "before the move: {codes0}"
+    );
     // After the volume-preserving move the mesh has no invalid cell, but the quads next to the
     // circle that a nested cap cuts into a coarser cap are slightly warped: the move shifts the nodes
     // of a cylinder face and its circles and leaves the interior alone (`volfit.rs`), and the circle of

@@ -6,8 +6,8 @@ use crate::fit::{best_effort_transform, fit_target_transform};
 use crate::params::{SweepParams, TargetMode};
 use sm_core::{EntityId, Point3, Transform, Vector3};
 use sm_scheme_api::{
-    Applicability, Caps, CopyConstraint, CopyReason, EdgeChain, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, MeshInput,
-    Params, Patch, PlanCtx, Rel, Requirements, Role, Scheme, SchemeDim, SchemeError, SchemeName, SetCopy, Target, geom,
+    Applicability, Caps, CopyConstraint, CopyFit, CopyReason, EdgeChain, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink,
+    MeshInput, Params, Patch, PlanCtx, Rel, Requirements, Role, Scheme, SchemeDim, SchemeError, SchemeName, SetCopy, Target, geom,
 };
 use sm_topo_api::{Side, TopologyView, TopologyViewExt};
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,6 +34,8 @@ pub(crate) struct Analysis {
     pub transforms: Vec<Transform>,
     /// The set copy of a sweep of nested caps (`columns.is_set()`).
     pub set: Option<SetCopy>,
+    /// The fit of each pair's copy: a morph for a pair that has near vertex pairs.
+    pub fits: Vec<CopyFit>,
 }
 
 fn outward_normal(t: &dyn TopologyView, volume: EntityId, face: EntityId) -> Result<Vector3, String> {
@@ -76,8 +78,17 @@ fn cap_groups(t: &dyn TopologyView, volume: EntityId, faces: &[EntityId]) -> Vec
 
 /// The columns of the piece swept between two sets of equal size of coplanar cap faces (caps
 /// imprinted by neighbours of a different extent), the lowest valid pair of sets. `None` when
-/// no two opposite planar groups of the same size above one give columns.
-fn cap_set_columns(t: &dyn TopologyView, volume: EntityId, one: &[(EntityId, Vec<EntityId>)], faces: &[EntityId]) -> Option<Columns> {
+/// no two opposite planar groups of the same size above one give columns. With [`Reach::Near`]
+/// vertices a small distance apart are matched (a gradual shift, `CopyFit::Morph`); `near_msg`
+/// keeps the first refusal that names the near limit.
+fn cap_set_columns(
+    t: &dyn TopologyView,
+    volume: EntityId,
+    one: &[(EntityId, Vec<EntityId>)],
+    faces: &[EntityId],
+    reach: Reach,
+    near_msg: &mut Option<String>,
+) -> Option<Columns> {
     let groups = cap_groups(t, volume, faces);
     for (i, a) in groups.iter().enumerate() {
         if a.faces.len() < 2 {
@@ -91,12 +102,20 @@ fn cap_set_columns(t: &dyn TopologyView, volume: EntityId, one: &[(EntityId, Vec
             // stacked pieces share one direction and one source layer.
             let a_first = [a.normal.z, a.normal.y, a.normal.x].into_iter().find(|c| c.abs() > 1e-9).is_some_and(|c| c < 0.0);
             let (s, g) = if a_first { (a, b) } else { (b, a) };
-            if let Ok(c) = discover_sets_with(t, one, &s.faces, &g.faces, Reach::Relaxed) {
-                return Some(c);
+            match discover_sets_with(t, one, &s.faces, &g.faces, reach) {
+                Ok(c) => return Some(c),
+                Err(e) => note_near(near_msg, &e.to_string()),
             }
         }
     }
     None
+}
+
+/// Keep the first refusal that is about the near limit (the message of a pair just beyond it).
+fn note_near(slot: &mut Option<String>, msg: &str) {
+    if slot.is_none() && msg.contains("near limit") {
+        *slot = Some(msg.to_owned());
+    }
 }
 
 /// The columns of the piece swept from a finer partition of one cap to one coarse face on the
@@ -133,18 +152,28 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
     let v = target.entity().ok_or("a sweep meshes a single piece")?;
     let one = [(v, faces.clone())];
     match (&sp.source, &sp.target) {
-        (Some(s), Some(g)) => match (s.as_slice(), g.as_slice()) {
-            ([s], [g]) => discover_columns(t, &one, *s, *g),
-            _ => discover_column_sets(t, &one, s, g),
+        (Some(s), Some(g)) => {
+            let first = match (s.as_slice(), g.as_slice()) {
+                ([s], [g]) => discover_columns(t, &one, *s, *g),
+                _ => discover_column_sets(t, &one, s, g),
+            };
+            // Given faces whose cuts lie a small distance apart: the same match as the last automatic pass.
+            first
+                .or_else(|e| match discover_sets_with(t, &one, s, g, Reach::Near) {
+                    Ok(c) => Ok(c),
+                    Err(n) if n.to_string().contains("near limit") => Err(n),
+                    Err(_) => Err(e),
+                })
+                .map(|c| (c, 1))
+                .map_err(|e| e.to_string())
         }
-        .map(|c| (c, 1))
-        .map_err(|e| e.to_string()),
         (None, None) => {
             let mut last = String::from("the piece has fewer than two faces");
             let verts = vertex_lists(t, &faces);
             // Every pair of faces, lowest first. The strict pass is what the sweep always did and
             // names the refusal; a piece it gives nothing for gets the relaxed pass (imprinted
             // caps), then equal sets of cap faces.
+            let near_slot = std::cell::RefCell::new(None::<String>);
             let pass = |reach: Reach, last: Option<&mut String>| -> Option<(Columns, usize)> {
                 let mut first: Option<Columns> = None;
                 let mut valid = 0usize;
@@ -168,6 +197,7 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
                                 }
                             }
                             Err(e) => {
+                                note_near(&mut near_slot.borrow_mut(), &e.to_string());
                                 if let Some(l) = last.as_deref_mut() {
                                     *l = e.to_string();
                                 }
@@ -177,11 +207,17 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
                 }
                 first.map(|c| (c, valid))
             };
-            pass(Reach::Strict, Some(&mut last))
+            let found = pass(Reach::Strict, Some(&mut last))
                 .or_else(|| pass(Reach::Relaxed, None))
-                .or_else(|| cap_set_columns(t, v, &one, &faces).map(|c| (c, 1)))
+                .or_else(|| cap_set_columns(t, v, &one, &faces, Reach::Relaxed, &mut near_slot.borrow_mut()).map(|c| (c, 1)))
                 .or_else(|| nested_cap_columns(t, v, &one, &faces).map(|c| (c, 1)))
-                .ok_or_else(|| format!("no pair of faces gives columns (last: {last})"))
+                // Last: vertices a small distance apart are matched, so no piece that another pass takes moves.
+                .or_else(|| pass(Reach::Near, None))
+                .or_else(|| cap_set_columns(t, v, &one, &faces, Reach::Near, &mut near_slot.borrow_mut()).map(|c| (c, 1)));
+            found.ok_or_else(|| match near_slot.into_inner() {
+                Some(n) => format!("no pair of faces gives columns (last: {last}); {n}"),
+                None => format!("no pair of faces gives columns (last: {last})"),
+            })
         }
         _ => Err("give both source and target, or neither".into()),
     }
@@ -192,18 +228,45 @@ pub(crate) fn analyse(input: &MeshInput<'_>, target: Target, sp: &SweepParams, c
     let (columns, pairs) = find_columns(input, target, sp, count_all)?;
     let v = target.entity().ok_or("a sweep meshes a single piece")?;
     let mut transforms = Vec::new();
+    let mut fits = Vec::new();
     let mut set = None;
     if columns.is_set() {
         // One transform for the whole partition: fitted from every column of the finer side.
         let tr = pair_transform(t, v, columns.source, columns.target, columns.vertex_map(t), sp.target_mode, SET_FLOOR)?;
         set = Some(build_set_copy(t, v, &columns, &tr)?);
         transforms.push(tr);
+        fits.push(CopyFit::Exact);
     } else {
         for [fs, fg] in columns.pairs() {
-            transforms.push(pair_transform(t, v, fs, fg, columns.face_vertex_map(t, fs), sp.target_mode, 0.0)?);
+            // The rigid transform is fitted to the vertices that have a column; the near pairs are
+            // the shift that the morph takes up (face-sets design section 5).
+            let tr = pair_transform(t, v, fs, fg, columns.exact_face_vertex_map(t, fs), sp.target_mode, 0.0)?;
+            let mut shift = 0.0f64;
+            for (a, b) in columns.near_pairs(t, fs) {
+                let (pa, pb) = (geom::vertex_point(t, a).map_err(|e| e.to_string())?, geom::vertex_point(t, b).map_err(|e| e.to_string())?);
+                shift = shift.max((tr.apply_point(pa) - pb).norm());
+            }
+            if shift > 0.0 {
+                // A morph joins two caps of one topology: every edge of the source has an image edge between
+                // the images of its ends. A cut that only one cap has (a slit at another corner) has none.
+                let why = |e: String| {
+                    format!("faces {fs} and {fg} are near but not one topology ({e}); a cut that only one cap has is not carried")
+                };
+                let em =
+                    sm_scheme_api::copy::edge_map_for(t, Target::Surface(fs), Target::Surface(fg), &columns.face_vertex_map(t, fs), &tr)
+                        .map_err(|e| why(e.to_string()))?;
+                let mut target_edges: Vec<EntityId> = t.face_edges(fg).to_vec();
+                target_edges.sort_unstable();
+                target_edges.dedup();
+                if let Some(e) = target_edges.iter().find(|e| !em.iter().any(|m| m.1 == **e)) {
+                    return Err(why(format!("edge {e} of the target is the image of no edge of the source")));
+                }
+            }
+            fits.push(if shift > 0.0 { CopyFit::Morph { max_shift: shift } } else { CopyFit::Exact });
+            transforms.push(tr);
         }
     }
-    Ok((Analysis { columns, transforms, set }, pairs))
+    Ok((Analysis { columns, transforms, set, fits }, pairs))
 }
 
 /// The copy transform of one source/target face pair, fitted from the vertex pairs `vm` (only the
@@ -540,10 +603,11 @@ impl Scheme for Sweep {
             let id = out.copy_set(set);
             st.sets.push(id);
         } else {
-            for ([s, g], tr) in pairs.iter().zip(&an.transforms) {
+            for (([s, g], tr), fit) in pairs.iter().zip(&an.transforms).zip(&an.fits) {
                 out.copy(
                     CopyConstraint::new(Target::Surface(*s), Target::Surface(*g), *tr, CopyReason::SweepTarget { volume: target })
-                        .with_vertex_map(st.face_vertex_map(cx.input.topo, *s)),
+                        .with_vertex_map(st.face_vertex_map(cx.input.topo, *s))
+                        .with_fit(*fit),
                 );
             }
         }

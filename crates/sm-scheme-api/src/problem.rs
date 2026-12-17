@@ -309,13 +309,64 @@ pub struct CopyConstraint {
     pub vertex_map: Vec<(EntityId, EntityId)>,
     /// Why.
     pub reason: CopyReason,
+    /// How exact the placement is: [`CopyFit::Exact`] (the default, absent from the serialised
+    /// form) or a gradual shift of near-coincident vertices ([`CopyFit::Morph`]).
+    #[serde(default, skip_serializing_if = "CopyFit::is_exact")]
+    pub fit: CopyFit,
+}
+
+/// How a copy places the target on the image of the source (face-sets design section 5).
+///
+/// An exact copy is the rigid image of the source: the vertices of the target are the images of
+/// the source vertices within the model tolerance, and the copy is verified against that. A
+/// [`CopyFit::Morph`] copy joins two caps whose cuts lie a small distance apart (the strap
+/// frames of two grids of 1.220 and 1.221 cm): every node stays on the curves and faces of its
+/// own entity, the boundary of the target is where its own edges put it, and the interior is
+/// shifted gradually by the difference.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum CopyFit {
+    /// The target is the rigid image of the source.
+    #[default]
+    Exact,
+    /// The target is the image of the source moved by at most `max_shift` at its matched vertices.
+    /// Along a path of copies the members of a class are corrected against their own boundary,
+    /// and the checks of a member are loosened by the sum of the `max_shift` on its path (and
+    /// only by that).
+    Morph {
+        /// The largest distance between the image of a source vertex and its matched target
+        /// vertex. Positive.
+        max_shift: f64,
+    },
+}
+
+impl CopyFit {
+    /// True for [`CopyFit::Exact`] (serde skips it).
+    pub fn is_exact(&self) -> bool {
+        matches!(self, CopyFit::Exact)
+    }
+
+    /// The `max_shift` of a morph, 0 for an exact copy.
+    pub fn max_shift(&self) -> f64 {
+        match self {
+            CopyFit::Morph { max_shift } => *max_shift,
+            _ => 0.0,
+        }
+    }
 }
 
 impl CopyConstraint {
     /// A copy of `source` onto `target` under `transform`, with an empty vertex map (derived
     /// geometrically from `transform`).
     pub fn new(source: Target, target: Target, transform: Transform, reason: CopyReason) -> Self {
-        Self { source, target, transform, vertex_map: Vec::new(), reason }
+        Self { source, target, transform, vertex_map: Vec::new(), reason, fit: CopyFit::Exact }
+    }
+
+    /// With the placement fit (see [`CopyFit`]).
+    #[must_use]
+    pub fn with_fit(mut self, fit: CopyFit) -> Self {
+        self.fit = fit;
+        self
     }
 
     /// With an explicit vertex correspondence `(source vertex, target vertex)`; it is sorted by

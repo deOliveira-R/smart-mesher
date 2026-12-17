@@ -23,8 +23,8 @@ use crate::instances::{self, InstanceMode, InstanceStats};
 use crate::intent::{IntervalRequest, MeshIntent, Params, RequestCascade, SchemeChoice, SchemeName};
 use crate::plan::{CopyClass, CopyMode, Plan, TransformPlan};
 use crate::problem::{
-    ConstraintId, CopyConstraint, CopyReason, Imposition, IntervalConstraint, IntervalSink, MeshConstraint, MeshingProblem, Need, Origin,
-    Requirements, Role, Scope, Selection, TargetPlan,
+    ConstraintId, CopyConstraint, CopyFit, CopyReason, Imposition, IntervalConstraint, IntervalSink, MeshConstraint, MeshingProblem, Need,
+    Origin, Requirements, Role, Scope, Selection, TargetPlan,
 };
 use crate::schedule::{ScheduleInput, schedule};
 use crate::scheme::{Applicability, IntervalCtx, MeshInput, PlanCtx};
@@ -798,6 +798,39 @@ impl<'a, 'r> Planner<'a, 'r> {
 
     // ------------------------------------------------------------------ copy closure and classes
 
+    /// The largest distance between the image of a vertex under `transform` and its match in `vm`.
+    fn vertex_shift(&self, transform: &Transform, vm: &[(EntityId, EntityId)]) -> Result<f64> {
+        let mut worst = 0.0f64;
+        for (a, b) in vm {
+            let (pa, pb) = (geom::vertex_point(self.input.topo, *a)?, geom::vertex_point(self.input.topo, *b)?);
+            worst = worst.max((transform.apply_point(pa) - pb).norm());
+        }
+        Ok(worst)
+    }
+
+    /// The fit of a curve copy derived from a morphed face copy: morphed (by the shift of its own
+    /// ends) when an end moves more than the tolerance, exact otherwise.
+    fn edge_fit(&self, transform: &Transform, vm: &[(EntityId, EntityId)]) -> Result<CopyFit> {
+        let shift = self.vertex_shift(transform, vm)?;
+        Ok(if shift > self.tol { CopyFit::Morph { max_shift: shift } } else { CopyFit::Exact })
+    }
+
+    /// A morphed copy must say how far it moves its vertices, and no vertex may move farther (a
+    /// copy that is exact up to a small error is not a morph: it fails its verification).
+    fn check_fit(&self, i: usize) -> Result<()> {
+        let c = &self.p.copies[i].item;
+        let CopyFit::Morph { max_shift } = c.fit else { return Ok(()) };
+        let bad = |reason: String| SchemeError::Correspondence { source_target: c.source, target: c.target, reason };
+        if !(max_shift.is_finite() && max_shift > 0.0) {
+            return Err(bad(format!("a morph needs a positive max_shift, got {max_shift}")));
+        }
+        let worst = self.vertex_shift(&c.transform, &c.vertex_map)?;
+        if worst > max_shift + self.tol {
+            return Err(bad(format!("a vertex moves {worst:.3e} under the morph, more than its max_shift {max_shift:.3e}")));
+        }
+        Ok(())
+    }
+
     /// Validate and complete the new copy constraints (vertex maps, implied edge copies), then
     /// rebuild the classes. Runs again after every requirement that adds copies (defect D4).
     fn refresh_copies(&mut self) -> Result<()> {
@@ -805,6 +838,7 @@ impl<'a, 'r> Planner<'a, 'r> {
         loop {
             self.close_set_copies()?;
             let n0 = self.p.copies.len();
+            let first = self.checked;
             for i in self.checked..n0 {
                 let c = &self.p.copies[i].item;
                 let inside = |t: Target| match t {
@@ -823,6 +857,9 @@ impl<'a, 'r> Planner<'a, 'r> {
             }
             self.checked = n0;
             fill_vertex_maps(topo, &mut self.p.copies)?;
+            for i in first..n0 {
+                self.check_fit(i)?;
+            }
             let mut pairs: BTreeSet<(Target, Target)> = self.p.copies.iter().map(|r| (r.item.source, r.item.target)).collect();
             // Edge copies implied by face copies.
             for i in 0..n0 {
@@ -846,10 +883,13 @@ impl<'a, 'r> Planner<'a, 'r> {
                     let mut evm: Vec<(EntityId, EntityId)> = [a, b].iter().filter_map(|v| vm.get(v).map(|w| (*v, *w))).collect();
                     evm.sort_unstable();
                     evm.dedup();
+                    // The curve copies of a morphed face copy are morphed where their own ends move.
+                    let fit = if c.fit.is_exact() { CopyFit::Exact } else { self.edge_fit(&c.transform, &evm)? };
                     self.p.push_copy(
                         Origin::Driver,
                         CopyConstraint::new(Target::Curve(e), Target::Curve(f), c.transform, CopyReason::Closure { parent })
-                            .with_vertex_map(evm),
+                            .with_vertex_map(evm)
+                            .with_fit(fit),
                     );
                 }
             }

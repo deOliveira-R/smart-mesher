@@ -65,7 +65,7 @@ pub use intent::{
 pub use patch::{ElemShape, Elements, NodeGrid, Patch, PatchBuilder, PatchNode, PatchSet, SchemeNote};
 pub use plan::{CopyClass, CopyMember, CopyMode, Footprint, Plan, TransformPlan};
 pub use problem::{
-    Claim, ConstraintId, CopyConstraint, CopyReason, EdgeChain, Imposition, IntervalConstraint, IntervalSink, MeshConstraint,
+    Claim, ConstraintId, CopyConstraint, CopyFit, CopyReason, EdgeChain, Imposition, IntervalConstraint, IntervalSink, MeshConstraint,
     MeshingProblem, Need, Origin, Record, Rel, Requirements, Role, Selection, SetCopy, TargetPlan,
 };
 pub use scheme::{

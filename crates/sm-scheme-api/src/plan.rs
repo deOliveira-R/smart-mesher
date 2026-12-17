@@ -36,6 +36,14 @@ pub struct CopyMember {
     pub mode: CopyMode,
     /// The copy constraints on the tree path from the root to this member.
     pub constraints: Vec<ConstraintId>,
+    /// Sum of the `max_shift` of the morphed constraints on the path (0: no morph on it, so the
+    /// member is a plain copy). Absent from the serialised form when 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub max_shift: f64,
+}
+
+fn is_zero(x: &f64) -> bool {
+    *x == 0.0
 }
 
 /// A set of faces (or of curves) that carry the same mesh up to placement. Built from the

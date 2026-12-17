@@ -302,8 +302,7 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
         pairs.iter().flat_map(|[_, g]| t.face_edges(*g).iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
     // Nested caps: the coarse target is assembled by a set copy, and every column end of the finer
     // side comes from its key table (face-sets design 1.4).
-    let walked =
-        if st.is_set() { crate::discover::walks_of(t, &pairs.iter().map(|p| p[0]).collect::<Vec<_>>()) } else { Default::default() };
+    let walked = crate::discover::walks_of(t, &pairs.iter().map(|p| p[0]).collect::<Vec<_>>());
     let set_keys = if st.is_set() {
         let [id] = st.sets.as_slice() else {
             return Err(fatal(format!("a sweep of nested caps names one set copy, found {}", st.sets.len())));
@@ -335,8 +334,10 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
             Some(NodeKey::vertex(st.interior[i][1]))
         } else if t.dim_of(k.owner) == Some(Dim::Edge)
             && !linking_edges.contains(&k.owner)
-            && source_edges.iter().filter(|e| e.contains(&k.owner)).count() >= 2
+            && (source_edges.iter().filter(|e| e.contains(&k.owner)).count() >= 2 || walked.get(&k.owner).is_some_and(|w| w.0 >= 2))
         {
+            // An edge shared by two source faces, or a slit that one face walks both ways (a frame
+            // strip cut open): either way no linking face has it, and its column ends on the image edge.
             Some(shared_edge_top(cx, &vmap, &target_edges, *k).map_err(fatal)?)
         } else {
             None

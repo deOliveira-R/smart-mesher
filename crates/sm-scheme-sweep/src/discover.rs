@@ -13,6 +13,10 @@ use std::collections::BTreeSet;
 const MAX_STEPS: usize = 64;
 /// Minimum cosine between consecutive column edges at an interior vertex of a composite stack.
 const STRAIGHT: f64 = 0.9;
+/// The near rule (face-sets design section 5, ruling F18 item 1): two vertices are matched when
+/// the distance from the image of one to the other is at most this fraction of the shortest model
+/// edge at either of them. Geometric, no absolute floor.
+pub const NEAR_KAPPA: f64 = 0.1;
 
 /// One column: the path of edges from a source vertex to its target vertex.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,6 +69,14 @@ pub struct Columns {
     /// form) when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joints: Vec<[EntityId; 2]>,
+    /// `[source vertex, target vertex]` of the pairs of `interior` that are not one translation
+    /// apart but near it (face-sets design section 5, case 2): the target vertex lies within
+    /// [`NEAR_KAPPA`] of the shortest model edge at the two vertices from the image of the source
+    /// vertex. The caps are merged by a gradual shift (`CopyFit::Morph`); the transform of the sweep
+    /// is fitted without these pairs. A subset of `interior`, ascending by source; empty (and absent
+    /// from the serialised form) when every pair is exact.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub near: Vec<[EntityId; 2]>,
     /// The member owning each step of a column.
     pub step_member: Vec<usize>,
 }
@@ -89,6 +101,20 @@ impl Columns {
     pub fn face_vertex_map(&self, t: &dyn TopologyView, face: EntityId) -> Vec<(EntityId, EntityId)> {
         let vs = face_vertices(t, face);
         self.vertex_map(t).into_iter().filter(|(a, _)| vs.binary_search(a).is_ok()).collect()
+    }
+
+    /// [`Columns::face_vertex_map`] without the near pairs: the vertices that a rigid transform maps
+    /// onto each other, which is what the transform of the copy is fitted to.
+    pub fn exact_face_vertex_map(&self, t: &dyn TopologyView, face: EntityId) -> Vec<(EntityId, EntityId)> {
+        let mut v = self.face_vertex_map(t, face);
+        v.retain(|(a, _)| self.near.binary_search_by_key(a, |p| p[0]).is_err());
+        v
+    }
+
+    /// The near pairs `(source vertex, target vertex)` on the vertices of `face`.
+    pub fn near_pairs(&self, t: &dyn TopologyView, face: EntityId) -> Vec<(EntityId, EntityId)> {
+        let vs = face_vertices(t, face);
+        self.near.iter().filter(|p| vs.binary_search(&p[0]).is_ok()).map(|p| (p[0], p[1])).collect()
     }
 
     /// The linking face a vertex without a vertical edge lies on, if any (a vertex of an
@@ -209,6 +235,10 @@ pub(crate) enum Reach {
     /// A cap vertex without a vertical edge is paired with its image one translation away, and
     /// the columns of a single piece may differ in length (their interval counts add up).
     Relaxed,
+    /// [`Relaxed`](Reach::Relaxed), and a vertex with no image one translation away is paired with
+    /// the free target vertex near that image (within [`NEAR_KAPPA`] of the shortest model edge at
+    /// the two vertices). Tried last, so a piece that any other pass takes keeps its choice.
+    Near,
 }
 
 /// [`discover_columns`] for sets of faces: many-to-many over imprinted faces (a volume whose
@@ -341,7 +371,7 @@ fn discover_sets_inner(
                     }
                 })
                 .collect();
-            if cands.is_empty() && path.is_empty() && reach == Reach::Relaxed {
+            if cands.is_empty() && path.is_empty() && reach != Reach::Strict {
                 // No vertical edge: maybe a vertex of an imprinted line (matched below).
                 bare.push(v);
                 continue 'vertices;
@@ -386,11 +416,12 @@ fn discover_sets_inner(
     }
     // Nested caps: a vertex with no vertical edge is strictly inside the coarse face (an inner
     // vertex of the finer partition) or on its boundary (a chain joint, resolved below).
-    let (interior, inner, boundary) = if nested {
+    let (interior, inner, boundary, near) = if nested {
         let (inner, boundary) = nested_inner(t, &sources, targets[0], &bare)?;
-        (Vec::new(), inner, boundary)
+        (Vec::new(), inner, boundary, Vec::new())
     } else {
-        (match_bare_vertices(t, &columns, &bare, &vg)?, Vec::new(), Vec::new())
+        let (interior, near) = match_bare_vertices(t, &columns, &bare, &vg, reach == Reach::Near)?;
+        (interior, Vec::new(), Vec::new(), near)
     };
     let ends: BTreeSet<EntityId> = columns
         .iter()
@@ -517,6 +548,7 @@ fn discover_sets_inner(
         sets: Vec::new(),
         inner,
         joints,
+        near,
         step_member,
     })
 }
@@ -609,13 +641,19 @@ pub(crate) fn walks_of(t: &dyn TopologyView, faces: &[EntityId]) -> BTreeMap<Ent
 /// target vertex one common translation away, the translation being that of every column.
 /// Refuses (with the interior-vertex sentence) when the columns do not share one translation
 /// (a twist) or a vertex finds no unique image.
+///
+/// With `near`, a vertex that has no image within the tolerance is matched to the free target vertex
+/// nearest its image if that is within [`NEAR_KAPPA`] of the shortest model edge at the two vertices
+/// and no other free target vertex is (and no other bare vertex claims it); else the refusal names
+/// the distance and the limit. Returns every pair and the near ones among them, both ascending.
 fn match_bare_vertices(
     t: &dyn TopologyView,
     columns: &[Column],
     bare: &[EntityId],
     vg: &[EntityId],
-) -> Result<Vec<[EntityId; 2]>, SweepError> {
-    let Some(&first_bare) = bare.first() else { return Ok(Vec::new()) };
+    near: bool,
+) -> Result<(Vec<[EntityId; 2]>, Vec<[EntityId; 2]>), SweepError> {
+    let Some(&first_bare) = bare.first() else { return Ok((Vec::new(), Vec::new())) };
     let refuse =
         |why: &str| no(format!("vertex {first_bare} needs exactly one linking edge, found 0{}{why}", interior_vertex_hint(true, 0)));
     let pos = |v: EntityId| geom::vertex_point(t, v).map_err(|e| no(e.to_string()));
@@ -636,6 +674,7 @@ fn match_bare_vertices(
     }
     let shift = shift.ok_or_else(|| refuse(""))?;
     let mut out = Vec::with_capacity(bare.len());
+    let mut loose: Vec<EntityId> = Vec::new();
     for &v in bare {
         let want = pos(v)? + shift;
         let mut hit: Option<EntityId> = None;
@@ -647,11 +686,70 @@ fn match_bare_vertices(
                 hit = Some(g);
             }
         }
-        let g = hit.ok_or_else(|| refuse(" (no target vertex one translation away)"))?;
-        used.insert(g);
-        out.push([v, g]);
+        match hit {
+            Some(g) => {
+                used.insert(g);
+                out.push([v, g]);
+            }
+            None if near => loose.push(v),
+            None => return Err(refuse(" (no target vertex one translation away)")),
+        }
     }
-    Ok(out)
+    // The near pairs are made after every exact one, among the target vertices left.
+    let mut nears: Vec<[EntityId; 2]> = Vec::with_capacity(loose.len());
+    for &v in &loose {
+        let want = pos(v)? + shift;
+        let mut free: Vec<(f64, EntityId)> = Vec::new();
+        for &g in vg.iter().filter(|g| !used.contains(*g)) {
+            free.push(((pos(g)? - want).norm(), g));
+        }
+        free.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let Some(&(delta, g)) = free.first() else {
+            return Err(no(format!("vertex {v} of the source has no free vertex on the target to match")));
+        };
+        let l = shortest_edge_at(t, &[v, g])?;
+        let limit = NEAR_KAPPA * l;
+        if delta > limit {
+            return Err(no(format!(
+                "vertex {v} of the source: the nearest vertex {g} of the target is {delta:.3e} from its image, more than the near limit {limit:.3e} ({NEAR_KAPPA} of {l:.3e}, the shortest model edge at the two vertices)"
+            )));
+        }
+        // Another target vertex within the limit of this image: the match is not unique.
+        if let Some(&(d2, g2)) = free.get(1).filter(|x| x.0 <= NEAR_KAPPA * shortest_edge_at(t, &[v, x.1]).unwrap_or(l)) {
+            return Err(no(format!(
+                "vertex {v} of the source: the target vertices {g} ({delta:.3e}) and {g2} ({d2:.3e}) are both within the near limit of its image"
+            )));
+        }
+        // Another source vertex that would take the same target vertex.
+        for &w in loose.iter().filter(|w| **w != v) {
+            let d = (pos(g)? - (pos(w)? + shift)).norm();
+            if d <= NEAR_KAPPA * shortest_edge_at(t, &[w, g]).unwrap_or(l) {
+                return Err(no(format!(
+                    "vertices {v} and {w} of the source are both within the near limit of the target vertex {g} ({delta:.3e} and {d:.3e})"
+                )));
+            }
+        }
+        used.insert(g);
+        nears.push([v, g]);
+    }
+    out.extend(nears.iter().copied());
+    out.sort_unstable();
+    nears.sort_unstable();
+    Ok((out, nears))
+}
+
+/// The length of the shortest edge of the model that ends at one of `vs`.
+fn shortest_edge_at(t: &dyn TopologyView, vs: &[EntityId]) -> Result<f64, SweepError> {
+    let mut least = f64::INFINITY;
+    for &v in vs {
+        for inc in t.coboundary(v) {
+            if inc.cell.kind() != sm_core::EntityKind::TopoEdge || t.flags(inc.cell).contains(CellFlags::DEGENERATE) {
+                continue;
+            }
+            least = least.min(geom::edge_length(t, inc.cell).map_err(|e| no(e.to_string()))?);
+        }
+    }
+    if least.is_finite() { Ok(least) } else { Err(no(format!("vertices {vs:?} have no edge"))) }
 }
 
 /// The interior-vertex hint: only when the walk is still at its start vertex with no linking edge.

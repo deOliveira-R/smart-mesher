@@ -106,6 +106,8 @@ struct Placed {
     from_root: Transform,
     vm: Vec<(EntityId, EntityId)>,
     path: Vec<ConstraintId>,
+    /// Sum of the `max_shift` of the morphed constraints on the path.
+    shift: f64,
 }
 
 /// `own`: the indices into `inp.copies` of the constraints between `members`, ascending.
@@ -133,7 +135,10 @@ fn build_one(
     let root = nodes[root_ix];
     let root_vs = target_vertices(inp.topo, root);
     let mut placed: BTreeMap<usize, Placed> = BTreeMap::new();
-    placed.insert(root_ix, Placed { from_root: Transform::IDENTITY, vm: root_vs.iter().map(|v| (*v, *v)).collect(), path: Vec::new() });
+    placed.insert(
+        root_ix,
+        Placed { from_root: Transform::IDENTITY, vm: root_vs.iter().map(|v| (*v, *v)).collect(), path: Vec::new(), shift: 0.0 },
+    );
     let mut tree: BTreeSet<usize> = BTreeSet::new();
     let mut queue = std::collections::VecDeque::from([root_ix]);
     while let Some(u) = queue.pop_front() {
@@ -156,7 +161,8 @@ fn build_one(
             let mut path = pu.path.clone();
             path.push(r.id);
             tree.insert(ri);
-            placed.insert(v, Placed { from_root, vm, path });
+            let shift = pu.shift + r.item.fit.max_shift();
+            placed.insert(v, Placed { from_root, vm, path, shift });
             queue.push_back(v);
         }
     }
@@ -189,11 +195,13 @@ fn build_one(
             let p = geom::vertex_point(inp.topo, *rv)?;
             let via_s = r.item.transform.apply_point(ps.from_root.apply_point(p));
             let via_d = pd.from_root.apply_point(p);
-            if (via_s - via_d).norm() > inp.tol {
+            // A morphed path moves its vertices by up to its `max_shift`: the loop is allowed the sum
+            // along both paths and the constraint itself, and nothing more.
+            let tol = inp.tol + ps.shift + pd.shift + r.item.fit.max_shift();
+            if (via_s - via_d).norm() > tol {
                 return Err(conflict(format!(
-                    "the two paths place vertex {rv} {:.3e} apart (tolerance {:.1e})",
+                    "the two paths place vertex {rv} {:.3e} apart (tolerance {tol:.1e})",
                     (via_s - via_d).norm(),
-                    inp.tol
                 )));
             }
         }
@@ -214,7 +222,14 @@ fn build_one(
             });
         }
         let mode = if inp.claimed.contains(&t) { CopyMode::Verify } else { CopyMode::Generate };
-        ms.push(CopyMember { target: t, from_root: pl.from_root, vertex_map: pl.vm.clone(), mode, constraints: pl.path.clone() });
+        ms.push(CopyMember {
+            target: t,
+            from_root: pl.from_root,
+            vertex_map: pl.vm.clone(),
+            mode,
+            constraints: pl.path.clone(),
+            max_shift: pl.shift,
+        });
     }
     ms.sort_by_key(|m| m.target);
     Ok(CopyClass { root, members: ms })

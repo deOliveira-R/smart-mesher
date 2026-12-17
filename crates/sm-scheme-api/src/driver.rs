@@ -379,8 +379,17 @@ impl<'r> Driver<'r> {
                     }
                     let keep =
                         plan.problem.copy_into(t).is_some_and(|r| matches!(r.item.reason, crate::problem::CopyReason::Instance { .. }));
-                    let p =
-                        copy::copy_patch_with(input.topo, ps, class.root, t, &m.from_root, &m.vertex_map, &|e| plan.intervals(e), keep)?;
+                    let p = copy::copy_patch_fit(
+                        input.topo,
+                        ps,
+                        class.root,
+                        t,
+                        &m.from_root,
+                        &m.vertex_map,
+                        &|e| plan.intervals(e),
+                        keep,
+                        m.max_shift,
+                    )?;
                     return Ok(JobOut::Patch(Box::new(p)));
                 }
                 let s = self
