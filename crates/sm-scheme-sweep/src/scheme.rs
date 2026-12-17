@@ -1,13 +1,13 @@
 //! The `"sweep"` volume scheme.
 
-use crate::discover::{Columns, Reach, discover_column_sets, discover_columns, discover_sets_with, prefilter, vertex_lists};
+use crate::discover::{self, Columns, Reach, discover_column_sets, discover_columns, discover_sets_with, prefilter, vertex_lists};
 use crate::emit::generate_prism;
 use crate::fit::{best_effort_transform, fit_target_transform};
 use crate::params::{SweepParams, TargetMode};
 use sm_core::{EntityId, Point3, Transform, Vector3};
 use sm_scheme_api::{
-    Applicability, Caps, CopyConstraint, CopyReason, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, MeshInput, Params,
-    Patch, PlanCtx, Rel, Requirements, Role, Scheme, SchemeDim, SchemeError, SchemeName, Target, geom,
+    Applicability, Caps, CopyConstraint, CopyFit, CopyReason, EdgeChain, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink,
+    MeshInput, Params, Patch, PlanCtx, Rel, Requirements, Role, Scheme, SchemeDim, SchemeError, SchemeName, SetCopy, Target, geom,
 };
 use sm_topo_api::{Side, TopologyView, TopologyViewExt};
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,6 +15,10 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Relative tolerance of the target copy test, times the source bounding-box diagonal. The
 /// model tolerance is not reachable through `PlanCtx`, so this is a constant.
 const COPY_TOL: f64 = 1e-9;
+
+/// Absolute floor of that tolerance for the transform of nested caps, whose columns may be a single
+/// vertex (a disc): the bounding box of the vertices is then a point and the relative tolerance is zero.
+const SET_FLOOR: f64 = 1e-12;
 
 /// The `"sweep"` scheme: 1-to-1 volume sweep of a source face along columns to a target face.
 ///
@@ -25,8 +29,13 @@ pub struct Sweep;
 /// What planning learns about a sweep.
 pub(crate) struct Analysis {
     pub columns: Columns,
-    /// The copy transform of each `[source, target]` pair, in `columns.pairs()` order.
+    /// The copy transform of each `[source, target]` pair, in `columns.pairs()` order (one for a
+    /// sweep of nested caps, whose pairs share the target).
     pub transforms: Vec<Transform>,
+    /// The set copy of a sweep of nested caps (`columns.is_set()`).
+    pub set: Option<SetCopy>,
+    /// The fit of each pair's copy: a morph for a pair that has near vertex pairs.
+    pub fits: Vec<CopyFit>,
 }
 
 fn outward_normal(t: &dyn TopologyView, volume: EntityId, face: EntityId) -> Result<Vector3, String> {
@@ -69,8 +78,17 @@ fn cap_groups(t: &dyn TopologyView, volume: EntityId, faces: &[EntityId]) -> Vec
 
 /// The columns of the piece swept between two sets of equal size of coplanar cap faces (caps
 /// imprinted by neighbours of a different extent), the lowest valid pair of sets. `None` when
-/// no two opposite planar groups of the same size above one give columns.
-fn cap_set_columns(t: &dyn TopologyView, volume: EntityId, one: &[(EntityId, Vec<EntityId>)], faces: &[EntityId]) -> Option<Columns> {
+/// no two opposite planar groups of the same size above one give columns. With [`Reach::Near`]
+/// vertices a small distance apart are matched (a gradual shift, `CopyFit::Morph`); `near_msg`
+/// keeps the first refusal that names the near limit.
+fn cap_set_columns(
+    t: &dyn TopologyView,
+    volume: EntityId,
+    one: &[(EntityId, Vec<EntityId>)],
+    faces: &[EntityId],
+    reach: Reach,
+    near_msg: &mut Option<String>,
+) -> Option<Columns> {
     let groups = cap_groups(t, volume, faces);
     for (i, a) in groups.iter().enumerate() {
         if a.faces.len() < 2 {
@@ -84,7 +102,38 @@ fn cap_set_columns(t: &dyn TopologyView, volume: EntityId, one: &[(EntityId, Vec
             // stacked pieces share one direction and one source layer.
             let a_first = [a.normal.z, a.normal.y, a.normal.x].into_iter().find(|c| c.abs() > 1e-9).is_some_and(|c| c < 0.0);
             let (s, g) = if a_first { (a, b) } else { (b, a) };
-            if let Ok(c) = discover_sets_with(t, one, &s.faces, &g.faces, Reach::Relaxed) {
+            match discover_sets_with(t, one, &s.faces, &g.faces, reach) {
+                Ok(c) => return Some(c),
+                Err(e) => note_near(near_msg, &e.to_string()),
+            }
+        }
+    }
+    None
+}
+
+/// Keep the first refusal that is about the near limit (the message of a pair just beyond it).
+fn note_near(slot: &mut Option<String>, msg: &str) {
+    if slot.is_none() && msg.contains("near limit") {
+        *slot = Some(msg.to_owned());
+    }
+}
+
+/// The columns of the piece swept from a finer partition of one cap to one coarse face on the
+/// opposite cap (face-sets design 1.4, the fourth pass): the lowest valid pair of a group of two
+/// or more coplanar faces and a group of one. The finer side is the source, whatever its direction.
+fn nested_cap_columns(t: &dyn TopologyView, volume: EntityId, one: &[(EntityId, Vec<EntityId>)], faces: &[EntityId]) -> Option<Columns> {
+    let groups = cap_groups(t, volume, faces);
+    for (i, a) in groups.iter().enumerate() {
+        for b in groups.iter().skip(i + 1) {
+            if a.normal.dot(b.normal) > -1.0 + 1e-9 {
+                continue;
+            }
+            let (fine, coarse) = match (a.faces.len(), b.faces.len()) {
+                (m, 1) if m >= 2 => (a, b),
+                (1, m) if m >= 2 => (b, a),
+                _ => continue,
+            };
+            if let Ok(c) = discover_sets_with(t, one, &fine.faces, &coarse.faces, Reach::Relaxed) {
                 return Some(c);
             }
         }
@@ -103,18 +152,28 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
     let v = target.entity().ok_or("a sweep meshes a single piece")?;
     let one = [(v, faces.clone())];
     match (&sp.source, &sp.target) {
-        (Some(s), Some(g)) => match (s.as_slice(), g.as_slice()) {
-            ([s], [g]) => discover_columns(t, &one, *s, *g),
-            _ => discover_column_sets(t, &one, s, g),
+        (Some(s), Some(g)) => {
+            let first = match (s.as_slice(), g.as_slice()) {
+                ([s], [g]) => discover_columns(t, &one, *s, *g),
+                _ => discover_column_sets(t, &one, s, g),
+            };
+            // Given faces whose cuts lie a small distance apart: the same match as the last automatic pass.
+            first
+                .or_else(|e| match discover_sets_with(t, &one, s, g, Reach::Near) {
+                    Ok(c) => Ok(c),
+                    Err(n) if n.to_string().contains("near limit") => Err(n),
+                    Err(_) => Err(e),
+                })
+                .map(|c| (c, 1))
+                .map_err(|e| e.to_string())
         }
-        .map(|c| (c, 1))
-        .map_err(|e| e.to_string()),
         (None, None) => {
             let mut last = String::from("the piece has fewer than two faces");
             let verts = vertex_lists(t, &faces);
             // Every pair of faces, lowest first. The strict pass is what the sweep always did and
             // names the refusal; a piece it gives nothing for gets the relaxed pass (imprinted
             // caps), then equal sets of cap faces.
+            let near_slot = std::cell::RefCell::new(None::<String>);
             let pass = |reach: Reach, last: Option<&mut String>| -> Option<(Columns, usize)> {
                 let mut first: Option<Columns> = None;
                 let mut valid = 0usize;
@@ -138,6 +197,7 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
                                 }
                             }
                             Err(e) => {
+                                note_near(&mut near_slot.borrow_mut(), &e.to_string());
                                 if let Some(l) = last.as_deref_mut() {
                                     *l = e.to_string();
                                 }
@@ -147,10 +207,17 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
                 }
                 first.map(|c| (c, valid))
             };
-            pass(Reach::Strict, Some(&mut last))
+            let found = pass(Reach::Strict, Some(&mut last))
                 .or_else(|| pass(Reach::Relaxed, None))
-                .or_else(|| cap_set_columns(t, v, &one, &faces).map(|c| (c, 1)))
-                .ok_or_else(|| format!("no pair of faces gives columns (last: {last})"))
+                .or_else(|| cap_set_columns(t, v, &one, &faces, Reach::Relaxed, &mut near_slot.borrow_mut()).map(|c| (c, 1)))
+                .or_else(|| nested_cap_columns(t, v, &one, &faces).map(|c| (c, 1)))
+                // Last: vertices a small distance apart are matched, so no piece that another pass takes moves.
+                .or_else(|| pass(Reach::Near, None))
+                .or_else(|| cap_set_columns(t, v, &one, &faces, Reach::Near, &mut near_slot.borrow_mut()).map(|c| (c, 1)));
+            found.ok_or_else(|| match near_slot.into_inner() {
+                Some(n) => format!("no pair of faces gives columns (last: {last}); {n}"),
+                None => format!("no pair of faces gives columns (last: {last})"),
+            })
         }
         _ => Err("give both source and target, or neither".into()),
     }
@@ -161,22 +228,86 @@ pub(crate) fn analyse(input: &MeshInput<'_>, target: Target, sp: &SweepParams, c
     let (columns, pairs) = find_columns(input, target, sp, count_all)?;
     let v = target.entity().ok_or("a sweep meshes a single piece")?;
     let mut transforms = Vec::new();
-    for [fs, fg] in columns.pairs() {
-        transforms.push(pair_transform(t, v, &columns, fs, fg, sp.target_mode)?);
+    let mut fits = Vec::new();
+    let mut set = None;
+    if columns.is_set() {
+        // One transform for the whole partition: fitted from every column of the finer side.
+        let tr = pair_transform(t, v, columns.source, columns.target, columns.vertex_map(t), sp.target_mode, SET_FLOOR)?;
+        set = Some(build_set_copy(t, v, &columns, &tr)?);
+        transforms.push(tr);
+        fits.push(CopyFit::Exact);
+    } else {
+        for [fs, fg] in columns.pairs() {
+            // The rigid transform is fitted to the vertices that have a column; the near pairs are
+            // the shift that the morph takes up (face-sets design section 5).
+            let tr = pair_transform(t, v, fs, fg, columns.exact_face_vertex_map(t, fs), sp.target_mode, 0.0)?;
+            let mut shift = 0.0f64;
+            for (a, b) in columns.near_pairs(t, fs) {
+                let (pa, pb) = (geom::vertex_point(t, a).map_err(|e| e.to_string())?, geom::vertex_point(t, b).map_err(|e| e.to_string())?);
+                shift = shift.max((tr.apply_point(pa) - pb).norm());
+            }
+            // Slits (edges that a cap's face walks both ways) that the other cap has no image of are carried
+            // into it (face-sets design 2 and 5.2): between matched vertices, as chains of mesh edges.
+            let vm = columns.face_vertex_map(t, fs);
+            let carried = carried_slits(t, fs, fg, &vm);
+            if shift > 0.0 {
+                // A morph joins two caps of one topology up to its slits: every other edge of the source has an
+                // image edge between the images of its ends.
+                let why = |e: String| format!("faces {fs} and {fg} are near but not one topology ({e})");
+                let mut skip: Vec<EntityId> = carried.iter().filter(|(_, into)| *into == fg).map(|x| x.0).collect();
+                skip.sort_unstable();
+                let em = sm_scheme_api::copy::edge_map_skipping(t, Target::Surface(fs), Target::Surface(fg), &vm, &tr, &skip)
+                    .map_err(|e| why(e.to_string()))?;
+                let mut target_edges: Vec<EntityId> = t.face_edges(fg).to_vec();
+                target_edges.sort_unstable();
+                target_edges.dedup();
+                if let Some(e) = target_edges.iter().find(|e| !em.iter().any(|m| m.1 == **e) && !carried.iter().any(|c| c.0 == **e)) {
+                    return Err(why(format!("edge {e} of the target is the image of no edge of the source")));
+                }
+            } else if let Some((e, _)) = carried.first() {
+                return Err(format!(
+                    "faces {fs} and {fg} are exact images of each other, but the slit {e} of one has no image in the other; a slit is carried across a near pair only"
+                ));
+            }
+            fits.push(if shift > 0.0 { CopyFit::morph(shift).with_carried(carried) } else { CopyFit::Exact });
+            transforms.push(tr);
+        }
     }
-    Ok((Analysis { columns, transforms }, pairs))
+    Ok((Analysis { columns, transforms, set, fits }, pairs))
 }
 
-/// The copy transform of one source/target face pair.
+/// The slits of two caps that the other has no image of: `(slit edge, the face it is carried into)`, both
+/// directions, ascending. A slit is carried when both its ends are matched by the vertex map `vm` (source
+/// vertex to target vertex) and the other face has no edge between the images.
+fn carried_slits(t: &dyn TopologyView, fs: EntityId, fg: EntityId, vm: &[(EntityId, EntityId)]) -> Vec<(EntityId, EntityId)> {
+    let fwd: BTreeMap<EntityId, EntityId> = vm.iter().copied().collect();
+    let back: BTreeMap<EntityId, EntityId> = vm.iter().map(|(a, b)| (*b, *a)).collect();
+    let mut out: Vec<(EntityId, EntityId)> = Vec::new();
+    for (from, into, map) in [(fs, fg, &fwd), (fg, fs, &back)] {
+        for e in sm_scheme_api::face_slits(t, from) {
+            let Some((a, b)) = t.edge_ends(e) else { continue };
+            let (Some(&ma), Some(&mb)) = (map.get(&a), map.get(&b)) else { continue };
+            let joined = t.face_edges(into).iter().any(|g| t.edge_ends(*g).is_some_and(|(x, y)| (x, y) == (ma, mb) || (x, y) == (mb, ma)));
+            if !joined {
+                out.push((e, into));
+            }
+        }
+    }
+    out.sort_unstable();
+    out
+}
+
+/// The copy transform of one source/target face pair, fitted from the vertex pairs `vm` (only the
+/// vertices that have a vertical edge: an inner vertex or a joint has no image vertex).
 fn pair_transform(
     t: &dyn TopologyView,
     v: EntityId,
-    columns: &Columns,
     fs: EntityId,
     fg: EntityId,
+    vm: Vec<(EntityId, EntityId)>,
     mode: TargetMode,
+    floor: f64,
 ) -> Result<Transform, String> {
-    let vm = columns.face_vertex_map(t, fs);
     let mut src: Vec<Point3> = Vec::with_capacity(vm.len());
     let mut dst: Vec<Point3> = Vec::with_capacity(vm.len());
     for (a, b) in &vm {
@@ -191,7 +322,7 @@ fn pair_transform(
         }
     }
     let diag = ((hi[0] - lo[0]).powi(2) + (hi[1] - lo[1]).powi(2) + (hi[2] - lo[2]).powi(2)).sqrt();
-    let tol = COPY_TOL * diag;
+    let tol = (COPY_TOL * diag).max(floor);
     let n_s = outward_normal(t, v, fs)?;
     let n_t = outward_normal(t, v, fg)?;
     let strict = fit_target_transform(&src, &dst, n_s, n_t, tol);
@@ -219,6 +350,153 @@ fn pair_transform(
         }
     };
     Ok(transform)
+}
+
+/// The set copy of a sweep of nested caps: the finer faces assembled onto the coarse face under
+/// `tr`. The refinement test of the design (1.4) is made here with geometry: every edge of the
+/// coarse face is either the image of exactly one boundary edge of the finer partition (a chain of
+/// length one) or the chain of the fine edges that meet at joints along it, and every other fine
+/// edge and vertex lies inside.
+///
+/// # Errors
+/// Text naming the first edge that breaks the rule: the finer side does not refine the coarse
+/// face (an edge without image, a fine edge that is not on a coarse edge, a slit, a chain that does
+/// not run from the start to the end of its edge or that lies on a closed edge).
+fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Transform) -> Result<SetCopy, String> {
+    let fine: Vec<EntityId> = st.pairs().iter().map(|p| p[0]).collect();
+    let coarse = st.target;
+    let vmap: BTreeMap<EntityId, EntityId> = st.vertex_map(t).into_iter().collect();
+    let joint_of: BTreeMap<EntityId, EntityId> = st.joints.iter().map(|j| (j[0], j[1])).collect();
+    let tol = t.tolerance().linear;
+    let walks = discover::walks_of(t, &fine);
+    let coarse_edges: Vec<EntityId> = {
+        let mut e: Vec<EntityId> = t.face_edges(coarse).to_vec();
+        e.sort_unstable();
+        e.dedup();
+        e
+    };
+    let mut chains: Vec<EdgeChain> = Vec::new();
+    let mut inner: Vec<EntityId> = Vec::new();
+    let mut used: BTreeSet<EntityId> = BTreeSet::new();
+    // Fine boundary edges with a joint at one end, by the coarse edge they lie on.
+    let mut partial: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
+    let err = |e: sm_scheme_api::SchemeError| e.to_string();
+    for (&e, (n, _)) in &walks {
+        if t.flags(e).contains(sm_topo_api::CellFlags::DEGENERATE) {
+            continue;
+        }
+        if *n >= 2 {
+            // A cut between two fine faces, or a slit (a bridge walked both ways in one fine face,
+            // which the coarse face does not have): either way it lies inside the coarse face.
+            inner.push(e);
+            continue;
+        }
+        let (a, b) = t.edge_ends(e).ok_or_else(|| format!("edge {e} has no ends"))?;
+        if let Some(c) = joint_of.get(&a).or_else(|| joint_of.get(&b)) {
+            partial.entry(*c).or_default().push(e);
+            continue;
+        }
+        let (Some(&ma), Some(&mb)) = (vmap.get(&a), vmap.get(&b)) else {
+            return Err(format!("fine boundary edge {e}: its ends have no column"));
+        };
+        let mid = tr.apply_point(geom::edge_point(t, e, 0.5).map_err(err)?);
+        let mut best: Option<(f64, EntityId, bool)> = None;
+        for &c in &coarse_edges {
+            let (x, y) = t.edge_ends(c).ok_or_else(|| format!("edge {c} has no ends"))?;
+            let same = if (x, y) == (ma, mb) && ma != mb {
+                true
+            } else if (x, y) == (mb, ma) && ma != mb {
+                false
+            } else if x == y && ma == mb && x == ma {
+                // A closed edge: its sense comes from the tangents.
+                tr.apply_vector(geom::edge_tangent(t, e, 0.5).map_err(err)?).dot(geom::edge_tangent(t, c, 0.5).map_err(err)?) >= 0.0
+            } else {
+                continue;
+            };
+            let d = (geom::edge_point(t, c, 0.5).map_err(err)? - mid).norm();
+            // A closed edge's midpoint is opposite its vertex on both: the fraction is the same either way.
+            if best.is_none_or(|b| d < b.0) {
+                best = Some((d, c, same));
+            }
+        }
+        let Some((_, c, same)) = best else {
+            return Err(format!("fine boundary edge {e} is not the image of an edge of the coarse face {coarse}"));
+        };
+        // The edge lies on the coarse edge: samples at the same fractions.
+        for f in [0.125, 0.25, 0.5, 0.75, 0.875] {
+            let p = tr.apply_point(geom::edge_point(t, e, f).map_err(err)?);
+            let q = geom::edge_point(t, c, if same { f } else { 1.0 - f }).map_err(err)?;
+            if (p - q).norm() > tol {
+                return Err(format!(
+                    "fine edge {e} is not on the coarse edge {c} (distance {:.3e}, tolerance {tol:.1e}): the caps do not nest",
+                    (p - q).norm()
+                ));
+            }
+        }
+        if !used.insert(c) {
+            return Err(format!("two fine boundary edges lie on the coarse edge {c} (and no joint between them)"));
+        }
+        chains.push(EdgeChain::new(c, vec![(e, same)]));
+    }
+    // The chains of several fine edges: from the pre-image of the coarse edge's start, edge by edge,
+    // through the joints, to the pre-image of its end.
+    let pre: BTreeMap<EntityId, EntityId> = vmap.iter().map(|(a, b)| (*b, *a)).collect();
+    for (c, es) in partial {
+        if used.contains(&c) {
+            return Err(format!("the coarse edge {c} is the image of one fine edge and also carries joints"));
+        }
+        let (x, y) = t.edge_ends(c).ok_or_else(|| format!("edge {c} has no ends"))?;
+        if x == y {
+            return Err(format!("the coarse edge {c} is closed and made of several fine edges: not supported"));
+        }
+        let (Some(&u), Some(&w)) = (pre.get(&x), pre.get(&y)) else {
+            return Err(format!("the ends of the coarse edge {c} have no vertex of the finer side above them"));
+        };
+        let (cc, ccar) = geom::edge_curve(t, c).map_err(err)?;
+        let mut left: BTreeSet<EntityId> = es.iter().copied().collect();
+        let mut cur = u;
+        let mut sources: Vec<(EntityId, bool)> = Vec::with_capacity(es.len());
+        while cur != w || !left.is_empty() {
+            let next: Vec<EntityId> = left.iter().copied().filter(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == cur || b == cur)).collect();
+            let [e] = next.as_slice() else {
+                return Err(format!(
+                    "the chain of the coarse edge {c} is broken at the vertex {cur}: {} fine edges meet there, one is needed",
+                    next.len()
+                ));
+            };
+            let (a, b) = t.edge_ends(*e).ok_or_else(|| format!("edge {e} has no ends"))?;
+            if a == b {
+                return Err(format!("fine edge {e} of the chain of {c} is closed: not supported"));
+            }
+            let same = a == cur;
+            let head = if same { b } else { a };
+            // Every sample of the fine edge lies on the coarse curve.
+            for f in [0.125, 0.25, 0.5, 0.75, 0.875] {
+                let p = tr.apply_point(geom::edge_point(t, *e, f).map_err(err)?);
+                let hint = geom::edge_param(&ccar, 0.5);
+                let d = cc.project(p, Some(hint)).map_err(|x| x.to_string())?.distance;
+                if d > tol {
+                    return Err(format!(
+                        "fine edge {e} is not on the coarse edge {c} (distance {d:.3e}, tolerance {tol:.1e}): the caps do not nest"
+                    ));
+                }
+            }
+            left.remove(e);
+            sources.push((*e, same));
+            cur = head;
+            if cur == w && !left.is_empty() {
+                return Err(format!("the chain of the coarse edge {c} reaches its end with {} fine edges left over", left.len()));
+            }
+        }
+        used.insert(c);
+        chains.push(EdgeChain::new(c, sources));
+    }
+    if let Some(c) = coarse_edges.iter().find(|c| !used.contains(c) && !t.flags(**c).contains(sm_topo_api::CellFlags::DEGENERATE)) {
+        return Err(format!("coarse edge {c} of face {coarse} is no image of a fine boundary edge"));
+    }
+    inner.extend(st.inner.iter().map(|p| p[0]));
+    let reason = CopyReason::SweepTarget { volume: Target::Volume(volume) };
+    Ok(SetCopy::new(fine, coarse, *tr, reason).with_vertex_map(vmap.into_iter().collect()).with_chains(chains).with_inner(inner))
 }
 
 fn bad_input(reason: impl Into<String>) -> SchemeError {
@@ -334,23 +612,34 @@ impl Scheme for Sweep {
             scheme: SchemeName::new(crate::NAME),
             reason,
         })?;
-        let st = &an.columns;
+        let mut st = an.columns.clone();
         let pairs = st.pairs();
-        for [s, g] in &pairs {
+        let mut targets: Vec<EntityId> = pairs.iter().map(|p| p[1]).collect();
+        targets.dedup();
+        for [s, _] in &pairs {
             out.role(Target::Surface(*s), Role::SweepSource { volume: target });
+        }
+        for g in &targets {
             out.role(Target::Surface(*g), Role::SweepTarget { volume: target });
         }
         for l in &st.linking {
             out.role(Target::Surface(*l), Role::SweepLinking { volume: target });
             out.require_caps(Target::Surface(*l), Caps::QUAD | Caps::BLOCK_STRUCTURED, Firmness::Hard);
         }
-        for ([s, g], tr) in pairs.iter().zip(&an.transforms) {
-            out.copy(
-                CopyConstraint::new(Target::Surface(*s), Target::Surface(*g), *tr, CopyReason::SweepTarget { volume: target })
-                    .with_vertex_map(st.face_vertex_map(cx.input.topo, *s)),
-            );
+        if let Some(set) = an.set.clone() {
+            // A refused record fails the requirements after this call (the driver reports why).
+            let id = out.copy_set(set);
+            st.sets.push(id);
+        } else {
+            for (([s, g], tr), fit) in pairs.iter().zip(&an.transforms).zip(&an.fits) {
+                out.copy(
+                    CopyConstraint::new(Target::Surface(*s), Target::Surface(*g), *tr, CopyReason::SweepTarget { volume: target })
+                        .with_vertex_map(st.face_vertex_map(cx.input.topo, *s))
+                        .with_fit(fit.clone()),
+                );
+            }
         }
-        out.set_data(Params(serde_json::to_value(st).map_err(|e| bad_input(e.to_string()))?));
+        out.set_data(Params(serde_json::to_value(&st).map_err(|e| bad_input(e.to_string()))?));
         Ok(())
     }
     fn interval_constraints(

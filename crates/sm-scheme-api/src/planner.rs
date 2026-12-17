@@ -23,8 +23,8 @@ use crate::instances::{self, InstanceMode, InstanceStats};
 use crate::intent::{IntervalRequest, MeshIntent, Params, RequestCascade, SchemeChoice, SchemeName};
 use crate::plan::{CopyClass, CopyMode, Plan, TransformPlan};
 use crate::problem::{
-    ConstraintId, CopyConstraint, CopyReason, Imposition, IntervalConstraint, IntervalSink, MeshConstraint, MeshingProblem, Need, Origin,
-    Requirements, Role, Scope, Selection, TargetPlan,
+    ConstraintId, CopyConstraint, CopyFit, CopyReason, Imposition, IntervalConstraint, IntervalSink, MeshConstraint, MeshingProblem, Need,
+    Origin, Requirements, Role, Scope, Selection, TargetPlan,
 };
 use crate::schedule::{ScheduleInput, schedule};
 use crate::scheme::{Applicability, IntervalCtx, MeshInput, PlanCtx};
@@ -252,6 +252,10 @@ struct Planner<'a, 'r> {
     claimed: BTreeMap<Target, Target>,
     attempts: Vec<Attempt>,
     classes: Vec<CopyClass>,
+    /// Faces written by a set copy, with its constraint id.
+    assembled: BTreeMap<Target, ConstraintId>,
+    /// Set copies before this index were vetted and closed.
+    set_checked: usize,
     class_ix: BTreeMap<Target, (usize, Option<usize>)>,
     closed: BTreeSet<ConstraintId>,
     checked: usize,
@@ -301,6 +305,8 @@ impl<'a, 'r> Planner<'a, 'r> {
             claimed: BTreeMap::new(),
             attempts: Vec::new(),
             classes: Vec::new(),
+            assembled: BTreeMap::new(),
+            set_checked: 0,
             class_ix: BTreeMap::new(),
             closed: BTreeSet::new(),
             checked: 0,
@@ -316,7 +322,6 @@ impl<'a, 'r> Planner<'a, 'r> {
         self.boundary_layers()?;
         self.plan_volumes()?;
         self.user_copies()?;
-        self.check_set_copies()?;
         self.refresh_copies()?;
         let faces: Vec<Target> = self.region.faces.iter().map(|f| Target::Surface(*f)).collect();
         self.plan_all(&faces)?;
@@ -346,6 +351,32 @@ impl<'a, 'r> Planner<'a, 'r> {
         for (a, b) in eqs {
             self.p.push_interval(Origin::Driver, IntervalConstraint::sum_equal(&[a], &[b]));
         }
+        // The real slits at one position of a class have as many intervals as each other: the faces that carry
+        // the position take that many nodes (face-sets design 2).
+        let slit_rows: Vec<(EntityId, EntityId)> = self
+            .classes
+            .iter()
+            .flat_map(|c| c.slits.iter())
+            .flat_map(|p| p.edges().windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>())
+            .collect();
+        for (a, b) in slit_rows {
+            self.p.push_interval(Origin::Driver, IntervalConstraint::sum_equal(&[a], &[b]));
+        }
+        // An assembled edge has as many intervals as its chain's edges together (face-sets design 1.2).
+        let rows: Vec<(ConstraintId, EntityId, Vec<EntityId>)> = self
+            .assembled
+            .iter()
+            .filter_map(|(t, set)| {
+                let Target::Curve(e) = t else { return None };
+                let chain = self.p.set_copy(*set)?.item.chains.iter().find(|c| c.target == *e)?;
+                Some((*set, *e, chain.sources.iter().map(|x| x.0).collect()))
+            })
+            .collect();
+        for (set, e, chain) in rows {
+            let origin = self.p.record_origin(set).cloned().unwrap_or(Origin::Driver);
+            self.p.push_interval(origin, IntervalConstraint::sum_equal(&[e], &chain));
+        }
+        let floors = self.keep_fine_edges();
         let roles: Vec<(Target, Role)> = self.p.roles.iter().map(|r| r.item).collect();
         let tps: Vec<TargetPlan> = self.plans.values().cloned().collect();
         let icx = IntervalCtx { input: self.input, layouts: &layouts, roles: &roles, targets: &tps };
@@ -360,7 +391,14 @@ impl<'a, 'r> Planner<'a, 'r> {
                 .ok_or_else(|| SchemeError::UnknownScheme { name: tp.scheme.clone(), target: tp.target })?;
             s.interval_constraints(&icx, tp.target, &tp.params, &mut IntervalSink::new(&mut self.p, &tp.scheme, tp.target))?;
         }
-        let intervals = match self.drv.solver.solve(&self.region.edges, &self.p.intervals) {
+        let mut solved = self.drv.solver.solve(&self.region.edges, &self.p.intervals);
+        if solved.is_err() && !floors.is_empty() {
+            // The floors are a preference: a hard count or bound that reaches a source edge through
+            // the copy equalities and chain rows makes them unsatisfiable. Drop them and solve again.
+            self.p.intervals.retain(|r| !floors.contains(&r.id));
+            solved = self.drv.solver.solve(&self.region.edges, &self.p.intervals);
+        }
+        let intervals = match solved {
             Ok(v) => v,
             Err(e) => return Err(self.blame(e.into())),
         };
@@ -419,6 +457,13 @@ impl<'a, 'r> Planner<'a, 'r> {
     /// [`Infeasible`] blaming the reading `(target, scheme)` (the later such constraint, if the
     /// scheme is blameable), so the driver rejects it and re-plans.
     fn blame_cycle(&self, jobs: Vec<Job>, constraints: Vec<ConstraintId>, reason: String) -> SchemeError {
+        // A cycle through an assembled face (the set copy's id is listed) is the refusal of the
+        // volume of the latest set copy involved.
+        if reason == "dependency cycle"
+            && let Some(set) = constraints.iter().rev().copied().find(|id| self.p.set_copy(*id).is_some())
+        {
+            return self.refuse_set(set, format!("dependency cycle through the set copy {set:?}"));
+        }
         let blame = (reason == "dependency cycle")
             .then(|| {
                 constraints.iter().rev().find_map(|id| {
@@ -568,15 +613,180 @@ impl<'a, 'r> Planner<'a, 'r> {
         Ok(())
     }
 
-    /// `copy` schemes in the intent become copy constraints.
-    /// Check every set copy once against the topology (face-sets design 4.2).
-    fn check_set_copies(&self) -> Result<()> {
-        for r in &self.p.set_copies {
-            crate::set_check::check_set_copy(self.input.topo, r.id, &r.item, self.tol)?;
+    /// The refusal of the volume that contributed set copy `set` (face-sets design 4.6): it
+    /// reaches the caller as `NoApplicableScheme` on that volume, with the rejected pair in
+    /// `imposed_by`, so the driver re-plans without that volume's scheme and `prism` drops the
+    /// volume. Any other error, or a set copy with no scheme origin, passes unchanged.
+    fn refuse_set(&self, set: ConstraintId, why: String) -> SchemeError {
+        match self.p.record_origin(set) {
+            Some(Origin::Scheme { scheme, target }) => SchemeError::NoApplicableScheme {
+                target: *target,
+                tried: vec![Attempt::new(*target, scheme.clone(), Phase::Resolve, FailureKind::NotApplicable, why)],
+                imposed_by: vec![(*target, scheme.clone())],
+            },
+            _ => SchemeError::Input(why),
+        }
+    }
+
+    /// Turn a conflict between producers into the refusal of the later set copy's volume.
+    fn producer_refusal(&self, e: SchemeError) -> SchemeError {
+        match e {
+            SchemeError::CopyConflict { first, second, reason, .. }
+                if self.p.set_copy(first).is_some() && self.p.set_copy(second).is_some() =>
+            {
+                self.refuse_set(second.max(first), reason)
+            }
+            // A class whose carried slits do not fit is the refusal of the volume that carried them.
+            SchemeError::CopyConflict { second, reason, .. }
+                if self.p.copies.iter().any(|c| c.id == second && !c.item.fit.carried().is_empty()) =>
+            {
+                self.refuse_set(second, reason)
+            }
+            other => other,
+        }
+    }
+
+    /// True if set copy `b`'s chain `c` onto an edge is the chain that set copy `a` already has onto
+    /// it: the same source edges with the same senses, placed within the copy tolerance by both
+    /// transforms (the source vertices of the chain land on the same points).
+    fn same_chain(&self, a: ConstraintId, b: ConstraintId, c: &crate::problem::EdgeChain) -> Result<bool> {
+        let (Some(ra), Some(rb)) = (self.p.set_copy(a), self.p.set_copy(b)) else { return Ok(false) };
+        let Some(ca) = ra.item.chains.iter().find(|x| x.target == c.target) else { return Ok(false) };
+        if ca.sources != c.sources {
+            return Ok(false);
+        }
+        let topo = self.input.topo;
+        for (e, _) in &c.sources {
+            let Some((p, q)) = topo.edge_ends(*e) else { return Ok(false) };
+            for v in [p, q] {
+                let pt = geom::vertex_point(topo, v)?;
+                if (ra.item.transform.apply_point(pt) - rb.item.transform.apply_point(pt)).norm() > self.tol {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// The coarse edge of a set copy follows the fine side. The solve keeps the largest relative
+    /// deviation from the goals as small as it can, so a fine edge that must have as many intervals
+    /// as its coarse edge (a copy, or the sum of a chain) would be coarsened to the count that the
+    /// coarse edge's goal allows, and a thin fine face (a strap strip 0.02 cm wide) would fail its
+    /// quality gate. A source edge of a chain therefore keeps at least the count of its own goal
+    /// (rounded), unless a count was asked for it. One row per edge, charged to its set copy.
+    /// Returns the ids of the rows: they are a preference, and the caller drops them when the
+    /// intervals are infeasible with them (a hard count on the coarse edge).
+    fn keep_fine_edges(&mut self) -> Vec<ConstraintId> {
+        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
+        let mut rows: Vec<(Origin, EntityId, u32)> = Vec::new();
+        for rec in &self.p.set_copies {
+            let origin = self.p.record_origin(rec.id).cloned().unwrap_or(Origin::Driver);
+            for (x, _) in rec.item.chains.iter().flat_map(|c| c.sources.iter()) {
+                if !seen.insert(*x) {
+                    continue;
+                }
+                let (mut goal, mut fixed) = (0.0f64, false);
+                for r in &self.p.intervals {
+                    match r.item {
+                        IntervalConstraint::Goal { edge, goal: g } if edge == *x && g.is_finite() => goal = goal.max(g),
+                        IntervalConstraint::Fixed { edge, .. } if edge == *x => fixed = true,
+                        _ => {}
+                    }
+                }
+                let min = goal.round();
+                if !fixed && min >= 2.0 && min < f64::from(u32::MAX) {
+                    rows.push((origin.clone(), *x, min as u32));
+                }
+            }
+        }
+        rows.into_iter()
+            .map(|(origin, edge, min)| self.p.push_interval(origin, IntervalConstraint::Range { edge, min, max: None }))
+            .collect()
+    }
+
+    /// Vet the set copies added since the last call (face-sets design 4.2 and 4.1) and close
+    /// them: each chain of length 1 is a curve copy of its source edge onto the target edge,
+    /// which the classes then carry. A set copy that cannot be kept is the refusal of its volume.
+    fn close_set_copies(&mut self) -> Result<()> {
+        let topo = self.input.topo;
+        while self.set_checked < self.p.set_copies.len() {
+            let rec = self.p.set_copies[self.set_checked].clone();
+            self.set_checked += 1;
+            let (id, s) = (rec.id, &rec.item);
+            let refuse = |this: &Self, why: String| this.refuse_set(id, format!("set copy to {}: {why}", s.target));
+            let inside = |f: &EntityId| self.region.faces.binary_search(f).is_ok();
+            if !inside(&s.target) || !s.sources.iter().all(inside) {
+                return Err(refuse(self, "the target and its sources must be faces of the meshed region".into()));
+            }
+            match crate::set_check::check_set_copy(topo, id, s, self.tol) {
+                Ok(()) => {}
+                Err(SchemeError::CopyMismatch { reason, .. }) => return Err(self.refuse_set(id, reason)),
+                Err(e) => return Err(e),
+            }
+            let target = Target::Surface(s.target);
+            if let Some(&other) = self.assembled.get(&target) {
+                return Err(self.producer_refusal(SchemeError::CopyConflict {
+                    target,
+                    first: other,
+                    second: id,
+                    reason: format!("two set copies write the face {}", s.target),
+                }));
+            }
+            // A chain of two or more edges makes its target edge an assembled curve. Two set copies
+            // that chain the same edge from the same edges are one producer; any other pair conflicts.
+            let mut curves: Vec<Target> = Vec::new();
+            for c in s.chains.iter().filter(|c| c.sources.len() > 1) {
+                let ct = Target::Curve(c.target);
+                if self.region.edges.binary_search(&c.target).is_err() {
+                    return Err(refuse(self, format!("the chained edge {} is not an edge of the meshed region", c.target)));
+                }
+                match self.assembled.get(&ct) {
+                    Some(&other) => {
+                        if !self.same_chain(other, id, c)? {
+                            return Err(self.producer_refusal(SchemeError::CopyConflict {
+                                target: ct,
+                                first: other,
+                                second: id,
+                                reason: format!("two set copies chain the edge {} differently", c.target),
+                            }));
+                        }
+                    }
+                    None => curves.push(ct),
+                }
+            }
+            let vm: BTreeMap<EntityId, EntityId> = s.vertex_map.iter().copied().collect();
+            let mut pairs: Vec<CopyConstraint> = Vec::with_capacity(s.chains.len());
+            for c in s.chains.iter().filter(|c| c.sources.len() == 1) {
+                let (e, _) = c.sources[0];
+                let Some((a, b)) = topo.edge_ends(e) else {
+                    return Err(refuse(self, format!("source edge {e} has no ends")));
+                };
+                let mut evm: Vec<(EntityId, EntityId)> = Vec::with_capacity(2);
+                for v in [a, b] {
+                    match vm.get(&v) {
+                        Some(w) => evm.push((v, *w)),
+                        None => return Err(refuse(self, format!("the end {v} of source edge {e} is not in the vertex map"))),
+                    }
+                }
+                evm.sort_unstable();
+                evm.dedup();
+                pairs.push(
+                    CopyConstraint::new(Target::Curve(e), Target::Curve(c.target), s.transform, CopyReason::Closure { parent: id })
+                        .with_vertex_map(evm),
+                );
+            }
+            self.assembled.insert(target, id);
+            for ct in curves {
+                self.assembled.insert(ct, id);
+            }
+            for c in pairs {
+                self.p.push_copy(Origin::Driver, c);
+            }
         }
         Ok(())
     }
 
+    /// `copy` schemes in the intent become copy constraints.
     fn user_copies(&mut self) -> Result<()> {
         let topo = self.input.topo;
         for (id, ei) in &self.intent.entities {
@@ -605,12 +815,94 @@ impl<'a, 'r> Planner<'a, 'r> {
 
     // ------------------------------------------------------------------ copy closure and classes
 
+    /// The largest distance between the image of a vertex under `transform` and its match in `vm`.
+    fn vertex_shift(&self, transform: &Transform, vm: &[(EntityId, EntityId)]) -> Result<f64> {
+        let mut worst = 0.0f64;
+        for (a, b) in vm {
+            let (pa, pb) = (geom::vertex_point(self.input.topo, *a)?, geom::vertex_point(self.input.topo, *b)?);
+            worst = worst.max((transform.apply_point(pa) - pb).norm());
+        }
+        Ok(worst)
+    }
+
+    /// The fit of a curve copy derived from a morphed face copy: morphed (by the shift of its own
+    /// ends) when an end moves more than the tolerance, exact otherwise.
+    fn edge_fit(&self, transform: &Transform, vm: &[(EntityId, EntityId)]) -> Result<CopyFit> {
+        let shift = self.vertex_shift(transform, vm)?;
+        Ok(if shift > self.tol { CopyFit::morph(shift) } else { CopyFit::Exact })
+    }
+
+    /// A morphed copy must say how far it moves its vertices, and no vertex may move farther (a
+    /// copy that is exact up to a small error is not a morph: it fails its verification).
+    fn check_fit(&self, i: usize) -> Result<()> {
+        let c = &self.p.copies[i].item;
+        let CopyFit::Morph { max_shift, .. } = &c.fit else { return Ok(()) };
+        let bad = |reason: String| SchemeError::Correspondence { source_target: c.source, target: c.target, reason };
+        let max_shift = *max_shift;
+        if !(max_shift.is_finite() && max_shift > 0.0) {
+            return Err(bad(format!("a morph needs a positive max_shift, got {max_shift}")));
+        }
+        let worst = self.vertex_shift(&c.transform, &c.vertex_map)?;
+        if worst > max_shift + self.tol {
+            return Err(bad(format!("a vertex moves {worst:.3e} under the morph, more than its max_shift {max_shift:.3e}")));
+        }
+        self.check_carried(i)
+    }
+
+    /// The slits a morph carries (face-sets design 2): each is a slit of one of the two faces, carried into the
+    /// other, and no edge of the other face joins the images of its ends (else it would be an ordinary edge
+    /// pair). A failure is the refusal of the volume that made the copy.
+    fn check_carried(&self, i: usize) -> Result<()> {
+        let rec = &self.p.copies[i];
+        let c = &rec.item;
+        if c.fit.carried().is_empty() {
+            return Ok(());
+        }
+        let topo = self.input.topo;
+        let refuse = |why: String| self.refuse_set(rec.id, format!("carried slits of {:?} -> {:?}: {why}", c.source, c.target));
+        let (Target::Surface(sf), Target::Surface(tf)) = (c.source, c.target) else {
+            return Err(refuse("a slit is carried between two faces".into()));
+        };
+        let fwd: BTreeMap<EntityId, EntityId> = c.vertex_map.iter().copied().collect();
+        let back: BTreeMap<EntityId, EntityId> = c.vertex_map.iter().map(|(a, b)| (*b, *a)).collect();
+        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
+        for &(e, into) in c.fit.carried() {
+            let (from, map) = if into == tf {
+                (sf, &fwd)
+            } else if into == sf {
+                (tf, &back)
+            } else {
+                return Err(refuse(format!("the face {into} that carries slit {e} is not one of the two faces")));
+            };
+            if !seen.insert(e) {
+                return Err(refuse(format!("the slit {e} is listed twice")));
+            }
+            if !crate::slits::face_slits(topo, from).contains(&e) {
+                return Err(refuse(format!("edge {e} is not a slit (an edge walked both ways) of face {from}")));
+            }
+            let Some((a, b)) = topo.edge_ends(e) else { return Err(refuse(format!("slit {e} has no ends"))) };
+            let (Some(&ma), Some(&mb)) = (map.get(&a), map.get(&b)) else {
+                return Err(refuse(format!("an end of slit {e} is not matched to a vertex of face {into}")));
+            };
+            if let Some(g) =
+                topo.face_edges(into).iter().find(|g| topo.edge_ends(**g).is_some_and(|(x, y)| (x, y) == (ma, mb) || (x, y) == (mb, ma)))
+            {
+                return Err(refuse(format!(
+                    "face {into} has the edge {g} between the images of the ends of slit {e}: it is no carried slit"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// Validate and complete the new copy constraints (vertex maps, implied edge copies), then
     /// rebuild the classes. Runs again after every requirement that adds copies (defect D4).
     fn refresh_copies(&mut self) -> Result<()> {
         let topo = self.input.topo;
         loop {
+            self.close_set_copies()?;
             let n0 = self.p.copies.len();
+            let first = self.checked;
             for i in self.checked..n0 {
                 let c = &self.p.copies[i].item;
                 let inside = |t: Target| match t {
@@ -629,6 +921,9 @@ impl<'a, 'r> Planner<'a, 'r> {
             }
             self.checked = n0;
             fill_vertex_maps(topo, &mut self.p.copies)?;
+            for i in first..n0 {
+                self.check_fit(i)?;
+            }
             let mut pairs: BTreeSet<(Target, Target)> = self.p.copies.iter().map(|r| (r.item.source, r.item.target)).collect();
             // Edge copies implied by face copies.
             for i in 0..n0 {
@@ -652,10 +947,13 @@ impl<'a, 'r> Planner<'a, 'r> {
                     let mut evm: Vec<(EntityId, EntityId)> = [a, b].iter().filter_map(|v| vm.get(v).map(|w| (*v, *w))).collect();
                     evm.sort_unstable();
                     evm.dedup();
+                    // The curve copies of a morphed face copy are morphed where their own ends move.
+                    let fit = if c.fit.is_exact() { CopyFit::Exact } else { self.edge_fit(&c.transform, &evm)? };
                     self.p.push_copy(
                         Origin::Driver,
                         CopyConstraint::new(Target::Curve(e), Target::Curve(f), c.transform, CopyReason::Closure { parent })
-                            .with_vertex_map(evm),
+                            .with_vertex_map(evm)
+                            .with_fit(fit),
                     );
                 }
             }
@@ -694,6 +992,7 @@ impl<'a, 'r> Planner<'a, 'r> {
                 _ => None,
             })
             .collect();
+        let face_sets = self.face_set_volumes();
         let det = instances::detect(&instances::Facts {
             input: self.input,
             plans: &self.plans,
@@ -704,6 +1003,7 @@ impl<'a, 'r> Planner<'a, 'r> {
             tol: self.tol,
             field_tol: self.drv.options.instance_field_tol,
             rejected: &rejected,
+            face_sets: &face_sets,
         })?;
         // All classes, then one refresh (a refresh per class is quadratic in the classes). A class
         // that fails to apply is undone alone; if the refresh then fails, start over class by class.
@@ -754,6 +1054,28 @@ impl<'a, 'r> Planner<'a, 'r> {
         stats.copied_classes = self.classes.iter().filter(|c| matches!(c.root, Target::Volume(_))).count();
         stats.copied_volumes = self.classes.iter().filter(|c| matches!(c.root, Target::Volume(_))).map(|c| c.members.len()).sum();
         Ok(Some(stats))
+    }
+
+    /// The volumes a set copy touches (design 4.3): the one that contributed it, those with a face
+    /// among its sources and its target, and those with a face of the class its target roots. They
+    /// are left out of instancing: an instance map would have to carry the sources.
+    fn face_set_volumes(&self) -> BTreeSet<EntityId> {
+        let mut faces: BTreeSet<EntityId> = BTreeSet::new();
+        let mut out: BTreeSet<EntityId> = BTreeSet::new();
+        for r in &self.p.set_copies {
+            faces.extend(r.item.sources.iter().copied());
+            faces.insert(r.item.target);
+            if let Some(&(ci, None)) = self.class_ix.get(&Target::Surface(r.item.target)) {
+                faces.extend(self.classes[ci].members.iter().filter_map(|m| m.target.entity()));
+            }
+            if let Origin::Scheme { target: Target::Volume(v), .. } = r.origin {
+                out.insert(v);
+            }
+        }
+        if !faces.is_empty() {
+            out.extend(self.region.vol_faces.iter().filter(|(_, fs)| fs.iter().any(|f| faces.contains(f))).map(|(v, _)| *v));
+        }
+        out
     }
 
     /// The copy constraints of one class: root volume to each member, and for every free face
@@ -840,11 +1162,7 @@ impl<'a, 'r> Planner<'a, 'r> {
             if matches!(root_plan.selection, Selection::Copy { .. }) {
                 return Err(SchemeError::Input(format!("copy root {:?} was planned as a copy", class.root)));
             }
-            let rcaps = if matches!(root_plan.selection, Selection::Claimed { .. }) {
-                root_plan.caps
-            } else {
-                root_plan.caps.without(Caps::INHERIT)
-            };
+            let rcaps = self.root_caps(class.root);
             for m in &class.members {
                 if let Some(tp) = self.plans.get_mut(&m.target)
                     && let Selection::Copy { .. } = tp.selection
@@ -862,7 +1180,7 @@ impl<'a, 'r> Planner<'a, 'r> {
         let resolved: BTreeSet<Target> = self
             .plans
             .values()
-            .filter(|t| !matches!(t.selection, Selection::Claimed { .. } | Selection::Copy { .. }))
+            .filter(|t| !matches!(t.selection, Selection::Claimed { .. } | Selection::Copy { .. } | Selection::Assembled { .. }))
             .map(|t| t.target)
             .filter(|t| matches!(t, Target::Surface(_) | Target::Curve(_)))
             .collect();
@@ -873,12 +1191,14 @@ impl<'a, 'r> Planner<'a, 'r> {
             topo: self.input.topo,
             copies: &self.p.copies,
             claimed: &claimed,
+            assembled: &self.assembled,
             resolved: &resolved,
             sweep_sources: &sweep_sources,
             hard: &hard,
             copy_intent: &self.copy_intent,
             tol: self.tol,
-        })?;
+        })
+        .map_err(|e| self.producer_refusal(e))?;
         self.class_ix.clear();
         for (ci, c) in self.classes.iter().enumerate() {
             self.class_ix.insert(c.root, (ci, None));
@@ -891,9 +1211,9 @@ impl<'a, 'r> Planner<'a, 'r> {
 
     fn plan_all(&mut self, targets: &[Target]) -> Result<()> {
         for &t in targets {
-            let before = self.p.copies.len();
+            let before = (self.p.copies.len(), self.p.set_copies.len());
             self.plan_target(t)?;
-            if self.p.copies.len() != before {
+            if (self.p.copies.len(), self.p.set_copies.len()) != before {
                 self.refresh_copies()?;
             }
         }
@@ -909,21 +1229,13 @@ impl<'a, 'r> Planner<'a, 'r> {
             if matches!(root_plan.selection, Selection::Copy { .. }) {
                 return Err(SchemeError::Input(format!("copy root {:?} was planned as a copy", class.root)));
             }
-            let rcaps = if matches!(root_plan.selection, Selection::Claimed { .. }) {
-                root_plan.caps
-            } else {
-                root_plan.caps.without(Caps::INHERIT)
-            };
             for m in &class.members {
                 let tp = self
                     .plans
                     .get_mut(&m.target)
                     .ok_or_else(|| SchemeError::Input(format!("copy member {:?} was not planned", m.target)))?;
                 match tp.selection {
-                    Selection::Copy { .. } => {
-                        tp.selection = Selection::Copy { class: ci as u32 };
-                        tp.caps = rcaps;
-                    }
+                    Selection::Copy { .. } => tp.selection = Selection::Copy { class: ci as u32 },
                     Selection::Claimed { .. } => {}
                     _ => {
                         return Err(SchemeError::Input(format!("copy member {:?} was planned with its own scheme", m.target)));
@@ -931,8 +1243,50 @@ impl<'a, 'r> Planner<'a, 'r> {
                 }
             }
         }
-        // Impositions on members are checked against what actually meshes them.
+        // Caps, once every class index is set: faces written by a set copy from their sources, members from their root.
+        let asm: Vec<Target> = self.assembled.keys().copied().collect();
+        for t in asm {
+            let c = self.assembled_caps(t, 0);
+            if let Some(tp) = self.plans.get_mut(&t) {
+                tp.caps = c;
+            }
+        }
+        for class in &self.classes {
+            let rcaps = self.root_caps(class.root);
+            for m in &class.members {
+                if let Some(tp) = self.plans.get_mut(&m.target)
+                    && matches!(tp.selection, Selection::Copy { .. })
+                {
+                    tp.caps = rcaps;
+                }
+            }
+        }
+        // An imposition on a face written by a set copy holds against what its sources give.
         let mut soft: Vec<Attempt> = Vec::new();
+        for imp in &self.p.impositions {
+            let Some(&set) = self.assembled.get(&imp.item.child) else { continue };
+            let caps = self.plans.get(&imp.item.child).map_or(Caps::NONE, |p| p.caps);
+            if !violates(&imp.item.need, &SchemeName::new(SchemeName::COPY), caps) {
+                continue;
+            }
+            let src = self.p.set_copy(set).map(|r| r.item.sources.clone()).unwrap_or_default();
+            let why = format!(
+                "face {:?} is assembled from {src:?}; {:?} (imposed by {:?}) cannot be met",
+                imp.item.child, imp.item.need, imp.item.by
+            );
+            if imp.item.firmness == Firmness::Hard {
+                return Err(self.refuse_set(set, why));
+            }
+            soft.push(Attempt {
+                target: imp.item.child,
+                scheme: SchemeName::new(SchemeName::COPY),
+                phase: Phase::Resolve,
+                kind: FailureKind::Rejected,
+                message: format!("soft imposition not met: {why}"),
+                code: None,
+            });
+        }
+        // Impositions on members are checked against what actually meshes them.
         for imp in &self.p.impositions {
             let Some(&(ci, Some(mi))) = self.class_ix.get(&imp.item.child) else {
                 continue;
@@ -946,12 +1300,17 @@ impl<'a, 'r> Planner<'a, 'r> {
                     let bp = self.plans.get(by).ok_or_else(|| SchemeError::Input(format!("claimer {by:?} was not planned")))?;
                     (bp.scheme.clone(), child_caps(bp.caps))
                 }
-                _ => (
-                    root.scheme.clone(),
-                    if matches!(root.selection, Selection::Claimed { .. }) { root.caps } else { root.caps.without(Caps::INHERIT) },
-                ),
+                _ => (root.scheme.clone(), self.root_caps(class.root)),
             };
             if violates(&imp.item.need, &name, caps) {
+                if imp.item.firmness == Firmness::Hard
+                    && let Selection::Assembled { set } = root.selection
+                {
+                    return Err(self.refuse_set(
+                        set,
+                        format!("{:?} is a copy of the assembled face {:?}: {:?} cannot be met", m.target, class.root, imp.item.need),
+                    ));
+                }
                 if imp.item.firmness != Firmness::Hard {
                     soft.push(Attempt {
                         target: m.target,
@@ -1018,7 +1377,9 @@ impl<'a, 'r> Planner<'a, 'r> {
     // ------------------------------------------------------------------ scheme resolution
 
     fn plan_target(&mut self, t: Target) -> Result<()> {
-        let tp = if let Some(by) = self.claimed.get(&t).copied() {
+        let tp = if let Some(&set) = self.assembled.get(&t) {
+            self.assembled_plan(t, set)?
+        } else if let Some(by) = self.claimed.get(&t).copied() {
             self.claimed_plan(t, by)?
         } else if let Some(&(ci, Some(mi))) = self.class_ix.get(&t) {
             self.copy_plan(t, ci, mi)?
@@ -1077,6 +1438,84 @@ impl<'a, 'r> Planner<'a, 'r> {
             selection: Selection::Claimed { by },
             reason: format!("written by {by:?}"),
         })
+    }
+
+    /// The plan of a face written by set copy `set`. It never gets a scheme of its own: a hard
+    /// intent, a `copy` intent or a claim on it is the refusal of the set copy's volume (design 4.5
+    /// and 4.6), a soft or auto choice yields. Its caps are filled in after planning, from its
+    /// sources ([`Planner::assembled_caps`]).
+    fn assembled_plan(&mut self, t: Target, set: ConstraintId) -> Result<TargetPlan> {
+        let why = if let Some(by) = self.claimed.get(&t) {
+            Some(format!("{t:?} is claimed by {by:?} and assembled by a set copy"))
+        } else if self.intent_hard.contains(&t) || self.copy_intent.contains(&t) {
+            Some(format!("{t:?} is assembled from a finer partition; the intent asks for a scheme of its own"))
+        } else {
+            None
+        };
+        if let Some(w) = why {
+            return Err(self.refuse_set(set, w));
+        }
+        if let Some((ch, _)) = self.intent_choice(t) {
+            let a = Attempt {
+                target: t,
+                scheme: ch.name.clone(),
+                phase: Phase::Resolve,
+                kind: FailureKind::Rejected,
+                message: format!("overridden: {t:?} is assembled by set copy {set:?}"),
+                code: None,
+            };
+            self.attempts.push(a);
+        }
+        Ok(TargetPlan {
+            target: t,
+            scheme: SchemeName::new(SchemeName::COPY),
+            params: Params::empty(),
+            data: Params::empty(),
+            caps: Caps::NONE,
+            selection: Selection::Assembled { set },
+            reason: format!("assembled by set copy {set:?}"),
+        })
+    }
+
+    /// What the mesh of `t` provides to impositions, with a face written by a set copy resolved
+    /// through its sources: what they all produce, less the structured caps (two grids side by
+    /// side are not one grid, design 4.5). `depth` stops a cycle (which the schedule refuses).
+    fn assembled_caps(&self, t: Target, depth: usize) -> Caps {
+        let Some(tp) = self.plans.get(&t) else { return Caps::NONE };
+        match &tp.selection {
+            Selection::Assembled { set } if depth < 64 => {
+                let Some(r) = self.p.set_copy(*set) else { return Caps::NONE };
+                let mut caps: Option<Caps> = None;
+                if let Target::Curve(e) = t {
+                    // An assembled edge shows what the edges of its chain give.
+                    for c in r.item.chains.iter().filter(|c| c.target == e) {
+                        for (x, _) in &c.sources {
+                            let c = self.assembled_caps(Target::Curve(*x), depth + 1);
+                            caps = Some(caps.map_or(c, |y| y & c));
+                        }
+                    }
+                    return caps.unwrap_or(Caps::NONE);
+                }
+                for s in &r.item.sources {
+                    let c = self.assembled_caps(Target::Surface(*s), depth + 1);
+                    caps = Some(caps.map_or(c, |x| x & c));
+                }
+                caps.unwrap_or(Caps::NONE).without(Caps::STRUCTURED | Caps::BLOCK_STRUCTURED | Caps::INHERIT)
+            }
+            Selection::Assembled { .. } => Caps::NONE,
+            Selection::Copy { class } => self.classes.get(*class as usize).map_or(Caps::NONE, |c| self.assembled_caps(c.root, depth + 1)),
+            Selection::Claimed { .. } => tp.caps,
+            _ => tp.caps.without(Caps::INHERIT),
+        }
+    }
+
+    /// The caps a class root shows to its members.
+    fn root_caps(&self, root: Target) -> Caps {
+        match self.plans.get(&root).map(|p| &p.selection) {
+            Some(Selection::Assembled { .. }) => self.assembled_caps(root, 0),
+            Some(Selection::Claimed { .. }) => self.plans.get(&root).map_or(Caps::NONE, |p| p.caps),
+            _ => self.plans.get(&root).map_or(Caps::NONE, |p| p.caps.without(Caps::INHERIT)),
+        }
     }
 
     /// The plan of a non-root class member. A hard intent for another scheme is an
@@ -1150,6 +1589,13 @@ impl<'a, 'r> Planner<'a, 'r> {
         self.imp_seen = self.p.impositions.len();
     }
 
+    /// True if `t` is the root of a copy class and carries a slit position (a chain of mesh edges that the
+    /// scheme meshing it must conform to).
+    fn carries_slits(&self, t: Target) -> bool {
+        let (Target::Surface(f), Some(&(ci, None))) = (t, self.class_ix.get(&t)) else { return false };
+        self.classes[ci].slits.iter().any(|p| p.hold(f).is_some_and(|h| h.edge.is_none()))
+    }
+
     fn att(&self, t: Target, name: &SchemeName, kind: FailureKind, msg: impl Into<String>) -> Attempt {
         Attempt { target: t, scheme: name.clone(), phase: Phase::Resolve, kind, message: msg.into(), code: None }
     }
@@ -1173,6 +1619,15 @@ impl<'a, 'r> Planner<'a, 'r> {
             local.push(self.att(t, name, FailureKind::NotApplicable, "not registered"));
             return Ok(None);
         };
+        if self.carries_slits(t) && !CARRY_SCHEMES.contains(&name.as_str()) {
+            local.push(self.att(
+                t,
+                name,
+                FailureKind::NotApplicable,
+                format!("{t:?} carries the slits of its copy class (face-sets design 2); `{name}` cannot take carried cuts"),
+            ));
+            return Ok(None);
+        }
         if matches!(t, Target::Group(_)) && !s.supports_groups() {
             local.push(self.att(t, name, FailureKind::NotApplicable, "does not mesh groups"));
             return Ok(None);
@@ -1639,6 +2094,11 @@ impl<'a, 'r> Planner<'a, 'r> {
 }
 
 /// Interval count of a firm size request: `round(length / size)`, at least 1.
+/// The surface schemes that conform to the carried slit chains of a face ([`crate::GenCtx::carried`]): the
+/// triangle schemes, which take them as embedded constraints. Any other scheme is passed over for a face
+/// that carries.
+const CARRY_SCHEMES: [&str; 3] = ["trimesh", "tridelaunay", "triadvance"];
+
 fn size_count(goal: f64) -> u32 {
     if goal.is_finite() { goal.round().clamp(1.0, f64::from(u32::MAX)) as u32 } else { 1 }
 }

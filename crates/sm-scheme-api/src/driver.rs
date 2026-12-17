@@ -347,6 +347,17 @@ impl<'r> Driver<'r> {
         match job {
             Job::Generate(t) => {
                 let tp = plan.target(t).ok_or_else(|| SchemeError::Input(format!("{t:?} is not in the plan")))?;
+                if let Selection::Assembled { set } = tp.selection {
+                    let rec = plan
+                        .problem
+                        .set_copy(set)
+                        .ok_or_else(|| SchemeError::Input(format!("{t:?}: set copy {set:?} is not in the plan")))?;
+                    let p = match t {
+                        Target::Curve(e) => crate::assemble::assemble_curve(input.topo, ps, set, &rec.item, e, &|x| plan.intervals(x))?,
+                        _ => crate::assemble::assemble_face(input.topo, ps, set, &rec.item, &|e| plan.intervals(e))?,
+                    };
+                    return Ok(JobOut::Patch(Box::new(p)));
+                }
                 if let Selection::Copy { .. } = tp.selection {
                     let (class, m) = plan.copy_of(t).ok_or_else(|| SchemeError::Input(format!("{t:?}: copy without a class")))?;
                     if let Target::Volume(_) = t {
@@ -368,8 +379,18 @@ impl<'r> Driver<'r> {
                     }
                     let keep =
                         plan.problem.copy_into(t).is_some_and(|r| matches!(r.item.reason, crate::problem::CopyReason::Instance { .. }));
-                    let p =
-                        copy::copy_patch_with(input.topo, ps, class.root, t, &m.from_root, &m.vertex_map, &|e| plan.intervals(e), keep)?;
+                    let p = copy::copy_patch_fit(
+                        input.topo,
+                        ps,
+                        class.root,
+                        t,
+                        &m.from_root,
+                        &m.vertex_map,
+                        &|e| plan.intervals(e),
+                        keep,
+                        m.max_shift,
+                        &class.slits,
+                    )?;
                     return Ok(JobOut::Patch(Box::new(p)));
                 }
                 let s = self
@@ -939,6 +960,7 @@ fn job_keys(plan: &Plan, input: &MeshInput<'_>) -> BTreeMap<Job, u128> {
             rows.iter().map(|x| plan.target(*x)).collect::<Vec<_>>(),
             t.entity().and_then(|e| plan.layout(e)),
             plan.copy_of(t).map(|(c, m)| (c.root, m)),
+            assembled_by(plan, t),
             *fp,
             edges.iter().map(|&e| (e, plan.intervals(e))).collect::<Vec<_>>(),
             dep_keys,
@@ -948,6 +970,14 @@ fn job_keys(plan: &Plan, input: &MeshInput<'_>) -> BTreeMap<Job, u128> {
         }
     }
     keys
+}
+
+/// The set copy that writes `t`, if any (part of the key of its job).
+fn assembled_by(plan: &Plan, t: Target) -> Option<&crate::problem::Record<crate::problem::SetCopy>> {
+    match plan.target(t)?.selection {
+        Selection::Assembled { set } => plan.problem.set_copy(set),
+        _ => None,
+    }
 }
 
 /// Samples per edge when the area of a face is taken from its planned boundary.

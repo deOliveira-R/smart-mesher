@@ -211,16 +211,17 @@ fn unsupported_sets_name_the_faces_and_the_correspondence() {
         assert!(e.contains(&id.to_string()), "{e}");
     }
     assert!(e.contains("no face-to-face correspondence"), "{e}");
-    // Through the driver: the parameter check says the same for sets of different sizes, and
-    // the plan says it for a pair that has no correspondence.
+    // Through the driver: a finer set against one face is a nested sweep (it parses), and the plan
+    // refuses it when the finer side does not refine the face (here the columns are not straight);
+    // a pair that has no correspondence is refused the same way.
     let mut it = intent(&s);
     it.set_scheme(v, sweep(&[sa, sb], &[ta]));
     match mesh_with(&registry(), &s.topo, &Model::new(), &[v], &it, &Sequential) {
-        Err(SchemeError::BadParams { reason, .. }) => {
+        Err(SchemeError::NotApplicable { reason, .. }) => {
             assert!(reason.contains(&sb.to_string()), "{reason}");
             assert!(reason.contains("no face-to-face correspondence"), "{reason}");
         }
-        other => panic!("expected BadParams, got {:?}", other.map(|_| ())),
+        other => panic!("expected NotApplicable, got {:?}", other.map(|_| ())),
     }
     let mut it = intent(&s);
     it.set_scheme(v, sweep(&[sa, sb], &[ta, side]));

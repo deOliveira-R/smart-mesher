@@ -126,6 +126,11 @@ pub(crate) fn size_uses(state: &State, targets: &[EntityId], auto: bool) -> Uses
         .collect();
     let mut model = k;
     model.extend(closure(view, near.iter().copied()));
+    // The op reads no vertex position unless it computes the size from the geometry (`auto`): a
+    // vertex row is then not read, and a far cut that moves a shared vertex is not a conflict.
+    if !auto {
+        model.retain(|c| c.kind() != EntityKind::TopoVertex);
+    }
     let mut u =
         UseSet::new().live(targets.iter().copied()).rows(names::INTENT, targets.iter().copied().chain(around)).rows(names::MODEL, model);
     if auto {
@@ -218,6 +223,76 @@ fn planned_ids(intent: &IntentLayer, seed: BTreeSet<EntityId>) -> Option<BTreeSe
     }
 }
 
+/// The planar faces of a volume grouped by plane: `(unit normal with its first nonzero component
+/// positive, offset, faces)`, ordered by first face.
+fn plane_groups(view: &dyn TopologyView, vol: EntityId) -> Vec<(sm_core::Vector3, f64, Vec<EntityId>)> {
+    let mut groups: Vec<(sm_core::Vector3, f64, Vec<EntityId>)> = Vec::new();
+    let mut faces: Vec<EntityId> = view.volume_faces(vol).to_vec();
+    faces.sort_unstable();
+    for f in faces {
+        let tol = view.tolerance_of(f).max(view.tolerance().linear);
+        let Ok(Some((n, d))) = view.face_plane(f, tol) else { continue };
+        let first = [n.x, n.y, n.z].into_iter().find(|c| c.abs() > 1e-9).unwrap_or(1.0);
+        let (n, d) = if first < 0.0 { (-n, -d) } else { (n, d) };
+        match groups.iter_mut().find(|g| g.0.dot(n) > 1.0 - 1e-9 && (g.1 - d).abs() <= tol) {
+            Some(g) => g.2.push(f),
+            None => groups.push((n, d, vec![f])),
+        }
+    }
+    groups
+}
+
+/// The stacks the volumes of `targets` may be swept in as nested caps (face-sets design 1.4): the
+/// volumes that two opposite planar groups of different face counts make a candidate for a set copy,
+/// and, from each, the volumes reached through the planar faces parallel to that axis (the cap faces
+/// of the set, and the faces of the classes they join), until the stack ends. Returns the volumes of
+/// the stacks (the targets among them) and their cap faces. Empty when no target has such a pair.
+///
+/// A set copy assembles a face of a volume from the finer partition of the face on its other cap;
+/// the 1-to-1 classes of those faces run on through every neighbour that shares them, so the state
+/// the declaration answers for is the stack, not only the faces next to the target. (The plan of a
+/// run reads the faces of its targets only; the stack is declared for the runs that name several
+/// volumes of one stack, and for the guards.)
+fn nested_stacks(view: &dyn TopologyView, targets: &[EntityId]) -> (BTreeSet<EntityId>, BTreeSet<EntityId>) {
+    let (mut volumes, mut caps): (BTreeSet<EntityId>, BTreeSet<EntityId>) = (BTreeSet::new(), BTreeSet::new());
+    for &t in targets.iter().filter(|t| t.kind() == EntityKind::TopoVolume && alive(view, **t)) {
+        let groups = plane_groups(view, t);
+        let mut axes: Vec<sm_core::Vector3> = Vec::new();
+        for (i, a) in groups.iter().enumerate() {
+            for b in groups.iter().skip(i + 1) {
+                if a.0.dot(b.0) > 1.0 - 1e-9 && a.2.len() != b.2.len() && !axes.iter().any(|x| x.dot(a.0) > 1.0 - 1e-9) {
+                    axes.push(a.0);
+                }
+            }
+        }
+        for axis in axes {
+            let mut seen: BTreeSet<EntityId> = BTreeSet::new();
+            let mut work = vec![t];
+            while let Some(w) = work.pop() {
+                if !alive(view, w) || !seen.insert(w) {
+                    continue;
+                }
+                volumes.insert(w);
+                for (n, _, fs) in plane_groups(view, w) {
+                    if n.dot(axis) <= 1.0 - 1e-9 {
+                        continue;
+                    }
+                    for f in fs {
+                        caps.insert(f);
+                        for inc in view.coboundary(f) {
+                            let up = inc.cell;
+                            if up.kind() == EntityKind::TopoVolume && !seen.contains(&up) {
+                                work.push(up);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (volumes, caps)
+}
+
 /// `mesh.run` and the scratch run of `mesh.auto`'s default strategy.
 ///
 /// The run plans and generates only `targets`, but reads, through the planner, the rows of every
@@ -234,9 +309,21 @@ pub(crate) fn run_uses(state: &State, targets: &[EntityId], guards: bool) -> Use
     }
     let k = closure(view, targets.iter().copied());
     let near = star(view, &k);
+    // The stacks of the nested caps among the targets: their volumes, cap faces and the closure of
+    // those faces are read (the model rows say who is in the stack, so a cut or a deletion
+    // anywhere in it is seen), and so are the intent rows about them.
+    let (stack, stack_caps) = nested_stacks(view, targets);
+    let mut near = near;
+    near.extend(stack.iter().copied());
+    near.extend(closure(view, stack_caps.iter().copied()));
     let Some(planned) = planned_ids(intent, near.clone()) else { return Uses::Everything };
-    let mut model = near.clone();
-    model.extend(closure(view, planned.iter().copied().filter(|p| alive(view, *p))));
+    // The model rows a run reads: the closure of its targets (their geometry and topology), and the
+    // rows of the other cells it names (the star, the ids of the rows it reads): that they exist
+    // and what they bound. Not the closures of those cells: a neighbour's far vertices and edges
+    // are not read, so a cut far away that moves them is not a conflict.
+    let mut model = k.clone();
+    model.extend(near.iter().copied().filter(|c| c.kind() != EntityKind::TopoVertex));
+    model.extend(planned.iter().copied().filter(|p| alive(view, *p) && p.kind() != EntityKind::TopoVertex));
     let mut u = UseSet::new()
         .live(targets.iter().copied())
         .rows(names::INTENT, planned)

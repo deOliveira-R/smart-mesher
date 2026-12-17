@@ -31,6 +31,8 @@
 //!
 //! A volume or source face that already has a scheme in the intent keeps it.
 
+use std::collections::BTreeSet;
+
 use sm_core::EntityId;
 use sm_scheme_api::{
     Applicability, AutoPolicy, Firmness, MeshInput, Params, PlanCtx, Rejections, Role, SchemeChoice, SchemeDim, SchemeError, SchemeName,
@@ -107,6 +109,8 @@ impl AutoStrategy for PrismStrategy {
 
         // 2. Plan the sweepable volumes alone to read their source and target faces.
         let mut wedge: Vec<WedgeVolume> = Vec::new();
+        // Faces that a set copy assembles (the coarse cap of nested caps): written by the set copy, never by `trimesh`.
+        let mut assembled: BTreeSet<EntityId> = BTreeSet::new();
         if !sweepable.is_empty() {
             let mut probe = input.intent.clone();
             probe.defaults.sizing = None;
@@ -141,6 +145,7 @@ impl AutoStrategy for PrismStrategy {
                 }
             };
             if let Some(plan) = plan.as_ref() {
+                assembled.extend(plan.problem.set_copies.iter().map(|r| r.item.target));
                 for &v in &sweepable {
                     let (mut src, mut tgt) = (Vec::new(), Vec::new());
                     for &f in topo.volume_faces(v) {
@@ -156,7 +161,10 @@ impl AutoStrategy for PrismStrategy {
                     src.dedup();
                     tgt.sort_unstable();
                     tgt.dedup();
-                    if src.is_empty() || src.len() != tgt.len() {
+                    // A volume of nested caps has several fine source faces and one coarse target face,
+                    // which the plan holds as a set copy (face-sets design 1.4).
+                    let nested = tgt.iter().all(|g| plan.problem.set_copies.iter().any(|r| r.item.target == *g));
+                    if src.is_empty() || tgt.is_empty() || (src.len() != tgt.len() && !nested) {
                         fallback.push((v, "the sweep plan names no source and target faces".to_owned()));
                     } else {
                         // The faces that must be meshed: the roots of the copy classes of the sources. A
@@ -181,7 +189,7 @@ impl AutoStrategy for PrismStrategy {
         // 3. The scratch plan with the wedge choices hard and the rest on the standard lists.
         let mut intent = input.intent.clone();
         let mut forced: Vec<SchemeAssignment> = Vec::new();
-        let all_targets: Vec<EntityId> = wedge.iter().flat_map(|w| w.target.iter().copied()).collect();
+        let mut forced_faces: BTreeSet<EntityId> = BTreeSet::new();
         for WedgeVolume { volume: v, source: src, target: tgt, roots } in &wedge {
             let params = serde_json::json!({"source": src, "target": tgt});
             intent.set_scheme(*v, SchemeChoice::with_params("sweep", params.clone(), Firmness::Hard));
@@ -189,8 +197,10 @@ impl AutoStrategy for PrismStrategy {
             a.params = Some(Params(params));
             forced.push(a);
             for &s in roots {
-                // A face another wedge volume sweeps to is its target: a copy, not a source.
-                if has_scheme(&s) || all_targets.contains(&s) || forced.iter().any(|a| a.target == s) {
+                // The root of a copy class is meshed once, whichever volume sweeps from or to it (a face that
+                // one wedge sweeps to and another from can be the lowest-id source of its class), except
+                // a face that a set copy assembles: that one is written by the set copy.
+                if has_scheme(&s) || assembled.contains(&s) || !forced_faces.insert(s) {
                     continue;
                 }
                 intent.set_scheme(s, SchemeChoice::new("trimesh", Firmness::Hard));

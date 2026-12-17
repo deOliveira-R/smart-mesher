@@ -601,6 +601,53 @@ or would overwrite B's setting (rows 2, 4, 6, 8, 11 and 14), or where the check 
 depends on everything. For those, the reply's first suggested resolution is to run the
 command again on the shared branch (section 7.3).
 
+**W6-10 SET-SWEEP: far cuts, vertex rows and set copies (declaration of `mesh.run` and `mesh.size`).**
+The conformance lab (`crates/sm-mesher/tests/it/conformance.rs`) now states the outcome of a webcut far from Volume 1:
+
+| B did | A's command | before | now |
+|---|---|---|---|
+| `model.webcut_plane` of V3, V6 or V9 (a plane through its middle) | `mesh.size V1` | applied (V3, V6, V9) | **applied** |
+| the same | `mesh.run V1` | **conflict** through the vertex and edge rows of the closure of V5 (V5 is in the star of V1 and shares a vertex or an edge with V3, V6 and V9) | **applied** |
+| `model.webcut_plane` of V7 or V8 | `mesh.run V1` | conflict | conflict, as before: V4 and V5 are in the star of V1 and the cut imprints their faces |
+| `model.webcut_plane` of V2, V4 or V5 | `mesh.size V1`, `mesh.run V1` | conflict | conflict (they share a face or an edge with V1) |
+
+What changed: `size_uses` declares no vertex row unless the op is `auto` (an interval request reads the
+faces and edges that bound a cell, never a vertex position), and `run_uses` declares the closure of the
+targets only, with the rows (not the closures) of the star and of the ids the rows it reads name. The
+random conformance test passes with the default seeds and with others (`SM_CONF_SEED`, `SM_CONF_CASES`).
+
+*Set copies.* A volume that two opposite planar groups of different face counts make a candidate for a
+set copy (face-sets.md) declares its **stack**: the volumes reached through the planar faces parallel to
+that axis, their cap faces and the closure of those faces, in the model, intent and mesh rows. F18 item 6
+assumed that a set copy makes `mesh.run` read farther than one face neighbour. **The evidence says it
+does not, for a run of one volume**: the plan of `mesh.run` reads the faces of its targets only (the
+stored sweep names its source and target faces; a set copy's sources, target, inner entities and chains
+are children of one volume). The stack declaration is therefore a conservative widening, kept for the
+runs that name several volumes of one stack and so as not to bet on a plan that reads more, and it costs
+conflicts a far edit does not need.
+
+How it was tested (`conformance.rs`, `stack()`: the cylinder stack of `nested_caps.rs`, a wide brick B, a
+cylinder S, a wide brick C, sized, with `mesh.auto(strategy: "prism")` in the setup; `mesh.run` of B
+succeeds and its sweep has two source faces and one target face, which is the set copy):
+
+* Far perturbations of C (a size on C, a cut of C, the deletion of C, an interval count on an edge only C
+  has) are inside the uses of the run of B with the stack declaration. With the declaration cut back to
+  the star of B (the declaration before the stack), they are outside it, the run is judged by running it
+  at both states, and **it gives the same mesh each time (all four agree)**:
+  `far_perturbations_of_a_stack_never_change_the_run_of_a_nested_volume`.
+* The perturbations that do change the run are neighbours of B and are inside the star: a cut of S makes
+  the sweep of B refuse, and `mesh.run` of S first makes the run of B refuse (a shared face is meshed). A
+  declaration without the mesh entries is caught through that result (succeeds at X, refused at PX), in a
+  state whose plan holds a set copy:
+  `a_declaration_without_the_neighbour_of_a_set_copy_volume_is_caught_by_the_run`.
+* An earlier draft of the case put a small brick for S: there the run of B always failed ("map needs
+  exactly 6" faces), no set copy was made and the tests returned before running anything. That case showed
+  only that the declaration holds a thing, not that a lost update is seen; it was replaced.
+
+So no narrowing of the stack fails through a different result: the widening is conservative. It can be
+dropped when the first plan that reads farther than its targets is absent from `mesh.run`; until a run
+that names several volumes of one stack is judged the same way, it stays.
+
 **The first refinement that made this true:** split `uses` into `live` (exists, of this kind)
 and per-layer rows. With `mesh.size` declared as "reads the model row of its targets", rows 10
 and 16 conflicted, because a webcut or merge elsewhere rewrites V1's faces in the `model`

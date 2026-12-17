@@ -300,9 +300,44 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
     let vmap: std::collections::BTreeMap<EntityId, EntityId> = st.vertex_map(t).into_iter().collect();
     let target_edges: Vec<EntityId> =
         pairs.iter().flat_map(|[_, g]| t.face_edges(*g).iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
+    // Nested caps: the coarse target is assembled by a set copy, and every column end of the finer
+    // side comes from its key table (face-sets design 1.4).
+    let walked = crate::discover::walks_of(t, &pairs.iter().map(|p| p[0]).collect::<Vec<_>>());
+    let set_keys = if st.is_set() {
+        let [id] = st.sets.as_slice() else {
+            return Err(fatal(format!("a sweep of nested caps names one set copy, found {}", st.sets.len())));
+        };
+        Some(cx.set_keys(*id).map_err(|e| fatal(e.to_string()))?)
+    } else {
+        None
+    };
+    // Carried slits (face-sets design 2): the key table of each pair's copy tells where a column of a slit
+    // node, a carried node or any node the face owns ends.
+    let mut slit_maps: Vec<sm_scheme_api::SlitMap> = Vec::new();
+    if set_keys.is_none() {
+        for [s, g] in &pairs {
+            if let Some(m) = cx.slit_map(*s, *g).map_err(|e| fatal(e.to_string()))? {
+                slit_maps.push(m);
+            }
+        }
+    }
     let mut tops: Vec<Option<NodeKey>> = Vec::with_capacity(n_src);
     for k in &keys {
-        let top = if let Some([_, g]) = pairs.iter().find(|p| p[0] == k.owner) {
+        let slit_top = slit_maps.iter().find_map(|m| m.map(*k));
+        let top = if let Some(mapped) = slit_top {
+            Some(mapped)
+        } else if let Some(table) = &set_keys {
+            let inner_vertex = st.inner.binary_search_by_key(&k.owner, |p| p[0]).is_ok();
+            // A cut between two fine faces, or a slit walked both ways by one.
+            let inner_edge = t.dim_of(k.owner) == Some(Dim::Edge)
+                && !linking_edges.contains(&k.owner)
+                && (source_edges.iter().filter(|e| e.contains(&k.owner)).count() >= 2 || walked.get(&k.owner).is_some_and(|w| w.0 >= 2));
+            if pairs.iter().any(|p| p[0] == k.owner) || inner_vertex || inner_edge {
+                Some(table.key(*k).map_err(|e| fatal(e.to_string()))?)
+            } else {
+                None
+            }
+        } else if let Some([_, g]) = pairs.iter().find(|p| p[0] == k.owner) {
             Some(NodeKey::new(*g, k.index))
         } else if let Ok(i) = st.interior.binary_search_by_key(&k.owner, |p| p[0])
             && st.link_of_bare(t, k.owner).is_none()
@@ -312,8 +347,10 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
             Some(NodeKey::vertex(st.interior[i][1]))
         } else if t.dim_of(k.owner) == Some(Dim::Edge)
             && !linking_edges.contains(&k.owner)
-            && source_edges.iter().filter(|e| e.contains(&k.owner)).count() >= 2
+            && (source_edges.iter().filter(|e| e.contains(&k.owner)).count() >= 2 || walked.get(&k.owner).is_some_and(|w| w.0 >= 2))
         {
+            // An edge shared by two source faces, or a slit that one face walks both ways (a frame
+            // strip cut open): either way no linking face has it, and its column ends on the image edge.
             Some(shared_edge_top(cx, &vmap, &target_edges, *k).map_err(fatal)?)
         } else {
             None
@@ -354,6 +391,29 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
                     }
                     line
                 }
+                Some(Dim::Vertex) if st.joints.binary_search_by_key(&k.owner, |p| p[0]).is_ok() => {
+                    // A chain joint: the grid line of the linking face from it ends at the node of
+                    // the coarse edge that the key table gives its image (face-sets design 1.3).
+                    let l = st.link_of_bare(t, k.owner).ok_or_else(|| fatal(format!("joint {} lies on no linking face", k.owner)))?;
+                    let line = cx.strip_from(l, *k).ok_or_else(|| {
+                        fatal(format!(
+                            "joint {} starts no grid line of linking face {l} (is it a flat vertex of the face's grid?)",
+                            k.owner
+                        ))
+                    })?;
+                    let want = match &set_keys {
+                        Some(table) => table.key(*k).map_err(|e| fatal(e.to_string()))?,
+                        None => return Err(fatal(format!("joint {} of a sweep without a set copy", k.owner))),
+                    };
+                    if line.last() != Some(&want) {
+                        return Err(fatal(format!(
+                            "the grid line of linking face {l} from joint {} ends at {:?}, not at its image {want:?}",
+                            k.owner,
+                            line.last()
+                        )));
+                    }
+                    line
+                }
                 Some(Dim::Vertex) => {
                     let ci = st
                         .columns
@@ -382,6 +442,16 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
                         if end_edges.contains(&cur.owner) {
                             break;
                         }
+                    }
+                    // A node of a chain edge of a set copy: the column must end where the key table puts it.
+                    if let Some(table) = &set_keys
+                        && let Ok(want) = table.key(*k)
+                        && col.last() != Some(&want)
+                    {
+                        return Err(fatal(format!(
+                            "the column of {k:?} ends at {:?}, not at its image {want:?} on the coarse edge",
+                            col.last()
+                        )));
                     }
                     col
                 }

@@ -36,6 +36,14 @@ pub struct CopyMember {
     pub mode: CopyMode,
     /// The copy constraints on the tree path from the root to this member.
     pub constraints: Vec<ConstraintId>,
+    /// Sum of the `max_shift` of the morphed constraints on the path (0: no morph on it, so the
+    /// member is a plain copy). Absent from the serialised form when 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub max_shift: f64,
+}
+
+fn is_zero(x: &f64) -> bool {
+    *x == 0.0
 }
 
 /// A set of faces (or of curves) that carry the same mesh up to placement. Built from the
@@ -48,6 +56,11 @@ pub struct CopyClass {
     pub root: Target,
     /// All other members, ascending by target.
     pub members: Vec<CopyMember>,
+    /// The slit positions of the class when a morph of it carries slits (face-sets design 2 and
+    /// 5.2): every face of the class meshes every position, its own slit as a real edge and the
+    /// others as carried chains. Empty (and absent from the serialised form) for every other class.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slits: Vec<crate::slits::SlitPos>,
 }
 
 /// What a job reads and writes. Derived by the driver, never written by a scheme:

@@ -280,6 +280,45 @@ fn assemble(cx: &GenCtx<'_>, face: EntityId, chart: &FaceChart<'_>, loops: &[Cha
             }
         }
     }
+    // Carried slit chains (face-sets design 2): a chain between two vertices of the face. Its interior
+    // nodes are this face's own (`new`), put at the given points; its segments are embedded constraints.
+    let carried = cx.carried(face).map_err(|e| TriError::Degenerate(e.to_string()))?;
+    for chain in carried {
+        let mut prev: Option<u32> = None;
+        for (key, pt) in chain {
+            let hint = prev.map_or_else(|| loops[0].nodes.first().map_or([0.0; 2], |n| n.uv), |p| asm.uv[p as usize]);
+            let id = match by_key.get(&key).map(Vec::as_slice) {
+                Some([only]) => *only,
+                Some(many) if !many.is_empty() => *many
+                    .iter()
+                    .min_by(|a, b| {
+                        let d = |i: &&u32| {
+                            let u = asm.uv[**i as usize];
+                            (u[0] - hint[0]).powi(2) + (u[1] - hint[1]).powi(2)
+                        };
+                        d(a).total_cmp(&d(b))
+                    })
+                    .unwrap_or(&many[0]),
+                _ => {
+                    let uv = chart.uv_near(pt, hint).ok_or(TriError::Lift { key })?;
+                    let id = asm.pslg.points.len() as u32;
+                    asm.pslg.points.push(chart.to_q(uv));
+                    asm.keys.push(key);
+                    // An interior node of the chain belongs to this face; an end is a vertex of its boundary.
+                    asm.new.push(key.owner == face);
+                    asm.uv.push(uv);
+                    by_key.entry(key).or_default().push(id);
+                    id
+                }
+            };
+            if let Some(p) = prev
+                && p != id
+            {
+                asm.pslg.segments.push(Segment { a: p, b: id, kind: SegmentKind::Embedded });
+            }
+            prev = Some(id);
+        }
+    }
     Ok(asm)
 }
 
