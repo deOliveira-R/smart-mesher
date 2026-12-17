@@ -1115,7 +1115,6 @@ fn shape_hash(m: &dyn MeshRead) -> u64 {
     h
 }
 
-
 // ------------------------------------------------------------------ a state with a set copy (W6-10)
 
 /// A stack along z: a wide brick `B` (z 0 to 1), a small brick `S` on it (z 1 to 2) and a wide

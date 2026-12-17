@@ -44,7 +44,7 @@ impl SetKeys {
     /// # Errors
     /// [`SchemeError::CopyMismatch`] if `k` belongs to none of them or its index overflows.
     pub fn key(&self, k: NodeKey) -> Result<NodeKey> {
-        let bad = self.bad.clone();
+        let bad = self.bad;
         self.map(k, &|r| SchemeError::CopyMismatch { constraint: bad.0, reason: format!("set copy to {}: {r}", bad.1) })
     }
 

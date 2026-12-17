@@ -86,7 +86,7 @@ struct Run {
 
 /// A topology face shared by two meshed volumes carries only interior mesh faces; a face to a volume
 /// that is not meshed only boundary faces of one volume.
-fn nonconformal_faces(m: &dyn MeshRead) -> Vec<String> {
+pub(crate) fn nonconformal_faces(m: &dyn MeshRead) -> Vec<String> {
     let mut per: BTreeMap<EntityId, (usize, std::collections::BTreeSet<EntityId>)> = BTreeMap::new();
     for f in 0..m.count(MeshEntityKind::Face) {
         let fx = FaceIx::new(f);
@@ -131,11 +131,11 @@ fn mesh_sweepable(list: &str) -> Run {
     Run { out, state: format!("{:?}", state.hash()), nonconformal }
 }
 
-fn lines<'a>(out: &'a str, key: &'a str) -> impl Iterator<Item = &'a str> {
+pub(crate) fn lines<'a>(out: &'a str, key: &'a str) -> impl Iterator<Item = &'a str> {
     out.lines().filter_map(move |l| l.strip_prefix(key)).map(str::trim)
 }
 
-fn owner_volumes(s: &str) -> BTreeMap<u64, f64> {
+pub(crate) fn owner_volumes(s: &str) -> BTreeMap<u64, f64> {
     let mut out = BTreeMap::new();
     for part in s.split("TopoVolume#").skip(1) {
         if let Some((id, rest)) = part.split_once(": ") {

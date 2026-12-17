@@ -210,10 +210,15 @@ fn bad_parameters_are_bad_params() {
     let b = EntityId::new(sm_core::EntityKind::TopoFace, 2).expect("id");
     assert!(p(serde_json::json!({})).is_ok());
     assert!(p(serde_json::json!({ "source": [a], "target": [b], "layers": 4, "support": 0 })).is_ok());
+    // Nested caps: a finer set of source faces against one coarse target face parses (the faces are
+    // checked when the columns are found).
+    assert!(p(serde_json::json!({ "source": [a, b], "target": [b] })).is_ok());
     for bad in [
         serde_json::json!({ "source": [a] }),
         serde_json::json!({ "target": [b] }),
-        serde_json::json!({ "source": [a, b], "target": [b] }),
+        // The finer side must be the source: one face against two is not a set copy.
+        serde_json::json!({ "source": [a], "target": [a, b] }),
+        serde_json::json!({ "source": [a, b], "target": [] }),
         serde_json::json!({ "colour": 1 }),
         serde_json::json!({ "shepard_power": 0.0 }),
         serde_json::json!({ "shepard_power": -1.0 }),

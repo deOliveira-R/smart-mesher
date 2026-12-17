@@ -224,8 +224,25 @@ pub fn discover_column_sets(
     discover_sets_with(t, members, sources, targets, Reach::Relaxed)
 }
 
-/// [`discover_column_sets`] with the given [`Reach`].
+/// [`discover_column_sets`] with the given [`Reach`]. A finer set against one coarse face (nested
+/// caps) names both sets in every refusal.
 pub(crate) fn discover_sets_with(
+    t: &dyn TopologyView,
+    members: &[(EntityId, Vec<EntityId>)],
+    sources: &[EntityId],
+    targets: &[EntityId],
+    reach: Reach,
+) -> Result<Columns, SweepError> {
+    let r = discover_sets_inner(t, members, sources, targets, reach);
+    match r {
+        Err(SweepError::NoColumns(e)) if sources.len() > 1 && targets.len() == 1 && !e.contains("no face-to-face correspondence") => {
+            Err(no(format!("source faces {sources:?} against target face {}: {e}; no face-to-face correspondence", targets[0])))
+        }
+        other => other,
+    }
+}
+
+fn discover_sets_inner(
     t: &dyn TopologyView,
     members: &[(EntityId, Vec<EntityId>)],
     sources: &[EntityId],
