@@ -17,6 +17,7 @@ mod curvature_halves;
 mod decompose_plan;
 mod default_path;
 mod estimate_table;
+mod face_sets_driver;
 mod guard;
 mod instances;
 mod instances_deck;

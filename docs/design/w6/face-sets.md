@@ -95,7 +95,10 @@ pub struct SetCopy {
     /// Each edge of `target` as the chain of source edges it is made of. Ascending by target edge;
     /// every target edge once (a 1-to-1 edge is a chain of length 1).
     pub chains: Vec<EdgeChain>,
-    /// Source edges and vertices strictly inside `target` (the cuts of the finer side), ascending.
+    /// Source edges and vertices strictly inside `target` (the cuts of the finer side, including
+    /// every edge between two sources, and the vertices that no target vertex matches), ascending.
+    /// Every source edge is in a chain or here, every source vertex is in `vertex_map`, here, or a
+    /// chain joint: the key table of §1.3 keys nothing else.
     pub inner: Vec<EntityId>,
     /// Why.
     pub reason: CopyReason,
@@ -286,7 +289,7 @@ A wedge estimate (arithmetic, not a mesh) takes each volume's bottom cap times �
 
 The 1-to-1 classes stay as they are (`classes.rs:54`, union-find over `CopyConstraint`). A set copy is
 not an edge of that relation: it is a directed producer.
-- **Roots.** `ClassInput` (`classes.rs:17`) gets `assembled: &BTreeSet<Target>` (faces and curves). An assembled target ranks first in `root_key` (`classes.rs:89`, a new first key), so it is always the root of its class. `rebuild_classes` (`planner.rs:851`) builds it from `set_copies`; it must keep assembled targets out of `resolved` (`planner.rs:853-859`), which today counts every selection but `Claimed` and `Copy`.
+- **Roots.** `ClassInput` (`classes.rs:17`) gets `assembled: &BTreeMap<Target, ConstraintId>` (target to its set copy; faces only until step 4). An assembled target ranks first in `root_key` (`classes.rs:89`, a new first key), so it is always the root of its class. An assembled face with no 1-to-1 neighbour is in no class at all; its plan row is `Selection::Assembled` and `plan_target` finds it through the set copies, not through `class_ix`. `rebuild_classes` (`planner.rs:851`) builds it from `set_copies`; it must keep assembled targets out of `resolved` (`planner.rs:853-859`), which today counts every selection but `Claimed` and `Copy`.
 - **When.** Classes are built once after all volumes are planned (`planner.rs:317-319`) and before any face is planned, so no face is resolved under an old root. A replan rebuilds them from scratch.
 - **Producers of one class.**
   - Two set copies whose targets are one face, or two assembled faces in one class: `CopyConflict` "two set copies write one class". Measured 0 (mini and full).
@@ -296,12 +299,15 @@ not an edge of that relation: it is a directed producer.
 
 ### 4.2 Plan-time checks
 
-At plan time each set copy is checked once:
+At plan time each set copy is checked once (`check_set_copy`; W6-10 SET-DRIVER tightened the second rule and added the fourth to sixth):
 - The sources cover the target: the sum of their areas equals the target area within `tol · perimeter`.
-- Every source edge is in exactly one chain or in `inner`, or is an edge between two sources (a cut).
-- Every chain is connected and runs from the target edge's start vertex to its end vertex.
+- Every source edge is in exactly one chain **or in `inner`**. A cut between two sources is `inner` too: the first version let it go unlisted, and the driver, which keys only the sources, `inner` edges and `inner` vertices, would then have found unkeyed nodes at generation. Every `inner` edge is a source edge walked at least twice.
+- Every chain is connected and runs from the target edge's start vertex to its end vertex; a closed edge (a circle) has the same vertex at both ends, so its flag is checked against the tangents.
+- The chain targets are exactly the edges of the target face.
+- Every `inner` vertex is an end of a source edge and is neither on the outer boundary of the union (an end of a chain edge) nor in the vertex map.
+- Every end of a source edge is in the vertex map, `inner` or a chain joint.
 
-A failure is `SchemeError::CopyMismatch` naming the set copy and the first offending entity.
+A failure is `SchemeError::CopyMismatch` naming the set copy and the first offending entity; the planner turns it into the refusal of §4.6.
 
 ### 4.3 Volume instancing
 
@@ -340,7 +346,7 @@ on a face that is assembled.
 
 Every refusal of this design names the volume that contributed the set copy or the morph (`Origin::Scheme { target }`), and
 that volume alone falls back.
-- **Plan time** (two producers, a cycle, an imposition, a mismatch, a near pair out of rule): `prism`'s probe loop (`prism.rs:115-147`) today drops a volume only on `NoApplicableScheme` and turns every other error into `SchemeError::Input` for the **whole** strategy (`prism.rs:140`). The planner therefore reports these refusals as `NoApplicableScheme` on the contributing volume, with the conflict as the attempt's message. Of two conflicting producers, the one with the higher constraint id is dropped. Each drop is one more probe plan; both decks have 0.
+- **Plan time** (two producers, a cycle, an imposition, a mismatch, a near pair out of rule): `prism`'s probe loop (`prism.rs:115-147`) today drops a volume only on `NoApplicableScheme` and turns every other error into `SchemeError::Input` for the **whole** strategy (`prism.rs:140`). The planner therefore reports these refusals as `NoApplicableScheme { target: volume, tried: [the conflict as the message], imposed_by: [(volume, scheme)] }`: `imposed_by` is what `Driver::mesh` blames (it rejects that pair and re-plans) and `prism` reads `target`. Of two conflicting producers, the one with the higher constraint id is dropped. Implemented as `Planner::refuse_set`; it covers a failed `check_set_copy`, a target written twice, two assembled faces in one class, a hard or `copy` intent or a claim on an assembled face, an imposition its sources cannot give, a chain edge not in the vertex map, a chain of more than one source edge (until step 4), and a dependency cycle that lists a set copy. Each drop is one more probe plan; both decks have 0.
 - **Generation time** (an assembly that fails `check_patch`, a morph that fails its quality check): under the `default` strategy the failure is charged to `(contributing volume, sweep)` in the rejections and the replan drops that sweep. Under `prism` the sweep is a hard choice, and a failure in a wedge volume is the run's error (`prism.rs:26-27`); the probe plan never generates, so it cannot catch it. The error names the volume, so the user can exclude it. Demoting such a volume inside `prism` (catch, mark as fallback, rerun the scratch plan) is possible but is a change to `prism`'s contract with its caller, left to the user (question 5).
 - The fallback is the default lists' choice (tets), which is **not conformal** with swept neighbours (`profile-beavrs.md` §2.2). A refusal is a failure to report, not a way out.
 
@@ -424,7 +430,7 @@ Each step ends in a named test. Steps 1–5 do the 71 mini volumes and 2,263 of 
 | step | what | crates | end (test) | mini refused after | full deck won |
 |---|---|---|---|---|---|
 | 1 | `SetCopy`, `EdgeChain`, `MeshingProblem.set_copies`, `Selection::Assembled`, `Requirements::copy_set`, plan-time checks (§4.2), the `Columns` fields | sm-scheme-api (F16 item 4), sm-scheme-sweep (types only) | serde round trip; a plan without set copies keeps its bytes (freeze golden, 17x17 hashes `5f5845765a12fe83 c756d7e30cfdff37`, w3b hashes unchanged); check errors on synthetic bad sets | 71 | 0 |
-| 2 | Key table (§1.3); assembled faces in the driver; schedule reads; `assembled` in `ClassInput` and out of `resolved`; producer rules (§4.1); refusals as `NoApplicableScheme` on the volume (§4.6); instancing exclusion | sm-scheme-api | analytic: a unit disc split into disc + ring meshed by trimesh, assembled onto the whole disc: exactly the elements of both, keys mapped, area = π within the polygon deficit, `check_patch` clean; a synthetic two-producer case refused on one volume; bit-identical with 1 and N threads | 71 | 0 |
+| 2 | **Done (W6-10 SET-DRIVER).** Key table (§1.3, chains of length 1); closure of the chain edges as curve copies; assembled faces in the driver (`assemble.rs`); schedule reads; `assembled` in `ClassInput` and out of `resolved`; producer rules (§4.1); refusals as `NoApplicableScheme` on the volume (§4.6); instancing exclusion (`InstanceStats::excluded_face_sets`). Chains of two or more source edges, and so assembled curves and joint keys, are refused by name until step 4 | sm-scheme-api | analytic: a unit disc split into disc + ring meshed by trimesh, assembled onto the whole disc: exactly the elements of both, keys mapped, area = π within the polygon deficit, `check_patch` clean; a synthetic two-producer case refused on one volume; bit-identical with 1 and N threads | 71 | 0 |
 | 3 | Sweep: the fourth pass, refinement test, inner vertices, the key table in `tops`, `pair_transform` from columns, `prism.rs:159` | sm-scheme-sweep, sm-mesher | `beavrs_sweep`: REFUSED 71 → 36; `nonconformal_faces` empty; wedges only; one and N threads | 36 | +1,155 (nested) |
 | 4 | Chains: joints, `Linear` rows, **assembled curves**, merged identical chains, joint columns across the linking face | sm-scheme-api, sm-scheme-sweep | REFUSED 36 → 18; a synthetic box whose top edge is split on one cap only: the joint node of the coarse edge sits at the joint's image within `tol`; two boxes sharing that wall give one producer | 18 | +578 (grid-edge water) |
 | 5 | `CopyFit::Morph`, the near rule of §5 (geometric κ·ℓ), explicit near vertex maps, morph closure on curves | sm-scheme-api, sm-scheme-sweep | REFUSED 18 → 0; all 371 volumes wedges; `nonconformal_faces` empty; CAD volume check of `beavrs_sweep` as today | 0 | +530 (between-grid water) |
