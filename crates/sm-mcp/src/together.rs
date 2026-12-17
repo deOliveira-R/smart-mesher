@@ -40,21 +40,22 @@ fn steps_text(m: &Moved) -> String {
     if !m.taken_back.is_empty() {
         // The channel of this server is the agent's own (warm default writer name "agent"): a step
         // of that writer is the reader's own, and only another writer can have taken it back.
-        let (own, other): (Vec<&MovedStep>, Vec<&MovedStep>) =
-            m.taken_back.iter().partition(|s| s.writer.as_deref() == Some(AGENT));
+        let (own, other): (Vec<&MovedStep>, Vec<&MovedStep>) = m.taken_back.iter().partition(|s| s.writer.as_deref() == Some(AGENT));
         let ops = |v: &[&MovedStep]| v.iter().map(|s| s.op.as_str()).collect::<Vec<_>>().join(", ");
         if !own.is_empty() {
             let n = own.len();
-            parts.push(format!(
-                "the user took back {n} of your own step{} ({})",
-                if n == 1 { "" } else { "s" },
-                ops(&own)
-            ));
+            parts.push(format!("the user took back {n} of your own step{} ({})", if n == 1 { "" } else { "s" }, ops(&own)));
         }
         if !other.is_empty() {
             let mut tb: Vec<&str> = other.iter().map(|s| who(s)).collect();
             tb.dedup();
-            parts.push(format!("{} step{} by {} taken back ({})", other.len(), if other.len() == 1 { "" } else { "s" }, tb.join(" and "), ops(&other)));
+            parts.push(format!(
+                "{} step{} by {} taken back ({})",
+                other.len(),
+                if other.len() == 1 { "" } else { "s" },
+                tb.join(" and "),
+                ops(&other)
+            ));
         }
     }
     if parts.is_empty() { "nothing a step explains".to_owned() } else { parts.join(", ") }
