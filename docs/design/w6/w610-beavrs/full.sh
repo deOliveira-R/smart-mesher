@@ -14,7 +14,7 @@ echo "binary $BIN" >> "$OUT/summary.txt"
 W610_DECK="$SM_REFCORPUS_DIR/beavrs-assembly" W610_SCRIPT="$OUT/script.smesh" SM_MESHER_TIMERS=1 SM_IIA_STEPS=1 \
   /usr/bin/time -v timeout -s TERM "${FULLCAP:-5400}" "$BIN" w610full::w610_full_beavrs --ignored --nocapture --test-threads=1 > "$OUT/full.log" 2> "$OUT/err.txt"
 echo "exit $?" >> "$OUT/summary.txt"
-grep '^W69|' "$OUT/full.log" | cut -c1-400 >> "$OUT/summary.txt"
+grep '^W610|' "$OUT/full.log" | cut -c1-400 >> "$OUT/summary.txt"
 grep -E 'Elapsed|User time|System time|Maximum resident|Percent of CPU' "$OUT/err.txt" >> "$OUT/summary.txt"
 grep -E '^iia:' "$OUT/err.txt" | head -20 >> "$OUT/summary.txt"
 grep -vE '^iia:' "$OUT/err.txt" | head -200 | cut -c1-300 > "$OUT/err-head.txt"

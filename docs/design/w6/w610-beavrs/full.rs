@@ -13,7 +13,7 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 use sm_core::{EntityId, EntityKind};
-use sm_layer_api::ModelLayer;
+use sm_layer_api::{MeshLayer, ModelLayer};
 use sm_protocol::{Endpoint, Request};
 
 use crate::prism::imported;
@@ -69,13 +69,42 @@ fn w610_full_beavrs() {
     let mesh_text = "let m = mesh.run(targets: all volumes)\nprint \"mesh\", m.mesh[0]\nlet mi = mesh.info(mesh: m.mesh[0])\nprint \"cells\", mi.cells\nprint \"shapes\", mi.cell_shapes\nprint \"vertices\", mi.vertices\n";
     let Some(m) = run(&mut s, "run+info", mesh_text, t0) else { return };
     let Some(mesh) = m.lines().find_map(|l| l.strip_prefix("mesh ")).map(str::trim).map(str::to_owned) else { return };
-    run(&mut s, "validate", &format!("let val = mesh.validate(mesh: {mesh})\nprint \"valid\", val.valid, val.total\n"), t0);
+    let val = |s: &mut sm_server::Server, tag: &str, mesh: &str| {
+        run(s, tag, &format!("let v1 = mesh.validate(mesh: {mesh})\nprint \"valid\", v1.valid, v1.total\nprint \"by_code\", v1.by_code\nprint \"by_owner\", v1.by_owner\nlet v2 = mesh.validate(mesh: {mesh}, planarity: 0.001)\nprint \"loose\", v2.valid, v2.total\nprint \"loose_by_code\", v2.by_code\n"), t0);
+    };
+    let qual = |s: &mut sm_server::Server, tag: &str, mesh: &str| {
+        run(
+            s,
+            tag,
+            &format!("let q = mesh.quality(mesh: {mesh}, profile: \"openfoam\")\nfor mt in q.metrics {{\n  print \"metric\", mt.metric, mt.n_fail, mt.summary.max\n}}\n"),
+            t0,
+        );
+    };
+    val(&mut s, "validate", &mesh);
+    qual(&mut s, "quality", &mesh);
+    // Conformity across every interface: the test of beavrs_sweep.rs on the whole mesh.
+    {
+        let t = Instant::now();
+        let id: EntityId = mesh.parse().expect("mesh id");
+        let st = s.workspace().state();
+        let bad = crate::beavrs_sweep::nonconformal_faces(st.layer::<MeshLayer>().expect("meshes").get(id).expect("mesh").mesh());
+        println!("W610|stage|conformity|{:.1}|{:.1}|{}", t.elapsed().as_secs_f64(), t0.elapsed().as_secs_f64(), mem());
+        println!("W610|nonconformal|{}", bad.len());
+        for b in bad.iter().take(40) {
+            println!("W610|nonconformal-face|{b}");
+        }
+    }
+    // The volume-preserving move on the cylinder faces, as the mini test does.
     run(
         &mut s,
-        "quality",
-        &format!("let q = mesh.quality(mesh: {mesh}, profile: \"openfoam\")\nfor mt in q.metrics {{\n  print \"metric\", mt.metric, mt.n_fail, mt.summary.max\n}}\n"),
+        "preserve_volume",
+        &format!(
+            "let cyl = all faces - all faces\nfor f in all faces {{\n  let fm = model.measure(entity: f)\n  let fdx = fm.bbox.hi[0] - fm.bbox.lo[0]\n  let fdy = fm.bbox.hi[1] - fm.bbox.lo[1]\n  let fdz = fm.bbox.hi[2] - fm.bbox.lo[2]\n  if fdz > 0.5 and fm.area > ((fdx * fdx + fdy * fdy) ** 0.5) * fdz * 1.000001 {{\n    set cyl = cyl | f\n  }}\n}}\nmesh.preserve_volume(mesh: {mesh}, surfaces: cyl)\n"
+        ),
         t0,
     );
+    val(&mut s, "validate_after", &mesh);
+    qual(&mut s, "quality_after", &mesh);
     let cad_out = run(&mut s, "cad", "for v in all volumes {\n  let vm = model.measure(entity: v)\n  print \"cad\", v, vm.volume\n}\n", t0).unwrap_or_default();
     let cad: BTreeMap<u64, f64> = cad_out
         .lines()
