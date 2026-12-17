@@ -23,15 +23,31 @@ use sm_mesh_api::Param;
 use sm_topo_api::{TopologyView, TopologyViewExt};
 use std::collections::BTreeMap;
 
-struct KeyTable {
+/// The key table of a [`SetCopy`] (see the module text): where the node of a source, an inner
+/// edge or an inner vertex of the set copy goes on the assembled face. Built by
+/// [`GenCtx::set_keys`](crate::GenCtx::set_keys); a sweep reads its column ends from it.
+#[derive(Debug)]
+pub struct SetKeys {
     face: EntityId,
     base: BTreeMap<EntityId, u32>,
     vertex: BTreeMap<EntityId, EntityId>,
     /// Source edge -> (target edge, same sense, intervals of the target edge).
     edge: BTreeMap<EntityId, (EntityId, bool, u32)>,
+    /// The set copy and its target, for error texts.
+    bad: (ConstraintId, EntityId),
 }
 
-impl KeyTable {
+impl SetKeys {
+    /// The node key on the assembled face of the node `k` of a source, inner edge or inner
+    /// vertex, of a mapped vertex, or of a chain edge.
+    ///
+    /// # Errors
+    /// [`SchemeError::CopyMismatch`] if `k` belongs to none of them or its index overflows.
+    pub fn key(&self, k: NodeKey) -> Result<NodeKey> {
+        let bad = self.bad.clone();
+        self.map(k, &|r| SchemeError::CopyMismatch { constraint: bad.0, reason: format!("set copy to {}: {r}", bad.1) })
+    }
+
     fn map(&self, k: NodeKey, mismatch: &dyn Fn(String) -> SchemeError) -> Result<NodeKey> {
         if let Some(b) = self.base.get(&k.owner) {
             return b
@@ -49,21 +65,20 @@ impl KeyTable {
     }
 }
 
-/// The patch of the face `s.target`, assembled from the patches of its sources, inner edges and
-/// the vertex nodes in `ps`. `intervals` gives the planned count of an edge; `id` names the set
-/// copy in errors.
+/// The key table of the set copy `s` (id `id`): the bases of its contributors from the patches in
+/// `ps`, its vertex map and its chains of length one.
 ///
 /// # Errors
-/// [`SchemeError::CopyMismatch`] naming the set copy: a patch it reads is missing, a node cannot be
-/// keyed, an index overflows, a source patch holds anything but surface elements without owners, or
-/// a chain has more than one edge (assembled curves are a later step).
-pub(crate) fn assemble_face(
+/// [`SchemeError::CopyMismatch`] naming the set copy: a patch it reads is missing, an index
+/// overflows, a target edge has no intervals or a chain has more than one edge (assembled curves
+/// are a later step).
+pub(crate) fn key_table(
     t: &dyn TopologyView,
     ps: &PatchSet,
     id: ConstraintId,
     s: &SetCopy,
     intervals: &dyn Fn(EntityId) -> Option<u32>,
-) -> Result<Patch> {
+) -> Result<SetKeys> {
     let mismatch = |reason: String| SchemeError::CopyMismatch { constraint: id, reason: format!("set copy to {}: {reason}", s.target) };
     let face = s.target;
     // Contributors in key order: sources, inner edges, inner vertices.
@@ -79,12 +94,10 @@ pub(crate) fn assemble_face(
     for f in &s.sources {
         advance(*f, span_of(patch_of(Target::Surface(*f))?, *f))?;
     }
-    let inner_edges: Vec<EntityId> = s.inner.iter().copied().filter(|e| e.kind() == EntityKind::TopoEdge).collect();
-    for e in &inner_edges {
+    for e in s.inner.iter().filter(|e| e.kind() == EntityKind::TopoEdge) {
         advance(*e, span_of(patch_of(Target::Curve(*e))?, *e))?;
     }
-    let inner_vertices: Vec<EntityId> = s.inner.iter().copied().filter(|e| e.kind() == EntityKind::TopoVertex).collect();
-    for v in &inner_vertices {
+    for v in s.inner.iter().filter(|e| e.kind() == EntityKind::TopoVertex) {
         advance(*v, 1)?;
     }
     let mut edge: BTreeMap<EntityId, (EntityId, bool, u32)> = BTreeMap::new();
@@ -104,7 +117,30 @@ pub(crate) fn assemble_face(
         };
         edge.insert(*e, (c.target, same, n));
     }
-    let table = KeyTable { face, base, vertex: s.vertex_map.iter().copied().collect(), edge };
+    Ok(SetKeys { face, base, vertex: s.vertex_map.iter().copied().collect(), edge, bad: (id, s.target) })
+}
+
+/// The patch of the face `s.target`, assembled from the patches of its sources, inner edges and
+/// the vertex nodes in `ps`. `intervals` gives the planned count of an edge; `id` names the set
+/// copy in errors.
+///
+/// # Errors
+/// [`SchemeError::CopyMismatch`] naming the set copy: a patch it reads is missing, a node cannot be
+/// keyed, an index overflows, a source patch holds anything but surface elements without owners, or
+/// a chain has more than one edge (assembled curves are a later step).
+pub(crate) fn assemble_face(
+    t: &dyn TopologyView,
+    ps: &PatchSet,
+    id: ConstraintId,
+    s: &SetCopy,
+    intervals: &dyn Fn(EntityId) -> Option<u32>,
+) -> Result<Patch> {
+    let mismatch = |reason: String| SchemeError::CopyMismatch { constraint: id, reason: format!("set copy to {}: {reason}", s.target) };
+    let face = s.target;
+    let patch_of = |x: Target| ps.get(x).ok_or_else(|| mismatch(format!("{x:?} has no patch")));
+    let inner_edges: Vec<EntityId> = s.inner.iter().copied().filter(|e| e.kind() == EntityKind::TopoEdge).collect();
+    let inner_vertices: Vec<EntityId> = s.inner.iter().copied().filter(|e| e.kind() == EntityKind::TopoVertex).collect();
+    let table = key_table(t, ps, id, s, intervals)?;
     let key = |k: NodeKey| table.map(k, &mismatch);
 
     // Own nodes first, in contributor order, so every reference to one finds its local index.

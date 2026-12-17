@@ -300,9 +300,29 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
     let vmap: std::collections::BTreeMap<EntityId, EntityId> = st.vertex_map(t).into_iter().collect();
     let target_edges: Vec<EntityId> =
         pairs.iter().flat_map(|[_, g]| t.face_edges(*g).iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
+    // Nested caps: the coarse target is assembled by a set copy, and every column end of the finer
+    // side comes from its key table (face-sets design 1.4).
+    let set_keys = if st.is_set() {
+        let [id] = st.sets.as_slice() else {
+            return Err(fatal(format!("a sweep of nested caps names one set copy, found {}", st.sets.len())));
+        };
+        Some(cx.set_keys(*id).map_err(|e| fatal(e.to_string()))?)
+    } else {
+        None
+    };
     let mut tops: Vec<Option<NodeKey>> = Vec::with_capacity(n_src);
     for k in &keys {
-        let top = if let Some([_, g]) = pairs.iter().find(|p| p[0] == k.owner) {
+        let top = if let Some(table) = &set_keys {
+            let inner_vertex = st.inner.binary_search_by_key(&k.owner, |p| p[0]).is_ok();
+            let inner_edge = t.dim_of(k.owner) == Some(Dim::Edge)
+                && !linking_edges.contains(&k.owner)
+                && source_edges.iter().filter(|e| e.contains(&k.owner)).count() >= 2;
+            if pairs.iter().any(|p| p[0] == k.owner) || inner_vertex || inner_edge {
+                Some(table.key(*k).map_err(|e| fatal(e.to_string()))?)
+            } else {
+                None
+            }
+        } else if let Some([_, g]) = pairs.iter().find(|p| p[0] == k.owner) {
             Some(NodeKey::new(*g, k.index))
         } else if let Ok(i) = st.interior.binary_search_by_key(&k.owner, |p| p[0])
             && st.link_of_bare(t, k.owner).is_none()

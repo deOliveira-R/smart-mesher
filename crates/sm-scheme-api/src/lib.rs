@@ -25,6 +25,7 @@
 //! `TopoVolume` / `PartitionCell` ids; see [`Target`]. See `DESIGN.md`.
 
 mod assemble;
+pub use assemble::SetKeys;
 pub mod caps;
 mod classes;
 pub mod copy;

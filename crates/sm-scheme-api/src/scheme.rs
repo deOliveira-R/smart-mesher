@@ -349,6 +349,17 @@ impl<'a> GenCtx<'a> {
         self.plan.target(t).map(|p| &p.data)
     }
 
+    /// The key table of the set copy `set` of the plan, read from the patches of earlier waves: the
+    /// sweep of a volume whose coarse cap is assembled takes the ends of its columns from it
+    /// (face-sets design 1.3). The volume's job reads the assembled face, so the patches exist.
+    ///
+    /// # Errors
+    /// [`SchemeError::CopyMismatch`] if the set copy is not in the plan or a patch it reads is missing.
+    pub fn set_keys(&self, set: crate::problem::ConstraintId) -> Result<crate::assemble::SetKeys> {
+        let rec = self.plan.problem.set_copy(set).ok_or_else(|| SchemeError::Input(format!("set copy {set:?} is not in the plan")))?;
+        crate::assemble::key_table(self.input.topo, self.patches, set, &rec.item, &|e| self.plan.intervals(e))
+    }
+
     /// Nodes of an edge from its start vertex to its end vertex: `[start, (e,1)..(e,n-1), end]`.
     pub fn edge_nodes(&self, edge: EntityId) -> Option<Vec<NodeKey>> {
         let (a, b) = self.input.topo.edge_ends(edge)?;

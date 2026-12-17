@@ -156,7 +156,10 @@ impl AutoStrategy for PrismStrategy {
                     src.dedup();
                     tgt.sort_unstable();
                     tgt.dedup();
-                    if src.is_empty() || src.len() != tgt.len() {
+                    // A volume of nested caps has several fine source faces and one coarse target face,
+                    // which the plan holds as a set copy (face-sets design 1.4).
+                    let nested = tgt.iter().all(|g| plan.problem.set_copies.iter().any(|r| r.item.target == *g));
+                    if src.is_empty() || tgt.is_empty() || (src.len() != tgt.len() && !nested) {
                         fallback.push((v, "the sweep plan names no source and target faces".to_owned()));
                     } else {
                         // The faces that must be meshed: the roots of the copy classes of the sources. A

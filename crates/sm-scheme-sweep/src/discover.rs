@@ -5,7 +5,8 @@ use crate::error::SweepError;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, Vector3};
 use sm_scheme_api::geom;
-use sm_topo_api::{CellFlags, TopologyView, TopologyViewExt};
+use sm_topo_api::{CellFlags, CoedgeKind, TopologyView, TopologyViewExt};
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 /// Longest column (edges) the walk follows before giving up.
@@ -69,6 +70,13 @@ impl Columns {
         v.push([self.source, self.target]);
         v.extend_from_slice(&self.more);
         v
+    }
+
+    /// True for a sweep of nested caps: several fine source faces and one coarse target face
+    /// (every pair of [`Columns::pairs`] has the same target); the target is then assembled by a
+    /// set copy of the finer partition (face-sets design 1.4).
+    pub fn is_set(&self) -> bool {
+        self.more.first().is_some_and(|p| p[1] == self.target)
     }
 
     /// `(source vertex, target vertex)` of the columns that start on the vertices of `face`.
@@ -248,10 +256,15 @@ pub(crate) fn discover_sets_with(
             ),
         }));
     }
-    if sources.len() != targets.len() {
+    // Nested caps: a finer partition of the source side against one coarse target face.
+    let nested = sources.len() > 1 && targets.len() == 1;
+    if sources.len() != targets.len() && !nested {
         return Err(no(format!(
-            "source faces {sources:?} against target faces {targets:?}: the sets differ in size, so there is no face-to-face correspondence (many-to-one sweeps are not supported)"
+            "source faces {sources:?} against target faces {targets:?}: the sets differ in size, so there is no face-to-face correspondence (the finer side must be the source, and the coarser side one face)"
         )));
+    }
+    if nested && members.len() != 1 {
+        return Err(no("nested caps are supported for a single piece only".to_owned()));
     }
     let (source, target) = (sources[0], targets[0]);
     let interfaces_set: BTreeSet<EntityId> =
@@ -263,13 +276,19 @@ pub(crate) fn discover_sets_with(
         v
     };
     let (vs, vg) = (union_vertices(&sources), union_vertices(&targets));
-    prefilter(&vs, &vg).map_err(|e| {
-        if sources.len() == 1 {
-            e
-        } else {
-            no(format!("source faces {sources:?} against target faces {targets:?}: {e}; there is no face-to-face correspondence"))
+    if nested {
+        if vs.iter().any(|v| vg.binary_search(v).is_ok()) {
+            return Err(no("source and target share a vertex"));
         }
-    })?;
+    } else {
+        prefilter(&vs, &vg).map_err(|e| {
+            if sources.len() == 1 {
+                e
+            } else {
+                no(format!("source faces {sources:?} against target faces {targets:?}: {e}; there is no face-to-face correspondence"))
+            }
+        })?;
+    }
     let mut excluded: BTreeSet<EntityId> = BTreeSet::new();
     for f in sources.iter().chain(&targets).chain(interfaces_set.iter()) {
         excluded.extend(t.face_edges(*f).iter().copied());
@@ -342,7 +361,13 @@ pub(crate) fn discover_sets_with(
         }
         columns.push(Column { vertex: v, path });
     }
-    let interior = match_bare_vertices(t, &columns, &bare, &vg)?;
+    // Nested caps: a vertex with no vertical edge is strictly inside the coarse face (an inner
+    // vertex of the finer partition) or on its boundary (a chain joint, not supported yet).
+    let (interior, inner) = if nested {
+        (Vec::new(), nested_inner(t, &sources, targets[0], &bare)?)
+    } else {
+        (match_bare_vertices(t, &columns, &bare, &vg)?, Vec::new())
+    };
     let ends: BTreeSet<EntityId> = columns
         .iter()
         .filter_map(|c| {
@@ -354,6 +379,12 @@ pub(crate) fn discover_sets_with(
         .collect();
     if ends.len() != columns.len() + interior.len() {
         return Err(no("two columns end at one target vertex"));
+    }
+    if nested {
+        // Every vertex of the coarse face is the image of a vertex of the finer side.
+        if let Some(g) = vg.iter().find(|g| !ends.contains(g)) {
+            return Err(no(format!("vertex {g} of the coarse face {} has no vertex of the finer side above it", targets[0])));
+        }
     }
     let steps = columns.first().map_or(0, |c| c.path.len());
     // A single piece may have columns of different numbers of edges (a wall split into bands by
@@ -400,7 +431,9 @@ pub(crate) fn discover_sets_with(
         all.iter().copied().filter(|f| !sources.contains(f) && !targets.contains(f) && !interfaces_set.contains(f)).collect();
     // Face pairing: the ends of the columns of one source face are the vertices of one target.
     let mut pairs: Vec<[EntityId; 2]> = Vec::with_capacity(sources.len());
-    if sources.len() == 1 {
+    if nested {
+        pairs.extend(sources.iter().map(|s| [*s, target]));
+    } else if sources.len() == 1 {
         pairs.push([source, target]);
     } else {
         let mut taken: Vec<EntityId> = Vec::new();
@@ -457,9 +490,44 @@ pub(crate) fn discover_sets_with(
         columns,
         interior,
         sets: Vec::new(),
-        inner: Vec::new(),
+        inner,
         step_member,
     })
+}
+
+/// The vertices of the finer partition `fine` that have no vertical edge, as `[vertex, coarse]`
+/// inner vertices of the face `coarse` (ascending). A vertex that ends an edge walked once by the
+/// finer faces lies on the boundary of the union (a joint of a chain of fine edges, or an end of
+/// a boundary edge) and refuses: assembled curves are the next step of the face-set design.
+fn nested_inner(t: &dyn TopologyView, fine: &[EntityId], coarse: EntityId, bare: &[EntityId]) -> Result<Vec<[EntityId; 2]>, SweepError> {
+    let walks = walks_of(t, fine);
+    let mut out = Vec::with_capacity(bare.len());
+    for &v in bare {
+        let on_boundary = walks.iter().any(|(e, (n, _))| *n == 1 && t.edge_ends(*e).is_some_and(|(a, b)| a == v || b == v));
+        if on_boundary {
+            return Err(no(format!(
+                "vertex {v} of the finer caps has no vertical edge and lies on the boundary of the coarse face {coarse}: a coarse edge made of several fine edges is not supported yet"
+            )));
+        }
+        out.push([v, coarse]);
+    }
+    out.sort_unstable();
+    Ok(out)
+}
+
+/// Per edge of the faces `faces`: the number of coedges walked and the distinct faces walking it.
+pub(crate) fn walks_of(t: &dyn TopologyView, faces: &[EntityId]) -> BTreeMap<EntityId, (usize, Vec<EntityId>)> {
+    let mut walks: BTreeMap<EntityId, (usize, Vec<EntityId>)> = BTreeMap::new();
+    for &f in faces {
+        for c in t.coedges(f).filter(|c| c.kind == CoedgeKind::Edge) {
+            let row = walks.entry(c.key.edge).or_default();
+            row.0 += 1;
+            if !row.1.contains(&f) {
+                row.1.push(f);
+            }
+        }
+    }
+    walks
 }
 
 /// Match the vertices that have no vertical edge to target vertices: the target is the free

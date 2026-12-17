@@ -1,13 +1,13 @@
 //! The `"sweep"` volume scheme.
 
-use crate::discover::{Columns, Reach, discover_column_sets, discover_columns, discover_sets_with, prefilter, vertex_lists};
+use crate::discover::{self, Columns, Reach, discover_column_sets, discover_columns, discover_sets_with, prefilter, vertex_lists};
 use crate::emit::generate_prism;
 use crate::fit::{best_effort_transform, fit_target_transform};
 use crate::params::{SweepParams, TargetMode};
 use sm_core::{EntityId, Point3, Transform, Vector3};
 use sm_scheme_api::{
-    Applicability, Caps, CopyConstraint, CopyReason, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, MeshInput, Params,
-    Patch, PlanCtx, Rel, Requirements, Role, Scheme, SchemeDim, SchemeError, SchemeName, Target, geom,
+    Applicability, Caps, CopyConstraint, CopyReason, EdgeChain, Firmness, GenCtx, GenerateFailure, IntervalCtx, IntervalSink, MeshInput,
+    Params, Patch, PlanCtx, Rel, Requirements, Role, Scheme, SchemeDim, SchemeError, SchemeName, SetCopy, Target, geom,
 };
 use sm_topo_api::{Side, TopologyView, TopologyViewExt};
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,6 +15,10 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Relative tolerance of the target copy test, times the source bounding-box diagonal. The
 /// model tolerance is not reachable through `PlanCtx`, so this is a constant.
 const COPY_TOL: f64 = 1e-9;
+
+/// Absolute floor of that tolerance for the transform of nested caps, whose columns may be a single
+/// vertex (a disc): the bounding box of the vertices is then a point and the relative tolerance is zero.
+const SET_FLOOR: f64 = 1e-12;
 
 /// The `"sweep"` scheme: 1-to-1 volume sweep of a source face along columns to a target face.
 ///
@@ -25,8 +29,11 @@ pub struct Sweep;
 /// What planning learns about a sweep.
 pub(crate) struct Analysis {
     pub columns: Columns,
-    /// The copy transform of each `[source, target]` pair, in `columns.pairs()` order.
+    /// The copy transform of each `[source, target]` pair, in `columns.pairs()` order (one for a
+    /// sweep of nested caps, whose pairs share the target).
     pub transforms: Vec<Transform>,
+    /// The set copy of a sweep of nested caps (`columns.is_set()`).
+    pub set: Option<SetCopy>,
 }
 
 fn outward_normal(t: &dyn TopologyView, volume: EntityId, face: EntityId) -> Result<Vector3, String> {
@@ -92,6 +99,29 @@ fn cap_set_columns(t: &dyn TopologyView, volume: EntityId, one: &[(EntityId, Vec
     None
 }
 
+/// The columns of the piece swept from a finer partition of one cap to one coarse face on the
+/// opposite cap (face-sets design 1.4, the fourth pass): the lowest valid pair of a group of two
+/// or more coplanar faces and a group of one. The finer side is the source, whatever its direction.
+fn nested_cap_columns(t: &dyn TopologyView, volume: EntityId, one: &[(EntityId, Vec<EntityId>)], faces: &[EntityId]) -> Option<Columns> {
+    let groups = cap_groups(t, volume, faces);
+    for (i, a) in groups.iter().enumerate() {
+        for b in groups.iter().skip(i + 1) {
+            if a.normal.dot(b.normal) > -1.0 + 1e-9 {
+                continue;
+            }
+            let (fine, coarse) = match (a.faces.len(), b.faces.len()) {
+                (m, 1) if m >= 2 => (a, b),
+                (1, m) if m >= 2 => (b, a),
+                _ => continue,
+            };
+            if let Ok(c) = discover_sets_with(t, one, &fine.faces, &coarse.faces, Reach::Relaxed) {
+                return Some(c);
+            }
+        }
+    }
+    None
+}
+
 /// Source and target faces: from the parameters, else the lowest-id valid pair (explicit
 /// hashes depend on this choice). Returns the columns and the number of valid pairs, counted
 /// exhaustively only when `count_all` (otherwise the search stops at the first and the count
@@ -150,6 +180,7 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
             pass(Reach::Strict, Some(&mut last))
                 .or_else(|| pass(Reach::Relaxed, None))
                 .or_else(|| cap_set_columns(t, v, &one, &faces).map(|c| (c, 1)))
+                .or_else(|| nested_cap_columns(t, v, &one, &faces).map(|c| (c, 1)))
                 .ok_or_else(|| format!("no pair of faces gives columns (last: {last})"))
         }
         _ => Err("give both source and target, or neither".into()),
@@ -161,22 +192,31 @@ pub(crate) fn analyse(input: &MeshInput<'_>, target: Target, sp: &SweepParams, c
     let (columns, pairs) = find_columns(input, target, sp, count_all)?;
     let v = target.entity().ok_or("a sweep meshes a single piece")?;
     let mut transforms = Vec::new();
-    for [fs, fg] in columns.pairs() {
-        transforms.push(pair_transform(t, v, &columns, fs, fg, sp.target_mode)?);
+    let mut set = None;
+    if columns.is_set() {
+        // One transform for the whole partition: fitted from every column of the finer side.
+        let tr = pair_transform(t, v, columns.source, columns.target, columns.vertex_map(t), sp.target_mode, SET_FLOOR)?;
+        set = Some(build_set_copy(t, v, &columns, &tr)?);
+        transforms.push(tr);
+    } else {
+        for [fs, fg] in columns.pairs() {
+            transforms.push(pair_transform(t, v, fs, fg, columns.face_vertex_map(t, fs), sp.target_mode, 0.0)?);
+        }
     }
-    Ok((Analysis { columns, transforms }, pairs))
+    Ok((Analysis { columns, transforms, set }, pairs))
 }
 
-/// The copy transform of one source/target face pair.
+/// The copy transform of one source/target face pair, fitted from the vertex pairs `vm` (only the
+/// vertices that have a vertical edge: an inner vertex or a joint has no image vertex).
 fn pair_transform(
     t: &dyn TopologyView,
     v: EntityId,
-    columns: &Columns,
     fs: EntityId,
     fg: EntityId,
+    vm: Vec<(EntityId, EntityId)>,
     mode: TargetMode,
+    floor: f64,
 ) -> Result<Transform, String> {
-    let vm = columns.face_vertex_map(t, fs);
     let mut src: Vec<Point3> = Vec::with_capacity(vm.len());
     let mut dst: Vec<Point3> = Vec::with_capacity(vm.len());
     for (a, b) in &vm {
@@ -191,7 +231,7 @@ fn pair_transform(
         }
     }
     let diag = ((hi[0] - lo[0]).powi(2) + (hi[1] - lo[1]).powi(2) + (hi[2] - lo[2]).powi(2)).sqrt();
-    let tol = COPY_TOL * diag;
+    let tol = (COPY_TOL * diag).max(floor);
     let n_s = outward_normal(t, v, fs)?;
     let n_t = outward_normal(t, v, fg)?;
     let strict = fit_target_transform(&src, &dst, n_s, n_t, tol);
@@ -219,6 +259,92 @@ fn pair_transform(
         }
     };
     Ok(transform)
+}
+
+/// The set copy of a sweep of nested caps: the finer faces assembled onto the coarse face under
+/// `tr`. The refinement test of the design (1.4) is made here with geometry: every edge of the
+/// coarse face is the image of exactly one boundary edge of the finer partition (a chain of
+/// length one), and every other fine edge and vertex lies inside.
+///
+/// # Errors
+/// Text naming the first edge that breaks the rule: the finer side does not refine the coarse
+/// face (an edge without image, a fine edge that is not on a coarse edge, a slit).
+fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Transform) -> Result<SetCopy, String> {
+    let fine: Vec<EntityId> = st.pairs().iter().map(|p| p[0]).collect();
+    let coarse = st.target;
+    let vmap: BTreeMap<EntityId, EntityId> = st.vertex_map(t).into_iter().collect();
+    let tol = t.tolerance().linear;
+    let walks = discover::walks_of(t, &fine);
+    let coarse_edges: Vec<EntityId> = {
+        let mut e: Vec<EntityId> = t.face_edges(coarse).to_vec();
+        e.sort_unstable();
+        e.dedup();
+        e
+    };
+    let mut chains: Vec<EdgeChain> = Vec::new();
+    let mut inner: Vec<EntityId> = Vec::new();
+    let mut used: BTreeSet<EntityId> = BTreeSet::new();
+    let err = |e: sm_scheme_api::SchemeError| e.to_string();
+    for (&e, (n, faces)) in &walks {
+        if t.flags(e).contains(sm_topo_api::CellFlags::DEGENERATE) {
+            continue;
+        }
+        if *n >= 2 {
+            if faces.len() < 2 {
+                return Err(format!("fine edge {e} is a slit of face {}: carried slits are not supported yet", faces[0]));
+            }
+            inner.push(e);
+            continue;
+        }
+        let (a, b) = t.edge_ends(e).ok_or_else(|| format!("edge {e} has no ends"))?;
+        let (Some(&ma), Some(&mb)) = (vmap.get(&a), vmap.get(&b)) else {
+            return Err(format!("fine boundary edge {e}: its ends have no column"));
+        };
+        let mid = tr.apply_point(geom::edge_point(t, e, 0.5).map_err(err)?);
+        let mut best: Option<(f64, EntityId, bool)> = None;
+        for &c in &coarse_edges {
+            let (x, y) = t.edge_ends(c).ok_or_else(|| format!("edge {c} has no ends"))?;
+            let same = if (x, y) == (ma, mb) && ma != mb {
+                true
+            } else if (x, y) == (mb, ma) && ma != mb {
+                false
+            } else if x == y && ma == mb && x == ma {
+                // A closed edge: its sense comes from the tangents.
+                tr.apply_vector(geom::edge_tangent(t, e, 0.5).map_err(err)?).dot(geom::edge_tangent(t, c, 0.5).map_err(err)?) >= 0.0
+            } else {
+                continue;
+            };
+            let d = (geom::edge_point(t, c, 0.5).map_err(err)? - mid).norm();
+            // A closed edge's midpoint is opposite its vertex on both: the fraction is the same either way.
+            if best.is_none_or(|b| d < b.0) {
+                best = Some((d, c, same));
+            }
+        }
+        let Some((_, c, same)) = best else {
+            return Err(format!("fine boundary edge {e} is not the image of an edge of the coarse face {coarse}"));
+        };
+        // The edge lies on the coarse edge: samples at the same fractions.
+        for f in [0.125, 0.25, 0.5, 0.75, 0.875] {
+            let p = tr.apply_point(geom::edge_point(t, e, f).map_err(err)?);
+            let q = geom::edge_point(t, c, if same { f } else { 1.0 - f }).map_err(err)?;
+            if (p - q).norm() > tol {
+                return Err(format!(
+                    "fine edge {e} is not on the coarse edge {c} (distance {:.3e}, tolerance {tol:.1e}): the caps do not nest",
+                    (p - q).norm()
+                ));
+            }
+        }
+        if !used.insert(c) {
+            return Err(format!("two fine boundary edges lie on the coarse edge {c}: a chain of several edges is not supported yet"));
+        }
+        chains.push(EdgeChain::new(c, vec![(e, same)]));
+    }
+    if let Some(c) = coarse_edges.iter().find(|c| !used.contains(c) && !t.flags(**c).contains(sm_topo_api::CellFlags::DEGENERATE)) {
+        return Err(format!("coarse edge {c} of face {coarse} is no image of a fine boundary edge"));
+    }
+    inner.extend(st.inner.iter().map(|p| p[0]));
+    let reason = CopyReason::SweepTarget { volume: Target::Volume(volume) };
+    Ok(SetCopy::new(fine, coarse, *tr, reason).with_vertex_map(vmap.into_iter().collect()).with_chains(chains).with_inner(inner))
 }
 
 fn bad_input(reason: impl Into<String>) -> SchemeError {
@@ -334,23 +460,33 @@ impl Scheme for Sweep {
             scheme: SchemeName::new(crate::NAME),
             reason,
         })?;
-        let st = &an.columns;
+        let mut st = an.columns.clone();
         let pairs = st.pairs();
-        for [s, g] in &pairs {
+        let mut targets: Vec<EntityId> = pairs.iter().map(|p| p[1]).collect();
+        targets.dedup();
+        for [s, _] in &pairs {
             out.role(Target::Surface(*s), Role::SweepSource { volume: target });
+        }
+        for g in &targets {
             out.role(Target::Surface(*g), Role::SweepTarget { volume: target });
         }
         for l in &st.linking {
             out.role(Target::Surface(*l), Role::SweepLinking { volume: target });
             out.require_caps(Target::Surface(*l), Caps::QUAD | Caps::BLOCK_STRUCTURED, Firmness::Hard);
         }
-        for ([s, g], tr) in pairs.iter().zip(&an.transforms) {
-            out.copy(
-                CopyConstraint::new(Target::Surface(*s), Target::Surface(*g), *tr, CopyReason::SweepTarget { volume: target })
-                    .with_vertex_map(st.face_vertex_map(cx.input.topo, *s)),
-            );
+        if let Some(set) = an.set.clone() {
+            // A refused record fails the requirements after this call (the driver reports why).
+            let id = out.copy_set(set);
+            st.sets.push(id);
+        } else {
+            for ([s, g], tr) in pairs.iter().zip(&an.transforms) {
+                out.copy(
+                    CopyConstraint::new(Target::Surface(*s), Target::Surface(*g), *tr, CopyReason::SweepTarget { volume: target })
+                        .with_vertex_map(st.face_vertex_map(cx.input.topo, *s)),
+                );
+            }
         }
-        out.set_data(Params(serde_json::to_value(st).map_err(|e| bad_input(e.to_string()))?));
+        out.set_data(Params(serde_json::to_value(&st).map_err(|e| bad_input(e.to_string()))?));
         Ok(())
     }
     fn interval_constraints(
