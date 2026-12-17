@@ -8,13 +8,13 @@ use crate::many_to_one::{Fixture, fixture, fixture_at};
 use crate::set_check::{good, lift};
 use sm_core::{EntityId, Point3, Transform, Vector3};
 use sm_mesh_api::Param;
+use sm_model_api::Model;
 use sm_scheme_api::stubs as stub_schemes;
 use sm_scheme_api::{
     Applicability, Caps, Driver, Executor, Firm, Firmness, GenCtx, GenerateFailure, InstanceMode, IntervalRequest, MeshInput, MeshIntent,
     NodeKey, Params, Patch, PatchSet, Plan, PlanCtx, ReferenceCornerPicker, ReferenceIntervalSolver, Requirements, Scheme, SchemeChoice,
     SchemeDim, SchemeError, SchemeRegistry, ScopedThreads, Selection, Sequential, SetCopy, Target, WholeFaces,
 };
-use sm_model_api::Model;
 use sm_topo_api::{CellComplex, TopologyView};
 
 /// A volume scheme that asks for the set copy in `params.set` (`times` of them, default one) and,

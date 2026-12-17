@@ -124,7 +124,11 @@ pub fn check_set_copy(t: &dyn TopologyView, id: ConstraintId, s: &SetCopy, tol: 
                 // A closed edge has the same end vertex both ways: its direction comes from the tangents.
                 let along = s.transform.apply_vector(edge_tangent(t, *e, 0.5)?).dot(edge_tangent(t, c.target, 0.5)?) >= 0.0;
                 if along != *same {
-                    return Err(bad(format!("source edge {e} of the chain of {} runs {} the target edge", c.target, if along { "along" } else { "against" })));
+                    return Err(bad(format!(
+                        "source edge {e} of the chain of {} runs {} the target edge",
+                        c.target,
+                        if along { "along" } else { "against" }
+                    )));
                 }
             }
             match at {

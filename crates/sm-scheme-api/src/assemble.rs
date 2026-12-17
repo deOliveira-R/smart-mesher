@@ -90,7 +90,11 @@ pub(crate) fn assemble_face(
     let mut edge: BTreeMap<EntityId, (EntityId, bool, u32)> = BTreeMap::new();
     for c in &s.chains {
         let [(e, same)] = c.sources.as_slice() else {
-            return Err(mismatch(format!("the edge {} is a chain of {} source edges; assembled curves are not supported yet", c.target, c.sources.len())));
+            return Err(mismatch(format!(
+                "the edge {} is a chain of {} source edges; assembled curves are not supported yet",
+                c.target,
+                c.sources.len()
+            )));
         };
         let n = intervals(c.target).ok_or_else(|| mismatch(format!("target edge {} has no intervals", c.target)))?;
         // A closed edge has the same vertex at both ends: its sense comes from the tangents.

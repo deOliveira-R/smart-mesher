@@ -598,7 +598,9 @@ impl<'a, 'r> Planner<'a, 'r> {
     /// Turn a conflict between producers into the refusal of the later set copy's volume.
     fn producer_refusal(&self, e: SchemeError) -> SchemeError {
         match e {
-            SchemeError::CopyConflict { first, second, reason, .. } if self.p.set_copy(first).is_some() && self.p.set_copy(second).is_some() => {
+            SchemeError::CopyConflict { first, second, reason, .. }
+                if self.p.set_copy(first).is_some() && self.p.set_copy(second).is_some() =>
+            {
                 self.refuse_set(second.max(first), reason)
             }
             other => other,
@@ -1065,7 +1067,10 @@ impl<'a, 'r> Planner<'a, 'r> {
                 continue;
             }
             let src = self.p.set_copy(set).map(|r| r.item.sources.clone()).unwrap_or_default();
-            let why = format!("face {:?} is assembled from {src:?}; {:?} (imposed by {:?}) cannot be met", imp.item.child, imp.item.need, imp.item.by);
+            let why = format!(
+                "face {:?} is assembled from {src:?}; {:?} (imposed by {:?}) cannot be met",
+                imp.item.child, imp.item.need, imp.item.by
+            );
             if imp.item.firmness == Firmness::Hard {
                 return Err(self.refuse_set(set, why));
             }
@@ -1098,7 +1103,10 @@ impl<'a, 'r> Planner<'a, 'r> {
                 if imp.item.firmness == Firmness::Hard
                     && let Selection::Assembled { set } = root.selection
                 {
-                    return Err(self.refuse_set(set, format!("{:?} is a copy of the assembled face {:?}: {:?} cannot be met", m.target, class.root, imp.item.need)));
+                    return Err(self.refuse_set(
+                        set,
+                        format!("{:?} is a copy of the assembled face {:?}: {:?} cannot be met", m.target, class.root, imp.item.need),
+                    ));
                 }
                 if imp.item.firmness != Firmness::Hard {
                     soft.push(Attempt {

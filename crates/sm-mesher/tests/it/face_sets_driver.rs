@@ -64,12 +64,8 @@ fn disc_and_ring() -> (CellComplex, Disc) {
         let inner = t.make_face(&[&[cs(e_inner, Sense::Reversed)]], sc(s_down))?;
         let ring = t.make_face(&[&[cs(e_outer_bottom, Sense::Reversed)], &[cs(e_inner, Sense::Forward)]], sc(s_down))?;
         let whole = t.make_face(&[&[cs(e_outer_top, Sense::Forward)]], sc(s_up))?;
-        let lateral = [
-            cs(e_outer_bottom, Sense::Forward),
-            cs(e_seam, Sense::Forward),
-            cs(e_outer_top, Sense::Reversed),
-            cs(e_seam, Sense::Reversed),
-        ];
+        let lateral =
+            [cs(e_outer_bottom, Sense::Forward), cs(e_seam, Sense::Forward), cs(e_outer_top, Sense::Reversed), cs(e_seam, Sense::Reversed)];
         let lat = t.make_face(&[&lateral], sc(s_lat))?;
         let line2 = |origin: (f64, f64), dir: (f64, f64), range: Interval| {
             PCurve::Line2(Line2 { origin: Uv::new(origin.0, origin.1), dir: Uv::new(dir.0, dir.1), range })

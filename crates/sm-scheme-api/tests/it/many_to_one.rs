@@ -115,15 +115,15 @@ fn build(t: &mut CellComplex, op: u64, dx: f64, slit: bool) -> Fixture {
         }
         let top: &[usize] = if slit { &[6, 7, 12, 7, 8, 11, 10, 9] } else { &[6, 7, 8, 11, 10, 9] };
         let cycles: [&[usize]; 9] = [
-            &[0, 3, 4, 1],         // source: bottom left (-z)
-            &[1, 4, 5, 2],         // source: bottom right (-z)
-            top,                   // target: top (+z), six vertices
-            &[0, 6, 9, 3],         // -x
-            &[2, 5, 11, 8],        // +x
-            &[0, 1, 7, 6],         // -y left
-            &[1, 2, 8, 7],         // -y right
-            &[3, 9, 10, 4],        // +y left
-            &[4, 10, 11, 5],       // +y right
+            &[0, 3, 4, 1],   // source: bottom left (-z)
+            &[1, 4, 5, 2],   // source: bottom right (-z)
+            top,             // target: top (+z), six vertices
+            &[0, 6, 9, 3],   // -x
+            &[2, 5, 11, 8],  // +x
+            &[0, 1, 7, 6],   // -y left
+            &[1, 2, 8, 7],   // -y right
+            &[3, 9, 10, 4],  // +y left
+            &[4, 10, 11, 5], // +y right
         ];
         let (volume, faces, edges) = polyhedron(t, &pts, &cycles);
         Ok(Fixture { volume, sources: [faces[0], faces[1]], target: faces[2], edges: [edges[&(0, 1)], edges[&(0, 3)], edges[&(0, 6)]] })
