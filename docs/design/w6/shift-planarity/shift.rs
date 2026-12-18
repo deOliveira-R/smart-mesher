@@ -480,6 +480,60 @@ fn w611_shift() {
         apply(label, &new);
     }
 
+
+    // 1b. The spread, refined: every layer of the near volumes cut into r equal sub-layers (the nodes of a chain
+    // stay on the straight line between its ends, in z), the measure of every vertical quad of the near
+    // volumes recomputed. A computation on the quads, not a new mesh; it is what the sweep would make with r
+    // times the layers (h and the shift per layer both fall by r).
+    if run("spread_refine") {
+        let mut chain_of: BTreeMap<u32, (usize, usize)> = BTreeMap::new();
+        for (ci, c) in ch.iter().enumerate() {
+            for (k, &n) in c.iter().enumerate() {
+                chain_of.insert(n, (ci, k));
+            }
+        }
+        let pos = |ci: usize, z: f64| -> P3 {
+            let c = &ch[ci];
+            let (a, b) = (base_co[c[0] as usize], base_co[*c.last().unwrap() as usize]);
+            let u = if b[2] > a[2] { (z - a[2]) / (b[2] - a[2]) } else { 0.0 };
+            [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1]), z]
+        };
+        for r in [1usize, 2, 4, 8, 16, 64, 256, 1024] {
+            let (mut worst, mut nbad, mut nq) = (0.0_f64, 0usize, 0usize);
+            for (_, l) in &t.quads {
+                if l.len() != 4 {
+                    continue;
+                }
+                let Some(cs): Option<Vec<(usize, usize)>> = l.iter().map(|n| chain_of.get(n).copied()).collect() else { continue };
+                // Two columns: the four nodes on two chains, consecutive in each.
+                let (ca, cb) = (cs[0].0, cs.iter().map(|c| c.0).find(|c| *c != cs[0].0).unwrap_or(cs[0].0));
+                if ca == cb || cs.iter().any(|c| c.0 != ca && c.0 != cb) {
+                    continue;
+                }
+                let on = |c: usize| -> Vec<u32> { l.iter().zip(&cs).filter(|(_, k)| k.0 == c).map(|(n, _)| *n).collect() };
+                let (na, nb) = (on(ca), on(cb));
+                if na.len() != 2 || nb.len() != 2 {
+                    continue;
+                }
+                let z = |n: u32| base_co[n as usize][2];
+                let (zlo, zhi) = (z(na[0]).min(z(na[1])), z(na[0]).max(z(na[1])));
+                if (z(nb[0]).min(z(nb[1])) - zlo).abs() > 1e-9 || (z(nb[0]).max(z(nb[1])) - zhi).abs() > 1e-9 || zhi - zlo < 1e-9 {
+                    continue;
+                }
+                nq += 1;
+                for j in 0..r {
+                    let (z0, z1) = (zlo + (zhi - zlo) * j as f64 / r as f64, zlo + (zhi - zlo) * (j + 1) as f64 / r as f64);
+                    let q = [pos(ca, z0), pos(cb, z0), pos(cb, z1), pos(ca, z1)];
+                    let idx = [0u32, 1, 2, 3];
+                    let x = planarity(&q, &idx);
+                    worst = worst.max(x);
+                    nbad += usize::from(x > PLANARITY);
+                }
+            }
+            println!("SHIFT|spread_refine|sublayers per layer {r}|vertical quads {nq}|sub-quads above 1e-6 {nbad}|worst {worst:.3e}");
+        }
+    }
+
     // 3. Both caps agree: the columns of the near volumes become vertical (at the bottom curve, or half way).
     for (label, frac) in [("vertical_bottom", 0.0), ("vertical_mid", 0.5)] {
         if !run(label) {
