@@ -21,8 +21,9 @@ contain the estimate (`plan_hash` is the FNV of the serialized `Plan`; `estimate
 the report next to it), so no plan hash moves.
 
 IMPORTANT, what the combine must know: the figures above are what `mesh.plan` prints **only with the
-last commit of the branch, which edits `crates/sm-mesher/src/plan_query.rs`** (outside this task's
-ownership, kept as its own commit). The estimate needs the size field, which only the caller has
+commit "mesh.plan prints the estimate with the size field of the plan", which edits
+`crates/sm-mesher/src/plan_query.rs`** (outside this task's ownership, kept as its own commit; the tests
+of this task need it). The estimate needs the size field, which only the caller has
 (`Driver::estimate_cells_sized`). Without that commit `mesh.plan` calls `explain_plan`, which has no
 field, and prints the field-free estimate: 2,246,355 (mini, 2.23x) and 8,396,026 (17x17, 2.38x),
 never below the cells but higher than before, because of `TRI_FILL` 1.5 and the Euler floor. The
