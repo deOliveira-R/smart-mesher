@@ -614,8 +614,14 @@ The conformance lab (`crates/sm-mesher/tests/it/conformance.rs`) now states the 
 What changed: `size_uses` declares no vertex row unless the op is `auto` (an interval request reads the
 faces and edges that bound a cell, never a vertex position), and `run_uses` declares the closure of the
 targets only, with the rows (not the closures) of the star and of the ids the rows it reads name. The
-random conformance test passes with its default seeds and with others: it always also runs seeds 424242, 31337 and 777777
-(`NAMED_SEEDS`), and `SM_CONF_SEED` adds any other. Those three once failed on `model.webcut_plane` with a `delta`
+random conformance test passes with its default seed (0x5eed0000) and always also runs seeds 424242, 31337 and 777777
+(`NAMED_SEEDS`) through the judge. `SM_CONF_SEED` does not add a seed: it replaces the default primary seed, and the
+non-vacuity checks (inside at least once, C succeeds at both states at least 3 times) run on that primary seed only.
+It does **not** pass with every seed: `mesh.delete` reaches inside its declared uses in only about 1 case in 60 per seed
+(0 to 4 measured; 1 at the default seed), so some primary seeds (2 and 31337) fail the non-vacuity check with
+`mesh.delete: no perturbation ever landed inside the declared uses`, with no declaration narrowed, at N threads and at 1
+(job `20261218-094803-w611-small-rev-seeds`); seeds 424242, 777777, 1, 99, 123456789, 2718281828 and 5550123 pass. That
+is a limit of the lab's reach for `mesh.delete`, not a judge failure, and the assertion is unchanged. The named three once failed on `model.webcut_plane` with a `delta`
 violation: the judge compared `Delta.removed` literally, including the ids C created and retired again inside the op,
 which differ between the two runs only by the allocator's renaming. The judge now compares the removed ids that exist
 in the input state literally, and the ones C made by kind and count. A declaration was not at fault, so no pair of
