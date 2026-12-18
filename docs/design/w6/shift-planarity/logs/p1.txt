@@ -1,0 +1,64 @@
+Fri Dec 18 11:14:38 UTC 2026
+4
+96d2d3e Rulings: F19 item 1 with the merits condition; F20, scope and rules of W6-11
+shift exit 0
+SHIFT|topology|Volume#401|faces {"Cylinder(Cylinder { frame: Frame { origin: Point3 { x: 1.25984, y: 0.0, z: 0.0 }, x: Vecto": 1, "plane n=(-1.0000,0.0000,0.0000) z0=0.0000": 1, "plane n=(0.0000,-1.0000,0.0000) z0=0.0000": 1, "plane n=(0.0000,0.0000,1.0000) z0=40.5200": 2, "plane n=(0.0000,0.0000,1.0000) z0=98.0250": 2, "plane n=(0.0000,1.0000,0.0000) z0=0.0000": 1, "plane n=(1.0000,0.0000,0.0000) z0=0.0000": 1}
+SHIFT|topology|Volume#401|non-horizontal edges (counted per face) {"z 40.5200->98.0250 dxy (0.000e0,0.000e0)": 9}
+SHIFT|topology|Volume#1031|faces {"Cylinder(Cylinder { frame: Frame { origin: Point3 { x: -1.25984, y: 0.0, z: 0.0 }, x: Vect": 2, "plane n=(-0.0000,1.0000,0.0000) z0=0.0000": 1, "plane n=(-1.0000,0.0000,0.0000) z0=0.0000": 2, "plane n=(0.0000,0.0000,1.0000) z0=364.7250": 2, "plane n=(0.0000,0.0000,1.0000) z0=411.8060": 2, "plane n=(0.0000,1.0000,0.0000) z0=0.0000": 1}
+SHIFT|topology|Volume#1031|non-horizontal edges (counted per face) {"z 364.7250->402.5080 dxy (0.000e0,0.000e0)": 1, "z 364.7250->411.8060 dxy (0.000e0,0.000e0)": 8, "z 402.5080->411.8060 dxy (0.000e0,0.000e0)": 1}
+SHIFT|topology|Volume#170|faces {"Cylinder(Cylinder { frame: Frame { origin: Point3 { x: -1.25984, y: -1.25984, z: 0.0 }, x:": 1, "plane n=(-1.0000,0.0000,0.0000) z0=0.0000": 1, "plane n=(0.0000,-1.0000,0.0000) z0=0.0000": 1, "plane n=(0.0000,0.0000,1.0000) z0=40.5200": 2, "plane n=(0.0000,0.0000,1.0000) z0=98.0250": 2, "plane n=(0.0000,1.0000,0.0000) z0=0.0000": 1, "plane n=(1.0000,0.0000,0.0000) z0=0.0000": 1}
+SHIFT|topology|Volume#170|non-horizontal edges (counted per face) {"z 40.5200->98.0250 dxy (0.000e0,0.000e0)": 9}
+SHIFT|layers|summary|Volume#170|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.658e-4
+SHIFT|layers|summary|Volume#236|distinct layers (by z_lo) 597|layers with a shifted edge 593|sum over layers of the max xy shift per layer 3.443e-2
+SHIFT|layers|summary|Volume#401|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.668e-4
+SHIFT|layers|summary|Volume#425|distinct layers (by z_lo) 5|layers with a shifted edge 5|sum over layers of the max xy shift per layer 7.553e-4
+SHIFT|layers|summary|Volume#676|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.668e-4
+SHIFT|layers|summary|Volume#688|distinct layers (by z_lo) 5|layers with a shifted edge 5|sum over layers of the max xy shift per layer 7.553e-4
+SHIFT|layers|summary|Volume#933|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.654e-4
+SHIFT|layers|summary|Volume#947|distinct layers (by z_lo) 596|layers with a shifted edge 592|sum over layers of the max xy shift per layer 3.580e-2
+SHIFT|layers|summary|Volume#975|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.654e-4
+SHIFT|layers|summary|Volume#989|distinct layers (by z_lo) 597|layers with a shifted edge 593|sum over layers of the max xy shift per layer 3.617e-2
+SHIFT|layers|summary|Volume#1017|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.674e-4
+SHIFT|layers|summary|Volume#1031|distinct layers (by z_lo) 985|layers with a shifted edge 981|sum over layers of the max xy shift per layer 6.311e-2
+SHIFT|layers|summary|Volume#1059|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.674e-4
+SHIFT|layers|summary|Volume#1073|distinct layers (by z_lo) 985|layers with a shifted edge 981|sum over layers of the max xy shift per layer 6.311e-2
+SHIFT|layers|summary|Volume#1101|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.674e-4
+SHIFT|layers|summary|Volume#1115|distinct layers (by z_lo) 1061|layers with a shifted edge 1057|sum over layers of the max xy shift per layer 7.002e-2
+SHIFT|layers|summary|Volume#1137|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.668e-4
+SHIFT|layers|summary|Volume#1143|distinct layers (by z_lo) 5|layers with a shifted edge 5|sum over layers of the max xy shift per layer 7.553e-4
+SHIFT|columns|Volume#401|chains 712|branched nodes 0
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:5.667e-5 59.688:1.133e-4 69.273:1.700e-4 78.857:2.267e-4 88.441:2.833e-4 98.025:3.400e-4
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:7.335e-7 59.688:1.467e-6 69.273:2.200e-6 78.857:2.934e-6 88.441:3.667e-6 98.025:4.808e-4
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:3.468e-5 59.688:6.936e-5 69.273:1.040e-4 78.857:1.387e-4 88.441:1.734e-4 98.025:4.808e-4
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:7.333e-7 59.688:1.467e-6 69.273:2.200e-6 78.857:2.933e-6 88.441:3.667e-6 98.025:4.808e-4
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:3.468e-5 59.688:6.936e-5 69.273:1.040e-4 78.857:1.387e-4 88.441:1.734e-4 98.025:4.808e-4
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:5.667e-5 59.688:1.133e-4 69.273:1.700e-4 78.857:2.267e-4 88.441:2.833e-4 98.025:3.400e-4
+SHIFT|findings|face class TopoVolume, free nodes 1, owner near|7053|worst 2.467e-4
+SHIFT|findings|face class TopoVolume, free nodes 2, owner near|18442|worst 8.918e-5
+SHIFT|findings|face class TopoVolume, free nodes 4, owner near|12306|worst 1.605e-5
+SHIFT|derivation|measure over perp/(2 sqrt(w h))|n 37801|min 0.433|median 0.500|max 0.583
+SHIFT|base|planar findings at 1e-6|37801|worst 2.467e-4|in faces of near volumes 37801 worst 2.467e-4|hist 1e-9..1e-6=70026 1e-6..1e-5=24969 1e-5..1e-4=10830 1e-4..1e-3=2002 1e-3..=0
+SHIFT|base|moved nodes 0|max displacement 0.000e0|edge nodes off own curve (moved ones) 0.000e0|worst volume change vs base 0.000e0 (Volume#0)|cells <= 0: 0|nonorth>70 faces 308215 (near 7284)|det<1e-3 cells 103470 (near 0)
+SHIFT|chains|near volumes|8532|branched 0|longest 7
+SHIFT|spread|planar findings at 1e-6|77223|worst 4.968e-5|in faces of near volumes 77223 worst 4.968e-5|hist 1e-9..1e-6=23504 1e-6..1e-5=62016 1e-5..1e-4=15207 1e-4..1e-3=0 1e-3..=0
+SHIFT|spread|moved nodes 34791|max displacement 4.040e-4|edge nodes off own curve (moved ones) 2.351e-4|worst volume change vs base 5.028e-15 (Volume#1073)|cells <= 0: 0|nonorth>70 faces 308119 (near 7188)|det<1e-3 cells 103470 (near 0)
+SHIFT|spread_free|planar findings at 1e-6|77223|worst 4.968e-5|in faces of near volumes 77223 worst 4.968e-5|hist 1e-9..1e-6=23504 1e-6..1e-5=62016 1e-5..1e-4=15207 1e-4..1e-3=0 1e-3..=0
+SHIFT|spread_free|moved nodes 26235|max displacement 4.040e-4|edge nodes off own curve (moved ones) 0.000e0|worst volume change vs base 4.379e-15 (Volume#1073)|cells <= 0: 0|nonorth>70 faces 308119 (near 7188)|det<1e-3 cells 103470 (near 0)
+SHIFT|vertical_bottom|planar findings at 1e-6|17813|worst 4.149e-4|in faces of near volumes 0 worst 0.000e0|hist 1e-9..1e-6=513 1e-6..1e-5=4757 1e-5..1e-4=10557 1e-4..1e-3=2499 1e-3..=0
+SHIFT|vertical_bottom|moved nodes 41900|max displacement 4.808e-4|edge nodes off own curve (moved ones) 3.400e-4|worst volume change vs base 8.611e-3 (Volume#880)|cells <= 0: 0|nonorth>70 faces 308131 (near 7188)|det<1e-3 cells 103470 (near 0)
+SHIFT|vertical_mid|planar findings at 1e-6|34492|worst 2.929e-4|in faces of near volumes 0 worst 0.000e0|hist 1e-9..1e-6=2160 1e-6..1e-5=18045 1e-5..1e-4=13921 1e-4..1e-3=2526 1e-3..=0
+SHIFT|vertical_mid|moved nodes 48116|max displacement 2.437e-4|edge nodes off own curve (moved ones) 2.351e-4|worst volume change vs base 4.306e-3 (Volume#880)|cells <= 0: 0|nonorth>70 faces 308119 (near 7188)|det<1e-3 cells 103470 (near 0)
+SHIFT|planarize|findings in quads of near volumes with no free node 0|with a free node 37801
+SHIFT|planarize|iteration 0|worst measure 2.467e-4|quads above 1e-6 37801
+SHIFT|planarize|iteration 50|worst measure 1.444e-4|quads above 1e-6 71386
+SHIFT|planarize|iteration 100|worst measure 1.188e-4|quads above 1e-6 77364
+SHIFT|planarize|iteration 150|worst measure 1.043e-4|quads above 1e-6 79025
+SHIFT|planarize|iteration 200|worst measure 9.459e-5|quads above 1e-6 80349
+SHIFT|planarize|iteration 250|worst measure 8.761e-5|quads above 1e-6 81143
+SHIFT|planarize|iteration 300|worst measure 8.231e-5|quads above 1e-6 81426
+SHIFT|planarize|iteration 350|worst measure 7.815e-5|quads above 1e-6 81499
+SHIFT|planarize|iteration 400|worst measure 7.477e-5|quads above 1e-6 81052
+SHIFT|planarize|planar findings at 1e-6|81052|worst 7.477e-5|in faces of near volumes 81052 worst 7.477e-5|hist 1e-9..1e-6=33258 1e-6..1e-5=64612 1e-5..1e-4=16440 1e-4..1e-3=0 1e-3..=0
+SHIFT|planarize|moved nodes 26235|max displacement 3.969e-4|edge nodes off own curve (moved ones) 0.000e0|worst volume change vs base 6.058e-15 (Volume#401)|cells <= 0: 0|nonorth>70 faces 308119 (near 7188)|det<1e-3 cells 103470 (near 0)
+SHIFT|split|faces to split 37801|triangles made 75602|cells with a split face 37013 (wedges that become polyhedra)|of them outside the 18 near volumes 0|owners 18
+SHIFT|split|as tets: 111039 tets from 37013 cells|degenerate 0|Joe-Liu quality min 3.796e-4 mean 1.707e-3 (1 regular)
