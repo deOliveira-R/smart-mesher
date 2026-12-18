@@ -16,7 +16,7 @@
 //!
 //! Prints `LDESIGN|<table>|...` rows; `LD_CSV` (a path) receives one row per piece.
 //! Environment: `W611_DECK` (the deck directory), `W611_SCRIPT` (smesh text for the sizing, without the
-//! import lines), `LD_GOAL` (axial goal, default 10), `LD_RULE` (`round` or `ceil`, default `round`),
+//! import lines), `LD_GOAL` (axial goal, default 10), `LD_RULE` (`round` = nearest with exact halves down, the default; `up` = exact halves up; `ceil`),
 //! `LD_DETMIN` (determinant limit, default 1e-3, the `openfoam` profile).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -57,8 +57,9 @@ fn parse_id(v: &serde_json::Value) -> Option<EntityId> {
     v.as_str()?.parse().ok()
 }
 
-/// Intervals of a stretch of length `len` for the size goal `goal`: the nearest integer, at least 1; a tie goes up
-/// (`mode` 0) or down (`mode` 1); `mode` 2 is the ceiling.
+/// Intervals of a stretch of length `len` for the size goal `goal`: the nearest integer, at least 1. An exact half
+/// (`len / goal` = 1.5, as the 15 cm slab at goal 10) goes DOWN in `mode` 0 (the count the solver gives today, the
+/// default) and UP in `mode` 1; `mode` 2 is the ceiling. The tolerance is 1e-9 on `len / goal`.
 fn count_rule(len: f64, goal: f64, mode: u8) -> u32 {
     let x = len / goal;
     (match mode {
@@ -123,7 +124,7 @@ fn w611_closure() {
     let body = std::fs::read_to_string(std::env::var("W611_SCRIPT").expect("W611_SCRIPT")).expect("script");
     let goal = envf("LD_GOAL", 10.0);
     let rule_mode: u8 = match std::env::var("LD_RULE").as_deref() {
-        Ok("down") => 1,
+        Ok("up") => 1, // exact halves up
         Ok("ceil") => 2,
         _ => 0,
     };
@@ -553,7 +554,7 @@ fn w611_closure() {
         }
     }
     println!("LDESIGN|rule_misses|(length in thousandths of cm, solved, rule) -> edges: {miss:?}");
-    println!("LDESIGN|rule|rule mode {rule_mode} (0 nearest, tie up; 1 tie down; 2 ceil) at goal {goal} reproduces the solved count of {agree} of {total} column edges");
+    println!("LDESIGN|rule|rule mode {rule_mode} (0 nearest, exact halves down: the solver's count; 1 nearest, exact halves up; 2 ceil) at goal {goal} reproduces the solved count of {agree} of {total} column edges");
 
     let mut csv = String::from("volume,members,columns,asks,heights0,heights,reached_from_outside,max_round,layers_today,layers_pred_today,layers_new,cap_cells,cells,added_cells,rows_today,rows_new,terms_new,thin_layers,min_layer,tmin,lmin\n");
     let (mut tot_cells, mut tot_added, mut n_reached, mut n_follow, mut n_ask) = (0usize, 0i64, 0usize, 0usize, 0usize);
@@ -591,8 +592,8 @@ fn w611_closure() {
             rule_off += 1;
         }
         let cap = cap_cells[pi];
-        // Added cells, three ways: against the layers the rule gives to today's own heights (what the marks add; ties up and
-        // ties down) and against the solved counts of today (which also holds what the solver did beyond the rule).
+        // Added cells, three ways: against the layers the rule gives to today's own heights (what the marks add; the rule of the run
+        // and the exact-halves-up rule) and against the solved counts of today (which also holds what the solver did beyond the rule).
         let added = (i64::from(layers_new) - i64::from(pred_today)) * cap as i64;
         tot_cells += cells[pi];
         tot_added += added;
@@ -661,7 +662,7 @@ fn w611_closure() {
     println!("LDESIGN|columns|pieces whose columns have different solved totals today {mismatch_cols}|pieces that do not ask whose predicted layers differ from the solved ones {rule_off}");
     println!("LDESIGN|bound|largest number of heights a piece gains from outside {max_add_heights}|largest layers added to one piece {max_add_layers}");
     println!("LDESIGN|added|layers added per piece, histogram {hist_add:?}");
-    println!("LDESIGN|cells|cells of the swept pieces {tot_cells}|cells added by the marks (layers of the closed heights less layers of today's own heights, same rule, x cells of a layer) {tot_added} (tie up) {tot_added_dn} (tie down)|share {:.4}|against the solved counts of today {tot_added_solved}", tot_added as f64 / tot_cells.max(1) as f64);
+    println!("LDESIGN|cells|cells of the swept pieces {tot_cells}|cells added by the marks (layers of the closed heights less layers of today's own heights, same rule, x cells of a layer) {tot_added} (rule of the run, mode {rule_mode}) {tot_added_dn} (exact halves up, mode 1)|share {:.4}|against the solved counts of today {tot_added_solved}", tot_added as f64 / tot_cells.max(1) as f64);
     println!("LDESIGN|rows|today (columns - 1 per piece) {rows_today_sum}|new {rows_new_sum}|prefix terms in the new rows {terms_new_sum}");
     gaps.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
     let band = |lo: f64, hi: f64| gaps.iter().filter(|g| g.0 >= lo && g.0 < hi).count();
