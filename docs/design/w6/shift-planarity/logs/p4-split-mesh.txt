@@ -1,0 +1,25 @@
+SHIFT|chains|near volumes|8532|branched 0|longest 7
+SHIFT|split_mesh|built in 1.9 s|vertices 519912 -> 519912|faces 2546506 -> 2584307|cells 1008957 -> 1008957|cells with a split face 37013|shapes of those after: {"Polyhedron": 37013}
+SHIFT|split_mesh|faces per polyhedron {6: 7145, 7: 21147, 8: 8721}|split quads per cell {1: 7145, 2: 21147, 3: 8721}
+SHIFT|split_mesh|base|validate none|validate_geometry {"geom.planar": 37801}
+SHIFT|split_mesh|base|example geom.planar: deviation 7.229738649878059e-6 from the face plane
+SHIFT|split_mesh|base|example geom.planar: deviation 3.9475555227198335e-6 from the face plane
+SHIFT|split_mesh|base|example geom.planar: deviation 7.237216599433965e-6 from the face plane
+SHIFT|split_mesh|split|validate none|validate_geometry none
+SHIFT|split_mesh|nonconformal_faces: 0|[]
+SHIFT|split_mesh|cell volume change |dV|/V: split cells max 7.006e-3 (cell 235929) mean 4.445e-4|signed sum over them -4.447e-16|untouched cells max 0.000e0|min volume base 1.035e-4 split 1.035e-4
+SHIFT|split_mesh|per volume sum, relative change: worst 3.993e-15 (Volume#676)|total base 6.570994857984e3 split 6.570994857984e3
+SHIFT|split_mesh|base|quality NonOrthogonality|whole mesh fail 308215 warn 0|in the 113218 entities of the cells (fail 2807 warn 0) worst 8.9887e1
+SHIFT|split_mesh|base|quality Skewness|whole mesh fail 0 warn 0|in the 113218 entities of the cells (fail 0 warn 0) worst 7.3416e-1
+SHIFT|split_mesh|base|quality InterpolationWeight|whole mesh fail 0 warn 0|in the 113218 entities of the cells (fail 0 warn 0) worst 5.9860e-2
+SHIFT|split_mesh|base|quality FaceFlatness|whole mesh fail 0 warn 0|in the 113218 entities of the cells (fail 0 warn 0) worst 9.9998e-1
+SHIFT|split_mesh|base|quality FaceConcavity|whole mesh fail 0 warn 0|in the 113218 entities of the cells (fail 0 warn 0) worst 0.0000e0
+SHIFT|split_mesh|base|quality CellDeterminant|whole mesh fail 103470 warn 0|in the 37013 entities of the cells (fail 0 warn 0) worst 1.0274e-3
+SHIFT|split_mesh|split|quality NonOrthogonality|whole mesh fail 308215 warn 0|in the 151019 entities of the cells (fail 2807 warn 0) worst 8.9887e1
+SHIFT|split_mesh|split|quality Skewness|whole mesh fail 0 warn 0|in the 151019 entities of the cells (fail 0 warn 0) worst 7.3417e-1
+SHIFT|split_mesh|split|quality InterpolationWeight|whole mesh fail 0 warn 0|in the 151019 entities of the cells (fail 0 warn 0) worst 5.9860e-2
+SHIFT|split_mesh|split|quality FaceFlatness|whole mesh fail 0 warn 0|in the 151019 entities of the cells (fail 0 warn 0) worst 1.0000e0
+SHIFT|split_mesh|split|quality FaceConcavity|whole mesh fail 0 warn 0|in the 151019 entities of the cells (fail 0 warn 0) worst 0.0000e0
+SHIFT|split_mesh|split|quality CellDeterminant|whole mesh fail 103470 warn 0|in the 37013 entities of the cells (fail 0 warn 0) worst 1.0274e-3
+SHIFT|split_mesh|convexity base|whole mesh: cells 1008957 convex 929598 eligible 929598 max 8.255e-4|the 37013 split cells: convex 0 max convexity 8.255e-4
+SHIFT|split_mesh|convexity split|whole mesh: cells 1008957 convex 932563 eligible 932563 max 3.309e-3|the 37013 split cells: convex 2965 max convexity 3.309e-3
