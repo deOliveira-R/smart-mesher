@@ -65,7 +65,8 @@ pub struct SweepParams {
     /// target face with the vertices its columns end at). A bare id is read as a one-item list.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "face_list")]
     pub source: Option<Vec<EntityId>>,
-    /// The target faces (as many as source faces).
+    /// The target faces (as many as source faces; or one coarse face when the source is its finer
+    /// partition, the nested caps of face-sets design 1.4).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "face_list")]
     pub target: Option<Vec<EntityId>>,
     /// How the target face is produced (default `auto`).
@@ -129,9 +130,10 @@ impl SweepParams {
         }
         if let (Some(a), Some(b)) = (&s.source, &s.target)
             && a.len() != b.len()
+            && !(a.len() > 1 && b.len() == 1)
         {
             return Err(bad(format!(
-                "source faces {a:?} against target faces {b:?}: the sets differ in size, so there is no face-to-face correspondence (many-to-one sweeps are not supported)"
+                "source faces {a:?} against target faces {b:?}: the sets differ in size, so there is no face-to-face correspondence (the finer side must be the source, and the coarser side one face)"
             )));
         }
         if !(s.shepard_power.is_finite() && s.shepard_power > 0.0) {

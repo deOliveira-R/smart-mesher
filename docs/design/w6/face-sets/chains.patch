@@ -1,0 +1,741 @@
+diff --git a/crates/sm-scheme-api/src/assemble.rs b/crates/sm-scheme-api/src/assemble.rs
+index f776f088..6b156a65 100644
+--- a/crates/sm-scheme-api/src/assemble.rs
++++ b/crates/sm-scheme-api/src/assemble.rs
+@@ -10,8 +10,13 @@
+ //! patch (0 when it owns none; 1 for a vertex). A node `(c_j, k)` becomes `(F, base_j + k)`. The
+ //! bases come from the patches of the plan, which are the same for every thread count, so the
+ //! table is deterministic. A vertex of the vertex map becomes its target vertex, and the node
+-//! `k` of a source edge of a chain of length one becomes the node `k` of the target edge, counted
+-//! from the other end when the senses differ.
++//! `k` of a source edge of a chain becomes the node `off + k` of the target edge, counted from the
++//! other end of the source edge when the senses differ, where `off` is the sum of the interval
++//! counts of the chain edges before it (in the sense of the target edge); a chain joint (the
++//! vertex between two chain edges) becomes the node of the target edge at the offset where the
++//! chain edge after it starts. The target edge of a chain of two or more edges is itself assembled
++//! ([`assemble_curve`]): its nodes are the images of the chain's nodes, so the joint's image is a
++//! node of it, not a node that its own curve scheme would have placed.
+ 
+ use crate::copy::same_direction;
+ use crate::error::{Result, SchemeError};
+@@ -31,8 +36,10 @@ pub struct SetKeys {
+     face: EntityId,
+     base: BTreeMap<EntityId, u32>,
+     vertex: BTreeMap<EntityId, EntityId>,
+-    /// Source edge -> (target edge, same sense, intervals of the target edge).
+-    edge: BTreeMap<EntityId, (EntityId, bool, u32)>,
++    /// Source edge -> (target edge, same sense, offset along the target edge, intervals of the source edge).
++    edge: BTreeMap<EntityId, (EntityId, bool, u32, u32)>,
++    /// Chain joint (a vertex between two chain edges) -> its node on the target edge.
++    joint: BTreeMap<EntityId, NodeKey>,
+     /// The set copy and its target, for error texts.
+     bad: (ConstraintId, EntityId),
+ }
+@@ -58,20 +65,74 @@ impl SetKeys {
+         if let Some(w) = self.vertex.get(&k.owner) {
+             return Ok(NodeKey::vertex(*w));
+         }
++        if let Some(j) = self.joint.get(&k.owner) {
++            return Ok(*j);
++        }
+         match self.edge.get(&k.owner) {
+-            Some((e, same, n)) => Ok(NodeKey::new(*e, if *same { k.index } else { n.saturating_sub(k.index) })),
+-            None => Err(mismatch(format!("node {k:?} belongs to no source, inner entity, mapped vertex or chain edge"))),
++            Some((e, same, off, n)) => {
++                let i = if *same { Some(k.index) } else { n.checked_sub(k.index) };
++                i.and_then(|i| off.checked_add(i))
++                    .map(|i| NodeKey::new(*e, i))
++                    .ok_or_else(|| mismatch(format!("node index of {k:?} is out of range of its chain edge")))
++            }
++            None => Err(mismatch(format!("node {k:?} belongs to no source, inner entity, mapped vertex, chain joint or chain edge"))),
+         }
+     }
+ }
+ 
++/// The chain part of the key table: source edge -> (target edge, same sense, offset, intervals) and
++/// joint vertex -> its node on the target edge. Reads no patch, so an assembled edge can use it
++/// while the source faces are still being meshed.
++#[allow(clippy::type_complexity)]
++fn chain_keys(
++    t: &dyn TopologyView,
++    id: ConstraintId,
++    s: &SetCopy,
++    intervals: &dyn Fn(EntityId) -> Option<u32>,
++) -> Result<(BTreeMap<EntityId, (EntityId, bool, u32, u32)>, BTreeMap<EntityId, NodeKey>)> {
++    let mismatch = |reason: String| SchemeError::CopyMismatch { constraint: id, reason: format!("set copy to {}: {reason}", s.target) };
++    let mut edge: BTreeMap<EntityId, (EntityId, bool, u32, u32)> = BTreeMap::new();
++    let mut joint: BTreeMap<EntityId, NodeKey> = BTreeMap::new();
++    for c in &s.chains {
++        let n = intervals(c.target).ok_or_else(|| mismatch(format!("target edge {} has no intervals", c.target)))?;
++        let mut off: u32 = 0;
++        for (i, (e, same)) in c.sources.iter().enumerate() {
++            let ni = intervals(*e).ok_or_else(|| mismatch(format!("source edge {e} has no intervals")))?;
++            // A closed edge has the same vertex at both ends: its sense comes from the tangents.
++            let same = match t.edge_ends(*e) {
++                Some((a, b)) if a == b => same_direction(t, *e, c.target, &s.transform)?,
++                _ => *same,
++            };
++            edge.insert(*e, (c.target, same, off, ni));
++            off = off.checked_add(ni).ok_or_else(|| mismatch(format!("the intervals of the chain of {} overflow", c.target)))?;
++            if let Some((next, _)) = c.sources.get(i + 1) {
++                // The joint is the end of this edge that the next edge starts from.
++                let (a, b) = t.edge_ends(*e).ok_or_else(|| mismatch(format!("source edge {e} has no ends")))?;
++                let (x, y) = t.edge_ends(*next).ok_or_else(|| mismatch(format!("source edge {next} has no ends")))?;
++                let head = if same { b } else { a };
++                if head != x && head != y {
++                    return Err(mismatch(format!("the chain of {} is broken between {e} and {next}", c.target)));
++                }
++                joint.insert(head, NodeKey::new(c.target, off));
++            }
++        }
++        if off != n {
++            return Err(mismatch(format!(
++                "the chain of {} has {off} intervals in all, the edge {n}: the counts of a chain add up to the target edge's",
++                c.target
++            )));
++        }
++    }
++    Ok((edge, joint))
++}
++
+ /// The key table of the set copy `s` (id `id`): the bases of its contributors from the patches in
+ /// `ps`, its vertex map and its chains of length one.
+ ///
+ /// # Errors
+ /// [`SchemeError::CopyMismatch`] naming the set copy: a patch it reads is missing, an index
+-/// overflows, a target edge has no intervals or a chain has more than one edge (assembled curves
+-/// are a later step).
++/// overflows, a target or source edge of a chain has no intervals, the counts of a chain do not add
++/// up to its target edge's, or a chain is broken.
+ pub(crate) fn key_table(
+     t: &dyn TopologyView,
+     ps: &PatchSet,
+@@ -100,24 +161,71 @@ pub(crate) fn key_table(
+     for v in s.inner.iter().filter(|e| e.kind() == EntityKind::TopoVertex) {
+         advance(*v, 1)?;
+     }
+-    let mut edge: BTreeMap<EntityId, (EntityId, bool, u32)> = BTreeMap::new();
+-    for c in &s.chains {
+-        let [(e, same)] = c.sources.as_slice() else {
+-            return Err(mismatch(format!(
+-                "the edge {} is a chain of {} source edges; assembled curves are not supported yet",
+-                c.target,
+-                c.sources.len()
+-            )));
+-        };
+-        let n = intervals(c.target).ok_or_else(|| mismatch(format!("target edge {} has no intervals", c.target)))?;
+-        // A closed edge has the same vertex at both ends: its sense comes from the tangents.
+-        let same = match t.edge_ends(*e) {
+-            Some((a, b)) if a == b => same_direction(t, *e, c.target, &s.transform)?,
+-            _ => *same,
+-        };
+-        edge.insert(*e, (c.target, same, n));
++    let (edge, joint) = chain_keys(t, id, s, intervals)?;
++    Ok(SetKeys { face, base, vertex: s.vertex_map.iter().copied().collect(), edge, joint, bad: (id, s.target) })
++}
++
++/// The patch of the edge `edge`, the target of a chain of two or more source edges of `s`
++/// (face-sets design 1.3, "Curve"): its nodes `(edge, 1..n-1)` are the images, under the set copy's
++/// transform, of the chain's nodes and joints, so the joint of the fine side lies on a node of the
++/// coarse edge. The patch is the segments between them and the two end vertices.
++///
++/// # Errors
++/// [`SchemeError::CopyMismatch`] naming the set copy: the edge is no chain target of `s`, a patch or
++/// a joint node it reads is missing, the counts of the chain do not add up, or a node cannot be keyed.
++pub(crate) fn assemble_curve(
++    t: &dyn TopologyView,
++    ps: &PatchSet,
++    id: ConstraintId,
++    s: &SetCopy,
++    edge: EntityId,
++    intervals: &dyn Fn(EntityId) -> Option<u32>,
++) -> Result<Patch> {
++    let mismatch =
++        |reason: String| SchemeError::CopyMismatch { constraint: id, reason: format!("set copy to {}: edge {edge}: {reason}", s.target) };
++    let chain = s.chains.iter().find(|c| c.target == edge).ok_or_else(|| mismatch("it is no chain target of the set copy".into()))?;
++    let n = intervals(edge).ok_or_else(|| mismatch("it has no intervals".into()))?;
++    // Only the chain keys: the source faces may still be in the same wave.
++    let (chain_edge, joint) = chain_keys(t, id, s, intervals)?;
++    let table = SetKeys { face: s.target, base: BTreeMap::new(), vertex: BTreeMap::new(), edge: chain_edge, joint, bad: (id, s.target) };
++    let (a, b) = t.edge_ends(edge).ok_or_else(|| mismatch("it has no ends".into()))?;
++    // (index along the edge, image of the node), then sorted.
++    let mut at: Vec<(u32, sm_core::Point3)> = Vec::with_capacity(n as usize);
++    for (e, _) in &chain.sources {
++        let p = ps.get(Target::Curve(*e)).ok_or_else(|| mismatch(format!("source edge {e} has no patch")))?;
++        for node in p.nodes.iter() {
++            let k = table.key(node.key)?;
++            if k.owner != edge {
++                return Err(mismatch(format!("the node {:?} of source edge {e} is keyed outside the edge", node.key)));
++            }
++            at.push((k.index, s.transform.apply_point(node.point)));
++        }
++    }
++    for (v, k) in table.joint.iter().filter(|(_, k)| k.owner == edge) {
++        let p = ps.point(NodeKey::vertex(*v)).ok_or_else(|| mismatch(format!("joint vertex {v} has no node")))?;
++        at.push((k.index, s.transform.apply_point(p)));
++    }
++    at.sort_by_key(|x| x.0);
++    let want = n.saturating_sub(1) as usize;
++    if at.len() != want || at.iter().enumerate().any(|(i, x)| x.0 as usize != i + 1) {
++        return Err(mismatch(format!(
++            "the chain gives {} nodes with indices {:?}, the edge needs 1..={}",
++            at.len(),
++            at.iter().map(|x| x.0).collect::<Vec<_>>(),
++            want
++        )));
++    }
++    let mut b_ = PatchBuilder::new(Target::Curve(edge));
++    let mut line: Vec<u32> = Vec::with_capacity(n as usize + 1);
++    line.push(b_.refer(NodeKey::vertex(a)));
++    for (i, p) in &at {
++        line.push(b_.node(NodeKey::new(edge, *i), *p, Param::None));
++    }
++    line.push(b_.refer(NodeKey::vertex(b)));
++    for w in line.windows(2) {
++        b_.push(ElemShape::Segment, w);
+     }
+-    Ok(SetKeys { face, base, vertex: s.vertex_map.iter().copied().collect(), edge, bad: (id, s.target) })
++    Ok(b_.finish())
+ }
+ 
+ /// The patch of the face `s.target`, assembled from the patches of its sources, inner edges and
+@@ -126,8 +234,7 @@ pub(crate) fn key_table(
+ ///
+ /// # Errors
+ /// [`SchemeError::CopyMismatch`] naming the set copy: a patch it reads is missing, a node cannot be
+-/// keyed, an index overflows, a source patch holds anything but surface elements without owners, or
+-/// a chain has more than one edge (assembled curves are a later step).
++/// keyed, an index overflows, or a source patch holds anything but surface elements without owners.
+ pub(crate) fn assemble_face(
+     t: &dyn TopologyView,
+     ps: &PatchSet,
+diff --git a/crates/sm-scheme-api/src/driver.rs b/crates/sm-scheme-api/src/driver.rs
+index cb250b41..5c17dc88 100644
+--- a/crates/sm-scheme-api/src/driver.rs
++++ b/crates/sm-scheme-api/src/driver.rs
+@@ -352,7 +352,10 @@ impl<'r> Driver<'r> {
+                         .problem
+                         .set_copy(set)
+                         .ok_or_else(|| SchemeError::Input(format!("{t:?}: set copy {set:?} is not in the plan")))?;
+-                    let p = crate::assemble::assemble_face(input.topo, ps, set, &rec.item, &|e| plan.intervals(e))?;
++                    let p = match t {
++                        Target::Curve(e) => crate::assemble::assemble_curve(input.topo, ps, set, &rec.item, e, &|x| plan.intervals(x))?,
++                        _ => crate::assemble::assemble_face(input.topo, ps, set, &rec.item, &|e| plan.intervals(e))?,
++                    };
+                     return Ok(JobOut::Patch(Box::new(p)));
+                 }
+                 if let Selection::Copy { .. } = tp.selection {
+diff --git a/crates/sm-scheme-api/src/planner.rs b/crates/sm-scheme-api/src/planner.rs
+index 6aaedc55..e9c6769c 100644
+--- a/crates/sm-scheme-api/src/planner.rs
++++ b/crates/sm-scheme-api/src/planner.rs
+@@ -351,6 +351,21 @@ impl<'a, 'r> Planner<'a, 'r> {
+         for (a, b) in eqs {
+             self.p.push_interval(Origin::Driver, IntervalConstraint::sum_equal(&[a], &[b]));
+         }
++        // An assembled edge has as many intervals as its chain's edges together (face-sets design 1.2).
++        let rows: Vec<(ConstraintId, EntityId, Vec<EntityId>)> = self
++            .assembled
++            .iter()
++            .filter_map(|(t, set)| {
++                let Target::Curve(e) = t else { return None };
++                let chain = self.p.set_copy(*set)?.item.chains.iter().find(|c| c.target == *e)?;
++                Some((*set, *e, chain.sources.iter().map(|x| x.0).collect()))
++            })
++            .collect();
++        for (set, e, chain) in rows {
++            let origin = self.p.record_origin(set).cloned().unwrap_or(Origin::Driver);
++            self.p.push_interval(origin, IntervalConstraint::sum_equal(&[e], &chain));
++        }
++        self.keep_fine_edges();
+         let roles: Vec<(Target, Role)> = self.p.roles.iter().map(|r| r.item).collect();
+         let tps: Vec<TargetPlan> = self.plans.values().cloned().collect();
+         let icx = IntervalCtx { input: self.input, layouts: &layouts, roles: &roles, targets: &tps };
+@@ -607,6 +622,62 @@ impl<'a, 'r> Planner<'a, 'r> {
+         }
+     }
+ 
++    /// True if set copy `b`'s chain `c` onto an edge is the chain that set copy `a` already has onto
++    /// it: the same source edges with the same senses, placed within the copy tolerance by both
++    /// transforms (the source vertices of the chain land on the same points).
++    fn same_chain(&self, a: ConstraintId, b: ConstraintId, c: &crate::problem::EdgeChain) -> Result<bool> {
++        let (Some(ra), Some(rb)) = (self.p.set_copy(a), self.p.set_copy(b)) else { return Ok(false) };
++        let Some(ca) = ra.item.chains.iter().find(|x| x.target == c.target) else { return Ok(false) };
++        if ca.sources != c.sources {
++            return Ok(false);
++        }
++        let topo = self.input.topo;
++        for (e, _) in &c.sources {
++            let Some((p, q)) = topo.edge_ends(*e) else { return Ok(false) };
++            for v in [p, q] {
++                let pt = geom::vertex_point(topo, v)?;
++                if (ra.item.transform.apply_point(pt) - rb.item.transform.apply_point(pt)).norm() > self.tol {
++                    return Ok(false);
++                }
++            }
++        }
++        Ok(true)
++    }
++
++    /// The coarse edge of a set copy follows the fine side. The solve keeps the largest relative
++    /// deviation from the goals as small as it can, so a fine edge that must have as many intervals
++    /// as its coarse edge (a copy, or the sum of a chain) would be coarsened to the count that the
++    /// coarse edge's goal allows, and a thin fine face (a strap strip 0.02 cm wide) would fail its
++    /// quality gate. A source edge of a chain therefore keeps at least the count of its own goal
++    /// (rounded), unless a count was asked for it. One row per edge, charged to its set copy.
++    fn keep_fine_edges(&mut self) {
++        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
++        let mut rows: Vec<(Origin, EntityId, u32)> = Vec::new();
++        for rec in &self.p.set_copies {
++            let origin = self.p.record_origin(rec.id).cloned().unwrap_or(Origin::Driver);
++            for (x, _) in rec.item.chains.iter().flat_map(|c| c.sources.iter()) {
++                if !seen.insert(*x) {
++                    continue;
++                }
++                let (mut goal, mut fixed) = (0.0f64, false);
++                for r in &self.p.intervals {
++                    match r.item {
++                        IntervalConstraint::Goal { edge, goal: g } if edge == *x && g.is_finite() => goal = goal.max(g),
++                        IntervalConstraint::Fixed { edge, .. } if edge == *x => fixed = true,
++                        _ => {}
++                    }
++                }
++                let min = goal.round();
++                if !fixed && min >= 2.0 && min < f64::from(u32::MAX) {
++                    rows.push((origin.clone(), *x, min as u32));
++                }
++            }
++        }
++        for (origin, edge, min) in rows {
++            self.p.push_interval(origin, IntervalConstraint::Range { edge, min, max: None });
++        }
++    }
++
+     /// Vet the set copies added since the last call (face-sets design 4.2 and 4.1) and close
+     /// them: each chain of length 1 is a curve copy of its source edge onto the target edge,
+     /// which the classes then carry. A set copy that cannot be kept is the refusal of its volume.
+@@ -626,12 +697,6 @@ impl<'a, 'r> Planner<'a, 'r> {
+                 Err(SchemeError::CopyMismatch { reason, .. }) => return Err(self.refuse_set(id, reason)),
+                 Err(e) => return Err(e),
+             }
+-            if let Some(c) = s.chains.iter().find(|c| c.sources.len() > 1) {
+-                return Err(refuse(
+-                    self,
+-                    format!("the edge {} is a chain of {} source edges; assembled curves are not supported yet", c.target, c.sources.len()),
+-                ));
+-            }
+             let target = Target::Surface(s.target);
+             if let Some(&other) = self.assembled.get(&target) {
+                 return Err(self.producer_refusal(SchemeError::CopyConflict {
+@@ -641,9 +706,31 @@ impl<'a, 'r> Planner<'a, 'r> {
+                     reason: format!("two set copies write the face {}", s.target),
+                 }));
+             }
++            // A chain of two or more edges makes its target edge an assembled curve. Two set copies
++            // that chain the same edge from the same edges are one producer; any other pair conflicts.
++            let mut curves: Vec<Target> = Vec::new();
++            for c in s.chains.iter().filter(|c| c.sources.len() > 1) {
++                let ct = Target::Curve(c.target);
++                if self.region.edges.binary_search(&c.target).is_err() {
++                    return Err(refuse(self, format!("the chained edge {} is not an edge of the meshed region", c.target)));
++                }
++                match self.assembled.get(&ct) {
++                    Some(&other) => {
++                        if !self.same_chain(other, id, c)? {
++                            return Err(self.producer_refusal(SchemeError::CopyConflict {
++                                target: ct,
++                                first: other,
++                                second: id,
++                                reason: format!("two set copies chain the edge {} differently", c.target),
++                            }));
++                        }
++                    }
++                    None => curves.push(ct),
++                }
++            }
+             let vm: BTreeMap<EntityId, EntityId> = s.vertex_map.iter().copied().collect();
+             let mut pairs: Vec<CopyConstraint> = Vec::with_capacity(s.chains.len());
+-            for c in &s.chains {
++            for c in s.chains.iter().filter(|c| c.sources.len() == 1) {
+                 let (e, _) = c.sources[0];
+                 let Some((a, b)) = topo.edge_ends(e) else {
+                     return Err(refuse(self, format!("source edge {e} has no ends")));
+@@ -663,6 +750,9 @@ impl<'a, 'r> Planner<'a, 'r> {
+                 );
+             }
+             self.assembled.insert(target, id);
++            for ct in curves {
++                self.assembled.insert(ct, id);
++            }
+             for c in pairs {
+                 self.p.push_copy(Origin::Driver, c);
+             }
+@@ -1283,6 +1373,16 @@ impl<'a, 'r> Planner<'a, 'r> {
+             Selection::Assembled { set } if depth < 64 => {
+                 let Some(r) = self.p.set_copy(*set) else { return Caps::NONE };
+                 let mut caps: Option<Caps> = None;
++                if let Target::Curve(e) = t {
++                    // An assembled edge shows what the edges of its chain give.
++                    for c in r.item.chains.iter().filter(|c| c.target == e) {
++                        for (x, _) in &c.sources {
++                            let c = self.assembled_caps(Target::Curve(*x), depth + 1);
++                            caps = Some(caps.map_or(c, |y| y & c));
++                        }
++                    }
++                    return caps.unwrap_or(Caps::NONE);
++                }
+                 for s in &r.item.sources {
+                     let c = self.assembled_caps(Target::Surface(*s), depth + 1);
+                     caps = Some(caps.map_or(c, |x| x & c));
+diff --git a/crates/sm-scheme-api/src/schedule.rs b/crates/sm-scheme-api/src/schedule.rs
+index fa77be1e..12865d60 100644
+--- a/crates/sm-scheme-api/src/schedule.rs
++++ b/crates/sm-scheme-api/src/schedule.rs
+@@ -112,11 +112,21 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
+                     && let Some(r) = inp.problem.set_copy(set)
+                 {
+                     // An assembled face reads the patches of its sources, of the cuts inside it and of
+-                    // the source edges that make up its edges.
++                    // the source edges that make up its edges; an assembled edge only the source
++                    // edges of its own chain.
+                     let s = &r.item;
+-                    reads.extend(s.sources.iter().map(|f| Target::Surface(*f)));
+-                    reads.extend(s.inner.iter().filter(|e| e.kind() == sm_core::EntityKind::TopoEdge).map(|e| Target::Curve(*e)));
+-                    reads.extend(s.chains.iter().flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))));
++                    match t {
++                        Target::Curve(e) => {
++                            reads.extend(
++                                s.chains.iter().filter(|c| c.target == e).flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))),
++                            );
++                        }
++                        _ => {
++                            reads.extend(s.sources.iter().map(|f| Target::Surface(*f)));
++                            reads.extend(s.inner.iter().filter(|e| e.kind() == sm_core::EntityKind::TopoEdge).map(|e| Target::Curve(*e)));
++                            reads.extend(s.chains.iter().flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))));
++                        }
++                    }
+                 }
+                 if let Some(&(ci, mi)) = class_of.get(&t)
+                     && inp.classes[ci].members[mi].mode == CopyMode::Generate
+diff --git a/crates/sm-scheme-sweep/src/discover.rs b/crates/sm-scheme-sweep/src/discover.rs
+index 0c3b13ff..54c65fa6 100644
+--- a/crates/sm-scheme-sweep/src/discover.rs
++++ b/crates/sm-scheme-sweep/src/discover.rs
+@@ -59,6 +59,12 @@ pub struct Columns {
+     /// form) when there are none.
+     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+     pub inner: Vec<[EntityId; 2]>,
++    /// `[joint vertex, coarse edge]`: vertices of the finer caps that have no vertical edge and lie
++    /// on the boundary of the coarse face, where two fine edges meet along one coarse edge (a chain
++    /// joint, face-sets design 1.3). Ascending by vertex; empty (and absent from the serialised
++    /// form) when there are none.
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub joints: Vec<[EntityId; 2]>,
+     /// The member owning each step of a column.
+     pub step_member: Vec<usize>,
+ }
+@@ -379,11 +385,12 @@ fn discover_sets_inner(
+         columns.push(Column { vertex: v, path });
+     }
+     // Nested caps: a vertex with no vertical edge is strictly inside the coarse face (an inner
+-    // vertex of the finer partition) or on its boundary (a chain joint, not supported yet).
+-    let (interior, inner) = if nested {
+-        (Vec::new(), nested_inner(t, &sources, targets[0], &bare)?)
++    // vertex of the finer partition) or on its boundary (a chain joint, resolved below).
++    let (interior, inner, boundary) = if nested {
++        let (inner, boundary) = nested_inner(t, &sources, targets[0], &bare)?;
++        (Vec::new(), inner, boundary)
+     } else {
+-        (match_bare_vertices(t, &columns, &bare, &vg)?, Vec::new())
++        (match_bare_vertices(t, &columns, &bare, &vg)?, Vec::new(), Vec::new())
+     };
+     let ends: BTreeSet<EntityId> = columns
+         .iter()
+@@ -482,6 +489,7 @@ fn discover_sets_inner(
+             }
+         }
+     }
++    let joints = chain_joints(t, &linking, targets[0], &boundary)?;
+     let column_edges: BTreeSet<EntityId> = columns.iter().flat_map(|c| c.path.iter().map(|(e, _)| *e)).collect();
+     for l in &linking {
+         if coedge_count(t, *l) < 4 {
+@@ -508,25 +516,75 @@ fn discover_sets_inner(
+         interior,
+         sets: Vec::new(),
+         inner,
++        joints,
+         step_member,
+     })
+ }
+ 
+-/// The vertices of the finer partition `fine` that have no vertical edge, as `[vertex, coarse]`
+-/// inner vertices of the face `coarse` (ascending). A vertex that ends an edge walked once by the
+-/// finer faces lies on the boundary of the union (a joint of a chain of fine edges, or an end of
+-/// a boundary edge) and refuses: assembled curves are the next step of the face-set design.
+-fn nested_inner(t: &dyn TopologyView, fine: &[EntityId], coarse: EntityId, bare: &[EntityId]) -> Result<Vec<[EntityId; 2]>, SweepError> {
++/// The vertices of the finer partition `fine` that have no vertical edge: `[vertex, coarse]` for the
++/// inner vertices of the face `coarse` (ascending), and the vertices that end an edge walked once by
++/// the finer faces. Those lie on the boundary of the union: a joint of a chain of fine edges (see
++/// [`chain_joints`]).
++fn nested_inner(
++    t: &dyn TopologyView,
++    fine: &[EntityId],
++    coarse: EntityId,
++    bare: &[EntityId],
++) -> Result<(Vec<[EntityId; 2]>, Vec<EntityId>), SweepError> {
+     let walks = walks_of(t, fine);
+-    let mut out = Vec::with_capacity(bare.len());
++    let mut inner = Vec::with_capacity(bare.len());
++    let mut boundary = Vec::new();
+     for &v in bare {
+-        let on_boundary = walks.iter().any(|(e, (n, _))| *n == 1 && t.edge_ends(*e).is_some_and(|(a, b)| a == v || b == v));
+-        if on_boundary {
++        let ends = |pred: &dyn Fn(usize) -> bool| {
++            walks.iter().filter(|(e, (n, _))| pred(*n) && t.edge_ends(**e).is_some_and(|(a, b)| a == v || b == v)).count()
++        };
++        if ends(&|n| n == 1) > 0 {
++            boundary.push(v);
++        } else {
++            inner.push([v, coarse]);
++        }
++    }
++    inner.sort_unstable();
++    boundary.sort_unstable();
++    Ok((inner, boundary))
++}
++
++/// `[joint, coarse edge]` of the boundary vertices `boundary` of the finer caps that have no vertical
++/// edge: the vertex lies on one linking face, and on one edge of that face that is an edge of the
++/// coarse face `coarse`, which the fine edges meeting there chain onto (face-sets design 1.3).
++///
++/// # Errors
++/// [`SweepError::NoColumns`] naming the vertex: it is on no linking face or on several, or the
++/// linking face has no edge or several edges on the coarse face.
++fn chain_joints(
++    t: &dyn TopologyView,
++    linking: &[EntityId],
++    coarse: EntityId,
++    boundary: &[EntityId],
++) -> Result<Vec<[EntityId; 2]>, SweepError> {
++    let coarse_edges: BTreeSet<EntityId> = t.face_edges(coarse).iter().copied().collect();
++    let mut out = Vec::with_capacity(boundary.len());
++    for &v in boundary {
++        let on: Vec<EntityId> = linking
++            .iter()
++            .copied()
++            .filter(|l| t.face_edges(*l).iter().any(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == v || b == v)))
++            .collect();
++        let [l] = on.as_slice() else {
+             return Err(no(format!(
+-                "vertex {v} of the finer caps has no vertical edge and lies on the boundary of the coarse face {coarse}: a coarse edge made of several fine edges is not supported yet"
++                "vertex {v} of the finer caps has no vertical edge and lies on {} linking faces (a joint is on exactly one)",
++                on.len()
+             )));
+-        }
+-        out.push([v, coarse]);
++        };
++        let es: Vec<EntityId> =
++            t.face_edges(*l).iter().copied().filter(|e| coarse_edges.contains(e)).collect::<BTreeSet<_>>().into_iter().collect();
++        let [e] = es.as_slice() else {
++            return Err(no(format!(
++                "vertex {v} of the finer caps lies on the boundary of the coarse face {coarse}, but the linking face {l} has {} edges on it (a joint needs exactly one)",
++                es.len()
++            )));
++        };
++        out.push([v, *e]);
+     }
+     out.sort_unstable();
+     Ok(out)
+diff --git a/crates/sm-scheme-sweep/src/emit.rs b/crates/sm-scheme-sweep/src/emit.rs
+index 00ec1fed..a5bb5d30 100644
+--- a/crates/sm-scheme-sweep/src/emit.rs
++++ b/crates/sm-scheme-sweep/src/emit.rs
+@@ -302,6 +302,8 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
+         pairs.iter().flat_map(|[_, g]| t.face_edges(*g).iter().copied()).collect::<BTreeSet<_>>().into_iter().collect();
+     // Nested caps: the coarse target is assembled by a set copy, and every column end of the finer
+     // side comes from its key table (face-sets design 1.4).
++    let walked =
++        if st.is_set() { crate::discover::walks_of(t, &pairs.iter().map(|p| p[0]).collect::<Vec<_>>()) } else { Default::default() };
+     let set_keys = if st.is_set() {
+         let [id] = st.sets.as_slice() else {
+             return Err(fatal(format!("a sweep of nested caps names one set copy, found {}", st.sets.len())));
+@@ -314,9 +316,10 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
+     for k in &keys {
+         let top = if let Some(table) = &set_keys {
+             let inner_vertex = st.inner.binary_search_by_key(&k.owner, |p| p[0]).is_ok();
++            // A cut between two fine faces, or a slit walked both ways by one.
+             let inner_edge = t.dim_of(k.owner) == Some(Dim::Edge)
+                 && !linking_edges.contains(&k.owner)
+-                && source_edges.iter().filter(|e| e.contains(&k.owner)).count() >= 2;
++                && (source_edges.iter().filter(|e| e.contains(&k.owner)).count() >= 2 || walked.get(&k.owner).is_some_and(|w| w.0 >= 2));
+             if pairs.iter().any(|p| p[0] == k.owner) || inner_vertex || inner_edge {
+                 Some(table.key(*k).map_err(|e| fatal(e.to_string()))?)
+             } else {
+@@ -374,6 +377,29 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
+                     }
+                     line
+                 }
++                Some(Dim::Vertex) if st.joints.binary_search_by_key(&k.owner, |p| p[0]).is_ok() => {
++                    // A chain joint: the grid line of the linking face from it ends at the node of
++                    // the coarse edge that the key table gives its image (face-sets design 1.3).
++                    let l = st.link_of_bare(t, k.owner).ok_or_else(|| fatal(format!("joint {} lies on no linking face", k.owner)))?;
++                    let line = cx.strip_from(l, *k).ok_or_else(|| {
++                        fatal(format!(
++                            "joint {} starts no grid line of linking face {l} (is it a flat vertex of the face's grid?)",
++                            k.owner
++                        ))
++                    })?;
++                    let want = match &set_keys {
++                        Some(table) => table.key(*k).map_err(|e| fatal(e.to_string()))?,
++                        None => return Err(fatal(format!("joint {} of a sweep without a set copy", k.owner))),
++                    };
++                    if line.last() != Some(&want) {
++                        return Err(fatal(format!(
++                            "the grid line of linking face {l} from joint {} ends at {:?}, not at its image {want:?}",
++                            k.owner,
++                            line.last()
++                        )));
++                    }
++                    line
++                }
+                 Some(Dim::Vertex) => {
+                     let ci = st
+                         .columns
+@@ -403,6 +429,16 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp:
+                             break;
+                         }
+                     }
++                    // A node of a chain edge of a set copy: the column must end where the key table puts it.
++                    if let Some(table) = &set_keys
++                        && let Ok(want) = table.key(*k)
++                        && col.last() != Some(&want)
++                    {
++                        return Err(fatal(format!(
++                            "the column of {k:?} ends at {:?}, not at its image {want:?} on the coarse edge",
++                            col.last()
++                        )));
++                    }
+                     col
+                 }
+                 _ => {
+diff --git a/crates/sm-scheme-sweep/src/scheme.rs b/crates/sm-scheme-sweep/src/scheme.rs
+index 4d5f75db..c7494efa 100644
+--- a/crates/sm-scheme-sweep/src/scheme.rs
++++ b/crates/sm-scheme-sweep/src/scheme.rs
+@@ -263,16 +263,19 @@ fn pair_transform(
+ 
+ /// The set copy of a sweep of nested caps: the finer faces assembled onto the coarse face under
+ /// `tr`. The refinement test of the design (1.4) is made here with geometry: every edge of the
+-/// coarse face is the image of exactly one boundary edge of the finer partition (a chain of
+-/// length one), and every other fine edge and vertex lies inside.
++/// coarse face is either the image of exactly one boundary edge of the finer partition (a chain of
++/// length one) or the chain of the fine edges that meet at joints along it, and every other fine
++/// edge and vertex lies inside.
+ ///
+ /// # Errors
+ /// Text naming the first edge that breaks the rule: the finer side does not refine the coarse
+-/// face (an edge without image, a fine edge that is not on a coarse edge, a slit).
++/// face (an edge without image, a fine edge that is not on a coarse edge, a slit, a chain that does
++/// not run from the start to the end of its edge or that lies on a closed edge).
+ fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Transform) -> Result<SetCopy, String> {
+     let fine: Vec<EntityId> = st.pairs().iter().map(|p| p[0]).collect();
+     let coarse = st.target;
+     let vmap: BTreeMap<EntityId, EntityId> = st.vertex_map(t).into_iter().collect();
++    let joint_of: BTreeMap<EntityId, EntityId> = st.joints.iter().map(|j| (j[0], j[1])).collect();
+     let tol = t.tolerance().linear;
+     let walks = discover::walks_of(t, &fine);
+     let coarse_edges: Vec<EntityId> = {
+@@ -284,19 +287,24 @@ fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Tra
+     let mut chains: Vec<EdgeChain> = Vec::new();
+     let mut inner: Vec<EntityId> = Vec::new();
+     let mut used: BTreeSet<EntityId> = BTreeSet::new();
++    // Fine boundary edges with a joint at one end, by the coarse edge they lie on.
++    let mut partial: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
+     let err = |e: sm_scheme_api::SchemeError| e.to_string();
+-    for (&e, (n, faces)) in &walks {
++    for (&e, (n, _)) in &walks {
+         if t.flags(e).contains(sm_topo_api::CellFlags::DEGENERATE) {
+             continue;
+         }
+         if *n >= 2 {
+-            if faces.len() < 2 {
+-                return Err(format!("fine edge {e} is a slit of face {}: carried slits are not supported yet", faces[0]));
+-            }
++            // A cut between two fine faces, or a slit (a bridge walked both ways in one fine face,
++            // which the coarse face does not have): either way it lies inside the coarse face.
+             inner.push(e);
+             continue;
+         }
+         let (a, b) = t.edge_ends(e).ok_or_else(|| format!("edge {e} has no ends"))?;
++        if let Some(c) = joint_of.get(&a).or_else(|| joint_of.get(&b)) {
++            partial.entry(*c).or_default().push(e);
++            continue;
++        }
+         let (Some(&ma), Some(&mb)) = (vmap.get(&a), vmap.get(&b)) else {
+             return Err(format!("fine boundary edge {e}: its ends have no column"));
+         };
+@@ -335,10 +343,63 @@ fn build_set_copy(t: &dyn TopologyView, volume: EntityId, st: &Columns, tr: &Tra
+             }
+         }
+         if !used.insert(c) {
+-            return Err(format!("two fine boundary edges lie on the coarse edge {c}: a chain of several edges is not supported yet"));
++            return Err(format!("two fine boundary edges lie on the coarse edge {c} (and no joint between them)"));
+         }
+         chains.push(EdgeChain::new(c, vec![(e, same)]));
+     }
++    // The chains of several fine edges: from the pre-image of the coarse edge's start, edge by edge,
++    // through the joints, to the pre-image of its end.
++    let pre: BTreeMap<EntityId, EntityId> = vmap.iter().map(|(a, b)| (*b, *a)).collect();
++    for (c, es) in partial {
++        if used.contains(&c) {
++            return Err(format!("the coarse edge {c} is the image of one fine edge and also carries joints"));
++        }
++        let (x, y) = t.edge_ends(c).ok_or_else(|| format!("edge {c} has no ends"))?;
++        if x == y {
++            return Err(format!("the coarse edge {c} is closed and made of several fine edges: not supported"));
++        }
++        let (Some(&u), Some(&w)) = (pre.get(&x), pre.get(&y)) else {
++            return Err(format!("the ends of the coarse edge {c} have no vertex of the finer side above them"));
++        };
++        let (cc, ccar) = geom::edge_curve(t, c).map_err(err)?;
++        let mut left: BTreeSet<EntityId> = es.iter().copied().collect();
++        let mut cur = u;
++        let mut sources: Vec<(EntityId, bool)> = Vec::with_capacity(es.len());
++        while cur != w || !left.is_empty() {
++            let next: Vec<EntityId> = left.iter().copied().filter(|e| t.edge_ends(*e).is_some_and(|(a, b)| a == cur || b == cur)).collect();
++            let [e] = next.as_slice() else {
++                return Err(format!(
++                    "the chain of the coarse edge {c} is broken at the vertex {cur}: {} fine edges meet there, one is needed",
++                    next.len()
++                ));
++            };
++            let (a, b) = t.edge_ends(*e).ok_or_else(|| format!("edge {e} has no ends"))?;
++            if a == b {
++                return Err(format!("fine edge {e} of the chain of {c} is closed: not supported"));
++            }
++            let same = a == cur;
++            let head = if same { b } else { a };
++            // Every sample of the fine edge lies on the coarse curve.
++            for f in [0.125, 0.25, 0.5, 0.75, 0.875] {
++                let p = tr.apply_point(geom::edge_point(t, *e, f).map_err(err)?);
++                let hint = geom::edge_param(&ccar, 0.5);
++                let d = cc.project(p, Some(hint)).map_err(|x| x.to_string())?.distance;
++                if d > tol {
++                    return Err(format!(
++                        "fine edge {e} is not on the coarse edge {c} (distance {d:.3e}, tolerance {tol:.1e}): the caps do not nest"
++                    ));
++                }
++            }
++            left.remove(e);
++            sources.push((*e, same));
++            cur = head;
++            if cur == w && !left.is_empty() {
++                return Err(format!("the chain of the coarse edge {c} reaches its end with {} fine edges left over", left.len()));
++            }
++        }
++        used.insert(c);
++        chains.push(EdgeChain::new(c, sources));
++    }
+     if let Some(c) = coarse_edges.iter().find(|c| !used.contains(c) && !t.flags(**c).contains(sm_topo_api::CellFlags::DEGENERATE)) {
+         return Err(format!("coarse edge {c} of face {coarse} is no image of a fine boundary edge"));
+     }

@@ -1,0 +1,57 @@
+
+running 1 test
+test w610full::w610_full_beavrs ... W610|stage|import|12.6|12.6
+W610|stage|setup+plan|707.7|720.3|rss 9583384 kB hwm 25764624 kB
+W610|out|setup+plan|status will_run
+W610|out|setup+plan|estimated 75462396
+W610|stage|run+info|201.6|922.4|rss 26910732 kB hwm 30767224 kB
+W610|out|run+info|mesh Mesh#1
+W610|out|run+info|cells 30639096
+W610|out|run+info|shapes {Wedge: 30639096}
+W610|out|run+info|vertices 15620908
+W610|stage|validate|145.1|1070.2|rss 18937372 kB hwm 30767224 kB
+W610|out|validate|valid false 910824
+W610|out|validate|by_code {geom.planar: 910824}
+W610|out|validate|by_owner [{count: 3528, owner: Volume#12657}, {count: 3528, owner: Volume#12695}, {count: 3528, owner: Volume#12771}, {count: 3528, owner: Volume#12809}, {count: 3527, owner: Volume#12011}, {count: 3527, owner: Volume#12049}, {count: 3527, owner: Volume#12087}, {count: 3527, owner: Volume#12125}, {count: 3527, owner: Volume#12733}, {count: 3526, owner: Volume#397}]
+W610|out|validate|loose true 0
+W610|out|validate|loose_by_code {}
+W610|stage|quality|15.2|1085.5|rss 18493664 kB hwm 30767224 kB
+W610|out|quality|metric non_orthogonality 10431167 89.90223557161278
+W610|out|quality|metric skewness 0 2.7477755552436918
+W610|out|quality|metric interpolation_weight 0 0.5
+W610|out|quality|metric face_flatness 0 1.0
+W610|out|quality|metric face_concavity 0 0.0
+W610|out|quality|metric cell_determinant 3532368 0.3435678303815861
+W610|stage|conformity|0.8|1086.2|rss 18493696 kB hwm 30767224 kB
+W610|nonconformal|0
+W610|stage|preserve_volume|31.7|1117.9|rss 24114660 kB hwm 30767224 kB
+W610|stage|validate_after|140.9|1258.9|rss 23917920 kB hwm 30767224 kB
+W610|out|validate_after|valid false 1306402
+W610|out|validate_after|by_code {geom.planar: 1306402}
+W610|out|validate_after|by_owner [{count: 3528, owner: Volume#12657}, {count: 3528, owner: Volume#12695}, {count: 3528, owner: Volume#12771}, {count: 3528, owner: Volume#12809}, {count: 3527, owner: Volume#12011}, {count: 3527, owner: Volume#12049}, {count: 3527, owner: Volume#12087}, {count: 3527, owner: Volume#12125}, {count: 3527, owner: Volume#12733}, {count: 3526, owner: Volume#397}]
+W610|out|validate_after|loose true 0
+W610|out|validate_after|loose_by_code {}
+W610|stage|quality_after|14.7|1273.6|rss 23918008 kB hwm 31745608 kB
+W610|out|quality_after|metric non_orthogonality 10436229 89.9024437641351
+W610|out|quality_after|metric skewness 0 2.733685364611349
+W610|out|quality_after|metric interpolation_weight 0 0.5
+W610|out|quality_after|metric face_flatness 0 1.0
+W610|out|quality_after|metric face_concavity 0 0.0
+W610|out|quality_after|metric cell_determinant 3532768 0.3435678303815861
+W610|stage|cad|14.1|1287.7|rss 23918008 kB hwm 31745608 kB
+W610|stage|info|13.6|1301.3
+W610|matcols|material|volumes|meshed|cad_all|cad_meshed|mesh_meshed|rel_sum|max_rel_one
+W610|mat|Air|1|1|8.994260437e0|8.994260437e0|8.994260437e0|-2.172e-15|2.172e-15
+W610|mat|Air TH|2|2|2.446732651e2|2.446732651e2|2.446732651e2|-3.020e-15|3.176e-15
+W610|mat|Borated Water|6407|6407|1.304920660e5|1.304920660e5|1.304920660e5|-4.461e-16|4.811e-13
+W610|mat|Fuel 1.6%|264|264|4.665743854e4|4.665743854e4|4.665743854e4|1.559e-15|1.303e-14
+W610|mat|Helium|528|528|3.786007473e3|3.786007473e3|3.786007473e3|-3.738e-13|9.500e-13
+W610|mat|Inconel 718|842|842|2.410440904e2|2.410440904e2|2.410440904e2|-3.639e-13|3.590e-12
+W610|mat|SS SPN|528|528|4.130813692e3|4.130813692e3|4.130813692e3|-2.136e-14|2.252e-14
+W610|mat|Water SPN|629|629|6.787595286e3|6.787595286e3|6.787595286e3|6.700e-15|2.052e-13
+W610|mat|Zircaloy 4|2842|2842|1.865331337e4|1.865331337e4|1.865331337e4|7.353e-14|2.384e-12
+W610|stage|total|1301.3|1301.3
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 211 filtered out; finished in 1302.97s
+

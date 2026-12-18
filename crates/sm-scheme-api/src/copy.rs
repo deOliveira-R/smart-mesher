@@ -5,12 +5,13 @@
 
 use crate::error::{Result, SchemeError};
 use crate::geom;
-use crate::patch::{ElemShape, Elements, NodeGrid, Patch, PatchNode, PatchSet};
+use crate::patch::{ElemShape, Elements, NodeGrid, Patch, PatchBuilder, PatchNode, PatchSet};
 use crate::plan::{CopyClass, CopyMember};
 use crate::problem::{ConstraintId, CopyConstraint};
+use crate::slits::{SlitMap, SlitPos};
 use crate::target::{NodeKey, Target};
 use serde::{Deserialize, Serialize};
-use sm_core::{EntityId, Point3, Transform};
+use sm_core::{EntityId, Point3, Transform, Vector3};
 use sm_mesh_api::Param;
 use sm_topo_api::{TopologyView, TopologyViewExt};
 use std::collections::{BTreeMap, BTreeSet};
@@ -88,12 +89,15 @@ pub fn derive_vertex_map(t: &dyn TopologyView, c: &CopyConstraint) -> Result<Vec
 /// the same ends (an arc and its chord, two arcs of a circle) are told apart by the edge
 /// midpoint against `transform(source midpoint)`.
 pub fn edge_map(t: &dyn TopologyView, c: &CopyConstraint) -> Result<Vec<(EntityId, EntityId, bool)>> {
-    edge_map_for(t, c.source, c.target, &c.vertex_map, &c.transform)
+    // The slits a morph carries into the target face have no image edge there.
+    let mut skip: Vec<EntityId> = c.fit.carried().iter().filter(|(_, f)| c.target.entity() == Some(*f)).map(|x| x.0).collect();
+    skip.sort_unstable();
+    edge_map_skipping(t, c.source, c.target, &c.vertex_map, &c.transform, &skip)
 }
 
 /// True if `transform` maps the direction of edge `e` onto that of edge `f` (tangents at the
 /// midpoints). Decides the direction of closed curves, whose ends cannot.
-fn same_direction(t: &dyn TopologyView, e: EntityId, f: EntityId, g: &Transform) -> Result<bool> {
+pub(crate) fn same_direction(t: &dyn TopologyView, e: EntityId, f: EntityId, g: &Transform) -> Result<bool> {
     Ok(g.apply_vector(geom::edge_tangent(t, e, 0.5)?).dot(geom::edge_tangent(t, f, 0.5)?) >= 0.0)
 }
 
@@ -106,12 +110,28 @@ pub fn edge_map_for(
     vertex_map: &[(EntityId, EntityId)],
     transform: &Transform,
 ) -> Result<Vec<(EntityId, EntityId, bool)>> {
+    edge_map_skipping(t, source, target, vertex_map, transform, &[])
+}
+
+/// [`edge_map_for`] without the source edges in `skip`: the carried slits of a morph (face-sets design
+/// 2), which have no image edge in the target face. `skip` is ascending.
+pub fn edge_map_skipping(
+    t: &dyn TopologyView,
+    source: Target,
+    target: Target,
+    vertex_map: &[(EntityId, EntityId)],
+    transform: &Transform,
+    skip: &[EntityId],
+) -> Result<Vec<(EntityId, EntityId, bool)>> {
     let (Target::Surface(s), Target::Surface(d)) = (source, target) else {
         return Err(corr(source, target, "edge maps exist for surface copies only"));
     };
     let vm: BTreeMap<EntityId, EntityId> = vertex_map.iter().copied().collect();
     let mut out: Vec<(EntityId, EntityId, bool)> = Vec::new();
     for e in t.face_edges(s) {
+        if skip.binary_search(e).is_ok() {
+            continue;
+        }
         let Some((a, b)) = t.edge_ends(*e) else {
             continue;
         };
@@ -289,6 +309,8 @@ struct KeyMapper {
     em: BTreeMap<EntityId, (EntityId, bool, u32)>,
     /// Face images (volume copies): nodes owned by a boundary face keep their index.
     fm: BTreeMap<EntityId, EntityId>,
+    /// Carried slits between two faces of a class (face-sets design 2).
+    slit: Option<SlitMap>,
 }
 
 impl KeyMapper {
@@ -299,6 +321,7 @@ impl KeyMapper {
         vertex_map: &[(EntityId, EntityId)],
         transform: &Transform,
         intervals: &dyn Fn(EntityId) -> Option<u32>,
+        slits: &[SlitPos],
     ) -> Result<Self> {
         let (Some(s_ent), Some(d_ent)) = (source.entity(), target.entity()) else {
             return Err(corr(source, target, "groups cannot be copied"));
@@ -306,6 +329,7 @@ impl KeyMapper {
         let vm: BTreeMap<EntityId, EntityId> = vertex_map.iter().copied().collect();
         let mut em: BTreeMap<EntityId, (EntityId, bool, u32)> = BTreeMap::new();
         let mut fm: BTreeMap<EntityId, EntityId> = BTreeMap::new();
+        let mut slit: Option<SlitMap> = None;
         let n_of = |f: EntityId| intervals(f).ok_or_else(|| corr(source, target, format!("edge {f} has no intervals")));
         match (source, target) {
             (Target::Curve(a), Target::Curve(b)) => {
@@ -317,7 +341,9 @@ impl KeyMapper {
                 em.insert(a, (b, same, n_of(b)?));
             }
             (Target::Surface(_), Target::Surface(_)) => {
-                for (e, f, same) in edge_map_for(t, source, target, vertex_map, transform)? {
+                slit = SlitMap::new(slits, s_ent, d_ent, intervals)?;
+                let skip = slit.as_ref().map(SlitMap::skip_edges).unwrap_or_default();
+                for (e, f, same) in edge_map_skipping(t, source, target, vertex_map, transform, &skip)? {
                     em.insert(e, (f, same, n_of(f)?));
                 }
             }
@@ -332,7 +358,7 @@ impl KeyMapper {
                 return Err(corr(source, target, "only curve, surface and volume copies are supported"));
             }
         }
-        Ok(Self { source, target, s_ent, d_ent, vm, em, fm })
+        Ok(Self { source, target, s_ent, d_ent, vm, em, fm, slit })
     }
 
     /// The image of an element owner (a claimed child, or the entity itself).
@@ -353,6 +379,9 @@ impl KeyMapper {
     }
 
     fn map(&self, k: NodeKey) -> Result<NodeKey> {
+        if let Some(m) = self.slit.as_ref().and_then(|s| s.map(k)) {
+            return Ok(m);
+        }
         if k.owner == self.s_ent && !matches!(self.source, Target::Curve(_)) {
             return Ok(NodeKey::new(self.d_ent, k.index));
         }
@@ -404,8 +433,43 @@ pub fn copy_patch_with(
     intervals: &dyn Fn(EntityId) -> Option<u32>,
     keep_params: bool,
 ) -> Result<Patch> {
+    copy_patch_fit(t, ps, source, target, transform, vertex_map, intervals, keep_params, 0.0, &[])
+}
+
+/// `copy_patch_with` for a member whose path from the class root holds a morph: `max_shift` is
+/// [`CopyMember::max_shift`] (0: a plain copy, byte for byte as before).
+///
+/// With `max_shift > 0` the patch is the image of the root's under `transform` (face-sets design
+/// section 5.0), then corrected against the target's own boundary, which was generated first:
+/// - a **curve** keeps the root's normalised parameters, now on the target's own curve;
+/// - a **face** moves every node of the root's boundary to the node of the same key on the
+///   target's own edges, and the interior follows by `MORPH_SWEEPS` Jacobi sweeps of the graph
+///   Laplacian over the elements, in node order. Every element must keep its orientation and at
+///   least half of its smallest angle, else the copy fails with [`SchemeError::Correspondence`].
+///
+/// # Errors
+/// As `copy_patch_with`; and the morph failures above, a morphed closed curve, a morphed face
+/// that claims children, and a boundary node of the target that is not generated.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn copy_patch_fit(
+    t: &dyn TopologyView,
+    ps: &PatchSet,
+    source: Target,
+    target: Target,
+    transform: &Transform,
+    vertex_map: &[(EntityId, EntityId)],
+    intervals: &dyn Fn(EntityId) -> Option<u32>,
+    keep_params: bool,
+    max_shift: f64,
+    slits: &[SlitPos],
+) -> Result<Patch> {
     let src = ps.get(source).ok_or_else(|| corr(source, target, "source patch not generated"))?;
-    let km = KeyMapper::new(t, source, target, vertex_map, transform, intervals)?;
+    let km = KeyMapper::new(t, source, target, vertex_map, transform, intervals, slits)?;
+    // A carried slit that the target holds as a real edge (or the other way round) changes who owns its
+    // nodes: the patch is rebuilt, with created nodes and references told apart by the mapped key.
+    if km.slit.as_ref().is_some_and(SlitMap::changes_ownership) {
+        return copy_across_slits(t, ps, src, &km, transform, max_shift);
+    }
     let mut out = Patch::new(target);
     out.nodes.reserve(src.nodes.len());
     // A curve copy keeps parameters only if it runs the same way.
@@ -457,6 +521,231 @@ pub fn copy_patch_with(
         }
         out.grid = Some(NodeGrid { ni: g.ni, nj: g.nj, nodes });
     }
+    if max_shift > 0.0 {
+        match (source, target) {
+            (Target::Curve(a), Target::Curve(b)) => {
+                let same = km.em.get(&a).is_some_and(|x| x.1);
+                morph_curve(t, src, &mut out, a, b, same)?;
+            }
+            (Target::Surface(_), Target::Surface(b)) => {
+                let mut here: Vec<Point3> = out.nodes.iter().map(|x| x.point).collect();
+                for r in &src.refs {
+                    let p =
+                        ps.point(*r).ok_or_else(|| corr(source, target, format!("boundary node {r:?} of the root is not generated")))?;
+                    here.push(transform.apply_point(p));
+                }
+                morph_face(t, ps, &mut out, here, b)?;
+            }
+            _ => return Err(corr(source, target, "only curves and faces can be morphed")),
+        }
+    }
+    Ok(out)
+}
+
+/// Jacobi sweeps that spread the boundary correction of a morphed face into its interior.
+pub(crate) const MORPH_SWEEPS: usize = 20;
+
+/// Fraction of the edge `e` (from its start vertex) of the curve parameter `u`.
+fn edge_fraction(cc: &sm_topo_api::CurveCarrier, u: f64) -> f64 {
+    let (lo, hi) = (cc.range.lo, cc.range.hi);
+    match cc.sense {
+        sm_topo_api::Sense::Forward => (u - lo) / (hi - lo),
+        sm_topo_api::Sense::Reversed => (hi - u) / (hi - lo),
+    }
+}
+
+/// The nodes of a morphed curve member: each keeps the normalised parameter it has on the root
+/// edge `a`, now on its own edge `b` (`same`: the member runs the same way as the root). The
+/// parameter is uniform in the curve parameter, which is the arc length on a line and on a circle.
+fn morph_curve(t: &dyn TopologyView, src: &Patch, out: &mut Patch, a: EntityId, b: EntityId, same: bool) -> Result<()> {
+    let bad = |reason: String| corr(Target::Curve(a), Target::Curve(b), reason);
+    if t.edge_ends(a).is_some_and(|(x, y)| x == y) || t.edge_ends(b).is_some_and(|(x, y)| x == y) {
+        return Err(bad("a closed curve cannot be morphed".into()));
+    }
+    let (cs, ccs) = geom::edge_curve(t, a)?;
+    let mid = geom::edge_param(&ccs, 0.5);
+    for (i, n) in src.nodes.iter().enumerate() {
+        let u = cs.project(n.point, Some(mid)).map_err(|e| bad(format!("node of edge {a}: {e}")))?.t;
+        let s = edge_fraction(&ccs, u);
+        out.nodes[i].point = geom::edge_point(t, b, if same { s } else { 1.0 - s })?;
+    }
+    Ok(())
+}
+
+/// Smallest corner angle of a ring and its Newell normal.
+fn ring_angle_and_normal(ring: &[Point3]) -> (f64, Vector3) {
+    use sm_fmath::FMath;
+    let n = ring.len();
+    let mut least = f64::INFINITY;
+    let mut nrm = Vector3::default();
+    for i in 0..n {
+        let (p, q, r) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
+        let (u, v) = (p - q, r - q);
+        least = least.min(u.cross(v).norm().fm_atan2(u.dot(v)));
+        let (a, b) = (Vector3::new(q.x, q.y, q.z), Vector3::new(r.x, r.y, r.z));
+        nrm = nrm + a.cross(b);
+    }
+    (least, nrm)
+}
+
+/// The nodes of a morphed face member (see `copy_patch_fit`): `out` is the copy of the root's patch
+/// on the target face `b`, `here` the image (under the copy's transform) of every local node of `out`,
+/// nodes then references. A reference is a node of the target's own boundary (or of another job): it
+/// is pinned where `ps` puts it, and the created nodes follow by the relaxation.
+fn morph_face(t: &dyn TopologyView, ps: &PatchSet, out: &mut Patch, here: Vec<Point3>, b: EntityId) -> Result<()> {
+    let bad = |reason: String| corr(Target::Surface(b), Target::Surface(b), reason);
+    if out.nodes.iter().any(|n| n.key.owner != b) {
+        return Err(bad("a face that claims children cannot be morphed".into()));
+    }
+    let (n, m) = (out.nodes.len(), out.refs.len());
+    // The displacement of every local node: fixed on the references (the target's own node minus the
+    // image of the root's), relaxed inside.
+    let mut disp: Vec<Vector3> = vec![Vector3::default(); n + m];
+    for (j, k) in out.refs.iter().enumerate() {
+        let own = ps.point(*k).ok_or_else(|| bad(format!("boundary node {k:?} of the target is not generated")))?;
+        disp[n + j] = own - here[n + j];
+    }
+    // Adjacency: the elements' edges, CSR.
+    let mut deg: Vec<u32> = vec![0; n + m + 1];
+    let ring_edges = |nodes: &[u32], f: &mut dyn FnMut(u32, u32)| {
+        let k = nodes.len();
+        for i in 0..k {
+            f(nodes[i], nodes[(i + 1) % k]);
+        }
+    };
+    let surface = |shape: ElemShape| matches!(shape, ElemShape::Tri | ElemShape::Quad | ElemShape::Polygon);
+    for (_, nodes) in out.elements.iter().filter(|e| surface(e.0)) {
+        ring_edges(nodes, &mut |p, q| {
+            deg[p as usize + 1] += 1;
+            deg[q as usize + 1] += 1;
+        });
+    }
+    for i in 0..n + m {
+        deg[i + 1] += deg[i];
+    }
+    let mut fill = deg.clone();
+    let mut adj: Vec<u32> = vec![0; deg[n + m] as usize];
+    for (_, nodes) in out.elements.iter().filter(|e| surface(e.0)) {
+        ring_edges(nodes, &mut |p, q| {
+            adj[fill[p as usize] as usize] = q;
+            fill[p as usize] += 1;
+            adj[fill[q as usize] as usize] = p;
+            fill[q as usize] += 1;
+        });
+    }
+    let mut next = disp.clone();
+    for _ in 0..MORPH_SWEEPS {
+        for i in 0..n {
+            let nb = &adj[deg[i] as usize..deg[i + 1] as usize];
+            if nb.is_empty() {
+                continue;
+            }
+            let mut sum = Vector3::default();
+            for q in nb {
+                sum = sum + disp[*q as usize];
+            }
+            next[i] = sum * (1.0 / nb.len() as f64);
+        }
+        std::mem::swap(&mut disp, &mut next);
+    }
+    // The planar caps stay in their plane; a curved face puts its interior back on the surface.
+    let planar = t.face_plane(b, t.tolerance_of(b).max(t.tolerance().linear)).ok().flatten().is_some();
+    let mut want: Vec<Point3> = Vec::with_capacity(n + m);
+    for i in 0..n {
+        let p = here[i] + disp[i];
+        out.nodes[i].point = if planar { p } else { geom::snap_to_face(t, b, p)?.0 };
+        want.push(out.nodes[i].point);
+    }
+    for j in 0..m {
+        want.push(here[n + j] + disp[n + j]);
+    }
+    // Quality: no element flips, none loses more than half of its smallest angle.
+    let mut r0: Vec<Point3> = Vec::with_capacity(8);
+    let mut r1: Vec<Point3> = Vec::with_capacity(8);
+    for (i, (shape, nodes)) in out.elements.iter().enumerate() {
+        if !surface(shape) {
+            continue;
+        }
+        r0.clear();
+        r1.clear();
+        r0.extend(nodes.iter().map(|l| here[*l as usize]));
+        r1.extend(nodes.iter().map(|l| want[*l as usize]));
+        let ((a0, n0), (a1, n1)) = (ring_angle_and_normal(&r0), ring_angle_and_normal(&r1));
+        if !(n0.dot(n1) > 0.0 && a1 >= 0.5 * a0) {
+            return Err(bad(format!(
+                "the morph spoils element {i}: smallest angle {a0:.4} -> {a1:.4} rad, orientation {}",
+                if n0.dot(n1) > 0.0 { "kept" } else { "reversed" }
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The copy of a face patch across carried slits whose nodes change hands (face-sets design 2): a
+/// carried node of the root is a node of the target's own slit edge there (a reference), and a node of
+/// the root's own slit is a carried node of the target (created). Keys come from `km`; every other
+/// node keeps its kind. The target's nodes are the images of the root's, then morphed when `max_shift`
+/// is positive.
+fn copy_across_slits(
+    t: &dyn TopologyView,
+    ps: &PatchSet,
+    src: &Patch,
+    km: &KeyMapper,
+    transform: &Transform,
+    max_shift: f64,
+) -> Result<Patch> {
+    let (source, target) = (km.source, km.target);
+    let (Target::Surface(sf), Target::Surface(df)) = (source, target) else {
+        return Err(corr(source, target, "carried slits are copied between faces"));
+    };
+    if src.grid.is_some() {
+        return Err(corr(source, target, "a structured patch cannot be copied across carried slits"));
+    }
+    let mut pb = PatchBuilder::new(target);
+    let mut img: BTreeMap<NodeKey, Point3> = BTreeMap::new();
+    let mut local: Vec<u32> = Vec::with_capacity(src.nodes.len() + src.refs.len());
+    let mut place = |pb: &mut PatchBuilder, key: NodeKey, p: Point3| -> u32 {
+        img.insert(key, p);
+        if key.owner == df { pb.node(key, p, Param::None) } else { pb.refer(key) }
+    };
+    for n in &src.nodes {
+        let key = km.map(n.key)?;
+        local.push(place(&mut pb, key, transform.apply_point(n.point)));
+    }
+    for r in &src.refs {
+        let key = km.map(*r)?;
+        let p = ps.point(*r).ok_or_else(|| corr(source, target, format!("boundary node {r:?} of the root is not generated")))?;
+        local.push(place(&mut pb, key, transform.apply_point(p)));
+    }
+    let flip = orientation_flip(t, sf, df, transform)?;
+    let mut buf: Vec<u32> = Vec::with_capacity(8);
+    for (i, (shape, nodes)) in src.elements.iter().enumerate() {
+        if let Some(o) = src.owners.get(i) {
+            pb.owner(km.map_owner(*o)?);
+        }
+        if shape == ElemShape::Polyhedron {
+            let faces: Vec<Vec<u32>> =
+                src.elements.polyhedron_faces(i).into_iter().flatten().map(|f| f.iter().map(|l| local[*l as usize]).collect()).collect();
+            let refs: Vec<&[u32]> = faces.iter().map(Vec::as_slice).collect();
+            pb.push_polyhedron(&refs);
+            continue;
+        }
+        buf.clear();
+        buf.extend(nodes.iter().map(|l| local[*l as usize]));
+        if flip && matches!(shape, ElemShape::Tri | ElemShape::Quad | ElemShape::Polygon) && buf.len() > 1 {
+            buf[1..].reverse();
+        }
+        pb.push(shape, &buf);
+    }
+    let mut out = pb.finish();
+    if max_shift > 0.0 {
+        let mut here: Vec<Point3> = Vec::with_capacity(out.local_len());
+        for l in 0..out.local_len() as u32 {
+            let k = out.key(l).ok_or_else(|| corr(source, target, "local index out of range"))?;
+            here.push(img[&k]);
+        }
+        morph_face(t, ps, &mut out, here, df)?;
+    }
     Ok(out)
 }
 
@@ -507,7 +796,7 @@ pub fn copy_volume_patches(
     // member's own claimed children were just made, so look in both.
     let src = ps.get(root).ok_or_else(|| mismatch(format!("root {root:?} has no patch")))?;
     let mut main = copy_patch_with(t, ps, root, member, &m.from_root, &m.vertex_map, intervals, false)?;
-    let km = KeyMapper::new(t, root, member, &m.vertex_map, &m.from_root, intervals)?;
+    let km = KeyMapper::new(t, root, member, &m.vertex_map, &m.from_root, intervals, &[])?;
     let find = |k: NodeKey| -> Option<Point3> {
         ps.point(k).or_else(|| out.iter().find_map(|p| p.nodes.iter().find(|n| n.key == k).map(|n| n.point)))
     };
@@ -527,7 +816,7 @@ pub fn copy_volume_patches(
 
 /// True if elements oriented with the source normal, once mapped, point against the target
 /// normal (`det(M) M n_s . n_t < 0`).
-fn orientation_flip(t: &dyn TopologyView, s: EntityId, d: EntityId, g: &Transform) -> Result<bool> {
+pub(crate) fn orientation_flip(t: &dyn TopologyView, s: EntityId, d: EntityId, g: &Transform) -> Result<bool> {
     let ps = t.face_outline(s).first().copied().ok_or_else(|| SchemeError::Input(format!("face {s} has no outline")))?;
     let ns = geom::face_normal(t, s, ps)?;
     // Target normal at the image of the same point (matters for curved faces).
@@ -587,7 +876,9 @@ pub fn verify_copy(t: &dyn TopologyView, ps: &PatchSet, class: &CopyClass, m: &C
     let src = ps.get(class.root).ok_or_else(|| mismatch(format!("root {:?} has no patch", class.root)))?;
     let dst = ps.get(m.target).ok_or_else(|| mismatch(format!("{:?} has no patch", m.target)))?;
     let n_of = |e: EntityId| ps.get(Target::Curve(e)).map(|p| p.nodes.len() as u32 + 1);
-    let km = KeyMapper::new(t, class.root, m.target, &m.vertex_map, &m.from_root, &n_of)?;
+    let km = KeyMapper::new(t, class.root, m.target, &m.vertex_map, &m.from_root, &n_of, &class.slits)?;
+    // Along a morphed path the image is only as exact as the sum of its shifts; elsewhere `tol` holds.
+    let tol = tol + m.max_shift;
     for n in &src.nodes {
         let k = km.map(n.key)?;
         let want = m.from_root.apply_point(n.point);
@@ -610,4 +901,278 @@ pub fn verify_copy(t: &dyn TopologyView, ps: &PatchSet, class: &CopyClass, m: &C
         return Err(mismatch(format!("element connectivity or orientation differs ({} elements against {})", b.1.len(), a.1.len())));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    //! The morph of a member and the tolerance of `verify_copy` (face-sets design 5.0): two bricks,
+    //! `A = [0,1] x [0,1] x [0,1]` and `B = [0,1+d] x [3,4] x [0,1]`, and the copy of the face `z = 0`
+    //! of `A` onto that of `B` under the translation by `(0, 3, 0)`. The `+x` edge of `B` is `d` away
+    //! from the image of that of `A`.
+    use super::*;
+    use crate::patch::PatchBuilder;
+    use crate::problem::CopyReason;
+    use sm_topo_api::CellComplex;
+    use sm_topo_api::fixtures::{BrickIds, brick, with_op};
+
+    /// Intervals per edge of the grids below.
+    const N: u32 = 4;
+
+    struct Setup {
+        topo: CellComplex,
+        a: BrickIds,
+        b: BrickIds,
+        shift: Transform,
+        vm: Vec<(EntityId, EntityId)>,
+    }
+
+    fn setup(d: f64) -> Setup {
+        let mut topo = CellComplex::new();
+        let (a, b) = with_op(&mut topo, sm_topo_api::OpId(1), |t| {
+            Ok((brick(t, Point3::new(0.0, 0.0, 0.0), [1.0, 1.0, 1.0])?, brick(t, Point3::new(0.0, 3.0, 0.0), [1.0 + d, 1.0, 1.0])?))
+        })
+        .expect("bricks");
+        // The corners of the face z = 0 are the vertices `i + 2j`.
+        let vm = (0..4).map(|k| (a.vertices[k], b.vertices[k])).collect();
+        Setup { topo, a, b, shift: Transform::translation(Vector3::new(0.0, 3.0, 0.0)), vm }
+    }
+
+    /// The vertex nodes, the nodes of the four edges (`N - 1` each, at the uniform fractions of their own
+    /// curve) of the face `z = 0` of the brick, in a patch set; returns the key of every grid point
+    /// `(i, j)` of the face (`N + 1` squared).
+    fn boundary(ps: &mut PatchSet, topo: &CellComplex, ids: &BrickIds) -> Vec<NodeKey> {
+        for k in 0..4 {
+            assert!(ps.add_vertex_node(NodeKey::vertex(ids.vertices[k]), geom::vertex_point(topo, ids.vertices[k]).expect("vertex")));
+        }
+        // x-edges `j` (k = 0) and y-edges `4 + i`.
+        for e in [ids.edges[0], ids.edges[1], ids.edges[4], ids.edges[5]] {
+            let mut p = Patch::new(Target::Curve(e));
+            for k in 1..N {
+                let pt = geom::edge_point(topo, e, f64::from(k) / f64::from(N)).expect("edge point");
+                p.nodes.push(PatchNode::new(NodeKey::new(e, k), pt, Param::None));
+            }
+            ps.insert(p).expect("edge patch");
+        }
+        let mut keys = Vec::new();
+        let mut inner = 0u32;
+        for j in 0..=N {
+            for i in 0..=N {
+                keys.push(match (i, j) {
+                    (0 | N, 0 | N) => NodeKey::vertex(ids.vertices[usize::from(i == N) + 2 * usize::from(j == N)]),
+                    (_, 0) => NodeKey::new(ids.edges[0], i),
+                    (_, N) => NodeKey::new(ids.edges[1], i),
+                    (0, _) => NodeKey::new(ids.edges[4], j),
+                    (N, _) => NodeKey::new(ids.edges[5], j),
+                    _ => {
+                        inner += 1;
+                        NodeKey::new(ids.faces[4], inner - 1)
+                    }
+                });
+            }
+        }
+        keys
+    }
+
+    /// The grid patch of the face `z = 0`: `N x N` quads (or two triangles each) over `keys`, the
+    /// interior nodes at the uniform positions of the face.
+    fn face_patch(topo: &CellComplex, ids: &BrickIds, keys: &[NodeKey], triangles: bool) -> Patch {
+        let f = ids.faces[4];
+        let mut b = PatchBuilder::new(Target::Surface(f));
+        let at = |i: u32, j: u32| keys[(j * (N + 1) + i) as usize];
+        let mut local: BTreeMap<NodeKey, u32> = BTreeMap::new();
+        for j in 0..=N {
+            for i in 0..=N {
+                let k = at(i, j);
+                let id = if k.owner == f {
+                    let (x, y) =
+                        (ids.min.x + ids.size[0] * f64::from(i) / f64::from(N), ids.min.y + ids.size[1] * f64::from(j) / f64::from(N));
+                    b.node(k, Point3::new(x, y, ids.min.z), Param::None)
+                } else {
+                    b.refer(k)
+                };
+                local.insert(k, id);
+            }
+        }
+        let _ = topo;
+        for j in 0..N {
+            for i in 0..N {
+                let q = [local[&at(i, j)], local[&at(i + 1, j)], local[&at(i + 1, j + 1)], local[&at(i, j + 1)]];
+                if triangles {
+                    b.push(ElemShape::Tri, &[q[0], q[1], q[2]]);
+                    b.push(ElemShape::Tri, &[q[0], q[2], q[3]]);
+                } else {
+                    b.push(ElemShape::Quad, &q);
+                }
+            }
+        }
+        b.finish()
+    }
+
+    fn intervals(_: EntityId) -> Option<u32> {
+        Some(N)
+    }
+
+    /// Both boundaries and the root patch in a set.
+    fn world(s: &Setup, triangles: bool) -> (PatchSet, Vec<NodeKey>, Vec<NodeKey>) {
+        let mut ps = PatchSet::new();
+        let ka = boundary(&mut ps, &s.topo, &s.a);
+        let kb = boundary(&mut ps, &s.topo, &s.b);
+        ps.insert(face_patch(&s.topo, &s.a, &ka, triangles)).expect("root patch");
+        (ps, ka, kb)
+    }
+
+    fn morph(s: &Setup, ps: &PatchSet, shift: f64) -> Result<Patch> {
+        copy_patch_fit(
+            &s.topo,
+            ps,
+            Target::Surface(s.a.faces[4]),
+            Target::Surface(s.b.faces[4]),
+            &s.shift,
+            &s.vm,
+            &intervals,
+            false,
+            shift,
+            &[],
+        )
+    }
+
+    #[test]
+    fn a_morphed_face_has_its_boundary_on_its_own_edges_and_a_harmonic_interior() {
+        let d = 0.05;
+        let s = setup(d);
+        let (ps, ka, kb) = world(&s, false);
+        let out = morph(&s, &ps, d).unwrap_or_else(|e| panic!("{e}"));
+        // The boundary references are the nodes of B's own edges, at B's own positions.
+        for r in &out.refs {
+            assert!(kb.contains(r), "{r:?}");
+            assert!(ps.point(*r).is_some());
+        }
+        assert_eq!(out.refs.len(), ka.iter().filter(|k| k.owner != s.a.faces[4]).count());
+        // The boundary data are linear in x (node i sits at i/4 on A and at i(1+d)/4 on B), so the
+        // harmonic extension is linear too: interior node (i, j) moves by d i / 4 along x and not along y.
+        // Twenty sweeps on this grid are within 1e-3 of that limit (the sweep matrix has radius 0.71).
+        assert_eq!(out.nodes.len(), 9);
+        for (m, n) in out.nodes.iter().enumerate() {
+            let (i, j) = (m as u32 % 3 + 1, m as u32 / 3 + 1);
+            let want = Point3::new(f64::from(i) / f64::from(N), 3.0 + f64::from(j) / f64::from(N), 0.0);
+            let moved = n.point - want;
+            assert!(moved.y.abs() < 1e-15 && moved.z.abs() < 1e-15, "{moved:?}");
+            let line = d * f64::from(i) / f64::from(N);
+            assert!(moved.x > 0.0 && moved.x < d, "maximum principle: {}", moved.x);
+            assert!((moved.x - line).abs() < 2e-3 * d, "node ({i},{j}): moved {} against the harmonic {line}", moved.x);
+        }
+        // Run twice: the same bits (fixed sweep order, no reductions).
+        let again = morph(&s, &ps, d).expect("again");
+        let bits = |p: &Patch| p.nodes.iter().map(|n| [n.point.x.to_bits(), n.point.y.to_bits(), n.point.z.to_bits()]).collect::<Vec<_>>();
+        assert_eq!(bits(&out), bits(&again));
+    }
+
+    #[test]
+    fn a_member_without_a_morph_is_the_plain_translation() {
+        let s = setup(0.0);
+        let (ps, _, _) = world(&s, false);
+        let plain =
+            copy_patch_with(&s.topo, &ps, Target::Surface(s.a.faces[4]), Target::Surface(s.b.faces[4]), &s.shift, &s.vm, &intervals, false)
+                .expect("plain");
+        for (m, n) in plain.nodes.iter().enumerate() {
+            let src = &ps.get(Target::Surface(s.a.faces[4])).expect("root").nodes[m];
+            assert_eq!(n.point, s.shift.apply_point(src.point));
+        }
+        // With a shift but equal boundaries the interior does not move either.
+        let morphed = morph(&s, &ps, 1e-3).expect("morph");
+        for (p, q) in plain.nodes.iter().zip(&morphed.nodes) {
+            assert!((p.point - q.point).norm() < 1e-14);
+        }
+    }
+
+    #[test]
+    fn a_morph_that_spoils_an_element_is_refused() {
+        // B is a fifth as wide: the right isoceles triangles of A (smallest angle 45 degrees) get legs
+        // 0.05 and 0.25, so 11 degrees, which is under half of what they had.
+        let s = setup(-0.8);
+        let (ps, _, _) = world(&s, true);
+        let e = morph(&s, &ps, 0.8).expect_err("spoiled");
+        assert!(e.to_string().contains("spoils element"), "{e}");
+        // The same morph over quads (right angles stay right angles) is fine.
+        let (ps, _, _) = world(&s, false);
+        morph(&s, &ps, 0.8).expect("quads stay quads");
+    }
+
+    #[test]
+    fn a_morphed_curve_keeps_its_parameters_on_its_own_curve() {
+        let s = setup(0.5);
+        // The x-edge at y = 0, z = 0 of A (length 1) and of B (length 1.5), run the same way.
+        let (ea, eb) = (s.a.edges[0], s.b.edges[0]);
+        let mut ps = PatchSet::new();
+        let mut p = Patch::new(Target::Curve(ea));
+        for (k, x) in [(1u32, 0.25), (2, 0.5), (3, 0.9)] {
+            p.nodes.push(PatchNode::new(NodeKey::new(ea, k), Point3::new(x, 0.0, 0.0), Param::None));
+        }
+        ps.insert(p).expect("root");
+        let vm = [(s.a.vertices[0], s.b.vertices[0]), (s.a.vertices[1], s.b.vertices[1])];
+        let out = copy_patch_fit(&s.topo, &ps, Target::Curve(ea), Target::Curve(eb), &s.shift, &vm, &|_| Some(4), false, 0.5, &[])
+            .expect("morph");
+        for (n, x) in out.nodes.iter().zip([0.25, 0.5, 0.9]) {
+            assert!((n.point - Point3::new(1.5 * x, 3.0, 0.0)).norm() < 1e-14, "{:?}", n.point);
+        }
+        // Run the other way (the image of the start vertex is the end of B's edge): fractions are mirrored,
+        // and the key index runs the other way.
+        let vm = [(s.a.vertices[0], s.b.vertices[1]), (s.a.vertices[1], s.b.vertices[0])];
+        let out = copy_patch_fit(&s.topo, &ps, Target::Curve(ea), Target::Curve(eb), &s.shift, &vm, &|_| Some(4), false, 0.5, &[])
+            .expect("morph");
+        for (n, (k, x)) in out.nodes.iter().zip([(3u32, 0.25), (2, 0.5), (1, 0.9)]) {
+            assert_eq!(n.key, NodeKey::new(eb, k));
+            assert!((n.point - Point3::new(1.5 * (1.0 - x), 3.0, 0.0)).norm() < 1e-14, "{:?}", n.point);
+        }
+    }
+
+    /// A member that is the exact image of its root shifted by `eps` along x.
+    fn shifted_member(s: &Setup, ps: &mut PatchSet, eps: f64, ka: &[NodeKey]) -> CopyClass {
+        let mut p =
+            copy_patch_with(&s.topo, ps, Target::Surface(s.a.faces[4]), Target::Surface(s.b.faces[4]), &s.shift, &s.vm, &intervals, false)
+                .expect("copy");
+        for n in &mut p.nodes {
+            n.point = n.point + Vector3::new(eps, 0.0, 0.0);
+        }
+        let _ = ka;
+        ps.insert(p).expect("member");
+        CopyClass { root: Target::Surface(s.a.faces[4]), members: Vec::new(), slits: Vec::new() }
+    }
+
+    fn member(s: &Setup, max_shift: f64) -> CopyMember {
+        CopyMember {
+            target: Target::Surface(s.b.faces[4]),
+            from_root: s.shift,
+            vertex_map: s.vm.clone(),
+            mode: crate::plan::CopyMode::Verify,
+            constraints: vec![ConstraintId(7)],
+            max_shift,
+        }
+    }
+
+    /// An exact copy that is off by 3.4e-4 still fails; along a morphed path of at least that shift it
+    /// passes; one more than the shift and the tolerance fails again.
+    #[test]
+    fn verify_copy_is_loosened_by_the_shift_of_a_morphed_path_and_only_by_that() {
+        let _ = CopyReason::User;
+        let eps = 3.4e-4;
+        for (offset, max_shift, ok) in [
+            (eps, 0.0, false),
+            (eps, eps / 2.0, false),
+            (eps, eps, true),
+            (eps, 10.0 * eps, true),
+            (eps + 2e-9, eps, false),
+            (eps + 0.5e-9, eps, true),
+            (0.0, 0.0, true),
+        ] {
+            let s = setup(0.0);
+            let (mut ps, ka, _) = world(&s, false);
+            let class = shifted_member(&s, &mut ps, offset, &ka);
+            let r = verify_copy(&s.topo, &ps, &class, &member(&s, max_shift), 1e-9);
+            assert_eq!(r.is_ok(), ok, "offset {offset:e}, max_shift {max_shift:e}: {r:?}");
+            if let Err(e) = r {
+                assert!(e.to_string().contains("away from the image"), "{e}");
+            }
+        }
+    }
 }

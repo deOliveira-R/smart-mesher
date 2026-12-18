@@ -309,13 +309,98 @@ pub struct CopyConstraint {
     pub vertex_map: Vec<(EntityId, EntityId)>,
     /// Why.
     pub reason: CopyReason,
+    /// How exact the placement is: [`CopyFit::Exact`] (the default, absent from the serialised
+    /// form) or a gradual shift of near-coincident vertices ([`CopyFit::Morph`]).
+    #[serde(default, skip_serializing_if = "CopyFit::is_exact")]
+    pub fit: CopyFit,
+}
+
+/// How a copy places the target on the image of the source (face-sets design section 5).
+///
+/// An exact copy is the rigid image of the source: the vertices of the target are the images of
+/// the source vertices within the model tolerance, and the copy is verified against that. A
+/// [`CopyFit::Morph`] copy joins two caps whose cuts lie a small distance apart (the strap
+/// frames of two grids of 1.220 and 1.221 cm): every node stays on the curves and faces of its
+/// own entity, the boundary of the target is where its own edges put it, and the interior is
+/// shifted gradually by the difference.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum CopyFit {
+    /// The target is the rigid image of the source.
+    #[default]
+    Exact,
+    /// The target is the image of the source moved by at most `max_shift` at its matched vertices.
+    /// Along a path of copies the members of a class are corrected against their own boundary,
+    /// and the checks of a member are loosened by the sum of the `max_shift` on its path (and
+    /// only by that).
+    Morph {
+        /// The largest distance between the image of a source vertex and its matched target
+        /// vertex. Positive.
+        max_shift: f64,
+        /// Carried slits (face-sets design 2 and 5.2): `(slit edge, face it is carried into)`. A
+        /// slit is an edge that one cap's face walks both ways (a bridge that cuts a frame strip
+        /// open). The other cap has no such edge; its face carries the slit as a chain of mesh
+        /// edges between the vertices that match the slit's ends, so that both caps mesh the same.
+        /// Both directions are listed (the source's slits into the target face, the target's into
+        /// the source face), ascending; empty (and absent from the serialised form) for a morph
+        /// whose caps have the same topology.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        carried: Vec<(EntityId, EntityId)>,
+    },
+}
+
+impl CopyFit {
+    /// True for [`CopyFit::Exact`] (serde skips it).
+    pub fn is_exact(&self) -> bool {
+        matches!(self, CopyFit::Exact)
+    }
+
+    /// The `max_shift` of a morph, 0 for an exact copy.
+    pub fn max_shift(&self) -> f64 {
+        match self {
+            CopyFit::Morph { max_shift, .. } => *max_shift,
+            _ => 0.0,
+        }
+    }
+
+    /// A morph of at most `max_shift` that carries no slit.
+    pub fn morph(max_shift: f64) -> Self {
+        CopyFit::Morph { max_shift, carried: Vec::new() }
+    }
+
+    /// This fit with the carried slits `carried` (sorted; see [`CopyFit::Morph`]). An exact fit
+    /// stays exact: a slit is carried across a morph only.
+    #[must_use]
+    pub fn with_carried(self, mut carried: Vec<(EntityId, EntityId)>) -> Self {
+        carried.sort_unstable();
+        carried.dedup();
+        match self {
+            CopyFit::Morph { max_shift, .. } => CopyFit::Morph { max_shift, carried },
+            other => other,
+        }
+    }
+
+    /// The carried slits `(edge, face it is carried into)` of a morph, empty otherwise.
+    pub fn carried(&self) -> &[(EntityId, EntityId)] {
+        match self {
+            CopyFit::Morph { carried, .. } => carried,
+            _ => &[],
+        }
+    }
 }
 
 impl CopyConstraint {
     /// A copy of `source` onto `target` under `transform`, with an empty vertex map (derived
     /// geometrically from `transform`).
     pub fn new(source: Target, target: Target, transform: Transform, reason: CopyReason) -> Self {
-        Self { source, target, transform, vertex_map: Vec::new(), reason }
+        Self { source, target, transform, vertex_map: Vec::new(), reason, fit: CopyFit::Exact }
+    }
+
+    /// With the placement fit (see [`CopyFit`]).
+    #[must_use]
+    pub fn with_fit(mut self, fit: CopyFit) -> Self {
+        self.fit = fit;
+        self
     }
 
     /// With an explicit vertex correspondence `(source vertex, target vertex)`; it is sorted by
@@ -664,6 +749,11 @@ impl MeshingProblem {
     /// The plan row of `target` (the `targets` table is sorted).
     pub fn target(&self, t: Target) -> Option<&TargetPlan> {
         self.targets.binary_search_by(|p| p.target.cmp(&t)).ok().map(|i| &self.targets[i])
+    }
+
+    /// The set copy with constraint id `id` (the list is in id order).
+    pub fn set_copy(&self, id: ConstraintId) -> Option<&Record<SetCopy>> {
+        self.set_copies.binary_search_by(|r| r.id.cmp(&id)).ok().map(|i| &self.set_copies[i])
     }
 
     /// The first copy constraint whose target is `t`.

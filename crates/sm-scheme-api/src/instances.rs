@@ -78,6 +78,10 @@ pub(crate) struct Detected {
     pub members: Vec<Member>,
 }
 
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
 /// What the detector saw (all counts are volumes unless stated).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -94,6 +98,11 @@ pub struct InstanceStats {
     pub excluded_other: usize,
     /// Excluded: rejected as a copy by an earlier generation attempt (the class was split).
     pub excluded_rejected: usize,
+    /// Excluded: touched by a set copy (face-sets design 4.3): the volume has a source or target
+    /// face of one, or a face of the class a target is the root of. Absent from the serialized
+    /// stats when zero.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub excluded_face_sets: usize,
     /// Classes of shape, scheme and planned counts (weak classes), among the candidates.
     pub weak_classes: usize,
     /// Classes that also have an equal size field (strong classes), among the candidates.
@@ -122,6 +131,8 @@ pub(crate) struct Facts<'a> {
     pub field_tol: f64,
     /// Volumes a generation attempt refused to copy.
     pub rejected: &'a BTreeSet<EntityId>,
+    /// Volumes touched by a set copy, which are never copied or copied from.
+    pub face_sets: &'a BTreeSet<EntityId>,
 }
 
 /// How a boundary entity is written, for the equality of plan rows.
@@ -244,6 +255,10 @@ pub(crate) fn detect(f: &Facts<'_>) -> Result<Detection> {
         }
         if f.rejected.contains(&v) {
             stats.excluded_rejected += 1;
+            continue;
+        }
+        if f.face_sets.contains(&v) {
+            stats.excluded_face_sets += 1;
             continue;
         }
         if tp.caps.contains(crate::Caps::TET) && !tp.caps.intersects(crate::Caps::HEX | crate::Caps::WEDGE) {

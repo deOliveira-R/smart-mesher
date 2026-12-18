@@ -87,26 +87,48 @@ fn polyhedron(t: &mut CellComplex, pts: &[Point3], cycles: &[&[usize]]) -> (Enti
 
 pub(crate) fn fixture() -> (CellComplex, Fixture) {
     let mut t = CellComplex::new();
-    let fx = with_op(&mut t, OpId(1), |t| {
+    let fx = fixture_at(&mut t, 1, 0.0);
+    (t, fx)
+}
+
+/// The fixture shifted by `dx` along x, added to `t` by operation `op` (the face-set driver tests
+/// put two of them in one complex).
+pub(crate) fn fixture_at(t: &mut CellComplex, op: u64, dx: f64) -> Fixture {
+    build(t, op, dx, false)
+}
+
+/// The fixture whose top face also carries a slit: an edge from the vertex at `x = 1` into the
+/// face, walked both ways in its loop (it adds no area and has no source counterpart).
+pub(crate) fn fixture_slit() -> (CellComplex, Fixture) {
+    let mut t = CellComplex::new();
+    let fx = build(&mut t, 1, 0.0, true);
+    (t, fx)
+}
+
+fn build(t: &mut CellComplex, op: u64, dx: f64, slit: bool) -> Fixture {
+    with_op(t, OpId(op), |t| {
         // Bottom 0..6 (z = 0), top 6..12 (z = 1): (0,0) (1,0) (2,0) (0,1) (1,1) (2,1).
         let xy = [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (0.0, 1.0), (1.0, 1.0), (2.0, 1.0)];
-        let pts: Vec<Point3> = [0.0, 1.0].iter().flat_map(|z| xy.iter().map(move |(x, y)| Point3::new(*x, *y, *z))).collect();
+        let mut pts: Vec<Point3> = [0.0, 1.0].iter().flat_map(|z| xy.iter().map(move |(x, y)| Point3::new(*x + dx, *y, *z))).collect();
+        if slit {
+            pts.push(Point3::new(1.0 + dx, 0.5, 1.0));
+        }
+        let top: &[usize] = if slit { &[6, 7, 12, 7, 8, 11, 10, 9] } else { &[6, 7, 8, 11, 10, 9] };
         let cycles: [&[usize]; 9] = [
-            &[0, 3, 4, 1],         // source: bottom left (-z)
-            &[1, 4, 5, 2],         // source: bottom right (-z)
-            &[6, 7, 8, 11, 10, 9], // target: top (+z), six vertices
-            &[0, 6, 9, 3],         // -x
-            &[2, 5, 11, 8],        // +x
-            &[0, 1, 7, 6],         // -y left
-            &[1, 2, 8, 7],         // -y right
-            &[3, 9, 10, 4],        // +y left
-            &[4, 10, 11, 5],       // +y right
+            &[0, 3, 4, 1],   // source: bottom left (-z)
+            &[1, 4, 5, 2],   // source: bottom right (-z)
+            top,             // target: top (+z), six vertices
+            &[0, 6, 9, 3],   // -x
+            &[2, 5, 11, 8],  // +x
+            &[0, 1, 7, 6],   // -y left
+            &[1, 2, 8, 7],   // -y right
+            &[3, 9, 10, 4],  // +y left
+            &[4, 10, 11, 5], // +y right
         ];
         let (volume, faces, edges) = polyhedron(t, &pts, &cycles);
         Ok(Fixture { volume, sources: [faces[0], faces[1]], target: faces[2], edges: [edges[&(0, 1)], edges[&(0, 3)], edges[&(0, 6)]] })
     })
-    .unwrap();
-    (t, fx)
+    .unwrap()
 }
 
 // ------------------------------------------------------------------ the m2one scheme

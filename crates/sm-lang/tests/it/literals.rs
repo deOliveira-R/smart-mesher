@@ -4,15 +4,18 @@
 use crate::common::*;
 
 use sm_core::EntityId;
-use sm_lang::{Host, HostError, Interpreter, Options, ReplayHost};
+use sm_lang::{Host, HostError, Interpreter, Options};
 
 /// Forwards to a replay host and records the literal ids of every applied record.
-struct Rec {
-    inner: ReplayHost,
+struct Rec<'a> {
+    inner: sm_lang::EngineHost<'a>,
     seen: Vec<Vec<String>>,
 }
 
-impl Host for Rec {
+impl Host for Rec<'_> {
+    fn relations(&self) -> Option<&dyn sm_lang::Relations> {
+        self.inner.relations()
+    }
     fn registry(&self) -> &sm_op_api::Registry {
         self.inner.registry()
     }
@@ -33,7 +36,8 @@ impl Host for Rec {
 
 /// The literal ids per applied record of `src`.
 fn literals(src: &str) -> Vec<Vec<String>> {
-    let mut h = Rec { inner: ReplayHost::new(engine()), seen: Vec::new() };
+    let e = engine();
+    let mut h = Rec { inner: host(&e), seen: Vec::new() };
     let rep = Interpreter::new(&mut h, Options::default()).run_source("t", src);
     assert!(rep.ok(), "{src}: {:?}", rep.diagnostics);
     h.seen
@@ -61,4 +65,17 @@ fn an_id_taken_from_a_result_is_bound() {
     // Mixing in a literal makes the union literal, and only the record that holds it lists it.
     let got = literals(&format!("{MAKE}model.pick(Body#1)\nmodel.pick(b.body)\n"));
     assert_eq!((got[1].as_slice(), got[2].as_slice()), (&["TopoBody#1".to_owned()][..], &[][..]), "{got:?}");
+}
+
+#[test]
+fn a_set_derived_by_in_from_a_bound_set_stays_bound_and_no_literal_becomes_bound() {
+    // From a bound set: bound, nothing is listed.
+    let got = literals(&format!("{MAKE}intent.set_size(ids: faces in b.volume, size: 0.5)\n"));
+    assert!(got.last().unwrap().is_empty(), "{got:?}");
+    // From a literal: the derived ids are literal (the host sees them).
+    let got = literals(&format!("{MAKE}intent.set_size(ids: faces in Volume#1, size: 0.5)\n"));
+    assert!(!got.last().unwrap().is_empty(), "{got:?}");
+    // From a mixed set (one literal member): not marked bound, so the literals are listed.
+    let got = literals(&format!("{MAKE}intent.set_size(ids: faces in (b.volume | Volume#1), size: 0.5)\n"));
+    assert!(!got.last().unwrap().is_empty(), "{got:?}");
 }

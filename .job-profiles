@@ -10,7 +10,7 @@
 #   --time-cap 60 --worktree . --name my-run --fetch /some/dir -- 'cargo test -p sm-sizing'
 
 [smart-mesh]
---owner smart-mesh
+--project auto-git
 --setup 'curl -sSf --retry 5 https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal'
 --setup 'ln -sf "$HOME"/.cargo/bin/* /usr/local/bin/ && rustup show active-toolchain || rustup toolchain install'
 --setup 'uv python install 3.12 && mkdir -p /opt/sm && ln -sfn "$(dirname "$(dirname "$(uv python find --managed-python 3.12)")")" /opt/sm/python'

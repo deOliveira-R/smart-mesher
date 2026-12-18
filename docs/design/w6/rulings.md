@@ -372,3 +372,81 @@ Orchestrator decisions for W6-9, not put to the user:
 7. The comparison run proposed in `w68-report.md` open item 4 (base `e2ed8358` with the fix) is dropped:
    that tree stops at Volume#277 and never reaches the interval solve. The solver is measured per
    component on the current tree instead.
+
+## F17 (orchestrator, 2026-12-16): record of W6-9
+
+Not put to the user, except that item 1 records additions made under F16 items 2 and 4.
+
+1. **Additions to the frozen crates** (F6 item 3), all additive; no pin moved:
+   - `sm-layer-api`: implementations of `LayerType::changes` for the model and the mesh layer. No new
+     public type.
+   - `sm-scheme-api`: `SetCopy`, `EdgeChain`, `MeshingProblem::set_copies`, `Selection::Assembled`,
+     `Requirements::copy_set`, `check_set_copy` (step 1 of `face-sets.md`). Nothing produces a `SetCopy` yet.
+2. **Everyday pairs: 7 applied and 9 conflicts is accepted** (two-writers.md section 3 said 9 and 7). Row 16
+   is a real conflict. Row 10 is a conservative "cannot tell"; a finer `size_uses` is built only if such
+   conflicts get in the way. The vertex rows leave `size_uses`, if the conformance test agrees.
+3. **The two rules of the combine stand:** a literal id that the other writer deleted conflicts, and the ids a
+   turn creates itself are not counted as changed for its later statements. The final review checked both live.
+4. **`all volumes` as a target set stays as it is.** The final review ran its three cases live: each either
+   conflicts or gives the same state in both orders, so no update is lost.
+5. **The effort guard of the interval solve is to be lowered.** At 2e10 steps it would trip only after an
+   estimated 1.5 to 2 hours. The full BEAVRS deck uses 3.9e6 steps per search.
+
+The near volumes, the limit kappa and the carried slits were put to the user: see F18.
+
+## F18 (user, 2026-12-16): the two further interface changes for BEAVRS, and the scope of W6-10
+
+The user agreed to items 1 and 2 (`face-sets.md` section 10, questions 1 to 3).
+
+1. **Near volumes are merged by a gradual shift** (`CopyFit::Morph` in `sm-scheme-api`): each cap's nodes stay on
+   their own curves, and `verify_copy` is loosened by a bounded `max_shift` along a morphed path only. The limit
+   is kappa = 0.1: the distance between matched vertices is at most 0.1 of the shortest model edge at them, with
+   no absolute floor.
+2. **Carried slits** (`CopyFit::Morph.carried`): a slit that only one cap has is carried to the other, between
+   matched vertices, for the 48 guide-tube volumes of the full deck. Which edges are carried is explicit.
+
+Orchestrator decisions for W6-10, not put to the user or not answered by them:
+
+3. Questions 4 to 6 of `face-sets.md` section 10 go as recommended there: volumes touched by a set copy stay out of
+   instancing; a generation failure under `prism` stays an error that names the volume; one record is a set
+   of faces to one face.
+4. Order: face-set steps 2 to 6, one task per step, each ending in its named test of `face-sets.md` section 7; one
+   set of layer heights per swept piece from the tip of step 4; small review items beside them. The order
+   was proposed to the user, whose answer named only the interface changes.
+5. The face-set tasks may edit `sm-scheme-api`, and step 6 also `sm-scheme-tri`, exactly as the design names. A
+   plan that uses no set copy and no morph keeps its bytes and hashes.
+6. The step that makes the sweep emit a `SetCopy` also widens what `mesh.run` declares it reads, with a
+   conformance case and a narrowed declaration that must fail (F16 item 5).
+7. A step whose end test does not pass is not passed by its reviewer, however good the part that landed is.
+
+## F19 (user, 2026-12-17): the BEAVRS validity criterion stays, and stays red; layer heights are an option
+
+W6-10 meshes the full BEAVRS deck (12,043 volumes, 30,639,096 wedges, conformal), but the mesh is not valid at
+the default planarity 1e-6: 910,824 `geom.planar` findings, 1,306,402 after `mesh.preserve_volume`; none at 1e-3.
+The W6-10 tasks had rewritten the mini-fixture test to accept that. The user's ruling:
+
+1. **The criterion is not moved.** Valid means valid at the default planarity. The gate is left red while the
+   work is done; it is not made green by changing what it asks. In the tree: the test
+   `beavrs_sweep::the_mini_beavrs_mesh_is_valid_at_the_default_planarity` asserts the criterion and fails; the CI
+   job `beavrs-validity` runs it and is red, on pull requests and on main. The test carries `ignore` and has its
+   own job only so that the gate still shows any other failure (orchestrator's choice of mechanism). The other
+   mini-fixture test keeps its assertions (only `geom.planar` fires, no face off by 1e-3) as a bound on the
+   defect, not as validity. Until the job is green, "merge only with CI green" reads: every check green but
+   this one, which must fail on its own assertion and nothing else.
+2. **Marks for layer heights on shared vertical edges** (`Requirements::edge_marks`, `GenCtx::edge_marks`, a closure
+   pass over shared edges, marks in the `equal` curve scheme; `beavrs-quality.md` section 10.6) are allowed as an
+   **option that can be picked or not**: off, a plan keeps its bytes. Whether a deck uses it is decided on the
+   measured cost (layers added in pieces far from the cause).
+
+Orchestrator record for W6-10 (F6 item 3, F18 item 5):
+
+3. Additions to `sm-scheme-api` beyond the design's list stand: `MeshingProblem::set_copy`, `CopyClass.slits`,
+   `SlitPos`, `SlitHold`, `SlitMap`, `face_slits`, `GenCtx::{set_keys, carried, carried_count, slit_map}`,
+   `copy::edge_map_skipping`, `InstanceStats::excluded_face_sets`. All are skipped when empty, so old plans keep
+   their bytes. To follow: `#[non_exhaustive]` on `SlitPos`, `SlitHold`, `CopyMember`, `CopyClass`; a defaulted
+   `Scheme::takes_carried_cuts()` in place of the name list `CARRY_SCHEMES` (a sharpening: it takes another
+   crate's scheme names out of the contract).
+4. Level layers (F18 item 4) were not built in W6-10: blocked on item 2. Not passed (F18 item 7).
+5. The effort guard is 5e8 steps (F17 item 5). The full deck now takes 10,393,466 steps per search, so the
+   margin is about 48 times, not the 130 the rustdoc says: to be restated.
+

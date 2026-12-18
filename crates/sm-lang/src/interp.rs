@@ -2555,6 +2555,9 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
             }
             EntityExpr::In { kind, within, .. } => {
                 let w = self.eval(within)?;
+                // A set derived from a bound set keeps the mark; a literal or mixed set stays unmarked,
+                // so no literal id becomes bound by `in`.
+                let from_bound = matches!(&w, Val::Ents(s) if s.is_bound());
                 let set = match w {
                     Val::Ents(s) => s.to_sorted(),
                     other => {
@@ -2577,6 +2580,7 @@ impl<'h, H: Host + ?Sized> Interpreter<'h, H> {
                         let st = self.host.state();
                         let out: Vec<EntityId> = v.into_iter().filter(|i| i.kind() == *kind && st.contains(*i)).collect();
                         let out = EntitySet::from_vec(out);
+                        let out = if from_bound { out.into_bound() } else { out };
                         if out.is_empty() {
                             self.warn(Diagnostic::warning("empty-selection", span, "no related entities").label("empty"));
                         }

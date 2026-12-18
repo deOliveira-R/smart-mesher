@@ -2112,6 +2112,7 @@ dependencies = [
  "sm-quality",
  "sm-scheme-api",
  "sm-scheme-sweep",
+ "sm-scheme-tri",
  "sm-testkit",
  "sm-topo-api",
  "thiserror",

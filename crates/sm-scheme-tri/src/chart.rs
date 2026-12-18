@@ -349,7 +349,8 @@ impl<'a> FaceChart<'a> {
         let period_u = surface.and_then(|s| s.domain().u.period);
 
         // Assemble nodes (pole nodes replaced by rings), uv still raw.
-        let mut next_index = 0u32;
+        // A face that carries slit chains numbers its own nodes after theirs (face-sets design 2).
+        let mut next_index = cx.carried_count(face).map_err(|e| TriError::Degenerate(e.to_string()))?;
         let mut chart_loops: Vec<ChartLoop> = Vec::new();
         for (li, lp) in loops.iter().enumerate() {
             let n = lp.nodes.len();

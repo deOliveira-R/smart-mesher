@@ -23,6 +23,10 @@ pub(crate) struct ClassInput<'a> {
     pub resolved: &'a BTreeSet<Target>,
     /// Targets with `Role::SweepSource`.
     pub sweep_sources: &'a BTreeSet<Target>,
+    /// Targets written by a set copy ([`crate::SetCopy`]), with its constraint id: faces assembled
+    /// from a finer partition. Such a target is a directed producer, so it is always the root of
+    /// its class and a class holds at most one.
+    pub assembled: &'a BTreeMap<Target, ConstraintId>,
     /// Targets with a hard (non-copy) scheme intent.
     pub hard: &'a BTreeSet<Target>,
     /// Targets whose intent is the `copy` scheme (never roots).
@@ -86,8 +90,9 @@ pub(crate) fn build_classes(inp: &ClassInput<'_>) -> Result<Vec<CopyClass>> {
     Ok(out)
 }
 
-fn root_key(inp: &ClassInput<'_>, t: Target) -> (u8, u8, u8, u8, u8, Target) {
+fn root_key(inp: &ClassInput<'_>, t: Target) -> (u8, u8, u8, u8, u8, u8, Target) {
     (
+        u8::from(!inp.assembled.contains_key(&t)),
         u8::from(inp.copy_intent.contains(&t)),
         u8::from(!inp.resolved.contains(&t)),
         u8::from(!inp.sweep_sources.contains(&t)),
@@ -101,6 +106,8 @@ struct Placed {
     from_root: Transform,
     vm: Vec<(EntityId, EntityId)>,
     path: Vec<ConstraintId>,
+    /// Sum of the `max_shift` of the morphed constraints on the path.
+    shift: f64,
 }
 
 /// `own`: the indices into `inp.copies` of the constraints between `members`, ascending.
@@ -111,12 +118,27 @@ fn build_one(
     members: &[usize],
     own: &[usize],
 ) -> Result<CopyClass> {
+    // Two producers in one class: the later set copy is the one to drop.
+    let mut producers: Vec<(ConstraintId, Target)> =
+        members.iter().filter_map(|&i| inp.assembled.get(&nodes[i]).map(|id| (*id, nodes[i]))).collect();
+    producers.sort_unstable();
+    if let [first, second, ..] = producers.as_slice() {
+        return Err(SchemeError::CopyConflict {
+            target: second.1,
+            first: first.0,
+            second: second.0,
+            reason: format!("two set copies write one class: {:?} and {:?}", first.1, second.1),
+        });
+    }
     let root_ix =
         members.iter().copied().min_by_key(|&i| root_key(inp, nodes[i])).ok_or_else(|| SchemeError::Input("empty copy class".into()))?;
     let root = nodes[root_ix];
     let root_vs = target_vertices(inp.topo, root);
     let mut placed: BTreeMap<usize, Placed> = BTreeMap::new();
-    placed.insert(root_ix, Placed { from_root: Transform::IDENTITY, vm: root_vs.iter().map(|v| (*v, *v)).collect(), path: Vec::new() });
+    placed.insert(
+        root_ix,
+        Placed { from_root: Transform::IDENTITY, vm: root_vs.iter().map(|v| (*v, *v)).collect(), path: Vec::new(), shift: 0.0 },
+    );
     let mut tree: BTreeSet<usize> = BTreeSet::new();
     let mut queue = std::collections::VecDeque::from([root_ix]);
     while let Some(u) = queue.pop_front() {
@@ -139,7 +161,8 @@ fn build_one(
             let mut path = pu.path.clone();
             path.push(r.id);
             tree.insert(ri);
-            placed.insert(v, Placed { from_root, vm, path });
+            let shift = pu.shift + r.item.fit.max_shift();
+            placed.insert(v, Placed { from_root, vm, path, shift });
             queue.push_back(v);
         }
     }
@@ -172,11 +195,13 @@ fn build_one(
             let p = geom::vertex_point(inp.topo, *rv)?;
             let via_s = r.item.transform.apply_point(ps.from_root.apply_point(p));
             let via_d = pd.from_root.apply_point(p);
-            if (via_s - via_d).norm() > inp.tol {
+            // A morphed path moves its vertices by up to its `max_shift`: the loop is allowed the sum
+            // along both paths and the constraint itself, and nothing more.
+            let tol = inp.tol + ps.shift + pd.shift + r.item.fit.max_shift();
+            if (via_s - via_d).norm() > tol {
                 return Err(conflict(format!(
-                    "the two paths place vertex {rv} {:.3e} apart (tolerance {:.1e})",
+                    "the two paths place vertex {rv} {:.3e} apart (tolerance {tol:.1e})",
                     (via_s - via_d).norm(),
-                    inp.tol
                 )));
             }
         }
@@ -197,10 +222,37 @@ fn build_one(
             });
         }
         let mode = if inp.claimed.contains(&t) { CopyMode::Verify } else { CopyMode::Generate };
-        ms.push(CopyMember { target: t, from_root: pl.from_root, vertex_map: pl.vm.clone(), mode, constraints: pl.path.clone() });
+        ms.push(CopyMember {
+            target: t,
+            from_root: pl.from_root,
+            vertex_map: pl.vm.clone(),
+            mode,
+            constraints: pl.path.clone(),
+            max_shift: pl.shift,
+        });
     }
     ms.sort_by_key(|m| m.target);
-    Ok(CopyClass { root, members: ms })
+    // A morph that carries slits: the class holds the table of slit positions.
+    let carrying = own.iter().copied().find(|&ri| !inp.copies[ri].item.fit.carried().is_empty());
+    let mut slits = Vec::new();
+    if let Some(ri) = carrying {
+        let faces: Vec<(EntityId, &[(EntityId, EntityId)])> = std::iter::once((root, root_ix))
+            .chain(placed.keys().filter(|&&i| i != root_ix).map(|&i| (nodes[i], i)))
+            .filter_map(|(t, i)| match t {
+                Target::Surface(f) => Some((f, placed[&i].vm.as_slice())),
+                _ => None,
+            })
+            .collect();
+        let cfs: Vec<crate::slits::ClassFace<'_>> = faces.iter().map(|(f, vm)| crate::slits::ClassFace { face: *f, vm }).collect();
+        let r = &inp.copies[ri];
+        slits = crate::slits::class_slits(inp.topo, &cfs).map_err(|reason| SchemeError::CopyConflict {
+            target: r.item.target,
+            first: r.id,
+            second: r.id,
+            reason: format!("carried slits: {reason}"),
+        })?;
+    }
+    Ok(CopyClass { root, members: ms, slits })
 }
 
 /// Fill the vertex correspondence of every copy that has none (geometrically, from its
@@ -256,6 +308,7 @@ mod tests {
             topo,
             copies,
             claimed: &none,
+            assembled: &BTreeMap::new(),
             resolved: &none,
             sweep_sources: &none,
             hard: &none,

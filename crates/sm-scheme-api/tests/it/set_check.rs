@@ -1,7 +1,7 @@
 //! W6-9 face sets, step 1: the plan-time check of a set copy against the topology (design 4.2).
 //! The brick of `many_to_one`: a bottom of two faces (the sources) and a six-sided top (the target).
 
-use crate::many_to_one::{Fixture, fixture};
+use crate::many_to_one::{Fixture, fixture, fixture_slit};
 use sm_core::{EntityId, Transform, Vector3};
 use sm_scheme_api::geom::vertex_point;
 use sm_scheme_api::*;
@@ -9,7 +9,7 @@ use sm_topo_api::{CoedgeKind, TopologyView, TopologyViewExt};
 
 const TOL: f64 = 1e-9;
 
-fn lift() -> Transform {
+pub(crate) fn lift() -> Transform {
     Transform::translation(Vector3::new(0.0, 0.0, 1.0))
 }
 
@@ -18,7 +18,7 @@ fn edges_of(t: &dyn TopologyView, f: EntityId) -> Vec<EntityId> {
 }
 
 /// The set copy of the two bottom faces onto the top: each top edge is the chain of its image.
-fn good(t: &dyn TopologyView, fx: &Fixture) -> SetCopy {
+pub(crate) fn good(t: &dyn TopologyView, fx: &Fixture) -> SetCopy {
     let mut chains = Vec::new();
     let mut vmap = Vec::new();
     for te in edges_of(t, fx.target) {
@@ -36,14 +36,18 @@ fn good(t: &dyn TopologyView, fx: &Fixture) -> SetCopy {
                 }
             }
         }
-        let (se, same, v0, w0, v1, w1) = found.expect("image edge");
+        // A target edge with no image (a slit) gets no chain.
+        let Some((se, same, v0, w0, v1, w1)) = found else { continue };
         chains.push(EdgeChain::new(te, vec![(se, same)]));
         vmap.push((v0, w0));
         vmap.push((v1, w1));
     }
     vmap.sort_unstable();
     vmap.dedup();
-    SetCopy::new(fx.sources.to_vec(), fx.target, lift(), CopyReason::User).with_chains(chains).with_vertex_map(vmap)
+    // The cut between the two sources is inner: the driver keys the nodes of inner entities only.
+    let cut: Vec<EntityId> = edges_of(t, fx.sources[0]).into_iter().filter(|e| edges_of(t, fx.sources[1]).contains(e)).collect();
+    assert_eq!(cut.len(), 1);
+    SetCopy::new(fx.sources.to_vec(), fx.target, lift(), CopyReason::User).with_chains(chains).with_vertex_map(vmap).with_inner(cut)
 }
 
 fn err(t: &dyn TopologyView, s: &SetCopy) -> String {
@@ -121,7 +125,9 @@ fn an_inner_boundary_edge_with_no_chain_is_refused() {
     let mut s = good(&t, &fx);
     // Drop a chain and declare its (boundary) source edge inner: no target edge would be built from it.
     let c = s.chains.remove(0);
-    s = s.with_inner(vec![c.sources[0].0]);
+    let mut inner = s.inner.clone();
+    inner.push(c.sources[0].0);
+    s = s.with_inner(inner);
     let e = err(&t, &s);
     assert!(e.contains("boundary edge of the sources"), "{e}");
 }
@@ -137,4 +143,52 @@ fn chain_targets_that_are_not_the_target_edges_are_refused() {
     let s = s.clone().with_chains(s.chains);
     let e = err(&t, &s);
     assert!(e.contains("has no chain") || e.contains("no edge of the target") || e.contains("does not"), "{e}");
+}
+
+#[test]
+fn a_slit_the_sources_do_not_have_is_caught_by_the_chain_targets_alone() {
+    // The top face has a slit edge, walked both ways: it adds no area and no source edge needs it,
+    // so the area, the source edges and the chains all pass; only rule 4 sees the target edge.
+    let (t, fx) = fixture_slit();
+    assert_eq!(edges_of(&t, fx.target).len(), 8, "six boundary edges and the slit twice");
+    let s = good(&t, &fx);
+    assert_eq!(s.chains.len(), 6);
+    let e = err(&t, &s);
+    assert!(e.contains("has no chain"), "{e}");
+}
+
+#[test]
+fn every_entry_of_inner_is_checked() {
+    let (t, fx) = fixture();
+    let base = good(&t, &fx);
+    let with = |extra: EntityId| {
+        let mut inner = base.inner.clone();
+        inner.push(extra);
+        base.clone().with_inner(inner)
+    };
+    // An edge that is no source edge (a target edge).
+    let e = err(&t, &with(edges_of(&t, fx.target)[0]));
+    assert!(e.contains("no edge of a source"), "{e}");
+    // A vertex on the outer boundary of the union (a chain edge end, mapped to a target vertex).
+    let v = base.vertex_map[0].0;
+    let e = err(&t, &with(v));
+    assert!(e.contains("outer boundary"), "{e}");
+    // A vertex of no source edge (a vertex of the target).
+    let (w, _) = t.edge_ends(edges_of(&t, fx.target)[0]).unwrap();
+    let e = err(&t, &with(w));
+    assert!(e.contains("no end of a source edge"), "{e}");
+}
+
+#[test]
+fn a_cut_between_two_sources_must_be_inner_and_every_vertex_keyed() {
+    let (t, fx) = fixture();
+    let mut s = good(&t, &fx);
+    // The cut left out of inner: the driver would find its nodes unkeyed.
+    s.inner.clear();
+    assert!(err(&t, &s).contains("in no chain and not inner"));
+    // A source vertex with no vertex-map pair, no inner entry and no joint.
+    let mut s = good(&t, &fx);
+    let gone = s.vertex_map.remove(0).0;
+    let e = err(&t, &s);
+    assert!(e.contains("no vertex map pair") && e.contains(&gone.to_string()), "{e}");
 }

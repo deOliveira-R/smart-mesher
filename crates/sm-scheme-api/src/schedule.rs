@@ -99,6 +99,8 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
     let class_of: BTreeMap<Target, (usize, usize)> =
         inp.classes.iter().enumerate().flat_map(|(ci, c)| c.members.iter().enumerate().map(move |(mi, m)| (m.target, (ci, mi)))).collect();
 
+    let slit_root: BTreeMap<Target, usize> =
+        inp.classes.iter().enumerate().filter(|(_, c)| !c.slits.is_empty()).map(|(ci, c)| (c.root, ci)).collect();
     let mut footprints: Vec<Footprint> = Vec::with_capacity(jobs.len());
     let mut deps: BTreeMap<Job, BTreeSet<Job>> = BTreeMap::new();
     let mut written_by: BTreeMap<Target, Job> = BTreeMap::new();
@@ -107,10 +109,39 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
             Job::Generate(t) => {
                 let mine: BTreeSet<Target> = claims_by.get(&t).into_iter().flatten().copied().collect();
                 let mut reads: Vec<Target> = children(inp, t)?.into_iter().filter(|c| !mine.contains(c)).collect();
+                if let Some(p) = inp.plans.get(&t)
+                    && let Selection::Assembled { set } = p.selection
+                    && let Some(r) = inp.problem.set_copy(set)
+                {
+                    // An assembled face reads the patches of its sources, of the cuts inside it and of
+                    // the source edges that make up its edges; an assembled edge only the source
+                    // edges of its own chain.
+                    let s = &r.item;
+                    match t {
+                        Target::Curve(e) => {
+                            reads.extend(
+                                s.chains.iter().filter(|c| c.target == e).flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))),
+                            );
+                        }
+                        _ => {
+                            reads.extend(s.sources.iter().map(|f| Target::Surface(*f)));
+                            reads.extend(s.inner.iter().filter(|e| e.kind() == sm_core::EntityKind::TopoEdge).map(|e| Target::Curve(*e)));
+                            reads.extend(s.chains.iter().flat_map(|c| c.sources.iter().map(|x| Target::Curve(x.0))));
+                        }
+                    }
+                }
                 if let Some(&(ci, mi)) = class_of.get(&t)
                     && inp.classes[ci].members[mi].mode == CopyMode::Generate
                 {
                     reads.push(inp.classes[ci].root);
+                }
+                // The root of a class with carried slits reads the real slit edges that give the positions
+                // of its carried chains (face-sets design 2).
+                if let Some(&ci) = slit_root.get(&t) {
+                    let class = &inp.classes[ci];
+                    if let Some(f) = t.entity() {
+                        reads.extend(crate::slits::root_reads(&class.slits, f).into_iter().map(Target::Curve));
+                    }
                 }
                 reads.extend(precedes.iter().filter(|p| p.1 == t).map(|p| p.0));
                 let mut writes = vec![t];
@@ -199,6 +230,14 @@ pub(crate) fn schedule(inp: &ScheduleInput<'_>) -> Result<(Vec<Footprint>, Vec<V
             let mut cids: Vec<ConstraintId> = Vec::new();
             cids.extend(inp.problem.copies.iter().filter(|c| involved(c.item.source) && involved(c.item.target)).map(|c| c.id));
             cids.extend(inp.problem.claims.iter().filter(|c| involved(c.item.child) && involved(c.item.by)).map(|c| c.id));
+            // A set copy is in the cycle when its target and one of its sources both are.
+            cids.extend(
+                inp.problem
+                    .set_copies
+                    .iter()
+                    .filter(|c| involved(Target::Surface(c.item.target)) && c.item.sources.iter().any(|f| involved(Target::Surface(*f))))
+                    .map(|c| c.id),
+            );
             cids.extend(precedes.iter().filter(|p| involved(p.0) && involved(p.1)).map(|p| p.2));
             cids.sort_unstable();
             return Err(SchemeError::Schedule { jobs: remaining, constraints: cids, reason: "dependency cycle".into() });
