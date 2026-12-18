@@ -1,5 +1,5 @@
 diff --git a/crates/sm-scheme-api/src/driver.rs b/crates/sm-scheme-api/src/driver.rs
-index a7df284d..7b6f0b99 100644
+index 5b48af42..29d16dde 100644
 --- a/crates/sm-scheme-api/src/driver.rs
 +++ b/crates/sm-scheme-api/src/driver.rs
 @@ -725,9 +725,11 @@ impl<'r> Driver<'r> {
@@ -38,7 +38,7 @@ index a7df284d..7b6f0b99 100644
          return Some(sum);
      }
      let st = face_stat(plan, view, face)?;
-@@ -1337,6 +1342,7 @@ fn face_cells_own(
+@@ -1339,6 +1344,7 @@ fn face_cells_own(
          // (the boundary nodes are planned, so the floor is exact).
          let floor = st.nodes + 2.0 * (st.loops as f64) - 4.0;
          let bulk = TRI_FILL * TRI_PER_AREA * st.area * inv_h2;

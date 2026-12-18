@@ -6,7 +6,6 @@ set -u
 OUT=${JOB_OUT:-/tmp/w611-measure}; mkdir -p "$OUT"
 ROOT=$(pwd); P=$ROOT/docs/design/w6/profile-beavrs
 git apply docs/design/w6/w611-estimate/trace.patch || exit 1
-git apply docs/design/w6/w611-estimate/plan_query.patch || exit 1
 cp docs/design/w6/w611-estimate/measure.rs crates/sm-mesher/tests/it/w611measure.rs
 echo 'mod w611measure;' >> crates/sm-mesher/tests/it/main.rs
 cargo test --release -p sm-mesher --test it --no-run > "$OUT/build.log" 2>&1 || { echo "build failed" | tee -a "$OUT/summary.txt"; tail -30 "$OUT/build.log"; exit 1; }
