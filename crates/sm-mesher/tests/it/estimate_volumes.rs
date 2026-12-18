@@ -121,7 +121,9 @@ fn measure() -> (BTreeMap<String, Row>, u64, u64) {
 /// The kinds, their volumes and cells in the mesh of all, and per representative volume (lowest id,
 /// then the one with the most cells) the estimate and the cells of its own mesh. Counts that move
 /// by design with the estimate; the ratio of a volume is `estimate / cells`.
-const PINS: &[(&str, u64, u64, &[(u64, u64, u64)])] = &[
+/// A kind, its volumes, its cells, and its representatives `(volume, estimate, cells)`.
+type Pin = (&'static str, u64, u64, &'static [(u64, u64, u64)]);
+const PINS: &[Pin] = &[
     ("assembled", 90, 377_824, &[(84, 483, 430), (527, 34_304, 29_367)]),
     ("copy", 231, 414_325, &[(82, 967, 860), (849, 15_934, 14_274)]),
     ("own", 50, 216_808, &[(220, 535, 416), (865, 16_164, 13_182)]),
