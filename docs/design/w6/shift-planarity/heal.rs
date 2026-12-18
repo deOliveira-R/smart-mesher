@@ -591,6 +591,14 @@ fn w611_heal() {
             mesh_stack(&mut heal_quiet(v, &b, cap).expect("healed"), &format!("healed piece {p} alone"), &[*p], &BTreeSet::from([*p]), &boxes1, &sizing);
         }
         mesh_stack(&mut imported(&mini()), "uncut volume alone", &[v], &BTreeSet::from([v]), &boxes0, &sizing);
+        // The neighbour that carries the band on its bottom cap, alone, healed and uncut.
+        for k in changed.iter().take(2) {
+            mesh_stack(&mut heal_quiet(v, &b, cap).expect("healed"), &format!("healed {k} alone"), &[*k], &BTreeSet::from([*k]), &boxes1, &sizing);
+            mesh_stack(&mut imported(&mini()), &format!("uncut {k} alone"), &[*k], &BTreeSet::from([*k]), &boxes0, &sizing);
+        }
+        // The stack without the ring and without the neighbours that changed.
+        let stack2: Vec<EntityId> = stack1.iter().copied().filter(|k| !changed.contains(k)).collect();
+        mesh_stack(&mut heal_quiet(v, &b, cap).expect("healed"), "healed stack without the refused pieces and the changed neighbours", &stack2, &BTreeSet::from([*piece_ids.iter().next().expect("piece")]), &boxes1, &sizing);
     }
     let _: Option<Value> = None;
 }
