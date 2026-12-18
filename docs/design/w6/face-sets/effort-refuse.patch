@@ -1,0 +1,22 @@
+diff --git a/crates/sm-scheme-sweep/src/scheme.rs b/crates/sm-scheme-sweep/src/scheme.rs
+index 826ab56c..90a748d1 100644
+--- a/crates/sm-scheme-sweep/src/scheme.rs
++++ b/crates/sm-scheme-sweep/src/scheme.rs
+@@ -225,13 +225,14 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
+                 }
+                 first.map(|c| (c, valid))
+             };
++            let w69 = std::env::var_os("W611_W69_SWEEP").is_some(); // probe: the passes of W6-9 only
+             let found = pass(Reach::Strict, Some(&mut last))
+                 .or_else(|| pass(Reach::Relaxed, None))
+                 .or_else(|| cap_set_columns(t, v, &one, &faces, Reach::Relaxed, &mut near_slot.borrow_mut()).map(|c| (c, 1)))
+-                .or_else(|| nested_cap_columns(t, v, &one, &faces).map(|c| (c, 1)))
++                .or_else(|| if w69 { None } else { nested_cap_columns(t, v, &one, &faces).map(|c| (c, 1)) })
+                 // Last: vertices a small distance apart are matched, so no piece that another pass takes moves.
+-                .or_else(|| pass(Reach::Near, None))
+-                .or_else(|| cap_set_columns(t, v, &one, &faces, Reach::Near, &mut near_slot.borrow_mut()).map(|c| (c, 1)));
++                .or_else(|| if w69 { None } else { pass(Reach::Near, None) })
++                .or_else(|| if w69 { None } else { cap_set_columns(t, v, &one, &faces, Reach::Near, &mut near_slot.borrow_mut()).map(|c| (c, 1)) });
+             found.ok_or_else(|| match near_slot.into_inner() {
+                 Some(n) => format!("no pair of faces gives columns (last: {last}); {n}"),
+                 None => format!("no pair of faces gives columns (last: {last})"),

@@ -6,6 +6,8 @@
 #   old      W6-9 (5f6f2ee0) with the seconds of each search (hunk of the same patch)
 #   nofloors / noslit / noasm  new with the floor rows, the slit sum rows, the assembled-edge sum rows left out
 #   (one at a time, then all three)
+#   w69sweep new with effort-refuse.patch and W611_W69_SWEEP=1: the sweep takes only the passes it had at W6-9, so it refuses
+#            the volumes it refused then (classify.sh on that tree counts them); the search then has the W6-9 component
 # OUTCOME=1 labels each search with its outcome; ABLATE=0 skips the legs that leave rows out.
 # ROUNDS interleaved rounds of new and old (default 3) for the seconds; the steps do not depend on the machine.
 set -u
@@ -16,7 +18,7 @@ CORPUS=${SM_REFCORPUS_DIR:?}
 python3 $D/profile-beavrs/mk.py --size thick:0.25:0.00035:0.65 --hz 10 --strategy prism --budget 100000000 --post none | tail -n +4 > "$OUT/script.smesh"
 rm -rf $NEW $OLD; mkdir -p $NEW $OLD
 tar --exclude=./target --exclude=./.git -cf - . | tar -xf - -C $NEW
-( cd $NEW && patch -p1 < $D/face-sets/effort-probe.patch ) > "$OUT/patch-new.txt" 2>&1 || { echo "probe patch failed" | tee -a "$OUT/summary.txt"; cat "$OUT/patch-new.txt"; exit 1; }
+( cd $NEW && patch -p1 < $D/face-sets/effort-probe.patch && patch -p1 < $D/face-sets/effort-refuse.patch ) > "$OUT/patch-new.txt" 2>&1 || { echo "probe patch failed" | tee -a "$OUT/summary.txt"; cat "$OUT/patch-new.txt"; exit 1; }
 git -C $ROOT worktree add -f $OLD 5f6f2ee0 > "$OUT/worktree-old.txt" 2>&1 || { echo "no 5f6f2ee0" | tee -a "$OUT/summary.txt"; exit 1; }
 python3 - $OLD/crates/sm-sizing/src/iia.rs > "$OUT/patch-old.txt" 2>&1 <<'PY'
 import sys
@@ -69,6 +71,12 @@ for r in $(seq 1 ${ROUNDS:-3}); do
   leg new-$r $BN $NEW X=1
   leg old-$r $BO $OLD X=1
 done
+if [ "${REFUSE:-1}" = 1 ]; then
+  leg w69sweep $BN $NEW W611_W69_SWEEP=1
+  # How many volumes does the sweep refuse with the W6-9 passes only (and how many with all)?
+  ( cd $NEW && W611_W69_SWEEP=1 JOB_OUT=$OUT/classify-w69 CARGO_TARGET_DIR=$TGT-new bash docs/design/w6/face-sets/classify.sh "$CORPUS/beavrs-assembly" )
+  echo "classify with the W6-9 passes:" >> "$OUT/summary.txt"; cat "$OUT/classify-w69/summary.txt" >> "$OUT/summary.txt" 2>/dev/null
+fi
 [ "${ABLATE:-1}" = 1 ] || { git -C $ROOT worktree remove --force $OLD 2> /dev/null; exit 0; }
 leg nofloors $BN $NEW W611_NO_FLOORS=1
 leg noslit $BN $NEW W611_NO_SLIT_ROWS=1
