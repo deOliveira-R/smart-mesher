@@ -85,16 +85,24 @@ grid is 16 and copies are resolved to their root.
 - `crates/sm-scheme-api/tests/it/estimate.rs`: `a_size_field_lowers_the_interior_density_of_a_paved_source`
   (analytic: a field equal to the planned spacing changes nothing; a finer field changes nothing; a
   coarser field falls between the boundary density and the all-coarse bound).
-- `crates/sm-mesher/tests/it/estimate_volumes.rs` (new): the 3x3 fixture, plan of all 371 volumes against
-  its mesh (never below, within 1.25: criteria); per kind of volume (`assembled` 90 volumes, `copy` 231,
-  `own` 50, from the faces' `how` and scheme in the plan) two volumes planned **alone in a fresh session**
-  and meshed alone (a volume alone has its own plan: against the cells it has in the mesh of all the
-  estimate is not comparable, a cap can be assembled from a neighbour's finer faces): never below
-  (criterion), and pinned `(volume, estimate, cells)`: assembled 84: 483/430, 527: 34,304/29,367; copy 82:
-  967/860, 849: 15,934/14,274; own 220: 535/416, 865: 16,164/13,182 (ratios 1.12 to 1.29, 1.29 for
-  volume 220, so there is no per-volume 1.25 criterion: the end test is on the plan). The plan pins are
-  1,162,793 and 1,008,957. The script API gives no per-volume estimate of a plan, hence the fresh
-  sessions; a per-volume estimate in the plan report would make this a single run.
+- `crates/sm-mesher/tests/it/estimate_volumes.rs` (new, reworked after the Opus review): the 3x3
+  fixture, plan of all 371 volumes against its mesh (never below, within 1.25: criteria). The kinds
+  are the roles of the **source** faces of each sweep (`params.source` of the plan), the faces the
+  estimate counts, with a copy read as its root: `assembled` (a source is assembled by a set copy, or
+  copies such a face: the term "face = sum of its sources"), `own` (no assembled source, one meshed by
+  its own scheme: the density and Euler-floor terms), `copy` (every source copies a non-assembled root).
+  Target faces do not decide a kind (the estimate never counts them). Two representatives per kind
+  (lowest id, then most cells; a repeat of numbers already kept is skipped), each planned in a fresh
+  session and meshed: alone when the volume has its kind alone, else with one partner (the owner of a
+  copied root, else a face-adjacent volume; the lowest id that gives the kind), and the test asserts
+  that the volume has the kind in that plan, so the assembly is really in the plan. Rows are
+  `(volume, volumes planned, estimate, cells)` of that plan (the script API gives no per-volume
+  estimate): assembled 434 (with a partner): 2,956/2,464 and 392: 3,063/2,556; copy 849: 16,343/14,640
+  and 912: 10,805/7,720 (each with a partner); own 220: 535/416 and 527: 34,304/29,367 (alone). Kinds
+  in the plan of all: 89 assembled (142,149 cells), 208 copy (366,493), 74 own (500,315). Criteria
+  asserted: never below for the plan and for every row; at most 1.25 for the plan and for the rows of
+  each kind together (assembled 1.199, copy 1.214, own 1.170; the plan 1.152). There is no per-volume
+  1.25 (Volume#220 is at 1.29). The plan pins are 1,162,793 and 1,008,957.
   **This test pins counts and plans with threads: it belongs in `tools/ci/onethread.txt`** (the combine
   edits that file).
 
