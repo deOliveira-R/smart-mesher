@@ -25,6 +25,7 @@ mod s4_contracts;
 mod set_check;
 mod set_copy;
 mod set_driver;
+mod set_floors;
 mod sink_goal;
 mod split_piece;
 mod surface_only;
