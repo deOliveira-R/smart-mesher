@@ -24,6 +24,7 @@ pub enum CopyMode {
 
 /// One non-root member of a copy class.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CopyMember {
     /// The member.
     pub target: Target,
@@ -51,6 +52,7 @@ fn is_zero(x: &f64) -> bool {
 /// scheme (preference: a sweep source, then a face already written by a scheme or a parent,
 /// then a hard intent, then the lowest id) and every other member derives from it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CopyClass {
     /// The member meshed by a scheme (or written by its claimer).
     pub root: Target,

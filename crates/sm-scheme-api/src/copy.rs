@@ -742,7 +742,7 @@ fn copy_across_slits(
         let mut here: Vec<Point3> = Vec::with_capacity(out.local_len());
         for l in 0..out.local_len() as u32 {
             let k = out.key(l).ok_or_else(|| corr(source, target, "local index out of range"))?;
-            here.push(img[&k]);
+            here.push(*img.get(&k).ok_or_else(|| corr(source, target, format!("node {k:?} has no image")))?);
         }
         morph_face(t, ps, &mut out, here, df)?;
     }

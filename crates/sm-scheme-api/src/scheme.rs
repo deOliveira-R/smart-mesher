@@ -682,6 +682,12 @@ pub trait Scheme: Send + Sync {
     fn supports_groups(&self) -> bool {
         false
     }
+    /// True if the scheme conforms to the slit chains a face carries from its copy class
+    /// ([`crate::GenCtx::carried`], face-sets design 2), as the triangle schemes do (embedded
+    /// constraints). Any other scheme is passed over for a face that carries.
+    fn takes_carried_cuts(&self) -> bool {
+        false
+    }
     /// Can this scheme mesh `target`?
     fn applicability(&self, cx: &PlanCtx<'_>, target: Target, params: &Params) -> Applicability;
     /// Contribute requirements (impositions on children, roles, claims, copies, corner rules).

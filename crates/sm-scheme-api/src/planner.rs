@@ -392,10 +392,35 @@ impl<'a, 'r> Planner<'a, 'r> {
             s.interval_constraints(&icx, tp.target, &tp.params, &mut IntervalSink::new(&mut self.p, &tp.scheme, tp.target))?;
         }
         let mut solved = self.drv.solver.solve(&self.region.edges, &self.p.intervals);
-        if solved.is_err() && !floors.is_empty() {
-            // The floors are a preference: a hard count or bound that reaches a source edge through
-            // the copy equalities and chain rows makes them unsatisfiable. Drop them and solve again.
-            self.p.intervals.retain(|r| !floors.contains(&r.id));
+        // The floors are a preference: a hard count or bound that reaches a source edge through the
+        // copy equalities and chain rows can make them unsatisfiable. Retry only on a proven
+        // infeasibility whose conflict names a floor, and drop only the floors it names (a refusal
+        // that carries a code, such as the effort or node-budget ones, proves nothing and is not
+        // retried). Each round drops at least one floor, so the loop ends.
+        let mut live: BTreeSet<ConstraintId> = floors.iter().copied().collect();
+        while let Err(inf) = &solved {
+            let named: Vec<ConstraintId> = inf.constraints.iter().copied().filter(|c| live.contains(c)).collect();
+            if named.is_empty() || refusal_code(&inf.reason).is_some() {
+                break;
+            }
+            for id in &named {
+                live.remove(id);
+                let edge = self.p.intervals.iter().find(|r| r.id == *id).and_then(|r| match r.item {
+                    IntervalConstraint::Range { edge, .. } => Some(edge),
+                    _ => None,
+                });
+                if let Some(edge) = edge {
+                    self.attempts.push(Attempt {
+                        target: Target::Curve(edge),
+                        scheme: SchemeName::new("set-chain-floor"),
+                        phase: Phase::Intervals,
+                        kind: FailureKind::Constraint,
+                        message: format!("the floor {id:?} on the source edge {edge} is dropped: {}", inf.reason),
+                        code: None,
+                    });
+                }
+            }
+            self.p.intervals.retain(|r| !named.contains(&r.id));
             solved = self.drv.solver.solve(&self.region.edges, &self.p.intervals);
         }
         let intervals = match solved {
@@ -1619,7 +1644,7 @@ impl<'a, 'r> Planner<'a, 'r> {
             local.push(self.att(t, name, FailureKind::NotApplicable, "not registered"));
             return Ok(None);
         };
-        if self.carries_slits(t) && !CARRY_SCHEMES.contains(&name.as_str()) {
+        if self.carries_slits(t) && !s.takes_carried_cuts() {
             local.push(self.att(
                 t,
                 name,
@@ -2093,12 +2118,14 @@ impl<'a, 'r> Planner<'a, 'r> {
     }
 }
 
-/// Interval count of a firm size request: `round(length / size)`, at least 1.
-/// The surface schemes that conform to the carried slit chains of a face ([`crate::GenCtx::carried`]): the
-/// triangle schemes, which take them as embedded constraints. Any other scheme is passed over for a face
-/// that carries.
-const CARRY_SCHEMES: [&str; 3] = ["trimesh", "tridelaunay", "triadvance"];
+/// The machine code a solver refusal starts with (`mesh.iia_effort: ...`), if any: a refusal with
+/// a code is not a proof of infeasibility.
+fn refusal_code(reason: &str) -> Option<&str> {
+    let (code, _) = reason.split_once(':')?;
+    (code.starts_with("mesh.") && !code.contains(char::is_whitespace)).then_some(code)
+}
 
+/// Interval count of a firm size request: `round(length / size)`, at least 1.
 fn size_count(goal: f64) -> u32 {
     if goal.is_finite() { goal.round().clamp(1.0, f64::from(u32::MAX)) as u32 } else { 1 }
 }
