@@ -6,6 +6,7 @@
 #   old      W6-9 (5f6f2ee0) with the seconds of each search (hunk of the same patch)
 #   nofloors / noslit / noasm  new with the floor rows, the slit sum rows, the assembled-edge sum rows left out
 #   (one at a time, then all three)
+# OUTCOME=1 labels each search with its outcome; ABLATE=0 skips the legs that leave rows out.
 # ROUNDS interleaved rounds of new and old (default 3) for the seconds; the steps do not depend on the machine.
 set -u
 OUT=${JOB_OUT:-/tmp/w611-effort}; mkdir -p "$OUT"
@@ -29,6 +30,22 @@ assert b in s, "diag line"
 s = s.replace(b, "capped: {} secs {:.3}\",\n            p.nvar,\n            p.rows.len(),\n            cap.is_some(),\n            t0.elapsed().as_secs_f64()", 1)
 open(p, "w").write(s)
 PY
+if [ "${OUTCOME:-0}" = 1 ]; then # label the outcome of each search (solved, or the node budget ran out)
+for t in $NEW $OLD; do
+python3 - $t/crates/sm-sizing/src/iia.rs <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+a = "    let t0 = std::time::Instant::now();"
+b = "    PEAK_STEPS.with(|c| c.set(c.get().max(steps)));\n"
+assert b in s and "secs {:.3}" in s
+s = s.replace(b, b + "    let label = match &out {\n        Outcome::Solved(_) => \"solved\",\n        Outcome::Exhausted(Some(_)) => \"exhausted-with-incumbent\",\n        Outcome::Exhausted(None) => \"exhausted-none\",\n        Outcome::Effort => \"effort\",\n        _ => \"infeasible\",\n    };\n", 1)
+s = s.replace("secs {:.3}\"", "secs {:.3} outcome {}\"", 1)
+s = s.replace("t0.elapsed().as_secs_f64()\n        );", "t0.elapsed().as_secs_f64(),\n            label\n        );", 1)
+open(p, "w").write(s)
+PY
+done
+fi
 for t in $NEW $OLD; do
   sed 's|^    let mesh_text = |    if std::env::var_os("W69_PLAN_ONLY").is_some() { return; }\n    let mesh_text = |' $D/w69-beavrs/full.rs > $t/crates/sm-mesher/tests/it/w69full.rs
   grep -q 'mod w69full;' $t/crates/sm-mesher/tests/it/main.rs || echo 'mod w69full;' >> $t/crates/sm-mesher/tests/it/main.rs
@@ -52,6 +69,7 @@ for r in $(seq 1 ${ROUNDS:-3}); do
   leg new-$r $BN $NEW X=1
   leg old-$r $BO $OLD X=1
 done
+[ "${ABLATE:-1}" = 1 ] || { git -C $ROOT worktree remove --force $OLD 2> /dev/null; exit 0; }
 leg nofloors $BN $NEW W611_NO_FLOORS=1
 leg noslit $BN $NEW W611_NO_SLIT_ROWS=1
 leg noasm $BN $NEW W611_NO_ASM_ROWS=1
