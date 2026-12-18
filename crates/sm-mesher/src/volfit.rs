@@ -533,9 +533,9 @@ fn hang_columns(
         let e = m.vertex_class(VertexIx::new(v)).entity;
         match e.kind() {
             EntityKind::TopoVolume => true,
-            EntityKind::TopoFace => *cap_of.entry(e).or_insert_with(|| {
-                t.face_plane(e, 1e-9).ok().flatten().is_some_and(|(n, _)| n.cross(axis).norm() <= 1e-9)
-            }),
+            EntityKind::TopoFace => {
+                *cap_of.entry(e).or_insert_with(|| t.face_plane(e, 1e-9).ok().flatten().is_some_and(|(n, _)| n.cross(axis).norm() <= 1e-9))
+            }
             _ => false,
         }
     };

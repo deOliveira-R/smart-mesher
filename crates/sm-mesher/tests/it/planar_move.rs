@@ -137,7 +137,12 @@ fn the_move_adds_no_non_planar_face_on_the_nested_stack() {
     let r = run_move(&mut s, STACK);
     println!("nested stack: {} non-planar faces before the move, {} after, {} cells", r.before.len(), r.after.len(), r.cells);
     assert!(r.before.is_empty(), "the unmoved stack is planar: {:?}", r.before);
-    assert!(r.after.is_empty(), "the move makes {} faces non-planar, the worst by {:e}", r.after.len(), r.after.iter().map(|x| x.1).fold(0.0, f64::max));
+    assert!(
+        r.after.is_empty(),
+        "the move makes {} faces non-planar, the worst by {:e}",
+        r.after.len(),
+        r.after.iter().map(|x| x.1).fold(0.0, f64::max)
+    );
     assert_eq!(r.flipped, 0);
     assert!(r.nonconformal.is_empty(), "{:?}", r.nonconformal);
     let mut v: Vec<f64> = by_owner(&r.info).values().copied().collect();
@@ -154,10 +159,21 @@ fn the_move_adds_no_non_planar_face_on_the_nested_stack() {
 #[test]
 fn the_move_adds_no_non_planar_face_on_the_mini_beavrs() {
     let mut s = imported(&mini());
-    let r = run_move(&mut s, &format!("{SIZING}"));
+    let r = run_move(&mut s, SIZING);
     let new = newly_non_planar(&r);
-    println!("mini BEAVRS: {} non-planar faces before the move, {} after, {} new; {} cells", r.before.len(), r.after.len(), new.len(), r.cells);
-    assert!(new.is_empty(), "{} faces are planar before the move and not after it, the worst by {:e}", new.len(), new.iter().map(|x| x.1).fold(0.0, f64::max));
+    println!(
+        "mini BEAVRS: {} non-planar faces before the move, {} after, {} new; {} cells",
+        r.before.len(),
+        r.after.len(),
+        new.len(),
+        r.cells
+    );
+    assert!(
+        new.is_empty(),
+        "{} faces are planar before the move and not after it, the worst by {:e}",
+        new.len(),
+        new.iter().map(|x| x.1).fold(0.0, f64::max)
+    );
     assert!(r.after.len() <= r.before.len());
     assert_eq!(r.flipped, 0, "inverted cells");
     assert!(r.nonconformal.is_empty(), "not conformal: {:?}", r.nonconformal);
