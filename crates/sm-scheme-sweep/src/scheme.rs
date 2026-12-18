@@ -592,7 +592,7 @@ fn level_axis(t: &dyn TopologyView, first: &discover::Column) -> sm_scheme_api::
     }
     let d = ends(last)? - ends(first.vertex)?;
     let n = d.norm();
-    if !(n > 0.0) {
+    if n <= 0.0 || !n.is_finite() {
         return Err(bad_input("a column has no length"));
     }
     let d = d * (1.0 / n);

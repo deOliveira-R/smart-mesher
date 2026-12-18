@@ -240,8 +240,9 @@ fn mini_run(level: bool) -> Mini {
         &mut s,
         &format!(
             "{layers}{SIZING}let sel = [{list}]\n\
+             let au = mesh.auto(strategy: \"prism\", targets: sel)\n\
              let lr = mesh.level_report(targets: sel)\nprint \"report\", lr.pieces, lr.asking, lr.reached, lr.reached_not_asking, lr.marked_edges, lr.marks, lr.unreached, lr.layers_rule, lr.layers, lr.refined\nprint \"report_distance\", lr.distance\n\
-             let au = mesh.auto(strategy: \"prism\", targets: sel)\nlet m = mesh.run(targets: sel)\n\
+             let m = mesh.run(targets: sel)\n\
              let val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.valid, val.total\nprint \"valid_codes\", val.by_code\n\
              let q0 = mesh.quality(mesh: m.mesh[0], profile: \"openfoam\")\nfor mt in q0.metrics {{\n  print \"pre\", mt.metric, mt.n_fail, mt.summary.max\n}}\n\
              let cyl = all faces - all faces\nfor f in all faces {{\n  let fm = model.measure(entity: f)\n  let fdx = fm.bbox.hi[0] - fm.bbox.lo[0]\n  let fdy = fm.bbox.hi[1] - fm.bbox.lo[1]\n  let fdz = fm.bbox.hi[2] - fm.bbox.lo[2]\n  if fdz > 0.5 and fm.area > ((fdx * fdx + fdy * fdy) ** 0.5) * fdz * 1.000001 {{\n    set cyl = cyl | f\n  }}\n}}\n\
