@@ -1,0 +1,97 @@
+diff --git a/crates/sm-scheme-api/src/planner.rs b/crates/sm-scheme-api/src/planner.rs
+index b9b651ca..d4242346 100644
+--- a/crates/sm-scheme-api/src/planner.rs
++++ b/crates/sm-scheme-api/src/planner.rs
+@@ -359,7 +359,7 @@ impl<'a, 'r> Planner<'a, 'r> {
+             .flat_map(|c| c.slits.iter())
+             .flat_map(|p| p.edges().windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>())
+             .collect();
+-        for (a, b) in slit_rows {
++        for (a, b) in slit_rows.into_iter().filter(|_| std::env::var_os("W611_NO_SLIT_ROWS").is_none()) {
+             self.p.push_interval(Origin::Driver, IntervalConstraint::sum_equal(&[a], &[b]));
+         }
+         // An assembled edge has as many intervals as its chain's edges together (face-sets design 1.2).
+@@ -372,7 +372,7 @@ impl<'a, 'r> Planner<'a, 'r> {
+                 Some((*set, *e, chain.sources.iter().map(|x| x.0).collect()))
+             })
+             .collect();
+-        for (set, e, chain) in rows {
++        for (set, e, chain) in rows.into_iter().filter(|_| std::env::var_os("W611_NO_ASM_ROWS").is_none()) {
+             let origin = self.p.record_origin(set).cloned().unwrap_or(Origin::Driver);
+             self.p.push_interval(origin, IntervalConstraint::sum_equal(&[e], &chain));
+         }
+@@ -391,6 +391,39 @@ impl<'a, 'r> Planner<'a, 'r> {
+                 .ok_or_else(|| SchemeError::UnknownScheme { name: tp.scheme.clone(), target: tp.target })?;
+             s.interval_constraints(&icx, tp.target, &tp.params, &mut IntervalSink::new(&mut self.p, &tp.scheme, tp.target))?;
+         }
++        if std::env::var_os("W611_ROWS").is_some() {
++            let mut by: BTreeMap<String, usize> = BTreeMap::new();
++            let mut lin: BTreeSet<String> = BTreeSet::new();
++            let mut nlin = 0usize;
++            for r in &self.p.intervals {
++                let o = match &r.origin {
++                    crate::problem::Origin::Scheme { scheme, .. } => format!("scheme:{}", scheme.as_str()),
++                    crate::problem::Origin::Preference { scheme, .. } => format!("pref:{}", scheme.as_str()),
++                    crate::problem::Origin::Driver => "driver".to_owned(),
++                    crate::problem::Origin::Intent => "intent".to_owned(),
++                    crate::problem::Origin::Sizing => "sizing".to_owned(),
++                    _ => "other".to_owned(),
++                };
++                let k = match &r.item {
++                    IntervalConstraint::Fixed { .. } => "fixed".to_owned(),
++                    IntervalConstraint::Goal { .. } => "goal".to_owned(),
++                    IntervalConstraint::Range { max: None, .. } => "range-floor".to_owned(),
++                    IntervalConstraint::Range { .. } => "range".to_owned(),
++                    IntervalConstraint::Linear { terms, .. } => {
++                        nlin += 1;
++                        lin.insert(format!("{:?}", r.item));
++                        format!("linear{}", terms.len().min(6))
++                    }
++                    IntervalConstraint::EvenSum { .. } => "evensum".to_owned(),
++                    _ => "other".to_owned(),
++                };
++                *by.entry(format!("{o}/{k}")).or_default() += 1;
++            }
++            for (k, n) in &by {
++                eprintln!("w611 rows {k} {n}");
++            }
++            eprintln!("w611 rows total {} linear {nlin} distinct-linear {}", self.p.intervals.len(), lin.len());
++        }
+         let mut solved = self.drv.solver.solve(&self.region.edges, &self.p.intervals);
+         // The floors are a preference: a hard count or bound that reaches a source edge through the
+         // copy equalities and chain rows can make them unsatisfiable. Retry only on a proven
+@@ -702,6 +735,9 @@ impl<'a, 'r> Planner<'a, 'r> {
+     /// Returns the ids of the rows: they are a preference, and the caller drops them when the
+     /// intervals are infeasible with them (a hard count on the coarse edge).
+     fn keep_fine_edges(&mut self) -> Vec<ConstraintId> {
++        if std::env::var_os("W611_NO_FLOORS").is_some() {
++            return Vec::new();
++        }
+         let mut seen: BTreeSet<EntityId> = BTreeSet::new();
+         let mut rows: Vec<(Origin, EntityId, u32)> = Vec::new();
+         for rec in &self.p.set_copies {
+diff --git a/crates/sm-sizing/src/iia.rs b/crates/sm-sizing/src/iia.rs
+index 0a0e5423..03276c45 100644
+--- a/crates/sm-sizing/src/iia.rs
++++ b/crates/sm-sizing/src/iia.rs
+@@ -1194,16 +1194,18 @@ fn windowed(p: &Local, s: &mut Search, root: &[(i64, i64)], d: f64, capq: u128)
+ /// gets a feasibility-only pass before giving up.
+ fn solve_local(p: &Local, max_nodes: u64, max_steps: u64, cap: Option<u128>) -> Outcome {
+     let (mut effort, mut steps) = (false, 0u64);
++    let t0 = std::time::Instant::now();
+     let out = solve_local_in(p, max_nodes, max_steps, cap, &mut effort, &mut steps);
+     PEAK_STEPS.with(|c| c.set(c.get().max(steps)));
+     // Diagnostic only (never changes an answer): `SM_IIA_STEPS=1` prints the effort of each search.
+     static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+     if steps > 0 && *TRACE.get_or_init(|| std::env::var_os("SM_IIA_STEPS").is_some()) {
+         eprintln!(
+-            "iia: search of {} variables, {} rows: {steps} steps (guard {max_steps}), capped: {}",
++            "iia: search of {} variables, {} rows: {steps} steps (guard {max_steps}), capped: {} secs {:.3}",
+             p.nvar,
+             p.rows.len(),
+-            cap.is_some()
++            cap.is_some(),
++            t0.elapsed().as_secs_f64()
+         );
+     }
+     if effort { Outcome::Effort } else { out }

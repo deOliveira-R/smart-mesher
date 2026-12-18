@@ -1,0 +1,49 @@
+#!/bin/bash
+# W6-11 TIDY item 9: why the full deck's interval search takes 10.4e6 steps, against 3.9e6 at W6-9 (cloud, profiles
+# smart-mesh and gate, c3-standard-8), from the checkout root. Legs, each the plan stage of the full BEAVRS deck
+# (w69full, W69_PLAN_ONLY) with SM_IIA_STEPS=1:
+#   new      this tree with effort-probe.patch (a row census before the solve, the seconds of each search)
+#   old      W6-9 (5f6f2ee0) with the seconds of each search (hunk of the same patch)
+#   nofloors / noslit / noasm  new with the floor rows, the slit sum rows, the assembled-edge sum rows left out
+#   (one at a time, then all three)
+# ROUNDS interleaved rounds of new and old (default 3) for the seconds; the steps do not depend on the machine.
+set -u
+OUT=${JOB_OUT:-/tmp/w611-effort}; mkdir -p "$OUT"
+ROOT=$(pwd); D=$ROOT/docs/design/w6; OLD=/tmp/w611-old; NEW=/tmp/w611-new; TGT=/tmp/w611-target
+CORPUS=${SM_REFCORPUS_DIR:?}
+{ date; nproc; grep -m1 'model name' /proc/cpuinfo; free -g | head -2; git -C "$ROOT" log --oneline -1; } >> "$OUT/summary.txt" 2>&1
+python3 $D/profile-beavrs/mk.py --size thick:0.25:0.00035:0.65 --hz 10 --strategy prism --budget 100000000 --post none | tail -n +4 > "$OUT/script.smesh"
+rm -rf $NEW $OLD; mkdir -p $NEW $OLD
+tar --exclude=./target --exclude=./.git -cf - . | tar -xf - -C $NEW
+( cd $NEW && git -C $ROOT apply --directory=. /dev/null 2> /dev/null; patch -p1 < $D/face-sets/effort-probe.patch ) > "$OUT/patch-new.txt" 2>&1 || { echo "probe patch failed" | tee -a "$OUT/summary.txt"; cat "$OUT/patch-new.txt"; exit 1; }
+git -C $ROOT worktree add -f $OLD 5f6f2ee0 > "$OUT/worktree-old.txt" 2>&1 || { echo "no 5f6f2ee0" | tee -a "$OUT/summary.txt"; exit 1; }
+( cd $OLD && filterdiff -i '*/sm-sizing/*' $D/face-sets/effort-probe.patch 2> /dev/null | patch -p1 || sed -n '/sm-sizing\/src\/iia.rs/,$p' $D/face-sets/effort-probe.patch | sed '1i diff --git a/crates/sm-sizing/src/iia.rs b/crates/sm-sizing/src/iia.rs' | patch -p1 ) > "$OUT/patch-old.txt" 2>&1
+for t in $NEW $OLD; do
+  sed 's|^    let mesh_text = |    if std::env::var_os("W69_PLAN_ONLY").is_some() { return; }\n    let mesh_text = |' $D/w69-beavrs/full.rs > $t/crates/sm-mesher/tests/it/w69full.rs
+  grep -q 'mod w69full;' $t/crates/sm-mesher/tests/it/main.rs || echo 'mod w69full;' >> $t/crates/sm-mesher/tests/it/main.rs
+done
+build() { ( cd $1 && CARGO_TARGET_DIR=$TGT-$3 cargo test --release -p sm-mesher --test it --no-run > "$OUT/build-$3.log" 2>&1 ) || { tail -20 "$OUT/build-$3.log"; exit 1; }
+  grep -oE 'Executable tests/it/main.rs \(([^)]+)\)' "$OUT/build-$3.log" | sed -E 's/.*\((.*)\)/\1/' | tail -1; }
+BN=$(build $NEW x new); BO=$(build $OLD x old)
+echo "built $BN $BO" >> "$OUT/summary.txt"
+leg() { # name bin dir extra-env...
+  local name=$1 bin=$2 dir=$3 s e; shift 3
+  s=$(date +%s.%N)
+  ( cd $dir && env "$@" SM_IIA_STEPS=1 W611_ROWS=1 W69_PLAN_ONLY=1 SM_MESHER_TIMERS=1 W69_DECK="$CORPUS/beavrs-assembly" W69_SCRIPT="$OUT/script.smesh" \
+      timeout -s TERM ${FULLCAP:-3000} $bin w69full::w69_full_beavrs --include-ignored --nocapture --test-threads=1 > "$OUT/$name.log" 2> "$OUT/$name.err" ); rc=$?
+  e=$(date +%s.%N)
+  printf '%s rc=%s %.1f s, searches:\n' "$name" $rc "$(echo "$e - $s" | bc)" | tee -a "$OUT/summary.txt"
+  grep -E '^iia:' "$OUT/$name.err" | tee -a "$OUT/summary.txt"
+  grep -E '^w611 rows' "$OUT/$name.err" | tee -a "$OUT/summary.txt"
+  grep -E 'W69\|(stage|status|estimated|failure|blocker)' "$OUT/$name.log" | cut -c1-200 >> "$OUT/summary.txt"
+}
+for r in $(seq 1 ${ROUNDS:-3}); do
+  leg new-$r $BN $NEW X=1
+  leg old-$r $BO $OLD X=1
+done
+leg nofloors $BN $NEW W611_NO_FLOORS=1
+leg noslit $BN $NEW W611_NO_SLIT_ROWS=1
+leg noasm $BN $NEW W611_NO_ASM_ROWS=1
+leg none $BN $NEW W611_NO_FLOORS=1 W611_NO_SLIT_ROWS=1 W611_NO_ASM_ROWS=1
+git -C $ROOT worktree remove --force $OLD 2> /dev/null
+true
