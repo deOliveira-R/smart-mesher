@@ -1007,6 +1007,7 @@ mod tests {
     use super::*;
     use crate::patch::PatchBuilder;
     use crate::problem::CopyReason;
+    use sm_geom_api::Interval;
     use sm_topo_api::CellComplex;
     use sm_topo_api::fixtures::{BrickIds, brick, with_op};
 
@@ -1306,6 +1307,168 @@ mod tests {
                 }
                 assert!(sb > prev);
                 prev = sb;
+            }
+        }
+    }
+
+    /// Two open edges on the given curves: the start vertex of an edge is the point of its range end that
+    /// its sense calls the start. Returns the edges and their vertices (start, end).
+    #[allow(clippy::type_complexity)]
+    fn two_arcs(
+        a: (sm_geom_api::CurveDef, Interval, sm_topo_api::Sense),
+        b: (sm_geom_api::CurveDef, Interval, sm_topo_api::Sense),
+    ) -> (CellComplex, [EntityId; 2], [[EntityId; 2]; 2]) {
+        use sm_topo_api::{CurveCarrier, Sense, TopologyEdit};
+        let mut topo = CellComplex::new();
+        let out = with_op(&mut topo, sm_topo_api::OpId(1), |t| {
+            let mut edges = Vec::new();
+            let mut verts = Vec::new();
+            for (def, range, sense) in [a.clone(), b.clone()] {
+                let pt = |u: f64| match &def {
+                    sm_geom_api::CurveDef::Ellipse(x) => sm_geom_api::ParametricCurve::eval(x, u),
+                    sm_geom_api::CurveDef::Circle(x) => sm_geom_api::ParametricCurve::eval(x, u),
+                    sm_geom_api::CurveDef::Line(x) => sm_geom_api::ParametricCurve::eval(x, u),
+                    other => panic!("not a curve of this test: {other:?}"),
+                };
+                let (u0, u1) = if sense == Sense::Forward { (range.lo, range.hi) } else { (range.hi, range.lo) };
+                let (v0, v1) = (t.make_vertex(pt(u0))?, t.make_vertex(pt(u1))?);
+                let curve = t.shapes_mut()?.add_curve(def.clone())?;
+                edges.push(t.make_edge(v0, v1, Some(CurveCarrier { curve, range, sense }))?);
+                verts.push([v0, v1]);
+            }
+            Ok((edges, verts))
+        })
+        .expect("edges");
+        (topo, [out.0[0], out.0[1]], [out.1[0], out.1[1]])
+    }
+
+    /// Run `morph_curve` through `copy_patch_fit` with `max_shift > 0`: root nodes at the given curve
+    /// parameters of the root edge, the member running the same way as the root (`same`) or not.
+    fn morph_arcs(topo: &CellComplex, e: [EntityId; 2], v: [[EntityId; 2]; 2], root_points: &[Point3], same: bool) -> Vec<Point3> {
+        let mut ps = PatchSet::new();
+        let mut p = Patch::new(Target::Curve(e[0]));
+        for (k, pt) in root_points.iter().enumerate() {
+            p.nodes.push(PatchNode::new(NodeKey::new(e[0], k as u32 + 1), *pt, Param::None));
+        }
+        ps.insert(p).expect("root");
+        let vm = if same { [(v[0][0], v[1][0]), (v[0][1], v[1][1])] } else { [(v[0][0], v[1][1]), (v[0][1], v[1][0])] };
+        let n = root_points.len() as u32 + 1;
+        let shift = Transform::translation(Vector3::new(0.0, 5.0, 0.0));
+        let out = copy_patch_fit(topo, &ps, Target::Curve(e[0]), Target::Curve(e[1]), &shift, &vm, &|_| Some(n), false, 0.5, &[])
+            .unwrap_or_else(|e| panic!("{e}"));
+        out.nodes.iter().map(|x| x.point).collect()
+    }
+
+    /// Arc length from the start of the edge (range, sense) to the parameter `u`, normalised by the edge length.
+    fn arc_fraction(c: &dyn sm_geom_api::ParametricCurve, r: Interval, sense: sm_topo_api::Sense, u: f64) -> f64 {
+        let part = |lo: f64, hi: f64| if hi > lo { c.length(Interval::new(lo, hi), 1e-14).expect("length") } else { 0.0 };
+        let total = part(r.lo, r.hi);
+        let to = if sense == sm_topo_api::Sense::Forward { part(r.lo, u) } else { part(u, r.hi) };
+        to / total
+    }
+
+    /// The parameter of `p` on a curve of the test, next to `range` (the projection is in the principal range).
+    fn param_near(c: &dyn sm_geom_api::ParametricCurve, p: Point3, range: Interval) -> f64 {
+        let mut u = c.project(p, Some(0.5 * (range.lo + range.hi))).expect("projection").t;
+        if let Some(period) = c.domain().period {
+            while u > range.hi + 1e-9 {
+                u -= period;
+            }
+            while u < range.lo - 1e-9 {
+                u += period;
+            }
+        }
+        u
+    }
+
+    /// The arc-length arm of `morph_curve` (a curve of varying speed): on non-closed ellipse arcs of two
+    /// different ellipses, whose ranges straddle the point where the projection wraps, every member node lies
+    /// on the member curve at the normalised arc length of its root node (or one minus it when the member
+    /// runs the other way), for each sense of each edge. The parameter fraction would be far from that.
+    #[test]
+    fn a_morphed_ellipse_arc_keeps_the_normalised_arc_length_of_its_nodes() {
+        use sm_geom_api::{CurveDef, Ellipse, Frame, ParametricCurve};
+        use sm_topo_api::Sense;
+        let e1 = Ellipse::new(Frame::at(Point3::new(0.0, 0.0, 0.0)), 3.0, 1.0).expect("ellipse");
+        let e2 = Ellipse::new(Frame::at(Point3::new(0.0, 5.0, 0.0)), 3.3, 1.1).expect("ellipse");
+        // Ranges inside the principal range of the projection, across it and past 2 pi, where the projection
+        // comes back a period away from the edge (above or below) and the arm must wrap it.
+        let ranges = [
+            (Interval::new(-1.0, 1.2), Interval::new(-0.8, 1.1), [-0.7, -0.1, 0.4, 1.0]),
+            (Interval::new(2.6, 3.9), Interval::new(2.5, 3.7), [2.8, 3.1, 3.4, 3.7]),
+            (Interval::new(6.5, 7.8), Interval::new(6.4, 7.6), [6.7, 7.0, 7.3, 7.6]),
+        ];
+        let mut far_from_the_parameter = false;
+        let senses = [
+            (Sense::Forward, Sense::Forward, true),
+            (Sense::Forward, Sense::Forward, false),
+            (Sense::Reversed, Sense::Forward, true),
+            (Sense::Forward, Sense::Reversed, false),
+            (Sense::Reversed, Sense::Reversed, true),
+            (Sense::Reversed, Sense::Reversed, false),
+        ];
+        for ((r1, r2, us), (s1, s2, same)) in ranges.into_iter().flat_map(|r| senses.into_iter().map(move |c| (r, c))) {
+            let (topo, e, v) = two_arcs((CurveDef::Ellipse(e1.clone()), r1, s1), (CurveDef::Ellipse(e2.clone()), r2, s2));
+            let root: Vec<Point3> = us.iter().map(|u| e1.eval(*u)).collect();
+            let got = morph_arcs(&topo, e, v, &root, same);
+            assert_eq!(got.len(), us.len());
+            for (u, p) in us.iter().zip(&got) {
+                let s_root = arc_fraction(&e1, r1, s1, *u);
+                let want = if same { s_root } else { 1.0 - s_root };
+                let ub = param_near(&e2, *p, r2);
+                assert!((e2.eval(ub) - *p).norm() < 1e-12, "{s1:?} {s2:?} same={same}: the node is off the member curve");
+                let have = arc_fraction(&e2, r2, s2, ub);
+                assert!((have - want).abs() < 1e-12, "{s1:?} {s2:?} same={same} u={u}: arc length {have} against {want}");
+                // The parameter fraction, as a line or a circle would use it.
+                let frac = (ub - r2.lo) / (r2.hi - r2.lo);
+                let frac = if s2 == Sense::Forward { frac } else { 1.0 - frac };
+                far_from_the_parameter |= (frac - want).abs() > 1e-3;
+            }
+        }
+        assert!(far_from_the_parameter, "the parameter fraction is the arc length: the ellipse is too tame for the test");
+    }
+
+    /// Lines and circle arcs have uniform speed: the arm is not taken, the node is the point at the parameter
+    /// fraction of the root node (the bits of the plan before the arc-length arm).
+    #[test]
+    fn a_morphed_line_or_circle_arc_keeps_the_bits_of_the_parameter_fraction() {
+        use sm_geom_api::{Circle, CurveDef, Frame, Line};
+        use sm_topo_api::Sense;
+        let line = |o: Point3, d: Vector3| CurveDef::Line(Line::new(o, d).expect("line"));
+        let circle = |c: Point3, r: f64| CurveDef::Circle(Circle::new(Frame::at(c), r).expect("circle"));
+        let cases = [
+            (
+                line(Point3::new(0.0, 0.0, 0.0), Vector3::new(1.0, 0.0, 0.0)),
+                Interval::new(0.0, 1.0),
+                line(Point3::new(0.0, 5.0, 0.0), Vector3::new(1.0, 0.1, 0.0)),
+                Interval::new(0.0, 1.5),
+            ),
+            (
+                circle(Point3::new(0.0, 0.0, 0.0), 2.0),
+                Interval::new(0.2, 1.5),
+                circle(Point3::new(0.0, 5.0, 0.0), 2.5),
+                Interval::new(0.2, 1.4),
+            ),
+        ];
+        for (a, ra, b, rb) in cases {
+            for (s1, s2, same) in [
+                (Sense::Forward, Sense::Forward, true),
+                (Sense::Reversed, Sense::Forward, false),
+                (Sense::Forward, Sense::Reversed, true),
+                (Sense::Reversed, Sense::Reversed, false),
+            ] {
+                let (topo, e, v) = two_arcs((a.clone(), ra, s1), (b.clone(), rb, s2));
+                let root: Vec<Point3> = [0.15, 0.4, 0.55, 0.9].iter().map(|f| geom::edge_point(&topo, e[0], *f).expect("point")).collect();
+                let got = morph_arcs(&topo, e, v, &root, same);
+                let (cs, ccs) = geom::edge_curve(&topo, e[0]).expect("curve");
+                let mid = geom::edge_param(&ccs, 0.5);
+                for (p, q) in root.iter().zip(&got) {
+                    let u = cs.project(*p, Some(mid)).expect("projection").t;
+                    let s = edge_fraction(&ccs, u);
+                    let want = geom::edge_point(&topo, e[1], if same { s } else { 1.0 - s }).expect("point");
+                    let bits = |x: Point3| [x.x.to_bits(), x.y.to_bits(), x.z.to_bits()];
+                    assert_eq!(bits(*q), bits(want), "{s1:?} {s2:?} same={same}");
+                }
             }
         }
     }

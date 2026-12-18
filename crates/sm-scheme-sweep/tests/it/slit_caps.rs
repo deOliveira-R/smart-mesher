@@ -506,7 +506,15 @@ fn same_slit_in_consecutive_planes(eps: f64) {
             let foot = at(p, z).unwrap_or_else(|| panic!("eps {eps}: chain node {i} of slit A at z = {z}"));
             let up = edges
                 .iter()
-                .filter_map(|(a, c)| if *a == foot { Some(*c) } else if *c == foot { Some(*a) } else { None })
+                .filter_map(|(a, c)| {
+                    if *a == foot {
+                        Some(*c)
+                    } else if *c == foot {
+                        Some(*a)
+                    } else {
+                        None
+                    }
+                })
                 .any(|q| (all[q][2] - z_layer).abs() < 1e-9 && (all[q][0] - p.0).hypot(all[q][1] - p.1) < 4.0 * eps.max(1e-9));
             assert!(up, "eps {eps}: the chain node {i} of slit A at z = {z} has no column towards z = {z_next}");
         }
