@@ -65,7 +65,10 @@ fn measure() -> (BTreeMap<String, Row>, u64, u64) {
         let st = s.workspace().state();
         let ml = st.layer::<ModelLayer>().expect("model");
         let topo = ml.topo();
-        topo.cells(Dim::Volume).iter().map(|&v: &EntityId| (v.serial(), topo.volume_faces(v).iter().map(|f| f.serial()).collect())).collect()
+        topo.cells(Dim::Volume)
+            .iter()
+            .map(|&v: &EntityId| (v.serial(), topo.volume_faces(v).iter().map(|f| f.serial()).collect()))
+            .collect()
     };
     let kind_of = |v: u64| -> &'static str {
         if act.get(&v).is_none_or(|(sch, _)| sch != "sweep") {
@@ -99,11 +102,15 @@ fn measure() -> (BTreeMap<String, Row>, u64, u64) {
             let mut one = imported(&mini());
             let o = script(
                 &mut one,
-                &format!("{SIZING}let sel = [Volume#{r}]\nlet a1 = mesh.auto(strategy: \"prism\", targets: sel)\nlet p1 = mesh.plan(targets: sel)\nprint \"st\", p1.status\nif p1.status == \"will_run\" {{\n  print \"est\", p1.estimated_cells\n  let m1 = mesh.run(targets: sel)\n  let mi = mesh.info(mesh: m1.mesh[0])\n  print \"cells\", mi.cells\n}}\nif p1.status == \"infeasible\" {{\n  print \"why\", p1.failure.message\n}}\n"),
+                &format!(
+                    "{SIZING}let sel = [Volume#{r}]\nlet a1 = mesh.auto(strategy: \"prism\", targets: sel)\nlet p1 = mesh.plan(targets: sel)\nprint \"st\", p1.status\nif p1.status == \"will_run\" {{\n  print \"est\", p1.estimated_cells\n  let m1 = mesh.run(targets: sel)\n  let mi = mesh.info(mesh: m1.mesh[0])\n  print \"cells\", mi.cells\n}}\nif p1.status == \"infeasible\" {{\n  print \"why\", p1.failure.message\n}}\n"
+                ),
             );
             let o = o["output"].as_str().unwrap_or_default().to_owned();
-            let e: u64 = lines(&o, "est ").next().and_then(|x| x.parse().ok()).unwrap_or_else(|| panic!("no estimate for Volume#{r} ({k}) in {o}"));
-            let c: u64 = lines(&o, "cells ").next().and_then(|x| x.parse().ok()).unwrap_or_else(|| panic!("no cells for Volume#{r} in {o}"));
+            let e: u64 =
+                lines(&o, "est ").next().and_then(|x| x.parse().ok()).unwrap_or_else(|| panic!("no estimate for Volume#{r} ({k}) in {o}"));
+            let c: u64 =
+                lines(&o, "cells ").next().and_then(|x| x.parse().ok()).unwrap_or_else(|| panic!("no cells for Volume#{r} in {o}"));
             reps_row.push((r, e, c));
         }
         rows.insert((*k).to_owned(), (vs.len() as u64, cells, reps_row));

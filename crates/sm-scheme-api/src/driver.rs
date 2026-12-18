@@ -683,20 +683,31 @@ impl<'r> Driver<'r> {
     }
 
     /// Upper-leaning cell count estimate of `plan` for the volumes in `targets`, summed per
-    /// volume. The budget refuses on this figure, so it errs high: on the table of
-    /// `sm-mesher` `estimate_table` it is at least the cells the mesh has, and at most 2.5 times
-    /// them on the structured in-repo shapes with a uniform size (2.0 on tets); the largest ratio of the
-    /// table is 2.91, the corpus `openmc-pin` on hex at size 0.05. It has no upper bound when the
-    /// size field coarsens inward: only the planned boundary spacing is seen.
+    /// volume. The budget refuses on this figure, so it errs high. It is [`Driver::estimate_cells_sized`]
+    /// without a size field: the interior of a face is taken at the planned boundary spacing.
+    ///
+    /// Measured against the mesh (`sm-mesher` `estimate_table`): at least the cells the mesh has,
+    /// and at most 2.5 times them on the structured in-repo shapes with a uniform size (2.0 on
+    /// tets); the largest ratio of the table is 2.91, the corpus `openmc-pin` on hex at size 0.05.
+    /// It has no upper bound when the size field coarsens inward: only the planned boundary
+    /// spacing is seen (the sized form sees the field).
     ///
     /// - **swept** (the plan gives a face the role [`Role::SweepSource`] for the volume): per
     ///   source face, its planned cell count times the planned axial count (the sum of interval
-    ///   counts along one column of the linking faces). A source face meshed by `map` is exact
-    ///   (`i * j` from its solved layout). Any other source face is `area / h^2` plus half a cell
-    ///   per boundary interval (quads) or `4/sqrt(3) area / h^2` (triangle-only caps), times a
-    ///   density factor for the scheme (o-grid, paved quads, paved quads around holes, triangles),
-    ///   with the area of the polygon through the planned boundary nodes and `h` the mean planned
-    ///   boundary spacing of the face;
+    ///   counts along one column of the linking faces; every column of a sweep has the same
+    ///   count). The cells of a source face:
+    ///   - a face meshed by `map` is exact (`i * j` from its solved layout);
+    ///   - a copy has the cells of its class root; a face assembled by a set copy has the sum of
+    ///     the cells of its source faces (the faces of its finer partition, meshed on their own);
+    ///   - triangles only: `TRI_FILL * 4/sqrt(3) * area * mean(h^-2)`, at least the Euler floor
+    ///     `nodes + 2 * loops - 4` of a triangulation with no interior node (exact, since the
+    ///     boundary nodes are planned);
+    ///   - quads: `area / h^2` plus half a cell per boundary interval, times a density factor for
+    ///     the scheme (o-grid, paved quads, paved quads around holes);
+    ///
+    ///   with the area of the polygon through the planned boundary nodes, `h` the mean planned
+    ///   boundary spacing of the face and `mean(h^-2)` that spacing to the minus two (or, with a
+    ///   size field, its mean over the face);
     /// - **tetrahedral** (a scheme with [`Caps::TET`], not hex or wedge): `12 V w + T`, with `V`
     ///   the volume, `w` the area-weighted mean of `h^-3` over its boundary faces, and `T` the
     ///   equilateral boundary triangles `4/sqrt(3) area / h^2`;
@@ -706,15 +717,23 @@ impl<'r> Driver<'r> {
     ///   over the whole plan.
     ///
     /// A swept or tetrahedral volume whose faces or axial count cannot be measured takes the last
-    /// rule. See DESIGN.md, W6-5, for the factors and the table they come from.
+    /// rule. See DESIGN.md, W6-5 and W6-11, for the factors and the tables they come from.
     pub fn estimate_cells(plan: &Plan, view: &dyn TopologyView, targets: &[EntityId]) -> f64 {
         Self::estimate_cells_sized(plan, view, targets, None)
     }
 
-    /// [`Driver::estimate_cells`] with the size field the plan was made with: a face meshed by
-    /// triangles or paved quads has its interior density taken from the field (the mean of
-    /// `h^-2` over the face) instead of the boundary spacing alone, which is what a field that
-    /// coarsens inward needs.
+    /// [`Driver::estimate_cells`] with the size field the plan was made with. A face meshed by
+    /// triangles or quads has its interior density taken from the field: the mean of `h(p)^-2`
+    /// over the face, with `h(p)` the field limited by the growth from the planned boundary
+    /// (`h_b + 0.5 d` at distance `d` from a boundary node), and never denser than the planned
+    /// boundary spacing alone. That is what a field that coarsens inward needs (the thickness
+    /// field of the BEAVRS decks: the estimate was 2.2 to 2.5 times the cells with the boundary
+    /// spacing only, and is 1.14 to 1.17 times with the field).
+    ///
+    /// What the estimate knows at plan time: the boundary nodes of every face (exact), the
+    /// layer count of every sweep (exact), which faces are copies or assemblies of which (exact).
+    /// What it does not: the interior nodes a triangulation adds, which depend on the field and on
+    /// the mesher's refinement: they are the term the field and the triangle density factor `TRI_FILL` estimate.
     pub fn estimate_cells_sized(plan: &Plan, view: &dyn TopologyView, targets: &[EntityId], size: Option<&dyn SizeField>) -> f64 {
         let mut memo: BTreeMap<EntityId, f64> = BTreeMap::new();
         let geo = |counts: &mut dyn Iterator<Item = u32>| -> Option<f64> {
@@ -1008,11 +1027,20 @@ const TRI_PER_AREA: f64 = 2.309_401_076_758_503;
 /// Quad faces with holes that the o-grid does not take (paved): `pave` puts several times the
 /// cells of `area / h^2` around a hole when the gap to the outer loop is under `h`.
 const HOLE_FILL: f64 = 3.6;
-/// Triangle faces: the advancing front gives edges shorter than `h`.
+/// Triangle faces: the cells of the triangle mesher over `4/sqrt(3) * area * mean(h^-2)`. The largest
+/// ratio measured on the faces of the three BEAVRS decks (the 3x3 fixture, the 17x17 assembly, the
+/// full deck) is 1.46 (thin rings of two loops, whose Euler floor is itself 0.5 to 0.7 of the cells);
+/// a 1.4 held before on uniform sizes. Triangle faces of the decks lie between 1.0 and 1.46.
 const TRI_FILL: f64 = 1.5;
 
 /// Estimated cells of the volume `vol` when the plan sweeps it (see [`Driver::estimate_cells`]).
-fn swept_cells(plan: &Plan, view: &dyn TopologyView, vol: EntityId, size: Option<&dyn SizeField>, memo: &mut BTreeMap<EntityId, f64>) -> Option<f64> {
+fn swept_cells(
+    plan: &Plan,
+    view: &dyn TopologyView,
+    vol: EntityId,
+    size: Option<&dyn SizeField>,
+    memo: &mut BTreeMap<EntityId, f64>,
+) -> Option<f64> {
     let me = Target::Volume(vol);
     let (mut sources, mut targets_f, mut linking) = (Vec::new(), Vec::new(), Vec::new());
     for &f in view.volume_faces(vol) {
@@ -1212,7 +1240,7 @@ fn mean_inverse_square(st: &FaceStat, size: &dyn SizeField) -> Option<f64> {
     }
     let span = (hi[0] - lo[0]).max(hi[1] - lo[1]);
     // A face that is not flat to a thousandth of its extent is not sampled in a plane.
-    if !(span > 0.0) || ext > 1e-3 * span {
+    if span.is_nan() || span <= 0.0 || ext > 1e-3 * span {
         return None;
     }
     let (dx, dy) = ((hi[0] - lo[0]) / FIELD_GRID as f64, (hi[1] - lo[1]) / FIELD_GRID as f64);
@@ -1231,7 +1259,7 @@ fn mean_inverse_square(st: &FaceStat, size: &dyn SizeField) -> Option<f64> {
             }
         }
         xs.sort_by(f64::total_cmp);
-        for pair in xs.chunks_exact(2) {
+        for pair in xs.as_chunks::<2>().0 {
             let (i0, i1) = (((pair[0] - lo[0]) / dx - 0.5).ceil().max(0.0) as usize, ((pair[1] - lo[0]) / dx - 0.5).floor());
             if i1 < 0.0 {
                 continue;
@@ -1268,7 +1296,13 @@ fn boundary_limit(polys: &[Vec<[f64; 2]>], st: &FaceStat, q: [f64; 2]) -> f64 {
 /// of its sources' cells for a face assembled by a set copy; else the bulk and boundary terms of
 /// [`FaceStat`] times the density factor of its scheme ([`QUAD_FILL`], [`OGRID_FILL`],
 /// [`TRI_FILL`]). A copy has the cells of its class root. `memo` keeps each face once per estimate.
-fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId, size: Option<&dyn SizeField>, memo: &mut BTreeMap<EntityId, f64>) -> Option<f64> {
+fn face_cells(
+    plan: &Plan,
+    view: &dyn TopologyView,
+    face: EntityId,
+    size: Option<&dyn SizeField>,
+    memo: &mut BTreeMap<EntityId, f64>,
+) -> Option<f64> {
     face_cells_at(plan, view, face, size, memo, 0)
 }
 
