@@ -744,7 +744,10 @@ impl<'r> Driver<'r> {
         let Some(max) = self.options.max_cells else {
             return Ok(());
         };
-        let cells = Self::estimate_cells(plan, input.topo, input.selection);
+        // The field of the planning run (the override, else the built-in one of the plan's sizing).
+        let owned = if self.size.is_none() { field_for(plan.sizing.as_ref()).ok().flatten() } else { None };
+        let field: Option<&dyn SizeField> = self.size.or(owned.as_deref());
+        let cells = Self::estimate_cells_sized(plan, input.topo, input.selection, field);
         if cells > max as f64 {
             return Err(SchemeError::OverBudget { cells, max });
         }
@@ -1152,7 +1155,7 @@ fn face_stat(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<Fac
 }
 
 /// Grid points per axis of [`mean_inverse_square`].
-const FIELD_GRID: usize = 32;
+const FIELD_GRID: usize = 16;
 /// Growth of the size away from the planned boundary that the estimate assumes at most: a point
 /// at distance `d` from a boundary node of spacing `h` is not sized above `h + FIELD_GROWTH * d`.
 const FIELD_GROWTH: f64 = 0.5;
@@ -1258,10 +1261,49 @@ fn boundary_limit(polys: &[Vec<[f64; 2]>], st: &FaceStat, q: [f64; 2]) -> f64 {
     st.h() + FIELD_GROWTH * d2.sqrt()
 }
 
-/// Planned cells of the surface mesh of `face`: `i * j` from the layout of a `map` face, else
-/// the bulk and boundary terms of [`FaceStat`] times the density factor of its scheme
-/// ([`QUAD_FILL`], [`OGRID_FILL`], [`TRI_FILL`]).
+/// Planned cells of the surface mesh of `face`: `i * j` from the layout of a `map` face; the sum
+/// of its sources' cells for a face assembled by a set copy; else the bulk and boundary terms of
+/// [`FaceStat`] times the density factor of its scheme ([`QUAD_FILL`], [`OGRID_FILL`],
+/// [`TRI_FILL`]). A copy has the cells of its class root. `memo` keeps each face once per estimate.
 fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId, size: Option<&dyn SizeField>, memo: &mut BTreeMap<EntityId, f64>) -> Option<f64> {
+    face_cells_at(plan, view, face, size, memo, 0)
+}
+
+/// Depth bound of the set-copy recursion (a source of a set copy is a face with its own mesh;
+/// the plan makes the relation a forest, the bound only guards a malformed plan).
+const ASSEMBLY_DEPTH: u32 = 8;
+
+fn face_cells_at(
+    plan: &Plan,
+    view: &dyn TopologyView,
+    face: EntityId,
+    size: Option<&dyn SizeField>,
+    memo: &mut BTreeMap<EntityId, f64>,
+    depth: u32,
+) -> Option<f64> {
+    let me = Target::Surface(face);
+    if let Some(root) = plan.copy_of(me).and_then(|(c, _)| c.root.entity())
+        && root != face
+    {
+        return face_cells_at(plan, view, root, size, memo, depth);
+    }
+    if let Some(&n) = memo.get(&face) {
+        return Some(n);
+    }
+    let n = face_cells_own(plan, view, face, size, memo, depth)?;
+    memo.insert(face, n);
+    Some(n)
+}
+
+fn face_cells_own(
+    plan: &Plan,
+    view: &dyn TopologyView,
+    face: EntityId,
+    size: Option<&dyn SizeField>,
+    memo: &mut BTreeMap<EntityId, f64>,
+    depth: u32,
+) -> Option<f64> {
+    let me = Target::Surface(face);
     if let Some(l) = plan.layout(face)
         && l.rule == VertexRule::Map
         && l.sides.len() == 4
@@ -1272,19 +1314,24 @@ fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId, size: Option
         };
         return Some(f64::from(side_count(true)?) * f64::from(side_count(false)?));
     }
-    if let Some(&n) = memo.get(&face) {
-        return Some(n);
+    // Assembled: the faces of the finer partition are meshed on their own, and the face is their union.
+    if let Some(rec) = assembled_by(plan, me)
+        && depth < ASSEMBLY_DEPTH
+    {
+        let mut sum = 0.0;
+        for &src in &rec.item.sources {
+            sum += face_cells_at(plan, view, src, size, memo, depth + 1)?;
+        }
+        return Some(sum);
     }
     let st = face_stat(plan, view, face)?;
     let h = st.h();
-    // A copy has the cell count of its class root.
-    let me = Target::Surface(face);
-    let target = plan.target(plan.copy_of(me).map_or(me, |(c, _)| c.root))?;
+    let target = plan.target(me)?;
     let inv_h2 = size.and_then(|f| mean_inverse_square(&st, f)).unwrap_or(1.0 / (h * h));
     let n = if target.caps.contains(Caps::TRI) && !target.caps.contains(Caps::QUAD) {
         // Equilateral triangles: 4 / sqrt(3) per h^2; and the Euler floor of a triangulation of a
-        // polygon with `loops - 1` holes and no interior node: boundary nodes + 2 * holes (the
-        // boundary nodes are planned, so the floor is exact).
+        // polygon with `loops - 1` holes and no interior node: boundary nodes + 2 * holes - 2
+        // (the boundary nodes are planned, so the floor is exact).
         let floor = st.nodes + 2.0 * (st.loops as f64) - 4.0;
         let bulk = TRI_FILL * TRI_PER_AREA * st.area * inv_h2;
         bulk.max(floor)
@@ -1298,7 +1345,6 @@ fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId, size: Option
         };
         fill * (st.area * inv_h2 + 0.5 * st.nodes)
     };
-    memo.insert(face, n);
     Some(n)
 }
 
