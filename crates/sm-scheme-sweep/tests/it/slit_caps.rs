@@ -425,3 +425,43 @@ fn slit_ends_are_matched_vertices_and_the_fixture_is_what_it_says() {
     let s1 = ends(b.slits[1]);
     assert!((s1[0].0 - 1.5).abs() < 1e-12 && (s1[1].0 - 2.0).abs() < 1e-12, "{s1:?}");
 }
+
+/// W6-11 TIDY item 7: slits of four and five intervals have interior chain nodes (three and four of
+/// them). The sweep must give each a column that ends on its image in the next plane (the
+/// carried-slit branch of the emit), and the chains stay paths of mesh edges in every plane.
+#[test]
+fn slits_of_four_and_five_intervals_have_a_column_at_every_interior_chain_node() {
+    let (na, nb) = (4u32, 5u32);
+    let b = build(&[Slit::A, Slit::B, Slit::A], EPS, na, nb);
+    let out = mesh_with(&registry_tri(), &b.topo, &Model::new(), &b.volumes, &intent_of(&b), &Sequential).unwrap_or_else(|e| panic!("{e}"));
+    let m = &out.finished.mesh;
+    assert!(validate(m).is_empty(), "{:?}", validate(m));
+    assert!(nonconformal(m).is_empty(), "{:?}", nonconformal(m));
+    let all = coords(m);
+    // Every mesh edge, from every face.
+    let mut edges: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for f in 0..m.count(MeshEntityKind::Face) {
+        let vs = m.face_vertices(FaceIx::new(f));
+        for i in 0..vs.len() {
+            let (a, c) = (vs[i].get(), vs[(i + 1) % vs.len()].get());
+            edges.insert((a.min(c), a.max(c)));
+        }
+    }
+    let at = |p: (f64, f64), z: f64| all.iter().position(|q| (q[2] - z).abs() < 1e-9 && (q[0] - p.0).hypot(q[1] - p.1) < 1e-9);
+    for k in 0..3usize {
+        let (o, z) = (off(k, EPS), k as f64);
+        assert!(has_chain(m, z, (1.0 + o, 0.0), (1.0 + o, 0.5), na), "slit A at z = {z}");
+        assert!(has_chain(m, z, (2.0, 1.0 + o), (1.5, 1.0 + o), nb), "slit B at z = {z}");
+    }
+    // Interior nodes of the slit that is a real edge of plane 0 (A, `na` intervals): each is the foot of a
+    // column of three intervals whose first node lies one third up and within the morph of it.
+    let o = off(0, EPS);
+    for i in 1..na {
+        let p = (1.0 + o, 0.5 * f64::from(i) / f64::from(na));
+        let foot = at(p, 0.0).unwrap_or_else(|| panic!("the chain node {i} of slit A at z = 0"));
+        let up = edges.iter().filter_map(|(a, c)| if *a == foot { Some(*c) } else if *c == foot { Some(*a) } else { None }).any(|q| {
+            (all[q][2] - 1.0 / 3.0).abs() < 1e-9 && (all[q][0] - p.0).hypot(all[q][1] - p.1) < 4.0 * EPS
+        });
+        assert!(up, "the chain node {i} of slit A has no column");
+    }
+}

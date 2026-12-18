@@ -80,7 +80,7 @@ fn cap_groups(t: &dyn TopologyView, volume: EntityId, faces: &[EntityId]) -> Vec
 /// imprinted by neighbours of a different extent), the lowest valid pair of sets. `None` when
 /// no two opposite planar groups of the same size above one give columns. With [`Reach::Near`]
 /// vertices a small distance apart are matched (a gradual shift, `CopyFit::Morph`); `near_msg`
-/// keeps the first refusal that names the near limit.
+/// keeps the refusal of the closest pair that names the near limit.
 fn cap_set_columns(
     t: &dyn TopologyView,
     volume: EntityId,
@@ -111,9 +111,27 @@ fn cap_set_columns(
     None
 }
 
-/// Keep the first refusal that is about the near limit (the message of a pair just beyond it).
+/// How far beyond the near limit a refusal is: `delta / limit` of the "more than the near limit" form
+/// (at least 1; the closer to 1, the nearer the pair is to being accepted). Any other near-limit form
+/// (an ambiguous match) ranks after every such pair.
+fn near_excess(msg: &str) -> f64 {
+    if !msg.contains("more than the near limit") {
+        return f64::INFINITY;
+    }
+    let nums: Vec<f64> = msg
+        .split(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | 'e' | '-' | '+')))
+        .filter(|w| w.contains('e') && w.contains('.'))
+        .filter_map(|w| w.parse::<f64>().ok())
+        .collect();
+    match nums.as_slice() {
+        [delta, limit, ..] if *limit > 0.0 => delta / limit,
+        _ => f64::INFINITY,
+    }
+}
+
+/// Keep the refusal about the near limit of the closest pair, the one just beyond it (the first of equals).
 fn note_near(slot: &mut Option<String>, msg: &str) {
-    if slot.is_none() && msg.contains("near limit") {
+    if msg.contains("near limit") && slot.as_deref().is_none_or(|old| near_excess(msg) < near_excess(old)) {
         *slot = Some(msg.to_owned());
     }
 }
@@ -664,5 +682,34 @@ impl Scheme for Sweep {
             .map_err(|e| GenerateFailure::new(target, crate::NAME, sm_scheme_api::FailureKind::Constraint, e.to_string()))?;
         let st = columns_of(cx.data(target)).map_err(|e| GenerateFailure::fatal(target, crate::NAME, e.to_string()))?;
         generate_prism(cx, target, &st, &sp)
+    }
+}
+
+#[cfg(test)]
+mod near_tests {
+    use super::{near_excess, note_near};
+
+    fn far(delta: &str, limit: &str) -> String {
+        format!("vertex 3 of the source: the nearest vertex 9 of the target is {delta} from its image, more than the near limit {limit} (0.1 of 1.000e0, the shortest model edge at the two vertices)")
+    }
+
+    #[test]
+    fn the_closest_pair_beyond_the_limit_is_the_one_kept() {
+        let (a, b, c) = (far("5.000e-1", "1.000e-1"), far("1.200e-1", "1.000e-1"), far("3.000e-1", "1.000e-1"));
+        assert!((near_excess(&b) - 1.2).abs() < 1e-12, "{}", near_excess(&b));
+        let mut slot = None;
+        note_near(&mut slot, "unrelated refusal");
+        assert_eq!(slot, None);
+        for m in [&a, &b, &c] {
+            note_near(&mut slot, m);
+        }
+        assert_eq!(slot.as_deref(), Some(b.as_str()));
+        // An ambiguity message ranks after any pair beyond the limit, and an equal one keeps the first.
+        note_near(&mut slot, "vertex 3 of the source: the target vertices 9 (1.0e-2) and 8 (2.0e-2) are both within the near limit of its image");
+        assert_eq!(slot.as_deref(), Some(b.as_str()));
+        let mut first = None;
+        note_near(&mut first, &a);
+        note_near(&mut first, &a.replace("vertex 3", "vertex 4"));
+        assert_eq!(first.as_deref(), Some(a.as_str()));
     }
 }
