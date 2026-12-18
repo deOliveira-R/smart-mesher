@@ -69,6 +69,10 @@ None. `beavrs_sweep` counts are unchanged (371 volumes, 0 refused); no hash is a
 
 Any row that records the geometry hash of a mesh that goes through `preserve_volume` on a mesh with columns that hang (nested caps). Hash sources I know: the mini BEAVRS mesh (`beavrs_sweep::...deterministic...` asserts equality of runs, not a value), the full deck geometry hash (not pinned). The 17x17 exit hashes `5f5845765a12fe83 c756d7e30cfdff37` are in the downstream job (below).
 
+## Checks
+
+Mini fixture, old move and new move: jobs `20261218-080211-w611-planar-mini-old` (tests red: 12,566 new; nested stack 40 new) and `20261218-082101-w611-planar-mini-new` (tests green, c3d-standard-8, `run.sh mini`). Full deck: `20261218-080220-w611-planar-full-old` and `20261218-084201-w611-planar-full-new` (c3d-highmem-8, `FULLCAP=6000 bash docs/design/w6/w611-planar/run.sh full`, 16 min of run, 35.5 GB peak). `tools/cloud/run.sh crates sm-mesher sm-mesher`: `20261218-095811-w611-planar-crates2` green (fmt, build, tests at N and 1 thread, both clippys; the first run, `20261218-090120-w611-planar-crates`, failed only on fmt and one `useless_format` of the new test file, tests green). `tools/cloud/run.sh downstream`: `20261218-093931-w611-planar-downstream` green (sm-mesher 254 s, sm-cli 353 s: the 17x17 exit hashes `5f5845765a12fe83 c756d7e30cfdff37` are asserted there and unchanged). `RUSTDOCFLAGS=-D warnings cargo doc -p sm-mesher` and `cargo clippy -p sm-mesher --tests -- -D warnings` clean locally.
+
 ## Open
 
 - The near volumes: 910,824 findings (mini 37,801), the red gate. Not touched here: the slants come from the morph of the caps, not from the move. A fix must make the columns of a near volume parallel where they share a quad (or move the shift into the layer interior so that the quad stays planar). The measure is below 1e-3 everywhere.
