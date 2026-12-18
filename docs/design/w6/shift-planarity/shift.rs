@@ -389,7 +389,7 @@ fn classify_findings(co: &[P3], t: &Topo) {
 #[test]
 #[ignore]
 fn w611_shift() {
-    let variants: Vec<String> = std::env::var("SHIFT_VARIANTS").unwrap_or_else(|_| "base,spread,spread_free,vertical_bottom,vertical_mid,planarize,split".into()).split(',').map(str::to_owned).collect();
+    let variants: Vec<String> = std::env::var("SHIFT_VARIANTS").unwrap_or_else(|_| "base,spread,vertical_bottom,lm_xyz,lm_xy,split".into()).split(',').map(str::to_owned).collect();
     let iters: usize = std::env::var("SHIFT_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(400);
     let mut s = imported(&mini());
     let v = script(&mut s, &format!("{SIZING}let au = mesh.auto(strategy: \"prism\")\nlet pl = mesh.plan(targets: all volumes)\nlet m = mesh.run(targets: all volumes)\nprint \"mesh\", m.mesh[0]\n{CYL}for f in cyl {{\n  print \"cyl\", f\n}}\n"));
@@ -423,6 +423,33 @@ fn w611_shift() {
     if run("base") {
         describe(topo, &base_co, &t, &base_co);
         classify_findings(&base_co, &t);
+        {
+            let upn = up_edges(&t, &near);
+            let (chn, _) = chains(&base_co, &upn);
+            let owner_of_node: BTreeMap<u32, u64> = t.cells.iter().flat_map(|(c, o)| c.iter().map(move |n| (*n, *o))).collect();
+            let mut per: BTreeMap<u64, (usize, usize, usize, f64)> = BTreeMap::new();
+            for c in &chn {
+                let e = per.entry(owner_of_node[&c[0]]).or_default();
+                e.0 = e.0.max(c.len() - 1);
+            }
+            for (_, o) in &t.cells {
+                if near.contains(o) {
+                    per.entry(*o).or_default().1 += 1;
+                }
+            }
+            for (f, l) in &t.quads {
+                let x = planarity(&base_co, l);
+                let o = t.cells[t.face_cells[*f as usize].0 as usize].1;
+                if x > PLANARITY && near.contains(&o) {
+                    let e = per.entry(o).or_default();
+                    e.2 += 1;
+                    e.3 = e.3.max(x);
+                }
+            }
+            for (v, (layers, cells, n, w)) in &per {
+                println!("SHIFT|pervolume|Volume#{v}|layers (longest column) {layers}|cells {cells}|findings {n}|worst {w:.3e}");
+            }
+        }
         evaluate("base", base_host.as_read(), &base_vol, topo, &t, &base_co);
     }
 
@@ -538,6 +565,151 @@ fn w611_shift() {
         }
         let new: BTreeMap<u32, P3> = (0..co.len() as u32).filter(|&v| co[v as usize] != base_co[v as usize]).map(|v| (v, co[v as usize])).collect();
         apply("planarize", &new);
+    }
+
+
+    // 5b. Gauss-Newton / damped least squares on the coplanarity of every quad of the near volumes, over the
+    // nodes classified in a volume (3 coordinates, or xy only for `lm_xy`).
+    for (label, dofs) in [("lm_xyz", 3usize), ("lm_xy", 2usize)] {
+        if !run(label) {
+            continue;
+        }
+        let outer: usize = std::env::var("SHIFT_LM_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
+        let qs: Vec<&Vec<u32>> = t
+            .quads
+            .iter()
+            .filter(|(f, l)| {
+                let (a, b) = t.face_cells[*f as usize];
+                l.len() == 4 && (near.contains(&t.cells[a as usize].1) || b.is_some_and(|b| near.contains(&t.cells[b as usize].1)))
+            })
+            .map(|(_, l)| l)
+            .collect();
+        let free = |v: u32| t.vclass[v as usize].0 == EntityKind::TopoVolume;
+        let mut idx: BTreeMap<u32, usize> = BTreeMap::new();
+        for l in &qs {
+            for &v in l.iter() {
+                if free(v) {
+                    let n = idx.len();
+                    idx.entry(v).or_insert(n);
+                }
+            }
+        }
+        let nodes: Vec<u32> = {
+            let mut v: Vec<(usize, u32)> = idx.iter().map(|(k, i)| (*i, *k)).collect();
+            v.sort();
+            v.into_iter().map(|x| x.1).collect()
+        };
+        println!("SHIFT|{label}|quads {}|free nodes {}|unknowns {}", qs.len(), nodes.len(), nodes.len() * dofs);
+        let mut co = base_co.clone();
+        for it in 0..=outer {
+            // Rows: residual and sparse gradient per quad.
+            struct Row {
+                r: f64,
+                g: [(usize, P3); 4],
+                has: [bool; 4],
+            }
+            let rows: Vec<Row> = qs
+                .iter()
+                .map(|l| {
+                    let p: Vec<P3> = l.iter().map(|&v| co[v as usize]).collect();
+                    let (a, b, c) = (sub(p[1], p[0]), sub(p[2], p[0]), sub(p[3], p[0]));
+                    let g = dot(a, cross(b, c));
+                    let cn = norm(cross(a, b)).max(1e-300);
+                    let area = 0.5 * norm(cross(sub(p[2], p[0]), sub(p[3], p[1])));
+                    let sc = 0.5 / (cn * area.sqrt().max(1e-150));
+                    let d1 = cross(b, c);
+                    let d2 = cross(c, a);
+                    let d3 = cross(a, b);
+                    let d0 = [-(d1[0] + d2[0] + d3[0]), -(d1[1] + d2[1] + d3[1]), -(d1[2] + d2[2] + d3[2])];
+                    let gr = [d0, d1, d2, d3];
+                    let mut row = Row { r: sc * g, g: [(0, [0.0; 3]); 4], has: [false; 4] };
+                    for k in 0..4 {
+                        if let Some(&i) = idx.get(&l[k]) {
+                            row.g[k] = (i, [sc * gr[k][0], sc * gr[k][1], if dofs == 3 { sc * gr[k][2] } else { 0.0 }]);
+                            row.has[k] = true;
+                        }
+                    }
+                    row
+                })
+                .collect();
+            let worst = qs.iter().map(|l| planarity(&co, l)).fold(0.0, f64::max);
+            let nb = qs.iter().filter(|l| planarity(&co, l) > PLANARITY).count();
+            if it % 5 == 0 || it == outer {
+                println!("SHIFT|{label}|iteration {it}|worst measure {worst:.3e}|quads above 1e-6 {nb}");
+            }
+            if it == outer || nb == 0 {
+                break;
+            }
+            let n = nodes.len();
+            let mut rhs = vec![[0.0f64; 3]; n];
+            let mut diag = vec![0.0f64; n];
+            for row in &rows {
+                for k in 0..4 {
+                    if row.has[k] {
+                        let (i, g) = row.g[k];
+                        for c in 0..3 {
+                            rhs[i][c] -= g[c] * row.r;
+                        }
+                        diag[i] += dot(g, g);
+                    }
+                }
+            }
+            let lam = 1e-3 * diag.iter().sum::<f64>() / n as f64;
+            let apply_a = |v: &Vec<[f64; 3]>| -> Vec<[f64; 3]> {
+                let mut out: Vec<[f64; 3]> = v.iter().map(|x| [lam * x[0], lam * x[1], lam * x[2]]).collect();
+                for row in &rows {
+                    let mut jv = 0.0;
+                    for k in 0..4 {
+                        if row.has[k] {
+                            let (i, g) = row.g[k];
+                            jv += dot(g, v[i]);
+                        }
+                    }
+                    for k in 0..4 {
+                        if row.has[k] {
+                            let (i, g) = row.g[k];
+                            for c in 0..3 {
+                                out[i][c] += g[c] * jv;
+                            }
+                        }
+                    }
+                }
+                out
+            };
+            let mut x = vec![[0.0f64; 3]; n];
+            let mut r = rhs.clone();
+            let mut pdir = r.clone();
+            let dotv = |a: &Vec<[f64; 3]>, b: &Vec<[f64; 3]>| a.iter().zip(b).map(|(p, q)| dot(*p, *q)).sum::<f64>();
+            let mut rr = dotv(&r, &r);
+            for _ in 0..300 {
+                if rr < 1e-40 {
+                    break;
+                }
+                let ap = apply_a(&pdir);
+                let alpha = rr / dotv(&pdir, &ap).max(1e-300);
+                for i in 0..n {
+                    for c in 0..3 {
+                        x[i][c] += alpha * pdir[i][c];
+                        r[i][c] -= alpha * ap[i][c];
+                    }
+                }
+                let rr2 = dotv(&r, &r);
+                let beta = rr2 / rr;
+                rr = rr2;
+                for i in 0..n {
+                    for c in 0..3 {
+                        pdir[i][c] = r[i][c] + beta * pdir[i][c];
+                    }
+                }
+            }
+            for (i, &v) in nodes.iter().enumerate() {
+                for c in 0..3 {
+                    co[v as usize][c] += x[i][c];
+                }
+            }
+        }
+        let new: BTreeMap<u32, P3> = (0..co.len() as u32).filter(|&v| co[v as usize] != base_co[v as usize]).map(|v| (v, co[v as usize])).collect();
+        apply(label, &new);
     }
 
     // 2. Split the quads that are not planar into two triangles: no geometry moves; count what changes.
