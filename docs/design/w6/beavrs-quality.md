@@ -476,7 +476,8 @@ counts, from the columns and the heights alone; run by `closure.sh` in the cloud
 * **The switch is a model setting, not a scheme parameter** (12.1). **Marks are not stored as fractions and node indices, but as slabs with
   counts, and the vertical edge counts become hard rows** (12.3): no new interval row, no new unknown, and the solver steps do not change
   (mini 38,117,916 against 38,117,916; full 10,393,466 per search against 10,393,466).
-* **No merge of close heights.** The smallest gap on the deck is 0.4141 cm; a layer thinner than the flat-cell limit would be 508 times thinner than any layer of the deck (12.4).
+* **No merge of close heights, and a relative weight check.** The smallest gap on the deck is 0.4141 cm. The metric a thin layer hits first is the interpolation weight, `t / (t + H)`, not the determinant: the smallest weight is **0.0559 today and 0.0554 after leveling on both decks (limit 0.05, a margin of 1.108, not 508)**, 0 failing faces either way. The plan checks every pair of stacked layers against the floor and a limiter refines the thicker
+  slab of a failing pair; on BEAVRS it adds 0 cells; at floors 0.10, 0.15, 0.20 it would add 10.5%, 26.3%, 45.6% on the mini (12.4).
 * **mesh.run reads nothing farther** when the closure is over the targets of the run (12.6): the premise of F20 item 5 does not hold for this design, and the design says why.
 * **The mesh will still fail the determinant on 9,372 mini cells and 409,800 full-deck cells** (perfect prisms over the thin triangles under 10 cm layers, section 5; today 103,422 and 3,532,368): leveling removes the slanted cells, not these (12.7).
 
@@ -516,7 +517,7 @@ the sweep returns them, every other scheme `None`.
 
 **What it computes:** heights are clustered at the model's linear tolerance (the same height in two columns is one height; 27 distinct heights on both decks).
 `U0(P)` is the set of heights of the vertices of the columns of piece `P`. For a vertical edge `e` with heights `lo < hi`, `M(e)` is the union over the pieces that own `e` of their
-heights in the open interval `(lo, hi)`. The closure is `U(P) = U0(P) union M(e)` for all edges `e` of `P`, repeated to the fixed point.
+heights in the open interval `(lo, hi)` (`lo`, `hi` the lower and the upper height of the edge: the closure does not look at the edge's direction; it enters only when the cuts are written, 12.3a). The closure is `U(P) = U0(P) union M(e)` for all edges `e` of `P`, repeated to the fixed point.
 
 **Order and termination:** pieces ascending by id, edges ascending, each round reads the sets of the previous round and applies all additions at its end. The map is monotone on
 finite sets, so the result is the *least fixed point*: the same for any order, any thread count, any starting piece; the order only decides the number of rounds. It terminates
@@ -544,6 +545,8 @@ A piece that asks is one whose columns have different height sets: `U0(P)` diffe
 | marked edges whose plan row is not `equal` | 0 of 154 | 0 of 3,950 |
 | marked edges next to a volume that is not a swept piece | 0 | 0 |
 | non-vertical steps in any column | 0 | 0 |
+| columns walked downward / edges whose start vertex is the upper one / column steps against the edge's own direction | 369 of 1,670 / 288 of 911 / 723 | 11,871 of 53,640 / 9,248 of 25,469 / 22,871 |
+| edges two columns give different own heights (`DIRCONFLICT`) | 0 | 0 |
 
 How far it spreads: a height crosses at most four pieces from the one that asked; 8,890 of the full deck's 12,043 pieces (276 of the mini's 371) are on no path of crossed edges and keep everything they have. The pieces that are reached and did not ask are the neighbours of the asking
 rods (the water and the cladding or guide tube next to a pellet column that has imprints), which is where the user's worry was.
@@ -567,13 +570,17 @@ pub struct LevelColumn {
     pub steps: Vec<(EntityId, bool)>, // walk order from the column's start vertex (the source cap): the edge, and whether the walk follows the edge's OWN direction (start vertex to end vertex)
     pub heights: Vec<f64>,            // len = steps.len() + 1: heights[k] is the height of the k-th vertex of the walk
 }
+pub struct LevelColumns {
+    pub columns: Vec<LevelColumn>,
+    pub caps: Vec<(EntityId, CapSide)>, // the topology faces that close the piece at its lowest and its highest height (Lower | Upper): two pieces that list the same face, one Upper and one Lower, are stacked on it (the weight check of 12.4)
+}
 ```
 * **Height** is the coordinate of the vertex along the unit sweep axis (z on BEAVRS): one scalar for the whole model, **not** the distance from the source cap (the source caps of two pieces differ, and the closure compares heights across pieces).
   Two pieces that share an edge must give the same axis; otherwise the planner refuses, naming both volumes.
 * **A column's heights are strictly monotone, increasing or decreasing**: the walk starts at the source cap, which may be the upper one. In `levels-mini.json` 1,301 of the 1,670 columns of the mini fixture walk upward and **369 walk downward**; none changes direction
   (`direction` row of `closure.rs`). The text of 10.x and of the first version of this section that called the heights "strictly increasing" was wrong; the fixture now carries the `fwd` flags and a `convention` string.
 * **An edge's own direction** is its start vertex to its end vertex (as `topo.edge_ends`). Its own heights `(z_start, z_end)` are `(heights[k], heights[k+1])` when `fwd`, else `(heights[k+1], heights[k])`. Every column that walks the edge must give the same pair
-  (the planner refuses otherwise: `edge E: two columns disagree on its heights`; the counter found DIRCONFLICT edges, see 12.2).
+  (the planner refuses otherwise: `edge E: two columns disagree on its heights`; the counter found 0 such edges on both decks, 12.2).
 * **Cuts and counts follow the edge's own direction.** `cuts[j] = (g - z_start) / (z_end - z_start)`: ascending along the edge from its start vertex, so for an edge whose start vertex is the upper one the cut at height `g` is `(z_start - g) / (z_start - z_end)`
   and `counts[0]` is the slab at the START vertex, which is the top slab. The one place where the direction enters is `close_levels` (it knows `fwd` and the heights); `EdgeSlabs` is already in the edge's own direction, the curve scheme applies it as it is (it places nodes in the edge's own
   direction, from the start vertex, as today), and the sweep reads the nodes of the edge in the way it does today (a step against the edge's direction reads the node array reversed). **Nothing is flipped in `sm-scheme-curve` and nothing in the sweep.**
@@ -589,12 +596,12 @@ so a run of one of them would need the other's edges in its region.
 ```rust
 pub struct EdgeSlabs {            // one per marked edge, ascending by edge, in Plan.levels (skipped when empty)
     pub edge: EntityId,
-    pub cuts: Vec<f64>,           // arc-length fractions in (0, 1), strictly increasing
-    pub counts: Vec<u32>,         // intervals of each slab, len = cuts.len() + 1, each >= 1
+    pub cuts: Vec<f64>,           // arc-length fractions in (0, 1), strictly increasing ALONG THE EDGE'S OWN DIRECTION (start vertex to end vertex)
+    pub counts: Vec<u32>,         // intervals of each slab in that same order (counts[0] touches the start vertex), len = cuts.len() + 1, each >= 1
     pub asked_by: Vec<Target>,    // per cut: the piece of least id whose own columns hold the height
 }
 ```
-Read by `GenCtx::edge_slabs(edge)`. `cuts[j] = (g - lo) / (hi - lo)` from the heights of the edge's own vertices (straight along the sweep axis; the sweep returns an error naming the volume and the
+Read by `GenCtx::edge_slabs(edge)`. `cuts[j] = (g - z_start) / (z_end - z_start)` from the heights of the edge's own start and end vertices, in the order of the edge's direction (12.3a; straight along the sweep axis; the sweep returns an error naming the volume and the
 edge for a column step that is not along the axis: none of the 371 and 12,043 pieces has one).
 
 **The count of a slab:** `n = max(1, round(len / goal))` (tie up) of the slab's length and the goal of the edge; where several edges cross the same slab in a piece (one per column) with different goals, the
@@ -617,20 +624,63 @@ Counted on BEAVRS (`marked_edge_rows`): 0 marked edges have a row other than `eq
 
 ### 12.4 (d) Close heights
 
-**The deck has no close heights.** The smallest gap between two distinct imprint heights is 0.4141 cm (then 0.5620, 1.748, 2.0, 2.54 cm; the same ten on the mini and the full deck); the layers of the closed sets (piece, boundary to boundary) by thickness are, mini:
+**The deck has no close heights, but it has one thin margin.** The smallest gap between two distinct imprint heights is 0.4141 cm (then 0.5620, 1.748, 2.0, 2.54 cm; the same ten on the mini and the full deck); the layers of the closed sets (piece, boundary to boundary) by thickness are, mini:
 37 in 0.1 to 0.5 cm, 44 in 0.5 to 1, 196 in 1 to 5, 318 in 5 to 10, 304 above; full: 1,157, 1,422, 5,840, 10,244, 9,670; none below 0.1 cm. 10.3's `max(tol, 5%` of 10 cm`)` = 0.5 cm **would merge the 0.4141 cm gap** and slant its columns
 by 0.4141 cm.
 
-**The rule, from what the metrics measure** (`prism.py` of this folder, the engine's formulas):
-* *a thin horizontal layer* (the layer is thin, the neighbours at the same height): non-orthogonality **0 at any thickness** (1e-4 to 10 cm, `nonorth`, section 5); the cell determinant falls: for a prism of height `h` over a triangle,
-  `det ~ K h^2` with `K = 27 det(sum_i l_i n_i n_i^T) / (4 A^2)` (`l_i`, `n_i` the length and in-plane unit normal of the sides, `A` the area). For an equilateral triangle of side `s`: `81 (h/s)^2` (checked against the exact five-face formula:
-  `h/s = 0.001`: 8.016e-5 against 8.100e-5; 0.0035: 9.57e-4 against 9.92e-4). The `openfoam` limit `1e-3` is reached at `h = 0.0035 s`: for the largest cap triangle of a piece, `t_min = sqrt(1e-3 / K_min)`.
-* *a merged boundary* (the heights `g' - g = delta` made one): the columns that own the vertices lean by `delta`: the non-orthogonality of a lateral face goes to the in-plane angle plus `atan(delta / d)`, `d` the distance of the cell centres (0.577 s for an equilateral pair): s = 0.011, delta = 0.01 cm: 57.6 deg (0.001: 8.9); s = 0.1: 9.8 deg at 0.01 cm, 60 deg at 0.1; s = 0.5: 19 deg at 0.1 cm, 60 deg at 0.5 (`prism.py`, h = 10 cm).
-* So a thin layer costs the determinant of its own cells only where `t < t_min`; a merge costs non-orthogonality on every lateral face of the leaning columns as soon as `delta` is a fraction of the smallest in-plane edge. The two limits do not cross on this deck.
+**What a thin layer does to each of the six metrics of the `openfoam` profile** (`sm-quality/src/profile.rs`, `OPENFOAM`: non-orthogonality 70 deg, skewness 4, interpolation weight 0.05, face flatness (warns only), face concavity 10 deg, cell determinant 1e-3), for a stack of perfect prisms over one cap triangle
+(`prism.py` of the W6-10 harness, the engine's formulas; the weight from `fv.rs:380`: `w = |d_nei| / (|d_own| + |d_nei|)` with `d` the distance of each cell centre to the face along its normal, `min(w, 1 - w)`):
 
-**Decision: no merge, no threshold.** Heights within the model's linear tolerance are one height (they already are one vertex); any two other heights are two layer boundaries. The only check is on the thin layer: when the closure meets a slab with `t < t_min(P)`
-(computed at plan time from the size goals, the largest cap-edge goal `s_max` of the piece: `t_min = 0.0035 s_max` for the equilateral case), the plan **keeps the layer and notes the volume, the two heights and the limit** (a `SchemeNote`, not a refusal: the user
-decides whether to move the imprint). Measured: 0 layers of the mini and of the full deck are thinner than the limit of their own cap triangles; the thinnest is 508.8 times the limit (`thin` row; the cap triangles were read from the finished mesh here, the rule in the plan reads goals instead, and the end test of LAYERS compares the two).
+| metric | a layer of thickness `t` next to a layer `H` | limit on `t` |
+|---|---|---|
+| non-orthogonality | 0 at any thickness 1e-4 to 10 cm (section 5, `nonorth`): centres and normal on one vertical line | none |
+| skewness | 0: the face centre is on the line of the two centres | none |
+| face flatness, concavity | rectangles and triangles, planar; angles do not depend on `t` | none |
+| cell determinant | `det ~ K t^2`, `K = 27 det(sum_i l_i n_i n_i^T) / (4 A^2)`; `81 (t/s)^2` for an equilateral triangle of side `s` (checked against the five-face formula: `t/s = 0.001`: 8.016e-5 against 8.100e-5; 0.0035: 9.57e-4 against 9.92e-4) | `t >= t_min = sqrt(1e-3 / K_min)`, `0.0035 s_max` (own cell: absolute) |
+| **interpolation weight** | horizontal face between the layers: `d_own = t/2`, `d_nei = H/2`, so **`min(w, 1 - w) = t / (t + H)`** (for `t <= H`, whatever the triangles) | **`H <= 19 t`** at the floor 0.05 (relative: the neighbour decides) |
+
+The weight is the metric a thin layer hits first: the 0.4141 cm layer passes the determinant for any triangle up to 118 cm, but fails the weight next to any layer taller than 7.87 cm. The first version of this section measured the determinant only and said "508 times above the limit"; that figure is the determinant row alone and is
+**not** the margin of the deck.
+
+**A merged boundary** (the heights `g' - g = delta` made one): the columns that own the vertices lean by `delta`: the non-orthogonality of a lateral face goes to the in-plane angle plus `atan(delta / d)`, `d` the distance of the cell centres (0.577 s for an equilateral pair): s = 0.011, delta = 0.01 cm: 57.6 deg (0.001: 8.9); s = 0.1: 9.8 deg at 0.01 cm, 60 deg at 0.1; s = 0.5: 19 deg at 0.1 cm, 60 deg at 0.5 (`prism.py`, h = 10 cm).
+A merge also leaves the weight of the merged layer to its neighbours (the layer next to it is as tall as before). So a merge costs non-orthogonality on every lateral face of the leaning columns and does not buy the weight.
+
+**Measured on the finished mesh and on the closed heights** (`weight_*` rows of `closure.rs`, `LDESIGN|weight_today|...`; mini job `20261218-203803-w611-ldesign-mini10`, full deck job `20261218-203817-w611-ldesign-full6`; every internal horizontal face of the mesh today; the leveled layers modelled per slab with the rule of 12.3, goal 10):
+
+| | mini | full deck |
+|---|---|---|
+| horizontal internal faces today: inside a piece / between two swept pieces / swept against another cell | 634,514 / 221,392 / 0 | 18,698,529 / 6,592,784 / 0 |
+| **smallest weight today** (inside a piece / between pieces) | 0.2402 / **0.0559** | 0.2402 / **0.0559** |
+| faces below 0.05 today (the W6-10 report: 0 on the full deck) | 0 | 0 |
+| **smallest weight after leveling** (slab classes 26; pairs inside pieces 21, between pieces 25) | **0.0554** (a 0.562 cm slab under a 57.505 cm slab of 6 layers of 9.584 cm: `0.562 / (0.562 + 9.584)`) | **0.0554** (the same pair) |
+| faces below 0.05 after leveling | **0** | **0** |
+| faces after by weight: 0.05 to 0.06 / 0.06 to 0.2 / above 0.2 (faces at a slab boundary; faces inside a slab are 0.5) | 17,701 / 70,804 / 354,020 | 537,528 / 2,150,112 / 10,750,560 |
+
+So the finding "leveling could add a failure class that does not exist today" is **not borne out on BEAVRS**: the smallest weight is 0.0559 today (across the cap interface between two pieces that already meet a 0.562 cm layer and a 9.5 cm layer) and 0.0554 after; both are above 0.05, by a factor of **1.108 (not 508)**. What the review of this section saw is real but it is a per-piece figure: a piece such as TopoVolume#1005 has 0.1098 on its own columns and 0.0554 on its closed ones, because the closure puts the 0.562 cm slab of its neighbour into it; the same two layers already meet across the cap interface of the pieces today
+(the 0.0559 above). The margin is thin on both sides of the change, and the next deck with a different imprint height will decide it; so the check below is a rule, not a hope.
+
+**Decision: no merge, no height threshold, a relative check on the weight, a limiter that refines the thicker slab.**
+1. Heights within the model's linear tolerance are one height (they already are one vertex); any two other heights are two layer boundaries. **No `max(tol, 5%)` rule.**
+2. **The weight floor** `layers.weight_floor` (12.1; default read at the op from the `openfoam` `InterpolationWeight` fail limit, 0.05, and stored as a number so a replay does not depend on the profile) is checked on every pair of stacked layers the plan knows:
+   (i) the two slabs of a piece on both sides of a height (`LevelColumns.columns`), (ii) the top slab of one piece and the bottom slab of the piece that shares its cap face (`LevelColumns.caps`, 12.3a; 25 class pairs between pieces on both decks, 21 inside), (iii) a swept slab against a face with a non-swept cell is **not known** to the planner (the cell is made by another scheme): it
+   is noted (`SchemeNote`: `weight not checked against Volume#V (scheme S)`); the count is 0 on both decks.
+3. **The limiter:** for a pair with `t_thin / (t_thin + t_thick) < floor` the thicker slab gets the fewest layers that bring the pair to the floor, `n = ceil(len / ((1/floor - 1) t_thin))`, repeated until no pair fails. It terminates: a counts only rises, and a refined slab's new layer thickness is above the thickness of its thin neighbour (`n` is the smallest that
+   passes, so `len / n > (1/floor - 1) t_thin (n-1)/n >= t_thin` for `n >= 2`; a layer is never made thinner than the thinnest layer that was already there), so the number of layers of a slab is bounded by `len / t_min`. The slab counts are per slab class (a slab and its copies in the pieces that share its edges), so the limiter
+   too is a function of the closed heights alone: the same for any order and any thread count. The cells it adds are in the report of `mesh.level_report` as their own line (pieces, layers, cells), so the user's risk (layers in pieces far from the cause) is shown with its cause.
+4. **A slab whose own cell fails the determinant** (`t < t_min(P)`, `t_min = 0.0035 s_max` for the largest cap triangle: absolute, from the size goals) cannot be fixed by a neighbour: the plan **keeps the layer and notes the volume, the two heights and the limit** (`SchemeNote`); 0 layers of either deck are thinner than their own limit (smallest ratio 508.8: this is the determinant row, the end test of LAYERS compares the plan's limit with the finished cap triangles).
+5. **Refused alternatives:** *merge within 5% of the goal* (10.3): makes the 0.4141 cm gap slanted for nothing and does not touch the weight; *any fixed minimal layer thickness*: the weight is relative to the neighbour (a 0.4141 cm layer is fine next to a 2.8 cm layer, weight 0.129, and fails next to a 15 cm one), so a number independent of the neighbour is either too strict or
+   too weak; *a note only* (no limiter): leaves a mesh that the profile the user is working to meet fails, with the cause named but not removed.
+
+**What the limiter costs, measured, as the floor rises** (the closed heights of the mini; `LD_WFLOORS`, job `20261218-204524-w611-ldesign-mini11`; the floor 0.05 is the decision, the others show that the rule is the metric and not a number fitted to the deck):
+
+| floor | pairs failing (inside / between pieces) | slab classes refined | layers 1,937 -> | cells added of 1,008,957 | smallest weight after |
+|---|---|---|---|---|---|
+| **0.05** | 0 / 0 | 0 | 1,937 | **0** | 0.0554 |
+| 0.10 | 1 / 1 | 1 | 2,147 | 106,206 (10.5%) | 0.1044 |
+| 0.15 | 2 / 3 | 3 | 2,458 | 265,515 (26.3%) | 0.1566 |
+| 0.20 | 4 / 5 | 4 | 2,788 | 460,226 (45.6%) | 0.2026 |
+
+Full deck at the floor 0.05: 0 pairs fail, 0 classes refined, layers 61,795 -> 61,795, **0 cells added of 30,639,096**; the higher floors on the full deck: FULLFLOORS.
 
 ### 12.5 (e) The curve schemes
 
@@ -658,15 +708,16 @@ Each step has an end test runnable alone. The input of the closure is data: `doc
 
 **MARKS** (`sm-scheme-api`; no scheme crate). Files: new `src/levels.rs` (`LayerMode`, `LevelColumns`, `LevelColumn`, `EdgeSlabs`, `close_levels`, `slab_counts`), `src/scheme.rs` (`level_columns`, `honours_slabs`, `GenCtx::edge_slabs`), `src/intent.rs` (`Defaults.layers`), `src/planner.rs` (the pass, fixed rows, blame, instancing refusal), `src/plan.rs` (`Plan.levels`), `src/problem.rs` (`Origin::Levels`), `tests/it/levels.rs`. End test: `cargo test -p sm-scheme-api --test it levels::`:
 1. a hand-built component (five pieces sharing edges, heights 0, 3, 7, 10) gives the fixed point written out by hand; an edge of length 10 with cuts at 3 and 7, goal 2.5 has counts `[1, 2, 1]`;
+   **1b. the direction vector (12.3a), asymmetric on purpose:** two edges of length 10 with an imprint at height 8, goal 2.5: edge E has its start vertex at the bottom (z = 0); edge F has its start vertex on top (z = 10): a column that walks down F has `fwd = true`, a column that walks up F has `fwd = false`, and the closure gives F the same record from either column. E has `cuts [0.8]`, `counts [3, 1]`; F has `cuts [0.2]`, `counts [1, 3]`; two columns that disagree on the heights of an edge are refused naming the edge. A closure that forgot the direction gives `[3, 1]` to both, which this test fails;
 2. the closure is the same for all 24 orders of pieces and edges and at 1 and N threads (bit-identical);
-3. `levels-mini.json` reproduces the counts of 12.2 (these are counts that move only by design: 7 rounds, 35 asking, 69 reached, 154 marked edges, 413 marks, distance histogram `{0: 35, 1: 33, 2: 22, 3: 3, 4: 2}`);
+3. `levels-mini.json` (heights in walk order, `fwd` flags: 369 of 1,670 columns walk downward, 288 of the 911 edges have their start vertex on top, 723 column steps run against the edge's own direction) reproduces the counts of 12.2 (these are counts that move only by design: 7 rounds, 35 asking, 69 reached, 154 marked edges, 413 marks, distance histogram `{0: 35, 1: 33, 2: 22, 3: 3, 4: 2}`) and, per marked edge, cuts that ascend along the edge's own direction with the slab counts in that order (the sum of the counts of the edge equals the closure's total whichever way it runs);
 4. the four refusals of 12.3 each name the volume that asked and the edge;
 5. off: the intent and the plans of the existing pins keep their bytes; a `Level` plan with no scheme that returns columns keeps its bytes (`tools/ci/onethread.txt` row for the 1-vs-N test).
 
-**CURVE** (`sm-scheme-curve`: `engine.rs`, `schemes.rs`, `tests/it/slabs.rs`; needs `EdgeSlabs`). End test `cargo test -p sm-scheme-curve --test it slabs::`: on a straight edge of length 10 with cuts at 0.3 and 0.7 and counts `[1, 2, 1]` the nodes are exactly `0.3, 0.5, 0.7`; on a quarter circle (arc-length fractions, not parameter fractions) the node at a cut is at the cut within 1e-14 and slabs are equal in arc length; `curvature(0)` as `equal`; `bias`, `dualbias`, `stretch`, `curvature(c != 0)` refuse naming the edge and the asker; without slabs the nodes are bit-identical to today's for every existing spacing test; 1 and N threads equal.
+**CURVE** (`sm-scheme-curve`: `engine.rs`, `schemes.rs`, `tests/it/slabs.rs`; needs `EdgeSlabs`). End test `cargo test -p sm-scheme-curve --test it slabs::`: on a straight edge of length 10 with cuts at 0.3 and 0.7 and counts `[1, 2, 1]` the nodes are exactly `0.3, 0.5, 0.7`; **the asymmetric case (12.3a): cut `[0.2]`, counts `[1, 3]`: the nodes from the start vertex are `0.2, 0.2 + 0.8/3, 0.2 + 1.6/3` (node 1 sits at the cut; a list applied backwards puts it at `0.8/3`), and the same geometry with the edge's two vertices exchanged (`cuts [0.8]`, `counts [3, 1]`) gives the mirror image: the curve scheme flips nothing, the direction is already in the record**; on a quarter circle (arc-length fractions, not parameter fractions) the node at a cut is at the cut within 1e-14 and slabs are equal in arc length; `curvature(0)` as `equal`; `bias`, `dualbias`, `stretch`, `curvature(c != 0)` refuse naming the edge and the asker; without slabs the nodes are bit-identical to today's for every existing spacing test; 1 and N threads equal.
 
 **LAYERS** (`sm-scheme-sweep`: `src/scheme.rs` `level_columns` (heights along the sweep axis, error for a step not along it), `tests/it/levels.rs`; `sm-mesher`: `intent_ops.rs` (`mesh.default_layers`), `plan_query.rs` (`mesh.level_report`), `mesh_ops/uses.rs`, `prism.rs`/`auto.rs` (probe plan off), `tests/it/beavrs_sweep.rs`, `tests/it/conformance.rs`). End tests:
-(i) the analytic box of 10.5(a): four vertical edges, edge 1 split at z = 3, edge 2 at z = 7, goal 2.5: every cell has its lower nodes at one z and its upper nodes at one z, the layer boundaries are `{0, 3, 7, 10}` plus equal subdivisions (`cargo test -p sm-scheme-sweep --test it levels::`);
+(i) the analytic box of 10.5(a): four vertical edges, edge 1 split at z = 3, edge 2 at z = 7, goal 2.5: every cell has its lower nodes at one z and its upper nodes at one z, the layer boundaries are `{0, 3, 7, 10}` plus equal subdivisions (`cargo test -p sm-scheme-sweep --test it levels::`); **and the reversed box (12.3a): the same box swept from the top cap (the columns walk downward, two of the four edges have their start vertex on top), an imprint at z = 8 on one column: the layer boundaries are `0, 2.667, 5.333, 8, 10` (to 1e-12) in the box swept from the bottom and in the box swept from the top**, which a slab list applied backwards on the downward edges does not give;
 (ii) the mini fixture with `mesh.default_layers(mode: "level")`: **0 slanted wedges (153,566 in 35 volumes today; criterion)**, conformal (`nonconformal_faces` empty), the volumes exact as before, valid at 1e-3 as before; cells 1,008,957 (a count: predicted unchanged, restated if not, with the pieces that differ);
 (iii) the 17x17 and the intake rows with the setting off: no pin moves;
 (iv) the conformance cases of 12.6.

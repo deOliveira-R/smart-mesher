@@ -47,6 +47,8 @@ struct Col {
 
 struct Piece {
     target: EntityId,
+    /// The cap faces (source and target faces, with the `more` pairs of a set sweep) and whether each is the upper one (by height).
+    caps: Vec<(EntityId, bool)>,
     members: Vec<u64>,
     cols: Vec<Col>,
 }
@@ -150,7 +152,7 @@ fn w611_closure() {
     let mut schemes: BTreeMap<String, usize> = BTreeMap::new();
     let mut nonvertical = 0usize;
     let mut zs_all: Vec<f64> = Vec::new();
-    let mut raw: Vec<(EntityId, Vec<u64>, Vec<(Vec<EntityId>, Vec<bool>, Vec<f64>)>)> = Vec::new();
+    let mut raw: Vec<(EntityId, Vec<u64>, Vec<(Vec<EntityId>, Vec<bool>, Vec<f64>)>, Vec<(EntityId, bool)>)> = Vec::new();
     for tp in &plan.problem.targets {
         *schemes.entry(tp.scheme.as_str().to_owned()).or_default() += 1;
         if tp.scheme.as_str() != "sweep" {
@@ -182,7 +184,23 @@ fn w611_closure() {
             zs_all.extend(z.iter().copied());
             cols.push((edges, fwds, z));
         }
-        raw.push((v, members, cols));
+        let src_up = cols.first().is_some_and(|c| c.2.first() > c.2.last());
+        let mut caps: Vec<(EntityId, bool)> = Vec::new();
+        if let Some(f) = parse_id(&d["source"]) {
+            caps.push((f, src_up));
+        }
+        if let Some(f) = parse_id(&d["target"]) {
+            caps.push((f, !src_up));
+        }
+        for pr in d["more"].as_array().cloned().unwrap_or_default() {
+            if let (Some(a), Some(b)) = (parse_id(&pr[0]), parse_id(&pr[1])) {
+                caps.push((a, src_up));
+                caps.push((b, !src_up));
+            }
+        }
+        caps.sort();
+        caps.dedup();
+        raw.push((v, members, cols, caps));
     }
     println!("LDESIGN|schemes|{schemes:?}|pieces swept {}|columns with a non-vertical step {nonvertical}", raw.len());
     // Heights: clusters of the vertex z (model tolerance 1e-6), global, so that pieces agree on a height.
@@ -194,12 +212,12 @@ fn w611_closure() {
         }
     }
     let idx = |z: f64| reps.partition_point(|r| *r < z - 1e-6);
-    for (v, members, cols) in raw {
+    for (v, members, cols, caps) in raw {
         let cols = cols
             .into_iter()
             .map(|(edges, fwd, z)| Col { h: z.iter().map(|x| idx(*x)).collect(), edges, fwd, z })
             .collect();
-        pieces.push(Piece { target: v, members, cols });
+        pieces.push(Piece { target: v, caps, members, cols });
     }
     println!("LDESIGN|heights|distinct vertex heights {}|from {:.6} to {:.6}", reps.len(), reps.first().copied().unwrap_or(0.0), reps.last().copied().unwrap_or(0.0));
 
@@ -211,11 +229,12 @@ fn w611_closure() {
                 serde_json::json!({
                     "target": p.target.to_string(),
                     "members": p.members,
+                    "caps": p.caps.iter().map(|(f, up)| serde_json::json!({"face": f.to_string(), "side": if *up { "upper" } else { "lower" }})).collect::<Vec<_>>(),
                     "columns": p.cols.iter().map(|c| serde_json::json!({"edges": c.edges.iter().map(|e| e.to_string()).collect::<Vec<_>>(), "fwd": c.fwd, "heights": c.z})).collect::<Vec<_>>(),
                 })
             })
             .collect();
-        std::fs::write(path, serde_json::to_string(&serde_json::json!({"convention": "heights[k] is the coordinate z (the sweep axis, one scalar for the whole model) of vertex k of the column in walk order from the start vertex, strictly monotone (up or down); fwd[k] says whether step k follows edges[k] from its start vertex to its end vertex; an edge's own direction is start to end", "pieces": ps})).expect("json")).expect("export");
+        std::fs::write(path, serde_json::to_string(&serde_json::json!({"convention": "heights[k] is the coordinate z (the sweep axis, one scalar for the whole model) of vertex k of the column in walk order from the start vertex, strictly monotone (up or down); caps lists the faces that close the piece at its lowest and highest height; fwd[k] says whether step k follows edges[k] from its start vertex to its end vertex; an edge's own direction is start to end", "pieces": ps})).expect("json")).expect("export");
     }
 
     // 2. Edges: span (as heights, low to high) and the pieces that own them.
@@ -810,6 +829,41 @@ fn w611_closure() {
                 },
                 _ => {}
             }
+        }
+        // The stacked pairs from the cap faces alone (what `LevelColumns.caps` gives the planner) against the pairs found on the mesh.
+        {
+            let mut by_face: BTreeMap<EntityId, (Vec<usize>, Vec<usize>)> = BTreeMap::new(); // face -> (pieces for which it is the upper cap, lower cap)
+            for (pi, p) in pieces.iter().enumerate() {
+                for (f, up) in &p.caps {
+                    let e = by_face.entry(*f).or_default();
+                    if *up { e.0.push(pi) } else { e.1.push(pi) }
+                }
+            }
+            let mut from_caps: BTreeSet<(usize, usize)> = BTreeSet::new();
+            let mut same_side = 0usize;
+            for (up, low) in by_face.values() {
+                if up.len() > 1 || low.len() > 1 {
+                    same_side += 1;
+                }
+                for &a in up {
+                    for &b in low {
+                        if let (Some(x), Some(y)) = (pcls[a].last(), pcls[b].first()) {
+                            from_caps.insert((*x.min(y), *x.max(y)));
+                        }
+                    }
+                }
+            }
+            let from_mesh: BTreeSet<(usize, usize)> = cross.keys().copied().collect();
+            println!(
+                "LDESIGN|caps|cap faces {}|shared by an upper and a lower cap {}|faces with two pieces on one side {same_side}|class pairs from the caps {}|from the mesh {}|equal {}|only caps {}|only mesh {}",
+                by_face.len(),
+                by_face.values().filter(|(u, l)| !u.is_empty() && !l.is_empty()).count(),
+                from_caps.len(),
+                from_mesh.len(),
+                from_caps == from_mesh,
+                from_caps.difference(&from_mesh).count(),
+                from_mesh.difference(&from_caps).count()
+            );
         }
         for (name, t) in ["same piece", "two pieces", "swept against other"].iter().zip(today.iter()) {
             println!("LDESIGN|weight_today|{name}|horizontal internal faces {}|smallest weight {:.4}|below {floor} {}", t.0, t.1, t.2);
