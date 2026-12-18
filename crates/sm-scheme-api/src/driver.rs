@@ -708,6 +708,15 @@ impl<'r> Driver<'r> {
     /// A swept or tetrahedral volume whose faces or axial count cannot be measured takes the last
     /// rule. See DESIGN.md, W6-5, for the factors and the table they come from.
     pub fn estimate_cells(plan: &Plan, view: &dyn TopologyView, targets: &[EntityId]) -> f64 {
+        Self::estimate_cells_sized(plan, view, targets, None)
+    }
+
+    /// [`Driver::estimate_cells`] with the size field the plan was made with: a face meshed by
+    /// triangles or paved quads has its interior density taken from the field (the mean of
+    /// `h^-2` over the face) instead of the boundary spacing alone, which is what a field that
+    /// coarsens inward needs.
+    pub fn estimate_cells_sized(plan: &Plan, view: &dyn TopologyView, targets: &[EntityId], size: Option<&dyn SizeField>) -> f64 {
+        let mut memo: BTreeMap<EntityId, f64> = BTreeMap::new();
         let geo = |counts: &mut dyn Iterator<Item = u32>| -> Option<f64> {
             let (mut sum, mut n) = (0.0_f64, 0usize);
             for c in counts {
@@ -718,7 +727,7 @@ impl<'r> Driver<'r> {
         };
         let mut total = 0.0;
         for &t in targets {
-            if let Some(n) = swept_cells(plan, view, t).or_else(|| tet_cells(plan, view, t)) {
+            if let Some(n) = swept_cells(plan, view, t, size, &mut memo).or_else(|| tet_cells(plan, view, t)) {
                 total += n;
                 continue;
             }
@@ -1000,7 +1009,7 @@ const HOLE_FILL: f64 = 3.6;
 const TRI_FILL: f64 = 1.4;
 
 /// Estimated cells of the volume `vol` when the plan sweeps it (see [`Driver::estimate_cells`]).
-fn swept_cells(plan: &Plan, view: &dyn TopologyView, vol: EntityId) -> Option<f64> {
+fn swept_cells(plan: &Plan, view: &dyn TopologyView, vol: EntityId, size: Option<&dyn SizeField>, memo: &mut BTreeMap<EntityId, f64>) -> Option<f64> {
     let me = Target::Volume(vol);
     let (mut sources, mut targets_f, mut linking) = (Vec::new(), Vec::new(), Vec::new());
     for &f in view.volume_faces(vol) {
@@ -1038,7 +1047,9 @@ fn swept_cells(plan: &Plan, view: &dyn TopologyView, vol: EntityId) -> Option<f6
             .map(f64::from)
             .or(axial_last)?;
         axial_last = Some(axial);
-        total += face_cells(plan, view, s)? * axial;
+        let fc = face_cells(plan, view, s, size, memo)?;
+        total += fc * axial;
+
     }
     Some(total)
 }
@@ -1098,6 +1109,8 @@ struct FaceStat {
     area: f64,
     perimeter: f64,
     nodes: f64,
+    /// The sampled boundary points of each loop.
+    pts: Vec<Vec<Point3>>,
 }
 
 impl FaceStat {
@@ -1111,6 +1124,7 @@ impl FaceStat {
 fn face_stat(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<FaceStat> {
     let (mut vec_area, mut perimeter, mut nodes) = (Vector3::default(), 0.0_f64, 0.0_f64);
     let mut loops = 0;
+    let mut all: Vec<Vec<Point3>> = Vec::new();
     for lp in geom::face_loops(view, face) {
         loops += 1;
         let mut pts: Vec<Point3> = Vec::new();
@@ -1129,17 +1143,125 @@ fn face_stat(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<Fac
             perimeter += (b - a).norm();
             vec_area = vec_area + (a - o).cross(b - o);
         }
+        all.push(pts);
     }
     if nodes <= 0.0 || perimeter <= 0.0 {
         return None;
     }
-    Some(FaceStat { loops, area: 0.5 * vec_area.norm(), perimeter, nodes })
+    Some(FaceStat { loops, area: 0.5 * vec_area.norm(), perimeter, nodes, pts: all })
+}
+
+/// Grid points per axis of [`mean_inverse_square`].
+const FIELD_GRID: usize = 32;
+/// Growth of the size away from the planned boundary that the estimate assumes at most: a point
+/// at distance `d` from a boundary node of spacing `h` is not sized above `h + FIELD_GROWTH * d`.
+const FIELD_GROWTH: f64 = 0.5;
+
+/// Mean of `size^-2` over the (planar) face, `size` being the field limited by the growth from
+/// the planned boundary spacing. A grid of [`FIELD_GRID`] squared points of the bounding box of
+/// the planned polygon, the points inside it by the even-odd rule. `None` when the face is not
+/// planar, or no grid point falls inside it.
+fn mean_inverse_square(st: &FaceStat, size: &dyn SizeField) -> Option<f64> {
+    let first = *st.pts.first()?.first()?;
+    // The plane: the normal of the loops' area vector (the holes subtract from it), through `first`.
+    let mut nv = Vector3::default();
+    for lp in &st.pts {
+        let o = *lp.first()?;
+        for i in 0..lp.len() {
+            nv = nv + (lp[i] - o).cross(lp[(i + 1) % lp.len()] - o);
+        }
+    }
+    let nl = nv.norm();
+    if nl <= 0.0 || !nl.is_finite() {
+        return None;
+    }
+    let n = nv * (1.0 / nl);
+    let ref_axis = if n.x.abs() < 0.9 { Vector3::new(1.0, 0.0, 0.0) } else { Vector3::new(0.0, 1.0, 0.0) };
+    let u = n.cross(ref_axis);
+    let u = u * (1.0 / u.norm());
+    let v = n.cross(u);
+    let uv = |p: Point3| -> [f64; 2] {
+        let d = p - first;
+        [d.dot(u), d.dot(v)]
+    };
+    let mut ext = 0.0_f64;
+    let polys: Vec<Vec<[f64; 2]>> = st
+        .pts
+        .iter()
+        .map(|lp| {
+            lp.iter()
+                .map(|&p| {
+                    ext = ext.max(((p - first).dot(n)).abs());
+                    uv(p)
+                })
+                .collect()
+        })
+        .collect();
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for q in polys.iter().flatten() {
+        for k in 0..2 {
+            lo[k] = lo[k].min(q[k]);
+            hi[k] = hi[k].max(q[k]);
+        }
+    }
+    let span = (hi[0] - lo[0]).max(hi[1] - lo[1]);
+    // A face that is not flat to a thousandth of its extent is not sampled in a plane.
+    if !(span > 0.0) || ext > 1e-3 * span {
+        return None;
+    }
+    let (dx, dy) = ((hi[0] - lo[0]) / FIELD_GRID as f64, (hi[1] - lo[1]) / FIELD_GRID as f64);
+    let (mut sum, mut cnt) = (0.0_f64, 0usize);
+    let mut xs: Vec<f64> = Vec::new();
+    for j in 0..FIELD_GRID {
+        let y = lo[1] + (j as f64 + 0.5) * dy;
+        // Crossings of the row with every loop edge, sorted: inside between pairs.
+        xs.clear();
+        for poly in &polys {
+            for i in 0..poly.len() {
+                let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+                if (a[1] <= y) != (b[1] <= y) {
+                    xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+                }
+            }
+        }
+        xs.sort_by(f64::total_cmp);
+        for pair in xs.chunks_exact(2) {
+            let (i0, i1) = (((pair[0] - lo[0]) / dx - 0.5).ceil().max(0.0) as usize, ((pair[1] - lo[0]) / dx - 0.5).floor());
+            if i1 < 0.0 {
+                continue;
+            }
+            for i in i0..=(i1 as usize).min(FIELD_GRID - 1) {
+                let x = lo[0] + (i as f64 + 0.5) * dx;
+                let p = first + u * x + v * y;
+                let mut h = size.size(p);
+                if !h.is_finite() || h <= 0.0 {
+                    return None;
+                }
+                h = h.min(boundary_limit(&polys, st, [x, y]));
+                sum += 1.0 / (h * h);
+                cnt += 1;
+            }
+        }
+    }
+    (cnt > 0).then(|| sum / cnt as f64)
+}
+
+/// The size the growth from the boundary allows at `q` (plane coordinates): `h_b + FIELD_GROWTH *
+/// d` from the nearest boundary point, `h_b` the mean planned spacing of the face.
+fn boundary_limit(polys: &[Vec<[f64; 2]>], st: &FaceStat, q: [f64; 2]) -> f64 {
+    let mut d2 = f64::INFINITY;
+    for poly in polys {
+        for p in poly {
+            d2 = d2.min((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2));
+        }
+    }
+    st.h() + FIELD_GROWTH * d2.sqrt()
 }
 
 /// Planned cells of the surface mesh of `face`: `i * j` from the layout of a `map` face, else
 /// the bulk and boundary terms of [`FaceStat`] times the density factor of its scheme
 /// ([`QUAD_FILL`], [`OGRID_FILL`], [`TRI_FILL`]).
-fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<f64> {
+fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId, size: Option<&dyn SizeField>, memo: &mut BTreeMap<EntityId, f64>) -> Option<f64> {
     if let Some(l) = plan.layout(face)
         && l.rule == VertexRule::Map
         && l.sides.len() == 4
@@ -1150,23 +1272,34 @@ fn face_cells(plan: &Plan, view: &dyn TopologyView, face: EntityId) -> Option<f6
         };
         return Some(f64::from(side_count(true)?) * f64::from(side_count(false)?));
     }
+    if let Some(&n) = memo.get(&face) {
+        return Some(n);
+    }
     let st = face_stat(plan, view, face)?;
     let h = st.h();
     // A copy has the cell count of its class root.
     let me = Target::Surface(face);
     let target = plan.target(plan.copy_of(me).map_or(me, |(c, _)| c.root))?;
-    if target.caps.contains(Caps::TRI) && !target.caps.contains(Caps::QUAD) {
-        // Equilateral triangles: 4 / sqrt(3) per h^2 (Euler: no boundary term).
-        return Some(TRI_FILL * TRI_PER_AREA * st.area / (h * h));
-    }
-    // Quads: the bulk plus half a cell per boundary interval (a strip thinner than `h` still
-    // carries one cell per two boundary intervals; Euler gives `cells >= nodes / 2 - 1`).
-    let fill = match (target.scheme.as_str() == "ogrid", st.loops > 1) {
-        (true, _) => OGRID_FILL,
-        (false, true) => HOLE_FILL,
-        (false, false) => QUAD_FILL,
+    let inv_h2 = size.and_then(|f| mean_inverse_square(&st, f)).unwrap_or(1.0 / (h * h));
+    let n = if target.caps.contains(Caps::TRI) && !target.caps.contains(Caps::QUAD) {
+        // Equilateral triangles: 4 / sqrt(3) per h^2; and the Euler floor of a triangulation of a
+        // polygon with `loops - 1` holes and no interior node: boundary nodes + 2 * holes (the
+        // boundary nodes are planned, so the floor is exact).
+        let floor = st.nodes + 2.0 * (st.loops as f64) - 4.0;
+        let bulk = TRI_FILL * TRI_PER_AREA * st.area * inv_h2;
+        bulk.max(floor)
+    } else {
+        // Quads: the bulk plus half a cell per boundary interval (a strip thinner than `h` still
+        // carries one cell per two boundary intervals; Euler gives `cells >= nodes / 2 - 1`).
+        let fill = match (target.scheme.as_str() == "ogrid", st.loops > 1) {
+            (true, _) => OGRID_FILL,
+            (false, true) => HOLE_FILL,
+            (false, false) => QUAD_FILL,
+        };
+        fill * (st.area * inv_h2 + 0.5 * st.nodes)
     };
-    Some(fill * (st.area / (h * h) + 0.5 * st.nodes))
+    memo.insert(face, n);
+    Some(n)
 }
 
 fn phase_of(e: &SchemeError) -> Phase {
