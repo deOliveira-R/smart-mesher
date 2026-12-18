@@ -152,35 +152,54 @@ pub(crate) fn owner_volumes(s: &str) -> BTreeMap<u64, f64> {
     out
 }
 
-/// The sweepable volumes mesh as wedges: valid before and after the volume-preserving move, no
-/// failed quality metric, every volume against its CAD volume, and the meshed volumes plus the
-/// refused ones fill the analytic box.
+/// RED GATE (ruling F19 item 1): the validity criterion. The mesh must be valid at the default
+/// planarity (1e-6) before and after the volume-preserving move. It is not: since W6-10 the planarity
+/// check fires (`geom.planar`) on the quads that the gradual shift of a near volume slants and, after
+/// the move, on the quads next to the circle of a nested cap. The criterion is not moved; this test
+/// fails until the mesh is fixed. It is `ignore`d only so that the other checks keep their signal: the
+/// CI job `beavrs-validity` runs it, and that job is red. Remove the `ignore` and the job together,
+/// when it passes.
 #[test]
-fn the_sweepable_mini_beavrs_volumes_mesh_valid_with_their_cad_volumes() {
+#[ignore = "red gate (F19): run by the CI job beavrs-validity, which stays red until the mesh is fixed"]
+fn the_mini_beavrs_mesh_is_valid_at_the_default_planarity() {
+    let (ok, _) = sweepable();
+    let r = mesh_sweepable(&ok.join(", "));
+    let one = |k: &str| lines(&r.out, k).next().unwrap_or("").to_owned();
+    println!("before the move: {} {}", one("valid"), one("valid_codes"));
+    println!("after the move: {} {}", one("final_valid"), one("bycode"));
+    assert_eq!(one("valid"), "true 0", "before the move: {}", one("valid_codes"));
+    assert_eq!(one("final_valid"), "true 0", "after the move: {}", one("bycode"));
+}
+
+/// The sweepable volumes mesh as wedges, with no failed quality metric but the two named below, every
+/// volume against its CAD volume, and the meshed volumes plus the refused ones fill the analytic box.
+/// Validity is NOT passed here: `the_mini_beavrs_mesh_is_valid_at_the_default_planarity` holds the
+/// criterion and is red. This test only bounds the known defect, so that it cannot grow unseen: the
+/// planarity check is the one code that fires, and no face is off by 1e-3.
+#[test]
+fn the_sweepable_mini_beavrs_volumes_mesh_as_wedges_with_their_cad_volumes() {
     let (ok, n) = sweepable();
     let r = mesh_sweepable(&ok.join(", "));
     let one = |k: &str| lines(&r.out, k).next().unwrap_or("").to_owned();
-    // Before the move: valid, but for the planarity of the quads between two columns that the near
-    // volumes slant (the gradual shift of 3.4e-4 cm over a layer; at 1e-3 the mesh is valid, below; `morph_caps.rs`
-    // shows that every such quad belongs to one of the 18 near volumes).
+    // Bound of the defect before the move: only the planarity of the quads between two columns that
+    // the near volumes slant (the gradual shift of 3.4e-4 cm over a layer; `morph_caps.rs` shows that
+    // every such quad belongs to one of the 18 near volumes).
     let codes0 = one("valid_codes");
-    assert_eq!(one("early_loose"), "true 0", "no invalid cell before the move, planarity 1e-3");
+    assert_eq!(one("early_loose"), "true 0", "defect bound before the move: no face off by 1e-3");
     assert!(
         one("valid") == "true 0" || codes0.trim_matches(['{', '}']).split(',').all(|c| c.trim().starts_with("geom.planar")),
         "before the move: {codes0}"
     );
-    // After the volume-preserving move the mesh has no invalid cell, but the quads next to the
-    // circle that a nested cap cuts into a coarser cap are slightly warped: the move shifts the nodes
-    // of a cylinder face and its circles and leaves the interior alone (`volfit.rs`), and the circle of
-    // a nested cap is a boundary of the pellet's cylinder one plane away, with interior columns below.
-    // Only the planarity check at 1e-6 fires; at 1e-3 the mesh is valid. (Before the nested caps every
-    // swept column was a column of the cylinder, so the check was clean.)
+    // Bound of the defect after the volume-preserving move: the quads next to the circle that a nested
+    // cap cuts into a coarser cap are warped, because the move shifts the nodes of a cylinder face and
+    // its circles and leaves the interior alone (`volfit.rs`). (Before the nested caps every swept
+    // column was a column of the cylinder, so the check was clean.)
     let codes = one("bycode");
     assert!(
         one("final_valid") == "true 0" || codes.trim_matches(['{', '}']).split(',').all(|c| c.trim().starts_with("geom.planar")),
         "after the move: {codes}"
     );
-    assert_eq!(one("loose"), "true 0", "no invalid cell after the move, planarity 1e-3");
+    assert_eq!(one("loose"), "true 0", "defect bound after the move: no face off by 1e-3");
     let shapes = one("shapes");
     assert!(shapes.starts_with("{Wedge: ") && !shapes.contains(','), "wedges only: {shapes}");
     // The geometric metrics are clean. Non-orthogonality and the cell determinant fail. The

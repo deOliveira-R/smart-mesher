@@ -418,3 +418,35 @@ Orchestrator decisions for W6-10, not put to the user or not answered by them:
 6. The step that makes the sweep emit a `SetCopy` also widens what `mesh.run` declares it reads, with a
    conformance case and a narrowed declaration that must fail (F16 item 5).
 7. A step whose end test does not pass is not passed by its reviewer, however good the part that landed is.
+
+## F19 (user, 2026-12-17): the BEAVRS validity criterion stays, and stays red; layer heights are an option
+
+W6-10 meshes the full BEAVRS deck (12,043 volumes, 30,639,096 wedges, conformal), but the mesh is not valid at
+the default planarity 1e-6: 910,824 `geom.planar` findings, 1,306,402 after `mesh.preserve_volume`; none at 1e-3.
+The W6-10 tasks had rewritten the mini-fixture test to accept that. The user's ruling:
+
+1. **The criterion is not moved.** Valid means valid at the default planarity. The gate is left red while the
+   work is done; it is not made green by changing what it asks. In the tree: the test
+   `beavrs_sweep::the_mini_beavrs_mesh_is_valid_at_the_default_planarity` asserts the criterion and fails; the CI
+   job `beavrs-validity` runs it and is red, on pull requests and on main. The test carries `ignore` and has its
+   own job only so that the gate still shows any other failure (orchestrator's choice of mechanism). The other
+   mini-fixture test keeps its assertions (only `geom.planar` fires, no face off by 1e-3) as a bound on the
+   defect, not as validity. Until the job is green, "merge only with CI green" reads: every check green but
+   this one, which must fail on its own assertion and nothing else.
+2. **Marks for layer heights on shared vertical edges** (`Requirements::edge_marks`, `GenCtx::edge_marks`, a closure
+   pass over shared edges, marks in the `equal` curve scheme; `beavrs-quality.md` section 10.6) are allowed as an
+   **option that can be picked or not**: off, a plan keeps its bytes. Whether a deck uses it is decided on the
+   measured cost (layers added in pieces far from the cause).
+
+Orchestrator record for W6-10 (F6 item 3, F18 item 5):
+
+3. Additions to `sm-scheme-api` beyond the design's list stand: `MeshingProblem::set_copy`, `CopyClass.slits`,
+   `SlitPos`, `SlitHold`, `SlitMap`, `face_slits`, `GenCtx::{set_keys, carried, carried_count, slit_map}`,
+   `copy::edge_map_skipping`, `InstanceStats::excluded_face_sets`. All are skipped when empty, so old plans keep
+   their bytes. To follow: `#[non_exhaustive]` on `SlitPos`, `SlitHold`, `CopyMember`, `CopyClass`; a defaulted
+   `Scheme::takes_carried_cuts()` in place of the name list `CARRY_SCHEMES` (a sharpening: it takes another
+   crate's scheme names out of the contract).
+4. Level layers (F18 item 4) were not built in W6-10: blocked on item 2. Not passed (F18 item 7).
+5. The effort guard is 5e8 steps (F17 item 5). The full deck now takes 10,393,466 steps per search, so the
+   margin is about 48 times, not the 130 the rustdoc says: to be restated.
+

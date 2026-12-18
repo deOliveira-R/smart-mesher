@@ -438,7 +438,7 @@ Each step ends in a named test. Steps 1–5 do the 71 mini volumes and 2,263 of 
 
 - **Ordering.** Steps 1–4 are the smallest addition that does the 53 different-count mini volumes (1,733 on the full deck). Step 5 solves a different problem (no set copy) and can run in parallel with steps 3–4 if a second worker is free; step 6 needs step 5.
 - **Full deck.** The steps are tested on the mini fixture. The full deck stalls in `plan.solve` before generation (`w68-report.md` §3), so its "won" column is the classification, not a mesh.
-- **Bigger meshes.** After step 5, `the_sweepable_mini_beavrs_volumes_mesh_valid_with_their_cad_volumes` covers all 371 volumes. Its cell counts rise by roughly the §3 figures.
+- **Bigger meshes.** After step 5, `the_sweepable_mini_beavrs_volumes_mesh_as_wedges_with_their_cad_volumes` covers all 371 volumes; validity at the default planarity is the red test `the_mini_beavrs_mesh_is_valid_at_the_default_planarity` (ruling F19). Its cell counts rise by roughly the §3 figures.
 
 ## 7a. What step 3 found (W6-10 SET-SWEEP)
 
