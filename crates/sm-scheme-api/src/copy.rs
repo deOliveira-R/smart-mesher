@@ -1408,7 +1408,7 @@ mod tests {
             (Sense::Reversed, Sense::Reversed, false),
         ];
         for ((r1, r2, us), (s1, s2, same)) in ranges.into_iter().flat_map(|r| senses.into_iter().map(move |c| (r, c))) {
-            let (topo, e, v) = two_arcs((CurveDef::Ellipse(e1.clone()), r1, s1), (CurveDef::Ellipse(e2.clone()), r2, s2));
+            let (topo, e, v) = two_arcs((CurveDef::Ellipse(e1), r1, s1), (CurveDef::Ellipse(e2), r2, s2));
             let root: Vec<Point3> = us.iter().map(|u| e1.eval(*u)).collect();
             let got = morph_arcs(&topo, e, v, &root, same);
             assert_eq!(got.len(), us.len());
