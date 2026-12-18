@@ -10,13 +10,18 @@ use rayon::prelude::*;
 use serde_json::json;
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_layer_api::{MeshLayer, ModelLayer};
-use sm_mesh_api::{CellIx, CellShape, FaceIx, MeshEntityKind, MeshRead, PointIx, VertexIx, cell_volume};
+use sm_mesh::MeshBuilder;
+use sm_mesh_api::{
+    CellIx, CellShape, FaceIx, FaceKind, GeomTol, MeshBuild, MeshEntityKind, MeshEntityRef, MeshRead, PointIx, SerialAlloc, Side, VertexIx, cell_volume, validate,
+    validate_geometry,
+};
+use sm_quality::{Grade, Measure, Profile, RT_PLANARITY_TOL, cell_convexity, convexity_report, rules};
 use sm_protocol::{Endpoint, Request};
-use sm_quality::{FvMetric, fv_compute, fv_geometry};
+use sm_quality::{FvColumn, FvEntity, FvMetric, fv_compute, fv_geometry};
 use sm_scheme_api::geom;
 use sm_topo_api::{Carrier, TopologyView, TopologyViewExt};
 
-use crate::beavrs_sweep::{SIZING, lines, mini};
+use crate::beavrs_sweep::{SIZING, lines, mini, nonconformal_faces};
 use crate::planar_move::PLANARITY;
 use crate::prism::{imported, script};
 
@@ -383,6 +388,206 @@ fn classify_findings(co: &[P3], t: &Topo) {
     if !ratios.is_empty() {
         let q = |p: f64| ratios[((ratios.len() - 1) as f64 * p) as usize];
         println!("SHIFT|derivation|measure over perp/(2 sqrt(w h))|n {}|min {:.3}|median {:.3}|max {:.3}", ratios.len(), q(0.0), q(0.5), q(1.0));
+    }
+}
+
+/// The outward loop of `sf` in `m`.
+fn outward(m: &dyn MeshRead, sf: sm_mesh_api::SignedFace) -> Vec<VertexIx> {
+    let l = m.face_vertices(sf.face());
+    if sf.side() == Side::Left { l.to_vec() } else { l.iter().rev().copied().collect() }
+}
+
+/// Fan of a loop about its lowest vertex index (two triangles for a quad). The pick depends only
+/// on the vertex set, so the two cells that share a face cut it the same way.
+fn fan_low(l: &[VertexIx]) -> Vec<Vec<VertexIx>> {
+    let k = (0..l.len()).min_by_key(|&i| l[i].get()).unwrap_or(0);
+    let r: Vec<VertexIx> = (0..l.len()).map(|i| l[(k + i) % l.len()]).collect();
+    (1..r.len() - 1).map(|i| vec![r[0], r[i], r[i + 1]]).collect()
+}
+
+/// The whole mesh rebuilt through `MeshBuilder`, the faces of `bad` cut in two triangles (a cell
+/// that has one becomes a polyhedron). Same vertex and cell order as `m`; faces are renumbered.
+fn build_split(m: &dyn MeshRead, bad: &BTreeSet<u32>) -> (sm_mesh::Mesh, Vec<bool>) {
+    let (nv, nc) = (m.count(MeshEntityKind::Vertex), m.count(MeshEntityKind::Cell));
+    let mut b = MeshBuilder::new();
+    b.reserve(nv, nc);
+    for v in 0..nv {
+        let vi = b.add_vertex(m.point(v)).expect("vertex");
+        b.set_class(MeshEntityRef::Vertex(vi), m.vertex_class(VertexIx::new(v))).expect("vertex class");
+    }
+    let mut touched = vec![false; nc];
+    for c in 0..nc {
+        let ci = CellIx::new(c);
+        let mut loops: Vec<Vec<VertexIx>> = Vec::new();
+        let mut from: Vec<FaceIx> = Vec::new();
+        for sf in m.cell_faces(ci) {
+            let l = outward(m, *sf);
+            if bad.contains(&(sf.face().get() as u32)) {
+                touched[c] = true;
+                for tri in fan_low(&l) {
+                    loops.push(tri);
+                    from.push(sf.face());
+                }
+            } else {
+                loops.push(l);
+                from.push(sf.face());
+            }
+        }
+        let refs: Vec<&[VertexIx]> = loops.iter().map(|l| l.as_slice()).collect();
+        let added = if touched[c] { b.add_polyhedron(&refs) } else { b.add_polyhedron_with_corners(&refs, m.cell_corners(ci)) }.expect("cell");
+        for (i, sf) in added.faces.iter().enumerate() {
+            if !added.reused[i] {
+                b.set_class(MeshEntityRef::Face(sf.face()), m.face_class(from[i])).expect("face class");
+                match m.face_kind(from[i]) {
+                    k @ (FaceKind::NonConformal | FaceKind::PartitionCut) => b.set_face_kind(sf.face(), k).expect("face kind"),
+                    _ => {}
+                }
+            }
+        }
+        b.set_class(MeshEntityRef::Cell(added.cell), m.cell_class(ci)).expect("cell class");
+    }
+    let mut alloc = SerialAlloc::new();
+    let fin = b.finish(&mut alloc).expect("finish");
+    (fin.mesh, touched)
+}
+
+fn code_counts(v: &[sm_mesh_api::Violation]) -> String {
+    let mut by: BTreeMap<&'static str, usize> = BTreeMap::new();
+    for x in v {
+        *by.entry(x.code.as_str()).or_default() += 1;
+    }
+    if by.is_empty() { "none".into() } else { format!("{by:?}") }
+}
+
+/// Grades of the openfoam profile: per rule, (fail, warn) over all entities and over the entities of `cells`.
+pub(crate) fn grade_profile(label: &str, m: &dyn MeshRead, cells: &BTreeSet<u32>) {
+    let g = fv_geometry(m).expect("fv");
+    let rs = rules(Profile::OpenFoam);
+    let metrics: Vec<FvMetric> = rs.iter().filter_map(|r| if let Measure::Fv(x) = r.measure { Some(x) } else { None }).collect();
+    let cols: Vec<FvColumn> = fv_compute(m, &g, &metrics).expect("fv metrics");
+    let mut sel_faces: BTreeSet<u32> = BTreeSet::new();
+    for &c in cells {
+        for sf in m.cell_faces(CellIx::new(c as usize)) {
+            sel_faces.insert(sf.face().get() as u32);
+        }
+    }
+    for r in rs {
+        let Measure::Fv(x) = r.measure else { continue };
+        let col = cols.iter().find(|c| c.metric == x).expect("column");
+        let (mut all, mut sel) = ([0usize; 3], [0usize; 3]);
+        let mut worst: f64 = if matches!(r.sense, sm_quality::Sense::HigherIsWorse) { f64::NEG_INFINITY } else { f64::INFINITY };
+        for (i, v) in col.values.iter().enumerate() {
+            let boundary = col.entity == FvEntity::Face && m.face_right(FaceIx::new(i)).is_none();
+            let gr = r.grade(*v, boundary);
+            let k = match gr {
+                Grade::Fail => 1,
+                Grade::Warn => 2,
+                _ => 0,
+            };
+            let inside = match col.entity {
+                FvEntity::Face => sel_faces.contains(&(i as u32)),
+                _ => cells.contains(&(i as u32)),
+            };
+            all[k] += 1;
+            if inside {
+                sel[k] += 1;
+                if v.is_finite() {
+                    worst = if matches!(r.sense, sm_quality::Sense::HigherIsWorse) { worst.max(*v) } else { worst.min(*v) };
+                }
+            }
+        }
+        println!("{label}|quality {x:?}|whole mesh fail {} warn {}|in the {} entities of the cells (fail {} warn {}) worst {worst:.4e}", all[1], all[2], sel[0] + sel[1] + sel[2], sel[1], sel[2]);
+    }
+}
+
+fn split_mesh_variant(base: &dyn MeshRead, t: &Topo, bad: &BTreeSet<u32>) {
+    let (nv, nf0, nc) = (base.count(MeshEntityKind::Vertex), base.count(MeshEntityKind::Face), base.count(MeshEntityKind::Cell));
+    let t0 = std::time::Instant::now();
+    let (sm, touched) = build_split(base, bad);
+    let new = &sm as &dyn MeshRead;
+    let cells: BTreeSet<u32> = (0..nc as u32).filter(|&c| touched[c as usize]).collect();
+    println!(
+        "SHIFT|split_mesh|built in {:.1} s|vertices {nv} -> {}|faces {nf0} -> {}|cells {nc} -> {}|cells with a split face {}|shapes of those after: {:?}",
+        t0.elapsed().as_secs_f64(),
+        new.count(MeshEntityKind::Vertex),
+        new.count(MeshEntityKind::Face),
+        new.count(MeshEntityKind::Cell),
+        cells.len(),
+        cells.iter().map(|&c| format!("{:?}", new.cell_shape(CellIx::new(c as usize)))).fold(BTreeMap::<String, usize>::new(), |mut a, s| {
+            *a.entry(s).or_default() += 1;
+            a
+        })
+    );
+    let mut nfaces: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut nsplit: BTreeMap<usize, usize> = BTreeMap::new();
+    for &c in &cells {
+        *nfaces.entry(new.cell_faces(CellIx::new(c as usize)).len()).or_default() += 1;
+        let k = base.cell_faces(CellIx::new(c as usize)).iter().filter(|sf| bad.contains(&(sf.face().get() as u32))).count();
+        *nsplit.entry(k).or_default() += 1;
+    }
+    println!("SHIFT|split_mesh|faces per polyhedron {nfaces:?}|split quads per cell {nsplit:?}");
+    // The validator, base and split.
+    for (name, m) in [("base", base), ("split", new)] {
+        let v = validate(m);
+        let g = validate_geometry(m, &GeomTol::new());
+        println!("SHIFT|split_mesh|{name}|validate {}|validate_geometry {}", code_counts(&v), code_counts(&g));
+        for x in v.iter().chain(g.iter()).take(3) {
+            println!("SHIFT|split_mesh|{name}|example {}: {}", x.code.as_str(), x.detail.chars().take(200).collect::<String>());
+        }
+    }
+    let nc_faces = nonconformal_faces(new);
+    println!("SHIFT|split_mesh|nonconformal_faces: {}|{:?}", nc_faces.len(), nc_faces.iter().take(3).collect::<Vec<_>>());
+    // Volumes cell by cell and by owner.
+    let vb: Vec<f64> = (0..nc).into_par_iter().map(|c| cell_volume(base, CellIx::new(c))).collect();
+    let vn: Vec<f64> = (0..nc).into_par_iter().map(|c| cell_volume(new, CellIx::new(c))).collect();
+    let rel: Vec<f64> = (0..nc).map(|c| ((vn[c] - vb[c]) / vb[c]).abs()).collect();
+    let (mut worst, mut wc, mut sumrel, mut sumd) = (0.0_f64, 0usize, 0.0, 0.0);
+    for &c in &cells {
+        let r = rel[c as usize];
+        sumrel += r;
+        sumd += vn[c as usize] - vb[c as usize];
+        if r > worst {
+            worst = r;
+            wc = c as usize;
+        }
+    }
+    let untouched_max = (0..nc).filter(|&c| !touched[c]).map(|c| rel[c]).fold(0.0, f64::max);
+    println!(
+        "SHIFT|split_mesh|cell volume change |dV|/V: split cells max {worst:.3e} (cell {wc}) mean {:.3e}|signed sum over them {sumd:.3e}|untouched cells max {untouched_max:.3e}|min volume base {:.3e} split {:.3e}",
+        sumrel / cells.len().max(1) as f64,
+        vb.iter().cloned().fold(f64::INFINITY, f64::min),
+        vn.iter().cloned().fold(f64::INFINITY, f64::min)
+    );
+    let (mut sb, mut sn): (BTreeMap<u64, f64>, BTreeMap<u64, f64>) = (BTreeMap::new(), BTreeMap::new());
+    for c in 0..nc {
+        *sb.entry(t.cells[c].1).or_default() += vb[c];
+        *sn.entry(new.cell_class(CellIx::new(c)).entity.serial()).or_default() += vn[c];
+    }
+    let (mut ow, mut ok) = (0.0_f64, 0u64);
+    for (k, b) in &sb {
+        let r = ((sn[k] - b) / b).abs();
+        if r > ow {
+            ow = r;
+            ok = *k;
+        }
+    }
+    let ct = |s: &BTreeMap<u64, f64>| s.values().sum::<f64>();
+    println!("SHIFT|split_mesh|per volume sum, relative change: worst {ow:.3e} (Volume#{ok})|total base {:.12e} split {:.12e}", ct(&sb), ct(&sn));
+    // Quality, openfoam profile, base and split, on the same cells.
+    grade_profile("SHIFT|split_mesh|base", base, &cells);
+    grade_profile("SHIFT|split_mesh|split", new, &cells);
+    // Convexity (the sm-rt notion): the polyhedra against the wedges.
+    for (name, m) in [("base", base), ("split", new)] {
+        let rep = convexity_report(m, RT_PLANARITY_TOL);
+        let (mut convex, mut mx) = (0usize, 0.0_f64);
+        for &c in &cells {
+            let x = cell_convexity(m, CellIx::new(c as usize), RT_PLANARITY_TOL);
+            convex += usize::from(x.convex);
+            if x.convexity.is_finite() {
+                mx = mx.max(x.convexity);
+            }
+        }
+        println!("SHIFT|split_mesh|convexity {name}|whole mesh: cells {} convex {} eligible {} max {:.3e}|the {} split cells: convex {convex} max convexity {mx:.3e}", rep.cells, rep.convex, rep.eligible, rep.max_convexity, cells.len());
     }
 }
 
@@ -764,6 +969,12 @@ fn w611_shift() {
         }
         let new: BTreeMap<u32, P3> = (0..co.len() as u32).filter(|&v| co[v as usize] != base_co[v as usize]).map(|v| (v, co[v as usize])).collect();
         apply(label, &new);
+    }
+
+    // 2a. The split built: a mesh with the non-planar quads cut in two triangles, validated.
+    if run("split_mesh") {
+        let bad: BTreeSet<u32> = t.quads.iter().filter(|(_, l)| planarity(&base_co, l) > PLANARITY).map(|(f, _)| *f).collect();
+        split_mesh_variant(base_host.as_read(), &t, &bad);
     }
 
     // 2. Split the quads that are not planar into two triangles: no geometry moves; count what changes.
