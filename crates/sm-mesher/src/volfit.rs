@@ -57,8 +57,10 @@ const SAME: f64 = 1e-7;
 /// The op refuses a selection whose nodes are not on the model circle (for example one already
 /// preserved: it is not idempotent), a circle with fewer than 3 nodes or a gap of pi or more, a face
 /// that is not a cylinder about its circle, and any move that inverts a cell. Only the circle and
-/// face nodes move; the interior keeps its place, so the shift is about 5% of the radius at 8
-/// nodes per circle and 1.3% at 16.
+/// face nodes move, and with `surfaces` the columns that hang under them (module text); the rest of
+/// the interior keeps its place, so the shift is about 5% of the radius at 8 nodes per circle and 1.3%
+/// at 16. The report counts the hung nodes (`hung`), the column nodes it did not move because they lie
+/// on a model edge, vertex or wall (`blocked`) and the ones reached from two displacements (`conflicts`).
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MeshPreserveVolume {
