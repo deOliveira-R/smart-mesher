@@ -127,6 +127,10 @@ pub struct Plan {
     /// from the serialized plan, so a plan without the mode is byte-identical to before).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instances: Option<crate::instances::InstanceStats>,
+    /// The slabs of the vertical edges that level layers marked, ascending by edge (W6-11); empty, and
+    /// absent from the serialised plan, unless [`crate::LayerMode::Level`] is on and an edge is marked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<crate::levels::EdgeSlabs>,
     #[serde(skip)]
     pub(crate) index: Lazy<PlanIndex>,
 }

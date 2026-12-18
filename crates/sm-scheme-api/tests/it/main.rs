@@ -18,6 +18,7 @@ mod goal;
 mod groups;
 mod instances;
 mod intent_serde;
+mod levels;
 mod many_to_one;
 mod morph_fit;
 mod pave;

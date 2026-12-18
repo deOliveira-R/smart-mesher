@@ -53,6 +53,11 @@ pub enum Origin {
     },
     /// The driver (copy closure, defaults).
     Driver,
+    /// Level layers: the count the closure of the layer heights decided for an edge, asked by `asked_by`.
+    Levels {
+        /// The piece (least id) whose columns hold the height the count comes from.
+        asked_by: Target,
+    },
 }
 
 /// Relation of a [`IntervalConstraint::Linear`] row to its right-hand side.

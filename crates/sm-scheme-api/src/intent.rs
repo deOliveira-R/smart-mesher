@@ -3,6 +3,7 @@
 
 use crate::error::SchemeError;
 use crate::firm::{Firm, Firmness};
+use crate::levels::LayerMode;
 use crate::target::{GroupId, TransformId};
 use crate::vertex::VertexType;
 use serde::de::DeserializeOwned;
@@ -397,7 +398,18 @@ pub struct Defaults {
     /// Auto-selection candidates (a non-empty list overrides the registry's auto list).
     #[serde(default)]
     pub auto: AutoPolicy,
+    /// Level layers (W6-11): off by default. Only [`LayerMode::Level`] makes the planner ask the volume
+    /// schemes for their columns and close the layer heights over shared vertical edges. Absent from the
+    /// serialised form when off, so an intent that never set it serialises and hashes as before.
+    #[serde(default, skip_serializing_if = "LayerMode::is_off")]
+    pub layers: LayerMode,
+    /// Interpolation-weight floor of the layer limiter; `None` is [`DEFAULT_LAYERS_WEIGHT_FLOOR`]. Absent when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers_weight_floor: Option<f64>,
 }
+
+/// The weight floor of the level-layer limiter when the intent gives none: the `openfoam` fail limit of the interpolation weight.
+pub const DEFAULT_LAYERS_WEIGHT_FLOOR: f64 = 0.05;
 
 impl Defaults {
     /// No sizing, registry auto lists.
@@ -413,6 +425,15 @@ impl Defaults {
     pub fn with_auto(mut self, auto: AutoPolicy) -> Self {
         self.auto = auto;
         self
+    }
+    /// Set the level-layer mode.
+    pub fn with_layers(mut self, mode: LayerMode) -> Self {
+        self.layers = mode;
+        self
+    }
+    /// The weight floor of the layer limiter in force.
+    pub fn layers_floor(&self) -> f64 {
+        self.layers_weight_floor.unwrap_or(DEFAULT_LAYERS_WEIGHT_FLOOR)
     }
 }
 

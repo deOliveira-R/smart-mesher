@@ -749,3 +749,29 @@ The red gate `beavrs_sweep::the_mini_beavrs_mesh_is_valid_at_the_default_planari
 `docs/design/w6/layers/`: `recount.py` (recounts layers and added cells from `levels-mini.json` and `pieces-mini.csv` for either tie direction: `python3 -I docs/design/w6/layers/recount.py`), `closure.rs` (the counter) and `closure.sh` (the cloud script: `closure.sh mini|full|both`; `LD_FIX=A|B|AB|none`, `LD_GOAL`, `LD_RULE`, `LD_DETMIN`, `LD_WFLOORS` (weight floors of the limiter, comma list), `LD_CSV`, `LD_EXPORT`); `levels-mini.json` (the closure input of the 371 pieces); `pieces-mini.csv`, `pieces-full.csv`
 (one row per piece: asks, heights before and after, layers today and predicted, cells of a layer, rows, thinnest layer, limit); `logs/` (the `summary.txt` of each job). Pins: none moved; no crate file, no test, no CI file changed. Review round (weight, directions): jobs `20261218-203803-w611-ldesign-mini10`, `20261218-204524-w611-ldesign-mini11` (floors), `20261218-205538-w611-ldesign-mini12` (caps, directions), `20261218-203817-w611-ldesign-full6`, `20261218-205336-w611-ldesign-full7` (floors on the full deck); `levels-mini.json` now carries `fwd`, `caps` and a `convention` string.
 The numbers of one job's figures are quoted from that job; the mini closure counts are the same in the five runs of the counter (`mini2` to `mini9`).
+
+## 13. W6-11 MARKS: what was built (step 1 of the three), and where it differs from section 12
+
+`sm-scheme-api` only: `src/levels.rs` (`LayerMode`, `CapSide`, `LevelColumn(s)`, `EdgeSlabs`, `close_levels`, `slab_count`, the limiter),
+`Defaults.layers` / `layers_weight_floor` (both skipped when off or `None`), `Scheme::level_columns` and `Scheme::honours_slabs` (defaulted), `Plan.levels`,
+`Origin::Levels { asked_by }`, `GenCtx::edge_slabs` and `GenCtx::edge_marks` (the marks resolved to `(node index, fraction)`: the node index of a cut is the prefix sum of the
+slab counts, so the cut is a node), the planner pass (`level_pass`, after the sizing rows and before the scheme interval rows) and `tests/it/levels.rs`. Fixtures
+`tests/fixtures/levels-mini.json` and `pieces-mini.csv` are the copies of `docs/design/w6/layers/`.
+
+* **No new row and no new unknown**: the pass pushes one hard `Fixed` row per edge of every leveled piece (a piece that asks, is reached, or owns a slab class
+  the limiter refined). Counts are decided in `close_levels`; the solver only sees fixed counts. **Schedule reads: none.** The slabs are in the plan, a curve job reads
+  `plan.levels` and no other target's patch, so no footprint and no wave changes.
+* **The goal of an edge** is the finest of its `Goal` and `Fixed` rows (in intervals); a slab's ratio is `slab length x goal / edge length` (heights of the columns), so
+  a user count `N` on a marked edge is apportioned over its slabs (7 on a 3 + 7 edge of goal 4.0 gives 2 + 5). It is refused (naming the edge, the totals and the asking volume) when the
+  class counts need more (`Count(1)` on an edge with two slabs; the other edges of the slab class need 4).
+* **Slab classes** are the union-find of design 12.4 over all the pieces given (the limiter needs the unleveled ones too). The count of a class is that of its finest
+  member edge. The mini fixture reproduces the design: 27 heights, 7 rounds (141, 117, 34, 13, 11, 7, 2), 35 asking, 69 reached (60 not asking), 154 marked edges with 413 marks,
+  distance `{0: 35, 1: 33, 2: 22, 3: 3, 4: 2}`, 276 unreached, 26 classes, 21 + 25 class pairs, 1,937 layers equal in every piece to the solver's, and the limiter at floors 0.10, 0.15, 0.20: 2,147, 2,458, 2,788 layers and 106,206, 265,515, 460,226 cells (floor 0.05: none).
+* **`asked_by` per cut** is the least-id piece whose own columns hold the height, followed through the closure (the provenance of each `(piece, height)` pair is the least origin over the
+  pairs that brought it in its round), so a height that only travelled still names the volume that asked.
+* **Refusals** (each names the edge and the volume): a hard count that differs (before the solve); a row of the plan that disagrees (the solver's conflict is rewritten as
+  `edge E: level layers need N intervals (slabs ..), asked by Volume#V; another row of the plan disagrees: ..`; this covers the sweep `layers: n` row); a curve scheme that cannot
+  place nodes (`honours_slabs` false): a hard or intent choice is refused, an automatic one is replaced by the first candidate of the auto list that honours slabs, recorded as an `Attempt`;
+  a copy member or assembled edge with slabs; `InstanceMode` other than `Off`. Two columns that give one edge different heights are refused (`LevelError::Direction`).
+* **Not in this step** (LAYERS, CURVE): the sweep's `level_columns` and its `Scheme` rows, `equal` honouring the cuts (no scheme in the repo returns `honours_slabs`),
+  `mesh.default_layers`, `mesh.level_report`, the conformance cases of 12.6. The record carries no axis: two pieces that disagree on the axis would give an edge two height pairs and are refused as above.
