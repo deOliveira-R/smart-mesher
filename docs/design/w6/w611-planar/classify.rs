@@ -291,6 +291,33 @@ fn w611_classify() {
             );
         }
     }
+
+    // Every volume against its CAD volume, and the cells that are not positive, after the move.
+    let cad_out = script(&mut s, "for v in all volumes {\n  let vm = model.measure(entity: v)\n  print \"cad\", v, vm.volume\n}\n")["output"].as_str().unwrap_or_default().to_owned();
+    let info = s.call(Request::Query { name: "mesh.info".into(), input: json!({"mesh": id.to_string()}), at: None }).expect("mesh.info");
+    let mesh_v: BTreeMap<u64, f64> = info["volume_by_owner"]
+        .as_object()
+        .map(|o| o.iter().filter(|(k, _)| k.contains("Volume")).filter_map(|(k, v)| Some((k.rsplit('#').next()?.parse().ok()?, v.as_f64()?))).collect())
+        .unwrap_or_default();
+    let mut worst = (0.0_f64, 0u64);
+    let mut n = 0;
+    for l in lines(&cad_out, "cad") {
+        let Some((vid, c)) = l.strip_prefix("Volume#").and_then(|r| r.split_once(' ')) else { continue };
+        let (Ok(vid), Ok(c)) = (vid.parse::<u64>(), c.parse::<f64>()) else { continue };
+        if let Some(mv) = mesh_v.get(&vid) {
+            n += 1;
+            let r = ((mv - c) / c).abs();
+            if r > worst.0 {
+                worst = (r, vid);
+            }
+        }
+    }
+    println!("W611|cad|volumes {n}|worst_relative {:.3e}|volume {}", worst.0, worst.1);
+    let st = s.workspace().state();
+    let m = st.layer::<MeshLayer>().expect("meshes").get(id).expect("mesh").mesh();
+    let flipped = (0..m.count(MeshEntityKind::Cell)).into_par_iter().filter(|&c| sm_mesh_api::cell_volume(m, CellIx::new(c)) <= 0.0).count();
+    println!("W611|flipped|{flipped}");
+    println!("W611|geometry_hash|{}", info["geometry_hash"]);
     stamp("done", t0);
 }
 

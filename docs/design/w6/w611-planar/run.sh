@@ -27,7 +27,7 @@ else
   echo "classify exit $?" >> "$OUT/summary.txt"
   grep -E 'Elapsed|Maximum resident' "$OUT/err.txt" >> "$OUT/summary.txt"
 fi
-grep -E '^W611\|(stage|count|owners|volume|hist|kind)' "$OUT/classify.log" >> "$OUT/summary.txt"
+grep -E '^W611\|(stage|count|owners|volume|hist|kind|cad|flipped|geometry_hash)' "$OUT/classify.log" >> "$OUT/summary.txt"
 grep -E '^W611\|owner' "$OUT/classify.log" | head -90 >> "$OUT/summary.txt"
 grep -vE '^iia:' "$OUT/err.txt" | head -100 | cut -c1-300 > "$OUT/err-head.txt"
 true
