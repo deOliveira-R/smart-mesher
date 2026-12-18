@@ -1330,7 +1330,9 @@ fn face_cells_own(
     let st = face_stat(plan, view, face)?;
     let h = st.h();
     let target = plan.target(me)?;
-    let inv_h2 = size.and_then(|f| mean_inverse_square(&st, f)).unwrap_or(1.0 / (h * h));
+    // The planned boundary spacing is the densest the interior is taken to be: a field coarser inside
+    // lowers the density, a field finer than the planned boundary does not raise it.
+    let inv_h2 = size.and_then(|f| mean_inverse_square(&st, f)).map_or(1.0 / (h * h), |m| m.min(1.0 / (h * h)));
     let n = if target.caps.contains(Caps::TRI) && !target.caps.contains(Caps::QUAD) {
         // Equilateral triangles: 4 / sqrt(3) per h^2; and the Euler floor of a triangulation of a
         // polygon with `loops - 1` holes and no interior node: boundary nodes + 2 * holes - 2

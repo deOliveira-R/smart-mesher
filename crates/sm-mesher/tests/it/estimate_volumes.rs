@@ -40,7 +40,7 @@ fn measure() -> Measured {
             "{SIZING}let au = mesh.auto(strategy: \"prism\")\nlet pl = mesh.plan(targets: all volumes)\nprint \"est_all\", pl.estimated_cells\n\
              let m = mesh.run(targets: all volumes)\nlet ran = mesh.plan(mesh: m.mesh[0])\n\
              for en in ran.entities {{\n  if en.kind == \"volume\" {{\n    print \"act\", en.target, en.cells\n  }}\n}}\n\
-             for v in all volumes {{\n  let one = (all volumes - all volumes) | v\n  let p1 = mesh.plan(targets: one)\n  print \"est\", v, p1.estimated_cells\n\
+             for v in all volumes {{\n  let one = (all volumes - all volumes) | v\n  let p1 = mesh.plan(targets: one)\n  if p1.status == \"will_run\" {{\n    print \"est\", v, p1.estimated_cells\n  }}\n\
              for en in p1.entities {{\n    if en.kind == \"surface\" {{\n      print \"face\", v, en.how, en.scheme\n    }}\n    if en.kind == \"volume\" {{\n      print \"vol\", v, en.scheme\n    }}\n  }}\n}}\n"
         ),
     );
