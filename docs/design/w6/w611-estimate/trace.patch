@@ -1,8 +1,41 @@
 diff --git a/crates/sm-scheme-api/src/driver.rs b/crates/sm-scheme-api/src/driver.rs
-index 01ea9af4..20824d86 100644
+index 01ea9af4..ef9fca49 100644
 --- a/crates/sm-scheme-api/src/driver.rs
 +++ b/crates/sm-scheme-api/src/driver.rs
-@@ -1322,6 +1322,7 @@ fn face_cells_own(
+@@ -717,6 +717,7 @@ impl<'r> Driver<'r> {
+     /// coarsens inward needs.
+     pub fn estimate_cells_sized(plan: &Plan, view: &dyn TopologyView, targets: &[EntityId], size: Option<&dyn SizeField>) -> f64 {
+         let mut memo: BTreeMap<EntityId, f64> = BTreeMap::new();
++        if std::env::var_os("SM_EST_TRACE").is_some() { eprintln!("ESTC|{}", size.is_some()); } // TRACE
+         let geo = |counts: &mut dyn Iterator<Item = u32>| -> Option<f64> {
+             let (mut sum, mut n) = (0.0_f64, 0usize);
+             for c in counts {
+@@ -728,6 +729,7 @@ impl<'r> Driver<'r> {
+         let mut total = 0.0;
+         for &t in targets {
+             if let Some(n) = swept_cells(plan, view, t, size, &mut memo).or_else(|| tet_cells(plan, view, t)) {
++                if std::env::var_os("SM_EST_TRACE").is_some() { eprintln!("ESTV|{t}|{n}"); } // TRACE
+                 total += n;
+                 continue;
+             }
+@@ -735,6 +737,7 @@ impl<'r> Driver<'r> {
+             edges.sort_unstable();
+             edges.dedup();
+             let est = geo(&mut edges.iter().filter_map(|&e| plan.intervals(e))).or_else(|| geo(&mut plan.intervals.iter().map(|p| p.1)));
++            if std::env::var_os("SM_EST_TRACE").is_some() { let pt = plan.target(Target::Volume(t)); let roles: Vec<String> = view.volume_faces(t).iter().flat_map(|&f| plan.roles_of(Target::Surface(f)).into_iter().map(move |r| format!("{f}:{r:?}"))).collect(); eprintln!("ESTO|{t}|{}|{}|{}|{:?}|{:?}|{}", est.unwrap_or(0.0), edges.iter().filter_map(|&e| plan.intervals(e)).map(|c| c.to_string()).collect::<Vec<_>>().join(","), pt.map_or(String::new(), |x| x.scheme.as_str().to_owned()), pt.map(|x| x.selection.clone()), plan.copy_of(Target::Volume(t)).map(|(c, _)| c.root), roles.join(";")); } // TRACE
+             total += est.unwrap_or(0.0);
+         }
+         total
+@@ -1050,6 +1053,8 @@ fn swept_cells(plan: &Plan, view: &dyn TopologyView, vol: EntityId, size: Option
+             .map(f64::from)
+             .or(axial_last)?;
+         axial_last = Some(axial);
++        let fc0 = face_cells(plan, view, s, size, memo)?;
++        if std::env::var_os("SM_EST_TRACE").is_some() { eprintln!("ESTF|{vol}|{s}|{}|{fc0}|{axial}", plan.target(Target::Surface(s)).map(|t| t.scheme.as_str().to_owned()).unwrap_or_default()); } // TRACE
+         let fc = face_cells(plan, view, s, size, memo)?;
+         total += fc * axial;
+ 
+@@ -1322,6 +1327,7 @@ fn face_cells_own(
          for &src in &rec.item.sources {
              sum += face_cells_at(plan, view, src, size, memo, depth + 1)?;
          }
@@ -10,7 +43,7 @@ index 01ea9af4..20824d86 100644
          return Some(sum);
      }
      let st = face_stat(plan, view, face)?;
-@@ -1334,6 +1335,7 @@ fn face_cells_own(
+@@ -1334,6 +1340,7 @@ fn face_cells_own(
          // (the boundary nodes are planned, so the floor is exact).
          let floor = st.nodes + 2.0 * (st.loops as f64) - 4.0;
          let bulk = TRI_FILL * TRI_PER_AREA * st.area * inv_h2;
