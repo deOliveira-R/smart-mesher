@@ -474,3 +474,53 @@ fn slits_of_four_and_five_intervals_have_a_column_at_every_interior_chain_node()
         assert!(up, "the chain node {i} of slit A has no column");
     }
 }
+
+/// The same slit (A) in two consecutive planes is a real edge of both frame faces, so no slit map is made and
+/// the interior nodes of its chain take their column end from the slit that one face walks both ways (the
+/// shared-edge branch of the emit). With 3 intervals the chain has two interior nodes per plane; each gets a
+/// column that runs to the other plane, the mesh is valid and conformal, and the chain stays a path of mesh edges.
+fn same_slit_in_consecutive_planes(eps: f64) {
+    let n = 3u32;
+    let b = build(&[Slit::A, Slit::A], eps, n, n);
+    let out = mesh_with(&registry_tri(), &b.topo, &Model::new(), &b.volumes, &intent_of(&b), &Sequential).unwrap_or_else(|e| panic!("{e}"));
+    let m = &out.finished.mesh;
+    assert!(validate(m).is_empty(), "eps {eps}: {:?}", validate(m));
+    assert!(nonconformal(m).is_empty(), "eps {eps}: {:?}", nonconformal(m));
+    let all = coords(m);
+    let mut edges: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for f in 0..m.count(MeshEntityKind::Face) {
+        let vs = m.face_vertices(FaceIx::new(f));
+        for i in 0..vs.len() {
+            let (a, c) = (vs[i].get(), vs[(i + 1) % vs.len()].get());
+            edges.insert((a.min(c), a.max(c)));
+        }
+    }
+    let at = |p: (f64, f64), z: f64| all.iter().position(|q| (q[2] - z).abs() < 1e-9 && (q[0] - p.0).hypot(q[1] - p.1) < 1e-9);
+    for k in 0..2usize {
+        let (o, z) = (off(k, eps), k as f64);
+        assert!(has_chain(m, z, (1.0 + o, 0.0), (1.0 + o, 0.5), n), "eps {eps}: slit A at z = {z}");
+        // The plane next to it, and the height of the first layer node of a column towards it.
+        let (z_next, z_layer) = if k == 0 { (1.0, 1.0 / 3.0) } else { (0.0, 2.0 / 3.0) };
+        for i in 1..n {
+            let p = (1.0 + o, 0.5 * f64::from(i) / f64::from(n));
+            let foot = at(p, z).unwrap_or_else(|| panic!("eps {eps}: chain node {i} of slit A at z = {z}"));
+            let up = edges
+                .iter()
+                .filter_map(|(a, c)| if *a == foot { Some(*c) } else if *c == foot { Some(*a) } else { None })
+                .any(|q| (all[q][2] - z_layer).abs() < 1e-9 && (all[q][0] - p.0).hypot(all[q][1] - p.1) < 4.0 * eps.max(1e-9));
+            assert!(up, "eps {eps}: the chain node {i} of slit A at z = {z} has no column towards z = {z_next}");
+        }
+    }
+}
+
+/// W6-11 TIDY item 7, part 1 (review): the shared-edge branch, with a drift between the planes.
+#[test]
+fn a_slit_repeated_in_consecutive_planes_has_a_column_at_every_interior_chain_node() {
+    same_slit_in_consecutive_planes(EPS);
+}
+
+/// The same with no drift: the two chains coincide in plane projection.
+#[test]
+fn a_slit_repeated_in_consecutive_planes_without_drift_has_a_column_at_every_interior_chain_node() {
+    same_slit_in_consecutive_planes(0.0);
+}
