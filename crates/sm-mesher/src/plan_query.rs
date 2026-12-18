@@ -410,6 +410,7 @@ fn how_of(s: &Selection) -> (String, Option<u32>) {
         Selection::Auto { score } => ("auto".into(), Some(*score)),
         Selection::Copy { .. } => ("copy".into(), None),
         Selection::Claimed { .. } => ("claimed".into(), None),
+        Selection::Assembled { .. } => ("assembled".into(), None),
         _ => ("other".into(), None),
     }
 }
@@ -770,5 +771,17 @@ impl TypedQuery for MeshPlanQuery {
             }
             _ => Err(OpError::Invalid("give exactly one of `mesh` and `targets`".into())),
         }
+    }
+}
+
+#[cfg(test)]
+mod how_tests {
+    use super::how_of;
+    use sm_scheme_api::{ConstraintId, Selection};
+
+    #[test]
+    fn an_assembled_face_is_shown_as_assembled() {
+        assert_eq!(how_of(&Selection::Assembled { set: ConstraintId(3) }), ("assembled".to_owned(), None));
+        assert_eq!(how_of(&Selection::PieceShape).0, "piece_shape");
     }
 }
