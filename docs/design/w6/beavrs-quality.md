@@ -681,7 +681,7 @@ So the finding "leveling could add a failure class that does not exist today" is
 | 0.15 | 2 / 3 | 3 | 2,458 | 265,515 (26.3%) | 0.1566 |
 | 0.20 | 4 / 5 | 4 | 2,788 | 460,226 (45.6%) | 0.2026 |
 
-Full deck at the floor 0.05: 0 pairs fail, 0 classes refined, layers 61,795 -> 61,795, **0 cells added of 30,639,096**; the higher floors on the full deck: FULLFLOORS.
+Full deck at the floor 0.05: 0 pairs fail, 0 classes refined, layers 61,795 -> 61,795, **0 cells added of 30,639,096**; the higher floors on the full deck (job `20261218-205336-w611-ldesign-full7`): 0.10 refines 1 class, layers 61,795 -> 68,593, **3,225,168 cells added (10.5%)**, smallest weight after 0.1044; 0.20 refines 4 classes, layers -> 88,850, **13,975,728 cells (45.6%)**, smallest after 0.2026: the same shares as the mini, because the deck is the same pieces repeated.
 
 ### 12.5 (e) The curve schemes
 
