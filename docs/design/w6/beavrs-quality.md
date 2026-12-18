@@ -511,7 +511,7 @@ cells that bound it. So the choice is made on the numbers of the deck, as F19 it
 `interval_constraints`), over the pieces of the region (the targets of the run; 12.6 says why not the whole model). A pre-pass in
 `sm-mesher` was rejected: the columns of a piece are what the sweep's analysis finds, and `sm-mesher` does not depend on `sm-scheme-sweep`; the planner
 already holds each target's `data`. The schemes give their columns through the new defaulted trait method
-`Scheme::level_columns(cx, target, params) -> Result<Option<LevelColumns>>` (`LevelColumns` = per column the edges and the height of each vertex along the sweep axis, strictly increasing);
+`Scheme::level_columns(cx, target, params) -> Result<Option<LevelColumns>>` (`LevelColumns`: the type of 12.3a, with its height and direction conventions);
 the sweep returns them, every other scheme `None`.
 
 **What it computes:** heights are clustered at the model's linear tolerance (the same height in two columns is one height; 27 distinct heights on both decks).
@@ -559,6 +559,26 @@ other rows (lengths 2.162, 3.358, 7.885, 12.656 cm solved at 2, 2, 3, 2 against 
 the fixed-count solve below accepts the rule's counts on all the edges of the leveled pieces.
 
 ### 12.3 (c) The record, and what changes in the rows
+
+#### 12.3a Conventions: heights and directions (binding for MARKS, CURVE and LAYERS)
+
+```rust
+pub struct LevelColumn {
+    pub steps: Vec<(EntityId, bool)>, // walk order from the column's start vertex (the source cap): the edge, and whether the walk follows the edge's OWN direction (start vertex to end vertex)
+    pub heights: Vec<f64>,            // len = steps.len() + 1: heights[k] is the height of the k-th vertex of the walk
+}
+```
+* **Height** is the coordinate of the vertex along the unit sweep axis (z on BEAVRS): one scalar for the whole model, **not** the distance from the source cap (the source caps of two pieces differ, and the closure compares heights across pieces).
+  Two pieces that share an edge must give the same axis; otherwise the planner refuses, naming both volumes.
+* **A column's heights are strictly monotone, increasing or decreasing**: the walk starts at the source cap, which may be the upper one. In `levels-mini.json` 1,301 of the 1,670 columns of the mini fixture walk upward and **369 walk downward**; none changes direction
+  (`direction` row of `closure.rs`). The text of 10.x and of the first version of this section that called the heights "strictly increasing" was wrong; the fixture now carries the `fwd` flags and a `convention` string.
+* **An edge's own direction** is its start vertex to its end vertex (as `topo.edge_ends`). Its own heights `(z_start, z_end)` are `(heights[k], heights[k+1])` when `fwd`, else `(heights[k+1], heights[k])`. Every column that walks the edge must give the same pair
+  (the planner refuses otherwise: `edge E: two columns disagree on its heights`; the counter found DIRCONFLICT edges, see 12.2).
+* **Cuts and counts follow the edge's own direction.** `cuts[j] = (g - z_start) / (z_end - z_start)`: ascending along the edge from its start vertex, so for an edge whose start vertex is the upper one the cut at height `g` is `(z_start - g) / (z_start - z_end)`
+  and `counts[0]` is the slab at the START vertex, which is the top slab. The one place where the direction enters is `close_levels` (it knows `fwd` and the heights); `EdgeSlabs` is already in the edge's own direction, the curve scheme applies it as it is (it places nodes in the edge's own
+  direction, from the start vertex, as today), and the sweep reads the nodes of the edge in the way it does today (a step against the edge's direction reads the node array reversed). **Nothing is flipped in `sm-scheme-curve` and nothing in the sweep.**
+* **The asymmetric test vector** (symmetric vectors, cuts 0.3 and 0.7 with counts `[1, 2, 1]`, pass with a list applied backwards, so they are not enough alone): an edge of length 10 with an imprint at height 8 and goal 2.5: slab lengths 8 and 2, counts 3 and 1.
+  Edge E runs up (start z = 0, end z = 10): `cuts [0.8]`, `counts [3, 1]`. Edge F runs down (start z = 10, end z = 0): `cuts [0.2]`, `counts [1, 3]`. The physical nodes of both are z = 0, 2.667, 5.333, 8, 10. Each of the three steps carries this vector (12.7).
 
 **The 10.6 record does not stand.** `EdgeMark { fraction, below }` says the node index is the sum of the solved counts of the edges `below`. The index of a mark on `e` at height `g` is
 `C(g) - C(lo)` (the cumulative count of a column of the piece that has a vertex at `g`, less the cumulative count below `e` in the column of `e`): a difference of two prefix sums, not a sum of

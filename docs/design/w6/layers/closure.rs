@@ -665,7 +665,9 @@ fn w611_closure() {
     // internal horizontal face), then modelled on the closed heights (rule per slab) for the pairs inside a piece, across pieces
     // and against cells that are not swept; then the same with a limiter that refines the thicker slab of a failing pair.
     {
-        let floor = envf("LD_WFLOOR", 0.05);
+        // `LD_WFLOORS`: comma list of weight floors for the limiter (default 0.05, the openfoam fail limit); the first is the one of the face scan.
+        let floors: Vec<f64> = std::env::var("LD_WFLOORS").ok().map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect()).filter(|v: &Vec<f64>| !v.is_empty()).unwrap_or_else(|| vec![0.05]);
+        let floor = floors[0];
         let wmin = |a: f64, b: f64| a.min(b) / (a + b);
         // Slab classes: a slab is (edge, lower height, upper height); the slabs of the columns of a piece are tied, and two pieces share
         // a slab through the edge.
@@ -721,8 +723,7 @@ fn w611_closure() {
         }
         let ncls = cls_len.len();
         let gsv: Vec<Vec<usize>> = u.iter().map(|x| x.iter().copied().collect()).collect();
-        let mut cnt: Vec<u32> = cls_len.iter().map(|l| count_rule(*l, goal, rule_mode)).collect();
-        let cnt0 = cnt.clone();
+        let cnt0: Vec<u32> = cls_len.iter().map(|l| count_rule(*l, goal, rule_mode)).collect();
         // Constraints: pairs of classes stacked over a face, with the number of faces; and (class, distance of the other centre to the face).
         let mut within: BTreeMap<(usize, usize), usize> = BTreeMap::new();
         for (pi, v) in pcls.iter().enumerate() {
@@ -815,6 +816,8 @@ fn w611_closure() {
         }
         println!("LDESIGN|weight_today|horizontal faces next to a swept cell whose slab could not be found in the closed heights {unmodelled}");
         let th = |c: usize, cnt: &[u32]| cls_len[c] / f64::from(cnt[c]);
+        for &floor in &floors {
+        let mut cnt = cnt0.clone();
         let report = |tag: &str, cnt: &[u32]| {
             let mut kinds = [(0usize, f64::INFINITY, 0usize, 0usize); 3]; // (faces, min weight, failing faces, failing pairs)
             let mut bands = [0usize; 6]; // faces by weight: <0.05, <0.06, <0.1, <0.2, <0.5, 0.5
@@ -839,11 +842,11 @@ fn w611_closure() {
                 add(2, wmin(th(*a, cnt) / 2.0, f64::from_bits(*db)), *fcs);
             }
             for (name, k) in ["inside a piece", "between pieces", "swept against other"].iter().zip(kinds.iter()) {
-                println!("LDESIGN|weight_{tag}|{name}|faces {}|smallest weight {:.4}|failing faces {}|failing class pairs {}", k.0, k.1, k.2, k.3);
+                println!("LDESIGN|weight_{tag}|floor {floor}|{name}|faces {}|smallest weight {:.4}|failing faces {}|failing class pairs {}", k.0, k.1, k.2, k.3);
             }
-            println!("LDESIGN|weight_{tag}|faces by weight: <{floor} {}; <0.06 {}; <0.1 {}; <0.2 {}; <0.5 {}; 0.5 {}", bands[0], bands[1], bands[2], bands[3], bands[4], bands[5]);
+            println!("LDESIGN|weight_{tag}|floor {floor}|faces by weight: <{floor} {}; <0.06 {}; <0.1 {}; <0.2 {}; <0.5 {}; 0.5 {}", bands[0], bands[1], bands[2], bands[3], bands[4], bands[5]);
         };
-        println!("LDESIGN|weight_model|slab classes {ncls}|class pairs inside pieces {}|between pieces {}|against other {}", within.len(), cross.len(), other.len());
+        println!("LDESIGN|weight_model|floors {floors:?}|slab classes {ncls}|class pairs inside pieces {}|between pieces {}|against other {}", within.len(), cross.len(), other.len());
         report("rule", &cnt);
         // The worst pairs of the rule: lengths, counts and thicknesses.
         let mut worst: Vec<(f64, usize, usize)> = within.keys().chain(cross.keys()).map(|&(a, b)| (wmin(th(a, &cnt), th(b, &cnt)), a, b)).collect();
@@ -904,6 +907,7 @@ fn w611_closure() {
         }
         println!("LDESIGN|weight_limiter|floor {floor}|rounds {rounds_l}|slab classes refined {changed_cls}|layers {layers_a} -> {layers_b}|cells added {cells_added} of {tot_cells}|constraints against other cells that refinement cannot fix {unfixable}");
         report("limited", &cnt);
+        }
     }
 
     // 7. The fixed-count design, solved: the count of every vertical edge of a levelled piece is the sum over the slabs of
