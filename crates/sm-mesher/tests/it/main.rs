@@ -5,6 +5,7 @@ mod common;
 
 mod auto;
 mod beavrs_materials;
+mod beavrs_quality;
 mod beavrs_sweep;
 mod budget;
 mod bulk_perf;

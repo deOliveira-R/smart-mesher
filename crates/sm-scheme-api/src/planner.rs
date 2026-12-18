@@ -266,6 +266,8 @@ struct Planner<'a, 'r> {
     imp_seen: usize,
     /// The slabs of the edges that level layers marked.
     levels: Vec<EdgeSlabs>,
+    /// The pieces that level layers fixed the counts of (ascending).
+    leveled: Vec<Target>,
 }
 
 impl<'a, 'r> Planner<'a, 'r> {
@@ -317,6 +319,7 @@ impl<'a, 'r> Planner<'a, 'r> {
             imp_ix: BTreeMap::new(),
             imp_seen: 0,
             levels: Vec::new(),
+            leveled: Vec::new(),
         }
     }
 
@@ -389,12 +392,13 @@ impl<'a, 'r> Planner<'a, 'r> {
         let roles: Vec<(Target, Role)> = self.p.roles.iter().map(|r| r.item).collect();
         let mut tps: Vec<TargetPlan> = self.plans.values().cloned().collect();
         if self.intent.defaults.layers == LayerMode::Level {
-            let icx = IntervalCtx { input: self.input, layouts: &layouts, roles: &roles, targets: &tps };
+            let icx = IntervalCtx { input: self.input, layouts: &layouts, roles: &roles, targets: &tps, leveled: &[] };
             self.levels = self.level_pass(&icx)?;
             // An edge may have been given another scheme: the scheme rows below read the new plan.
             tps = self.plans.values().cloned().collect();
         }
-        let icx = IntervalCtx { input: self.input, layouts: &layouts, roles: &roles, targets: &tps };
+        let leveled = self.leveled.clone();
+        let icx = IntervalCtx { input: self.input, layouts: &layouts, roles: &roles, targets: &tps, leveled: &leveled };
         for tp in &tps {
             if tp.scheme.as_str() == SchemeName::COPY || matches!(tp.selection, Selection::Claimed { .. }) {
                 continue;
@@ -632,6 +636,7 @@ impl<'a, 'r> Planner<'a, 'r> {
                 IntervalConstraint::Fixed { edge: t.edge, count: t.count, firmness: Firmness::Hard },
             );
         }
+        self.leveled = closure.leveled.clone();
         Ok(closure.slabs)
     }
 

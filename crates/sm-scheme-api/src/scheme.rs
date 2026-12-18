@@ -254,12 +254,27 @@ pub struct IntervalCtx<'a> {
     /// The resolved targets, ascending (their `data` is what the scheme stored while
     /// planning).
     pub targets: &'a [TargetPlan],
+    /// With [`crate::LayerMode::Level`]: the pieces that level layers gave a fixed count to on every edge of
+    /// their columns, ascending. Empty otherwise. A scheme must not add rows that tie edges of such a piece
+    /// by position (the closure decided every count; see [`IntervalCtx::is_leveled`]).
+    pub leveled: &'a [Target],
 }
 
 impl<'a> IntervalCtx<'a> {
     /// The interval-phase context.
     pub fn new(input: &'a MeshInput<'a>, layouts: &'a [FaceLayout], roles: &'a [(Target, Role)], targets: &'a [TargetPlan]) -> Self {
-        Self { input, layouts, roles, targets }
+        Self { input, layouts, roles, targets, leveled: &[] }
+    }
+    /// The same context with the leveled pieces (ascending).
+    pub fn with_leveled(mut self, leveled: &'a [Target]) -> Self {
+        self.leveled = leveled;
+        self
+    }
+    /// True if level layers fixed the counts of every edge of `t`'s columns: the scheme leaves out the rows
+    /// that equate edges by their position in a column, which are wrong when the columns have vertices at
+    /// different heights.
+    pub fn is_leveled(&self, t: Target) -> bool {
+        self.leveled.binary_search(&t).is_ok()
     }
     /// Layout of `face`.
     pub fn layout(&self, face: EntityId) -> Option<&FaceLayout> {

@@ -751,7 +751,11 @@ impl Scheme for Sweep {
     ) -> sm_scheme_api::Result<()> {
         let sp = SweepParams::from_params(p)?;
         let st = columns_of(cx.data(target))?;
-        column_equalities(&st, out);
+        // A leveled piece has a fixed count on every edge: equating the k-th edge of two columns would equate
+        // different slabs where the columns have vertices at different heights.
+        if !cx.is_leveled(target) {
+            column_equalities(&st, out);
+        }
         bare_equalities(cx.input.topo, &st, out);
         if let (Some(n), Some(c)) = (sp.layers, st.columns.first()) {
             let terms: Vec<(EntityId, i32)> = c.path.iter().map(|(e, _)| (*e, 1)).collect();
