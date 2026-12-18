@@ -16,7 +16,7 @@
 //!
 //! A refusal by the planner or by an op is a result and is printed with its message. Environment:
 //! `HEAL_VOLUME`, `HEAL_FROM`, `HEAL_TOL` (replaces the `tol` of the thickness sizing, default as in the
-//! BEAVRS runs), `HEAL_MESH` (`0` to skip the meshing and print the topology only).
+//! BEAVRS runs), `HEAL_MESH` (`0` to skip the meshing and print the topology only), `HEAL_REG` (`1`: the booleans regularize, which is the default of the ops; without it `regularize: false` is passed), `HEAL_STRATEGY` (default `prism`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -81,7 +81,7 @@ fn point_of(t: &dyn TopologyView, v: EntityId) -> Option<[f64; 3]> {
     }
 }
 
-fn caps_of(s: &Server, vol: EntityId, print: bool) -> Vec<Cap> {
+fn caps_of(s: &Server, vol: EntityId, print: Option<&str>) -> Vec<Cap> {
     let st = s.workspace().state();
     let ml = st.layer::<ModelLayer>().expect("model");
     let t = ml.topo();
@@ -114,9 +114,9 @@ fn caps_of(s: &Server, vol: EntityId, print: bool) -> Vec<Cap> {
                 _ => "?",
             };
             let ends = t.edge_ends(*e).and_then(|(a, b)| Some((point_of(t, a)?, point_of(t, b)?)));
-            if print {
+            if let Some(tag) = print {
                 println!(
-                    "HEAL|cap z {z}|{e}|{}|{kind}|{}",
+                    "HEAL|{tag}|cap z {z}|{e}|{}|{kind}|{}",
                     if *n >= 2 { "CUT (two faces of the cap)" } else { "boundary of the cap" },
                     ends.map(|(p, q)| format!("({:.6},{:.6}) - ({:.6},{:.6})", p[0], p[1], q[0], q[1])).unwrap_or_default()
                 );
@@ -217,13 +217,27 @@ fn min_angle(co: &[P3], l: &[sm_mesh_api::VertexIx]) -> f64 {
 fn mesh_stack(s: &mut Server, label: &str, stack: &[EntityId], focus: &BTreeSet<EntityId>, cad: &BTreeMap<EntityId, VolBox>, sizing: &str) {
     let t0 = std::time::Instant::now();
     let list = names(stack);
+    let strategy = std::env::var("HEAL_STRATEGY").unwrap_or_else(|_| "prism".into());
     let text = format!(
-        "{sizing}let sel = [{list}]\nlet au = mesh.auto(strategy: \"prism\", targets: sel)\nlet pl = mesh.plan(targets: sel)\nprint \"plan\", pl.status\nif pl.status == \"infeasible\" {{\n  print \"why\", pl.failure.message\n}}\nlet m = mesh.run(targets: sel)\nprint \"mesh\", m.mesh[0]\nlet val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.valid, val.total\nprint \"valid_codes\", val.by_code\n{CYL}"
+        "{sizing}let sel = [{list}]\nlet au = mesh.auto(strategy: \"{strategy}\", targets: sel)\nlet pl = mesh.plan(targets: sel)\nprint \"plan\", pl.status\nif pl.status == \"infeasible\" {{\n  print \"why\", pl.failure.message\n}}\nlet m = mesh.run(targets: sel)\nprint \"mesh\", m.mesh[0]\nlet val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.valid, val.total\nprint \"valid_codes\", val.by_code\n{CYL}"
     );
     let out = match try_script(s, &text) {
         Ok(o) => o,
         Err(e) => {
             println!("HEAL|{label}|mesh REFUSED|{}", e.chars().take(1200).collect::<String>().replace('\n', " / "));
+            // Name the face the planner talks about.
+            if let Some(n) = e.split("Surface(Face#").nth(1).and_then(|r| r.split(')').next()).and_then(|r| r.parse::<u64>().ok()) {
+                let t = format!("let fm = model.measure(entity: TopoFace#{n})\nprint \"fm\", fm.bbox.lo[0], fm.bbox.lo[1], fm.bbox.lo[2], fm.bbox.hi[0], fm.bbox.hi[1], fm.bbox.hi[2], fm.area\n");
+                println!("HEAL|{label}|TopoFace#{n} (x y z lo, x y z hi, area)|{}", try_script(s, &t).map(|o| lines(&o, "fm").next().unwrap_or("").to_owned()).unwrap_or_else(|e| e));
+                let owners: Vec<String> = {
+                    let st = s.workspace().state();
+                    let ml = st.layer::<ModelLayer>().expect("model");
+                    let t = ml.topo();
+                    let f = EntityId::new(EntityKind::TopoFace, n).expect("id");
+                    t.coboundary(f).iter().map(|i| i.cell.to_string()).collect()
+                };
+                println!("HEAL|{label}|TopoFace#{n} is a face of {owners:?}");
+            }
             return;
         }
     };
@@ -317,6 +331,84 @@ fn mesh_stack(s: &mut Server, label: &str, stack: &[EntityId], focus: &BTreeSet<
     crate::w611shift::grade_profile(&format!("HEAL|{label}"), m, &cells);
 }
 
+/// The cap faces of `vols`, each meshed alone by trimesh with the sizing of the BEAVRS runs: triangles per
+/// face and the smallest angle, so the in-plane cost of a cut can be read without a sweep.
+fn mesh_caps(s: &mut Server, label: &str, vols: &[EntityId], sizing: &str) {
+    let mut faces: Vec<EntityId> = Vec::new();
+    for v in vols {
+        for c in caps_of(s, *v, None) {
+            faces.extend(c.faces);
+        }
+    }
+    faces.sort();
+    faces.dedup();
+    let text = format!("{sizing}let sel = [{}]\nmesh.scheme(targets: sel, scheme: \"trimesh\")\nlet m = mesh.run(targets: sel)\nprint \"mesh\", m.mesh[0]\n", names(&faces));
+    let out = match try_script(s, &text) {
+        Ok(o) => o,
+        Err(e) => {
+            println!("HEAL|{label}|cap faces REFUSED|{}", e.chars().take(900).collect::<String>().replace('\n', " / "));
+            return;
+        }
+    };
+    let Some(id) = lines(&out, "mesh").next().and_then(|x| x.parse::<EntityId>().ok()) else {
+        println!("HEAL|{label}|cap faces: no mesh|{}", out.chars().take(300).collect::<String>());
+        return;
+    };
+    let st = s.workspace().state();
+    let m: &dyn MeshRead = st.layer::<MeshLayer>().expect("meshes").get(id).expect("mesh").mesh();
+    let co = m.coords();
+    let pts: Vec<P3> = (0..co.len()).map(|i| [co.x[i], co.y[i], co.z[i]]).collect();
+    let mut per: BTreeMap<EntityId, (usize, f64, usize)> = BTreeMap::new();
+    for c in 0..m.count(MeshEntityKind::Cell) {
+        let ci = CellIx::new(c);
+        let Some(cs) = m.cell_corners(ci) else { continue };
+        if cs.len() != 3 {
+            continue;
+        }
+        let a = min_angle(&pts, cs);
+        let e = per.entry(m.cell_class(ci).entity).or_insert((0, f64::INFINITY, 0));
+        e.0 += 1;
+        e.1 = e.1.min(a);
+        e.2 += usize::from(a < 5.0);
+    }
+    let total: usize = per.values().map(|x| x.0).sum();
+    let amin = per.values().map(|x| x.1).fold(f64::INFINITY, f64::min);
+    println!("HEAL|{label}|cap faces {}|triangles {total}|smallest angle {amin:.3} deg|below 5 deg {}", faces.len(), per.values().map(|x| x.2).sum::<usize>());
+    for (f, (n, a, k)) in &per {
+        println!("HEAL|{label}|face {f}|triangles {n}|smallest angle {a:.3}|below 5 deg {k}");
+    }
+    let _ = st;
+    drop(per);
+}
+
+/// The healed model on a fresh server, without any print: brick tool, imprint, merge (same steps as in the test).
+fn heal_quiet(v: EntityId, b: &VolBox, cap: &Cap) -> Result<Server, String> {
+    let mut s = imported(&mini());
+    let ext = |axis: usize| {
+        let xs: Vec<f64> = cap.cuts.iter().filter(|c| c.0 == axis).map(|c| c.1).collect();
+        (xs.iter().cloned().fold(f64::INFINITY, f64::min), xs.iter().cloned().fold(f64::NEG_INFINITY, f64::max))
+    };
+    let ((xl, xh), (yl, yh)) = (ext(0), ext(1));
+    let body = {
+        let st = s.workspace().state();
+        let ml = st.layer::<ModelLayer>().expect("model");
+        ml.topo().coboundary(v).iter().map(|i| i.cell).find(|c| c.kind() == EntityKind::TopoBody).expect("body")
+    };
+    let (zc, zh) = ((b.lo[2] + b.hi[2]) / 2.0, b.hi[2] - b.lo[2] + 20.0);
+    let reg = if std::env::var("HEAL_REG").map_or(true, |v| v == "0") { ", regularize: false" } else { "" };
+    try_script(
+        &mut s,
+        &format!(
+            "let br = model.create_brick(x: {:.12}, y: {:.12}, z: {zh:.6}, center: [{:.12}, {:.12}, {zc:.6}])\nlet inner = model.intersect(bodies: [{body}, br.body], keep: true{reg})\nlet ring = model.subtract(targets: [{body}], tools: [br.body]{reg})\nmodel.imprint(bodies: all bodies)\nmodel.merge()\nprint \"done\", 1\n",
+            xh - xl,
+            yh - yl,
+            (xh + xl) / 2.0,
+            (yh + yl) / 2.0
+        ),
+    )?;
+    Ok(s)
+}
+
 #[test]
 #[ignore]
 fn w611_heal() {
@@ -333,7 +425,7 @@ fn w611_heal() {
     let boxes0 = volume_boxes(&mut s0);
     let b = boxes0.get(&v).expect("volume").clone();
     println!("HEAL|volume {v}|box {:?} - {:?}|volume {:.9}|volumes in the model {}", b.lo, b.hi, b.volume, boxes0.len());
-    let mut caps = caps_of(&s0, v, true);
+    let mut caps = caps_of(&s0, v, Some("original"));
     caps.sort_by(|a, c| a.z.total_cmp(&c.z));
     println!("HEAL|caps|{}", caps.iter().map(|c| format!("z {} faces {} cut lines {:?}", c.z, c.faces.len(), c.cuts)).collect::<Vec<_>>().join(" ; "));
     let (lo, up) = (caps.first().expect("lower cap"), caps.last().expect("upper cap"));
@@ -388,11 +480,12 @@ fn w611_heal() {
     println!("HEAL|brick tool|x {xl:.6}..{xh:.6} y {yl:.6}..{yh:.6}|z centre {zc} height {zh}");
     let t1 = std::time::Instant::now();
     let text = format!(
-        "let br = model.create_brick(x: {:.12}, y: {:.12}, z: {zh:.6}, center: [{:.12}, {:.12}, {zc:.6}])\nlet inner = model.intersect(bodies: [{body}, br.body], keep: true)\nlet ring = model.subtract(targets: [{body}], tools: [br.body])\nprint \"done\", 1\n",
+        "let br = model.create_brick(x: {:.12}, y: {:.12}, z: {zh:.6}, center: [{:.12}, {:.12}, {zc:.6}])\nlet inner = model.intersect(bodies: [{body}, br.body], keep: true{reg})\nlet ring = model.subtract(targets: [{body}], tools: [br.body]{reg})\nprint \"done\", 1\n",
         xh - xl,
         yh - yl,
         (xh + xl) / 2.0,
-        (yh + yl) / 2.0
+        (yh + yl) / 2.0,
+        reg = if std::env::var("HEAL_REG").map_or(true, |v| v == "0") { ", regularize: false" } else { "" }
     );
     let mut cut_ok = true;
     if let Err(e) = try_script(&mut s1, &text) {
@@ -408,12 +501,29 @@ fn w611_heal() {
     let psum: f64 = pieces.values().map(|p| p.volume).sum();
     println!("HEAL|pieces {}|volume of the pieces {psum:.12} against the volume {:.12} (relative {:.3e})", pieces.len(), b.volume, (psum - b.volume).abs() / b.volume);
     let t1 = std::time::Instant::now();
-    match try_script(&mut s1, "model.imprint(bodies: all bodies)\nmodel.merge()\nprint \"imprinted\", 1\n") {
-        Ok(_) => println!("HEAL|imprint and merge ok in {:.1} s", t1.elapsed().as_secs_f64()),
-        Err(e) => {
-            println!("HEAL|imprint/merge REFUSED|{}", e.chars().take(800).collect::<String>().replace('\n', " / "));
-            cut_ok = false;
+    let watch = |s: &Server, when: &str| {
+        let sg = signature(s);
+        let pick: Vec<String> = [538u64, 477, 547].iter().filter_map(|n| EntityId::new(EntityKind::TopoVolume, *n)).map(|k| format!("{k}: {:?}", sg.get(&k))).collect();
+        let pc: Vec<String> = pieces.keys().map(|k| format!("{k}: {:?}", sg.get(k))).collect();
+        println!("HEAL|signature (faces, cap edges) {when}|{}|pieces {}", pick.join(" "), pc.join(" "));
+    };
+    watch(&s1, "after the cut");
+    let steps = std::env::var("HEAL_STEPS").unwrap_or_else(|_| "imprint,merge".into());
+    for step in steps.split(',') {
+        let text = match step {
+            "imprint" => "model.imprint(bodies: all bodies)\nprint \"ok\", 1\n",
+            "imprint_pieces" => "model.imprint(bodies: [TopoBody#401])\nprint \"ok\", 1\n",
+            "merge" => "model.merge()\nprint \"ok\", 1\n",
+            _ => continue,
+        };
+        match try_script(&mut s1, text) {
+            Ok(_) => println!("HEAL|{step} ok in {:.1} s", t1.elapsed().as_secs_f64()),
+            Err(e) => {
+                println!("HEAL|{step} REFUSED|{}", e.chars().take(800).collect::<String>().replace('\n', " / "));
+                cut_ok = false;
+            }
         }
+        watch(&s1, &format!("after {step}"));
     }
     let boxes1 = volume_boxes(&mut s1);
     let sig1 = signature(&s1);
@@ -429,17 +539,58 @@ fn w611_heal() {
         changed.iter().filter(|k| col1.contains(k)).count(),
         changed.iter().map(|k| (boxes1[k].lo[2] * 1000.0).round() as i64).collect::<BTreeSet<_>>().into_iter().take(40).collect::<Vec<_>>()
     );
+    for k in changed.iter().take(6) {
+        let _ = caps_of(&s0, *k, Some(&format!("before {k}")));
+        let _ = caps_of(&s1, *k, Some(&format!("after {k}")));
+    }
     for k in changed.iter().take(12) {
         println!("HEAL|propagation|{k}|faces {:?} -> {:?}|z {:.3}..{:.3}", sig0[k], sig1[k], boxes1[k].lo[2], boxes1[k].hi[2]);
     }
-    let caps1: Vec<String> = piece_ids.iter().map(|p| format!("{p}: {:?}", caps_of(&s1, *p, false).iter().map(|c| (c.z, c.faces.len())).collect::<Vec<_>>())).collect();
+    let caps1: Vec<String> = piece_ids.iter().map(|p| format!("{p}: {:?}", caps_of(&s1, *p, None).iter().map(|c| (c.z, c.faces.len())).collect::<Vec<_>>())).collect();
     println!("HEAL|caps of the pieces (z, faces)|{}", caps1.join(" ; "));
+    for p in &piece_ids {
+        let _ = caps_of(&s1, *p, Some(&format!("piece {p}")));
+    }
+    let mut refused: BTreeSet<EntityId> = BTreeSet::new();
+    for p in &piece_ids {
+        let text = format!(
+            "mesh.size(targets: all volumes, size: 5.0)\nlet one = (all volumes - all volumes) | {p}\nmesh.scheme(targets: one, scheme: \"sweep\")\nlet pl = mesh.plan(targets: one)\nprint \"probe\", pl.status\nif pl.status == \"infeasible\" {{\n  print \"why\", pl.failure.message\n}}\n"
+        );
+        let mut sp = heal_quiet(v, &b, cap).expect("healed");
+        match try_script(&mut sp, &text) {
+            Ok(o) => {
+                let st = lines(&o, "probe").next().unwrap_or("");
+                let why = lines(&o, "why").next().unwrap_or("");
+                println!("HEAL|sweep probe {p}|{st}|{}", why.chars().take(700).collect::<String>());
+                // Only a refusal of the volume itself counts (a cap scheme asked for with size 5 is not a sweep refusal).
+                if st == "infeasible" && why.contains("is not applicable") {
+                    refused.insert(*p);
+                }
+            }
+            Err(e) => println!("HEAL|sweep probe {p}|error|{}", e.chars().take(700).collect::<String>().replace('\n', " / ")),
+        }
+    }
     if !do_mesh {
         return;
     }
-    mesh_stack(&mut s0, "uncut", &col0, &BTreeSet::from([v]), &boxes0, &sizing);
+    let near_up: Vec<EntityId> = changed.iter().copied().collect();
+    let mut vb: Vec<EntityId> = vec![v];
+    vb.extend(near_up.iter().copied());
+    mesh_caps(&mut imported(&mini()), "uncut cap faces of the volume and its changed neighbours", &vb, &sizing);
+    let mut vh: Vec<EntityId> = piece_ids.iter().copied().collect();
+    vh.extend(near_up.iter().copied());
+    mesh_caps(&mut heal_quiet(v, &b, cap).expect("healed"), "healed cap faces of the pieces and the changed neighbours", &vh, &sizing);
+    mesh_stack(&mut imported(&mini()), "uncut", &col0, &BTreeSet::from([v]), &boxes0, &sizing);
     if cut_ok {
-        mesh_stack(&mut s1, "healed", &col1, &piece_ids, &boxes1, &sizing);
+        let stack1: Vec<EntityId> = col1.iter().copied().filter(|k| !refused.contains(k)).collect();
+        let mut focus: BTreeSet<EntityId> = piece_ids.iter().copied().filter(|k| !refused.contains(k)).collect();
+        focus.extend(changed.iter().copied());
+        println!("HEAL|healed stack: {} volumes meshed, left out because the sweep refuses them: {:?}|focus {}", stack1.len(), refused, focus.len());
+        mesh_stack(&mut heal_quiet(v, &b, cap).expect("healed"), "healed stack without the refused pieces", &stack1, &focus, &boxes1, &sizing);
+        for p in piece_ids.iter().filter(|p| !refused.contains(p)) {
+            mesh_stack(&mut heal_quiet(v, &b, cap).expect("healed"), &format!("healed piece {p} alone"), &[*p], &BTreeSet::from([*p]), &boxes1, &sizing);
+        }
+        mesh_stack(&mut imported(&mini()), "uncut volume alone", &[v], &BTreeSet::from([v]), &boxes0, &sizing);
     }
     let _: Option<Value> = None;
 }
