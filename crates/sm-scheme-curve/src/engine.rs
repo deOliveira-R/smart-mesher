@@ -92,7 +92,11 @@ pub fn node_params(curve: &dyn ParametricCurve, cc: CurveCarrier, n: u32, spec: 
 /// is the cut's own value, not a sum. The direction is already in the record: nothing is flipped.
 pub fn slab_node_params(curve: &dyn ParametricCurve, cc: CurveCarrier, cuts: &[f64], counts: &[u32]) -> Result<Vec<f64>> {
     if counts.len() != cuts.len() + 1 || counts.contains(&0) {
-        return Err(SpacingError::Degenerate(format!("{} cuts need {} slab counts, each at least 1; got {counts:?}", cuts.len(), cuts.len() + 1)));
+        return Err(SpacingError::Degenerate(format!(
+            "{} cuts need {} slab counts, each at least 1; got {counts:?}",
+            cuts.len(),
+            cuts.len() + 1
+        )));
     }
     let mut prev = 0.0;
     for &c in cuts {

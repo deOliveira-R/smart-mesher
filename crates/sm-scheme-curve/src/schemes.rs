@@ -203,7 +203,10 @@ impl Scheme for CurveScheme {
                 ));
             }
             if s.total() != n {
-                return Err(fail(FailureKind::Internal, format!("edge {e}: the slabs {:?} sum to {}, the plan has {n} intervals", s.counts, s.total())));
+                return Err(fail(
+                    FailureKind::Internal,
+                    format!("edge {e}: the slabs {:?} sum to {}, the plan has {n} intervals", s.counts, s.total()),
+                ));
             }
             let fractions = slab_node_params(curve, cc, &s.cuts, &s.counts).map_err(|err| fail(err.failure_kind(), err.to_string()))?;
             return cx.curve_patch(e, &fractions);

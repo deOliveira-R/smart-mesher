@@ -103,7 +103,8 @@ fn on_a_quarter_circle_the_nodes_are_equal_in_arc_length_and_sit_at_the_cuts() {
         assert_near(fr[k - 1], cut, 1e-14, "cut");
     }
     // Slab lengths are equal in arc length inside a slab.
-    let pts: Vec<Point3> = std::iter::once(0.0).chain(fr.iter().copied()).chain(std::iter::once(1.0)).map(|f| c.eval(FRAC_PI_2 * f)).collect();
+    let pts: Vec<Point3> =
+        std::iter::once(0.0).chain(fr.iter().copied()).chain(std::iter::once(1.0)).map(|f| c.eval(FRAC_PI_2 * f)).collect();
     let chord = |i: usize| (pts[i + 1] - pts[i]).norm();
     assert_near(chord(2), chord(3), 1e-14, "slab 1");
     assert_near(chord(3), chord(4), 1e-14, "slab 1");
@@ -158,7 +159,8 @@ fn generate(
         let asked = serde_json::to_value(vec![Target::Volume(ids.volume); s.0.len()]).unwrap();
         serde_json::from_value(serde_json::json!({ "edge": e, "cuts": s.0, "counts": s.1, "asked_by": asked })).unwrap()
     };
-    let mut levels: Vec<EdgeSlabs> = slabs.map(|s| record(ids.edges[0], s)).into_iter().chain(y_slabs.map(|s| record(ids.edges[4], s))).collect();
+    let mut levels: Vec<EdgeSlabs> =
+        slabs.map(|s| record(ids.edges[0], s)).into_iter().chain(y_slabs.map(|s| record(ids.edges[4], s))).collect();
     levels.sort_by_key(|s| s.edge);
     plan.levels = levels;
     let exec_seq = Sequential;
