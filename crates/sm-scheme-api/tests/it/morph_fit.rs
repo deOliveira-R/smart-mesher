@@ -1,7 +1,7 @@
 //! W6-11 TIDY item 5: a morphed copy may not declare a `max_shift` above the shift it measures
 //! (the declaration loosens `verify_copy` along the path of the class).
 
-use sm_core::{EntityId, Point3, Transform, Vector3};
+use sm_core::{EntityId, Transform, Vector3};
 use sm_scheme_api::geom::vertex_point;
 use sm_scheme_api::stubs::{brick_setup, registry};
 use sm_scheme_api::{
