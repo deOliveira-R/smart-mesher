@@ -717,6 +717,23 @@ fn narrowed_drop_the_global_row_of_mesh_default_size() {
     );
 }
 
+/// Narrowing 7 (a blind write, W6-11): `mesh.default_layers` without its global row loses B's update. The
+/// switch is one global row of the intent (`defaults`), read by every plan; a run that reads it reads the
+/// whole `defaults` (`mesh.run` declares `global(INTENT)`), so the switch needs no widening of `mesh.run`.
+#[test]
+fn narrowed_drop_the_global_row_of_mesh_default_layers() {
+    directed(
+        &[],
+        &[step("mesh.default_layers", json!({"mode": "level"}))],
+        &step("mesh.default_layers", json!({"mode": "level", "weight_floor": 0.1})),
+        Footprint::Cobound,
+        |_, u| {
+            u.layers.clear();
+        },
+        "overwrote",
+    );
+}
+
 // ------------------------------------------------------------------ the model ops (OPS2)
 
 /// The body of `TopoVolume#n` in the lattice.
