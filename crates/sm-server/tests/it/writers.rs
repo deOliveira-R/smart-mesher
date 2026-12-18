@@ -344,7 +344,9 @@ fn row_25_a_literal_range_whose_top_member_is_not_live_conflicts() {
         user.send(&mut s, Request::Undo).0.expect("the user takes the brick back");
         let (r, w) = run_script(&mut agent, &mut s, &format!("mesh.size(targets: {sp}, size: 0.5)\n"));
         r.unwrap_or_else(|e| panic!("{sp}: {e} {}", e.data));
-        let c = w.and_then(|w| w.conflict).unwrap_or_else(|| panic!("{sp}: a range whose top member is ambiguous conflicts"));
+        let w = w.unwrap_or_else(|| panic!("{sp}: a reply"));
+        assert!(w.moved.is_some(), "{sp}: the user's undo moved the agent's mesh: {w:?}");
+        let c = w.conflict.unwrap_or_else(|| panic!("{sp}: a range whose top member is ambiguous conflicts"));
         assert_eq!(c.branch.as_deref(), Some("main.agent.1"), "{sp}: {c:?}");
     }
     // A lone writer, or a writer whose mesh did not move: the range takes what is live.
@@ -354,7 +356,8 @@ fn row_25_a_literal_range_whose_top_member_is_not_live_conflicts() {
     agent.status(&mut s);
     let (r, w) = run_script(&mut agent, &mut s, "mesh.size(targets: Volume#1..5, size: 0.5)\n");
     r.unwrap_or_else(|e| panic!("{e} {}", e.data));
-    assert!(w.and_then(|w| w.conflict).is_none(), "nothing moved: no conflict");
+    let w = w.expect("a reply");
+    assert!(w.moved.is_none() && w.conflict.is_none(), "nothing moved: no conflict, no moved: {w:?}");
 }
 
 /// A literal range with a member the other writer deleted (combine): the counters are equal, so no
