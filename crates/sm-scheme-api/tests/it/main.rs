@@ -19,6 +19,7 @@ mod groups;
 mod instances;
 mod intent_serde;
 mod many_to_one;
+mod morph_fit;
 mod pave;
 mod replan_reuse;
 mod s4_contracts;

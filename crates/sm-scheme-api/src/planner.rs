@@ -858,7 +858,9 @@ impl<'a, 'r> Planner<'a, 'r> {
     }
 
     /// A morphed copy must say how far it moves its vertices, and no vertex may move farther (a
-    /// copy that is exact up to a small error is not a morph: it fails its verification).
+    /// copy that is exact up to a small error is not a morph: it fails its verification). Nor may
+    /// it declare more than it moves: the declaration loosens `verify_copy` along the path, so a
+    /// generous one would hide a real mismatch.
     fn check_fit(&self, i: usize) -> Result<()> {
         let c = &self.p.copies[i].item;
         let CopyFit::Morph { max_shift, .. } = &c.fit else { return Ok(()) };
@@ -870,6 +872,11 @@ impl<'a, 'r> Planner<'a, 'r> {
         let worst = self.vertex_shift(&c.transform, &c.vertex_map)?;
         if worst > max_shift + self.tol {
             return Err(bad(format!("a vertex moves {worst:.3e} under the morph, more than its max_shift {max_shift:.3e}")));
+        }
+        if max_shift > worst + self.tol {
+            return Err(bad(format!(
+                "the morph declares a max_shift of {max_shift:.3e} but its vertices move {worst:.3e} at most; a declaration above the measured shift would loosen the verification of the class"
+            )));
         }
         self.check_carried(i)
     }
