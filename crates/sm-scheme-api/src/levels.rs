@@ -391,7 +391,7 @@ pub fn close_levels(
     while !frontier.is_empty() {
         d += 1;
         let mut next: BTreeSet<usize> = BTreeSet::new();
-        for (e, _) in &marks {
+        for e in marks.keys() {
             let o = &owners[e];
             if o.iter().any(|p| frontier.binary_search(p).is_ok()) {
                 for &q in o {
