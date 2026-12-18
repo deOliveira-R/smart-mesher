@@ -24,7 +24,7 @@ use std::path::PathBuf;
 
 use sm_core::EntityId;
 use sm_layer_api::{MeshLayer, ModelLayer};
-use sm_mesh_api::{CellIx, MeshRead};
+use sm_mesh_api::{CellIx, FaceIx, MeshRead};
 use sm_scheme_api::geom::vertex_point;
 use sm_protocol::Endpoint;
 use sm_topo_api::TopologyViewExt;
@@ -37,6 +37,8 @@ fn envf(k: &str, d: f64) -> f64 {
 
 struct Col {
     edges: Vec<EntityId>,
+    /// Per step, whether the walk from the start vertex follows the edge's own direction (start to end).
+    fwd: Vec<bool>,
     /// Cluster index of the height of every vertex of the column (one more than `edges`).
     h: Vec<usize>,
     /// Heights themselves.
@@ -148,7 +150,7 @@ fn w611_closure() {
     let mut schemes: BTreeMap<String, usize> = BTreeMap::new();
     let mut nonvertical = 0usize;
     let mut zs_all: Vec<f64> = Vec::new();
-    let mut raw: Vec<(EntityId, Vec<u64>, Vec<(Vec<EntityId>, Vec<f64>)>)> = Vec::new();
+    let mut raw: Vec<(EntityId, Vec<u64>, Vec<(Vec<EntityId>, Vec<bool>, Vec<f64>)>)> = Vec::new();
     for tp in &plan.problem.targets {
         *schemes.entry(tp.scheme.as_str().to_owned()).or_default() += 1;
         if tp.scheme.as_str() != "sweep" {
@@ -163,6 +165,7 @@ fn w611_closure() {
             let mut cur = v0;
             let p0 = vertex_point(topo, cur).expect("vertex");
             let mut edges = Vec::new();
+            let mut fwds = Vec::new();
             let mut z = vec![p0.z];
             for step in c["path"].as_array().cloned().unwrap_or_default() {
                 let (Some(e), Some(fwd)) = (parse_id(&step[0]), step[1].as_bool()) else { continue };
@@ -173,10 +176,11 @@ fn w611_closure() {
                     nonvertical += 1;
                 }
                 edges.push(e);
+                fwds.push(fwd);
                 z.push(p.z);
             }
             zs_all.extend(z.iter().copied());
-            cols.push((edges, z));
+            cols.push((edges, fwds, z));
         }
         raw.push((v, members, cols));
     }
@@ -193,7 +197,7 @@ fn w611_closure() {
     for (v, members, cols) in raw {
         let cols = cols
             .into_iter()
-            .map(|(edges, z)| Col { h: z.iter().map(|x| idx(*x)).collect(), edges, z })
+            .map(|(edges, fwd, z)| Col { h: z.iter().map(|x| idx(*x)).collect(), edges, fwd, z })
             .collect();
         pieces.push(Piece { target: v, members, cols });
     }
@@ -207,11 +211,11 @@ fn w611_closure() {
                 serde_json::json!({
                     "target": p.target.to_string(),
                     "members": p.members,
-                    "columns": p.cols.iter().map(|c| serde_json::json!({"edges": c.edges.iter().map(|e| e.to_string()).collect::<Vec<_>>(), "heights": c.z})).collect::<Vec<_>>(),
+                    "columns": p.cols.iter().map(|c| serde_json::json!({"edges": c.edges.iter().map(|e| e.to_string()).collect::<Vec<_>>(), "fwd": c.fwd, "heights": c.z})).collect::<Vec<_>>(),
                 })
             })
             .collect();
-        std::fs::write(path, serde_json::to_string(&serde_json::json!({"pieces": ps})).expect("json")).expect("export");
+        std::fs::write(path, serde_json::to_string(&serde_json::json!({"convention": "heights[k] is the coordinate z (the sweep axis, one scalar for the whole model) of vertex k of the column in walk order from the start vertex, strictly monotone (up or down); fwd[k] says whether step k follows edges[k] from its start vertex to its end vertex; an edge's own direction is start to end", "pieces": ps})).expect("json")).expect("export");
     }
 
     // 2. Edges: span (as heights, low to high) and the pieces that own them.
@@ -229,6 +233,28 @@ fn w611_closure() {
             }
         }
     }
+    // The own direction of every edge (start vertex to end vertex): its heights at the start and the end must agree in every column that walks it.
+    let mut own_dir: BTreeMap<EntityId, (f64, f64)> = BTreeMap::new();
+    let (mut dir_conflict, mut walked_back) = (0usize, 0usize);
+    for p in &pieces {
+        for c in &p.cols {
+            for (k, e) in c.edges.iter().enumerate() {
+                let (zs, ze) = if c.fwd[k] { (c.z[k], c.z[k + 1]) } else { (c.z[k + 1], c.z[k]) };
+                if !c.fwd[k] {
+                    walked_back += 1;
+                }
+                if let Some(prev) = own_dir.insert(*e, (zs, ze)) {
+                    if (prev.0 - zs).abs() > 1e-6 || (prev.1 - ze).abs() > 1e-6 {
+                        dir_conflict += 1;
+                    }
+                }
+            }
+        }
+    }
+    let down_edges = own_dir.values().filter(|(a, b)| b < a).count();
+    let down_cols = pieces.iter().flat_map(|p| p.cols.iter()).filter(|c| c.z.first() > c.z.last()).count();
+    let all_cols: usize = pieces.iter().map(|p| p.cols.len()).sum();
+    println!("LDESIGN|direction|edges {}|edges whose own direction runs downward {down_edges}|column steps against the edge's own direction {walked_back}|columns walked downward {down_cols} of {all_cols}|edges seen with two different own directions {dir_conflict}", own_dir.len());
     let shared = owners.values().filter(|o| o.len() > 1).count();
     println!("LDESIGN|edges|vertical edges in the columns {}|owned by 2 or more pieces {shared}", span.len());
 
@@ -631,6 +657,253 @@ fn w611_closure() {
     println!("LDESIGN|thin|layers thinner than the flat-cell limit of the determinant ({detmin:e}) for the piece's cap triangles {thin_total}|smallest thickness over limit {worst_ratio:.4e}");
     if let Ok(path) = std::env::var("LD_CSV") {
         std::fs::write(path, csv).expect("csv");
+    }
+
+
+    // 6b. The interpolation weight (openfoam fail below 0.05, sm-quality fv.rs): for two cells stacked over one horizontal face the
+    // centres sit at the middle of each layer, so min(w, 1 - w) = t / (t + H) for layers t <= H. Measured on today's mesh (every
+    // internal horizontal face), then modelled on the closed heights (rule per slab) for the pairs inside a piece, across pieces
+    // and against cells that are not swept; then the same with a limiter that refines the thicker slab of a failing pair.
+    {
+        let floor = envf("LD_WFLOOR", 0.05);
+        let wmin = |a: f64, b: f64| a.min(b) / (a + b);
+        // Slab classes: a slab is (edge, lower height, upper height); the slabs of the columns of a piece are tied, and two pieces share
+        // a slab through the edge.
+        let mut key_id: BTreeMap<(EntityId, usize, usize), usize> = BTreeMap::new();
+        let mut dsu_c: Vec<usize> = Vec::new();
+        let mut piece_slabs: Vec<Vec<(usize, usize, usize)>> = Vec::new();
+        for (pi, p) in pieces.iter().enumerate() {
+            let gs: Vec<usize> = u[pi].iter().copied().collect();
+            let mut v = Vec::new();
+            for w in gs.windows(2) {
+                let mut first: Option<usize> = None;
+                for c in &p.cols {
+                    for (k, e) in c.edges.iter().enumerate() {
+                        let (a, b) = (c.h[k].min(c.h[k + 1]), c.h[k].max(c.h[k + 1]));
+                        if a <= w[0] && b >= w[1] {
+                            let id = match key_id.get(&(*e, w[0], w[1])) {
+                                Some(i) => *i,
+                                None => {
+                                    dsu_c.push(dsu_c.len());
+                                    key_id.insert((*e, w[0], w[1]), dsu_c.len() - 1);
+                                    dsu_c.len() - 1
+                                }
+                            };
+                            match first {
+                                None => first = Some(id),
+                                Some(f) => {
+                                    let (ra, rb) = (find(&mut dsu_c, f), find(&mut dsu_c, id));
+                                    dsu_c[ra] = rb;
+                                }
+                            }
+                        }
+                    }
+                }
+                v.push((w[0], w[1], first.expect("a slab of the closed heights has a column edge")));
+            }
+            piece_slabs.push(v);
+        }
+        let mut cls_ix: BTreeMap<usize, usize> = BTreeMap::new();
+        let mut cls_len: Vec<f64> = Vec::new();
+        let mut pcls: Vec<Vec<usize>> = Vec::new();
+        for slabs in &piece_slabs {
+            let mut v = Vec::new();
+            for &(g0, g1, id) in slabs {
+                let r = find(&mut dsu_c, id);
+                let n = cls_ix.len();
+                let ci = *cls_ix.entry(r).or_insert_with(|| {
+                    cls_len.push(reps[g1] - reps[g0]);
+                    n
+                });
+                v.push(ci);
+            }
+            pcls.push(v);
+        }
+        let ncls = cls_len.len();
+        let gsv: Vec<Vec<usize>> = u.iter().map(|x| x.iter().copied().collect()).collect();
+        let mut cnt: Vec<u32> = cls_len.iter().map(|l| count_rule(*l, goal, rule_mode)).collect();
+        let cnt0 = cnt.clone();
+        // Constraints: pairs of classes stacked over a face, with the number of faces; and (class, distance of the other centre to the face).
+        let mut within: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+        for (pi, v) in pcls.iter().enumerate() {
+            for w in v.windows(2) {
+                *within.entry((w[0], w[1])).or_default() += cap_cells[pi];
+            }
+        }
+        // Today's mesh: every internal horizontal face.
+        let max_serial = piece_of.keys().copied().max().unwrap_or(0) as usize;
+        let mut pov = vec![u32::MAX; max_serial + 1];
+        for (mb, pi) in &piece_of {
+            pov[*mb as usize] = *pi as u32;
+        }
+        let cell_piece = |c: CellIx| -> Option<usize> {
+            let s = m.cell_class(c).entity.serial() as usize;
+            pov.get(s).copied().filter(|x| *x != u32::MAX).map(|x| x as usize)
+        };
+        let cell_z = |c: CellIx| -> Option<f64> {
+            let cs = m.cell_corners(c)?;
+            Some(cs.iter().map(|&v| co.z[v.get()]).sum::<f64>() / cs.len() as f64)
+        };
+        let mut cross: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+        let mut other: BTreeMap<(usize, u64), usize> = BTreeMap::new();
+        // (faces, minimum weight, faces below the floor) per kind today: same piece, two pieces, swept against other
+        let mut today = [(0usize, f64::INFINITY, 0usize); 3];
+        let mut unmodelled = 0usize;
+        for f in 0..m.face_count() {
+            let fi = FaceIx::new(f);
+            if !m.face_active(fi) {
+                continue;
+            }
+            let Some(nb) = m.face_right(fi) else { continue };
+            let vs = m.face_vertices(fi);
+            let (mut zmin, mut zmax, mut zsum) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
+            for v in vs {
+                let z = co.z[v.get()];
+                zmin = zmin.min(z);
+                zmax = zmax.max(z);
+                zsum += z;
+            }
+            if zmax - zmin > 1e-7 {
+                continue;
+            }
+            let zf = zsum / vs.len() as f64;
+            let own = m.face_left(fi);
+            let (Some(zo), Some(zn)) = (cell_z(own), cell_z(nb)) else { continue };
+            let (d1, d2) = ((zo - zf).abs(), (zn - zf).abs());
+            if d1 + d2 == 0.0 {
+                continue;
+            }
+            let w = wmin(d1, d2);
+            let (pa, pb) = (cell_piece(own), cell_piece(nb));
+            let kind = match (pa, pb) {
+                (Some(a), Some(b)) if a == b => 0,
+                (Some(_), Some(_)) => 1,
+                (None, None) => continue,
+                _ => 2,
+            };
+            let t = &mut today[kind];
+            t.0 += 1;
+            t.1 = t.1.min(w);
+            if w < floor {
+                t.2 += 1;
+            }
+            // The slab of a swept cell next to the face, in the closed heights of its piece.
+            let slab_of = |pi: usize, zc: f64| -> Option<usize> {
+                let g = idx(zf);
+                let gs = &gsv[pi];
+                let j = gs.binary_search(&g).ok()?;
+                if zc > zf { (j + 1 < gs.len()).then_some(pcls[pi][j]) } else { (j > 0).then(|| pcls[pi][j - 1]) }
+            };
+            match (pa, pb) {
+                (Some(a), Some(b)) if a != b => match (slab_of(a, zo), slab_of(b, zn)) {
+                    (Some(x), Some(y)) => *cross.entry((x.min(y), x.max(y))).or_default() += 1,
+                    _ => unmodelled += 1,
+                },
+                (Some(a), None) => match slab_of(a, zo) {
+                    Some(x) => *other.entry((x, d2.to_bits())).or_default() += 1,
+                    None => unmodelled += 1,
+                },
+                (None, Some(b)) => match slab_of(b, zn) {
+                    Some(x) => *other.entry((x, d1.to_bits())).or_default() += 1,
+                    None => unmodelled += 1,
+                },
+                _ => {}
+            }
+        }
+        for (name, t) in ["same piece", "two pieces", "swept against other"].iter().zip(today.iter()) {
+            println!("LDESIGN|weight_today|{name}|horizontal internal faces {}|smallest weight {:.4}|below {floor} {}", t.0, t.1, t.2);
+        }
+        println!("LDESIGN|weight_today|horizontal faces next to a swept cell whose slab could not be found in the closed heights {unmodelled}");
+        let th = |c: usize, cnt: &[u32]| cls_len[c] / f64::from(cnt[c]);
+        let report = |tag: &str, cnt: &[u32]| {
+            let mut kinds = [(0usize, f64::INFINITY, 0usize, 0usize); 3]; // (faces, min weight, failing faces, failing pairs)
+            let mut bands = [0usize; 6]; // faces by weight: <0.05, <0.06, <0.1, <0.2, <0.5, 0.5
+            let mut add = |k: usize, w: f64, faces: usize| {
+                let e = &mut kinds[k];
+                e.0 += faces;
+                e.1 = e.1.min(w);
+                if w < floor {
+                    e.2 += faces;
+                    e.3 += 1;
+                }
+                let b = if w < floor { 0 } else if w < 0.06 { 1 } else if w < 0.1 { 2 } else if w < 0.2 { 3 } else if w < 0.4999 { 4 } else { 5 };
+                bands[b] += faces;
+            };
+            for ((a, b), fcs) in &within {
+                add(0, wmin(th(*a, cnt), th(*b, cnt)), *fcs);
+            }
+            for ((a, b), fcs) in &cross {
+                add(1, wmin(th(*a, cnt), th(*b, cnt)), *fcs);
+            }
+            for ((a, db), fcs) in &other {
+                add(2, wmin(th(*a, cnt) / 2.0, f64::from_bits(*db)), *fcs);
+            }
+            for (name, k) in ["inside a piece", "between pieces", "swept against other"].iter().zip(kinds.iter()) {
+                println!("LDESIGN|weight_{tag}|{name}|faces {}|smallest weight {:.4}|failing faces {}|failing class pairs {}", k.0, k.1, k.2, k.3);
+            }
+            println!("LDESIGN|weight_{tag}|faces by weight: <{floor} {}; <0.06 {}; <0.1 {}; <0.2 {}; <0.5 {}; 0.5 {}", bands[0], bands[1], bands[2], bands[3], bands[4], bands[5]);
+        };
+        println!("LDESIGN|weight_model|slab classes {ncls}|class pairs inside pieces {}|between pieces {}|against other {}", within.len(), cross.len(), other.len());
+        report("rule", &cnt);
+        // The worst pairs of the rule: lengths, counts and thicknesses.
+        let mut worst: Vec<(f64, usize, usize)> = within.keys().chain(cross.keys()).map(|&(a, b)| (wmin(th(a, &cnt), th(b, &cnt)), a, b)).collect();
+        worst.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap());
+        for (w, a, b) in worst.iter().take(8) {
+            println!("LDESIGN|weight_worst|{w:.4}|slab lengths {:.4} {:.4}|counts {} {}|layers {:.4} {:.4}", cls_len[*a], cls_len[*b], cnt[*a], cnt[*b], th(*a, &cnt), th(*b, &cnt));
+        }
+        // The limiter: the thicker layer of a failing pair gets the fewest layers that bring the pair to the floor; repeated.
+        let ratio = 1.0 / floor - 1.0;
+        let mut rounds_l = 0usize;
+        let mut unfixable = 0usize;
+        loop {
+            let mut changed = false;
+            for (a, b) in within.keys().chain(cross.keys()) {
+                let (ta, tb) = (th(*a, &cnt), th(*b, &cnt));
+                if wmin(ta, tb) >= floor {
+                    continue;
+                }
+                let (thick, thin_t) = if ta > tb { (*a, tb) } else { (*b, ta) };
+                let need = (cls_len[thick] / (ratio * thin_t) * (1.0 - 1e-12)).ceil() as u32;
+                if need > cnt[thick] {
+                    cnt[thick] = need;
+                    changed = true;
+                }
+            }
+            for (a, db) in other.keys() {
+                let t = th(*a, &cnt);
+                let d = f64::from_bits(*db);
+                if wmin(t / 2.0, d) >= floor {
+                    continue;
+                }
+                if t / 2.0 > d {
+                    let need = (cls_len[*a] / (2.0 * ratio * d) * (1.0 - 1e-12)).ceil() as u32;
+                    if need > cnt[*a] {
+                        cnt[*a] = need;
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+            rounds_l += 1;
+        }
+        for (a, db) in other.keys() {
+            if wmin(th(*a, &cnt) / 2.0, f64::from_bits(*db)) < floor {
+                unfixable += 1;
+            }
+        }
+        let changed_cls = (0..ncls).filter(|c| cnt[*c] != cnt0[*c]).count();
+        let (mut layers_a, mut layers_b, mut cells_added) = (0i64, 0i64, 0i64);
+        for (pi, v) in pcls.iter().enumerate() {
+            let before: i64 = v.iter().map(|c| i64::from(cnt0[*c])).sum();
+            let after: i64 = v.iter().map(|c| i64::from(cnt[*c])).sum();
+            layers_a += before;
+            layers_b += after;
+            cells_added += (after - before) * cap_cells[pi] as i64;
+        }
+        println!("LDESIGN|weight_limiter|floor {floor}|rounds {rounds_l}|slab classes refined {changed_cls}|layers {layers_a} -> {layers_b}|cells added {cells_added} of {tot_cells}|constraints against other cells that refinement cannot fix {unfixable}");
+        report("limited", &cnt);
     }
 
     // 7. The fixed-count design, solved: the count of every vertical edge of a levelled piece is the sum over the slabs of
