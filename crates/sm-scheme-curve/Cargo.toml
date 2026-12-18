@@ -26,6 +26,7 @@ sm-testkit = { path = "../sm-testkit" }
 sm-scheme-api = { path = "../sm-scheme-api", features = ["stubs"] }
 sm-mesh = { path = "../sm-mesh" }
 sm-mesh-api = { path = "../sm-mesh-api" }
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

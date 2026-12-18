@@ -1,6 +1,6 @@
 //! The five curve schemes as one parametrized [`Scheme`].
 
-use crate::engine::{Spec, node_params};
+use crate::engine::{Spec, node_params, slab_node_params};
 use crate::params::{BiasMode, BiasParams, CurvatureParams, DualMode, DualbiasParams, StretchParams, parse};
 use crate::spacing;
 use sm_core::EntityId;
@@ -165,6 +165,13 @@ impl Scheme for CurveScheme {
             Err(r) => Applicability::no(r),
         }
     }
+    fn honours_slabs(&self, params: &Params) -> bool {
+        match self.kind {
+            CurveKind::Equal => true,
+            CurveKind::Curvature => parse::<CurvatureParams>(params).is_ok_and(|p| p.factor == 0.0),
+            _ => false,
+        }
+    }
     fn interval_constraints(&self, cx: &IntervalCtx<'_>, target: Target, params: &Params, out: &mut IntervalSink<'_>) -> SchemeResult<()> {
         let Target::Curve(e) = target else {
             return Ok(());
@@ -185,6 +192,22 @@ impl Scheme for CurveScheme {
         let res = self.resolve(cx.input.topo, e, params, false).map_err(|r| fail(FailureKind::NotApplicable, r))?;
         let n = cx.intervals(e).ok_or_else(|| fail(FailureKind::Internal, format!("edge {e} has no interval count")))?;
         let (curve, cc) = geom::edge_curve(cx.input.topo, e).map_err(|err| fail(FailureKind::Geometry, err.to_string()))?;
+        if let Some(s) = cx.edge_slabs(e) {
+            if !matches!(res.spec, Spec::Equal) {
+                let asker = s.asked_by.first().map_or_else(|| "a leveled piece".to_owned(), |t| format!("{t:?}"));
+                return Err(fail(
+                    FailureKind::NotApplicable,
+                    format!(
+                        "edge {e} has layer slabs asked by {asker}; the scheme {name} cannot place a node at a given fraction; give the edge `equal` or switch level layers off"
+                    ),
+                ));
+            }
+            if s.total() != n {
+                return Err(fail(FailureKind::Internal, format!("edge {e}: the slabs {:?} sum to {}, the plan has {n} intervals", s.counts, s.total())));
+            }
+            let fractions = slab_node_params(curve, cc, &s.cuts, &s.counts).map_err(|err| fail(err.failure_kind(), err.to_string()))?;
+            return cx.curve_patch(e, &fractions);
+        }
         let fractions = node_params(curve, cc, n, &res.spec).map_err(|err| fail(err.failure_kind(), err.to_string()))?;
         cx.curve_patch(e, &fractions)
     }

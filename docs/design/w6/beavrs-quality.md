@@ -775,3 +775,12 @@ slab counts, so the cut is a node), the planner pass (`level_pass`, after the si
   a copy member or assembled edge with slabs; `InstanceMode` other than `Off`. Two columns that give one edge different heights are refused (`LevelError::Direction`).
 * **Not in this step** (LAYERS, CURVE): the sweep's `level_columns` and its `Scheme` rows, `equal` honouring the cuts (no scheme in the repo returns `honours_slabs`),
   `mesh.default_layers`, `mesh.level_report`, the conformance cases of 12.6. The record carries no axis: two pieces that disagree on the axis would give an edge two height pairs and are refused as above.
+
+## 14. W6-11 CURVE: what was built (step 2 of the three)
+
+`sm-scheme-curve` only (no API edit: `EdgeSlabs` has no constructor, the tests build it through its serde form).
+`engine::slab_node_params(curve, carrier, cuts, counts)`: slab `j` between `cuts[j-1]` and `cuts[j]` has `counts[j]` equal arc-length intervals, each cut is a node
+(the cut's own value, bit for bit), the record is already in the edge's own direction and nothing is flipped. `CurveScheme::generate` uses it when `GenCtx::edge_slabs(e)` is `Some`;
+without slabs the path is the old `(1..n).map(k / n)` through `node_params` (untouched). `Scheme::honours_slabs` is true for `equal` and `curvature` with `factor == 0`.
+`bias`, `dualbias`, `stretch` and `curvature(c != 0)` fail at generation (kind `Unsupported`) with `edge E has layer slabs asked by <Target>; the scheme S cannot place a node at a given fraction; give the edge `equal` or switch level layers off`
+(the planner pass of MARKS refuses earlier; this is the second guard). Tests: `tests/it/slabs.rs` (analytic 0.3 / 0.55 with counts 3, 2, 4; the asymmetric record and the mirror; quarter circle; refusals; unmarked edge keeps its bytes, property over counts; 1 and N threads).
