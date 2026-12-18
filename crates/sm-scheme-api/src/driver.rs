@@ -1009,7 +1009,7 @@ const TRI_PER_AREA: f64 = 2.309_401_076_758_503;
 /// cells of `area / h^2` around a hole when the gap to the outer loop is under `h`.
 const HOLE_FILL: f64 = 3.6;
 /// Triangle faces: the advancing front gives edges shorter than `h`.
-const TRI_FILL: f64 = 1.4;
+const TRI_FILL: f64 = 1.5;
 
 /// Estimated cells of the volume `vol` when the plan sweeps it (see [`Driver::estimate_cells`]).
 fn swept_cells(plan: &Plan, view: &dyn TopologyView, vol: EntityId, size: Option<&dyn SizeField>, memo: &mut BTreeMap<EntityId, f64>) -> Option<f64> {
@@ -1041,18 +1041,21 @@ fn swept_cells(plan: &Plan, view: &dyn TopologyView, vol: EntityId, size: Option
     }
     let target_verts = face_verts(&targets_f);
     let mut total = 0.0;
-    let mut axial_last: Option<f64> = None;
-    for &s in &sources {
-        let axial = face_verts(&[s])
+    let column_of = |fs: &[EntityId]| -> Option<f64> {
+        face_verts(fs)
             .into_iter()
             .filter(|v| adj.contains_key(v))
             .find_map(|v| column_count(plan, &adj, &target_verts, v, &mut BTreeSet::new()))
             .map(f64::from)
-            .or(axial_last)?;
+    };
+    // Every column of a sweep has the same count: a source whose own vertices carry no linking
+    // edge (a ring face inside a cap of several faces) takes the count of another source.
+    let axial_any = column_of(&sources);
+    let mut axial_last: Option<f64> = None;
+    for &s in &sources {
+        let axial = column_of(&[s]).or(axial_last).or(axial_any)?;
         axial_last = Some(axial);
-        let fc = face_cells(plan, view, s, size, memo)?;
-        total += fc * axial;
-
+        total += face_cells(plan, view, s, size, memo)? * axial;
     }
     Some(total)
 }
