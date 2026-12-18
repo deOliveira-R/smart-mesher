@@ -6,7 +6,7 @@ OUT=${JOB_OUT:-/tmp/w611-full}; mkdir -p "$OUT"
 ROOT=$(pwd); D=$ROOT/docs/design/w6/layers; P=$ROOT/docs/design/w6/profile-beavrs
 { date; nproc; grep -m1 'model name' /proc/cpuinfo; free -g | head -2; git -C "$ROOT" log --oneline -1 2> /dev/null; } >> "$OUT/summary.txt" 2>&1
 cp "$D/full-level.rs" crates/sm-mesher/tests/it/w611full.rs
-echo 'mod w611full;' >> crates/sm-mesher/tests/it/main.rs
+grep -q 'mod w611full;' crates/sm-mesher/tests/it/main.rs || echo 'mod w611full;' >> crates/sm-mesher/tests/it/main.rs
 python3 "$P/mk.py" --size thick:0.25:0.00035:0.65 --hz 10 --strategy prism --budget 100000000 --post none | tail -n +4 > "$OUT/script.smesh"
 cargo test --release -p sm-mesher --test it --no-run > "$OUT/build.log" 2>&1 || { echo "build failed" | tee -a "$OUT/summary.txt"; tail -30 "$OUT/build.log"; exit 1; }
 BIN=$(grep -oE 'Executable tests/it/main.rs \(([^)]+)\)' "$OUT/build.log" | sed -E 's/.*\((.*)\)/\1/' | tail -1)
