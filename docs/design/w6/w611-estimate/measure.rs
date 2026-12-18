@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use sm_core::{EntityId, EntityKind};
+use sm_protocol::Endpoint;
 use sm_layer_api::MeshLayer;
 use sm_mesh_api::{CellIx, FaceIx, MeshEntityKind, MeshRead};
 
