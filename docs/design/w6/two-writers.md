@@ -619,8 +619,11 @@ random conformance test passes with its default seeds and with others: it always
 violation: the judge compared `Delta.removed` literally, including the ids C created and retired again inside the op,
 which differ between the two runs only by the allocator's renaming. The judge now compares the removed ids that exist
 in the input state literally, and the ones C made by kind and count. A declaration was not at fault, so no pair of
-commands conflicts that did not before. A narrowed declaration (the star of the targets left out of `rewrite_uses`)
-still fails under those seeds.
+commands conflicts that did not before. A narrowed declaration still fails under each of those seeds, taken alone: with the intent
+rows dropped from `rewrite_uses` (sm-boolean), `webcut_plane` fails with `delta` at 424242 (case 8), 31337 (case 5) and
+777777 (case 23), and at the default seed (case 2) (jobs `20261218-085425-w611-small-narrow3`, `...-081910-w611-small-narrow2`).
+Five other narrowings (no owners, no colors or boundaries, no shape handles, the targets' closure instead of its star, no
+mesh entries) are caught by no seed, the default included: the lab does not reach them.
 
 *Set copies.* A volume that two opposite planar groups of different face counts make a candidate for a
 set copy (face-sets.md) declares its **stack**: the volumes reached through the planar faces parallel to
