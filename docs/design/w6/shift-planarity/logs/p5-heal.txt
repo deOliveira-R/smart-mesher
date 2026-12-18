@@ -36,9 +36,9 @@ HEAL|piece TopoVolume#1173|box [0.6496900000000001, -0.61015, 40.52] - [1.86999,
 HEAL|piece TopoVolume#1174|box [0.62992, -0.62992, 40.52] - [1.88976, 0.62992, 98.025]|volume 5.639212621
 HEAL|pieces 2|volume of the pieces 25.805180700767 against the volume 25.805180700767 (relative 1.129e-14)
 HEAL|signature (faces, cap edges) after the cut|TopoVolume#538: Some((10, 22)) TopoVolume#477: Some((8, 18)) TopoVolume#547: Some((10, 22))|pieces TopoVolume#1173: Some((7, 10)) TopoVolume#1174: Some((11, 30))
-HEAL|imprint ok in 0.7 s
+HEAL|imprint ok in 0.6 s
 HEAL|signature (faces, cap edges) after imprint|TopoVolume#538: Some((10, 22)) TopoVolume#477: Some((8, 18)) TopoVolume#547: Some((10, 22))|pieces TopoVolume#1173: Some((7, 10)) TopoVolume#1174: Some((11, 30))
-HEAL|merge ok in 0.8 s
+HEAL|merge ok in 0.7 s
 HEAL|signature (faces, cap edges) after merge|TopoVolume#538: Some((10, 22)) TopoVolume#477: Some((8, 18)) TopoVolume#547: Some((10, 22))|pieces TopoVolume#1173: Some((7, 10)) TopoVolume#1174: Some((11, 30))
 HEAL|propagation|volumes in the model 371 -> 372|pieces of the cut volume 2|other volumes whose caps or faces changed (same id, different faces or cap edges): 1|of them in the column 1|z (mm) of those: [98025]
 HEAL|before TopoVolume#477|cap z 98.025|TopoEdge#1307|boundary of the cap|circle|(1.861820,0.000000) - (1.861820,0.000000)
@@ -156,7 +156,7 @@ HEAL|uncut volume alone|plan|will_run
 HEAL|uncut volume alone|valid|false 3557
 HEAL|uncut volume alone|valid|_codes {geom.planar: 3557}
 HEAL|uncut volume alone|valid_codes|{geom.planar: 3557}
-HEAL|uncut volume alone|meshed in 0.7 s|volumes 1|cells 7188|faces 19858|shapes {"Wedge": 7188}|planarity findings after the move 3557 (worst 2.312e-4), of them on faces of the focus volumes 3557
+HEAL|uncut volume alone|meshed in 0.8 s|volumes 1|cells 7188|faces 19858|shapes {"Wedge": 7188}|planarity findings after the move 3557 (worst 2.312e-4), of them on faces of the focus volumes 3557
 HEAL|uncut volume alone|horizontal triangles|smallest angle: stack 13.295 deg, focus volumes 13.295 deg|focus triangles 6572, below 5 deg 0, below 1 deg 0|stack below 1 deg 0
 HEAL|uncut volume alone|focus volumes 1|cells 7188|mesh volume 25.805180701|CAD volume 25.805180701|relative 1.859e-14|worst volume of the stack against its CAD volume 1.859e-14 (TopoVolume#401)
 HEAL|uncut volume alone|cells per volume|TopoVolume#401:7188
@@ -167,3 +167,48 @@ HEAL|uncut volume alone|quality InterpolationWeight|whole mesh fail 0 warn 0|in 
 HEAL|uncut volume alone|quality FaceFlatness|whole mesh fail 0 warn 0|in the 19858 entities of the cells (fail 0 warn 0) worst 9.9998e-1
 HEAL|uncut volume alone|quality FaceConcavity|whole mesh fail 0 warn 0|in the 19858 entities of the cells (fail 0 warn 0) worst 0.0000e0
 HEAL|uncut volume alone|quality CellDeterminant|whole mesh fail 0 warn 0|in the 7188 entities of the cells (fail 0 warn 0) worst 1.0115e-3
+HEAL|healed TopoVolume#477 alone|plan|will_run
+HEAL|healed TopoVolume#477 alone|valid|true 0
+HEAL|healed TopoVolume#477 alone|valid|_codes {}
+HEAL|healed TopoVolume#477 alone|valid_codes|{}
+HEAL|healed TopoVolume#477 alone|meshed in 1.2 s|volumes 1|cells 29343|faces 104620|shapes {"Wedge": 29343}|planarity findings after the move 0 (worst 0.000e0), of them on faces of the focus volumes 0
+HEAL|healed TopoVolume#477 alone|horizontal triangles|smallest angle: stack 13.553 deg, focus volumes 13.553 deg|focus triangles 58686, below 5 deg 0, below 1 deg 0|stack below 1 deg 0
+HEAL|healed TopoVolume#477 alone|focus volumes 1|cells 29343|mesh volume 2.013634900|CAD volume 2.013634900|relative 1.279e-14|worst volume of the stack against its CAD volume 1.279e-14 (TopoVolume#477)
+HEAL|healed TopoVolume#477 alone|cells per volume|TopoVolume#477:29343
+HEAL|healed TopoVolume#477 alone|nonconformal_faces 0|[]
+HEAL|healed TopoVolume#477 alone|quality NonOrthogonality|whole mesh fail 0 warn 0|in the 104620 entities of the cells (fail 0 warn 0) worst 6.0482e1
+HEAL|healed TopoVolume#477 alone|quality Skewness|whole mesh fail 0 warn 0|in the 104620 entities of the cells (fail 0 warn 0) worst 9.9967e-1
+HEAL|healed TopoVolume#477 alone|quality InterpolationWeight|whole mesh fail 0 warn 0|in the 104620 entities of the cells (fail 0 warn 0) worst 9.7381e-2
+HEAL|healed TopoVolume#477 alone|quality FaceFlatness|whole mesh fail 0 warn 0|in the 104620 entities of the cells (fail 0 warn 0) worst 1.0000e0
+HEAL|healed TopoVolume#477 alone|quality FaceConcavity|whole mesh fail 0 warn 0|in the 104620 entities of the cells (fail 0 warn 0) worst 0.0000e0
+HEAL|healed TopoVolume#477 alone|quality CellDeterminant|whole mesh fail 22800 warn 0|in the 29343 entities of the cells (fail 22800 warn 0) worst 6.1960e-5
+HEAL|uncut TopoVolume#477 alone|plan|will_run
+HEAL|uncut TopoVolume#477 alone|valid|true 0
+HEAL|uncut TopoVolume#477 alone|valid|_codes {}
+HEAL|uncut TopoVolume#477 alone|valid_codes|{}
+HEAL|uncut TopoVolume#477 alone|meshed in 0.7 s|volumes 1|cells 879|faces 3204|shapes {"Wedge": 879}|planarity findings after the move 0 (worst 0.000e0), of them on faces of the focus volumes 0
+HEAL|uncut TopoVolume#477 alone|horizontal triangles|smallest angle: stack 13.830 deg, focus volumes 13.830 deg|focus triangles 1758, below 5 deg 0, below 1 deg 0|stack below 1 deg 0
+HEAL|uncut TopoVolume#477 alone|focus volumes 1|cells 879|mesh volume 2.013634900|CAD volume 2.013634900|relative 1.764e-15|worst volume of the stack against its CAD volume 1.764e-15 (TopoVolume#477)
+HEAL|uncut TopoVolume#477 alone|cells per volume|TopoVolume#477:879
+HEAL|uncut TopoVolume#477 alone|nonconformal_faces 0|[]
+HEAL|uncut TopoVolume#477 alone|quality NonOrthogonality|whole mesh fail 0 warn 0|in the 3204 entities of the cells (fail 0 warn 0) worst 6.0879e1
+HEAL|uncut TopoVolume#477 alone|quality Skewness|whole mesh fail 0 warn 0|in the 3204 entities of the cells (fail 0 warn 0) worst 3.6247e-1
+HEAL|uncut TopoVolume#477 alone|quality InterpolationWeight|whole mesh fail 0 warn 0|in the 3204 entities of the cells (fail 0 warn 0) worst 3.5279e-1
+HEAL|uncut TopoVolume#477 alone|quality FaceFlatness|whole mesh fail 0 warn 0|in the 3204 entities of the cells (fail 0 warn 0) worst 1.0000e0
+HEAL|uncut TopoVolume#477 alone|quality FaceConcavity|whole mesh fail 0 warn 0|in the 3204 entities of the cells (fail 0 warn 0) worst 0.0000e0
+HEAL|uncut TopoVolume#477 alone|quality CellDeterminant|whole mesh fail 0 warn 0|in the 879 entities of the cells (fail 0 warn 0) worst 1.8166e-3
+HEAL|healed stack without the refused pieces and the changed neighbours|plan|will_run
+HEAL|healed stack without the refused pieces and the changed neighbours|valid|false 3080
+HEAL|healed stack without the refused pieces and the changed neighbours|valid|_codes {geom.planar: 3080}
+HEAL|healed stack without the refused pieces and the changed neighbours|valid_codes|{geom.planar: 3080}
+HEAL|healed stack without the refused pieces and the changed neighbours|meshed in 1.7 s|volumes 37|cells 112384|faces 287764|shapes {"Wedge": 112384}|planarity findings after the move 3080 (worst 2.333e-4), of them on faces of the focus volumes 0
+HEAL|healed stack without the refused pieces and the changed neighbours|horizontal triangles|smallest angle: stack 13.729 deg, focus volumes 25.943 deg|focus triangles 4677, below 5 deg 0, below 1 deg 0|stack below 1 deg 0
+HEAL|healed stack without the refused pieces and the changed neighbours|focus volumes 1|cells 5856|mesh volume 20.165968080|CAD volume 20.165968080|relative 2.290e-15|worst volume of the stack against its CAD volume 3.776e-12 (TopoVolume#531)
+HEAL|healed stack without the refused pieces and the changed neighbours|cells per volume|TopoVolume#391:2488 TopoVolume#392:1916 TopoVolume#393:1244 TopoVolume#394:958 TopoVolume#395:1244 TopoVolume#405:5740 TopoVolume#409:5740 TopoVolume#413:5740 TopoVolume#417:5740 TopoVolume#421:5740 TopoVolume#425:5740 TopoVolume#429:1148 TopoVolume#431:1148 TopoVolume#432:958 TopoVolume#433:3444 TopoVolume#434:2874 TopoVolume#479:884 TopoVolume#481:884 TopoVolume#483:884 TopoVolume#485:884 TopoVolume#487:884 TopoVolume#489:884 TopoVolume#511:764 TopoVolume#512:808 TopoVolume#527:33885 TopoVolume#528:1952 TopoVolume#531:264 TopoVolume#538:536 TopoVolume#541:264 TopoVolume#544:264 TopoVolume#547:264 TopoVolume#548:344 TopoVolume#563:9225 TopoVolume#566:264 TopoVolume#569:264 TopoVolume#572:264 TopoVolume#1173:5856
+HEAL|healed stack without the refused pieces and the changed neighbours|nonconformal_faces 0|[]
+HEAL|healed stack without the refused pieces and the changed neighbours|quality NonOrthogonality|whole mesh fail 26144 warn 0|in the 16408 entities of the cells (fail 696 warn 0) worst 8.9623e1
+HEAL|healed stack without the refused pieces and the changed neighbours|quality Skewness|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 4.3505e-1
+HEAL|healed stack without the refused pieces and the changed neighbours|quality InterpolationWeight|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 5.5904e-2
+HEAL|healed stack without the refused pieces and the changed neighbours|quality FaceFlatness|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 1.0000e0
+HEAL|healed stack without the refused pieces and the changed neighbours|quality FaceConcavity|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 0.0000e0
+HEAL|healed stack without the refused pieces and the changed neighbours|quality CellDeterminant|whole mesh fail 8019 warn 0|in the 5856 entities of the cells (fail 24 warn 0) worst 9.6855e-4
