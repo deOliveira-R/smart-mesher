@@ -6,6 +6,7 @@ set -u
 OUT=${JOB_OUT:-/tmp/w611-measure}; mkdir -p "$OUT"
 ROOT=$(pwd); P=$ROOT/docs/design/w6/profile-beavrs
 git apply docs/design/w6/w611-estimate/trace.patch || exit 1
+git apply docs/design/w6/w611-estimate/plan_query.patch || exit 1
 cp docs/design/w6/w611-estimate/measure.rs crates/sm-mesher/tests/it/w611measure.rs
 echo 'mod w611measure;' >> crates/sm-mesher/tests/it/main.rs
 cargo test --release -p sm-mesher --test it --no-run > "$OUT/build.log" 2>&1 || { echo "build failed" | tee -a "$OUT/summary.txt"; tail -30 "$OUT/build.log"; exit 1; }
@@ -25,7 +26,7 @@ for which in "$@"; do
   echo "exit $?" >> "$OUT/summary.txt"
   grep -E '^W611\|(plan|stage|out)' "$OUT/$which.log" | cut -c1-300 >> "$OUT/summary.txt"
   grep -E 'Maximum resident|Elapsed' "$OUT/$which.err" >> "$OUT/summary.txt"
-  grep -E '^EST[VF]\|' "$OUT/$which.err" | gzip > "$OUT/$which.est.gz"
+  grep -E '^EST[VFTO]\|' "$OUT/$which.err" | gzip > "$OUT/$which.est.gz"
   grep -E '^W611\|(vol|face)\|' "$OUT/$which.log" | gzip > "$OUT/$which.act.gz"
 done
 true
