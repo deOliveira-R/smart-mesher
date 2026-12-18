@@ -15,7 +15,7 @@ use sm_mesh_api::{CellIx, FaceIx, MeshEntityKind, MeshRead, cell_volume, face_ge
 use sm_protocol::{Endpoint, Request};
 use sm_server::{Server, standard_with};
 
-use crate::beavrs_sweep::{SIZING, lines, mini, nonconformal_faces, owner_volumes};
+use crate::beavrs_sweep::{SIZING, lines, mini, nonconformal_faces};
 use crate::prism::{imported, script};
 
 /// The planarity of `validate` by default.
@@ -106,6 +106,19 @@ pub(crate) fn run_move(s: &mut Server, setup: &str) -> Moved {
     Moved { before, after, info, cad, nonconformal: nonconformal_faces(m), flipped, cells }
 }
 
+/// Mesh volume of every owner volume, by serial.
+fn by_owner(info: &Value) -> BTreeMap<u64, f64> {
+    info["volume_by_owner"]
+        .as_object()
+        .map(|o| {
+            o.iter()
+                .filter(|(k, _)| k.contains("Volume"))
+                .filter_map(|(k, v)| Some((k.rsplit('#').next()?.parse().ok()?, v.as_f64()?)))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Faces that are non-planar after the move and were planar before it.
 pub(crate) fn newly_non_planar(r: &Moved) -> Vec<(u32, f64)> {
     r.after.iter().filter(|(f, _)| r.before.binary_search_by_key(f, |x| x.0).is_err()).copied().collect()
@@ -127,7 +140,7 @@ fn the_move_adds_no_non_planar_face_on_the_nested_stack() {
     assert!(r.after.is_empty(), "the move makes {} faces non-planar, the worst by {:e}", r.after.len(), r.after.iter().map(|x| x.1).fold(0.0, f64::max));
     assert_eq!(r.flipped, 0);
     assert!(r.nonconformal.is_empty(), "{:?}", r.nonconformal);
-    let mut v: Vec<f64> = owner_volumes(&r.info["volume_by_owner"].to_string()).values().copied().collect();
+    let mut v: Vec<f64> = by_owner(&r.info).values().copied().collect();
     v.sort_by(f64::total_cmp);
     assert_eq!(v.len(), 3, "{v:?}");
     for (got, want) in v.iter().zip([core::f64::consts::FRAC_PI_4, 9.0, 9.0]) {
@@ -148,7 +161,7 @@ fn the_move_adds_no_non_planar_face_on_the_mini_beavrs() {
     assert!(r.after.len() <= r.before.len());
     assert_eq!(r.flipped, 0, "inverted cells");
     assert!(r.nonconformal.is_empty(), "not conformal: {:?}", r.nonconformal);
-    let mesh = owner_volumes(&r.info["volume_by_owner"].to_string());
+    let mesh = by_owner(&r.info);
     assert_eq!(mesh.len(), r.cad.len(), "every volume is meshed");
     let mut worst = 0.0_f64;
     for (id, m) in &mesh {

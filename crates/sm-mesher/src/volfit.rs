@@ -8,17 +8,25 @@
 //! The nodes of a cylinder face move with the circles, so a prism over the circle gets exactly the
 //! volume of the cylinder. Interface nodes are shared, so both sides move together and the mesh
 //! stays conformal.
+//!
+//! With `surfaces`, the column that hangs under a moved node moves with it (W6-11): a circle that a
+//! nested cap cuts into a coarser cap bounds a cylinder only on one side of its plane, and the
+//! nodes above it (the swept columns of the neighbour, and the same ring of every cap of the stack)
+//! lie on no cylinder. They take the displacement of the node they hang from, so every column
+//! stays parallel to its neighbours and the quads between them stay planar. The cap polygons only
+//! change inside their boundary, so no region changes its volume.
 
 use sm_fmath::FMath;
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
+use rayon::prelude::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind, Point3, Vector3};
 use sm_layer_api::{LayerResultExt, MeshLayer, ModelLayer};
-use sm_mesh_api::{CellIx, MeshEntityKind, MeshRead, PointIx, VertexIx, cell_volume};
+use sm_mesh_api::{CellIx, CellShape, MeshEntityKind, MeshRead, PointIx, VertexIx, cell_volume};
 use sm_op_api::{ApplyCtx, OpError, TypedOp};
 use sm_scheme_api::geom::{edge_curve, edge_point};
 use sm_topo_api::TopologyView;
@@ -110,6 +118,19 @@ struct CircleReport {
 struct Report {
     circles: Vec<CircleReport>,
     moved: usize,
+    /// Nodes that moved with the column they hang in (not on a circle or a selected face).
+    #[serde(skip_serializing_if = "is_zero")]
+    hung: usize,
+    /// Column nodes not moved because they lie on a model edge, vertex or a wall that is not a cap.
+    #[serde(skip_serializing_if = "is_zero")]
+    blocked: usize,
+    /// Column nodes reached from two sources with different displacements (the first one wins).
+    #[serde(skip_serializing_if = "is_zero")]
+    conflicts: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 fn bad(msg: impl Into<String>) -> OpError {
@@ -315,7 +336,7 @@ fn plan(
     let nodes_of = |id: EntityId| on.get(&id).map_or(&[][..], Vec::as_slice);
 
     let mut claims: BTreeMap<usize, Claim> = BTreeMap::new();
-    let mut report = Report { circles: Vec::new(), moved: 0 };
+    let mut report = Report { circles: Vec::new(), moved: 0, hung: 0, blocked: 0, conflicts: 0 };
     let mut tables: Vec<Table> = Vec::new();
     for c in &circles {
         let mut vs: Vec<(usize, bool)> = Vec::new();
@@ -413,7 +434,154 @@ fn plan(
         out.push((v, p + radial * (c.s - 1.0)));
     }
     report.moved = out.len();
+    if !surfaces.is_empty() {
+        let hung = hang_columns(m, t, &claims, &out, &mut report);
+        out.extend(hung);
+        out.sort_by_key(|x| x.0);
+    }
     Ok((out, report))
+}
+
+/// The column edges of the mesh (wedge corner `i` to `i + 3`, hex corner `i` to `i + 4`) as a
+/// compressed adjacency over the vertices.
+struct ColumnGraph {
+    start: Vec<u32>,
+    adj: Vec<u32>,
+}
+
+impl ColumnGraph {
+    fn new(m: &dyn MeshRead) -> Self {
+        let nc = m.count(MeshEntityKind::Cell);
+        const CHUNK: usize = 1 << 16;
+        let parts: Vec<Vec<u64>> = (0..nc.div_ceil(CHUNK))
+            .into_par_iter()
+            .map(|k| {
+                let mut v = Vec::new();
+                for c in k * CHUNK..((k + 1) * CHUNK).min(nc) {
+                    let ci = CellIx::new(c);
+                    let off = match m.cell_shape(ci) {
+                        CellShape::Wedge => 3,
+                        CellShape::Hex => 4,
+                        _ => continue,
+                    };
+                    let Some(cr) = m.cell_corners(ci) else { continue };
+                    if !m.cell_active(ci) || cr.len() < 2 * off {
+                        continue;
+                    }
+                    for i in 0..off {
+                        let (a, b) = (cr[i].get() as u32, cr[i + off].get() as u32);
+                        v.push((u64::from(a.min(b)) << 32) | u64::from(a.max(b)));
+                    }
+                }
+                v
+            })
+            .collect();
+        let mut all: Vec<u64> = parts.into_iter().flatten().collect();
+        all.par_sort_unstable();
+        all.dedup();
+        let nv = m.count(MeshEntityKind::Vertex);
+        let mut start = vec![0u32; nv + 1];
+        for &e in &all {
+            start[(e >> 32) as usize + 1] += 1;
+            start[(e & 0xffff_ffff) as usize + 1] += 1;
+        }
+        for i in 0..nv {
+            start[i + 1] += start[i];
+        }
+        let mut fill = start.clone();
+        let mut adj = vec![0u32; all.len() * 2];
+        for &e in &all {
+            let (a, b) = ((e >> 32) as usize, (e & 0xffff_ffff) as usize);
+            adj[fill[a] as usize] = b as u32;
+            fill[a] += 1;
+            adj[fill[b] as usize] = a as u32;
+            fill[b] += 1;
+        }
+        ColumnGraph { start, adj }
+    }
+
+    fn neighbours(&self, v: usize) -> &[u32] {
+        &self.adj[self.start[v] as usize..self.start[v + 1] as usize]
+    }
+}
+
+/// The nodes that hang in the columns of the claimed nodes, with their moves: each takes the
+/// displacement of the claimed node it hangs from. A column continues along column edges that are
+/// parallel to the axis of the circle (within 0.1 rad) through interior nodes and through nodes of
+/// caps perpendicular to the axis; it stops at a claimed node, and at a node on a model edge, a
+/// vertex or a wall (counted as blocked: moving it would take it off its curve).
+fn hang_columns(
+    m: &dyn MeshRead,
+    t: &dyn TopologyView,
+    claims: &BTreeMap<usize, Claim>,
+    moves: &[(usize, Point3)],
+    report: &mut Report,
+) -> Vec<(usize, Point3)> {
+    const NONE: u32 = u32::MAX;
+    const CLAIMED: u32 = u32::MAX - 1;
+    let graph = ColumnGraph::new(m);
+    let nv = m.count(MeshEntityKind::Vertex);
+    let mut tag = vec![NONE; nv];
+    for &v in claims.keys() {
+        tag[v] = CLAIMED;
+    }
+    let mut cap_of: BTreeMap<EntityId, bool> = BTreeMap::new();
+    let mut disps: Vec<Vector3> = Vec::new();
+    let mut ok_class = |v: usize, axis: Vector3| -> bool {
+        let e = m.vertex_class(VertexIx::new(v)).entity;
+        match e.kind() {
+            EntityKind::TopoVolume => true,
+            EntityKind::TopoFace => *cap_of.entry(e).or_insert_with(|| {
+                t.face_plane(e, 1e-9).ok().flatten().is_some_and(|(n, _)| n.cross(axis).norm() <= 1e-9)
+            }),
+            _ => false,
+        }
+    };
+    let mut hung: Vec<usize> = Vec::new();
+    let mut stack: Vec<usize> = Vec::new();
+    for &(v, np) in moves {
+        let (c, p0) = (&claims[&v], m.point(v));
+        let dv = np - p0;
+        if dv.norm() == 0.0 {
+            continue;
+        }
+        let id = disps.len() as u32;
+        disps.push(dv);
+        stack.push(v);
+        while let Some(a) = stack.pop() {
+            let pa = m.point(a);
+            for &b in graph.neighbours(a) {
+                let b = b as usize;
+                let d = m.point(b) - pa;
+                let len = d.norm();
+                if len == 0.0 || (d - c.axis * d.dot(c.axis)).norm() > 0.1 * len {
+                    continue;
+                }
+                match tag[b] {
+                    CLAIMED => {}
+                    NONE => {
+                        if ok_class(b, c.axis) {
+                            tag[b] = id;
+                            hung.push(b);
+                            stack.push(b);
+                        } else {
+                            tag[b] = CLAIMED - 1;
+                            report.blocked += 1;
+                        }
+                    }
+                    k if k == CLAIMED - 1 => {}
+                    k => {
+                        if (disps[k as usize] - dv).norm() > 1e-9 * dv.norm() {
+                            report.conflicts += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    hung.sort_unstable();
+    report.hung = hung.len();
+    hung.iter().map(|&b| (b, m.point(b) + disps[tag[b] as usize])).collect()
 }
 
 /// Signed volume of every cell.
