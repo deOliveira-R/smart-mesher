@@ -15,9 +15,20 @@ CORPUS=${SM_REFCORPUS_DIR:?}
 python3 $D/profile-beavrs/mk.py --size thick:0.25:0.00035:0.65 --hz 10 --strategy prism --budget 100000000 --post none | tail -n +4 > "$OUT/script.smesh"
 rm -rf $NEW $OLD; mkdir -p $NEW $OLD
 tar --exclude=./target --exclude=./.git -cf - . | tar -xf - -C $NEW
-( cd $NEW && git -C $ROOT apply --directory=. /dev/null 2> /dev/null; patch -p1 < $D/face-sets/effort-probe.patch ) > "$OUT/patch-new.txt" 2>&1 || { echo "probe patch failed" | tee -a "$OUT/summary.txt"; cat "$OUT/patch-new.txt"; exit 1; }
+( cd $NEW && patch -p1 < $D/face-sets/effort-probe.patch ) > "$OUT/patch-new.txt" 2>&1 || { echo "probe patch failed" | tee -a "$OUT/summary.txt"; cat "$OUT/patch-new.txt"; exit 1; }
 git -C $ROOT worktree add -f $OLD 5f6f2ee0 > "$OUT/worktree-old.txt" 2>&1 || { echo "no 5f6f2ee0" | tee -a "$OUT/summary.txt"; exit 1; }
-( cd $OLD && filterdiff -i '*/sm-sizing/*' $D/face-sets/effort-probe.patch 2> /dev/null | patch -p1 || sed -n '/sm-sizing\/src\/iia.rs/,$p' $D/face-sets/effort-probe.patch | sed '1i diff --git a/crates/sm-sizing/src/iia.rs b/crates/sm-sizing/src/iia.rs' | patch -p1 ) > "$OUT/patch-old.txt" 2>&1
+python3 - $OLD/crates/sm-sizing/src/iia.rs > "$OUT/patch-old.txt" 2>&1 <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+a = "    let (mut effort, mut steps) = (false, 0u64);\n    let out = solve_local_in"
+assert a in s
+s = s.replace(a, "    let (mut effort, mut steps) = (false, 0u64);\n    let t0 = std::time::Instant::now();\n    let out = solve_local_in", 1)
+b = "capped: {}\",\n            p.nvar,\n            p.rows.len(),\n            cap.is_some()"
+assert b in s, "diag line"
+s = s.replace(b, "capped: {} secs {:.3}\",\n            p.nvar,\n            p.rows.len(),\n            cap.is_some(),\n            t0.elapsed().as_secs_f64()", 1)
+open(p, "w").write(s)
+PY
 for t in $NEW $OLD; do
   sed 's|^    let mesh_text = |    if std::env::var_os("W69_PLAN_ONLY").is_some() { return; }\n    let mesh_text = |' $D/w69-beavrs/full.rs > $t/crates/sm-mesher/tests/it/w69full.rs
   grep -q 'mod w69full;' $t/crates/sm-mesher/tests/it/main.rs || echo 'mod w69full;' >> $t/crates/sm-mesher/tests/it/main.rs
