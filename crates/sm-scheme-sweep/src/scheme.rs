@@ -690,7 +690,9 @@ mod near_tests {
     use super::{near_excess, note_near};
 
     fn far(delta: &str, limit: &str) -> String {
-        format!("vertex 3 of the source: the nearest vertex 9 of the target is {delta} from its image, more than the near limit {limit} (0.1 of 1.000e0, the shortest model edge at the two vertices)")
+        format!(
+            "vertex 3 of the source: the nearest vertex 9 of the target is {delta} from its image, more than the near limit {limit} (0.1 of 1.000e0, the shortest model edge at the two vertices)"
+        )
     }
 
     #[test]
@@ -705,7 +707,10 @@ mod near_tests {
         }
         assert_eq!(slot.as_deref(), Some(b.as_str()));
         // An ambiguity message ranks after any pair beyond the limit, and an equal one keeps the first.
-        note_near(&mut slot, "vertex 3 of the source: the target vertices 9 (1.0e-2) and 8 (2.0e-2) are both within the near limit of its image");
+        note_near(
+            &mut slot,
+            "vertex 3 of the source: the target vertices 9 (1.0e-2) and 8 (2.0e-2) are both within the near limit of its image",
+        );
         assert_eq!(slot.as_deref(), Some(b.as_str()));
         let mut first = None;
         note_near(&mut first, &a);

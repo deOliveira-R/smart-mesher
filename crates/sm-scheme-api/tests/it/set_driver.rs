@@ -369,10 +369,7 @@ fn volumes_touched_by_a_set_copy_stay_out_of_instancing() {
 fn a_dependency_cycle_through_an_assembled_face_is_the_refusal_of_the_set_copy_volume() {
     let (topo, fx, mut intent) = one_brick();
     // A source face reads the face its own set copy assembles from it.
-    intent.set_scheme(
-        fx.sources[0],
-        SchemeChoice::with_params("wrapmap", serde_json::json!({ "read": fx.target }), Firmness::Hard),
-    );
+    intent.set_scheme(fx.sources[0], SchemeChoice::with_params("wrapmap", serde_json::json!({ "read": fx.target }), Firmness::Hard));
     let msg = refusal(plan_of(&topo, &[fx.volume], &intent).expect_err("cycle"), fx.volume);
     assert!(msg.contains("dependency cycle through the set copy"), "{msg}");
     // Without the read the same intent plans.

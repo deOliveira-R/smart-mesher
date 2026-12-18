@@ -459,9 +459,18 @@ fn slits_of_four_and_five_intervals_have_a_column_at_every_interior_chain_node()
     for i in 1..na {
         let p = (1.0 + o, 0.5 * f64::from(i) / f64::from(na));
         let foot = at(p, 0.0).unwrap_or_else(|| panic!("the chain node {i} of slit A at z = 0"));
-        let up = edges.iter().filter_map(|(a, c)| if *a == foot { Some(*c) } else if *c == foot { Some(*a) } else { None }).any(|q| {
-            (all[q][2] - 1.0 / 3.0).abs() < 1e-9 && (all[q][0] - p.0).hypot(all[q][1] - p.1) < 4.0 * EPS
-        });
+        let up = edges
+            .iter()
+            .filter_map(|(a, c)| {
+                if *a == foot {
+                    Some(*c)
+                } else if *c == foot {
+                    Some(*a)
+                } else {
+                    None
+                }
+            })
+            .any(|q| (all[q][2] - 1.0 / 3.0).abs() < 1e-9 && (all[q][0] - p.0).hypot(all[q][1] - p.1) < 4.0 * EPS);
         assert!(up, "the chain node {i} of slit A has no column");
     }
 }
