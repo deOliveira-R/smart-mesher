@@ -554,20 +554,115 @@ fn edge_fraction(cc: &sm_topo_api::CurveCarrier, u: f64) -> f64 {
     }
 }
 
-/// The nodes of a morphed curve member: each keeps the normalised parameter it has on the root
-/// edge `a`, now on its own edge `b` (`same`: the member runs the same way as the root). The
-/// parameter is uniform in the curve parameter, which is the arc length on a line and on a circle.
+/// Fractions of the parameter range at which [`uniform_speed`] samples `|C'|` (not symmetric, so
+/// that an ellipse's symmetric pairs do not pass for a uniform curve).
+const SPEED_SAMPLES: [f64; 7] = [0.0, 0.137, 0.31, 0.5, 0.713, 0.93, 1.0];
+
+/// True if the curve has the same speed `|C'|` (to 1e-12, relative) everywhere on `range`: a line, a
+/// circle. There the parameter fraction equals the normalised arc length exactly.
+fn uniform_speed(c: &dyn sm_geom_api::ParametricCurve, range: sm_geom_api::Interval) -> bool {
+    let at = |f: f64| c.d1(range.lo + f * (range.hi - range.lo)).norm();
+    let v0 = at(SPEED_SAMPLES[0]);
+    SPEED_SAMPLES[1..].iter().all(|f| (at(*f) - v0).abs() <= 1e-12 * v0.max(f64::MIN_POSITIVE))
+}
+
+/// Arc length from the start of the edge (`range`, `sense`) to the parameter `u` of the curve.
+fn arc_to(c: &dyn sm_geom_api::ParametricCurve, range: sm_geom_api::Interval, sense: sm_topo_api::Sense, u: f64, tol: f64) -> Result<f64> {
+    let u = range.clamp(u);
+    let r = match sense {
+        sm_topo_api::Sense::Forward => sm_geom_api::Interval::new(range.lo, u),
+        sm_topo_api::Sense::Reversed => sm_geom_api::Interval::new(u, range.hi),
+    };
+    if r.hi <= r.lo {
+        return Ok(0.0);
+    }
+    c.length(r, tol).map_err(|e| SchemeError::Input(format!("arc length: {e}")))
+}
+
+/// The curve parameter at arc length `target` from the start of the edge (`range`, `sense`), which
+/// is `total` long: bisection on the monotone arc length, finished with Newton steps.
+fn param_at_arc(
+    c: &dyn sm_geom_api::ParametricCurve,
+    range: sm_geom_api::Interval,
+    sense: sm_topo_api::Sense,
+    total: f64,
+    target: f64,
+    tol: f64,
+) -> Result<f64> {
+    // `x` in [0, 1] runs from the start of the edge: the parameter is `lo + x len` or `hi - x len`.
+    let len = range.hi - range.lo;
+    let param = |x: f64| match sense {
+        sm_topo_api::Sense::Forward => range.lo + x * len,
+        sm_topo_api::Sense::Reversed => range.hi - x * len,
+    };
+    let (mut lo, mut hi) = (0.0f64, 1.0f64);
+    let mut x = (target / total).clamp(0.0, 1.0);
+    for _ in 0..100 {
+        let err = arc_to(c, range, sense, param(x), tol)? - target;
+        if err.abs() <= 1e-13 * total {
+            break;
+        }
+        if err > 0.0 {
+            hi = x
+        } else {
+            lo = x
+        }
+        // Newton step on x (d arc / dx = |C'| len), kept inside the bracket.
+        let speed = c.d1(param(x)).norm() * len.abs();
+        let nx = if speed > 0.0 { x - err / speed } else { f64::NAN };
+        x = if nx > lo && nx < hi { nx } else { 0.5 * (lo + hi) };
+        if hi - lo < 1e-15 {
+            break;
+        }
+    }
+    Ok(param(x))
+}
+
+/// The nodes of a morphed curve member: each keeps the normalised arc length it has on the root edge
+/// `a`, now on its own edge `b` (`same`: the member runs the same way as the root). On a curve of
+/// uniform speed (a line, a circle) the normalised arc length is the fraction of the curve parameter
+/// and that is used directly (the bits of every such plan are those of the parameter fraction); on any
+/// other curve it is the arc length itself, found by a root find on `b`.
 fn morph_curve(t: &dyn TopologyView, src: &Patch, out: &mut Patch, a: EntityId, b: EntityId, same: bool) -> Result<()> {
     let bad = |reason: String| corr(Target::Curve(a), Target::Curve(b), reason);
     if t.edge_ends(a).is_some_and(|(x, y)| x == y) || t.edge_ends(b).is_some_and(|(x, y)| x == y) {
         return Err(bad("a closed curve cannot be morphed".into()));
     }
     let (cs, ccs) = geom::edge_curve(t, a)?;
+    let (cb, ccb) = geom::edge_curve(t, b)?;
     let mid = geom::edge_param(&ccs, 0.5);
+    let uniform = uniform_speed(cs, ccs.range) && uniform_speed(cb, ccb.range);
+    let mut lens = None;
+    if !uniform {
+        let (la, lb) = (geom::edge_length(t, a)?, geom::edge_length(t, b)?);
+        if !(la > 0.0 && lb > 0.0) {
+            return Err(bad("an edge of no length cannot be morphed".into()));
+        }
+        lens = Some((la, lb));
+    }
     for (i, n) in src.nodes.iter().enumerate() {
-        let u = cs.project(n.point, Some(mid)).map_err(|e| bad(format!("node of edge {a}: {e}")))?.t;
-        let s = edge_fraction(&ccs, u);
-        out.nodes[i].point = geom::edge_point(t, b, if same { s } else { 1.0 - s })?;
+        let mut u = cs.project(n.point, Some(mid)).map_err(|e| bad(format!("node of edge {a}: {e}")))?.t;
+        out.nodes[i].point = match lens {
+            None => {
+                let s = edge_fraction(&ccs, u);
+                geom::edge_point(t, b, if same { s } else { 1.0 - s })?
+            }
+            Some((la, lb)) => {
+                // The projection lies in the principal range of a periodic curve: bring it next to the edge.
+                if let Some(p) = cs.domain().period {
+                    while u < ccs.range.lo - 1e-9 * p {
+                        u += p;
+                    }
+                    while u > ccs.range.hi + 1e-9 * p {
+                        u -= p;
+                    }
+                }
+                let s = (arc_to(cs, ccs.range, ccs.sense, u, 1e-13 * la)? / la).clamp(0.0, 1.0);
+                let s = if same { s } else { 1.0 - s };
+                let ub = param_at_arc(cb, ccb.range, ccb.sense, lb, s * lb, 1e-13 * lb)?;
+                cb.eval(ub)
+            }
+        };
     }
     Ok(())
 }
@@ -1172,6 +1267,45 @@ mod tests {
             assert_eq!(r.is_ok(), ok, "offset {offset:e}, max_shift {max_shift:e}: {r:?}");
             if let Err(e) = r {
                 assert!(e.to_string().contains("away from the image"), "{e}");
+            }
+        }
+    }
+
+    /// A curve of varying speed: nodes at equal normalised arc length of one ellipse arc land at
+    /// equal normalised arc length of another, and the uniform-speed test tells a circle from an ellipse.
+    #[test]
+    fn an_ellipse_member_gets_equal_arc_length_spacing() {
+        use sm_geom_api::{Circle, Ellipse, Frame, Interval, ParametricCurve};
+        use sm_topo_api::Sense;
+        let fr = Frame::at(sm_core::Point3::new(0.0, 0.0, 0.0));
+        let ell = Ellipse::new(fr, 3.0, 1.0).unwrap();
+        let ell2 = Ellipse::new(fr, 3.3, 1.1).unwrap();
+        let circ = Circle::new(fr, 2.0).unwrap();
+        let range = Interval::new(0.0, 2.0);
+        assert!(uniform_speed(&circ, range), "a circle is uniform");
+        assert!(!uniform_speed(&ell, range), "an ellipse is not");
+        for sense in [Sense::Forward, Sense::Reversed] {
+            let (la, lb) = (ell.length(range, 1e-13).unwrap(), ell2.length(range, 1e-13).unwrap());
+            // Node k of 8 at arc length k/8 of the root edge, mapped to the other edge.
+            let mut prev = 0.0;
+            for k in 1..8 {
+                let s = f64::from(k) / 8.0;
+                let u = param_at_arc(&ell, range, sense, la, s * la, 1e-13 * la).unwrap();
+                assert!((arc_to(&ell, range, sense, u, 1e-13 * la).unwrap() / la - s).abs() < 1e-12);
+                let ub = param_at_arc(&ell2, range, sense, lb, s * lb, 1e-13 * lb).unwrap();
+                let sb = arc_to(&ell2, range, sense, ub, 1e-13 * lb).unwrap() / lb;
+                assert!((sb - s).abs() < 1e-12, "{sense:?} k={k}: {sb} against {s}");
+                // The parameter fraction would not do: an ellipse is not uniform.
+                let frac = (ub - range.lo) / (range.hi - range.lo);
+                let frac = if sense == Sense::Forward { frac } else { 1.0 - frac };
+                if k == 1 {
+                    assert!(
+                        (frac - s).abs() > 1e-3,
+                        "the parameter fraction {frac} is the arc length {s}: the curve is too tame for the test"
+                    );
+                }
+                assert!(sb > prev);
+                prev = sb;
             }
         }
     }
