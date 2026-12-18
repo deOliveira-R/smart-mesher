@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::beavrs_sweep::{SIZING, lines, mini, nonconformal_faces, owner_volumes, sweepable};
 use crate::prism::{imported, script};
-use sm_core::{EntityId, EntityKind};
+use sm_core::EntityId;
 use sm_layer_api::MeshLayer;
 use sm_mesh_api::{CellIx, MeshRead};
 use sm_server::{Server, standard_with};
@@ -71,8 +71,6 @@ const ONE: &str = "model.create_brick(x: 2.0, y: 2.0, z: 10.0, center: [1.0, 1.0
     model.imprint(bodies: all bodies)\nmodel.merge()\n";
 
 struct BoxRun {
-    /// Per cell: the owner volume and the `(x, y, z)` of its corners.
-    xyz: Vec<(u64, Vec<[f64; 3]>)>,
     cells: Vec<(u64, Vec<f64>)>,
     /// The volume serial of `C`.
     c: u64,
@@ -157,18 +155,7 @@ fn box_run(model: &str, level: bool, top: bool, all: bool) -> BoxRun {
     let id: EntityId = lines(&out, "mesh").next().unwrap_or("").parse().unwrap_or_else(|_| panic!("mesh id in {out}"));
     let state = s.workspace().state();
     let m = state.layer::<MeshLayer>().expect("meshes").get(id).expect("mesh").mesh();
-    let co = m.coords();
-    let xyz = (0..m.cell_count())
-        .map(|c| {
-            let cx = CellIx::new(c);
-            (
-                m.cell_class(cx).entity.serial(),
-                m.cell_corners(cx).unwrap_or(&[]).iter().map(|v| [co.x[v.get()], co.y[v.get()], co.z[v.get()]]).collect(),
-            )
-        })
-        .collect();
     BoxRun {
-        xyz,
         cells: cell_heights(m),
         c: cv.id.trim_start_matches("Volume#").parse().expect("serial"),
         nonconformal: nonconformal_faces(m),
@@ -198,24 +185,12 @@ fn off_the_four_edge_box_has_slanted_layers_and_on_every_cell_is_horizontal_at_t
     // Imprints at 3 (right) and 7 (left), goal 2.5: slabs 3, 4, 3 take 1, 2, 1 intervals.
     let b = boundaries(&on, on.c);
     assert!(near(&b, &[0.0, 3.0, 5.0, 7.0, 10.0]), "layer boundaries {:?}", b.iter().map(|k| *k as f64 * 1e-9).collect::<Vec<_>>());
-    eprintln!(
-        "off: {} cells {:?}; on: {} cells",
-        off.cells.iter().filter(|(v, _)| *v == off.c).count(),
-        boundaries(&off, off.c).iter().map(|k| *k as f64 * 1e-9).collect::<Vec<_>>(),
-        mine.len()
-    );
-    for (tag, r) in [("off", &off), ("on", &on)] {
-        let nodes: BTreeSet<[i64; 3]> = r
-            .xyz
-            .iter()
-            .filter(|(v, _)| *v == r.c)
-            .flat_map(|(_, p)| p.iter().map(|q| [(q[0] * 1e6) as i64, (q[1] * 1e6) as i64, (q[2] * 1e6) as i64]))
-            .collect();
-        let xy: BTreeSet<[i64; 2]> = nodes.iter().map(|q| [q[0], q[1]]).collect();
-        eprintln!("{tag}: {} nodes, {} columns {xy:?}", nodes.len(), xy.len());
-    }
-    // The mesh of C has as many cells as without the option: the layers move, none is added.
-    assert_eq!(mine.len(), off.cells.iter().filter(|(v, _)| *v == off.c).count());
+    // The cap of C has a centre node (4 triangles per layer): 4 layers of 4 cells. Without the option the
+    // solver ties the k-th edge of every column (1.2 and 2.8 against 2.8 and 1.2 layers of goal) and gives
+    // every column 2 layers, 8 cells: the count of this toy moves by design, and its cause is that tie, which
+    // the closure replaces by the counts of the slabs.
+    assert_eq!(mine.len(), 16);
+    assert_eq!(off.cells.iter().filter(|(v, _)| *v == off.c).count(), 8);
 }
 
 #[test]
