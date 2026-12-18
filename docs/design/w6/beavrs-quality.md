@@ -484,7 +484,8 @@ counts, from the columns and the heights alone; run by `closure.sh` in the cloud
 ### 12.1 (a) The switch
 
 **What:** one model-level setting in the intent defaults, `MeshIntent.defaults.layers: LayerMode { Off (default), Level }`, set by a new op
-`mesh.default_layers(mode: "level" | "off")` (next to `mesh.default_size` and `mesh.budget`, in `sm-mesher/src/intent_ops.rs`). It is
+`mesh.default_layers(mode: "level" | "off", weight_floor: number = the openfoam InterpolationWeight fail limit)` (next to `mesh.default_size` and `mesh.budget`, in `sm-mesher/src/intent_ops.rs`). The floor of 12.4 is read from `sm-quality`'s `openfoam` rules **by the op** (`sm-mesher` depends on `sm-quality`, `sm-scheme-api` does not) and stored in the intent as a number
+(`Defaults.layers_weight_floor`, skipped when equal to the default 0.05), so a replay does not depend on the profile. It is
 `#[serde(default, skip_serializing_if = "LayerMode::is_off")]`, so an intent that never set it serialises, hashes and replays as today.
 
 **How it reaches the plan:** the planner reads `self.intent.defaults.layers`. Only in `Level` mode does it call the new defaulted
@@ -619,7 +620,8 @@ finest goal wins (the maximum count), and a class of slabs is joined through sha
 1. a hard count on the edge from the user (`mesh.intervals`) or from a relation (`mesh.interval_relation`) that differs from `sum counts`: the solver's own conflict (two hard rows) is turned into `edge E: level layers need N intervals (slabs ...), asked by Volume#V through the height g of its column at vertex W; Volume#U fixed M`;
 2. the sweep parameter `layers: n` (a `Linear` row on the first column) when `n` is not the total of the closed heights;
 3. an edge scheme that does not honour slabs (12.5), named with the edge;
-4. `InstanceMode` other than `Off` with `Level`: refused at the start of planning (`level layers are not combined with volume instancing`); a copy class would have to compare the slabs of its members.
+4. a pair of stacked layers the limiter cannot bring to the floor (a swept slab thinner than a non-swept neighbour's half height is not refinable; the planner does not know that neighbour, so this arises only with a `weight_floor` above what a slab and its own piece can meet): refused naming the two volumes and the heights;
+5. `InstanceMode` other than `Off` with `Level`: refused at the start of planning (`level layers are not combined with volume instancing`); a copy class would have to compare the slabs of its members.
 Counted on BEAVRS (`marked_edge_rows`): 0 marked edges have a row other than `equal`, 0 touch a volume that is not a swept piece; the plan holds 224 (mini) and 6,782 (full) copy classes (of cap faces: instancing is off); no marked edge is in one.
 
 ### 12.4 (d) Close heights
@@ -711,7 +713,9 @@ Each step has an end test runnable alone. The input of the closure is data: `doc
    **1b. the direction vector (12.3a), asymmetric on purpose:** two edges of length 10 with an imprint at height 8, goal 2.5: edge E has its start vertex at the bottom (z = 0); edge F has its start vertex on top (z = 10): a column that walks down F has `fwd = true`, a column that walks up F has `fwd = false`, and the closure gives F the same record from either column. E has `cuts [0.8]`, `counts [3, 1]`; F has `cuts [0.2]`, `counts [1, 3]`; two columns that disagree on the heights of an edge are refused naming the edge. A closure that forgot the direction gives `[3, 1]` to both, which this test fails;
 2. the closure is the same for all 24 orders of pieces and edges and at 1 and N threads (bit-identical);
 3. `levels-mini.json` (heights in walk order, `fwd` flags: 369 of 1,670 columns walk downward, 288 of the 911 edges have their start vertex on top, 723 column steps run against the edge's own direction) reproduces the counts of 12.2 (these are counts that move only by design: 7 rounds, 35 asking, 69 reached, 154 marked edges, 413 marks, distance histogram `{0: 35, 1: 33, 2: 22, 3: 3, 4: 2}`) and, per marked edge, cuts that ascend along the edge's own direction with the slab counts in that order (the sum of the counts of the edge equals the closure's total whichever way it runs);
-4. the four refusals of 12.3 each name the volume that asked and the edge;
+4. the refusals of 12.3 each name the volume that asked and the edge;
+4b. **the weight limiter (12.4)**, on `levels-mini.json` with its `caps`: the floor 0.05 refines nothing (layers 1,937 -> 1,937, 0 cells added); the floors 0.10, 0.15, 0.20 give layers 2,147, 2,458, 2,788 (cells added 106,206, 265,515, 460,226 on the 1,008,957: counts of the limiter, restated if the rule changes by design) and the smallest weight after is at least the floor in every case; a hand-built pair (a slab of 1 cm under a slab of 30 cm, floor 0.05)
+   gives the thick slab `ceil(30 / (19 x 1)) = 2` layers; a three-slab chain shows the repeat; the pairs between pieces come from `caps` alone and equal, as a set of class pairs, the pairs found on the finished mesh (25 on the mini: `caps` row of `closure.rs`);
 5. off: the intent and the plans of the existing pins keep their bytes; a `Level` plan with no scheme that returns columns keeps its bytes (`tools/ci/onethread.txt` row for the 1-vs-N test).
 
 **CURVE** (`sm-scheme-curve`: `engine.rs`, `schemes.rs`, `tests/it/slabs.rs`; needs `EdgeSlabs`). End test `cargo test -p sm-scheme-curve --test it slabs::`: on a straight edge of length 10 with cuts at 0.3 and 0.7 and counts `[1, 2, 1]` the nodes are exactly `0.3, 0.5, 0.7`; **the asymmetric case (12.3a): cut `[0.2]`, counts `[1, 3]`: the nodes from the start vertex are `0.2, 0.2 + 0.8/3, 0.2 + 1.6/3` (node 1 sits at the cut; a list applied backwards puts it at `0.8/3`), and the same geometry with the edge's two vertices exchanged (`cuts [0.8]`, `counts [3, 1]`) gives the mirror image: the curve scheme flips nothing, the direction is already in the record**; on a quarter circle (arc-length fractions, not parameter fractions) the node at a cut is at the cut within 1e-14 and slabs are equal in arc length; `curvature(0)` as `equal`; `bias`, `dualbias`, `stretch`, `curvature(c != 0)` refuse naming the edge and the asker; without slabs the nodes are bit-identical to today's for every existing spacing test; 1 and N threads equal.
@@ -723,6 +727,7 @@ Each step has an end test runnable alone. The input of the closure is data: `doc
 (iv) the conformance cases of 12.6.
 
 **Acceptance of the whole** (mini, base setting, `probe.rs` on the new mesh): the criteria, not bounds fitted to a result:
+0. **interpolation weight: 0 failing faces, as today** (openfoam fail below 0.05; today 0 on the mini and the full deck, smallest 0.0559; predicted after 0 with the smallest 0.0554, 12.4; the finished mesh decides, and a number below 0.05 is a failure to report, not a bound to move);
 1. slanted wedges 0 (z-spread count, spread above 1e-9 cm);
 2. every non-orthogonality failing face also fails in its projection on the plane (set equality; today 308,329 failing faces, all touching a slanted cell; predicted after **19,523**, because the layer count of every piece is unchanged and the projected pair of a lateral face does not depend on the layer height; section 11);
 3. every determinant failure is one that a perfect prism of that cap triangle and that layer height also fails (set equality; predicted after **9,372** on the mini against 103,422 today; on the full deck 409,800 against 3,532,368 today);
@@ -733,12 +738,14 @@ The red gate `beavrs_sweep::the_mini_beavrs_mesh_is_valid_at_the_default_planari
 ### 12.8 What section 12 leaves open, and the measurement that settles each
 
 * *The cells actually added* (predicted 0): the end test (ii); the closure counts here are the same function of the same heights, so a different number means the solver and the rule differ somewhere (the 272 mini edges of the rule misses): the measurement is `plan.intervals` of the marked edges against the slab totals, printed by the LAYERS test.
-* *The thin-layer limit at plan time* reads the size goals; the check that it agrees with the finished cap triangles is in the end test of LAYERS (the `thin` row of `closure.rs`: 0 layers under the limit on both decks).
+* *The determinant limit of a thin layer at plan time* reads the size goals; the check that it agrees with the finished cap triangles is in the end test of LAYERS (the `thin` row of `closure.rs`: 0 layers under the limit on both decks).
+* *The weight on the finished mesh against the model of 12.4* (smallest 0.0554 on the closed heights; the engine's value uses the centre of volume of each cell, the counter the middle of each layer): acceptance item 0 settles it on the mini; if the engine's smallest is below 0.0554 by more than rounding, the model is wrong and the rule is rebuilt on the engine's number, with the floor unchanged.
+* *Faces between a swept slab and a non-swept cell* are not known to the planner (noted); 0 on BEAVRS. The first deck that has them shows whether the note is enough.
 * *Instancing with levels* is refused (12.3); making a class compare slabs is a later task if a deck needs both, measured by `instances_deck.rs` with the setting on.
 * *Per-slab goals that differ* (the finest wins) are not on BEAVRS (one goal, 10 cm); the first deck that has them shows whether the maximum is the right choice.
 
 ### 12.9 Files of this section
 
-`docs/design/w6/layers/`: `closure.rs` (the counter) and `closure.sh` (the cloud script: `closure.sh mini|full|both`; `LD_FIX=A|B|AB|none`, `LD_GOAL`, `LD_RULE`, `LD_DETMIN`, `LD_CSV`, `LD_EXPORT`); `levels-mini.json` (the closure input of the 371 pieces); `pieces-mini.csv`, `pieces-full.csv`
-(one row per piece: asks, heights before and after, layers today and predicted, cells of a layer, rows, thinnest layer, limit); `logs/` (the `summary.txt` of each job). Pins: none moved; no crate file, no test, no CI file changed.
+`docs/design/w6/layers/`: `closure.rs` (the counter) and `closure.sh` (the cloud script: `closure.sh mini|full|both`; `LD_FIX=A|B|AB|none`, `LD_GOAL`, `LD_RULE`, `LD_DETMIN`, `LD_WFLOORS` (weight floors of the limiter, comma list), `LD_CSV`, `LD_EXPORT`); `levels-mini.json` (the closure input of the 371 pieces); `pieces-mini.csv`, `pieces-full.csv`
+(one row per piece: asks, heights before and after, layers today and predicted, cells of a layer, rows, thinnest layer, limit); `logs/` (the `summary.txt` of each job). Pins: none moved; no crate file, no test, no CI file changed. Review round (weight, directions): jobs `20261218-203803-w611-ldesign-mini10`, `20261218-204524-w611-ldesign-mini11` (floors), `20261218-203817-w611-ldesign-full6`, FULLJOBS; `levels-mini.json` now carries `fwd`, `caps` and a `convention` string.
 The numbers of one job's figures are quoted from that job; the mini closure counts are the same in the five runs of the counter (`mini2` to `mini9`).
