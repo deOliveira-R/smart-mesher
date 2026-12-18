@@ -175,6 +175,14 @@ pub(crate) fn budget_uses(state: &State) -> Uses {
     UseSet::new().global(names::INTENT).into()
 }
 
+/// `mesh.default_layers`: the global rows of the intent (`defaults` is one global row, `IntentLayer::changes`).
+pub(crate) fn default_layers_uses(state: &State) -> Uses {
+    if state.layer::<IntentLayer>().is_none() {
+        return Uses::Everything;
+    }
+    UseSet::new().global(names::INTENT).into()
+}
+
 /// The intent ids a run over `seed` reads.
 ///
 /// * The rows of the entities of `seed` (the planner reads the rows of the volumes, faces and

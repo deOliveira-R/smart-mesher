@@ -114,6 +114,9 @@ impl AutoStrategy for PrismStrategy {
         if !sweepable.is_empty() {
             let mut probe = input.intent.clone();
             probe.defaults.sizing = None;
+            // The probe reads roles only: no size goals, so no level layers (W6-11).
+            probe.defaults.layers = sm_scheme_api::LayerMode::Off;
+            probe.defaults.layers_weight_floor = None;
             let names = |n: &[&str]| n.iter().map(|s| SchemeName::new(s)).collect::<Vec<_>>();
             probe.defaults.auto = AutoPolicy::new(names(&["equal"]), names(&["trimesh"]), names(&["sweep"]));
             let plan = loop {

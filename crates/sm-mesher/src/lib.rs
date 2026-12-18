@@ -44,11 +44,14 @@ pub use decompose_query::{DecomposePlanReport, DecomposeStatus, MeshDecomposePla
 pub use exec::RayonExec;
 pub use info::{MeshInfo, MeshInfoQuery};
 pub use intent_layer::IntentLayer;
-pub use intent_ops::{FirmnessArg, MeshBudget, MeshDefaultSize, MeshIntervalRelation, MeshIntervals, MeshScheme, MeshSize, RelationArg};
+pub use intent_ops::{
+    FirmnessArg, LayersArg, MeshBudget, MeshDefaultLayers, MeshDefaultSize, MeshIntervalRelation, MeshIntervals, MeshScheme, MeshSize,
+    RelationArg,
+};
 pub use mesh_ops::{Conform, MeshDelete, MeshRun};
 pub use plan_query::{
-    Alternative, ElementsInfo, EntityPlan, IntervalRequestRow, IntervalWhy, MeshPlanQuery, PlanDim, PlanFailure, PlanNote, PlanReport,
-    PlanStatus, WhyKind, explain_plan,
+    Alternative, ElementsInfo, EntityPlan, IntervalRequestRow, IntervalWhy, LevelReport, MeshLevelReport, MeshPlanQuery, PlanDim,
+    PlanFailure, PlanNote, PlanReport, PlanStatus, WhyKind, explain_plan,
 };
 pub use polyscheme::POLYHEDRON;
 pub use prism::{PRISM_FALLBACK_CODE, PRISM_STRATEGY, PrismStrategy};
@@ -73,6 +76,7 @@ impl Plugin for MeshPlugin {
         registry.register::<MeshIntervalRelation>()?;
         registry.register::<MeshScheme>()?;
         registry.register::<MeshDefaultSize>()?;
+        registry.register::<MeshDefaultLayers>()?;
         registry.register::<MeshBudget>()?;
         registry.register::<MeshRun>()?;
         registry.register::<MeshDelete>()?;
@@ -80,6 +84,7 @@ impl Plugin for MeshPlugin {
         registry.register::<MeshPreserveVolume>()?;
         registry.register_query::<MeshInfoQuery>()?;
         registry.register_query::<MeshPlanQuery>()?;
+        registry.register_query::<MeshLevelReport>()?;
         registry.register_query::<MeshDecomposePlanQuery>()?;
         registry.register_query::<MeshAutoStrategiesQuery>()?;
         Ok(())

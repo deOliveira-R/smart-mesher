@@ -787,3 +787,161 @@ mod how_tests {
         assert_eq!(how_of(&Selection::PieceShape).0, "piece_shape");
     }
 }
+
+/// `mesh.level_report`: what level layers would do to a run of these volumes, without doing it
+/// (`docs/design/w6/beavrs-quality.md` section 12.1).
+///
+/// Plans `targets` with the option off, asks every swept piece for its columns and closes the layer
+/// heights over the vertical edges the pieces share (the closure is a pure function of the heights, so the
+/// plan of a run with the option on marks exactly these edges). Read-only; nothing is generated. It answers
+/// the user's question before the choice: how many pieces ask for leveling, how many more are reached
+/// without asking, how far the heights travel, and what the layer limiter adds.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MeshLevelReport {
+    /// The volumes of the run.
+    #[schemars(extend("x-entity-kind" = ["TopoVolume"]))]
+    pub targets: Vec<EntityId>,
+}
+
+/// The reply of [`MeshLevelReport`]. A pure function of `(state, request)`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct LevelReport {
+    /// Whether the intent of the state has level layers on (the report is the same either way).
+    pub mode_on: bool,
+    /// The weight floor of the limiter in force.
+    pub weight_floor: f64,
+    /// Swept pieces that gave their columns.
+    pub pieces: usize,
+    /// Distinct heights of the vertices of their columns.
+    pub heights: usize,
+    /// Rounds of the closure to its fixed point, and the new (piece, height) pairs of each.
+    pub rounds: usize,
+    /// New (piece, height) pairs per round.
+    pub per_round: Vec<usize>,
+    /// Pieces whose columns have different height sets (they ask for leveling).
+    pub asking: usize,
+    /// Pieces that gain a height, and of these, the ones that did not ask.
+    pub reached: usize,
+    /// Pieces that gain a height without asking: the neighbours of the asking ones.
+    pub reached_not_asking: usize,
+    /// The most heights one piece gains.
+    pub max_gained: usize,
+    /// Vertical edges in the columns, and those owned by two pieces or more.
+    pub edges: usize,
+    /// Vertical edges owned by two pieces or more.
+    pub shared_edges: usize,
+    /// Edges that get a mark, and the marks `(edge, height)`.
+    pub marked_edges: usize,
+    /// Marks `(edge, height)`.
+    pub marks: usize,
+    /// Pieces by distance from an asking piece along marked edges: index 0 is the asking pieces.
+    pub distance: Vec<usize>,
+    /// Pieces on no path from an asking piece: they keep everything they have.
+    pub unreached: usize,
+    /// Pieces that the option gives a fixed count to (those that ask, are reached, or own a refined slab).
+    pub leveled: usize,
+    /// Layers of all the pieces by the count rule alone, and after the limiter.
+    pub layers_rule: u64,
+    /// Layers after the weight limiter.
+    pub layers: u64,
+    /// Slab classes the limiter refined (their cost is the difference of the two layer counts).
+    pub refined: usize,
+    /// The smallest interpolation weight of two stacked layers after the limiter.
+    pub min_weight: f64,
+}
+
+impl TypedQuery for MeshLevelReport {
+    const NAME: &'static str = "mesh.level_report";
+    type Output = LevelReport;
+
+    fn run(&self, state: &State, cx: &QueryCtx<'_>) -> Result<LevelReport, OpError> {
+        let model = state.layer::<ModelLayer>().ok_or_else(|| OpError::MissingLayer("model".into()))?;
+        let mut targets = self.targets.clone();
+        if targets.is_empty() {
+            return Err(OpError::Invalid("`targets` is empty".into()));
+        }
+        for &id in &targets {
+            if !state.contains(id) {
+                return Err(OpError::UnknownEntity(id));
+            }
+            if id.kind() != sm_core::EntityKind::TopoVolume {
+                return Err(OpError::Invalid(format!("{id} is a {:?}; expected a TopoVolume", id.kind())));
+            }
+        }
+        targets.sort_unstable();
+        targets.dedup();
+        let cfg = cx.service::<MesherConfig>()?;
+        let layer = state.layer::<IntentLayer>().ok_or_else(|| OpError::MissingLayer("intent".into()))?;
+        let mut intent = layer.intent().clone();
+        let (mode_on, floor) = (intent.defaults.layers == sm_scheme_api::LayerMode::Level, intent.defaults.layers_floor());
+        intent.defaults.layers = sm_scheme_api::LayerMode::Off;
+        let budget = budget_of(cfg, layer);
+        let field = size_field(cfg, &intent, model.topo(), &targets, Some(FieldCx { state, derived: cx.derived() }))?;
+        let driver = make_driver(cfg, (*field).as_deref(), false, targets.len(), budget);
+        let input = MeshInput::new(model.topo(), model.model(), &WholeFaces, &targets);
+        let plan = driver.plan(&input, &intent).map_err(|e| OpError::Invalid(format!("the plan of these volumes fails: {e}")))?;
+        let roles: Vec<(Target, sm_scheme_api::Role)> = plan.problem.roles.iter().map(|r| r.item).collect();
+        let icx = sm_scheme_api::IntervalCtx::new(&input, &plan.layouts, &roles, &plan.problem.targets);
+        let mut pieces = Vec::new();
+        for tp in &plan.problem.targets {
+            if tp.target.dim() != sm_scheme_api::SchemeDim::Volume
+                || tp.scheme.as_str() == sm_scheme_api::SchemeName::COPY
+                || matches!(tp.selection, Selection::Claimed { .. })
+            {
+                continue;
+            }
+            let Some(s) = driver.registry.get(tp.target.dim(), tp.scheme.as_str()) else { continue };
+            if let Some(lc) = s.level_columns(&icx, tp.target, &tp.params).map_err(scheme_op_err)? {
+                pieces.push((tp.target, lc));
+            }
+        }
+        // The goal of an edge in intervals: the finest of its goal and count rows (as the planner reads it).
+        let mut goals: BTreeMap<EntityId, f64> = BTreeMap::new();
+        for r in &plan.problem.intervals {
+            match &r.item {
+                IntervalConstraint::Goal { edge, goal } => {
+                    let g = goals.entry(*edge).or_insert(0.0);
+                    *g = g.max(*goal);
+                }
+                IntervalConstraint::Fixed { edge, count, .. } => {
+                    let g = goals.entry(*edge).or_insert(0.0);
+                    *g = g.max(f64::from(*count));
+                }
+                _ => {}
+            }
+        }
+        let goal_of = |e: EntityId| goals.get(&e).copied().unwrap_or(1.0);
+        let lcfg = sm_scheme_api::levels::LevelConfig { tolerance: model.topo().tolerance().linear, weight_floor: floor };
+        let c =
+            sm_scheme_api::levels::close_levels(&pieces, &goal_of, &lcfg).map_err(|e| OpError::Invalid(format!("level layers: {e}")))?;
+        let st = c.stats;
+        Ok(LevelReport {
+            mode_on,
+            weight_floor: floor,
+            pieces: st.pieces,
+            heights: st.heights,
+            rounds: st.rounds,
+            per_round: st.per_round,
+            asking: st.asking,
+            reached: st.reached,
+            reached_not_asking: st.reached_not_asking,
+            max_gained: st.max_gained,
+            edges: st.edges,
+            shared_edges: st.shared_edges,
+            marked_edges: st.marked_edges,
+            marks: st.marks,
+            distance: st.distance,
+            unreached: st.unreached,
+            leveled: c.leveled.len(),
+            layers_rule: st.layers_rule,
+            layers: st.layers,
+            refined: st.refined,
+            min_weight: st.min_weight,
+        })
+    }
+}
+
+fn scheme_op_err(e: SchemeError) -> OpError {
+    OpError::Invalid(e.to_string())
+}

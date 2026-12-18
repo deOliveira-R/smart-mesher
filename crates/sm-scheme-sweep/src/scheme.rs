@@ -580,6 +580,88 @@ fn bare_equalities(t: &dyn TopologyView, st: &Columns, out: &mut IntervalSink<'_
     }
 }
 
+/// The unit axis along which heights are measured for level layers: the direction of the first column from its
+/// source vertex to its target vertex, signed so that its first nonzero component (z, then y, then x) is positive,
+/// so that every piece of a model that sweeps along one line gives the same axis whichever cap it starts from.
+fn level_axis(t: &dyn TopologyView, first: &discover::Column) -> sm_scheme_api::Result<Vector3> {
+    let ends = |v: EntityId| geom::vertex_point(t, v);
+    let mut last = first.vertex;
+    for (e, fwd) in &first.path {
+        let (a, b) = t.edge_ends(*e).ok_or_else(|| bad_input(format!("edge {e} has no ends")))?;
+        last = if *fwd { b } else { a };
+    }
+    let d = ends(last)? - ends(first.vertex)?;
+    let n = d.norm();
+    if !(n > 0.0) {
+        return Err(bad_input("a column has no length"));
+    }
+    let d = d * (1.0 / n);
+    let sign = [d.z, d.y, d.x].into_iter().find(|c| c.abs() > 1e-9).map_or(1.0, f64::signum);
+    Ok(d * sign)
+}
+
+/// The columns of a sweep for level layers: per step the edge and whether the walk follows its own direction, and the
+/// height of every vertex along the sweep axis. Each step must run along the axis (to the model tolerance) and each
+/// column must be strictly monotone.
+fn level_columns_of(t: &dyn TopologyView, st: &Columns, volume: EntityId) -> sm_scheme_api::Result<sm_scheme_api::LevelColumns> {
+    use sm_scheme_api::{CapSide, LevelColumn, LevelColumns};
+    let fail = |m: String| bad_input(format!("level layers, Volume#{volume}: {m}"));
+    let Some(first) = st.columns.iter().find(|c| !c.path.is_empty()) else {
+        return Ok(LevelColumns::default());
+    };
+    let axis = level_axis(t, first)?;
+    let tol = t.tolerance().linear;
+    let mut columns = Vec::with_capacity(st.columns.len());
+    let mut up: Option<bool> = None;
+    for c in st.columns.iter().filter(|c| !c.path.is_empty()) {
+        let mut cur = c.vertex;
+        let mut heights = vec![{
+            let p = geom::vertex_point(t, cur)?;
+            p.x * axis.x + p.y * axis.y + p.z * axis.z
+        }];
+        let mut steps = Vec::with_capacity(c.path.len());
+        for (e, fwd) in &c.path {
+            let (a, b) = t.edge_ends(*e).ok_or_else(|| fail(format!("edge {e} has no ends")))?;
+            let (from, to) = if *fwd { (a, b) } else { (b, a) };
+            if from != cur {
+                return Err(fail(format!("the column of vertex {} is not a walk at edge {e}", c.vertex)));
+            }
+            let (p, q) = (geom::vertex_point(t, from)?, geom::vertex_point(t, to)?);
+            let d = q - p;
+            let along = d.dot(axis);
+            if (d - axis * along).norm() > tol {
+                return Err(fail(format!(
+                    "edge {e} does not run along the sweep axis (it is {:.3e} off it); level layers need straight vertical edges",
+                    (d - axis * along).norm()
+                )));
+            }
+            let mid = geom::edge_point(t, *e, 0.5)?;
+            if (mid - (p + d * 0.5)).norm() > tol {
+                return Err(fail(format!("edge {e} is not a straight line; level layers need straight vertical edges")));
+            }
+            let dir = along > 0.0;
+            if along.abs() <= tol || *up.get_or_insert(dir) != dir {
+                return Err(fail(format!("the column of vertex {} is not strictly monotone along the sweep axis at edge {e}", c.vertex)));
+            }
+            heights.push(q.x * axis.x + q.y * axis.y + q.z * axis.z);
+            steps.push((*e, *fwd));
+            cur = to;
+        }
+        columns.push(LevelColumn { steps, heights });
+    }
+    // The caps: the source faces sit at the start of the columns, the target faces at their end.
+    let (lo_is_source, _) = (columns[0].heights[0] < columns[0].heights[columns[0].heights.len() - 1], ());
+    let mut caps: Vec<(EntityId, CapSide)> = Vec::new();
+    for [s, g] in st.pairs() {
+        let (sa, ga) = if lo_is_source { (CapSide::Lower, CapSide::Upper) } else { (CapSide::Upper, CapSide::Lower) };
+        caps.push((s, sa));
+        caps.push((g, ga));
+    }
+    caps.sort_unstable();
+    caps.dedup();
+    Ok(LevelColumns { columns, caps })
+}
+
 /// Interval rows shared by every column: the same layer counts step by step.
 fn column_equalities(st: &Columns, out: &mut IntervalSink<'_>) {
     let Some(first) = st.columns.first() else {
@@ -676,6 +758,16 @@ impl Scheme for Sweep {
             out.linear(&terms, Rel::Eq, i64::from(n));
         }
         Ok(())
+    }
+    fn level_columns(
+        &self,
+        cx: &IntervalCtx<'_>,
+        target: Target,
+        _p: &Params,
+    ) -> sm_scheme_api::Result<Option<sm_scheme_api::LevelColumns>> {
+        let (Some(v), Some(data)) = (target.entity(), cx.data(target)) else { return Ok(None) };
+        let st = columns_of(Some(data))?;
+        level_columns_of(cx.input.topo, &st, v).map(Some)
     }
     fn generate(&self, cx: &GenCtx<'_>, target: Target, p: &Params) -> Result<Patch, GenerateFailure> {
         let sp = SweepParams::from_params(p)

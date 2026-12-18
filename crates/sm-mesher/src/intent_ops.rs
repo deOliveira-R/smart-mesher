@@ -573,6 +573,74 @@ impl TypedOp for MeshDefaultSize {
     }
 }
 
+/// The mode of `mesh.default_layers`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum LayersArg {
+    /// No leveling (the default): the plan is what it was before the option existed.
+    Off,
+    /// Level layers: every swept piece gets one set of layer heights over all its columns, closed over the
+    /// vertical edges that pieces share (`docs/design/w6/beavrs-quality.md` section 12).
+    Level,
+}
+
+/// `mesh.default_layers`: switch level layers on or off for the whole model (off by default).
+///
+/// With `mode: "level"` the planner asks every swept piece for its columns and gives all columns of a piece
+/// the same layer boundaries, so that the cells of the piece are horizontal where the imprints of the
+/// neighbours put vertices at different heights on its vertical edges. The heights travel to the pieces that
+/// share those edges (the water or the cladding next to a pellet column); `mesh.level_report` shows how far,
+/// before a run. A model that never calls this op plans, hashes and replays exactly as before. The weight
+/// floor of the limiter that refines a slab next to a much thinner one is the `openfoam`
+/// profile's interpolation-weight fail limit (0.05) and is stored as a number, so that a replay does not depend on
+/// the profile; give `weight_floor` to set it.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MeshDefaultLayers {
+    /// `"level"` or `"off"`.
+    pub mode: LayersArg,
+    /// The interpolation-weight floor of the limiter, in (0, 0.5]; absent: the `openfoam` fail limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight_floor: Option<f64>,
+}
+
+/// The default floor of the limiter: the `openfoam` fail limit of the interpolation weight. `sm-mesher` does not
+/// depend on `sm-quality`, so the number is the one `Defaults` carries; the test `beavrs_quality` holds the two equal.
+pub(crate) const WEIGHT_FLOOR: f64 = sm_scheme_api::intent::DEFAULT_LAYERS_WEIGHT_FLOOR;
+
+impl TypedOp for MeshDefaultLayers {
+    const NAME: &'static str = "mesh.default_layers";
+    const NO_OUTPUTS: bool = true;
+
+    fn reads(&self, state: &State) -> Uses {
+        uses::default_layers_uses(state)
+    }
+
+    fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
+        let (mode, floor) = match self.mode {
+            LayersArg::Off => {
+                if self.weight_floor.is_some() {
+                    return Err(OpError::Invalid("`weight_floor` has no meaning with mode `off`".into()));
+                }
+                (sm_scheme_api::LayerMode::Off, None)
+            }
+            LayersArg::Level => {
+                let f = self.weight_floor.unwrap_or(WEIGHT_FLOOR);
+                if !(f.is_finite() && f > 0.0 && f <= 0.5) {
+                    return Err(OpError::Invalid(format!("weight_floor {f} must be in (0, 0.5]")));
+                }
+                // Stored as a number, and not at all when it is the built-in default.
+                (sm_scheme_api::LayerMode::Level, (f != WEIGHT_FLOOR).then_some(f))
+            }
+        };
+        let layer = ctx.layer_mut::<IntentLayer>()?;
+        let d = &mut layer.intent_mut().defaults;
+        d.layers = mode;
+        d.layers_weight_floor = floor;
+        finish(layer)
+    }
+}
+
 /// `mesh.budget`: set the most cells a plan may need, for `mesh.auto`, `mesh.run` and `mesh.plan`.
 ///
 /// Without it the budget is the server's default ([`MesherConfig::max_cells`], 20 million). The
