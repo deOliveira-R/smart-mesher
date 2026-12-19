@@ -346,12 +346,12 @@ pub const DEFAULT_MAX_SEARCH_CLASSES: usize = 16_384;
 
 /// Code of the refusal when the node budget ran out before any assignment was found.
 pub const CODE_NODE_BUDGET: &str = "mesh.iia_node_budget";
-/// Default of [`IiaSolver::max_steps`]: 500 million steps, about 130 times the largest search of
-/// any deck measured so far (3.9 million steps on the full BEAVRS deck, 3.3 million on its 3x3
-/// fixture, with and without the chain rows of a set copy). The figure is approximate: steps count
-/// work, and a search of this length runs for about two to three minutes on a c3 machine
-/// (c3-standard-8, about 3 million steps a second), so a stuck search is refused in minutes and
-/// not after hours. A deck that needs more sets [`IiaSolver::with_max_steps`].
+/// Default of [`IiaSolver::max_steps`]: 500 million steps, about 48 times the largest search of
+/// the full BEAVRS deck (10,393,466 steps; the mini fixture's is 9,529,479, 52 times). The search
+/// grew from 3,901,223 steps because W6-10 made 2,311 more volumes sweepable (face-sets.md 7e). The
+/// figure is approximate: steps count work, and a search of this length runs for about 275 s on a
+/// c3-standard-8 (1.8 million steps a second), so a stuck search is refused in minutes and not
+/// after hours. A deck that needs more sets [`IiaSolver::with_max_steps`].
 pub const DEFAULT_MAX_STEPS: u64 = 500_000_000;
 
 thread_local! {
