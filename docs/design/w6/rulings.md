@@ -534,8 +534,17 @@ The user's decisions on the four questions of `w611-report.md`, and the scope of
 3. **The effort guard keeps its value** (`DEFAULT_MAX_STEPS` 5e8). Its rustdoc and test are restated to the
    measured margin with its cause: 48 times the largest search of the full deck (10,393,466 steps; the component
    grew with the 2,311 volumes W6-10 made sweepable), about 275 s at the guard on c3-standard-8.
+   The test (`sm-sizing/tests/it/dedup.rs`) asserted `DEFAULT_MAX_STEPS >= 100 * 3_901_223`, a margin over a search
+   that is no longer the largest. It is replaced by the exact value (`== 500_000_000`), which is stronger than
+   both old bounds and asserts what the user decided (the value); the margin is a measured fact in the rustdoc,
+   not an assertion invented to fit 48 (orchestrator).
 4. **The conformance judge of the two-writer test** compares the ids a command itself created and retired by kind
    and count, and the ids of the input state literally. Accepted on its merits: such ids are names the allocator
    gives, different between the two states compared, and created ids were already compared by kind; the
    behaviour compared is unchanged. With it, the accessor `Overlay::next_serial(&self) -> [u64; 3]` is added to
    `sm-topo-api` (a read of a `Copy` field; a sharpening, F6 item 3), delegated to the task that needs it.
+5. **Delegations of W6-12 (orchestrator).** `sm-topo-api`: the accessor of item 4, to the two-writer task.
+   `sm-scheme-api`: to the leftovers task, only a number carried beside the near-limit message (`note_near`) and a
+   typed code beside `Infeasible.reason` if the type lives there; anything else is reported as a need.
+6. **Exceptions for the reviewers of W6-12.** The two changes of items 3 and 4 are decided by the user and are
+   not a must-fix under F20 item 2, exactly as written here and nothing beyond them.
