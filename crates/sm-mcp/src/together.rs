@@ -259,6 +259,16 @@ mod tests {
     }
 
     #[test]
+    fn two_steps_of_the_reader_taken_back_say_so_in_the_plural() {
+        let m = json!({"from": "empty", "to": "empty", "listed": true, "steps": [],
+            "taken_back": [{"node": "00".repeat(32), "op": "mesh.size", "writer": "agent"},
+                           {"node": "01".repeat(32), "op": "mesh.run", "writer": "agent"}]});
+        let t = lead(&json!({"session": {"moved": m}}), true).expect("line");
+        assert!(t.contains("the user took back 2 of your own steps (mesh.size, mesh.run)"), "{t}");
+        assert!(!t.contains("your own step ("), "{t}");
+    }
+
+    #[test]
     fn a_step_of_another_agent_is_not_called_the_readers_own() {
         let m = json!({"from": "empty", "to": "empty", "listed": true, "steps": [],
             "taken_back": [{"node": "00".repeat(32), "op": "mesh.size", "writer": "agent"}]});
