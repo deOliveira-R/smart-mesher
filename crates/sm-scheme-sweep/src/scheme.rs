@@ -2,6 +2,7 @@
 
 use crate::discover::{self, Columns, Reach, discover_column_sets, discover_columns, discover_sets_with, prefilter, vertex_lists};
 use crate::emit::generate_prism;
+use crate::error::SweepError;
 use crate::fit::{best_effort_transform, fit_target_transform};
 use crate::params::{SweepParams, TargetMode};
 use sm_core::{EntityId, Point3, Transform, Vector3};
@@ -87,7 +88,7 @@ fn cap_set_columns(
     one: &[(EntityId, Vec<EntityId>)],
     faces: &[EntityId],
     reach: Reach,
-    near_msg: &mut Option<String>,
+    near_msg: &mut Option<Near>,
 ) -> Option<Columns> {
     let groups = cap_groups(t, volume, faces);
     for (i, a) in groups.iter().enumerate() {
@@ -104,35 +105,37 @@ fn cap_set_columns(
             let (s, g) = if a_first { (a, b) } else { (b, a) };
             match discover_sets_with(t, one, &s.faces, &g.faces, reach) {
                 Ok(c) => return Some(c),
-                Err(e) => note_near(near_msg, &e.to_string()),
+                Err(e) => note_near(near_msg, &e),
             }
         }
     }
     None
 }
 
-/// How far beyond the near limit a refusal is: `delta / limit` of the "more than the near limit" form
-/// (at least 1; the closer to 1, the nearer the pair is to being accepted). Any other near-limit form
-/// (an ambiguous match) ranks after every such pair.
-fn near_excess(msg: &str) -> f64 {
-    if !msg.contains("more than the near limit") {
-        return f64::INFINITY;
-    }
-    let nums: Vec<f64> = msg
-        .split(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | 'e' | '-' | '+')))
-        .filter(|w| w.contains('e') && w.contains('.'))
-        .filter_map(|w| w.parse::<f64>().ok())
-        .collect();
-    match nums.as_slice() {
-        [delta, limit, ..] if *limit > 0.0 => delta / limit,
-        _ => f64::INFINITY,
+/// The near-limit refusal kept for the final message, with its rank.
+#[derive(Clone, Debug, PartialEq)]
+struct Near {
+    /// The refusal in words.
+    msg: String,
+    /// `delta / limit` of the refusal (at least 1; the closer to 1, the nearer the pair is to being
+    /// accepted), or infinity for an ambiguous match, which ranks after every such pair.
+    excess: f64,
+}
+
+/// The rank of a near-limit refusal, from the numbers it carries; `None` for any other refusal.
+fn near_excess(e: &SweepError) -> Option<f64> {
+    match e {
+        SweepError::NearBeyondLimit { delta, limit, .. } if *limit > 0.0 => Some(delta / limit),
+        SweepError::NearBeyondLimit { .. } | SweepError::NearAmbiguous(_) => Some(f64::INFINITY),
+        _ => None,
     }
 }
 
 /// Keep the refusal about the near limit of the closest pair, the one just beyond it (the first of equals).
-fn note_near(slot: &mut Option<String>, msg: &str) {
-    if msg.contains("near limit") && slot.as_deref().is_none_or(|old| near_excess(msg) < near_excess(old)) {
-        *slot = Some(msg.to_owned());
+fn note_near(slot: &mut Option<Near>, e: &SweepError) {
+    let Some(excess) = near_excess(e) else { return };
+    if slot.as_ref().is_none_or(|old| excess < old.excess) {
+        *slot = Some(Near { msg: e.to_string(), excess });
     }
 }
 
@@ -191,7 +194,7 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
             // Every pair of faces, lowest first. The strict pass is what the sweep always did and
             // names the refusal; a piece it gives nothing for gets the relaxed pass (imprinted
             // caps), then equal sets of cap faces.
-            let near_slot = std::cell::RefCell::new(None::<String>);
+            let near_slot = std::cell::RefCell::new(None::<Near>);
             let pass = |reach: Reach, last: Option<&mut String>| -> Option<(Columns, usize)> {
                 let mut first: Option<Columns> = None;
                 let mut valid = 0usize;
@@ -215,7 +218,7 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
                                 }
                             }
                             Err(e) => {
-                                note_near(&mut near_slot.borrow_mut(), &e.to_string());
+                                note_near(&mut near_slot.borrow_mut(), &e);
                                 if let Some(l) = last.as_deref_mut() {
                                     *l = e.to_string();
                                 }
@@ -233,7 +236,7 @@ fn find_columns(input: &MeshInput<'_>, target: Target, sp: &SweepParams, count_a
                 .or_else(|| pass(Reach::Near, None))
                 .or_else(|| cap_set_columns(t, v, &one, &faces, Reach::Near, &mut near_slot.borrow_mut()).map(|c| (c, 1)));
             found.ok_or_else(|| match near_slot.into_inner() {
-                Some(n) => format!("no pair of faces gives columns (last: {last}); {n}"),
+                Some(n) => format!("no pair of faces gives columns (last: {last}); {}", n.msg),
                 None => format!("no pair of faces gives columns (last: {last})"),
             })
         }
@@ -687,34 +690,51 @@ impl Scheme for Sweep {
 
 #[cfg(test)]
 mod near_tests {
-    use super::{near_excess, note_near};
+    use super::{Near, near_excess, note_near};
+    use crate::error::SweepError;
 
-    fn far(delta: &str, limit: &str) -> String {
-        format!(
-            "vertex 3 of the source: the nearest vertex 9 of the target is {delta} from its image, more than the near limit {limit} (0.1 of 1.000e0, the shortest model edge at the two vertices)"
-        )
+    /// A refusal as `discover` makes it.
+    fn far(delta: f64, limit: f64) -> SweepError {
+        SweepError::near_beyond_limit(3, 9, delta, limit, 0.1, 1.0)
     }
 
     #[test]
     fn the_closest_pair_beyond_the_limit_is_the_one_kept() {
-        let (a, b, c) = (far("5.000e-1", "1.000e-1"), far("1.200e-1", "1.000e-1"), far("3.000e-1", "1.000e-1"));
-        assert!((near_excess(&b) - 1.2).abs() < 1e-12, "{}", near_excess(&b));
-        let mut slot = None;
-        note_near(&mut slot, "unrelated refusal");
-        assert_eq!(slot, None);
-        for m in [&a, &b, &c] {
-            note_near(&mut slot, m);
+        let (a, b, c) = (far(0.5, 0.1), far(0.12, 0.1), far(0.3, 0.1));
+        assert!((near_excess(&b).expect("near") - 1.2).abs() < 1e-12);
+        let mut slot: Option<Near> = None;
+        note_near(&mut slot, &SweepError::NoColumns("unrelated refusal near limit".into()));
+        assert_eq!(slot, None, "only the typed near-limit refusals are kept");
+        for e in [&a, &b, &c] {
+            note_near(&mut slot, e);
         }
-        assert_eq!(slot.as_deref(), Some(b.as_str()));
-        // An ambiguity message ranks after any pair beyond the limit, and an equal one keeps the first.
+        assert_eq!(slot.as_ref().map(|n| n.msg.as_str()), Some(b.to_string().as_str()));
+        // An ambiguity ranks after any pair beyond the limit, and an equal one keeps the first.
         note_near(
             &mut slot,
-            "vertex 3 of the source: the target vertices 9 (1.0e-2) and 8 (2.0e-2) are both within the near limit of its image",
+            &SweepError::NearAmbiguous(
+                "vertex 3 of the source: the target vertices 9 (1.0e-2) and 8 (2.0e-2) are both within the near limit of its image".into(),
+            ),
         );
-        assert_eq!(slot.as_deref(), Some(b.as_str()));
+        assert_eq!(slot.as_ref().map(|n| n.msg.as_str()), Some(b.to_string().as_str()));
         let mut first = None;
         note_near(&mut first, &a);
-        note_near(&mut first, &a.replace("vertex 3", "vertex 4"));
-        assert_eq!(first.as_deref(), Some(a.as_str()));
+        note_near(&mut first, &far(0.5, 0.1));
+        assert_eq!(first.as_ref().map(|n| n.msg.as_str()), Some(a.to_string().as_str()));
+    }
+
+    /// The numbers carried beside a message are the ones in its text, to the digits it prints. Built
+    /// by the constructor `discover` uses.
+    #[test]
+    fn the_numbers_beside_the_message_are_the_numbers_in_it() {
+        let e = far(1.23456e-1, 1.0e-1);
+        let SweepError::NearBeyondLimit { delta, limit, message } = &e else { panic!("{e:?}") };
+        let nums: Vec<f64> = message
+            .split(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | 'e' | '-' | '+')))
+            .filter(|w| w.contains('e') && w.contains('.'))
+            .filter_map(|w| w.parse::<f64>().ok())
+            .collect();
+        assert!((nums[0] - delta).abs() <= 5e-4 * delta.abs(), "{nums:?} {delta}");
+        assert!((nums[1] - limit).abs() <= 5e-4 * limit.abs(), "{nums:?} {limit}");
     }
 }
