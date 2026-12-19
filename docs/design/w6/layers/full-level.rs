@@ -82,14 +82,14 @@ fn w611_full_beavrs() {
         run(
             s,
             tag,
-            &format!("let q = mesh.quality(mesh: {mesh}, profile: \"openfoam\")\nfor mt in q.metrics {{\n  print \"metric\", mt.metric, mt.n_fail, mt.summary.max\n}}\n"),
+            &format!("let q = mesh.quality(mesh: {mesh}, profile: \"openfoam\")\nfor mt in q.metrics {{\n  print \"metric\", mt.metric, mt.n_fail, mt.summary.max, mt.summary.min\n}}\n"),
             t0,
         );
     };
     run(
         &mut s,
         "level_report",
-        "let lr = mesh.level_report(targets: all volumes)\nprint \"report\", lr.pieces, lr.asking, lr.reached, lr.reached_not_asking, lr.marked_edges, lr.marks, lr.unreached, lr.layers_rule, lr.layers, lr.refined, lr.leveled, lr.rounds, lr.max_gained\nprint \"report_distance\", lr.distance\nprint \"report_rounds\", lr.per_round\n",
+        "let lr = mesh.level_report(targets: all volumes)\nprint \"report\", lr.pieces, lr.asking, lr.reached, lr.reached_not_asking, lr.marked_edges, lr.marks, lr.unreached, lr.layers_rule, lr.layers, lr.refined, lr.leveled, lr.rounds, lr.max_gained, lr.min_weight\nprint \"report_distance\", lr.distance\nprint \"report_rounds\", lr.per_round\n",
         t0,
     );
     // Slanted wedges: a cell whose lower corners (by height) are not at one height, or the upper.

@@ -734,6 +734,88 @@ fn narrowed_drop_the_global_row_of_mesh_default_layers() {
     );
 }
 
+// ------------------------------------------------------------------ level layers (W6-11 LAYERS)
+
+/// The lower and the upper z cap of the brick `vol` of the lattice.
+fn z_caps(s: &State, vol: EntityId) -> (EntityId, EntityId) {
+    let t = view(s);
+    let (mut lo, mut hi) = (None, None);
+    for &f in t.volume_faces(vol) {
+        if let Ok(Some((n, d))) = t.face_plane(f, 1e-9)
+            && n.z.abs() > 1.0 - 1e-9
+        {
+            if (d / n.z).abs() < 1e-9 {
+                lo = Some(f);
+            } else {
+                hi = Some(f);
+            }
+        }
+    }
+    (lo.expect("lower cap"), hi.expect("upper cap"))
+}
+
+/// The lattice with level layers on and `V1`, `V2` (side by side, sharing a face and so its two vertical edges)
+/// swept along z; `P` cuts `V3` (the neighbour of `V2` on its far side) at `z = 0.4`, which puts a vertex at that
+/// height on the vertical edges that `V2` shares with `V3` and on no edge of `V1`.
+fn levelled_lattice() -> (Server, Vec<Step>, Step) {
+    let s = lattice();
+    let st = state(&s);
+    let mut setup = vec![step("mesh.default_layers", json!({"mode": "level"})), size(&[v(1), v(2)], 0.25)];
+    for n in [1, 2] {
+        let (lo, hi) = z_caps(&st, v(n));
+        setup.push(step(
+            "mesh.scheme",
+            json!({"targets": ids(&[v(n)]), "scheme": "sweep", "params": {"source": ids(&[lo]), "target": ids(&[hi])}}),
+        ));
+    }
+    let cut =
+        step("model.webcut_plane", json!({"targets": ids(&[body_n(3)]), "plane": {"origin": [0.0, 0.0, 0.4], "normal": [0.0, 0.0, 1.0]}}));
+    (s, setup, cut)
+}
+
+/// A levelled run of `V1` and nothing farther: the cut that `P` makes on `V9`, two bricks away from `V1`'s star,
+/// is outside the uses of the run and the run means the same. (The design's case, a cut on the far column of the
+/// neighbour `V2`, is inside the uses by the star of `run_uses`, which reads the faces of every neighbour: the
+/// declaration is wider than the closure, which reads only the columns of the targets, so that case proves nothing
+/// beyond `narrowed_drop_the_model_neighbourhood_of_mesh_run`.)
+#[test]
+fn a_levelled_run_does_not_read_a_neighbour_outside_its_targets() {
+    let (s, setup, _) = levelled_lattice();
+    let cut =
+        step("model.webcut_plane", json!({"targets": ids(&[body_n(9)]), "plane": {"origin": [0.0, 0.0, 0.4], "normal": [0.0, 0.0, 1.0]}}));
+    let (s, x, px) = pair_from(s, &setup, &[cut]);
+    let (reg, c) = (registry(&s), run(&[v(1)]));
+    let rec = record(&reg, &c);
+    match judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound) {
+        Verdict::Agrees { ok: true } => {}
+        other => panic!("{other:?}"),
+    }
+}
+
+/// With `V2` a target too, the cut of `V3` puts a vertex at `0.4` on `V2`'s far column, and the closure carries
+/// the height to `V1` through the vertical edges the two share: `V1` gains a layer boundary, so `P` is inside the
+/// uses of the run (the closure of the targets holds those vertices and edges). The narrowed declaration that
+/// drops the model rows (the vertices and edges carry the heights) the intent rows and the mesh entries of the star is caught.
+#[test]
+fn a_levelled_run_reads_the_heights_of_all_the_columns_of_its_targets() {
+    let (s, setup, cut) = levelled_lattice();
+    directed_from(
+        s,
+        &setup,
+        &[cut],
+        &run(&[v(1), v(2)]),
+        Footprint::Cobound,
+        |_, u| {
+            for name in [names::MODEL, names::INTENT, names::MESHES] {
+                if let Some(l) = u.layers.get_mut(name) {
+                    l.ids.clear();
+                }
+            }
+        },
+        "content",
+    );
+}
+
 // ------------------------------------------------------------------ the model ops (OPS2)
 
 /// The body of `TopoVolume#n` in the lattice.
