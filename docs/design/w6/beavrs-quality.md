@@ -861,3 +861,22 @@ cleared every row). Now (`conformance.rs`, passing in job `20261219-023229-w611-
 * `narrowed_forget_the_closure_of_a_neighbour_target_in_a_levelled_run`: the full declaration puts the cut inside the uses; the rows cut down to the closure of `V1` are caught (`content`).
   Limit, said plainly: `V2` also changes without the option, so this verdict alone does not isolate the option; the twin control does, and the two tests together show it.
   The narrowing the design names (the vertex rows alone) is not shown: a cut that moves a vertex of a target's far column also changes the edges and faces around it, which stay in the declaration.
+
+### 15.3 Review round 2: what could and could not be done
+
+**The narrowing the design names (12.6, F20 item 5) cannot be built as a catch, and the reason is a finding.** Tried: the vertex rows removed from the model rows of `run_uses` for the run of `V1` and `V2`
+after the cut of `V3` at 0.4, option on and off. In both the cut stays inside the narrowed declaration (the same ids meet it: the edges, faces and volumes around the new vertex; the
+vertex rows are redundant with them), so no verdict of that narrowing can depend on the option. This is not a gap of the test: every row the option reads (the vertices, edges and faces of the
+closure of the targets) is a row the unchanged `run_uses` already declares for the target's own mesh, and the heights come to `V1` only through rows of `V2`'s closure, which `V2`'s own mesh reads without the option.
+The test `the_option_reads_no_row_that_the_declaration_of_mesh_run_lacks_without_the_vertex_rows` states it (the meeting set of the narrowed declaration is identical with the option on and off);
+with `the_heights_of_a_neighbour_target_reach_a_piece_only_with_the_option` (the option moves `V1`'s heights only through the other target) and `narrowed_forget_the_closure_of_a_neighbour_target_in_a_levelled_run`
+(the narrowing that is caught) they are the evidence. **Question for the orchestrator:** does this meet F20 item 5 ("its declaration is widened with a conformance case"), read as "no widening is needed, shown by these cases"? If the ruling is that
+a widened declaration must exist, the worker needs to know which row is to be added, because none is read that is not declared. No ruling was found in `rulings.md`; none is assumed.
+
+**The extra `geom.planar` findings (+10 before, +42 after the move on the mini fixture; +274 / +658 on the full deck) are not removed.** They are quads at 1.0 to 3.0 times the threshold whose ratio `dev / sqrt(area)` grows when a
+layer boundary makes the quad thinner (15.1). The deviation itself (2e-7 to 1e-6 cm) comes from the planarity of the shifted or nested caps, which belongs to `mesh.preserve_volume` and the shift (not this task's files:
+`sm-scheme-sweep` places the layers, not the node positions of a curved lateral face). Changing the layer heights to avoid them would mean ignoring a mark that the conformity needs. The criterion of
+`the_levelled_mini_beavrs_mesh_is_valid_at_least_as_well_as_without_the_option` is not edited and stays red; the END TEST of LAYERS therefore does not pass, and the step is reported `blocked`. Every other part of the END TEST passes
+(slanted wedges 0, conformal, volumes against CAD, 1 and N threads, option off hashes unchanged). **Question for the orchestrator (not a change):** either the planarity of the lateral quads is fixed at its source
+(a task on the shift or preserve move that makes the deviation of a quad independent of its height), or the criterion is argued on its merits: "at least as well" counted over the total of findings penalises a mesh that
+is better in every other metric (non-orthogonality 308,329 to 210 failing faces; determinant 103,422 to 9,372) for 10 marginal quads in 37,801.

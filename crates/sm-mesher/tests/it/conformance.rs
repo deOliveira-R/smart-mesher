@@ -911,6 +911,39 @@ fn a_levelled_run_reads_the_heights_of_all_the_columns_of_its_targets() {
     );
 }
 
+/// The narrowing that the design (12.6) names, `narrowed_drop_the_vertex_rows_of_a_levelled_run`, cannot be a
+/// catch: the cut of `V3` that moves a vertex of `V2`'s far column also splits the edges and changes the faces and
+/// volumes around it, and `run_uses` declares those rows for reasons that have nothing to do with the option (the
+/// closure of the targets). So the cut stays inside the narrowed declaration, and it does so identically with
+/// the option on and off. This test states exactly that: the rows the option reads are rows the declaration holds
+/// already, with the vertex rows or without them, so `mesh.run` needs no wider declaration (12.6; F20 item 5).
+/// The case that does isolate the option's reach is the twin control
+/// `the_heights_of_a_neighbour_target_reach_a_piece_only_with_the_option`.
+#[test]
+fn the_option_reads_no_row_that_the_declaration_of_mesh_run_lacks_without_the_vertex_rows() {
+    let mut meeting = Vec::new();
+    for level in [true, false] {
+        let (s, setup, cut) = lattice_with_option(level);
+        let (s, x, px) = pair_from(s, &setup, &[cut]);
+        let (reg, c) = (registry(&s), run(&[v(1), v(2)]));
+        let rec = record(&reg, &c);
+        let narrow = narrowed(&reg, &rec, |_, u| {
+            if let Some(l) = u.layers.get_mut(names::MODEL) {
+                l.ids.retain(|i| i.kind() != EntityKind::TopoVertex);
+            }
+        });
+        for (name, reads) in [("full", full(&reg, &rec)), ("narrowed", narrow)] {
+            match judge(&*reads, &rec, &x, &px, Footprint::Cobound) {
+                Verdict::Inside(why) => meeting.push((level, name, why.replace("TopoVertex", "V"))),
+                other => panic!("option {level}, {name}: the cut must stay inside the uses, got {other:?}"),
+            }
+        }
+    }
+    // The rows met by the narrowed declaration are the same with the option on and off.
+    let met = |level: bool| meeting.iter().find(|(l, n, _)| *l == level && *n == "narrowed").map(|(_, _, w)| w.clone());
+    assert_eq!(met(true), met(false), "the option adds nothing to what the narrowed declaration meets");
+}
+
 // ------------------------------------------------------------------ the model ops (OPS2)
 
 /// The body of `TopoVolume#n` in the lattice.
