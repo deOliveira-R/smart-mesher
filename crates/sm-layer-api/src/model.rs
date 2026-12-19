@@ -303,16 +303,14 @@ impl LayerType for ModelLayer {
             // Equal content counts as the same: the same host and the same recorded ops and counters
             // give the same view. The hash is stored, so unequal overlays rule out cheaply.
             (Some(a), Some(b)) => {
-                // The op lists compare as slices, no clone. The serial counters have no public accessor:
-                // `data()` clones the op vectors, so an equal pair still pays for that clone. Blocked on
-                // `Overlay::next_serial(&self) -> [u64; 3]` in sm-topo-api (api_change_request); use it here
-                // once it exists. The counters must stay in the compare: `clear`, `remove` and `rebase` keep
-                // the serial, so equal ops can carry different serials and allocate differently later.
+                // The op lists compare as slices and the counters through the accessor: no clone. The
+                // counters must stay in the compare: `clear`, `remove` and `rebase` keep the serial, so
+                // equal ops can carry different serials and allocate differently later.
                 Arc::ptr_eq(a, b)
                     || (a.host_hash() == b.host_hash()
                         && a.ops() == b.ops()
                         && a.host_revision() == b.host_revision()
-                        && a.data().next_serial == b.data().next_serial)
+                        && a.next_serial() == b.next_serial())
             }
             _ => false,
         };
@@ -891,7 +889,7 @@ fn model_txn_with<R>(
         let saved_overlay = layer.overlay.clone();
         let ids_before = saved.ids().clone();
         let live_before = live_model_ids(&saved);
-        let serial_before = layer.overlay.as_ref().map_or([1; 3], |o| o.data().next_serial);
+        let serial_before = layer.overlay.as_ref().map_or([1; 3], |o| o.next_serial());
         let virtual_before = layer.overlay.as_deref().map(live_virtual).unwrap_or_default();
         let ran = f(layer).map(|r| {
             let mut new_ids = minted(&ids_before, layer.model.ids());
@@ -899,7 +897,7 @@ fn model_txn_with<R>(
             let mut removed = removed_ids(&live_before, &new_ids, &layer.model);
             // Virtual ids the overlay minted (cut face, loop cells, halves) are adopted too, so
             // the entity table stays in step with the overlay counters.
-            let serial_after = layer.overlay.as_ref().map_or(serial_before, |o| o.data().next_serial);
+            let serial_after = layer.overlay.as_ref().map_or(serial_before, |o| o.next_serial());
             let minted_virt = minted_virtual(serial_before, serial_after);
             // Virtual ids that were live (or minted here) and are gone from the overlay are
             // retired, so the entity table and the Delta agree with the overlay.
@@ -948,6 +946,50 @@ mod tests {
     use sm_geom_api::{CurveDef, Frame, Interval, Line, Plane as GPlane, SurfaceDef};
     use sm_topo_api::fixtures::with_op;
     use sm_topo_api::{CoedgeSpec, CurveCarrier, Sense, SurfaceCarrier, TopologyEdit};
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    thread_local! {
+        // Const-init, no destructor: reading it inside the allocator never allocates.
+        static COUNTING: Cell<bool> = const { Cell::new(false) };
+    }
+    static ALLOCS: AtomicUsize = AtomicUsize::new(0);
+
+    /// Counts the allocations of the measuring thread only, while `COUNTING` is set.
+    struct Counting;
+
+    fn note() {
+        if COUNTING.try_with(Cell::get).unwrap_or(false) {
+            ALLOCS.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    // SAFETY: every method forwards to `System` unchanged; the counter is side data only.
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            note();
+            // SAFETY: same layout contract as the caller's.
+            unsafe { System.alloc(l) }
+        }
+        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+            // SAFETY: `p` came from this allocator with layout `l`.
+            unsafe { System.dealloc(p, l) }
+        }
+        unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
+            note();
+            // SAFETY: `p` came from this allocator with layout `l`.
+            unsafe { System.realloc(p, l, n) }
+        }
+        unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+            note();
+            // SAFETY: same layout contract as the caller's.
+            unsafe { System.alloc_zeroed(l) }
+        }
+    }
+
+    #[global_allocator]
+    static GLOBAL: Counting = Counting;
 
     /// Two coplanar unit squares sharing the edge `e12`; with `second` false only the first face
     /// is made (all edges and the surface exist either way, so handles and ids are the same).
@@ -1017,5 +1059,29 @@ mod tests {
         let mut c = a.clone();
         c.clear_overlay();
         assert!(LayerType::changes(&c, &a).is_none());
+    }
+
+    /// Comparing two equal overlays that are not pointer-equal clones no op vector: the compare
+    /// reads the ops as slices and the serials through `next_serial`. The measured region makes
+    /// no allocation at all (the id set stays empty, the model and topology are shared).
+    #[test]
+    fn comparing_equal_overlays_allocates_nothing() {
+        let (t, _) = strip(true);
+        let mut a = layer(t);
+        let faces: Vec<EntityId> = a.topo().cells(Dim::Face).to_vec();
+        a.overlay_mut(|ov| ov.composite_faces(&faces)).unwrap();
+        assert!(!a.overlay().unwrap().ops().is_empty());
+        let mut b = a.clone();
+        let ov = Overlay::from_data(a.topo_host().clone() as Arc<dyn TopologyView>, a.overlay().unwrap().data()).unwrap();
+        b.clear_overlay();
+        b.set_overlay(ov).unwrap();
+        assert!(!Arc::ptr_eq(a.overlay().unwrap(), b.overlay().unwrap()));
+        assert_eq!(a.overlay().unwrap().next_serial(), b.overlay().unwrap().next_serial());
+        ALLOCS.store(0, Ordering::SeqCst);
+        COUNTING.with(|c| c.set(true));
+        let r = LayerType::changes(&b, &a);
+        COUNTING.with(|c| c.set(false));
+        assert!(matches!(r, Some(RowChanges::Rows { ids, global: false }) if ids.is_empty()));
+        assert_eq!(ALLOCS.load(Ordering::SeqCst), 0, "the equal-overlay compare must not allocate");
     }
 }
