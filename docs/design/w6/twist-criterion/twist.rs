@@ -237,6 +237,7 @@ pub fn cell_measures(shape: CellShape, x: &[P3], fan_volume: f64) -> Option<Cell
     }
 }
 
+static SAMPLES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 const PHI_EDGES_DEG: [f64; 7] = [1e-3, 1e-2, 1e-1, 1.0, 10.0, 25.84, 90.0];
 const M_EDGES: [f64; 4] = [1e-6, 1e-5, 1e-4, 1e-3];
 const FLAT_EDGES: [f64; 4] = [0.9999, 0.999, 0.9, 0.8];
@@ -254,6 +255,8 @@ struct FaceAgg {
     quads: usize,
     phi_hist: [usize; 8],
     theta_hist: [usize; 8],
+    theta_over_hist: [usize; 8],
+    max_theta_over: f64,
     max_theta: f64,
     m_hist: [usize; 5],
     flat_lt: [usize; 4],
@@ -272,8 +275,10 @@ impl FaceAgg {
         for i in 0..8 {
             self.phi_hist[i] += o.phi_hist[i];
             self.theta_hist[i] += o.theta_hist[i];
+            self.theta_over_hist[i] += o.theta_over_hist[i];
         }
         self.max_theta = self.max_theta.max(o.max_theta);
+        self.max_theta_over = self.max_theta_over.max(o.max_theta_over);
         for i in 0..5 {
             self.m_hist[i] += o.m_hist[i];
         }
@@ -345,6 +350,15 @@ pub fn report(label: &str, m: &dyn MeshRead) {
                 if let Some(t) = theta {
                     a.theta_hist[bin(t, &PHI_EDGES_DEG)] += 1;
                     a.max_theta = a.max_theta.max(t);
+                    if q.m > 1e-6 {
+                        a.theta_over_hist[bin(t, &PHI_EDGES_DEG)] += 1;
+                        a.max_theta_over = a.max_theta_over.max(t);
+                    }
+                    if t > 90.0 && SAMPLES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
+                        let cr = m.cell_corners(owner).unwrap_or(&[]);
+                        let ixs: Vec<Option<usize>> = l.iter().map(|v| cr.iter().position(|c| c == v)).collect();
+                        println!("W612|{label}|theta_sample|face {f}|shape {:?}|corner indices {ixs:?}|points {:?}|phi_opp {:.4}|theta {t:.3}", m.cell_shape(owner), [pt(&co, l[0].get()), pt(&co, l[1].get()), pt(&co, l[2].get()), pt(&co, l[3].get())], deg);
+                    }
                 }
                 a.max_phi = a.max_phi.max(deg);
                 a.max_m = a.max_m.max(q.m);
@@ -372,6 +386,7 @@ pub fn report(label: &str, m: &dyn MeshRead) {
     println!("W612|{label}|quads|{}|volumes with a quad over m 1e-6: {}", agg.quads, over.len());
     println!("W612|{label}|phi_opp_deg_hist|{}", names.iter().zip(agg.phi_hist).map(|(n, c)| format!("{n}={c}")).collect::<Vec<_>>().join(" "));
     println!("W612|{label}|layer_edge_rotation_deg_hist|{} max {:.6}", names.iter().zip(agg.theta_hist).map(|(n, c)| format!("{n}={c}")).collect::<Vec<_>>().join(" "), agg.max_theta);
+    println!("W612|{label}|layer_edge_rotation_deg_hist_faces_over_m_1e-6|{} max {:.6}", names.iter().zip(agg.theta_over_hist).map(|(n, c)| format!("{n}={c}")).collect::<Vec<_>>().join(" "), agg.max_theta_over);
     println!("W612|{label}|m_over_1e-6|{}|(self-check: the validator findings)", agg.m_hist[1..].iter().sum::<usize>());
     println!("W612|{label}|m_hist|{}", ["<1e-6", "1e-6..1e-5", "1e-5..1e-4", "1e-4..1e-3", ">=1e-3"].iter().zip(agg.m_hist).map(|(n, c)| format!("{n}={c}")).collect::<Vec<_>>().join(" "));
     println!(
