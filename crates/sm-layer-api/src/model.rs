@@ -9,7 +9,7 @@ use sm_geom_api::ModelTolerance;
 use sm_mesh_api::HashQuanta;
 use sm_model_api::{IdAlloc, Model};
 use sm_op_api::{ApplyCtx, Digest, LayerType, OpError, RowChanges, State, names};
-use sm_topo_api::{CellComplex, Dim, HashWord, OpId, OpSummary, Overlay, TopologyView, TopologyViewExt};
+use sm_topo_api::{CellComplex, Dim, HashWord, OpId, OpSummary, Overlay, TopologyView, TopologyViewExt, VirtualOverlay};
 
 use crate::error::{LayerError, LayerResultExt};
 use crate::host::TopoHost;
@@ -302,7 +302,18 @@ impl LayerType for ModelLayer {
             (None, None) => true,
             // Equal content counts as the same: the same host and the same recorded ops and counters
             // give the same view. The hash is stored, so unequal overlays rule out cheaply.
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || (a.host_hash() == b.host_hash() && a.data() == b.data()),
+            (Some(a), Some(b)) => {
+                // The op lists compare as slices, no clone. The serial counters have no public accessor:
+                // `data()` clones the op vectors, so an equal pair still pays for that clone. Blocked on
+                // `Overlay::next_serial(&self) -> [u64; 3]` in sm-topo-api (api_change_request); use it here
+                // once it exists. The counters must stay in the compare: `clear`, `remove` and `rebase` keep
+                // the serial, so equal ops can carry different serials and allocate differently later.
+                Arc::ptr_eq(a, b)
+                    || (a.host_hash() == b.host_hash()
+                        && a.ops() == b.ops()
+                        && a.host_revision() == b.host_revision()
+                        && a.data().next_serial == b.data().next_serial)
+            }
             _ => false,
         };
         if !same_overlay {
