@@ -24,6 +24,7 @@ pub enum CopyMode {
 
 /// One non-root member of a copy class.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CopyMember {
     /// The member.
     pub target: Target,
@@ -51,6 +52,7 @@ fn is_zero(x: &f64) -> bool {
 /// scheme (preference: a sweep source, then a face already written by a scheme or a parent,
 /// then a hard intent, then the lowest id) and every other member derives from it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CopyClass {
     /// The member meshed by a scheme (or written by its claimer).
     pub root: Target,
@@ -125,6 +127,10 @@ pub struct Plan {
     /// from the serialized plan, so a plan without the mode is byte-identical to before).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instances: Option<crate::instances::InstanceStats>,
+    /// The slabs of the vertical edges that level layers marked, ascending by edge (W6-11); empty, and
+    /// absent from the serialised plan, unless [`crate::LayerMode::Level`] is on and an edge is marked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<crate::levels::EdgeSlabs>,
     #[serde(skip)]
     pub(crate) index: Lazy<PlanIndex>,
 }

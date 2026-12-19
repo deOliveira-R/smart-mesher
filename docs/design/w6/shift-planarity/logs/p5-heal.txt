@@ -1,0 +1,214 @@
+HEAL|original|cap z 40.52|TopoEdge#1049|boundary of the cap|line|(1.889760,-0.629920) - (0.629920,-0.629920)
+HEAL|original|cap z 40.52|TopoEdge#1050|boundary of the cap|line|(0.629920,0.629920) - (1.889760,0.629920)
+HEAL|original|cap z 40.52|TopoEdge#1232|boundary of the cap|line|(0.629920,-0.610150) - (0.629920,0.629920)
+HEAL|original|cap z 40.52|TopoEdge#1262|boundary of the cap|line|(0.629920,-0.629920) - (0.629920,-0.610150)
+HEAL|original|cap z 40.52|TopoEdge#1303|boundary of the cap|line|(0.649690,-0.610150) - (0.629920,-0.610150)
+HEAL|original|cap z 40.52|TopoEdge#1305|CUT (two faces of the cap)|line|(0.649690,-0.610150) - (0.649690,0.610150)
+HEAL|original|cap z 40.52|TopoEdge#1308|boundary of the cap|circle|(1.861820,0.000000) - (1.861820,0.000000)
+HEAL|original|cap z 40.52|TopoEdge#1435|CUT (two faces of the cap)|line|(1.869990,0.610150) - (0.649690,0.610150)
+HEAL|original|cap z 40.52|TopoEdge#1437|CUT (two faces of the cap)|line|(1.869990,-0.610150) - (0.649690,-0.610150)
+HEAL|original|cap z 40.52|TopoEdge#1440|CUT (two faces of the cap)|line|(1.869990,-0.610150) - (1.869990,0.610150)
+HEAL|original|cap z 40.52|TopoEdge#2429|boundary of the cap|line|(1.889760,0.629920) - (1.889760,-0.610150)
+HEAL|original|cap z 40.52|TopoEdge#2430|boundary of the cap|line|(1.889760,-0.610150) - (1.889760,-0.629920)
+HEAL|original|cap z 98.025|TopoEdge#953|boundary of the cap|line|(1.889760,-0.629920) - (0.629920,-0.629920)
+HEAL|original|cap z 98.025|TopoEdge#954|boundary of the cap|line|(0.629920,0.629920) - (1.889760,0.629920)
+HEAL|original|cap z 98.025|TopoEdge#1080|boundary of the cap|line|(0.629920,-0.610490) - (0.629920,0.629920)
+HEAL|original|cap z 98.025|TopoEdge#1151|boundary of the cap|line|(0.629920,-0.629920) - (0.629920,-0.610490)
+HEAL|original|cap z 98.025|TopoEdge#1307|boundary of the cap|circle|(1.861820,0.000000) - (1.861820,0.000000)
+HEAL|original|cap z 98.025|TopoEdge#1317|boundary of the cap|line|(0.649350,-0.610490) - (0.629920,-0.610490)
+HEAL|original|cap z 98.025|TopoEdge#1321|CUT (two faces of the cap)|line|(0.649350,-0.610490) - (0.649350,0.610490)
+HEAL|original|cap z 98.025|TopoEdge#1447|CUT (two faces of the cap)|line|(1.870330,0.610490) - (0.649350,0.610490)
+HEAL|original|cap z 98.025|TopoEdge#1451|CUT (two faces of the cap)|line|(1.870330,-0.610490) - (0.649350,-0.610490)
+HEAL|original|cap z 98.025|TopoEdge#1454|CUT (two faces of the cap)|line|(1.870330,-0.610490) - (1.870330,0.610490)
+HEAL|original|cap z 98.025|TopoEdge#2403|boundary of the cap|line|(1.889760,0.629920) - (1.889760,-0.610490)
+HEAL|original|cap z 98.025|TopoEdge#2404|boundary of the cap|line|(1.889760,-0.610490) - (1.889760,-0.629920)
+HEAL|caps|z 40.52 faces 2 cut lines [(0, 0.6496900000000001), (0, 1.86999), (1, -0.61015), (1, 0.61015)] ; z 98.025 faces 2 cut lines [(0, 0.6493500000000001), (0, 1.87033), (1, -0.61049), (1, 0.61049)]
+HEAL|cut line of the lower cap|axis 0 value 0.649690000|nearest line of the upper cap is at -3.400e-4
+HEAL|cut line of the lower cap|axis 0 value 1.869990000|nearest line of the upper cap is at +3.400e-4
+HEAL|cut line of the lower cap|axis 1 value -0.610150000|nearest line of the upper cap is at -3.400e-4
+HEAL|cut line of the lower cap|axis 1 value 0.610150000|nearest line of the upper cap is at +3.400e-4
+HEAL|column over the pin cell|38 volumes, z 0.000 to 460.000
+HEAL|plane tool|axis 0 value 0.649690|REFUSED|script-error (-32000): `model.webcut_plane` failed [unsupported]: tangent contact at Face#1018: a cut chain ends at a vertex where the face boundary touches itself (a curve tangent to an edge of this face); perturb the tool by more than the model tolerance (move or resize it so the contact becomes a proper overlap or a clean gap) error[op-failed]: `model.webcut_plane` failed [unsupported]: tangent contact at Face#1018: a cut chain ends at a vertex where the face boundary touches itself (a curve 
+HEAL|body of TopoVolume#401 is TopoBody#401|its boundary has 1 entries
+HEAL|brick tool|x 0.649690..1.869990 y -0.610150..0.610150|z centre 69.27250000000001 height 77.505
+HEAL|brick tool|cut in 0.0 s
+HEAL|piece TopoVolume#1173|box [0.6496900000000001, -0.61015, 40.52] - [1.86999, 0.61015, 98.025]|volume 20.165968080
+HEAL|piece TopoVolume#1174|box [0.62992, -0.62992, 40.52] - [1.88976, 0.62992, 98.025]|volume 5.639212621
+HEAL|pieces 2|volume of the pieces 25.805180700767 against the volume 25.805180700767 (relative 1.129e-14)
+HEAL|signature (faces, cap edges) after the cut|TopoVolume#538: Some((10, 22)) TopoVolume#477: Some((8, 18)) TopoVolume#547: Some((10, 22))|pieces TopoVolume#1173: Some((7, 10)) TopoVolume#1174: Some((11, 30))
+HEAL|imprint ok in 0.6 s
+HEAL|signature (faces, cap edges) after imprint|TopoVolume#538: Some((10, 22)) TopoVolume#477: Some((8, 18)) TopoVolume#547: Some((10, 22))|pieces TopoVolume#1173: Some((7, 10)) TopoVolume#1174: Some((11, 30))
+HEAL|merge ok in 0.7 s
+HEAL|signature (faces, cap edges) after merge|TopoVolume#538: Some((10, 22)) TopoVolume#477: Some((8, 18)) TopoVolume#547: Some((10, 22))|pieces TopoVolume#1173: Some((7, 10)) TopoVolume#1174: Some((11, 30))
+HEAL|propagation|volumes in the model 371 -> 372|pieces of the cut volume 2|other volumes whose caps or faces changed (same id, different faces or cap edges): 1|of them in the column 1|z (mm) of those: [98025]
+HEAL|before TopoVolume#477|cap z 98.025|TopoEdge#1307|boundary of the cap|circle|(1.861820,0.000000) - (1.861820,0.000000)
+HEAL|before TopoVolume#477|cap z 98.025|TopoEdge#1321|boundary of the cap|line|(0.649350,-0.610490) - (0.649350,0.610490)
+HEAL|before TopoVolume#477|cap z 98.025|TopoEdge#1447|boundary of the cap|line|(1.870330,0.610490) - (0.649350,0.610490)
+HEAL|before TopoVolume#477|cap z 98.025|TopoEdge#1451|boundary of the cap|line|(1.870330,-0.610490) - (0.649350,-0.610490)
+HEAL|before TopoVolume#477|cap z 98.025|TopoEdge#1454|boundary of the cap|line|(1.870330,-0.610490) - (1.870330,0.610490)
+HEAL|before TopoVolume#477|cap z 103.74|TopoEdge#1319|boundary of the cap|line|(0.649350,-0.610490) - (0.649350,0.610490)
+HEAL|before TopoVolume#477|cap z 103.74|TopoEdge#1323|boundary of the cap|circle|(1.861820,0.000000) - (1.861820,0.000000)
+HEAL|before TopoVolume#477|cap z 103.74|TopoEdge#1445|boundary of the cap|line|(1.870330,0.610490) - (0.649350,0.610490)
+HEAL|before TopoVolume#477|cap z 103.74|TopoEdge#1449|boundary of the cap|line|(1.870330,-0.610490) - (0.649350,-0.610490)
+HEAL|before TopoVolume#477|cap z 103.74|TopoEdge#1455|boundary of the cap|line|(1.870330,-0.610490) - (1.870330,0.610490)
+HEAL|after TopoVolume#477|cap z 98.025|TopoEdge#1307|boundary of the cap|circle|(1.861820,0.000000) - (1.861820,0.000000)
+HEAL|after TopoVolume#477|cap z 98.025|TopoEdge#1321|boundary of the cap|line|(0.649350,-0.610490) - (0.649350,0.610490)
+HEAL|after TopoVolume#477|cap z 98.025|TopoEdge#1447|boundary of the cap|line|(1.870330,0.610490) - (0.649350,0.610490)
+HEAL|after TopoVolume#477|cap z 98.025|TopoEdge#1451|boundary of the cap|line|(1.870330,-0.610490) - (0.649350,-0.610490)
+HEAL|after TopoVolume#477|cap z 98.025|TopoEdge#1454|boundary of the cap|line|(1.870330,-0.610490) - (1.870330,0.610490)
+HEAL|after TopoVolume#477|cap z 98.025|TopoEdge#4819|CUT (two faces of the cap)|line|(0.649690,0.610150) - (0.649690,-0.610150)
+HEAL|after TopoVolume#477|cap z 98.025|TopoEdge#4820|CUT (two faces of the cap)|line|(1.869990,-0.610150) - (1.869990,0.610150)
+HEAL|after TopoVolume#477|cap z 98.025|TopoEdge#4821|CUT (two faces of the cap)|line|(0.649690,-0.610150) - (1.869990,-0.610150)
+HEAL|after TopoVolume#477|cap z 98.025|TopoEdge#4822|CUT (two faces of the cap)|line|(1.869990,0.610150) - (0.649690,0.610150)
+HEAL|after TopoVolume#477|cap z 103.74|TopoEdge#1319|boundary of the cap|line|(0.649350,-0.610490) - (0.649350,0.610490)
+HEAL|after TopoVolume#477|cap z 103.74|TopoEdge#1323|boundary of the cap|circle|(1.861820,0.000000) - (1.861820,0.000000)
+HEAL|after TopoVolume#477|cap z 103.74|TopoEdge#1445|boundary of the cap|line|(1.870330,0.610490) - (0.649350,0.610490)
+HEAL|after TopoVolume#477|cap z 103.74|TopoEdge#1449|boundary of the cap|line|(1.870330,-0.610490) - (0.649350,-0.610490)
+HEAL|after TopoVolume#477|cap z 103.74|TopoEdge#1455|boundary of the cap|line|(1.870330,-0.610490) - (1.870330,0.610490)
+HEAL|propagation|TopoVolume#477|faces (7, 10) -> (8, 18)|z 98.025..103.740
+HEAL|caps of the pieces (z, faces)|TopoVolume#1173: [(40.52, 1), (98.025, 1)] ; TopoVolume#1174: [(40.52, 1), (98.025, 2)]
+HEAL|piece TopoVolume#1173|cap z 40.52|TopoEdge#1305|boundary of the cap|line|(0.649690,-0.610150) - (0.649690,0.610150)
+HEAL|piece TopoVolume#1173|cap z 40.52|TopoEdge#1308|boundary of the cap|circle|(1.861820,0.000000) - (1.861820,0.000000)
+HEAL|piece TopoVolume#1173|cap z 40.52|TopoEdge#1435|boundary of the cap|line|(1.869990,0.610150) - (0.649690,0.610150)
+HEAL|piece TopoVolume#1173|cap z 40.52|TopoEdge#1437|boundary of the cap|line|(1.869990,-0.610150) - (0.649690,-0.610150)
+HEAL|piece TopoVolume#1173|cap z 40.52|TopoEdge#1440|boundary of the cap|line|(1.869990,-0.610150) - (1.869990,0.610150)
+HEAL|piece TopoVolume#1173|cap z 98.025|TopoEdge#1307|boundary of the cap|circle|(1.861820,0.000000) - (1.861820,0.000000)
+HEAL|piece TopoVolume#1173|cap z 98.025|TopoEdge#4819|boundary of the cap|line|(0.649690,0.610150) - (0.649690,-0.610150)
+HEAL|piece TopoVolume#1173|cap z 98.025|TopoEdge#4820|boundary of the cap|line|(1.869990,-0.610150) - (1.869990,0.610150)
+HEAL|piece TopoVolume#1173|cap z 98.025|TopoEdge#4821|boundary of the cap|line|(0.649690,-0.610150) - (1.869990,-0.610150)
+HEAL|piece TopoVolume#1173|cap z 98.025|TopoEdge#4822|boundary of the cap|line|(1.869990,0.610150) - (0.649690,0.610150)
+HEAL|piece TopoVolume#1174|cap z 40.52|TopoEdge#1049|boundary of the cap|line|(1.889760,-0.629920) - (0.629920,-0.629920)
+HEAL|piece TopoVolume#1174|cap z 40.52|TopoEdge#1050|boundary of the cap|line|(0.629920,0.629920) - (1.889760,0.629920)
+HEAL|piece TopoVolume#1174|cap z 40.52|TopoEdge#1232|boundary of the cap|line|(0.629920,-0.610150) - (0.629920,0.629920)
+HEAL|piece TopoVolume#1174|cap z 40.52|TopoEdge#1262|boundary of the cap|line|(0.629920,-0.629920) - (0.629920,-0.610150)
+HEAL|piece TopoVolume#1174|cap z 40.52|TopoEdge#1303|boundary of the cap|line|(0.649690,-0.610150) - (0.629920,-0.610150)
+HEAL|piece TopoVolume#1174|cap z 40.52|TopoEdge#1305|boundary of the cap|line|(0.649690,-0.610150) - (0.649690,0.610150)
+HEAL|piece TopoVolume#1174|cap z 40.52|TopoEdge#1435|boundary of the cap|line|(1.869990,0.610150) - (0.649690,0.610150)
+HEAL|piece TopoVolume#1174|cap z 40.52|TopoEdge#1437|boundary of the cap|line|(1.869990,-0.610150) - (0.649690,-0.610150)
+HEAL|piece TopoVolume#1174|cap z 40.52|TopoEdge#1440|boundary of the cap|line|(1.869990,-0.610150) - (1.869990,0.610150)
+HEAL|piece TopoVolume#1174|cap z 40.52|TopoEdge#2429|boundary of the cap|line|(1.889760,0.629920) - (1.889760,-0.610150)
+HEAL|piece TopoVolume#1174|cap z 40.52|TopoEdge#2430|boundary of the cap|line|(1.889760,-0.610150) - (1.889760,-0.629920)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#953|boundary of the cap|line|(1.889760,-0.629920) - (0.629920,-0.629920)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#954|boundary of the cap|line|(0.629920,0.629920) - (1.889760,0.629920)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#1080|boundary of the cap|line|(0.629920,-0.610490) - (0.629920,0.629920)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#1151|boundary of the cap|line|(0.629920,-0.629920) - (0.629920,-0.610490)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#1317|boundary of the cap|line|(0.649350,-0.610490) - (0.629920,-0.610490)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#1321|CUT (two faces of the cap)|line|(0.649350,-0.610490) - (0.649350,0.610490)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#1447|CUT (two faces of the cap)|line|(1.870330,0.610490) - (0.649350,0.610490)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#1451|CUT (two faces of the cap)|line|(1.870330,-0.610490) - (0.649350,-0.610490)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#1454|CUT (two faces of the cap)|line|(1.870330,-0.610490) - (1.870330,0.610490)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#2403|boundary of the cap|line|(1.889760,0.629920) - (1.889760,-0.610490)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#2404|boundary of the cap|line|(1.889760,-0.610490) - (1.889760,-0.629920)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#4819|boundary of the cap|line|(0.649690,0.610150) - (0.649690,-0.610150)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#4820|boundary of the cap|line|(1.869990,-0.610150) - (1.869990,0.610150)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#4821|boundary of the cap|line|(0.649690,-0.610150) - (1.869990,-0.610150)
+HEAL|piece TopoVolume#1174|cap z 98.025|TopoEdge#4822|boundary of the cap|line|(1.869990,0.610150) - (0.649690,0.610150)
+HEAL|sweep probe TopoVolume#1173|infeasible|no applicable scheme for Surface(TopoFace#1209); tried [Attempt { target: Surface(TopoFace#1209), scheme: SchemeName("map"), phase: Resolve, kind: NotApplicable, message: "map needs exactly one boundary loop (inner loops cannot be mapped)" }]
+HEAL|sweep probe TopoVolume#1174|infeasible|`sweep` is not applicable to Volume(TopoVolume#1174): no pair of faces gives columns (last: source and target share a vertex)
+HEAL|uncut cap faces of the volume and its changed neighbours|cap faces 5|triangles 3262|smallest angle 14.085 deg|below 5 deg 0
+HEAL|uncut cap faces of the volume and its changed neighbours|face TopoFace#903|triangles 260|smallest angle 26.616|below 5 deg 0
+HEAL|uncut cap faces of the volume and its changed neighbours|face TopoFace#1018|triangles 268|smallest angle 27.631|below 5 deg 0
+HEAL|uncut cap faces of the volume and its changed neighbours|face TopoFace#1209|triangles 976|smallest angle 26.355|below 5 deg 0
+HEAL|uncut cap faces of the volume and its changed neighbours|face TopoFace#1221|triangles 879|smallest angle 14.085|below 5 deg 0
+HEAL|uncut cap faces of the volume and its changed neighbours|face TopoFace#1223|triangles 879|smallest angle 14.085|below 5 deg 0
+HEAL|healed cap faces of the pieces and the changed neighbours|cap faces 6|triangles 52470|smallest angle 13.553 deg|below 5 deg 0
+HEAL|healed cap faces of the pieces and the changed neighbours|face TopoFace#903|triangles 21004|smallest angle 15.637|below 5 deg 0
+HEAL|healed cap faces of the pieces and the changed neighbours|face TopoFace#1018|triangles 268|smallest angle 27.631|below 5 deg 0
+HEAL|healed cap faces of the pieces and the changed neighbours|face TopoFace#1209|triangles 976|smallest angle 26.355|below 5 deg 0
+HEAL|healed cap faces of the pieces and the changed neighbours|face TopoFace#1223|triangles 879|smallest angle 14.085|below 5 deg 0
+HEAL|healed cap faces of the pieces and the changed neighbours|face TopoFace#3277|triangles 22163|smallest angle 13.553|below 5 deg 0
+HEAL|healed cap faces of the pieces and the changed neighbours|face TopoFace#3294|triangles 7180|smallest angle 18.441|below 5 deg 0
+HEAL|uncut|plan|will_run
+HEAL|uncut|valid|false 6755
+HEAL|uncut|valid|_codes {geom.planar: 6755}
+HEAL|uncut|valid_codes|{geom.planar: 6755}
+HEAL|uncut|meshed in 1.7 s|volumes 38|cells 115884|faces 295096|shapes {"Wedge": 115884}|planarity findings after the move 6755 (worst 2.333e-4), of them on faces of the focus volumes 3522
+HEAL|uncut|horizontal triangles|smallest angle: stack 13.725 deg, focus volumes 13.725 deg|focus triangles 6460, below 5 deg 0, below 1 deg 0|stack below 1 deg 0
+HEAL|uncut|focus volumes 1|cells 7128|mesh volume 25.805180701|CAD volume 25.805180701|relative 1.693e-14|worst volume of the stack against its CAD volume 3.776e-12 (TopoVolume#531)
+HEAL|uncut|cells per volume|TopoVolume#391:2376 TopoVolume#392:1916 TopoVolume#393:1188 TopoVolume#394:958 TopoVolume#395:1188 TopoVolume#401:7128 TopoVolume#405:5940 TopoVolume#409:5940 TopoVolume#413:5940 TopoVolume#417:5940 TopoVolume#421:5940 TopoVolume#425:5940 TopoVolume#429:1188 TopoVolume#431:1188 TopoVolume#432:958 TopoVolume#433:3564 TopoVolume#434:2874 TopoVolume#477:924 TopoVolume#479:924 TopoVolume#481:924 TopoVolume#483:924 TopoVolume#485:924 TopoVolume#487:924 TopoVolume#489:924 TopoVolume#511:764 TopoVolume#512:808 TopoVolume#527:33885 TopoVolume#528:1848 TopoVolume#531:264 TopoVolume#538:528 TopoVolume#541:264 TopoVolume#544:264 TopoVolume#547:264 TopoVolume#548:344 TopoVolume#563:9225 TopoVolume#566:264 TopoVolume#569:264 TopoVolume#572:264
+HEAL|uncut|nonconformal_faces 0|[]
+HEAL|uncut|quality NonOrthogonality|whole mesh fail 26193 warn 0|in the 19716 entities of the cells (fail 712 warn 0) worst 8.9626e1
+HEAL|uncut|quality Skewness|whole mesh fail 0 warn 0|in the 19716 entities of the cells (fail 0 warn 0) worst 3.7536e-1
+HEAL|uncut|quality InterpolationWeight|whole mesh fail 0 warn 0|in the 19716 entities of the cells (fail 0 warn 0) worst 5.5902e-2
+HEAL|uncut|quality FaceFlatness|whole mesh fail 0 warn 0|in the 19716 entities of the cells (fail 0 warn 0) worst 9.9998e-1
+HEAL|uncut|quality FaceConcavity|whole mesh fail 0 warn 0|in the 19716 entities of the cells (fail 0 warn 0) worst 0.0000e0
+HEAL|uncut|quality CellDeterminant|whole mesh fail 8007 warn 0|in the 7128 entities of the cells (fail 0 warn 0) worst 1.0274e-3
+HEAL|healed stack: 38 volumes meshed, left out because the sweep refuses them: {TopoVolume#1174}|focus 2
+HEAL|healed stack without the refused pieces|mesh REFUSED|script-error (-32000): `mesh.auto` failed [failed]: no applicable scheme for Surface(Face#897); tried [Attempt { target: Surface(Face#897), scheme: SchemeName("trimesh"), phase: Resolve, kind: Rejected, message: "rejected after a Quality failure in Generate: trimesh failed on Surface(Face#897) (Quality): minimum angle 1.832 deg is below the gate 12.000 deg" }] error[op-failed]: `mesh.auto` failed [failed]: no applicable scheme for Surface(Face#897); tried [Attempt { target: Surface(Face#897), scheme: SchemeName("trimesh"), phase: Resolve, kind: Rejected, message: "rejected after a Quality failure in Generate: trimesh failed on Surface(Face#897) (Quality): minimum angle 1.832 deg is below the gate 12.000 deg" }] /   --> <script>:11:10 /    | / 11 | let au = mesh.auto(strategy: "prism", targets: sel) /    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this op was rejected and had no effect / 
+HEAL|healed stack without the refused pieces|TopoFace#897 (x y z lo, x y z hi, area)|0.62992 -0.62992 103.74 1.88976 0.62992 103.74 0.09640466520000263
+HEAL|healed stack without the refused pieces|TopoFace#897 is a face of ["TopoVolume#405", "TopoVolume#547"]
+HEAL|healed piece TopoVolume#1173 alone|plan|will_run
+HEAL|healed piece TopoVolume#1173 alone|valid|true 0
+HEAL|healed piece TopoVolume#1173 alone|valid|_codes {}
+HEAL|healed piece TopoVolume#1173 alone|valid_codes|{}
+HEAL|healed piece TopoVolume#1173 alone|meshed in 0.7 s|volumes 1|cells 5856|faces 16408|shapes {"Wedge": 5856}|planarity findings after the move 0 (worst 0.000e0), of them on faces of the focus volumes 0
+HEAL|healed piece TopoVolume#1173 alone|horizontal triangles|smallest angle: stack 25.943 deg, focus volumes 25.943 deg|focus triangles 4660, below 5 deg 0, below 1 deg 0|stack below 1 deg 0
+HEAL|healed piece TopoVolume#1173 alone|focus volumes 1|cells 5856|mesh volume 20.165968080|CAD volume 20.165968080|relative 1.233e-14|worst volume of the stack against its CAD volume 1.233e-14 (TopoVolume#1173)
+HEAL|healed piece TopoVolume#1173 alone|cells per volume|TopoVolume#1173:5856
+HEAL|healed piece TopoVolume#1173 alone|nonconformal_faces 0|[]
+HEAL|healed piece TopoVolume#1173 alone|quality NonOrthogonality|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 5.3774e1
+HEAL|healed piece TopoVolume#1173 alone|quality Skewness|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 3.5915e-1
+HEAL|healed piece TopoVolume#1173 alone|quality InterpolationWeight|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 3.4368e-1
+HEAL|healed piece TopoVolume#1173 alone|quality FaceFlatness|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 1.0000e0
+HEAL|healed piece TopoVolume#1173 alone|quality FaceConcavity|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 0.0000e0
+HEAL|healed piece TopoVolume#1173 alone|quality CellDeterminant|whole mesh fail 24 warn 0|in the 5856 entities of the cells (fail 24 warn 0) worst 9.6855e-4
+HEAL|uncut volume alone|plan|will_run
+HEAL|uncut volume alone|valid|false 3557
+HEAL|uncut volume alone|valid|_codes {geom.planar: 3557}
+HEAL|uncut volume alone|valid_codes|{geom.planar: 3557}
+HEAL|uncut volume alone|meshed in 0.8 s|volumes 1|cells 7188|faces 19858|shapes {"Wedge": 7188}|planarity findings after the move 3557 (worst 2.312e-4), of them on faces of the focus volumes 3557
+HEAL|uncut volume alone|horizontal triangles|smallest angle: stack 13.295 deg, focus volumes 13.295 deg|focus triangles 6572, below 5 deg 0, below 1 deg 0|stack below 1 deg 0
+HEAL|uncut volume alone|focus volumes 1|cells 7188|mesh volume 25.805180701|CAD volume 25.805180701|relative 1.859e-14|worst volume of the stack against its CAD volume 1.859e-14 (TopoVolume#401)
+HEAL|uncut volume alone|cells per volume|TopoVolume#401:7188
+HEAL|uncut volume alone|nonconformal_faces 0|[]
+HEAL|uncut volume alone|quality NonOrthogonality|whole mesh fail 24 warn 0|in the 19858 entities of the cells (fail 24 warn 0) worst 7.8473e1
+HEAL|uncut volume alone|quality Skewness|whole mesh fail 0 warn 0|in the 19858 entities of the cells (fail 0 warn 0) worst 3.4958e-1
+HEAL|uncut volume alone|quality InterpolationWeight|whole mesh fail 0 warn 0|in the 19858 entities of the cells (fail 0 warn 0) worst 2.8839e-1
+HEAL|uncut volume alone|quality FaceFlatness|whole mesh fail 0 warn 0|in the 19858 entities of the cells (fail 0 warn 0) worst 9.9998e-1
+HEAL|uncut volume alone|quality FaceConcavity|whole mesh fail 0 warn 0|in the 19858 entities of the cells (fail 0 warn 0) worst 0.0000e0
+HEAL|uncut volume alone|quality CellDeterminant|whole mesh fail 0 warn 0|in the 7188 entities of the cells (fail 0 warn 0) worst 1.0115e-3
+HEAL|healed TopoVolume#477 alone|plan|will_run
+HEAL|healed TopoVolume#477 alone|valid|true 0
+HEAL|healed TopoVolume#477 alone|valid|_codes {}
+HEAL|healed TopoVolume#477 alone|valid_codes|{}
+HEAL|healed TopoVolume#477 alone|meshed in 1.2 s|volumes 1|cells 29343|faces 104620|shapes {"Wedge": 29343}|planarity findings after the move 0 (worst 0.000e0), of them on faces of the focus volumes 0
+HEAL|healed TopoVolume#477 alone|horizontal triangles|smallest angle: stack 13.553 deg, focus volumes 13.553 deg|focus triangles 58686, below 5 deg 0, below 1 deg 0|stack below 1 deg 0
+HEAL|healed TopoVolume#477 alone|focus volumes 1|cells 29343|mesh volume 2.013634900|CAD volume 2.013634900|relative 1.279e-14|worst volume of the stack against its CAD volume 1.279e-14 (TopoVolume#477)
+HEAL|healed TopoVolume#477 alone|cells per volume|TopoVolume#477:29343
+HEAL|healed TopoVolume#477 alone|nonconformal_faces 0|[]
+HEAL|healed TopoVolume#477 alone|quality NonOrthogonality|whole mesh fail 0 warn 0|in the 104620 entities of the cells (fail 0 warn 0) worst 6.0482e1
+HEAL|healed TopoVolume#477 alone|quality Skewness|whole mesh fail 0 warn 0|in the 104620 entities of the cells (fail 0 warn 0) worst 9.9967e-1
+HEAL|healed TopoVolume#477 alone|quality InterpolationWeight|whole mesh fail 0 warn 0|in the 104620 entities of the cells (fail 0 warn 0) worst 9.7381e-2
+HEAL|healed TopoVolume#477 alone|quality FaceFlatness|whole mesh fail 0 warn 0|in the 104620 entities of the cells (fail 0 warn 0) worst 1.0000e0
+HEAL|healed TopoVolume#477 alone|quality FaceConcavity|whole mesh fail 0 warn 0|in the 104620 entities of the cells (fail 0 warn 0) worst 0.0000e0
+HEAL|healed TopoVolume#477 alone|quality CellDeterminant|whole mesh fail 22800 warn 0|in the 29343 entities of the cells (fail 22800 warn 0) worst 6.1960e-5
+HEAL|uncut TopoVolume#477 alone|plan|will_run
+HEAL|uncut TopoVolume#477 alone|valid|true 0
+HEAL|uncut TopoVolume#477 alone|valid|_codes {}
+HEAL|uncut TopoVolume#477 alone|valid_codes|{}
+HEAL|uncut TopoVolume#477 alone|meshed in 0.7 s|volumes 1|cells 879|faces 3204|shapes {"Wedge": 879}|planarity findings after the move 0 (worst 0.000e0), of them on faces of the focus volumes 0
+HEAL|uncut TopoVolume#477 alone|horizontal triangles|smallest angle: stack 13.830 deg, focus volumes 13.830 deg|focus triangles 1758, below 5 deg 0, below 1 deg 0|stack below 1 deg 0
+HEAL|uncut TopoVolume#477 alone|focus volumes 1|cells 879|mesh volume 2.013634900|CAD volume 2.013634900|relative 1.764e-15|worst volume of the stack against its CAD volume 1.764e-15 (TopoVolume#477)
+HEAL|uncut TopoVolume#477 alone|cells per volume|TopoVolume#477:879
+HEAL|uncut TopoVolume#477 alone|nonconformal_faces 0|[]
+HEAL|uncut TopoVolume#477 alone|quality NonOrthogonality|whole mesh fail 0 warn 0|in the 3204 entities of the cells (fail 0 warn 0) worst 6.0879e1
+HEAL|uncut TopoVolume#477 alone|quality Skewness|whole mesh fail 0 warn 0|in the 3204 entities of the cells (fail 0 warn 0) worst 3.6247e-1
+HEAL|uncut TopoVolume#477 alone|quality InterpolationWeight|whole mesh fail 0 warn 0|in the 3204 entities of the cells (fail 0 warn 0) worst 3.5279e-1
+HEAL|uncut TopoVolume#477 alone|quality FaceFlatness|whole mesh fail 0 warn 0|in the 3204 entities of the cells (fail 0 warn 0) worst 1.0000e0
+HEAL|uncut TopoVolume#477 alone|quality FaceConcavity|whole mesh fail 0 warn 0|in the 3204 entities of the cells (fail 0 warn 0) worst 0.0000e0
+HEAL|uncut TopoVolume#477 alone|quality CellDeterminant|whole mesh fail 0 warn 0|in the 879 entities of the cells (fail 0 warn 0) worst 1.8166e-3
+HEAL|healed stack without the refused pieces and the changed neighbours|plan|will_run
+HEAL|healed stack without the refused pieces and the changed neighbours|valid|false 3080
+HEAL|healed stack without the refused pieces and the changed neighbours|valid|_codes {geom.planar: 3080}
+HEAL|healed stack without the refused pieces and the changed neighbours|valid_codes|{geom.planar: 3080}
+HEAL|healed stack without the refused pieces and the changed neighbours|meshed in 1.7 s|volumes 37|cells 112384|faces 287764|shapes {"Wedge": 112384}|planarity findings after the move 3080 (worst 2.333e-4), of them on faces of the focus volumes 0
+HEAL|healed stack without the refused pieces and the changed neighbours|horizontal triangles|smallest angle: stack 13.729 deg, focus volumes 25.943 deg|focus triangles 4677, below 5 deg 0, below 1 deg 0|stack below 1 deg 0
+HEAL|healed stack without the refused pieces and the changed neighbours|focus volumes 1|cells 5856|mesh volume 20.165968080|CAD volume 20.165968080|relative 2.290e-15|worst volume of the stack against its CAD volume 3.776e-12 (TopoVolume#531)
+HEAL|healed stack without the refused pieces and the changed neighbours|cells per volume|TopoVolume#391:2488 TopoVolume#392:1916 TopoVolume#393:1244 TopoVolume#394:958 TopoVolume#395:1244 TopoVolume#405:5740 TopoVolume#409:5740 TopoVolume#413:5740 TopoVolume#417:5740 TopoVolume#421:5740 TopoVolume#425:5740 TopoVolume#429:1148 TopoVolume#431:1148 TopoVolume#432:958 TopoVolume#433:3444 TopoVolume#434:2874 TopoVolume#479:884 TopoVolume#481:884 TopoVolume#483:884 TopoVolume#485:884 TopoVolume#487:884 TopoVolume#489:884 TopoVolume#511:764 TopoVolume#512:808 TopoVolume#527:33885 TopoVolume#528:1952 TopoVolume#531:264 TopoVolume#538:536 TopoVolume#541:264 TopoVolume#544:264 TopoVolume#547:264 TopoVolume#548:344 TopoVolume#563:9225 TopoVolume#566:264 TopoVolume#569:264 TopoVolume#572:264 TopoVolume#1173:5856
+HEAL|healed stack without the refused pieces and the changed neighbours|nonconformal_faces 0|[]
+HEAL|healed stack without the refused pieces and the changed neighbours|quality NonOrthogonality|whole mesh fail 26144 warn 0|in the 16408 entities of the cells (fail 696 warn 0) worst 8.9623e1
+HEAL|healed stack without the refused pieces and the changed neighbours|quality Skewness|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 4.3505e-1
+HEAL|healed stack without the refused pieces and the changed neighbours|quality InterpolationWeight|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 5.5904e-2
+HEAL|healed stack without the refused pieces and the changed neighbours|quality FaceFlatness|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 1.0000e0
+HEAL|healed stack without the refused pieces and the changed neighbours|quality FaceConcavity|whole mesh fail 0 warn 0|in the 16408 entities of the cells (fail 0 warn 0) worst 0.0000e0
+HEAL|healed stack without the refused pieces and the changed neighbours|quality CellDeterminant|whole mesh fail 8019 warn 0|in the 5856 entities of the cells (fail 24 warn 0) worst 9.6855e-4

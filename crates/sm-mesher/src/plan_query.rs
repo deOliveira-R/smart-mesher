@@ -410,6 +410,7 @@ fn how_of(s: &Selection) -> (String, Option<u32>) {
         Selection::Auto { score } => ("auto".into(), Some(*score)),
         Selection::Copy { .. } => ("copy".into(), None),
         Selection::Claimed { .. } => ("claimed".into(), None),
+        Selection::Assembled { .. } => ("assembled".into(), None),
         _ => ("other".into(), None),
     }
 }
@@ -748,15 +749,17 @@ impl TypedQuery for MeshPlanQuery {
                 };
                 let mut r = match planned {
                     Ok(plan) => {
+                        let est_field = size_field(cfg, intent, model.topo(), &targets, Some(FieldCx { state, derived: cx.derived() }))?;
                         let cells = if faces {
                             estimate_face_cells(&plan, model.topo(), &targets)
                         } else {
-                            Driver::estimate_cells(&plan, model.topo(), &targets)
+                            Driver::estimate_cells_sized(&plan, model.topo(), &targets, (*est_field).as_deref())
                         };
                         if cells > budget as f64 {
                             blockers.push(failed_in(SchemeError::OverBudget { cells, max: budget }, cfg).to_string());
                         }
                         let mut r = explain_plan(&plan, model.topo(), None);
+                        r.estimated_cells = Some(cells.round().min(u64::MAX as f64) as u64);
                         if cfg.instances() != sm_scheme_api::InstanceMode::Off {
                             r.instances = Some(instance_report(&plan, cfg.instances()));
                         }
@@ -770,5 +773,17 @@ impl TypedQuery for MeshPlanQuery {
             }
             _ => Err(OpError::Invalid("give exactly one of `mesh` and `targets`".into())),
         }
+    }
+}
+
+#[cfg(test)]
+mod how_tests {
+    use super::how_of;
+    use sm_scheme_api::{ConstraintId, Selection};
+
+    #[test]
+    fn an_assembled_face_is_shown_as_assembled() {
+        assert_eq!(how_of(&Selection::Assembled { set: ConstraintId(3) }), ("assembled".to_owned(), None));
+        assert_eq!(how_of(&Selection::PieceShape).0, "piece_shape");
     }
 }

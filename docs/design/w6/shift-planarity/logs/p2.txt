@@ -1,0 +1,125 @@
+Fri Dec 18 11:26:33 UTC 2026
+4
+96d2d3e Rulings: F19 item 1 with the merits condition; F20, scope and rules of W6-11
+shift exit 0
+SHIFT|topology|Volume#401|faces {"Cylinder(Cylinder { frame: Frame { origin: Point3 { x: 1.25984, y: 0.0, z: 0.0 }, x: Vecto": 1, "plane n=(-1.0000,0.0000,0.0000) z0=0.0000": 1, "plane n=(0.0000,-1.0000,0.0000) z0=0.0000": 1, "plane n=(0.0000,0.0000,1.0000) z0=40.5200": 2, "plane n=(0.0000,0.0000,1.0000) z0=98.0250": 2, "plane n=(0.0000,1.0000,0.0000) z0=0.0000": 1, "plane n=(1.0000,0.0000,0.0000) z0=0.0000": 1}
+SHIFT|topology|Volume#401|non-horizontal edges (counted per face) {"z 40.5200->98.0250 dxy (0.000e0,0.000e0)": 9}
+SHIFT|topology|Volume#1031|faces {"Cylinder(Cylinder { frame: Frame { origin: Point3 { x: -1.25984, y: 0.0, z: 0.0 }, x: Vect": 2, "plane n=(-0.0000,1.0000,0.0000) z0=0.0000": 1, "plane n=(-1.0000,0.0000,0.0000) z0=0.0000": 2, "plane n=(0.0000,0.0000,1.0000) z0=364.7250": 2, "plane n=(0.0000,0.0000,1.0000) z0=411.8060": 2, "plane n=(0.0000,1.0000,0.0000) z0=0.0000": 1}
+SHIFT|topology|Volume#1031|non-horizontal edges (counted per face) {"z 364.7250->402.5080 dxy (0.000e0,0.000e0)": 1, "z 364.7250->411.8060 dxy (0.000e0,0.000e0)": 8, "z 402.5080->411.8060 dxy (0.000e0,0.000e0)": 1}
+SHIFT|topology|Volume#170|faces {"Cylinder(Cylinder { frame: Frame { origin: Point3 { x: -1.25984, y: -1.25984, z: 0.0 }, x:": 1, "plane n=(-1.0000,0.0000,0.0000) z0=0.0000": 1, "plane n=(0.0000,-1.0000,0.0000) z0=0.0000": 1, "plane n=(0.0000,0.0000,1.0000) z0=40.5200": 2, "plane n=(0.0000,0.0000,1.0000) z0=98.0250": 2, "plane n=(0.0000,1.0000,0.0000) z0=0.0000": 1, "plane n=(1.0000,0.0000,0.0000) z0=0.0000": 1}
+SHIFT|topology|Volume#170|non-horizontal edges (counted per face) {"z 40.5200->98.0250 dxy (0.000e0,0.000e0)": 9}
+SHIFT|layers|summary|Volume#170|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.658e-4
+SHIFT|layers|summary|Volume#236|distinct layers (by z_lo) 597|layers with a shifted edge 593|sum over layers of the max xy shift per layer 3.443e-2
+SHIFT|layers|summary|Volume#401|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.668e-4
+SHIFT|layers|summary|Volume#425|distinct layers (by z_lo) 5|layers with a shifted edge 5|sum over layers of the max xy shift per layer 7.553e-4
+SHIFT|layers|summary|Volume#676|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.668e-4
+SHIFT|layers|summary|Volume#688|distinct layers (by z_lo) 5|layers with a shifted edge 5|sum over layers of the max xy shift per layer 7.553e-4
+SHIFT|layers|summary|Volume#933|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.654e-4
+SHIFT|layers|summary|Volume#947|distinct layers (by z_lo) 596|layers with a shifted edge 592|sum over layers of the max xy shift per layer 3.580e-2
+SHIFT|layers|summary|Volume#975|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.654e-4
+SHIFT|layers|summary|Volume#989|distinct layers (by z_lo) 597|layers with a shifted edge 593|sum over layers of the max xy shift per layer 3.617e-2
+SHIFT|layers|summary|Volume#1017|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.674e-4
+SHIFT|layers|summary|Volume#1031|distinct layers (by z_lo) 985|layers with a shifted edge 981|sum over layers of the max xy shift per layer 6.311e-2
+SHIFT|layers|summary|Volume#1059|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.674e-4
+SHIFT|layers|summary|Volume#1073|distinct layers (by z_lo) 985|layers with a shifted edge 981|sum over layers of the max xy shift per layer 6.311e-2
+SHIFT|layers|summary|Volume#1101|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.674e-4
+SHIFT|layers|summary|Volume#1115|distinct layers (by z_lo) 1061|layers with a shifted edge 1057|sum over layers of the max xy shift per layer 7.002e-2
+SHIFT|layers|summary|Volume#1137|distinct layers (by z_lo) 6|layers with a shifted edge 6|sum over layers of the max xy shift per layer 7.668e-4
+SHIFT|layers|summary|Volume#1143|distinct layers (by z_lo) 5|layers with a shifted edge 5|sum over layers of the max xy shift per layer 7.553e-4
+SHIFT|columns|Volume#401|chains 712|branched nodes 0
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:5.667e-5 59.688:1.133e-4 69.273:1.700e-4 78.857:2.267e-4 88.441:2.833e-4 98.025:3.400e-4
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:7.335e-7 59.688:1.467e-6 69.273:2.200e-6 78.857:2.934e-6 88.441:3.667e-6 98.025:4.808e-4
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:3.468e-5 59.688:6.936e-5 69.273:1.040e-4 78.857:1.387e-4 88.441:1.734e-4 98.025:4.808e-4
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:7.333e-7 59.688:1.467e-6 69.273:2.200e-6 78.857:2.933e-6 88.441:3.667e-6 98.025:4.808e-4
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:3.468e-5 59.688:6.936e-5 69.273:1.040e-4 78.857:1.387e-4 88.441:1.734e-4 98.025:4.808e-4
+SHIFT|column|Volume#401|nodes 7|class TopoVertex|40.520:0.000e0 50.104:5.667e-5 59.688:1.133e-4 69.273:1.700e-4 78.857:2.267e-4 88.441:2.833e-4 98.025:3.400e-4
+SHIFT|findings|face class TopoVolume, free nodes 1, owner near|7053|worst 2.467e-4
+SHIFT|findings|face class TopoVolume, free nodes 2, owner near|18442|worst 8.918e-5
+SHIFT|findings|face class TopoVolume, free nodes 4, owner near|12306|worst 1.605e-5
+SHIFT|derivation|measure over perp/(2 sqrt(w h))|n 37801|min 0.433|median 0.500|max 0.583
+SHIFT|pervolume|Volume#170|layers (longest column) 0|cells 3720|findings 1391|worst 1.414e-4
+SHIFT|pervolume|Volume#220|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#236|layers (longest column) 5|cells 3100|findings 1326|worst 1.427e-4
+SHIFT|pervolume|Volume#277|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#280|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#311|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#401|layers (longest column) 0|cells 7128|findings 3522|worst 2.312e-4
+SHIFT|pervolume|Volume#425|layers (longest column) 0|cells 5940|findings 3233|worst 2.333e-4
+SHIFT|pervolume|Volume#487|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#528|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#538|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#541|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#563|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#676|layers (longest column) 0|cells 6888|findings 3392|worst 2.312e-4
+SHIFT|pervolume|Volume#688|layers (longest column) 0|cells 5740|findings 3091|worst 2.333e-4
+SHIFT|pervolume|Volume#771|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#782|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#871|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#874|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#896|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#933|layers (longest column) 0|cells 3960|findings 1474|worst 2.359e-4
+SHIFT|pervolume|Volume#939|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#947|layers (longest column) 5|cells 3300|findings 1375|worst 2.379e-4
+SHIFT|pervolume|Volume#955|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#956|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#963|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#975|layers (longest column) 0|cells 3960|findings 1474|worst 2.359e-4
+SHIFT|pervolume|Volume#981|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#989|layers (longest column) 5|cells 3300|findings 1375|worst 2.379e-4
+SHIFT|pervolume|Volume#997|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#998|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1005|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1017|layers (longest column) 0|cells 3954|findings 1583|worst 2.445e-4
+SHIFT|pervolume|Volume#1023|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1031|layers (longest column) 5|cells 3295|findings 1470|worst 2.467e-4
+SHIFT|pervolume|Volume#1039|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1040|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1047|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1059|layers (longest column) 0|cells 3954|findings 1583|worst 2.445e-4
+SHIFT|pervolume|Volume#1065|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1073|layers (longest column) 5|cells 3295|findings 1470|worst 2.467e-4
+SHIFT|pervolume|Volume#1081|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1082|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1089|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1101|layers (longest column) 0|cells 4278|findings 1694|worst 2.445e-4
+SHIFT|pervolume|Volume#1107|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1115|layers (longest column) 5|cells 3565|findings 1593|worst 2.467e-4
+SHIFT|pervolume|Volume#1123|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1124|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1131|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1137|layers (longest column) 0|cells 7128|findings 3522|worst 2.312e-4
+SHIFT|pervolume|Volume#1143|layers (longest column) 0|cells 5940|findings 3233|worst 2.333e-4
+SHIFT|pervolume|Volume#1154|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1159|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1161|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1162|layers (longest column) 5|cells 0|findings 0|worst 0.000e0
+SHIFT|pervolume|Volume#1166|layers (longest column) 6|cells 0|findings 0|worst 0.000e0
+SHIFT|base|planar findings at 1e-6|37801|worst 2.467e-4|in faces of near volumes 37801 worst 2.467e-4|hist 1e-9..1e-6=70026 1e-6..1e-5=24969 1e-5..1e-4=10830 1e-4..1e-3=2002 1e-3..=0
+SHIFT|base|moved nodes 0|max displacement 0.000e0|edge nodes off own curve (moved ones) 0.000e0|worst volume change vs base 0.000e0 (Volume#0)|cells <= 0: 0|nonorth>70 faces 308215 (near 7284)|det<1e-3 cells 103470 (near 0)
+SHIFT|chains|near volumes|8532|branched 0|longest 7
+SHIFT|spread|planar findings at 1e-6|77223|worst 4.968e-5|in faces of near volumes 77223 worst 4.968e-5|hist 1e-9..1e-6=23504 1e-6..1e-5=62016 1e-5..1e-4=15207 1e-4..1e-3=0 1e-3..=0
+SHIFT|spread|moved nodes 34791|max displacement 4.040e-4|edge nodes off own curve (moved ones) 2.351e-4|worst volume change vs base 5.028e-15 (Volume#1073)|cells <= 0: 0|nonorth>70 faces 308119 (near 7188)|det<1e-3 cells 103470 (near 0)
+SHIFT|vertical_bottom|planar findings at 1e-6|17813|worst 4.149e-4|in faces of near volumes 0 worst 0.000e0|hist 1e-9..1e-6=513 1e-6..1e-5=4757 1e-5..1e-4=10557 1e-4..1e-3=2499 1e-3..=0
+SHIFT|vertical_bottom|moved nodes 41900|max displacement 4.808e-4|edge nodes off own curve (moved ones) 3.400e-4|worst volume change vs base 8.611e-3 (Volume#880)|cells <= 0: 0|nonorth>70 faces 308131 (near 7188)|det<1e-3 cells 103470 (near 0)
+SHIFT|lm_xyz|quads 129459|free nodes 26235|unknowns 78705
+SHIFT|lm_xyz|iteration 0|worst measure 2.467e-4|quads above 1e-6 37801
+SHIFT|lm_xyz|iteration 5|worst measure 4.963e-5|quads above 1e-6 77175
+SHIFT|lm_xyz|iteration 10|worst measure 4.963e-5|quads above 1e-6 77178
+SHIFT|lm_xyz|iteration 15|worst measure 4.963e-5|quads above 1e-6 77178
+SHIFT|lm_xyz|iteration 20|worst measure 4.963e-5|quads above 1e-6 77178
+SHIFT|lm_xyz|iteration 25|worst measure 4.963e-5|quads above 1e-6 77178
+SHIFT|lm_xyz|iteration 30|worst measure 4.963e-5|quads above 1e-6 77178
+SHIFT|lm_xyz|planar findings at 1e-6|77178|worst 4.963e-5|in faces of near volumes 77178 worst 4.963e-5|hist 1e-9..1e-6=35774 1e-6..1e-5=61983 1e-5..1e-4=15195 1e-4..1e-3=0 1e-3..=0
+SHIFT|lm_xyz|moved nodes 26235|max displacement 4.041e-4|edge nodes off own curve (moved ones) 0.000e0|worst volume change vs base 8.110e-15 (Volume#1031)|cells <= 0: 0|nonorth>70 faces 308119 (near 7188)|det<1e-3 cells 103470 (near 0)
+SHIFT|lm_xy|quads 129459|free nodes 26235|unknowns 52470
+SHIFT|lm_xy|iteration 0|worst measure 2.467e-4|quads above 1e-6 37801
+SHIFT|lm_xy|iteration 5|worst measure 4.963e-5|quads above 1e-6 77175
+SHIFT|lm_xy|iteration 10|worst measure 4.963e-5|quads above 1e-6 77178
+SHIFT|lm_xy|iteration 15|worst measure 4.963e-5|quads above 1e-6 77178
+SHIFT|lm_xy|iteration 20|worst measure 4.963e-5|quads above 1e-6 77178
+SHIFT|lm_xy|iteration 25|worst measure 4.963e-5|quads above 1e-6 77178
+SHIFT|lm_xy|iteration 30|worst measure 4.963e-5|quads above 1e-6 77178
+SHIFT|lm_xy|planar findings at 1e-6|77178|worst 4.963e-5|in faces of near volumes 77178 worst 4.963e-5|hist 1e-9..1e-6=35774 1e-6..1e-5=61983 1e-5..1e-4=15195 1e-4..1e-3=0 1e-3..=0
+SHIFT|lm_xy|moved nodes 26235|max displacement 4.041e-4|edge nodes off own curve (moved ones) 0.000e0|worst volume change vs base 5.549e-15 (Volume#425)|cells <= 0: 0|nonorth>70 faces 308119 (near 7188)|det<1e-3 cells 103470 (near 0)
+SHIFT|split|faces to split 37801|triangles made 75602|cells with a split face 37013 (wedges that become polyhedra)|of them outside the 18 near volumes 0|owners 18
+SHIFT|split|as tets: 111039 tets from 37013 cells|degenerate 0|Joe-Liu quality min 3.796e-4 mean 1.707e-3 (1 regular)

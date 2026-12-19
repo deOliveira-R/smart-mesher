@@ -130,6 +130,10 @@ impl Scheme for TriScheme {
         SchemeDim::Surface
     }
 
+    fn takes_carried_cuts(&self) -> bool {
+        true
+    }
+
     fn caps(&self, _params: &Params) -> Caps {
         Caps::TRI
     }

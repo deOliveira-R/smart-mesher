@@ -106,6 +106,7 @@ fn selection_name(s: &Selection) -> String {
         Selection::Auto { .. } => "Auto",
         Selection::Copy { .. } => "Copy",
         Selection::Claimed { .. } => "Claimed",
+        Selection::Assembled { .. } => "Assembled",
         _ => "Other",
     }
     .to_owned()
@@ -167,4 +168,16 @@ pub fn census(state: &State, cfg: &MesherConfig, strategy: Option<&str>, volumes
         rows.push(CensusRow { volume: v, before, after, faces_changed, changed });
     }
     Ok(CensusReport { strategy: name.to_owned(), rows })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::selection_name;
+    use sm_scheme_api::{ConstraintId, Selection};
+
+    #[test]
+    fn an_assembled_face_is_named_assembled() {
+        assert_eq!(selection_name(&Selection::Assembled { set: ConstraintId(3) }), "Assembled");
+        assert_eq!(selection_name(&Selection::PieceShape), "PieceShape");
+    }
 }

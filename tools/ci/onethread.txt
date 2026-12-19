@@ -22,7 +22,7 @@
 # meaningful only in the default-threads pass 1; here the default pool is 1 and they pass
 # trivially. Their pins (local_bytes, op_level pin decks) stay in this list.
 #
-# Totals (onethread.sh --check): 51 packages, 238 filters, 819 of 5095 runnable tests.
+# Totals (onethread.sh --check): 51 packages, 249 filters, 830 of 5194 runnable tests.
 #
 # Adding a crate or a test with a pinned value: add its line or filter, then run
 #   tools/ci/onethread.sh --check
@@ -47,7 +47,7 @@ sm-math determinism:: sum::parallel_sum_is_bit_identical deterministic_across_th
 sm-mcp mcp::determinism_same_bytes mcp::golden_session_transcript standard::
 sm-mesh determinism:: contract_determinism:: contract_freeze:: contract_w0f:: contract_validate_hash:: contract_surface::surface_meshes_are_deterministic
 sm-mesh-api determinism:: freeze:: w0f:: validate_hash:: surface::surface_meshes_are_deterministic
-sm-mesher auto::a9_mesh_auto_is_deterministic composite_e2e::composite_top_meshes_like_plain_brick_and_is_thread_independent ops::state_and_mesh_are_bit_identical_across_threads prism:: polyhedron::one_step_is_deterministic seam_volfit::same_input_same_state_hash strategies::volume_by_owner_is_bit_identical surface::surface_runs_and_reports_are_bit_identical conform::protection_is_deterministic volfit::same_input_same_state_hash_and_node_bits voltet::same_input_same_state_hash_and_node_bits instances::the_copy_is_deterministic instances_deck:: plan_p1_deck:: beavrs_sweep::the_mini_beavrs_sweep_is_deterministic_across_runs_and_threads face_sets_driver::the_assembled_disc_is_bit_identical_for_one_thread_and_many nested_caps::the_nested_stack_mesh_is_the_same_for_one_thread_and_four
+sm-mesher auto::a9_mesh_auto_is_deterministic composite_e2e::composite_top_meshes_like_plain_brick_and_is_thread_independent ops::state_and_mesh_are_bit_identical_across_threads prism:: polyhedron::one_step_is_deterministic seam_volfit::same_input_same_state_hash strategies::volume_by_owner_is_bit_identical surface::surface_runs_and_reports_are_bit_identical conform::protection_is_deterministic volfit::same_input_same_state_hash_and_node_bits voltet::same_input_same_state_hash_and_node_bits instances::the_copy_is_deterministic instances_deck:: plan_p1_deck:: beavrs_sweep::the_mini_beavrs_sweep_is_deterministic_across_runs_and_threads face_sets_driver::the_assembled_disc_is_bit_identical_for_one_thread_and_many nested_caps::the_nested_stack_mesh_is_the_same_for_one_thread_and_four planar_move::the_move_of_the_nested_stack_is_the_same_for_one_thread_and_four estimate_volumes::the_mini_beavrs_estimate_is_an_upper_bound_per_volume_kind_and_within_the_factor
 sm-meshio determinism:: abaqus::bytes_are_identical cgns:: dagmc::bytes_are_identical fluent:: gmsh::bytes_are_identical smsh:: smsh11:: vtu::vtu_is_deterministic foam:: foam_2d::the_2d_export_is_deterministic foam_warp::split_output_is_bit_identical select::selection_is_deterministic h5::tests::round_trip_and_determinism foam_split::tet_blocks_leave_no_small_determinant_and_export_deterministically
 sm-model replay:: w3b_replay:: vtopo::virtual_ops_are_deterministic vtopo::an_overlay_state_hash_is_pinned region::tagging_is_deterministic
 sm-model-api determinism:: freeze::
@@ -60,8 +60,8 @@ sm-rt flat_golden:: keys:: hex_graze_mesh:: delta::acc10_determinism delta_world
 sm-rt-api determinism:: freeze:: segments::flights_are_deterministic stub::tests::bundle_hash_is_equal cache::tests world::tests::hex_y_rows
 sm-rt-bench cases:: bench::stub_outputs_are_deterministic smrt::smrt_track_and_flight_hashes
 sm-rt-capi determinism:: bundle::bundle_bytes_equal bundle::bundle_passes handover::determinism
-sm-scheme-api determinism:: freeze:: split_piece:: goal::goals_are_bit_identical_across_runs_and_threads estimate::concurrent_goals_give_the_serial_plan instances:: set_driver::an_assembled_face_is_bit_identical_for_one_thread_and_many
-sm-scheme-curve driver::driver_output_is_bit_identical engine::node_params_are_bit_identical
+sm-scheme-api determinism:: freeze:: split_piece:: goal::goals_are_bit_identical_across_runs_and_threads estimate::concurrent_goals_give_the_serial_plan instances:: set_driver::an_assembled_face_is_bit_identical_for_one_thread_and_many levels::level_plans_are_identical_for_one_and_many_threads levels::the_closure_is_the_same_for_every_order_and_thread_count
+sm-scheme-curve driver::driver_output_is_bit_identical engine::node_params_are_bit_identical slabs::slabs_are_bit_identical_for_1_and_n_threads slabs::an_unmarked_edge_keeps_its_bytes
 sm-scheme-map map::output_is_bit_identical
 sm-scheme-mapvol volmap::determinism_over_threads volmap::sequential_and_scoped volmap::big_block
 sm-scheme-ogrid acceptance::acc8_ adapter::pin_and_lattice_hashes ortho::orth_is_deterministic

@@ -425,7 +425,10 @@ W6-10 meshes the full BEAVRS deck (12,043 volumes, 30,639,096 wedges, conformal)
 the default planarity 1e-6: 910,824 `geom.planar` findings, 1,306,402 after `mesh.preserve_volume`; none at 1e-3.
 The W6-10 tasks had rewritten the mini-fixture test to accept that. The user's ruling:
 
-1. **The criterion is not moved.** Valid means valid at the default planarity. The gate is left red while the
+1. **The criterion is not moved.** A criterion may change, but never in order to pass: the new one must be
+   defended on its merits, as the correct criterion whatever the result at hand (user, 2026-12-17: "otherwise, we
+   must face our failures and improve the code"). Nobody argued that 1e-3 is the right planarity for this mesh; it
+   was the value the mesh met. So valid means valid at the default planarity. The gate is left red while the
    work is done; it is not made green by changing what it asks. In the tree: the test
    `beavrs_sweep::the_mini_beavrs_mesh_is_valid_at_the_default_planarity` asserts the criterion and fails; the CI
    job `beavrs-validity` runs it and is red, on pull requests and on main. The test carries `ignore` and has its
@@ -450,3 +453,69 @@ Orchestrator record for W6-10 (F6 item 3, F18 item 5):
 5. The effort guard is 5e8 steps (F17 item 5). The full deck now takes 10,393,466 steps per search, so the
    margin is about 48 times, not the 130 the rustdoc says: to be restated.
 
+## F20 (user, 2026-12-18): W6-11, scope and rules
+
+The user approved the scope. Decisions on how it is run are the orchestrator's.
+
+1. **Scope, in priority order:** classify the planarity findings of the full BEAVRS deck by cause; make
+   `mesh.preserve_volume` keep the quads next to a nested cap planar; level layers per swept piece through the
+   optional edge marks (F19 item 2), with the added cells and solve steps measured on the mini fixture and on the
+   full deck; options for the planarity of the gradual shift, brought to the user, not chosen by a task; the
+   reviewers' leftovers of W6-10 (`w610-report.md` section 10), the cell estimate among them.
+2. **Assertions (F19 item 1, binding for every task and reviewer).** A count that moves by design (cells, refused
+   volumes, findings of a defect that became smaller) is restated with its cause. An assertion that is a criterion
+   (validity, a tolerance, a quality bound, a margin) is never edited to fit a result: the task stops and reports
+   the failure. A reviewer compares every changed assertion with the merge base; a criterion changed without an
+   argument on its merits recorded in this file is a must-fix. The loose bounds of `beavrs_sweep.rs` (only
+   `geom.planar`, none at 1e-3) may be tightened, never loosened.
+3. **The red gate.** `beavrs-validity` is expected to fail on its own assertion, with `geom.planar` only. The combine
+   runs the test itself and reports both counts against 37,801 and 50,367. If it passes, the `ignore` and the CI
+   job are removed together; nothing else may be done to it.
+4. **Delegations.** `sm-scheme-api`: the edge marks as `beavrs-quality.md` section 10.6 names them, and the tidy-ups
+   of F19 item 3. `sm-scheme-curve`: marks in `equal`, a refusal in the other curve schemes. One task at a time
+   writes `sm-scheme-api`.
+5. **The level-layer option is off by default.** Off, every plan keeps its bytes and hashes. On, `mesh.run` reads
+   farther (the closure over shared edges): its declaration is widened with a conformance case (F16 item 5).
+6. **A task whose end test does not pass is not passed** (F18 item 7), for every task of this wave, a design
+   returned in place of an implementation included.
+7. **The effort guard.** Its rustdoc and test claim 100 to 130 times the largest search; the full deck now takes
+   10,393,466 steps per search, 48 times below the guard. The claim is not restated to fit: the growth is
+   measured and explained first, and the margin is then put to the user.
+
+
+## F21 (orchestrator, 2026-12-19): W6-11, records of the combine
+
+Records under F6 item 3 and F20; the open questions of the wave go to the user and are not decided here.
+
+1. **Additions to the frozen crates** (`sm-scheme-api` only; list in `w611-report.md` section 10). TIDY: the
+   follow-ups of F19 item 3, and `Scheme::takes_carried_cuts()` in place of the name list `CARRY_SCHEMES` (a
+   sharpening: another crate's scheme names leave the contract). ESTIMATE: `Driver::estimate_cells_sized` beside
+   `estimate_cells`, used by `check_budget` (inside its delegation: `estimate_cells` and what it calls). MARKS:
+   the module `levels`, `Defaults.layers` and `layers_weight_floor`, `Scheme::level_columns` and
+   `Scheme::honours_slabs` (defaulted), `Plan.levels`, `Origin::Levels`, `GenCtx::edge_slabs` and `edge_marks`.
+2. **The marks are not the shape F19 item 2 and F20 item 4 named.** `beavrs-quality.md` section 10.6 asked for
+   `Requirements::edge_marks` with node-index marks. The design step of the wave replaced it by slabs (a count per
+   stretch between two heights), a closure over the plan's targets, and counts as `Fixed` rows; section 13 of that
+   document gives the reasons. The purpose is the one the user approved (a height shared by the pieces on an
+   edge, as an option); the shape is recorded here as built.
+3. **The option cannot be switched on in this tree.** LAYERS did not pass (F20 item 6): no op sets
+   `Defaults.layers` and no scheme returns level columns. The additions of item 1 are inert (skipped when empty,
+   `Off` or `None`; every off plan keeps its bytes) and `mesh.run`'s declaration is not widened (F20 item 5
+   applies when the switch is wired).
+4. **The red gate's doc comment was edited by PLANAR**, against its task text. Kept, because the old text said
+   the move warps the quads next to a nested cap, which is no longer true. The body, the `ignore` and both
+   assertions are byte-identical to main (checked by the final reviewer and by the orchestrator). This is no
+   precedent: a task does not touch that test.
+5. **ESTIMATE wrote `crates/sm-mesher/src/plan_query.rs`**, outside its ownership (commit `382b5b3e`). Accepted:
+   `mesh.plan` has to pass the size field for the sized estimate to reach the user. Open: `explain_plan` itself
+   still fills the no-field figure, which `mesh.plan` overwrites; a next wave passes the field through.
+6. **ESTIMATE's criterion as built.** The task's end test was 1.25 on each deck, never below, and a per-kind pin
+   on the mini fixture. Measured: 1.165 (17x17), 1.152 (mini), 1.140 (full deck), never below on any row. The
+   per-kind test asserts 1.25 on two representatives of a kind together, not per volume: one volume alone
+   (Volume#220) is at 1.29. A per-volume 1.25 was not in the task; it is not claimed.
+7. **SMALL is not merged, and its judge change needs an argument first.** Its branch makes the seeds 424242,
+   31337 and 777777 pass by comparing the ids C creates and retires by kind and not literally in the conformance
+   judge. That is a change of a criterion (F19 item 1): it goes to the user on its merits before the
+   `Overlay::next_serial` accessor is added and the task is rerun.
+8. **`shift-planarity.md` corrected at the combine** with the third review's two findings (the wording against
+   Option 2c, and the sentence on 5c that contradicted section 5), since the user decides from that document.

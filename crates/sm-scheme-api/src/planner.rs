@@ -21,6 +21,7 @@ use crate::firm::{Firm, Firmness};
 use crate::geom;
 use crate::instances::{self, InstanceMode, InstanceStats};
 use crate::intent::{IntervalRequest, MeshIntent, Params, RequestCascade, SchemeChoice, SchemeName};
+use crate::levels::{self, EdgeSlabs, LayerMode, LevelConfig};
 use crate::plan::{CopyClass, CopyMode, Plan, TransformPlan};
 use crate::problem::{
     ConstraintId, CopyConstraint, CopyFit, CopyReason, Imposition, IntervalConstraint, IntervalSink, MeshConstraint, MeshingProblem, Need,
@@ -263,6 +264,8 @@ struct Planner<'a, 'r> {
     /// Impositions by constrained child (append-only, synced before each resolve).
     imp_ix: BTreeMap<Target, Vec<usize>>,
     imp_seen: usize,
+    /// The slabs of the edges that level layers marked.
+    levels: Vec<EdgeSlabs>,
 }
 
 impl<'a, 'r> Planner<'a, 'r> {
@@ -313,10 +316,16 @@ impl<'a, 'r> Planner<'a, 'r> {
             tol,
             imp_ix: BTreeMap::new(),
             imp_seen: 0,
+            levels: Vec::new(),
         }
     }
 
     fn run(mut self) -> Result<(Plan, Option<InstanceStats>)> {
+        if self.intent.defaults.layers == LayerMode::Level && self.drv.options.instances != InstanceMode::Off {
+            return Err(SchemeError::Input(
+                "level layers are not combined with volume instancing (set the layer mode off or the instance mode off)".into(),
+            ));
+        }
         self.p.vertices = self.region.vertices.clone();
         self.deck()?;
         self.boundary_layers()?;
@@ -378,7 +387,13 @@ impl<'a, 'r> Planner<'a, 'r> {
         }
         let floors = self.keep_fine_edges();
         let roles: Vec<(Target, Role)> = self.p.roles.iter().map(|r| r.item).collect();
-        let tps: Vec<TargetPlan> = self.plans.values().cloned().collect();
+        let mut tps: Vec<TargetPlan> = self.plans.values().cloned().collect();
+        if self.intent.defaults.layers == LayerMode::Level {
+            let icx = IntervalCtx { input: self.input, layouts: &layouts, roles: &roles, targets: &tps };
+            self.levels = self.level_pass(&icx)?;
+            // An edge may have been given another scheme: the scheme rows below read the new plan.
+            tps = self.plans.values().cloned().collect();
+        }
         let icx = IntervalCtx { input: self.input, layouts: &layouts, roles: &roles, targets: &tps };
         for tp in &tps {
             if tp.scheme.as_str() == SchemeName::COPY || matches!(tp.selection, Selection::Claimed { .. }) {
@@ -392,15 +407,40 @@ impl<'a, 'r> Planner<'a, 'r> {
             s.interval_constraints(&icx, tp.target, &tp.params, &mut IntervalSink::new(&mut self.p, &tp.scheme, tp.target))?;
         }
         let mut solved = self.drv.solver.solve(&self.region.edges, &self.p.intervals);
-        if solved.is_err() && !floors.is_empty() {
-            // The floors are a preference: a hard count or bound that reaches a source edge through
-            // the copy equalities and chain rows makes them unsatisfiable. Drop them and solve again.
-            self.p.intervals.retain(|r| !floors.contains(&r.id));
+        // The floors are a preference: a hard count or bound that reaches a source edge through the
+        // copy equalities and chain rows can make them unsatisfiable. Retry only on a proven
+        // infeasibility whose conflict names a floor, and drop only the floors it names (a refusal
+        // that carries a code, such as the effort or node-budget ones, proves nothing and is not
+        // retried). Each round drops at least one floor, so the loop ends.
+        let mut live: BTreeSet<ConstraintId> = floors.iter().copied().collect();
+        while let Err(inf) = &solved {
+            let named: Vec<ConstraintId> = inf.constraints.iter().copied().filter(|c| live.contains(c)).collect();
+            if named.is_empty() || refusal_code(&inf.reason).is_some() {
+                break;
+            }
+            for id in &named {
+                live.remove(id);
+                let edge = self.p.intervals.iter().find(|r| r.id == *id).and_then(|r| match r.item {
+                    IntervalConstraint::Range { edge, .. } => Some(edge),
+                    _ => None,
+                });
+                if let Some(edge) = edge {
+                    self.attempts.push(Attempt {
+                        target: Target::Curve(edge),
+                        scheme: SchemeName::new("set-chain-floor"),
+                        phase: Phase::Intervals,
+                        kind: FailureKind::Constraint,
+                        message: format!("the floor {id:?} on the source edge {edge} is dropped: {}", inf.reason),
+                        code: None,
+                    });
+                }
+            }
+            self.p.intervals.retain(|r| !named.contains(&r.id));
             solved = self.drv.solver.solve(&self.region.edges, &self.p.intervals);
         }
         let intervals = match solved {
             Ok(v) => v,
-            Err(e) => return Err(self.blame(e.into())),
+            Err(e) => return Err(self.blame(self.levels_conflict(e).into())),
         };
 
         let stats = self.apply_instances(&intervals, &layouts)?;
@@ -425,6 +465,7 @@ impl<'a, 'r> Planner<'a, 'r> {
         Ok((
             Plan {
                 instances: stats.clone(),
+                levels: self.levels,
                 problem: self.p,
                 intervals,
                 layouts,
@@ -439,6 +480,184 @@ impl<'a, 'r> Planner<'a, 'r> {
             },
             stats,
         ))
+    }
+
+    // ------------------------------------------------------------------ level layers
+
+    /// Level layers (W6-11): ask the volume schemes for their columns, close the layer heights over the vertical
+    /// edges the pieces share, and fix the interval count of every edge of a leveled piece (hard rows with
+    /// [`Origin::Levels`]). Returns the slabs of the marked edges. Only called with [`LayerMode::Level`].
+    fn level_pass(&mut self, icx: &IntervalCtx<'_>) -> Result<Vec<EdgeSlabs>> {
+        let mut pieces = Vec::new();
+        for tp in &self.plans {
+            let tp = tp.1;
+            if tp.target.dim() != SchemeDim::Volume
+                || tp.scheme.as_str() == SchemeName::COPY
+                || matches!(tp.selection, Selection::Claimed { .. })
+            {
+                continue;
+            }
+            let s = self
+                .drv
+                .registry
+                .get(tp.target.dim(), tp.scheme.as_str())
+                .ok_or_else(|| SchemeError::UnknownScheme { name: tp.scheme.clone(), target: tp.target })?;
+            if let Some(lc) = s.level_columns(icx, tp.target, &tp.params)? {
+                pieces.push((tp.target, lc));
+            }
+        }
+        if pieces.is_empty() {
+            return Ok(Vec::new());
+        }
+        // The goal of an edge in intervals: the finest of its goal and count rows.
+        let mut goals: BTreeMap<EntityId, f64> = BTreeMap::new();
+        for r in &self.p.intervals {
+            match &r.item {
+                IntervalConstraint::Goal { edge, goal } => {
+                    let g = goals.entry(*edge).or_insert(0.0);
+                    *g = g.max(*goal);
+                }
+                IntervalConstraint::Fixed { edge, count, .. } => {
+                    let g = goals.entry(*edge).or_insert(0.0);
+                    *g = g.max(f64::from(*count));
+                }
+                _ => {}
+            }
+        }
+        let goal_of = |e: EntityId| goals.get(&e).copied().unwrap_or(1.0);
+        let cfg = LevelConfig { tolerance: self.input.topo.tolerance().linear, weight_floor: self.intent.defaults.layers_floor() };
+        let closure = levels::close_levels(&pieces, &goal_of, &cfg).map_err(|e| SchemeError::Input(format!("level layers: {e}")))?;
+        let edge_name = |t: crate::Target| t.entity().map_or_else(|| format!("{t:?}"), |e| e.to_string());
+        let slab_text = |e: EntityId| match closure.slabs.binary_search_by(|s| s.edge.cmp(&e)) {
+            Ok(i) => format!("slabs {:?} at the cuts {:?}", closure.slabs[i].counts, closure.slabs[i].cuts),
+            Err(_) => "one slab".to_owned(),
+        };
+        // A hard count on an edge that differs from the closure's is refused, naming the volume that asked.
+        for t in &closure.totals {
+            for r in &self.p.intervals {
+                if let IntervalConstraint::Fixed { edge, count, firmness: Firmness::Hard } = &r.item
+                    && *edge == t.edge
+                    && *count != t.count
+                {
+                    return Err(SchemeError::Input(format!(
+                        "edge {}: level layers need {} intervals ({}), asked by {}; {:?} fixed {}",
+                        t.edge,
+                        t.count,
+                        slab_text(t.edge),
+                        edge_name(t.asked_by),
+                        r.origin,
+                        count
+                    )));
+                }
+            }
+        }
+        // The edges with slabs need a curve scheme that puts nodes at the cuts.
+        for s in &closure.slabs {
+            let t = Target::Curve(s.edge);
+            let Some(tp) = self.plans.get(&t) else { continue };
+            let asker = edge_name(s.asked_by[0]);
+            if tp.scheme.as_str() == SchemeName::COPY
+                || !matches!(
+                    tp.selection,
+                    Selection::Auto { .. }
+                        | Selection::Imposed { .. }
+                        | Selection::Intent { .. }
+                        | Selection::Registry { .. }
+                        | Selection::PieceShape
+                )
+            {
+                return Err(SchemeError::Input(format!(
+                    "edge {}: level layers need nodes at given heights (asked by {asker}), but the edge is not meshed by a scheme of its own ({:?})",
+                    s.edge, tp.selection
+                )));
+            }
+            let sch = self
+                .drv
+                .registry
+                .get(SchemeDim::Curve, tp.scheme.as_str())
+                .ok_or_else(|| SchemeError::UnknownScheme { name: tp.scheme.clone(), target: t })?;
+            if sch.honours_slabs(&tp.params) {
+                continue;
+            }
+            let refusal = || {
+                SchemeError::Input(format!(
+                    "edge {}: has layer slabs asked by {asker}; the scheme `{}` cannot place a node at a given fraction; give the edge a scheme that can (`equal`) or switch level layers off",
+                    s.edge, tp.scheme
+                ))
+            };
+            if self.hard.contains(&t)
+                || self.intent_hard.contains(&t)
+                || matches!(tp.selection, Selection::Intent { .. } | Selection::Registry { .. })
+            {
+                return Err(refusal());
+            }
+            // Chosen automatically: take the first candidate that honours slabs.
+            let names: Vec<SchemeName> = if !self.intent.defaults.auto.curve.is_empty() {
+                self.intent.defaults.auto.curve.clone()
+            } else if !self.drv.registry.auto(SchemeDim::Curve).is_empty() {
+                self.drv.registry.auto(SchemeDim::Curve).to_vec()
+            } else {
+                self.drv.registry.of_dim(SchemeDim::Curve).map(|s| SchemeName::new(s.name())).collect()
+            };
+            let mut found = None;
+            for n in names {
+                let Some(c) = self.drv.registry.get(SchemeDim::Curve, n.as_str()) else { continue };
+                if !c.honours_slabs(&Params::empty()) {
+                    continue;
+                }
+                if let Applicability::Applicable { score, reason } = c.applicability(&self.cx, t, &Params::empty()) {
+                    found = Some((n, score, reason));
+                    break;
+                }
+            }
+            let Some((n, score, reason)) = found else { return Err(refusal()) };
+            let old = tp.scheme.clone();
+            let new = self.tp(t, SchemeChoice::new(n.as_str(), Firmness::Default), Selection::Auto { score }, reason);
+            self.plans.insert(t, new);
+            self.attempts.push(Attempt {
+                target: t,
+                scheme: old,
+                phase: Phase::Intervals,
+                kind: FailureKind::Rejected,
+                message: format!("level layers: the edge has slabs asked by {asker} and `{n}` places its nodes at them"),
+                code: None,
+            });
+        }
+        for t in &closure.totals {
+            if self.region.edges.binary_search(&t.edge).is_err() {
+                continue;
+            }
+            self.p.push_interval(
+                Origin::Levels { asked_by: t.asked_by },
+                IntervalConstraint::Fixed { edge: t.edge, count: t.count, firmness: Firmness::Hard },
+            );
+        }
+        Ok(closure.slabs)
+    }
+
+    /// A conflict that involves a level-layer row says so, naming the edge and the volume that asked.
+    fn levels_conflict(&self, mut inf: Infeasible) -> Infeasible {
+        let row = inf.constraints.iter().find_map(|id| {
+            let r = self.p.intervals.iter().find(|r| r.id == *id)?;
+            match (&r.origin, &r.item) {
+                (Origin::Levels { asked_by }, IntervalConstraint::Fixed { edge, count, .. }) => Some((*edge, *count, *asked_by)),
+                _ => None,
+            }
+        });
+        if let Some((edge, count, by)) = row {
+            let slabs = self
+                .levels
+                .binary_search_by(|s| s.edge.cmp(&edge))
+                .ok()
+                .map(|i| format!(" (slabs {:?})", self.levels[i].counts))
+                .unwrap_or_default();
+            let who = by.entity().map_or_else(|| format!("{by:?}"), |e| e.to_string());
+            inf.reason = format!(
+                "edge {edge}: level layers need {count} intervals{slabs}, asked by {who}; another row of the plan disagrees: {}",
+                inf.reason
+            );
+        }
+        inf
     }
 
     // ------------------------------------------------------------------ blame
@@ -833,7 +1052,9 @@ impl<'a, 'r> Planner<'a, 'r> {
     }
 
     /// A morphed copy must say how far it moves its vertices, and no vertex may move farther (a
-    /// copy that is exact up to a small error is not a morph: it fails its verification).
+    /// copy that is exact up to a small error is not a morph: it fails its verification). Nor may
+    /// it declare more than it moves: the declaration loosens `verify_copy` along the path, so a
+    /// generous one would hide a real mismatch.
     fn check_fit(&self, i: usize) -> Result<()> {
         let c = &self.p.copies[i].item;
         let CopyFit::Morph { max_shift, .. } = &c.fit else { return Ok(()) };
@@ -845,6 +1066,11 @@ impl<'a, 'r> Planner<'a, 'r> {
         let worst = self.vertex_shift(&c.transform, &c.vertex_map)?;
         if worst > max_shift + self.tol {
             return Err(bad(format!("a vertex moves {worst:.3e} under the morph, more than its max_shift {max_shift:.3e}")));
+        }
+        if max_shift > worst + self.tol {
+            return Err(bad(format!(
+                "the morph declares a max_shift of {max_shift:.3e} but its vertices move {worst:.3e} at most; a declaration above the measured shift would loosen the verification of the class"
+            )));
         }
         self.check_carried(i)
     }
@@ -1619,7 +1845,7 @@ impl<'a, 'r> Planner<'a, 'r> {
             local.push(self.att(t, name, FailureKind::NotApplicable, "not registered"));
             return Ok(None);
         };
-        if self.carries_slits(t) && !CARRY_SCHEMES.contains(&name.as_str()) {
+        if self.carries_slits(t) && !s.takes_carried_cuts() {
             local.push(self.att(
                 t,
                 name,
@@ -2093,12 +2319,14 @@ impl<'a, 'r> Planner<'a, 'r> {
     }
 }
 
-/// Interval count of a firm size request: `round(length / size)`, at least 1.
-/// The surface schemes that conform to the carried slit chains of a face ([`crate::GenCtx::carried`]): the
-/// triangle schemes, which take them as embedded constraints. Any other scheme is passed over for a face
-/// that carries.
-const CARRY_SCHEMES: [&str; 3] = ["trimesh", "tridelaunay", "triadvance"];
+/// The machine code a solver refusal starts with (`mesh.iia_effort: ...`), if any: a refusal with
+/// a code is not a proof of infeasibility.
+fn refusal_code(reason: &str) -> Option<&str> {
+    let (code, _) = reason.split_once(':')?;
+    (code.starts_with("mesh.") && !code.contains(char::is_whitespace)).then_some(code)
+}
 
+/// Interval count of a firm size request: `round(length / size)`, at least 1.
 fn size_count(goal: f64) -> u32 {
     if goal.is_finite() { goal.round().clamp(1.0, f64::from(u32::MAX)) as u32 } else { 1 }
 }

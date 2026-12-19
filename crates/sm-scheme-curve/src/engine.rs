@@ -84,6 +84,53 @@ pub fn node_params(curve: &dyn ParametricCurve, cc: CurveCarrier, n: u32, spec: 
     Ok(map.taus(&arc))
 }
 
+/// Curve-parameter fractions of the `sum(counts) - 1` interior nodes of an edge with layer slabs
+/// (see `sm_scheme_api::EdgeSlabs`): `cuts` are arc-length fractions in `(0, 1)`, strictly
+/// increasing from the edge's start vertex, and `counts[j]` is the number of intervals of the slab
+/// `j` (`cuts.len() + 1` values, each at least 1). Slab `j` runs from `cuts[j-1]` (0 for `j = 0`)
+/// to `cuts[j]` (1 for the last) with equally spaced nodes in arc length; each cut is a node and
+/// is the cut's own value, not a sum. The direction is already in the record: nothing is flipped.
+pub fn slab_node_params(curve: &dyn ParametricCurve, cc: CurveCarrier, cuts: &[f64], counts: &[u32]) -> Result<Vec<f64>> {
+    if counts.len() != cuts.len() + 1 || counts.contains(&0) {
+        return Err(SpacingError::Degenerate(format!(
+            "{} cuts need {} slab counts, each at least 1; got {counts:?}",
+            cuts.len(),
+            cuts.len() + 1
+        )));
+    }
+    let mut prev = 0.0;
+    for &c in cuts {
+        if !(c.is_finite() && c > prev && c < 1.0) {
+            return Err(SpacingError::Degenerate(format!("cuts must increase strictly inside (0, 1); got {c} after {prev}")));
+        }
+        prev = c;
+    }
+    let total: u64 = counts.iter().map(|&c| u64::from(c)).sum();
+    if total > spacing::MAX_COUNT {
+        return Err(SpacingError::Unreachable(format!("interval count {total} exceeds the cap {}", spacing::MAX_COUNT)));
+    }
+    let mut arc = Vec::with_capacity(total as usize - 1);
+    let mut lo = 0.0;
+    for (j, &n) in counts.iter().enumerate() {
+        let hi = cuts.get(j).copied().unwrap_or(1.0);
+        arc.extend((1..n).map(|k| lo + f64::from(k) * (hi - lo) / f64::from(n)));
+        if j < cuts.len() {
+            arc.push(hi);
+        }
+        lo = hi;
+    }
+    let map = ArcMap::new(curve, cc)?;
+    let out = map.taus(&arc);
+    let mut prev = 0.0;
+    for &x in &out {
+        if !(x > prev && x < 1.0) {
+            return Err(SpacingError::Degenerate("slab spacing: interior nodes coincide in double precision".into()));
+        }
+        prev = x;
+    }
+    Ok(out)
+}
+
 /// Total arc length of the edge, from the same arc-length map the spacing uses.
 pub fn arc_length(curve: &dyn ParametricCurve, cc: CurveCarrier) -> Result<f64> {
     Ok(ArcMap::new(curve, cc)?.length())

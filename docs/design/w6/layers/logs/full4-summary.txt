@@ -1,0 +1,47 @@
+binary target/release/deps/it-36d742d3b0462004
+full exit 0
+LDESIGN|schemes|{"copy": 61421, "equal": 29036, "map": 30386, "sweep": 12043, "trimesh": 1734}|pieces swept 12043|columns with a non-vertical step 0
+LDESIGN|heights|distinct vertex heights 27|from 0.000000 to 460.000000
+LDESIGN|edges|vertical edges in the columns 25469|owned by 2 or more pieces 25385
+LDESIGN|closure|rounds to the fixed point 9|per round (new heights, pieces that gained) [(4171, 652), (3983, 750), (359, 294), (293, 290), (269, 266), (265, 265), (93, 93), (21, 21), (1, 1)]
+LDESIGN|marks|edges with at least one mark 3950 of 25469|marks (edge, height) 11577|of which no owner of the edge asked for it by its own columns 6138 on 2618 edges
+LDESIGN|marks_own|edges with a mark from the columns of an owner piece alone 1621|marks 5439
+LDESIGN|components|pieces joined by a shared vertical edge: 5 components, largest [9725, 580, 580, 579, 579]
+LDESIGN|components|pieces joined by an edge a height travelled across (3274 edges): 9431 components, of which with more than one piece 289, largest [1401, 70, 70, 70, 70, 43, 43, 43]
+LDESIGN|distance|pieces by distance from an asking piece along spread edges (0 = asks): {0: 1369, 1: 917, 2: 818, 3: 25, 4: 24}|not reached 8890
+LDESIGN|marked_edges_next_to_unswept_volumes|0
+LDESIGN|smallest_gaps_between_distinct_heights|[0.4141000000000048, 0.5620000000000047, 1.7479999999999976, 2.0, 2.5400000000000205, 2.795899999999996, 3.3449999999999704, 3.358000000000004, 5.714999999999975, 5.714999999999989]
+LDESIGN|marked_edge_rows|scheme of the plan row of each marked edge {"equal": 3950}|volume copy classes in the plan 6782
+LDESIGN|rule_misses|(length in thousandths of cm, solved, rule) -> edges: {(2162, 2, 1): 397, (3358, 2, 1): 1745, (7885, 3, 1): 349, (12656, 2, 1): 528, (327977, 40, 33): 528, (375206, 46, 38): 24, (380164, 49, 38): 3}
+LDESIGN|rule|rule mode 0 (0 nearest, tie up; 1 tie down; 2 ceil) at goal 10 reproduces the solved count of 52934 of 61606 column edges
+LDESIGN|pieces|swept pieces 12043|asking (columns of different heights) 1369|reached from outside by the closure 2073|of which did not ask 1784
+LDESIGN|columns|pieces whose columns have different solved totals today 0|pieces that do not ask whose predicted layers differ from the solved ones 1759
+LDESIGN|bound|largest number of heights a piece gains from outside 20|largest layers added to one piece 11
+LDESIGN|added|layers added per piece, histogram {0: 9995, 1: 1443, 2: 49, 4: 1, 7: 528, 8: 24, 11: 3}
+LDESIGN|cells|cells of the swept pieces 30639096|cells added by the marks (layers of the closed heights less layers of today's own heights, same rule, x cells of a layer) 2390877 (tie up) 2390877 (tie down)|share 0.0780|against the solved counts of today 0
+LDESIGN|rows|today (columns - 1 per piece) 41597|new 112658|prefix terms in the new rows 96764
+LDESIGN|thickness|layers (piece, boundary to boundary) by thickness in cm: <1e-4 0; <1e-3 0; <1e-2 0; <0.1 0; <0.5 1157; <1 1422; <5 5840; <10 10244; >=10 9670
+LDESIGN|thinnest|TopoVolume#239|4.141000e-1
+LDESIGN|thinnest|TopoVolume#253|4.141000e-1
+LDESIGN|thinnest|TopoVolume#269|4.141000e-1
+LDESIGN|thinnest|TopoVolume#311|4.141000e-1
+LDESIGN|thinnest|TopoVolume#395|4.141000e-1
+LDESIGN|thinnest|TopoVolume#512|4.141000e-1
+LDESIGN|thinnest|TopoVolume#513|4.141000e-1
+LDESIGN|thinnest|TopoVolume#545|4.141000e-1
+LDESIGN|thinnest|TopoVolume#674|4.141000e-1
+LDESIGN|thinnest|TopoVolume#849|4.141000e-1
+LDESIGN|thinnest|TopoVolume#865|4.141000e-1
+LDESIGN|thinnest|TopoVolume#896|4.141000e-1
+LDESIGN|thin|layers thinner than the flat-cell limit of the determinant (1e-3) for the piece's cap triangles 0|smallest thickness over limit 5.0884e2
+LDESIGN|fixA|status will_run
+LDESIGN|fixA|estimated 34929545
+LDESIGN|fixA|edges fixed 10707|distinct counts 9|plan seconds 670.6
+LDESIGN|baseline|status will_run
+LDESIGN|baseline|estimated 34929545
+LDESIGN|stage|total|1814.4s
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 30:16.41
+	Maximum resident set size (kbytes): 41431796
+STEPS|base begin|searches 6|total steps 62360796|largest search 10393466
+STEPS|baseline begin|searches 6|total steps 62360796|largest search 10393466
+STEPS|variant A|searches 4|total steps 41573864|largest search 10393466
