@@ -482,3 +482,40 @@ The user approved the scope. Decisions on how it is run are the orchestrator's.
    10,393,466 steps per search, 48 times below the guard. The claim is not restated to fit: the growth is
    measured and explained first, and the margin is then put to the user.
 
+
+## F21 (orchestrator, 2026-12-19): W6-11, records of the combine
+
+Records under F6 item 3 and F20; the open questions of the wave go to the user and are not decided here.
+
+1. **Additions to the frozen crates** (`sm-scheme-api` only; list in `w611-report.md` section 10). TIDY: the
+   follow-ups of F19 item 3, and `Scheme::takes_carried_cuts()` in place of the name list `CARRY_SCHEMES` (a
+   sharpening: another crate's scheme names leave the contract). ESTIMATE: `Driver::estimate_cells_sized` beside
+   `estimate_cells`, used by `check_budget` (inside its delegation: `estimate_cells` and what it calls). MARKS:
+   the module `levels`, `Defaults.layers` and `layers_weight_floor`, `Scheme::level_columns` and
+   `Scheme::honours_slabs` (defaulted), `Plan.levels`, `Origin::Levels`, `GenCtx::edge_slabs` and `edge_marks`.
+2. **The marks are not the shape F19 item 2 and F20 item 4 named.** `beavrs-quality.md` section 10.6 asked for
+   `Requirements::edge_marks` with node-index marks. The design step of the wave replaced it by slabs (a count per
+   stretch between two heights), a closure over the plan's targets, and counts as `Fixed` rows; section 13 of that
+   document gives the reasons. The purpose is the one the user approved (a height shared by the pieces on an
+   edge, as an option); the shape is recorded here as built.
+3. **The option cannot be switched on in this tree.** LAYERS did not pass (F20 item 6): no op sets
+   `Defaults.layers` and no scheme returns level columns. The additions of item 1 are inert (skipped when empty,
+   `Off` or `None`; every off plan keeps its bytes) and `mesh.run`'s declaration is not widened (F20 item 5
+   applies when the switch is wired).
+4. **The red gate's doc comment was edited by PLANAR**, against its task text. Kept, because the old text said
+   the move warps the quads next to a nested cap, which is no longer true. The body, the `ignore` and both
+   assertions are byte-identical to main (checked by the final reviewer and by the orchestrator). This is no
+   precedent: a task does not touch that test.
+5. **ESTIMATE wrote `crates/sm-mesher/src/plan_query.rs`**, outside its ownership (commit `382b5b3e`). Accepted:
+   `mesh.plan` has to pass the size field for the sized estimate to reach the user. Open: `explain_plan` itself
+   still fills the no-field figure, which `mesh.plan` overwrites; a next wave passes the field through.
+6. **ESTIMATE's criterion as built.** The task's end test was 1.25 on each deck, never below, and a per-kind pin
+   on the mini fixture. Measured: 1.165 (17x17), 1.152 (mini), 1.140 (full deck), never below on any row. The
+   per-kind test asserts 1.25 on two representatives of a kind together, not per volume: one volume alone
+   (Volume#220) is at 1.29. A per-volume 1.25 was not in the task; it is not claimed.
+7. **SMALL is not merged, and its judge change needs an argument first.** Its branch makes the seeds 424242,
+   31337 and 777777 pass by comparing the ids C creates and retires by kind and not literally in the conformance
+   judge. That is a change of a criterion (F19 item 1): it goes to the user on its merits before the
+   `Overlay::next_serial` accessor is added and the task is rerun.
+8. **`shift-planarity.md` corrected at the combine** with the third review's two findings (the wording against
+   Option 2c, and the sentence on 5c that contradicted section 5), since the user decides from that document.
