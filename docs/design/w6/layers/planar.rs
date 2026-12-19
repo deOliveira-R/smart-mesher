@@ -1,8 +1,8 @@
 //! W6-11 LAYERS: where the `geom.planar` findings of the mini BEAVRS mesh are, with the option off and on.
 //! Not part of the suite: `planar.sh` copies it to `crates/sm-mesher/tests/it/w611planar.rs` on a cloud machine.
 //! Prints rows `PLANAR|...`: findings per owner volume (off, on), the owners that differ, and examples; and
-//! (`PERFACE|...`) the per-face set difference: every lateral quad is keyed by (owner volume, model face, footprint
-//! of its nodes in x and y), the column it lies in, with its z range (the layer), its deviation over the threshold
+//! (`PERFACE|...`) the per-face set difference: every lateral quad is keyed by (owner volume, model face, centroid
+//! in x and y to 1e-3 cm), the column it lies in, with its z range (the layer), its deviation over the threshold
 //! (`dev / sqrt(area) / 1e-6`, the ratio the validator compares with 1) and whether it was found.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -76,10 +76,9 @@ fn one(level: bool, mv: bool) -> (BTreeMap<u64, Vec<String>>, Quads) {
             continue;
         }
         let (l, _) = m.face_cells(fi);
-        let q = |t: f64| (t * 1e6).round() as i64;
-        let mut xy: Vec<(i64, i64)> = p.iter().map(|a| (q(a[0]), q(a[1]))).collect();
-        xy.sort_unstable();
-        xy.dedup();
+        // The column: the centroid of the quad in x and y to a thousandth of a cm (nodes of a curved
+        // face move by tens of millionths of a cm between layers, so the nodes themselves are no key).
+        let xy = vec![((c[0] * 1e3).round() as i64, (c[1] * 1e3).round() as i64)];
         let zlo = p.iter().map(|a| a[2]).fold(f64::INFINITY, f64::min);
         let zhi = p.iter().map(|a| a[2]).fold(f64::NEG_INFINITY, f64::max);
         quads.entry((m.cell_class(l).entity.serial(), m.classification(sm_mesh_api::MeshEntityKind::Face, f as u32).entity.serial(), xy)).or_default().push((zlo, zhi, ratio, hit));
@@ -130,6 +129,28 @@ fn w611_planar() {
                 }
                 println!("PERFACE|{tag}|owner Volume#{} face#{} col {:?}|off {} quads: {}|on {} quads: {}", key.0, key.1, key.2, fa.len(), fmt(&a), fb.len(), fmt(&b));
             }
+        }
+        // Per column: how many found on each side, summed over the columns that differ.
+        let (mut up, mut down, mut same_n) = (0usize, 0usize, 0usize);
+        for key in qoff.keys().chain(qon.keys()).collect::<BTreeSet<_>>() {
+            let n = |q: &Quads| q.get(key).map_or(0, |v| v.iter().filter(|x| x.3).count());
+            let (a, b) = (n(&qoff), n(&qon));
+            match a.cmp(&b) {
+                std::cmp::Ordering::Less => up += b - a,
+                std::cmp::Ordering::Greater => down += a - b,
+                _ => same_n += a,
+            }
+        }
+        println!("PERFACE|{tag}|columns: findings in columns with equal counts {same_n}|more on (sum) {up}|more off (sum) {down}");
+        for (side, q) in [("off", &qoff), ("on", &qon)] {
+            let mut by_h = [0usize; 4];
+            let mut by_r = [0usize; 5];
+            for v in q.values().flatten().filter(|x| x.3) {
+                let h = v.1 - v.0;
+                by_h[if h < 1.0 { 0 } else if h < 3.0 { 1 } else if h < 6.0 { 2 } else { 3 }] += 1;
+                by_r[if v.2 < 1.5 { 0 } else if v.2 < 3.0 { 1 } else if v.2 < 10.0 { 2 } else if v.2 < 100.0 { 3 } else { 4 }] += 1;
+            }
+            println!("PERFACE|{tag}|{side} found by layer height <1 {}|<3 {}|<6 {}|>=6 {} cm; by ratio <1.5 {}|<3 {}|<10 {}|<100 {}|>=100 {}", by_h[0], by_h[1], by_h[2], by_h[3], by_r[0], by_r[1], by_r[2], by_r[3], by_r[4]);
         }
         println!("PERFACE|{tag}|found on both sides (same z range) {both}|only off {only_off}|only on {only_on}|columns with a different count: new {cols_new}, more {cols_more}");
         println!("PERFACE|{tag}|ratio of the found quads in columns that differ (on side): <1.5 {}|<3 {}|<10 {}|<100 {}|>=100 {}", hist[0], hist[1], hist[2], hist[3], hist[4]);
