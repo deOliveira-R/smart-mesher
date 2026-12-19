@@ -519,3 +519,23 @@ Records under F6 item 3 and F20; the open questions of the wave go to the user a
    `Overlay::next_serial` accessor is added and the task is rerun.
 8. **`shift-planarity.md` corrected at the combine** with the third review's two findings (the wording against
    Option 2c, and the sentence on 5c that contradicted section 5), since the user decides from that document.
+
+## F22 (user, 2026-12-19): after W6-11
+
+The user's decisions on the four questions of `w611-report.md`, and the scope of W6-12 that follows from them.
+
+1. **The gradual shift: explore the second option**, wedges kept and their side faces judged by a twist angle
+   (`shift-planarity.md` option 5c). Explore, not adopt: W6-12 writes the criterion and its argument on the merits
+   (what the consumers need, independent of this mesh), measures it, and brings it to the user. The validator, the
+   red gate and its CI job are not touched by a task; the criterion changes only by a later decision of the user
+   (F19 item 1).
+2. **Level layers wait for the shift.** The step is rerun on the fixed volume move once the shift is decided. Its
+   end test (never worse on validity) stays as written.
+3. **The effort guard keeps its value** (`DEFAULT_MAX_STEPS` 5e8). Its rustdoc and test are restated to the
+   measured margin with its cause: 48 times the largest search of the full deck (10,393,466 steps; the component
+   grew with the 2,311 volumes W6-10 made sweepable), about 275 s at the guard on c3-standard-8.
+4. **The conformance judge of the two-writer test** compares the ids a command itself created and retired by kind
+   and count, and the ids of the input state literally. Accepted on its merits: such ids are names the allocator
+   gives, different between the two states compared, and created ids were already compared by kind; the
+   behaviour compared is unchanged. With it, the accessor `Overlay::next_serial(&self) -> [u64; 3]` is added to
+   `sm-topo-api` (a read of a `Copy` field; a sharpening, F6 item 3), delegated to the task that needs it.
