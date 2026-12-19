@@ -1,0 +1,12 @@
+SHIFT|layers|Volume#170|z_lo 40.520000|z_hi 50.104167|edges 1860|mean xy shift 6.374e-6|max 5.667e-5
+SHIFT|layers|Volume#170|z_lo 50.104167|z_hi 59.688333|edges 1860|mean xy shift 6.374e-6|max 5.667e-5
+SHIFT|layers|Volume#170|z_lo 59.688333|z_hi 69.272500|edges 1860|mean xy shift 6.374e-6|max 5.667e-5
+SHIFT|layers|Volume#170|z_lo 69.272500|z_hi 78.856667|edges 1860|mean xy shift 6.374e-6|max 5.667e-5
+SHIFT|layers|Volume#170|z_lo 78.856667|z_hi 88.440833|edges 1860|mean xy shift 6.374e-6|max 5.667e-5
+SHIFT|layers|Volume#170|z_lo 88.440833|z_hi 98.025000|edges 1860|mean xy shift 1.687e-4|max 4.825e-4
+SHIFT|layers|Volume#401|z_lo 40.520000|z_hi 50.104167|edges 3564|mean xy shift 7.997e-6|max 5.667e-5
+SHIFT|layers|Volume#401|z_lo 50.104167|z_hi 59.688333|edges 3564|mean xy shift 7.997e-6|max 5.667e-5
+SHIFT|layers|Volume#401|z_lo 59.688333|z_hi 69.272500|edges 3564|mean xy shift 7.997e-6|max 5.667e-5
+SHIFT|layers|Volume#401|z_lo 69.272500|z_hi 78.856667|edges 3564|mean xy shift 7.997e-6|max 5.667e-5
+SHIFT|layers|Volume#401|z_lo 78.856667|z_hi 88.440833|edges 3564|mean xy shift 7.997e-6|max 5.667e-5
+SHIFT|layers|Volume#401|z_lo 88.440833|z_hi 98.025000|edges 3564|mean xy shift 2.125e-4|max 4.834e-4
