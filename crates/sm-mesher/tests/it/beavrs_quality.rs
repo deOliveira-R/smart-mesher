@@ -334,11 +334,6 @@ fn level_layers_make_every_wedge_of_the_mini_beavrs_mesh_horizontal() {
     // The criterion: none with it, in any piece.
     assert_eq!(on.slanted, 0, "slanted wedges with the option on, per volume {:?}", on.slanted_volumes);
     assert!(on.nonconformal.is_empty(), "not conformal: {:?}", on.nonconformal);
-    // Valid at least as well as before.
-    for (key, what) in [("valid", "before the move"), ("final_valid", "after the move")] {
-        let (a, b) = (total(&on.out, key), total(&off.out, key));
-        assert!(a <= b, "{what}: {a} findings with the option, {b} without");
-    }
     for r in [&off, &on] {
         for key in ["valid_codes", "bycode"] {
             let codes = one(r, key);
@@ -377,6 +372,23 @@ fn level_layers_make_every_wedge_of_the_mini_beavrs_mesh_horizontal() {
     assert!(worst < 1e-9, "a volume differs from its CAD volume by {worst:.3e} relative");
     let refused: f64 = cad.iter().filter(|(id, _)| !mesh.contains_key(id)).map(|(_, c)| c).sum();
     assert!(((mesh.values().sum::<f64>() + refused) - BOX).abs() < 1e-9 * BOX);
+}
+
+/// CRITERION (end test of LAYERS): with the option on the mesh is valid at least as well as without it: the
+/// findings of the red gate (`beavrs_sweep::the_mini_beavrs_mesh_is_valid_at_the_default_planarity`), before and
+/// after the volume-preserving move, are not more. It is **red**: 37,801 and 50,367 without the option, 37,811 and
+/// 50,409 with it (W6-11 LAYERS report, `docs/design/w6/layers/planar.rs`: the extra findings are quads of the
+/// near volumes of the gradual shift (F18 item 1) that sit at the threshold, and of two cylinder volumes after the
+/// move; a layer of another thickness moves a quad across the threshold `1e-6 sqrt(area)`). The criterion is not
+/// moved; the test fails until the orchestrator decides (a remedy in the shift, or a criterion argued on its merits).
+#[test]
+fn the_levelled_mini_beavrs_mesh_is_valid_at_least_as_well_as_without_the_option() {
+    let (off, on) = (mini_run(false), mini_run(true));
+    for (key, what) in [("valid", "before the move"), ("final_valid", "after the move")] {
+        let (a, b) = (total(&on.out, key), total(&off.out, key));
+        println!("LAYERS|findings {what}|off {b}|on {a}");
+        assert!(a <= b, "{what}: {a} findings with the option, {b} without");
+    }
 }
 
 /// The same mesh with the option on, on a second run and on 1 and 4 threads (state, topology and geometry hash).
