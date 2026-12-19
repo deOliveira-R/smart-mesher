@@ -344,6 +344,18 @@ impl<'a> GenCtx<'a> {
         self.plan.intervals(edge)
     }
 
+    /// The slabs of a vertical `edge` with level layers (the cuts as fractions of the edge, the intervals of each
+    /// slab), in the edge's own direction; `None` for an edge without marks.
+    pub fn edge_slabs(&self, edge: EntityId) -> Option<&crate::levels::EdgeSlabs> {
+        self.plan.levels.binary_search_by(|s| s.edge.cmp(&edge)).ok().map(|i| &self.plan.levels[i])
+    }
+
+    /// The marks of `edge` resolved: `(node index from the start vertex, fraction)` per cut, ascending along the
+    /// edge's own direction. Empty for an edge without marks. The node at a mark sits at its fraction.
+    pub fn edge_marks(&self, edge: EntityId) -> Vec<(u32, f64)> {
+        self.edge_slabs(edge).map(crate::levels::EdgeSlabs::marks).unwrap_or_default()
+    }
+
     /// Scheme-private data stored for `t` ([`Requirements::set_data`]).
     pub fn data(&self, t: Target) -> Option<&Params> {
         self.plan.target(t).map(|p| &p.data)
@@ -682,6 +694,12 @@ pub trait Scheme: Send + Sync {
     fn supports_groups(&self) -> bool {
         false
     }
+    /// True if the scheme conforms to the slit chains a face carries from its copy class
+    /// ([`crate::GenCtx::carried`], face-sets design 2), as the triangle schemes do (embedded
+    /// constraints). Any other scheme is passed over for a face that carries.
+    fn takes_carried_cuts(&self) -> bool {
+        false
+    }
     /// Can this scheme mesh `target`?
     fn applicability(&self, cx: &PlanCtx<'_>, target: Target, params: &Params) -> Applicability;
     /// Contribute requirements (impositions on children, roles, claims, copies, corner rules).
@@ -693,6 +711,24 @@ pub trait Scheme: Send + Sync {
     fn interval_constraints(&self, cx: &IntervalCtx<'_>, target: Target, params: &Params, out: &mut IntervalSink<'_>) -> Result<()> {
         let _ = (cx, target, params, out);
         Ok(())
+    }
+    /// The columns of `target` for level layers ([`crate::LayerMode::Level`]): the vertical edges each column walks
+    /// and the height of every vertex along the sweep axis. Called only in that mode, from the interval phase. The
+    /// default is `None` (the piece takes no part). See [`crate::levels`] for the conventions of heights and directions.
+    ///
+    /// # Errors
+    /// A scheme error naming the volume, e.g. for a column step that is not along the sweep axis.
+    fn level_columns(&self, cx: &IntervalCtx<'_>, target: Target, params: &Params) -> Result<Option<crate::levels::LevelColumns>> {
+        let _ = (cx, target, params);
+        Ok(None)
+    }
+    /// True if this scheme, as a curve scheme with `params`, places the nodes of an edge at the cuts of its
+    /// [`crate::EdgeSlabs`] (piecewise equal spacing between consecutive cuts). Default `false`: an edge with slabs
+    /// is refused for a scheme of the user's choice and moved to a scheme that does honour them if it was chosen
+    /// automatically.
+    fn honours_slabs(&self, params: &Params) -> bool {
+        let _ = params;
+        false
     }
     /// Generate the patch of `target`.
     fn generate(&self, cx: &GenCtx<'_>, target: Target, params: &Params) -> Result<Patch, GenerateFailure>;

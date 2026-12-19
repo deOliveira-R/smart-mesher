@@ -36,6 +36,7 @@ pub mod firm;
 pub mod geom;
 pub mod instances;
 pub mod intent;
+pub mod levels;
 pub mod patch;
 pub mod plan;
 mod planner;
@@ -63,6 +64,7 @@ pub use intent::{
     AutoPolicy, BoundaryLayerIntent, CommandSeq, CornerIntent, Defaults, EntityIntent, IntervalRequest, MeshGroup, MeshIntent, Params,
     RequestCascade, SchemeChoice, SchemeName, SizingSpec, TransformIntent,
 };
+pub use levels::{CapSide, EdgeSlabs, LayerMode, LevelColumn, LevelColumns};
 pub use patch::{ElemShape, Elements, NodeGrid, Patch, PatchBuilder, PatchNode, PatchSet, SchemeNote};
 pub use plan::{CopyClass, CopyMember, CopyMode, Footprint, Plan, TransformPlan};
 pub use problem::{

@@ -67,6 +67,34 @@ fn swept_paved_source_is_bulk_plus_boundary_term() {
     assert!((est - QUAD_FILL * (6.0 / (h * h) + 7.0)).abs() < 1e-9, "{est}");
 }
 
+/// W6-11: the size field lowers the interior density of a paved source face. A 2 x 3 face with
+/// 4 x 6 intervals (spacing 0.5), one layer: the estimate is `QUAD_FILL * (A * mean(h^-2) + nodes / 2)`.
+/// A field equal to the planned spacing changes nothing; a finer field does not raise the density
+/// (the planned boundary spacing is the densest the interior is taken to be); a coarser field of 1.0
+/// gives a mean between the coarse and the boundary density (the size grows from the boundary by at
+/// most `0.5 d`), so the estimate falls but stays above the all-coarse bound.
+#[test]
+fn a_size_field_lowers_the_interior_density_of_a_paved_source() {
+    const QUAD_FILL: f64 = 1.4;
+    let (topo, ids, model) = brick_setup([2.0, 3.0, 1.0]);
+    let reg = registry();
+    let (solver, picker) = (ReferenceIntervalSolver::default(), ReferenceCornerPicker);
+    let driver = Driver::new(&reg, &solver, &picker);
+    let sel = [ids.volume];
+    let input = MeshInput::new(&topo, &model, &WholeFaces, &sel);
+    let mut intent = counts(&ids, [4, 6, 1]);
+    intent.set_scheme(ids.volume, sweep_z(&ids));
+    intent.set_scheme(ids.faces[4], SchemeChoice::new("pave", Firmness::Hard));
+    let plan = driver.plan(&input, &intent).expect("plan");
+    let sized = |h: f64| Driver::estimate_cells_sized(&plan, &topo, &sel, Some(&sm_scheme_api::ConstantSize(h)));
+    let plain = Driver::estimate_cells(&plan, &topo, &sel);
+    assert!((plain - QUAD_FILL * (24.0 + 10.0)).abs() < 1e-9, "{plain}");
+    assert!((sized(0.5) - plain).abs() < 1e-9, "field equal to the spacing: {}", sized(0.5));
+    assert!((sized(0.25) - plain).abs() < 1e-9, "fine field: {}", sized(0.25));
+    let coarse = sized(1.0);
+    assert!(coarse < plain && coarse > QUAD_FILL * (6.0 * 1.0 + 10.0), "coarse field: {coarse} against {plain}");
+}
+
 #[test]
 fn structured_bricks_estimate_their_cell_count() {
     for n in [[2, 3, 4], [5, 1, 3], [1, 1, 1]] {

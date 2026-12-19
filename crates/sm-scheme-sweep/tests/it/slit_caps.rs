@@ -425,3 +425,275 @@ fn slit_ends_are_matched_vertices_and_the_fixture_is_what_it_says() {
     let s1 = ends(b.slits[1]);
     assert!((s1[0].0 - 1.5).abs() < 1e-12 && (s1[1].0 - 2.0).abs() < 1e-12, "{s1:?}");
 }
+
+/// W6-11 TIDY item 7: slits of four and five intervals have interior chain nodes (three and four of
+/// them). The sweep must give each a column that ends on its image in the next plane (the
+/// carried-slit branch of the emit), and the chains stay paths of mesh edges in every plane.
+#[test]
+fn slits_of_four_and_five_intervals_have_a_column_at_every_interior_chain_node() {
+    let (na, nb) = (4u32, 5u32);
+    let b = build(&[Slit::A, Slit::B, Slit::A], EPS, na, nb);
+    let out = mesh_with(&registry_tri(), &b.topo, &Model::new(), &b.volumes, &intent_of(&b), &Sequential).unwrap_or_else(|e| panic!("{e}"));
+    let m = &out.finished.mesh;
+    assert!(validate(m).is_empty(), "{:?}", validate(m));
+    assert!(nonconformal(m).is_empty(), "{:?}", nonconformal(m));
+    let all = coords(m);
+    // Every mesh edge, from every face.
+    let mut edges: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for f in 0..m.count(MeshEntityKind::Face) {
+        let vs = m.face_vertices(FaceIx::new(f));
+        for i in 0..vs.len() {
+            let (a, c) = (vs[i].get(), vs[(i + 1) % vs.len()].get());
+            edges.insert((a.min(c), a.max(c)));
+        }
+    }
+    let at = |p: (f64, f64), z: f64| all.iter().position(|q| (q[2] - z).abs() < 1e-9 && (q[0] - p.0).hypot(q[1] - p.1) < 1e-9);
+    for k in 0..3usize {
+        let (o, z) = (off(k, EPS), k as f64);
+        assert!(has_chain(m, z, (1.0 + o, 0.0), (1.0 + o, 0.5), na), "slit A at z = {z}");
+        assert!(has_chain(m, z, (2.0, 1.0 + o), (1.5, 1.0 + o), nb), "slit B at z = {z}");
+    }
+    // Interior nodes of the slit that is a real edge of plane 0 (A, `na` intervals): each is the foot of a
+    // column of three intervals whose first node lies one third up and within the morph of it.
+    let o = off(0, EPS);
+    for i in 1..na {
+        let p = (1.0 + o, 0.5 * f64::from(i) / f64::from(na));
+        let foot = at(p, 0.0).unwrap_or_else(|| panic!("the chain node {i} of slit A at z = 0"));
+        let up = edges
+            .iter()
+            .filter_map(|(a, c)| {
+                if *a == foot {
+                    Some(*c)
+                } else if *c == foot {
+                    Some(*a)
+                } else {
+                    None
+                }
+            })
+            .any(|q| (all[q][2] - 1.0 / 3.0).abs() < 1e-9 && (all[q][0] - p.0).hypot(all[q][1] - p.1) < 4.0 * EPS);
+        assert!(up, "the chain node {i} of slit A has no column");
+    }
+}
+
+/// The same slit (A) in two consecutive planes is a real edge of both frame faces, so no slit map is made and
+/// the interior nodes of its chain take their column end from the slit that one face walks both ways (the
+/// shared-edge branch of the emit). With 3 intervals the chain has two interior nodes per plane; each gets a
+/// column that runs to the other plane, the mesh is valid and conformal, and the chain stays a path of mesh edges.
+fn same_slit_in_consecutive_planes(eps: f64) {
+    let n = 3u32;
+    let b = build(&[Slit::A, Slit::A], eps, n, n);
+    let out = mesh_with(&registry_tri(), &b.topo, &Model::new(), &b.volumes, &intent_of(&b), &Sequential).unwrap_or_else(|e| panic!("{e}"));
+    let m = &out.finished.mesh;
+    assert!(validate(m).is_empty(), "eps {eps}: {:?}", validate(m));
+    assert!(nonconformal(m).is_empty(), "eps {eps}: {:?}", nonconformal(m));
+    let all = coords(m);
+    let mut edges: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for f in 0..m.count(MeshEntityKind::Face) {
+        let vs = m.face_vertices(FaceIx::new(f));
+        for i in 0..vs.len() {
+            let (a, c) = (vs[i].get(), vs[(i + 1) % vs.len()].get());
+            edges.insert((a.min(c), a.max(c)));
+        }
+    }
+    let at = |p: (f64, f64), z: f64| all.iter().position(|q| (q[2] - z).abs() < 1e-9 && (q[0] - p.0).hypot(q[1] - p.1) < 1e-9);
+    for k in 0..2usize {
+        let (o, z) = (off(k, eps), k as f64);
+        assert!(has_chain(m, z, (1.0 + o, 0.0), (1.0 + o, 0.5), n), "eps {eps}: slit A at z = {z}");
+        // The plane next to it, and the height of the first layer node of a column towards it.
+        let (z_next, z_layer) = if k == 0 { (1.0, 1.0 / 3.0) } else { (0.0, 2.0 / 3.0) };
+        for i in 1..n {
+            let p = (1.0 + o, 0.5 * f64::from(i) / f64::from(n));
+            let foot = at(p, z).unwrap_or_else(|| panic!("eps {eps}: chain node {i} of slit A at z = {z}"));
+            let up = edges
+                .iter()
+                .filter_map(|(a, c)| {
+                    if *a == foot {
+                        Some(*c)
+                    } else if *c == foot {
+                        Some(*a)
+                    } else {
+                        None
+                    }
+                })
+                .any(|q| (all[q][2] - z_layer).abs() < 1e-9 && (all[q][0] - p.0).hypot(all[q][1] - p.1) < 4.0 * eps.max(1e-9));
+            assert!(up, "eps {eps}: the chain node {i} of slit A at z = {z} has no column towards z = {z_next}");
+        }
+    }
+}
+
+/// W6-11 TIDY item 7, part 1 (review): the shared-edge branch, with a drift between the planes.
+#[test]
+fn a_slit_repeated_in_consecutive_planes_has_a_column_at_every_interior_chain_node() {
+    same_slit_in_consecutive_planes(EPS);
+}
+
+/// The same with no drift: the two chains coincide in plane projection.
+#[test]
+fn a_slit_repeated_in_consecutive_planes_without_drift_has_a_column_at_every_interior_chain_node() {
+    same_slit_in_consecutive_planes(0.0);
+}
+
+/// W6-11 TIDY item 7 (review): nested caps with a slit. A box `2 x 2 x 1` whose bottom is a frame strip, cut open by a
+/// slit from the corner `(0, 0)` to the corner `(0.5, 0.5)` of the inner square, and the inner square; the top is
+/// one face, assembled by a set copy. The strip walks the slit both ways and the slit is no edge of the top face
+/// (the top's own edges are its four sides), so the column ends of the slit's interior nodes come from the key
+/// table of the set copy (the `walked` clause of the nested-caps branch of the emit's `tops`).
+fn nested_slit_box(slit: u32) -> (Strips, EntityId) {
+    let mut topo = CellComplex::new();
+    let out = with_op(&mut topo, OpId(1), |t| {
+        let xy = |z: f64| [(0.0, 0.0, z), (2.0, 0.0, z), (2.0, 2.0, z), (0.0, 2.0, z)];
+        let inner = [(0.5, 0.5, 0.0), (1.5, 0.5, 0.0), (1.5, 1.5, 0.0), (0.5, 1.5, 0.0)];
+        let mut vid: BTreeMap<Key, EntityId> = BTreeMap::new();
+        let mut pts: BTreeMap<Key, Point3> = BTreeMap::new();
+        for (x, y, z) in xy(0.0).into_iter().chain(inner).chain(xy(1.0)) {
+            let p = Point3::new(x, y, z);
+            vid.insert(key(x, y, z), t.make_vertex(p)?);
+            pts.insert(key(x, y, z), p);
+        }
+        let (o, i, h): (Vec<Key>, Vec<Key>, Vec<Key>) = (
+            xy(0.0).iter().map(|p| key(p.0, p.1, p.2)).collect(),
+            inner.iter().map(|p| key(p.0, p.1, p.2)).collect(),
+            xy(1.0).iter().map(|p| key(p.0, p.1, p.2)).collect(),
+        );
+        let mut edges: BTreeMap<(Key, Key), EntityId> = BTreeMap::new();
+        let mut face = |t: &mut CellComplex, cyc: &[Key], outward: Vector3| -> Result<FaceUseSpec, sm_topo_api::fixtures::FixtureError> {
+            let mut c = cyc.to_vec();
+            let ps: Vec<Point3> = c.iter().map(|k| pts[k]).collect();
+            if newell(&ps).dot(outward) < 0.0 {
+                c.reverse();
+            }
+            let ps: Vec<Point3> = c.iter().map(|k| pts[k]).collect();
+            let normal = newell(&ps);
+            let mut loop_: Vec<CoedgeSpec> = Vec::new();
+            for j in 0..c.len() {
+                let (a, b) = (c[j], c[(j + 1) % c.len()]);
+                let k = (a.min(b), a.max(b));
+                let e = match edges.get(&k) {
+                    Some(e) => *e,
+                    None => {
+                        let d = pts[&k.1] - pts[&k.0];
+                        let curve = t.shapes_mut()?.add_curve(CurveDef::Line(Line::new(pts[&k.0], d)?))?;
+                        let e = t.make_edge(
+                            vid[&k.0],
+                            vid[&k.1],
+                            Some(CurveCarrier { curve, range: Interval::new(0.0, d.norm()), sense: Sense::Forward }),
+                        )?;
+                        edges.insert(k, e);
+                        e
+                    }
+                };
+                loop_.push(CoedgeSpec { edge: e, sense: if a < b { Sense::Forward } else { Sense::Reversed } });
+            }
+            let frame = Frame::from_z(pts[&c[0]], normal)?;
+            let surface = t.shapes_mut()?.add_surface(SurfaceDef::Plane(Plane { frame }))?;
+            let f = t.make_face(&[&loop_], Some(SurfaceCarrier { surface, sense: Sense::Forward }))?;
+            Ok(FaceUseSpec { face: f, side: Side::Left })
+        };
+        let down = Vector3::new(0.0, 0.0, -1.0);
+        let up = Vector3::new(0.0, 0.0, 1.0);
+        // The frame strip: the outer ring, the slit, the inner ring clockwise, the slit back.
+        let mut strip: Vec<Key> = o.clone();
+        strip.extend([o[0], i[0], i[3], i[2], i[1], i[0]]);
+        let bottom_strip = face(t, &strip, down)?;
+        let bottom_inner = face(t, &i, down)?;
+        let top = face(t, &h, up)?;
+        let sides = [Vector3::new(0.0, -1.0, 0.0), Vector3::new(1.0, 0.0, 0.0), Vector3::new(0.0, 1.0, 0.0), Vector3::new(-1.0, 0.0, 0.0)];
+        let mut uses = vec![bottom_strip, bottom_inner, top];
+        for (j, n) in sides.iter().enumerate() {
+            let k = (j + 1) % 4;
+            uses.push(face(t, &[o[j], o[k], h[k], h[j]], *n)?);
+        }
+        let v = t.make_volume(&[ShellSpec { kind: ShellKind::Outer, uses: &uses }])?;
+        t.make_body(&[v])?;
+        let slit_edge = edges[&(o[0].min(i[0]), o[0].max(i[0]))];
+        let counts: Vec<(EntityId, u32)> = edges
+            .iter()
+            .map(|(k, e)| {
+                let (a, b) = (pts[&k.0], pts[&k.1]);
+                let n = if (a.z - b.z).abs() > 0.5 {
+                    LAYERS
+                } else if *e == slit_edge {
+                    slit
+                } else if (b - a).norm() > 1.5 {
+                    4
+                } else {
+                    2
+                };
+                (*e, n)
+            })
+            .collect();
+        let frames = vec![(uses[0].face, uses[1].face), (uses[2].face, uses[2].face)];
+        Ok((Strips { topo: CellComplex::new(), volumes: vec![v], frames, slits: vec![slit_edge], counts }, slit_edge))
+    })
+    .expect("fixture");
+    (Strips { topo, ..out.0 }, out.1)
+}
+
+fn nested_slit_intent(b: &Strips) -> MeshIntent {
+    let mut it = MeshIntent::default();
+    for (e, n) in &b.counts {
+        it.set_intervals(*e, Firm::hard(IntervalRequest::Count(*n)));
+    }
+    let ((strip, inner), (top, _)) = (b.frames[0], b.frames[1]);
+    it.set_scheme(
+        b.volumes[0],
+        SchemeChoice::with_params("sweep", serde_json::json!({ "source": [strip, inner], "target": [top] }), Firmness::Hard),
+    );
+    it.set_scheme(strip, SchemeChoice::new("trimesh", Firmness::Hard));
+    it.set_scheme(inner, SchemeChoice::new("trimesh", Firmness::Hard));
+    it
+}
+
+#[test]
+fn a_slit_walked_both_ways_by_a_fine_source_of_a_set_copy_has_a_column_at_every_interior_node() {
+    let slit = 3u32;
+    let (b, slit_edge) = nested_slit_box(slit);
+    let p = plan_only(&registry_tri(), &b.topo, &Model::new(), &b.volumes, &nested_slit_intent(&b)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(p.problem.set_copies.len(), 1, "the top is assembled from the strip and the inner square");
+    assert_eq!(p.intervals(slit_edge), Some(slit));
+    let out = mesh_with(&registry_tri(), &b.topo, &Model::new(), &b.volumes, &nested_slit_intent(&b), &Sequential)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let m = &out.finished.mesh;
+    assert!(validate(m).is_empty(), "{:?}", validate(m));
+    assert!(nonconformal(m).is_empty(), "{:?}", nonconformal(m));
+    assert!((total_volume(m) - 4.0).abs() < 1e-9, "{}", total_volume(m));
+    for ci in 0..m.count(MeshEntityKind::Cell) {
+        assert_eq!(m.cell_faces(CellIx(ci as u32)).len(), 5, "wedges only");
+    }
+    // The slit is a path of mesh edges in the bottom and, copied, in the top.
+    for z in [0.0, 1.0] {
+        assert!(has_chain(m, z, (0.0, 0.0), (0.5, 0.5), slit), "slit at z = {z}");
+    }
+    // Each interior node of the slit is the foot of a column straight up, and the column reaches the top.
+    let all = coords(m);
+    let mut edges: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for f in 0..m.count(MeshEntityKind::Face) {
+        let vs = m.face_vertices(FaceIx::new(f));
+        for i in 0..vs.len() {
+            let (a, c) = (vs[i].get(), vs[(i + 1) % vs.len()].get());
+            edges.insert((a.min(c), a.max(c)));
+        }
+    }
+    let at = |p: (f64, f64), z: f64| all.iter().position(|q| (q[2] - z).abs() < 1e-9 && (q[0] - p.0).hypot(q[1] - p.1) < 1e-9);
+    for i in 1..slit {
+        let s = 0.5 * f64::from(i) / f64::from(slit);
+        let mut node = at((s, s), 0.0).unwrap_or_else(|| panic!("slit node {i} at z = 0"));
+        for layer in 1..=LAYERS {
+            let z = f64::from(layer) / f64::from(LAYERS);
+            let next = edges
+                .iter()
+                .filter_map(|(a, c)| {
+                    if *a == node {
+                        Some(*c)
+                    } else if *c == node {
+                        Some(*a)
+                    } else {
+                        None
+                    }
+                })
+                .find(|q| (all[*q][2] - z).abs() < 1e-9 && (all[*q][0] - s).hypot(all[*q][1] - s) < 1e-9)
+                .unwrap_or_else(|| panic!("slit node {i} has no column step to z = {z}"));
+            node = next;
+        }
+    }
+}

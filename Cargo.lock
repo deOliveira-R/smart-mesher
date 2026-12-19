@@ -1988,6 +1988,7 @@ dependencies = [
 name = "sm-scheme-curve"
 version = "0.0.0"
 dependencies = [
+ "proptest",
  "rayon",
  "serde",
  "serde_json",

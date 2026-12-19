@@ -439,3 +439,23 @@ planning error until ruling F11 item 5 is built, never `Off`).
   have a fresh mesh that is not the translated root (the triangle mesher decides on that noise;
   with a constant field all are equal). With tolerance 0 the classes that remain (8 volumes) are
   equal. Making the larger tolerance safe needs `sm-scheme-tri` to be insensitive to size noise.
+
+## W6-11: the estimate sees the size field, the assemblies and the Euler floor
+
+`Driver::estimate_cells_sized(plan, view, targets, size)` is `estimate_cells` with the size field of
+the planning run; `estimate_cells` is it without a field. The budget check of the driver passes the
+field it plans with. Changes to the estimate of a swept volume (the rest is unchanged; see
+`docs/design/w6/w611-report-estimate.md` for the measurements):
+
+- a face's mean `h^-2` is sampled from the field over the planar polygon through the planned
+  boundary nodes (16 x 16 grid, even-odd rule), the size limited by the growth from the planned
+  boundary (`h_b + 0.5 d`) and never denser than the planned boundary spacing;
+- a triangle-only face has at least `nodes + 2 * loops - 4` cells (a triangulation with no
+  interior node; exact, the boundary nodes are planned), which fixes the thin rings that were
+  under-counted to 0.3 of their cells;
+- a copy takes the estimate of its class root (once per root: the field is sampled once per
+  distinct face), a face assembled by a set copy the sum of its sources;
+- a sweep takes one axial count for all its sources (a ring inside a nested cap has no linking
+  edge at its own vertices; that left 12 of 371 volumes of the 3x3 fixture on the cube rule, 24
+  times too high);
+- `TRI_FILL` is 1.5 (1.46 is the largest measured on the faces of the three BEAVRS decks).

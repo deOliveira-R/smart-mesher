@@ -276,3 +276,19 @@ fn a_face_without_a_surface_carrier_uses_its_newell_plane() {
     assert!((mesh_area(m) - want).abs() <= 1e-12 * want, "{} vs {want}", mesh_area(m));
     assert!(min_angle_deg(m) >= 20.0);
 }
+
+/// W6-11 TIDY item 2: the three triangle schemes take the cuts a face carries from its copy class;
+/// no other scheme registered with them does (the planner asks the scheme, not a name list).
+#[test]
+fn the_triangle_schemes_take_carried_cuts_and_others_do_not() {
+    let mut reg = sm_scheme_api::SchemeRegistry::new();
+    sm_scheme_tri::register(&mut reg).expect("register");
+    for name in ["trimesh", "tridelaunay", "triadvance"] {
+        let s = reg.get(sm_scheme_api::SchemeDim::Surface, name).expect("registered");
+        assert!(s.takes_carried_cuts(), "{name}");
+    }
+    let stubs = sm_scheme_api::stubs::registry();
+    for name in ["map", "submap", "pave"] {
+        assert!(!stubs.get(sm_scheme_api::SchemeDim::Surface, name).expect("stub").takes_carried_cuts(), "{name}");
+    }
+}

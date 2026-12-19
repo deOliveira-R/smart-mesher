@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 
 /// How one face of a copy class holds a slit position.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct SlitHold {
     /// The face.
     pub face: EntityId,
@@ -34,6 +35,7 @@ pub struct SlitHold {
 
 /// A slit position of a copy class: one row per face of the class.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct SlitPos {
     /// The two vertices of the class root that the slit joins, ascending. The canonical direction
     /// of the position runs from the first to the second.

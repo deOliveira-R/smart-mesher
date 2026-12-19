@@ -50,9 +50,52 @@ impl Scheme for SetBrick {
     }
 }
 
+/// `map` with two switches in `params`: `read` (a face the scheme reads before it generates) and
+/// `own` (every element of the patch is owned by the face itself, which an assembly refuses).
+struct WrapMap;
+
+impl Scheme for WrapMap {
+    fn name(&self) -> &str {
+        "wrapmap"
+    }
+    fn dim(&self) -> SchemeDim {
+        SchemeDim::Surface
+    }
+    fn caps(&self, p: &Params) -> Caps {
+        stub_schemes::Map.caps(p)
+    }
+    fn applicability(&self, cx: &PlanCtx<'_>, t: Target, p: &Params) -> Applicability {
+        stub_schemes::Map.applicability(cx, t, p)
+    }
+    fn requirements(&self, cx: &PlanCtx<'_>, t: Target, p: &Params, out: &mut Requirements<'_>) -> sm_scheme_api::Result<()> {
+        stub_schemes::Map.requirements(cx, t, p, out)?;
+        if let Some(face) = p.get::<EntityId>("wrapmap", "read")? {
+            out.reads(Target::Surface(face));
+        }
+        Ok(())
+    }
+    fn interval_constraints(
+        &self,
+        cx: &sm_scheme_api::IntervalCtx<'_>,
+        t: Target,
+        p: &Params,
+        out: &mut sm_scheme_api::IntervalSink<'_>,
+    ) -> sm_scheme_api::Result<()> {
+        stub_schemes::Map.interval_constraints(cx, t, p, out)
+    }
+    fn generate(&self, cx: &GenCtx<'_>, t: Target, p: &Params) -> Result<Patch, GenerateFailure> {
+        let mut patch = stub_schemes::Map.generate(cx, t, p)?;
+        if let (Ok(Some(true)), Target::Surface(f)) = (p.get::<bool>("wrapmap", "own"), t) {
+            patch.owners = vec![f; patch.elements.len()];
+        }
+        Ok(patch)
+    }
+}
+
 fn registry() -> SchemeRegistry {
     let mut reg = stub_schemes::registry();
     reg.register(Box::new(SetBrick)).expect("register setbrick");
+    reg.register(Box::new(WrapMap)).expect("register wrapmap");
     reg
 }
 
@@ -318,4 +361,47 @@ fn volumes_touched_by_a_set_copy_stay_out_of_instancing() {
     // The stats keep their bytes when no set copy is involved.
     let none = sm_scheme_api::InstanceStats::default();
     assert!(serde_json::to_value(&none).unwrap().get("excluded_face_sets").is_none());
+}
+
+// ---- W6-11 TIDY item 7: what no test reached before
+
+#[test]
+fn a_dependency_cycle_through_an_assembled_face_is_the_refusal_of_the_set_copy_volume() {
+    let (topo, fx, mut intent) = one_brick();
+    // A source face reads the face its own set copy assembles from it.
+    intent.set_scheme(fx.sources[0], SchemeChoice::with_params("wrapmap", serde_json::json!({ "read": fx.target }), Firmness::Hard));
+    let msg = refusal(plan_of(&topo, &[fx.volume], &intent).expect_err("cycle"), fx.volume);
+    assert!(msg.contains("dependency cycle through the set copy"), "{msg}");
+    // Without the read the same intent plans.
+    intent.set_scheme(fx.sources[0], SchemeChoice::with_params("wrapmap", serde_json::json!({}), Firmness::Hard));
+    plan_of(&topo, &[fx.volume], &intent).expect("no cycle");
+}
+
+#[test]
+fn a_generation_failure_of_an_assembly_names_the_set_copy_and_a_hard_volume_scheme_stays_the_runs_error() {
+    use sm_mesh_api::SerialAlloc;
+    use sm_mesh_api::reference::ReferenceBuilder;
+    let (topo, fx, mut intent) = one_brick();
+    // A source whose elements are owned: the assembly refuses it when it runs.
+    intent.set_scheme(fx.sources[0], SchemeChoice::with_params("wrapmap", serde_json::json!({ "own": true }), Firmness::Hard));
+    let plan = plan_of(&topo, &[fx.volume], &intent).expect("the plan is fine");
+    let set = plan.problem.set_copies[0].id;
+    let reg = registry();
+    let (solver, picker) = (ReferenceIntervalSolver::default(), ReferenceCornerPicker);
+    let driver = Driver::new(&reg, &solver, &picker);
+    let model = Model::new();
+    let vols = [fx.volume];
+    let input = MeshInput::new(&topo, &model, &WholeFaces, &vols);
+    let Err(e) = driver.generate(&input, &plan, &Sequential) else { panic!("the assembly must refuse the owned elements") };
+    match e {
+        SchemeError::CopyMismatch { constraint, reason } => {
+            assert_eq!(constraint, set);
+            assert!(reason.contains("set copy to") && reason.contains("owned by claimed children"), "{reason}");
+        }
+        other => panic!("expected CopyMismatch naming the set copy, got {other:?}"),
+    }
+    // The scheme of the volume is hard (the sweep under `prism` is): the re-plan cannot drop it and
+    // the error ends the run instead of a fallback.
+    let run = driver.mesh(&input, &intent, &Sequential, ReferenceBuilder::new(), &mut SerialAlloc::new());
+    assert!(run.is_err(), "a hard volume scheme has no fallback");
 }
