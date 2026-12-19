@@ -27,6 +27,7 @@ mod morph_caps;
 mod nested_caps;
 mod ops;
 mod plan_blame;
+mod plan_explain;
 mod plan_p1_deck;
 mod planar_move;
 mod polyhedron;
