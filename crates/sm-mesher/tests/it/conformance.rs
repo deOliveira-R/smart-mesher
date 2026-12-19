@@ -758,9 +758,17 @@ fn z_caps(s: &State, vol: EntityId) -> (EntityId, EntityId) {
 /// swept along z; `P` cuts `V3` (the neighbour of `V2` on its far side) at `z = 0.4`, which puts a vertex at that
 /// height on the vertical edges that `V2` shares with `V3` and on no edge of `V1`.
 fn levelled_lattice() -> (Server, Vec<Step>, Step) {
+    lattice_with_option(true)
+}
+
+/// [`levelled_lattice`] with the option on or off (the twin control).
+fn lattice_with_option(level: bool) -> (Server, Vec<Step>, Step) {
     let s = lattice();
     let st = state(&s);
-    let mut setup = vec![step("mesh.default_layers", json!({"mode": "level"})), size(&[v(1), v(2)], 0.25)];
+    let mut setup = vec![size(&[v(1), v(2)], 0.25)];
+    if level {
+        setup.insert(0, step("mesh.default_layers", json!({"mode": "level"})));
+    }
     for n in [1, 2] {
         let (lo, hi) = z_caps(&st, v(n));
         setup.push(step(
@@ -771,6 +779,21 @@ fn levelled_lattice() -> (Server, Vec<Step>, Step) {
     let cut =
         step("model.webcut_plane", json!({"targets": ids(&[body_n(3)]), "plane": {"origin": [0.0, 0.0, 0.4], "normal": [0.0, 0.0, 1.0]}}));
     (s, setup, cut)
+}
+
+/// The design's positive case (12.6): the run of `V1` alone, option on, does not read the far column of its
+/// neighbour `V2` (not a target), though the star holds `V2`. An empty declaration agrees after the cut of `V3`.
+#[test]
+fn a_levelled_run_of_one_target_does_not_carry_the_heights_of_a_neighbour_that_is_not_a_target() {
+    let (s, setup, cut) = levelled_lattice();
+    let (s, x, px) = pair_from(s, &setup, &[cut]);
+    let (reg, c) = (registry(&s), run(&[v(1)]));
+    let rec = record(&reg, &c);
+    let empty: Box<dyn Fn(&State) -> Uses> = Box::new(|_: &State| Uses::Some(UseSet::new()));
+    match judge(&*empty, &rec, &x, &px, Footprint::Cobound) {
+        Verdict::Agrees { ok: true } => {}
+        other => panic!("{other:?}"),
+    }
 }
 
 /// A levelled run of `V1` and nothing farther: the cut that `P` makes on `V9`, two bricks away from `V1`'s star,
@@ -789,6 +812,77 @@ fn a_levelled_run_does_not_read_a_neighbour_outside_its_targets() {
     match judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound) {
         Verdict::Agrees { ok: true } => {}
         other => panic!("{other:?}"),
+    }
+}
+
+/// The heights of the vertices of the mesh that `C` made about `vol` (one mesh holds all the targets), per column
+/// `(x, y)` (millionths of cm) over the footprint of the unit brick at the origin, `V1`.
+fn heights_of(s: &State, d: &Delta, vol: EntityId) -> Option<BTreeMap<(i64, i64), Vec<i64>>> {
+    let layer = s.layer::<MeshLayer>().expect("meshes");
+    let id = d.created.iter().filter(|i| i.kind() == EntityKind::Mesh).find(|i| layer.get(**i).is_some_and(|e| e.selection.contains(&vol)))?;
+    let co = layer.get(*id)?.mesh().coords();
+    let q = |t: f64| (t * 1e6).round() as i64;
+    let mut cols: BTreeMap<(i64, i64), Vec<i64>> = BTreeMap::new();
+    for i in (0..co.len()).filter(|i| co.x[*i] < 1.0 + 1e-9 && co.y[*i] < 1.0 + 1e-9) {
+        cols.entry((q(co.x[i]), q(co.y[i]))).or_default().push(q(co.z[i]));
+    }
+    for z in cols.values_mut() {
+        z.sort_unstable();
+        z.dedup();
+    }
+    Some(cols)
+}
+
+/// The twin control of `a_levelled_run_reads_the_heights_of_all_the_columns_of_its_targets`: the cut of `V3` at
+/// `z = 0.4` changes the layer heights of `V1` (which does not touch `V3`) with the option on and leaves them
+/// alone with the option off; and a run of `V1` alone does not change, option on (its closure stops at the
+/// targets). So the heights are read through the vertical edges `V1` shares with the other target.
+#[test]
+fn the_heights_of_a_neighbour_target_reach_a_piece_only_with_the_option() {
+    let mut changed = BTreeMap::new();
+    for level in [true, false] {
+        let (s, setup, cut) = lattice_with_option(level);
+        let (s, x, px) = pair_from(s, &setup, &[cut]);
+        let reg = registry(&s);
+        for targets in [vec![v(1), v(2)], vec![v(1)]] {
+            let rec = record(&reg, &run(&targets));
+            let ((sx, dx), (spx, dpx)) = (run_at(&x, &rec).expect("X"), run_at(&px, &rec).expect("PX"));
+            let (a, b) = (heights_of(&sx, &dx, v(1)).expect("V1 meshed"), heights_of(&spx, &dpx, v(1)).expect("V1 meshed"));
+            assert!(!a.is_empty(), "V1 has vertices");
+            changed.insert((level, targets.len()), a != b);
+        }
+    }
+    assert_eq!(changed[&(true, 2)], true, "option on, V1 and V2: the heights of V1 change");
+    assert_eq!(changed[&(false, 2)], false, "option off: V1 is unchanged by the cut of V3");
+    assert_eq!(changed[&(true, 1)], false, "option on, V1 alone: the closure stops at the targets");
+}
+
+/// The narrowing that matters for the option: the rows of the run of `V1` and `V2` cut down to the closure of
+/// `V1` (the vertices, edges and faces of the other target, which carry the heights it passes to `V1`, forgotten).
+/// The cut of `V3` is then outside the declared uses and the run means something else. The twin control above shows
+/// that `V1` itself moves only with the option on; `V2` moves with either, so this verdict alone does not isolate
+/// the option, and the two tests together do.
+#[test]
+fn narrowed_forget_the_closure_of_a_neighbour_target_in_a_levelled_run() {
+    let (s, setup, cut) = levelled_lattice();
+    let own = closure(&state(&s), &[v(1)]);
+    let (s, x, px) = pair_from(s, &setup, &[cut]);
+    let (reg, c) = (registry(&s), run(&[v(1), v(2)]));
+    let rec = record(&reg, &c);
+    match judge(&*full(&reg, &rec), &rec, &x, &px, Footprint::Cobound) {
+        Verdict::Inside(_) => {}
+        other => panic!("the full declaration must put the cut inside the uses: {other:?}"),
+    }
+    let narrow = narrowed(&reg, &rec, move |_, u| {
+        for name in [names::MODEL, names::INTENT, names::MESHES] {
+            if let Some(l) = u.layers.get_mut(name) {
+                l.ids.retain(|i| own.contains(i));
+            }
+        }
+    });
+    match judge(&*narrow, &rec, &x, &px, Footprint::Cobound) {
+        Verdict::Violation(which, why) => assert_eq!(which, "content", "{why}"),
+        other => panic!("the narrowed declaration was not caught: {other:?}"),
     }
 }
 

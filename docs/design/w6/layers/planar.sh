@@ -9,3 +9,5 @@ cargo test -p sm-mesher --test it w611planar -- --ignored --nocapture > "$OUT/pl
 echo "exit $?" >> "$OUT/summary.txt"
 grep '^PLANAR|' "$OUT/planar.log" | cut -c1-600 >> "$OUT/summary.txt"
 tail -5 "$OUT/planar.log" >> "$OUT/summary.txt"
+grep '^PERFACE|' "$OUT/planar.log" > "$OUT/perface.txt"
+grep '^PERFACE|.*found on both\|^PERFACE|.*ratio of the found' "$OUT/planar.log" >> "$OUT/summary.txt"

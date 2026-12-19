@@ -1,16 +1,22 @@
 //! W6-11 LAYERS: where the `geom.planar` findings of the mini BEAVRS mesh are, with the option off and on.
 //! Not part of the suite: `planar.sh` copies it to `crates/sm-mesher/tests/it/w611planar.rs` on a cloud machine.
-//! Prints rows `PLANAR|...`: findings per owner volume (off, on), the owners that differ, and examples.
+//! Prints rows `PLANAR|...`: findings per owner volume (off, on), the owners that differ, and examples; and
+//! (`PERFACE|...`) the per-face set difference: every lateral quad is keyed by (owner volume, model face, footprint
+//! of its nodes in x and y), the column it lies in, with its z range (the layer), its deviation over the threshold
+//! (`dev / sqrt(area) / 1e-6`, the ratio the validator compares with 1) and whether it was found.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::beavrs_sweep::{SIZING, lines, mini, sweepable};
 use crate::prism::{imported, script};
 use sm_core::EntityId;
 use sm_layer_api::MeshLayer;
-use sm_mesh_api::{GeomTol, MeshEntity, MeshRead, validate_geometry};
+use sm_mesh_api::{FaceIx, GeomTol, MeshEntity, MeshRead, validate_geometry};
 
-fn one(level: bool, mv: bool) -> BTreeMap<u64, Vec<String>> {
+/// A quad of the mesh: `(zlo, zhi, ratio, found)`; the key is the column it lies in.
+type Quads = BTreeMap<(u64, u64, Vec<(i64, i64)>), Vec<(f64, f64, f64, bool)>>;
+
+fn one(level: bool, mv: bool) -> (BTreeMap<u64, Vec<String>>, Quads) {
     let (ok, _) = sweepable();
     let list = ok.join(", ");
     let mut s = imported(&mini());
@@ -30,41 +36,102 @@ fn one(level: bool, mv: bool) -> BTreeMap<u64, Vec<String>> {
     let m: &dyn MeshRead = state.layer::<MeshLayer>().expect("meshes").get(id).expect("mesh").mesh();
     let co = m.coords();
     let mut per: BTreeMap<u64, Vec<String>> = BTreeMap::new();
+    let mut found: BTreeSet<usize> = BTreeSet::new();
     for v in validate_geometry(m, &GeomTol::new()) {
         let Some(MeshEntity::Face(f)) = v.entity else { continue };
+        found.insert(f.get());
         let (l, r) = m.face_cells(f);
         let owner = m.cell_class(l).entity.serial();
         let _ = r;
         let nodes = Some(m.face_vertices(f)).map(|vs| vs.iter().map(|x| format!("({:.6},{:.6},{:.6})", co.x[x.get()], co.y[x.get()], co.z[x.get()])).collect::<Vec<_>>().join(" ")).unwrap_or_default();
         per.entry(owner).or_default().push(format!("{} | {}", v.detail, nodes));
     }
-    per
+    // Every quad that is found or within half of the threshold, by column.
+    let mut quads: Quads = BTreeMap::new();
+    for f in 0..m.count(sm_mesh_api::MeshEntityKind::Face) {
+        let fi = FaceIx::new(f);
+        let vs = m.face_vertices(fi);
+        if vs.len() != 4 {
+            continue;
+        }
+        let p: Vec<[f64; 3]> = vs.iter().map(|v| [co.x[v.get()], co.y[v.get()], co.z[v.get()]]).collect();
+        // Newell normal; the apex is the mean of the nodes (the validator's apex differs by a constant of the order of the deviation).
+        let mut n = [0.0f64; 3];
+        for i in 0..4 {
+            let (a, b) = (p[i], p[(i + 1) % 4]);
+            n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+            n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+            n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+        }
+        let area2 = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        if area2 <= 0.0 {
+            continue;
+        }
+        let nh = [n[0] / area2, n[1] / area2, n[2] / area2];
+        let c = [0, 1, 2].map(|k| p.iter().map(|q| q[k]).sum::<f64>() / 4.0);
+        let dev = p.iter().map(|q| ((q[0] - c[0]) * nh[0] + (q[1] - c[1]) * nh[1] + (q[2] - c[2]) * nh[2]).abs()).fold(0.0, f64::max);
+        let ratio = dev / (area2 / 2.0).sqrt() / 1e-6;
+        let hit = found.contains(&f);
+        if !hit && ratio < 0.5 {
+            continue;
+        }
+        let (l, _) = m.face_cells(fi);
+        let q = |t: f64| (t * 1e6).round() as i64;
+        let mut xy: Vec<(i64, i64)> = p.iter().map(|a| (q(a[0]), q(a[1]))).collect();
+        xy.sort_unstable();
+        xy.dedup();
+        let zlo = p.iter().map(|a| a[2]).fold(f64::INFINITY, f64::min);
+        let zhi = p.iter().map(|a| a[2]).fold(f64::NEG_INFINITY, f64::max);
+        quads.entry((m.cell_class(l).entity.serial(), m.classification(sm_mesh_api::MeshEntityKind::Face, f as u32).entity.serial(), xy)).or_default().push((zlo, zhi, ratio, hit));
+    }
+    (per, quads)
 }
 
 #[test]
 #[ignore]
 fn w611_planar() {
     for mv in [false, true] {
-        let (off, on) = (one(false, mv), one(true, mv));
+        let ((off, qoff), (on, qon)) = (one(false, mv), one(true, mv));
         let tag = if mv { "after" } else { "before" };
         println!("PLANAR|{tag}|total|off {}|on {}", off.values().map(Vec::len).sum::<usize>(), on.values().map(Vec::len).sum::<usize>());
-        let keys: std::collections::BTreeSet<u64> = off.keys().chain(on.keys()).copied().collect();
+        let keys: BTreeSet<u64> = off.keys().chain(on.keys()).copied().collect();
         let mut more = 0usize;
         for k in keys {
             let (a, b) = (off.get(&k).map_or(0, Vec::len), on.get(&k).map_or(0, Vec::len));
             if a != b {
                 println!("PLANAR|{tag}|owner Volume#{k}|off {a}|on {b}");
                 more += 1;
-                if more <= 6 {
-                    for e in off.get(&k).into_iter().flatten().take(2) {
-                        println!("PLANAR|{tag}|example off|Volume#{k}|{e}");
-                    }
-                    for e in on.get(&k).into_iter().flatten().take(3) {
-                        println!("PLANAR|{tag}|example on|Volume#{k}|{e}");
-                    }
-                }
             }
         }
         println!("PLANAR|{tag}|owners that differ|{more}");
+        // The per-face set difference. A column is one key; a found quad of one side is compared with the other side.
+        let fmt = |q: &[(f64, f64, f64, bool)]| q.iter().map(|(a, b, r, h)| format!("[{a:.4},{b:.4}] h={:.4} ratio={r:.2}{}", b - a, if *h { " FOUND" } else { "" })).collect::<Vec<_>>().join("; ");
+        let (mut both, mut only_off, mut only_on, mut cols_new, mut cols_more) = (0, 0, 0, 0, 0);
+        let mut hist = [0usize; 5];
+        let cols: BTreeSet<_> = qoff.keys().chain(qon.keys()).cloned().collect();
+        for key in cols {
+            let (a, b) = (qoff.get(&key).cloned().unwrap_or_default(), qon.get(&key).cloned().unwrap_or_default());
+            let (fa, fb): (Vec<_>, Vec<_>) = (a.iter().filter(|q| q.3).cloned().collect(), b.iter().filter(|q| q.3).cloned().collect());
+            if fa.is_empty() && fb.is_empty() {
+                continue;
+            }
+            // The z ranges found on both sides are the same quad only if the layers agree; count by range overlap of at least half.
+            let same = |p: &(f64, f64, f64, bool), q: &(f64, f64, f64, bool)| (p.0 - q.0).abs() < 1e-6 && (p.1 - q.1).abs() < 1e-6;
+            let n_both = fa.iter().filter(|p| fb.iter().any(|q| same(p, q))).count();
+            both += n_both;
+            only_off += fa.len() - n_both;
+            only_on += fb.len() - n_both;
+            if fb.len() != fa.len() {
+                if fa.is_empty() { cols_new += 1 } else { cols_more += 1 }
+                for q in &fb {
+                    // The ratio of an off quad that overlaps this on quad in z, if any.
+                    let r = q.2;
+                    hist[if r < 1.5 { 0 } else if r < 3.0 { 1 } else if r < 10.0 { 2 } else if r < 100.0 { 3 } else { 4 }] += 1;
+                }
+                println!("PERFACE|{tag}|owner Volume#{} face#{} col {:?}|off {} quads: {}|on {} quads: {}", key.0, key.1, key.2, fa.len(), fmt(&a), fb.len(), fmt(&b));
+            }
+        }
+        println!("PERFACE|{tag}|found on both sides (same z range) {both}|only off {only_off}|only on {only_on}|columns with a different count: new {cols_new}, more {cols_more}");
+        println!("PERFACE|{tag}|ratio of the found quads in columns that differ (on side): <1.5 {}|<3 {}|<10 {}|<100 {}|>=100 {}", hist[0], hist[1], hist[2], hist[3], hist[4]);
     }
 }
