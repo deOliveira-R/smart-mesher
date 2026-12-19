@@ -14,7 +14,7 @@ use sm_layer_api::MeshLayer;
 use sm_mesh_api::{FaceIx, GeomTol, MeshEntity, MeshRead, validate_geometry};
 
 /// A quad of the mesh: `(zlo, zhi, ratio, found)`; the key is the column it lies in.
-type Quads = BTreeMap<(u64, u64, Vec<(i64, i64)>), Vec<(f64, f64, f64, bool)>>;
+type Quads = BTreeMap<(u64, u64, Vec<(i64, i64)>), Vec<(f64, f64, f64, bool, f64, f64)>>;
 
 fn one(level: bool, mv: bool) -> (BTreeMap<u64, Vec<String>>, Quads) {
     let (ok, _) = sweepable();
@@ -36,10 +36,11 @@ fn one(level: bool, mv: bool) -> (BTreeMap<u64, Vec<String>>, Quads) {
     let m: &dyn MeshRead = state.layer::<MeshLayer>().expect("meshes").get(id).expect("mesh").mesh();
     let co = m.coords();
     let mut per: BTreeMap<u64, Vec<String>> = BTreeMap::new();
-    let mut found: BTreeSet<usize> = BTreeSet::new();
+    let mut found: BTreeMap<usize, f64> = BTreeMap::new();
     for v in validate_geometry(m, &GeomTol::new()) {
         let Some(MeshEntity::Face(f)) = v.entity else { continue };
-        found.insert(f.get());
+        // The validator's own deviation (its detail is `deviation <dev> from the face plane`).
+        found.insert(f.get(), v.detail.split_whitespace().nth(1).and_then(|t| t.parse().ok()).unwrap_or(f64::NAN));
         let (l, r) = m.face_cells(f);
         let owner = m.cell_class(l).entity.serial();
         let _ = r;
@@ -71,7 +72,7 @@ fn one(level: bool, mv: bool) -> (BTreeMap<u64, Vec<String>>, Quads) {
         let c = [0, 1, 2].map(|k| p.iter().map(|q| q[k]).sum::<f64>() / 4.0);
         let dev = p.iter().map(|q| ((q[0] - c[0]) * nh[0] + (q[1] - c[1]) * nh[1] + (q[2] - c[2]) * nh[2]).abs()).fold(0.0, f64::max);
         let ratio = dev / (area2 / 2.0).sqrt() / 1e-6;
-        let hit = found.contains(&f);
+        let hit = found.contains_key(&f);
         if !hit && ratio < 0.5 {
             continue;
         }
@@ -81,7 +82,7 @@ fn one(level: bool, mv: bool) -> (BTreeMap<u64, Vec<String>>, Quads) {
         let xy = vec![((c[0] * 1e3).round() as i64, (c[1] * 1e3).round() as i64)];
         let zlo = p.iter().map(|a| a[2]).fold(f64::INFINITY, f64::min);
         let zhi = p.iter().map(|a| a[2]).fold(f64::NEG_INFINITY, f64::max);
-        quads.entry((m.cell_class(l).entity.serial(), m.classification(sm_mesh_api::MeshEntityKind::Face, f as u32).entity.serial(), xy)).or_default().push((zlo, zhi, ratio, hit));
+        quads.entry((m.cell_class(l).entity.serial(), m.classification(sm_mesh_api::MeshEntityKind::Face, f as u32).entity.serial(), xy)).or_default().push((zlo, zhi, ratio, hit, found.get(&f).copied().unwrap_or(f64::NAN), area2 / 2.0));
     }
     (per, quads)
 }
@@ -104,7 +105,7 @@ fn w611_planar() {
         }
         println!("PLANAR|{tag}|owners that differ|{more}");
         // The per-face set difference. A column is one key; a found quad of one side is compared with the other side.
-        let fmt = |q: &[(f64, f64, f64, bool)]| q.iter().map(|(a, b, r, h)| format!("[{a:.4},{b:.4}] h={:.4} ratio={r:.2}{}", b - a, if *h { " FOUND" } else { "" })).collect::<Vec<_>>().join("; ");
+        let fmt = |q: &[(f64, f64, f64, bool, f64, f64)]| q.iter().map(|(a, b, r, h, d, ar)| format!("[{a:.4},{b:.4}] h={:.4} ratio={r:.2} area={ar:.4e}{}", b - a, if *h { format!(" FOUND dev={d:.3e} (validator ratio {:.2})", d / ar.sqrt() / 1e-6) } else { String::new() })).collect::<Vec<_>>().join("; ");
         let (mut both, mut only_off, mut only_on, mut cols_new, mut cols_more) = (0, 0, 0, 0, 0);
         let mut hist = [0usize; 5];
         let cols: BTreeSet<_> = qoff.keys().chain(qon.keys()).cloned().collect();
@@ -115,7 +116,7 @@ fn w611_planar() {
                 continue;
             }
             // The z ranges found on both sides are the same quad only if the layers agree; count by range overlap of at least half.
-            let same = |p: &(f64, f64, f64, bool), q: &(f64, f64, f64, bool)| (p.0 - q.0).abs() < 1e-6 && (p.1 - q.1).abs() < 1e-6;
+            let same = |p: &(f64, f64, f64, bool, f64, f64), q: &(f64, f64, f64, bool, f64, f64)| (p.0 - q.0).abs() < 1e-6 && (p.1 - q.1).abs() < 1e-6;
             let n_both = fa.iter().filter(|p| fb.iter().any(|q| same(p, q))).count();
             both += n_both;
             only_off += fa.len() - n_both;
