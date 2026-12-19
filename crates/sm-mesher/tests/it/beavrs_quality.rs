@@ -377,10 +377,15 @@ fn level_layers_make_every_wedge_of_the_mini_beavrs_mesh_horizontal() {
 /// CRITERION (end test of LAYERS): with the option on the mesh is valid at least as well as without it: the
 /// findings of the red gate (`beavrs_sweep::the_mini_beavrs_mesh_is_valid_at_the_default_planarity`), before and
 /// after the volume-preserving move, are not more. It is **red**: 37,801 and 50,367 without the option, 37,811 and
-/// 50,409 with it (W6-11 LAYERS report, `docs/design/w6/layers/planar.rs`: the extra findings are quads of the
-/// near volumes of the gradual shift (F18 item 1) that sit at the threshold, and of two cylinder volumes after the
-/// move; a layer of another thickness moves a quad across the threshold `1e-6 sqrt(area)`). The criterion is not
-/// moved; the test fails until the orchestrator decides (a remedy in the shift, or a criterion argued on its merits).
+/// 50,409 with it. The per-face comparison of `docs/design/w6/layers/planar.rs` (job
+/// `20261219-025031-w611-layers-planar4`) matches the quads of the two meshes by column (owner volume, model face,
+/// centroid in x and y) and finds the extra findings are quads at 1.0 to 3.0 times the threshold
+/// (`dev / sqrt(area) / 1e-6`), deviations of 2e-7 to 1e-6 cm, that a layer of another height moves across it: a
+/// quad of the same deviation on a thinner layer has the smaller `sqrt(area)` and a larger ratio (Volume#527 and
+/// #1158: 0.79 on the 8.16 cm layer without the option, 1.5 and 3.0 on the 0.562 cm layer with it; 16 each). The
+/// quads at 118 times the threshold (7e-5 cm) of the old defect are in both meshes, one per column. The criterion
+/// is not moved; the test fails until the orchestrator decides (a remedy in the shift, or a criterion argued on
+/// its merits).
 #[test]
 fn the_levelled_mini_beavrs_mesh_is_valid_at_least_as_well_as_without_the_option() {
     let (off, on) = (mini_run(false), mini_run(true));

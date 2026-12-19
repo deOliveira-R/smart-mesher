@@ -808,8 +808,8 @@ outside the uses is a cut two bricks away. Toy box: 16 cells on, 8 off (the off 
 `level_report`: 371 pieces, 35 asking, 69 reached (60 not asking), 154 marked edges, 413 marks, layers 1,937 = rule, refined 0. Non-orthogonality failing faces 308,329 off, 210 on
 (96 before the move); determinant 103,422 off, 9,372 on; interpolation_weight, skewness, flatness, concavity: 0 failing. Conformal, volumes against CAD < 1e-9, geom.planar only.
 **Red:** `the_levelled_mini_beavrs_mesh_is_valid_at_least_as_well_as_without_the_option`: findings 37,801 off / 37,811 on before the move, 50,367 / 50,409 after. The criterion is not moved.
-`docs/design/w6/layers/planar.rs` shows the difference is in 5 near volumes (before; +1 to +4 each) and 7 (after; Volume#527 and #1158 gain 16 each, cylinders), with quad deviations
-of 4e-6 to 9e-6 growing slightly with layer height. That the extra quads cross the `1e-6 sqrt(area)` threshold is a hypothesis, not measured.
+Per-face comparison (`docs/design/w6/layers/planar.rs`, job `20261219-025031-w611-layers-planar4`, see 15.1): the findings are the same quads in 37,766 (before) and 50,332 (after the move) cases; the
+difference is 16 more / 6 fewer in columns (before) and 48 more / 6 fewer (after), all of them quads at 1.0 to 3.0 times the threshold, so marginal crossers moved by the layer height.
 Timings, c3-standard-8, job `20261219-000905-w611-layers-time`, 3 rounds interleaved, `mesh.auto` plan 1.675 s off / 0.633 s on, generate 2.10 s both, total 5.90 s off / 4.86 s on;
 interval-solve steps 38,117,916 off (4 searches) / 19,058,958 on (2 searches), peak RSS 1.05 GB both.
 
@@ -831,3 +831,33 @@ Not the three-round protocol: 31 GB does not fit a c3-standard-8, so the seconds
 Pieces that gained layers: 2,073 reached, 1,369 asking (their own imprint), 1,784 not asking (gained from a neighbour), distances 1,369 / 917 / 818 / 25 / 24 for 0..4 steps from a piece with different imprint
 heights; 61,795 layers, refined 0, 9 rounds, at most 20 layers gained; no cell was added. Validity at 1e-3 holds in both. The option makes the planarity findings of the red gate worse in both meshes
 (the red test of the mini fixture says so); it makes everything else better or equal.
+
+### 15.1 Where the extra `geom.planar` findings are (correction of the first reading)
+
+Correction: the first text of this section and the rustdoc of the red test said the extra quads "cross the threshold" as a hypothesis, and a review read the log as "one more layer of
+an old defect, far above the threshold". The per-face comparison settles it. `planar.rs` keys every lateral quad by (owner volume, model face, centroid in x and y to 1e-3 cm: the nodes of a
+curved face move by tens of millionths of a cm between layers, so they are no key) and prints, per column, the quads of both meshes with their z range, area, the validator's own deviation
+and `ratio = dev / sqrt(area) / 1e-6` (the validator flags `ratio > 1`; the script's ratio equals the validator's to the digits printed). Job `20261219-025031-w611-layers-planar4`
+(c3d-standard-8), same settings as the red test.
+* Found quads: before the move 37,801 off, 37,811 on; after 50,367, 50,409. Columns with equal counts: 37,766 and 50,332 findings. The columns that differ: before, 16 more on and 6 more off
+  (net +10); after, 48 more on and 6 more off (net +42).
+* The quads in the differing columns, by ratio (on side): below 1.5: 20, below 3: 36, below 10: 16, below 100: 1, 100 or more: 4. So 72 of 77 are within 3 times the threshold.
+* The near volumes (before; #236, #425, #688, #1115, #1143, +1 to +4 each): the quad on the top layer of a column goes from 1.00 (off, not found: 0.97 to 1.00) to 1.00 (on, found): its
+  height changes from 9.416 to 9.298 cm. The others: a column with 4 layers off and 5 on, the extra layer carrying the same 1.75 or 2.98 ratio as its neighbours (the layers of that
+  column already sit at the threshold: 1.75 times it, deviations of 1.06e-6 cm); the 118-times quad (7e-5 cm) at the top of the column is in both meshes and is not an extra finding.
+* Volume#527 and #1158 (after the move; 496 to 512, +16 each): the on layer [39.958, 40.520] (0.562 cm) has quads at ratios 1.51 and 3.00, deviations 2.3e-7 and 4.6e-7 cm; the off layer
+  [39.958, 48.115] (8.157 cm) covers the same column with ratio 0.79 (not found). The same deviation over a thinner quad has a larger ratio (3.00 / 0.79 = 3.8 = sqrt(8.157 / 0.562)).
+* Reading: the criterion `dev / sqrt(area)` is relative to the quad's own size, so a layer boundary that makes a quad thinner can put a defect that the taller quad hides over the limit; it is not
+  one more layer of a large defect. The planarity of the quads comes from the shift or the nested caps (deviations of 2e-7 to 1e-6 cm in these columns, 7e-5 cm in the 118-times ones). A remedy would be in the
+  shift or the preserve move (planar quads), or a criterion argued on its merits; neither is the worker's. The criterion of the red test is not moved.
+
+### 15.2 The conformance cases of a levelled run (review correction)
+
+The first cases did not depend on the option: a copy without the `mesh.default_layers` step gave the same verdicts (the cut of `V3` changes the mesh of `V2` with either setting, and the narrowing
+cleared every row). Now (`conformance.rs`, passing in job `20261219-023229-w611-layers-crates3`):
+* `the_heights_of_a_neighbour_target_reach_a_piece_only_with_the_option` (twin control): targets `V1`, `V2`, cut of `V3` at `z = 0.4`; the vertices of the mesh over the footprint of `V1` change
+  with the option on (layers `{0, .25, .5, .75, 1}` to `{0, .2, .4, .7, 1}`) and do not with it off; a run of `V1` alone, option on, does not change.
+* `a_levelled_run_of_one_target_does_not_carry_the_heights_of_a_neighbour_that_is_not_a_target` (the positive case of 12.6): an empty declaration agrees for the run of `V1` alone after that cut.
+* `narrowed_forget_the_closure_of_a_neighbour_target_in_a_levelled_run`: the full declaration puts the cut inside the uses; the rows cut down to the closure of `V1` are caught (`content`).
+  Limit, said plainly: `V2` also changes without the option, so this verdict alone does not isolate the option; the twin control does, and the two tests together show it.
+  The narrowing the design names (the vertex rows alone) is not shown: a cut that moves a vertex of a target's far column also changes the edges and faces around it, which stay in the declaration.

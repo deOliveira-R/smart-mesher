@@ -819,7 +819,8 @@ fn a_levelled_run_does_not_read_a_neighbour_outside_its_targets() {
 /// `(x, y)` (millionths of cm) over the footprint of the unit brick at the origin, `V1`.
 fn heights_of(s: &State, d: &Delta, vol: EntityId) -> Option<BTreeMap<(i64, i64), Vec<i64>>> {
     let layer = s.layer::<MeshLayer>().expect("meshes");
-    let id = d.created.iter().filter(|i| i.kind() == EntityKind::Mesh).find(|i| layer.get(**i).is_some_and(|e| e.selection.contains(&vol)))?;
+    let id =
+        d.created.iter().filter(|i| i.kind() == EntityKind::Mesh).find(|i| layer.get(**i).is_some_and(|e| e.selection.contains(&vol)))?;
     let co = layer.get(*id)?.mesh().coords();
     let q = |t: f64| (t * 1e6).round() as i64;
     let mut cols: BTreeMap<(i64, i64), Vec<i64>> = BTreeMap::new();
@@ -852,9 +853,9 @@ fn the_heights_of_a_neighbour_target_reach_a_piece_only_with_the_option() {
             changed.insert((level, targets.len()), a != b);
         }
     }
-    assert_eq!(changed[&(true, 2)], true, "option on, V1 and V2: the heights of V1 change");
-    assert_eq!(changed[&(false, 2)], false, "option off: V1 is unchanged by the cut of V3");
-    assert_eq!(changed[&(true, 1)], false, "option on, V1 alone: the closure stops at the targets");
+    assert!(changed[&(true, 2)], "option on, V1 and V2: the heights of V1 change");
+    assert!(!changed[&(false, 2)], "option off: V1 is unchanged by the cut of V3");
+    assert!(!changed[&(true, 1)], "option on, V1 alone: the closure stops at the targets");
 }
 
 /// The narrowing that matters for the option: the rows of the run of `V1` and `V2` cut down to the closure of
