@@ -784,3 +784,32 @@ slab counts, so the cut is a node), the planner pass (`level_pass`, after the si
 without slabs the path is the old `(1..n).map(k / n)` through `node_params` (untouched). `Scheme::honours_slabs` is true for `equal` and `curvature` with `factor == 0`.
 `bias`, `dualbias`, `stretch` and `curvature(c != 0)` fail at generation (kind `Unsupported`) with `edge E has layer slabs asked by <Target>; the scheme S cannot place a node at a given fraction; give the edge `equal` or switch level layers off`
 (the planner pass of MARKS refuses earlier; this is the second guard). Tests: `tests/it/slabs.rs` (analytic 0.3 / 0.55 with counts 3, 2, 4; the asymmetric record and the mirror; quarter circle; refusals; unmarked edge keeps its bytes, property over counts; 1 and N threads).
+
+## 15. W6-11 LAYERS: what was built (step 3 of the three), and what it measured
+
+**Built.** The sweep's `Scheme::level_columns` (`level_axis`, `level_columns_of` in `sm-scheme-sweep/src/scheme.rs`; heights are the coordinate along the unit sweep axis,
+sign-normalised, a column whose step is not along the axis or not monotone is refused with the volume and edge named); `mesh.default_layers(mode, weight_floor)`
+(`intent_ops.rs`, uses = the intent global row, `mesh_ops/uses.rs`); `mesh.level_report` (`plan_query.rs`; it needs `mesh.auto` first and has no cell-bound line);
+the probe plan of `mesh.auto` with the option off (`prism.rs`). `mesh.run` declares nothing new (12.6).
+
+**Gap in the frozen API (for the orchestrator).** The sweep's `column_equalities` ties the k-th edge of columns with equal step counts. For levelled pieces whose columns differ in
+height this contradicts the slab counts (first run of the box: "hard interval counts 1 and 3 on equal edges"). `sm-scheme-api` gained `IntervalCtx::leveled`, `with_leveled`,
+`is_leveled(Target)` and a `leveled` field of the planner (set by `level_pass`); the sweep skips `column_equalities` for a leveled target. Option off: the field is empty, nothing changes.
+`sm-mesher` does not depend on `sm-quality` (dev-dependency), so the weight floor 0.05 is a constant held equal to the OpenFOAM fail limit by a test.
+
+**Tests.** `sm-scheme-sweep/tests/it/levels.rs` (4); `sm-mesher/tests/it/beavrs_quality.rs` (box with four imprinted edges: slanted off, flat at {0,3,5,7,10} on; box with imprinted
+columns swept from the bottom and from the top; neighbours conformal; floor guard; the switch and its off restore; the mini fixture end test; determinism 1/4/1 threads);
+`conformance.rs`: `narrowed_drop_the_global_row_of_mesh_default_layers`, `a_levelled_run_does_not_read_a_neighbour_outside_its_targets` and
+`a_levelled_run_reads_the_heights_of_all_the_columns_of_its_targets` (narrowed run uses, content check fires). Deviations: the design's "one imprinted column" box imprints two columns
+(a neighbour that touches only an edge does not imprint it); the 12.6 neighbour case as written is inside the uses of `run_uses` (the star reads every neighbour face), so the case
+outside the uses is a cut two bricks away. Toy box: 16 cells on, 8 off (the off solver ties the k-th edges and gives 2 layers); the option can add layers, on BEAVRS it added none.
+
+**Mini fixture (c3d-standard-8, job `20261218-234607-w611-layers-mini`, `crates2` job `20261219-002005-w611-layers-crates2`).** Cells 1,008,957 both. Slanted wedges 153,566 in 35 volumes off, 0 on.
+`level_report`: 371 pieces, 35 asking, 69 reached (60 not asking), 154 marked edges, 413 marks, layers 1,937 = rule, refined 0. Non-orthogonality failing faces 308,329 off, 210 on
+(96 before the move); determinant 103,422 off, 9,372 on; interpolation_weight, skewness, flatness, concavity: 0 failing. Conformal, volumes against CAD < 1e-9, geom.planar only.
+**Red:** `the_levelled_mini_beavrs_mesh_is_valid_at_least_as_well_as_without_the_option`: findings 37,801 off / 37,811 on before the move, 50,367 / 50,409 after. The criterion is not moved.
+`docs/design/w6/layers/planar.rs` shows the difference is in 5 near volumes (before; +1 to +4 each) and 7 (after; Volume#527 and #1158 gain 16 each, cylinders), with quad deviations
+of 4e-6 to 9e-6 growing slightly with layer height. That the extra quads cross the `1e-6 sqrt(area)` threshold is a hypothesis, not measured.
+Timings, c3-standard-8, job `20261219-000905-w611-layers-time`, 3 rounds interleaved, `mesh.auto` plan 1.675 s off / 0.633 s on, generate 2.10 s both, total 5.90 s off / 4.86 s on;
+interval-solve steps 38,117,916 off (4 searches) / 19,058,958 on (2 searches), peak RSS 1.05 GB both.
+
