@@ -813,3 +813,21 @@ of 4e-6 to 9e-6 growing slightly with layer height. That the extra quads cross t
 Timings, c3-standard-8, job `20261219-000905-w611-layers-time`, 3 rounds interleaved, `mesh.auto` plan 1.675 s off / 0.633 s on, generate 2.10 s both, total 5.90 s off / 4.86 s on;
 interval-solve steps 38,117,916 off (4 searches) / 19,058,958 on (2 searches), peak RSS 1.05 GB both.
 
+**Full deck (job `20261219-001958-w611-layers-fullpair-r1`, c3-highmem-8, `docs/design/w6/layers/full-pair.sh`, off then on in one job, one round; the first attempt died in the on half, the retry finished).**
+Not the three-round protocol: 31 GB does not fit a c3-standard-8, so the seconds are one round on a highmem machine (c3d-highmem-8 earlier gave the same shape).
+| | off | on |
+|---|---|---|
+| cells | 30,639,096 | 30,639,096 |
+| slanted wedges | 5,509,022 in 1,369 volumes | 0 |
+| conformal | yes | yes |
+| non-orthogonality failing faces, before / after the move | 10,431,167 / 10,436,229 | 800 / 5,812 |
+| cell determinant failing cells, before / after | 3,532,368 / 3,532,768 | 409,800 / 408,088 |
+| interpolation weight failures, min before / after | 0, 0.05590 / 0.05590 | 0, 0.05539 / 0.05527 (`level_report` predicted 0.05539; floor 0.05) |
+| geom.planar findings, before / after the move | 910,824 / 1,306,402 | 911,098 / 1,307,060 (**+274 / +658, worse**) |
+| interval-solve steps per search | 10,393,466 (guard 5e8) | 10,393,466 |
+| `mesh.auto` plan / generate / total, s | 39.4 / 128.6 / 230.0 | 33.0 / 138.6 / 234.4 |
+| `mesh.run` plan / generate, s | 39.4 / 121.7 | 31.5 / 124.7 |
+| peak RSS | 30.6 GB | 30.6 GB |
+Pieces that gained layers: 2,073 reached, 1,369 asking (their own imprint), 1,784 not asking (gained from a neighbour), distances 1,369 / 917 / 818 / 25 / 24 for 0..4 steps from a piece with different imprint
+heights; 61,795 layers, refined 0, 9 rounds, at most 20 layers gained; no cell was added. Validity at 1e-3 holds in both. The option makes the planarity findings of the red gate worse in both meshes
+(the red test of the mini fixture says so); it makes everything else better or equal.
