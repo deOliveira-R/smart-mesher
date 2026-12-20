@@ -289,6 +289,40 @@ fn audit(m: &dyn MeshRead, nrays: usize, rounds: usize, t0: Instant) {
     );
     stamp("build 1e-9", t0);
 
+    // sm-quality on the same mesh: convexity at the tracker's tolerance must equal the tracker's convex cells; the pyramid-rule
+    // volume against the validator's fan volume; the Transport flatness grades.
+    let cr = sm_quality::convexity_report(m, sm_quality::RT_PLANARITY_TOL);
+    println!("W613|sm-quality convexity at 1e-9|convex {}|eligible {}|tracker convex cells {}|max convexity {:.3e}", cr.convex, cr.eligible, ia.convex_cells, cr.max_convexity);
+    let fv = sm_quality::fv_geometry(m).expect("fv geometry");
+    let (mut max_rel, mut max_abs) = (0.0f64, 0.0f64);
+    for c in 0..nc {
+        let a = sm_mesh_api::cell_volume(m, CellIx::new(c));
+        let d = (fv.cell_volume[c] - a).abs();
+        max_abs = max_abs.max(d);
+        max_rel = max_rel.max(d / a.abs());
+    }
+    println!("W613|sm-quality pyramid-rule volume vs fan volume|max abs difference {max_abs:.3e}|max relative {max_rel:.3e}");
+    let flat = sm_quality::fv_compute(m, &fv, &[sm_quality::FvMetric::FaceFlatness]).expect("flatness");
+    let rule = sm_quality::rules(sm_quality::Profile::Transport)
+        .iter()
+        .find(|r| matches!(r.measure, sm_quality::Measure::Fv(sm_quality::FvMetric::FaceFlatness)))
+        .copied()
+        .expect("transport flatness rule");
+    let (mut worst_flat, mut warn, mut fail) = (1.0f64, 0usize, 0usize);
+    for (f, &x) in flat[0].values.iter().enumerate() {
+        if !x.is_finite() {
+            continue;
+        }
+        worst_flat = worst_flat.min(x);
+        match rule.grade(x, m.face_right(FaceIx::new(f)).is_none()) {
+            sm_quality::Grade::Warn => warn += 1,
+            sm_quality::Grade::Fail => fail += 1,
+            _ => {}
+        }
+    }
+    println!("W613|sm-quality Transport flatness|smallest {worst_flat:.6}|warn {warn}|fail {fail}");
+    stamp("sm-quality", t0);
+
     // Check pass: every interval, bound, losses.
     let pass = |t: &MeshTracker| -> (usize, usize, usize, f64, f64, usize, usize, usize) {
         let (mut lost, mut over, mut nowarp, mut maxe, mut maxr, mut steps, mut ints, mut rl) = (0, 0, 0, 0.0f64, 0.0f64, 0, 0, 0);
