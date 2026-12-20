@@ -320,8 +320,19 @@ pub(crate) fn judge(reads: &dyn Fn(&State) -> Uses, rec: &OpRecord, x: &Probe, p
         (Ok(_), Err(b)) => return Verdict::Violation("outcome", format!("succeeds at X, fails at PX: {b}")),
         (Err(a), Ok(_)) => return Verdict::Violation("outcome", format!("fails at X ({a}), succeeds at PX")),
     };
-    if (kinds(&dx), &dx.removed, &dx.touched_layers, dx.outputs.keys().collect::<Vec<_>>(), dx.successors.len())
-        != (kinds(&dpx), &dpx.removed, &dpx.touched_layers, dpx.outputs.keys().collect::<Vec<_>>(), dpx.successors.len())
+    // `removed` lists what C retired: ids of the input state (literal, they must agree) and ids C
+    // itself created and retired again (renamed by the allocator, so only their kinds are compared).
+    let removed = |d: &Delta| {
+        let born: BTreeSet<EntityId> = d.created.iter().copied().collect();
+        let (own, old): (Vec<EntityId>, Vec<EntityId>) = d.removed.iter().partition(|i| born.contains(i));
+        let mut own_kinds = BTreeMap::new();
+        for i in own {
+            *own_kinds.entry(i.kind()).or_insert(0usize) += 1;
+        }
+        (old, own_kinds)
+    };
+    if (kinds(&dx), removed(&dx), &dx.touched_layers, dx.outputs.keys().collect::<Vec<_>>(), dx.successors.len())
+        != (kinds(&dpx), removed(&dpx), &dpx.touched_layers, dpx.outputs.keys().collect::<Vec<_>>(), dpx.successors.len())
     {
         return Verdict::Violation("delta", format!("X {dx:?}\nPX {dpx:?}"));
     }
@@ -981,15 +992,38 @@ const OPS: [&str; 14] = [
     "model.delete",
 ];
 
+/// Seeds that failed once (the judge compared `Delta.removed` literally) and are always run next to
+/// the default one, whatever `SM_CONF_SEED` says.
+const NAMED_SEEDS: [u64; 3] = [424242, 31337, 777777];
+
 /// Random states, random perturbations, counters bumped: no op of the table violates the
 /// guarantee, and the test is not vacuous (it reaches both the inside and the outside of every
-/// declaration, and C succeeds at both states in some cases).
+/// declaration, and C succeeds at both states in some cases). The default seed (or `SM_CONF_SEED`)
+/// carries the non-vacuity checks; [`NAMED_SEEDS`] are run for the judge only.
 #[test]
 fn every_declared_op_means_the_same_after_a_perturbation_outside_its_uses() {
     // `SM_CONF_SEED` (a number) moves every case to other random states, and `SM_CONF_CASES` runs more
     // of them: the default is the fixed set CI runs; a declaration that is narrowed is tried on others.
     let env = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(d);
     let (seed, cases) = (env("SM_CONF_SEED", 0x5eed_0000), env("SM_CONF_CASES", 60) as usize);
+    let stats = run_seed(seed, cases);
+    for named in NAMED_SEEDS.into_iter().filter(|n| *n != seed) {
+        run_seed(named, cases);
+    }
+    for (name, (inside, ok, refused)) in OPS.iter().zip(&stats) {
+        eprintln!("{name:26} inside {inside:3}  agrees (ok) {ok:3}  agrees (refused) {refused:3}");
+    }
+    for (name, (inside, ok, _)) in OPS.iter().zip(&stats) {
+        assert!(*ok >= 3, "{name}: the test saw C succeed at both states only {ok} times");
+        // A creation reads no row, only the model's global rows: nothing lands inside it.
+        if *name != "model.create_brick" {
+            assert!(*inside >= 1, "{name}: no perturbation ever landed inside the declared uses");
+        }
+    }
+}
+
+/// One seed: `cases` random cases per op; per op (inside, agrees and ok, agrees and refused).
+fn run_seed(seed: u64, cases: usize) -> Vec<(usize, usize, usize)> {
     let mut stats = vec![(0usize, 0usize, 0usize); OPS.len()]; // (inside, agrees and ok, agrees and refused)
     for (which, name) in OPS.iter().enumerate() {
         for case in 0..cases {
@@ -1067,21 +1101,12 @@ fn every_declared_op_means_the_same_after_a_perturbation_outside_its_uses() {
                 Verdict::Agrees { ok: true } => stats[which].1 += 1,
                 Verdict::Agrees { ok: false } => stats[which].2 += 1,
                 Verdict::Violation(which_check, why) => {
-                    panic!("{name} case {case}: {which_check}\n  C = {} {}\n  P = {applied:?}\n  {why}", c.op, c.params)
+                    panic!("{name} seed {seed} case {case}: {which_check}\n  C = {} {}\n  P = {applied:?}\n  {why}", c.op, c.params)
                 }
             }
         }
     }
-    for (name, (inside, ok, refused)) in OPS.iter().zip(&stats) {
-        eprintln!("{name:26} inside {inside:3}  agrees (ok) {ok:3}  agrees (refused) {refused:3}");
-    }
-    for (name, (inside, ok, _)) in OPS.iter().zip(&stats) {
-        assert!(*ok >= 3, "{name}: the test saw C succeed at both states only {ok} times");
-        // A creation reads no row, only the model's global rows: nothing lands inside it.
-        if *name != "model.create_brick" {
-            assert!(*inside >= 1, "{name}: no perturbation ever landed inside the declared uses");
-        }
-    }
+    stats
 }
 
 /// Hash of a mesh's connectivity without any allocated id (mesh id, entity ids): two meshes that
