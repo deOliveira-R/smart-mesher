@@ -29,7 +29,7 @@ is a draft and not presented as ready.
 
 **For the user before the merge (F4 item 3).** Global pins: `tools/platform/expected.txt` unchanged; the census moves
 three rows only, the hashes of three `sm-diag` schema goldens that CRIT (and the combine, one description line) changed
-(section 4). Intake: section 6. The BEAVRS test passes under `sound` (section 2).
+(section 4). Intake: no verdict flips. The BEAVRS test passes under `sound` (section 2).
 
 ## 1. Per task: what changed and what was measured
 
@@ -41,7 +41,7 @@ three rows only, the hashes of three `sm-diag` schema goldens that CRIT (and the
 | SPREAD (F24 item 6) | `sm-scheme-sweep`: `place.rs` `spread_column` (the interior nodes of a created column go on the straight line between its ends at their layer height), called by `emit.rs` `generate_prism` only when `spread && !near.is_empty() && layers > 1`; `SweepParams::spread`, **default false**, not serialised when false. Tests: two unit tests in `place.rs`, two in `near_caps.rs`. Doc `docs/design/w6/w613-spread.md` | Mini: information 37,801 -> 77,223, worst twist 1.1375 -> 0.2300 degrees (margin to the Transport warn 2.0x -> 10.0x), smallest flatness 0.999975 -> 0.999999, scaled Jacobian not lower, volumes against CAD unchanged, OpenFOAM non-orthogonality Fail lower; **Transport `edge_ratio` Fail +5 (mini) and +100 (deck), Warn lower by the same** (`20261220-162518-w613-spread-mini2`, c3-standard-8; deck `...-152349-...-full-on-2` / `...-152356-...-full-off-2`). Mesh time: mini 4.857 s off, 4.814 s on (4 interleaved rounds). `crates sm-scheme-sweep sm-mesher` `20261220-162534-w613-spread-crates2` rc=0; downstream with the default off `20261220-165226-w613-spread-down-off` rc=0 |
 | HEX (F24 items 2, 9) | `sm-mesh-api` `validate.rs`: `hex_jacobian_status` (`JacobianStatus` Positive, Negative, Undecided), `hex_jacobian_positive`, constants `HEX_JAC_DEPTH` 30, `HEX_JAC_GRACE` 10, `HEX_JAC_BOXES` 65,536; 27 Bernstein coefficients of the trilinear determinant, bisection with carried rounding radii, no heap allocation; `validate_geometry` fires `geom.jacobian` on a linear hex that is not Positive ("undecided" or "not positive" in the detail); `jacobian_test_covers(Hex)` true, so `sound` now reads hex quads as information. Tests `tests/it/jacobian_hex.rs` (7, analytic and against dense sampling) | `20261220-122607-w613-hex-crates2` (crates `sm-mesh-api sm-diag`) rc=0; downstream on the final code `20261220-123516-w613-hexrev-down` (the reviewer's) rc=0. 80^3 hex block, c3-standard-8, interleaved, 15 values: 0.4506 s -> 0.6086 s (309 ns per cell, +35 %) (`20261220-122614-w613-hex-time4`). The worst case, a cell that uses the whole box budget, is not timed (open item 7) |
 | AUDIT (F24 item 1) | Tests only, in `sm-rt`, `sm-meshio`, `sm-poly`, `sm-smooth`, `sm-quality` (`warped_wedges.rs`, `warped_columns.rs`, one test appended to `agg_op.rs`), and `docs/design/w6/w613-audit.md` with its harness. No library code. Verdict table in section 7 | `20261220-082624-w613-audit-crates2` (all five crates), `...-091642-...-crates3` (`sm-rt sm-poly`), `...-094808-...-crates4` (`sm-rt sm-smooth`), `...-100619-...-review3-smooth` rc=0; mini mesh `...-081859-w613-audit-mini-nt`, `...-083318-w613-audit-mini-q`; grazing `...-094815-w613-audit-graze` (red as expected) |
-| combine | `sm-diag criterion.rs`: one test, a hex with one warped quad is invalid under `flat` and valid under `sound` with one information finding, and a folded hex is a `geom.jacobian` error under both (HEX and CRIT had not run together); the `MeshValidate` rustdoc names linear wedges and hexes (its schema golden follows); `ARCHITECTURE.md` sound bullet: the hex is covered, and the CRIT reviewer's corrections (no tet, Exodus is a format not a reader, "strictest" dropped); a stale comment in `sm-smooth warped_columns.rs`; the comment of `criterion::information_sorts_after_errors_and_warnings` says what it tests; `tools/ci/onethread.txt` two rows and the totals; the census rows (section 4); this report | `20261220-173346-w613-combine-crates` (crates `sm-diag sm-mesh-api sm-smooth sm-poly`, c3d-standard-8): fmt, build, test, test-1thread, clippy, clippy-libm rc=0, 393 tests passed |
+| combine | after the first gate (section 8): the `sm-mesh` mirror of `validate_hash` follows HEX's input change (section 3), and `crates/sm-py/python/smartmesh/ops.pyi` is regenerated (`mesh.validate` takes `criterion`; CRIT had not regenerated the stub). Before it: `sm-diag criterion.rs`: one test, a hex with one warped quad is invalid under `flat` and valid under `sound` with one information finding, and a folded hex is a `geom.jacobian` error under both (HEX and CRIT had not run together); the `MeshValidate` rustdoc names linear wedges and hexes (its schema golden follows); `ARCHITECTURE.md` sound bullet: the hex is covered, and the CRIT reviewer's corrections (no tet, Exodus is a format not a reader, "strictest" dropped); a stale comment in `sm-smooth warped_columns.rs`; the comment of `criterion::information_sorts_after_errors_and_warnings` says what it tests; `tools/ci/onethread.txt` two rows and the totals; the census rows (section 4); this report | `20261220-173346-w613-combine-crates` (crates `sm-diag sm-mesh-api sm-smooth sm-poly`, c3d-standard-8): fmt, build, test, test-1thread, clippy, clippy-libm rc=0, 393 tests passed |
 
 ## 2. The BEAVRS test (F24 item 5)
 
@@ -70,6 +70,7 @@ the spread is off.
 | `sm-mesh-api validate_hash::geometry_checks_report_volume_and_planarity` | vertex 7 at `(0, 1, 1.3)`; `geom.planar` found; empty at loose planarity | that input is kept with a new assertion that `geom.jacobian` fires (the cell is degenerate: J = 0 exactly at a corner); the planarity, loose and volume assertions are unchanged in form, on vertex 7 at `(1, 1, 1.3)` (the lift the test comment describes) | an **input** change with a stronger assertion added; no tolerance moved. The HEX reviewer checked the degeneracy in exact arithmetic and accepted it |
 | `sm-mesh-api jacobian::coverage_function_is_the_linear_wedge_only` (added by FOLD this wave) renamed `..._wedge_and_hex` | `jacobian_test_covers(Hex)` false | true | the covered shapes, F24 item 9 |
 | `sm-mesh-api jacobian::tiny_scale_cells_with_negative_determinant_fail` (FOLD, this wave) | its own family | calls `one_tiny_height_with_negative_determinant_fails` first | added cases, stricter |
+| `sm-mesh contract_validate_hash::geometry_checks_report_volume_and_planarity` (the `sm-mesh` mirror of the row above, changed by the combine) | as above | the same change as HEX's, line for line: the old input asserts `geom.jacobian`, the planarity assertions run on `(1, 1, 1.3)` | the same **input** change; found red by the first combine gate (HEX had changed only the `sm-mesh-api` copy, and `downstream` does not run `sm-mesh`) |
 | `sm-smooth warped_columns::smoothing_a_wedge_lattice_...` (AUDIT, this wave) | | also asserts `sm_quality::validity` `(128, 0, 0)` in all 8 runs | added, stricter |
 
 Every other test change is a new test. No test was deleted, weakened or newly ignored. No tolerance, quality limit or
@@ -85,8 +86,8 @@ profile changed. `ValidateOptions::default()` gains `criterion: Flat` (the old b
 | `rtbench`, `flat`, `viewdist` | unchanged | 0 | none |
 | geometry hashes of meshes with near volumes | unchanged (the spread is off) | 0 | none |
 | `PLANAR_INFORMATION` (`beavrs_sweep.rs`) | 37,801, the old red-gate count, now a named constant | 0 | with the spread on it would be 77,223 (`20261220-145609-w613-spread-down-on`) |
-| `tools/intake/manifest.json` | section 6 | | |
-| 17x17 exit hashes, estimate 4,112,210 | section 8 | | |
+| `tools/intake/manifest.json` | no verdict flips (section 8) | 0 | none |
+| 17x17 exit hashes (`5f5845765a12fe83 c756d7e30cfdff37`), estimate 4,112,210 | unchanged (section 8) | 0 | none |
 
 Local, macOS arm64, tree `104a432f` (sources as at `13060bbf`): `CARGO_PROFILE_DEV_DEBUG=line-tables-only
 CARGO_PROFILE_TEST_DEBUG=line-tables-only CARGO_INCREMENTAL=0`; `cargo build --workspace --exclude sm-py --all-features`
@@ -114,7 +115,7 @@ filters, 833 of 5,263 runnable tests). Rows added to `onethread.txt`: `criterion
 
 ## 6. Intake, and the meshes on which `geom.jacobian` fires
 
-Intake: see section 8 (the gate's intake step). `geom.jacobian` fires on no mesh of a pinned test, golden, intake row
+Intake: no verdict flips (section 8). `geom.jacobian` fires on no mesh of a pinned test, golden, intake row
 or BEAVRS deck: 0 of 1,008,957 (mini) and 0 of 30,639,096 (deck) wedges, FOLD and GATE. It fires on constructed test
 cells only: the folded wedges and hexes of `jacobian.rs`, `jacobian_hex.rs`, `sm-diag criterion.rs` and `validate.rs`,
 and the degenerate hex of `validate_hash` (above). A wedge whose volume check already failed also carries
@@ -145,14 +146,27 @@ and the degenerate hex of `validate_hash` (above). A wedge whose volume check al
 
 | Check | Job / where | Machine | Tree | Result |
 |---|---|---|---|---|
-| `tools/cloud/run.sh gate` (ci, py, intake) | `20261220-175521-w613-combine-gate` | c3d-standard-8 | `104a432f` | GATE_RESULT |
-| `tools/cloud/run.sh exitcaps` | `20261220-175528-w613-combine-exitcaps` | c3-standard-8 | `104a432f` | EXIT_RESULT |
+| `tools/cloud/run.sh gate`, first run | `20261220-175521-w613-combine-gate` | c3d-standard-8 | `104a432f` | **red**: ci rc=100 (nextest 5261 of 5262, the one failure `sm-mesh contract_validate_hash::geometry_checks_report_volume_and_planarity` at line 337, `loose.is_empty()` on the degenerate hex: the mirror HEX did not change), py rc=1 (`ops.pyi is out of date; run tools/gen_stubs.py`), intake rc=0. Both fixed in the combine (`fc86c37a`, `17b0294c`); the stub was generated in `20261220-182855-w613-combine-stubs`, where `py.sh` passed |
+| `tools/cloud/run.sh gate` (ci, py, intake) | `20261220-183615-w613-combine-gate2` | c3d-standard-8, AMD EPYC 9B14 | `17b0294c` | **rc=0**: ci rc=0 (2456 s; nextest 5262 of 5262 passed, 75 skipped; `onethread.sh` 832 of 5262), py rc=0 (93 s), intake rc=0 (190 s, 3 of 3). The warm-server flake did not occur |
+| `tools/cloud/run.sh exitcaps` | `20261220-175528-w613-combine-exitcaps` | c3-standard-8, Xeon Platinum 8481C | `104a432f` | **rc=0**, 3 rounds under every cap (table below); the later commits change tests, a stub and documents only |
 | the BEAVRS test by name | `20261220-173338-w613-combine-beavrs` | c3d-standard-8 | `13060bbf` | passes (section 2) |
 | crates `sm-diag sm-mesh-api sm-smooth sm-poly` | `20261220-173346-w613-combine-crates` | c3d-standard-8 | `13060bbf` | rc=0 |
 | bless check, census, fmt, onethread check | local | macOS arm64 | `104a432f` | section 4 |
 | GitHub, all jobs | the PR | GitHub runner | tip | recorded in the PR body |
 
-EXIT_TABLE
+Exit test (17x17 assembly, wedge route), caps of F14 item 2:
+
+| Round | Default pool, wall / CPU / peak (cap 85 s, 7 GB) | One thread, wall / CPU / peak (caps 115 s, 115 s, 7 GB) |
+|---|---|---|
+| 1 | 51.3 s / 91.5 s / 4719 MB | 73.0 s / 73.0 s / 4659 MB |
+| 2 | 51.3 s / 91.7 s / 4717 MB | 73.2 s / 73.2 s / 4659 MB |
+| 3 | 51.5 s / 91.8 s / 4715 MB | 73.4 s / 73.4 s / 4659 MB |
+
+Every round: estimate **4,112,210**, cells 3,531,240, final hashes `5f5845765a12fe83 c756d7e30cfdff37` (all as W6-12).
+
+**Intake.** The gate's intake step (`milestone_w5_intake`) passed in both runs (3 of 3): every verdict is as in
+`tools/intake/manifest.json`. **No intake verdict flips**; `geom.jacobian` (wedge or hex) fires on no intake mesh. The
+manifest is untouched.
 
 ## 9. Open items, for the user and the orchestrator
 
