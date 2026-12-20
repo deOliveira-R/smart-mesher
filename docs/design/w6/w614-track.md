@@ -1,6 +1,6 @@
 # W6-14 TRACK: the tracker on warped faces (ruling F25 item 1)
 
-Base `facc537b`. Second version of the first commit, after the Opus review of the first: the rule is restated, tested against the
+Base `facc537b`. Third version of the first commit, after the second Opus review (flight line inherited, rule 3 on the flight line, case C by the cluster net). Second version, after the first review: the rule is restated, tested against the
 reviewer's failure in exact arithmetic (`w614-track/`), and section 4 is argued again. No library code was changed. The result is
 the designed stop of the task: one triangle index in the state does not give the property; the exact need is in section 4 and in
 the report's `blocked`.
@@ -47,9 +47,15 @@ destroyed by the rounding of `P'`.
 
 ## 3. The rule: decide on the line as it was before the step
 
-**Flight line.** The line `(o_f, o2_f = fl(o_f + d))` of the step that crossed the non-planar face `F`, with `s_e`, the parameter on it
-(from `o_f`) of the crossing that was taken. Both are in the state (section 4). Everything that is decided about `F` in the cell
-entered is decided on this line, never on the rebuilt one.
+**Flight line.** The line `(o_f, o2_f = fl(o_f + d))` on which a crossing of the non-planar face `F` was decided, with `s_e`, the
+parameter on it (from `o_f`) of the first member of the cluster taken. Both are in the state (section 4). Everything that is decided
+about `F` in the cell entered is decided on this line, never on the rebuilt one. The flight line is INHERITED: when the exit through
+a non-planar face was decided on the cell's flight line, the cell entered keeps `flight_o` unchanged and only `flight_s` moves, to the
+first member of the cluster taken. A new flight line (`flight_o` = the step's origin) starts only when the crossing was decided on the
+rebuilt line, that is, from a cell that holds no flight line. Entering through a planar or triangular face clears it. (Measured: a
+variant that re-anchors at every crossing, each crossing recording the rebuilt origin of its own step, ends 2, 1, 0 and 0 of about
+3,700 lines in the wrong cell for `(h, seed)` = (0.02, 1), (0.2, 1), (0.02, 3), (0.2, 3); e.g. h = 0.02, seed 1, tilt 4.39e-9, three
+real crossings at -1.7e-15 (tri 3), 2.6e-12 (tri 2), 9.5e-9 (tri 1): re-anchoring after the second drops the third.)
 
 **Crossing list.** For a line `(o_f, d)` and a face `F`: all crossings `(s, tri, sense)` of the fan, `s` the parameter of the plane
 intersection, ordered by `(s, tri)`. Two numbers decide: a `cluster` is a maximal chain with gaps `<= tie_width(o_f, s)`; the
@@ -63,9 +69,12 @@ intersection, ordered by `(s, tri)`. Two numbers decide: a `cluster` is a maxima
    Both cells compute the crossing list from the same two floats with the same function, so they see the same list, the same
    clusters, the same nets, with the sign of the sense reversed: there is nothing to disagree about, and the consumed cluster is the
    one the other cell used, not one estimated again.
-3. **Other faces.** Faces other than `F` are searched on the rebuilt line as today. Their parameters are converted to the flight
-   parameter by adding `s_e` before comparing with a later crossing of `F`. (Conversion error `eps s_e` is below `tie_width`, so
-   it only matters between faces tied within `tie_width`, which the exit search already resolves by face id.)
+3. **Other faces.** A cell that holds a flight line decides EVERY one of its faces on that line, planar ones included (no conversion
+   between the rebuilt and the flight parameters is made: it is not accurate, for a face `G` the line nearly runs along the two
+   parameters differ by about `eps |o| / |n_G.d|`, the conditioning of section 2, up to 1e-5 at tilt 1e-9, and near an edge shared by
+   `F` and `G` the cell could order the next crossing of `F` against `G` differently from either line). An exit through a non-planar
+   face inherits the line (the flight line section). An exit through a planar face clears it, so the next cell runs today's code,
+   which drops the planar entry face.
 4. **Near-tangent triangles.** The parameter of a crossing of a triangle with `|n_t.d|` small is `nt.(a - o)/nt.d` with a
    relative error of `eps |o| / (|nt| |n_t.d|)`: for a triangle the line runs almost along it can exceed `tie_width` and can put the
    crossing into the wrong cluster. These parameters have to be computed with the same exactness as the predicate (expansion
@@ -113,6 +122,9 @@ consecutive in the true order as long as the parameters are accurate to `tie_wid
   the full set); `k` is in the cluster by its interval, not by the centroid fallback of `tri_t`. The decision is the net of the
   whole group, the same from both cells because it is the same list. The configuration "left cell before, right cell after" has
   net `+-1` over the group whatever triangle the perturbation puts it on.
+* **Line along a boundary edge of `F` shared with another face `G` of the cell.** Both `F` and `G` are decided on the same flight
+  line and the same exact predicate set, so the order of the crossings of `F` and `G` is one order for both cells; the inherited line
+  does not change when the ray moves to the next cell. To be tested on the constructed pair and the mini mesh.
 * **A touch without crossing** (a line tangent to the warped surface): net 0, dropped; neither cell sees it, no zero-length step.
 * **A genuine second crossing** (a line parallel to the mean plane that re-crosses the warped face): beyond the consumed cluster by
   more than `tie_width`: an ordinary crossing of rule 1, decided on the same line. (The B' case: it is no longer dropped by a plane test.)
@@ -130,16 +142,13 @@ defect.
 
 ## 7. Case C: a located start
 
-A start found by `locate` has no previous step and no flight line: it is not a crossing of `F` into `C`, `flight` is none. The cell
-is the one `locate` chose, and that decision is final (it is not recomputed from a net): `generic_probe` takes the cell in which a
-raycast says the point `p + 1e-3 tol w` or `p + 2 tol w` is inside (rank 0), else the lowest tangent cell (rank 2), `w` the direction.
-The flight line of the first step is the line from `p` itself (`o_f = p`, `s_e = 0`); the cluster of `F` that has a member in
-`[-tol, tie_width]` is behind the start, every member, the same rule as an entry; later clusters are decided by net on this line.
-Two cells that could both have been located (a tangent start) differ only in which of them the start is placed in; either way
-the line is then consistent with its own list. Agreement of locate with the net at `t = 0` is not claimed in the rounding regime: where
-the raycast of `locate` and the net of the line disagree the ray meets a later cluster with a sense that does not fit its cell;
-this is today's `Sense` path, followed by the graze nudge. The tests of `graze_accept` (start at the apex along a tangent) and the
-seeded apex lines of the mini mesh measure how often; they are the test of this rule, not an argument for it.
+A start found by `locate` has no previous step and no flight line. The cell is the one `locate` chose. Rule: at a located start on a
+non-planar face, take the crossing list of the line from `p` (`o_f = p`) and the cluster with a member in `[-tol, tie_width]`. If its
+net seen from the located cell is `+1`, the first step is one zero-length crossing into the neighbour, recorded with the flight line
+(`o_f = p`, `s_e` = that cluster's first member). If the net is `0` or `-1`, the cluster is behind the start. The rule is
+deterministic and the same from both cells, because both read the same list, and there is at most one zero step (the cluster is then
+consumed). It does not rely on agreement between `locate` and the line: the net decides, so the ray cannot stay in a cell the line has
+already left. The tests of `graze_accept` (start at the apex along a tangent) and the seeded apex lines of the mini mesh test it.
 
 ## 8. What was not done
 
