@@ -159,6 +159,7 @@ BEAVRS only as CAD-level corpus entries and hashes of the deck, not of its mesh:
 * `tools/cloud/run.sh crates sm-scheme-sweep`: green, job `20261220-141711-w613-spread-crates` (default on, first version).
 * `tools/cloud/run.sh crates sm-scheme-sweep sm-mesher` on the final commit (default off): job
   `20261220-162534-w613-spread-crates2` (fmt, build, tests at N 668 s and at 1 thread 599 s, both clippys: all rc 0).
+* `tools/cloud/run.sh downstream` on the final commit (default off): job `20261220-165226-w613-spread-down-off`, mesher rc 0 (657 s), cli rc 0 (357 s, intake included).
 * `RUSTDOCFLAGS=-D warnings cargo doc --no-deps -p sm-scheme-sweep` clean.
 
 ## Open
