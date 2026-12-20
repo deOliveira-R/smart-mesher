@@ -126,13 +126,12 @@ fn rot(theta_deg: f64) -> [f64; 4] {
 }
 
 #[test]
-fn coverage_function_is_the_linear_wedge_only() {
-    for s in
-        [CellShape::Tet, CellShape::Hex, CellShape::Pyramid, CellShape::Polyhedron, CellShape::Tri, CellShape::Quad, CellShape::Polygon]
-    {
+fn coverage_function_is_the_linear_wedge_and_hex() {
+    for s in [CellShape::Tet, CellShape::Pyramid, CellShape::Polyhedron, CellShape::Tri, CellShape::Quad, CellShape::Polygon] {
         assert!(!jacobian_test_covers(s), "{s:?}");
     }
     assert!(jacobian_test_covers(CellShape::Wedge));
+    assert!(jacobian_test_covers(CellShape::Hex)); // task HEX (F24 item 9)
     assert_eq!(ViolationCode::GeomJacobian.as_str(), "geom.jacobian");
 }
 
