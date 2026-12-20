@@ -290,3 +290,35 @@ const FOUND: (P, P) = (
         [0.49084561140385624, 1.1803958642939627, 1.486158311643594],
     ],
 );
+
+/// Review fix: at a scale of about 1e-104 the products of three lengths are subnormal and a purely
+/// relative guard rounds to zero. This cell has a true determinant that is negative at node 0
+/// (exact rational arithmetic: `(u0 x v0) . d0 < 0`, about -1e-324) and must not pass.
+#[test]
+fn tiny_scale_cells_with_negative_determinant_fail() {
+    let p: P = [
+        [f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000)],
+        [f64::from_bits(0x2a5e224c2bff1809), f64::from_bits(0x2a0b381f0c5ea2c0), f64::from_bits(0xaa4577d6b2a52483)],
+        [f64::from_bits(0xaa396df275fc98a8), f64::from_bits(0x2a5b26eb4787f884), f64::from_bits(0xaa4f64231b252e3e)],
+        [f64::from_bits(0xaa47c6cf8e7ff1df), f64::from_bits(0xaa4c00ac3feaed9a), f64::from_bits(0x2a4a6dfce6e52960)],
+        [f64::from_bits(0x2a63698d52cbe759), f64::from_bits(0x2a51c3704f4afec1), f64::from_bits(0x2a4e01dbe199ab3d)],
+        [f64::from_bits(0x2a22aa8ee0cc83fc), f64::from_bits(0x2a66084d4f380118), f64::from_bits(0x2a44158f7919a182)],
+    ];
+    assert!(!wedge_jacobian_positive(&p));
+    assert!(jac_flag(&p));
+    // Scaling by a power of two is exact, so the answer must not depend on it (both signs of the
+    // sample), at tiny and at huge scales; and nothing the dense sampling finds non-positive passes.
+    let mut r = Rng(0x0dd5_eed5_0f_fee11);
+    for k in 0..400 {
+        let base = perturbed(&mut r, [0.05, 0.3, 0.6, 0.9][k % 4]);
+        let want = wedge_jacobian_positive(&base);
+        let unsound = grid_min(&base) <= 0.0 || column_min(&base, 400) <= 0.0;
+        for e in [-345, -500, 400, 900] {
+            let s = 2f64.powi(e);
+            let q = base.map(|c| c.map(|x| x * s));
+            let got = wedge_jacobian_positive(&q);
+            assert_eq!(got, want, "scale 2^{e} changes the verdict of {base:?}");
+            assert!(!(unsound && got), "unsound at 2^{e}: {base:?}");
+        }
+    }
+}

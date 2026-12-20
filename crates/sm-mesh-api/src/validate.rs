@@ -919,6 +919,27 @@ pub const fn jacobian_test_covers(shape: CellShape) -> bool {
 /// about 14 machine epsilons of that product), which makes the test sound in floating point.
 const JAC_GUARD: f64 = 32.0 * f64::EPSILON;
 
+/// Absolute part of the guard of [`wedge_jacobian_positive`], `2^-1000`, in units where the
+/// largest edge or height vector has a component in `[1, 2)`. The relative guard cannot cover the
+/// absolute rounding of products that fall in the subnormal range (an ulp there is `2^-1074`);
+/// this floor is about `10^22` such ulps, so every coefficient it leaves positive carries a
+/// correct sign. A cell whose smallest height is below about `2^-1000` of its largest extent is
+/// conservatively failed.
+const JAC_FLOOR: f64 = 9.332_636_185_032_189e-302;
+
+/// `2^k` exactly, for `|k| <= 1000`.
+fn pow2(k: i32) -> f64 {
+    f64::from_bits(((1023 + i64::from(k)) as u64) << 52)
+}
+
+/// Multiplies by `2^-e` in two exact steps (each factor is a normal number even for `|e|` near
+/// 1074).
+fn scale_pow2(v: [f64; 3], e: i32) -> [f64; 3] {
+    let (e1, e2) = (e / 2, e - e / 2);
+    let (s1, s2) = (pow2(-e1), pow2(-e2));
+    [v[0] * s1 * s2, v[1] * s1 * s2, v[2] * s1 * s2]
+}
+
 /// Exact test that the Jacobian determinant of the linear wedge map is positive on the whole
 /// reference element. `p` are the six corners in the template order (`0..3` the bottom
 /// triangle, counter-clockwise seen from the top; `3..6` the top, `p[3 + i]` above `p[i]`),
@@ -932,7 +953,11 @@ const JAC_GUARD: f64 = 32.0 * f64::EPSILON;
 /// `q_i` is positive on `[0, 1]`. In Bernstein form `A (1-t)^2 + 2 B t (1-t) + C t^2` that is
 /// `A > 0`, `C > 0` and (`B >= 0` or `B^2 < A C`), evaluated here with the coefficients lowered
 /// by their rounding-error bound (the predicate is monotone in them), so a cell whose true
-/// determinant is zero or negative somewhere never passes. Non-finite input fails.
+/// determinant is zero or negative somewhere never passes. The difference vectors are first scaled
+/// by one exact power of two (largest component in `[1, 2)`) and the bound has an absolute floor
+/// of `2^-1000` in those units, so the guarantee holds at any coordinate scale; a cell whose
+/// smallest height is below that floor of its largest extent fails conservatively. Non-finite
+/// input fails.
 pub fn wedge_jacobian_positive(p: &[[f64; 3]; 6]) -> bool {
     type V = [f64; 3];
     let sub = |a: V, b: V| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -940,18 +965,37 @@ pub fn wedge_jacobian_positive(p: &[[f64; 3]; 6]) -> bool {
     let dot = |a: V, b: V| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let len = |a: V| dot(a, a).sqrt();
     let (u0, v0, u1, v1) = (sub(p[1], p[0]), sub(p[2], p[0]), sub(p[4], p[3]), sub(p[5], p[3]));
+    let dd = [sub(p[3], p[0]), sub(p[4], p[1]), sub(p[5], p[2])];
+    // One exact power of two brings the largest component of the six difference vectors into
+    // [1, 2): products of three lengths then neither under- nor overflow, and the subnormal
+    // range only matters for components far below that, which the absolute floor covers.
+    let mut mx = 0.0_f64;
+    for v in [u0, v0, u1, v1, dd[0], dd[1], dd[2]] {
+        for c in v {
+            mx = mx.max(c.abs());
+        }
+    }
+    if !(mx > 0.0 && mx.is_finite()) {
+        return false;
+    }
+    let bits = mx.to_bits();
+    // Unbiased exponent of mx; a subnormal is first lifted by 2^600 (exact).
+    let e = if bits >> 52 == 0 { (((mx * pow2(600)).to_bits() >> 52) as i32 - 1023) - 600 } else { (bits >> 52) as i32 - 1023 };
+    let (u0, v0, u1, v1) = (scale_pow2(u0, e), scale_pow2(v0, e), scale_pow2(u1, e), scale_pow2(v1, e));
     let (n0, n1) = (cross(u0, v0), cross(u1, v1));
     let (c0, c1) = (cross(u0, v1), cross(u1, v0));
     let nm = [(c0[0] + c1[0]) * 0.5, (c0[1] + c1[1]) * 0.5, (c0[2] + c1[2]) * 0.5];
     let (mag0, mag1) = (len(u0) * len(v0), len(u1) * len(v1));
     let magm = 0.5 * (len(u0) * len(v1) + len(u1) * len(v0));
-    for i in 0..3 {
-        let d = sub(p[3 + i], p[i]);
+    for dv in dd {
+        let d = scale_pow2(dv, e);
         let g = JAC_GUARD * len(d);
-        let a = dot(n0, d) - g * mag0;
-        let c = dot(n1, d) - g * mag1;
-        let b = dot(nm, d) - g * magm;
-        if !(a > 0.0 && c > 0.0 && (b >= 0.0 || b * b < a * c)) {
+        let a = dot(n0, d) - g * mag0 - JAC_FLOOR;
+        let c = dot(n1, d) - g * mag1 - JAC_FLOOR;
+        let b = dot(nm, d) - g * magm - JAC_FLOOR;
+        // b^2 < a c as -b < sqrt(a) sqrt(c) (1 - 8 eps): no underflow of the products, and the
+        // margin exceeds the three roundings, so the comparison implies the exact one.
+        if !(a > 0.0 && c > 0.0 && (b >= 0.0 || -b < a.sqrt() * c.sqrt() * (1.0 - 8.0 * f64::EPSILON))) {
             return false;
         }
     }
