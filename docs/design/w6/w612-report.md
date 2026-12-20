@@ -1,4 +1,4 @@
-# W6-12 report: two-writer leftovers, the effort guard restated, W6-11 leftovers (combine); the twist-angle criterion left out
+# W6-12 report: two-writer leftovers, the effort guard restated, W6-11 leftovers (combine); the twist-angle criterion as an unpassed exploration
 
 Base: `a069503b` (main `625426a0` plus ruling F22). Main did not move. Merged tips, in order:
 
@@ -8,6 +8,9 @@ Base: `a069503b` (main `625426a0` plus ruling F22). Main did not move. Merged ti
 | LEFT | W6-11 leftovers and the effort guard (F22 items 3 and 5) | `bdd09ae2` (merge `3455bf2c`) |
 
 **Both merges were clean**: no textual conflict (the two tips touch disjoint files).
+
+**Orchestrator, after the combine (F23):** the TWIST document below was merged afterwards as an exploration that did
+not pass its review; the paragraph that follows is the combine's own, as written.
 
 **Left out (failed): TWIST** (F22 item 1, the twist-angle criterion, option 5c). It ran out of review rounds (four
 rounds). It is **not** reported as done and its tip was not given to the combine, so its document is **not merged**:
@@ -96,7 +99,16 @@ CARGO_INCREMENTAL=0`; `cargo build --workspace --exclude sm-py --all-features` r
 runnable tests: the six new tests are neither pinned nor 1-vs-N, so no row was added; the totals comment restated).
 Nothing was blessed.
 
-## 6. The twist criterion, in one page for the user (NOT merged; long form on `w612/TWIST-9` at `4fc437ca`)
+## 6. The twist criterion, in one page for the user (long form: `twist-criterion.md`)
+
+**Added by the orchestrator after the combine (ruling F23):** the document is merged as an exploration, not as a passed
+task. Its fourth review asked for three small fixes; the worker made them (`4fc437ca`) and no review round was left. The
+final reviewer read that commit in full, opened three sources, recomputed the thresholds and agreed with its conclusion.
+**OpenMC:** the document also finds (A.a, A.d, C.3) that OpenMC cannot sample sources from, or track-length tally on,
+wedge or hex meshes on either route (MOAB takes tetrahedra only; on the libMesh route `sample_element` is tet-only and
+`bins_crossed` is a fatal error). So "OpenMC through libMesh reads the bilinear patch" below holds only for what that
+route supports (collision tallies); for transport on our wedges the consumer that matters is our own tracker, which
+uses the vertex-mean fan.
 
 This task failed its review (rounds exhausted). What follows is the document's own content, summarised; it is not a
 reviewed result.
@@ -104,8 +116,8 @@ reviewed result.
 **The argument in plain words.** A quad side face of a wedge or hex whose four corners are not coplanar is not one
 surface: every consumer picks its own (libMesh, MOOSE and OpenMC-through-libMesh the bilinear patch; VTK two triangles;
 OpenFOAM a fan about the area-weighted centre; our validator, tracker and volumes the fan about the vertex mean). The
-document derives that all of them have the **same area vector and the same enclosed cell volume** (so no flux or
-volume error), and that they differ only in **position**, by a quarter of the corner deviation for a near-parallelogram
+document derives that all of them have the **same area vector**, and that the patch, our fan and OpenFOAM's fan enclose
+the **same cell volume** (VTK's two triangles do not: each split differs by half the tetrahedron of the four corners), and that they differ only in **position**, by a quarter of the corner deviation for a near-parallelogram
 face (more on a distorted base). The twist angle (angle between the normals at opposite corners, libMesh's WARP and
 Verdict's warpage) is scale-free and, unlike the present measure `dev/sqrt(area)`, does not change when only the layer
 height changes (for layers taller than wide). Its conclusion: **the twist angle is a quality grade, not a validity rule**.

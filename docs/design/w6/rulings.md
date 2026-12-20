@@ -548,3 +548,24 @@ The user's decisions on the four questions of `w611-report.md`, and the scope of
    typed code beside `Infeasible.reason` if the type lives there; anything else is reported as a need.
 6. **Exceptions for the reviewers of W6-12.** The two changes of items 3 and 4 are decided by the user and are
    not a must-fix under F20 item 2, exactly as written here and nothing beyond them.
+
+## F23 (orchestrator, 2026-12-20): W6-12, records of the combine
+
+1. **The twist exploration did not pass its review** (four rounds; F20 item 6 applies: it is not reported as a
+   passed task). Its document `twist-criterion.md` and its harness are merged all the same, as the exploration
+   F22 item 1 asked for, because the user decides from it: the fourth review's three must-fix items were small,
+   the worker made them in `4fc437ca`, and the final reviewer read that commit in full, opened three sources,
+   recomputed the thresholds and agreed with the conclusion. Two corrections of the final review are applied at
+   the merge (VTK's two triangles do not enclose the same volume; OpenMC's limits on wedge meshes are in the
+   one-page summary). No crate file, test, tolerance, validator rule or CI job is changed by it.
+2. **Its conclusion is not a decision.** The document finds that the twist angle holds as a quality grade and
+   not as a validity rule, and that validity of a warped wedge is two cell tests (the fan checks the validator
+   has, and the sign of the Jacobian of the mapped element, which the validator does not test). The planarity
+   criterion and the red gate stay as they are until the user decides (F19 item 1).
+3. **Frozen-crate additions:** `sm-topo-api`, `Overlay::next_serial` only (F22 items 4 and 5). Nothing in
+   `sm-scheme-api`.
+4. **Assertions changed, both by F22:** the effort guard's test asserts the exact value 500,000,000; the
+   conformance judge compares ids a command created and retired itself by kind and count. Nothing else.
+5. **Open, for a next wave:** a typed code on `Infeasible` (needs `sm-scheme-api` and `sm-sizing` together); the
+   estimate drops `Target::Group` volumes (no production op creates a group today); the near-limit refusal still
+   matched by its text at `scheme.rs:185`; the warning of `preserve_volume` counts visits, not nodes.
