@@ -112,6 +112,70 @@ pub fn quad_measures(p: [P3; 4]) -> QuadM {
     QuadM { phi_opp, phi_all, m, flat, emin: e.iter().cloned().fold(f64::MAX, f64::min), emax: e.iter().cloned().fold(0.0, f64::max), dvol }
 }
 
+/// Distance from `p` to the triangle `abc` (closest point, Ericson, Real-Time Collision Detection 5.1.5).
+fn pt_tri_dist(p: P3, a: P3, b: P3, c: P3) -> f64 {
+    let (ab, ac, ap) = (sub(b, a), sub(c, a), sub(p, a));
+    let (d1, d2) = (dot(ab, ap), dot(ac, ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return norm(ap);
+    }
+    let bp = sub(p, b);
+    let (d3, d4) = (dot(ab, bp), dot(ac, bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return norm(bp);
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        return norm(sub(p, add(a, mul(ab, d1 / (d1 - d3)))));
+    }
+    let cp = sub(p, c);
+    let (d5, d6) = (dot(ab, cp), dot(ac, cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return norm(cp);
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        return norm(sub(p, add(a, mul(ac, d2 / (d2 - d6)))));
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && d4 - d3 >= 0.0 && d5 - d6 >= 0.0 {
+        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        return norm(sub(p, add(b, mul(sub(c, b), w))));
+    }
+    let den = 1.0 / (va + vb + vc);
+    norm(sub(p, add(add(a, mul(ab, vb * den)), mul(ac, vc * den))))
+}
+
+/// Largest distance from the bilinear patch of the quad (sampled on an `n x n` grid of the unit square, `n >= 2`)
+/// to the four triangles of the fan about the vertex mean, and the validator's `dev` (largest distance of a vertex
+/// from the plane through the vertex mean with the fan's area normal). The sampled maximum is a lower bound.
+pub fn patch_fan_separation(p: [P3; 4], n: usize) -> (f64, f64) {
+    let avg = mul(add(add(p[0], p[1]), add(p[2], p[3])), 0.25);
+    let mut sa = [0.0; 3];
+    for k in 0..4 {
+        sa = add(sa, cross(sub(p[k], avg), sub(p[(k + 1) % 4], avg)));
+    }
+    let len = norm(sa);
+    if len == 0.0 {
+        return (0.0, 0.0);
+    }
+    let hat = mul(sa, 1.0 / len);
+    let dev = p.iter().map(|&q| dot(sub(q, avg), hat).abs()).fold(0.0, f64::max);
+    let mut worst: f64 = 0.0;
+    for i in 0..n {
+        for j in 0..n {
+            let (s, t) = (i as f64 / (n - 1) as f64, j as f64 / (n - 1) as f64);
+            let x = add(
+                add(mul(p[0], (1.0 - s) * (1.0 - t)), mul(p[1], s * (1.0 - t))),
+                add(mul(p[2], s * t), mul(p[3], (1.0 - s) * t)),
+            );
+            let d = (0..4).map(|k| pt_tri_dist(x, p[k], p[(k + 1) % 4], avg)).fold(f64::MAX, f64::min);
+            worst = worst.max(d);
+        }
+    }
+    (worst, dev)
+}
+
 /// Jacobian pieces of the libMesh `Prism6` map at `(xi, eta, zeta)`: `(J, |x_xi|, |x_eta|, |x_zeta|)`.
 fn prism_j(x: &[P3; 6], xi: f64, eta: f64, ze: f64) -> (f64, f64, f64, f64) {
     let l = [1.0 - xi - eta, xi, eta];
@@ -240,6 +304,8 @@ pub fn cell_measures(shape: CellShape, x: &[P3], fan_volume: f64) -> Option<Cell
 static SAMPLES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 const PHI_EDGES_DEG: [f64; 7] = [1e-3, 1e-2, 1e-1, 1.0, 10.0, 25.84, 90.0];
 const M_EDGES: [f64; 4] = [1e-6, 1e-5, 1e-4, 1e-3];
+/// Bins of the patch-to-fan separation over `dev`: the model quad's 1/4 and the neighbourhood of it.
+const SEP_EDGES: [f64; 5] = [0.2, 0.25 + 1e-3, 0.3, 0.5, 1.0];
 const FLAT_EDGES: [f64; 4] = [0.9999, 0.999, 0.9, 0.8];
 
 #[derive(Clone, Default)]
@@ -248,6 +314,7 @@ struct Worst {
     face: u32,
     owner: Option<EntityId>,
     q: Option<(f64, f64, f64, f64, f64)>, // phi_all, m, flat, emin, emax
+    pts: [P3; 4],
 }
 
 #[derive(Clone, Default)]
@@ -264,6 +331,10 @@ struct FaceAgg {
     max_phi: f64,
     max_m: f64,
     max_dvol: f64,
+    /// Quads over m 1e-6: patch-to-fan separation over dev, histogram (<0.2, 0.2..0.25, 0.25..0.3, 0.3..0.5, 0.5..1, >=1), its maximum, and the largest absolute separation.
+    sep_hist: [usize; 6],
+    max_sep_dev: f64,
+    max_sep_abs: f64,
     min_flat: f64,
     top: Vec<Worst>,
     owners_over_m: Vec<EntityId>,
@@ -289,6 +360,11 @@ impl FaceAgg {
         self.max_phi = self.max_phi.max(o.max_phi);
         self.max_m = self.max_m.max(o.max_m);
         self.max_dvol = self.max_dvol.max(o.max_dvol);
+        for i in 0..6 {
+            self.sep_hist[i] += o.sep_hist[i];
+        }
+        self.max_sep_dev = self.max_sep_dev.max(o.max_sep_dev);
+        self.max_sep_abs = self.max_sep_abs.max(o.max_sep_abs);
         self.min_flat = if self.quads == o.quads || self.min_flat == 0.0 { o.min_flat } else { self.min_flat.min(o.min_flat) };
         self.top.extend(o.top);
         self.top.sort_by(|a, b| b.phi.total_cmp(&a.phi).then(a.face.cmp(&b.face)));
@@ -324,7 +400,8 @@ pub fn report(label: &str, m: &dyn MeshRead) {
                 if !matches!(m.cell_shape(owner), CellShape::Wedge | CellShape::Hex) {
                     continue;
                 }
-                let q = quad_measures([pt(&co, l[0].get()), pt(&co, l[1].get()), pt(&co, l[2].get()), pt(&co, l[3].get())]);
+                let p4 = [pt(&co, l[0].get()), pt(&co, l[1].get()), pt(&co, l[2].get()), pt(&co, l[3].get())];
+                let q = quad_measures(p4);
                                 a.quads += 1;
                 let deg = q.phi_opp.to_degrees();
                 a.phi_hist[bin(deg, &PHI_EDGES_DEG)] += 1;
@@ -342,7 +419,6 @@ pub fn report(label: &str, m: &dyn MeshRead) {
                     let off = if m.cell_shape(owner) == CellShape::Wedge { 3 } else { 4 };
                     let cr = m.cell_corners(owner).unwrap_or(&[]);
                     let ix = |v: sm_mesh_api::VertexIx| cr.iter().position(|c| *c == v);
-                    let p4 = [pt(&co, l[0].get()), pt(&co, l[1].get()), pt(&co, l[2].get()), pt(&co, l[3].get())];
                     (0..4)
                         .find(|&k| matches!((ix(l[k]), ix(l[(k + 1) % 4])), (Some(i), Some(j)) if i != j && i % off == j % off))
                         .map(|k| angle(sub(p4[(k + 2) % 4], p4[(k + 1) % 4]), sub(p4[(k + 3) % 4], p4[k])).to_degrees())
@@ -367,8 +443,14 @@ pub fn report(label: &str, m: &dyn MeshRead) {
                 let ow = m.cell_class(owner).entity;
                 if q.m > 1e-6 {
                     a.owners_over_m.push(ow);
+                    let (sep, dev) = patch_fan_separation(p4, 9);
+                    if dev > 0.0 {
+                        a.sep_hist[bin(sep / dev, &SEP_EDGES)] += 1;
+                        a.max_sep_dev = a.max_sep_dev.max(sep / dev);
+                    }
+                    a.max_sep_abs = a.max_sep_abs.max(sep);
                 }
-                a.top.push(Worst { phi: deg, face: f as u32, owner: Some(ow), q: Some((q.phi_all.to_degrees(), q.m, q.flat, q.emin, q.emax)) });
+                a.top.push(Worst { phi: deg, face: f as u32, owner: Some(ow), q: Some((q.phi_all.to_degrees(), q.m, q.flat, q.emin, q.emax)), pts: p4 });
                 if a.top.len() > 64 {
                     a.top.sort_by(|x, y| y.phi.total_cmp(&x.phi).then(x.face.cmp(&y.face)));
                     a.top.truncate(15);
@@ -393,7 +475,13 @@ pub fn report(label: &str, m: &dyn MeshRead) {
         "W612|{label}|flatness_below|0.9999={} 0.999={} 0.9={} 0.8={}|patch_not_regular(phi_all>=90deg)={}|max_phi_opp_deg {:.6}|max_m {:.4e}|min_flat {:.9}|max |Sf.(fc-apex)|/3/area^1.5 {:.3e}",
         agg.flat_lt[0], agg.flat_lt[1], agg.flat_lt[2], agg.flat_lt[3], agg.regular_fail, agg.max_phi, agg.max_m, agg.min_flat, agg.max_dvol
     );
+    println!(
+        "W612|{label}|patch_fan_separation_over_dev_of_quads_over_m_1e-6|<0.2={} 0.2..0.251={} 0.251..0.3={} 0.3..0.5={} 0.5..1={} >=1={}|max {:.4}|largest absolute separation {:.4e}|(9x9 samples of the patch; a lower bound)",
+        agg.sep_hist[0], agg.sep_hist[1], agg.sep_hist[2], agg.sep_hist[3], agg.sep_hist[4], agg.sep_hist[5], agg.max_sep_dev, agg.max_sep_abs
+    );
     for w in &agg.top {
+        let (sep, dev) = patch_fan_separation(w.pts, 41);
+        println!("W612|{label}|worst_separation|face {}|{}|dev {:.4e}|patch-to-fan max {:.4e}|ratio {:.4}|(41x41 samples)", w.face, w.owner.map_or_else(|| "?".to_owned(), |o| o.to_string()), dev, sep, if dev > 0.0 { sep / dev } else { 0.0 });
         if let Some((pa, mm, fl, emin, emax)) = w.q {
             println!(
                 "W612|{label}|worst|face {}|{}|phi_opp_deg {:.6}|phi_all_deg {:.6}|m {:.4e}|flat {:.9}|edge min {:.5} max {:.5}|aspect {:.1}",
@@ -533,6 +621,16 @@ mod model_tests {
     }
 
     /// The fan rule and the mapped Prism6 volume agree to rounding for a prism with warped sides.
+    /// z = k x y on a square base: the patch-to-fan separation is dev/4 (model.py section 6).
+    #[test]
+    fn model_quad_separation_is_a_quarter_of_dev() {
+        let k = 1e-3;
+        let q = [[-1.0, -1.0, k], [1.0, -1.0, -k], [1.0, 1.0, k], [-1.0, 1.0, -k]];
+        let (sep, dev) = patch_fan_separation(q, 41);
+        assert!((dev - k).abs() < 1e-12, "dev {dev}");
+        assert!((sep / dev - 0.25).abs() < 1e-3, "ratio {}", sep / dev);
+    }
+
     #[test]
     fn prism_mapped_volume_equals_the_fan_volume() {
         let x = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.05, -0.1, 1.0], [1.2, 0.07, 1.0], [-0.1, 0.9, 1.0]];
