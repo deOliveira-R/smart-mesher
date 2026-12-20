@@ -228,12 +228,32 @@ fn prelude(cx: &Source<'_>, what: &str, nodes: &[Hash256]) -> Prelude {
     }
     if cx.validity != Validity::Flat {
         header.push_str(&format!(
-            "// project setting: validity \"{}\" (mesh.validate without a criterion judges by it; set it in the replay project)\n",
+            "// project setting: validity \"{}\" (`smesh run` sets it in the project it runs on; mesh.validate without a criterion judges by it)\n",
             cx.validity.name()
         ));
     }
     header.push_str("// replay on an empty project\n");
     Prelude { header, checks, inputs, statements }
+}
+
+/// The validity setting a script's header names (`// project setting: validity "sound"`), read from the leading comment
+/// lines only. `None` when the header names none (the script was exported under the default, `flat`) or names a value
+/// that is not a criterion. `smesh run` applies it to the project before running, so a replay judges as the source did.
+///
+/// The script language has no statement for a project setting (an op is not one, and the history setting is likewise
+/// only a comment, `// history switched to ...`); the header line is the carrier.
+pub fn script_validity(text: &str) -> Option<Validity> {
+    const KEY: &str = "// project setting: validity \"";
+    text.lines()
+        .map(str::trim_start)
+        .take_while(|l| l.is_empty() || l.starts_with("//"))
+        .find_map(|l| l.strip_prefix(KEY))
+        .and_then(|rest| rest.split('"').next())
+        .and_then(|v| match v {
+            "flat" => Some(Validity::Flat),
+            "sound" => Some(Validity::Sound),
+            _ => None,
+        })
 }
 
 fn join(p: &Prelude, body: &str) -> String {

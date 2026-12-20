@@ -256,3 +256,29 @@ fn quality_json_is_the_server_value_and_exit_0_even_on_fail() {
     assert_eq!(o.json()["suggestions"][1]["available"], json!(false));
     assert_eq!(o.out.trim().lines().count(), 1);
 }
+
+/// W6-14 SMALLS (3): `--criterion` travels as the `criterion` parameter, the text names the criterion that judged and the
+/// information count, and the JSON is the server's reply untouched (under flat it has neither key).
+#[test]
+fn validate_takes_a_criterion_and_the_text_names_it() {
+    let o = go_with(&["validate", "--memory", "--criterion", "sound"], "", validate_reply(true));
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert_eq!(query_of(&o).1, json!({"criterion": "sound"}));
+    let o = go_with(&["validate", "--memory", "--criterion", "flat"], "", validate_reply(true));
+    assert_eq!(query_of(&o).1, json!({"criterion": "flat"}));
+    assert!(o.out.starts_with("Mesh#1: valid (1 violations); criterion flat, 0 information"), "{}", o.out);
+    let sound: common::Reply = Box::new(|req| match req {
+        Request::Query { .. } => Ok(json!({
+            "schema_version": 1, "mesh": "Mesh#1", "valid": true, "criterion": "sound", "information": 3,
+            "geometry_checked": true, "geometry_skipped_reason": null,
+            "total": 3, "by_code": {"geom.planar": 3}, "by_owner": [], "violations": [], "truncated": false
+        })),
+        r => canned(r),
+    });
+    let o = go_with(&["validate", "--memory"], "", sound);
+    assert!(o.out.starts_with("Mesh#1: valid (3 violations); criterion sound, 3 information"), "{}", o.out);
+    let o = go_with(&["validate", "--memory", "--json"], "", validate_reply(true));
+    assert!(o.json().get("criterion").is_none() && o.json().get("information").is_none());
+    let o = go(&["validate", "--memory", "--criterion", "strict"]);
+    assert_eq!(o.code, 2);
+}

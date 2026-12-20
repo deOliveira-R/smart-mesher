@@ -142,3 +142,21 @@ fn the_script_export_names_the_setting_only_when_it_is_not_the_default() {
         assert_eq!(without, flat[i]);
     }
 }
+
+/// W6-14 SMALLS (2): the header line is read back (`script_validity`), only from the leading comments.
+#[test]
+fn the_header_line_of_an_export_is_read_back() {
+    use sm_engine::script::script_validity;
+    let dir = TempDir::new("validity-header");
+    let p = dir.project("p");
+    let mut ws = ws_builder().create(&p, ProjectConfig::new("n")).unwrap();
+    create(&mut ws, "a", 1);
+    let text = |ws: &Workspace| ws.export_script(&ScriptOptions::default()).unwrap().text;
+    assert_eq!(script_validity(&text(&ws)), None);
+    ws.set_validity(Validity::Sound).unwrap();
+    assert_eq!(script_validity(&text(&ws)), Some(Validity::Sound));
+    // A body line that looks like the header is not one.
+    assert_eq!(script_validity("let a = 1\n// project setting: validity \"sound\"\n"), None);
+    assert_eq!(script_validity("// project setting: validity \"strict\"\n"), None);
+    assert_eq!(script_validity("// x\n\n// project setting: validity \"flat\" (note)\n"), Some(Validity::Flat));
+}
