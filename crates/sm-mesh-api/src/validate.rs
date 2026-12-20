@@ -915,8 +915,10 @@ pub const fn jacobian_test_covers(shape: CellShape) -> bool {
 }
 
 /// Relative rounding guard of [`wedge_jacobian_positive`]: the Bernstein coefficients are lowered
-/// by this times the product of the lengths they are made of (their rounding error bound is
-/// about 14 machine epsilons of that product), which makes the test sound in floating point.
+/// by this times the sum of the absolute values of the terms they are made of (see `abs_cross`;
+/// their rounding error is below about 6 machine epsilons of that sum), which makes the test
+/// sound in floating point. The sum is built from products only, never from squared lengths, so
+/// it cannot underflow before the quantity it bounds does.
 const JAC_GUARD: f64 = 32.0 * f64::EPSILON;
 
 /// Absolute part of the guard of [`wedge_jacobian_positive`], `2^-1000`, in units where the
@@ -958,12 +960,25 @@ fn scale_pow2(v: [f64; 3], e: i32) -> [f64; 3] {
 /// of `2^-1000` in those units, so the guarantee holds at any coordinate scale; a cell whose
 /// smallest height is below that floor of its largest extent fails conservatively. Non-finite
 /// input fails.
+///
+/// The rounding bound is componentwise: a coefficient `(a x b) . d` is lowered by `32 eps` times
+/// `sum_k (|a_i||b_j| + |a_j||b_i|) |d_k|`, made of products of components only (no squared
+/// lengths, which underflow once a vector is below `2^-537` of the largest while the coefficient
+/// does not). Every term of the bound is either a normal number, where the rounding error of the
+/// coefficient is below `6 eps` of the bound, or it underflows, where the absolute error is below
+/// `2^-1068` in the scaled units, far under the floor; so one tiny height or edge against normal
+/// ones is covered as well as all of them being tiny.
 pub fn wedge_jacobian_positive(p: &[[f64; 3]; 6]) -> bool {
     type V = [f64; 3];
     let sub = |a: V, b: V| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let cross = |a: V, b: V| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     let dot = |a: V, b: V| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let len = |a: V| dot(a, a).sqrt();
+    // w_k = |a_i||b_j| + |a_j||b_i| (i, j the two indices other than k): the bound of |(a x b)_k|
+    // from its terms. Then `sum_k w_k |d_k|` bounds every term of the triple product (a x b) . d.
+    let abs_cross = |a: V, b: V| {
+        let (a, b) = (a.map(f64::abs), b.map(f64::abs));
+        [a[1] * b[2] + a[2] * b[1], a[2] * b[0] + a[0] * b[2], a[0] * b[1] + a[1] * b[0]]
+    };
     let (u0, v0, u1, v1) = (sub(p[1], p[0]), sub(p[2], p[0]), sub(p[4], p[3]), sub(p[5], p[3]));
     let dd = [sub(p[3], p[0]), sub(p[4], p[1]), sub(p[5], p[2])];
     // One exact power of two brings the largest component of the six difference vectors into
@@ -985,14 +1000,16 @@ pub fn wedge_jacobian_positive(p: &[[f64; 3]; 6]) -> bool {
     let (n0, n1) = (cross(u0, v0), cross(u1, v1));
     let (c0, c1) = (cross(u0, v1), cross(u1, v0));
     let nm = [(c0[0] + c1[0]) * 0.5, (c0[1] + c1[1]) * 0.5, (c0[2] + c1[2]) * 0.5];
-    let (mag0, mag1) = (len(u0) * len(v0), len(u1) * len(v1));
-    let magm = 0.5 * (len(u0) * len(v1) + len(u1) * len(v0));
+    let (w0, w1) = (abs_cross(u0, v0), abs_cross(u1, v1));
+    let (x0, x1) = (abs_cross(u0, v1), abs_cross(u1, v0));
+    let wm = [0.5 * (x0[0] + x1[0]), 0.5 * (x0[1] + x1[1]), 0.5 * (x0[2] + x1[2])];
     for dv in dd {
         let d = scale_pow2(dv, e);
-        let g = JAC_GUARD * len(d);
-        let a = dot(n0, d) - g * mag0 - JAC_FLOOR;
-        let c = dot(n1, d) - g * mag1 - JAC_FLOOR;
-        let b = dot(nm, d) - g * magm - JAC_FLOOR;
+        let ad = d.map(f64::abs);
+        let (mag0, mag1, magm) = (dot(w0, ad), dot(w1, ad), dot(wm, ad));
+        let a = dot(n0, d) - JAC_GUARD * mag0 - JAC_FLOOR;
+        let c = dot(n1, d) - JAC_GUARD * mag1 - JAC_FLOOR;
+        let b = dot(nm, d) - JAC_GUARD * magm - JAC_FLOOR;
         // b^2 < a c as -b < sqrt(a) sqrt(c) (1 - 8 eps): no underflow of the products, and the
         // margin exceeds the three roundings, so the comparison implies the exact one.
         if !(a > 0.0 && c > 0.0 && (b >= 0.0 || -b < a.sqrt() * c.sqrt() * (1.0 - 8.0 * f64::EPSILON))) {

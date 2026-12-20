@@ -291,11 +291,89 @@ const FOUND: (P, P) = (
     ],
 );
 
+/// Review fix 2: cells where one vertical edge (the height at node 0) is far smaller than the
+/// other extents, so its squared length underflows while the coefficient `(u0 x v0) . d0` does not.
+/// The first is the reviewer's cell; the others come from a seeded search (Python `random`, seed
+/// 11; p0 = 0, `d0 = 2^-k w` with `w` within 3e-16 of the plane of the base) keeping the first cell
+/// of each scale that the guard built from squared lengths passed. Each has `(u0 x v0) . d0 < 0` in
+/// exact rational arithmetic (about -1e-198 at 2^-600), so J < 0 at node 0.
+const SPLIT_SCALE: [P; 6] = [
+    // vertical edge 0 of size about 2^-600, A = -4.68e-198 (reviewer)
+    [
+        [f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000)],
+        [f64::from_bits(0x3feda62c93515676), f64::from_bits(0xbfc6bd49610dca68), f64::from_bits(0xbfd30d19c99ff3ae)],
+        [f64::from_bits(0xbfc11424e37fb6d8), f64::from_bits(0x3ff0f13f92dde30c), f64::from_bits(0x3fcd4fcc70b0b272)],
+        [f64::from_bits(0x9a70000000000000), f64::from_bits(0x9a70000000000000), f64::from_bits(0x1a3b4acd89091ef8)],
+        [f64::from_bits(0x3feda62c93515676), f64::from_bits(0xbfc6bd49610dca68), f64::from_bits(0x3fe679731b300629)],
+        [f64::from_bits(0xbfc11424e37fb6d8), f64::from_bits(0x3ff0f13f92dde30c), f64::from_bits(0x3ff3a9f98e16164e)],
+    ],
+    // vertical edge 0 of size about 2^-540, A = -2.644e-180
+    [
+        [f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000)],
+        [f64::from_bits(0x3feb5be2c7391541), f64::from_bits(0x3fc4f14c25dbf46c), f64::from_bits(0xbfba45bf100ef612)],
+        [f64::from_bits(0xbfbf48d6122f7f58), f64::from_bits(0x3fe7cf2b2760d697), f64::from_bits(0xbfcf7a9fd132378f)],
+        [f64::from_bits(0x9e30000000000000), f64::from_bits(0x9e30000000000000), f64::from_bits(0x1e19419280863097)],
+        [f64::from_bits(0x3feb5be2c7391541), f64::from_bits(0x3fc4f14c25dbf46c), f64::from_bits(0x3fecb7481dfe213e)],
+        [f64::from_bits(0xbfbf48d6122f7f58), f64::from_bits(0x3fe7cf2b2760d697), f64::from_bits(0x3fe821580bb3721c)],
+    ],
+    // vertical edge 0 of size about 2^-600, A = -1.512e-198
+    [
+        [f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000)],
+        [f64::from_bits(0x3fe75e67e9d3bef6), f64::from_bits(0xbfc763c6002dda06), f64::from_bits(0xbfb318973fcb0354)],
+        [f64::from_bits(0xbfced6cfe71e2b38), f64::from_bits(0x3feb378fe0a9628e), f64::from_bits(0x3fcf27456678de12)],
+        [f64::from_bits(0x9a70000000000000), f64::from_bits(0x9a70000000000000), f64::from_bits(0x9a4f3a899eb9e446)],
+        [f64::from_bits(0x3fe75e67e9d3bef6), f64::from_bits(0xbfc763c6002dda06), f64::from_bits(0x3fed9ced18069f96)],
+        [f64::from_bits(0xbfced6cfe71e2b38), f64::from_bits(0x3feb378fe0a9628e), f64::from_bits(0x3ff3e4e8accf1bc2)],
+    ],
+    // vertical edge 0 of size about 2^-700, A = -2.359e-229
+    [
+        [f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000)],
+        [f64::from_bits(0x3fef436a43cca46b), f64::from_bits(0x3fc33ed43c03d6f6), f64::from_bits(0xbfb1b55f8cbfbb5e)],
+        [f64::from_bits(0x3fd07bd58de1259f), f64::from_bits(0x3fefff8297583297), f64::from_bits(0xbfc89584e295d8ec)],
+        [f64::from_bits(0x9430000000000000), f64::from_bits(0x9430000000000000), f64::from_bits(0x140caaaf8c97dab7)],
+        [f64::from_bits(0x3fef436a43cca46b), f64::from_bits(0x3fc33ed43c03d6f6), f64::from_bits(0x3fedc9540e680894)],
+        [f64::from_bits(0x3fd07bd58de1259f), f64::from_bits(0x3fefff8297583297), f64::from_bits(0x3fe9da9ec75a89c5)],
+    ],
+    // vertical edge 0 of size about 2^-800, A = -4.305e-258
+    [
+        [f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000)],
+        [f64::from_bits(0x3ff427004ecd2089), f64::from_bits(0x3fc93d0962d42c26), f64::from_bits(0x3fc9b2a846f748ea)],
+        [f64::from_bits(0x3fd271b35a6e051d), f64::from_bits(0x3ff0feb9dd18c638), f64::from_bits(0x3fd0b69f9ac428e9)],
+        [f64::from_bits(0x8df0000000000000), f64::from_bits(0x8df0000000000000), f64::from_bits(0x8dd59fa78ef5f399)],
+        [f64::from_bits(0x3ff427004ecd2089), f64::from_bits(0x3fc93d0962d42c26), f64::from_bits(0x3ff3365508dee91d)],
+        [f64::from_bits(0x3fd271b35a6e051d), f64::from_bits(0x3ff0feb9dd18c638), f64::from_bits(0x3ff42da7e6b10a3a)],
+    ],
+    // vertical edge 0 of size about 2^-900, A = -3.009e-288
+    [
+        [f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000)],
+        [f64::from_bits(0x3fe860bd1873e368), f64::from_bits(0xbfd1dd49b2ac6778), f64::from_bits(0xbfcfef8052c7ffd1)],
+        [f64::from_bits(0x3f9a1ce968a9b3e0), f64::from_bits(0x3fea298efe2499ef), f64::from_bits(0xbfc22d26ab918533)],
+        [f64::from_bits(0x87b0000000000000), f64::from_bits(0x87b0000000000000), f64::from_bits(0x07a18c198f47e451)],
+        [f64::from_bits(0x3fe860bd1873e368), f64::from_bits(0xbfd1dd49b2ac6778), f64::from_bits(0x3fe8041feb4e000c)],
+        [f64::from_bits(0x3f9a1ce968a9b3e0), f64::from_bits(0x3fea298efe2499ef), f64::from_bits(0x3feb74b6551b9eb3)],
+    ],
+];
+
+#[test]
+fn one_tiny_height_with_negative_determinant_fails() {
+    for p in &SPLIT_SCALE {
+        assert!(!wedge_jacobian_positive(p), "passes: {p:?}");
+        assert!(jac_flag(p));
+        // The verdict is a function of the geometry only: an exact common scale cannot change it.
+        for e in [-100, 100, 700] {
+            let q = p.map(|c| c.map(|x| x * 2f64.powi(e)));
+            assert!(!wedge_jacobian_positive(&q), "passes at 2^{e}: {p:?}");
+        }
+    }
+}
+
 /// Review fix: at a scale of about 1e-104 the products of three lengths are subnormal and a purely
 /// relative guard rounds to zero. This cell has a true determinant that is negative at node 0
 /// (exact rational arithmetic: `(u0 x v0) . d0 < 0`, about -1e-324) and must not pass.
 #[test]
 fn tiny_scale_cells_with_negative_determinant_fail() {
+    // One tiny height against normal extents (review fix 2), then all vectors tiny.
+    one_tiny_height_with_negative_determinant_fails();
     let p: P = [
         [f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000), f64::from_bits(0x0000000000000000)],
         [f64::from_bits(0x2a5e224c2bff1809), f64::from_bits(0x2a0b381f0c5ea2c0), f64::from_bits(0xaa4577d6b2a52483)],
