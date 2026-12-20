@@ -135,3 +135,135 @@ Derivations (`model.py`; sections quoted):
 | quality, transport (project) | `phi < 2.29` warn, `7.24 degrees` fail (flatness 0.9999 / 0.999) | `sm-quality` profile, Q14; conversion A.b |
 | OpenFOAM | flatness `>= 0.8` (93 to 96 degrees), warns only | `checkGeometry.C` |
 | current contract, as an angle | `3.2e-4` degrees (aspect 1) to `7.2e-3` degrees (aspect 1000) | A.c |
+
+---
+
+# Part B. What the twist measure says on the BEAVRS meshes
+
+**Harness.** `twist-criterion/twist.rs` (module `w612twist`, copied into `crates/sm-mesher/tests/it/` in the cloud only; no crate file is changed), driven by `twist-criterion/run.sh`. It rebuilds the same meshes as `w611-planar/classify.rs` (`mesh.auto prism`, `mesh.plan`, `mesh.run`, the `CYL` selection, `mesh.preserve_volume`) and measures every quad of every wedge and hex with the quantities of Part A: `phi_opp`, `phi_all`, `m`, OpenFOAM flatness, per cell the exact wedge Jacobian test (hex: sampled), the mapped-element volume against the fan volume, and `sm-quality`'s `ScaledJacobian`. Bin edges are the sourced ones of A.0 to A.b: 25.84 and 90 degrees, flatness 0.9999 / 0.999 / 0.9 / 0.8. Log rows are `W612|...`; the logs are in `twist-criterion/logs/summary-*.txt`. **Self-check:** the number of quads with `m >= 1e-6` must equal the validator's `geom.planar` count: it is 37,801 on the mini fixture and 910,824 on the full deck, before and after `mesh.preserve_volume`, as the earlier reports say. The harness reproduces both.
+
+| run | job id | machine | commit run | wall | exit |
+|---|---|---|---|---|---|
+| mini (first harness) | `20261219-234706-w612-twist-mini` | c3d-standard-8 | `c2116a34` | 411 s | 0 |
+| full deck | `20261219-234715-w612-twist-full` | c3d-highmem-8 | `c2116a34` | 1332 s (`preserve_volume` 942 s) | 0 |
+| level-layers merge (scratch tree, merge not in the reported commit) | `20261219-235827-w612-twist-layers` | c3d-standard-8 | `c2116a34` + merge of `archive/w611-layers` | 424 s | 0 |
+| even spread (Option 1) | `20261220-001042-w612-twist-option1` | c3d-standard-8 | `3079980a` | 414 s | 0 |
+| mini (final harness, with the layer-edge rows) | `20261220-002041-w612-twist-mini2` | c3d-standard-8 | `3079980a` | 669 s | 0 |
+
+Commands: `job submit --profile smart-mesh --profile gate --backend gce --machine c3d-standard-8 --retry --time-cap 60 --worktree . --name <name> -- 'bash docs/design/w6/twist-criterion/run.sh <mini|layers|option1>'`, and for the deck `--machine c3d-highmem-8 --time-cap 120 -- 'FULLCAP=6000 bash .../run.sh full'`. Each ran the two `model_tests` first (both pass in every job). The first mini and the full-deck runs predate the added "layer-edge rotation of the faces over 1e-6" rows (`3079980a`), so those rows exist only for the mini (job `...-mini2`) and the Option 1 run.
+
+## B.1 The twist angle of the quads (before and after `preserve_volume`)
+
+| | mini, before | mini, after | full deck, before | full deck, after |
+|---|---|---|---|---|
+| quads | 1,519,848 | 1,519,848 | 45,990,621 | 45,990,621 |
+| volumes with a quad over `m = 1e-6` | 18 | 18 | 578 | 578 |
+| quads over `m = 1e-6` (the validator findings) | 37,801 | 37,801 | 910,824 | 910,824 |
+| `phi_opp` < 1e-3 degrees | 1,468,083 | 1,468,078 | 44,770,902 | 44,770,598 |
+| 1e-3 to 1e-2 | 24,981 | 24,986 | 612,894 | 613,198 |
+| 1e-2 to 1e-1 | 22,222 | 22,216 | 533,374 | 533,302 |
+| 1e-1 to 1 | 4,478 | 4,484 | 72,551 | 72,623 |
+| 1 to 10 | 84 | 84 | 900 | 900 |
+| 10 to 25.84 / 25.84 to 90 / over 90 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| quads with flatness below 0.9999 / 0.999 / 0.9 / 0.8 | 0 / 0 / 0 / 0 | same | same | same |
+| quads with `phi_all` >= 90 degrees (patch not proved regular) | 0 | 0 | 0 | 0 |
+| largest `phi_opp` | 1.1375 degrees | 1.1375 | 1.1375 | 1.1375 |
+| largest `m` | 2.467e-4 | 2.467e-4 | 2.467e-4 | 2.467e-4 |
+| smallest OpenFOAM flatness | 0.999975367 | same | same | same |
+
+Reading. Against the thresholds of A.b the count is **zero at every tier**: none above 2.29 degrees (the transport warn, flatness 0.9999), none above 7.24 (transport fail), none above 25.84 (libMesh), none at 90 (face regularity). The worst face is 1.14 degrees: **2.0 times below** the Transport warn, 6.4 times below its fail, 23 times below 25.84 and 79 times below 90. The margin to the project's own transport limit is therefore a factor of two, not orders of magnitude. The quads that fail today's `m` criterion (37,801; 910,824) all sit between 1e-6 and 2.5e-4 of `m`. `preserve_volume` moves a few hundred quads between neighbouring bins (a quad here, a quad there) and moves no worst face: the worst-face rows are identical before and after.
+
+**Worst faces** (mini and full deck alike; the top of the list is identical; first rows of `logs/summary-mini.txt`, `summary-full.txt`): the worst `phi_opp` 1.137483 degrees is shared by six faces in the mini (owners `TopoVolume#1143`, `#425`, `#688`, two faces each, edges 0.0207 by 9.4162, aspect 455, `m` 2.333e-4, flatness 0.999975); then `TopoVolume#1137`, `#401`, `#676` (1.137430 degrees, edges 0.0207 by 9.584, aspect 463). On the full deck the same dimensions repeat in `TopoVolume#12663`, `#12435`, `#12093`, `#12587`, `#12131`, `#12245`, `#12321` and others. The worst faces are thin, long faces (aspect 400 to 460), as `phi = 4 m sqrt(h/w + w/h)` predicts: at aspect 455 the factor is `4 sqrt(455) = 85`, `85 x 2.333e-4 = 0.0199` rad = 1.14 degrees. The deviation of the worst face is about `dev = m sqrt(area) = 2.333e-4 x sqrt(0.0207 x 9.416) = 1.0e-4` length units, so the largest patch-to-fan distance of A.b item 4 is `dev/4`, about 2.6e-5, for those faces.
+
+## B.2 The cells: do any fold?
+
+| | mini | full deck |
+|---|---|---|
+| cells | 1,008,957 | 30,639,096 |
+| cells in volumes with a quad over `m = 1e-6`: count | 82,445 | 2,168,782 |
+| ... folded (Jacobian <= 0 anywhere; wedge exact, hex sampled) | **0** | **0** |
+| ... volume <= 0 | 0 | 0 |
+| ... smallest `sm-quality` scaled Jacobian, before / after the move | 0.2787 / 0.2740 | 0.2787 / 0.2740 |
+| ... smallest sampled Jacobian ratio, before / after | 0.960 / 0.959 | 0.960 / 0.959 |
+| all other cells: folded / volume <= 0 | 0 / 0 | 0 / 0 |
+| all other cells: smallest scaled Jacobian | 2e-6 | 2e-6 |
+| `sm_quality::validity`: valid / degenerate / inverted | 1,008,957 / 0 / 0 | 30,639,096 / 0 / 0 |
+| max relative difference, mapped volume vs `FAN_VERTEX_MEAN_V1` volume | 6.6e-14 | 4.2e-13 |
+
+**No cell folds, and no cell has a non-positive Jacobian.** Under the Jacobian criterion every cell of both meshes is valid, before and after `preserve_volume`. The mapped-element volume (the Prism6/Hex8 integral) equals the fan volume to 4e-13 on all 30.6 million cells, the volume theorem of A.b item 3 on real meshes. The smallest scaled Jacobian of the cells that have a warped quad is 0.27 to 0.28, below libMesh's suggested 0.5 for hexes; the harness did not separate how much of that is wedge shape and how much is warp, so it is reported as measured. The minimum of 2e-6 in the **other** volumes is a different matter (near-zero scaled Jacobian, nowhere folded); it is not touched by the twist criterion and is not examined here.
+
+## B.3 The layer-edge angle `theta` (the second angle)
+
+For the faces over `m = 1e-6` the angle between the bottom and top layer edges (`theta`, mini, job `...-mini2`) is 1e-3 to 1e-2 degrees on 8,126 faces, 1e-2 to 1e-1 on 17,439, 1e-1 to 1 on 4,899, 1 to 10 on 4,859, 10 to 25.84 on 1,485, 25.84 to 90 on 993, none over 90; the maximum is 54.2 degrees, **while `phi_opp` of the same faces is at most 1.14 degrees**. Across all quads (not only the 37,801) `theta` reaches 176 degrees on 3,355 faces whose `phi_opp` is 0. The printed samples (`theta_sample` rows) are planar faces of a wedge column whose bottom and top edges are not both horizontal: the layer interface there is tilted, so the two edges differ in direction by 161 to 163 degrees with no warp at all. So the harness's `theta` is **not a warp measure on tilted layers**: it needs a flat layer, which is the structure that `shift-planarity.md` section 4 assumed. It confirms the choice of `phi` in A.c (a function of the four nodes only) and is reported as a diagnostic, not as a criterion.
+
+## B.4 The level-layers merge (scratch tree only)
+
+Tag `archive/w611-layers` merged into a scratch worktree (clean merge, no conflicts) and measured with `W612_LEVEL=1` (the default layers in level mode): job `20261219-235827-w612-twist-layers`. The merge is **not** in the reported commit.
+
+| mini, level layers on | before move | after move |
+|---|---|---|
+| quads over `m = 1e-6` (validator findings) | 37,811 (without: 37,801) | 37,811 |
+| `phi_opp` 1e-3..1e-2 / 1e-2..1e-1 / 1e-1..1 / 1..10 degrees | 24,985 / 22,238 / 4,478 / 84 | 24,990 / 22,232 / 4,484 / 84 |
+| largest `phi_opp`, largest `m` | 1.1375 degrees, 2.483e-4 | same |
+| cells folded; volume <= 0 | 0; 0 | 0; 0 |
+| smallest scaled Jacobian (other volumes) | 0.2788 (without: 2e-6) | 0.2740 |
+| smallest sampled Jacobian ratio (other volumes) | 1.000 (without: 0.069) | 1.000 |
+
+Reading. **The twist is the same with and without the level layers:** the number of quads over `m = 1e-6` goes 37,801 to 37,811 (+10, the +10 of `beavrs-quality.md` section 15), and the worst `phi_opp` is 1.1375 degrees either way. In the twist measure the extra findings of the level layers (the "marginal crossers" of section 15.1) are quads whose `phi_opp` is far below 1.14 degrees: that merge adds no quad above the worst face of the original mesh (the histograms agree to a few quads per bin). The merge does change the cells outside the near volumes: their smallest scaled Jacobian moves from 2e-6 to 0.28 and the smallest sampled Jacobian ratio from 0.069 to 1.000. The full deck was not run with the merge: the mini was judged enough for the question, and the tag's own report gives the deck's 910,824 to 911,098 findings. **A discrepancy I did not resolve:** the tag's report gives, for the mini, 50,367 (off) and 50,409 (on) findings "after the move" and 1,306,402 / 1,307,060 for the deck. The `preserve_volume` stage of this harness gives 37,811 after the move. Those larger numbers belong to the validity-gate pipeline (nested caps, `beavrs_sweep`), which this harness does not run; I did not run it. They are therefore not measured here with the twist angle.
+
+## B.5 Option 1, the even spread (`shift-planarity.md` option 1)
+
+Job `20261220-001042-w612-twist-option1` (variants `base`, `spread`, `spread_free` of `shift.rs`, patched to call the harness):
+
+| mini | base | even spread | even spread, free nodes |
+|---|---|---|---|
+| quads over `m = 1e-6` | 37,801 | 77,223 | 77,223 |
+| largest `m` | 2.467e-4 | 4.968e-5 | 4.968e-5 |
+| largest `phi_opp` | 1.1375 degrees | 0.2300 degrees | 0.2300 degrees |
+| `phi_opp` 1..10 degrees / 1e-1..1 | 84 / 4,484 | 0 / 4,830 | 0 / 4,830 |
+| smallest flatness | 0.999975 | 0.999999 | 0.999999 |
+| folded cells; volume <= 0 | 0; 0 | 0; 0 | 0; 0 |
+| smallest sampled Jacobian ratio (cells with a warped quad) | 0.959 | 0.989 | 0.989 |
+| moved nodes; largest displacement | 0 | 34,791; 4.04e-4 | 26,235; 4.04e-4 |
+| worst volume change vs base | 0 | 5.0e-15 | 4.4e-15 |
+
+Reading. The even spread divides the worst twist by 4.95 (as it divides `m` by 4.97) and removes every face above 1 degree, but **doubles the count of faces over 1e-6** (37,801 to 77,223) because the shift is spread over more faces, each slightly over the line. Under the current criterion that is worse (more findings, a lower maximum); under the twist criterion it is better (a lower maximum, a higher flatness, a better Jacobian ratio, no bin above 1 degree). The two criteria disagree on which mesh is better. Folded cells: none, in the base or after the spread.
+
+## B.6 What the measurement does and does not show
+
+- Under 5c every cell and every quad of both meshes is valid at every tier of A.b, before and after `preserve_volume`. The margin to the project's ratified transport warn (flatness 0.9999) is a factor of two in angle: 1.14 degrees against 2.29.
+- The measurement does not test any consumer. No libMesh, MOOSE, OpenMC or OpenFOAM run was made on these meshes; their limits are quoted from source (A.a).
+- The worst faces are slender (aspect 400 to 460). The measure is the same on a fine mesh of the same geometry only through the scaling of A.c, not by measurement (no refinement study was run).
+
+---
+
+# Part C. What adopting 5c would take, and the questions for you
+
+## C.1 Rough size (nothing here is done)
+
+| item | where | size |
+|---|---|---|
+| Jacobian-sign validity test for `Wedge` (exact) and `Hex` (sampled), a new `ViolationCode`, a new `GeomTol` field, a decision on what `GeomPlanar` becomes | `sm-mesh-api` (frozen contract: orchestrator edit), `validate_geometry` | small: one function of about 100 to 200 lines with tests, a contract change that is more than a field |
+| `sm-diag` option and report; the red gate test and CI job restated by decision | `sm-diag/src/validate.rs`, `beavrs_sweep`, `.github` | small, and only by your decision |
+| a written statement of the surface of record for template quads (fan) | `docs/ARCHITECTURE.md`, `geometry.rs` rule text | small if the fan stays; a wave of work if the patch becomes the surface (the tracker) |
+| `sm-rt`: policy for `mesh.nonplanar_face` on template quads and the convex fast path | `build.rs`, `core.rs`, `tracker.rs` | decision first; the performance cost on 82,445 mini cells (2.17 million on the deck) has not been measured |
+| `sm-quality` profiles: whether Transport 0.9999 / 0.999 stays; convexity of warped cells | `profile.rs`, `convexity.rs` | small once decided |
+| `sm-poly`, `sm-smooth`, `foam` `warp_tolerance`: check each for a wedge mesh with warped sides | listed in A.d | small to medium; to be audited |
+| pins | `tools/platform/expected.txt` rows for the validity and census numbers if a count changes | by cause, none moved here |
+
+## C.2 Questions, in plain words, each with my recommendation
+
+1. **Do you want "valid" to mean "the mapped element is sound" for wedges and hexes instead of "every face is a flat polygon"?** Consumers read our wedge files as mapped elements, and none needs flat faces, so on the merits yes. **Recommend: yes, for wedge and hex only; polyhedra stay flat.** It is a change of kind, not of tolerance, and it is yours to decide.
+2. **If yes, which surface is the face?** **Recommend: keep the vertex-mean fan we already use.** Volumes and fluxes are identical to the mapped element's; the point sets differ by at most a quarter of the deviation (about 3e-5 length units on the worst face here), and the tracker needs no change. Choosing the bilinear patch instead means rewriting the tracker's face crossing.
+3. **What twist limit do you want as a quality grade?** The two sourced candidates are libMesh's 25.84 degrees and your own ratified transport limits, 2.29 and 7.24 degrees. All our meshes pass both; the worst face is 1.14 degrees. **Recommend: keep the transport limits you ratified (Q14) as the grade for the transport consumer, and use 90 degrees plus the Jacobian sign as the validity rule.** The margin to your own limit is only a factor of two, so a coarser mesh with the same defect could fail it.
+4. **Do you want the planarity count kept as a report?** It caught a real bug in W6-10 and the mesh still has 37,801 such faces. **Recommend: yes, as an info count (not a failure) at the present `1e-6`, so a regression of an operation stays visible.**
+5. **The red gate.** It stays red and untouched until you answer 1. **Recommend: if you answer yes to 1, replace the gate by one that asserts the Jacobian and twist rules, in the same decision, and keep the old test as the info count of 4.**
+6. **Is the even spread (Option 1) still wanted?** It lowers the worst twist five-fold and doubles the planarity count. **Recommend: no, it is not needed under 5c; under the present criterion it makes the count worse.**
+
+## C.3 Summary of findings, evenly
+
+- In favour of 5c: the consumers' validity is the Jacobian sign; every cell of both meshes passes it with margin, and every face passes every sourced twist limit, before and after `preserve_volume`.
+- Against 5c: planarity is the one surface all consumers share; the fan and the patch differ in position; planarity detected a real operation bug; the margin to our own transport limit is only 2x; OpenMC cannot sample or track-length-tally wedge meshes whatever we do.
+- Not shown: any consumer's behaviour on these meshes (no run); behaviour under refinement (no study); the validity-gate pipeline's 50,367 findings (not reproduced here).
+
+Co-run notes for the combine: no crate, test, pin, `tools/ci/onethread.txt` or CI file is changed. The harness `model_tests` live in `twist-criterion/twist.rs` and run in the cloud copy only.

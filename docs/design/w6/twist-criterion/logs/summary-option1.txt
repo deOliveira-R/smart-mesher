@@ -1,0 +1,103 @@
+Sun Dec 20 00:22:03 UTC 2026
+8
+               total        used        free      shared  buff/cache   available
+Mem:              31           1           5           0          24          30
+a069503 rulings F22: the guard's test, delegations and reviewer exceptions of W6-12
+mode option1
+patching file crates/sm-mesher/tests/it/w611shift.rs
+binary target/release/deps/it-36d742d3b0462004
+model tests exit 0
+test w612twist::model_tests::prism_mapped_volume_equals_the_fan_volume ... ok
+test w612twist::model_tests::pure_twist_quad_has_the_analytic_angle_and_flatness ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 218 filtered out; finished in 0.00s
+option1 exit 0
+W612|base|theta_sample|face 2228252|shape Wedge|corner indices [Some(0), Some(3), Some(5), Some(2)]|points [[0.8791741725274532, 1.383525825028628, 331.9273], [0.8791741725274532, 1.383525825028628, 340.12672499999996], [0.8482134098878734, 1.37593069440645, 340.2575842174218], [0.8482134098878735, 1.37593069440645, 331.563971111625]]|phi_opp 0.0000|theta 161.294
+W612|base|theta_sample|face 2228346|shape Wedge|corner indices [Some(1), Some(2), Some(5), Some(4)]|points [[1.7046361597181083, 1.3666261100687247, 331.12080000000003], [1.67930605404121, 1.3432769777505904, 331.56397108890576], [1.67930605404121, 1.3432769777505904, 340.25758422560455], [1.7046361597181083, 1.3666261100687247, 340.4171999999999]]|phi_opp 0.0000|theta 163.376
+W612|base|theta_sample|face 2228469|shape Wedge|corner indices [Some(0), Some(3), Some(5), Some(2)]|points [[1.640505827472547, 1.3835258250286282, 331.9273], [1.640505827472547, 1.383525825028628, 340.12672499999996], [1.6714665901121266, 1.37593069440645, 340.2575842174218], [1.6714665901121266, 1.37593069440645, 331.563971111625]]|phi_opp 0.0000|theta 161.294
+W612|base|theta_sample|face 2228470|shape Wedge|corner indices [Some(1), Some(2), Some(5), Some(4)]|points [[1.649036639753345, 1.353277846310134, 331.92730000000006], [1.6714665901121266, 1.37593069440645, 331.563971111625], [1.6714665901121266, 1.37593069440645, 340.2575842174218], [1.649036639753345, 1.353277846310134, 340.1267249999999]]|phi_opp 0.0000|theta 161.294
+W612|base|theta_sample|face 2228644|shape Wedge|corner indices [Some(0), Some(3), Some(5), Some(2)]|points [[1.519785307647013, 1.5641968506714956, 331.92730000000006], [1.519785307647013, 1.5641968506714956, 340.1267249999999], [1.5246164838049816, 1.59570738551553, 340.25758408379136], [1.5246164838049816, 1.59570738551553, 331.5639714826481]]|phi_opp 0.0000|theta 161.294
+W612|base|theta_sample|face 2228774|shape Wedge|corner indices [Some(1), Some(4), Some(3), Some(0)]|points [[0.8247933400313753, 1.4011952286041465, 331.12080000000003], [0.8247933400313753, 1.4011952286041465, 340.4172], [0.8585906938760255, 1.407868685708571, 340.257584200057], [0.8585906938760255, 1.407868685708571, 331.56397115983816]]|phi_opp 0.0000|theta 163.376
+W612|base|quads|1519848|volumes with a quad over m 1e-6: 18
+W612|base|phi_opp_deg_hist|<1e-3=1468078 1e-3..1e-2=24986 1e-2..1e-1=22216 1e-1..1=4484 1..10=84 10..25.84=0 25.84..90=0 >=90=0
+W612|base|layer_edge_rotation_deg_hist|<1e-3=1307627 1e-3..1e-2=23313 1e-2..1e-1=77273 1e-1..1=42402 1..10=33452 10..25.84=8210 25.84..90=24216 >=90=3355 max 176.028077
+W612|base|layer_edge_rotation_deg_hist_faces_over_m_1e-6|<1e-3=0 1e-3..1e-2=8126 1e-2..1e-1=17439 1e-1..1=4899 1..10=4859 10..25.84=1485 25.84..90=993 >=90=0 max 54.236314
+W612|base|m_over_1e-6|37801|(self-check: the validator findings)
+W612|base|m_hist|<1e-6=1482047 1e-6..1e-5=24969 1e-5..1e-4=10830 1e-4..1e-3=2002 >=1e-3=0
+W612|base|flatness_below|0.9999=0 0.999=0 0.9=0 0.8=0|patch_not_regular(phi_all>=90deg)=0|max_phi_opp_deg 1.137483|max_m 2.4675e-4|min_flat 0.999975367|max |Sf.(fc-apex)|/3/area^1.5 1.733e-15
+W612|base|worst|face 2367114|TopoVolume#1143|phi_opp_deg 1.137483|phi_all_deg 1.137483|m 2.3330e-4|flat 0.999975367|edge min 0.02070 max 9.41620|aspect 454.9
+W612|base|worst|face 393102|TopoVolume#425|phi_opp_deg 1.137483|phi_all_deg 1.137483|m 2.3330e-4|flat 0.999975367|edge min 0.02070 max 9.41620|aspect 454.9
+W612|base|worst|face 690596|TopoVolume#688|phi_opp_deg 1.137483|phi_all_deg 1.137483|m 2.3330e-4|flat 0.999975367|edge min 0.02070 max 9.41620|aspect 454.9
+W612|base|worst|face 691479|TopoVolume#688|phi_opp_deg 1.137483|phi_all_deg 1.137483|m 2.3330e-4|flat 0.999975367|edge min 0.02070 max 9.41620|aspect 454.9
+W612|base|worst|face 391789|TopoVolume#425|phi_opp_deg 1.137483|phi_all_deg 1.137483|m 2.3330e-4|flat 0.999975367|edge min 0.02070 max 9.41620|aspect 454.9
+W612|base|worst|face 2365855|TopoVolume#1143|phi_opp_deg 1.137483|phi_all_deg 1.137483|m 2.3330e-4|flat 0.999975367|edge min 0.02070 max 9.41620|aspect 454.9
+W612|base|worst|face 2267540|TopoVolume#1137|phi_opp_deg 1.137430|phi_all_deg 1.137430|m 2.3124e-4|flat 0.999975369|edge min 0.02070 max 9.58417|aspect 463.0
+W612|base|worst|face 289229|TopoVolume#401|phi_opp_deg 1.137430|phi_all_deg 1.137430|m 2.3124e-4|flat 0.999975369|edge min 0.02070 max 9.58417|aspect 463.0
+W612|base|worst|face 2266046|TopoVolume#1137|phi_opp_deg 1.137430|phi_all_deg 1.137430|m 2.3124e-4|flat 0.999975369|edge min 0.02070 max 9.58417|aspect 463.0
+W612|base|worst|face 290788|TopoVolume#401|phi_opp_deg 1.137430|phi_all_deg 1.137430|m 2.3124e-4|flat 0.999975369|edge min 0.02070 max 9.58417|aspect 463.0
+W612|base|worst|face 592373|TopoVolume#676|phi_opp_deg 1.137430|phi_all_deg 1.137430|m 2.3124e-4|flat 0.999975369|edge min 0.02070 max 9.58417|aspect 463.0
+W612|base|worst|face 593421|TopoVolume#676|phi_opp_deg 1.137430|phi_all_deg 1.137430|m 2.3124e-4|flat 0.999975369|edge min 0.02070 max 9.58417|aspect 463.0
+W612|base|worst|face 2084854|TopoVolume#1115|phi_opp_deg 1.133338|phi_all_deg 1.133338|m 2.4675e-4|flat 0.999975546|edge min 0.02340 max 9.41620|aspect 402.5
+W612|base|worst|face 2013063|TopoVolume#1101|phi_opp_deg 1.133161|phi_all_deg 1.133161|m 2.4455e-4|flat 0.999975553|edge min 0.02339 max 9.58417|aspect 409.7
+W612|base|worst|face 1543804|TopoVolume#1031|phi_opp_deg 1.133143|phi_all_deg 1.133143|m 2.4670e-4|flat 0.999975555|edge min 0.02339 max 9.41620|aspect 402.5
+W612|base|cells|other volumes|cells 926512|folded (J<=0 somewhere) 0|volume<=0 0|min scaled Jacobian (sm-quality) 0.000002|min J ratio (sample) 0.068901
+W612|base|cells|volumes with a quad over m 1e-6|cells 82445|folded (J<=0 somewhere) 0|volume<=0 0|min scaled Jacobian (sm-quality) 0.273964|min J ratio (sample) 0.959316
+W612|base|sm_quality_validity|valid 1008957|degenerate 0|inverted 0
+W612|base|mapped_vs_fan_volume|max relative difference over all wedge and hex cells 6.559e-14|0.3s
+SHIFT|base|planar findings at 1e-6|37801|worst 2.467e-4|in faces of near volumes 37801 worst 2.467e-4|hist 1e-9..1e-6=70026 1e-6..1e-5=24969 1e-5..1e-4=10830 1e-4..1e-3=2002 1e-3..=0
+SHIFT|base|moved nodes 0|max displacement 0.000e0|edge nodes off own curve (moved ones) 0.000e0|worst volume change vs base 0.000e0 (Volume#0)|cells <= 0: 0|nonorth>70 faces 308215 (near 7284)|det<1e-3 cells 103470 (near 0)
+W612|spread|quads|1519848|volumes with a quad over m 1e-6: 18
+W612|spread|phi_opp_deg_hist|<1e-3=1426208 1e-3..1e-2=59206 1e-2..1e-1=29604 1e-1..1=4830 1..10=0 10..25.84=0 25.84..90=0 >=90=0
+W612|spread|layer_edge_rotation_deg_hist|<1e-3=1275940 1e-3..1e-2=46672 1e-2..1e-1=85129 1e-1..1=43005 1..10=33320 10..25.84=8211 25.84..90=24216 >=90=3355 max 176.028077
+W612|spread|layer_edge_rotation_deg_hist_faces_over_m_1e-6|<1e-3=0 1e-3..1e-2=29695 1e-2..1e-1=26088 1e-1..1=10138 1..10=8763 10..25.84=1725 25.84..90=814 >=90=0 max 54.275239
+W612|spread|m_over_1e-6|77223|(self-check: the validator findings)
+W612|spread|m_hist|<1e-6=1442625 1e-6..1e-5=62016 1e-5..1e-4=15207 1e-4..1e-3=0 >=1e-3=0
+W612|spread|flatness_below|0.9999=0 0.999=0 0.9=0 0.8=0|patch_not_regular(phi_all>=90deg)=0|max_phi_opp_deg 0.229950|max_m 4.9684e-5|min_flat 0.999998993|max |Sf.(fc-apex)|/3/area^1.5 1.733e-15
+W612|spread|worst|face 2367106|TopoVolume#1143|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread|worst|face 391773|TopoVolume#425|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread|worst|face 393090|TopoVolume#425|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread|worst|face 690584|TopoVolume#688|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread|worst|face 691467|TopoVolume#688|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread|worst|face 2365839|TopoVolume#1143|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread|worst|face 2365844|TopoVolume#1143|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread|worst|face 2367109|TopoVolume#1143|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread|worst|face 393094|TopoVolume#425|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread|worst|face 690588|TopoVolume#688|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread|worst|face 691471|TopoVolume#688|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread|worst|face 391778|TopoVolume#425|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread|worst|face 2084838|TopoVolume#1115|phi_opp_deg 0.228400|phi_all_deg 0.228400|m 4.9684e-5|flat 0.999999007|edge min 0.02339 max 9.41629|aspect 402.5
+W612|spread|worst|face 1811041|TopoVolume#1073|phi_opp_deg 0.228400|phi_all_deg 0.228400|m 4.9684e-5|flat 0.999999007|edge min 0.02339 max 9.41628|aspect 402.5
+W612|spread|worst|face 1543792|TopoVolume#1031|phi_opp_deg 0.228400|phi_all_deg 0.228400|m 4.9684e-5|flat 0.999999007|edge min 0.02339 max 9.41628|aspect 402.5
+W612|spread|cells|other volumes|cells 926512|folded (J<=0 somewhere) 0|volume<=0 0|min scaled Jacobian (sm-quality) 0.000002|min J ratio (sample) 0.068901
+W612|spread|cells|volumes with a quad over m 1e-6|cells 82445|folded (J<=0 somewhere) 0|volume<=0 0|min scaled Jacobian (sm-quality) 0.274035|min J ratio (sample) 0.989357
+W612|spread|sm_quality_validity|valid 1008957|degenerate 0|inverted 0
+W612|spread|mapped_vs_fan_volume|max relative difference over all wedge and hex cells 6.559e-14|0.3s
+SHIFT|spread|planar findings at 1e-6|77223|worst 4.968e-5|in faces of near volumes 77223 worst 4.968e-5|hist 1e-9..1e-6=23504 1e-6..1e-5=62016 1e-5..1e-4=15207 1e-4..1e-3=0 1e-3..=0
+SHIFT|spread|moved nodes 34791|max displacement 4.040e-4|edge nodes off own curve (moved ones) 2.351e-4|worst volume change vs base 5.028e-15 (Volume#1073)|cells <= 0: 0|nonorth>70 faces 308119 (near 7188)|det<1e-3 cells 103470 (near 0)
+W612|spread_free|quads|1519848|volumes with a quad over m 1e-6: 18
+W612|spread_free|phi_opp_deg_hist|<1e-3=1426208 1e-3..1e-2=59206 1e-2..1e-1=29604 1e-1..1=4830 1..10=0 10..25.84=0 25.84..90=0 >=90=0
+W612|spread_free|layer_edge_rotation_deg_hist|<1e-3=1275940 1e-3..1e-2=46672 1e-2..1e-1=85129 1e-1..1=43005 1..10=33320 10..25.84=8211 25.84..90=24216 >=90=3355 max 176.028077
+W612|spread_free|layer_edge_rotation_deg_hist_faces_over_m_1e-6|<1e-3=0 1e-3..1e-2=29695 1e-2..1e-1=26088 1e-1..1=10138 1..10=8763 10..25.84=1725 25.84..90=814 >=90=0 max 54.275239
+W612|spread_free|m_over_1e-6|77223|(self-check: the validator findings)
+W612|spread_free|m_hist|<1e-6=1442625 1e-6..1e-5=62016 1e-5..1e-4=15207 1e-4..1e-3=0 >=1e-3=0
+W612|spread_free|flatness_below|0.9999=0 0.999=0 0.9=0 0.8=0|patch_not_regular(phi_all>=90deg)=0|max_phi_opp_deg 0.229950|max_m 4.9684e-5|min_flat 0.999998993|max |Sf.(fc-apex)|/3/area^1.5 1.733e-15
+W612|spread_free|worst|face 2365839|TopoVolume#1143|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread_free|worst|face 391773|TopoVolume#425|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread_free|worst|face 2367106|TopoVolume#1143|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread_free|worst|face 393090|TopoVolume#425|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread_free|worst|face 690584|TopoVolume#688|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread_free|worst|face 691467|TopoVolume#688|phi_opp_deg 0.229950|phi_all_deg 0.229950|m 4.7067e-5|flat 0.999998993|edge min 0.02070 max 9.41620|aspect 454.9
+W612|spread_free|worst|face 393094|TopoVolume#425|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread_free|worst|face 690588|TopoVolume#688|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread_free|worst|face 691471|TopoVolume#688|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread_free|worst|face 391778|TopoVolume#425|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread_free|worst|face 2365844|TopoVolume#1143|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread_free|worst|face 2367109|TopoVolume#1143|phi_opp_deg 0.229016|phi_all_deg 0.229016|m 4.6924e-5|flat 0.999999001|edge min 0.02074 max 9.41620|aspect 454.0
+W612|spread_free|worst|face 2084838|TopoVolume#1115|phi_opp_deg 0.228400|phi_all_deg 0.228400|m 4.9684e-5|flat 0.999999007|edge min 0.02339 max 9.41629|aspect 402.5
+W612|spread_free|worst|face 1543792|TopoVolume#1031|phi_opp_deg 0.228400|phi_all_deg 0.228400|m 4.9684e-5|flat 0.999999007|edge min 0.02339 max 9.41628|aspect 402.5
+W612|spread_free|worst|face 1811041|TopoVolume#1073|phi_opp_deg 0.228400|phi_all_deg 0.228400|m 4.9684e-5|flat 0.999999007|edge min 0.02339 max 9.41628|aspect 402.5
+W612|spread_free|cells|other volumes|cells 926512|folded (J<=0 somewhere) 0|volume<=0 0|min scaled Jacobian (sm-quality) 0.000002|min J ratio (sample) 0.068901
+W612|spread_free|cells|volumes with a quad over m 1e-6|cells 82445|folded (J<=0 somewhere) 0|volume<=0 0|min scaled Jacobian (sm-quality) 0.274035|min J ratio (sample) 0.989357
+W612|spread_free|sm_quality_validity|valid 1008957|degenerate 0|inverted 0
+W612|spread_free|mapped_vs_fan_volume|max relative difference over all wedge and hex cells 6.559e-14|0.3s
+SHIFT|spread_free|planar findings at 1e-6|77223|worst 4.968e-5|in faces of near volumes 77223 worst 4.968e-5|hist 1e-9..1e-6=23504 1e-6..1e-5=62016 1e-5..1e-4=15207 1e-4..1e-3=0 1e-3..=0
+SHIFT|spread_free|moved nodes 26235|max displacement 4.040e-4|edge nodes off own curve (moved ones) 0.000e0|worst volume change vs base 4.379e-15 (Volume#1073)|cells <= 0: 0|nonorth>70 faces 308119 (near 7188)|det<1e-3 cells 103470 (near 0)
