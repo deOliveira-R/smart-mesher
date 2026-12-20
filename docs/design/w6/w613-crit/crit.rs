@@ -9,7 +9,8 @@ use sm_core::EntityId;
 use sm_protocol::Request;
 
 use crate::beavrs_sweep::{SIZING, lines, mini};
-use crate::prism::{Server, imported, script};
+use crate::prism::{imported, script};
+use sm_server::Server;
 
 const CYL: &str = "let cyl = all faces - all faces\nfor f in all faces {\n  let fm = model.measure(entity: f)\n  let fdx = fm.bbox.hi[0] - fm.bbox.lo[0]\n  let fdy = fm.bbox.hi[1] - fm.bbox.lo[1]\n  let fdz = fm.bbox.hi[2] - fm.bbox.lo[2]\n  if fdz > 0.5 and fm.area > ((fdx * fdx + fdy * fdy) ** 0.5) * fdz * 1.000001 {\n    set cyl = cyl | f\n  }\n}\n";
 
