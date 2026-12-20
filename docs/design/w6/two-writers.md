@@ -620,8 +620,10 @@ non-vacuity checks (inside at least once, C succeeds at both states at least 3 t
 It does **not** pass with every seed: `mesh.delete` reaches inside its declared uses in only about 1 case in 60 per seed
 (0 to 4 measured; 1 at the default seed), so some primary seeds fail the non-vacuity check with
 `mesh.delete: no perturbation ever landed inside the declared uses`, with no declaration narrowed, at N threads and at 1
-(job `20261218-094803-w611-small-rev-seeds`). Of the ten primary seeds tried, two fail (2 and 31337, one in five) and
-eight pass (the default 0x5eed0000, 424242, 777777, 1, 99, 123456789, 2718281828 and 5550123). The check is unchanged: a
+(job `20261218-094803-w611-small-rev-seeds`; at the W6-12 tree, job `20261219-231809-w612-small-conf` for the default,
+424242, 777777 and 31337). Of the twelve primary seeds tried, three fail (2, 31337 and 4242, one in four; 4242 from the
+W6-12 reviewer's job `20261219-235746-w612-small-rev-conf`) and nine pass (the default 0x5eed0000, 424242, 777777, 1, 99,
+123456789, 2718281828, 5550123 and 8675309, the last from the same reviewer's job). The check is unchanged: a
 primary seed that fails it is a seed the lab does not reach `mesh.delete` with, and `SM_CONF_SEED=2` or `=31337` as the
 primary seed is therefore expected to be red on that line (31337 still runs through the judge as a named seed). That
 is a limit of the lab's reach for `mesh.delete`, not a judge failure, and the assertion is unchanged. The named three once failed on `model.webcut_plane` with a `delta`
@@ -630,7 +632,8 @@ which differ between the two runs only by the allocator's renaming. The judge no
 in the input state literally, and the ones C made by kind and count. A declaration was not at fault, so no pair of
 commands conflicts that did not before. A narrowed declaration still fails under each of those seeds, taken alone: with the intent
 rows dropped from `rewrite_uses` (sm-boolean), `webcut_plane` fails with `delta` at 424242 (case 8), 31337 (case 5) and
-777777 (case 23), and at the default seed (case 2) (jobs `20261218-085425-w611-small-narrow3`, `...-081910-w611-small-narrow2`).
+777777 (case 23), and at the default seed (case 2) (jobs `20261218-085425-w611-small-narrow3`, `...-081910-w611-small-narrow2`; the same narrowing rerun at the W6-12 tree in job
+`20261219-232632-w612-small-narrow`).
 Five other narrowings (no owners, no colors or boundaries, no shape handles, the targets' closure instead of its star, no
 mesh entries) are caught by no seed, the default included: the lab does not reach them.
 

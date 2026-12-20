@@ -1,6 +1,6 @@
 # W6-12 LEFT: leftovers of W6-11 (section 12 of `w611-report.md`; rulings F21, F22)
 
-Items 1 to 4 done, item 5 open (it needs a producer outside this task's ownership). Commits on `w612/LEFT-1`.
+Items 1 to 4 done, item 5 open (it needs a producer outside this task's ownership). Commits on `w612/LEFT-1` and `w612/LEFT-2` (tip `bdd09ae2`).
 
 ## 1. The effort guard (F22 item 3)
 
