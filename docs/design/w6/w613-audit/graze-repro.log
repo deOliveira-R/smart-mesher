@@ -1,0 +1,22 @@
+   Compiling sm-rt v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_561194ef-b44-4/crates/sm-rt)
+    Finished `release` profile [optimized] target(s) in 12.80s
+     Running tests/it/main.rs (target/release/deps/it-be9190158bf28b1b)
+
+running 1 test
+REPRO delta 0 face 1 A: through the apex, tilt 1e-3: p0 [0.9989543429416624, 1.0, 0.7185050392659833] d [-0.6748174655858294, -0.6762316784410963, -0.295520058901347] n.d 1.0e-3: lost false steps 3 sum 2.431324093319299 hull 2.431324093319299 first [(0, 0.7393915664415268), (3, 0.7401655257480259), (2, 0.9517670011297461)]
+REPRO delta 0 face 1 B: parallel to the mean plane, 1e-3 off the apex: p0 [1.0, 0.9985857864376269, 0.7184244235161694] d [-0.6755249097756645, -0.6755249097756645, -0.29552020666133955] n.d 0.0e0: lost false steps 2 sum 2.431050084975983 hull 2.431050084975983 first [(3, 1.4792835597293805), (2, 0.951766525246602)]
+REPRO delta 0 face 1 B': same, -1e-3 off: p0 [0.9985857864376269, 1.0, 0.7184244235161694] d [-0.6755249097756645, -0.6755249097756645, -0.29552020666133955] n.d 0.0e0: lost false steps 2 sum 2.431050084975983 hull 2.431050084975983 first [(0, 1.4792835597293805), (1, 0.951766525246602)]
+REPRO delta 0.02 face 1 A: through the apex, tilt 1e-3: p0 [1.0, 0.9988497589380478, 0.717389719581889] d [-0.6729032697390039, -0.6781366341372248, -0.29551970326120863] n.d 1.0e-3: lost true steps 1000000 sum 0.735618360410121 hull 2.427552923426534 first [(3, 0.7356183604100678), (0, 4.334430596569791e-14), (3, 0.0), (0, 9.941354579288513e-15), (3, 0.0)]
+   CellId(3) 7.356e-1 CellFace { face: FaceId(1), to: CellId(0) }
+   CellId(0) 4.334e-14 CellFace { face: FaceId(1), to: CellId(3) }
+   CellId(3) 0.000e0 CellFace { face: FaceId(1), to: CellId(0) }
+   CellId(0) 9.941e-15 CellFace { face: FaceId(1), to: CellId(3) }
+   CellId(3) 0.000e0 CellFace { face: FaceId(1), to: CellId(0) }
+REPRO delta 0.02 face 1 B: parallel to the mean plane, 1e-3 off the apex: p0 [1.0, 0.9963883244327292, 0.7168363018540199] d [-0.673614239355416, -0.6774334463722448, -0.2955127446893748] n.d 1.9e-17: lost false steps 2 sum 2.425737348849422 hull 2.425737348849422 first [(3, 1.4735072421676378), (2, 0.9522301066817838)]
+REPRO delta 0.02 face 1 B': same, -1e-3 off: p0 [1.0, 0.9992247026171126, 0.7174740202116634] d [-0.673614239355416, -0.6774334463722448, -0.2955127446893748] n.d 1.9e-17: lost true steps 2 sum 0.259733098775604 hull 2.427895355125306 first [(3, 0.25973309877560385), (0, 0.0)]
+   CellId(3) 2.597e-1 CellFace { face: FaceId(1), to: CellId(0) }
+   CellId(0) 0.000e0 Lost(LostInfo { cause: NoExitFace, pos: Point3 { x: 0.8250400862328465, y: 0.8232728143766126, z: 0.6407195793058083 }, dir: Vector3 { x: -0.673614239355416, y: -0.6774334463722448, z: -0.2955127446893748 }, last_cell: CellId(0), last_face: Some(FaceId(1)), nearest_surface: Some(SurfaceId(5)), classified_on: Some(TopoVolume#1), retries: 0 })
+test reviewprobe::review_minimal_repro ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 209 filtered out; finished in 0.41s
+
