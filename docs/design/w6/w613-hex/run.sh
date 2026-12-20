@@ -13,6 +13,7 @@ build() { # $1 label
 AFTER_BIN=$(build after); cp "$AFTER_BIN" "$OUT/it-after"
 cp "$ROOT/docs/design/w6/w613-hex/validate-base.rs" crates/sm-mesh-api/src/validate.rs   # the FOLD commit's copies
 cp "$ROOT/docs/design/w6/w613-hex/lib-base.rs" crates/sm-mesh-api/src/lib.rs
+grep -v "mod jacobian_hex;" crates/sm-mesh-api/tests/it/main.rs > "$OUT/main.rs" && cp "$OUT/main.rs" crates/sm-mesh-api/tests/it/main.rs   # the new tests need the new API
 BEFORE_BIN=$(build before); cp "$BEFORE_BIN" "$OUT/it-before"
 for r in 1 2 3; do
   for w in before after; do
