@@ -362,7 +362,7 @@ class MeshQueries:
     def smooth_preview(self, *, entities: Sequence[EntityId | str] | None = ..., fix_boundary: bool | None = ..., guard_floor: float | None = ..., iterations: int | None = ..., mesh: EntityId | str, method: Mapping[str, Any], schedule: Literal['jacobi', 'colored'] | None = ..., set: str | None = ..., tolerance: float | None = ...) -> Any:
         """`mesh.smooth_preview`: the [`SmoothReport`] `mesh.smooth` would produce, without changing the state. Same arguments as [`MeshSmooth`]."""
 
-    def validate(self, *, geometry: bool = ..., limit: int = ..., mesh: EntityId | str = ..., min_volume: float = ..., planarity: float = ...) -> Any:
+    def validate(self, *, criterion: Literal['flat', 'sound'] | None = ..., geometry: bool = ..., limit: int = ..., mesh: EntityId | str = ..., min_volume: float = ..., planarity: float = ...) -> Any:
         """`mesh.validate`: check a mesh and locate what is wrong."""
 
     def volume_check(self, *, mesh: EntityId | str = ...) -> Any:
