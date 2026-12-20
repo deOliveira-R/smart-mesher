@@ -1096,17 +1096,17 @@ fn hex_bernstein(p: &[[f64; 3]; 8]) -> Option<(Bern, Bern)> {
     let (mut val, mut mag) = ([0.0_f64; 27], [0.0_f64; 27]);
     // det(a[j1][k1], b[i2][k2], c[i3][j3]) lands on Bernstein index (i2+i3, j1+j3, k1+k2) with
     // weight 2^-(number of unequal pairs): B_a B_b = C(1,a) C(1,b) / C(2,a+b) B_{a+b} per axis.
-    for j1 in 0..2 {
-        for k1 in 0..2 {
-            for i2 in 0..2 {
-                for k2 in 0..2 {
-                    for i3 in 0..2 {
-                        for j3 in 0..2 {
-                            let (x, y, z) = (a[j1][k1], b[i2][k2], c[i3][j3]);
-                            let d = dot(x, cross(y, z));
-                            let m = dot(x.map(f64::abs), abs_cross(y, z));
-                            let w = [(i2 != i3), (j1 != j3), (k1 != k2)].iter().filter(|&&q| q).count() as i32;
-                            let w = pow2(-w);
+    for i2 in 0..2 {
+        for k2 in 0..2 {
+            for i3 in 0..2 {
+                for j3 in 0..2 {
+                    let (y, z) = (b[i2][k2], c[i3][j3]);
+                    let (yz, ayz) = (cross(y, z), abs_cross(y, z));
+                    for j1 in 0..2 {
+                        for k1 in 0..2 {
+                            let x = a[j1][k1];
+                            let (d, m) = (dot(x, yz), dot(x.map(f64::abs), ayz));
+                            let w = pow2(-([(i2 != i3), (j1 != j3), (k1 != k2)].iter().filter(|&&q| q).count() as i32));
                             let idx = 9 * (i2 + i3) + 3 * (j1 + j3) + (k1 + k2);
                             val[idx] += w * d;
                             mag[idx] += w * m;
