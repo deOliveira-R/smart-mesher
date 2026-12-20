@@ -63,3 +63,6 @@ aspect     1: phi_opp(m=1e-6) = 5.657e-06 rad = 3.241e-04 deg; 90 deg / that = 2
 aspect    10: phi_opp(m=1e-6) = 1.271e-05 rad = 7.284e-04 deg; 90 deg / that = 1.24e+05
 aspect   100: phi_opp(m=1e-6) = 4.000e-05 rad = 2.292e-03 deg; 90 deg / that = 3.93e+04
 aspect  1000: phi_opp(m=1e-6) = 1.265e-04 rad = 7.247e-03 deg; 90 deg / that = 1.24e+04
+
+# 10. OpenFOAM face centre fc against the vertex-mean apex of a quad: Sf . (fc - apex) = 0 for ANY quad
+max |Sf.(fc-apex)|/|Sf|^1.5 over 2000 random quads: 1.36e-12  (so OpenFOAM's pyramid volume equals the fan volume for every quad cell)

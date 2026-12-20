@@ -176,3 +176,21 @@ print("\n# 9. the validator limit m = 1e-6 as an angle, by aspect a = max(w,h)/m
 for a in (1, 10, 100, 1000):
     phi = 4e-6 * math.sqrt(a + 1 / a)
     print(f"aspect {a:5d}: phi_opp(m=1e-6) = {phi:.3e} rad = {math.degrees(phi):.3e} deg; 90 deg / that = {90/math.degrees(phi):.2e}")
+
+print("\n# 10. OpenFOAM face centre fc against the vertex-mean apex of a quad: Sf . (fc - apex) = 0 for ANY quad")
+rng10 = random.Random(10); worst10 = 0.0
+for _ in range(2000):
+    q = [[rng10.uniform(-1, 1) for _ in range(3)] for _ in range(4)]
+    a = mul([sum(p[i] for p in q) for i in range(3)], 0.25)
+    Sf = [0.0, 0.0, 0.0]; cs = []; ws = []
+    for i in range(4):
+        pi, pj = q[i], q[(i + 1) % 4]
+        Sf = add(Sf, mul(cross(sub(pi, a), sub(pj, a)), 0.5))
+    n = mul(Sf, 1 / norm(Sf))
+    for i in range(4):
+        pi, pj = q[i], q[(i + 1) % 4]
+        ai = mul(cross(sub(pj, pi), sub(a, pi)), 0.5)
+        ws.append(dot(n, ai)); cs.append(mul(add(add(pi, pj), a), 1 / 3))
+    fc = [sum(ws[i] * cs[i][k] for i in range(4)) / sum(ws) for k in range(3)]
+    worst10 = max(worst10, abs(dot(Sf, sub(fc, a))) / norm(Sf) ** 1.5)
+print(f"max |Sf.(fc-apex)|/|Sf|^1.5 over 2000 random quads: {worst10:.2e}  (so OpenFOAM's pyramid volume equals the fan volume for every quad cell)")
