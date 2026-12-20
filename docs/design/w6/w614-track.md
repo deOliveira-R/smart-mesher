@@ -1,6 +1,6 @@
 # W6-14 TRACK: the tracker on warped faces (ruling F25 item 1)
 
-Base `facc537b`. Fourth version of the first commit, after the third Opus review (state need restated with the validity rule and
+Base `facc537b`. Fifth version (fourth Opus review: ABI version, rule 3 and section 6 restated on the kept line, the validity rule made exact, the open part stated as open). Fourth version of the first commit, after the third Opus review (state need restated with the validity rule and
 the fate of the line at every entry point; the flight line kept on entering any cell that has a non-planar face; the straddling cluster
 argued, and what stays open said). Third version, after the second Opus review (flight line inherited, rule 3 on the flight line, case C by the cluster net). Second version, after the first review: the rule is restated, tested against the
 reviewer's failure in exact arithmetic (`w614-track/`), and section 4 is argued again. No library code was changed. The result is
@@ -80,9 +80,10 @@ intersection, ordered by `(s, tri)`. Two numbers decide: a `cluster` is a maxima
 3. **Other faces.** A cell that holds a flight line decides EVERY one of its faces on that line, planar ones included (no conversion
    between the rebuilt and the flight parameters is made: it is not accurate, for a face `G` the line nearly runs along the two
    parameters differ by about `eps |o| / |n_G.d|`, the conditioning of section 2, up to 1e-5 at tilt 1e-9, and near an edge shared by
-   `F` and `G` the cell could order the next crossing of `F` against `G` differently from either line). An exit through a non-planar
-   face inherits the line (the flight line section). An exit through a planar face clears it, so the next cell runs today's code,
-   which drops the planar entry face.
+   `F` and `G` the cell could order the next crossing of `F` against `G` differently from either line). An exit through ANY face
+   (non-planar, planar or triangular) keeps the line (the flight line section) when the cell entered has a non-planar face; the cell
+   entered then decides on it, whatever the type of its entry face. Only an exit into a cell whose faces are all planar clears it, and
+   that cell runs today's code, which drops the planar entry face.
 4. **Near-tangent triangles.** The parameter of a crossing of a triangle with `|n_t.d|` small is `nt.(a - o)/nt.d` with a
    relative error of `eps |o| / (|nt| |n_t.d|)`: for a triangle the line runs almost along it can exceed `tie_width` and can put the
    crossing into the wrong cluster. These parameters have to be computed with the same exactness as the predicate (expansion
@@ -97,23 +98,31 @@ Need, restated (this is more than the `entered_tri` the user approved; the orche
 
 * `flight_o: [f64; 3]`, `flight_dir: [f64; 3]` (the direction the line was decided with), `flight_s: f64` (the parameter from `flight_o`
   of the END of the cluster consumed: everything of the entry face at `s <= flight_s` is behind; the first member needed for the exit
-  parameter is recomputed from the list), and `flight_valid: u32`. Seven doubles and one word. `entered_tri` is dropped from the
+  parameter is recomputed from the list), `flight_t: f64` (the parameter of `pos` on the line, see the validity rule), and
+  `flight_valid: u32`. Eight doubles and one word. `entered_tri` is dropped from the
   need: the rule never reads it (it may stay for readers of the state; it is derived from the first member).
 * `SmrtState` (C): the same, appended after the existing fields, no offset moves; `smrt.h`, `smrt.f90`, `types.rs`, `convert.rs`,
-  layout test, `DESIGN.md`, examples/bench if they build the state; the ABI version changes as the rule in `smrt.h` says for a
-  layout change (`SMRT_ABI_VERSION` 10200 -> the next minor).
+  layout test, `DESIGN.md`, examples/bench if they build the state. The ABI version changes as the rule in `DESIGN.md` (lines 114 to
+  117) says for a layout change: major, `SMRT_ABI_VERSION` 10200 -> 20000 (header, `types.rs`, `smrt.f90`, `abi.rs`, `header.rs` and
+  `chords.c` follow). Appending any field to `SmrtState` is a layout change, `entered_tri` alone as well as the flight line.
 
-**Validity rule** (evaluated at the start of every step, by the tracker, in one function; nothing else reads the fields). The flight
-line is used only if ALL hold: `flight_valid == 1` (any other value, including garbage, is "no line"); all seven doubles finite;
-`dir` is BIT-identical to `flight_dir` (componentwise `to_bits`); `entered_via` is a face of the cell; and `pos` is on the line:
-`|(pos - o_f) x dir| <= c eps (|o_f| + |pos|)` and `(pos - o_f).dir >= -c eps (|o_f| + |pos|)`, i.e. not behind the origin
-(`c` a small fixed constant of rounding, not a tolerance of the tracker). The test is a distance from the line, not equality with
-`fl(o_f + s dir)`: a Limit step moves `pos` along the line to a rounded point and stays valid. Blindness, said: the test does not
-prove that the state is the one the tracker left (a client can write a `pos` on the line by hand, or restore an old state); it
-cannot be made to, and a line that passes these tests is still a geometrically legitimate line through `pos` with the direction of
-the ray, so the worst a stale line does is decide that start as case C would. For `s_e` about 0 (case C) the distance test is a
-test of `pos` against `o_f` alone, and the bit-identity of `dir` is the only thing that distinguishes lines; it is enough, because
-at `s_e = 0` the flight line IS the line from `pos`.
+**How `pos` is advanced while a line is held, and the validity rule.** The line is the pair `(o_f, o2_f = fl(o_f + d))`; let
+`u = o2_f - o_f` (the direction of the pair, what the predicates use). While a flight line is held, EVERY position the tracker
+writes is computed from the line and never chained: `pos = fl(o_f + t u)` componentwise, with `t` the parameter of the event (the
+exit parameter of the step, or `flight_t + length` for a Limit step), and `flight_t = t` is stored. The track length of a step is the
+difference of two parameters, not a sum of rounded points. One rounding per position, so `|pos - (o_f + t u)| <= eps |pos|`
+whatever `t` is: the bound is the rounding of one operation, it does not grow with the distance travelled or the number of cells
+crossed, and it is no tolerance of the tracker. The validity rule is then an EQUALITY, not a distance: the line is used only if
+`flight_valid == 1` (any other value, garbage included, is "no line"), all eight doubles are finite, `dir` is bit-identical to
+`flight_dir`, `entered_via` is a face of the cell, and `pos` is bit-identical, componentwise, to `fl(o_f + flight_t u)`. There is no
+constant `c` and no test that can fail by distance: a state the tracker left always passes, a state anyone else wrote (a hand-written
+`pos`, an old state, a client that scattered and moved) fails and is decided as case C. The exit through a face inherits the line
+and the cell entered starts at `pos = fl(o_f + t_exit u)`, which is `flight_t` again. The position on the face is thus within
+`eps |pos|` of the exact crossing point of the line `L_eps`, the same for the two cells, and the next crossing of the same line is
+decided from the same pair of floats, not from the rounded point. Blindness, said: bit equality does not prove that the client did
+not restore an old state with a matching `pos`; a line that passes is still the legitimate line through `pos` with the ray's
+direction, so the worst a stale line does is decide that start as case C would. For `s_e` about 0 (case C) the flight line IS the
+line from `pos`.
 
 **Each entry point.**
 
@@ -123,10 +132,10 @@ at `s_e = 0` the flight line IS the line from `pos`.
 | generic step, exit through a non-planar face, cell entered has a non-planar face | kept (inherited) or started (section 3); `flight_s` moves to the end of the cluster consumed |
 | exit through any face into a cell that has a non-planar face | kept: the same `flight_o`, `flight_dir`; if none, a new line from the step's origin |
 | exit into a cell whose faces are all planar | cleared |
-| Limit step (`tracker.rs` limit, `delta/jump.rs:181`) | kept, `flight_o`, `flight_dir`, `flight_s` unchanged (`pos` moves along the line; the validity test is a distance from the line). Clearing it would put the next step back on the rebuilt line, the failure of section 2. If the Limit lands inside the consumed cluster (`s <= flight_s`) the cluster stays consumed |
+| Limit step (`tracker.rs` limit, `delta/jump.rs:181`) | kept, `flight_o`, `flight_dir`, `flight_s` unchanged; `pos = fl(o_f + t' u)` with `t'` the new parameter, `flight_t = t'` (never chained from the old `pos`). Clearing it would put the next step back on the rebuilt line, the failure of section 2. If the Limit lands inside the consumed cluster (`s <= flight_s`) the cluster stays consumed |
 | delta jump to a collision site inside the cell, `entered_via` set to `None` (`delta/jump.rs:191`, `flight.rs`) | cleared with `entered_via`: the point is not on a face any more; a start on a face is case C |
 | `smrt_set_direction`, and a Rust client writing `TrackState.dir` (scatter) | `dir` no longer equals `flight_dir`: the validity rule rejects it by itself (no code path needed for Rust clients); `smrt_set_direction` additionally sets `flight_valid = 0`. The excluded entry face is kept (as the C doc says) but there is no flight line: the new direction is a new ray from `pos`, decided as case C, which agrees with the other cell by the same argument as a located start |
-| `smrt_set_state` / `state_in` | copies the seven doubles and the word; the validity rule above decides at the next step. An old client's struct is read past its end (below), so its fields are garbage: `flight_valid != 1` is the common case, and a garbage that passes all five tests describes a line through `pos` with the ray's direction |
+| `smrt_set_state` / `state_in` | copies the eight doubles and the word; the validity rule above decides at the next step. An old client's struct is read past its end (below), so its fields are garbage: `flight_valid != 1` is the common case, and a garbage that also reproduces `pos` bit for bit through `fl(o_f + flight_t u)` describes a line through `pos` with the ray's direction |
 | replay (`segments.rs`, `stub.rs`) | a replay re-derives the state of a segment end by `locate` (`segments.rs:823`) and so clears the line; it then starts at case C. A replay that must be bit-identical to the live run on a warped mesh needs `pre` and the line of each segment end recorded: stated as an open item (planar meshes are not affected) |
 | region boundary / reflect at the box (`tracker.rs:777` to `825`) | cleared |
 
@@ -186,11 +195,14 @@ consecutive in the true order as long as the parameters are accurate to `tie_wid
 
 ## 6. Planar faces: identical by construction, not by argument
 
-The new logic is reachable only when the entry face lacks `F_PLANAR`. For every planar or triangular entry face `exit_generic` and
-`exit_convex` run the expressions they run today: `f == entry && (!outward || graze)` drops every entering crossing of the entry face
-at any `t`, `graze` is the mean-plane test, and `decide_exit` is unchanged. A cell with only planar faces never reads the flight
-line. The state carries the flag "no flight line" for these and every rtbench hash and planar pin stays as it is; a pin that moves is a
-defect.
+The bit-identity of a mesh whose faces are all planar rests on one fact: such a mesh never sets the flight line. The line starts only
+in the exit through a non-planar face (section 3), and a mesh with none has no such exit, so `flight_valid` stays 0 at every step,
+every cell runs the expressions it runs today (`f == entry && (!outward || graze)` drops every entering crossing of the entry face at
+any `t`, `graze` is the mean-plane test, `decide_exit` is unchanged) and `pos` is written by today's code. This does not depend on
+the type of the entry face. On a MIXED mesh the statement is different and weaker, said so: a cell with a non-planar face that is
+entered with a flight line held decides on it even through a planar entry face (section 3, rule 3), so on such a mesh the results of
+planar-entry cells next to a warped face may move; those are warped-mesh results, which are meant to change. Every rtbench hash and
+every planar pin stays as it is; a pin that moves is a defect.
 
 ## 7. Case C: a located start
 
@@ -203,6 +215,13 @@ consumed). It does not rely on agreement between `locate` and the line: the net 
 already left. The tests of `graze_accept` (start at the apex along a tangent) and the seeded apex lines of the mini mesh test it.
 
 ## 8. What was not done
+
+Status after the fourth review: the validity rule and the contradictions are repaired in this version; the property is NOT established and
+this item stays open on two parts: the total order of events across faces along `L_eps` with ties broken by the perturbation (the
+straddling cluster and `A -> B -> C`, section 5), and the exact parameters of near-tangent triangles (item 4 of section 3). Closing
+them needs either a proof or an exact-arithmetic prototype of `A -> B -> C` on the constructed pair at tilts 1e-9 to 1e-1 against
+`sim.py`; neither is in this commit. No implementation was started, so none of the end tests (graze_accept in the crate, the probe,
+grazing lines on the mini mesh, cloud jobs, rtbench, timings) has been run.
 
 No code. The state need (section 4) is larger than the change the user approved (`entered_tri` and nothing else), so the orchestrator
 rules first. Not shown: items 3 and 4 of section 3 (the exact parameter of near-tangent triangles, and the exact cross-face order) and
