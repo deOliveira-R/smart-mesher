@@ -13,4 +13,5 @@ mod recovery;
 mod set_select;
 mod shared_face;
 mod unsupported;
+mod warped_columns;
 mod winslow;
