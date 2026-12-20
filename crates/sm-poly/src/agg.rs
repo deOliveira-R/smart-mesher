@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind};
 use sm_layer_api::{MeshEntry, MeshLayer, ModelLayer, insert_mesh, retire_mesh};
 use sm_mesh::MeshBuilder;
-use sm_mesh_api::{CatalogEdit, CellIx, GeomTol, LevelMap, MeshDim, MeshEntityKind, MeshRead, SerialAlloc, validate, validate_geometry};
+use sm_mesh_api::{CatalogEdit, CellIx, GeomTol, LevelMap, MeshDim, MeshEntityKind, MeshRead, SerialAlloc, is_sound_planar, validate, validate_geometry};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
 use std::collections::BTreeMap;
 
@@ -55,6 +55,19 @@ pub enum PinGroup {
     Lattice,
 }
 
+/// What makes the coarse mesh valid for [`MeshAgglomerate`]: the same two criteria as
+/// `mesh.validate` (`docs/ARCHITECTURE.md`, "Validity criteria"), spelled the same.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum AggCriterion {
+    /// The default: every face of the coarse mesh is planar within the default tolerance.
+    #[default]
+    Flat,
+    /// A `geom.planar` finding on a quad face all of whose cells the Jacobian test covers
+    /// ([`sm_mesh_api::is_sound_planar`]) is information and does not refuse; every other finding does.
+    Sound,
+}
+
 /// `mesh.agglomerate`: build a coarse mesh by grouping the cells of a fine (typically
 /// polyhedral) mesh and link the two with a fine-to-coarse `LevelMap` including its face map
 /// (ruling D3, CMFD/multigrid levels).
@@ -78,6 +91,12 @@ pub enum PinGroup {
 /// needs both meshes). Cell sets and tags of the fine mesh are not carried over. The delta
 /// records `source -> [source, new]` (`source -> [new]`).
 ///
+/// The coarse mesh is validated under `criterion` (default `flat`; `sound` takes the rule of
+/// `mesh.validate`, [`sm_mesh_api::is_sound_planar`], so a sound wedge mesh with warped side quads
+/// agglomerates). The op cannot read the project's `validity` setting: an op's context carries
+/// no project settings (only a query's does), so the setting does not reach it and the criterion
+/// is named per call.
+///
 /// Atomic. A non-3D mesh, a mesh with non-conformal faces or inactive cells, bad parameters, a
 /// pin that is not face-connected, or a request that merges nothing fail with `OpError::Invalid`
 /// or `OpError::Failed`; the state is unchanged.
@@ -97,6 +116,9 @@ pub struct MeshAgglomerate {
     /// `per_pin` with `cells_per_group` above 1, whose greedy merging always applies the gate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub convex: Option<bool>,
+    /// The validity criterion of the coarse mesh (default `flat`), as for `mesh.validate`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub criterion: Option<AggCriterion>,
 }
 
 const OUTPUTS: &[OutputRole] = &[OutputRole::new("mesh", &[EntityKind::Mesh], Cardinality::One, "the new coarse mesh")];
@@ -268,7 +290,10 @@ impl TypedOp for MeshAgglomerate {
         if let Some(first) = v.first() {
             return Err(OpError::Failed(format!("the coarse mesh is invalid ({} violation(s)), first: {first:?}", v.len())));
         }
-        let g = validate_geometry(&coarse, &GeomTol::default());
+        let mut g = validate_geometry(&coarse, &GeomTol::default());
+        if self.criterion == Some(AggCriterion::Sound) {
+            g.retain(|v| !is_sound_planar(&coarse, v.code, v.entity));
+        }
         if let Some(first) = g.first() {
             return Err(OpError::Failed(format!("the coarse mesh fails validate_geometry ({} violation(s)), first: {first:?}", g.len())));
         }

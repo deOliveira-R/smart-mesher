@@ -38,7 +38,7 @@ mod sweep;
 mod sweep_op;
 mod wall;
 
-pub use agg::{AggMode, MeshAgglomerate, PinGroup};
+pub use agg::{AggCriterion, AggMode, MeshAgglomerate, PinGroup};
 #[cfg(feature = "test-hooks")]
 pub use agglom::with_unchecked_merges;
 pub use cellclass::{ClassCounts, DualCellClass, classify_dual_cells};

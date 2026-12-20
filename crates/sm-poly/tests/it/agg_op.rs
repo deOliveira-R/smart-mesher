@@ -681,3 +681,35 @@ fn agglomerating_the_warped_wedge_block_merges_only_groups_that_swallow_the_warp
         assert!(e.to_string().contains("validate_geometry"), "{delta}: {e}");
     }
 }
+
+/// W6-14 SMALLS (1): the criterion of the coarse mesh. A coarse mesh whose warped quads lie between cells the Jacobian test
+/// covers is sound, and `criterion: sound` lets it through (the quads stay counted as information by `mesh.validate`); under
+/// `flat` (the default, also spelled out) the refusal is the one of before, with the same message.
+#[test]
+fn a_sound_coarse_mesh_with_warped_side_quads_agglomerates_under_sound_and_is_refused_under_flat() {
+    for delta in [0.02, 0.2] {
+        let kind = format!("slanted:{delta}");
+        let mode = json!({"kind": "blocks", "size": [1.0, 4.0, 4.0], "origin": [-0.9, -2.0, -1.0]});
+        let mut messages = Vec::new();
+        for flat in [json!({}), json!({"criterion": "flat"})] {
+            let mut s = session_with(&kind);
+            let h = s.state().hash();
+            let mut p = json!({"mesh": "Mesh#1", "mode": mode, "convex": false});
+            p.as_object_mut().unwrap().extend(flat.as_object().unwrap().clone());
+            let e = run_json(&mut s, "mesh.agglomerate", p).expect_err("geom.planar under flat");
+            assert!(e.to_string().contains("validate_geometry"), "{delta}: {e}");
+            assert_eq!(s.state().hash(), h);
+            messages.push(e.to_string());
+        }
+        assert_eq!(messages[0], messages[1], "{delta}");
+        let mut s = session_with(&kind);
+        let p = json!({"mesh": "Mesh#1", "mode": mode, "convex": false, "criterion": "sound"});
+        match run_json(&mut s, "mesh.agglomerate", p) {
+            Ok(_) => {
+                let coarse = mesh_of(&s, m2());
+                assert!(rel(vol(coarse.as_read()), 4.0) < 1e-12, "{delta}");
+            }
+            Err(e) => panic!("{delta}: {e}"),
+        }
+    }
+}
