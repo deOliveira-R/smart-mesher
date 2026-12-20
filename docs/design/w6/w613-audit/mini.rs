@@ -345,7 +345,8 @@ fn audit(m: &dyn MeshRead, nrays: usize, rounds: usize, t0: Instant) {
     println!("W613|check counterfactual|steps {steps_b}|lost {lost_b}|over bound {over_b}|max abs chord-sum error {maxe_b:.3e}|max relative {maxr_b:.3e}");
     stamp("build and check counterfactual", t0);
 
-    // Timing: one thread, interleaved.
+    // Timing: one thread, interleaved (W613_ROUNDS=0 skips it: the correctness part does not need the c3 machine).
+    if rounds > 0 {
     let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().expect("pool");
     let run = |t: &MeshTracker| -> f64 {
         let t1 = Instant::now();
@@ -377,6 +378,7 @@ fn audit(m: &dyn MeshRead, nrays: usize, rounds: usize, t0: Instant) {
     };
     println!("W613|time median|default {:.3} s|counterfactual {:.3} s|ratio {:.3}|steps {steps}", med(&mut sa), med(&mut sb), med(&mut sa.clone()) / med(&mut sb.clone()));
     stamp("timing", t0);
+    }
     assert_eq!(lost, 0, "lost rays");
     assert_eq!(ambiguous, 0, "reference crossings of odd parity");
     assert_eq!(over, 0, "chord sums over the bound");
