@@ -13,7 +13,9 @@ use sm_mesh_api::{CellIx, CellShape, MeshRead, SerialAlloc, cell_volume};
 use sm_meshio::abaqus::{AbaqusOptions, write_abaqus};
 use sm_meshio::cgns::{CgnsOptions, write_cgns};
 use sm_meshio::fluent::{FluentOptions, write_fluent};
-use sm_meshio::foam::{FoamOptions, WARP_TOLERANCE, build_polymesh, check_polymesh, concave_cell_count, face_warpage, read_polymesh_dir, write_polymesh};
+use sm_meshio::foam::{
+    FoamOptions, WARP_TOLERANCE, build_polymesh, check_polymesh, concave_cell_count, face_warpage, read_polymesh_dir, write_polymesh,
+};
 use sm_meshio::gmsh::{GmshOptions, parse_msh4, write_msh4};
 use sm_meshio::h5::read::read_file;
 use sm_meshio::h5::{Dtype, Obj};
@@ -70,11 +72,7 @@ fn mapped_volume(x: &[V3; 6]) -> (f64, f64) {
     // dN/ds, dN/dt, dN/dz
     let grad = |s: f64, t: f64, z: f64| -> ([f64; 6], [f64; 6], [f64; 6]) {
         let l = 1.0 - s - t;
-        (
-            [-(1.0 - z), 1.0 - z, 0.0, -z, z, 0.0],
-            [-(1.0 - z), 0.0, 1.0 - z, -z, 0.0, z],
-            [-l, -s, -t, l, s, t],
-        )
+        ([-(1.0 - z), 1.0 - z, 0.0, -z, z, 0.0], [-(1.0 - z), 0.0, 1.0 - z, -z, 0.0, z], [-l, -s, -t, l, s, t])
     };
     let _ = shape;
     let det = |s: f64, t: f64, z: f64| -> f64 {
@@ -121,8 +119,7 @@ fn check_cells(who: &str, delta: f64, m: &ReferenceMesh, cells: &Cells) {
         got.sort_unstable();
         let k = (0..4)
             .find(|&k| {
-                let mut w: Vec<[u64; 3]> =
-                    m.cell_corners(CellIx::new(k)).unwrap().iter().map(|v| key(pt(m, v.get()))).collect();
+                let mut w: Vec<[u64; 3]> = m.cell_corners(CellIx::new(k)).unwrap().iter().map(|v| key(pt(m, v.get()))).collect();
                 w.sort_unstable();
                 w == got
             })
@@ -160,11 +157,11 @@ fn vtu_cells(m: &ReferenceMesh) -> Cells {
     };
     let (pb, pty) = block("Points");
     assert_eq!(pty, "Float64");
-    let pts: Vec<V3> = pb.chunks_exact(24).map(|c| [0, 8, 16].map(|k| f64::from_le_bytes(c[k..k + 8].try_into().unwrap()))).collect();
+    let pts: Vec<V3> = pb.chunks(24).map(|c| [0, 8, 16].map(|k| f64::from_le_bytes(c[k..k + 8].try_into().unwrap()))).collect();
     let (cb, cty) = block("connectivity");
     let conn: Vec<usize> = match cty.as_str() {
-        "Int64" | "UInt64" => cb.chunks_exact(8).map(|c| u64::from_le_bytes(c.try_into().unwrap()) as usize).collect(),
-        "Int32" | "UInt32" => cb.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap()) as usize).collect(),
+        "Int64" | "UInt64" => cb.chunks(8).map(|c| u64::from_le_bytes(c.try_into().unwrap()) as usize).collect(),
+        "Int32" | "UInt32" => cb.chunks(4).map(|c| u32::from_le_bytes(c.try_into().unwrap()) as usize).collect(),
         t => panic!("connectivity type {t}"),
     };
     let (tb, _) = block("types");
@@ -322,7 +319,13 @@ fn fluent_writes_each_warped_quad_as_one_face_between_its_two_cells() {
             .collect();
         want.sort();
         // Fluent lists (c0, c1) in its own order; compare as unordered pairs.
-        let norm = |v: &mut Vec<(Vec<usize>, usize, usize)>| v.iter_mut().for_each(|x| { if x.1 > x.2 { std::mem::swap(&mut x.1, &mut x.2); } });
+        let norm = |v: &mut Vec<(Vec<usize>, usize, usize)>| {
+            v.iter_mut().for_each(|x| {
+                if x.1 > x.2 {
+                    std::mem::swap(&mut x.1, &mut x.2);
+                }
+            })
+        };
         norm(&mut got);
         norm(&mut want);
         assert_eq!(got, want, "{delta}: the four warped quads are written whole, each between its two cells");
@@ -470,7 +473,6 @@ fn gmsh_round_trip_keeps_every_point_and_cell() {
     }
 }
 
-
 /// At its defaults the OpenFOAM export splits cells with a small checkMesh determinant (INT-8). For this block the split
 /// is about the shape of the wedges (thin sectors), not their warp: the planar block (delta 0) and the warped ones split alike,
 /// and the sub-cells' pyramid volumes add up to the block volume.
@@ -482,7 +484,12 @@ fn openfoam_default_cell_split_does_not_depend_on_the_warp() {
             let b = build_polymesh(&slanted_block(delta), &FoamOptions::new()).unwrap();
             let total: f64 = pyramid_volumes(&b.mesh).iter().sum();
             assert!((total - 4.0).abs() < 1e-12, "{delta}: {total}");
-            eprintln!("delta {delta}: default export has {} cells, {} faces, report {:?}", b.mesh.n_cells, b.mesh.n_faces(), b.report.loss.items.iter().map(|i| i.code.clone()).collect::<Vec<_>>());
+            eprintln!(
+                "delta {delta}: default export has {} cells, {} faces, report {:?}",
+                b.mesh.n_cells,
+                b.mesh.n_faces(),
+                b.report.loss.items.iter().map(|i| i.code.clone()).collect::<Vec<_>>()
+            );
             (b.mesh.n_cells, total)
         })
         .collect();

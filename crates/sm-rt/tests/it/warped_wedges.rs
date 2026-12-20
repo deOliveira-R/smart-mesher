@@ -112,7 +112,14 @@ fn oracle(m: &dyn MeshRead, o: V3, d: V3) -> Option<((f64, f64), Vec<f64>)> {
 }
 
 fn warped_faces(m: &dyn MeshRead) -> Vec<FaceIx> {
-    validate_geometry(m, &GeomTol::default()).iter().filter(|v| v.code == ViolationCode::GeomPlanar).filter_map(|v| match v.entity { Some(MeshEntity::Face(f)) => Some(f), _ => None }).collect()
+    validate_geometry(m, &GeomTol::default())
+        .iter()
+        .filter(|v| v.code == ViolationCode::GeomPlanar)
+        .filter_map(|v| match v.entity {
+            Some(MeshEntity::Face(f)) => Some(f),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The angle (degrees) between the normals at opposite corners of a quad: the twist of the face.
@@ -122,6 +129,9 @@ fn twist_deg(m: &dyn MeshRead, f: FaceIx) -> f64 {
     let (a, b) = (nrm(0), nrm(2));
     (dot(a, b) / (dot(a, a).sqrt() * dot(b, b).sqrt())).clamp(-1.0, 1.0).acos().to_degrees()
 }
+
+/// `(cell, distance at the end of its chord, (face, cell entered))`; the last cell has no face.
+type Crossing = (u32, f64, Option<(u32, u32)>);
 
 const DELTAS: [f64; 2] = [0.02, 0.2];
 
@@ -175,7 +185,7 @@ fn a_ray_crossing_the_warped_shared_face_changes_cell_at_the_fan_point() {
         // +x (cell 3) -> +y (cell 0) across the core face at corner (1,1), then +y -> -x (cell 1) across the face at (-1,1)?
         let mut sc = Scratch::new();
         let mut st = t.init_state(p3(o), v3(d), None, &mut sc).expect("init");
-        let mut seq: Vec<(u32, f64, Option<(u32, u32)>)> = Vec::new();
+        let mut seq: Vec<Crossing> = Vec::new();
         let mut at = 0.0;
         loop {
             let s = t.step(&mut st, f64::INFINITY, &mut sc).expect("step");
@@ -198,7 +208,8 @@ fn a_ray_crossing_the_warped_shared_face_changes_cell_at_the_fan_point() {
         // The first crossing is the warped face between the +x cell (3) and the +y cell (0): the cells differ, are neighbours.
         assert_eq!(seq[0].0, 3, "starts in the +x cell");
         let (a, b) = (CellIx::new(seq[0].0 as usize), CellIx::new(seq[1].0 as usize));
-        let shared: Vec<FaceIx> = m.cell_faces(a).iter().map(|s| s.face()).filter(|f| m.cell_faces(b).iter().any(|s| s.face() == *f)).collect();
+        let shared: Vec<FaceIx> =
+            m.cell_faces(a).iter().map(|s| s.face()).filter(|f| m.cell_faces(b).iter().any(|s| s.face() == *f)).collect();
         assert_eq!(shared.len(), 1);
         assert!(warped_faces(&m).contains(&shared[0]), "the crossed face is a warped one");
         // The tracker's face id is the mesh face index; the cell entered is the second cell.
@@ -244,7 +255,9 @@ fn seeded_lines_cross_the_warped_faces_exactly_and_the_cell_means_match_the_anal
             }
             crossed += usize::from(!hits.is_empty());
         }
-        eprintln!("{name}: {lines} lines, {crossed} cross an interior face, max chord-sum error {max_err:.2e}, max crossing position error {max_pos:.2e}");
+        eprintln!(
+            "{name}: {lines} lines, {crossed} cross an interior face, max chord-sum error {max_err:.2e}, max crossing position error {max_pos:.2e}"
+        );
         assert!(crossed > 1000, "the lines must cross the warped faces: {crossed}");
         assert!(max_err <= 1e-12 && max_pos <= 1e-12, "{name}: {max_err} {max_pos}");
     }
@@ -291,7 +304,9 @@ fn rays_through_the_fan_apex_a_spoke_and_the_core_node_are_not_lost() {
             for sgn in [1.0, -1.0] {
                 let dd = [sgn * d[0], sgn * d[1], sgn * d[2]];
                 // a line through the point `o`: start on the hull entry
-                let Some((tin, tout)) = Convex::boxed([-1.0, -1.0, 0.0], [1.0, 1.0, 1.0]).clip(o, dd).filter(|(a, b)| b - a > 1e-9) else { continue };
+                let Some((tin, tout)) = Convex::boxed([-1.0, -1.0, 0.0], [1.0, 1.0, 1.0]).clip(o, dd).filter(|(a, b)| b - a > 1e-9) else {
+                    continue;
+                };
                 let tin = tin.max(0.0);
                 if tout - tin < 1e-9 {
                     continue;

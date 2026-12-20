@@ -94,7 +94,12 @@ fn smoothing_a_mesh_with_warped_quads_keeps_it_sound_and_protects_only_the_plana
         for method in [Method::Laplacian { relax: 1.0 }, Method::CentroidArea { relax: 1.0 }] {
             for schedule in [Schedule::Colored, Schedule::Jacobi] {
                 let o = run(&f, &req(method, schedule, 5, fix_boundary));
-                let moved = o.points.iter().zip(pts_of(&f.mesh)).filter(|(a, b)| a.iter().zip(b.iter()).any(|(x, y)| x.to_bits() != y.to_bits())).count();
+                let moved = o
+                    .points
+                    .iter()
+                    .zip(pts_of(&f.mesh))
+                    .filter(|(a, b)| a.iter().zip(b.iter()).any(|(x, y)| x.to_bits() != y.to_bits()))
+                    .count();
                 if matches!(method, Method::Laplacian { .. }) {
                     assert!(moved > 0, "{method:?} {schedule:?}: nothing moved, the test would be vacuous");
                 }
@@ -102,10 +107,19 @@ fn smoothing_a_mesh_with_warped_quads_keeps_it_sound_and_protects_only_the_plana
                 let (warped, other) = findings(&m);
                 assert!(other.is_empty(), "{method:?} {schedule:?} fix_boundary={fix_boundary}: {other:?}");
                 for &q in &planar_before {
-                    assert!(nonplanarity(&m, q) <= 1e-6, "{method:?} {schedule:?}: face {} was planar and is now {:.3e}", q.get(), nonplanarity(&m, q));
+                    assert!(
+                        nonplanarity(&m, q) <= 1e-6,
+                        "{method:?} {schedule:?}: face {} was planar and is now {:.3e}",
+                        q.get(),
+                        nonplanarity(&m, q)
+                    );
                 }
                 let end = worst(&m);
-                eprintln!("{method:?} {schedule:?} fix_boundary={fix_boundary}: warped faces {} -> {}, worst {start:.3e} -> {end:.3e}", warped0.len(), warped.len());
+                eprintln!(
+                    "{method:?} {schedule:?} fix_boundary={fix_boundary}: warped faces {} -> {}, worst {start:.3e} -> {end:.3e}",
+                    warped0.len(),
+                    warped.len()
+                );
             }
         }
     }

@@ -9,7 +9,10 @@
 
 use sm_mesh_api::reference::ReferenceMesh;
 use sm_mesh_api::{CellIx, CellShape, FaceIx, MeshRead, SerialAlloc, cell_volume};
-use sm_quality::{CellStatus, FvMetric, Grade, Options, Profile, RT_PLANARITY_TOL, cell_convexity, convexity_report, fv_compute, fv_geometry, rules, validity};
+use sm_quality::{
+    CellStatus, FvMetric, Grade, Options, Profile, RT_PLANARITY_TOL, cell_convexity, convexity_report, fv_compute, fv_geometry, rules,
+    validity,
+};
 use sm_testkit::meshes::{CellSpec, build_mesh};
 
 type V3 = [f64; 3];
@@ -157,7 +160,8 @@ fn the_pyramid_rule_volume_equals_the_fan_volume_and_the_analytic_volume() {
 /// grades it as those limits say: the twist of 0.99 degrees is Ok or Warn by its flatness, the twist of 9.6 degrees fails.
 #[test]
 fn face_flatness_and_the_transport_grade_follow_the_ratified_limits() {
-    let rule = rules(Profile::Transport).iter().find(|r| matches!(r.measure, sm_quality::Measure::Fv(FvMetric::FaceFlatness))).copied().unwrap();
+    let rule =
+        rules(Profile::Transport).iter().find(|r| matches!(r.measure, sm_quality::Measure::Fv(FvMetric::FaceFlatness))).copied().unwrap();
     assert_eq!((rule.warn, rule.fail), (Some(0.9999), 0.999), "the ratified limits");
     for delta in DELTAS {
         let m = mesh(delta);
@@ -170,7 +174,13 @@ fn face_flatness_and_the_transport_grade_follow_the_ratified_limits() {
             let got = flat[f.get()];
             assert!((got - want).abs() < 1e-14, "{delta} face {}: crate {got} vs definition {want}", f.get());
             worst = worst.min(got);
-            let expect = if want < 0.999 { Grade::Fail } else if want < 0.9999 { Grade::Warn } else { Grade::Ok };
+            let expect = if want < 0.999 {
+                Grade::Fail
+            } else if want < 0.9999 {
+                Grade::Warn
+            } else {
+                Grade::Ok
+            };
             assert_eq!(rule.grade(got, false), expect, "{delta} face {}: flatness {got}", f.get());
         }
         // The planar faces are flat to rounding.

@@ -8,12 +8,9 @@ use crate::common;
 
 use common::*;
 use sm_mesh_api::reference::ReferenceMesh;
-use sm_mesh_api::{
-    CellShape, FaceIx, GeomTol, MeshEntity, MeshRead, SerialAlloc, ViolationCode, cell_volume, validate, validate_geometry,
-};
+use sm_mesh_api::{CellShape, FaceIx, GeomTol, MeshEntity, MeshRead, SerialAlloc, ViolationCode, cell_volume, validate, validate_geometry};
 use sm_poly::{PolyOptions, face_nonplanarity, poly_stats, sweep_order};
 use sm_testkit::meshes::{CellSpec, build_mesh, build_mesh_volumes};
-
 
 type V3 = [f64; 3];
 
