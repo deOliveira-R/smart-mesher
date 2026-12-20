@@ -903,15 +903,15 @@ pub fn validate_geometry_with(m: &dyn MeshRead, tol: &GeomTol, normals: &dyn Fac
 }
 
 /// Whether the Jacobian-sign test of [`validate_geometry`] (`geom.jacobian`) covers a cell of
-/// this shape, when the cell is linear (degree 1). True for [`CellShape::Wedge`] only.
+/// this shape, when the cell is linear (degree 1). True for [`CellShape::Wedge`] and
+/// [`CellShape::Hex`].
 ///
 /// What holds for the others (nothing is added for them): a tet has a constant Jacobian, which is
 /// its volume (checked by `geom.volume`); a pyramid's mapped element is singular at the apex, so
-/// the sign is not a criterion; a polyhedron has no mapped element; a hex is covered by a
-/// separate test once its Jacobian test exists (it extends this function); higher-order cells
-/// (any shape) are not covered and the check skips them.
+/// the sign is not a criterion; a polyhedron has no mapped element; higher-order cells (any
+/// shape) are not covered and the check skips them. A hex is covered by [`hex_jacobian_status`].
 pub const fn jacobian_test_covers(shape: CellShape) -> bool {
-    matches!(shape, CellShape::Wedge)
+    matches!(shape, CellShape::Wedge | CellShape::Hex)
 }
 
 /// Relative rounding guard of [`wedge_jacobian_positive`]: the Bernstein coefficients are lowered
@@ -1019,10 +1019,246 @@ pub fn wedge_jacobian_positive(p: &[[f64; 3]; 6]) -> bool {
     true
 }
 
+/// Outcome of the Jacobian-sign test of a linear hex ([`hex_jacobian_status`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JacobianStatus {
+    /// The determinant is proved positive everywhere on the reference cube.
+    Positive,
+    /// The determinant is proved negative at a point of the reference cube.
+    Negative,
+    /// Neither: it could not be proved positive and no negative point was proved within the
+    /// subdivision depth ([`HEX_JAC_DEPTH`]), or the input is not finite, or the cell is so close
+    /// to singular that the rounding guard cannot separate it from zero. Never a pass.
+    Undecided,
+}
+
+/// Fixed subdivision depth of [`hex_jacobian_status`]: the number of successive bisections along
+/// one path (a box of side `2^-30` of the cell is the smallest looked at).
+pub const HEX_JAC_DEPTH: u32 = 30;
+
+/// Splits a box with a corner that is neither provably positive nor provably negative may still
+/// make (a path beyond it is `Undecided`), to look for a negative point elsewhere in it.
+pub const HEX_JAC_GRACE: u32 = 10;
+
+/// Fixed budget of [`hex_jacobian_status`]: the number of boxes it may split; a cell that needs
+/// more is `Undecided`.
+pub const HEX_JAC_BOXES: u32 = 1 << 16;
+
+type Bern = [f64; 27];
+
+/// Bernstein coefficients of the determinant of the trilinear map, degree 2 per axis, index
+/// `9 i + 3 j + k`, with a rounding radius for each (see [`hex_jacobian_status`]).
+fn hex_bernstein(p: &[[f64; 3]; 8]) -> Option<(Bern, Bern)> {
+    type V = [f64; 3];
+    const RING: [(usize, usize); 4] = [(0, 0), (1, 0), (1, 1), (0, 1)];
+    let node = |i: usize, j: usize, k: usize| -> V {
+        let r = RING.iter().position(|&(a, b)| a == i && b == j).unwrap_or(0);
+        p[4 * k + r]
+    };
+    let sub = |a: V, b: V| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let mut a = [[[0.0; 3]; 2]; 2];
+    let mut b = [[[0.0; 3]; 2]; 2];
+    let mut c = [[[0.0; 3]; 2]; 2];
+    let mut mx = 0.0_f64;
+    for u in 0..2 {
+        for v in 0..2 {
+            a[u][v] = sub(node(1, u, v), node(0, u, v));
+            b[u][v] = sub(node(u, 1, v), node(u, 0, v));
+            c[u][v] = sub(node(u, v, 1), node(u, v, 0));
+            for w in [a[u][v], b[u][v], c[u][v]] {
+                for x in w {
+                    if !x.is_finite() {
+                        return None;
+                    }
+                    mx = mx.max(x.abs());
+                }
+            }
+        }
+    }
+    if mx <= 0.0 {
+        return None;
+    }
+    let bits = mx.to_bits();
+    let e = if bits >> 52 == 0 { (((mx * pow2(600)).to_bits() >> 52) as i32 - 1023) - 600 } else { (bits >> 52) as i32 - 1023 };
+    for u in 0..2 {
+        for v in 0..2 {
+            a[u][v] = scale_pow2(a[u][v], e);
+            b[u][v] = scale_pow2(b[u][v], e);
+            c[u][v] = scale_pow2(c[u][v], e);
+        }
+    }
+    let cross = |a: V, b: V| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let abs_cross = |a: V, b: V| {
+        let (a, b) = (a.map(f64::abs), b.map(f64::abs));
+        [a[1] * b[2] + a[2] * b[1], a[2] * b[0] + a[0] * b[2], a[0] * b[1] + a[1] * b[0]]
+    };
+    let dot = |a: V, b: V| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (mut val, mut mag) = ([0.0_f64; 27], [0.0_f64; 27]);
+    // det(a[j1][k1], b[i2][k2], c[i3][j3]) lands on Bernstein index (i2+i3, j1+j3, k1+k2) with
+    // weight 2^-(number of unequal pairs): B_a B_b = C(1,a) C(1,b) / C(2,a+b) B_{a+b} per axis.
+    for j1 in 0..2 {
+        for k1 in 0..2 {
+            for i2 in 0..2 {
+                for k2 in 0..2 {
+                    for i3 in 0..2 {
+                        for j3 in 0..2 {
+                            let (x, y, z) = (a[j1][k1], b[i2][k2], c[i3][j3]);
+                            let d = dot(x, cross(y, z));
+                            let m = dot(x.map(f64::abs), abs_cross(y, z));
+                            let w = [(i2 != i3), (j1 != j3), (k1 != k2)].iter().filter(|&&q| q).count() as i32;
+                            let w = pow2(-w);
+                            let idx = 9 * (i2 + i3) + 3 * (j1 + j3) + (k1 + k2);
+                            val[idx] += w * d;
+                            mag[idx] += w * m;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut rad = [0.0_f64; 27];
+    for i in 0..27 {
+        rad[i] = JAC_GUARD * mag[i] + JAC_FLOOR;
+    }
+    if val.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    Some((val, rad))
+}
+
+/// Splits the box along `axis` (0, 1, 2) at its midpoint and returns the `side` half (0 low,
+/// 1 high): de Casteljau on every line of three coefficients, the rounding radii propagated
+/// (`r' = (r_a + r_b) / 2 + eps (|a| + |b|) / 2 + 2^-1057`).
+fn bern_half(v: &Bern, r: &Bern, axis: usize, side: usize) -> (Bern, Bern) {
+    let stride = [9, 3, 1][axis];
+    let bases: [usize; 9] = match axis {
+        0 => [0, 1, 2, 3, 4, 5, 6, 7, 8],
+        1 => [0, 1, 2, 9, 10, 11, 18, 19, 20],
+        _ => [0, 3, 6, 9, 12, 15, 18, 21, 24],
+    };
+    let avg = |a: f64, ra: f64, b: f64, rb: f64| (0.5 * (a + b), 0.5 * (ra + rb) + 0.5 * f64::EPSILON * (a.abs() + b.abs()) + 8.67e-319);
+    let (mut ov, mut or) = ([0.0; 27], [0.0; 27]);
+    for base in bases {
+        let (i0, i1, i2) = (base, base + stride, base + 2 * stride);
+        let (l1, lr1) = avg(v[i0], r[i0], v[i1], r[i1]);
+        let (r1, rr1) = avg(v[i1], r[i1], v[i2], r[i2]);
+        let (m, mr) = avg(l1, lr1, r1, rr1);
+        let t = if side == 0 { [(v[i0], r[i0]), (l1, lr1), (m, mr)] } else { [(m, mr), (r1, rr1), (v[i2], r[i2])] };
+        for (q, (x, y)) in t.into_iter().enumerate() {
+            ov[base + q * stride] = x;
+            or[base + q * stride] = y;
+        }
+    }
+    (ov, or)
+}
+
+/// The axis along which the box is bisected: the one with the largest second difference of the
+/// coefficients (lowest index on ties), a fixed rule, so a function of one variable costs one
+/// child per level, not eight.
+fn split_axis(v: &Bern) -> usize {
+    let mut best = (0, -1.0_f64);
+    for (axis, stride) in [9usize, 3, 1].into_iter().enumerate() {
+        let mut w = 0.0_f64;
+        for base in [0usize, 1, 2, 3, 4, 5, 6, 7, 8].map(|q| match axis {
+            0 => q,
+            1 => (q / 3) * 9 + q % 3,
+            _ => q * 3,
+        }) {
+            w = w.max((v[base] - 2.0 * v[base + stride] + v[base + 2 * stride]).abs());
+        }
+        if w > best.1 {
+            best = (axis, w);
+        }
+    }
+    best.0
+}
+
+fn hex_box(v: &Bern, r: &Bern, depth: u32, grace: u32, budget: &mut u32) -> JacobianStatus {
+    if (0..27).all(|i| v[i] - r[i] > 0.0) {
+        return JacobianStatus::Positive;
+    }
+    // The corner coefficients are the determinant at the corners of the box.
+    let mut stuck = false;
+    for i in [0, 2] {
+        for j in [0, 2] {
+            for k in [0, 2] {
+                let q = 9 * i + 3 * j + k;
+                if v[q] + r[q] < 0.0 {
+                    return JacobianStatus::Negative;
+                }
+                // Not provably positive and not provably negative: every box with this corner
+                // is blocked, so the cell cannot pass; but a negative point may lie elsewhere
+                // in the box (a zero at a dyadic point), so the search goes on for a short
+                // grace of splits, then gives up.
+                if v[q] - r[q] <= 0.0 || v[q].is_nan() || r[q].is_nan() {
+                    stuck = true;
+                }
+            }
+        }
+    }
+    if depth == 0 || *budget == 0 || (stuck && grace == 0) {
+        return JacobianStatus::Undecided;
+    }
+    let grace = if stuck { grace - 1 } else { grace };
+    *budget -= 1;
+    let axis = split_axis(v);
+    let mut out = JacobianStatus::Positive;
+    for side in 0..2 {
+        let (hv, hr) = bern_half(v, r, axis, side);
+        match hex_box(&hv, &hr, depth - 1, grace, budget) {
+            JacobianStatus::Positive => {}
+            JacobianStatus::Negative => return JacobianStatus::Negative,
+            JacobianStatus::Undecided => out = JacobianStatus::Undecided,
+        }
+    }
+    out
+}
+
+/// Sound Jacobian-sign test of the linear hex. `p` are the eight corners in the template order
+/// (`0..3` the bottom quad, counter-clockwise seen from the top; `4..7` the top, `p[4 + i]` above
+/// `p[i]`), the node order the Exodus `HEX8` and Gmsh hexahedron (type 5) writers write without
+/// permutation and libMesh `Hex8` reads.
+///
+/// With `x(s, t, u) = sum p_ijk B_i(s) B_j(t) B_k(u)` on `[0, 1]^3` (`B_0 = 1 - x`, `B_1 = x`;
+/// `ring(i, j)` is `(0,0), (1,0), (1,1), (0,1)` for nodes 0..3), the three derivatives are
+/// `x_s = sum a_jk B_j(t) B_k(u)` with `a_jk = p_1jk - p_0jk`, `x_t = sum b_ik B_i(s) B_k(u)`,
+/// `x_u = sum c_ij B_i(s) B_j(t)`. The determinant `J = x_s . (x_t x x_u)` is a polynomial of
+/// degree 2 in each variable, and multiplying out with `B_a B_b = C(1,a) C(1,b) / C(2,a+b)
+/// B_{a+b}` (degree elevation of the product of two linear Bernstein polynomials, Farin,
+/// *Curves and Surfaces for CAGD*, 5th ed., sec. 5.3; the multiplication formula of Bernstein
+/// forms) gives its 27 Bernstein coefficients as `sum w det(a_{j1 k1}, b_{i2 k2}, c_{i3 j3})` over
+/// the 64 triples, on index `(i2 + i3, j1 + j3, k1 + k2)` with `w = 2^-(number of unequal pairs)`.
+/// A polynomial in Bernstein form lies in the convex hull of its coefficients, so if all are
+/// positive `J > 0` on the box; the 8 corner coefficients are the values of `J` at the box
+/// corners, so a negative one proves `J < 0` there. When the signs are mixed the box is split at
+/// its midpoint by de Casteljau along one axis (the one with the largest second difference of the
+/// coefficients, the lowest index on ties; low half first), to depth [`HEX_JAC_DEPTH`] along a
+/// path and at most [`HEX_JAC_BOXES`] splits in all; refinement converges quadratically (Lane and Riesenfeld, "Bounds on a
+/// polynomial", BIT 21, 1981, and the subdivision of Sederberg and Parry). Floating point:
+/// the coefficients carry a radius (`32 eps` times the sum of absolute terms, plus an absolute
+/// floor, as for [`wedge_jacobian_positive`]), propagated through every subdivision step; a
+/// coefficient counts as positive only when it exceeds its radius, as negative only when it is
+/// below minus its radius. So `Positive` is returned only for a cell whose determinant is
+/// positive everywhere, and `Negative` only for one that is negative somewhere. A path whose
+/// box keeps a corner that is neither provably positive nor provably negative for
+/// [`HEX_JAC_GRACE`] splits stops (`Undecided`), and
+/// so do the depth and box limits and any non-finite input. No heap allocation is made.
+pub fn hex_jacobian_status(p: &[[f64; 3]; 8]) -> JacobianStatus {
+    match hex_bernstein(p) {
+        Some((v, r)) => hex_box(&v, &r, HEX_JAC_DEPTH, HEX_JAC_GRACE, &mut { HEX_JAC_BOXES }),
+        None => JacobianStatus::Undecided,
+    }
+}
+
+/// `hex_jacobian_status(p) == JacobianStatus::Positive`.
+pub fn hex_jacobian_positive(p: &[[f64; 3]; 8]) -> bool {
+    hex_jacobian_status(p) == JacobianStatus::Positive
+}
+
 /// Geometric validation: positive cell volumes, positive side tetrahedra, face normals pointing
 /// from the left cell to the right cell (outward at one-cell faces), planarity within tolerance,
-/// and for every linear wedge the exact Jacobian-sign test ([`wedge_jacobian_positive`], code
-/// `geom.jacobian`, see [`jacobian_test_covers`]).
+/// and for every linear wedge and hex the exact Jacobian-sign test ([`wedge_jacobian_positive`],
+/// [`hex_jacobian_status`], code `geom.jacobian`, see [`jacobian_test_covers`]).
 ///
 /// For a dimension-2 mesh only the cell areas are checked (`min_volume` applies to the area):
 /// an embedded surface has no inside, so facet orientation is purely topological (checked by
@@ -1048,7 +1284,25 @@ pub fn validate_geometry(m: &dyn MeshRead, tol: &GeomTol) -> Vec<Violation> {
     for (c, (vol, g)) in cent.iter().enumerate() {
         let ci = CellIx::new(c);
         let e = Some(MeshEntity::Cell(ci));
-        if jacobian_test_covers(m.cell_shape(ci))
+        let shape = m.cell_shape(ci);
+        if shape == CellShape::Hex
+            && m.high_order_cell(ci).is_none()
+            && let Some(k) = m.cell_corners(ci)
+            && let Ok(k) = <&[VertexIx; 8]>::try_from(k)
+        {
+            let p = k.map(|v| [co.x[v.get()], co.y[v.get()], co.z[v.get()]]);
+            match hex_jacobian_status(&p) {
+                JacobianStatus::Positive => {}
+                JacobianStatus::Negative => {
+                    s.add(ViolationCode::GeomJacobian, e, "the Jacobian of the mapped hex is not positive everywhere".to_string())
+                }
+                JacobianStatus::Undecided => s.add(
+                    ViolationCode::GeomJacobian,
+                    e,
+                    "the Jacobian of the mapped hex is undecided: not proved positive within the subdivision depth".to_string(),
+                ),
+            }
+        } else if jacobian_test_covers(shape)
             && m.high_order_cell(ci).is_none()
             && let Some(k) = m.cell_corners(ci)
             && let Ok(k) = <&[VertexIx; 6]>::try_from(k)
