@@ -222,6 +222,13 @@ fn smoothing_a_wedge_lattice_with_warped_quads_keeps_every_wedge_valid_and_prote
                 assert!(other.is_empty(), "{method:?} {schedule:?} fix_boundary={fix_boundary}: {other:?}");
                 let v1 = volumes(&m);
                 assert!(v1.iter().all(|&v| v > 0.0), "{method:?} {schedule:?}: a wedge was inverted");
+                // F24 sound: fan checks (above) plus the Jacobian-sign test (V2).
+                let vq = sm_quality::validity(&m, &sm_quality::Options::default()).unwrap();
+                assert_eq!(
+                    (vq.n_valid, vq.n_degenerate, vq.n_inverted),
+                    (128, 0, 0),
+                    "{method:?} {schedule:?} fix_boundary={fix_boundary}: Jacobian-sign test"
+                );
                 for &q in &planar_before {
                     assert!(
                         nonplanarity(&m, q) <= 1e-6,
