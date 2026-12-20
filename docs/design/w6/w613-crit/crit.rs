@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use serde_json::json;
 use sm_core::EntityId;
-use sm_protocol::Request;
+use sm_protocol::{Endpoint, Request};
 
 use crate::beavrs_sweep::{SIZING, lines, mini};
 use crate::prism::{imported, script};
