@@ -106,7 +106,8 @@ fn the_flat_report_keeps_its_old_json_shape() {
 
 #[test]
 fn information_sorts_after_errors_and_warnings() {
-    // Warped wedge quad (information under sound) next to a folded cell: the error comes first.
+    // The order of the severities only: errors, then warnings, then information (a truncated
+    // report keeps the errors). No mesh with both kinds is built here.
     assert!(Severity::Error < Severity::Warning && Severity::Warning < Severity::Info);
 }
 
@@ -234,6 +235,45 @@ fn a_folded_wedge_is_invalid_under_both() {
     // every node determinant is positive and the mapped element folds inside.
     let p = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [-1., 0., 1.], [0., -3., 1.]];
     let m = wedge(&p);
+    for o in [flat(), sound()] {
+        let r = validate_mesh(&m, &o, None);
+        assert!(!r.valid, "{:?}: {r:?}", o.criterion);
+        assert_eq!(counts(&r, "geom.jacobian"), (1, 0), "{:?}", o.criterion);
+    }
+}
+
+fn hex(p: &[[f64; 3]; 8]) -> ReferenceMesh {
+    let mut b = Build::new();
+    let vs = b.vertices(p);
+    let added = b.b.add_cell_from_vertices(CellShape::Hex, &vs).unwrap();
+    b.classify(&added, 1);
+    b.finish()
+}
+
+#[test]
+fn a_hex_with_a_warped_quad_is_invalid_flat_and_valid_sound_once_the_hex_jacobian_test_covers_it() {
+    // Combine of W6-13: HEX made `jacobian_test_covers(Hex)` true, so CRIT's `sound` reads hex
+    // quads like wedge quads. Unit hex, corner (1,1,1) lifted to z = 1.3: only the top quad warps
+    // (the two side quads at that corner stay in x = 1 and y = 1).
+    let mut p = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+    p[6][2] = 1.3;
+    let m = hex(&p);
+    assert_eq!(m.cell_shape(sm_mesh_api::CellIx::new(0)), CellShape::Hex);
+    assert!(sm_mesh_api::jacobian_test_covers(CellShape::Hex));
+    let f = validate_mesh(&m, &flat(), None);
+    assert!(!f.valid, "{f:?}");
+    assert_eq!((f.total, counts(&f, "geom.planar")), (1, (1, 0)), "{:?}", f.by_code);
+    let s = validate_mesh(&m, &sound(), None);
+    assert!(s.valid, "{s:?}");
+    assert_eq!((s.total, s.information, counts(&s, "geom.planar")), (1, 1, (0, 1)), "{:?}", s.by_code);
+
+    // Top square mapped by diag(-1, -3) and lifted by 2 (sm-mesh-api tests/it/jacobian_hex.rs):
+    // every node determinant is positive and J < 0 inside, so it is an error under both.
+    let mut q = p;
+    for i in 0..4 {
+        q[4 + i] = [0.5 - (q[i][0] - 0.5), 0.5 - 3.0 * (q[i][1] - 0.5), 2.0];
+    }
+    let m = hex(&q);
     for o in [flat(), sound()] {
         let r = validate_mesh(&m, &o, None);
         assert!(!r.valid, "{:?}: {r:?}", o.criterion);

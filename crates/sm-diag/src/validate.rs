@@ -394,8 +394,8 @@ fn default_limit() -> usize {
 ///
 /// The `criterion` parameter (or, without it, the project's `validity` setting) picks what
 /// makes the mesh valid: under `flat` every `geom.planar` finding is an error; under `sound`
-/// the ones on quads of wedge cells are `info`, still counted, and the cell is judged by the
-/// fan checks and `geom.jacobian` instead. The report names the criterion when it is not `flat`
+/// the ones on quads whose cells the Jacobian test covers (linear wedges and hexes) are `info`,
+/// still counted, and the cell is judged by the fan checks and `geom.jacobian` instead. The report names the criterion when it is not `flat`
 /// and counts the findings that do not count against validity in `information`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

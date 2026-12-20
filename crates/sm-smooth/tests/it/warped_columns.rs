@@ -5,9 +5,10 @@
 //! Two meshes on the same lattice 4 x 4 x 4 whose interior columns are shifted in x and y by an amount that varies with the
 //! height and with the column, so the quads between columns twist (bilinear, not planar), the boundary stays planar and no
 //! cell folds:
-//! - the HEX lattice itself. Under ruling F24 item 9 hex quads stay under the planarity rule until the hex Jacobian test
-//!   lands, so this mesh is NOT sound (its `geom.planar` findings are real findings); the test only shows that the smoother
-//!   never adds a fan or volume finding and protects the faces that were planar;
+//! - the HEX lattice itself. This test was written while hex quads stayed under the planarity rule (ruling F24 item 9);
+//!   since the W6-13 combine merged the hex Jacobian test, `sound` reads hex quads as information too. The test asserts no
+//!   criterion verdict: it only shows that the smoother never adds a fan or volume finding and protects the faces that were
+//!   planar;
 //! - the WEDGE lattice (`wedge_twisted_columns`): every hex split into two prisms. This is the mesh the criterion `sound`
 //!   accepts (planarity is information on wedge quads). Wedges take their own shape-specific metric and guard path
 //!   (`kernel.rs` `eval(.., shape, ..)`, `cell_ok` on the scaled Jacobian and the volume), which the hex test never reaches.
