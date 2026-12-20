@@ -308,7 +308,7 @@ fn tiny_scale_cells_with_negative_determinant_fail() {
     assert!(jac_flag(&p));
     // Scaling by a power of two is exact, so the answer must not depend on it (both signs of the
     // sample), at tiny and at huge scales; and nothing the dense sampling finds non-positive passes.
-    let mut r = Rng(0x0dd5_eed5_0f_fee11);
+    let mut r = Rng(0x0dd5_eed5_0ffe_e11f);
     for k in 0..400 {
         let base = perturbed(&mut r, [0.05, 0.3, 0.6, 0.9][k % 4]);
         let want = wedge_jacobian_positive(&base);
