@@ -80,6 +80,9 @@ pub enum ViolationCode {
     GeomSideTet,
     /// A face is not planar within the tolerance.
     GeomPlanar,
+    /// The Jacobian determinant of the mapped element of a linear wedge is zero or negative
+    /// somewhere on the reference element, see [`wedge_jacobian_positive`].
+    GeomJacobian,
     /// A dimension-2 cell's corner cycle is not right-handed about the normal of the face it is
     /// classified on (carrier sense applied), see [`validate_geometry_with`].
     GeomShellOrientation,
@@ -118,6 +121,7 @@ impl ViolationCode {
             GeomNormal => "geom.normal",
             GeomSideTet => "geom.side_tet",
             GeomPlanar => "geom.planar",
+            GeomJacobian => "geom.jacobian",
             GeomShellOrientation => "geom.shell_orientation",
         }
     }
@@ -898,8 +902,66 @@ pub fn validate_geometry_with(m: &dyn MeshRead, tol: &GeomTol, normals: &dyn Fac
     out
 }
 
+/// Whether the Jacobian-sign test of [`validate_geometry`] (`geom.jacobian`) covers a cell of
+/// this shape, when the cell is linear (degree 1). True for [`CellShape::Wedge`] only.
+///
+/// What holds for the others (nothing is added for them): a tet has a constant Jacobian, which is
+/// its volume (checked by `geom.volume`); a pyramid's mapped element is singular at the apex, so
+/// the sign is not a criterion; a polyhedron has no mapped element; a hex is covered by a
+/// separate test once its Jacobian test exists (it extends this function); higher-order cells
+/// (any shape) are not covered and the check skips them.
+pub const fn jacobian_test_covers(shape: CellShape) -> bool {
+    matches!(shape, CellShape::Wedge)
+}
+
+/// Relative rounding guard of [`wedge_jacobian_positive`]: the Bernstein coefficients are lowered
+/// by this times the product of the lengths they are made of (their rounding error bound is
+/// about 14 machine epsilons of that product), which makes the test sound in floating point.
+const JAC_GUARD: f64 = 32.0 * f64::EPSILON;
+
+/// Exact test that the Jacobian determinant of the linear wedge map is positive on the whole
+/// reference element. `p` are the six corners in the template order (`0..3` the bottom
+/// triangle, counter-clockwise seen from the top; `3..6` the top, `p[3 + i]` above `p[i]`),
+/// the node order that the Exodus `WEDGE6` and Gmsh prism (type 6) writers of `sm-meshio` /
+/// `sm-exodus` write without permutation and that libMesh `Prism6` reads.
+///
+/// With `t = (1 + zeta) / 2`, `u(t) = (1-t) u0 + t u1`, `v(t) = (1-t) v0 + t v1` (`u0 = p1-p0`,
+/// `v0 = p2-p0`, `u1 = p4-p3`, `v1 = p5-p3`) and `d_i = p[3+i] - p[i]`, the determinant is
+/// `J = sum_i L_i(xi, eta) q_i(t)` with the barycentric weights `L_i >= 0` and
+/// `q_i(t) = (u(t) x v(t)) . d_i / 2`, a quadratic in `t`; it is positive everywhere iff each
+/// `q_i` is positive on `[0, 1]`. In Bernstein form `A (1-t)^2 + 2 B t (1-t) + C t^2` that is
+/// `A > 0`, `C > 0` and (`B >= 0` or `B^2 < A C`), evaluated here with the coefficients lowered
+/// by their rounding-error bound (the predicate is monotone in them), so a cell whose true
+/// determinant is zero or negative somewhere never passes. Non-finite input fails.
+pub fn wedge_jacobian_positive(p: &[[f64; 3]; 6]) -> bool {
+    type V = [f64; 3];
+    let sub = |a: V, b: V| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let cross = |a: V, b: V| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let dot = |a: V, b: V| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let len = |a: V| dot(a, a).sqrt();
+    let (u0, v0, u1, v1) = (sub(p[1], p[0]), sub(p[2], p[0]), sub(p[4], p[3]), sub(p[5], p[3]));
+    let (n0, n1) = (cross(u0, v0), cross(u1, v1));
+    let (c0, c1) = (cross(u0, v1), cross(u1, v0));
+    let nm = [(c0[0] + c1[0]) * 0.5, (c0[1] + c1[1]) * 0.5, (c0[2] + c1[2]) * 0.5];
+    let (mag0, mag1) = (len(u0) * len(v0), len(u1) * len(v1));
+    let magm = 0.5 * (len(u0) * len(v1) + len(u1) * len(v0));
+    for i in 0..3 {
+        let d = sub(p[3 + i], p[i]);
+        let g = JAC_GUARD * len(d);
+        let a = dot(n0, d) - g * mag0;
+        let c = dot(n1, d) - g * mag1;
+        let b = dot(nm, d) - g * magm;
+        if !(a > 0.0 && c > 0.0 && (b >= 0.0 || b * b < a * c)) {
+            return false;
+        }
+    }
+    true
+}
+
 /// Geometric validation: positive cell volumes, positive side tetrahedra, face normals pointing
-/// from the left cell to the right cell (outward at one-cell faces), planarity within tolerance.
+/// from the left cell to the right cell (outward at one-cell faces), planarity within tolerance,
+/// and for every linear wedge the exact Jacobian-sign test ([`wedge_jacobian_positive`], code
+/// `geom.jacobian`, see [`jacobian_test_covers`]).
 ///
 /// For a dimension-2 mesh only the cell areas are checked (`min_volume` applies to the area):
 /// an embedded surface has no inside, so facet orientation is purely topological (checked by
@@ -925,6 +987,16 @@ pub fn validate_geometry(m: &dyn MeshRead, tol: &GeomTol) -> Vec<Violation> {
     for (c, (vol, g)) in cent.iter().enumerate() {
         let ci = CellIx::new(c);
         let e = Some(MeshEntity::Cell(ci));
+        if jacobian_test_covers(m.cell_shape(ci))
+            && m.high_order_cell(ci).is_none()
+            && let Some(k) = m.cell_corners(ci)
+            && let Ok(k) = <&[VertexIx; 6]>::try_from(k)
+        {
+            let p = k.map(|v| [co.x[v.get()], co.y[v.get()], co.z[v.get()]]);
+            if !wedge_jacobian_positive(&p) {
+                s.add(ViolationCode::GeomJacobian, e, "the Jacobian of the mapped wedge is not positive everywhere".to_string());
+            }
+        }
         if *vol <= tol.min_volume {
             s.add(ViolationCode::GeomVolume, e, format!("volume {vol} is not above {}", tol.min_volume));
             continue;
