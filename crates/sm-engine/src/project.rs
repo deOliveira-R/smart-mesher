@@ -56,6 +56,42 @@ impl History {
     }
 }
 
+/// What makes a mesh valid for `mesh.validate` when the call names no criterion (`validity` in
+/// `project.toml`, ruling F24). The spellings are those of `sm_diag::ValidityCriterion`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Validity {
+    /// The default: every face planar within the tolerance.
+    #[default]
+    Flat,
+    /// A warped quad of wedge cells is information, the cell is judged by the fan checks and
+    /// the Jacobian sign instead.
+    Sound,
+}
+
+impl Validity {
+    /// The `project.toml` spelling: `flat` or `sound`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Validity::Flat => "flat",
+            Validity::Sound => "sound",
+        }
+    }
+
+    /// Parse `flat` or `sound`.
+    pub fn from_name(s: &str) -> Option<Self> {
+        match s {
+            "flat" => Some(Validity::Flat),
+            "sound" => Some(Validity::Sound),
+            _ => None,
+        }
+    }
+
+    fn is_flat(&self) -> bool {
+        *self == Validity::Flat
+    }
+}
+
 /// Contents of `project.toml`.
 ///
 /// Unknown keys written by a newer minor version are kept in [`extra`](Self::extra) and written
@@ -76,6 +112,10 @@ pub struct ProjectConfig {
     /// project made before the setting existed is written back byte for byte).
     #[serde(default, skip_serializing_if = "History::is_path")]
     pub history: History,
+    /// The validity criterion `mesh.validate` uses without a `criterion` parameter (default
+    /// [`Validity::Flat`]; omitted from the file then, like `history`).
+    #[serde(default, skip_serializing_if = "Validity::is_flat")]
+    pub validity: Validity,
     /// Default tolerances.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tolerances: Option<Tolerances>,
@@ -96,6 +136,7 @@ impl ProjectConfig {
             description: None,
             units: None,
             history: History::Path,
+            validity: Validity::Flat,
             tolerances: None,
             metadata: BTreeMap::new(),
             extra: BTreeMap::new(),
@@ -172,6 +213,19 @@ mod tests {
         assert!(t.contains("history = \"process\""), "{t}");
         assert_eq!(ProjectConfig::from_toml(&t).unwrap(), p);
         assert!(ProjectConfig::from_toml("format = 1\nname = \"n\"\nhistory = \"both\"\n").is_err());
+    }
+
+    #[test]
+    fn validity_defaults_to_flat_and_is_omitted() {
+        let c = ProjectConfig::from_toml("format = 1\nname = \"n\"\n").unwrap();
+        assert_eq!(c.validity, Validity::Flat);
+        assert_eq!(c.to_toml().unwrap(), "format = 1\nname = \"n\"\n");
+        let mut p = ProjectConfig::new("n");
+        p.validity = Validity::Sound;
+        let t = p.to_toml().unwrap();
+        assert!(t.contains("validity = \"sound\""), "{t}");
+        assert_eq!(ProjectConfig::from_toml(&t).unwrap(), p);
+        assert!(ProjectConfig::from_toml("format = 1\nname = \"n\"\nvalidity = \"strict\"\n").is_err());
     }
 
     #[test]

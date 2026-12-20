@@ -17,7 +17,7 @@ use crate::fs::{self, Layout, WriteCtx};
 use crate::fsio::{self, Durability, FaultInjector, ProjectLock};
 use crate::journal::{self, JournalEntry};
 use crate::policy::{Clock, DiagnosticPolicy, SystemClock};
-use crate::project::{History, ProjectConfig};
+use crate::project::{History, ProjectConfig, Validity};
 use crate::script::{self, ProcessSource, ScriptExport, ScriptOptions, ScriptView};
 
 mod writer;
@@ -718,6 +718,38 @@ impl Workspace {
         self.project.as_ref().map_or(History::Path, |p| p.config.history)
     }
 
+    /// The project's validity setting ([`Validity::Flat`] without a project): what
+    /// `mesh.validate` judges by when the call names no `criterion`.
+    pub fn validity(&self) -> Validity {
+        self.project.as_ref().map_or(Validity::Flat, |p| p.config.validity)
+    }
+
+    /// Change the validity setting of the project and save `project.toml`. It is a property of
+    /// the project, not a step of the process: nothing is added to the timeline or the journal.
+    pub fn set_validity(&mut self, to: Validity) -> Result<()> {
+        self.writable()?;
+        let ctx = self.s.ctx();
+        let p = self.project.as_mut().ok_or(EngineError::NoProject)?;
+        if p.config.validity == to {
+            return Ok(());
+        }
+        let mut config = p.config.clone();
+        config.validity = to;
+        ctx.write(&p.layout.project_toml(), config.to_toml()?.as_bytes())?;
+        p.config = config;
+        Ok(())
+    }
+
+    /// The project settings queries may read (`QueryCtx::setting`): `validity`. Empty without a
+    /// project.
+    fn query_settings(&self) -> BTreeMap<String, String> {
+        let mut m = BTreeMap::new();
+        if let Some(p) = &self.project {
+            m.insert("validity".to_owned(), p.config.validity.name().to_owned());
+        }
+        m
+    }
+
     /// Change the history setting of the project and record the switch.
     ///
     /// Switching to [`History::Process`] first writes the steps the journal lacks, taken from
@@ -778,6 +810,7 @@ impl Workspace {
             position: self.session.position(),
             root: self.root(),
             history: self.history(),
+            validity: self.validity(),
         };
         match o.view {
             ScriptView::Path => script::export_path(&cx, o),
@@ -936,14 +969,14 @@ impl Workspace {
 
     /// [`query`](Self::query) with progress and cancellation.
     pub fn query_with(&self, name: &str, input: &Value, ctl: &Control<'_>) -> Result<Value> {
-        Ok(self.session.engine().run_query(self.session.state(), name, input, ctl)?)
+        Ok(self.session.engine().run_query_with_settings(self.session.state(), name, input, ctl, &self.query_settings())?)
     }
 
     /// Run a query against the state at `rev` without moving HEAD.
     pub fn query_at(&mut self, rev: &Rev, name: &str, input: &Value) -> Result<Value> {
         let state = self.state_at(rev)?;
         let q = QuietControl::new();
-        Ok(self.session.engine().run_query(&state, name, input, &q.control())?)
+        Ok(self.session.engine().run_query_with_settings(&state, name, input, &q.control(), &self.query_settings())?)
     }
 
     /// The state at `rev`, reconstructed by replay (cached states and snapshots speed it up).
@@ -1265,6 +1298,44 @@ pub fn set_project_history(path: impl AsRef<Path>, to: History) -> Result<Histor
     config.history = to;
     ctx.write(&layout.project_toml(), config.to_toml()?.as_bytes())?;
     Ok(prev)
+}
+
+/// Set the validity setting of the project at `path` without opening it, and return the previous
+/// one. Takes the project lock; nothing else of the project changes (the setting is not a step of
+/// the process).
+pub fn set_project_validity(path: impl AsRef<Path>, to: Validity) -> Result<Validity> {
+    let layout = Layout::new(path.as_ref());
+    let read = |layout: &Layout| -> Result<ProjectConfig> {
+        match std::fs::read_to_string(layout.project_toml()) {
+            Ok(t) => ProjectConfig::from_toml(&t),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(EngineError::NotAProject(layout.root().to_owned())),
+            Err(e) => Err(EngineError::io(layout.project_toml(), e)),
+        }
+    };
+    let prev = read(&layout)?.validity;
+    if prev == to {
+        return Ok(prev);
+    }
+    let _lock = ProjectLock::acquire(layout.root(), &layout.cache_dir())?;
+    let mut config = read(&layout)?;
+    let prev = config.validity;
+    if prev == to {
+        return Ok(prev);
+    }
+    let ctx = WriteCtx { durability: Durability::Full, fault: None };
+    config.validity = to;
+    ctx.write(&layout.project_toml(), config.to_toml()?.as_bytes())?;
+    Ok(prev)
+}
+
+/// Read the validity setting of the project at `path`.
+pub fn project_validity(path: impl AsRef<Path>) -> Result<Validity> {
+    let layout = Layout::new(path.as_ref());
+    match std::fs::read_to_string(layout.project_toml()) {
+        Ok(t) => Ok(ProjectConfig::from_toml(&t)?.validity),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(EngineError::NotAProject(layout.root().to_owned())),
+        Err(e) => Err(EngineError::io(layout.project_toml(), e)),
+    }
 }
 
 /// Read the history setting of the project at `path`.

@@ -4,12 +4,38 @@
       "description": "Stable entity id `Kind#serial`",
       "pattern": "^[A-Za-z]+#[0-9]+$",
       "type": "string"
+    },
+    "ValidityCriterion": {
+      "description": "What makes a mesh valid: the validity criterion of `mesh.validate`.\n\nBoth are legitimate; neither is the wrong one (`docs/ARCHITECTURE.md`, \"Validity criteria\").\nEvery other check (structure, volumes, fan side tetrahedra, normals, the Jacobian sign, cell\nvalidity, retired classifications) is the same under both.",
+      "oneOf": [
+        {
+          "const": "flat",
+          "description": "The default. Every face is planar within the planarity tolerance (default `1e-6`):\na `geom.planar` finding is an error wherever it occurs.",
+          "type": "string"
+        },
+        {
+          "const": "sound",
+          "description": "A `geom.planar` finding on a quad face all of whose adjacent cells are of a shape the\nJacobian test covers ([`sm_mesh_api::jacobian_test_covers`], linear cells) is information:\nstill counted and reported under its code at the same tolerance, never an error. Such a\ncell must instead pass the fan checks and the Jacobian-sign test (`geom.jacobian`), which\nare errors. Warped faces of any other cell, and polygons of more than four vertices,\nstay errors.",
+          "type": "string"
+        }
+      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "`mesh.validate`: check a mesh and locate what is wrong.\n\nRuns `sm_mesh_api::validate`, then (if the topology is sound) the geometry checks and the\ncorner-Jacobian validity, then flags classification entities that are no longer live and a\nstale mesh entry. Every violation carries its entity, its owner (the entity's own\nclassification), the lower-dimensional model entities near it and a point.",
+  "description": "`mesh.validate`: check a mesh and locate what is wrong.\n\nRuns `sm_mesh_api::validate`, then (if the topology is sound) the geometry checks and the\ncorner-Jacobian validity, then flags classification entities that are no longer live and a\nstale mesh entry. Every violation carries its entity, its owner (the entity's own\nclassification), the lower-dimensional model entities near it and a point.\n\nThe `criterion` parameter (or, without it, the project's `validity` setting) picks what\nmakes the mesh valid: under `flat` every `geom.planar` finding is an error; under `sound`\nthe ones on quads of wedge cells are `info`, still counted, and the cell is judged by the\nfan checks and `geom.jacobian` instead. The report names the criterion when it is not `flat`\nand counts the findings that do not count against validity in `information`.",
   "properties": {
+    "criterion": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ValidityCriterion"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`flat` or `sound`: what makes the mesh valid (see [`ValidityCriterion`]). Without it the\nproject's `validity` setting is used, and `flat` when there is none."
+    },
     "geometry": {
       "default": true,
       "description": "Run the geometric checks (default true).",

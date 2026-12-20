@@ -85,6 +85,16 @@ pub enum HistoryArg {
     Process,
 }
 
+/// What `mesh.validate` judges by without a `criterion` parameter (`smesh validity`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum ValidityArg {
+    /// Every face planar within the tolerance (the default).
+    Flat,
+    /// A warped quad of wedge cells is information; the cell is judged by the fan checks and the
+    /// Jacobian sign.
+    Sound,
+}
+
 /// Quality profiles accepted by `smesh quality --profile`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum QualityProfile {
@@ -235,6 +245,16 @@ pub enum Command {
         /// The new setting; omit to print the current one.
         #[arg(value_enum)]
         value: Option<HistoryArg>,
+    },
+    /// Show or change the project's validity criterion (`flat` or `sound`).
+    ///
+    /// It is what `mesh.validate` judges by when the call has no `criterion` parameter. Without
+    /// a value the setting is printed. It is stored in `project.toml` and needs the project to
+    /// be closed (a running warm server is stopped first).
+    Validity {
+        /// The new setting; omit to print the current one.
+        #[arg(value_enum)]
+        value: Option<ValidityArg>,
     },
     /// Apply one op to the current state.
     Apply {

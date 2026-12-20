@@ -10,8 +10,10 @@ use serde_json::{Value, json};
 use sm_core::{EntityId, EntityKind, Point3};
 use sm_diag::{DiagPlugin, OpNames};
 use sm_layer_api::{CoreLayers, LayerResultExt, MeshEntry, MeshLayer, ModelLayer, commit_topology, insert_mesh, topo_txn};
-use sm_mesh_api::reference::{ReferenceMesh, hex_block};
-use sm_mesh_api::{CellShape, MeshEdit, MeshEntityKind, MeshRead, PointIx, SerialAlloc};
+use sm_mesh_api::reference::{ReferenceBuilder, ReferenceMesh, hex_block};
+use sm_mesh_api::{
+    CellShape, Classification, MeshBuild, MeshEdit, MeshEntityKind, MeshEntityRef, MeshRead, PointIx, SerialAlloc, VertexIx,
+};
 use sm_mesher::{MeshPlugin, MesherConfig};
 use sm_op_api::{
     ApplyCtx, Delta, DerivedCache, Engine, Hash256, Meta, Op, OpError, OpRecord, QuietControl, Registry, Services, Session, State,
@@ -118,6 +120,45 @@ impl TypedOp for InsertPair {
         let before = ctx.layer::<MeshLayer>()?.alloc().clone();
         let mut after = before.clone();
         let mesh = pair_mesh(&self.kind, &mut after);
+        let quanta = ctx.layer::<ModelLayer>()?.hash_quanta();
+        insert_mesh(ctx, MeshEntry::new(Box::new(mesh), Vec::new(), None, quanta), &before, after, "mesh")
+    }
+}
+
+/// Insert one unit wedge whose vertex 4 is moved by `t` along the plane of its other side quad,
+/// so that exactly the side quad `0 1 4 3` is warped (classified on the brick's entities).
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InsertWedge {
+    pub t: f64,
+}
+
+pub fn wedge_mesh(t: f64, alloc: &mut SerialAlloc) -> ReferenceMesh {
+    let p = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [1. + t, -t, 1.], [0., 1., 1.]];
+    let mut b = ReferenceBuilder::new();
+    let vs: Vec<VertexIx> = p
+        .iter()
+        .enumerate()
+        .map(|(i, q)| {
+            let v = b.add_vertex(Point3::new(q[0], q[1], q[2])).unwrap();
+            b.set_class(MeshEntityRef::Vertex(v), Classification::on(id(EntityKind::TopoVertex, 1 + i as u64))).unwrap();
+            v
+        })
+        .collect();
+    let added = b.add_cell_from_vertices(CellShape::Wedge, &vs).unwrap();
+    b.set_class(MeshEntityRef::Cell(added.cell), Classification::on(id(EntityKind::TopoVolume, 1))).unwrap();
+    for sf in &added.faces {
+        b.set_class(MeshEntityRef::Face(sf.face()), Classification::on(id(EntityKind::TopoFace, 1 + sf.face().get() as u64))).unwrap();
+    }
+    b.finish(alloc).unwrap().mesh
+}
+
+impl TypedOp for InsertWedge {
+    const NAME: &'static str = "test.insert_wedge";
+    fn apply(&self, ctx: &mut ApplyCtx<'_>) -> Result<(), OpError> {
+        let before = ctx.layer::<MeshLayer>()?.alloc().clone();
+        let mut after = before.clone();
+        let mesh = wedge_mesh(self.t, &mut after);
         let quanta = ctx.layer::<ModelLayer>()?.hash_quanta();
         insert_mesh(ctx, MeshEntry::new(Box::new(mesh), Vec::new(), None, quanta), &before, after, "mesh")
     }
@@ -258,6 +299,7 @@ pub fn registry() -> Registry {
     reg.register::<CreateBrick>().expect("brick");
     reg.register::<InsertBlock>().expect("block");
     reg.register::<InsertPair>().expect("pair");
+    reg.register::<InsertWedge>().expect("wedge");
     reg.register::<InsertSmBlock>().expect("sm block");
     reg.register::<KillVolume>().expect("kill");
     reg.register::<CreateCylinder>().expect("cylinder");
@@ -320,6 +362,17 @@ impl Rig {
     pub fn query(&self, name: &str, input: Value) -> Result<Value, String> {
         let q = QuietControl::new();
         self.s.engine().run_query(self.s.state(), name, &input, &q.control()).map_err(|e| e.to_string())
+    }
+
+    /// [`query`](Self::query) with the host's project settings.
+    pub fn query_with_settings(
+        &self,
+        name: &str,
+        input: Value,
+        settings: &std::collections::BTreeMap<String, String>,
+    ) -> Result<Value, String> {
+        let q = QuietControl::new();
+        self.s.engine().run_query_with_settings(self.s.state(), name, &input, &q.control(), settings).map_err(|e| e.to_string())
     }
 
     /// Brick plus an inserted block; returns the mesh id.

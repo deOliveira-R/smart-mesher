@@ -52,7 +52,7 @@
       "type": "object"
     },
     "Severity": {
-      "description": "Severity of a violation. Errors make a mesh invalid, warnings do not.",
+      "description": "Severity of a violation. Errors make a mesh invalid, warnings and information do not.\n\nThe order is `Error < Warning < Info`, which is the order of a report's violations.",
       "oneOf": [
         {
           "const": "error",
@@ -62,6 +62,26 @@
         {
           "const": "warning",
           "description": "Worth a look; the mesh stays valid.",
+          "type": "string"
+        },
+        {
+          "const": "info",
+          "description": "Reported and counted under its code, but not a defect under the criterion that judged\n(today: `geom.planar` on a quad of a cell the Jacobian test covers, under\n[`ValidityCriterion::Sound`]). The mesh stays valid.",
+          "type": "string"
+        }
+      ]
+    },
+    "ValidityCriterion": {
+      "description": "What makes a mesh valid: the validity criterion of `mesh.validate`.\n\nBoth are legitimate; neither is the wrong one (`docs/ARCHITECTURE.md`, \"Validity criteria\").\nEvery other check (structure, volumes, fan side tetrahedra, normals, the Jacobian sign, cell\nvalidity, retired classifications) is the same under both.",
+      "oneOf": [
+        {
+          "const": "flat",
+          "description": "The default. Every face is planar within the planarity tolerance (default `1e-6`):\na `geom.planar` finding is an error wherever it occurs.",
+          "type": "string"
+        },
+        {
+          "const": "sound",
+          "description": "A `geom.planar` finding on a quad face all of whose adjacent cells are of a shape the\nJacobian test covers ([`sm_mesh_api::jacobian_test_covers`], linear cells) is information:\nstill counted and reported under its code at the same tolerance, never an error. Such a\ncell must instead pass the fan checks and the Jacobian-sign test (`geom.jacobian`), which\nare errors. Warped faces of any other cell, and polygons of more than four vertices,\nstay errors.",
           "type": "string"
         }
       ]
@@ -152,6 +172,10 @@
       },
       "type": "array"
     },
+    "criterion": {
+      "$ref": "#/$defs/ValidityCriterion",
+      "description": "The criterion that judged. Omitted from the JSON when it is `flat` (the default), so a\n`flat` report is the report that existed before the criterion did."
+    },
     "geometry_checked": {
       "description": "Whether the geometric checks ran.",
       "type": "boolean"
@@ -162,6 +186,12 @@
         "string",
         "null"
       ]
+    },
+    "information": {
+      "description": "How many of the `total` findings have severity `info`, that is are reported but do not\ncount against validity (they are also in `by_code`). Omitted from the JSON when 0.",
+      "format": "uint",
+      "minimum": 0,
+      "type": "integer"
     },
     "mesh": {
       "$ref": "#/$defs/EntityId",
@@ -184,7 +214,7 @@
       "type": "boolean"
     },
     "valid": {
-      "description": "True if there is no error-severity violation.",
+      "description": "True if there is no error-severity violation. Findings of severity `info` and `warning`\nnever make a mesh invalid.",
       "type": "boolean"
     },
     "violations": {
