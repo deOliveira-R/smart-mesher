@@ -611,5 +611,17 @@ about what is correct, made by the user, and not because a mesh passes.
    `validate_geometry` (FOLD), nothing else; the criterion itself lives in `sm-diag` (severity of `geom.planar`),
    not in the contract. If the query context cannot reach the project setting, one additive accessor in
    `sm-op-api`, reported with its signature (CRIT). The CI job removal in `.github/workflows` (GATE).
-8. **Still waiting:** level layers (tag `archive/w611-layers`) are rerun in the wave after this one, with their
-   never-worse test judged under the criterion of the deck (`sound`) and the planarity count as information.
+8. **Open, for the user (not decided here):** level layers (tag `archive/w611-layers`). F22 item 2 says that
+   step is rerun with its end test unchanged, and that test counts `geom.planar` findings, which level layers
+   raise by 274 on the full deck. Whether that test should be read under `sound` (the count as information) is a
+   criterion question the user has not been asked. Until they answer, F22 item 2 stands as written.
+9. **What is the user's and what is the orchestrator's working-out.** The user's: both criteria are legitimate;
+   the suitable one is picked per case; BEAVRS is judged by `sound`; the red check is changed to assert it with
+   the flatness count kept as a pinned report; the fold test is added; the twist is graded against the ratified
+   transport limits; the even spread follows. The orchestrator's, open to correction: the per-call override of
+   the project setting; the second assertion that keeps the `flat` verdict visible; reading "graded against the
+   transport limits" as "the Transport profile grades no face Warn or Fail on flatness" (measured before this
+   wave: smallest flatness 0.999975 on both decks, against the warn limit 0.9999); the never-worse conditions of
+   item 6; and the split of V2: the wedge test first, the hex test as its own task, and until the hex test is
+   merged `sound` treats only the quads of wedges as information and keeps hex quads under the planarity rule,
+   which is the stricter side.
