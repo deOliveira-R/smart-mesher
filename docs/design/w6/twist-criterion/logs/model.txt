@@ -1,0 +1,77 @@
+# 1. flatness (OpenFOAM) and the validator measure against the opposite-corner twist, z = k x y, aspect b/a
+aspect   phi_opp_deg  flatness     m=dev/sqrt(area)
+     1       0.0100   1.00000000     3.0853e-05
+     1       1.0000   0.99998096     3.0854e-03
+     1       5.0000   0.99952377     1.5436e-02
+     1      25.8400   0.98709819     8.1104e-02
+     1      90.0000   0.81649658     3.5355e-01
+    10       0.0100   1.00000000     1.3730e-05
+    10       1.0000   0.99998096     1.3730e-03
+    10       5.0000   0.99952388     6.8691e-03
+    10      25.8400   0.98717613     3.6091e-02
+    10      90.0000   0.82793554     1.5733e-01
+   100       0.0100   1.00000000     4.3631e-06
+   100       1.0000   0.99998096     4.3632e-04
+   100       5.0000   0.99952388     2.1829e-03
+   100      25.8400   0.98717928     1.1469e-02
+   100      90.0000   0.82842210     4.9998e-02
+  1000       0.0100   1.00000000     1.3798e-06
+  1000       1.0000   0.99998096     1.3798e-04
+  1000       5.0000   0.99952388     6.9034e-04
+  1000      25.8400   0.98717931     3.6271e-03
+  1000      90.0000   0.82842707     1.5811e-02
+
+# 2. N(s,t) = P_s x P_t is bilinear in (s,t) and equals sum_k w_k N_k (the corner normals), random quads
+max relative difference: 5.251646373718888e-16
+
+# 3. volume: Prism6 mapped volume (libMesh quadrature) against the FAN_VERTEX_MEAN_V1 volume, random prisms with
+#    arbitrary node positions (no horizontal layers, no vertical columns), fan volume = sum_f A_f . (apex_f - o) / 3
+node perturbation 0.01: max relative volume difference 4.464e-16
+node perturbation 0.1: max relative volume difference 4.807e-16
+node perturbation 0.3: max relative volume difference 7.566e-16
+
+# 4. exact positivity of the Prism6 Jacobian: J is affine in (xi,eta) and quadratic in zeta along each of the three columns
+exact column test against a 25x25-triangle x 25-level sampling on 3000 random prisms: agree 3000, of which not positive 2091; exact says not positive and sampling misses it 0; sampling finds a non-positive point the exact test misses 0
+
+# 5. the validator measure m = dev/sqrt(area) against two angles, for a layer face of width w (rotating edge) and height h,
+#    top edge shifted by D across the face (edge rotation theta = D/w); D/w = 1e-3 throughout
+#    m*4/theta = sqrt(w/h)  and  phi_opp / (4 m) = sqrt(h/w + w/h)  (h/w from 100 down to 0.01)
+h/w      theta_rad  phi_opp_rad  m          4m/theta/sqrt(w/h)  phi_opp/(4m sqrt(h/w+w/h))  phi_opp/theta
+100       1.00e-03  1.0000e-03 2.5000e-05         1.0000                 1.0000         1.0000
+10        1.00e-03  1.0050e-03 7.9057e-05         1.0000                 1.0000         1.0050
+1         1.00e-03  1.4142e-03 2.5000e-04         1.0000                 1.0000         1.4142
+0.1       1.00e-03  1.0050e-02 7.9055e-04         1.0000                 1.0000        10.0495
+0.01      1.00e-03  9.9674e-02 2.4953e-03         0.9981                 0.9986        99.6736
+
+# 6. bilinear patch against the FAN_VERTEX_MEAN_V1 fan, z = k x y on [-1,1]^2 (vertex deviation dev = k)
+k=0.01: max separation 0.2500 dev; unsigned lens volume 0.0833 dev*area (area 4)
+k=0.1: max separation 0.2500 dev; unsigned lens volume 0.0833 dev*area (area 4)
+
+# 7. opposite-corner twist at which the flatness of z = k x y reaches a limit
+flatness 0.9999: phi_opp = 2.292 deg (aspect 1), 2.292 deg (aspect 1000)
+flatness 0.999: phi_opp = 7.243 deg (aspect 1), 7.245 deg (aspect 1000)
+flatness 0.9: phi_opp = 68.817 deg (aspect 1), 70.194 deg (aspect 1000)
+flatness 0.8: phi_opp = 93.372 deg (aspect 1), 96.379 deg (aspect 1000)
+
+# 8. z = k x y: the unit normal never vanishes for any k (N_z = 1) although the corner normals can be far apart
+phi_opp  60.00 deg: min |N|/(|Ps||Pt|) over the patch = 0.9897
+phi_opp 120.00 deg: min |N|/(|Ps||Pt|) over the patch = 0.8000
+phi_opp 170.00 deg: min |N|/(|Ps||Pt|) over the patch = 0.1730
+
+# 9. the validator limit m = 1e-6 as an angle, by aspect a = max(w,h)/min(w,h): phi_opp = 4 m sqrt(h/w + w/h) = 4 m sqrt(a + 1/a)
+aspect     1: phi_opp(m=1e-6) = 5.657e-06 rad = 3.241e-04 deg; 90 deg / that = 2.78e+05
+aspect    10: phi_opp(m=1e-6) = 1.271e-05 rad = 7.284e-04 deg; 90 deg / that = 1.24e+05
+aspect   100: phi_opp(m=1e-6) = 4.000e-05 rad = 2.292e-03 deg; 90 deg / that = 3.93e+04
+aspect  1000: phi_opp(m=1e-6) = 1.265e-04 rad = 7.247e-03 deg; 90 deg / that = 1.24e+04
+
+# 10. OpenFOAM face centre fc against the vertex-mean apex of a quad: Sf . (fc - apex) = 0 for ANY quad
+max |Sf.(fc-apex)|/|Sf|^1.5 over 2000 random quads: 1.36e-12  (so OpenFOAM's pyramid volume equals the fan volume for every quad cell)
+
+# 11. the Jacobian sign and the fan checks of the validator do not imply each other (random perturbed prisms)
+#     fan checks = GeomVolume (fan volume > 0), GeomSideTet (apex, loop edge, fan volume centroid: positive for every edge of every face), GeomNormal (outward area vector . (face centroid - cell centroid) > 0), as validate_geometry does for a one-cell face
+(Jacobian > 0 exact, all three fan checks pass) -> count of 20000:
+  (False, False): 1703
+  (False, True): 1679
+  (True, False): 93
+  (True, True): 16525
+so: Jacobian positive and a fan check fails: 93; fan checks pass and the Jacobian is not positive: 1679

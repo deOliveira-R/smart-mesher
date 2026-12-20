@@ -1,0 +1,18 @@
+--- shift.rs	2026-12-19 16:25:27
++++ shift.rs	2026-12-19 16:25:27
+@@ -622,6 +622,7 @@
+         for (v, p) in new {
+             host.set_point(PointIx::new(*v as usize), Point3::new(p[0], p[1], p[2])).expect("set_point");
+         }
++        crate::w612twist::report(label, host.as_read());
+         evaluate(label, host.as_read(), &base_vol, topo, &t, &base_co)
+     };
+ 
+@@ -655,6 +656,7 @@
+                 println!("SHIFT|pervolume|Volume#{v}|layers (longest column) {layers}|cells {cells}|findings {n}|worst {w:.3e}");
+             }
+         }
++        crate::w612twist::report("base", base_host.as_read());
+         evaluate("base", base_host.as_read(), &base_vol, topo, &t, &base_co);
+     }
+ 
