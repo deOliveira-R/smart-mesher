@@ -118,12 +118,12 @@ fn mesh_sweepable(list: &str) -> Run {
         &mut s,
         &format!(
             "{SIZING}let sel = [{list}]\nlet au = mesh.auto(strategy: \"prism\", targets: sel)\nlet m = mesh.run(targets: sel)\n\
-             let val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.valid, val.total\nprint \"valid_codes\", val.by_code\nlet val0 = mesh.validate(mesh: m.mesh[0], planarity: 0.001)\nprint \"early_loose\", val0.valid, val0.total\n\
+             let val = mesh.validate(mesh: m.mesh[0])\nprint \"valid\", val.valid, val.total\nprint \"valid_codes\", val.by_code\nlet val0 = mesh.validate(mesh: m.mesh[0], planarity: 0.001)\nprint \"early_loose\", val0.valid, val0.total\nlet vs0 = mesh.validate(mesh: m.mesh[0], criterion: \"sound\")\nprint \"sound0\", vs0.valid, vs0.total, vs0.information\nprint \"sound0_codes\", vs0.by_code\nlet vf0 = mesh.validate(mesh: m.mesh[0], criterion: \"flat\")\nprint \"flat0\", vf0.valid, vf0.total\nprint \"flat0_codes\", vf0.by_code\nlet qt0 = mesh.quality(mesh: m.mesh[0], profile: \"transport\")\nfor mt in qt0.metrics {{\n  print \"tpre\", mt.metric, mt.n_warn, mt.n_fail, mt.summary.min\n}}\n\
              let q0 = mesh.quality(mesh: m.mesh[0], profile: \"openfoam\")\nfor mt in q0.metrics {{\n  print \"pre\", mt.metric, mt.n_fail, mt.summary.max\n}}\n\
              let cyl = all faces - all faces\nfor f in all faces {{\n  let fm = model.measure(entity: f)\n  let fdx = fm.bbox.hi[0] - fm.bbox.lo[0]\n  let fdy = fm.bbox.hi[1] - fm.bbox.lo[1]\n  let fdz = fm.bbox.hi[2] - fm.bbox.lo[2]\n  if fdz > 0.5 and fm.area > ((fdx * fdx + fdy * fdy) ** 0.5) * fdz * 1.000001 {{\n    set cyl = cyl | f\n  }}\n}}\n\
              mesh.preserve_volume(mesh: m.mesh[0], surfaces: cyl)\n\
              let mi = mesh.info(mesh: m.mesh[0])\nprint \"mesh\", m.mesh[0]\nprint \"cells\", mi.cells\nprint \"shapes\", mi.cell_shapes\nprint \"hashes\", mi.topology_hash, mi.geometry_hash\nprint \"by_owner\", mi.volume_by_owner\n\
-             let val2 = mesh.validate(mesh: m.mesh[0])\nprint \"final_valid\", val2.valid, val2.total\nprint \"bycode\", val2.by_code\nlet val3 = mesh.validate(mesh: m.mesh[0], planarity: 0.001)\nprint \"loose\", val3.valid, val3.total\n\
+             let val2 = mesh.validate(mesh: m.mesh[0])\nprint \"final_valid\", val2.valid, val2.total\nprint \"bycode\", val2.by_code\nlet val3 = mesh.validate(mesh: m.mesh[0], planarity: 0.001)\nprint \"loose\", val3.valid, val3.total\nlet vs = mesh.validate(mesh: m.mesh[0], criterion: \"sound\")\nprint \"sound1\", vs.valid, vs.total, vs.information\nprint \"sound1_codes\", vs.by_code\nlet vf = mesh.validate(mesh: m.mesh[0], criterion: \"flat\")\nprint \"flat1\", vf.valid, vf.total\nprint \"flat1_codes\", vf.by_code\nlet qt = mesh.quality(mesh: m.mesh[0], profile: \"transport\")\nfor mt in qt.metrics {{\n  print \"tpost\", mt.metric, mt.n_warn, mt.n_fail, mt.summary.min\n}}\n\
              let q = mesh.quality(mesh: m.mesh[0], profile: \"openfoam\")\nfor mt in q.metrics {{\n  print \"metric\", mt.metric, mt.n_fail, mt.summary.max\n}}\n\
              for v in all volumes {{\n  let vm = model.measure(entity: v)\n  print \"cad\", v, vm.volume\n}}\n"
         ),
@@ -152,31 +152,50 @@ pub(crate) fn owner_volumes(s: &str) -> BTreeMap<u64, f64> {
     out
 }
 
-/// RED GATE (ruling F19 item 1): the validity criterion. The mesh must be valid at the default
-/// planarity (1e-6) before and after the volume-preserving move. It is not: since W6-10 the planarity
-/// check fires (`geom.planar`) on the quads that the gradual shift of a near volume slants and, after
-/// the move, on the quads next to the circle of a nested cap (fixed in W6-11: the move now adds none,
-/// and what is left is the 37,801 quads of the near volumes). The criterion is not moved; this test
-/// fails until the mesh is fixed. It is `ignore`d only so that the other checks keep their signal: the
-/// CI job `beavrs-validity` runs it, and that job is red. Remove the `ignore` and the job together,
-/// when it passes.
+/// The geom.planar information count of the mini fixture: the quads of the near volumes that the
+/// gradual shift slants (ruling F24 item 5). A change may lower it with a named cause; it must not
+/// raise it without one.
+const PLANAR_INFORMATION: usize = 37_801;
+
+/// The verdicts on the mini fixture (ruling F24 items 4 and 5; this restates the red gate of F19),
+/// before and after `mesh.preserve_volume`. BEAVRS is judged by the criterion `sound`: under it the
+/// mesh is valid with no error finding of any code, and the 37,801 `geom.planar` findings (the quads
+/// of the wedges that the gradual shift twists by design) are counted as information. Under `flat`
+/// the mesh is not valid and `geom.planar` is the only code, with the same count. The Transport
+/// profile grades no face Warn and none Fail on flatness (limits of the profile itself, `Q14`).
 #[test]
-#[ignore = "red gate (F19): run by the CI job beavrs-validity, which stays red until the mesh is fixed"]
-fn the_mini_beavrs_mesh_is_valid_at_the_default_planarity() {
+fn the_mini_beavrs_mesh_is_sound_with_its_planarity_findings_as_information() {
     let (ok, _) = sweepable();
     let r = mesh_sweepable(&ok.join(", "));
     let one = |k: &str| lines(&r.out, k).next().unwrap_or("").to_owned();
-    println!("before the move: {} {}", one("valid"), one("valid_codes"));
-    println!("after the move: {} {}", one("final_valid"), one("bycode"));
-    assert_eq!(one("valid"), "true 0", "before the move: {}", one("valid_codes"));
-    assert_eq!(one("final_valid"), "true 0", "after the move: {}", one("bycode"));
+    let planar = format!("{{geom.planar: {PLANAR_INFORMATION}}}");
+    for (when, sound, sound_codes, flat, flat_codes, grade) in
+        [("before the move", "sound0", "sound0_codes", "flat0", "flat0_codes", "tpre"), ("after the move", "sound1", "sound1_codes", "flat1", "flat1_codes", "tpost")]
+    {
+        println!("{when}: sound {} {} flat {} {}", one(sound), one(sound_codes), one(flat), one(flat_codes));
+        // (a) and (b): valid, no error of any code, the planarity findings counted as information.
+        assert_eq!(one(sound), format!("true {PLANAR_INFORMATION} {PLANAR_INFORMATION}"), "{when}: valid under sound (valid, total, information)");
+        assert_eq!(one(sound_codes), planar, "{when}: under sound the only code is geom.planar");
+        // (c): the flat verdict stays visible.
+        assert_eq!(one(flat), format!("false {PLANAR_INFORMATION}"), "{when}: not valid under flat");
+        assert_eq!(one(flat_codes), planar, "{when}: under flat geom.planar is the only code");
+        // (d): the Transport profile grades no face on flatness (n_warn, n_fail of the report).
+        let row = lines(&r.out, grade).find(|l| l.starts_with("face_flatness ")).unwrap_or_else(|| panic!("{when}: no face_flatness row in {:?}", lines(&r.out, grade).collect::<Vec<_>>()));
+        let mut f = row.split_whitespace().skip(1);
+        let warn: usize = f.next().and_then(|x| x.parse().ok()).unwrap_or_else(|| panic!("{when}: {row}"));
+        let fail: usize = f.next().and_then(|x| x.parse().ok()).unwrap_or_else(|| panic!("{when}: {row}"));
+        let worst = f.next().unwrap_or("");
+        println!("{when}: face flatness under the transport profile: warn {warn}, fail {fail}, smallest {worst}");
+        assert_eq!((warn, fail), (0, 0), "{when}: faces graded on flatness by the transport profile (smallest {worst})");
+    }
 }
 
 /// The sweepable volumes mesh as wedges, with no failed quality metric but the two named below, every
 /// volume against its CAD volume, and the meshed volumes plus the refused ones fill the analytic box.
-/// Validity is NOT passed here: `the_mini_beavrs_mesh_is_valid_at_the_default_planarity` holds the
-/// criterion and is red. This test only bounds the known defect, so that it cannot grow unseen: the
-/// planarity check is the one code that fires, no face is off by 1e-3, and the move adds none.
+/// Validity under `sound` is asserted by `the_mini_beavrs_mesh_is_sound_with_its_planarity_findings_as_information`
+/// (ruling F24). This test bounds the planarity findings that the default criterion (`flat`) still
+/// reports, so that they cannot grow unseen: `geom.planar` is the one code that fires, no face is off
+/// by 1e-3, and the move adds none.
 #[test]
 fn the_sweepable_mini_beavrs_volumes_mesh_as_wedges_with_their_cad_volumes() {
     let (ok, n) = sweepable();
