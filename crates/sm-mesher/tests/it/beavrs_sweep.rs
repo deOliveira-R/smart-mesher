@@ -169,18 +169,25 @@ fn the_mini_beavrs_mesh_is_sound_with_its_planarity_findings_as_information() {
     let r = mesh_sweepable(&ok.join(", "));
     let one = |k: &str| lines(&r.out, k).next().unwrap_or("").to_owned();
     let planar = format!("{{geom.planar: {PLANAR_INFORMATION}}}");
-    for (when, sound, sound_codes, flat, flat_codes, grade) in
-        [("before the move", "sound0", "sound0_codes", "flat0", "flat0_codes", "tpre"), ("after the move", "sound1", "sound1_codes", "flat1", "flat1_codes", "tpost")]
-    {
+    for (when, sound, sound_codes, flat, flat_codes, grade) in [
+        ("before the move", "sound0", "sound0_codes", "flat0", "flat0_codes", "tpre"),
+        ("after the move", "sound1", "sound1_codes", "flat1", "flat1_codes", "tpost"),
+    ] {
         println!("{when}: sound {} {} flat {} {}", one(sound), one(sound_codes), one(flat), one(flat_codes));
         // (a) and (b): valid, no error of any code, the planarity findings counted as information.
-        assert_eq!(one(sound), format!("true {PLANAR_INFORMATION} {PLANAR_INFORMATION}"), "{when}: valid under sound (valid, total, information)");
+        assert_eq!(
+            one(sound),
+            format!("true {PLANAR_INFORMATION} {PLANAR_INFORMATION}"),
+            "{when}: valid under sound (valid, total, information)"
+        );
         assert_eq!(one(sound_codes), planar, "{when}: under sound the only code is geom.planar");
         // (c): the flat verdict stays visible.
         assert_eq!(one(flat), format!("false {PLANAR_INFORMATION}"), "{when}: not valid under flat");
         assert_eq!(one(flat_codes), planar, "{when}: under flat geom.planar is the only code");
         // (d): the Transport profile grades no face on flatness (n_warn, n_fail of the report).
-        let row = lines(&r.out, grade).find(|l| l.starts_with("face_flatness ")).unwrap_or_else(|| panic!("{when}: no face_flatness row in {:?}", lines(&r.out, grade).collect::<Vec<_>>()));
+        let row = lines(&r.out, grade)
+            .find(|l| l.starts_with("face_flatness "))
+            .unwrap_or_else(|| panic!("{when}: no face_flatness row in {:?}", lines(&r.out, grade).collect::<Vec<_>>()));
         let mut f = row.split_whitespace().skip(1);
         let warn: usize = f.next().and_then(|x| x.parse().ok()).unwrap_or_else(|| panic!("{when}: {row}"));
         let fail: usize = f.next().and_then(|x| x.parse().ok()).unwrap_or_else(|| panic!("{when}: {row}"));
