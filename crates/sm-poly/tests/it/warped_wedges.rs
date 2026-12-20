@@ -9,7 +9,9 @@ use crate::common;
 use common::*;
 use sm_mesh_api::reference::ReferenceMesh;
 use sm_mesh_api::{CellShape, FaceIx, GeomTol, MeshEntity, MeshRead, SerialAlloc, ViolationCode, cell_volume, validate, validate_geometry};
-use sm_poly::{PolyOptions, face_nonplanarity, poly_stats, sweep_order};
+use sm_poly::{
+    PolyOptions, convexity_by_wall_class, encroached_wall_triangles, face_nonplanarity, poly_stats, reflex_wall_edges, sweep_order,
+};
 use sm_testkit::meshes::{CellSpec, build_mesh, build_mesh_volumes};
 
 type V3 = [f64; 3];
@@ -247,5 +249,20 @@ fn the_sweep_order_follows_the_fan_normals_and_the_warp_turns_a_graze_into_a_dep
     for delta in DELTAS {
         let warped = sweep_order(&slanted_block(delta), &[[1.0, 1.0, 0.0]], 1e-12).unwrap();
         assert_eq!((warped[0].max_level, warped[0].cycles), (3, 0), "{delta}: {:?}", warped[0].level);
+    }
+}
+
+/// W6-13 AUDIT (consumer `wall.rs`): the wall measures are for tetrahedral meshes. On the warped wedge block (wedge walls) they
+/// run without a failure, find no encroached triangle (a wedge quad is not a triangle) and no reflex wall edge at 30 degrees
+/// (the box is convex, the warp is far below 30 degrees), and `convexity_by_wall_class` returns `None`: the block is not a
+/// circumcentric dual (no generator columns). `prep.rs` and `polydata.rs` are reached only by `dualize`; the wedges pass
+/// through them as kept cells in `dualize_with_a_tetrahedral_cap_over_the_warped_wedges` (volume conserved, no new finding).
+#[test]
+fn the_wall_measures_on_the_warped_wedge_block_are_harmless() {
+    for delta in [0.0, 0.02, 0.2] {
+        let m = slanted_block(delta);
+        assert!(encroached_wall_triangles(&m).is_empty(), "{delta}");
+        assert!(reflex_wall_edges(&m, 30.0).is_empty(), "{delta}");
+        assert!(convexity_by_wall_class(&m, &m, 30.0, sm_quality::RT_PLANARITY_TOL).is_none(), "{delta}");
     }
 }

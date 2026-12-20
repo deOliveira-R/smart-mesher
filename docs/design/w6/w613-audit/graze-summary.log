@@ -1,0 +1,3 @@
+SUMMARY delta 0: 0 BAD-FROM-APEX of 24, 0 LOST, 0 WRONG-CELL chords, 1728 grazing lines, 117 chords lying in a face, max chord-sum error 8.88e-16, max winding error 1.00e0
+SUMMARY delta 0.02: 1 BAD-FROM-APEX of 24, 598 LOST, 0 WRONG-CELL chords, 1130 grazing lines, 63 chords lying in a face, max chord-sum error 8.88e-16, max winding error 2.41e-12
+SUMMARY delta 0.2: 5 BAD-FROM-APEX of 24, 655 LOST, 0 WRONG-CELL chords, 1073 grazing lines, 0 chords lying in a face, max chord-sum error 4.44e-16, max winding error 1.00e0

@@ -292,7 +292,7 @@ fn rays_through_the_fan_apex_a_spoke_and_the_core_node_are_not_lost() {
         let spoke = unit(sub(apex, [0.0, 0.0, 0.0])); // apex -> away from core0, along the spoke to the opposite corner
         let cases: Vec<(&str, V3, V3)> = vec![
             ("apex, horizontal", sub(apex, [0.6 * 1.0, -0.6, 0.0]), unit([-1.0, 1.0, 0.0])),
-            ("apex, oblique", sub(apex, [0.3, 0.2, 0.1]), unit([-0.3, 0.2, 0.1])),
+            ("apex, oblique", sub(apex, [0.3, 0.2, 0.1]), unit([0.3, 0.2, 0.1])),
             ("spoke to core0", [0.0, 0.0, 0.0], spoke),
             ("spoke from the corner (1,1,1)", [1.0, 1.0, 1.0], unit(sub(apex, [1.0, 1.0, 1.0]))),
             ("through core1", [delta - 0.5, 0.0, 0.0], unit(sub([delta, 0.0, 1.0], [delta - 0.5, 0.0, 0.0]))),
@@ -320,5 +320,91 @@ fn rays_through_the_fan_apex_a_spoke_and_the_core_node_are_not_lost() {
             }
         }
         assert!(traced >= 6, "{delta}: only {traced} rays were traced");
+    }
+}
+
+/// Apex (vertex mean) and mean-plane unit normal of face `f`.
+fn apex_and_normal(m: &dyn MeshRead, f: FaceIx) -> (V3, V3) {
+    let l: Vec<V3> = m.face_vertices(f).iter().map(|v| pt(m, v.get())).collect();
+    let n = l.len() as f64;
+    let ap = l.iter().fold([0.0; 3], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n, a[2] + p[2] / n]);
+    let mut ar = [0.0; 3];
+    for i in 0..l.len() {
+        let c = cross(sub(l[i], ap), sub(l[(i + 1) % l.len()], ap));
+        ar = [ar[0] + c[0], ar[1] + c[1], ar[2] + c[2]];
+    }
+    let k = dot(ar, ar).sqrt();
+    (ap, [ar[0] / k, ar[1] / k, ar[2] / k])
+}
+
+/// OPEN ITEM (review of W6-13 AUDIT): lines that graze the centre of a warped face are lost by the tracker.
+/// (A) through the apex with a tilt of 1e-3 off the mean plane: the line ping-pongs across one face with zero-length steps
+/// (`entered_via` remembers only the face, and two fan triangles cross the same face at the same point);
+/// (B) parallel to the mean plane, 1e-3 off the apex: `exit_generic` drops every crossing of the entry face (`graze` is tested
+/// against the mean plane), but a warped face is re-crossed at a macroscopic distance; (C) a start at the apex along a tangent.
+/// The expectation is the correct one (no ray lost, chord sum equals the hull chord), so the test is ignored until the tracker is
+/// fixed (`walk.rs` `exit_generic`, `tracker.rs` `step_once`/`entered_via`), not weakened.
+#[test]
+#[ignore = "open item of W6-13 AUDIT: grazing rays through the centre of a warped face are lost (w613-audit.md section 2)"]
+fn rays_grazing_the_centre_of_a_warped_face_are_not_lost() {
+    for delta in DELTAS {
+        let m = slanted_block(delta);
+        let (t, _) = build_with(&m, 1e-9);
+        let mut sc = Scratch::new();
+        let hull = Convex::boxed([-1.0, -1.0, 0.0], [1.0, 1.0, 1.0]);
+        let unit = |a: V3| {
+            let n = dot(a, a).sqrt();
+            [a[0] / n, a[1] / n, a[2] / n]
+        };
+        let mut lost = Vec::new();
+        for f in (0..m.face_count()).map(FaceIx::new).filter(|&f| m.face_right(f).is_some()) {
+            let (ap, nrm) = apex_and_normal(&m, f);
+            let u = unit(cross(nrm, [0.0, 0.0, 1.0]));
+            let v = cross(nrm, u);
+            let th = 0.3f64;
+            let tang = unit([u[0] * th.cos() + v[0] * th.sin(), u[1] * th.cos() + v[1] * th.sin(), u[2] * th.cos() + v[2] * th.sin()]);
+            let off = |p: V3, k: f64| [p[0] + k * nrm[0], p[1] + k * nrm[1], p[2] + k * nrm[2]];
+            let cases: Vec<(&str, V3, V3)> = vec![
+                ("A: through the apex, tilt 1e-3", ap, unit(off(tang, 1e-3))),
+                ("B: parallel to the mean plane, +1e-3 off the apex", off(ap, 1e-3), tang),
+                ("B': parallel to the mean plane, -1e-3 off the apex", off(ap, -1e-3), tang),
+                ("in the mean plane through the apex", ap, tang),
+            ];
+            for (name, o, d) in cases {
+                let Some((tin, tout)) = hull.clip(o, d) else { continue };
+                let p0 = [o[0] + tin * d[0], o[1] + tin * d[1], o[2] + tin * d[2]];
+                let tr = trace_to_end(&t, p0, d, &mut sc);
+                let total: f64 = tr.chords.iter().map(|c| c.1).sum();
+                if tr.lost || (total - (tout - tin)).abs() > 1e-9 {
+                    lost.push(format!("delta {delta} face {} {name}: lost {} chord {total} vs {}", f.get(), tr.lost, tout - tin));
+                }
+            }
+            // (C) a start at the apex along the tangent, both ways
+            for dd in [tang, [-tang[0], -tang[1], -tang[2]]] {
+                let Ok(mut st) = t.init_state(p3(ap), v3(dd), None, &mut sc) else {
+                    lost.push(format!("delta {delta} face {}: init at the apex failed", f.get()));
+                    continue;
+                };
+                let (_, tout) = hull.clip(ap, dd).expect("apex is inside the hull");
+                let mut tot = 0.0;
+                let mut ok = false;
+                for _ in 0..1000 {
+                    let Ok(r) = t.step(&mut st, f64::INFINITY, &mut sc) else { break };
+                    tot += r.dist;
+                    match r.end {
+                        StepEnd::CellFace { .. } => {}
+                        StepEnd::Boundary { .. } => {
+                            ok = true;
+                            break;
+                        }
+                        _ => break,
+                    }
+                }
+                if !ok || (tot - tout).abs() > 1e-9 {
+                    lost.push(format!("delta {delta} face {}: start at the apex along a tangent, ok {ok}, chord {tot} vs {tout}", f.get()));
+                }
+            }
+        }
+        assert!(lost.is_empty(), "{} grazing cases failed, first: {:?}", lost.len(), &lost[..lost.len().min(4)]);
     }
 }
