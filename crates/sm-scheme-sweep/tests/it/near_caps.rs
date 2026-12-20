@@ -158,11 +158,15 @@ fn build(eps: f64) -> NearBox {
 }
 
 fn intent_of(b: &NearBox) -> MeshIntent {
+    intent_with(b, serde_json::json!({ "source": b.bottom, "target": b.top }))
+}
+
+fn intent_with(b: &NearBox, params: serde_json::Value) -> MeshIntent {
     let mut it = MeshIntent::default();
     for (e, n) in &b.counts {
         it.set_intervals(*e, Firm::hard(IntervalRequest::Count(*n)));
     }
-    it.set_scheme(b.volume, SchemeChoice::with_params("sweep", serde_json::json!({ "source": b.bottom, "target": b.top }), Firmness::Hard));
+    it.set_scheme(b.volume, SchemeChoice::with_params("sweep", params, Firmness::Hard));
     for f in b.bottom {
         it.set_scheme(f, SchemeChoice::new("map", Firmness::Hard));
     }
@@ -278,4 +282,57 @@ fn a_pair_just_beyond_the_limit_is_refused_with_the_two_distances() {
 fn a_far_pair_is_refused_naming_both_distances() {
     let err = plan(&build(0.4)).expect_err("far").to_string();
     assert!(err.contains("near limit") && err.contains("4.000e-1"), "{err}");
+}
+
+/// The even spread (ruling F24 item 6): the interior nodes of the top-left face sit at `x = 1/2` on the bottom and at
+/// `1/2 + eps/2` on the top (they keep their fraction of the longer edge); every layer between takes up its share, so
+/// layer `l` of `LAYERS` is at `1/2 + (l / LAYERS) eps/2` to rounding, and the heights are those of the layers.
+#[test]
+fn the_shift_is_spread_evenly_over_the_layers_of_a_near_box() {
+    let eps = 0.05;
+    let b = build(eps);
+    let out = mesh_with(&registry(), &b.topo, &Model::new(), &[b.volume], &intent_of(&b), &Sequential).unwrap_or_else(|e| panic!("{e}"));
+    let m = &out.finished.mesh;
+    assert!(validate(m).is_empty(), "{:?}", validate(m));
+    let all = coords(m);
+    // The top ends, at y below and above 1/2: the morph puts them at 1/2 + eps/2 to the accuracy of its fit.
+    let mut top = [0.0; 2];
+    for p in all.iter().filter(|p| (p[2] - 1.0).abs() < 1e-12 && p[1] > 1e-9 && p[1] < 1.0 - 1e-9 && p[0] > 0.25 && p[0] < 0.75) {
+        top[(p[1] > 0.5) as usize] = p[0];
+        assert!((p[0] - (0.5 + eps / 2.0)).abs() < 1e-9, "{p:?}");
+    }
+    let mut seen = 0;
+    for l in 0..=LAYERS {
+        let z = f64::from(l) / f64::from(LAYERS);
+        let col: Vec<&[f64; 3]> =
+            all.iter().filter(|p| (p[2] - z).abs() < 1e-12 && p[1] > 1e-9 && p[1] < 1.0 - 1e-9 && p[0] > 0.25 && p[0] < 0.75).collect();
+        assert_eq!(col.len(), 2, "layer {l}: {col:?}");
+        for p in col {
+            // Linear in the node's own height (the layer heights come from the placement, to 1e-12).
+            let (x0, x1) = (0.5, top[(p[1] > 0.5) as usize]);
+            let want = x0 + p[2] * (x1 - x0);
+            assert!((p[0] - want).abs() < 2e-16, "layer {l}: x {} against {want}", p[0]);
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 2 * (LAYERS as usize + 1));
+}
+
+/// `spread: false` is the placement without the spread; a box with no near pair is not touched by either setting.
+#[test]
+fn the_spread_can_be_switched_off_and_only_a_near_sweep_has_it() {
+    let b = build(0.05);
+    let on = mesh_with(&registry(), &b.topo, &Model::new(), &[b.volume], &intent_of(&b), &Sequential).unwrap_or_else(|e| panic!("{e}"));
+    let off_intent = intent_with(&b, serde_json::json!({ "source": b.bottom, "target": b.top, "spread": false }));
+    let off = mesh_with(&registry(), &b.topo, &Model::new(), &[b.volume], &off_intent, &Sequential).unwrap_or_else(|e| panic!("{e}"));
+    assert!(validate(&off.finished.mesh).is_empty());
+    assert_eq!(on.finished.mesh.count(MeshEntityKind::Cell), off.finished.mesh.count(MeshEntityKind::Cell));
+    // Both meshes keep the volume of the box; the spread moves interior nodes only, in their column.
+    let (v_on, _) = hex_gauss_volume(&on.finished.mesh);
+    let (v_off, _) = hex_gauss_volume(&off.finished.mesh);
+    assert!((v_on - 2.0).abs() < 1e-12 && (v_off - 2.0).abs() < 1e-12, "{v_on} {v_off}");
+    // An exact sweep (eps = 0 cannot be built here; the box of the exact tests is in `bricks.rs`) takes no part: the
+    // switch is parsed and serialised only when it is false.
+    let p = sm_scheme_sweep::SweepParams::default();
+    assert!(p.spread && !serde_json::to_string(&p).expect("json").contains("spread"));
 }

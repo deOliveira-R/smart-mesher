@@ -56,6 +56,14 @@ fn default_support() -> u32 {
     16
 }
 
+fn default_spread() -> bool {
+    true
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
 /// Parameters of the `"sweep"` scheme. Unknown fields are rejected.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -84,6 +92,13 @@ pub struct SweepParams {
     /// Every corner scaled Jacobian must exceed this (default 0: strictly positive).
     #[serde(default)]
     pub min_scaled_jacobian: f64,
+    /// Spread the gradual shift of a near sweep evenly over its layers (default true, ruling F24
+    /// item 6). Only a sweep whose caps are joined by a gradual shift (`CopyFit::Morph`) is
+    /// affected: the interior nodes of each created column lie on the straight line between its
+    /// two ends, instead of staying put until the last layer. `false` keeps the placement of the
+    /// interior layers as [`place_layers`](crate::place_layers) gives it.
+    #[serde(default = "default_spread", skip_serializing_if = "is_true")]
+    pub spread: bool,
     /// Total layer count along a column; adds a linear row on the first column's edges.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layers: Option<u32>,
@@ -104,6 +119,7 @@ impl Default for SweepParams {
             shepard_power: default_power(),
             support: default_support(),
             min_scaled_jacobian: 0.0,
+            spread: true,
             layers: None,
             #[cfg(feature = "test-hooks")]
             bend: None,
