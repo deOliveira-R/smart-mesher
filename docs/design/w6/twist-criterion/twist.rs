@@ -301,7 +301,6 @@ pub fn cell_measures(shape: CellShape, x: &[P3], fan_volume: f64) -> Option<Cell
     }
 }
 
-static SAMPLES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 const PHI_EDGES_DEG: [f64; 7] = [1e-3, 1e-2, 1e-1, 1.0, 10.0, 25.84, 90.0];
 const M_EDGES: [f64; 4] = [1e-6, 1e-5, 1e-4, 1e-3];
 /// Bins of the patch-to-fan separation over `dev`: the model quad's 1/4 and the neighbourhood of it.
@@ -338,6 +337,8 @@ struct FaceAgg {
     min_flat: f64,
     top: Vec<Worst>,
     owners_over_m: Vec<EntityId>,
+    /// The six lowest face ids with a layer-edge rotation over 90 degrees (face id, printed row): deterministic whatever the thread order.
+    samples: Vec<(usize, String)>,
 }
 
 impl FaceAgg {
@@ -366,6 +367,9 @@ impl FaceAgg {
         self.max_sep_dev = self.max_sep_dev.max(o.max_sep_dev);
         self.max_sep_abs = self.max_sep_abs.max(o.max_sep_abs);
         self.min_flat = if self.quads == o.quads || self.min_flat == 0.0 { o.min_flat } else { self.min_flat.min(o.min_flat) };
+        self.samples.extend(o.samples);
+        self.samples.sort_by_key(|x| x.0);
+        self.samples.truncate(6);
         self.top.extend(o.top);
         self.top.sort_by(|a, b| b.phi.total_cmp(&a.phi).then(a.face.cmp(&b.face)));
         self.top.truncate(15);
@@ -430,10 +434,10 @@ pub fn report(label: &str, m: &dyn MeshRead) {
                         a.theta_over_hist[bin(t, &PHI_EDGES_DEG)] += 1;
                         a.max_theta_over = a.max_theta_over.max(t);
                     }
-                    if t > 90.0 && SAMPLES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
+                    if t > 90.0 && a.samples.len() < 6 {
                         let cr = m.cell_corners(owner).unwrap_or(&[]);
                         let ixs: Vec<Option<usize>> = l.iter().map(|v| cr.iter().position(|c| c == v)).collect();
-                        println!("W612|{label}|theta_sample|face {f}|shape {:?}|corner indices {ixs:?}|points {:?}|phi_opp {:.4}|theta {t:.3}", m.cell_shape(owner), [pt(&co, l[0].get()), pt(&co, l[1].get()), pt(&co, l[2].get()), pt(&co, l[3].get())], deg);
+                        a.samples.push((f as usize, format!("W612|{label}|theta_sample|face {f}|shape {:?}|corner indices {ixs:?}|points {:?}|phi_opp {:.4}|theta {t:.3}", m.cell_shape(owner), [pt(&co, l[0].get()), pt(&co, l[1].get()), pt(&co, l[2].get()), pt(&co, l[3].get())], deg)));
                     }
                 }
                 a.max_phi = a.max_phi.max(deg);
@@ -461,6 +465,9 @@ pub fn report(label: &str, m: &dyn MeshRead) {
             a
         })
         .reduce(|| FaceAgg { min_flat: 1.0, ..Default::default() }, FaceAgg::merge);
+    for (_, row) in &agg.samples {
+        println!("{row}");
+    }
     let mut over: Vec<EntityId> = agg.owners_over_m.clone();
     over.sort_unstable();
     over.dedup();
