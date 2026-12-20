@@ -45,7 +45,11 @@ fn steps_text(m: &Moved, me: &str) -> String {
         let ops = |v: &[&MovedStep]| v.iter().map(|s| s.op.as_str()).collect::<Vec<_>>().join(", ");
         if !own.is_empty() {
             let n = own.len();
-            parts.push(format!("the user took back {n} of your own step{} ({})", if n == 1 { "" } else { "s" }, ops(&own)));
+            if n == 1 {
+                parts.push(format!("the user took back your own step ({})", ops(&own)));
+            } else {
+                parts.push(format!("the user took back {n} of your own steps ({})", ops(&own)));
+            }
         }
         if !other.is_empty() {
             let mut tb: Vec<&str> = other.iter().map(|s| who(s)).collect();
@@ -250,8 +254,18 @@ mod tests {
         let m = json!({"from": "empty", "to": "empty", "listed": true, "steps": [],
             "taken_back": [{"node": "00".repeat(32), "op": "mesh.size", "writer": "agent"}]});
         let t = lead(&json!({"session": {"moved": m}}), true).expect("line");
-        assert!(t.contains("the user took back 1 of your own step (mesh.size)"), "{t}");
+        assert!(t.contains("the user took back your own step (mesh.size)"), "{t}");
         assert!(!t.contains("from agent"), "{t}");
+    }
+
+    #[test]
+    fn two_steps_of_the_reader_taken_back_say_so_in_the_plural() {
+        let m = json!({"from": "empty", "to": "empty", "listed": true, "steps": [],
+            "taken_back": [{"node": "00".repeat(32), "op": "mesh.size", "writer": "agent"},
+                           {"node": "01".repeat(32), "op": "mesh.run", "writer": "agent"}]});
+        let t = lead(&json!({"session": {"moved": m}}), true).expect("line");
+        assert!(t.contains("the user took back 2 of your own steps (mesh.size, mesh.run)"), "{t}");
+        assert!(!t.contains("your own step ("), "{t}");
     }
 
     #[test]
@@ -264,7 +278,7 @@ mod tests {
         let mine = json!({"from": "empty", "to": "empty", "listed": true, "steps": [],
             "taken_back": [{"node": "00".repeat(32), "op": "mesh.size", "writer": "agent-2"}]});
         let t = lead(&json!({"session": {"writer": "agent-2", "moved": mine}}), true).expect("line");
-        assert!(t.contains("the user took back 1 of your own step (mesh.size)"), "{t}");
+        assert!(t.contains("the user took back your own step (mesh.size)"), "{t}");
     }
 
     #[test]

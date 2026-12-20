@@ -9,7 +9,8 @@ use sm_layer_api::{MeshLayer, ModelLayer};
 use sm_mesh_api::{CellIx, CellShape, MeshDim, MeshRead};
 use sm_op_api::{OpError, QueryCtx, State, TypedQuery};
 use sm_scheme_api::{
-    Caps, Driver, Firmness, IntervalConstraint, MeshInput, Origin, Plan, Record, SchemeError, Selection, Target, TargetPlan, WholeFaces,
+    Caps, Driver, Firmness, IntervalConstraint, MeshInput, Origin, Plan, Record, SchemeError, Selection, SizeField, Target, TargetPlan,
+    WholeFaces,
 };
 use sm_topo_api::TopologyView;
 
@@ -613,20 +614,34 @@ fn interval_why(plan: &Plan, edge: EntityId, count: u32) -> IntervalWhy {
 /// Explain `plan`: what each entity gets and why, and where every interval count came from.
 ///
 /// With `mesh`, the report is `ran` and counts the cells classified on each entity; without it,
-/// it is `will_run` with the element type the caps promise and an estimated cell count. Pure:
-/// the callers (`mesh.plan`, diagnostics, the CLI) fill what only they know (`mesh`, `stale`,
-/// `blockers`, `notes`, the selection of a `ran` report).
-pub fn explain_plan(plan: &Plan, view: &dyn TopologyView, mesh: Option<&dyn MeshRead>) -> PlanReport {
+/// it is `will_run` with the element type the caps promise and an estimated cell count. `size` is
+/// the size field the plan was made with (`None` when it had none): a `will_run` estimate of a
+/// swept volume reads the interior density of its triangle faces from it, so every caller that
+/// has the field gets the same estimate as `mesh.plan`. Pure: the callers (`mesh.plan`,
+/// diagnostics, the CLI) fill what only they know (`mesh`, `stale`, `blockers`, `notes`, the
+/// selection of a `ran` report).
+pub fn explain_plan(plan: &Plan, view: &dyn TopologyView, mesh: Option<&dyn MeshRead>, size: Option<&dyn SizeField>) -> PlanReport {
+    explain_with(plan, view, mesh, size).0
+}
+
+/// [`explain_plan`] and the unrounded estimate (`will_run` only), which `mesh.plan` checks
+/// against the budget.
+fn explain_with(
+    plan: &Plan,
+    view: &dyn TopologyView,
+    mesh: Option<&dyn MeshRead>,
+    size: Option<&dyn SizeField>,
+) -> (PlanReport, Option<f64>) {
     let targets = &plan.problem.targets;
     let three = targets.iter().any(|t| matches!(t.target, Target::Volume(_) | Target::Group(_)));
     let ids =
         |f: fn(&Target) -> bool| -> Vec<EntityId> { targets.iter().filter(|t| f(&t.target)).filter_map(|t| t.target.entity()).collect() };
     let selection = if three { ids(|t| matches!(t, Target::Volume(_))) } else { ids(|t| matches!(t, Target::Surface(_))) };
-    let estimated = mesh.is_none().then(|| {
-        let n = if three { Driver::estimate_cells(plan, view, &selection) } else { estimate_face_cells(plan, view, &selection) };
-        n.round().min(u64::MAX as f64) as u64
+    let raw = mesh.is_none().then(|| {
+        if three { Driver::estimate_cells_sized(plan, view, &selection, size) } else { estimate_face_cells(plan, view, &selection) }
     });
-    PlanReport {
+    let estimated = raw.map(|n| n.round().min(u64::MAX as f64) as u64);
+    let report = PlanReport {
         status: if mesh.is_some() { PlanStatus::Ran } else { PlanStatus::WillRun },
         mesh: None,
         stale: false,
@@ -641,7 +656,8 @@ pub fn explain_plan(plan: &Plan, view: &dyn TopologyView, mesh: Option<&dyn Mesh
         intervals: plan.intervals.iter().map(|&(e, n)| interval_why(plan, e, n)).collect(),
         notes: Vec::new(),
         instances: None,
-    }
+    };
+    (report, raw)
 }
 
 fn infeasible(e: &SchemeError, faces: bool, selection: Vec<EntityId>) -> PlanReport {
@@ -694,7 +710,7 @@ impl TypedQuery for MeshPlanQuery {
                 let m = *m;
                 let e = meshes.get(m).ok_or(OpError::UnknownEntity(m))?;
                 let plan = e.plan.as_deref().ok_or_else(|| OpError::Invalid("mesh has no plan".into()))?;
-                let mut r = explain_plan(plan, model.topo(), Some(e.mesh()));
+                let mut r = explain_plan(plan, model.topo(), Some(e.mesh()), None);
                 r.mesh = Some(m);
                 r.stale = e.stale;
                 r.selection = e.selection.clone();
@@ -750,16 +766,11 @@ impl TypedQuery for MeshPlanQuery {
                 let mut r = match planned {
                     Ok(plan) => {
                         let est_field = size_field(cfg, intent, model.topo(), &targets, Some(FieldCx { state, derived: cx.derived() }))?;
-                        let cells = if faces {
-                            estimate_face_cells(&plan, model.topo(), &targets)
-                        } else {
-                            Driver::estimate_cells_sized(&plan, model.topo(), &targets, (*est_field).as_deref())
-                        };
+                        let (mut r, raw) = explain_with(&plan, model.topo(), None, (*est_field).as_deref());
+                        let cells = raw.unwrap_or(0.0);
                         if cells > budget as f64 {
                             blockers.push(failed_in(SchemeError::OverBudget { cells, max: budget }, cfg).to_string());
                         }
-                        let mut r = explain_plan(&plan, model.topo(), None);
-                        r.estimated_cells = Some(cells.round().min(u64::MAX as f64) as u64);
                         if cfg.instances() != sm_scheme_api::InstanceMode::Off {
                             r.instances = Some(instance_report(&plan, cfg.instances()));
                         }

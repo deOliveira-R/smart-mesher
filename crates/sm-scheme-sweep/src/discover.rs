@@ -270,9 +270,16 @@ pub(crate) fn discover_sets_with(
     reach: Reach,
 ) -> Result<Columns, SweepError> {
     let r = discover_sets_inner(t, members, sources, targets, reach);
+    // A refusal of a finer set against one coarse face names both sets; a near-limit refusal keeps its type.
+    let wrap = |e: &str| format!("source faces {sources:?} against target face {}: {e}; no face-to-face correspondence", targets[0]);
+    let nested_set = sources.len() > 1 && targets.len() == 1;
     match r {
-        Err(SweepError::NoColumns(e)) if sources.len() > 1 && targets.len() == 1 && !e.contains("no face-to-face correspondence") => {
-            Err(no(format!("source faces {sources:?} against target face {}: {e}; no face-to-face correspondence", targets[0])))
+        Err(SweepError::NoColumns(e)) if nested_set && !e.contains("no face-to-face correspondence") => Err(no(wrap(&e))),
+        Err(SweepError::NearBeyondLimit { delta, limit, message }) if nested_set && !message.contains("no face-to-face correspondence") => {
+            Err(SweepError::NearBeyondLimit { delta, limit, message: wrap(&message) })
+        }
+        Err(SweepError::NearAmbiguous(e)) if nested_set && !e.contains("no face-to-face correspondence") => {
+            Err(SweepError::NearAmbiguous(wrap(&e)))
         }
         other => other,
     }
@@ -713,13 +720,11 @@ fn match_bare_vertices(
         let l = shortest_edge_at(t, &[v, g])?;
         let limit = NEAR_KAPPA * l;
         if delta > limit {
-            return Err(no(format!(
-                "vertex {v} of the source: the nearest vertex {g} of the target is {delta:.3e} from its image, more than the near limit {limit:.3e} ({NEAR_KAPPA} of {l:.3e}, the shortest model edge at the two vertices)"
-            )));
+            return Err(SweepError::near_beyond_limit(v, g, delta, limit, NEAR_KAPPA, l));
         }
         // Another target vertex within the limit of this image: the match is not unique.
         if let Some(&(d2, g2)) = free.get(1).filter(|x| x.0 <= NEAR_KAPPA * shortest_edge_at(t, &[v, x.1]).unwrap_or(l)) {
-            return Err(no(format!(
+            return Err(SweepError::NearAmbiguous(format!(
                 "vertex {v} of the source: the target vertices {g} ({delta:.3e}) and {g2} ({d2:.3e}) are both within the near limit of its image"
             )));
         }
@@ -727,7 +732,7 @@ fn match_bare_vertices(
         for &w in loose.iter().filter(|w| **w != v) {
             let d = (pos(g)? - (pos(w)? + shift)).norm();
             if d <= NEAR_KAPPA * shortest_edge_at(t, &[w, g]).unwrap_or(l) {
-                return Err(no(format!(
+                return Err(SweepError::NearAmbiguous(format!(
                     "vertices {v} and {w} of the source are both within the near limit of the target vertex {g} ({delta:.3e} and {d:.3e})"
                 )));
             }

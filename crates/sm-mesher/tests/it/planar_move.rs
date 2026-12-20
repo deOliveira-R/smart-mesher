@@ -203,3 +203,49 @@ fn the_move_of_the_nested_stack_is_the_same_for_one_thread_and_four() {
     assert_eq!(one, four, "1 thread against 4");
     assert_eq!(one, again, "run twice");
 }
+
+/// A cylinder (radius 0.5) between two bricks of side `w`, meshed and moved: the diagnostics of the op.
+fn move_diagnostics(w: f64) -> Vec<Value> {
+    let setup = format!(
+        "model.create_brick(x: {w}, y: {w}, z: 1.0, center: [0.0, 0.0, -1.0])\n\
+         model.create_cylinder(height: 1.0, radius: 0.5)\n\
+         model.create_brick(x: {w}, y: {w}, z: 1.0, center: [0.0, 0.0, 1.0])\n\
+         model.imprint(bodies: all bodies)\nmodel.merge()\nmesh.size(targets: all volumes, size: 0.5)\n"
+    );
+    let mut s = server();
+    let v = script(
+        &mut s,
+        &format!(
+            "{setup}let au = mesh.auto(strategy: \"prism\")\nlet m = mesh.run(targets: all volumes)\nprint \"mesh\", m.mesh[0]\n{CYL}for f in cyl {{\n  print \"cyl\", f\n}}\n"
+        ),
+    );
+    let out = v["output"].as_str().unwrap_or_default().to_owned();
+    let cyl: Vec<String> = lines(&out, "cyl").map(str::to_owned).collect();
+    let id = lines(&out, "mesh").next().unwrap_or("").to_owned();
+    let r = s
+        .call(Request::Apply { op: "mesh.preserve_volume".into(), params: json!({"mesh": id, "surfaces": cyl}), version: None })
+        .unwrap_or_else(|e| panic!("preserve: {e} {}", e.data));
+    r["delta"]["diagnostics"].as_array().cloned().unwrap_or_default()
+}
+
+/// A column that stops at a model node is said so (LEFT 3): bricks of side 1 are tangent to the
+/// circle of radius 0.5, so the columns of the tangent nodes run up the brick walls and are not
+/// moved. The wide stack has no such column and no warning.
+#[test]
+fn a_blocked_column_is_a_warning_naming_the_count_and_the_first_nodes() {
+    let wide = move_diagnostics(3.0);
+    assert!(wide.iter().all(|d| d["code"] != "preserve_volume.columns"), "{wide:?}");
+
+    let tangent = move_diagnostics(1.0);
+    let w = tangent.iter().find(|d| d["code"] == "preserve_volume.columns").unwrap_or_else(|| panic!("no warning in {tangent:?}"));
+    assert_eq!(w["severity"], "warning");
+    let msg = w["message"].as_str().unwrap_or_default();
+    println!("{msg}");
+    let blocked: u64 =
+        msg.split("mesh.preserve_volume: ").nth(1).and_then(|r| r.split(' ').next()).and_then(|n| n.parse().ok()).expect("the count");
+    assert!(blocked > 0);
+    assert!(msg.contains(" column nodes were not moved"), "{msg}");
+    let first = msg.split("(first: ").nth(1).and_then(|r| r.split(')').next()).expect("first nodes");
+    assert_eq!(first.split(", ").count() as u64, blocked.min(5), "{msg}");
+    assert!(first.split(", ").all(|n| n.parse::<usize>().is_ok()), "{msg}");
+}

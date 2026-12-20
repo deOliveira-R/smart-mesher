@@ -519,3 +519,53 @@ Records under F6 item 3 and F20; the open questions of the wave go to the user a
    `Overlay::next_serial` accessor is added and the task is rerun.
 8. **`shift-planarity.md` corrected at the combine** with the third review's two findings (the wording against
    Option 2c, and the sentence on 5c that contradicted section 5), since the user decides from that document.
+
+## F22 (user, 2026-12-19): after W6-11
+
+The user's decisions on the four questions of `w611-report.md`, and the scope of W6-12 that follows from them.
+
+1. **The gradual shift: explore the second option**, wedges kept and their side faces judged by a twist angle
+   (`shift-planarity.md` option 5c). Explore, not adopt: W6-12 writes the criterion and its argument on the merits
+   (what the consumers need, independent of this mesh), measures it, and brings it to the user. The validator, the
+   red gate and its CI job are not touched by a task; the criterion changes only by a later decision of the user
+   (F19 item 1).
+2. **Level layers wait for the shift.** The step is rerun on the fixed volume move once the shift is decided. Its
+   end test (never worse on validity) stays as written.
+3. **The effort guard keeps its value** (`DEFAULT_MAX_STEPS` 5e8). Its rustdoc and test are restated to the
+   measured margin with its cause: 48 times the largest search of the full deck (10,393,466 steps; the component
+   grew with the 2,311 volumes W6-10 made sweepable), about 275 s at the guard on c3-standard-8.
+   The test (`sm-sizing/tests/it/dedup.rs`) asserted `DEFAULT_MAX_STEPS >= 100 * 3_901_223`, a margin over a search
+   that is no longer the largest. It is replaced by the exact value (`== 500_000_000`), which is stronger than
+   both old bounds and asserts what the user decided (the value); the margin is a measured fact in the rustdoc,
+   not an assertion invented to fit 48 (orchestrator).
+4. **The conformance judge of the two-writer test** compares the ids a command itself created and retired by kind
+   and count, and the ids of the input state literally. Accepted on its merits: such ids are names the allocator
+   gives, different between the two states compared, and created ids were already compared by kind; the
+   behaviour compared is unchanged. With it, the accessor `Overlay::next_serial(&self) -> [u64; 3]` is added to
+   `sm-topo-api` (a read of a `Copy` field; a sharpening, F6 item 3), delegated to the task that needs it.
+5. **Delegations of W6-12 (orchestrator).** `sm-topo-api`: the accessor of item 4, to the two-writer task.
+   `sm-scheme-api`: to the leftovers task, only a number carried beside the near-limit message (`note_near`) and a
+   typed code beside `Infeasible.reason` if the type lives there; anything else is reported as a need.
+6. **Exceptions for the reviewers of W6-12.** The two changes of items 3 and 4 are decided by the user and are
+   not a must-fix under F20 item 2, exactly as written here and nothing beyond them.
+
+## F23 (orchestrator, 2026-12-20): W6-12, records of the combine
+
+1. **The twist exploration did not pass its review** (four rounds; F20 item 6 applies: it is not reported as a
+   passed task). Its document `twist-criterion.md` and its harness are merged all the same, as the exploration
+   F22 item 1 asked for, because the user decides from it: the fourth review's three must-fix items were small,
+   the worker made them in `4fc437ca`, and the final reviewer read that commit in full, opened three sources,
+   recomputed the thresholds and agreed with the conclusion. Two corrections of the final review are applied at
+   the merge (VTK's two triangles do not enclose the same volume; OpenMC's limits on wedge meshes are in the
+   one-page summary). No crate file, test, tolerance, validator rule or CI job is changed by it.
+2. **Its conclusion is not a decision.** The document finds that the twist angle holds as a quality grade and
+   not as a validity rule, and that validity of a warped wedge is two cell tests (the fan checks the validator
+   has, and the sign of the Jacobian of the mapped element, which the validator does not test). The planarity
+   criterion and the red gate stay as they are until the user decides (F19 item 1).
+3. **Frozen-crate additions:** `sm-topo-api`, `Overlay::next_serial` only (F22 items 4 and 5). Nothing in
+   `sm-scheme-api`.
+4. **Assertions changed, both by F22:** the effort guard's test asserts the exact value 500,000,000; the
+   conformance judge compares ids a command created and retired itself by kind and count. Nothing else.
+5. **Open, for a next wave:** a typed code on `Infeasible` (needs `sm-scheme-api` and `sm-sizing` together); the
+   estimate drops `Target::Group` volumes (no production op creates a group today); the near-limit refusal still
+   matched by its text at `scheme.rs:185`; the warning of `preserve_volume` counts visits, not nodes.

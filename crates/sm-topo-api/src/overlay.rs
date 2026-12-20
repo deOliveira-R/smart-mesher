@@ -620,6 +620,11 @@ impl Overlay {
         Ok(o)
     }
 
+    /// Next serial per virtual kind (vertex, edge, face).
+    pub fn next_serial(&self) -> [u64; 3] {
+        self.next_serial
+    }
+
     /// The persisted record.
     pub fn data(&self) -> OverlayData {
         OverlayData { host_revision: self.host_revision, ops: self.ops.clone(), next_serial: self.next_serial }
