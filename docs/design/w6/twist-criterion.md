@@ -161,11 +161,12 @@ The user's decision is therefore between "valid = V1 and V2 (cell tests), planar
 |---|---|---|---|---|---|
 | mini (first harness) | `20261219-234706-w612-twist-mini` | c3d-standard-8 | `c2116a34` | 411 s | 0 |
 | full deck | `20261219-234715-w612-twist-full` | c3d-highmem-8 | `c2116a34` | 1332 s (`preserve_volume` 942 s) | 0 |
-| level-layers merge (scratch tree, merge not in the reported commit) | `20261219-235827-w612-twist-layers` | c3d-standard-8 | `c2116a34` + merge of `archive/w611-layers` | 424 s | 0 |
+| level-layers merge, mini (scratch tree, merge not in the reported commit) | `20261219-235827-w612-twist-layers` | c3d-standard-8 | `c2116a34` + merge of `archive/w611-layers` | 424 s | 0 |
+| level-layers merge, **full deck** (scratch branch, same) | `20261220-011853-w612-twist-fulllayers` | c3d-highmem-8 | `35a080d3` + merge of `archive/w611-layers` | 1324 s (`preserve_volume` 905 s) | 0 |
 | even spread (Option 1) | `20261220-001042-w612-twist-option1` | c3d-standard-8 | `3079980a` | 414 s | 0 |
 | mini (final harness, with the layer-edge rows) | `20261220-002041-w612-twist-mini2` | c3d-standard-8 | `3079980a` | 669 s | 0 |
 
-Commands: `job submit --profile smart-mesh --profile gate --backend gce --machine c3d-standard-8 --retry --time-cap 60 --worktree . --name <name> -- 'bash docs/design/w6/twist-criterion/run.sh <mini|layers|option1>'`, and for the deck `--machine c3d-highmem-8 --time-cap 120 -- 'FULLCAP=6000 bash .../run.sh full'`. Each ran the two `model_tests` first (both pass in every job). The first mini and the full-deck runs predate the added "layer-edge rotation of the faces over 1e-6" rows (`3079980a`), so those rows exist only for the mini (job `...-mini2`) and the Option 1 run.
+Commands: `job submit --profile smart-mesh --profile gate --backend gce --machine c3d-standard-8 --retry --time-cap 60 --worktree . --name <name> -- 'bash docs/design/w6/twist-criterion/run.sh <mini|layers|option1>'`, and for the deck `--machine c3d-highmem-8 --time-cap 120 -- 'FULLCAP=6000 bash .../run.sh <full|fulllayers>'` (`fulllayers` only on the scratch branch that merges the tag). Each ran the two `model_tests` first (both pass in every job). The first mini and the full-deck runs predate the added "layer-edge rotation of the faces over 1e-6" rows (`3079980a`), so those rows exist only for the mini (job `...-mini2`) and the Option 1 run.
 
 ## B.1 The twist angle of the quads (before and after `preserve_volume`)
 
@@ -215,7 +216,7 @@ For the faces over `m = 1e-6` the angle between the bottom and top layer edges (
 
 ## B.4 The level-layers merge (scratch tree only)
 
-Tag `archive/w611-layers` merged into a scratch worktree (clean merge, no conflicts) and measured with `W612_LEVEL=1` (the default layers in level mode): job `20261219-235827-w612-twist-layers`. The merge is **not** in the reported commit.
+Tag `archive/w611-layers` merged into a scratch branch (clean merge, no conflicts, branch `scratch-w612-layers-merge`, not in the reported commit; the harness commit `35a080d3` plus the merge) and measured with `W612_LEVEL=1` (`mesh.default_layers(mode: "level")` put before the sizing script). Two jobs: the mini, `20261219-235827-w612-twist-layers` (`c2116a34` plus the merge), and the **full deck**, `20261220-011853-w612-twist-fulllayers` (c3d-highmem-8, 1,324 s, exit 0, peak 36.5 GB; `logs/summary-fulllayers.txt`). Both trees contain the W6-11 PLANAR fix (my base descends from `a069503b`), so "after the move" is the move of this tree, not the old move of the tag.
 
 | mini, level layers on | before move | after move |
 |---|---|---|
@@ -226,7 +227,29 @@ Tag `archive/w611-layers` merged into a scratch worktree (clean merge, no confli
 | smallest scaled Jacobian (other volumes) | 0.2788 (without: 2e-6) | 0.2740 |
 | smallest sampled Jacobian ratio (other volumes) | 1.000 (without: 0.069) | 1.000 |
 
-Reading. **The twist is the same with and without the level layers:** the number of quads over `m = 1e-6` goes 37,801 to 37,811 (+10, the +10 of `beavrs-quality.md` section 15), and the worst `phi_opp` is 1.1375 degrees either way. In the twist measure the extra findings of the level layers (the "marginal crossers" of section 15.1) are quads whose `phi_opp` is far below 1.14 degrees: that merge adds no quad above the worst face of the original mesh (the histograms agree to a few quads per bin). The merge does change the cells outside the near volumes: their smallest scaled Jacobian moves from 2e-6 to 0.28 and the smallest sampled Jacobian ratio from 0.069 to 1.000. The full deck was not run with the merge: the mini was judged enough for the question, and the tag's own report gives the deck's 910,824 to 911,098 findings. **The tag's larger numbers, resolved.** The tag's report gives 50,367 (off) and 50,409 (on) findings on the mini and 1,306,402 / 1,307,060 on the deck "after the move". Those are the findings of the **old** `mesh.preserve_volume`: the tag's base `e9bc99dd` does not contain the W6-11 PLANAR fix `86b460c6` (checked: `git merge-base --is-ancestor 86b460c6 archive/w611-layers` is false), and `w611-planar/report.md` records exactly 50,367 - 37,801 = 12,566 and 1,306,402 - 910,824 = 395,578 new faces from the old move. The scratch tree here contains the fix (it is my base `a069503b` plus the merge), so its "after the move" is 37,811. So the level layers do not change the finding count after the move on a tree with the fix; what the tag's +274 and +658 on the deck would be on a tree with the fix was **not measured** (the full deck was not run with the merge).
+| full deck | level layers off (job `...-twist-full`) before / after move | level layers on (job `...-twist-fulllayers`) before / after move |
+|---|---|---|
+| quads | 45,990,621 | 45,990,621 |
+| quads over `m = 1e-6` (validator findings) | 910,824 / 910,824 | **911,098 / 911,098** (+274 before the move, the tag's number; the same after) |
+| volumes with a quad over `m = 1e-6` | 578 | 578 |
+| `phi_opp` < 1e-3 degrees | 44,770,902 / 44,770,598 | 44,770,198 / 44,769,874 |
+| 1e-3 to 1e-2 | 612,894 / 613,198 | 613,323 / 613,647 |
+| 1e-2 to 1e-1 | 533,374 / 533,302 | 533,641 / 533,569 |
+| 1e-1 to 1 | 72,551 / 72,623 | 72,559 / 72,631 |
+| 1 to 10; above 10 | 900; 0 | 900; 0 |
+| `m` 1e-6..1e-5 / 1e-5..1e-4 / 1e-4..1e-3 (before move) | 605,200 / 264,112 / 41,512 | 604,764 / 264,344 / 41,990 |
+| largest `phi_opp`, largest `m`, smallest flatness | 1.137483 degrees, 2.467e-4, 0.999975367 | 1.137474 degrees, 2.483e-4, 0.999975367 |
+| cells folded; volume <= 0 | 0; 0 | 0; 0 |
+| `sm_quality::validity` | all 30,639,096 valid | all 30,639,096 valid |
+| smallest scaled Jacobian, volumes with a warped quad / other volumes (before move) | 0.2787 / 2e-6 | 0.2787 / 0.2788 |
+| smallest sampled Jacobian ratio, other volumes | 0.069 | 1.000 |
+| max relative difference, mapped volume vs fan volume | 4.2e-13 | 4.2e-13 / 4.4e-13 |
+
+**What the measure says about the extra findings.** The full-deck count of the tag, 910,824 to 911,098 before the move (+274), reproduces exactly (911,098), and it does **not** depend on the PLANAR fix: it is the count before any move; the PLANAR fix is about the move. After the move on this tree the count is also 911,098: the level layers add 274 findings to the count and the move adds none, as without them. In twist, the extra findings are small: **no quad is above 1.1375 degrees with the level layers, as without them; the count between 1 and 10 degrees is the same 900, and nothing is above 10 degrees**; the worst face has the same dimensions (edges 0.0207 by 9.298, aspect 449). By decade of `phi_opp` the level-layer mesh has 704 fewer quads below 1e-3 degrees, 429 more in 1e-3..1e-2, 267 more in 1e-2..1e-1 and 8 more in 1e-1..1, with the total of quads unchanged. **Limit of this reading:** the two meshes differ face by face, so the harness compares histograms and cannot name the 274 faces; the net changes above say where the quads moved to, not which individual quads crossed `m = 1e-6`. In `m` the same shows as 478 more quads in 1e-4..1e-3, the highest decade (the largest `m` goes from 2.467e-4 to 2.483e-4, flatness unchanged to nine figures). So under the twist criterion the 274 extra findings are not extra defects of any size: no sourced tier is reached (all quads below 1.14 degrees, 2.0 times under the Transport warn) and no cell folds, as without the layers; under `m = 1e-6` they are 274 more findings (+0.03 percent). The same holds on the mini (+10: 37,801 to 37,811, `beavrs-quality.md` section 15).
+
+The merge does change the cells outside the near volumes, on the mini and on the deck: the smallest scaled Jacobian there moves from 2e-6 to 0.28 and the smallest sampled Jacobian ratio from 0.069 to 1.000. Their slanted wedges are removed (the tag's 5,509,022 slanted wedges in 1,369 volumes).
+
+**The tag's larger numbers, resolved.** The tag's report gives 50,367 (off) and 50,409 (on) findings on the mini and 1,306,402 / 1,307,060 on the deck "after the move". Those are the findings of the **old** `mesh.preserve_volume`: the tag's base `e9bc99dd` does not contain the W6-11 PLANAR fix `86b460c6` (checked: `git merge-base --is-ancestor 86b460c6 archive/w611-layers` is false), and `w611-planar/report.md` records exactly 50,367 - 37,801 = 12,566 and 1,306,402 - 910,824 = 395,578 new faces from the old move. The tag's +274 (before the move) is reproduced here on the deck and is not a PLANAR-fix effect. Its +658 after the move (1,307,060 against 1,306,402) is the old move's number; on this tree, with the fix, the level layers' count after the move equals the count before it (911,098), so the +658 does not occur and the difference to the layers-off tree is the same +274.
 
 ## B.5 Option 1, the even spread (`shift-planarity.md` option 1)
 
