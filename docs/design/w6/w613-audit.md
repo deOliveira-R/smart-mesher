@@ -86,3 +86,7 @@ No lost ray among these generic rays (grazing lines are not in the harness; sect
 - Mini mesh correctness: `W613_ROUNDS=0 bash docs/design/w6/w613-audit/run.sh`, jobs `20261220-081859-w613-audit-mini-nt` and `20261220-083318-w613-audit-mini-q` (the second adds the `sm-quality` cross-checks).
 - Timing: `W613_RAYS=60000 W613_ROUNDS=5 bash docs/design/w6/w613-audit/run.sh`, job `20261220-082508-w613-audit-mini-timing`.
 - `downstream` was not run: `sm-mesher` and `sm-cli` source is unchanged (the harness copies a file into `sm-mesher` only inside the cloud checkout).
+
+## 7. Review follow-up run
+
+Job `20261220-091642-w613-audit-crates3` (`tools/cloud/run.sh crates sm-rt sm-poly`, c3d-standard-8): fmt, build, test, test-1thread, clippy, clippy-libm all rc=0. The ignored grazing test was run locally with `--ignored` and fails as described (9 failing cases at delta 0.02). No pin moved; no row of `expected.txt`, `census-base.txt` or the manifest is expected to move. `downstream` not run: no `sm-cli` or `sm-mesher` source changed.
