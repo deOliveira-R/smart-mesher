@@ -485,12 +485,10 @@ const CYL: &str = "let cyl = all faces - all faces\nfor f in all faces {\n  let 
 fn w612_twist() {
     let t0 = Instant::now();
     let deck = std::env::var("W612_DECK").map(PathBuf::from).unwrap_or_else(|_| mini());
+    let layers = if std::env::var("W612_LEVEL").is_ok() { "mesh.default_layers(mode: \"level\")\n" } else { "" };
     let body = match std::env::var("W612_SCRIPT") {
-        Ok(p) => std::fs::read_to_string(p).expect("script"),
-        Err(_) => {
-            let layers = if std::env::var("W612_LEVEL").is_ok() { "mesh.default_layers(mode: \"level\")\n" } else { "" };
-            format!("{layers}{SIZING}let au = mesh.auto(strategy: \"prism\")\n")
-        }
+        Ok(p) => format!("{layers}{}", std::fs::read_to_string(p).expect("script")),
+        Err(_) => format!("{layers}{SIZING}let au = mesh.auto(strategy: \"prism\")\n"),
     };
     let mut s = imported(&deck);
     let v = script(
