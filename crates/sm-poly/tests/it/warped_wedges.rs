@@ -89,10 +89,17 @@ fn det(a: V3, b: V3, c: V3) -> f64 {
 }
 
 /// The block with a cap of four tetrahedra over its four top triangles (apex (0, 0, 2)); volumes: wedges in volume 1, tets in 2.
-fn block_with_cap(delta: f64) -> (ReferenceMesh, f64) {
+pub(crate) fn block_with_cap(delta: f64) -> (ReferenceMesh, f64) {
+    block_with_cap_at(delta, 1.0, false, &mut SerialAlloc::new())
+}
+
+/// [`block_with_cap`] with the top core node at height `z` (below 0 it folds the wedges through their base). With `separate` every wedge is its own volume (1 to 4) and the tets are volume 5.
+pub(crate) fn block_with_cap_at(delta: f64, z: f64, separate: bool, alloc: &mut SerialAlloc) -> (ReferenceMesh, f64) {
     let mut p = slanted_points(delta);
+    p[1][2] = z;
     p.push([0.0, 0.0, 2.0]); // 10
-    let mut cells: Vec<(CellSpec, u64)> = slanted_cells().into_iter().map(|c| (c, 1)).collect();
+    let mut cells: Vec<(CellSpec, u64)> =
+        slanted_cells().into_iter().enumerate().map(|(k, c)| (c, if separate { k as u64 + 1 } else { 1 })).collect();
     let mut cap = 0.0;
     for k in 0..4 {
         let mut ix = [1usize, 6 + k, 6 + (k + 1) % 4, 10];
@@ -101,9 +108,9 @@ fn block_with_cap(delta: f64) -> (ReferenceMesh, f64) {
             ix.swap(2, 3);
         }
         cap += d.abs() / 6.0;
-        cells.push((CellSpec::Template(CellShape::Tet, ix.to_vec()), 2));
+        cells.push((CellSpec::Template(CellShape::Tet, ix.to_vec()), if separate { 5 } else { 2 }));
     }
-    (build_mesh_volumes(&p, &cells, &mut SerialAlloc::new()).expect("block with cap"), 4.0 + cap)
+    (build_mesh_volumes(&p, &cells, alloc).expect("block with cap"), 4.0 + cap)
 }
 
 /// The planarity measure of `sm-poly` on the warped faces is the analytic one; the statistics see a non-convex wedge mesh.

@@ -241,7 +241,18 @@ pub(crate) fn validate(io: &mut Io<'_>, json: bool, v: &Value) {
     }
     let valid = v["valid"].as_bool().unwrap_or(false);
     let cut = if v["truncated"] == Value::Bool(true) { ", list truncated" } else { "" };
-    line(io, &format!("{}: {} ({} violations{cut})", text(&v["mesh"]), if valid { "valid" } else { "INVALID" }, v["total"],));
+    // The JSON omits `criterion` under flat and `information` at 0; the text always names them.
+    let criterion = v["criterion"].as_str().unwrap_or("flat");
+    let info = v["information"].as_u64().unwrap_or(0);
+    line(
+        io,
+        &format!(
+            "{}: {} ({} violations{cut}); criterion {criterion}, {info} information",
+            text(&v["mesh"]),
+            if valid { "valid" } else { "INVALID" },
+            v["total"],
+        ),
+    );
     if v["geometry_checked"] == Value::Bool(false) {
         line(io, &format!("  geometry not checked: {}", text(&v["geometry_skipped_reason"])));
     }

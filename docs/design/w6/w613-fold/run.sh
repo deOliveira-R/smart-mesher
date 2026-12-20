@@ -1,7 +1,7 @@
 #!/bin/bash
 # W6-13 FOLD: geom.jacobian on the BEAVRS meshes and the timing of V2, cloud (profiles smart-mesh and gate), from the checkout root.
 #   run.sh mini   the 3x3 fixture (c3-standard-8 for the timing: always this CPU)
-#   run.sh full   the full deck (c3d-highmem-8, time cap 120, FULLCAP seconds; W613_ROUNDS=2 by default)
+#   run.sh full   the full deck (c3-highmem-8, the CPU of c3-standard-8, time cap 120, FULLCAP seconds; W613_ROUNDS=2 by default, counted rounds after a warm-up: pass W613_ROUNDS=4 for four)
 # Writes $JOB_OUT/summary.txt, <mode>.log, err-<mode>.txt. Harness files are copied into the test tree, not committed there.
 set -u
 MODE=${1:-mini}

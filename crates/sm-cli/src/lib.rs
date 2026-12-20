@@ -65,7 +65,7 @@ pub fn usage() -> &'static str {
      \x20 import-openmc <geometry.xml> [--materials f] [--overlap p]\n\
      \x20                               import an OpenMC deck as B-rep volumes\n\
      \x20 stage <file>                  store a file in the input store: {sha256, bytes}\n\
-     \x20 validate [--mesh id]          check a mesh (exit 1 when invalid)\n\
+     \x20 validate [--mesh id] [--criterion flat|sound]  check a mesh (exit 1 when invalid)\n\
      \x20 quality [--mesh id] [--profile p] [--worst n]\n\
      \x20                               grade a mesh and suggest fixes\n\
      \x20 serve [--stdio | --ws addr]   serve JSON-RPC lines\n\
@@ -320,6 +320,9 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>, told: &mut tog
     if let Command::Validity { value } = &cli.command {
         return validity_command(*value, &settings, cli.global.json, io);
     }
+    if let (Command::Run { script, .. }, Some(project)) = (&cli.command, &settings.project) {
+        run_header_validity(script, project, io)?;
+    }
     // Read `-` input before connecting: waiting on a slow stdin must never happen inside a warm
     // connection, whose server drops a silent client after `SMESH_WARM_READ_SECS`.
     let pre = preread(cli, io)?;
@@ -422,6 +425,34 @@ fn history_command(value: Option<HistoryArg>, settings: &Settings, json: bool, i
                 let _ = writeln!(io.stdout, "history: {}", name(now));
             }
         }
+    }
+    Ok(())
+}
+
+/// `smesh run`: a script exported from a project whose validity is not `flat` names it in its header
+/// (`sm_engine::script::script_validity`); the project the script runs on takes that setting first, so the replay's
+/// `mesh.validate` judges as the source did. A project that does not exist yet is created by `run` with the default and
+/// is only told so (the project is held open by the run; `smesh validity` sets it afterwards).
+fn run_header_validity(script: &Path, project: &Path, io: &mut Io<'_>) -> Res<()> {
+    let Some(want) = std::fs::read_to_string(script).ok().and_then(|t| sm_engine::script::script_validity(&t)) else {
+        return Ok(());
+    };
+    if !project.join("project.toml").is_file() {
+        if want != sm_engine::Validity::Flat {
+            let _ = writeln!(
+                io.stderr,
+                "note: the script names validity {}; the project `run` creates starts with flat (set it with `smesh validity {}`)",
+                want.name(),
+                want.name()
+            );
+        }
+        return Ok(());
+    }
+    let have = sm_engine::project_validity(project).map_err(|e| Failure::rpc(engine_error(e)))?;
+    if have != want {
+        warm::retire(project).map_err(Failure::local)?;
+        sm_engine::set_project_validity(project, want).map_err(|e| Failure::rpc(engine_error(e)))?;
+        let _ = writeln!(io.stderr, "note: validity set to {} (was {}), as the script's header names", want.name(), have.name());
     }
     Ok(())
 }
@@ -822,8 +853,9 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>, pre: Option<Value
             render::apply(io, json, op, &r, &v);
             Ok(())
         }
-        Command::Validate { mesh } => {
-            let v = mesh_query(ep, "mesh.validate", parse_mesh(mesh.as_deref())?, Vec::new())?;
+        Command::Validate { mesh, criterion } => {
+            let extra = criterion.iter().map(|c| ("criterion", Value::from(c.name()))).collect();
+            let v = mesh_query(ep, "mesh.validate", parse_mesh(mesh.as_deref())?, extra)?;
             render::validate(io, json, &v);
             if v["valid"] == Value::Bool(false) {
                 return Err(Failure::reported());

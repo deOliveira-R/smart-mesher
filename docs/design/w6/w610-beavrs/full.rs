@@ -76,7 +76,7 @@ fn w610_full_beavrs() {
         );
         if let Some(o) = run(s, tag, &text, t0) {
             let jac = o.lines().find_map(|l| l.strip_prefix("by_code_sound ")).and_then(|l| l.split("geom.jacobian").nth(1)).map(|r| r.trim_start_matches([':', ' ']).split([',', '}']).next().unwrap_or("0").trim().to_owned());
-            println!("W610|jacobian|{tag}|{}", jac.unwrap_or_else(|| "0".into()));
+            println!("W610|jacobian|{tag}|{}", jac.unwrap_or_else(|| "missing".into()));
         }
     };
     let qual = |s: &mut sm_server::Server, tag: &str, mesh: &str| {

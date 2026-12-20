@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::EntityId;
 use sm_layer_api::MeshLayer;
-use sm_mesh_api::{GeomTol, MeshEntity, MeshRead, ViolationCode, jacobian_test_covers, validate, validate_geometry};
+use sm_mesh_api::{GeomTol, MeshEntity, MeshRead, is_sound_planar, validate, validate_geometry};
 use sm_op_api::{OpError, QueryCtx, State, TypedQuery};
 use sm_quality::{CellStatus, Options, validity};
 
@@ -267,18 +267,6 @@ pub fn build_report(m: &dyn MeshRead, mut findings: Vec<Finding>, o: &ValidateOp
         truncated: total > violations.len(),
         violations,
     }
-}
-
-/// True for a `geom.planar` finding on a quad whose cells are all of a shape the Jacobian test
-/// covers (asked of [`jacobian_test_covers`], linear cells only), which is information under
-/// the sound criterion.
-fn is_sound_planar(m: &dyn MeshRead, code: ViolationCode, entity: Option<MeshEntity>) -> bool {
-    let Some(MeshEntity::Face(f)) = entity else { return false };
-    if code != ViolationCode::GeomPlanar || m.face_vertices(f).len() != 4 {
-        return false;
-    }
-    let (l, r) = m.face_cells(f);
-    [Some(l), r].into_iter().flatten().all(|c| jacobian_test_covers(m.cell_shape(c)) && m.high_order_cell(c).is_none())
 }
 
 /// Collect every finding of `m` (the sources of `mesh.validate`, in order), plus `mesh.stale`

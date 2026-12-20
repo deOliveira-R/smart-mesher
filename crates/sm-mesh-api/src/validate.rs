@@ -914,6 +914,20 @@ pub const fn jacobian_test_covers(shape: CellShape) -> bool {
     matches!(shape, CellShape::Wedge | CellShape::Hex)
 }
 
+/// The rule of the sound validity criterion: true for a `geom.planar` finding on a quad face all
+/// of whose adjacent cells are of a shape the Jacobian test covers (asked of
+/// [`jacobian_test_covers`], linear cells only). Such a finding is information, not an error,
+/// under the sound criterion (`mesh.validate`, `mesh.agglomerate`); every other finding stays an
+/// error. `code` and `entity` are those of a [`Violation`] of [`validate_geometry`] on `m`.
+pub fn is_sound_planar(m: &dyn MeshRead, code: ViolationCode, entity: Option<MeshEntity>) -> bool {
+    let Some(MeshEntity::Face(f)) = entity else { return false };
+    if code != ViolationCode::GeomPlanar || m.face_vertices(f).len() != 4 {
+        return false;
+    }
+    let (l, r) = m.face_cells(f);
+    [Some(l), r].into_iter().flatten().all(|c| jacobian_test_covers(m.cell_shape(c)) && m.high_order_cell(c).is_none())
+}
+
 /// Relative rounding guard of [`wedge_jacobian_positive`]: the Bernstein coefficients are lowered
 /// by this times the sum of the absolute values of the terms they are made of (see `abs_cross`;
 /// their rounding error is below about 6 machine epsilons of that sum), which makes the test

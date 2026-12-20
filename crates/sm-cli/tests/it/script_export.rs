@@ -369,3 +369,26 @@ fn script_help_and_unknown_branch() {
     ok(&["-p", &s(&p), "script", "-o", &s(&out)]);
     assert!(std::fs::read_to_string(out).unwrap().contains("model.create_brick"));
 }
+
+/// W6-14 SMALLS (2): the validity setting of the source project travels in the script's header and `smesh run` applies it to
+/// the project it runs on, so `mesh.validate` in the replay judges by the criterion of the source (its report names `sound`);
+/// a source under the default writes no line and the replay stays flat.
+#[test]
+fn a_replay_judges_by_the_validity_of_the_source() {
+    let sc = Scratch::new(&format!("w614-validity-{}", std::process::id()));
+    let p = build(&sc, "v", MESHED, &[]);
+    for (setting, criterion) in [("sound", Some("sound")), ("flat", None)] {
+        ok(&["-p", &s(&p), "validity", setting]);
+        let text = export(&p, "path");
+        assert_eq!(text.contains("project setting: validity"), criterion.is_some(), "{text}");
+        let q = sc.join(format!("v-{setting}"));
+        replay(&text, &p, &q);
+        assert_eq!(json(&["-p", &s(&q), "validity"])["validity"], setting);
+        let mine = json(&["-p", &s(&p), "validate"]);
+        let theirs = json(&["-p", &s(&q), "validate"]);
+        assert_eq!(theirs.get("criterion").and_then(Value::as_str), criterion, "{theirs}");
+        assert_eq!(theirs["valid"], mine["valid"]);
+        assert_eq!(theirs.get("information"), mine.get("information"));
+        assert!(ok(&["-p", &s(&q), "validate"]).contains(&format!("criterion {}", criterion.unwrap_or("flat"))));
+    }
+}

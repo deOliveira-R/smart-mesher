@@ -95,6 +95,16 @@ pub enum ValidityArg {
     Sound,
 }
 
+impl ValidityArg {
+    /// The spelling `mesh.validate` takes.
+    pub fn name(self) -> &'static str {
+        match self {
+            ValidityArg::Flat => "flat",
+            ValidityArg::Sound => "sound",
+        }
+    }
+}
+
 /// Quality profiles accepted by `smesh quality --profile`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum QualityProfile {
@@ -412,11 +422,16 @@ pub enum Command {
     /// Check a mesh and list what is wrong. Exits 1 when the mesh is not valid.
     ///
     /// Each violation shows its code, severity, entity, owner (the entity's classification), the
-    /// model entities near it and a location.
+    /// model entities near it and a location. The text names the criterion that judged and how
+    /// many findings are information (counted, not defects).
     Validate {
         /// Mesh id, e.g. `Mesh#1`. Optional when the state holds exactly one mesh.
         #[arg(long, value_name = "ID")]
         mesh: Option<String>,
+        /// What makes the mesh valid, for this call (default: the project's `validity` setting,
+        /// `flat` without one).
+        #[arg(long, value_enum)]
+        criterion: Option<ValidityArg>,
     },
     /// Grade a mesh: verdict, per-metric statistics, worst entities and suggested fixes.
     Quality {
