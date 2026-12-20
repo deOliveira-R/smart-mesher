@@ -23,7 +23,7 @@ class FemOps:
 
 class MeshOps:
     """Ops `mesh.*` (keyword-only; `s.ops.mesh.<op>(...)` applies one)."""
-    def agglomerate(self, *, convex: bool | None = ..., keep_source: bool | None = ..., mesh: EntityId | str, mode: Mapping[str, Any]) -> ApplyResult:
+    def agglomerate(self, *, convex: bool | None = ..., criterion: Literal['flat', 'sound'] | None = ..., keep_source: bool | None = ..., mesh: EntityId | str, mode: Mapping[str, Any]) -> ApplyResult:
         """`mesh.agglomerate`: build a coarse mesh by grouping the cells of a fine (typically polyhedral) mesh and link the two with a fine-to-coarse `LevelMap` including its face map (ruling D3, CMFD/multigrid levels).
         Output `mesh` (one, Mesh): the new coarse mesh"""
 
