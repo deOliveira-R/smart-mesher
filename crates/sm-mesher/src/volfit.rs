@@ -60,7 +60,11 @@ const SAME: f64 = 1e-7;
 /// face nodes move, and with `surfaces` the columns that hang under them (module text); the rest of
 /// the interior keeps its place, so the shift is about 5% of the radius at 8 nodes per circle and 1.3%
 /// at 16. The report counts the hung nodes (`hung`), the column nodes it did not move because they lie
-/// on a model edge, vertex or wall (`blocked`) and the ones reached from two displacements (`conflicts`).
+/// on a model edge, vertex or wall (`blocked`) and the ones reached from two displacements (`conflicts`);
+/// when either is above 0 the op also warns (`preserve_volume.columns`) with the counts and the first
+/// five nodes (mesh vertex indices): the quads next to those columns may be non-planar. It is a
+/// warning and not a refusal: a node on a model curve must not leave it, and the move keeps every
+/// volume and inverts no cell.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MeshPreserveVolume {
@@ -129,6 +133,46 @@ struct Report {
     /// Column nodes reached from two sources with different displacements (the first one wins).
     #[serde(skip_serializing_if = "is_zero")]
     conflicts: usize,
+    /// The first [`SHOWN`] blocked nodes (mesh vertex indices), for the warning.
+    #[serde(skip)]
+    blocked_nodes: Vec<usize>,
+    /// The first [`SHOWN`] nodes with a conflict.
+    #[serde(skip)]
+    conflict_nodes: Vec<usize>,
+}
+
+/// How many nodes the warning of [`column_warning`] names.
+const SHOWN: usize = 5;
+
+/// The warning that says what `hang_columns` left alone, or `None` when it left nothing: a column
+/// that stops at a node on a model edge, vertex or wall, or reaches a node from two displacements,
+/// can leave a non-planar quad between the moved column and its neighbour. Not a refusal: the move
+/// keeps every volume and inverts no cell (both checked by the op), a node on a model curve must not
+/// leave it, and `validate` judges the planarity of the result.
+fn column_warning(r: &Report) -> Option<String> {
+    if r.blocked == 0 && r.conflicts == 0 {
+        return None;
+    }
+    let list = |v: &[usize]| v.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
+    let mut parts = Vec::new();
+    if r.blocked > 0 {
+        parts.push(format!(
+            "{} column nodes were not moved because they lie on a model edge, vertex or wall (first: {})",
+            r.blocked,
+            list(&r.blocked_nodes)
+        ));
+    }
+    if r.conflicts > 0 {
+        parts.push(format!(
+            "{} column nodes were reached from two different displacements and took the first (first: {})",
+            r.conflicts,
+            list(&r.conflict_nodes)
+        ));
+    }
+    Some(format!(
+        "mesh.preserve_volume: {}; quads next to these columns may be non-planar (node numbers are mesh vertex indices)",
+        parts.join("; ")
+    ))
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -338,7 +382,8 @@ fn plan(
     let nodes_of = |id: EntityId| on.get(&id).map_or(&[][..], Vec::as_slice);
 
     let mut claims: BTreeMap<usize, Claim> = BTreeMap::new();
-    let mut report = Report { circles: Vec::new(), moved: 0, hung: 0, blocked: 0, conflicts: 0 };
+    let mut report =
+        Report { circles: Vec::new(), moved: 0, hung: 0, blocked: 0, conflicts: 0, blocked_nodes: Vec::new(), conflict_nodes: Vec::new() };
     let mut tables: Vec<Table> = Vec::new();
     for c in &circles {
         let mut vs: Vec<(usize, bool)> = Vec::new();
@@ -437,7 +482,7 @@ fn plan(
     }
     report.moved = out.len();
     if !surfaces.is_empty() {
-        let hung = hang_columns(m, t, &claims, &out, &mut report);
+        let hung = hang_columns(m, t, &claims, &out, &mut report)?;
         out.extend(hung);
         out.sort_by_key(|x| x.0);
     }
@@ -452,7 +497,12 @@ struct ColumnGraph {
 }
 
 impl ColumnGraph {
-    fn new(m: &dyn MeshRead) -> Self {
+    fn new(m: &dyn MeshRead) -> Result<Self, OpError> {
+        let nv = m.count(MeshEntityKind::Vertex);
+        // The tags of `hang_columns` reserve the two largest u32 values.
+        if u32::try_from(nv).is_err() || nv >= (u32::MAX - 2) as usize {
+            return Err(bad(format!("{nv} vertices do not fit the 32-bit column graph")));
+        }
         let nc = m.count(MeshEntityKind::Cell);
         const CHUNK: usize = 1 << 16;
         let parts: Vec<Vec<u64>> = (0..nc.div_ceil(CHUNK))
@@ -481,7 +531,9 @@ impl ColumnGraph {
         let mut all: Vec<u64> = parts.into_iter().flatten().collect();
         all.par_sort_unstable();
         all.dedup();
-        let nv = m.count(MeshEntityKind::Vertex);
+        let Ok(_) = u32::try_from(all.len() * 2) else {
+            return Err(bad(format!("{} column edges do not fit the 32-bit column graph", all.len())));
+        };
         let mut start = vec![0u32; nv + 1];
         for &e in &all {
             start[(e >> 32) as usize + 1] += 1;
@@ -499,7 +551,7 @@ impl ColumnGraph {
             adj[fill[b] as usize] = a as u32;
             fill[b] += 1;
         }
-        ColumnGraph { start, adj }
+        Ok(ColumnGraph { start, adj })
     }
 
     fn neighbours(&self, v: usize) -> &[u32] {
@@ -518,10 +570,10 @@ fn hang_columns(
     claims: &BTreeMap<usize, Claim>,
     moves: &[(usize, Point3)],
     report: &mut Report,
-) -> Vec<(usize, Point3)> {
+) -> Result<Vec<(usize, Point3)>, OpError> {
     const NONE: u32 = u32::MAX;
     const CLAIMED: u32 = u32::MAX - 1;
-    let graph = ColumnGraph::new(m);
+    let graph = ColumnGraph::new(m)?;
     let nv = m.count(MeshEntityKind::Vertex);
     let mut tag = vec![NONE; nv];
     for &v in claims.keys() {
@@ -547,7 +599,8 @@ fn hang_columns(
         if dv.norm() == 0.0 {
             continue;
         }
-        let id = disps.len() as u32;
+        // At most one displacement per claimed node, and the graph checked `nv` below the tags.
+        let id = u32::try_from(disps.len()).map_err(|_| bad("more displacements than a 32-bit tag holds"))?;
         disps.push(dv);
         stack.push(v);
         while let Some(a) = stack.pop() {
@@ -569,12 +622,18 @@ fn hang_columns(
                         } else {
                             tag[b] = CLAIMED - 1;
                             report.blocked += 1;
+                            if report.blocked_nodes.len() < SHOWN {
+                                report.blocked_nodes.push(b);
+                            }
                         }
                     }
                     k if k == CLAIMED - 1 => {}
                     k => {
                         if (disps[k as usize] - dv).norm() > 1e-9 * dv.norm() {
                             report.conflicts += 1;
+                            if report.conflict_nodes.len() < SHOWN && !report.conflict_nodes.contains(&b) {
+                                report.conflict_nodes.push(b);
+                            }
                         }
                     }
                 }
@@ -583,7 +642,7 @@ fn hang_columns(
     }
     hung.sort_unstable();
     report.hung = hung.len();
-    hung.iter().map(|&b| (b, m.point(b) + disps[tag[b] as usize])).collect()
+    Ok(hung.iter().map(|&b| (b, m.point(b) + disps[tag[b] as usize])).collect())
 }
 
 /// Signed volume of every cell.
@@ -609,18 +668,18 @@ impl TypedOp for MeshPreserveVolume {
             _ if radial => return Err(bad("method radial takes a non-empty `surfaces` list (and no `curves`)")),
             _ => return Err(bad("give exactly one non-empty list, `curves` or `surfaces`")),
         };
-        let (moves, report, checks, host, alloc) = {
+        let (moves, report, checks, warning, host, alloc) = {
             let meshes = ctx.layer::<MeshLayer>()?;
             let entry = meshes.get(self.mesh).ok_or(OpError::UnknownEntity(self.mesh))?;
             let model = ctx.layer::<ModelLayer>()?;
-            let (moves, report, checks) = if radial {
+            let (moves, report, checks, warning) = if radial {
                 let p = voltet::plan_radial(entry.mesh(), model.topo(), surfaces)?;
-                (p.moves, p.report, p.checks)
+                (p.moves, p.report, p.checks, None)
             } else {
                 let (moves, report) = plan(entry.mesh(), model.topo(), curves, surfaces)?;
-                (moves, serde_json::to_string(&report).unwrap_or_default(), Vec::new())
+                (moves, serde_json::to_string(&report).unwrap_or_default(), Vec::new(), column_warning(&report))
             };
-            (moves, report, checks, entry.mesh.clone_host(), meshes.alloc().clone())
+            (moves, report, checks, warning, entry.mesh.clone_host(), meshes.alloc().clone())
         };
         if radial && moves.is_empty() {
             // Every shell is already exact: no node is written and the mesh is unchanged.
@@ -645,6 +704,9 @@ impl TypedOp for MeshPreserveVolume {
             }
         }
         ctx.layer_mut::<MeshLayer>()?.replace_mesh(self.mesh, Arc::from(host), alloc).or_op()?;
+        if let Some(w) = warning {
+            ctx.warn("preserve_volume.columns", w, &[self.mesh]);
+        }
         ctx.info("preserve_volume.report", report, &[self.mesh]);
         Ok(())
     }
@@ -654,6 +716,30 @@ impl TypedOp for MeshPreserveVolume {
 mod tests {
     use super::*;
     use sm_mesh_api::MeshEdit;
+
+    fn report(blocked: usize, conflicts: usize) -> Report {
+        Report {
+            circles: Vec::new(),
+            moved: 0,
+            hung: 0,
+            blocked,
+            conflicts,
+            blocked_nodes: (0..blocked.min(SHOWN)).map(|i| 10 + i).collect(),
+            conflict_nodes: (0..conflicts.min(SHOWN)).map(|i| 90 + i).collect(),
+        }
+    }
+
+    #[test]
+    fn the_column_warning_names_the_counts_and_the_first_nodes_and_is_silent_at_zero() {
+        assert_eq!(column_warning(&report(0, 0)), None);
+        let w = column_warning(&report(7, 0)).expect("blocked");
+        assert!(w.contains("7 column nodes were not moved") && w.contains("first: 10, 11, 12, 13, 14)"), "{w}");
+        assert!(!w.contains("two different displacements"), "{w}");
+        let w = column_warning(&report(0, 2)).expect("conflicts");
+        assert!(w.contains("2 column nodes were reached from two") && w.contains("first: 90, 91)"), "{w}");
+        let w = column_warning(&report(1, 1)).expect("both");
+        assert!(w.contains("1 column nodes were not moved") && w.contains("1 column nodes were reached"), "{w}");
+    }
 
     #[test]
     fn a_move_that_flips_a_tet_is_found_and_a_shrink_is_not() {

@@ -94,15 +94,36 @@ fn w610_full_beavrs() {
             println!("W610|nonconformal-face|{b}");
         }
     }
-    // The volume-preserving move on the cylinder faces, as the mini test does.
-    run(
+    // The volume-preserving move on the cylinder faces, as the mini test does. The faces come from
+    // a script; the op is applied directly so that its diagnostics are in hand (W6-12 LEFT 3): the
+    // `preserve_volume.columns` warning carries the counts of blocked nodes and of conflicts, and
+    // is absent when both are 0.
+    let cyl_out = run(
         &mut s,
-        "preserve_volume",
-        &format!(
-            "let cyl = all faces - all faces\nfor f in all faces {{\n  let fm = model.measure(entity: f)\n  let fdx = fm.bbox.hi[0] - fm.bbox.lo[0]\n  let fdy = fm.bbox.hi[1] - fm.bbox.lo[1]\n  let fdz = fm.bbox.hi[2] - fm.bbox.lo[2]\n  if fdz > 0.5 and fm.area > ((fdx * fdx + fdy * fdy) ** 0.5) * fdz * 1.000001 {{\n    set cyl = cyl | f\n  }}\n}}\nmesh.preserve_volume(mesh: {mesh}, surfaces: cyl)\n"
-        ),
+        "cylinders",
+        "let cyl = all faces - all faces\nfor f in all faces {\n  let fm = model.measure(entity: f)\n  let fdx = fm.bbox.hi[0] - fm.bbox.lo[0]\n  let fdy = fm.bbox.hi[1] - fm.bbox.lo[1]\n  let fdz = fm.bbox.hi[2] - fm.bbox.lo[2]\n  if fdz > 0.5 and fm.area > ((fdx * fdx + fdy * fdy) ** 0.5) * fdz * 1.000001 {\n    set cyl = cyl | f\n  }\n}\nfor f in cyl {\n  print \"cyl\", f\n}\n",
         t0,
-    );
+    )
+    .unwrap_or_default();
+    let cyl: Vec<String> = cyl_out.lines().filter_map(|l| l.strip_prefix("cyl ")).map(str::to_owned).collect();
+    let tp = Instant::now();
+    match s.call(Request::Apply { op: "mesh.preserve_volume".into(), params: serde_json::json!({"mesh": mesh, "surfaces": cyl}), version: None }) {
+        Ok(v) => {
+            println!("W610|stage|preserve_volume|{:.1}|{:.1}|{}", tp.elapsed().as_secs_f64(), t0.elapsed().as_secs_f64(), mem());
+            let diags = v["delta"]["diagnostics"].as_array().cloned().unwrap_or_default();
+            let msg = diags.iter().find(|d| d["code"] == "preserve_volume.columns").and_then(|d| d["message"].as_str()).unwrap_or("");
+            // "N column nodes were not moved ..." and "M column nodes were reached ...".
+            let count = |what: &str| -> u64 {
+                msg.split("; ").find(|p| p.contains(what)).and_then(|p| p.rsplit("mesh.preserve_volume: ").next()).and_then(|p| p.split(' ').next()).and_then(|n| n.parse().ok()).unwrap_or(0)
+            };
+            println!("W610|preserve|blocked|{}|conflicts|{}", count("were not moved"), count("were reached"));
+            println!("W610|preserve|warning|{msg}");
+        }
+        Err(e) => {
+            println!("W610|error|preserve_volume|{e}");
+            println!("W610|error-data|preserve_volume|{}", e.data.to_string().chars().take(4000).collect::<String>());
+        }
+    }
     val(&mut s, "validate_after", &mesh);
     qual(&mut s, "quality_after", &mesh);
     let cad_out = run(&mut s, "cad", "for v in all volumes {\n  let vm = model.measure(entity: v)\n  print \"cad\", v, vm.volume\n}\n", t0).unwrap_or_default();

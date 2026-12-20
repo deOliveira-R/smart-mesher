@@ -107,12 +107,12 @@ fn the_effort_guard_refuses_with_its_code_and_the_default_plans() {
     assert!(IiaSolver::default().with_max_steps(used).solve(&edges, &cons).is_ok());
 }
 
-/// The default guard is at least 100 times the largest search of any deck measured (3,901,223
-/// steps on the full BEAVRS deck), and low enough to refuse in minutes: under 1e9 steps.
+/// The default guard is exactly 500 million steps: 48 times the largest search of the full BEAVRS
+/// deck (10,393,466 steps; 52 times the mini fixture's 9,529,479), about 275 s at the guard on a
+/// c3-standard-8 (ruling F22 item 3).
 #[test]
-fn the_default_effort_guard_is_a_hundred_times_the_largest_deck_and_no_more_than_a_billion() {
-    const { assert!(DEFAULT_MAX_STEPS >= 100 * 3_901_223) };
-    const { assert!(DEFAULT_MAX_STEPS < 1_000_000_000) };
+fn the_default_effort_guard_is_five_hundred_million_steps() {
+    assert_eq!(DEFAULT_MAX_STEPS, 500_000_000);
     assert_eq!(IiaSolver::default().max_steps, DEFAULT_MAX_STEPS);
 }
 
