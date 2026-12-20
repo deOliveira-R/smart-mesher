@@ -569,3 +569,47 @@ The user's decisions on the four questions of `w611-report.md`, and the scope of
 5. **Open, for a next wave:** a typed code on `Infeasible` (needs `sm-scheme-api` and `sm-sizing` together); the
    estimate drops `Target::Group` volumes (no production op creates a group today); the near-limit refusal still
    matched by its text at `scheme.rs:185`; the warning of `preserve_volume` counts visits, not nodes.
+
+## F24 (user, 2026-12-20): two validity criteria, and BEAVRS is judged by "sound"
+
+The user read `twist-criterion.md` and the questions of its section C.2. Their words: "both seem like valid
+criteria to me"; "for this particular case, we can pick the one that is most suitable". They then agreed to the
+plan below ("yes. that is fine for me"). This is a decision under F19 item 1: the criterion changes on an argument
+about what is correct, made by the user, and not because a mesh passes.
+
+1. **Two named validity criteria, selectable by the project** (a project setting, with a per-call override on
+   `mesh.validate`). The default is `flat`.
+   - `flat`: as before, every face planar within the planarity tolerance (default `1e-6`), plus the checks below.
+   - `sound`: for the quad faces of wedge and hex cells, planarity is not a validity rule. The cell must pass the
+     fan checks the validator already runs (V1: `GeomVolume`, `GeomSideTet`, `GeomNormal`) and the Jacobian-sign
+     test of the mapped element (V2). `geom.planar` on those quads is still counted and reported, as information,
+     at the same tolerance. Faces of every other cell kind stay under the planarity rule. The surface of record
+     of a warped quad stays the vertex-mean fan (`FAN_VERTEX_MEAN_V1`); the tracker is not changed.
+2. **The Jacobian-sign test V2 is added to the validator under both criteria** (C.2 question 7): it is what
+   mapped-element readers refuse on, and the validator did not test it. If it fires on a mesh that is pinned or in
+   the intake, that is an intake flip under F4 item 3: listed for the user, never blessed silently.
+3. **Grades.** The twist is a quality grade, not a validity rule. The Transport profile's ratified limits (flatness
+   warn 0.9999, fail 0.999; 2.29 and 7.24 degrees on the model quad) stay as they are; 25.84 degrees (libMesh's
+   WARP 0.9) is the general grade. No limit is changed.
+4. **BEAVRS is judged by `sound`.** The reason given to the user and accepted: the gradual shift twists the side
+   faces of the wedges by design; `flat` can then only be met by splitting those faces, which measured worse for
+   the consumers (34,048 folded cells, a cell kind libMesh refuses; `shift-planarity.md` section 5); under `sound`
+   no cell of 30.6 million folds and the worst twist is 1.14 degrees.
+5. **The red gate is restated, by this decision only.** `the_mini_beavrs_mesh_is_valid_at_the_default_planarity`
+   becomes a test that is not ignored and asserts: valid under `sound` before and after the volume move, with no
+   finding of any error code; the Transport profile grades no face Warn or Fail on flatness; and the `geom.planar`
+   information count is a pin (37,801 before and after the move on the mini fixture) that a change may lower with
+   a named cause and must not raise without one. A second assertion keeps the `flat` verdict visible: under `flat`
+   the mesh is not valid, with `geom.planar` as the only code. The CI job `beavrs-validity` is removed with the
+   `ignore`, as its own comment says. From then on a merge needs every check green.
+6. **The even spread** (Option 1 of `shift-planarity.md`; `twist-criterion.md` C.2 question 6) follows as the
+   default of the gradual shift, to widen the margin to the Transport warn from about 2 times to about 10 times.
+   It moves the hashes of meshes with near volumes and raises the planarity information count (77,223 measured on
+   the mini): both are restated with this cause. It must not make any other quality metric or the cell count
+   worse; if it does, it is left out and reported.
+7. **Delegations for W6-13 (F6):** in `sm-mesh-api`, one new `ViolationCode` for V2 and its check inside
+   `validate_geometry` (FOLD), nothing else; the criterion itself lives in `sm-diag` (severity of `geom.planar`),
+   not in the contract. If the query context cannot reach the project setting, one additive accessor in
+   `sm-op-api`, reported with its signature (CRIT). The CI job removal in `.github/workflows` (GATE).
+8. **Still waiting:** level layers (tag `archive/w611-layers`) are rerun in the wave after this one, with their
+   never-worse test judged under the criterion of the deck (`sound`) and the planarity count as information.
