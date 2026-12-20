@@ -4,7 +4,7 @@ Ruling F24. Base: `09e6cae1` (main `e217897a` plus ruling F24). Main did not mov
 
 | Tip | Task | Commit | Merge |
 |---|---|---|---|
-| SPREAD | the chain FOLD -> CRIT -> GATE -> SPREAD | FOLD `a6ed6e07`, CRIT `ab4c72a1`, GATE `021694ab` (+ fmt `9a484330`), SPREAD `83ef297a` | `7dc60db4` |
+| SPREAD | the chain FOLD -> CRIT -> GATE -> SPREAD | FOLD `a6ed6e07`, CRIT `ab4c72a1`, GATE `021694ab` (its rustfmt commit `9a484330` is below it), SPREAD `83ef297a` | `7dc60db4` |
 | HEX | the hex Jacobian-sign test (branches from FOLD) | `a9579ec7` | `2eabc68b` |
 | AUDIT | what every consumer does with a sound mesh | `d37cc5e2` | `6faf1f6c` |
 
@@ -23,9 +23,11 @@ twist delta 0.02 (BEAVRS-like) and 655 at 0.2, against 0 of 1,728 on the planar 
 The cause has two parts (`w613-audit.md` section 2a): `entered_via` of the frozen contract `sm-rt-api` remembers only
 the face, and a warped face can be crossed twice at one point (mechanism A, an api_change_request); `exit_generic`
 drops crossings against the mean plane of a non-planar entry face (mechanism B, local to `sm-rt`). The acceptance check
-`docs/design/w6/w613-audit/graze_accept.rs` fails 9 cases at delta 0.02 and is kept as written. This contradicts "the
-two cells that share a face see the same surface, and the tracker follows it" as far as grazing lines go, so the PR
-is a draft and not presented as ready.
+`docs/design/w6/w613-audit/graze_accept.rs` fails 9 cases at delta 0.02 and is kept as written. This contradicts, for grazing
+lines, the reason given for `sound` in `docs/ARCHITECTURE.md` ("the volumes, the validator and the tracker all use it,
+so the two cells that share a face see the same surface"): the surface is shared, but the tracker does not follow it
+for these lines. So the PR is a draft and not presented as ready. (The probe's counts at the finest offsets are not
+bit-stable across machines: the AUDIT cloud rerun printed 658 at delta 0.2 where the committed log says 655.)
 
 **For the user before the merge (F4 item 3).** Global pins: `tools/platform/expected.txt` unchanged; the census moves
 three rows only, the hashes of three `sm-diag` schema goldens that CRIT (and the combine, one description line) changed
@@ -94,7 +96,10 @@ CARGO_PROFILE_TEST_DEBUG=line-tables-only CARGO_INCREMENTAL=0`; `cargo build --w
 rc=0; `tools/bless.sh --check --no-linux all` rc=1 on the three census rows only, then `tools/bless.sh --no-linux census`
 and the compare rc=0; `cargo fmt --all -- --check` rc=0; `tools/ci/onethread.sh --check` rc=0 (51 packages, 251
 filters, 833 of 5,263 runnable tests). Rows added to `onethread.txt`: `criterion::the_report_is_bit_identical_across_runs_and_threads`
-(sm-diag, CRIT asked for it) and `jacobian_hex::deterministic_and_allocation_free` (sm-mesh-api).
+(sm-diag, CRIT asked for it) and `jacobian_hex::deterministic_and_allocation_free` (sm-mesh-api). The BEAVRS test
+is not added: it compares no hash and its `PLANAR_INFORMATION` is a count, not a hash or golden; the `sm-mesher` line
+lists none of the `beavrs_sweep` tests (its count-pinned sibling neither), and it runs at 1 thread only in the full
+second pass on main.
 
 ## 5. Additions to the frozen crates
 
@@ -204,3 +209,16 @@ manifest is untouched.
 11. AUDIT asks for `sm_testkit::meshes::slanted_wedge_block(delta)` (frozen crate) and offers its Exodus harness as a
     test of `sm-exodus`.
 12. F24 item 8 (level layers under `sound`) stays open, as the ruling says.
+13. HEX's decision request: the input of `validate_hash::geometry_checks_report_volume_and_planarity` changed (a
+    degenerate hex that now fires `geom.jacobian` keeps that input with the new assertion; the planarity assertions
+    move to the lifted cell the comment describes). The HEX reviewer accepted it after an exact-arithmetic check. The
+    combine made the same change in the `sm-mesh` mirror (a test of another crate) to make the gate green. Accept or
+    reject both together.
+14. CRIT's choice: a `flat` report omits `criterion` (absence means flat), so the flat JSON stays byte-identical.
+15. GATE's full-deck harness `full.rs` prints a `geom.jacobian` count of 0 when the `by_code` row is missing, not only
+    when the code is absent (harness only; the raw rows show the truth).
+16. `w613-audit.md` section 7 still says the grazing test was run with `--ignored`; section 8 says it left the crate
+    (the acceptance check is `graze_accept.rs`, run by `graze-run.sh`). The `sm-rt-api` `planarity_tol` consumer has
+    no row of its own in its table (section 7 above adds it).
+17. SPREAD: the Transport-only rule `boundary_face_count` is not in the `mesh.quality` report, so the never-worse check
+    did not read it (topology only, so it cannot move).
