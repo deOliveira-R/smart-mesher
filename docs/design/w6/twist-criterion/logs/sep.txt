@@ -1,0 +1,16 @@
+AMP 0 SEED 1: worst max-separation / dev over 300 random non-parallelogram quads: 0.2500002668491379
+AMP 0.1 SEED 1: worst max-separation / dev over 300 random non-parallelogram quads: 0.2837975517185701
+AMP 0.1 SEED 2: worst max-separation / dev over 300 random non-parallelogram quads: 0.27621585226557255
+AMP 0.1 SEED 3: worst max-separation / dev over 300 random non-parallelogram quads: 0.27279169629992583
+AMP 0.1 SEED 4: worst max-separation / dev over 300 random non-parallelogram quads: 0.27717177799795367
+AMP 0.1 SEED 5: worst max-separation / dev over 300 random non-parallelogram quads: 0.27619881384083156
+AMP 0.2 SEED 1: worst max-separation / dev over 300 random non-parallelogram quads: 0.327085696105227
+AMP 0.2 SEED 2: worst max-separation / dev over 300 random non-parallelogram quads: 0.32124600093147665
+AMP 0.2 SEED 3: worst max-separation / dev over 300 random non-parallelogram quads: 0.3158241587010591
+AMP 0.2 SEED 4: worst max-separation / dev over 300 random non-parallelogram quads: 0.3331411551969233
+AMP 0.2 SEED 5: worst max-separation / dev over 300 random non-parallelogram quads: 0.3148476614249448
+AMP 0.35 SEED 1: worst max-separation / dev over 300 random non-parallelogram quads: 0.43796649491101824
+AMP 0.35 SEED 2: worst max-separation / dev over 300 random non-parallelogram quads: 3.075335180517193
+AMP 0.35 SEED 3: worst max-separation / dev over 300 random non-parallelogram quads: 0.4219623857522971
+AMP 0.35 SEED 4: worst max-separation / dev over 300 random non-parallelogram quads: 0.4696938118059025
+AMP 0.35 SEED 5: worst max-separation / dev over 300 random non-parallelogram quads: 0.4646284126444132
