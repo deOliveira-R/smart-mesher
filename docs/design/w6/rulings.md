@@ -634,10 +634,21 @@ about what is correct, made by the user, and not because a mesh passes.
      with a tracker that is safe on that mesh. The acceptance check `w613-audit/graze_accept.rs` is the gate of
      that fix and is not weakened.
    - The contract change the fix needs is approved as a sharpening (F6 item 3): "entered through face F" is not a
-     well-defined state on a warped face, so the state also records the fan triangle. Delegated for W6-14: in
-     `sm-rt-api`, `TrackState::entered_tri` with its constructor, documentation, `segments.rs` and `stub.rs`; in
-     `sm-rt-capi`, the mirrored field appended to `SmrtState` with the header, the Fortran module, the layout
-     test and the ABI version. Nothing else in those crates.
+     well-defined state on a warped face, so the state also records the fan triangle. Delegated for W6-14: whatever
+     carrying the entry triangle requires in `sm-rt-api` and `sm-rt-capi`, additive, each item listed in the
+     task's report. Known sites: `TrackState` (field, constructor, documentation), `Located` (it feeds the
+     state in `segments.rs` and `tracker.rs`), the default methods of `tracker.rs` that set or read
+     `entered_via`, `segments.rs`, `stub.rs`; in `sm-rt-capi` the mirrored field appended to `SmrtState`, the
+     headers, the Fortran module, `types.rs`, `convert.rs`, the layout test, `DESIGN.md` and the ABI version.
+     The C state is allocated by the caller, so a larger `SmrtState` breaks binaries built against the old
+     header: the version changes as the header's rule says and the report says what an old client meets.
+     What is recorded is decided by the property, not by the name: one crossing for each geometric crossing of
+     the fan surface, the same from both cells. If one triangle index does not give that (at the apex and on a
+     spoke several triangles meet), the task stops and reports the exact need, and the orchestrator decides
+     whether it is still the change approved here.
+   - Also delegated (orchestrator, F6): the rule that says which `geom.planar` findings are information under
+     `sound` (`is_sound_planar` in `sm-diag`) moves to `sm-mesh-api` next to `jacobian_test_covers`, as one
+     public function, so that `sm-poly` can ask the same rule without a copy. No behaviour changes.
    - The even spread stays off. It failed a never-worse condition (Transport `edge_ratio` Fail +5 on the mini,
      +100 on the deck); the condition is not restated to let it pass.
 2. **Orchestrator's records of the W6-13 combine:**
