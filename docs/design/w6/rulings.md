@@ -625,3 +625,36 @@ about what is correct, made by the user, and not because a mesh passes.
    item 6; and the split of V2: the wedge test first, the hex test as its own task, and until the hex test is
    merged `sound` treats only the quads of wedges as information and keeps hex quads under the planarity rule,
    which is the stricter side.
+
+## F25 (user and orchestrator, 2026-12-21): W6-13 is held for the tracker; records of its combine
+
+1. **The user's decisions** (asked after W6-13; their answer: "Yes. Let's do that."):
+   - PR #47 is held. The tracker defect the audit found (`w613-audit.md` section 2a: lines that graze the centre
+     of a warped face are lost) is fixed on top of it, so that the BEAVRS check turns green on main only together
+     with a tracker that is safe on that mesh. The acceptance check `w613-audit/graze_accept.rs` is the gate of
+     that fix and is not weakened.
+   - The contract change the fix needs is approved as a sharpening (F6 item 3): "entered through face F" is not a
+     well-defined state on a warped face, so the state also records the fan triangle. Delegated for W6-14: in
+     `sm-rt-api`, `TrackState::entered_tri` with its constructor, documentation, `segments.rs` and `stub.rs`; in
+     `sm-rt-capi`, the mirrored field appended to `SmrtState` with the header, the Fortran module, the layout
+     test and the ABI version. Nothing else in those crates.
+   - The even spread stays off. It failed a never-worse condition (Transport `edge_ratio` Fail +5 on the mini,
+     +100 on the deck); the condition is not restated to let it pass.
+2. **Orchestrator's records of the W6-13 combine:**
+   - Frozen-crate additions accepted, all additive: `sm-mesh-api` `ViolationCode::GeomJacobian`,
+     `jacobian_test_covers`, `wedge_jacobian_positive`, `JacobianStatus`, `hex_jacobian_status`,
+     `hex_jacobian_positive`, `HEX_JAC_DEPTH`, `HEX_JAC_GRACE`, `HEX_JAC_BOXES` and their re-exports (beyond the
+     letter of F24 item 7; the criterion and the hex task use them); `sm-op-api` `QueryCtx::setting`,
+     `QueryCtx::with_settings`, `Engine::run_query_with_settings` (F24 item 7).
+   - A test input changed, accepted: `validate_hash::geometry_checks_report_volume_and_planarity` and its copy in
+     `sm-mesh`. The old hex was degenerate (Jacobian zero at a corner, checked in exact arithmetic by the
+     reviewer) and now asserts `geom.jacobian`; the planarity, tolerance and volume assertions are unchanged and
+     run on a cell that is not degenerate. No assertion is weaker.
+   - The BEAVRS gate is restated exactly as F24 item 5 says; `PLANAR_INFORMATION` stays 37,801.
+   - Census: three `golden-reviewed` rows of the `sm-diag` schema goldens moved, cause: the parameter `criterion`,
+     the field `information` and the severity `info`.
+3. **Open after W6-13, taken into W6-14 where small:** `sm-poly` `MeshAgglomerate` judges by `flat`; the setting
+   `validity` is not replayed by an exported script; `smesh validate` has no criterion flag and does not name the
+   criterion; the full-deck timing of the fold test has two rounds on c3d. Left open: OpenFOAM
+   `split_warped_faces` on sound meshes; the two planarity measures (tracker and validator); higher-order cells
+   in the Jacobian test; F24 item 8.
