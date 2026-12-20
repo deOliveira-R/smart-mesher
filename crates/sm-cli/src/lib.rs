@@ -439,7 +439,12 @@ fn run_header_validity(script: &Path, project: &Path, io: &mut Io<'_>) -> Res<()
     };
     if !project.join("project.toml").is_file() {
         if want != sm_engine::Validity::Flat {
-            let _ = writeln!(io.stderr, "note: the script names validity {}; the project `run` creates starts with flat (set it with `smesh validity {}`)", want.name(), want.name());
+            let _ = writeln!(
+                io.stderr,
+                "note: the script names validity {}; the project `run` creates starts with flat (set it with `smesh validity {}`)",
+                want.name(),
+                want.name()
+            );
         }
         return Ok(());
     }
