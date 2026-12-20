@@ -66,3 +66,12 @@ aspect  1000: phi_opp(m=1e-6) = 1.265e-04 rad = 7.247e-03 deg; 90 deg / that = 1
 
 # 10. OpenFOAM face centre fc against the vertex-mean apex of a quad: Sf . (fc - apex) = 0 for ANY quad
 max |Sf.(fc-apex)|/|Sf|^1.5 over 2000 random quads: 1.36e-12  (so OpenFOAM's pyramid volume equals the fan volume for every quad cell)
+
+# 11. the Jacobian sign and the fan checks of the validator do not imply each other (random perturbed prisms)
+#     fan checks = GeomVolume (fan volume > 0), GeomSideTet (apex, loop edge, fan volume centroid: positive for every edge of every face), GeomNormal (outward area vector . (face centroid - cell centroid) > 0), as validate_geometry does for a one-cell face
+(Jacobian > 0 exact, all three fan checks pass) -> count of 20000:
+  (False, False): 1703
+  (False, True): 1679
+  (True, False): 93
+  (True, True): 16525
+so: Jacobian positive and a fan check fails: 93; fan checks pass and the Jacobian is not positive: 1679

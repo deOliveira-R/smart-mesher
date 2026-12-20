@@ -194,3 +194,44 @@ for _ in range(2000):
     fc = [sum(ws[i] * cs[i][k] for i in range(4)) / sum(ws) for k in range(3)]
     worst10 = max(worst10, abs(dot(Sf, sub(fc, a))) / norm(Sf) ** 1.5)
 print(f"max |Sf.(fc-apex)|/|Sf|^1.5 over 2000 random quads: {worst10:.2e}  (so OpenFOAM's pyramid volume equals the fan volume for every quad cell)")
+
+print("\n# 11. the Jacobian sign and the fan checks of the validator do not imply each other (random perturbed prisms)")
+print("#     fan checks = GeomVolume (fan volume > 0), GeomSideTet (apex, loop edge, fan volume centroid: positive for every edge of every face), GeomNormal (outward area vector . (face centroid - cell centroid) > 0), as validate_geometry does for a one-cell face")
+FACES11 = [(0, 2, 1), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)]
+def fan_checks(x):
+    o = x[FACES11[0][0]]; vol = 0.0; mom = [0.0, 0.0, 0.0]; data = []
+    for f in FACES11:
+        p = [x[i] for i in f]; n = len(p); ap = mul([sum(c[i] for c in p) for i in range(3)], 1 / n)
+        data.append((p, ap))
+        for k in range(n):
+            a, b = p[k], p[(k + 1) % n]
+            v = dot(sub(ap, o), cross(sub(a, o), sub(b, o))) / 6
+            vol += v; mom = add(mom, mul([o[i] + ap[i] + a[i] + b[i] for i in range(3)], v / 4))
+    if vol <= 0: return False, False, False
+    g = mul(mom, 1 / vol); side_ok = True; normal_ok = True
+    for p, ap in data:
+        n = len(p); A = [0.0, 0.0, 0.0]; w = 0.0; c = [0.0, 0.0, 0.0]
+        for k in range(n):
+            a, b = p[k], p[(k + 1) % n]
+            if dot(sub(ap, g), cross(sub(a, g), sub(b, g))) <= 0: side_ok = False
+            A = add(A, mul(cross(sub(a, ap), sub(b, ap)), 0.5))
+        L = norm(A)
+        if L > 0:
+            nh = mul(A, 1 / L)
+            for k in range(n):
+                a, b = p[k], p[(k + 1) % n]; wk = dot(mul(cross(sub(a, ap), sub(b, ap)), 0.5), nh)
+                w += wk; c = add(c, mul([ap[i] + a[i] + b[i] for i in range(3)], wk / 3))
+            fc = mul(c, 1 / w) if w != 0 else ap
+        else: fc = ap
+        if dot(A, sub(fc, g)) <= 0: normal_ok = False
+    return True, side_ok, normal_ok
+rng11 = random.Random(11); tab = {}; ex1 = {}
+for _ in range(20000):
+    s_ = rng11.choice([0.2, 0.4, 0.6])
+    x = [[c + rng11.uniform(-s_, s_) for c in p] for p in [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1]]]
+    jp = positive_exact(x); vo, so, no = fan_checks(x); key = (jp, vo and so and no)
+    tab[key] = tab.get(key, 0) + 1
+    ex1.setdefault(key, x)
+print("(Jacobian > 0 exact, all three fan checks pass) -> count of 20000:")
+for k in sorted(tab): print(f"  {k}: {tab[k]}")
+print("so: Jacobian positive and a fan check fails: %d; fan checks pass and the Jacobian is not positive: %d" % (tab.get((True, False), 0), tab.get((False, True), 0)))
