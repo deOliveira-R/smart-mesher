@@ -719,7 +719,10 @@ mod near_tests {
         assert_eq!(slot.as_ref().map(|n| n.msg.as_str()), Some(b.to_string().as_str()));
         let mut first = None;
         note_near(&mut first, &a);
-        note_near(&mut first, &far(0.5, 0.1));
+        // Ranks equal to `a` (same delta and limit) but reads differently: the first is kept.
+        let a2 = SweepError::near_beyond_limit(4, 9, 0.5, 0.1, 0.1, 1.0);
+        assert_ne!(a.to_string(), a2.to_string(), "the second must read differently");
+        note_near(&mut first, &a2);
         assert_eq!(first.as_ref().map(|n| n.msg.as_str()), Some(a.to_string().as_str()));
     }
 

@@ -83,4 +83,11 @@ until the producer sets it, and the producer is `sm-sizing` (`iia.rs`, two place
 
 ## Pins and global rows
 
-No pin of any crate moved. Expected to move: none. The 17x17 and mini fixture hashes are checked by `downstream`.
+No pin of any crate moved. Expected to move: none. Hashes: no test pins the 17x17 or the mini fixture hashes (`milestone_w6_exit` compares 1 thread with N and
+`beavrs_sweep`'s determinism test compares runs; neither asserts a fixed value), so `downstream` does not check them.
+Measured by the reviewer, job 20261220-003457-w612-left-rev-exitcaps (c3-standard-8, Xeon 8481C, tree 4b2cf5cf), 3
+rounds, default pool and 1 thread: 17x17 final hashes `5f5845765a12fe83 c756d7e30cfdff37`, estimate 4,112,210, all
+equal. The mini fixture hashes (`f167e544e1d512bf d2143661b23abd92`) were NOT measured. Why this tree cannot move
+them: the changes touch the effort guard's rustdoc and test only, `explain_plan` (no caller in the plan path),
+`mesh.preserve_volume`'s report (a warning, no change of the op's output) and which near-limit refusal message
+`note_near` keeps (ranking by the carried numbers; ties still keep the first). This is an argument, not a measurement.
