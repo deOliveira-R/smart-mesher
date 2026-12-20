@@ -33,12 +33,13 @@ fn body() -> String {
     }
 }
 
-/// A session with the deck imported and `mesh.auto` applied; with `spread` false every sweep assignment is re-applied
-/// with `"spread": false` added to its params.
+/// A session with the deck imported and `mesh.auto` applied; every sweep assignment is re-applied with `"spread": <spread>`
+/// added to its params, for both settings, so that the two variants take the same path (the setting does not depend on
+/// the default of the scheme).
 fn session(deck: &PathBuf, spread: bool) -> sm_server::Server {
     let mut s = imported(deck);
     script(&mut s, &body());
-    if !spread {
+    {
         let rec = {
             let w = s.workspace();
             let h = w.session().position().expect("head");
@@ -51,12 +52,12 @@ fn session(deck: &PathBuf, spread: bool) -> sm_server::Server {
                 continue;
             }
             let mut p = a.get("params").cloned().unwrap_or_else(|| json!({}));
-            p["spread"] = json!(false);
+            p["spread"] = json!(spread);
             s.call(Request::Apply { op: "mesh.scheme".into(), params: json!({"targets": [a["target"]], "scheme": "sweep", "params": p}), version: None })
                 .unwrap_or_else(|e| panic!("scheme: {e} {}", e.data));
             n += 1;
         }
-        println!("W613|off|sweep assignments re-applied with spread false|{n}");
+        println!("W613|sweep assignments re-applied with spread {spread}|{n}");
     }
     s
 }

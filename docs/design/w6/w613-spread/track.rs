@@ -53,7 +53,7 @@ fn mesh(spread: bool) -> (Server, EntityId) {
     })
     .unwrap_or_else(|e| panic!("import: {e}"));
     script(&mut s, &format!("{SIZING}let au = mesh.auto(strategy: \"prism\")\n"));
-    if !spread {
+    {
         let rec = {
             let w = s.workspace();
             let h = w.session().position().expect("head");
@@ -64,7 +64,7 @@ fn mesh(spread: bool) -> (Server, EntityId) {
                 continue;
             }
             let mut p = a.get("params").cloned().unwrap_or_else(|| json!({}));
-            p["spread"] = json!(false);
+            p["spread"] = json!(spread);
             s.call(Request::Apply { op: "mesh.scheme".into(), params: json!({"targets": [a["target"]], "scheme": "sweep", "params": p}), version: None })
                 .unwrap_or_else(|e| panic!("scheme: {e} {}", e.data));
         }
