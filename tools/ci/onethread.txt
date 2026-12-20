@@ -22,7 +22,7 @@
 # meaningful only in the default-threads pass 1; here the default pool is 1 and they pass
 # trivially. Their pins (local_bytes, op_level pin decks) stay in this list.
 #
-# Totals (onethread.sh --check): 51 packages, 249 filters, 830 of 5200 runnable tests.
+# Totals (onethread.sh --check): 51 packages, 251 filters, 833 of 5263 runnable tests.
 #
 # Adding a crate or a test with a pinned value: add its line or filter, then run
 #   tools/ci/onethread.sh --check
