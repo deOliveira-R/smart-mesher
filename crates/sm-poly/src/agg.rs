@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use sm_core::{EntityId, EntityKind};
 use sm_layer_api::{MeshEntry, MeshLayer, ModelLayer, insert_mesh, retire_mesh};
 use sm_mesh::MeshBuilder;
-use sm_mesh_api::{CatalogEdit, CellIx, GeomTol, LevelMap, MeshDim, MeshEntityKind, MeshRead, SerialAlloc, is_sound_planar, validate, validate_geometry};
+use sm_mesh_api::{
+    CatalogEdit, CellIx, GeomTol, LevelMap, MeshDim, MeshEntityKind, MeshRead, SerialAlloc, is_sound_planar, validate, validate_geometry,
+};
 use sm_op_api::{ApplyCtx, Cardinality, OpError, OutputRole, TypedOp};
 use std::collections::BTreeMap;
 
