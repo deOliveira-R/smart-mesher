@@ -70,7 +70,14 @@ fn w610_full_beavrs() {
     let Some(m) = run(&mut s, "run+info", mesh_text, t0) else { return };
     let Some(mesh) = m.lines().find_map(|l| l.strip_prefix("mesh ")).map(str::trim).map(str::to_owned) else { return };
     let val = |s: &mut sm_server::Server, tag: &str, mesh: &str| {
-        run(s, tag, &format!("let v1 = mesh.validate(mesh: {mesh})\nprint \"valid\", v1.valid, v1.total\nprint \"by_code\", v1.by_code\nprint \"by_owner\", v1.by_owner\nlet v2 = mesh.validate(mesh: {mesh}, planarity: 0.001)\nprint \"loose\", v2.valid, v2.total\nprint \"loose_by_code\", v2.by_code\n"), t0);
+        // Both criteria (ruling F24): `sound` judges BEAVRS, `flat` stays visible.
+        let text = format!(
+            "let v1 = mesh.validate(mesh: {mesh}, criterion: \"flat\")\nprint \"valid_flat\", v1.valid, v1.total\nprint \"by_code_flat\", v1.by_code\nprint \"by_owner\", v1.by_owner\nlet vs = mesh.validate(mesh: {mesh}, criterion: \"sound\")\nprint \"valid_sound\", vs.valid, vs.total\nprint \"information\", vs.information\nprint \"by_code_sound\", vs.by_code\nlet v2 = mesh.validate(mesh: {mesh}, planarity: 0.001, criterion: \"flat\")\nprint \"loose\", v2.valid, v2.total\nprint \"loose_by_code\", v2.by_code\n"
+        );
+        if let Some(o) = run(s, tag, &text, t0) {
+            let jac = o.lines().find_map(|l| l.strip_prefix("by_code_sound ")).and_then(|l| l.split("geom.jacobian").nth(1)).map(|r| r.trim_start_matches([':', ' ']).split([',', '}']).next().unwrap_or("0").trim().to_owned());
+            println!("W610|jacobian|{tag}|{}", jac.unwrap_or_else(|| "0".into()));
+        }
     };
     let qual = |s: &mut sm_server::Server, tag: &str, mesh: &str| {
         run(

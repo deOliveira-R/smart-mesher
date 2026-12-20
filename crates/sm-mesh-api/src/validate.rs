@@ -80,6 +80,9 @@ pub enum ViolationCode {
     GeomSideTet,
     /// A face is not planar within the tolerance.
     GeomPlanar,
+    /// The Jacobian determinant of the mapped element of a linear wedge is zero or negative
+    /// somewhere on the reference element, see [`wedge_jacobian_positive`].
+    GeomJacobian,
     /// A dimension-2 cell's corner cycle is not right-handed about the normal of the face it is
     /// classified on (carrier sense applied), see [`validate_geometry_with`].
     GeomShellOrientation,
@@ -118,6 +121,7 @@ impl ViolationCode {
             GeomNormal => "geom.normal",
             GeomSideTet => "geom.side_tet",
             GeomPlanar => "geom.planar",
+            GeomJacobian => "geom.jacobian",
             GeomShellOrientation => "geom.shell_orientation",
         }
     }
@@ -898,8 +902,127 @@ pub fn validate_geometry_with(m: &dyn MeshRead, tol: &GeomTol, normals: &dyn Fac
     out
 }
 
+/// Whether the Jacobian-sign test of [`validate_geometry`] (`geom.jacobian`) covers a cell of
+/// this shape, when the cell is linear (degree 1). True for [`CellShape::Wedge`] only.
+///
+/// What holds for the others (nothing is added for them): a tet has a constant Jacobian, which is
+/// its volume (checked by `geom.volume`); a pyramid's mapped element is singular at the apex, so
+/// the sign is not a criterion; a polyhedron has no mapped element; a hex is covered by a
+/// separate test once its Jacobian test exists (it extends this function); higher-order cells
+/// (any shape) are not covered and the check skips them.
+pub const fn jacobian_test_covers(shape: CellShape) -> bool {
+    matches!(shape, CellShape::Wedge)
+}
+
+/// Relative rounding guard of [`wedge_jacobian_positive`]: the Bernstein coefficients are lowered
+/// by this times the sum of the absolute values of the terms they are made of (see `abs_cross`;
+/// their rounding error is below about 6 machine epsilons of that sum), which makes the test
+/// sound in floating point. The sum is built from products only, never from squared lengths, so
+/// it cannot underflow before the quantity it bounds does.
+const JAC_GUARD: f64 = 32.0 * f64::EPSILON;
+
+/// Absolute part of the guard of [`wedge_jacobian_positive`], `2^-1000`, in units where the
+/// largest edge or height vector has a component in `[1, 2)`. The relative guard cannot cover the
+/// absolute rounding of products that fall in the subnormal range (an ulp there is `2^-1074`);
+/// this floor is about `10^22` such ulps, so every coefficient it leaves positive carries a
+/// correct sign. A cell whose smallest height is below about `2^-1000` of its largest extent is
+/// conservatively failed.
+const JAC_FLOOR: f64 = 9.332_636_185_032_189e-302;
+
+/// `2^k` exactly, for `|k| <= 1000`.
+fn pow2(k: i32) -> f64 {
+    f64::from_bits(((1023 + i64::from(k)) as u64) << 52)
+}
+
+/// Multiplies by `2^-e` in two exact steps (each factor is a normal number even for `|e|` near
+/// 1074).
+fn scale_pow2(v: [f64; 3], e: i32) -> [f64; 3] {
+    let (e1, e2) = (e / 2, e - e / 2);
+    let (s1, s2) = (pow2(-e1), pow2(-e2));
+    [v[0] * s1 * s2, v[1] * s1 * s2, v[2] * s1 * s2]
+}
+
+/// Exact test that the Jacobian determinant of the linear wedge map is positive on the whole
+/// reference element. `p` are the six corners in the template order (`0..3` the bottom
+/// triangle, counter-clockwise seen from the top; `3..6` the top, `p[3 + i]` above `p[i]`),
+/// the node order that the Exodus `WEDGE6` and Gmsh prism (type 6) writers of `sm-meshio` /
+/// `sm-exodus` write without permutation and that libMesh `Prism6` reads.
+///
+/// With `t = (1 + zeta) / 2`, `u(t) = (1-t) u0 + t u1`, `v(t) = (1-t) v0 + t v1` (`u0 = p1-p0`,
+/// `v0 = p2-p0`, `u1 = p4-p3`, `v1 = p5-p3`) and `d_i = p[3+i] - p[i]`, the determinant is
+/// `J = sum_i L_i(xi, eta) q_i(t)` with the barycentric weights `L_i >= 0` and
+/// `q_i(t) = (u(t) x v(t)) . d_i / 2`, a quadratic in `t`; it is positive everywhere iff each
+/// `q_i` is positive on `[0, 1]`. In Bernstein form `A (1-t)^2 + 2 B t (1-t) + C t^2` that is
+/// `A > 0`, `C > 0` and (`B >= 0` or `B^2 < A C`), evaluated here with the coefficients lowered
+/// by their rounding-error bound (the predicate is monotone in them), so a cell whose true
+/// determinant is zero or negative somewhere never passes. The difference vectors are first scaled
+/// by one exact power of two (largest component in `[1, 2)`) and the bound has an absolute floor
+/// of `2^-1000` in those units, so the guarantee holds at any coordinate scale; a cell whose
+/// smallest height is below that floor of its largest extent fails conservatively. Non-finite
+/// input fails.
+///
+/// The rounding bound is componentwise: a coefficient `(a x b) . d` is lowered by `32 eps` times
+/// `sum_k (|a_i||b_j| + |a_j||b_i|) |d_k|`, made of products of components only (no squared
+/// lengths, which underflow once a vector is below `2^-537` of the largest while the coefficient
+/// does not). Every term of the bound is either a normal number, where the rounding error of the
+/// coefficient is below `6 eps` of the bound, or it underflows, where the absolute error is below
+/// `2^-1068` in the scaled units, far under the floor; so one tiny height or edge against normal
+/// ones is covered as well as all of them being tiny.
+pub fn wedge_jacobian_positive(p: &[[f64; 3]; 6]) -> bool {
+    type V = [f64; 3];
+    let sub = |a: V, b: V| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let cross = |a: V, b: V| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let dot = |a: V, b: V| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    // w_k = |a_i||b_j| + |a_j||b_i| (i, j the two indices other than k): the bound of |(a x b)_k|
+    // from its terms. Then `sum_k w_k |d_k|` bounds every term of the triple product (a x b) . d.
+    let abs_cross = |a: V, b: V| {
+        let (a, b) = (a.map(f64::abs), b.map(f64::abs));
+        [a[1] * b[2] + a[2] * b[1], a[2] * b[0] + a[0] * b[2], a[0] * b[1] + a[1] * b[0]]
+    };
+    let (u0, v0, u1, v1) = (sub(p[1], p[0]), sub(p[2], p[0]), sub(p[4], p[3]), sub(p[5], p[3]));
+    let dd = [sub(p[3], p[0]), sub(p[4], p[1]), sub(p[5], p[2])];
+    // One exact power of two brings the largest component of the six difference vectors into
+    // [1, 2): products of three lengths then neither under- nor overflow, and the subnormal
+    // range only matters for components far below that, which the absolute floor covers.
+    let mut mx = 0.0_f64;
+    for v in [u0, v0, u1, v1, dd[0], dd[1], dd[2]] {
+        for c in v {
+            mx = mx.max(c.abs());
+        }
+    }
+    if !(mx > 0.0 && mx.is_finite()) {
+        return false;
+    }
+    let bits = mx.to_bits();
+    // Unbiased exponent of mx; a subnormal is first lifted by 2^600 (exact).
+    let e = if bits >> 52 == 0 { (((mx * pow2(600)).to_bits() >> 52) as i32 - 1023) - 600 } else { (bits >> 52) as i32 - 1023 };
+    let (u0, v0, u1, v1) = (scale_pow2(u0, e), scale_pow2(v0, e), scale_pow2(u1, e), scale_pow2(v1, e));
+    let (n0, n1) = (cross(u0, v0), cross(u1, v1));
+    let (c0, c1) = (cross(u0, v1), cross(u1, v0));
+    let nm = [(c0[0] + c1[0]) * 0.5, (c0[1] + c1[1]) * 0.5, (c0[2] + c1[2]) * 0.5];
+    let (w0, w1) = (abs_cross(u0, v0), abs_cross(u1, v1));
+    let (x0, x1) = (abs_cross(u0, v1), abs_cross(u1, v0));
+    let wm = [0.5 * (x0[0] + x1[0]), 0.5 * (x0[1] + x1[1]), 0.5 * (x0[2] + x1[2])];
+    for dv in dd {
+        let d = scale_pow2(dv, e);
+        let ad = d.map(f64::abs);
+        let (mag0, mag1, magm) = (dot(w0, ad), dot(w1, ad), dot(wm, ad));
+        let a = dot(n0, d) - JAC_GUARD * mag0 - JAC_FLOOR;
+        let c = dot(n1, d) - JAC_GUARD * mag1 - JAC_FLOOR;
+        let b = dot(nm, d) - JAC_GUARD * magm - JAC_FLOOR;
+        // b^2 < a c as -b < sqrt(a) sqrt(c) (1 - 8 eps): no underflow of the products, and the
+        // margin exceeds the three roundings, so the comparison implies the exact one.
+        if !(a > 0.0 && c > 0.0 && (b >= 0.0 || -b < a.sqrt() * c.sqrt() * (1.0 - 8.0 * f64::EPSILON))) {
+            return false;
+        }
+    }
+    true
+}
+
 /// Geometric validation: positive cell volumes, positive side tetrahedra, face normals pointing
-/// from the left cell to the right cell (outward at one-cell faces), planarity within tolerance.
+/// from the left cell to the right cell (outward at one-cell faces), planarity within tolerance,
+/// and for every linear wedge the exact Jacobian-sign test ([`wedge_jacobian_positive`], code
+/// `geom.jacobian`, see [`jacobian_test_covers`]).
 ///
 /// For a dimension-2 mesh only the cell areas are checked (`min_volume` applies to the area):
 /// an embedded surface has no inside, so facet orientation is purely topological (checked by
@@ -925,6 +1048,16 @@ pub fn validate_geometry(m: &dyn MeshRead, tol: &GeomTol) -> Vec<Violation> {
     for (c, (vol, g)) in cent.iter().enumerate() {
         let ci = CellIx::new(c);
         let e = Some(MeshEntity::Cell(ci));
+        if jacobian_test_covers(m.cell_shape(ci))
+            && m.high_order_cell(ci).is_none()
+            && let Some(k) = m.cell_corners(ci)
+            && let Ok(k) = <&[VertexIx; 6]>::try_from(k)
+        {
+            let p = k.map(|v| [co.x[v.get()], co.y[v.get()], co.z[v.get()]]);
+            if !wedge_jacobian_positive(&p) {
+                s.add(ViolationCode::GeomJacobian, e, "the Jacobian of the mapped wedge is not positive everywhere".to_string());
+            }
+        }
         if *vol <= tol.min_volume {
             s.add(ViolationCode::GeomVolume, e, format!("volume {vol} is not above {}", tol.min_volume));
             continue;

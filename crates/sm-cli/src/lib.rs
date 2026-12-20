@@ -33,7 +33,7 @@ use sm_protocol::{
     RecordCheck, RecordForks, Request, Rev, RpcError, ScriptRecordResult, ScriptResult, ScriptView, SessionScriptResult, StatusResult,
 };
 
-pub use args::{Cli, Command, Format, Global, HistoryArg, OverlapArg, QualityProfile, SourceArg, ViewArg, WarmAction};
+pub use args::{Cli, Command, Format, Global, HistoryArg, OverlapArg, QualityProfile, SourceArg, ValidityArg, ViewArg, WarmAction};
 pub use warm::Warm;
 
 /// The `smesh --version` line.
@@ -51,6 +51,7 @@ pub fn usage() -> &'static str {
      \x20 record [--forks refs]         print the timeline as a script\n\
      \x20 script [--view journal]       print the session as a script that reproduces it from cold\n\
      \x20 history [path|process]        show or change what the project keeps of the process\n\
+     \x20 validity [flat|sound]         show or change what mesh.validate judges by\n\
      \x20 apply <op> <json>             apply one op\n\
      \x20 query <name> [json]           run a read-only query\n\
      \x20 log | status                  inspect the timeline\n\
@@ -251,7 +252,13 @@ fn settings_of(cli: &Cli) -> Res<Settings> {
     // exist yet (it creates it) stay cold.
     let eligible = !matches!(
         cli.command,
-        Command::New { .. } | Command::Serve { .. } | Command::Mcp | Command::Help { .. } | Command::Warm { .. } | Command::History { .. }
+        Command::New { .. }
+            | Command::Serve { .. }
+            | Command::Mcp
+            | Command::Help { .. }
+            | Command::Warm { .. }
+            | Command::History { .. }
+            | Command::Validity { .. }
     ) && project.as_ref().is_some_and(|p| p.join("project.toml").is_file());
     let want = cli.global.warm || std::env::var_os("SMESH_WARM").is_some_and(|v| v == "1");
     // Interactive entry points are warm by nature (F13): `mcp` and `serve` on an existing project
@@ -309,6 +316,9 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>, told: &mut tog
     }
     if let Command::History { value } = &cli.command {
         return history_command(*value, &settings, cli.global.json, io);
+    }
+    if let Command::Validity { value } = &cli.command {
+        return validity_command(*value, &settings, cli.global.json, io);
     }
     // Read `-` input before connecting: waiting on a slow stdin must never happen inside a warm
     // connection, whose server drops a silent client after `SMESH_WARM_READ_SECS`.
@@ -410,6 +420,43 @@ fn history_command(value: Option<HistoryArg>, settings: &Settings, json: bool, i
             }
             _ => {
                 let _ = writeln!(io.stdout, "history: {}", name(now));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `smesh validity [flat|sound]`: the setting is in `project.toml`; like `history` it works on a
+/// closed project (a warm server is told to retire first).
+fn validity_command(value: Option<ValidityArg>, settings: &Settings, json: bool, io: &mut Io<'_>) -> Res<()> {
+    let Some(project) = &settings.project else {
+        return Err(Failure::usage("`validity` needs a project: pass -p DIR or run inside one"));
+    };
+    let (now, was) = match value {
+        None => (sm_engine::project_validity(project).map_err(|e| Failure::rpc(engine_error(e)))?, None),
+        Some(v) => {
+            let to = match v {
+                ValidityArg::Flat => sm_engine::Validity::Flat,
+                ValidityArg::Sound => sm_engine::Validity::Sound,
+            };
+            warm::retire(project).map_err(Failure::local)?;
+            let prev = sm_engine::set_project_validity(project, to).map_err(|e| Failure::rpc(engine_error(e)))?;
+            (to, Some(prev))
+        }
+    };
+    if json {
+        let mut v = serde_json::json!({ "validity": now.name() });
+        if let Some(p) = was {
+            v["previous"] = serde_json::json!(p.name());
+        }
+        let _ = writeln!(io.stdout, "{v}");
+    } else {
+        match was {
+            Some(p) if p != now => {
+                let _ = writeln!(io.stdout, "validity: {} (was {})", now.name(), p.name());
+            }
+            _ => {
+                let _ = writeln!(io.stdout, "validity: {}", now.name());
             }
         }
     }
@@ -803,7 +850,7 @@ fn dispatch(cli: &Cli, ep: &mut dyn Endpoint, io: &mut Io<'_>, pre: Option<Value
             Some(_) => unreachable!("rejected in execute"),
         },
         Command::Mcp => sm_mcp::run_stdio(ep, &mut *io.stdin, &mut *io.stdout).map_err(|e| Failure::local(format!("mcp: {e}"))),
-        Command::Warm { .. } | Command::History { .. } => unreachable!("handled in execute"),
+        Command::Warm { .. } | Command::History { .. } | Command::Validity { .. } => unreachable!("handled in execute"),
         Command::Help { op } => {
             let v = call(ep, Request::Catalog)?;
             let cat = typed(v.clone(), "catalog")?;

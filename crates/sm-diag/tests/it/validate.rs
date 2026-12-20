@@ -226,3 +226,33 @@ fn query_picks_the_only_mesh_and_lists_candidates_otherwise() {
     let e = rig.query("mesh.validate", json!({"mesh": "Mesh#1", "limit": 10001})).unwrap_err();
     assert!(e.contains("limit"), "{e}");
 }
+
+#[test]
+fn a_folded_wedge_is_reported_as_geom_jacobian_like_the_other_geometric_codes() {
+    use sm_core::EntityKind;
+    use sm_mesh_api::reference::ReferenceBuilder;
+    use sm_mesh_api::{CellShape, Classification, MeshBuild, MeshEntityRef, VertexIx};
+    // The top triangle is the base point-reflected and stretched: every node determinant is
+    // positive and the mapped element folds inside (sm-mesh-api tests/it/jacobian.rs).
+    let p = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [-1., 0., 1.], [0., -3., 1.]];
+    let mut b = ReferenceBuilder::new();
+    let vs: Vec<VertexIx> = p.iter().map(|q| b.add_vertex(Point3::new(q[0], q[1], q[2])).unwrap()).collect();
+    for (i, v) in vs.iter().enumerate() {
+        let id = sm_core::EntityId::new(EntityKind::TopoVertex, 1 + i as u64).unwrap();
+        b.set_class(MeshEntityRef::Vertex(*v), Classification::on(id)).unwrap();
+    }
+    let added = b.add_cell_from_vertices(CellShape::Wedge, &vs).unwrap();
+    let vol = Classification::on(sm_core::EntityId::new(EntityKind::TopoVolume, 1).unwrap());
+    b.set_class(MeshEntityRef::Cell(added.cell), vol).unwrap();
+    for (i, sf) in added.faces.iter().enumerate() {
+        let id = sm_core::EntityId::new(EntityKind::TopoFace, 1 + i as u64).unwrap();
+        b.set_class(MeshEntityRef::Face(sf.face()), Classification::on(id)).unwrap();
+    }
+    let m = b.finish(&mut SerialAlloc::new()).unwrap().mesh;
+    let r = validate_mesh(&m, &opts(), None);
+    assert!(!r.valid, "{r:?}");
+    assert_eq!(r.by_code.get("geom.jacobian"), Some(&1), "{:?}", r.by_code);
+    let f = r.violations.iter().find(|v| v.code == "geom.jacobian").unwrap();
+    assert_eq!(f.severity, Severity::Error);
+    assert!(f.entity.is_some() && f.location.is_some());
+}

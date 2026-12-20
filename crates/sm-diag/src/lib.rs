@@ -39,8 +39,8 @@ pub use quality::{
 pub use suggest::{MIN_ENRICHMENT, MIN_FRACTION, OP_INTERVALS, OP_SCHEME, OP_SIZE, OP_SMOOTH, SPREAD_ENRICHMENT, Suggestion};
 pub use unflag::MeshUnflagCells;
 pub use validate::{
-    Finding, GeometryStatus, MAX_LIMIT, MeshValidate, OwnerCount, Severity, ValidateOptions, ValidateReport, Violation, build_report,
-    validate_mesh,
+    Finding, GeometryStatus, MAX_LIMIT, MeshValidate, OwnerCount, Severity, VALIDITY_SETTING, ValidateOptions, ValidateReport,
+    ValidityCriterion, Violation, build_report, validate_mesh,
 };
 pub use volume::{MeshVolumeCheck, RegionVolume, VolumeReport, volume_report};
 

@@ -28,7 +28,7 @@ use sm_op_api::{Engine, Hash256, Head, OpRecord, Registry, Timeline, TimelineErr
 
 use crate::error::{EngineError, Result};
 use crate::journal::JournalEntry;
-use crate::project::History;
+use crate::project::{History, Validity};
 
 /// Which script [`Workspace::export_script`](crate::Workspace::export_script) returns.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -129,6 +129,7 @@ pub(crate) struct Source<'a> {
     pub position: Option<Hash256>,
     pub root: Option<&'a Path>,
     pub history: History,
+    pub validity: Validity,
 }
 
 fn script_err(e: impl std::fmt::Display) -> EngineError {
@@ -224,6 +225,12 @@ fn prelude(cx: &Source<'_>, what: &str, nodes: &[Hash256]) -> Prelude {
             header.push_str(&format!("// requires input sha256:{sha} (the source project does not hold the file)\n"));
             inputs.push(ScriptInput { sha256: sha.clone(), path: None });
         }
+    }
+    if cx.validity != Validity::Flat {
+        header.push_str(&format!(
+            "// project setting: validity \"{}\" (mesh.validate without a criterion judges by it; set it in the replay project)\n",
+            cx.validity.name()
+        ));
     }
     header.push_str("// replay on an empty project\n");
     Prelude { header, checks, inputs, statements }
