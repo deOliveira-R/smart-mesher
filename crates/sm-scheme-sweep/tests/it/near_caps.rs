@@ -291,7 +291,8 @@ fn a_far_pair_is_refused_naming_both_distances() {
 fn the_shift_is_spread_evenly_over_the_layers_of_a_near_box() {
     let eps = 0.05;
     let b = build(eps);
-    let out = mesh_with(&registry(), &b.topo, &Model::new(), &[b.volume], &intent_of(&b), &Sequential).unwrap_or_else(|e| panic!("{e}"));
+    let on = intent_with(&b, serde_json::json!({ "source": b.bottom, "target": b.top, "spread": true }));
+    let out = mesh_with(&registry(), &b.topo, &Model::new(), &[b.volume], &on, &Sequential).unwrap_or_else(|e| panic!("{e}"));
     let m = &out.finished.mesh;
     assert!(validate(m).is_empty(), "{:?}", validate(m));
     let all = coords(m);
@@ -318,12 +319,13 @@ fn the_shift_is_spread_evenly_over_the_layers_of_a_near_box() {
     assert_eq!(seen, 2 * (LAYERS as usize + 1));
 }
 
-/// `spread: false` is the placement without the spread; a box with no near pair is not touched by either setting.
+/// The spread is off by default and an explicit setting is recorded; either setting keeps the cells and the volume.
 #[test]
-fn the_spread_can_be_switched_off_and_only_a_near_sweep_has_it() {
+fn the_spread_is_off_by_default_and_an_explicit_setting_is_recorded() {
     let b = build(0.05);
-    let on = mesh_with(&registry(), &b.topo, &Model::new(), &[b.volume], &intent_of(&b), &Sequential).unwrap_or_else(|e| panic!("{e}"));
-    let off_intent = intent_with(&b, serde_json::json!({ "source": b.bottom, "target": b.top, "spread": false }));
+    let on_intent = intent_with(&b, serde_json::json!({ "source": b.bottom, "target": b.top, "spread": true }));
+    let on = mesh_with(&registry(), &b.topo, &Model::new(), &[b.volume], &on_intent, &Sequential).unwrap_or_else(|e| panic!("{e}"));
+    let off_intent = intent_of(&b);
     let off = mesh_with(&registry(), &b.topo, &Model::new(), &[b.volume], &off_intent, &Sequential).unwrap_or_else(|e| panic!("{e}"));
     assert!(validate(&off.finished.mesh).is_empty());
     assert_eq!(on.finished.mesh.count(MeshEntityKind::Cell), off.finished.mesh.count(MeshEntityKind::Cell));
@@ -331,8 +333,10 @@ fn the_spread_can_be_switched_off_and_only_a_near_sweep_has_it() {
     let (v_on, _) = hex_gauss_volume(&on.finished.mesh);
     let (v_off, _) = hex_gauss_volume(&off.finished.mesh);
     assert!((v_on - 2.0).abs() < 1e-12 && (v_off - 2.0).abs() < 1e-12, "{v_on} {v_off}");
-    // An exact sweep (eps = 0 cannot be built here; the box of the exact tests is in `bricks.rs`) takes no part: the
-    // switch is parsed and serialised only when it is false.
+    // The default is off (the never-worse condition of F24 item 6 fails, w613-spread.md) and is not serialised, so no
+    // recorded parameter set changes; an explicit `true` is.
     let p = sm_scheme_sweep::SweepParams::default();
-    assert!(p.spread && !serde_json::to_string(&p).expect("json").contains("spread"));
+    assert!(!p.spread && !serde_json::to_string(&p).expect("json").contains("spread"));
+    let q = sm_scheme_sweep::SweepParams { spread: true, ..p };
+    assert!(serde_json::to_string(&q).expect("json").contains("\"spread\":true"));
 }
