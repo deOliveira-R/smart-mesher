@@ -14,6 +14,8 @@ STATUS (staged commits; each commit updates this table): see section 0.
 | 2 | the flight-line rule (as written, repaired, repaired in every cell) on geometry (a) | done (section 7a) |
 | 3 | geometry (b), the slanted wedge block | done (section 7b) |
 | 4 | geometry (c), four cells around an edge, A to B to C | done (section 7c) |
+| 5 | geometry (d), planar convex cell next to a warped face | done (section 7d) |
+| 6 | cloud full run (4 geometries x 4 warps x 2 offsets x 3 seeds) | job ids in section 7e |
 
 ## 1. How to run
 
@@ -159,7 +161,7 @@ the PARAMETER. Float `t` means `fl(s)` stored in the state. Positions are never 
 `pos = fl(o + t uf)` component-wise (`o[i] + t * uf[i]`, two roundings), `flight_t = t`; the length of a step is
 `(t2 - t1) |u|`, the difference of two parameters.
 
-**State** (section 8 gives sizes): `flight_valid`, `flight_o[3]`, `flight_dir[3]`, `flight_t`, `entered_tri`
+**State** (section 9 gives sizes): `flight_valid`, `flight_o[3]`, `flight_dir[3]`, `flight_t`, `entered_tri`
 (`NONE` = no consumed event: the start of the line), plus the existing `entered_via`. The consumed event of a cell is
 the pair (`entered_via`, `entered_tri`), the crossing through which it was entered.
 
@@ -215,7 +217,7 @@ surface (the order of the perturbed line L_eps that the edge signs already descr
 | change of direction (scatter, `smrt_set_direction`) | `dir != flight_dir`: not valid by the equality; a fresh line from `pos` in the cell the particle is in (step 1; the cell may be corrected by a zero step) |
 | `smrt_set_state` / `state_in` | the equality decides; an old client's struct is garbage and fails it |
 | boundary face (leaves the mesh) | the ray ends, `flight_valid = 0` |
-| delta jump to a point inside the cell, replay of segment ends, region boundaries and reflection | NOT modelled (open, section 10) |
+| delta jump to a point inside the cell, replay of segment ends, region boundaries and reflection | NOT modelled (open, section 11) |
 
 ## 7. Results
 
@@ -228,7 +230,7 @@ the line and the events in every cell of a mesh that has a non-planar face). Eac
 ### 7a. Geometry (a): one warped quad between two cells
 
 Command: `python3 run.py --geoms a --jobs 9 --out results/a-all.json` (`results/a-all.md`, 432 s on a 10-core laptop;
-the same command on the cloud is part of the full run, section 7e). 4 warps x 2 offsets x 3 seeds, 104,715 judged lines.
+the full run on the cloud is section 7e). 4 warps x 2 offsets x 3 seeds, 104,715 judged lines.
 
 
 Columns: lines / wrong cell / lost / repeated (more consecutive sub-1e-9 crossings than the line has fan events there, +1) / chord error over B=8 eps R / INFO only: chord error over B/sin(alpha_min) / worst chord error (right sequences only). A start_* line fails if ANY candidate start cell fails
@@ -342,3 +344,170 @@ Skipped before judging (reference-only reasons: line runs in a fan triangle, cho
 
 
 Reading. `flight2` and `flight2x` (identical): zero failures on all 105,134 lines, including the diagonal lines through the edge and the starts on it (the zero-length step through B or D is made by the event order: one step of length 0, not repeated). `flight1` as written handles the diagonal lines that START away from the edge (0 failures in `edge`: the merged cluster across the faces of the cell and the consumed-cluster rule work there), but loses 20,034 lines and ends 498 in the wrong cell, mostly starts on the surface from a located cell that holds no event, and its chords are off by up to the `tie_width`.
+
+### 7d. Geometry (d): planar convex cell below, a warped face meeting two flat faces along an edge (mixed mesh)
+
+Command: `python3 run.py --geoms d --jobs 9 --out results/d-all.json` (`results/d-all.md`, about 6 min on a 10-core laptop). Cell A is an all-planar convex box; B and C above it are split by the warped face x = w y z, which meets the flat faces G1 and G2 (the top of A, split in two) along the edge. 105,154 judged lines. THIS is the geometry that tells `flight2` (all-planar cells keep today's code) from `flight2x` (the line and the events are held in every cell).
+
+
+Columns: lines / wrong cell / lost / repeated (more consecutive sub-1e-9 crossings than the line has fan events there, +1) / chord error over B=8 eps R / INFO only: chord error over B/sin(alpha_min) / worst chord error (right sequences only). A start_* line fails if ANY candidate start cell fails
+
+| geom | kind | today | flight1 | flight2 | flight2x |
+|---|---|---|---|---|---|
+| d | apex | 9619 / 87 / 5164 / 3621 / 409 / 9 / 6.36e-10 | 9619 / 190 / 552 / 0 / 824 / 0 / 1.45e-12 | 9619 / 0 / 1 / 19 / 181 / 28 / 2.00e-10 | 9619 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| d | spoke | 9436 / 5 / 2395 / 1691 / 1889 / 2 / 5.98e-04 | 9436 / 0 / 0 / 0 / 313 / 0 / 4.47e-11 | 9436 / 0 / 0 / 0 / 0 / 0 / 8.23e-15 | 9436 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| d | triplane | 9596 / 0 / 823 / 0 / 6189 / 0 / 8.16e-06 | 9596 / 823 / 0 / 0 / 0 / 0 / 8.12e-14 | 9596 / 0 / 107 / 146 / 429 / 0 / 5.06e-06 | 9596 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| d | parallel | 9387 / 14 / 2026 / 1430 / 1183 / 0 / 7.01e-10 | 9387 / 433 / 287 / 0 / 0 / 0 / 2.13e-14 | 9387 / 0 / 2 / 15 / 168 / 0 / 4.21e-10 | 9387 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| d | touch | 9621 / 95 / 5962 / 4332 / 244 / 10 / 1.52e-10 | 9621 / 104 / 616 / 0 / 988 / 0 / 1.44e-12 | 9621 / 0 / 0 / 14 / 187 / 32 / 2.89e-10 | 9621 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| d | edge | 9624 / 0 / 818 / 0 / 0 / 0 / 5.60e-14 | 9624 / 0 / 2410 / 0 / 0 / 0 / 4.33e-14 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.33e-14 | 9624 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| d | start_apex | 9624 / 0 / 8180 / 4120 / 0 / 0 / 2.75e-14 | 9624 / 0 / 8180 / 0 / 0 / 0 / 1.87e-14 | 9624 / 0 / 0 / 0 / 0 / 0 / 1.89e-14 | 9624 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| d | start_spoke | 9378 / 613 / 347 / 83 / 1872 / 61 / 3.82e-07 | 9378 / 733 / 165 / 0 / 1595 / 0 / 4.96e-10 | 9378 / 0 / 0 / 0 / 0 / 0 / 8.35e-15 | 9378 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| d | start_edge | 9624 / 0 / 4791 / 0 / 0 / 0 / 2.33e-14 | 9624 / 0 / 9624 / 0 / 0 / 0 / 0.00e+00 | 9624 / 0 / 0 / 0 / 0 / 0 / 2.95e-14 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 |
+| d | limit | 9621 / 33 / 6363 / 5186 / 558 / 50 / 1.52e-10 | 9621 / 191 / 540 / 177 / 1179 / 36 / 1.22e-10 | 9621 / 0 / 2 / 29 / 177 / 24 / 7.13e-11 | 9621 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| d | scatter | 9624 / 23 / 3096 / 1905 / 532 / 1 / 6.90e-11 | 9624 / 37 / 2191 / 0 / 657 / 0 / 4.51e-11 | 9624 / 0 / 195 / 0 / 0 / 0 / 2.78e-14 | 9624 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+
+Cost of the decisions (all steps of all runs, per step): edge-sign calls / exact-arithmetic fallbacks / fallbacks that hit an exact zero (perturbed) / exact crossing parameters / tie-break parameters on the perturbed surface
+- today: 7554206 steps; 36.34 / 1.60 / 1.57 / 0.00 / 0.00 (totals [274531602, 12071293, 11887454, 0, 0])
+- flight1: 235360 steps; 27.70 / 1.10 / 0.58 / 1.69 / 0.16 (totals [6518642, 258552, 136366, 397792, 38236])
+- flight2: 386888 steps; 20.56 / 0.71 / 0.39 / 1.06 / 0.39 (totals [7955162, 273358, 149371, 410973, 150720])
+- flight2x: 358949 steps; 27.90 / 0.82 / 0.46 / 1.31 / 0.41 (totals [10014592, 295665, 165273, 468520, 145486])
+
+Starts on the surface (start_*): lines on which EVERY candidate start cell fails (the others fail only from the wrong located cell): d/start_apex/today: 4120; d/start_spoke/today: 1920; d/start_spoke/flight1: 340
+
+Judged lines per (geometry, warp, offset, seed): min 4371, max 4398, cases x seeds 24
+
+Totals: today: lines 105154, wrong 870, lost 39965, repeated 22368, chord 12876, chord(info, conditioned bound) 133; flight1: lines 105154, wrong 2511, lost 24565, repeated 177, chord 5556, chord(info, conditioned bound) 36; flight2: lines 105154, wrong 0, lost 307, repeated 223, chord 1142, chord(info, conditioned bound) 84; flight2x: lines 105154, wrong 0, lost 0, repeated 0, chord 0, chord(info, conditioned bound) 0
+Skipped before judging (reference-only reasons: line runs in a fan triangle, chord within a factor 2 of 1e-9, or a generator without a line): d: 682 ref-skipped, 28 not generated
+
+
+Reading. `flight2x`: zero failures on all 105,154 lines, worst chord error 8.9e-16. `flight2` (the proposal's cell-level exception: an all-planar cell runs today's code) FAILS: 307 lost, 223 repeated, 1,142 chords over B (84 over the info bound) in apex, triplane, parallel, touch, limit and scatter, worst chord 5.1e-6. Cause (traced on `d/apex/9` and `d/triplane/13`): the float Cyrus-Beck exit of the convex cell A picks the lowest-id face (G1) at the G1/G2 coplanar tie while the line really crosses G2; the warped neighbour starts a fresh line from the rounded position, which is not the line A decided on, and relocates; A leaves again through G1; the two ping-pong with zero steps. I did not verify that every one of the `flight2` failures lies within about 1e-13 of the G1/G2 edge. `flight1` is worst here: 2,511 wrong cells, 24,565 lost, 177 repeated.
+
+### 7e. The full run and how it was made
+
+The full run is: 4 geometries x 4 warps (0.00775, 0.02, 0.05, 0.2) x 2 offsets x 3 seeds, 4,000 lines asked per case and seed,
+every rule, every kind. The judged lines per case and seed are at least 4,344 (a), 4,361 (b), 4,361 (c), 4,371 (d). The tables
+in 7a to 7d ARE that run (same code, same commit of the harness), done locally on a laptop, one geometry at a time
+(432 s, about 230 s, 330 s, 360 s). The same two commands were submitted to the cloud (c3d-standard-8, `--time-cap 120`):
+
+| job id | command |
+|---|---|
+| `20261221-175719-w615-protoa-ab` | `python3 docs/design/w6/w615-flight/run.py --geoms a,b --jobs 8 --out $JOB_OUT/ab.json > $JOB_OUT/ab.md` |
+| `20261221-175732-w615-protoa-cd` | `python3 docs/design/w6/w615-flight/run.py --geoms c,d --jobs 8 --out $JOB_OUT/cd.json > $JOB_OUT/cd.md` |
+
+STATUS AT COMMIT TIME: both jobs were still `submitted` (waiting in the GCE CPU queue behind other agents' jobs, 7 in line); they had not started, so NO cloud numbers exist yet. The tables here are the local run of the identical command. When the jobs finish, `job wait <id>` and `job fetch <id> <dir>` give `ab.md/ab.json` and `cd.md/cd.json`, which must equal `results/{a,b,c,d}-all.json` line for line (the harness is deterministic: fixed seeds, no clock). The jobs were left queued for that comparison; cancel with `JOB_PROJECT=auto-git job cancel <id>` if it is not wanted.
+
+Quick mode for a reviewer: `python3 run.py --quick` (warp 0.02, seed 1, 220 lines per kind, both offsets, all four geometries and
+all rules; about 6 s on 9 cores; 1,990 lines: flight2x 0 failures, flight2 11). Ablation seen only in quick mode (not a full run): `flight1rl` (the clusters and nets of `flight1`
+with the exact start and the relaxed validity of `flight2`) removes the `start_*` losses and most `limit`/`scatter` failures but
+keeps the chord errors of `apex`/`touch`/`limit` and the (d) failures: the start handling and the exact order are both needed.
+
+## 8. Changes to the proposal, each with the case that forced it
+
+1. VALIDITY AT A START. The proposal makes a line valid only if `entered_via` is a face of the cell. A located start has none, so
+   the line from a start is rebuilt every step, and after a Limit at a start it is a case-C start again. Forced by `limit`
+   in (b): `flight1` 513 repeated zero-length steps; `start_*` kinds. Change: a line may be held with `entered_via` = NONE and
+   `entered_tri` = NONE (consumed = the start).
+2. EXACT TOTAL ORDER REPLACES CLUSTERS, NETS AND `tie_width`. Forced by the chord column of `flight1`: 4,369 lines in (a), 10,986
+   in (b), 2,944 in (c), 5,556 in (d), a chord wrong by up to the cluster width (a gap of 64 eps (1 + |t| + |o|)) because the cluster
+   is entered at its first member, and by the wrong-cell/`lost` counts in `triplane` of (d) (823 wrong, a net decided by tolerance).
+   The exact order needs exact parameters (section 10).
+3. EVENTS BEHIND THE START AND RELOCATION. Forced by `start_apex` (8,000 to 10,000 lost per geometry), `start_edge` (all
+   lost in (b), (c), (d)) and `start_spoke` (about 900 wrong cells per geometry): `locate` may return a cell the line is not in,
+   and a cell that the line never touches has no event to say so. Change: the parity of the events behind the start, and the
+   cells with a face within `tol` of the start as the candidates for a relocation (chosen exactly). `tol` only enumerates; it is
+   not a decision tolerance.
+4. THE CONSUMED EVENT IS AN IDENTITY `(entered_via, entered_tri)`, NOT A PARAMETER `flight_s`. With an exact order a
+   parameter in a float cannot name an event among events that are equal in float but ordered exactly; the identity can.
+5. THE LINE IN EVERY CELL OF A MIXED MESH (`flight2x`), the proposal's all-planar-cell exception dropped. Forced by (d):
+   `flight2` has 307 lost, 223 repeated and 1,142 chords over B (section 7d). Cost: all-planar cells of a mesh with one
+   non-planar face lose bit identity with today's tracker (meshes with no non-planar face keep it); the Cyrus-Beck exit of those
+   cells is replaced by edge signs and exact parameters; section 10 item 4 gives the numbers (17 to 28 edge-sign calls per
+   step instead of 6 dot products; of the order of 37 per step for today's own rule, which rebuilds the line every step).
+6. NOT A CHANGE BUT A DEVIATION: the tie order uses a NUMERIC perturbation (id-seeded vector times 2^-400, evaluated in exact
+   rationals), not `sm-math`'s SoS. Equal in effect (a consistent total order), not equal in value.
+7. NO NEW TOLERANCE. `tie_width` is gone from the decision; `tol` (1e-6, `sm-geom-api` default) only enumerates the relocation
+   candidates; `GRAZE_COS` is not used by the flight rule; the judge's bound B = 8 eps max(R, 1) is the judge's, not the rule's.
+
+## 9. The exact state the rule needs
+
+`TrackState` (and `SmrtState`, appended after the existing fields so no offset moves; contract and ABI change as in
+`w614-track.md` section 4, major version bump of the C ABI):
+
+| field | type | size | note |
+|---|---|---|---|
+| `flight_valid` | u32 | 4 | 1 = a line is held; any other value is "no line" |
+| `flight_o` | [f64; 3] | 24 | origin of the held line |
+| `flight_dir` | [f64; 3] | 24 | the direction the pair was made with (`o2 = fl(o + dir)`) |
+| `flight_t` | f64 | 8 | parameter of `pos` on the line (validity, length of a step) |
+| `entered_tri` | u32 | 4 | the fan triangle crossed to enter (`NONE` at the start of a line); with `entered_via` it names the consumed event |
+
+Total 64 bytes with padding (7 f64 + 2 u32). Differences from `w614-track.md` section 4: `flight_s` (the end of the consumed
+cluster, a parameter) is not needed, because the consumed event is an identity, not a parameter; `entered_tri` is needed
+(the proposal had dropped it). `|u|` is recomputed from `flight_o` and `flight_dir` (one `sqrt` per step) or kept as a
+ninth double. `entered_via` may be `NONE` while a line is held (the start of a line, after a Limit).
+
+## 10. The extra exactness the rule needs, and its cost
+
+What the tracker has today: exact edge signs (`orient3d`, SoS). What `flight2x` needs on top:
+
+1. EXACT CROSSING PARAMETERS. `s = n_t.(A - o) / (n_t.u)` of every crossed triangle, to compare two events. `n_t` is a cross
+   product of two differences of floats (exact in expansion arithmetic), `n_t.(A - o)` a dot product of that with a
+   difference: a rational whose numerator and denominator are expansions; two parameters are compared by cross
+   multiplication. With a float filter (the float quotient and its error bound `eps |o| / (|n_t| |n_t.u|)`, as for the
+   edge signs) the exact comparison is needed only when two events are closer than that error: the prototype counts it
+   (section 7e: exact parameters per step) on lines made to graze, which is its worst case. Today's `tri_t` is a float
+   with no bound; near-tangent triangles (`|n_t.u|` small) can have a parameter wrong by far more than `tie_width`.
+2. THE ORDER OF EQUAL PARAMETERS. Two events with exactly equal `s` (a line through a vertex, an edge or an apex, at the
+   origin geometries: starts and lines placed exactly on them) are ordered by the perturbed surface, i.e. by the sign of the
+   first order term of `s` in the perturbation. `sm-math` has this for predicates (`orient3d_sos`) but not for parameters:
+   a new function of the size of one SoS predicate. The prototype counts these (section 7e).
+3. THE EVENTS BEHIND THE START at a fresh line (parity, relocation): the crossings of the cell's faces with `s < 0`, which
+   today's code discards (`t >= -tol`). For a cell with many faces (`C_BVH`) this is a ray query over the whole line, once per
+   fresh start (a locate, a change of direction), not per step.
+4. THE LINE AND THE EVENTS IN EVERY CELL of a mesh that has a non-planar face (section 7 change 5): the Cyrus-Beck exit of
+   a convex all-planar cell (6 dot products) is replaced by the fan edge signs of all its faces (prototype: 17 to 24 edge-sign
+   calls per step) plus the exact parameters of the crossed triangles. Meshes with only planar faces are untouched
+   (bit identity holds, checked by the warp-0 control: `flight2x` and `today` give identical counts).
+5. NOTHING ELSE: no new tolerance (`tie_width` is not used by the decision; `tol` enumerates the cells of a fresh start;
+   `GRAZE_COS`, `planarity_tol` and the quality limits are not touched).
+
+Rough size in the tracker: the event list, the exact parameter and the tie order about 250 to 400 lines in `core.rs`/`walk.rs`
+(a new `exit_flight`), the state, validity and position writing about 100 lines in `tracker.rs`, `smrt` ABI as in
+`w614-track.md`; the proof obligation moves from "a rule that cannot be shown to be exact" to "exact arithmetic that can be
+tested against this reference".
+
+## 11. What is NOT covered
+
+* Only the constructed meshes (a) to (d); the mini BEAVRS fixture was not run (no reader in standard-library Python; geometry
+  (b) at warp 0.00775 has the flatness of BEAVRS faces). One-quad fans only (warped quads with 4 ring vertices, apex = vertex
+  mean); warped faces with more than 4 vertices, triangles with a non-planar neighbour fan, and meshes with T-junctions were
+  not built.
+* `locate` is not modelled: a located start is run from EVERY cell with a face within 1e-9 of the point, and a line fails if any
+  of them fails (the number of lines on which every candidate fails is printed under the tables). The tracker's own `locate` of a
+  point on a face may be better or worse.
+* Rays start inside the mesh; entry from outside (`enter_from_outside`, the complement) is not modelled; the audit's boundary
+  starts are covered only for today's rule (`audit1728.py`).
+* The delta-tracking jump to a point inside a cell, the replay of segment ends (`segments.rs`), region boundaries and
+  reflection, `C_BVH` cells and `smrt_set_state` with a foreign struct are not modelled (listed in the entry-point table).
+* Lines whose exact reference runs inside a fan triangle over a stretch, or has a chord within a factor 2 of 1e-9, are not
+  judged (counted under each table: a few hundred of about 100,000 per geometry).
+* The floats are Python's and the operation order is that of the Rust, but nothing was compiled: the prototype shows that
+  the RULE with exact parameters and an exact order is complete, not that an implementation of the exact comparisons in
+  `sm-math` is correct, fast or numerically as cheap as the counts suggest. The simulation of simplicity is a numeric
+  perturbation of the surface (section 2), not `sm-math`'s.
+* Timings: none (Python); the cost is given in operation counts.
+
+## 12. VERDICT
+
+**The proposal as written (`flight1`) FAILS, on every geometry.** On 419,987 judged lines: 5,344 wrong cells, 76,782 lost, 699 repeated
+zero steps, 23,855 chords off by more than 8 eps R. The causes are the located start (a cell with no event cannot say the
+line is elsewhere), the tolerance width of the clusters (chords wrong by the width), and, in (d), the net of a cluster across
+a planar and a warped face.
+
+**The repaired rule, `flight2x` (section 6, changes in section 8), has ZERO failures on EVERYTHING that was run:** 4 geometries, 4 warps, 2 offsets, 3 seeds, 11 line kinds (9 on (a)), 419,987 judged lines (min 4,344 per case and seed): wrong 0, lost 0, repeated 0, chord error over B 0, worst chord
+error 8.9e-16 (a few ulp of 1), also the INFO column 0. The repair has a price and it is stated: exact crossing parameters
+and an exact order of events including a perturbation tie-break (section 10), the line held in every cell of a mixed mesh
+(section 8 change 5), and a 64 byte state (section 9). `flight2` (all-planar cells keep today's code) is NOT zero: it fails
+in (d), so the proposal's cell-level exception does not survive.
+
+This is a measurement of the rule on 4 constructed geometries in Python; section 11 lists what it does not cover. It does not show that an implementation in the tracker is correct or fast. The 'zero on everything' is a statement about the lines judged; lines skipped (reference-only reasons) are counted under each table.
