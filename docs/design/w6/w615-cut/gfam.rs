@@ -26,6 +26,8 @@ fn anatomy(label: &str, t: &MeshTracker, tm: &dyn MeshRead, parent: &[u32], list
     let mut fl_hist = [0usize; 8];
     let mut sc = Scratch::new();
     let mut shown = 0;
+    let mut lost_hist = [0usize; 9];
+    let mut causes: std::collections::BTreeMap<String, usize> = Default::default();
     for (fl, cs) in list {
         let Some((tin, _)) = hull.clip(cs.o, cs.d) else { continue };
         let tin = if cs.start { 0.0 } else { tin };
@@ -58,7 +60,7 @@ fn anatomy(label: &str, t: &MeshTracker, tm: &dyn MeshRead, parent: &[u32], list
                 }
             }
         }
-        if !l.lost && maxrun < 2 {
+        if !l.lost {
             continue;
         }
         let Ok(mut st) = t.init_state(sm_core::Point3::new(p0[0], p0[1], p0[2]), sm_core::Vector3::new(cs.d[0], cs.d[1], cs.d[2]), None, &mut sc) else {
@@ -78,7 +80,11 @@ fn anatomy(label: &str, t: &MeshTracker, tm: &dyn MeshRead, parent: &[u32], list
                 _ => break,
             }
         }
-        if shown < 60 {
+        let ed = min_edge_dist(tm, last, last);
+        let b = (0..8).find(|&i| ed < 10f64.powi(-9 + i as i32)).unwrap_or(8);
+        lost_hist[b] += 1;
+        *causes.entry(cause.clone()).or_default() += 1;
+        if shown < 12 {
             println!(
                 "W615|g-anat|anat|{label}|{fl}|{}|lost {}|max zero run {maxrun}|steps {}|cause {cause}|last crossing edge distance {:.2e}|o {:?} d {:?}",
                 cs.kind, l.lost, l.steps.len(), min_edge_dist(tm, last, last), cs.o, cs.d
@@ -86,6 +92,7 @@ fn anatomy(label: &str, t: &MeshTracker, tm: &dyn MeshRead, parent: &[u32], list
             shown += 1;
         }
     }
+    println!("W615|g-anat|lost summary|{label}|last crossing distance to the nearest edge by decade (<1e-9, <1e-8, ... <1e-2, >=1e-2): {lost_hist:?}|causes {causes:?}");
     println!("W615|g-anat|flicker hist|{label}|decades <1e-15,<1e-14,...,<1e-9,>=1e-9 (to 1e-6): {fl_hist:?}");
 }
 
@@ -209,6 +216,7 @@ fn w615_g_family_control_ordinary_tets() {
         println!("W615|gfam|control jitter {jitter}|interior vertices {}|lines {}", star.len(), list.len());
         let ec = EdgeIdx::new(&m);
         let s = Setup { m: &m, tmesh: &m, t: &t, parent: &ident, surf: &surf, pos_scale: None, pos_floor: 0.0, edges: &ec };
-        run_cases("tets-g", &format!("control jitter {jitter}"), &s, list, &interval_of);
+        run_cases("tets-g", &format!("control jitter {jitter}"), &s, list.clone(), &interval_of);
+        anatomy(&format!("control jitter {jitter}"), &t, &m, &ident, &list, &Convex::boxed([-1.0, -1.0, 0.0], [1.0, 1.0, 1.0]));
     }
 }
