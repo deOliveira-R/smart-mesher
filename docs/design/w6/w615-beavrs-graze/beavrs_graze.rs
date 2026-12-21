@@ -238,13 +238,59 @@ fn nonplanar(g: &FaceGeo) -> bool {
     g.l.len() > 3 && g.warp > PLANARITY
 }
 
-/// Is `p` inside cell `c`? Parity of a fixed generic ray against the cell's fan triangles; `None` when ambiguous.
+/// Distance from `p` to the triangle (closest point, Ericson).
+fn dist_tri(p: V3, tri: &[V3; 3]) -> f64 {
+    let [a, b, c] = *tri;
+    let (ab, ac, ap) = (sub(b, a), sub(c, a), sub(p, a));
+    let (d1, d2) = (dot(ab, ap), dot(ac, ap));
+    let q = if d1 <= 0.0 && d2 <= 0.0 {
+        a
+    } else {
+        let bp = sub(p, b);
+        let (d3, d4) = (dot(ab, bp), dot(ac, bp));
+        if d3 >= 0.0 && d4 <= d3 {
+            b
+        } else {
+            let vc = d1 * d4 - d3 * d2;
+            if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+                add(a, ab, d1 / (d1 - d3))
+            } else {
+                let cp = sub(p, c);
+                let (d5, d6) = (dot(ab, cp), dot(ac, cp));
+                if d6 >= 0.0 && d5 <= d6 {
+                    c
+                } else {
+                    let vb = d5 * d2 - d1 * d6;
+                    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+                        add(a, ac, d2 / (d2 - d6))
+                    } else {
+                        let va = d3 * d6 - d5 * d4;
+                        if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+                            add(b, sub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6)))
+                        } else {
+                            let den = 1.0 / (va + vb + vc);
+                            add(add(a, ab, vb * den), ac, vc * den)
+                        }
+                    }
+                }
+            }
+        }
+    };
+    let e = sub(p, q);
+    dot(e, e).sqrt()
+}
+
+/// Is `p` inside cell `c`? Parity of a fixed generic ray against the cell's fan triangles; `None` when ambiguous, that is when
+/// `p` is within `1e-9` of the cell's surface (a chord that rides a face plane cannot be judged) or two hits are within 1e-9.
 fn inside_cell(m: &dyn MeshRead, c: usize, p: V3) -> Option<bool> {
     let d = unit([0.371_391_2, 0.557_086_9, 0.742_781_5]);
     let mut ts: Vec<f64> = Vec::new();
     for s in m.cell_faces(CellIx::new(c)).iter() {
         let l = loop_pts(m, s.face());
         for tri in fan(&l) {
+            if dist_tri(p, &tri) < 1e-9 {
+                return None;
+            }
             if let Some(t) = mt(&tri, p, d) {
                 if t > 0.0 {
                     ts.push(t);
@@ -382,8 +428,17 @@ const TILTS: [f64; 9] = [0.0, 1e-9, -1e-9, 1e-6, -1e-6, 1e-3, -1e-3, 1e-2, -1e-2
 const OFFS: [f64; 8] = [1e-12, -1e-12, 1e-9, -1e-9, 1e-6, -1e-6, 1e-3, -1e-3];
 const START_TILTS: [f64; 5] = [0.0, 1e-6, -1e-6, 1e-2, -1e-2];
 
+/// Which lines of a face failed: any line, a bisector line, a line with tilt or offset of 1e-6 or more, both.
+#[derive(Default, Clone, Copy)]
+struct Flags {
+    all: bool,
+    bis: bool,
+    big: bool,
+    bisbig: bool,
+}
+
 /// Every line of the grazing set on one face; counters per kind.
-fn face_lines(cx: &Ctx, g: &FaceGeo, sc: &mut Scratch, rows: &mut BTreeMap<String, Cnt>, first: &mut First) {
+fn face_lines(cx: &Ctx, g: &FaceGeo, sc: &mut Scratch, rows: &mut BTreeMap<String, Cnt>, first: &mut First, fl: &mut Flags) {
     let n = g.l.len();
     let spokes: Vec<V3> = g.l.iter().map(|p| unit(sub(*p, g.apex))).collect();
     let mut dirs: Vec<(String, V3)> = Vec::new();
@@ -395,25 +450,41 @@ fn face_lines(cx: &Ctx, g: &FaceGeo, sc: &mut Scratch, rows: &mut BTreeMap<Strin
         dirs.push((format!("bisector {k}"), unit(b)));
     }
     for (dn, sp) in &dirs {
+        let kind = if dn.starts_with("spoke") { "spoke" } else { "bisector" };
+        // One family of lines: runs `f` on the counter of `key`, and records which flags the new failures set.
+        let mut run = |key: String, mag: f64, f: &mut dyn FnMut(&mut Cnt, &mut First, &mut Scratch)| {
+            let c = rows.entry(format!("{kind}: {key}")).or_default();
+            let before = c.bad();
+            f(c, first, sc);
+            if c.bad() > before {
+                fl.all = true;
+                fl.bis |= kind == "bisector";
+                fl.big |= mag >= 1e-6;
+                fl.bisbig |= kind == "bisector" && mag >= 1e-6;
+            }
+        };
         for tilt in TILTS {
-            let key = format!("line through the apex, tilt {tilt:+e}");
-            let c = rows.entry(key).or_default();
-            full_line(cx, sc, c, first, &format!("through the apex along {dn}, tilt {tilt:+e}"), g.apex, unit(add(*sp, g.nrm, tilt)));
+            let d = unit(add(*sp, g.nrm, tilt));
+            run(format!("line through the apex, tilt {tilt:+e}"), tilt.abs(), &mut |c, first, sc| {
+                full_line(cx, sc, c, first, &format!("through the apex along {dn}, tilt {tilt:+e}"), g.apex, d);
+            });
         }
         for off in OFFS {
-            let key = format!("line parallel to the mean plane, offset {off:+e}");
-            let c = rows.entry(key).or_default();
-            full_line(cx, sc, c, first, &format!("parallel along {dn}, offset {off:+e}"), add(g.apex, g.nrm, off), *sp);
+            run(format!("line parallel to the mean plane, offset {off:+e}"), off.abs(), &mut |c, first, sc| {
+                full_line(cx, sc, c, first, &format!("parallel along {dn}, offset {off:+e}"), add(g.apex, g.nrm, off), *sp);
+            });
         }
         for tilt in START_TILTS {
             let d = unit(add(*sp, g.nrm, tilt));
-            let c = rows.entry(format!("start on the apex, tilt {tilt:+e}")).or_default();
-            start_line(cx, sc, c, first, &format!("start on the apex along {dn}, tilt {tilt:+e}"), g.apex, d);
-            let c = rows.entry(format!("start on a spoke midpoint, tilt {tilt:+e}")).or_default();
-            for k in 0..n {
-                let mid = add(g.apex, sub(g.l[k], g.apex), 0.5);
-                start_line(cx, sc, c, first, &format!("start on the midpoint of spoke {k} along {dn}, tilt {tilt:+e}"), mid, d);
-            }
+            run(format!("start on the apex, tilt {tilt:+e}"), tilt.abs(), &mut |c, first, sc| {
+                start_line(cx, sc, c, first, &format!("start on the apex along {dn}, tilt {tilt:+e}"), g.apex, d);
+            });
+            run(format!("start on a spoke midpoint, tilt {tilt:+e}"), tilt.abs(), &mut |c, first, sc| {
+                for k in 0..n {
+                    let mid = add(g.apex, sub(g.l[k], g.apex), 0.5);
+                    start_line(cx, sc, c, first, &format!("start on the midpoint of spoke {k} along {dn}, tilt {tilt:+e}"), mid, d);
+                }
+            });
         }
     }
 }
@@ -435,6 +506,7 @@ struct FaceOut {
     warp: f64,
     rows: BTreeMap<String, Cnt>,
     first: First,
+    fl: Flags,
 }
 
 fn run_set(cx: &Ctx, name: &str, faces: &[usize], geos: &BTreeMap<usize, FaceGeo>, t0: Instant) -> Vec<FaceOut> {
@@ -442,8 +514,8 @@ fn run_set(cx: &Ctx, name: &str, faces: &[usize], geos: &BTreeMap<usize, FaceGeo
         .par_iter()
         .map_init(Scratch::new, |sc, &f| {
             let g = &geos[&f];
-            let mut o = FaceOut { face: f, warp: g.warp, rows: BTreeMap::new(), first: First::new() };
-            face_lines(cx, g, sc, &mut o.rows, &mut o.first);
+            let mut o = FaceOut { face: f, warp: g.warp, rows: BTreeMap::new(), first: First::new(), fl: Flags::default() };
+            face_lines(cx, g, sc, &mut o.rows, &mut o.first, &mut o.fl);
             o
         })
         .collect();
@@ -468,20 +540,38 @@ fn run_set(cx: &Ctx, name: &str, faces: &[usize], geos: &BTreeMap<usize, FaceGeo
             None => println!("W615|{name}|first {kind}|none"),
         }
     }
-    // Warp of the failing faces against all sampled faces, by decade of warp (dev / bbox diagonal).
-    let mut hist: BTreeMap<i32, (usize, usize)> = BTreeMap::new();
+    // Warp of the failing faces against all sampled faces, by decade of warp (dev / bbox diagonal). Four readings of "failing":
+    // any line; a bisector line (does not run along a spoke into a mesh vertex); a line with tilt or offset of 1e-6 or more (not
+    // in the face plane); both.
+    let mut hist: BTreeMap<i32, [usize; 5]> = BTreeMap::new();
     for o in &outs {
         let e = hist.entry(decade(o.warp)).or_default();
-        e.0 += 1;
-        e.1 += usize::from(o.rows.values().any(|c| c.bad() > 0));
+        e[0] += 1;
+        e[1] += usize::from(o.fl.all);
+        e[2] += usize::from(o.fl.bis);
+        e[3] += usize::from(o.fl.big);
+        e[4] += usize::from(o.fl.bisbig);
     }
-    for (dk, (all, bad)) in &hist {
-        println!("W615|{name}|warp decade 1e{dk}|faces {all}|failing {bad}");
+    for (dk, e) in &hist {
+        println!("W615|{name}|warp decade 1e{dk}|faces {}|failing any line {}|failing a bisector line {}|failing a line off the face plane (1e-6 or more) {}|both {}", e[0], e[1], e[2], e[3], e[4]);
     }
-    let mut wf: Vec<f64> = bad_faces.iter().map(|o| o.warp).collect();
-    wf.sort_by(f64::total_cmp);
-    if !wf.is_empty() {
-        println!("W615|{name}|warp of failing faces|min {:.3e}|median {:.3e}|max {:.3e}", wf[0], quantile(&wf, 0.5), wf[wf.len() - 1]);
+    for (label, pick) in [("any line", 0usize), ("a bisector line", 1), ("a line off the face plane", 2), ("a bisector line off the face plane", 3)] {
+        let mut wf: Vec<f64> = outs
+            .iter()
+            .filter(|o| match pick {
+                0 => o.fl.all,
+                1 => o.fl.bis,
+                2 => o.fl.big,
+                _ => o.fl.bisbig,
+            })
+            .map(|o| o.warp)
+            .collect();
+        wf.sort_by(f64::total_cmp);
+        if wf.is_empty() {
+            println!("W615|{name}|warp of faces failing {label}|none");
+        } else {
+            println!("W615|{name}|warp of faces failing {label}|count {}|min {:.3e}|median {:.3e}|max {:.3e}", wf.len(), wf[0], quantile(&wf, 0.5), wf[wf.len() - 1]);
+        }
     }
     outs
 }
