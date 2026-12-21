@@ -11,6 +11,7 @@ STATUS (staged commits; each commit updates this table): see section 0.
 | stage | content | state |
 |---|---|---|
 | 1 | independent reference, today's rule, geometry (a), before-table | done (commit 1) |
+| 2 | the flight-line rule (as written, repaired, repaired in every cell) on geometry (a) | done (section 7a) |
 
 ## 1. How to run
 
@@ -147,3 +148,121 @@ from every candidate start cell). The chord errors above B on `triplane`, `spoke
 shows they are inside the propagated bound except 91. `wrong` (a right-looking walk that ends in the wrong cell): 842, almost
 all of them `start_spoke` (a start on a spoke in a located cell the line has already left).
 
+
+## 6. The rule as finally run (`flight.py`, rule `flight2x`; implementable from this section)
+
+Notation. A line is the pair of floats `(o, o2 = fl(o + dir))`, the exact vector `u = o2 - o` (a rational: what the
+predicates see), its float `uf = fl(o2 - o)` and `|u|` (float norm of `uf`). A point of the line is `p(s) = o + s u`, `s`
+the PARAMETER. Float `t` means `fl(s)` stored in the state. Positions are never chained: while a line is held,
+`pos = fl(o + t uf)` component-wise (`o[i] + t * uf[i]`, two roundings), `flight_t = t`; the length of a step is
+`(t2 - t1) |u|`, the difference of two parameters.
+
+**State** (section 8 gives sizes): `flight_valid`, `flight_o[3]`, `flight_dir[3]`, `flight_t`, `entered_tri`
+(`NONE` = no consumed event: the start of the line), plus the existing `entered_via`. The consumed event of a cell is
+the pair (`entered_via`, `entered_tri`), the crossing through which it was entered.
+
+**Which cells.** If the mesh has no non-planar face the tracker is today's tracker, bit for bit (the rule never runs).
+If it has one, EVERY cell of the mesh runs this rule (`flight2x`). The proposal's variant "a cell whose faces are all planar
+runs today's code" (`flight2`) was run as well and is reported: it fails (section 7, change 5).
+
+**Validity (an equality).** The held line is used only if `flight_valid == 1`, all seven doubles are finite, `dir` is
+bit-identical to `flight_dir`, `entered_via` is a face of the cell (or `NONE` with `entered_tri == NONE`), and `pos` is
+bit-identical to `fl(flight_o + flight_t uf)` of the line. Anything else is a FRESH line.
+
+**Events of a cell on a line.** For every face of the cell and every fan triangle (a_i, a_j, apex) (a 3-ring: its one
+triangle) crossed by the line pair (exact edge signs `orient3d(o, o2, a, b)`, exact zeros by simulation of simplicity, as
+today): `(s, face, tri, outward)` with `s = n_t . (A - o) / (n_t . u)` EXACT (rational; `n_t.u = 0`: the parameter of the
+projected centroid), `outward` = (the line runs with the loop normal) == (the cell is the left cell of the face). The
+events are put in a TOTAL ORDER: by `s`; events with exactly equal `s` by their parameter on the symbolically perturbed
+surface (the order of the perturbed line L_eps that the edge signs already describe).
+
+**Step.**
+
+1. FRESH line (a located start, a change of direction, an old or foreign state): `o = pos`, `flight_t = 0`, consumed =
+   START (the point `s = 0`; an event with `s = 0` is behind it if it is on the negative side of the perturbation).
+   Let B be the events of the cell behind START and `net = #entering - #outward` over B (the line is inside the cell iff
+   `net == 1`, by alternation along L_eps).
+   * `net == 1`: the cell is the cell of the line; continue with 2.
+   * `net == 0` and B not empty: the last event of B is an outward crossing: take a zero-length step into the neighbour
+     across that face, entered through that very event (the neighbour holds the line, consumed = that event), and
+     decide there as in 2.
+   * `net == 0` and B empty: the located cell never contains the line (it has no event behind START): the cell of the
+     line is one of the cells `locate` can return for the point (the cells with a face within `tol` of it: the cell BVH
+     `visit_point(p, tol)` the tracker already has): take the one other than this with `net == 1` for ITS events on the
+     same line, a zero-length step into it (no consumed event, `entered_via` NONE); the next step is fresh again. `tol`
+     only enumerates the candidates; the choice is exact.
+   * otherwise (`net` not in {0, 1}): lost (`Parity`; impossible on a consistent surface, never seen).
+2. HELD or fresh-and-inside: the next event after the consumed one in the total order must be outward (else lost,
+   `Sense`); that is the EXIT: parameter `s`, face `f`, triangle `j`. `t = max(fl(s), flight_t)`. No event after: lost
+   (`NoExit`). No cluster, no net, no `tie_width`, no tolerance.
+3. `length = (t - flight_t) |u|`. If `length > max_dist`: a LIMIT step: `t' = flight_t + max_dist / |u|`,
+   `pos = fl(o + t' uf)`, `flight_t = t'`, the line and the consumed event stay (a fresh line becomes held, consumed =
+   START).
+4. Otherwise cross: `pos = fl(o + t uf)`, `flight_t = t`, `entered_via = f`, `entered_tri = j`, cell = the other cell of
+   `f`; `flight_o`, `flight_dir` stay (INHERITED, also when the crossed face is planar); `valid = 1`. If `f` has no other
+   cell the ray ends (valid cleared). The cell entered finds the same triangle `(f, j)` as an entering event in its own list
+   with the same `s`: there is nothing to estimate and nothing to agree on.
+
+**Entry points.**
+
+| entry point | what the rule does |
+|---|---|
+| `init` / `locate` | `flight_valid = 0`; the start is a fresh line (step 1) |
+| generic step through any face | the line is inherited (step 4) |
+| Limit step | line and consumed event kept, `pos = fl(o + t' uf)` (step 3) |
+| change of direction (scatter, `smrt_set_direction`) | `dir != flight_dir`: not valid by the equality; a fresh line from `pos` in the cell the particle is in (step 1; the cell may be corrected by a zero step) |
+| `smrt_set_state` / `state_in` | the equality decides; an old client's struct is garbage and fails it |
+| boundary face (leaves the mesh) | the ray ends, `flight_valid = 0` |
+| delta jump to a point inside the cell, replay of segment ends, region boundaries and reflection | NOT modelled (open, section 10) |
+
+## 7. Results
+
+Rules in the columns: `today` (section 4); `flight1` (the proposal AS WRITTEN: clusters and nets, validity needs `entered_via`,
+cells with only planar faces run today's code); `flight2` (the exact total order of events, relocation of a located start,
+relaxed validity at a start, cells with only planar faces still run today's code); `flight2x` (= section 6: `flight2` with
+the line and the events in every cell of a mesh that has a non-planar face). Each cell of a table is
+`lines / wrong cell / lost / repeated / chord > B / (info) chord > B/sin(alpha) / worst chord error`.
+
+### 7a. Geometry (a): one warped quad between two cells
+
+Command: `python3 run.py --geoms a --jobs 9 --out results/a-all.json` (`results/a-all.md`, 432 s on a 10-core laptop;
+the same command on the cloud is part of the full run, section 7e). 4 warps x 2 offsets x 3 seeds, 104,715 judged lines.
+
+
+Columns: lines / wrong cell / lost / repeated (more consecutive sub-1e-9 crossings than the line has fan events there, +1) / chord error over B=8 eps R / INFO only: chord error over B/sin(alpha_min) / worst chord error (right sequences only). A start_* line fails if ANY candidate start cell fails
+
+| geom | kind | today | flight1 | flight2 | flight2x |
+|---|---|---|---|---|---|
+| a | apex | 11736 / 0 / 9444 / 7318 / 52 / 0 / 8.74e-12 | 11736 / 0 / 0 / 0 / 150 / 0 / 6.35e-12 | 11736 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 11736 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| a | spoke | 11499 / 13 / 3597 / 2442 / 1496 / 0 / 1.82e-06 | 11499 / 0 / 0 / 0 / 459 / 0 / 2.33e-12 | 11499 / 0 / 0 / 0 / 0 / 0 / 1.33e-15 | 11499 / 0 / 0 / 0 / 0 / 0 / 1.33e-15 |
+| a | triplane | 11700 / 0 / 0 / 0 / 8052 / 0 / 1.31e-06 | 11700 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 11700 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 11700 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| a | parallel | 11424 / 0 / 1857 / 1857 / 165 / 0 / 7.98e-12 | 11424 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 11424 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 11424 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| a | touch | 11736 / 0 / 10651 / 8189 / 17 / 0 / 2.90e-11 | 11736 / 0 / 0 / 0 / 152 / 0 / 1.39e-12 | 11736 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 11736 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| a | edge | - | - | - | - |
+| a | start_apex | 11736 / 0 / 10308 / 5122 / 0 / 0 / 1.13e-14 | 11736 / 0 / 10308 / 0 / 0 / 0 / 4.44e-16 | 11736 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 | 11736 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 |
+| a | start_spoke | 11412 / 813 / 305 / 117 / 3115 / 90 / 7.71e-07 | 11412 / 875 / 101 / 0 / 2963 / 0 / 4.98e-10 | 11412 / 0 / 0 / 0 / 0 / 0 / 1.33e-15 | 11412 / 0 / 0 / 0 / 0 / 0 / 1.33e-15 |
+| a | start_edge | - | - | - | - |
+| a | limit | 11736 / 0 / 10011 / 8462 / 30 / 1 / 8.72e-12 | 11736 / 0 / 0 / 4 / 226 / 2 / 1.20e-11 | 11736 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 11736 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| a | scatter | 11736 / 16 / 4325 / 3232 / 230 / 0 / 2.10e-11 | 11736 / 25 / 2598 / 0 / 419 / 0 / 4.92e-12 | 11736 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 11736 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+
+Cost of the decisions (all steps of all runs, per step): edge-sign calls / exact-arithmetic fallbacks / fallbacks that hit an exact zero (perturbed) / exact crossing parameters / tie-break parameters on the perturbed surface
+- today: 11748339 steps; 36.93 / 1.86 / 1.83 / 0.00 / 0.00 (totals [433843538, 21853422, 21542528, 0, 0])
+- flight1: 190102 steps; 33.71 / 1.45 / 0.51 / 2.37 / 0.11 (totals [6407906, 274942, 97572, 451280, 21464])
+- flight2: 298460 steps; 24.08 / 0.91 / 0.31 / 1.32 / 0.15 (totals [7187678, 271144, 93888, 394834, 45222])
+- flight2x: 298460 steps; 24.08 / 0.91 / 0.31 / 1.32 / 0.15 (totals [7187678, 271144, 93888, 394834, 45222])
+
+Starts on the surface (start_*): lines on which EVERY candidate start cell fails (the others fail only from the wrong located cell): a/start_apex/today: 5122; a/start_spoke/today: 3133; a/start_spoke/flight1: 626
+
+Judged lines per (geometry, warp, offset, seed): min 4344, max 4389, cases x seeds 24
+
+Totals: today: lines 104715, wrong 842, lost 50498, repeated 36739, chord 13157, chord(info, conditioned bound) 91; flight1: lines 104715, wrong 900, lost 13007, repeated 4, chord 4369, chord(info, conditioned bound) 2; flight2: lines 104715, wrong 0, lost 0, repeated 0, chord 0, chord(info, conditioned bound) 0; flight2x: lines 104715, wrong 0, lost 0, repeated 0, chord 0, chord(info, conditioned bound) 0
+Skipped before judging (reference-only reasons: line runs in a fan triangle, chord within a factor 2 of 1e-9, or a generator without a line): a: 873 ref-skipped, 36 not generated
+
+
+Reading. Today's rule: the lost, repeated and wrong counts of section 5. `flight1`, the proposal as written: no ping-pong
+(repeated 4 of 104,715), the lines through the centre are no longer lost, BUT 13,007 lines are lost and 900 end in the wrong
+cell, almost all of them starts on the apex or on a spoke from the located cell that the line is not in (`start_apex`:
+10,308 of 11,736 lost, and no line is lost from EVERY candidate: the rule is right when `locate` returns the cell of the
+line and has no way to leave the other one), and 4,369 chords differ by more than B: the chord of a rule that takes the
+first member of a cluster is wrong by up to the `tie_width` (1.4e-12 at the offset). `flight2` and `flight2x` (identical
+on (a): it has no all-planar cell): zero failures on all 104,715 lines, worst chord error 1.3e-15 (a few ulp of 1).

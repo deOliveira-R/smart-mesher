@@ -200,6 +200,8 @@ def inside_v2(M, line, c):
 
 def step_flight(M, st, max_dist, mode, relax, allc=False):
     c, d = st.cell, st.dir
+    if allc and not M.any_nonplanar:  # a mesh with only planar faces never runs the rule: today's tracker, bit for bit
+        return today.step_today(M, st, max_dist)
     if not M.nonplanar_cell[c] and not allc:
         return planar_cell_step(M, st, max_dist, mode)
     fresh = not valid(M, st, relax)
@@ -210,7 +212,20 @@ def step_flight(M, st, max_dist, mode, relax, allc=False):
         st.fs, st.etri = None, None
     else:
         line = line_of(st, st.fo, st.fdir)
-    dec = (decide_v1 if mode == 1 else decide_v2)(M, st, line, c, fresh)
+    if mode == 3:
+        # ablation: the clusters and nets of flight1 for the decision, the exact start (parity, relocation) of flight2
+        dec = None
+        if fresh:
+            try:
+                d2 = decide_v2(M, st, line, c, True)
+                if d2[0] in ("zero", "relocate"):
+                    dec = d2
+            except Lost:
+                pass
+        if dec is None:
+            dec = decide_v1(M, st, line, c, fresh)
+    else:
+        dec = (decide_v1 if mode == 1 else decide_v2)(M, st, line, c, fresh)
     kind = dec[0]
     if kind == "relocate":
         _, f, n2 = dec
@@ -236,7 +251,7 @@ def step_flight(M, st, max_dist, mode, relax, allc=False):
         st.ft = tp
         st.fv, st.fo, st.fdir = 1, line.o, tuple(d)
         if fresh:
-            st.fs = _fs if mode == 1 else Fr(0)
+            st.fs = _fs if mode in (1, 3) else Fr(0)
             st.etri = None
         return max_dist, "limit"
     other = M.other(f, c)
@@ -305,7 +320,7 @@ def set_flight_new(M, st, line, t, f, j, s, mode):
     st.fv, st.fo, st.fdir, st.ft = 1, line.o, tuple(st.dir), t
     st._line = line
     st.etri = (f, j)
-    if mode == 1:
+    if mode in (1, 3):
         ev = events_of(M, line, st.cell)
         end = s
         for k in clusters(ev, line.o):
@@ -320,6 +335,7 @@ def set_flight_new(M, st, line, t, f, j, s, mode):
 RULES = {
     "flight1": lambda M, st, md: step_flight(M, st, md, 1, False),
     "flight1r": lambda M, st, md: step_flight(M, st, md, 1, True),
+    "flight1rl": lambda M, st, md: step_flight(M, st, md, 3, True),
     "flight2": lambda M, st, md: step_flight(M, st, md, 2, True),
     "flight2x": lambda M, st, md: step_flight(M, st, md, 2, True, True),
 }

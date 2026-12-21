@@ -174,6 +174,7 @@ class Mesh:
                             if sg * (dot3(f.nrm, verts[v]) - f.d) > ctol:
                                 ok = False
             self.convex.append(ok)
+        self.any_nonplanar = any(not f.planar for f in self.faces)
         self.nonplanar_cell = [any(not self.faces[i].planar for i in self.cell_faces[c]) for c in range(nc)]
         self.all_tris = [(f.ix, j, t) for f in self.faces for j, t in enumerate(f.tris)]
 
