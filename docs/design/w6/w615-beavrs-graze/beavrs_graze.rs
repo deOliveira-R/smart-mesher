@@ -428,17 +428,19 @@ const TILTS: [f64; 9] = [0.0, 1e-9, -1e-9, 1e-6, -1e-6, 1e-3, -1e-3, 1e-2, -1e-2
 const OFFS: [f64; 8] = [1e-12, -1e-12, 1e-9, -1e-9, 1e-6, -1e-6, 1e-3, -1e-3];
 const START_TILTS: [f64; 5] = [0.0, 1e-6, -1e-6, 1e-2, -1e-2];
 
-/// Which lines of a face failed: any line, a bisector line, a line with tilt or offset of 1e-6 or more, both.
+/// Which lines of a face failed. `all`: any failure of any kind. `lost`: a lost ray on any line. `lost_big`: a lost ray on a line
+/// with tilt or offset of 1e-6 or more (not riding the face plane, so no exit through a mesh vertex or edge of the plane).
+/// `lost_bis_big`: the same on a bisector line (which does not aim at a vertex either).
 #[derive(Default, Clone, Copy)]
 struct Flags {
     all: bool,
-    bis: bool,
-    big: bool,
-    bisbig: bool,
+    lost: bool,
+    lost_big: bool,
+    lost_bis_big: bool,
 }
 
 /// Every line of the grazing set on one face; counters per kind.
-fn face_lines(cx: &Ctx, g: &FaceGeo, sc: &mut Scratch, rows: &mut BTreeMap<String, Cnt>, first: &mut First, fl: &mut Flags) {
+fn face_lines(cx: &Ctx, g: &FaceGeo, sc: &mut Scratch, rows: &mut BTreeMap<String, Cnt>, first: &mut First, first_big: &mut First, fl: &mut Flags) {
     let n = g.l.len();
     let spokes: Vec<V3> = g.l.iter().map(|p| unit(sub(*p, g.apex))).collect();
     let mut dirs: Vec<(String, V3)> = Vec::new();
@@ -454,13 +456,13 @@ fn face_lines(cx: &Ctx, g: &FaceGeo, sc: &mut Scratch, rows: &mut BTreeMap<Strin
         // One family of lines: runs `f` on the counter of `key`, and records which flags the new failures set.
         let mut run = |key: String, mag: f64, f: &mut dyn FnMut(&mut Cnt, &mut First, &mut Scratch)| {
             let c = rows.entry(format!("{kind}: {key}")).or_default();
-            let before = c.bad();
-            f(c, first, sc);
-            if c.bad() > before {
-                fl.all = true;
-                fl.bis |= kind == "bisector";
-                fl.big |= mag >= 1e-6;
-                fl.bisbig |= kind == "bisector" && mag >= 1e-6;
+            let (before, lost_before) = (c.bad(), c.lost);
+            f(c, if mag >= 1e-6 { &mut *first_big } else { &mut *first }, sc);
+            fl.all |= c.bad() > before;
+            if c.lost > lost_before {
+                fl.lost = true;
+                fl.lost_big |= mag >= 1e-6;
+                fl.lost_bis_big |= kind == "bisector" && mag >= 1e-6;
             }
         };
         for tilt in TILTS {
@@ -506,6 +508,7 @@ struct FaceOut {
     warp: f64,
     rows: BTreeMap<String, Cnt>,
     first: First,
+    first_big: First,
     fl: Flags,
 }
 
@@ -514,8 +517,8 @@ fn run_set(cx: &Ctx, name: &str, faces: &[usize], geos: &BTreeMap<usize, FaceGeo
         .par_iter()
         .map_init(Scratch::new, |sc, &f| {
             let g = &geos[&f];
-            let mut o = FaceOut { face: f, warp: g.warp, rows: BTreeMap::new(), first: First::new(), fl: Flags::default() };
-            face_lines(cx, g, sc, &mut o.rows, &mut o.first, &mut o.fl);
+            let mut o = FaceOut { face: f, warp: g.warp, rows: BTreeMap::new(), first: First::new(), first_big: First::new(), fl: Flags::default() };
+            face_lines(cx, g, sc, &mut o.rows, &mut o.first, &mut o.first_big, &mut o.fl);
             o
         })
         .collect();
@@ -539,38 +542,40 @@ fn run_set(cx: &Ctx, name: &str, faces: &[usize], geos: &BTreeMap<usize, FaceGeo
             Some((f, s)) => println!("W615|{name}|first {kind}|face {f}|{s}"),
             None => println!("W615|{name}|first {kind}|none"),
         }
+        match outs.iter().find_map(|o| o.first_big.get(kind).map(|s| (o.face, s))) {
+            Some((f, s)) => println!("W615|{name}|first {kind} on a line off the face plane (tilt or offset 1e-6 or more)|face {f}|{s}"),
+            None => println!("W615|{name}|first {kind} on a line off the face plane (tilt or offset 1e-6 or more)|none"),
+        }
     }
-    // Warp of the failing faces against all sampled faces, by decade of warp (dev / bbox diagonal). Four readings of "failing":
-    // any line; a bisector line (does not run along a spoke into a mesh vertex); a line with tilt or offset of 1e-6 or more (not
-    // in the face plane); both.
+    // Warp of the failing faces against all sampled faces, by decade of warp (dev / bbox diagonal), with four readings of "failing".
     let mut hist: BTreeMap<i32, [usize; 5]> = BTreeMap::new();
     for o in &outs {
         let e = hist.entry(decade(o.warp)).or_default();
         e[0] += 1;
         e[1] += usize::from(o.fl.all);
-        e[2] += usize::from(o.fl.bis);
-        e[3] += usize::from(o.fl.big);
-        e[4] += usize::from(o.fl.bisbig);
+        e[2] += usize::from(o.fl.lost);
+        e[3] += usize::from(o.fl.lost_big);
+        e[4] += usize::from(o.fl.lost_bis_big);
     }
     for (dk, e) in &hist {
-        println!("W615|{name}|warp decade 1e{dk}|faces {}|failing any line {}|failing a bisector line {}|failing a line off the face plane (1e-6 or more) {}|both {}", e[0], e[1], e[2], e[3], e[4]);
+        println!("W615|{name}|warp decade 1e{dk}|faces {}|any failure on any line {}|a lost ray on any line {}|a lost ray on a line off the face plane (tilt or offset 1e-6 or more) {}|a lost ray on a bisector line off the face plane {}", e[0], e[1], e[2], e[3], e[4]);
     }
-    for (label, pick) in [("any line", 0usize), ("a bisector line", 1), ("a line off the face plane", 2), ("a bisector line off the face plane", 3)] {
+    for (label, pick) in [("any failure", 0usize), ("a lost ray", 1), ("a lost ray off the face plane", 2), ("a lost ray on a bisector line off the face plane", 3)] {
         let mut wf: Vec<f64> = outs
             .iter()
             .filter(|o| match pick {
                 0 => o.fl.all,
-                1 => o.fl.bis,
-                2 => o.fl.big,
-                _ => o.fl.bisbig,
+                1 => o.fl.lost,
+                2 => o.fl.lost_big,
+                _ => o.fl.lost_bis_big,
             })
             .map(|o| o.warp)
             .collect();
         wf.sort_by(f64::total_cmp);
         if wf.is_empty() {
-            println!("W615|{name}|warp of faces failing {label}|none");
+            println!("W615|{name}|warp of faces with {label}|none");
         } else {
-            println!("W615|{name}|warp of faces failing {label}|count {}|min {:.3e}|median {:.3e}|max {:.3e}", wf.len(), wf[0], quantile(&wf, 0.5), wf[wf.len() - 1]);
+            println!("W615|{name}|warp of faces with {label}|count {}|min {:.3e}|median {:.3e}|max {:.3e}", wf.len(), wf[0], quantile(&wf, 0.5), wf[wf.len() - 1]);
         }
     }
     outs
