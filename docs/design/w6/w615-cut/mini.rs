@@ -24,7 +24,7 @@ use sm_testkit::surf3::SplitMix64;
 
 use crate::beavrs_sweep::{SIZING, lines, mini};
 use crate::prism::{imported, script};
-use crate::w615cut::{Case, Mode, Setup, Surf, V3, add, cross, cut, dot, frame, loop_pts, run_cases, sub, trace, tracker_nonplanar, unit};
+use crate::w615cut::{EdgeIdx, Case, Mode, Setup, Surf, V3, add, cross, cut, dot, frame, loop_pts, run_cases, sub, trace, tracker_nonplanar, unit};
 
 const EPS: f64 = f64::EPSILON;
 
@@ -130,6 +130,15 @@ fn w615_mini_cut() {
     let (nf, nc) = (m.count(MeshEntityKind::Face), m.count(MeshEntityKind::Cell));
     let co = m.coords();
     let big = (0..m.count(MeshEntityKind::Vertex)).map(|v| co.x[v].abs().max(co.y[v].abs()).max(co.z[v].abs())).fold(0.0, f64::max);
+    // The tracker calls a face planar up to 1e-9 times the bounding-box diagonal and tracks it as a flat polygon; the reference fans
+    // it about the vertex mean, so a boundary on such a face differs by up to that much (named floor of the position tolerance).
+    let diag = {
+        let ext = |v: &[f64]| v.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), &x| (l.min(x), h.max(x)));
+        let n = m.count(MeshEntityKind::Vertex);
+        let (x, y, z) = (ext(&co.x[..n]), ext(&co.y[..n]), ext(&co.z[..n]));
+        ((x.1 - x.0).powi(2) + (y.1 - y.0).powi(2) + (z.1 - z.0).powi(2)).sqrt()
+    };
+    let pos_floor = 1e-9 * diag;
 
     // ---- (a) the cut ----
     let nonplanar: Vec<usize> = (0..nf).filter(|&f| tracker_nonplanar(m, FaceIx::new(f), 1e-9)).collect();
@@ -276,8 +285,9 @@ fn w615_mini_cut() {
             }
         }
     }
-    let su = Setup { m, tmesh: m, t: &ta, parent: &ident, surf: &surf, pos_scale: Some(big) };
-    let sc_ = Setup { m, tmesh: &c.mesh, t: &tc, parent: &c.parent, surf: &surf, pos_scale: Some(big) };
+    let (eu, ec) = (EdgeIdx::new(m), EdgeIdx::new(&c.mesh));
+    let su = Setup { m, tmesh: m, t: &ta, parent: &ident, surf: &surf, pos_scale: Some(big), pos_floor, edges: &eu };
+    let sc_ = Setup { m, tmesh: &c.mesh, t: &tc, parent: &c.parent, surf: &surf, pos_scale: Some(big), pos_floor, edges: &ec };
     let none = |_: &Case| None;
     run_cases("uncut", "mini generic", &su, seq_cases.clone(), &none);
     run_cases("cut", "mini generic", &sc_, seq_cases, &none);

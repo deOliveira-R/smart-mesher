@@ -3,7 +3,7 @@
 //! two `mod` lines in main.rs. Prints rows `W615|...`; the measurement tests do not assert on the counts of lost lines (a result
 //! is a result); they assert only that the cut itself is sound (volumes, conformity, tracker sees only flat faces).
 use crate::common::*;
-use crate::w615cut::{Case, Mode, Setup, Surf, Tally, V3, add, cut, frame, loop_pts, run_cases, unit};
+use crate::w615cut::{EdgeIdx, Case, Mode, Setup, Surf, Tally, V3, add, cut, frame, loop_pts, run_cases, unit};
 use crate::warped_wedges::slanted_block;
 use sm_mesh_api::reference::ReferenceMesh;
 use sm_mesh_api::{FaceIx, MeshRead};
@@ -89,7 +89,7 @@ fn run_mode(name: &str, delta: f64, m: &ReferenceMesh, tmesh: &ReferenceMesh, t:
 
 fn run_cases_hull(name: &str, label: &str, m: &ReferenceMesh, tmesh: &ReferenceMesh, t: &MeshTracker, parent: &[u32], surf: &Surf, list: Vec<(String, Case)>) -> Tally {
     let hull = Convex::boxed([-1.0, -1.0, 0.0], [1.0, 1.0, 1.0]);
-    let setup = Setup { m, tmesh, t, parent, surf, pos_scale: None };
+    let setup = Setup { m, tmesh, t, parent, surf, pos_scale: None, pos_floor: 0.0, edges: &EdgeIdx::new(tmesh) };
     run_cases(name, label, &setup, list, &|c: &Case| {
         let (tin, tout) = hull.clip(c.o, c.d)?;
         Some(if c.start { (0.0, tout) } else { (tin, tout) })
@@ -320,4 +320,22 @@ fn w615_grid_matches_brute() {
         }
     }
     println!("W615|grid|{n} lines: grid walk equals the brute-force scan");
+}
+
+/// `EdgeIdx` gives the brute-force distance to the nearest edge (where it is below `EDGE_CAP`, else infinity).
+#[test]
+fn w615_edge_index_matches_brute() {
+    use crate::w615cut::{EDGE_CAP, min_edge_dist};
+    let m = kuhn_mesh(6, 6, 4, 0.1);
+    let idx = EdgeIdx::build(&m, 0);
+    let mut r = rng("w615_edges");
+    let mut n = 0;
+    for _ in 0..2000 {
+        let (o, d) = iur_line(&mut r, [0.0, 0.0, 0.5], 1.0);
+        let b = add(o, d, 0.3);
+        let (x, y) = (min_edge_dist(&m, o, b), idx.min_dist(&m, o, b));
+        assert!(if x <= EDGE_CAP { x == y } else { y.is_infinite() }, "{x} vs {y}");
+        n += 1;
+    }
+    println!("W615|edges|{n} segments: EdgeIdx equals the brute-force distance below {EDGE_CAP:e}");
 }

@@ -650,7 +650,55 @@ pub fn seg_seg_dist(p1: V3, q1: V3, p2: V3, q2: V3) -> f64 {
     dot(w, w).sqrt()
 }
 
-/// Smallest distance from the segment `a b` to an edge of the faces of `m`.
+/// Index of the edges of a mesh for `min_dist`: the face boxes padded by `EDGE_CAP`, in the same grid as `Surf`.
+pub struct EdgeIdx(Surf);
+
+/// Distances to an edge above this are reported as infinite (the histograms stop at 1e-3).
+pub const EDGE_CAP: f64 = 1e-3;
+
+impl EdgeIdx {
+    pub fn new(m: &dyn MeshRead) -> Self {
+        Self::build(m, GRID_MIN_FACES)
+    }
+
+    /// With the grid from `grid_min_faces` faces on (0: always, for the test).
+    pub fn build(m: &dyn MeshRead, grid_min_faces: usize) -> Self {
+        let mut s = Surf::build(m, usize::MAX);
+        for b in &mut s.faces {
+            b.tris.clear();
+            for k in 0..3 {
+                b.lo[k] -= EDGE_CAP;
+                b.hi[k] += EDGE_CAP;
+            }
+        }
+        if s.faces.len() >= grid_min_faces {
+            s.grid = Some(Grid::new(&s.faces));
+        }
+        EdgeIdx(s)
+    }
+
+    /// Distance of the segment `a`-`b` to the nearest edge of `m` (infinite above `EDGE_CAP`); only faces whose padded box the
+    /// line through the segment passes are looked at.
+    pub fn min_dist(&self, m: &dyn MeshRead, a: V3, b: V3) -> f64 {
+        let d = sub(b, a);
+        let len = dot(d, d).sqrt();
+        let mut best = f64::INFINITY;
+        let mut one = |f: usize| {
+            let l = loop_pts(m, FaceIx::new(f));
+            for i in 0..l.len() {
+                best = best.min(seg_seg_dist(a, b, l[i], l[(i + 1) % l.len()]));
+            }
+        };
+        if len < 1e-12 {
+            (0..self.0.faces.len()).for_each(&mut one);
+        } else {
+            self.0.candidates(a, [d[0] / len, d[1] / len, d[2] / len], &mut one);
+        }
+        if best > EDGE_CAP { f64::INFINITY } else { best }
+    }
+}
+
+/// Brute-force distance of the segment to the nearest edge (used by tests of `EdgeIdx`).
 pub fn min_edge_dist(m: &dyn MeshRead, a: V3, b: V3) -> f64 {
     let mut best = f64::INFINITY;
     for f in 0..m.face_count() {
@@ -1127,6 +1175,11 @@ pub struct Setup<'a> {
     pub surf: &'a Surf,
     /// `Some(R)`: the position tolerance of a line is `max(POS_TOL, 256 (steps + 1) eps R)` (see `judge`); `None`: `POS_TOL`.
     pub pos_scale: Option<f64>,
+    /// Floor of the position tolerance (0 for none): the tracker calls a face planar up to `planarity_tol * diam`, the reference
+    /// fans it, so a boundary on such a face differs by up to that much (the mini run passes `1e-9 * bbox diagonal`).
+    pub pos_floor: f64,
+    /// Edge index of the traced mesh.
+    pub edges: &'a EdgeIdx,
 }
 
 /// Trace and judge every case (in parallel, results tallied in list order). `interval(case)` gives `(t_in, t_out)` of the line
@@ -1146,9 +1199,9 @@ pub fn run_cases(
             let Some((tin, tout)) = c.span.or_else(|| interval(c)) else { return (c.kind.clone(), None) };
             let p0 = add(c.o, c.d, tin);
             let line = trace(s.t, p0, c.d, sc);
-            let pos_tol = s.pos_scale.map_or(POS_TOL, |r| POS_TOL.max(256.0 * (line.steps.len() as f64 + 1.0) * f64::EPSILON * r));
+            let pos_tol = s.pos_scale.map_or(POS_TOL, |r| POS_TOL.max(256.0 * (line.steps.len() as f64 + 1.0) * f64::EPSILON * r)).max(s.pos_floor);
             let v = judge(s.m, s.surf, s.parent, &line, c.o, c.d, tin, tout, pos_tol);
-            let edge = if v.any() { min_edge_dist(s.tmesh, p0, add(c.o, c.d, tout)) } else { f64::INFINITY };
+            let edge = if v.any() { s.edges.min_dist(s.tmesh, p0, add(c.o, c.d, tout)) } else { f64::INFINITY };
             let what = if v.any() || v.zero_pairs { format!("{label} {name} {fl} {} o {:?} d {:?}", c.kind, c.o, c.d) } else { String::new() };
             (c.kind.clone(), Some((v, edge, what)))
         })
