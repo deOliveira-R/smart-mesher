@@ -22,7 +22,7 @@ the quality profile are untouched, the BEAVRS mini test is not edited.
    - Zero-length step pairs go up (mini: 79,648 lines with a run of 2 or more exact zero steps in the cut against 18,957 uncut; slanted: 201 against 152), but
      the longest run is 17 (mini) and 6 (slanted) in the cut, against a 100,000-step ping-pong in the uncut tracker.
    - Sequence comparisons against the reference are noisy on the mini mesh and not discriminating (section 2.3).
-5. Cost: see section 3. Tracker memory 1.68 times, cells 1.86 times.
+5. Cost: see section 3. Steps 1.99 times, tracker memory 1.68 times, cells 1.86 times; time per ray is OPEN (the c3 job never started).
 6. A real change is feasible inside the tracker build; it touches the state and therefore the C ABI (section 4). It would not make the grazing gate green by itself: the
    remaining near-edge failures would need their own rule, as they do on any tet mesh.
 
@@ -156,7 +156,22 @@ resolve them, and the position excess goes as high as 0.74 on the cut. Conclusio
 
 ## 3. Cost (F8)
 
-COST_TBD
+**Time per ray: OPEN.** The c3-standard-8 job (`20261221-210133-w615-protob-mini5`, 3 or more interleaved rounds, one thread) waited more than one hour in the Compute Engine queue
+(other agents' c3-highcpu-22 jobs ahead; 2 c3 CPUs free of the 8 needed) and was cancelled by me without starting. Timings are only valid on c3-standard-8 and no Colab or laptop time is quoted.
+The stage of `mini.rs` that measures it (`W615_ROUNDS`, default 5, uncut and cut interleaved on the generic ray set) did run to completion nowhere yet: the `W615_ROUNDS=0` Colab job skips it, so that code has never executed.
+
+Machine-independent numbers (job `20261221-205411-w615-protob-mini-colab3`, the same 7,040 generic intervals):
+
+| | uncut | cut | ratio |
+|---|---|---|---|
+| steps on the generic rays | 869,986 | 1,733,128 | 1.99 |
+| cells | 1,008,957 | 1,873,599 (888,326 tetrahedra, 55,675 pyramids, 929,598 uncut cells kept) | 1.86 |
+| cells cut | 0 | 79,359 (7.9 percent of cells; 91,201 fanned faces) | |
+| faces | 2,546,506 | 4,263,948 | 1.67 |
+| vertices added | | 170,560 | |
+| tracker memory | 380,865,558 bytes | 640,206,494 bytes | 1.68 |
+
+Steps double; whether the time per ray doubles depends on the cost per step (the cut cells are convex fast-path cells, the uncut warped cells go through the fan and the graze guard), which is what the open c3 measurement is for.
 
 ## 4. Design of the real change (not implemented)
 
@@ -204,4 +219,5 @@ No crate is edited, so no crate pin moved and `tools/cloud/run.sh crates` was no
 |---|---|
 | `20261221-205417-w615-protob-slanted4` (Colab) | all slanted numbers |
 | `20261221-205411-w615-protob-mini-colab3` (Colab) | mini correctness numbers |
-| JOB_C3_TBD | cost (c3-standard-8) |
+| `20261221-210133-w615-protob-mini5` (c3-standard-8) | time per ray: never started, cancelled after more than 1 hour in the queue |
+| `20261221-185255-w615-protob-mini-colab2` (Colab) | stage of the grazing lines without grid: cancelled at the cap, no numbers quoted |
