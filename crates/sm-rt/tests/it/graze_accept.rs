@@ -1,6 +1,7 @@
-//! W6-13 AUDIT, review follow-up: ACCEPTANCE CHECK for the tracker fix of grazing lines through the centre of a warped face
-//! (w613-audit.md sections 2a and 4 item 0). RED today (9 failing cases at delta 0.02). Not a crate test: copied into
-//! `crates/sm-rt/tests/it/` by `graze-run.sh`, together with `mod graze_accept;` in main.rs. Not to be weakened.
+//! RED GATE (ruling F27 item 2). ACCEPTANCE CHECK for the tracker fix of grazing lines through the centre of a warped face
+//! (w613-audit.md sections 2a and 4 item 0; moved from docs/design/w6/w613-audit/). RED today: 9 failing cases at delta 0.02.
+//! Ignored in the ordinary run and run, blocking, by the CI job `tracker-grazing`. When the tracker is fixed and this passes,
+//! the `ignore` and the job are removed together. Cases, bounds and assertions are not to be weakened.
 use crate::common::*;
 use crate::warped_wedges::slanted_block;
 use sm_mesh_api::{FaceIx, MeshRead};
@@ -46,6 +47,7 @@ fn apex_and_normal(m: &dyn MeshRead, f: FaceIx) -> (V3, V3) {
 /// ACCEPTANCE CHECK of the tracker fix (mechanism A needs the contract change, mechanism B `walk.rs` `exit_generic`); it lives
 /// in the harness folder, not in the crate, because it is red today (see `graze-run.sh`).
 #[test]
+#[ignore = "red gate (F27): run by the CI job tracker-grazing, which stays red until the tracker is fixed"]
 fn rays_grazing_the_centre_of_a_warped_face_are_not_lost() {
     for delta in DELTAS {
         let m = slanted_block(delta);

@@ -59,6 +59,24 @@ jobs:
           py="$(tools/ci/w3b_wheel.sh)"
           if [ -n "$py" ]; then echo "W3B_PYTHON=$py" >> "$GITHUB_ENV"; fi
       - run: cargo test --workspace --exclude sm-py --no-fail-fast
+  tracker-grazing:
+    # RED GATE (rulings.md F27 item 2). Lines that graze the centre of a warped face are lost by the tracker
+    # (w613-audit.md section 2a); this test has nine failing cases at delta 0.02. It stays red until the tracker is
+    # fixed; its cases and bounds are not weakened and this job is not made non-blocking (never continue-on-error).
+    # Its own job, so that the other checks keep their signal.
+    # When it passes: remove the `ignore` on the test and this job together.
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: tracker-grazing
+      - run: cargo test -p sm-rt --test it -- --ignored --exact graze_accept::rays_grazing_the_centre_of_a_warped_face_are_not_lost --nocapture
   python:
     runs-on: ubuntu-latest
     steps:
