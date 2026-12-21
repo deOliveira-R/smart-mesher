@@ -26,6 +26,7 @@ mod delta_world;
 mod errors;
 mod facets;
 mod flat_golden;
+mod graze_accept;
 mod graze_bound;
 mod graze_hops;
 mod hex_graze_mesh;
