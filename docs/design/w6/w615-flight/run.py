@@ -129,7 +129,9 @@ def one_line(M, spec, rules, B):
         nfail = 0
         for sc in spec["starts"]:
             st = today.St(sc, P0, d)
+            s0 = list(STATS)
             steps, status, nc, runs = run_ray(M, step, st, spec["limits"])
+            COST[name] = [a + b - c for a, b, c in zip(COST.get(name, [0] * 6), [len(steps)] + STATS, [0] + s0)]
             j = judge(M, ref, steps, status, nc, runs, B)
             j["start"] = sc
             nfail += bool(j["lost"] or j["wrong"] or j["chord"] or j["repeat"])
@@ -144,6 +146,7 @@ def one_line(M, spec, rules, B):
 
 
 _MESH = {}
+COST = {}  # per rule in this process: steps, edge-sign calls, exact fallbacks, perturbed calls, exact parameters, tie-break parameters
 
 
 def get_mesh(g, w, o):
@@ -161,6 +164,7 @@ def task(a):
     B = 8 * EPS * max(R, 1.0)
     rules = {k: RULES[k] for k in rule_names}
     case = f"{g}/{w}/{o}"
+    c_start = {k: list(v) for k, v in COST.items()}
     acc = {k: dict(lines=0, lost=0, wrong=0, chord=0, chord2=0, repeat=0, allfail=0, err=0.0, first=None) for k in rules}
     skipped = 0
     gen_none = 0
@@ -187,7 +191,7 @@ def task(a):
             if (j["lost"] or j["wrong"] or j["chord"] or j["repeat"]) and a_["first"] is None:
                 a_["first"] = dict(case=case, seed=seed, kind=kind, i=i, P0=spec["P0"], d=spec["d"], limits=spec["limits"],
                                    judgement={x: j.get(x) for x in ("lost", "wrong", "chord", "repeat", "err", "info", "start", "ref", "trk")})
-    return (g, w, o, seed, kind), acc, skipped, gen_none, B
+    return (g, w, o, seed, kind), acc, skipped, gen_none, B, {k: [a - b for a, b in zip(v, c_start.get(k, [0] * 6))] for k, v in COST.items()}
 
 
 def main():
@@ -210,7 +214,7 @@ def main():
     seeds, kinds, rule_names = [int(x) for x in a.seeds.split(",")], a.kinds.split(","), a.rules.split(",")
     tasks = []
     for g in geoms:
-        gk = [k for k in kinds if not (g == "a" and k.endswith("edge") or k == "edge")]  # (a) has no shared edge
+        gk = [k for k in kinds if not (g == "a" and k in ("edge", "start_edge"))]  # (a) has no shared edge
         per = max(int(a.n * 1.1 / len(gk)) + 1, 1)  # generated per kind; judged lines are fewer (printed below)
         for w in warps:
             for o in offs:
@@ -230,7 +234,10 @@ def main():
     firsts = {}
     cases = {}
     perseed = {}
-    for (g, w, o, s, k), acc, sk, gn, B in results:
+    cost = {}
+    for (g, w, o, s, k), acc, sk, gn, B, cs in results:
+        for r, v in cs.items():
+            cost[r] = [a + b for a, b in zip(cost.get(r, [0] * 6), v)]
         for r, v in acc.items():
             if r == rule_names[0]:
                 perseed[(g, w, o, s)] = perseed.get((g, w, o, s), 0) + v['lines']
@@ -264,6 +271,11 @@ def main():
                     tot[r][f] += x[f]
                 row.append(f"{x['lines']} / {x['wrong']} / {x['lost']} / {x['repeat']} / {x['chord']} / {x['chord2']} / {x['err']:.2e}")
             print(f"| {g} | {k} | " + " | ".join(row) + " |")
+    print("\nCost of the decisions (all steps of all runs, per step): edge-sign calls / exact-arithmetic fallbacks / fallbacks that hit an exact zero (perturbed) / exact crossing parameters / tie-break parameters on the perturbed surface")
+    for r_ in rules:
+        c_ = cost.get(r_)
+        if c_ and c_[0]:
+            print(f"- {r_}: {c_[0]} steps; " + " / ".join(f"{x / c_[0]:.2f}" for x in c_[1:]) + f" (totals {c_[1:]})")
     print("\nStarts on the surface (start_*): lines on which EVERY candidate start cell fails (the others fail only from the wrong located cell): "
           + "; ".join(f"{g}/{k}/{r}: {agg[(g, k, r)]['allfail']}" for g in geoms for k in kinds if k.startswith("start") for r in rules if (g, k, r) in agg and agg[(g, k, r)]["allfail"]))
     print(f"\nJudged lines per (geometry, warp, offset, seed): min {min(perseed.values())}, max {max(perseed.values())}, cases x seeds {len(perseed)}")

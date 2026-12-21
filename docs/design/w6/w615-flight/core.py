@@ -16,6 +16,7 @@ PLANARITY_TOL = 1e-9
 GRAZE_COS = 1e-9
 EPSIL = Fr(1, 2 ** 400)  # numeric stand-in of the symbolic epsilon of the perturbation
 NONE = -1
+STATS = [0, 0, 0, 0, 0]  # edge-sign calls, exact fallbacks, perturbed (exact-zero) calls, exact parameters, tie-break parameters
 
 
 def sub3(a, b): return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -70,6 +71,7 @@ def es(line, ia, pa, ib, pb, perturb=True):
     """Sign of d.((a - o) x (b - o)) for the line pair; antisymmetric in (a, b). Float filter, then exact; an exact
     zero is resolved by displacing every vertex v by EPSIL * pert(v) (consistent for all callers: the line is crossed
     against ONE perturbed surface). With perturb=False an exact zero is returned as 0."""
+    STATS[0] += 1
     o = line.o
     d = sub3(line.o2, o)
     x = sub3(pa, o)
@@ -80,6 +82,7 @@ def es(line, ia, pa, ib, pb, perturb=True):
             + abs(d[2]) * (abs(x[0] * y[1]) + abs(x[1] * y[0])))
     if abs(s) > 1e-14 * perm:
         return 1 if s > 0 else -1
+    STATS[1] += 1
     of, dx = line.of, line.dex
     xa = (Fr(pa[0]) - of[0], Fr(pa[1]) - of[1], Fr(pa[2]) - of[2])
     xb = (Fr(pb[0]) - of[0], Fr(pb[1]) - of[1], Fr(pb[2]) - of[2])
@@ -88,6 +91,7 @@ def es(line, ia, pa, ib, pb, perturb=True):
         return 1 if v > 0 else -1
     if not perturb:
         return 0
+    STATS[2] += 1
     wa, wb = pert(ia), pert(ib)
     xa = tuple(xa[i] + EPSIL * wa[i] for i in range(3))
     xb = tuple(xb[i] + EPSIL * wb[i] for i in range(3))
@@ -218,6 +222,7 @@ class Mesh:
     def tri_s(self, line, f, j):
         """Exact parameter (units of dex) of the plane intersection of fan triangle j of face f; for a triangle the
         line runs in the plane of (n.d = 0) the parameter of the centroid's projection, like the tracker's fallback."""
+        STATS[3] += 1
         t = self.faces[f].tris[j]
         nd = t.n[0] * line.dex[0] + t.n[1] * line.dex[1] + t.n[2] * line.dex[2]
         of = line.of
@@ -229,6 +234,7 @@ class Mesh:
     def tri_s_eps(self, line, f, j):
         """Parameter on the symbolically perturbed triangle (numeric EPSIL): breaks exact ties between events in the
         order of the perturbed line L_eps (the order a tracker with SoS would have)."""
+        STATS[4] += 1
         t = self.faces[f].tris[j]
         P = []
         for v, p in zip(t.ids, t.pts):
