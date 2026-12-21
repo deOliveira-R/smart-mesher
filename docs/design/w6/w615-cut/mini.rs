@@ -174,6 +174,17 @@ fn w615_mini_cut() {
     // ---- (b) generic rays ----
     let surf = Surf::new(m);
     stamp("reference surface", t0);
+    let brute = Surf::build(m, usize::MAX);
+    let mut checked = 0;
+    for k in 0..40 {
+        let f = FaceIx::new(warped[k * warped.len() / 40] as usize);
+        let (ap, nrm, _) = frame(m, f);
+        let d = unit([0.3 + 0.01 * k as f64, 0.5, 0.8 + nrm[2] * 0.1]);
+        assert_eq!(surf.crossings(ap, d, false), brute.crossings(ap, d, false), "grid vs brute, face {}", f.get());
+        checked += 1;
+    }
+    println!("W615|mini|grid|{checked} lines: the grid walk equals the brute-force scan over all {nf} faces");
+    drop(brute);
     let warped: Vec<u32> = nonplanar.iter().filter(|&&f| m.face_right(FaceIx::new(f)).is_some()).map(|&f| f as u32).collect();
     let mut rng = SplitMix64(0x5713_0000_0000_0001);
     let mut seeds: Vec<(u32, usize, f64, f64, f64, f64)> = Vec::with_capacity(nrays);

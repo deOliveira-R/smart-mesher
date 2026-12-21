@@ -296,3 +296,28 @@ fn w615_lost_anatomy() {
         }
     }
 }
+
+/// The grid walk of `Surf` gives the same crossings as the brute-force scan (random lines, lines along edges, lines in planes).
+#[test]
+fn w615_grid_matches_brute() {
+    let m = kuhn_mesh(6, 6, 4, 0.1);
+    let (brute, grid) = (Surf::build(&m, usize::MAX), Surf::build(&m, 0));
+    let mut r = rng("w615_grid");
+    let mut n = 0;
+    for _ in 0..3000 {
+        let (o, d) = iur_line(&mut r, [0.0, 0.0, 0.5], 1.5);
+        for bo in [false, true] {
+            assert_eq!(brute.crossings(o, d, bo), grid.crossings(o, d, bo), "line {o:?} {d:?} boundary_only {bo}");
+            n += 1;
+        }
+    }
+    // lines through vertices along coordinate axes and diagonals
+    for k in 0..200 {
+        let o = [-1.0 + 0.01 * k as f64, -1.0 + (k % 7) as f64 / 3.0, 0.25];
+        for d in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], unit([1.0, 1.0, 0.0]), unit([1.0, 1.0, 1.0])] {
+            assert_eq!(brute.crossings(o, d, false), grid.crossings(o, d, false), "line {o:?} {d:?}");
+            n += 1;
+        }
+    }
+    println!("W615|grid|{n} lines: grid walk equals the brute-force scan");
+}

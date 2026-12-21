@@ -297,14 +297,35 @@ struct FaceBox {
     boundary: bool,
 }
 
-/// The fan surface of every face of the ORIGINAL mesh, with a box prefilter.
+/// The fan surface of every face of the ORIGINAL mesh, with a box prefilter and, for a large mesh, a uniform grid of the face boxes
+/// (so that a line meets only the faces whose boxes it passes; the result is the same as the brute-force scan, which a test checks).
 pub struct Surf {
     faces: Vec<FaceBox>,
+    grid: Option<Grid>,
+}
+
+struct Grid {
+    lo: V3,
+    h: V3,
+    n: [usize; 3],
+    off: Vec<u32>,
+    ids: Vec<u32>,
+}
+
+thread_local! {
+    /// Mailbox of the grid walk: the stamp of the last line that looked at a face.
+    static MARK: std::cell::RefCell<(Vec<u32>, u32)> = const { std::cell::RefCell::new((Vec::new(), 0)) };
 }
 
 impl Surf {
+    /// Brute-force scan for a mesh of at most `GRID_MIN_FACES` faces, a grid above.
     pub fn new(m: &dyn MeshRead) -> Self {
-        let faces = (0..m.face_count())
+        Self::build(m, GRID_MIN_FACES)
+    }
+
+    /// With the grid whatever the size (tests), or never (`usize::MAX`).
+    pub fn build(m: &dyn MeshRead, grid_min_faces: usize) -> Self {
+        let faces: Vec<FaceBox> = (0..m.face_count())
             .map(|f| {
                 let l = loop_pts(m, FaceIx::new(f));
                 let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -317,7 +338,77 @@ impl Surf {
                 FaceBox { tris: fan(&l), lo, hi, boundary: m.face_right(FaceIx::new(f)).is_none() }
             })
             .collect();
-        Surf { faces }
+        let grid = (faces.len() >= grid_min_faces).then(|| Grid::new(&faces));
+        Surf { faces, grid }
+    }
+
+    /// Calls `f` once per face whose (padded) box the line may pass: all faces, or those of the grid voxels it walks.
+    fn candidates(&self, o: V3, d: V3, f: &mut dyn FnMut(usize)) {
+        let Some(g) = &self.grid else {
+            (0..self.faces.len()).for_each(f);
+            return;
+        };
+        // clip the line to the grid box
+        let hi = [g.lo[0] + g.h[0] * g.n[0] as f64, g.lo[1] + g.h[1] * g.n[1] as f64, g.lo[2] + g.h[2] * g.n[2] as f64];
+        let (mut ta, mut tb) = (f64::NEG_INFINITY, f64::INFINITY);
+        for k in 0..3 {
+            if d[k].abs() < 1e-300 {
+                if o[k] < g.lo[k] || o[k] > hi[k] {
+                    return;
+                }
+            } else {
+                let (a, b) = ((g.lo[k] - o[k]) / d[k], (hi[k] - o[k]) / d[k]);
+                ta = ta.max(a.min(b));
+                tb = tb.min(a.max(b));
+            }
+        }
+        if ta > tb {
+            return;
+        }
+        MARK.with(|cell| {
+            let (marks, stamp) = &mut *cell.borrow_mut();
+            if marks.len() != self.faces.len() {
+                *marks = vec![0; self.faces.len()];
+                *stamp = 0;
+            }
+            *stamp += 1;
+            let st = *stamp;
+            // Amanatides-Woo walk from the entry point
+            let p = |t: f64| [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+            let p0 = p(ta);
+            let mut ix = [0i64; 3];
+            let (mut tmax, mut tdel, mut step) = ([f64::INFINITY; 3], [f64::INFINITY; 3], [0i64; 3]);
+            for k in 0..3 {
+                ix[k] = (((p0[k] - g.lo[k]) / g.h[k]).floor() as i64).clamp(0, g.n[k] as i64 - 1);
+                if d[k] > 0.0 {
+                    step[k] = 1;
+                    tdel[k] = g.h[k] / d[k];
+                    tmax[k] = (g.lo[k] + g.h[k] * (ix[k] + 1) as f64 - o[k]) / d[k];
+                } else if d[k] < 0.0 {
+                    step[k] = -1;
+                    tdel[k] = -g.h[k] / d[k];
+                    tmax[k] = (g.lo[k] + g.h[k] * ix[k] as f64 - o[k]) / d[k];
+                }
+            }
+            loop {
+                let v = (ix[2] as usize * g.n[1] + ix[1] as usize) * g.n[0] + ix[0] as usize;
+                for &fi in &g.ids[g.off[v] as usize..g.off[v + 1] as usize] {
+                    if marks[fi as usize] != st {
+                        marks[fi as usize] = st;
+                        f(fi as usize);
+                    }
+                }
+                let k = if tmax[0] <= tmax[1] && tmax[0] <= tmax[2] { 0 } else if tmax[1] <= tmax[2] { 1 } else { 2 };
+                if tmax[k] > tb || step[k] == 0 {
+                    break;
+                }
+                ix[k] += step[k];
+                if ix[k] < 0 || ix[k] >= g.n[k] as i64 {
+                    break;
+                }
+                tmax[k] += tdel[k];
+            }
+        });
     }
 
     /// Sorted crossings of the line with the fan surface: `(parameter, faces met there)`, hits within `1e-9` merged (their face
@@ -326,9 +417,10 @@ impl Surf {
     pub fn crossings(&self, o: V3, d: V3, boundary_only: bool) -> (Vec<(f64, Vec<u32>)>, bool) {
         let mut out: Vec<(f64, u32)> = Vec::new();
         let mut in_surface = false;
-        for (fi, b) in self.faces.iter().enumerate() {
+        self.candidates(o, d, &mut |fi| {
+            let b = &self.faces[fi];
             if boundary_only && !b.boundary {
-                continue;
+                return;
             }
             let (mut t0, mut t1) = (f64::NEG_INFINITY, f64::INFINITY);
             let mut ok = true;
@@ -346,7 +438,7 @@ impl Surf {
                 }
             }
             if !ok || t0 > t1 {
-                continue;
+                return;
             }
             let mut mine: Vec<f64> = Vec::new();
             for tri in &b.tris {
@@ -381,7 +473,7 @@ impl Surf {
                 }
             }
             out.extend(mine.into_iter().map(|t| (t, fi as u32)));
-        }
+        });
         out.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let mut merged: Vec<(f64, Vec<u32>)> = Vec::new();
         for (t, f) in out {
@@ -395,6 +487,66 @@ impl Surf {
             }
         }
         (merged, in_surface)
+    }
+}
+
+const GRID_MIN_FACES: usize = 20_000;
+
+impl Grid {
+    fn new(faces: &[FaceBox]) -> Self {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for b in faces {
+            for k in 0..3 {
+                lo[k] = lo[k].min(b.lo[k] - 1e-9);
+                hi[k] = hi[k].max(b.hi[k] + 1e-9);
+            }
+        }
+        let ext = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+        // about two faces per voxel on average
+        let vol = ext[0].max(1e-9) * ext[1].max(1e-9) * ext[2].max(1e-9);
+        let hh = (vol / (faces.len() as f64 / 2.0)).cbrt();
+        let n = [0, 1, 2].map(|k| ((ext[k] / hh).ceil() as usize).clamp(1, 4096));
+        let h = [0, 1, 2].map(|k| (ext[k] / n[k] as f64).max(1e-12));
+        let range = |b: &FaceBox| -> ([usize; 3], [usize; 3]) {
+            let (mut a, mut z) = ([0usize; 3], [0usize; 3]);
+            for k in 0..3 {
+                let (l, u) = (b.lo[k] - 1e-9, b.hi[k] + 1e-9);
+                a[k] = (((l - lo[k]) / h[k]).floor().max(0.0) as usize).min(n[k] - 1);
+                z[k] = (((u - lo[k]) / h[k]).floor().max(0.0) as usize).min(n[k] - 1);
+            }
+            (a, z)
+        };
+        let nvox = n[0] * n[1] * n[2];
+        let mut cnt = vec![0u32; nvox + 1];
+        for b in faces {
+            let (a, z) = range(b);
+            for iz in a[2]..=z[2] {
+                for iy in a[1]..=z[1] {
+                    for ix in a[0]..=z[0] {
+                        cnt[(iz * n[1] + iy) * n[0] + ix + 1] += 1;
+                    }
+                }
+            }
+        }
+        for v in 0..nvox {
+            cnt[v + 1] += cnt[v];
+        }
+        let off = cnt.clone();
+        let mut fill = cnt;
+        let mut ids = vec![0u32; off[nvox] as usize];
+        for (fi, b) in faces.iter().enumerate() {
+            let (a, z) = range(b);
+            for iz in a[2]..=z[2] {
+                for iy in a[1]..=z[1] {
+                    for ix in a[0]..=z[0] {
+                        let v = (iz * n[1] + iy) * n[0] + ix;
+                        ids[fill[v] as usize] = fi as u32;
+                        fill[v] += 1;
+                    }
+                }
+            }
+        }
+        Grid { lo, h, n, off, ids }
     }
 }
 
