@@ -1226,3 +1226,121 @@ pub fn run_cases(
     row(label, name, "ALL", &total);
     total
 }
+
+// ---- the g family (added after the review): lines through the NEW vertex g, the centre of a cut cell, and along the new edges ----
+
+/// A uniformly random unit vector (SplitMix64::unit is uniform in [-1, 1)).
+pub fn rdir(r: &mut sm_testkit::surf3::SplitMix64) -> V3 {
+    let z = r.unit();
+    let ph = (r.unit() + 1.0) * std::f64::consts::PI;
+    let s = (1.0 - z * z).max(0.0).sqrt();
+    [s * ph.cos(), s * ph.sin(), z]
+}
+
+/// A random unit vector perpendicular to `d`.
+pub fn perp(d: V3, r: &mut sm_testkit::surf3::SplitMix64) -> V3 {
+    unit(cross(d, rdir(r)))
+}
+
+fn push_both(out: &mut Vec<(String, Case)>, fl: &str, kind: &str, o: V3, d: V3, both: bool) {
+    let dirs: Vec<V3> = if both { vec![d, [-d[0], -d[1], -d[2]]] } else { vec![d] };
+    for dd in dirs {
+        out.push((fl.to_owned(), Case { kind: format!("{kind} line"), o, d: dd, start: false, span: None }));
+        out.push((fl.to_owned(), Case { kind: format!("{kind} start"), o, d: dd, start: true, span: None }));
+    }
+}
+
+/// The lines through the centre `g` of the cut cells `pcs` (original cell ids; `parent` maps the pieces of `cm` to them):
+/// from `g` toward every vertex of its pieces, the midpoint of every edge of its pieces, the centroid of every face of its
+/// pieces and 48 random directions (both signs); from `g` offset 1e-9 and 1e-6 in a random perpendicular direction toward each
+/// piece vertex (both signs); and from each piece vertex toward `g` (ONE direction, into the cell: a start on a vertex going
+/// away from `g` can leave the model, which is not a tracker question). The lines depend on the cut mesh only, not on a result.
+pub fn g_cases(m: &dyn MeshRead, cm: &dyn MeshRead, parent: &[u32], pcs: &[usize], r: &mut sm_testkit::surf3::SplitMix64) -> Vec<(String, Case)> {
+    let want: std::collections::BTreeSet<usize> = pcs.iter().copied().collect();
+    let mut kids: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+    for (c, &p) in parent.iter().enumerate() {
+        if want.contains(&(p as usize)) {
+            kids.entry(p as usize).or_default().push(c);
+        }
+    }
+    let mut out = Vec::new();
+    for &pc in pcs {
+        let Some(kid) = kids.get(&pc) else { continue };
+        if kid.len() < 2 {
+            continue; // not cut
+        }
+        let g = cell_volume_centroid(m, CellIx::new(pc)).1;
+        let g = [g.x, g.y, g.z];
+        let mut verts: std::collections::BTreeSet<usize> = Default::default();
+        let mut edges: std::collections::BTreeSet<(usize, usize)> = Default::default();
+        let mut fcent: Vec<V3> = Vec::new();
+        for &c in kid {
+            for sf in cm.cell_faces(CellIx::new(c)) {
+                let l: Vec<usize> = cm.face_vertices(sf.face()).iter().map(|v| v.get()).collect();
+                let p: Vec<V3> = l.iter().map(|&v| pt(cm, v)).collect();
+                fcent.push(p.iter().fold([0.0; 3], |a, q| add(a, *q, 1.0 / p.len() as f64)));
+                for i in 0..l.len() {
+                    verts.insert(l[i]);
+                    let (a, b) = (l[i], l[(i + 1) % l.len()]);
+                    edges.insert((a.min(b), a.max(b)));
+                }
+            }
+        }
+        let fl = format!("parent {pc}");
+        for &v in &verts {
+            let p = pt(cm, v);
+            if dot(sub(p, g), sub(p, g)) < 1e-20 {
+                continue;
+            }
+            let d = unit(sub(p, g));
+            push_both(&mut out, &fl, "g toward piece vertex", g, d, true);
+            for off in [1e-9, 1e-6] {
+                push_both(&mut out, &fl, &format!("g+{off:e} toward piece vertex"), add(g, perp(d, r), off), d, true);
+            }
+            push_both(&mut out, &fl, "piece vertex toward g", p, [-d[0], -d[1], -d[2]], false);
+        }
+        for &(a, b) in &edges {
+            let (pa, pb) = (pt(cm, a), pt(cm, b));
+            let mid = add(pa, sub(pb, pa), 0.5);
+            if dot(sub(mid, g), sub(mid, g)) < 1e-20 {
+                continue;
+            }
+            push_both(&mut out, &fl, "g toward edge midpoint", g, unit(sub(mid, g)), true);
+        }
+        for c in &fcent {
+            push_both(&mut out, &fl, "g toward face centroid", g, unit(sub(*c, g)), true);
+        }
+        for _ in 0..48 {
+            push_both(&mut out, &fl, "g random dir", g, rdir(r), true);
+        }
+    }
+    out
+}
+
+/// Extra lines through the apex of the fanned faces `faces` (interior): along each spoke with a RANDOM perpendicular tilt of 1e-10
+/// and 1e-7 (four each), toward the centre `g` of each of its two cells, and 16 random directions.
+pub fn apex_cases(m: &dyn MeshRead, faces: &[usize], r: &mut sm_testkit::surf3::SplitMix64) -> Vec<(String, Case)> {
+    let mut out = Vec::new();
+    for &f in faces {
+        let f = FaceIx::new(f);
+        let a = face_apex(m, f);
+        let ap = [a.x, a.y, a.z];
+        let fl = format!("face {}", f.get());
+        for v in m.face_vertices(f) {
+            let sp = unit(sub(pt(m, v.get()), ap));
+            for tilt in [1e-10, 1e-7] {
+                for _ in 0..4 {
+                    push_both(&mut out, &fl, &format!("apex spoke random tilt {tilt:e}"), ap, unit(add(sp, perp(sp, r), tilt)), true);
+                }
+            }
+        }
+        for c in [Some(m.face_left(f).get()), m.face_right(f).map(|x| x.get())].into_iter().flatten() {
+            let g = cell_volume_centroid(m, CellIx::new(c)).1;
+            push_both(&mut out, &fl, "apex toward g", ap, unit(sub([g.x, g.y, g.z], ap)), true);
+        }
+        for _ in 0..16 {
+            push_both(&mut out, &fl, "apex random dir", ap, rdir(r), true);
+        }
+    }
+    out
+}

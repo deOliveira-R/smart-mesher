@@ -10,7 +10,8 @@ D=$(pwd)/docs/design/w6/w615-cut
 { date; nproc; git log --oneline -1; } >> "$OUT/summary.txt" 2>&1
 cp "$D/cut.rs" crates/sm-rt/tests/it/w615cut.rs
 cp "$D/slanted.rs" crates/sm-rt/tests/it/w615slanted.rs
-printf 'mod w615cut;\nmod w615slanted;\n' >> crates/sm-rt/tests/it/main.rs
+cp "$D/gfam.rs" crates/sm-rt/tests/it/w615gfam.rs
+printf 'mod w615cut;\nmod w615slanted;\nmod w615gfam;\n' >> crates/sm-rt/tests/it/main.rs
 cargo test --release -p sm-rt --test it w615 -- --nocapture --test-threads=1 > "$OUT/slanted.log" 2>&1
 echo "slanted exit $?" >> "$OUT/summary.txt"
 grep -E 'test result|panicked|^test ' "$OUT/slanted.log" >> "$OUT/summary.txt"

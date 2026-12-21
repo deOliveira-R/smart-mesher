@@ -149,7 +149,7 @@ fn w615_slanted_lines() {
 
 // ---- the control: an ordinary tetrahedral mesh (Kuhn split of a jittered grid), the same lines along its own edges ----
 
-fn kuhn_mesh(nx: usize, ny: usize, nz: usize, jitter: f64) -> sm_mesh_api::reference::ReferenceMesh {
+pub fn kuhn_mesh(nx: usize, ny: usize, nz: usize, jitter: f64) -> sm_mesh_api::reference::ReferenceMesh {
     use sm_mesh_api::CellShape;
     use sm_testkit::meshes::{CellSpec, build_mesh};
     let mut r = sm_testkit::surf3::SplitMix64(0x6155_0000_0000_0615);

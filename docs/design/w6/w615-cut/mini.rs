@@ -274,50 +274,7 @@ fn w615_mini_cut() {
     };
     check("uncut", &ta);
     check("cut", &tc);
-    // sequence of parents against the sorted crossings of the uncut fan surface, first `nseq` rays
-    let ident: Vec<u32> = (0..nc as u32).collect();
-    let mut seq_cases: Vec<(String, Case)> = Vec::new();
-    'o: for (i, r) in rays.iter().enumerate() {
-        for &(a, b) in &r.iv {
-            seq_cases.push((format!("ray {i}"), Case { kind: "generic".into(), o: add(r.o, r.d, a), d: r.d, start: false, span: Some((0.0, b - a)) }));
-            if seq_cases.len() >= nseq {
-                break 'o;
-            }
-        }
-    }
-    let (eu, ec) = (EdgeIdx::new(m), EdgeIdx::new(&c.mesh));
-    let su = Setup { m, tmesh: m, t: &ta, parent: &ident, surf: &surf, pos_scale: Some(big), pos_floor, edges: &eu };
-    let sc_ = Setup { m, tmesh: &c.mesh, t: &tc, parent: &c.parent, surf: &surf, pos_scale: Some(big), pos_floor, edges: &ec };
-    let none = |_: &Case| None;
-    run_cases("uncut", "mini generic", &su, seq_cases.clone(), &none);
-    run_cases("cut", "mini generic", &sc_, seq_cases, &none);
-    stamp("generic sequence", t0);
-
-    // ---- (c) grazing lines through the apex of formerly warped faces ----
-    let step = (warped.len() / nfaces.max(1)).max(1);
-    let picked: Vec<u32> = warped.iter().copied().step_by(step).take(nfaces).collect();
-    println!("W615|mini|grazing|faces picked {} of {} warped interior faces (stride {step})", picked.len(), warped.len());
-    let mut list: Vec<(String, Case)> = Vec::new();
-    for (idx, &f) in picked.iter().enumerate() {
-        for cs in cases_mini(m, FaceIx::new(f as usize), idx % 10 == 0) {
-            list.push((format!("face {f}"), cs));
-        }
-    }
-    println!("W615|mini|grazing|lines {}", list.len());
-    let interval = |c: &Case| -> Option<(f64, f64)> {
-        let (h, _) = surf.crossings(c.o, c.d, true);
-        let ts: Vec<f64> = h.iter().map(|x| x.0).collect();
-        if ts.len() % 2 != 0 || ts.is_empty() {
-            return None;
-        }
-        let (a, b) = ts.chunks(2).map(|p| (p[0], p[1])).find(|&(a, b)| a <= 0.0 && 0.0 <= b)?;
-        Some(if c.start { (0.0, b) } else { (a, b) })
-    };
-    run_cases("uncut", "mini grazing", &su, list.clone(), &interval);
-    stamp("grazing uncut", t0);
-    run_cases("cut", "mini grazing", &sc_, list, &interval);
-    stamp("grazing cut", t0);
-
+    // (the cost stage runs here, before the long stages, so that it is not lost to a later failure)
     // ---- (d) cost: the generic rays, one thread, interleaved ----
     if rounds > 0 {
         let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().expect("pool");
@@ -366,5 +323,75 @@ fn w615_mini_cut() {
         );
         stamp("timing", t0);
     }
+    if std::env::var("W615_STOP_AFTER_COST").is_ok() {
+        return;
+    }
+    // sequence of parents against the sorted crossings of the uncut fan surface, first `nseq` rays
+    let ident: Vec<u32> = (0..nc as u32).collect();
+    let mut seq_cases: Vec<(String, Case)> = Vec::new();
+    'o: for (i, r) in rays.iter().enumerate() {
+        for &(a, b) in &r.iv {
+            seq_cases.push((format!("ray {i}"), Case { kind: "generic".into(), o: add(r.o, r.d, a), d: r.d, start: false, span: Some((0.0, b - a)) }));
+            if seq_cases.len() >= nseq {
+                break 'o;
+            }
+        }
+    }
+    let (eu, ec) = (EdgeIdx::new(m), EdgeIdx::new(&c.mesh));
+    let su = Setup { m, tmesh: m, t: &ta, parent: &ident, surf: &surf, pos_scale: Some(big), pos_floor, edges: &eu };
+    let sc_ = Setup { m, tmesh: &c.mesh, t: &tc, parent: &c.parent, surf: &surf, pos_scale: Some(big), pos_floor, edges: &ec };
+    let none = |_: &Case| None;
+    run_cases("uncut", "mini generic", &su, seq_cases.clone(), &none);
+    run_cases("cut", "mini generic", &sc_, seq_cases, &none);
+    stamp("generic sequence", t0);
+
+    // ---- (c) grazing lines through the apex of formerly warped faces ----
+    let step = (warped.len() / nfaces.max(1)).max(1);
+    let picked: Vec<u32> = warped.iter().copied().step_by(step).take(nfaces).collect();
+    println!("W615|mini|grazing|faces picked {} of {} warped interior faces (stride {step})", picked.len(), warped.len());
+    let mut list: Vec<(String, Case)> = Vec::new();
+    for (idx, &f) in picked.iter().enumerate() {
+        for cs in cases_mini(m, FaceIx::new(f as usize), idx % 10 == 0) {
+            list.push((format!("face {f}"), cs));
+        }
+    }
+    println!("W615|mini|grazing|lines {}", list.len());
+    let interval = |c: &Case| -> Option<(f64, f64)> {
+        let (h, _) = surf.crossings(c.o, c.d, true);
+        let ts: Vec<f64> = h.iter().map(|x| x.0).collect();
+        if ts.len() % 2 != 0 || ts.is_empty() {
+            return None;
+        }
+        let (a, b) = ts.chunks(2).map(|p| (p[0], p[1])).find(|&(a, b)| a <= 0.0 && 0.0 <= b)?;
+        Some(if c.start { (0.0, b) } else { (a, b) })
+    };
+    run_cases("uncut", "mini grazing", &su, list.clone(), &interval);
+    stamp("grazing uncut", t0);
+    run_cases("cut", "mini grazing", &sc_, list, &interval);
+    stamp("grazing cut", t0);
+
+    // ---- (e) the g family: lines through the centre g of cut cells (the new vertex) and along the new edges ----
+    let ngc: usize = std::env::var("W615_GCELLS").ok().and_then(|s| s.parse().ok()).unwrap_or(500);
+    let mut gp: Vec<usize> = Vec::new();
+    {
+        let mut seen = std::collections::BTreeSet::new();
+        for &f in &picked {
+            let c = m.face_left(FaceIx::new(f as usize)).get();
+            if seen.insert(c) {
+                gp.push(c);
+            }
+        }
+    }
+    let gstep = (gp.len() / ngc.max(1)).max(1);
+    let gp: Vec<usize> = gp.into_iter().step_by(gstep).take(ngc).collect();
+    let mut rg = SplitMix64(0x0615_BEEF_0000_0001);
+    let mut glist = crate::w615cut::g_cases(m, &c.mesh, &c.parent, &gp, &mut rg);
+    let gfaces: Vec<usize> = picked.iter().map(|&f| f as usize).step_by(gstep).take(ngc).collect();
+    glist.extend(crate::w615cut::apex_cases(m, &gfaces, &mut rg));
+    println!("W615|mini|gfam|cells {} (stride {gstep}) faces {}|lines {}", gp.len(), gfaces.len(), glist.len());
+    run_cases("uncut", "mini g family", &su, glist.clone(), &interval);
+    stamp("g family uncut", t0);
+    run_cases("cut", "mini g family", &sc_, glist, &interval);
+    stamp("g family cut", t0);
     let _ = CellIx::new(0);
 }
