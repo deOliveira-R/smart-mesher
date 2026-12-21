@@ -224,6 +224,13 @@ fn w615_control_ordinary_tets() {
                         rv.push((format!("rv apex tilt {tilt:e}"), v, unit(add(sp, n, tilt))));
                         rv.push((format!("rv apex tilt -{tilt:e}"), v, unit(add(sp, n, -tilt))));
                     }
+                    // the bisector family: in the plane of the face, aimed at the middle of its edge `v w`, `off` off the plane
+                    // (the line passes `off` from that edge); once per directed edge, from the centroid of the face
+                    let cen = [(pts[0][0] + pts[1][0] + pts[2][0]) / 3.0, (pts[0][1] + pts[1][1] + pts[2][1]) / 3.0, (pts[0][2] + pts[1][2] + pts[2][2]) / 3.0];
+                    let mid = [(v[0] + w[0]) / 2.0, (v[1] + w[1]) / 2.0, (v[2] + w[2]) / 2.0];
+                    for off in [1e-6, -1e-6, 1e-12] {
+                        rv.push((format!("rv bisector off {off:e}"), add(cen, n, off), unit(sub(mid, cen))));
+                    }
                     for (name, o, d) in rv {
                         for dd in [d, [-d[0], -d[1], -d[2]]] {
                             list.push((format!("edge {va}-{vb}"), Case { kind: format!("{name} line"), o, d: dd, start: false, span: None }));
