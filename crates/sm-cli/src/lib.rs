@@ -337,7 +337,7 @@ fn execute_rest(cli: &Cli, settings: &Settings, connect: &mut Connect<'_>, io: &
     // Read `-` input before connecting: waiting on a slow stdin must never happen inside a warm
     // connection, whose server drops a silent client after `SMESH_WARM_READ_SECS`.
     let pre = preread(cli, io)?;
-    let mut ep = connect(&settings).map_err(Failure::local)?;
+    let mut ep = connect(settings).map_err(Failure::local)?;
     let ep: &mut dyn Endpoint = &mut *ep;
     // `--seen`: what the command last saw travels with it (two-writers design 1.5).
     let mut checked;

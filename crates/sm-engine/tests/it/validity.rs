@@ -139,7 +139,8 @@ fn the_script_export_always_names_the_setting() {
         let t = ws.export_script(&ScriptOptions { view: v, ..Default::default() }).unwrap().text;
         assert!(t.contains("// project setting: validity \"sound\""), "{t}");
         // Only the one header line differs.
-        let without = |t: &str| -> String { t.lines().filter(|l| !l.contains("project setting: validity")).map(|l| format!("{l}\n")).collect() };
+        let without =
+            |t: &str| -> String { t.lines().filter(|l| !l.contains("project setting: validity")).map(|l| format!("{l}\n")).collect() };
         assert_eq!(without(&t), without(&flat[i]));
     }
 }
