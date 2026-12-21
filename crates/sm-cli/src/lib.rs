@@ -320,9 +320,20 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>, told: &mut tog
     if let Command::Validity { value } = &cli.command {
         return validity_command(*value, &settings, cli.global.json, io);
     }
+    let mut restore = None;
     if let (Command::Run { script, .. }, Some(project)) = (&cli.command, &settings.project) {
-        run_header_validity(script, project, io)?;
+        restore = run_header_validity(script, project, &settings, connect, io)?.map(|prev| (project.clone(), prev));
     }
+    let done = execute_rest(cli, &settings, connect, io, told);
+    // A failed run leaves the project's validity as it was.
+    if let (Err(_), Some((project, prev))) = (&done, restore) {
+        let _ = warm::retire(&project);
+        let _ = sm_engine::set_project_validity(&project, prev);
+    }
+    done
+}
+
+fn execute_rest(cli: &Cli, settings: &Settings, connect: &mut Connect<'_>, io: &mut Io<'_>, told: &mut together::Told) -> Res<()> {
     // Read `-` input before connecting: waiting on a slow stdin must never happen inside a warm
     // connection, whose server drops a silent client after `SMESH_WARM_READ_SECS`.
     let pre = preread(cli, io)?;
@@ -429,32 +440,44 @@ fn history_command(value: Option<HistoryArg>, settings: &Settings, json: bool, i
     Ok(())
 }
 
-/// `smesh run`: a script exported from a project whose validity is not `flat` names it in its header
-/// (`sm_engine::script::script_validity`); the project the script runs on takes that setting first, so the replay's
-/// `mesh.validate` judges as the source did. A project that does not exist yet is created by `run` with the default and
-/// is only told so (the project is held open by the run; `smesh validity` sets it afterwards).
-fn run_header_validity(script: &Path, project: &Path, io: &mut Io<'_>) -> Res<()> {
+/// `smesh run`: a script names the validity of its source in its header (`sm_engine::script::script_validity`; every
+/// export writes it, `flat` too); the project the script runs on takes that setting first, so the replay's `mesh.validate`
+/// judges as the source did. A project that does not exist yet is created here with the header's setting. A script with
+/// no such line (written by hand) leaves the project's setting as it is. Returns the setting to put back if the run fails
+/// (`None` when nothing changed).
+fn run_header_validity(
+    script: &Path,
+    project: &Path,
+    settings: &Settings,
+    connect: &mut Connect<'_>,
+    io: &mut Io<'_>,
+) -> Res<Option<sm_engine::Validity>> {
     let Some(want) = std::fs::read_to_string(script).ok().and_then(|t| sm_engine::script::script_validity(&t)) else {
-        return Ok(());
+        return Ok(None);
     };
     if !project.join("project.toml").is_file() {
-        if want != sm_engine::Validity::Flat {
-            let _ = writeln!(
-                io.stderr,
-                "note: the script names validity {}; the project `run` creates starts with flat (set it with `smesh validity {}`)",
-                want.name(),
-                want.name()
-            );
+        if want == sm_engine::Validity::Flat {
+            return Ok(None);
         }
-        return Ok(());
-    }
-    let have = sm_engine::project_validity(project).map_err(|e| Failure::rpc(engine_error(e)))?;
-    if have != want {
+        // Create the project through a short connection (it names the project as `run` would), then set it.
+        {
+            let mut ep = connect(settings).map_err(Failure::local)?;
+            call(&mut *ep, Request::Open { path: path_str(project), create: true })?;
+            call(&mut *ep, Request::Save)?;
+        }
         warm::retire(project).map_err(Failure::local)?;
         sm_engine::set_project_validity(project, want).map_err(|e| Failure::rpc(engine_error(e)))?;
-        let _ = writeln!(io.stderr, "note: validity set to {} (was {}), as the script's header names", want.name(), have.name());
+        let _ = writeln!(io.stderr, "note: validity set to {} for the new project, as the script's header names", want.name());
+        return Ok(Some(sm_engine::Validity::Flat));
     }
-    Ok(())
+    let have = sm_engine::project_validity(project).map_err(|e| Failure::rpc(engine_error(e)))?;
+    if have == want {
+        return Ok(None);
+    }
+    warm::retire(project).map_err(Failure::local)?;
+    sm_engine::set_project_validity(project, want).map_err(|e| Failure::rpc(engine_error(e)))?;
+    let _ = writeln!(io.stderr, "note: validity set to {} (was {}), as the script's header names", want.name(), have.name());
+    Ok(Some(have))
 }
 
 /// `smesh validity [flat|sound]`: the setting is in `project.toml`; like `history` it works on a

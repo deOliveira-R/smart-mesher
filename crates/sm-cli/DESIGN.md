@@ -31,7 +31,7 @@ setting. (`session.script` is answered by `sm-server` itself, F14 item 4, so eve
 | Command | Request(s) |
 |---|---|
 | `new <dir> [--history path\|process]` | `session.open{create}`, `timeline.status`, `session.save`; with `--history process` the setting is then written to the closed project (`sm_engine::set_project_history`), recorded as the journal's first entry |
-| `run <script> [--print-hash]` | `script.run{text, path, includes}` |
+| `run <script> [--print-hash]` | `script.run{text, path, includes}`. The script's header line `// project setting: validity "flat\|sound"` (every export writes it, `flat` too) is applied to the project first, so the replay judges as its source did; a project `run` creates starts with it; a script that fails puts the project's validity back; a script with no such line (by hand) leaves the setting as it is |
 | `script [--view path\|journal] [--branch b] [--check none\|tips\|every] [--verify] [-o file]` | `session.script{view, branch, check, verify}` (answered by `sm-server`) |
 | `history [path\|process]` | no request: reads or sets `history` in `project.toml` of the closed project (a warm server is retired first), `sm_engine::{project_history, set_project_history}` |
 | `apply <op> <json\|->` | `apply{op, params, version?}` |
@@ -44,7 +44,7 @@ setting. (`session.script` is answered by `sm-server` itself, F14 item 4, so eve
 | `export <file> [--mesh id] [--format f] [--provenance] [--source mesh\|model] [--regions lattice,ring,sector]` | `session.export` (`--regions` is sugar for `options.regions.split`) |
 | `import-openmc <geometry.xml> [--materials f] [--overlap error\|first-wins\|report] [--max-cells n] [--no-reuse-lattices] [--align-seams]` | stages the files, then `apply{model.import_openmc}`; `--align-seams` sets `options.align_seams` (opt-in, omitted when unset); diagnostics print on stderr, exit 1 on `csg.overlap` |
 | `stage <file>` | `script.run{"session.stage(<abs path>)"}` (the protocol has no stage method); prints the event's `{sha256, bytes}` |
-| `validate [--mesh id]` | `query{mesh.validate, {mesh?}}`; exit 1 when `valid` is false (the report is still printed) |
+| `validate [--mesh id] [--criterion flat\|sound]` | `query{mesh.validate, {mesh?, criterion?}}` (default: the project's `validity` setting); exit 1 when `valid` is false (the report is still printed); the text line ends `; criterion <name>, <n> information` |
 | `quality [--mesh id] [--profile p] [--worst n]` | `query{mesh.quality, {mesh?, profile?, worst_n?}}` |
 | `serve [--stdio]` | loop of `Endpoint::handle_text`, one reply line per request line |
 | `serve --ws addr` | HTTP (viewer assets) plus WebSocket JSON-RPC on `addr` (default `ws` feature). A browser `Origin` must match the served address, else 403; at most 64 live connections (`MAX_LIVE_CONNECTIONS`), else 503 |
