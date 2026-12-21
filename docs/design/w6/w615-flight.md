@@ -13,6 +13,7 @@ STATUS (staged commits; each commit updates this table): see section 0.
 | 1 | independent reference, today's rule, geometry (a), before-table | done (commit 1) |
 | 2 | the flight-line rule (as written, repaired, repaired in every cell) on geometry (a) | done (section 7a) |
 | 3 | geometry (b), the slanted wedge block | done (section 7b) |
+| 4 | geometry (c), four cells around an edge, A to B to C | done (section 7c) |
 
 ## 1. How to run
 
@@ -304,3 +305,40 @@ Skipped before judging (reference-only reasons: line runs in a fan triangle, cho
 
 
 Reading. `flight2` and `flight2x` (identical: no all-planar cell): zero failures on all 104,984 lines, worst chord error 6.7e-16. `flight1` as written: 19,176 lost, 1,435 wrong cells, 10,986 chords over B, and in `limit` 513 repeated zero-length steps (a Limit step at a located start drops the line by the validity rule, section 8 change 1, and the next step is a case-C start from the rounded position). The lines through the core edge (`edge`, A to C diagonally) are handled by `flight1` (0 failures) when they start away from it; the starts ON the edge (`start_edge`) are lost by `flight1` and by today's rule from at least one of the candidate start cells in every one of the 9,624 lines, and from all of them in none (the edge is shared by four cells; the rule works from the cell the line is in and cannot leave a located cell that has no event to say the line is elsewhere).
+
+### 7c. Geometry (c): four cells around a shared edge, two warped faces meeting there (the open case A to B to C)
+
+Command: `python3 run.py --geoms c --jobs 9 --out results/c-all.json` (`results/c-all.md`, about 6 min on a 10-core laptop). Cells A (x>0, above), B (x<0, above), C (x<0, below), D (x>0, below) around the edge (0,-1,0)-(0,1,0); the surface z = w x y (two warped faces, x>0 and x<0) crossed by the plane x = 0 (two planar faces). `edge` and `start_edge`: lines through the edge from A to C and C to A (diagonal: through B or D with a zero-length step) and from D to B and B to D, at tilts 1e-9 to 1e-1; at the origin the edge points are exactly on the edge (exact ties between events of different faces). 105,134 judged lines.
+
+
+Columns: lines / wrong cell / lost / repeated (more consecutive sub-1e-9 crossings than the line has fan events there, +1) / chord error over B=8 eps R / INFO only: chord error over B/sin(alpha_min) / worst chord error (right sequences only). A start_* line fails if ANY candidate start cell fails
+
+| geom | kind | today | flight1 | flight2 | flight2x |
+|---|---|---|---|---|---|
+| c | apex | 9624 / 0 / 5820 / 4268 / 42 / 0 / 7.78e-11 | 9624 / 0 / 0 / 0 / 186 / 0 / 7.81e-11 | 9624 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| c | spoke | 9410 / 6 / 2823 / 1939 / 958 / 0 / 2.94e-06 | 9410 / 0 / 0 / 0 / 425 / 0 / 2.26e-10 | 9410 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 9410 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| c | triplane | 9594 / 0 / 0 / 0 / 5689 / 0 / 1.92e-06 | 9594 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 9594 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 9594 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| c | parallel | 9381 / 0 / 1350 / 1350 / 161 / 0 / 5.42e-12 | 9381 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 | 9381 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 | 9381 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 |
+| c | touch | 9624 / 0 / 6774 / 4959 / 18 / 0 / 2.19e-12 | 9624 / 0 / 0 / 0 / 190 / 0 / 1.36e-12 | 9624 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| c | edge | 9624 / 0 / 4031 / 0 / 0 / 0 / 5.20e-14 | 9624 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| c | start_apex | 9624 / 0 / 8185 / 4056 / 0 / 0 / 2.98e-14 | 9624 / 0 / 8185 / 0 / 0 / 0 / 4.44e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 |
+| c | start_spoke | 9381 / 405 / 221 / 94 / 1654 / 76 / 3.99e-07 | 9381 / 474 / 89 / 2 / 1543 / 0 / 4.98e-10 | 9381 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 9381 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| c | start_edge | 9624 / 0 / 9624 / 0 / 0 / 0 / 0.00e+00 | 9624 / 0 / 9624 / 0 / 0 / 0 / 0.00e+00 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 |
+| c | limit | 9624 / 0 / 6766 / 5581 / 55 / 2 / 3.79e-12 | 9624 / 0 / 0 / 3 / 246 / 0 / 5.05e-12 | 9624 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 8.88e-16 |
+| c | scatter | 9624 / 8 / 3457 / 2588 / 190 / 0 / 8.26e-12 | 9624 / 24 / 2136 / 0 / 354 / 0 / 8.26e-12 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 |
+
+Cost of the decisions (all steps of all runs, per step): edge-sign calls / exact-arithmetic fallbacks / fallbacks that hit an exact zero (perturbed) / exact crossing parameters / tie-break parameters on the perturbed surface
+- today: 8132183 steps; 36.75 / 1.83 / 1.81 / 0.00 / 0.00 (totals [298868242, 14899587, 14681849, 0, 0])
+- flight1: 240621 steps; 36.59 / 1.48 / 0.71 / 2.01 / 0.23 (totals [8803500, 356182, 171350, 484483, 55242])
+- flight2: 410706 steps; 28.05 / 1.00 / 0.55 / 1.29 / 0.59 (totals [11519542, 410056, 225265, 529483, 241547])
+- flight2x: 410706 steps; 28.05 / 1.00 / 0.55 / 1.29 / 0.59 (totals [11519542, 410056, 225265, 529483, 241547])
+
+Starts on the surface (start_*): lines on which EVERY candidate start cell fails (the others fail only from the wrong located cell): c/start_apex/today: 4056; c/start_spoke/today: 1558; c/start_spoke/flight1: 347
+
+Judged lines per (geometry, warp, offset, seed): min 4361, max 4394, cases x seeds 24
+
+Totals: today: lines 105134, wrong 419, lost 49051, repeated 24835, chord 8767, chord(info, conditioned bound) 78; flight1: lines 105134, wrong 498, lost 20034, repeated 5, chord 2944, chord(info, conditioned bound) 0; flight2: lines 105134, wrong 0, lost 0, repeated 0, chord 0, chord(info, conditioned bound) 0; flight2x: lines 105134, wrong 0, lost 0, repeated 0, chord 0, chord(info, conditioned bound) 0
+Skipped before judging (reference-only reasons: line runs in a fan triangle, chord within a factor 2 of 1e-9, or a generator without a line): c: 700 ref-skipped, 30 not generated
+
+
+Reading. `flight2` and `flight2x` (identical): zero failures on all 105,134 lines, including the diagonal lines through the edge and the starts on it (the zero-length step through B or D is made by the event order: one step of length 0, not repeated). `flight1` as written handles the diagonal lines that START away from the edge (0 failures in `edge`: the merged cluster across the faces of the cell and the consumed-cluster rule work there), but loses 20,034 lines and ends 498 in the wrong cell, mostly starts on the surface from a located cell that holds no event, and its chords are off by up to the `tie_width`.
