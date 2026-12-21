@@ -145,14 +145,23 @@ steps per family would make it too dear), any direction (isotropic):
 
 Cost: 136 s and 117 s of 8 threads for each million rays (reference included).
 
-Argument. A line is lost only when it meets the apex neighbourhood of a warped face at an angle to the mean plane of about the warp.
-Measured above on this mesh: tilt 1e-6 loses, 1e-3 does not, and a parallel line loses at offsets up to 1e-9 and not at 1e-6. For an isotropic
-direction the probability to lie within an angle t of a plane is about t; to pass within a distance r (relative to the face size) of
-the apex is about pi r^2. Taking t = 1e-5 and r = 1e-6 as the (generous) window read off the table gives about 3e-17 per crossing of a
-warped face, and 65 such crossings per ray in family F: about 2e-15 per ray, against 0 measured in 1e6. The measurement only bounds
-it: 0 lost in 1e6 rays is below 3e-6 per ray (rule of three, 95%), and of the 65.6 million crossings none, so below 5e-8 per
-crossing; the closest approach to an apex was 1.2e-6 of the face diagonal, which is the window, not inside it. The argument is
-for generic lines. It does not cover lines that are not generic (below).
+Argument (restated after review). What was measured, and nothing more, bounds the rate: 0 lost in 1e6 rays is below 3e-6 per ray
+(rule of three, 95%), and 0 in the 65.6 million crossings of family F is below 5e-8 per crossing. These two bounds are the result.
+The earlier figure of 3e-17 per crossing and 2e-15 per ray is withdrawn: it put the risk in a disc of radius r = 1e-6 around the
+apex (pi r^2), but this document measures that starts on a spoke midpoint, half a spoke from the apex, with tilt 1e-6 lose more than
+lines through the apex (15,890 of 262,400, 12,682 of them along a bisector, against 1,776 of 131,200). The condition is a grazing
+angle of about the warp anywhere along the spokes, not the distance to the apex.
+
+What can be argued is this, with t the grazing angle below which a line is lost, and f the lost fraction among such lines (measured
+at tilt 1e-6: about 0.05 for starts on a spoke midpoint or the apex).
+- Family F (the line starts on a face): the origin face is crossed at an angle below t with probability about t (for an isotropic
+  direction), so the loss per ray is about t x f. With t = 1e-6 and f = 0.05 this is about 5e-8 per ray, about 0.05 expected losses in
+  1e6 rays. The measured 0 is consistent with it, but it is a weak test: it could not have told 5e-8 from zero.
+- Crossings met along the way (families F and G, uniform rays): the angle to a plane is below t with probability about t^2, not t (no
+  flux weighting), so about t^2 x f per crossing; with 65 and 13 crossings per ray this is far below the origin term.
+The value of t is uncertain by up to three decades: tilt 1e-6 loses and 1e-3 does not, and nothing between was run. The harness
+recorded the closest approach to an apex (1.2e-6 of the face diagonal) but not the smallest grazing angle of a crossing, which is
+the relevant statistic; it was not measured. The argument is for generic lines and does not cover lines that are not generic (below).
 
 ### What was not covered
 
