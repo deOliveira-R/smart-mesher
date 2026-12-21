@@ -836,6 +836,12 @@ pub struct Tally {
     /// Hard failures (lost or sum off) within `NEAR` of an edge of the traced mesh / farther.
     pub hard_near: usize,
     pub hard_far: usize,
+    /// Decade histograms (buckets <1e-9, <1e-8, ..., <1e-3, >=1e-3): distance to the nearest edge of the traced mesh of the hard
+    /// failures, and the depth of the sequence mismatches (0 when no sample was misassigned).
+    pub edge_hist: [usize; 8],
+    pub depth_hist: [usize; 8],
+    pub max_hard_edge: f64,
+    pub max_depth: f64,
     pub ex_far: Vec<String>,
     pub seq_parent: usize,
     pub in_surface: usize,
@@ -858,8 +864,14 @@ pub struct Tally {
 const DEEP: f64 = 1e-6;
 const NEAR: f64 = 1e-6;
 
+fn bucket(x: f64) -> usize {
+    (0..7).find(|&i| x < 10f64.powi(-9 + i as i32)).unwrap_or(7)
+}
+
 pub fn tally(t: &mut Tally, v: &Verdict, edge: f64, what: &str) {
     if v.seq_count || v.seq_parent {
+        t.depth_hist[bucket(v.mis_depth)] += 1;
+        t.max_depth = t.max_depth.max(v.mis_depth);
         if v.mis_depth > DEEP {
             t.seq_deep += 1;
         } else {
@@ -867,6 +879,8 @@ pub fn tally(t: &mut Tally, v: &Verdict, edge: f64, what: &str) {
         }
     }
     if v.hard() {
+        t.edge_hist[bucket(edge)] += 1;
+        t.max_hard_edge = t.max_hard_edge.max(edge);
         if edge <= NEAR {
             t.hard_near += 1;
         } else {
@@ -913,8 +927,8 @@ pub fn tally(t: &mut Tally, v: &Verdict, edge: f64, what: &str) {
 
 pub fn row(delta: &str, mode: &str, kind: &str, t: &Tally) {
     println!(
-        "W615|lines|{delta}|{mode}|{kind}|n {}|lost {}|sum_off {}|zero_pairs {}|max_zero_run {}|max_sum_err {:.2e}|flicker {}|ref_unresolved {}|seq_count {}|seq_pos {}|seq_parent {}|seq_shallow {}|seq_deep {}|in_surface {}|fail_hard {}|hard_near_edge {}|hard_far {}|fail_clear {}|fail_ambiguous {}|skipped {}",
-        t.n, t.lost, t.sum_off, t.zero_pairs, t.max_zero_run, t.max_sum_err, t.flicker, t.unresolved, t.seq_count, t.seq_pos, t.seq_parent, t.seq_shallow, t.seq_deep, t.in_surface, t.fail_hard, t.hard_near, t.hard_far, t.fail_clear, t.fail_ambiguous, t.skipped
+        "W615|lines|{delta}|{mode}|{kind}|n {}|lost {}|sum_off {}|zero_pairs {}|max_zero_run {}|max_sum_err {:.2e}|flicker {}|ref_unresolved {}|seq_count {}|seq_pos {}|seq_parent {}|seq_shallow {}|seq_deep {}|in_surface {}|fail_hard {}|hard_near_edge {}|hard_far {}|fail_clear {}|fail_ambiguous {}|skipped {}|hard_edge_hist {:?}|max_hard_edge {:.1e}|depth_hist {:?}|max_depth {:.1e}",
+        t.n, t.lost, t.sum_off, t.zero_pairs, t.max_zero_run, t.max_sum_err, t.flicker, t.unresolved, t.seq_count, t.seq_pos, t.seq_parent, t.seq_shallow, t.seq_deep, t.in_surface, t.fail_hard, t.hard_near, t.hard_far, t.fail_clear, t.fail_ambiguous, t.skipped, t.edge_hist, t.max_hard_edge, t.depth_hist, t.max_depth
     );
     if kind != "ALL" {
         for e in &t.ex {

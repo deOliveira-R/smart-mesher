@@ -5,8 +5,8 @@
 //! tracker); failed lines are results, not assertion failures.
 //!
 //! (a) the cut: the faces the tracker treats as non-planar are fanned, the cells that have one are cut; conformity is checked
-//! from the counts of faces and the parents of their two cells. (b) seeded generic rays through warped faces (the rays of
-//! `w613-audit/mini.rs`, same seed): lost, chord sums against the bound `256 (k + 1) eps R` written there before any run, for the
+//! from the counts of faces and the parents of their two cells. (b) seeded generic rays through warped faces (the generator and seed of
+//! `w613-audit/mini.rs`; the face list differs: the tracker's own non-planar faces at 1e-9, interior ones, so the rays differ): lost, chord sums against the bound `256 (k + 1) eps R` written there before any run, for the
 //! uncut and the cut tracker; the first `W615_SEQ` rays also against the sorted crossings of the uncut fan surface (sequence of
 //! parents). (c) grazing lines through the apex of `W615_FACES` formerly warped faces (the accept cases and the spoke families of
 //! `rv_graze.rs`, spokes 0 and 2), uncut tracker and cut tracker. (d) cost: steps and time per ray, interleaved, one thread.
@@ -24,7 +24,7 @@ use sm_testkit::surf3::SplitMix64;
 
 use crate::beavrs_sweep::{SIZING, lines, mini};
 use crate::prism::{imported, script};
-use crate::w615cut::{Case, Mode, Setup, Surf, V3, add, cross, cut, dot, frame, loop_pts, run_cases, sub, tracker_nonplanar, trace, unit};
+use crate::w615cut::{Case, Mode, Setup, Surf, V3, add, cross, cut, dot, frame, loop_pts, run_cases, sub, trace, tracker_nonplanar, unit};
 
 const EPS: f64 = f64::EPSILON;
 
@@ -40,9 +40,11 @@ fn stamp(what: &str, t0: Instant) {
     println!("W615|mini|stage|{what}|{:.1} s", t0.elapsed().as_secs_f64());
 }
 
-/// The grazing lines of one face (apex of the fan about the vertex mean): the accept cases and, for spokes 0 and 2, the families
-/// of `rv_graze.rs` (along the spoke, tilts 1e-9 / 1e-6 / 1e-2 of both signs; starts for the spoke and the 1e-9 tilt).
-fn cases_mini(m: &dyn MeshRead, f: FaceIx) -> Vec<Case> {
+/// The grazing lines of one face (apex of the fan about the vertex mean): the accept cases of `graze_accept.rs` and the families
+/// of `rv_graze.rs` for ALL spokes (along the spoke, from its midpoint, tilts 1e-9 / 1e-6 / 1e-2 of both signs, bisectors off
+/// 1e-6 / -1e-6 / 1e-12, the normal; lines and starts). With `probe` also the 432 lines of `graze.rs` (24 angles x 3 tilts x 6
+/// offsets) and its 6 apex starts: a named reduction of the mini run, only on every tenth picked face (cost).
+fn cases_mini(m: &dyn MeshRead, f: FaceIx, probe: bool) -> Vec<Case> {
     let (ap, nrm, l) = frame(m, f);
     let mut out: Vec<Case> = Vec::new();
     let mut push = |kind: String, o: V3, d: V3, start: bool| out.push(Case { kind, o, d, start, span: None });
@@ -56,23 +58,45 @@ fn cases_mini(m: &dyn MeshRead, f: FaceIx) -> Vec<Case> {
     push("accept in the mean plane".into(), ap, tang, false);
     push("accept C start at apex".into(), ap, tang, true);
     push("accept C start at apex".into(), ap, [-tang[0], -tang[1], -tang[2]], true);
-    for k in [0usize, 2] {
-        if k >= l.len() {
-            continue;
-        }
-        let sp = unit(sub(l[k], ap));
-        let mut rv: Vec<(String, V3, V3, bool)> = vec![("rv along spoke".into(), ap, sp, true)];
-        for tilt in [1e-9, 1e-6, 1e-2] {
-            rv.push((format!("rv apex tilt {tilt:e}"), ap, unit(add(sp, nrm, tilt)), tilt == 1e-9));
-            rv.push((format!("rv apex tilt -{tilt:e}"), ap, unit(add(sp, nrm, -tilt)), tilt == 1e-9));
-        }
-        for (name, o, d, with_start) in rv {
-            for dd in [d, [-d[0], -d[1], -d[2]]] {
-                push(format!("{name} line"), o, dd, false);
-                if with_start {
-                    push(format!("{name} start"), o, dd, true);
+    if probe {
+        for k in 0..24 {
+            let th = std::f64::consts::PI * k as f64 / 24.0;
+            for eps in [0.0, 1e-9, 1e-3] {
+                for off in [0.0, 1e-13, 1e-9, 1e-7, 1e-5, 1e-3] {
+                    let d = unit(add(add([0.0; 3], u, th.cos()), v, th.sin()));
+                    let d = unit(add(d, nrm, eps));
+                    let side = unit(cross(d, nrm));
+                    let side = if dot(side, side) > 0.5 { side } else { u };
+                    let base = add(add(ap, side, off * 0.6), nrm, off * 0.8);
+                    push(format!("probe tilt {eps:e} off {off:e}"), base, d, false);
                 }
             }
+        }
+        for d in [nrm, [-nrm[0], -nrm[1], -nrm[2]], u, [-u[0], -u[1], -u[2]], v, [-v[0], -v[1], -v[2]]] {
+            push("probe start at apex".into(), ap, d, true);
+        }
+    }
+    let nl = l.len();
+    let mut rv: Vec<(String, V3, V3)> = Vec::new();
+    for (k, vk) in l.iter().enumerate() {
+        let sp = unit(sub(*vk, ap));
+        rv.push(("rv along spoke".into(), ap, sp));
+        rv.push(("rv spoke from midpoint".into(), add(ap, sub(*vk, ap), 0.5), sp));
+        for tilt in [1e-9, 1e-6, 1e-2] {
+            rv.push((format!("rv apex tilt {tilt:e}"), ap, unit(add(sp, nrm, tilt))));
+            rv.push((format!("rv apex tilt -{tilt:e}"), ap, unit(add(sp, nrm, -tilt))));
+        }
+        let sq = unit(sub(l[(k + 1) % nl], ap));
+        let bis = unit([sp[0] + sq[0], sp[1] + sq[1], sp[2] + sq[2]]);
+        for off in [1e-6, -1e-6, 1e-12] {
+            rv.push((format!("rv bisector off {off:e}"), add(ap, nrm, off), bis));
+        }
+    }
+    rv.push(("rv normal through apex (control)".into(), ap, nrm));
+    for (name, o, d) in rv {
+        for dd in [d, [-d[0], -d[1], -d[2]]] {
+            push(format!("{name} line"), o, dd, false);
+            push(format!("{name} start"), o, dd, true);
         }
     }
     out
@@ -87,7 +111,7 @@ fn w615_mini_cut() {
     let deck: PathBuf = std::env::var("W615_DECK").map(PathBuf::from).unwrap_or_else(|_| mini());
     let nrays: usize = std::env::var("W615_RAYS").ok().and_then(|s| s.parse().ok()).unwrap_or(20_000);
     let nseq: usize = std::env::var("W615_SEQ").ok().and_then(|s| s.parse().ok()).unwrap_or(3_000);
-    let nfaces: usize = std::env::var("W615_FACES").ok().and_then(|s| s.parse().ok()).unwrap_or(2_500);
+    let nfaces: usize = std::env::var("W615_FACES").ok().and_then(|s| s.parse().ok()).unwrap_or(2_000);
     let rounds: usize = std::env::var("W615_ROUNDS").ok().and_then(|s| s.parse().ok()).unwrap_or(5);
     let mut s = imported(&deck);
     let v = script(
@@ -253,8 +277,8 @@ fn w615_mini_cut() {
     let picked: Vec<u32> = warped.iter().copied().step_by(step).take(nfaces).collect();
     println!("W615|mini|grazing|faces picked {} of {} warped interior faces (stride {step})", picked.len(), warped.len());
     let mut list: Vec<(String, Case)> = Vec::new();
-    for &f in &picked {
-        for cs in cases_mini(m, FaceIx::new(f as usize)) {
+    for (idx, &f) in picked.iter().enumerate() {
+        for cs in cases_mini(m, FaceIx::new(f as usize), idx % 10 == 0) {
             list.push((format!("face {f}"), cs));
         }
     }
