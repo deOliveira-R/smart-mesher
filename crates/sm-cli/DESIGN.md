@@ -31,7 +31,7 @@ setting. (`session.script` is answered by `sm-server` itself, F14 item 4, so eve
 | Command | Request(s) |
 |---|---|
 | `new <dir> [--history path\|process]` | `session.open{create}`, `timeline.status`, `session.save`; with `--history process` the setting is then written to the closed project (`sm_engine::set_project_history`), recorded as the journal's first entry |
-| `run <script> [--print-hash]` | `script.run{text, path, includes}`. The script's header line `// project setting: validity "flat\|sound"` (every export writes it, `flat` too) is applied to the project first, so the replay judges as its source did; a project `run` creates starts with it; a script that fails puts the project's validity back; a script with no such line (by hand) leaves the setting as it is |
+| `run <script> [--print-hash]` | `script.run{text, path, includes}`. The script's header line `// project setting: validity "flat\|sound"` (every export writes it, `flat` too) is applied to the project first, so the replay judges as its source did; a project `run` creates starts with it; a script that fails puts the project's validity back; a script with no such line (by hand), or one that names a value other than `flat\|sound`, leaves the setting as it is |
 | `script [--view path\|journal] [--branch b] [--check none\|tips\|every] [--verify] [-o file]` | `session.script{view, branch, check, verify}` (answered by `sm-server`) |
 | `history [path\|process]` | no request: reads or sets `history` in `project.toml` of the closed project (a warm server is retired first), `sm_engine::{project_history, set_project_history}` |
 | `apply <op> <json\|->` | `apply{op, params, version?}` |

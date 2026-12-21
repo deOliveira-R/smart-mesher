@@ -153,12 +153,15 @@ lines through the apex (15,890 of 262,400, 12,682 of them along a bisector, agai
 angle of about the warp anywhere along the spokes, not the distance to the apex.
 
 What can be argued is this, with t the grazing angle below which a line is lost, and f the lost fraction among such lines (measured
-at tilt 1e-6: about 0.05 for starts on a spoke midpoint or the apex).
+at tilt 1e-6: between about 0.01 and 0.06; 15,890 of 262,400 = 6.1 % for spoke-midpoint starts, 1,343 of 65,600 = 2.0 % for
+apex starts, 1,776 of 131,200 = 1.4 % for lines through the apex).
 - Family F (the line starts on a face): the origin face is crossed at an angle below t with probability about t (for an isotropic
-  direction), so the loss per ray is about t x f. With t = 1e-6 and f = 0.05 this is about 5e-8 per ray, about 0.05 expected losses in
-  1e6 rays. The measured 0 is consistent with it, but it is a weak test: it could not have told 5e-8 from zero.
-- Crossings met along the way (families F and G, uniform rays): the angle to a plane is below t with probability about t^2, not t (no
-  flux weighting), so about t^2 x f per crossing; with 65 and 13 crossings per ray this is far below the origin term.
+  direction, with no flux weighting: the direction is drawn independently of the face it starts on), so the loss per ray is
+  about t x f. With t = 1e-6 and f = 0.05 this is about 5e-8 per ray, about 0.05 expected losses in
+  1e6 rays. The measured 0 is consistent with it, but it is a weak test: it could not have told 5e-8 from zero. What it does
+  imply: t x f < 3e-6, so with f about 0.05, t < about 6e-5.
+- Crossings met along the way (families F and G, uniform rays): the angle to a plane is below t with probability about t^2, not t (the
+  cosine, or flux, weighting of a crossing), so about t^2 x f per crossing; with 65 and 13 crossings per ray this is far below the origin term.
 The value of t is uncertain by up to three decades: tilt 1e-6 loses and 1e-3 does not, and nothing between was run. The harness
 recorded the closest approach to an apex (1.2e-6 of the face diagonal) but not the smallest grazing angle of a crossing, which is
 the relevant statistic; it was not measured. The argument is for generic lines and does not cover lines that are not generic (below).
