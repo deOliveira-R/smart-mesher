@@ -697,3 +697,20 @@ about what is correct, made by the user, and not because a mesh passes.
    criterion flag. Also open: nothing refuses an old C client once `SmrtState` grows (a size or version check in
    an entry point is the orchestrator's to design with the next tracker task); grazing lines have not been run
    on the mini BEAVRS mesh, so the size of the defect on the real mesh is unknown.
+
+## F27 (user, 2026-12-21): the tracker's grazing defect becomes a red gate; PR #47 merges with it
+
+1. **The hold of F25 item 1 is lifted (user).** PR #47 merges once the replay defects of F26 item 5 are fixed
+   and every other check is green. The grazing defect is on main already and the PR does not make it worse.
+2. **The grazing test is a red gate (user; F19 item 1 applies).** `docs/design/w6/w613-audit/graze_accept.rs`
+   moves into `crates/sm-rt/tests/it/` with its cases and bounds exactly as written, ignored in the ordinary
+   run and run by its own CI job `tracker-grazing`, which is red and blocking until the tracker is fixed in a
+   later wave. Its criterion is not moved. When it passes, the `ignore` and the job are removed together.
+   Delegated for this (orchestrator, F6): `.github/workflows/ci.yml`, that one job.
+3. **Next, before any contract request (user agreed to the orchestrator's proposal):** (a) the size of the
+   defect on the mini BEAVRS mesh is measured with the tracker as it is; (b) the flight-line rule of
+   `w614-track.md` is built as an executable prototype and must lose no line on the hard cases; (c) a second
+   candidate is tested: for tracking only, a cell with a non-planar face is cut into tetrahedra about its
+   centre, so that the tracker walks only cells with flat faces. No crate and no contract changes in (a) to
+   (c). Only a candidate that passes comes back to the user, with the exact state fields it needs and a check
+   that refuses a C client built against an older header.
