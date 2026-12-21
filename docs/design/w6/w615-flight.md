@@ -12,6 +12,7 @@ STATUS (staged commits; each commit updates this table): see section 0.
 |---|---|---|
 | 1 | independent reference, today's rule, geometry (a), before-table | done (commit 1) |
 | 2 | the flight-line rule (as written, repaired, repaired in every cell) on geometry (a) | done (section 7a) |
+| 3 | geometry (b), the slanted wedge block | done (section 7b) |
 
 ## 1. How to run
 
@@ -266,3 +267,40 @@ cell, almost all of them starts on the apex or on a spoke from the located cell 
 line and has no way to leave the other one), and 4,369 chords differ by more than B: the chord of a rule that takes the
 first member of a cluster is wrong by up to the `tie_width` (1.4e-12 at the offset). `flight2` and `flight2x` (identical
 on (a): it has no all-planar cell): zero failures on all 104,715 lines, worst chord error 1.3e-15 (a few ulp of 1).
+
+### 7b. Geometry (b): the slanted wedge block (four cells, four warped faces)
+
+Command: `python3 run.py --geoms b --jobs 9 --out results/b-all.json` (`results/b-all.md`, about 4 min on a 10-core laptop). The block of `w613-audit.md` (delta = the warp: 0.00775, 0.02, 0.05, 0.2), core edge shared by the four faces, 104,984 judged lines. `edge` = lines through the core edge going from a cell to the opposite one or sideways; `start_edge` = starts on the core edge.
+
+
+Columns: lines / wrong cell / lost / repeated (more consecutive sub-1e-9 crossings than the line has fan events there, +1) / chord error over B=8 eps R / INFO only: chord error over B/sin(alpha_min) / worst chord error (right sequences only). A start_* line fails if ANY candidate start cell fails
+
+| geom | kind | today | flight1 | flight2 | flight2x |
+|---|---|---|---|---|---|
+| b | apex | 9617 / 0 / 3409 / 2404 / 1299 / 4 / 1.38e-09 | 9617 / 0 / 0 / 0 / 1706 / 0 / 1.44e-12 | 9617 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 9617 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| b | spoke | 9407 / 9 / 1616 / 1075 / 3460 / 4 / 1.19e-04 | 9407 / 0 / 0 / 0 / 249 / 0 / 1.44e-12 | 9407 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 9407 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| b | triplane | 9566 / 0 / 0 / 0 / 8064 / 0 / 9.07e-06 | 9566 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 9566 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 9566 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| b | parallel | 9439 / 0 / 1164 / 1164 / 2993 / 0 / 3.85e-09 | 9439 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 9439 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 9439 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| b | touch | 9618 / 0 / 4232 / 2838 / 722 / 3 / 1.01e-10 | 9618 / 0 / 0 / 0 / 2059 / 0 / 1.45e-12 | 9618 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 9618 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| b | edge | 9624 / 0 / 3312 / 0 / 0 / 0 / 2.36e-14 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 |
+| b | start_apex | 9624 / 0 / 6918 / 3051 / 401 / 159 / 4.64e-11 | 9624 / 0 / 7739 / 0 / 0 / 0 / 4.44e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 |
+| b | start_spoke | 9218 / 1335 / 330 / 29 / 3311 / 245 / 1.37e-01 | 9218 / 1412 / 160 / 0 / 2667 / 0 / 5.00e-10 | 9218 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 9218 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| b | start_edge | 9624 / 0 / 9624 / 0 / 0 / 0 / 0.00e+00 | 9624 / 0 / 9624 / 0 / 0 / 0 / 0.00e+00 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 4.44e-16 |
+| b | limit | 9624 / 0 / 4571 / 3705 / 1564 / 93 / 7.82e-09 | 9624 / 0 / 0 / 513 / 2775 / 152 / 4.79e-09 | 9624 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 9624 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+| b | scatter | 9623 / 16 / 2667 / 1690 / 1647 / 23 / 4.28e-10 | 9623 / 23 / 1653 / 0 / 1530 / 0 / 4.28e-10 | 9623 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 | 9623 / 0 / 0 / 0 / 0 / 0 / 6.66e-16 |
+
+Cost of the decisions (all steps of all runs, per step): edge-sign calls / exact-arithmetic fallbacks / fallbacks that hit an exact zero (perturbed) / exact crossing parameters / tie-break parameters on the perturbed surface
+- today: 5262568 steps; 23.23 / 1.16 / 1.10 / 0.00 / 0.00 (totals [122237469, 6099044, 5786800, 0, 0])
+- flight1: 263101 steps; 20.56 / 1.13 / 0.29 / 1.73 / 0.06 (totals [5408926, 298385, 77148, 454120, 16998])
+- flight2: 383929 steps; 16.66 / 0.84 / 0.20 / 1.30 / 0.10 (totals [6395337, 320959, 76992, 500939, 40140])
+- flight2x: 383929 steps; 16.66 / 0.84 / 0.20 / 1.30 / 0.10 (totals [6395337, 320959, 76992, 500939, 40140])
+
+Starts on the surface (start_*): lines on which EVERY candidate start cell fails (the others fail only from the wrong located cell): b/start_apex/today: 3600; b/start_spoke/today: 3546; b/start_spoke/flight1: 565
+
+Judged lines per (geometry, warp, offset, seed): min 4361, max 4395, cases x seeds 24
+
+Totals: today: lines 104984, wrong 1360, lost 37843, repeated 15956, chord 23461, chord(info, conditioned bound) 531; flight1: lines 104984, wrong 1435, lost 19176, repeated 513, chord 10986, chord(info, conditioned bound) 152; flight2: lines 104984, wrong 0, lost 0, repeated 0, chord 0, chord(info, conditioned bound) 0; flight2x: lines 104984, wrong 0, lost 0, repeated 0, chord 0, chord(info, conditioned bound) 0
+Skipped before judging (reference-only reasons: line runs in a fan triangle, chord within a factor 2 of 1e-9, or a generator without a line): b: 830 ref-skipped, 50 not generated
+
+
+Reading. `flight2` and `flight2x` (identical: no all-planar cell): zero failures on all 104,984 lines, worst chord error 6.7e-16. `flight1` as written: 19,176 lost, 1,435 wrong cells, 10,986 chords over B, and in `limit` 513 repeated zero-length steps (a Limit step at a located start drops the line by the validity rule, section 8 change 1, and the next step is a case-C start from the rounded position). The lines through the core edge (`edge`, A to C diagonally) are handled by `flight1` (0 failures) when they start away from it; the starts ON the edge (`start_edge`) are lost by `flight1` and by today's rule from at least one of the candidate start cells in every one of the 9,624 lines, and from all of them in none (the edge is shared by four cells; the rule works from the cell the line is in and cannot leave a located cell that has no event to say the line is elsewhere).
