@@ -1,0 +1,409 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.229
+   Compiling ref-cast v1.0.27
+   Compiling libm v0.2.16
+   Compiling serde_json v1.0.154
+   Compiling memchr v2.8.3
+   Compiling itoa v1.0.18
+   Compiling dyn-clone v1.0.20
+   Compiling thiserror v2.0.21
+   Compiling version_check v0.9.5
+   Compiling libc v0.2.191
+   Compiling typenum v1.20.1
+   Compiling cfg-if v1.0.5
+   Compiling crossbeam-utils v0.8.23
+   Compiling generic-array v0.14.7
+   Compiling crossbeam-epoch v0.9.21
+   Compiling winnow v1.0.4
+   Compiling hashbrown v0.17.1
+   Compiling equivalent v1.0.3
+   Compiling crossbeam-deque v0.8.8
+   Compiling winnow v0.7.15
+   Compiling syn v3.0.9
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling toml_writer v1.1.3+spec-1.1.0
+   Compiling rand_core v0.10.1
+   Compiling indexmap v2.14.2
+   Compiling rayon-core v1.13.0
+   Compiling sm-fmath v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-fmath)
+   Compiling cpufeatures v0.2.17
+   Compiling autocfg v1.5.1
+   Compiling getrandom v0.4.3
+   Compiling either v1.19.0
+   Compiling num-traits v0.2.19
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling digest v0.10.7
+   Compiling rand v0.10.3
+   Compiling sha2 v0.10.9
+   Compiling rayon v1.12.0
+   Compiling chacha20 v0.10.2
+   Compiling rand_xorshift v0.5.0
+   Compiling serde_derive_internals v0.30.0
+   Compiling core_detect v1.0.0
+   Compiling bitflags v2.13.2
+   Compiling unarray v0.1.4
+   Compiling regex-syntax v0.8.11
+   Compiling serde_derive v1.0.229
+   Compiling ref-cast-impl v1.0.27
+   Compiling thiserror-impl v2.0.21
+   Compiling toml_datetime v0.7.5+spec-1.1.0
+   Compiling schemars_derive v1.2.3
+   Compiling serde_spanned v1.1.2
+   Compiling toml v0.9.12+spec-1.1.0
+   Compiling proptest v1.12.0
+   Compiling schemars v1.2.3
+   Compiling smallvec v1.16.4
+   Compiling sm-core v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-core)
+   Compiling sm-geom-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-geom-api)
+   Compiling sm-mesh-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-mesh-api)
+   Compiling sm-op-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-op-api)
+   Compiling sm-math v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-math)
+   Compiling sm-topo-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-topo-api)
+   Compiling sm-model-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-model-api)
+   Compiling sm-scheme-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-scheme-api)
+   Compiling sm-rt-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-rt-api)
+   Compiling sm-testkit v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-testkit)
+   Compiling sm-layer-api v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-layer-api)
+   Compiling sm-rt v0.0.0 (/Users/rodrigo/git/smart-mesh/.claude/worktrees/wf_194d2d66-881-13/crates/sm-rt)
+    Finished `release` profile [optimized] target(s) in 5m 11s
+     Running tests/it/main.rs (target/release/deps/it-be9190158bf28b1b)
+
+running 1 test
+BAD d0.02 f0 along spoke 0 start: ok false sum 0 vs 0.8631483070712704 steps 2
+BAD d0.02 f0 along spoke 0 start: ok false sum 0.16129032258064516 vs 0.8631483070712704 steps 2
+BAD d0.02 f0 along spoke 0, from its midpoint start: ok false sum 0 vs 0.4315741535356352 steps 1
+BAD d0.02 f0 apex, spoke 0 tilt -0.000000001 start: ok false sum 0 vs 0.8631483070572692 steps 1000
+BAD d0.02 f0 apex, spoke 0 tilt -0.000000001 start: ok false sum 0 vs 0.8631483070572692 steps 1000
+BAD d0.02 f0 apex, spoke 0 tilt -0.000001 start: ok false sum 0 vs 0.8631482930704522 steps 1000
+BAD d0.02 f0 apex, spoke 0 tilt -0.000001 start: ok false sum 0 vs 0.8631482930704522 steps 1000
+BAD d0.02 f0 along spoke 1 line: lost true sum 1.7325569450166758 vs 1.7325569450166758 steps 3 zero-pairs 0
+BAD d0.02 f0 along spoke 1, from its midpoint start: ok false sum 0.43738569935469995 vs 0.4373856993547 steps 2
+BAD d0.02 f0 apex, spoke 1 tilt 0.000000001 start: ok false sum 0 vs 0.8747713986951146 steps 1
+BAD d0.02 f0 apex, spoke 1 tilt 0.000001 line: lost true sum 0.8577865680342915 vs 1.7325579523900299 steps 1000000 zero-pairs 999995
+BAD d0.02 f0 along spoke 2 line: lost true sum 0.8689217456134986 vs 1.737843491226986 steps 3 zero-pairs 0
+BAD d0.02 f0 apex, spoke 2 tilt -0.000000001 line: lost true sum 0.8689217456205991 vs 1.7378434901575357 steps 3 zero-pairs 0
+BAD d0.02 f0 apex, spoke 2 tilt -0.000000001 start: ok false sum 0.0000000000000007536695685333231 vs 0.8689217445369363 steps 2
+BAD d0.02 f0 apex, spoke 2 tilt -0.000000001 line: lost true sum 0.8689218018198938 vs 1.7378434901575357 steps 1000000 zero-pairs 999998
+BAD d0.02 f0 apex, spoke 2 tilt -0.000000001 start: ok false sum 0 vs 0.8689217456205993 steps 1000
+BAD d0.02 f0 apex, spoke 2 tilt -0.000001 start: ok false sum 0.0000000000000007537625690203871 vs 0.8689206690584157 steps 2
+BAD d0.02 f0 apex, spoke 2 tilt -0.000001 line: lost true sum 0.8689206690584244 vs 1.7378424217786788 steps 1000000 zero-pairs 999995
+BAD d0.02 f0 apex, spoke 2 tilt -0.000001 start: ok false sum 0 vs 0.868921752720263 steps 1000
+BAD d0.02 f0 along spoke 3 start: ok false sum 0 vs 0.868921745613493 steps 1
+BAD d0.02 f0 apex, spoke 3 tilt 0.000000001 start: ok false sum 0 vs 0.8689217445580792 steps 1
+BAD d0.02 f0 apex, spoke 3 tilt 0.000000001 line: lost true sum 0.868921744558092 vs 1.7378434901786786 steps 1000000 zero-pairs 999995
+BAD d0.02 f0 apex, spoke 3 tilt 0.000001 line: lost true sum 0.8689217527711607 vs 1.7378424429217345 steps 1000000 zero-pairs 999997
+BAD d0.02 f1 along spoke 0, from its midpoint start: ok false sum 0 vs 1.2861762472199725 steps 1
+BAD d0.02 f1 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.8517153956903887 vs 1.7206371210503801 steps 1000000 zero-pairs 999997
+BAD d0.02 f1 apex, spoke 0 tilt 0.000000001 start: ok false sum 0.0000000061634490426138325 vs 0.868921745599209 steps 1000
+BAD d0.02 f1 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.8689217455992221 vs 1.7206371210503801 steps 1000000 zero-pairs 999997
+BAD d0.02 f1 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.8517153754511712 steps 1000
+BAD d0.02 f1 apex, spoke 0 tilt 0.000001 line: lost true sum 0.8517164124858362 vs 1.7206381436899525 steps 1000000 zero-pairs 999995
+BAD d0.02 f1 apex, spoke 0 tilt 0.000001 line: lost true sum 0.8689217312923817 vs 1.7206381436899525 steps 2 zero-pairs 0
+BAD d0.02 f1 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.8517164123601066 steps 1000
+BAD d0.02 f1 along spoke 1 line: lost true sum 0 vs 1.7262966141425409 steps 1 zero-pairs 0
+BAD d0.02 f1 along spoke 1, from its midpoint start: ok false sum 1.7297297297297298 vs 0.4315741535356352 steps 2
+BAD d0.02 f1 along spoke 1, from its midpoint line: lost true sum 0 vs 1.7262966141425409 steps 1 zero-pairs 0
+BAD d0.02 f1 apex, spoke 1 tilt -0.000000001 line: lost true sum 0.8631483653427293 vs 1.7262966130977326 steps 1000000 zero-pairs 999996
+BAD d0.02 f1 apex, spoke 1 tilt -0.000001 line: lost true sum 0.8631486207503118 vs 1.7262955693369815 steps 1000000 zero-pairs 0
+BAD d0.02 f1 apex, spoke 1 tilt -0.000001 line: lost true sum 0.8631472551643985 vs 1.7262955693369815 steps 2 zero-pairs 0
+BAD d0.02 f1 along spoke 2 start: ok false sum 0 vs 0.8631483070712703 steps 1000
+BAD d0.02 f1 along spoke 2 start: ok false sum 0.054945054945055694 vs 0.8631483070712704 steps 4
+BAD d0.02 f1 along spoke 2, from its midpoint start: ok false sum 0.7032967032967034 vs 0.4315741535356352 steps 2
+BAD d0.02 f1 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.8631483059981424 steps 1000
+BAD d0.02 f1 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.863148307078306 steps 1000
+BAD d0.02 f1 apex, spoke 2 tilt 0.000001 line: lost true sum 0.8631483141073252 vs 1.726295548052497 steps 8 zero-pairs 0
+BAD d0.02 f1 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8631472339451715 steps 1000
+BAD d0.02 f1 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8631483141073256 steps 1000
+BAD d0.02 f1 along spoke 3, from its midpoint line: lost true sum 1.7149052451957802 vs 1.7149052451957802 steps 2 zero-pairs 0
+BAD d0.02 f1 apex, spoke 3 tilt -0.000000001 line: lost true sum 0.8574525423507504 vs 1.7149052451677753 steps 2 zero-pairs 0
+BAD d0.02 f1 apex, spoke 3 tilt -0.000001 line: lost true sum 0.8574526086954932 vs 1.714905217191296 steps 1000000 zero-pairs 999991
+BAD d0.02 f5 along spoke 0 start: ok false sum 0 vs 0.8631483070712704 steps 1000
+BAD d0.02 f5 along spoke 0 start: ok false sum 0 vs 0.8631483070712704 steps 1000
+BAD d0.02 f5 along spoke 0, from its midpoint start: ok false sum 1.7297297297297298 vs 0.4315741535356352 steps 2
+BAD d0.02 f5 along spoke 0, from its midpoint start: ok false sum 0 vs 1.2947224606069057 steps 1
+BAD d0.02 f5 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.8631483070572692 steps 1000
+BAD d0.02 f5 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.8631483070572692 steps 1000
+BAD d0.02 f5 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.8631482930704522 steps 1000
+BAD d0.02 f5 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.8631482930704522 steps 1000
+BAD d0.02 f5 along spoke 1 line: lost true sum 1.7325569450166758 vs 1.7325569450166758 steps 3 zero-pairs 0
+BAD d0.02 f5 along spoke 1 start: ok false sum 0.8747713987094 vs 0.8747713987094 steps 2
+BAD d0.02 f5 along spoke 1, from its midpoint start: ok false sum 0.4373856993547 vs 0.4373856993547 steps 2
+BAD d0.02 f5 apex, spoke 1 tilt -0.000001 line: lost true sum 0.8577865680342915 vs 1.7325579523900299 steps 1000000 zero-pairs 999995
+BAD d0.02 f5 apex, spoke 2 tilt 0.000000001 line: lost true sum 0.8689217456205991 vs 1.7378434901575357 steps 3 zero-pairs 0
+BAD d0.02 f5 apex, spoke 2 tilt 0.000000001 start: ok false sum 0.0000000000000007536695685333231 vs 0.8689217445369363 steps 2
+BAD d0.02 f5 apex, spoke 2 tilt 0.000000001 line: lost true sum 0.8689218018198938 vs 1.7378434901575357 steps 1000000 zero-pairs 999998
+BAD d0.02 f5 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.8689217456205993 steps 1000
+BAD d0.02 f5 apex, spoke 2 tilt 0.000001 start: ok false sum 0.0000000000000007537625690203871 vs 0.8689206690584157 steps 2
+BAD d0.02 f5 apex, spoke 2 tilt 0.000001 line: lost true sum 0.8689206690584244 vs 1.7378424217786788 steps 1000000 zero-pairs 999995
+BAD d0.02 f5 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.868921752720263 steps 1000
+BAD d0.02 f5 along spoke 3 line: lost true sum 0.48144918547446514 vs 1.737843491226986 steps 2 zero-pairs 0
+BAD d0.02 f5 along spoke 3, from its midpoint line: lost true sum 0.48144918547446514 vs 1.737843491226986 steps 2 zero-pairs 0
+BAD d0.02 f5 apex, spoke 3 tilt -0.000000001 line: lost true sum 0.868921744558092 vs 1.7378434901786786 steps 1000000 zero-pairs 999995
+BAD d0.02 f5 apex, spoke 3 tilt -0.000001 line: lost true sum 0.8689217527711607 vs 1.7378424429217345 steps 1000000 zero-pairs 999997
+BAD d0.02 f9 along spoke 0, from its midpoint start: ok false sum 4.266666666666667 vs 1.2861762472199725 steps 2
+BAD d0.02 f9 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.8517153956903887 vs 1.7206371210503801 steps 1000000 zero-pairs 999997
+BAD d0.02 f9 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.868921745599209 steps 1000
+BAD d0.02 f9 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.8689217455992221 vs 1.7206371210503801 steps 1000000 zero-pairs 999997
+BAD d0.02 f9 apex, spoke 0 tilt 0.000000001 start: ok false sum 0.0000000061634490426138325 vs 0.8517153754511712 steps 2
+BAD d0.02 f9 apex, spoke 0 tilt 0.000001 line: lost true sum 0.8517164124007833 vs 1.7206381436899525 steps 1000000 zero-pairs 999995
+BAD d0.02 f9 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.8689217313298458 steps 1000
+BAD d0.02 f9 apex, spoke 0 tilt 0.000001 line: lost true sum 0.8689217313298494 vs 1.7206381436899525 steps 1000000 zero-pairs 999997
+BAD d0.02 f9 apex, spoke 0 tilt 0.000001 start: ok false sum 0.0000000000061634488899472434 vs 0.8517164123601066 steps 1000
+BAD d0.02 f9 along spoke 1, from its midpoint line: lost true sum 1.7149052451957802 vs 1.7149052451957802 steps 2 zero-pairs 0
+BAD d0.02 f9 along spoke 1, from its midpoint line: lost true sum 1.2407859559312167 vs 1.7149052451957802 steps 3 zero-pairs 0
+BAD d0.02 f9 apex, spoke 1 tilt -0.000000001 line: lost true sum 0.8574526225838952 vs 1.7149052451677753 steps 1000000 zero-pairs 999991
+BAD d0.02 f9 apex, spoke 1 tilt -0.000001 line: lost true sum 0.8574526086425878 vs 1.714905217191296 steps 1000000 zero-pairs 999995
+BAD d0.02 f9 along spoke 2 line: lost true sum 0.8631483070712728 vs 1.7262966141425409 steps 2 zero-pairs 0
+BAD d0.02 f9 along spoke 2, from its midpoint start: ok false sum 0 vs 0.4315741535356352 steps 1
+BAD d0.02 f9 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.8631483059981424 steps 1000
+BAD d0.02 f9 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.863148307078306 steps 1000
+BAD d0.02 f9 apex, spoke 2 tilt 0.000001 line: lost true sum 0.8631483141467668 vs 1.726295548052497 steps 1000000 zero-pairs 999997
+BAD d0.02 f9 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8631472339451715 steps 1000
+BAD d0.02 f9 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8631483141073256 steps 1000
+BAD d0.02 f9 along spoke 3 line: lost true sum 0 vs 1.7262966141425409 steps 1 zero-pairs 0
+BAD d0.02 f9 along spoke 3, from its midpoint start: ok false sum 0 vs 0.4315741535356352 steps 1
+BAD d0.02 f9 along spoke 3, from its midpoint line: lost true sum 0 vs 1.7262966141425409 steps 1 zero-pairs 0
+BAD d0.02 f9 apex, spoke 3 tilt -0.000000001 line: lost true sum 0.8631483653427293 vs 1.7262966130977326 steps 1000000 zero-pairs 999996
+BAD d0.02 f9 apex, spoke 3 tilt -0.000001 line: lost true sum 0.8631486207503118 vs 1.7262955693369815 steps 1000000 zero-pairs 0
+BAD d0.02 f9 apex, spoke 3 tilt -0.000001 line: lost true sum 0.8631472551643985 vs 1.7262955693369815 steps 2 zero-pairs 0
+BAD d0.05 f0 along spoke 0, from its midpoint start: ok false sum 0.7142857142857143 vs 0.4294345846575471 steps 2
+BAD d0.05 f0 along spoke 0, from its midpoint line: lost true sum 0 vs 1.7177383386301885 steps 1 zero-pairs 0
+BAD d0.05 f0 apex, spoke 0 tilt -0.000000001 start: ok false sum 0 vs 0.8588691692806142 steps 1000
+BAD d0.05 f0 apex, spoke 0 tilt -0.000000001 line: lost true sum 0.8588692339085894 vs 1.7177383385612284 steps 1000000 zero-pairs 999998
+BAD d0.05 f0 apex, spoke 0 tilt -0.000000001 start: ok false sum 0 vs 0.8588691692806142 steps 1000
+BAD d0.05 f0 apex, spoke 0 tilt -0.000001 start: ok false sum 0 vs 0.8588691348355828 steps 1000
+BAD d0.05 f0 apex, spoke 0 tilt -0.000001 start: ok false sum 0 vs 0.8588691348355828 steps 1000
+BAD d0.05 f0 apex, spoke 0 tilt -0.01 line: lost true sum 0.8585674026929486 vs 1.7171348053858912 steps 2 zero-pairs 0
+BAD d0.05 f0 apex, spoke 0 tilt -0.01 start: ok false sum 0 vs 0.8585674026929456 steps 1000
+BAD d0.05 f0 apex, spoke 0 tilt -0.01 start: ok false sum 0 vs 0.8585674026929456 steps 1000
+BAD d0.05 f0 along spoke 1 start: ok false sum 0 vs 0.8882039461745258 steps 1
+BAD d0.05 f0 along spoke 1, from its midpoint line: lost true sum 0.8468921347245442 vs 1.7350960808990736 steps 2 zero-pairs 0
+BAD d0.05 f0 along spoke 1, from its midpoint start: ok false sum 0 vs 0.4441019730872629 steps 1
+BAD d0.05 f0 along spoke 1, from its midpoint start: ok false sum 0 vs 1.2909941078118108 steps 1
+BAD d0.05 f0 apex, spoke 1 tilt 0.000000001 start: ok false sum 0 vs 0.8882039461382565 steps 1
+BAD d0.05 f0 apex, spoke 1 tilt 0.000000001 line: lost true sum 0.8882039466462911 vs 1.7350960818316141 steps 1000000 zero-pairs 999998
+BAD d0.05 f0 apex, spoke 1 tilt 0.000001 line: lost true sum 0.8882039099058502 vs 1.7350970134416994 steps 1000000 zero-pairs 999997
+BAD d0.05 f0 apex, spoke 1 tilt 0.01 line: lost true sum 0.8567361548166196 vs 1.7446219175762248 steps 2 zero-pairs 0
+BAD d0.05 f0 along spoke 2 start: ok false sum 0 vs 0.8733019237354284 steps 1000
+test rv_graze::reviewer_grazing_lines has been running for over 60 seconds
+BAD d0.05 f0 apex, spoke 2 tilt -0.000000001 line: lost true sum 0.8733020012946613 vs 1.7466038463884015 steps 1000000 zero-pairs 999996
+BAD d0.05 f0 apex, spoke 2 tilt -0.000000001 start: ok false sum 0 vs 0.8733019226350758 steps 1000
+BAD d0.05 f0 apex, spoke 2 tilt -0.000000001 start: ok false sum 0.0000000775413330680692 vs 0.8733019237533256 steps 1000
+BAD d0.05 f0 apex, spoke 2 tilt -0.000001 start: ok false sum 0 vs 0.8733008233847118 steps 1000
+BAD d0.05 f0 apex, spoke 2 tilt -0.000001 start: ok false sum 0.00000000007754254717360405 vs 0.8733019416331427 steps 1000
+BAD d0.05 f0 apex, spoke 2 tilt -0.01 line: lost true sum 0.8735246284118008 vs 1.7360019974809533 steps 1000000 zero-pairs 999994
+BAD d0.05 f0 apex, spoke 2 tilt -0.01 start: ok false sum 0 vs 0.8624773690691615 steps 1000
+BAD d0.05 f0 apex, spoke 2 tilt -0.01 line: lost true sum 0.8624773690691682 vs 1.7360019974809533 steps 1000000 zero-pairs 999995
+BAD d0.05 f0 apex, spoke 2 tilt -0.01 start: ok false sum 0.000000000000010179738179918751 vs 0.8735246284117917 steps 1000
+BAD d0.05 f0 along spoke 3 line: lost true sum 0 vs 1.7466038474708567 steps 1 zero-pairs 0
+BAD d0.05 f0 apex, spoke 3 tilt 0.000000001 line: lost true sum 0.873302068484637 vs 1.7466038464410023 steps 1000000 zero-pairs 999997
+BAD d0.05 f0 apex, spoke 3 tilt 0.000000001 start: ok false sum 0 vs 0.8733019226876765 steps 1
+BAD d0.05 f0 apex, spoke 3 tilt 0.000001 line: lost true sum 0.8733019416454093 vs 1.7466028176183261 steps 1000000 zero-pairs 999997
+BAD d0.05 f0 apex, spoke 3 tilt 0.000001 line: lost true sum 0.8733008759851835 vs 1.7466028176183261 steps 1000000 zero-pairs 999991
+BAD d0.05 f1 along spoke 0 start: ok false sum 1.2 vs 0.8733019237354284 steps 3
+BAD d0.05 f1 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.8733019236991858 vs 1.7040037545986944 steps 1000000 zero-pairs 999997
+BAD d0.05 f1 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.8307018308995133 steps 1000
+BAD d0.05 f1 apex, spoke 0 tilt 0.000001 start: ok false sum 0.00000000001489758780895815 vs 0.8733018874885717 steps 1000
+BAD d0.05 f1 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.8307028347337612 steps 1000
+BAD d0.05 f1 apex, spoke 0 tilt 0.01 start: ok false sum 0.0000000000000014896806290425168 vs 0.8729832143126859 steps 1000
+BAD d0.05 f1 apex, spoke 0 tilt 0.01 start: ok false sum 0 vs 0.8409163422101689 steps 1000
+BAD d0.05 f1 along spoke 1, from its midpoint start: ok false sum 0.4294345846575465 vs 1.2883037539726414 steps 1000
+BAD d0.05 f1 apex, spoke 1 tilt -0.01 line: lost true sum 0.8590867314061735 vs 1.7077344000834775 steps 1000000 zero-pairs 999997
+BAD d0.05 f1 apex, spoke 1 tilt -0.01 line: lost true sum 0.8486476686773003 vs 1.7077344000834775 steps 2 zero-pairs 0
+BAD d0.05 f1 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.85886916822291 steps 1000
+BAD d0.05 f1 apex, spoke 2 tilt 0.000000001 line: lost true sum 0.8588691682229118 vs 1.7177383375554596 steps 1000000 zero-pairs 999997
+BAD d0.05 f1 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.8588691693325495 steps 1000
+BAD d0.05 f1 apex, spoke 2 tilt 0.000001 line: lost true sum 0.858869186770824 vs 1.7177372639034987 steps 2 zero-pairs 0
+BAD d0.05 f1 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8588680771326733 steps 1000
+BAD d0.05 f1 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8588691867708252 steps 1000
+BAD d0.05 f1 apex, spoke 2 tilt 0.01 line: lost true sum 0.8590867314061719 vs 1.7072125001428324 steps 1000000 zero-pairs 999998
+BAD d0.05 f1 apex, spoke 2 tilt 0.01 start: ok false sum 0 vs 0.84812576873666 steps 1000
+BAD d0.05 f1 apex, spoke 2 tilt 0.01 start: ok false sum 0 vs 0.8590867314061724 steps 1000
+BAD d0.05 f1 along spoke 3 line: lost true sum 0 vs 1.6898594616121188 steps 1 zero-pairs 0
+BAD d0.05 f1 along spoke 3, from its midpoint start: ok false sum 0 vs 0.4224648654030297 steps 1
+BAD d0.05 f1 apex, spoke 3 tilt -0.000000001 line: lost true sum 0.844929738220351 vs 1.6898594615431142 steps 1000000 zero-pairs 999996
+BAD d0.05 f1 apex, spoke 3 tilt -0.000001 line: lost true sum 0.844929696304157 vs 1.6898593926083185 steps 2 zero-pairs 0
+BAD d0.05 f1 apex, spoke 3 tilt -0.000001 line: lost true sum 0.8449296963567751 vs 1.6898593926083185 steps 2 zero-pairs 0
+BAD d0.05 f1 apex, spoke 3 tilt -0.01 line: lost true sum 0.8446270442806719 vs 1.689254088561337 steps 2 zero-pairs 0
+BAD d0.05 f5 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.8588691692806142 steps 1000
+BAD d0.05 f5 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.8588692339085894 vs 1.7177383385612284 steps 1000000 zero-pairs 999998
+BAD d0.05 f5 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.8588691692806142 steps 1000
+BAD d0.05 f5 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.8588691348355828 steps 1000
+BAD d0.05 f5 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.8588691348355828 steps 1000
+BAD d0.05 f5 apex, spoke 0 tilt 0.01 line: lost true sum 0.8585674026929486 vs 1.7171348053858912 steps 2 zero-pairs 0
+BAD d0.05 f5 apex, spoke 0 tilt 0.01 start: ok false sum 0 vs 0.8585674026929456 steps 1000
+BAD d0.05 f5 apex, spoke 0 tilt 0.01 start: ok false sum 0 vs 0.8585674026929456 steps 1000
+BAD d0.05 f5 apex, spoke 1 tilt -0.000000001 line: lost true sum 0.8882039466462911 vs 1.7350960818316141 steps 1000000 zero-pairs 999998
+BAD d0.05 f5 apex, spoke 1 tilt -0.000001 line: lost true sum 0.8882039099058568 vs 1.7350970134416994 steps 1000000 zero-pairs 999994
+BAD d0.05 f5 apex, spoke 1 tilt -0.01 line: lost true sum 0.8567361548166196 vs 1.7446219175762248 steps 2 zero-pairs 0
+BAD d0.05 f5 apex, spoke 2 tilt 0.000000001 line: lost true sum 0.8733020012946613 vs 1.7466038463884015 steps 1000000 zero-pairs 999996
+BAD d0.05 f5 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.8733019226350758 steps 1000
+BAD d0.05 f5 apex, spoke 2 tilt 0.000000001 start: ok false sum 0.0000000775413330680692 vs 0.8733019237533256 steps 1000
+BAD d0.05 f5 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8733008233847118 steps 1000
+BAD d0.05 f5 apex, spoke 2 tilt 0.000001 start: ok false sum 0.00000000007754254717360405 vs 0.8733019416331427 steps 1000
+BAD d0.05 f5 apex, spoke 2 tilt 0.01 line: lost true sum 0.8735246284118008 vs 1.7360019974809533 steps 1000000 zero-pairs 999994
+BAD d0.05 f5 apex, spoke 2 tilt 0.01 start: ok false sum 0 vs 0.8624773690691615 steps 1000
+BAD d0.05 f5 apex, spoke 2 tilt 0.01 line: lost true sum 0.8624773690691682 vs 1.7360019974809533 steps 1000000 zero-pairs 999995
+BAD d0.05 f5 apex, spoke 2 tilt 0.01 start: ok false sum 0.000000000000010179738179918751 vs 0.8735246284117917 steps 1000
+BAD d0.05 f5 apex, spoke 3 tilt -0.000000001 line: lost true sum 0.873302068484637 vs 1.7466038464410023 steps 1000000 zero-pairs 999997
+BAD d0.05 f5 apex, spoke 3 tilt -0.000001 line: lost true sum 0.8733019416454093 vs 1.7466028176183261 steps 1000000 zero-pairs 999997
+BAD d0.05 f5 apex, spoke 3 tilt -0.000001 line: lost true sum 0.8733008759851835 vs 1.7466028176183261 steps 1000000 zero-pairs 999991
+BAD d0.05 f9 along spoke 0 start: ok false sum 0 vs 0.8733019237354284 steps 1000
+BAD d0.05 f9 along spoke 0 start: ok false sum 0 vs 0.8307018298946759 steps 1000
+BAD d0.05 f9 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.873301923699181 steps 1000
+BAD d0.05 f9 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.8733019236991858 vs 1.7040037545986944 steps 1000000 zero-pairs 999997
+BAD d0.05 f9 apex, spoke 0 tilt 0.000000001 start: ok false sum 0.000000014897587466063762 vs 0.8307018308995133 steps 1000
+BAD d0.05 f9 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.8733018874885717 steps 1000
+BAD d0.05 f9 apex, spoke 0 tilt 0.000001 start: ok false sum 0.00000000001489758780895815 vs 0.8307028347337612 steps 1000
+BAD d0.05 f9 apex, spoke 0 tilt 0.01 start: ok false sum 0 vs 0.8729832143126859 steps 1000
+BAD d0.05 f9 apex, spoke 0 tilt 0.01 start: ok false sum 0.0000000000000014896806290425286 vs 0.8409163422101689 steps 1000
+BAD d0.05 f9 along spoke 1 start: ok false sum 0 vs 0.8449297308060594 steps 1
+BAD d0.05 f9 along spoke 1 line: lost true sum 0 vs 1.6898594616121188 steps 1 zero-pairs 0
+BAD d0.05 f9 along spoke 1, from its midpoint line: lost true sum 0.8449297308060573 vs 1.6898594616121188 steps 2 zero-pairs 0
+BAD d0.05 f9 apex, spoke 1 tilt -0.000000001 line: lost true sum 0.8449297433472877 vs 1.6898594615431142 steps 8 zero-pairs 0
+BAD d0.05 f9 apex, spoke 1 tilt -0.000001 line: lost true sum 0.844929696304157 vs 1.6898593926083185 steps 2 zero-pairs 0
+BAD d0.05 f9 apex, spoke 1 tilt -0.01 line: lost true sum 0.8446270442806652 vs 1.689254088561337 steps 2 zero-pairs 0
+BAD d0.05 f9 along spoke 2 line: lost true sum 1 vs 1.7177383386301883 steps 2 zero-pairs 0
+BAD d0.05 f9 along spoke 2, from its midpoint line: lost true sum 1 vs 1.7177383386301885 steps 2 zero-pairs 0
+BAD d0.05 f9 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.85886916822291 steps 1000
+BAD d0.05 f9 apex, spoke 2 tilt 0.000000001 line: lost true sum 0.8588691682229118 vs 1.7177383375554596 steps 1000000 zero-pairs 999997
+BAD d0.05 f9 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.8588691693325495 steps 1000
+BAD d0.05 f9 apex, spoke 2 tilt 0.000001 line: lost true sum 0.8588691868186099 vs 1.7177372639034987 steps 1000000 zero-pairs 999997
+BAD d0.05 f9 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8588680771326733 steps 1000
+BAD d0.05 f9 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8588691867708252 steps 1000
+BAD d0.05 f9 apex, spoke 2 tilt 0.01 line: lost true sum 0.8590867314061744 vs 1.7072125001428324 steps 4 zero-pairs 0
+BAD d0.05 f9 apex, spoke 2 tilt 0.01 start: ok false sum 0 vs 0.84812576873666 steps 1000
+BAD d0.05 f9 apex, spoke 2 tilt 0.01 start: ok false sum 0 vs 0.8590867314061724 steps 1000
+BAD d0.05 f9 apex, spoke 3 tilt -0.000000001 line: lost true sum 0.8588691693325479 vs 1.7177383376089443 steps 3 zero-pairs 0
+BAD d0.05 f9 apex, spoke 3 tilt -0.000001 line: lost true sum 0.8588691868162038 vs 1.7177373173881267 steps 1000000 zero-pairs 999996
+BAD d0.05 f9 apex, spoke 3 tilt -0.01 line: lost true sum 0.8486476686773003 vs 1.7077344000834775 steps 2 zero-pairs 0
+BAD d0.2 f0 along spoke 0, from its midpoint start: ok false sum 0.41907636535600534 vs 0.41907636535600523 steps 2
+BAD d0.2 f0 apex, spoke 0 tilt -0.000000001 line: lost true sum 0.8381528187817548 vs 1.6763054611683104 steps 1000000 zero-pairs 999993
+BAD d0.2 f0 apex, spoke 0 tilt -0.000000001 start: ok false sum 0 vs 0.8381527305841552 steps 1000
+BAD d0.2 f0 apex, spoke 0 tilt -0.000000001 start: ok false sum 0 vs 0.8381527305841552 steps 1000
+BAD d0.2 f0 apex, spoke 0 tilt -0.000001 line: lost true sum 0.8381526028572147 vs 1.6763052057144294 steps 1000000 zero-pairs 999998
+BAD d0.2 f0 apex, spoke 0 tilt -0.000001 start: ok false sum 0 vs 0.8381526028572147 steps 1000
+BAD d0.2 f0 apex, spoke 0 tilt -0.000001 start: ok false sum 0 vs 0.8381526028572147 steps 1000
+BAD d0.2 f0 apex, spoke 0 tilt -0.01 start: ok false sum 0 vs 0.8369174243943763 steps 1000
+BAD d0.2 f0 apex, spoke 0 tilt -0.01 start: ok false sum 0 vs 0.8369174243943763 steps 1000
+BAD d0.2 f0 along spoke 1 line: lost true sum 0 vs 1.7731728657506354 steps 1 zero-pairs 0
+BAD d0.2 f0 along spoke 1, from its midpoint start: ok false sum 0.4802343178074636 vs 0.48023431780746373 steps 2
+BAD d0.2 f0 along spoke 1, from its midpoint line: lost true sum 0 vs 1.7731728657506352 steps 1 zero-pairs 0
+BAD d0.2 f0 apex, spoke 1 tilt 0.000000001 line: lost true sum 0.812704230913296 vs 1.7731728663708368 steps 2 zero-pairs 0
+BAD d0.2 f0 apex, spoke 1 tilt 0.000000001 line: lost true sum 0.9604686354575419 vs 1.7731728663708368 steps 1000000 zero-pairs 999997
+BAD d0.2 f0 apex, spoke 1 tilt 0.000001 line: lost true sum 0.8127050077247882 vs 1.77317348595412 steps 2 zero-pairs 0
+BAD d0.2 f0 apex, spoke 1 tilt 0.01 line: lost true sum 0.8205990027525705 vs 1.77954372249796 steps 1000000 zero-pairs 999997
+BAD d0.2 f0 apex, spoke 2 tilt -0.000000001 line: lost true sum 0.8958236421399629 vs 1.7916472855725707 steps 1000000 zero-pairs 999997
+BAD d0.2 f0 apex, spoke 2 tilt -0.000000001 start: ok false sum 0 vs 0.8958236434326086 steps 1000
+BAD d0.2 f0 apex, spoke 2 tilt -0.000001 start: ok false sum 0.00000000007485070062616017 vs 0.8958224248766868 steps 1000
+BAD d0.2 f0 apex, spoke 2 tilt -0.000001 line: lost true sum 0.8958224248766886 vs 1.791646142398333 steps 1000000 zero-pairs 999997
+BAD d0.2 f0 apex, spoke 2 tilt -0.000001 start: ok false sum 0 vs 0.8958237175216461 steps 1000
+BAD d0.2 f0 apex, spoke 2 tilt -0.01 line: lost true sum 0.8966109615015212 vs 1.7804529941008105 steps 1000000 zero-pairs 999994
+BAD d0.2 f0 apex, spoke 2 tilt -0.01 start: ok false sum 0.000000000000007769661707648673 vs 0.883842032599295 steps 1000
+BAD d0.2 f0 apex, spoke 2 tilt -0.01 start: ok false sum 0 vs 0.8966109615015155 steps 1000
+BAD d0.2 f0 along spoke 3 line: lost true sum 4.038680786215587 vs 1.7916472867168918 steps 3 zero-pairs 0
+BAD d0.2 f0 apex, spoke 3 tilt 0.000000001 line: lost true sum 0.8958236434326082 vs 1.791647285778219 steps 2 zero-pairs 0
+BAD d0.2 f0 apex, spoke 3 tilt 0.000000001 line: lost true sum 0.895823642345611 vs 1.791647285778219 steps 1000000 zero-pairs 999997
+BAD d0.2 f0 apex, spoke 3 tilt 0.000001 line: lost true sum 0.8958237175216462 vs 1.7916463480461453 steps 1000000 zero-pairs 999998
+BAD d0.2 f0 apex, spoke 3 tilt 0.000001 line: lost true sum 0.8958226305245005 vs 1.7916463480461453 steps 1000000 zero-pairs 999993
+BAD d0.2 f1 along spoke 0 line: lost true sum 0 vs 1.6287702606517198 steps 1 zero-pairs 0
+BAD d0.2 f1 along spoke 0, from its midpoint line: lost true sum 0 vs 1.6287702606517198 steps 1 zero-pairs 0
+BAD d0.2 f1 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.7329466181478543 vs 1.6287702613502673 steps 2 zero-pairs 0
+BAD d0.2 f1 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.8958236432024143 vs 1.6287702613502673 steps 1000000 zero-pairs 999997
+BAD d0.2 f1 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.7329466181478544 steps 1000
+BAD d0.2 f1 apex, spoke 0 tilt 0.000001 start: ok false sum 0.00000000007161481413824806 vs 0.8958234873259326 steps 1000
+BAD d0.2 f1 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.732947471875495 steps 1000
+BAD d0.2 f1 apex, spoke 0 tilt 0.01 start: ok false sum 0 vs 0.7416339081821812 steps 1000
+BAD d0.2 f1 along spoke 1 line: lost true sum 0 vs 1.676305461424021 steps 1 zero-pairs 0
+BAD d0.2 f1 along spoke 1, from its midpoint line: lost true sum 0 vs 1.676305461424021 steps 1 zero-pairs 0
+BAD d0.2 f1 apex, spoke 1 tilt -0.000000001 line: lost true sum 0.8381527297376391 vs 1.676305460516732 steps 1000000 zero-pairs 999997
+BAD d0.2 f1 apex, spoke 1 tilt -0.000001 line: lost true sum 0.838151756311282 vs 1.676304554136792 steps 2 zero-pairs 0
+BAD d0.2 f1 apex, spoke 1 tilt -0.01 line: lost true sum 0.8285581482193924 vs 1.667424439355925 steps 1000000 zero-pairs 999995
+BAD d0.2 f1 along spoke 2 line: lost true sum 0.8381527307120099 vs 1.676305461424021 steps 2 zero-pairs 0
+BAD d0.2 f1 along spoke 2 start: ok false sum 0 vs 0.8381527307120105 steps 1000
+BAD d0.2 f1 along spoke 2 start: ok false sum 0.40000000000000024 vs 0.8381527307120105 steps 4
+BAD d0.2 f1 apex, spoke 2 tilt 0.000000001 line: lost true sum 0.8381527307790935 vs 1.6763054602968692 steps 1000000 zero-pairs 999998
+BAD d0.2 f1 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.8381527295177756 steps 1000
+BAD d0.2 f1 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.8381527307790937 steps 1000
+BAD d0.2 f1 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8381515364790673 steps 1000
+BAD d0.2 f1 apex, spoke 2 tilt 0.000001 line: lost true sum 0.8381515364790678 vs 1.6763043342745676 steps 1000000 zero-pairs 999995
+BAD d0.2 f1 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8381527977955002 steps 1000
+BAD d0.2 f1 apex, spoke 2 tilt 0.01 start: ok false sum 0 vs 0.8264142873551137 steps 1000
+BAD d0.2 f1 apex, spoke 2 tilt 0.01 line: lost true sum 0.8264142873551152 vs 1.665280578491647 steps 1000000 zero-pairs 999989
+BAD d0.2 f1 apex, spoke 2 tilt 0.01 start: ok false sum 0 vs 0.8388662911365332 steps 1000
+BAD d0.2 f1 along spoke 3 line: lost true sum 0.7889866919029748 vs 1.57797338380595 steps 2 zero-pairs 0
+BAD d0.2 f1 along spoke 3, from its midpoint line: lost true sum 0.7889866919029748 vs 1.57797338380595 steps 2 zero-pairs 0
+BAD d0.2 f1 along spoke 3, from its midpoint line: lost true sum 0 vs 1.57797338380595 steps 1 zero-pairs 0
+BAD d0.2 f1 apex, spoke 3 tilt -0.000001 line: lost true sum 0.7889865625553779 vs 1.577973125110756 steps 1000000 zero-pairs 999998
+BAD d0.2 f1 apex, spoke 3 tilt -0.01 line: lost true sum 0.7877340568175722 vs 1.5754681136351445 steps 2 zero-pairs 0
+BAD d0.2 f5 along spoke 0 line: lost true sum 0 vs 1.676305461424021 steps 1 zero-pairs 0
+BAD d0.2 f5 along spoke 0 start: ok false sum 0 vs 0.8381527307120105 steps 1000
+BAD d0.2 f5 along spoke 0, from its midpoint start: ok false sum 0.4190763653560053 vs 0.41907636535600523 steps 3
+BAD d0.2 f5 along spoke 0, from its midpoint line: lost true sum 0 vs 1.676305461424021 steps 1 zero-pairs 0
+BAD d0.2 f5 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.8381528187817548 vs 1.6763054611683104 steps 1000000 zero-pairs 999993
+BAD d0.2 f5 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.8381527305841552 steps 1000
+BAD d0.2 f5 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.8381527305841552 steps 1000
+BAD d0.2 f5 apex, spoke 0 tilt 0.000001 line: lost true sum 0.8381526028572147 vs 1.6763052057144294 steps 1000000 zero-pairs 999998
+BAD d0.2 f5 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.8381526028572147 steps 1000
+BAD d0.2 f5 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.8381526028572147 steps 1000
+BAD d0.2 f5 apex, spoke 0 tilt 0.01 start: ok false sum 0 vs 0.8369174243943763 steps 1000
+BAD d0.2 f5 apex, spoke 0 tilt 0.01 start: ok false sum 0 vs 0.8369174243943763 steps 1000
+BAD d0.2 f5 along spoke 1 line: lost true sum 0 vs 1.7731728657506354 steps 1 zero-pairs 0
+BAD d0.2 f5 along spoke 1, from its midpoint line: lost true sum 6 vs 1.7731728657506352 steps 2 zero-pairs 0
+BAD d0.2 f5 along spoke 1, from its midpoint start: ok false sum 0 vs 0.48023431780746373 steps 1
+BAD d0.2 f5 along spoke 1, from its midpoint line: lost true sum 0 vs 1.7731728657506352 steps 1 zero-pairs 0
+BAD d0.2 f5 apex, spoke 1 tilt -0.000000001 line: lost true sum 0.812704230913296 vs 1.7731728663708368 steps 2 zero-pairs 0
+BAD d0.2 f5 apex, spoke 1 tilt -0.000000001 line: lost true sum 0.9604686354575419 vs 1.7731728663708368 steps 1000000 zero-pairs 999997
+BAD d0.2 f5 apex, spoke 1 tilt -0.000001 line: lost true sum 0.8127050077247882 vs 1.77317348595412 steps 2 zero-pairs 0
+BAD d0.2 f5 apex, spoke 1 tilt -0.01 line: lost true sum 0.8205990027525705 vs 1.77954372249796 steps 1000000 zero-pairs 999997
+BAD d0.2 f5 apex, spoke 2 tilt 0.000000001 line: lost true sum 0.8958236421399629 vs 1.7916472855725707 steps 1000000 zero-pairs 999997
+BAD d0.2 f5 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.8958236434326086 steps 1000
+BAD d0.2 f5 apex, spoke 2 tilt 0.000001 start: ok false sum 0.00000000007485070062616017 vs 0.8958224248766868 steps 1000
+BAD d0.2 f5 apex, spoke 2 tilt 0.000001 line: lost true sum 0.8958224248766886 vs 1.791646142398333 steps 1000000 zero-pairs 999997
+BAD d0.2 f5 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8958237175216461 steps 1000
+BAD d0.2 f5 apex, spoke 2 tilt 0.01 line: lost true sum 0.8966109615015212 vs 1.7804529941008105 steps 1000000 zero-pairs 999994
+BAD d0.2 f5 apex, spoke 2 tilt 0.01 start: ok false sum 0.000000000000007769661707648673 vs 0.883842032599295 steps 1000
+BAD d0.2 f5 apex, spoke 2 tilt 0.01 start: ok false sum 0 vs 0.8966109615015155 steps 1000
+BAD d0.2 f5 along spoke 3 line: lost true sum 0.8958236433584454 vs 1.7916472867168918 steps 2 zero-pairs 0
+BAD d0.2 f5 along spoke 3, from its midpoint line: lost true sum 0.8958236433584459 vs 1.7916472867168918 steps 2 zero-pairs 0
+BAD d0.2 f5 apex, spoke 3 tilt -0.000000001 line: lost true sum 0.8958236434326082 vs 1.791647285778219 steps 2 zero-pairs 0
+BAD d0.2 f5 apex, spoke 3 tilt -0.000000001 line: lost true sum 0.895823642345611 vs 1.791647285778219 steps 1000000 zero-pairs 999997
+BAD d0.2 f5 apex, spoke 3 tilt -0.000001 line: lost true sum 0.8958237175216462 vs 1.7916463480461453 steps 1000000 zero-pairs 999998
+BAD d0.2 f5 apex, spoke 3 tilt -0.000001 line: lost true sum 0.8958226305245005 vs 1.7916463480461453 steps 1000000 zero-pairs 999993
+BAD d0.2 f9 along spoke 0 line: lost true sum 1.4285714285714286 vs 1.6287702606517198 steps 2 zero-pairs 0
+BAD d0.2 f9 along spoke 0, from its midpoint line: lost true sum 1.4285714285714286 vs 1.6287702606517198 steps 2 zero-pairs 0
+BAD d0.2 f9 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.7329466181478543 vs 1.6287702613502673 steps 2 zero-pairs 0
+BAD d0.2 f9 apex, spoke 0 tilt 0.000000001 line: lost true sum 0.8958236432024143 vs 1.6287702613502673 steps 1000000 zero-pairs 999997
+BAD d0.2 f9 apex, spoke 0 tilt 0.000000001 start: ok false sum 0 vs 0.7329466181478544 steps 1000
+BAD d0.2 f9 apex, spoke 0 tilt 0.000001 start: ok false sum 0.00000000007161481413824806 vs 0.8958234873259326 steps 1000
+BAD d0.2 f9 apex, spoke 0 tilt 0.000001 start: ok false sum 0 vs 0.732947471875495 steps 1000
+BAD d0.2 f9 apex, spoke 0 tilt 0.01 start: ok false sum 0 vs 0.7416339081821812 steps 1000
+BAD d0.2 f9 along spoke 1 line: lost true sum 0.7889866919029751 vs 1.57797338380595 steps 2 zero-pairs 0
+BAD d0.2 f9 along spoke 1, from its midpoint line: lost true sum 0.7889866919029751 vs 1.57797338380595 steps 2 zero-pairs 0
+BAD d0.2 f9 apex, spoke 1 tilt -0.000001 line: lost true sum 0.7889865625553779 vs 1.577973125110756 steps 1000000 zero-pairs 999998
+BAD d0.2 f9 apex, spoke 1 tilt -0.01 line: lost true sum 0.7877340568175722 vs 1.5754681136351445 steps 2 zero-pairs 0
+BAD d0.2 f9 along spoke 2, from its midpoint start: ok false sum 0 vs 0.41907636535600523 steps 1
+BAD d0.2 f9 apex, spoke 2 tilt 0.000000001 line: lost true sum 0.8381527307790935 vs 1.6763054602968692 steps 1000000 zero-pairs 999998
+BAD d0.2 f9 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.8381527295177756 steps 1000
+BAD d0.2 f9 apex, spoke 2 tilt 0.000000001 start: ok false sum 0 vs 0.8381527307790937 steps 1000
+BAD d0.2 f9 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8381515364790673 steps 1000
+BAD d0.2 f9 apex, spoke 2 tilt 0.000001 line: lost true sum 0.8381515364790676 vs 1.6763043342745676 steps 1000000 zero-pairs 999997
+BAD d0.2 f9 apex, spoke 2 tilt 0.000001 start: ok false sum 0 vs 0.8381527977955002 steps 1000
+BAD d0.2 f9 apex, spoke 2 tilt 0.01 start: ok false sum 0 vs 0.8264142873551137 steps 1000
+BAD d0.2 f9 apex, spoke 2 tilt 0.01 line: lost true sum 0.8264142873551141 vs 1.665280578491647 steps 1000000 zero-pairs 999997
+BAD d0.2 f9 apex, spoke 2 tilt 0.01 start: ok false sum 0 vs 0.8388662911365332 steps 1000
+BAD d0.2 f9 along spoke 3 line: lost true sum 0 vs 1.676305461424021 steps 1 zero-pairs 0
+BAD d0.2 f9 along spoke 3, from its midpoint line: lost true sum 0 vs 1.676305461424021 steps 1 zero-pairs 0
+BAD d0.2 f9 apex, spoke 3 tilt -0.000000001 line: lost true sum 0.8381527297376391 vs 1.676305460516732 steps 1000000 zero-pairs 999997
+BAD d0.2 f9 apex, spoke 3 tilt -0.000001 line: lost true sum 0.838151756311282 vs 1.676304554136792 steps 2 zero-pairs 0
+BAD d0.2 f9 apex, spoke 3 tilt -0.01 line: lost true sum 0.8285581482193924 vs 1.667424439355925 steps 1000000 zero-pairs 999995
+REVIEWER SUMMARY: 327 bad of 2160
+test rv_graze::reviewer_grazing_lines ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 208 filtered out; finished in 165.64s
+

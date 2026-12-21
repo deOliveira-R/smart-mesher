@@ -7,6 +7,7 @@
 # note: W6-5 (F11 item 3, F4 item 1): w3c_pin|enclosed.state 0804bbbf... -> 608a1e6e...; task TRI, the translation-invariant triangle mesher (enclosed pin 733 -> 741 tets; mesh volume unchanged). See docs/design/w6/w65-report.md.
 # note: W6-7 (F13, F4 item 1): five golden-reviewed rows follow their goldens, nothing else moved. sm-protocol requests.json and lenient.json gain the session.script method (task SCRIPT); sm-mcp tools.standard.txt, session.out.jsonl and session.out.respell.jsonl gain the session_script tool in tools/list (task WARM). See docs/design/w6/w67-report.md.
 # note: W6-8 (F15, F4 item 1): four golden-reviewed rows follow their goldens, nothing else moved. sm-protocol requests.json gains the timeline.adopt and timeline.delete methods (task ENGINE, bdfe8fa9); sm-mcp tools.standard.txt, session.out.jsonl and session.out.respell.jsonl gain the timeline_adopt and timeline_delete tools in tools/list (task CLIENT, c713d814, 861d941c). See docs/design/w6/w68-report.md.
+# note: W6-13 (F24, F4 item 1): three golden-reviewed rows follow their goldens, nothing else moved. sm-diag mesh.validate.input.schema.json gains the optional criterion parameter (task CRIT) and its description names the wedge and the hex (the combine, after HEX); mesh.validate.output.schema.json gains criterion, information and the info severity (CRIT); mesh.quality.output.schema.json gains the info severity (CRIT). See docs/design/w6/w613-report.md.
 conformance|emitted.w3a_hybrid.smesh|any|17763352fdf0fdcc62d9fce231ea0cc4b74799a0d7fa56e6148c5ded88bef1a2
 conformance|emitted.w3a_tet.smesh|any|589e77353e39fee0872c47f327b4b125207bdba3a55837797d9d877b68f16c41
 conformance|hexbox.smesh|any|87a381c8753465b750f16e4c9a7dab120b24b420ca83c78cd8ce84b18345d9eb
@@ -78,10 +79,10 @@ export|hex_server.smrt.sha256|macos-aarch64|f43198de80912820b5ee04c174e4a63da8b8
 golden-reviewed|crates/sm-csgio/tests/golden/deck_o_overlap.json|any|b80ad1ffa99e66987312ac0cc1abdb9f12f673ada125ce25aa6fbe58c21f6897
 golden-reviewed|crates/sm-diag/tests/golden/mesh.flag_cells.input.schema.json|any|6dc3ec97ed53e4f3272640c299460e66207af8a028ce3cfdb2a4387d18a734ec
 golden-reviewed|crates/sm-diag/tests/golden/mesh.quality.input.schema.json|any|1b89bcd1ce771836606663cb2a03d3ead3f9425e3c766d6094cf10efa39028eb
-golden-reviewed|crates/sm-diag/tests/golden/mesh.quality.output.schema.json|any|2d2006470ceeb9ef535d0bda02662946620384f3fdd964911a57810a6a9c8f24
+golden-reviewed|crates/sm-diag/tests/golden/mesh.quality.output.schema.json|any|36528ea2860dcedbd589c8fa5813ce87381c67f89bcead4bf0e2d57e8cf3d091
 golden-reviewed|crates/sm-diag/tests/golden/mesh.quality.reply.json|any|357fe723126cdcb398f2b9f2c1e7a364254fbf30a805bd7987d0656ebc4530ef
-golden-reviewed|crates/sm-diag/tests/golden/mesh.validate.input.schema.json|any|f46d7594a65fc34c958668fc56ba620f321d4727fa7461d3a3c8d58a17991594
-golden-reviewed|crates/sm-diag/tests/golden/mesh.validate.output.schema.json|any|0f59e10b18877528d2973a3de48beb6145fec411e0968dacd1ffa3d6b45817d7
+golden-reviewed|crates/sm-diag/tests/golden/mesh.validate.input.schema.json|any|18988d7bd364f69bb9b5db36e43f789699bf39356e7bae8793605b9d0e0d4e17
+golden-reviewed|crates/sm-diag/tests/golden/mesh.validate.output.schema.json|any|86465e35f06883c2cbdbd2c7e3f0a64eacfb8d5cfec2474a4c6c71c8e2cf7397
 golden-reviewed|crates/sm-diag/tests/golden/mesh.validate.reply.json|any|fe01e5ce2a7b969e12040c2ae1dc12c02319530ce2f723f2313f69d9472f9be2
 golden-reviewed|crates/sm-diag/tests/golden/mesh.volume_check.input.schema.json|any|e301bdd55b7f18a21e0553a3185b9b6070b9bf8a606239fcbae4e260b61b5871
 golden-reviewed|crates/sm-diag/tests/golden/mesh.volume_check.output.schema.json|any|4c2ded60336aab76c5acd7a39e90b67ddbf083d5b56c62b4986f3287bd9fd082

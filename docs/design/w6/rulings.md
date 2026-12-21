@@ -569,3 +569,148 @@ The user's decisions on the four questions of `w611-report.md`, and the scope of
 5. **Open, for a next wave:** a typed code on `Infeasible` (needs `sm-scheme-api` and `sm-sizing` together); the
    estimate drops `Target::Group` volumes (no production op creates a group today); the near-limit refusal still
    matched by its text at `scheme.rs:185`; the warning of `preserve_volume` counts visits, not nodes.
+
+## F24 (user, 2026-12-20): two validity criteria, and BEAVRS is judged by "sound"
+
+The user read `twist-criterion.md` and the questions of its section C.2. Their words: "both seem like valid
+criteria to me"; "for this particular case, we can pick the one that is most suitable". They then agreed to the
+plan below ("yes. that is fine for me"). This is a decision under F19 item 1: the criterion changes on an argument
+about what is correct, made by the user, and not because a mesh passes.
+
+1. **Two named validity criteria, selectable by the project** (a project setting, with a per-call override on
+   `mesh.validate`). The default is `flat`.
+   - `flat`: as before, every face planar within the planarity tolerance (default `1e-6`), plus the checks below.
+   - `sound`: for the quad faces of wedge and hex cells, planarity is not a validity rule. The cell must pass the
+     fan checks the validator already runs (V1: `GeomVolume`, `GeomSideTet`, `GeomNormal`) and the Jacobian-sign
+     test of the mapped element (V2). `geom.planar` on those quads is still counted and reported, as information,
+     at the same tolerance. Faces of every other cell kind stay under the planarity rule. The surface of record
+     of a warped quad stays the vertex-mean fan (`FAN_VERTEX_MEAN_V1`); the tracker is not changed.
+2. **The Jacobian-sign test V2 is added to the validator under both criteria** (C.2 question 7): it is what
+   mapped-element readers refuse on, and the validator did not test it. If it fires on a mesh that is pinned or in
+   the intake, that is an intake flip under F4 item 3: listed for the user, never blessed silently.
+3. **Grades.** The twist is a quality grade, not a validity rule. The Transport profile's ratified limits (flatness
+   warn 0.9999, fail 0.999; 2.29 and 7.24 degrees on the model quad) stay as they are; 25.84 degrees (libMesh's
+   WARP 0.9) is the general grade. No limit is changed.
+4. **BEAVRS is judged by `sound`.** The reason given to the user and accepted: the gradual shift twists the side
+   faces of the wedges by design; `flat` can then only be met by splitting those faces, which measured worse for
+   the consumers (34,048 folded cells, a cell kind libMesh refuses; `shift-planarity.md` section 5); under `sound`
+   no cell of 30.6 million folds and the worst twist is 1.14 degrees.
+5. **The red gate is restated, by this decision only.** `the_mini_beavrs_mesh_is_valid_at_the_default_planarity`
+   becomes a test that is not ignored and asserts: valid under `sound` before and after the volume move, with no
+   finding of any error code; the Transport profile grades no face Warn or Fail on flatness; and the `geom.planar`
+   information count is a pin (37,801 before and after the move on the mini fixture) that a change may lower with
+   a named cause and must not raise without one. A second assertion keeps the `flat` verdict visible: under `flat`
+   the mesh is not valid, with `geom.planar` as the only code. The CI job `beavrs-validity` is removed with the
+   `ignore`, as its own comment says. From then on a merge needs every check green.
+6. **The even spread** (Option 1 of `shift-planarity.md`; `twist-criterion.md` C.2 question 6) follows as the
+   default of the gradual shift, to widen the margin to the Transport warn from about 2 times to about 10 times.
+   It moves the hashes of meshes with near volumes and raises the planarity information count (77,223 measured on
+   the mini): both are restated with this cause. It must not make any other quality metric or the cell count
+   worse; if it does, it is left out and reported.
+7. **Delegations for W6-13 (F6):** in `sm-mesh-api`, one new `ViolationCode` for V2 and its check inside
+   `validate_geometry` (FOLD), nothing else; the criterion itself lives in `sm-diag` (severity of `geom.planar`),
+   not in the contract. If the query context cannot reach the project setting, one additive accessor in
+   `sm-op-api`, reported with its signature (CRIT). The CI job removal in `.github/workflows` (GATE).
+8. **Open, for the user (not decided here):** level layers (tag `archive/w611-layers`). F22 item 2 says that
+   step is rerun with its end test unchanged, and that test counts `geom.planar` findings, which level layers
+   raise by 274 on the full deck. Whether that test should be read under `sound` (the count as information) is a
+   criterion question the user has not been asked. Until they answer, F22 item 2 stands as written.
+9. **What is the user's and what is the orchestrator's working-out.** The user's: both criteria are legitimate;
+   the suitable one is picked per case; BEAVRS is judged by `sound`; the red check is changed to assert it with
+   the flatness count kept as a pinned report; the fold test is added; the twist is graded against the ratified
+   transport limits; the even spread follows. The orchestrator's, open to correction: the per-call override of
+   the project setting; the second assertion that keeps the `flat` verdict visible; reading "graded against the
+   transport limits" as "the Transport profile grades no face Warn or Fail on flatness" (measured before this
+   wave: smallest flatness 0.999975 on both decks, against the warn limit 0.9999); the never-worse conditions of
+   item 6; and the split of V2: the wedge test first, the hex test as its own task, and until the hex test is
+   merged `sound` treats only the quads of wedges as information and keeps hex quads under the planarity rule,
+   which is the stricter side.
+
+## F25 (user and orchestrator, 2026-12-21): W6-13 is held for the tracker; records of its combine
+
+1. **The user's decisions** (asked after W6-13; their answer: "Yes. Let's do that."):
+   - PR #47 is held. The tracker defect the audit found (`w613-audit.md` section 2a: lines that graze the centre
+     of a warped face are lost) is fixed on top of it, so that the BEAVRS check turns green on main only together
+     with a tracker that is safe on that mesh. The acceptance check `w613-audit/graze_accept.rs` is the gate of
+     that fix and is not weakened.
+   - The contract change the fix needs is approved as a sharpening (F6 item 3): "entered through face F" is not a
+     well-defined state on a warped face, so the state also records the fan triangle. Delegated for W6-14: whatever
+     carrying the entry triangle requires in `sm-rt-api` and `sm-rt-capi`, additive, each item listed in the
+     task's report. Known sites: `TrackState` (field, constructor, documentation), `Located` (it feeds the
+     state in `segments.rs` and `tracker.rs`), the default methods of `tracker.rs` that set or read
+     `entered_via`, `segments.rs`, `stub.rs`; in `sm-rt-capi` the mirrored field appended to `SmrtState`, the
+     headers, the Fortran module, `types.rs`, `convert.rs`, the layout test, `DESIGN.md` and the ABI version.
+     The C state is allocated by the caller, so a larger `SmrtState` breaks binaries built against the old
+     header: the version changes as the header's rule says and the report says what an old client meets.
+     What is recorded is decided by the property, not by the name: one crossing for each geometric crossing of
+     the fan surface, the same from both cells. If one triangle index does not give that (at the apex and on a
+     spoke several triangles meet), the task stops and reports the exact need, and the orchestrator decides
+     whether it is still the change approved here.
+   - Also delegated (orchestrator, F6): the rule that says which `geom.planar` findings are information under
+     `sound` (`is_sound_planar` in `sm-diag`) moves to `sm-mesh-api` next to `jacobian_test_covers`, as one
+     public function, so that `sm-poly` can ask the same rule without a copy. No behaviour changes.
+   - The even spread stays off. It failed a never-worse condition (Transport `edge_ratio` Fail +5 on the mini,
+     +100 on the deck); the condition is not restated to let it pass.
+2. **Orchestrator's records of the W6-13 combine:**
+   - Frozen-crate additions accepted, all additive: `sm-mesh-api` `ViolationCode::GeomJacobian`,
+     `jacobian_test_covers`, `wedge_jacobian_positive`, `JacobianStatus`, `hex_jacobian_status`,
+     `hex_jacobian_positive`, `HEX_JAC_DEPTH`, `HEX_JAC_GRACE`, `HEX_JAC_BOXES` and their re-exports (beyond the
+     letter of F24 item 7; the criterion and the hex task use them); `sm-op-api` `QueryCtx::setting`,
+     `QueryCtx::with_settings`, `Engine::run_query_with_settings` (F24 item 7).
+   - A test input changed, accepted: `validate_hash::geometry_checks_report_volume_and_planarity` and its copy in
+     `sm-mesh`. The old hex was degenerate (Jacobian zero at a corner, checked in exact arithmetic by the
+     reviewer) and now asserts `geom.jacobian`; the planarity, tolerance and volume assertions are unchanged and
+     run on a cell that is not degenerate. No assertion is weaker.
+   - The BEAVRS gate is restated exactly as F24 item 5 says; `PLANAR_INFORMATION` stays 37,801.
+   - Census: three `golden-reviewed` rows of the `sm-diag` schema goldens moved, cause: the parameter `criterion`,
+     the field `information` and the severity `info`.
+3. **Open after W6-13, taken into W6-14 where small:** `sm-poly` `MeshAgglomerate` judges by `flat`; the setting
+   `validity` is not replayed by an exported script; `smesh validate` has no criterion flag and does not name the
+   criterion; the full-deck timing of the fold test has two rounds on c3d. Left open: OpenFOAM
+   `split_warped_faces` on sound meshes; the two planarity measures (tracker and validator); higher-order cells
+   in the Jacobian test; F24 item 8.
+
+## F26 (orchestrator, 2026-12-21): W6-14 stopped on the tracker; nothing in the tracker contract changed
+
+1. **The tracker is not fixed and PR #47 stays held (F25 item 1).** The tracker task stopped at its designed
+   stop, with no library code written. Measured in exact arithmetic (`w614-track.md` section 2): with the
+   entered fan triangle recorded, 205 to 248 of about 3,700 grazing lines per case still end in the wrong cell.
+   The cause is not a missing index: each step rebuilds the line from a rounded point, and the rebuilt line can
+   lie on the other side of the warped surface.
+2. **No contract change was made, and none is approved beyond F25.** The task's proposal (a "flight line" in
+   the state: eight doubles and one word, `SMRT_ABI_VERSION` 10200 to 20000) is not the change the user
+   approved, and its own document says the property is not established (two parts open: the order of events
+   across faces along the perturbed line, and exact parameters for near-tangent triangles). The delegation of
+   F25 item 1 for `sm-rt-api` and `sm-rt-capi` was not used and does not extend to this proposal. It goes to
+   the user.
+3. **Kept:** `w614-track.md` and `w614-track/` (the exact-arithmetic scripts, and the final reviewer's grazing
+   lines `rv_graze.rs` with its log) as the starting point of the next tracker task. The document is a
+   proposal, not a rule in force.
+4. **Accepted from the leftovers task:** `sm-mesh-api::is_sound_planar` (moved unchanged from `sm-diag`, F25);
+   files outside its ownership: `w613-fold/run.sh` (comment), `w610-beavrs/full.rs`, `w613-audit.md`, `w613.md`.
+   The spread 20.822 to 20.845 s in `w613.md` was checked against the log of job
+   `20261220-220218-w614-smalls-fold` (round 0, 20.820 s, is the warm-up and is not counted).
+5. **Open, to fix before PR #47 merges:** a script exported from a `flat` project and run on a project set to
+   `sound` is judged by `sound` (no header line means "leave as is", it should mean `flat`); `smesh run` writes
+   the validity setting before the script is parsed, so a failing script leaves the project switched; a project
+   that `run` creates starts `flat` whatever the header says; `crates/sm-cli/DESIGN.md` does not name the
+   criterion flag. Also open: nothing refuses an old C client once `SmrtState` grows (a size or version check in
+   an entry point is the orchestrator's to design with the next tracker task); grazing lines have not been run
+   on the mini BEAVRS mesh, so the size of the defect on the real mesh is unknown.
+
+## F27 (user, 2026-12-21): the tracker's grazing defect becomes a red gate; PR #47 merges with it
+
+1. **The hold of F25 item 1 is lifted (user).** PR #47 merges once the replay defects of F26 item 5 are fixed
+   and every other check is green. The grazing defect is on main already and the PR does not make it worse.
+2. **The grazing test is a red gate (user; F19 item 1 applies).** `docs/design/w6/w613-audit/graze_accept.rs`
+   moves into `crates/sm-rt/tests/it/` with its cases and bounds exactly as written, ignored in the ordinary
+   run and run by its own CI job `tracker-grazing`, which is red and blocking until the tracker is fixed in a
+   later wave. Its criterion is not moved. When it passes, the `ignore` and the job are removed together.
+   Delegated for this (orchestrator, F6): `.github/workflows/ci.yml`, that one job.
+3. **Next, before any contract request (user agreed to the orchestrator's proposal):** (a) the size of the
+   defect on the mini BEAVRS mesh is measured with the tracker as it is; (b) the flight-line rule of
+   `w614-track.md` is built as an executable prototype and must lose no line on the hard cases; (c) a second
+   candidate is tested: for tracking only, a cell with a non-planar face is cut into tetrahedra about its
+   centre, so that the tracker walks only cells with flat faces. No crate and no contract changes in (a) to
+   (c). Only a candidate that passes comes back to the user, with the exact state fields it needs and a check
+   that refuses a C client built against an older header.

@@ -28,9 +28,9 @@ pub use fs::{Layout, LoadReport, load_timeline, read_timeline_files, save_timeli
 pub use fsio::{Durability, FaultInjector};
 pub use journal::JournalEntry;
 pub use policy::{Clock, DiagnosticPolicy, FixedClock, SystemClock, Verbosity, rfc3339_utc};
-pub use project::{FORMAT_VERSION, History, ProjectConfig, Tolerances};
+pub use project::{FORMAT_VERSION, History, ProjectConfig, Tolerances, Validity};
 pub use script::{ProcessSource, ScriptCheck, ScriptExport, ScriptInput, ScriptOptions, ScriptView};
 pub use workspace::{
     Admit, ApplyOptions, ApplyReport, LogEntry, OpenReport, Status, Turn, Workspace, WorkspaceBuilder, WsMark, project_history,
-    set_project_history, valid_writer_name,
+    project_validity, set_project_history, set_project_validity, valid_writer_name,
 };

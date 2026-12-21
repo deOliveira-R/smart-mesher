@@ -385,3 +385,79 @@ pub fn place_layers(b: &Boundary<'_>, interior: &Interior<'_>, opts: &PlaceOptio
         .collect();
     Ok(Placed { positions, modes })
 }
+
+/// Spread a gradual shift evenly over one column.
+///
+/// `col` holds the positions of a created column, layer `0` (the source node) to layer `L` (the
+/// target node). The node between the ends keeps its coordinate along the dominant axis of the
+/// column (the layer height) and its other two coordinates become the straight line between the
+/// two ends at that height, so a shift between the ends is taken up by every layer in equal parts.
+/// A column whose ends agree along the dominant axis, or hold a non-finite value, is left alone.
+/// The result depends on the column only.
+pub fn spread_column(col: &mut [Point3]) {
+    let n = col.len();
+    if n < 3 {
+        return;
+    }
+    let (a, b) = (col[0], col[n - 1]);
+    let (d, c0) = ([b.x - a.x, b.y - a.y, b.z - a.z], [a.x, a.y, a.z]);
+    let k = (0..3).fold(0, |k, i| if d[i].abs() > d[k].abs() { i } else { k });
+    if !(d[k].is_finite() && d[k] != 0.0) {
+        return;
+    }
+    for p in &mut col[1..n - 1] {
+        let q = [p.x, p.y, p.z];
+        let u = (q[k] - c0[k]) / d[k];
+        let mut r = [0.0; 3];
+        for i in 0..3 {
+            r[i] = if i == k { q[i] } else { c0[i] + u * d[i] };
+        }
+        if r.iter().all(|v| v.is_finite()) {
+            *p = Point3::new(r[0], r[1], r[2]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spread_column_puts_the_inner_nodes_on_the_line_between_the_ends_at_their_height() {
+        // Ends (0, 0, 0) and (0.002, -0.004, 6); inner nodes at heights 1, 2.5, 4 that stayed vertical, one of
+        // them with a stray offset that the line removes.
+        let mut c = [
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 0.0, 1.0),
+            Point3::new(1e-7, 0.0, 2.5),
+            Point3::new(0.0, 0.0, 4.0),
+            Point3::new(0.002, -0.004, 6.0),
+        ];
+        spread_column(&mut c);
+        for (p, h) in c[1..4].iter().zip([1.0, 2.5, 4.0]) {
+            assert_eq!(p.z, h);
+            assert!((p.x - 0.002 * h / 6.0).abs() < 1e-18 && (p.y + 0.004 * h / 6.0).abs() < 1e-18, "{p:?}");
+        }
+        assert_eq!((c[0], c[4]), (Point3::new(0.0, 0.0, 0.0), Point3::new(0.002, -0.004, 6.0)));
+    }
+
+    #[test]
+    fn spread_column_follows_the_dominant_axis_and_leaves_degenerate_columns_alone() {
+        // A column along x.
+        let mut c = [Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.3, 0.2), Point3::new(4.0, 0.1, 0.1)];
+        spread_column(&mut c);
+        assert_eq!((c[1].x, c[1].y, c[1].z), (1.0, 0.1 * 0.25, 0.1 * 0.25));
+        // Ends level along the dominant axis (zero extent), a two-node column, a non-finite end.
+        let flat = [Point3::new(0.0, 0.0, 1.0), Point3::new(0.3, 0.2, 1.0), Point3::new(0.0, 0.0, 1.0)];
+        let mut f = flat;
+        spread_column(&mut f);
+        assert_eq!(f, flat);
+        let mut two = [Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, 1.0)];
+        spread_column(&mut two);
+        assert_eq!(two[1], Point3::new(0.0, 0.0, 1.0));
+        let mut nan = [Point3::new(0.0, 0.0, 0.0), Point3::new(0.3, 0.2, 0.5), Point3::new(f64::NAN, 0.0, 1.0)];
+        let before = nan;
+        spread_column(&mut nan);
+        assert_eq!(nan[1], before[1]);
+    }
+}

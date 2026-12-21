@@ -40,7 +40,7 @@ pub use discover::{Column, Columns, discover_column_sets, discover_columns};
 pub use error::SweepError;
 pub use fit::{fit_affine, fit_target_transform};
 pub use params::{Placement, SweepParams, TargetMode};
-pub use place::{Boundary, Interior, LayerMode, PAR_MIN, PlaceOptions, Placed, place_layers};
+pub use place::{Boundary, Interior, LayerMode, PAR_MIN, PlaceOptions, Placed, place_layers, spread_column};
 pub use scheme::Sweep;
 
 use sm_scheme_api::SchemeRegistry;

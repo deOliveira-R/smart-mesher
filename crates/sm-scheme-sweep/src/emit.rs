@@ -521,6 +521,7 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
         Placement::Affine => &[Placement::Affine],
         Placement::Interpolate => &[Placement::Interpolate],
     };
+    let spread = sp.spread && !st.near.is_empty() && layers > 1;
     let mut first_fail: Option<Fail> = None;
     let mut forward: Vec<bool> = Vec::new();
     let mut placed_ok = false;
@@ -534,6 +535,11 @@ pub(crate) fn generate_prism(cx: &GenCtx<'_>, target: Target, st: &Columns, sp: 
         for (ii, i) in i_idx.iter().enumerate() {
             for l in 1..layers {
                 pos[*i * stride + l] = placed.positions[ii * (layers - 1) + l - 1];
+            }
+            // A gradual shift between the caps is taken up evenly by every layer (ruling F24 item 6); a
+            // sweep without near pairs is not touched.
+            if spread {
+                crate::place::spread_column(&mut pos[*i * stride..(*i + 1) * stride]);
             }
         }
         let pos_ref = &pos;

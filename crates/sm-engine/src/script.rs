@@ -28,7 +28,7 @@ use sm_op_api::{Engine, Hash256, Head, OpRecord, Registry, Timeline, TimelineErr
 
 use crate::error::{EngineError, Result};
 use crate::journal::JournalEntry;
-use crate::project::History;
+use crate::project::{History, Validity};
 
 /// Which script [`Workspace::export_script`](crate::Workspace::export_script) returns.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -129,6 +129,7 @@ pub(crate) struct Source<'a> {
     pub position: Option<Hash256>,
     pub root: Option<&'a Path>,
     pub history: History,
+    pub validity: Validity,
 }
 
 fn script_err(e: impl std::fmt::Display) -> EngineError {
@@ -225,8 +226,34 @@ fn prelude(cx: &Source<'_>, what: &str, nodes: &[Hash256]) -> Prelude {
             inputs.push(ScriptInput { sha256: sha.clone(), path: None });
         }
     }
+    // Always written, `flat` too: a replay on a project set to `sound` must judge as the source did.
+    header.push_str(&format!(
+        "// project setting: validity \"{}\" (`smesh run` sets it in the project it runs on; mesh.validate without a criterion judges by it)\n",
+        cx.validity.name()
+    ));
     header.push_str("// replay on an empty project\n");
     Prelude { header, checks, inputs, statements }
+}
+
+/// The validity setting a script's header names (`// project setting: validity "sound"`), read from the leading comment
+/// lines only. An export always names it (`flat` too). `None` when the header names none (a script written by hand) or
+/// names a value that is not a criterion: the replay then leaves the project's setting as it is. `smesh run` applies a
+/// named setting for the run, so a replay judges as the source did.
+///
+/// The script language has no statement for a project setting (an op is not one, and the history setting is likewise
+/// only a comment, `// history switched to ...`); the header line is the carrier.
+pub fn script_validity(text: &str) -> Option<Validity> {
+    const KEY: &str = "// project setting: validity \"";
+    text.lines()
+        .map(str::trim_start)
+        .take_while(|l| l.is_empty() || l.starts_with("//"))
+        .find_map(|l| l.strip_prefix(KEY))
+        .and_then(|rest| rest.split('"').next())
+        .and_then(|v| match v {
+            "flat" => Some(Validity::Flat),
+            "sound" => Some(Validity::Sound),
+            _ => None,
+        })
 }
 
 fn join(p: &Prelude, body: &str) -> String {

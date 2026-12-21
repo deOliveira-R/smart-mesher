@@ -3,6 +3,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod criterion;
 mod determinism;
 mod flag;
 mod golden;

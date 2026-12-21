@@ -53,7 +53,8 @@ pub use read::{Coords, GeometryCache, MeshRead, TopologyColumns};
 pub use sets::{MeshSet, SetMembers, TagColumn, TagValues};
 pub use shape::{CellShape, FaceShape, LoopRelation, derive_corners, loop_relation};
 pub use validate::{
-    FaceNormals, GeomTol, HashQuanta, Violation, ViolationCode, connectivity_hash, coordinate_hash, face_loop_ok, geometry_hash,
-    geometry_hash_quantized, quantize_word, topology_hash, validate, validate_classification, validate_classification_with,
-    validate_geometry, validate_geometry_with, validate_records, validate_records_with,
+    FaceNormals, GeomTol, HEX_JAC_BOXES, HEX_JAC_DEPTH, HEX_JAC_GRACE, HashQuanta, JacobianStatus, Violation, ViolationCode,
+    connectivity_hash, coordinate_hash, face_loop_ok, geometry_hash, geometry_hash_quantized, hex_jacobian_positive, hex_jacobian_status,
+    is_sound_planar, jacobian_test_covers, quantize_word, topology_hash, validate, validate_classification, validate_classification_with,
+    validate_geometry, validate_geometry_with, validate_records, validate_records_with, wedge_jacobian_positive,
 };

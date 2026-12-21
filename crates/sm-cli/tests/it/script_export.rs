@@ -369,3 +369,110 @@ fn script_help_and_unknown_branch() {
     ok(&["-p", &s(&p), "script", "-o", &s(&out)]);
     assert!(std::fs::read_to_string(out).unwrap().contains("model.create_brick"));
 }
+
+/// W6-14 SMALLS (2): the validity setting of the source project travels in the script's header and `smesh run` applies it to
+/// the project it runs on, so `mesh.validate` in the replay judges by the criterion of the source (its report names `sound`);
+/// a source under the default writes no line and the replay stays flat. The mesh has no warped quad, so this checks that the
+/// criterion travels, not that the verdict differs.
+#[test]
+fn a_replay_judges_by_the_validity_of_the_source() {
+    let sc = Scratch::new(&format!("w614-validity-{}", std::process::id()));
+    let p = build(&sc, "v", MESHED, &[]);
+    for (setting, criterion) in [("sound", Some("sound")), ("flat", None)] {
+        ok(&["-p", &s(&p), "validity", setting]);
+        let text = export(&p, "path");
+        assert!(text.contains(&format!("// project setting: validity \"{setting}\"")), "{text}");
+        let q = sc.join(format!("v-{setting}"));
+        replay(&text, &p, &q);
+        assert_eq!(json(&["-p", &s(&q), "validity"])["validity"], setting);
+        let mine = json(&["-p", &s(&p), "validate"]);
+        let theirs = json(&["-p", &s(&q), "validate"]);
+        assert_eq!(theirs.get("criterion").and_then(Value::as_str), criterion, "{theirs}");
+        assert_eq!(theirs["valid"], mine["valid"]);
+        assert_eq!(theirs.get("information"), mine.get("information"));
+        assert!(ok(&["-p", &s(&q), "validate"]).contains(&format!("criterion {}", criterion.unwrap_or("flat"))));
+    }
+}
+
+/// The script `text` run by `smesh -p q run` (exit code, stderr).
+fn run_on(text: &str, q: &Path, name: &str) -> (i32, String) {
+    let f = q.parent().unwrap().join(format!("{name}.smesh"));
+    std::fs::write(&f, text).unwrap();
+    let (c, _, e) = smesh(&["-p", &s(q), "run", &s(&f)]);
+    (c, e)
+}
+
+fn setting(q: &Path) -> String {
+    json(&["-p", &s(q), "validity"])["validity"].as_str().unwrap().to_owned()
+}
+
+/// W6-15 REPLAY (1): a script exported from a flat project, run on an existing project set to `sound`, judges by `flat`
+/// (the export names the default too); a sound export on a flat project judges by `sound`. A script with no header line
+/// (by hand) leaves the project's setting as it is.
+#[test]
+fn a_replay_on_an_existing_project_takes_the_setting_of_its_source_in_both_directions() {
+    let sc = Scratch::new(&format!("w615-replay-both-{}", std::process::id()));
+    let p = build(&sc, "src", MESHED, &[]);
+    let flat = export(&p, "path");
+    ok(&["-p", &s(&p), "validity", "sound"]);
+    let sound = export(&p, "path");
+    for (name, text, onto, expect) in [("f2s", &flat, "sound", "flat"), ("s2f", &sound, "flat", "sound")] {
+        let q = sc.join(name);
+        ok(&["new", &s(&q)]);
+        ok(&["-p", &s(&q), "validity", onto]);
+        assert_eq!(run_on(text, &q, name).0, 0);
+        assert_eq!(setting(&q), expect, "{name}");
+        let v = json(&["-p", &s(&q), "validate"]);
+        assert_eq!(v.get("criterion").and_then(Value::as_str), (expect == "sound").then_some("sound"), "{name}: {v}");
+    }
+    // No header line: the setting stays.
+    let by_hand: String = flat.lines().filter(|l| !l.contains("project setting: validity")).map(|l| format!("{l}\n")).collect();
+    let q = sc.join("hand");
+    ok(&["new", &s(&q)]);
+    ok(&["-p", &s(&q), "validity", "sound"]);
+    assert_eq!(run_on(&by_hand, &q, "hand").0, 0);
+    assert_eq!(setting(&q), "sound");
+}
+
+/// W6-15 REPLAY (2): a script that fails leaves the project's validity as it was: a syntax error, and a failure at the
+/// second statement.
+#[test]
+fn a_failed_run_leaves_the_validity_of_the_project() {
+    let sc = Scratch::new(&format!("w615-replay-fail-{}", std::process::id()));
+    let head = "// project setting: validity \"sound\"\n";
+    let bad = [
+        ("syntax", format!("{head}let a = model.create_brick(\n")),
+        ("second", format!("{head}let a = model.create_brick(10.0)\nmodel.no_such_op(x: 1)\n")),
+    ];
+    for (name, text) in &bad {
+        let q = sc.join(name);
+        ok(&["new", &s(&q)]);
+        assert_eq!(setting(&q), "flat");
+        let (c, e) = run_on(text, &q, name);
+        assert_ne!(c, 0, "{name}: {e}");
+        assert_eq!(setting(&q), "flat", "{name}");
+        // And the other way: a sound project stays sound under a failing flat script.
+        ok(&["-p", &s(&q), "validity", "sound"]);
+        let (c, _) = run_on(&text.replace("\"sound\"", "\"flat\""), &q, name);
+        assert_ne!(c, 0);
+        assert_eq!(setting(&q), "sound", "{name}");
+    }
+}
+
+/// W6-15 REPLAY (3): a project that `run` creates itself starts with the validity of the header; a failing run on a
+/// project it would create leaves it flat.
+#[test]
+fn a_project_created_by_run_starts_with_the_validity_of_the_header() {
+    let sc = Scratch::new(&format!("w615-replay-new-{}", std::process::id()));
+    let p = build(&sc, "src", MESHED, &[]);
+    ok(&["-p", &s(&p), "validity", "sound"]);
+    let text = export(&p, "path");
+    let q = sc.join("created");
+    assert_eq!(run_on(&text, &q, "created").0, 0);
+    assert_eq!(setting(&q), "sound");
+    assert_eq!(json(&["-p", &s(&q), "validate"]).get("criterion").and_then(Value::as_str), Some("sound"));
+    let r = sc.join("created-bad");
+    let (c, _) = run_on("// project setting: validity \"sound\"\nlet a = model.create_brick(\n", &r, "created-bad");
+    assert_ne!(c, 0);
+    assert_eq!(setting(&r), "flat");
+}

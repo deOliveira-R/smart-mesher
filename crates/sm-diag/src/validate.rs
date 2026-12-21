@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sm_core::EntityId;
 use sm_layer_api::MeshLayer;
-use sm_mesh_api::{GeomTol, MeshEntity, MeshRead, validate, validate_geometry};
+use sm_mesh_api::{GeomTol, MeshEntity, MeshRead, is_sound_planar, validate, validate_geometry};
 use sm_op_api::{OpError, QueryCtx, State, TypedQuery};
 use sm_quality::{CellStatus, Options, validity};
 
@@ -16,7 +16,9 @@ use crate::locate::{EntityRef, locate, parts};
 /// Largest accepted `limit`.
 pub const MAX_LIMIT: usize = 10_000;
 
-/// Severity of a violation. Errors make a mesh invalid, warnings do not.
+/// Severity of a violation. Errors make a mesh invalid, warnings and information do not.
+///
+/// The order is `Error < Warning < Info`, which is the order of a report's violations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
@@ -24,7 +26,58 @@ pub enum Severity {
     Error,
     /// Worth a look; the mesh stays valid.
     Warning,
+    /// Reported and counted under its code, but not a defect under the criterion that judged
+    /// (today: `geom.planar` on a quad of a cell the Jacobian test covers, under
+    /// [`ValidityCriterion::Sound`]). The mesh stays valid.
+    Info,
 }
+
+/// What makes a mesh valid: the validity criterion of `mesh.validate`.
+///
+/// Both are legitimate; neither is the wrong one (`docs/ARCHITECTURE.md`, "Validity criteria").
+/// Every other check (structure, volumes, fan side tetrahedra, normals, the Jacobian sign, cell
+/// validity, retired classifications) is the same under both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ValidityCriterion {
+    /// The default. Every face is planar within the planarity tolerance (default `1e-6`):
+    /// a `geom.planar` finding is an error wherever it occurs.
+    #[default]
+    Flat,
+    /// A `geom.planar` finding on a quad face all of whose adjacent cells are of a shape the
+    /// Jacobian test covers ([`sm_mesh_api::jacobian_test_covers`], linear cells) is information:
+    /// still counted and reported under its code at the same tolerance, never an error. Such a
+    /// cell must instead pass the fan checks and the Jacobian-sign test (`geom.jacobian`), which
+    /// are errors. Warped faces of any other cell, and polygons of more than four vertices,
+    /// stay errors.
+    Sound,
+}
+
+impl ValidityCriterion {
+    /// The spelling used by the `criterion` parameter and the `validity` project setting.
+    pub fn name(self) -> &'static str {
+        match self {
+            ValidityCriterion::Flat => "flat",
+            ValidityCriterion::Sound => "sound",
+        }
+    }
+
+    /// Parse `flat` or `sound`.
+    pub fn from_name(s: &str) -> Option<Self> {
+        match s {
+            "flat" => Some(ValidityCriterion::Flat),
+            "sound" => Some(ValidityCriterion::Sound),
+            _ => None,
+        }
+    }
+
+    fn is_flat(&self) -> bool {
+        *self == ValidityCriterion::Flat
+    }
+}
+
+/// The name of the project setting [`MeshValidate`] reads when the call names no criterion.
+pub const VALIDITY_SETTING: &str = "validity";
 
 /// A finding before location data is attached.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,11 +111,13 @@ pub struct ValidateOptions {
     pub min_volume: f64,
     /// Number of violations returned in full (all are counted).
     pub limit: usize,
+    /// What makes the mesh valid (default [`ValidityCriterion::Flat`]).
+    pub criterion: ValidityCriterion,
 }
 
 impl Default for ValidateOptions {
     fn default() -> Self {
-        Self { geometry: true, planarity: 1e-6, min_volume: 0.0, limit: 100 }
+        Self { geometry: true, planarity: 1e-6, min_volume: 0.0, limit: 100, criterion: ValidityCriterion::Flat }
     }
 }
 
@@ -102,8 +157,17 @@ pub struct ValidateReport {
     pub schema_version: u32,
     /// The mesh.
     pub mesh: EntityId,
-    /// True if there is no error-severity violation.
+    /// True if there is no error-severity violation. Findings of severity `info` and `warning`
+    /// never make a mesh invalid.
     pub valid: bool,
+    /// The criterion that judged. Omitted from the JSON when it is `flat` (the default), so a
+    /// `flat` report is the report that existed before the criterion did.
+    #[serde(default, skip_serializing_if = "ValidityCriterion::is_flat")]
+    pub criterion: ValidityCriterion,
+    /// How many of the `total` findings have severity `info`, that is are reported but do not
+    /// count against validity (they are also in `by_code`). Omitted from the JSON when 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub information: usize,
     /// Whether the geometric checks ran.
     pub geometry_checked: bool,
     /// Why they did not, when `geometry_checked` is false.
@@ -127,6 +191,10 @@ pub enum GeometryStatus {
     Checked,
     /// They were skipped, for this reason.
     Skipped(String),
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 fn is_structural(code: &str) -> bool {
@@ -189,6 +257,8 @@ pub fn build_report(m: &dyn MeshRead, mut findings: Vec<Finding>, o: &ValidateOp
         schema_version: schema_version(),
         mesh: m.mesh_id(),
         valid: !findings.iter().any(|f| f.severity == Severity::Error),
+        criterion: o.criterion,
+        information: findings.iter().filter(|f| f.severity == Severity::Info).count(),
         geometry_checked,
         geometry_skipped_reason,
         total,
@@ -213,7 +283,14 @@ fn collect(m: &dyn MeshRead, o: &ValidateOptions, live: Option<&dyn Fn(EntityId)
         let mut tol = GeomTol::default();
         tol.planarity = o.planarity;
         tol.min_volume = o.min_volume;
-        out.extend(validate_geometry(m, &tol).into_iter().map(|v| Finding::new(v.code.as_str(), Severity::Error, v.entity, v.detail)));
+        out.extend(validate_geometry(m, &tol).into_iter().map(|v| {
+            let sev = if o.criterion == ValidityCriterion::Sound && is_sound_planar(m, v.code, v.entity) {
+                Severity::Info
+            } else {
+                Severity::Error
+            };
+            Finding::new(v.code.as_str(), sev, v.entity, v.detail)
+        }));
         match validity(m, &Options::default()) {
             Ok(v) => {
                 for (c, s) in v.status.iter().enumerate() {
@@ -271,6 +348,12 @@ fn collect(m: &dyn MeshRead, o: &ValidateOptions, live: Option<&dyn Fn(EntityId)
 /// ([`sm_mesh_api::validate_geometry`] and [`sm_quality::validity`] as `quality.inverted` /
 /// `quality.degenerate`; if that cannot run, a `diag.validity_unavailable` warning says so); then `diag.class_retired` for every classification entity `live`
 /// rejects. `live` is `None` when there is no state to ask. Pure and deterministic.
+///
+/// The criterion `o.criterion` decides one thing: whether a `geom.planar` finding on a quad of
+/// covered cells is an error ([`ValidityCriterion::Flat`]) or information
+/// ([`ValidityCriterion::Sound`]). The report keeps counting it under its code either way. For
+/// the report: `valid` is "no finding of severity `error`", `information` counts the findings
+/// of severity `info`, and `criterion` names the judge.
 pub fn validate_mesh(m: &dyn MeshRead, o: &ValidateOptions, live: Option<&dyn Fn(EntityId) -> bool>) -> ValidateReport {
     validate_with(m, o, live, false)
 }
@@ -296,6 +379,12 @@ fn default_limit() -> usize {
 /// corner-Jacobian validity, then flags classification entities that are no longer live and a
 /// stale mesh entry. Every violation carries its entity, its owner (the entity's own
 /// classification), the lower-dimensional model entities near it and a point.
+///
+/// The `criterion` parameter (or, without it, the project's `validity` setting) picks what
+/// makes the mesh valid: under `flat` every `geom.planar` finding is an error; under `sound`
+/// the ones on quads whose cells the Jacobian test covers (linear wedges and hexes) are `info`,
+/// still counted, and the cell is judged by the fan checks and `geom.jacobian` instead. The report names the criterion when it is not `flat`
+/// and counts the findings that do not count against validity in `information`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MeshValidate {
@@ -315,13 +404,17 @@ pub struct MeshValidate {
     /// Number of violations returned in full, 0 to 10000 (default 100).
     #[serde(default = "default_limit")]
     pub limit: usize,
+    /// `flat` or `sound`: what makes the mesh valid (see [`ValidityCriterion`]). Without it the
+    /// project's `validity` setting is used, and `flat` when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub criterion: Option<ValidityCriterion>,
 }
 
 impl TypedQuery for MeshValidate {
     const NAME: &'static str = "mesh.validate";
     type Output = ValidateReport;
 
-    fn run(&self, state: &State, _cx: &QueryCtx<'_>) -> Result<ValidateReport, OpError> {
+    fn run(&self, state: &State, cx: &QueryCtx<'_>) -> Result<ValidateReport, OpError> {
         if self.limit > MAX_LIMIT {
             return Err(OpError::Invalid(format!("limit {} exceeds {MAX_LIMIT}", self.limit)));
         }
@@ -331,7 +424,19 @@ impl TypedQuery for MeshValidate {
         let layer = state.layer::<MeshLayer>().ok_or_else(|| OpError::MissingLayer("meshes".into()))?;
         let id = resolve_mesh(layer, self.mesh)?;
         let entry = layer.get(id).ok_or(OpError::UnknownEntity(id))?;
-        let o = ValidateOptions { geometry: self.geometry, planarity: self.planarity, min_volume: self.min_volume, limit: self.limit };
+        let criterion = match (self.criterion, cx.setting(VALIDITY_SETTING)) {
+            (Some(c), _) => c,
+            (None, Some(s)) => ValidityCriterion::from_name(s)
+                .ok_or_else(|| OpError::Invalid(format!("the project setting validity is `{s}`: expected `flat` or `sound`")))?,
+            (None, None) => ValidityCriterion::Flat,
+        };
+        let o = ValidateOptions {
+            geometry: self.geometry,
+            planarity: self.planarity,
+            min_volume: self.min_volume,
+            limit: self.limit,
+            criterion,
+        };
         let live = |e: EntityId| state.contains(e);
         Ok(validate_with(entry.mesh(), &o, Some(&live), entry.stale))
     }

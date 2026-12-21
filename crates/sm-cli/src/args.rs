@@ -85,6 +85,26 @@ pub enum HistoryArg {
     Process,
 }
 
+/// What `mesh.validate` judges by without a `criterion` parameter (`smesh validity`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum ValidityArg {
+    /// Every face planar within the tolerance (the default).
+    Flat,
+    /// A warped quad of wedge cells is information; the cell is judged by the fan checks and the
+    /// Jacobian sign.
+    Sound,
+}
+
+impl ValidityArg {
+    /// The spelling `mesh.validate` takes.
+    pub fn name(self) -> &'static str {
+        match self {
+            ValidityArg::Flat => "flat",
+            ValidityArg::Sound => "sound",
+        }
+    }
+}
+
 /// Quality profiles accepted by `smesh quality --profile`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum QualityProfile {
@@ -235,6 +255,16 @@ pub enum Command {
         /// The new setting; omit to print the current one.
         #[arg(value_enum)]
         value: Option<HistoryArg>,
+    },
+    /// Show or change the project's validity criterion (`flat` or `sound`).
+    ///
+    /// It is what `mesh.validate` judges by when the call has no `criterion` parameter. Without
+    /// a value the setting is printed. It is stored in `project.toml` and needs the project to
+    /// be closed (a running warm server is stopped first).
+    Validity {
+        /// The new setting; omit to print the current one.
+        #[arg(value_enum)]
+        value: Option<ValidityArg>,
     },
     /// Apply one op to the current state.
     Apply {
@@ -392,11 +422,16 @@ pub enum Command {
     /// Check a mesh and list what is wrong. Exits 1 when the mesh is not valid.
     ///
     /// Each violation shows its code, severity, entity, owner (the entity's classification), the
-    /// model entities near it and a location.
+    /// model entities near it and a location. The text names the criterion that judged and how
+    /// many findings are information (counted, not defects).
     Validate {
         /// Mesh id, e.g. `Mesh#1`. Optional when the state holds exactly one mesh.
         #[arg(long, value_name = "ID")]
         mesh: Option<String>,
+        /// What makes the mesh valid, for this call (default: the project's `validity` setting,
+        /// `flat` without one).
+        #[arg(long, value_enum)]
+        criterion: Option<ValidityArg>,
     },
     /// Grade a mesh: verdict, per-metric statistics, worst entities and suggested fixes.
     Quality {

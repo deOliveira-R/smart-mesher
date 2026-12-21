@@ -329,8 +329,15 @@ fn edge_classification_obeys_the_dimension_order() {
 #[test]
 fn geometry_checks_report_volume_and_planarity() {
     let mut m = hex_block([1, 1, 1], [1.0; 3], &mut SerialAlloc::new()).unwrap();
-    // Lift one top vertex out of its face plane.
+    // The earlier input of this test, vertex 7 moved to (0, 1, 1.3), lands above vertex 6 and
+    // collapses the edge between them in plan: a degenerate hex, which `geom.jacobian` (task HEX)
+    // now reports as undecided (its determinant vanishes there); it is no longer the cell used
+    // for the planarity check below. Same change as sm-mesh-api tests/it/validate_hash.rs.
     MeshEdit::set_point(&mut m, PointIx(7), Point3::new(0.0, 1.0, 1.3)).unwrap();
+    let g = validate_geometry(&m, &GeomTol::default());
+    assert!(g.iter().any(|v| v.code == ViolationCode::GeomJacobian), "{g:?}");
+    // Lift one top vertex out of its face plane (what the test means to do).
+    MeshEdit::set_point(&mut m, PointIx(7), Point3::new(1.0, 1.0, 1.3)).unwrap();
     let g = validate_geometry(&m, &GeomTol::default());
     assert!(g.iter().any(|v| v.code == ViolationCode::GeomPlanar), "{g:?}");
     let loose = validate_geometry(&m, &GeomTol::new().with_planarity(10.0).with_min_volume(0.0));

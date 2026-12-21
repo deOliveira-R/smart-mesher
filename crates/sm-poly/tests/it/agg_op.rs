@@ -110,6 +110,24 @@ impl TypedOp for Insert {
                 let m = pin_lattice(&mut alloc);
                 MeshEntry::new(Box::new(m), vols(2 * (PINS * PINS) as u64), None, quanta)
             }
+            other if other.starts_with("slanted:") => {
+                let delta: f64 = other[8..].parse().expect("delta");
+                alloc = SerialAlloc::new();
+                let cells: Vec<_> = crate::warped_wedges::slanted_cells().into_iter().map(|c| (c, 1)).collect();
+                let m = meshes::build_mesh_volumes(&crate::warped_wedges::slanted_points(delta), &cells, &mut alloc).expect("slanted");
+                MeshEntry::new(Box::new(m), vols(1), None, quanta)
+            }
+            other if other.starts_with("slantedcap:") => {
+                let delta: f64 = other[11..].parse().expect("delta");
+                alloc = SerialAlloc::new();
+                let (m, _) = crate::warped_wedges::block_with_cap_at(delta, 1.0, true, &mut alloc);
+                MeshEntry::new(Box::new(m), vols(5), None, quanta)
+            }
+            "foldedcap" => {
+                alloc = SerialAlloc::new();
+                let (m, _) = crate::warped_wedges::block_with_cap_at(0.02, -0.5, true, &mut alloc);
+                MeshEntry::new(Box::new(m), vols(5), None, quanta)
+            }
             other if other.starts_with("hex:") => {
                 let n: Vec<usize> = other[4..].split(':').map(|x| x.parse().expect("n")).collect();
                 alloc = SerialAlloc::new();
@@ -626,4 +644,110 @@ fn blocks_report_dissolved_groups() {
         d.diagnostics.iter().map(|x| x.code.clone()).collect::<Vec<_>>()
     );
     assert!(!w.is_empty(), "L-shaped bin parts are dissolved and reported");
+}
+
+/// W6-13 AUDIT (consumer `coarsen.rs`, reached through `mesh.agglomerate`): on the slanted wedge block the union rule needs
+/// every outer face of a group planar at `RT_PLANARITY_TOL`. A group that swallows the four warped faces is a box and merges;
+/// any other group has a warped quad on its boundary and is dissolved, so nothing merges.
+#[test]
+fn agglomerating_the_warped_wedge_block_merges_only_groups_that_swallow_the_warped_faces() {
+    for delta in [0.02, 0.2] {
+        let kind = format!("slanted:{delta}");
+        // One bin holds the four wedge centroids: the union is the planar box, one coarse cell of volume 4.
+        let mut s = session_with(&kind);
+        let (_, d) = run_json(
+            &mut s,
+            "mesh.agglomerate",
+            json!({"mesh": "Mesh#1", "mode": {"kind": "blocks", "size": [4.0, 4.0, 4.0], "origin": [-2.0, -2.0, -1.0]}}),
+        )
+        .expect("one block over the whole block");
+        assert!(d.diagnostics.iter().all(|x| x.code != "agglomerate.dissolved"), "{delta}");
+        let coarse = mesh_of(&s, m2());
+        let c = coarse.as_read();
+        assert_eq!(c.cell_count(), 1, "{delta}");
+        assert!(rel(vol(c), 4.0) < 1e-12, "{delta}");
+        assert!(validate(c).is_empty() && validate_geometry(c, &GeomTol::default()).is_empty(), "{delta}");
+        check_link(&s, m1(), m2());
+        // Bins by x split the cell centroids (x = 0, -2/3, 0, 2/3) into {+y, -x, -y} and {+x}: the three-wedge group has two warped
+        // quads on its boundary, so it dissolves and nothing is left to merge.
+        let mut s = session_with(&kind);
+        let h = s.state().hash();
+        let e = run_json(
+            &mut s,
+            "mesh.agglomerate",
+            json!({"mesh": "Mesh#1", "mode": {"kind": "blocks", "size": [1.0, 4.0, 4.0], "origin": [-0.9, -2.0, -1.0]}}),
+        )
+        .expect_err("the group with warped outer faces dissolves");
+        assert!(e.to_string().contains("nothing to agglomerate"), "{delta}: {e}");
+        assert_eq!(s.state().hash(), h);
+        // `convex: false` keeps the group, and then the coarse mesh is refused by `validate_geometry` at the default tolerance
+        // (`geom.planar` on the warped quads): the open item of agg.rs (needs the criterion `sound`).
+        let mut s = session_with(&kind);
+        let e = run_json(
+            &mut s,
+            "mesh.agglomerate",
+            json!({"mesh": "Mesh#1", "mode": {"kind": "blocks", "size": [1.0, 4.0, 4.0], "origin": [-0.9, -2.0, -1.0]}, "convex": false}),
+        )
+        .expect_err("geom.planar on the coarse mesh");
+        assert!(e.to_string().contains("validate_geometry"), "{delta}: {e}");
+    }
+}
+
+/// W6-14 SMALLS (1): the criterion of the coarse mesh. The four tetrahedra of the cap (volume 5) merge into one pyramid (a polyhedron);
+/// the four wedges below (a volume each) stay single wedges, and the warped quads lie between wedges only, so the coarse mesh is sound.
+/// `criterion: sound` lets it through; under `flat` (the default, also spelled out) it is refused with the message of before.
+#[test]
+fn a_sound_coarse_mesh_with_warped_side_quads_agglomerates_under_sound_and_is_refused_under_flat() {
+    for delta in [0.02, 0.2] {
+        let kind = format!("slantedcap:{delta}");
+        let mode = json!({"kind": "per_pin", "group": "volume"});
+        let mut messages = Vec::new();
+        for extra in [json!({}), json!({"criterion": "flat"})] {
+            let mut s = session_with(&kind);
+            let h = s.state().hash();
+            let mut p = json!({"mesh": "Mesh#1", "mode": mode});
+            p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            let e = run_json(&mut s, "mesh.agglomerate", p).expect_err("geom.planar under flat");
+            assert!(e.to_string().contains("the coarse mesh fails validate_geometry"), "{delta}: {e}");
+            assert_eq!(s.state().hash(), h);
+            messages.push(e.to_string());
+        }
+        assert_eq!(messages[0], messages[1], "{delta}");
+        let mut s = session_with(&kind);
+        run_json(&mut s, "mesh.agglomerate", json!({"mesh": "Mesh#1", "mode": mode, "criterion": "sound"}))
+            .unwrap_or_else(|e| panic!("{delta}: {e}"));
+        let coarse = mesh_of(&s, m2());
+        let c = coarse.as_read();
+        assert_eq!(c.cell_count(), 5, "{delta}: four wedges and one pyramid");
+        let (_, whole) = crate::warped_wedges::block_with_cap(delta);
+        assert!(rel(vol(c), whole) < 1e-12, "{delta}");
+        assert!(validate(c).is_empty(), "{delta}");
+        // The refusal flat made is exactly the warped quads, which sound counts as information.
+        let v = validate_geometry(c, &GeomTol::default());
+        assert!(!v.is_empty() && v.iter().all(|x| sm_mesh_api::is_sound_planar(c, x.code, x.entity)), "{delta}: {v:?}");
+        check_link(&s, m1(), m2());
+    }
+}
+
+/// W6-14 SMALLS (1): a folded cell is refused under both criteria (the Jacobian test and the volume are errors, never
+/// information). The wedges are folded by moving the top core node below their base; the first finding is `geom.jacobian` either way (sound
+/// only drops the warped-quad findings of the covered cells).
+#[test]
+fn a_folded_cell_is_refused_under_both_criteria() {
+    let mut msgs = Vec::new();
+    for criterion in [None, Some("flat"), Some("sound")] {
+        let mut s = session_with("slantedcap:0.02");
+        let mut p = json!({"mesh": "Mesh#1", "mode": {"kind": "per_pin", "group": "volume"}});
+        if let Some(c) = criterion {
+            p["criterion"] = json!(c);
+        }
+        assert_eq!(run_json(&mut s, "mesh.agglomerate", p.clone()).is_ok(), criterion == Some("sound"), "{criterion:?}");
+        let mut s = session_with("foldedcap");
+        let h = s.state().hash();
+        let e = run_json(&mut s, "mesh.agglomerate", p).expect_err("folded");
+        assert!(e.to_string().contains("GeomJacobian"), "{criterion:?}: {e}");
+        assert_eq!(s.state().hash(), h);
+        msgs.push(e.to_string());
+    }
+    assert_eq!(msgs[0], msgs[1]);
 }

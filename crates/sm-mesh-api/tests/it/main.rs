@@ -13,6 +13,8 @@ mod hierarchy;
 mod highorder;
 mod instances;
 mod instances_interior;
+mod jacobian;
+mod jacobian_hex;
 mod refine;
 mod surface;
 mod template_cells;

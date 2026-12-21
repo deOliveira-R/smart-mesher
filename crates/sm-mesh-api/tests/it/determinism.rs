@@ -108,3 +108,35 @@ fn serial_allocator_is_deterministic_and_shared() {
     let a2 = hex_block([1, 1, 1], [1.0; 3], &mut alloc2).unwrap();
     assert_eq!(a, a2);
 }
+
+/// `geom.jacobian` is a pure function of the corners: twice, and from several threads, the same findings.
+#[test]
+fn jacobian_findings_do_not_depend_on_run_or_thread() {
+    let run = || {
+        let mut found = Vec::new();
+        for (k, h) in [0.4, -0.2, 0.9].into_iter().enumerate() {
+            let mut b = ReferenceBuilder::new();
+            let p = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., h], [1., 0., 1.], [0., 1., 1.]];
+            let vs: Vec<VertexIx> = p.iter().map(|q| b.add_vertex(Point3::new(q[0], q[1], q[2])).unwrap()).collect();
+            let added = b.add_cell_from_vertices(CellShape::Wedge, &vs).unwrap();
+            for (i, v) in vs.iter().enumerate() {
+                b.set_class(MeshEntityRef::Vertex(*v), on(EntityKind::TopoVertex, 1 + i as u64)).unwrap();
+            }
+            b.set_class(MeshEntityRef::Cell(added.cell), vol()).unwrap();
+            for (i, sf) in added.faces.iter().enumerate() {
+                b.set_class(MeshEntityRef::Face(sf.face()), on(EntityKind::TopoFace, 1 + i as u64)).unwrap();
+            }
+            let m = b.finish(&mut SerialAlloc::new()).unwrap().mesh;
+            let v: Vec<_> = validate_geometry(&m, &GeomTol::default()).into_iter().map(|v| (v.code.as_str(), v.detail)).collect();
+            found.push((k, v));
+        }
+        found
+    };
+    let a = run();
+    assert_eq!(a, run());
+    let handles: Vec<_> = (0..4).map(|_| std::thread::spawn(run)).collect();
+    for h in handles {
+        assert_eq!(h.join().unwrap(), a);
+    }
+    assert!(a[0].1.is_empty() && a[1].1.iter().any(|(c, _)| *c == "geom.jacobian"), "{a:?}");
+}

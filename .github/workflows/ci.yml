@@ -59,10 +59,11 @@ jobs:
           py="$(tools/ci/w3b_wheel.sh)"
           if [ -n "$py" ]; then echo "W3B_PYTHON=$py" >> "$GITHUB_ENV"; fi
       - run: cargo test --workspace --exclude sm-py --no-fail-fast
-  beavrs-validity:
-    # RED GATE (rulings.md F19 item 1). The validity criterion of the BEAVRS mesh: valid at the default
-    # planarity. It fails since W6-10 and stays red until the mesh is fixed; the criterion is not moved
-    # and this job is not made non-blocking. Its own job, so that the other checks keep their signal.
+  tracker-grazing:
+    # RED GATE (rulings.md F27 item 2). Lines that graze the centre of a warped face are lost by the tracker
+    # (w613-audit.md section 2a); this test has nine failing cases at delta 0.02. It stays red until the tracker is
+    # fixed; its cases and bounds are not weakened and this job is not made non-blocking (never continue-on-error).
+    # Its own job, so that the other checks keep their signal.
     # When it passes: remove the `ignore` on the test and this job together.
     runs-on: ubuntu-latest
     env:
@@ -74,8 +75,8 @@ jobs:
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
         with:
-          key: beavrs-validity
-      - run: cargo test -p sm-mesher --test it -- --ignored --exact beavrs_sweep::the_mini_beavrs_mesh_is_valid_at_the_default_planarity --nocapture
+          key: tracker-grazing
+      - run: cargo test -p sm-rt --test it -- --ignored --exact graze_accept::rays_grazing_the_centre_of_a_warped_face_are_not_lost --nocapture
   python:
     runs-on: ubuntu-latest
     steps:

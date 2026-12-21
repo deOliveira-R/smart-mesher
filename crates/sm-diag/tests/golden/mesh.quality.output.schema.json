@@ -288,7 +288,7 @@
       "type": "object"
     },
     "Severity": {
-      "description": "Severity of a violation. Errors make a mesh invalid, warnings do not.",
+      "description": "Severity of a violation. Errors make a mesh invalid, warnings and information do not.\n\nThe order is `Error < Warning < Info`, which is the order of a report's violations.",
       "oneOf": [
         {
           "const": "error",
@@ -298,6 +298,11 @@
         {
           "const": "warning",
           "description": "Worth a look; the mesh stays valid.",
+          "type": "string"
+        },
+        {
+          "const": "info",
+          "description": "Reported and counted under its code, but not a defect under the criterion that judged\n(today: `geom.planar` on a quad of a cell the Jacobian test covers, under\n[`ValidityCriterion::Sound`]). The mesh stays valid.",
           "type": "string"
         }
       ]

@@ -22,12 +22,27 @@ pub struct QueryCtx<'a> {
     services: &'a Services,
     cache: &'a DerivedCache,
     control: Control<'a>,
+    settings: Option<&'a std::collections::BTreeMap<String, String>>,
 }
 
 impl<'a> QueryCtx<'a> {
     /// Build a context (the engine does this in `Engine::run_query`).
     pub fn new(services: &'a Services, cache: &'a DerivedCache, control: Control<'a>) -> Self {
-        Self { services, cache, control }
+        Self { services, cache, control, settings: None }
+    }
+
+    /// The same context with the host's project settings (`validity`, ...) as string pairs. A
+    /// host without a project passes none.
+    #[must_use]
+    pub fn with_settings(mut self, settings: &'a std::collections::BTreeMap<String, String>) -> Self {
+        self.settings = Some(settings);
+        self
+    }
+
+    /// A project setting by name, as the text the project stores; `None` when the host has no
+    /// project or the project does not set it (the query then uses its own default).
+    pub fn setting(&self, key: &str) -> Option<&'a str> {
+        self.settings?.get(key).map(String::as_str)
     }
 
     /// Look up an injected service.

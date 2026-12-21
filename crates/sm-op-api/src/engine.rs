@@ -94,6 +94,20 @@ impl Engine {
         self.registry.run_query(state, name, input, &cx)
     }
 
+    /// [`run_query`](Self::run_query) with the project's settings, which the query reads with
+    /// [`QueryCtx::setting`](crate::query::QueryCtx::setting).
+    pub fn run_query_with_settings(
+        &self,
+        state: &State,
+        name: &str,
+        input: &crate::codec::Value,
+        ctl: &Control<'_>,
+        settings: &std::collections::BTreeMap<String, String>,
+    ) -> Result<crate::codec::Value, RegistryError> {
+        let cx = crate::query::QueryCtx::new(&self.services, &self.cache, *ctl).with_settings(settings);
+        self.registry.run_query(state, name, input, &cx)
+    }
+
     /// Decode a stored record and apply it. This is the path used for replay.
     pub fn apply_record(&self, state: &mut State, rec: &OpRecord, ctl: &Control<'_>) -> Result<Delta, ApplyError> {
         let op = self.registry.decode(rec)?;
