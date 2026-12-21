@@ -123,7 +123,7 @@ fn a_session_without_a_project_offers_no_setting() {
 }
 
 #[test]
-fn the_script_export_names_the_setting_only_when_it_is_not_the_default() {
+fn the_script_export_always_names_the_setting() {
     let dir = TempDir::new("validity-script");
     let p = dir.project("p");
     let mut ws = ws_builder().create(&p, ProjectConfig::new("n")).unwrap();
@@ -132,14 +132,16 @@ fn the_script_export_names_the_setting_only_when_it_is_not_the_default() {
         .into_iter()
         .map(|v| ws.export_script(&ScriptOptions { view: v, ..Default::default() }).unwrap().text)
         .collect();
-    assert!(flat.iter().all(|t| !t.contains("validity")), "{flat:?}");
+    // W6-15 REPLAY (1): the default is named too, so a replay on a project set to `sound` judges by `flat`.
+    assert!(flat.iter().all(|t| t.contains("// project setting: validity \"flat\"")), "{flat:?}");
     ws.set_validity(Validity::Sound).unwrap();
     for (i, v) in [ScriptView::Path, ScriptView::Journal].into_iter().enumerate() {
         let t = ws.export_script(&ScriptOptions { view: v, ..Default::default() }).unwrap().text;
         assert!(t.contains("// project setting: validity \"sound\""), "{t}");
         // Only the one header line differs.
-        let without: String = t.lines().filter(|l| !l.contains("project setting: validity")).map(|l| format!("{l}\n")).collect();
-        assert_eq!(without, flat[i]);
+        let without =
+            |t: &str| -> String { t.lines().filter(|l| !l.contains("project setting: validity")).map(|l| format!("{l}\n")).collect() };
+        assert_eq!(without(&t), without(&flat[i]));
     }
 }
 
@@ -152,7 +154,8 @@ fn the_header_line_of_an_export_is_read_back() {
     let mut ws = ws_builder().create(&p, ProjectConfig::new("n")).unwrap();
     create(&mut ws, "a", 1);
     let text = |ws: &Workspace| ws.export_script(&ScriptOptions::default()).unwrap().text;
-    assert_eq!(script_validity(&text(&ws)), None);
+    assert_eq!(script_validity(&text(&ws)), Some(Validity::Flat));
+    assert_eq!(script_validity("let a = 1\n"), None);
     ws.set_validity(Validity::Sound).unwrap();
     assert_eq!(script_validity(&text(&ws)), Some(Validity::Sound));
     // A body line that looks like the header is not one.
