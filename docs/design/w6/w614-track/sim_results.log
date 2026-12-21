@@ -1,0 +1,4 @@
+h=0.02 seed=1 used=3700 {'cur': {'flips_ne_truth': 229, 'wrong_end_cell': 227, 'extra_flips': 1, 'four_or_more_flips': 0}, 'tri': {'flips_ne_truth': 227, 'wrong_end_cell': 214, 'extra_flips': 12, 'four_or_more_flips': 11}}
+h=0.2 seed=1 used=3725 {'cur': {'flips_ne_truth': 234, 'wrong_end_cell': 232, 'extra_flips': 1, 'four_or_more_flips': 0}, 'tri': {'flips_ne_truth': 225, 'wrong_end_cell': 216, 'extra_flips': 8, 'four_or_more_flips': 7}}
+h=0.02 seed=3 used=3688 {'cur': {'flips_ne_truth': 240, 'wrong_end_cell': 240, 'extra_flips': 0, 'four_or_more_flips': 0}, 'tri': {'flips_ne_truth': 248, 'wrong_end_cell': 224, 'extra_flips': 24, 'four_or_more_flips': 24}}
+h=0.2 seed=3 used=3664 {'cur': {'flips_ne_truth': 206, 'wrong_end_cell': 205, 'extra_flips': 1, 'four_or_more_flips': 0}, 'tri': {'flips_ne_truth': 205, 'wrong_end_cell': 197, 'extra_flips': 8, 'four_or_more_flips': 7}}
