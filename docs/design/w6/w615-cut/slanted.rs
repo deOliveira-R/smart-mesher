@@ -244,3 +244,55 @@ fn w615_control_ordinary_tets() {
         run_cases_hull("tets", &format!("control jitter {jitter}"), &m, &m, &t, &ident, &surf, list);
     }
 }
+
+/// The anatomy of the lines the cut mesh loses: the last face crossed, the cosine of the angle between the line and that face's
+/// plane, and the distance of the position to the nearest edge of the traced mesh. Rows `W615|lost|...`.
+#[test]
+fn w615_lost_anatomy() {
+    use crate::w615cut::{min_edge_dist, trace};
+    use sm_rt_api::{StepEnd, Tracker};
+    for delta in [0.02, 0.2] {
+        let m = slanted_block(delta);
+        let c = cut(&m, Mode::NonPlanar(1e-9)).expect("cut");
+        let t = build(&c.mesh, 1e-9);
+        let hull = Convex::boxed([-1.0, -1.0, 0.0], [1.0, 1.0, 1.0]);
+        let mut sc = Scratch::new();
+        for f in (0..m.face_count()).map(FaceIx::new).filter(|&f| m.face_right(f).is_some()) {
+            for cs in cases(&m, f) {
+                let Some((tin, _)) = hull.clip(cs.o, cs.d) else { continue };
+                let tin = if cs.start { 0.0 } else { tin };
+                let p0 = add(cs.o, cs.d, tin);
+                if !trace(&t, p0, cs.d, &mut sc).lost {
+                    continue;
+                }
+                let mut st = t.init_state(sm_core::Point3::new(p0[0], p0[1], p0[2]), sm_core::Vector3::new(cs.d[0], cs.d[1], cs.d[2]), None, &mut sc).expect("init");
+                let (mut last_face, mut last_pos, mut steps, mut cause) = (None, p0, 0usize, String::new());
+                for _ in 0..100_000 {
+                    let Ok(r) = t.step(&mut st, f64::INFINITY, &mut sc) else { break };
+                    steps += 1;
+                    match r.end {
+                        StepEnd::CellFace { face, .. } => {
+                            last_face = Some(face.0);
+                            last_pos = [st.pos.x, st.pos.y, st.pos.z];
+                        }
+                        StepEnd::Lost(info) => {
+                            cause = format!("{:?}", info.cause);
+                            break;
+                        }
+                        _ => break,
+                    }
+                }
+                let cosang = last_face.map(|fc| {
+                    let l = loop_pts(&c.mesh, FaceIx::new(fc as usize));
+                    let n = unit(crate::common::cross(crate::common::sub(l[1], l[0]), crate::common::sub(l[2], l[0])));
+                    crate::common::dot(n, cs.d).abs()
+                });
+                let edge = min_edge_dist(&c.mesh, last_pos, last_pos);
+                println!(
+                    "W615|lost|delta {delta}|face {}|{}|steps {steps}|cause {cause}|last face {:?}|cos(line, face plane normal) {:?}|distance of the last crossing to the nearest edge {edge:.2e}",
+                    f.get(), cs.kind, last_face, cosang
+                );
+            }
+        }
+    }
+}
