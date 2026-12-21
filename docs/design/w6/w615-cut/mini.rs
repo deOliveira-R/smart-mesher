@@ -265,8 +265,8 @@ fn w615_mini_cut() {
             }
         }
     }
-    let su = Setup { m, tmesh: m, t: &ta, parent: &ident, surf: &surf };
-    let sc_ = Setup { m, tmesh: &c.mesh, t: &tc, parent: &c.parent, surf: &surf };
+    let su = Setup { m, tmesh: m, t: &ta, parent: &ident, surf: &surf, pos_scale: Some(big) };
+    let sc_ = Setup { m, tmesh: &c.mesh, t: &tc, parent: &c.parent, surf: &surf, pos_scale: Some(big) };
     let none = |_: &Case| None;
     run_cases("uncut", "mini generic", &su, seq_cases.clone(), &none);
     run_cases("cut", "mini generic", &sc_, seq_cases, &none);

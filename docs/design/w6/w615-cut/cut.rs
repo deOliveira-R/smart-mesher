@@ -619,8 +619,11 @@ pub struct Verdict {
     pub seq_count: bool,
     /// Same number of pieces, a different parent cell somewhere.
     pub seq_parent: bool,
-    /// Same parents, a boundary position outside the uncertainty of the reference boundary by more than `POS_TOL`.
+    /// Same parents, a boundary position outside the uncertainty of the reference boundary by more than `pos_tol` (see `judge`).
     pub seq_pos: bool,
+    /// The largest such excess over all boundaries (same parents only; 0 otherwise), and whether it exceeds `POS_TOL` = 1e-9.
+    pub pos_err: f64,
+    pub seq_pos_strict: bool,
     /// The tracker's merged sequence goes A, (piece of at most PIECE), A: a flicker across a surface.
     pub flicker: bool,
     /// The reference could not name the parent of an interval (no or several cells with winding 1): sequence not judged.
@@ -670,7 +673,13 @@ fn reduce(v: &[(u32, f64)]) -> Vec<(u32, f64, f64)> {
 
 /// Judge a traced line (steps from parameter `tin` to `tout` of the line `(o, d)`) against the fan surface of the original mesh
 /// `m`. `parent` maps the cells of the traced mesh to the cells of `m`.
-pub fn judge(m: &dyn MeshRead, surf: &Surf, parent: &[u32], line: &Line, o: V3, d: V3, tin: f64, tout: f64) -> Verdict {
+///
+/// `pos_tol` is the tolerance on the position of a boundary between two parents against the reference crossing: `POS_TOL` (1e-9)
+/// where the coordinates are of order 1; for the mini BEAVRS mesh the caller passes `max(POS_TOL, 256 (k + 1) eps R)`, the
+/// bound of `w613-audit/mini.rs` for the chord sum of a ray of `k` steps (`R` the largest coordinate), written there before any
+/// run: the reference crossing (Moller-Trumbore) and the sum of the chords both carry the rounding of coordinates of size `R`.
+/// The count at `POS_TOL` is reported next to it (`seq_pos_strict`).
+pub fn judge(m: &dyn MeshRead, surf: &Surf, parent: &[u32], line: &Line, o: V3, d: V3, tin: f64, tout: f64, pos_tol: f64) -> Verdict {
     let mut v = Verdict { lost: line.lost, min_gap: f64::INFINITY, ..Verdict::default() };
     v.sum_err = if line.lost { 0.0 } else { (line.sum - (tout - tin)).abs() };
     v.sum_off = !line.lost && v.sum_err > SUM_TOL;
@@ -781,7 +790,12 @@ pub fn judge(m: &dyn MeshRead, surf: &Surf, parent: &[u32], line: &Line, o: V3, 
         // the boundary k lies in [end_k, start_k+1] on each side
         let (tl, th) = (tr[k].2, tr[k + 1].1);
         let (rl, rh) = (rr[k].2, rr[k + 1].1);
-        if tl.max(rl) - th.min(rh) > POS_TOL {
+        let ex = tl.max(rl) - th.min(rh);
+        v.pos_err = v.pos_err.max(ex);
+        if ex > POS_TOL {
+            v.seq_pos_strict = true;
+        }
+        if ex > pos_tol {
             v.seq_pos = true;
             v.detail = format!("boundary {k}: tracker [{tl}, {th}] vs reference [{rl}, {rh}]");
         }
@@ -830,6 +844,8 @@ pub struct Tally {
     pub max_sum_err: f64,
     pub seq_count: usize,
     pub seq_pos: usize,
+    pub seq_pos_strict: usize,
+    pub max_pos_err: f64,
     /// Sequence mismatches (count or parent) whose misassigned samples all lie within `DEEP` of the surface / farther.
     pub seq_shallow: usize,
     pub seq_deep: usize,
@@ -903,6 +919,8 @@ pub fn tally(t: &mut Tally, v: &Verdict, edge: f64, what: &str) {
     }
     t.seq_count += usize::from(v.seq_count);
     t.seq_pos += usize::from(v.seq_pos);
+    t.seq_pos_strict += usize::from(v.seq_pos_strict);
+    t.max_pos_err = t.max_pos_err.max(v.pos_err);
     t.seq_parent += usize::from(v.seq_parent);
     t.in_surface += usize::from(v.in_surface);
     let hard = v.hard();
@@ -927,8 +945,8 @@ pub fn tally(t: &mut Tally, v: &Verdict, edge: f64, what: &str) {
 
 pub fn row(delta: &str, mode: &str, kind: &str, t: &Tally) {
     println!(
-        "W615|lines|{delta}|{mode}|{kind}|n {}|lost {}|sum_off {}|zero_pairs {}|max_zero_run {}|max_sum_err {:.2e}|flicker {}|ref_unresolved {}|seq_count {}|seq_pos {}|seq_parent {}|seq_shallow {}|seq_deep {}|in_surface {}|fail_hard {}|hard_near_edge {}|hard_far {}|fail_clear {}|fail_ambiguous {}|skipped {}|hard_edge_hist {:?}|max_hard_edge {:.1e}|depth_hist {:?}|max_depth {:.1e}",
-        t.n, t.lost, t.sum_off, t.zero_pairs, t.max_zero_run, t.max_sum_err, t.flicker, t.unresolved, t.seq_count, t.seq_pos, t.seq_parent, t.seq_shallow, t.seq_deep, t.in_surface, t.fail_hard, t.hard_near, t.hard_far, t.fail_clear, t.fail_ambiguous, t.skipped, t.edge_hist, t.max_hard_edge, t.depth_hist, t.max_depth
+        "W615|lines|{delta}|{mode}|{kind}|n {}|lost {}|sum_off {}|zero_pairs {}|max_zero_run {}|max_sum_err {:.2e}|flicker {}|ref_unresolved {}|seq_count {}|seq_pos {}|seq_pos_at_1e-9 {}|max_pos_err {:.2e}|seq_parent {}|seq_shallow {}|seq_deep {}|in_surface {}|fail_hard {}|hard_near_edge {}|hard_far {}|fail_clear {}|fail_ambiguous {}|skipped {}|hard_edge_hist {:?}|max_hard_edge {:.1e}|depth_hist {:?}|max_depth {:.1e}",
+        t.n, t.lost, t.sum_off, t.zero_pairs, t.max_zero_run, t.max_sum_err, t.flicker, t.unresolved, t.seq_count, t.seq_pos, t.seq_pos_strict, t.max_pos_err, t.seq_parent, t.seq_shallow, t.seq_deep, t.in_surface, t.fail_hard, t.hard_near, t.hard_far, t.fail_clear, t.fail_ambiguous, t.skipped, t.edge_hist, t.max_hard_edge, t.depth_hist, t.max_depth
     );
     if kind != "ALL" {
         for e in &t.ex {
@@ -955,6 +973,8 @@ pub struct Setup<'a> {
     pub t: &'a MeshTracker,
     pub parent: &'a [u32],
     pub surf: &'a Surf,
+    /// `Some(R)`: the position tolerance of a line is `max(POS_TOL, 256 (steps + 1) eps R)` (see `judge`); `None`: `POS_TOL`.
+    pub pos_scale: Option<f64>,
 }
 
 /// Trace and judge every case (in parallel, results tallied in list order). `interval(case)` gives `(t_in, t_out)` of the line
@@ -974,7 +994,8 @@ pub fn run_cases(
             let Some((tin, tout)) = c.span.or_else(|| interval(c)) else { return (c.kind.clone(), None) };
             let p0 = add(c.o, c.d, tin);
             let line = trace(s.t, p0, c.d, sc);
-            let v = judge(s.m, s.surf, s.parent, &line, c.o, c.d, tin, tout);
+            let pos_tol = s.pos_scale.map_or(POS_TOL, |r| POS_TOL.max(256.0 * (line.steps.len() as f64 + 1.0) * f64::EPSILON * r));
+            let v = judge(s.m, s.surf, s.parent, &line, c.o, c.d, tin, tout, pos_tol);
             let edge = if v.any() { min_edge_dist(s.tmesh, p0, add(c.o, c.d, tout)) } else { f64::INFINITY };
             let what = if v.any() || v.zero_pairs { format!("{label} {name} {fl} {} o {:?} d {:?}", c.kind, c.o, c.d) } else { String::new() };
             (c.kind.clone(), Some((v, edge, what)))

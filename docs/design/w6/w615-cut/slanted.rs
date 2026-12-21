@@ -89,7 +89,7 @@ fn run_mode(name: &str, delta: f64, m: &ReferenceMesh, tmesh: &ReferenceMesh, t:
 
 fn run_cases_hull(name: &str, label: &str, m: &ReferenceMesh, tmesh: &ReferenceMesh, t: &MeshTracker, parent: &[u32], surf: &Surf, list: Vec<(String, Case)>) -> Tally {
     let hull = Convex::boxed([-1.0, -1.0, 0.0], [1.0, 1.0, 1.0]);
-    let setup = Setup { m, tmesh, t, parent, surf };
+    let setup = Setup { m, tmesh, t, parent, surf, pos_scale: None };
     run_cases(name, label, &setup, list, &|c: &Case| {
         let (tin, tout) = hull.clip(c.o, c.d)?;
         Some(if c.start { (0.0, tout) } else { (tin, tout) })
