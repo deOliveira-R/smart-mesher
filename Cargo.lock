@@ -1697,8 +1697,6 @@ dependencies = [
  "sm-poly",
  "sm-protocol",
  "sm-quality",
- "sm-rt",
- "sm-rt-api",
  "sm-scheme-api",
  "sm-scheme-curve",
  "sm-scheme-map",
