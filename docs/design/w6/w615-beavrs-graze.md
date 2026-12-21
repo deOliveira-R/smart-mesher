@@ -99,8 +99,8 @@ read. By the size of the tilt or offset (all senses, both sets):
 
 The warp defect is the row 1e-6: 19,009 lost rays out of 459,200 (4.1%) in the non-planar set and none in the control. Of those,
 the lines through the apex with a tilt of 1e-6 lose 1,776 of 131,200 (1.4%; the offsets 1e-6 lose none), and the starts on the apex or a spoke
-midpoint with a tilt of 1e-6 lose 17,233 of 328,000 (5.3%), the midpoint starts the most (7,960 + 7,930 of 262,400 along the spokes
-and bisectors together with the apex starts). At the tilt 1e-3 and 1e-2 of the red gate nothing is lost: with a warp of 1e-5 at most
+midpoint with a tilt of 1e-6 lose 17,233 of 328,000 (5.3%): 15,890 of 262,400 from the midpoints (12,682 of them along a bisector)
+and 1,343 of 65,600 from the apex. At the tilt 1e-3 and 1e-2 of the red gate nothing is lost: with a warp of 1e-5 at most
 the grazing window is a tilt of about the warp, not 1e-3. The red gate's 1e-3 cases are a property of its block, not of this mesh.
 The zero-length pairs and the chord-sum failures are at the in-plane rows and in the control too (vertex exits), and at 1e-6 only 8 of
 the first (all in the non-planar set).
@@ -160,8 +160,9 @@ for generic lines. It does not cover lines that are not generic (below).
   and the warped ones carry their spokes nearly parallel to z, so the line sets above (spokes at tilt 0 to 1e-9) are close to a vertical
   ray at an offset, but a seeded sweep of exactly axis-parallel lines at the lattice positions was not run. These are the realistic
   way to meet the defect on a regular mesh and the probability argument does not apply to them.
-- Only quad faces (672 traces per face); triangular faces are planar for the tracker. The 5 and more vertex polygons of the mesh, if any, were not separated.
-- Interior faces only; a start on the apex of a boundary face and the 3 non-interior kinds of face.
+- Only polygons of 4 or more vertices were sampled (a triangle is planar for the tracker); the harness takes the vertex count of
+  each face, and 672 traces per face is the count for a quad: the sets were not split by vertex count.
+- Interior faces only; boundary faces (one cell) were not used as the origin of a line.
 - The 50 most warped faces are inside the 2,050; their rates were not printed separately (the table above is by warp decade).
 - The full BEAVRS deck (`w610-beavrs`), only the 3x3 mini. Rays are a count of failures of the fan-triangle model; a lost ray is a failure
   of the tracker against that same model, so how far the fan surface itself is from the true geometry is not measured here.
