@@ -1070,6 +1070,13 @@ pub struct Tally {
     /// Cases for which the reference gave no stretch to trace (odd or no boundary crossings): not traced, counted.
     pub skipped: usize,
     pub first_hard: Option<String>,
+    /// Anatomy of the lost lines: decade of the distance of the LAST crossing to the nearest edge of the traced mesh
+    /// (<1e-9, <1e-8, ..., <1e-3, >=1e-3 or farther than `EDGE_CAP`), the causes, and up to two examples.
+    pub lost_hist: [usize; 8],
+    pub lost_causes: std::collections::BTreeMap<String, usize>,
+    pub lost_ex: Vec<String>,
+    /// The line with the largest chord-sum error among the lines judged `sum_off`.
+    pub worst_sum: Option<(f64, String)>,
     pub first_seq: Option<String>,
     /// Up to two examples of failures on unambiguous lines (not lying in the surface).
     pub ex: Vec<String>,
@@ -1084,7 +1091,17 @@ fn bucket(x: f64) -> usize {
     (0..7).find(|&i| x < 10f64.powi(-9 + i as i32)).unwrap_or(7)
 }
 
-pub fn tally(t: &mut Tally, v: &Verdict, edge: f64, what: &str) {
+pub fn tally(t: &mut Tally, v: &Verdict, edge: f64, what: &str, lost_info: Option<&(String, f64)>) {
+    if let Some((cause, last)) = lost_info {
+        t.lost_hist[bucket(*last)] += 1;
+        *t.lost_causes.entry(cause.clone()).or_default() += 1;
+        if t.lost_ex.len() < 2 {
+            t.lost_ex.push(format!("{what}: cause {cause}, last crossing {last:.2e} from an edge"));
+        }
+    }
+    if v.sum_off && t.worst_sum.as_ref().is_none_or(|w| v.sum_err > w.0) {
+        t.worst_sum = Some((v.sum_err, format!("{what}: sum error {:.3e} {}", v.sum_err, v.detail)));
+    }
     if v.seq_count || v.seq_parent {
         t.depth_hist[bucket(v.mis_depth)] += 1;
         t.max_depth = t.max_depth.max(v.mis_depth);
@@ -1153,6 +1170,15 @@ pub fn row(delta: &str, mode: &str, kind: &str, t: &Tally) {
             println!("W615|example|{delta}|{mode}|{kind}|{e}");
         }
     }
+    if t.lost > 0 {
+        println!("W615|lost anatomy|{delta}|{mode}|{kind}|last crossing to the nearest edge by decade (<1e-9 ... <1e-3, >=1e-3) {:?}|causes {:?}", t.lost_hist, t.lost_causes);
+        for e in &t.lost_ex {
+            println!("W615|lost example|{delta}|{mode}|{kind}|{e}");
+        }
+    }
+    if let Some((_, w)) = &t.worst_sum {
+        println!("W615|worst sum|{delta}|{mode}|{kind}|{w}");
+    }
     for e in &t.ex_far {
         println!("W615|hard far from every edge|{delta}|{mode}|{kind}|{e}");
     }
@@ -1182,6 +1208,23 @@ pub struct Setup<'a> {
     pub edges: &'a EdgeIdx,
 }
 
+/// Replay a lost line: the cause the tracker gives and the position of the last face crossing (the start if there was none).
+pub fn lost_replay(t: &MeshTracker, p0: V3, d: V3, sc: &mut Scratch) -> (String, V3) {
+    let Ok(mut st) = t.init_state(Point3::new(p0[0], p0[1], p0[2]), Vector3::new(d[0], d[1], d[2]), None, sc) else {
+        return ("init_state failed".into(), p0);
+    };
+    let mut last = p0;
+    for _ in 0..100_000 {
+        let Ok(r) = t.step(&mut st, f64::INFINITY, sc) else { return ("step error".into(), last) };
+        match r.end {
+            StepEnd::Lost(i) => return (format!("{:?}", i.cause), last),
+            StepEnd::CellFace { .. } => last = [st.pos.x, st.pos.y, st.pos.z],
+            _ => {}
+        }
+    }
+    ("step cap (100,000 steps)".into(), last)
+}
+
 /// Trace and judge every case (in parallel, results tallied in list order). `interval(case)` gives `(t_in, t_out)` of the line
 /// `(o, d)`: the stretch inside the model the tracker is started on (for a start on a point, `t_in` is 0).
 pub fn run_cases(
@@ -1192,7 +1235,7 @@ pub fn run_cases(
     interval: &(dyn Fn(&Case) -> Option<(f64, f64)> + Sync),
 ) -> Tally {
     use rayon::prelude::*;
-    type Res = (String, Option<(Verdict, f64, String)>);
+    type Res = (String, Option<(Verdict, f64, String, Option<(String, f64)>)>);
     let res: Vec<Res> = list
         .par_iter()
         .map_init(Scratch::new, |sc, (fl, c)| -> Res {
@@ -1203,16 +1246,22 @@ pub fn run_cases(
             let v = judge(s.m, s.surf, s.parent, &line, c.o, c.d, tin, tout, pos_tol);
             let edge = if v.any() { s.edges.min_dist(s.tmesh, p0, add(c.o, c.d, tout)) } else { f64::INFINITY };
             let what = if v.any() || v.zero_pairs { format!("{label} {name} {fl} {} o {:?} d {:?}", c.kind, c.o, c.d) } else { String::new() };
-            (c.kind.clone(), Some((v, edge, what)))
+            let lost_info = if line.lost {
+                let (cause, last) = lost_replay(s.t, p0, c.d, sc);
+                Some((cause, s.edges.min_dist(s.tmesh, last, last)))
+            } else {
+                None
+            };
+            (c.kind.clone(), Some((v, edge, what, lost_info)))
         })
         .collect();
     let mut by_kind: std::collections::BTreeMap<String, Tally> = std::collections::BTreeMap::new();
     let mut total = Tally::default();
     for (kind, r) in res {
         match r {
-            Some((v, edge, what)) => {
-                tally(by_kind.entry(kind).or_default(), &v, edge, &what);
-                tally(&mut total, &v, edge, &what);
+            Some((v, edge, what, li)) => {
+                tally(by_kind.entry(kind).or_default(), &v, edge, &what, li.as_ref());
+                tally(&mut total, &v, edge, &what, li.as_ref());
             }
             None => {
                 by_kind.entry(kind).or_default().skipped += 1;

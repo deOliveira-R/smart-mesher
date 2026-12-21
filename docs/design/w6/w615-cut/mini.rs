@@ -365,10 +365,12 @@ fn w615_mini_cut() {
         let (a, b) = ts.chunks(2).map(|p| (p[0], p[1])).find(|&(a, b)| a <= 0.0 && 0.0 <= b)?;
         Some(if c.start { (0.0, b) } else { (a, b) })
     };
-    run_cases("uncut", "mini grazing", &su, list.clone(), &interval);
-    stamp("grazing uncut", t0);
-    run_cases("cut", "mini grazing", &sc_, list, &interval);
-    stamp("grazing cut", t0);
+    if std::env::var("W615_SKIP_GRAZE").is_err() {
+        run_cases("uncut", "mini grazing", &su, list.clone(), &interval);
+        stamp("grazing uncut", t0);
+        run_cases("cut", "mini grazing", &sc_, list, &interval);
+        stamp("grazing cut", t0);
+    }
 
     // ---- (e) the g family: lines through the centre g of cut cells (the new vertex) and along the new edges ----
     let ngc: usize = std::env::var("W615_GCELLS").ok().and_then(|s| s.parse().ok()).unwrap_or(500);
