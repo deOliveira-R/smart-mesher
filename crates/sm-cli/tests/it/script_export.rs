@@ -372,7 +372,8 @@ fn script_help_and_unknown_branch() {
 
 /// W6-14 SMALLS (2): the validity setting of the source project travels in the script's header and `smesh run` applies it to
 /// the project it runs on, so `mesh.validate` in the replay judges by the criterion of the source (its report names `sound`);
-/// a source under the default writes no line and the replay stays flat.
+/// a source under the default writes no line and the replay stays flat. The mesh has no warped quad, so this checks that the
+/// criterion travels, not that the verdict differs.
 #[test]
 fn a_replay_judges_by_the_validity_of_the_source() {
     let sc = Scratch::new(&format!("w614-validity-{}", std::process::id()));
