@@ -70,6 +70,9 @@ and `20261222-014314-w616-latt-survey2` (command `W616_MODE=survey bash docs/des
 
 ## 4. Results
 
-(filled per job)
+First runs (harness `f246f93a`): jobs `20261222-015300-w616-latt-ab` (sets a, b) and `20261222-015308-w616-latt-cd` (c, d),
+command `W616_MODE=run W616_SETS=a,b|c,d bash docs/design/w6/w615-beavrs-graze/run-lattice.sh`. Lost rays: a 686 of
+1,445,364; b 445 of 2,989,056; c 4,999 of 2,065,932; d 2,589 of 827,424; 0 in all four on the straightened mesh.
+Tables follow from the final run.
 
 ## 5. Not covered

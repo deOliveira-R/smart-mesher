@@ -611,6 +611,11 @@ mod lattice {
                         what(format!("{cause} after sum {:.17e} at {p:?} | class {class} | warp of the last cell {cw:.3e}", r.sum))
                     });
                 }
+                if flat {
+                    row.first.entry("lost in flat part").or_insert_with(|| {
+                        what(format!("{cause} after sum {:.17e} at {p:?} | class {class} | warp of the last cell {cw:.3e}", r.sum))
+                    });
+                }
                 row.first.entry("lost").or_insert_with(|| {
                     what(format!(
                         "{cause} after sum {:.17e} at {p:?} | class {class} | distance to vertex {:.3e} edge {:.3e} warped face {:.3e} (warp {w:.3e}) flat face {:.3e} | warp of the last cell {cw:.3e}",
