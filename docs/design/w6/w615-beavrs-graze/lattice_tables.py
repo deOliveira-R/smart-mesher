@@ -11,7 +11,7 @@ rows, hist, first = {}, defaultdict(int), {}
 for path in sys.argv[1:]:
     for line in open(path):
         f = line.rstrip("\n").split("|")
-        if len(f) < 5 or f[0] != "W616" or f[1] not in ("mesh", "straight") or f[2] not in ("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "el", "fl", "hl", "il"):
+        if len(f) < 5 or f[0] != "W616" or f[1] not in ("mesh", "straight") or f[2] not in ("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "el", "fl", "hl", "il", "dp", "kp", "km", "pr", "ap"):
             continue
         i = next(i for i, x in enumerate(f) if i >= 3 and (x == "hist" or x.startswith("first ") or re.fullmatch(r"rays \d+", x)))
         ident, tag = (f[1], f[2], tuple(f[3:i])), f[i]
@@ -46,7 +46,8 @@ def grouped(mesh, st, part):
 NAMES = {"a": ["axis", "pitch", "offset"], "b": ["angles", "polar"], "c": ["layer", "subset", "offset"], "d": ["directions", "offset"],
          "e": ["subset", "direction"], "f": ["edges"], "g": ["plane"], "h": ["direction"], "i": ["offset", "shift"],
          "j": ["kind"], "el": ["level", "subset", "direction"], "fl": ["level", "edges"], "hl": ["level", "direction"],
-         "il": ["level", "offset", "shift"]}
+         "il": ["level", "offset", "shift"], "dp": ["plane", "directions", "offset"], "kp": ["plane", "angles"],
+         "km": ["kind"], "pr": ["row", "zone"], "ap": ["axis", "grid", "position", "zone"]}
 for st, names in NAMES.items():
     for mesh in ("mesh", "straight"):
         if not any((m, s) == (mesh, st) for m, s, _ in rows):
@@ -128,3 +129,97 @@ if levels:
             t = total("mesh", st, lambda k: k[0] == z and (f is None or on_margin(k) == f))
             cells.append(f"{t['wrong>1cm']:,} / {t['wrong>1e-3']:,} of {t['rays'] - t['lost']:,}")
         print(f"| {z} | " + " | ".join(cells) + " |")
+
+
+# ---- the tables added after the third review ---------------------------------------------------------------------------
+def cell(t):
+    return f"{t['lost']:,} of {t['rays']:,} ({pc(t['lost'], t['rays'])})"
+
+
+def both(st, pred=lambda k: True):
+    """rays | lost | zero-step rays | chord sums over the bound, then the straightened mesh's lost / zero / sum."""
+    m, c = total("mesh", st, pred), total("straight", st, pred)
+    return f"{m['rays']:,} | {m['lost']:,} ({pc(m['lost'], m['rays'])}) | {m['zero']:,} | {m['sum']:,} | {c['lost']:,} / {c['zero']:,} / {c['sum']:,}"
+
+
+HEAD = "| {} | rays | lost | zero-step rays | chord sum over the bound | straightened: lost / zero / sum |"
+
+
+def present(st):
+    return any(s == st for m, s, k in rows)
+
+
+if any(present(s) for s in ("j", "el", "fl", "hl", "il")):
+    print("\n## Sets j and el to il, all four counts (section 4.2)\n")
+    print(HEAD.format("set") + "\n" + "|---" * 6 + "|")
+    for st in ("j", "el", "fl", "hl", "il"):
+        print(f"| {st} | {both(st)} |")
+
+if present("dp"):
+    print("\n## Set d by plane (section 4.3): lost at offset 0 and at the eight shifts, mesh as it is\n")
+    print("| plane | offset 0: x and y rows | offset 0: angles | offset 0: all | shifted: all | zero-step rays | sum over the bound |")
+    print("|---" * 7 + "|")
+    planes_ = sorted({k[0] for m, s, k in rows if s == "dp"}, key=lambda z: float(z.split()[1]) if z.startswith("z ") else 1e9)
+    zero = lambda k: k[2] == "offset +0e0"
+    for z in planes_:
+        ax = total("mesh", "dp", lambda k: k[0] == z and zero(k) and k[1].startswith("axis"))
+        an = total("mesh", "dp", lambda k: k[0] == z and zero(k) and not k[1].startswith("axis"))
+        al = total("mesh", "dp", lambda k: k[0] == z and zero(k))
+        sh = total("mesh", "dp", lambda k: k[0] == z and not zero(k))
+        t = total("mesh", "dp", lambda k: k[0] == z)
+        print(f"| {z} | {cell(ax)} | {cell(an)} | {cell(al)} | {cell(sh)} | {t['zero']:,} | {t['sum']:,} |")
+    print(f"| all | | | {cell(total('mesh', 'dp', zero))} | {cell(total('mesh', 'dp', lambda k: not zero(k)))} | | |")
+    print(f"| straightened, all | | | | | lost {total('straight', 'dp')['lost']:,} of {total('straight', 'dp')['rays']:,} | |")
+    print("\nBy offset, warped plane z 40.5200 against all other planes:\n")
+    print("| offset | z 40.5200 | all other planes |\n|---|---|---|")
+    for o in [k for k in dict.fromkeys(key[2] for m, s, key in rows if s == "dp")]:
+        a = total("mesh", "dp", lambda k: k[2] == o and k[0] == "z 40.5200")
+        b = total("mesh", "dp", lambda k: k[2] == o and k[0] != "z 40.5200")
+        print(f"| {o} | {cell(a)} | {cell(b)} |")
+
+if present("kp"):
+    print("\n## Box laydown in each warped plane (section 4.11)\n")
+    print("| plane | 4 angles | 8 | 16 | 32 | all: rays | lost | zero-step rays | sum | wrong over 1e-3 / any wrong |")
+    print("|---" * 10 + "|")
+    for z in sorted({k[0] for m, s, k in rows if s == "kp"}, key=lambda z: float(z.split()[1])):
+        by = [cell(total("mesh", "kp", lambda k: k[0] == z and k[1] == f"{n} angles")) for n in (4, 8, 16, 32)]
+        t = total("mesh", "kp", lambda k: k[0] == z)
+        print(f"| {z} | " + " | ".join(by) + f" | {t['rays']:,} | {t['lost']:,} | {t['zero']:,} | {t['sum']:,} | {t['wrong>1e-3']:,} / {t['wrong']:,} |")
+    print("\n" + HEAD.format("set") + "\n" + "|---" * 6 + "|")
+    print(f"| kp | {both('kp')} |")
+    print(f"- kp wrong cell, not lost: any {total('mesh', 'kp')['wrong']:,}, over 1 cm {total('mesh', 'kp')['wrong>1cm']:,}, over 1e-3 {total('mesh', 'kp')['wrong>1e-3']:,}; lost with wrong before {total('mesh', 'kp')['lost, wrong']:,}")
+
+for st, title in (("km", "Laydowns at layer mid heights (section 4.11)"), ("pr", "Plot slice rows (section 4.12)")):
+    if not present(st):
+        continue
+    print(f"\n## {title}\n")
+    print(HEAD.format("row") + " wrong: any / over 1 cm |\n" + "|---" * 7 + "|")
+    for key in dict.fromkeys(k for m, s, k in rows if s == st and m == "mesh"):
+        t = total("mesh", st, lambda k: k == key)
+        print(f"| {' / '.join(key)} | {both(st, lambda k: k == key)} | {t['wrong']:,} / {t['wrong>1cm']:,} |")
+    t = total("mesh", st)
+    print(f"| all | {both(st)} | {t['wrong']:,} / {t['wrong>1cm']:,} |")
+
+if present("a"):
+    print("\n## Set a, x- and y-parallel rows over the rays outside the flat part, offset 0 (section 4.4)\n")
+    print("| pitch | x: all rays | x: outside the flat part | y: all rays | y: outside the flat part |\n|---|---|---|---|---|")
+    for p in dict.fromkeys(k[1] for m, s, k in rows if s == "a"):
+        out = []
+        for ax in ("axis x", "axis y"):
+            t = total("mesh", "a", lambda k: k == (ax, p, "offset +0e0"))
+            nf, lost = t["rays"] - t["flat rays"], t["lost"] - t["flat lost"]
+            out += [f"{t['lost']:,} of {t['rays']:,} ({pc(t['lost'], t['rays'])})", f"{lost:,} of {nf:,} ({pc(lost, nf)})"]
+        print(f"| {p.split(' ', 1)[1]} | " + " | ".join(out) + " |")
+
+if present("ap"):
+    print("\n## Set a rows by position and z zone, offset 0: positions that lose (section 4.4)\n")
+    zones = ["z below 40.52", "z 40.52 to 99", "z 99 to 364", "z 364 to 402.51", "z above 402.51"]
+    print("| axis, grid, position | " + " | ".join(zones) + " |\n" + "|---" * 6 + "|")
+    keys = list(dict.fromkeys(k[:3] for m, s, k in rows if s == "ap" and m == "mesh"))
+    none = 0
+    for key in keys:
+        if not total("mesh", "ap", lambda k: k[:3] == key)["lost"]:
+            none += 1
+            continue
+        print(f"| {', '.join(key)} | " + " | ".join(cell(total("mesh", "ap", lambda k: k[:3] == key and k[3] == z)) for z in zones) + " |")
+    print(f"\n{none} of {len(keys)} (axis, grid, position) lose nothing. Totals {cell(total('mesh', 'ap'))}; straightened lost {total('straight', 'ap')['lost']}.")

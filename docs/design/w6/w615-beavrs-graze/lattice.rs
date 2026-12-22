@@ -3,7 +3,7 @@
 // Moller-Trumbore `mt` and the `Bnd` of that harness are reused. Rows `W616|...`. Env: `W616_MODE` = `survey` | `run`,
 // `W616_SETS` = any of `a,b,c,d,e,f,g,h,i`
 // (e to i were added after the review of the first four; `j` and `el,fl,hl,il` (e, f, h, i on every warped axial plane) after
-// the second review). The sets, seeds, classes and thresholds are those of `docs/design/w6/w616-lattice.md`.
+// the second review; `dp,kp,km,pr,ap` after the third). The sets, seeds, classes and thresholds are those of `docs/design/w6/w616-lattice.md`.
 //
 // Reference: the meshed region is the deck's box (checked: every boundary face vertex lies on a box plane), so the reference
 // chord of a line is its analytic clip with that box. No tracker quantity enters it. It is cross-checked against the fan-triangle
@@ -1240,6 +1240,111 @@ mod lattice {
         s
     }
 
+    // ---- the sets added after the third review (ported from its harness; fixed here before their first run here) ----------
+
+    /// (dp) the lines of set d, one key per warped axial plane (the other planes together) and per offset. Same lines as d.
+    fn set_dp(pl: &[f64], warped_z: &[f64], lo: V3, hi: V3) -> Set {
+        let mut s = Set::new();
+        for &z0 in pl {
+            let name = if warped_z.contains(&z0) { format!("z {z0:.4}") } else { "other planes".to_owned() };
+            let base = set_d(&[z0], lo, hi);
+            for l in &base.lines {
+                let key = s.key(format!("{name}|{}", base.keys[l.key as usize]));
+                s.lines.push(Line { key, ..*l });
+            }
+        }
+        s
+    }
+
+    /// (kp) set b's laydown (spacing 0.05, horizontal) lying IN each warped axial plane, 4, 8, 16 and 32 angles per octant.
+    fn set_kp(warped_z: &[f64], lo: V3, hi: V3) -> Set {
+        let mut s = Set::new();
+        for n in [4usize, 8, 16, 32] {
+            let tracks = cyclic(lo, hi, n, 0.05);
+            for &z in warped_z {
+                let key = s.key(format!("z {z:.4}|{n} angles"));
+                for &(p, d) in &tracks {
+                    s.lines.push(Line { key, o: [p[0], p[1], z], d: [d[0], d[1], 0.0], inside: false });
+                }
+            }
+        }
+        s
+    }
+
+    /// (km) laydowns at layer mid heights (between axial planes, 40 < z < 403): the box laydown (8 angles) at every second
+    /// mid height, and the laydown cyclic in ONE PIN CELL at every fourth, repeated in the three pins of the row y = -P.
+    fn set_km(pl: &[f64], lo: V3, hi: V3) -> Set {
+        let mids: Vec<f64> = pl.windows(2).map(|w| 0.5 * (w[0] + w[1])).filter(|z| *z > 40.0 && *z < 403.0).collect();
+        let mut s = Set::new();
+        let tracks = cyclic(lo, hi, 8, 0.05);
+        let key = s.key("box laydown, 8 angles".to_owned());
+        for &(p, d) in &tracks {
+            for &z in mids.iter().step_by(2) {
+                s.lines.push(Line { key, o: [p[0], p[1], z], d: [d[0], d[1], 0.0], inside: false });
+            }
+        }
+        for n in [4usize, 8, 16] {
+            let tracks = cyclic([-PIN / 2.0, -PIN / 2.0, 0.0], [PIN / 2.0, PIN / 2.0, 0.0], n, 0.05);
+            for st in [1.0f64, 0.798184, 0.166648] {
+                let key = s.key(format!("pin laydown, {n} angles, sin {st}"));
+                let ct = if st == 1.0 { 0.0 } else { (1.0 - st * st).sqrt() };
+                for &z in mids.iter().step_by(4) {
+                    for i in -1..=1 {
+                        for &(p, d) in &tracks {
+                            s.lines.push(Line { key, o: [p[0] + f64::from(i) * PIN, p[1] - PIN, z], d: [d[0] * st, d[1] * st, ct], inside: false });
+                        }
+                    }
+                }
+            }
+        }
+        s
+    }
+
+    /// (pr) the rows of a plot slice in a vertical plane: x- and y-parallel, z = 40 + 0.1 i up to 402.9, at seven positions.
+    fn set_pr(lo: V3, hi: V3) -> Set {
+        let mut s = Set::new();
+        for i in 0..3630 {
+            let z = 40.0 + 0.1 * f64::from(i);
+            let zone = if z < 99.0 { "z 40 to 99" } else if z > 364.0 { "z 364 to 403" } else { "z between" };
+            for c in [-PIN, 0.0, PIN, PIN / 2.0, -PIN / 2.0, -0.61015, 0.61015] {
+                let key = s.key(format!("x-parallel at y = {c:.5}|{zone}"));
+                s.lines.push(Line { key, o: [lo[0], c, z], d: [1.0, 0.0, 0.0], inside: false });
+                let key = s.key(format!("y-parallel at x = {c:.5}|{zone}"));
+                s.lines.push(Line { key, o: [c, lo[1], z], d: [0.0, 1.0, 0.0], inside: false });
+            }
+        }
+        s
+    }
+
+    /// (ap) the x- and y-parallel lines of set a at offset 0 (grids P/64, which holds the coarser pitch grids, and 0.1),
+    /// keyed by position and by z zone. Same lines as set a's.
+    fn set_ap(lo: V3, hi: V3) -> Set {
+        let mut s = Set::new();
+        for axis in [0usize, 1] {
+            for (pn, h) in [PITCHES[4], PITCHES[5]] {
+                for &c in &grid(h, hi[0]) {
+                    for j in 1..64 {
+                        let z = hi[2] * f64::from(j) / 64.0;
+                        let zone = match z {
+                            z if z < 40.52 => "z below 40.52",
+                            z if z < 99.0 => "z 40.52 to 99",
+                            z if z < 364.0 => "z 99 to 364",
+                            z if z < 402.51 => "z 364 to 402.51",
+                            _ => "z above 402.51",
+                        };
+                        let key = s.key(format!("axis {}|grid {pn}|position {c:.5}|{zone}", ["x", "y"][axis]));
+                        let mut d = [0.0; 3];
+                        d[axis] = 1.0;
+                        let mut o = [lo[0], lo[1], z];
+                        o[1 - axis] = c;
+                        s.lines.push(Line { key, o, d, inside: false });
+                    }
+                }
+            }
+        }
+        s
+    }
+
     // ---- the run ----------------------------------------------------------------------------------------------------------
 
     fn bbox(m: &dyn MeshRead) -> (V3, V3) {
@@ -1417,7 +1522,7 @@ mod lattice {
     fn w616_lattice() {
         let t0 = Instant::now();
         let mode = std::env::var("W616_MODE").unwrap_or_else(|_| "survey".into());
-        let sets = std::env::var("W616_SETS").unwrap_or_else(|_| "a,b,c,d,e,f,g,h,i,j,el,fl,hl,il".into());
+        let sets = std::env::var("W616_SETS").unwrap_or_else(|_| "a,b,c,d,e,f,g,h,i,j,el,fl,hl,il,dp,kp,km,pr,ap".into());
         let has = |s: &str| sets.split(',').any(|x| x == s);
         let body = format!("{SIZING}let au = mesh.auto(strategy: \"prism\")\n");
         let mut s = imported(&mini());
@@ -1467,6 +1572,7 @@ mod lattice {
             }
             return;
         }
+        let wz: Vec<f64> = wp.iter().map(|&l| lv[l]).collect();
         // The control: the same connectivity with every column made vertical (limit 1e-3: the survey's flat, positive one).
         let straight = straighten(m, 1e-3);
         let control = prepare(&straight, "straight", t0);
@@ -1502,6 +1608,21 @@ mod lattice {
             }
             if has("j") {
                 run_lines(c, &warped, mesh, "j", &set_j(mm, &cx.warp, cx.hi), t0);
+            }
+            if has("dp") {
+                run_lines(c, &warped, mesh, "dp", &set_dp(&pl, &wz, cx.lo, cx.hi), t0);
+            }
+            if has("kp") {
+                run_lines(c, &warped, mesh, "kp", &set_kp(&wz, cx.lo, cx.hi), t0);
+            }
+            if has("km") {
+                run_lines(c, &warped, mesh, "km", &set_km(&pl, cx.lo, cx.hi), t0);
+            }
+            if has("pr") {
+                run_lines(c, &warped, mesh, "pr", &set_pr(cx.lo, cx.hi), t0);
+            }
+            if has("ap") {
+                run_lines(c, &warped, mesh, "ap", &set_ap(cx.lo, cx.hi), t0);
             }
             for &l in &wp {
                 if has("el") {

@@ -72,6 +72,18 @@ filtered, no earlier line or count changed). The review ran its own jobs `202612
 - For the class "warped face" the measured distance to the nearest edge is recorded beside it. The class limit (1e-6) is
   unchanged.
 
+**Added after the third review** (committed before its first job here). The review split set d by plane, ran the box
+laydown inside the warped planes and ran plot rows (job `20261222-112950-w616-latt-rev5b`, and `20261222-105048-w616-latt-rev4`
+for the mid heights). Its sets are ported into `lattice.rs` so that they run from the commands given; their definitions were
+chosen by the review after it had seen losses, and no line of them is left out here.
+
+- (dp) the lines of set d, one row per warped plane (the other 89 planes together) and per offset. No new lines.
+- (kp) set b's box laydown (spacing 0.05, horizontal) at the height of each of the 15 warped planes, 4, 8, 16, 32 angles.
+- (km) at layer mid heights (40 < z < 403): the box laydown (8 angles) at every second one, and a laydown cyclic in one pin
+  cell (4, 8, 16 angles, sin 1, 0.798184, 0.166648) at every fourth, in the three pins of the row y = -P.
+- (pr) plot slice rows: x- and y-parallel, z = 40 + 0.1 i (i < 3630), at 0, +-P/2, +-P and +-0.61015.
+- (ap) set a's x- and y-parallel lines at offset 0 (grids P/64 and 0.1), one row per position and z zone. No new lines.
+
 ## 2. The control
 
 **The mesher cannot produce an all-flat mesh of this fixture** as far as we know: the warp comes from near-coincident cap
