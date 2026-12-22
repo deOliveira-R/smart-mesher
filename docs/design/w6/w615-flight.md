@@ -529,6 +529,9 @@ and an exact order of events including a perturbation tie-break (section 10), th
 in (d), so the proposal's cell-level exception does not survive.
 
 The zero does NOT extend to rays that start on a boundary face, come from outside or are reflected, nor to lines in the
-plane of a face (section 11); `w616-bound.md` measures those with the repaired rule.
+plane of a face (section 11); `w616-bound.md` measures those with the repaired rule, **and it is NOT zero on them**: a
+line that touches a hull which is not convex at one exact point is ended there and loses the rest of its chord (also for
+rays that start strictly inside), and a ray that runs in a face can end or enter in the middle of it (at a mirror it then
+stays at that point). `w616-bound.md` sections 8.1 and 8.3.
 
 This is a measurement of the rule on 4 constructed geometries in Python; section 11 lists what it does not cover. It does not show that an implementation in the tracker is correct or fast. The 'zero on everything' is a statement about the lines judged; lines skipped (reference-only reasons) are counted under each table.
