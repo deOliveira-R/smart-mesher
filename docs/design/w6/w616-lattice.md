@@ -96,9 +96,12 @@ in the two first runs together, on 4 and on 8 threads):
 | `20261222-054136-w616-latt-final4` | c3d-standard-4 | `30a4e81a` (submitted at `6caeb42f`; the harness folder is identical) | where along the chord |
 | `20261222-060430-w616-latt-records` | c3d-standard-8 | `3240b4b6` | first-step losses, sign of the difference |
 | `20261222-061301-w616-latt-records2` | c3d-standard-8 | `e0bfd25e` | the rays that walked more than twice their chord |
+| `20261222-083013-w616-latt-fix2` | c3d-standard-4 | `38c2ae66` | **all nine sets**, both meshes, the long-walk records (`W616_MODE=run`, no `W616_SETS`) |
 
 The job summaries print the base commit `a6d8f322`, because unpushed commits travel as a patch; the commit of the harness is
-the one above. The records were added after the counts were known; they filter and change nothing.
+the one above. The records were added after the counts were known; they filter and change nothing. In the last job the 536
+count rows of sets a to d are byte-equal to the earlier ones, so the records of step lengths changed no count. Numbers of
+sets e to i and of the long walks are from `20261222-083013-w616-latt-fix2`.
 
 First jobs `20261222-015300-w616-latt-ab` (sets a, b) and `20261222-015308-w616-latt-cd` (c, d), harness `f246f93a`, command
 `W616_MODE=run W616_SETS=a,b|c,d bash docs/design/w6/w615-beavrs-graze/run-lattice.sh`; tables by
@@ -106,26 +109,26 @@ First jobs `20261222-015300-w616-latt-ab` (sets a, b) and `20261222-015308-w616-
 
 ### 4.1 In plain words
 
-A user who runs axis-parallel rays or characteristic tracks on this mesh today loses rays. It is the lines that sit
-exactly on the lattice that suffer. The worst case measured is vertical tallies or plot rays at pin centres and pin
-boundaries: on a grid of half the pin pitch 16 of the 50 vertical rays are lost (32%); 32 of the 50 pass the box of a
-warped cell, and half of those die. Finer grids dilute the rate (P/8: 4.4%, P/64: 0.38% of the vertical rays at offset 0),
-and a generic pitch of 0.1 cm loses none of the vertical ones. A lost ray is a step that ends `Lost`: the rest of the line is
-missing from the tally.
+A user who runs axis-parallel rays or characteristic tracks on this mesh today loses rays. The lines that sit on the
+lattice and on the mesh edges suffer most.
 
-Worse than a missing rest: **11 vertical rays returned a step thousands of cm long**, out of the mesh (the box is 460 cm
-high; positions reached z = -3,999 and +2,601), and then ended `Lost(RecoveryFailed)`. Whether the long step is the one that
-carries `Lost` or an earlier one was not recorded. A tally that adds step lengths as they come can take such a length.
+- **The worst rates are along edges:** 4,777 of 22,142 traces along cap edges are lost (22%), 2,038 of 8,082 along column
+  edges (25%), 8,665 of 50,584 along side face diagonals (17%). Then vertical lines in the grid-wall planes (510 of 4,584,
+  11%) and vertical tallies on a coarse lattice grid (at pitch P/2, 16 of 50).
+- **Worse than a missing rest: the tracker hands the caller a step that is wildly too long, as a successful step.** The
+  largest single step is **4.3e16 cm** (a line along a column edge of a box 460 cm high). In every one of the 1,592 rays that
+  walked more than 1 cm past their reference chord, the excess arrives in ordinary steps (`CellFace` or `RegionBoundary`, the
+  state moved into a next cell); the `Lost(RecoveryFailed)` comes on the **next** step, with dist 0. So a caller who throws
+  away the `Lost` step still keeps the wrong length. In the plain vertical tallies (set c) the largest step is 7.4e6 cm, and
+  36 rays at offset 0 end more than 1 cm past their chord (11 of them more than twice).
+- **Rays that start inside are lost too**, often on their first step: 11,134 of 338,262 (3.3%) from vertices, face centres
+  and edge midpoints of one warped level.
+- **Moving off the lattice helps less than the equal shifts suggested.** A vertical line through a warped-level vertex moved
+  by 1e-3 cm in y alone is still lost in 201 of 8,082 cases (2.5%); moved in a general direction, in none.
+- **Characteristic tracks at generic angles** lose about 1.5 traces in 10,000, and not in the middle: 403 of the 445 have
+  walked their whole chord and report `Lost` instead of the boundary, the other 42 are within 1e-6 cm of the far side.
 
-Characteristic tracks at generic angles lose about 1.5 traces in 10,000, and **not in the middle**: 403 of the 445 have
-walked their whole chord and report `Lost` instead of the boundary, the other 42 are within 1e-6 cm of the far side. The
-track lengths are there; the boundary event is not, so a sweep cannot reflect or finish the track there.
-
-The vertical losses (set c) are mid-flight: every one walked something first, and they start in levels without any
-non-planar face. Among the horizontal ones (a x/y and d), many die on the **first step**, at the entry point on the box face
-(194 of a's 686, 1,344 of d's 2,589).
-
-None of these lines is lost on the same mesh with its columns made vertical (section 2): 0 of 7,327,776 rays.
+None of these lines is lost on the same mesh with its columns made vertical (section 2).
 
 ### 4.2 Totals per set
 
@@ -135,6 +138,11 @@ None of these lines is lost on the same mesh with its columns made vertical (sec
 | b characteristic | 2,989,056 | 445 (0.015%) | 36,624 | 657 | 2,587,008 / 0 | 0 / 39,454 / 0 |
 | c vertical at features | 2,065,932 | 4,999 (0.24%) | 6,635 | 0 | 854,810 / 1 | 0 / 0 / 0 |
 | d in axial planes | 827,424 | 2,589 (0.31%) | 70,108 | 1,330 | 636,480 / 1 | 0 / 83,924 / 0 |
+| e starts inside | 338,262 | 11,134 (3.3%) | 4,560 | 2 | 23,498 / 0 | 0 / 7,526 / 0 |
+| f along edges | 80,808 | 15,480 (19%) | 12,324 | 5 | none | 0 / 39,728 / 0 |
+| g vertical in grid-wall planes | 4,584 | 510 (11%) | 16 | 0 | none | 0 / 0 / 0 |
+| h rows of side face centres | 85,362 | 409 (0.48%) | 2,711 | 0 | 1,764 / 0 | 0 / 10,736 / 0 |
+| i independent offsets | 129,312 | 2,787 (2.2%) | 2,555 | 0 | 1,608 / 0 | 0 / 0 / 0 |
 
 Every start point was located (`init_state` gave a cell). Losses on the first step from the entry point do exist and are
 counted in section 4.5. Reference intervals were never ambiguous by construction.
@@ -155,13 +163,25 @@ Rays lost, of the rays of one offset (a: 160,596; c: 229,548; d: 91,936).
 | +1e-6 / -1e-6 | 0 / 0 | 14 / 6 | 160 / 183 |
 | +1e-3 / -1e-3 | 0 / 0 | 11 / 3 | 202 / 177 |
 
-- a: the loss window is within 1e-9 of the lattice.
-- c: the window is wider. The offsets 1e-6 and 1e-3 still lose a few rays; the first such ray of the warped layer at +1e-3 is
-  again within 7.1e-15 of a mesh edge (at z = 40.52). The offset is diagonal (the same on x and y), so it can slide along a
-  mesh edge that runs at 45 degrees; whether that is the reason was not checked. So these rows are not evidence that generic
-  rays 1e-3 from a vertex are lost.
+- These rows are **equal shifts** of both transverse coordinates. In set a, with that shift, nothing is lost from 1e-6 on;
+  that says nothing about a shift in one coordinate.
+- c: with the equal shift, 1e-6 and 1e-3 still lose a few rays.
 - d: the shift moves only z, and the losses hardly change from 1e-12 to 1e-3 (they fall from 1,094 at 0 to about 200 and stay).
   So in these sets what matters is where the line is in x, y, not how close it is to the axial plane.
+
+**Independent offsets (set i):** vertical lines through the vertices of the warped level, lost of 8,082 each.
+
+| offset | x only | y only | (x, -y) | (0.8, 0.6) times |
+|---|---|---|---|---|
+| 1e-12 | 254 | 446 | 217 | 245 |
+| 1e-9 | 218 | 461 | 159 | 219 |
+| 1e-6 | 46 | 260 | 6 | 6 |
+| 1e-3 | 47 | 201 | 2 | 0 |
+
+A shift along one axis or a diagonal keeps the line in a plane or on edges of the lattice, and such a line is still lost at
+1e-3 cm (of the 250 losses at 1e-3, 248 end on an edge, 2 on a flat face). The shift in a general direction gives 0 there.
+So the 1e-3 losses are lines that slide along an edge or a lattice plane, not generic lines near a vertex; and the c rows
+above (11 and 3 of 229,548 at 1e-3) do not show how often it happens.
 
 ### 4.4 By set
 
@@ -188,6 +208,30 @@ Bottom level 2,734, warped level 2,265 (a vertical line runs the whole height, s
 
 **d.** x- and y-parallel 682 of 86,112 (0.79%), 4 angles per octant 1,907 of 741,312 (0.26%).
 
+**e, rays that start inside** (lost / rays; all located, "nothing walked" counts the rays lost on their first step):
+
+| start | +z | -z | +x | -y | 45 deg | (0.3,-0.5,0.7) | nothing walked |
+|---|---|---|---|---|---|---|---|
+| vertex | 331 / 4,041 | 594 | 690 | 808 | 561 | 0 | 1,844 |
+| cap face centre | 0 / 7,270 | 0 | 786 | 649 | 597 | 0 | 458 |
+| side face centre | 217 / 14,227 | 121 | 18 | 111 | 0 | 1 | 456 |
+| edge midpoint | 486 / 30,839 | 493 | 1,624 | 1,741 | 1,305 | 1 | 2,779 |
+
+**f, along edges** (lost / traces): cap edges 4,777 / 22,142; column edges 2,038 / 8,082; side face diagonals 8,665 / 50,584.
+**h, horizontal rows of side face centres** (of 28,454 traces each): in the plane of the face 201, x-parallel 76, y-parallel
+132; on the first step at an edge of the box face 151, 76, 85; on a warped face away from edges and vertices 3, 0, 3.
+**g, vertical lines in the grid-wall planes** (lost of 382 per plane):
+
+| plane at | -1.86999 | -0.64969 | -0.61015 | 0.61015 | 0.64969 | 1.86999 |
+|---|---|---|---|---|---|---|
+| x = | 0 | 150 | 1 | 108 | 2 | 140 |
+| y = | 1 | 47 | 3 | 36 | 1 | 21 |
+
+The review's job (`20261222-065617-w616-latt-rev-own4`) has the same lines for e from vertices and face centres, g, h and i,
+and its counts are equal to these. Its counts for e from edge midpoints and for f differ from these because it took other
+midpoints and repeated shared edges: it has 12,120 of 64,060 along column edges (19%), 4,450 of 28,454 along diagonals (16%)
+and 10,711 of 43,620 along cap edges (25%), against 25%, 17% and 22% here.
+
 ### 4.5 Where the rays are lost
 
 | set | cause | class at the point reached (vertex / edge / warped face / flat face / off all faces) | warp of the last cell (none = flat cell) | lost on the first step |
@@ -212,8 +256,11 @@ The warp class and the near-edge class, separated:
   beside a slanted edge".
 - **On the warped mesh: at edges and vertices, not in face interiors.** The loss is `RecoveryFailed`, and in c 14 rays
   reach the cap of 100,000 steps (10 to 999 cm short of their chord; all on lines through vertices at offset 0). So the
-  lattice losses go with the warp, on lines along or through edges of warped cells, not through the face centres that
-  `tracker-grazing` holds. Whether the mechanism is that of the red gate, and whether its fix removes these, is open.
+  lattice losses go with the warp, mostly at vertices and edges of warped cells. Among the lines of sets a to d, 4 traces
+  of c end on a warped face away from edges and vertices (26 on a flat face, 46 off all faces). This says nothing about lines
+  through face centres in general: lines that were aimed at them do lose in sets e and h (table below; 6 traces of h and 19
+  rays of e end on a warped face, many rays of e on a flat face).
+  Whether the mechanism is that of the red gate, and whether its fix removes these, is open.
 - The warp that suffices is tiny: every decade from 1e-9 (the planarity tolerance) to 1e-5 loses.
 
 Chord sums: over the bound on rays that were not lost 836 (a), 657 (b), 1,330 (d), none on the straightened mesh. The first
@@ -229,11 +276,63 @@ They are small, and they are over the bound.
 | c | 0 | 0 | 1 | 4,998 | 4,953 / 46 |
 | d | 1,057 | 46 | 238 | 1,248 | 1,393 / 139 |
 
-**The long steps.** 11 rays of set c (all vertical, offset 0; lines through edge midpoints, vertices and side face centres)
-walked more than twice their chord, all `RecoveryFailed`. The first one: start (-0.5392312496786071, -0.26743406081258825,
-460), -z, 10 steps, 2,564 cm walked of 460, the longest single step 2,515 cm, position reached z = -2,104, off all faces.
-Others: up to 4,097 cm in one step (start (0.6012441395342385, 0.03259851003104746, 460), -z) and, going up, 1,280 and
-2,560 cm. No ray that was not lost differs from its chord by 1e-6 cm or more.
+**Sets e to i**, class at the point reached (mesh as it is). The cause is `RecoveryFailed`, except 7 rays at the step cap
+(2 of e from vertices, 2 from edge midpoints, 2 of f along column edges, 1 along a diagonal):
+
+| set | vertex | edge | warped face | flat face | off all faces | lost on the first step |
+|---|---|---|---|---|---|---|
+| e from vertices | 2,102 | 370 | 0 | 280 | 232 | 1,844 |
+| e from cap face centres | 0 | 620 | 0 | 1,266 | 146 | 458 |
+| e from side face centres | 0 | 7 | 1 | 458 | 2 | 456 |
+| e from edge midpoints | 99 | 4,014 | 18 | 1,027 | 492 | 2,779 |
+| f along cap edges | 872 | 2,734 | 0 | 864 | 307 | 1,511 |
+| f along column edges | 969 | 285 | 0 | 2 | 782 | 0 |
+| f along diagonals | 7,809 | 621 | 5 | 3 | 227 | 8 |
+| g | 8 | 499 | 0 | 3 | 0 | 0 |
+| h | 0 | 402 | 6 | 0 | 1 | 312 |
+| i | 805 | 1,947 | 2 | 5 | 28 | 0 |
+
+The generic direction (0.3, -0.5, 0.7) from the points of set e loses 2 of 56,377: a random direction from such a point is
+nearly always fine, a lattice direction is not.
+
+**The long walks, and which step carries them.** "Past the chord" below means walked more than 1 cm beyond the reference
+chord. Every such ray is lost in the end; no ray that was not lost is past its chord.
+
+| set | rays past the chord | largest single step (cm) | largest walk (cm) | the excess arrives in | then |
+|---|---|---|---|---|---|
+| a, b, d, g, h | 0 | | | | |
+| c | 45 (36 at offset 0, 9 at 1e-12 and 1e-9) | 7.448301e6 | 7.448685e6 | `CellFace` 16, `RegionBoundary` 29 | next step `Lost`, dist 0: 45 of 45 |
+| e | 321 | 7.448301e6 | 7.448597e6 | `CellFace` 250, `RegionBoundary` 71 | 321 of 321 |
+| f | 1,198 | 4.3e16 | 4.3e16 | `CellFace` 1,095, `RegionBoundary` 103 | 1,198 of 1,198 |
+| i | 28 | 3.391e5 | 3.392e5 | `CellFace` 28 | 28 of 28 |
+
+The step named is the first that takes the running sum past the chord. It is never the `Lost` step: the caller gets a
+successful step, with the state in a next cell, and `Lost` only afterwards. Single step longer than the chord by more than
+1 cm: 13 of 45 (c), 299 of 321 (e), 1,178 of 1,198 (f), 8 of 28 (i); in the others the excess adds up over ordinary steps.
+Not limited to vertical rays: along cap edges a horizontal ray walks 1.1e15 cm on a chord of 1.86 cm (start
+(1.88976, -0.07922462115980322, 88.44083333333334)), and from a vertex along +x 7.3e5 cm on 3.23 cm (start
+(-1.33610875, -0.6496907113161371, 88.44083333333334)). The largest of all: start
+(-0.14135522860413466, -0.8247933400313583, 460), direction (-3.2e-17, -4.6e-17, -1), along a column edge, step 44 of 46 is
+4.314632e16 cm (`CellFace`), position reached z = -4.3e16.
+
+The 11 rays of set c at offset 0 that walked more than twice their chord of 460 (two pairs differ only in the last bits
+because they come from two subsets):
+
+| start | direction | longest step (cm) | step of | ends | walked (cm) |
+|---|---|---|---|---|---|
+| (1.2598400000000003, 0.62992, 0) | +z | 7.448301e6 | 48 of 50 | `CellFace` | 7.448685e6 |
+| (-0.6101499999999999, 1.2937238177883128, 0) | +z | 1.508080e5 | 11 of 13 | `CellFace` | 1.508869e5 |
+| (0.6101500000000001, 1.3276118143335893, 0) | +z | 9.013491e4 | 11 of 13 | `CellFace` | 9.021377e4 |
+| (0.6012441395342385, 0.03259851003104746, 460) | -z | 4.096579e3 | 44 of 46 | `RegionBoundary` | 4,458.554 |
+| (1.859760827493376, 0.048849956523286116, 0) | +z | 3.413816e3 | 11 of 13 | `RegionBoundary` | 3,492.672 |
+| (0.4019457276049079, 0.811809923361361, 0) | +z | 2.560362e3 | 7 of 9 | `RegionBoundary` | 2,600.882 |
+| (-0.5392312496786071, -0.26743406081258825, 460) | -z | 2.515490e3 | 8 of 10 | `RegionBoundary` | 2,563.684 |
+| (-0.5392312496786072, -0.26743406081258814, 460) | -z | 2.515490e3 | 8 of 10 | `RegionBoundary` | 2,563.684 |
+| (0.40194572760490777, 0.8118099233613609, 0) | +z | 1.280181e3 | 7 of 9 | `RegionBoundary` | 1,320.701 |
+| (-0.5464758561838644, 0.25282665363569473, 0) | +z | 1.257745e3 | 50 of 52 | `RegionBoundary` | 1,650.719 |
+| (1.2598400000000003, 0.62992, 460) | -z | 1.105657e3 | 44 of 46 | `CellFace` | 1,477.216 |
+
+(Step numbers count from 0, out of the number of steps of the ray; the last step is the `Lost` one.)
 
 ### 4.6 First failing ray of each kind (mesh as it is)
 
@@ -252,33 +351,49 @@ Others: up to 4,097 cm in one step (start (0.6012441395342385, 0.032598510031047
 | d | zero | (-1.73228, 1.88976, 9.999999999999972); -y | 1 pair |
 | d | sum | (0, -1.88976, 50.10416666666666); +y | error 1.1e-8 |
 
-The summaries of the jobs carry the first ray of each kind per (set, subset, offset), with 17 digits.
+| e | lost | (0, 0.62992, 88.44083333333333) from inside; +z | RecoveryFailed on the first step, on a vertex, warp 7.9e-6 |
+| f | lost (column edge) | (0, 0.62992, 0); +z | RecoveryFailed at z = 88.440833 after 13 steps, on a vertex, warp 7.9e-6 |
+| g | lost | (0.61015, -1.85039, 0); +z | RecoveryFailed at z = 40.52 after 8 steps, on an edge (7e-15), warp 4.1e-7 |
+| h | lost | (1.88976, -0.62992, 93.23291666666667); -x | RecoveryFailed on the first step, on an edge of the box face, warp 9.1e-6 |
+| i | lost | (1e-9, -0.62992, 0), x only; +z | RecoveryFailed at z = 88.440833 after 13 steps, on a vertex, warp 7.9e-6 |
+
+The summaries of the jobs carry the first ray of each kind per (set, subset, offset), with 17 digits, and the first 60 rays
+past their chord of each row (`first past`).
 
 ### 4.7 What a user meets today
 
-- **Axis-parallel tallies, plots, ray-traced volumes on a regular grid** that lands on pin centres, pin boundaries or the
-  mesh vertices: rays abort with `Lost`. At pitch P/2 about one vertical ray in three; at P/64 one in 260. A few vertical
-  rays report path far outside the mesh first (section 4.5).
+- **Axis-parallel tallies, plots, ray-traced volumes on a regular grid** that lands on pin centres, pin boundaries, grid
+  walls or mesh vertices: rays abort with `Lost`. At pitch P/2 about one vertical ray in three; at P/64 one in 260.
+- **A tally that adds step lengths as they come takes wrong lengths before it sees any error.** A step far longer than the
+  box arrives as an ordinary step, and `Lost` only after it (section 4.5). A caller can protect itself only by checking every
+  step or the running sum against the size of the model, and by discarding the whole ray.
+- **A source or a collision point inside the mesh** that lies on a vertex, face centre or edge midpoint of a warped level:
+  3.3% of the rays of set e are lost, half of them before walking anything. Exact points like these arise from plots and
+  from tallies placed on the lattice; a random collision site does not land there.
 - **A method-of-characteristics sweep** with cyclic tracking: about 1 trace in 6,700 (445 of 2,989,056), at every angle
   count tried, ends `Lost` at the far boundary instead of reaching it. A sweep that treats that as an error stops; one that
   drops the track biases the flux; one that keeps the segments still has no boundary event to reflect from.
-- Shifting a grid off the lattice by 1e-6 removes the losses of set a, but it is not a repair: c shows that some positions
-  stay bad, and a user has no way to know which.
+- Shifting a grid by the same 1e-6 in both coordinates removes the losses of set a. A shift in one coordinate does not
+  (section 4.3), and it is not a repair: a user has no way to know which positions are bad.
 
 ## 5. Not covered
 
 - The cell of each chord was not judged.
-- Offsets were the same on both transverse coordinates (set d: z alone). Independent offsets were not run, so the width of the
-  loss window in an arbitrary direction is not measured.
-- Lines on or beside the box faces (within 0.01): excluded by rule (set c, per level: 225 vertex points, 225 cap face
-  centres, 692 edge midpoints, 692 side face centres). Reflection and periodic restarts: each line ends at the
-  first boundary.
+- Sets e, f, h and i use the warped level only; set c two levels; g the P/64 positions only.
+- Independent offsets: vertical lines through warped-level vertices only, four forms of shift, one general direction.
+- Lines on or beside the box faces (within 0.01) are in none of the nine sets. The review ran some (job
+  `20261222-065617-w616-latt-rev-own4`): vertical lines 1e-3, 1e-6, 1e-9 inside a box face lose 334, 668, 167 of 7,682;
+  horizontal ones 46 of 7,682 at each distance; all 0 on the straightened mesh.
+- Also only in that job, and not ported: vertical lines through 20,000 random vertices of any level (1,648 of 38,930 lost),
+  45-degree lines through pin centres (64 of 6,012), horizontal lines at the grid wall (24 of 4,008), lines through two
+  random vertices (32 of 39,988); all 0 on the straightened mesh.
+- Reflection and periodic restarts: each line ends at the first boundary.
 - One mesh (the prism strategy of the mini 3x3 deck, after `preserve_volume`); not the 17x17 deck, not a tet strategy.
-- Set c uses two levels only. Characteristic tracks: one spacing (0.05; 0.2 in set d), starts at the laydown's mid points.
+- Characteristic tracks: one spacing (0.05; 0.2 in set d), starts at the laydown's mid points.
 - No timing. No second platform (x86 only).
-- The x/y asymmetry of set a and the reason for the diagonal-offset losses in c.
-- Whether `RecoveryFailed` here has the cause of the grazing defect (the line rebuilt from a rounded point): not traced in
-  exact arithmetic.
+- The x/y asymmetry of set a and of set g.
+- Whether `RecoveryFailed` and the long steps here have the cause of the grazing defect (the line rebuilt from a rounded
+  point): not traced in exact arithmetic.
 
 ## 6. Harness changes and the case that forced each
 
@@ -287,6 +402,10 @@ The summaries of the jobs carry the first ray of each kind per (set, subset, off
   3.98 cm and inverted 556,768 cells.
 - After the first runs, records were added, no line and no count changed: where along its chord a lost ray was, the first
   lost ray of the flat part, first-step losses, the sign of the difference, the first ray walking more than twice its chord.
+
+- After the review: sets e to i (section 1), committed before their first job (`38c2ae66`), with the records of the steps
+  past the chord. The report had given the first long walk of a row as if it were the largest (4,097 cm) and had not recorded
+  which step carried it.
 
 Nothing was filtered or re-weighted after a run. No tolerance of the tracker moved. No crate file is committed, so
 `run.sh crates` and `downstream` have nothing to check; no pin and no expected row moves.
