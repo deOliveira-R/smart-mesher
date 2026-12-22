@@ -261,7 +261,8 @@ def leaving_face(M, line, last):
 
 
 def decide_b(M, st, line, c, fresh):
-    """flight2x with the boundary of the mesh (W6-16). Inside cells it is decide_v2."""
+    """flight2x with the boundary of the mesh (W6-16). Inside cells it is decide_v2. A fresh line is in the cell the
+    state names, else in one of the cells near the point, else outside; it never walks through events behind its start."""
     if not fresh:
         return decide_v2(M, st, line, c, False) if c != NONE else enter_ahead(M, line)
     if c != NONE:
@@ -271,12 +272,6 @@ def decide_b(M, st, line, c, fresh):
             return decide_v2(M, st, line, c, True)
         if net != 0:
             raise Lost("Parity")
-        if behind:
-            e = behind[-1]
-            if not e.out:
-                raise Lost("Parity")
-            if M.other(e.f, c) != NONE:
-                return ("zero", e.f, e.j, e.s)
     for n2 in near_cells(M, line.o, TOL):
         if n2 != c and inside_v2(M, line, n2):
             return ("relocate", NONE, n2)
@@ -373,11 +368,6 @@ def step_flight(M, st, max_dist, mode, relax, allc=False, bnd=False, force=False
         return max_dist, "limit"
     other = M.other(f, c)
     st.pos = pos_at(line, t_exit)
-    if bnd and other == NONE and (s_exit < 0 or (s_exit == 0 and M.tri_s_eps(line, f, j) < 0)):
-        # left the mesh BEHIND the origin of a fresh line: not a boundary crossing of the particle. It is outside.
-        st.cell, st.entry, st.etri = NONE, NONE, None
-        st.fv, st.fo, st.fdir, st.ft = 1, line.o, tuple(d), t_exit
-        return length, "face"
     st.entry = f
     st.cell = other
     if other == NONE:
