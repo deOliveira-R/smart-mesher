@@ -1,24 +1,29 @@
 # W6-16 EDGE: why today's tracker loses lines near edges of ordinary tetrahedral meshes (ruling F29 item 2)
 
-Status: measurement. Cloud job: `20261222-015201-w616-edge-all4` (`run.sh`). No file of `crates/` is changed or committed. Base `a6d8f322`. Public, constructed meshes only
-(Kuhn splits of a box, as in `w615-cut.md`). Harness: `docs/design/w6/w616-edge/`.
+Status: measurement. No file of `crates/` is changed or committed. Base `a6d8f322`. Public, constructed meshes only
+(Kuhn splits of a box, as in `w615-cut.md`). Harness: `docs/design/w6/w616-edge/`. Cloud job:
+`20261222-023021-w616-edge-final` (`run.sh`); the numbers below were produced on macOS with the same code (see section 10).
 
 | stage | content | state |
 |---|---|---|
 | 1 | counts reproduced, every failing line classified, reproducers, a start rule tried in a replica | done |
-| 2 | strata of starts and of lines in flight, the red acceptance tests, cloud runner | done (code) |
-| 3 | generic rays and flight strata (10,000,000 lines) | done locally; cloud job queued |
+| 2 | strata of starts and of lines in flight, the red acceptance tests, cloud runner | done |
+| 3 | generic rays and flight strata (10,200,000 lines) | done |
+| 4 | the flight rule really forced on; far-cell definitions; starts against flight | done |
 
 ## Verdict
 
-1. **The cause is the START, not the walk, and it is NOT the cause of the warp defect.** `locate` can put a ray that
-   starts within `tol.linear` (1e-6) of a face, edge or vertex into a tetrahedron the line never crosses. The walk
-   then starts from a cell that is not the line's: it is lost, or ends with a wrong length, or ends with the right
-   length after booking a chord in the wrong cell. All 484 + 838 (jitter 0) and 512 + 120 (jitter 0.1) failing lines
-   of `w615-cut.md` are of this kind, and so are the failures of 120,000 independent near-start lines.
-2. **No line was found that goes wrong in flight**: 0 of 2,000,000 aimed and 0 of 8,000,000 generic rays.
-3. **The flight-line rule does not cure it.** As ruled (F29 item 3) it does not run on an all-planar mesh. Forced on
-   in every cell, from the cell `locate` returned, it fails the same lines. Keeping the original line fails them too.
+1. **The cause is the START, and it is not the cause of the warp defect.** `locate` can put a ray that starts within
+   `tol.linear` (1e-6) of a face, edge or vertex into a tetrahedron the line never crosses. The walk then starts from
+   a cell that is not the line's: it is lost, or ends with a wrong length, or ends with the right length after booking
+   a chord in a wrong cell. All 484 + 838 (jitter 0) and 512 + 120 (jitter 0.1) failing lines of `w615-cut.md` are of
+   this kind, and so are the 697 failures of 120,000 independent near-start lines.
+2. **No line that starts clear of every face went wrong**: 0 of 2,200,000 aimed lines and 0 of 8,000,000 generic rays
+   lost or with a wrong sum, and no far cell from a walk in flight (far cell: section 4).
+3. **Keeping the original line does not cure it** (the replay fails the same lines). **The flight-line rule does not
+   run on a planar mesh as ruled.** Forced on in every cell, its own start rule cures every failing line of the control
+   that starts on a point, but not those that start on the hull, not all of the random near starts, and it LOSES
+   about 4 in 10 of the control's hull starts that are right today (its known boundary-start gap).
 4. A change of the choice in `locate` (section 7), tried in a Python replica and NOT in the crate, removes all
    failures on 212,640 lines with no new tolerance.
 
@@ -41,7 +46,7 @@ The Python copy of the walk equals the compiled tracker on every line: same cell
 
 Kuhn 6x6x4 grid, 864 tetrahedra, 46,320 lines per jitter, recovery off (the options of the W6-15 count):
 
-| jitter | lost | chord sum off by more than 1e-9 | right total, but a chord booked in a cell more than 1e-12 from the line |
+| jitter | lost | chord sum off by more than 1e-9 | right total, but a chord booked in a far cell (section 4) |
 |---|---|---|---|
 | 0 | 484 | 838 | 3,660 |
 | 0.1 | 512 | 120 | 3,421 |
@@ -104,7 +109,18 @@ Trace (`crates/sm-rt/src/tracker.rs`):
    only a point more than `tol` outside is refused. From a wrong cell the exit planes are those of the wrong cell:
    the walk runs a long chord there, and is lost when the point gets more than `tol` outside a later cell.
 
-Every failing line is classified (`classify.py`); none is left unclassified.
+**What "far cell" means, and a change of definition made after first results.** The harness first counted `W`, the
+length booked in a cell outside that cell's EXACT closed parameter interval, and called a line wrong at `W > 1e-9`:
+7,972 (jitter 0) and 11,088 (jitter 0.1) lines with a right total. That count included lines that lie in a face or
+along an edge to within rounding (1e-17), where two or more cells are right and the exact interval of the one taken is
+empty only by the last bit. It was replaced by `dist`: the largest distance outside its cell of the ends of a booked
+segment longer than 1e-9, "far" above 1e-12 (3,660 and 3,421). The first count is still printed
+(`W616|...|first definition`). Under the first definition the classes were not all starts (jitter 0: 6,071 starts,
+30 tie, 29 plain minimum, 9 grazing skip, 1,833 unclassified; jitter 0.1: 6,120 starts, 4,258 tie, 52 plain minimum,
+658 unclassified); every one of those in-flight lines has `dist <= 1e-12`. "All at the start" for wrong cells is
+a statement about the second definition; the lost and sum-off classification does not depend on either.
+
+Every lost, sum-off and far-cell line is classified (`classify.py`); none is left unclassified.
 
 | class | what the wrong start cell passed | jitter 0: lost / sum off / far cell | jitter 0.1 |
 |---|---|---|---|
@@ -112,13 +128,34 @@ Every failing line is classified (`classify.py`); none is left unclassified.
 | S2 | outside a face the line crosses obliquely, too late or never | 155 / 433 / 3,275 | 363 / 112 / 2,923 |
 
 In all 1,954 failing lines the exact line misses the chosen tetrahedron altogether. Start points to the nearest
-edge: 1e-12 to 1e-7. Counterfactuals (same lines):
+edge: 1e-12 to 1e-7.
 
-| replay | lost lines | sum-off lines |
-|---|---|---|
-| the right start cell, today's walk | all correct | all correct |
-| the located cell, the ORIGINAL line kept (no rebuild) | all still lost | all still off |
-| the located cell, flight2x of `w615-flight` forced on | all still lost | all still off |
+First failing line of each failing kind, jitter 0 (`p0`, `d`, sum minus length; more in `W616|...|first failing`):
+
+| kind | p0 | d | sum - length |
+|---|---|---|---|
+| g+1e-6, start, lost (line 11) | (-0.6666662864789746, -0.666666385904734, 0.24999911873383365) | (0.6246950475544242, 0.6246950475544242, 0.4685212856658183) | lost |
+| g+1e-9, line, sum off (18) | (-0.6666666663275713, -1, 1.175939984277008e-9) | (-0, 0.8, 0.6000000000000001) | 2.0e-9 |
+| g+1e-9, start, sum off (19) | (-0.6666666663275713, -0.6666666672311179, 0.2500000007526016) | (-0, 0.8, 0.6000000000000001) | 2.4e-9 |
+| g+1e-6, line, sum off (56) | (0.9999998526391058, 1, 0.2499990054436248) | (-0.7071067811865476, -0.7071067811865476, 0) | 2.1e-7 |
+| g+1e-6, start, sum off (57) | (-0.6666667403471138, -0.6666665929862197, 0.2499990054436248) | (-0.7071067811865476, -0.7071067811865476, 0) | 2.1e-7 |
+| g+1e-6, line, lost (162) | (-0.6666665129634479, -1, 1.2351463227200377e-6) | (0, 0.8, 0.6) | lost |
+
+Counterfactuals on the failing lines of the control:
+
+| replay | result |
+|---|---|
+| the right start cell, today's walk | all 1,954 correct, no far cell |
+| the right start cell, line kept | all correct |
+| the located cell, the ORIGINAL line kept (no rebuild) | every lost line still lost, every sum-off line still off |
+| the located cell, flight2x of `w615-flight` forced on, start on a point | jitter 0: 341 lost and 539 sum-off lines all correct; jitter 0.1: 449 and 120 all correct |
+| the same, start on the hull | jitter 0: of 143 lost 56 still lost, of 299 sum-off 116 lost, the rest correct; jitter 0.1: of 63 lost, 25 lost |
+| flight2x on every 10th line that is RIGHT today, hull start | jitter 0: 1,780 of 4,203 lost; jitter 0.1: 1,870 of 4,536 |
+
+flight2x on the random near starts (section 5a), all starts on a point: of the lost lines 26 of 184 (jitter 0) and 45
+of 272 stay lost; of the sum-off lines 16 of 187 and 1 of 54 are lost; the rest are correct; a sample of 9,305 right
+lines stays right. (A first version of this counterfactual silently ran today's step, because `step_flight` falls back
+to it on a mesh with no non-planar face; the replay now fails if it falls back.)
 
 **Not the rebuild.** Moving the start of the failing lines by one ulp in each coordinate keeps the fate in 7,813 of
 7,932 trials (jitter 0) and 3,792 of 3,792 (jitter 0.1); by 1e-12, 7,927 and 3,792. Fates move at 1e-9 to 1e-5, the
@@ -136,12 +173,22 @@ scale of `tol`.
 | 1e-16 | 29,470 / 0 | 35,119 / 0 |
 
 The zero at 1e-12 is not a cure: that value is between the offsets of these lines and the rounding of THESE
-coordinates. Below the rounding (1e-14 and under) the walk itself fails on the rebuilt point.
+coordinates. At 1e-14 and below, lines that are right today are lost.
 
 `planarity_tol = -1` (no cell classed convex, so every tetrahedron takes `exit_generic` and `generic_probe`) loses
 16,814 and 12,541 of 46,320. That path was not analysed; it is NOT a remedy.
 
 ## 5. Starts against lines in flight
+
+**The control's lines split by where they are** (all 46,320 pass within 1e-6 of an edge):
+
+| jitter | start within 1e-6 of an edge: lines, lost, off | start farther, line passes within 1e-6: lines, lost, off |
+|---|---|---|
+| 0 | 38,234, 484, 838 | 8,086, 0, 0 |
+| 0.1 | 24,855, 512, 120 | 21,465, 0, 0 |
+
+Every failure starts within 1e-6 of an edge. The "start farther" lines all aim AT vertices and edges from 1e-6 or more
+away, and none fails.
 
 ### 5a. Starts near a face, edge or vertex (`w616_near_starts`, 20,000 random lines per stratum)
 
@@ -168,7 +215,11 @@ call `locate` again; the state keeps its cell.
 **Aimed lines in flight.** Lines that START at least 1e-5 (10 `tol`) from every face and edge and then pass at a
 distance r from a feature, r in {0, 1e-16, 1e-14, 1e-12, 1e-10, 1e-8, 1e-7, 3e-7, 1e-6, 3e-6}: through an interior
 edge (random direction, and at angles 1e-2 and 1e-4 to the edge), an interior vertex, or nearly along a face (angle
-1e-4). 100 strata of 20,000 lines on the two 6x6x4 grids: **2,000,000 lines, 0 lost, 0 sums off, 0 far cells.** The
+1e-4). and, on the jittered grid, EXACTLY PARALLEL to an edge (the family that fails at the start; on the flat grid an
+edge's line is a grid line and no start on it is clear of the faces). 110 strata of 20,000 lines on the two 6x6x4
+grids: **2,200,000 lines, 0 lost, 0 sums off, 0 far cells.** The closest approach to an edge of the traversed cells is
+printed per stratum and follows r (for example parallel, r = 1e-10: 9 lines below 1e-14, 1,240 in 1e-14..1e-12,
+18,751 in 1e-12..1e-10), so the lines do reach the feature. The
 only draw that is rejected (start too near a feature or outside the box) is decided before the tracker runs.
 
 **Generic rays** (start uniform in the box, direction uniform), 2,000,000 per mesh. R is 30x30x30 Kuhn, jitter 0.1,
@@ -181,16 +232,24 @@ only draw that is rejected (start too near a feature or outside the box) is deci
 | R | 0 | 0 | 163 | 0 | 1 below 1e-10, 77 in 1e-10..1e-8, 7,625 in 1e-8..1e-6, 582,752 in 1e-6..1e-4 |
 | R100 | 0 | 0 | 1 | 0 | the same as R, relative to the scale |
 
-So the loss rate of rays in flight measured here is 0 of 10,000,000, and every far cell of a generic ray belongs to a
+So the loss rate of rays in flight measured here is 0 of 10,200,000, and every far cell of a generic ray belongs to a
 start within `tol` of a face. About 1 generic start in 12,000 on R (163 of 2,000,000) books a chord in the wrong cell;
 `tol` is absolute, so the rate falls with the size of the cells in model units (R100: 1 in 2,000,000) and grows as the
 mesh is refined.
 
 ## 6. Would the flight-line rule cure each class
 
-No for S1 and S2. Its subject is the line rebuilt at each crossing; here the first cell is wrong before any crossing.
-It does not run on planar meshes as ruled, and forced on it takes the located cell as given. Its own start rule
-(relocation) acts only when the line is outside the cell and the cell has no event behind the start.
+- **As ruled (F29 item 3): no.** It does not run on a mesh with only planar faces.
+- **Its subject, the rebuilt line: no.** Keeping the line changes nothing here; the first cell is wrong before any
+  crossing.
+- **Forced on in every cell: partly, through its START rule**, not through the kept line. `decide_v2` reads the exact
+  events behind the start and relocates when the located cell has none: all point starts of the control are cured,
+  of the random near starts most (88 of 697 failing lines stay lost). Hull starts hit its known gap (no case for a
+  start on a boundary face), which also loses lines that are right today.
+- **For F29 item 2:** the two defects do not have the same cause. One fix could cover both only if the flight rule's
+  start cases are completed (boundary start, the 88 remaining near starts, not analysed: rows
+  `flight2x on failing lines|how the walk ended`) AND it is run on planar meshes, which F29 item 3 does not do. The
+  change of section 7 is separate from the flight rule and much smaller.
 
 ## 7. Proposal (NOT made)
 
@@ -236,12 +295,25 @@ from `tests/common`. Three tests, all RED today on their own assertions: the two
 through and beside every interior vertex toward each neighbour (jitter 0: 1,376 of 12,600 fail); starts 1e-6 beside
 a face moving along it (jitter 0: 110 of 4,000 fail). Jitter 0.1 is not reached while jitter 0 fails.
 
-It does not test the wrong-cell booking with a right total. Whether a chord booked within `tol` of its cell is a
-defect is a question of what `tol` means, not for the test: **question to the orchestrator.** The proposed rule
-removes it too.
+It does not test the wrong-cell booking with a right total.
+
+**Question to the orchestrator:** what does `tol` promise at a start? Test 3 and many lines of test 2 start exactly
+`tol` or less from a face, and fail by a length error of that order (test 3's first: 2.3e-6). The tests demand the
+correct length, as `graze_accept.rs` does, and the proposed rule meets it without a tolerance; but if attribution and
+length within a few `tol` were declared acceptable behaviour, the far-cell bookings (section 2) would be no defect and
+test 3 and part of test 2 would be a new criterion rather than the old one. The losses are a defect either way.
 
 ## 9. Not covered
 
 - The mini BEAVRS mesh (mostly non-tetrahedral, non-planar faces): the losses of `w615-cut.md` there with cause
   `RecoveryFailed` and chord errors up to 7.3e-4 are not shown to be of this class.
-- The corpus decks; other cell shapes; `World`; facet inputs.
+- The corpus decks; other cell shapes; `World`; facet inputs; starts given with a `hint`; starts without direction.
+- Lines in flight that run within `tol` of a face over a long distance and also start clear of it at less than 1e-4
+  rad: a straight line cannot do both in a box of this size.
+- `tools/cloud/run.sh crates` does not apply: no crate file is committed.
+
+## 10. Where the numbers come from
+
+The random draws use `sin` and `cos`, which differ in the last bit between macOS and Linux (`w615-proto-report.md`
+3.1), so a cloud run may move counts of the random strata by a few. The tables above were produced on macOS (release,
+the same harness); the cloud job named at the top is the one-command reproduction.
