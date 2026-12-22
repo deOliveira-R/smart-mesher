@@ -1,10 +1,8 @@
 # W6-16 EDGE: why today's tracker loses lines near edges of ordinary tetrahedral meshes (ruling F29 item 2)
 
 Status: measurement. No file of `crates/` is changed or committed. Base `a6d8f322`. Public, constructed meshes only
-(Kuhn splits of a box, as in `w615-cut.md`). Harness: `docs/design/w6/w616-edge/`. Cloud jobs:
-`20261222-023021-w616-edge-final` (finished, exit 0; harness of commit `4aa8e141`: the START class, sections 2 to 5b
-and 7) and `20261222-044105-w616-edge-two2` (the whole of `run.sh` with the second class; CLOUDSTATE). Numbers of
-section 5c come from one local run on macOS (section 10).
+(Kuhn splits of a box, as in `w615-cut.md`). Harness: `docs/design/w6/w616-edge/`. Every number below is from cloud
+job `20261222-044105-w616-edge-two2` (the whole of `run.sh`, exit 0, gce c3d-standard-4) unless a line says otherwise.
 
 | stage | content | state |
 |---|---|---|
@@ -180,7 +178,7 @@ Counterfactuals on the failing lines of the control:
 | flight2x on every 10th line that is RIGHT today, hull start | jitter 0: 1,780 of 4,203 lost; jitter 0.1: 1,870 of 4,536 |
 
 flight2x on the random near starts (section 5a), all starts on a point: of the lost lines 26 of 184 (jitter 0) and 45
-of 272 stay lost; of the sum-off lines 16 of 187 and 1 of 54 are lost; the rest are correct; a sample of 9,305 right
+of 272 stay lost; of the sum-off lines 16 of 184 and 1 of 52 are lost; the rest are correct; a sample of 9,226 right
 near starts stays right. The every-10th sample of the control holds only hull starts (every tenth index is a "line"
 case): point starts of the control that are right today were NOT sampled under flight2x. (A first version of this counterfactual silently ran today's step, because `step_flight` falls back
 to it on a mesh with no non-planar face; the replay now fails if it falls back.)
@@ -197,14 +195,14 @@ scale of `tol`.
 | 1e-7 | 7 / 523 | 6 / 72 |
 | 1e-9 | 555 / 104 | 487 / 21 |
 | 1e-12 | 0 / 0 | 0 / 0 |
-| 1e-14 | 21 / 0 | 50 / 0 |
-| 1e-16 | 29,470 / 0 | 35,119 / 0 |
+| 1e-14 | 21 / 0 | 47 / 0 |
+| 1e-16 | 29,452 / 0 | 35,124 / 0 |
 
 The zero at 1e-12 is not a cure: that value is between the offsets of these lines and the rounding of THESE
 coordinates. At 1e-14 and below, lines that are right today are lost.
 
 `planarity_tol = -1` (no cell classed convex, so every tetrahedron takes `exit_generic` and `generic_probe`) loses
-16,814 and 12,541 of 46,320. That path was not analysed; it is NOT a remedy.
+16,802 and 12,585 of 46,320. That path was not analysed; it is NOT a remedy.
 
 ## 5. Starts against lines in flight
 
@@ -220,7 +218,7 @@ away, and none fails.
 
 ### 5a. Starts near a face, edge or vertex (`w616_near_starts`, 20,000 random lines per stratum)
 
-`classify.py` sees the first 2,000 lines of each stratum (the dump), so the 697 failing near starts that are
+`classify.py` sees the first 2,000 lines of each stratum (the dump), so the 692 failing near starts that are
 classified and replayed are that tenth, not all the failures of this table. Lost / sum off, jitter 0 then 0.1. `delta` is the distance of the start from the feature.
 
 | stratum | 1e-12 | 1e-9 | 1e-7 | 1e-6 | 1e-5 |
@@ -228,7 +226,7 @@ classified and replayed are that tenth, not all the failures of this table. Lost
 | face, random direction | 0/0, 0/0 | 0/0, 0/0 | 0/0, 0/0 | 0/0, 0/0 | 0/0, 0/0 |
 | face, angle 1e-3 | 0/0, 0/0 | 0/0, 0/0 | 0/0, 0/0 | 0/0, 0/0 | 0/0, 0/0 |
 | face, angle 1e-6 | 0/0, 0/0 | 0/0, 0/0 | 0/145, 0/124 | 283/572, 406/62 | 0/0, 0/0 |
-| face, angle 0 | 0/0, 0/0 | 0/531, 0/156 | 0/497, 0/188 | 197/5, 886/18 | 0/0, 0/0 |
+| face, angle 0 | 0/0, 0/0 | 0/530, 0/156 | 0/505, 0/188 | 193/5, 887/18 | 0/0, 0/0 |
 | edge, random | 0/0, 0/0 | 0/0, 0/0 | 0/0, 0/0 | 395/0, 411/0 | 1/0, 0/0 |
 | vertex, random | 0/0, 0/0 | 0/0, 0/0 | 0/0, 0/0 | 890/0, 1,036/0 | 9/0, 15/0 |
 
@@ -278,17 +276,17 @@ offset 0 / offset 1e-12. Far cell as in section 4 (`Field::run`: relative to the
 | mesh | tilt | sum off | far cell | max dist |
 |---|---|---|---|---|
 | K | 1e-10 | 0 / 0 | 3,754 / 3,669 | 4.9e-11 |
-| K | 1e-9 | 7 / 7 | 2,164 / 2,165 | 4.8e-10 |
+| K | 1e-9 | 6 / 6 | 2,176 / 2,176 | 4.8e-10 |
 | K | 2e-9, 1e-8 | 0 | 0 | 8.9e-16 |
 | K100 | 1e-10 | 183 / 183 | 3,753 / 3,755 | 4.8e-9 |
-| K100 | 1e-9 | 141 / 141 | 2,151 / 2,151 | 4.5e-8 |
+| K100 | 1e-9 | 141 / 141 | 2,150 / 2,150 | 4.5e-8 |
 | K100 | 2e-9, 1e-8 | 0 | 0 | 8.5e-14 |
 | M | 1e-10 | 0 / 0 | 3,016 / 2,759 | 1.5e-11 |
-| M | 1e-9 | 0 / 0 | 2,159 / 2,143 | 1.5e-10 |
+| M | 1e-9 | 0 / 0 | 2,161 / 2,146 | 1.5e-10 |
 | M | 2e-9, 1e-8 | 0 | 0 | 2.0e-15 |
 
 The 1e-9 bound on the chord sum is ABSOLUTE, so the sums off depend on the size of the model in its own units: none on
-M, 14 of 32,000 lines on K, 648 on K100 (the same mesh). The review measured the same behaviour on its own lines
+M, 12 of 32,000 lines on K, 648 on K100 (the same mesh). The review measured the same behaviour on its own lines
 (2 sums off and 2,208 far cells per 4,000 at tilt 1e-9 on K; 89 to 156 sums off per row on K100).
 
 The distance of a wrong booking from its cell is small (at most `GRAZE_COS` times the chord), far below `tol`; the
@@ -304,9 +302,9 @@ relative to the scale: on K100 the two counts differ; every lost, sum-off and fa
 
 | mesh | sum off: exit skipped | far cell: exit skipped | far cell: other |
 |---|---|---|---|
-| K | 14 | 11,738 | 0 |
-| K100 | 648 | 11,676 | 0 |
-| M | 0 | 10,074 | 3 ties (`tie_width`, the lowest face id, the line 3.2e-12 from the cell taken) |
+| K | 12 | 11,763 | 0 |
+| K100 | 648 | 11,672 | 0 |
+| M | 0 | 10,079 | 3 ties (`tie_width`, the lowest face id, the line 3.2e-12 from the cell taken) |
 
 "Exit skipped" is decided by the walk's own condition at that step (its position and entry face) together with the
 exact reference: the face through which the line really leaves the cell is skipped and the walk goes past that
@@ -334,15 +332,15 @@ the line leaves the mesh through it at T = 0.1193046773, and the walk books 0.24
   crossing.
 - **Forced on in every cell: partly, through its START rule**, not through the kept line. `decide_v2` reads the exact
   events behind the start and relocates when the located cell has none: all point starts of the control are cured,
-  of the random near starts most (88 of 697 failing lines stay lost). Every one of these losses ends `NoCell`. Hull
+  of the random near starts most (88 of 692 failing lines stay lost). Every one of these losses ends `NoCell`. Hull
   starts hit its known gap (no case for a start on a boundary face), which also loses lines that are right today.
 
 **In-flight class:**
 
 - **As ruled (F29 item 3): no**, for the same reason: it does not run on planar meshes.
-- **Keeping the line with today's face choice: no** (every one of the 662 sums off and 33,488 far cells stays).
-- **Forced on in every cell: yes, it cures it.** All 662 sums off become right, and no far cell remains on K and M
-  (11,738 and 10,074). On K100 54 of 11,676 stay above the classifier's ABSOLUTE 1e-12, the largest 1.7e-12, which
+- **Keeping the line with today's face choice: no** (every one of the 660 sums off and 33,514 far cells of this class stays).
+- **Forced on in every cell: yes, it cures it.** All 660 sums off become right, and no far cell remains on K and M
+  (11,763 and 10,079). On K100 55 of 11,672 stay above the classifier's ABSOLUTE 1e-12, the largest 1.7e-12, which
   is rounding size for coordinates of 100. Its right-today sample on this set (every 10th line) stays right.
 
 **For F29 item 2:** the flight rule forced on covers the in-flight class fully and the start class only partly (boundary
@@ -368,8 +366,8 @@ No tolerance is added or changed; `tol` still says which cells are candidates.
 
 Largest distance of a booked chord from its cell: 1.6e-14.
 
-**It does not cure the in-flight class**: on the lines of section 5c it changes nothing (K 14 sums off and 11,738 far
-cells, K100 648 and 11,676, M 10,077 far cells, as today; no line right today becomes wrong). The review found the same
+**It does not cure the in-flight class**: on the lines of section 5c it changes nothing (K 12 sums off and 11,763 far
+cells, K100 648 and 11,672, M 10,082 far cells, as today; no line right today becomes wrong). The review found the same
 on its own lines (52 of 5,807 and 1 of 5,807 sums off stay).
 
 A second rule was tried and rejected: "the cell that holds most of the first `tol` of the line" has no lost and no
@@ -417,11 +415,11 @@ lattice rays).
 
 | set | today: lost / off / far | under the change | lines right today and wrong under it |
 |---|---|---|---|
-| graze K | 0 / 14 / 11,738 | 0 / 0 / 0 | 0 |
-| graze K100 | 0 / 648 / 11,676 | 0 / 0 / 0 | 0 |
-| graze M | 0 / 0 / 10,077 | 0 / 0 / 3 (the ties of 5c) | 0 |
+| graze K | 0 / 12 / 11,763 | 0 / 0 / 0 | 0 |
+| graze K100 | 0 / 648 / 11,672 | 0 / 0 / 0 | 0 |
+| graze M | 0 / 0 / 10,082 | 0 / 0 / 3 (the ties of 5c) | 0 |
 | control, jitter 0 / 0.1 | 484 / 838 / 3,660 and 512 / 120 / 3,421 | the same | 0 |
-| near starts, jitter 0 / 0.1 | 184 / 187 and 272 / 54 (lost / off) | the same | 0 |
+| near starts, jitter 0 / 0.1 | 184 / 184 and 272 / 52 (lost / off) | the same | 0 |
 | either set, with the start rule of section 7 too | - | 0 lost, 0 off, 0 far (3 on M) | 0 |
 
 **Rejected variant**: skip a grazing face only when it is the entry face. It cures the in-flight class as well, but on
@@ -472,11 +470,11 @@ test 3 and part of test 2 would be a new criterion rather than the old one. The 
 
 ## 10. Where the numbers come from
 
-Sections 2 to 5b and 7: jobs as at the top. Section 5c, the first-definition table of section 4 and the replicas of
-7b: a local macOS run of the harness of this commit (`w616_graze`, `w616_counts`, `w616_near_starts` in release, then
-`classify.py`); `validate.py` on the K and K100 dumps: 0 mismatches of 64,000. CLOUDNOTE
+Job `20261222-044105-w616-edge-two2` (`run.sh` at commit `88cf9f84`): 8 harness tests pass, `validate.py` gives 0
+mismatches on all seven dumps (308,640 lines, M included), the five acceptance tests of that commit fail. It was run
+before the clear-start filter of the K100 acceptance test (section 8). Job `20261222-023021-w616-edge-final` (harness
+of `4aa8e141`): all of its 260 rows are reproduced identically by the later job. Job `20261222-042927-w616-edge-two`
+was cancelled while queued and replaced by `two2`.
 
 The random draws use `sin` and `cos`, which differ in the last bit between macOS and Linux (`w615-proto-report.md`
-3.1), so a cloud run may move counts of the random strata by a few. The tables of sections 2 to 5b and 7 were first
-produced on macOS; job `20261222-023021` has since run that harness (the tolerance scan's 1e-16 row differs: 29,452
-lost against 29,470).
+3.1): counts of the random and tilted strata differ by a few between a laptop run and the job. The tables are Linux's.
