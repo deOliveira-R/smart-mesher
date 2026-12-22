@@ -26,7 +26,7 @@ Review rounds 1 and 2 restated items 1 to 3: the first version had not aimed a s
    What the cut does is MAKE a cell with such vertices out of every cut cell: it adds the failure class to cells where it did not exist. That is a cost of the idea, and it is not zero.
 4. **What the cut does not fix, and what it makes worse.** Lines through the middle of a cut cell near an edge (item 1); zero-length step pairs go up (g family: 794 / 762 / 814 against 88 / 89 / 101 lines on the slanted block, 111,347 against 8,809 on the mini mesh; the accept, probe and rv set: 201 against 152, and 79,648 against 18,957 on the mini mesh; a line through a vertex crosses several pieces at a point;
    the Kuhn control has 52 percent of its g lines in this class, the cut 25 percent); the bisector 1e-6 kind of 1.3; and on the mini mesh chord sums off up to 7.3e-4 (section 2.4). Sequence comparisons against the reference are noisy on the mini mesh and not discriminating (section 2.3).
-5. Cost: see section 3. Steps 1.99 times, tracker memory 1.68 times, cells 1.86 times; time per ray: see section 3.
+5. Cost: see section 3. Steps 1.99 times, tracker memory 1.68 times, cells 1.86 times; time per ray: 1.016 times (median of 5 interleaved rounds, c3-standard-8, job `20261221-222204-w615-protob-time`), inside the spread of about 4 percent.
 6. A real change is feasible inside the tracker build; it touches the state and therefore the C ABI (section 4). It would not make the grazing gate green by itself: the remaining near-edge failures need their own rule, as they do on any tet mesh,
    and the cut introduces new near-edge exposure at `g`, where the uncut tracker has none.
 
@@ -295,12 +295,15 @@ The conformity, sums and steps of 2.1 to 2.3 are unchanged.
 
 ## 3. Cost (F8)
 
-**Time per ray: OPEN, the measurement is queued and has not started.** It must come from c3-standard-8 with both sides in one job; the job is `20261221-222204-w615-protob-time` (command: `job submit --profile smart-mesh --backend gce --machine c3-standard-8 --retry --time-cap 90 --env W615_ROUNDS=5 --env W615_STOP_AFTER_COST=1 --worktree . --name w615-protob-time -- 'bash docs/design/w6/w615-cut/run-mini.sh'`,
-5 interleaved rounds, one thread, uncut and cut on the 7,040 generic intervals, stopping after the cost stage). The reviewer's job `20261221-220306-w615-protob-review-time` (same machine, the full run with `W615_FACES=300`) is also queued. Both have waited since 22:03 and 22:22 on 2026-12-21 behind orpheus jobs of c3-highcpu-22 that need all 22 of the c3 CPUs
-(`job where`: 2 c3 CPUs free of the 8 needed; five jobs in line, mine fifth and sixth). When one of them finishes, `job fetch <id> <dir>` and the row to quote is `W615|mini|time median|...` of `out/rows.txt` (per round rows `W615|mini|time round k|...` beside it); nothing else in this document depends on it.
+**Time per ray (measured, job `20261221-222204-w615-protob-time`, c3-standard-8, Intel Xeon Platinum 8481C, both sides in one job, 5 interleaved rounds, one thread, exit 0, 313 s).** Command: `job submit --profile smart-mesh --backend gce --machine c3-standard-8 --retry --time-cap 90 --env W615_ROUNDS=5 --env W615_STOP_AFTER_COST=1 --worktree . --name w615-protob-time -- 'bash docs/design/w6/w615-cut/run-mini.sh'` (the 7,040 generic intervals, stopping after the cost stage). Row of `out/rows.txt`:
+
+`W615|mini|time median|uncut 0.550 s|cut 0.559 s|ratio 1.016|intervals 7040|steps uncut 869986 (123.58 per interval)|steps cut 1733128 (246.18 per interval)|time per interval uncut 78.129 us cut 79.401 us`
+
+Per-round ratios cut/uncut: 0.995, 0.990, 1.007, 1.043, 1.042. Steps double (1.99 times), but the time per ray changes by +1.6 percent (78.129 to 79.401 us per interval), inside the round-to-round spread of about 4 percent. So on this set the cut costs about twice the steps and no measurable time; the step on a convex tetrahedron is cheaper than a step through a warped fan cell, which compensates.
+The reviewer's job `20261221-220306-w615-protob-review-time` (full run, `W615_FACES=300`) is not quoted.
 No Colab, c3d or laptop time is quoted.
 
-The code of the stage was NOT run on c3, but it has now run to the end twice on Colab (jobs `20261221-222809-w615-protob-mini-colab4` and `20261221-231729-w615-protob-mini-colab5`: a warm-up and the rounds, with the same steps per interval as below), so the first-run bug the review feared is not there. Those Colab times are not quoted (one round, a machine that is not c3-standard-8, a shared host).
+The stage ran on c3 in the job above; it had earlier run to the end twice on Colab (jobs `20261221-222809-w615-protob-mini-colab4` and `20261221-231729-w615-protob-mini-colab5`: a warm-up and the rounds, with the same steps per interval as below), so the first-run bug the review feared is not there. Those Colab times are not quoted (one round, a machine that is not c3-standard-8, a shared host).
 The stage now runs right after the generic rays, before the long stages, so a failure later cannot take it with it.
 
 Machine-independent numbers (job `20261221-205411-w615-protob-mini-colab3`, the same 7,040 generic intervals):
@@ -314,7 +317,7 @@ Machine-independent numbers (job `20261221-205411-w615-protob-mini-colab3`, the 
 | vertices added | | 170,560 | |
 | tracker memory | 380,865,558 bytes | 640,206,494 bytes | 1.68 |
 
-Steps double (123.58 to 246.18 per interval); whether the time per ray doubles depends on the cost per step (the cut cells are convex fast-path cells, the uncut warped cells go through the fan and the graze guard), which is what the open c3 measurement is for. Nothing is said here about the time ratio.
+Steps double (123.58 to 246.18 per interval); whether the time per ray doubles depends on the cost per step (the cut cells are convex fast-path cells, the uncut warped cells go through the fan and the graze guard), which the c3 measurement above answers: the time per ray is unchanged within the spread.
 
 ## 4. Design of the real change (not implemented)
 
@@ -372,7 +375,7 @@ No crate is edited, so no crate pin moved and `tools/cloud/run.sh crates` was no
 | `20261221-210133-w615-protob-mini5` (c3-standard-8) | time per ray: never started, cancelled by me after more than 1 hour in the queue |
 | `20261222-001511-w615-protob-slanted7` (Colab) | slanted: all sets with the lost anatomy and worst sum line in every row (the numbers quoted for anatomy) |
 | `20261221-231729-w615-protob-mini-colab5` (Colab, 3,302 s) | mini with the lost anatomy and the worst chord-sum line (2.3, 2.4); same counts as colab3 and colab4 |
-| `20261221-222204-w615-protob-time` (c3-standard-8) | time per ray: QUEUED, not started (section 3) |
+| `20261221-222204-w615-protob-time` (c3-standard-8) | time per ray: finished, exit 0, 313 s (section 3) |
 | `20261221-222548-w615-protob-slanted6` (Colab) | slanted g family, controls, anatomy (1.6) |
 | `20261221-222157-w615-protob-slanted5` (Colab) | same lines before the anatomy summary (same counts) |
 | `20261221-222809-w615-protob-mini-colab4` (Colab) | mini g family (2.4); reproduces 2.1 to 2.3; the cost stage ran to the end (one round, Colab: not a measurement) |
