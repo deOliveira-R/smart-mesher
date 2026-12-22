@@ -67,7 +67,10 @@ and `w615-cut.md` list different ones), and nothing here depends on them.
 
 `smrt.hpp`; `tools/w3b_driver.c` (compiled by `sm-cli` `milestone_w3b.rs`); the C embedded in `sm-cli`
 `milestone_w4_regions.rs`; the crate's C, C++ and Fortran tests and `rt_capi_bench`. All are built from source
-against the current header, so under the recommendation none needs an edit. `sm-rt-api/src/lib.rs` has a
+against the current header, so under the recommendation none needs an edit. A search of `crates`, `tools` and
+`.github` for `ctypes|CDLL|dlopen|dlsym|libloading` and for hand-declared `extern "C"` blocks naming `smrt_`
+finds nothing. `bench/run_bench.sh` reaches the C ABI only through the `rt_capi_bench` example; the DAGMC driver
+in `bench/dagmc/` does not call it. `sm-rt-api/src/lib.rs` has a
 documentation sketch of a C surface that no longer matches `smrt.h` (frozen crate; an orchestrator item, not
 needed for this design).
 
@@ -80,7 +83,7 @@ grown (2.0) header and runs with a later 3.0 library.
 |---|---|---|---|---|
 | (i) size argument, **same names** | **Unsafe.** The size the library reads is a register or stack slot the caller never set. Almost always refused, never guaranteed; a chance match writes past the buffer | Clean status `-102` | Old library ignores the extra argument and leaves new fields unwritten: **silent** | 1 compare |
 | (ii) size or magic field first in the struct | **Unsafe in principle.** `get_state` reads the first bytes of an uninitialised buffer, `set_state` reads `pos[0]` as the size. Refusal is probable, not certain | Clean status `-102`, if the caller initialised | Silent, as (i), unless the old library also checks (it does not) | 1 compare |
-| (iii-a) new names, old **removed** | **Clean.** The loader stops the process and names the symbol | Same | Link error, or loader stop | 0 |
+| (iii-a) new names, old **removed** | **Clean.** The loader stops the process and names the symbol | Same | Link error; at run time a loader stop (at load, or with lazy binding on Linux at the first versioned call) | 0 |
 | (iii-b) new names, old as **status stubs** | No memory touched. **Silent wrong answer** if the client ignores the status | Same | Same as (iii-a) | 0 |
 | (iii-c) new names, old as **abort stubs** | **Clean.** Our message, no memory touched, no answer returned | Same | Same as (iii-a) | 0 |
 | (iv) handshake at context creation, old names kept | The old binary never calls it. Refusing "no handshake" at every struct call is a status code (as iii-b); serving the old layout instead drops the new state fields: **silent** | As remembered in the handle | Missing symbol if the handshake is a new function | 1 load and branch |
@@ -125,6 +128,15 @@ remembers the layout of whoever created it, not of the code that passes the stru
 renamed creator (`smrt_ctx_new_abi2(tracker, version, &ctx)`) refuses today's binary at creation, but again
 only there.
 
+### 2.2 What each alternative asks of Fortran, the tests and the version rule
+
+| Alternative | Fortran module | Layout test | Header test | `DESIGN.md` version rule then reads |
+|---|---|---|---|---|
+| (i) size argument | A wrapper procedure per struct call passing `c_sizeof`, so the module stops being interfaces only | As today plus the pinned sizes of section 5 item 3 | Every struct-taking export has a size parameter; the header macro passes `sizeof` of the same argument | "A struct layout change bumps the major. The library accepts only its own `sizeof`; a layout or meaning change that keeps the size is not detected." |
+| (ii) size-first struct | A default on the size component of every type; `intent(out)` stays only because of that default | New first field in twelve structs, its offset 0 and its 64-bit width | Every struct has the field and an init macro or default in both header and module | "Every public struct begins with its size. The library refuses any other value; a change that keeps the size is not detected." |
+| (iii) new names | 20 `bind` names change | As today plus the pinned sizes | Section 5 item 2 | Section 4.6 |
+| (iv) handshake | A new interface, and every program must call it | As today plus, if old layouts are served, the frozen layout of each | The handshake is exported and declared; every struct entry point has a refusal test without it | "A context or tracker carries the client's major. A struct call without a matching handshake returns an error." |
+
 ## 3. What existing C libraries do
 
 zlib was read in the macOS SDK header for this task; the rest is from general knowledge, not checked here.
@@ -144,8 +156,9 @@ The recommendation is the last two rows' redirection, without ELF versioning.
 
 ### 4.1 Symbols
 
-Versioned (20): `smrt_open`, `smrt_ctx_new`, and the 18 of section 1.1. Signatures are those of today's
-`smrt.h`, character for character; only the structs behind them change. The other 29 keep their names.
+Versioned (20): `smrt_open`, `smrt_ctx_new`, and the 18 of section 1.1. Their prototypes are today's lines of
+`smrt.h`, verbatim; only the structs behind them change. The other 29 keep their names. The retired symbols are
+exactly the 20 names on the left of the `#define` list in section 4.3.
 
 `smrt_version` and `smrt_last_error_message` are never renamed.
 
@@ -298,17 +311,94 @@ library ends the process is a retired symbol."
 
 ## 7. What was measured
 
-Small local experiments (compiler behaviour only, no library code; no timing; no cloud job needed):
+Small local experiments (compiler and loader behaviour only, no library code; no timing; no cloud job needed).
 
-* Removed and abort-stub symbols, a client built once and the library swapped under it. macOS (Apple clang 21,
-  arm64): removed symbol stops in `dyld` before `main`; abort stub prints and aborts at the call. Linux aarch64
-  (`rust:1.99` image, gcc 14.2, glibc 2.41): lazy binding reaches `main`, completes the earlier call, then
-  "symbol lookup error ... undefined symbol" (exit 127); `-z now` stops before `main`; abort stub as macOS.
-  x86-64 and Windows were not run.
-* `#define f f_abi2` before `int f(int); int (*p)(int) = &f;` defines and references `f_abi2` only.
-* gfortran 15.2, `intent(out)` argument of a `bind(C)` type: with a default-initialised component the C side
-  reads the default; without it, garbage.
-* The Rust `export_name` tombstones themselves are not compiled; test 1 is what proves them.
+**Removed and abort-stub symbols**, a client built once and the library swapped under it:
+
+```sh
+cat > v1.c <<'E'
+int lib_open(void){return 0;}
+int lib_get(double *out){out[0]=1;return 0;}
+E
+cat > client.c <<'E'
+#include <stdio.h>
+int lib_open(void); int lib_get(double*);
+int main(void){ puts("main reached"); fflush(stdout); printf("open -> %d\n", lib_open()); fflush(stdout); double s[1]; lib_get(s); puts("get done"); return 0;}
+E
+cat > v2a.c <<'E'
+int lib_open(void){return 0;}
+int lib_get_abi2(double *out){out[0]=1;return 0;}
+E
+cat > v2b.c <<'E'
+#include <stdio.h>
+#include <stdlib.h>
+void lib_open(void){fputs("lib_open: built against an older header; rebuild\n",stderr);abort();}
+void lib_get(void){abort();}
+E
+# macOS:  build = cc -shared -fPIC X.c -o libl.dylib -install_name @rpath/libl.dylib
+#         link  = cc client.c -o client libl.dylib -Wl,-rpath,@executable_path
+# Linux:  build = gcc -shared -fPIC X.c -o libl.so
+#         link  = gcc client.c -o client libl.so -Wl,-rpath,'$ORIGIN' -Wl,-z,lazy   (then again with -Wl,-z,now)
+# build v1, link, run; then build v2a over the library and run; then v2b.
+```
+
+macOS (Apple clang 21, arm64): removed symbol stops in `dyld` before `main`; the abort stub prints and aborts
+at the call. Linux aarch64 (`rust:1.99` image, gcc 14.2, glibc 2.41): lazy binding reaches `main`, completes
+the earlier call, then "symbol lookup error ... undefined symbol: lib_get" (exit 127); `-z now` stops before
+`main`; the abort stub as on macOS. x86-64 and Windows were not run.
+
+**Macro redirection** (C only; C++ not run). After `cc -c`, `nm` shows one symbol for the function,
+`U _f_abi2`: the source spells `f`, the object references `f_abi2`.
+
+```c
+#define f f_abi2
+int f(int);
+int (*p)(int) = &f;
+int g(void){ return f(1) + p(2); }
+```
+
+**Fortran** (one compiler: gfortran 15.2, `-std=f2008 -O2`).
+
+```c
+/* c.c */
+#include <stdio.h>
+#include <stdint.h>
+typedef struct { uint64_t size; double x; } T;
+void cget(T *out){ printf("size field seen by C = %llu\n",(unsigned long long)out->size); out->x=1; }
+```
+
+```fortran
+program p
+  use iso_c_binding
+  implicit none
+  type, bind(C) :: T
+    integer(c_int64_t) :: size = 16
+    real(c_double) :: x
+  end type
+  type, bind(C) :: U
+    integer(c_int64_t) :: size
+    real(c_double) :: x
+  end type
+  interface
+    subroutine get_out(o) bind(C, name="cget")
+      import :: T
+      type(T), intent(out) :: o
+    end subroutine
+    subroutine get_out_u(o) bind(C, name="cget")
+      import :: U
+      type(U), intent(out) :: o
+    end subroutine
+  end interface
+  type(T) :: a
+  type(U) :: b
+  a%size = 99
+  call get_out(a)     ! C reads 16
+  b%size = 99
+  call get_out_u(b)   ! C read 6136326272 in this run (garbage)
+end
+```
+
+The Rust `export_name` tombstones themselves are not compiled; test 1 of section 5 is what proves them.
 
 ## 8. Decisions for the orchestrator
 
