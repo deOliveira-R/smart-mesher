@@ -6,6 +6,9 @@ by `run-lattice.sh` in the cloud checkout only).
 
 ## 1. The sets, fixed before any tracing run
 
+Two rules (c, d) were restated after the first survey job (no ray traced): job `20261222-013452-w616-latt-survey` showed 6,611
+distinct vertex z levels, 5,995 of them with 10 vertices or fewer, so "layer" and "plane" could not mean "any level".
+
 Everything below is in the commit that precedes the first job. Nothing is filtered after a run.
 
 - Mesh: as W6-15 (prism strategy, all volumes, then `mesh.preserve_volume` on the cylinder faces). Tracker at planarity 1e-9.
@@ -19,9 +22,9 @@ Everything below is in the commit that precedes the first job. Nothing is filter
   cyclic laydown of spacing 0.05 in the 3.77952 square, both mirror images, starts at the mid points of the laydown); polar
   sin = 1 (exactly horizontal, dz = 0), 0.932954, 0.537707, 0.166648; 16 seeded heights.
 - (c) exactly vertical lines through the vertices, the cap face centres, the cap edge midpoints and the side face centres
-  (vertex means) of two layers: level 0 (bottom) and the layer whose faces include the most non-planar faces (lowest such).
-  Positions are taken from the coordinates of the mesh that is traced.
-- (d) lines in every interior axial plane (vertex z level): x- and y-parallel at P/8, and 4 angles per octant at spacing
+  (vertex means) of two vertex levels: level 0 (bottom) and the level that is the lowest level of the most non-planar faces
+  (lowest such). Side faces are the faces whose lowest vertex is on the level and that do not lie in it. Positions are taken from the coordinates of the mesh that is traced.
+- (d) lines in every interior axial plane (a vertex z level with at least 1,000 vertices): x- and y-parallel at P/8, and 4 angles per octant at spacing
   0.2, horizontal; z shifted by the 9 offsets.
 - Reference: the box (checked: every boundary face lies exactly in a box plane), clipped analytically; compared with the
   fan-triangle crossings of the 48,227 boundary faces on 2,000 seeded lines.

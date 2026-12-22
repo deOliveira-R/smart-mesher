@@ -120,9 +120,10 @@ mod lattice {
         i
     }
 
-    /// Join the two ends of every face edge that changes z (a column edge); every vertex of a column takes the x, y of the
-    /// column's lowest vertex (ties: smallest index). Then every side face has two vertical edges, so it is flat.
-    fn straighten(m: &dyn MeshRead) -> Straight<'_> {
+    /// Join the two ends of every face edge that changes z and runs less than `limit` horizontally (a column edge); every
+    /// vertex of a column takes the x, y of the column's lowest vertex (ties: smallest index). The survey says whether the
+    /// result is a flat, positive mesh of the same box.
+    fn straighten(m: &dyn MeshRead, limit: f64) -> Straight<'_> {
         let nv = m.count(MeshEntityKind::Vertex);
         let mut par: Vec<u32> = (0..nv as u32).collect();
         let (mut joined, mut longest) = (0u64, 0.0f64);
@@ -131,7 +132,7 @@ mod lattice {
             for i in 0..l.len() {
                 let (a, b) = (l[i].get(), l[(i + 1) % l.len()].get());
                 let (p, q) = (pt(m, a), pt(m, b));
-                if (p[2] - q[2]).abs() > 1e-9 {
+                if (p[2] - q[2]).abs() > 1e-9 && (p[0] - q[0]).hypot(p[1] - q[1]) < limit {
                     joined += 1;
                     longest = longest.max((p[0] - q[0]).hypot(p[1] - q[1]));
                     let (ra, rb) = (find(&mut par, a as u32), find(&mut par, b as u32));
@@ -161,7 +162,7 @@ mod lattice {
             s.x[v] = co.x[b];
             s.y[v] = co.y[b];
         }
-        println!("W616|control|column edge uses joined {joined}|longest horizontal run of a column edge {longest:.3e}|vertices moved {moved}|largest move {far:.3e}");
+        println!("W616|control|limit {limit:e}|column edge uses joined {joined}|longest horizontal run of a column edge {longest:.3e}|vertices moved {moved}|largest move {far:.3e}");
         s
     }
 
@@ -765,7 +766,7 @@ mod lattice {
                         let (a, b) = if bits(a) <= bits(b) { (a, b) } else { (b, a) };
                         sub_sets[2].1.insert(bits([(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, 0.0]));
                     }
-                } else if at.iter().all(|&k| k == l || k == l + 1) && at.contains(&l) {
+                } else if at.iter().min() == Some(&l) {
                     sub_sets[3].1.insert(bits(c));
                 }
             }
@@ -790,16 +791,25 @@ mod lattice {
         s
     }
 
-    /// (d) lines lying in every interior axial plane of the mesh, and shifted off it.
-    fn set_d(lv: &[f64], lo: V3, hi: V3) -> Set {
+    /// The interior vertex levels that carry at least 1,000 vertices: the axial planes of the mesh.
+    fn planes(m: &dyn MeshRead, lv: &[f64]) -> Vec<f64> {
+        let mut n = vec![0usize; lv.len()];
+        for z in m.coords().z {
+            n[level_of(lv, *z)] += 1;
+        }
+        (1..lv.len() - 1).filter(|&k| n[k] >= 1000).map(|k| lv[k]).collect()
+    }
+
+    /// (d) lines lying in the axial planes of the mesh, and shifted off them.
+    fn set_d(pl: &[f64], lo: V3, hi: V3) -> Set {
         let mut s = Set::new();
         let across = grid(PIN / 8.0, hi[0]);
         let tracks = cyclic(lo, hi, 4, 0.2);
-        println!("W616|set d|interior planes {}|axis positions {}|cyclic tracks per plane {}", lv.len() - 2, across.len(), tracks.len());
+        println!("W616|set d|interior planes {}|axis positions {}|cyclic tracks per plane {}", pl.len(), across.len(), tracks.len());
         for off in OFFS9 {
             let kx = s.key(format!("axis x and y|offset {off:+e}"));
             let kc = s.key(format!("4 angles per octant|offset {off:+e}"));
-            for &z0 in &lv[1..lv.len() - 1] {
+            for &z0 in pl {
                 let z = z0 + off;
                 for &c in &across {
                     s.lines.push(Line { key: kx, o: [lo[0], c, z], d: [1.0, 0.0, 0.0] });
@@ -833,12 +843,10 @@ mod lattice {
         let big = (0..3).map(|k| lo[k].abs().max(hi[k].abs())).fold(0.0, f64::max);
         let nf = m.count(MeshEntityKind::Face);
         let mut bnd = Bnd { lo: Vec::new(), hi: Vec::new(), tris: Vec::new() };
-        let mut off_box = 0u64;
         for f in 0..nf {
             if m.face_right(FaceIx::new(f)).is_none() {
                 let l = loop_pts(m, FaceIx::new(f));
                 let (a, b) = face_box(m, f);
-                off_box += u64::from(!(0..3).any(|k| a[k] == b[k] && (a[k] == lo[k] || a[k] == hi[k])));
                 bnd.lo.push(a);
                 bnd.hi.push(b);
                 bnd.tris.push(fan(&l));
@@ -847,8 +855,9 @@ mod lattice {
         let vols: Vec<f64> = (0..m.count(MeshEntityKind::Cell)).into_par_iter().map(|c| cell_volume(m, CellIx::new(c))).collect();
         let box_volume = (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]);
         println!(
-            "W616|{name}|box {lo:?} {hi:?}|boundary faces {}|boundary faces not exactly in a box plane {off_box}|cells with volume not positive {}|total volume over box volume minus 1 {:.3e}",
+            "W616|{name}|box {lo:?} {hi:?}|boundary faces {}|boundary vertex off a box plane at most {:.3e}|cells with volume not positive {}|total volume over box volume minus 1 {:.3e}",
             bnd.lo.len(),
+            off_box(m, lo, hi),
             vols.iter().filter(|v| **v <= 0.0).count(),
             vols.iter().sum::<f64>() / box_volume - 1.0
         );
@@ -884,7 +893,7 @@ mod lattice {
         Mesh16 { m, t, warp, faces, lo, hi, big }
     }
 
-    /// The layer whose faces (both levels) include the most non-planar faces: the lowest such.
+    /// The vertex level that is the lowest level of the most non-planar faces: the lowest such.
     fn warped_layer(m: &dyn MeshRead, lv: &[f64], warp: &[f64]) -> (usize, Vec<usize>) {
         let mut per = vec![0usize; lv.len()];
         for f in 0..m.count(MeshEntityKind::Face) {
@@ -894,6 +903,46 @@ mod lattice {
         }
         let best = (0..per.len()).max_by(|&a, &b| per[a].cmp(&per[b]).then(b.cmp(&a))).unwrap_or(0);
         (best, per)
+    }
+
+    /// What the column straightening does at each limit: is the result flat, positive, the same box?
+    fn survey_control(m: &dyn MeshRead) {
+        let (lo, hi) = bbox(m);
+        let mut runs: BTreeMap<String, u64> = BTreeMap::new();
+        for f in 0..m.count(MeshEntityKind::Face) {
+            let l = loop_pts(m, FaceIx::new(f));
+            for i in 0..l.len() {
+                let (p, q) = (l[i], l[(i + 1) % l.len()]);
+                if (p[2] - q[2]).abs() > 1e-9 {
+                    *runs.entry(dec((p[0] - q[0]).hypot(p[1] - q[1]))).or_default() += 1;
+                }
+            }
+        }
+        println!("W616|control|horizontal run of the edges that change z, by decade|{runs:?}");
+        for limit in [1e-6, 1e-3, 1e-2, 0.06] {
+            let s = straighten(m, limit);
+            let np = warps(&s).iter().filter(|w| **w > 0.0).count();
+            let vols: Vec<f64> = (0..s.count(MeshEntityKind::Cell)).into_par_iter().map(|c| cell_volume(&s, CellIx::new(c))).collect();
+            println!(
+                "W616|control|limit {limit:e}|non-planar faces {np}|cells with volume not positive {}|total volume over box volume minus 1 {:.3e}|boundary vertex off a box plane at most {:.3e}",
+                vols.iter().filter(|v| **v <= 0.0).count(),
+                vols.iter().sum::<f64>() / ((hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2])) - 1.0,
+                off_box(&s, lo, hi)
+            );
+        }
+    }
+
+    /// Largest distance of a boundary face's vertices from the one box plane they are nearest to (per face).
+    fn off_box(m: &dyn MeshRead, lo: V3, hi: V3) -> f64 {
+        let mut worst = 0.0f64;
+        for f in 0..m.count(MeshEntityKind::Face) {
+            if m.face_right(FaceIx::new(f)).is_none() {
+                let (a, b) = face_box(m, f);
+                let d = (0..3).map(|k| (b[k] - lo[k]).abs().min((hi[k] - a[k]).abs())).fold(f64::INFINITY, f64::min);
+                worst = worst.max(d);
+            }
+        }
+        worst
     }
 
     fn survey(m: &dyn MeshRead, lv: &[f64], per: &[usize]) {
@@ -963,17 +1012,17 @@ mod lattice {
         let warped_faces = warps(m);
         let (lw, per) = warped_layer(m, &lv, &warped_faces);
         println!("W616|layers|bottom level 0 (z {:.6})|most warped layer {lw} (z {:.6} to {:.6}) with {} non-planar faces", lv[0], lv[lw], lv[(lw + 1).min(lv.len() - 1)], per[lw]);
-        let straight = straighten(m);
         if mode == "survey" {
             survey(m, &lv, &per);
-            let c = prepare(&straight, "straight", t0);
-            println!("W616|survey|straight mesh non-planar faces {}", c.warp.iter().filter(|w| **w > 0.0).count());
+            survey_control(m);
         }
         let cx = prepare(m, "mesh", t0);
         let warped = Warped::new(m, &cx.warp, cx.lo, cx.hi);
+        let pl = planes(m, &lv);
+        let picks = [("bottom", 0), ("warped", lw)];
         if mode == "survey" {
             // How many lines of each set stay in the flat part (no tracing).
-            for (name, set) in [("a", set_a(cx.lo, cx.hi)), ("b", set_b(cx.lo, cx.hi)), ("c", set_c(m, &lv, [("bottom", 0), ("warped", lw)], cx.lo, cx.hi)), ("d", set_d(&lv, cx.lo, cx.hi))] {
+            for (name, set) in [("a", set_a(cx.lo, cx.hi)), ("b", set_b(cx.lo, cx.hi)), ("c", set_c(m, &lv, picks, cx.lo, cx.hi)), ("d", set_d(&pl, cx.lo, cx.hi))] {
                 let flat = set
                     .lines
                     .par_iter()
@@ -984,22 +1033,17 @@ mod lattice {
             }
             return;
         }
-        let control = prepare(&straight, "straight", t0);
-        let none = Warped { grid: Grid::new(control.lo, control.hi, &[]), boxes: Vec::new() };
-        let meshes: [(&str, &Mesh16, &Warped, &dyn MeshRead); 2] = [("mesh", &cx, &warped, m), ("straight", &control, &none, &straight)];
-        for (mesh, c, w, mm) in meshes {
-            if has("a") {
-                run_lines(c, w, mesh, "a", &set_a(cx.lo, cx.hi), t0);
-            }
-            if has("b") {
-                run_lines(c, w, mesh, "b", &set_b(cx.lo, cx.hi), t0);
-            }
-            if has("c") {
-                run_lines(c, w, mesh, "c", &set_c(mm, &lv, [("bottom", 0), ("warped", lw)], cx.lo, cx.hi), t0);
-            }
-            if has("d") {
-                run_lines(c, w, mesh, "d", &set_d(&lv, cx.lo, cx.hi), t0);
-            }
+        if has("a") {
+            run_lines(&cx, &warped, "mesh", "a", &set_a(cx.lo, cx.hi), t0);
+        }
+        if has("b") {
+            run_lines(&cx, &warped, "mesh", "b", &set_b(cx.lo, cx.hi), t0);
+        }
+        if has("c") {
+            run_lines(&cx, &warped, "mesh", "c", &set_c(m, &lv, picks, cx.lo, cx.hi), t0);
+        }
+        if has("d") {
+            run_lines(&cx, &warped, "mesh", "d", &set_d(&pl, cx.lo, cx.hi), t0);
         }
     }
 }
