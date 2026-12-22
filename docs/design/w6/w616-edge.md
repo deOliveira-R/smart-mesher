@@ -13,6 +13,7 @@ line says otherwise. Rows that job `20261222-044105-w616-edge-two2` also printed
 | 4 | the flight rule really forced on; far-cell definitions; starts against flight | done |
 | 5 | second cause (lines in flight along a face, after review): stratum, class, variants, red tests; cloud-run | done |
 | 6 | second review: large coordinates and lines along edges (section 5d), class test extended, 7b restated; cloud-run | done |
+| 7 | third review: tilts 1e-12 and 1e-13, lines through a vertex, a shifted mesh, isotropic lines at 1e4, near-parallel faces measured, class test for failing lines, flight2x against two references | harness extended, not run |
 
 ## Verdict
 

@@ -13,6 +13,7 @@ import today
 
 def setup(path):
     C.M, C.LINES = load(path)
+    C.set_box()
     C.BOXES = C.boxes(C.M)
     C.GRID = C.grid_of(C.BOXES)
     return C.M

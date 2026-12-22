@@ -36,6 +36,7 @@ def load(path):
     M = mesh_from([tuple(p) for p in head["verts"]], [(f[0], f[1], f[2]) for f in head["faces"]], head["cells"])
     today.TOL = head["tol"]
     M.scale = head["scale"]
+    M.mag = head.get("mag", M.scale)
     return M, lines
 
 

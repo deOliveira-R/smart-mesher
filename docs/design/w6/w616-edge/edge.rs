@@ -171,12 +171,23 @@ fn v(a: V3) -> String {
 
 /// Mesh and every line with the tracker's steps, for the Python classifier (`classify.py`).
 fn dump(path: &std::path::Path, m: &dyn MeshRead, t: &MeshTracker, list: &[(String, Case)]) {
-    dump_in(path, m, t, list, 1.0);
+    dump_in(path, m, t, list, 1.0, [0.0; 3]);
 }
 
-/// `dump` for a mesh whose box is `scale` times the unit model's.
-fn dump_in(path: &std::path::Path, m: &dyn MeshRead, t: &MeshTracker, list: &[(String, Case)], scale: f64) {
-    let hull = Convex::boxed([-scale, -scale, 0.0], [scale, scale, scale]);
+/// The hull of a box `scale` times the unit model's, moved by `shift`.
+fn placed_hull(scale: f64, shift: V3) -> Convex {
+    Convex::boxed(add([-scale, -scale, 0.0], shift, 1.0), add([scale, scale, scale], shift, 1.0))
+}
+
+/// The coordinate magnitude of that box, which the far threshold is relative to: the scale itself when not shifted.
+fn magnitude(scale: f64, shift: V3) -> f64 {
+    if shift == [0.0; 3] { scale } else { shift.iter().fold(0.0f64, |a, x| a.max(x.abs())) + scale }
+}
+
+/// `dump` for a mesh whose box is `scale` times the unit model's, moved by `shift`.
+fn dump_in(path: &std::path::Path, m: &dyn MeshRead, t: &MeshTracker, list: &[(String, Case)], scale: f64, shift: V3) {
+    let hull = placed_hull(scale, shift);
+    let mag = magnitude(scale, shift);
     let mut f = std::io::BufWriter::new(std::fs::File::create(path).expect("dump"));
     let verts: Vec<String> = (0..m.vertex_count()).map(|i| v(crate::w615cut::pt(m, i))).collect();
     let faces: Vec<String> = (0..m.face_count())
@@ -186,7 +197,7 @@ fn dump_in(path: &std::path::Path, m: &dyn MeshRead, t: &MeshTracker, list: &[(S
             format!("[{ring:?},{},{}]", m.face_left(fi).get(), m.face_right(fi).map_or(-1, |c| c.get() as i64))
         })
         .collect();
-    writeln!(f, "{{\"scale\":{scale:?},\"tol\":{:?},\"cells\":{},\"verts\":[{}],\"faces\":[{}]}}", t.info().tol.linear, m.cell_count(), verts.join(","), faces.join(","))
+    writeln!(f, "{{\"scale\":{scale:?},\"mag\":{mag:?},\"tol\":{:?},\"cells\":{},\"verts\":[{}],\"faces\":[{}]}}", t.info().tol.linear, m.cell_count(), verts.join(","), faces.join(","))
         .expect("write");
     let mut sc = Scratch::new();
     for (i, (fl, c)) in list.iter().enumerate() {
@@ -478,14 +489,21 @@ struct Field {
     corners: Vec<[V3; 4]>,
     /// Box half-widths and height are `scale` times the unit model's.
     scale: f64,
+    /// The box is moved by this.
+    shift: V3,
 }
 
 fn scaled(m: &sm_mesh_api::reference::ReferenceMesh, s: f64) -> sm_mesh_api::reference::ReferenceMesh {
+    placed(m, s, [0.0; 3])
+}
+
+/// The same tetrahedra with the coordinates times `s`, plus `shift`.
+fn placed(m: &sm_mesh_api::reference::ReferenceMesh, s: f64, shift: V3) -> sm_mesh_api::reference::ReferenceMesh {
     use sm_testkit::meshes::{CellSpec, build_mesh};
     let pts: Vec<V3> = (0..m.vertex_count())
         .map(|i| {
             let p = crate::w615cut::pt(m, i);
-            [p[0] * s, p[1] * s, p[2] * s]
+            add([p[0] * s, p[1] * s, p[2] * s], shift, 1.0)
         })
         .collect();
     let cells: Vec<CellSpec> = (0..m.cell_count())
@@ -504,15 +522,44 @@ fn scaled(m: &sm_mesh_api::reference::ReferenceMesh, s: f64) -> sm_mesh_api::ref
 
 impl Field {
     fn new(m: sm_mesh_api::reference::ReferenceMesh, scale: f64) -> Self {
+        Self::at(m, scale, [0.0; 3])
+    }
+
+    /// `m` is already placed (`placed(.., scale, shift)`).
+    fn at(m: sm_mesh_api::reference::ReferenceMesh, scale: f64, shift: V3) -> Self {
         let t = build_opts(&m, &opts_w615());
         let corners: Vec<[V3; 4]> = (0..m.cell_count()).map(|c| corners(&m, c)).collect();
         let planes = corners.iter().map(tet_planes).collect();
-        Self { m, t, planes, corners, scale }
+        Self { m, t, planes, corners, scale, shift }
     }
 
     fn hull(&self) -> Convex {
-        let s = self.scale;
-        Convex::boxed([-s, -s, 0.0], [s, s, s])
+        placed_hull(self.scale, self.shift)
+    }
+
+    /// Whether `p` is inside the box (open) and at least 1e-5 from every face plane of every cell that decides it.
+    fn clear_start(&self, p: V3) -> bool {
+        let (s, q) = (self.scale, sub(p, self.shift));
+        let in_box = q[0].abs() < s && q[1].abs() < s && q[2] > 0.0 && q[2] < s;
+        in_box && self.planes.iter().all(|pl| outside_by(pl, p) > 1e-5 || pl.iter().all(|&(n, o)| o - dot(n, p) > 1e-5))
+    }
+
+    /// Over the faces of the cells the walk of this line visits: the smallest `|n.d|` (normals of `tet_planes`), and
+    /// whether some face has it at most 1e-15 (rounding) or in (1e-15, 1e-9] (the band the skip does damage in).
+    fn tilts(&self, p0: V3, d: V3, sc: &mut Scratch) -> (f64, bool, bool) {
+        let len = self.hull().clip(p0, d).map_or(0.0, |x| x.1);
+        let (mut min, mut round, mut band) = (f64::INFINITY, false, false);
+        for (c, _) in fate(&self.t, p0, d, len, sc).2 {
+            if let Some(pl) = self.planes.get(c as usize) {
+                for &(n, _) in pl {
+                    let md = dot(n, d).abs();
+                    min = min.min(md);
+                    round |= md <= 1e-15;
+                    band |= md > 1e-15 && md <= 1e-9;
+                }
+            }
+        }
+        (min, round, band)
     }
 
     /// Whether `p` lies within `2 tol` of a face plane of the cell the tracker locates it in.
@@ -531,7 +578,7 @@ impl Field {
             let c = c as usize;
             if c < self.planes.len() {
                 if t > 1e-9 * self.scale {
-                    far |= [at, at + t].iter().any(|&x| outside_by(&self.planes[c], add(p0, d, x)) > FAR * self.scale);
+                    far |= [at, at + t].iter().any(|&x| outside_by(&self.planes[c], add(p0, d, x)) > FAR * magnitude(self.scale, self.shift));
                 }
                 if edges {
                     let k = &self.corners[c];
@@ -571,6 +618,36 @@ fn uni(r: &mut sm_testkit::surf3::SplitMix64) -> f64 {
     0.5 * (r.unit() + 1.0)
 }
 
+/// Running summary of `Field::tilts` over a set of lines.
+#[derive(Clone, Copy)]
+struct Nd {
+    min: f64,
+    rounding: usize,
+    band: usize,
+}
+
+impl Default for Nd {
+    fn default() -> Self {
+        Self { min: f64::INFINITY, rounding: 0, band: 0 }
+    }
+}
+
+impl Nd {
+    fn add(self, x: (f64, bool, bool)) -> Self {
+        Self { min: self.min.min(x.0), rounding: self.rounding + usize::from(x.1), band: self.band + usize::from(x.2) }
+    }
+
+    fn merge(self, o: Self) -> Self {
+        Self { min: self.min.min(o.min), rounding: self.rounding + o.rounding, band: self.band + o.band }
+    }
+}
+
+impl std::fmt::Display for Nd {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "smallest |n.d| {:e}|lines with a face at |n.d| <= 1e-15: {}|lines with a face at |n.d| in (1e-15, 1e-9]: {}", self.min, self.rounding, self.band)
+    }
+}
+
 /// Generic rays: start uniform in the box, direction uniform; the closest approach to an edge as a histogram.
 #[test]
 fn w616_generic() {
@@ -581,7 +658,7 @@ fn w616_generic() {
         let base = crate::w615slanted::kuhn_mesh(nx, ny, nz, jitter);
         let f = Field::new(if s == 1.0 { base } else { scaled(&base, s) }, s);
         let n = 2_000_000usize;
-        let (tot, hist) = (0..n)
+        let tot_hist = (0..n)
             .into_par_iter()
             .map_init(Scratch::new, |sc, i| {
                 let mut r = sm_testkit::surf3::SplitMix64(0x0616_6E4E_0000_0000u64.wrapping_add((i as u64) << 8));
@@ -589,22 +666,23 @@ fn w616_generic() {
                 let d = unit(crate::w615cut::rdir(&mut r));
                 // `rdir` covers z >= 0; the sign flip makes it the whole sphere
                 let d = if r.unit() < 0.0 { [-d[0], -d[1], -d[2]] } else { d };
+                let nd = f.tilts(p, d, sc);
                 let r = f.run(p, d, sc, true);
                 // far cells are booked by starts within `tol` or by a walk in flight: count the second apart
                 let flight_far = r.1 && !f.start_near_a_face(p, d, sc);
-                (r, flight_far)
+                (r, flight_far, nd)
             })
             .fold(
-                || ([0usize; 4], [0usize; 9]),
-                |(a, mut h), (r, ff)| {
+                || ([0usize; 4], [0usize; 9], Nd::default()),
+                |(a, mut h, m), (r, ff, nd)| {
                     h[decade_bin(r.2 / s)] += 1;
                     let mut a = add4(a, r);
                     a[0] += if ff { 1 << 32 } else { 0 };
-                    (a, h)
+                    (a, h, m.add(nd))
                 },
             )
             .reduce(
-                || ([0usize; 4], [0usize; 9]),
+                || ([0usize; 4], [0usize; 9], Nd::default()),
                 |a, b| {
                     let mut t = a.0;
                     let mut h = a.1;
@@ -614,9 +692,10 @@ fn w616_generic() {
                     for i in 0..9 {
                         h[i] += b.1[i];
                     }
-                    (t, h)
+                    (t, h, a.2.merge(b.2))
                 },
             );
+        let (tot, hist, nd) = tot_hist;
         println!(
             "W616|generic|{name}|cells {}|rays {}|lost {}|sum off {}|far cell {}|far cell with a start farther than 2 tol from the faces of its first cell {}|closest edge approach / scale, bins <1e-14,<1e-12,...,<1,>=1 {hist:?}",
             f.m.cell_count(),
@@ -626,6 +705,7 @@ fn w616_generic() {
             tot[3],
             tot[0] >> 32
         );
+        println!("W616|near parallel|generic|{name}|{nd}");
     }
 }
 
@@ -661,6 +741,17 @@ fn w616_flight() {
     for jitter in [0.0, 0.1] {
         let f = Field::new(crate::w615slanted::kuhn_mesh(6, 6, 4, jitter), 1.0);
         let (edges, verts, faces) = features(&f);
+        if jitter > 0.0 {
+            let max = edges.iter().fold(0.0f64, |m, e| {
+                let along = unit(sub(e[1], e[0]));
+                let held = |k: &[V3; 4]| k.contains(&e[0]) && k.contains(&e[1]);
+                (0..f.corners.len()).filter(|&c| held(&f.corners[c])).fold(m, |m, c| {
+                    // a face holds the edge when the corner opposite to it is not an end of the edge
+                    (0..4).filter(|&i| f.corners[c][i] != e[0] && f.corners[c][i] != e[1]).fold(m, |m, i| m.max(dot(f.planes[c][i].0, along).abs()))
+                })
+            });
+            println!("W616|near parallel|jitter {jitter}|interior edges {}|largest |n.d| of the direction exactly along an edge against the faces holding it {max:e}", edges.len());
+        }
         let mut classes = vec!["edge, random direction", "edge, angle 1e-2", "edge, angle 1e-4", "vertex, random direction", "face, angle 1e-4"];
         // exactly parallel to an edge (the family that fails at the start). Not on the flat grid: there the line of an
         // edge is a grid line, and no start on it is clear of the faces.
@@ -670,7 +761,7 @@ fn w616_flight() {
         for class in classes {
             for off in [0.0, 1e-16, 1e-14, 1e-12, 1e-10, 1e-8, 1e-7, 3e-7, 1e-6, 3e-6] {
                 let n = 20_000usize;
-                let res: Vec<(Fate, bool, f64)> = (0..n)
+                let res: Vec<((Fate, bool, f64), (f64, bool, bool))> = (0..n)
                     .into_par_iter()
                     .map_init(Scratch::new, |sc, i| {
                         let mut r = sm_testkit::surf3::SplitMix64(0x0616_F11E_0000_0000u64.wrapping_add((i as u64) << 16));
@@ -708,17 +799,19 @@ fn w616_flight() {
                             let in_box = p0[0].abs() < 1.0 && p0[1].abs() < 1.0 && p0[2] > 0.0 && p0[2] < 1.0;
                             let clear = in_box && f.planes.iter().all(|pl| outside_by(pl, p0) > 1e-5 || pl.iter().all(|&(n, o)| o - dot(n, p0) > 1e-5));
                             if clear {
-                                return f.run(p0, d, sc, true);
+                                return (f.run(p0, d, sc, true), f.tilts(p0, d, sc));
                             }
                         }
                     })
                     .collect();
                 let mut hist = [0usize; 9];
                 for r in &res {
-                    hist[decade_bin(r.2)] += 1;
+                    hist[decade_bin(r.0.2)] += 1;
                 }
-                let t = res.into_iter().fold([0usize; 4], add4);
+                let nd = res.iter().fold(Nd::default(), |a, r| a.add(r.1));
+                let t = res.into_iter().map(|r| r.0).fold([0usize; 4], add4);
                 println!("W616|flight|jitter {jitter}|{class}|offset {off:e}|lines {}|lost {}|sum off {}|far cell {}|closest edge approach {hist:?}", t[0], t[1], t[2], t[3]);
+                println!("W616|near parallel|flight|jitter {jitter}|{class}|offset {off:e}|{nd}");
             }
         }
     }
@@ -811,8 +904,7 @@ fn graze_line(f: &Field, faces: &[[V3; 3]], tilt: f64, off: f64, i: usize) -> (V
         let d = unit(add(crate::w615cut::perp(nrm, &mut r), nrm, tilt));
         let aim = add(q, crate::w615cut::perp(d, &mut r), off);
         let p0 = add(aim, d, -s * (0.15 + 0.15 * uni(&mut r)));
-        let in_box = p0[0].abs() < s && p0[1].abs() < s && p0[2] > 0.0 && p0[2] < s;
-        if in_box && f.planes.iter().all(|pl| outside_by(pl, p0) > 1e-5 || pl.iter().all(|&(n, o)| o - dot(n, p0) > 1e-5)) {
+        if f.clear_start(p0) {
             return (p0, d);
         }
     }
@@ -869,7 +961,7 @@ fn w616_graze() {
                 println!("W616|graze|{name}|{label}|lines {}|lost {}|sum off {}|far cell {}|max dist {worst:.3e}", t[0], t[1], t[2], t[3]);
             }
         }
-        dump_in(&out_dir().join(format!("{file}.jsonl")), &f.m, &f.t, &dumped, s);
+        dump_in(&out_dir().join(format!("{file}.jsonl")), &f.m, &f.t, &dumped, s, [0.0; 3]);
     }
 }
 
@@ -941,7 +1033,7 @@ fn w616_review_lines() {
         if s == 1.0 {
             dumped_unit.push(case);
         } else {
-            dump_in(&out_dir().join("review4.jsonl"), &f.m, &f.t, &[case], s);
+            dump_in(&out_dir().join("review4.jsonl"), &f.m, &f.t, &[case], s, [0.0; 3]);
         }
     }
     let m = crate::w615slanted::kuhn_mesh(6, 6, 4, 0.1);
@@ -959,8 +1051,11 @@ const AIM_LINES: usize = 3_000;
 
 /// Edges of interior faces with both ends inside the box.
 fn interior_edges(f: &Field) -> Vec<[V3; 2]> {
-    let s = f.scale;
-    let inside = |p: V3| (p[0] / s).abs() < 0.99 && (p[1] / s).abs() < 0.99 && p[2] / s > 0.01 && p[2] / s < 0.99;
+    let (s, o) = (f.scale, f.shift);
+    let inside = |p: V3| {
+        let p = sub(p, o);
+        (p[0] / s).abs() < 0.99 && (p[1] / s).abs() < 0.99 && p[2] / s > 0.01 && p[2] / s < 0.99
+    };
     let pt = |i: usize| crate::w615cut::pt(&f.m, i);
     let mut set = std::collections::BTreeSet::new();
     for i in 0..f.m.face_count() {
@@ -1008,8 +1103,7 @@ fn edge_line(f: &Field, edges: &[[V3; 2]], tilt: f64, i: usize) -> (V3, V3) {
         let along = if r.unit() < 0.0 { [-along[0], -along[1], -along[2]] } else { along };
         let d = unit(add(along, crate::w615cut::perp(along, &mut r), tilt));
         let p0 = add(q, d, -s * (0.15 + 0.15 * uni(&mut r)));
-        let in_box = p0[0].abs() < s && p0[1].abs() < s && p0[2] > 0.0 && p0[2] < s;
-        if in_box && f.planes.iter().all(|pl| outside_by(pl, p0) > 1e-5 || pl.iter().all(|&(n, o)| o - dot(n, p0) > 1e-5)) {
+        if f.clear_start(p0) {
             return (p0, d);
         }
     }
@@ -1052,7 +1146,150 @@ fn w616_aimed() {
                 let co = res.iter().filter(|x| x.3 == Fate::SumOff).count();
                 println!("W616|aimed|scale {s:e}|{label}|lines {}|lost {}|sum off {}|far cell {}|default recovery: lost {cl}|sum off {co}", t[0], t[1], t[2], t[3]);
             }
-            dump_in(&out_dir().join(format!("aim-{aim}-{tag}.jsonl")), &f.m, &f.t, &dumped, s);
+            dump_in(&out_dir().join(format!("aim-{aim}-{tag}.jsonl")), &f.m, &f.t, &dumped, s, [0.0; 3]);
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Third review: tilts 1e-13 and 1e-12, lines through a VERTEX, one shifted mesh, and isotropic lines at large
+// coordinates. Sizes, tilts, meshes and seeds written before the first run of these strata (the review's counts on its
+// own lines had been read by then). The rows of `w616_aimed` above are unchanged.
+
+pub const MORE_TILTS: [f64; 2] = [1e-13, 1e-12];
+/// The shifted mesh: the unit grid moved by this (the shift of the review's check).
+pub const SHIFT: V3 = [1e3, -2e3, 5e2];
+const MORE_LINES: usize = 1_000;
+
+/// Through an interior vertex, tilted `tilt` rad out of an edge that ends there (`in_face` false) or out of a face that
+/// holds the vertex, in a random direction of that face (`in_face` true); start as in `edge_line`.
+fn vertex_line(f: &Field, spokes: &[(V3, V3)], fans: &[(V3, V3)], in_face: bool, tilt: f64, i: usize) -> (V3, V3) {
+    let s = f.scale;
+    let seed: u64 = if in_face { 0x0616_7FAC_0000_0000 } else { 0x0616_7E8E_0000_0000 };
+    let mut r = sm_testkit::surf3::SplitMix64(seed.wrapping_add((i as u64) << 16));
+    loop {
+        let (v, d) = if in_face {
+            let (v, nrm) = fans[(uni(&mut r) * fans.len() as f64) as usize % fans.len()];
+            (v, unit(add(crate::w615cut::perp(nrm, &mut r), nrm, tilt)))
+        } else {
+            let (v, w) = spokes[(uni(&mut r) * spokes.len() as f64) as usize % spokes.len()];
+            let along = unit(sub(w, v));
+            let along = if r.unit() < 0.0 { [-along[0], -along[1], -along[2]] } else { along };
+            (v, unit(add(along, crate::w615cut::perp(along, &mut r), tilt)))
+        };
+        let p0 = add(v, d, -s * (0.15 + 0.15 * uni(&mut r)));
+        if f.clear_start(p0) {
+            return (p0, d);
+        }
+    }
+}
+
+/// `(vertex, other end)` of every edge at an interior vertex, and `(vertex, unit normal)` of every face there.
+fn vertex_features(f: &Field) -> (Vec<(V3, V3)>, Vec<(V3, V3)>) {
+    let (s, o) = (f.scale, f.shift);
+    let pt = |i: usize| crate::w615cut::pt(&f.m, i);
+    let inside = |i: usize| {
+        let p = sub(pt(i), o);
+        (p[0] / s).abs() < 0.99 && (p[1] / s).abs() < 0.99 && p[2] / s > 0.01 && p[2] / s < 0.99
+    };
+    let mut spokes = std::collections::BTreeSet::new();
+    let mut fans = Vec::new();
+    for i in 0..f.m.face_count() {
+        let l: Vec<usize> = f.m.face_vertices(FaceIx::new(i)).iter().map(|v| v.get()).collect();
+        let nrm = unit(cross(sub(pt(l[1]), pt(l[0])), sub(pt(l[2]), pt(l[0]))));
+        for k in 0..3 {
+            if inside(l[k]) {
+                fans.push((pt(l[k]), nrm));
+                spokes.insert((l[k], l[(k + 1) % 3]));
+                spokes.insert((l[k], l[(k + 2) % 3]));
+            }
+        }
+    }
+    (spokes.into_iter().map(|(a, b)| (pt(a), pt(b))).collect(), fans)
+}
+
+/// The stratum rows of one set of lines, and its dump.
+fn aimed_rows(f: &Field, client: &MeshTracker, mesh: &str, aim: &str, tilts: &[f64], line: &(dyn Fn(f64, usize) -> (V3, V3) + Sync), n: usize, file: &str) {
+    use rayon::prelude::*;
+    let mut dumped: Vec<(String, Case)> = Vec::new();
+    for &tilt in tilts {
+        let res: Vec<(V3, V3, (Fate, bool, f64), Fate)> = (0..n)
+            .into_par_iter()
+            .map_init(Scratch::new, |sc, i| {
+                let (p0, d) = line(tilt, i);
+                let len = f.hull().clip(p0, d).map_or(0.0, |x| x.1);
+                let c = fate(client, p0, d, len, sc).0;
+                (p0, d, f.run(p0, d, sc, false), c)
+            })
+            .collect();
+        let label = if aim == "isotropic" { aim.to_owned() } else { format!("along {aim} tilt {tilt:e}") };
+        for (p0, d, _, _) in &res {
+            dumped.push((label.clone(), Case { kind: label.clone(), o: *p0, d: *d, start: true, span: None }));
+        }
+        let t = res.iter().fold([0usize; 4], |a, x| add4(a, x.2));
+        let cl = res.iter().filter(|x| x.3 == Fate::Lost).count();
+        let co = res.iter().filter(|x| x.3 == Fate::SumOff).count();
+        println!("W616|aimed|{mesh}|{label}|lines {}|lost {}|sum off {}|far cell {}|default recovery: lost {cl}|sum off {co}", t[0], t[1], t[2], t[3]);
+    }
+    dump_in(&out_dir().join(format!("{file}.jsonl")), &f.m, &f.t, &dumped, f.scale, f.shift);
+}
+
+fn client_of(f: &Field) -> MeshTracker {
+    let mut o = BuildOptions::default();
+    o.planarity_tol = 1e-9;
+    build_opts(&f.m, &o)
+}
+
+#[test]
+fn w616_aimed_more() {
+    let meshes: [(&str, &str, f64, V3); 5] = [
+        ("scale 1e0", "s1", 1.0, [0.0; 3]),
+        ("scale 1e2", "s100", 100.0, [0.0; 3]),
+        ("scale 1e3", "s1000", 1000.0, [0.0; 3]),
+        ("scale 1e4", "s10000", 10000.0, [0.0; 3]),
+        ("scale 1e0 shifted", "shift", 1.0, SHIFT),
+    ];
+    let mut all_tilts = MORE_TILTS.to_vec();
+    all_tilts.extend(AIM_TILTS);
+    for (mesh, tag, s, shift) in meshes {
+        let f = Field::at(placed(&crate::w615slanted::kuhn_mesh(6, 6, 4, 0.1), s, shift), s, shift);
+        let client = client_of(&f);
+        let (faces, edges, edges_b) = (interior_faces(&f), interior_edges(&f), all_interior_edges(&f));
+        let (spokes, fans) = vertex_features(&f);
+        // the old aims: only the new tilts, except on the shifted mesh, which had no rows
+        let tilts: &[f64] = if tag == "shift" { &all_tilts } else { &MORE_TILTS };
+        aimed_rows(&f, &client, mesh, "face", tilts, &|t, i| graze_line(&f, &faces, t, 0.0, i), MORE_LINES, &format!("aimx-face-{tag}"));
+        aimed_rows(&f, &client, mesh, "edge", tilts, &|t, i| edge_line(&f, &edges, t, i), MORE_LINES, &format!("aimx-edge-{tag}"));
+        aimed_rows(&f, &client, mesh, "edgeb", tilts, &|t, i| edge_line(&f, &edges_b, t, i), MORE_LINES, &format!("aimx-edgeb-{tag}"));
+        for (aim, in_face) in [("vertex-edge", false), ("vertex-face", true)] {
+            aimed_rows(&f, &client, mesh, aim, &all_tilts, &|t, i| vertex_line(&f, &spokes, &fans, in_face, t, i), MORE_LINES, &format!("aimx-{aim}-{tag}"));
+        }
+    }
+}
+
+/// Ordinary lines: start uniform in the box and clear of the faces, direction uniform; and lines 1e-5 rad out of an
+/// edge. At coordinates times 1e4 (jittered and flat grid) and, as a control, times 1.
+#[test]
+fn w616_iso() {
+    let iso = |f: &Field, i: usize| {
+        let s = f.scale;
+        let mut r = sm_testkit::surf3::SplitMix64(0x0616_1507_0000_0000u64.wrapping_add((i as u64) << 16));
+        loop {
+            let p = [s * r.unit(), s * r.unit(), s * uni(&mut r)];
+            let d = unit(crate::w615cut::rdir(&mut r));
+            let d = if r.unit() < 0.0 { [-d[0], -d[1], -d[2]] } else { d };
+            if f.clear_start(p) {
+                return (p, d);
+            }
+        }
+    };
+    for (mesh, tag, s, jitter) in [("scale 1e4", "k1e4", 10000.0, 0.1), ("scale 1e4 flat", "flat1e4", 10000.0, 0.0), ("scale 1e0", "k1", 1.0, 0.1)] {
+        let f = Field::new(scaled(&crate::w615slanted::kuhn_mesh(6, 6, 4, jitter), s), s);
+        let client = client_of(&f);
+        aimed_rows(&f, &client, mesh, "isotropic", &[0.0], &|_, i| iso(&f, i), 3_000, &format!("iso-{tag}"));
+        if tag == "k1e4" {
+            let edges = all_interior_edges(&f);
+            aimed_rows(&f, &client, mesh, "edgeb", &[1e-5], &|t, i| edge_line(&f, &edges, t, i), 3_000, "iso-edge5-k1e4");
         }
     }
 }

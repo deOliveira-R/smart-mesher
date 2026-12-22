@@ -17,6 +17,7 @@ Definitions (all on the exact line p0 + t d of the floats the tracker was given)
 import collections
 import math
 import sys
+from fractions import Fraction as Fr
 from multiprocessing import get_context
 
 from model import Exact, load, walk, edge_dist, violation, planes  # first: puts ../w615-flight on the path
@@ -28,6 +29,11 @@ import today
 HOLD = 1e-12
 WTOL = 1e-9
 FAR = 1e-12
+# For a line that FAILS (lost, or sum off by more than SUM_TOL) the second class test never asks for more than a tenth of
+# the sum bound. Changed after the third review: FAR times the coordinate magnitude is 1e-8 at 1e4, above the bound.
+SUM_TOL = 1e-9
+TAG = ""
+FULL_FLIGHT = False  # flight2x on every right line of this dump, not only every 10th
 M = None
 LINES = None
 EDGES = None
@@ -156,10 +162,11 @@ KEPT = {"line kept, today's skip": "tol", "line kept, skip only if entry or slac
         "line kept, skip only the entry face": None}
 
 
-def skipped_before_step_end(E, d, c, o, entry, T_next, by_distance=True):
+def skipped_before_step_end(E, d, c, o, entry, T_next, by_distance=True, limit=None):
     """The exact criterion added after the second review. The walk's own condition skips a face of c (`slack <= tol`, at
     its own position) whose plane the exact line crosses outward, and the step taken ends beyond it: by more than FAR in
-    distance (`by_distance`, the class test), or by more than HOLD in the line parameter (the first form, printed only to
+    distance (`by_distance`, the class test; `limit`
+    replaces FAR when given), or by more than HOLD in the line parameter (the first form, printed only to
     show that it is also met by lines that are right). The crossing of the plane exists whether or not the line is still
     inside the tetrahedron."""
     for n, off, f in planes(M, c):
@@ -172,7 +179,7 @@ def skipped_before_step_end(E, d, c, o, entry, T_next, by_distance=True):
         slack = s * (fa.d - core.dot3(fa.nrm, o))
         if 0.0 < md <= today.GRAZE_COS and slack <= today.TOL:
             past = core.Fr(T_next) - (off - core.dot3(n, E.p)) / nd
-            if past > 0 and (float(past * nd) / core.norm3(tuple(float(k) for k in n)) > FAR if by_distance else past > core.Fr(HOLD)):
+            if past > 0 and (float(past * nd) / core.norm3(tuple(float(k) for k in n)) > (FAR if limit is None else limit) if by_distance else past > core.Fr(HOLD)):
                 return True
     return False
 
@@ -344,6 +351,34 @@ def outcome(E, end, steps, length):
     return "ok", W
 
 
+def set_box():
+    """The exact corners of the mesh's box (the jitter leaves the boundary vertices on it)."""
+    global LO, HI
+    LO = tuple(Fr(min(v[k] for v in M.verts)) for k in range(3))
+    HI = tuple(Fr(max(v[k] for v in M.verts)) for k in range(3))
+
+
+def box_exit(p, v):
+    """Smallest parameter at which p + s v (rationals) leaves the box of the mesh's vertices."""
+    return min(((HI[k] if v[k] > 0 else LO[k]) - p[k]) / v[k] for k in range(3) if v[k] != 0)
+
+
+def chords(p0, d, length, end, steps):
+    """The flight walk's sum against two references: the chord of the TRUE line (`length`, the hull clip of p0 + t d) and
+    the exact chord of the line through the two floats p0 and fl(p0 + d), which is the line the flight rule keeps. The
+    second is a diagnostic; the criterion stays the first. Returns None for a loss, else (first error, second error,
+    |length - the true chord in rationals|)."""
+    if end.startswith("Lost"):
+        return None
+    a = sum(t for _c, t in steps)
+    p = core.frs(p0)
+    v = core.sub3(core.frs(core.add3(p0, d)), p)
+    kept = float(box_exit(p, v)) * core.norm3(tuple(float(x) for x in v))
+    u = core.frs(d)
+    true = float(box_exit(p, u)) * core.norm3(d)
+    return abs(a - length), abs(a - kept), abs(length - true)
+
+
 def choice_kind(p0, d, step, entry):
     """What made the face choice `step` = (cell, t, face, pos) leave a cell that held the line."""
     c, t, face, o = step
@@ -397,19 +432,25 @@ def judge(i):
         r[name] = outcome(E, e2, s2, length)
     r["start"] = ln["start"]
     # the extended criterion on EVERY line, so that the number of right lines that meet it is known
-    for key, by_distance in (("skip2", True), ("skip2 by parameter", False)):
+    for key, by_distance, limit in (("skip2", True, None), ("skip2 failing", True, min(FAR, SUM_TOL / 10)), ("skip2 by parameter", False, None)):
         r[key] = False
         T_all = 0.0
         for k_, (c_, t_, _f, o_) in enumerate(st4):
             T_all += t_
-            if skipped_before_step_end(E, d, c_, o_, st4[k_ - 1][2] if k_ else core.NONE, T_all, by_distance):
+            if skipped_before_step_end(E, d, c_, o_, st4[k_ - 1][2] if k_ else core.NONE, T_all, by_distance, limit):
                 r[key] = True
                 break
-    if ln["fate"] == "Ok" and dist <= FAR and W <= WTOL:
-        # flight2x also on a sample of the lines that are right today, chosen before any run: every 10th
-        if i % 10 == 0:
-            r["flight on a right line"] = outcome(E, *walk_flight(ln["cell"], p0, d), length)
-        return r
+    # W is a length: relative to the box size (changed after the third review; the absolute bound left no right line
+    # in this sample from scale 100 up)
+    if ln["fate"] == "Ok" and dist <= FAR and W <= WTOL * M.scale:
+        # flight2x also on the lines that are right today: all of them on the dumps marked FULL_FLIGHT, else every 10th
+        if FULL_FLIGHT or i % 10 == 0:
+            end2, s2 = walk_flight(ln["cell"], p0, d)
+            r["flight on a right line"] = outcome(E, end2, s2, length)
+            r["chords"] = chords(p0, d, length, end2, s2)
+        # a line with W above the ABSOLUTE bound is still classified below, under the first definition
+        if W <= WTOL:
+            return r
     # first wrong decision
     T_of = [0.0]
     for _c, t in steps:
@@ -454,7 +495,8 @@ def judge(i):
     # Every step is looked at, as for the first test.
     if j != 0 and cause != SKIP and (ln["fate"] != "Ok" or dist > FAR):
         for i in range(len(st4)):
-            if skipped_before_step_end(E, d, st4[i][0], st4[i][3], st4[i - 1][2] if i else core.NONE, T_of[i + 1]):
+            limit = min(FAR, SUM_TOL / 10) if ln["fate"] != "Ok" else FAR
+            if skipped_before_step_end(E, d, st4[i][0], st4[i][3], st4[i - 1][2] if i else core.NONE, T_of[i + 1], limit=limit):
                 cause, decision = SKIP2, i
                 break
     if j == 0:
@@ -482,7 +524,9 @@ def judge(i):
     pos = core.madd3(p0, d, T_of[decision])
     r["viol"] = violation(M, c_wrong, pos)
     r["miss"] = E.interval(c_wrong) is None
-    r["flight end"] = walk_flight(ln["cell"], p0, d)[0]
+    end2, s2 = walk_flight(ln["cell"], p0, d)
+    r["flight end"] = end2
+    r["chords"] = chords(p0, d, length, end2, s2)
     # counterfactuals
     s = exact_start(E, ln["cell"]) if ln["cell"] >= 0 else None
     for name, cf in (
@@ -524,13 +568,17 @@ def boxes(M):
 
 
 def main(paths):
-    global M, LINES, BOXES, GRID, HOLD, FAR
+    global M, LINES, BOXES, GRID, HOLD, FAR, TAG, FULL_FLIGHT
     for path in paths:
         tag = path.rsplit("/", 1)[-1].removesuffix(".jsonl")
         M, LINES = load(path)
         # lengths: relative to the coordinate scale (at 1e4 an absolute 1e-12 is below one ulp). Changed after the
         # second review's results; scale 1 is as before.
-        HOLD = FAR = 1e-12 * M.scale
+        # A shifted mesh (third review): relative to the coordinate magnitude, which is the scale when not shifted.
+        HOLD = FAR = 1e-12 * M.mag
+        TAG = tag
+        FULL_FLIGHT = tag.startswith("iso") or tag.endswith(("s1000", "s10000"))
+        set_box()
         BOXES = boxes(M)
         GRID = grid_of(BOXES)
         with get_context("fork").Pool() as pool:
@@ -546,7 +594,7 @@ def main(paths):
             sub = [r for r in right if r["start"] != hull]
             o = collections.Counter(r["flight on a right line"][0] for r in sub)
             far_ = sum(1 for r in sub if r["flight on a right line"][0] == "ok" and r["flight on a right line"][1] > FAR)
-            print(f"W616|{tag}|flight2x on right lines (every 10th)|{'hull start' if hull else 'start on a point'}|lines {len(sub)}|{dict(sorted(o.items()))}|of the ok, far cell {far_}")
+            print(f"W616|{tag}|flight2x on right lines ({'all' if FULL_FLIGHT else 'every 10th'})|{'hull start' if hull else 'start on a point'}|lines {len(sub)}|{dict(sorted(o.items()))}|of the ok, far cell {far_}")
         for fate_ in ("Lost", "SumOff"):
             sub = [r for r in res if r["fate"] == fate_]
             for hull in (False, True):
@@ -563,10 +611,18 @@ def main(paths):
                 seen_kinds.add(key)
                 ln = LINES[r["i"]]
                 print(f"W616|{tag}|first failing|{r['kind']}|{r['fate']}|line {r['i']}|p0 {ln['p0']}|d {ln['d']}|sum - length {ln['err']}")
+        for group, sel in (("right", lambda r: r["fate"] == "Ok" and "flight on a right line" in r),
+                           ("far cell", lambda r: r["fate"] == "Ok" and r["wrong"]),
+                           ("sum off", lambda r: r["fate"] == "SumOff"), ("lost", lambda r: r["fate"] == "Lost")):
+            rows = [r for r in res if "chords" in r and sel(r)]
+            if not rows:
+                continue
+            c = [r["chords"] for r in rows if r["chords"] is not None]
+            print(f"W616|{tag}|flight2x chords|today {group}|lines {len(rows)}|lost {len(rows) - len(c)}|off against the true line {sum(x[0] > SUM_TOL for x in c)} (max {max((x[0] for x in c), default=0.0):.3e})|off against the line through o, fl(o+d) {sum(x[1] > SUM_TOL for x in c)} (max {max((x[1] for x in c), default=0.0):.3e})|right under both {sum(x[0] <= SUM_TOL and x[1] <= SUM_TOL for x in c)}|hull clip minus the rational chord, max {max((x[2] for x in c), default=0.0):.3e}")
         right_ = [r for r in res if r["fate"] == "Ok" and not r["wrong"]]
-        print(f"W616|{tag}|extended criterion met by lines right today (right total, no far cell)|by distance {sum(r['skip2'] for r in right_)}|by parameter {sum(r['skip2 by parameter'] for r in right_)}|of {len(right_)}")
+        print(f"W616|{tag}|extended criterion met by lines right today (right total, no far cell)|by distance {sum(r['skip2'] for r in right_)}|by the distance asked of a failing line {sum(r['skip2 failing'] for r in right_)}|by parameter {sum(r['skip2 by parameter'] for r in right_)}|of {len(right_)}")
         names = ["start rule: earliest entry", "start rule: most of the first tol"] + [v + x for v in VARIANTS for x in ("", " + start rule")] + list(KEPT)
-        if tag.startswith("aim"):
+        if tag.startswith(("aim", "iso")):
             for kind in dict.fromkeys(r["kind"] for r in res):
                 sub = [r for r in res if r["kind"] == kind]
                 print(f"W616|{tag}|row|{kind}|today|lost {sum(r['fate'] == 'Lost' for r in sub)}|sum off {sum(r['fate'] == 'SumOff' for r in sub)}|far {sum(r['fate'] == 'Ok' and r['wrong'] for r in sub)}")
